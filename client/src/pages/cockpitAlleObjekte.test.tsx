@@ -1,0 +1,178 @@
+// @vitest-environment jsdom
+// Cockpit über alle Objekte (#700), auf der Seite geprüft: Wer ein Objekt hat, merkt nichts (kein Umschalter, kein
+// zusätzlicher Abruf); ab dem zweiten Objekt zeigt „Alle Objekte“ je Objekt eine Zeile mit seinem eigenen Zeitraum,
+// „Demnächst fällig“ über alle mit dem Namen des Objekts und die Erinnerung ans Backup einmal. Der Sprung aus einer
+// Zeile wechselt das Objekt und sagt es.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { Property, Settings, Settlement, Statement, UpcomingDeadline } from '../types'
+import { PeriodProvider } from '../period'
+import { periodView } from '../periodForm'
+import { rulesOf, settlementDeadline, settlementPeriod } from '../../../shared/period.ts'
+import { PropertyProvider, useProperty } from '../property'
+import { UIProvider } from '../components/feedback'
+import { useCockpitView } from '../cockpitView'
+import Cockpit from './Cockpit'
+
+vi.setConfig({ testTimeout: 20000 })
+const SLOW = { timeout: 5000 }
+
+const today = (() => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+})()
+const property = (id: string, name: string, patch: Partial<Property> = {}): Property => ({ id, name, kind: 'mfh', address: `${name}, 12345 Musterstadt`, landlordName: null, iban: null, paymentDeadlineDays: null, ...patch })
+const HAUS = property('haus', 'Lindenweg 12')
+// Abrechnungszeitraum Mai bis April
+const HOF = property('hof', 'Birkenhof 3', { periodRules: { startMonth: 5, changes: [] } })
+const viewOf = (p: Property) => periodView(rulesOf(p), { anchor: null, calendarYear: null }, today)
+
+function settlementOf(p: Property): Settlement {
+  const view = viewOf(p)
+  const statement: Statement = {
+    tenancyId: `${p.id}-t1`, unitId: `${p.id}-u1`, tenantName: 'Mieter', unitName: 'EG', persons: 1, days: 365, personDays: 365,
+    periodStart: view.period.from, periodEnd: view.period.to, rows: [], totalShareCents: 0, total35aCents: 0, prepaymentCents: 0,
+    prepaymentOverridden: false, suggestedMonthlyCents: 0, balanceCents: 0,
+  }
+  return {
+    year: view.year, daysInYear: 365, period: settlementPeriod(view.period), deadline: settlementDeadline(view.period), landlord: { rows: [], totalCents: 0 },
+    selfUsedShareCents: 0, totalCostsCents: 10000, warnings: [], notices: [], closed: null, statements: [statement],
+  }
+}
+
+// Jeder Abruf mit Pfad und Objekt, damit ein Test sagen kann, was geladen wurde.
+let calls: { path: string; property: string | null }[] = []
+function serve(properties: Property[], upcoming: Record<string, UpcomingDeadline[]> = {}) {
+  calls = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+    const parsed = new URL(url, 'http://localhost')
+    const path = parsed.pathname
+    const id = parsed.searchParams.get('property')
+    calls.push({ path, property: id })
+    const p = properties.find((x) => x.id === id) ?? properties[0] ?? HAUS
+    if (path === '/api/properties') return json(properties)
+    if (path.startsWith('/api/settlement/')) return json(settlementOf(p))
+    if (path === '/api/costItems') return json([{ id: `${p.id}-k1`, propertyId: p.id, period: viewOf(p).key, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 10000, key: 'area' }])
+    if (path === '/api/units') return json([{ id: `${p.id}-u1`, propertyId: p.id, name: 'EG', areaM2: 80, participates: true }])
+    if (path === '/api/upcoming') return json({ today, until: today, items: upcoming[p.id] ?? [] })
+    if (path === '/api/bank/open-count') return json({ count: 0 })
+    if (path === '/api/backup/status') return json({ lastDownloadAt: null, reminder: 'never' })
+    return json([])
+  })
+}
+
+// Wie App.tsx: Die Wahl der Ansicht liegt über der Seite.
+function Harness({ navigate }: { navigate: (tab: string, focus?: unknown) => void }) {
+  const { property: current } = useProperty()
+  const overview = useCockpitView(current?.id)
+  return (
+    <div key={current?.id}>
+      <Cockpit units={[]} tenancies={[]} settings={{ landlordName: 'Erika', iban: '', paymentDeadlineDays: 30 } as Settings} updateStatus={null} reload={async () => {}} onNavigate={navigate} overview={overview} />
+    </div>
+  )
+}
+function page(): ReturnType<typeof vi.fn> {
+  const navigate = vi.fn()
+  render(
+    <PeriodProvider>
+      <PropertyProvider>
+        <UIProvider>
+          <Harness navigate={navigate} />
+        </UIProvider>
+      </PropertyProvider>
+    </PeriodProvider>,
+  )
+  return navigate
+}
+const viewSelect = () => screen.queryByRole('combobox', { name: 'Objekt' })
+const rowOf = async (name: string) => (await screen.findByText(name, { selector: 'td' }, SLOW)).closest('tr') ?? expect.fail(`Zeile ${name} fehlt`)
+
+beforeEach(() => localStorage.clear())
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+test('ein Objekt: kein Umschalter und kein Abruf mehr als bisher, auch mit gemerkter Wahl „Alle Objekte“', async () => {
+  localStorage.setItem('mietfuchs.cockpit.view', 'all')
+  serve([HAUS])
+  page()
+  await screen.findByText('Fertigstellung', {}, SLOW)
+  await screen.findByText('Noch kein Backup heruntergeladen', {}, SLOW)
+  expect(viewSelect()).toBeNull()
+  expect(screen.queryByText(/Alle Objekte/)).toBeNull()
+  expect([...new Set(calls.map((c) => c.path))].sort()).toEqual([
+    '/api/backup/status', '/api/bank/open-count', '/api/consumption/' + viewOf(HAUS).param, '/api/costItems', '/api/heating-plants', '/api/heating-settlements',
+    '/api/meters', '/api/properties', '/api/settlement-claims', '/api/settlement/' + viewOf(HAUS).param, '/api/upcoming', '/api/uploads',
+  ])
+})
+
+test('zwei Objekte: zuerst das Cockpit des gewählten Objekts mit Umschalter, die Übersicht lädt erst auf Wunsch', async () => {
+  serve([HAUS, HOF])
+  page()
+  await screen.findByText('Fertigstellung', {}, SLOW)
+  expect((viewSelect() as HTMLSelectElement | null)?.value).toBe('own')
+  expect(calls.some((c) => c.property === 'hof')).toBe(false)
+})
+
+test('„Alle Objekte“: je Objekt eine Zeile mit eigenem Zeitraum, Stand, offenen Punkten und Frist; Backup einmal; die Wahl ist gemerkt', async () => {
+  serve([HAUS, HOF], {
+    hof: [{ kind: 'calibration', id: 'calibration:m1', date: '2020-12-31', meterId: 'm1', meterName: 'Wasser EG' }],
+  })
+  page()
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Objekt' }, SLOW), { target: { value: 'all' } })
+  expect(await screen.findByRole('heading', { level: 1, name: 'Cockpit · Alle Objekte' }, SLOW)).toBeTruthy()
+  expect(localStorage.getItem('mietfuchs.cockpit.view')).toBe('all')
+
+  const haus = within(await rowOf('Lindenweg 12'))
+  expect(haus.getByText(viewOf(HAUS).label)).toBeTruthy()
+  expect(haus.getByText('Abrechnungsjahr')).toBeTruthy()
+  expect(haus.getByText('Entwurf')).toBeTruthy()
+  expect(haus.getByText('2 offen')).toBeTruthy()
+  expect(haus.getByText('Belege vollständig und Abgeschlossen & versendet')).toBeTruthy()
+  expect(haus.getByText(`Abrechnung ${viewOf(HAUS).label} versenden`)).toBeTruthy()
+  expect(haus.getByText('gewähltes Objekt')).toBeTruthy()
+
+  const hof = within(await rowOf('Birkenhof 3'))
+  // Der eigene Zeitraum des Objekts (Mai bis April), kein Kalenderjahr
+  expect(viewOf(HOF).label).toMatch(/^\d{4}\/\d{4}$/)
+  expect(hof.getByText(viewOf(HOF).label)).toBeTruthy()
+  expect(hof.getByText('Abrechnungszeitraum')).toBeTruthy()
+  expect(hof.getByText('Eichfrist Wasser EG')).toBeTruthy()
+  expect(hof.getByText('abgelaufen')).toBeTruthy()
+  // Geladen wurde der Zeitraum des Objekts
+  expect(calls.some((c) => c.path === `/api/settlement/${viewOf(HOF).param}` && c.property === 'hof')).toBe(true)
+
+  // „Demnächst fällig“ über alle Objekte, mit dem Namen des Objekts und dem Hinweis auf den Wechsel
+  const upcoming = within((await screen.findByRole('heading', { name: 'Demnächst fällig' }, SLOW)).closest('.card') as HTMLElement)
+  expect(upcoming.getByText(/Für alle Objekte:/)).toBeTruthy()
+  expect(upcoming.getByText(/Birkenhof 3:/)).toBeTruthy()
+  expect(upcoming.getByRole('button', { name: /Zähler öffnen.*wechselt zu „Birkenhof 3“/ })).toBeTruthy()
+
+  expect(await screen.findAllByText('Noch kein Backup heruntergeladen', {}, SLOW)).toHaveLength(1)
+})
+
+test('„Cockpit öffnen“ wechselt in das Objekt, zeigt dessen Cockpit und sagt den Wechsel', async () => {
+  localStorage.setItem('mietfuchs.cockpit.view', 'all')
+  serve([HAUS, HOF])
+  page()
+  fireEvent.click(within(await rowOf('Birkenhof 3')).getByRole('button', { name: /^Cockpit öffnen/ }))
+  expect(await screen.findByRole('heading', { level: 1, name: `Cockpit · Abrechnung ${viewOf(HOF).label}` }, SLOW)).toBeTruthy()
+  expect(localStorage.getItem('mietfuchs.property')).toBe('hof')
+  expect(await screen.findAllByText('Objekt gewechselt: „Birkenhof 3“', {}, SLOW)).not.toHaveLength(0)
+  // Die gemerkte Wahl bleibt: Gewählt wurde ein Objekt, nicht eine andere Ansicht.
+  expect(localStorage.getItem('mietfuchs.cockpit.view')).toBe('all')
+  expect((viewSelect() as HTMLSelectElement | null)?.value).toBe('own')
+})
+
+test('der Knopf eines Eintrags aus einem anderen Objekt wechselt dorthin und springt an die Stelle', async () => {
+  localStorage.setItem('mietfuchs.cockpit.view', 'all')
+  serve([HAUS, HOF], {
+    hof: [{ kind: 'calibration', id: 'calibration:m1', date: '2020-12-31', meterId: 'm1', meterName: 'Wasser EG' }],
+  })
+  const navigate = page()
+  fireEvent.click(await screen.findByRole('button', { name: /Zähler öffnen/ }, SLOW))
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith('zaehler', { kind: 'meter', id: 'm1' }), SLOW)
+  expect(localStorage.getItem('mietfuchs.property')).toBe('hof')
+})

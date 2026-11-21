@@ -34,7 +34,9 @@ import { DEFAULT_LETTER_TEXTS, renderLetterText, resolveTemplate, SAMPLE_LETTER_
 import { epcPayload } from '../../../shared/epcQr.ts'
 import type { PaymentQrData } from '../paymentQr'
 import { EInvoiceView } from '../components/EInvoiceView'
-import UpcomingCard from '../components/UpcomingCard'
+import UpcomingCard, { AllUpcomingCard } from '../components/UpcomingCard'
+import CockpitViewField from '../components/CockpitViewField'
+import { upcomingRows } from '../upcomingView'
 import { RentIncreasePlanView } from '../components/RentIncreaseDrawer'
 import { calendarPeriod } from '../../../shared/period.ts'
 import type { EInvoiceView as EInvoiceViewData } from '../types'
@@ -231,6 +233,19 @@ export default function Muster() {
           { kind: 'objection', id: 'objection:2024-01', date: '2027-01-31', period: calendarPeriod(2024), label: '2024', sentAt: '2026-01-20' },
         ] }}
         onAction={(a) => toast(`Sprung: ${a.label}`)}
+      />
+
+      {/* Cockpit über alle Objekte (#700): der Umschalter und „Demnächst fällig“ mit dem Objekt je Zeile */}
+      <CockpitViewField view="all" onChange={(v) => toast(`Ansicht: ${v === 'all' ? 'Alle Objekte' : 'Nur gewähltes Objekt'}`)} />
+      <AllUpcomingCard
+        upcoming={{ today: '2026-11-20', until: '2027-02-18', rows: [
+          ...upcomingRows({ today: '2026-11-20', until: '2027-02-18', items: [{ kind: 'calibration', id: 'calibration:m1', date: '2025-12-31', meterId: 'm1', meterName: 'Warmwasser OG' }] })
+            .map((r) => ({ ...r, key: `haus:${r.id}`, propertyId: 'haus', propertyName: 'Lindenweg 12' })),
+          ...upcomingRows({ today: '2026-11-20', until: '2027-02-18', items: [{ kind: 'settlement', id: 'settlement:2025-01', date: '2026-12-31', period: calendarPeriod(2025), label: '2025', closed: false }] })
+            .map((r) => ({ ...r, key: `hof:${r.id}`, propertyId: 'hof', propertyName: 'Birkenhof 3' })),
+        ] }}
+        currentId="haus"
+        onAction={(r) => toast(`Sprung: ${r.action.label} (${r.propertyName})`)}
       />
 
       {/* Die Anmeldung (#528): das Formular der Anmeldeseite und des Dialogs, der Hinweis im Übergang aus der Seitenleiste */}

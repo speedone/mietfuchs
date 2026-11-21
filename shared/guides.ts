@@ -248,6 +248,7 @@ const GUIDE_DATA = {
       { page: 'einstellungen', text: 'Vermieter, IBAN und Zahlungsfrist unter „Vermieter & Zahlung“ gelten für alle Objekte als Vorgabe.' },
       { page: 'stammdaten', text: 'Gehört ein Objekt jemand anderem oder hat es ein eigenes Konto, etwa das Haus der Eltern, klicken Sie in der Karte „Objekt“ auf „Bearbeiten“ und setzen Sie unter „Abweichender Vermieter oder Bankverbindung“ den Haken „Für dieses Objekt abweichend“.' },
       { page: 'abrechnung', text: 'Abrechnung, Mietkonto und Steuerübersicht gelten jeweils für das gewählte Objekt.' },
+      { text: 'Den Stand aller Objekte sehen Sie im Cockpit: Wählen Sie dort im Feld „Objekt“ den Eintrag „Alle Objekte“. Je Objekt stehen dann sein Zeitraum, der Stand der Abrechnung, die offenen Punkte und die nächste Frist da, darunter „Demnächst fällig“ über alle Objekte. „Cockpit öffnen“ wechselt in das Objekt; Mietfuchs merkt sich die Wahl für das nächste Öffnen.' },
       { page: 'steuer', text: 'Unten auf der Seite Steuer stehen unter „Alle Objekte“ Einnahmen, Werbungskosten und Überschuss jedes Objekts mit der laufenden Nummer seiner Anlage V; „Öffnen“ wechselt in das Objekt.' },
     ],
     result: [

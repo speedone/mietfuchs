@@ -29,6 +29,7 @@ import PropertyNotice from './components/PropertyNotice'
 import { emptyPropertyNotice, propertyName } from './propertyView'
 import { canQuit, hintVisible } from './update'
 import Cockpit from './pages/Cockpit'
+import { useCockpitView } from './cockpitView'
 import Umzug from './pages/Umzug'
 import { arrivalFrom, inWindow, withoutArrival, type Arrival as ArrivalKind, type NewerStockInfo } from './relocation'
 import NewerStock from './components/NewerStock'
@@ -415,6 +416,8 @@ function Shell() {
     await access?.reload()
   }
   const propertyId = property?.id
+  // Ab dem zweiten Objekt wählt das Cockpit zwischen diesem Objekt und allen (#700); ein Objektwechsel zeigt das Objekt.
+  const cockpitView = useCockpitView(propertyId)
   // Das zuletzt gewählte Objekt, für den Reihenfolge-Schutz in reload (#145)
   const currentProperty = useRef(propertyId)
   currentProperty.current = propertyId
@@ -645,7 +648,7 @@ function Shell() {
         {relocation === 'none' && !relocationManual && (!databaseClosed || tab === 'hilfe') && <>
         {tab !== 'hilfe' && <LoadGate state={stockState} retry={retryStock} what="Ihre Wohnungen und Einstellungen">
         {tab === 'cockpit' && (
-          <Cockpit units={units} tenancies={tenancies} settings={settings} updateStatus={update.status} updateDownloads={update.updater?.owner === 'window'} consentHeld={arrival !== null} reload={reload} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenGuide={(id) => openGuide(id)} />
+          <Cockpit units={units} tenancies={tenancies} settings={settings} updateStatus={update.status} updateDownloads={update.updater?.owner === 'window'} consentHeld={arrival !== null} reload={reload} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenGuide={(id) => openGuide(id)} overview={cockpitView} />
         )}
         {tab === 'uebersicht' && <Uebersicht onNavigate={(t) => void navigate(t)} />}
         {tab === 'stammdaten' && (

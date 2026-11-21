@@ -35,6 +35,9 @@ import BackupReminder from '../components/BackupReminder'
 import type { UpcomingAction } from '../upcomingView'
 import { isSubject, type JumpTarget } from '../focus'
 import { BACKUP_TARGET } from '../jumpTargets'
+import type { CockpitViewChoice } from '../cockpitView'
+import CockpitViewField from '../components/CockpitViewField'
+import CockpitOverview from './CockpitOverview'
 
 type Props = {
   units: Unit[]
@@ -53,9 +56,37 @@ type Props = {
   onNavigate: (tab: NavTarget, focus?: JumpTarget) => void
   // Öffnet eine Anleitung in „Hilfe & Begriffe“ (#447); ohne den Weg (Seitentest) steht der Verweis nicht da.
   onOpenGuide?: (id: GuideId) => void
+  // Ab dem zweiten Objekt (#700): die Wahl zwischen dem Cockpit des gewählten Objekts und der Übersicht über alle.
+  // Hält App.tsx, weil die Seiten je Objekt neu aufgestellt werden; ohne die Angabe (Seitentest) gibt es keine Wahl.
+  overview?: CockpitViewChoice
 }
 
-export default function Cockpit({ units, tenancies, settings, updateStatus, updateDownloads = false, consentHeld = false, reload, onNavigate, onOpenGuide }: Props) {
+// Die Frage zu Updates und der Hinweis aufs Programmfenster stehen auf jeder Ansicht des Cockpits.
+function UpdateNotices({ settings, updateStatus, updateDownloads = false, consentHeld = false, reload }: Pick<Props, 'settings' | 'updateStatus' | 'updateDownloads' | 'consentHeld' | 'reload'>) {
+  return (
+    <>
+      {!consentHeld && consentPending(settings, updateStatus) && <UpdateConsent onAnswered={reload} downloads={updateDownloads} />}
+      {updateStatus && desktopHintVisible(updateStatus, settings) && <DesktopHint status={updateStatus} onDismissed={reload} />}
+    </>
+  )
+}
+
+// **Wer ein Objekt hat, merkt nichts** (#700): Umschalter und Übersicht gibt es wie den Objekt-Umschalter der
+// Seitenleiste erst ab dem zweiten Objekt; mit einem Objekt wird für die Übersicht auch nichts geladen.
+export default function Cockpit(props: Props) {
+  const { properties } = useProperty()
+  const overview = properties.length > 1 ? props.overview : undefined
+  if (overview?.view === 'all') {
+    return (
+      <CockpitOverview settings={props.settings} onView={overview.choose} onShowOwn={overview.showOwn} onNavigate={props.onNavigate}>
+        <UpdateNotices {...props} />
+      </CockpitOverview>
+    )
+  }
+  return <PropertyCockpit {...props} overview={overview} />
+}
+
+function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownloads = false, consentHeld = false, reload, onNavigate, onOpenGuide, overview }: Props) {
   const { key, label, param, at, period, calendar, rules, year } = usePeriod()
   const switchPeriod = useSwitchPeriod()
   const { property } = useProperty()
@@ -218,9 +249,10 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
 
       {error && loadState.phase === 'ready' && <NoticeBox level="error" action={error} />}
 
+      {overview && <CockpitViewField view="own" onChange={overview.choose} />}
+
       {/* #765: Im leeren Cockpit steht der erste Schritt über der Frage zu neuen Versionen. */}
-      {!fresh && !consentHeld && consentPending(settings, updateStatus) && <UpdateConsent onAnswered={reload} downloads={updateDownloads} />}
-      {!fresh && updateStatus && desktopHintVisible(updateStatus, settings) && <DesktopHint status={updateStatus} onDismissed={reload} />}
+      {!fresh && <UpdateNotices settings={settings} updateStatus={updateStatus} updateDownloads={updateDownloads} consentHeld={consentHeld} reload={reload} />}
 
       <UpcomingCard list={upcoming} onAction={followUpcoming} />
 
@@ -242,8 +274,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
             </p>
           )}
         </div>
-        {!consentHeld && consentPending(settings, updateStatus) && <UpdateConsent onAnswered={reload} downloads={updateDownloads} />}
-        {updateStatus && desktopHintVisible(updateStatus, settings) && <DesktopHint status={updateStatus} onDismissed={reload} />}
+        <UpdateNotices settings={settings} updateStatus={updateStatus} updateDownloads={updateDownloads} consentHeld={consentHeld} reload={reload} />
         </>
       ) : settlement && (
         <>
