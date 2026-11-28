@@ -6,7 +6,7 @@
 // dem Papier, und eine Vorgabe wäre bei einem Teil der Messdienste falsch.
 import { fmtEuro, parseEuro } from './api'
 import { parseNumberDe } from './numbers'
-import { CO2_DEDUCTED_LABEL, CO2_EMISSIONS_FIELD, CO2_ENCLOSED_LABEL, CO2_ENCLOSED_LABEL_HOMEOWNERS, CO2_ENTER_LABEL, CO2_SHOWN_LABEL, ENCLOSED_SELF_USED, enclosedCondition, enteredCentsOf, includesWaterProbeText, serviceProbe } from '../../shared/co2Probe.ts'
+import { CO2_DEDUCTED_LABEL, CO2_EMISSIONS_FIELD, CO2_ENCLOSED_LABEL, CO2_ENCLOSED_LABEL_HOMEOWNERS, CO2_ENTER_LABEL, CO2_SHOWN_LABEL, ENCLOSED_SELF_USED, ENCLOSED_SHOWN_ONLY, enclosedPremise, enteredCentsOf, includesWaterProbeText, serviceProbe } from '../../shared/co2Probe.ts'
 import { andList } from '../../shared/wording.ts'
 import { plantSpan, sameBuilding, sameLine } from '../../shared/heatingPeriod.ts'
 import { asksCo2Facts } from './fuelForm'
@@ -58,10 +58,18 @@ export const showsEntry = (form: Pick<Co2Form, 'answer' | 'entry'>, ctx: Pick<Co
 // Der Hilfesatz unter „liegt bei“ (#704): zuerst die Voraussetzung (Durchsicht M1), dann was Mietfuchs tut, dann die
 // Pflicht des Vermieters mit dem Vorbehalt, dass nicht entschieden ist, ob der Verweis genügt (Durchsicht S6). Den
 // Kürzungssatz nennt der Hinweis der Abrechnung (er steht im Rechtsregister), hier steht er nicht.
-export const co2EnclosedHelp = (homeowners: boolean): string =>
-  `${enclosedCondition(homeowners)} Mietfuchs prüft und bucht dann keine CO₂-Aufteilung; die Abrechnung jedes Mieters verweist auf die beiliegende ${homeowners ? 'Einzelabrechnung der Heizkosten' : 'Heizkostenabrechnung des Messdienstes'}. ` +
-  'Nach § 7 Abs. 3 CO2KostAufG weisen Sie in der Heizkostenabrechnung den Anteil des Mieters an den CO₂-Kosten, die Einstufung des Gebäudes und die Berechnungsgrundlagen aus; fehlt das, darf jeder Mieter seinen Anteil an den Heizkosten kürzen (§ 7 Abs. 4 CO2KostAufG). ' +
-  `Ob der Verweis auf die beiliegende Abrechnung ${homeowners ? 'der Gemeinschaft' : 'des Messdienstes'} dafür genügt, ist nicht entschieden.`
+// Sichtprüfung vor 0.19: Offen stehen nur die Voraussetzung und was Mietfuchs tut (`short`); die Folge bei „nur
+// ausgewiesen“, die Pflicht nach § 7 CO2KostAufG mit Kürzungsrecht und Vorbehalt und der Steuerhinweis stehen
+// unverändert unter „Mehr dazu“ (`more`, je ein Absatz).
+export const co2EnclosedHelp = (homeowners: boolean): { short: string; more: readonly string[] } => ({
+  short: `${enclosedPremise(homeowners)} Mietfuchs prüft und bucht dann keine CO₂-Aufteilung; die Abrechnung jedes Mieters verweist auf die beiliegende ${homeowners ? 'Einzelabrechnung der Heizkosten' : 'Heizkostenabrechnung des Messdienstes'}.`,
+  more: [
+    `${ENCLOSED_SHOWN_ONLY} ` +
+    'Nach § 7 Abs. 3 CO2KostAufG weisen Sie in der Heizkostenabrechnung den Anteil des Mieters an den CO₂-Kosten, die Einstufung des Gebäudes und die Berechnungsgrundlagen aus; fehlt das, darf jeder Mieter seinen Anteil an den Heizkosten kürzen (§ 7 Abs. 4 CO2KostAufG). ' +
+    `Ob der Verweis auf die beiliegende Abrechnung ${homeowners ? 'der Gemeinschaft' : 'des Messdienstes'} dafür genügt, ist nicht entschieden.`,
+    CO2_ENCLOSED_TAX,
+  ],
+})
 export const CO2_ENCLOSED_TAX = `Für die Steuer: Den CO₂-Anteil des Vermieters kennt Mietfuchs dann nicht als eigenen Posten. Wer ihn als Werbungskosten ansetzen will, nimmt als Betrag der Position die Summe aller Nutzer plus diesen Anteil. ${ENCLOSED_SELF_USED}`
 // Durchsicht S2: Heizt im selben Gebäude oder in derselben Linie eine zweite Anlage, braucht deren Einstufung den Ausstoß
 // dieser Anlage; nur dann zeigt die Karte bei „liegt bei“ dieses eine Feld. Die Fläche liest die Berechnung nicht.

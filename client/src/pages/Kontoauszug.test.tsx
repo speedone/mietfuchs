@@ -85,7 +85,8 @@ const confirmDialog = async (label: string) => {
 test('Leerzustand: ein Satz und der Knopf zum Einlesen, keine leere Tabelle; der Satz zur Aufbewahrung steht da', async () => {
   renderPage()
   expect(await screen.findByText(/Noch kein Kontoauszug eingelesen/)).toBeTruthy()
-  expect(screen.getAllByRole('button', { name: 'Kontoauszug einlesen' }).length).toBeGreaterThan(0)
+  // Sichtprüfung vor 0.19: der Knopf nur einmal, im Leerzustand (nicht auch im Seitenkopf).
+  expect(screen.getAllByRole('button', { name: 'Kontoauszug einlesen' })).toHaveLength(1)
   expect(screen.queryByRole('table')).toBeNull()
   expect(screen.getByText('Bewahren Sie die Kontoauszüge Ihrer Bank selbst auf. Mietfuchs ersetzt sie nicht.')).toBeTruthy()
   expect(document.body.textContent).not.toMatch(/GoBD|revisionssicher|Einnahmen vollständig/)

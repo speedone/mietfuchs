@@ -68,7 +68,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Warmwasser einschließlich Kaltwasser und Abwasser (laut Abrechnung des Messdienstes)“, und eine Warnung meldet, wenn
   daneben eine Position „Wasser/Abwasser“ auf dieselben Mieter umgelegt wird. In der Karte „CO₂-Kosten“ der Seite
   Heizkosten gibt es nach der Antwort „Ja, es gibt eine Abzugszeile“ eine zweite Wahl: die Angaben der Abrechnung
-  eintragen wie bisher, oder „Nicht eintragen: Die Heizkostenabrechnung des Messdienstes liegt jeder Abrechnung bei“.
+  eintragen wie bisher, oder „Nein, Messdienstabrechnung liegt bei“.
   Mietfuchs prüft und bucht dann keine CO₂-Aufteilung, und die Abrechnung des Mieters verweist statt des Blocks
   „CO₂-Kostenaufteilung“ auf die beiliegende Heizkostenabrechnung des Messdienstes; ein Hinweis nennt die Voraussetzung
   (der Messdienst hat den Anteil des Vermieters vor der Verteilung abgezogen) und erinnert an die Beilage. Weist die
@@ -201,6 +201,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Übersichtlicher: In der Karte „CO₂-Kosten“ heißt die Wahl jetzt „Nein, Messdienstabrechnung liegt bei“ (bei einer
+  Eigentumswohnung „Nein, Einzelabrechnung liegt bei“) und passt so auch am Handy ganz ins Auswahlfeld; darunter stehen
+  Voraussetzung und Wirkung, Rechts- und Steuerhinweise unter „Mehr dazu“. In „Was fehlt noch“ auf der Seite Heizkosten
+  steht die Anleitung zu den Kosten der Heizung eingeklappt unter „So gehen Sie vor“, die Seitenleiste passt bei 900
+  Pixel Fensterhöhe ohne Scrollen, und die leere Seite Kontoauszug zeigt den Knopf „Kontoauszug einlesen“ nur einmal.
 - CO₂-Kosten bei Abrechnung durch einen Messdienst: Hilfetext und Anleitung nennen jetzt auch für die Abrechnung von
   ista, wo die Summe der Kosten aller Nutzer steht (Abschnitt „Aufteilung der Gesamtkosten“, Zeile „Heiz- und
   Warmwasserkosten“) und wie die Abzugszeile des CO₂-Anteils des Vermieters heißt; Grundlage ist die öffentliche

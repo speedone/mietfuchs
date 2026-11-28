@@ -158,12 +158,14 @@ export default function Kontoauszug() {
 
   const choose = () => fileInput.current?.click()
   const empty = accounts !== null && accounts.length === 0 && rows.length === 0
+  // Leerzustand (Sichtprüfung vor 0.19): der Knopf zum Einlesen nur dort, nicht zugleich im Seitenkopf; bis zur Antwort
+  // keiner, bei einem Ladefehler der im Kopf.
 
   return (
     <>
       <PageHeader context="none" title="Kontoauszug"
         subtitle={<>Den Auszug Ihrer Bank einlesen (<Term id="bankFormats">camt oder MT940</Term>, auch als ZIP) und die Mieteingänge den Mietverhältnissen zuordnen.</>}
-        actions={<button type="button" className="btn" onClick={choose}>Kontoauszug einlesen</button>} />
+        actions={!empty && (accounts !== null || loadError !== null) ? <button type="button" className="btn" onClick={choose}>Kontoauszug einlesen</button> : undefined} />
       <input ref={fileInput} type="file" className="sr-only" aria-label="Datei mit Kontoauszügen" accept=".xml,.sta,.txt,.940,.mt940,.zip"
         onChange={(e) => {
           const chosen = e.target.files?.[0] ?? null

@@ -1,4 +1,6 @@
+import { useId, useState } from 'react'
 import Card from './Card'
+import DisclosureButton from './DisclosureButton'
 import { TODO_LIGHT_WORD, TODO_PAGE_LABEL, todoCardLabel, todoPlantLabel, todoSummary, type TodoStep } from '../heatingPageView'
 import type { Light } from '../heatingSelfView'
 
@@ -30,6 +32,7 @@ export default function HeatingTodoCard({ steps, extra, separate, onNavigate, on
               <div className="grow">
                 <div className="check-title"><span className="sr-only">{TODO_LIGHT_WORD[s.light]}: </span>{s.title}</div>
                 <div className="muted">{s.detail}</div>
+                {s.more !== undefined && <More text={s.more} />}
               </div>
               {page !== undefined && s.light !== 'green' && onNavigate && (
                 <button className="btn ghost" type="button" onClick={() => onNavigate(page)}>{TODO_PAGE_LABEL[page]} →</button>
@@ -45,5 +48,17 @@ export default function HeatingTodoCard({ steps, extra, separate, onNavigate, on
         })}
       </div>
     </Card>
+  )
+}
+
+// Die eingeklappte Anleitung einer Zeile (`more`), damit der Knopf der Zeile oben neben dem Satz bleibt.
+function More({ text }: { text: string }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return (
+    <>
+      <DisclosureButton open={open} onToggle={() => setOpen((o) => !o)} closedLabel="So gehen Sie vor" openLabel="Weniger" controls={id} className="btn ghost small" />
+      <div id={id} hidden={!open} className="muted">{text}</div>
+    </>
   )
 }

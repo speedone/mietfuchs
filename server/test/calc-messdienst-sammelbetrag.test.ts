@@ -131,7 +131,7 @@ test('Haken und eine der bisherigen Antworten: co2.sum-check nennt, warum die Pr
   const mit = settle({ ...haus, costItems: [sammel({ includesWater: true })] }, [st])
   assert.equal(mit.notices.find((n) => n.code === 'co2.sum-check')?.level, 'error')
   assert.match(textOf(mit, 'co2.sum-check'), /enthält nach Ihrer Angabe auch Kaltwasser und Abwasser/)
-  assert.match(textOf(mit, 'co2.sum-check'), /„Nicht eintragen: Die Heizkostenabrechnung des Messdienstes liegt jeder Abrechnung bei“/)
+  assert.match(textOf(mit, 'co2.sum-check'), /„Nein, Messdienstabrechnung liegt bei“/)
   // Ohne Haken bleibt der Wortlaut, wie er war.
   const ohne = settle({ ...haus, costItems: [sammel()] }, [st])
   assert.doesNotMatch(textOf(ohne, 'co2.sum-check'), /Kaltwasser/)
@@ -248,14 +248,14 @@ test('Invariante: über 300 zufällige Bestände ändern Haken und neue Antwort 
 
 // M1: „liegt bei“ gilt nur beim Vorwegabzug. Hinweis und Zusatz in co2.sum-check nennen die Voraussetzung und den Weg.
 test('Durchsicht M1: der Hinweis nennt die Voraussetzung Vorwegabzug; co2.sum-check nennt den Weg über „Ja“ und sagt, dass der Sammelbetrag bei „nur ausgewiesen“ nicht passt', () => {
-  assert.equal(CO2_ENCLOSED_LABEL, 'Nicht eintragen: Die Heizkostenabrechnung des Messdienstes liegt jeder Abrechnung bei')
+  assert.equal(CO2_ENCLOSED_LABEL, 'Nein, Messdienstabrechnung liegt bei')
   assert.equal(CO2_DEDUCTED_LABEL, 'Ja, es gibt eine Abzugszeile')
   const hint = textOf(settle({ ...haus, costItems: [sammel({ includesWater: true })] }, [co2({})]), 'co2.service-enclosed')
   assert.match(hint, /vor der Verteilung abgezogen/)
   assert.match(hint, /Weist die Abrechnung den Anteil nur aus, muss Mietfuchs ihn abziehen, sonst tragen die Mieter ihn mit/)
   for (const method of ['serviceDeducted', 'serviceShown'] as const) {
     const text = textOf(settle({ ...haus, costItems: [sammel({ includesWater: true })] }, [co2({ method, serviceUsersTotalCents: 250000, serviceLandlordCents: 10000, serviceUnitsCount: 3 })]), 'co2.sum-check')
-    assert.match(text, /nach „Ja, es gibt eine Abzugszeile“ die Angabe „Nicht eintragen: Die Heizkostenabrechnung des Messdienstes liegt jeder Abrechnung bei“/)
+    assert.match(text, /nach „Ja, es gibt eine Abzugszeile“ die Angabe „Nein, Messdienstabrechnung liegt bei“/)
     assert.match(text, /Weist die Abrechnung den Anteil nur aus, passt der Sammelbetrag nicht/)
     assert.match(text, /als getrennte Positionen/)
   }

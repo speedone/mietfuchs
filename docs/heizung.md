@@ -207,8 +207,8 @@ zeigt sie live). Rechtswerte in [shared/law/co2kostaufg.ts](../shared/law/co2kos
   Nicht darunter fällt die Gutschrift bei `fuel.estimate-overcharged` (keine Kürzung, Lieferzeilen).
   - **`serviceEnclosed` gibt es nur beim Vorwegabzug** (Durchsicht M1). Die Frage nach der Abzugszeile behält ihre drei
     Antworten; nur nach „Ja, es gibt eine Abzugszeile“ folgt die zweite Wahl (`Co2Form.entry`, `showsEntry`): „Angaben
-    aus der Abrechnung hier eintragen …“ (`serviceDeducted`, Voreinstellung) oder „Nicht eintragen: Die
-    Heizkostenabrechnung des Messdienstes liegt jeder Abrechnung bei“ (`serviceEnclosed`; Beschriftungen in
+    aus der Abrechnung hier eintragen …“ (`serviceDeducted`, Voreinstellung) oder „Nein,
+    Messdienstabrechnung liegt bei“ (`serviceEnclosed`; Beschriftungen in
     shared/co2Probe.ts). Bei „nur ausgewiesen“ enthalten die Beträge je Mieter den Anteil des Vermieters; ohne Buchung
     trügen die Mieter ihn mit, deshalb bietet die Karte die Wahl dort nicht an, und Karte wie Hinweis nennen die
     Voraussetzung (`enclosedCondition`). **Der Server kennt nur die Methode** und kann nicht prüfen, ob die Abrechnung

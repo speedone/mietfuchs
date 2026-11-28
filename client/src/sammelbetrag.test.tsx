@@ -14,7 +14,7 @@ import Co2Card from './components/Co2Card'
 import { UIProvider } from './components/feedback'
 import { fieldLabel, formatValue } from './journalView'
 import { noInfoView } from './testing/heatingView'
-import { CO2_DEDUCTED_LABEL, CO2_EMISSIONS_FIELD, CO2_ENCLOSED_LABEL, CO2_ENCLOSED_LABEL_HOMEOWNERS, CO2_ENTER_LABEL } from '../../shared/co2Probe.ts'
+import { CO2_DEDUCTED_LABEL, CO2_EMISSIONS_FIELD, CO2_ENCLOSED_LABEL, CO2_ENCLOSED_LABEL_HOMEOWNERS, CO2_ENTER_LABEL, enclosedCondition } from '../../shared/co2Probe.ts'
 import { categoryLabelOf, COMBINED_LINE_RISK, INCLUDES_WATER_SUFFIX } from '../../shared/includesWater.ts'
 import { GLOSSARY } from '../../shared/glossary.ts'
 import { calendarPeriod, periodKey } from '../../shared/period.ts'
@@ -125,7 +125,7 @@ test('Zweistufige Wahl: drei Antworten zur Abzugszeile, die zweite Wahl nur nach
   expect(CO2_ANSWER_OPTIONS.map((o) => o.value)).toEqual(['', 'deducted', 'shown', 'unsplit'])
   expect(CO2_ENTRY_OPTIONS).toEqual([
     { value: 'enter', label: 'Angaben aus der Abrechnung hier eintragen (Mietfuchs prüft und druckt die CO₂-Aufteilung)' },
-    { value: 'enclosed', label: 'Nicht eintragen: Die Heizkostenabrechnung des Messdienstes liegt jeder Abrechnung bei' },
+    { value: 'enclosed', label: 'Nein, Messdienstabrechnung liegt bei' },
   ])
   expect(CO2_ENTRY_OPTIONS[0]?.label).toBe(CO2_ENTER_LABEL)
   const enclosedOption = CO2_ENTRY_OPTIONS[1]
@@ -173,11 +173,28 @@ test('Durchsicht S2: bei gemeinsamer Einstufung geht mit „liegt bei“ der Aus
   expect(CO2_ENCLOSED_JOINT).toContain('Tragen Sie deshalb den CO₂-Ausstoß dieser Anlage aus der Abrechnung ein')
 })
 
+// Sichtprüfung vor 0.19: Am Handy (390 px) war die gewählte Angabe abgeschnitten, „liegt bei“ fehlte. Die Beschriftungen
+// bleiben deshalb kurz; 40 Zeichen passen in der Karte bei 390 px Breite (nachgemessen in Chromium, Firefox, WebKit).
+test('Beschriftung „liegt bei“: kurz genug fürs Handy, der entscheidende Teil steht drin', () => {
+  expect(CO2_ENCLOSED_LABEL).toBe('Nein, Messdienstabrechnung liegt bei')
+  expect(CO2_ENCLOSED_LABEL_HOMEOWNERS).toBe('Nein, Einzelabrechnung liegt bei')
+  for (const label of [CO2_ENCLOSED_LABEL, CO2_ENCLOSED_LABEL_HOMEOWNERS]) expect(label.length).toBeLessThanOrEqual(40)
+})
+
 test('Texte zu „liegt bei“: zuerst die Voraussetzung Vorwegabzug, die Pflicht des Vermieters mit Vorbehalt, ohne Prozentzahl; Steuer mit der eigenen Wohnung', () => {
   const help = co2EnclosedHelp(false)
-  expect(help).toBe('Das setzt voraus, dass der Messdienst den CO₂-Anteil des Vermieters vor der Verteilung abgezogen hat und die Beträge je Mieter ihn nicht enthalten. Weist die Abrechnung den Anteil nur aus, muss Mietfuchs ihn abziehen, sonst tragen die Mieter ihn mit. Mietfuchs prüft und bucht dann keine CO₂-Aufteilung; die Abrechnung jedes Mieters verweist auf die beiliegende Heizkostenabrechnung des Messdienstes. Nach § 7 Abs. 3 CO2KostAufG weisen Sie in der Heizkostenabrechnung den Anteil des Mieters an den CO₂-Kosten, die Einstufung des Gebäudes und die Berechnungsgrundlagen aus; fehlt das, darf jeder Mieter seinen Anteil an den Heizkosten kürzen (§ 7 Abs. 4 CO2KostAufG). Ob der Verweis auf die beiliegende Abrechnung des Messdienstes dafür genügt, ist nicht entschieden.')
-  expect(help).not.toMatch(/\d\s?%/)
-  expect(co2EnclosedHelp(true)).toContain('dass die Gemeinschaft den CO₂-Anteil des Vermieters vor der Verteilung abgezogen hat')
+  // Sichtbar: die Voraussetzung und was Mietfuchs dann tut. Alles Weitere steht unverändert unter „Mehr dazu“.
+  expect(help.short).toBe('Das setzt voraus, dass der Messdienst den CO₂-Anteil des Vermieters vor der Verteilung abgezogen hat und die Beträge je Mieter ihn nicht enthalten. Mietfuchs prüft und bucht dann keine CO₂-Aufteilung; die Abrechnung jedes Mieters verweist auf die beiliegende Heizkostenabrechnung des Messdienstes.')
+  expect(help.more).toEqual([
+    'Weist die Abrechnung den Anteil nur aus, muss Mietfuchs ihn abziehen, sonst tragen die Mieter ihn mit. Nach § 7 Abs. 3 CO2KostAufG weisen Sie in der Heizkostenabrechnung den Anteil des Mieters an den CO₂-Kosten, die Einstufung des Gebäudes und die Berechnungsgrundlagen aus; fehlt das, darf jeder Mieter seinen Anteil an den Heizkosten kürzen (§ 7 Abs. 4 CO2KostAufG). Ob der Verweis auf die beiliegende Abrechnung des Messdienstes dafür genügt, ist nicht entschieden.',
+    CO2_ENCLOSED_TAX,
+  ])
+  // Keine Rechtsaussage geht verloren: Voraussetzung und Folge zusammen sind wörtlich die des Hinweises der Abrechnung.
+  expect(`${help.short} ${help.more[0]}`).toContain(enclosedCondition(false).split('. ')[0] ?? '')
+  expect(help.more[0]).toContain(enclosedCondition(false).split('. ')[1] ?? '')
+  expect([help.short, ...help.more].join(' ')).not.toMatch(/\d\s?%/)
+  expect(co2EnclosedHelp(true).short).toContain('dass die Gemeinschaft den CO₂-Anteil des Vermieters vor der Verteilung abgezogen hat')
+  expect(co2EnclosedHelp(true).more[0]).toContain('Ob der Verweis auf die beiliegende Abrechnung der Gemeinschaft dafür genügt, ist nicht entschieden.')
   expect(CO2_ENCLOSED_TAX).toBe('Für die Steuer: Den CO₂-Anteil des Vermieters kennt Mietfuchs dann nicht als eigenen Posten. Wer ihn als Werbungskosten ansetzen will, nimmt als Betrag der Position die Summe aller Nutzer plus diesen Anteil. Setzen Sie den CO₂-Anteil des Vermieters als Werbungskosten an, tragen Sie den Eigenbetrag Ihrer selbst bewohnten Wohnung um den Teil erhöht ein, der auf sie entfällt; er ist privat.')
   // Nachprüfung 8: Der Satz sagt, was zu tun ist.
   expect(CO2_ENCLOSED_TAX).not.toMatch(/gehört der Teil/)
@@ -261,7 +278,14 @@ test('Karte: gespeichertes „liegt bei“ zeigt in der ersten Auswahl „Ja“,
   expect(screen.getByText(CO2_ENTRY_QUESTION)).toBeTruthy()
   expect(eintragen().value).toBe('enclosed')
   expect(eintragen().selectedOptions[0]?.textContent).toBe(CO2_ENCLOSED_LABEL)
-  expect(screen.getByText(co2EnclosedHelp(false))).toBeTruthy()
+  expect(screen.getByText(co2EnclosedHelp(false).short)).toBeTruthy()
+  // Sichtprüfung vor 0.19: § 7 CO2KostAufG, Kürzungsrecht und Steuer stehen eingeklappt unter „Mehr dazu“.
+  const mehr = screen.getByRole('button', { name: 'Mehr dazu' })
+  expect(mehr.getAttribute('aria-expanded')).toBe('false')
+  for (const t of co2EnclosedHelp(false).more) expect(screen.getByText(t).closest('[hidden]')).not.toBeNull()
+  fireEvent.click(mehr)
+  expect(screen.getByRole('button', { name: 'Weniger' }).getAttribute('aria-expanded')).toBe('true')
+  for (const t of co2EnclosedHelp(false).more) expect(screen.getByText(t).closest('[hidden]')).toBeNull()
   expect(screen.getByText(CO2_ENCLOSED_TAX)).toBeTruthy()
   // Beispielzeile und der Satz „kein Zeichen“ stehen weiter an der ersten Frage, je einmal.
   expect(screen.getAllByText(CO2_EXAMPLE, { exact: false })).toHaveLength(1)
@@ -298,7 +322,8 @@ test('Karte: die zweite Auswahl gibt es nur nach „Ja“; sie steht auf „eint
   fireEvent.change(frage(), { target: { value: 'shown' } })
   expect(screen.queryByLabelText('CO₂-Angaben eintragen')).toBeNull()
   expect(screen.getByLabelText(/Summe der Kosten aller Nutzer/)).toBeTruthy()
-  expect(screen.queryByText(co2EnclosedHelp(false))).toBeNull()
+  expect(screen.queryByText(co2EnclosedHelp(false).short)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Mehr dazu' })).toBeNull()
 })
 
 test('Karte: Eigentumswohnung, kein CO₂-pflichtiger Energieträger und gemeinsame Einstufung', async () => {
