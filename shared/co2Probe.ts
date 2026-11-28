@@ -32,11 +32,16 @@ export const CO2_RELIEF_LABEL = 'CO₂-Kosten: Anteil des Vermieters'
 export const CO2_DEDUCTED_LABEL = 'Ja, es gibt eine Abzugszeile'
 export const CO2_SHOWN_LABEL = 'Nein, die CO₂-Kosten sind nur ausgewiesen'
 export const CO2_ENTER_LABEL = 'Angaben aus der Abrechnung hier eintragen (Mietfuchs prüft und druckt die CO₂-Aufteilung)'
-export const CO2_ENCLOSED_LABEL = 'Nicht eintragen: Die Heizkostenabrechnung des Messdienstes liegt jeder Abrechnung bei'
-export const CO2_ENCLOSED_LABEL_HOMEOWNERS = 'Nicht eintragen: Die Einzelabrechnung der Heizkosten Ihrer Wohnung liegt jeder Abrechnung bei'
-// Die Voraussetzung von „liegt bei“, wortgleich in Karte und Hinweis `co2.service-enclosed`.
-export const enclosedCondition = (homeowners = false): string =>
-  `Das setzt voraus, dass ${homeowners ? 'die Gemeinschaft' : 'der Messdienst'} den CO₂-Anteil des Vermieters vor der Verteilung abgezogen hat und die Beträge je Mieter ihn nicht enthalten. Weist die Abrechnung den Anteil nur aus, muss Mietfuchs ihn abziehen, sonst tragen die Mieter ihn mit.`
+// Kurz genug, dass die gewählte Angabe am Handy (390 px) ganz im Auswahlfeld steht (Sichtprüfung vor 0.19); was „liegt
+// bei“ voraussetzt und bewirkt, sagt der Satz darunter.
+export const CO2_ENCLOSED_LABEL = 'Nein, Messdienstabrechnung liegt bei'
+export const CO2_ENCLOSED_LABEL_HOMEOWNERS = 'Nein, Einzelabrechnung liegt bei'
+// Die Voraussetzung von „liegt bei“, wortgleich in Karte und Hinweis `co2.service-enclosed`. Die Karte zeigt den ersten
+// Satz offen und die Folge unter „Mehr dazu“, der Hinweis beide zusammen.
+export const enclosedPremise = (homeowners = false): string =>
+  `Das setzt voraus, dass ${homeowners ? 'die Gemeinschaft' : 'der Messdienst'} den CO₂-Anteil des Vermieters vor der Verteilung abgezogen hat und die Beträge je Mieter ihn nicht enthalten.`
+export const ENCLOSED_SHOWN_ONLY = 'Weist die Abrechnung den Anteil nur aus, muss Mietfuchs ihn abziehen, sonst tragen die Mieter ihn mit.'
+export const enclosedCondition = (homeowners = false): string => `${enclosedPremise(homeowners)} ${ENCLOSED_SHOWN_ONLY}`
 // Der Weg zu „liegt bei“ in einem Satzteil, für die Texte, die dorthin führen.
 export const enclosedWay = (homeowners = false): string =>
   `nach „${CO2_DEDUCTED_LABEL}“ die Angabe „${homeowners ? CO2_ENCLOSED_LABEL_HOMEOWNERS : CO2_ENCLOSED_LABEL}“`

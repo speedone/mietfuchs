@@ -1,12 +1,13 @@
 // Die Karte „CO₂-Kosten“ einer Heizperiode (Heizung PR 6, Entwurf 11.3). Die Logik steht in
 // co2Form.ts; hier wird nur gezeigt und gespeichert.
 import Card from '../components/Card'
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
+import DisclosureButton from './DisclosureButton'
 import { api, errorText } from '../api'
 import { useConfirm, useToast } from './feedback'
 import Term from './Term'
 import { useOpenWhenDiffers } from '../useDraft'
-import { CO2_ANSWER_OPTIONS, CO2_EMISSIONS_FIELD, CO2_ENCLOSED_JOINT, CO2_ENCLOSED_TAX, CO2_ENTRY_OPTIONS, CO2_ENTRY_QUESTION, CO2_EXAMPLE, CO2_NOT_A_SIGN, CO2_QUESTION, co2AnswerLabel, co2Body, co2EnclosedHelp, co2EntryLabel, co2Labels, co2ToForm, includesWaterNote, isEnclosed, probeLine, probeQuestion, showsEntry, type Co2Form } from '../co2Form'
+import { CO2_ANSWER_OPTIONS, CO2_EMISSIONS_FIELD, CO2_ENCLOSED_JOINT, CO2_ENTRY_OPTIONS, CO2_ENTRY_QUESTION, CO2_EXAMPLE, CO2_NOT_A_SIGN, CO2_QUESTION, co2AnswerLabel, co2Body, co2EnclosedHelp, co2EntryLabel, co2Labels, co2ToForm, includesWaterNote, isEnclosed, probeLine, probeQuestion, showsEntry, type Co2Form } from '../co2Form'
 import type { HeatingPeriodView, Tenancy } from '../types'
 import { ErrorSummary, useFormError } from './ErrorSummary'
 import { NoticeBox } from './Notice'
@@ -39,6 +40,9 @@ export default function Co2Card({ view, tenancies, unitsCount, hasSelfUsed = fal
   const serviceItems = view.items.filter((i) => i.key === 'amounts')
   const billed = tenancies.filter((t) => serviceItems.some((i) => (i.tenancyAmounts?.[t.id] ?? 0) > 0))
   const enclosed = isEnclosed(form)
+  const enclosedHelp = co2EnclosedHelp(homeowners)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const moreId = useId()
   const service = (form.answer === 'deducted' || form.answer === 'shown') && !enclosed
   const url = withProperty(`/api/heating-plants/${view.plantId}/periods/${view.period}/co2`, propertyId)
 
@@ -132,8 +136,12 @@ export default function Co2Card({ view, tenancies, unitsCount, hasSelfUsed = fal
       )}
       {enclosed && (
         <>
-          <p className="muted">{co2EnclosedHelp(homeowners)}</p>
-          <p className="muted">{CO2_ENCLOSED_TAX}</p>
+          {/* Sichtprüfung vor 0.19: offen nur Voraussetzung und Wirkung, Rechts- und Steuertext unter „Mehr dazu“ (S33) */}
+          <p className="muted">{enclosedHelp.short}</p>
+          <DisclosureButton open={moreOpen} onToggle={() => setMoreOpen((o) => !o)} closedLabel="Mehr dazu" openLabel="Weniger" controls={moreId} className="btn ghost small" />
+          <div id={moreId} hidden={!moreOpen}>
+            {enclosedHelp.more.map((t) => <p key={t} className="muted">{t}</p>)}
+          </div>
           {joint && (
             <>
               <div className="row">{text('emissionsKg', CO2_EMISSIONS_FIELD)}</div>

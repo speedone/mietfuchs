@@ -45,6 +45,8 @@ export type TodoStep = {
   light: Light
   title: string
   detail: string
+  // Eine Anleitung, die eingeklappt unter dem Satz steht („So gehen Sie vor“, Sichtprüfung vor 0.19).
+  more?: string
   page?: 'kosten' | 'zaehler' | 'abrechnung'
   card?: string
   // Die Anlage derselben Linie, bei der der Schritt steht (Kesseltausch: § 6a bei der Anlage, die am Ende heizt).
@@ -232,7 +234,8 @@ function selfSteps(i: Parameters<typeof selfTodos>[0]): TodoStep[] {
   const withAmount = view.items.filter((x) => x.amountCents !== 0).length
   const distributed = (self?.pots ?? []).reduce((a, p) => a + p.costCents, 0)
   // Die Reihenfolge der Seite (Durchsicht S3): Lieferung hier, Rechnung als Position auf der Seite Kosten, dann verknüpfen.
-  const how = 'So gehen Sie vor: Tragen Sie die Brennstoffrechnung unten in der Karte „Lieferungen“ ein (oder lassen Sie sie dort mit der KI auslesen), erfassen Sie dieselbe Rechnung auf der Seite Kosten als Position der Kostenart „Heizung und Warmwasser“ und verknüpfen Sie beide unten in „Lieferungen“ unter „Welche Position gehört zu welcher Rechnung?“. Wartung, Betriebsstrom und Zählermiete erfassen Sie nur auf der Seite Kosten.'
+  // Sichtprüfung vor 0.19: Offen steht nur der Satz, die Anleitung eingeklappt darunter (`more`).
+  const how = 'Tragen Sie die Brennstoffrechnung unten in der Karte „Lieferungen“ ein (oder lassen Sie sie dort mit der KI auslesen), erfassen Sie dieselbe Rechnung auf der Seite Kosten als Position der Kostenart „Heizung und Warmwasser“ und verknüpfen Sie beide unten in „Lieferungen“ unter „Welche Position gehört zu welcher Rechnung?“. Wartung, Betriebsstrom und Zählermiete erfassen Sie nur auf der Seite Kosten.'
   steps.push(row(withAmount > 0 || distributed > 0
     ? {
       id: 'costs', light: 'green', title: 'Kosten der Heizung erfasst',
@@ -244,7 +247,8 @@ function selfSteps(i: Parameters<typeof selfTodos>[0]): TodoStep[] {
       id: 'costs', light: 'red', title: 'Kosten der Heizung erfasst', page: 'kosten',
       detail: i.deliveries > 0
         ? `${i.deliveries === 1 ? 'Eine Lieferung ist' : `${i.deliveries} Lieferungen sind`} eingetragen, aber keine Position der Kostenart „Heizung und Warmwasser“ mit Betrag; verteilt wird nur, was als Kostenposition erfasst ist. Erfassen Sie die Rechnung auf der Seite Kosten und verknüpfen Sie sie unten in „Lieferungen“ unter „Welche Position gehört zu welcher Rechnung?“.`
-        : `Noch keine Position der Kostenart „Heizung und Warmwasser“ mit Betrag in dieser Heizperiode. ${how}`,
+        : 'Noch keine Position der Kostenart „Heizung und Warmwasser“ mit Betrag in dieser Heizperiode.',
+      ...(i.deliveries > 0 ? {} : { more: how }),
     }))
 
   const hotWater = view.selfHotWater ?? 'none'

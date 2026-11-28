@@ -1516,7 +1516,7 @@ test('Sammelbetrag (#704): der Haken erscheint nur bei Heizung und Warmwasser mi
   expect(haken704().checked).toBe(true)
   expect(screen.getByText(/^Nur, wenn die Abrechnung des Messdienstes je Mieter einen einzigen Betrag/)).toBeTruthy()
   expect(screen.getByText(/^Der Haken ändert keinen Betrag, nur die Bezeichnung der Zeile in der Abrechnung des Mieters\. Eine solche Sammelzeile ist formell angreifbar: Ob die beiliegende Abrechnung des Messdienstes als Aufschlüsselung genügt, hat der Bundesgerichtshof nicht entschieden/)).toBeTruthy()
-  expect(screen.getByText(/wählen Sie auf der Seite Heizkosten in der Karte „CO₂-Kosten“ nach „Ja, es gibt eine Abzugszeile“ die Angabe „Nicht eintragen: Die Heizkostenabrechnung des Messdienstes liegt jeder Abrechnung bei“/)).toBeTruthy()
+  expect(screen.getByText(/wählen Sie auf der Seite Heizkosten in der Karte „CO₂-Kosten“ nach „Ja, es gibt eine Abzugszeile“ die Angabe „Nein, Messdienstabrechnung liegt bei“/)).toBeTruthy()
   fireEvent.change(screen.getByLabelText(/^Meier \(OG links\)$/), { target: { value: '1.823,40' } })
   fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/i }))
   await waitFor(() => expect(sent).toHaveLength(1))

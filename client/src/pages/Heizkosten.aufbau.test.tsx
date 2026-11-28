@@ -3,7 +3,7 @@
 // Nötige vor dem Seltenen, und der Untertitel passt zur Art der Abrechnung. Beim Messdienst und bei freien Schlüsseln
 // bleibt die Seite, wie sie war.
 import { afterEach, expect, test, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { noInfoView } from '../testing/heatingView'
 import { periodKey } from '../../../shared/period.ts'
 import type { HeatingPeriodView, HeatingPlant } from '../types'
@@ -59,6 +59,12 @@ test('eigene Abrechnung: Untertitel nennt die eigene Abrechnung, „Was fehlt no
   // Ohne Kosten und ohne Anteil nennt die Liste beides als offen.
   expect(screen.getByText('Kosten der Heizung erfasst')).toBeTruthy()
   expect(screen.getByText(/Noch kein Anteil nach Verbrauch festgelegt/)).toBeTruthy()
+  // Sichtprüfung vor 0.19: offen ein Satz, die Anleitung eingeklappt unter „So gehen Sie vor“.
+  const how = screen.getByText(/^Tragen Sie die Brennstoffrechnung unten in der Karte „Lieferungen“ ein/)
+  expect(how.closest('[hidden]')).not.toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'So gehen Sie vor' }))
+  expect(how.closest('[hidden]')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Weniger' }).getAttribute('aria-expanded')).toBe('true')
 })
 
 test('eigene Abrechnung: Nötiges vor Seltenem', async () => {

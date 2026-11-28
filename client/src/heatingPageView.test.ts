@@ -112,6 +112,15 @@ describe('„Was fehlt noch“ bei eigener Abrechnung', () => {
     expect(steps[0]?.page).toBe('kosten')
     expect(steps[0]?.detail).toMatch(/Heizung und Warmwasser/)
   })
+  it('Sichtprüfung: ohne Kosten ein kurzer Satz, die Anleitung vollständig unter „So gehen Sie vor“', () => {
+    const costs = selfTodos({ view: view({ items: [], distribution: null }), statement: null, notices: [], deliveries: 0, co2: false })[0]
+    expect(costs?.detail).toBe('Noch keine Position der Kostenart „Heizung und Warmwasser“ mit Betrag in dieser Heizperiode.')
+    expect(costs?.more).toBe('Tragen Sie die Brennstoffrechnung unten in der Karte „Lieferungen“ ein (oder lassen Sie sie dort mit der KI auslesen), erfassen Sie dieselbe Rechnung auf der Seite Kosten als Position der Kostenart „Heizung und Warmwasser“ und verknüpfen Sie beide unten in „Lieferungen“ unter „Welche Position gehört zu welcher Rechnung?“. Wartung, Betriebsstrom und Zählermiete erfassen Sie nur auf der Seite Kosten.')
+    // Meldet die Abrechnung etwas zum Thema, bleibt die Anleitung eingeklappt dabei.
+    const said = selfTodos({ view: view({ items: [], distribution: null }), statement: null, notices: [notice('fuel.uncovered', 'warning', 'Rechnung fehlt')], deliveries: 0, co2: false })[0]
+    expect(said?.detail).toMatch(/^Noch keine Position .* Die Abrechnung meldet: „Rechnung fehlt“/)
+    expect(said?.more).toBe(costs?.more)
+  })
   it('laufendes Jahr ohne Kosten: der Fehler der Abrechnung zu fehlenden Ständen macht „Ablesungen“ rot', () => {
     const steps = selfTodos({ view: view({ items: [] }), statement: null, notices: [notice('heating.self-incomplete', 'error', 'Heizkostenabrechnung unvollständig')], deliveries: 0, co2: false })
     expect(lightOf(steps, 'readings')).toBe('red')
@@ -277,8 +286,8 @@ describe('Durchsicht: Zeilen', () => {
     for (const id of ['hotWater', 'share', 'info']) expect(steps.find((s) => s.id === id)?.page).toBeUndefined()
     expect(steps.find((s) => s.id === 'readings')?.page).toBe('zaehler')
   })
-  it('S3: ohne Kosten nennt die Zeile die Reihenfolge: Lieferung hier, Position auf der Seite Kosten, Verknüpfung', () => {
-    const d = selfTodos({ view: view({ items: [] }), statement: null, notices: [], deliveries: 0, co2: false })[0]?.detail ?? ''
+  it('S3: ohne Kosten nennt die Anleitung der Zeile die Reihenfolge: Lieferung hier, Position auf der Seite Kosten, Verknüpfung', () => {
+    const d = selfTodos({ view: view({ items: [] }), statement: null, notices: [], deliveries: 0, co2: false })[0]?.more ?? ''
     expect(d).toMatch(/„Lieferungen“/)
     expect(d).toMatch(/Seite Kosten/)
     expect(d).toMatch(/Welche Position gehört zu welcher Rechnung\?/)
