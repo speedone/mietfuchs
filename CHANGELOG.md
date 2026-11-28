@@ -201,11 +201,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
-- Übersichtlicher: In der Karte „CO₂-Kosten“ heißt die Wahl jetzt „Nein, Messdienstabrechnung liegt bei“ (bei einer
-  Eigentumswohnung „Nein, Einzelabrechnung liegt bei“) und passt so auch am Handy ganz ins Auswahlfeld; darunter stehen
-  Voraussetzung und Wirkung, Rechts- und Steuerhinweise unter „Mehr dazu“. In „Was fehlt noch“ auf der Seite Heizkosten
-  steht die Anleitung zu den Kosten der Heizung eingeklappt unter „So gehen Sie vor“, die Seitenleiste passt bei 900
-  Pixel Fensterhöhe ohne Scrollen, und die leere Seite Kontoauszug zeigt den Knopf „Kontoauszug einlesen“ nur einmal.
+- Übersichtlicher: Die Seitenleiste passt bei 900 Pixeln Fensterhöhe ohne Scrollen, und die leere Seite Kontoauszug
+  zeigt den Knopf „Kontoauszug einlesen“ nur einmal.
 - CO₂-Kosten bei Abrechnung durch einen Messdienst: Hilfetext und Anleitung nennen jetzt auch für die Abrechnung von
   ista, wo die Summe der Kosten aller Nutzer steht (Abschnitt „Aufteilung der Gesamtkosten“, Zeile „Heiz- und
   Warmwasserkosten“) und wie die Abzugszeile des CO₂-Anteils des Vermieters heißt; Grundlage ist die öffentliche

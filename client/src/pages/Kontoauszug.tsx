@@ -157,9 +157,9 @@ export default function Kontoauszug() {
   }
 
   const choose = () => fileInput.current?.click()
-  const empty = accounts !== null && accounts.length === 0 && rows.length === 0
   // Leerzustand (Sichtprüfung vor 0.19): der Knopf zum Einlesen nur dort, nicht zugleich im Seitenkopf; bis zur Antwort
   // keiner, bei einem Ladefehler der im Kopf.
+  const empty = accounts !== null && accounts.length === 0 && rows.length === 0
 
   return (
     <>
