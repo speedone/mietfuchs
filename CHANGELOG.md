@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+## [0.19.0] – 2026-11-28
+
 ### Hinzugefügt
 
 - Programmdatei und Linux-Paket: Womit sich Mietfuchs beim Start öffnet, lässt sich wählen, ohne den Standardbrowser
@@ -4284,7 +4286,8 @@ Verteilung nach Wohnfläche, Personenzahl, Wohneinheiten, Verbrauch oder Direktz
 druckfertige Abrechnung je Mieter, Mietkonto, Steuerübersicht für die Anlage V, optionale
 KI-Belegauswertung gegen eine lokale Ollama-Instanz, Backup und Wiederherstellung.
 
-[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.18.1...HEAD
+[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/speedone/mietfuchs/compare/v0.18.1...v0.19.0
 [0.18.1]: https://github.com/speedone/mietfuchs/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/speedone/mietfuchs/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/speedone/mietfuchs/compare/v0.16.1...v0.17.0
