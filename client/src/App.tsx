@@ -3,11 +3,12 @@ import type { CostItem, HeatingPlant, Settings, Tenancy, Unit } from './types'
 import type { JumpTarget } from './focus'
 import { ACCESS_TARGET, AI_SETTINGS_TARGET, NEW_UNIT_TARGET, UPDATE_GUIDE_TARGET } from './jumpTargets'
 import { api, errorText } from './api'
-import { AccessContext, announceDemand, announceSignedIn, loadAccess, watchSession, onAccessDemand, onSignedInAgain, useAccess, type AccessInfo } from './access'
+import { AccessContext, announceDemand, announceSignedIn, broadcastAccess, loadAccess, onAccessBroadcast, onAccessDemand, onSignedInAgain, useAccess, type AccessInfo } from './access'
 import { accessView, failedAttemptsText, showsSignOut, showsTransitionHint, takeSetupCode } from './accessView'
 import AccessHint from './components/AccessHint'
 import { EInvoicePage } from './components/EInvoicePage'
-import LoginDialog, { type LoginResult } from './components/LoginDialog'
+import LoginDialog, { SessionWarning, type LoginResult } from './components/LoginDialog'
+import { watchSession, type SessionWatch } from './sessionWatch'
 import Anmeldung from './pages/Anmeldung'
 import Einrichtung from './pages/Einrichtung'
 import { PeriodProvider, usePeriod, useSwitchTo } from './period'
@@ -399,6 +400,7 @@ function Shell() {
       toastShell(errorText(e), 'error')
       return
     }
+    broadcastAccess('signedOut')
     await access?.reload()
   }
   const propertyId = property?.id
@@ -702,19 +704,49 @@ function AccessGate({ children }: { children: ReactNode }) {
     }
     setDialog((d) => d ?? { opener: document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null })
   }), [reload])
-  // Endet die Sitzung, während die App offen ist, erscheint der Dialog von selbst (#774). Nur mit Sitzung im Browser: Das
-  // Fenster und ein gekoppeltes Fenster bleiben über ihren Schlüssel angemeldet.
-  const watching = info !== 'loading' && info !== null && info.required && info.signedIn && !info.window && !info.device
+  // Das Ende der Sitzung im Blick (#774, sessionWatch.ts): nur mit Sitzung im Browser. Das Programmfenster und ein
+  // gekoppeltes Fenster werden nie automatisch abgemeldet, ohne Anmeldung läuft nichts davon.
+  const session = info !== 'loading' && info !== null && info.required && info.signedIn && !info.window && !info.device ? info.session ?? null : null
+  const [warning, setWarning] = useState<number | null>(null)
+  const watch = useRef<SessionWatch | null>(null)
   useEffect(() => {
-    if (!watching) return
-    return watchSession(() => {
-      void loadAccess().then((now) => {
-        const view = accessView(now)
+    if (!session) return
+    const w = watchSession(session, {
+      onExpired: (now) => {
+        setWarning(null)
+        if (accessView(now) === 'setup') announceDemand('setup')
+        else announceDemand('login')
+        broadcastAccess('signedOut')
+      },
+      onWarn: (ms) => setWarning(ms),
+      onUnwarn: () => setWarning(null),
+    })
+    watch.current = w
+    return () => {
+      w.stop()
+      watch.current = null
+    }
+  }, [session])
+  // Mehrere Tabs: An- und Abmeldung in einem gelten sofort in allen; gefragt wird der Server, nicht die Nachricht
+  const dialogOpen = useRef(false)
+  dialogOpen.current = dialog !== null
+  useEffect(() => onAccessBroadcast((what) => {
+    void loadAccess().then((now) => {
+      if (now === null) return
+      const view = accessView(now)
+      if (what === 'signedOut') {
         if (view === 'login') announceDemand('login')
         else if (view === 'setup') announceDemand('setup')
-      })
+        return
+      }
+      if (view !== 'app') return
+      const again = dialogOpen.current
+      setDialog(null)
+      setWarning(null)
+      setInfo(now)
+      if (again) announceSignedIn()
     })
-  }, [watching])
+  }), [])
   const toast = useToast()
   const signedIn = useCallback(async ({ failedAttempts }: LoginResult) => {
     const again = dialog !== null
@@ -722,6 +754,7 @@ function AccessGate({ children }: { children: ReactNode }) {
     const note = failedAttemptsText(failedAttempts)
     if (note) toast(note, 'info')
     await reload()
+    broadcastAccess('signedIn')
     // Aus dem Dialog: Die Seite darunter lädt neu, was beim Laden am 401 gescheitert ist
     if (again) announceSignedIn()
   }, [dialog, reload, toast])
@@ -734,6 +767,7 @@ function AccessGate({ children }: { children: ReactNode }) {
   const setupDone = useCallback(async () => {
     clearSetupCode()
     await reload()
+    broadcastAccess('signedIn')
   }, [clearSetupCode, reload])
   const state = useMemo(() => ({ info: info === 'loading' ? null : info, reload, setupCode, clearSetupCode }), [info, reload, setupCode, clearSetupCode])
   // Bis zur Antwort bleibt die Seite leer, damit weder die App noch die Anmeldung kurz aufblitzt
@@ -743,8 +777,13 @@ function AccessGate({ children }: { children: ReactNode }) {
   if (info && view === 'login') return <Anmeldung info={info} onSignedIn={(r) => void signedIn(r)} onStale={(m) => void stale(m)} />
   return (
     <AccessContext.Provider value={state}>
-      {children}
-      {dialog && <LoginDialog info={info} opener={dialog.opener} onSignedIn={(r) => void signedIn(r)} onStale={(m) => void stale(m)} onClose={() => setDialog(null)} />}
+      {/* Abgemeldet verdeckt die Anmeldung die Seite: für Tastatur und Vorleser `inert`, fürs Auge der Hintergrund (#774) */}
+      <div className="contents" inert={dialog !== null}>{children}</div>
+      {dialog && <LoginDialog info={info} opener={dialog.opener} onSignedIn={(r) => void signedIn(r)} onStale={(m) => void stale(m)} />}
+      {!dialog && warning !== null && (
+        <SessionWarning remainingMs={warning} onClose={() => setWarning(null)}
+          onStay={() => { setWarning(null); void watch.current?.stayIn() }} />
+      )}
     </AccessContext.Provider>
   )
 }

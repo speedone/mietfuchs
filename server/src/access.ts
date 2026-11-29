@@ -15,6 +15,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
+import { DEFAULT_IDLE_MINUTES, SESSION_MAX_HOURS, isIdleMinutes } from '../../shared/sessionIdle.ts'
 
 export type AccessMode = 'setup' | 'password' | 'off'
 export type Reachable = 'local' | 'network'
@@ -27,7 +28,8 @@ export type Stage = 'A' | 'B'
 export type Device = { id: string, name: string, keyHash: string, pairedAt: string, lastSeen: string | null }
 
 // `devices` fehlt in Dateien von vorher und heißt dann: keine Geräte
-export type AccessFile = { version: 1, mode: AccessMode, instance: string, hash?: string, changedAt: string, devices?: Device[] }
+// `idleMinutes` (#774): Automatisch abmelden nach, eine der Stufen aus shared/sessionIdle.ts; fehlt oder fremd heißt Voreinstellung
+export type AccessFile = { version: 1, mode: AccessMode, instance: string, hash?: string, changedAt: string, devices?: Device[], idleMinutes?: number }
 
 export type AccessState = {
   reachable: Reachable
@@ -336,11 +338,13 @@ export function readAccessFile(dataDir: string): { file: AccessFile | 'corrupt' 
   try {
     const parsed: unknown = JSON.parse(text)
     if (isAccessFile(parsed)) {
-      const { version, mode, instance, hash, changedAt, devices } = parsed
+      const { version, mode, instance, hash, changedAt, devices, idleMinutes } = parsed
       return {
         file: {
           version, mode, instance, ...(hash !== undefined ? { hash } : {}), changedAt: typeof changedAt === 'string' ? changedAt : '',
           ...(devices !== undefined ? { devices: devices.map(({ id, name, keyHash, pairedAt, lastSeen }) => ({ id, name, keyHash, pairedAt, lastSeen })) } : {}),
+          // Ein fremder Wert macht die Datei nicht verdorben (er schwächt nichts); er fällt weg, dann gilt die Voreinstellung
+          ...(isIdleMinutes(idleMinutes) ? { idleMinutes } : {}),
         },
         problem: null,
       }
@@ -365,16 +369,20 @@ export function removeCodeFile(dataDir: string): void {
 
 // ---------- Sitzungen ----------
 
-const IDLE_MS = 30 * 60_000
-const MAX_MS = 8 * 60 * 60_000
+const IDLE_MS = DEFAULT_IDLE_MINUTES * 60_000
+const MAX_MS = SESSION_MAX_HOURS * 60 * 60_000
 const MAX_SESSIONS = 50
 
 // OWASP Session Management: 32 Zufallsbytes als Kennung, im Speicher nur ihr SHA-256. Ein Neustart meldet alle ab.
-export function createSessions({ now = Date.now, idleMs = IDLE_MS, maxMs = MAX_MS, max = MAX_SESSIONS }: { now?: () => number, idleMs?: number, maxMs?: number, max?: number } = {}) {
+// `idleMs` als Zahl oder als Frage (#774: Automatisch abmelden ist einstellbar und gilt sofort für jede Sitzung ab ihrer
+// nächsten Nutzung; kürzer gestellt endet eine, die nach der neuen Zeit schon abgelaufen wäre)
+export function createSessions({ now = Date.now, idleMs = IDLE_MS, maxMs = MAX_MS, max = MAX_SESSIONS }: { now?: () => number, idleMs?: number | (() => number), maxMs?: number, max?: number } = {}) {
   // Schlüssel ist der Hash als Hex, in der Reihenfolge des Anlegens
   const sessions = new Map<string, { createdAt: number, lastUsed: number }>()
   const keyOf = (token: string): string => digest(token).toString('hex')
-  const alive = (s: { createdAt: number, lastUsed: number }, at: number): boolean => at - s.lastUsed < idleMs && at - s.createdAt < maxMs
+  const idle = (): number => (typeof idleMs === 'function' ? idleMs() : idleMs)
+  const endOf = (s: { createdAt: number, lastUsed: number }): number => Math.min(s.lastUsed + idle(), s.createdAt + maxMs)
+  const alive = (s: { createdAt: number, lastUsed: number }, at: number): boolean => at < endOf(s)
   const sweep = (at: number): void => {
     for (const [key, s] of sessions) if (!alive(s, at)) sessions.delete(key)
   }
@@ -387,8 +395,8 @@ export function createSessions({ now = Date.now, idleMs = IDLE_MS, maxMs = MAX_M
       sessions.set(keyOf(token), { createdAt: at, lastUsed: at })
       return token
     },
-    // Gültig, dann gilt sie ab jetzt wieder 30 Minuten. Mit `touch: false` nur nachsehen (die Frage nach dem Zustand,
-    // GET /api/auth, #774): Sie kommt von selbst, wenn das Fenster sichtbar wird, und hielte sonst jede Sitzung am Leben.
+    // Gültig, dann gilt sie ab jetzt wieder die eingestellte Zeit. Mit `touch: false` nur nachsehen (#774): Lesen, auch
+    // Hintergrundabfragen und die Frage nach dem Zustand, hielte sonst jede Sitzung bei offenem Tab am Leben.
     check(token: string, { touch = true }: { touch?: boolean } = {}): boolean {
       if (!token || token.length > 100) return false
       const key = keyOf(token)
@@ -402,6 +410,14 @@ export function createSessions({ now = Date.now, idleMs = IDLE_MS, maxMs = MAX_M
       if (touch) s.lastUsed = at
       return true
     },
+    // Wie lange sie noch gilt, ohne sie zu verlängern (die Statusabfrage, #774); `null` ohne gültige Sitzung
+    endsIn(token: string): number | null {
+      if (!token || token.length > 100) return null
+      const s = sessions.get(keyOf(token))
+      const at = now()
+      return s && alive(s, at) ? endOf(s) - at : null
+    },
+    idleMs: (): number => idle(),
     revoke(token: string): void {
       if (token) sessions.delete(keyOf(token))
     },

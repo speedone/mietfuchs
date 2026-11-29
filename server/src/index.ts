@@ -221,6 +221,8 @@ const ACCESS = createAccess({
   originRefusal: (hostname) => originHostRefusal(hostname, GUARD),
   // Testgriff: verkürzt die Gültigkeit eines Kopplungscodes (sonst 10 Minuten); das Fenster löscht NKA_TEST_*
   ...(Number(process.env.NKA_TEST_PAIRING_SECONDS) > 0 ? { pairingSeconds: Number(process.env.NKA_TEST_PAIRING_SECONDS) } : {}),
+  // Testgriff (#774): wie lang eine Minute der Abmeldezeit dauert, damit eine Prüfung im Browser nicht 15 Minuten wartet
+  ...(Number(process.env.NKA_TEST_SESSION_MINUTE_MS) > 0 ? { sessionMinuteMs: Number(process.env.NKA_TEST_SESSION_MINUTE_MS) } : {}),
   // Das Zertifikat kommt erst unten (vor dem Binden gelesen oder danach erzeugt) über `useTls`
   tls: null,
 })

@@ -50,9 +50,12 @@ jemand Daten. Trotzdem gilt:
    Leerzeichen erlaubt. Die Seite schlägt einen Satz aus mehreren Wörtern vor. Der Code gilt einmal,
    jeder Neustart vor der Einrichtung erzeugt einen neuen.
 3. Jedes Gerät meldet sich danach mit dem Passwort an. Die Anmeldung endet nach 30 Minuten ohne
-   Aktivität, spätestens nach 8 Stunden; ein Neustart des Containers meldet alle Geräte ab. Ist die
-   Anmeldung abgelaufen, fragt die offene Seite von selbst nach dem Passwort; was du eingegeben hast,
-   bleibt stehen.
+   Nutzung (Tippen und Klicken zählen, bloßes Offenstehen nicht), spätestens nach 8 Stunden; ein
+   Neustart des Containers meldet alle Geräte ab. Die Zeit stellst du unter *Einstellungen →
+   Anmeldung → Automatisch abmelden nach* ein (15 Minuten bis 8 Stunden; sie steht in `zugang.json`
+   im Datenordner, nicht im Backup). Kurz vor dem Ende fragt die Seite mit „Angemeldet bleiben“ nach;
+   ist die Anmeldung abgelaufen, verdeckt sie sich und fragt nach dem Passwort, was du eingegeben
+   hast, bleibt stehen. An- und Abmelden wirkt sofort in allen Tabs desselben Browsers.
 
 „Ohne Passwort weiter“ auf derselben Seite lässt Mietfuchs offen wie früher; ein Passwort legst du
 dann später unter *Einstellungen → Anmeldung* fest, mit dem Code, den das Protokoll bei jedem Start

@@ -51,10 +51,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
-- Anmeldung: Endet die Anmeldung, während Mietfuchs im Browser offen ist (30 Minuten ohne Aktivität, Neustart des
-  Containers), erscheint das Anmeldefenster jetzt von selbst, sobald das Fenster wieder sichtbar wird oder den Fokus
-  bekommt, sonst nach spätestens einer Minute; was Sie eingegeben haben, bleibt stehen, und nach der Anmeldung lässt es
-  sich ohne Neuladen speichern. Diese Prüfung verlängert die Anmeldung nicht. Ist Mietfuchs gar nicht erreichbar (Rechner
+- Anmeldung: Endet die Anmeldung, während Mietfuchs im Browser offen ist (Zeit ohne Nutzung abgelaufen, Neustart des
+  Containers, in einem anderen Tab abgemeldet), erscheint das Anmeldefenster jetzt von selbst, wenn die Zeit um ist oder
+  das Fenster wieder sichtbar wird, und verdeckt die Seite, bis Sie sich angemeldet haben; was Sie eingegeben haben,
+  bleibt stehen und lässt sich danach ohne Neuladen speichern. Als Nutzung zählen Tippen und Klicken, nicht mehr jede
+  Abfrage der offenen Seite im Hintergrund; kurz vor dem Ende fragt Mietfuchs mit „Angemeldet bleiben“ nach. An- und
+  Abmelden wirken sofort in allen Tabs desselben Browsers. Neu in der Karte „Anmeldung“: „Automatisch abmelden nach“ mit
+  15 Minuten bis 8 Stunden (Voreinstellung 30 Minuten wie bisher). Das Programmfenster bleibt angemeldet. Ist Mietfuchs gar nicht erreichbar (Rechner
   im Ruhezustand, Container startet neu), steht überall „Mietfuchs ist gerade nicht erreichbar. Prüfen Sie, ob Mietfuchs
   noch läuft, und versuchen Sie es dann noch einmal.“ statt des englischen Texts des Browsers „Failed to fetch“
   ([#774](https://github.com/speedone/mietfuchs/issues/774)).

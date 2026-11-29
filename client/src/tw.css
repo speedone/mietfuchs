@@ -675,3 +675,11 @@
     }
   }
 }
+
+/* Die Anmeldung nach dem Ende der Sitzung (#774) verdeckt die Seite ganz: Mieterdaten und IBANs sind dahinter nicht zu
+   lesen. Für Tastatur und Vorleser ist die Seite ohnehin inert (modaler Dialog, dazu `inert` an der Schale, App.tsx). */
+@layer components {
+  dialog.login-cover::backdrop {
+    background: var(--bg);
+  }
+}

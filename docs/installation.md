@@ -208,10 +208,11 @@ zweiten Rechner im selben WLAN öffnen:
 Die Adresse ist eine andere als bei der bisherigen Programmdatei und der Store-Fassung bis 0.14
 (dort Port 3001); ein Lesezeichen auf dem Handy legst du also neu an.
 
-Das Handy meldet sich mit dem Passwort an, das Fenster am PC selbst braucht keines. Die Anmeldung
-endet nach 30 Minuten ohne Aktivität, spätestens nach 8 Stunden; ein Neustart von Mietfuchs meldet
-alle Geräte ab; die offene Seite fragt dann von selbst nach dem Passwort, und was du eingegeben hast,
-bleibt stehen. Ändern, abschalten oder auf allen Geräten abmelden geht unter *Einstellungen →
+Das Handy meldet sich mit dem Passwort an, das Fenster am PC selbst braucht keines und bleibt
+angemeldet. Die Anmeldung im Browser endet nach 30 Minuten ohne Nutzung (Tippen und Klicken zählen),
+spätestens nach 8 Stunden; die Zeit stellst du unter *Einstellungen → Anmeldung → Automatisch
+abmelden nach* ein. Ein Neustart von Mietfuchs meldet alle Geräte ab; die offene Seite verdeckt sich
+dann und fragt nach dem Passwort, und was du eingegeben hast, bleibt stehen. Ändern, abschalten oder auf allen Geräten abmelden geht unter *Einstellungen →
 Anmeldung*. Lässt du das Passwort weg („Ohne Passwort weiter“), kann jeder in deinem Heimnetz deine
 Daten öffnen und ändern. Auch mit Passwort lässt sich über `http://` im Heimnetz mitlesen, das
 Passwort eingeschlossen: Erlaube den Zugriff nur in einem Netz, dem du vertraust. Hattest du den

@@ -72,12 +72,13 @@ export function LoginForm({ info, onSignedIn, onStale, autoFocus = false }: {
 
 // Der Dialog über der Seite. `opener` ist das Element, das beim Abruf den Fokus hatte; dorthin geht er nach der
 // Anmeldung oder beim Schließen zurück.
-export default function LoginDialog({ info, opener, onSignedIn, onStale, onClose }: {
+// Ohne „Schließen“ (#774): Abgemeldet verdeckt er die Seite, und Esc schließt ihn nicht; sonst stünden Mieterdaten
+// wieder offen da. Weiter geht es nur mit der Anmeldung (oder Neuladen, dann die Anmeldeseite).
+export default function LoginDialog({ info, opener, onSignedIn, onStale }: {
   info: AccessInfo | null
   opener: HTMLElement | null
   onSignedIn: (result: LoginResult) => void
   onStale: (message: string) => void
-  onClose: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -99,14 +100,50 @@ export default function LoginDialog({ info, opener, onSignedIn, onStale, onClose
   }, [opener])
   return (
     // Gestaltet wie die Rückfrage (dialog.confirm mit .dialog darin), aber als Dialog mit Formular, nicht als Alarm
-    <dialog ref={ref} role="dialog" aria-labelledby={titleId} className="confirm no-print"
-      onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); onClose() } }}>
+    <dialog ref={ref} role="dialog" aria-labelledby={titleId} className="confirm login-cover no-print"
+      onCancel={(e) => { e.preventDefault() }}>
       <div className="dialog">
         <h2 id={titleId}>Bitte melden Sie sich wieder an</h2>
-        <p className="dialog-msg">Ihre Anmeldung ist abgelaufen. Was Sie auf der Seite eingegeben haben, bleibt stehen; wiederholen Sie nach der Anmeldung den letzten Schritt.</p>
+        <p className="dialog-msg">Ihre Anmeldung ist abgelaufen. Was Sie auf der Seite eingegeben haben, bleibt stehen und ist bis zur Anmeldung verdeckt; wiederholen Sie danach den letzten Schritt.</p>
         <LoginForm info={info} onSignedIn={onSignedIn} onStale={onStale} />
+      </div>
+    </dialog>
+  )
+}
+
+// Die Vorwarnung kurz vor dem Ende der Sitzung (#774): eine Rückfrage über der Seite (angesagt als `alertdialog`), nur
+// wenn seit der letzten Meldung niemand getippt oder geklickt hat (sessionWatch.ts). „Angemeldet bleiben“ meldet die
+// Nutzung, „Schließen“ lässt die Sitzung auslaufen; danach erscheint die Anmeldung.
+export const warningText = (remainingMs: number): string => {
+  const minutes = Math.ceil(remainingMs / 60_000)
+  const when = minutes <= 1 ? 'in weniger als einer Minute' : `in etwa ${minutes} Minuten`
+  return `Ohne Nutzung meldet Mietfuchs Sie ${when} ab. Was Sie auf der Seite eingegeben haben, bleibt stehen.`
+}
+
+export function SessionWarning({ remainingMs, onStay, onClose }: { remainingMs: number; onStay: () => void; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  const textId = useId()
+  useLayoutEffect(() => {
+    const box = ref.current
+    if (!box) return
+    const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+    if (!box.open) box.showModal()
+    box.querySelector<HTMLButtonElement>('button.btn:not(.ghost)')?.focus()
+    return () => {
+      if (box.open) box.close()
+      focusBack(opener)
+    }
+  }, [])
+  return (
+    <dialog ref={ref} role="alertdialog" aria-labelledby={titleId} aria-describedby={textId} className="confirm no-print"
+      onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); onClose() } }}>
+      <div className="dialog">
+        <h2 id={titleId}>Ihre Anmeldung endet gleich</h2>
+        <p id={textId} className="dialog-msg">{warningText(remainingMs)}</p>
         <div className="dialog-actions">
           <button type="button" className="btn ghost" onClick={onClose}>Schließen</button>
+          <button type="button" className="btn" onClick={onStay}>Angemeldet bleiben</button>
         </div>
       </div>
     </dialog>

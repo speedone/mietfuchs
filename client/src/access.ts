@@ -25,10 +25,18 @@ export type AccessInfo = {
   codeFileName?: string
   // Programmfenster koppeln (#528, Schritt 2): ob der Server das kann (Passwort und HTTPS) und wie viele gekoppelt sind
   pairing?: { available: boolean; devices: number }
+  // #774: Automatisch abmelden nach (Minuten, nur mit Passwort) und, mit Sitzung im Browser, wann sie ohne Nutzung endet.
+  // Das Fenster und gekoppelte Fenster haben keine `session`: Sie werden nie automatisch abgemeldet.
+  idleMinutes?: number
+  session?: { endsInMs: number; idleMs: number }
 }
 
 const MODES: readonly AccessMode[] = ['setup', 'password', 'off', 'transition', 'none']
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+
+const positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
+export const sessionOf = (raw: unknown): { endsInMs: number; idleMs: number } | null =>
+  isObject(raw) && positive(raw.endsInMs) && positive(raw.idleMs) ? { endsInMs: raw.endsInMs, idleMs: raw.idleMs } : null
 
 // Eine Antwort, die nicht so aussieht, ist keine: Dann bleibt es bei der App wie bisher (der Server prüft ohnehin).
 export function accessInfoOf(raw: unknown): AccessInfo | null {
@@ -48,6 +56,8 @@ export function accessInfoOf(raw: unknown): AccessInfo | null {
     ...(typeof raw.codeFile === 'string' && raw.codeFile ? { codeFile: raw.codeFile } : {}),
     ...(typeof raw.codeFileName === 'string' && raw.codeFileName ? { codeFileName: raw.codeFileName } : {}),
     ...(isObject(raw.pairing) ? { pairing: { available: raw.pairing.available === true, devices: typeof raw.pairing.devices === 'number' ? raw.pairing.devices : 0 } } : {}),
+    ...(typeof raw.idleMinutes === 'number' ? { idleMinutes: raw.idleMinutes } : {}),
+    ...(sessionOf(raw.session) ? { session: sessionOf(raw.session) as { endsInMs: number; idleMs: number } } : {}),
   }
 }
 
@@ -133,34 +143,24 @@ export async function loadAccess(): Promise<AccessInfo | null> {
   }
 }
 
-// ---------- Ende der Sitzung bemerken (#774) ----------
+// ---------- Mehrere Tabs (#774) ----------
 
-// Die Sitzung endet nach 30 Minuten ohne Anfrage, nach 8 Stunden und mit jedem Neustart des Servers (auch des
-// Containers). Ohne Prüfung bemerkte die Seite es erst beim nächsten Abruf. Gefragt wird `GET /api/auth`, das die Sitzung
-// nicht verlängert (server/src/accessServer.ts, `statusRead`), also nichts künstlich am Leben hält: wenn das Fenster
-// wieder sichtbar wird oder den Fokus bekommt (höchstens alle `minGapMs`) und bei sichtbarem Fenster alle `intervalMs`.
-export const SESSION_CHECK_MS = 60_000
-export function watchSession(check: () => void, { intervalMs = SESSION_CHECK_MS, minGapMs = 5_000, now = Date.now }: { intervalMs?: number, minGapMs?: number, now?: () => number } = {}): () => void {
-  let last = -Infinity
-  const visible = (): boolean => document.visibilityState !== 'hidden'
-  const soon = (): void => {
-    if (!visible() || now() - last < minGapMs) return
-    last = now()
-    check()
-  }
-  const tick = (): void => {
-    if (!visible()) return
-    last = now()
-    check()
-  }
-  window.addEventListener('focus', soon)
-  document.addEventListener('visibilitychange', soon)
-  const timer = setInterval(tick, intervalMs)
-  return () => {
-    window.removeEventListener('focus', soon)
-    document.removeEventListener('visibilitychange', soon)
-    clearInterval(timer)
-  }
+// An- und Abmeldung wirken sofort in allen Tabs desselben Browsers (das Cookie gilt für alle). Über den Kanal geht nur,
+// was geschah, nie eine Kennung oder ein Passwort; wer es hört, fragt den Server selbst.
+export type AccessBroadcast = 'signedIn' | 'signedOut'
+const CHANNEL = 'mietfuchs-anmeldung'
+const channel = (): BroadcastChannel | null => (typeof BroadcastChannel === 'function' ? new BroadcastChannel(CHANNEL) : null)
+export function broadcastAccess(what: AccessBroadcast): void {
+  const c = channel()
+  if (!c) return
+  c.postMessage(what)
+  c.close()
+}
+export function onAccessBroadcast(listener: (what: AccessBroadcast) => void): () => void {
+  const c = channel()
+  if (!c) return () => {}
+  c.onmessage = (e: MessageEvent<unknown>) => { if (e.data === 'signedIn' || e.data === 'signedOut') listener(e.data) }
+  return () => c.close()
 }
 
 // Nach der Anmeldung im Dialog: Seiten, die beim Laden ein 401 bekamen, laden neu (App.tsx, Shell)

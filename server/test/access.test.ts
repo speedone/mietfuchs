@@ -724,42 +724,149 @@ test('Geräte: „zuletzt gesehen“ steht sofort in der Liste, in zugang.json h
   }
 })
 
-// #774: Die Oberfläche fragt den Zustand, wenn das Fenster wieder sichtbar wird, und in Abständen, damit nach dem Ende
-// der Sitzung die Anmeldung von selbst erscheint. Diese Frage darf die Sitzung nicht verlängern, sonst endete sie bei
-// offenem Tab nie: 30 Minuten ohne Anfrage heißt ohne Anfrage an die Daten.
-test('Sitzung: GET /api/auth nennt den Zustand, verlängert die Sitzung aber nicht', async () => {
+// #774: Die Sitzung endet nach 30 Minuten ohne Arbeit. Verlängert wird sie nur durch Anfragen, die etwas ändern (vom
+// Nutzer ausgelöst) und durch die Aktivitätsmeldung der Oberfläche bei Tastatur- und Zeigereingaben; Lesen
+// (Hintergrundabfragen wie Update-Hinweis, Belegstand, Zustand der Anmeldung) verlängert sie nicht. Die Statusabfrage
+// nennt, wann sie endet; die Kennung bleibt im Cookie.
+async function sessionServer(t: { after: (fn: () => void) => void }, { host = '0.0.0.0', mode = 'password' as 'password' | 'none', idleMinutes = undefined as number | undefined, windowKey = null as string | null } = {}) {
   const dir = freshDir()
-  let clock = Date.parse('2026-11-29T10:00:00.000Z')
-  writeAccessFile(dir, { version: 1, mode: 'password', instance: 'abcdef', hash: await hashPassword('ein langes Testpasswort', { logN: 10 }), changedAt: '2026-11-29T09:00:00.000Z' })
-  const access = createAccess({ dataDir: dir, host: '0.0.0.0', setting: 'auto', allowedHosts: undefined, runtime: 'docker', now: () => clock, log: () => {}, logError: () => {} })
+  const clock = { now: Date.parse('2026-11-29T10:00:00.000Z') }
+  if (mode === 'password') writeAccessFile(dir, { version: 1, mode: 'password', instance: 'abcdef', hash: await hashPassword('ein langes Testpasswort', { logN: 10 }), changedAt: '2026-11-29T09:00:00.000Z', ...(idleMinutes !== undefined ? { idleMinutes } : {}) })
+  const access = createAccess({ dataDir: dir, host, setting: 'auto', allowedHosts: undefined, runtime: windowKey ? 'desktop' : 'docker', inWindow: windowKey !== null, windowKey, now: () => clock.now, log: () => {}, logError: () => {} })
   access.start({ hasStock: true })
   const app = express()
   app.use(access.middleware)
   access.install(app)
   app.get('/api/probe', (_req, res) => { res.json({ ok: true }) })
+  app.put('/api/probe', (_req, res) => { res.json({ ok: true }) })
   const server = http.createServer(app)
   await listening(server, '127.0.0.1')
+  t.after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }) })
   const base = `http://127.0.0.1:${portOf(server)}`
-  try {
+  let cookie = ''
+  if (mode === 'password') {
     const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: 'ein langes Testpasswort' }) })
     assert.equal(login.status, 200, await login.text())
-    const cookie = (login.headers.get('set-cookie') ?? assert.fail('kein Cookie')).split(';')[0] ?? ''
-    const status = async (): Promise<boolean> => {
-      const res = await fetch(`${base}/api/auth`, { headers: { cookie } })
-      assert.equal(res.status, 200)
-      return ((await res.json()) as { signedIn: boolean }).signedIn
-    }
-    clock += 20 * 60_000
-    assert.equal(await status(), true, 'nach 20 Minuten noch angemeldet')
-    clock += 15 * 60_000
-    assert.equal(await status(), false, 'die Frage nach 20 Minuten hat die Sitzung nicht verlängert')
-    const probe = await fetch(`${base}/api/probe`, { headers: { cookie } })
-    assert.equal(probe.status, 401)
-    assert.deepEqual(await probe.json(), { error: 'Bitte melden Sie sich an.', login: true })
-  } finally {
-    server.close()
-    fs.rmSync(dir, { recursive: true, force: true })
+    cookie = (login.headers.get('set-cookie') ?? assert.fail('kein Cookie')).split(';')[0] ?? ''
   }
+  const call = (method: string, urlPath: string, headers: Record<string, string> = {}) => fetch(`${base}${urlPath}`, { method, headers: { cookie, ...headers } })
+  type Status = { signedIn: boolean, idleMinutes?: number, session?: { endsInMs: number, idleMs: number } }
+  const status = async (as = cookie): Promise<Status> => {
+    const res = await fetch(`${base}/api/auth`, { headers: { cookie: as } })
+    assert.equal(res.status, 200)
+    return (await res.json()) as Status
+  }
+  const minutes = (n: number) => { clock.now += n * 60_000 }
+  const login = async (): Promise<string> => {
+    const res = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: 'ein langes Testpasswort' }) })
+    assert.equal(res.status, 200)
+    return (res.headers.get('set-cookie') ?? assert.fail('kein Cookie')).split(';')[0] ?? ''
+  }
+  const setIdle = (value: unknown, as = cookie) => fetch(`${base}/api/auth/idle`, { method: 'PUT', headers: { cookie: as, 'content-type': 'application/json' }, body: JSON.stringify({ minutes: value }) })
+  return { call, status, minutes, cookie, login, setIdle, dir }
+}
+
+test('Sitzung: nur Lesen über 30 Minuten (Hintergrundabfragen, Zustand) meldet ab', async (t) => {
+  const s = await sessionServer(t)
+  for (let i = 0; i < 6; i++) {
+    s.minutes(5)
+    assert.equal((await s.call('GET', '/api/probe')).status, i < 5 ? 200 : 401, `nach ${(i + 1) * 5} Minuten`)
+    assert.equal((await s.status()).signedIn, i < 5)
+  }
+})
+
+test('Sitzung: der Zustand nennt das Ende, ändern und die Aktivitätsmeldung verlängern', async (t) => {
+  const s = await sessionServer(t)
+  assert.equal((await s.status()).session?.endsInMs, 30 * 60_000)
+  s.minutes(20)
+  assert.equal((await s.status()).session?.endsInMs, 10 * 60_000, 'die Frage selbst verlängert nicht')
+  assert.equal((await s.call('PUT', '/api/probe')).status, 200)
+  assert.equal((await s.status()).session?.endsInMs, 30 * 60_000, 'eine Änderung verlängert')
+  s.minutes(25)
+  const activity = await s.call('POST', '/api/auth/activity')
+  assert.equal(activity.status, 200)
+  assert.deepEqual(await activity.json(), { endsInMs: 30 * 60_000 })
+  s.minutes(25)
+  assert.equal((await s.call('GET', '/api/probe')).status, 200, '50 Minuten mit Arbeit, ohne zu speichern')
+  await s.call('POST', '/api/auth/activity')
+  // Höchstdauer: nach 8 Stunden zu Ende, auch mit Arbeit; das Ende rückt dann nicht weiter
+  for (let i = 0; i < 16; i++) { s.minutes(25); await s.call('POST', '/api/auth/activity') }
+  const left = (await s.status()).session?.endsInMs ?? assert.fail('keine Sitzung')
+  assert.ok(left < 30 * 60_000, `Rest ${left}`)
+  s.minutes(left / 60_000)
+  assert.equal((await s.status()).signedIn, false)
+  assert.equal((await s.status()).session, undefined)
+})
+
+test('Sitzung: die Aktivitätsmeldung braucht eine Sitzung und die eigene Herkunft, das Cookie bleibt das Cookie', async (t) => {
+  const s = await sessionServer(t)
+  const foreign = await s.call('POST', '/api/auth/activity', { origin: 'http://evil.example', 'sec-fetch-site': 'cross-site' })
+  assert.equal(foreign.status, 403)
+  const none = await fetch(foreign.url, { method: 'POST' })
+  assert.equal(none.status, 401)
+  assert.deepEqual(await none.json(), { error: 'Bitte melden Sie sich an.', login: true })
+  const ok = await s.call('POST', '/api/auth/activity')
+  assert.equal(ok.status, 200)
+  const body = await ok.text()
+  const token = s.cookie.split('=')[1] ?? assert.fail('keine Kennung im Cookie')
+  assert.ok(!body.includes(token), 'die Kennung steht nie im Rumpf')
+  assert.equal(ok.headers.get('set-cookie'), null)
+})
+
+test('Sitzung: ohne Anmeldung (nur 127.0.0.1, kein Passwort) kein Ende und keine Sitzung im Zustand', async (t) => {
+  const s = await sessionServer(t, { host: '127.0.0.1', mode: 'none' })
+  const st = await s.status()
+  assert.equal(st.session, undefined)
+  s.minutes(60)
+  assert.equal((await s.call('GET', '/api/probe')).status, 200)
+})
+
+test('Abmeldezeit: nur die Stufen, gespeichert in zugang.json, gilt sofort; kürzer gestellt endet eine Sitzung, die schon zu alt ist', async (t) => {
+  const s = await sessionServer(t)
+  assert.equal((await s.status()).idleMinutes, 30, 'Voreinstellung wie bisher')
+  for (const bad of [45, 0, '15', null, 1440]) assert.equal((await s.setIdle(bad)).status, 400, `abgelehnt: ${String(bad)}`)
+  const other = await s.login()
+  s.minutes(20)
+  // Der eigene Aufruf ist eine Änderung und verlängert die eigene Sitzung; die andere wurde 20 Minuten nicht benutzt
+  const ok = await s.setIdle(15)
+  assert.equal(ok.status, 200, await ok.text())
+  const st = await s.status()
+  assert.equal(st.idleMinutes, 15)
+  assert.deepEqual(st.session, { endsInMs: 15 * 60_000, idleMs: 15 * 60_000 })
+  assert.equal((await s.status(other)).signedIn, false, 'nach der neuen Zeit schon abgelaufen')
+  const file = readAccessFile(s.dir).file
+  if (!file || file === 'corrupt') return assert.fail('zugang.json fehlt')
+  assert.equal(file.idleMinutes, 15)
+  s.minutes(14)
+  assert.equal((await s.call('GET', '/api/probe')).status, 200)
+  s.minutes(2)
+  assert.equal((await s.call('GET', '/api/probe')).status, 401, '15 Minuten ohne Arbeit')
+})
+
+test('Abmeldezeit: ohne Sitzung nicht änderbar; ein fremder Wert in zugang.json gilt als Voreinstellung; ohne Passwort keine', async (t) => {
+  const s = await sessionServer(t, { idleMinutes: 45 })
+  assert.equal((await s.status()).idleMinutes, 30)
+  assert.equal((await s.status()).session?.idleMs, 30 * 60_000)
+  assert.equal((await s.setIdle(60, '')).status, 401)
+  const kept = await sessionServer(t, { idleMinutes: 240 })
+  assert.equal((await kept.status()).idleMinutes, 240)
+  const local = await sessionServer(t, { host: '127.0.0.1', mode: 'none' })
+  assert.equal((await local.status()).idleMinutes, undefined)
+  assert.equal((await local.setIdle(60)).status, 409)
+})
+
+test('Sitzung: das Programmfenster läuft nie ab und bekommt kein Ende genannt, die Abmeldezeit ändern darf es', async (t) => {
+  const s = await sessionServer(t, { windowKey: 'fensterschluessel-fuer-den-test-1234567890' })
+  const asWindow = { 'x-mietfuchs-window': 'fensterschluessel-fuer-den-test-1234567890' }
+  s.minutes(9 * 60)
+  const probe = await s.call('GET', '/api/probe', { ...asWindow, cookie: '' })
+  assert.equal(probe.status, 200)
+  const info = await (await s.call('GET', '/api/auth', { ...asWindow, cookie: '' })).json() as { window: boolean, session?: unknown, idleMinutes?: number }
+  assert.equal(info.window, true)
+  assert.equal(info.session, undefined)
+  assert.equal(info.idleMinutes, 30)
+  const put = await fetch(probe.url.replace('/api/probe', '/api/auth/idle'), { method: 'PUT', headers: { ...asWindow, 'content-type': 'application/json' }, body: JSON.stringify({ minutes: 60 }) })
+  assert.equal(put.status, 200, await put.text())
 })
 
 test('Sitzung: jede andere Anfrage verlängert sie weiter', async () => {
@@ -775,6 +882,8 @@ test('Sitzung: jede andere Anfrage verlängert sie weiter', async () => {
   assert.equal(sessions.check(b), true)
   now += 15 * 60_000
   assert.equal(sessions.check(b), true, 'mit Verlängerung nach 20 Minuten läuft sie weiter')
+  assert.equal(sessions.endsIn(b), 30 * 60_000)
+  assert.equal(sessions.endsIn('falsch'), null)
 })
 
 // ---------- Kanal einer Anfrage (#528, Kopplung über einen Proxy) ----------
