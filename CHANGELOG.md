@@ -38,7 +38,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Angaben“ ([#765](https://github.com/speedone/mietfuchs/issues/765)). Darunter steht der passende Betrag: bei Abrechnung
   die Vorauszahlung, bei einer Pauschale die Pauschale, bei „in der Miete enthalten“ keiner; eine eingetragene
   Vorauszahlung bleibt sichtbar. Wer von Abrechnung auf Pauschale wechselt, kann die eingetragene Vorauszahlung mit
-  einem Klick als Pauschale übernehmen. „Art der Miete“ und „Schließt der Vertrag Mieterhöhungen aus?“ stehen jetzt unter
+  einem Klick als Pauschale übernehmen und beim Wechsel zurück wieder als Vorauszahlung; ginge beim Speichern eine
+  eingetragene Pauschale verloren oder bliebe eine Vorauszahlung ohne Abrechnung stehen, fragt das Formular vorher. „Art der Miete“ und „Schließt der Vertrag Mieterhöhungen aus?“ stehen jetzt unter
   „Weitere Angaben“ beim Vertrag, denn nur die Mieterhöhung rechnet damit; „Hier beheben“ im Fenster „Mieterhöhung“
   klappt sie auf. „Art der Stufe“ erscheint erst ab der zweiten Stufe der Kaltmiete.
 - Seite Abrechnung: Unter „Zu prüfen“ stehen nur noch Fehler und Warnungen, danach Kennzahlen und „Abrechnungen je

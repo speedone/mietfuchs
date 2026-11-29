@@ -6,7 +6,7 @@ import { everRented } from '../../../shared/unitUsage.ts'
 import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, usesSelf, connectionSummary, connectionTypes, setConnected, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, type UnitField, type UnitForm } from '../unitForm'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
-import { amountGroups, COST_MODEL_QUESTION, FLAT_RATE_TAKEOVER_LABEL, FLAT_RATE_TAKEOVER_TEXT, offersFlatRateTakeover, takeOverAsFlatRate } from '../costModelForm'
+import { amountGroups, COST_MODEL_QUESTION, costModelSaveQuestion, FLAT_RATE_TAKEOVER_LABEL, FLAT_RATE_TAKEOVER_TEXT, offersFlatRateTakeover, offersPrepaymentTakeback, PREPAYMENT_TAKEBACK_LABEL, prepaymentTakebackText, takeBackAsPrepayment, takeOverAsFlatRate } from '../costModelForm'
 import { prepaymentSplitHint, separateHeatingFor, separateHeatingPlant } from '../heatingSettlementView'
 import { settlesHeating } from '../../../shared/heatingModel.ts'
 import Drawer from '../components/Drawer'
@@ -509,6 +509,10 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     const editing = !!tenForm.id
     // Überschneidung mit einem anderen Mietverhältnis derselben Wohnung (#204): nachfragen, nicht
     // verweigern; der Server nimmt es an, die Abrechnung meldet es.
+    // #765 A1: Ein Wechsel des Modells löscht nie still einen eingetragenen Betrag (costModelForm.ts).
+    const storedModel = tenancies.find((t) => t.id === tenForm.id)
+    const modelQuestion = costModelSaveQuestion(tenForm, storedModel ? { costModel: storedModel.costModel ?? 'settlement', heatingModel: storedModel.heatingModel ?? 'settlement' } : null)
+    if (modelQuestion && !(await confirm(modelQuestion))) return
     const overlap = overlapQuestion({ id: tenForm.id, unitId: tenForm.unitId, start: tenForm.start, end: tenForm.end || null }, tenancies)
     if (overlap && !(await confirm(overlap))) return
     try {
@@ -906,6 +910,10 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
               )}
               {offersFlatRateTakeover(tenForm) && (
                 <NoticeBox level="hint" action={FLAT_RATE_TAKEOVER_TEXT} fix={{ label: FLAT_RATE_TAKEOVER_LABEL, onClick: () => setTenForm(takeOverAsFlatRate(tenForm)) }} />
+              )}
+              {/* #765 A1: der Rückweg, damit eine übernommene oder gespeicherte Pauschale nicht still verloren geht. */}
+              {offersPrepaymentTakeback(tenForm) && (
+                <NoticeBox level="hint" action={prepaymentTakebackText(tenForm)} fix={{ label: PREPAYMENT_TAKEBACK_LABEL, onClick: () => setTenForm(takeBackAsPrepayment(tenForm)) }} />
               )}
             </fieldset>
 

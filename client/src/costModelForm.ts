@@ -4,6 +4,8 @@
 // Stammdaten.tsx, die Regeln der Berechnung in calc.ts.
 import type { CostModel, HeatingModel } from './types'
 import { showsFlatRates } from './tenancyModel'
+import { fmtEuro, parseEuro } from './api'
+import { andList } from '../../shared/wording.ts'
 
 export const COST_MODEL_QUESTION = 'Wie zahlt der Mieter die Nebenkosten?'
 
@@ -40,4 +42,63 @@ export const FLAT_RATE_TAKEOVER_TEXT = 'Bei einer Pauschale wird nichts abgerech
 // Die Übernahme: Die Zeilen der Vorauszahlung mit Inhalt werden die Pauschale, die Vorauszahlung ist danach leer.
 export function takeOverAsFlatRate<F extends ModelForm>(f: F): F {
   return { ...f, flatRates: f.prepayments.filter((r) => r.from.trim() !== '' || r.amount.trim() !== '').map((r) => ({ ...r })), prepayments: [{ from: '', amount: '' }] }
+}
+
+// ---------- Nacharbeit A1: kein Betrag geht still verloren ----------
+// Grundsatz: Ein Wechsel des Modells löscht nie still einen eingetragenen Betrag. Die Übernahme als Pauschale ist
+// umkehrbar, und was das Speichern verwerfen oder ohne Abrechnung stehen lassen würde, fragt das Formular vorher.
+
+// Der Rückweg: wieder abgerechnet, keine Pauschale mehr gewählt, eine Pauschale eingetragen und keine Vorauszahlung.
+export function offersPrepaymentTakeback(f: ModelForm): boolean {
+  return !showsFlatRates(f.costModel, f.heatingModel) && settlesSomething(f) && hasContent(f.flatRates) && !hasContent(f.prepayments)
+}
+export const PREPAYMENT_TAKEBACK_LABEL = 'Pauschale als Vorauszahlung übernehmen'
+export const prepaymentTakebackText = (f: ModelForm): string =>
+  `Eingetragen ist noch eine Pauschale (${stagesText(f.flatRates)}). Ohne Pauschale wird sie nicht gespeichert; gilt sie als Vorauszahlung, übernehmen Sie sie mit ihren Monaten.`
+
+export function takeBackAsPrepayment<F extends ModelForm>(f: F): F {
+  return { ...f, prepayments: f.flatRates.filter((r) => r.from.trim() !== '' || r.amount.trim() !== '').map((r) => ({ ...r })), flatRates: [] }
+}
+
+// Die Stufen in Worten: „240,00 € ab Einzug und 280,00 € ab 01.2025“.
+function stagesText(rows: readonly Row[]): string {
+  const parts = rows.filter((r) => r.from.trim() !== '' || r.amount.trim() !== '').map((r, i) => {
+    const cents = parseEuro(r.amount)
+    const amount = cents === null ? r.amount.trim() : fmtEuro(cents)
+    return `${amount} ab ${r.from.trim() || (i === 0 ? 'Einzug' : '?')}`
+  })
+  return andList(parts)
+}
+
+// Die Rückfrage vor dem Speichern, oder `null`. `stored`: das gespeicherte Modell, `null` beim Anlegen.
+// - Eine eingetragene Pauschale ohne Pauschal-Modell würde verworfen (gespeichert wird die Pauschale nur dann, sonst
+//   verlangte das Mietkonto sie neben der Vorauszahlung, monthSoll zählt beide): nur „verwerfen und speichern“ oder zurück.
+// - Eine Vorauszahlung bliebe bei einem Modell ohne Abrechnung stehen (das Mietkonto verlangt sie weiter): gefragt nur
+//   nach einem Wechsel des Modells oder beim Anlegen, nicht bei jedem Speichern eines schon so gespeicherten.
+export function costModelSaveQuestion(
+  f: ModelForm,
+  stored: Pick<ModelForm, 'costModel' | 'heatingModel'> | null,
+): { title: string; message: string; confirmLabel: string; cancelLabel: string; danger: boolean } | null {
+  if (!showsFlatRates(f.costModel, f.heatingModel) && hasContent(f.flatRates)) {
+    const back = offersPrepaymentTakeback(f) ? ` Soll sie als Vorauszahlung gelten, wählen Sie „Zurück zum Formular“ und dort „${PREPAYMENT_TAKEBACK_LABEL}“.` : ''
+    return {
+      title: 'Pauschale wird nicht gespeichert',
+      message: `Die Nebenkosten sind nicht mehr als Pauschale gewählt. Die eingetragene Pauschale (${stagesText(f.flatRates)}) wird deshalb nicht gespeichert und ist danach weg.${back}`,
+      confirmLabel: 'Pauschale verwerfen und speichern',
+      cancelLabel: 'Zurück zum Formular',
+      danger: true,
+    }
+  }
+  const changed = stored === null || stored.costModel !== f.costModel || stored.heatingModel !== f.heatingModel
+  if (changed && !settlesSomething(f) && hasContent(f.prepayments)) {
+    const flat = offersFlatRateTakeover(f) ? ` Gilt sie als Pauschale, wählen Sie „Zurück zum Formular“ und „${FLAT_RATE_TAKEOVER_LABEL}“.` : ''
+    return {
+      title: 'Vorauszahlung ohne Abrechnung',
+      message: `Es wird nichts mehr mit Vorauszahlung abgerechnet, die Vorauszahlung (${stagesText(f.prepayments)}) bleibt aber eingetragen: Das Mietkonto verlangt sie weiter jeden Monat neben der Miete.${flat} Ist sie in der Miete enthalten, leeren Sie die Staffel.`,
+      confirmLabel: 'Trotzdem speichern',
+      cancelLabel: 'Zurück zum Formular',
+      danger: false,
+    }
+  }
+  return null
 }

@@ -1,7 +1,7 @@
 // Die Frage „Wie zahlt der Mieter die Nebenkosten?“ im Formular des Mietverhältnisses (#765): welche Beträge darunter
 // stehen und wann das Formular anbietet, die Vorauszahlung als Pauschale zu übernehmen.
 import { expect, test } from 'vitest'
-import { amountGroups, offersFlatRateTakeover, takeOverAsFlatRate } from './costModelForm'
+import { amountGroups, costModelSaveQuestion, offersFlatRateTakeover, offersPrepaymentTakeback, takeBackAsPrepayment, takeOverAsFlatRate } from './costModelForm'
 
 const rows = (...amounts: string[]) => amounts.map((amount, i) => ({ from: i === 0 ? '' : `0${i + 1}.2026`, amount }))
 const blank = [{ from: '', amount: '' }]
@@ -54,4 +54,52 @@ test('Übernahme: die Zeilen der Vorauszahlung werden die Pauschale, die Vorausz
   expect(after.prepayments).toEqual(blank)
   expect(offersFlatRateTakeover(after)).toBe(false)
   expect(amountGroups(after)).toEqual({ prepayment: false, flatRate: true })
+})
+
+// Nacharbeit A1: Ein Wechsel des Modells löscht nie still einen eingetragenen Betrag. Die Übernahme ist umkehrbar, und
+// was das Speichern verwerfen oder ohne Abrechnung stehen lassen würde, fragt das Formular vorher.
+const steps = [{ from: '', amount: '240,00' }, { from: '01.2025', amount: '280,00' }]
+
+test('Rückweg: wieder auf Abrechnung mit Pauschale und ohne Vorauszahlung bietet „Pauschale als Vorauszahlung übernehmen“ an', () => {
+  const back = form({ flatRates: steps, prepayments: blank })
+  expect(offersPrepaymentTakeback(back)).toBe(true)
+  const after = takeBackAsPrepayment(back)
+  expect(after.prepayments).toEqual(steps)
+  expect(after.flatRates).toEqual([])
+  expect(offersPrepaymentTakeback(after)).toBe(false)
+  // Hin und zurück ergibt die Stufen von vorher.
+  const there = takeOverAsFlatRate(form({ costModel: 'flatRate', heatingModel: 'flatRate', prepayments: steps }))
+  expect(takeBackAsPrepayment({ ...there, costModel: 'settlement', heatingModel: 'settlement' }).prepayments).toEqual(steps)
+})
+
+test('kein Rückweg, solange eine Pauschale gewählt ist, ohne Pauschale oder mit eingetragener Vorauszahlung', () => {
+  expect(offersPrepaymentTakeback(form({ costModel: 'flatRate', flatRates: steps }))).toBe(false)
+  expect(offersPrepaymentTakeback(form())).toBe(false)
+  expect(offersPrepaymentTakeback(form({ flatRates: steps, prepayments: rows('100,00') }))).toBe(false)
+  expect(offersPrepaymentTakeback(form({ costModel: 'inclusive', heatingModel: 'inclusive', flatRates: steps }))).toBe(false)
+})
+
+test('Rückfrage beim Speichern: eine eingetragene Pauschale ohne Pauschal-Modell würde verworfen, mit Betrag und Stufen', () => {
+  const q = costModelSaveQuestion(form({ flatRates: steps, prepayments: blank }), { costModel: 'flatRate', heatingModel: 'flatRate' })
+  expect(q?.title).toBe('Pauschale wird nicht gespeichert')
+  expect(q?.message.replace(/\u00a0/g, ' ')).toContain('240,00 € ab Einzug und 280,00 € ab 01.2025')
+  expect(q?.message).toContain('„Pauschale als Vorauszahlung übernehmen“')
+  expect(q).toMatchObject({ confirmLabel: 'Pauschale verwerfen und speichern', cancelLabel: 'Zurück zum Formular', danger: true })
+})
+
+test('Rückfrage beim Speichern: Vorauszahlung bleibt bei einem Modell ohne Abrechnung stehen, nur nach einem Wechsel des Modells', () => {
+  const inclusive = form({ costModel: 'inclusive', heatingModel: 'inclusive', prepayments: steps })
+  const q = costModelSaveQuestion(inclusive, { costModel: 'settlement', heatingModel: 'settlement' })
+  expect(q?.title).toBe('Vorauszahlung ohne Abrechnung')
+  expect(q?.message.replace(/\u00a0/g, ' ')).toContain('240,00 € ab Einzug und 280,00 € ab 01.2025')
+  expect(q?.message).toMatch(/Mietkonto/)
+  // Neu angelegt zählt wie ein Wechsel; ein schon so gespeichertes Mietverhältnis fragt nicht bei jedem Speichern.
+  expect(costModelSaveQuestion(inclusive, null)?.title).toBe('Vorauszahlung ohne Abrechnung')
+  expect(costModelSaveQuestion(inclusive, { costModel: 'inclusive', heatingModel: 'inclusive' })).toBeNull()
+})
+
+test('keine Rückfrage, wenn nichts verloren geht oder stehen bleibt', () => {
+  expect(costModelSaveQuestion(form({ prepayments: steps }), null)).toBeNull()
+  expect(costModelSaveQuestion(form({ costModel: 'flatRate', heatingModel: 'flatRate', flatRates: steps }), null)).toBeNull()
+  expect(costModelSaveQuestion(form({ costModel: 'flatRate', prepayments: steps, flatRates: rows('90,00') }), null)).toBeNull()
 })

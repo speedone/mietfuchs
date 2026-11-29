@@ -1236,3 +1236,62 @@ test('#765: Karte „Objekt“ zeigt angespannten Wohnungsmarkt und Kappungsgren
   expect(form.open).toBe(false)
   expect(form.contains(within(dialog).getByText('Kappungsgrenzen-Verordnung'))).toBe(true)
 })
+
+// ---------- #765 Nacharbeit A1: ein Wechsel des Modells löscht nie still einen Betrag ----------
+
+const STAGES = [{ from: '2019-04', monthlyCents: 24000 }, { from: '2025-01', monthlyCents: 28000 }]
+const putBody = () => sent.filter((s) => s.method === 'PUT' && s.url.startsWith('/api/tenancies/t1')).at(-1)?.body
+const models = (dialog: ReturnType<typeof within>, cold: string, heat: string) => {
+  fireEvent.change(dialog.getByRole('combobox', { name: /^Nebenkosten/ }), { target: { value: cold } })
+  fireEvent.change(dialog.getByRole('combobox', { name: /^Heizung und Warmwasser/ }), { target: { value: heat } })
+}
+
+test('#765 A1: Übernahme als Pauschale, zurück auf Abrechnung, Speichern: Rückfrage statt stillem Verlust, Rückweg mit allen Stufen', async () => {
+  page([tenancy('t1', 'Erika', { start: '2019-04-01', prepayments: STAGES })])
+  await openTenancy('Erika')
+  const dialog = within(screen.getByRole('dialog'))
+  models(dialog, 'flatRate', 'flatRate')
+  fireEvent.click(dialog.getByRole('button', { name: 'Vorauszahlung als Pauschale übernehmen' }))
+  models(dialog, 'settlement', 'settlement')
+  fireEvent.click(dialog.getByRole('button', { name: /^Speichern$/ }))
+  const ask = await screen.findByRole('alertdialog', undefined, SLOW)
+  expect(ask.textContent?.replace(/\u00a0/g, ' ')).toContain('240,00 € ab 04.2019 und 280,00 € ab 01.2025')
+  fireEvent.click(within(ask).getByRole('button', { name: 'Zurück zum Formular' }))
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(putBody()).toBeUndefined()
+  fireEvent.click(dialog.getByRole('button', { name: 'Pauschale als Vorauszahlung übernehmen' }))
+  const btn = dialog.getByRole('button', { name: /^Speichern$/ }) as HTMLButtonElement
+  // Das abgebrochene Speichern gibt den Knopf erst nach der Rückfrage wieder frei.
+  await vi.waitFor(() => expect(btn.disabled).toBe(false))
+  fireEvent.click(btn)
+  await vi.waitFor(() => expect(putBody()).toBeTruthy())
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(putBody()).toMatchObject({ costModel: null, heatingModel: null, prepayments: STAGES, flatRates: [] })
+})
+
+test('#765 A1: gespeicherte Pauschale, zurück auf Abrechnung, Speichern: erst nach Zustimmung verworfen', async () => {
+  page([tenancy('t1', 'Erika', { start: '2019-04-01', costModel: 'flatRate', heatingModel: 'flatRate', flatRates: STAGES })])
+  await openTenancy('Erika')
+  const dialog = within(screen.getByRole('dialog'))
+  models(dialog, 'settlement', 'settlement')
+  expect(dialog.getByRole('button', { name: 'Pauschale als Vorauszahlung übernehmen' })).toBeTruthy()
+  fireEvent.click(dialog.getByRole('button', { name: /^Speichern$/ }))
+  const ask = await screen.findByRole('alertdialog', undefined, SLOW)
+  expect(within(ask).getByRole('heading', { name: 'Pauschale wird nicht gespeichert' })).toBeTruthy()
+  fireEvent.click(within(ask).getByRole('button', { name: 'Pauschale verwerfen und speichern' }))
+  await vi.waitFor(() => expect(putBody()).toBeTruthy())
+  expect(putBody()).toMatchObject({ costModel: null, heatingModel: null, flatRates: [] })
+})
+
+test('#765 A1: Wechsel auf „in der Miete enthalten“ mit Vorauszahlung fragt vor dem Speichern', async () => {
+  page([tenancy('t1', 'Erika', { start: '2019-04-01', prepayments: STAGES })])
+  await openTenancy('Erika')
+  const dialog = within(screen.getByRole('dialog'))
+  models(dialog, 'inclusive', 'inclusive')
+  fireEvent.click(dialog.getByRole('button', { name: /^Speichern$/ }))
+  const ask = await screen.findByRole('alertdialog', undefined, SLOW)
+  expect(within(ask).getByRole('heading', { name: 'Vorauszahlung ohne Abrechnung' })).toBeTruthy()
+  fireEvent.click(within(ask).getByRole('button', { name: 'Zurück zum Formular' }))
+  await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(putBody()).toBeUndefined()
+})
