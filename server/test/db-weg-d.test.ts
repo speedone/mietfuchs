@@ -22,6 +22,7 @@ import { heatingSnapshotFor, snapshotFor } from '../src/snapshot.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { CALENDAR_RULES, calendarYearPeriod, periodKey, periodOfKey } from '../../shared/period.ts'
 import type { SeparatePreview } from '../../shared/types.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 const TODAY = '2026-10-05'
 const MAI = { startMonth: 5, changes: [] }
@@ -64,7 +65,7 @@ const ein = (opened: OpenedDatabase, month: string, steps: Record<string, number
   apply(opened, { separate: true, month, answers: { steps: { t1: steps }, ...extra } })
 const tenancyField = async (opened: OpenedDatabase, key: string) => fieldOf(await opened.read((db) => findEntity(db, 'tenancies', 't1')), key)
 const schliessen = (opened: OpenedDatabase, period: string) =>
-  opened.write((db) => closeSettlement(db, { id: `s${period}`, propertyId: 'objekt-1', period: periodKey(period), closedAt: '2026-03-01', sentAt: null, settlement: {} }))
+  opened.write((db) => closeSettlement(db, { id: `s${period}`, propertyId: 'objekt-1', period: periodKey(period), closedAt: '2026-03-01', sentAt: null, settlement: formatZeroStand({}) }))
 const abrechnung = async (opened: OpenedDatabase, key: string) => {
   const stock = await opened.read(readStock)
   return computeSettlement(snapshotFor(stock, 'objekt-1', periodOfKey(CALENDAR_RULES, periodKey(key)) ?? assert.fail(key)))

@@ -14,6 +14,7 @@ import { createRefund, listRefunds, removeRefund, updateRefund } from '../src/db
 import type { OpenedDatabase } from '../src/db/open.ts'
 import { periodKey } from '../../shared/period.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 const tempDir = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-erstattung-'))
 function rejects(connection: Connection, statement: string): string | null {
@@ -173,7 +174,7 @@ test('Review Focus 2: kein Verrechnen in einem Zeitraum ohne Mietzeit oder in ei
     await assert.rejects(opened.write((db) => createRefund(db, 'x', { ...anzeige, settlePeriod: '2026-01' })), rejectsWith(400, /wohnte im Zeitraum 2026 nicht/))
     await assert.rejects(opened.write((db) => createRefund(db, 'x', { ...anzeige, settlePeriod: '2025-05' })), rejectsWith(400, /Zeitraum 2025-05 gibt es für dieses Objekt nicht/))
     const r = await opened.write((db) => createRefund(db, 'y', { ...anzeige, settlePeriod: '2025-01' }))
-    await opened.write((db) => closeSettlement(db, { id: 'c', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-02-01', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 'c', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-02-01', sentAt: null, settlement: formatZeroStand({}) }))
     await assert.rejects(opened.write((db) => createRefund(db, 'z', { ...anzeige, settlePeriod: '2025-01' })), rejectsWith(409, /abgeschlossen/))
     // S9: auch Betrag oder Grundlagen einer dort verrechneten Erstattung bleiben, und löschen geht nicht.
     await assert.rejects(opened.write((db) => updateRefund(db, r.id, { amountCents: 1 })), rejectsWith(409, /abgeschlossenen Abrechnung verrechnet/))

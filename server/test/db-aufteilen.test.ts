@@ -14,6 +14,7 @@ import { costItems as costItemsTable, costSources, periodChanges, properties } f
 import { periodKey } from '../../shared/period.ts'
 import type { CostItem } from '../../shared/types.ts'
 import { SPLIT_FIELDS, splitBlocker } from '../../shared/splitPart.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 async function withDatabase(work: (opened: OpenedDatabase) => Promise<void>): Promise<void> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-aufteilen-'))
@@ -64,7 +65,7 @@ test('Ohne Jahr der Zahlung für den Teil über zwei Kalenderjahre wird nichts g
 test('Ein abgeschlossener Zeitraum lehnt das Aufteilen ab (409), nichts wird geschrieben', async () => {
   await withDatabase(async (opened) => {
     await setRules(opened, 1, ['2025-05'])
-    await opened.write((db) => closeSettlement(db, { id: 'z', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-02-01T00:00:00Z', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 'z', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-02-01T00:00:00Z', sentAt: null, settlement: formatZeroStand({}) }))
     const vorschau = await opened.read((db) => previewCostItemSplit(db, 'objekt-1', grundsteuer, null))
     assert.deepEqual(vorschau.map((p) => p.closed), [true, false])
     await assert.rejects(opened.write((db) => saveCostItemSplit(db, 'objekt-1', grundsteuer, null, ids)),

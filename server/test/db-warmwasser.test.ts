@@ -20,6 +20,7 @@ import { openDatabase } from '../src/db/open.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { readClosedSettlements, readFuelDeliveries, readHeatingPlants, readStock } from '../src/db/read.ts'
 import { closeSettlement, createEntity, HeatingError, removeEntity } from '../src/db/repository.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 type Opened = Awaited<ReturnType<typeof openDatabase>>
 async function withDatabase(run: (opened: Opened) => Promise<void>): Promise<void> {
@@ -198,7 +199,7 @@ test('Durchsicht #240, Geld-I2: Brennwert/Heizwert, Heizwert und Tabellenzeile l
     const p = periodOfKey(CALENDAR_RULES, periodKey('2025-01')) ?? assert.fail('kein Zeitraum')
     await opened.write(async (db) => {
       const settlement = computeSettlement(snapshotFor(await readStock(db), 'objekt-1', p), {})
-      await closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: null, settlement })
+      await closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: null, settlement: formatZeroStand(settlement) })
     })
     const frozen = JSON.stringify((await opened.read(readClosedSettlements)).map((c) => c.settlement))
     const o = await opened.write((db) => updateDelivery(db, 'o1', { heatingValue: 9.8, fuelGrade: 'heatingOilEL' })) ?? assert.fail('keine Lieferung')

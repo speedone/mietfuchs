@@ -18,6 +18,7 @@ import { fuelDeliveries, heatingPrepayments, heatingSeparateSpans, interimReadin
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { periodKey } from '../../shared/period.ts'
 import type { Tenancy, Unit } from '../../shared/types.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 type Opened = Awaited<ReturnType<typeof openFreshDatabase>>
 async function withDatabase(run: (opened: Opened) => Promise<void>): Promise<void> {
@@ -65,7 +66,7 @@ test('Verschieben: eine abgeschlossene Abrechnung des bisherigen Objekts, die di
     await bestand(opened)
     await opened.write((db) => closeSettlement(db, {
       id: 's1', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null,
-      settlement: { statements: [{ tenancyId: 'tc', unitId: 'c', tenantName: 'Mieterin C' }] },
+      settlement: formatZeroStand({ statements: [{ tenancyId: 'tc', unitId: 'c', tenantName: 'Mieterin C' }] }),
     }))
     await assert.rejects(verschieben(opened), abgelehnt(/abgeschlossenen Abrechnung 2024 des bisherigen Objekts/))
     assert.equal(await objektVon(opened), 'objekt-1', 'gespeichert wurde nichts')
@@ -76,7 +77,7 @@ test('Verschieben: eine abgeschlossene Abrechnung ohne die Wohnung hindert nicht
   await withDatabase(async (opened) => {
     await bestand(opened)
     await opened.write((db) => closeSettlement(db, {
-      id: 's1', propertyId: 'objekt-1', period: periodKey('2023-01'), closedAt: '2024-03-01', sentAt: null, settlement: { statements: [] },
+      id: 's1', propertyId: 'objekt-1', period: periodKey('2023-01'), closedAt: '2024-03-01', sentAt: null, settlement: formatZeroStand({ statements: [] }),
     }))
     await verschieben(opened)
     assert.equal(await objektVon(opened), 'objekt-2')
@@ -87,7 +88,7 @@ test('Verschieben: im Ziel abgeschlossen, solange das Mietverhältnis lief, lehn
   await withDatabase(async (opened) => {
     await bestand(opened)
     await opened.write((db) => closeSettlement(db, {
-      id: 's2', propertyId: 'objekt-2', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: { statements: [] },
+      id: 's2', propertyId: 'objekt-2', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: formatZeroStand({ statements: [] }),
     }))
     await assert.rejects(verschieben(opened), abgelehnt(/Zweites Haus.*Abrechnung 2024 schon abgeschlossen.*Mieterin C/))
     assert.equal(await objektVon(opened), 'objekt-1')
@@ -96,7 +97,7 @@ test('Verschieben: im Ziel abgeschlossen, solange das Mietverhältnis lief, lehn
   await withDatabase(async (opened) => {
     await bestand(opened, '2025-01-01')
     await opened.write((db) => closeSettlement(db, {
-      id: 's2', propertyId: 'objekt-2', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: { statements: [] },
+      id: 's2', propertyId: 'objekt-2', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: formatZeroStand({ statements: [] }),
     }))
     await verschieben(opened)
     assert.equal(await objektVon(opened), 'objekt-2')

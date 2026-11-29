@@ -19,6 +19,7 @@ import { postalCodeOf } from '../../shared/heatingInfo.ts'
 import { computeSettlement } from '../src/calc.ts'
 import { selfRow, selfSnapshot } from '../testing/selfHeating.ts'
 import type { HeatingPeriodData } from '../../shared/types.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 type Opened = Awaited<ReturnType<typeof openDatabase>>
 async function withDatabase(run: (opened: Opened) => Promise<void>): Promise<void> {
@@ -67,7 +68,7 @@ test('Angaben nach § 6a speichern: Klimafaktoren und Vergleichswert über 0 und
     await assert.rejects(save({ infoReferenceSource: '' }), status(400, /Quelle des Vergleichswerts/))
     assert.equal((await save({ infoReferenceKwhPerM2: null, infoReferenceSource: null }))?.infoReferenceKwhPerM2, null)
     await assert.rejects(save({ infoDistrictPef: -1 }), status(400, /Primärenergiefaktor.*ab 0/))
-    await opened.write((db) => closeSettlement(db, { id: 'abschluss', propertyId: 'objekt-1', period: periodKey('2026-01'), closedAt: '2027-03-01T10:00:00.000Z', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 'abschluss', propertyId: 'objekt-1', period: periodKey('2026-01'), closedAt: '2027-03-01T10:00:00.000Z', sentAt: null, settlement: formatZeroStand({}) }))
     await assert.rejects(save({ infoTaxesText: 'x' }), status(409, /abgeschlossen/))
     assert.equal(await opened.write((db) => saveHeatingInfo(db, 'gibt-es-nicht', '2026-01', {})), null)
   })
@@ -150,7 +151,7 @@ test('Ausnahme nach § 11: Umfang und vereinbarte Abrechnung nur mit Ausnahme; g
     assert.equal((await view('2027')).rules.exemptionScope, 'both')
     await assert.rejects(rules('2026-01', { exemption: 'heim' }), status(400, /Ausnahme kennt Mietfuchs nicht/))
     await assert.rejects(rules('2026-01', { consumerContract: '  ' }), status(400, /Streitbeilegung/))
-    await opened.write((db) => closeSettlement(db, { id: 'abschluss', propertyId: 'objekt-1', period: periodKey('2026-01'), closedAt: '2027-03-01T10:00:00.000Z', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 'abschluss', propertyId: 'objekt-1', period: periodKey('2026-01'), closedAt: '2027-03-01T10:00:00.000Z', sentAt: null, settlement: formatZeroStand({}) }))
     await assert.rejects(rules('2026-01', { exemption: 'none' }), status(409, /abgeschlossen/))
   })
 })
@@ -206,7 +207,7 @@ test('Durchsicht G-W1: Umfang oder vereinbarte Abrechnung unter geerbter Ausnahm
 test('Durchsicht G-K1: Eine Ausnahme in einer wiedergeöffneten Heizperiode nennt die späteren abgeschlossenen; dryRun schreibt nichts', async () => {
   await withDatabase(async (opened) => {
     await haus(opened)
-    const close = (id: string, p: string) => opened.write((db) => closeSettlement(db, { id, propertyId: 'objekt-1', period: periodKey(p), closedAt: '2027-03-01T10:00:00.000Z', sentAt: null, settlement: {} }))
+    const close = (id: string, p: string) => opened.write((db) => closeSettlement(db, { id, propertyId: 'objekt-1', period: periodKey(p), closedAt: '2027-03-01T10:00:00.000Z', sentAt: null, settlement: formatZeroStand({}) }))
     await close('ab25', '2025-01')
     const rules = (period: string, body: Record<string, unknown>) => opened.write((db) => saveHeatingRules(db, 'hp', period, body))
     const probe = await rules('2024-01', { exemption: 'pre1981', exemptionScope: 'both', dryRun: true })
@@ -247,7 +248,7 @@ test('Durchsicht Runde 2, G2-N-H1: Die Rückfrage kennt auch die getrennt abgesc
     await haus(opened)
     const neu = await opened.write((db) => replaceHeatingPlant(db, 'hp', 'hp2', { date: '2025-01-01', energy: 'oil' }))
     const id = neu?.plant.id ?? assert.fail('keine neue Anlage')
-    await opened.write((db) => closeHeatingSettlement(db, { id: 'h26', plantId: id, period: periodKey('2026-01'), closedAt: '2027-03-01T10:00:00.000Z', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeHeatingSettlement(db, { id: 'h26', plantId: id, period: periodKey('2026-01'), closedAt: '2027-03-01T10:00:00.000Z', sentAt: null, settlement: formatZeroStand({}) }))
     const probe = await opened.write((db) => saveHeatingRules(db, 'hp', '2024-01', { exemption: 'pre1981', exemptionScope: 'both', dryRun: true }))
     assert.deepEqual(probe?.later.closed, ['2026-01'])
   })

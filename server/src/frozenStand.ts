@@ -23,6 +23,9 @@
 // (settlementExport.ts) nimmt seine Felder einzeln und sieht sie nicht; der Nachdruck in der Oberfläche liest nur, was
 // er kennt.
 
+import type { ComputedSettlement } from './calc.ts'
+import type { StatementLetter } from '../../shared/types.ts'
+
 // Die Namen der beiden Felder im Stand. Unverwechselbar, damit nie ein Feld der Berechnung so heißt.
 export const FROZEN_FORMAT_FIELD = 'mietfuchsFormat'
 export const FROZEN_VERSION_FIELD = 'mietfuchsVersion'
@@ -36,20 +39,36 @@ export const FROZEN_FORMAT = 1
 // (`unknownSteps`, db/open.ts; beim Wiederherstellen eines Backups und einer Sicherung ebenso), wie jede andere Datei
 // aus einer neueren Version. Ohne diese Bindung läse eine ältere Version den neueren Stand still mit den Feldern von
 // damals. `openFrozen` wirft dazu für den Fall, dass ein solcher Stand doch hereinkommt.
-export const FROZEN_FORMATS: readonly { format: number; firstStep: string | null; what: string }[] = [
-  { format: 1, firstStep: null, what: 'Kennung und Programmversion im Stand (#759); Gestalt wie Format 0' },
+// `since`: die Version, die das Format einführt. Der Schritt darf in keiner früher veröffentlichten Version stehen, sonst
+// kennte ihn eine ältere Version, öffnete die Datei und läse das neue Format doch (K1 der Durchsicht von #759).
+export type FrozenFormatEntry = { format: number; firstStep: string | null; since: string | null; what: string }
+export const FROZEN_FORMATS: readonly FrozenFormatEntry[] = [
+  { format: 1, firstStep: null, since: null, what: 'Kennung und Programmversion im Stand (#759); Gestalt wie Format 0' },
 ]
 
-// Was spätere Jahre aus dem Stand lesen, **als Speicherformat** (Format 0 und 1).
+// Was aus dem Stand weiterwirkt, **als Speicherformat** (Format 0 und 1): womit spätere Jahre rechnen (Eigenanteil,
+// Vermieteranteil je Position, Beträge für den Betriebsstrom, Überträge und Vorrat des Brennstoffs, Endstände der eigenen
+// Heizkostenabrechnung, Vorauszahlungen im Mietkonto, Salden für Kaution und Kontoauszug), was „In die Staffel
+// übernehmen“ fortschreibt (Betrag, Monat und Teile der Anpassung aus dem Anschreiben, die Sperre bei Fehlern, ob die
+// Heizung getrennt abgerechnet wird) und was der Vergleich mit der heutigen Rechnung liest (Salden, Rechtswerte). Dazu die
+// obersten Felder, die der Export aus einem Abschluss nimmt (`frozenExportable`).
 //
 // **Diese Felder sind Speicherformat, kein Abbild des heutigen `ComputedSettlement`.** Sie stehen in Abschlüssen bei
 // Nutzern und werden nie umbenannt, ohne `FROZEN_FORMAT` zu erhöhen (mit Migrationsschritt, siehe oben) und den alten
 // Namen in den Lesern weiter zu lesen. Der Typ ist bewusst von Hand geschrieben und nicht aus shared/types.ts abgeleitet:
-// Abgeleitet wanderte er mit, und die Umbenennung fiele niemandem auf. `stampFrozen` verlangt ihn, also muss der Stand,
-// den der Server einfriert, ihn erfüllen; benennt jemand eines dieser Felder in `ComputedSettlement` um, ist die
-// Typprüfung rot. Was ein Leser daraus macht, hält frozen-leser.test.ts an jeder Fixture fest.
+// Abgeleitet wanderte er mit, und die Umbenennung fiele niemandem auf.
+//
+// **Wie weit der Schutz reicht**: `FROZEN_EXTRACT_COVERED` unten verlangt zur Übersetzungszeit, dass **jeder** Pfad
+// dieses Typs, auch jeder optionale und verschachtelte, im Typ des gestempelten Stands (`StoredSettlement`) als Schlüssel
+// vorkommt und dort einen Typ hat, der zu diesem passt. Benennt jemand ein solches Feld in shared/types.ts um oder nimmt
+// es weg, übersetzt der Server nicht. Nicht gedeckt ist, ob die Berechnung ein optionales Feld auch **füllt**; das prüft
+// frozen-pfade.test.ts an frisch abgeschlossenen Ständen, und was die Leser aus den Ständen veröffentlichter Versionen
+// machen, frozen-leser.test.ts. **Bewusst nicht darin** (reine Anzeige): Texte, Rechenweg, Hinweistexte, die übrigen
+// Felder der Zeilen und des Heizungsblocks, das Anschreiben außer der Anpassung. Sie druckt der Nachdruck der Oberfläche,
+// wie sie stehen; geschützt sind sie über die Fixtures (Abrechnung.nachdruck.test.tsx), nicht über diesen Typ.
 export type FrozenExtract = {
   selfUsedShareCents: number
+  totalCostsCents: number
   statements: {
     tenancyId: string
     tenantName: string
@@ -58,9 +77,10 @@ export type FrozenExtract = {
     prepaymentOverridden: boolean
     balanceCents: number
     scope?: string
+    secondPrepaymentCoversWater?: boolean
     rows: { costItemId: string; totalCents: number; shareCents: number; kind?: string }[]
   }[]
-  landlord: { rows: { costItemId: string; totalCents: number; landlordParts?: { reason: string; cents: number }[] }[] }
+  landlord: { totalCents: number; rows: { costItemId: string; totalCents: number; landlordParts?: { reason: string; cents: number }[] }[] }
   heating?: {
     plantId: string
     period: string
@@ -77,17 +97,88 @@ export type FrozenExtract = {
     } | null
     self?: { units: { readings: { meterId: string; boundary: string; date: string | null; value: number | null }[] }[] }
   }[]
+  // Getrennt abgerechnete Heizperioden (Weg d): gelesen wird nur, ob es welche gibt.
+  separateHeating?: unknown[]
+  suggestionWithoutHeating?: boolean
+  // Die Sperre der Übernahme in die Staffel (`blockingErrors`)
+  notices?: { code: string; level: string; title: string }[]
+  legalBasis?: { values: { id: string; title: string; text: string; value: unknown; validFrom?: string }[] }
+  // Je Mietverhältnis die Anpassung, die das Anschreiben ankündigt (#317, #704, #712)
+  letters?: Record<string, { adjustment: { newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean } }>
 }
 type FrozenStockValue = {
   layers: { label: string; date: string | null; quantity: number; costCents: number | null; emissionsKg: number; co2Cents: number; co2Counted: boolean }[]
 }
 
-export type FrozenStamp = { [FROZEN_FORMAT_FIELD]: number; [FROZEN_VERSION_FIELD]: string }
+// Der Stand, den die Routen einfrieren: das Ergebnis der Berechnung mit dem Anschreiben (index.ts, beide Abschlüsse).
+export type StoredSettlement = ComputedSettlement & { letters: Record<string, StatementLetter> }
 
-// Beim Abschließen (und Wiederabschließen) an den Stand, der eingefroren wird.
+// ---------- Typprüfung: jeder Pfad von FrozenExtract steht in StoredSettlement ----------
+
+type Present<T> = Exclude<T, null | undefined>
+type ElementOf<T> = T extends readonly (infer E)[] ? E : never
+type Label<K extends string> = string extends K ? '*' : K
+// Die Pfade von `E`, die in `S` fehlen oder dort einen unpassenden Typ haben, als Vereinigung von Texten (`never`: keiner).
+// Optionale Felder zählen wie Pflichtfelder (`-?`, `Required`); eine Liste wird je Element verglichen, ein Objekt je Feld,
+// ein Blatt mit „ist der Typ in S einer, den der Leser annimmt“.
+type Mismatch<S, E, P extends string> = [Present<E>] extends [readonly unknown[]]
+  ? [Present<S>] extends [readonly unknown[]] ? Mismatch<ElementOf<Present<S>>, ElementOf<Present<E>>, `${P}[]`> : `${P} (keine Liste)`
+  : [Present<E>] extends [object] ? (unknown extends Present<E> ? never : [Present<S>] extends [object] ? MissingPaths<Present<S>, Present<E>, `${P}.`> : `${P} (kein Objekt)`)
+    : [Present<S>] extends [Present<E>] ? never : `${P} (anderer Typ)`
+export type MissingPaths<S, E, P extends string = ''> = {
+  [K in keyof E & string]-?: K extends keyof Required<S>
+    ? Mismatch<Required<S>[K], E[K], `${P}${Label<K>}`>
+    : string extends keyof Required<S> ? Mismatch<Required<S>[string & keyof Required<S>], E[K], `${P}${Label<K>}`> : `${P}${Label<K>} (fehlt)`
+}[keyof E & string]
+
+// Übersetzt nur, wenn nichts fehlt; sonst nennt der Fehler die Pfade („Type 'true' is not assignable to type
+// '"heating[].fuel (fehlt)"'“). Kein Laufzeitwert hängt daran.
+export const FROZEN_EXTRACT_COVERED: [MissingPaths<StoredSettlement, FrozenExtract>] extends [never] ? true : MissingPaths<StoredSettlement, FrozenExtract> = true
+
+// Alle Pfade von FrozenExtract als Texte, für frozen-pfade.test.ts (Laufzeit). `FROZEN_EXTRACT_PATHS` unten muss genau
+// diese Liste sein; die Typprüfung darunter sagt, welcher Pfad fehlt oder zu viel ist.
+type PathsOf<E, P extends string = ''> = {
+  [K in keyof E & string]-?: `${P}${Label<K>}` | ([Present<E[K]>] extends [readonly unknown[]]
+    ? (unknown extends ElementOf<Present<E[K]>> ? never : [ElementOf<Present<E[K]>>] extends [object] ? PathsOf<ElementOf<Present<E[K]>>, `${P}${Label<K>}[].`> : never)
+    : [Present<E[K]>] extends [object] ? (unknown extends Present<E[K]> ? never : PathsOf<Present<E[K]>, `${P}${Label<K>}.`>) : never)
+}[keyof E & string]
+export type FrozenExtractPath = PathsOf<FrozenExtract>
+
+export const FROZEN_EXTRACT_PATHS = [
+  'selfUsedShareCents', 'totalCostsCents',
+  'statements', 'statements[].tenancyId', 'statements[].tenantName', 'statements[].unitName', 'statements[].prepaymentCents',
+  'statements[].prepaymentOverridden', 'statements[].balanceCents', 'statements[].scope', 'statements[].secondPrepaymentCoversWater',
+  'statements[].rows', 'statements[].rows[].costItemId', 'statements[].rows[].totalCents', 'statements[].rows[].shareCents', 'statements[].rows[].kind',
+  'landlord', 'landlord.totalCents', 'landlord.rows', 'landlord.rows[].costItemId', 'landlord.rows[].totalCents', 'landlord.rows[].landlordParts',
+  'landlord.rows[].landlordParts[].reason', 'landlord.rows[].landlordParts[].cents',
+  'heating', 'heating[].plantId', 'heating[].period', 'heating[].to',
+  'heating[].fuel', 'heating[].fuel.carries', 'heating[].fuel.carries[].deliveryId', 'heating[].fuel.carries[].period', 'heating[].fuel.carries[].cents',
+  'heating[].fuel.carries[].totalCents', 'heating[].fuel.carries[].landlordBorne', 'heating[].fuel.carries[].bookedCents', 'heating[].fuel.zeroInvoiceIds',
+  'heating[].stock', 'heating[].stock.openingSource', 'heating[].stock.opening', 'heating[].stock.closing', 'heating[].stock.handover',
+  ...(['opening', 'closing', 'handover'] as const).flatMap((w) => [`heating[].stock.${w}.layers`, ...(['label', 'date', 'quantity', 'costCents', 'emissionsKg', 'co2Cents', 'co2Counted'] as const).map((f) => `heating[].stock.${w}.layers[].${f}` as const)] as const),
+  'heating[].self', 'heating[].self.units', 'heating[].self.units[].readings', 'heating[].self.units[].readings[].meterId',
+  'heating[].self.units[].readings[].boundary', 'heating[].self.units[].readings[].date', 'heating[].self.units[].readings[].value',
+  'separateHeating', 'suggestionWithoutHeating',
+  'notices', 'notices[].code', 'notices[].level', 'notices[].title',
+  'legalBasis', 'legalBasis.values', 'legalBasis.values[].id', 'legalBasis.values[].title', 'legalBasis.values[].text', 'legalBasis.values[].value', 'legalBasis.values[].validFrom',
+  'letters', 'letters.*', 'letters.*.adjustment', 'letters.*.adjustment.newCents', 'letters.*.adjustment.from', 'letters.*.adjustment.heatingCents', 'letters.*.adjustment.coversWater',
+] as const satisfies readonly FrozenExtractPath[]
+export const FROZEN_EXTRACT_PATHS_COMPLETE: [Exclude<FrozenExtractPath, (typeof FROZEN_EXTRACT_PATHS)[number]>] extends [never] ? true : Exclude<FrozenExtractPath, (typeof FROZEN_EXTRACT_PATHS)[number]> = true
+
+export type FrozenStamp = { [FROZEN_FORMAT_FIELD]: number; [FROZEN_VERSION_FIELD]: string }
+// Nur `stampFrozen` erzeugt einen Stand dieses Typs (K7 der Durchsicht von #759): `closeSettlement` und
+// `closeHeatingSettlement` nehmen nichts anderes, ein Schreiber ohne Stempel übersetzt also nicht. Tests, die bewusst einen
+// Stand von vor der Kennung einfügen, nehmen `formatZeroStand` aus server/testing/frozenStands.ts.
+declare const storableBrand: unique symbol
+export type StorableSettlement = { readonly [storableBrand]: true }
+
+// Beim Abschließen (und Wiederabschließen) an den Stand, der eingefroren wird. Die Routen geben `StoredSettlement` an
+// (`stampFrozen<StoredSettlement>(…)`), damit die Typprüfung oben für genau diesen Stand gilt.
 // `version` ist die Programmversion des Servers (`APP_VERSION` aus version.ts, an der Route gereicht).
-export function stampFrozen<T extends FrozenExtract>(settlement: T, version: string): T & FrozenStamp {
-  return { ...settlement, [FROZEN_FORMAT_FIELD]: FROZEN_FORMAT, [FROZEN_VERSION_FIELD]: version }
+export function stampFrozen<T extends FrozenExtract>(settlement: T, version: string): T & FrozenStamp & StorableSettlement {
+  const stamped: T & FrozenStamp = { ...settlement, [FROZEN_FORMAT_FIELD]: FROZEN_FORMAT, [FROZEN_VERSION_FIELD]: version }
+  // Die Marke gibt es nur im Typ.
+  return stamped as T & FrozenStamp & StorableSettlement
 }
 
 // Das Format eines gespeicherten Stands: 0 ohne Kennung (vor #759). Eine Kennung, die keine ganze Zahl ab 1 ist, gilt

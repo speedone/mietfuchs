@@ -10,8 +10,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 - Abschluss: Jede abgeschlossene Abrechnung und Heizkostenabrechnung trägt jetzt, in welchem Format und mit welcher
   Version von Mietfuchs sie gespeichert wurde. Spätere Jahre lesen aus ihr Eigenanteil, Vorauszahlungen, Betriebsstrom
-  und Vorrat; eine Version, die das Format eines Abschlusses nicht kennt, rechnet nicht mehr still mit 0, sondern sagt,
-  dass der Bestand aus einer neueren Version stammt. Abschlüsse von vorher lesen sich wie bisher. Dazu hängt der
+  und Vorrat, „In die Staffel übernehmen“ die angekündigte Anpassung; eine Version, die das Format eines Abschlusses
+  nicht kennt, rechnet nicht mehr still mit 0, sondern sagt, dass der Bestand aus einer neueren Version stammt, und
+  nennt den Rückweg über ein Backup. Auch der Verlauf früherer Abschlüsse liest nur ein bekanntes Format. Abschlüsse von vorher lesen sich wie bisher. Dazu hängt der
   Eingang alter db.json-Bestände nicht mehr an Regeln, die sich mit der Berechnung ändern können; was aus einer alten
   db.json wird, ist gemessen unverändert. Geprüft wird die Zusage jetzt auch an einem Bestand aus 0.19.0 mit eigener
   Heizkostenabrechnung, Vorrat, Betriebsstrom, Messdienst mit CO₂, getrennter Heizkostenabrechnung, wieder geöffnetem

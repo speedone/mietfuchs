@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { setSentAt } from '../src/db/repository.ts'
 import { calendarPeriod } from '../../shared/period.ts'
-import { type Server, besideServer, errorFrom, inDatabase, jsonOf, startServer, startServerIn } from '../testing/api.ts'
+import { type Server, besideServer, errorFrom, inDatabase, jsonOf, restore, startServer, startServerIn } from '../testing/api.ts'
 import { FROZEN_FORMAT, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../src/frozenStand.ts'
 import { APP_VERSION } from '../src/version.ts'
 
@@ -316,6 +316,38 @@ test('Formatkennung (#759): ein Stand aus einem neueren Format wird nicht still 
       assert.match(message, /neueren Version von Mietfuchs \(9\.0\.0\)/)
       assert.match(message, /rechnet deshalb nicht mit ihr/)
     }
+  } finally {
+    s.stop()
+  }
+})
+
+test('Formatkennung (#759, K2): mit einem Stand aus einem neueren Format gehen Backup und Wiederherstellen weiter, die Meldung nennt den Rückweg', async () => {
+  const s = await startServer()
+  try {
+    const send = sender(s)
+    await oneTenancy(s)
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 50000, key: 'area' }) })
+    assert.equal((await send('/api/settlement/2025/close', 'POST', {})).status, 201)
+    const before = await fetch(`${s.base}/api/backup`)
+    assert.equal(before.status, 200)
+    const backupBefore = Buffer.from(await before.arrayBuffer())
+    const beside = await besideServer(s.dataDir)
+    try {
+      beside.exec(`UPDATE closed_settlements SET settlement = json_set(settlement, '$.${FROZEN_FORMAT_FIELD}', ${FROZEN_FORMAT + 1}, '$.${FROZEN_VERSION_FIELD}', '9.0.0')`)
+    } finally {
+      beside.close()
+    }
+    const blocked = await send('/api/settlement/2025', 'GET')
+    assert.equal(blocked.status, 503)
+    assert.match(await errorFrom(blocked), /spielen Sie ein Backup von vor dem Wechsel zurück/)
+    // Der Bestand lässt sich trotzdem sichern, so wie er ist ...
+    const backup = await fetch(`${s.base}/api/backup`)
+    assert.equal(backup.status, 200, await backup.clone().text())
+    assert.equal(backup.headers.get('content-type'), 'application/zip')
+    // ... und ein Backup von vorher zurückspielen: Danach rechnet der Server wieder.
+    const restored = await restore(s, backupBefore)
+    assert.equal(restored.status, 200, JSON.stringify(restored.body))
+    assert.equal((await send('/api/settlement/2025', 'GET')).status, 200)
   } finally {
     s.stop()
   }

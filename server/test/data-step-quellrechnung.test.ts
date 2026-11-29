@@ -32,6 +32,7 @@ import type { CostItem, PeriodRules } from '../../shared/types.ts'
 import { finishChain, migrateUpTo } from '../testing/migrateUpTo.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { besideServer, restore, startServer } from '../testing/api.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 const STEP = '0077_quellrechnung'
 // Die Schritte ab STEP bis zum Ende der Kette: STEP selbst und alle, die später dazukamen (#281: 0078/0079).
@@ -552,7 +553,7 @@ async function randomStock(dataDir: string, seed: number): Promise<void> {
     await opened.write(async (db) => {
       const stock = await readStock(db)
       const period = calendarYearPeriod(2024)
-      await closeSettlement(db, { id: 'abschluss-2024', propertyId: P, period: period.key, closedAt: '2025-03-01T00:00:00Z', sentAt: null, settlement: computeSettlement(snapshotFor(stock, P, period), { asOf: '2025-03-01' }) })
+      await closeSettlement(db, { id: 'abschluss-2024', propertyId: P, period: period.key, closedAt: '2025-03-01T00:00:00Z', sentAt: null, settlement: formatZeroStand(computeSettlement(snapshotFor(stock, P, period), { asOf: '2025-03-01' })) })
     })
     for (let round = 0; round < 4; round++) {
       for (const p of props) {

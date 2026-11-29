@@ -18,6 +18,7 @@ import { bookOperatingPower } from '../src/db/operatingPower.ts'
 import { heatingPlants } from '../src/db/schema.ts'
 import { eq } from 'drizzle-orm'
 import { periodKey } from '../../shared/period.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 const tempDir = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-waermelieferung-'))
 function rejects(connection: Connection, sql: string): string | null {
@@ -255,7 +256,7 @@ test('Durchsicht von #272, S2: Umschalten mit Heizposition im offenen Zeitraum o
   await withDatabase(async (opened) => {
     await opened.write((db) => createHeatingPlant(db, 'hp', 'objekt-1', { energy: 'gas', method: 'manual' }))
     await opened.write((db) => createEntity(db, 'costItems', 'w', { propertyId: 'objekt-1', period: '2024-01', category: 'Heizung und Warmwasser', description: 'Gas', amountCents: 500000, key: 'area', heatingPlantId: 'hp' }))
-    await opened.write((db) => closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: formatZeroStand({}) }))
     const p = await opened.write((db) => updateHeatingPlant(db, 'hp', { contracting: true }))
     assert.equal(p?.contracting, true)
   })

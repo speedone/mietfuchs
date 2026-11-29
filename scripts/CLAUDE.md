@@ -708,7 +708,11 @@ Jeder Server, den ein Skript für eine Prüfung startet, bekommt `NKA_DATA_DIR`,
   Vorjahr abgeschlossen, wieder geöffnet, berichtigt und erneut abgeschlossen, das Abrechnungsjahr offen (liest Vorrat,
   Abzug, Vorauszahlungen und den Eigenanteil einer im Folgejahr bezahlten Rechnung aus dem eingefrorenen Vorjahr);
   „Erlenstraße 9“ mit Messdienst, Heizperiode Mai bis April, Weg d, CO₂ mit Abzugszeile und getrennt abgeschlossener
-  Heizkostenabrechnung; Anschreiben mit Zahlungs-QR-Code. `expected.json` trägt dazu `stock` und unter `requests` die
+  Heizkostenabrechnung, dazu die Betriebskostenabrechnung des Vorjahrs ohne Heizung abgeschlossen; „Birkenweg 3“ mit Gas
+  nach freien Schlüsseln, Jahresrechnungen von Juli bis Juni (Übertrag in die Heizperiode davor, eingefroren) und einer
+  stornierten Rechnung; am Ulmenhof eine eigene Heizstaffel, die auch Wasser/Abwasser deckt (Anpassung je Teil im
+  Anschreiben); Anschreiben mit Zahlungs-QR-Code. Dieselbe Funktion `seedHeating` legt in server/test/frozen-pfade.test.ts
+  den Bestand mit dem Server von heute an (dazu zwei Folgejahre), damit jeder Pfad des Speicherformats gefüllt ist. `expected.json` trägt dazu `stock` und unter `requests` die
   Antworten weiterer Abrufe (Folgejahr, Heizkostenabrechnung, Verlauf), die api-altbestand.test.ts ebenso vergleicht;
   `year` ist dort das abgeschlossene Vorjahr, der Nachdruck stellt die Uhr darauf. Was 0.19.0 nicht konnte: Die
   Schätzhilfe des Betriebsstroms lehnt eine eigene Heizkostenabrechnung ohne zentrales Warmwasser ab, deshalb legt der

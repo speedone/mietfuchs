@@ -14,6 +14,12 @@
 //   - „Erlenstraße 9“: Gas über den Messdienst, Heizperiode Mai bis April, getrennt abgerechnet (Weg d), Beträge je
 //     Nutzer laut Messdienst und CO₂ mit Abzugszeile; die Heizkostenabrechnung der Heizperiode, die im Vorjahr beginnt,
 //     wird für sich abgeschlossen.
+//   - „Birkenweg 3“: Gas mit freien Schlüsseln, die Jahresrechnungen des Versorgers laufen von Juli bis Juni (Übertrag
+//     in die Heizperiode davor, mit dem Abschluss eingefroren), dazu eine Rechnung samt Storno (als storniert behandelte
+//     Lieferung).
+//     Das Vorjahr wird abgeschlossen, das Abrechnungsjahr bleibt offen.
+//   - Die eigene Heizstaffel deckt am Ulmenhof auch Wasser/Abwasser (#712); das Anschreiben nennt die Anpassung je Teil.
+//     Die Betriebskostenabrechnung der Erlenstraße im Vorjahr wird ohne Heizung abgeschlossen (getrennte Heizperioden).
 //   - Anschreiben mit Zahlungs-QR-Code: Vermieter, Beispiel-IBAN und „QR-Code zum Bezahlen bei Nachzahlung“ in den
 //     Einstellungen; das eingefrorene Anschreiben trägt Verwendungszweck, IBAN und Empfänger.
 //
@@ -71,11 +77,11 @@ export async function seedHeating(api, { YEAR, PREV }) {
   const tenancy = (body) => api.post(`/api/tenancies${A}`, { prepaymentOverrides: {}, end: null, ...body })
   const richter = await tenancy({
     unitId: eg.id, tenantName: 'Paul Richter', start: '2019-03-01', personHistory: [{ from: '2019-03-01', persons: 2 }],
-    prepayments: [{ from: '2019-03', monthlyCents: 15000 }], baseRents: [{ from: '2019-03', monthlyCents: 61000 }],
+    prepayments: [{ from: '2019-03', monthlyCents: 9000 }], heatingPrepayments: [{ from: '2019-03', monthlyCents: 6000 }], baseRents: [{ from: '2019-03', monthlyCents: 61000 }],
   })
   const aksoy = await tenancy({
     unitId: og.id, tenantName: 'Merve Aksoy', start: '2021-06-01', personHistory: [{ from: '2021-06-01', persons: 1 }],
-    prepayments: [{ from: '2021-06', monthlyCents: 19000 }], baseRents: [{ from: '2021-06', monthlyCents: 57000 }],
+    prepayments: [{ from: '2021-06', monthlyCents: 11000 }], heatingPrepayments: [{ from: '2021-06', monthlyCents: 8000 }], baseRents: [{ from: '2021-06', monthlyCents: 57000 }],
   })
   // Pünktlich gezahlt, Miete und Vorauszahlung in einer Überweisung. Herr Richter zahlt wenig voraus und bekommt eine
   // Nachzahlung, also ein Anschreiben mit Zahlungs-QR-Code.
@@ -84,6 +90,9 @@ export async function seedHeating(api, { YEAR, PREV }) {
   }
 
   const { plant } = await api.post(`/api/heating-plants${A}`, { name: 'Ölkessel Keller', energy: 'oil', method: 'manual' })
+  // Die zweite Vorauszahlung (eigene Heizstaffel) deckt auch Wasser/Abwasser (#712); das Anschreiben nennt die Anpassung
+  // dann je Teil.
+  await api.put(`/api/heating-plants/${plant.id}${A}`, { secondPrepaymentCoversWater: true })
   const self = await api.put(`/api/heating-plants/${plant.id}/self`, {
     period: `${PREV}-01`, heatConsumptionPct: 70, waterConsumptionPct: 70, insulationRule: 'notApplies', hotWater: 'none', capture: 'heatMeter', dhwHeatMeter: false, totalHeatMeter: false,
   })
@@ -137,6 +146,7 @@ export async function seedHeating(api, { YEAR, PREV }) {
   const cold = (year, category, description, amountCents, key, extra = {}) => api.post(`/api/costItems${A}`, { year, category, description, amountCents, key, ...extra })
   for (const y of [PREV, YEAR]) {
     await cold(y, 'Grundsteuer', `Grundsteuer ${y}`, 61200, 'area')
+    await cold(y, 'Wasser/Abwasser', `Frisch- und Abwasser ${y}`, 84600, 'persons')
     await cold(y, 'Müllabfuhr', `Abfallgebühren ${y}`, 43800, 'persons')
     const strom = await cold(y, 'Beleuchtung/Allgemeinstrom', `Allgemeinstrom ${y}`, y === PREV ? 98000 : 102400, 'area')
     // Beide Positionen wie das Kostenformular sie anlegt. Die Schätzhilfe (POST …/operating-power) lehnt in 0.19.0 eine
@@ -203,14 +213,58 @@ export async function seedHeating(api, { YEAR, PREV }) {
   })
   notes.push(...await close(api, `/api/heating-settlement/${gas.id}/${PREV}-05/close${B}`, { sentAt: `${YEAR}-07-01` }))
   for (const y of [PREV, YEAR]) await api.post(`/api/costItems${B}`, { year: y, category: 'Grundsteuer', description: `Grundsteuer ${y}`, amountCents: 58400, key: 'area' })
+  // Die Betriebskostenabrechnung des Vorjahrs ohne Heizung (sie geht getrennt): eingefroren mit den getrennten Heizperioden
+  notes.push(...await close(api, `/api/settlement/${PREV}/close${B}`, { sentAt: `${YEAR}-04-02` }))
+
+  // ---------- Birkenweg 3: Gas mit freien Schlüsseln, Rechnung über die Jahresgrenze, eine stornierte ----------
+  const birke = await api.post('/api/properties', { name: 'Birkenweg 3', kind: 'mfh', address: 'Birkenweg 3, 12345 Musterstadt' })
+  const C = `?property=${birke.id}`
+  const up = await api.post(`/api/units${C}`, { name: 'oben', areaM2: 64, rooms: 2, floor: '1. OG', participates: true })
+  const down = await api.post(`/api/units${C}`, { name: 'unten', areaM2: 71, rooms: 3, floor: 'EG', participates: true })
+  const wolf = await api.post(`/api/tenancies${C}`, {
+    unitId: up.id, tenantName: 'Jana Wolf', start: '2020-08-01', end: null, personHistory: [{ from: '2020-08-01', persons: 1 }],
+    prepayments: [{ from: '2020-08', monthlyCents: 17000 }], prepaymentOverrides: {}, baseRents: [{ from: '2020-08', monthlyCents: 54000 }],
+  })
+  const kaya = await api.post(`/api/tenancies${C}`, {
+    unitId: down.id, tenantName: 'Deniz Kaya', start: '2018-04-01', end: null, personHistory: [{ from: '2018-04-01', persons: 3 }],
+    prepayments: [{ from: '2018-04', monthlyCents: 21000 }], prepaymentOverrides: {}, baseRents: [{ from: '2018-04', monthlyCents: 63000 }],
+  })
+  for (const [t, cents] of [[wolf, 71000], [kaya, 84000]]) {
+    for (const y of [PREV, YEAR]) for (const m of range(1, 12)) await api.post(`/api/payments${C}`, { tenancyId: t.id, date: `${y}-${pad(m)}-03`, amountCents: cents, kind: 'rent' })
+  }
+  const { plant: therme } = await api.post(`/api/heating-plants${C}`, { name: 'Gasbrennwerttherme', energy: 'gas', method: 'manual' })
+  const gasItem = (body) => api.post(`/api/costItems${C}`, { category: 'Heizung und Warmwasser', key: 'area', heatingPlantId: therme.id, heatingPart: 'fuel', ...body })
+  // Die Jahresrechnungen des Versorgers laufen von Juli bis Juni und gehören in die Heizperiode, in der sie enden; den Teil
+  // davor bucht Mietfuchs hinüber. Die Rechnung, die im Abrechnungsjahr endet, trägt so einen Teil ins Vorjahr, und der
+  // Abschluss des Vorjahrs friert diesen Übertrag ein; das offene Abrechnungsjahr liest ihn von dort.
+  const span = await api.post(`/api/heating-plants/${therme.id}/deliveries`, {
+    label: `Erdgas ${PREV}/${YEAR}`, invoiceFrom: `${PREV}-07-01`, invoiceTo: `${YEAR}-06-30`, invoiceDate: `${YEAR}-07-15`, energyKwh: 21000, gasBasis: 'hs', emissionsKg: 3809, co2CostCents: 24930,
+  })
+  await gasItem({ year: YEAR, description: `Erdgas ${PREV}/${YEAR}`, vendor: 'Energieversorgung Musterstadt', amountCents: 214800, fuelDeliveryId: span.id ?? span.delivery?.id })
+  const before = await api.post(`/api/heating-plants/${therme.id}/deliveries`, {
+    label: `Erdgas ${PREV - 1}/${PREV}`, invoiceFrom: `${PREV - 1}-07-01`, invoiceTo: `${PREV}-06-30`, invoiceDate: `${PREV}-07-12`, energyKwh: 22400, gasBasis: 'hs', emissionsKg: 4063, co2CostCents: 21760,
+  })
+  await gasItem({ year: PREV, description: `Erdgas ${PREV - 1}/${PREV}`, vendor: 'Energieversorgung Musterstadt', amountCents: 206400, fuelDeliveryId: before.id ?? before.delivery?.id })
+  // Eine Rechnung, die der Versorger vollständig storniert hat: Rechnung und Gutschrift heben sich auf.
+  const cancelled = await api.post(`/api/heating-plants/${therme.id}/deliveries`, {
+    label: `Erdgas Abschlussrechnung ${PREV} (storniert)`, invoiceFrom: `${PREV}-01-01`, invoiceTo: `${PREV}-03-31`, invoiceDate: `${PREV}-04-10`, energyKwh: 7800, gasBasis: 'hs', emissionsKg: 1415, co2CostCents: 7570,
+  })
+  const cancelledId = cancelled.id ?? cancelled.delivery?.id
+  await gasItem({ year: PREV, description: `Erdgas Abschlussrechnung ${PREV}`, vendor: 'Energieversorgung Musterstadt', amountCents: 79600, fuelDeliveryId: cancelledId })
+  await gasItem({ year: PREV, description: `Storno Erdgas Abschlussrechnung ${PREV}`, vendor: 'Energieversorgung Musterstadt', amountCents: -79600, fuelDeliveryId: cancelledId })
+  await api.post(`/api/costItems${C}`, { year: PREV, category: 'Heizung und Warmwasser', description: 'Wartung Gastherme', amountCents: 18900, key: 'area', heatingPlantId: therme.id, heatingPart: 'operating' })
+  await api.post(`/api/costItems${C}`, { year: YEAR, category: 'Heizung und Warmwasser', description: 'Wartung Gastherme', amountCents: 19400, key: 'area', heatingPlantId: therme.id, heatingPart: 'operating' })
+  for (const y of [PREV, YEAR]) await api.post(`/api/costItems${C}`, { year: y, category: 'Grundsteuer', description: `Grundsteuer ${y}`, amountCents: 47300, key: 'area' })
+  notes.push(...await close(api, `/api/settlement/${PREV}/close${C}`, { sentAt: `${YEAR}-03-31` }))
 
   return {
     year: PREV,
     extra: [
-      ...[A, B].flatMap((q) => [`/api/settlement/${YEAR}${q}`, `/api/consumption/${YEAR}${q}`, `/api/rentledger/${YEAR}${q}`, `/api/taxreport/${YEAR}${q}`, `/api/heating-settlements${q}`]),
+      ...[A, B, C].flatMap((q) => [`/api/settlement/${YEAR}${q}`, `/api/consumption/${YEAR}${q}`, `/api/rentledger/${YEAR}${q}`, `/api/taxreport/${YEAR}${q}`, `/api/heating-settlements${q}`]),
       `/api/settlement/${PREV}/history${A}`,
       `/api/heating-settlement/${gas.id}/${PREV}-05${B}`,
       `/api/heating-plants/${plant.id}/periods?period=${YEAR}`,
+      `/api/heating-plants/${therme.id}/periods?period=${YEAR}`,
     ],
     notes,
   }

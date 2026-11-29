@@ -20,6 +20,7 @@ import { snapshotFor } from '../src/snapshot.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { periodKey, periodOfKey } from '../../shared/period.ts'
 import type { PeriodRules } from '../../shared/types.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 const MAI: PeriodRules = { startMonth: 5, changes: [] }
 const periodOf = (key: string) => periodOfKey(MAI, periodKey(key)) ?? assert.fail(`kein Zeitraum ${key}`)
@@ -124,7 +125,7 @@ test('5b: 409, wenn eine der beiden Heizperioden abgeschlossen ist', async () =>
   await withStock(async (opened) => {
     await opened.write(async (db) => db.transaction(async (tx) => {
       const settlement = computeSettlement(snapshotFor(await readStock(tx), 'objekt-1', periodOf('2025-05')), {})
-      await closeSettlement(tx, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-05'), closedAt: '2027-01-01', sentAt: null, settlement })
+      await closeSettlement(tx, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-05'), closedAt: '2027-01-01', sentAt: null, settlement: formatZeroStand(settlement) })
     }))
     await assert.rejects(opened.write((db) => reassignCredit(db, 'd1', { targetId: 'd0' })), refused(409, /Öffnen Sie die Abrechnung 2025\/2026 zuerst wieder/))
     assert.equal((await opened.read((db) => readCostItems(db))).find((c) => c.id === 'p16')?.fuelDeliveryId, 'd1')

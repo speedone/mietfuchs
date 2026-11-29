@@ -20,6 +20,7 @@ import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { heatingPeriods, heatingPlants, heatingPlantUnits } from '../src/db/schema.ts'
 import { computeSettlement } from '../src/calc.ts'
 import { eq } from 'drizzle-orm'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 type Opened = Awaited<ReturnType<typeof openDatabase>>
 async function withDatabase(run: (opened: Opened) => Promise<void>): Promise<void> {
@@ -307,7 +308,7 @@ test('Schnappschuss: der eingefrorene Endstand einer abgeschlossenen Heizperiode
       { meterId: 'wa', meterName: 'Wärme A', pot: 'heating', boundary: '2023-12-31', date: '2023-12-31', value: 0 },
       { meterId: 'wb', meterName: 'Wärme B', pot: 'heating', boundary: '2024-12-31', date: null, value: null },
     ] }] } }] }
-    await opened.write((db) => closeSettlement(db, { id: 's24', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: frozen }))
+    await opened.write((db) => closeSettlement(db, { id: 's24', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: formatZeroStand(frozen) }))
     const p = periodOfKey(CALENDAR_RULES, periodKey('2025-01')) ?? assert.fail('kein Zeitraum')
     const s = snapshotFor(await opened.read(readStock), 'objekt-1', p)
     assert.deepEqual(s.selfClosedEnds, [{ plantId: 'hp', boundary: '2024-12-31', meterId: 'wa', date: '2024-12-31', value: 1000 }])
@@ -454,7 +455,7 @@ test('#690 S4: Heizperiode Juli bis Juni mit abgeschlossener Abrechnung bleibt b
     const s26 = await jahr(opened, '2026-01')
     const vorher = geld(s26)
     assert.ok(vorher.mieter.every(([, cents]) => typeof cents === 'number' && cents > 0), 'nach Verbrauch verteilt')
-    await opened.write((db) => closeSettlement(db, { id: 'p2026', propertyId: 'objekt-1', period: periodKey('2026-01'), closedAt: '2027-01-15', sentAt: null, settlement: s26 }))
+    await opened.write((db) => closeSettlement(db, { id: 'p2026', propertyId: 'objekt-1', period: periodKey('2026-01'), closedAt: '2027-01-15', sentAt: null, settlement: formatZeroStand(s26) }))
     await assert.rejects(opened.write((db) => setUpSelf(db, 'hp', { period: '2025-07', capture: 'serviceValues', captureOnly: true, confirmCapture: true }, '2026-08-01', newId)), status(409, /abgeschlossen/))
     const done = await opened.write((db) => setUpSelf(db, 'hp', { period: '2026-07', capture: 'serviceValues', captureOnly: true, confirmCapture: true }, '2026-08-01', newId))
     assert.deepEqual((done?.plant.selfSpans ?? []).map((s) => [s.from, s.until, s.capture]), [['2025-07', '2026-07', 'hca'], ['2026-07', null, 'serviceValues']])

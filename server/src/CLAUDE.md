@@ -1165,7 +1165,8 @@ verrechnen lässt. Er führt nur, was die Berechnung liest (`Pick` aus shared/ty
   Stelle, die das Format des Stands kennt; welche Felder des Stands das sind, ist Speicherformat (`FrozenExtract`,
   server/src/db/CLAUDE.md, „Formatkennung im Stand“). Ebenso Mietkonto (`creditedByTenancy`), Kaution (`balanceOf`),
   Kontoauszug (`balancesIn`), Vorrat (`frozenStockStatementIn`, `openingTakenOverIn`), Übernahme in die Staffel
-  (`frozenStepLetters`), Export und Vergleich; frozen-leser.test.ts hält sie zusammen.
+  (`frozenStepLetters`), Wiederöffnen (`heatingKeysOf`), Export, Vergleich und der Verlauf früherer Abschlüsse (die
+  beiden `…/history`-Routen); frozen-leser.test.ts hält sie zusammen, samt Wächter gegen Zugriffe an `openFrozen` vorbei.
 
 ## Hinweise (#112)
 

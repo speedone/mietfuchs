@@ -2,15 +2,17 @@
 // bisher lesen, ein neueres Format nie still lesen, und jedes neuere Format kommt mit einem Migrationsschritt.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FROZEN_FORMAT, FROZEN_FORMAT_FIELD, FROZEN_FORMATS, FROZEN_VERSION_FIELD, frozenFormatOf, NewerFrozenFormat, openFrozen, stampFrozen, type FrozenExtract } from '../src/frozenStand.ts'
+import { FROZEN_FORMAT, FROZEN_FORMAT_FIELD, FROZEN_FORMATS, FROZEN_VERSION_FIELD, frozenFormatOf, NewerFrozenFormat, openFrozen, stampFrozen, type FrozenExtract, type FrozenFormatEntry } from '../src/frozenStand.ts'
+import { versionBringing } from '../src/db/releaseSteps.ts'
 import { frozenSettlementOf, selfClosedEndsOf } from '../src/snapshot.ts'
 import { loadMigrations } from '../src/db/client.ts'
 import { frozenStandsOf, releaseFixtures } from '../testing/frozenFixtures.ts'
 
 const minimal = (): FrozenExtract => ({
   selfUsedShareCents: 1200,
+  totalCostsCents: 9000,
   statements: [{ tenancyId: 't1', tenantName: 'A', unitName: 'EG', prepaymentCents: 5000, prepaymentOverridden: false, balanceCents: -300, rows: [{ costItemId: 'c1', totalCents: 9000, shareCents: 4000 }] }],
-  landlord: { rows: [{ costItemId: 'c1', totalCents: 9000, landlordParts: [{ reason: 'selfUse', cents: 1200 }, { reason: 'vacancy', cents: 3800 }] }] },
+  landlord: { totalCents: 5000, rows: [{ costItemId: 'c1', totalCents: 9000, landlordParts: [{ reason: 'selfUse', cents: 1200 }, { reason: 'vacancy', cents: 3800 }] }] },
 })
 
 test('stampFrozen setzt Format und Programmversion und lässt den Stand sonst, wie er ist', () => {
@@ -49,16 +51,28 @@ test('Die Stände der Fixtures stammen von vor der Kennung und lesen sich als Fo
   for (const s of stands) assert.equal(frozenFormatOf(s.settlement), 0, `${s.fixture}/${s.table}/${s.period}`)
 })
 
-test('Jedes Format ab 2 kommt mit einem Migrationsschritt, damit ältere Versionen die Datei als neuer erkennen', async () => {
+// Was an einem Eintrag nicht stimmt: Ein Format ab 2 braucht einen Schritt, den diese Version mitbringt und den keine
+// Version vor `since` enthielt (`versionBringing` aus RELEASE_STEPS: null heißt noch nicht veröffentlicht).
+function formatStepProblem(f: FrozenFormatEntry, tags: readonly string[]): string | null {
+  if (f.format === 1) return f.firstStep === null ? null : 'Format 1 hat die Gestalt von Format 0 und braucht keinen Schritt'
+  if (f.firstStep === null) return `Format ${f.format} braucht einen Migrationsschritt (firstStep)`
+  const index = tags.indexOf(f.firstStep)
+  if (index < 0) return `Format ${f.format}: den Schritt ${f.firstStep} bringt diese Version nicht mit`
+  if (f.since === null) return `Format ${f.format}: since nennt nicht die Version, die es einführt`
+  const brought = versionBringing(index)
+  if (brought !== null && brought !== f.since) return `Format ${f.format}: der Schritt ${f.firstStep} steht schon in ${brought}; eine ältere Version kennte ihn und läse das neue Format`
+  return null
+}
+
+test('Jedes Format ab 2 kommt mit einem Migrationsschritt, den keine ältere Version kennt (#759, K1)', async () => {
   // Ohne diese Bindung erkennte eine ältere Version einen Stand eines neueren Formats nicht an der Datei (keine
   // unbekannte Marke in __drizzle_migrations, db/open.ts) und läse ihn still mit den Feldern von damals.
   assert.deepEqual(FROZEN_FORMATS.map((f) => f.format), Array.from({ length: FROZEN_FORMAT }, (_, i) => i + 1), 'die Formate stehen lückenlos ab 1 bis FROZEN_FORMAT')
-  const tags = new Set((await loadMigrations()).map((m) => m.tag))
-  for (const f of FROZEN_FORMATS) {
-    if (f.format === 1) {
-      assert.equal(f.firstStep, null, 'Format 1 hat die Gestalt von Format 0; ältere Versionen lesen es richtig')
-      continue
-    }
-    assert.ok(f.firstStep !== null && tags.has(f.firstStep), `Format ${f.format} braucht einen Migrationsschritt (firstStep), den diese Version mitbringt`)
-  }
+  const tags = (await loadMigrations()).map((m) => m.tag)
+  for (const f of FROZEN_FORMATS) assert.equal(formatStepProblem(f, tags), null)
+  // Gegenbeispiele: ein Schritt aus einer veröffentlichten Version, keiner, einer, den es nicht gibt.
+  const published = tags[0] ?? assert.fail('keine Migrationen')
+  assert.match(formatStepProblem({ format: 2, firstStep: published, since: '9.0.0', what: '' }, tags) ?? '', /steht schon in 0\.\d+\.0/)
+  assert.match(formatStepProblem({ format: 2, firstStep: null, since: '9.0.0', what: '' }, tags) ?? '', /braucht einen Migrationsschritt/)
+  assert.match(formatStepProblem({ format: 2, firstStep: 'gibt_es_nicht', since: '9.0.0', what: '' }, tags) ?? '', /bringt diese Version nicht mit/)
 })

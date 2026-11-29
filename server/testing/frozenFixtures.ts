@@ -15,7 +15,7 @@ export const RELEASES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url
 // Die vier Tabellen mit eingefrorenem Stand; eine ältere Version kennt nicht jede.
 const TABLES = ['closed_settlements', 'closed_settlement_history', 'closed_heating_settlements', 'closed_heating_settlement_history'] as const
 
-export type FrozenFixtureStand = { fixture: string; table: (typeof TABLES)[number]; period: string; settlement: unknown }
+export type FrozenFixtureStand = { fixture: string; table: (typeof TABLES)[number]; owner: string; period: string; settlement: unknown }
 
 export function releaseFixtures(): string[] {
   return fs.existsSync(RELEASES_DIR) ? fs.readdirSync(RELEASES_DIR, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort() : []
@@ -31,8 +31,9 @@ export function frozenStandsOf(fixture: string): FrozenFixtureStand[] {
   try {
     const known = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => String(r.name)))
     return TABLES.filter((t) => known.has(t)).flatMap((table) =>
-      db.prepare(`SELECT period, settlement FROM ${table} ORDER BY rowid`).all().map((r) => ({
-        fixture, table, period: String(r.period), settlement: JSON.parse(String(r.settlement)),
+      // Das Objekt bzw. die Heizanlage, damit Stände desselben Zeitraums auseinanderzuhalten sind
+      db.prepare(`SELECT ${table.includes('heating') ? 'plant_id' : 'property_id'} AS owner, period, settlement FROM ${table} ORDER BY rowid`).all().map((r) => ({
+        fixture, table, owner: String(r.owner), period: String(r.period), settlement: JSON.parse(String(r.settlement)),
       })),
     )
   } finally {

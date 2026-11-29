@@ -29,6 +29,7 @@ import {
 } from '../src/db/schema.ts'
 import { calendarPeriod } from '../../shared/period.ts'
 import { createHeatingPlant } from '../src/db/heating.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 const tempDir = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-repo-'))
 
@@ -326,7 +327,7 @@ test('Abschließen: die Abrechnung lässt sich danach wiederfinden', async () =>
   await withDatabase(async (opened) => {
     await opened.write((db) => closeSettlement(db, {
       id: 's1', propertyId: 'objekt-1', period: calendarPeriod(2024), closedAt: '2025-01-15T10:00:00.000Z', sentAt: null,
-      settlement: { year: 2024, totalCostsCents: 12000 },
+      settlement: formatZeroStand({ year: 2024, totalCostsCents: 12000 }),
     }))
     const gefunden = await opened.read((db) => findClosedSettlement(db, 'objekt-1', calendarPeriod(2024)))
     if (!gefunden) return assert.fail('die abgeschlossene Abrechnung ist nicht auffindbar')
@@ -342,7 +343,7 @@ test('Abschließen: ein zweites Mal für dasselbe Jahr lehnt die Datenbank ab', 
   // Der eindeutige Index auf `year` ist zugleich die Zusicherung, dass es je Jahr höchstens eine
   // abgeschlossene Abrechnung gibt. Ohne ihn entschiede die Reihenfolge beim Lesen, welche gilt.
   await withDatabase(async (opened) => {
-    const eintrag = { propertyId: 'objekt-1', period: calendarPeriod(2024), closedAt: '2025-01-15T10:00:00.000Z', sentAt: null, settlement: {} }
+    const eintrag = { propertyId: 'objekt-1', period: calendarPeriod(2024), closedAt: '2025-01-15T10:00:00.000Z', sentAt: null, settlement: formatZeroStand({}) }
     await opened.write((db) => closeSettlement(db, { ...eintrag, id: 's1' }))
     await assert.rejects(() => opened.write((db) => closeSettlement(db, { ...eintrag, id: 's2' })))
   })
@@ -352,7 +353,7 @@ test('Das Versanddatum lässt sich nachtragen und wieder entfernen', async () =>
   // An ihm hängt die Frist aus §556 BGB.
   await withDatabase(async (opened) => {
     await opened.write((db) => closeSettlement(db, {
-      id: 's1', propertyId: 'objekt-1', period: calendarPeriod(2024), closedAt: '2025-01-15T10:00:00.000Z', sentAt: null, settlement: {},
+      id: 's1', propertyId: 'objekt-1', period: calendarPeriod(2024), closedAt: '2025-01-15T10:00:00.000Z', sentAt: null, settlement: formatZeroStand({}),
     }))
     assert.equal(await opened.write((db) => setSentAt(db, 'objekt-1', calendarPeriod(2024), '2025-02-01')), true)
     assert.equal((await opened.read((db) => findClosedSettlement(db, 'objekt-1', calendarPeriod(2024))))?.sentAt, '2025-02-01')
@@ -365,7 +366,7 @@ test('Das Versanddatum lässt sich nachtragen und wieder entfernen', async () =>
 test('Wieder öffnen verwirft den eingefrorenen Stand', async () => {
   await withDatabase(async (opened) => {
     await opened.write((db) => closeSettlement(db, {
-      id: 's1', propertyId: 'objekt-1', period: calendarPeriod(2024), closedAt: '2025-01-15T10:00:00.000Z', sentAt: null, settlement: {},
+      id: 's1', propertyId: 'objekt-1', period: calendarPeriod(2024), closedAt: '2025-01-15T10:00:00.000Z', sentAt: null, settlement: formatZeroStand({}),
     }))
     assert.equal(await opened.write((db) => reopenSettlement(db, 'objekt-1', calendarPeriod(2024), 'h1')), true)
     assert.equal(await opened.read((db) => findClosedSettlement(db, 'objekt-1', calendarPeriod(2024))), undefined)
@@ -685,7 +686,7 @@ test('Objekt: ein Abschluss desselben Jahres im anderen Objekt bleibt unberührt
   await withDatabase(async (opened) => {
     await opened.write((db) => createProperty(db, 'objekt-2', { name: 'Gartenweg 3' }))
     await opened.write((db) => closeSettlement(db, {
-      id: 's1', propertyId: 'objekt-1', period: calendarPeriod(2024), closedAt: '2025-01-15T10:00:00.000Z', sentAt: null, settlement: {},
+      id: 's1', propertyId: 'objekt-1', period: calendarPeriod(2024), closedAt: '2025-01-15T10:00:00.000Z', sentAt: null, settlement: formatZeroStand({}),
     }))
     assert.equal(await opened.read((db) => findClosedSettlement(db, 'objekt-2', calendarPeriod(2024))), undefined)
     assert.equal(await opened.write((db) => setSentAt(db, 'objekt-2', calendarPeriod(2024), '2025-02-01')), false)
@@ -695,7 +696,7 @@ test('Objekt: ein Abschluss desselben Jahres im anderen Objekt bleibt unberührt
 
     // Und dasselbe Jahr lässt sich im zweiten Objekt eigens abschließen.
     await opened.write((db) => closeSettlement(db, {
-      id: 's2', propertyId: 'objekt-2', period: calendarPeriod(2024), closedAt: '2025-01-16T10:00:00.000Z', sentAt: null, settlement: {},
+      id: 's2', propertyId: 'objekt-2', period: calendarPeriod(2024), closedAt: '2025-01-16T10:00:00.000Z', sentAt: null, settlement: formatZeroStand({}),
     }))
     assert.equal((await opened.read((db) => findClosedSettlement(db, 'objekt-2', calendarPeriod(2024))))?.id, 's2')
   })

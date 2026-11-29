@@ -3,6 +3,7 @@
 // eigenen Tabellen. Der Abschluss einer Abrechnung des Objekts friert eine Heizkostenabrechnung nie
 // mit ein, denn sie hat ihre eigene Frist.
 
+import type { StorableSettlement } from '../frozenStand.ts'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { plantRules, settledSeparately } from '../../../shared/heatingPeriod.ts'
 import { periodsBetween, rulesOf, settlementDeadline, settlementPeriod } from '../../../shared/period.ts'
@@ -21,7 +22,7 @@ export async function findClosedHeatingSettlement(db: Database, plantId: string,
 
 export async function closeHeatingSettlement(
   db: Executor,
-  entry: { id: string, plantId: string, period: PeriodKey, closedAt: string, sentAt: string | null, settlement: unknown },
+  entry: { id: string, plantId: string, period: PeriodKey, closedAt: string, sentAt: string | null, settlement: StorableSettlement },
 ): Promise<void> {
   await db.insert(closedHeatingSettlements).values(entry)
 }

@@ -19,6 +19,7 @@ import { frozenFuelCancelledOf, frozenFuelCarriesOf, frozenFuelRowsOf, snapshotF
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { CALENDAR_RULES, periodContaining, periodKey, periodOfKey } from '../../shared/period.ts'
 import type { BillingPeriod, Co2Statement, FrozenFuelCarry, FuelDelivery, LandlordPart, PeriodRules, PersonEntry } from '../../shared/types.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 const MAI: PeriodRules = { startMonth: 5, changes: [] }
 const P = (key: string, rules: PeriodRules = MAI): BillingPeriod => periodOfKey(rules, periodKey(key)) ?? assert.fail(`kein Zeitraum ${key}`)
@@ -883,7 +884,7 @@ test('Durchsicht #247 G-K4: Abschluss mit stornierter Rechnung über die Datenba
     // 2025/2026 abschließen, solange die Rechnung storniert ist, wie in index.ts.
     await opened.write(async (db) => db.transaction(async (tx) => {
       const settlement = computeSettlement(snapshotFor(await readStock(tx), 'objekt-1', periodOf('2025-05')), {})
-      await closeSettlement(tx, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-05'), closedAt: '2027-01-01', sentAt: null, settlement })
+      await closeSettlement(tx, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-05'), closedAt: '2027-01-01', sentAt: null, settlement: formatZeroStand(settlement) })
       await freezeFuelCarries(tx, settlement)
     }))
     // Danach das Storno löschen; 2024/2025 ist offen.

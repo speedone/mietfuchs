@@ -19,6 +19,7 @@ import { heatingPlants, meters, OPERATING_POWER_HANDLINGS } from '../src/db/sche
 import { applyMigrations, connect, loadMigrations } from '../src/db/client.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { periodKey } from '../../shared/period.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 const tempDir = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-heizung-'))
 
@@ -178,7 +179,7 @@ test('Zuordnung: offene Heizpositionen kommen mit dem Anlegen zur Anlage, abgesc
       await heizposition(db, 'c-offen')
       await heizposition(db, 'c-zu', '2024-01')
       await createEntity(db, 'costItems', 'c-kalt', { propertyId: 'objekt-1', period: '2025-01', category: 'Müllabfuhr', description: 'Müll', amountCents: 30000, key: 'area' })
-      await closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: {} })
+      await closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: formatZeroStand({}) })
     })
     assert.deepEqual(
       await opened.read((db) => assignableHeatingItems(db, 'objekt-1')),
@@ -240,7 +241,7 @@ test('Objekt löschen: eine Heizanlage hält es, wie eine Wohnung', async () => 
 test('Heizposition: eine neue gehört der einzigen Anlage, auch ohne Feld (alter Tab, Belegbuchung)', async () => {
   await withDatabase(async (opened) => {
     await opened.write(async (db) => {
-      await closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: {} })
+      await closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: formatZeroStand({}) })
       await createHeatingPlant(db, 'hp1', 'objekt-1', { energy: 'gas' })
     })
     assert.equal(fieldOf(await opened.write((db) => heizposition(db, 'c-neu')), 'heatingPlantId'), 'hp1')
@@ -281,7 +282,7 @@ test('Heizposition: in einem abgeschlossenen Zeitraum keine neue Zuordnung', asy
   await withDatabase(async (opened) => {
     await opened.write(async (db) => {
       await heizposition(db, 'c-zu', '2024-01')
-      await closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: {} })
+      await closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: formatZeroStand({}) })
       await createHeatingPlant(db, 'hp1', 'objekt-1', { energy: 'gas' })
     })
     await assert.rejects(() => opened.write((db) => updateEntity(db, 'costItems', 'c-zu', { heatingPlantId: 'hp1' })), refused(409, /abgeschlossen/))
@@ -427,7 +428,7 @@ test('Kesseltausch: nicht in einer abgeschlossenen Heizperiode, nicht bei einer 
     await opened.write(async (db) => {
       await wohnung(db, 'eg')
       await createHeatingPlant(db, 'hp1', 'objekt-1', { energy: 'gas', method: 'manual' })
-      await closeSettlement(db, { id: 's25', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: null, settlement: {} })
+      await closeSettlement(db, { id: 's25', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: null, settlement: formatZeroStand({}) })
     })
     await assert.rejects(() => opened.write((db) => replaceHeatingPlant(db, 'hp1', 'hp2', { date: '2025-07-01', energy: 'districtHeating' })), refused(409, /abgeschlossen/))
     await opened.write((db) => createHeatingPlant(db, 'etage', 'objekt-1', { buildingWith: 'own', name: 'Thermen', energy: 'gas', supply: 'perUnit', method: 'manual', units: [], adjust: [{ id: 'hp1', name: 'Zentral', units: [{ unitId: 'eg', heatedAreaM2: null }] }] }))

@@ -17,6 +17,7 @@ import { heatingSelfSpans, heatingServiceValues, meters } from '../src/db/schema
 import { eq } from 'drizzle-orm'
 import { periodKey } from '../../shared/period.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 type Opened = Awaited<ReturnType<typeof openDatabase>>
 async function withDatabase(run: (opened: Opened) => Promise<void>): Promise<void> {
@@ -188,7 +189,7 @@ test('Ablesedienst: nur bei eigener Abrechnung mit dieser Erfassung; nur angesch
     await ablesedienst(opened)
     await opened.write((db) => updateHeatingPlant(db, 'hp', { units: [{ unitId: 'a', heatedAreaM2: null }] }))
     await assert.rejects(opened.write((db) => saveServiceValues(db, 'hp', '2025-01', { values: [zeile('b', '2025-01-01', '2025-12-31', 1)] })), heatingError(400, /hängt nicht an dieser Heizanlage/))
-    await opened.write((db) => closeSettlement(db, { id: 'abschluss', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01T10:00:00.000Z', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 'abschluss', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01T10:00:00.000Z', sentAt: null, settlement: formatZeroStand({}) }))
     await assert.rejects(opened.write((db) => saveServiceValues(db, 'hp', '2025-01', { values: [] })), heatingError(409, /abgeschlossen/))
     // Ab 2026 mit Wärmezählern: Werte eines Ablesedienstes gibt es dort nicht.
     await opened.write((db) => setUpSelf(db, 'hp', einrichtung('heatMeter', '2026-01'), '2026-02-01', newId))
@@ -207,7 +208,7 @@ test('Bewertungsfaktor eines Geräts, das in einer abgeschlossenen Heizperiode z
     })
     // Offen: berichtigen geht.
     await opened.write((db) => updateEntity(db, 'meters', 'h1', { ratingFactor: 1.3 }))
-    await opened.write((db) => closeSettlement(db, { id: 'abschluss', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01T10:00:00.000Z', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 'abschluss', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01T10:00:00.000Z', sentAt: null, settlement: formatZeroStand({}) }))
     await assert.rejects(opened.write((db) => updateEntity(db, 'meters', 'h1', { ratingFactor: 0.8 })), heatingError(409, /abgeschlossenen Heizperiode 2025.*als neuen Zähler an/s))
     await assert.rejects(opened.write((db) => updateEntity(db, 'meters', 'h1', { hcaScale: 'product' })), heatingError(409, /abgeschlossenen/))
     // Der Name bleibt änderbar, und ein neues Gerät mit anderem Faktor lässt sich anlegen.
@@ -279,7 +280,7 @@ test('Durchsicht #241 M1: gesperrt nach Überdeckung, auch wenn kein Ablesedatum
       await createEntity(db, 'readings', 'r2', { meterId: 'h1', date: '2026-01-04', value: 500 })
       await createEntity(db, 'meters', 'h2', { propertyId: 'objekt-1', unitId: 'a', name: 'Bad', type: 'hkv', unit: 'Einheiten', hcaScale: 'product' })
     })
-    await opened.write((db) => closeSettlement(db, { id: 'abschluss', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01T10:00:00.000Z', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 'abschluss', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01T10:00:00.000Z', sentAt: null, settlement: formatZeroStand({}) }))
     await assert.rejects(opened.write((db) => updateEntity(db, 'meters', 'h1', { ratingFactor: 0.8 })), heatingError(409, /abgeschlossenen Heizperiode 2025/))
     await assert.rejects(opened.write((db) => removeEntity(db, 'meters', 'h1')), heatingError(409, /abgeschlossenen Heizperiode 2025.*lassen Sie stehen/s))
     // Ein Gerät ohne Ablesungen lässt sich löschen.

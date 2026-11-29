@@ -32,6 +32,7 @@
 // der seine Erwartung aus den Spalten des Schemas ableitet: Eine Liste von Hand vergisst der
 // nächste, der eine Spalte hinzufügt.
 
+import type { StorableSettlement } from '../frozenStand.ts'
 import { beforeBeginText } from './selfLine.ts'
 import { selfActive, selfFromOf } from '../heating.ts'
 import { captureOf, coversPeriod, hotWaterOf } from '../hca.ts'
@@ -3739,7 +3740,7 @@ const closedOf = (propertyId: string, period: PeriodKey) =>
 
 export async function closeSettlement(
   db: Executor,
-  entry: { id: string, propertyId: string, period: PeriodKey, closedAt: string, sentAt: string | null, settlement: unknown },
+  entry: { id: string, propertyId: string, period: PeriodKey, closedAt: string, sentAt: string | null, settlement: StorableSettlement },
 ): Promise<void> {
   await db.insert(closedSettlements).values(entry)
 }

@@ -12,6 +12,7 @@ import { openDatabase } from '../src/db/open.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { closeSettlement, createEntity, HeatingError, reopenSettlement } from '../src/db/repository.ts'
 import { periodKey } from '../../shared/period.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 type Opened = Awaited<ReturnType<typeof openDatabase>>
 async function withDatabase(run: (opened: Opened) => Promise<void>): Promise<void> {
@@ -83,7 +84,7 @@ test('Abgeschlossen (G-A4): Vorrat gesperrt, die Folgeperiode liest den eingefro
     // Der abgeschlossene Stand trägt den Endbestand, wie ihn die Abrechnung einfriert.
     await opened.write((db) => closeSettlement(db, {
       id: 's1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-02-01', sentAt: null,
-      settlement: { heating: [{ plantId: 'hp', period: '2025-01', energy: 'oil', stock: { openingSource: 'own', closing: { ...closing, layers: closing.layers.map((l) => ({ ...l, costCents: 175000 })) } } }] },
+      settlement: formatZeroStand({ heating: [{ plantId: 'hp', period: '2025-01', energy: 'oil', stock: { openingSource: 'own', closing: { ...closing, layers: closing.layers.map((l) => ({ ...l, costCents: 175000 })) } } }] }),
     }))
     await assert.rejects(opened.write((db) => saveStock(db, 'hp', '2025-01', { closingQuantity: 1700 })), heatingError(409, /abgeschlossen/))
     await assert.rejects(opened.write((db) => removeStock(db, 'hp', '2025-01')), heatingError(409, /abgeschlossen/))
@@ -102,7 +103,7 @@ test('Folgeperiode abgeschlossen (G-A4): Einheit und Endbestand der Vorperiode g
     const zweite = await opened.write((db) => saveStock(db, 'hp', '2026-01', { stockUnit: 'l', closingQuantity: 900 })) ?? assert.fail('keine Anlage')
     await opened.write((db) => closeSettlement(db, {
       id: 's2', propertyId: 'objekt-1', period: periodKey('2026-01'), closedAt: '2027-02-01', sentAt: null,
-      settlement: { heating: [{ plantId: 'hp', period: '2026-01', energy: 'oil', stock: zweite.statement }] },
+      settlement: formatZeroStand({ heating: [{ plantId: 'hp', period: '2026-01', energy: 'oil', stock: zweite.statement }] }),
     }))
     await assert.rejects(opened.write((db) => saveStock(db, 'hp', '2025-01', { closingQuantity: 1700 })), heatingError(409, /Heizperiode 2026 ist abgeschlossen; sie rechnet mit diesem Endbestand/))
     await assert.rejects(opened.write((db) => saveStock(db, 'hp', '2025-01', { stockUnit: 'kg' })), heatingError(409, /rechnet mit diesem Endbestand/))
@@ -131,7 +132,7 @@ test('Lieferungen von Heizöl: Lieferdatum und Menge Pflicht, kein Rechnungszeit
     }))
     const v = await opened.write((db) => saveStock(db, 'hp', '2025-01', anfang)) ?? assert.fail('keine Anlage')
     assert.deepEqual([v.statement?.paidCents, v.statement?.consumed.quantity], [315000, 3200])
-    await opened.write((db) => closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-02-01', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-02-01', sentAt: null, settlement: formatZeroStand({}) }))
     await assert.rejects(opened.write((db) => updateDelivery(db, 'd1', { quantity: 2999 })), heatingError(409, /abgeschlossenen Heizperiode 2025/))
     await assert.rejects(opened.write((db) => updateDelivery(db, 'd1', { deliveredAt: '2026-01-02' })), heatingError(409, /abgeschlossenen/))
     await assert.rejects(opened.write((db) => createDelivery(db, 'd2', 'hp', { ...oel, deliveredAt: '2025-11-02' })), heatingError(409, /abgeschlossenen/))

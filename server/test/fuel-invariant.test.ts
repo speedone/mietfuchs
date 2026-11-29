@@ -83,6 +83,7 @@ import { hkvDegreeDays } from '../../shared/law/heizkostenv.ts'
 import { onlyVersion } from '../../shared/law/register.ts'
 import { periodContaining, periodKey, periodOfKey } from '../../shared/period.ts'
 import type { HeatingEstimate, PeriodRules } from '../../shared/types.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 const MAI: PeriodRules = { startMonth: 5, changes: [] }
 const DAY = 86400000
@@ -1132,7 +1133,7 @@ for (const variant of VARIANTS) {
                   settlement = computeSettlement(snapshotFor(await readStock(tx), 'objekt-1', periodOf(key)), {})
                 }
                 assertControlSums(settlement, `Kontrollansicht ${key}`)
-                await closeSettlement(tx, { id: `s${n++}`, propertyId: 'objekt-1', period: periodKey(key), closedAt: '2027-01-01', sentAt: null, settlement })
+                await closeSettlement(tx, { id: `s${n++}`, propertyId: 'objekt-1', period: periodKey(key), closedAt: '2027-01-01', sentAt: null, settlement: formatZeroStand(settlement) })
                 await freezeFuelCarries(tx, settlement)
               })
             }))

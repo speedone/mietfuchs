@@ -16,6 +16,7 @@ import { heatingEstimates } from '../src/db/schema.ts'
 import { databaseProblem } from '../src/db/errors.ts'
 import { snapshotFor } from '../src/snapshot.ts'
 import { CALENDAR_RULES, periodKey, periodOfKey } from '../../shared/period.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 type Opened = Awaited<ReturnType<typeof openDatabase>>
 async function withDatabase(run: (opened: Opened) => Promise<void>): Promise<void> {
@@ -180,7 +181,7 @@ test('Schätzung nur bei eigener Abrechnung, nur mit Gerät, nur an angeschlosse
     await assert.rejects(opened.write((db) => saveEstimate(db, 'hp', '2025-01', 'g', 'heat', GUT)), status(400, /hängt nicht an dieser Heizanlage/))
     // Gespeichert vor dem Abschluss, danach weder änderbar noch entfernbar (keine rückwirkende Wirkung).
     await opened.write((db) => saveEstimate(db, 'hp', '2025-01', 'a', 'heat', GUT))
-    await opened.write((db) => closeSettlement(db, { id: 'abschluss', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01T10:00:00.000Z', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 'abschluss', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01T10:00:00.000Z', sentAt: null, settlement: formatZeroStand({}) }))
     await assert.rejects(opened.write((db) => saveEstimate(db, 'hp', '2025-01', 'a', 'heat', { ...GUT, value: 1 })), status(409, /abgeschlossen/))
     await assert.rejects(opened.write((db) => removeEstimate(db, 'hp', '2025-01', 'a', 'heat')), status(409, /abgeschlossen/))
     assert.deepEqual((await opened.read(readStock)).heatingEstimates.map((x) => x.value), [12000])

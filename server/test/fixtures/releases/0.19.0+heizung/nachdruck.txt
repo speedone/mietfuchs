@@ -11,17 +11,17 @@ Musterstadt, 24.03.2025
 Nebenkostenabrechnung 2024, Wohnung EG
 Guten Tag Paul Richter,
 mit diesem Schreiben erhalten Sie die Abrechnung für den Zeitraum 01.01.2024 – 31.12.2024. Die Aufstellung auf den folgenden Seiten zeigt die Kosten, wie sie verteilt sind, und Ihren Anteil.
-Es ergibt sich eine Nachzahlung von 416,45 €. Bitte überweisen Sie den Betrag innerhalb von 30 Tagen nach Zugang dieser Abrechnung auf das Konto DE02 1203 0000 0000 2020 51 (Petra Muster).
+Es ergibt sich eine Nachzahlung von 839,45 €. Bitte überweisen Sie den Betrag innerhalb von 30 Tagen nach Zugang dieser Abrechnung auf das Konto DE02 1203 0000 0000 2020 51 (Petra Muster).
 Mit Ihrer Banking-App scannen
 Empfänger
 Petra Muster
 IBAN
 DE02 1203 0000 0000 2020 51
 Betrag
-416,45 €
+839,45 €
 Verwendungszweck
 Paul Richter, EG, Nebenkostenabrechnung 2024
-Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 185,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet).
+Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 220,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet). Davon entfallen 142,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 60,00 €) und 78,00 € auf die übrigen Nebenkosten (bisher 90,00 €).
 Die zugrunde liegenden Belege können nach Terminvereinbarung eingesehen werden.
 Für Rückfragen stehe ich Ihnen gern zur Verfügung.
 Mit freundlichen Grüßen
@@ -41,11 +41,11 @@ Abrechnungszeitraum
 Personen
 2 Personen
 Ihre Kosten
-2.216,45 €
+2.639,45 €
 Ihre Vorauszahlungen
 1.800,00 €
 Nachzahlung
-416,45 €
+839,45 €
 Zahlbar
 innerhalb von 30 Tagen nach Zugang
 Kostenart | Gesamtkosten | Verteilung | Ihr Anteil
@@ -85,6 +85,11 @@ Grundsteuer 2024
 | 612,00 € | Wohnfläche
 68 von 187 m²
 | 222,55 €
+Wasser/Abwasser
+Frisch- und Abwasser 2024
+| 846,00 € | Personenzahl
+732 von 1.464 Personentagen
+| 423,00 €
 Müllabfuhr
 Abfallgebühren 2024
 | 438,00 € | Personenzahl
@@ -106,9 +111,11 @@ Wohngebäudeversicherung 2024 (berichtigt)
 | 529,00 € | Wohnfläche
 68 von 187 m²
 | 192,36 €
-Summe Ihrer Betriebskosten | 2.216,45 €
+Summe Ihrer Betriebskosten | 2.639,45 €
 abzüglich geleisteter Vorauszahlungen | − 1.800,00 €
-Nachzahlung zu Ihren Lasten | 416,45 €
+davon Vorauszahlung für Heizung, Warmwasser und Wasser/Abwasser | 720,00 €
+davon übrige Vorauszahlungen | 1.080,00 €
+Nachzahlung zu Ihren Lasten | 839,45 €
 Heizkostenabrechnung · Ölkessel Keller
 Heizung: 3.515,55 €
 Grundkosten 30 %: 1.054,67 € für 187 m², 5,63992 € je m²
@@ -166,8 +173,8 @@ Musterstadt, 24.03.2025
 Nebenkostenabrechnung 2024, Wohnung OG
 Guten Tag Merve Aksoy,
 mit diesem Schreiben erhalten Sie die Abrechnung für den Zeitraum 01.01.2024 – 31.12.2024. Die Aufstellung auf den folgenden Seiten zeigt die Kosten, wie sie verteilt sind, und Ihren Anteil.
-Es ergibt sich ein Guthaben von 217,80 €. Der Betrag wird Ihnen erstattet bzw. mit der nächsten Mietzahlung verrechnet.
-Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 172,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet).
+Es ergibt sich ein Guthaben von 6,30 €. Der Betrag wird Ihnen erstattet bzw. mit der nächsten Mietzahlung verrechnet.
+Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 189,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet). Davon entfallen 116,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 80,00 €) und 73,00 € auf die übrigen Nebenkosten (bisher 110,00 €).
 Die zugrunde liegenden Belege können nach Terminvereinbarung eingesehen werden.
 Für Rückfragen stehe ich Ihnen gern zur Verfügung.
 Mit freundlichen Grüßen
@@ -187,11 +194,11 @@ Abrechnungszeitraum
 Personen
 1 Person
 Ihre Kosten
-2.062,20 €
+2.273,70 €
 Ihre Vorauszahlungen
 2.280,00 €
 Guthaben
-217,80 €
+6,30 €
 Kostenart | Gesamtkosten | Verteilung | Ihr Anteil
 Heizung und Warmwasser
 Heizöl 2024
@@ -229,6 +236,11 @@ Grundsteuer 2024
 | 612,00 € | Wohnfläche
 74 von 187 m²
 | 242,18 €
+Wasser/Abwasser
+Frisch- und Abwasser 2024
+| 846,00 € | Personenzahl
+366 von 1.464 Personentagen
+| 211,50 €
 Müllabfuhr
 Abfallgebühren 2024
 | 438,00 € | Personenzahl
@@ -250,9 +262,11 @@ Wohngebäudeversicherung 2024 (berichtigt)
 | 529,00 € | Wohnfläche
 74 von 187 m²
 | 209,34 €
-Summe Ihrer Betriebskosten | 2.062,20 €
+Summe Ihrer Betriebskosten | 2.273,70 €
 abzüglich geleisteter Vorauszahlungen | − 2.280,00 €
-Guthaben zu Ihren Gunsten | 217,80 €
+davon Vorauszahlung für Heizung, Warmwasser und Wasser/Abwasser | 960,00 €
+davon übrige Vorauszahlungen | 1.320,00 €
+Guthaben zu Ihren Gunsten | 6,30 €
 Heizkostenabrechnung · Ölkessel Keller
 Heizung: 3.515,55 €
 Grundkosten 30 %: 1.054,67 € für 187 m², 5,63992 € je m²

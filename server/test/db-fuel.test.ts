@@ -18,6 +18,7 @@ import { closeSettlement, createEntity, createProperty, CrossPropertyError, cros
 import { costItems, fuelCarryFrozen, heatingPlants } from '../src/db/schema.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { periodKey } from '../../shared/period.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 type Opened = Awaited<ReturnType<typeof openDatabase>>
 async function withDatabase(run: (opened: Opened) => Promise<void>): Promise<void> {
@@ -140,7 +141,7 @@ test('Ablesungen des Versorgungszählers in einer abgeschlossenen Heizperiode si
     await opened.write(async (db) => {
       await createEntity(db, 'meters', 'gz', { propertyId: 'objekt-1', unitId: null, name: 'Gaszähler', type: 'sonstig', unit: 'm³', heatingPlantId: 'hp', heatingRole: 'supply' })
       await createEntity(db, 'readings', 'r1', { meterId: 'gz', date: '2025-03-14', value: 1000 })
-      await closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-02-01', sentAt: null, settlement: {} })
+      await closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-02-01', sentAt: null, settlement: formatZeroStand({}) })
     })
     await assert.rejects(opened.write((db) => createEntity(db, 'readings', 'r2', { meterId: 'gz', date: '2025-04-30', value: 1200 })), heatingError(409, /Heizperiode 2025 ist abgeschlossen/))
     await assert.rejects(opened.write((db) => updateEntity(db, 'readings', 'r1', { value: 999 })), heatingError(409, /abgeschlossen/))
@@ -259,7 +260,7 @@ async function eingefroren(opened: Opened, cents: number): Promise<void> {
   await opened.write(async (db) => {
     const h = await ensureHeatingPeriod(db, 'hp', periodKey('2025-01'))
     await db.insert(fuelCarryFrozen).values({ deliveryId: 'd1', heatingPeriodId: h, cents })
-    await closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-02-01', sentAt: null, settlement: {} })
+    await closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-02-01', sentAt: null, settlement: formatZeroStand({}) })
   })
 }
 const gasPosition = (over: Record<string, unknown> = {}) =>

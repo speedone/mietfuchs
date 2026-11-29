@@ -18,6 +18,7 @@ import { periodKey } from '../../shared/period.ts'
 import type { OpenedDatabase } from '../src/db/open.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { closeSettlement, createEntity, createProperty, CrossPropertyError, crossPropertyViolations, findEntity, HeatingError, removeEntity, updateEntity } from '../src/db/repository.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 const tempDir = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-betriebsstrom-'))
 
@@ -356,7 +357,7 @@ test('Schätzhilfe: abgeschlossene Heizperiode → 409, unbekannte Heizperiode �
     await opened.write((db) => createEntity(db, 'costItems', 'strom', strom))
     await assert.rejects(opened.write((db) => bookOperatingPower(db, 'hp', schaetzung({ period: '2025-13' }), ids)),
       (e: unknown) => e instanceof HeatingError && e.status === 400)
-    await opened.write((db) => closeSettlement(db, { id: 'a1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01T00:00:00Z', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 'a1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01T00:00:00Z', sentAt: null, settlement: formatZeroStand({}) }))
     await assert.rejects(opened.write((db) => bookOperatingPower(db, 'hp', schaetzung(), ids)),
       (e: unknown) => e instanceof HeatingError && e.status === 409)
     assert.equal((await markierte(opened)).length, 0)
@@ -369,7 +370,7 @@ test('Schätzhilfe: Allgemeinstrom in einer abgeschlossenen Abrechnung → 409 m
   await withDatabase(async (opened) => {
     await opened.write((db) => createHeatingPlant(db, 'hp', 'objekt-1', { energy: 'gas', method: 'service' }))
     await opened.write((db) => createEntity(db, 'costItems', 'strom24', { ...strom, period: '2024-01', description: 'Hausstrom 2024' }))
-    await opened.write((db) => closeSettlement(db, { id: 'a0', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01T00:00:00Z', sentAt: '2025-03-02', settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 'a0', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01T00:00:00Z', sentAt: '2025-03-02', settlement: formatZeroStand({}) }))
     await assert.rejects(opened.write((db) => bookOperatingPower(db, 'hp', schaetzung({ generalItemId: 'strom24' }), ids)),
       (e: unknown) => e instanceof HeatingError && e.status === 409 && /Allgemeinstrom „Hausstrom 2024“ steht in einer abgeschlossenen Abrechnung/.test(e.message))
     assert.equal((await markierte(opened)).length, 0)

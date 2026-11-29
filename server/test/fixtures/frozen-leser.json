@@ -1,5 +1,5 @@
 {
- "0.13.1/closed_settlements/2025-01": {
+ "0.13.1/closed_settlements/objekt-1/2025-01": {
   "frozenSettlementOf": {
    "selfUsedShareCents": 214680,
    "prepaymentCents": 1051000,
@@ -95,8 +95,13 @@
    },
    "heating": {}
   },
-  "frozenStockStatementIn": [],
-  "openingTakenOverIn": [],
+  "frozenStockStatementIn": {
+   "statement": []
+  },
+  "openingTakenOverIn": {
+   "takenOver": []
+  },
+  "heatingKeysOf": [],
   "frozenStepLetters": [
    {
     "tenancyId": "000000000000000e",
@@ -150,7 +155,7 @@
    ]
   }
  },
- "0.18.1/closed_settlements/2025-01": {
+ "0.18.1/closed_settlements/objekt-1/2025-01": {
   "frozenSettlementOf": {
    "selfUsedShareCents": 214680,
    "prepaymentCents": 1051000,
@@ -251,8 +256,13 @@
    },
    "heating": {}
   },
-  "frozenStockStatementIn": [],
-  "openingTakenOverIn": [],
+  "frozenStockStatementIn": {
+   "statement": []
+  },
+  "openingTakenOverIn": {
+   "takenOver": []
+  },
+  "heatingKeysOf": [],
   "frozenStepLetters": [
    {
     "tenancyId": "000000000000000e",
@@ -306,41 +316,45 @@
    ]
   }
  },
- "0.19.0+heizung/closed_settlements/2024-01": {
+ "0.19.0+heizung/closed_settlements/objekt-1/2024-01": {
   "frozenSettlementOf": {
-   "selfUsedShareCents": 143876,
+   "selfUsedShareCents": 165026,
    "prepaymentCents": 408000,
    "prepaymentOverridden": false,
    "selfUseByItem": {
-    "0000000000000110": {
+    "0000000000000111": {
      "selfCents": 70890,
      "noBasis": false
     },
-    "0000000000000112": {
+    "0000000000000113": {
      "selfCents": 7040,
      "noBasis": false
     },
-    "000000000000011d": {
+    "000000000000011e": {
      "selfCents": 14727,
      "noBasis": false
     },
-    "000000000000011f": {
+    "0000000000000120": {
+     "selfCents": 21150,
+     "noBasis": false
+    },
+    "0000000000000122": {
      "selfCents": 10950,
      "noBasis": false
     },
-    "0000000000000121": {
+    "0000000000000124": {
      "selfCents": 23583,
      "noBasis": false
     },
-    "0000000000000123": {
+    "0000000000000126": {
      "selfCents": 3801,
      "noBasis": false
     },
-    "0000000000000125": {
+    "0000000000000128": {
      "selfCents": -3755,
      "noBasis": false
     },
-    "0000000000000131": {
+    "0000000000000136": {
      "selfCents": 12730,
      "noBasis": false
     },
@@ -362,14 +376,15 @@
     }
    },
    "itemTotals": {
-    "0000000000000110": 291000,
-    "0000000000000112": 28900,
-    "000000000000011d": 61200,
-    "000000000000011f": 43800,
-    "0000000000000121": 98000,
-    "0000000000000123": 15605,
-    "0000000000000125": -15605,
-    "0000000000000131": 52900,
+    "0000000000000111": 291000,
+    "0000000000000113": 28900,
+    "000000000000011e": 61200,
+    "0000000000000120": 84600,
+    "0000000000000122": 43800,
+    "0000000000000124": 98000,
+    "0000000000000126": 15605,
+    "0000000000000128": -15605,
+    "0000000000000136": 52900,
     "stock:000000000000006e:2024-01:in": 147000,
     "stock:000000000000006e:2024-01:out": -130950,
     "co2:000000000000006e:2024-01": 20109,
@@ -432,21 +447,21 @@
    {
     "plantId": "000000000000006e",
     "boundary": "2024-12-31",
-    "meterId": "0000000000000071",
+    "meterId": "0000000000000072",
     "date": "2024-12-31",
     "value": 31720
    },
    {
     "plantId": "000000000000006e",
     "boundary": "2024-12-31",
-    "meterId": "0000000000000072",
+    "meterId": "0000000000000073",
     "date": "2024-12-31",
     "value": 36114
    },
    {
     "plantId": "000000000000006e",
     "boundary": "2024-12-31",
-    "meterId": "0000000000000073",
+    "meterId": "0000000000000074",
     "date": "2024-12-31",
     "value": 39432
    }
@@ -459,21 +474,19 @@
    "heating": {}
   },
   "balanceOf": {
-   "000000000000000a": -41645,
-   "000000000000000c": 21780
+   "000000000000000a": -83945,
+   "000000000000000c": 630
   },
   "balancesIn": {
    "other": {
-    "000000000000000a": -41645,
-    "000000000000000c": 21780
+    "000000000000000a": -83945,
+    "000000000000000c": 630
    },
    "heating": {}
   },
-  "frozenStockStatementIn": [
-   {
-    "plantId": "000000000000006e",
-    "period": "2024-01",
-    "statement": {
+  "frozenStockStatementIn": {
+   "statement": [
+    {
      "unit": "l",
      "opening": {
       "quantity": 1500,
@@ -548,13 +561,17 @@
      "oldStockKg": 0,
      "openingSource": "own"
     }
-   }
-  ],
-  "openingTakenOverIn": [
+   ]
+  },
+  "openingTakenOverIn": {
+   "takenOver": [
+    false
+   ]
+  },
+  "heatingKeysOf": [
    {
     "plantId": "000000000000006e",
-    "period": "2024-01",
-    "takenOver": false
+    "period": "2024-01"
    }
   ],
   "frozenStepLetters": [
@@ -562,73 +579,317 @@
     "tenancyId": "000000000000000a",
     "tenantName": "Paul Richter",
     "unitName": "EG",
-    "cents": 18500,
+    "cents": 22000,
     "from": "2026-12",
-    "heatingCents": null
+    "heatingCents": 14200,
+    "coversWater": true
    },
    {
     "tenancyId": "000000000000000c",
     "tenantName": "Merve Aksoy",
     "unitName": "OG",
-    "cents": 17200,
+    "cents": 18900,
     "from": "2026-12",
-    "heatingCents": null
+    "heatingCents": 11600,
+    "coversWater": true
    }
   ],
   "frozenExportable": {
    "statements": 2,
-   "landlordRows": 12,
-   "totalCostsCents": 575800
+   "landlordRows": 13,
+   "totalCostsCents": 660400
   },
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
     [
      "000000000000000a",
-     -41645
+     -83945
     ],
     [
      "000000000000000c",
-     21780
+     630
     ]
    ]
   }
  },
- "0.19.0+heizung/closed_settlement_history/2024-01": {
+ "0.19.0+heizung/closed_settlements/000000000000013f/2024-01": {
   "frozenSettlementOf": {
-   "selfUsedShareCents": 143563,
+   "selfUsedShareCents": 0,
+   "prepaymentCents": 384000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {},
+   "itemTotals": {
+    "00000000000001b5": 58400
+   },
+   "fuelCarryRows": [],
+   "fuelCarries": [],
+   "fuelCancelled": [],
+   "stockClosings": null,
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [],
+  "creditedByTenancy": {
+   "other": {
+    "0000000000000145": 204000,
+    "0000000000000147": 180000
+   },
+   "heating": {}
+  },
+  "balanceOf": {
+   "0000000000000145": 173882,
+   "0000000000000147": 151718
+  },
+  "balancesIn": {
+   "other": {
+    "0000000000000145": 173882,
+    "0000000000000147": 151718
+   },
+   "heating": {}
+  },
+  "frozenStockStatementIn": {
+   "statement": []
+  },
+  "openingTakenOverIn": {
+   "takenOver": []
+  },
+  "heatingKeysOf": [],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "0000000000000145",
+    "tenantName": "Sabine Lorenz",
+    "unitName": "Wohnung links",
+    "cents": 2500,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "0000000000000147",
+    "tenantName": "Tobias Brandt",
+    "unitName": "Wohnung rechts",
+    "cents": 2400,
+    "from": "2026-12",
+    "heatingCents": null
+   }
+  ],
+  "frozenExportable": {
+   "statements": 2,
+   "landlordRows": 0,
+   "totalCostsCents": 58400
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000145",
+     173882
+    ],
+    [
+     "0000000000000147",
+     151718
+    ]
+   ]
+  }
+ },
+ "0.19.0+heizung/closed_settlements/00000000000001bb/2024-01": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 0,
+   "prepaymentCents": 456000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {
+    "fuel:0000000000000227:2024-01:2025-01": {
+     "selfCents": 0,
+     "noBasis": false
+    },
+    "fuel:000000000000022b:2024-01:2023-01": {
+     "selfCents": 0,
+     "noBasis": false
+    },
+    "co2:0000000000000225:2024-01": {
+     "selfCents": 0,
+     "noBasis": false
+    }
+   },
+   "itemTotals": {
+    "000000000000022d": 206400,
+    "0000000000000231": 79600,
+    "0000000000000233": -79600,
+    "0000000000000235": 18900,
+    "0000000000000239": 47300,
+    "fuel:0000000000000227:2024-01:2025-01:0000000000000229": 89562,
+    "fuel:000000000000022b:2024-01:2023-01:000000000000022d": -86060,
+    "co2:0000000000000225:2024-01": 9233,
+    "fuel:0000000000000227:2024-01:2025-01": -89562,
+    "fuel:000000000000022b:2024-01:2023-01": 86060
+   },
+   "fuelCarryRows": [
+    {
+     "costItemId": "fuel:0000000000000227:2024-01:2025-01:0000000000000229",
+     "tenancyId": "00000000000001c1",
+     "tenantName": "Jana Wolf",
+     "unitName": "oben",
+     "shareCents": 42459
+    },
+    {
+     "costItemId": "fuel:000000000000022b:2024-01:2023-01:000000000000022d",
+     "tenancyId": "00000000000001c1",
+     "tenantName": "Jana Wolf",
+     "unitName": "oben",
+     "shareCents": -40799
+    },
+    {
+     "costItemId": "fuel:0000000000000227:2024-01:2025-01:0000000000000229",
+     "tenancyId": "00000000000001c3",
+     "tenantName": "Deniz Kaya",
+     "unitName": "unten",
+     "shareCents": 47103
+    },
+    {
+     "costItemId": "fuel:000000000000022b:2024-01:2023-01:000000000000022d",
+     "tenancyId": "00000000000001c3",
+     "tenantName": "Deniz Kaya",
+     "unitName": "unten",
+     "shareCents": -45261
+    }
+   ],
+   "fuelCarries": [
+    {
+     "plantId": "0000000000000225",
+     "period": "2024-01",
+     "deliveryId": "0000000000000227",
+     "other": "2025-01",
+     "cents": 89562
+    },
+    {
+     "plantId": "0000000000000225",
+     "period": "2024-01",
+     "deliveryId": "000000000000022b",
+     "other": "2023-01",
+     "cents": -86060,
+     "totalCents": 206400
+    }
+   ],
+   "fuelCancelled": [
+    {
+     "plantId": "0000000000000225",
+     "period": "2024-01",
+     "deliveryId": "000000000000022f"
+    }
+   ],
+   "stockClosings": null,
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [],
+  "creditedByTenancy": {
+   "other": {
+    "00000000000001c1": 204000,
+    "00000000000001c3": 252000
+   },
+   "heating": {}
+  },
+  "balanceOf": {
+   "00000000000001c1": 77484,
+   "00000000000001c3": 111647
+  },
+  "balancesIn": {
+   "other": {
+    "00000000000001c1": 77484,
+    "00000000000001c3": 111647
+   },
+   "heating": {}
+  },
+  "frozenStockStatementIn": {
+   "statement": [
+    null
+   ]
+  },
+  "openingTakenOverIn": {
+   "takenOver": [
+    false
+   ]
+  },
+  "heatingKeysOf": [
+   {
+    "plantId": "0000000000000225",
+    "period": "2024-01"
+   }
+  ],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "00000000000001c1",
+    "tenantName": "Jana Wolf",
+    "unitName": "oben",
+    "cents": 10500,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "00000000000001c3",
+    "tenantName": "Deniz Kaya",
+    "unitName": "unten",
+    "cents": 11700,
+    "from": "2026-12",
+    "heatingCents": null
+   }
+  ],
+  "frozenExportable": {
+   "statements": 2,
+   "landlordRows": 3,
+   "totalCostsCents": 272600
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "00000000000001c1",
+     77484
+    ],
+    [
+     "00000000000001c3",
+     111647
+    ]
+   ]
+  }
+ },
+ "0.19.0+heizung/closed_settlement_history/objekt-1/2024-01": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 164713,
    "prepaymentCents": 408000,
    "prepaymentOverridden": false,
    "selfUseByItem": {
-    "0000000000000110": {
+    "0000000000000111": {
      "selfCents": 70890,
      "noBasis": false
     },
-    "0000000000000112": {
+    "0000000000000113": {
      "selfCents": 7040,
      "noBasis": false
     },
-    "000000000000011d": {
+    "000000000000011e": {
      "selfCents": 14727,
      "noBasis": false
     },
-    "000000000000011f": {
+    "0000000000000120": {
+     "selfCents": 21150,
+     "noBasis": false
+    },
+    "0000000000000122": {
      "selfCents": 10950,
      "noBasis": false
     },
-    "0000000000000121": {
+    "0000000000000124": {
      "selfCents": 23583,
      "noBasis": false
     },
-    "0000000000000123": {
+    "0000000000000126": {
      "selfCents": 3801,
      "noBasis": false
     },
-    "0000000000000125": {
+    "0000000000000128": {
      "selfCents": -3755,
      "noBasis": false
     },
-    "0000000000000131": {
+    "0000000000000136": {
      "selfCents": 12417,
      "noBasis": false
     },
@@ -650,14 +911,15 @@
     }
    },
    "itemTotals": {
-    "0000000000000110": 291000,
-    "0000000000000112": 28900,
-    "000000000000011d": 61200,
-    "000000000000011f": 43800,
-    "0000000000000121": 98000,
-    "0000000000000123": 15605,
-    "0000000000000125": -15605,
-    "0000000000000131": 51600,
+    "0000000000000111": 291000,
+    "0000000000000113": 28900,
+    "000000000000011e": 61200,
+    "0000000000000120": 84600,
+    "0000000000000122": 43800,
+    "0000000000000124": 98000,
+    "0000000000000126": 15605,
+    "0000000000000128": -15605,
+    "0000000000000136": 51600,
     "stock:000000000000006e:2024-01:in": 147000,
     "stock:000000000000006e:2024-01:out": -130950,
     "co2:000000000000006e:2024-01": 20109,
@@ -720,21 +982,21 @@
    {
     "plantId": "000000000000006e",
     "boundary": "2024-12-31",
-    "meterId": "0000000000000071",
+    "meterId": "0000000000000072",
     "date": "2024-12-31",
     "value": 31720
    },
    {
     "plantId": "000000000000006e",
     "boundary": "2024-12-31",
-    "meterId": "0000000000000072",
+    "meterId": "0000000000000073",
     "date": "2024-12-31",
     "value": 36114
    },
    {
     "plantId": "000000000000006e",
     "boundary": "2024-12-31",
-    "meterId": "0000000000000073",
+    "meterId": "0000000000000074",
     "date": "2024-12-31",
     "value": 39432
    }
@@ -747,21 +1009,19 @@
    "heating": {}
   },
   "balanceOf": {
-   "000000000000000a": -41173,
-   "000000000000000c": 22295
+   "000000000000000a": -83473,
+   "000000000000000c": 1145
   },
   "balancesIn": {
    "other": {
-    "000000000000000a": -41173,
-    "000000000000000c": 22295
+    "000000000000000a": -83473,
+    "000000000000000c": 1145
    },
    "heating": {}
   },
-  "frozenStockStatementIn": [
-   {
-    "plantId": "000000000000006e",
-    "period": "2024-01",
-    "statement": {
+  "frozenStockStatementIn": {
+   "statement": [
+    {
      "unit": "l",
      "opening": {
       "quantity": 1500,
@@ -836,13 +1096,17 @@
      "oldStockKg": 0,
      "openingSource": "own"
     }
-   }
-  ],
-  "openingTakenOverIn": [
+   ]
+  },
+  "openingTakenOverIn": {
+   "takenOver": [
+    false
+   ]
+  },
+  "heatingKeysOf": [
    {
     "plantId": "000000000000006e",
-    "period": "2024-01",
-    "takenOver": false
+    "period": "2024-01"
    }
   ],
   "frozenStepLetters": [
@@ -850,51 +1114,53 @@
     "tenancyId": "000000000000000a",
     "tenantName": "Paul Richter",
     "unitName": "EG",
-    "cents": 18400,
+    "cents": 22000,
     "from": "2026-12",
-    "heatingCents": null
+    "heatingCents": 14200,
+    "coversWater": true
    },
    {
     "tenancyId": "000000000000000c",
     "tenantName": "Merve Aksoy",
     "unitName": "OG",
-    "cents": 17100,
+    "cents": 18900,
     "from": "2026-12",
-    "heatingCents": null
+    "heatingCents": 11600,
+    "coversWater": true
    }
   ],
   "frozenExportable": {
    "statements": 2,
-   "landlordRows": 12,
-   "totalCostsCents": 574500
+   "landlordRows": 13,
+   "totalCostsCents": 659100
   },
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
     [
      "000000000000000a",
-     -41173
+     -83473
     ],
     [
      "000000000000000c",
-     22295
+     1145
     ]
    ]
   }
  },
- "0.19.0+heizung/closed_heating_settlements/2024-05": {
+ "0.19.0+heizung/closed_heating_settlements/0000000000000149/2024-05": {
   "frozenSettlementOf": {
    "selfUsedShareCents": 0,
    "prepaymentCents": 216000,
    "prepaymentOverridden": false,
    "selfUseByItem": {
-    "00000000000001aa": {
+    "00000000000001af": {
      "selfCents": 0,
      "noBasis": false
     }
    },
    "itemTotals": {
-    "00000000000001aa": 254351
+    "00000000000001af": 254351
    },
    "fuelCarryRows": [],
    "fuelCarries": [],
@@ -906,38 +1172,40 @@
   "creditedByTenancy": {
    "other": {},
    "heating": {
-    "0000000000000140": 108000,
-    "0000000000000142": 108000
+    "0000000000000145": 108000,
+    "0000000000000147": 108000
    }
   },
   "balanceOf": {
-   "0000000000000140": -10450,
-   "0000000000000142": 3680
+   "0000000000000145": -10450,
+   "0000000000000147": 3680
   },
   "balancesIn": {
    "other": {},
    "heating": {
-    "0000000000000140": -10450,
-    "0000000000000142": 3680
+    "0000000000000145": -10450,
+    "0000000000000147": 3680
    }
   },
-  "frozenStockStatementIn": [
+  "frozenStockStatementIn": {
+   "statement": [
+    null
+   ]
+  },
+  "openingTakenOverIn": {
+   "takenOver": [
+    false
+   ]
+  },
+  "heatingKeysOf": [
    {
-    "plantId": "0000000000000144",
-    "period": "2024-05",
-    "statement": null
-   }
-  ],
-  "openingTakenOverIn": [
-   {
-    "plantId": "0000000000000144",
-    "period": "2024-05",
-    "takenOver": false
+    "plantId": "0000000000000149",
+    "period": "2024-05"
    }
   ],
   "frozenStepLetters": [
    {
-    "tenancyId": "0000000000000140",
+    "tenancyId": "0000000000000145",
     "tenantName": "Sabine Lorenz",
     "unitName": "Wohnung links",
     "cents": 9900,
@@ -945,7 +1213,7 @@
     "heatingCents": null
    },
    {
-    "tenancyId": "0000000000000142",
+    "tenancyId": "0000000000000147",
     "tenantName": "Tobias Brandt",
     "unitName": "Wohnung rechts",
     "cents": 8700,
@@ -962,11 +1230,11 @@
    "comparable": true,
    "deviations": [
     [
-     "0000000000000140",
+     "0000000000000145",
      -10450
     ],
     [
-     "0000000000000142",
+     "0000000000000147",
      3680
     ]
    ]

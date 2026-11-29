@@ -28,7 +28,7 @@ import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMa
 import { taxOverview } from './taxOverview.ts'
 import { ledgerStatementsFor } from './ledgerStatements.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, type Snapshot } from './snapshot.ts'
-import { NewerFrozenFormat, openFrozen, stampFrozen } from './frozenStand.ts'
+import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
 import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
 import type { BillingPeriod, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, Property } from '../../shared/types.ts'
@@ -1736,7 +1736,7 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
       async (tx, settlement) => closeHeatingSettlement(tx, {
         id: newId(), plantId: target.plant.id, period: target.period.key, closedAt: new Date().toISOString(), sentAt,
         // Mit Format und Programmversion (#759, frozenStand.ts).
-        settlement: stampFrozen({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }) }, APP_VERSION),
+        settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }) }, APP_VERSION),
       }),
     )
     return { schonDa: false, label, question }
@@ -1763,7 +1763,8 @@ app.put('/api/heating-settlement/:plant/:period/close', async (req, res) => {
 app.get('/api/heating-settlement/:plant/:period/history', async (req, res) => {
   res.json(await readData(async (db) => {
     const target = await heatingTargetOf(db, req)
-    return heatingSettlementHistory(db, target.plant.id, target.period.key)
+    // K5 der Durchsicht von #759: auch frühere Stände durch `openFrozen`, sonst läse die Seite einen neueren still falsch.
+    return (await heatingSettlementHistory(db, target.plant.id, target.period.key)).map((h) => ({ ...h, settlement: openFrozen(h.settlement) }))
   }))
 })
 
@@ -2468,7 +2469,7 @@ app.post('/api/settlement/:period/close', async (req, res) => {
       async (tx, settlement) => closeSettlement(tx, {
         id: newId(), propertyId: property, period: period.key, closedAt: new Date().toISOString(), sentAt,
         // Mit Format und Programmversion (#759, frozenStand.ts); `stampFrozen` verlangt die Felder, die spätere Jahre lesen.
-        settlement: stampFrozen({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }) }, APP_VERSION),
+        settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }) }, APP_VERSION),
       }),
     )
     return { schonDa: false, label, question }
@@ -2500,7 +2501,8 @@ app.put('/api/settlement/:period/close', async (req, res) => {
 app.get('/api/settlement/:period/history', async (req, res) => {
   res.json(await readData(async (db) => {
     const property = await propertyOf(db, req)
-    return settlementHistory(db, property, (await periodOf(db, req, property)).key)
+    // K5 der Durchsicht von #759: auch frühere Stände durch `openFrozen`, sonst läse die Seite einen neueren still falsch.
+    return (await settlementHistory(db, property, (await periodOf(db, req, property)).key)).map((h) => ({ ...h, settlement: openFrozen(h.settlement) }))
   }))
 })
 
