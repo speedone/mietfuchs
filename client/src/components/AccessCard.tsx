@@ -161,7 +161,7 @@ export default function AccessCard({ jump }: { jump?: JumpProps }) {
 export const IDLE_OPTIONS: readonly { value: IdleMinutes; label: string }[] = IDLE_STEPS_MINUTES.map((value) => ({ value, label: idleLabel(value) }))
 
 export const idleHint = (window: boolean): string =>
-  'Ohne Nutzung meldet Mietfuchs Sie nach dieser Zeit ab; Tippen und Klicken zählen als Nutzung. Eine längere Zeit gibt ' +
+  'Ohne Nutzung meldet Mietfuchs Sie nach dieser Zeit ab; Tippen, Klicken und Blättern zählen als Nutzung. Eine längere Zeit gibt ' +
   `an einem gemeinsam genutzten Rechner mehr preis. Jede Anmeldung endet spätestens nach ${SESSION_MAX_HOURS} Stunden.` +
   (window ? ' Die Zeit gilt für den Zugriff per Browser; dieses Programmfenster bleibt angemeldet.' : '')
 

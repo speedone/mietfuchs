@@ -124,7 +124,7 @@ test('Abmeldezeit: zeigt die gespeicherte Stufe, nur die Stufen, speichert als E
   expect(select.value).toBe('60')
   expect(select.selectedOptions[0]?.textContent).toBe('1 Stunde')
   expect([...select.options].map((o) => o.textContent)).toEqual(['15 Minuten', '30 Minuten', '1 Stunde', '2 Stunden', '4 Stunden', '8 Stunden'])
-  expect(document.body.textContent).toContain('Tippen und Klicken zählen als Nutzung')
+  expect(document.body.textContent).toContain('Tippen, Klicken und Blättern zählen als Nutzung')
   expect(document.body.textContent).toContain('spätestens nach 8 Stunden')
   fireEvent.change(select, { target: { value: '120' } })
   expect(calls).toEqual([])

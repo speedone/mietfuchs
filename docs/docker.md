@@ -50,7 +50,7 @@ jemand Daten. Trotzdem gilt:
    Leerzeichen erlaubt. Die Seite schlägt einen Satz aus mehreren Wörtern vor. Der Code gilt einmal,
    jeder Neustart vor der Einrichtung erzeugt einen neuen.
 3. Jedes Gerät meldet sich danach mit dem Passwort an. Die Anmeldung endet nach 30 Minuten ohne
-   Nutzung (Tippen und Klicken zählen, bloßes Offenstehen nicht), spätestens nach 8 Stunden; ein
+   Nutzung (Tippen, Klicken und Blättern zählen, bloßes Offenstehen nicht), spätestens nach 8 Stunden; ein
    Neustart des Containers meldet alle Geräte ab. Die Zeit stellst du unter *Einstellungen →
    Anmeldung → Automatisch abmelden nach* ein (15 Minuten bis 8 Stunden; sie steht in `zugang.json`
    im Datenordner, nicht im Backup). Kurz vor dem Ende fragt die Seite mit „Angemeldet bleiben“ nach;

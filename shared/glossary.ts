@@ -1584,7 +1584,7 @@ export const GLOSSARY = {
     topic: 'operation',
     title: 'Anmeldung',
     short: 'Ist Mietfuchs von anderen Geräten im Netz erreichbar, etwa in Docker auf einem NAS oder mit Zugriff aus dem Heimnetz, fragt es nach einem Passwort; nur wer es kennt, sieht und ändert Ihre Daten.',
-    example: 'Ein Passwort braucht mindestens 15 Zeichen, etwa vier Wörter wie tisch-garten-wolke-ofen (23 Zeichen). Eine Anmeldung gilt in der Voreinstellung, bis Sie 30 Minuten weder tippen noch klicken, und höchstens 8 Stunden; danach fragt Mietfuchs erneut. Die Zeit lässt sich in den Einstellungen unter „Automatisch abmelden nach“ ändern.',
+    example: 'Ein Passwort braucht mindestens 15 Zeichen, etwa vier Wörter wie tisch-garten-wolke-ofen (23 Zeichen). Eine Anmeldung gilt in der Voreinstellung, bis Sie 30 Minuten weder tippen, klicken noch blättern, und höchstens 8 Stunden; danach fragt Mietfuchs erneut. Die Zeit lässt sich in den Einstellungen unter „Automatisch abmelden nach“ ändern.',
     needed: 'Nur wenn andere Geräte Mietfuchs erreichen; auf dem eigenen Rechner allein fragt es nicht. Das Passwort legen Sie beim ersten Öffnen mit dem Einrichtungscode fest, ändern lässt es sich in den Einstellungen unter „Anmeldung“. Vergessen? Legen Sie im Datenordner eine leere Datei mit dem Namen passwort-zuruecksetzen an und laden Sie die Seite neu; dann legen Sie mit einem neuen Einrichtungscode ein neues Passwort fest.',
   },
   setupCode: {

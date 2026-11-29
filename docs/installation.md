@@ -209,7 +209,7 @@ Die Adresse ist eine andere als bei der bisherigen Programmdatei und der Store-F
 (dort Port 3001); ein Lesezeichen auf dem Handy legst du also neu an.
 
 Das Handy meldet sich mit dem Passwort an, das Fenster am PC selbst braucht keines und bleibt
-angemeldet. Die Anmeldung im Browser endet nach 30 Minuten ohne Nutzung (Tippen und Klicken zählen),
+angemeldet. Die Anmeldung im Browser endet nach 30 Minuten ohne Nutzung (Tippen, Klicken und Blättern zählen),
 spätestens nach 8 Stunden; die Zeit stellst du unter *Einstellungen → Anmeldung → Automatisch
 abmelden nach* ein. Ein Neustart von Mietfuchs meldet alle Geräte ab; die offene Seite verdeckt sich
 dann und fragt nach dem Passwort, und was du eingegeben hast, bleibt stehen. Ändern, abschalten oder auf allen Geräten abmelden geht unter *Einstellungen →
