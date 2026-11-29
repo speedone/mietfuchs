@@ -106,7 +106,7 @@ import { allocationOf, comparablePrevious, sameAllocation, sameMeterRest, sameUn
 import { invoicesOf, possibleDuplicates, receiptedSources, separateService } from '../../shared/duplicates.ts'
 import { commonPeriod, tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
 import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageFlags, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
-import type { FederalState, MeterRest, MeterRestKey, MeterRestTarget, RentDueInfo, RentDueRule, TaxSpread, UnitUsage } from '../../shared/types.ts'
+import type { FederalState, MeterRest, MeterRestKey, MeterRestTarget, RentDueInfo, RentDueRule, TaxSpread, UndistributedItem, UnitUsage } from '../../shared/types.ts'
 import { effectiveRentDue, FIRST_YEAR, holidaysCheckedOn, monthDue, rentDueOn, type MonthDue } from '../../shared/rentDue.ts'
 import { knownUnit, metersByUnitText, unitLabel, unitScale, type UnitScale } from '../../shared/meterUnits.ts'
 import { CALENDAR_RULES, calendarYearPeriod, contextOf, formatDayRange, periodContaining, periodDays, periodLabel, periodMonths, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, settlementPeriod, spansTwoYears, startYearOf, type PeriodContext } from '../../shared/period.ts'
@@ -4337,7 +4337,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Früh angelegt (Heizung PR 5): Die Vorauszahlung der Heizkostenabrechnung meldet schon beim
   // Anlegen der Statements eine vorläufige Korrektur.
   const notices: Notice[] = []
-  const warn = (code: NoticeCode, text: string, subject?: NoticeSubject) => notices.push(makeNotice(code, text, subject))
+  // #760 (Durchsicht A6): Welche Position ein Fehler aus der Verteilung nimmt und wen sie beteiligt hätte. Fehler, die
+  // während der Verteilung einer Position entstehen, gehören zu ihr (`errorScope`); den Fehler einer nicht verteilbaren
+  // eigenen Heizkostenabrechnung nennt die Anlage (`blocked`). Daraus entsteht am Ende `undistributed`.
+  let errorScope: Set<string> | null = null
+  const undistributedByError = new Map<string, { codes: Set<string>; tenancyIds: Set<string> }>()
+  const warn = (code: NoticeCode, text: string, subject?: NoticeSubject) => {
+    if (errorScope && noticeKinds[code].level === 'error') errorScope.add(code)
+    return notices.push(makeNotice(code, text, subject))
+  }
   // Zählerstände, die in den Verbrauchsschlüssel einer Position eingehen (Systemprüfung).
   // **Negativer Verbrauch: Fehler, und die Position wird nicht verteilt** (wie `meter.sub-incomplete`, nicht wie
   // `tenancy.overlap`). Wie erfasst gerechnet, schrumpfen Zähler und Nenner: Wem der negative Verbrauch zugerechnet
@@ -6246,6 +6254,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const notAgreedByTenancy = new Map<string, { t: TenancyWithUnit, items: string[], settled: boolean }>()
   for (const item of [...items, ...fuelSynthetic]) {
     const b = basisOf(item)
+    const itemErrors = new Set<string>()
+    errorScope = itemErrors
     // Eine Übertragszeile (Heizung PR 7) ist keine Position: Sie zählt nicht zu den Kosten des
     // Zeitraums, hat keinen Schlüsselwechsel und keine Überschneidung, und die Regeln aus #140
     // betreffen die Position, deren Teil sie ist.
@@ -7523,6 +7533,23 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const d = distributeLaborCents(labor, item.amountCents, recipients, cents)
       laborCents = d.cents
       laborExact = d.exact
+    }
+    errorScope = null
+    if (forced === 'noBasis') {
+      // Der Fehler einer nicht verteilbaren eigenen Heizkostenabrechnung steht an der Anlage, nicht an der Position.
+      const sp = item.key === 'heatingSystem' && item.heatingPlantId ? selfPlans.get(item.heatingPlantId) : undefined
+      if (sp && sp.weights === null) for (const x of sp.blocked) if (noticeKinds[x.code].level === 'error') itemErrors.add(x.code)
+      if (itemErrors.size > 0) {
+        // Wen die Position beteiligt hätte: bei der eigenen Heizkostenabrechnung die Mieter der versorgten Wohnungen,
+        // sonst die Mietverhältnisse ihrer Verteilbasis; lässt sich das nicht sagen, alle mit Abrechnung.
+        const self = sp ? sp.plan.units.flatMap((u) => u.users.flatMap((x) => (x.role === 'tenancy' && x.tenancyId ? [x.tenancyId] : []))) : []
+        const basis = self.length > 0 ? self : b.partTenancies.map((t) => t.id)
+        const among = basis.filter((id) => statements.has(id))
+        const entry = undistributedByError.get(item.id) ?? { codes: new Set<string>(), tenancyIds: new Set<string>() }
+        for (const c of itemErrors) entry.codes.add(c)
+        for (const id of among.length > 0 ? among : [...statements.keys()]) entry.tenancyIds.add(id)
+        undistributedByError.set(item.id, entry)
+      }
     }
     options.onAllocation?.({
       costItemId: item.id,
@@ -10602,6 +10629,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       }
     }
     landlordRows.push(...sub.landlord.rows)
+    for (const u of sub.undistributed ?? []) {
+      const entry = undistributedByError.get(u.costItemId) ?? { codes: new Set<string>(), tenancyIds: new Set<string>() }
+      for (const c of u.codes) entry.codes.add(c)
+      for (const id of u.tenancyIds) entry.tenancyIds.add(id)
+      undistributedByError.set(u.costItemId, entry)
+    }
     // Die Bewertung je Anlage aus der Teilabrechnung nach Weg b (Heizung PR 6).
     heatingStatements.push(...(sub.heating ?? []))
     totalCostsCents += sub.totalCostsCents
@@ -11257,6 +11290,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // (der Rest sind Leerstand, nicht umlagefähige Positionen und Rundungsdifferenzen).
     selfUsedShareCents,
     totalCostsCents,
+    // #760 (Durchsicht A6): nur, wenn ein Fehler Kosten aus der Verteilung nimmt; reine Anzeige der offenen Abrechnung.
+    ...undistributedOf(landlordRows, undistributedByError),
     notices,
     warnings: notices.map((n) => n.text),
     // Der Rechtsstand (#112): Datum des Rechtsregisters, die Regeln des Jahres und die Rechtswerte,
@@ -11416,4 +11451,16 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
   }
   return result
+}
+
+// #760 (Durchsicht A6): je Position, die ein Fehler aus der Verteilung nimmt, der Betrag beim Vermieter mit dem Grund
+// `noBasis` (samt Übertragszeilen des Vorrats), die Codes der Fehler und die Mietverhältnisse, die sie beteiligt hätte.
+function undistributedOf(rows: readonly SettlementRow[], byError: ReadonlyMap<string, { codes: Set<string>; tenancyIds: Set<string> }>): { undistributed?: UndistributedItem[] } {
+  const list = rows.flatMap((r): UndistributedItem[] => {
+    const e = byError.get(r.costItemId)
+    if (!e) return []
+    const cents = (r.landlordParts ?? []).filter((p) => p.reason === 'noBasis').reduce((a, p) => a + p.cents, 0)
+    return cents === 0 ? [] : [{ costItemId: r.costItemId, description: r.description, cents, codes: [...e.codes], tenancyIds: [...e.tenancyIds] }]
+  })
+  return list.length > 0 ? { undistributed: list } : {}
 }

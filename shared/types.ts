@@ -1358,6 +1358,7 @@ export type LandlordReason =
   | 'outsideUnit' | 'amountsRest' | 'customRest' | 'mainMeterRest' | 'co2Share'
   | 'fuelCarry' | 'fuelClosedPeriod' | 'fuelEstimateDiff' | 'stockRemaining' | 'gmodgShare' | 'co2Refund' | 'notAgreed' | 'rounding' | 'noWaterConnection'
 export type LandlordPart = { reason: LandlordReason; cents: number }
+export type UndistributedItem = { costItemId: string; description: string; cents: number; codes: string[]; tenancyIds: string[] }
 
 // Ein Schritt des Rechenwegs: Beschriftung, Wert als fertiger Text, auf Wunsch mit dem Begriff
 // des Lexikons, der ihn erklärt.
@@ -1524,6 +1525,10 @@ export type Settlement = {
   // im Vermieteranteil enthaltener Eigenanteil selbstgenutzter Wohnungen
   selfUsedShareCents: number
   totalCostsCents: number
+  // #760: Positionen, die ein Fehler der Berechnung aus der Verteilung nimmt (Betrag beim Vermieter mit Grund `noBasis`,
+  // die Codes der Fehler, die Mietverhältnisse, die sie beteiligt hätte). Reine Anzeige der offenen Abrechnung; fehlt
+  // ohne solchen Fehler und in jedem älteren Stand.
+  undistributed?: UndistributedItem[]
   // die Texte der Hinweise, für ältere Tabs und für Abrechnungen, die vor #112 abgeschlossen wurden
   warnings: string[]
   // Optional, weil eine vor #112 abgeschlossene Abrechnung beide Felder nicht kennt.

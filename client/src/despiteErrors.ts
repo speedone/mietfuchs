@@ -84,7 +84,7 @@ export function closeMessage(label: string, kind: PropertyKind | undefined, heat
 export function closeErrorsQuestion(title: string, notices: readonly Notice[], question: string, undistributed: Undistributed | null = null): ErrorsQuestion | null {
   const errors = blockingErrors(notices)
   if (errors.length === 0) return null
-  const lost = undistributed ? ` ${undistributedSentence(undistributed)} Nach dem Abschluss nennt das Anschreiben das Ergebnis ohne diese Kosten als Guthaben oder Nachzahlung.` : ''
+  const lost = undistributed ? ` ${undistributedSentence(undistributed)} Nach dem Abschluss nennt das Anschreiben das Ergebnis ohne diese Kosten als Guthaben oder Nachzahlung, und auch ein Vorschlag für die neue Vorauszahlung rechnet ohne sie.` : ''
   return {
     title,
     message: `${question} Die Abrechnung enthält außerdem ${countText(errors.length)}. ${INTRO}${lost} Abgeschlossen wird dieser Stand so eingefroren, wie er ist; spätere Änderungen an Kosten oder Stammdaten ändern ihn nicht mehr. Sie lässt sich wieder öffnen. Beheben Sie die Angaben besser vorher. ${SENT_AFTER_CLOSE}`,

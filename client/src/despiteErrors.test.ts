@@ -45,7 +45,7 @@ test('Rückfragen vor Druck und Abschluss nennen den Betrag, der nicht verteilt 
   expect(druck).toContain('Das Anschreiben nennt deshalb kein Guthaben und keine Nachzahlung, sondern einen vorläufigen Stand.')
   const abschluss = plain(closeErrorsQuestion('Abrechnung 2025 abschließen?', [FEHLER], completenessQuestion('2025', 'mfh'), u)?.message)
   expect(abschluss).toContain('Kosten von 3.720,00 € nicht auf die Mieter verteilt')
-  expect(abschluss).toContain('Nach dem Abschluss nennt das Anschreiben das Ergebnis ohne diese Kosten als Guthaben oder Nachzahlung.')
+  expect(abschluss).toContain('Nach dem Abschluss nennt das Anschreiben das Ergebnis ohne diese Kosten als Guthaben oder Nachzahlung, und auch ein Vorschlag für die neue Vorauszahlung rechnet ohne sie.')
   // Ohne nicht verteilte Kosten bleiben beide Texte, wie sie waren.
   expect(printQuestion([FEHLER], false, null)?.message).toBe(printQuestion([FEHLER], false)?.message)
   expect(plain(printQuestion([FEHLER], false)?.message)).not.toContain('nicht auf die Mieter verteilt')
