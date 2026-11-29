@@ -26,6 +26,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Werte des Ablesedienstes) oder meldet die Abrechnung eine Warnung zu den Ablesungen, steht die Zeile nicht mehr auf
   „vollständig“, sondern nennt dieselben Sätze wie „Was fehlt noch“ auf der Seite Heizkosten und springt dorthin, wo es
   behoben wird ([#757](https://github.com/speedone/mietfuchs/issues/757)).
+- Cockpit: Die Zeile „Verteilbasis“ ist nicht mehr grün, wenn bei einer selbst genutzten Wohnung die Personenzahl fehlt und im Jahr eine Position nach Personenzahl verteilt wird. Sie ist gelb, führt zur Wohnung und sagt, dass die Mieter sonst den Anteil mittragen; der „Nächste Schritt“ nennt solche Punkte vor „Belege nachreichen“. Die Anleitungen zur ersten Abrechnung und zum Mehrfamilienhaus nennen das Feld „Personen im eigenen Haushalt“
+  ([#755](https://github.com/speedone/mietfuchs/issues/755)).
 
 ## [0.19.0] – 2026-11-28
 

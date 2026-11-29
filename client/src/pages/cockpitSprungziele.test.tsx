@@ -114,6 +114,24 @@ test('Verteilbasis ohne Miteigentumsanteile bei einer Wohnung: die Wohnung öffn
   expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'unit', id: 'u2' })
 })
 
+test('Verteilbasis: Eigennutzung ohne Personenzahl bei einer Position nach Personenzahl ist gelb und führt zur Wohnung (#755)', async () => {
+  const navigate = page({
+    units: [unit('u1'), unit('u2', { participates: false, selfUsed: true })], tenancies: [tenancy('t1', 'u1')],
+    items: [item('k1', { key: 'persons', category: 'Müllabfuhr' })],
+  })
+  await clickRow('Verteilbasis', /Personenzahl/)
+  expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'unit', id: 'u2' })
+  expect(screen.queryByText(/der Eigenanteil bleibt beim Vermieter/)).toBeNull()
+})
+
+test('Verteilbasis: Eigennutzung mit Personenzahl oder ohne Position nach Personenzahl bleibt grün (#755)', async () => {
+  page({
+    units: [unit('u1'), unit('u2', { participates: false, selfUsed: true })], tenancies: [tenancy('t1', 'u1')],
+    items: [item('k1', { key: 'area', category: 'Grundsteuer' })],
+  })
+  expect(await screen.findByText(/der Eigenanteil bleibt beim Vermieter/, {}, SLOW)).toBeTruthy()
+})
+
 test('Zählerstände fehlen bei einem Zähler: der Zähler öffnet sich; bei zweien bleibt es bei der Seite', async () => {
   const items = [item('k1', { key: 'meter', meterType: 'kaltwasser', category: 'Wasser/Abwasser' })]
   let navigate = page({ units: [unit('u1')], tenancies: [tenancy('t1', 'u1')], items, meters: [meter('m1')] })

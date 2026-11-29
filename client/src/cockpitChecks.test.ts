@@ -2,8 +2,8 @@
 // Schlüssel darf deshalb weder Ablesungen verlangen noch die Verteilbasis prüfen lassen.
 import { calendarPeriod } from '../../shared/period.ts'
 import { expect, test } from 'vitest'
-import type { CostItem } from './types'
-import { participatingUnits, cockpitSubtitle, itemsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney } from './cockpitChecks'
+import type { CostItem, Tenancy, Unit } from './types'
+import { participatingUnits, cockpitSubtitle, itemsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersons, selfPersonsCheck, nextStep } from './cockpitChecks'
 
 const item = (category: string, patch: Partial<CostItem>): CostItem => ({
   id: category, propertyId: 'p', period: calendarPeriod(2025), category, description: category, amountCents: 100, key: 'area', ...patch,
@@ -170,4 +170,62 @@ test('Zeile „Kosten erfasst“ ohne Kosten nennt beide Wege: Beleg hochladen o
   expect(text).toMatch(/^Für 2025 sind noch keine Kosten erfasst\./)
   expect(text).toMatch(/Belege/)
   expect(text).toContain('auf der Seite Kosten mit „+ Kostenposition anlegen“')
+})
+
+// #755: Eine selbst genutzte Wohnung ohne Personenzahl trägt bei einer Position nach Personenzahl nichts, die Mieter tragen
+// ihren Anteil mit. Das Cockpit nennt es unter denselben Bedingungen wie die Berechnung (`basis.self-no-persons`).
+const flat = (id: string, over: Partial<Unit> = {}): Unit => ({ id, propertyId: 'p', name: id.toUpperCase(), areaM2: 60, participates: false, selfUsed: true, ...over })
+const lease = (unitId: string, over: Partial<Tenancy> = {}): Tenancy => ({
+  id: `t-${unitId}`, unitId, tenantName: 'Mieter', persons: 2, personHistory: [{ from: '2025-01-01', persons: 2 }], start: '2024-01-01', end: null,
+  prepayments: [], prepaymentOverrides: {}, baseRents: [], ...over,
+})
+const year = { from: '2025-01-01', to: '2025-12-31' }
+const refuse = item('Müllabfuhr', { key: 'persons' })
+
+test('Eigennutzung ohne Personenzahl bei einer Position nach Personenzahl: die Wohnung wird genannt', () => {
+  const rented = { ...flat('og'), participates: true, selfUsed: false }
+  expect(selfWithoutPersons([flat('eg'), rented], [lease('og')], [refuse], year.from, year.to).map((u) => u.id)).toEqual(['eg'])
+})
+
+test('Eigennutzung ohne Personenzahl: nichts zu nennen, wenn die Berechnung nicht warnt', () => {
+  const rented = { ...flat('og'), participates: true, selfUsed: false }
+  const call = (units: Unit[], tenancies: Tenancy[], items: CostItem[]) => selfWithoutPersons(units, tenancies, items, year.from, year.to)
+  // Personenzahl vorhanden
+  expect(call([flat('eg', { selfPersons: 2 }), rented], [lease('og')], [refuse])).toEqual([])
+  // keine Position nach Personenzahl (oder nicht umlagefähig)
+  expect(call([flat('eg'), rented], [lease('og')], [item('Grundsteuer', { key: 'area' })])).toEqual([])
+  expect(call([flat('eg'), rented], [lease('og')], [item('Nicht umlagefähig', { key: 'persons' })])).toEqual([])
+  // die Position verteilt nur auf andere Wohnungen
+  expect(call([flat('eg'), rented], [lease('og')], [item('Müllabfuhr', { key: 'persons', participantUnitIds: ['og'] })])).toEqual([])
+  // vermietet statt selbst genutzt
+  expect(call([rented], [lease('og')], [refuse])).toEqual([])
+  // ohne jede Personenzahl bei den Mietern fehlt die ganze Basis (`item.no-basis`), nicht die eigene Wohnung
+  expect(call([flat('eg'), rented], [lease('og', { persons: 0, personHistory: [{ from: '2024-01-01', persons: 0 }] })], [refuse])).toEqual([])
+})
+
+test('Eigennutzung ohne Personenzahl: Nutzungswechsel zählt nach dem Zeitraum', () => {
+  const rented = { ...flat('og'), participates: true, selfUsed: false }
+  // erst ab 2026 selbst genutzt: 2025 nichts, 2026 die Wohnung
+  const later = { ...rented, id: 'dg', name: 'DG', usageChanges: [{ from: '2026-01-01', usage: 'eigen' as const }] }
+  expect(selfWithoutPersons([later], [lease('dg'), lease('og')], [refuse], '2025-01-01', '2025-12-31')).toEqual([])
+  expect(selfWithoutPersons([later], [lease('og')], [refuse], '2026-01-01', '2026-12-31').map((u) => u.id)).toEqual(['dg'])
+  // bis Mitte 2025 selbst genutzt, danach vermietet: im Jahr an mindestens einem Tag selbst genutzt
+  const gone = { ...flat('eg'), usageChanges: [{ from: '2025-07-01', usage: 'vermietet' as const }] }
+  expect(selfWithoutPersons([gone], [lease('og')], [refuse], year.from, year.to).map((u) => u.id)).toEqual(['eg'])
+})
+
+test('Zeile „Verteilbasis“ bei Eigennutzung ohne Personenzahl: Satz in Nutzersprache mit dem Folgeschaden', () => {
+  const check = selfPersonsCheck([flat('eg')])
+  expect(check.cta).toBe('Personenzahl eintragen')
+  expect(check.detail).toBe('Für EG fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen Wohnung mit.')
+  expect(selfPersonsCheck([flat('eg'), flat('dg')]).detail).toBe('Für EG und DG fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen Wohnungen mit.')
+})
+
+test('Nächster Schritt: zuerst, was eine Zahl ändert, dann der Rest', () => {
+  const c = (title: string, level: 'rot' | 'gelb' | 'gruen', over: { tab?: 'stammdaten'; changesNumbers?: true } = {}) => ({ title, level, ...over })
+  const list = [c('Belege', 'gelb', { tab: 'stammdaten' }), c('Verteilbasis', 'gelb', { tab: 'stammdaten', changesNumbers: true }), c('Fertig', 'gruen')]
+  expect(nextStep(list)?.title).toBe('Verteilbasis')
+  expect(nextStep([c('Belege', 'gelb', { tab: 'stammdaten' }), c('Zähler', 'rot', { tab: 'stammdaten' })])?.title).toBe('Zähler')
+  expect(nextStep([c('Belege', 'gelb', { tab: 'stammdaten' })])?.title).toBe('Belege')
+  expect(nextStep([c('Fertig', 'gruen')])).toBeUndefined()
 })

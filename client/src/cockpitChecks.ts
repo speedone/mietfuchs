@@ -1,8 +1,9 @@
 // Prüfungen des Cockpits, ohne DOM prüfbar (cockpitChecks.test.ts).
-import type { CostItem, MeterType, PropertyKind } from './types'
+import type { CostItem, MeterType, PropertyKind, Tenancy, Unit } from './types'
 import { isNotAllocable } from './types'
 import { fmtDate, fmtEuro } from './api'
 import { andList, countOf } from '../../shared/wording.ts'
+import { selfUsedWithin } from '../../shared/unitUsage.ts'
 
 // Nicht umlagefähige Positionen werden nie verteilt (calc.ts, `isNotAllocable`), ihr gespeicherter
 // Schlüssel bedeutet also nichts (#142). Zählten sie mit, verlangte das Cockpit Ablesungen für eine
@@ -158,4 +159,40 @@ export function cockpitSubtitle({ loaded, fresh, open, sentAt = null, closed = f
 export function bankOpenText(count: number): string | null {
   if (count <= 0) return null
   return count === 1 ? '1 Umsatz aus dem Kontoauszug ist noch nicht zugeordnet.' : `${count} Umsätze aus dem Kontoauszug sind noch nicht zugeordnet.`
+}
+
+// Selbst genutzte Wohnungen ohne Personenzahl, die bei einer Position nach Personenzahl fehlen (#755). **Dieselben
+// Bedingungen wie `basis.self-no-persons` in calc.ts**: an mindestens einem Tag des Zeitraums selbst genutzt
+// (Nutzungswechsel, `selfUsedWithin`), keine Personenzahl, die Wohnung nimmt an einer umlagefähigen Position nach
+// Personenzahl teil (ohne Teilnehmerliste alle), und die Basis ist nicht ganz leer (haben alle Mieter und alle Wohnungen
+// im eigenen Haushalt 0 Personen, meldet die Berechnung `item.no-basis` statt dieser Lücke). Dann tragen die Mieter den
+// Anteil der Wohnung mit.
+export function selfWithoutPersons(units: readonly Unit[], tenancies: readonly Tenancy[], items: CostItem[], from: string, to: string): Unit[] {
+  const byPersons = allocable(items).filter((c) => c.key === 'persons')
+  if (byPersons.length === 0) return []
+  const selfPersons = (u: Unit) => Math.max(0, Number(u.selfPersons) || 0)
+  const selfUsed = units.filter((u) => selfUsedWithin(u, from, to))
+  const inYear = tenancies.filter((t) => t.start <= to && (t.end === null || t.end >= from))
+  const tenantsCount = inYear.some((t) => t.persons > 0 || t.personHistory.some((h) => h.persons > 0))
+  const occupied = tenantsCount || selfUsed.some((u) => selfPersons(u) > 0)
+  if (!occupied && inYear.length > 0) return []
+  return selfUsed.filter((u) => selfPersons(u) === 0 && byPersons.some((c) => c.participantUnitIds == null || c.participantUnitIds.includes(u.id)))
+}
+
+// Die gelbe Zeile „Verteilbasis“ dazu: was fehlt, was daraus folgt, wohin es geht.
+export function selfPersonsCheck(units: readonly Pick<Unit, 'name'>[]): { cta: string; detail: string } {
+  const many = units.length > 1
+  return {
+    cta: 'Personenzahl eintragen',
+    detail: `Für ${andList(units.map((u) => u.name))} fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen ${many ? 'Wohnungen' : 'Wohnung'} mit.`,
+  }
+}
+
+// Der „Nächste Schritt“ der Checkliste: erst rote, dann gelbe offene Punkte, unter den gelben zuerst, was eine Zahl der
+// Abrechnung ändert (`changesNumbers`), dann der Rest. Sonst führte die Zeile „Belege nachreichen“ vor eine fehlende Angabe,
+// die den Anteil der Mieter verschiebt (#755).
+export function nextStep<C extends { level: string; tab?: unknown; changesNumbers?: true }>(checks: readonly C[]): C | undefined {
+  return checks.find((c) => c.level === 'rot' && c.tab)
+    ?? checks.find((c) => c.level === 'gelb' && c.tab && c.changesNumbers)
+    ?? checks.find((c) => c.level === 'gelb' && c.tab)
 }
