@@ -1,7 +1,7 @@
 // Die Frage „Wie zahlt der Mieter die Nebenkosten?“ im Formular des Mietverhältnisses (#765): welche Beträge darunter
 // stehen und wann das Formular anbietet, die Vorauszahlung als Pauschale zu übernehmen.
 import { expect, test } from 'vitest'
-import { amountGroups, costModelSaveQuestion, partialFlatRateNote, offersFlatRateTakeover, offersPrepaymentTakeback, takeBackAsPrepayment, takeOverAsFlatRate } from './costModelForm'
+import { amountGroups, costModelSaveQuestion, costModelSaveQuestions, partialFlatRateNote, offersFlatRateTakeover, offersPrepaymentTakeback, takeBackAsPrepayment, takeOverAsFlatRate } from './costModelForm'
 
 const rows = (...amounts: string[]) => amounts.map((amount, i) => ({ from: i === 0 ? '' : `0${i + 1}.2026`, amount }))
 const blank = [{ from: '', amount: '' }]
@@ -82,7 +82,7 @@ test('kein Rückweg, solange eine Pauschale gewählt ist, ohne Pauschale oder mi
 test('Rückfrage beim Speichern: eine eingetragene Pauschale ohne Pauschal-Modell würde verworfen, mit Betrag und Stufen', () => {
   const q = costModelSaveQuestion(form({ flatRates: steps, prepayments: blank }), { costModel: 'flatRate', heatingModel: 'flatRate' })
   expect(q?.title).toBe('Pauschale wird nicht gespeichert')
-  expect(q?.message.replace(/\u00a0/g, ' ')).toContain('240,00 € ab Einzug und 280,00 € ab 01.2025')
+  expect(q?.message.replace(/\u00a0/g, ' ')).toContain('240,00 € ab Einzug und 280,00 € ab Januar 2025')
   expect(q?.message).toContain('„Pauschale als Vorauszahlung übernehmen“')
   expect(q).toMatchObject({ confirmLabel: 'Pauschale verwerfen und speichern', cancelLabel: 'Zurück zum Formular', danger: true })
 })
@@ -91,7 +91,7 @@ test('Rückfrage beim Speichern: Vorauszahlung bleibt bei einem Modell ohne Abre
   const inclusive = form({ costModel: 'inclusive', heatingModel: 'inclusive', prepayments: steps })
   const q = costModelSaveQuestion(inclusive, { costModel: 'settlement', heatingModel: 'settlement' })
   expect(q?.title).toBe('Vorauszahlung ohne Abrechnung')
-  expect(q?.message.replace(/\u00a0/g, ' ')).toContain('240,00 € ab Einzug und 280,00 € ab 01.2025')
+  expect(q?.message.replace(/\u00a0/g, ' ')).toContain('240,00 € ab Einzug und 280,00 € ab Januar 2025')
   expect(q?.message).toMatch(/Mietkonto/)
   // Neu angelegt zählt wie ein Wechsel; ein schon so gespeichertes Mietverhältnis fragt nicht bei jedem Speichern.
   expect(costModelSaveQuestion(inclusive, null)?.title).toBe('Vorauszahlung ohne Abrechnung')
@@ -110,4 +110,22 @@ test('partialFlatRateNote: wird ein Teil weiter abgerechnet, sagt ein Satz, wof�
   expect(partialFlatRateNote(form({ heatingModel: 'flatRate', prepayments: steps }))).toMatch(/^Die Vorauszahlung gilt weiter für die übrigen Nebenkosten/)
   expect(partialFlatRateNote(form({ costModel: 'flatRate', heatingModel: 'flatRate', prepayments: steps }))).toBeNull()
   expect(partialFlatRateNote(form({ prepayments: steps }))).toBeNull()
+})
+
+// #765, letzte Runde: Eine eigene Heizvorauszahlung, die stehen bliebe, obwohl Heizung und Warmwasser nicht mehr
+// abgerechnet werden, fragt wie die Vorauszahlung, mit Betrag und Stufen; nur nach einem Wechsel des Modells.
+test('Rückfrage: Heizvorauszahlung ohne Abrechnung bei Heizung in der Miete enthalten oder als Pauschale', () => {
+  const heat = [{ from: '', amount: '120,00' }, { from: '01.2025', amount: '130,00' }]
+  const inclusive = { ...form({ heatingModel: 'inclusive', prepayments: steps }), heatingPrepayments: heat }
+  const qs = costModelSaveQuestions(inclusive, { costModel: 'settlement', heatingModel: 'settlement' })
+  expect(qs.map((q) => q.title)).toEqual(['Heizvorauszahlung ohne Abrechnung'])
+  expect(qs[0]?.message.replace(/\u00a0/g, ' ')).toContain('120,00 € ab Einzug und 130,00 € ab Januar 2025')
+  expect(costModelSaveQuestions({ ...inclusive, heatingModel: 'flatRate', flatRates: rows('50,00') }, { costModel: 'settlement', heatingModel: 'settlement' }).map((q) => q.title)).toEqual(['Heizvorauszahlung ohne Abrechnung'])
+  // Schon so gespeichert: keine Frage bei jedem Speichern; wird die Heizung abgerechnet, auch keine.
+  expect(costModelSaveQuestions(inclusive, { costModel: 'settlement', heatingModel: 'inclusive' })).toEqual([])
+  expect(costModelSaveQuestions({ ...form({ prepayments: steps }), heatingPrepayments: heat }, null)).toEqual([])
+  // Bleibt beides stehen, kommen beide Fragen nacheinander; die erste gibt `costModelSaveQuestion`.
+  const both = { ...form({ costModel: 'inclusive', heatingModel: 'inclusive', prepayments: steps }), heatingPrepayments: heat }
+  expect(costModelSaveQuestions(both, null).map((q) => q.title)).toEqual(['Vorauszahlung ohne Abrechnung', 'Heizvorauszahlung ohne Abrechnung'])
+  expect(costModelSaveQuestion(both, null)?.title).toBe('Vorauszahlung ohne Abrechnung')
 })

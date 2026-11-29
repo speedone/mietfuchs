@@ -6,11 +6,12 @@ import type { CostModel, HeatingModel } from './types'
 import { showsFlatRates } from './tenancyModel'
 import { fmtEuro, parseEuro } from './api'
 import { andList } from '../../shared/wording.ts'
+import { monthLabel, parseMonthText } from './monthText'
 
 export const COST_MODEL_QUESTION = 'Wie zahlt der Mieter die Nebenkosten?'
 
 type Row = { from: string; amount: string }
-type ModelForm = { costModel: CostModel; heatingModel: HeatingModel; prepayments: readonly Row[]; flatRates: readonly Row[] }
+type ModelForm = { costModel: CostModel; heatingModel: HeatingModel; prepayments: readonly Row[]; flatRates: readonly Row[]; heatingPrepayments?: readonly Row[] }
 
 const hasContent = (rows: readonly Row[]): boolean => rows.some((r) => r.from.trim() !== '' || r.amount.trim() !== '')
 
@@ -65,43 +66,60 @@ function stagesText(rows: readonly Row[]): string {
   const parts = rows.filter((r) => r.from.trim() !== '' || r.amount.trim() !== '').map((r, i) => {
     const cents = parseEuro(r.amount)
     const amount = cents === null ? r.amount.trim() : fmtEuro(cents)
-    return `${amount} ab ${r.from.trim() || (i === 0 ? 'Einzug' : '?')}`
+    // Der Monat wie im Monatsfeld („April 2019“), nicht wie gespeichert.
+    const month = parseMonthText(r.from)
+    return `${amount} ab ${month.kind === 'month' ? monthLabel(month.key) : r.from.trim() || (i === 0 ? 'Einzug' : '?')}`
   })
   return andList(parts)
 }
 
-// Die Rückfrage vor dem Speichern, oder `null`. `stored`: das gespeicherte Modell, `null` beim Anlegen.
+type SaveQuestion = { title: string; message: string; confirmLabel: string; cancelLabel: string; danger: boolean }
+
+// Die Rückfragen vor dem Speichern, in dieser Reihenfolge; das Formular stellt sie nacheinander. `stored`: das
+// gespeicherte Modell, `null` beim Anlegen.
 // - Eine eingetragene Pauschale ohne Pauschal-Modell würde verworfen (gespeichert wird die Pauschale nur dann, sonst
 //   verlangte das Mietkonto sie neben der Vorauszahlung, monthSoll zählt beide): nur „verwerfen und speichern“ oder zurück.
 // - Eine Vorauszahlung bliebe bei einem Modell ohne Abrechnung stehen (das Mietkonto verlangt sie weiter): gefragt nur
 //   nach einem Wechsel des Modells oder beim Anlegen, nicht bei jedem Speichern eines schon so gespeicherten.
-export function costModelSaveQuestion(
-  f: ModelForm,
-  stored: Pick<ModelForm, 'costModel' | 'heatingModel'> | null,
-): { title: string; message: string; confirmLabel: string; cancelLabel: string; danger: boolean } | null {
+// - Ebenso eine eigene Heizvorauszahlung, wenn Heizung und Warmwasser in der Miete enthalten oder pauschal sind.
+export function costModelSaveQuestions(f: ModelForm, stored: Pick<ModelForm, 'costModel' | 'heatingModel'> | null): SaveQuestion[] {
+  const out: SaveQuestion[] = []
   if (!showsFlatRates(f.costModel, f.heatingModel) && hasContent(f.flatRates)) {
     const back = offersPrepaymentTakeback(f) ? ` Soll sie als Vorauszahlung gelten, wählen Sie „Zurück zum Formular“ und dort „${PREPAYMENT_TAKEBACK_LABEL}“.` : ''
-    return {
+    out.push({
       title: 'Pauschale wird nicht gespeichert',
       message: `Die Nebenkosten sind nicht mehr als Pauschale gewählt. Die eingetragene Pauschale (${stagesText(f.flatRates)}) wird deshalb nicht gespeichert und ist danach weg.${back}`,
       confirmLabel: 'Pauschale verwerfen und speichern',
       cancelLabel: 'Zurück zum Formular',
       danger: true,
-    }
+    })
   }
   const changed = stored === null || stored.costModel !== f.costModel || stored.heatingModel !== f.heatingModel
   if (changed && !settlesSomething(f) && hasContent(f.prepayments)) {
     const flat = offersFlatRateTakeover(f) ? ` Gilt sie als Pauschale, wählen Sie „Zurück zum Formular“ und „${FLAT_RATE_TAKEOVER_LABEL}“.` : ''
-    return {
+    out.push({
       title: 'Vorauszahlung ohne Abrechnung',
       message: `Es wird nichts mehr mit Vorauszahlung abgerechnet, die Vorauszahlung (${stagesText(f.prepayments)}) bleibt aber eingetragen: Das Mietkonto verlangt sie weiter jeden Monat neben der Miete.${flat} Ist sie in der Miete enthalten, leeren Sie die Staffel.`,
       confirmLabel: 'Trotzdem speichern',
       cancelLabel: 'Zurück zum Formular',
       danger: false,
-    }
+    })
   }
-  return null
+  const heatingChanged = stored === null || stored.heatingModel !== f.heatingModel
+  if (heatingChanged && (f.heatingModel === 'inclusive' || f.heatingModel === 'flatRate') && hasContent(f.heatingPrepayments ?? [])) {
+    out.push({
+      title: 'Heizvorauszahlung ohne Abrechnung',
+      message: `Heizung und Warmwasser werden nicht mehr abgerechnet, die eigene Heizvorauszahlung (${stagesText(f.heatingPrepayments ?? [])}) bleibt aber eingetragen: Das Mietkonto verlangt sie weiter jeden Monat neben der Miete. Ist sie in der Miete enthalten oder in der Pauschale, leeren Sie ihre Staffel.`,
+      confirmLabel: 'Trotzdem speichern',
+      cancelLabel: 'Zurück zum Formular',
+      danger: false,
+    })
+  }
+  return out
 }
+
+export const costModelSaveQuestion = (f: ModelForm, stored: Pick<ModelForm, 'costModel' | 'heatingModel'> | null): SaveQuestion | null =>
+  costModelSaveQuestions(f, stored)[0] ?? null
 
 // Nacharbeit B3: Wird ein Teil weiter abgerechnet, bietet das Formular keine Übernahme an, denn die Vorauszahlung deckt
 // diesen Teil noch; welcher Betrag pauschal wird, weiß nur der Vertrag. Ein Satz sagt es, solange eine Vorauszahlung steht.
