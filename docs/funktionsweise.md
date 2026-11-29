@@ -90,7 +90,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Vorlage oder am Objekt nennen das Fenster „Anschreiben“ und die Hinweise der Seite, denn er gilt dort nicht. Dazu eine
    Erinnerung an die 12-Monats-Abrechnungsfrist (§556 BGB). Über „Drucken / PDF" speichern.
    Oben auf der Seite steht unter „Zu prüfen“, was die Abrechnung falsch machen würde (Fehler und Warnungen), darunter das
-   Ergebnis je Mieter und danach die Hinweise, zugeklappt mit Titel und „Hier beheben →“.
+   Ergebnis je Mieter und danach die Hinweise.
    Vor dem Versand wird die Abrechnung **abgeschlossen** und damit eingefroren; ändert sich danach
    etwas, zeigt Mietfuchs die Abweichung je Mieter, und frühere Abschlüsse bleiben im Verlauf. Ist sie
    an die Mieter gegangen, hältst du das mit „Als versendet markieren“ und dem Datum des Versands fest;

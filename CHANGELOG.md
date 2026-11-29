@@ -43,10 +43,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   „Weitere Angaben“ beim Vertrag, denn nur die Mieterhöhung rechnet damit; „Hier beheben“ im Fenster „Mieterhöhung“
   klappt sie auf. „Art der Stufe“ erscheint erst ab der zweiten Stufe der Kaltmiete.
 - Seite Abrechnung: Unter „Zu prüfen“ stehen nur noch Fehler und Warnungen, danach Kennzahlen und „Abrechnungen je
-  Mieter“; die Hinweise folgen darunter in der Karte „Hinweise“ ([#765](https://github.com/speedone/mietfuchs/issues/765)).
-  Ein Hinweis zeigt dort zugeklappt seinen Titel, den ersten Satz, jede Aufforderung und jede Folge für Geld oder
-  Verteilung und „Hier beheben →“; Begründung, Fundstellen und Begriffe stehen hinter „Mehr dazu“. Druck und Anschreiben bleiben, wie sie
-  waren.
+  Mieter“; die Hinweise folgen darunter in der Karte „Hinweise“, mit ihrem ganzen Text wie bisher
+  ([#765](https://github.com/speedone/mietfuchs/issues/765)). Druck und Anschreiben bleiben, wie sie waren.
 - Leere App: Im Cockpit steht der erste Schritt („Wohnung anlegen“ mit der Anleitung) über der Frage „Bei neuen
   Versionen Bescheid geben?“ ([#765](https://github.com/speedone/mietfuchs/issues/765)). In der Karte „Objekt“ und im
   Formular stehen „Angespannter Wohnungsmarkt“ und „Kappungsgrenzen-Verordnung“ unter einem zugeklappten „Weitere

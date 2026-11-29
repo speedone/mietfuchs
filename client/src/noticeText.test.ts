@@ -2,7 +2,7 @@
 // Fundstellen zu brechen; eingeklappt werden nur Begründungen aus Fundstellen (Durchsicht M1, M2, S1).
 // Die Beispiele sind Texte der Berechnung (calc.ts), wie sie die Tests des Servers erzeugen.
 import { describe, expect, test } from 'vitest'
-import { asksSomething, carriesMoney, hintSentences, isAction, isCitationSentence, refersBack, sentences, splitHintText, splitNoticeText } from './noticeText'
+import { isAction, isCitationSentence, sentences, splitNoticeText } from './noticeText'
 import samplesRaw from './testing/noticeSamples.json?raw'
 
 // Je Code der längste Text aus den Tests des Servers, dazu je Code einer mit eingeklapptem Teil (erzeugt
@@ -142,88 +142,5 @@ test('dieselben Rückverweise am Satzanfang holen die Begründung ebenso hervor'
   const ground = 'Heizkosten gehören in die Heizperiode, in der sie verbraucht wurden (BGH VIII ZR 156/11).'
   for (const word of ['Darum', 'Dadurch', 'Demnach', 'Folglich', 'Insofern', 'Insoweit']) {
     expect(splitNoticeText(`Die Rechnung reicht über zwei Heizperioden. ${ground} ${word} teilt Mietfuchs sie auf.`, 'warning').more, word).toBe('')
-  }
-})
-
-// #765 Punkt 2: Ein Hinweis der Stufe Hinweis steht unter der Übersicht zugeklappt. Sichtbar bleibt nach der Regel oben
-// alles, was Betrag, Prozent, Datum, Kürzung oder Aufforderung trägt, mit dem Satz davor, auf den es verweist; der Rest
-// (Erklärung und Fundstellen) steht hinter „Mehr dazu“. Kein Wort fällt weg.
-describe('splitHintText (#765)', () => {
-  // Nacharbeit A2: Verständlichkeit geht vor Kürze; der erste Satz steht immer da (vorher: nichts vom Text).
-  test('ein Hinweis ohne Betrag und Aufforderung zeigt zugeklappt seinen ersten Satz', () => {
-    const text = 'Die Wohnung stand einen Teil des Zeitraums leer. Maßgeblich ist der Grundsatz der Rechtsprechung (BGH VIII ZR 159/05).'
-    expect(splitHintText(text)).toEqual({ visible: 'Die Wohnung stand einen Teil des Zeitraums leer.', more: 'Maßgeblich ist der Grundsatz der Rechtsprechung (BGH VIII ZR 159/05).' })
-  })
-  test('Kürzung mit Beträgen und Aufforderung bleiben sichtbar, der erste Satz auch, Fundstellen kommen dahinter', () => {
-    const { visible, more } = splitHintText(CO2_FUEL_UNKNOWN)
-    expect(visible).toContain('Xaver (Wohnung A) 9,00 €')
-    expect(visible).toContain('Richten Sie unter Stammdaten die Heizung ein')
-    expect(visible).toContain('Mietfuchs weiß nicht, womit das Haus geheizt wird.')
-    expect([visible, more].filter(Boolean).join(' ').replace(/\s+/g, ' ').length).toBe(CO2_FUEL_UNKNOWN.replace(/\s+/g, ' ').length)
-  })
-  test('ein Datum, das nur zu einem Urteil gehört, hält die Begründung nicht offen', () => {
-    const { visible, more } = splitHintText(samples.find((x) => x.code === 'basis.vacancy-persons')?.text ?? '')
-    const vacancy = sentences(samples.find((x) => x.code === 'basis.vacancy-persons')?.text ?? '').find((x) => x.includes('31.05.2006')) ?? ''
-    expect(carriesMoney(vacancy)).toBe(false)
-    expect(more.includes('31.05.2006') || visible.includes('31.05.2006')).toBe(true)
-  })
-  test('verlustfrei für jeden echten Text: jeder Satz steht in genau einem Teil', () => {
-    for (const { text } of samples) {
-      const { visible, more } = splitHintText(text)
-      const parts = [...sentences(visible), ...sentences(more)].map((s) => s.trim()).sort()
-      expect(parts).toEqual(sentences(text).map((s) => s.trim()).filter((s) => s !== '').sort())
-    }
-  })
-})
-
-// Nacharbeit A2, Wächter über alle Beispielhinweise: Kein Hinweis zeigt zugeklappt nur den Titel; jeder Satz mit
-// Aufforderung oder Geldfolge ist sichtbar; kein sichtbarer Satz verweist auf einen weggeklappten davor.
-describe('splitHintText: Wächter über alle Beispiele (#765 A2)', () => {
-  test('nie nur der Titel, Aufforderung und Geldfolge immer sichtbar, kein Rückverweis ohne Bezug', () => {
-    const problems: string[] = []
-    for (const { code, text } of samples) {
-      const parts = hintSentences(text)
-      if (!parts.some((p) => p.shown)) problems.push(`${code}: nur der Titel`)
-      parts.forEach((p, i) => {
-        if ((asksSomething(p.text) || carriesMoney(p.text)) && !p.shown) problems.push(`${code}: weggeklappt „${p.text.trim().slice(0, 60)}“`)
-        if (i > 0 && p.shown && refersBack(p.text) && !parts[i - 1]?.shown) problems.push(`${code}: Rückverweis ohne Bezug „${p.text.trim().slice(0, 60)}“`)
-      })
-    }
-    expect(problems).toEqual([])
-  })
-  const visibleOf = (code: string) => {
-    const text = samples.find((x) => x.code === code)?.text
-    if (!text) throw new Error(`kein Beispiel für ${code}`)
-    return splitHintText(text).visible
-  }
-  test('eine Aufforderung am Satzanfang mit einem Verb wie „tragen“ bleibt sichtbar, „Sie tragen“ ist keine', () => {
-    expect(asksSomething('Tragen Sie den Betrag ein.')).toBe(true)
-    expect(asksSomething('Den Anteil tragen Sie selbst, wenn nichts vereinbart ist.')).toBe(false)
-    expect(splitHintText('Befund: 3 % weniger. Ein Grund (BGH VIII ZR 156/11). Tragen Sie es ein.').visible).toContain('Tragen Sie es ein.')
-  })
-  const CASES: [string, string[]][] = [
-    ['heating.change-fee', ['sie trägt der Vermieter', 'Gehört die Position dazu, erfassen Sie sie unter „Nicht umlagefähig“']],
-    ['meter.change-fee', ['sie trägt der Vermieter', 'erfassen Sie sie unter „Nicht umlagefähig“']],
-    ['amounts.self-hidden', ['den privaten Anteil entsprechend zu niedrig']],
-    ['key.water-not-by-meter', ['verteilt wird aber nach Personen', 'wählen Sie bei der Position den Schlüssel „nach Verbrauch“']],
-    ['basis.tenancy-zero', ['ihr Anteil verteilt sich auf die übrigen', 'tragen Sie die Personenzahl ein']],
-    ['basis.unit-zero', ['ihr Anteil verteilt sich auf die übrigen Wohnungen', 'tragen Sie die Wohnfläche ein']],
-    ['meter.main-gap', ['legen Sie sie unter Stammdaten an', 'dann gilt für sie der Rest des Hauptzählers']],
-    ['cost.possible-duplicate', ['wird sie zweimal verteilt', 'Dann bitte eine der beiden Positionen löschen']],
-    ['co2.restriction', ['um 50 % gekürzt', 'wenn Sie den Mietern die Umstände nachweisen']],
-    ['heating.contracting', ['tragen sie als Betriebskosten nur']],
-    ['co2.district-ets-exempt', ['erstmals nach dem 01.01.2023', 'Die CO₂-Kosten werden deshalb nicht aufgeteilt']],
-    ['heating.no-interim-reading', ['keine Zwischenablesung', 'Die gesamten Kosten der Wohnung werden deshalb aufgeteilt']],
-    ['co2.service-unsplit-healed', ['Der Messdienst hat die CO₂-Kosten nicht aufgeteilt', 'Mietfuchs teilt sie aus den Rechnungen auf']],
-    ['co2.self-supply-items', ['betreffen eine Heizung, deren Brennstoff', 'Darin stecken keine CO₂-Kosten']],
-    ['cost.smoke-detector-unclear', ['Enthält der Betrag Miete, Kauf oder Einbau', 'nicht umlagefähig', 'erfassen Sie es als eigene Position']],
-    ['heating.all-by-consumption', ['ohne Grundkosten nach Fläche', 'Sonst teilen Sie die Kosten']],
-    ['heating.may-agree-otherwise', ['werden hier nicht nach Verbrauch verteilt', 'um 15 % kürzen']],
-  ]
-  for (const [code, phrases] of CASES) {
-    test(`${code}: zugeklappt sichtbar, was der Hinweis verlangt oder kostet`, () => {
-      const visible = visibleOf(code)
-      for (const phrase of phrases) expect(visible).toContain(phrase)
-    })
   }
 })

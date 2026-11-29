@@ -16,7 +16,7 @@ import Switcher from '../components/Switcher'
 import { OtherPropertiesView } from '../components/OtherPropertiesCard'
 import { PropertySwitcher } from '../property'
 import { ErrorSummary, useFormError } from '../components/ErrorSummary'
-import { CalcNotice, CalcNoticeGroup, NoticeBox, NoticeGroup, TextNotice } from '../components/Notice'
+import { CalcNoticeGroup, NoticeBox, NoticeGroup, TextNotice } from '../components/Notice'
 import { ReceiptPreview } from '../components/ReceiptParts'
 import { KeptReceipt } from '../components/KeptReceipt'
 import { TakenOff } from '../components/TakenOff'
@@ -252,9 +252,6 @@ export default function Muster() {
         {groupNotices(ARREARS_SAMPLE, ARREARS_PEOPLE).map((it, i) => it.kind === 'group' && (
           <CalcNoticeGroup key={i} item={it} fixOf={() => ({ label: 'Hier beheben → Mietkonto', onClick: () => toast('Sprung zum Mietkonto.') })} />
         ))}
-        {/* #765: Hinweis unter der Übersicht der Seite Abrechnung, zugeklappt: Titel, was Betrag oder Aufforderung trägt, Knopf. */}
-        <CalcNotice compact notice={{ code: 'muster', level: 'hint', title: 'Hinweis zugeklappt', text: 'Eine Erklärung, die hinter „Mehr dazu“ steht (§ 556 Abs. 3 BGB). Der Anteil beträgt 12,50 €. Tragen Sie die Angabe nach.', terms: ['vacancy'] }}
-          fix={{ label: 'Hier beheben → Stammdaten', onClick: () => toast('Sprung in die Stammdaten.') }} />
         <div className="ok">✓ Ein Erfolg.</div>
       </Card>
 

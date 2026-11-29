@@ -1128,23 +1128,23 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             <PrepaymentStepsCard key={`${paths.load}|${data.closed.closedAt}|${data.closed.sentAt ?? ''}`} path={paths.load} propertyId={propertyId ?? null} onSaved={reload} />
           )}
 
-          {/* #765: die Hinweise der Stufe Hinweis nach dem Ergebnis je Mieter, zugeklappt (Titel, was Betrag, Kürzung oder
-              Aufforderung trägt, „Hier beheben →“; Erklärung und Begriffe hinter „Mehr dazu“). Die stillen stehen wie
-              vorher zusammen in einer Zeile. Gibt es oben nichts, trägt diese Karte das Sprungziel „Zu prüfen“. */}
+          {/* #765: die Hinweise der Stufe Hinweis nach dem Ergebnis je Mieter, in derselben Gestalt wie vorher in „Zu prüfen“
+              (ganzer Text, Begriffe, „Hier beheben →“); die stillen stehen wie vorher zusammen in einer Zeile. Gibt es oben
+              nichts, trägt diese Karte das Sprungziel „Zu prüfen“, sonst `hints`. */}
           {!preview && zones.bottom && (
             <Card id={zones.top ? undefined : checksId} tabIndex={zones.top ? undefined : -1} title="Hinweise" {...jumpAt(zones.top ? 'hints' : 'checks', 'no-print')}>
               <div className="notice-list">
                 {groupNotices(checks.hints, people).map((it, i) => (
                   it.kind === 'group'
-                    ? <CalcNoticeGroup key={`g${i}`} item={it} fixOf={fixOf} compact />
-                    : <CalcNotice key={`n${i}`} notice={it.notice} fix={fixOf(it.notice)} compact />
+                    ? <CalcNoticeGroup key={`g${i}`} item={it} fixOf={fixOf} />
+                    : <CalcNotice key={`n${i}`} notice={it.notice} fix={fixOf(it.notice)} />
                 ))}
                 {checks.quiet.length > 0 && (
                   <NoticeGroup level="hint" summary={hintSummary(checks.quiet)}>
                     {groupNotices(checks.quiet, people).map((it, i) => (
                       it.kind === 'group'
-                        ? <CalcNoticeGroup key={`g${i}`} item={it} fixOf={fixOf} compact />
-                        : <CalcNotice key={`q${i}`} notice={it.notice} fix={fixOf(it.notice)} compact />
+                        ? <CalcNoticeGroup key={`g${i}`} item={it} fixOf={fixOf} />
+                        : <CalcNotice key={`q${i}`} notice={it.notice} fix={fixOf(it.notice)} />
                     ))}
                   </NoticeGroup>
                 )}

@@ -1206,9 +1206,8 @@ test('Sammelbetrag (#704): die Zeile heißt mit Zusatz, die Kostenart ohne Angab
 })
 
 // #765 Punkt 2: oben die Statuszeile, dann Fehler und Warnungen, dann Kennzahlen und „Abrechnungen je Mieter“, danach die
-// Hinweise. Ein Hinweis zeigt zugeklappt den Titel, was Betrag, Kürzung oder Aufforderung trägt, und „Hier beheben →“;
-// Erklärung, Fundstellen und Begriffe stehen hinter „Mehr dazu“. Die Sammelzeile der stillen Hinweise bleibt.
-test('#765: Fehler und Warnungen oben, die Hinweise zugeklappt unter „Abrechnungen je Mieter“', async () => {
+// Hinweise in ihrer bisherigen Gestalt. Die Sammelzeile der stillen Hinweise bleibt.
+test('#765: Fehler und Warnungen oben, die Hinweise unter „Abrechnungen je Mieter“', async () => {
   settlement.notices = [
     { code: 'h1', level: 'hint', title: 'Leerstand', text: 'Ein Hinweis.' },
     { code: 'co2.missing', level: 'warning', title: 'CO₂-Angaben fehlen', text: sample('co2.missing'), subject: { kind: 'tenancy', id: 't1' } },
@@ -1226,21 +1225,23 @@ test('#765: Fehler und Warnungen oben, die Hinweise zugeklappt unter „Abrechnu
   expect(shown(within(top).getByText('Heizkostenabrechnung unvollständig'))).toBe(true)
   expect(shown(within(top).getByText(/Mieter A \(A\) 58,86 €/))).toBe(true)
   expect(within(top).queryByText('Brennstoff unbekannt')).toBeNull()
-  // Unten der Hinweis: Titel, Kürzung mit Beträgen und Knopf offen, die Erklärung und die Begriffe dahinter.
+  // Unten der Hinweis mit seinem ganzen Text, Begriffen und Knopf, wie vorher in „Zu prüfen“.
   expect(shown(within(hints).getByText('Brennstoff unbekannt'))).toBe(true)
   expect(shown(within(hints).getByText(/Zora \(Wohnung B\) 15,00 €/))).toBe(true)
   expect(shown(within(hints).getByRole('button', { name: 'Heizung einrichten →' }))).toBe(true)
-  // Nacharbeit A2: Der erste Satz steht offen da; dahinter nur noch die Begriffe, denn jeder Satz trägt Geld oder eine
-  // Aufforderung.
   expect(shown(within(hints).getByText(/Mietfuchs weiß nicht, womit das Haus geheizt wird/))).toBe(true)
-  const why = within(hints).getByText(/Begriffe:/)
-  expect(shown(why)).toBe(false)
-  const box = within(hints).getByText('Brennstoff unbekannt').closest('.notice-item') as HTMLElement
-  const more = within(box).getByRole('button', { name: /^Mehr dazu/ })
-  expect(more.getAttribute('aria-expanded')).toBe('false')
-  fireEvent.click(more)
-  expect(more.getAttribute('aria-expanded')).toBe('true')
-  expect(shown(why)).toBe(true)
+  expect(shown(within(hints).getByText(/Begriffe:/))).toBe(true)
   // Die Sammelzeile der stillen Hinweise steht unten, wie bisher.
   expect(within(hints).getByText('2 Hinweise (Leerstand, Schlüssel geändert)').closest('summary')).not.toBeNull()
+})
+
+// #765 (letzte Runde): Ein Hinweis in der Karte „Hinweise“ zeigt seinen ganzen Text wie vorher; zugeklappt wird nichts
+// nach erratenen Sätzen. Kürzer werden die Texte an der Quelle (Punkt 10 in #765).
+test('#765: ein Hinweis in „Hinweise“ zeigt seinen vollständigen Text samt Pflicht und Befund', async () => {
+  settlement.notices = [{ code: 'heating.operating-power-missing', level: 'hint', title: 'Betriebsstrom fehlt', text: sample('heating.operating-power-missing'), terms: ['co2Refund'] }]
+  showWithNav(vi.fn())
+  const hints = (await screen.findByRole('heading', { name: 'Hinweise' }, SLOW)).closest('section') as HTMLElement
+  for (const part of [/Den Abzug erfassen Sie dann im Kostenformular/, /Brenner, Umwälzpumpen und Regelung/, /Gilt für einen Mieter beim Allgemeinstrom/, /Begriffe:/]) {
+    expect(shown(within(hints).getByText(part))).toBe(true)
+  }
 })
