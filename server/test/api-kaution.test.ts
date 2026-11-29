@@ -476,6 +476,8 @@ test('Auskunft zur Aufstellung: Pauschale oder Inklusivmiete mit „Mieter heizt
     const nothingIncl = await lease('LeerInklusiv', { costModel: 'inclusive' })
     // (c) mit Vorauszahlung
     const prepaid = await lease('Vorauszahlung', { ...flat, prepayments: [{ from: '2025-01', monthlyCents: 3000 }] })
+    // eine Jahreskorrektur der Vorauszahlung rechnet die Berechnung an, auch ohne Staffel
+    const corrected = await lease('Korrektur', { ...flat, prepaymentOverrides: { '2025-01': 30000 } })
     // (b) mit einer Heizposition im Zeitraum (der Fall des Issues)
     const withItem = await lease('Wartung', flat)
     const info1 = await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')
@@ -483,6 +485,7 @@ test('Auskunft zur Aufstellung: Pauschale oder Inklusivmiete mit „Mieter heizt
     assert.deepEqual(of(info1, nothing.id), [])
     assert.deepEqual(of(info1, nothingIncl.id), [])
     assert.deepEqual(of(info1, prepaid.id), ['2025'])
+    assert.deepEqual(of(info1, corrected.id), ['2025'])
     await post(s, '/api/costItems', { period: '2025-01', category: 'Heizung und Warmwasser', description: 'Wartung Therme', amountCents: 12000, key: 'area' })
     const info2 = await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')
     // die Heizposition gilt dem ganzen Objekt: jetzt hat jedes dieser Mietverhältnisse einen Anlass

@@ -54,7 +54,7 @@ export const CALIBRATION_LEAD_MONTHS = 12
 const SETTLEMENT_LOOKBACK_MONTHS = 36
 const CALIBRATION_GRACE_MONTHS = 12
 
-export type UpcomingTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'costModel' | 'heatingModel' | 'depositCents' | 'depositStatus' | 'baseRents' | 'rentKind' | 'rentIncreaseExcluded'> & Partial<Pick<Tenancy, 'prepayments' | 'heatingPrepayments'>>
+export type UpcomingTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'costModel' | 'heatingModel' | 'depositCents' | 'depositStatus' | 'baseRents' | 'rentKind' | 'rentIncreaseExcluded' | 'prepayments' | 'heatingPrepayments' | 'prepaymentOverrides'>
 export type UpcomingUnit = Pick<Unit, 'id' | 'name' | 'areaM2'>
 export type UpcomingRentIncrease = Pick<RentIncrease, 'id' | 'tenancyId' | 'kind' | 'status' | 'receivedOn' | 'effectiveFrom'>
 export type UpcomingMeter = Pick<Meter, 'id' | 'name' | 'type' | 'calibratedUntil'>

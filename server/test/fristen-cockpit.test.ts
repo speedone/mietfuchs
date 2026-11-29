@@ -12,7 +12,7 @@ import { upcomingDeadlines, UPCOMING_HORIZON_DAYS, type UpcomingInput, type Upco
 import type { DepositEntry, PeriodKey, PeriodRules, UpcomingDeadline } from '../../shared/types.ts'
 
 const tenancy = (over: Partial<UpcomingTenancy> = {}): UpcomingTenancy => ({
-  id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', start: '2020-01-01', end: null, baseRents: [], ...over,
+  id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', start: '2020-01-01', end: null, baseRents: [], prepayments: [], prepaymentOverrides: {}, ...over,
 })
 const meter = (over: Partial<UpcomingMeter> = {}): UpcomingMeter => ({
   id: 'm1', name: 'Kaltwasser EG', type: 'kaltwasser', calibratedUntil: null, ...over,
@@ -111,6 +111,9 @@ test('Abrechnungsfrist: Pauschale oder Inklusivmiete mit „Mieter heizt selbst�
     // (c) nur Heizvorauszahlung oder Vorauszahlung: die Frist
     assert.equal(settlements(input({ tenancies: [tenancy({ ...self, heatingPrepayments: [{ from: '2020-01', monthlyCents: 4000 }] })] })), 1, `${costModel} mit Heizvorauszahlung`)
     assert.equal(settlements(input({ tenancies: [tenancy({ ...self, prepayments: [{ from: '2020-01', monthlyCents: 4000 }] })] })), 1, `${costModel} mit Vorauszahlung`)
+    // eine Jahreskorrektur der Vorauszahlung über 0 gilt vor der Staffel und ist ein Anlass (die Berechnung rechnet sie an)
+    assert.equal(settlements(input({ tenancies: [tenancy({ ...self, prepaymentOverrides: { '2025-01': 30000 } })] })), 1, `${costModel} mit Jahreskorrektur`)
+    assert.equal(settlements(input({ tenancies: [tenancy({ ...self, prepaymentOverrides: { '2025-01': 0 } })] })), 0, `${costModel} mit Jahreskorrektur 0`)
     // eine Staffel auf 0 gilt nicht als Anlass
     assert.equal(settlements(input({ tenancies: [tenancy({ ...self, prepayments: [{ from: '2020-01', monthlyCents: 4000 }, { from: '2024-01', monthlyCents: 0 }] })] })), 0, `${costModel} Vorauszahlung auf 0`)
   }

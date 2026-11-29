@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { computeSettlement, rentLedger, taxReport, type ComputedSettlement } from '../src/calc.ts'
 import { snapshotOf, type SnapshotCostItem, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 import { assertLandlordParts } from '../testing/landlordParts.ts'
-import { getsSettlement } from '../../shared/heatingModel.ts'
+import { getsSettlement, mayGetSettlementIn } from '../../shared/heatingModel.ts'
 import type { CostModel, HeatingModel } from '../../shared/types.ts'
 
 const tenancy = (id: string, unitId: string, over: Partial<SnapshotTenancy> = {}): SnapshotTenancy => ({
@@ -246,4 +246,30 @@ test('getsSettlement stimmt mit der Berechnung überein, für alle Kombinationen
   // Der Restfall, den `mayGetSettlementIn` mit einem Anlass bindet: Kaltes pauschal, Heizung „heizt selbst“, nichts im Zeitraum
   const rest = settle({ units: [unit('a')], tenancies: [tenancy('t-a', 'a', { costModel: 'flatRate', heatingModel: 'selfSupply', prepayments: [] })] })
   assert.ok(rest.notSettled.some((n) => n.tenancyId === 't-a'))
+})
+
+// #756, Gegenrichtung: Wo die Berechnung für das Mietverhältnis im Restfall (Kaltes pauschal, Heizung „heizt selbst“) eine
+// Abrechnung erzeugt, ist `mayGetSettlementIn` wahr; die Regel darf nie enger sein als die Berechnung. Weiter sein darf sie.
+test('mayGetSettlementIn im Restfall ist nie enger als die Berechnung', () => {
+  const rest: Partial<SnapshotTenancy> = { costModel: 'flatRate', heatingModel: 'selfSupply', prepayments: [] }
+  const wartung = item({ id: 'h', category: HEIZUNG, description: 'Wartung', amountCents: 20000 })
+  const cases: { name: string; tenancy: Partial<SnapshotTenancy>; items: SnapshotCostItem[]; ruleItems: boolean; settles: boolean }[] = [
+    { name: 'nichts', tenancy: rest, items: [], ruleItems: false, settles: false },
+    { name: 'Heizposition', tenancy: rest, items: [wartung], ruleItems: true, settles: true },
+    { name: 'Vorauszahlung', tenancy: { ...rest, prepayments: [{ from: '2025-01', monthlyCents: 3000 }] }, items: [], ruleItems: false, settles: true },
+    { name: 'Heizvorauszahlung', tenancy: { ...rest, heatingPrepayments: [{ from: '2025-01', monthlyCents: 3000 }] }, items: [], ruleItems: false, settles: true },
+    { name: 'Jahreskorrektur', tenancy: { ...rest, prepaymentOverrides: { '2025-01': 30000 } }, items: [], ruleItems: false, settles: true },
+    // eine Heizposition nur eines anderen Objekts steht nicht in dessen Positionen und löst nichts aus
+    { name: 'Heizposition eines anderen Objekts', tenancy: rest, items: [], ruleItems: false, settles: false },
+  ]
+  const period = { key: '2025-01', from: '2025-01-01', to: '2025-12-31' }
+  for (const c of cases) {
+    const s = settle({ units: [unit('a')], tenancies: [tenancy('t-a', 'a', c.tenancy)], costItems: c.items })
+    const calcSettles = statementOf(s, 't-a') !== undefined
+    assert.equal(calcSettles, c.settles, `${c.name}: Berechnung`)
+    const t = tenancy('t-a', 'a', c.tenancy)
+    const rule = mayGetSettlementIn(t, period, c.ruleItems)
+    if (calcSettles) assert.ok(rule, `${c.name}: die Regel darf nicht enger sein als die Berechnung`)
+    assert.equal(rule, c.settles, `${c.name}: Regel`)
+  }
 })

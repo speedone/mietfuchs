@@ -61,12 +61,19 @@ function prepaidWithin(entries: readonly PrepaymentEntry[] | null | undefined, p
 // Kann das Mietverhältnis in diesem Zeitraum eine Abrechnung bekommen (#756)? `getsSettlement` sagt es nach dem Modell. Für
 // den Restfall, dass das Kalte nicht abgerechnet wird und die Heizung nur über „Mieter heizt selbst“ (`selfSupply`) zählt,
 // lässt die Berechnung die leere Abrechnung entfallen (calc.ts, „Ohne Abrechnung“: keine Zeilen und keine Vorauszahlung).
-// Dort braucht es einen Anlass im Zeitraum: eine Heizposition (`heatingCost`) oder eine Vorauszahlung bzw. Heizvorauszahlung
-// über 0. Der Anlass ist nie enger als die Berechnung; alle anderen Lagen bleiben, wie `getsSettlement` sie sagt. Die eine
-// Stelle für die Fristen (upcomingDeadlines.ts) und die Aufstellung zur Kaution (db/deposits.ts).
-export function mayGetSettlementIn(t: { costModel?: CostModel | null; heatingModel?: HeatingModel | null; prepayments?: readonly PrepaymentEntry[]; heatingPrepayments?: readonly PrepaymentEntry[] | null }, period: { from: string; to: string }, heatingCost: boolean): boolean {
+// Dort braucht es einen Anlass im Zeitraum: eine Heizposition (`heatingCost`), eine Vorauszahlung bzw. Heizvorauszahlung über 0
+// oder eine Jahreskorrektur der Vorauszahlung über 0 (`prepaymentOverrides`, sie geht der Staffel vor). Der Anlass ist nie
+// enger als die Berechnung; alle anderen Lagen bleiben, wie `getsSettlement` sie sagt. Zwei bewusste Grenzen: Brennstoff, den die
+// Berechnung selbst erzeugt (Übertrag aus dem Vorrat), zählt nicht als Anlass, er beträfe nur einen Selbstversorger an einer Anlage
+// des Vermieters (`co2.self-supply-mixed`); und eine Heizposition des Objekts zählt, auch wenn nur andere Wohnungen sie tragen
+// (bewusst weit). Die eine Stelle für die Fristen (upcomingDeadlines.ts) und die Aufstellung zur Kaution (db/deposits.ts).
+export function mayGetSettlementIn(
+  t: { costModel?: CostModel | null; heatingModel?: HeatingModel | null; prepayments?: readonly PrepaymentEntry[]; heatingPrepayments?: readonly PrepaymentEntry[] | null; prepaymentOverrides?: Readonly<Record<string, number>> },
+  period: { key: string; from: string; to: string },
+  heatingCost: boolean,
+): boolean {
   if (!getsSettlement(t)) return false
   const restOnly = (t.costModel ?? 'settlement') !== 'settlement' && t.heatingModel === 'selfSupply'
   if (!restOnly) return true
-  return heatingCost || prepaidWithin(t.prepayments, period) || prepaidWithin(t.heatingPrepayments, period)
+  return heatingCost || (t.prepaymentOverrides?.[period.key] ?? 0) > 0 || prepaidWithin(t.prepayments, period) || prepaidWithin(t.heatingPrepayments, period)
 }
