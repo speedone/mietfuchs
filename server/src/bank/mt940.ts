@@ -16,6 +16,7 @@
 // Verwendungszweck, ?30 BLZ/BIC, ?31 Konto/IBAN, ?32–?33 Name). Im Verwendungszweck stecken bei
 // SEPA-Zahlungen Kennungen wie EREF+, SVWZ+ und ABWA+.
 
+import { checkIban } from '../../../shared/iban.ts'
 import {
   checkBalance, clip, clipEntry, clipOrNull, decimalToCents, fingerprintOf, normalizeIban, squash, TEXT_LIMITS,
   type BankEntry, type BankProblem, type BankReadResult, type BankStatement,
@@ -179,7 +180,7 @@ function joinSubfields(parts: readonly Subfield[], glue: string): string {
 // Unterfelder des :86: nach DFÜ-Abkommen. Das Trennzeichen ist das Zeichen nach dem dreistelligen
 // Geschäftsvorfallcode, meist „?“. Ein Unterfeld setzt sich über Zeilenumbrüche fort; wie die
 // Teile des Zwecks (?20–?29, ?60–?63) und des Namens (?32, ?33) zusammengehören, sagt joinSubfields.
-function details86(raw: string | undefined, credit: boolean): Details86 {
+function details86(raw: string | undefined, credit: boolean, tagIbanAllowed: boolean, accountIban: string | null): Details86 {
   const value = (raw ?? '').replace(/\r?\n/g, '')
   // Gegliedert ist ein :86: nur, wenn auf den Geschäftsvorfallcode ein Trennzeichen und zwei
   // Ziffern folgen („166?00…“). „100 EUR Kaution …“ ist Freitext.
@@ -212,17 +213,29 @@ function details86(raw: string | undefined, credit: boolean): Details86 {
     bookingText: subText(0) ? squash(subText(0)) : null,
     purpose: squash(purpose),
     counterpartyName: name || null,
-    counterpartyIban: IBAN.test(account) ? account : null,
+    counterpartyIban: IBAN.test(account) ? account : ibanFromTag(tags, tagIbanAllowed, accountIban),
     endToEndId: reference(tags.EREF),
     ultimatePartyName: (credit ? tags.ABWA : tags.ABWE) ?? null,
   }
+}
+
+// Steht im Unterfeld ?31 keine IBAN (alte Kontonummer oder nichts), kann die Bank „IBAN+“ in den Zweck schreiben (SEPA IBAN
+// des Auftraggebers). Auftraggeber ist bei einem Eingang der Zahler, bei einer eigenen Überweisung und einer selbst
+// eingezogenen Lastschrift aber der Kontoinhaber: Dort wäre die Kennung die eigene IBAN, und der Umsatz sähe wie eine
+// Umbuchung aus. Deshalb gilt sie nur bei einem Eingang (C), nur bei bekannter IBAN des eingelesenen Kontos und nie, wenn sie
+// diese ist; außerdem nur, wenn es genau eine Kennung gibt und ihre Prüfziffer stimmt. Sonst fehlt die IBAN wie bisher
+// (nichts raten, #769). Bekannte Grenze: Ein Einzug über ein drittes eigenes Konto ist hier nicht zu erkennen.
+function ibanFromTag(tags: { IBAN?: string, ibanCount: number }, credit: boolean, accountIban: string | null): string | null {
+  if (!credit || accountIban === null || tags.ibanCount !== 1 || tags.IBAN === undefined) return null
+  const check = checkIban(tags.IBAN)
+  return check.ok && check.iban !== accountIban ? check.iban : null
 }
 
 // Zerlegt einen SEPA-Verwendungszweck in seine Kennungen. `rest` ist, was vor der ersten Kennung
 // steht. Gesucht wird auf dem zusammengesetzten Text, denn eine Bank, die die Unterfelder
 // fortlaufend nach 27 Zeichen füllt, teilt auch eine Kennung („?20…SV?21WZ+…“). Eine Kennung
 // beginnt am Anfang, nach Leerraum oder an einer Unterfeldgrenze (BOUNDARY im Eingang).
-function sepaTags(withBoundaries: string): Partial<Record<SepaTag, string>> & { found: boolean, rest: string } {
+function sepaTags(withBoundaries: string): Partial<Record<SepaTag, string>> & { found: boolean, rest: string, ibanCount: number } {
   const starts = new Set<number>([0])
   let purpose = ''
   for (const part of withBoundaries.split(BOUNDARY)) {
@@ -233,8 +246,9 @@ function sepaTags(withBoundaries: string): Partial<Record<SepaTag, string>> & { 
   const marks = [...purpose.matchAll(re)]
     .filter((m) => starts.has(m.index) || /\s/.test(purpose[m.index - 1] ?? ''))
     .map((m) => ({ tag: m[1] as SepaTag, start: m.index, body: m.index + m[0].length }))
-  const result: Partial<Record<SepaTag, string>> & { found: boolean, rest: string } = {
+  const result: Partial<Record<SepaTag, string>> & { found: boolean, rest: string, ibanCount: number } = {
     found: marks.length > 0,
+    ibanCount: marks.filter((m) => m.tag === 'IBAN').length,
     rest: squash(marks.length ? purpose.slice(0, marks[0].start) : purpose),
   }
   marks.forEach((m, i) => {
@@ -319,7 +333,7 @@ export function readMt940(text: string, name = 'Datei'): BankReadResult {
       if (f.tag !== '61') return
       n++
       const where = `${label}, Umsatz ${n}`
-      const entry = readLine61(f.value, group[i + 1]?.tag === '86' ? group[i + 1].value : undefined, where, result.problems)
+      const entry = readLine61(f.value, group[i + 1]?.tag === '86' ? group[i + 1].value : undefined, where, result.problems, accountIban)
       if (entry) statement.entries.push(entry)
     })
     checkBalance(statement, label, result.problems)
@@ -328,7 +342,7 @@ export function readMt940(text: string, name = 'Datei'): BankReadResult {
   return result
 }
 
-function readLine61(value: string, info: string | undefined, where: string, problems: BankProblem[]): BankEntry | null {
+function readLine61(value: string, info: string | undefined, where: string, problems: BankProblem[], accountIban: string | null): BankEntry | null {
   const firstLine = value.split('\n')[0]
   const m = LINE_61.exec(firstLine)
   if (!m) {
@@ -357,7 +371,8 @@ function readLine61(value: string, info: string | undefined, where: string, prob
   const reversal = mark.startsWith('R')
   const refs = m[7]
   const bankRef = refs.includes('//') ? reference(refs.slice(refs.indexOf('//') + 2)) : null
-  const d = details86(info, credit)
+  // „IBAN+“ nur bei einer gewöhnlichen Gutschrift: Ein Storno (RC, RD) hat die Gegenseite der ursprünglichen Buchung.
+  const d = details86(info, credit, mark === 'C', accountIban)
   const base = {
     bookingDate,
     amountCents: credit ? cents : -cents,

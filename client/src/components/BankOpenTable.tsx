@@ -2,7 +2,8 @@
 // Zweck, Mietverhältnis und Art (vorbelegt aus dem Vorschlag), Aufteilen, Beiseitelegen und „Buchen“. Die Zeilen hält die
 // Seite (Auswahl bleibt nach einer 409). Geld rechnet nur der Server; hier steht nur der Rest der Teile zur Anzeige.
 import { fmtDate, fmtEuro, parseEuro } from '../api'
-import { BANK_MONTH_HINT, removePart, rowProblem, SET_ASIDE_OPTIONS, suggestedMonth, targetOptionsFor, type BankRow, type RowPart, type RowTarget } from '../bankView'
+import { formatIban } from '../../../shared/iban.ts'
+import { ambiguousTenancies, BANK_MONTH_HINT, noSuggestionText, removePart, rowProblem, SET_ASIDE_OPTIONS, suggestedMonth, targetOptionsFor, type BankRow, type RowPart, type RowTarget } from '../bankView'
 import type { BankSetAside } from '../types'
 import type { TenancyOption } from './BankImportDrawer'
 import { FieldMessage } from './Field'
@@ -12,14 +13,21 @@ import Term from './Term'
 
 // Die Ampel als farbiges Kennzeichen mit Wort (Klicktest 13.11.: ein schwarzer Punkt mit „grün“ las sich wie ein Versehen).
 const LIGHT_BADGE = { green: { className: 'badge green', text: 'grün' }, yellow: { className: 'badge amber', text: 'gelb' } } as const
+// Die IBAN in Vierergruppen; umbrochen wird nur zwischen den Gruppen, nie mitten in einer (Durchsicht #769).
+const IbanText = ({ iban }: { iban: string }) => {
+  const groups = formatIban(iban).split(' ')
+  return <span data-iban>{groups.map((g, i) => <span key={i} className="whitespace-nowrap">{g}{i < groups.length - 1 ? ' ' : ''}</span>)}</span>
+}
 // Kennung neuer Teile, fest je Teil (W2).
 let partSeq = 0
 
-function PartFields({ row, part, index, tenancies, onChange, onRemove }: {
+function PartFields({ row, part, index, tenancies, preferred, onChange, onRemove }: {
   row: BankRow
   part: RowPart
   index: number
   tenancies: readonly TenancyOption[]
+  // Die Mietverhältnisse, bei denen die IBAN des Umsatzes steht und der Betrag nicht entschied (#769): oben in der Auswahl.
+  preferred: readonly TenancyOption[]
   onChange: (patch: Partial<RowPart>) => void
   onRemove: (() => void) | null
 }) {
@@ -31,7 +39,9 @@ function PartFields({ row, part, index, tenancies, onChange, onRemove }: {
         <select aria-label="Mietverhältnis" value={part.tenancyId ?? ''} onChange={(e) => onChange({ tenancyId: e.target.value || null })}>
           <option value="">Bitte wählen</option>
           {!known && part.tenancyId && <option value={part.tenancyId}>unbekanntes Mietverhältnis</option>}
-          {tenancies.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+          {preferred.length > 0 && <optgroup label="Mit dieser IBAN">{preferred.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</optgroup>}
+          {preferred.length > 0 ? <optgroup label="Alle">{tenancies.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</optgroup>
+            : tenancies.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
         </select>
       </label>
       <label className="field">
@@ -103,7 +113,7 @@ export default function BankOpenTable({ rows, tenancies, problems, busy, onChang
             <tr key={tx.id} data-transaction={tx.id}>
               <td data-label="Ampel">
                 {s ? <span className={LIGHT_BADGE[s.light].className}>{LIGHT_BADGE[s.light].text}</span> : <span className="badge gray">ohne Vorschlag</span>}
-                <br /><span className="muted">{s ? s.reason : 'Kein Mietverhältnis zu dieser IBAN bekannt'}</span>
+                <br /><span className="muted">{s ? s.reason : noSuggestionText(tx, tenancies)}</span>
               </td>
               <td data-label="Datum">{fmtDate(tx.bookingDate)}</td>
               <td data-label="Betrag" className="num">
@@ -113,7 +123,10 @@ export default function BankOpenTable({ rows, tenancies, problems, busy, onChang
               {/* Zweck unter der Gegenseite und „Buchen“ am Ende der Zuordnung (#644): Mit eigenen Spalten war die Tabelle bei
                   1280 px breiter als die Karte, und „Buchen“ lag rechts außer Sicht. */}
               <td data-label="Gegenseite und Zweck">
-                {tx.counterpartyName ?? tx.counterpartyIban ?? ''}{tx.ultimatePartyName && <><br /><span className="muted">{`für ${tx.ultimatePartyName}`}</span></>}
+                {tx.counterpartyName ?? (tx.counterpartyIban ? <IbanText iban={tx.counterpartyIban} /> : '')}
+                {/* #769: Auch mit Namen steht die IBAN da, damit sie sich mit der am Mietverhältnis vergleichen lässt. */}
+                {tx.counterpartyName && tx.counterpartyIban && <><br /><span className="muted"><IbanText iban={tx.counterpartyIban} /></span></>}
+                {tx.ultimatePartyName && <><br /><span className="muted">{`für ${tx.ultimatePartyName}`}</span></>}
                 {tx.purpose && <><br /><span className="muted">{tx.purpose}</span></>}
               </td>
               <td data-label="Zuordnung">
@@ -125,7 +138,7 @@ export default function BankOpenTable({ rows, tenancies, problems, busy, onChang
                   </p>
                 ))}
                 {row.setAside === null && row.parts.map((part, i) => (
-                  <PartFields key={part.key} row={row} part={part} index={i} tenancies={tenancies} onChange={(patch) => setPart(i, patch)}
+                  <PartFields key={part.key} row={row} part={part} index={i} tenancies={tenancies} preferred={ambiguousTenancies(tx, tenancies)} onChange={(patch) => setPart(i, patch)}
                     onRemove={row.parts.length > 1 ? () => onChange(tx.id, removePart(row, i)) : null} />
                 ))}
                 {row.setAside === null && (

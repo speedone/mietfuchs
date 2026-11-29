@@ -179,8 +179,12 @@ künftige Importe, frühere Tage bleiben.
 **Vorschlag** je offenem Umsatz:
 
 1. **Mietverhältnis**: über `counterparty_iban` gleich `tenancies.iban`, sonst `tenancy_payers`. Mehrere Treffer:
-   dasjenige, das am Buchungstag läuft; laufen mehrere oder keines → kein Vorschlag. Kein Treffer über die IBAN: kein
-   Vorschlag (Name und Zweck allein reichen nicht).
+   dasjenige, das am Buchungstag läuft; laufen keines → kein Vorschlag. Laufen mehrere (#769, etwa Wohnung und Garage
+   desselben Mieters): Passt der Betrag zum Monats-Soll oder zu einer erfassten, unverknüpften Zahlung (bis 15 Tage) von
+   genau einem, ist es dieses, **immer gelb** (die IBAN allein entscheidet nicht, „alle grünen übernehmen“ bucht ohne
+   Blick); sonst kein Vorschlag. Kein Treffer über die IBAN: kein Vorschlag (Name und Zweck allein reichen nicht).
+   Ohne Vorschlag trägt der Umsatz den Grund `noSuggestion` (`noIban`, `unknownIban`, `ambiguous` mit den
+   Mietverhältnissen), beim Lesen gebildet, nie gespeichert; die Seite zeigt je Grund einen Satz.
 2. **Schon erfasst**: Gibt es am Mietverhältnis eine unverknüpfte Zahlung gleichen Betrags innerhalb von 7 Tagen um
    den Buchungstag, heißt der Vorschlag „mit der erfassten Zahlung vom … verknüpfen“ und legt nichts an. Bei zwei
    solchen Zahlungen die mit dem nächsten Datum, bei Gleichstand keine.

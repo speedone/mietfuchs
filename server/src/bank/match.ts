@@ -11,6 +11,9 @@
 //    geht einer Kautionsrate vor (ein Drittel oder „Kaution“ im Zweck, in den ersten 100 Tagen, solange Kaution offen).
 // 5. Nachzahlung und Guthaben aus der abgeschlossenen Abrechnung am Betrag (#308, bank/settlementMatch.ts): gelb, nach
 //    allem, was der Zweck („Kaution“) oder eine erfasste Buchung sagt, und nie anstelle der grünen Monatsmiete.
+// 1a. Mehrere laufende Mietverhältnisse mit derselben IBAN (#769): passt der Betrag zum Soll oder zu einer erfassten Zahlung
+//    von genau einem, ist es dieses, immer gelb; sonst kein Vorschlag mit dem Grund `ambiguous`. Ohne Vorschlag nennt
+//    `noSuggestion` den Grund (keine IBAN, IBAN unbekannt, mehrdeutig).
 // 6. Monat laut Verwendungszweck (#693, bank/purposeMonth.ts): Nennt der Zweck eines Mieteingangs eindeutig einen Monat
 //    des Mietverhältnisses, ist der Betrag genau das Soll dieses Monats **und ändert der Monat die Tilgung**
 //    (`monthChangesNothing`, bank/monthEffect.ts), trägt der Vorschlag „Miete“ den Monat (`designatedMonth`) und ist gelb,
@@ -22,7 +25,7 @@
 
 import { depositState } from '../../../shared/deposit.ts'
 import { germanDate } from '../../../shared/law/register.ts'
-import type { BankLinkTarget, BankSuggestion, DepositEntry, Payment, Tenancy } from '../../../shared/types.ts'
+import type { BankLinkTarget, BankNoSuggestion, BankSuggestion, DepositEntry, Payment, Tenancy } from '../../../shared/types.ts'
 import { addIsoDays } from './coverage.ts'
 import { normalizeIban } from './statement.ts'
 import { monthInPurpose, purposeMonthLabel } from './purposeMonth.ts'
@@ -87,16 +90,46 @@ export function openCents(tx: Pick<BankTransaction, 'amountCents' | 'setAside'>,
   return tx.amountCents - linked.reduce((a, c) => a + c, 0)
 }
 
-// Regel 1: das Mietverhältnis über die IBAN. Mehrere Treffer: das am Buchungstag laufende, sonst keines.
-export function tenancyFor(tx: Pick<BankTransaction, 'counterpartyIban' | 'bookingDate'>, ctx: Pick<MatchContext, 'tenancies' | 'payers'>): MatchTenancy | null {
-  if (tx.counterpartyIban === null) return null
+// Die Mietverhältnisse, bei denen die IBAN der Gegenseite steht (Mieter, sonst gemerkter Zahler).
+function ibanHits(tx: Pick<BankTransaction, 'counterpartyIban'>, ctx: Pick<MatchContext, 'tenancies' | 'payers'>): MatchTenancy[] {
+  if (tx.counterpartyIban === null) return []
   const iban = normalizeIban(tx.counterpartyIban)
   const byTenant = ctx.tenancies.filter((t) => t.iban && normalizeIban(t.iban) === iban)
   const viaPayer = byTenant.length > 0 ? [] : ctx.payers.filter((p) => normalizeIban(p.iban) === iban)
-  const hits = byTenant.length > 0 ? byTenant : ctx.tenancies.filter((t) => viaPayer.some((p) => p.tenancyId === t.id))
+  return byTenant.length > 0 ? byTenant : ctx.tenancies.filter((t) => viaPayer.some((p) => p.tenancyId === t.id))
+}
+
+// Regel 1: das Mietverhältnis über die IBAN. Mehrere Treffer: das am Buchungstag laufende, sonst keines.
+export function tenancyFor(tx: Pick<BankTransaction, 'counterpartyIban' | 'bookingDate'>, ctx: Pick<MatchContext, 'tenancies' | 'payers'>): MatchTenancy | null {
+  const hits = ibanHits(tx, ctx)
   if (hits.length === 1) return hits[0] ?? null
   const running = hits.filter((t) => runsOn(t, tx.bookingDate))
   return running.length === 1 ? (running[0] ?? null) : null
+}
+
+// Ergebnis der Suche nach dem Mietverhältnis: gefunden (`byAmount`: nicht allein die IBAN, sondern der Betrag hat bei
+// mehreren laufenden Mietverhältnissen mit derselben IBAN entschieden, #769) oder der Grund, warum keines gilt.
+export type TenancyLookup = { tenancy: MatchTenancy; byAmount: boolean } | { tenancy: null; why: BankNoSuggestion }
+
+// Regel 1 mit Grund (#769). Laufen am Buchungstag mehrere Mietverhältnisse mit derselben IBAN, entscheidet der Betrag, aber
+// nur, wenn er zu genau einem passt: zum Soll des Buchungsmonats oder zu einer erfassten, unverknüpften Zahlung in der
+// Nähe. Passt keines oder mehrere, bleibt es offen (`ambiguous`); die IBAN allein entscheidet dort nie.
+export function lookupTenancy(
+  tx: Pick<BankTransaction, 'counterpartyIban' | 'bookingDate' | 'amountCents'>,
+  ctx: Pick<MatchContext, 'tenancies' | 'payers' | 'payments' | 'linkedPaymentIds' | 'monthlySollCents'>,
+): TenancyLookup {
+  if (tx.counterpartyIban === null) return { tenancy: null, why: { reason: 'noIban' } }
+  const hits = ibanHits(tx, ctx)
+  if (hits.length === 0) return { tenancy: null, why: { reason: 'unknownIban' } }
+  if (hits.length === 1) return { tenancy: hits[0]!, byAmount: false }
+  const running = hits.filter((t) => runsOn(t, tx.bookingDate))
+  if (running.length === 1) return { tenancy: running[0]!, byAmount: false }
+  const ambiguous: TenancyLookup = { tenancy: null, why: { reason: 'ambiguous', tenancyIds: hits.map((t) => t.id) } }
+  if (running.length === 0) return ambiguous
+  const day = dayNumber(tx.bookingDate)
+  const fits = running.filter((t) => ctx.monthlySollCents(t.id, tx.bookingDate.slice(0, 7)) === tx.amountCents
+    || ctx.payments.some((p) => p.tenancyId === t.id && p.amountCents === tx.amountCents && !ctx.linkedPaymentIds.has(p.id) && Math.abs(dayNumber(p.date) - day) <= NEARBY_PAYMENT_DAYS))
+  return fits.length === 1 ? { tenancy: fits[0]!, byAmount: true } : ambiguous
 }
 
 export function suggest(tx: BankTransaction, ctx: MatchContext): Suggestion | null {
@@ -104,18 +137,29 @@ export function suggest(tx: BankTransaction, ctx: MatchContext): Suggestion | nu
 }
 
 // Wie `suggest`, dazu die Kennung der Abrechnung, deren offenen Betrag der Vorschlag nimmt (#308). `readBankState` reserviert
-// sie damit für diesen Umsatz, wie eine vorgeschlagene erfasste Zahlung (Durchsicht PR #654, 2).
-export function suggestWithSettlement(tx: BankTransaction, ctx: MatchContext): { suggestion: Suggestion | null; settlementKey: string | null } {
+// sie damit für diesen Umsatz, wie eine vorgeschlagene erfasste Zahlung (Durchsicht PR #654, 2). Ohne Vorschlag steht
+// der Grund in `noSuggestion` (#769).
+export function suggestWithSettlement(tx: BankTransaction, ctx: MatchContext): { suggestion: Suggestion | null; settlementKey: string | null; noSuggestion: BankNoSuggestion | null } {
+  const found = lookupTenancy(tx, ctx)
+  if (found.tenancy === null) return { suggestion: null, settlementKey: null, noSuggestion: found.why }
   let settlementKey: string | null = null
-  const suggestion = suggestInner(tx, ctx, (key) => {
+  const inner = suggestInner(tx, ctx, found.tenancy, (key) => {
     settlementKey = key
   })
-  return { suggestion, settlementKey }
+  // Die IBAN allein entschied hier nicht: nie grün, denn „alle grünen übernehmen“ bucht ohne Blick (#769).
+  const suggestion: Suggestion = found.byAmount ? { ...inner, light: 'yellow', reason: byAmountReason(inner) } : inner
+  return { suggestion, settlementKey, noSuggestion: null }
 }
 
-function suggestInner(tx: BankTransaction, ctx: MatchContext, takes: (settlementKey: string) => void): Suggestion | null {
-  const t = tenancyFor(tx, ctx)
-  if (!t) return null
+// Der Grund eines Vorschlags, bei dem der Betrag unter mehreren Mietverhältnissen mit derselben IBAN entschieden hat.
+function byAmountReason(inner: Suggestion): string {
+  const several = 'Die IBAN steht bei mehreren Mietverhältnissen'
+  if (inner.light === 'green' && inner.target.type === 'newPayment') return `${several}; der Betrag passt nur zur Monatsmiete dieses Mietverhältnisses. Bitte prüfen Sie.`
+  if (inner.light === 'green') return `${several}; ${inner.reason}. Bitte prüfen Sie.`
+  return `${several}. ${inner.reason}`
+}
+
+function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, takes: (settlementKey: string) => void): Suggestion {
   const day = dayNumber(tx.bookingDate)
   // Regel 2: schon erfasst.
   const candidates = ctx.payments

@@ -3,6 +3,7 @@
 // Leseergebnis gebaut; den Weg durch den Leser prüft api-kontoauszug.test.ts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readMt940 } from '../src/bank/mt940.ts'
 import { fingerprintOf, type BankEntry, type BankReadResult, type BankStatement } from '../src/bank/statement.ts'
 import { coverageOf } from '../src/bank/coverage.ts'
 import { importToken, MISSING_DAY_STATEMENT, planBankImport, type ImportDecision, type ImportPlan } from '../src/bank/importPlan.ts'
@@ -391,4 +392,55 @@ test('3 Nachtrag 13.11.: „Ja, ein Konto nur für die Vermietung“ legt das Ko
   // Die Zeit der Bestätigung steht nicht in der Prüfmarke: Vorschau und Einlesen laufen zu verschiedenen Zeiten
   const later = planBankImport(r, stock({ accounts: [] }), d, { sha256: 'sha-1', name: 'auszug.xml' }, counter('sha-1'), '2025-07-01T08:05:00Z')
   assert.equal(importToken(later, d), importToken(p, d))
+})
+
+// #769 (Sackgasse im Einlesefenster): Das Mietverhältnis braucht der Server für „Mieteingang“ nicht; es dient nur dem
+// Merken des Zahlers. Ohne Mietverhältnis wird der Umsatz gespeichert und steht danach unter „Offene Umsätze“.
+test('7 Mischkonto: „als Miete“ ohne Mietverhältnis speichert den Umsatz, auch mit rememberPayer, und merkt keinen Zahler', () => {
+  const unknown = entry('2025-06-02', 50000, { counterpartyIban: STRANGER, counterpartyName: 'Neues Konto', purpose: 'Miete Juni' })
+  const key = '0:2025-06-02:1'
+  for (const decision of [{ type: 'entry', key, as: 'rent' }, { type: 'entry', key, as: 'rent', rememberPayer: true }, { type: 'entry', key, as: 'deposit', rememberPayer: true }] as ImportDecision[]) {
+    const p = plan(read(statement([unknown])), stock({ tenancyIbans: [] }), [decision])
+    assert.equal(p.ready, true)
+    assert.deepEqual(p.writes.transactions.map((t) => [t.amountCents, t.counterpartyIban]), [[50000, STRANGER]])
+    assert.deepEqual(p.writes.payers, [], 'ohne Mietverhältnis gibt es nichts zu merken')
+  }
+})
+
+// #769: Liest der MT940-Leser die IBAN künftig aus „IBAN+“, ändert sich der Fingerabdruck. Ein schon gespeicherter Tag
+// wird nach Anzahl und Summen verglichen, nie nach Fingerabdrücken: Eine zweite Datei desselben Tages mit IBAN doppelt
+// nichts und meldet keinen anderen Stand.
+test('2 ein Tag, den ein früherer Stand ohne IBAN gespeichert hat, gilt mit IBAN als bekannt: nichts doppelt, kein Befund', () => {
+  const without = read(statement([entry('2025-06-02', 85000, { counterpartyIban: null })]))
+  const withIban = read(statement([entry('2025-06-02', 85000, { counterpartyIban: TENANT })]))
+  const first = plan(without, stock({ accounts: [account('rental')] }), [], 'sha-ohne')
+  assert.equal(first.writes.transactions.length, 1)
+  const second = plan(withIban, apply(stock({ accounts: [account('rental')] }), first), [], 'sha-mit')
+  assert.deepEqual(second.writes.transactions, [])
+  assert.equal(second.summary.knownDays, 1)
+  assert.deepEqual(second.findings, [])
+})
+
+// Folge von „IBAN+“ in MT940 (#769): Ein Lastschrifteinzug des Vermieters trägt als Auftraggeber das eigene Konto. Gälte das als
+// IBAN der Gegenseite, wäre der Eingang auf dem Mischkonto privat (nur in der Tagessumme, für immer weg) und auf dem
+// Mietkonto eine Umbuchung. Er bleibt eine Rückfrage bzw. ein offener Umsatz, wie ohne die Kennung.
+test('7 MT940: Lastschrifteinzug mit „IBAN+“ der eigenen IBAN bleibt Rückfrage (Mischkonto) bzw. offener Umsatz (Mietkonto)', () => {
+  const text = `:20:X\n:25:${OWN}\n:28C:1/1\n:60F:C250601EUR1000,00\n:61:2506020602CR120,00NDDTNONREF\n:86:166?00LASTSCHRIFT?20SVWZ+Einzug?21IBAN+${OWN}?32Erika Beispiel\n:62F:C250602EUR1120,00\n-\n`
+  const r = readMt940(text)
+  assert.deepEqual(r.problems, [])
+  const mixed = planBankImport(r, stock(), [], { sha256: 'm', name: 'a.sta' }, counter('m'), '2025-07-01T08:00:00Z')
+  assert.equal(mixed.questions.length, 1)
+  assert.equal(mixed.writes.transactions.length, 0)
+  const rental = planBankImport(r, stock({ accounts: [account('rental')], ownIbans: [OWN] }), [], { sha256: 'r', name: 'a.sta' }, counter('r'), '2025-07-01T08:00:00Z')
+  assert.deepEqual(rental.writes.transactions.map((t) => [t.amountCents, t.setAside]), [[12000, null]])
+})
+
+// Bekannte Grenze: Eine IBAN+ eines anderen eigenen Kontos (nicht des eingelesenen) bei einem Eingang gilt als Zahler und damit
+// als Umbuchung; das ist bei einem Eingang von dort richtig. Zu prüfen wäre nur ein Lastschrifteinzug über ein drittes eigenes Konto.
+test('7 MT940: „IBAN+“ eines anderen eigenen Kontos bei einem Eingang ist eine Umbuchung (bekannte Grenze)', () => {
+  const OTHER = 'DE12500105170648489890'
+  const text = `:20:X\n:25:${OWN}\n:28C:1/1\n:60F:C250601EUR1000,00\n:61:2506020602CR120,00NTRFNONREF\n:86:166?00GUTSCHR?20SVWZ+Umbuchung?21IBAN+${OTHER}?32Ich\n:62F:C250602EUR1120,00\n-\n`
+  const p = planBankImport(readMt940(text), stock({ ownIbans: [OTHER] }), [], { sha256: 'o', name: 'a.sta' }, counter('o'), '2025-07-01T08:00:00Z')
+  assert.equal(p.questions.length, 0)
+  assert.equal(p.writes.days[0]?.creditCents, 12000)
 })

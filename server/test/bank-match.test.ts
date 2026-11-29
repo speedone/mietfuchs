@@ -2,7 +2,7 @@
 // Ampel. Regeln: docs/superpowers/specs/2026-11-12-kontoauszug-design.md, „Zuordnen und Buchen“.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { linkedCents, openCents, suggest, type MatchContext, type MatchTenancy } from '../src/bank/match.ts'
+import { linkedCents, openCents, suggest, suggestWithSettlement, type MatchContext, type MatchTenancy } from '../src/bank/match.ts'
 import type { BankTransaction } from '../src/bank/model.ts'
 import { closedBalancesOf, openSettlementsOf, type ClosedBalance, type OpenSettlement, type RentAccount } from '../src/bank/settlementMatch.ts'
 import { periodKey } from '../../shared/period.ts'
@@ -46,6 +46,54 @@ test('Vorschlag: zwei Mietverhältnisse mit derselben IBAN, nur wenn am Buchungs
   assert.equal(suggest(tx('2025-02-03', 80000), ctx({ tenancies: [old, next] }))?.tenancyId, 'alt')
   assert.equal(suggest(tx('2025-03-03', 80000), ctx({ tenancies: [tenancy({ id: 'a' }), tenancy({ id: 'b' })] })), null)
   assert.equal(suggest(tx('2023-03-03', 80000), ctx({ tenancies: [old, next] })), null)
+})
+
+test('ohne Vorschlag nennt der Server den Grund: keine IBAN, IBAN unbekannt, mehrdeutig (#769)', () => {
+  const why = (t: BankTransaction, c: MatchContext) => suggestWithSettlement(t, c).noSuggestion
+  assert.deepEqual(why(tx('2025-03-03', 80000, { counterpartyIban: null }), ctx()), { reason: 'noIban' })
+  assert.deepEqual(why(tx('2025-03-03', 80000, { counterpartyIban: 'DE75512108001245126199' }), ctx()), { reason: 'unknownIban' })
+  const two = ctx({ tenancies: [tenancy({ id: 'a' }), tenancy({ id: 'b' })] })
+  assert.deepEqual(why(tx('2025-03-03', 80000), two), { reason: 'ambiguous', tenancyIds: ['a', 'b'] })
+  // Beide beendet, keines läuft am Buchungstag: ebenfalls mehrdeutig, mit beiden.
+  const ended = ctx({ tenancies: [tenancy({ id: 'a', end: '2025-01-31' }), tenancy({ id: 'b', start: '2025-02-01', end: '2025-02-28' })] })
+  assert.deepEqual(why(tx('2025-03-03', 80000), ended), { reason: 'ambiguous', tenancyIds: ['a', 'b'] })
+  assert.equal(why(tx('2025-03-03', 80000), ctx()), null, 'mit Vorschlag kein Grund')
+})
+
+// #769: Wohnung und Garage desselben Mieters, dieselbe IBAN, beide laufen.
+const FLAT = tenancy({ id: 'wohnung' })
+const GARAGE = tenancy({ id: 'garage' })
+const soll = (id: string): number => (id === 'wohnung' ? 80000 : 9500)
+
+test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, der Betrag entscheidet, immer gelb (#769)', () => {
+  const both = ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll })
+  for (const [amount, id] of [[9500, 'garage'], [80000, 'wohnung']] as const) {
+    const s = suggest(tx('2025-03-03', amount), both)
+    assert.equal(s?.tenancyId, id)
+    assert.equal(s?.light, 'yellow', 'nie grün: die IBAN allein entscheidet hier nicht')
+    assert.deepEqual(s?.target, { type: 'newPayment', kind: 'rent' })
+    assert.equal(s?.reason, 'Die IBAN steht bei mehreren Mietverhältnissen; der Betrag passt nur zur Monatsmiete dieses Mietverhältnisses. Bitte prüfen Sie.')
+  }
+})
+
+test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, passt keines oder beide, bleibt es offen (#769)', () => {
+  const sameSoll = ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: () => 80000 })
+  assert.equal(suggest(tx('2025-03-03', 80000), sameSoll), null)
+  assert.deepEqual(suggestWithSettlement(tx('2025-03-03', 80000), sameSoll).noSuggestion, { reason: 'ambiguous', tenancyIds: ['wohnung', 'garage'] })
+  const different = ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll })
+  assert.equal(suggest(tx('2025-03-03', 12345), different), null)
+  assert.equal(suggest(tx('2025-03-03', -9500), different), null)
+})
+
+test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, eine erfasste Zahlung löst auf, gelb (#769)', () => {
+  const c = ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll, payments: [payment('p1', '2025-03-02', 12345, 'garage')] })
+  const s = suggest(tx('2025-03-03', 12345), c)
+  assert.equal(s?.tenancyId, 'garage')
+  assert.equal(s?.light, 'yellow')
+  assert.deepEqual(s?.target, { type: 'existingPayment', paymentId: 'p1' })
+  assert.equal(s?.reason, 'Die IBAN steht bei mehreren Mietverhältnissen; Zahlung vom 02.03.2025 schon erfasst. Bitte prüfen Sie.')
+  // Eine schon verknüpfte Zahlung entscheidet nichts.
+  assert.equal(suggest(tx('2025-03-03', 12345), { ...c, linkedPaymentIds: new Set(['p1']) }), null)
 })
 
 test('Vorschlag: ohne bekannte IBAN keiner, auch wenn der Name des Mieters im Zweck steht', () => {

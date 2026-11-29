@@ -1053,7 +1053,9 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
 
 Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in server/src/db/CLAUDE.md.
 
-- **Lesen** (`bank/read.ts`, `camt.ts`, `mt940.ts`): rein, Datei hinein, Auszüge und Befunde heraus. `looksLikeBankFile`
+- **Lesen** (`bank/read.ts`, `camt.ts`, `mt940.ts`): rein, Datei hinein, Auszüge und Befunde heraus. MT940 liest die IBAN der Gegenseite aus `?31`;
+  ist dort keine, gilt genau eine gültige Kennung `IBAN+` im Zweck (#769, `ibanFromTag`), bei mehreren oder falscher Prüfziffer keine. Der Fingerabdruck
+  hängt damit an der IBAN, aber ein gespeicherter Tag wird nur nach Anzahl und Summen verglichen: kein Doppeln, kein Befund. `looksLikeBankFile`
   erkennt einen Auszug am Inhalt (camt-Wurzel, MT940-Kopf, ZIP mit solchem Eintrag); `refuseBankFile` in index.ts
   weist ihn an `/api/upload`, `/api/intake`, `/api/extract` und den Heizrouten mit 422 und `bankFile` ab und löscht die
   Datei. **Kein Modul unter `bank/` importiert aus `ai/`**, und `ai/` nimmt aus `bank/` höchstens `looksLikeBankFile`
@@ -1077,7 +1079,11 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   Seite Kontoauszug.
 - **Lückenlos** (`bank/coverage.ts`): nur über Auszüge mit Salden, ein enthaltener Auszug zählt nicht; Wortlaut nie
   „Einnahmen vollständig“.
-- **Zuordnen** (`bank/match.ts`, `bank/linkPlan.ts`): Vorschlag nur über die IBAN; erfasste Zahlung oder
+- **Zuordnen** (`bank/match.ts`, `bank/linkPlan.ts`): Vorschlag nur über die IBAN; `lookupTenancy` liefert Treffer oder
+  Grund (#769): Steht die IBAN bei mehreren am Buchungstag laufenden Mietverhältnissen, entscheidet der Betrag (Soll
+  des Buchungsmonats oder unverknüpfte erfasste Zahlung bis 15 Tage), nur bei genau einem, und der Vorschlag ist dann
+  **immer gelb**; sonst `noSuggestion` (`noIban`, `unknownIban`, `ambiguous` mit `tenancyIds`) an der Ansicht des Umsatzes,
+  beim Lesen gebildet, nicht gespeichert; `tenancyFor` bleibt die reine IBAN-Auflösung; erfasste Zahlung oder
   Kautionsbuchung gleichen Betrags in 7 Tagen wird verknüpft (eine Verrechnung aus der Kaution nie), eine erfasste
   Zahlung gleichen Betrags bis 15 Tage entfernt macht gelb und geht vor; eine Rate der Kaution (ein Drittel oder
   „Kaution“ im Zweck, in den ersten 100 Tagen, solange Kaution laut Buchungen offen und nicht laut Stammdaten erhalten,

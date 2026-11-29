@@ -4,10 +4,10 @@
 // Browserspeicher; Schließen verwirft alles.
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, errorText, fmtEuro } from '../api'
-import { importDecisionsOf, importDoneText, importPreviewText, questionKey, questionProblems, type QuestionAnswer } from '../bankView'
+import { importDecisionsOf, importDoneText, importPreviewText, LATER_HINT, LATER_OPTION, NO_TENANCY_YET, questionKey, questionProblems, type QuestionAnswer } from '../bankView'
 import type { BankImportPreview, BankImportQuestion } from '../types'
 import Drawer from './Drawer'
-import Field from './Field'
+import Field, { FieldMessage } from './Field'
 import { NoticeBox } from './Notice'
 import { RENTAL_QUESTION } from './BankAccountsCard'
 
@@ -163,7 +163,7 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
                 <Field label={`Was ist der Eingang vom ${germanDay(q.bookingDate)} über ${fmtEuro(q.amountCents)} von ${from}?`} hint={q.purpose || undefined} required>
                   <select value={a.as ?? ''} onChange={(e) => {
                     const as = (e.target.value || undefined) as QuestionAnswer['as']
-                    answer(key, { as, ...((as === 'rent' || as === 'deposit') && a.rememberPayer === undefined ? { rememberPayer: q.counterpartyIban !== null } : {}) })
+                    answer(key, { as })
                   }}>
                     <option value="">Bitte wählen</option>
                     <option value="rent">Mieteingang</option>
@@ -171,19 +171,29 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
                     <option value="private">privat</option>
                   </select>
                 </Field>
-                {(a.as === 'rent' || a.as === 'deposit') && (
-                  <Field label="Mietverhältnis" required
-                    hint={q.suggestion && a.as === 'rent' && a.tenancyId === q.suggestion.tenancyId ? `Vorschlag: ${q.suggestion.reason}` : undefined}>
-                    <select value={a.tenancyId ?? ''} onChange={(e) => answer(key, { tenancyId: e.target.value || undefined })}>
-                      <option value="">Bitte wählen</option>
+                {/* #769: Das Mietverhältnis ist nur Pflicht, wenn das Konto als Zahler gemerkt wird; sonst „später zuordnen“. */}
+                {(a.as === 'rent' || a.as === 'deposit') && tenancies.length === 0 && <p className="muted">{NO_TENANCY_YET}</p>}
+                {(a.as === 'rent' || a.as === 'deposit') && tenancies.length > 0 && (
+                  <Field label="Mietverhältnis" required={a.rememberPayer === true}
+                    hint={q.suggestion && a.as === 'rent' && a.tenancyId === q.suggestion.tenancyId ? `Vorschlag: ${q.suggestion.reason}` : (a.tenancyId ? undefined : LATER_HINT)}>
+                    <select value={a.tenancyId ?? ''} onChange={(e) => {
+                      const tenancyId = e.target.value || undefined
+                      // Ab Werk wird das Konto mit der ersten Wahl eines Mietverhältnisses gemerkt (#644). Dieser Haken geht mit „später
+                      // zuordnen“ wieder weg; ein von Hand gesetzter bleibt und meldet wie bisher.
+                      if (tenancyId !== undefined && a.rememberPayer === undefined) answer(key, { tenancyId, rememberPayer: q.counterpartyIban !== null, rememberAuto: true })
+                      else if (tenancyId === undefined && a.rememberAuto === true) answer(key, { tenancyId, rememberPayer: undefined, rememberAuto: false })
+                      else answer(key, { tenancyId })
+                    }}>
+                      <option value="">{LATER_OPTION}</option>
                       {tenancies.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
                     </select>
                   </Field>
                 )}
                 {/* Auch bei der Kaution (#644): Gemerkt erkennt die Zuordnung danach das Mietverhältnis über die IBAN. */}
-                {(a.as === 'rent' || a.as === 'deposit') && q.counterpartyIban !== null && (
-                  <label><input type="checkbox" checked={a.rememberPayer === true} onChange={(e) => answer(key, { rememberPayer: e.target.checked })} /> Dieses Konto als Zahler merken</label>
+                {(a.as === 'rent' || a.as === 'deposit') && q.counterpartyIban !== null && tenancies.length > 0 && (
+                  <label><input type="checkbox" checked={a.rememberPayer === true} onChange={(e) => answer(key, { rememberPayer: e.target.checked, rememberAuto: false })} /> Dieses Konto als Zahler merken</label>
                 )}
+                {a.as !== undefined && open.find((p) => p.field === key) && <FieldMessage error={open.find((p) => p.field === key)?.text ?? ''} />}
               </fieldset>
             )
           })}

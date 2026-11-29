@@ -424,3 +424,85 @@ test('Nachtrag 13.11.: „Alle Ausgänge ohne Vorschlag beiseitelegen“ fragt e
     { transactionId: 'x2', setAside: 'other' }, { transactionId: 'x3', setAside: 'other' },
   ])
 })
+
+test('#769: ohne Vorschlag steht der Grund, die IBAN auch neben dem Namen, und bei mehreren Mietverhältnissen stehen diese oben', async () => {
+  accounts = [account()]
+  open = [
+    tx('u1', 85000, { suggestion: null, noSuggestion: { reason: 'unknownIban' } }),
+    tx('u2', 1000, { suggestion: null, counterpartyName: null, counterpartyIban: null, noSuggestion: { reason: 'noIban' } }),
+    tx('u3', 9500, { suggestion: null, noSuggestion: { reason: 'ambiguous', tenancyIds: ['t2'] } }),
+  ]
+  renderPage()
+  const table = await screen.findByRole('table', { name: 'Offene Umsätze' })
+  expect(within(table).getAllByText('ohne Vorschlag')).toHaveLength(3)
+  expect(within(table).getByText(/^Diese IBAN steht bei keinem Mietverhältnis\./)).toBeTruthy()
+  expect(within(table).getByText('Der Umsatz nennt keine IBAN. Bitte wählen Sie das Mietverhältnis.')).toBeTruthy()
+  expect(within(table).getByText(/^Diese IBAN steht bei mehreren Mietverhältnissen: Max Muster, OG \(Haus A\)\./)).toBeTruthy()
+  // Die IBAN steht in Vierergruppen unter dem Namen.
+  expect([...table.querySelectorAll('[data-iban]')].map((e) => e.textContent)).toEqual(['DE02 1203 0000 0000 2020 51', 'DE02 1203 0000 0000 2020 51'])
+  const row = table.querySelector('[data-transaction="u3"]') as HTMLElement
+  const group = within(row).getByRole('group', { name: 'Mit dieser IBAN' })
+  expect(within(group).getAllByRole('option').map((o) => o.textContent)).toEqual(['Max Muster, OG (Haus A)'])
+})
+
+// #769: Sackgasse beim Einlesen. Ein Eingang ist auch ohne Mietverhältnis als Miete einzulesen; er steht danach unter
+// „Offene Umsätze“.
+const entryQuestion = { type: 'entry' as const, key: '0:2025-06-02:1', bookingDate: '2025-06-02', amountCents: 50000, counterpartyName: 'Neues Konto', counterpartyIban: 'DE75512108001245126199', purpose: 'Miete Juni' }
+const lastDecisions = () => JSON.parse((posts('/api/bank/import/plan').at(-1)?.body as Record<string, string>).decisions ?? '[]')
+
+test('#769: „Mieteingang“ ohne Mietverhältnis: erster Eintrag „später zuordnen“, kein Pflichtfeld, der Satz sagt, wo es weitergeht', async () => {
+  planReply = () => preview({ questions: [entryQuestion] })
+  renderPage()
+  await chooseFile()
+  const drawer = await screen.findByRole('dialog')
+  fireEvent.change(within(drawer).getByLabelText(/Was ist der Eingang/), { target: { value: 'rent' } })
+  const tenancy = within(drawer).getByLabelText(/Mietverhältnis/) as HTMLSelectElement
+  expect([...tenancy.options].map((o) => o.text)).toEqual(['später zuordnen', 'Erika Beispiel, EG (Haus A)', 'Max Muster, OG (Haus A)'])
+  expect(tenancy.value).toBe('')
+  expect(within(drawer).getByText('Der Eingang steht danach unter „Offene Umsätze“ und wird dort zugeordnet.')).toBeTruthy()
+  expect((within(drawer).getByLabelText('Dieses Konto als Zahler merken') as HTMLInputElement).checked).toBe(false)
+  await waitFor(() => expect(lastDecisions()).toEqual([{ type: 'entry', key: entryQuestion.key, as: 'rent' }]))
+  expect(within(drawer).queryByText(/Bitte wählen Sie das Mietverhältnis/)).toBeNull()
+  // Mit Haken braucht es das Mietverhältnis.
+  fireEvent.click(within(drawer).getByLabelText('Dieses Konto als Zahler merken'))
+  expect(await within(drawer).findByText(/Zum Merken des Kontos wählen Sie bitte das Mietverhältnis/)).toBeTruthy()
+})
+
+test('#769: ohne jedes Mietverhältnis sagt das Fenster das, statt eine leere Pflichtauswahl zu zeigen', async () => {
+  const saved = tenancies.splice(0)
+  try {
+    planReply = () => preview({ questions: [entryQuestion] })
+    renderPage()
+    await chooseFile()
+    const drawer = await screen.findByRole('dialog')
+    fireEvent.change(within(drawer).getByLabelText(/Was ist der Eingang/), { target: { value: 'rent' } })
+    expect(within(drawer).getByText('Noch kein Mietverhältnis angelegt; der Eingang steht danach unter „Offene Umsätze“.')).toBeTruthy()
+    expect(within(drawer).queryByLabelText(/Mietverhältnis/)).toBeNull()
+    expect(within(drawer).queryByLabelText('Dieses Konto als Zahler merken')).toBeNull()
+    await waitFor(() => expect(lastDecisions()).toEqual([{ type: 'entry', key: entryQuestion.key, as: 'rent' }]))
+  } finally {
+    tenancies.push(...saved)
+  }
+})
+
+test('#769: der Haken „als Zahler merken“, den die Wahl eines Mietverhältnisses gesetzt hat, fällt mit „später zuordnen“ weg; ein von Hand gesetzter bleibt', async () => {
+  planReply = () => preview({ questions: [entryQuestion] })
+  renderPage()
+  await chooseFile()
+  const drawer = await screen.findByRole('dialog')
+  fireEvent.change(within(drawer).getByLabelText(/Was ist der Eingang/), { target: { value: 'rent' } })
+  const tenancy = within(drawer).getByLabelText(/Mietverhältnis/) as HTMLSelectElement
+  const remember = within(drawer).getByLabelText('Dieses Konto als Zahler merken') as HTMLInputElement
+  fireEvent.change(tenancy, { target: { value: 't1' } })
+  expect(remember.checked).toBe(true)
+  fireEvent.change(tenancy, { target: { value: '' } })
+  expect(remember.checked).toBe(false)
+  expect(within(drawer).queryByText(/Zum Merken des Kontos/)).toBeNull()
+  // Von Hand gesetzt: bleibt und meldet, bis ein Mietverhältnis gewählt ist.
+  fireEvent.click(remember)
+  expect(remember.checked).toBe(true)
+  expect(await within(drawer).findByText(/Zum Merken des Kontos/)).toBeTruthy()
+  fireEvent.change(tenancy, { target: { value: 't1' } })
+  fireEvent.change(tenancy, { target: { value: '' } })
+  expect(remember.checked).toBe(true)
+})

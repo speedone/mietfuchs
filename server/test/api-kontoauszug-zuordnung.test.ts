@@ -15,7 +15,8 @@ const fixture = (name: string) => fs.readFileSync(path.join(import.meta.dirname,
 
 type Target = { type: 'newPayment'; kind: 'rent' | 'settlement'; designatedMonth?: string } | { type: 'existingPayment'; paymentId: string } | { type: 'deposit'; kind: 'received' | 'refunded' }
 type Suggestion = { tenancyId: string; target: Target; light: 'green' | 'yellow'; reason: string; parts?: { amountCents: number; target: Target }[] }
-type TxView = { id: string; bookingDate: string; amountCents: number; purpose: string; openCents: number; suggestion: Suggestion | null; links: { id: string; paymentId: string | null; depositEntryId: string | null; created: boolean }[] }
+type NoSuggestion = { reason: 'noIban' } | { reason: 'unknownIban' } | { reason: 'ambiguous'; tenancyIds: string[] }
+type TxView = { noSuggestion?: NoSuggestion; id: string; bookingDate: string; amountCents: number; purpose: string; openCents: number; suggestion: Suggestion | null; links: { id: string; paymentId: string | null; depositEntryId: string | null; created: boolean }[] }
 type LinkPreview = { problems: { transactionId: string; message: string }[]; sentence: string; token: string }
 
 async function withServer(work: (s: Server) => Promise<void>): Promise<void> {
@@ -52,6 +53,20 @@ async function importFile(s: Server, file: Buffer, name: string): Promise<void> 
   const preview = await (await fetch(`${s.base}/api/bank/import/plan`, { method: 'POST', body: form({ decisions }) })).json() as { token: string; ready: boolean }
   assert.equal(preview.ready, true)
   const res = await fetch(`${s.base}/api/bank/import`, { method: 'POST', body: form({ decisions, token: preview.token }) })
+  assert.equal(res.status, 200, await res.clone().text())
+}
+// Wie importFile, aber das Konto gilt von Anfang an als reines Mietkonto: Alles wird gespeichert, auch ohne bekanntes Mietverhältnis.
+async function importRental(s: Server, file: Buffer, name: string): Promise<void> {
+  const fd = (fields: Record<string, string>) => {
+    const f = new FormData()
+    f.append('statement', new Blob([file]), name)
+    for (const [k, v] of Object.entries(fields)) f.append(k, v)
+    return f
+  }
+  const decisions = JSON.stringify([{ type: 'account', iban: OWN, accept: true, rental: true }])
+  const preview = await (await fetch(`${s.base}/api/bank/import/plan`, { method: 'POST', body: fd({ decisions }) })).json() as { token: string; ready: boolean }
+  assert.equal(preview.ready, true)
+  const res = await fetch(`${s.base}/api/bank/import`, { method: 'POST', body: fd({ decisions, token: preview.token }) })
   assert.equal(res.status, 200, await res.clone().text())
 }
 const importJune = (s: Server) => importFile(s, fixture('kontoauszug-juni.xml'), 'juni.xml')
@@ -656,4 +671,35 @@ test('#693: eine offene Kaution desselben Mietverhältnisses davor macht den Mon
   const open = await transactions(s)
   assert.deepEqual(open.map((o) => [o.purpose, o.suggestion?.target.type]), [['Kaution', 'deposit'], ['Miete 04/2026', 'newPayment']])
   assert.deepEqual([open[1]?.suggestion?.light, open[1]?.suggestion?.target], ['yellow', { type: 'newPayment', kind: 'rent', designatedMonth: '2026-04' }])
+}))
+
+// #769: Der Melder las den Auszug ein und legte DANACH das Mietverhältnis mit der IBAN an. Die Vorschläge werden bei jedem
+// Lesen neu gebildet, also trägt der offene Umsatz ihn nachträglich; vorher nennt er den Grund.
+test('Zuordnen: Mietverhältnis nach dem Einlesen angelegt, die offenen Umsätze tragen danach den Vorschlag (#769)', () => withServer(async (s) => {
+  await importRental(s, fixture('kontoauszug-juni.xml'), 'juni.xml')
+  const before = (await transactions(s)).filter((t) => t.amountCents > 0)
+  assert.equal(before.length, 2)
+  assert.deepEqual(before.map((t) => [t.suggestion, t.noSuggestion]), [[null, { reason: 'unknownIban' }], [null, { reason: 'unknownIban' }]])
+  await tenancy(s)
+  const after = (await transactions(s)).filter((t) => t.amountCents > 0)
+  assert.deepEqual(after.map((t) => [t.suggestion?.light, t.suggestion?.reason, t.noSuggestion]), [['green', 'IBAN bekannt, Betrag wie Monatsmiete', undefined], ['green', 'IBAN bekannt, Betrag wie Monatsmiete', undefined]])
+}))
+
+test('Zuordnen: dieselbe IBAN an Wohnung und Garage, der Betrag entscheidet gelb, sonst der Grund „mehrdeutig“ (#769)', () => withServer(async (s) => {
+  await importRental(s, fixture('kontoauszug-juni.xml'), 'juni.xml')
+  const flat = await tenancy(s, 'EG')
+  // Garage: Miete 9,50 €, die Wohnung zahlt 850 € (700 Miete + 150 Vorauszahlung).
+  const garage = await tenancy(s, 'Garage', TENANT, { prepayments: [{ from: '2025-01', monthlyCents: 0 }], baseRents: [{ from: '2025-01', monthlyCents: 950 }] })
+  const rents = (await transactions(s)).filter((t) => t.amountCents > 0)
+  assert.deepEqual(rents.map((t) => [t.suggestion?.tenancyId, t.suggestion?.light]), [[flat.id, 'yellow'], [flat.id, 'yellow']])
+  assert.match(rents[0]?.suggestion?.reason ?? '', /IBAN steht bei mehreren Mietverhältnissen/)
+  // Zweite Wohnung zum selben Soll: der Betrag entscheidet nicht mehr, der Umsatz nennt beide.
+  const twin = await tenancy(s, 'OG')
+  const open = (await transactions(s)).filter((t) => t.amountCents > 0)
+  assert.deepEqual(open.map((t) => t.suggestion), [null, null])
+  for (const t of open) {
+    const why = t.noSuggestion ?? assert.fail('Grund fehlt')
+    assert.equal(why.reason, 'ambiguous')
+    assert.deepEqual(why.reason === 'ambiguous' ? [...why.tenancyIds].sort() : [], [flat.id, garage.id, twin.id].sort())
+  }
 }))
