@@ -57,7 +57,7 @@ test('Netz weg: api() und appFetch werfen den deutschen Satz, nie den Text des B
       expect(err).toBeInstanceOf(Error)
       expect(err).not.toBeInstanceOf(ApiError)
       expect(errorText(err)).toBe('Mietfuchs ist gerade nicht erreichbar. Prüfen Sie, ob Mietfuchs noch läuft, und versuchen Sie es dann noch einmal.')
-      expect(loadErrorText(err, 'Seite')).toBe(errorText(err))
+      expect(loadErrorText(err)).toBe(errorText(err))
     }
   }
 })
@@ -95,4 +95,15 @@ test('außerhalb von api.ts und access.ts ruft die Oberfläche fetch nicht selbs
   // Probe des Wächters
   expect('const r = await fetch(url)'.match(/(?<![\w.])fetch\s*\(/)).not.toBeNull()
   expect('await appFetch(url)'.match(/(?<![\w.])fetch\s*\(/)).toBeNull()
+})
+
+// #774 Durchsicht: Ladefehler nennen den Satz des Servers bzw. den gemeinsamen Satz zum Netz, nie einen Entwicklertext
+test('loadErrorText: Satz des Servers, sonst der gemeinsame Satz', () => {
+  expect(loadErrorText(new ApiError('Die Datenbank ist gesperrt.', 500, {}))).toBe('Die Datenbank ist gesperrt.')
+  expect(loadErrorText(new TypeError('Failed to fetch'))).toBe('Mietfuchs ist gerade nicht erreichbar. Prüfen Sie, ob Mietfuchs noch läuft, und versuchen Sie es dann noch einmal.')
+})
+
+test('Wächter: kein Entwicklertext wie „läuft npm run dev“ in einer Meldung der Oberfläche', () => {
+  const found = Object.entries(sources).filter(([, raw]) => /npm run dev|Server nicht erreichbar/.test(raw.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''))).map(([file]) => file)
+  expect(found).toEqual([])
 })

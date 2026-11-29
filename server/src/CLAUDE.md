@@ -264,13 +264,15 @@ Vertrauenszone (andere Dienste auf anderem Port bekommen das Cookie).
   Anmeldung danach nennt die Zahl (`failedAttempts`, auch fehlgeschlagene Kopplungen).
 - **Sitzungen** (`createSessions`): 32 Zufallsbytes, im Speicher nur als SHA-256, höchstens 50, 30 min ohne Anfrage,
   höchstens 8 h (`SESSION_MAX_HOURS`), ein Neustart meldet alle ab, neue Kennung bei jeder Anmeldung. **Verlängert wird nur
-  durch Anfragen, die etwas ändern** (#774, `touches` in accessServer.ts: alles außer GET/HEAD/OPTIONS), darunter die
+  durch Anfragen, die etwas ändern und die Vorschaltung bestehen** (#774, `touches` in accessServer.ts: alles außer
+  GET/HEAD/OPTIONS; geprüft wird erst ohne Verlängerung, verlängert erst nach `decision.pass`, eine abgewiesene Anfrage
+  verlängert nie), darunter die
   Aktivitätsmeldung `POST /api/auth/activity`, die die Oberfläche bei Tastatur- und Zeigereingaben höchstens alle zwei
   Minuten schickt (client/src/sessionWatch.ts). **Lesen verlängert nie** (`check(token, { touch: false })`): vorher
   verlängerte jede Anfrage mit Cookie, auch Hintergrundabfragen (Stand des Backups beim Fokus, Vorschaubilder,
   Skripte), und hielt so jeden offenen Tab angemeldet. `GET /api/auth` nennt mit Sitzung im Browser `session: { endsInMs,
   idleMs }` (Rest ohne Nutzung, nie die Kennung; nicht für Fenster und gekoppelte Fenster, die nie ablaufen) und mit
-  Passwort `idleMinutes`. **Automatisch abmelden nach** (`PUT /api/auth/idle`, `{ minutes }`): nur die Stufen aus
+  Passwort `idleMinutes`, nur einer Anfrage, die verwalten darf (`mayManage`). **Automatisch abmelden nach** (`PUT /api/auth/idle`, `{ minutes }`): nur die Stufen aus
   shared/sessionIdle.ts (15, 30, 60, 120, 240, 480 Minuten, kein „nie“, keine über der Höchstdauer), nur bei `password`
   (sonst 409, auch bei `NKA_AUTH=off`; bei `NKA_AUTH=on` bedienbar), nur wer verwalten darf (`mayManage`), Herkunft wie
   jede Route. Gespeichert als `idleMinutes` in `zugang.json` (wie Hash und Geräte: Einrichtung dieses Servers, nie im

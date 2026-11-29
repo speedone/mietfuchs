@@ -6,7 +6,8 @@ import type { DepositEntry, Settings, TaxExpenseItem, TaxOverview, TaxReceived, 
 import { costsStep, emptyTax, taxStep } from '../emptyStock'
 import EmptyState from '../components/EmptyState'
 import { depositAppliedText } from '../depositSettlement'
-import { api, errorText, fmtArea, fmtDate, fmtEuro } from '../api'
+import { api, errorText, fmtArea, fmtDate, fmtEuro, loadErrorText } from '../api'
+import { OfflineError } from '../access'
 import { useConfirm, useToast } from '../components/feedback'
 import { useSaving } from '../useSaving'
 import { localToday } from '../periodForm'
@@ -56,7 +57,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
   const load = useCallback(() => {
     return api<TaxReport>(withProperty(`/api/taxreport/${year}`, propertyId))
       .then((d) => { setData(d); setError('') })
-      .catch((e) => setError(String((e as Error).message)))
+      .catch((e) => setError(loadErrorText(e)))
   }, [year, propertyId])
 
   useEffect(() => { void load() }, [load])
@@ -1192,7 +1193,8 @@ function OverviewCard({ year, basis, refresh }: { year: number; basis: Basis; re
     let current = true
     api<TaxOverview>(`/api/tax/overview?year=${year}`)
       .then((d) => { if (current) { setOverview(d); setError('') } })
-      .catch((e) => { if (current) setError(String((e as Error).message)) })
+      // Netz weg nennt schon die Seite darüber; dieselbe Ursache steht nur einmal da (#774 Durchsicht)
+      .catch((e) => { if (current) setError(e instanceof OfflineError ? '' : errorText(e)) })
     return () => { current = false }
   }, [shows, year, refresh])
   if (!shows) return null

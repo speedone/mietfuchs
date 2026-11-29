@@ -168,6 +168,7 @@ export const idleHint = (window: boolean): string =>
 function IdleSetting({ info, onSaved }: { info: AccessInfo; onSaved: () => Promise<void> }) {
   const saved = idleMinutesOf(info.idleMinutes)
   const draft = useDraft<IdleMinutes>(saved, { isValid: isIdleMinutes })
+  const toast = useToast()
   return (
     <div className="field-grid mt-3">
       <Field label="Automatisch abmelden nach" width="l" hint={idleHint(info.window || info.device)}>
@@ -178,6 +179,7 @@ function IdleSetting({ info, onSaved }: { info: AccessInfo; onSaved: () => Promi
       <DraftActions draft={draft} what="Automatisch abmelden nach" onSave={async (minutes) => {
         await api('/api/auth/idle', { method: 'PUT', body: JSON.stringify({ minutes }) })
         await onSaved()
+        toast(`Gespeichert: Automatisch abmelden nach ${idleLabel(minutes)}.`)
       }} />
     </div>
   )

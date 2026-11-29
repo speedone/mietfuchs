@@ -61,19 +61,40 @@ export function UIProvider({ children }: { children: ReactNode }) {
   // dem zuletzt geöffneten Dialog liegt; ein `z-index` reicht dort nicht hinauf. Ohne `showPopover`
   // (ältere Browser, jsdom) bleibt sie die feste Leiste.
   const toastRef = useRef<HTMLDivElement>(null)
+  // Abgemeldet verdeckt die Anmeldung die Seite (#774, `access-covered` an html, App.tsx): Mitteilungen stehen dann
+  // nicht über ihr. Was danach noch gilt, holt die Seite beim Nachladen nach der Anmeldung neu.
+  const [covered, setCovered] = useState(false)
+  useEffect(() => {
+    const root = document.documentElement
+    const update = () => setCovered(root.classList.contains('access-covered'))
+    update()
+    const watch = new MutationObserver(update)
+    watch.observe(root, { attributes: true, attributeFilter: ['class'] })
+    return () => watch.disconnect()
+  }, [])
   useLayoutEffect(() => {
     const el = toastRef.current
     if (!el || typeof el.showPopover !== 'function') return
     if (el.matches(':popover-open')) el.hidePopover()
-    if (toasts.length > 0) el.showPopover()
-  }, [toasts])
+    if (toasts.length > 0 && !covered) el.showPopover()
+  }, [toasts, covered])
+  // Dieselbe Mitteilung steht nur einmal da (#774 Durchsicht: „nicht erreichbar“ aus mehreren Abrufen stapelte sich)
+  const showing = useRef(new Set<string>())
   const toast = useCallback((msg: string, kind: ToastKind = 'ok') => {
+    const key = `${kind}|${msg}`
+    if (showing.current.has(key)) return
+    showing.current.add(key)
     const id = idRef.current++
     setToasts((t) => [...t, { id, msg, kind }])
     // Ein Fehler bleibt länger stehen (8 s, Spezifikation #346 Abschnitt 4): Er ist oft die einzige Rückmeldung
     // einer Aktion ohne Formular (Löschen), und wer ihn liest, braucht dafür mehr als drei Sekunden.
     const shown = kind === 'error' ? 8000 : 3200
-    later(() => setToasts((t) => t.filter((x) => x.id !== id)), shown)
+    later(() => {
+      showing.current.delete(key)
+      setToasts((t) => t.filter((x) => x.id !== id))
+    }, shown)
+    // Abgemeldet verdeckt die Anmeldung die Seite (#774): keine Ansage im Anmeldefenster, die Leiste ist ausgeblendet
+    if (document.documentElement.classList.contains('access-covered')) return
     // Angesagt wird sie dann aber nicht: Außerhalb des modalen Dialogs ist alles inert, auch die Leiste mit
     // ihrem `aria-live`. Deshalb steht dieselbe Mitteilung für Vorleser zusätzlich in einer eigenen, nur für
     // sie sichtbaren Ansage im obersten Dialog, solange einer offen ist (Durchsicht S7). Erst eingehängt,
@@ -157,7 +178,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={toast}>
       <ConfirmCtx.Provider value={confirm}>
         {children}
-        <div ref={toastRef} className="toast-wrap no-print" aria-live="polite" popover="manual">
+        <div ref={toastRef} className="toast-wrap no-print" aria-live="polite" popover="manual" hidden={covered}>
           {toasts.map((t) => (
             <div key={t.id} className={`toast ${t.kind}`}>
               <span className="toast-ic">{t.kind === 'error' ? '⚠' : t.kind === 'info' ? 'ℹ' : '✓'}</span>

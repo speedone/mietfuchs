@@ -13,7 +13,7 @@ import {
   hashPassword, initialAccess, needsRehash, sameKey, newInstance, newSetupCode, normalizeCode, passwordProblem, readAccessFile, reachableOf,
   removeCodeFile, sameCode, verifyPassword, writeAccessFile, writeCodeFile, gate, proxyHeadersPresent, fromThisComputer, viaHttps, cookieValues, sessionCookie,
   clearedCookie, isLoopback, pairingProof, newDeviceKey, deviceKeyHash, matchDevice, MAX_DEVICES, PAIRING_MINUTES, DEVICE_HEADER,
-  readEnvPassword, channelOf, originProof, expectedProofs, type AccessFile, type Device, type AccessState, type GateDecision, type GateRequest,
+  readEnvPassword, channelOf, originProof, expectedProofs, RESET_FILE, type AccessFile, type Device, type AccessState, type GateDecision, type GateRequest,
 } from '../src/access.ts'
 import express from 'express'
 import { createAccess } from '../src/accessServer.ts'
@@ -800,8 +800,16 @@ test('Sitzung: der Zustand nennt das Ende, ändern und die Aktivitätsmeldung ve
 
 test('Sitzung: die Aktivitätsmeldung braucht eine Sitzung und die eigene Herkunft, das Cookie bleibt das Cookie', async (t) => {
   const s = await sessionServer(t)
+  s.minutes(10)
+  const before = (await s.status()).session?.endsInMs ?? assert.fail('keine Sitzung')
   const foreign = await s.call('POST', '/api/auth/activity', { origin: 'http://evil.example', 'sec-fetch-site': 'cross-site' })
   assert.equal(foreign.status, 403)
+  // Durchsicht M1: Eine abgewiesene Anfrage verlängert nie (vorher prüfte die Vorschaltung die Sitzung mit Verlängerung)
+  const sameSite = await s.call('POST', '/api/auth/activity', { origin: 'http://127.0.0.1:1', 'sec-fetch-site': 'same-site', 'content-type': 'application/x-www-form-urlencoded' })
+  assert.equal(sameSite.status, 403)
+  const deleted = await s.call('DELETE', '/api/probe', { origin: 'http://evil.example' })
+  assert.equal(deleted.status, 403)
+  assert.equal((await s.status()).session?.endsInMs, before, 'nach drei abgewiesenen Anfragen nicht verlängert')
   const none = await fetch(foreign.url, { method: 'POST' })
   assert.equal(none.status, 401)
   assert.deepEqual(await none.json(), { error: 'Bitte melden Sie sich an.', login: true })
@@ -867,6 +875,64 @@ test('Sitzung: das Programmfenster läuft nie ab und bekommt kein Ende genannt, 
   assert.equal(info.idleMinutes, 30)
   const put = await fetch(probe.url.replace('/api/probe', '/api/auth/idle'), { method: 'PUT', headers: { ...asWindow, 'content-type': 'application/json' }, body: JSON.stringify({ minutes: 60 }) })
   assert.equal(put.status, 200, await put.text())
+})
+
+test('Abmeldezeit: Zurücksetzen der Anmeldung nimmt die Voreinstellung', async (t) => {
+  const s = await sessionServer(t, { idleMinutes: 240 })
+  assert.equal((await s.status()).idleMinutes, 240)
+  fs.writeFileSync(path.join(s.dir, RESET_FILE), '')
+  s.minutes(1)
+  await s.call('GET', '/api/probe')
+  const file = readAccessFile(s.dir).file
+  if (!file || file === 'corrupt') return assert.fail('zugang.json fehlt')
+  assert.equal(file.mode, 'setup')
+  assert.equal(file.idleMinutes, undefined)
+  // Neues Passwort: wieder die Voreinstellung, nicht die alten 240 Minuten
+  const code = fs.readFileSync(path.join(s.dir, CODE_FILE), 'utf8').match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)?.[0] ?? assert.fail('kein Code')
+  const res = await fetch(new URL('/api/auth/setup', (await s.call('GET', '/api/auth')).url), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, password: 'ein neues langes Testpasswort' }) })
+  assert.equal(res.status, 200, await res.text())
+  const cookie = (res.headers.get('set-cookie') ?? assert.fail('kein Cookie')).split(';')[0] ?? ''
+  assert.equal((await s.status(cookie)).idleMinutes, 30)
+})
+
+test('Abmeldezeit: GET /api/auth nennt sie nur einer angemeldeten Anfrage', async (t) => {
+  const s = await sessionServer(t, { idleMinutes: 120 })
+  assert.equal((await s.status()).idleMinutes, 120)
+  assert.equal((await s.status('')).idleMinutes, undefined, 'ohne Sitzung im Netz')
+  assert.equal((await s.status('mietfuchs_abcdef=falsch')).idleMinutes, undefined, 'mit ungültigem Cookie')
+})
+
+test('Sitzung: ein gekoppeltes Fenster bekommt kein Ende genannt und läuft nicht ab', async () => {
+  const dir = freshDir()
+  let clock = Date.parse('2026-11-29T10:00:00.000Z')
+  const key = newDeviceKey()
+  const device: Device = { id: '0123456789abcdef', name: 'Laptop', keyHash: deviceKeyHash(key), pairedAt: '2026-11-29T09:00:00.000Z', lastSeen: null }
+  writeAccessFile(dir, { version: 1, mode: 'password', instance: 'abcdef', hash: await hashPassword('ein langes Testpasswort', { logN: 10 }), changedAt: '2026-11-29T09:00:00.000Z', devices: [device], idleMinutes: 15 })
+  const certificate = await ensureCertificate(dir)
+  if ('problem' in certificate) return assert.fail(certificate.problem)
+  const access = createAccess({ dataDir: dir, host: '0.0.0.0', setting: 'auto', allowedHosts: undefined, runtime: 'docker', tls: { certSha256: certificate.certSha256 }, now: () => clock, log: () => {}, logError: () => {} })
+  access.start({ hasStock: true })
+  const app = express()
+  app.use(access.middleware)
+  access.install(app)
+  app.get('/api/probe', (_req, res) => { res.json({ ok: true }) })
+  const { server } = createDualServer(app, certificate)
+  await listening(server, '127.0.0.1')
+  const base = `http://127.0.0.1:${portOf(server)}`
+  const headers = { [DEVICE_HEADER]: `${device.id}.${key}` }
+  try {
+    const info = await httpsFetch(base, '/api/auth', { headers, ca: certificate.cert })
+    const body = JSON.parse(info.body) as { device: boolean, signedIn: boolean, session?: unknown, idleMinutes?: number }
+    assert.equal(body.device, true)
+    assert.equal(body.signedIn, true)
+    assert.equal(body.session, undefined)
+    assert.equal(body.idleMinutes, 15)
+    clock += 9 * 60 * 60_000
+    assert.equal((await httpsFetch(base, '/api/probe', { headers, ca: certificate.cert })).status, 200, 'nach neun Stunden ohne Nutzung')
+  } finally {
+    server.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('Sitzung: jede andere Anfrage verlängert sie weiter', async () => {

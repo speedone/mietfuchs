@@ -103,7 +103,8 @@ export function watchSession(start: { endsInMs: number, idleMs: number }, handle
     if (!visible() || Date.now() - lastCheck < FOCUS_GAP_MS) return
     void check()
   }
-  const inputs = ['keydown', 'pointerdown'] as const
+  // Mausrad und Wischen zählen auch (#774 Durchsicht: Lesen mit dem Mausrad ist Nutzung); alle passiv
+  const inputs = ['keydown', 'pointerdown', 'wheel', 'touchmove'] as const
   for (const type of inputs) window.addEventListener(type, onInput, { capture: true, passive: true })
   window.addEventListener('focus', onReturn)
   document.addEventListener('visibilitychange', onReturn)

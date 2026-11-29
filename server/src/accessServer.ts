@@ -342,7 +342,9 @@ export function createAccess(options: AccessOptions) {
   // Hintergrundabfragen (Update-Hinweis, Stand des Backups beim Fokus, Vorschaubilder) und die Frage nach dem Zustand
   // hielten sonst jeden offenen Tab angemeldet.
   const touches = (req: Request): boolean => req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS'
-  const hasSession = (req: Request): boolean => tokensOf(req).some((token) => sessions.check(token, { touch: touches(req) }))
+  // Nur nachsehen: Verlängert wird erst in der Vorschaltung, wenn die Anfrage durchgelassen wird (Durchsicht M1: eine
+  // abgewiesene Anfrage fremder Herkunft verlängerte sonst die Sitzung)
+  const hasSession = (req: Request): boolean => tokensOf(req).some((token) => sessions.check(token, { touch: false }))
   // Wie lange die Sitzung dieser Anfrage noch gilt (die längste, falls mehrere Cookies), ohne sie zu verlängern
   const sessionEndsIn = (req: Request): number | null =>
     tokensOf(req).reduce<number | null>((best, token) => { const left = sessions.endsIn(token); return left !== null && (best === null || left > best) ? left : best }, null)
@@ -392,6 +394,8 @@ export function createAccess(options: AccessOptions) {
     }
     if (decision.noStore) res.setHeader('Cache-Control', 'no-store')
     res.locals.shortHealth = decision.shortHealth
+    // Durchgelassen und eine Änderung: erst jetzt verlängern (401, 403, 409 der Vorschaltung verlängern nie)
+    if (touches(req)) for (const token of tokensOf(req)) sessions.check(token, { touch: true })
     next()
   }
 
@@ -503,7 +507,7 @@ export function createAccess(options: AccessOptions) {
       signedIn: window || device || hasSession(req),
       // Automatisch abmelden (#774): die Einstellung nur mit Passwort; das Ende nur für eine Sitzung im Browser (kein
       // Geheimnis, die Kennung bleibt im Cookie)
-      ...(state.mode === 'password' ? { idleMinutes } : {}),
+      ...(state.mode === 'password' && mayManage(req) ? { idleMinutes } : {}),
       ...sessionPart(req),
       window,
       device,

@@ -3,7 +3,7 @@ import type { CostItem, HeatingPlant, Settings, Tenancy, Unit } from './types'
 import type { JumpTarget } from './focus'
 import { ACCESS_TARGET, AI_SETTINGS_TARGET, NEW_UNIT_TARGET, UPDATE_GUIDE_TARGET } from './jumpTargets'
 import { api, errorText } from './api'
-import { AccessContext, announceDemand, announceSignedIn, broadcastAccess, loadAccess, onAccessBroadcast, onAccessDemand, onSignedInAgain, useAccess, type AccessInfo } from './access'
+import { AccessContext, announceDemand, announceSignedIn, broadcastAccess, loadAccess, onAccessBroadcast, onAccessDemand, onOffline, onSignedInAgain, useAccess, type AccessInfo } from './access'
 import { accessView, failedAttemptsText, showsSignOut, showsTransitionHint, takeSetupCode } from './accessView'
 import AccessHint from './components/AccessHint'
 import { EInvoicePage } from './components/EInvoicePage'
@@ -688,6 +688,9 @@ function eInvoiceParam(): string | null {
 // Schale hängt erst danach ein, denn sie fragt gleich den Server; ohne Anmeldung bekäme jede Frage ein 401. Läuft
 // während der Arbeit die Sitzung ab, meldet ein Abruf das Ereignis (access.ts), und die Anmeldung erscheint als Dialog
 // über der Seite; ihre Eingaben bleiben stehen. Verlangt der Server die Einrichtung, wird neu gefragt.
+// Wie oft nach einem Netzaussetzer gefragt wird, ob Mietfuchs wieder antwortet
+const RECONNECT_MS = 2_000
+
 function AccessGate({ children }: { children: ReactNode }) {
   // Der Code aus `#einrichtung=…` wird einmal gelesen und gleich aus der Adresse genommen
   const [setupCode, setSetupCode] = useState(() => takeSetupCode())
@@ -727,6 +730,37 @@ function AccessGate({ children }: { children: ReactNode }) {
       watch.current = null
     }
   }, [session])
+  // Abgemeldet: die Klasse für Druck und Mitteilungen (tw.css), solange die Anmeldung die Seite verdeckt
+  useEffect(() => {
+    document.documentElement.classList.toggle('access-covered', dialog !== null)
+    return () => document.documentElement.classList.remove('access-covered')
+  }, [dialog])
+  // Kurzer Netzaussetzer (#774 Durchsicht): fragen, bis Mietfuchs wieder antwortet, dann wie nach der Anmeldung
+  // nachladen (ohne offene Formulare zu verwerfen); ohne Sitzung erscheint stattdessen die Anmeldung
+  const reconnecting = useRef(false)
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined
+    const stop = onOffline(() => {
+      if (reconnecting.current) return
+      reconnecting.current = true
+      timer = setInterval(() => {
+        void loadAccess().then((now) => {
+          if (now === null || !reconnecting.current) return
+          reconnecting.current = false
+          clearInterval(timer)
+          const view = accessView(now)
+          if (view === 'login') announceDemand('login')
+          else if (view === 'setup') announceDemand('setup')
+          else announceSignedIn()
+        })
+      }, RECONNECT_MS)
+    })
+    return () => {
+      stop()
+      clearInterval(timer)
+      reconnecting.current = false
+    }
+  }, [])
   // Mehrere Tabs: An- und Abmeldung in einem gelten sofort in allen; gefragt wird der Server, nicht die Nachricht
   const dialogOpen = useRef(false)
   dialogOpen.current = dialog !== null

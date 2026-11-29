@@ -131,6 +131,7 @@ test('Abmeldezeit: zeigt die gespeicherte Stufe, nur die Stufen, speichert als E
   fireEvent.click(screen.getByRole('button', { name: /^Speichern/ }))
   await waitFor(() => expect(calls).toEqual([{ url: '/api/auth/idle', method: 'PUT', body: { minutes: 120 } }]))
   await waitFor(() => expect(reload).toHaveBeenCalled())
+  expect(await screen.findByText('Gespeichert: Automatisch abmelden nach 2 Stunden.')).toBeTruthy()
 })
 
 test('Abmeldezeit: ohne oder mit fremdem Wert zeigt das Feld die Voreinstellung 30 Minuten', () => {

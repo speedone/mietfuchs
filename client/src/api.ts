@@ -34,10 +34,10 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 export const errorText = (e: unknown): string => (isRawNetworkError(e) ? OFFLINE_TEXT : e instanceof Error ? e.message : String(e))
 
 // Der Satz zu einem gescheiterten Laden einer Seite: Verlangt der Server eine Anmeldung (#528), ist der Server erreichbar,
-// und es gilt sein Satz; der Anmeldedialog steht dann schon da, und nach der Anmeldung lädt die Seite neu. Sonst `offline`.
-// Netz weg ist der gemeinsame Satz (#774).
-export const loadErrorText = (e: unknown, offline: string): string =>
-  e instanceof ApiError && e.status === 401 ? e.message : e instanceof OfflineError || isRawNetworkError(e) ? OFFLINE_TEXT : offline
+// und es gilt sein Satz; der Anmeldedialog steht dann schon da, und nach der Anmeldung lädt die Seite neu.
+// Netz weg ist der gemeinsame Satz (#774), sonst der Satz des Servers (früher ein Entwicklertext wie „läuft npm run dev?“).
+export const loadErrorText = (e: unknown): string =>
+  e instanceof ApiError && e.status === 401 ? e.message : e instanceof OfflineError || isRawNetworkError(e) ? OFFLINE_TEXT : errorText(e)
 
 // Seit der Belegbuchung (#170) in shared/costItem.ts, weil der Server denselben Betrag ausschreibt.
 export { euro as fmtEuro } from '../../shared/costItem.ts'

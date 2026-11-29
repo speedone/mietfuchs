@@ -269,3 +269,12 @@ test('S7: ohne offenen Dialog gibt es keine zusätzliche Ansage', async () => {
   await new Promise((r) => setTimeout(r, 150))
   expect(screen.queryByRole('status')).toBeNull()
 })
+
+// #774 Durchsicht: Gleiche Mitteilungen stapeln sich nicht (eine je Ursache, etwa „nicht erreichbar“ aus zwei Abrufen)
+test('dieselbe Mitteilung zweimal steht einmal da', () => {
+  vi.useFakeTimers()
+  render(<UIProvider><Trigger /></UIProvider>)
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  expect(screen.getAllByText('Gespeichert.')).toHaveLength(1)
+})

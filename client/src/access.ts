@@ -102,6 +102,7 @@ export async function appFetch(input: RequestInfo | URL, init?: RequestInit): Pr
   } catch (e) {
     // Ein eigener Abbruch bleibt einer; alles andere ist die Verbindung, und der Browser nennt sie nur englisch (#774)
     if (init?.signal?.aborted === true || isAbort(e)) throw e
+    window.dispatchEvent(new Event(OFFLINE_EVENT))
     throw new OfflineError(e)
   }
   if (res.status === 401 && typeof res.clone === 'function') {
@@ -119,6 +120,12 @@ export async function appFetch(input: RequestInfo | URL, init?: RequestInit): Pr
 // (Firefox), „Load failed“ (Safari). Er stand roh in der Oberfläche. Übersetzt wird hier, an der einen Stelle, über die
 // jeder Abruf geht; jede Seite zeigt ihn über `errorText` (api.ts). Eingaben bleiben stehen, denn nichts davon leert ein
 // Formular.
+// Ein Abruf scheiterte am Netz: AccessGate fragt dann, bis Mietfuchs wieder antwortet, und lädt nach (App.tsx)
+export const OFFLINE_EVENT = 'mietfuchs:netz-weg'
+export function onOffline(listener: () => void): () => void {
+  window.addEventListener(OFFLINE_EVENT, listener)
+  return () => window.removeEventListener(OFFLINE_EVENT, listener)
+}
 export const OFFLINE_TEXT = 'Mietfuchs ist gerade nicht erreichbar. Prüfen Sie, ob Mietfuchs noch läuft, und versuchen Sie es dann noch einmal.'
 export class OfflineError extends Error {
   constructor(cause: unknown) {

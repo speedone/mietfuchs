@@ -15,6 +15,8 @@ const info = (over: Partial<AccessInfo> = {}): AccessInfo => ({
 let auth: AccessInfo
 let settingsAnswer: () => Response
 let activityAnswer: () => Response
+// Netz weg: jeder Abruf scheitert wie im Browser
+let offline = false
 // Abgelaufene Sitzung: Die Zähler antworten bis zur Anmeldung mit 401 der Vorschaltung
 let expired = false
 const calls: { path: string; method: string }[] = []
@@ -25,12 +27,14 @@ beforeEach(() => {
   auth = info()
   settingsAnswer = () => json({ ok: true })
   activityAnswer = () => json({ endsInMs: 30 * 60_000 })
+  offline = false
   expired = false
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0] ?? ''
     const method = init?.method ?? 'GET'
     calls.push({ path, method })
+    if (offline) throw new TypeError('Failed to fetch')
     if (path === '/api/auth') return json(auth)
     if (path === '/api/auth/activity') return activityAnswer()
     if (path === '/api/auth/login') {
@@ -159,6 +163,48 @@ test('Sitzung endet ohne Zutun: die Anmeldung erscheint von selbst, verdeckt die
   expect(name.closest('[inert]')).toBeNull()
   expect((screen.getByLabelText('Name des Vermieters') as HTMLInputElement).value).toBe('Martina Muster')
 })
+
+test('verdeckt: Druck zeigt nur einen Satz, Mitteilungen stehen nicht über der Anmeldung', async () => {
+  auth = withSession(30 * 60_000, 30 * 60_000)
+  render(<App />)
+  await screen.findByRole('navigation', { name: 'Hauptnavigation' })
+  expect(document.documentElement.classList.contains('access-covered')).toBe(false)
+  auth = info({ signedIn: false })
+  window.dispatchEvent(new Event('focus'))
+  await screen.findByRole('dialog', { name: LOGIN })
+  await waitFor(() => expect(document.documentElement.classList.contains('access-covered')).toBe(true))
+  // Die Regel für den Druck prüft uiRules.test.ts (`access-covered`); die Mitteilungen sind ausgeblendet
+  await waitFor(() => expect(document.querySelector('.toast-wrap')?.hasAttribute('hidden')).toBe(true))
+  const dialog = screen.getByRole('dialog', { name: LOGIN })
+  fireEvent.change(within(dialog).getByLabelText('Passwort'), { target: { value: 'tisch-garten-wolke-ofen' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Anmelden' }))
+  await waitFor(() => expect(document.documentElement.classList.contains('access-covered')).toBe(false))
+})
+
+test('Mausrad und Wischen zählen als Nutzung', async () => {
+  auth = withSession(1_200, 1_200)
+  activityAnswer = () => json({ endsInMs: 1_200 })
+  render(<App />)
+  await screen.findByRole('navigation', { name: 'Hauptnavigation' })
+  await new Promise((r) => setTimeout(r, 250))
+  fireEvent.wheel(document.body, { deltaY: 40 })
+  await waitFor(() => expect(activities().length).toBe(1))
+  await new Promise((r) => setTimeout(r, 250))
+  fireEvent.touchMove(document.body)
+  await waitFor(() => expect(activities().length).toBe(2))
+})
+
+test('kurzer Netzaussetzer: sobald Mietfuchs wieder antwortet, lädt die Seite von selbst nach', async () => {
+  render(<App />)
+  await screen.findByRole('navigation', { name: 'Hauptnavigation' })
+  offline = true
+  fireEvent.click(screen.getByRole('button', { name: /Zähler/ }))
+  await waitFor(() => expect(document.body.textContent).toContain('Mietfuchs ist gerade nicht erreichbar.'))
+  const before = calls.filter((c) => c.path === '/api/meters').length
+  offline = false
+  await waitFor(() => expect(calls.filter((c) => c.path === '/api/meters').length).toBeGreaterThan(before), { timeout: 6_000 })
+  await waitFor(() => expect(document.body.textContent).not.toContain('Mietfuchs ist gerade nicht erreichbar.'))
+}, 10_000)
 
 test('Rückkehr zum Fenster: Fokus oder Sichtbarkeit prüfen einmal', async () => {
   auth = withSession(30 * 60_000, 30 * 60_000)
