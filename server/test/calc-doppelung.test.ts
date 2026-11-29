@@ -289,3 +289,19 @@ test('M1 zu #471: Überschneiden sich Rechnungen ohne Beleg, sagt der Rat nicht,
   assert.match(text, /Dann bitte eine der Rechnungen ohne Beleg löschen, die doppelt erfasste/)
   assert.doesNotMatch(text, /untereinander sind sie keine Doppelung/)
 })
+
+// Durchsicht von #757 (Muss 1): Abschläge gegen Jahresrechnung der Heizung, beide ohne Teil und ohne erkennbare Art,
+// sind möglicherweise dieselben Kosten zweimal; der Hinweis der Abrechnung meldet sie wie die Rückfrage.
+test('Durchsicht #757: Abschläge und Jahresrechnung der Heizung ohne Teil ergeben den Hinweis, Wartung daneben nicht', () => {
+  const heizung = (over: Partial<SnapshotCostItem> & Pick<SnapshotCostItem, 'id'>): SnapshotCostItem =>
+    item({ period: calendarPeriod(2026), category: 'Heizung und Warmwasser', ...over })
+  const found = dupes([
+    heizung({ id: 'abschlaege', description: 'Abschläge 2026', amountCents: 165000 }),
+    heizung({ id: 'jahr', description: 'Jahresverbrauchsabrechnung', amountCents: 182000, invoiceFile: 'j.pdf' }),
+    heizung({ id: 'wartung', description: 'Wartung Brenner', amountCents: 26000, vendor: 'Heizungsbau Maier' }),
+  ])
+  assert.equal(found.length, 1)
+  assert.deepEqual(found[0]?.subject, { kind: 'costItem', id: 'abschlaege' })
+  assert.match(found[0]?.text ?? '', /„Jahresverbrauchsabrechnung“/)
+  assert.doesNotMatch(found[0]?.text ?? '', /Wartung Brenner/)
+})

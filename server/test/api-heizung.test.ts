@@ -1475,3 +1475,67 @@ test('#720: Auskunft nennt die offenen Heizpositionen der Anlage, danach warnt d
     s.stop()
   }
 })
+
+// #757 Punkt 1: Hängen Positionen „nach Heizkostenverordnung“ an der Anlage, ging das Entfernen mit einem Befund der
+// Datenbank schief (400, „CHECK constraint failed“ bzw. ein Satz über Teil und Ziel). Ohne Anlage gibt es diesen
+// Schlüssel nicht; die Ablehnung nennt die Positionen und den Weg über „Niemand“, Auskunft und Entfernen sagen dasselbe.
+test('Heizanlage mit Positionen nach Heizkostenverordnung entfernen: 409 mit den Positionen und dem Weg, danach über „Niemand“ entfernbar (#757)', async () => {
+  const s = await startServer()
+  const send = (method: string, url: string, body?: unknown) =>
+    fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+  try {
+    await s.api('/api/units', jsonPost({ name: 'EG', areaM2: 60, participates: true }))
+    const { plant } = await jsonOf<{ plant: HeatingPlant }>(await send('POST', '/api/heating-plants', { energy: 'gas', method: 'manual', name: 'Gaskessel' }))
+    assert.equal((await send('PUT', `/api/heating-plants/${plant.id}/self`, { period: '2025-01', heatConsumptionPct: 70, waterConsumptionPct: 70, insulationRule: 'notApplies', hotWater: 'none', capture: 'hca' })).status, 200)
+    assert.deepEqual(await s.api<Meter[]>('/api/meters'), [])
+    await s.api('/api/costItems', jsonPost({ period: '2025-01', category: 'Heizung und Warmwasser', description: 'Gas', amountCents: 600000, key: 'heatingSystem', heatingPlantId: plant.id, heatingPart: 'fuel', heatingTarget: 'heating' }))
+    const auskunft = await s.api<{ blocked: string | null }>(`/api/heating-plants/${plant.id}/removal`)
+    const weg = await send('DELETE', `/api/heating-plants/${plant.id}`)
+    const text = await errorFrom(weg)
+    assert.equal(weg.status, 409, text)
+    assert.doesNotMatch(text, /constraint|Bitte wählen Sie alle drei/)
+    assert.match(text, /„Gas“ \(2025\)/)
+    assert.match(text, /Niemand/)
+    // Durchsicht von #757 (B2): der Knopf beim Namen und die Anlage, wie die Karte sie nennt.
+    assert.match(text, /in der Karte „Heizung“ bei der Heizanlage „Gaskessel“ auf „Ändern“/)
+    assert.doesNotMatch(text, /Heizung ändern/)
+    assert.equal(auskunft.blocked, text)
+    assert.equal((await s.api<HeatingPlant[]>('/api/heating-plants')).length, 1)
+    // Der Weg aus dem Satz: zurück auf „Niemand“, die Positionen gehen nach Wohnfläche, dann lässt sich entfernen.
+    assert.equal((await send('PUT', `/api/heating-plants/${plant.id}`, { method: 'manual', convertItems: 'area' })).status, 200)
+    assert.equal((await s.api<{ blocked: string | null }>(`/api/heating-plants/${plant.id}/removal`)).blocked, null)
+    assert.equal((await send('DELETE', `/api/heating-plants/${plant.id}`)).status, 200)
+    assert.deepEqual((await s.api<CostItem[]>('/api/costItems')).map((c) => [c.key, c.heatingPlantId ?? null]), [['area', null]])
+  } finally {
+    s.stop()
+  }
+})
+
+// Durchsicht von #757: Positionen nach Heizkostenverordnung in einer abgeschlossenen Abrechnung halten die Anlage; der
+// Satz sagt es, „Niemand“ ändert daran nichts, und entfernt wird nicht.
+test('Heizanlage mit Position nach Heizkostenverordnung in einer abgeschlossenen Abrechnung: 409 mit Satz, die Anlage bleibt (#757)', async () => {
+  const s = await startServer()
+  const send = (method: string, url: string, body?: unknown) =>
+    fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+  try {
+    await s.api('/api/units', jsonPost({ name: 'EG', areaM2: 60, participates: true }))
+    const { plant } = await jsonOf<{ plant: HeatingPlant }>(await send('POST', '/api/heating-plants', { energy: 'gas', method: 'manual' }))
+    assert.equal((await send('PUT', `/api/heating-plants/${plant.id}/self`, { period: '2025-01', heatConsumptionPct: 70, waterConsumptionPct: 70, insulationRule: 'notApplies', hotWater: 'none', capture: 'hca' })).status, 200)
+    await s.api('/api/costItems', jsonPost({ period: '2025-01', category: 'Heizung und Warmwasser', description: 'Gas', amountCents: 600000, key: 'heatingSystem', heatingPlantId: plant.id, heatingPart: 'fuel', heatingTarget: 'heating' }))
+    let close = await send('POST', '/api/settlement/2025/close', {})
+    if (close.status === 409) {
+      const q = await jsonOf<{ errorToken?: string }>(close)
+      close = await send('POST', '/api/settlement/2025/close', { despiteErrors: q.errorToken })
+    }
+    assert.equal(close.status, 201, await close.clone().text())
+    const weg = await send('DELETE', `/api/heating-plants/${plant.id}`)
+    const text = await errorFrom(weg)
+    assert.equal(weg.status, 409, text)
+    assert.match(text, /„Gas“ \(2025\)/)
+    assert.match(text, /abgeschlossenen Abrechnung/)
+    assert.doesNotMatch(text, /Niemand|Dann lässt sich die Anlage entfernen/)
+    assert.equal((await s.api<HeatingPlant[]>('/api/heating-plants')).length, 1)
+  } finally {
+    s.stop()
+  }
+})

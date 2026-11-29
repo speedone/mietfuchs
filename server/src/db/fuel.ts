@@ -22,6 +22,7 @@ import type { Database, Executor } from './client.ts'
 import { dropIfEmpty, ensureHeatingPeriod } from './heatingPeriodContext.ts'
 import { readDegreeDayValues, readFuelDeliveries } from './read.ts'
 import { asNullableFilled, asText, frozenDeliveryText, HeatingError, heatingPeriodAt, plantServesUnit, stockTakenOverBy, stockTakenOverText, heatingRulesOf, ISO_DATE, merged, oneOfOrUndefined, plantSpanOf, raw } from './repository.ts'
+import { deliveryLinkedText } from '../../../shared/fuelDelivery.ts'
 import { FUEL_GRADE_LABELS, GRADES_BY_ENERGY, HEATING_VALUE_UNIT_TEXT, isBoiler } from '../../../shared/fuelGrades.ts'
 import { costItems, CREDIT_NOTE_KINDS, degreeDayValues, FUEL_GRADE_VALUES, FUEL_QUANTITY_UNITS, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, GAS_BASES, heatingPeriods, heatingPlants, properties } from './schema.ts'
 
@@ -347,7 +348,7 @@ export async function removeDelivery(db: Database, id: string): Promise<boolean>
   const [linked] = await db.select({ n: count() }).from(costItems).where(eq(costItems.fuelDeliveryId, id))
   const n = linked?.n ?? 0
   if (n > 0) {
-    throw new HeatingError(409, `An der Lieferung „${current.label || 'Lieferung'}“ hängen noch ${n} ${n === 1 ? 'Kostenposition' : 'Kostenpositionen'}. Lösen Sie zuerst die Verknüpfung oder löschen Sie die Positionen.`)
+    throw new HeatingError(409, deliveryLinkedText(current.label, n))
   }
   await db.transaction(async (tx) => { await tx.delete(fuelDeliveries).where(eq(fuelDeliveries.id, id)) })
   return true

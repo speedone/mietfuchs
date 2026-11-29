@@ -207,9 +207,10 @@ test('#721 Kandidaten: Heizung mit anderem Betrag, anderer Beschreibung und ohne
   assert.deepEqual(ask({ description: 'Tankfüllung', amountCents: 218500 }), [oel.id])
   // Ähnliche Beschreibung (die Schätzung aus dem Vorjahr gegen die Rechnung) fällt weiter auf, auch mit anderem Betrag.
   assert.deepEqual(ask({ description: 'Heizöl', amountCents: 200000 }), [oel.id])
-  // Ohne Betrag gefragt (Belegbuchung, Posteingang) bleibt es bei der bisherigen Regel.
-  assert.deepEqual(ask({ description: 'Wartung Ölheizung' }), [oel.id])
-  assert.deepEqual(ask({ description: 'Wartung Ölheizung', amountCents: 0 }), [oel.id])
+  // #757: Auch ohne Betrag gefragt (Belegbuchung, Posteingang) verbindet nur Beschreibung, Steller oder Brennstoff.
+  assert.deepEqual(ask({ description: 'Wartung Ölheizung' }), [])
+  assert.deepEqual(ask({ description: 'Wartung Ölheizung', amountCents: 0 }), [])
+  assert.deepEqual(ask({ description: 'Öllieferung' }), [oel.id])
   // Gemeinsamer Rechnungssteller oder derselbe Teil der Heizkosten verbindet.
   const mitSteller = { ...oel, vendor: 'Brennstoffe Huber GmbH' }
   assert.deepEqual(sameCostCandidates([mitSteller], { period: P, category: HEIZUNG, description: 'Lieferung HEL', vendor: 'Brennstoffe Huber', amountCents: 150000 }).map((i) => i.id), [oel.id])
@@ -269,14 +270,15 @@ test('#721 Kandidaten: zwei Brennstoffrechnungen fragen immer, verschiedene Arte
   assert.equal(ask({ description: 'Heizöl 2300 l', amountCents: 218500 }, { description: 'Öllieferung', amountCents: 183613 }), true)
   // Die Schätzung aus dem Vorjahr gegen die Rechnung; der Steller steht nur an der Rechnung.
   assert.equal(ask({ description: 'Gas', amountCents: 170000 }, { description: 'Erdgas Jahresrechnung', vendor: 'Stadtwerke', amountCents: 182000 }), true)
-  // Unbekannte Art auf einer Seite fragt.
-  assert.equal(ask({ description: 'Abschläge', amountCents: 165000 }, { description: 'Wartung Brenner', amountCents: 26000 }), true)
+  // #757: Eine unbekannte Art neben einer Wartung fragt nicht mehr (wie bei den breiten Kostenarten); neben einem
+  // Brennstoff fragen „Gas Abschläge“ und Jahresrechnung weiter (erste Zeile oben).
+  assert.equal(ask({ description: 'Abschläge', amountCents: 165000 }, { description: 'Wartung Brenner', amountCents: 26000 }), false)
   // Der ursprüngliche Anlass von #721 a bleibt still, ebenso zwei verschiedene Arten, die kein Brennstoff sind.
   assert.equal(ask({ description: 'Heizöl 2.300 Liter', amountCents: 218500 }, { description: 'Wartung Ölheizung', amountCents: 26000 }), false)
   assert.equal(ask({ description: 'Schornsteinfeger', amountCents: 9800 }, { description: 'Wartung Therme', amountCents: 26000 }), false)
   assert.equal(ask({ description: 'Messdienst Ablesung', amountCents: 31000 }, { description: 'Erdgas', amountCents: 182000 }), false)
-  // Zwei Positionen derselben Art fragen, auch wenn sie keine Brennstoffe sind.
-  assert.equal(ask({ description: 'Wartung Brenner', amountCents: 26000 }, { description: 'Thermenwartung', amountCents: 19000 }), true)
+  // #757: Zwei Wartungen mit anderer Beschreibung, anderem Betrag und ohne gemeinsamen Steller sind zwei Rechnungen.
+  assert.equal(ask({ description: 'Wartung Brenner', amountCents: 26000 }, { description: 'Thermenwartung', amountCents: 19000 }), false)
   // Bekannte, verschiedene Teile der Heizkosten trennen auch bei unbekannter Beschreibung.
   assert.equal(ask({ description: 'Rechnung 1', amountCents: 165000, heatingPart: 'fuel' }, { description: 'Rechnung 2', amountCents: 26000, heatingPart: 'operating' }), false)
   // Drei Thermenwartungen per Direktzuordnung an drei Wohnungen bleiben still.
@@ -286,11 +288,82 @@ test('#721 Kandidaten: zwei Brennstoffrechnungen fragen immer, verschiedene Arte
 
 // Nachprüfung von #721 (M-A, M-B): „Kundendienst Gastherme“ galt als Brennstoff und „Wärmepumpenstrom“ als Betriebsstrom;
 // gegen „Wartung Therme“ bzw. „Heizstrom“ (dieselbe Rechnung brutto und netto) blieb die Rückfrage still.
-test('Nachprüfung #721 Kandidaten: Kundendienst gegen Wartung und Heizstrom gegen Wärmepumpenstrom fragen', () => {
+test('Nachprüfung #721 Kandidaten: Heizstrom gegen Wärmepumpenstrom fragt, Kundendienst gegen Wartung seit #757 nur mit gemeinsamem Rechnungssteller', () => {
   const P = calendarPeriod(2026)
   const ask = (vorhanden: Partial<DuplicateItem>, q: Partial<Parameters<typeof sameCostCandidates>[1]>) =>
     sameCostCandidates([item({ period: P, category: HEIZUNG, ...vorhanden })], { period: P, category: HEIZUNG, ...q }).length > 0
-  assert.equal(ask({ description: 'Kundendienst Gastherme', amountCents: 17850 }, { description: 'Wartung Therme', amountCents: 15000 }), true)
+  // #757: Kundendienst und Wartung ohne gemeinsamen Steller fragen nicht mehr; mit ihm schon.
+  assert.equal(ask({ description: 'Kundendienst Gastherme', amountCents: 17850 }, { description: 'Wartung Therme', amountCents: 15000 }), false)
+  assert.equal(ask({ description: 'Kundendienst Gastherme', vendor: 'Heizungsbau Maier', amountCents: 17850 }, { description: 'Wartung Therme', vendor: 'Heizungsbau Maier', amountCents: 15000 }), true)
   assert.equal(ask({ description: 'Heizstrom', amountCents: 210000 }, { description: 'Wärmepumpenstrom', amountCents: 176470 }), true)
   assert.equal(ask({ description: 'Wartung', amountCents: 26000 }, { description: 'Heizöl', amountCents: 218500 }), false)
+})
+
+// #757 Punkt 3: Eine eigene Heizkostenabrechnung hat regelmäßig mehrere Positionen desselben Teils (Wartung und
+// Reparatur, Ablesedienst und Gerätemiete), und die Belegbuchung fragt ohne Betrag. „Heizung und Warmwasser“ zählt
+// deshalb wie die breiten Kostenarten: erst ähnliche Beschreibung oder derselbe Rechnungssteller verbindet. Die echte
+// Doppelerfassung bleibt erkannt: dieselbe Beschreibung, derselbe Steller, derselbe Betrag, zwei Brennstoffrechnungen.
+test('#757 Kandidaten: Heizung wie eine breite Kostenart, ohne Rückfrage bei anderer Beschreibung und anderem Rechnungssteller', () => {
+  const P = calendarPeriod(2026)
+  const ask = (vorhanden: Partial<DuplicateItem>, q: Partial<Parameters<typeof sameCostCandidates>[1]>) =>
+    sameCostCandidates([item({ period: P, category: HEIZUNG, ...vorhanden })], { period: P, category: HEIZUNG, ...q }).length > 0
+  // Derselbe Teil „Betrieb“, verschiedene Rechnungen.
+  assert.equal(ask({ description: 'Wartung Brenner', vendor: 'Heizungsbau Maier', amountCents: 26000, heatingPart: 'operating' },
+    { description: 'Reparatur Umwälzpumpe', vendor: 'Sanitär Huber', amountCents: 41000, heatingPart: 'operating' }), false)
+  // Ohne Betrag gefragt (Belegbuchung, Posteingang): der Ablesedienst neben dem Heizöl.
+  assert.equal(ask({ description: 'Heizöl 2.300 Liter', vendor: 'Brennstoffe Huber', amountCents: 218500 }, { description: 'Ablesung Heizkostenverteiler', vendor: 'Ablesedienst Nord' }), false)
+  assert.equal(ask({ description: 'Wartung Ölheizung', amountCents: 26000 }, { description: 'Thermenwartung OG', amountCents: 19000 }), false)
+})
+
+test('#757 Kandidaten: die echte Doppelerfassung bei der Heizung fragt weiter', () => {
+  const P = calendarPeriod(2026)
+  const ask = (vorhanden: Partial<DuplicateItem>, q: Partial<Parameters<typeof sameCostCandidates>[1]>) =>
+    sameCostCandidates([item({ period: P, category: HEIZUNG, ...vorhanden })], { period: P, category: HEIZUNG, ...q }).length > 0
+  // Dieselbe Rechnung zweimal erfasst, ähnlich beschrieben, auch ohne Betrag.
+  assert.equal(ask({ description: 'Wartung Brenner 2026', amountCents: 26000 }, { description: 'Wartung Brenner', amountCents: 26000 }), true)
+  assert.equal(ask({ description: 'Wartung Brenner', amountCents: 26000 }, { description: 'wartung brenner' }), true)
+  // Derselbe Rechnungssteller.
+  assert.equal(ask({ description: 'Jahreswartung', vendor: 'Heizungsbau Maier GmbH', amountCents: 26000 }, { description: 'Reparatur', vendor: 'Heizungsbau Maier', amountCents: 9000 }), true)
+  // Derselbe Betrag, anders beschrieben (von Hand und aus dem Beleg).
+  assert.equal(ask({ description: 'Ablesung', amountCents: 31000 }, { description: 'Messdienst Jahresrechnung', amountCents: 31000 }), true)
+  // Zwei Brennstoffrechnungen fragen immer (Durchsicht von #721, M2), nach Teil oder Beschreibung.
+  assert.equal(ask({ description: 'Gasrechnung', amountCents: 180000 }, { description: 'Erdgas Jahresabrechnung', amountCents: 180001 }), true)
+  assert.equal(ask({ description: 'Rechnung 1', amountCents: 165000, heatingPart: 'fuel' }, { description: 'Rechnung 2', amountCents: 150000, heatingPart: 'fuel' }), true)
+  assert.equal(ask({ description: 'Heizöl 2300 l', amountCents: 218500 }, { description: 'Öllieferung' }), true)
+})
+
+test('#757 Mögliche Doppelung: Wartung und Reparatur ohne Beleg neben dem Brennstoff mit Beleg bleiben still, dieselbe Wartung zweimal meldet sich', () => {
+  const P = calendarPeriod(2026)
+  const oel = item({ period: P, category: HEIZUNG, description: 'Heizöl', amountCents: 218500, heatingPart: 'fuel', invoiceFile: 'oel.pdf' })
+  const wartung = item({ period: P, category: HEIZUNG, description: 'Wartung Brenner', amountCents: 26000, heatingPart: 'operating' })
+  const reparatur = item({ period: P, category: HEIZUNG, description: 'Reparatur Umwälzpumpe', amountCents: 41000, heatingPart: 'operating', invoiceFile: 'rep.pdf' })
+  assert.deepEqual(possibleDuplicates([oel, wartung, reparatur], calendarContext(2026), []), [])
+  const nochmal = item({ period: P, category: HEIZUNG, description: 'Wartung Brenner 2026', amountCents: 26000, heatingPart: 'operating', invoiceFile: 'w.pdf' })
+  assert.deepEqual(possibleDuplicates([oel, wartung, reparatur, nochmal], calendarContext(2026), []).map((g) => g.map((i) => i.id)), [[wartung.id, nochmal.id]])
+})
+
+// Durchsicht von #757 (Muss 1): Die Belegbuchung fragt ohne Betrag und legt Heizpositionen ohne Teil an; die Art hängt
+// dann am Wortlaut. Brennstoff gegen eine Position unbekannter Art und zwei Positionen unbekannter Art fragen deshalb
+// weiter: lieber einmal zu viel als Brennstoff doppelt verteilt.
+test('Durchsicht #757 Kandidaten: Brennstoff gegen unbekannte Art und unbekannt gegen unbekannt fragen', () => {
+  const P = calendarPeriod(2026)
+  const ask = (vorhanden: Partial<DuplicateItem>, q: Partial<Parameters<typeof sameCostCandidates>[1]>) =>
+    sameCostCandidates([item({ period: P, category: HEIZUNG, ...vorhanden })], { period: P, category: HEIZUNG, ...q }).length > 0
+  // a) Abschläge mit Teil Brennstoff, gefragt ohne Betrag nach der Jahresrechnung der Stadtwerke.
+  assert.equal(ask({ description: 'Abschläge', heatingPart: 'fuel', amountCents: 165000 }, { description: 'Jahresverbrauchsabrechnung', vendor: 'Stadtwerke' }), true)
+  // b) Heizöl aus dem Vorjahr, gefragt ohne Betrag nach der Lieferung.
+  assert.equal(ask({ description: 'Heizöl', amountCents: 200000 }, { description: 'Lieferung HEL 2300 l', vendor: 'Huber' }), true)
+  // c) Öl gegen eine Rechnung ohne erkennbare Art.
+  assert.equal(ask({ description: 'Öl' }, { description: 'Rechnung Nr 4711', vendor: 'Brennstoffe Huber' }), true)
+  // d) mit Betrag: Abschläge gegen Jahresrechnung, beide ohne Teil.
+  assert.equal(ask({ description: 'Abschläge 2026', amountCents: 165000 }, { description: 'Jahresverbrauchsabrechnung', amountCents: 182000 }), true)
+  // e) mit Betrag: brutto gegen netto ohne erkennbare Art.
+  assert.equal(ask({ description: 'Rechnung 4711', amountCents: 119000 }, { description: 'Heizkosten Stadtwerke', amountCents: 100000 }), true)
+})
+
+test('Durchsicht #757 Mögliche Doppelung: Abschläge gegen Jahresrechnung meldet der Hinweis der Berechnung wieder', () => {
+  const P = calendarPeriod(2026)
+  const abschlaege = item({ period: P, category: HEIZUNG, description: 'Abschläge 2026', amountCents: 165000 })
+  const jahr = item({ period: P, category: HEIZUNG, description: 'Jahresverbrauchsabrechnung', amountCents: 182000, invoiceFile: 'j.pdf' })
+  assert.deepEqual(possibleDuplicates([abschlaege, jahr], calendarContext(2026), []).map((g) => g.map((i) => i.id)), [[abschlaege.id, jahr.id]])
 })

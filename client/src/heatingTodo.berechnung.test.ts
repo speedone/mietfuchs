@@ -187,3 +187,32 @@ describe('„Was fehlt noch“ folgt den Hinweisen der Berechnung', () => {
     expect(r.listed.find((l) => l.plantId === 'hp')?.steps.find((x) => x.id === 'costs')?.light).not.toBe('red')
   })
 })
+
+// #757 Punkt 4: Die Cockpit-Zeile „Zählerstände“ sagt dasselbe wie die Zeile „Ablesungen vollständig“ der Liste, gegen
+// die echte Berechnung: ohne Geräte nicht „vollständig“, mit denselben Sätzen; mit vollständigen Ablesungen grün.
+describe('#757: Cockpit-Zeile „Zählerstände“ und „Was fehlt noch“ sagen dasselbe', () => {
+  const cockpit = async (o: SelfSnapshotOptions) => {
+    const { selfHeatingReadings } = await import('./meterCheck')
+    return selfHeatingReadings(computeSettlement(selfSnapshot(o)))
+  }
+  it('ohne Geräte und Ablesungen: unvollständig, mit den Sätzen der Liste und dem Sprung zur Seite Zähler', async () => {
+    const o: SelfSnapshotOptions = { meters: [], readings: [] }
+    const r = await cockpit(o)
+    const readings = lists(o).listed[0]?.steps.find((x) => x.id === 'readings')
+    expect(readings?.light).toBe('red')
+    expect(r).toMatchObject({ state: 'incomplete', target: 'zaehler' })
+    for (const line of r?.state === 'incomplete' ? r.lines : []) expect(readings?.detail).toContain(line)
+  })
+  it('Heizkostenverteiler gewählt, keins angelegt: die Abrechnung verteilt nach Fläche, die Zeile ist trotzdem nicht „vollständig“', async () => {
+    const o: SelfSnapshotOptions = { plant: { capture: 'hca', hotWater: 'none' }, meters: [], readings: [] }
+    const r = await cockpit(o)
+    const readings = lists(o).listed[0]?.steps.find((x) => x.id === 'readings')
+    expect(readings?.light).toBe('red')
+    expect(r).toMatchObject({ state: 'incomplete', target: 'zaehler' })
+    expect(r?.state === 'incomplete' ? r.lines.length : 0).toBeGreaterThan(0)
+    for (const line of r?.state === 'incomplete' ? r.lines : []) expect(readings?.detail).toContain(line)
+  })
+  it('vollständig abgelesen: vollständig', async () => {
+    expect(await cockpit({})).toMatchObject({ state: 'complete' })
+  })
+})

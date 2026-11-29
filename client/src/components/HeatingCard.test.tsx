@@ -450,6 +450,33 @@ test('#720: Entfernen gesperrt: der Grund steht im Fenster, keine Rückfrage, ni
   expect(valueOf(/Womit wird geheizt/)).toBe('perUnit')
 })
 
+// #757 Punkt 1: „Entfernen …“ versprach „Die Heizpositionen bleiben, nur ohne Heizanlage“, und der Server scheiterte
+// an Positionen nach der Heizkostenverordnung. Die Karte fragt jetzt erst die Auskunft; gesperrt heißt der Satz des
+// Servers statt der Rückfrage, und nichts wird geschickt.
+test('#757: Entfernen gesperrt: statt „Heizanlage entfernen?“ steht der Grund des Servers, und nichts wird gelöscht', async () => {
+  plants = [GAS]
+  const grund = 'An dieser Heizanlage hängt eine Position mit dem Schlüssel „nach Heizkostenverordnung“: „Gas“ (2025). Ohne Heizanlage gibt es diesen Schlüssel nicht.'
+  stubChange(grund)
+  render(<PropertyProvider><UIProvider><HeatingCard units={UNITS} /></UIProvider></PropertyProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Entfernen …' }))
+  expect(await screen.findByText(grund)).toBeTruthy()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(sent).toEqual([])
+})
+
+test('#757: Entfernen ohne Sperre: die Rückfrage wie bisher, dann wird gelöscht', async () => {
+  plants = [GAS]
+  stubChange(null)
+  render(<PropertyProvider><UIProvider><HeatingCard units={UNITS} /></UIProvider></PropertyProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Entfernen …' }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog.textContent).toMatch(/Die Heizpositionen bleiben, wie sie sind, nur ohne Heizanlage\./)
+  // Durchsicht von #757 (B4): Zähler an der Anlage sperrt schon die Auskunft; die Rückfrage nennt sie nicht mehr.
+  expect(dialog.textContent).not.toMatch(/Zähler der Anlage/)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }))
+  await waitFor(() => expect(sent.map((x) => x.method)).toEqual(['DELETE']))
+})
+
 test('#720: nur eine Wohnung mit eigener Heizung: die Anlage behält die übrigen, nur das eine Mietverhältnis wird umgestellt', async () => {
   plants = [GAS]
   stubChange(null)

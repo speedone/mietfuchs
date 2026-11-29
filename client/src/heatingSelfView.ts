@@ -84,7 +84,9 @@ function statusText(b: SelfBoundaryView): string {
 // Systemprüfung: Je Topf, für den an keiner Wohnung ein Gerät angelegt ist, der fehlende Schritt. Die Seite meldete
 // sonst jede Wohnung als abgelesen, während ganz nach Fläche verteilt wird. Der Seitenname steht wie in der Navigation.
 // #690: ebenso je Topf, dem nur an einzelnen Wohnungen das Gerät fehlt (`unequippedUnits`); vorher sperrte das die Anlage.
-export function missingDevicesLines(self: Pick<SelfHeatingStatement, 'capture' | 'pots'>): string[] {
+// `here`: wo die Werte des Ablesedienstes stehen, von der Stelle des Satzes aus gesehen. Auf der Seite Heizkosten „auf
+// dieser Seite“, im Cockpit „auf der Seite Heizkosten“ (Durchsicht von #757, B1).
+export function missingDevicesLines(self: Pick<SelfHeatingStatement, 'capture' | 'pots'>, here = 'auf dieser Seite'): string[] {
   return self.pots.filter((p) => p.noDevices || (p.unequippedUnits ?? []).length > 0).map((p) => {
     const name = p.pot === 'heating' ? 'Heizung' : 'Warmwasser'
     const by = p.basisUnit === 'm³' ? 'umbautem Raum' : 'Fläche'
@@ -96,7 +98,7 @@ export function missingDevicesLines(self: Pick<SelfHeatingStatement, 'capture' |
       return `${name}: ${andList(lacking)} ${lacking.length === 1 ? 'hat' : 'haben'} keinen ${device}, die übrigen Wohnungen schon; ${how}, und die Mieter dürfen ihren Anteil kürzen (§ 12 Abs. 1 Satz 1 HeizkostenV). ` +
         `Legen Sie ${lacking.length === 1 ? 'das Gerät' : 'die Geräte'} auf der Seite „Zähler & Stände“ an; war eines eingebaut und ist ausgefallen, legen Sie es dort an und schätzen Sie den Verbrauch unter „Schätzung (§ 9a)“.`
     }
-    if (self.capture === 'serviceValues') return `${name}: Es sind keine Werte des Ablesedienstes eingetragen; ${only} Tragen Sie die Werte auf dieser Seite unter „Werte des Ablesedienstes“ ein.`
+    if (self.capture === 'serviceValues') return `${name}: Es sind keine Werte des Ablesedienstes eingetragen; ${only} Tragen Sie die Werte ${here} unter „Werte des Ablesedienstes“ ein.`
     return `${name}: An keiner Wohnung ist ein ${device} angelegt; ${only} Legen Sie die Geräte auf der Seite „Zähler & Stände“ an und tragen Sie dort die Ablesungen zu Beginn und Ende der Heizperiode ein.`
   })
 }

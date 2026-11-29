@@ -19,6 +19,7 @@ import { CREDIT_ANSWERS, CREDIT_QUESTION, creditAction, creditOnlyOf, creditTarg
 import { isStockEnergy } from '../../../shared/fuelStock.ts'
 import { billingEnergy } from '../../../shared/heatDelivery.ts'
 import { startYearOf } from '../../../shared/period.ts'
+import { deliveryLinkedText } from '../../../shared/fuelDelivery.ts'
 import type { AiFailure, FuelDelivery, FuelExtractResult, HeatingEnergy, HeatingMethod, HeatingPeriodView, HeatingPlant, Unit } from '../types'
 import { ErrorSummary, useFormError } from './ErrorSummary'
 import Drawer from './Drawer'
@@ -187,9 +188,16 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
   }
 
   async function remove(d: FuelDelivery) {
+    // #757 Punkt 2: Hängt eine Position an der Lieferung, lehnt der Server ab (Fremdschlüssel RESTRICT). Die Karte sagt
+    // denselben Satz gleich, statt erst zu fragen; gezählt über alle Positionen mit Lieferung, auch anderer Zeiträume.
+    const linked = (allItems ?? view.items).filter((i) => i.fuelDeliveryId === d.id).length
+    if (linked > 0) {
+      setError(deliveryLinkedText(d.label, linked))
+      return
+    }
     const ok = await confirm({
       title: 'Lieferung entfernen?',
-      message: d.estimated ? 'Die Schätzung entfällt; die Abrechnung rechnet ohne sie.' : 'Verknüpfte Positionen bleiben stehen und werden dann ohne Abgrenzung verteilt.',
+      message: d.estimated ? 'Die Schätzung entfällt; die Abrechnung rechnet ohne sie.' : 'Die Lieferung entfällt; an ihr hängt keine Position.',
       confirmLabel: 'Entfernen',
       danger: true,
     })

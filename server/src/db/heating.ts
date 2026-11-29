@@ -40,7 +40,7 @@ import { dayAfter, germanDate, LAW_AS_OF, valueAt } from '../../../shared/law/re
 import { gmodgHeating43 } from '../../../shared/law/gmodg.ts'
 import { co2HalfSplitNewBuildings } from '../../../shared/law/co2kostaufg.ts'
 import { roomView } from '../../../shared/rooms.ts'
-import { asNullableFilled, asNullableText, asText, guardServedChange, has, heatingPeriodAt, heatingRulesOf, HeatingError, insertEntityIn, ISO_DATE, itemPeriodClosed, merged, oneOfOrUndefined, raw, sameProperty } from './repository.ts'
+import { asNullableFilled, asNullableText, asText, guardServedChange, has, heatingPeriodAt, heatingRulesOf, HeatingError, insertEntityIn, ISO_DATE, itemPeriodClosed, merged, oneOfOrUndefined, raw, rulesForProperty, sameProperty } from './repository.ts'
 import { dropOpenHeatingLetters } from './letters.ts'
 import { buildingCycle, lineRoot, plantUnitValues, sameLine, servesUnit, unitBasisOf, unitBasisValue } from '../../../shared/heatingPeriod.ts'
 import {
@@ -952,6 +952,9 @@ export type PlantRemoval =
   | { removed: false; reason: 'separate' }
   | { removed: false; reason: 'co2'; periods: string[] }
   | { removed: false; reason: 'deliveries'; count: number }
+  // #757 Punkt 1: Positionen „nach Heizkostenverordnung“ gibt es nur mit Anlage (`cost_items_heating_system_complete`).
+  // `closed`: Positionen in abgeschlossenen Zeiträumen, die auch „Niemand“ nicht umstellt.
+  | { removed: false; reason: 'heatingSystem'; items: { description: string; period: string; closed: boolean }[]; self: boolean; name: string }
 
 // Entfernt wird eine Anlage samt Liste der Wohnungen und Heizperioden (CASCADE). Ihre
 // Kostenpositionen bleiben, nur ohne Anlage; an Beträgen und Verteilung ändert das in dieser Version
@@ -984,7 +987,53 @@ async function removalBlock(tx: Executor, id: string): Promise<PlantRemovalBlock
   if (getrennt > 0) return { removed: false, reason: 'separate' }
   const zaehler = await tx.select({ name: meters.name }).from(meters).where(eq(meters.heatingPlantId, id))
   if (zaehler.length > 0) return { removed: false, reason: 'meters', meters: zaehler.map((z) => z.name) }
+  // #757 Punkt 1: Ohne Anlage verstieße eine Position mit dem Schlüssel der Heizkostenverordnung gegen die Bedingung der
+  // Datenbank. Umgestellt wird hier nicht still: Das geht nur über „Niemand“ (mit Rückfrage, nach Wohnfläche) oder an der
+  // Position, und Abgeschlossenes bleibt, wie es zugestellt wurde.
+  const hkv = await tx
+    .select({ description: costItems.description, period: costItems.period, propertyId: costItems.propertyId })
+    .from(costItems)
+    .where(and(eq(costItems.heatingPlantId, id), eq(costItems.key, 'heatingSystem')))
+    .orderBy(costItems.period, costItems.description)
+  if (hkv.length > 0) {
+    const [art] = await tx.select({ method: heatingPlants.method, name: heatingPlants.name }).from(heatingPlants).where(eq(heatingPlants.id, id))
+    const items = []
+    for (const c of hkv) {
+      const period = periodKey(String(c.period))
+      const billing = periodOfKey(await rulesForProperty(tx, c.propertyId), period)
+      items.push({ description: c.description, period: billing ? periodLabel(billing) : String(period), closed: await itemPeriodClosed(tx, { heatingPlantId: id, propertyId: c.propertyId, period }) })
+    }
+    return { removed: false, reason: 'heatingSystem', items, self: art?.method === 'self', name: art?.name.trim() ?? '' }
+  }
   return null
+}
+
+// Der Satz zur Sperre `heatingSystem` (#757 Punkt 1), in der Ablehnung und in der Auskunft davor (index.ts). Er nennt
+// die Positionen und den Weg: bei eigener Abrechnung „Niemand“ (dieselbe Umstellung nach Wohnfläche wie in der Karte
+// „Heizung“), sonst den Schlüssel an der Position; abgeschlossene Abrechnungen halten die Anlage, wie beim Weg d.
+// `plant`: der Name der Anlage, wie die Karte „Heizung“ sie nennt (Zeile „Name“; ab zwei Anlagen Pflicht), leer ohne Namen.
+export function heatingSystemRefusal(items: readonly { description: string; period: string; closed: boolean }[], self: boolean, plant = ''): string {
+  const name = (i: { description: string; period: string }) => `„${i.description.trim() || 'ohne Beschreibung'}“ (${i.period})`
+  const listOf = (list: readonly { description: string; period: string }[]) =>
+    list.length > 5 ? `${list.slice(0, 5).map(name).join(', ')} und ${list.length - 5} weitere` : list.map(name).join(', ')
+  const open = items.filter((i) => !i.closed)
+  const closed = items.filter((i) => i.closed)
+  const parts = [
+    `An dieser Heizanlage ${items.length === 1 ? 'hängt eine Position' : `hängen ${items.length} Positionen`} mit dem Schlüssel „nach Heizkostenverordnung“: ${listOf(items)}. ` +
+      'Ohne Heizanlage gibt es diesen Schlüssel nicht.',
+  ]
+  if (open.length > 0) {
+    parts.push(self
+      ? `Klicken Sie zuerst in der Karte „Heizung“${plant ? ` bei der Heizanlage „${plant}“` : ''} auf „Ändern“, wählen Sie bei der Frage, wer die Heizkostenabrechnung erstellt, „Niemand“ und speichern Sie; ` +
+        'Mietfuchs verteilt die Positionen noch offener Abrechnungen dann nach Wohnfläche, den Schlüssel ändern Sie danach auf der Seite Kosten.'
+      : 'Wählen Sie für diese Positionen zuerst auf der Seite Kosten einen anderen Umlageschlüssel.')
+  }
+  if (closed.length > 0) {
+    parts.push(`${closed.length === 1 ? 'Die Position' : 'Die Positionen'} ${listOf(closed)} ${closed.length === 1 ? 'steht' : 'stehen'} in einer abgeschlossenen Abrechnung ` +
+      'und bleiben, wie sie zugestellt wurden; solange die Abrechnung abgeschlossen ist, bleibt die Anlage bestehen.')
+  }
+  if (open.length > 0 && closed.length === 0) parts.push('Dann lässt sich die Anlage entfernen.')
+  return parts.join(' ')
 }
 
 // Die Auskunft vor dem Entfernen (#720), ohne etwas zu ändern.

@@ -1,5 +1,5 @@
 // Welche Art von Heizkosten eine Beschreibung erkennbar nennt (Durchsicht von #721 und #720). Gebraucht, wo der Teil der
-// Heizkosten (`heatingPart`) fehlt: von der Regel für doppelte Positionen (shared/duplicates.ts, `distinctHeating`), von
+// Heizkosten (`heatingPart`) fehlt: von der Regel für doppelte Positionen (shared/duplicates.ts, `heatingLinked`), von
 // der Berechnung, die eine Brennstoffrechnung bei Mietern erkennt, die selbst heizen (`heating.fuel-for-self-supply` in
 // server/src/calc.ts), und von der Betriebsstromfrage im Kostenformular (client/src/costForm.ts). Die Arten sind die
 // Rechnungen, die unter „Heizung und Warmwasser“ regelmäßig nebeneinander stehen: Brennstoff oder Energie, Betriebsstrom,

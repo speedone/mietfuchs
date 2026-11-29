@@ -369,20 +369,34 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
   }
 
   // Was das Entfernen bedeutet; derselbe Satz bei „Entfernen …“ und beim Ändern auf eigene Heizung je Wohnung (#720).
-  function removalNote(p: HeatingPlant, meters = ''): string {
+  function removalNote(p: HeatingPlant): string {
     // Mitten aus einer Linie von Täuschen (Nachprüfung von #238): Die nächste Anlage übernimmt den Zeitraum.
     const next = plants.find((x) => x.replacesPlantId === p.id)
     const before = plants.find((x) => x.id === p.replacesPlantId)
     const line = next && before
       ? ` „${next.name}“ übernimmt danach den Zeitraum dieser Anlage und heizt im Anschluss an „${before.name}“.`
       : before ? ` ${replacedHeatsAgain(before)}` : ''
-    return `Die Heizpositionen bleiben, wie sie sind, nur ohne Heizanlage.${meters}${line}`
+    return `Die Heizpositionen bleiben, wie sie sind, nur ohne Heizanlage.${line}`
   }
 
   async function remove(p: HeatingPlant) {
+    // #757 Punkt 1: erst die Auskunft wie beim Umstellen auf eigene Heizung je Wohnung (#720). Gesperrt (etwa durch
+    // Positionen nach der Heizkostenverordnung) steht der Satz des Servers da, statt eine Rückfrage, die das Entfernen
+    // verspricht.
+    try {
+      const removal = await api<{ blocked: string | null }>(withProperty(`/api/heating-plants/${p.id}/removal`, propertyId))
+      if (removal.blocked) {
+        setError(removal.blocked)
+        return
+      }
+    } catch (e) {
+      setError(errorText(e))
+      return
+    }
     const ok = await confirm({
       title: 'Heizanlage entfernen?',
-      message: removalNote(p, ' Zähler der Anlage lösen Sie vorher auf der Seite Zähler.'),
+      // Durchsicht von #757 (B4): Hängen noch Zähler an der Anlage, sperrt die Auskunft oben schon vor der Rückfrage.
+      message: removalNote(p),
       confirmLabel: 'Entfernen',
       danger: true,
     })
