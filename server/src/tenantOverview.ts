@@ -26,7 +26,7 @@ export type LetterFields = Pick<StatementLetter, 'adjustment' | 'texts'> & Parti
 export type NotSettledFields = Pick<NotSettled, 'tenancyId' | 'tenantName' | 'unitName' | 'costModel' | 'heatingModel' | 'usageConflict'>
 
 // Was jede Zeile einer Abrechnung gemeinsam hat.
-export type RowContext = { kind: OverviewKind; plantName: string | null; periodLabel: string; state: OverviewState; scope: OverviewPrepaymentScope }
+export type RowContext = { kind: OverviewKind; plantName: string | null; periodLabel: string; state: OverviewState; scope: OverviewPrepaymentScope; caveat?: OverviewSettledRow['caveat'] }
 
 // Kündigt der Brief eine neue Vorauszahlung an? Wie die Seite Abrechnung (`announcedAdjustment`): nur, wenn der Baustein
 // gedruckt wird.
@@ -36,7 +36,7 @@ const announces = (letter: LetterFields, balanceCents: number): boolean =>
 export function settledRow(st: StatementFields, letter: LetterFields | undefined, ctx: RowContext): OverviewSettledRow {
   const base = {
     settled: true as const, kind: ctx.kind, tenancyId: st.tenancyId, tenantName: st.tenantName, unitName: st.unitName, plantName: ctx.plantName,
-    periodLabel: ctx.periodLabel, periodFrom: st.periodStart, periodTo: st.periodEnd, state: ctx.state,
+    periodLabel: ctx.periodLabel, periodFrom: st.periodStart, periodTo: st.periodEnd, state: ctx.state, caveat: ctx.caveat ?? null,
     costsCents: st.totalShareCents, prepaymentCents: st.prepaymentCents, balanceCents: st.balanceCents, prepaymentScope: ctx.scope,
   }
   const none = { beforeMonthlyCents: null, beforeMissing: false, newMonthlyCents: null, changeMonthlyCents: null, fromMonth: null, heatingBeforeCents: null, heatingNewCents: null, heatingLabel: null }
@@ -106,7 +106,8 @@ export function addSums(a: OverviewSums, b: OverviewSums): OverviewSums {
 export function sumsOf(rows: readonly OverviewRow[]): OverviewSplitSums {
   const sums: OverviewSplitSums = { operating: emptySums(), heating: emptySums(), total: emptySums() }
   for (const r of rows) {
-    if (!r.settled) continue
+    // Eine laufende Heizperiode hat noch kein Ergebnis und zählt nicht.
+    if (!r.settled || r.caveat === 'running') continue
     const one: OverviewSums = { count: 1, costsCents: r.costsCents, prepaymentCents: r.prepaymentCents, creditCents: Math.max(r.balanceCents, 0), backPaymentCents: Math.max(-r.balanceCents, 0), balanceCents: r.balanceCents }
     sums[r.kind] = addSums(sums[r.kind], one)
     sums.total = addSums(sums.total, one)
@@ -225,7 +226,9 @@ function noteOf(r: OverviewSettledRow): string {
   const notes: string[] = []
   if (r.plantName !== null) notes.push(`Heizanlage ${r.plantName}`)
   if (r.adjustment === 'none' && r.ended) notes.push('Mieter ausgezogen, keine Anpassung angekündigt')
-  if (r.beforeMissing) notes.push('bisherige Vorauszahlung im Abschluss nicht festgehalten')
+  if (r.caveat === 'running') notes.push('Heizperiode läuft noch, noch kein Ergebnis')
+  if (r.caveat === 'errors') notes.push('Heizkostenabrechnung enthält noch Fehler, Ergebnis vorläufig')
+  if (r.beforeMissing) notes.push('bisherige Vorauszahlung in diesem älteren Abschluss nicht gespeichert')
   return notes.join('; ')
 }
 
@@ -240,8 +243,8 @@ function partLines(part: OverviewPart): string[] {
     }
     return [
       ...head, CSV_ABRECHNUNG[r.kind], textField(r.periodLabel), day(r.periodFrom), day(r.periodTo), ...stateCells(r.state),
-      money(r.costsCents), money(r.prepaymentCents), money(r.balanceCents), money(Math.max(r.balanceCents, 0)), money(Math.max(-r.balanceCents, 0)),
-      CSV_ANPASSUNG[r.adjustment], CSV_UMFASST[r.prepaymentScope], money(r.beforeMonthlyCents), money(r.newMonthlyCents), money(r.changeMonthlyCents),
+      ...(r.caveat === 'running' ? ['', '', '', '', ''] : [money(r.costsCents), money(r.prepaymentCents), money(r.balanceCents), money(Math.max(r.balanceCents, 0)), money(Math.max(-r.balanceCents, 0))]),
+      r.caveat === 'running' ? '' : CSV_ANPASSUNG[r.adjustment], CSV_UMFASST[r.prepaymentScope], money(r.beforeMonthlyCents), money(r.newMonthlyCents), money(r.changeMonthlyCents),
       r.fromMonth === null ? '' : `01.${r.fromMonth.slice(5, 7)}.${r.fromMonth.slice(0, 4)}`,
       money(r.heatingBeforeCents), money(r.heatingNewCents), textField(r.heatingLabel ?? ''), textField(noteOf(r)),
     ].join(';')

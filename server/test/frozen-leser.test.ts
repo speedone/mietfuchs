@@ -28,6 +28,7 @@ import { frozenStepLetters } from '../src/prepaymentSteps.ts'
 import { heatingKeysOf as reopenedHeatingKeys } from '../src/db/fuel.ts'
 import { frozenStandsOf, releaseFixtures } from '../testing/frozenFixtures.ts'
 import { periodKey } from '../../shared/period.ts'
+import type { OverviewRow } from '../../shared/tenantOverview.ts'
 import { frozenOverviewOf, heatingRows, operatingRows, type RowContext } from '../src/tenantOverview.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -77,7 +78,9 @@ const READERS: Record<string, (stand: unknown) => unknown> = {
     const r = frozenOverviewOf(stand)
     if ('problem' in r) return { problem: r.problem }
     const rows = { statements: r.statements, letters: r.letters, notSettled: r.notSettled }
-    return { ...r, operatingRows: operatingRows(rows, OVERVIEW_CONTEXT), heatingRows: heatingRows(rows, { ...OVERVIEW_CONTEXT, kind: 'heating', scope: 'heating' }) }
+    // `caveat` kommt aus dem Rahmen der Route, nicht aus dem Stand: nicht Teil des Gelesenen
+    const without = (list: readonly OverviewRow[]) => list.map((r) => (r.settled ? (({ caveat: _c, ...rest }) => rest)(r) : r))
+    return { ...r, operatingRows: without(operatingRows(rows, OVERVIEW_CONTEXT)), heatingRows: without(heatingRows(rows, { ...OVERVIEW_CONTEXT, kind: 'heating', scope: 'heating' })) }
   },
   compareWithFrozen: (stand) => {
     const c = compareWithFrozen(stand, { statements: [] }, '2099-12-31', '2000-01-01')

@@ -9,6 +9,7 @@ import {
   CSV_ABRECHNUNG, CSV_ANPASSUNG, CSV_STAND, CSV_UMFASST, frozenOverviewOf, mergeRows, operatingRows, overviewCsv, overviewFilename, overviewOf, overviewPart, OVERVIEW_CSV_HEADER,
   reasonCodeOf, settledRow, sumsOf, type RowContext, type StatementFields,
 } from '../src/tenantOverview.ts'
+import { heatingChoices } from '../../shared/heatingPeriod.ts'
 import { FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../src/frozenStand.ts'
 
 const statement = (balanceCents: number, over: Partial<StatementFields> = {}): StatementFields => ({
@@ -83,6 +84,28 @@ test('Summen: Betriebskosten und Heizkosten getrennt und zusammen, Guthaben und 
 })
 
 const period = { key: '2025-01', from: '2025-01-01', to: '2025-12-31', label: '2025' }
+test('laufende Heizperiode: kein Ergebnis in den Summen, in der Datei leer mit Stand Entwurf und Hinweis; Fehler als vorläufig', () => {
+  const laufend = settledRow(statement(-5000, { tenancyId: 'h' }), undefined, ctx({ kind: 'heating', plantName: 'Gas', periodLabel: '2026/2027', scope: 'heating', caveat: 'running' }))
+  const fehler = settledRow(statement(-300, { tenancyId: 'e' }), undefined, ctx({ kind: 'heating', plantName: 'Gas', periodLabel: '2025/2026', scope: 'heating', caveat: 'errors' }))
+  const sums = sumsOf([laufend, fehler])
+  assert.deepEqual([sums.heating.count, sums.heating.balanceCents], [1, -300], 'die laufende zählt nicht, die mit Fehlern schon')
+  const csv = overviewCsv(overviewOf('all', 2026, [overviewPart({ id: 'p', name: 'P' }, period, DRAFT, [laufend, fehler])])).slice(1).split('\r\n')
+  const cell = (line: string | undefined, name: (typeof OVERVIEW_CSV_HEADER)[number]): string => (line ?? '').split(';')[OVERVIEW_CSV_HEADER.indexOf(name)] ?? ''
+  for (const name of ['Kosten (EUR)', 'Vorauszahlungen (EUR)', 'Ergebnis (EUR)', 'Guthaben (EUR)', 'Nachzahlung (EUR)', 'Anpassung'] as const) assert.equal(cell(csv[1], name), '', name)
+  assert.equal(cell(csv[1], 'Stand'), 'Entwurf')
+  assert.match(csv[1] ?? '', /Heizperiode läuft noch, noch kein Ergebnis/)
+  assert.equal(cell(csv[2], 'Ergebnis (EUR)'), '-3,00')
+  assert.match(csv[2] ?? '', /Fehler, Ergebnis vorläufig/)
+})
+
+test('Heizkostenabrechnungen eines Zeitraums: die Heizperiode, die darin endet, bei zwei Anlagen (Mai bis April, Oktober bis September)', () => {
+  const info = (plantId: string, from: string, to: string) => ({ plantId, period: { key: from.slice(0, 7), from, to } })
+  const list = [info('a', '2024-05-01', '2025-04-30'), info('a', '2025-05-01', '2026-04-30'), info('b', '2024-10-01', '2025-09-30'), info('b', '2025-10-01', '2026-09-30')]
+  assert.deepEqual(heatingChoices(list, { from: '2025-01-01', to: '2025-12-31' }).map((h) => h.plantId + h.period.key), ['a2024-05', 'b2024-10'])
+  // Objekt mit Zeitraum Mai bis April: 2025/2026 enthält das Ende von a (04/2026) und das von b 2024/2025 (09/2025), nicht b 2025/2026 (09/2026)
+  assert.deepEqual(heatingChoices(list, { from: '2025-05-01', to: '2026-04-30' }).map((h) => h.plantId + h.period.key), ['a2025-05', 'b2024-10'])
+})
+
 const sample = () => {
   const rows = mergeRows(operatingRows({
     statements: [statement(-12000), statement(8000, { tenancyId: 't2', tenantName: '=SUMME(A1)', unitName: 'OG; links' })],

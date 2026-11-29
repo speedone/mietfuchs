@@ -31,7 +31,7 @@ describe('Ergebnis je Mieter, Ansicht', () => {
 
   test('ein beendetes Mietverhältnis nennt den Grund, ein Abschluss ohne „bisher“ den Vermerk', () => {
     expect(rowView(settledRow({ ended: true }), 'k')).toMatchObject({ notes: ['Mieter ausgezogen, der Brief kündigt keine Anpassung an'] })
-    expect(rowView(announced({ beforeMonthlyCents: null, beforeMissing: true, changeMonthlyCents: null }), 'k')).toMatchObject({ before: '-', change: '-', next: euro(6500), notes: ['bisherige Rate nicht festgehalten'] })
+    expect(rowView(announced({ beforeMonthlyCents: null, beforeMissing: true, changeMonthlyCents: null }), 'k')).toMatchObject({ before: '-', change: '-', next: euro(6500), notes: ['bisherige Vorauszahlung in diesem älteren Abschluss nicht gespeichert'] })
   })
 
   test('getrennte Vorauszahlung: der Teil der Heizung vorher und neu steht an der Zeile', () => {

@@ -61,11 +61,9 @@ export function suggestionWithoutHeating(data: Pick<Settlement, 'suggestionWitho
 
 export { adjustedPrepaymentLabel } from '../../shared/letter.ts'
 
-// Die Heizkostenabrechnungen, deren Heizperiode im gewählten Zeitraum endet: Sie gehören zu diesem
-// Abrechnungsjahr, auch wenn sie ihre eigene Frist haben.
-export function heatingChoices(list: readonly HeatingSettlementInfo[], p: Pick<BillingPeriod, 'from' | 'to'>): HeatingSettlementInfo[] {
-  return list.filter((h) => h.period.to >= p.from && h.period.to <= p.to)
-}
+// Die Heizkostenabrechnungen, deren Heizperiode im gewählten Zeitraum endet: Sie gehören zu diesem Abrechnungsjahr, auch wenn
+// sie ihre eigene Frist haben. Die Regel steht in shared/heatingPeriod.ts, die Übersicht „Ergebnis je Mieter“ nimmt dieselbe.
+export { heatingChoices } from '../../shared/heatingPeriod.ts'
 
 export function settlementPaths(param: string, target: { plantId: string; period: PeriodKey } | null): { load: string; close: string; history: string } {
   const base = target ? `/api/heating-settlement/${target.plantId}/${target.period}` : `/api/settlement/${param}`

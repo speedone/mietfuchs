@@ -282,7 +282,7 @@ test('Übersicht je Mieter: „bisher“ ist die Rate im Monat vor der neuen, of
     })
     const old = await rowOf()
     assert.deepEqual([old.adjustment, old.beforeMonthlyCents, old.beforeMissing, old.newMonthlyCents, old.changeMonthlyCents], ['announced', null, true, 16000, null])
-    assert.match(await (await fetch(`${s.base}/api/settlement-overview?scope=property&period=2025&format=csv`)).text(), /bisherige Vorauszahlung im Abschluss nicht festgehalten/)
+    assert.match(await (await fetch(`${s.base}/api/settlement-overview?scope=property&period=2025&format=csv`)).text(), /bisherige Vorauszahlung in diesem älteren Abschluss nicht gespeichert/)
   } finally {
     s.stop()
   }
@@ -344,14 +344,19 @@ test('Übersicht je Mieter, Fixture 0.19.0+heizung: Betriebskosten- und Heizkost
     assert.ok(heizung.length > 0, 'die Heizkostenabrechnung steht da')
     const first = heizung[0] ?? assert.fail('keine Heizzeile')
     assert.equal(first.prepaymentScope, 'heating')
-    assert.ok(first.plantName !== null && first.periodLabel === '2024/2025')
+    assert.ok(first.plantName !== null)
+    // Dieselbe Zuordnung wie die Seite Abrechnung (Durchsicht von #773): die Heizperiode, die im Zeitraum ENDET.
+    // Im Jahr 2024 endet 2023/2024 (Mai bis April), nicht 2024/2025.
+    assert.equal(first.periodLabel, '2023/2024')
+    assert.deepEqual([...new Set(heizung.map((r) => r.periodLabel))], ['2023/2024'])
     // dasselbe Mietverhältnis hat auch seine Zeile der Betriebskostenabrechnung, direkt davor, mit „ohne Heizung“
     const at = erle.rows.indexOf(first)
     const before = erle.rows.slice(0, at).filter((r) => r.tenancyId === first.tenancyId).at(-1)
     assert.ok(before?.settled && before.kind === 'operating' && before.prepaymentScope === 'withoutHeating', 'Betriebskostenzeile desselben Mieters mit „ohne Heizung“')
     // Summen: Heizkosten gegen die Seite der Heizkostenabrechnung
-    const lists = await s.api<{ plantId: string; period: { key: string; from: string } }[]>(`/api/heating-settlements?property=${erle.propertyId}`)
-    const mine = lists.filter((h) => h.period.from.startsWith('2024-'))
+    const lists = await s.api<{ plantId: string; period: { key: string; from: string; to: string } }[]>(`/api/heating-settlements?property=${erle.propertyId}`)
+    const mine = lists.filter((h) => h.period.to >= '2024-01-01' && h.period.to <= '2024-12-31')
+    assert.deepEqual(mine.map((h) => h.period.key), ['2023-05'])
     let balance = 0
     for (const h of mine) {
       const page = await s.api<Settlement>(`/api/heating-settlement/${h.plantId}/${h.period.key}?property=${erle.propertyId}`)
@@ -362,12 +367,10 @@ test('Übersicht je Mieter, Fixture 0.19.0+heizung: Betriebskosten- und Heizkost
     assert.equal(erle.sums.operating.balanceCents, op.statements.reduce((sum, st) => sum + st.balanceCents, 0))
     assert.equal(erle.sums.total.balanceCents, erle.sums.operating.balanceCents + erle.sums.heating.balanceCents)
     assert.equal(erle.sums.heating.count + erle.sums.operating.count, erle.sums.total.count)
-    // Guthaben und Nachzahlung desselben Mieters stehen beide da
-    const tenants = new Map<string, number[]>()
-    for (const r of erle.rows) if (r.settled) tenants.set(r.tenancyId, [...(tenants.get(r.tenancyId) ?? []), r.balanceCents])
-    assert.ok([...tenants.values()].some((b) => b.some((x) => x > 0) && b.some((x) => x < 0)), `ein Mieter mit Guthaben und Nachzahlung: ${JSON.stringify([...tenants])}`)
+    // Die Heizkostenabrechnung 2023/2024 ist offen (Entwurf, beendet): ihr Ergebnis steht neben dem der Betriebskosten
+    assert.ok(heizung.every((r) => r.state.kind === 'draft' && r.caveat === null), 'beendet und offen: ein Ergebnis, keine laufende Heizperiode')
     const csv = await (await fetch(`${s.base}/api/settlement-overview?scope=all&year=2024&format=csv`)).text()
-    assert.match(csv, /;Heizkosten;2024\/2025;/)
+    assert.match(csv, /;Heizkosten;2023\/2024;/)
     assert.match(csv, /;Betriebskosten;2024;/)
   } finally {
     s.stop()

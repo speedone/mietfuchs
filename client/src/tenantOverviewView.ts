@@ -57,10 +57,12 @@ export function changeText(cents: number | null): string {
 const SCOPE_NOTE = { all: null, withoutHeating: 'ohne Heizung', heating: 'nur Heizung' } as const
 
 function settledView(r: OverviewSettledRow, key: string): RowView {
+  const running = r.caveat === 'running'
   const notes: string[] = []
-  if (r.adjustment === 'noLetter') notes.push('kein Anschreiben, keine Anpassung angekündigt')
+  if (running) { /* kein Ergebnis, keine Anpassung */ } else if (r.adjustment === 'noLetter') notes.push('kein Anschreiben, keine Anpassung angekündigt')
   else if (r.adjustment === 'none') notes.push(r.ended ? 'Mieter ausgezogen, der Brief kündigt keine Anpassung an' : 'Brief kündigt keine Anpassung an')
-  if (r.beforeMissing) notes.push('bisherige Rate nicht festgehalten')
+  if (r.caveat === 'errors') notes.push('Die Heizkostenabrechnung hat noch Fehler, das Ergebnis ist vorläufig')
+  if (r.beforeMissing) notes.push('bisherige Vorauszahlung in diesem älteren Abschluss nicht gespeichert')
   // Bei zwei Staffeln beide Teile: der Teil der Heizung vorher und neu
   if (r.heatingNewCents !== null && r.heatingLabel !== null) {
     notes.push(`davon ${r.heatingLabel} ${r.heatingBeforeCents === null ? '' : `${fmtEuro(r.heatingBeforeCents)} bisher, `}${fmtEuro(r.heatingNewCents)} neu`)
@@ -70,9 +72,11 @@ function settledView(r: OverviewSettledRow, key: string): RowView {
     period: `${fmtDate(r.periodFrom)} – ${fmtDate(r.periodTo)}`,
     periodNote: r.kind === 'heating' ? `Heizperiode ${r.periodLabel}, ${standShort(r.state)}` : null,
     source: r.kind === 'heating' ? `Heizkostenabrechnung${r.plantName ? ` ${r.plantName}` : ''}` : null,
-    costs: fmtEuro(r.costsCents), prepayments: fmtEuro(r.prepaymentCents), prepaymentNote: SCOPE_NOTE[r.prepaymentScope], result: resultText(r.balanceCents),
-    before: r.beforeMonthlyCents === null ? NO_VALUE : fmtEuro(r.beforeMonthlyCents), next: r.newMonthlyCents === null ? NO_VALUE : fmtEuro(r.newMonthlyCents),
-    change: changeText(r.changeMonthlyCents), from: r.fromMonth === null ? NO_VALUE : monthName(r.fromMonth), notes,
+    costs: running ? NO_VALUE : fmtEuro(r.costsCents), prepayments: running ? NO_VALUE : fmtEuro(r.prepaymentCents), prepaymentNote: SCOPE_NOTE[r.prepaymentScope],
+    // Eine laufende Heizperiode hat noch kein Ergebnis
+    result: running ? 'Heizperiode läuft noch' : resultText(r.balanceCents),
+    before: running || r.beforeMonthlyCents === null ? NO_VALUE : fmtEuro(r.beforeMonthlyCents), next: running || r.newMonthlyCents === null ? NO_VALUE : fmtEuro(r.newMonthlyCents),
+    change: running ? NO_VALUE : changeText(r.changeMonthlyCents), from: running || r.fromMonth === null ? NO_VALUE : monthName(r.fromMonth), notes,
   }
 }
 

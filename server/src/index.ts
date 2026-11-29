@@ -41,7 +41,7 @@ import { effectiveLandlord } from '../../shared/landlord.ts'
 import { frozenStepLetters, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type StepInput } from './prepaymentSteps.ts'
 import { blockingErrors } from '../../shared/notices.ts'
 import { sentAtProblem, sentAtProblemText } from '../../shared/sentAt.ts'
-import { plantRules, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
+import { heatingChoices, plantRules, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { extractFromFile, classifyDocType, extractMeterReading, toExtraction, type AskProgressEvent, type AskStats } from './extract.ts'
 import { isEInvoiceDocument, readEInvoice, viewEInvoice, type EInvoiceResult } from './eInvoice/index.ts'
 import { normalizeAmounts } from './invoiceAmounts.ts'
@@ -1936,7 +1936,9 @@ app.get('/api/settlement-overview', async (req, res) => {
         if (computed) operating = operatingRows({ statements: computed.c.statements, letters: computed.letters, notSettled: computed.c.notSettled }, { ...ctx, scope: computed.c.suggestionWithoutHeating ?? (computed.c.separateHeating ?? []).length > 0 ? 'withoutHeating' : 'all' })
       }
       const heating: OverviewSettledRow[] = []
-      for (const h of separateHeatingSettlementsOf({ properties: stock.properties, plants: stock.heatingPlants, closed: closedHeating }, property.id, day).filter((x) => x.period.from.startsWith(`${year}-`))) {
+      // Dieselbe Zuordnung wie die Seite Abrechnung: die Heizperiode, die im Zeitraum des Objekts endet (heatingChoices)
+      const heatingList = heatingChoices(separateHeatingSettlementsOf({ properties: stock.properties, plants: stock.heatingPlants, closed: closedHeating }, property.id, day), period)
+      for (const h of heatingList) {
         const what = `Heizkostenabrechnung „${h.plantName}“ (${h.period.label}) von „${property.name}“`
         const plant = stock.heatingPlants.find((p) => p.id === h.plantId)
         if (!plant) continue
@@ -1952,7 +1954,9 @@ app.get('/api/settlement-overview', async (req, res) => {
             const c = computeHeating(stock, plant, h.period)
             return { c, letters: await openLetters(db, c, { propertyId: property.id, plantId: plant.id, period: h.period.key }, stock) }
           })
-          if (computed) heating.push(...heatingRows({ statements: computed.c.statements, letters: computed.letters }, hCtx))
+          // Eine Heizperiode, die noch läuft, hat kein Ergebnis (wie im Cockpit, das erst beendete führt); eine mit Fehlern ist vorläufig.
+          const caveat = h.period.to >= day ? 'running' as const : blockingErrors(computed?.c.notices ?? []).length > 0 ? 'errors' as const : null
+          if (computed) heating.push(...heatingRows({ statements: computed.c.statements, letters: computed.letters }, { ...hCtx, caveat }))
         }
       }
       parts.push(overviewPart(who, label, state, mergeRows(operating, heating), { problems, deviation }))

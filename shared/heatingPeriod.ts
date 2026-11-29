@@ -49,6 +49,13 @@ export function heatingPeriodsEndingIn(rules: PeriodRules, p: Pick<BillingPeriod
   return periodsBetween(rules, p.from, p.to).filter((h) => h.to >= p.from && h.to <= p.to)
 }
 
+// Die getrennten Heizkostenabrechnungen (Liste `/api/heating-settlements`), die zum Abrechnungszeitraum P gehören: die,
+// deren Heizperiode in P **endet**, auch wenn sie eine eigene Frist hat. **Die eine Regel** für die Seite Abrechnung (Reiter
+// und Satz „Heizkosten …“) und für die Übersicht „Ergebnis je Mieter“ (#773), damit beide dieselben Heizperioden nennen.
+export function heatingChoices<T extends { period: Pick<BillingPeriod, 'to'> }>(list: readonly T[], p: Pick<BillingPeriod, 'from' | 'to'>): T[] {
+  return list.filter((h) => h.period.to >= p.from && h.period.to <= p.to)
+}
+
 // Die laufende Heizperiode, wenn sie erst nach dem Abrechnungszeitraum P endet, in dem heute liegt (#690): Objekt im
 // Kalenderjahr, Heizung Juli bis Juni, heute im November. Sie endet in keinem Zeitraum, den die Auswahl schon anbietet
 // (die endet beim laufenden); ihre Kosten und die monatliche Verbrauchsinformation (§ 6a Abs. 1 HeizkostenV) müssen

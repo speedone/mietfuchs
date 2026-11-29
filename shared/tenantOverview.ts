@@ -30,6 +30,9 @@ export type OverviewSettledRow = {
   periodFrom: string
   periodTo: string
   state: OverviewState
+  // Eine noch offene Heizkostenabrechnung: `running`, die Heizperiode läuft noch (kein Ergebnis, die Zahlen stehen nicht in den
+  // Summen, wie das Cockpit sie erst nach dem Ende führt); `errors`, die Abrechnung hat Fehler (das Ergebnis ist vorläufig).
+  caveat: 'running' | 'errors' | null
   costsCents: number
   prepaymentCents: number
   // Wie in der Abrechnung: positiv ist ein Guthaben, negativ eine Nachzahlung.

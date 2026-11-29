@@ -762,7 +762,7 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   „Ergebnis je Mieter“, je Mietverhältnis das Ergebnis, die Vorauszahlung vor und die nach der Anpassung laut Brief.
   `scope=property` mit `?property=` und `period=`, oder `scope=all` mit `year=` (ohne `?property=`, wie `/api/tax/overview`:
   je Objekt der Zeitraum, der im Jahr beginnt, und je Mietverhältnis jede getrennte Heizkostenabrechnung, deren Heizperiode
-  im Jahr beginnt, als eigene Zeile `kind: 'heating'` unter der Betriebskostenzeile); `format=csv` die Datei (Exportformat,
+  im Zeitraum **endet** (`heatingChoices` in shared/heatingPeriod.ts, dieselbe Funktion wie die Seite Abrechnung), als eigene Zeile `kind: 'heating'` unter der Betriebskostenzeile); `format=csv` die Datei (Exportformat,
   Kopfzeile in der Kompatibilitätszusage, docs/daten-backup.md). **Nichts wird neu gerechnet**: offen kommt es aus
   `settlementOf`/`computeHeating` (gemerkt) und `openLetters`, abgeschlossen aus dem eingefrorenen Stand über **`frozenOverviewOf`**,
   einen eigenen Leser über `openFrozen`, der nur liest, was die Übersicht braucht (Felder in `FrozenExtract`, Eintrag in READERS

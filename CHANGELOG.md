@@ -13,7 +13,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ansehen“) je Mietverhältnis das Ergebnis als Guthaben oder Nachzahlung mit Betrag, Kosten und Vorauszahlungen, die
   bisherige und die neue monatliche Vorauszahlung laut Anschreiben mit Monat und Änderung, bei getrennter
   Heizvorauszahlung beide Teile, für Mieter ohne Abrechnung (Pauschale, Inklusivmiete) den Grund und für jede getrennte
-  Heizkostenabrechnung, deren Heizperiode im Jahr beginnt, eine eigene Zeile mit Ergebnis und Heizvorauszahlung (die Summen
+  Heizkostenabrechnung, deren Heizperiode im Abrechnungszeitraum endet (wie auf der Seite Abrechnung), eine eigene Zeile mit Ergebnis und Heizvorauszahlung (die Summen
   stehen für Betriebskosten, Heizkosten und zusammen). „Bisher“ ist die Vorauszahlung im Monat vor der neuen, also was der
   Mieter zuletzt zahlt; sie friert ab jetzt mit dem Abschluss ein, ein früherer Abschluss nennt sie nicht. Am Ende stehen die
   Summe der Guthaben, die Summe der Nachzahlungen und der Saldo, über mehrere Objekte je Objekt mit Zwischensumme. Die

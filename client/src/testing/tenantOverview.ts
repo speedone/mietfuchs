@@ -4,7 +4,7 @@ import type { OverviewPart, OverviewRow, OverviewSettledRow, OverviewSplitSums, 
 export const DRAFT: OverviewState = { kind: 'draft' }
 
 export const settledRow = (over: Partial<OverviewSettledRow> = {}): OverviewSettledRow => ({
-  settled: true, kind: 'operating', tenancyId: 't1', tenantName: 'Erika Mustermann', unitName: 'EG', plantName: null, periodLabel: '2025',
+  settled: true, kind: 'operating', tenancyId: 't1', tenantName: 'Erika Mustermann', unitName: 'EG', plantName: null, caveat: null, periodLabel: '2025',
   periodFrom: '2025-01-01', periodTo: '2025-12-31', state: DRAFT, costsCents: 60000, prepaymentCents: 48000, balanceCents: -12000, prepaymentScope: 'all',
   adjustment: 'none', ended: false, beforeMonthlyCents: null, beforeMissing: false, newMonthlyCents: null, changeMonthlyCents: null, fromMonth: null,
   heatingBeforeCents: null, heatingNewCents: null, heatingLabel: null, ...over,
