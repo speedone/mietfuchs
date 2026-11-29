@@ -520,6 +520,9 @@ function LexiconView({ state, announce, onTopic, onPick, onTerm, onList, onOpenG
   )
 }
 
+// Kennung einer Zwischenüberschrift der ausführlichen Erklärung (#765) für `aria-labelledby`
+const moreSlug = (heading: string): string => heading.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')
+
 // Ein Begriff im Lexikon: Thema als Kennzeile, Titel (Ziel des Fokus), Erklärung, Beispiel grün und „Brauche ich das?“
 // nebeneinander, Rechtsgrundlage, „Kommt vor in“ (Anleitungen) und verwandte Begriffe desselben Themas.
 function TermDetail({ id, onTerm, onList, onOpenGuide }: { id: TermId; onTerm: (id: TermId) => void; onList: () => void; onOpenGuide: (id: GuideId) => void }) {
@@ -534,6 +537,20 @@ function TermDetail({ id, onTerm, onList, onOpenGuide }: { id: TermId; onTerm: (
         <h2 id={`begriff-${id}`} tabIndex={-1} className="m-0 text-xl">{t.title}</h2>
       </div>
       <p className="m-0 text-l">{t.short}</p>
+      {/* Die ausführliche Erklärung (#765): nur hier, nicht im Popover; ein Absatz je Sinnabschnitt. */}
+      {t.points && (
+        <ul className="m-0 pl-6 flex flex-col gap-1">
+          {t.points.map((point) => <li key={point}>{point}</li>)}
+        </ul>
+      )}
+      {t.more?.map((item) => typeof item === 'string'
+        ? <p key={item} className="m-0">{item}</p>
+        : (
+          <section key={item.heading} aria-labelledby={`begriff-${id}-${moreSlug(item.heading)}`}>
+            <h3 id={`begriff-${id}-${moreSlug(item.heading)}`} className="m-0 mb-1 text-m">{item.heading}</h3>
+            <p className="m-0">{item.text}</p>
+          </section>
+        ))}
       <div className="lexicon-pair">
         <section aria-labelledby={`begriff-${id}-beispiel`} className="bg-green-soft rounded-l px-4 py-3">
           <h3 id={`begriff-${id}-beispiel`} className="m-0 mb-1 text-xs font-bold uppercase tracking-wide text-green">Beispiel</h3>

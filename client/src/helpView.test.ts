@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 import { GLOSSARY, TERM_TOPICS } from '../../shared/glossary.ts'
 import { GUIDES, GUIDE_GROUPS } from '../../shared/guides.ts'
 import { chooseTerm, chooseTopic, excerpt, firstSentence, GUIDE_GROUP_LABELS, guideGroups, guidesWithTerm, highlight, jumpToTerm, lexiconEntries, lexiconFilters, lexiconPane, nextStepWithPage, relatedGuides, relatedTerms, resultCountText, searchHelp, TERM_TOPIC_LABELS, termsOfTopic, topicCounts, type Segment } from './helpView'
-import { letterOf, sortedTerms } from './glossaryView'
+import { letterOf, sortedTerms, type TermEntry } from './glossaryView'
 
 const plain = (s: readonly Segment[]) => s.map((x) => x.text).join('')
 const hits = (s: readonly Segment[]) => s.filter((x) => x.hit).map((x) => x.text)
@@ -68,6 +68,13 @@ describe('Suche über Anleitungen und Begriffe', () => {
     expect(plain(vacancy.excerpt)).toBe(GLOSSARY.vacancy.short)
     expect(r.terms[0]?.id).toBe('vacancy')
     expect(r.guides[0]?.id).toBe('tenantChange')
+  })
+
+  test('ein Wort nur in der ausführlichen Erklärung findet den Begriff und zeigt den Absatz mit der Fundstelle (#765)', () => {
+    const entry: TermEntry = { id: 'mea', topic: 'condo', title: 'Probe', short: 'Kurz und knapp.', more: ['Erster Absatz.', 'Der Zweitwohnungsteuerbescheid kommt nur hier vor.'], example: '1 Euro', needed: 'Nein.' }
+    const r = searchHelp('zweitwohnungsteuerbescheid', [], [entry])
+    expect(r.terms.map((t) => t.id)).toEqual(['mea'])
+    expect(hits(r.terms[0]?.excerpt ?? [])).toEqual(['Zweitwohnungsteuerbescheid'])
   })
 
   test('innerhalb derselben Stufe im Titel der kürzere Titel zuerst; im Text Anleitungen wie in den Daten, Begriffe nach dem Alphabet', () => {

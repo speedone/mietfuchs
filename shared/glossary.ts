@@ -124,13 +124,22 @@ if (!FIRST || !SECOND || !LAST) throw new Error('Stufentabelle unvollständig')
 export const TERM_TOPICS = ['costs', 'tenants', 'period', 'meters', 'heating', 'co2', 'condo', 'tax', 'operation'] as const
 export type TermTopic = (typeof TERM_TOPICS)[number]
 
+// Ein Abschnitt der ausführlichen Erklärung mit kurzer Überschrift (höchstens sechs Wörter, ohne Doppelpunkt)
+export type MoreSection = { heading: string; text: string }
+
 export type Term = {
   // das Thema, unter dem der Begriff in der Hilfe steht
   topic: TermTopic
   title: string
-  // ein Satz
+  // was der Begriff ist und woran man es in Mietfuchs merkt: höchstens 60 Wörter und drei Sätze (#765); das Popover zeigt
+  // nur dies und das Beispiel
   short: string
-  // mit Zahlen gerechnet
+  // die ausführliche Erklärung, ein Absatz je Sinnabschnitt: nur auf der Seite „Hilfe & Begriffe“, nicht im Popover.
+  // Jede neue Regel eines Begriffs gehört hierher, nicht an `short` (Wächter in server/test/glossary.test.ts)
+  more?: readonly (string | MoreSection)[]
+  // kurze Punkte unter dem Satz (höchstens vier, je höchstens 16 Wörter), im Popover und in der Hilfe als Liste gezeigt
+  points?: readonly string[]
+  // mit Zahlen gerechnet, im Popover höchstens 45 Wörter
   example: string
   // Rechtsgrundlage, wo es eine gibt
   norm?: string
@@ -1323,3 +1332,8 @@ export const GLOSSARY = {
 } satisfies Record<string, Term>
 
 export type TermId = keyof typeof GLOSSARY
+
+// Die ganze Erklärung als Text, für Suche und Wächter: `short`, Punkte, Überschriften und Absätze von `more`.
+export function explainedText(t: Pick<Term, 'short' | 'points' | 'more'>): string[] {
+  return [t.short, ...(t.points ?? []), ...(t.more ?? []).flatMap((m) => (typeof m === 'string' ? [m] : [m.heading, m.text]))]
+}
