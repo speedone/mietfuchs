@@ -61,6 +61,6 @@ test('die ausgeblendeten Mieterabrechnungen der Seite Abrechnung stehen nur am B
   // Mutationsproben: ohne @media screen, und zusätzlich im Druck
   expect(hiddenProblems('.card.statement.statement-hidden { display: none; }')).toHaveLength(2)
   expect(hiddenProblems('@media screen { .card.statement.statement-hidden { display: none; } }\n@media print { .statement-hidden { display: none; } }')).toEqual(['.statement-hidden außerhalb von @media screen'])
-  const sources = ['./index.css', './letter.css', './fields.css', './reading-sheet.css', './tw.css'].map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n')
+  const sources = ['./index.css', './letter.css', './fields.css', './reading-sheet.css', './tenant-overview.css', './tw.css'].map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n')
   expect(hiddenProblems(sources)).toEqual([])
 })

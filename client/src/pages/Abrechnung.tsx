@@ -57,6 +57,7 @@ import { calendarPeriod } from '../../../shared/period.ts'
 import { CREDIT_MOVED_OUT_PAGE_TEXT } from '../letterForm'
 import { adjustFromFor, creditTextUnused, mergeLetterTexts, printsLetter, renderLetterText, statementBlocks } from '../../../shared/letter.ts'
 import Card from '../components/Card'
+import TenantOverviewEntry from '../components/TenantOverviewEntry'
 import ControlView from '../components/ControlView'
 import Letter, { PrintPages, StatementHead } from '../components/Letter'
 import LetterDesignDrawer, { designSummary, sendLetterDesign } from '../components/LetterDesignDrawer'
@@ -978,6 +979,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                 </div>
               </div>
             )}
+            {exportMore && <TenantOverviewEntry settings={settings} />}
           </div>
         )}
       </div>
