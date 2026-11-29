@@ -259,8 +259,8 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
       const selfOpen = selfReadings?.state === 'incomplete' ? selfReadings : null
       const selfJump = selfOpen
         ? (selfOpen.target === 'zaehler'
-            ? { tab: 'zaehler' as const, cta: 'Stände erfassen' }
-            : { tab: 'heizkosten' as const, focus: { kind: 'heatingCosts' as const, id: selfOpen.plantId }, cta: 'Heizkosten prüfen' })
+            ? { tab: 'zaehler' as const, cta: selfOpen.cta ?? 'Stände erfassen' }
+            : { tab: 'heizkosten' as const, focus: { kind: 'heatingCosts' as const, id: selfOpen.plantId }, cta: selfOpen.cta ?? 'Heizkosten prüfen' })
         : null
       if (incomplete.length > 0) {
         list.push({ title: 'Zählerstände', level: 'rot', tab: 'zaehler', focus: soleSubject('meter', incomplete.map((m) => m.id)), cta: 'Stände erfassen',

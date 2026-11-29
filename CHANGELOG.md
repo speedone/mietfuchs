@@ -16,10 +16,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Lieferung entfernen: Hängt eine Position an der Lieferung, sagt die Karte „Lieferungen“ jetzt gleich, was zu tun ist,
   mit demselben Satz wie der Server, statt erst zu fragen und zu versprechen, die Positionen würden ohne Abgrenzung
   verteilt ([#757](https://github.com/speedone/mietfuchs/issues/757)).
-- „Dieselbe Rechnung?“ bei „Heizung und Warmwasser“: Wie bei den breiten Kostenarten fragt Mietfuchs erst bei
-  ähnlicher Beschreibung oder demselben Rechnungssteller, dazu bei gleichem Betrag und bei zwei Brennstoff- oder
-  Energierechnungen; Wartung und Reparatur, Ablesedienst und Gerätemiete derselben Heizperiode lösen die Rückfrage und
-  den Hinweis der Abrechnung nicht mehr aus ([#757](https://github.com/speedone/mietfuchs/issues/757)).
+- „Dieselbe Rechnung?“ bei „Heizung und Warmwasser“: Wie bei den breiten Kostenarten fragt Mietfuchs bei ähnlicher
+  Beschreibung oder demselben Rechnungssteller, dazu bei gleichem Betrag und immer, wenn beide Positionen Brennstoff
+  sein können (Teil „Brennstoff“, eine Beschreibung wie Heizöl oder Gas, oder keine erkennbare Art wie „Abschläge“ oder
+  „Rechnung 4711“). Wartung und Reparatur, Ablesedienst und Gerätemiete oder Brennstoff und Wartung derselben
+  Heizperiode lösen mit verschiedenem Rechnungssteller, anderer Beschreibung und anderem Betrag weder die Rückfrage noch
+  den Hinweis der Abrechnung aus; mit demselben Rechnungssteller fragen sie weiter ([#757](https://github.com/speedone/mietfuchs/issues/757)).
 - Cockpit, Zeile „Zählerstände“ bei eigener Heizkostenabrechnung: Fehlen die Geräte (Heizkostenverteiler, Wärmezähler,
   Werte des Ablesedienstes) oder meldet die Abrechnung eine Warnung zu den Ablesungen, steht die Zeile nicht mehr auf
   „vollständig“, sondern nennt dieselben Sätze wie „Was fehlt noch“ auf der Seite Heizkosten und springt dorthin, wo es

@@ -155,7 +155,9 @@ export function calibrationDetail(overdue: Meter[]): string {
 type SelfStatementRef = { plantId: string; from: string; to: string; self?: { ok: boolean; agreedArea?: true; capture?: CaptureMethod; pots?: readonly SelfPotView[] } }
 export type SelfHeatingReadings =
   | { state: 'complete'; detail: string }
-  | { state: 'incomplete'; detail: string; lines: string[]; plantId: string; target: 'zaehler' | 'heizkosten' }
+  // `cta`: die Beschriftung des Knopfs, wo sie von der Vorgabe abweicht (fehlende Geräte: erst anlegen, Durchsicht von
+  // #757, B3).
+  | { state: 'incomplete'; detail: string; lines: string[]; plantId: string; target: 'zaehler' | 'heizkosten'; cta?: string }
 const READING_MISSING = /fehlt ein Stand|Endstand des alten Geräts|zwei verschiedene Stände|weniger als vorher|tragen Sie die Stände ein/
 export function selfHeatingReadings(settlement: { heating?: readonly SelfStatementRef[]; notices?: Notice[] }): SelfHeatingReadings | null {
   const own = (settlement.heating ?? []).filter((h) => h.self && !h.self.agreedArea)
@@ -173,7 +175,7 @@ export function selfHeatingReadings(settlement: { heating?: readonly SelfStateme
   }
   // #757 Punkt 4: Verteilt die Abrechnung, aber ohne Geräte (nur nach Fläche) oder mit einer Warnung zu den Ablesungen,
   // ist die Zeile nicht „vollständig“. Gelesen wird, was „Was fehlt noch“ dazu sagt, keine eigene Regel.
-  const devices = own.flatMap((h) => (h.self?.pots ? missingDevicesLines({ capture: h.self.capture ?? 'heatMeter', pots: [...h.self.pots] }).map((l) => ({ l, h })) : []))
+  const devices = own.flatMap((h) => (h.self?.pots ? missingDevicesLines({ capture: h.self.capture ?? 'heatMeter', pots: [...h.self.pots] }, 'auf der Seite Heizkosten').map((l) => ({ l, h })) : []))
   const readings = (settlement.notices ?? []).filter((n) => {
     const rule = todoRuleOf(n.code)
     return 'step' in rule && rule.step === 'readings' && (n.level === 'warning' || n.level === 'error') && n.subject?.kind === 'heatingCosts' && plantIds.has(n.subject.id)
@@ -183,7 +185,8 @@ export function selfHeatingReadings(settlement: { heating?: readonly SelfStateme
     const lines = [...new Set(devices.length > 0 ? devices.map((d) => d.l) : readings.map((n) => (sentences(n.text)[0] ?? n.text).trim()))]
     const at = devices[0]?.h ?? own.find((h) => readings.some((n) => n.subject?.id === h.plantId)) ?? first
     const service = at.self?.capture === 'serviceValues'
-    return { state: 'incomplete', detail: `${intro} Für die eigene Heizkostenabrechnung fehlt noch:`, lines, plantId: at.plantId, target: service ? 'heizkosten' : 'zaehler' }
+    const cta = devices.length === 0 ? {} : { cta: service ? 'Werte eintragen' : 'Geräte anlegen' }
+    return { state: 'incomplete', detail: `${intro} Für die eigene Heizkostenabrechnung fehlt noch:`, lines, plantId: at.plantId, target: service ? 'heizkosten' : 'zaehler', ...cta }
   }
   const broken = own.find((h) => h.self && !h.self.ok)
   if (broken) {

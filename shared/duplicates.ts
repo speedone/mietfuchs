@@ -90,13 +90,21 @@ function separateUnits(i: DuplicateItem, q: CostQuery): boolean {
 // Hand und aus dem Beleg) und zwei Brennstoff- oder Energierechnungen (Durchsicht von #721, M2: Abschläge gegen
 // Jahresrechnung, brutto gegen netto, die Schätzung aus dem Vorjahr gegen die Rechnung heißen oft verschieden). Brennstoff
 // heißt Teil „Brennstoff“ oder, ohne Teil, eine Beschreibung der Art Brennstoff (`heatingKindOf`).
-// Nicht `LOOSE_CATEGORIES`: Die Liste nennt die Kostenarten ohne diese beiden Verbindungen.
-const fuelLike = (part: CostItem['heatingPart'] | null | undefined, description: string | null | undefined): boolean =>
-  part ? part === 'fuel' : heatingKindOf(description) === 'fuel'
+// Durchsicht von #757 (Muss 1): Auch Brennstoff gegen eine Position unbekannter Art und zwei Positionen unbekannter Art
+// verbinden. Unbekannt heißt: kein Teil und keine Art nach der Beschreibung („Abschläge“, „Rechnung 4711“,
+// „Jahresverbrauchsabrechnung“). Die Belegbuchung fragt ohne Betrag und legt Heizpositionen ohne Teil an, die Art hängt
+// dann am Wortlaut; im Zweifel fragt Mietfuchs lieber einmal zu viel, als Brennstoff doppelt zu verteilen. Still bleibt
+// nur, was erkennbar keine Brennstoffrechnung ist (Wartung, Schornsteinfeger, Messdienst, Betriebsstrom, ein anderer Teil).
+// Nicht `LOOSE_CATEGORIES`: Die Liste nennt die Kostenarten ohne diese Verbindungen.
+const mayBeFuel = (part: CostItem['heatingPart'] | null | undefined, description: string | null | undefined): boolean => {
+  if (part) return part === 'fuel'
+  const kind = heatingKindOf(description)
+  return kind === null || kind === 'fuel'
+}
 function heatingLinked(i: DuplicateItem, q: CostQuery): boolean {
   if (similar(i.description, q.description) || similar(i.vendor, q.vendor)) return true
   if (i.amountCents != null && q.amountCents != null && i.amountCents !== 0 && i.amountCents === q.amountCents) return true
-  return fuelLike(i.heatingPart, i.description) && fuelLike(q.heatingPart, q.description)
+  return mayBeFuel(i.heatingPart, i.description) && mayBeFuel(q.heatingPart, q.description)
 }
 
 // Die schon erfassten Positionen, die dieselbe Rechnung sein könnten: dasselbe Objekt, derselbe

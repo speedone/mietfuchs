@@ -1098,7 +1098,7 @@ function plantRemovalRefusal(result: Exclude<PlantRemoval, { removed: true } | {
       'Heizvorauszahlung. Schalten Sie zuerst die getrennte Heizkostenabrechnung aus. Abgeschlossene Heizkostenabrechnungen bleiben als Archiv; ' +
       'solange es sie gibt, bleibt die Anlage bestehen.'
   }
-  if (result.reason === 'heatingSystem') return heatingSystemRefusal(result.items, result.self)
+  if (result.reason === 'heatingSystem') return heatingSystemRefusal(result.items, result.self, result.name)
   return `An der Heizanlage hängen noch Zähler (${result.meters.map((n) => `„${n}“`).join(', ')}). Ordnen Sie sie auf der Seite ` +
     'Zähler neu zu oder löschen Sie sie; dann lässt sich die Anlage entfernen.'
 }

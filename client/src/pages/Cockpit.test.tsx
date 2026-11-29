@@ -101,3 +101,25 @@ test('eigene Heizkostenabrechnung nach Vereinbarung „nach Wohnfläche“: Able
   const row = await meterRow()
   expect(row.textContent).toMatch(/Keine verbrauchsabhängige Umlage - Ablesungen nicht erforderlich\./)
 })
+
+// Durchsicht von #757 (B1, B3): Ohne Geräte heißt der Knopf, was zuerst zu tun ist, und beim Ablesedienst nennt der Satz
+// die Seite beim Namen (im Cockpit gibt es kein „auf dieser Seite“).
+const NO_DEVICES = { pot: 'heating' as const, costCents: 120000, consumptionPct: 70, byAreaOnly: true, areaM2: 80, consumption: 0, consumptionUnit: 'Einheiten', baseCentsPerM2: 1500, consumptionCentsPerUnit: null, noDevices: true as const }
+test('Durchsicht #757: Heizkostenverteiler gewählt, keins angelegt: rot, Knopf „Geräte anlegen“, Sprung zur Seite Zähler', async () => {
+  const navigate = page({ heating: [heating(self({ capture: 'hca', pots: [NO_DEVICES] }))] })
+  const row = await meterRow()
+  expect(row.classList.contains('rot')).toBe(true)
+  expect(row.textContent).toContain('Heizung: An keiner Wohnung ist ein Heizkostenverteiler angelegt')
+  expect(row.textContent).toContain('Geräte anlegen →')
+  expect(row.textContent).not.toMatch(/vollständig|Stände erfassen/)
+  fireEvent.click(row)
+  expect(navigate).toHaveBeenCalledWith('zaehler', undefined)
+})
+
+test('Durchsicht #757: Ablesedienst ohne Werte: der Satz nennt die Seite Heizkosten, Knopf „Werte eintragen“', async () => {
+  page({ heating: [heating(self({ capture: 'serviceValues', pots: [NO_DEVICES] }))] })
+  const row = await meterRow()
+  expect(row.textContent).toContain('Tragen Sie die Werte auf der Seite Heizkosten unter „Werte des Ablesedienstes“ ein.')
+  expect(row.textContent).not.toMatch(/auf dieser Seite/)
+  expect(row.textContent).toContain('Werte eintragen →')
+})

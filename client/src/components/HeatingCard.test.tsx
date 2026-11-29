@@ -471,6 +471,8 @@ test('#757: Entfernen ohne Sperre: die Rückfrage wie bisher, dann wird gelösch
   fireEvent.click(await screen.findByRole('button', { name: 'Entfernen …' }))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toMatch(/Die Heizpositionen bleiben, wie sie sind, nur ohne Heizanlage\./)
+  // Durchsicht von #757 (B4): Zähler an der Anlage sperrt schon die Auskunft; die Rückfrage nennt sie nicht mehr.
+  expect(dialog.textContent).not.toMatch(/Zähler der Anlage/)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }))
   await waitFor(() => expect(sent.map((x) => x.method)).toEqual(['DELETE']))
 })

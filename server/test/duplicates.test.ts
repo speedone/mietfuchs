@@ -341,3 +341,29 @@ test('#757 Mögliche Doppelung: Wartung und Reparatur ohne Beleg neben dem Brenn
   const nochmal = item({ period: P, category: HEIZUNG, description: 'Wartung Brenner 2026', amountCents: 26000, heatingPart: 'operating', invoiceFile: 'w.pdf' })
   assert.deepEqual(possibleDuplicates([oel, wartung, reparatur, nochmal], calendarContext(2026), []).map((g) => g.map((i) => i.id)), [[wartung.id, nochmal.id]])
 })
+
+// Durchsicht von #757 (Muss 1): Die Belegbuchung fragt ohne Betrag und legt Heizpositionen ohne Teil an; die Art hängt
+// dann am Wortlaut. Brennstoff gegen eine Position unbekannter Art und zwei Positionen unbekannter Art fragen deshalb
+// weiter: lieber einmal zu viel als Brennstoff doppelt verteilt.
+test('Durchsicht #757 Kandidaten: Brennstoff gegen unbekannte Art und unbekannt gegen unbekannt fragen', () => {
+  const P = calendarPeriod(2026)
+  const ask = (vorhanden: Partial<DuplicateItem>, q: Partial<Parameters<typeof sameCostCandidates>[1]>) =>
+    sameCostCandidates([item({ period: P, category: HEIZUNG, ...vorhanden })], { period: P, category: HEIZUNG, ...q }).length > 0
+  // a) Abschläge mit Teil Brennstoff, gefragt ohne Betrag nach der Jahresrechnung der Stadtwerke.
+  assert.equal(ask({ description: 'Abschläge', heatingPart: 'fuel', amountCents: 165000 }, { description: 'Jahresverbrauchsabrechnung', vendor: 'Stadtwerke' }), true)
+  // b) Heizöl aus dem Vorjahr, gefragt ohne Betrag nach der Lieferung.
+  assert.equal(ask({ description: 'Heizöl', amountCents: 200000 }, { description: 'Lieferung HEL 2300 l', vendor: 'Huber' }), true)
+  // c) Öl gegen eine Rechnung ohne erkennbare Art.
+  assert.equal(ask({ description: 'Öl' }, { description: 'Rechnung Nr 4711', vendor: 'Brennstoffe Huber' }), true)
+  // d) mit Betrag: Abschläge gegen Jahresrechnung, beide ohne Teil.
+  assert.equal(ask({ description: 'Abschläge 2026', amountCents: 165000 }, { description: 'Jahresverbrauchsabrechnung', amountCents: 182000 }), true)
+  // e) mit Betrag: brutto gegen netto ohne erkennbare Art.
+  assert.equal(ask({ description: 'Rechnung 4711', amountCents: 119000 }, { description: 'Heizkosten Stadtwerke', amountCents: 100000 }), true)
+})
+
+test('Durchsicht #757 Mögliche Doppelung: Abschläge gegen Jahresrechnung meldet der Hinweis der Berechnung wieder', () => {
+  const P = calendarPeriod(2026)
+  const abschlaege = item({ period: P, category: HEIZUNG, description: 'Abschläge 2026', amountCents: 165000 })
+  const jahr = item({ period: P, category: HEIZUNG, description: 'Jahresverbrauchsabrechnung', amountCents: 182000, invoiceFile: 'j.pdf' })
+  assert.deepEqual(possibleDuplicates([abschlaege, jahr], calendarContext(2026), []).map((g) => g.map((i) => i.id)), [[abschlaege.id, jahr.id]])
+})
