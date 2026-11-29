@@ -30,7 +30,7 @@ import { legalBasisLines, noticesOf, noticeTarget, type NoticeTab } from '../not
 import { CalcNotice, CalcNoticeGroup, NoticeBox, NoticeGroup } from '../components/Notice'
 import { groupNotices, noticePeople } from '../noticeGroups'
 import PrintDrawer, { type PrintScope } from '../components/PrintDrawer'
-import { ADJUSTMENT_NOTE, alreadyAppliesNote, announcedAdjustment, checkList, hintSummary, neighbors, prepaymentBasisNote, resultText, tenantRows } from '../settlementOverview'
+import { ADJUSTMENT_NOTE, alreadyAppliesNote, announcedAdjustment, checkList, checkZones, hintSummary, neighbors, prepaymentBasisNote, resultText, tenantRows } from '../settlementOverview'
 import PageHeader from '../components/PageHeader'
 import EmptyState from '../components/EmptyState'
 import { emptySettlement, startStep } from '../emptyStock'
@@ -804,6 +804,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     return t && onNavigate ? { label: t.label, onClick: () => onNavigate(t.tab, t.focus) } : null
   }
   const deviation = data?.closed ? deviationView(data.deviation) : null
+  const zones = checkZones(checks, !!deviation)
 
   // Die Aktionen unter „Mehr“: Anschreiben und Briefpapier des Objekts, Export.
   const letterMore = !!data && !empty && data.statements.length > 0 && ((!!propertyId && !!templates) || (!!designs && !!propertyId))
@@ -995,10 +996,10 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
         </>
       )}
 
-      {/* Zone 2, „Zu prüfen“: Fehler, Warnungen und Hinweise mit Betrag, Kürzung oder Aufforderung stehen offen wie im
-          Baustein Notice (eingeklappt nur „Mehr dazu“), „Hier beheben →“ ohne Aufklappen; nur stille Hinweise sind in einer
-          Zeile zusammengefasst (Durchsicht M1, K3). Der Wortlaut der Hinweise bleibt unverändert. */}
-      {!preview && data && (checks.errors.length + checks.warnings.length + checks.hints.length + checks.quiet.length > 0 || deviation) && (
+      {/* Zone 2, „Zu prüfen“: Fehler und Warnungen stehen offen wie im Baustein Notice (eingeklappt nur „Mehr dazu“),
+          „Hier beheben →“ ohne Aufklappen (Durchsicht M1, K3). Die Hinweise stehen seit #765 unter der Übersicht
+          (`checkZones`). Der Wortlaut der Hinweise bleibt unverändert. */}
+      {!preview && data && zones.top && (
         <Card id={checksId} tabIndex={-1} title="Zu prüfen" {...jumpAt('checks', 'no-print')}>
           {deviation && (
             // Abgeschlossenes Jahr gegen die heutige Berechnung (#56): erklären, nicht drängen.
@@ -1009,20 +1010,11 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           )}
           <div className="notice-list">
             {/* Gleiche Hinweise mehrerer Mieter stehen in einem Kasten, wörtlich und mit jedem Betrag (noticeGroups.ts). */}
-            {[...groupNotices(checks.errors, people), ...groupNotices(checks.warnings, people), ...groupNotices(checks.hints, people)].map((it, i) => (
+            {[...groupNotices(checks.errors, people), ...groupNotices(checks.warnings, people)].map((it, i) => (
               it.kind === 'group'
                 ? <CalcNoticeGroup key={`g${i}`} item={it} fixOf={fixOf} />
                 : <CalcNotice key={`n${i}`} notice={it.notice} fix={fixOf(it.notice)} />
             ))}
-            {checks.quiet.length > 0 && (
-              <NoticeGroup level="hint" summary={hintSummary(checks.quiet)}>
-                {groupNotices(checks.quiet, people).map((it, i) => (
-                  it.kind === 'group'
-                    ? <CalcNoticeGroup key={`g${i}`} item={it} fixOf={fixOf} />
-                    : <CalcNotice key={`q${i}`} notice={it.notice} fix={fixOf(it.notice)} />
-                ))}
-              </NoticeGroup>
-            )}
           </div>
         </Card>
       )}
@@ -1130,6 +1122,30 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               eigene Karte unter der Tabelle, denn Stand, Warnung und Monat je Mieter wären als Spalte zu eng. */}
           {!preview && data.closed && data.letters && (
             <PrepaymentStepsCard key={`${paths.load}|${data.closed.closedAt}|${data.closed.sentAt ?? ''}`} path={paths.load} propertyId={propertyId ?? null} onSaved={reload} />
+          )}
+
+          {/* #765: die Hinweise der Stufe Hinweis nach dem Ergebnis je Mieter, zugeklappt (Titel, was Betrag, Kürzung oder
+              Aufforderung trägt, „Hier beheben →“; Erklärung und Begriffe hinter „Mehr dazu“). Die stillen stehen wie
+              vorher zusammen in einer Zeile. Gibt es oben nichts, trägt diese Karte das Sprungziel „Zu prüfen“. */}
+          {!preview && zones.bottom && (
+            <Card id={zones.top ? undefined : checksId} tabIndex={zones.top ? undefined : -1} title="Hinweise" {...(zones.top ? { className: 'no-print' } : jumpAt('checks', 'no-print'))}>
+              <div className="notice-list">
+                {groupNotices(checks.hints, people).map((it, i) => (
+                  it.kind === 'group'
+                    ? <CalcNoticeGroup key={`g${i}`} item={it} fixOf={fixOf} compact />
+                    : <CalcNotice key={`n${i}`} notice={it.notice} fix={fixOf(it.notice)} compact />
+                ))}
+                {checks.quiet.length > 0 && (
+                  <NoticeGroup level="hint" summary={hintSummary(checks.quiet)}>
+                    {groupNotices(checks.quiet, people).map((it, i) => (
+                      it.kind === 'group'
+                        ? <CalcNoticeGroup key={`g${i}`} item={it} fixOf={fixOf} compact />
+                        : <CalcNotice key={`q${i}`} notice={it.notice} fix={fixOf(it.notice)} compact />
+                    ))}
+                  </NoticeGroup>
+                )}
+              </div>
+            </Card>
           )}
 
           {/* Die Vorschau eines Mieters über die ganze Breite: Brief und Aufstellung, wie sie gedruckt werden. */}

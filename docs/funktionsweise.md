@@ -86,8 +86,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Bankverbindung, statt die Verrechnung mit der nächsten Mietzahlung anzukündigen. Ein Umzug in eine andere Wohnung
    desselben Objekts (neues Mietverhältnis mit demselben Namen, das am Tag des Briefs läuft) zählt nicht als Auszug.
    Hast du beim Mieter selbst einen eigenen Text zum Guthaben, gilt er auch nach dem Auszug; einen eigenen Text in der
-   Vorlage oder am Objekt nennen das Fenster „Anschreiben“ und „Zu prüfen“, denn er gilt dort nicht. Dazu eine
+   Vorlage oder am Objekt nennen das Fenster „Anschreiben“ und die Hinweise der Seite, denn er gilt dort nicht. Dazu eine
    Erinnerung an die 12-Monats-Abrechnungsfrist (§556 BGB). Über „Drucken / PDF" speichern.
+   Oben auf der Seite steht unter „Zu prüfen“, was die Abrechnung falsch machen würde (Fehler und Warnungen), darunter das
+   Ergebnis je Mieter und danach die Hinweise, zugeklappt mit Titel und „Hier beheben →“.
    Vor dem Versand wird die Abrechnung **abgeschlossen** und damit eingefroren; ändert sich danach
    etwas, zeigt Mietfuchs die Abweichung je Mieter, und frühere Abschlüsse bleiben im Verlauf. Ist sie
    an die Mieter gegangen, hältst du das mit „Als versendet markieren“ und dem Datum des Versands fest;

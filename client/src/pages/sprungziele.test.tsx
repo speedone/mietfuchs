@@ -329,3 +329,13 @@ test('Stammdaten: der Sprung zu den Steuerangaben holt das Feld im Fenster ins B
     if (!had) delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
   }
 })
+
+// #765 Punkt 2: Stehen nur Hinweise da, gibt es „Zu prüfen“ oben nicht; der Sprung landet dann bei den Hinweisen unter
+// der Übersicht (Cockpit „Abrechnung ansehen“).
+test('Abrechnung: nur Hinweise, der Sprung zu „Zu prüfen“ landet bei „Hinweise“', async () => {
+  settlement = { ...SETTLEMENT, warnings: [], notices: [{ code: 'h', level: 'hint', title: 'Leerstand', text: 'Die Wohnung stand leer.' }] }
+  const done = vi.fn()
+  wrap(<Abrechnung settings={null} units={UNITS} tenancies={TENANCIES} reload={async () => {}} focus={{ kind: 'section', section: 'checks' }} onFocusDone={done} />)
+  await expectSectionFocused('Hinweise')
+  expect(screen.queryByRole('heading', { name: 'Zu prüfen' })).toBeNull()
+})

@@ -959,7 +959,7 @@ test('Vorschau: ein Schalter „Rechenweg zeigen“ für die ganze Aufstellung, 
 // Notice; eingeklappt ist nur „Mehr dazu“. Kein einzelner Betrag als Kopf (bei co2.missing war das der Anteil des ersten
 // Mieters). Zusammengefasst werden nur stille Hinweise, „Hier beheben →“ ist bei jedem offenen ohne Aufklappen erreichbar.
 const shown = (el: Element) => !el.closest('details:not([open])') && !el.closest('[hidden]')
-test('Zu prüfen: Fehler und Warnungen offen mit allen Beträgen, Hinweise mit Kürzung offen, stille Hinweise in einer Zeile', async () => {
+test('Zu prüfen: Fehler und Warnungen offen mit allen Beträgen, Hinweise mit Kürzung offen darunter, stille Hinweise in einer Zeile', async () => {
   settlement.notices = [
     { code: 'h1', level: 'hint', title: 'Leerstand', text: 'Ein Hinweis.' },
     { code: 'co2.missing', level: 'warning', title: 'CO₂-Angaben fehlen', text: sample('co2.missing'), subject: { kind: 'tenancy', id: 't1' } },
@@ -974,17 +974,19 @@ test('Zu prüfen: Fehler und Warnungen offen mit allen Beträgen, Hinweise mit K
   // Die Warnung: alle Beträge je Mieter sichtbar, kein Einzelbetrag als Kopf.
   for (const part of [/Mieter A \(A\) 58,86 €/, /Mieter B \(B\) 78,48 €/, /Mieter C2 \(C\) 22,52 €/]) expect(shown(within(card).getByText(part))).toBe(true)
   expect(card.textContent).not.toMatch(/CO₂-Angaben fehlen · /)
-  // Der Hinweis mit Kürzung und Beträgen steht offen.
-  expect(shown(within(card).getByText(/Zora \(Wohnung B\) 15,00 €/))).toBe(true)
+  // #765: Die Hinweise stehen unter der Übersicht in „Hinweise“; der mit Kürzung und Beträgen zeigt sie offen.
+  const hints = screen.getByRole('heading', { name: 'Hinweise' }).closest('section') as HTMLElement
+  expect(within(card).queryByText(/Zora \(Wohnung B\) 15,00 €/)).toBeNull()
+  expect(shown(within(hints).getByText(/Zora \(Wohnung B\) 15,00 €/))).toBe(true)
   // Nur die stillen Hinweise zusammengefasst
-  const group = within(card).getByText('2 Hinweise (Leerstand, Schlüssel geändert)')
+  const group = within(hints).getByText('2 Hinweise (Leerstand, Schlüssel geändert)')
   expect(group.closest('summary')).not.toBeNull()
-  expect(shown(within(card).getByText('Ein Hinweis.'))).toBe(false)
+  expect(shown(within(hints).getByText('Ein Hinweis.'))).toBe(false)
   // „Hier beheben →“ ohne Aufklappen
   const fixes = within(card).getAllByRole('button', { name: 'Hier beheben → Stammdaten' })
   expect(fixes).toHaveLength(2)
   for (const f of fixes) expect(shown(f)).toBe(true)
-  expect(shown(within(card).getByRole('button', { name: 'Heizung einrichten →' }))).toBe(true)
+  expect(shown(within(hints).getByRole('button', { name: 'Heizung einrichten →' }))).toBe(true)
   fireEvent.click(fixes[1] ?? assert.fail('kein Knopf'))
   expect(nav).toHaveBeenCalledWith('stammdaten', { kind: 'tenancy', id: 't1' })
 })
@@ -1201,4 +1203,42 @@ test('Sammelbetrag (#704): die Zeile heißt mit Zusatz, die Kostenart ohne Angab
   const verweis = screen.getByText(/Ihren Anteil an den CO₂-Kosten, die Einstufung des Gebäudes und die Berechnungsgrundlagen weist die beiliegende Heizkostenabrechnung des Messdienstes aus/)
   expect(verweis.closest('.no-print')).toBeNull()
   expect(screen.getByRole('heading', { name: 'CO₂-Kostenaufteilung' })).toBeTruthy()
+})
+
+// #765 Punkt 2: oben die Statuszeile, dann Fehler und Warnungen, dann Kennzahlen und „Abrechnungen je Mieter“, danach die
+// Hinweise. Ein Hinweis zeigt zugeklappt den Titel, was Betrag, Kürzung oder Aufforderung trägt, und „Hier beheben →“;
+// Erklärung, Fundstellen und Begriffe stehen hinter „Mehr dazu“. Die Sammelzeile der stillen Hinweise bleibt.
+test('#765: Fehler und Warnungen oben, die Hinweise zugeklappt unter „Abrechnungen je Mieter“', async () => {
+  settlement.notices = [
+    { code: 'h1', level: 'hint', title: 'Leerstand', text: 'Ein Hinweis.' },
+    { code: 'co2.missing', level: 'warning', title: 'CO₂-Angaben fehlen', text: sample('co2.missing'), subject: { kind: 'tenancy', id: 't1' } },
+    HEAT_ERROR,
+    { code: 'co2.fuel-unknown', level: 'hint', title: 'Brennstoff unbekannt', text: sample('co2.fuel-unknown'), subject: { kind: 'heatingPlant', id: '' }, terms: ['co2Refund'] },
+    { code: 'h2', level: 'hint', title: 'Schlüssel geändert', text: 'Noch ein Hinweis.' },
+  ]
+  showWithNav(vi.fn())
+  const top = (await screen.findByRole('heading', { name: 'Zu prüfen' }, SLOW)).closest('section') as HTMLElement
+  const table = screen.getByRole('heading', { name: 'Abrechnungen je Mieter' }).closest('section') as HTMLElement
+  const hints = screen.getByRole('heading', { name: 'Hinweise' }).closest('section') as HTMLElement
+  const before = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+  expect(before(top, table) && before(table, hints)).toBe(true)
+  // Oben nur Fehler und Warnungen, offen.
+  expect(shown(within(top).getByText('Heizkostenabrechnung unvollständig'))).toBe(true)
+  expect(shown(within(top).getByText(/Mieter A \(A\) 58,86 €/))).toBe(true)
+  expect(within(top).queryByText('Brennstoff unbekannt')).toBeNull()
+  // Unten der Hinweis: Titel, Kürzung mit Beträgen und Knopf offen, die Erklärung und die Begriffe dahinter.
+  expect(shown(within(hints).getByText('Brennstoff unbekannt'))).toBe(true)
+  expect(shown(within(hints).getByText(/Zora \(Wohnung B\) 15,00 €/))).toBe(true)
+  expect(shown(within(hints).getByRole('button', { name: 'Heizung einrichten →' }))).toBe(true)
+  const why = within(hints).getByText(/Mietfuchs weiß nicht, womit das Haus geheizt wird/)
+  expect(shown(why)).toBe(false)
+  expect(shown(within(hints).getByText(/Begriffe:/))).toBe(false)
+  const box = within(hints).getByText('Brennstoff unbekannt').closest('.notice-item') as HTMLElement
+  const more = within(box).getByRole('button', { name: /^Mehr dazu/ })
+  expect(more.getAttribute('aria-expanded')).toBe('false')
+  fireEvent.click(more)
+  expect(more.getAttribute('aria-expanded')).toBe('true')
+  expect(shown(why)).toBe(true)
+  // Die Sammelzeile der stillen Hinweise steht unten, wie bisher.
+  expect(within(hints).getByText('2 Hinweise (Leerstand, Schlüssel geändert)').closest('summary')).not.toBeNull()
 })

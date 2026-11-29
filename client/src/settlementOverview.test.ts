@@ -1,7 +1,7 @@
 // Die Ordnung der Seite Abrechnung: „Zu prüfen“, die Tabelle je Mieter und das Blättern in der Vorschau, ohne DOM.
 import { expect, test } from 'vitest'
 import type { NotSettled, Notice, Statement } from './types'
-import { alreadyAppliesNote, announcedAdjustment, checkList, hintSummary, isQuietHint, neighbors, noticeHeadline, prepaymentBasisNote, resultText, tenantRows } from './settlementOverview'
+import { alreadyAppliesNote, announcedAdjustment, checkList, checkZones, hintSummary, isQuietHint, neighbors, noticeHeadline, prepaymentBasisNote, resultText, tenantRows } from './settlementOverview'
 import { DEFAULT_LETTER_TEXTS, buildLetter, type LetterFacts } from '../../shared/letter.ts'
 import samplesRaw from './testing/noticeSamples.json?raw'
 
@@ -144,4 +144,15 @@ test('#712: Übersicht nennt den zweiten Teil mit Wasser/Abwasser, wenn das Schr
   const split = buildLetter({ texts: DEFAULT_LETTER_TEXTS, facts: { ...letterFacts, heatingBeforeCents: 5000, secondPrepaymentCoversWater: true }, adjustment: { mode: 'suggestion', cents: null }, suggestedCents: 10900, from: '2027-01', split: { suggestedHeatingCents: 6500, currentHeatingCents: 5000 } })
   expect(split.adjustment.coversWater).toBe(true)
   expect(plainText(announcedAdjustment(split, 13200))).toBe('Brief kündigt an: Vorauszahlung 109,00 € ab Januar 2027, davon Heizung, Warmwasser und Wasser/Abwasser 65,00 €')
+})
+
+// #765 Punkt 2: Fehler und Warnungen oben in „Zu prüfen“, die Hinweise unter der Übersicht. Der Sprung „Zu prüfen“ von
+// außen (Cockpit, Heizkosten) landet oben, gibt es dort nichts, bei den Hinweisen.
+test('checkZones: oben Fehler, Warnungen und Abweichung, unten die Hinweise; der Sprung dorthin, wo etwas steht', () => {
+  const n = (level: Notice['level'], text = 'Ein Satz.'): Notice => ({ code: `c.${level}`, level, title: level, text })
+  expect(checkZones(checkList([n('error'), n('hint')]), false)).toEqual({ top: true, bottom: true, jump: 'top' })
+  expect(checkZones(checkList([n('hint'), n('info', 'Kürzung um 3 %.')]), false)).toEqual({ top: false, bottom: true, jump: 'bottom' })
+  expect(checkZones(checkList([n('warning')]), false)).toEqual({ top: true, bottom: false, jump: 'top' })
+  expect(checkZones(checkList([]), true)).toEqual({ top: true, bottom: false, jump: 'top' })
+  expect(checkZones(checkList([]), false)).toEqual({ top: false, bottom: false, jump: null })
 })

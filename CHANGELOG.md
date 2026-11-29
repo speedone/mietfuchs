@@ -41,6 +41,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   einem Klick als Pauschale übernehmen. „Art der Miete“ und „Schließt der Vertrag Mieterhöhungen aus?“ stehen jetzt unter
   „Weitere Angaben“ beim Vertrag, denn nur die Mieterhöhung rechnet damit; „Hier beheben“ im Fenster „Mieterhöhung“
   klappt sie auf. „Art der Stufe“ erscheint erst ab der zweiten Stufe der Kaltmiete.
+- Seite Abrechnung: Unter „Zu prüfen“ stehen nur noch Fehler und Warnungen, danach Kennzahlen und „Abrechnungen je
+  Mieter“; die Hinweise folgen darunter in der Karte „Hinweise“ ([#765](https://github.com/speedone/mietfuchs/issues/765)).
+  Ein Hinweis zeigt dort zugeklappt seinen Titel, was er an Betrag, Kürzung oder Aufforderung trägt, und „Hier
+  beheben →“; Erklärung, Fundstellen und Begriffe stehen hinter „Mehr dazu“. Druck und Anschreiben bleiben, wie sie
+  waren.
 
 ## [0.19.0] – 2026-11-28
 

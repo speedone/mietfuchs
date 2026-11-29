@@ -29,6 +29,15 @@ export function checkList(notices: readonly Notice[]): CheckList {
   }
 }
 
+// Wo die Prüfungen auf der Seite stehen (#765): Fehler, Warnungen und die Abweichung eines abgeschlossenen Jahres oben in
+// „Zu prüfen“, die Hinweise (auch die stillen) unter der Übersicht in „Hinweise“. Ein Sprung „Zu prüfen“ von außen geht
+// nach oben, gibt es dort nichts, zu den Hinweisen.
+export function checkZones(checks: CheckList, deviation: boolean): { top: boolean; bottom: boolean; jump: 'top' | 'bottom' | null } {
+  const top = deviation || checks.errors.length + checks.warnings.length > 0
+  const bottom = checks.hints.length + checks.quiet.length > 0
+  return { top, bottom, jump: top ? 'top' : bottom ? 'bottom' : null }
+}
+
 const HEADLINE_MAX = 120
 
 // Der Kopf einer Zeile: der Titel, ohne ihn (abgeschlossen vor #112) der erste Satz des Textes, gekürzt.

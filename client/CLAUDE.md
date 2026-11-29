@@ -235,7 +235,13 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   im Anschreiben zur Überweisung auffordert („überweisen Sie“ ohne Verneinung im selben Satz) und kein Konto nennt, geprüft
   am Anschreiben, abgeschlossen also eingefroren; bis zum Versand, nicht mit Briefpapier, Wege wie beim Absender; im
   Zweifel kein Hinweis; **nicht im Cockpit**, das kennt das Briefpapier nicht), als
-  Hinweise derselben Gestalt, `pageChecks`. **Gleiche Hinweise mehrerer Mieter stehen
+  Hinweise derselben Gestalt, `pageChecks`. **Seit #765 stehen in „Zu prüfen“ nur Fehler, Warnungen und die Abweichung**;
+  die Hinweise (Stufe Hinweis und Auskunft, auch die stillen in ihrer Sammelzeile) stehen nach Kennzahlen, Tabelle je
+  Mieter und der Karte zu § 560 in der Karte „Hinweise“ (`checkZones` in settlementOverview.ts), **zugeklappt**:
+  `CalcNotice`/`CalcNoticeGroup` mit `compact` zeigen Titel, nur die Sätze mit Betrag, Prozent, Datum, Kürzung oder
+  Aufforderung (`splitHintText` in noticeText.ts, mit dem Satz davor, auf den sie verweisen) und „Hier beheben →“;
+  Erklärung, Fundstellen und Begriffe stehen hinter „Mehr dazu“ (im Druck offen). Gibt es oben nichts, trägt „Hinweise“
+  das Sprungziel `checks`. **Gleiche Hinweise mehrerer Mieter stehen
   in einem Kasten** (`groupNotices` in [noticeGroups.ts](src/noticeGroups.ts), `CalcNoticeGroup`): nur bei gleichem
   Code, Stufe, Titel und Bezug auf ein Mietverhältnis der Abrechnung, wenn der Text nach Abzug von Name, Wohnung und
   Zahlen gleich ist; Sätze, die bei allen wörtlich gleich sind und nichts aus `PROTECTED` tragen, stehen einmal, jeder

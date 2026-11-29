@@ -122,3 +122,30 @@ export function splitNoticeText(text: string, level?: string): { visible: string
     more: all.filter((_, k) => hidden[k]).join('').trim(),
   }
 }
+
+// Das Datum einer Entscheidung vor ihrem Aktenzeichen; `COURT` hält an seinen Punkten an.
+const DECISION_DATE = /\b(?:Urteile?|Beschlüsse|Beschluss)\s+vom\s+\d{1,2}\.\d{1,2}\.\d{4}(?=,?\s+[IVX]+ [A-Z]{1,3} \d+\/\d+)/g
+
+// Der Satz ohne seine Fundstellen (Urteile mit Datum und Aktenzeichen, Drucksachen, Normen), wie `isCitationSentence`.
+function withoutCitations(sentence: string): string {
+  return [COURT, DECISION_DATE, DOCKET, PRINTED, NORM].reduce((rest, re) => rest.replace(re, ' '), sentence)
+}
+
+// Ein Hinweis der Stufe Hinweis unter der Übersicht der Seite Abrechnung (#765): zugeklappt. Sichtbar bleibt nur, was
+// nach der Regel oben nie eingeklappt wird, also ein Satz mit Prozent, Betrag, Datum oder Kürzung (`PROTECTED`) oder
+// einer Aufforderung (`isAction`), dazu der Satz davor, wenn er auf ihn verweist. Alles andere, Erklärung wie Fundstelle,
+// kommt hinter „Mehr dazu“; ohne solchen Satz zeigt der Hinweis zugeklappt nur Titel und Knopf. Verlustfrei wie
+// `splitNoticeText`, die Reihenfolge des Texts bleibt in beiden Teilen.
+export function splitHintText(text: string): { visible: string, more: string } {
+  const all = sentences(text).filter((s) => s.trim() !== '')
+  // Ein Datum, das nur zu einer Fundstelle gehört („Urteil vom 31.05.2006, VIII ZR 159/05“), zählt nicht.
+  const shown = all.map((s) => PROTECTED.test(withoutCitations(s)) || isAction(s))
+  for (let i = all.length - 1; i > 0; i--) {
+    const s = (all[i] ?? '').trim()
+    if (shown[i] && !shown[i - 1] && (REFERS_BACK.test(s) || REFERS_BACK_INSIDE.test(s))) shown[i - 1] = true
+  }
+  return {
+    visible: all.filter((_, k) => shown[k]).join('').trim(),
+    more: all.filter((_, k) => !shown[k]).join('').trim(),
+  }
+}

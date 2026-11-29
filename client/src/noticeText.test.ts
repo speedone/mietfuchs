@@ -2,7 +2,7 @@
 // Fundstellen zu brechen; eingeklappt werden nur Begründungen aus Fundstellen (Durchsicht M1, M2, S1).
 // Die Beispiele sind Texte der Berechnung (calc.ts), wie sie die Tests des Servers erzeugen.
 import { describe, expect, test } from 'vitest'
-import { isAction, isCitationSentence, sentences, splitNoticeText } from './noticeText'
+import { isAction, isCitationSentence, sentences, splitHintText, splitNoticeText } from './noticeText'
 import samplesRaw from './testing/noticeSamples.json?raw'
 
 // Je Code der längste Text aus den Tests des Servers, dazu je Code einer mit eingeklapptem Teil (erzeugt
@@ -143,4 +143,35 @@ test('dieselben Rückverweise am Satzanfang holen die Begründung ebenso hervor'
   for (const word of ['Darum', 'Dadurch', 'Demnach', 'Folglich', 'Insofern', 'Insoweit']) {
     expect(splitNoticeText(`Die Rechnung reicht über zwei Heizperioden. ${ground} ${word} teilt Mietfuchs sie auf.`, 'warning').more, word).toBe('')
   }
+})
+
+// #765 Punkt 2: Ein Hinweis der Stufe Hinweis steht unter der Übersicht zugeklappt. Sichtbar bleibt nach der Regel oben
+// alles, was Betrag, Prozent, Datum, Kürzung oder Aufforderung trägt, mit dem Satz davor, auf den es verweist; der Rest
+// (Erklärung und Fundstellen) steht hinter „Mehr dazu“. Kein Wort fällt weg.
+describe('splitHintText (#765)', () => {
+  test('ein Hinweis ohne Betrag und Aufforderung zeigt zugeklappt nichts vom Text', () => {
+    const text = 'Die Wohnung stand einen Teil des Zeitraums leer. Den Anteil der leeren Zeit trägt der Vermieter (BGH VIII ZR 159/05).'
+    expect(splitHintText(text)).toEqual({ visible: '', more: text })
+  })
+  test('Kürzung mit Beträgen und Aufforderung bleiben sichtbar, Erklärung und Fundstellen kommen dahinter', () => {
+    const { visible, more } = splitHintText(CO2_FUEL_UNKNOWN)
+    expect(visible).toContain('Xaver (Wohnung A) 9,00 €')
+    expect(visible).toContain('Richten Sie unter Stammdaten die Heizung ein')
+    expect(visible).not.toContain('Mietfuchs weiß nicht, womit das Haus geheizt wird.')
+    expect(more).toContain('Mietfuchs weiß nicht, womit das Haus geheizt wird.')
+    expect(`${visible} ${more}`.replace(/\s+/g, ' ').length).toBe(CO2_FUEL_UNKNOWN.replace(/\s+/g, ' ').length)
+  })
+  test('ein Datum, das nur zu einem Urteil gehört, hält die Begründung nicht offen', () => {
+    const { visible, more } = splitHintText(samples.find((x) => x.code === 'basis.vacancy-persons')?.text ?? '')
+    expect(more).toContain('Grundsatz nach BGH, Urteil vom 31.05.2006')
+    expect(visible).not.toContain('31.05.2006')
+    expect(visible).not.toContain('08.01.2013')
+  })
+  test('verlustfrei für jeden echten Text: jeder Satz steht in genau einem Teil', () => {
+    for (const { text } of samples) {
+      const { visible, more } = splitHintText(text)
+      const parts = [...sentences(visible), ...sentences(more)].map((s) => s.trim()).sort()
+      expect(parts).toEqual(sentences(text).map((s) => s.trim()).filter((s) => s !== '').sort())
+    }
+  })
 })
