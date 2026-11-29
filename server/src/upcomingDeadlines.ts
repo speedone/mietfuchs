@@ -39,6 +39,7 @@
 // dass die Liste nicht jede laufende Frist eines Jahres zeigt. Die Checkliste nennt die Frist des gewählten Zeitraums
 // ohnehin mit ihren Tagen.
 import { depositsAfterMoveOut } from '../../shared/deposit.ts'
+import { getsSettlement } from '../../shared/heatingModel.ts'
 import { dayAfter, shiftMonths } from '../../shared/law/register.ts'
 import { objectionDeadline, periodLabel, periodOfKey, periodsBetween, settlementDeadline } from '../../shared/period.ts'
 import type { DepositEntry, FederalState, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, Unit, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
@@ -74,10 +75,8 @@ export type UpcomingInput = {
   rentIncreases: readonly UpcomingRentIncrease[]
 }
 
-// Bekommt das Mietverhältnis eine Abrechnung? Wie in der Aufstellung zum Auszug (db/deposits.ts): ohne Angabe gilt
-// Abrechnung; Pauschale und Inklusivmiete für beides heißt keine, Heizung auch „heizt selbst“.
-const settles = (t: UpcomingTenancy): boolean =>
-  (t.costModel ?? 'settlement') === 'settlement' || (t.heatingModel ?? 'settlement') === 'settlement'
+// Bekommt das Mietverhältnis eine Abrechnung? Die Regel der Berechnung (`getsSettlement`, #756).
+const settles = (t: UpcomingTenancy): boolean => getsSettlement(t)
 
 const addDays = (date: string, days: number): string => {
   let d = date

@@ -99,6 +99,13 @@ test('Abrechnungsfrist: nur Pauschale oder Inklusivmiete braucht keine Abrechnun
   assert.equal(kinds(upcomingDeadlines(input({ tenancies: [] }), '2026-11-20').items, 'settlement').length, 0)
 })
 
+test('Abrechnungsfrist: Pauschale oder Inklusivmiete mit „Mieter heizt selbst“ rechnet ab wie die Berechnung (#756)', () => {
+  for (const costModel of ['flatRate', 'inclusive'] as const) {
+    const self = input({ tenancies: [tenancy({ costModel, heatingModel: 'selfSupply' })] })
+    assert.equal(kinds(upcomingDeadlines(self, '2026-11-20').items, 'settlement').length, 1, costModel)
+  }
+})
+
 test('Abrechnungsfrist: abweichender Zeitraum Mai bis April rechnet mit settlementDeadline', () => {
   const rules: PeriodRules = { startMonth: 5, changes: [] }
   const list = upcomingDeadlines(input({ rules }), '2027-03-01')

@@ -460,6 +460,22 @@ test('Auskunft zur Aufstellung: nichts steht aus, wenn der Mieter keine Abrechnu
   })
 })
 
+// #756: „Mieter heizt selbst“ ist für die Berechnung eine Abrechnung (Wartung und Betriebsstrom bleiben umlegbar), auch
+// zusammen mit Pauschale oder Inklusivmiete für das Kalte; die Aufstellung muss dasselbe sagen.
+test('Auskunft zur Aufstellung: Pauschale oder Inklusivmiete mit „Mieter heizt selbst“ hat eine ausstehende Abrechnung', async () => {
+  await withEnv({ NKA_TEST_TODAY: '2026-01-15' }, async (s) => {
+    const unit = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })
+    const base = { persons: 1, prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 80000 }], start: '2025-01-01', end: '2025-12-31', heatingModel: 'selfSupply', selfSupplyKind: 'perUnit' }
+    const flat = await post<Tenancy>(s, '/api/tenancies', { ...base, unitId: unit.id, tenantName: 'Pauschal', costModel: 'flatRate', flatRates: [{ from: '2025-01', monthlyCents: 15000 }] })
+    const other = await post<Unit>(s, '/api/units', { name: 'OG', areaM2: 60, participates: true })
+    const incl = await post<Tenancy>(s, '/api/tenancies', { ...base, unitId: other.id, tenantName: 'Inklusiv', costModel: 'inclusive' })
+    const info = await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')
+    const of = (id: string) => info.find((i) => i.tenancyId === id)?.pending
+    assert.deepEqual(of(flat.id), ['2025'])
+    assert.deepEqual(of(incl.id), ['2025'])
+  })
+})
+
 // Nachzügler der Kaution: Heizkostenabrechnung je Anlage (Weg d) in der Auskunft zur Aufstellung.
 test('Auskunft zur Aufstellung: getrennte Heizkostenabrechnung je Anlage, abgeschlossen und ausstehend', async () => {
   await withEnv({ NKA_TEST_TODAY: '2026-07-15' }, async (s) => {

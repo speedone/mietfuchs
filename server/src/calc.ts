@@ -99,7 +99,7 @@ import { isInvoicePart, partShare } from '../../shared/splitPart.ts'
 import { HEATING_CATEGORY, heatingByConsumption, heatingFindings, mayAgreeOtherwise, PART_OF_POT, POT_OF_PART } from '../../shared/heating.ts'
 import { dwellingsOf } from '../../shared/rooms.ts'
 import { andList, meterTypeLabel, plural } from '../../shared/wording.ts'
-import { settlesHeating, WATER_CATEGORY } from '../../shared/heatingModel.ts'
+import { allocationModel, getsSettlement, settlesHeating, WATER_CATEGORY } from '../../shared/heatingModel.ts'
 import { smokeDetectorKind, smokeDetectorText } from '../../shared/smokeDetector.ts'
 import type { TermId } from '../../shared/glossary.ts'
 import { allocationOf, comparablePrevious, sameAllocation, sameMeterRest, sameUnits } from '../../shared/allocation.ts'
@@ -3819,12 +3819,6 @@ function contractTenancyIds(item: SnapshotCostItem, list: 'notAgreedTenancyIds' 
 const modelFor = (t: SnapshotTenancy, item: SnapshotCostItem): CostModel =>
   item.category === HEATING_CATEGORY ? allocationModel(t.heatingModel) : t.costModel ?? 'settlement'
 
-// Wie die Heizkosten eines Mietverhältnisses abgerechnet werden (Heizung PR 19, Prüfung M2). Heizt der Mieter
-// selbst (`selfSupply`), trägt er den Brennstoff über seinen eigenen Vertrag; was dem Vermieter dafür laufend
-// entsteht, etwa Wartung oder Betriebsstrom, legt er um wie sonst (§ 556 Abs. 1 BGB, § 2 Nr. 4 a, d BetrKV).
-// Das ist die Abrechnung und weder Pauschale noch Inklusivmiete; jede Stelle, die nach dem Heizmodell fragt,
-// liest es deshalb über diese Funktion.
-export const allocationModel = (m: HeatingModel | undefined): CostModel => (m === 'selfSupply' || m === undefined ? 'settlement' : m)
 
 // Optionen der Abrechnung. `asOf` (JJJJ-MM-TT) ist der Stichtag für den Hinweis auf einen
 // Rückstand im Mietkonto (#133, #334: ab dem Tag nach dem erwarteten Eingang); die Route setzt ihn auf heute. Die Berechnung selbst fragt nie
@@ -10751,7 +10745,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const heatingModel = allocationModel(t.heatingModel)
     if (costModel === 'settlement' && heatingModel === 'settlement') continue
     const st = statements.get(t.id)
-    const neither = costModel !== 'settlement' && heatingModel !== 'settlement'
+    const neither = !getsSettlement(t)
     // Eine leere Abrechnung entfällt nur ohne Vorauszahlung: Eine echte Vorauszahlung für die
     // abgerechnete Art muss abgerechnet werden, auch wenn im Jahr keine Kosten dieser Art anfielen.
     // Eine Vorauszahlung, gegen die nichts abgerechnet wird, ist meist die frühere Eingabe einer

@@ -18,6 +18,7 @@ import { insertEntityIn, isCalendarDay, replaceBoundPaymentIn, rulesForProperty 
 import { bankTransactionLinks, DEPOSIT_ENTRY_KINDS, DEPOSIT_PURPOSES, depositEntries, payments, tenancies, unitNoConnection, units } from './schema.ts'
 import { plantRules, servesUnit, settledSeparately } from '../../../shared/heatingPeriod.ts'
 import { depositProblem } from '../../../shared/deposit.ts'
+import { getsSettlement, settlesHeating } from '../../../shared/heatingModel.ts'
 import { periodLabel, periodsBetween, settlementDeadline } from '../../../shared/period.ts'
 import { germanDate } from '../../../shared/law/register.ts'
 import type { DepositEntry, DepositEntryKind, DepositPurpose, DepositStatementInfo, TaxReport } from '../../../shared/types.ts'
@@ -237,10 +238,11 @@ export async function depositStatements(db: Executor, propertyId: string, today:
   const rows = await db.select({ id: tenancies.id, start: tenancies.start, end: tenancies.end, costModel: tenancies.costModel, heatingModel: tenancies.heatingModel, unitId: units.id, parentUnitId: units.parentUnitId }).from(tenancies)
     .innerJoin(units, eq(tenancies.unitId, units.id)).where(eq(units.propertyId, propertyId))
   return rows.map((t) => {
-    // Bekommt der Mieter gar keine Abrechnung (Pauschale oder Inklusivmiete für Kaltes und Heizung, Heizung auch
-    // „heizt selbst“), steht nichts aus (Abschlussdurchsicht W1). Ohne Angabe gilt Abrechnung, wie in calc.ts.
-    const heatingSettles = (t.heatingModel ?? 'settlement') === 'settlement'
-    const settles = (t.costModel ?? 'settlement') === 'settlement' || heatingSettles
+    // Bekommt der Mieter gar keine Abrechnung (Pauschale oder Inklusivmiete für Kaltes und Heizung), steht nichts aus
+    // (Abschlussdurchsicht W1). Die Regel ist die der Berechnung (`getsSettlement`, #756): „Mieter heizt selbst“ zählt
+    // als Abrechnung. Die getrennte Heizkostenabrechnung je Anlage (unten) gibt es für ihn nicht (`settlesHeating`).
+    const heatingSettles = settlesHeating(t.heatingModel)
+    const settles = getsSettlement(t)
     const to = t.end ?? today
     let last: DepositStatementInfo['last'] = null
     const pending: string[] = []
