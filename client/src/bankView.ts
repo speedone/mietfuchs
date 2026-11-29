@@ -92,6 +92,13 @@ export function noSuggestionText(tx: Pick<BankTransactionView, 'noSuggestion' | 
 export function suggestionText(tx: Pick<BankTransactionView, 'suggestion'>, tenancies: readonly { id: string; label: string }[]): string {
   const s = tx.suggestion
   if (s === null) return ''
+  // Nachprüfung 3: Gelb, weil der Betrag auch zu einem anderen Mietverhältnis mit dieser IBAN gehören kann: das erste mit
+  // Beschriftung, bei mehreren „oder einem weiteren“. Kurz, die Spalte ist am Handy schmal.
+  if (s.doubt) {
+    const first = tenancies.find((t) => t.id === s.doubt?.tenancyIds[0])
+    if (first === undefined) return s.reason
+    return `${s.doubt.reason}. Der Betrag könnte auch zu ${first.label}${s.doubt.tenancyIds.length > 1 ? ' oder einem weiteren' : ''} gehören. Bitte prüfen Sie.`
+  }
   const ids = [...new Set((s.parts ?? []).map((p) => p.tenancyId ?? s.tenancyId))]
   const named = ids.flatMap((id) => tenancies.filter((t) => t.id === id).slice(0, 1).map((t) => t.label))
   if (ids.length < 2 || named.length !== ids.length) return s.reason

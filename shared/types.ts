@@ -3914,6 +3914,10 @@ export type BankSuggestion = {
   light: 'green' | 'yellow'
   reason: string
   parts?: { amountCents: number; target: BankLinkTarget; tenancyId?: string }[]
+  // #769 (Nachprüfung 3): gelb, weil der Betrag auch zu anderen Mietverhältnissen mit dieser IBAN gehören kann. `reason` ist
+  // der Grund ohne diesen Zweifel, `tenancyIds` die anderen in der Reihenfolge der Mietverhältnisse; die Seite nennt das
+  // erste mit seiner Beschriftung. `reason` oben bleibt der vollständige Satz ohne Namen.
+  doubt?: { reason: string; tenancyIds: string[] }
 }
 
 // Warum ein offener Umsatz keinen Vorschlag trägt (#769): der Umsatz nennt keine IBAN, die IBAN steht bei keinem

@@ -1098,8 +1098,9 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   des Buchungsmonats oder unverknüpfte erfasste Zahlung bis 15 Tage), nur bei genau einem. **Grün** nur, wenn innen grün
   (Monatsmiete ohne Monat oder erfasste Zahlung) und ohne `doubt`: Mieter-IBAN (sonst `payer`), und der Betrag kann zu
   keinem anderen Mietverhältnis mit dieser IBAN gehören, auch keinem nicht laufenden (`mayBelongToOther`, sonst `other`:
-  Soll im Vor-, Buchungs-, Folgemonat, zwei- und dreifach und als Summe, Kaution, Rate, offene Nachzahlung, Rückstand;
-  ein laufendes ohne Soll). `other` gilt auch, wenn nur eines läuft (Spec, „Mehrere laufende Mietverhältnisse“, Stufe 1);
+  Soll im Vor-, Buchungs-, Folgemonat, zwei- und dreifach und als Summe, Summe der Solls von mindestens zwei anderen,
+  Kaution und Rate nur eines laufenden oder bis zum Folgemonat beginnenden, offene Nachzahlung, Rückstand; ein laufendes
+  ohne Soll; die anderen stehen in `doubt.tenancyIds`, die Seite nennt das erste). `other` gilt auch, wenn nur eines läuft (Spec, „Mehrere laufende Mietverhältnisse“, Stufe 1);
   sonst gelb. Invariante gegen die wahre Herkunft: invariant-kontoauszug-herkunft.test.ts. **Sammelüberweisung** (Stufe 2, `collectiveSuggestion`): Betrag gleich der
   Summe der Solls genau einer Auswahl von mindestens zwei, alle laufenden Solls bekannt, keines passt einzeln: Teile mit
   eigenem `tenancyId` je Teil, immer gelb, Satz mit Beschriftungen im Client (`suggestionText`). **Gemerkt** (Stufe 3,

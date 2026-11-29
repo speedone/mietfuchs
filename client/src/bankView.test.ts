@@ -255,3 +255,18 @@ describe('Mehrere Mietverhältnisse mit derselben IBAN (#769)', () => {
     expect(suggestionText(tx('x', 85000, green), labels)).toBe('IBAN bekannt, Betrag wie Monatsmiete')
   })
 })
+
+describe('Gelb, weil der Betrag auch zu einem anderen Mietverhältnis gehören kann (#769, Nachprüfung 3)', () => {
+  const labels = [{ id: 't1', label: 'Erika Beispiel, Wohnung' }, { id: 't2', label: 'Erika Beispiel, Stellplatz' }, { id: 't3', label: 'Erika Beispiel, Keller' }]
+  const doubtful = (tenancyIds: string[]): BankSuggestion => ({
+    tenancyId: 't3', target: { type: 'newPayment', kind: 'rent' }, light: 'yellow',
+    reason: 'IBAN bekannt, Betrag wie Monatsmiete. Die IBAN steht auch bei einem anderen Mietverhältnis, und der Betrag könnte zu diesem gehören, etwa als Miete eines anderen Monats, Kaution, Nachzahlung oder Rückstand. Bitte prüfen Sie.',
+    doubt: { reason: 'IBAN bekannt, Betrag wie Monatsmiete', tenancyIds },
+  })
+  test('der Satz nennt das erste andere Mietverhältnis, bei mehreren „oder einem weiteren“', () => {
+    expect(suggestionText(tx('x', 90950, doubtful(['t1'])), labels)).toBe('IBAN bekannt, Betrag wie Monatsmiete. Der Betrag könnte auch zu Erika Beispiel, Wohnung gehören. Bitte prüfen Sie.')
+    expect(suggestionText(tx('x', 90950, doubtful(['t1', 't2'])), labels)).toBe('IBAN bekannt, Betrag wie Monatsmiete. Der Betrag könnte auch zu Erika Beispiel, Wohnung oder einem weiteren gehören. Bitte prüfen Sie.')
+    // Unbekannte Beschriftung: der Satz des Servers.
+    expect(suggestionText(tx('x', 90950, doubtful(['t9'])), labels)).toBe(doubtful(['t9']).reason)
+  })
+})

@@ -59,8 +59,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   es bei der Auswahl von Hand. Ist der Betrag genau die Monatsmiete von einem und keine Miete der anderen, auch nicht im
   Vor- oder Folgemonat, ist der Vorschlag grün wie bei einer eindeutigen IBAN und wird mit „Alle grünen übernehmen“
   gebucht; gelb bleibt er, wenn die IBAN dort nur als gemerkter Zahler steht, das Mietkonto das Soll eines anderen nicht
-  kennt oder der Betrag zu einem anderen Mietverhältnis mit dieser IBAN gehören kann (zwei oder drei Monatsmieten,
-  Kaution oder eine Rate davon, offene Nachzahlung, Rückstand). Behoben ist dabei auch ein grüner Vorschlag, den es schon
+  kennt oder der Betrag zu einem anderen Mietverhältnis mit dieser IBAN gehören kann (zwei oder drei Monatsmieten, die
+  Mieten zweier anderer zusammen, Kaution oder eine Rate davon, offene Nachzahlung, Rückstand); der Grund nennt dann
+  dieses Mietverhältnis. Behoben ist dabei auch ein grüner Vorschlag, den es schon
   vorher gab: Läuft am Buchungstag nur eines der Mietverhältnisse mit der IBAN, beginnt aber bald ein weiteres oder
   endete eben eines mit derselben Miete, ist der Eingang jetzt gelb statt grün. In einer Aufteilung steht jeder Teil in
   einem eigenen Rahmen, und wer einen Vorschlag ändert, sieht dessen Grund nur noch als „Der Vorschlag war: …“. Ist ein Eingang genau die Summe der Monatsmieten dieser Mietverhältnisse (oder von genau zweien aus dreien),

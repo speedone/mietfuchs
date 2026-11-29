@@ -134,7 +134,7 @@ export function tenancyFor(tx: Pick<BankTransaction, 'counterpartyIban' | 'booki
 // warum ein innen grüner Vorschlag trotzdem gelb wird; `payer` (die IBAN steht dort nur als gemerkter Zahler) oder
 // `other` (der Betrag kann zu einem anderen Mietverhältnis mit dieser IBAN gehören, Durchsicht M1, M2, M2b).
 export type TenancyLookup =
-  | { tenancy: MatchTenancy; byAmount: boolean; doubt: 'payer' | 'other' | null }
+  | { tenancy: MatchTenancy; byAmount: boolean; doubt: 'payer' | 'other' | null; others: string[] }
   | { tenancy: null; why: BankNoSuggestion }
 
 type LookupContext = Pick<MatchContext, 'tenancies' | 'payers' | 'payments' | 'linkedPaymentIds' | 'monthlySollCents' | 'depositEntries' | 'openSettlements' | 'rentAccount'>
@@ -151,11 +151,12 @@ export function lookupTenancy(tx: Pick<BankTransaction, 'counterpartyIban' | 'bo
   if (tx.counterpartyIban === null) return { tenancy: null, why: { reason: 'noIban' } }
   const { hits, tenantIban } = ibanHitsOf(tx, ctx)
   if (hits.length === 0) return { tenancy: null, why: { reason: 'unknownIban' } }
-  if (hits.length === 1) return { tenancy: hits[0]!, byAmount: false, doubt: null }
+  if (hits.length === 1) return { tenancy: hits[0]!, byAmount: false, doubt: null, others: [] }
   const running = hits.filter((t) => runsOn(t, tx.bookingDate))
   if (running.length === 1) {
     const only = running[0]!
-    return { tenancy: only, byAmount: false, doubt: mayBelongToOther(tx, ctx, only, hits, running) ? 'other' : null }
+    const others = mayBelongToOther(tx, ctx, only, hits, running)
+    return { tenancy: only, byAmount: false, doubt: others.length > 0 ? 'other' : null, others }
   }
   const ambiguous: TenancyLookup = { tenancy: null, why: { reason: 'ambiguous', tenancyIds: hits.map((t) => t.id) } }
   if (running.length === 0) return ambiguous
@@ -165,8 +166,9 @@ export function lookupTenancy(tx: Pick<BankTransaction, 'counterpartyIban' | 'bo
     || ctx.payments.some((p) => p.tenancyId === t.id && p.amountCents === tx.amountCents && !ctx.linkedPaymentIds.has(p.id) && Math.abs(dayNumber(p.date) - day) <= NEARBY_PAYMENT_DAYS))
   const [only] = fits
   if (fits.length !== 1 || only === undefined) return ambiguous
-  const doubt = !tenantIban ? 'payer' : mayBelongToOther(tx, ctx, only, hits, running) ? 'other' : null
-  return { tenancy: only, byAmount: true, doubt }
+  const others = tenantIban ? mayBelongToOther(tx, ctx, only, hits, running) : []
+  const doubt = !tenantIban ? 'payer' : others.length > 0 ? 'other' : null
+  return { tenancy: only, byAmount: true, doubt, others }
 }
 
 // Kann ein Eingang zu einem anderen Mietverhältnis mit dieser IBAN gehören als `chosen` (Durchsicht #769, M1, M2, M2b)?
@@ -178,27 +180,45 @@ export function lookupTenancy(tx: Pick<BankTransaction, 'counterpartyIban' | 'bo
 //   (laut Buchungen; ohne Buchung nicht, wenn die Stammdaten sie als erhalten führen; dieselbe Regel wie `suggestInner`),
 // - einer offenen Nachzahlung aus einer abgeschlossenen Abrechnung (`openSettlements`) oder dem Rückstand im Mietkonto
 //   (`rentAccount`), soweit sie bekannt sind.
-function mayBelongToOther(tx: Pick<BankTransaction, 'bookingDate' | 'amountCents'>, ctx: LookupContext, chosen: MatchTenancy, hits: readonly MatchTenancy[], running: readonly MatchTenancy[]): boolean {
+function mayBelongToOther(tx: Pick<BankTransaction, 'bookingDate' | 'amountCents'>, ctx: LookupContext, chosen: MatchTenancy, hits: readonly MatchTenancy[], running: readonly MatchTenancy[]): string[] {
   const month = tx.bookingDate.slice(0, 7)
-  const months = [previousMonth(tx.bookingDate), month, nextMonth(tx.bookingDate)]
+  const following = nextMonth(tx.bookingDate)
+  const months = [previousMonth(tx.bookingDate), month, following]
   const amount = tx.amountCents
-  return hits.some((o) => {
-    if (o.id === chosen.id) return false
+  const others = hits.filter((o) => o.id !== chosen.id)
+  const single = others.filter((o) => {
     if (running.some((r) => r.id === o.id) && ctx.monthlySollCents(o.id, month) === null) return true
     const [p, c, n] = months.map((m) => ctx.monthlySollCents(o.id, m))
     const known = [p, c, n].filter((x): x is number => x !== null && x > 0)
     const sums = [p !== null && c !== null ? p + c : null, c !== null && n !== null ? c + n : null, p !== null && c !== null && n !== null ? p + c + n : null]
     if (known.some((x) => x === amount || 2 * x === amount || 3 * x === amount) || sums.includes(amount)) return true
+    // Die Kaution nur eines laufenden oder bald beginnenden (bis zum Folgemonat, wie beim Soll); ein längst beendetes mit
+    // nie gebuchter Kaution hinderte sonst jahrelang (Nachprüfung 2). Nachzahlung und Rückstand zählen auch beendet.
     const entries = ctx.depositEntries.filter((d) => d.tenancyId === o.id)
+    const current = runsOn(o, tx.bookingDate) || (o.start > tx.bookingDate && o.start.slice(0, 7) <= following)
     const moneyDeposit = o.depositCents !== undefined && o.depositCents > 0 && o.depositForm !== 'pledged' && o.depositForm !== 'guarantee'
     const settledInStock = entries.length === 0 && (o.depositStatus === 'erhalten' || o.depositStatus === 'zurückgezahlt')
     const depositOpen = (o.depositCents ?? 0) - depositState({ depositCents: o.depositCents }, entries).receivedCents
-    if (moneyDeposit && !settledInStock && depositOpen > 0
+    if (current && moneyDeposit && !settledInStock && depositOpen > 0
       && (amount === o.depositCents || amount === depositOpen || Math.abs(amount * 3 - (o.depositCents ?? 0)) <= 2)) return true
-    if (ctx.openSettlements?.(o.id).some((s) => s.openCents === amount)) return true
+    if (ctx.openSettlements?.(o.id).some((x) => x.openCents === amount)) return true
     const account = ctx.rentAccount?.(o.id, month)
     return account !== null && account !== undefined && account.arrearsCents > 0 && account.arrearsCents === amount
+  }).map((o) => o.id)
+  // Die Summe der Solls des Buchungsmonats von mindestens zwei anderen (Nachprüfung 1: Wohnung und Stellplatz in einer
+  // Überweisung, gleich der Miete eines dritten); dieselbe Suche und Grenze wie die Sammelüberweisung.
+  const withSoll = others.flatMap((o) => {
+    const cents = ctx.monthlySollCents(o.id, month)
+    return cents !== null && cents > 0 ? [{ id: o.id, cents }] : []
   })
+  const summed = new Set<string>()
+  if (withSoll.length >= 2 && withSoll.length <= COLLECTIVE_MAX_TENANCIES) {
+    for (let mask = 1; mask < 1 << withSoll.length; mask++) {
+      const chosenSet = withSoll.filter((_, i) => (mask & (1 << i)) !== 0)
+      if (chosenSet.length >= 2 && chosenSet.reduce((sum, x) => sum + x.cents, 0) === amount) for (const x of chosenSet) summed.add(x.id)
+    }
+  }
+  return others.map((o) => o.id).filter((id) => single.includes(id) || summed.has(id))
 }
 
 export function suggest(tx: BankTransaction, ctx: MatchContext): Suggestion | null {
@@ -222,7 +242,7 @@ export function suggestWithSettlement(tx: BankTransaction, ctx: MatchContext): {
   // erfasste Zahlung, und nur ohne Zweifel (Stufe 1); sonst gelb, denn „alle grünen übernehmen“ bucht ohne Blick. Kann
   // der Betrag einem anderen Mietverhältnis mit dieser IBAN gehören, sagt der Grund es, auch wenn nur eines läuft.
   const suggestion: Suggestion = found.doubt === 'other' && inner.light === 'green'
-    ? { ...inner, light: 'yellow', reason: `${inner.reason}. ${OTHER_DOUBT}` }
+    ? { ...inner, light: 'yellow', reason: `${inner.reason}. ${OTHER_DOUBT}`, doubt: { reason: inner.reason, tenancyIds: found.others } }
     : !found.byAmount ? inner
     : found.doubt === null && greenByAmount(inner)
       ? { ...inner, reason: `${inner.reason}; die IBAN steht bei mehreren Mietverhältnissen, der Betrag passt nur zu diesem Mietverhältnis` }

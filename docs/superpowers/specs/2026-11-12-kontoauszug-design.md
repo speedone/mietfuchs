@@ -215,17 +215,23 @@ unverändert gelten, samt Reservierung erfasster Zahlungen und offener Abrechnun
   kann zu keinem **anderen Mietverhältnis mit dieser IBAN** gehören, laufend oder nicht (`mayBelongToOther`, sonst
   `doubt: 'other'`). Er kann es, wenn ein anderes laufendes im Buchungsmonat kein bekanntes Soll hat, oder wenn er bei
   einem anderen gleicht: dem Soll im Vor-, Buchungs- oder Folgemonat, dem Zwei- oder Dreifachen davon oder der Summe
-  zweier oder dreier aufeinanderfolgender dieser Monate; der vereinbarten Geldkaution, ihrem offenen Rest oder einem
-  Drittel, solange sie nicht ganz eingegangen ist (laut Buchungen, Regel wie in `suggestInner`); einer offenen
+  zweier oder dreier aufeinanderfolgender dieser Monate; der Summe der Solls des Buchungsmonats einer Auswahl von
+  mindestens zwei anderen (Nachprüfung 1: Wohnung 850 € und Stellplatz 59,50 € in einer Überweisung, ein drittes mit
+  909,50 €; Suche und Grenze wie die Sammelüberweisung); der vereinbarten Geldkaution, ihrem offenen Rest oder einem
+  Drittel, solange sie nicht ganz eingegangen ist (laut Buchungen, Regel wie in `suggestInner`), aber nur bei einem, das
+  am Buchungstag läuft oder bis zum Folgemonat beginnt (Nachprüfung 2: eine nie gebuchte Kaution einer längst beendeten
+  Wohnung hinderte sonst jahrelang); einer offenen
   Nachzahlung aus einer abgeschlossenen Abrechnung (`openSettlements`); dem Rückstand im Mietkonto (`rentAccount`).
   Begründung: „IBAN bekannt und Betrag gleich Monatsmiete“ ist auch bei einer eindeutigen IBAN die ganze Grundlage für
   Grün; hinzu kommt nur, dass von den Mietverhältnissen hinter dieser IBAN genau eines diesen Betrag erwarten lässt.
   Das Soll eines nicht laufenden zählt mit (Durchsicht #769, M1): eines beginnt in zwölf Tagen mit derselben Miete,
   eines endete eben, und die letzte Miete kommt verspätet. **Dieselbe Prüfung gilt, wenn am Buchungstag nur eines
   läuft** und die IBAN auch an einem nicht laufenden steht; vorher war das grün (auch auf main vor #769). Zwei gleiche
-  Solls ergeben keinen Vorschlag (der Betrag passt zu zweien). Gelb heißt bei `other`: „<Grund innen>. Die IBAN steht
-  auch bei einem anderen Mietverhältnis, und der Betrag könnte zu diesem gehören, etwa als Miete eines anderen Monats,
-  Kaution, Nachzahlung oder Rückstand. Bitte prüfen Sie.“, bei `payer` der Satz von #772. Nicht greifbar und deshalb
+  Solls ergeben keinen Vorschlag (der Betrag passt zu zweien). Gelb heißt bei `other`: Der Vorschlag trägt `doubt`
+  (Grund innen und die anderen Mietverhältnisse), die Seite zeigt „<Grund innen>. Der Betrag könnte auch zu <Beschriftung
+  des ersten>[ oder einem weiteren] gehören. Bitte prüfen Sie.“ (Nachprüfung 3); `reason` bleibt der Satz ohne Namen
+  („… Die IBAN steht auch bei einem anderen Mietverhältnis, und der Betrag könnte zu diesem gehören, etwa als Miete eines
+  anderen Monats, Kaution, Nachzahlung oder Rückstand. Bitte prüfen Sie.“). Bei `payer` der Satz von #772. Nicht greifbar und deshalb
   nicht geprüft: eine Nachzahlung ohne abgeschlossene Abrechnung in Mietfuchs, ein Mietkonto mit `uncertain` (eine
   Abrechnung rechnet mehr Vorauszahlungen an, als gezahlt sind) und Forderungen außerhalb von Miete, Kaution und
   Abrechnung. Alles, was innen gelb ist, bleibt gelb. Der grüne Grund nennt im Halbsatz, dass die IBAN bei mehreren

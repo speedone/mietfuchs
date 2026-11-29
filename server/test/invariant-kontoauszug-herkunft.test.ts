@@ -36,9 +36,11 @@ test('Invariante: bei mehreren Mietverhältnissen je IBAN ist grün nie beim fal
   const rnd = random(76904)
   const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
   const pick = <T>(a: readonly T[]): T => a[int(0, a.length - 1)] ?? assert.fail('leere Auswahl')
-  const ROUNDS = 40000
+  const ROUNDS = 60000
   let cases = 0
   let greens = 0
+  let eligible = 0
+  let notGreen = 0
   const sameAsOwnRent = new Map<Origin, number>()
   const wrong: string[] = []
   for (let round = 0; round < ROUNDS; round++) {
@@ -47,7 +49,14 @@ test('Invariante: bei mehreren Mietverhältnissen je IBAN ist grün nie beim fal
       const rise = rnd() < 0.2 ? { from: pick(['2025-03', '2025-04', '2025-05']), cents: pick(POOL) } : null
       const start = rnd() < 0.75 ? '2024-01-01' : `2025-0${int(2, 4)}-${String(int(1, 28)).padStart(2, '0')}`
       const endRaw = rnd() < 0.8 ? null : `2025-0${int(3, 4)}-${String(int(1, 28)).padStart(2, '0')}`
-      return { id: `t${i}`, base, rise, start, end: endRaw !== null && endRaw < start ? null : endRaw, unknown: rnd() < 0.08, deposit: rnd() < 0.5 ? base * 3 : undefined }
+      // Kaution: drei KALTmieten (rund 80 % der Warmmiete, auf volle Euro), offen oder laut Stammdaten erhalten.
+      const cold = Math.round((base * 0.8) / 100) * 100
+      const deposit = rnd() < 0.6 ? cold * 3 : undefined
+      const depositStatus = deposit !== undefined && rnd() < 0.5 ? ('erhalten' as const) : undefined
+      // Umfeld bei JEDEM Mietverhältnis (Nachprüfung): offene Nachzahlung und Rückstand, nicht nur beim wahren.
+      const settlement = rnd() < 0.15 ? int(2000, 60000) : null
+      const arrears = rnd() < 0.15 ? (rnd() < 0.5 ? base * int(1, 2) : int(1000, 90000)) : 0
+      return { id: `t${i}`, base, rise, start, end: endRaw !== null && endRaw < start ? null : endRaw, unknown: rnd() < 0.08, deposit, depositStatus, settlement, arrears }
     })
     const byId = new Map(ts.map((t) => [t.id, t]))
     const full = (t: (typeof ts)[number], m: string): number => (t.rise && m >= t.rise.from ? t.rise.cents : t.base)
@@ -75,17 +84,21 @@ test('Invariante: bei mehreren Mietverhältnissen je IBAN ist grün nie beim fal
       const b = soll(x.id, addMonth(bm, -1))
       amount = a !== null && b !== null ? a + b : null
     }
-    if (origin === 'deposit-third') amount = x.deposit !== undefined ? x.deposit / 3 : null
-    if (origin === 'deposit-full') amount = x.deposit ?? null
-    if (origin === 'settlement' || origin === 'arrears') amount = int(1, 300) * 500
+    if (origin === 'deposit-third') amount = x.deposit !== undefined && x.depositStatus === undefined ? x.deposit / 3 : null
+    if (origin === 'deposit-full') amount = x.deposit !== undefined && x.depositStatus === undefined ? x.deposit : null
+    if (origin === 'settlement') amount = x.settlement
+    if (origin === 'arrears') amount = x.arrears > 0 ? x.arrears : null
     if (amount === null || amount <= 0) continue
     cases++
-    const settlement: OpenSettlement = { key: 'k', tenancyId: x.id, label: 'Abrechnung 2024', periodTo: '2024-12-31', sentAt: '2025-02-01', closedOn: '2025-02-01', dueCents: amount, openCents: amount }
-    const account = (id: string): RentAccount => ({ arrearsCents: origin === 'arrears' && id === x.id ? amount ?? 0 : 0, uncertain: false, month: null })
-    const tenancies: MatchTenancy[] = ts.map((t) => ({ id: t.id, iban: IBAN, start: t.start, end: t.end, ...(t.deposit !== undefined ? { depositCents: t.deposit } : {}) }))
+    const settlementsOf = (id: string): OpenSettlement[] => {
+      const t = byId.get(id)
+      return t?.settlement == null ? [] : [{ key: `k${id}`, tenancyId: id, label: 'Abrechnung 2024', periodTo: '2024-12-31', sentAt: '2025-02-01', closedOn: '2025-02-01', dueCents: t.settlement, openCents: t.settlement }]
+    }
+    const account = (id: string): RentAccount => ({ arrearsCents: byId.get(id)?.arrears ?? 0, uncertain: false, month: null })
+    const tenancies: MatchTenancy[] = ts.map((t) => ({ id: t.id, iban: IBAN, start: t.start, end: t.end, ...(t.deposit !== undefined ? { depositCents: t.deposit } : {}), ...(t.depositStatus ? { depositStatus: t.depositStatus } : {}) }))
     const ctx: MatchContext = {
       tenancies, payers: [], payments: [], linkedPaymentIds: new Set(), depositEntries: [], linkedDepositEntryIds: new Set(), monthlySollCents: soll,
-      openSettlements: (id) => (origin === 'settlement' && id === x.id ? [settlement] : []), rentAccount: (id) => account(id),
+      openSettlements: settlementsOf, rentAccount: account,
     }
     const tx: BankTransaction = {
       id: 'x', accountId: 'a', importId: 'i', bookingDate, valueDate: null, amountCents: amount, counterpartyName: null, counterpartyIban: IBAN,
@@ -93,6 +106,12 @@ test('Invariante: bei mehreren Mietverhältnissen je IBAN ist grün nie beim fal
       batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null,
     }
     const { suggestion } = suggestWithSettlement(tx, ctx)
+    // Wie oft richtiges Grün gelb wird: Miete des Buchungsmonats eines laufenden Mietverhältnisses, die Stufe 1 eindeutig
+    // diesem zuordnet (kein anderes laufendes mit gleichem Soll im Buchungsmonat), also vor der Durchsicht grün war.
+    const plainRent = origin === 'rent-cur' && runsOn(x, bookingDate)
+      && ts.every((t) => t.id === x.id || !runsOn(t, bookingDate) || (soll(t.id, bm) !== null && soll(t.id, bm) !== amount))
+    if (plainRent) eligible++
+    if (plainRent && !(suggestion?.light === 'green' && suggestion.tenancyId === x.id)) notGreen++
     if (suggestion?.light !== 'green') continue
     greens++
     const rightKind = suggestion.target.type === 'newPayment' && suggestion.target.kind === 'rent'
@@ -105,13 +124,21 @@ test('Invariante: bei mehreren Mietverhältnissen je IBAN ist grün nie beim fal
     wrong.push(`${origin} von ${x.id}${runsOn(x, bookingDate) ? '' : ' (läuft nicht)'}: grün bei ${suggestion.tenancyId}, ${JSON.stringify({ bookingDate, amount, ts })}`)
   }
   assert.deepEqual(wrong.slice(0, 5), [], `${wrong.length} falsche grüne Vorschläge`)
-  assert.ok(cases > 25000, `zu wenig Fälle (${cases})`)
+  assert.ok(cases > 30000, `zu wenig Fälle (${cases})`)
   assert.ok(greens > 3000, `zu wenig grüne Fälle (${greens})`)
+  // Kosten der Vorsicht: Anteil der Monatsmieten (Buchungsmonat, laufend, Soll bekannt), die nicht grün beim richtigen
+  // Mietverhältnis stehen (gleiche Solls, Kaution, Nachzahlung oder Rückstand eines anderen in derselben Höhe …). Großzügige
+  // Obergrenze: Eine künftige Verschärfung, die viel richtiges Grün kostet, fällt so auf.
+  const share = notGreen / eligible
+  console.log(`Herkunft: ${cases} Fälle, ${greens} grün, Monatsmieten ${eligible}, davon nicht grün ${notGreen} (${(share * 100).toFixed(1)} %)`)
+  assert.ok(share <= NOT_GREEN_MAX_SHARE, `${(share * 100).toFixed(1)} % der Monatsmieten nicht grün, Obergrenze ${NOT_GREEN_MAX_SHARE * 100} %`)
   // Die benannten Gleichheiten, gezählt; ändert sich eine Zahl, hat sich die Regel geändert (Startwert fest).
   assert.deepEqual(Object.fromEntries([...sameAsOwnRent].sort()), EXPECTED_SAME_AS_OWN_RENT, `Fälle ${cases}, grün ${greens}`)
 })
 
-// Je Herkunft: `deposit-third` ist im Zufallsbestand eine Kaution von genau drei Monatsmieten, deren Rate also der Miete
-// gleicht (eine Rate wird nur vorgeschlagen, wenn der Betrag nicht dem Soll gleicht, suggestInner); `settlement` eine
-// Nachzahlung, die zufällig genau der Monatsmiete gleicht (matchSettlement nimmt sie dann nicht).
-const EXPECTED_SAME_AS_OWN_RENT: Record<string, number> = { 'deposit-third': 767, settlement: 2 }
+// Je Herkunft: `deposit-third` ist eine Rate (drei Kaltmieten, also eine Kaltmiete), die zufällig genau der eigenen
+// Warmmiete des Buchungsmonats gleicht, etwa bei einem anteiligen Monat (eine Rate wird nur vorgeschlagen, wenn der Betrag
+// nicht dem Soll gleicht, suggestInner).
+const EXPECTED_SAME_AS_OWN_RENT: Record<string, number> = { 'deposit-third': 1 }
+// Gemessen am 30.11.2026: 10,8 % (1.103 von 10.254); Obergrenze großzügig darüber.
+const NOT_GREEN_MAX_SHARE = 0.15
