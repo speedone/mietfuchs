@@ -190,7 +190,15 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
 - **Anmeldedialog** ([LoginDialog.tsx](src/components/LoginDialog.tsx)): Läuft die Sitzung während der Arbeit ab,
   erscheint die Anmeldung als Dialog über der Seite, Eingaben und Entwürfe bleiben stehen. Er merkt sich den Fokus beim
   Scheitern und gibt ihn nach Erfolg zurück; die erste Anmeldung nach Fehlversuchen nennt ihre Zahl als Mitteilung.
-  Meldet das Ereignis `setup`, fragt `AccessGate` neu (dann die Einrichtung statt des Dialogs).
+  Meldet das Ereignis `setup`, fragt `AccessGate` neu (dann die Einrichtung statt des Dialogs). **Ende der Sitzung
+  bemerken** (#774, `watchSession` in access.ts): Mit Sitzung im Browser (nicht im Fenster, nicht gekoppelt) fragt
+  `AccessGate` `GET /api/auth`, wenn das Fenster sichtbar wird oder den Fokus bekommt (höchstens alle 5 s) und bei
+  sichtbarem Fenster jede Minute; fehlt die Sitzung, meldet es das Ereignis selbst. Diese Frage verlängert die Sitzung
+  nicht (Server, `statusRead`); eine Frage an andere Routen täte es und hielte jeden offenen Tab angemeldet.
+- **Netz weg** (#774): `appFetch` wirft statt des TypeError des Browsers („Failed to fetch“, „NetworkError …“, „Load
+  failed“) `OfflineError` mit `OFFLINE_TEXT`; ein eigener Abbruch bleibt `AbortError`. `errorText` und `loadErrorText`
+  übersetzen einen rohen Netzfehler, der doch vorbeikommt, in denselben Satz. Zusammen mit dem Wächter gegen rohes
+  `fetch(` erreicht kein englischer Text des Browsers die Oberfläche.
 - **Karte „Anmeldung“** ([AccessCard.tsx](src/components/AccessCard.tsx), Felder in
   [AccessFields.tsx](src/components/AccessFields.tsx), Passphrase in [passphrase.ts](src/passphrase.ts)) in den
   Einstellungen, nur im Netz, mit Passwort oder im Übergang (`showsAccessCard`): „Passwort festlegen“ (mit Code, im

@@ -3,7 +3,7 @@ import type { CostItem, HeatingPlant, Settings, Tenancy, Unit } from './types'
 import type { JumpTarget } from './focus'
 import { ACCESS_TARGET, AI_SETTINGS_TARGET, NEW_UNIT_TARGET, UPDATE_GUIDE_TARGET } from './jumpTargets'
 import { api, errorText } from './api'
-import { AccessContext, announceSignedIn, loadAccess, onAccessDemand, onSignedInAgain, useAccess, type AccessInfo } from './access'
+import { AccessContext, announceDemand, announceSignedIn, loadAccess, watchSession, onAccessDemand, onSignedInAgain, useAccess, type AccessInfo } from './access'
 import { accessView, failedAttemptsText, showsSignOut, showsTransitionHint, takeSetupCode } from './accessView'
 import AccessHint from './components/AccessHint'
 import { EInvoicePage } from './components/EInvoicePage'
@@ -702,6 +702,19 @@ function AccessGate({ children }: { children: ReactNode }) {
     }
     setDialog((d) => d ?? { opener: document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null })
   }), [reload])
+  // Endet die Sitzung, während die App offen ist, erscheint der Dialog von selbst (#774). Nur mit Sitzung im Browser: Das
+  // Fenster und ein gekoppeltes Fenster bleiben über ihren Schlüssel angemeldet.
+  const watching = info !== 'loading' && info !== null && info.required && info.signedIn && !info.window && !info.device
+  useEffect(() => {
+    if (!watching) return
+    return watchSession(() => {
+      void loadAccess().then((now) => {
+        const view = accessView(now)
+        if (view === 'login') announceDemand('login')
+        else if (view === 'setup') announceDemand('setup')
+      })
+    })
+  }, [watching])
   const toast = useToast()
   const signedIn = useCallback(async ({ failedAttempts }: LoginResult) => {
     const again = dialog !== null

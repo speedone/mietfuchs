@@ -13,6 +13,7 @@ import {
   channelOf, expectedProofs, pairingConfirmation, type Channel, type AccessFile, type AccessMode, type AccessState, type AttemptKind, type AuthSetting, type Device, type EnvPassword, type Stage,
 } from './access.ts'
 import type { ProxyTrust } from './trustProxy.ts'
+import { routePath } from './routePath.ts'
 
 export type AccessOptions = {
   dataDir: string
@@ -324,7 +325,9 @@ export function createAccess(options: AccessOptions) {
   }
 
   const tokensOf = (req: Request): string[] => cookieValues(header(req, 'cookie'), cookieName(state.instance))
-  const hasSession = (req: Request): boolean => tokensOf(req).some((token) => sessions.check(token))
+  // Die Frage nach dem Zustand (genau GET/HEAD /api/auth) verlängert keine Sitzung (#774); jede andere Anfrage schon
+  const statusRead = (req: Request): boolean => (req.method === 'GET' || req.method === 'HEAD') && routePath(req.path) === '/api/auth'
+  const hasSession = (req: Request): boolean => tokensOf(req).some((token) => sessions.check(token, { touch: !statusRead(req) }))
   // Das Fenster gilt als angemeldet und als „am Rechner“ (Einrichtung ohne Code): nur im Fenster, nur vom Rechner selbst
   // (127.0.0.1/::1 ohne jede Proxy-Kopfzeile, `fromThisComputer`), zeitkonstant verglichen. Über die Adresse einer
   // Netzwerkkarte ist der Schlüssel wirkungslos; von dort meldet sich ein gekoppeltes Fenster mit Geräteschlüssel über HTTPS an.

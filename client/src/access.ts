@@ -86,7 +86,14 @@ export function onAccessDemand(listener: (demand: AccessDemand) => void): () => 
 // Das ist hingenommen: Sie bekommen mit abgelaufener Sitzung nur ein leeres Bild oder eine Fehlerseite, und der nächste
 // Abruf über api() öffnet den Dialog.
 export async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  const res = await fetch(input, init)
+  let res: Response
+  try {
+    res = await fetch(input, init)
+  } catch (e) {
+    // Ein eigener Abbruch bleibt einer; alles andere ist die Verbindung, und der Browser nennt sie nur englisch (#774)
+    if (init?.signal?.aborted === true || isAbort(e)) throw e
+    throw new OfflineError(e)
+  }
   if (res.status === 401 && typeof res.clone === 'function') {
     const body: unknown = await res.clone().json().catch(() => null)
     const demand = demandOf(res.status, body)
@@ -94,6 +101,25 @@ export async function appFetch(input: RequestInfo | URL, init?: RequestInit): Pr
   }
   return res
 }
+
+// ---------- Netz weg (#774) ----------
+
+// Mietfuchs antwortet nicht (Rechner im Ruhezustand, Container startet neu, Server beendet). `fetch` wirft dann einen
+// TypeError mit dem Text des Browsers: „Failed to fetch“ (Chromium), „NetworkError when attempting to fetch resource.“
+// (Firefox), „Load failed“ (Safari). Er stand roh in der Oberfläche. Übersetzt wird hier, an der einen Stelle, über die
+// jeder Abruf geht; jede Seite zeigt ihn über `errorText` (api.ts). Eingaben bleiben stehen, denn nichts davon leert ein
+// Formular.
+export const OFFLINE_TEXT = 'Mietfuchs ist gerade nicht erreichbar. Prüfen Sie, ob Mietfuchs noch läuft, und versuchen Sie es dann noch einmal.'
+export class OfflineError extends Error {
+  constructor(cause: unknown) {
+    super(OFFLINE_TEXT, { cause })
+    this.name = 'OfflineError'
+  }
+}
+const isAbort = (e: unknown): boolean => e !== null && typeof e === 'object' && (e as { name?: unknown }).name === 'AbortError'
+// Der Text eines Netzfehlers des Browsers, falls einer doch an appFetch vorbei kam (errorText fängt ihn ab)
+export const isRawNetworkError = (e: unknown): boolean =>
+  e instanceof TypeError && /failed to fetch|networkerror|load failed|fetch failed|network request failed/i.test(e.message)
 
 // Der Zustand für diese Anfrage; ohne lesbare Antwort `null` (ältere Fassung, Netz weg): Dann zeigt die App sich wie
 // bisher, und eine verlangte Anmeldung meldet sich über das Ereignis.
@@ -104,6 +130,36 @@ export async function loadAccess(): Promise<AccessInfo | null> {
     return accessInfoOf(await res.json())
   } catch {
     return null
+  }
+}
+
+// ---------- Ende der Sitzung bemerken (#774) ----------
+
+// Die Sitzung endet nach 30 Minuten ohne Anfrage, nach 8 Stunden und mit jedem Neustart des Servers (auch des
+// Containers). Ohne Prüfung bemerkte die Seite es erst beim nächsten Abruf. Gefragt wird `GET /api/auth`, das die Sitzung
+// nicht verlängert (server/src/accessServer.ts, `statusRead`), also nichts künstlich am Leben hält: wenn das Fenster
+// wieder sichtbar wird oder den Fokus bekommt (höchstens alle `minGapMs`) und bei sichtbarem Fenster alle `intervalMs`.
+export const SESSION_CHECK_MS = 60_000
+export function watchSession(check: () => void, { intervalMs = SESSION_CHECK_MS, minGapMs = 5_000, now = Date.now }: { intervalMs?: number, minGapMs?: number, now?: () => number } = {}): () => void {
+  let last = -Infinity
+  const visible = (): boolean => document.visibilityState !== 'hidden'
+  const soon = (): void => {
+    if (!visible() || now() - last < minGapMs) return
+    last = now()
+    check()
+  }
+  const tick = (): void => {
+    if (!visible()) return
+    last = now()
+    check()
+  }
+  window.addEventListener('focus', soon)
+  document.addEventListener('visibilitychange', soon)
+  const timer = setInterval(tick, intervalMs)
+  return () => {
+    window.removeEventListener('focus', soon)
+    document.removeEventListener('visibilitychange', soon)
+    clearInterval(timer)
   }
 }
 

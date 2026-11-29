@@ -263,7 +263,9 @@ Vertrauenszone (andere Dienste auf anderem Port bekommen das Cookie).
   Route, die das bisherige Passwort prüft. Protokoll mit Adresse (die ersten fünf, dann jede Zweierpotenz); die erste
   Anmeldung danach nennt die Zahl (`failedAttempts`, auch fehlgeschlagene Kopplungen).
 - **Sitzungen** (`createSessions`): 32 Zufallsbytes, im Speicher nur als SHA-256, höchstens 50, 30 min ohne Anfrage,
-  höchstens 8 h, ein Neustart meldet alle ab, neue Kennung bei jeder Anmeldung. Cookie `mietfuchs_<instance>` mit
+  höchstens 8 h, ein Neustart meldet alle ab, neue Kennung bei jeder Anmeldung. **`GET`/`HEAD /api/auth` verlängert sie
+  nicht** (`statusRead`, `check(token, { touch: false })`, #774): Die Oberfläche fragt dort von selbst, ob die Sitzung noch
+  gilt; jede andere Anfrage mit Sitzung verlängert sie. Cookie `mietfuchs_<instance>` mit
   `HttpOnly; SameSite=Strict; Path=/`, ohne Domain und Max-Age, `Secure` nur hinter HTTPS (`viaHttps`:
   `X-Forwarded-Proto`, `Forwarded: proto=https`, `Origin` mit `https:` oder die eigene Verbindung, `req.socket.encrypted`). Bei mehreren Cookies gleichen Namens zählt
   jeder Wert (`cookieValues`). Passwort ändern, ausschalten und „Auf allen Geräten abmelden“ verlangen das bisherige

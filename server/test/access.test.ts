@@ -724,6 +724,59 @@ test('Geräte: „zuletzt gesehen“ steht sofort in der Liste, in zugang.json h
   }
 })
 
+// #774: Die Oberfläche fragt den Zustand, wenn das Fenster wieder sichtbar wird, und in Abständen, damit nach dem Ende
+// der Sitzung die Anmeldung von selbst erscheint. Diese Frage darf die Sitzung nicht verlängern, sonst endete sie bei
+// offenem Tab nie: 30 Minuten ohne Anfrage heißt ohne Anfrage an die Daten.
+test('Sitzung: GET /api/auth nennt den Zustand, verlängert die Sitzung aber nicht', async () => {
+  const dir = freshDir()
+  let clock = Date.parse('2026-11-29T10:00:00.000Z')
+  writeAccessFile(dir, { version: 1, mode: 'password', instance: 'abcdef', hash: await hashPassword('ein langes Testpasswort', { logN: 10 }), changedAt: '2026-11-29T09:00:00.000Z' })
+  const access = createAccess({ dataDir: dir, host: '0.0.0.0', setting: 'auto', allowedHosts: undefined, runtime: 'docker', now: () => clock, log: () => {}, logError: () => {} })
+  access.start({ hasStock: true })
+  const app = express()
+  app.use(access.middleware)
+  access.install(app)
+  app.get('/api/probe', (_req, res) => { res.json({ ok: true }) })
+  const server = http.createServer(app)
+  await listening(server, '127.0.0.1')
+  const base = `http://127.0.0.1:${portOf(server)}`
+  try {
+    const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: 'ein langes Testpasswort' }) })
+    assert.equal(login.status, 200, await login.text())
+    const cookie = (login.headers.get('set-cookie') ?? assert.fail('kein Cookie')).split(';')[0] ?? ''
+    const status = async (): Promise<boolean> => {
+      const res = await fetch(`${base}/api/auth`, { headers: { cookie } })
+      assert.equal(res.status, 200)
+      return ((await res.json()) as { signedIn: boolean }).signedIn
+    }
+    clock += 20 * 60_000
+    assert.equal(await status(), true, 'nach 20 Minuten noch angemeldet')
+    clock += 15 * 60_000
+    assert.equal(await status(), false, 'die Frage nach 20 Minuten hat die Sitzung nicht verlängert')
+    const probe = await fetch(`${base}/api/probe`, { headers: { cookie } })
+    assert.equal(probe.status, 401)
+    assert.deepEqual(await probe.json(), { error: 'Bitte melden Sie sich an.', login: true })
+  } finally {
+    server.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Sitzung: jede andere Anfrage verlängert sie weiter', async () => {
+  let now = 0
+  const sessions = createSessions({ now: () => now })
+  const a = sessions.create()
+  now += 20 * 60_000
+  assert.equal(sessions.check(a, { touch: false }), true)
+  now += 15 * 60_000
+  assert.equal(sessions.check(a, { touch: false }), false, 'ohne Verlängerung nach 35 Minuten zu Ende')
+  const b = sessions.create()
+  now += 20 * 60_000
+  assert.equal(sessions.check(b), true)
+  now += 15 * 60_000
+  assert.equal(sessions.check(b), true, 'mit Verlängerung nach 20 Minuten läuft sie weiter')
+})
+
 // ---------- Kanal einer Anfrage (#528, Kopplung über einen Proxy) ----------
 // Tabelle in docs/superpowers/specs/2026-11-09-kopplung-proxy-design.md, Abschnitt 3: Proxy-Kopfzeilen zählen nur von
 // einem Peer aus NKA_TRUST_PROXY, und nur ein einziges `X-Forwarded-Proto: https` macht daraus den Kanal `proxy`.

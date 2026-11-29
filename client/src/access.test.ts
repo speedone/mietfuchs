@@ -3,7 +3,7 @@
 // weiter seinen Fehler, und kein Abruf der Oberfläche geht an `appFetch` vorbei.
 import { afterEach, expect, test, vi } from 'vitest'
 import { accessInfoOf, appFetch, demandOf, onAccessDemand, type AccessDemand } from './access'
-import { api, ApiError } from './api'
+import { api, ApiError, errorText, loadErrorText } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -42,6 +42,37 @@ test('401 mit setup meldet die Einrichtung; andere Antworten melden nichts', asy
   await appFetch('/api/units')
   off()
   expect(seen).toEqual(['setup'])
+})
+
+// #774: Ist Mietfuchs nicht erreichbar (Rechner im Ruhezustand, Container startet neu), wirft `fetch` einen TypeError mit
+// dem Text des Browsers („Failed to fetch“, „NetworkError when attempting to fetch resource.“, „Load failed“). Er stand
+// roh in der Oberfläche; übersetzt wird an der einen Stelle, über die jeder Abruf geht.
+const RAW_NETWORK = ['Failed to fetch', 'NetworkError when attempting to fetch resource.', 'Load failed']
+test('Netz weg: api() und appFetch werfen den deutschen Satz, nie den Text des Browsers', async () => {
+  for (const raw of RAW_NETWORK) {
+    vi.stubGlobal('fetch', async () => { throw new TypeError(raw) })
+    const viaApi = await api('/api/units').catch((e: unknown) => e)
+    const viaFetch = await appFetch('/api/units').catch((e: unknown) => e)
+    for (const err of [viaApi, viaFetch]) {
+      expect(err).toBeInstanceOf(Error)
+      expect(err).not.toBeInstanceOf(ApiError)
+      expect(errorText(err)).toBe('Mietfuchs ist gerade nicht erreichbar. Prüfen Sie, ob Mietfuchs noch läuft, und versuchen Sie es dann noch einmal.')
+      expect(loadErrorText(err, 'Seite')).toBe(errorText(err))
+    }
+  }
+})
+
+test('ein eigener Abbruch bleibt ein Abbruch', async () => {
+  const abort = new AbortController()
+  abort.abort()
+  vi.stubGlobal('fetch', async () => { throw new DOMException('The user aborted a request.', 'AbortError') })
+  const err = await api('/api/units', { signal: abort.signal }).catch((e: unknown) => e)
+  expect((err as { name?: string }).name).toBe('AbortError')
+})
+
+test('errorText übersetzt auch einen rohen Netzfehler, der an appFetch vorbei kam', () => {
+  for (const raw of RAW_NETWORK) expect(errorText(new TypeError(raw))).not.toContain(raw)
+  expect(errorText(new Error('Die Wohnung gibt es nicht mehr.'))).toBe('Die Wohnung gibt es nicht mehr.')
 })
 
 test('der Zustand wird nur aus einer passenden Antwort gelesen', () => {

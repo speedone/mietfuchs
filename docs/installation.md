@@ -210,7 +210,8 @@ Die Adresse ist eine andere als bei der bisherigen Programmdatei und der Store-F
 
 Das Handy meldet sich mit dem Passwort an, das Fenster am PC selbst braucht keines. Die Anmeldung
 endet nach 30 Minuten ohne Aktivität, spätestens nach 8 Stunden; ein Neustart von Mietfuchs meldet
-alle Geräte ab. Ändern, abschalten oder auf allen Geräten abmelden geht unter *Einstellungen →
+alle Geräte ab; die offene Seite fragt dann von selbst nach dem Passwort, und was du eingegeben hast,
+bleibt stehen. Ändern, abschalten oder auf allen Geräten abmelden geht unter *Einstellungen →
 Anmeldung*. Lässt du das Passwort weg („Ohne Passwort weiter“), kann jeder in deinem Heimnetz deine
 Daten öffnen und ändern. Auch mit Passwort lässt sich über `http://` im Heimnetz mitlesen, das
 Passwort eingeschlossen: Erlaube den Zugriff nur in einem Netz, dem du vertraust. Hattest du den

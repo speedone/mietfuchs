@@ -131,6 +131,69 @@ test('401 beim Laden einer Seite: kein „Server nicht erreichbar“, nach der A
   expect(document.body.textContent).not.toContain('Server nicht erreichbar')
 })
 
+// #774: Endet die Sitzung, während die App offen ist (30 Minuten ohne Anfrage, Neustart des Containers), erscheint die
+// Anmeldung von selbst, wenn das Fenster wieder sichtbar wird oder den Fokus bekommt, und sonst nach spätestens einer
+// Minute, nicht erst beim nächsten Klick.
+test('Sitzung abgelaufen: Fokus oder Sichtbarkeit zeigen den Dialog von selbst, Eingaben bleiben', async () => {
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: /Einstellungen/ }))
+  const name = await screen.findByLabelText('Name des Vermieters')
+  fireEvent.change(name, { target: { value: 'Martina Muster' } })
+  auth = info({ signedIn: false })
+  window.dispatchEvent(new Event('focus'))
+  expect(await screen.findByRole('dialog', { name: 'Bitte melden Sie sich wieder an' })).toBeTruthy()
+  expect((screen.getByLabelText('Name des Vermieters') as HTMLInputElement).value).toBe('Martina Muster')
+})
+
+test('Sitzung abgelaufen: das Fenster wird wieder sichtbar, der Dialog erscheint', async () => {
+  render(<App />)
+  await screen.findByRole('navigation', { name: 'Hauptnavigation' })
+  auth = info({ signedIn: false })
+  document.dispatchEvent(new Event('visibilitychange'))
+  expect(await screen.findByRole('dialog', { name: 'Bitte melden Sie sich wieder an' })).toBeTruthy()
+})
+
+test('Sitzung abgelaufen bei offenem, sichtbarem Fenster: nach spätestens einer Minute der Dialog', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  try {
+    render(<App />)
+    await screen.findByRole('navigation', { name: 'Hauptnavigation' })
+    auth = info({ signedIn: false })
+    const before = calls.filter((c) => c.path === '/api/auth').length
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await screen.findByRole('dialog', { name: 'Bitte melden Sie sich wieder an' })).toBeTruthy()
+    expect(calls.filter((c) => c.path === '/api/auth').length).toBeGreaterThan(before)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('angemeldet fragt die Prüfung nur den Zustand und sonst nichts', async () => {
+  render(<App />)
+  await screen.findByRole('navigation', { name: 'Hauptnavigation' })
+  await waitFor(() => expect(calls.length).toBeGreaterThan(0))
+  await new Promise((r) => setTimeout(r, 50))
+  const before = calls.length
+  window.dispatchEvent(new Event('focus'))
+  await waitFor(() => expect(calls.length).toBe(before + 1))
+  expect(calls.at(-1)).toEqual({ path: '/api/auth', method: 'GET' })
+  expect(screen.queryByRole('dialog', { name: 'Bitte melden Sie sich wieder an' })).toBeNull()
+})
+
+test('Netz weg beim Speichern: der deutsche Satz, nie „Failed to fetch“; die Eingabe bleibt', async () => {
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: /Einstellungen/ }))
+  const name = await screen.findByLabelText('Name des Vermieters')
+  fireEvent.change(name, { target: { value: 'Martina Muster' } })
+  settingsAnswer = () => { throw new TypeError('Failed to fetch') }
+  const save = screen.getAllByRole('button', { name: 'Speichern' })[0]
+  if (!save) return expect.fail('kein Knopf „Speichern“')
+  fireEvent.click(save)
+  await waitFor(() => expect(document.body.textContent).toContain('Mietfuchs ist gerade nicht erreichbar.'))
+  expect(document.body.textContent).not.toContain('Failed to fetch')
+  expect((screen.getByLabelText('Name des Vermieters') as HTMLInputElement).value).toBe('Martina Muster')
+})
+
 test('„Abmelden“ heißt für Vorleser genau so, das Zeichen davor ist ausgeblendet', async () => {
   render(<App />)
   expect(await screen.findByRole('button', { name: 'Abmelden' })).toBeTruthy()

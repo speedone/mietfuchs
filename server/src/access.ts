@@ -387,8 +387,9 @@ export function createSessions({ now = Date.now, idleMs = IDLE_MS, maxMs = MAX_M
       sessions.set(keyOf(token), { createdAt: at, lastUsed: at })
       return token
     },
-    // Gültig, dann gilt sie ab jetzt wieder 30 Minuten
-    check(token: string): boolean {
+    // Gültig, dann gilt sie ab jetzt wieder 30 Minuten. Mit `touch: false` nur nachsehen (die Frage nach dem Zustand,
+    // GET /api/auth, #774): Sie kommt von selbst, wenn das Fenster sichtbar wird, und hielte sonst jede Sitzung am Leben.
+    check(token: string, { touch = true }: { touch?: boolean } = {}): boolean {
       if (!token || token.length > 100) return false
       const key = keyOf(token)
       const s = sessions.get(key)
@@ -398,7 +399,7 @@ export function createSessions({ now = Date.now, idleMs = IDLE_MS, maxMs = MAX_M
         sessions.delete(key)
         return false
       }
-      s.lastUsed = at
+      if (touch) s.lastUsed = at
       return true
     },
     revoke(token: string): void {
