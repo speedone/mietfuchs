@@ -165,8 +165,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    die Steuerübersicht: wie viel des Eingangs als Miete und wie viel als Umlagen zählt, und eine Zahlung Ende Dezember
    für den Januar kann im folgenden Jahr zählen. Ist sonst nichts offen, ändert der Monat nichts, und die Zeile bleibt
    grün. Steht dieselbe IBAN bei mehreren laufenden Mietverhältnissen (Wohnung und Stellplatz), entscheidet der
-   Betrag: genau die Miete von einem und keine der anderen, auch nicht im Vor- oder Folgemonat, ist grün wie bei einer
-   eindeutigen IBAN; genau die Summe der Mieten wird gelb als Aufteilung vorgeschlagen; ein Betrag, den du bisher immer
+   Betrag: genau die Miete von einem ist grün wie bei einer eindeutigen IBAN, aber nur, wenn er zu keinem anderen
+   Mietverhältnis mit dieser IBAN gehören kann (auch nicht als Miete eines anderen Monats, Kaution, Nachzahlung oder
+   Rückstand, auch bei einem, das erst beginnt oder eben endete); genau die Summe der Mieten wird gelb als Aufteilung vorgeschlagen; ein Betrag, den du bisher immer
    demselben Mietverhältnis als Miete zugeordnet hast, gelb diesem. Ein Umsatz lässt sich auf mehrere Mietverhältnisse
    aufteilen, beiseitelegen oder wieder lösen. Je Konto steht, ob es lückenlos eingelesen ist; über die
    Einnahmen sagt das nichts. Das Cockpit nennt Umsätze, die noch nicht zugeordnet sind. Kontoauszüge

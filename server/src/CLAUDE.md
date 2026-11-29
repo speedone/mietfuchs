@@ -1096,9 +1096,11 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
 - **Zuordnen** (`bank/match.ts`, `bank/linkPlan.ts`): Vorschlag nur über die IBAN; `lookupTenancy` liefert Treffer oder
   Grund (#769): Steht die IBAN bei mehreren am Buchungstag laufenden Mietverhältnissen, entscheidet der Betrag (Soll
   des Buchungsmonats oder unverknüpfte erfasste Zahlung bis 15 Tage), nur bei genau einem. **Grün** nur, wenn innen grün
-  (Monatsmiete ohne Monat oder erfasste Zahlung) und `sure`: Mieter-IBAN (kein gemerkter Zahler), jedes andere laufende
-  mit bekanntem Soll, das im Buchungs-, Vor- und Folgemonat nicht dem Betrag gleicht (Spec, „Mehrere laufende
-  Mietverhältnisse“, Stufe 1); sonst gelb. **Sammelüberweisung** (Stufe 2, `collectiveSuggestion`): Betrag gleich der
+  (Monatsmiete ohne Monat oder erfasste Zahlung) und ohne `doubt`: Mieter-IBAN (sonst `payer`), und der Betrag kann zu
+  keinem anderen Mietverhältnis mit dieser IBAN gehören, auch keinem nicht laufenden (`mayBelongToOther`, sonst `other`:
+  Soll im Vor-, Buchungs-, Folgemonat, zwei- und dreifach und als Summe, Kaution, Rate, offene Nachzahlung, Rückstand;
+  ein laufendes ohne Soll). `other` gilt auch, wenn nur eines läuft (Spec, „Mehrere laufende Mietverhältnisse“, Stufe 1);
+  sonst gelb. Invariante gegen die wahre Herkunft: invariant-kontoauszug-herkunft.test.ts. **Sammelüberweisung** (Stufe 2, `collectiveSuggestion`): Betrag gleich der
   Summe der Solls genau einer Auswahl von mindestens zwei, alle laufenden Solls bekannt, keines passt einzeln: Teile mit
   eigenem `tenancyId` je Teil, immer gelb, Satz mit Beschriftungen im Client (`suggestionText`). **Gemerkt** (Stufe 3,
   `rememberedSuggestion`, `bookedHistory` aus den Links in `readBankState`, nichts gespeichert): gingen alle früheren

@@ -129,32 +129,34 @@ export function tenancyFor(tx: Pick<BankTransaction, 'counterpartyIban' | 'booki
   return running.length === 1 ? (running[0] ?? null) : null
 }
 
-// Ergebnis der Suche nach dem Mietverhältnis: gefunden (`byAmount`: nicht allein die IBAN, sondern der Betrag hat bei
-// mehreren laufenden Mietverhältnissen mit derselben IBAN entschieden, #769; `sure`: so sicher, dass der Vorschlag grün
-// bleiben darf, wenn er es innen ist, Stufe 1) oder der Grund, warum keines gilt.
+// Ergebnis der Suche nach dem Mietverhältnis: gefunden oder der Grund, warum keines gilt. `byAmount`: nicht allein die
+// IBAN, sondern der Betrag hat bei mehreren laufenden Mietverhältnissen mit derselben IBAN entschieden (#769). `doubt`:
+// warum ein innen grüner Vorschlag trotzdem gelb wird; `payer` (die IBAN steht dort nur als gemerkter Zahler) oder
+// `other` (der Betrag kann zu einem anderen Mietverhältnis mit dieser IBAN gehören, Durchsicht M1, M2, M2b).
 export type TenancyLookup =
-  | { tenancy: MatchTenancy; byAmount: false }
-  | { tenancy: MatchTenancy; byAmount: true; sure: boolean }
+  | { tenancy: MatchTenancy; byAmount: boolean; doubt: 'payer' | 'other' | null }
   | { tenancy: null; why: BankNoSuggestion }
+
+type LookupContext = Pick<MatchContext, 'tenancies' | 'payers' | 'payments' | 'linkedPaymentIds' | 'monthlySollCents' | 'depositEntries' | 'openSettlements' | 'rentAccount'>
 
 // Regel 1 mit Grund (#769). Laufen am Buchungstag mehrere Mietverhältnisse mit derselben IBAN, entscheidet der Betrag, aber
 // nur, wenn er zu genau einem passt: zum Soll des Buchungsmonats oder zu einer erfassten, unverknüpften Zahlung in der
 // Nähe. Passt keines oder mehrere, bleibt es offen (`ambiguous`); die IBAN allein entscheidet dort nie.
-// Stufe 1, sicher (`sure`): Die IBAN steht als Mieter-IBAN an den Mietverhältnissen (nicht nur als gemerkter Zahler, der
-// etwa als Amt für mehrere Mieter zahlt und oft Teilbeträge), und jedes andere laufende hat ein bekanntes Soll im
-// Buchungsmonat, das wie sein Soll im Vor- und Folgemonat nicht dem Betrag gleicht (Mieterhöhung, anteiliger Einzugs- oder
-// Auszugsmonat, Miete im Voraus oder verspätet). Dann ist „IBAN bekannt, Betrag wie Monatsmiete“ dieselbe Grundlage wie
-// bei einer eindeutigen IBAN.
-export function lookupTenancy(
-  tx: Pick<BankTransaction, 'counterpartyIban' | 'bookingDate' | 'amountCents'>,
-  ctx: Pick<MatchContext, 'tenancies' | 'payers' | 'payments' | 'linkedPaymentIds' | 'monthlySollCents'>,
-): TenancyLookup {
+// Grün bleiben darf ein innen grüner Vorschlag nur ohne `doubt` (Stufe 1): Die IBAN steht als Mieter-IBAN an den
+// Mietverhältnissen (nicht nur als gemerkter Zahler, der etwa als Amt für mehrere Mieter zahlt und oft Teilbeträge), und
+// der Betrag kann zu keinem anderen Mietverhältnis mit dieser IBAN gehören (`mayBelongToOther`). Dann ist „IBAN bekannt,
+// Betrag wie Monatsmiete“ dieselbe Grundlage wie bei einer eindeutigen IBAN. Dieselbe Prüfung gilt, wenn am Buchungstag
+// nur eines läuft, aber die IBAN auch an einem nicht laufenden steht (Durchsicht M1: es beginnt bald oder endete eben).
+export function lookupTenancy(tx: Pick<BankTransaction, 'counterpartyIban' | 'bookingDate' | 'amountCents'>, ctx: LookupContext): TenancyLookup {
   if (tx.counterpartyIban === null) return { tenancy: null, why: { reason: 'noIban' } }
   const { hits, tenantIban } = ibanHitsOf(tx, ctx)
   if (hits.length === 0) return { tenancy: null, why: { reason: 'unknownIban' } }
-  if (hits.length === 1) return { tenancy: hits[0]!, byAmount: false }
+  if (hits.length === 1) return { tenancy: hits[0]!, byAmount: false, doubt: null }
   const running = hits.filter((t) => runsOn(t, tx.bookingDate))
-  if (running.length === 1) return { tenancy: running[0]!, byAmount: false }
+  if (running.length === 1) {
+    const only = running[0]!
+    return { tenancy: only, byAmount: false, doubt: mayBelongToOther(tx, ctx, only, hits, running) ? 'other' : null }
+  }
   const ambiguous: TenancyLookup = { tenancy: null, why: { reason: 'ambiguous', tenancyIds: hits.map((t) => t.id) } }
   if (running.length === 0) return ambiguous
   const day = dayNumber(tx.bookingDate)
@@ -163,10 +165,40 @@ export function lookupTenancy(
     || ctx.payments.some((p) => p.tenancyId === t.id && p.amountCents === tx.amountCents && !ctx.linkedPaymentIds.has(p.id) && Math.abs(dayNumber(p.date) - day) <= NEARBY_PAYMENT_DAYS))
   const [only] = fits
   if (fits.length !== 1 || only === undefined) return ambiguous
-  const near = [previousMonth(tx.bookingDate), month, nextMonth(tx.bookingDate)]
-  const sure = tenantIban && running.every((t) => t.id === only.id
-    || (ctx.monthlySollCents(t.id, month) !== null && near.every((m) => ctx.monthlySollCents(t.id, m) !== tx.amountCents)))
-  return { tenancy: only, byAmount: true, sure }
+  const doubt = !tenantIban ? 'payer' : mayBelongToOther(tx, ctx, only, hits, running) ? 'other' : null
+  return { tenancy: only, byAmount: true, doubt }
+}
+
+// Kann ein Eingang zu einem anderen Mietverhältnis mit dieser IBAN gehören als `chosen` (Durchsicht #769, M1, M2, M2b)?
+// Geprüft werden alle mit dieser IBAN, auch nicht laufende (eines beginnt bald, eines endete eben). Ja, wenn ein laufendes
+// kein bekanntes Soll im Buchungsmonat hat, oder wenn der Betrag bei einem gleicht:
+// - dem Soll im Vor-, Buchungs- oder Folgemonat, dem Zwei- oder Dreifachen davon oder der Summe zweier oder dreier
+//   aufeinanderfolgender dieser Monate (Miete im Voraus, verspätet, nachgezahlt; Mieterhöhung, anteiliger Monat),
+// - der vereinbarten Geldkaution, ihrem offenen Rest oder einem Drittel davon, solange sie nicht ganz eingegangen ist
+//   (laut Buchungen; ohne Buchung nicht, wenn die Stammdaten sie als erhalten führen; dieselbe Regel wie `suggestInner`),
+// - einer offenen Nachzahlung aus einer abgeschlossenen Abrechnung (`openSettlements`) oder dem Rückstand im Mietkonto
+//   (`rentAccount`), soweit sie bekannt sind.
+function mayBelongToOther(tx: Pick<BankTransaction, 'bookingDate' | 'amountCents'>, ctx: LookupContext, chosen: MatchTenancy, hits: readonly MatchTenancy[], running: readonly MatchTenancy[]): boolean {
+  const month = tx.bookingDate.slice(0, 7)
+  const months = [previousMonth(tx.bookingDate), month, nextMonth(tx.bookingDate)]
+  const amount = tx.amountCents
+  return hits.some((o) => {
+    if (o.id === chosen.id) return false
+    if (running.some((r) => r.id === o.id) && ctx.monthlySollCents(o.id, month) === null) return true
+    const [p, c, n] = months.map((m) => ctx.monthlySollCents(o.id, m))
+    const known = [p, c, n].filter((x): x is number => x !== null && x > 0)
+    const sums = [p !== null && c !== null ? p + c : null, c !== null && n !== null ? c + n : null, p !== null && c !== null && n !== null ? p + c + n : null]
+    if (known.some((x) => x === amount || 2 * x === amount || 3 * x === amount) || sums.includes(amount)) return true
+    const entries = ctx.depositEntries.filter((d) => d.tenancyId === o.id)
+    const moneyDeposit = o.depositCents !== undefined && o.depositCents > 0 && o.depositForm !== 'pledged' && o.depositForm !== 'guarantee'
+    const settledInStock = entries.length === 0 && (o.depositStatus === 'erhalten' || o.depositStatus === 'zurückgezahlt')
+    const depositOpen = (o.depositCents ?? 0) - depositState({ depositCents: o.depositCents }, entries).receivedCents
+    if (moneyDeposit && !settledInStock && depositOpen > 0
+      && (amount === o.depositCents || amount === depositOpen || Math.abs(amount * 3 - (o.depositCents ?? 0)) <= 2)) return true
+    if (ctx.openSettlements?.(o.id).some((s) => s.openCents === amount)) return true
+    const account = ctx.rentAccount?.(o.id, month)
+    return account !== null && account !== undefined && account.arrearsCents > 0 && account.arrearsCents === amount
+  })
 }
 
 export function suggest(tx: BankTransaction, ctx: MatchContext): Suggestion | null {
@@ -187,11 +219,14 @@ export function suggestWithSettlement(tx: BankTransaction, ctx: MatchContext): {
     settlementKey = key
   })
   // Die IBAN allein entschied hier nicht (#769). Grün bleibt nur, was innen grün ist, als Monatsmiete ohne Monat oder als
-  // erfasste Zahlung, und nur, wenn der Betrag sicher entschied (Stufe 1); sonst gelb, denn „alle grünen übernehmen“ bucht
-  // ohne Blick.
-  const suggestion: Suggestion = !found.byAmount ? inner : found.sure && greenByAmount(inner)
-    ? { ...inner, reason: `${inner.reason}; die IBAN steht bei mehreren Mietverhältnissen, der Betrag passt nur zu diesem Mietverhältnis` }
-    : { ...inner, light: 'yellow', reason: byAmountReason(inner) }
+  // erfasste Zahlung, und nur ohne Zweifel (Stufe 1); sonst gelb, denn „alle grünen übernehmen“ bucht ohne Blick. Kann
+  // der Betrag einem anderen Mietverhältnis mit dieser IBAN gehören, sagt der Grund es, auch wenn nur eines läuft.
+  const suggestion: Suggestion = found.doubt === 'other' && inner.light === 'green'
+    ? { ...inner, light: 'yellow', reason: `${inner.reason}. ${OTHER_DOUBT}` }
+    : !found.byAmount ? inner
+    : found.doubt === null && greenByAmount(inner)
+      ? { ...inner, reason: `${inner.reason}; die IBAN steht bei mehreren Mietverhältnissen, der Betrag passt nur zu diesem Mietverhältnis` }
+      : { ...inner, light: 'yellow', reason: byAmountReason(inner) }
   return { suggestion, settlementKey, noSuggestion: null }
 }
 
@@ -285,6 +320,9 @@ export const COLLECTIVE_REASON = 'Betrag wie die Monatsmieten dieser Mietverhäl
 // Mietverhältnissen grün bleiben (Stufe 1); eine erfasste Kautionsbuchung etwa nicht.
 const greenByAmount = (inner: Suggestion): boolean => inner.light === 'green' && inner.parts === undefined
   && (inner.target.type === 'existingPayment' || (inner.target.type === 'newPayment' && inner.target.kind === 'rent' && inner.target.designatedMonth === undefined))
+
+// Halbsatz, wenn der Betrag auch einem anderen Mietverhältnis mit dieser IBAN gehören kann (Durchsicht M1, M2, M2b).
+export const OTHER_DOUBT = 'Die IBAN steht auch bei einem anderen Mietverhältnis, und der Betrag könnte zu diesem gehören, etwa als Miete eines anderen Monats, Kaution, Nachzahlung oder Rückstand. Bitte prüfen Sie.'
 
 // Der Grund eines Vorschlags, bei dem der Betrag unter mehreren Mietverhältnissen mit derselben IBAN entschieden hat.
 function byAmountReason(inner: Suggestion): string {

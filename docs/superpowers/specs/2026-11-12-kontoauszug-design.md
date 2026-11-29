@@ -211,16 +211,24 @@ unverändert gelten, samt Reservierung erfasster Zahlungen und offener Abrechnun
 - **Stufe 1, der Betrag entscheidet**: Passt der Betrag zu genau einem (Soll des Buchungsmonats oder erfasste,
   unverknüpfte Zahlung bis 15 Tage), wird `suggestInner` für dieses gerechnet. **Grün** bleibt der Vorschlag nur, wenn er
   innen grün ist als Monatsmiete ohne Monat oder als erfasste Zahlung (bis 7 Tage, genau eine), und wenn der Betrag
-  sicher entscheidet: Die IBAN steht als Mieter-IBAN an den Mietverhältnissen, und jedes andere laufende hat im
-  Buchungsmonat ein bekanntes Soll, das wie sein Soll im Vor- und Folgemonat nicht dem Betrag gleicht. Begründung: „IBAN
-  bekannt und Betrag gleich Monatsmiete“ ist auch bei einer eindeutigen IBAN die ganze Grundlage für Grün; hinzu kommt
-  nur, dass von mehreren Mietverhältnissen desselben Zahlers genau eines dieses Soll hat. Gelb bleibt es, wo das nicht
-  trägt: zwei gleiche Solls (dann passt der Betrag zu zweien, kein Vorschlag), ein unbekanntes Soll (der Betrag könnte
-  dessen Miete sein), das Soll eines anderen im Vor- oder Folgemonat gleich dem Betrag (Mieterhöhung, anteiliger Einzugs-
-  oder Auszugsmonat, Miete im Voraus oder verspätet), und die IBAN nur als gemerkter Zahler (ein Amt oder Angehöriger,
-  der für verschiedene Mieter zahlt, oft Teilbeträge: Das Soll eines anderen allein ist dort kein sicherer Beleg). Ein
-  beendetes Mietverhältnis läuft im Auszugsmonat bis zu seinem Ende mit; danach zählt es wie bei einer eindeutigen IBAN
-  nicht mehr. Alles, was innen gelb ist, bleibt gelb. Der Grund nennt im Halbsatz, dass die IBAN bei mehreren
+  sicher entscheidet: Die IBAN steht als Mieter-IBAN an den Mietverhältnissen (sonst `doubt: 'payer'`), und der Betrag
+  kann zu keinem **anderen Mietverhältnis mit dieser IBAN** gehören, laufend oder nicht (`mayBelongToOther`, sonst
+  `doubt: 'other'`). Er kann es, wenn ein anderes laufendes im Buchungsmonat kein bekanntes Soll hat, oder wenn er bei
+  einem anderen gleicht: dem Soll im Vor-, Buchungs- oder Folgemonat, dem Zwei- oder Dreifachen davon oder der Summe
+  zweier oder dreier aufeinanderfolgender dieser Monate; der vereinbarten Geldkaution, ihrem offenen Rest oder einem
+  Drittel, solange sie nicht ganz eingegangen ist (laut Buchungen, Regel wie in `suggestInner`); einer offenen
+  Nachzahlung aus einer abgeschlossenen Abrechnung (`openSettlements`); dem Rückstand im Mietkonto (`rentAccount`).
+  Begründung: „IBAN bekannt und Betrag gleich Monatsmiete“ ist auch bei einer eindeutigen IBAN die ganze Grundlage für
+  Grün; hinzu kommt nur, dass von den Mietverhältnissen hinter dieser IBAN genau eines diesen Betrag erwarten lässt.
+  Das Soll eines nicht laufenden zählt mit (Durchsicht #769, M1): eines beginnt in zwölf Tagen mit derselben Miete,
+  eines endete eben, und die letzte Miete kommt verspätet. **Dieselbe Prüfung gilt, wenn am Buchungstag nur eines
+  läuft** und die IBAN auch an einem nicht laufenden steht; vorher war das grün (auch auf main vor #769). Zwei gleiche
+  Solls ergeben keinen Vorschlag (der Betrag passt zu zweien). Gelb heißt bei `other`: „<Grund innen>. Die IBAN steht
+  auch bei einem anderen Mietverhältnis, und der Betrag könnte zu diesem gehören, etwa als Miete eines anderen Monats,
+  Kaution, Nachzahlung oder Rückstand. Bitte prüfen Sie.“, bei `payer` der Satz von #772. Nicht greifbar und deshalb
+  nicht geprüft: eine Nachzahlung ohne abgeschlossene Abrechnung in Mietfuchs, ein Mietkonto mit `uncertain` (eine
+  Abrechnung rechnet mehr Vorauszahlungen an, als gezahlt sind) und Forderungen außerhalb von Miete, Kaution und
+  Abrechnung. Alles, was innen gelb ist, bleibt gelb. Der grüne Grund nennt im Halbsatz, dass die IBAN bei mehreren
   Mietverhältnissen steht und der Betrag entschied.
 - **Stufe 2, Sammelüberweisung** (`collectiveSuggestion`, nur wenn Stufe 1 keines findet, also `ambiguous`): Ein Eingang,
   der zu keinem einzelnen passt und genau die Summe der Solls des Buchungsmonats einer Auswahl von mindestens zwei der
@@ -253,7 +261,9 @@ unverändert gelten, samt Reservierung erfasster Zahlungen und offener Abrechnun
 **Grenzen der Stufen**: Gerechnet wird mit dem Bestand beim Lesen; ob „alle grünen übernehmen“ einen Vorschlag mitnimmt,
 entscheidet allein die Ampel (Stufe 1 grün ja, Stufe 2 und 3 nie). Die Vorschau vor dem Buchen nennt wie bisher Zahl und
 Summe der Umsätze. Die Invarianten in invariant-kontoauszug.test.ts halten fest: grün bei mehreren laufenden nur unter
-den Bedingungen von Stufe 1; eine Aufteilung nur bei genau einer passenden Auswahl, Teile in Höhe der Solls; gemerkt nur,
+den Bedingungen von Stufe 1 (dazu prüft invariant-kontoauszug-herkunft.test.ts gegen eine **wahre Herkunft** je
+Eingang, nicht gegen die Bedingungen des Codes: Grün ist nie beim falschen Mietverhältnis oder mit falscher Art; die
+einzigen Gleichheiten, die bleiben, sind einzeln benannt und gezählt: ein Einmalbetrag gleich der eigenen Monatsmiete); eine Aufteilung nur bei genau einer passenden Auswahl, Teile in Höhe der Solls; gemerkt nur,
 wenn alle früheren gleichen Eingänge als Miete an dasselbe laufende Mietverhältnis gingen; Stufe 2 und 3 nie grün.
 
 **Buchen** (`applyBankLinks` in `server/src/db/bank.ts`, eine Transaktion, ein Eintrag im Verlauf „n Umsätze aus dem
