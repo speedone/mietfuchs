@@ -16,6 +16,7 @@
 // Verwendungszweck, ?30 BLZ/BIC, ?31 Konto/IBAN, ?32–?33 Name). Im Verwendungszweck stecken bei
 // SEPA-Zahlungen Kennungen wie EREF+, SVWZ+ und ABWA+.
 
+import { checkIban } from '../../../shared/iban.ts'
 import {
   checkBalance, clip, clipEntry, clipOrNull, decimalToCents, fingerprintOf, normalizeIban, squash, TEXT_LIMITS,
   type BankEntry, type BankProblem, type BankReadResult, type BankStatement,
@@ -212,17 +213,26 @@ function details86(raw: string | undefined, credit: boolean): Details86 {
     bookingText: subText(0) ? squash(subText(0)) : null,
     purpose: squash(purpose),
     counterpartyName: name || null,
-    counterpartyIban: IBAN.test(account) ? account : null,
+    counterpartyIban: IBAN.test(account) ? account : ibanFromTag(tags),
     endToEndId: reference(tags.EREF),
     ultimatePartyName: (credit ? tags.ABWA : tags.ABWE) ?? null,
   }
+}
+
+// Steht im Unterfeld ?31 keine IBAN (alte Kontonummer oder nichts), kann die Bank die IBAN der Gegenseite als Kennung
+// „IBAN+“ in den Zweck schreiben (DFÜ-Abkommen: IBAN des Zahlungsbeteiligten). Sie gilt nur, wenn es genau eine solche
+// Kennung gibt und ihre Prüfziffer stimmt; bei mehreren oder einer ungültigen fehlt die IBAN wie bisher (nichts raten, #769).
+function ibanFromTag(tags: { IBAN?: string, ibanCount: number }): string | null {
+  if (tags.ibanCount !== 1 || tags.IBAN === undefined) return null
+  const check = checkIban(tags.IBAN)
+  return check.ok ? check.iban : null
 }
 
 // Zerlegt einen SEPA-Verwendungszweck in seine Kennungen. `rest` ist, was vor der ersten Kennung
 // steht. Gesucht wird auf dem zusammengesetzten Text, denn eine Bank, die die Unterfelder
 // fortlaufend nach 27 Zeichen füllt, teilt auch eine Kennung („?20…SV?21WZ+…“). Eine Kennung
 // beginnt am Anfang, nach Leerraum oder an einer Unterfeldgrenze (BOUNDARY im Eingang).
-function sepaTags(withBoundaries: string): Partial<Record<SepaTag, string>> & { found: boolean, rest: string } {
+function sepaTags(withBoundaries: string): Partial<Record<SepaTag, string>> & { found: boolean, rest: string, ibanCount: number } {
   const starts = new Set<number>([0])
   let purpose = ''
   for (const part of withBoundaries.split(BOUNDARY)) {
@@ -233,8 +243,9 @@ function sepaTags(withBoundaries: string): Partial<Record<SepaTag, string>> & { 
   const marks = [...purpose.matchAll(re)]
     .filter((m) => starts.has(m.index) || /\s/.test(purpose[m.index - 1] ?? ''))
     .map((m) => ({ tag: m[1] as SepaTag, start: m.index, body: m.index + m[0].length }))
-  const result: Partial<Record<SepaTag, string>> & { found: boolean, rest: string } = {
+  const result: Partial<Record<SepaTag, string>> & { found: boolean, rest: string, ibanCount: number } = {
     found: marks.length > 0,
+    ibanCount: marks.filter((m) => m.tag === 'IBAN').length,
     rest: squash(marks.length ? purpose.slice(0, marks[0].start) : purpose),
   }
   marks.forEach((m, i) => {

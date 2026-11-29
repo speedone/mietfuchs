@@ -3911,6 +3911,10 @@ export type BankSuggestion = {
   parts?: { amountCents: number; target: BankLinkTarget }[]
 }
 
+// Warum ein offener Umsatz keinen Vorschlag trägt (#769): der Umsatz nennt keine IBAN, die IBAN steht bei keinem
+// Mietverhältnis und keinem gemerkten Zahler, oder sie steht bei mehreren und der Betrag entscheidet nicht.
+export type BankNoSuggestion = { reason: 'noIban' } | { reason: 'unknownIban' } | { reason: 'ambiguous'; tenancyIds: string[] }
+
 export type BankLinkView = { id: string; paymentId: string | null; depositEntryId: string | null; created: boolean; cents: number; tenancyId: string | null }
 
 export type BankTransactionView = {
@@ -3927,6 +3931,8 @@ export type BankTransactionView = {
   openCents: number
   links: BankLinkView[]
   suggestion: BankSuggestion | null
+  // Nur ohne Vorschlag und mit offenem Rest.
+  noSuggestion?: BankNoSuggestion
 }
 
 export type BankCoverage = { from: string; to: string } | { gapAfter: string; gapBefore: string }

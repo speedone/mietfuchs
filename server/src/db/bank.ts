@@ -10,7 +10,7 @@ import { coverageOf, type Coverage } from '../bank/coverage.ts'
 import type { BankAccount, BankImport, BankStock } from '../bank/model.ts'
 import type { ImportWrite } from '../bank/importPlan.ts'
 import type { LinkWrite, SetAsideReason } from '../bank/linkPlan.ts'
-import { linkedCents, openCents, suggestWithSettlement, tenancyFor, type MatchContext, type Suggestion } from '../bank/match.ts'
+import { linkedCents, lookupTenancy, openCents, suggestWithSettlement, type MatchContext, type Suggestion } from '../bank/match.ts'
 import type { BankTransaction } from '../bank/model.ts'
 import type { BankLinkView, BankPayerView, BankTransactionView as SharedTransactionView } from '../../../shared/types.ts'
 import { compareText } from '../apportion.ts'
@@ -200,7 +200,7 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
   for (const tx of stock.transactions) {
     const open = openCents(tx, (linksOf.get(tx.id) ?? []).map((l) => l.cents))
     if (tx.setAside !== null || open === 0) continue
-    const t = tenancyFor(tx, ctx)
+    const t = lookupTenancy({ ...tx, amountCents: open }, ctx).tenancy
     if (t) openOf.set(t.id, [...(openOf.get(t.id) ?? []), { id: tx.id, bookingDate: tx.bookingDate, amountCents: open }])
   }
   // Die Vorschläge der Umsätze, die in der zeitlichen Folge schon dran waren.
@@ -220,13 +220,13 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
       const links = linksOf.get(tx.id) ?? []
       const open = openCents(tx, links.map((l) => l.cents))
       const monthChangesNothing = monthChangesNothingFor(tx.id)
-      const { suggestion, settlementKey } = open !== 0
+      const { suggestion, settlementKey, noSuggestion } = open !== 0
         ? suggestWithSettlement({ ...tx, amountCents: open }, { ...ctx, linkedPaymentIds: reserved, ...(openSettlements ? { openSettlements } : {}), ...(monthChangesNothing ? { monthChangesNothing } : {}) })
-        : { suggestion: null, settlementKey: null }
+        : { suggestion: null, settlementKey: null, noSuggestion: null }
       if (suggestion?.target.type === 'existingPayment') reserved.add(suggestion.target.paymentId)
       decided.set(tx.id, suggestion)
       if (settlementKey !== null) takenSettlements.add(settlementKey)
-      return { ...tx, openCents: open, links, suggestion }
+      return { ...tx, openCents: open, links, suggestion, ...(suggestion === null && noSuggestion !== null ? { noSuggestion } : {}) }
     })
   return { ctx, views }
 }

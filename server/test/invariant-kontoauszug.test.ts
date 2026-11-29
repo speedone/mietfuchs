@@ -13,6 +13,7 @@ import { createEntity, removeEntity, updateEntity } from '../src/db/repository.t
 import { updateDepositEntry } from '../src/db/deposits.ts'
 import { planBankLinks, type LinkDecision, type LinkPart } from '../src/bank/linkPlan.ts'
 import type { BankTransaction } from '../src/bank/model.ts'
+import { suggest, type MatchContext } from '../src/bank/match.ts'
 
 function random(seed: number): () => number {
   let a = seed
@@ -114,6 +115,37 @@ test('Invariante: die Verknüpfungen übersteigen nie den Umsatz', async () => {
     } finally {
       opened.close()
       fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+// Invariante (#769): Dieselbe IBAN an mehreren laufenden Mietverhältnissen. Ein Vorschlag entsteht nur, wenn der Betrag zum
+// Soll von genau einem passt, gehört dann zu diesem, und ist nie grün. Zufällige Soll-Beträge mit festem Startwert.
+test('Invariante: dieselbe IBAN an mehreren Mietverhältnissen gibt nur bei genau einem passenden Soll einen gelben Vorschlag', () => {
+  const rnd = random(769)
+  const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+  for (let round = 0; round < 300; round++) {
+    const count = int(2, 4)
+    const ids = Array.from({ length: count }, (_, i) => `t${i}`)
+    const sollOf = new Map(ids.map((id) => [id, int(1, 4) * 10000]))
+    const amount = int(1, 4) * 10000
+    const ctx: MatchContext = {
+      tenancies: ids.map((id) => ({ id, iban: 'DE02120300000000202051', start: '2025-01-01', end: null })),
+      payers: [], payments: [], linkedPaymentIds: new Set(), depositEntries: [], linkedDepositEntryIds: new Set(),
+      monthlySollCents: (id) => sollOf.get(id) ?? null,
+    }
+    const tx: BankTransaction = {
+      id: 'x', accountId: 'a', importId: 'i', bookingDate: '2025-03-03', valueDate: null, amountCents: amount, counterpartyName: null,
+      counterpartyIban: 'DE02120300000000202051', ultimatePartyName: null, purpose: 'Miete', bankReference: null, endToEndId: null,
+      reversal: false, fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null,
+    }
+    const fitting = ids.filter((id) => sollOf.get(id) === amount)
+    const s = suggest(tx, ctx)
+    if (fitting.length === 1) {
+      assert.equal(s?.tenancyId, fitting[0], `Runde ${round}`)
+      assert.equal(s?.light, 'yellow', `Runde ${round}: nie grün`)
+    } else {
+      assert.equal(s, null, `Runde ${round}: ${fitting.length} passen, also kein Vorschlag`)
     }
   }
 })

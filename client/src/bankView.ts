@@ -64,6 +64,27 @@ export function suggestedMonth(tx: BankTransactionView, part: Pick<RowPart, 'key
   return initialRow(tx).parts.find((p) => p.key === part.key)?.month ?? null
 }
 
+// Warum eine Zeile keinen Vorschlag hat (#769), je Grund ein Satz. Fehlt die Angabe, gilt ein neutraler Satz. Nennt nur
+// vorhandene Wege: die Auswahl der Zeile und das Feld „Mieter-IBAN“ in den Stammdaten.
+export function noSuggestionText(tx: Pick<BankTransactionView, 'noSuggestion'>, tenancies: readonly { id: string; label: string }[]): string {
+  const why = tx.noSuggestion
+  if (why === undefined) return 'Kein Mietverhältnis vorgeschlagen. Bitte wählen Sie das Mietverhältnis.'
+  switch (why.reason) {
+    case 'noIban': return 'Der Umsatz nennt keine IBAN. Bitte wählen Sie das Mietverhältnis.'
+    case 'unknownIban': return 'Diese IBAN steht bei keinem Mietverhältnis. Wählen Sie das Mietverhältnis aus; die IBAN tragen Sie unter Stammdaten im Mietverhältnis bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie künftig.'
+    case 'ambiguous': {
+      const labels = ambiguousTenancies(tx, tenancies).map((t) => t.label)
+      return `Diese IBAN steht bei mehreren Mietverhältnissen${labels.length > 0 ? `: ${labels.join('; ')}` : ''}. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie.`
+    }
+  }
+}
+
+// Die Mietverhältnisse, bei denen die IBAN eines mehrdeutigen Umsatzes steht (#769); sonst keine.
+export function ambiguousTenancies<T extends { id: string }>(tx: Pick<BankTransactionView, 'noSuggestion'>, tenancies: readonly T[]): T[] {
+  const why = tx.noSuggestion
+  return why?.reason === 'ambiguous' ? tenancies.filter((t) => why.tenancyIds.includes(t.id)) : []
+}
+
 export function initialRow(tx: BankTransactionView): BankRow {
   const s = tx.suggestion
   const key = `${tx.id}:0`
@@ -173,7 +194,13 @@ export function coverageText(a: Pick<BankAccountInfo, 'coverage'>): string {
 export type QuestionAnswer = { accept?: boolean; rental?: boolean; as?: 'rent' | 'deposit' | 'private'; tenancyId?: string; rememberPayer?: boolean }
 export const questionKey = (q: BankImportQuestion): string => (q.type === 'account' ? `account:${q.iban ?? q.otherId ?? ''}` : `entry:${q.key}`)
 
-// Jede Rückfrage braucht eine Antwort; „Mieteingang“ und „Kaution“ brauchen ein Mietverhältnis.
+// Jede Rückfrage braucht eine Antwort; „Mieteingang“ und „Kaution“ brauchen ein Mietverhältnis nur, wenn das Konto als Zahler
+// gemerkt werden soll (#769).
+
+// Die Sätze am Feld „Mietverhältnis“ des Einlesefensters (#769).
+export const LATER_OPTION = 'später zuordnen'
+export const LATER_HINT = 'Der Eingang steht danach unter „Offene Umsätze“ und wird dort zugeordnet.'
+export const NO_TENANCY_YET = 'Noch kein Mietverhältnis angelegt; der Eingang steht danach unter „Offene Umsätze“.'
 export function questionProblems(questions: readonly BankImportQuestion[], answers: Readonly<Record<string, QuestionAnswer>>): Problem[] {
   const out: Problem[] = []
   for (const q of questions) {
@@ -183,8 +210,10 @@ export function questionProblems(questions: readonly BankImportQuestion[], answe
       if (a?.accept === undefined) out.push({ field: key, text: `Bitte sagen Sie, ob ${q.iban ?? q.otherId ?? 'das Konto'} Ihr Konto für Mieteingänge ist.`, short: 'Bitte wählen Sie.' })
     } else if (!a?.as) {
       out.push({ field: key, text: `Bitte sagen Sie, was der Eingang vom ${germanDay(q.bookingDate)} ist.`, short: 'Bitte wählen Sie.' })
-    } else if (a.as !== 'private' && !a.tenancyId) {
-      out.push({ field: key, text: `Bitte wählen Sie das Mietverhältnis zum Eingang vom ${germanDay(q.bookingDate)}.`, short: 'Bitte wählen Sie das Mietverhältnis.' })
+    } else if (a.as !== 'private' && a.rememberPayer === true && !a.tenancyId) {
+      // #769: Das Mietverhältnis ist nur nötig, um den Zahler zu merken. Sonst gilt „später zuordnen“: Der Server speichert
+      // den Eingang auch ohne, und er steht danach unter „Offene Umsätze“.
+      out.push({ field: key, text: `Zum Merken des Kontos wählen Sie bitte das Mietverhältnis zum Eingang vom ${germanDay(q.bookingDate)}, oder nehmen Sie den Haken bei „Dieses Konto als Zahler merken“ weg.`, short: 'Bitte wählen Sie das Mietverhältnis.' })
     }
   }
   return out

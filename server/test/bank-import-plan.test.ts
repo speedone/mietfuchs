@@ -392,3 +392,30 @@ test('3 Nachtrag 13.11.: „Ja, ein Konto nur für die Vermietung“ legt das Ko
   const later = planBankImport(r, stock({ accounts: [] }), d, { sha256: 'sha-1', name: 'auszug.xml' }, counter('sha-1'), '2025-07-01T08:05:00Z')
   assert.equal(importToken(later, d), importToken(p, d))
 })
+
+// #769 (Sackgasse im Einlesefenster): Das Mietverhältnis braucht der Server für „Mieteingang“ nicht; es dient nur dem
+// Merken des Zahlers. Ohne Mietverhältnis wird der Umsatz gespeichert und steht danach unter „Offene Umsätze“.
+test('7 Mischkonto: „als Miete“ ohne Mietverhältnis speichert den Umsatz, auch mit rememberPayer, und merkt keinen Zahler', () => {
+  const unknown = entry('2025-06-02', 50000, { counterpartyIban: STRANGER, counterpartyName: 'Neues Konto', purpose: 'Miete Juni' })
+  const key = '0:2025-06-02:1'
+  for (const decision of [{ type: 'entry', key, as: 'rent' }, { type: 'entry', key, as: 'rent', rememberPayer: true }, { type: 'entry', key, as: 'deposit', rememberPayer: true }] as ImportDecision[]) {
+    const p = plan(read(statement([unknown])), stock({ tenancyIbans: [] }), [decision])
+    assert.equal(p.ready, true)
+    assert.deepEqual(p.writes.transactions.map((t) => [t.amountCents, t.counterpartyIban]), [[50000, STRANGER]])
+    assert.deepEqual(p.writes.payers, [], 'ohne Mietverhältnis gibt es nichts zu merken')
+  }
+})
+
+// #769: Liest der MT940-Leser die IBAN künftig aus „IBAN+“, ändert sich der Fingerabdruck. Ein schon gespeicherter Tag
+// wird nach Anzahl und Summen verglichen, nie nach Fingerabdrücken: Eine zweite Datei desselben Tages mit IBAN doppelt
+// nichts und meldet keinen anderen Stand.
+test('2 ein Tag, den ein früherer Stand ohne IBAN gespeichert hat, gilt mit IBAN als bekannt: nichts doppelt, kein Befund', () => {
+  const without = read(statement([entry('2025-06-02', 85000, { counterpartyIban: null })]))
+  const withIban = read(statement([entry('2025-06-02', 85000, { counterpartyIban: TENANT })]))
+  const first = plan(without, stock({ accounts: [account('rental')] }), [], 'sha-ohne')
+  assert.equal(first.writes.transactions.length, 1)
+  const second = plan(withIban, apply(stock({ accounts: [account('rental')] }), first), [], 'sha-mit')
+  assert.deepEqual(second.writes.transactions, [])
+  assert.equal(second.summary.knownDays, 1)
+  assert.deepEqual(second.findings, [])
+})

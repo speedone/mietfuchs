@@ -247,3 +247,22 @@ test('MT940: eine Kontokennung, aus der sich keine IBAN ableiten lässt, bleibt 
   assert.equal(r.statements[0]?.accountOtherId, 'COBADEFFXXX/123')
   assert.match(r.problems[0]?.message ?? '', /ohne IBAN/)
 })
+
+// Gegenseite ohne IBAN im Unterfeld ?31 (Folgeprüfung zu #769): Nennt der Zweck genau eine gültige IBAN als Kennung
+// „IBAN+“ (DFÜ-Abkommen: IBAN des Zahlungsbeteiligten), ist es die der Gegenseite; sonst bleibt der Umsatz ohne.
+const sta = (field86: string): string => `:20:X\n:25:50010517/0123456789\n:28C:1/1\n:60F:C250302EUR100,00\n:61:2503030303CR85,00NTRFNONREF\n:86:${field86}\n:62F:C250303EUR185,00\n-\n`
+const ibanOf = (field86: string): string | null => readMt940(sta(field86)).statements[0]?.entries[0]?.counterpartyIban ?? null
+
+test('MT940: ?31 mit alter Kontonummer, die IBAN steht als „IBAN+“ im Zweck, gilt als IBAN der Gegenseite', () => {
+  assert.equal(ibanOf('166?00GUTSCHR?20SVWZ+Miete Maerz?21IBAN+DE02120300000000202051?22BIC+BYLADEM1001?3150010517?32Erika Beispiel'), 'DE02120300000000202051')
+  assert.equal(ibanOf('166?00GUTSCHR?20SVWZ+Miete Maerz?21IBAN+DE02 1203 0000 0000 2020 51?32Erika Beispiel'), 'DE02120300000000202051', 'ohne ?31 und mit Leerzeichen')
+  const entry = readMt940(sta('166?00GUTSCHR?20SVWZ+Miete Maerz?21IBAN+DE02120300000000202051?32Erika Beispiel')).statements[0]?.entries[0]
+  assert.equal(entry?.purpose, 'Miete Maerz', 'die Kennung gehört nicht zum Zweck')
+})
+
+test('MT940: eine IBAN im ?31 geht vor; mehrere, ungültige oder fehlende „IBAN+“ ergeben keine IBAN', () => {
+  assert.equal(ibanOf('166?00GUTSCHR?20IBAN+DE02120300000000202051?31DE75512108001245126199?32Erika Beispiel'), 'DE75512108001245126199')
+  assert.equal(ibanOf('166?00GUTSCHR?20SVWZ+Miete IBAN+DE02120300000000202051 IBAN+DE75512108001245126199?32Erika Beispiel'), null, 'zwei')
+  assert.equal(ibanOf('166?00GUTSCHR?20SVWZ+Miete?21IBAN+DE02120300000000202052?32Erika Beispiel'), null, 'falsche Prüfziffer')
+  assert.equal(ibanOf('166?00GUTSCHR?20SVWZ+Miete IBAN DE02120300000000202051?32Erika Beispiel'), null, 'ohne Kennung')
+})

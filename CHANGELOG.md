@@ -8,6 +8,21 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Kontoauszug: Ein Umsatz ohne Vorschlag sagt jetzt, warum: Er nennt keine IBAN, die IBAN steht bei keinem
+  Mietverhältnis (mit dem Weg, sie in den Stammdaten einzutragen), oder sie steht bei mehreren Mietverhältnissen (mit
+  deren Namen, oben in der Auswahl der Zeile). Bisher stand bei allen drei Fällen „Kein Mietverhältnis zu dieser IBAN
+  bekannt“. Steht dieselbe IBAN bei mehreren laufenden Mietverhältnissen (etwa Wohnung und Garage desselben Mieters),
+  schlägt Mietfuchs das vor, zu dessen Soll oder erfasster Zahlung der Betrag passt, immer gelb; passt keines oder
+  mehrere, bleibt es bei der Auswahl von Hand. In „Gegenseite und Zweck“ steht die IBAN auch neben dem Namen, damit sie
+  sich mit der im Mietverhältnis vergleichen lässt
+  ([#769](https://github.com/speedone/mietfuchs/issues/769)).
+- Kontoauszug einlesen: Bei einem Eingang unbekannter Herkunft ist das Mietverhältnis nur noch nötig, wenn Sie das Konto
+  als Zahler merken wollen. Sonst gibt es „später zuordnen“ (der Eingang steht danach unter „Offene Umsätze“), und gibt
+  es noch kein Mietverhältnis, sagt das Fenster das, statt eine leere Pflichtauswahl zu zeigen; bisher blieb dort nur
+  „privat“ oder Abbrechen ([#769](https://github.com/speedone/mietfuchs/issues/769)).
+- MT940: Steht im Unterfeld „?31“ keine IBAN, die IBAN der Gegenseite aber genau einmal als Kennung „IBAN+“ im
+  Verwendungszweck und mit stimmiger Prüfziffer, gilt sie als IBAN der Gegenseite; der Umsatz bekommt dann einen
+  Vorschlag. Schon eingelesene Tage bleiben, wie sie sind ([#769](https://github.com/speedone/mietfuchs/issues/769)).
 - Heizanlage entfernen mit Positionen „nach Heizkostenverordnung“: Statt eines Befunds der Datenbank lehnt Mietfuchs
   ab, nennt die Positionen mit Zeitraum und den Weg (bei eigener Heizkostenabrechnung zuerst „Niemand“ wählen, dann
   gehen die Positionen offener Abrechnungen nach Wohnfläche); Positionen abgeschlossener Abrechnungen halten die Anlage.

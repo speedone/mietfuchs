@@ -1,7 +1,7 @@
 // Logik der Seite „Kontoauszug“ (#188, Teil 3): Vorauswahl aus dem Vorschlag, Entscheidungen, grüne Zeilen, Sätze.
 import { describe, expect, test } from 'vitest'
 import {
-  BANK_TARGET_OPTIONS, coverageText, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen,
+  ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, noSuggestionText, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen,
   type BankRow,
 } from './bankView'
 import type { BankAccountInfo, BankSuggestion, BankTransactionView } from './types'
@@ -146,7 +146,12 @@ describe('Sätze', () => {
       { type: 'entry' as const, key: 'k1', bookingDate: '2025-06-02', amountCents: 50000, counterpartyName: 'Neu', counterpartyIban: null, purpose: 'Miete' },
     ]
     expect(questionProblems(questions, {}).map((p) => p.field)).toEqual(['account:DE89', 'entry:k1'])
-    expect(questionProblems(questions, { 'account:DE89': { accept: true }, 'entry:k1': { as: 'rent' } }).map((p) => p.text)).toEqual(['Bitte wählen Sie das Mietverhältnis zum Eingang vom 02.06.2025.'])
+    // #769: Ohne „als Zahler merken“ ist das Mietverhältnis keine Pflicht („später zuordnen“); mit Haken schon.
+    expect(questionProblems(questions, { 'account:DE89': { accept: true }, 'entry:k1': { as: 'rent' } })).toEqual([])
+    expect(questionProblems(questions, { 'account:DE89': { accept: true }, 'entry:k1': { as: 'deposit', rememberPayer: false } })).toEqual([])
+    expect(questionProblems(questions, { 'account:DE89': { accept: true }, 'entry:k1': { as: 'rent', rememberPayer: true } }).map((p) => p.text))
+      .toEqual(['Zum Merken des Kontos wählen Sie bitte das Mietverhältnis zum Eingang vom 02.06.2025, oder nehmen Sie den Haken bei „Dieses Konto als Zahler merken“ weg.'])
+    expect(questionProblems(questions, { 'account:DE89': { accept: true }, 'entry:k1': { as: 'private', rememberPayer: true } })).toEqual([])
     expect(questionProblems(questions, { 'account:DE89': { accept: true }, 'entry:k1': { as: 'rent', tenancyId: 't1' } })).toEqual([])
   })
 })
@@ -171,5 +176,23 @@ describe('Durchsicht Teil 3', () => {
     const b: BankRow = { ...initialRow(tx('b', 85000, green)), setAside: 'notRental' }
     const c: BankRow = { ...initialRow(tx('c', 85000, green)), parts: [{ ...initialRow(tx('c', 85000, green)).parts[0]!, tenancyId: 't2' }] }
     expect(untouchedGreen([a, b, c]).map((r) => r.tx.id)).toEqual(['a'])
+  })
+})
+
+describe('Satz ohne Vorschlag (#769)', () => {
+  const list = [{ id: 't1', label: 'Erika Beispiel, EG' }, { id: 't2', label: 'Erika Beispiel, Garage' }, { id: 't3', label: 'Max Muster, OG' }]
+  test('je Grund ein eigener Satz, gesiezt, mit den vorhandenen Wegen', () => {
+    expect(noSuggestionText({ noSuggestion: { reason: 'noIban' } }, list)).toBe('Der Umsatz nennt keine IBAN. Bitte wählen Sie das Mietverhältnis.')
+    expect(noSuggestionText({ noSuggestion: { reason: 'unknownIban' } }, list)).toBe('Diese IBAN steht bei keinem Mietverhältnis. Wählen Sie das Mietverhältnis aus; die IBAN tragen Sie unter Stammdaten im Mietverhältnis bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie künftig.')
+    expect(noSuggestionText({ noSuggestion: { reason: 'ambiguous', tenancyIds: ['t1', 't2'] } }, list))
+      .toBe('Diese IBAN steht bei mehreren Mietverhältnissen: Erika Beispiel, EG; Erika Beispiel, Garage. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie.')
+  })
+  test('ohne die Angabe ein neutraler Satz, ohne Behauptung über die IBAN', () => {
+    expect(noSuggestionText({}, list)).toBe('Kein Mietverhältnis vorgeschlagen. Bitte wählen Sie das Mietverhältnis.')
+  })
+  test('nur bei „mehrdeutig“ gibt es bevorzugte Mietverhältnisse', () => {
+    expect(ambiguousTenancies({ noSuggestion: { reason: 'ambiguous', tenancyIds: ['t3', 't1'] } }, list).map((t) => t.id)).toEqual(['t1', 't3'])
+    expect(ambiguousTenancies({ noSuggestion: { reason: 'unknownIban' } }, list)).toEqual([])
+    expect(ambiguousTenancies({}, list)).toEqual([])
   })
 })
