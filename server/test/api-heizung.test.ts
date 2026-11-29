@@ -186,6 +186,42 @@ test('#704: Vorauszahlung aufteilen bei gleichem Zeitraum über HTTP: eine Abrec
   }
 })
 
+// #760 Punkt 4: Vorauszahlung aufgeteilt, dann Anlage entfernt: Die Heizvorauszahlung blieb an den Mietverhältnissen, und
+// „Vorauszahlung wieder zusammenführen“ hing an der Karte der Anlage, die es nicht mehr gab. Jetzt sperrt die Aufteilung das
+// Entfernen wie eine getrennte Heizkostenabrechnung, mit dem Satz, der die Mietverhältnisse und den Weg nennt.
+test('#760: Aufgeteilte Vorauszahlung sperrt das Entfernen der Anlage, Auskunft und Ablehnung nennen Mietverhältnisse und Weg', async () => {
+  const s = await startServer()
+  try {
+    const send = (url: string, method: string, body?: unknown) =>
+      fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+    const eg = await s.api<{ id: string }>('/api/units', jsonPost({ name: 'EG', areaM2: 60, participates: true }))
+    const og = await s.api<{ id: string }>('/api/units', jsonPost({ name: 'OG', areaM2: 50, participates: true }))
+    const a = await s.api<{ id: string }>('/api/tenancies', jsonPost({ unitId: eg.id, tenantName: 'Anna Albers', persons: 1, start: '2025-01-01', prepayments: [{ from: '2025-01', monthlyCents: 30000 }] }))
+    const b = await s.api<{ id: string }>('/api/tenancies', jsonPost({ unitId: og.id, tenantName: 'Bernd Bauer', persons: 1, start: '2025-01-01', prepayments: [{ from: '2025-01', monthlyCents: 25000 }] }))
+    const { plant } = await jsonOf<{ plant: HeatingPlant }>(await send('/api/heating-plants', 'POST', { energy: 'gas', method: 'manual' }))
+    const vorschau = await jsonOf<SeparatePreview>(await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', { separate: true, month: '2025-01' }))
+    const steps = { [a.id]: { '2025-01': 12000 }, [b.id]: { '2025-01': 10000 } }
+    assert.equal((await send(`/api/heating-plants/${plant.id}/separate`, 'PUT', { separate: true, month: '2025-01', answers: { steps, token: vorschau.token } })).status, 200)
+
+    const auskunft = await s.api<{ blocked: string | null }>(`/api/heating-plants/${plant.id}/removal`)
+    assert.equal(auskunft.blocked, 'Die Vorauszahlung ist für diese Heizanlage aufgeteilt: „Anna Albers“ (EG) und „Bernd Bauer“ (OG) zahlen eine eigene Heizvorauszahlung. ' +
+      'Ohne Heizanlage bliebe sie an den Mietverhältnissen und in der Abrechnung stehen. Klicken Sie zuerst in der Karte „Heizung“ auf „Vorauszahlung wieder zusammenführen“; dann lässt sich die Anlage entfernen.')
+    const abgelehnt = await send(`/api/heating-plants/${plant.id}`, 'DELETE')
+    assert.equal(abgelehnt.status, 409)
+    assert.equal(await errorFrom(abgelehnt), auskunft.blocked)
+    assert.equal((await s.api<HeatingPlant[]>('/api/heating-plants')).length, 1, 'kein stilles Zusammenführen, nichts entfernt')
+    assert.ok((await s.api<Tenancy[]>('/api/tenancies')).every((t) => (t.heatingPrepayments ?? []).length > 0))
+
+    // Der genannte Weg führt zum Ziel: zusammenführen, dann entfernen.
+    const aus = await jsonOf<SeparatePreview>(await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', { separate: false, month: '2025-01' }))
+    assert.equal((await send(`/api/heating-plants/${plant.id}/separate`, 'PUT', { separate: false, month: '2025-01', answers: { merge: true, token: aus.token } })).status, 200)
+    assert.equal((await s.api<{ blocked: string | null }>(`/api/heating-plants/${plant.id}/removal`)).blocked, null)
+    assert.equal((await send(`/api/heating-plants/${plant.id}`, 'DELETE')).status, 200)
+  } finally {
+    s.stop()
+  }
+})
+
 // #690 Punkt 1: Objekt im Kalenderjahr, Heizung Juli bis Juni. Im November 2026 endet die Auswahl beim Zeitraum 2026,
 // und die Heizperiode 2026/2027 endet erst 2027: Bis Januar ließen sich für sie weder Kosten noch die monatliche
 // Verbrauchsinformation erfassen.

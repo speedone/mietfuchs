@@ -46,7 +46,12 @@ Zählern und Positionen in repository.ts (heating.ts importiert von dort, nie um
   Umgestellt wird beim Entfernen nicht: Der Satz nennt die Positionen mit Zeitraum und den Weg über „Niemand“ (dieselbe
   Umstellung nach Wohnfläche mit Rückfrage wie in der Karte, nur für offene Zeiträume), Positionen abgeschlossener
   Abrechnungen halten die Anlage. „Entfernen …“ in der Karte fragt vorher `GET …/removal` und zeigt eine Sperre statt
-  der Rückfrage, wie das Umstellen auf eigene Heizung je Wohnung (#720).
+  der Rückfrage, wie das Umstellen auf eigene Heizung je Wohnung (#720). **Ebenso eine aufgeteilte Vorauszahlung**
+  (#760, Sperre `split`, Satz `splitRefusal`, nur bei `separateSettlement`, also H = P; Weg d sperrt schon als `separate`):
+  Ohne Anlage blieben die Heizstaffeln an den Mietverhältnissen und im Druck, und „Vorauszahlung wieder zusammenführen“
+  gäbe es nicht mehr. Der Satz nennt die laufenden Mietverhältnisse mit Heizstaffel über 0 und den Knopf; zusammengeführt
+  wird beim Entfernen nicht. Eine gewollte Heizvorauszahlung ohne Anlage gibt es nicht: Bei „Mieter heizt selbst“ ist sie
+  beim Aufteilen mit 0 vorbelegt (`settlesHeating`), solche Mietverhältnisse nennt der Satz nicht.
 - **Zähler der Anlage** (`heating_plant_id` mit Rolle, ohne Wohnung) sind **keine Hauptzähler**
   (`houseMeters`). Warmwasserzähler zählen beim Kaltwasser mit, aber nur ein Kaltwasserzähler sagt,
   ob eine Wohnung gemessen ist (`measures`).

@@ -111,6 +111,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ohne Grund unter dem Feld mit seinem Wert. Die Zeile nennt jetzt den Grund und den Wert laut Eintrag, und eine noch
   nicht gespeicherte andere Antwort sagt, womit Karte und Abrechnung bis zum Speichern rechnen
   ([#760](https://github.com/speedone/mietfuchs/issues/760)).
+- Heizanlage entfernen bei aufgeteilter Vorauszahlung: Die Heizvorauszahlung blieb an den Mietverhältnissen und im Druck
+  stehen, und „Vorauszahlung wieder zusammenführen“ war mit der Anlage verschwunden. Jetzt nennt „Entfernen …“ vorher die
+  Mietverhältnisse und den Weg über „Vorauszahlung wieder zusammenführen“ ([#760](https://github.com/speedone/mietfuchs/issues/760)).
 - Heizanlage entfernen mit Positionen „nach Heizkostenverordnung“: Statt eines Befunds der Datenbank lehnt Mietfuchs
   ab, nennt die Positionen mit Zeitraum und den Weg (bei eigener Heizkostenabrechnung zuerst „Niemand“ wählen, dann
   gehen die Positionen offener Abrechnungen nach Wohnfläche); Positionen abgeschlossener Abrechnungen halten die Anlage.
