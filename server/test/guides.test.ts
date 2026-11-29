@@ -943,13 +943,32 @@ test('Integrationsdurchsicht S3: „Heizkosten selbst abrechnen“ nennt die mon
 
 // Erste Schritte (#447): Ein Prüfer ohne Vorwissen fand die Angaben des Vermieters in keinem Schritt und keine Anleitung,
 // die von der leeren Installation bis zum Versand führt.
+// #765, Punkt 7: Kaltmiete und Mietkonto stehen dort, wo sie gebraucht werden, mit dem Grund, und der Grund stimmt mit der
+// Berechnung: Die Abrechnung rechnet die Vorauszahlung laut Vertrag an (calc.ts, `prepayment.arrears` nennt einen Rückstand
+// nur, wenn das Mietkonto geführt wird), die Steuer nimmt als Einnahmen das Ist aus den Zahlungen (`taxReport`) und teilt es
+// mit dem Soll aus Kaltmiete und Vorauszahlung auf die Zeilen auf (rentAllocation.ts).
+test('#765: die erste Abrechnung nennt Kaltmiete und Mietkonto mit dem Grund, ohne der Abrechnung die Kaltmiete zuzuschreiben', () => {
+  const steps = GUIDES.firstSettlement.steps
+  const tenancy = steps.find((s) => s.text.includes('„+ Mietverhältnis anlegen“')) ?? assert.fail('kein Schritt zum Mietverhältnis')
+  assert.match(tenancy.text, /„Kaltmiete je Monat“/)
+  assert.match(tenancy.text, /Abrechnung rechnet die Vorauszahlung laut Vertrag an; die Kaltmiete braucht sie nicht/)
+  assert.match(tenancy.text, /Steuerübersicht/)
+  const ledger = steps.findIndex((s) => s.page === 'mietkonto')
+  assert.ok(ledger > steps.findIndex((s) => s.page === 'kosten') && ledger < steps.findIndex((s) => s.page === 'abrechnung'), 'Mietkonto zwischen Kosten und Abrechnung')
+  const text = steps[ledger]?.text ?? ''
+  for (const label of ['„+ Zahlung anlegen“', '„Offene Monate als bezahlt erfassen“', '„Zu prüfen“']) assert.ok(text.includes(label), `${label} fehlt`)
+  assert.match(text, /Steuerübersicht zählt als Einnahmen nur, was im Mietkonto als gezahlt steht/)
+  assert.match(text, /Abrechnung bleibt bei der Vorauszahlung laut Vertrag/)
+})
+
 test('#447: „Die erste Abrechnung von Anfang bis Ende“ führt in der Reihenfolge der Arbeit von den Einstellungen bis zum Backup', () => {
   const g = GUIDES.firstSettlement
   assert.equal(g.group, 'start')
   assert.equal(g.title, 'Die erste Abrechnung von Anfang bis Ende')
   const pages = g.steps.flatMap((s) => (s.page ? [s.page] : []))
-  // Erst der Vermieter, dann Objekt, Wohnungen, Mietverhältnisse; Zähler vor den Kosten; am Ende das Backup.
-  assert.deepEqual([...new Set(pages)], ['einstellungen', 'stammdaten', 'zaehler', 'kosten', 'abrechnung'])
+  // Erst der Vermieter, dann Objekt, Wohnungen, Mietverhältnisse; Zähler vor den Kosten; das Mietkonto vor der Abrechnung
+  // (#765, Punkt 7); am Ende das Backup.
+  assert.deepEqual([...new Set(pages)], ['einstellungen', 'stammdaten', 'zaehler', 'kosten', 'mietkonto', 'abrechnung'])
   assert.equal(pages.at(-1), 'einstellungen')
   const all = g.steps.map((s) => s.text).join('\n')
   for (const label of ['„Vermieter & Zahlung“', '„Name des Vermieters“', '„IBAN für Nachzahlungen“', '„+ Wohnung anlegen“', '„+ Mietverhältnis anlegen“', '„+ Zähler anlegen“', '„+ Ablesung anlegen“',

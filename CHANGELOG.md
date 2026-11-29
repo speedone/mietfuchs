@@ -202,6 +202,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#765](https://github.com/speedone/mietfuchs/issues/765)). „Mehr“ öffnet ein Menü mit „Mieterwechsel“, „Kaution
   führen“, „Mieterhöhung“ und „Mietverhältnis löschen …“; was gerade nicht geht (der Mieterwechsel eines beendeten, die
   Mieterhöhung nach dem Auszug), steht gesperrt mit dem Grund da. Bedienbar mit Pfeiltasten, am Handy als Blatt unten.
+- Anleitung „Die erste Abrechnung von Anfang bis Ende“: Sie nennt beim Mietverhältnis die Kaltmiete und hat einen
+  eigenen Schritt für das Mietkonto, jeweils mit dem Grund ([#765](https://github.com/speedone/mietfuchs/issues/765)):
+  Die Abrechnung rechnet die Vorauszahlung laut Vertrag an und meldet einen Rückstand, sobald Zahlungen erfasst sind; die
+  Steuerübersicht zählt als Einnahmen nur, was im Mietkonto als gezahlt steht, und teilt es mit der Kaltmiete auf Miete
+  und Umlagen auf.
 
 ## [0.19.0] – 2026-11-28
 
