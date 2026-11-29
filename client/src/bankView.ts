@@ -79,7 +79,9 @@ export function noSuggestionText(tx: Pick<BankTransactionView, 'noSuggestion' | 
   // dorthin als Auszahlung an den Mieter vorzuschlagen.
   if (tx.amountCents < 0) return 'Ausgang ohne Bezug zu einem Mietverhältnis. Gehört er nicht zur Vermietung, legen Sie ihn unter „Beiseitelegen“ beiseite.'
   if (why.reason === 'noIban') return 'Der Umsatz nennt keine IBAN. Bitte wählen Sie das Mietverhältnis.'
-  return 'Diese IBAN steht bei keinem Mietverhältnis. Wählen Sie das Mietverhältnis aus; die IBAN tragen Sie unter Stammdaten im Mietverhältnis unter „Weitere Angaben“ bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie künftig.'
+  // Ohne jedes Mietverhältnis ist die Auswahl der Zeile leer: dann zuerst anlegen (#769).
+  if (tenancies.length === 0) return 'Diese IBAN steht bei keinem Mietverhältnis. Legen Sie in den Stammdaten das Mietverhältnis an und tragen Sie die IBAN dort unter „Weitere Angaben“ bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie.'
+  return 'Diese IBAN steht bei keinem Mietverhältnis. Wählen Sie das Mietverhältnis aus; die IBAN tragen Sie in den Stammdaten beim Mietverhältnis unter „Weitere Angaben“ bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie künftig.'
 }
 
 // Die Mietverhältnisse, bei denen die IBAN eines mehrdeutigen Umsatzes steht (#769); sonst keine.

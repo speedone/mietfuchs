@@ -72,7 +72,7 @@ test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, der Betrag 
     assert.equal(s?.tenancyId, id)
     assert.equal(s?.light, 'yellow', 'nie grün: die IBAN allein entscheidet hier nicht')
     assert.deepEqual(s?.target, { type: 'newPayment', kind: 'rent' })
-    assert.equal(s?.reason, 'Die IBAN steht bei mehreren Mietverhältnissen; der Betrag passt nur zur Monatsmiete dieses. Bitte prüfen Sie.')
+    assert.equal(s?.reason, 'Die IBAN steht bei mehreren Mietverhältnissen; der Betrag passt nur zur Monatsmiete dieses Mietverhältnisses. Bitte prüfen Sie.')
   }
 })
 

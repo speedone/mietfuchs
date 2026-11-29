@@ -154,7 +154,7 @@ export function suggestWithSettlement(tx: BankTransaction, ctx: MatchContext): {
 // Der Grund eines Vorschlags, bei dem der Betrag unter mehreren Mietverhältnissen mit derselben IBAN entschieden hat.
 function byAmountReason(inner: Suggestion): string {
   const several = 'Die IBAN steht bei mehreren Mietverhältnissen'
-  if (inner.light === 'green' && inner.target.type === 'newPayment') return `${several}; der Betrag passt nur zur Monatsmiete dieses. Bitte prüfen Sie.`
+  if (inner.light === 'green' && inner.target.type === 'newPayment') return `${several}; der Betrag passt nur zur Monatsmiete dieses Mietverhältnisses. Bitte prüfen Sie.`
   if (inner.light === 'green') return `${several}; ${inner.reason}. Bitte prüfen Sie.`
   return `${several}. ${inner.reason}`
 }

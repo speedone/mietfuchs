@@ -184,9 +184,13 @@ describe('Satz ohne Vorschlag (#769)', () => {
   const IN = 85000
   test('je Grund ein eigener Satz, gesiezt, mit den vorhandenen Wegen', () => {
     expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'noIban' } }, list)).toBe('Der Umsatz nennt keine IBAN. Bitte wählen Sie das Mietverhältnis.')
-    expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'unknownIban' } }, list)).toBe('Diese IBAN steht bei keinem Mietverhältnis. Wählen Sie das Mietverhältnis aus; die IBAN tragen Sie unter Stammdaten im Mietverhältnis unter „Weitere Angaben“ bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie künftig.')
+    expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'unknownIban' } }, list)).toBe('Diese IBAN steht bei keinem Mietverhältnis. Wählen Sie das Mietverhältnis aus; die IBAN tragen Sie in den Stammdaten beim Mietverhältnis unter „Weitere Angaben“ bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie künftig.')
     expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'ambiguous', tenancyIds: ['t1', 't2'] } }, list))
       .toBe('Diese IBAN steht bei mehreren Mietverhältnissen: Erika Beispiel, EG; Erika Beispiel, Garage. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie.')
+  })
+  test('ohne jedes Mietverhältnis rät der Satz, es anzulegen, statt aus einer leeren Auswahl zu wählen', () => {
+    expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'unknownIban' } }, []))
+      .toBe('Diese IBAN steht bei keinem Mietverhältnis. Legen Sie in den Stammdaten das Mietverhältnis an und tragen Sie die IBAN dort unter „Weitere Angaben“ bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie.')
   })
   test('ab drei Mietverhältnissen nur die Zahl, die Auswahl der Zeile nennt sie', () => {
     expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'ambiguous', tenancyIds: ['t1', 't2', 't3', 't4'] } }, list))
