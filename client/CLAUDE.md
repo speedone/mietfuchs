@@ -337,7 +337,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
 - **Leerzustände** (`EmptyState`, [emptyStock.ts](src/emptyStock.ts)): im leeren Zeitraum der erste
   fehlende Schritt mit Knopf, ohne Entwurf, Frist, Kennzahlen; ein gesperrter Knopf nennt seinen
   Grund (`aria-describedby`). Ebenso das Mietkonto ohne Mietverhältnis im Jahr (`ledgerStep`), die Steuer ohne
-  Kosten (`costsStep`, der Knopf `no-print`) und die Seite Heizkosten ohne Heizanlage („Heizung einrichten“): Kein
+  Kosten (`costsStep`, der Knopf `no-print`), ganz ohne Einnahmen und Kosten statt der Übersicht (`emptyTax`, `taxStep`, #765) und die Seite Heizkosten ohne Heizanlage („Heizung einrichten“): Kein
   Leerzustand nennt eine andere Seite ohne Knopf dorthin. Nach dem Abschluss nennt die Unterzeile des Cockpits Stand und offene
   Punkte (`cockpitSubtitle`).
 - **Erste Schritte** (#447): Der dritte Schritt des Leerzustands nennt beide Wege, Belege hochladen oder

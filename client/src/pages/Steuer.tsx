@@ -2,8 +2,9 @@ import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react
 import { startPrint, type PrintJob } from '../printJob'
 import type { JumpTarget } from '../focus'
 import { TAX_HEADER_TARGET } from '../jumpTargets'
-import type { DepositEntry, Settings, TaxExpenseItem, TaxOverview, TaxReceived, TaxReport, Unit } from '../types'
-import { costsStep } from '../emptyStock'
+import type { DepositEntry, Settings, TaxExpenseItem, TaxOverview, TaxReceived, TaxReport, Tenancy, Unit } from '../types'
+import { costsStep, emptyTax, taxStep } from '../emptyStock'
+import EmptyState from '../components/EmptyState'
 import { depositAppliedText } from '../depositSettlement'
 import { api, errorText, fmtArea, fmtDate, fmtEuro } from '../api'
 import { useConfirm, useToast } from '../components/feedback'
@@ -35,9 +36,10 @@ import { softBreak } from '../softBreak'
 // `onNavigate`: der Sprung in die Stammdaten bei einer nicht eingetragenen Kopfangabe (#96 PR 2), dort zu den
 // Steuerangaben des Objekts (#554).
 // `units`: die Wohnungen des Objekts, für den Knopf im Jahr ohne Kosten (emptyStock.ts); ohne Angabe kein Knopf.
-type Props = { settings: Settings | null; units?: readonly Unit[]; onNavigate?: (tab: NoticeTab, focus?: JumpTarget) => void }
+// `tenancies` (#765): für den ersten Schritt im Jahr ganz ohne Einnahmen und Kosten.
+type Props = { settings: Settings | null; units?: readonly Unit[]; tenancies?: readonly Tenancy[]; onNavigate?: (tab: NoticeTab, focus?: JumpTarget) => void }
 
-export default function Steuer({ settings, units, onNavigate }: Props) {
+export default function Steuer({ settings, units, tenancies, onNavigate }: Props) {
   const emptyStep = units && onNavigate ? costsStep(units) : null
   // Die Steuer rechnet im Kalenderjahr (#208, Entwurf 3.10).
   const { calendarYear: year } = usePeriod()
@@ -116,7 +118,22 @@ export default function Steuer({ settings, units, onNavigate }: Props) {
         <p className="muted text-s">Das ZIP enthält alle Belege des Jahres nach den Gruppen der Anlage V, auch die nicht umlagefähigen, mit einer Übersicht.</p>
       </div>
 
-      {data && (
+      {/* #765: Ohne Einnahmen und ohne Kosten im Jahr der erste Schritt statt der Übersicht mit lauter Nullen. */}
+      {data && emptyTax(data) && (() => {
+        const step = taxStep(units ?? [], tenancies ?? null, year)
+        return (
+          <div className="card no-print">
+            <EmptyState
+              action={units && onNavigate ? { label: step.label, onClick: () => onNavigate(step.tab, step.focus ?? undefined) } : null}
+              secondary={units && onNavigate && step.secondary ? { label: step.secondary.label, onClick: () => onNavigate(step.secondary?.tab ?? 'kosten', step.secondary?.focus) } : null}
+            >
+              {step.text}
+            </EmptyState>
+          </div>
+        )
+      })()}
+
+      {data && !emptyTax(data) && (
         <>
           <div className="kpis no-print">
             <div className="kpi">

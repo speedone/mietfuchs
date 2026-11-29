@@ -124,7 +124,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    gilt der Eigenanteil aus der Nebenkostenabrechnung. Der Rechenweg je Position lässt sich
    aufklappen, und der Ausdruck taugt als gesonderte Aufstellung für das Finanzamt. Hinweise
    nennen, was nicht gerechnet wird (etwa AfA und Schuldzinsen). Bei Inklusivmiete und Pauschale
-   gibt es Hinweise zu den Zeilen 24 und 20. Druckbar als PDF. Erweiterte Stammdaten (Kontakt,
+   gibt es Hinweise zu den Zeilen 24 und 20. Druckbar als PDF. Ein Jahr ganz ohne Einnahmen und Kosten zeigt statt
+   der Übersicht den ersten Schritt. Erweiterte Stammdaten (Kontakt,
    Kaution, Vertragsdatum, Zimmer/Etage) lassen sich optional je Mieter und Wohnung hinterlegen.
    Die Kaution lässt sich am Mietverhältnis führen („Kaution führen“): Eingänge auch in Raten, Zinsen,
    Verrechnungen und Rückzahlungen ergeben den Stand; jede Buchung lässt sich dort ändern. Eine Verrechnung mit Mietrückstand oder Nachzahlung

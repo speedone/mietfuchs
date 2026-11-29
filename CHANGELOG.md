@@ -51,6 +51,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Formular stehen „Angespannter Wohnungsmarkt“ und „Kappungsgrenzen-Verordnung“ unter einem zugeklappten „Weitere
   Angaben“ mit dem Satz, wofür sie gebraucht werden (Mieterhöhung, Heizung nach § 43 GModG); mit einer gespeicherten
   Antwort ist es im Formular aufgeklappt.
+- Seite Steuer: Ein Jahr ohne Einnahmen und ohne Kosten zeigt statt der Übersicht mit lauter Nullen und „nicht
+  eingetragen“ den ersten Schritt mit Knopf: Wohnung oder Mietverhältnis anlegen, sonst Belege erfassen oder Kosten von
+  Hand ([#765](https://github.com/speedone/mietfuchs/issues/765)).
 
 ## [0.19.0] – 2026-11-28
 
