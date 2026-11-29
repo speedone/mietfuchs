@@ -155,6 +155,13 @@ async function clickButton(scope, name, what) {
   await button.click()
 }
 
+// Eine seltene Aktion einer Zeile steht im Menü „Mehr“ (#765, Punkt 6); das Menü hängt als Popover an `body`.
+async function menuAction(page, row, name, what) {
+  await clickButton(row, /^Mehr/, `Menü „Mehr“ für ${what}`)
+  const item = await shown(page.locator('[role="menu"] [role="menuitem"]', { hasText: name }), what)
+  await item.click()
+}
+
 /**
  * Ein offenes Seitenfenster mit seiner Überschrift.
  * @param {Page} page
@@ -301,7 +308,7 @@ export const PRINT_VIEWS = [
       const former = await shown(page.locator('details', { has: page.locator('summary', { hasText: 'Frühere Mietverhältnisse' }) }), 'Abschnitt „Frühere Mietverhältnisse“')
       if (!(await former.evaluate((d) => /** @type {any} */ (d).open))) await former.locator('summary').first().click()
       const row = await shown(former.locator('tr', { hasText: 'Jonas Hartmann' }), 'Zeile „Jonas Hartmann“')
-      await clickButton(row, 'Kaution führen', 'Knopf „Kaution führen“')
+      await menuAction(page, row, 'Kaution führen', 'Eintrag „Kaution führen“')
       const deposit = await shown(page.locator('dialog[open].drawer'), 'Fenster „Kaution“')
       await clickButton(deposit, 'Aufstellung drucken', 'Knopf „Aufstellung drucken“')
       await untilPrinted(page, 'Kaution')
@@ -341,7 +348,7 @@ export const PRINT_VIEWS = [
       await chooseProperty(page, ids.haus, 'Lindenweg 12')
       await navigate(page, 'Stammdaten')
       const row = await shown(page.locator('tr', { hasText: 'Familie Yilmaz' }), 'Zeile „Familie Yilmaz“')
-      await clickButton(row, 'Mieterhöhung', 'Knopf „Mieterhöhung“')
+      await menuAction(page, row, /^Mieterhöhung$/, 'Eintrag „Mieterhöhung“')
       const win = await shown(page.locator('dialog[open].drawer'), 'Fenster „Mieterhöhung“')
       const item = await shown(win.locator('article', { hasText: 'Entwurf' }), 'Entwurf in der Liste')
       await clickButton(item, /^Drucken$/, 'Knopf „Drucken“ am Entwurf')

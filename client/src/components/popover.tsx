@@ -2,8 +2,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { createPortal } from 'react-dom'
 
 // Ein Popover am Auslöser (#346, Schritt 5 und 6; Spezifikation Abschnitt 4 „Begriff und Monatsraster“), für
-// das Monatsraster (MonthField.tsx) und die Begriffserklärung (Term.tsx). Nur diese beiden nehmen es (Wächter
-// S12 in uiRules.test.ts).
+// das Monatsraster (MonthField.tsx), die Begriffserklärung (Term.tsx) und das Aktionsmenü (ActionMenu.tsx, #765). Nur
+// diese nehmen es (Wächter S12 in uiRules.test.ts).
 //
 // - `popover="auto"` im Top-Layer: Es schiebt nichts weg, liegt über Seitenfenster und Rückfrage, und der Browser
 //   schließt es bei Esc und beim Klick daneben. Am Handy (bis 640 px) steht es als Blatt am unteren Rand
@@ -45,7 +45,8 @@ export type Popover = {
     'aria-controls': string
   }
   /** Das Popover selbst, im Portal; `children` ist sein Inhalt und steht nur im Dokument, solange es offen ist. */
-  render: (props: { className: string; label?: string; labelledBy?: string; children: ReactNode }) => ReactNode
+  /** `role`: vorgegeben ein nicht modaler Dialog; 'menu' für ein Aktionsmenü (ActionMenu.tsx, #765), dann sind die Kinder `menuitem`. */
+  render: (props: { className: string; label?: string; labelledBy?: string; role?: 'dialog' | 'menu'; children: ReactNode }) => ReactNode
 }
 
 export function usePopover({ beforeOpen, onOpen }: { beforeOpen?: () => void; onOpen?: (el: HTMLElement) => void } = {}): Popover {
@@ -205,13 +206,13 @@ export function usePopover({ beforeOpen, onOpen }: { beforeOpen?: () => void; on
     if (next && !popRef.current?.contains(next) && !triggerRef.current?.contains(next)) hide()
   }
 
-  const render: Popover['render'] = ({ className, label, labelledBy, children }) => {
+  const render: Popover['render'] = ({ className, label, labelledBy, role = 'dialog', children }) => {
     if (!host) return null
     return createPortal(
       <span
         ref={(el) => { popRef.current = el }}
         id={id}
-        role="dialog"
+        role={role}
         aria-label={label}
         aria-labelledby={labelledBy}
         tabIndex={-1}

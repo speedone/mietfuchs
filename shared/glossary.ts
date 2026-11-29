@@ -408,7 +408,7 @@ export const GLOSSARY = {
     ],
     example: 'Kaltmiete 800 €: höchstens 2.400 € Kaution, zahlbar in drei Raten zu 800 €. Sind zwei Raten eingegangen, zeigt Mietfuchs „teilweise erhalten“ und 1.600 € bei Ihnen; mit 12,34 € Zinsen liegen nach der dritten Rate 2.412,34 € bei Ihnen.',
     norm: '§ 551 Abs. 1 bis 4 BGB; BFH IX R 48/96 (einbehaltene Kaution als Einnahme)',
-    needed: 'Wenn Sie festhalten wollen, was eingegangen ist und was Sie zurückzahlen: Unter Stammdaten steht am Mietverhältnis „Kaution führen“. Dort buchen Sie Eingänge, Zinsen, Verrechnungen und Rückzahlungen; den Stand rechnet Mietfuchs daraus. Ohne Buchungen gilt der Stand, den Sie am Mietverhältnis gewählt haben. Nach dem Auszug zeigt das Fenster eine Aufstellung mit dem, was auszuzahlen bleibt, und das Cockpit erinnert, solange noch Geld bei Ihnen liegt.',
+    needed: 'Wenn Sie festhalten wollen, was eingegangen ist und was Sie zurückzahlen: Unter Stammdaten steht am Mietverhältnis im Menü „Mehr“ der Eintrag „Kaution führen“. Dort buchen Sie Eingänge, Zinsen, Verrechnungen und Rückzahlungen; den Stand rechnet Mietfuchs daraus. Ohne Buchungen gilt der Stand, den Sie am Mietverhältnis gewählt haben. Nach dem Auszug zeigt das Fenster eine Aufstellung mit dem, was auszuzahlen bleibt, und das Cockpit erinnert, solange noch Geld bei Ihnen liegt.',
   },
   // #191: Mieterhöhung (Entwurf 2026-11-20). Wortlaut der §§ 557, 557a, 557b, 558, 558a, 558b BGB am 20.11.2026 auf
   // gesetze-im-internet.de gelesen, die Urteile im Volltext; Beispiele nachgerechnet in glossary-mieterhoehung.test.ts.

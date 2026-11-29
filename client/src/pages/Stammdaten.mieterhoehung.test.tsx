@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { chooseAction } from '../testing/actionMenu'
 import type { RentIncreaseBasis, RentIncreasePlan, RentIncreaseView, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
@@ -91,7 +92,7 @@ test('Mieterhöhung: nach der Zustimmung zeigt das Mietverhältnis die neue Stuf
   const reloaded = vi.fn()
   let server = BEFORE
   render(<Page first={BEFORE} server={() => server} reloaded={reloaded} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Mieterhöhung' }, SLOW))
+  await chooseAction(await screen.findByRole('button', { name: /^Mehr/ }, SLOW), 'Mieterhöhung')
   const drawer = await screen.findByRole('dialog', undefined, SLOW)
   fireEvent.click(await within(drawer).findByRole('button', { name: 'Zugestimmt …' }, SLOW))
   // Der Server trägt mit der Zustimmung die Stufe ein.
@@ -115,7 +116,7 @@ test('Mieterhöhung: fehlt die Art der Miete, öffnet „Hier beheben“ das Mie
   increases = []
   const { rentKind: _none, ...noKind } = BEFORE
   render(<Page first={noKind} server={() => noKind} reloaded={() => {}} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Mieterhöhung' }, SLOW))
+  await chooseAction(await screen.findByRole('button', { name: /^Mehr/ }, SLOW), 'Mieterhöhung')
   const drawer = await screen.findByRole('dialog', undefined, SLOW)
   fireEvent.click(within(drawer).getByRole('button', { name: 'Hier beheben → Mietverhältnis' }))
   const heading = await screen.findByRole('heading', { name: 'Mietverhältnis bearbeiten' }, SLOW)

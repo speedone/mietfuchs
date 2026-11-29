@@ -3,6 +3,7 @@
 // Mieterwechsel (Knopf mit der Wohnung, Entwurf bleibt, Fehler am Fenster).
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { chooseAction } from '../testing/actionMenu'
 import type { Meter, Reading, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
@@ -101,7 +102,7 @@ function renderChange(unitsOf: Unit[] = UNITS, tenancies: Tenancy[] = TENANCIES)
   )
 }
 async function openChange() {
-  fireEvent.click(await screen.findByRole('button', { name: /^Mieterwechsel$/i }, SLOW))
+  await chooseAction(await screen.findByRole('button', { name: /^Mehr/ }, SLOW), 'Mieterwechsel')
   return screen.findByRole('dialog', { name: /^Mieterwechsel: Müller/ }, SLOW)
 }
 

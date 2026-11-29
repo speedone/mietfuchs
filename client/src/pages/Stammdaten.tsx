@@ -33,6 +33,8 @@ import { depositState } from '../../../shared/deposit.ts'
 import { depositStatusLabel } from '../depositForm'
 import { CURRENT_INDEX_BASE, defaultRentReason, EMPTY_RENT_EXTRA, EXCLUSION_HINT, exclusionOf, exclusionOptions, RENT_KIND_HINT, rentKindBody, rentKindOptions, rentReasonOptions, rentRowExtraOf, staggeredGapNote, withRentDetails, type ExclusionChoice, type RentKindChoice, type RentRow } from '../rentKindForm'
 import PageHeader from '../components/PageHeader'
+import { ActionMenu } from '../components/ActionMenu'
+import { tenancyActions } from '../tenancyActions'
 import { emptyUnitsText } from '../propertyView'
 import Term from '../components/Term'
 import { useToast, useConfirm } from '../components/feedback'
@@ -674,7 +676,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         ))}
       </td>
       <td className="actions no-print">
-        {/* Sichtprüfung E13: Bearbeiten und Löschen stehen in jeder Zeile oben, der Mieterwechsel darunter */}
+        {/* #765, Punkt 6: Bearbeiten bleibt als Knopf, die seltenen Aktionen stehen im Menü „Mehr“ (tenancyActions.ts) */}
         <div className="cell-actions">
         <span className="nowrap">
         <button
@@ -689,17 +691,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         >
           ✎
         </button>
-        <button className="icon-btn danger" title="Löschen" aria-label="Mietverhältnis löschen" onClick={() => deleteTenancy(t)}>🗑</button>
+        <ActionMenu context={`${t.tenantName} (${units.find((u) => u.id === t.unitId)?.name ?? '-'})`} items={tenancyActions(t, todayIso())} onSelect={(id) => {
+          // Der Mieterwechsel wartet auf die Heizanlagen (#758, `plantsReady`), wie vorher sein Knopf
+          if (id === 'change') void plantsReady().then((ok) => { if (ok) setWizardFor(t) })
+          else if (id === 'deposit') setDepositFor(t.id)
+          else if (id === 'rentIncrease') setRentIncreaseFor(t.id)
+          else void deleteTenancy(t)
+        }} />
         </span>
-        {!t.end && (
-          <button className="btn small secondary" title="Auszug, Zwischenablesung und neuer Mieter in einem Fenster" onClick={() => void plantsReady().then((ok) => { if (ok) setWizardFor(t) })}>
-            Mieterwechsel
-          </button>
-        )}
-        {/* Immer, auch ohne vereinbarte Höhe (Durchsicht G4): Sonst ließe sich die erste Buchung nicht anlegen. */}
-        <button className="btn small secondary" onClick={() => setDepositFor(t.id)}>Kaution führen</button>
-        {/* Durchsicht K5: auch bei gekündigtem Mietverhältnis; nur nach dem Auszug nicht mehr. */}
-        {(t.end === null || t.end >= todayIso()) && <button className="btn small secondary" onClick={() => setRentIncreaseFor(t.id)}>Mieterhöhung</button>}
         </div>
       </td>
     </tr>

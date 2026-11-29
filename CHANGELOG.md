@@ -198,6 +198,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Eine Datei, die Sie auf die Seite Kosten ziehen, legt Mietfuchs im Eingang ab, wie dort; ist gerade ein Formular
   offen, sagt ein Satz, dass sie nicht abgelegt ist. Vorher zeigte die Seite Kosten offene Auswertungen aus früheren
   Sitzungen nicht und konnte weder Zählerfotos noch „Nur ablegen, ohne Auswertung“.
+- Stammdaten: Je Mietverhältnis stehen nur noch ✎ und „Mehr“ in der Zeile statt bis zu fünf Knöpfen
+  ([#765](https://github.com/speedone/mietfuchs/issues/765)). „Mehr“ öffnet ein Menü mit „Mieterwechsel“, „Kaution
+  führen“, „Mieterhöhung“ und „Mietverhältnis löschen …“; was gerade nicht geht (der Mieterwechsel eines beendeten, die
+  Mieterhöhung nach dem Auszug), steht gesperrt mit dem Grund da. Bedienbar mit Pfeiltasten, am Handy als Blatt unten.
 
 ## [0.19.0] – 2026-11-28
 

@@ -20,6 +20,7 @@ import { CalcNoticeGroup, NoticeBox, NoticeGroup, TextNotice } from '../componen
 import { ReceiptPreview } from '../components/ReceiptParts'
 import { KeptReceipt } from '../components/KeptReceipt'
 import { TakenOff } from '../components/TakenOff'
+import { ActionMenu } from '../components/ActionMenu'
 import { groupNotices, noticePeople } from '../noticeGroups'
 import { useConfirm, useToast } from '../components/feedback'
 import { useDraft } from '../useDraft'
@@ -143,6 +144,14 @@ export default function Muster() {
           <button className="btn ghost danger-ghost ml-auto" onClick={() => void confirm({ title: 'Muster löschen?', message: 'Eine Rückfrage mit Gefahr; der Startfokus steht auf „Abbrechen“.', confirmLabel: 'Löschen', danger: true })}>
             Muster löschen …
           </button>
+        </div>
+        {/* Seltene Aktionen einer Zeile im Menü „Mehr“ (#765, Punkt 6) */}
+        <div className="row">
+          <ActionMenu context="Muster" onSelect={(id) => toast(`Gewählt: ${id}`)} items={[
+            { id: 'eins', label: 'Mieterwechsel', reason: null },
+            { id: 'zwei', label: 'Mieterhöhung', reason: 'Nach dem Auszug ist keine Mieterhöhung mehr möglich.' },
+            { id: 'drei', label: 'Mietverhältnis löschen …', reason: null, danger: true },
+          ]} />
         </div>
       </Card>
 
