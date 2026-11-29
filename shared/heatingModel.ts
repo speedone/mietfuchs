@@ -3,7 +3,9 @@
 // Brennstoff selbst; was ihm an Wartung bleibt, läuft über die übrige Vorauszahlung). Eine Stelle für den Vorschlag beim
 // Aufteilen (server/src/db/separateSettlement.ts), den Hinweis `prepayment.heating-share-missing` (calc.ts) und den Satz
 // am Mietverhältnis (Stammdaten.tsx); vorher fragte jede anders. Ohne Angabe gilt `settlement`.
-import type { CostModel, HeatingModel } from './types.ts'
+import type { CostItem, CostModel, HeatingModel, PrepaymentEntry } from './types.ts'
+import { HEATING_CATEGORY } from './heating.ts'
+import { isNotAllocable } from './categories.ts'
 
 export const settlesHeating = (model: HeatingModel | null | undefined): boolean => model === undefined || model === null || model === 'settlement'
 
@@ -38,3 +40,33 @@ export function secondPrepaymentLabel(coversWater: boolean | null | undefined, f
 }
 // Die Ablehnung des Servers, wenn die Angabe an einer Anlage mit eigener Heizperiode gesetzt werden soll.
 export const SECOND_PREPAYMENT_OWN_PERIOD = 'Die zweite Vorauszahlung kann nur in einer gemeinsamen Abrechnung auch Wasser und Abwasser decken. Diese Heizanlage rechnet in eigenen Heizperioden ab, und die Heizkostenabrechnung rechnet nur Heizung und Warmwasser ab.'
+
+// Gibt es im Zeitraum einen Anlass für eine Heizposition (#756)? Eine umlagefähige Position der Kostenart Heizung, deren
+// Abrechnungszeitraum der gesuchte ist oder deren Leistungszeitraum ihn berührt. **Bewusst weit**: Die Berechnung nimmt
+// auch Heizpositionen mit, deren Heizperiode im Zeitraum endet; lieber eine Frist zu viel als eine verlorene.
+export function hasHeatingCost(items: readonly Pick<CostItem, 'period' | 'category' | 'serviceFrom' | 'serviceTo'>[], period: { key: string; from: string; to: string }): boolean {
+  return items.some((c) => c.category === HEATING_CATEGORY && !isNotAllocable(c.category)
+    && (c.period === period.key || (c.serviceFrom !== undefined && c.serviceTo !== undefined && c.serviceFrom <= period.to && c.serviceTo >= period.from)))
+}
+
+// Gilt in mindestens einem Monat des Zeitraums eine Staffel mit mehr als 0 € (Vorauszahlung oder Heizvorauszahlung)?
+function prepaidWithin(entries: readonly PrepaymentEntry[] | null | undefined, period: { from: string; to: string }): boolean {
+  const first = period.from.slice(0, 7)
+  const last = period.to.slice(0, 7)
+  const sorted = (entries ?? []).slice().sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
+  const inEffect = sorted.filter((e) => e.from <= first).at(-1)
+  return (inEffect !== undefined && inEffect.monthlyCents > 0) || sorted.some((e) => e.from > first && e.from <= last && e.monthlyCents > 0)
+}
+
+// Kann das Mietverhältnis in diesem Zeitraum eine Abrechnung bekommen (#756)? `getsSettlement` sagt es nach dem Modell. Für
+// den Restfall, dass das Kalte nicht abgerechnet wird und die Heizung nur über „Mieter heizt selbst“ (`selfSupply`) zählt,
+// lässt die Berechnung die leere Abrechnung entfallen (calc.ts, „Ohne Abrechnung“: keine Zeilen und keine Vorauszahlung).
+// Dort braucht es einen Anlass im Zeitraum: eine Heizposition (`heatingCost`) oder eine Vorauszahlung bzw. Heizvorauszahlung
+// über 0. Der Anlass ist nie enger als die Berechnung; alle anderen Lagen bleiben, wie `getsSettlement` sie sagt. Die eine
+// Stelle für die Fristen (upcomingDeadlines.ts) und die Aufstellung zur Kaution (db/deposits.ts).
+export function mayGetSettlementIn(t: { costModel?: CostModel | null; heatingModel?: HeatingModel | null; prepayments?: readonly PrepaymentEntry[]; heatingPrepayments?: readonly PrepaymentEntry[] | null }, period: { from: string; to: string }, heatingCost: boolean): boolean {
+  if (!getsSettlement(t)) return false
+  const restOnly = (t.costModel ?? 'settlement') !== 'settlement' && t.heatingModel === 'selfSupply'
+  if (!restOnly) return true
+  return heatingCost || prepaidWithin(t.prepayments, period) || prepaidWithin(t.heatingPrepayments, period)
+}

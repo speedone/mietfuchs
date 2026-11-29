@@ -13,12 +13,12 @@ import { eq } from 'drizzle-orm'
 import type { Database, Executor } from './client.ts'
 import { retitleCurrentGroup } from './journal.ts'
 import { linkedTargetRefusal, signedDeposit } from './bankGuard.ts'
-import { readClosedHeatingSettlements, readClosedSettlements, readDepositEntries, readHeatingPlants } from './read.ts'
+import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readTenancies } from './read.ts'
 import { insertEntityIn, isCalendarDay, replaceBoundPaymentIn, rulesForProperty } from './repository.ts'
 import { bankTransactionLinks, DEPOSIT_ENTRY_KINDS, DEPOSIT_PURPOSES, depositEntries, payments, tenancies, unitNoConnection, units } from './schema.ts'
 import { plantRules, servesUnit, settledSeparately } from '../../../shared/heatingPeriod.ts'
 import { depositProblem } from '../../../shared/deposit.ts'
-import { getsSettlement, settlesHeating } from '../../../shared/heatingModel.ts'
+import { hasHeatingCost, mayGetSettlementIn, settlesHeating } from '../../../shared/heatingModel.ts'
 import { periodLabel, periodsBetween, settlementDeadline } from '../../../shared/period.ts'
 import { germanDate } from '../../../shared/law/register.ts'
 import type { DepositEntry, DepositEntryKind, DepositPurpose, DepositStatementInfo, TaxReport } from '../../../shared/types.ts'
@@ -237,19 +237,23 @@ export async function depositStatements(db: Executor, propertyId: string, today:
   const noHeat = new Set((await db.select({ unitId: unitNoConnection.unitId }).from(unitNoConnection).where(eq(unitNoConnection.meterType, 'waerme'))).map((r) => r.unitId))
   const rows = await db.select({ id: tenancies.id, start: tenancies.start, end: tenancies.end, costModel: tenancies.costModel, heatingModel: tenancies.heatingModel, unitId: units.id, parentUnitId: units.parentUnitId }).from(tenancies)
     .innerJoin(units, eq(tenancies.unitId, units.id)).where(eq(units.propertyId, propertyId))
+  // Die Vorauszahlungen und die Heizpositionen des Objekts, für den Restfall „Mieter heizt selbst“ (`mayGetSettlementIn`, #756)
+  const full = new Map((await readTenancies(db)).map((t) => [t.id, t]))
+  const items = (await readCostItems(db)).filter((c) => c.propertyId === propertyId)
   return rows.map((t) => {
     // Bekommt der Mieter gar keine Abrechnung (Pauschale oder Inklusivmiete für Kaltes und Heizung), steht nichts aus
     // (Abschlussdurchsicht W1). Die Regel ist die der Berechnung (`getsSettlement`, #756): „Mieter heizt selbst“ zählt
-    // als Abrechnung. Die getrennte Heizkostenabrechnung je Anlage (unten) gibt es für ihn nicht (`settlesHeating`).
+    // als Abrechnung, im Restfall (Kaltes nicht abgerechnet) nur mit Anlass im Zeitraum (`mayGetSettlementIn`). Die getrennte
+    // Heizkostenabrechnung je Anlage (unten) folgt `settlesHeating`; trägt ein Selbstversorger fälschlich eine Position der
+    // Anlage (`co2.self-supply-mixed`), rechnet die Berechnung ihn dort mit, und diese Aufstellung meldet es nicht (offen, #756).
     const heatingSettles = settlesHeating(t.heatingModel)
-    const settles = getsSettlement(t)
     const to = t.end ?? today
     let last: DepositStatementInfo['last'] = null
     const pending: string[] = []
     for (const p of periodsBetween(rules, t.start, to)) {
       const frozen = closed.find((c) => c.period === p.key)
       if (!frozen) {
-        if (settles && settlementDeadline(p) >= today) pending.push(periodLabel(p))
+        if (mayGetSettlementIn(full.get(t.id) ?? t, p, hasHeatingCost(items, p)) && settlementDeadline(p) >= today) pending.push(periodLabel(p))
         continue
       }
       const balance = balanceOf(frozen.settlement, t.id)

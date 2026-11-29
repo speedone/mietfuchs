@@ -7,6 +7,8 @@ import assert from 'node:assert/strict'
 import { computeSettlement, rentLedger, taxReport, type ComputedSettlement } from '../src/calc.ts'
 import { snapshotOf, type SnapshotCostItem, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 import { assertLandlordParts } from '../testing/landlordParts.ts'
+import { getsSettlement } from '../../shared/heatingModel.ts'
+import type { CostModel, HeatingModel } from '../../shared/types.ts'
 
 const tenancy = (id: string, unitId: string, over: Partial<SnapshotTenancy> = {}): SnapshotTenancy => ({
   id, unitId, tenantName: id, persons: 1, personHistory: [{ from: '2025-01-01', persons: 1 }], start: '2025-01-01', end: null,
@@ -220,4 +222,28 @@ test('Steuer (#142): die Inklusivmiete steht als eigener Teil der Mieteinnahmen,
   assert.equal(ohneHeizung.baseRentSollCents, 840000 + 720000 + 600000 + 600000, 'die Kaltmiete-Summe bleibt, wie sie war')
   const mitHeizung = taxReport(snapshot([item({ category: HEIZUNG, description: 'Heizung' })])).income
   assert.equal(mitHeizung.inclusiveRentSollCents, 840000 + 720000)
+})
+
+// #756: `getsSettlement` (shared/heatingModel.ts) ist die Regel für Kaution und Fristen und darf der Berechnung nie
+// widersprechen. Alle Kombinationen: Sagt die Regel „keine Abrechnung“, steht das Mietverhältnis in `notSettled`; sagt sie
+// „kann eine bekommen“, behält es mit Kosten beider Arten und Vorauszahlung seine Abrechnung.
+test('getsSettlement stimmt mit der Berechnung überein, für alle Kombinationen von Kosten- und Heizmodell', () => {
+  const costModels: (CostModel | undefined)[] = ['settlement', 'flatRate', 'inclusive', undefined]
+  const heatingModels: (HeatingModel | undefined)[] = ['settlement', 'flatRate', 'inclusive', 'selfSupply', undefined]
+  for (const costModel of costModels) for (const heatingModel of heatingModels) {
+    const model = { ...(costModel ? { costModel } : {}), ...(heatingModel ? { heatingModel } : {}) }
+    const name = `${costModel ?? 'ohne'} / ${heatingModel ?? 'ohne'}`
+    // mit Kosten beider Arten und Vorauszahlung
+    const full = settle({
+      units: [unit('a')], tenancies: [tenancy('t-a', 'a', { ...model, heatingModel: heatingModel ?? undefined })],
+      costItems: [item({ id: 'g' }), item({ id: 'h', category: HEIZUNG, description: 'Wartung', amountCents: 20000 })],
+    })
+    assert.equal(full.notSettled.some((n) => n.tenancyId === 't-a'), !getsSettlement(model), name)
+    // ohne Kosten und Vorauszahlung: wer nach der Regel keine bekommt, steht erst recht in `notSettled`
+    const empty = settle({ units: [unit('a')], tenancies: [tenancy('t-a', 'a', { ...model, prepayments: [] })] })
+    if (!getsSettlement(model)) assert.ok(empty.notSettled.some((n) => n.tenancyId === 't-a'), `${name} ohne Kosten`)
+  }
+  // Der Restfall, den `mayGetSettlementIn` mit einem Anlass bindet: Kaltes pauschal, Heizung „heizt selbst“, nichts im Zeitraum
+  const rest = settle({ units: [unit('a')], tenancies: [tenancy('t-a', 'a', { costModel: 'flatRate', heatingModel: 'selfSupply', prepayments: [] })] })
+  assert.ok(rest.notSettled.some((n) => n.tenancyId === 't-a'))
 })

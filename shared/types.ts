@@ -173,7 +173,7 @@ export type CostModel = 'settlement' | 'flatRate' | 'inclusive'
 // Wärme, er bezieht den Brennstoff oder die Wärme über einen eigenen Vertrag (Etagenheizung oder zentrale
 // Heizung mit Brennstoffvertrag beim Mieter; § 5 Abs. 3, § 6 Abs. 2 CO2KostAufG). Was der Vermieter dafür
 // selbst trägt, etwa Wartung und Betriebsstrom, wird abgerechnet wie bei `settlement` (`allocationModel` in
-// calc.ts); gegen die CO₂-Kosten des Mieters steht die Erstattung nach § 6 Abs. 2.
+// shared/heatingModel.ts); gegen die CO₂-Kosten des Mieters steht die Erstattung nach § 6 Abs. 2.
 export type HeatingModel = CostModel | 'selfSupply'
 // Welche Heizung der Mieter selbst betreibt (Durchsicht S-2): eine Heizung in der Wohnung (`perUnit`, etwa eine
 // Gastherme; ihr Strom läuft in der Regel über den Zähler der Wohnung) oder eine zentrale Heizung im Haus, deren
