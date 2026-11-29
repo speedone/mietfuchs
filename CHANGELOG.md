@@ -46,6 +46,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Ein Hinweis zeigt dort zugeklappt seinen Titel, was er an Betrag, Kürzung oder Aufforderung trägt, und „Hier
   beheben →“; Erklärung, Fundstellen und Begriffe stehen hinter „Mehr dazu“. Druck und Anschreiben bleiben, wie sie
   waren.
+- Leere App: Im Cockpit steht der erste Schritt („Wohnung anlegen“ mit der Anleitung) über der Frage „Bei neuen
+  Versionen Bescheid geben?“ ([#765](https://github.com/speedone/mietfuchs/issues/765)). In der Karte „Objekt“ und im
+  Formular stehen „Angespannter Wohnungsmarkt“ und „Kappungsgrenzen-Verordnung“ unter einem zugeklappten „Weitere
+  Angaben“ mit dem Satz, wofür sie gebraucht werden (Mieterhöhung, Heizung nach § 43 GModG); mit einer gespeicherten
+  Antwort ist es im Formular aufgeklappt.
 
 ## [0.19.0] – 2026-11-28
 

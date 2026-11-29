@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CostItem, Property } from '../types'
-import { propertyBody, propertySummary, propertyToForm, spreadRestChange, type PropertyField, type PropertyForm } from '../propertyForm'
+import { propertyBody, propertyRentRows, propertySummary, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, propertyToForm, spreadRestChange, type PropertyField, type PropertyForm } from '../propertyForm'
 import { api, ApiError, errorText } from '../api'
 import { useProperty, withProperty } from '../property'
 import { useConfirm, useToast } from './feedback'
@@ -126,14 +126,13 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
 
   return (
     <Card title="Objekt" aside={<button ref={editButton} className="btn secondary" onClick={() => open()}>Bearbeiten{' '}<span className="sr-only">(Objekt)</span></button>}>
-      <dl className="m-0 grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        {propertySummary(property).map((r) => (
-          <div key={r.label}>
-            <dt className="text-xs text-muted">{r.label}</dt>
-            <dd className="m-0">{r.value}</dd>
-          </div>
-        ))}
-      </dl>
+      <SummaryList rows={propertySummary(property)} />
+      {/* #765: Was nur Mieterhöhung und § 43 GModG brauchen, zugeklappt wie im Formular. */}
+      <details className="extra-details">
+        <summary>{RENT_EXTRA_SUMMARY}</summary>
+        <small className="muted">{RENT_EXTRA_PURPOSE}</small>
+        <SummaryList rows={propertyRentRows(property)} />
+      </details>
       {properties.length > 1 && (
         <div className="row">
           {/* „…“ weil eine Rückfrage folgt (#346 Schritt 7, M19). */}
@@ -156,5 +155,18 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
         </Drawer>
       )}
     </Card>
+  )
+}
+
+function SummaryList({ rows }: { rows: { label: string; value: string }[] }) {
+  return (
+    <dl className="m-0 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+      {rows.map((r) => (
+        <div key={r.label}>
+          <dt className="text-xs text-muted">{r.label}</dt>
+          <dd className="m-0">{r.value}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }

@@ -1,6 +1,6 @@
 import type { PropertyKind } from '../types'
 import { PROPERTY_KIND_LABELS } from '../types'
-import { CABLE_LABELS, GROUND_TAX_FILE_NUMBER_MAX, showsSpreadRest, TAX_HEADER_FIELDS, TAX_HEADER_LABELS, type CableAnswer, type PropertyField, type PropertyForm, type SpreadRestItem } from '../propertyForm'
+import { RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, rentExtraOpen, CABLE_LABELS, GROUND_TAX_FILE_NUMBER_MAX, showsSpreadRest, TAX_HEADER_FIELDS, TAX_HEADER_LABELS, type CableAnswer, type PropertyField, type PropertyForm, type SpreadRestItem } from '../propertyForm'
 import SpreadRestField from './SpreadRestField'
 import Term from './Term'
 import TightMarketField from './TightMarketField'
@@ -51,11 +51,18 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
             {(Object.keys(CABLE_LABELS) as CableAnswer[]).map((k) => <option key={k} value={k}>{CABLE_LABELS[k]}</option>)}
           </select>
         </Field>
-        {/* Heizung PR 18: § 5d CO2KostAufG, mit der Geltung der Verordnung. */}
-        <TightMarketField value={form.tightMarket} from={form.tightMarketFrom} to={form.tightMarketTo} onChange={(c) => setForm({ ...form, ...c })} />
-        {/* #191: Kappungsgrenze nach § 558 Abs. 3 BGB für die Mieterhöhung. */}
-        <RentCapField value={form.rentCap} onChange={(rentCap) => setForm({ ...form, rentCap })} />
       </div>
+      {/* #765: Was nur Mieterhöhung und § 43 GModG brauchen, zugeklappt. */}
+      <details className="extra-details" open={rentExtraOpen(form, part) || undefined} data-autofocus={part === 'rent' || undefined}>
+        <summary>{RENT_EXTRA_SUMMARY}</summary>
+        <small className="muted">{RENT_EXTRA_PURPOSE}</small>
+        <div className="field-grid">
+          {/* Heizung PR 18: § 5d CO2KostAufG, mit der Geltung der Verordnung. */}
+          <TightMarketField value={form.tightMarket} from={form.tightMarketFrom} to={form.tightMarketTo} onChange={(c) => setForm({ ...form, ...c })} />
+          {/* #191: Kappungsgrenze nach § 558 Abs. 3 BGB für die Mieterhöhung. */}
+          <RentCapField value={form.rentCap} onChange={(rentCap) => setForm({ ...form, rentCap })} />
+        </div>
+      </details>
       {/* #96 PR 2 (Entwurf B3): Kopf der Anlage V, zugeklappt, solange nichts eingetragen ist. */}
       <details className="extra-details" open={part === 'tax' || TAX_HEADER_FIELDS.some((f) => form.taxSaved[f] !== '') || form.spreadRestSaved !== ''} data-autofocus={part === 'tax' || undefined}>
         <summary>Für die Steuer (Anlage V)</summary>

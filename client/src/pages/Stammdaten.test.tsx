@@ -1214,3 +1214,25 @@ test('#765: Wechsel auf Pauschale bei eingetragener Vorauszahlung bietet die Üb
   await vi.waitFor(() => expect(tenancyBody()).toBeTruthy())
   expect(tenancyBody()).toMatchObject({ costModel: 'flatRate', heatingModel: 'flatRate', prepayments: [], flatRates: [{ from: '2025-01', monthlyCents: 15000 }] })
 })
+
+// ---------- #765 Punkt 3: Angaben nur für Mieterhöhung und § 43 GModG zugeklappt ----------
+
+test('#765: Karte „Objekt“ zeigt angespannten Wohnungsmarkt und Kappungsgrenze erst unter „Weitere Angaben“, auch im Formular', async () => {
+  page([])
+  const card = (await screen.findByRole('heading', { name: 'Objekt' }, SLOW)).closest('section') as HTMLElement
+  const term = await within(card).findByText('Kappungsgrenzen-Verordnung', undefined, SLOW)
+  const shown = term.closest('details')
+  if (!shown) throw new Error('nicht zugeklappt')
+  expect(shown.open).toBe(false)
+  expect(shown.querySelector('summary')?.textContent).toMatch(/^Weitere Angaben/)
+  expect(shown.textContent).toMatch(/Mieterhöhung/)
+  expect(within(card).getByText('Angespannter Wohnungsmarkt').closest('details')).toBe(shown)
+  // Im Formular ebenso: zu, solange nichts beantwortet ist.
+  fireEvent.click(within(card).getByRole('button', { name: /^Bearbeiten/ }))
+  const dialog = await screen.findByRole('dialog', undefined, SLOW)
+  const tight = within(dialog).getByLabelText('Angespannter Wohnungsmarkt')
+  const form = tight.closest('details')
+  if (!form) throw new Error('im Formular nicht zugeklappt')
+  expect(form.open).toBe(false)
+  expect(form.contains(within(dialog).getByText('Kappungsgrenzen-Verordnung'))).toBe(true)
+})

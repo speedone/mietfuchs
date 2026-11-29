@@ -22,7 +22,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Monats“ oder „Nach Ablauf des Monats“, dazu „Erste Miete schon bei Mietbeginn fällig“; danach
    rechnet das Mietkonto den Rückstand, mit den Feiertagen des Bundeslands am Objekt. Am Objekt
    steht auch das Baujahr der Kabel- oder Antennenanlage, denn davon hängt ab, ob ihre Kosten nach
-   2024 noch umlagefähig sind, und der
+   2024 noch umlagefähig sind, unter „Weitere Angaben“ ob ein angespannter Wohnungsmarkt oder eine
+   Kappungsgrenzen-Verordnung gilt (nur für Mieterhöhung und Heizung nach § 43 GModG), und der
    **Abrechnungszeitraum** (Kalenderjahr oder etwa Mai bis April). Unter **Heizung** gibst du an,
    womit geheizt wird, wer den Vertrag hat und wer abrechnet: ein Messdienst, du selbst oder
    niemand, weil jede Wohnung ihre eigene Heizung hat. Daraus richtet Mietfuchs die Seite

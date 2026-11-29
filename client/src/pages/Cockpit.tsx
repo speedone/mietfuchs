@@ -462,12 +462,14 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
 
       {error && <NoticeBox level="error" action={error} />}
 
-      {!consentHeld && consentPending(settings, updateStatus) && <UpdateConsent onAnswered={reload} downloads={updateDownloads} />}
-      {updateStatus && desktopHintVisible(updateStatus, settings) && <DesktopHint status={updateStatus} onDismissed={reload} />}
+      {/* #765: Im leeren Cockpit steht der erste Schritt über der Frage zu neuen Versionen. */}
+      {!fresh && !consentHeld && consentPending(settings, updateStatus) && <UpdateConsent onAnswered={reload} downloads={updateDownloads} />}
+      {!fresh && updateStatus && desktopHintVisible(updateStatus, settings) && <DesktopHint status={updateStatus} onDismissed={reload} />}
 
       <UpcomingCard list={upcoming} onAction={followUpcoming} />
 
       {fresh ? (
+        <>
         <div className="card">
           <EmptyState
             action={{ label: start.label, onClick: () => onNavigate(start.tab, start.focus ?? undefined) }}
@@ -483,6 +485,9 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
             </p>
           )}
         </div>
+        {!consentHeld && consentPending(settings, updateStatus) && <UpdateConsent onAnswered={reload} downloads={updateDownloads} />}
+        {updateStatus && desktopHintVisible(updateStatus, settings) && <DesktopHint status={updateStatus} onDismissed={reload} />}
+        </>
       ) : settlement && (
         <>
           {/* Fortschritt */}

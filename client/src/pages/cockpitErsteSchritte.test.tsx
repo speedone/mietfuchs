@@ -4,7 +4,7 @@
 // war vom leeren Cockpit aus nicht zu finden.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { Settings, Settlement, Statement, Tenancy, Unit } from '../types'
+import type { Settings, Settlement, Statement, Tenancy, Unit, UpdateStatus } from '../types'
 import { PeriodProvider } from '../period'
 import { calendarYearPeriod, settlementPeriod } from '../../../shared/period.ts'
 import { PropertyProvider } from '../property'
@@ -151,4 +151,26 @@ test('leeres Cockpit: Verweis auf die Anleitung zur ersten Abrechnung, und neben
   expect(navigate).toHaveBeenCalledWith('kosten', { kind: 'new', what: 'costItem' })
   // Ohne Weg in die Hilfe (Seitentest ohne App) kein toter Knopf
   expect(screen.queryByRole('button', { name: /^Anleitung:/ })).toBeNull()
+})
+
+// #765 Punkt 3: Im leeren Cockpit steht der erste Schritt über der Frage zu neuen Versionen; wer Mietfuchs zum ersten Mal
+// öffnet, sieht zuerst, womit er anfängt.
+test('leeres Cockpit: „Wohnung anlegen“ und die Anleitung stehen über „Bei neuen Versionen Bescheid geben?“', async () => {
+  settlement = { ...settlement, statements: [] }
+  const status: UpdateStatus = { enabled: false, current: '0.19.0', mode: 'binary', desktopOffer: null, latest: null, available: false, releaseUrl: null, downloadUrl: null, checkedAt: null, error: null }
+  render(
+    <PeriodProvider>
+      <PropertyProvider>
+        <UIProvider>
+          <Cockpit units={[]} tenancies={[]} settings={settings()} updateStatus={status} reload={async () => {}} onNavigate={() => {}} onOpenGuide={() => {}} />
+        </UIProvider>
+      </PropertyProvider>
+    </PeriodProvider>,
+  )
+  const first = await screen.findByRole('button', { name: 'Wohnung anlegen' }, SLOW)
+  const guide = screen.getByRole('button', { name: `Anleitung: ${GUIDES.firstSettlement.title}` })
+  const consent = screen.getByRole('button', { name: 'Ja, Bescheid geben' })
+  const before = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+  expect(before(first, consent)).toBe(true)
+  expect(before(guide, consent)).toBe(true)
 })
