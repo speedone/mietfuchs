@@ -536,6 +536,39 @@ export type Payment = {
 // `fromBank`: einem Kontoumsatz zugeordnet (#188).
 export type PaymentListItem = Payment & { fromDeposit?: true; fromBank?: true }
 
+// ---------- Ergebnis der abgeschlossenen Abrechnung als offener Posten (#763) ----------
+
+// Woher ein Posten stammt: die Abrechnung des Objekts oder die getrennte Heizkostenabrechnung einer Anlage (Weg d).
+export type SettlementClaimSource =
+  | { kind: 'property'; propertyId: string; period: PeriodKey }
+  | { kind: 'heating'; plantId: string; propertyId: string; period: PeriodKey }
+
+// Je Mietverhältnis und aktuellem Abschluss: Nachzahlung (`dueCents` positiv) oder Guthaben (negativ), die angerechneten
+// Zahlungen der Art „Abrechnung“ (Betrag mit Vorzeichen der Zahlung) und der offene Rest mit demselben Vorzeichen wie
+// `dueCents`, 0 heißt beglichen. Gerechnet in server/src/settlementClaims.ts, der einen Stelle (`GET /api/settlement-claims`).
+export type SettlementClaim = {
+  key: string
+  tenancyId: string
+  tenantName: string
+  unitName: string
+  // Endet das Mietverhältnis, steht der Tag hier; die Seite nennt ihn („ausgezogen am …“).
+  tenancyEnd: string | null
+  label: string
+  source: SettlementClaimSource
+  periodTo: string
+  sentAt: string | null
+  closedOn: string
+  dueCents: number
+  openCents: number
+  payments: { paymentId: string; date: string; cents: number }[]
+}
+
+// Teile von Zahlungen der Art „Abrechnung“, die keiner abgeschlossenen Abrechnung zuzuordnen sind (die Abrechnung ist
+// wieder geöffnet, liegt vor Mietfuchs oder der Mieter hat mehr gezahlt).
+export type UnassignedSettlementPayment = { paymentId: string; tenancyId: string; tenantName: string; unitName: string; date: string; cents: number }
+
+export type SettlementClaims = { claims: SettlementClaim[]; unassigned: UnassignedSettlementPayment[] }
+
 // ---------- Mietkonto / Zahlungs-Tracking ----------
 
 // `notDue`: noch nicht Rückstand, bis zum spätesten erwarteten Eingang der Miete (#334, vorher #133: ab dem aktuellen Monat).

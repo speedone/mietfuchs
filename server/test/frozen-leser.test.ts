@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { frozenSettlementOf, selfClosedEndsOf } from '../src/snapshot.ts'
 import { creditedByTenancy } from '../src/ledgerStatements.ts'
 import { balanceOf } from '../src/db/deposits.ts'
-import { balancesIn } from '../src/bank/settlementMatch.ts'
+import { balancesIn } from '../src/settlementClaims.ts'
 import { frozenStockStatementIn, openingTakenOverIn } from '../src/fuelStock.ts'
 import { createHash } from 'node:crypto'
 import { frozenExportable, settlementExportJson } from '../src/settlementExport.ts'
@@ -167,7 +167,7 @@ test('Jede Datei, die den gespeicherten Stand liest, steht mit ihren Lesern im W
   // Gelesen wird nur über `openFrozen` (frozenStand.ts); wer dazukommt, nimmt seine Leser in READERS auf.
   // index.ts reicht den Stand an die Seite (GET der Abrechnung, Heizkostenabrechnung, Übernahme in die Staffel): als
   // Ganzes, wie zugestellt; was daraus gerechnet wird, liest ein Leser aus READERS.
-  const KNOWN = ['bank/settlementMatch.ts', 'db/deposits.ts', 'db/fuel.ts', 'fuelStock.ts', 'index.ts', 'ledgerStatements.ts', 'prepaymentSteps.ts', 'settlementDiff.ts', 'settlementExport.ts', 'snapshot.ts', 'tenantOverview.ts']
+  const KNOWN = ['db/deposits.ts', 'db/fuel.ts', 'fuelStock.ts', 'index.ts', 'ledgerStatements.ts', 'prepaymentSteps.ts', 'settlementClaims.ts', 'settlementDiff.ts', 'settlementExport.ts', 'snapshot.ts', 'tenantOverview.ts']
   const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : e.name.endsWith('.ts') ? [path.join(dir, e.name)] : []))
   const callers = files(SRC).filter((f) => !f.endsWith('frozenStand.ts') && /\bopenFrozen\(/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(SRC, f).split(path.sep).join('/')).sort()
   assert.deepEqual(callers, KNOWN)
