@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest'
 import type { Property } from './types'
 import { periodKey } from '../../shared/period.ts'
-import { EMPTY_PROPERTY_FORM, fileNumberDigits, SPREAD_REST_LABEL, showsSpreadRest, spreadRestChange, spreadRestOptions, hasTaxHeader, headerDateText, propertyBody, propertySummary, propertyRentRows, propertyToForm, rentExtraOpen, STATE_OPTIONS, STATE_UNKNOWN_LABEL, stateFromSelect, stateNote, type PropertyForm } from './propertyForm'
+import { EMPTY_PROPERTY_FORM, fileNumberDigits, SPREAD_REST_LABEL, showsSpreadRest, spreadRestChange, spreadRestOptions, hasTaxHeader, headerDateText, propertyBody, propertySummary, propertyRentRows, propertyToForm, rentExtraOpen, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, STATE_OPTIONS, STATE_UNKNOWN_LABEL, stateFromSelect, stateNote, type PropertyForm } from './propertyForm'
 
 const form = (over: Partial<PropertyForm>): PropertyForm => ({
   name: 'Haus', address: 'Weg 1', kind: 'mfh', own: false, landlordName: '', iban: '', paymentDeadlineDays: '', landlordAddress: '', landlordContact: '', cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt',
@@ -251,12 +251,13 @@ test('Kappungsgrenzen-Verordnung (#191): ja, nein und weiß nicht gehen als true
   expect(propertyRentRows(p)).toContainEqual({ label: 'Kappungsgrenzen-Verordnung', value: 'weiß nicht (Mietfuchs rechnet mit 15 %)' })
 })
 
-// #765 Punkt 3: Im Formular stehen die beiden Angaben unter einem zugeklappten „Weitere Angaben“; offen nur nach einem
-// Sprung dorthin oder wenn eine Antwort gespeichert ist (wie beim Kopf der Anlage V).
-test('rentExtraOpen: zu, solange beides „weiß nicht“ ist; offen mit Antwort oder Sprung', () => {
-  expect(rentExtraOpen(EMPTY_PROPERTY_FORM, null)).toBe(false)
-  expect(rentExtraOpen(EMPTY_PROPERTY_FORM, 'tax')).toBe(false)
-  expect(rentExtraOpen(EMPTY_PROPERTY_FORM, 'rent')).toBe(true)
-  expect(rentExtraOpen({ ...EMPTY_PROPERTY_FORM, tightMarket: 'nein' }, null)).toBe(true)
-  expect(rentExtraOpen({ ...EMPTY_PROPERTY_FORM, rentCap: 'ja' }, null)).toBe(true)
+// #765 Punkt 3: Im Formular stehen die beiden Angaben unter einem zugeklappten „Weitere Angaben“; offen nur, wenn eine
+// Antwort gespeichert ist (wie beim Kopf der Anlage V). Nacharbeit A5: kein Sprungteil, denn kein Hinweis führt dorthin.
+// Nacharbeit B5: Der Titel nennt keinen Paragrafen, der steht im Satz darunter.
+test('rentExtraOpen: zu, solange beides „weiß nicht“ ist; offen mit gespeicherter Antwort; Titel ohne Paragraf', () => {
+  expect(rentExtraOpen(EMPTY_PROPERTY_FORM)).toBe(false)
+  expect(rentExtraOpen({ ...EMPTY_PROPERTY_FORM, tightMarket: 'nein' })).toBe(true)
+  expect(rentExtraOpen({ ...EMPTY_PROPERTY_FORM, rentCap: 'ja' })).toBe(true)
+  expect(RENT_EXTRA_SUMMARY).toBe('Weitere Angaben - für Mieterhöhung und Heizung')
+  expect(RENT_EXTRA_PURPOSE).toMatch(/§ 43 GModG/)
 })

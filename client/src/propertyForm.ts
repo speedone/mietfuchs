@@ -1,4 +1,3 @@
-import type { PropertyPart } from './focus'
 import type { CostItem, FederalState, Property, PropertyKind } from './types'
 import { PROPERTY_KIND_LABELS } from './types'
 import { ibanForSave, ibanToInput, storedIbanInvalid } from './ibanField'
@@ -305,7 +304,7 @@ export function propertyBody(form: PropertyForm, storedIban: string | null = nul
 // dass die Einstellungen gelten.
 // #765: Was nur die Mieterhöhung (Kappungsgrenze, § 558 Abs. 3 BGB) und die Heizung nach § 43 GModG im kleinen Haus
 // brauchen, steht in Karte und Formular unter einem zugeklappten „Weitere Angaben“.
-export const RENT_EXTRA_SUMMARY = 'Weitere Angaben - für Mieterhöhung und Heizung nach § 43 GModG'
+export const RENT_EXTRA_SUMMARY = 'Weitere Angaben - für Mieterhöhung und Heizung'
 export const RENT_EXTRA_PURPOSE = 'Brauchen Sie nur für eine Mieterhöhung und für eine neu eingebaute Heizung nach § 43 GModG in einem Haus mit höchstens zwei Wohnungen, von denen Sie eine selbst bewohnen.'
 
 export function propertyRentRows(p: Property): { label: string; value: string }[] {
@@ -317,9 +316,10 @@ export function propertyRentRows(p: Property): { label: string; value: string }[
   ]
 }
 
-// Im Formular offen nach einem Sprung dorthin oder mit einer gespeicherten Antwort, sonst zu (wie der Kopf der Anlage V).
-export const rentExtraOpen = (form: Pick<PropertyForm, 'tightMarket' | 'rentCap'>, part: PropertyPart | null): boolean =>
-  part === 'rent' || form.tightMarket !== 'unbekannt' || form.rentCap !== 'unbekannt'
+// Im Formular offen mit einer gespeicherten Antwort, sonst zu (wie der Kopf der Anlage V). Kein Sprungteil: Kein Hinweis
+// führt dorthin (der zu § 5d CO2KostAufG nennt die Heizanlage).
+export const rentExtraOpen = (form: Pick<PropertyForm, 'tightMarket' | 'rentCap'>): boolean =>
+  form.tightMarket !== 'unbekannt' || form.rentCap !== 'unbekannt'
 
 export function propertySummary(p: Property): { label: string; value: string }[] {
   const none = 'nicht angegeben'

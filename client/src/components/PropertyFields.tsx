@@ -53,7 +53,7 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
         </Field>
       </div>
       {/* #765: Was nur Mieterhöhung und § 43 GModG brauchen, zugeklappt. */}
-      <details className="extra-details" open={rentExtraOpen(form, part) || undefined} data-autofocus={part === 'rent' || undefined}>
+      <details className="extra-details" open={rentExtraOpen(form) || undefined}>
         <summary>{RENT_EXTRA_SUMMARY}</summary>
         <small className="muted">{RENT_EXTRA_PURPOSE}</small>
         <div className="field-grid">

@@ -1295,3 +1295,19 @@ test('#765 A1: Wechsel auf „in der Miete enthalten“ mit Vorauszahlung fragt 
   await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(putBody()).toBeUndefined()
 })
+
+// #765 Nacharbeit A7: Mit gespeicherter Antwort ist „Weitere Angaben“ am Objekt im Formular offen.
+test('#765 A7: Objekt mit gespeicherter Antwort zum angespannten Wohnungsmarkt öffnet „Weitere Angaben“ im Formular', async () => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    const path = url.split('?')[0] ?? url
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'A', kind, address: '', landlordName: null, iban: null, paymentDeadlineDays: null, tightMarket: false }])
+    return json([])
+  })
+  page([])
+  const card = (await screen.findByRole('heading', { name: 'Objekt' }, SLOW)).closest('section') as HTMLElement
+  await within(card).findByText('Kappungsgrenzen-Verordnung', undefined, SLOW)
+  fireEvent.click(within(card).getByRole('button', { name: /^Bearbeiten/ }))
+  const dialog = await screen.findByRole('dialog', undefined, SLOW)
+  expect(within(dialog).getByLabelText('Angespannter Wohnungsmarkt').closest('details')?.open).toBe(true)
+})

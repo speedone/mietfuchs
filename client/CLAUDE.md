@@ -922,7 +922,7 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Zeitraumwechsel, der Zeitraum der Heizung, die getrennte Heizkostenabrechnung, die Schätzung nach § 9a
   (geöffnet aus der Zeile der Wohnung, „Schätzen“/„Ändern“) und das Objekt (die Karte „Objekt“ zeigt nur an,
   `propertySummary`; angespannter Wohnungsmarkt und Kappungsgrenze stehen in Karte und Formular zugeklappt unter „Weitere
-  Angaben“, `propertyRentRows`, `rentExtraOpen`, Sprungteil `rent`, #765). **Ablesung** (Zaehler.tsx, Logik in [readingForm.ts](src/readingForm.ts)): ein Fenster für
+  Angaben“, `propertyRentRows`, `rentExtraOpen`, #765). **Ablesung** (Zaehler.tsx, Logik in [readingForm.ts](src/readingForm.ts)): ein Fenster für
   Anlegen und Bearbeiten (✎ je Zeile, `PUT /api/readings/:id` mit `buildReadingUpdate`: Abgewähltes ausdrücklich, nie
   der Zähler und nie das Eichjahr des neuen Zählers, das der Server im PUT ablehnt; Abgewähltes als `null`, damit kein
   `replacement: false` gespeichert wird; ein Stichtagswert des Heizkostenverteilers hat kein ✎, er hat sein eigenes
