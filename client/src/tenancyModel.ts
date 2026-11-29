@@ -69,9 +69,6 @@ export function notSettledText(n: NotSettled): string {
   return `${n.tenantName} (${n.unitName}): ${notSettledReason(n)}`
 }
 
-// Der Grund allein, für die Tabelle je Mieter (Text in shared/notSettledReason.ts: Auch die Datei „Ergebnis je Mieter“ nennt ihn).
-export { notSettledReason }
-
 // Das Kennzeichen in der Liste der Mietverhältnisse (#142): nichts, solange beides abgerechnet
 // wird, denn das ist der Normalfall. Sind beide Arten gleich, ein Wort, sonst beide getrennt.
 const SHORT: Record<HeatingModel, string> = { settlement: 'abgerechnet', flatRate: 'pauschal', inclusive: 'inklusiv', selfSupply: 'selbst' }

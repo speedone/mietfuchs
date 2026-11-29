@@ -519,6 +519,31 @@ export const PRINT_VIEWS = [
       await attached(page.locator('.tenant-overview-print'), 'Blatt „Ergebnis je Mieter“ im Dokument')
     },
   },
+  {
+    name: 'ergebnis-je-mieter-viele',
+    label: 'Ergebnis je Mieter, 40 Mietverhältnisse über mehrere Seiten (Seite Abrechnung, „Mehr“)',
+    // Ein Objekt mit 40 Mietverhältnissen: Die Tabelle läuft über mehrere Seiten. Überschrift und Zeitraum des Objekts
+    // bleiben bei der ersten Zeile (kein Kopf allein am Seitenfuß), der Tabellenkopf wiederholt sich je Seite.
+    async setup(api, ids, stock) {
+      const house = await createHouse(api, {
+        name: 'Hochhaus Vielzahl 40', address: 'Hochstraße 40, 12345 Musterstadt',
+        flats: Array.from({ length: 40 }, (_, i) => ({ name: `WE ${i + 1}`, areaM2: 40 + (i % 7) * 5, floor: `${i % 10}. OG`, tenant: `Mieter Nummer ${i + 1} Beispielname`, start: '2021-03-01', prepay: 8000 + (i % 9) * 1500, rent: 40000 })),
+      })
+      await api.post(`/api/costItems${house.q}`, { year: stock.YEAR, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 960000, key: 'area' })
+      ids.vielzahl = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.vielzahl, 'Hochhaus Vielzahl 40')
+      await navigate(page, 'Abrechnung')
+      await clickButton(page, /^Mehr$/, 'Knopf „Mehr“ auf der Seite Abrechnung')
+      await clickButton(page, 'Ergebnis je Mieter ansehen', 'Knopf „Ergebnis je Mieter ansehen“')
+      const sheet = await drawer(page, 'Ergebnis je Mieter')
+      await shown(sheet.locator('table'), 'Tabelle im Fenster „Ergebnis je Mieter“')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Ergebnis je Mieter, 40 Mietverhältnisse')
+      await attached(page.locator('.tenant-overview-print'), 'Blatt „Ergebnis je Mieter“ im Dokument')
+    },
+  },
 ]
 
 // ---------- Allein aufgerufen: jede Ansicht öffnen und messen ----------

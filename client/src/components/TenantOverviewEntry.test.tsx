@@ -6,18 +6,18 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
-import TenantOverviewEntry from './TenantOverviewEntry'
-import { overviewOf, overviewPart, settledRow } from '../../../shared/tenantOverview.ts'
-import { euro } from '../../../shared/costItem.ts'
-import { DEFAULT_LETTER_TEXTS, SAMPLE_LETTER_VALUES } from '../../../shared/letter.ts'
-import type { Property, Settings, StatementLetter } from '../types'
+import TenantOverviewEntry, { TenantOverviewLauncher } from './TenantOverviewEntry'
+import { announced, DRAFT, overview, part, settledRow } from '../testing/tenantOverview'
+import type { Property, Settings } from '../types'
 
-const property = (id: string, name: string): Property => ({ id, name, kind: 'mfh', address: '' }) as Property
-const SETTINGS = { landlordName: 'Max Vermieter' } as Settings
-const letter: StatementLetter = { texts: DEFAULT_LETTER_TEXTS, adjustment: { mode: 'custom', newCents: 6500, from: '2026-05' }, values: { ...SAMPLE_LETTER_VALUES, Datum: '', AnzahlBelege: '', VorauszahlungBisher: euro(4000) } }
-const st = (balanceCents: number, tenantName: string) => ({ tenancyId: tenantName, tenantName, unitName: 'EG', periodStart: '2025-01-01', periodEnd: '2025-12-31', totalShareCents: 60000, prepaymentCents: 60000 + balanceCents, balanceCents })
-const period = { key: '2025-01', from: '2025-01-01', to: '2025-12-31', label: '2025' }
-const rowsOf = () => [settledRow(st(-12000, 'Erika Mustermann'), letter), settledRow(st(8000, 'Hans Beispiel'), undefined), { settled: false as const, tenancyId: 'p', tenantName: 'Pauschal Paula', unitName: 'DG', reason: 'Nebenkosten als Pauschale' }]
+const property = (id: string, name: string): Property => ({ id, name, kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null })
+const SETTINGS: Settings = { houseName: '', address: '', landlordName: 'Max Vermieter', iban: '', paymentDeadlineDays: 30, ollamaUrl: '', ollamaModel: '' }
+const rowsOf = () => [
+  announced({ tenantName: 'Erika Mustermann' }),
+  settledRow({ tenancyId: 't2', tenantName: 'Hans Beispiel', balanceCents: 8000, adjustment: 'noLetter' }),
+  settledRow({ tenancyId: 't1', kind: 'heating', plantName: 'Gas', periodLabel: '2024/2025', balanceCents: 4500, prepaymentScope: 'heating' }),
+  { settled: false as const, tenancyId: 'p', tenantName: 'Pauschal Paula', unitName: 'DG', reasonCode: 'Pauschale' as const, reason: 'Nebenkosten als Pauschale' },
+]
 
 let properties: Property[]
 let asked: string[]
@@ -32,8 +32,8 @@ beforeEach(() => {
     if (path === '/api/settlement-overview') {
       asked.push(String(url))
       const all = String(url).includes('scope=all')
-      const parts = [overviewPart({ id: 'p1', name: 'Haus Eins' }, period, { kind: 'draft' }, rowsOf()), ...(all ? [overviewPart({ id: 'p2', name: 'Haus Zwei' }, null, { kind: 'draft' }, [])] : [])]
-      return json(overviewOf(all ? 'all' : 'property', 2025, parts))
+      const parts = [part('Haus Eins', rowsOf(), { state: DRAFT }), ...(all ? [part('Haus Zwei', [], { period: null })] : [])]
+      return json(overview(all ? 'all' : 'property', parts))
     }
     return json([])
   })
@@ -62,9 +62,16 @@ test('ein Objekt: nur „ansehen“ für dieses Objekt, das Fenster zeigt Ergebn
   expect(rows[1]).toContain('Mai 2026')
   expect(rows[2]).toContain('Guthaben 80,00 €')
   expect(rows[2]).toContain('kein Anschreiben')
-  expect(rows[3]).toContain('ohne Abrechnung: Nebenkosten als Pauschale')
-  expect(rows[4]).toContain('Summe (2 Abrechnungen)')
-  expect((drawer.textContent ?? '').replace(/ /g, ' ')).toContain('Saldo (Guthaben abzüglich Nachzahlungen)Nachzahlung 40,00 €')
+  expect(rows[3]).toContain('Heizkostenabrechnung Gas, Heizperiode 2024/2025')
+  expect(rows[3]).toContain('Guthaben 45,00 €')
+  expect(rows[4]).toContain('ohne Abrechnung: Nebenkosten als Pauschale')
+  expect(rows[5]).toContain('Summe (3 Abrechnungen)')
+  expect(rows[5]).toContain('Guthaben 5,00 €')
+  const text = (drawer.textContent ?? '').replace(/ /g, ' ')
+  // Betriebskosten und Heizkosten getrennt und zusammen
+  expect(text).toContain('Betriebskosten: Saldo (Guthaben abzüglich Nachzahlungen)Nachzahlung 40,00 €')
+  expect(text).toContain('Heizkosten: Saldo (Guthaben abzüglich Nachzahlungen)Guthaben 45,00 €')
+  expect(text).toContain('Zusammen: Saldo (Guthaben abzüglich Nachzahlungen)Guthaben 5,00 €')
   expect(asked[0]).toMatch(/scope=property&period=2025&property=p1$/)
 })
 
@@ -77,7 +84,12 @@ test('mehrere Objekte: auch „alle Objekte“, gruppiert mit Zwischensumme und 
   expect(within(drawer).getByRole('heading', { name: 'Haus Zwei' })).toBeTruthy()
   expect(within(drawer).getByText(/Für „Haus Zwei“ beginnt im Jahr 2025 kein Abrechnungszeitraum/)).toBeTruthy()
   expect(within(drawer).getByText(/^Zwischensumme Haus Eins/)).toBeTruthy()
-  expect(within(drawer).getByText('Gesamtsumme, alle Objekte (Guthaben abzüglich Nachzahlungen)')).toBeTruthy()
+  expect(within(drawer).getByText('Zusammen, alle Objekte: Saldo (Guthaben abzüglich Nachzahlungen)')).toBeTruthy()
+  // Die Zwischensumme des Objekts mit ihren Beträgen
+  const zwischen = (within(drawer).getByText(/^Zwischensumme Haus Eins/).closest('tr')?.textContent ?? '').replace(/ /g, ' ')
+  expect(zwischen).toContain('Zwischensumme Haus Eins (3 Abrechnungen)')
+  expect(zwischen).toContain('1.800,00 €')
+  expect(zwischen).toContain('Guthaben 5,00 €')
   expect(asked[0]).toMatch(/scope=all&year=2025$/)
 })
 
@@ -95,7 +107,7 @@ test('Drucken: das Blatt trägt Kopf mit Vermieter, Objekt, Abrechnungsjahr und 
   expect(head).toMatch(/VermieterMax Vermieter/)
   expect(head).toMatch(/ObjektHaus Eins/)
   expect(head).toMatch(/Abrechnungsjahr2025/)
-  expect(head).toMatch(/Stand\d{2}\.\d{2}\.\d{4}/)
+  expect(head).toMatch(/Erstellt am\d{2}\.\d{2}\.\d{4}/)
   // nach dem Druckdialog ist die Oberfläche wieder da
   window.dispatchEvent(new Event('afterprint'))
   expect(document.body.classList.contains('print-tenant-overview')).toBe(false)
@@ -117,4 +129,39 @@ test('„Als CSV exportieren“ holt die Datei über die Route mit format=csv', 
   await waitFor(() => expect(created).toHaveBeenCalled())
   expect(clicked).toHaveBeenCalled()
   expect(asked.at(-1)).toMatch(/scope=property&period=2025&format=csv&property=p1$/)
+})
+
+test('Knöpfe: der Knopf an der Karte „Abrechnungen je Mieter“ öffnet dasselbe Fenster', async () => {
+  properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
+  render(
+    <UIProvider><PeriodProvider><PropertyProvider>
+      <TenantOverviewLauncher settings={SETTINGS} scope="all" label="Ergebnis aller Objekte ansehen" />
+    </PropertyProvider></PeriodProvider></UIProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Ergebnis aller Objekte ansehen' }))
+  expect(await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })).toBeTruthy()
+})
+
+test('mit einem Objekt gibt es keinen Knopf „alle Objekte“', async () => {
+  render(
+    <UIProvider><PeriodProvider><PropertyProvider>
+      <TenantOverviewLauncher settings={SETTINGS} scope="all" label="Ergebnis aller Objekte ansehen" />
+      <TenantOverviewLauncher settings={SETTINGS} scope="property" label="Ergebnis je Mieter ansehen" />
+    </PropertyProvider></PeriodProvider></UIProvider>,
+  )
+  await screen.findByRole('button', { name: 'Ergebnis je Mieter ansehen' })
+  expect(screen.queryByRole('button', { name: 'Ergebnis aller Objekte ansehen' })).toBeNull()
+})
+
+test('Fehler an einem Objekt: ein Satz in seinem Teil, die übrigen Objekte stehen da', async () => {
+  properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
+  const before = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (String(url).includes('/api/settlement-overview')
+    ? new Response(JSON.stringify(overview('all', [part('Haus Eins', rowsOf()), part('Haus Zwei', [], { problems: ['Abrechnung „Haus Zwei“ (2025): kaputt'] })])), { status: 200, headers: { 'content-type': 'application/json' } })
+    : before(url, init)))
+  renderEntry()
+  fireEvent.click(await screen.findByRole('button', { name: 'Ergebnis aller Objekte ansehen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
+  expect(await within(drawer).findByText(/Abrechnung „Haus Zwei“ \(2025\): kaputt/)).toBeTruthy()
+  expect(within(drawer).getByRole('table', { name: 'Ergebnis je Mieter, Haus Eins' })).toBeTruthy()
 })

@@ -57,7 +57,7 @@ import { calendarPeriod } from '../../../shared/period.ts'
 import { CREDIT_MOVED_OUT_PAGE_TEXT } from '../letterForm'
 import { adjustFromFor, creditTextUnused, mergeLetterTexts, printsLetter, renderLetterText, statementBlocks } from '../../../shared/letter.ts'
 import Card from '../components/Card'
-import TenantOverviewEntry from '../components/TenantOverviewEntry'
+import TenantOverviewEntry, { TenantOverviewLauncher } from '../components/TenantOverviewEntry'
 import ControlView from '../components/ControlView'
 import Letter, { PrintPages, StatementHead } from '../components/Letter'
 import LetterDesignDrawer, { designSummary, sendLetterDesign } from '../components/LetterDesignDrawer'
@@ -1049,7 +1049,10 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           {!preview && data.statements.length === 0 && (data.notSettled ?? []).length === 0 && (
             <div className="card no-print">
               {empty ? (
-                <EmptyState action={onNavigate ? { label: start.label, onClick: () => onNavigate(start.tab, start.focus ?? undefined) } : null}>{start.text}</EmptyState>
+                <>
+                  <EmptyState action={onNavigate ? { label: start.label, onClick: () => onNavigate(start.tab, start.focus ?? undefined) } : null}>{start.text}</EmptyState>
+                  <div className="mt-3"><TenantOverviewLauncher settings={settings} scope="all" label="Ergebnis aller Objekte ansehen" /></div>
+                </>
               ) : (
                 <EmptyState action={onNavigate ? { label: 'Mietverhältnis anlegen', onClick: () => onNavigate('stammdaten', NEW_TENANCY_TARGET) } : null}>
                   {`Für ${calendar ? 'das Jahr' : 'den Zeitraum'} ${label} sind Kosten erfasst, aber es gibt kein Mietverhältnis, auf das sie verteilt werden. Legen Sie eines an, oder prüfen Sie Beginn und Ende der Mietverhältnisse.`}
@@ -1061,7 +1064,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           {/* Mietverhältnisse mit Pauschale oder Inklusivmiete bekommen keine Abrechnung (#93); sie stehen als Zeile
               „Ohne Abrechnung“ mit ihrem Grund in derselben Tabelle, statt still zu fehlen. */}
           {!preview && rows.length > 0 && (
-            <Card title="Abrechnungen je Mieter" className="no-print">
+            <Card title="Abrechnungen je Mieter" className="no-print" aside={<TenantOverviewLauncher settings={settings} scope="property" label="Ergebnis je Mieter ansehen" />}>
               <Table className="stacked" aria-label="Abrechnungen je Mieter">
                 <thead>
                   <tr>

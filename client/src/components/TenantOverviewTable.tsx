@@ -2,7 +2,7 @@
 // Zeilen und Summe, über mehrere Objekte eine Gesamtsumme. Nur Anzeige; die Texte baut tenantOverviewView.ts.
 import Table from './Table'
 import { softBreak } from '../softBreak'
-import { NO_VALUE, type OverviewView, type PartView, type RowView } from '../tenantOverviewView'
+import { NO_VALUE, type OverviewView, type PartView, type RowView, type SplitSumsView } from '../tenantOverviewView'
 
 const COLUMNS = 6
 
@@ -18,9 +18,9 @@ function Row({ r }: { r: RowView }) {
   return (
     <tr>
       <td>{softBreak(r.tenant)}<div className="cell-sub">{softBreak(r.unit)}</div></td>
-      <td data-label="Zeitraum">{r.period}</td>
+      <td data-label="Zeitraum">{r.period}{r.source !== null && <div className="cell-sub">{softBreak(r.source)}</div>}</td>
       <td className="num" data-label="Kosten">{r.costs}</td>
-      <td className="num" data-label="Vorauszahlungen">{r.prepayments}</td>
+      <td className="num wraps" data-label="Vorauszahlungen">{r.prepayments}{r.prepaymentNote !== null && <div className="cell-sub">{r.prepaymentNote}</div>}</td>
       <td className="num wraps" data-label="Ergebnis"><strong>{r.result}</strong></td>
       <td className="num wraps" data-label="Vorauszahlung je Monat">
         <div>bisher {r.before}</div>
@@ -37,7 +37,9 @@ function Part({ p, grouped }: { p: PartView; grouped: boolean }) {
     <section className="overview-part">
       <h3>{softBreak(p.propertyName)}</h3>
       <p className="muted fine">{[p.periodText, p.stand].filter((x) => x !== '').join(' · ')}</p>
-      {p.empty !== null ? <p>{p.empty}</p> : (
+      {p.deviation !== null && <p className="fine">{p.deviation}</p>}
+      {p.problems.map((x) => <p key={x} className="fine"><strong>Nicht lesbar:</strong> {softBreak(x)}</p>)}
+      {p.empty !== null ? <p>{p.empty}</p> : p.rows.length > 0 && (
         <Table className="stacked print-compact" aria-label={`Ergebnis je Mieter, ${p.propertyName}`}>
           <thead>
             <tr>
@@ -62,15 +64,33 @@ function Part({ p, grouped }: { p: PartView; grouped: boolean }) {
   )
 }
 
+// Guthaben, Nachzahlung und Saldo; mit Heizkostenabrechnungen je Art und zusammen.
+function Sums({ sums, grouped }: { sums: SplitSumsView; grouped: boolean }) {
+  const all = grouped ? ', alle Objekte' : ''
+  const block = (title: string, s: { credit: string; backPayment: string; balance: string }, strong = false) => (
+    <div className="overview-sums-block" key={title}>
+      <div className="overview-sum-row"><dt>{title}: Summe der Guthaben</dt><dd>{s.credit}</dd></div>
+      <div className="overview-sum-row"><dt>{title}: Summe der Nachzahlungen</dt><dd>{s.backPayment}</dd></div>
+      <div className="overview-sum-row"><dt>{title}: Saldo (Guthaben abzüglich Nachzahlungen)</dt><dd>{strong ? <strong>{s.balance}</strong> : s.balance}</dd></div>
+    </div>
+  )
+  if (sums.operating && sums.heating) {
+    return <dl className="overview-sums">{block(`Betriebskosten${all}`, sums.operating)}{block(`Heizkosten${all}`, sums.heating)}{block(`Zusammen${all}`, sums, true)}</dl>
+  }
+  return (
+    <dl className="overview-sums">
+      <div className="overview-sum-row"><dt>{grouped ? 'Summe der Guthaben, alle Objekte' : 'Summe der Guthaben'}</dt><dd>{sums.credit}</dd></div>
+      <div className="overview-sum-row"><dt>{grouped ? 'Summe der Nachzahlungen, alle Objekte' : 'Summe der Nachzahlungen'}</dt><dd>{sums.backPayment}</dd></div>
+      <div className="overview-sum-row"><dt>{grouped ? 'Gesamtsumme, alle Objekte (Guthaben abzüglich Nachzahlungen)' : 'Saldo (Guthaben abzüglich Nachzahlungen)'}</dt><dd><strong>{sums.balance}</strong></dd></div>
+    </dl>
+  )
+}
+
 export default function TenantOverviewTable({ view }: { view: OverviewView }) {
   return (
     <div>
       {view.parts.map((p) => <Part key={p.key} p={p} grouped={view.grouped} />)}
-      <dl className="overview-sums">
-        <div><dt>{view.grouped ? 'Summe der Guthaben, alle Objekte' : 'Summe der Guthaben'}</dt><dd>{view.sums.credit}</dd></div>
-        <div><dt>{view.grouped ? 'Summe der Nachzahlungen, alle Objekte' : 'Summe der Nachzahlungen'}</dt><dd>{view.sums.backPayment}</dd></div>
-        <div><dt>{view.grouped ? 'Gesamtsumme, alle Objekte (Guthaben abzüglich Nachzahlungen)' : 'Saldo (Guthaben abzüglich Nachzahlungen)'}</dt><dd><strong>{view.sums.balance}</strong></dd></div>
-      </dl>
+      <Sums sums={view.sums} grouped={view.grouped} />
     </div>
   )
 }

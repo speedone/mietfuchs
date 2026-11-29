@@ -267,6 +267,15 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   „Speichern“ in der Kopfzeile. Nachweis, dass sich der Druck nicht ändert: PDFs des Beispielbestands (alle, einer, ohne
   Anschreiben, mit Anlagen) vorher und nachher, Seitenzahl, Text und Lage jedes Textstücks gleich. Ein Wächter in printCss.test.ts
   verlangt `.statement-hidden` nur in `@media screen`.
+- **Ergebnis je Mieter** (#773, [TenantOverviewEntry.tsx](src/components/TenantOverviewEntry.tsx), Seitenfenster
+  [TenantOverviewDrawer.tsx](src/components/TenantOverviewDrawer.tsx), Tabelle [TenantOverviewTable.tsx](src/components/TenantOverviewTable.tsx),
+  Texte in [tenantOverviewView.ts](src/tenantOverviewView.ts)): Der Knopf „Ergebnis je Mieter ansehen“ steht an der Karte
+  „Abrechnungen je Mieter“ und unter „Mehr“, „Ergebnis aller Objekte ansehen“ unter „Mehr“ und im Leerzustand (ab zwei Objekten).
+  Das Fenster lädt `GET /api/settlement-overview` (Server: server/src/CLAUDE.md), rechnet nichts und nennt das Ergebnis über
+  `resultText`; „Drucken“ hängt ein Blatt als Portal an `body` (`print-tenant-overview`, tenant-overview.css, Kopf mit Vermieter,
+  Objekt, Abrechnungsjahr und „Erstellt am“), „Als CSV exportieren“ holt die Datei vom Server. Sechs Spalten, Betriebskosten- und
+  Heizkostenzeilen getrennt und mit eigener Summe, ein Fehler am Objekt als Satz im Teil. Druckbreite: Fälle `ergebnis-je-mieter`
+  in scripts/print-width-views.mjs.
 - **Druckbreite** (#647): Nichts im Druck darf breiter werden als die Seite, sonst verkleinert der Browser den ganzen
   Druck samt Anschreiben (scripts/print-width-check.mjs prüft es bei jedem PR). In `@media print` ([letter.css](src/letter.css)) bricht
   Fließtext notfalls überall um (`overflow-wrap: anywhere` an `body`), **Datentabellen nicht**: Dort senkte `anywhere` die
