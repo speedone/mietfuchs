@@ -31,6 +31,29 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Kaution und Fristen: Ein Mietverhältnis mit Pauschale oder Inklusivmiete und „Mieter heizt selbst“ gilt nicht mehr als ohne Abrechnung. Die Berechnung rechnet es ab (Wartung und Betriebsstrom bleiben umlegbar), jetzt zeigen auch die Aufstellung zur Kaution die ausstehende Abrechnung und „Demnächst fällig“ die Abrechnungsfrist
 - Kaution und Fristen: Bei Pauschale oder Inklusivmiete mit „Mieter heizt selbst“ fehlten in „Demnächst fällig“ die Abrechnungsfrist und in der Aufstellung zur Kaution die ausstehende Abrechnung, obwohl Wartung und Betriebsstrom abgerechnet werden
   ([#756](https://github.com/speedone/mietfuchs/issues/756)).
+### Geändert
+
+- Formular Mietverhältnis: Über der Kaltmiete steht offen die Frage „Wie zahlt der Mieter die Nebenkosten?“
+  (Abrechnung, Pauschale oder in der Miete enthalten, getrennt für Heizung und Warmwasser), vorher unter „Weitere
+  Angaben“ ([#765](https://github.com/speedone/mietfuchs/issues/765)). Darunter steht der passende Betrag: bei Abrechnung
+  die Vorauszahlung, bei einer Pauschale die Pauschale, bei „in der Miete enthalten“ keiner; eine eingetragene
+  Vorauszahlung bleibt sichtbar. Wer von Abrechnung auf Pauschale wechselt, kann die eingetragene Vorauszahlung mit
+  einem Klick als Pauschale übernehmen und beim Wechsel zurück wieder als Vorauszahlung; ginge beim Speichern eine
+  eingetragene Pauschale verloren oder bliebe eine Vorauszahlung oder Heizvorauszahlung ohne Abrechnung stehen, fragt das
+  Formular vorher. „Art der Miete“ und „Schließt der Vertrag Mieterhöhungen aus?“ stehen jetzt unter
+  „Weitere Angaben“ beim Vertrag, denn nur die Mieterhöhung rechnet damit; „Hier beheben“ im Fenster „Mieterhöhung“
+  klappt sie auf. „Art der Stufe“ erscheint erst ab der zweiten Stufe der Kaltmiete.
+- Seite Abrechnung: Unter „Zu prüfen“ stehen nur noch Fehler und Warnungen, danach Kennzahlen und „Abrechnungen je
+  Mieter“; die Hinweise folgen darunter in der Karte „Hinweise“, mit ihrem ganzen Text wie bisher
+  ([#765](https://github.com/speedone/mietfuchs/issues/765)). Druck und Anschreiben bleiben, wie sie waren.
+- Leere App: Im Cockpit steht der erste Schritt („Wohnung anlegen“ mit der Anleitung) über der Frage „Bei neuen
+  Versionen Bescheid geben?“ ([#765](https://github.com/speedone/mietfuchs/issues/765)). In der Karte „Objekt“ und im
+  Formular stehen „Angespannter Wohnungsmarkt“ und „Kappungsgrenzen-Verordnung“ unter einem zugeklappten „Weitere
+  Angaben“ mit dem Satz, wofür sie gebraucht werden (Mieterhöhung, Heizung nach § 43 GModG); mit einer gespeicherten
+  Antwort ist es im Formular aufgeklappt.
+- Seite Steuer: Ein Jahr ohne Einnahmen und ohne Kosten zeigt statt der Übersicht mit lauter Nullen und „nicht
+  eingetragen“ den ersten Schritt mit Knopf: Wohnung oder Mietverhältnis anlegen, sonst Belege erfassen oder Kosten von
+  Hand ([#765](https://github.com/speedone/mietfuchs/issues/765)).
 
 ## [0.19.0] – 2026-11-28
 

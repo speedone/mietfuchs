@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest'
 import type { Property } from './types'
 import { periodKey } from '../../shared/period.ts'
-import { EMPTY_PROPERTY_FORM, fileNumberDigits, SPREAD_REST_LABEL, showsSpreadRest, spreadRestChange, spreadRestOptions, hasTaxHeader, headerDateText, propertyBody, propertySummary, propertyToForm, STATE_OPTIONS, STATE_UNKNOWN_LABEL, stateFromSelect, stateNote, type PropertyForm } from './propertyForm'
+import { EMPTY_PROPERTY_FORM, fileNumberDigits, SPREAD_REST_LABEL, showsSpreadRest, spreadRestChange, spreadRestOptions, hasTaxHeader, headerDateText, propertyBody, propertySummary, propertyRentRows, propertyToForm, rentExtraOpen, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, STATE_OPTIONS, STATE_UNKNOWN_LABEL, stateFromSelect, stateNote, type PropertyForm } from './propertyForm'
 
 const form = (over: Partial<PropertyForm>): PropertyForm => ({
   name: 'Haus', address: 'Weg 1', kind: 'mfh', own: false, landlordName: '', iban: '', paymentDeadlineDays: '', landlordAddress: '', landlordContact: '', cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt',
@@ -118,16 +118,19 @@ test('Karte „Objekt“ zum Lesen: Fehlendes heißt „nicht angegeben“, ohne
     { label: 'Art', value: 'Mehrfamilienhaus' },
     { label: 'Bundesland', value: 'unbekannt' },
     { label: 'Kabel- oder Antennenanlage', value: 'unbekannt oder keine Anlage' },
+    { label: 'Vermieter und Bankverbindung', value: 'wie in den Einstellungen' },
+  ])
+  // #765: Die Angaben nur für Mieterhöhung und § 43 GModG stehen eigens, unter „Weitere Angaben“.
+  expect(propertyRentRows(OBJEKT)).toEqual([
     { label: 'Angespannter Wohnungsmarkt', value: 'unbekannt' },
     { label: 'Kappungsgrenzen-Verordnung', value: 'weiß nicht (Mietfuchs rechnet mit 15 %)' },
-    { label: 'Vermieter und Bankverbindung', value: 'wie in den Einstellungen' },
   ])
 })
 
 test('Karte „Objekt“ zum Lesen: Verordnung mit Geltung, abweichende Angaben einzeln, leere aus den Einstellungen', () => {
   const rows = propertySummary({ ...OBJEKT, state: 'BY', tightMarket: true, tightMarketFrom: '2025-08-01', tightMarketTo: null, iban: 'DE89370400440532013000', paymentDeadlineDays: 14 })
   expect(rows).toContainEqual({ label: 'Bundesland', value: 'Bayern' })
-  expect(rows).toContainEqual({ label: 'Angespannter Wohnungsmarkt', value: 'ja, Verordnung seit 01.08.2025' })
+  expect(propertyRentRows({ ...OBJEKT, tightMarket: true, tightMarketFrom: '2025-08-01', tightMarketTo: null })).toContainEqual({ label: 'Angespannter Wohnungsmarkt', value: 'ja, Verordnung seit 01.08.2025' })
   expect(rows).toContainEqual({ label: 'Vermieter', value: 'wie in den Einstellungen' })
   expect(rows).toContainEqual({ label: 'IBAN', value: 'DE89 3704 0044 0532 0130 00' })
   expect(rows).toContainEqual({ label: 'Zahlungsfrist', value: '14 Tage' })
@@ -244,6 +247,17 @@ test('Kappungsgrenzen-Verordnung (#191): ja, nein und weiß nicht gehen als true
   expect(propertyToForm({ ...p, rentCapReduced: false }).rentCap).toBe('nein')
   expect(propertyToForm(p).rentCap).toBe('unbekannt')
   expect(EMPTY_PROPERTY_FORM.rentCap).toBe('unbekannt')
-  expect(propertySummary({ ...p, rentCapReduced: true })).toContainEqual({ label: 'Kappungsgrenzen-Verordnung', value: 'ja (15 %)' })
-  expect(propertySummary(p)).toContainEqual({ label: 'Kappungsgrenzen-Verordnung', value: 'weiß nicht (Mietfuchs rechnet mit 15 %)' })
+  expect(propertyRentRows({ ...p, rentCapReduced: true })).toContainEqual({ label: 'Kappungsgrenzen-Verordnung', value: 'ja (15 %)' })
+  expect(propertyRentRows(p)).toContainEqual({ label: 'Kappungsgrenzen-Verordnung', value: 'weiß nicht (Mietfuchs rechnet mit 15 %)' })
+})
+
+// #765 Punkt 3: Im Formular stehen die beiden Angaben unter einem zugeklappten „Weitere Angaben“; offen nur, wenn eine
+// Antwort gespeichert ist (wie beim Kopf der Anlage V). Nacharbeit A5: kein Sprungteil, denn kein Hinweis führt dorthin.
+// Nacharbeit B5: Der Titel nennt keinen Paragrafen, der steht im Satz darunter.
+test('rentExtraOpen: zu, solange beides „weiß nicht“ ist; offen mit gespeicherter Antwort; Titel ohne Paragraf', () => {
+  expect(rentExtraOpen(EMPTY_PROPERTY_FORM)).toBe(false)
+  expect(rentExtraOpen({ ...EMPTY_PROPERTY_FORM, tightMarket: 'nein' })).toBe(true)
+  expect(rentExtraOpen({ ...EMPTY_PROPERTY_FORM, rentCap: 'ja' })).toBe(true)
+  expect(RENT_EXTRA_SUMMARY).toBe('Weitere Angaben - für Mieterhöhung und Heizung')
+  expect(RENT_EXTRA_PURPOSE).toMatch(/§ 43 GModG/)
 })

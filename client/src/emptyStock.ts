@@ -56,3 +56,32 @@ export function costsStep(units: readonly Unit[]): Pick<StartStep, 'label' | 'ta
 export function emptySettlement(s: { statements: readonly unknown[], notSettled?: readonly unknown[], totalCostsCents: number }): boolean {
   return s.statements.length === 0 && (s.notSettled ?? []).length === 0 && s.totalCostsCents === 0
 }
+
+// Die Steuer eines Jahres ohne Einnahmen und ohne Kosten (#765): weder Soll noch Zahlung, keine Kostenposition, nichts aus
+// einer Verteilung früherer Jahre und nichts, was in ein anderes Steuerjahr gewandert ist. Dann zeigt die Seite statt
+// der Übersicht mit lauter Nullen und „nicht eingetragen“ den ersten Schritt.
+// Nacharbeit A4: Eine einbehaltene Kaution (`depositApplied`, eine Einnahme, die die Seite nennt) und eine Zuführung
+// zur Rücklage machen das Jahr nicht leer.
+export function emptyTax(r: {
+  income: { sollCents: number, paidCents: number }
+  expenses: { items: readonly unknown[], groups: readonly unknown[], totalCents: number, deductibleCents: number, spread?: unknown, deferredCents?: number }
+  movedOut: readonly unknown[]
+  reserveContributionCents?: number
+}, extra: { depositApplied?: boolean } = {}): boolean {
+  const e = r.expenses
+  return extra.depositApplied !== true && (r.reserveContributionCents ?? 0) === 0 && r.income.sollCents === 0 && r.income.paidCents === 0 && e.items.length === 0 && e.groups.length === 0 &&
+    e.totalCents === 0 && e.deductibleCents === 0 && e.spread === undefined && (e.deferredCents ?? 0) === 0 && r.movedOut.length === 0
+}
+
+// Der erste Schritt dazu: ohne Wohnung und ohne Mietverhältnis wie im leeren Cockpit, sonst die Belege des Jahres oder
+// die Kosten von Hand. `tenancies` `null`: unbekannt (Seitentest ohne App), dann zählt nur die Wohnung.
+export function taxStep(units: readonly Unit[], tenancies: readonly Tenancy[] | null, year: number): StartStep {
+  if (units.length === 0 || tenancies?.length === 0) return startStep(units, tenancies ?? [], String(year), true)
+  return {
+    text: `Für ${year} sind weder Einnahmen noch Kosten erfasst. Laden Sie die Belege des Jahres hoch, oder erfassen Sie die Kosten von Hand; die Mieteinnahmen ergeben sich aus den erfassten Zahlungen.`,
+    label: 'Belege erfassen',
+    tab: 'belege:eingang',
+    focus: null,
+    secondary: { label: 'Kosten von Hand erfassen', tab: 'kosten', focus: NEW_COST_ITEM_TARGET },
+  }
+}

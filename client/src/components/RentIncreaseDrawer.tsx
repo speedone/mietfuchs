@@ -218,7 +218,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
       </p>
       {!tenancy.rentKind && (
         <NoticeBox level="hint" title="Art der Miete fehlt" fix={onEditTenancy ? { label: 'Hier beheben → Mietverhältnis', onClick: () => void editTenancy() } : null}>
-          Am Mietverhältnis ist die „Art der Miete“ nicht angegeben. Ohne sie rechnet Mietfuchs keine Mieterhöhung; Sie tragen sie im Mietverhältnis bei der Kaltmiete ein.
+          Am Mietverhältnis ist die „Art der Miete“ nicht angegeben. Ohne sie rechnet Mietfuchs keine Mieterhöhung; Sie tragen sie im Mietverhältnis unter „Weitere Angaben“ ein.
         </NoticeBox>
       )}
       {/* Durchsicht K7: Ein offener Entwurf unterdrückt die Erinnerung in „Demnächst fällig“ (upcomingDeadlines.ts). */}

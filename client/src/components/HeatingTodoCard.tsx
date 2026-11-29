@@ -15,7 +15,7 @@ const AMPEL: Record<Light, string> = { green: 'gruen', yellow: 'gelb', red: 'rot
 // `onCard`: springt zur Karte eines Schritts auf dieser Seite (Durchsicht S2); `onPlant` zu einer anderen Anlage
 // derselben Linie (Kesseltausch, Nachprüfung M1).
 export default function HeatingTodoCard({ steps, extra, separate, onNavigate, onCard, onPlant }: {
-  steps: readonly TodoStep[]; extra: number; separate?: boolean; onNavigate?: (page: NonNullable<TodoStep['page']>) => void
+  steps: readonly TodoStep[]; extra: number; separate?: boolean; onNavigate?: (page: NonNullable<TodoStep['page']>, step: TodoStep) => void
   onCard?: (card: string) => void; onPlant?: (plantId: string) => void
 }) {
   return (
@@ -35,7 +35,7 @@ export default function HeatingTodoCard({ steps, extra, separate, onNavigate, on
                 {s.more !== undefined && <More text={s.more} />}
               </div>
               {page !== undefined && s.light !== 'green' && onNavigate && (
-                <button className="btn ghost" type="button" onClick={() => onNavigate(page)}>{TODO_PAGE_LABEL[page]} →</button>
+                <button className="btn ghost" type="button" onClick={() => onNavigate(page, s)}>{TODO_PAGE_LABEL[page]} →</button>
               )}
               {s.plant !== undefined && onPlant && (
                 <button className="btn ghost" type="button" onClick={() => s.plant && onPlant(s.plant.id)}>{todoPlantLabel(s.plant.name)} ↓</button>

@@ -9,7 +9,7 @@ import { appFetch } from '../access'
 import { invoiceLabel, renderInvoicePages } from '../pdfPreview'
 import { usePeriod } from '../period'
 import { useFocusTarget, useRefocus, useSectionJump, type JumpTarget } from '../focus'
-import { NEW_TENANCY_TARGET, senderFix } from '../jumpTargets'
+import { CHECKS_TARGET, NEW_TENANCY_TARGET, senderFix } from '../jumpTargets'
 import { itemsOfFile, settledInvoiceFiles, statementInvoiceFiles, type BookedFiles, type PlantPeriods } from '../costPeriods'
 import { filesByItem } from '../receipts'
 import { useOpenForm, useProperty, withProperty } from '../property'
@@ -30,7 +30,7 @@ import { legalBasisLines, noticesOf, noticeTarget, type NoticeTab } from '../not
 import { CalcNotice, CalcNoticeGroup, NoticeBox, NoticeGroup } from '../components/Notice'
 import { groupNotices, noticePeople } from '../noticeGroups'
 import PrintDrawer, { type PrintScope } from '../components/PrintDrawer'
-import { ADJUSTMENT_NOTE, alreadyAppliesNote, announcedAdjustment, checkList, hintSummary, neighbors, prepaymentBasisNote, resultText, tenantRows } from '../settlementOverview'
+import { ADJUSTMENT_NOTE, alreadyAppliesNote, announcedAdjustment, checkList, checkZones, hintSummary, neighbors, prepaymentBasisNote, resultText, tenantRows } from '../settlementOverview'
 import PageHeader from '../components/PageHeader'
 import EmptyState from '../components/EmptyState'
 import { emptySettlement, startStep } from '../emptyStock'
@@ -100,7 +100,7 @@ const returnLineText = (line: string) => `Die Rücksendeangabe über der Anschri
 const NO_BOOKED_FILES: BookedFiles = new Map()
 
 // Die Karten der Seite, zu denen ein Sprung führen kann (#554)
-const ABRECHNUNG_SECTIONS = ['checks', 'sentAt'] as const
+const ABRECHNUNG_SECTIONS = ['checks', 'hints', 'sentAt'] as const
 
 export default function Abrechnung({ settings, units, tenancies, reload, onNavigate, focus, onFocusDone }: Props) {
   const { key, label, param, calendar, period, rules } = usePeriod()
@@ -158,7 +158,6 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   // Das Ziel aus dem Cockpit, sobald die Liste da ist und es darin steht (E45).
   useFocusTarget(focus, 'heatingSettlement', heatingList, (h) => `${h.plantId}|${h.period.key}`, (h) => setTarget({ plantId: h.plantId, period: h.period.key }), onFocusDone)
   // „Abrechnung ansehen“, „Versanddatum eintragen“ aus dem Cockpit (#554): zur Karte, sobald die Abrechnung geladen ist.
-  const jumpAt = useSectionJump(focus, ABRECHNUNG_SECTIONS, !!data, onFocusDone)
 
   // Export der Abrechnung als Daten (#415, Teil 3): Der Server baut die Datei, hier wird sie nur gespeichert.
   async function exportData(format: 'json' | 'csv') {
@@ -804,6 +803,12 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     return t && onNavigate ? { label: t.label, onClick: () => onNavigate(t.tab, t.focus) } : null
   }
   const deviation = data?.closed ? deviationView(data.deviation) : null
+  const zones = checkZones(checks, !!deviation)
+  // #765: „Hinweise“ trägt das Ziel `checks`, wenn oben nichts steht; ein Sprung zu „Hinweise“ geht dann dorthin, und
+  // ohne Hinweise nach oben. Erst hier, denn welche Karte da ist, steht erst mit der Abrechnung fest.
+  const hintsElsewhere = focus?.kind === 'section' && focus.section === 'hints' && !(zones.top && zones.bottom)
+  const sectionFocus = useMemo<JumpTarget | null | undefined>(() => (hintsElsewhere ? CHECKS_TARGET : focus), [hintsElsewhere, focus])
+  const jumpAt = useSectionJump(sectionFocus, ABRECHNUNG_SECTIONS, !!data, onFocusDone)
 
   // Die Aktionen unter „Mehr“: Anschreiben und Briefpapier des Objekts, Export.
   const letterMore = !!data && !empty && data.statements.length > 0 && ((!!propertyId && !!templates) || (!!designs && !!propertyId))
@@ -995,10 +1000,10 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
         </>
       )}
 
-      {/* Zone 2, „Zu prüfen“: Fehler, Warnungen und Hinweise mit Betrag, Kürzung oder Aufforderung stehen offen wie im
-          Baustein Notice (eingeklappt nur „Mehr dazu“), „Hier beheben →“ ohne Aufklappen; nur stille Hinweise sind in einer
-          Zeile zusammengefasst (Durchsicht M1, K3). Der Wortlaut der Hinweise bleibt unverändert. */}
-      {!preview && data && (checks.errors.length + checks.warnings.length + checks.hints.length + checks.quiet.length > 0 || deviation) && (
+      {/* Zone 2, „Zu prüfen“: Fehler und Warnungen stehen offen wie im Baustein Notice (eingeklappt nur „Mehr dazu“),
+          „Hier beheben →“ ohne Aufklappen (Durchsicht M1, K3). Die Hinweise stehen seit #765 unter der Übersicht
+          (`checkZones`). Der Wortlaut der Hinweise bleibt unverändert. */}
+      {!preview && data && zones.top && (
         <Card id={checksId} tabIndex={-1} title="Zu prüfen" {...jumpAt('checks', 'no-print')}>
           {deviation && (
             // Abgeschlossenes Jahr gegen die heutige Berechnung (#56): erklären, nicht drängen.
@@ -1009,20 +1014,11 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           )}
           <div className="notice-list">
             {/* Gleiche Hinweise mehrerer Mieter stehen in einem Kasten, wörtlich und mit jedem Betrag (noticeGroups.ts). */}
-            {[...groupNotices(checks.errors, people), ...groupNotices(checks.warnings, people), ...groupNotices(checks.hints, people)].map((it, i) => (
+            {[...groupNotices(checks.errors, people), ...groupNotices(checks.warnings, people)].map((it, i) => (
               it.kind === 'group'
                 ? <CalcNoticeGroup key={`g${i}`} item={it} fixOf={fixOf} />
                 : <CalcNotice key={`n${i}`} notice={it.notice} fix={fixOf(it.notice)} />
             ))}
-            {checks.quiet.length > 0 && (
-              <NoticeGroup level="hint" summary={hintSummary(checks.quiet)}>
-                {groupNotices(checks.quiet, people).map((it, i) => (
-                  it.kind === 'group'
-                    ? <CalcNoticeGroup key={`g${i}`} item={it} fixOf={fixOf} />
-                    : <CalcNotice key={`q${i}`} notice={it.notice} fix={fixOf(it.notice)} />
-                ))}
-              </NoticeGroup>
-            )}
           </div>
         </Card>
       )}
@@ -1130,6 +1126,30 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               eigene Karte unter der Tabelle, denn Stand, Warnung und Monat je Mieter wären als Spalte zu eng. */}
           {!preview && data.closed && data.letters && (
             <PrepaymentStepsCard key={`${paths.load}|${data.closed.closedAt}|${data.closed.sentAt ?? ''}`} path={paths.load} propertyId={propertyId ?? null} onSaved={reload} />
+          )}
+
+          {/* #765: die Hinweise der Stufe Hinweis nach dem Ergebnis je Mieter, in derselben Gestalt wie vorher in „Zu prüfen“
+              (ganzer Text, Begriffe, „Hier beheben →“); die stillen stehen wie vorher zusammen in einer Zeile. Gibt es oben
+              nichts, trägt diese Karte das Sprungziel „Zu prüfen“, sonst `hints`. */}
+          {!preview && zones.bottom && (
+            <Card id={zones.top ? undefined : checksId} tabIndex={zones.top ? undefined : -1} title="Hinweise" {...jumpAt(zones.top ? 'hints' : 'checks', 'no-print')}>
+              <div className="notice-list">
+                {groupNotices(checks.hints, people).map((it, i) => (
+                  it.kind === 'group'
+                    ? <CalcNoticeGroup key={`g${i}`} item={it} fixOf={fixOf} />
+                    : <CalcNotice key={`n${i}`} notice={it.notice} fix={fixOf(it.notice)} />
+                ))}
+                {checks.quiet.length > 0 && (
+                  <NoticeGroup level="hint" summary={hintSummary(checks.quiet)}>
+                    {groupNotices(checks.quiet, people).map((it, i) => (
+                      it.kind === 'group'
+                        ? <CalcNoticeGroup key={`g${i}`} item={it} fixOf={fixOf} />
+                        : <CalcNotice key={`q${i}`} notice={it.notice} fix={fixOf(it.notice)} />
+                    ))}
+                  </NoticeGroup>
+                )}
+              </div>
+            </Card>
           )}
 
           {/* Die Vorschau eines Mieters über die ganze Breite: Brief und Aufstellung, wie sie gedruckt werden. */}

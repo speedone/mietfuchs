@@ -1,7 +1,7 @@
 // Der erste Schritt im leeren Bestand (#346, Schritt 10, N12).
 import { expect, test } from 'vitest'
 import type { Tenancy, Unit } from './types'
-import { costsStep, emptySettlement, ledgerStep, startStep } from './emptyStock'
+import { costsStep, emptySettlement, emptyTax, ledgerStep, startStep, taxStep } from './emptyStock'
 
 const unit: Unit = { id: 'u1', propertyId: 'o', name: 'EG', areaM2: 80, participates: true }
 const tenancy: Tenancy = { id: 't1', unitId: 'u1', tenantName: 'A', persons: 1, personHistory: [], start: '2020-01-01', end: '2020-12-31', prepayments: [], prepaymentOverrides: {}, baseRents: [] }
@@ -39,4 +39,34 @@ test('Mietkonto ohne Mietverhältnis im Jahr: erst die Wohnung, dann das Mietver
 test('Steuer ohne Kosten: in den Eingang der Belege, ohne Wohnung zuerst die Wohnung (N12)', () => {
   expect(costsStep([unit])).toEqual({ label: 'Belege erfassen', tab: 'belege:eingang', focus: null })
   expect(costsStep([])).toMatchObject({ label: 'Wohnung anlegen', tab: 'stammdaten', focus: { kind: 'new', what: 'unit' } })
+})
+
+// #765 Punkt 4: Die Steuer ohne Einnahmen und ohne Kosten im Jahr zeigt einen Leerzustand statt der Übersicht.
+test('emptyTax: leer nur ohne Soll, ohne Zahlung und ohne jede Kostenposition oder Verteilung', () => {
+  const none = { income: { sollCents: 0, paidCents: 0 }, expenses: { items: [], groups: [], totalCents: 0, deductibleCents: 0 }, movedOut: [] }
+  expect(emptyTax(none)).toBe(true)
+  expect(emptyTax({ ...none, income: { sollCents: 0, paidCents: 50000 } })).toBe(false)
+  expect(emptyTax({ ...none, income: { sollCents: 80000, paidCents: 0 } })).toBe(false)
+  expect(emptyTax({ ...none, expenses: { ...none.expenses, totalCents: 0, deductibleCents: 12000 } })).toBe(false)
+  expect(emptyTax({ ...none, expenses: { ...none.expenses, items: [{}] } })).toBe(false)
+  expect(emptyTax({ ...none, movedOut: [{}] })).toBe(false)
+})
+
+test('taxStep: erst die Wohnung, dann das Mietverhältnis, dann Belege oder Kosten von Hand', () => {
+  expect(taxStep([], [], 2025)).toMatchObject({ label: 'Wohnung anlegen', tab: 'stammdaten', focus: { kind: 'new', what: 'unit' } })
+  expect(taxStep([unit], [], 2025)).toMatchObject({ label: 'Mietverhältnis anlegen', tab: 'stammdaten', focus: { kind: 'new', what: 'tenancy' } })
+  const step = taxStep([unit], [tenancy], 2025)
+  expect(step).toMatchObject({ label: 'Belege erfassen', tab: 'belege:eingang', secondary: { label: 'Kosten von Hand erfassen', tab: 'kosten' } })
+  expect(step.text).toMatch(/^Für 2025 sind weder Einnahmen noch Kosten erfasst\./)
+  // Ohne bekannte Mietverhältnisse (Seite ohne App) zählt nur die Wohnung.
+  expect(taxStep([unit], null, 2025)).toMatchObject({ label: 'Belege erfassen' })
+})
+
+// #765 Nacharbeit A4: Eine einbehaltene Kaution ist eine Einnahme, eine Zuführung zur Rücklage steht in der Übersicht;
+// beides macht das Jahr nicht leer.
+test('emptyTax: einbehaltene Kaution oder Zuführung zur Rücklage ist nicht leer', () => {
+  const none = { income: { sollCents: 0, paidCents: 0 }, expenses: { items: [], groups: [], totalCents: 0, deductibleCents: 0 }, movedOut: [], reserveContributionCents: 0 }
+  expect(emptyTax(none)).toBe(true)
+  expect(emptyTax({ ...none, reserveContributionCents: 30000 })).toBe(false)
+  expect(emptyTax(none, { depositApplied: true })).toBe(false)
 })

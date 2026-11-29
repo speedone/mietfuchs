@@ -209,6 +209,16 @@ test('Cockpit: „Hinweise der Berechnung“ führt zu „Zu prüfen“ in der A
   expect(navigate).toHaveBeenCalledWith('abrechnung', { kind: 'section', section: 'checks' })
 })
 
+// #765 B1: Meldet die Berechnung nur Hinweise, stehen sie auf der Seite Abrechnung in „Hinweise“, dorthin geht der Sprung.
+test('Cockpit: „Hinweise der Berechnung“ nur mit Hinweisen führt zur Karte „Hinweise“', async () => {
+  settlement = { ...SETTLEMENT, notices: [{ code: 'x', level: 'hint', title: 'Schlüssel prüfen', text: 'Grundsteuer A: Schlüssel prüfen', subject: { kind: 'costItem', id: 'k1' } }] }
+  const navigate = vi.fn()
+  wrap(<Cockpit units={UNITS} tenancies={TENANCIES} settings={null} updateStatus={null} reload={async () => {}} onNavigate={navigate} />)
+  const row = (await screen.findByText('Hinweise der Berechnung', {}, SLOW)).closest('.check-row') ?? assert.fail('Zeile fehlt')
+  fireEvent.click(row)
+  expect(navigate).toHaveBeenCalledWith('abrechnung', { kind: 'section', section: 'hints' })
+})
+
 // ---------- Durchsicht: Fokus nach dem Schließen, nur einmal, ohne Ziel nichts ----------
 
 // Die Seite mit einem Ziel, das `onFocusDone` wirklich löscht, wie App.tsx (`clearFocus`)
@@ -328,4 +338,23 @@ test('Stammdaten: der Sprung zu den Steuerangaben holt das Feld im Fenster ins B
   } finally {
     if (!had) delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
   }
+})
+
+// #765 Punkt 2: Stehen nur Hinweise da, gibt es „Zu prüfen“ oben nicht; der Sprung landet dann bei den Hinweisen unter
+// der Übersicht (Cockpit „Abrechnung ansehen“).
+test('Abrechnung: nur Hinweise, der Sprung zu „Zu prüfen“ landet bei „Hinweise“', async () => {
+  settlement = { ...SETTLEMENT, warnings: [], notices: [{ code: 'h', level: 'hint', title: 'Leerstand', text: 'Die Wohnung stand leer.' }] }
+  const done = vi.fn()
+  wrap(<Abrechnung settings={null} units={UNITS} tenancies={TENANCIES} reload={async () => {}} focus={{ kind: 'section', section: 'checks' }} onFocusDone={done} />)
+  await expectSectionFocused('Hinweise')
+  expect(screen.queryByRole('heading', { name: 'Zu prüfen' })).toBeNull()
+})
+
+// #765 B1: Ein Sprung, der einen Hinweis meint (Heizkosten, Cockpit), landet bei „Hinweise“, auch wenn oben Warnungen stehen.
+test('Abrechnung: der Sprung zu „Hinweise“ hebt die Karte unter der Übersicht hervor', async () => {
+  settlement = { ...SETTLEMENT, notices: [...(SETTLEMENT.notices ?? []), { code: 'h', level: 'hint', title: 'Leerstand', text: 'Die Wohnung stand leer.' }] }
+  const done = vi.fn()
+  wrap(<Abrechnung settings={null} units={UNITS} tenancies={TENANCIES} reload={async () => {}} focus={{ kind: 'section', section: 'hints' }} onFocusDone={done} />)
+  await expectSectionFocused('Hinweise')
+  expect(screen.getByRole('heading', { name: 'Zu prüfen' })).toBeTruthy()
 })

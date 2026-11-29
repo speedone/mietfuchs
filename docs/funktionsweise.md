@@ -16,16 +16,18 @@ Kurzfassung steht im [README](../README.md#funktionen).
    **Staffel** geführt („ab X gilt Y“): Geburt, Auszug einzelner Personen oder
    Vorauszahlungs-Erhöhungen brauchen kein neues Mietverhältnis. Je Mietverhältnis lässt sich das
    **Nebenkostenmodell** wählen: Abrechnung, Pauschale oder Inklusivmiete, getrennt für kalte
-   Betriebskosten und Heizung. Neben dem Vertragsdatum steht die **Fälligkeit der Miete**: „Wie
+   Betriebskosten und Heizung. Das Formular fragt danach über der Kaltmiete („Wie zahlt der Mieter die
+   Nebenkosten?“) und zeigt darunter den passenden Betrag. Neben dem Vertragsdatum steht die **Fälligkeit der Miete**: „Wie
    im Gesetz“ (Voreinstellung), „Zu Beginn, spätestens am 3. Werktag“, „An einem festen Tag des
    Monats“ oder „Nach Ablauf des Monats“, dazu „Erste Miete schon bei Mietbeginn fällig“; danach
    rechnet das Mietkonto den Rückstand, mit den Feiertagen des Bundeslands am Objekt. Am Objekt
    steht auch das Baujahr der Kabel- oder Antennenanlage, denn davon hängt ab, ob ihre Kosten nach
-   2024 noch umlagefähig sind, und der
+   2024 noch umlagefähig sind, unter „Weitere Angaben“ ob ein angespannter Wohnungsmarkt oder eine
+   Kappungsgrenzen-Verordnung gilt (nur für Mieterhöhung und Heizung nach § 43 GModG), und der
    **Abrechnungszeitraum** (Kalenderjahr oder etwa Mai bis April). Unter **Heizung** gibst du an,
    womit geheizt wird, wer den Vertrag hat und wer abrechnet: ein Messdienst, du selbst oder
    niemand, weil jede Wohnung ihre eigene Heizung hat. Daraus richtet Mietfuchs die Seite
-   **Heizkosten** ein. **Mieterhöhung** am Mietverhältnis: Gibst du die Art der Miete an (nach
+   **Heizkosten** ein. **Mieterhöhung** am Mietverhältnis: Gibst du unter „Weitere Angaben“ die Art der Miete an (nach
    Vertrag, Staffelmiete, Indexmiete), rechnet Mietfuchs, ab wann und um wie viel die Kaltmiete
    steigen darf (Vergleichsmiete mit Kappungsgrenze nach § 558 BGB oder Indexanpassung nach § 557b
    BGB), erstellt das Schreiben zum Drucken und trägt die neue Miete nach Zustimmung bzw. Versand
@@ -85,8 +87,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Bankverbindung, statt die Verrechnung mit der nächsten Mietzahlung anzukündigen. Ein Umzug in eine andere Wohnung
    desselben Objekts (neues Mietverhältnis mit demselben Namen, das am Tag des Briefs läuft) zählt nicht als Auszug.
    Hast du beim Mieter selbst einen eigenen Text zum Guthaben, gilt er auch nach dem Auszug; einen eigenen Text in der
-   Vorlage oder am Objekt nennen das Fenster „Anschreiben“ und „Zu prüfen“, denn er gilt dort nicht. Dazu eine
+   Vorlage oder am Objekt nennen das Fenster „Anschreiben“ und die Hinweise der Seite, denn er gilt dort nicht. Dazu eine
    Erinnerung an die 12-Monats-Abrechnungsfrist (§556 BGB). Über „Drucken / PDF" speichern.
+   Oben auf der Seite steht unter „Zu prüfen“, was die Abrechnung falsch machen würde (Fehler und Warnungen), darunter das
+   Ergebnis je Mieter und danach die Hinweise.
    Vor dem Versand wird die Abrechnung **abgeschlossen** und damit eingefroren; ändert sich danach
    etwas, zeigt Mietfuchs die Abweichung je Mieter, und frühere Abschlüsse bleiben im Verlauf. Ist sie
    an die Mieter gegangen, hältst du das mit „Als versendet markieren“ und dem Datum des Versands fest;
@@ -120,7 +124,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    gilt der Eigenanteil aus der Nebenkostenabrechnung. Der Rechenweg je Position lässt sich
    aufklappen, und der Ausdruck taugt als gesonderte Aufstellung für das Finanzamt. Hinweise
    nennen, was nicht gerechnet wird (etwa AfA und Schuldzinsen). Bei Inklusivmiete und Pauschale
-   gibt es Hinweise zu den Zeilen 24 und 20. Druckbar als PDF. Erweiterte Stammdaten (Kontakt,
+   gibt es Hinweise zu den Zeilen 24 und 20. Druckbar als PDF. Ein Jahr ganz ohne Einnahmen und Kosten zeigt statt
+   der Übersicht den ersten Schritt. Erweiterte Stammdaten (Kontakt,
    Kaution, Vertragsdatum, Zimmer/Etage) lassen sich optional je Mieter und Wohnung hinterlegen.
    Die Kaution lässt sich am Mietverhältnis führen („Kaution führen“): Eingänge auch in Raten, Zinsen,
    Verrechnungen und Rückzahlungen ergeben den Stand; jede Buchung lässt sich dort ändern. Eine Verrechnung mit Mietrückstand oder Nachzahlung

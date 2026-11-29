@@ -1045,3 +1045,26 @@ test('Einbehaltene Kaution: Hinweis mit Betrag und der Einordnung nach BFH IX R 
   const text = await screen.findByText(/Aus Kautionen einbehalten: 350,00\s€\. Nach dem Bundesfinanzhof ist das eine Einnahme aus Vermietung/)
   expect(text.textContent).toContain('Tragen Sie sie selbst ein')
 })
+
+// #765 Punkt 4: Ohne Einnahmen und ohne Kosten im Jahr steht statt der Übersicht ein Leerzustand mit dem ersten Schritt.
+test('#765: Jahr ohne Einnahmen und Kosten zeigt den Leerzustand mit Knopf, keine Übersicht', async () => {
+  const leer = REPORT({}, { baseRentSollCents: 0, prepaymentSollCents: 0, prepaymentSettlementCents: null, sollCents: 0, paidCents: 0, tenanciesWithSoll: 0 })
+  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === '/api/properties' ? [] : leer), { status: 200, headers: { 'content-type': 'application/json' } }))
+  const navigate = vi.fn()
+  render(
+    <PeriodProvider>
+      <PropertyProvider>
+        <Steuer settings={null} units={[]} onNavigate={navigate} />
+      </PropertyProvider>
+    </PeriodProvider>,
+  )
+  const button = await screen.findByRole('button', { name: 'Wohnung anlegen' }, { timeout: 5000 })
+  expect(button.closest('[data-empty-state]')).not.toBeNull()
+  expect(screen.queryByText(/Summe der Einnahmen/i)).toBeNull()
+  expect(screen.queryByText('nicht eingetragen')).toBeNull()
+  // #765 B6: Drucken und das ZIP der Belege tun im leeren Jahr nichts und stehen nicht da.
+  expect(screen.queryByRole('button', { name: /Drucken \/ PDF/ })).toBeNull()
+  expect(screen.queryByRole('link', { name: /Belege für die Steuer/ })).toBeNull()
+  fireEvent.click(button)
+  expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'new', what: 'unit' })
+})

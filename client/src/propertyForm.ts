@@ -302,18 +302,33 @@ export function propertyBody(form: PropertyForm, storedIban: string | null = nul
 // Wohnungen und Mietverhältnissen (Spezifikation Abschnitt 4, „Anlegen oder Bearbeiten heißt Seitenfenster“).
 // Was fehlt, sagt es; Vermieter, IBAN und Zahlungsfrist stehen nur, wenn das Objekt abweicht, sonst ein Satz,
 // dass die Einstellungen gelten.
-export function propertySummary(p: Property): { label: string; value: string }[] {
-  const none = 'nicht angegeben'
+// #765: Was nur die Mieterhöhung (Kappungsgrenze, § 558 Abs. 3 BGB) und die Heizung nach § 43 GModG im kleinen Haus
+// brauchen, steht in Karte und Formular unter einem zugeklappten „Weitere Angaben“.
+export const RENT_EXTRA_SUMMARY = 'Weitere Angaben - für Mieterhöhung und Heizung'
+export const RENT_EXTRA_PURPOSE = 'Brauchen Sie nur für eine Mieterhöhung und für eine neu eingebaute Heizung nach § 43 GModG in einem Haus mit höchstens zwei Wohnungen, von denen Sie eine selbst bewohnen.'
+
+export function propertyRentRows(p: Property): { label: string; value: string }[] {
   const tight = p.tightMarket === true ? 'ja' : p.tightMarket === false ? 'nein' : 'unbekannt'
   const span = [p.tightMarketFrom && `seit ${fmtDate(p.tightMarketFrom)}`, p.tightMarketTo && `bis ${fmtDate(p.tightMarketTo)}`].filter(Boolean).join(' ')
+  return [
+    { label: 'Angespannter Wohnungsmarkt', value: tight === 'ja' && span ? `ja, Verordnung ${span}` : tight },
+    { label: 'Kappungsgrenzen-Verordnung', value: rentCapSummary(p.rentCapReduced) },
+  ]
+}
+
+// Im Formular offen mit einer gespeicherten Antwort, sonst zu (wie der Kopf der Anlage V). Kein Sprungteil: Kein Hinweis
+// führt dorthin (der zu § 5d CO2KostAufG nennt die Heizanlage).
+export const rentExtraOpen = (form: Pick<PropertyForm, 'tightMarket' | 'rentCap'>): boolean =>
+  form.tightMarket !== 'unbekannt' || form.rentCap !== 'unbekannt'
+
+export function propertySummary(p: Property): { label: string; value: string }[] {
+  const none = 'nicht angegeben'
   const rows = [
     { label: 'Bezeichnung', value: p.name.trim() || none },
     { label: 'Adresse', value: p.address.trim() || none },
     { label: 'Art', value: PROPERTY_KIND_LABELS[p.kind] },
     { label: 'Bundesland', value: p.state ? stateName(p.state) : STATE_UNKNOWN_LABEL },
     { label: 'Kabel- oder Antennenanlage', value: CABLE_LABELS[p.cableBuiltBeforeDec2021 === true ? 'vor' : p.cableBuiltBeforeDec2021 === false ? 'nach' : 'unbekannt'] },
-    { label: 'Angespannter Wohnungsmarkt', value: tight === 'ja' && span ? `ja, Verordnung ${span}` : tight },
-    { label: 'Kappungsgrenzen-Verordnung', value: rentCapSummary(p.rentCapReduced) },
   ]
   // Kopf der Anlage V (#96 PR 2), nur wenn etwas eingetragen ist.
   if (hasTaxHeader(p)) {

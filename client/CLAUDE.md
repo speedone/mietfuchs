@@ -235,7 +235,12 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   im Anschreiben zur Überweisung auffordert („überweisen Sie“ ohne Verneinung im selben Satz) und kein Konto nennt, geprüft
   am Anschreiben, abgeschlossen also eingefroren; bis zum Versand, nicht mit Briefpapier, Wege wie beim Absender; im
   Zweifel kein Hinweis; **nicht im Cockpit**, das kennt das Briefpapier nicht), als
-  Hinweise derselben Gestalt, `pageChecks`. **Gleiche Hinweise mehrerer Mieter stehen
+  Hinweise derselben Gestalt, `pageChecks`. **Seit #765 stehen in „Zu prüfen“ nur Fehler, Warnungen und die Abweichung**;
+  die Hinweise (Stufe Hinweis und Auskunft, auch die stillen in ihrer Sammelzeile) stehen nach Kennzahlen, Tabelle je
+  Mieter und der Karte zu § 560 in der Karte „Hinweise“ (`checkZones` in settlementOverview.ts), in derselben Gestalt wie
+  vorher (`CalcNotice`, ganzer Text; kürzer werden die Texte an der Quelle, nicht durch erratenes Zuklappen). Gibt es
+  oben nichts, trägt „Hinweise“ das Sprungziel `checks`; sonst `hints` (`HINTS_TARGET`), wohin Cockpit und Heizkosten springen, wenn sie nur Hinweise
+  meinen (`TodoStep.hints`). **Gleiche Hinweise mehrerer Mieter stehen
   in einem Kasten** (`groupNotices` in [noticeGroups.ts](src/noticeGroups.ts), `CalcNoticeGroup`): nur bei gleichem
   Code, Stufe, Titel und Bezug auf ein Mietverhältnis der Abrechnung, wenn der Text nach Abzug von Name, Wohnung und
   Zahlen gleich ist; Sätze, die bei allen wörtlich gleich sind und nichts aus `PROTECTED` tragen, stehen einmal, jeder
@@ -331,7 +336,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
 - **Leerzustände** (`EmptyState`, [emptyStock.ts](src/emptyStock.ts)): im leeren Zeitraum der erste
   fehlende Schritt mit Knopf, ohne Entwurf, Frist, Kennzahlen; ein gesperrter Knopf nennt seinen
   Grund (`aria-describedby`). Ebenso das Mietkonto ohne Mietverhältnis im Jahr (`ledgerStep`), die Steuer ohne
-  Kosten (`costsStep`, der Knopf `no-print`) und die Seite Heizkosten ohne Heizanlage („Heizung einrichten“): Kein
+  Kosten (`costsStep`, der Knopf `no-print`), ganz ohne Einnahmen und Kosten statt der Übersicht (`emptyTax`, `taxStep`, #765) und die Seite Heizkosten ohne Heizanlage („Heizung einrichten“): Kein
   Leerzustand nennt eine andere Seite ohne Knopf dorthin. Nach dem Abschluss nennt die Unterzeile des Cockpits Stand und offene
   Punkte (`cockpitSubtitle`).
 - **Erste Schritte** (#447): Der dritte Schritt des Leerzustands nennt beide Wege, Belege hochladen oder
@@ -912,7 +917,8 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
 - **Anlegen oder Bearbeiten heißt Seitenfenster**, auch Ablesung, Lieferung, Mieterwechsel,
   Zeitraumwechsel, der Zeitraum der Heizung, die getrennte Heizkostenabrechnung, die Schätzung nach § 9a
   (geöffnet aus der Zeile der Wohnung, „Schätzen“/„Ändern“) und das Objekt (die Karte „Objekt“ zeigt nur an,
-  `propertySummary`). **Ablesung** (Zaehler.tsx, Logik in [readingForm.ts](src/readingForm.ts)): ein Fenster für
+  `propertySummary`; angespannter Wohnungsmarkt und Kappungsgrenze stehen in Karte und Formular zugeklappt unter „Weitere
+  Angaben“, `propertyRentRows`, `rentExtraOpen`, #765). **Ablesung** (Zaehler.tsx, Logik in [readingForm.ts](src/readingForm.ts)): ein Fenster für
   Anlegen und Bearbeiten (✎ je Zeile, `PUT /api/readings/:id` mit `buildReadingUpdate`: Abgewähltes ausdrücklich, nie
   der Zähler und nie das Eichjahr des neuen Zählers, das der Server im PUT ablehnt; Abgewähltes als `null`, damit kein
   `replacement: false` gespeichert wird; ein Stichtagswert des Heizkostenverteilers hat kein ✎, er hat sein eigenes

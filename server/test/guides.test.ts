@@ -859,7 +859,7 @@ test('Durchsicht: Wortlaute „Vermieter & Zahlung“, Inklusivmiete und die neu
   assert.match(GUIDES.flatRate.steps.map((s) => s.text).join(' '), /Ist alles inklusive, /)
   const address = GUIDES.tenantChange.steps.find((s) => /Anschrift/.test(s.text))?.text ?? ''
   assert.match(address, /✎/)
-  assert.match(address, /„Weitere Angaben - Nebenkosten-Modell, Kontakt, Kaution, Vertrag \(optional\)“/)
+  assert.match(address, /„Weitere Angaben - Kontakt, Kaution, Vertrag, Mieterhöhung \(optional\)“/)
   assert.match(address, /zur Hand/)
   assert.match(address, /auf den Ausdruck kommt sie nicht/)
 })
@@ -998,4 +998,16 @@ test('Messdienst: der Kaltwasseranteil für Warmwasser gehört zu Heizung und Wa
   const caveat = GUIDES.meteringService.caveats?.find((c) => c.text.includes('Kaltwasseranteil für Warmwasser')) ?? assert.fail('Hinweis fehlt')
   assert.match(caveat.text, /gehört dieser Betrag zu „Heizung und Warmwasser“\. Erfassen Sie ihn nicht noch einmal unter „Wasser\/Abwasser“\./)
   assert.equal(caveat.norm, '§ 8 Abs. 2 HeizkostenV')
+})
+
+// #765 (Nacharbeit B1): Die Frage nach den Nebenkosten steht über der Kaltmiete, die Art der Miete unter „Weitere
+// Angaben“, die Hinweise der Abrechnung in der Karte „Hinweise“. Die Anleitungen nennen den Ort, wo er jetzt ist.
+test('#765: Anleitungen nennen Frage nach den Nebenkosten, Art der Miete und Karte „Hinweise“ am neuen Ort', () => {
+  const all = ids.flatMap((id) => GUIDES[id].steps.map((s) => s.text)).join('\n')
+  assert.doesNotMatch(all, /unter „Weitere Angaben“ bei den Nebenkosten/)
+  assert.doesNotMatch(all, /bei der Kaltmiete die „Art der Miete“/)
+  assert.doesNotMatch(all, /unter „Zu prüfen“ die Hinweise/)
+  assert.match(all, /„Wie zahlt der Mieter die Nebenkosten\?“ mit „in der Miete enthalten/)
+  assert.match(all, /unter „Weitere Angaben“ die „Art der Miete“/)
+  assert.match(all, /„Hinweise“/)
 })
