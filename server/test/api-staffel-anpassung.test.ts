@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { PrepaymentStepPlan, Settlement, Tenancy, Unit } from '../../shared/types.ts'
+import type { SettlementOverview } from '../../shared/tenantOverview.ts'
 import { type Server, jsonOf, startServerIn } from '../testing/api.ts'
 
 const plain = (s: string | undefined): string => (s ?? '').replace(/ /g, ' ')
@@ -220,6 +221,51 @@ test('#704: zwei Heizanlagen, eine getrennt abgerechnet, eine aufgeteilt: die Ü
     assert.equal((await send(s, '/api/settlement/2025/prepayment-steps', 'POST', { tenancyIds: [tb.id], token: p.token })).status, 200)
     const after = (await s.api<Tenancy[]>('/api/tenancies')).find((x) => x.id === tb.id) ?? assert.fail('kein Mietverhältnis')
     assert.deepEqual([after.prepayments.at(-1), after.heatingPrepayments], [{ from: '2025-01', monthlyCents: 10000 }, [{ from: '2025-01', monthlyCents: 10000 }]])
+  } finally {
+    s.stop()
+  }
+})
+
+// #762, Durchsicht M1: „bisher“ ist die letzte Rate vor dem Monat der Anpassung, die sich vom neuen Betrag unterscheidet
+// (rückwärts bis zum Ende des Zeitraums). Weg (a): Die Stufe ab Februar steht von Hand schon auf dem Vorschlag; der Brief
+// nannte „von bisher 150,00 € auf 150,00 €“.
+test('#762 M1 (a): Stufe von Hand auf den Vorschlag vor dem Monat der Anpassung: „bisher“ ist die Rate davor', async () => {
+  const s = await start()
+  try {
+    const unit = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'EG', areaM2: 60, participates: true }) })
+    const t = await s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({ unitId: unit.id, tenantName: 'Erika Mustermann', persons: 1, start: '2024-01-01', end: null, prepayments: [{ from: '2024-01', monthlyCents: 4000 }, { from: '2026-02', monthlyCents: 15000 }] }) })
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 180000, key: 'area' }) })
+    assert.equal((await send(s, `/api/settlement/2025/letters/${t.id}`, 'PUT', { texts: { adjustSuggestion: 'Ab {AnpassungAb} von bisher {VorauszahlungBisher} auf {VorauszahlungNeu}.' } })).status, 200)
+    const l = (await s.api<Settlement>('/api/settlement/2025')).letters?.[t.id] ?? assert.fail('kein Anschreiben')
+    assert.equal(plain(l.texts.adjustSuggestion), 'Ab Mai 2026 von bisher 40,00 € auf 150,00 €.')
+    assert.deepEqual([l.adjustment.newCents, l.adjustment.beforeCents], [15000, 4000])
+    const row = (await s.api<SettlementOverview>('/api/settlement-overview?scope=property&period=2025')).parts[0]?.rows[0]
+    assert.deepEqual(row?.settled ? [row.beforeMonthlyCents, row.newMonthlyCents, row.changeMonthlyCents] : assert.fail('keine Zeile'), [4000, 15000, 11000])
+  } finally {
+    s.stop()
+  }
+})
+
+// Weg (b): eigener Betrag mit Teil, abgeschlossen, „In die Staffel übernehmen“ ab Mai, am 10.08. wieder geöffnet. Die
+// Vorgabe des Monats rückt hinter die übernommene Stufe; „bisher“ nannte dann den neuen Betrag (95/115 statt 80/100).
+test('#762 M1 (b): nach Übernehmen und Wiederöffnen nennt „bisher“ die Rate vor der übernommenen Stufe', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  let s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-03-10' })
+  try {
+    const unit = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'EG', areaM2: 60, participates: true }) })
+    const t = await s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({ unitId: unit.id, tenantName: 'Rita Reopen', persons: 1, start: '2024-01-01', end: null, prepayments: [{ from: '2024-01', monthlyCents: 10000 }], heatingPrepayments: [{ from: '2024-01', monthlyCents: 8000 }] }) })
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 216000, key: 'area' }) })
+    assert.equal((await send(s, `/api/settlement/2025/letters/${t.id}`, 'PUT', { adjustment: { mode: 'custom', cents: 21000, heatingCents: 9500 } })).status, 200)
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', { sentAt: '2026-03-10' })).status, 201)
+    const p = await plan(s)
+    assert.equal((await send(s, '/api/settlement/2025/prepayment-steps', 'POST', { tenancyIds: [t.id], token: p.token })).status, 200)
+    s.child.kill()
+    await new Promise((resolve) => s.child.once('exit', resolve))
+    s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-08-10' })
+    assert.equal((await send(s, '/api/settlement/2025/close', 'DELETE')).status, 200)
+    const l = (await s.api<Settlement>('/api/settlement/2025')).letters?.[t.id] ?? assert.fail('kein Anschreiben')
+    assert.match(plain(l.texts.adjustCustom), /auf 210,00 € angepasst\. Davon entfallen 95,00 € auf Heizung und Warmwasser \(bisher 80,00 €\) und 115,00 € auf die übrigen Nebenkosten \(bisher 100,00 €\)\./)
+    assert.deepEqual([l.adjustment.newCents, l.adjustment.beforeCents, l.adjustment.heatingBeforeCents], [21000, 18000, 8000])
   } finally {
     s.stop()
   }

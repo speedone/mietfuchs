@@ -63,8 +63,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   einmal, und antwortet Mietfuchs wieder, lädt die Seite von selbst nach
   ([#774](https://github.com/speedone/mietfuchs/issues/774)).
 - Anschreiben zur Abrechnung: Als bisherige Vorauszahlung (`{VorauszahlungBisher}` und „bisher“ im Satz zu den Teilen für
-  Heizung und übrige Nebenkosten) nennt der Brief jetzt die Rate im Monat vor der neuen Vorauszahlung, dieselbe Zahl wie die
-  Übersicht „Ergebnis je Mieter“. Bisher stand dort die Rate am Ende des Abrechnungszeitraums, auch wenn danach schon eine
+  Heizung und übrige Nebenkosten) nennt der Brief jetzt die letzte Rate vor der neuen Vorauszahlung, die sich von ihr
+  unterscheidet, dieselbe Zahl wie die Übersicht „Ergebnis je Mieter“; „bisher 150,00 €, neu 150,00 €“ steht nicht mehr da. Bisher stand dort die Rate am Ende des Abrechnungszeitraums, auch wenn danach schon eine
   höhere Stufe galt. Endet ein Mietverhältnis vor dem Monat, ab dem die neue Vorauszahlung gilt, kündigt der Brief keine
   Anpassung mehr an, auch keinen eigenen Betrag; das Fenster „Anschreiben bearbeiten“ und die Tabelle je Mieter sagen es.
   Abgeschlossene Abrechnungen drucken weiter, wie sie zugestellt wurden

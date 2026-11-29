@@ -190,13 +190,21 @@ test('#762: Mietverhältnis endet vor dem Monat der Anpassung: Hinweis an der Wa
       <LetterDrawer
         open level="tenancy" title="Anschreiben an Erika" intro="" base={DEFAULT_LETTER_TEXTS}
         own={{ adjustCustom: 'Bisher {VorauszahlungBisher}, neu {VorauszahlungNeu}.' }} values={SAMPLE_LETTER_VALUES} shown={TENANCY_SHOWN}
-        adjust={{ mode: 'custom', cents: 6000, suggestedCents: 5000, own: true, from: null, defaultFrom: '2026-05', currentAt: () => null, beforeAt: (m) => (m === '2026-05' ? 4500 : null), end }}
+        adjust={{ mode: 'custom', cents: 6000, suggestedCents: 5000, own: true, from: null, defaultFrom: '2026-05', currentAt: () => null, periodTo: '2025-12-31', beforeAt: (m) => (m === '2026-05' ? { cents: 4500, heatingCents: 0, differs: true } : null), end }}
         onClose={() => {}} onSave={async () => {}}
       />
     </UIProvider>,
   )
   show('2026-04-30')
   expect(text()).toMatch(/Das Mietverhältnis endet am 30\.04\.2026, vor Mai 2026\. Das Anschreiben kündigt deshalb keine Anpassung an\./)
+  const box = [...document.querySelectorAll('.notice-item')].find((n) => /endet am 30\.04\.2026/.test(n.textContent ?? ''))
+  expect(box?.querySelector('.notice-level')?.textContent ?? '').toMatch(/Warnung/i)
+  expect(text()).toMatch(/wählen Sie unter „Ab Monat“ einen Monat, in dem/)
+  cleanup()
+  // K1: im Zeitraum beendet: kein Rat, einen früheren Monat zu wählen (der läge im Zeitraum, der Server lehnt ihn ab)
+  show('2025-06-30')
+  expect(text()).toMatch(/endete am 30\.06\.2025, im abgerechneten Zeitraum\. Das Anschreiben kündigt deshalb keine Anpassung an\./)
+  expect(text()).not.toMatch(/wählen Sie unter „Ab Monat“ einen Monat, in dem/)
   cleanup()
   show('2026-05-01')
   expect(text()).not.toMatch(/endet am/)

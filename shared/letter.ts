@@ -313,6 +313,9 @@ export function buildLetter(i: {
   // #762: Das Mietverhältnis endet vor dem ersten Tag von `from` (`endsBefore`). Dann gibt es keine Anpassung, auch keinen
   // eigenen Betrag: Es gibt keine Vorauszahlung mehr, die sich ändern ließe.
   endsBefore?: boolean
+  // #762, Durchsicht M1: das „bisher“ zum gewählten Betrag (`prepaymentBeforeFrom`). Es ersetzt die bisherigen Beträge der
+  // `facts`; `differs: false` (der Betrag gilt bis zum Ende des Zeitraums durchgehend) heißt: nichts anzukündigen.
+  beforeOf?: (cents: number, heatingCents: number | null) => { cents: number; heatingCents: number; differs: boolean } | null
 }): StatementLetter {
   const chosen = adjustedCents(i.adjustment, i.suggestedCents)
   // Teile gibt es nur, wenn der Text der gewählten Anpassung sie nennt ({Aufteilung}): Brief, Übersicht und Übernahme in
@@ -323,11 +326,14 @@ export function buildLetter(i: {
   const heating = part !== null && part >= 0 && chosen !== null && part <= chosen ? part : null
   // Gleiche Summe und, wo Teile genannt würden, gleiche Teile: nichts anzukündigen. Gleiche Summe mit anderen Teilen ist
   // eine Anpassung.
-  const same = chosen !== null && chosen === (i.currentCents ?? null) && (heating === null || heating === (i.split?.currentHeatingCents ?? null))
+  const before = chosen === null || !i.beforeOf ? null : i.beforeOf(chosen, heating)
+  const same = chosen !== null && ((chosen === (i.currentCents ?? null) && (heating === null || heating === (i.split?.currentHeatingCents ?? null))) || before?.differs === false)
   const newCents = same || i.endsBefore === true ? null : chosen
   const from = newCents === null ? null : i.from
   const heatingCents = newCents === null ? null : heating
-  const values = letterValues(i.facts, newCents, from, heatingCents)
+  const facts: LetterFacts = before === null || newCents === null ? i.facts
+    : { ...i.facts, prepaymentBeforeCents: before.cents, ...(i.facts.heatingBeforeCents == null ? {} : { heatingBeforeCents: before.heatingCents }) }
+  const values = letterValues(facts, newCents, from, heatingCents)
   const texts = Object.fromEntries(LETTER_BLOCK_IDS.map((b) => [b, resolveTemplate(i.texts[b], values)])) as Record<LetterBlock, string>
   return {
     texts,
@@ -400,9 +406,12 @@ export function sameAmountHint(newCents: number | null, currentCents: number | n
 }
 
 // #762: Endet das Mietverhältnis vor dem Monat der Anpassung, kündigt das Anschreiben nichts an (`endsBefore`), auch keinen
-// eigenen Betrag. Das Seitenfenster sagt es, statt die Wahl still zu übergehen, und nennt den Weg, sie doch gelten zu lassen.
-export function endsBeforeHint(end: string | null | undefined, month: string | null): string | null {
+// eigenen Betrag. Das Seitenfenster sagt es, statt die Wahl still zu übergehen. Den Weg, sie doch gelten zu lassen (einen
+// früheren Monat), nennt es nur, wenn er geht: Endete das Mietverhältnis im abgerechneten Zeitraum (`periodTo`), liegt jeder
+// frühere Monat darin, und den lehnt der Server ab.
+export function endsBeforeHint(end: string | null | undefined, month: string | null, periodTo: string): string | null {
   if (end == null || month === null || !isMonthKey(month) || !endsBefore(end, month)) return null
+  if (end <= periodTo) return `Das Mietverhältnis endete am ${fmtDate(end)}, im abgerechneten Zeitraum. Das Anschreiben kündigt deshalb keine Anpassung an.`
   return `Das Mietverhältnis endet am ${fmtDate(end)}, vor ${monthName(month)}. Das Anschreiben kündigt deshalb keine Anpassung an. Soll sie noch gelten, wählen Sie unter „Ab Monat“ einen Monat, in dem das Mietverhältnis noch besteht.`
 }
 
@@ -474,7 +483,7 @@ export const adjustmentDefault = (s: Pick<Settings, 'printAdjustSuggestion'>): L
 // #762: Endet das Mietverhältnis vor dem ersten Tag des Monats, ab dem die neue Vorauszahlung gilt? Dann gibt es nichts
 // anzupassen (`buildLetter`), und „In die Staffel übernehmen“ sperrt (prepaymentSteps.ts), mit derselben Regel. Besteht es
 // am ersten Tag noch, bleibt die Anpassung, auch bei bekanntem Ende kurz danach: Die Vorauszahlung dieses Monats ist mit
-// der Miete zu Beginn des Monats fällig (§ 556b Abs. 1 BGB), im Auszugsmonat anteilig.
+// der Miete zu Beginn des Monats fällig, spätestens bis zum dritten Werktag (§ 556b Abs. 1 BGB), im Auszugsmonat anteilig.
 export const endsBefore = (end: string | null | undefined, from: string): boolean => end != null && end < `${from}-01`
 // #762: der Monat, dessen Rate das „bisher“ ist: der Monat vor dem Beginn der neuen Vorauszahlung, denn was der Mieter bis
 // dahin zahlt, kann schon eine Stufe nach dem Zeitraum sein; endet das Mietverhältnis vorher, sein letzter Monat.
@@ -487,15 +496,34 @@ export const beforeMonthOf = (t: Pick<Tenancy, 'end'>, from: string): string =>
 type LetterTenancy = Pick<Tenancy, 'end' | 'prepayments' | 'heatingPrepayments'>
 function prepaymentAtPeriodEnd(st: Pick<Settlement['statements'][number], 'scope' | 'periodEnd'>, t: LetterTenancy | undefined, separate: boolean): number | null {
   if (!t) return null
-  return prepaymentAt(st, t, separate, (t.end && t.end < st.periodEnd ? t.end : st.periodEnd).slice(0, 7))
+  return prepaymentAt(st, t, separate, periodEndMonthOf(st, t))
 }
-// #762: Das „bisher“ für Brief, Seitenfenster und Übersicht „Ergebnis je Mieter“, eine Stelle: die Rate im Monat vor `from`
-// (`beforeMonthOf`), in derselben Abgrenzung wie der Vorschlag; `heatingCents` der Teil der Heizstaffel im selben Monat.
-export function prepaymentBeforeFrom(st: Pick<Settlement['statements'][number], 'scope'>, t: LetterTenancy | undefined, separate: boolean, from: string): { cents: number; heatingCents: number } | null {
+// #762: Das „bisher“ für Brief, Seitenfenster und Übersicht „Ergebnis je Mieter“, eine Stelle, in derselben Abgrenzung wie
+// der Vorschlag. Ohne neuen Betrag die Rate im Monat vor `from` (`beforeMonthOf`). Mit neuem Betrag (`target`) die letzte
+// Rate vor `from`, die sich von ihm unterscheidet, rückwärts gesucht bis zum Ende des Zeitraums (Durchsicht M1): Steht der
+// neue Betrag schon vorher in der Staffel (von Hand eingetragen, oder übernommen und an einem späteren Tag wieder
+// geöffnet), ist „bisher“ die Rate davor, nie „bisher 150 €, neu 150 €“. Gesucht wird über die Gesamtrate und, wenn der
+// Brief die Teile nennt (`target.heatingCents`), auch über den Teil für Heizung: Gleiche Summe mit anderen Teilen ist eine
+// Anpassung (`buildLetter`). Die Teile stammen aus demselben Monat wie die Gesamtrate. `differs: false`: Bis zum Ende des
+// Zeitraums gilt durchgehend der neue Betrag, es gibt nichts anzukündigen (`buildLetter`).
+export function prepaymentBeforeFrom(
+  st: Pick<Settlement['statements'][number], 'scope' | 'periodEnd'>, t: LetterTenancy | undefined, separate: boolean, from: string,
+  target?: { cents: number; heatingCents: number | null } | null,
+): { cents: number; heatingCents: number; differs: boolean } | null {
   if (!t) return null
-  const month = beforeMonthOf(t, from)
-  return { cents: prepaymentAt(st, t, separate, month) ?? 0, heatingCents: rateAtMonth(t.heatingPrepayments ?? [], month) }
+  const at = (month: string) => ({ cents: prepaymentAt(st, t, separate, month) ?? 0, heatingCents: rateAtMonth(t.heatingPrepayments ?? [], month) })
+  const last = beforeMonthOf(t, from)
+  if (!target) return { ...at(last), differs: true }
+  const floor = periodEndMonthOf(st, t)
+  for (let month = last; month >= floor; month = addMonths(month, -1)) {
+    const rate = at(month)
+    if (rate.cents !== target.cents || (target.heatingCents !== null && rate.heatingCents !== target.heatingCents)) return { ...rate, differs: true }
+  }
+  return { ...at(last), differs: false }
 }
+// Der letzte Monat des Mieters im abgerechneten Zeitraum.
+const periodEndMonthOf = (st: Pick<Settlement['statements'][number], 'periodEnd'>, t: Pick<Tenancy, 'end'>): string =>
+  (t.end && t.end < st.periodEnd ? t.end : st.periodEnd).slice(0, 7)
 // Die Vorauszahlung laut Staffel in einem Monat, in derselben Abgrenzung.
 function prepaymentAt(st: Pick<Settlement['statements'][number], 'scope'>, t: LetterTenancy | undefined, separate: boolean, month: string): number | null {
   if (!t) return null
@@ -533,16 +561,19 @@ function splitOf(st: Pick<Settlement['statements'][number], 'scope' | 'periodEnd
 }
 // Für das Seitenfenster (#704): ob der neue Betrag im Monat zwei Staffeln gilt, mit den bisherigen Beträgen für den Satz
 // (dieselben wie im Brief, #762).
+// Das „bisher“ zu einem bestimmten neuen Betrag nennt `prepaymentBeforeAt`.
 export const currentSplitAt = (
   s: Pick<Settlement, 'scope' | 'suggestionWithoutHeating' | 'separateHeating'>, st: Pick<Settlement['statements'][number], 'scope' | 'periodEnd'>, t: LetterTenancy | undefined, month: string,
 ): { beforeCents: number; unchangedCents: number | null; totalBeforeCents: number | null } | null => {
   const split = splitOf(st, t, separateOf(s), month)
   return split === null ? null : { ...split, totalBeforeCents: prepaymentBeforeFrom(st, t, separateOf(s), month)?.cents ?? null }
 }
-// Für das Seitenfenster (#762): das „bisher“ des Briefs zu einem Monat der Anpassung, wie `lettersOf` es einsetzt.
+// Für das Seitenfenster (#762): das „bisher“ des Briefs zu einem Monat der Anpassung und einem neuen Betrag, wie
+// `lettersOf` es einsetzt; `differs: false` heißt, der Brief kündigt nichts an.
 export const prepaymentBeforeAt = (
-  s: Pick<Settlement, 'scope' | 'suggestionWithoutHeating' | 'separateHeating'>, st: Pick<Settlement['statements'][number], 'scope'>, t: LetterTenancy | undefined, month: string,
-): number | null => prepaymentBeforeFrom(st, t, separateOf(s), month)?.cents ?? null
+  s: Pick<Settlement, 'scope' | 'suggestionWithoutHeating' | 'separateHeating'>, st: Pick<Settlement['statements'][number], 'scope' | 'periodEnd'>, t: LetterTenancy | undefined, month: string,
+  target?: { cents: number; heatingCents: number | null } | null,
+): { cents: number; heatingCents: number; differs: boolean } | null => prepaymentBeforeFrom(st, t, separateOf(s), month, target)
 // Für Seitenfenster und Übersicht: die Vorauszahlung, mit der `lettersOf` den neuen Betrag vergleicht.
 export const currentPrepaymentAt = (
   s: Pick<Settlement, 'scope' | 'suggestionWithoutHeating' | 'separateHeating'>, st: Pick<Settlement['statements'][number], 'scope' | 'periodEnd'>, t: LetterTenancy | undefined, month: string,
@@ -606,6 +637,7 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
       from,
       currentCents: unchangedPrepayment(st, tenancy, separate, from),
       endsBefore: endsBefore(tenancy?.end, from),
+      beforeOf: (cents, heatingCents) => prepaymentBeforeFrom(st, tenancy, separate, from, { cents, heatingCents }),
       split: split === null ? null : { suggestedHeatingCents: st.suggestedHeatingMonthlyCents ?? null, currentHeatingCents: split.unchangedCents },
       facts: {
         tenantName: st.tenantName,
@@ -630,9 +662,10 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
     })
     // #773: Was der Mieter vor der neuen Vorauszahlung zuletzt zahlt, dieselben Zahlen wie das „bisher“ des Briefs (#762).
     // Nur bei einer angekündigten Anpassung; sie friert mit dem Abschluss ein.
-    const announced = built.adjustment.newCents !== null && built.adjustment.from != null && before !== null
-    const withBefore = !announced ? built
-      : { ...built, adjustment: { ...built.adjustment, beforeCents: before.cents, ...(built.adjustment.heatingCents == null ? {} : { heatingBeforeCents: before.heatingCents }) } }
+    const newCents = built.adjustment.newCents
+    const shown = newCents === null || built.adjustment.from == null ? null : prepaymentBeforeFrom(st, tenancy, separate, from, { cents: newCents, heatingCents: built.adjustment.heatingCents ?? null })
+    const withBefore = shown === null ? built
+      : { ...built, adjustment: { ...built.adjustment, beforeCents: shown.cents, ...(built.adjustment.heatingCents == null ? {} : { heatingBeforeCents: shown.heatingCents }) } }
     const area = src.units?.find((u) => u.id === st.unitId)?.areaM2 ?? 0
     const labor35a: NonNullable<StatementLetter['labor35a']> = {}
     for (const r of st.rows) {

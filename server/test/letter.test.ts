@@ -2,10 +2,11 @@
 // die Vorgaben die Sätze wortgleich drucken, die bis #415 fest unter der Aufstellung standen.
 import test from 'node:test'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
+import { euro } from '../../shared/costItem.ts'
 import assert from 'node:assert/strict'
 import {
   adjustedCents, adjustmentHint, buildLetter, chooseLetterBlocks, DEFAULT_LETTER_TEXTS, LETTER_BLOCK_IDS, LETTER_FIELDS, mergeLetterTexts, parseLetterAdjustment,
-  exceedsOnePage, lettersOf, parseLetterTexts, sameAmountHint, printsLetter, renderLetterText, resolveTemplate, SAMPLE_LETTER_VALUES, statementBlocks, suggestionBasis, creditTextUnused, templateProblems, type LetterFacts,
+  exceedsOnePage, lettersOf, prepaymentBeforeAt, parseLetterTexts, sameAmountHint, printsLetter, renderLetterText, resolveTemplate, SAMPLE_LETTER_VALUES, statementBlocks, suggestionBasis, creditTextUnused, templateProblems, type LetterFacts,
 } from '../../shared/letter.ts'
 import type { LetterAdjustment, Property, Settings, Tenancy } from '../../shared/types.ts'
 import { calendarYearPeriod, periodKey, settlementPeriod } from '../../shared/period.ts'
@@ -647,4 +648,46 @@ test('#762: keine Anpassung für ein Mietverhältnis, das vor dem Beginn der neu
   assert.deepEqual([blocks(april), april.adjustment.from, april.adjustment.beforeCents], [['adjustSuggestion'], '2026-04', 4000])
   // „bisher“ nennt nach dem Ende die Rate im letzten Monat des Mietverhältnisses.
   assert.equal(plain(of('2026-03-31').values.VorauszahlungBisher), '40,00 €')
+})
+
+// #762, Durchsicht M1, Invariante über zufällige Staffeln (fester Startwert): Kündigt der Brief eine Anpassung an, ist
+// „bisher“ nie gleich „neu“ (Summe, oder bei genannten Teilen der Teil für Heizung), und Brief (Platzhalter, Satz zu den
+// Teilen), Angabe für die Übersicht (`adjustment.beforeCents`) und Seitenfenster (`prepaymentBeforeAt`) nennen dieselbe Zahl.
+test('#762 M1: Invariante: angekündigt heißt bisher ≠ neu, und Brief, Übersicht und Seitenfenster nennen dieselbe Zahl', () => {
+  let seed = 762
+  const rnd = (): number => { seed = (seed + 0x6d2b79f5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296 }
+  const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)] ?? assert.fail('leer')
+  const months = ['2025-03', '2025-11', '2026-01', '2026-02', '2026-04', '2026-05', '2026-06', '2026-09', '2027-01', '2027-03']
+  const amounts = [4000, 4500, 5000, 6000]
+  const steps = () => [{ from: '2024-01', monthlyCents: pick(amounts) }, ...Array.from({ length: Math.floor(rnd() * 4) }, () => ({ from: pick(months), monthlyCents: pick(amounts) }))]
+    .sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0)).filter((e, i, all) => all.findIndex((x) => x.from === e.from) === i)
+  let announced = 0
+  for (let run = 0; run < 3000; run++) {
+    const split = rnd() < 0.4
+    const tenancy = { id: 't1', end: rnd() < 0.2 ? pick(['2025-12-31', '2026-03-31', '2026-06-30', '2027-01-31']) : null, prepayments: steps(), ...(split ? { heatingPrepayments: steps() } : {}), correspondenceAddress: '' }
+    const suggested = pick([0, ...amounts, 9000, 10000])
+    const st = { ...oneStatement, statements: oneStatement.statements.map((x) => ({ ...x, suggestedMonthlyCents: suggested, ...(split && suggested > 4000 ? { suggestedHeatingMonthlyCents: pick([2000, 4000]) } : {}) })) }
+    const mode = pick(['suggestion', 'custom'] as const)
+    const custom = pick([...amounts, 9000, 10000])
+    const adjustment: LetterAdjustment = mode === 'custom' ? { mode, cents: custom, ...(split && rnd() < 0.7 ? { heatingCents: pick([2000, 4000, 4500]) } : {}), ...(rnd() < 0.3 ? { from: pick(['2026-02', '2026-05', '2026-07']) } : {}) } : { mode, cents: null, ...(rnd() < 0.3 ? { from: pick(['2026-02', '2026-05', '2026-07']) } : {}) }
+    const asOf = pick(['2026-01-15', '2026-03-10', '2026-08-10', '2026-11-30'])
+    const settlement = st
+    const l = lettersOf(settlement, { settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 }, property: house, installation: {}, propertyTexts: {}, asOf, tenancies: [tenancy],
+      own: { t1: { texts: { adjustSuggestion: '{VorauszahlungBisher} {Aufteilung}', adjustCustom: '{VorauszahlungBisher} {Aufteilung}' }, adjustment } } }).t1 ?? assert.fail('Anschreiben fehlt')
+    const where = JSON.stringify({ run, tenancy, suggested, adjustment, asOf })
+    const a = l.adjustment
+    if (a.newCents === null) continue
+    announced += 1
+    const before = a.beforeCents ?? assert.fail(`kein „bisher“: ${where}`)
+    const heating = a.heatingCents ?? null
+    assert.ok(before !== a.newCents || (heating !== null && a.heatingBeforeCents !== heating), `bisher = neu: ${JSON.stringify(a)} ${where}`)
+    assert.equal(plain(l.values.VorauszahlungBisher), plain(euro(before)), where)
+    const side = prepaymentBeforeAt({ ...settlement, suggestionWithoutHeating: false }, settlement.statements[0] ?? assert.fail('kein Mieter'), tenancy, a.from ?? assert.fail('kein Monat'), { cents: a.newCents, heatingCents: heating })
+    assert.equal(side?.cents, before, where)
+    if (heating !== null) {
+      assert.equal(side?.heatingCents, a.heatingBeforeCents, where)
+      assert.match(plain(l.values.Aufteilung), new RegExp(`\\(bisher ${plain(euro(a.heatingBeforeCents ?? -1)).replace('.', '\\.')}\\)`), where)
+    }
+  }
+  assert.ok(announced > 500, `zu wenige angekündigte Fälle: ${announced}`)
 })
