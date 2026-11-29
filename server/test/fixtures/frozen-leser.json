@@ -133,6 +133,7 @@
    "landlordRows": 11,
    "totalCostsCents": 1336560
   },
+  "exportSha256": "3b53f808226707e1e0a1a7a03ae30cf072222d429faa0b063000964a08879c6e",
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -294,6 +295,7 @@
    "landlordRows": 12,
    "totalCostsCents": 2536560
   },
+  "exportSha256": "0e765ade46521c730358c1074ae864d7bfe75eb40bc1b63f441e0b6247da60dc",
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -599,6 +601,7 @@
    "landlordRows": 13,
    "totalCostsCents": 660400
   },
+  "exportSha256": "decee469a0fab08375583949f99b8223fc2a672209f8a7cd1861f01bcbeb5d5f",
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -677,6 +680,7 @@
    "landlordRows": 0,
    "totalCostsCents": 58400
   },
+  "exportSha256": "08dbe4af8bfac852dce18a4f306879aaff3654b6459f75db8dff71506c9116af",
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -837,6 +841,7 @@
    "landlordRows": 3,
    "totalCostsCents": 272600
   },
+  "exportSha256": "e050b9c18b91413f0d07eedbcd9ee4e1914e1f780b264e8f28d7f95dba743c67",
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -1134,6 +1139,7 @@
    "landlordRows": 13,
    "totalCostsCents": 659100
   },
+  "exportSha256": "569a8c39f292c542c2ed4c82623319ab2415d73eced124f026b930fe930761d9",
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -1226,6 +1232,7 @@
    "landlordRows": 1,
    "totalCostsCents": 254351
   },
+  "exportSha256": "56c9fb402e1623569b638765f0a91b048caa13ff76b51bca1fbe0f81ec0a3bee",
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [

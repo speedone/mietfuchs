@@ -60,7 +60,8 @@ export const FROZEN_FORMATS: readonly FrozenFormatEntry[] = [
 //
 // **Wie weit der Schutz reicht**: `FROZEN_EXTRACT_COVERED` unten verlangt zur Übersetzungszeit, dass **jeder** Pfad
 // dieses Typs, auch jeder optionale und verschachtelte, im Typ des gestempelten Stands (`StoredSettlement`) als Schlüssel
-// vorkommt und dort einen Typ hat, der zu diesem passt. Benennt jemand ein solches Feld in shared/types.ts um oder nimmt
+// vorkommt und dort einen Typ hat, der zu diesem passt; ein Pflichtfeld bleibt dort Pflicht (ohne `undefined`), und kein
+// Blatt ist `any`. Benennt jemand ein solches Feld in shared/types.ts um oder nimmt
 // es weg, übersetzt der Server nicht. Nicht gedeckt ist, ob die Berechnung ein optionales Feld auch **füllt**; das prüft
 // frozen-pfade.test.ts an frisch abgeschlossenen Ständen, und was die Leser aus den Ständen veröffentlichter Versionen
 // machen, frozen-leser.test.ts. **Bewusst nicht darin** (reine Anzeige): Texte, Rechenweg, Hinweistexte, die übrigen
@@ -121,19 +122,25 @@ type Label<K extends string> = string extends K ? '*' : K
 // Die Pfade von `E`, die in `S` fehlen oder dort einen unpassenden Typ haben, als Vereinigung von Texten (`never`: keiner).
 // Optionale Felder zählen wie Pflichtfelder (`-?`, `Required`); eine Liste wird je Element verglichen, ein Objekt je Feld,
 // ein Blatt mit „ist der Typ in S einer, den der Leser annimmt“.
-type Mismatch<S, E, P extends string> = [Present<E>] extends [readonly unknown[]]
+type Mismatch<S, E, P extends string> = 0 extends 1 & S ? `${P} (any)` : [Present<E>] extends [readonly unknown[]]
   ? [Present<S>] extends [readonly unknown[]] ? Mismatch<ElementOf<Present<S>>, ElementOf<Present<E>>, `${P}[]`> : `${P} (keine Liste)`
   : [Present<E>] extends [object] ? (unknown extends Present<E> ? never : [Present<S>] extends [object] ? MissingPaths<Present<S>, Present<E>, `${P}.`> : `${P} (kein Objekt)`)
     : [Present<S>] extends [Present<E>] ? never : `${P} (anderer Typ)`
+// Ein Pflichtfeld des Auszugs muss auch im gespeicherten Typ Pflicht sein und darf dort nicht `undefined` zulassen; sonst
+// dürfte die Berechnung es weglassen, und der Leser läse still 0 (Nachprüfung von #759).
+type OptionalNow<S, E, K extends keyof E & string, P extends string> = {} extends Pick<E, K> ? never
+  : K extends keyof S ? ({} extends Pick<S, K> ? `${P}${Label<K>} (optional geworden)` : undefined extends S[K] ? `${P}${Label<K>} (optional geworden)` : never) : never
 export type MissingPaths<S, E, P extends string = ''> = {
   [K in keyof E & string]-?: K extends keyof Required<S>
-    ? Mismatch<Required<S>[K], E[K], `${P}${Label<K>}`>
+    ? 0 extends 1 & Required<S>[K] ? `${P}${Label<K>} (any)` : OptionalNow<S, E, K, P> | Mismatch<Required<S>[K], E[K], `${P}${Label<K>}`>
     : string extends keyof Required<S> ? Mismatch<Required<S>[string & keyof Required<S>], E[K], `${P}${Label<K>}`> : `${P}${Label<K>} (fehlt)`
 }[keyof E & string]
 
 // Übersetzt nur, wenn nichts fehlt; sonst nennt der Fehler die Pfade („Type 'true' is not assignable to type
 // '"heating[].fuel (fehlt)"'“). Kein Laufzeitwert hängt daran.
-export const FROZEN_EXTRACT_COVERED: [MissingPaths<StoredSettlement, FrozenExtract>] extends [never] ? true : MissingPaths<StoredSettlement, FrozenExtract> = true
+// `Shown` löst die Vereinigung in ihre Texte auf, damit die Meldung die Pfade nennt und nicht den Namen des Typs.
+type Shown<T> = T extends string ? `${T}` : never
+export const FROZEN_EXTRACT_COVERED: [MissingPaths<StoredSettlement, FrozenExtract>] extends [never] ? true : Shown<MissingPaths<StoredSettlement, FrozenExtract>> = true
 
 // Alle Pfade von FrozenExtract als Texte, für frozen-pfade.test.ts (Laufzeit). `FROZEN_EXTRACT_PATHS` unten muss genau
 // diese Liste sein; die Typprüfung darunter sagt, welcher Pfad fehlt oder zu viel ist.

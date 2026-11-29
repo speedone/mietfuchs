@@ -21,11 +21,13 @@ import { creditedByTenancy } from '../src/ledgerStatements.ts'
 import { balanceOf } from '../src/db/deposits.ts'
 import { balancesIn } from '../src/bank/settlementMatch.ts'
 import { frozenStockStatementIn, openingTakenOverIn } from '../src/fuelStock.ts'
-import { frozenExportable } from '../src/settlementExport.ts'
+import { createHash } from 'node:crypto'
+import { frozenExportable, settlementExportJson } from '../src/settlementExport.ts'
 import { compareWithFrozen } from '../src/settlementDiff.ts'
 import { frozenStepLetters } from '../src/prepaymentSteps.ts'
 import { heatingKeysOf as reopenedHeatingKeys } from '../src/db/fuel.ts'
 import { frozenStandsOf, releaseFixtures } from '../testing/frozenFixtures.ts'
+import { periodKey } from '../../shared/period.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const EXPECTED = path.join(HERE, 'fixtures', 'frozen-leser.json')
@@ -64,10 +66,26 @@ const READERS: Record<string, (stand: unknown) => unknown> = {
     const out = frozenExportable(stand)
     return out === null ? null : { statements: out.statements.length, landlordRows: out.landlord.rows.length, totalCostsCents: out.totalCostsCents }
   },
+  // Der Export als Daten aus dem Abschluss, ganz (Nachprüfung von #759): Prüfsumme über `settlementExportJson`. Den Rahmen,
+  // den die Route aus der Zeile des Abschlusses setzt (Zeitraum, Frist, Zeitpunkte), gibt der Test fest vor, damit nichts
+  // an Uhr oder Zeile hängt; Objekt ebenso.
+  exportSha256: (stand) => exportSha256(stand),
   compareWithFrozen: (stand) => {
     const c = compareWithFrozen(stand, { statements: [] }, '2099-12-31', '2000-01-01')
     return { comparable: c.comparable, deviations: c.deviations.map((d) => [d.tenancyId, d.frozenBalanceCents]) }
   },
+}
+
+const EXPORT_FRAME = {
+  period: { key: '2000-01', from: '2000-01-01', to: '2000-12-31', short: false, label: '2000' },
+  deadline: '2001-12-31',
+  closed: { closedAt: '2001-01-01T00:00:00.000Z', sentAt: null },
+} as const
+function exportSha256(stand: unknown): string | null {
+  const body = frozenExportable(stand)
+  if (body === null) return null
+  const json = settlementExportJson({ ...body, ...EXPORT_FRAME, period: { ...EXPORT_FRAME.period, key: periodKey(EXPORT_FRAME.period.key) } }, { id: 'objekt', name: 'Objekt' })
+  return createHash('sha256').update(JSON.stringify(json)).digest('hex')
 }
 
 // Teilauszüge, die keine Fixture füllt, mit Grund (K4 der Durchsicht von #759). Ein Teil ist ein Feld des Ergebnisses
@@ -169,6 +187,13 @@ test('Kein Zugriff auf einen gespeicherten Stand geht an openFrozen vorbei (#759
     ['legacy/write.ts', 'settlement: c.settlement', 'der eingefrorene Eingang schreibt Stände aus der db.json (Format 0)'],
     ['legacy/schema.ts', 'json_valid(${t.settlement})', 'Bedingung des eingefrorenen Schemas'],
     ['db/regression.ts', 'firstDifference(vorher.settlement, gegenstueck.settlement)', 'der Umstieg vergleicht zwei Stände als Ganzes, gelesen wird kein Wert'],
+    ['calc.ts', '{ settlement }) =>', 'die Steuer rechnet hier ihre Abrechnung frisch (`computeSettlement`), kein gespeicherter Stand'],
+    ['calc.ts', '{ part, settlement }) =>', 'wie oben, frisch gerechnet'],
+    ['legacy/validate.ts', "fieldOf(entry, 'settlement')", 'der Validator prüft nur, ob eine alte db.json einen Stand trägt (Format 0), und liest keinen Wert daraus'],
+    ['db/journal.ts', "closed_settlements: ['settlement']", 'die Spalte, die das Journal ausblendet; gelesen wird kein Wert'],
+    ['db/journal.ts', "closed_settlement_history: ['settlement']", 'wie oben'],
+    ['db/journal.ts', "closed_heating_settlements: ['settlement']", 'wie oben'],
+    ['db/journal.ts', "closed_heating_settlement_history: ['settlement']", 'wie oben'],
   ]
   const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : e.name.endsWith('.ts') ? [path.join(dir, e.name)] : []))
   const used = new Set<number>()
@@ -177,7 +202,12 @@ test('Kein Zugriff auf einen gespeicherten Stand geht an openFrozen vorbei (#759
     const rel = path.relative(SRC, file).split(path.sep).join('/')
     if (rel === 'frozenStand.ts') continue
     fs.readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
-      if (/^\s*\/\//.test(line) || !/\b[A-Za-z_$][\w$]*\??\.settlement\b(?!\.key|\.label)/.test(line)) return
+      // Drei Formen: Zugriff über den Punkt, Destrukturierung (`({ settlement }) =>`, `const { settlement: s } =`) und über
+      // eine Zeichenkette (`Reflect.get(c, 'settlement')`, `fieldOf(…, 'settlement')`, `x['settlement']`).
+      const dot = /\b[A-Za-z_$][\w$]*\??\.settlement\b(?!\.key|\.label)/
+      const destructured = /\{\s*(?:[\w$]+(?:\s*:\s*[\w$]+)?\s*,\s*)*settlement(?:\s*:\s*[\w$]+)?\s*(?:,[^}]*)?\}\s*(?:=[^=>]|\)\s*=>)/
+      const quoted = /(?:Reflect\.get|fieldOf)\([^,]+,\s*['"]settlement['"]\)|\[\s*['"]settlement['"]\s*\]/
+      if (/^\s*\/\//.test(line) || !(dot.test(line) || destructured.test(line) || quoted.test(line))) return
       // Andere Bedeutungen von `settlement` (Vorschlag einer Nachzahlung im Kontoauszug, Teil der Steuer)
       if (/\b(payout|owed|same|part)\.settlement\b/.test(line) && !/\b(c|closed|frozen|eintrag|r)\.settlement\b/.test(line)) return
       if (READER_CALL.test(line) && !/settlement: c\.settlement/.test(line)) return
@@ -191,4 +221,15 @@ test('Kein Zugriff auf einen gespeicherten Stand geht an openFrozen vorbei (#759
   }
   assert.deepEqual(found, [], 'Ein Zugriff auf einen gespeicherten Stand liest nicht über openFrozen (server/src/frozenStand.ts). Leser über openFrozen anbinden und in READERS aufnehmen, oder mit Grund in ALLOWED.')
   assert.deepEqual(ALLOWED.filter((_, k) => !used.has(k)).map(([f, piece]) => `${f}: ${piece}`), [], 'Eine Ausnahme trifft nichts mehr und kann weg.')
+})
+
+test('Gegenprobe zum Export aus einem Abschluss: ein umbenanntes Feld ändert die Prüfsumme (#759)', () => {
+  const stand = releaseFixtures().flatMap(frozenStandsOf).find((s) => s.table === 'closed_settlements')?.settlement ?? assert.fail('kein Abschluss in den Fixtures')
+  const copy: unknown = structuredClone(stand)
+  const rows: unknown = isRecord(copy) && isRecord(copy.landlord) ? copy.landlord.rows : null
+  const row: unknown = Array.isArray(rows) ? rows[0] : null
+  if (!isRecord(row)) return assert.fail('keine Zeile des Vermieters')
+  row.totalCentz = row.totalCents
+  delete row.totalCents
+  assert.notEqual(exportSha256(copy), exportSha256(stand))
 })

@@ -8,6 +8,10 @@
 // Heizkostenabrechnung, Vorrat, Brennstoffübertrag, storniertem Übertrag, Betriebsstrom-Abzug, Eigennutzung, getrennter
 // Heizung und Anpassung je Teil ab (der Bestand der Fixture 0.19.0+heizung, scripts/altbestand-heizung.mjs, dazu zwei
 // Folgejahre), und jeder Pfad muss in mindestens einem dieser Stände einen Wert haben.
+//
+// **Derselbe Bestand, ein anderer Server.** Der Test nimmt dasselbe `seedHeating` wie die Fixture `0.19.0+heizung`, aber
+// mit dem Server von heute. Ändert sich das Skript später, prüft er einen anderen Bestand als die eingefrorene Fixture;
+// das ist gewollt: Dieser Test sichert, dass die Berechnung von heute jeden Pfad füllt, die Fixture die Werte von damals.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
