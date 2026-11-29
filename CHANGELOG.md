@@ -207,6 +207,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Die Abrechnung rechnet die Vorauszahlung laut Vertrag an und meldet einen Rückstand, sobald Zahlungen erfasst sind; die
   Steuerübersicht zählt als Einnahmen nur, was im Mietkonto als gezahlt steht, und teilt es mit der Kaltmiete auf Miete
   und Umlagen auf.
+- Mietkonto: Die Karte je Mieter lässt sich zuklappen ([#765](https://github.com/speedone/mietfuchs/issues/765)). Offen
+  steht von selbst nur, wo etwas zu tun ist (Rückstand, Miete offen seit einem verstrichenen Fälligkeitstag, Übertrag
+  eines Rückstands, keine Kaltmiete, ein Hinweis zur Vorauszahlung oder zum Monat einer Zahlung); die übrigen zeigen eine
+  Zeile mit Soll, gezahlt und Stand zum 31.12. „Alle öffnen“ und „Alle schließen“ stehen über den Karten, die Wahl gilt,
+  bis Sie den Browser schließen. „Hier beheben →“ aus Abrechnung und Cockpit öffnet die Karte, der Druck zeigt alles.
 
 ## [0.19.0] – 2026-11-28
 

@@ -1032,6 +1032,13 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   folgt `value` über einen Effekt; ein Auswahlfeld, dessen `onChange` selbst fragt, hält saveOnChange.test.ts für Speichern.
   Was die Vorschau verhindert, steht als Satz an ihrer Stelle, nicht am Feld: `Field` nimmt die Meldung bei der nächsten
   Eingabe zurück (`onFix`).
+- **Mietkonto je Mieter einklappbar** (#765, Punkt 9, Logik in [ledgerFold.ts](src/ledgerFold.ts)): Offen von selbst nur,
+  wo etwas zu tun ist (`needsAttention`: Rückstand, keine Kaltmiete, Übertrag eines Rückstands, „offen seit“, Hinweis der
+  Stufe Warnung zur nicht mehr einforderbaren Vorauszahlung, Monat laut Verwendungszweck außerhalb); sonst zugeklappt mit
+  der Zeile `foldSummary` (Soll, gezahlt, Stand) neben „Monate und Beträge“ (`DisclosureButton`), das Abzeichen im Kopf
+  bleibt. Die Wahl gilt je Sitzung, Objekt und Jahr (sessionStorage, `foldKey`, mit try/catch) vor der Voreinstellung;
+  „Alle öffnen“/„Alle schließen“ ab zwei Karten; ein Sprung (`rentLedger`) öffnet sein Ziel. Zugeklappt ist der Inhalt
+  `hidden print:block`: **gedruckt wird alles**.
 - **Seltene Aktionen einer Zeile im Menü „Mehr“** (#765, Punkt 6, [ActionMenu.tsx](src/components/ActionMenu.tsx), Einträge
   der Mietverhältnisse in [tenancyActions.ts](src/tenancyActions.ts)): Die häufigste Aktion bleibt als Knopf (✎), alles
   Übrige (Mieterwechsel, Kaution führen, Mieterhöhung, „Mietverhältnis löschen …“) steht im Menü. Gebaut auf `usePopover`
