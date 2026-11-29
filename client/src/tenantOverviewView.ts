@@ -12,8 +12,8 @@ export const NO_VALUE = '-'
 export type RowView =
   | {
     settled: true; key: string; kind: 'operating' | 'heating'; tenant: string; unit: string
-    // Zeitraum des Mieters; bei einer Heizkostenabrechnung die Zeile darunter: Anlage, Heizperiode und Stand
-    period: string; source: string | null
+    // Zeitraum des Mieters; bei einer Heizkostenabrechnung darunter die Heizperiode mit Stand und beim Mieter die Anlage
+    period: string; periodNote: string | null; source: string | null
     costs: string; prepayments: string; prepaymentNote: string | null; result: string
     before: string; next: string; change: string; from: string; notes: string[]
   }
@@ -43,6 +43,10 @@ export function standText(state: OverviewState): string {
   return state.kind === 'sent' ? `${closed}, versendet am ${fmtDate(state.sentAt)}` : `${closed}, noch nicht versendet`
 }
 
+// Der Stand in wenigen Worten, für die Zeile einer Heizkostenabrechnung.
+export const standShort = (state: OverviewState): string =>
+  state.kind === 'draft' ? 'Entwurf' : state.kind === 'sent' ? `versendet am ${fmtDate(state.sentAt)}` : `abgeschlossen am ${fmtDate(state.closedAt.slice(0, 10))}`
+
 // Die Änderung der Vorauszahlung je Monat in Worten, nie nur mit Vorzeichen.
 export function changeText(cents: number | null): string {
   if (cents === null) return NO_VALUE
@@ -56,7 +60,7 @@ function settledView(r: OverviewSettledRow, key: string): RowView {
   const notes: string[] = []
   if (r.adjustment === 'noLetter') notes.push('kein Anschreiben, keine Anpassung angekündigt')
   else if (r.adjustment === 'none') notes.push(r.ended ? 'Mieter ausgezogen, der Brief kündigt keine Anpassung an' : 'Brief kündigt keine Anpassung an')
-  if (r.beforeMissing) notes.push('bisherige Vorauszahlung im Abschluss nicht festgehalten')
+  if (r.beforeMissing) notes.push('bisherige Rate nicht festgehalten')
   // Bei zwei Staffeln beide Teile: der Teil der Heizung vorher und neu
   if (r.heatingNewCents !== null && r.heatingLabel !== null) {
     notes.push(`davon ${r.heatingLabel} ${r.heatingBeforeCents === null ? '' : `${fmtEuro(r.heatingBeforeCents)} bisher, `}${fmtEuro(r.heatingNewCents)} neu`)
@@ -64,7 +68,8 @@ function settledView(r: OverviewSettledRow, key: string): RowView {
   return {
     settled: true, key, kind: r.kind, tenant: r.tenantName, unit: r.unitName,
     period: `${fmtDate(r.periodFrom)} – ${fmtDate(r.periodTo)}`,
-    source: r.kind === 'heating' ? `Heizkostenabrechnung${r.plantName ? ` ${r.plantName}` : ''}, Heizperiode ${r.periodLabel}, ${standText(r.state)}` : null,
+    periodNote: r.kind === 'heating' ? `Heizperiode ${r.periodLabel}, ${standShort(r.state)}` : null,
+    source: r.kind === 'heating' ? `Heizkostenabrechnung${r.plantName ? ` ${r.plantName}` : ''}` : null,
     costs: fmtEuro(r.costsCents), prepayments: fmtEuro(r.prepaymentCents), prepaymentNote: SCOPE_NOTE[r.prepaymentScope], result: resultText(r.balanceCents),
     before: r.beforeMonthlyCents === null ? NO_VALUE : fmtEuro(r.beforeMonthlyCents), next: r.newMonthlyCents === null ? NO_VALUE : fmtEuro(r.newMonthlyCents),
     change: changeText(r.changeMonthlyCents), from: r.fromMonth === null ? NO_VALUE : monthName(r.fromMonth), notes,

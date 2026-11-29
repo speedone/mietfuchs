@@ -17,13 +17,13 @@ function Row({ r }: { r: RowView }) {
   }
   return (
     <tr>
-      <td>{softBreak(r.tenant)}<div className="cell-sub">{softBreak(r.unit)}</div></td>
-      <td data-label="Zeitraum">{r.period}{r.source !== null && <div className="cell-sub">{softBreak(r.source)}</div>}</td>
+      <td>{softBreak(r.tenant)}<div className="cell-sub">{softBreak(r.unit)}</div>{r.source !== null && <div className="cell-sub">{softBreak(r.source)}</div>}</td>
+      <td data-label="Zeitraum">{r.period}{r.periodNote !== null && <div className="cell-sub">{r.periodNote}</div>}</td>
       <td className="num" data-label="Kosten">{r.costs}</td>
       <td className="num wraps" data-label="Vorauszahlungen">{r.prepayments}{r.prepaymentNote !== null && <div className="cell-sub">{r.prepaymentNote}</div>}</td>
       <td className="num wraps" data-label="Ergebnis"><strong>{r.result}</strong></td>
-      <td className="num wraps" data-label="Vorauszahlung je Monat">
-        <div>bisher {r.before}</div>
+      <td data-label="Vorauszahlung je Monat">
+        {r.before !== NO_VALUE && <div>bisher {r.before}</div>}
         {r.next !== NO_VALUE && <div>neu {r.next}{r.from !== NO_VALUE ? ` ab ${r.from}` : ''}</div>}
         {r.change !== NO_VALUE && <div>{r.change}</div>}
         {r.notes.map((n) => <div key={n} className="cell-sub">{softBreak(n)}</div>)}
@@ -44,7 +44,7 @@ function Part({ p, grouped }: { p: PartView; grouped: boolean }) {
           <thead>
             <tr>
               <th scope="col">Mieter und Wohnung</th><th scope="col">Zeitraum</th><th scope="col" className="num">Kosten</th><th scope="col" className="num">Vorauszahlungen</th>
-              <th scope="col" className="num">Ergebnis</th><th scope="col" className="num">Vorauszahlung je Monat</th>
+              <th scope="col" className="num">Ergebnis</th><th scope="col">Vorauszahlung je Monat</th>
             </tr>
           </thead>
           <tbody>

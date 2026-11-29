@@ -31,7 +31,7 @@ describe('Ergebnis je Mieter, Ansicht', () => {
 
   test('ein beendetes Mietverhältnis nennt den Grund, ein Abschluss ohne „bisher“ den Vermerk', () => {
     expect(rowView(settledRow({ ended: true }), 'k')).toMatchObject({ notes: ['Mieter ausgezogen, der Brief kündigt keine Anpassung an'] })
-    expect(rowView(announced({ beforeMonthlyCents: null, beforeMissing: true, changeMonthlyCents: null }), 'k')).toMatchObject({ before: '-', change: '-', next: euro(6500), notes: ['bisherige Vorauszahlung im Abschluss nicht festgehalten'] })
+    expect(rowView(announced({ beforeMonthlyCents: null, beforeMissing: true, changeMonthlyCents: null }), 'k')).toMatchObject({ before: '-', change: '-', next: euro(6500), notes: ['bisherige Rate nicht festgehalten'] })
   })
 
   test('getrennte Vorauszahlung: der Teil der Heizung vorher und neu steht an der Zeile', () => {
@@ -41,8 +41,8 @@ describe('Ergebnis je Mieter, Ansicht', () => {
 
   test('Zeile der Heizkostenabrechnung nennt Anlage, Heizperiode und Stand; die Betriebskostenzeile „ohne Heizung“', () => {
     const heiz = rowView(settledRow({ kind: 'heating', plantName: 'Gas', periodLabel: '2024/2025', prepaymentScope: 'heating', state: { kind: 'sent', closedAt: '2026-02-01T00:00:00.000Z', sentAt: '2026-02-15' } }), 'k')
-    expect(heiz).toMatchObject({ kind: 'heating', source: 'Heizkostenabrechnung Gas, Heizperiode 2024/2025, abgeschlossen am 01.02.2026, versendet am 15.02.2026', prepaymentNote: 'nur Heizung' })
-    expect(rowView(settledRow({ prepaymentScope: 'withoutHeating' }), 'k')).toMatchObject({ prepaymentNote: 'ohne Heizung', source: null })
+    expect(heiz).toMatchObject({ kind: 'heating', source: 'Heizkostenabrechnung Gas', periodNote: 'Heizperiode 2024/2025, versendet am 15.02.2026', prepaymentNote: 'nur Heizung' })
+    expect(rowView(settledRow({ prepaymentScope: 'withoutHeating' }), 'k')).toMatchObject({ prepaymentNote: 'ohne Heizung', source: null, periodNote: null })
   })
 
   test('Zeile ohne Abrechnung nennt den Grund', () => {
