@@ -222,22 +222,23 @@ test('Zuordnen: eine im Mietkonto gelöschte Zahlung öffnet den Umsatz mit sein
   assert.deepEqual([open[0]?.purpose, open[0]?.suggestion?.light], ['Miete Juni Whg EG', 'green'])
 }))
 
-test('Zuordnen: eine verknüpfte Zahlung lässt sich senken, nicht über den Umsatz heben und nicht umhängen', () => withServer(async (s) => {
+test('Zuordnen: eine verknüpfte Zahlung ändert weder Betrag noch Datum noch Mietverhältnis, die Notiz schon (#764)', () => withServer(async (s) => {
   await tenancy(s)
   const other = await tenancy(s, 'OG', null)
   await importJune(s)
   await book(s, asSuggested(await transactions(s)))
   const [p] = await payments(s)
   assert.ok(p)
-  const lowered = await json(s, 'PUT', `/api/payments/${p.id}`, { ...p, amountCents: 70000 })
-  assert.equal(lowered.status, 200, await lowered.clone().text())
-  assert.deepEqual((await transactions(s)).map((t) => t.openCents), [15000])
-  const raised = await json(s, 'PUT', `/api/payments/${p.id}`, { ...p, amountCents: 90000 })
-  assert.equal(raised.status, 409)
-  assert.equal(await errorFrom(raised), 'Diese Zahlung ist einem Kontoumsatz über 850,00 € zugeordnet. Lösen Sie zuerst die Zuordnung auf der Seite Kontoauszug.')
-  const moved = await json(s, 'PUT', `/api/payments/${p.id}`, { ...p, amountCents: 70000, tenancyId: other.id })
-  assert.equal(moved.status, 409)
-  assert.equal((await payments(s)).find((x) => x.id === p.id)?.amountCents, 70000)
+  const refusal = 'Diese Zahlung ist einem Kontoumsatz über 850,00 € zugeordnet. Lösen Sie zuerst die Zuordnung auf der Seite Kontoauszug.'
+  for (const change of [{ amountCents: 70000 }, { amountCents: 90000 }, { date: '2025-06-20' }, { tenancyId: other.id }]) {
+    const refused = await json(s, 'PUT', `/api/payments/${p.id}`, { ...p, ...change })
+    assert.equal(refused.status, 409, JSON.stringify(change))
+    assert.equal(await errorFrom(refused), refusal)
+  }
+  const noted = await json(s, 'PUT', `/api/payments/${p.id}`, { ...p, note: 'Dauerauftrag' })
+  assert.equal(noted.status, 200, await noted.clone().text())
+  const now = (await payments(s)).find((x) => x.id === p.id)
+  assert.deepEqual([now?.amountCents, now?.date, now?.note], [p.amountCents, p.date, 'Dauerauftrag'])
 }))
 
 test('Zuordnen: beiseitelegen und zurückholen', () => withServer(async (s) => {

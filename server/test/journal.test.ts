@@ -10,7 +10,7 @@ import { databaseFile, openDatabase, type OpenedDatabase } from '../src/db/open.
 import { changeGroups, changeLog, closedSettlements, meters, payments, properties, readings, tenancies, units, uploads } from '../src/db/schema.ts'
 import { JOURNAL_KEEP_MONTHS, OMITTED_COLUMNS, TABLE_KINDS, TRIGGER_PREFIX, collapse, journalGroup, listJournal, pruneJournal, type JournalMeta, type JournalQuery } from '../src/db/journal.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
-import { calendarPeriod } from '../../shared/period.ts'
+import { calendarPeriod, periodKey } from '../../shared/period.ts'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-journal-'))
 
@@ -483,4 +483,53 @@ test('Journal: die Suche nach dem neuen Wortlaut findet auch Einträge mit dem a
   }, meta('Wohnung geändert'))
   const found = await opened.read((db) => listJournal(db, opened.journalSchema, { propertyId: null, before: null, limit: 50, q: 'mit KI', schemaSteps: opened.schemaSteps }))
   assert.deepEqual(found.map((g) => g.description), ['Beleg mit KI ausgewertet'])
+}))
+
+// ---------- Titel mit Gegenstand und Zeitraum in Nutzersprache (#764) ----------
+
+const titled = (description: string, subjectTable: string): JournalMeta => ({ ...meta(description), subjectTable })
+const titlesOf = async (opened: OpenedDatabase) => (await list(opened, 'objekt-1')).map((g) => g.title)
+
+test('Journal, Titel: eine Zahlung nennt Mieter, Betrag und Datum', () => withDb(async (opened) => {
+  await opened.write(async (db) => {
+    await db.insert(units).values({ id: 'u1', propertyId: 'objekt-1', name: 'EG links', areaM2: 60, participates: true, selfUsed: false })
+    await db.insert(tenancies).values({ id: 't1', unitId: 'u1', tenantName: 'Anna Becker', persons: 2, start: '2024-01-01' })
+  })
+  await opened.write(async (db) => { await db.insert(payments).values({ id: 'p1', tenancyId: 't1', date: '2025-01-03', amountCents: 93000 }) }, titled('Zahlung angelegt', 'payments'))
+  assert.deepEqual(await titlesOf(opened), ['Zahlung angelegt: Anna Becker, 930,00 €, 03.01.2025'])
+  // Gelöscht: Die Angaben stehen noch im Bild der Zeile; der Mieter besteht noch.
+  await opened.write(async (db) => { await db.delete(payments).where(eq(payments.id, 'p1')) }, titled('Zahlung gelöscht', 'payments'))
+  assert.equal((await titlesOf(opened))[0], 'Zahlung gelöscht: Anna Becker, 930,00 €, 03.01.2025')
+}))
+
+test('Journal, Titel: eine Ablesung nennt den Zähler', () => withDb(async (opened) => {
+  await stock(opened)
+  await opened.write(async (db) => { await db.update(readings).set({ value: 12 }).where(eq(readings.id, 'r1')) }, titled('Ablesung geändert', 'readings'))
+  assert.deepEqual(await titlesOf(opened), ['Ablesung geändert: Wasser EG'])
+}))
+
+test('Journal, Titel: eine abgeschlossene Abrechnung nennt den Zeitraum, nie den inneren Schlüssel', () => withDb(async (opened) => {
+  const close = (period: string) => opened.write(async (db) => {
+    await db.insert(closedSettlements).values({ id: `c-${period}`, propertyId: 'objekt-1', period: calendarPeriod(2025), closedAt: '2026-01-10T10:00:00Z', settlement: '{}' } as never)
+  }, titled('Abrechnung abgeschlossen', 'closed_settlements'))
+  await close('2025-01')
+  assert.deepEqual(await titlesOf(opened), ['Abrechnung abgeschlossen: 2025'])
+  // Rhythmus Mai bis April: derselbe Schlüssel beschreibt ein anderes Jahr.
+  await opened.write(async (db) => { await db.update(properties).set({ periodStartMonth: 5 }).where(eq(properties.id, 'objekt-1')) })
+  await opened.write(async (db) => { await db.update(closedSettlements).set({ period: periodKey('2025-05') }).where(eq(closedSettlements.id, 'c-2025-01')) }, titled('Versanddatum der Abrechnung gespeichert', 'closed_settlements'))
+  assert.equal((await titlesOf(opened))[0], 'Versanddatum der Abrechnung gespeichert: 2025/2026')
+}))
+
+test('Journal, Suche: findet auch, was der Titel zeigt, den Namen des Mieters an einer Zahlung und den Zähler an einer Ablesung (#764)', () => withDb(async (opened) => {
+  await stock(opened)
+  await opened.write(async (db) => { await db.update(payments).set({ amountCents: 51000 }).where(eq(payments.id, 'p1')) }, titled('Zahlung geändert', 'payments'))
+  await opened.write(async (db) => { await db.update(readings).set({ value: 12 }).where(eq(readings.id, 'r1')) }, titled('Ablesung geändert', 'readings'))
+  const found = async (q: string) => (await opened.read((db) => listJournal(db, opened.journalSchema, { propertyId: 'objekt-1', before: null, limit: 50, schemaSteps: opened.schemaSteps, q }))).map((g) => g.description)
+  assert.deepEqual(await found('Müller'), ['Zahlung geändert'])
+  assert.deepEqual(await found('müller'), ['Zahlung geändert'])
+  assert.deepEqual(await found('Wasser EG'), ['Ablesung geändert'])
+  assert.deepEqual(await found('Niemand'), [])
+  // Ein gelöschter Mieter ist über sein Bild im Verlauf weiter zu finden.
+  await opened.write(async (db) => { await db.delete(payments).where(eq(payments.id, 'p1')); await db.delete(tenancies).where(eq(tenancies.id, 't1')) }, titled('Mietverhältnis gelöscht', 'tenancies'))
+  assert.ok((await found('Müller')).includes('Zahlung geändert'))
 }))

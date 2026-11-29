@@ -32,6 +32,9 @@ import type { Connection, Database, Executor } from './client.ts'
 import { changeGroups, changeLog, type JOURNAL_BARRIERS } from './schema.ts'
 import { isJournalKind, JOURNAL_KINDS, type JournalKind } from '../../../shared/journal.ts'
 import { currentDescription, RENAMED_SENTENCES } from '../journalRoutes.ts'
+import { periodLabel, periodOfKey } from '../../../shared/period.ts'
+import { monthName } from '../../../shared/monthlyInfo.ts'
+import type { PeriodRules } from '../../../shared/types.ts'
 
 export { isJournalKind, JOURNAL_KINDS, type JournalKind }
 
@@ -375,6 +378,15 @@ export class Resolver {
     return found
   }
 
+  // Der Rhythmus der Abrechnungszeiträume eines Objekts (Beginnmonat und Wechsel), für die Bezeichnung eines Zeitraums im Titel.
+  async periodRules(propertyId: unknown): Promise<PeriodRules | null> {
+    if (typeof propertyId !== 'string') return null
+    const row = await this.db.get<[number]>(sql`SELECT period_start_month FROM properties WHERE id = ${propertyId}`)
+    if (!row) return null
+    const changes = await this.db.all<[string]>(sql`SELECT from_month FROM period_changes WHERE property_id = ${propertyId} ORDER BY from_month`)
+    return { startMonth: Number(row[0]), changes: changes.map((c) => String(c[0])) }
+  }
+
   private async lookup(table: string, column: string, value: unknown): Promise<Image | null> {
     const info = this.schema.get(table)
     if (!info || !info.columns.includes(column) || (typeof value !== 'string' && typeof value !== 'number')) return null
@@ -552,13 +564,41 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
 }
 
+// Was der Titel zusätzlich zur Bezeichnung nennt (#764): Gegenstand in Nutzersprache statt innerer Schlüssel, nur aus dem
+// Bild der Zeile und den Zeilen, auf die sie verweist (auch gelöschte, solange der Verlauf sie hat). Was fehlt, fehlt im
+// Titel; es wird nichts geraten. Nur für Titel: Die Verweise der Einzelheiten (`refs`) bleiben bei `rowLabel`.
+const euroText = (cents: unknown): string | null =>
+  typeof cents === 'number' ? `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : null
+const dayText = (day: unknown): string | null => (typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? `${day.slice(8, 10)}.${day.slice(5, 7)}.${day.slice(0, 4)}` : null)
+const joined = (parts: (string | null)[]): string | null => {
+  const shown = parts.filter((p): p is string => p !== null)
+  return shown.length > 0 ? shown.join(', ') : null
+}
+const TITLE_LABEL: Record<string, (image: Image, resolver: Resolver, own: Map<string, Image>) => Promise<string | null>> = {
+  payments: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), euroText(r.amount_cents), dayText(r.date)]),
+  deposit_entries: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), euroText(r.amount_cents), dayText(r.date)]),
+  readings: async (r, resolver, own) => text((await resolver.row('meters', 'id', r.meter_id, own))?.name),
+  rent_increases: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), typeof r.effective_from === 'string' ? `ab ${monthName(r.effective_from)}` : null]),
+  bank_accounts: async (r) => text(r.label),
+  bank_imports: async (r) => text(r.file_name),
+  // Der Schlüssel ist der Beginn des Zeitraums; wie er heißt, hängt am Rhythmus des Objekts.
+  closed_settlements: async (r, resolver) => {
+    if (typeof r.period !== 'string') return null
+    const rules = await resolver.periodRules(r.property_id)
+    const period = rules ? periodOfKey(rules, r.period as never) : null
+    return period ? periodLabel(period) : `ab ${monthName(r.period)}`
+  },
+}
+
 // Die Überschrift: Satz der Route und Bezeichnung der Zeile, um die es geht. Steht sie selbst nicht in
 // der Gruppe (ein Mietverhältnis, an dem sich nur eine Staffel geändert hat), kommt sie über den
 // Verweis einer Zeile darunter (K5).
 export async function groupTitle(stored: string, subjectTable: string | null, rows: LogRow[], resolver: Resolver): Promise<string> {
   // Ein Satz von vor einer Umbenennung erscheint im neuen Wortlaut (journalRoutes.ts, #490)
   const description = currentDescription(stored)
-  if (!subjectTable || !hasLabel(subjectTable)) return description
+  if (!subjectTable || !(hasLabel(subjectTable) || subjectTable in TITLE_LABEL)) return description
+  // Mehrere Zeilen des Gegenstands in einer Gruppe (Monate als bezahlt erfassen): Der Satz nennt schon die Zahl, eine Zeile als Titel täuschte.
+  if (subjectTable in TITLE_LABEL && rows.filter((r) => r.tableName === subjectTable).length > 1) return description
   const own = ownImages(rows)
   const direct = rows.find((r) => r.tableName === subjectTable)
   let image = direct ? (parseRow(direct.after) ?? parseRow(direct.before)) : null
@@ -571,7 +611,8 @@ export async function groupTitle(stored: string, subjectTable: string | null, ro
       if (image) break
     }
   }
-  const name = image ? await rowLabel(subjectTable, image, resolver, own) : null
+  const titleLabel = TITLE_LABEL[subjectTable]
+  const name = image ? (titleLabel ? await titleLabel(image, resolver, own) : null) ?? await rowLabel(subjectTable, image, resolver, own) : null
   return name ? `${description}: ${name}` : description
 }
 
@@ -654,7 +695,15 @@ async function candidates(db: Executor, options: JournalQuery, before: number | 
     // Ein älterer Satz, dessen neuer Wortlaut den Suchtext enthält, gilt als Treffer (Nachdurchsicht S-C, #490)
     const renamed = Object.entries(RENAMED_SENTENCES).filter(([, now]) => now.toLowerCase().includes(options.q?.toLowerCase() ?? '')).map(([old]) => old)
     const oldSentence = renamed.length > 0 ? sql` OR g.description IN (${sql.join(renamed.map((t) => sql`${t}`), sql`, `)})` : sql``
-    where.push(sql`(g.description LIKE ${like} ESCAPE '\\'${oldSentence} OR EXISTS (SELECT 1 FROM change_log l JOIN change_groups m ON m.id = l.group_id WHERE ${sameEntry} AND (l.before LIKE ${like} ESCAPE '\\' OR l.after LIKE ${like} ESCAPE '\\')))`)
+    // Der Titel nennt den Mieter bzw. den Zähler (`TITLE_LABEL`); die Zeile selbst trägt nur den Verweis. Gefunden wird auch
+    // darüber, über die Zeilen des Bestands und, für Gelöschte, über ihr letztes Bild im Verlauf (#764).
+    const ids = (table: string, nameColumn: string) => sql`(SELECT id FROM ${sql.identifier(table)} WHERE ${sql.identifier(nameColumn)} LIKE ${like} ESCAPE '\\'
+      UNION SELECT json_extract(c.before, '$.id') FROM change_log c WHERE c.table_name = ${table} AND json_extract(c.before, '$.' || ${nameColumn}) LIKE ${like} ESCAPE '\\'
+      UNION SELECT json_extract(c.after, '$.id') FROM change_log c WHERE c.table_name = ${table} AND json_extract(c.after, '$.' || ${nameColumn}) LIKE ${like} ESCAPE '\\')`
+    const viaName = sql` OR EXISTS (SELECT 1 FROM change_log l JOIN change_groups m ON m.id = l.group_id WHERE ${sameEntry} AND (
+      (l.table_name IN ('payments', 'deposit_entries', 'rent_increases') AND (json_extract(l.after, '$.tenancy_id') IN ${ids('tenancies', 'tenant_name')} OR json_extract(l.before, '$.tenancy_id') IN ${ids('tenancies', 'tenant_name')}))
+      OR (l.table_name = 'readings' AND (json_extract(l.after, '$.meter_id') IN ${ids('meters', 'name')} OR json_extract(l.before, '$.meter_id') IN ${ids('meters', 'name')}))))`
+    where.push(sql`(g.description LIKE ${like} ESCAPE '\\'${oldSentence} OR EXISTS (SELECT 1 FROM change_log l JOIN change_groups m ON m.id = l.group_id WHERE ${sameEntry} AND (l.before LIKE ${like} ESCAPE '\\' OR l.after LIKE ${like} ESCAPE '\\'))${viaName})`)
   }
   const rows = await db.all<[number, string, string, string, string, string | null, number, string | null, number | null, string | null]>(
     sql`SELECT g.id, g.at, g.method, g.route, g.description, g.subject_table, g.schema_steps, g.request_id, g.reverted_by, g.barrier

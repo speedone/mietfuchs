@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, paymentChangeBody, noRentYearText, PAYMENT_KIND_OPTIONS, paymentBody, paymentFormHints, paymentTenancyOptions, rentWithoutRow, savedText, SETTLEMENT_OFFSET_HINT } from './paymentForm'
+import type { Payment } from './types'
+import { emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, paymentChangeBody, noRentYearText, PAYMENT_BANK_LOCK_HINT, PAYMENT_KIND_OPTIONS, PAYMENT_TENANCY_FIXED_HINT, paymentBody, paymentEditNotes, paymentFormHints, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, savedText, SETTLEMENT_OFFSET_HINT } from './paymentForm'
 
 const ledger = { rows: [{ tenancyId: 't1', tenantName: 'Müller', unitName: 'EG' }] } as const
 const tenancies = [
@@ -124,5 +125,78 @@ describe('Monat laut Verwendungszweck (#281)', () => {
     const q = kindChangeQuestion({ date: '2025-03-03', amountCents: 80000 }, 'rent', '03.03.2025')
     expect(q.message).toContain('nach § 366 BGB')
     expect(q.message).not.toContain('von Januar an')
+  })
+})
+
+describe('Zahlung berichtigen: Datum, Betrag, Notiz (#764)', () => {
+  const saved: Payment = { id: 'p1', tenancyId: 't1', date: '2025-06-15', amountCents: 93000, kind: 'rent', note: 'Juni' }
+
+  test('das Formular zeigt die gespeicherten Werte, der Betrag in deutscher Schreibweise', () => {
+    expect(paymentToForm(saved)).toEqual({ tenancyId: 't1', date: '2025-06-15', amount: '930,00', note: 'Juni', kind: 'rent', designatedMonth: '' })
+    expect(paymentToForm({ ...saved, amountCents: -120050, note: undefined }).amount).toBe('-1.200,50')
+  })
+
+  test('ohne Änderung geht nichts hinaus', () => {
+    expect(paymentUpdateBody(saved, paymentToForm(saved), { lockedAmountDate: false })).toEqual({ body: {} })
+  })
+
+  test('gesendet wird nur, was sich geändert hat; eine geleerte Notiz geht als null hinaus', () => {
+    const form = { ...paymentToForm(saved), date: '2025-06-20', amount: '900', note: '' }
+    expect(paymentUpdateBody(saved, form, { lockedAmountDate: false })).toEqual({ body: { date: '2025-06-20', amountCents: 90000, note: null } })
+  })
+
+  test('dieselbe Prüfung wie beim Anlegen, je Feld', () => {
+    const form = { ...paymentToForm(saved), date: '', amount: '0' }
+    const built = paymentUpdateBody(saved, form, { lockedAmountDate: false })
+    expect('problems' in built && built.problems.map((p) => p.field)).toEqual(['date', 'amount'])
+  })
+
+  test('einem Kontoumsatz zugeordnet: Betrag und Datum bleiben, die Notiz nicht', () => {
+    const form = { ...paymentToForm(saved), date: '2025-06-20', amount: '900', note: 'neu' }
+    expect(paymentUpdateBody(saved, form, { lockedAmountDate: true })).toEqual({ body: { note: 'neu' } })
+  })
+
+  test('die Sperre nennt den Weg mit dem Wortlaut des Knopfs', () => {
+    expect(paymentEditNotes({ fromBank: true })).toEqual([PAYMENT_TENANCY_FIXED_HINT, PAYMENT_BANK_LOCK_HINT])
+    expect(PAYMENT_BANK_LOCK_HINT).toContain('„Lösen …“')
+    expect(PAYMENT_BANK_LOCK_HINT).toContain('Seite Kontoauszug')
+    expect(paymentEditNotes({})).toEqual([PAYMENT_TENANCY_FIXED_HINT])
+  })
+})
+
+describe('Zahlung berichtigen: Art, Monat, Jahr, Hinweise (#764, Nacharbeit)', () => {
+  const saved: Payment = { id: 'p1', tenancyId: 't1', date: '2025-06-15', amountCents: 93000, kind: 'rent', note: 'Juni', designatedMonth: '2025-06' }
+  const open = { lockedAmountDate: false }
+
+  test('Art und Monat sind Teil des Fensters und gehen mit, wenn sie sich ändern', () => {
+    const form = { ...paymentToForm(saved), designatedMonth: '2025-05' }
+    expect(paymentUpdateBody(saved, form, open)).toEqual({ body: { designatedMonth: '2025-05' } })
+    expect(paymentUpdateBody(saved, { ...paymentToForm(saved), designatedMonth: '' }, open)).toEqual({ body: { designatedMonth: null } })
+    expect(paymentUpdateBody(saved, { ...paymentToForm(saved), kind: 'settlement' }, open)).toEqual({ body: { kind: 'settlement', designatedMonth: null } })
+  })
+
+  test('ein Text, der kein Monat ist, steht am Feld „Für Monat“', () => {
+    const built = paymentUpdateBody(saved, { ...paymentToForm(saved), designatedMonth: 'bald' }, open)
+    expect('problems' in built && built.problems.map((p) => p.field)).toEqual(['designatedMonth'])
+  })
+
+  test('Miete in ein Jahr ohne Mietverhältnis: Rückfrage wie beim Anlegen, nur wenn Datum oder Art sich ändern', () => {
+    const t = { start: '2025-01-01', end: '2025-12-31' }
+    expect(rentOutsideYear({ kind: 'rent', date: '2026-01-05' }, t)).toBe(true)
+    expect(rentOutsideYear({ kind: 'rent', date: '2025-12-31' }, t)).toBe(false)
+    expect(rentOutsideYear({ kind: 'settlement', date: '2026-01-05' }, t)).toBe(false)
+    expect(rentOutsideYear({ kind: 'rent', date: '2024-12-31' }, { start: '2025-01-01', end: null })).toBe(true)
+  })
+
+  test('die Meldung nennt das Jahr, wenn die Zahlung aus der gezeigten Liste verschwindet', () => {
+    expect(editSavedText({ date: '2026-01-05' }, 2025)).toBe('Zahlung gespeichert. Sie steht jetzt im Jahr 2026 und erscheint unter 2025 nicht mehr.')
+    expect(editSavedText({ date: '2025-07-01' }, 2025)).toBe('Zahlung gespeichert.')
+    expect(editSavedText({}, 2025)).toBe('Zahlung gespeichert.')
+  })
+
+  test('der Hinweis zur Sperre nennt den Weg mit den Beschriftungen der Seite Kontoauszug', () => {
+    expect(PAYMENT_BANK_LOCK_HINT).toContain('„Lösen …“')
+    expect(PAYMENT_BANK_LOCK_HINT).toContain('„Lösen und Zahlung löschen“')
+    expect(PAYMENT_BANK_LOCK_HINT).toContain('bei Bedarf aufgeteilt')
   })
 })

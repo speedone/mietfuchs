@@ -1018,7 +1018,7 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
 - **Speichern** ([rentIncreaseSave.ts](rentIncreaseSave.ts), Zeilen in [db/rentIncreases.ts](db/rentIncreases.ts), PR 3):
   `POST /api/tenancies/:id/rent-increases` legt einen Entwurf an (Rumpf `request`, `letter`, `token`), `POST
   /api/rent-increases/:id/send` (`receivedOn`), `POST …/status` (`agreed`, `partial` mit `agreedCents`, `refused`,
-  `withdrawn`, je mit `decidedOn`), `DELETE /api/rent-increases/:id` (nur Entwurf), `GET /api/tenancies/:id/rent-increases`.
+  `withdrawn`, je mit `decidedOn`), `POST …/undo` (#764: einen Schritt zurück, `undoOf` in rentIncreaseSave.ts: versendet auf Entwurf, jede Antwort auf versendet; nimmt die Stufe der Staffel heraus, die der Schritt schrieb, nur wenn sie unverändert ist, sonst 409 mit Satz; zurückgenommen und Entwurf haben keinen Schritt davor; nie, wenn danach zwei Verlangen offen wären; Zahlungen und Abschlüsse bleiben), `DELETE /api/rent-increases/:id` (nur Entwurf), `GET /api/tenancies/:id/rent-increases`.
   Muster #317: **Marke** des gesehenen Stands (Plan samt Kennungen und Stand der Verlangen bzw. Zeile samt Kaltmiete-Staffel,
   `planToken`/`increaseToken`; die Plan-Route liefert sie mit), sonst 409 mit dem neuen Plan bzw. `increase`; Lesen und
   Schreiben in einem `writeData`, eine Transaktion, Stufe über `patchTenancyIn`, `RentIncreaseError` mit Satz. **Höchstens
@@ -1039,7 +1039,7 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   (neu anlegen, neu drucken); der neue Plan ersetzt den eingefrorenen. **Stufe**: Zustimmung (auch teilweise, Betrag über
   der bisherigen und höchstens der verlangten Miete; nach einer Ablehnung noch möglich; nicht, wenn das Mietverhältnis
   vor dem Wirksamwerden endet) schreibt `comparison`, der Versand
-  einer Indexanpassung `index` mit dem neuen Indexwert; eine Stufe ab dem Monat oder später ist 409. **Zurücknehmen**
+  einer Indexanpassung `index` mit dem neuen Indexwert; eine Stufe ab dem Monat oder später ist 409. **Zurückziehen** (`withdrawn`, Rechtsakt)
   nimmt die Stufe nur heraus, wenn sie unverändert dasteht und keine spätere Stufe auf ihr aufbaut (fehlt sie, bleibt
   die Staffel), sonst 409. Ein offenes Verlangen sperrt das Verschieben der Wohnung in ein anderes Objekt (`guardUnit`). **Schweigen ist
   keine Zustimmung** (S8): Nichts geschieht nach Fristablauf von selbst. Eingaben des Schreibens prüft
@@ -1146,7 +1146,12 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   `insertEntityIn` bzw. `insertDepositEntriesIn`, ein Eintrag im Verlauf je Lauf. Das Monats-Soll liefert
   `bankLedgerOf` (index.ts) aus dem Mietkonto, für die Rückfrage beim Einlesen nur das Soll (`sollOnly`);
   `GET /api/bank/open-count` zählt ohne es (Cockpit).
-- **Wächter an Zielen** (`db/bankGuard.ts`): Eine verknüpfte Zahlung oder Kautionsbuchung lässt sich senken, aber nicht
+- **Konto umbenennen und entfernen** (#764): `PUT /api/bank/accounts/:id` mit `label` (die Karte „Konten“ öffnet dazu ein Fenster),
+  `DELETE /api/bank/accounts/:id` nur ohne Import (409 mit Satz; Tage, Umsätze und Zuordnungen hängen immer an einem Import,
+  also verwaist nichts). Das Zurücknehmen des letzten Imports lässt das Konto stehen.
+- **Wächter an Zielen** (`db/bankGuard.ts`): Eine verknüpfte **Zahlung** ändert weder Betrag noch Datum noch
+  Mietverhältnis (#764, `linkedPaymentRefusal`: der Umsatz der Bank ist die Wahrheit; Notiz und Monat bleiben frei, Weg
+  „Lösen …“ auf der Seite Kontoauszug). Eine verknüpfte Kautionsbuchung lässt sich senken, aber nicht
   über den Umsatz heben, die Art wechseln (außer Eingang und Ertrag) oder umhängen; „Ist das die Kaution?“ hängt die
   Zuordnung mit um. Lösen (`DELETE /api/bank/links/:id`) löscht das Ziel nur, wenn es aus dem Umsatz entstand.
 

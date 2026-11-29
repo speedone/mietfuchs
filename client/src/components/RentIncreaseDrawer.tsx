@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Property, RentIncreaseDecision, RentIncreasePlan, RentIncreasePlanView as PlanWithToken, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { localToday } from '../periodForm'
-import { DECISION_LABELS, EXTRA_PARAGRAPH_HINT, PAPER_BROWSER_NOTE, PARTIES_HINT, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, decisionQuestion, followPlanRange, justificationOptions, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
+import { DECISION_LABELS, EXTRA_PARAGRAPH_HINT, PAPER_BROWSER_NOTE, PARTIES_HINT, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, decisionQuestion, followPlanRange, justificationOptions, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, UNDO_INTRO, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
 import { SENDER_MISSING_DRAFT, SENDER_ON_PAPER_ONLY, rentIncreaseBasisProblem, rentSenderWarning } from '../../../shared/rentIncreaseLetter.ts'
 import { asLetterDesigns, browserLinesNote, canPagePaper, logoPrintNote, pageEdges, printDesign, type LogoSpace } from '../letterDesignView'
 import { withProperty } from '../property'
@@ -188,6 +188,11 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
     if (!(await confirm(decisionQuestion(x, decision, agreedCents)))) return
     await act(withProperty(`/api/rent-increases/${x.id}/status`, propertyId), { method: 'POST', body: JSON.stringify({ status: decision, agreedCents, decidedOn, token: x.token }) }, `${RENT_INCREASE_STATUS_LABELS[decision]}: gespeichert.`, true)
   }
+  async function undo(x: RentIncreaseView) {
+    const step = undoStep(x)
+    if (!step || !(await confirm(step.question))) return
+    await act(withProperty(`/api/rent-increases/${x.id}/undo`, propertyId), { method: 'POST', body: JSON.stringify({ token: x.token }) }, x.status === 'sent' ? 'Versand ungeschehen gemacht.' : 'Eingetragene Antwort gelöscht.', true)
+  }
   // Vor dem Druck eines Entwurfs, der noch nicht zugehen darf, die Rückfrage mit dem frühesten Tag (Durchsicht S1).
   async function print(x: RentIncreaseView) {
     const early = notYetNote(x)
@@ -341,7 +346,8 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
           <IncreaseItem key={x.id} x={x} busy={saving.busy} landlord={landlord} onPrint={() => void print(x)}
             onSend={(receivedOn) => void saving.run(() => send(x, receivedOn))}
             onDecide={(decision, agreedCents, decidedOn) => void saving.run(() => decide(x, decision, agreedCents, decidedOn))}
-            onDelete={() => void saving.run(() => remove(x))} />
+            onDelete={() => void saving.run(() => remove(x))}
+            onUndo={() => void saving.run(() => undo(x))} />
         ))}
       </section>
       {printing && <RentIncreasePrint increase={printing} propertyId={property?.id ?? unit?.propertyId} onDone={() => setPrinting(null)} />}
@@ -520,7 +526,7 @@ function LetterInputs({ kind, letter, setL, setLetter, errors, plan, noSender, p
 
 // Ein Verlangen der Liste: Stand, Beträge, Fristen, Schreiben zum Ansehen und Drucken (aus `basis`), Versand mit Zugang,
 // Antwort des Mieters mit Tag und bei teilweiser Zustimmung dem Betrag.
-function IncreaseItem({ x, busy, landlord, onPrint, onSend, onDecide, onDelete }: {
+function IncreaseItem({ x, busy, landlord, onPrint, onSend, onDecide, onDelete, onUndo }: {
   x: RentIncreaseView
   busy: boolean
   landlord: Pick<EffectiveLandlord, 'landlordName' | 'landlordAddress'> | null
@@ -528,6 +534,7 @@ function IncreaseItem({ x, busy, landlord, onPrint, onSend, onDecide, onDelete }
   onSend: (receivedOn: string) => void
   onDecide: (decision: RentIncreaseDecision, agreedCents: number | null, decidedOn: string) => void
   onDelete: () => void
+  onUndo: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [receivedOn, setReceivedOn] = useState(() => localToday())
@@ -599,9 +606,19 @@ function IncreaseItem({ x, busy, landlord, onPrint, onSend, onDecide, onDelete }
             {decisions.filter((d) => d !== 'withdrawn').map((d) => (
               <button key={d} type="button" className="btn secondary" disabled={busy} onClick={() => onDecide(d, d === 'partial' ? agreedCents : null, decidedOn)}>{DECISION_LABELS[d]}</button>
             ))}
-            {decisions.includes('withdrawn') && <button type="button" className="btn ghost danger-ghost ml-auto" disabled={busy} onClick={() => onDecide('withdrawn', null, decidedOn)}>Zurücknehmen …</button>}
+            {decisions.includes('withdrawn') && <button type="button" className="btn ghost danger-ghost ml-auto" disabled={busy} onClick={() => onDecide('withdrawn', null, decidedOn)}>Verlangen zurückziehen …</button>}
           </div>
         </>
+      )}
+      {/* Ein falscher Versand oder eine falsch eingetragene Antwort (#764): eine Korrektur der Eingabe, kein Rechtsakt, deshalb
+          abgesetzt von „Verlangen zurückziehen …“ (kein Gefahrknopf) und mit eigener Frage davor. */}
+      {undoStep(x) && (
+        <div className="flex gap-x-3 gap-y-1 flex-wrap items-center">
+          <span className="muted">{UNDO_INTRO}</span>
+          {x.status === 'sent'
+            ? <button type="button" className="btn ghost" disabled={busy} onClick={onUndo}>Versand ungeschehen machen …</button>
+            : <button type="button" className="btn ghost" disabled={busy} onClick={onUndo}>Eingetragene Antwort löschen …</button>}
+        </div>
       )}
     </article>
   )

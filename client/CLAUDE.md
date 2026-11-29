@@ -767,7 +767,7 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Text in [rentIncreaseLetter.ts](src/rentIncreaseLetter.ts)) nimmt `LetterHead` aus Letter.tsx, Logo und Briefpapier wie die
   Abrechnung, und druckt aus `basis` als Blatt am Ende von body (`print-rent-increase` in letter.css), die
   Zustimmungserklärung auf eigener Seite. Druckbreite: Fall `mieterhoehung` in scripts/print-width-views.mjs.
-  Nacharbeit: **`onChanged`** nach Versand, Antwort und Rücknahme (auch nach einer Ablehnung), die Seite lädt damit die
+  **Ein Schritt zurück** (#764, `undoStep` in rentIncreaseLetterForm.ts): unter „Falsch eingetragen?“ „Versand ungeschehen machen …“ am versendeten, „Eingetragene Antwort löschen …“ am beantworteten Verlangen (Korrektur einer Eingabe: Knopf `ghost`, nicht `danger`, Rückfrage `danger` mit Stufe der Staffel und Überzahlung je Monat; kein Bearbeiten eines versendeten Schreibens). Der Rechtsakt heißt „Verlangen zurückziehen …“ (Stand „Zurückgezogen“, `withdrawn`); „zurücknehmen“ gibt es bei der Mieterhöhung nicht mehr, damit beide nicht verwechselt werden. Nacharbeit: **`onChanged`** nach Versand, Antwort und Rücknahme (auch nach einer Ablehnung), die Seite lädt damit die
   Mietverhältnisse neu; sonst zeigte das Formular die alte Staffel und scheiterte an der Marke (409). **Gespeichert gilt
   nicht als geändert**: `changedFrom` ist der Stand beim Öffnen, und gleichen die Eingaben dem zuletzt als Entwurf
   angelegten Stand (`saved`), bekommt der Drawer als `value` wieder den Stand beim Öffnen; erst eine Eingabe danach fragt

@@ -105,6 +105,19 @@ export async function removeBankImport(db: Database, id: string): Promise<void> 
   })
 }
 
+// Entfernt ein Konto, an dem kein Import mehr hängt (#764). Tage und Umsätze gehören immer zu einem Import; ohne ihn gibt es
+// keine, also auch keine Zuordnung, die verwaiste. Das Zurücknehmen des letzten Imports lässt das Konto stehen.
+export const ACCOUNT_IMPORTS_TEXT = 'An diesem Konto hängen noch eingelesene Auszüge. Nehmen Sie zuerst alle Importe mit „Zurücknehmen …“ zurück.'
+export async function removeBankAccount(db: Database, id: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [found] = await tx.select({ id: bankAccounts.id }).from(bankAccounts).where(eq(bankAccounts.id, id))
+    if (!found) throw new BankError(404, 'Dieses Konto gibt es nicht mehr. Bitte laden Sie die Seite neu.')
+    const [attached] = await tx.select({ id: bankImports.id }).from(bankImports).where(eq(bankImports.accountId, id)).limit(1)
+    if (attached) throw new BankError(409, ACCOUNT_IMPORTS_TEXT)
+    await tx.delete(bankAccounts).where(eq(bankAccounts.id, id))
+  })
+}
+
 const INSERTION_ORDER = sql`rowid`
 
 // Gemerkte Zahler für die Karte auf der Seite Kontoauszug, je Mietverhältnis in der Reihenfolge des Merkens.

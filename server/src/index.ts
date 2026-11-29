@@ -34,7 +34,7 @@ import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, 
 import type { BillingPeriod, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, Property } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer } from './closeQuestion.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
-import { buildBasis, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
+import { buildBasis, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, undoOf as undoRentIncrease, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
 import { deleteRentIncrease, insertRentIncrease, readRentIncrease, readRentIncreases, readRentIncreasesOf, replaceRentIncrease } from './db/rentIncreases.ts'
 import { rentIncreaseBasisProblem, rentIncreaseLetterOf, rentSenderWarning } from '../../shared/rentIncreaseLetter.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
@@ -87,7 +87,7 @@ import { createRefund, listRefunds, removeRefund, updateRefund } from './db/co2R
 import type { MatchContext } from './bank/match.ts'
 import { closedBalancesOf, openSettlementsOf, type OpenSettlement, type RentAccount } from './bank/settlementMatch.ts'
 import { designationChangesNothing } from './bank/monthEffect.ts'
-import { applyBankImport, applyBankLinks, BankError, readBankAccounts, readBankState, readBankStock, readTenancyPayers, removeBankImport, removeBankLink, removeTenancyPayer, setTransactionAside, updateBankAccount } from './db/bank.ts'
+import { applyBankImport, applyBankLinks, BankError, readBankAccounts, readBankState, readBankStock, readTenancyPayers, removeBankAccount, removeBankImport, removeBankLink, removeTenancyPayer, setTransactionAside, updateBankAccount } from './db/bank.ts'
 import { linkToken, parseLinkDecisions, planBankLinks, type LinkDecision, type LinkPlan } from './bank/linkPlan.ts'
 import { decisionsOf, importToken, planBankImport, type ImportDecision, type ImportPlan } from './bank/importPlan.ts'
 import { looksLikeBankFile, MAX_ZIP_TOTAL_BYTES, readBankFile } from './bank/read.ts'
@@ -1339,6 +1339,10 @@ app.delete('/api/bank/payers/:id', async (req, res) => {
   await writeData((db) => removeTenancyPayer(db, req.params.id))
   res.json({ ok: true })
 })
+app.delete('/api/bank/accounts/:id', async (req, res) => {
+  await writeData((db) => removeBankAccount(db, req.params.id))
+  res.json({ ok: true })
+})
 app.delete('/api/bank/imports/:id', async (req, res) => {
   await writeData((db) => removeBankImport(db, req.params.id))
   res.json({ ok: true })
@@ -2310,7 +2314,7 @@ app.post('/api/rent-increases/:id/send', async (req: Request, res: Response) => 
 app.post('/api/rent-increases/:id/status', async (req: Request, res: Response) => {
   const body = bodyObject(req)
   const decision = body.status
-  if (!isRentIncreaseDecision(decision)) return res.status(400).json({ error: 'Die Antwort ist unbekannt (zugestimmt, teilweise zugestimmt, abgelehnt oder zurückgenommen).' })
+  if (!isRentIncreaseDecision(decision)) return res.status(400).json({ error: 'Die Antwort ist unbekannt (zugestimmt, teilweise zugestimmt, abgelehnt oder zurückgezogen).' })
   const decidedOn = body.decidedOn
   if (!isDateOnly(decidedOn)) return res.status(400).json({ error: 'Bitte geben Sie den Tag der Antwort an.' })
   const agreed = body.agreedCents
@@ -2330,6 +2334,26 @@ app.post('/api/rent-increases/:id/status', async (req: Request, res: Response) =
       await replaceRentIncrease(tx, next)
       if (rents !== ctx.tenancy.baseRents) await patchTenancyIn(tx, ctx.tenancy, { baseRents: [...rents] })
       await retitleCurrentGroup(tx, RENT_INCREASE_DECISION_TITLES[decision])
+    })
+    return { done: rentIncreaseViewOf(next, { baseRents: rents }) }
+  })
+  if ('stale' in result) return res.status(409).json({ error: STALE_RENT_INCREASE, increase: result.stale })
+  res.json(result.done)
+})
+// Einen Schritt zurück (#764): versendet zurück auf Entwurf, Antwort zurück auf versendet; nimmt die Stufe der Staffel mit
+// heraus, die der Schritt geschrieben hat, sofern sie unverändert ist (rentIncreaseSave.ts, `undoOf`).
+app.post('/api/rent-increases/:id/undo', async (req: Request, res: Response) => {
+  const body = bodyObject(req)
+  const result = await writeData(async (db) => {
+    const { increase, ctx, stale } = await rentIncreaseOf(db, String(req.params.id), body.token)
+    if (stale) return { stale }
+    const { next, title } = undoRentIncrease(increase, await readRentIncreases(db, ctx.tenancy.id))
+    let rents: readonly RentEntry[] = ctx.tenancy.baseRents
+    if (rentStepWritten(increase)) rents = withoutStep(rents, rentIncreaseStepOf(increase)) ?? rents
+    await db.transaction(async (tx) => {
+      await replaceRentIncrease(tx, next)
+      if (rents !== ctx.tenancy.baseRents) await patchTenancyIn(tx, ctx.tenancy, { baseRents: [...rents] })
+      await retitleCurrentGroup(tx, title)
     })
     return { done: rentIncreaseViewOf(next, { baseRents: rents }) }
   })

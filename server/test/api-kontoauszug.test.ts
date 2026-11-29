@@ -187,6 +187,24 @@ test('Kontoauszug: Import zurücknehmen löscht Tage und Umsätze, danach lässt
   assert.equal((await fetch(`${s.base}/api/bank/imports/gibt-es-nicht`, { method: 'DELETE' })).status, 404)
 }))
 
+test('Kontoauszug: ein Konto lässt sich entfernen, wenn kein Import mehr daran hängt (#764)', () => withServer(async (s) => {
+  await tenancy(s)
+  await importJune(s)
+  const [account] = await accounts(s)
+  assert.ok(account)
+  const refused = await fetch(`${s.base}/api/bank/accounts/${account.id}`, { method: 'DELETE' })
+  assert.equal(refused.status, 409)
+  assert.equal(await errorFrom(refused), 'An diesem Konto hängen noch eingelesene Auszüge. Nehmen Sie zuerst alle Importe mit „Zurücknehmen …“ zurück.')
+  assert.equal((await accounts(s)).length, 1)
+  assert.equal((await fetch(`${s.base}/api/bank/imports/${account.imports[0]?.id}`, { method: 'DELETE' })).status, 200)
+  assert.equal((await accounts(s)).length, 1, 'das Zurücknehmen des letzten Imports lässt das Konto stehen')
+  const done = await fetch(`${s.base}/api/bank/accounts/${account.id}`, { method: 'DELETE' })
+  assert.equal(done.status, 200, await done.clone().text())
+  assert.equal((await newest(s)).description, 'Konto entfernt')
+  assert.equal((await accounts(s)).length, 0)
+  assert.equal((await fetch(`${s.base}/api/bank/accounts/${account.id}`, { method: 'DELETE' })).status, 404)
+}))
+
 test('Kontoauszug: Rücksprung über den Import stellt den Bestand von vorher her', () => withServer(async (s) => {
   await tenancy(s)
   const before = await dumpStock(s.dataDir)
@@ -266,4 +284,12 @@ test('Kontoauszug: ein gemerkter Zahler lässt sich ansehen und entfernen; danac
   const imp = (await accounts(s))[0].imports[0].id
   assert.equal((await fetch(`${s.base}/api/bank/imports/${imp}`, { method: 'DELETE' })).status, 200)
   assert.equal((await plan(s, ACCEPT)).questions.filter((q) => (q as EntryQuestion).type === 'entry').length, 2)
+}))
+
+test('Kontoauszug: ein Konto umbenennen, das es nicht mehr gibt, ist 404 mit Satz (#764)', () => withServer(async (s) => {
+  const res = await fetch(`${s.base}/api/bank/accounts/gibt-es-nicht`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ label: 'Mietkonto' }) })
+  assert.equal(res.status, 404)
+  assert.equal(await errorFrom(res), 'Dieses Konto gibt es nicht mehr. Bitte laden Sie die Seite neu.')
+  const bad = await fetch(`${s.base}/api/bank/accounts/gibt-es-nicht`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ label: '' }) })
+  assert.equal(bad.status, 404, 'ein fehlendes Konto wird vor der Bezeichnung gemeldet')
 }))

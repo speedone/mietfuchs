@@ -5,6 +5,7 @@ import type { Payment, PaymentKind, RentLedgerRow, Tenancy } from './types'
 import type { Checked, Problem } from './formProblems'
 import { fmtEuro, parseEuro } from './api'
 import { parseMonthText } from './monthText'
+import type { StaleFields } from './staleRecord'
 
 // `designatedMonth`: der Monat laut Verwendungszweck (#281), wie im Monatsfeld eingegeben; leer heißt keine Bestimmung.
 export type PaymentForm = { tenancyId: string; date: string; amount: string; note: string; kind: PaymentKind; designatedMonth: string }
@@ -173,3 +174,77 @@ export function paymentChangeBody(p: Pick<Payment, 'kind' | 'designatedMonth'>, 
 export const DESIGNATED_MONTH_HINT =
   'Nennt der Mieter in der Überweisung einen Monat, tragen Sie ihn hier ein. Sonst verteilt Mietfuchs die Zahlung nach § 366 BGB: ' +
   'zuerst offene Vorauszahlungen, dann die Miete, jeweils die ältesten zuerst.'
+
+// ---------- Berichtigen (#764): Datum, Betrag und Notiz einer erfassten Zahlung ----------
+
+// Art und Monat laut Verwendungszweck bleiben ein Entwurf in der Zeile (PaymentDraft); das Fenster „Zahlung bearbeiten“
+// ändert Datum, Betrag und Notiz. Das Mietverhältnis einer Zahlung ändert sich nicht: Eine falsch zugeordnete
+// Zahlung wird gelöscht und neu angelegt.
+export const PAYMENT_TENANCY_FIXED_HINT =
+  'Das Mietverhältnis einer Zahlung lässt sich nicht ändern. Ist die Zahlung falsch zugeordnet, löschen Sie sie und legen Sie sie neu an.'
+
+export const PAYMENT_BANK_LOCK_HINT =
+  'Diese Zahlung ist einem Kontoumsatz zugeordnet; Datum und Betrag gelten so, wie die Bank sie meldet. ' +
+  'Um sie zu ändern, lösen Sie auf der Seite Kontoauszug die Zuordnung mit „Lösen …“ (Antwort „Lösen und Zahlung löschen“) ' +
+  'und buchen den Umsatz danach neu, bei Bedarf aufgeteilt.'
+
+export const paymentEditNotes = (p: { fromBank?: true }): string[] =>
+  p.fromBank ? [PAYMENT_TENANCY_FIXED_HINT, PAYMENT_BANK_LOCK_HINT] : [PAYMENT_TENANCY_FIXED_HINT]
+
+const centsText = (cents: number): string => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+export function paymentToForm(p: Pick<Payment, 'tenancyId' | 'date' | 'amountCents' | 'note' | 'kind' | 'designatedMonth'>): PaymentForm {
+  return { tenancyId: p.tenancyId, date: p.date, amount: centsText(p.amountCents), note: p.note ?? '', kind: p.kind, designatedMonth: p.designatedMonth ?? '' }
+}
+
+// Was beim Öffnen des Fensters in der Zahlung stand, beim Namen genannt, wenn ein anderes Fenster sie inzwischen geändert hat.
+export const PAYMENT_STALE_FIELDS: StaleFields = {
+  date: 'Datum',
+  amountCents: { label: 'Betrag', now: (v) => (typeof v === 'number' ? fmtEuro(v) : null) },
+  note: 'Notiz',
+  kind: 'Art',
+  designatedMonth: 'Monat laut Verwendungszweck',
+}
+
+export type PaymentUpdate = { date?: string; amountCents?: number; note?: string | null; kind?: PaymentKind; designatedMonth?: string | null }
+
+// Der Rumpf für PUT /api/payments/:id: nur, was sich geändert hat, mit derselben Prüfung wie beim Anlegen. Ist die Zahlung
+// einem Kontoumsatz zugeordnet (`lockedAmountDate`), bleiben Datum und Betrag, wie sie sind (der Server lehnt sonst ab).
+// Art und Monat laut Verwendungszweck sind Teil des Fensters (`paymentChangeBody`).
+export function paymentUpdateBody(
+  p: Pick<Payment, 'date' | 'amountCents' | 'note' | 'kind' | 'designatedMonth'>,
+  form: PaymentForm,
+  opts: { lockedAmountDate: boolean },
+): Checked<PaymentUpdate, PaymentField> {
+  const checked = paymentBody(form)
+  if ('problems' in checked) {
+    const problems = checked.problems.filter((x) => !(opts.lockedAmountDate && (x.field === 'date' || x.field === 'amount')))
+    if (problems.length > 0) return { problems }
+  }
+  const body: PaymentUpdate = {}
+  if (!opts.lockedAmountDate && 'body' in checked) {
+    if (checked.body.date !== p.date) body.date = checked.body.date
+    if (checked.body.amountCents !== p.amountCents) body.amountCents = checked.body.amountCents
+  }
+  const note = form.note.trim()
+  if (note !== (p.note ?? '')) body.note = note === '' ? null : note
+  const change = paymentChangeBody(p, { kind: form.kind, month: form.designatedMonth })
+  if ('body' in change) Object.assign(body, change.body)
+  return { body }
+}
+
+// Eine Miete, die nach der Änderung in einem Jahr ohne Tage des Mietverhältnisses liegt (wie `rentWithoutRow` beim
+// Anlegen): Im Mietkonto dieses Jahres erschiene sie nicht, in der Steuerübersicht zählt sie als Zufluss.
+export function rentOutsideYear(p: Pick<Payment, 'kind' | 'date'>, t: Pick<Tenancy, 'start' | 'end'>): boolean {
+  if (p.kind !== 'rent' || !/^\d{4}-/.test(p.date)) return false
+  const year = p.date.slice(0, 4)
+  return t.start.slice(0, 4) > year || (t.end !== null && t.end.slice(0, 4) < year)
+}
+
+// Die Meldung nach dem Speichern: Rutscht die Zahlung in ein anderes Jahr, steht sie nicht mehr in der gezeigten Liste.
+export function editSavedText(body: { date?: string }, shownYear: number): string {
+  const year = body.date?.slice(0, 4)
+  return year !== undefined && year !== String(shownYear)
+    ? `Zahlung gespeichert. Sie steht jetzt im Jahr ${year} und erscheint unter ${shownYear} nicht mehr.`
+    : 'Zahlung gespeichert.'
+}

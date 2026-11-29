@@ -381,7 +381,7 @@ export const STEPS: readonly Step[] = [
     },
   },
   {
-    name: 'Mieterhöhung: Entwurf, Versand und Antwort', routes: ['POST /api/tenancies/:id/rent-increases', 'POST /api/rent-increases/:id/send', 'POST /api/rent-increases/:id/status'],
+    name: 'Mieterhöhung: Entwurf, Versand und Antwort', routes: ['POST /api/tenancies/:id/rent-increases', 'POST /api/rent-increases/:id/send', 'POST /api/rent-increases/:id/status', 'POST /api/rent-increases/:id/undo'],
     run: async (ctx) => {
       const draft = await rentIncreaseDraft(ctx)
       if (!draft) return
@@ -389,13 +389,15 @@ export const STEPS: readonly Step[] = [
       if (!sent) return
       // Ohne `ctx.rng`, damit die Zufallsfolge der übrigen Schritte bleibt, wie sie war: die Antworten der Reihe nach.
       const status = RENT_ANSWERS[rentAnswerTurn++ % RENT_ANSWERS.length] ?? 'agreed'
-      await send(ctx.s, 'POST', `/api/rent-increases/${sent.id}/status`, { status, decidedOn: draft.createdOn, token: sent.token, agreedCents: status === 'partial' ? 52000 : null })
+      const answered = await json<Row & { token: string }>(await send(ctx.s, 'POST', `/api/rent-increases/${sent.id}/status`, { status, decidedOn: draft.createdOn, token: sent.token, agreedCents: status === 'partial' ? 52000 : null }))
+      // Jede zweite Antwort wird gleich zurückgenommen (#764, ohne `ctx.rng`): einen Schritt zurück, mit der Stufe der Staffel.
+      if (answered && status !== 'withdrawn' && rentAnswerTurn % 2 === 0) await send(ctx.s, 'POST', `/api/rent-increases/${answered.id}/undo`, { token: answered.token })
     },
   },
   // ---------- Kontoauszug (#188) ----------
   {
     name: 'Kontoauszug einlesen, Konto ändern, Import zurücknehmen, gemerkten Zahler entfernen',
-    routes: ['POST /api/bank/import', 'PUT /api/bank/accounts/:id', 'DELETE /api/bank/imports/:id', 'DELETE /api/bank/payers/:id'],
+    routes: ['POST /api/bank/import', 'PUT /api/bank/accounts/:id', 'DELETE /api/bank/accounts/:id', 'DELETE /api/bank/imports/:id', 'DELETE /api/bank/payers/:id'],
     run: async (ctx) => {
       const file = fs.readFileSync(path.join(import.meta.dirname, '..', 'test', 'fixtures', 'camt', 'kontoauszug-juni.xml'))
       const form = (fields: Record<string, string>): FormData => {
@@ -428,7 +430,11 @@ export const STEPS: readonly Step[] = [
       if (!account) return
       await send(ctx.s, 'PUT', `/api/bank/accounts/${account.id}`, ctx.rng() < 0.3 ? { kind: 'rental', confirm: true } : { label: `Konto ${word(ctx.rng)}` })
       const last = account.imports[account.imports.length - 1]
-      if (last && ctx.rng() < 0.5) await send(ctx.s, 'DELETE', `/api/bank/imports/${last.id}`)
+      if (last && ctx.rng() < 0.5) {
+        const removed = await send(ctx.s, 'DELETE', `/api/bank/imports/${last.id}`)
+        // Hing nichts mehr am Konto, wird es entfernt (#764, ohne `ctx.rng`).
+        if (removed?.ok && account.imports.length === 1) await send(ctx.s, 'DELETE', `/api/bank/accounts/${account.id}`)
+      }
       const payer = pick(ctx.rng, await json<{ id: string }[]>(await send(ctx.s, 'GET', '/api/bank/payers')) ?? [])
       if (payer) await send(ctx.s, 'DELETE', `/api/bank/payers/${payer.id}`)
     },

@@ -506,3 +506,48 @@ test('#769: der Haken „als Zahler merken“, den die Wahl eines Mietverhältni
   fireEvent.change(tenancy, { target: { value: '' } })
   expect(remember.checked).toBe(true)
 })
+
+test('Konten: umbenennen im Seitenfenster, gesendet wird die Bezeichnung (#764)', async () => {
+  accounts = [account()]
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: /^Umbenennen/ }))
+  const dialog = await screen.findByRole('dialog')
+  const field = within(dialog).getByLabelText(/^Bezeichnung/) as HTMLInputElement
+  expect(field.value).toBe('Konto 3000')
+  fireEvent.change(field, { target: { value: '  Mietkonto Haus A ' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(sent.find((s) => s.method === 'PUT' && s.url === '/api/bank/accounts/a1')?.body).toEqual({ label: 'Mietkonto Haus A' }))
+})
+
+test('Konten: „Konto entfernen …“ ist gesperrt, solange Importe daran hängen, und nennt den Grund', async () => {
+  accounts = [account()]
+  renderPage()
+  const button = await screen.findByRole('button', { name: /^Konto entfernen/ }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  expect(screen.getByText(/Nehmen Sie zuerst alle Importe mit „Zurücknehmen …“ zurück/)).toBeTruthy()
+  expect(button.getAttribute('aria-describedby')).toBeTruthy()
+})
+
+test('Konten: ohne Import fragt „Konto entfernen …“ und löscht das Konto', async () => {
+  accounts = [account({ imports: [], coverage: null })]
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: /^Konto entfernen/ }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog.textContent).toMatch(/Konto 3000/)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }))
+  await waitFor(() => expect(sent.some((s) => s.method === 'DELETE' && s.url === '/api/bank/accounts/a1')).toBe(true))
+})
+
+test('Konten: gibt es weitere Konten, nennt „Konto entfernen …“ die Folge für Umbuchungen (#764)', async () => {
+  accounts = [account({ imports: [], coverage: null }), account({ id: 'a2', iban: 'DE02120300000000202051', label: 'Zweitkonto', imports: [], coverage: null })]
+  renderPage()
+  fireEvent.click((await screen.findAllByRole('button', { name: /^Konto entfernen/ }))[0] as HTMLElement)
+  expect((await screen.findByRole('alertdialog')).textContent).toMatch(/Umbuchungen von diesem Konto auf Ihre anderen Konten erscheinen danach dort als Eingang unbekannter Herkunft/)
+})
+
+test('Konten: das einzige Konto nennt keine Folge für Umbuchungen', async () => {
+  accounts = [account({ imports: [], coverage: null })]
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: /^Konto entfernen/ }))
+  expect((await screen.findByRole('alertdialog')).textContent).not.toMatch(/Umbuchungen/)
+})

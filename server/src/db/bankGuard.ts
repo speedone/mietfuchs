@@ -47,4 +47,15 @@ export async function linkedTargetRefusal(
   return null
 }
 
+// Eine Zahlung, die einem Kontoumsatz zugeordnet ist, behält Betrag, Datum und Mietverhältnis (#764): Der Umsatz der
+// Bank ist die Wahrheit. Wer sie ändern will, löst zuerst die Zuordnung. Die Notiz und der Monat laut Verwendungszweck
+// bleiben frei.
+export async function linkedPaymentRefusal(db: Executor, paymentId: string): Promise<string | null> {
+  const [link] = await db.select().from(bankTransactionLinks).where(eq(bankTransactionLinks.paymentId, paymentId))
+  if (!link) return null
+  const [tx] = await db.select({ amountCents: bankTransactions.amountCents }).from(bankTransactions).where(eq(bankTransactions.id, link.transactionId))
+  if (!tx) return null
+  return `Diese Zahlung ist einem Kontoumsatz über ${euro(Math.abs(tx.amountCents))} zugeordnet. Lösen Sie zuerst die Zuordnung auf der Seite Kontoauszug.`
+}
+
 export { signedDeposit }

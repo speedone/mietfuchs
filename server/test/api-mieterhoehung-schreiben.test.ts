@@ -540,3 +540,153 @@ test('Mieterhöhung, Schreiben: ohne Namen des Vermieters entsteht der Entwurf; 
     c.s.stop()
   }
 })
+
+// ---------- Einen Schritt zurück (#764) ----------
+
+test('Mieterhöhung, zurücksetzen: versendet zurück auf Entwurf, danach erneut versendbar', async () => {
+  const c = await setup()
+  try {
+    const draft = await jsonOf<RentIncreaseView>(await c.create())
+    const sent = await jsonOf<RentIncreaseView>(await c.sent(draft))
+    assert.equal(sent.receivedOn, TODAY)
+    const undo = await send(c.s, 'POST', `/api/rent-increases/${sent.id}/undo`, { token: sent.token })
+    assert.equal(undo.status, 200, await undo.clone().text())
+    const back = await jsonOf<RentIncreaseView>(undo)
+    assert.equal(back.status, 'draft')
+    assert.equal(back.receivedOn, null)
+    assert.equal(back.basis.sentPlan, null)
+    assert.deepEqual(await c.rents(), [{ from: '2020-01', monthlyCents: 50000 }])
+    const [top] = await journalOf(c.s, '?limit=1')
+    assert.equal(top?.title.startsWith('Versand der Mieterhöhung ungeschehen gemacht'), true, top?.title)
+    const again = await c.sent(back)
+    assert.equal(again.status, 200, await again.clone().text())
+    assert.equal((await c.one()).status, 'sent')
+  } finally {
+    c.s.stop()
+  }
+})
+
+test('Mieterhöhung, zurücksetzen: Zustimmung zurück auf versendet nimmt die Stufe mit, eine geänderte Stufe sperrt es', async () => {
+  const c = await setup()
+  try {
+    await c.sent(await jsonOf<RentIncreaseView>(await c.create()))
+    await c.status(await c.one(), { status: 'agreed' })
+    assert.equal((await c.rents()).length, 2)
+    const undo = (x: RentIncreaseView) => send(c.s, 'POST', `/api/rent-increases/${x.id}/undo`, { token: x.token })
+    // Stufe von Hand geändert: nichts wird zurückgesetzt, der Satz nennt den Grund.
+    await send(c.s, 'PUT', `/api/tenancies/${c.t.id}?property=${c.p.id}`, { baseRents: [{ from: '2020-01', monthlyCents: 50000 }, { from: '2027-02', monthlyCents: 59000, reason: 'comparison' }] })
+    const refused = await undo(await c.one())
+    assert.equal(refused.status, 409)
+    assert.match(await errorFrom(refused), /Die Stufe ab Februar 2027 wurde nach der Übernahme geändert/)
+    assert.equal((await c.one()).status, 'agreed')
+    // Zurück auf die unveränderte Stufe: jetzt geht es.
+    await send(c.s, 'PUT', `/api/tenancies/${c.t.id}?property=${c.p.id}`, { baseRents: [{ from: '2020-01', monthlyCents: 50000 }, { from: '2027-02', monthlyCents: 60000, reason: 'comparison' }] })
+    const done = await undo(await c.one())
+    assert.equal(done.status, 200, await done.clone().text())
+    const x = await jsonOf<RentIncreaseView>(done)
+    assert.deepEqual([x.status, x.decidedOn, x.agreedCents, x.receivedOn], ['sent', null, null, TODAY])
+    assert.deepEqual(await c.rents(), [{ from: '2020-01', monthlyCents: 50000 }])
+    const [top] = await journalOf(c.s, '?limit=1')
+    assert.equal(top?.title.startsWith('Eingetragene Antwort zur Mieterhöhung gelöscht'), true, top?.title)
+  } finally {
+    c.s.stop()
+  }
+})
+
+test('Mieterhöhung, zurücksetzen: eine Ablehnung zurück auf versendet; Entwurf und Rücknahme lassen sich nicht zurücksetzen', async () => {
+  const c = await setup()
+  try {
+    const draft = await jsonOf<RentIncreaseView>(await c.create())
+    const undo = (x: RentIncreaseView, token = x.token) => send(c.s, 'POST', `/api/rent-increases/${x.id}/undo`, { token })
+    const none = await undo(draft)
+    assert.equal(none.status, 400)
+    assert.match(await errorFrom(none), /Entwurf/)
+    await c.sent(draft)
+    await c.status(await c.one(), { status: 'refused' })
+    const stale = await undo(await c.one(), 'alt')
+    assert.equal(stale.status, 409)
+    assert.equal((await jsonOf<{ increase?: RentIncreaseView }>(stale)).increase?.status, 'refused')
+    const ok = await undo(await c.one())
+    assert.equal(ok.status, 200, await ok.clone().text())
+    assert.equal((await c.one()).status, 'sent')
+    await c.status(await c.one(), { status: 'withdrawn' })
+    const gone = await undo(await c.one())
+    assert.equal(gone.status, 400)
+    assert.match(await errorFrom(gone), /zurückgezogen/)
+  } finally {
+    c.s.stop()
+  }
+})
+
+test('Mieterhöhung, zurücksetzen: Indexmiete versendet zurück auf Entwurf nimmt die Stufe heraus', async () => {
+  const INDEXED: RentEntry[] = [
+    { from: '2024-01', monthlyCents: 68500, reason: 'agreement', index: { month: '2023-10', value: 94.2, base: 2020 } },
+    { from: '2025-03', monthlyCents: 77153, reason: 'index', index: { month: '2024-12', value: 106.1, base: 2020 } },
+  ]
+  const c = await setup(INDEXED, { rentKind: 'index', start: '2024-01-01' })
+  try {
+    const request: RentIncreaseRequest = { kind: 'index', allStepsEntered: true, residential: true, toIndex: { month: '2026-10', value: 110, base: 2020 } }
+    await c.sent(await jsonOf<RentIncreaseView>(await c.create(request, INDEX_LETTER)))
+    assert.equal((await c.rents()).length, 3)
+    const x = await c.one()
+    const undo = await send(c.s, 'POST', `/api/rent-increases/${x.id}/undo`, { token: x.token })
+    assert.equal(undo.status, 200, await undo.clone().text())
+    assert.equal((await c.one()).status, 'draft')
+    assert.deepEqual(await c.rents(), INDEXED)
+  } finally {
+    c.s.stop()
+  }
+})
+
+test('Mieterhöhung, zurücksetzen: ein anderes offenes Verlangen sperrt den Schritt zurück, das erste bleibt abgelehnt (#764)', async () => {
+  const c = await setup()
+  try {
+    const a = await jsonOf<RentIncreaseView>(await c.create())
+    await c.sent(a)
+    await c.status(await c.one(), { status: 'refused' })
+    // Abgelehnt ist nicht offen: Ein zweites Verlangen lässt sich als Entwurf anlegen.
+    const second = await c.create()
+    assert.equal(second.status, 201, await second.clone().text())
+    const [first] = await c.list()
+    assert.equal(first?.status, 'refused')
+    const undo = await send(c.s, 'POST', `/api/rent-increases/${first?.id}/undo`, { token: first?.token })
+    assert.equal(undo.status, 409)
+    assert.match(await errorFrom(undo), /inzwischen ein anderes offenes Verlangen/)
+    assert.equal((await c.list())[0]?.status, 'refused')
+  } finally {
+    c.s.stop()
+  }
+})
+
+test('Mieterhöhung, zurücksetzen: eine teilweise Zustimmung geht zurück auf versendet und nimmt die zugestimmte Stufe mit (#764)', async () => {
+  const c = await setup()
+  try {
+    await c.sent(await jsonOf<RentIncreaseView>(await c.create()))
+    await c.status(await c.one(), { status: 'partial', agreedCents: 55000 })
+    assert.deepEqual((await c.rents()).at(-1), { from: '2027-02', monthlyCents: 55000, reason: 'comparison' })
+    const x = await c.one()
+    const undo = await send(c.s, 'POST', `/api/rent-increases/${x.id}/undo`, { token: x.token })
+    assert.equal(undo.status, 200, await undo.clone().text())
+    const back = await jsonOf<RentIncreaseView>(undo)
+    assert.deepEqual([back.status, back.agreedCents, back.decidedOn], ['sent', null, null])
+    assert.deepEqual(await c.rents(), [{ from: '2020-01', monthlyCents: 50000 }])
+  } finally {
+    c.s.stop()
+  }
+})
+
+test('Mieterhöhung, zurücksetzen: nach Ablehnung und späterer Zustimmung heißt der Schritt zurück „versendet ohne Antwort“ (#764)', async () => {
+  const c = await setup()
+  try {
+    await c.sent(await jsonOf<RentIncreaseView>(await c.create()))
+    await c.status(await c.one(), { status: 'refused' })
+    await c.status(await c.one(), { status: 'agreed' })
+    const x = await c.one()
+    const undo = await send(c.s, 'POST', `/api/rent-increases/${x.id}/undo`, { token: x.token })
+    assert.equal(undo.status, 200, await undo.clone().text())
+    assert.equal((await c.one()).status, 'sent')
+    assert.deepEqual(await c.rents(), [{ from: '2020-01', monthlyCents: 50000 }])
+  } finally {
+    c.s.stop()
+  }
+})
