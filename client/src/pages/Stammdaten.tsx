@@ -6,7 +6,7 @@ import { everRented } from '../../../shared/unitUsage.ts'
 import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, usesSelf, connectionSummary, connectionTypes, setConnected, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, type UnitField, type UnitForm } from '../unitForm'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
-import { amountGroups, COST_MODEL_QUESTION, costModelSaveQuestion, FLAT_RATE_TAKEOVER_LABEL, FLAT_RATE_TAKEOVER_TEXT, offersFlatRateTakeover, offersPrepaymentTakeback, PREPAYMENT_TAKEBACK_LABEL, prepaymentTakebackText, takeBackAsPrepayment, takeOverAsFlatRate } from '../costModelForm'
+import { amountGroups, COST_MODEL_QUESTION, costModelSaveQuestion, partialFlatRateNote, FLAT_RATE_TAKEOVER_LABEL, FLAT_RATE_TAKEOVER_TEXT, offersFlatRateTakeover, offersPrepaymentTakeback, PREPAYMENT_TAKEBACK_LABEL, prepaymentTakebackText, takeBackAsPrepayment, takeOverAsFlatRate } from '../costModelForm'
 import { prepaymentSplitHint, separateHeatingFor, separateHeatingPlant } from '../heatingSettlementView'
 import { settlesHeating } from '../../../shared/heatingModel.ts'
 import Drawer from '../components/Drawer'
@@ -883,18 +883,16 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
             <fieldset className="field-group">
               <legend className="field-group-label">{COST_MODEL_QUESTION}</legend>
               <div className="row">
-                <label className="field" title="Pauschale nach § 556 Abs. 2 BGB oder Inklusivmiete: dann gibt es keine Nebenkostenabrechnung">
-                  <span>Nebenkosten (<Term id="flatRate">Pauschale</Term>, <Term id="inclusiveRent">Inklusivmiete</Term>)</span>
-                  <select value={tenForm.costModel} onChange={(e) => setTenForm({ ...tenForm, costModel: e.target.value as CostModel })}>
+                <Field label="Nebenkosten" hint={<>Bei einer <Term id="flatRate">Pauschale</Term> oder <Term id="inclusiveRent">Inklusivmiete</Term> gibt es keine Nebenkostenabrechnung (§ 556 Abs. 2 BGB).</>}>
+                  <select value={tenForm.costModel} onChange={(e) => setTenForm({ ...tenForm, costModel: (Object.keys(COST_MODEL_LABELS) as CostModel[]).find((m) => m === e.target.value) ?? 'settlement' })}>
                     {(Object.keys(COST_MODEL_LABELS) as CostModel[]).map((m) => <option key={m} value={m}>{COST_MODEL_LABELS[m]}</option>)}
                   </select>
-                </label>
-                <label className="field" title="Für die Kostenart Heizung und Warmwasser; eine Pauschale oder Warmmiete ist nur im selbstbewohnten Zweifamilienhaus zulässig (§ 2 HeizkostenV)">
-                  <span>Heizung und Warmwasser (<Term id="heatingCostOrdinance">HeizkostenV</Term>)</span>
+                </Field>
+                <Field label="Heizung und Warmwasser" hint={<>Eine Pauschale oder Warmmiete erlaubt die <Term id="heatingCostOrdinance">Heizkostenverordnung</Term> nur im Haus mit höchstens zwei Wohnungen, von denen Sie eine selbst bewohnen (§ 2 HeizkostenV).</>}>
                   <select value={tenForm.heatingModel} onChange={(e) => setTenForm({ ...tenForm, heatingModel: (Object.keys(HEATING_MODEL_LABELS) as HeatingModel[]).find((m) => m === e.target.value) ?? 'settlement' })}>
                     {(Object.keys(HEATING_MODEL_LABELS) as HeatingModel[]).map((m) => <option key={m} value={m}>{HEATING_MODEL_LABELS[m]}</option>)}
                   </select>
-                </label>
+                </Field>
               </div>
               {/* Heizung PR 19 (#97): die Hinweispflicht nach § 6 Abs. 2 Satz 6 CO2KostAufG. */}
               {tenForm.heatingModel === 'selfSupply' && (
@@ -908,6 +906,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                   <div className="muted">{SELF_SUPPLY_TENANCY_HINT} <Term id="co2Refund">Mehr zur CO₂-Erstattung</Term></div>
                 </>
               )}
+              {partialFlatRateNote(tenForm) !== null && <small className="muted">{partialFlatRateNote(tenForm)}</small>}
               {offersFlatRateTakeover(tenForm) && (
                 <NoticeBox level="hint" action={FLAT_RATE_TAKEOVER_TEXT} fix={{ label: FLAT_RATE_TAKEOVER_LABEL, onClick: () => setTenForm(takeOverAsFlatRate(tenForm)) }} />
               )}
@@ -1058,7 +1057,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
 
             {/* Aufgeklappt, wenn die gespeicherte IBAN vermutlich falsch ist (#279): Der Hinweis steht darin. */}
             <details className="extra-details" style={{ width: '100%' }} open={storedIbanInvalid(tenancies.find((t) => t.id === tenForm.id)?.iban) || rentKindJump || undefined}>
-              <summary>Weitere Angaben - Kontakt, Kaution, Vertrag (optional)</summary>
+              <summary>Weitere Angaben - Kontakt, Kaution, Vertrag, Mieterhöhung (optional)</summary>
               <div className="row">
                 <Field label="E-Mail">
                   <input type="email" value={tenForm.email} onChange={(e) => setTenForm({ ...tenForm, email: e.target.value })} placeholder="mieter@example.de" />

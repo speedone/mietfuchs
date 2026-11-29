@@ -608,7 +608,7 @@ test('IBAN: wechselt der Dialog zu einem anderen Mietverhältnis, beginnt das Fe
 test('IBAN: ist die gespeicherte ungültig, sind die „Weiteren Angaben“ aufgeklappt, sonst nicht', async () => {
   page([tenancy('t1', 'Müller', { iban: 'de00 1111' }), tenancy('t2', 'Schmidt', { unitId: 'u2', iban: 'DE89370400440532013000' })])
   const details = () => {
-    const el = screen.getByText(/^Weitere Angaben - Kontakt, Kaution, Vertrag/).closest('details')
+    const el = screen.getByText(/^Weitere Angaben - Kontakt, Kaution, Vertrag, Mieterhöhung/).closest('details')
     if (!el) throw new Error('kein details')
     return el
   }
@@ -1168,7 +1168,11 @@ test('#765: „Wie zahlt der Mieter die Nebenkosten?“ steht offen vor der Kalt
   expect(flat.closest('details')).toBeNull()
   expect(dialog.queryByRole('textbox', { name: 'Vorauszahlung gültig ab' })).toBeNull()
   // „Weitere Angaben“ nennt das Modell nicht mehr.
-  expect(extraDetails().querySelector('summary')?.textContent).toBe('Weitere Angaben - Kontakt, Kaution, Vertrag (optional)')
+  // Nacharbeit B3: Der Titel nennt die Mieterhöhung, denn Art der Miete und Ausschluss stehen darin.
+  expect(extraDetails().querySelector('summary')?.textContent).toBe('Weitere Angaben - Kontakt, Kaution, Vertrag, Mieterhöhung (optional)')
+  // Die Feldnamen schlicht, die Begriffe im Hilfetext darunter.
+  expect(cold.getAttribute('aria-labelledby') && document.getElementById(cold.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Nebenkosten')
+  expect(heat.getAttribute('aria-labelledby') && document.getElementById(heat.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Heizung und Warmwasser')
 })
 
 test('#765: in der Miete enthalten heißt kein Betragsfeld für die Nebenkosten; Abrechnung zeigt die Vorauszahlung', async () => {

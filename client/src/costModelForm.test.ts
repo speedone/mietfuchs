@@ -1,7 +1,7 @@
 // Die Frage „Wie zahlt der Mieter die Nebenkosten?“ im Formular des Mietverhältnisses (#765): welche Beträge darunter
 // stehen und wann das Formular anbietet, die Vorauszahlung als Pauschale zu übernehmen.
 import { expect, test } from 'vitest'
-import { amountGroups, costModelSaveQuestion, offersFlatRateTakeover, offersPrepaymentTakeback, takeBackAsPrepayment, takeOverAsFlatRate } from './costModelForm'
+import { amountGroups, costModelSaveQuestion, partialFlatRateNote, offersFlatRateTakeover, offersPrepaymentTakeback, takeBackAsPrepayment, takeOverAsFlatRate } from './costModelForm'
 
 const rows = (...amounts: string[]) => amounts.map((amount, i) => ({ from: i === 0 ? '' : `0${i + 1}.2026`, amount }))
 const blank = [{ from: '', amount: '' }]
@@ -102,4 +102,12 @@ test('keine Rückfrage, wenn nichts verloren geht oder stehen bleibt', () => {
   expect(costModelSaveQuestion(form({ prepayments: steps }), null)).toBeNull()
   expect(costModelSaveQuestion(form({ costModel: 'flatRate', heatingModel: 'flatRate', flatRates: steps }), null)).toBeNull()
   expect(costModelSaveQuestion(form({ costModel: 'flatRate', prepayments: steps, flatRates: rows('90,00') }), null)).toBeNull()
+})
+
+// Nacharbeit B3: Warum die Übernahme nur angeboten wird, wenn nichts mehr abgerechnet wird, sagt ein Satz.
+test('partialFlatRateNote: wird ein Teil weiter abgerechnet, sagt ein Satz, wofür die Vorauszahlung bleibt', () => {
+  expect(partialFlatRateNote(form({ costModel: 'flatRate', prepayments: steps }))).toMatch(/^Die Vorauszahlung gilt weiter für Heizung und Warmwasser/)
+  expect(partialFlatRateNote(form({ heatingModel: 'flatRate', prepayments: steps }))).toMatch(/^Die Vorauszahlung gilt weiter für die übrigen Nebenkosten/)
+  expect(partialFlatRateNote(form({ costModel: 'flatRate', heatingModel: 'flatRate', prepayments: steps }))).toBeNull()
+  expect(partialFlatRateNote(form({ prepayments: steps }))).toBeNull()
 })

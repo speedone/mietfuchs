@@ -37,7 +37,7 @@ export function offersFlatRateTakeover(f: ModelForm): boolean {
 }
 
 export const FLAT_RATE_TAKEOVER_LABEL = 'Vorauszahlung als Pauschale übernehmen'
-export const FLAT_RATE_TAKEOVER_TEXT = 'Bei einer Pauschale wird nichts abgerechnet. Die eingetragene Vorauszahlung können Sie mit ihren Monaten als Pauschale übernehmen.'
+export const FLAT_RATE_TAKEOVER_TEXT = 'Bei einer Pauschale wird nichts abgerechnet. Die eingetragene Vorauszahlung können Sie mit ihren Monaten als Pauschale übernehmen; eine eigene Heizvorauszahlung bleibt, wie sie ist.'
 
 // Die Übernahme: Die Zeilen der Vorauszahlung mit Inhalt werden die Pauschale, die Vorauszahlung ist danach leer.
 export function takeOverAsFlatRate<F extends ModelForm>(f: F): F {
@@ -101,4 +101,12 @@ export function costModelSaveQuestion(
     }
   }
   return null
+}
+
+// Nacharbeit B3: Wird ein Teil weiter abgerechnet, bietet das Formular keine Übernahme an, denn die Vorauszahlung deckt
+// diesen Teil noch; welcher Betrag pauschal wird, weiß nur der Vertrag. Ein Satz sagt es, solange eine Vorauszahlung steht.
+export function partialFlatRateNote(f: ModelForm): string | null {
+  if (!showsFlatRates(f.costModel, f.heatingModel) || !settlesSomething(f) || !hasContent(f.prepayments)) return null
+  const rest = f.costModel === 'flatRate' ? 'Heizung und Warmwasser' : 'die übrigen Nebenkosten'
+  return `Die Vorauszahlung gilt weiter für ${rest}, die abgerechnet werden; den pauschalen Teil tragen Sie unten als Pauschale ein. Mietfuchs übernimmt dafür nichts von selbst, denn wie sich der Betrag aufteilt, steht nur im Vertrag.`
 }
