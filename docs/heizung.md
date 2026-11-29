@@ -40,7 +40,13 @@ Zählern und Positionen in repository.ts (heating.ts importiert von dort, nie um
   Anlage (`defaultHeatingPlant`, `plantForNewItem`: mit verknüpfter Lieferung deren Anlage, sonst die,
   an der alle genannten Wohnungen hängen und die zu Beginn des Leistungszeitraums heizt). Abgeschlossene
   Zeiträume bekommen keine Anlage. Ohne Anlage trotz Anlagen im Objekt: `co2.fuel-unknown` an der
-  Position. Entfernen gibt die Positionen frei; hängen Zähler oder CO₂-Angaben daran, 409.
+  Position. Entfernen gibt die Positionen frei; hängen Zähler oder CO₂-Angaben daran, 409. **Ebenso bei Positionen mit
+  dem Schlüssel „nach Heizkostenverordnung“** (#757, Sperre `heatingSystem` in `removalBlock`, Satz `heatingSystemRefusal`):
+  Ohne Anlage verletzten sie `cost_items_heating_system_complete`, und vorher kam dieser Befund als 400 beim Nutzer an.
+  Umgestellt wird beim Entfernen nicht: Der Satz nennt die Positionen mit Zeitraum und den Weg über „Niemand“ (dieselbe
+  Umstellung nach Wohnfläche mit Rückfrage wie in der Karte, nur für offene Zeiträume), Positionen abgeschlossener
+  Abrechnungen halten die Anlage. „Entfernen …“ in der Karte fragt vorher `GET …/removal` und zeigt eine Sperre statt
+  der Rückfrage, wie das Umstellen auf eigene Heizung je Wohnung (#720).
 - **Zähler der Anlage** (`heating_plant_id` mit Rolle, ohne Wohnung) sind **keine Hauptzähler**
   (`houseMeters`). Warmwasserzähler zählen beim Kaltwasser mit, aber nur ein Kaltwasserzähler sagt,
   ob eine Wohnung gemessen ist (`measures`).
@@ -317,7 +323,9 @@ Gradtage des Orts in `degree_day_values`. CO₂-Merkmale an der Anlage (`non_res
   `fuel.closed-period-part`). Gesperrt (409): eingefrorene Lieferungen (außer Bezeichnung und
   Heizwertangaben, `unfrozenAside`), Ablesungen des Versorgungszählers in abgeschlossenen
   Heizperioden (`guardSupplyReading`), und Lösen, Umhängen, Verschieben, Löschen der **letzten**
-  Position einer Lieferung mit eingefrorenem Teil ≠ 0.
+  Position einer Lieferung mit eingefrorenem Teil ≠ 0. **Eine Lieferung mit verknüpfter Position** wird nicht entfernt
+  (409, Fremdschlüssel RESTRICT; ohne Lieferung verteilte Mietfuchs die Positionen ohne Abgrenzung). Der Satz steht einmal
+  in shared/fuelDelivery.ts (`deliveryLinkedText`); die Karte „Lieferungen“ sagt ihn, ohne erst zu fragen (#757).
 - **Lieferung ohne Position** (#722, `fuel.delivery-unlinked`, warning, Ziel Heizkosten): Zeigt keine Position auf eine
   Lieferung, die die Heizperiode berührt (auch keine aus einem anderen Zeitraum), kennt Mietfuchs ihren Betrag nicht. Die
   Positionen werden trotzdem verteilt, ganz in ihrem Zeitraum; der Hinweis nennt die Lieferungen und die Positionen, die
@@ -590,7 +598,9 @@ Gewichten durch `distributeCents`. Tests bauen Beispiel A mit `selfSnapshot()`
   getrennt abgerechnete Heizperiode zeigt keine rote Zeile. Fehlt der Anteil nach Verbrauch oder liegt er außerhalb der
   Grenzen, meldet die Berechnung `heating.share-invalid` („Anteil nach Verbrauch ungültig“, früher unter
   `heating.self-incomplete`); die Zeile „Anteil“ folgt dem Code, die Zeile „Zählerstände“ im Cockpit nennt ihn weiter
-  (`selfHeatingReadings`). **Kesseltausch**: Ausweis und Hinweise nach § 6a hängt die Berechnung an die Anlage, die am
+  (`selfHeatingReadings`). **Dieselben Sätze wie die Zeile „Ablesungen“** (#757): Fehlen Geräte (`missingDevicesLines`)
+  oder meldet die Abrechnung eine Warnung oder einen Fehler, den shared/heatingTodo.ts der Zeile `readings` zuordnet, ist
+  die Cockpit-Zeile rot statt „vollständig“ und springt zur Seite Zähler (beim Ablesedienst zur Seite Heizkosten). **Kesseltausch**: Ausweis und Hinweise nach § 6a hängt die Berechnung an die Anlage, die am
   Ende der Heizperiode heizt (`host`); `lineOf` bildet die Linie (`lineRoot`), Hinweise an einer Partneranlage zählen
   als weiterer Hinweis, und die übrigen Anlagen nennen bei § 6a diese Anlage mit Sprung dorthin. **Vergleichswert**: Weg und Hilfe nur, wo Mietfuchs Nr. 4 selbst
   rechnet (Wärmezähler, Wärme nicht nach § 11 ausgenommen); mit Heizkostenverteilern oder für das Warmwasser allein ein

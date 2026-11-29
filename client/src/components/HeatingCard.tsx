@@ -380,6 +380,19 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
   }
 
   async function remove(p: HeatingPlant) {
+    // #757 Punkt 1: erst die Auskunft wie beim Umstellen auf eigene Heizung je Wohnung (#720). Gesperrt (etwa durch
+    // Positionen nach der Heizkostenverordnung) steht der Satz des Servers da, statt eine Rückfrage, die das Entfernen
+    // verspricht.
+    try {
+      const removal = await api<{ blocked: string | null }>(withProperty(`/api/heating-plants/${p.id}/removal`, propertyId))
+      if (removal.blocked) {
+        setError(removal.blocked)
+        return
+      }
+    } catch (e) {
+      setError(errorText(e))
+      return
+    }
     const ok = await confirm({
       title: 'Heizanlage entfernen?',
       message: removalNote(p, ' Zähler der Anlage lösen Sie vorher auf der Seite Zähler.'),

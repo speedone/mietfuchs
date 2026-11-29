@@ -205,3 +205,26 @@ test('Auswahl der Zähler: reportedMeters ist dieselbe Auswahl wie meterReadines
   expect(reportedMeters(ms, consumption, [water]).incomplete.map((m) => m.id)).toEqual(['kw2'])
   expect(reportedMeters(ms, consumption, [water]).relevant.map((m) => m.id)).toEqual(['kw1', 'kw2'])
 })
+
+// #757 Punkt 4: Mit eigener Heizkostenabrechnung ohne Geräte (Erfassung gewählt, kein Heizkostenverteiler angelegt)
+// verteilt die Abrechnung nur nach Fläche, ohne Fehler; die Zeile sagte „Stände … vollständig“, während „Was fehlt
+// noch“ auf der Seite Heizkosten „Ablesungen vollständig“ rot zeigt. Die Zeile nimmt dieselben Sätze
+// (`missingDevicesLines`) und dieselben Hinweise zum Thema Ablesungen (shared/heatingTodo.ts) und führt dorthin, wo
+// man es behebt.
+const pot = (over: Record<string, unknown> = {}) => ({ pot: 'heating', costCents: 100000, consumptionPct: 70, areaCents: 30000, consumptionCents: 70000, totalArea: 120, totalConsumption: 0, ...over })
+test('#757: eigene Abrechnung ohne Geräte: nicht „vollständig“, sondern der Satz aus „Was fehlt noch“ mit Sprung zur Seite Zähler', () => {
+  const r = selfHeatingReadings({ heating: [selfStatement({ self: { ok: true, capture: 'hca', pots: [pot({ noDevices: true })] } })], notices: [] })
+  expect(r).toMatchObject({ state: 'incomplete', target: 'zaehler', plantId: 'hp1' })
+  expect(r?.state === 'incomplete' ? r.lines : []).toEqual(['Heizung: An keiner Wohnung ist ein Heizkostenverteiler angelegt; verteilt wird deshalb nur nach Fläche. Legen Sie die Geräte auf der Seite „Zähler & Stände“ an und tragen Sie dort die Ablesungen zu Beginn und Ende der Heizperiode ein.'])
+  // Werte des Ablesedienstes fehlen: der Sprung führt zur Seite Heizkosten.
+  expect(selfHeatingReadings({ heating: [selfStatement({ self: { ok: true, capture: 'serviceValues', pots: [pot({ noDevices: true })] } })], notices: [] }))
+    .toMatchObject({ state: 'incomplete', target: 'heizkosten' })
+})
+
+test('#757: eine Warnung zum Thema Ablesungen an der Anlage macht die Zeile unvollständig, ein Hinweis nicht', () => {
+  const warnung: Notice = { code: 'heating.unit-without-device', level: 'warning', title: 'Wohnung ohne Gerät', text: 'Heizanlage, Heizperiode 2025: OG hat keinen Heizkostenverteiler. Legen Sie das Gerät an.', subject: { kind: 'heatingCosts', id: 'hp1' } }
+  expect(selfHeatingReadings({ heating: [selfStatement({ self: { ok: true, capture: 'hca', pots: [pot()] } })], notices: [warnung] }))
+    .toMatchObject({ state: 'incomplete', target: 'zaehler', lines: ['Heizanlage, Heizperiode 2025: OG hat keinen Heizkostenverteiler.'] })
+  const hinweis: Notice = { ...warnung, code: 'heating.estimated', level: 'hint', title: 'Verbrauch geschätzt' }
+  expect(selfHeatingReadings({ heating: [selfStatement({ self: { ok: true, capture: 'hca', pots: [pot()] } })], notices: [hinweis] })).toMatchObject({ state: 'complete' })
+})

@@ -6,6 +6,25 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Heizanlage entfernen mit Positionen „nach Heizkostenverordnung“: Statt eines Befunds der Datenbank lehnt Mietfuchs
+  ab, nennt die Positionen mit Zeitraum und den Weg (bei eigener Heizkostenabrechnung zuerst „Niemand“ wählen, dann
+  gehen die Positionen offener Abrechnungen nach Wohnfläche); Positionen abgeschlossener Abrechnungen halten die Anlage.
+  Die Karte „Heizung“ fragt vor „Heizanlage entfernen?“ den Server und zeigt eine Sperre gleich als Grund
+  ([#757](https://github.com/speedone/mietfuchs/issues/757)).
+- Lieferung entfernen: Hängt eine Position an der Lieferung, sagt die Karte „Lieferungen“ jetzt gleich, was zu tun ist,
+  mit demselben Satz wie der Server, statt erst zu fragen und zu versprechen, die Positionen würden ohne Abgrenzung
+  verteilt ([#757](https://github.com/speedone/mietfuchs/issues/757)).
+- „Dieselbe Rechnung?“ bei „Heizung und Warmwasser“: Wie bei den breiten Kostenarten fragt Mietfuchs erst bei
+  ähnlicher Beschreibung oder demselben Rechnungssteller, dazu bei gleichem Betrag und bei zwei Brennstoff- oder
+  Energierechnungen; Wartung und Reparatur, Ablesedienst und Gerätemiete derselben Heizperiode lösen die Rückfrage und
+  den Hinweis der Abrechnung nicht mehr aus ([#757](https://github.com/speedone/mietfuchs/issues/757)).
+- Cockpit, Zeile „Zählerstände“ bei eigener Heizkostenabrechnung: Fehlen die Geräte (Heizkostenverteiler, Wärmezähler,
+  Werte des Ablesedienstes) oder meldet die Abrechnung eine Warnung zu den Ablesungen, steht die Zeile nicht mehr auf
+  „vollständig“, sondern nennt dieselben Sätze wie „Was fehlt noch“ auf der Seite Heizkosten und springt dorthin, wo es
+  behoben wird ([#757](https://github.com/speedone/mietfuchs/issues/757)).
+
 ## [0.19.0] – 2026-11-28
 
 ### Hinzugefügt

@@ -654,3 +654,29 @@ test('#690: scheitert das Speichern des Belegs, sagt ein Satz, dass nichts gespe
   expect(screen.queryByText(/Ausgewertet ist er nicht/)).toBeNull()
   expect(aiCalls).toBe(0)
 })
+
+// #757 Punkt 2: Rückfrage und Server sagen dasselbe. Der Server lehnt das Entfernen ab, solange eine Position an der
+// Lieferung hängt (Fremdschlüssel RESTRICT, db/fuel.ts); die Karte fragt deshalb nicht erst „bleiben stehen“, sondern
+// nennt gleich, was zu tun ist, und schickt nichts.
+test('Lieferung mit verknüpfter Position: kein „Entfernen?“, sondern der Grund, einmal, und nichts wird geschickt (#757)', async () => {
+  render(<UIProvider><FuelCard plant={{ id: 'hp', method: 'manual' }} view={view} deliveries={[gas]} onSaved={() => {}} /></UIProvider>)
+  fireEvent.click(screen.getByRole('button', { name: 'Entfernen …' }))
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toMatch(/An der Lieferung „Gas 2025\/2026“ hängt noch 1 Kostenposition/)
+  expect(screen.queryByText(/ohne Abgrenzung/)).toBeNull()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(screen.getAllByText(/hängt noch 1 Kostenposition/)).toHaveLength(1)
+  expect(sent.filter((s) => s.method === 'DELETE')).toEqual([])
+})
+
+test('Lehnt der Server das Entfernen ab, steht sein Satz genau einmal da (#757)', async () => {
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'Die Lieferung ist eingefroren.' }), { status: 409, headers: { 'content-type': 'application/json' } }))
+  const ohne: HeatingPeriodView = { ...view, items: view.items.map((i) => ({ ...i, fuelDeliveryId: null })) }
+  render(<UIProvider><FuelCard plant={{ id: 'hp', method: 'manual' }} view={ohne} deliveries={[gas]} onSaved={() => {}} /></UIProvider>)
+  fireEvent.click(screen.getByRole('button', { name: 'Entfernen …' }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog.textContent).not.toMatch(/ohne Abgrenzung/)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }))
+  await screen.findByRole('alert')
+  await waitFor(() => expect(screen.getAllByText(/Die Lieferung ist eingefroren/)).toHaveLength(1))
+})

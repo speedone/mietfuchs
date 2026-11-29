@@ -31,7 +31,7 @@ export type CostQuery = {
   // Schlüssel und Wohnung der Direktzuordnung, wenn bekannt (#721, `separateUnits`).
   key?: CostItem['key'] | null
   directUnitId?: string | null
-  // Teil der Heizkosten, wenn bekannt (#721, `distinctHeating`).
+  // Teil der Heizkosten, wenn bekannt (#721, `heatingLinked`).
   heatingPart?: CostItem['heatingPart'] | null
   // Die Position selbst, wenn nach einer schon gespeicherten gefragt wird
   excludeId?: string
@@ -82,40 +82,38 @@ function separateUnits(i: DuplicateItem, q: CostQuery): boolean {
   return i.key === 'direct' && q.key === 'direct' && !!i.directUnitId && !!q.directUnitId && i.directUnitId !== q.directUnitId
 }
 
-// Unter „Heizung und Warmwasser“ stehen regelmäßig mehrere Rechnungen im Jahr: Brennstoff, Wartung, Schornsteinfeger,
-// Betriebsstrom, Messdienst (#721; die Rückfrage kam bei „Wartung Ölheizung“ 260,00 € gegen „Heizöl 2.300 Liter“
-// 2.185,00 €). Anders als bei den breiten Kostenarten bleibt die Regel hier so weit wie möglich: Still ist sie nur, wenn
-// erkennbar zwei verschiedene Arten von Heizkosten dastehen, also beide Teile der Heizkosten bekannt und verschieden sind
-// oder die Beschreibungen verschiedene Arten nennen (`heatingKindOf`: Wartung, Schornsteinfeger, Messdienst, Betriebsstrom
-// gegen Brennstoff oder untereinander). Zwei Brennstoff- oder Energiepositionen fragen immer, denn Abschläge gegen
-// Jahresrechnung, die Schätzung aus dem Vorjahr gegen die Rechnung und dieselbe Rechnung brutto und netto heißen oft
-// verschieden (Durchsicht von #721, M2). Daneben bleibt, was schon vorher verband: derselbe Betrag, ähnliche Beschreibung,
-// gemeinsamer Rechnungssteller; und wer ohne Betrag fragt (Belegbuchung, Posteingang), fragt wie bisher.
-function distinctHeating(i: DuplicateItem, q: CostQuery): boolean {
-  if (q.category !== HEATING_CATEGORY) return false
-  if (i.amountCents == null || q.amountCents == null || i.amountCents === 0 || q.amountCents === 0 || i.amountCents === q.amountCents) return false
-  if (similar(i.description, q.description) || similar(i.vendor, q.vendor)) return false
-  if (i.heatingPart && q.heatingPart && i.heatingPart !== q.heatingPart) return true
-  if (i.heatingPart === 'fuel' && q.heatingPart === 'fuel') return false
-  const a = heatingKindOf(i.description)
-  const b = heatingKindOf(q.description)
-  return a !== null && b !== null && a !== b
+// Unter „Heizung und Warmwasser“ stehen regelmäßig mehrere Rechnungen im Jahr: Brennstoff, Wartung, Reparatur,
+// Schornsteinfeger, Betriebsstrom, Messdienst (#721), bei der eigenen Heizkostenabrechnung oft mehrere desselben Teils
+// (#757 Punkt 3: Wartung und Reparatur, Ablesedienst und Gerätemiete). Die Kostenart zählt deshalb wie eine breite:
+// Erst ähnliche Beschreibung oder derselbe Rechnungssteller verbindet. Dazu kommen zwei Verbindungen, die die echte
+// Doppelerfassung halten, wo Beschreibung und Steller fehlen oder abweichen: derselbe Betrag (dieselbe Rechnung von
+// Hand und aus dem Beleg) und zwei Brennstoff- oder Energierechnungen (Durchsicht von #721, M2: Abschläge gegen
+// Jahresrechnung, brutto gegen netto, die Schätzung aus dem Vorjahr gegen die Rechnung heißen oft verschieden). Brennstoff
+// heißt Teil „Brennstoff“ oder, ohne Teil, eine Beschreibung der Art Brennstoff (`heatingKindOf`).
+// Nicht `LOOSE_CATEGORIES`: Die Liste nennt die Kostenarten ohne diese beiden Verbindungen.
+const fuelLike = (part: CostItem['heatingPart'] | null | undefined, description: string | null | undefined): boolean =>
+  part ? part === 'fuel' : heatingKindOf(description) === 'fuel'
+function heatingLinked(i: DuplicateItem, q: CostQuery): boolean {
+  if (similar(i.description, q.description) || similar(i.vendor, q.vendor)) return true
+  if (i.amountCents != null && q.amountCents != null && i.amountCents !== 0 && i.amountCents === q.amountCents) return true
+  return fuelLike(i.heatingPart, i.description) && fuelLike(q.heatingPart, q.description)
 }
 
 // Die schon erfassten Positionen, die dieselbe Rechnung sein könnten: dasselbe Objekt, derselbe
 // Zeitraum, dieselbe Kostenart, bei einer breiten Kostenart zusätzlich ähnliche Beschreibung oder
 // gleicher Rechnungssteller, und nie eine Gutschrift zu einer Rechnung oder umgekehrt. Nicht dazu
 // zählen Direktzuordnungen an verschiedene Wohnungen (`separateUnits`) und, bei der Heizung, was
-// nichts verbindet (`distinctHeating`). In der Reihenfolge der Liste.
+// nichts verbindet (`heatingLinked`). In der Reihenfolge der Liste.
 export function sameCostCandidates<T extends DuplicateItem>(items: readonly T[], q: CostQuery): T[] {
   const loose = LOOSE_CATEGORIES.includes(q.category)
+  const heating = q.category === HEATING_CATEGORY
   return items.filter((i) =>
     i.id !== q.excludeId &&
     i.period === q.period &&
     i.category === q.category &&
     !oppositeSign(i.amountCents, q.amountCents) &&
     !separateUnits(i, q) &&
-    !distinctHeating(i, q) &&
+    (!heating || heatingLinked(i, q)) &&
     (q.propertyId == null || i.propertyId == null || i.propertyId === q.propertyId) &&
     (!loose || similar(i.description, q.description) || similar(i.vendor, q.vendor)))
 }
