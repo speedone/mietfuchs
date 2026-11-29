@@ -7,7 +7,7 @@ import type { StorableSettlement } from '../frozenStand.ts'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { plantRules, settledSeparately } from '../../../shared/heatingPeriod.ts'
 import { periodsBetween, rulesOf, settlementDeadline, settlementPeriod } from '../../../shared/period.ts'
-import type { HeatingSettlementInfo, PeriodKey } from '../../../shared/types.ts'
+import type { HeatingPlant, HeatingSettlementInfo, PeriodKey, PeriodRules, Property } from '../../../shared/types.ts'
 import type { Database, Executor } from './client.ts'
 import { readClosedHeatingSettlements, readHeatingPlants, readProperties, type StoredClosedHeatingSettlement } from './read.ts'
 import type { SettlementHistoryEntry } from './repository.ts'
@@ -66,15 +66,23 @@ export async function heatingSettlementHistory(db: Database, plantId: string, pe
 // Die Heizkostenabrechnungen eines Objekts nach Weg d, von der ersten Spanne bis zur Heizperiode, die
 // heute läuft, mit Frist und Abschluss. Das Cockpit führt jede mit ihrer eigenen Frist (3.1).
 export async function separateHeatingSettlements(db: Database, propertyId: string, today: string): Promise<HeatingSettlementInfo[]> {
-  const objectRules = rulesOf((await readProperties(db)).find((p) => p.id === propertyId))
-  const closed = await readClosedHeatingSettlements(db)
+  return separateHeatingSettlementsOf({ properties: await readProperties(db), plants: await readHeatingPlants(db), closed: await readClosedHeatingSettlements(db) }, propertyId, today)
+}
+
+// Dieselbe Liste aus einem schon gelesenen Bestand (die Übersicht „Ergebnis je Mieter“ fragt sie für jedes Objekt, #773).
+export function separateHeatingSettlementsOf(
+  source: { properties: readonly (Pick<Property, 'id'> & { periodRules?: PeriodRules })[]; plants: readonly HeatingPlant[]; closed: readonly Pick<StoredClosedHeatingSettlement, 'plantId' | 'period' | 'closedAt' | 'sentAt'>[] },
+  propertyId: string,
+  today: string,
+): HeatingSettlementInfo[] {
+  const objectRules = rulesOf(source.properties.find((p) => p.id === propertyId))
   const result: HeatingSettlementInfo[] = []
-  for (const plant of (await readHeatingPlants(db)).filter((p) => p.propertyId === propertyId)) {
+  for (const plant of source.plants.filter((p) => p.propertyId === propertyId)) {
     const first = plant.separateSpans[0]
     if (plant.periodStartMonth === null || first === undefined) continue
     for (const h of periodsBetween(plantRules(plant, objectRules), `${first.from}-01`, today)) {
       if (!settledSeparately(plant, objectRules, h)) continue
-      const c = closed.find((x) => x.plantId === plant.id && x.period === h.key)
+      const c = source.closed.find((x) => x.plantId === plant.id && x.period === h.key)
       result.push({
         plantId: plant.id, plantName: plant.name, period: settlementPeriod(h), deadline: settlementDeadline(h),
         closed: c ? { closedAt: c.closedAt, sentAt: c.sentAt } : null,

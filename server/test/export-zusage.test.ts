@@ -28,8 +28,8 @@ import { periodKey } from '../../shared/period.ts'
 import { computeSettlement, taxReport } from '../src/calc.ts'
 import { EXPORT_FORMAT, EXPORT_VERSION, settlementExportCsv, settlementExportJson, type ExportableSettlement } from '../src/settlementExport.ts'
 import { incomeCsv, planTaxArchive, type TaxSplitOfItem } from '../src/taxReceipts.ts'
-import { OVERVIEW_CSV_HEADER, overviewCsv } from '../src/tenantOverview.ts'
-import { overviewOf } from '../../shared/tenantOverview.ts'
+import { CSV_ABRECHNUNG, CSV_ANPASSUNG, CSV_STAND, CSV_UMFASST, OVERVIEW_CSV_HEADER, overviewCsv, overviewOf } from '../src/tenantOverview.ts'
+import { OVERVIEW_REASON_CODES } from '../../shared/tenantOverview.ts'
 import { selfSnapshot } from '../testing/selfHeating.ts'
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'export')
@@ -158,11 +158,21 @@ test('CSV-Export der Abrechnung: die Werte der Spalte „Zeile“ für Positione
   assert.equal(kinds({ ...settlement, statements: [{ ...statement, balanceCents: 0 }] }).at(-1), 'Ausgeglichen', CHANGED)
 })
 
+const OVERVIEW_HEAD = 'Objekt;Objekt-Kennung;Mietverhältnis-Kennung;Mieter;Wohnung;Abrechnung;Abrechnungszeitraum;Zeitraum von;Zeitraum bis;Stand;abgeschlossen am;versendet am;' +
+  'Kosten (EUR);Vorauszahlungen (EUR);Ergebnis (EUR);Guthaben (EUR);Nachzahlung (EUR);Anpassung;Vorauszahlung umfasst;Vorauszahlung bisher je Monat (EUR);' +
+  'Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab;davon Heizung bisher je Monat (EUR);davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis'
 test('CSV „Ergebnis je Mieter“ (#773): Kopfzeile wortgleich, neue Spalten nur am Ende', () => {
-  const head = 'Objekt;Mieter;Wohnung;Zeitraum von;Zeitraum bis;Stand;abgeschlossen am;versendet am;Kosten (EUR);Vorauszahlungen (EUR);Guthaben (EUR);Nachzahlung (EUR);Anpassung;' +
-    'Vorauszahlung bisher je Monat (EUR);Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab Monat;davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis'
-  assert.equal(firstLine(overviewCsv(overviewOf('all', 2025, []))), head, CHANGED)
-  assert.equal(OVERVIEW_CSV_HEADER.join(';'), head, CHANGED)
+  assert.equal(firstLine(overviewCsv(overviewOf('all', 2025, []))), OVERVIEW_HEAD, CHANGED)
+  assert.equal(OVERVIEW_CSV_HEADER.join(';'), OVERVIEW_HEAD, CHANGED)
+})
+
+// Die Spalten mit festen Werten: Wer sie liest, filtert danach. Ein Wert ändert sich in 1.x nicht (docs/daten-backup.md).
+test('CSV „Ergebnis je Mieter“ (#773): die festen Werte der Spalten Abrechnung, Stand, Anpassung und Vorauszahlung umfasst', () => {
+  assert.deepEqual(Object.values(CSV_ABRECHNUNG), ['Betriebskosten', 'Heizkosten'], CHANGED)
+  assert.deepEqual(OVERVIEW_REASON_CODES, ['Pauschale', 'Inklusivmiete', 'Nutzungswechsel'], CHANGED)
+  assert.deepEqual(Object.values(CSV_STAND), ['Entwurf', 'abgeschlossen', 'versendet'], CHANGED)
+  assert.deepEqual(Object.values(CSV_ANPASSUNG), ['angekündigt', 'keine', 'kein Anschreiben'], CHANGED)
+  assert.deepEqual(Object.values(CSV_UMFASST), ['alle Nebenkosten', 'ohne Heizung', 'Heizung'], CHANGED)
 })
 
 // Die Übersicht.csv des Steuer-ZIP hat vier Spielarten: Die Spalten „unentgeltlich“ (#257) und „verteilt“ (#262) stehen

@@ -1597,7 +1597,10 @@ export type StatementLetter = {
   // `heatingCents` (#704): der Teil von `newCents` für Heizung und Warmwasser, wenn das Schreiben die Anpassung je Teil
   // nennt (zwei Staffeln in einer Gesamtabrechnung); sonst `null` oder fehlend.
   // `coversWater` (#712): `heatingCents` gilt Heizung, Warmwasser und Wasser/Abwasser; nur neben `heatingCents`, nur `true`.
-  adjustment: { mode: LetterAdjustmentMode; newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean }
+  // `beforeCents` und `heatingBeforeCents` (#773): die monatliche Vorauszahlung (und ihr Teil für Heizung und Warmwasser) im
+  // Monat vor `from`, also was der Mieter zuletzt zahlt; nur bei einer angekündigten Anpassung, mit dem Abschluss
+  // eingefroren. Ein früher abgeschlossenes Anschreiben trägt sie nicht.
+  adjustment: { mode: LetterAdjustmentMode; newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean; beforeCents?: number | null; heatingBeforeCents?: number | null }
   values: Record<LetterField, string>
   // Absender, Rücksendeangabe und Anschrift, wie gedruckt; mit dem Abschluss eingefroren (Durchsicht S2).
   // Optional, weil Abschlüsse aus der ersten Fassung von #415 sie nicht kennen.

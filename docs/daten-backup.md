@@ -143,7 +143,7 @@ bleibt immer gleich. Beträge sind Cent als ganze Zahlen, Datumsangaben `JJJJ-MM
 | `draft`, `errors` | Eine offene Abrechnung mit Fehlern ist ein Entwurf; `errors` nennt sie mit `code` und `title`. |
 | `totalCostsCents` | Gesamtkosten des Zeitraums. |
 | `statements` | Je Mietverhältnis: `tenancyId`, `unitId`, `unitName`, `tenantName`, `persons`, `days`, `periodStart`, `periodEnd`, `rows`, `totalShareCents`, `total35aCents`, `prepaymentCents`, `balanceCents` (positiv ist ein Guthaben, negativ eine Nachzahlung), `prepaymentOverridden`, `suggestedMonthlyCents`, `heatingPrepaymentCents`, `prepaymentNote`, `scope`, `heatingOnly`, `recommendedDeadline`, `adjustment`. |
-| `adjustment` (je Mietverhältnis) | Die Anpassung der Vorauszahlung laut Anschreiben, `null` ohne Anschreiben: `mode` (`none`, `suggestion` für den Vorschlag, `custom` für einen eigenen Betrag), `newCents` (die neue monatliche Vorauszahlung, `null`, wenn das Schreiben keine ankündigt) und `from` (Monat `JJJJ-MM`, ab dem sie gilt). Nur wenn gesetzt: `heatingCents`, der Teil davon für Heizung und Warmwasser, wenn das Mietverhältnis die Vorauszahlung in zwei Teilen führt und das Schreiben beide nennt; daneben `coversWater: true`, wenn dieser Teil auch Wasser/Abwasser deckt. |
+| `adjustment` (je Mietverhältnis) | Die Anpassung der Vorauszahlung laut Anschreiben, `null` ohne Anschreiben: `mode` (`none`, `suggestion` für den Vorschlag, `custom` für einen eigenen Betrag), `newCents` (die neue monatliche Vorauszahlung, `null`, wenn das Schreiben keine ankündigt) und `from` (Monat `JJJJ-MM`, ab dem sie gilt). Nur wenn gesetzt: `heatingCents`, der Teil davon für Heizung und Warmwasser, wenn das Mietverhältnis die Vorauszahlung in zwei Teilen führt und das Schreiben beide nennt; daneben `coversWater: true`, wenn dieser Teil auch Wasser/Abwasser deckt. Neu und nur bei einer angekündigten Anpassung: `beforeCents` (die monatliche Vorauszahlung im Monat vor `from`) und `heatingBeforeCents` (ihr Teil für Heizung und Warmwasser, wenn das Schreiben beide Teile nennt); ein früher abgeschlossener Stand trägt sie nicht. |
 | `rows` (je Zeile) | `costItemId`, `category`, `description`, `totalCents`, `kind`, `key`, `keyLabel`, `basisText`, `shareCents`, `labor35aCents`. Nur wenn gesetzt: `includesWater: true` an einer Zeile „Heizung und Warmwasser“, deren Betrag laut Abrechnung des Messdienstes auch Kaltwasser und Abwasser enthält; `category` bleibt dabei „Heizung und Warmwasser“. |
 | `landlord` | Anteil des Vermieters: `totalCents`, `rows`. |
 | `heating` | Die Angaben der Heizkostenabrechnung je Heizanlage (§ 6a HeizkostenV, CO₂, Vorrat, Lieferungen); leer ohne Heizanlage. Bei der eigenen Heizkostenabrechnung je Nutzer `heatingCents` und `waterCents` als Summe seiner verteilten Zeilen, dazu `heatingRows` und `waterRows` (Zahl dieser Zeilen; neu, ohne Verteilung fehlen sie) und je Wohnung `noDevicePots` (neu; nur, wenn für Heizung oder Warmwasser ein Gerät fehlt). |
@@ -168,32 +168,38 @@ Heizungsangaben) stehen am Ende nach einer Leerzeile.
 ### Ergebnis je Mieter als CSV (Seite Abrechnung, „Mehr“, „Ergebnis je Mieter ansehen“, „Als CSV exportieren“)
 
 Die Übersicht aller Mieter nach der Abrechnung, für ein Objekt oder (ab zwei Objekten) für alle Objekte eines
-Abrechnungsjahres, als flache Tabelle zum Filtern und Summieren: **eine Zeile je Mietverhältnis**. Die Spalten:
+Abrechnungsjahres, als flache Tabelle zum Filtern und Summieren: **eine Zeile je Mietverhältnis und Abrechnung**, ohne
+Summenzeilen (die Summen stehen im Fenster und im Druck). Die Spalten:
 
-`Objekt;Mieter;Wohnung;Zeitraum von;Zeitraum bis;Stand;abgeschlossen am;versendet am;Kosten (EUR);Vorauszahlungen (EUR);Guthaben (EUR);Nachzahlung (EUR);Anpassung;Vorauszahlung bisher je Monat (EUR);Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab Monat;davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis`
+`Objekt;Objekt-Kennung;Mietverhältnis-Kennung;Mieter;Wohnung;Abrechnung;Abrechnungszeitraum;Zeitraum von;Zeitraum bis;Stand;abgeschlossen am;versendet am;Kosten (EUR);Vorauszahlungen (EUR);Ergebnis (EUR);Guthaben (EUR);Nachzahlung (EUR);Anpassung;Vorauszahlung umfasst;Vorauszahlung bisher je Monat (EUR);Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab;davon Heizung bisher je Monat (EUR);davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis`
 
-- `Stand` ist `Entwurf`, `abgeschlossen` oder `versendet`; `abgeschlossen am` und `versendet am` stehen nur, wenn es sie
-  gibt. Datumsangaben sind `TT.MM.JJJJ`. Bei einer abgeschlossenen Abrechnung sind die Zahlen der eingefrorene Stand.
-- `Zeitraum von` und `Zeitraum bis` nennen den Zeitraum der Abrechnung dieses Mieters (bei Ein- oder Auszug kürzer als der
-  des Objekts). Ein Objekt mit abweichendem Abrechnungszeitraum bringt den Zeitraum, der im gewählten Jahr beginnt.
-- `Guthaben (EUR)` und `Nachzahlung (EUR)` sind zwei Spalten ohne Vorzeichen; in jeder Zeile mit Abrechnung steht in beiden
-  ein Betrag, der eine davon ist 0,00. Ein ausgeglichenes Ergebnis ist 0,00 in beiden.
-- `Anpassung` sagt, ob der Brief eine neue Vorauszahlung ankündigt: `angekündigt`, `keine` (es gibt ein Anschreiben, es
-  kündigt nichts an) oder `kein Anschreiben` (die Abrechnung wurde abgeschlossen, bevor es Anschreiben gab). Nur bei `angekündigt` stehen
-  `Vorauszahlung neu je Monat (EUR)`, `Änderung je Monat (EUR)` (neu minus bisher, bei einer Senkung negativ) und
-  `neu ab Monat` (`JJJJ-MM`). `Vorauszahlung bisher je Monat (EUR)` ist das „bisher“ des Briefs und fehlt, wo der Brief es
-  nicht nennt.
-- Führt das Mietverhältnis die Vorauszahlung in zwei Teilen (Heizung und übrige Nebenkosten), nennt
-  `davon Heizung neu je Monat (EUR)` den Teil der Heizung an der neuen Vorauszahlung und `Bezeichnung des Heizteils` seinen
-  Namen, so wie die Abrechnung ihn nennt (`Heizung`, oder `Heizung, Warmwasser und Wasser/Abwasser`).
-- Ein Mietverhältnis ohne Abrechnung (Pauschale, Inklusivmiete) steht in einer eigenen Zeile; `Hinweis` nennt den Grund
-  („ohne Abrechnung: …“), die Betragsspalten bleiben leer.
-- Nach einer Leerzeile folgen die Zeile `Summe` (Kosten, Vorauszahlungen, Guthaben, Nachzahlung aller Zeilen mit Abrechnung)
-  und die Zeile `Saldo (Guthaben abzüglich Nachzahlung)` mit dem Wert in der Spalte `Guthaben (EUR)`. Wer die Tabelle
-  filtern will, nimmt nur den Block über der Leerzeile.
+Für die Spalten gilt:
 
-Die Datei heißt `ergebnis-je-mieter-<Objekt oder alle-Objekte>-<Zeitraum oder Jahr>.csv`. Neue Spalten können nur am Ende
-dazukommen; das Changelog nennt sie.
+| Spalte | Bedeutung und Format |
+| --- | --- |
+| `Objekt`, `Objekt-Kennung` | Name des Objekts und seine Kennung. |
+| `Mietverhältnis-Kennung`, `Mieter`, `Wohnung` | Das Mietverhältnis: Kennung, Name des Mieters, Name der Wohnung. |
+| `Abrechnung` | Feste Werte: `Betriebskosten` (die Abrechnung des Objekts), `Heizkosten` (eine getrennte Heizkostenabrechnung der Heizperiode; ihre Zeile steht unter der Zeile `Betriebskosten` desselben Mieters). Bei einem Mietverhältnis ohne Abrechnung steht hier der Grund, ebenfalls als fester Wert: `Pauschale` (mindestens eine der beiden Arten ist pauschal), `Inklusivmiete` oder `Nutzungswechsel` (das Mietverhältnis liegt ganz in einer Zeit, in der die Einheit nicht vermietet ist). Bei diesen Zeilen sind die Spalten ab `Kosten (EUR)` leer, `Hinweis` nennt den Grund ausführlich. |
+| `Abrechnungszeitraum` | Die Beschriftung des Zeitraums, etwa `2025` oder `2025/2026`. Bei `Heizkosten` ist es die Heizperiode. Ein Objekt mit abweichendem Abrechnungszeitraum nennt den Zeitraum, der im gewählten Jahr beginnt. |
+| `Zeitraum von`, `Zeitraum bis` | Der Zeitraum dieses Mieters in dieser Abrechnung (bei Ein- oder Auszug kürzer als der Abrechnungszeitraum), `TT.MM.JJJJ`. |
+| `Stand` | Feste Werte: `Entwurf`, `abgeschlossen`, `versendet`. Bei einer abgeschlossenen Abrechnung sind die Zahlen der eingefrorene Stand. |
+| `abgeschlossen am`, `versendet am` | `TT.MM.JJJJ`, nur wenn es das Datum gibt. |
+| `Kosten (EUR)` | Der Anteil des Mieters an den Kosten, brutto, wie die Abrechnung ihn nennt. |
+| `Vorauszahlungen (EUR)` | Die angerechneten Vorauszahlungen der Abrechnung. |
+| `Ergebnis (EUR)` | Das Ergebnis mit Vorzeichen: Guthaben positiv, Nachzahlung negativ. |
+| `Guthaben (EUR)`, `Nachzahlung (EUR)` | Dasselbe ohne Vorzeichen in zwei Spalten; in jeder Zeile mit Abrechnung steht in beiden ein Betrag, der eine davon ist `0,00`. |
+| `Anpassung` | Ob der Brief eine neue Vorauszahlung ankündigt. Feste Werte: `angekündigt`, `keine` (es gibt ein Anschreiben, es kündigt nichts an), `kein Anschreiben` (die Abrechnung wurde abgeschlossen, bevor es Anschreiben gab). Nur bei `angekündigt` stehen `Vorauszahlung neu je Monat (EUR)`, `Änderung je Monat (EUR)` und `neu ab`. |
+| `Vorauszahlung umfasst` | Was die Vorauszahlung der Zeile umfasst. Feste Werte: `alle Nebenkosten`, `ohne Heizung` (die Heizung rechnet getrennt ab, ihre Vorauszahlung steht in der Zeile `Heizkosten`), `Heizung`. |
+| `Vorauszahlung bisher je Monat (EUR)` | Die Vorauszahlung im Monat vor `neu ab`, also was der Mieter zuletzt zahlt (nicht die am Ende des Zeitraums: Eine Stufe danach gilt schon). Sie friert mit dem Abschluss ein; ein Abschluss von vor dieser Angabe nennt sie nicht, dann sind diese Spalte und `Änderung je Monat (EUR)` leer, und `Hinweis` sagt es. |
+| `Vorauszahlung neu je Monat (EUR)` | Die neue monatliche Vorauszahlung laut Brief. |
+| `Änderung je Monat (EUR)` | Neu minus bisher, bei einer Senkung negativ. |
+| `neu ab` | Der Monat, ab dem die neue Vorauszahlung gilt, als Monatserster, `TT.MM.JJJJ`. |
+| `davon Heizung bisher je Monat (EUR)`, `davon Heizung neu je Monat (EUR)`, `Bezeichnung des Heizteils` | Führt das Mietverhältnis die Vorauszahlung in zwei Teilen (Heizung und übrige Nebenkosten) und nennt der Brief beide, der Teil der Heizung vorher und neu und sein Name, so wie die Abrechnung ihn nennt (`Heizung`, oder `Heizung, Warmwasser und Wasser/Abwasser`). |
+| `Hinweis` | **Freier Text ohne Zusage zum Wortlaut**: etwa der Grund bei einem Mietverhältnis ohne Abrechnung, die Heizanlage bei `Heizkosten`, ein ausgezogener Mieter ohne Anpassung. Ist an einem Objekt etwas nicht lesbar, steht es als Zeile mit nur `Objekt`, `Objekt-Kennung` und dem Satz in dieser Spalte. |
+
+Beträge sind Euro mit Komma ohne Tausenderpunkt, Datumsangaben `TT.MM.JJJJ`. Die Datei heißt
+`ergebnis-je-mieter-<Objekt oder alle-Objekte>-<Zeitraum oder Jahr>.csv`. **In 1.x kommen neue Spalten nur am Ende dazu**,
+vorhandene behalten Name, Bedeutung und feste Werte; das Changelog nennt jede Änderung.
 
 ### Belege für die Steuer (Seiten Steuer und Belege, ZIP)
 

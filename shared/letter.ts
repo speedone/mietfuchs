@@ -589,6 +589,13 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
         salutation: tenancy?.letterSalutation ?? '',
       },
     })
+    // #773: Was der Mieter vor der neuen Vorauszahlung zuletzt zahlt: die Rate im Monat vor `from`, nicht am Ende des
+    // Zeitraums (eine Stufe danach gilt schon). Nur bei einer angekündigten Anpassung; sie friert mit dem Abschluss ein.
+    const announced = built.adjustment.newCents !== null && built.adjustment.from != null && tenancy !== undefined
+    const monthBefore = announced ? addMonths(built.adjustment.from ?? from, -1) : null
+    const beforeCents = monthBefore === null ? null : prepaymentAt(st, tenancy, separate, monthBefore)
+    const heatingBeforeCents = monthBefore === null || built.adjustment.heatingCents == null || !tenancy ? null : rateAtMonth(tenancy.heatingPrepayments ?? [], monthBefore)
+    const withBefore = beforeCents === null ? built : { ...built, adjustment: { ...built.adjustment, beforeCents, ...(heatingBeforeCents === null ? {} : { heatingBeforeCents }) } }
     const area = src.units?.find((u) => u.id === st.unitId)?.areaM2 ?? 0
     const labor35a: NonNullable<StatementLetter['labor35a']> = {}
     for (const r of st.rows) {
@@ -598,7 +605,7 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
       if (item && laborCents > 0 && laborCents <= Math.abs(item.amountCents)) labor35a[item.id] = { amountCents: item.amountCents, laborCents }
     }
     out[st.tenancyId] = {
-      ...built,
+      ...withBefore,
       sender: { name: landlord.landlordName, returnLine: returnLine(landlord, src.property), address: landlord.landlordAddress, contact: landlord.landlordContact, footer: footerLine(landlord) },
       recipient: recipientLines(st.tenantName, tenancy, src.property),
       premises: { address: (src.property?.address ?? '').trim(), areaM2: area > 0 ? area : null },

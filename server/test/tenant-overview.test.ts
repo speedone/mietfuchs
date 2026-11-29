@@ -1,107 +1,129 @@
-// Übersicht „Ergebnis je Mieter“ (#773), reine Logik: Zeilen, Summen, Beträge aus dem Text des Briefs, die Datei. Die
-// Route gegen den echten Server steht in api-abrechnung-export.test.ts.
+// Übersicht „Ergebnis je Mieter“ (#773), reine Logik: Zeilen, Summen, die Datei und der Leser des eingefrorenen Stands. Die
+// Route gegen den echten Server steht in api-abrechnung-export.test.ts, die Fixtures in frozen-leser.test.ts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Statement, StatementLetter } from '../../shared/types.ts'
-import { euro } from '../../shared/costItem.ts'
-import { DEFAULT_LETTER_TEXTS, SAMPLE_LETTER_VALUES } from '../../shared/letter.ts'
-import { centsOfEuroText, overviewOf, overviewPart, overviewRows, settledRow, sumsOf, type OverviewRow } from '../../shared/tenantOverview.ts'
-import { notSettledOf, overviewCsv, overviewFilename, OVERVIEW_CSV_HEADER } from '../src/tenantOverview.ts'
+import type { NotSettled, StatementLetter } from '../../shared/types.ts'
+import { DEFAULT_LETTER_TEXTS } from '../../shared/letter.ts'
+import type { OverviewRow, OverviewSettledRow, OverviewState } from '../../shared/tenantOverview.ts'
+import {
+  CSV_ABRECHNUNG, CSV_ANPASSUNG, CSV_STAND, CSV_UMFASST, frozenOverviewOf, mergeRows, operatingRows, overviewCsv, overviewFilename, overviewOf, overviewPart, OVERVIEW_CSV_HEADER,
+  reasonCodeOf, settledRow, sumsOf, type RowContext, type StatementFields,
+} from '../src/tenantOverview.ts'
+import { FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../src/frozenStand.ts'
 
-type Fields = Pick<Statement, 'tenancyId' | 'tenantName' | 'unitName' | 'periodStart' | 'periodEnd' | 'totalShareCents' | 'prepaymentCents' | 'balanceCents'>
-const statement = (balanceCents: number, over: Partial<Fields> = {}): Fields => ({
+const statement = (balanceCents: number, over: Partial<StatementFields> = {}): StatementFields => ({
   tenancyId: 't1', tenantName: 'Erika Mustermann', unitName: 'EG', periodStart: '2025-01-01', periodEnd: '2025-12-31', totalShareCents: 60000, prepaymentCents: 60000 + balanceCents, balanceCents, ...over,
 })
-const letter = (adjustment: StatementLetter['adjustment'], values: Partial<StatementLetter['values']> = {}, texts: Partial<StatementLetter['texts']> = {}): StatementLetter => ({
-  texts: { ...DEFAULT_LETTER_TEXTS, ...texts }, adjustment, values: { ...SAMPLE_LETTER_VALUES, Datum: '', AnzahlBelege: '', ...values },
+const letter = (adjustment: StatementLetter['adjustment'], texts: Partial<StatementLetter['texts']> = {}, ended = false): Pick<StatementLetter, 'adjustment' | 'texts' | 'ended'> => ({
+  texts: { ...DEFAULT_LETTER_TEXTS, ...texts }, adjustment, ...(ended ? { ended: true as const } : {}),
 })
+const DRAFT: OverviewState = { kind: 'draft' }
+const ctx = (over: Partial<RowContext> = {}): RowContext => ({ kind: 'operating', plantName: null, periodLabel: '2025', state: DRAFT, scope: 'all', ...over })
+const settled = (r: OverviewRow): OverviewSettledRow => (r.settled ? r : assert.fail('keine Abrechnung'))
 
-test('Betrag aus dem Text des Briefs: jeder Betrag, den euro() schreibt, kommt als Cent zurück', () => {
-  let seed = 7
-  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648)
-  for (let i = 0; i < 500; i++) {
-    const cents = (next() % 2_000_000_00) * (next() % 2 === 0 ? 1 : -1)
-    assert.equal(centsOfEuroText(euro(cents)), cents, euro(cents))
-  }
-  for (const cents of [0, 5, 99, 100, 99999, 100000, 123456789]) assert.equal(centsOfEuroText(euro(cents)), cents)
-  assert.equal(centsOfEuroText(''), null)
-  assert.equal(centsOfEuroText('abc'), null)
-  assert.equal(centsOfEuroText('12,5 €'), null)
-})
-
-test('Zeile: ohne Anschreiben nichts angekündigt, mit „keine Anpassung“ nur das bisher, mit Vorschlag Änderung und Monat', () => {
-  const none = { beforeMonthlyCents: null, newMonthlyCents: null, changeMonthlyCents: null, fromMonth: null }
-  assert.deepEqual({ ...settledRow(statement(-5000), undefined) }, { ...settledRow(statement(-5000), undefined), adjustment: 'noLetter', ...none, heatingNewCents: null, heatingLabel: null, splitText: null })
-  const keine = settledRow(statement(-5000), letter({ mode: 'none', newCents: null }, { VorauszahlungBisher: euro(4000) }))
-  assert.deepEqual([keine.adjustment, keine.beforeMonthlyCents, keine.newMonthlyCents, keine.changeMonthlyCents], ['none', 4000, null, null])
-  const angekuendigt = settledRow(statement(-5000), letter({ mode: 'suggestion', newCents: 4500, from: '2026-05' }, { VorauszahlungBisher: euro(4000) }))
-  assert.deepEqual([angekuendigt.adjustment, angekuendigt.beforeMonthlyCents, angekuendigt.newMonthlyCents, angekuendigt.changeMonthlyCents, angekuendigt.fromMonth], ['announced', 4000, 4500, 500, '2026-05'])
-  // Eine Senkung ist eine negative Änderung.
-  assert.equal(settledRow(statement(5000), letter({ mode: 'suggestion', newCents: 3500, from: '2026-05' }, { VorauszahlungBisher: euro(4000) })).changeMonthlyCents, -500)
-  // Ohne „bisher“ im Brief gibt es keine Änderung, nur den neuen Betrag.
-  const ohneBisher = settledRow(statement(-5000), letter({ mode: 'suggestion', newCents: 4500, from: '2026-05' }, { VorauszahlungBisher: '' }))
-  assert.deepEqual([ohneBisher.beforeMonthlyCents, ohneBisher.newMonthlyCents, ohneBisher.changeMonthlyCents], [null, 4500, null])
+test('Zeile: ohne Anschreiben nichts angekündigt, mit „keine Anpassung“ nichts, bei beendetem Mietverhältnis mit dem Grund', () => {
+  assert.equal(settledRow(statement(-5000), undefined, ctx()).adjustment, 'noLetter')
+  const keine = settledRow(statement(-5000), letter({ mode: 'none', newCents: null }), ctx())
+  assert.deepEqual([keine.adjustment, keine.newMonthlyCents, keine.beforeMonthlyCents, keine.ended], ['none', null, null, false])
+  assert.equal(settledRow(statement(-5000), letter({ mode: 'none', newCents: null }, {}, true), ctx()).ended, true)
   // Ist der Baustein im Brief abgewählt (leerer Text), kündigt er nichts an, wie auf der Seite Abrechnung.
-  assert.equal(settledRow(statement(-5000), letter({ mode: 'suggestion', newCents: 4500, from: '2026-05' }, {}, { adjustSuggestion: '' })).adjustment, 'none')
+  assert.equal(settledRow(statement(-5000), letter({ mode: 'suggestion', newCents: 4500, from: '2026-05', beforeCents: 4000 }, { adjustSuggestion: '' }), ctx()).adjustment, 'none')
 })
 
-test('Zeile: getrennte Vorauszahlung nennt den Teil der Heizung, so benannt wie die Abrechnung, und den Satz des Briefs', () => {
-  const satz = 'Davon entfallen 125,00 € auf Heizung und Warmwasser (bisher 120,00 €) und 217,00 € auf die übrigen Nebenkosten (bisher 180,00 €).'
-  const r = settledRow(statement(-5000), letter({ mode: 'suggestion', newCents: 34200, from: '2026-05', heatingCents: 12500 }, { VorauszahlungBisher: euro(30000), Aufteilung: satz }))
-  assert.deepEqual([r.heatingNewCents, r.heatingLabel, r.splitText, r.changeMonthlyCents], [12500, 'Heizung', satz, 4200])
-  const mitWasser = settledRow(statement(-5000), letter({ mode: 'suggestion', newCents: 34200, from: '2026-05', heatingCents: 17500, coversWater: true }, { VorauszahlungBisher: euro(30000) }))
-  assert.equal(mitWasser.heatingLabel, 'Heizung, Warmwasser und Wasser/Abwasser')
+test('Zeile: „bisher“ ist die eingefrorene Rate im Monat vor der neuen, die Änderung ihre Differenz; ohne sie keine Änderung', () => {
+  const r = settledRow(statement(-5000), letter({ mode: 'suggestion', newCents: 4500, from: '2026-05', beforeCents: 4000 }), ctx())
+  assert.deepEqual([r.adjustment, r.beforeMonthlyCents, r.newMonthlyCents, r.changeMonthlyCents, r.fromMonth, r.beforeMissing], ['announced', 4000, 4500, 500, '2026-05', false])
+  assert.equal(settledRow(statement(5000), letter({ mode: 'suggestion', newCents: 3500, from: '2026-05', beforeCents: 4000 }), ctx()).changeMonthlyCents, -500)
+  assert.equal(settledRow(statement(-5000), letter({ mode: 'suggestion', newCents: 4000, from: '2027-01', beforeCents: 4000 }), ctx()).changeMonthlyCents, 0)
+  // Ein Abschluss ohne die Angabe: kein „bisher“, keine Änderung, der Vermerk.
+  const alt = settledRow(statement(-5000), letter({ mode: 'suggestion', newCents: 4500, from: '2026-05' }), ctx())
+  assert.deepEqual([alt.beforeMonthlyCents, alt.changeMonthlyCents, alt.beforeMissing, alt.newMonthlyCents], [null, null, true, 4500])
 })
 
-test('Summen: Guthaben und Nachzahlung getrennt, Saldo ist ihre Differenz, Mietverhältnisse ohne Abrechnung zählen nicht (Zufallsbestände)', () => {
+test('Zeile: getrennte Vorauszahlung nennt den Teil der Heizung vorher und neu, so benannt wie die Abrechnung', () => {
+  const r = settledRow(statement(-5000), letter({ mode: 'suggestion', newCents: 34200, from: '2026-05', heatingCents: 12500, beforeCents: 30000, heatingBeforeCents: 12000 }), ctx())
+  assert.deepEqual([r.heatingBeforeCents, r.heatingNewCents, r.heatingLabel], [12000, 12500, 'Heizung'])
+  const wasser = settledRow(statement(-5000), letter({ mode: 'suggestion', newCents: 34200, from: '2026-05', heatingCents: 17500, coversWater: true, beforeCents: 30000 }), ctx())
+  assert.equal(wasser.heatingLabel, 'Heizung, Warmwasser und Wasser/Abwasser')
+})
+
+const flat: Pick<NotSettled, 'costModel' | 'heatingModel'> = { costModel: 'flatRate', heatingModel: 'flatRate' }
+test('Grund ohne Abrechnung als festes Wort: Nutzungswechsel, Pauschale, Inklusivmiete', () => {
+  assert.equal(reasonCodeOf({ ...flat, usageConflict: { prepaymentCents: 0 } }), 'Nutzungswechsel')
+  assert.equal(reasonCodeOf(flat), 'Pauschale')
+  assert.equal(reasonCodeOf({ costModel: 'inclusive', heatingModel: 'flatRate' }), 'Pauschale')
+  assert.equal(reasonCodeOf({ costModel: 'inclusive', heatingModel: 'inclusive' }), 'Inklusivmiete')
+})
+
+test('Heizzeile steht unter der Zeile desselben Mietverhältnisses, ohne Betriebskostenzeile am Ende', () => {
+  const a = settledRow(statement(100, { tenancyId: 'a' }), undefined, ctx())
+  const b = settledRow(statement(200, { tenancyId: 'b' }), undefined, ctx())
+  const ha = settledRow(statement(-50, { tenancyId: 'a' }), undefined, ctx({ kind: 'heating', plantName: 'Gas', periodLabel: '2024/2025', scope: 'heating' }))
+  const hc = settledRow(statement(-60, { tenancyId: 'c' }), undefined, ctx({ kind: 'heating', plantName: 'Gas', periodLabel: '2024/2025', scope: 'heating' }))
+  assert.deepEqual(mergeRows([a, b], [ha, hc]).map((r) => `${r.tenancyId}${r.settled ? r.kind[0] : '-'}`), ['ao', 'ah', 'bo', 'ch'])
+})
+
+test('Summen: Betriebskosten und Heizkosten getrennt und zusammen, Guthaben und Nachzahlung getrennt (Zufallsbestände)', () => {
   let seed = 11
   const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648)
   for (let i = 0; i < 200; i++) {
     const rows: OverviewRow[] = Array.from({ length: next() % 8 }, (_, k) => next() % 5 === 0
-      ? { settled: false, tenancyId: `u${k}`, tenantName: 'x', unitName: 'y', reason: 'Nebenkosten als Pauschale' }
-      : settledRow(statement((next() % 200001) - 100000, { tenancyId: `t${k}`, totalShareCents: next() % 100000, prepaymentCents: next() % 100000 }), undefined))
+      ? { settled: false, tenancyId: `u${k}`, tenantName: 'x', unitName: 'y', reasonCode: 'Pauschale', reason: 'Nebenkosten als Pauschale' }
+      : settledRow(statement((next() % 200001) - 100000, { tenancyId: `t${k}`, totalShareCents: next() % 100000, prepaymentCents: next() % 100000 }), undefined, ctx({ kind: next() % 2 === 0 ? 'operating' : 'heating' })))
     const sums = sumsOf(rows)
-    const settled = rows.flatMap((r) => (r.settled ? [r] : []))
-    assert.equal(sums.count, settled.length)
-    assert.equal(sums.creditCents - sums.backPaymentCents, sums.balanceCents)
-    assert.equal(sums.balanceCents, settled.reduce((s, r) => s + r.balanceCents, 0))
-    assert.equal(sums.costsCents, settled.reduce((s, r) => s + r.costsCents, 0))
-    assert.ok(sums.creditCents >= 0 && sums.backPaymentCents >= 0)
-    const part = overviewPart({ id: 'p', name: 'P' }, null, { kind: 'draft' }, rows)
-    assert.deepEqual(overviewOf('all', 2025, [part, part]).sums.balanceCents, 2 * sums.balanceCents)
+    const done = rows.map((r) => (r.settled ? [r] : [])).flat()
+    assert.equal(sums.total.count, done.length)
+    assert.equal(sums.operating.count + sums.heating.count, sums.total.count)
+    assert.equal(sums.total.balanceCents, done.reduce((s, r) => s + r.balanceCents, 0))
+    assert.equal(sums.operating.balanceCents + sums.heating.balanceCents, sums.total.balanceCents)
+    assert.equal(sums.total.creditCents - sums.total.backPaymentCents, sums.total.balanceCents)
+    const part = overviewPart({ id: 'p', name: 'P' }, null, DRAFT, rows)
+    assert.equal(overviewOf('all', 2025, [part, part]).sums.total.balanceCents, 2 * sums.total.balanceCents)
   }
 })
 
+const period = { key: '2025-01', from: '2025-01-01', to: '2025-12-31', label: '2025' }
 const sample = () => {
-  const st = [statement(-12000), statement(8000, { tenancyId: 't2', tenantName: '=SUMME(A1)', unitName: 'OG; links' })]
-  const rows = overviewRows({
-    statements: st, letters: { t1: letter({ mode: 'custom', newCents: 6500, from: '2026-05' }, { VorauszahlungBisher: euro(4000) }) },
-    notSettled: [{ tenancyId: 't3', tenantName: 'Pauschal Paula', unitName: 'DG', costModel: 'flatRate', heatingModel: 'flatRate' }],
-  })
-  const period = { key: '2025-01', from: '2025-01-01', to: '2025-12-31', label: '2025' }
+  const rows = mergeRows(operatingRows({
+    statements: [statement(-12000), statement(8000, { tenancyId: 't2', tenantName: '=SUMME(A1)', unitName: 'OG; links' })],
+    letters: { t1: letter({ mode: 'custom', newCents: 6500, from: '2026-05', beforeCents: 4000 }) },
+    notSettled: [{ tenancyId: 't3', tenantName: 'Pauschal Paula', unitName: 'DG', ...flat }],
+  }, ctx({ state: { kind: 'sent', closedAt: '2026-02-01T10:00:00.000Z', sentAt: '2026-02-15' }, scope: 'withoutHeating' })), [
+    settledRow(statement(-10450, { tenancyId: 't1', totalShareCents: 90000, prepaymentCents: 79550 }), letter({ mode: 'suggestion', newCents: 9500, from: '2026-05', heatingCents: 9500, beforeCents: 9000, heatingBeforeCents: 9000 }),
+      ctx({ kind: 'heating', plantName: 'Gas', periodLabel: '2024/2025', scope: 'heating', state: DRAFT })),
+  ])
   return overviewOf('property', 2025, [overviewPart({ id: 'p1', name: 'Haus Eins' }, period, { kind: 'sent', closedAt: '2026-02-01T10:00:00.000Z', sentAt: '2026-02-15' }, rows)])
 }
 
-test('Datei: feste Kopfzeile, eine Zeile je Mietverhältnis, Beträge mit Komma, Datum deutsch, Summen nach einer Leerzeile', () => {
+test('Datei: feste Kopfzeile, eine Zeile je Mietverhältnis und Abrechnung, Euro mit Komma, Datum deutsch, ohne Summenzeilen', () => {
   const csv = overviewCsv(sample())
   assert.ok(csv.startsWith('﻿') && csv.endsWith('\r\n'))
   const lines = csv.slice(1).split('\r\n')
   assert.equal(lines[0], OVERVIEW_CSV_HEADER.join(';'))
-  const [nachzahlung, guthaben, ohne] = [lines[1], lines[2], lines[3]]
-  assert.equal(nachzahlung, 'Haus Eins;Erika Mustermann;EG;01.01.2025;31.12.2025;versendet;01.02.2026;15.02.2026;600,00;480,00;0,00;120,00;angekündigt;40,00;65,00;25,00;2026-05;;;')
+  assert.equal(lines.length, 6, 'Kopfzeile, vier Zeilen und das Zeilenende; keine Summe, keine Leerzeile')
+  const cell = (line: string | undefined, name: (typeof OVERVIEW_CSV_HEADER)[number]): string => (line ?? '').split(';')[OVERVIEW_CSV_HEADER.indexOf(name)] ?? ''
+  const [bk, heiz, formel, ohne] = [lines[1], lines[2], lines[3], lines[4]]
+  assert.equal(bk, 'Haus Eins;p1;t1;Erika Mustermann;EG;Betriebskosten;2025;01.01.2025;31.12.2025;versendet;01.02.2026;15.02.2026;600,00;480,00;-120,00;0,00;120,00;angekündigt;ohne Heizung;40,00;65,00;25,00;01.05.2026;;;;')
+  assert.equal(heiz, 'Haus Eins;p1;t1;Erika Mustermann;EG;Heizkosten;2024/2025;01.01.2025;31.12.2025;Entwurf;;;900,00;795,50;-104,50;0,00;104,50;angekündigt;Heizung;90,00;95,00;5,00;01.05.2026;90,00;95,00;Heizung;Heizanlage Gas')
   // Ein Text, den eine Tabellenkalkulation als Formel läse, beginnt mit einem Apostroph; Semikolon im Text wird eingefasst.
-  assert.equal(guthaben, 'Haus Eins;\'=SUMME(A1);"OG; links";01.01.2025;31.12.2025;versendet;01.02.2026;15.02.2026;600,00;680,00;80,00;0,00;kein Anschreiben;;;;;;;')
-  assert.equal(ohne, 'Haus Eins;Pauschal Paula;DG;01.01.2025;31.12.2025;versendet;01.02.2026;15.02.2026;;;;;;;;;;;;ohne Abrechnung: Nebenkosten als Pauschale, Heizung als Pauschale')
-  assert.equal(lines[4], '')
-  assert.equal(lines[5], 'Summe;;;;;;;;1200,00;1160,00;80,00;120,00;;;;;;;;')
-  assert.equal(lines[6], 'Saldo (Guthaben abzüglich Nachzahlung);;;;;;;;;;-40,00;;;;;;;;;')
-  assert.ok(lines.every((l) => l === '' || l.split(';').length === OVERVIEW_CSV_HEADER.length || l.includes('"')))
+  assert.equal(formel, 'Haus Eins;p1;t2;\'=SUMME(A1);"OG; links";Betriebskosten;2025;01.01.2025;31.12.2025;versendet;01.02.2026;15.02.2026;600,00;680,00;80,00;80,00;0,00;kein Anschreiben;ohne Heizung;;;;;;;;')
+  assert.equal(cell(ohne, 'Abrechnung'), 'Pauschale')
+  assert.equal(cell(ohne, 'Hinweis'), 'ohne Abrechnung: Nebenkosten als Pauschale, Heizung als Pauschale')
+  assert.ok(lines.slice(1, 5).every((l) => l.split(';').length === OVERVIEW_CSV_HEADER.length || l.includes('"')))
 })
 
-test('Datei: ein Entwurf nennt „Entwurf“ ohne Daten; ohne Mietverhältnis nur die Kopfzeile', () => {
-  const rows = overviewRows({ statements: [statement(100)], letters: undefined, notSettled: undefined })
-  const o = overviewOf('property', 2025, [overviewPart({ id: 'p1', name: 'Haus' }, { key: '2025-01', from: '2025-01-01', to: '2025-12-31', label: '2025' }, { kind: 'draft' }, rows)])
-  assert.match(overviewCsv(o).split('\r\n')[1] ?? '', /^Haus;Erika Mustermann;EG;01\.01\.2025;31\.12\.2025;Entwurf;;;/)
+test('Datei: die festen Werte der Spalten', () => {
+  assert.deepEqual(CSV_ABRECHNUNG, { operating: 'Betriebskosten', heating: 'Heizkosten' })
+  assert.deepEqual(CSV_STAND, { draft: 'Entwurf', closed: 'abgeschlossen', sent: 'versendet' })
+  assert.deepEqual(CSV_ANPASSUNG, { announced: 'angekündigt', none: 'keine', noLetter: 'kein Anschreiben' })
+  assert.deepEqual(CSV_UMFASST, { all: 'alle Nebenkosten', withoutHeating: 'ohne Heizung', heating: 'Heizung' })
+})
+
+test('Datei: ein Objekt mit Fehler steht als Zeile mit nur dem Objekt und dem Satz; ohne Mietverhältnis nur die Kopfzeile', () => {
+  const o = overviewOf('all', 2025, [overviewPart({ id: 'p2', name: 'Haus Zwei' }, period, DRAFT, [], { problems: ['Abrechnung „Haus Zwei“ (2025): kaputt'] })])
+  const lines = overviewCsv(o).slice(1).split('\r\n')
+  assert.equal(lines[1], `Haus Zwei;p2${";".repeat(OVERVIEW_CSV_HEADER.length - 2)}Abrechnung „Haus Zwei“ (2025): kaputt`)
+  assert.equal(lines[1]?.split(';').length, OVERVIEW_CSV_HEADER.length)
   assert.equal(overviewCsv(overviewOf('all', 2025, [])), `﻿${OVERVIEW_CSV_HEADER.join(';')}\r\n`)
 })
 
@@ -110,9 +132,30 @@ test('Dateiname: nach dem Muster der Abrechnung, mit Objekt oder „alle Objekte
   assert.equal(overviewFilename(overviewOf('all', 2025, []), ''), 'ergebnis-je-mieter-alle-Objekte-2025.csv')
 })
 
-test('eingefrorener Stand: Mietverhältnisse ohne Abrechnung nur aus lesbaren Einträgen, ein alter Stand kennt sie nicht', () => {
-  assert.deepEqual(notSettledOf({}), [])
-  assert.deepEqual(notSettledOf(null), [])
-  const gut = { tenancyId: 't', tenantName: 'A', unitName: 'B', costModel: 'inclusive', heatingModel: 'inclusive' }
-  assert.deepEqual(notSettledOf({ notSettled: [gut, { tenancyId: 1 }, null, { ...gut, costModel: 'x' }] }), [gut])
+const stand = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  [FROZEN_FORMAT_FIELD]: 1, [FROZEN_VERSION_FIELD]: '0.19.0',
+  statements: [statement(-12000)], letters: { t1: letter({ mode: 'custom', newCents: 6500, from: '2026-05', beforeCents: 4000 }) },
+  notSettled: [{ tenancyId: 't3', tenantName: 'P', unitName: 'DG', ...flat }], suggestionWithoutHeating: true, ...over,
+})
+
+test('Leser des Stands: liest nur, was die Übersicht braucht; ohne Vermieteranteil und Gesamtkosten bleibt er lesbar', () => {
+  const r = frozenOverviewOf(stand())
+  if ('problem' in r) return assert.fail(r.problem)
+  assert.deepEqual([r.statements.length, r.notSettled.length, r.withoutHeating, r.letters.t1?.adjustment.beforeCents], [1, 1, true, 4000])
+  // Ein Stand von vor der Kennung und ohne `suggestionWithoutHeating`: „ohne Heizung“ nur mit getrennt abgerechneter Heizung
+  const { [FROZEN_FORMAT_FIELD]: _format, ...vorDerKennung } = stand({ suggestionWithoutHeating: undefined, separateHeating: [{}] })
+  const alt = frozenOverviewOf(vorDerKennung)
+  assert.equal('problem' in alt ? null : alt.withoutHeating, true)
+  const ohne = frozenOverviewOf(stand({ suggestionWithoutHeating: undefined }))
+  assert.equal('problem' in ohne ? null : ohne.withoutHeating, false)
+})
+
+test('Leser des Stands: ein neueres Format nennt den Satz des Formats, kaputte Mieterabrechnungen einen Satz ohne Rat zum Wiederöffnen', () => {
+  const neu = frozenOverviewOf(stand({ [FROZEN_FORMAT_FIELD]: 99, [FROZEN_VERSION_FIELD]: '9.9.9' }))
+  assert.ok('problem' in neu && /neueren Version von Mietfuchs \(9\.9\.9\)/.test(neu.problem))
+  for (const kaputt of [{ statements: 'x' }, { statements: [{ tenancyId: 'a' }] }]) {
+    const r = frozenOverviewOf(stand(kaputt))
+    assert.ok('problem' in r && !/öffnen/i.test(r.problem), JSON.stringify(r))
+  }
+  assert.ok('problem' in frozenOverviewOf(null))
 })

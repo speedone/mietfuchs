@@ -1,69 +1,262 @@
-// Die Datei zur Übersicht „Ergebnis je Mieter“ (#773): eine Zeile je Mietverhältnis, flach, damit sich in einer
-// Tabellenkalkulation filtern und summieren lässt. Zusammengestellt wird in shared/tenantOverview.ts (dieselben Zahlen wie
-// Seite und Druck); hier nur die Form der Datei. Wie die übrigen CSV-Dateien (taxReceipts.ts): UTF-8 mit Byte-Order-Mark,
-// Semikolon, CRLF, Beträge in Euro mit Komma ohne Tausenderpunkt, Datum `TT.MM.JJJJ`. **Die Kopfzeile fällt unter die
-// Kompatibilitätszusage** (docs/daten-backup.md „Exporte und ihre Form“, export-zusage.test.ts): Spalten kommen nur ans Ende.
-import type { NotSettled } from '../../shared/types.ts'
-import type { OverviewAdjustment, OverviewPart, OverviewState, SettlementOverview } from '../../shared/tenantOverview.ts'
+// Die Übersicht „Ergebnis je Mieter“ (#773): Zeilen, Summen, Datei und der Leser des eingefrorenen Stands. Die Gestalt
+// (Typen) steht in shared/tenantOverview.ts. **Nichts wird neu gerechnet**: Kosten, Vorauszahlungen und Ergebnis stammen
+// aus der Abrechnung (bei einer abgeschlossenen aus dem eingefrorenen Stand, gelesen über `openFrozen`), die neue und die
+// bisherige Vorauszahlung aus dem Anschreiben (`adjustment`, die bisherige friert mit dem Abschluss ein).
+//
+// Die Datei ist ein Exportformat (docs/daten-backup.md „Exporte und ihre Form“): eine Zeile je Mietverhältnis und
+// Abrechnung, flach, ohne Summenzeilen, damit sich filtern und summieren lässt. Wie die übrigen CSV-Dateien (taxReceipts.ts):
+// UTF-8 mit Byte-Order-Mark, Semikolon, CRLF, Beträge in Euro mit Komma ohne Tausenderpunkt, Datum `TT.MM.JJJJ`. **Die
+// Kopfzeile fällt unter die Kompatibilitätszusage** (export-zusage.test.ts): Spalten kommen nur ans Ende.
+import type { LetterBlock, NotSettled, Statement, StatementLetter } from '../../shared/types.ts'
+import {
+  type OverviewAdjustment, type OverviewKind, type OverviewPart, type OverviewPrepaymentScope, type OverviewReasonCode, type OverviewRow,
+  type OverviewSettledRow, type OverviewSplitSums, type OverviewState, type OverviewSums, type SettlementOverview,
+} from '../../shared/tenantOverview.ts'
+import { chooseLetterBlocks, LETTER_BLOCK_IDS } from '../../shared/letter.ts'
+import { notSettledReason } from '../../shared/notSettledReason.ts'
+import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 import { csvField, euro, textField } from './taxReceipts.ts'
 import { exportFilename } from './settlementExport.ts'
+import { NewerFrozenFormat, openFrozen } from './frozenStand.ts'
 
-export const OVERVIEW_CSV_HEADER = [
-  'Objekt', 'Mieter', 'Wohnung', 'Zeitraum von', 'Zeitraum bis', 'Stand', 'abgeschlossen am', 'versendet am',
-  'Kosten (EUR)', 'Vorauszahlungen (EUR)', 'Guthaben (EUR)', 'Nachzahlung (EUR)',
-  'Anpassung', 'Vorauszahlung bisher je Monat (EUR)', 'Vorauszahlung neu je Monat (EUR)', 'Änderung je Monat (EUR)', 'neu ab Monat',
-  'davon Heizung neu je Monat (EUR)', 'Bezeichnung des Heizteils', 'Hinweis',
-] as const
+// ---------- Zeilen ----------
 
-const day = (iso: string): string => iso.split('-').reverse().join('.')
-const STATE: Record<OverviewState['kind'], string> = { draft: 'Entwurf', closed: 'abgeschlossen', sent: 'versendet' }
-const ADJUSTMENT: Record<OverviewAdjustment, string> = { announced: 'angekündigt', none: 'keine', noLetter: 'kein Anschreiben' }
-const money = (cents: number | null): string => (cents === null ? '' : csvField(euro(cents)))
+export type StatementFields = Pick<Statement, 'tenancyId' | 'tenantName' | 'unitName' | 'periodStart' | 'periodEnd' | 'totalShareCents' | 'prepaymentCents' | 'balanceCents'>
+export type LetterFields = Pick<StatementLetter, 'adjustment' | 'texts'> & Partial<Pick<StatementLetter, 'ended'>>
+export type NotSettledFields = Pick<NotSettled, 'tenancyId' | 'tenantName' | 'unitName' | 'costModel' | 'heatingModel' | 'usageConflict'>
 
-function partLines(part: OverviewPart): string[] {
-  const { period, state } = part
-  const closedAt = state.kind === 'draft' ? '' : day(state.closedAt.slice(0, 10))
-  const sentAt = state.kind === 'sent' ? day(state.sentAt) : ''
-  return part.rows.map((r) => {
-    const head = [textField(part.propertyName), textField(r.tenantName), textField(r.unitName)]
-    if (!r.settled) {
-      return [...head, period ? day(period.from) : '', period ? day(period.to) : '', STATE[state.kind], closedAt, sentAt, '', '', '', '', '', '', '', '', '', '', '', textField(`ohne Abrechnung: ${r.reason}`)].join(';')
-    }
-    return [
-      ...head, day(r.periodFrom), day(r.periodTo), STATE[state.kind], closedAt, sentAt,
-      money(r.costsCents), money(r.prepaymentCents), money(Math.max(r.balanceCents, 0)), money(Math.max(-r.balanceCents, 0)),
-      ADJUSTMENT[r.adjustment], money(r.beforeMonthlyCents), money(r.newMonthlyCents), money(r.changeMonthlyCents), r.fromMonth ?? '',
-      money(r.heatingNewCents), textField(r.heatingLabel ?? ''), '',
-    ].join(';')
-  })
+// Was jede Zeile einer Abrechnung gemeinsam hat.
+export type RowContext = { kind: OverviewKind; plantName: string | null; periodLabel: string; state: OverviewState; scope: OverviewPrepaymentScope }
+
+// Kündigt der Brief eine neue Vorauszahlung an? Wie die Seite Abrechnung (`announcedAdjustment`): nur, wenn der Baustein
+// gedruckt wird.
+const announces = (letter: LetterFields, balanceCents: number): boolean =>
+  letter.adjustment.newCents !== null && chooseLetterBlocks(letter, balanceCents, 0).some((b) => b === 'adjustSuggestion' || b === 'adjustCustom')
+
+export function settledRow(st: StatementFields, letter: LetterFields | undefined, ctx: RowContext): OverviewSettledRow {
+  const base = {
+    settled: true as const, kind: ctx.kind, tenancyId: st.tenancyId, tenantName: st.tenantName, unitName: st.unitName, plantName: ctx.plantName,
+    periodLabel: ctx.periodLabel, periodFrom: st.periodStart, periodTo: st.periodEnd, state: ctx.state,
+    costsCents: st.totalShareCents, prepaymentCents: st.prepaymentCents, balanceCents: st.balanceCents, prepaymentScope: ctx.scope,
+  }
+  const none = { beforeMonthlyCents: null, beforeMissing: false, newMonthlyCents: null, changeMonthlyCents: null, fromMonth: null, heatingBeforeCents: null, heatingNewCents: null, heatingLabel: null }
+  if (!letter) return { ...base, adjustment: 'noLetter', ended: false, ...none }
+  const ended = letter.ended === true
+  if (!announces(letter, st.balanceCents)) return { ...base, adjustment: 'none', ended, ...none }
+  const cents = letter.adjustment.newCents ?? 0
+  // Die bisherige Rate steht im Brief als Zahl, seit sie mit dem Abschluss einfriert; ein früherer Abschluss hat sie nicht
+  // (dann keine Änderung, statt sie aus dem Text des Briefs zu raten: Der Text nennt die Rate am Ende des Zeitraums).
+  const before = typeof letter.adjustment.beforeCents === 'number' ? letter.adjustment.beforeCents : null
+  const heating = letter.adjustment.heatingCents ?? null
+  const heatingBefore = typeof letter.adjustment.heatingBeforeCents === 'number' ? letter.adjustment.heatingBeforeCents : null
+  return {
+    ...base, adjustment: 'announced', ended, beforeMonthlyCents: before, beforeMissing: before === null, newMonthlyCents: cents,
+    changeMonthlyCents: before === null ? null : cents - before, fromMonth: letter.adjustment.from ?? null,
+    heatingBeforeCents: heating === null ? null : heatingBefore, heatingNewCents: heating,
+    heatingLabel: heating === null ? null : secondPrepaymentLabel(letter.adjustment.coversWater, 'short'),
+  }
 }
 
-// Am Ende nach einer Leerzeile, damit die Kopfzeile Zeile 1 und der Block darüber eine reine Tabelle bleibt (wie die
-// Hinweise der Abrechnung): die Summe der Zeilen und der Saldo (Guthaben abzüglich Nachzahlung).
-export function overviewCsv(overview: SettlementOverview): string {
-  const width = OVERVIEW_CSV_HEADER.length
-  const lines = overview.parts.flatMap(partLines)
-  const row = (label: string, cells: Record<number, string>): string => Array.from({ length: width }, (_, i) => (i === 0 ? label : cells[i] ?? '')).join(';')
-  const s = overview.sums
-  const out = [OVERVIEW_CSV_HEADER.join(';'), ...lines]
-  if (s.count > 0) {
-    out.push('', row('Summe', { 8: money(s.costsCents), 9: money(s.prepaymentCents), 10: money(s.creditCents), 11: money(s.backPaymentCents) }), row('Saldo (Guthaben abzüglich Nachzahlung)', { 10: money(s.balanceCents) }))
+// Der Grund als festes Wort: Nutzungswechsel; sonst Pauschale, wenn eine der beiden Arten pauschal ist, sonst Inklusivmiete.
+export function reasonCodeOf(n: Pick<NotSettled, 'costModel' | 'heatingModel' | 'usageConflict'>): OverviewReasonCode {
+  if (n.usageConflict) return 'Nutzungswechsel'
+  return n.costModel === 'flatRate' || n.heatingModel === 'flatRate' ? 'Pauschale' : 'Inklusivmiete'
+}
+
+// Die Zeilen der Betriebskostenabrechnung: erst die Abrechnungen in ihrer Reihenfolge, dann die Mietverhältnisse ohne.
+export function operatingRows(
+  s: { statements: readonly StatementFields[]; letters?: Record<string, LetterFields> | undefined; notSettled?: readonly NotSettledFields[] | undefined },
+  ctx: RowContext,
+): OverviewRow[] {
+  return [
+    ...s.statements.map((st) => settledRow(st, s.letters?.[st.tenancyId], ctx)),
+    ...(s.notSettled ?? []).map((n): OverviewRow => ({ settled: false, tenancyId: n.tenancyId, tenantName: n.tenantName, unitName: n.unitName, reasonCode: reasonCodeOf(n), reason: notSettledReason(n) })),
+  ]
+}
+
+export function heatingRows(s: { statements: readonly StatementFields[]; letters?: Record<string, LetterFields> | undefined }, ctx: RowContext): OverviewSettledRow[] {
+  return s.statements.map((st) => settledRow(st, s.letters?.[st.tenancyId], ctx))
+}
+
+// Die Zeilen der Heizkostenabrechnungen stehen unter der Zeile der Betriebskostenabrechnung desselben Mietverhältnisses,
+// ohne diese am Ende.
+export function mergeRows(operating: readonly OverviewRow[], heating: readonly OverviewSettledRow[]): OverviewRow[] {
+  const out = [...operating]
+  for (const h of heating) {
+    let at = -1
+    out.forEach((r, i) => { if (r.tenancyId === h.tenancyId) at = i })
+    if (at < 0) out.push(h)
+    else out.splice(at + 1, 0, h)
   }
-  return `﻿${out.join('\r\n')}\r\n`
+  return out
+}
+
+// ---------- Summen ----------
+
+export const emptySums = (): OverviewSums => ({ count: 0, costsCents: 0, prepaymentCents: 0, creditCents: 0, backPaymentCents: 0, balanceCents: 0 })
+
+export function addSums(a: OverviewSums, b: OverviewSums): OverviewSums {
+  return {
+    count: a.count + b.count, costsCents: a.costsCents + b.costsCents, prepaymentCents: a.prepaymentCents + b.prepaymentCents,
+    creditCents: a.creditCents + b.creditCents, backPaymentCents: a.backPaymentCents + b.backPaymentCents, balanceCents: a.balanceCents + b.balanceCents,
+  }
+}
+
+// Nur Zeilen mit Abrechnung zählen; Betriebskosten und Heizkosten getrennt, dazu zusammen.
+export function sumsOf(rows: readonly OverviewRow[]): OverviewSplitSums {
+  const sums: OverviewSplitSums = { operating: emptySums(), heating: emptySums(), total: emptySums() }
+  for (const r of rows) {
+    if (!r.settled) continue
+    const one: OverviewSums = { count: 1, costsCents: r.costsCents, prepaymentCents: r.prepaymentCents, creditCents: Math.max(r.balanceCents, 0), backPaymentCents: Math.max(-r.balanceCents, 0), balanceCents: r.balanceCents }
+    sums[r.kind] = addSums(sums[r.kind], one)
+    sums.total = addSums(sums.total, one)
+  }
+  return sums
+}
+
+export const addSplit = (a: OverviewSplitSums, b: OverviewSplitSums): OverviewSplitSums => ({ operating: addSums(a.operating, b.operating), heating: addSums(a.heating, b.heating), total: addSums(a.total, b.total) })
+
+export function overviewPart(
+  property: { id: string; name: string }, period: OverviewPart['period'], state: OverviewState, rows: OverviewRow[], extra: { problems?: string[]; deviation?: string | null } = {},
+): OverviewPart {
+  return { propertyId: property.id, propertyName: property.name, period, state, rows, sums: sumsOf(rows), problems: extra.problems ?? [], deviation: extra.deviation ?? null }
+}
+
+export function overviewOf(scope: SettlementOverview['scope'], year: number, parts: OverviewPart[]): SettlementOverview {
+  return { scope, year, parts, sums: parts.reduce((sum, p) => addSplit(sum, p.sums), { operating: emptySums(), heating: emptySums(), total: emptySums() }) }
+}
+
+// ---------- Leser des eingefrorenen Stands ----------
+
+export type FrozenOverview = { statements: StatementFields[]; letters: Record<string, LetterFields>; notSettled: NotSettled[]; withoutHeating: boolean }
+
+const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+const text = (v: unknown): v is string => typeof v === 'string'
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+
+function statementOf(v: unknown): StatementFields | null {
+  if (!isRecord(v)) return null
+  const { tenancyId, tenantName, unitName, periodStart, periodEnd, totalShareCents, prepaymentCents, balanceCents } = v
+  if (!text(tenancyId) || !text(tenantName) || !text(unitName) || !text(periodStart) || !text(periodEnd) || !num(totalShareCents) || !num(prepaymentCents) || !num(balanceCents)) return null
+  return { tenancyId, tenantName, unitName, periodStart, periodEnd, totalShareCents, prepaymentCents, balanceCents }
+}
+
+// Das Anschreiben nur, soweit die Übersicht es braucht: die Anpassung und ob ihr Baustein im Brief steht. Fehlt es oder ist
+// es nicht lesbar, gilt „kein Anschreiben“.
+function letterOf(v: unknown): LetterFields | null {
+  if (!isRecord(v) || !isRecord(v.adjustment) || !isRecord(v.texts)) return null
+  const a = v.adjustment
+  const written = v.texts
+  const newCents = a.newCents
+  if (newCents !== null && !num(newCents)) return null
+  const mode = a.mode === 'custom' || a.mode === 'suggestion' || a.mode === 'none' ? a.mode : null
+  if (mode === null) return null
+  const texts = Object.fromEntries(LETTER_BLOCK_IDS.map((b) => [b, b === 'adjustSuggestion' || b === 'adjustCustom' ? (text(written[b]) ? String(written[b]) : '') : ''])) as Record<LetterBlock, string>
+  return {
+    texts, ...(v.ended === true ? { ended: true as const } : {}),
+    adjustment: {
+      mode, newCents, from: text(a.from) ? a.from : null,
+      ...(num(a.heatingCents) ? { heatingCents: a.heatingCents } : {}), ...(a.coversWater === true ? { coversWater: true } : {}),
+      ...(num(a.beforeCents) ? { beforeCents: a.beforeCents } : {}), ...(num(a.heatingBeforeCents) ? { heatingBeforeCents: a.heatingBeforeCents } : {}),
+    },
+  }
+}
+
+function notSettledOf(v: unknown): NotSettled | null {
+  if (!isRecord(v) || !text(v.tenancyId) || !text(v.tenantName) || !text(v.unitName)) return null
+  const models = ['settlement', 'flatRate', 'inclusive']
+  if (!models.includes(String(v.costModel)) || !models.includes(String(v.heatingModel))) return null
+  const conflict = isRecord(v.usageConflict) && num(v.usageConflict.prepaymentCents) ? { usageConflict: { prepaymentCents: v.usageConflict.prepaymentCents } } : {}
+  return { tenancyId: v.tenancyId, tenantName: v.tenantName, unitName: v.unitName, costModel: v.costModel as NotSettled['costModel'], heatingModel: v.heatingModel as NotSettled['heatingModel'], ...conflict }
+}
+
+// Liest, was die Übersicht braucht, und nur das (nicht `landlord`, nicht `totalCostsCents`: Die Übersicht kommt auch mit
+// einem Stand aus, dem das fehlt). Ein Stand in neuerem Format oder ohne lesbare Mieterabrechnungen ist ein Satz, kein Fehler.
+export function frozenOverviewOf(raw: unknown): FrozenOverview | { problem: string } {
+  let stand: object | null
+  try {
+    stand = openFrozen(raw)
+  } catch (err) {
+    if (err instanceof NewerFrozenFormat) return { problem: err.message }
+    throw err
+  }
+  if (stand === null) return { problem: 'Der gespeicherte Stand ist leer.' }
+  const list: unknown = Reflect.get(stand, 'statements')
+  if (!Array.isArray(list)) return { problem: 'Im gespeicherten Stand fehlen die Mieterabrechnungen.' }
+  const statements = list.map(statementOf)
+  if (statements.some((s) => s === null)) return { problem: 'Im gespeicherten Stand sind Mieterabrechnungen unvollständig (Zeitraum, Kosten oder Vorauszahlungen fehlen).' }
+  const lettersRaw: unknown = Reflect.get(stand, 'letters')
+  const letters: Record<string, LetterFields> = {}
+  if (isRecord(lettersRaw)) for (const [id, l] of Object.entries(lettersRaw)) { const one = letterOf(l); if (one) letters[id] = one }
+  const notSettledRaw: unknown = Reflect.get(stand, 'notSettled')
+  const separate: unknown = Reflect.get(stand, 'separateHeating')
+  const without: unknown = Reflect.get(stand, 'suggestionWithoutHeating')
+  return {
+    statements: statements.flatMap((s) => (s === null ? [] : [s])), letters,
+    notSettled: Array.isArray(notSettledRaw) ? notSettledRaw.flatMap((n) => { const one = notSettledOf(n); return one ? [one] : [] }) : [],
+    withoutHeating: typeof without === 'boolean' ? without : Array.isArray(separate) && separate.length > 0,
+  }
+}
+
+// ---------- Datei ----------
+
+export const OVERVIEW_CSV_HEADER = [
+  'Objekt', 'Objekt-Kennung', 'Mietverhältnis-Kennung', 'Mieter', 'Wohnung', 'Abrechnung', 'Abrechnungszeitraum', 'Zeitraum von', 'Zeitraum bis', 'Stand', 'abgeschlossen am', 'versendet am',
+  'Kosten (EUR)', 'Vorauszahlungen (EUR)', 'Ergebnis (EUR)', 'Guthaben (EUR)', 'Nachzahlung (EUR)',
+  'Anpassung', 'Vorauszahlung umfasst', 'Vorauszahlung bisher je Monat (EUR)', 'Vorauszahlung neu je Monat (EUR)', 'Änderung je Monat (EUR)', 'neu ab',
+  'davon Heizung bisher je Monat (EUR)', 'davon Heizung neu je Monat (EUR)', 'Bezeichnung des Heizteils', 'Hinweis',
+] as const
+
+// Die festen Werte der Spalten (docs/daten-backup.md, export-zusage.test.ts): Sie ändern sich in 1.x nicht.
+export const CSV_ABRECHNUNG: Record<OverviewKind, string> = { operating: 'Betriebskosten', heating: 'Heizkosten' }
+export const CSV_STAND: Record<OverviewState['kind'], string> = { draft: 'Entwurf', closed: 'abgeschlossen', sent: 'versendet' }
+export const CSV_ANPASSUNG: Record<OverviewAdjustment, string> = { announced: 'angekündigt', none: 'keine', noLetter: 'kein Anschreiben' }
+export const CSV_UMFASST: Record<OverviewPrepaymentScope, string> = { all: 'alle Nebenkosten', withoutHeating: 'ohne Heizung', heating: 'Heizung' }
+
+const day = (iso: string): string => iso.split('-').reverse().join('.')
+const money = (cents: number | null): string => (cents === null ? '' : csvField(euro(cents)))
+
+function stateCells(state: OverviewState): [string, string, string] {
+  return [CSV_STAND[state.kind], state.kind === 'draft' ? '' : day(state.closedAt.slice(0, 10)), state.kind === 'sent' ? day(state.sentAt) : '']
+}
+
+// Der Hinweis ist freier Text ohne Zusage zum Wortlaut.
+function noteOf(r: OverviewSettledRow): string {
+  const notes: string[] = []
+  if (r.plantName !== null) notes.push(`Heizanlage ${r.plantName}`)
+  if (r.adjustment === 'none' && r.ended) notes.push('Mieter ausgezogen, keine Anpassung angekündigt')
+  if (r.beforeMissing) notes.push('bisherige Vorauszahlung im Abschluss nicht festgehalten')
+  return notes.join('; ')
+}
+
+function partLines(part: OverviewPart): string[] {
+  const { period } = part
+  const who = [textField(part.propertyName), textField(part.propertyId)]
+  const rows = part.rows.map((r) => {
+    const head = [...who, textField(r.tenancyId), textField(r.tenantName), textField(r.unitName)]
+    if (!r.settled) {
+      // Das Wort der Spalte `Abrechnung` ist der Grund; Zeitraum und Stand sind die der Betriebskostenabrechnung des Objekts.
+      return [...head, r.reasonCode, period ? textField(period.label) : '', period ? day(period.from) : '', period ? day(period.to) : '', ...stateCells(part.state), ...Array<string>(14).fill(''), textField(`ohne Abrechnung: ${r.reason}`)].join(';')
+    }
+    return [
+      ...head, CSV_ABRECHNUNG[r.kind], textField(r.periodLabel), day(r.periodFrom), day(r.periodTo), ...stateCells(r.state),
+      money(r.costsCents), money(r.prepaymentCents), money(r.balanceCents), money(Math.max(r.balanceCents, 0)), money(Math.max(-r.balanceCents, 0)),
+      CSV_ANPASSUNG[r.adjustment], CSV_UMFASST[r.prepaymentScope], money(r.beforeMonthlyCents), money(r.newMonthlyCents), money(r.changeMonthlyCents),
+      r.fromMonth === null ? '' : `01.${r.fromMonth.slice(5, 7)}.${r.fromMonth.slice(0, 4)}`,
+      money(r.heatingBeforeCents), money(r.heatingNewCents), textField(r.heatingLabel ?? ''), textField(noteOf(r)),
+    ].join(';')
+  })
+  // Was an einem Objekt nicht zu lesen war, steht als Zeile mit nur dem Objekt und dem Satz im Hinweis.
+  const problems = part.problems.map((p) => [...who, ...Array<string>(OVERVIEW_CSV_HEADER.length - 3).fill(''), textField(p)].join(';'))
+  return [...rows, ...problems]
+}
+
+export function overviewCsv(overview: SettlementOverview): string {
+  return `﻿${[OVERVIEW_CSV_HEADER.join(';'), ...overview.parts.flatMap(partLines)].join('\r\n')}\r\n`
 }
 
 // `ergebnis-je-mieter-<Objekt oder alle-Objekte>-<Zeitraum oder Jahr>.csv`, die Teile wie `exportFilename`.
 export function overviewFilename(overview: SettlementOverview, propertyName: string): string {
   const label = overview.scope === 'all' ? String(overview.year) : overview.parts[0]?.period?.label ?? String(overview.year)
   return exportFilename(overview.scope === 'all' ? 'alle Objekte' : propertyName, label, 'csv').replace(/^abrechnung-/, 'ergebnis-je-mieter-')
-}
-
-// Der eingefrorene Stand ist `unknown` (eine frühere Version hat ihn geschrieben): nur die Mietverhältnisse ohne
-// Abrechnung, die ihre Felder tragen; ein Stand vor #93 kennt sie nicht.
-export function notSettledOf(stand: unknown): NotSettled[] {
-  const list: unknown = stand !== null && typeof stand === 'object' ? Reflect.get(stand, 'notSettled') : undefined
-  if (!Array.isArray(list)) return []
-  return list.filter((n): n is NotSettled => n !== null && typeof n === 'object'
-    && typeof Reflect.get(n, 'tenancyId') === 'string' && typeof Reflect.get(n, 'tenantName') === 'string' && typeof Reflect.get(n, 'unitName') === 'string'
-    && ['settlement', 'flatRate', 'inclusive'].includes(Reflect.get(n, 'costModel')) && ['settlement', 'flatRate', 'inclusive'].includes(Reflect.get(n, 'heatingModel')))
 }

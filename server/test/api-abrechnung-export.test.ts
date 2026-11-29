@@ -3,11 +3,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { CostItem, Property, Settlement, Tenancy, Unit } from '../../shared/types.ts'
 import type { SettlementExport } from '../src/settlementExport.ts'
-import type { SettlementOverview } from '../../shared/tenantOverview.ts'
+import type { OverviewRow, OverviewSettledRow, SettlementOverview } from '../../shared/tenantOverview.ts'
 import { eq } from 'drizzle-orm'
 import { closedSettlements, properties as propertiesTable } from '../src/db/schema.ts'
-import { inDatabase, startServer, type Server } from '../testing/api.ts'
+import { inDatabase, restore, startServer, startServerIn, type Server } from '../testing/api.ts'
 import { OVERVIEW_CSV_HEADER } from '../src/tenantOverview.ts'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 test('Export: JSON und CSV mit den Zahlen der Abrechnung, eingefroren nach dem Abschluss', async () => {
   const s = await startServer()
@@ -126,11 +130,11 @@ test('Übersicht je Mieter, ein Objekt: Zahlen der Seite Abrechnung, Guthaben un
     // Jede Zeile hat die Zahlen der Abrechnung der Seite, gleiche Reihenfolge.
     const settled = part.rows.flatMap((r) => (r.settled ? [r] : []))
     assert.deepEqual(settled.map((r) => [r.tenancyId, r.costsCents, r.prepaymentCents, r.balanceCents]), page.statements.map((st) => [st.tenancyId, st.totalShareCents, st.prepaymentCents, st.balanceCents]))
-    assert.equal(part.sums.balanceCents, page.statements.reduce((sum, st) => sum + st.balanceCents, 0))
-    assert.equal(part.sums.creditCents, page.statements.reduce((sum, st) => sum + Math.max(st.balanceCents, 0), 0))
-    assert.equal(part.sums.backPaymentCents, page.statements.reduce((sum, st) => sum + Math.max(-st.balanceCents, 0), 0))
-    assert.ok(part.sums.creditCents > 0 && part.sums.backPaymentCents > 0, 'beide Richtungen kommen vor')
-    assert.equal(part.sums.creditCents - part.sums.backPaymentCents, part.sums.balanceCents)
+    assert.equal(part.sums.total.balanceCents, page.statements.reduce((sum, st) => sum + st.balanceCents, 0))
+    assert.equal(part.sums.total.creditCents, page.statements.reduce((sum, st) => sum + Math.max(st.balanceCents, 0), 0))
+    assert.equal(part.sums.total.backPaymentCents, page.statements.reduce((sum, st) => sum + Math.max(-st.balanceCents, 0), 0))
+    assert.ok(part.sums.total.creditCents > 0 && part.sums.total.backPaymentCents > 0, 'beide Richtungen kommen vor')
+    assert.equal(part.sums.total.creditCents - part.sums.total.backPaymentCents, part.sums.total.balanceCents)
     // Der Brief nennt 65 € statt bisher 40 €.
     const row = settled.find((r) => r.tenancyId === nachzahler.id) ?? assert.fail('Zeile fehlt')
     assert.equal(row.adjustment, 'announced')
@@ -140,7 +144,7 @@ test('Übersicht je Mieter, ein Objekt: Zahlen der Seite Abrechnung, Guthaben un
     const unsettled = part.rows.find((r) => !r.settled) ?? assert.fail('keine Zeile ohne Abrechnung')
     assert.equal(unsettled.tenantName, 'Pauschal Paula')
     assert.equal(unsettled.settled ? '' : unsettled.reason, 'Nebenkosten als Pauschale, Heizung als Pauschale')
-    assert.equal(part.sums.count, 2)
+    assert.equal(part.sums.total.count, 2)
     assert.deepEqual(o.sums, part.sums)
 
     // Abgeschlossen und versendet: der eingefrorene Stand, auch wenn sich die Kosten danach ändern.
@@ -151,7 +155,8 @@ test('Übersicht je Mieter, ein Objekt: Zahlen der Seite Abrechnung, Guthaben un
     await s.api(`/api/costItems/${item.id}`, { method: 'PUT', body: JSON.stringify({ amountCents: 300000 }) })
     const frozen = await overviewOf(s, 'scope=property&period=2025')
     assert.deepEqual(frozen.parts[0]?.state.kind === 'sent' ? frozen.parts[0].state.sentAt : null, '2026-03-01')
-    assert.deepEqual(frozen.parts[0]?.rows, part.rows.map((r) => r), 'die Zeilen des Abschlusses sind die des Entwurfs')
+    const withoutState = (rows: readonly OverviewRow[] | undefined) => rows?.map((r) => (r.settled ? { ...r, state: null } : r))
+    assert.deepEqual(withoutState(frozen.parts[0]?.rows), withoutState(part.rows), 'die Zeilen des Abschlusses sind die des Entwurfs')
     assert.equal(frozen.parts[0]?.rows.find((r) => r.settled && r.tenancyId === nachzahler.id)?.settled && (frozen.parts[0]?.rows.find((r) => r.settled && r.tenancyId === nachzahler.id) as { newMonthlyCents: number }).newMonthlyCents, 6500)
     // Fehler: kein Umfang, kein Jahr, kein Zeitraum
     assert.equal((await fetch(`${s.base}/api/settlement-overview`)).status, 400)
@@ -188,11 +193,11 @@ test('Übersicht je Mieter, alle Objekte: je Objekt der Zeitraum des Jahres, abg
     // Jeder Teil hat die Summen der Seite Abrechnung seines Objekts.
     for (const [part, period] of [[o.parts[0], '2025'], [o.parts[1], '2025-05']] as const) {
       const page = await s.api<Settlement>(`/api/settlement/${period}?property=${part?.propertyId}`)
-      assert.equal(part?.sums.balanceCents, page.statements.reduce((sum, st) => sum + st.balanceCents, 0), `${part?.propertyId}: Saldo`)
-      assert.equal(part?.sums.costsCents, page.statements.reduce((sum, st) => sum + st.totalShareCents, 0), `${part?.propertyId}: Kosten`)
+      assert.equal(part?.sums.total.balanceCents, page.statements.reduce((sum, st) => sum + st.balanceCents, 0), `${part?.propertyId}: Saldo`)
+      assert.equal(part?.sums.total.costsCents, page.statements.reduce((sum, st) => sum + st.totalShareCents, 0), `${part?.propertyId}: Kosten`)
     }
-    assert.equal(o.sums.balanceCents, o.parts.reduce((sum, p) => sum + p.sums.balanceCents, 0))
-    assert.equal(o.sums.count, 3)
+    assert.equal(o.sums.total.balanceCents, o.parts.reduce((sum, p) => sum + p.sums.total.balanceCents, 0))
+    assert.equal(o.sums.total.count, 3)
     // Ein Jahr, in dem im Objekt mit Mai-Beginn noch nichts liegt, ist kein Fehler.
     assert.equal((await overviewOf(s, 'scope=all&year=2030')).parts.length, 3)
     // Ein Objekt der Anfrage muss genannt sein, wenn es mehrere gibt (wie die übrigen Routen).
@@ -207,13 +212,12 @@ test('Übersicht je Mieter, alle Objekte: je Objekt der Zeitraum des Jahres, abg
     assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf])
     const lines = bytes.toString('utf8').slice(1).split('\r\n')
     assert.equal(lines[0], OVERVIEW_CSV_HEADER.join(';'))
-    const blank = lines.indexOf('')
-    assert.equal(blank - 1, 4, 'vier Mietverhältnisse in der Tabelle: drei im Haus, eines im Maihaus')
-    assert.ok(lines.slice(1, blank).every((l) => l.split(';').length === OVERVIEW_CSV_HEADER.length), 'jede Zeile hat alle Spalten')
-    assert.match(lines[blank + 1] ?? '', /^Summe;/)
-    assert.match(lines[blank + 2] ?? '', /^Saldo \(Guthaben abzüglich Nachzahlung\);/)
-    assert.ok(lines.slice(1, blank).some((l) => l.includes('ohne Abrechnung: Nebenkosten als Pauschale')))
-    assert.ok(lines.slice(1, blank).some((l) => l.startsWith('Haus Mai mit einem sehr langen Namen;Mieterin im Maihaus;EG;01.05.2025;30.04.2026;Entwurf;')))
+    assert.equal(lines.at(-1), '', 'CRLF am Ende')
+    const table = lines.slice(1, -1)
+    assert.equal(table.length, 4, 'vier Mietverhältnisse: drei im Haus, eines im Maihaus; keine Summenzeile, keine Leerzeile')
+    assert.ok(table.every((l) => l.split(';').length === OVERVIEW_CSV_HEADER.length), 'jede Zeile hat alle Spalten')
+    assert.ok(table.some((l) => l.includes(';Pauschale;') && l.includes('ohne Abrechnung: Nebenkosten als Pauschale')))
+    assert.ok(table.some((l) => l.startsWith(`Haus Mai mit einem sehr langen Namen;${mai.id};`) && l.includes(';Mieterin im Maihaus;EG;Betriebskosten;2025/2026;01.05.2025;30.04.2026;Entwurf;')))
   } finally {
     s.stop()
   }
@@ -235,11 +239,136 @@ test('Übersicht je Mieter: bei getrennter Heizvorauszahlung beide Teile wie im 
     assert.ok(row.heatingNewCents !== null, 'getrennte Vorauszahlung: der Teil der Heizung steht dabei')
     assert.equal(row.heatingLabel, 'Heizung')
     assert.equal(row.beforeMonthlyCents, 30000)
-    assert.match(row.splitText ?? '', /^Davon entfallen .* auf Heizung und Warmwasser \(bisher 120,00.€\) und .* auf die übrigen Nebenkosten \(bisher 180,00.€\)\.$/)
+    assert.equal(row.heatingBeforeCents, 12000)
     const csv = await (await fetch(`${s.base}/api/settlement-overview?scope=property&period=2025&format=csv`)).text()
     const cells = csv.split('\r\n')[1]?.split(';') ?? []
     assert.equal(cells[OVERVIEW_CSV_HEADER.indexOf('davon Heizung neu je Monat (EUR)')], (row.heatingNewCents / 100).toFixed(2).replace('.', ','))
+    assert.equal(cells[OVERVIEW_CSV_HEADER.indexOf('davon Heizung bisher je Monat (EUR)')], '120,00')
     assert.equal(cells[OVERVIEW_CSV_HEADER.indexOf('Bezeichnung des Heizteils')], 'Heizung')
+  } finally {
+    s.stop()
+  }
+})
+
+// Eine Stufe der Staffel nach dem Zeitraum gilt schon: Wer seit 01/2026 150 € zahlt, bekommt „bisher 150 €“ und keine
+// Änderung, wenn der Brief ab 01/2027 150 € nennt (Durchsicht von #773, A1). „Bisher“ ist die Rate im Monat vor dem Beginn
+// der neuen Vorauszahlung, nicht die am Ende des Zeitraums.
+test('Übersicht je Mieter: „bisher“ ist die Rate im Monat vor der neuen, offen und nach dem Abschluss; ein früherer Abschluss ohne die Angabe nennt keins', async () => {
+  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: '2026-03-10' })
+  try {
+    const unit = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 60, participates: true })
+    const t = await post<Tenancy>(s, '/api/tenancies', { unitId: unit.id, tenantName: 'Erika Mustermann', persons: 1, start: '2024-01-01', end: null, prepayments: [{ from: '2024-01', monthlyCents: 10000 }, { from: '2026-01', monthlyCents: 15000 }] })
+    await post(s, '/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 180000, key: 'area' })
+    assert.equal((await fetch(`${s.base}/api/settlement/2025/letters/${t.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ adjustment: { mode: 'custom', cents: 16000, from: '2027-01' } }) })).status, 200)
+    const rowOf = async (): Promise<OverviewSettledRow> => {
+      const r = (await overviewOf(s, 'scope=property&period=2025')).parts[0]?.rows[0]
+      return r?.settled ? r : assert.fail('keine Abrechnung')
+    }
+    const open = await rowOf()
+    assert.deepEqual([open.beforeMonthlyCents, open.newMonthlyCents, open.changeMonthlyCents, open.fromMonth], [15000, 16000, 1000, '2027-01'])
+    await closeIt(s, '/api/settlement/2025/close')
+    const closed = await rowOf()
+    assert.deepEqual([closed.beforeMonthlyCents, closed.newMonthlyCents, closed.changeMonthlyCents], [15000, 16000, 1000])
+    // Ändert sich die Staffel danach, bleibt der Abschluss, wie er war.
+    await s.api(`/api/tenancies/${t.id}`, { method: 'PUT', body: JSON.stringify({ prepayments: [{ from: '2024-01', monthlyCents: 10000 }, { from: '2026-01', monthlyCents: 15000 }, { from: '2026-09', monthlyCents: 17000 }] }) })
+    assert.equal((await rowOf()).beforeMonthlyCents, 15000)
+    // Ein Abschluss ohne die Angabe (vor #773): kein „bisher“, keine Änderung, dafür der Vermerk.
+    await inDatabase(s, async (db) => {
+      const [row] = await db.select().from(closedSettlements)
+      if (!row) return assert.fail('kein Abschluss')
+      const stand = JSON.parse(JSON.stringify(row.settlement)) as { letters: Record<string, { adjustment: Record<string, unknown> }> }
+      for (const l of Object.values(stand.letters)) { delete l.adjustment.beforeCents; delete l.adjustment.heatingBeforeCents }
+      await db.update(closedSettlements).set({ settlement: stand }).where(eq(closedSettlements.id, row.id))
+    })
+    const old = await rowOf()
+    assert.deepEqual([old.adjustment, old.beforeMonthlyCents, old.beforeMissing, old.newMonthlyCents, old.changeMonthlyCents], ['announced', null, true, 16000, null])
+    assert.match(await (await fetch(`${s.base}/api/settlement-overview?scope=property&period=2025&format=csv`)).text(), /bisherige Vorauszahlung im Abschluss nicht festgehalten/)
+  } finally {
+    s.stop()
+  }
+})
+
+test('Übersicht je Mieter: ein unlesbarer oder neuerer Abschluss eines Objekts ist ein Satz in seinem Teil, die übrigen Objekte erscheinen', async () => {
+  const s = await startServer()
+  try {
+    const [haus] = await s.api<Property[]>('/api/properties')
+    if (!haus) assert.fail('kein Objekt')
+    await houseWithThree(s, `?property=${haus.id}`)
+    const zwei = await post<Property>(s, '/api/properties', { name: 'Haus Zwei', kind: 'mehrfamilienhaus', address: '' })
+    const unit = await post<Unit>(s, `/api/units?property=${zwei.id}`, { name: 'EG', areaM2: 80, participates: true })
+    await post<Tenancy>(s, `/api/tenancies?property=${zwei.id}`, { unitId: unit.id, tenantName: 'Mieterin Zwei', persons: 1, start: '2024-01-01', end: null, prepayments: [{ from: '2024-01', monthlyCents: 5000 }] })
+    await post<CostItem>(s, `/api/costItems?property=${zwei.id}`, { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 120000, key: 'area' })
+    await closeIt(s, `/api/settlement/2025/close?property=${zwei.id}`)
+    // Ohne die Pflichtfelder der Landlord-Zeilen, wie sie `frozenExportable` verlangt: Die Übersicht braucht sie nicht.
+    await inDatabase(s, async (db) => {
+      const [row] = await db.select().from(closedSettlements)
+      if (!row) return assert.fail('kein Abschluss')
+      const stand = JSON.parse(JSON.stringify(row.settlement)) as Record<string, unknown>
+      delete stand.landlord
+      delete stand.totalCostsCents
+      await db.update(closedSettlements).set({ settlement: stand }).where(eq(closedSettlements.id, row.id))
+    })
+    const lesbar = await overviewOf(s, 'scope=all&year=2025')
+    assert.deepEqual(lesbar.parts.map((p) => [p.propertyName, p.problems.length, p.rows.length > 0]), [[haus.name, 0, true], ['Haus Zwei', 0, true]], 'ohne landlord und Gesamtkosten bleibt der Stand lesbar')
+    // Statements kaputt: ein Satz, kein 409, kein Rat zum Wiederöffnen
+    await inDatabase(s, async (db) => {
+      const [row] = await db.select().from(closedSettlements)
+      if (!row) return assert.fail('kein Abschluss')
+      await db.update(closedSettlements).set({ settlement: { statements: 'kaputt' } }).where(eq(closedSettlements.id, row.id))
+    })
+    const res = await fetch(`${s.base}/api/settlement-overview?scope=all&year=2025`)
+    assert.equal(res.status, 200)
+    const kaputt = (await res.json()) as SettlementOverview
+    const zweiTeil = kaputt.parts.find((p) => p.propertyName === 'Haus Zwei') ?? assert.fail('Haus Zwei fehlt')
+    assert.equal(zweiTeil.problems.length, 1)
+    assert.match(zweiTeil.problems[0] ?? '', /Haus Zwei.*2025.*Mieterabrechnungen/)
+    assert.doesNotMatch(zweiTeil.problems[0] ?? '', /wieder öffnen|Wiederöffnen/i)
+    assert.ok((kaputt.parts.find((p) => p.propertyName === haus.name)?.rows.length ?? 0) > 0, 'das andere Objekt erscheint')
+    assert.match(await (await fetch(`${s.base}/api/settlement-overview?scope=all&year=2025&format=csv`)).text(), /Haus Zwei;[^\r\n]*Mieterabrechnungen/)
+  } finally {
+    s.stop()
+  }
+})
+
+// Die Fixture 0.19.0+heizung (Erlenstraße 9 mit getrennter Heizkostenabrechnung): Das Ergebnis der Betriebskostenabrechnung
+// und das der Heizkostenabrechnung desselben Mieters stehen beide da, die Heizvorauszahlung steht in der Heizzeile, und die
+// Summen stimmen mit den Seiten überein (Durchsicht von #773, A2).
+const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'releases', '0.19.0+heizung', 'backup.zip')
+test('Übersicht je Mieter, Fixture 0.19.0+heizung: Betriebskosten- und Heizkostenabrechnung desselben Mieters, Summen wie die Seiten', async () => {
+  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: '2026-10-27' })
+  try {
+    assert.equal((await restore(s, fs.readFileSync(FIXTURE))).status, 200)
+    const o = await overviewOf(s, 'scope=all&year=2024')
+    const erle = o.parts.find((p) => p.propertyName === 'Erlenstraße 9') ?? assert.fail('Erlenstraße 9 fehlt')
+    const heizung = erle.rows.flatMap((r) => (r.settled && r.kind === 'heating' ? [r] : []))
+    assert.ok(heizung.length > 0, 'die Heizkostenabrechnung steht da')
+    const first = heizung[0] ?? assert.fail('keine Heizzeile')
+    assert.equal(first.prepaymentScope, 'heating')
+    assert.ok(first.plantName !== null && first.periodLabel === '2024/2025')
+    // dasselbe Mietverhältnis hat auch seine Zeile der Betriebskostenabrechnung, direkt davor, mit „ohne Heizung“
+    const at = erle.rows.indexOf(first)
+    const before = erle.rows.slice(0, at).filter((r) => r.tenancyId === first.tenancyId).at(-1)
+    assert.ok(before?.settled && before.kind === 'operating' && before.prepaymentScope === 'withoutHeating', 'Betriebskostenzeile desselben Mieters mit „ohne Heizung“')
+    // Summen: Heizkosten gegen die Seite der Heizkostenabrechnung
+    const lists = await s.api<{ plantId: string; period: { key: string; from: string } }[]>(`/api/heating-settlements?property=${erle.propertyId}`)
+    const mine = lists.filter((h) => h.period.from.startsWith('2024-'))
+    let balance = 0
+    for (const h of mine) {
+      const page = await s.api<Settlement>(`/api/heating-settlement/${h.plantId}/${h.period.key}?property=${erle.propertyId}`)
+      balance += page.statements.reduce((sum, st) => sum + st.balanceCents, 0)
+    }
+    assert.equal(erle.sums.heating.balanceCents, balance)
+    const op = await s.api<Settlement>(`/api/settlement/2024?property=${erle.propertyId}`)
+    assert.equal(erle.sums.operating.balanceCents, op.statements.reduce((sum, st) => sum + st.balanceCents, 0))
+    assert.equal(erle.sums.total.balanceCents, erle.sums.operating.balanceCents + erle.sums.heating.balanceCents)
+    assert.equal(erle.sums.heating.count + erle.sums.operating.count, erle.sums.total.count)
+    // Guthaben und Nachzahlung desselben Mieters stehen beide da
+    const tenants = new Map<string, number[]>()
+    for (const r of erle.rows) if (r.settled) tenants.set(r.tenancyId, [...(tenants.get(r.tenancyId) ?? []), r.balanceCents])
+    assert.ok([...tenants.values()].some((b) => b.some((x) => x > 0) && b.some((x) => x < 0)), `ein Mieter mit Guthaben und Nachzahlung: ${JSON.stringify([...tenants])}`)
+    const csv = await (await fetch(`${s.base}/api/settlement-overview?scope=all&year=2024&format=csv`)).text()
+    assert.match(csv, /;Heizkosten;2024\/2025;/)
+    assert.match(csv, /;Betriebskosten;2024;/)
   } finally {
     s.stop()
   }

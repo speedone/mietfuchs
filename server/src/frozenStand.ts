@@ -74,6 +74,10 @@ export type FrozenExtract = {
     tenancyId: string
     tenantName: string
     unitName: string
+    // Zeitraum und Kosten je Mieter: Die Übersicht „Ergebnis je Mieter“ (#773) liest sie
+    periodStart: string
+    periodEnd: string
+    totalShareCents: number
     prepaymentCents: number
     prepaymentOverridden: boolean
     balanceCents: number
@@ -104,8 +108,16 @@ export type FrozenExtract = {
   // Die Sperre der Übernahme in die Staffel (`blockingErrors`)
   notices?: { code: string; level: string; title: string }[]
   legalBasis?: { values: { id: string; title: string; text: string; value: unknown; validFrom?: string }[] }
-  // Je Mietverhältnis die Anpassung, die das Anschreiben ankündigt (#317, #704, #712)
-  letters?: Record<string, { adjustment: { newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean } }>
+  // Mietverhältnisse ohne Abrechnung (#93), mit dem, woraus ihr Grund entsteht (Übersicht „Ergebnis je Mieter“, #773)
+  notSettled?: { tenancyId: string; tenantName: string; unitName: string; costModel: string; heatingModel: string; usageConflict?: { prepaymentCents: number } }[]
+  // Je Mietverhältnis die Anpassung, die das Anschreiben ankündigt (#317, #704, #712), mit der Vorauszahlung vor ihr (#773:
+  // `beforeCents`, `heatingBeforeCents`, nur additiv). `texts`: ob der Baustein der Anpassung im Brief steht (die Übersicht
+  // nennt die Anpassung nur dann, wie die Seite Abrechnung); `ended`: das Mietverhältnis ist beendet.
+  letters?: Record<string, {
+    adjustment: { newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean; beforeCents?: number | null; heatingBeforeCents?: number | null }
+    texts: { adjustSuggestion: string; adjustCustom: string }
+    ended?: true
+  }>
 }
 type FrozenStockValue = {
   layers: { label: string; date: string | null; quantity: number; costCents: number | null; emissionsKg: number; co2Cents: number; co2Counted: boolean }[]
@@ -153,7 +165,7 @@ export type FrozenExtractPath = PathsOf<FrozenExtract>
 
 export const FROZEN_EXTRACT_PATHS = [
   'selfUsedShareCents', 'totalCostsCents',
-  'statements', 'statements[].tenancyId', 'statements[].tenantName', 'statements[].unitName', 'statements[].prepaymentCents',
+  'statements', 'statements[].tenancyId', 'statements[].tenantName', 'statements[].unitName', 'statements[].periodStart', 'statements[].periodEnd', 'statements[].totalShareCents', 'statements[].prepaymentCents',
   'statements[].prepaymentOverridden', 'statements[].balanceCents', 'statements[].scope', 'statements[].secondPrepaymentCoversWater',
   'statements[].rows', 'statements[].rows[].costItemId', 'statements[].rows[].totalCents', 'statements[].rows[].shareCents', 'statements[].rows[].kind',
   'landlord', 'landlord.totalCents', 'landlord.rows', 'landlord.rows[].costItemId', 'landlord.rows[].totalCents', 'landlord.rows[].landlordParts',
@@ -168,7 +180,9 @@ export const FROZEN_EXTRACT_PATHS = [
   'separateHeating', 'suggestionWithoutHeating',
   'notices', 'notices[].code', 'notices[].level', 'notices[].title',
   'legalBasis', 'legalBasis.values', 'legalBasis.values[].id', 'legalBasis.values[].title', 'legalBasis.values[].text', 'legalBasis.values[].value', 'legalBasis.values[].validFrom',
+  'notSettled', 'notSettled[].tenancyId', 'notSettled[].tenantName', 'notSettled[].unitName', 'notSettled[].costModel', 'notSettled[].heatingModel', 'notSettled[].usageConflict', 'notSettled[].usageConflict.prepaymentCents',
   'letters', 'letters.*', 'letters.*.adjustment', 'letters.*.adjustment.newCents', 'letters.*.adjustment.from', 'letters.*.adjustment.heatingCents', 'letters.*.adjustment.coversWater',
+  'letters.*.adjustment.beforeCents', 'letters.*.adjustment.heatingBeforeCents', 'letters.*.texts', 'letters.*.texts.adjustSuggestion', 'letters.*.texts.adjustCustom', 'letters.*.ended',
 ] as const satisfies readonly FrozenExtractPath[]
 export const FROZEN_EXTRACT_PATHS_COMPLETE: [Exclude<FrozenExtractPath, (typeof FROZEN_EXTRACT_PATHS)[number]>] extends [never] ? true : Exclude<FrozenExtractPath, (typeof FROZEN_EXTRACT_PATHS)[number]> = true
 

@@ -11,7 +11,7 @@ import { frozenStandsOf, releaseFixtures } from '../testing/frozenFixtures.ts'
 const minimal = (): FrozenExtract => ({
   selfUsedShareCents: 1200,
   totalCostsCents: 9000,
-  statements: [{ tenancyId: 't1', tenantName: 'A', unitName: 'EG', prepaymentCents: 5000, prepaymentOverridden: false, balanceCents: -300, rows: [{ costItemId: 'c1', totalCents: 9000, shareCents: 4000 }] }],
+  statements: [{ tenancyId: 't1', tenantName: 'A', unitName: 'EG', periodStart: '2025-01-01', periodEnd: '2025-12-31', totalShareCents: 4000, prepaymentCents: 5000, prepaymentOverridden: false, balanceCents: -300, rows: [{ costItemId: 'c1', totalCents: 9000, shareCents: 4000 }] }],
   landlord: { totalCents: 5000, rows: [{ costItemId: 'c1', totalCents: 9000, landlordParts: [{ reason: 'selfUse', cents: 1200 }, { reason: 'vacancy', cents: 3800 }] }] },
 })
 

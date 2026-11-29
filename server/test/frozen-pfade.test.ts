@@ -66,6 +66,24 @@ test('Jeder Pfad des Speicherformats kommt in einem frisch abgeschlossenen Stand
       year: 2025, category: 'Heizung und Warmwasser', key: 'area', heatingPlantId: plant.id, heatingPart: 'fuel', description: 'Erdgas Nachberechnung',
       amountCents: 18700, fuelDeliveryId: late.id ?? late.delivery?.id,
     })
+    // Ein Haus für die Übersicht „Ergebnis je Mieter“ (#773): ein ausgezogener Mieter (`letters.*.ended`), ein Mieter mit
+    // Pauschale und einer ganz in einer Zeit ohne Vermietung (`notSettled`, mit Vorauszahlungen).
+    const uebersicht: { id: string } = await api.post('/api/properties', { name: 'Übersichtshaus 1', kind: 'mfh', address: '' })
+    const q = `?property=${uebersicht.id}`
+    const unitOf = (name: string, extra: object = {}): Promise<{ id: string }> => api.post(`/api/units${q}`, { name, areaM2: 60, participates: true, ...extra })
+    const rent = async (unit: { id: string }, tenantName: string, extra: object): Promise<unknown> => api.post(`/api/tenancies${q}`, { unitId: unit.id, tenantName, persons: 1, start: '2024-01-01', end: null, ...extra })
+    await rent(await unitOf('EG'), 'Ausgezogen Anton', { end: '2025-06-30', prepayments: [{ from: '2024-01', monthlyCents: 5000 }] })
+    await rent(await unitOf('OG'), 'Pauschal Paula', { costModel: 'flatRate', heatingModel: 'flatRate', flatRates: [{ from: '2024-01', monthlyCents: 15000 }], prepayments: [] })
+    await rent(await unitOf('DG', { usageChanges: [{ from: '2025-03-01', usage: 'eigen' }] }), 'Nutzungswechsel Nora', { start: '2025-03-01', prepayments: [{ from: '2025-03', monthlyCents: 10000 }] })
+    await api.post(`/api/costItems${q}`, { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 120000, key: 'area' })
+    {
+      const res = await fetch(`${s.base}/api/settlement/2025/close${q}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sentAt: '2026-03-20' }) })
+      const body: any = await res.json().catch(() => ({}))
+      const again = res.status === 409 && body.errorToken
+        ? await fetch(`${s.base}/api/settlement/2025/close${q}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sentAt: '2026-03-20', despiteErrors: body.errorToken }) })
+        : res
+      assert.equal(again.status, 201, `Übersichtshaus 2025: HTTP ${again.status} ${JSON.stringify(body).slice(0, 300)}`)
+    }
     for (const name of ['Ulmenhof 7', 'Birkenweg 3']) {
       const res = await fetch(`${s.base}/api/settlement/2025/close?property=${id(name)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sentAt: '2026-03-20' }) })
       const body: any = await res.json().catch(() => ({}))
