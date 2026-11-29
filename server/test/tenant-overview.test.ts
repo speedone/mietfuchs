@@ -194,3 +194,25 @@ test('Leser des Stands: ein neueres Format nennt den Satz des Formats, kaputte M
   }
   assert.ok('problem' in frozenOverviewOf(null))
 })
+
+// #760: Nimmt ein Fehler Kosten aus der Verteilung (`Settlement.undistributed` der offenen Abrechnung), hat der betroffene
+// Mieter in der Übersicht kein Ergebnis, keine Anpassung und zählt nicht in die Summen, wie die Seite Abrechnung ihn
+// „unvollständig“ nennt; die übrigen Mieter desselben Objekts behalten ihr Ergebnis. Abgeschlossene bleiben, wie sie sind.
+test('Nicht verteilte Kosten (#760): der betroffene Mieter ohne Ergebnis und Anpassung, Datei mit Stand Entwurf und Satz', () => {
+  const zeilen = operatingRows({
+    statements: [statement(240000, { tenancyId: 'eg', tenantName: 'Anna Albers' }), statement(-1000, { tenancyId: 'og', tenantName: 'Bernd Bauer', unitName: 'OG' })],
+    letters: { eg: letter({ mode: 'suggestion', newCents: 5000, from: '2026-03' }, { adjustSuggestion: 'Neu {VorauszahlungNeu}' }) },
+  }, ctx({ undistributed: ['eg'] }))
+  const [eg, og] = zeilen.map(settled)
+  assert.deepEqual([eg?.caveat, eg?.adjustment, og?.caveat], ['undistributed', 'none', null])
+  const sums = sumsOf(zeilen)
+  assert.deepEqual([sums.total.count, sums.total.balanceCents], [1, -1000], 'nur das OG zählt')
+  const csv = overviewCsv(overviewOf('all', 2025, [overviewPart({ id: 'p', name: 'P' }, period, DRAFT, zeilen)])).slice(1).split('\r\n')
+  const cell = (line: string | undefined, name: (typeof OVERVIEW_CSV_HEADER)[number]): string => (line ?? '').split(';')[OVERVIEW_CSV_HEADER.indexOf(name)] ?? ''
+  for (const name of ['Kosten (EUR)', 'Vorauszahlungen (EUR)', 'Ergebnis (EUR)', 'Guthaben (EUR)', 'Nachzahlung (EUR)'] as const) assert.equal(cell(csv[1], name), '', name)
+  assert.deepEqual([cell(csv[1], 'Stand'), cell(csv[1], 'Anpassung')], ['Entwurf', ''], 'ohne Ergebnis wie eine laufende Abrechnung')
+  assert.match(csv[1] ?? '', /unvollständig: Kosten noch nicht verteilt, noch kein Ergebnis/)
+  assert.equal(cell(csv[2], 'Ergebnis (EUR)'), '-10,00')
+  // Abgeschlossen trägt die Angabe nie, auch wenn sie im Zusammenhang stünde.
+  assert.equal(openCaveat({ state: { kind: 'closed', closedAt: '2026-01-01T00:00:00Z' }, undistributed: ['eg'] }, { tenancyId: 'eg', totalShareCents: 0, prepaymentCents: 1 }), null)
+})

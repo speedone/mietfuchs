@@ -1936,7 +1936,7 @@ app.get('/api/settlement-overview', async (req, res) => {
           const c = settlementOf(stock, property.id, period)
           return { c, letters: await openLetters(db, c, { propertyId: property.id, period: period.key }, stock) }
         })
-        if (computed) operating = operatingRows({ statements: computed.c.statements, letters: computed.letters, notSettled: computed.c.notSettled }, { ...ctx, scope: computed.c.suggestionWithoutHeating ?? (computed.c.separateHeating ?? []).length > 0 ? 'withoutHeating' : 'all' })
+        if (computed) operating = operatingRows({ statements: computed.c.statements, letters: computed.letters, notSettled: computed.c.notSettled }, { ...ctx, scope: computed.c.suggestionWithoutHeating ?? (computed.c.separateHeating ?? []).length > 0 ? 'withoutHeating' : 'all', undistributed: (computed.c.undistributed ?? []).flatMap((u) => u.tenancyIds) })
       }
       const heating: OverviewSettledRow[] = []
       // Dieselbe Zuordnung wie die Seite Abrechnung: die Heizperiode, die im Zeitraum des Objekts endet (heatingChoices)
@@ -1959,7 +1959,7 @@ app.get('/api/settlement-overview', async (req, res) => {
           })
           // Eine Heizperiode, die noch läuft, hat kein Ergebnis (wie im Cockpit, das erst beendete führt); eine mit Fehlern ist vorläufig.
           const caveat = blockingErrors(computed?.c.notices ?? []).length > 0 ? 'errors' as const : null
-          if (computed) heating.push(...heatingRows({ statements: computed.c.statements, letters: computed.letters }, { ...hCtx, caveat }))
+          if (computed) heating.push(...heatingRows({ statements: computed.c.statements, letters: computed.letters }, { ...hCtx, caveat, undistributed: (computed.c.undistributed ?? []).flatMap((u) => u.tenancyIds) }))
         }
       }
       parts.push(overviewPart(who, label, state, mergeRows(operating, heating), { problems, deviation }))

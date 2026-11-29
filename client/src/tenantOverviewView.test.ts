@@ -92,3 +92,10 @@ describe('Ergebnis je Mieter, Ansicht', () => {
     expect(all.title).toBe('Ergebnis je Mieter, alle Objekte 2025')
   })
 })
+
+// #760: Nimmt ein Fehler Kosten aus der Verteilung, die der Mieter getragen hätte, zeigt die Übersicht kein Ergebnis und keine
+// Anpassung, sondern denselben Satz wie die Seite Abrechnung.
+test('Nicht verteilte Kosten: „unvollständig“ statt Ergebnis, keine Beträge und keine Anpassung (#760)', () => {
+  const v = rowView(settledRow({ caveat: 'undistributed', balanceCents: 240000 }), 'k')
+  expect(v).toMatchObject({ result: 'unvollständig: Kosten noch nicht verteilt', costs: '-', prepayments: '-', before: '-', next: '-', change: '-', from: '-' })
+})
