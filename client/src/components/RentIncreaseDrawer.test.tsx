@@ -417,3 +417,30 @@ test('Mieterhöhung: fehlt die Art der Miete, führt „Hier beheben“ ins Miet
   open()
   expect(screen.queryByText('Art der Miete fehlt')).toBeNull()
 })
+
+test('Mieterhöhung: „Versand zurücknehmen …“ fragt und sendet an die Route mit der Marke (#764)', async () => {
+  increases = [SENT]
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Versand zurücknehmen …' }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog.textContent).toMatch(/wieder ein Entwurf/)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Versand zurücknehmen' }))
+  await waitFor(() => expect(sent.some((x) => x.url === '/api/rent-increases/r1/undo' && x.method === 'POST')).toBe(true))
+  expect(sent.find((x) => x.url.endsWith('/undo'))?.body).toEqual({ token: 'marke-r1' })
+  await screen.findByText('Versand zurückgenommen.')
+})
+
+test('Mieterhöhung: „Entscheidung zurücknehmen …“ steht nur nach einer Antwort, nicht am Entwurf', async () => {
+  increases = [DRAFT]
+  open()
+  await screen.findByRole('button', { name: 'Als versendet speichern …' })
+  expect(screen.queryByRole('button', { name: /Entscheidung zurücknehmen/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Versand zurücknehmen/ })).toBeNull()
+  cleanup()
+  increases = [{ ...SENT, status: 'refused', decidedOn: '2026-11-25' }]
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Entscheidung zurücknehmen …' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Entscheidung zurücknehmen' }))
+  await waitFor(() => expect(sent.some((x) => x.url === '/api/rent-increases/r1/undo')).toBe(true))
+  await screen.findByText('Entscheidung zurückgenommen.')
+})

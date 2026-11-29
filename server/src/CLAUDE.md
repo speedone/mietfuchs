@@ -1018,7 +1018,7 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
 - **Speichern** ([rentIncreaseSave.ts](rentIncreaseSave.ts), Zeilen in [db/rentIncreases.ts](db/rentIncreases.ts), PR 3):
   `POST /api/tenancies/:id/rent-increases` legt einen Entwurf an (Rumpf `request`, `letter`, `token`), `POST
   /api/rent-increases/:id/send` (`receivedOn`), `POST …/status` (`agreed`, `partial` mit `agreedCents`, `refused`,
-  `withdrawn`, je mit `decidedOn`), `DELETE /api/rent-increases/:id` (nur Entwurf), `GET /api/tenancies/:id/rent-increases`.
+  `withdrawn`, je mit `decidedOn`), `POST …/undo` (#764: einen Schritt zurück, `undoOf` in rentIncreaseSave.ts: versendet auf Entwurf, jede Antwort auf versendet; nimmt die Stufe der Staffel heraus, die der Schritt schrieb, nur wenn sie unverändert ist, sonst 409 mit Satz; zurückgenommen und Entwurf haben keinen Schritt davor; nie, wenn danach zwei Verlangen offen wären; Zahlungen und Abschlüsse bleiben), `DELETE /api/rent-increases/:id` (nur Entwurf), `GET /api/tenancies/:id/rent-increases`.
   Muster #317: **Marke** des gesehenen Stands (Plan samt Kennungen und Stand der Verlangen bzw. Zeile samt Kaltmiete-Staffel,
   `planToken`/`increaseToken`; die Plan-Route liefert sie mit), sonst 409 mit dem neuen Plan bzw. `increase`; Lesen und
   Schreiben in einem `writeData`, eine Transaktion, Stufe über `patchTenancyIn`, `RentIncreaseError` mit Satz. **Höchstens

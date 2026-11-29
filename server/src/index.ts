@@ -34,7 +34,7 @@ import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, 
 import type { BillingPeriod, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, Property } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer } from './closeQuestion.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
-import { buildBasis, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
+import { buildBasis, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, undoOf as undoRentIncrease, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
 import { deleteRentIncrease, insertRentIncrease, readRentIncrease, readRentIncreases, readRentIncreasesOf, replaceRentIncrease } from './db/rentIncreases.ts'
 import { rentIncreaseBasisProblem, rentIncreaseLetterOf, rentSenderWarning } from '../../shared/rentIncreaseLetter.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
@@ -2330,6 +2330,26 @@ app.post('/api/rent-increases/:id/status', async (req: Request, res: Response) =
       await replaceRentIncrease(tx, next)
       if (rents !== ctx.tenancy.baseRents) await patchTenancyIn(tx, ctx.tenancy, { baseRents: [...rents] })
       await retitleCurrentGroup(tx, RENT_INCREASE_DECISION_TITLES[decision])
+    })
+    return { done: rentIncreaseViewOf(next, { baseRents: rents }) }
+  })
+  if ('stale' in result) return res.status(409).json({ error: STALE_RENT_INCREASE, increase: result.stale })
+  res.json(result.done)
+})
+// Einen Schritt zurück (#764): versendet zurück auf Entwurf, Antwort zurück auf versendet; nimmt die Stufe der Staffel mit
+// heraus, die der Schritt geschrieben hat, sofern sie unverändert ist (rentIncreaseSave.ts, `undoOf`).
+app.post('/api/rent-increases/:id/undo', async (req: Request, res: Response) => {
+  const body = bodyObject(req)
+  const result = await writeData(async (db) => {
+    const { increase, ctx, stale } = await rentIncreaseOf(db, String(req.params.id), body.token)
+    if (stale) return { stale }
+    const { next, title } = undoRentIncrease(increase, await readRentIncreases(db, ctx.tenancy.id))
+    let rents: readonly RentEntry[] = ctx.tenancy.baseRents
+    if (rentStepWritten(increase)) rents = withoutStep(rents, rentIncreaseStepOf(increase)) ?? rents
+    await db.transaction(async (tx) => {
+      await replaceRentIncrease(tx, next)
+      if (rents !== ctx.tenancy.baseRents) await patchTenancyIn(tx, ctx.tenancy, { baseRents: [...rents] })
+      await retitleCurrentGroup(tx, title)
     })
     return { done: rentIncreaseViewOf(next, { baseRents: rents }) }
   })

@@ -8,6 +8,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Mieterhöhung: Ein falsch eingetragener Versand oder eine falsch eingetragene Antwort lässt sich berichtigen: „Versand zurücknehmen …“ setzt das Schreiben wieder auf den Entwurf, „Entscheidung zurücknehmen …“ eine Zustimmung, teilweise Zustimmung oder Ablehnung wieder auf „versendet“, jeweils mit Rückfrage. Die dabei eingetragene Stufe der Kaltmiete-Staffel nimmt Mietfuchs heraus, wenn sie seither unverändert ist; sonst bleibt alles, wie es ist, und der Satz nennt den Grund. Erfasste Zahlungen und abgeschlossene Abrechnungen bleiben unberührt ([#764](https://github.com/speedone/mietfuchs/issues/764)).
 - Mietkonto: Eine erfasste Zahlung lässt sich berichtigen (✎ „Zahlung bearbeiten“): Datum, Betrag und Notiz, mit derselben
   Prüfung wie beim Anlegen und dem Schutz gegen zwei offene Fenster. Das Mietverhältnis bleibt, der Satz im Fenster nennt
   den Weg (löschen und neu anlegen). Ist die Zahlung einem Kontoumsatz zugeordnet, lehnt der Server jetzt jede Änderung von

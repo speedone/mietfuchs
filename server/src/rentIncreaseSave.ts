@@ -255,3 +255,27 @@ export function decided(x: RentIncrease, decision: RentIncreaseDecision, agreedC
 export const writesStep = (before: RentIncrease['status'], after: RentIncrease['status'], kind: RentIncrease['kind']): boolean =>
   kind === 'index' ? before === 'draft' && after === 'sent' : (after === 'agreed' || after === 'partial') && before !== 'agreed' && before !== 'partial'
 export const stepWritten = (x: Pick<RentIncrease, 'kind' | 'status'>): boolean => (x.kind === 'index' ? x.status === 'sent' : x.status === 'agreed' || x.status === 'partial')
+
+// ---------- Einen Schritt zurück (#764) ----------
+
+// Versand und Entscheidung lassen sich zurücknehmen, wenn sie falsch eingetragen wurden (falsches Versanddatum, falsche
+// Antwort): versendet zurück auf den Entwurf, Zustimmung, teilweise Zustimmung und Ablehnung zurück auf versendet. Das
+// nimmt zurück, was der Schritt bewirkt hat, und nicht mehr: die Stufe der Kaltmiete-Staffel (bei der Indexmiete schrieb
+// sie der Versand, bei der Vergleichsmiete die Zustimmung), nur wenn sie unverändert dasteht (`withoutStep`). Erfasste
+// Zahlungen und abgeschlossene Abrechnungen fasst es nicht an. „Zurückgenommen“ (Rücknahme des Verlangens) und der
+// Entwurf haben keinen Schritt davor.
+export const UNDO_TITLES = { sent: 'Versand der Mieterhöhung zurückgenommen', decision: 'Entscheidung zur Mieterhöhung zurückgenommen' } as const
+
+export function undoOf(x: RentIncrease, others: readonly RentIncrease[]): { next: RentIncrease; title: string } {
+  if (x.status === 'draft') throw new RentIncreaseError(400, 'Das Schreiben ist ein Entwurf und noch nicht versendet; vor dem Entwurf gibt es keinen Schritt zurück. Sie können den Entwurf löschen.')
+  if (x.status === 'withdrawn') throw new RentIncreaseError(400, 'Das Verlangen ist zurückgenommen. Legen Sie bei Bedarf ein neues Schreiben an.')
+  const next: RentIncrease = x.status === 'sent'
+    ? { ...x, status: 'draft', receivedOn: null, basis: { ...x.basis, sentPlan: null } }
+    : { ...x, status: 'sent', agreedCents: null, decidedOn: null }
+  // Danach ist es offen (Entwurf bzw. versandtes Verlangen nach § 558): Gibt es inzwischen ein anderes offenes Verlangen,
+  // wären zwei offen.
+  if (isOpen(next) && others.some((o) => o.id !== x.id && isOpen(o))) {
+    throw new RentIncreaseError(409, 'Für dieses Mietverhältnis gibt es inzwischen ein anderes offenes Verlangen (Entwurf oder versandt ohne Antwort). Löschen Sie den Entwurf oder tragen Sie die Antwort ein, bevor Sie diesen Schritt zurücknehmen.')
+  }
+  return { next, title: x.status === 'sent' ? UNDO_TITLES.sent : UNDO_TITLES.decision }
+}

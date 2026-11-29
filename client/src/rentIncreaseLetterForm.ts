@@ -221,3 +221,41 @@ export function decisionQuestion(x: Pick<RentIncrease, 'kind' | 'toCents' | 'eff
       return { title: 'Zurücknehmen?', confirmLabel: 'Zurücknehmen', danger: true, message: x.kind === 'index' ? 'Die eingetragene Stufe nimmt Mietfuchs aus der Kaltmiete-Staffel, wenn sie seither unverändert ist.' : 'Eine schon eingetragene Stufe nimmt Mietfuchs aus der Kaltmiete-Staffel, wenn sie seither unverändert ist. Das Verlangen bleibt mit dem Stand „Zurückgenommen“ in der Liste.' }
   }
 }
+
+// Einen Schritt zurück (#764, Server: rentIncreaseSave.ts `undoOf`): ein falsches Versanddatum oder eine falsch
+// eingetragene Antwort. Versendet geht zurück auf den Entwurf, jede Antwort zurück auf „versendet“; die Rückfrage nennt,
+// was der Schritt zurücknimmt (die Stufe der Staffel, nur wenn sie unverändert ist) und was bleibt (Zahlungen,
+// abgeschlossene Abrechnungen). Kein freies Bearbeiten eines versendeten Schreibens. Eine Rücknahme des Verlangens und ein
+// Entwurf haben keinen Schritt davor.
+export function undoStep(x: Pick<RentIncrease, 'kind' | 'status' | 'toCents' | 'effectiveFrom' | 'receivedOn'>): { label: string; question: RentQuestion } | null {
+  const step = `die Stufe ab ${monthLabel(x.effectiveFrom)} aus der Kaltmiete-Staffel, wenn sie seither unverändert ist; sonst bleibt alles, wie es ist, und der Satz nennt den Grund`
+  const kept = 'Schon erfasste Zahlungen in der neuen Höhe und abgeschlossene Abrechnungen ändert Mietfuchs nicht.'
+  switch (x.status) {
+    case 'sent':
+      return {
+        label: 'Versand zurücknehmen …',
+        question: {
+          title: 'Versand zurücknehmen?', confirmLabel: 'Versand zurücknehmen', danger: true,
+          message: x.kind === 'index'
+            ? `Das Schreiben ist danach wieder ein Entwurf${x.receivedOn ? `, der Zugang am ${fmtDate(x.receivedOn)} fällt weg` : ''}. Mietfuchs nimmt ${step}. ${kept} Sie können das Schreiben mit dem richtigen Zugang erneut als versendet speichern.`
+            : `Das Schreiben ist danach wieder ein Entwurf${x.receivedOn ? `, der Zugang am ${fmtDate(x.receivedOn)} und die danach gerechneten Fristen fallen weg` : ''}. Die Kaltmiete-Staffel ändert sich nicht. Sie können das Schreiben mit dem richtigen Zugang erneut als versendet speichern.`,
+        },
+      }
+    case 'agreed':
+    case 'partial':
+      return {
+        label: 'Entscheidung zurücknehmen …',
+        question: {
+          title: 'Entscheidung zurücknehmen?', confirmLabel: 'Entscheidung zurücknehmen', danger: true,
+          message: `Das Verlangen gilt danach wieder als versendet, ohne Antwort des Mieters. Mietfuchs nimmt ${step}. ${kept}`,
+        },
+      }
+    case 'refused':
+      return {
+        label: 'Entscheidung zurücknehmen …',
+        question: { title: 'Entscheidung zurücknehmen?', confirmLabel: 'Entscheidung zurücknehmen', danger: true, message: 'Das Verlangen gilt danach wieder als versendet, ohne Antwort des Mieters. Die Kaltmiete bleibt unverändert.' },
+      }
+    default:
+      return null
+  }
+}
