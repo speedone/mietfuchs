@@ -2,8 +2,8 @@
 // Schlüssel darf deshalb weder Ablesungen verlangen noch die Verteilbasis prüfen lassen.
 import { calendarPeriod } from '../../shared/period.ts'
 import { expect, test } from 'vitest'
-import type { CostItem, Notice } from './types'
-import { participatingUnits, cockpitSubtitle, itemsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfPersonsCheck, nextStep } from './cockpitChecks'
+import type { CostItem, Notice, Unit } from './types'
+import { participatingUnits, cockpitSubtitle, itemsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep } from './cockpitChecks'
 
 const item = (category: string, patch: Partial<CostItem>): CostItem => ({
   id: category, propertyId: 'p', period: calendarPeriod(2025), category, description: category, amountCents: 100, key: 'area', ...patch,
@@ -189,17 +189,31 @@ test('Hinweis zur Eigennutzung: ohne ihn, ohne Gegenstand oder bei einer Abrechn
   expect(selfWithoutPersonsId({ notices: [notice({ subject: { kind: 'tenancy', id: 't1' } })] })).toBeNull()
 })
 
-test('Zeile „Verteilbasis“ bei Eigennutzung ohne Personenzahl: Satz in Nutzersprache mit dem Folgeschaden', () => {
-  const check = selfPersonsCheck('EG', false)
-  expect(check.cta).toBe('Personenzahl eintragen')
-  expect(check.detail).toBe('Für EG fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen Wohnung mit.')
+const selfFlat = (id: string, over: Partial<Unit> = {}): Unit => ({ id, propertyId: 'p', name: id.toUpperCase(), areaM2: 60, participates: false, selfUsed: true, ...over })
+
+test('Eigennutzung ohne Personenzahl: der Hinweis löst aus, das Cockpit nennt alle selbst genutzten Wohnungen ohne Personenzahl', () => {
+  const units = [selfFlat('eg'), selfFlat('dg'), selfFlat('og', { selfPersons: 2 }), selfFlat('ug', { participates: true, selfUsed: false })]
+  expect(selfUnitsWithoutPersons(units, 'eg', '2025-01-01', '2025-12-31').map((u) => u.id)).toEqual(['eg', 'dg'])
+  // eine Wohnung, die erst später selbst genutzt wird, gehört nicht in dieses Jahr
+  const later = selfFlat('ug', { participates: true, selfUsed: false, usageChanges: [{ from: '2026-01-01', usage: 'eigen' }] })
+  expect(selfUnitsWithoutPersons([selfFlat('eg'), later], 'eg', '2025-01-01', '2025-12-31').map((u) => u.id)).toEqual(['eg'])
+  // Der Gegenstand des Hinweises gilt allein, wenn er nicht in der eigenen Liste steht; ohne ihn keine Wohnung
+  expect(selfUnitsWithoutPersons([selfFlat('eg', { selfPersons: 2 }), selfFlat('dg')], 'eg', '2025-01-01', '2025-12-31').map((u) => u.id)).toEqual(['eg'])
+  expect(selfUnitsWithoutPersons([selfFlat('dg')], 'weg', '2025-01-01', '2025-12-31')).toEqual([])
 })
 
-test('Zeile „Verteilbasis“ bei abgeschlossener Abrechnung: sagt, dass eine Eintragung den eingefrorenen Stand nicht ändert', () => {
-  const check = selfPersonsCheck('EG', true)
+test('Zeile „Verteilbasis“ bei Eigennutzung ohne Personenzahl: Satz in Nutzersprache mit dem Folgeschaden', () => {
+  const check = selfPersonsCheck(['EG'], false)
+  expect(check.cta).toBe('Personenzahl eintragen')
+  expect(check.detail).toBe('Für EG fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen Wohnung mit.')
+  expect(selfPersonsCheck(['EG', 'DG'], false).detail).toBe('Für EG und DG fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen Wohnungen mit.')
+})
+
+test('Zeile „Verteilbasis“ bei abgeschlossener Abrechnung: Vergangenheit, der vorhandene Weg „Wieder öffnen“, kein neuer Rat', () => {
+  const check = selfPersonsCheck(['EG'], true)
   expect(check.cta).toBe('Wohnung ansehen')
-  expect(check.detail).toContain('Für EG fehlt die Personenzahl des eigenen Haushalts.')
-  expect(check.detail).toContain('Die Abrechnung ist abgeschlossen und bleibt, wie sie ist')
+  expect(check.detail).toBe('In der abgeschlossenen Abrechnung fehlte für EG die Personenzahl des eigenen Haushalts; die Mieter haben bei Kosten nach Personenzahl den Anteil Ihrer eigenen Wohnung mitgetragen. Die Abrechnung bleibt, wie sie ist; mit „Wieder öffnen“ auf der Seite Abrechnung lässt sie sich ändern.')
+  expect(selfPersonsCheck(['EG', 'DG'], true).cta).toBe('Wohnungen ansehen')
 })
 
 test('Nächster Schritt: zuerst, was eine Zahl ändert, dann der Rest', () => {

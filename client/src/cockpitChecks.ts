@@ -1,5 +1,6 @@
 // Prüfungen des Cockpits, ohne DOM prüfbar (cockpitChecks.test.ts).
-import type { CostItem, MeterType, Notice, PropertyKind } from './types'
+import type { CostItem, MeterType, Notice, PropertyKind, Unit } from './types'
+import { selfUsedWithin } from '../../shared/unitUsage.ts'
 import { isNotAllocable } from './types'
 import { fmtDate, fmtEuro } from './api'
 import { andList, countOf } from '../../shared/wording.ts'
@@ -171,13 +172,26 @@ export function selfWithoutPersonsId(settlement: { notices?: Notice[] }): string
   return hit?.subject?.id ?? null
 }
 
+// Alle Wohnungen, die der Hinweis meint: der Hinweis der Berechnung ist der alleinige Auslöser, aber sein Gegenstand ist nur die
+// erste Wohnung (`unitSubject`). Ist er da, nennt das Cockpit alle im Zeitraum selbst genutzten Wohnungen ohne Personenzahl
+// (`selfUsedWithin`, wie die Berechnung). Steht die Wohnung des Gegenstands nicht darunter, gilt nur sie.
+export function selfUnitsWithoutPersons(units: readonly Unit[], subjectId: string, from: string, to: string): Unit[] {
+  const list = units.filter((u) => selfUsedWithin(u, from, to) && !(Number(u.selfPersons) > 0))
+  if (list.some((u) => u.id === subjectId)) return list
+  const only = units.find((u) => u.id === subjectId)
+  return only ? [only] : []
+}
+
 // Die gelbe Zeile „Verteilbasis“ dazu: was fehlt, was daraus folgt, wohin es geht. Bei abgeschlossener Abrechnung zeigt die
-// Seite den eingefrorenen Stand; eine Eintragung ändert ihn nicht, und die Zeile sagt es.
-export function selfPersonsCheck(unitName: string, closed: boolean): { cta: string; detail: string } {
-  const what = `Für ${unitName} fehlt die Personenzahl des eigenen Haushalts.`
+// Seite den eingefrorenen Stand: Die Zeile sagt es in der Vergangenheit und nennt den vorhandenen Weg („Wieder öffnen“ auf der
+// Seite Abrechnung); eine Eintragung allein ändert den Stand nicht.
+export function selfPersonsCheck(unitNames: readonly string[], closed: boolean): { cta: string; detail: string } {
+  const names = andList([...unitNames])
+  const many = unitNames.length > 1
+  const flats = many ? 'Wohnungen' : 'Wohnung'
   return closed
-    ? { cta: 'Wohnung ansehen', detail: `${what} Die Mieter tragen bei Kosten nach Personenzahl den Anteil Ihrer eigenen Wohnung mit. Die Abrechnung ist abgeschlossen und bleibt, wie sie ist; eine Eintragung ändert sie nicht.` }
-    : { cta: 'Personenzahl eintragen', detail: `${what} Die Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen Wohnung mit.` }
+    ? { cta: `${flats} ansehen`, detail: `In der abgeschlossenen Abrechnung fehlte für ${names} die Personenzahl des eigenen Haushalts; die Mieter haben bei Kosten nach Personenzahl den Anteil Ihrer eigenen ${flats} mitgetragen. Die Abrechnung bleibt, wie sie ist; mit „Wieder öffnen“ auf der Seite Abrechnung lässt sie sich ändern.` }
+    : { cta: 'Personenzahl eintragen', detail: `Für ${names} fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen ${flats} mit.` }
 }
 
 // Der „Nächste Schritt“ der Checkliste: erst rote, dann gelbe offene Punkte, unter den gelben zuerst, was eine Zahl der
