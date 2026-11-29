@@ -17,6 +17,7 @@ import { parseDecisions } from '../src/bookingPlan.ts'
 import { recordUpload } from '../src/db/uploads.ts'
 import type { NewLine } from '../src/assessment.ts'
 import { calendarPeriod } from '../../shared/period.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 type World = { opened: OpenedDatabase; uploadDir: string }
 
@@ -700,7 +701,7 @@ test('Verknüpfen in ein Jahr mit abgeschlossener Abrechnung: die Vorschau sagt 
     const r = await receipt(w, 'wasser.pdf', [line('Frischwasser', 'Wasser/Abwasser', 160000)])
     const ohne = await plan(w, r, [link(0, 'wa')])
     assert.equal(ohne.notices.some((n) => n.includes('abgeschlossen')), false, 'offenes Jahr: kein Hinweis')
-    await w.opened.write((db) => closeSettlement(db, { id: 's', propertyId: 'objekt-1', period: calendarPeriod(2025), closedAt: '2026-03-01T00:00:00.000Z', sentAt: null, settlement: {} }))
+    await w.opened.write((db) => closeSettlement(db, { id: 's', propertyId: 'objekt-1', period: calendarPeriod(2025), closedAt: '2026-03-01T00:00:00.000Z', sentAt: null, settlement: formatZeroStand({}) }))
     const mit = await plan(w, r, [link(0, 'wa')])
     assert.ok(mit.notices.includes('„Wasser/Abwasser 2025“: Die Abrechnung 2025 ist abgeschlossen und bleibt, wie sie verschickt wurde; ändert sich dadurch der Saldo eines Mieters, zeigt die Abrechnungsseite das als Abweichung.'), JSON.stringify(mit.notices))
     // Bleibt der Betrag, wie er ist, ändert sich nichts, und es gibt nichts zu sagen.

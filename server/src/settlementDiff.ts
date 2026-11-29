@@ -10,6 +10,7 @@
 
 import type { AppliedValue, LawValueChange, SettlementComparison, SettlementDeviation } from '../../shared/types.ts'
 import { LAW_PARAMS } from '../../shared/law/params.ts'
+import { openFrozen } from './frozenStand.ts'
 
 type Saldo = { tenancyId: string, tenantName: string, unitName: string, balanceCents: number }
 type Current = { statements: Saldo[], legalBasis?: { values?: readonly AppliedValue[] } }
@@ -18,8 +19,9 @@ type FrozenValue = { id: string, title: string, text: string, value: unknown, va
 // Die eingefrorenen Rechtswerte (Heizung PR 1). Fehlt das Feld, wurde vor 0.11.0 abgeschlossen;
 // dann gibt es nichts zu vergleichen. Ein Eintrag, der sich nicht lesen lässt, fällt weg, statt
 // eine Änderung zu behaupten.
-function readValues(value: unknown): FrozenValue[] {
-  if (value === null || typeof value !== 'object') return []
+function readValues(raw: unknown): FrozenValue[] {
+  const value = openFrozen(raw)
+  if (value === null) return []
   const basis = Reflect.get(value, 'legalBasis')
   if (basis === null || typeof basis !== 'object') return []
   const values = Reflect.get(basis, 'values')
@@ -50,8 +52,9 @@ function valueChanges(frozen: FrozenValue[], current: readonly AppliedValue[]): 
   })
 }
 
-function readStatements(value: unknown): Saldo[] | null {
-  if (value === null || typeof value !== 'object') return null
+function readStatements(raw: unknown): Saldo[] | null {
+  const value = openFrozen(raw)
+  if (value === null) return null
   const statements = Reflect.get(value, 'statements')
   if (!Array.isArray(statements)) return null
   const out: Saldo[] = []

@@ -9,3 +9,7 @@ npm-debug.log*
 .claude
 .vscode
 .idea
+# Tests und ihre Fixtures (Backups veröffentlichter Versionen, #447, #759): Das Image braucht sie nicht, geprüft wird es
+# von außen (scripts/smoke-test.mjs in docker.yml), und die Build-Stufe baut nur die Oberfläche.
+server/test
+server/testing

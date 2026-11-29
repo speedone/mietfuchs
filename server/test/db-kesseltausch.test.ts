@@ -13,6 +13,7 @@ import { createHeatingPlant, heatingPlantViolations, listHeatingPlants, removeHe
 import { heatingPlants } from '../src/db/schema.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { periodKey } from '../../shared/period.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 async function withDatabase(work: (opened: OpenedDatabase) => Promise<void>): Promise<void> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-tausch-'))
@@ -112,7 +113,7 @@ test('Geld M1 und M2: Angaben der alten Anlage nach dem Tausch sperren; ein Taus
     })
     await assert.rejects(() => opened.write((db) => replaceHeatingPlant(db, 'hp1', 'hp2', { date: '2025-07-01', energy: 'districtHeating' })), refused(409, /„Gas 2026“ für die Zeit nach dem Tausch/))
     await opened.write((db) => removeEntity(db, 'costItems', 'c26'))
-    await opened.write((db) => closeSettlement(db, { id: 's25', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 's25', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: null, settlement: formatZeroStand({}) }))
     await assert.rejects(() => opened.write((db) => replaceHeatingPlant(db, 'hp1', 'hp2', { date: '2025-07-01', energy: 'districtHeating' })), refused(409, /abgeschlossene Heizperiode/))
     const { previous } = (await opened.write((db) => replaceHeatingPlant(db, 'hp1', 'hp2', { date: '2026-01-01', energy: 'districtHeating' }))) ?? assert.fail('keine Anlage')
     assert.equal(previous.endsOn, '2025-12-31')

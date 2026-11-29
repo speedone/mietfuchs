@@ -14,6 +14,7 @@ import { closeSettlement, createEntity, createProperty, crossPropertyViolations,
 import { heatingPeriods, heatingPlants, units } from '../src/db/schema.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { periodKey } from '../../shared/period.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 type Opened = Awaited<ReturnType<typeof openDatabase>>
 async function withDatabase(run: (opened: Opened) => Promise<void>): Promise<void> {
@@ -94,7 +95,7 @@ test('CO₂-Angaben: nur bei einer Anlage mit Messdienst; abgeschlossene Heizper
   await withDatabase(async (opened) => {
     await bestand(opened)
     await opened.write((db) => saveCo2Statement(db, 'hp', '2025-01', vorwegabzug))
-    await opened.write((db) => closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: null, settlement: formatZeroStand({}) }))
     await assert.rejects(opened.write((db) => saveCo2Statement(db, 'hp', '2025-01', { serviceTotalCents: 1 })), heatingError(409, /abgeschlossen/))
     await assert.rejects(opened.write((db) => removeCo2Statement(db, 'hp', '2025-01')), heatingError(409, /abgeschlossen/))
     await assert.rejects(opened.write((db) => saveHotWater(db, 'hp', '2025-01', { dhwMethod: 'heatMeter' })), heatingError(409, /abgeschlossen/))
@@ -203,7 +204,7 @@ test('Heizanlage ändern: CO₂-Angaben einer abgeschlossenen Heizperiode sperre
   await withDatabase(async (opened) => {
     await bestand(opened)
     await opened.write((db) => saveCo2Statement(db, 'hp', '2025-01', vorwegabzug))
-    await opened.write((db) => closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: null, settlement: formatZeroStand({}) }))
     // Eingefroren und nicht mehr zu entfernen: Kesseltausch und Wechsel der Abrechnung bleiben möglich.
     assert.equal((await opened.write((db) => updateHeatingPlant(db, 'hp', { energy: 'heatPump' })))?.energy, 'heatPump')
     assert.equal((await opened.write((db) => updateHeatingPlant(db, 'hp', { method: 'manual' })))?.method, 'manual')

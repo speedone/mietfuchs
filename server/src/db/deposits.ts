@@ -22,6 +22,7 @@ import { hasHeatingCost, mayGetSettlementIn, settlesHeating } from '../../../sha
 import { periodLabel, periodsBetween, settlementDeadline } from '../../../shared/period.ts'
 import { germanDate } from '../../../shared/law/register.ts'
 import type { DepositEntry, DepositEntryKind, DepositPurpose, DepositStatementInfo, TaxReport } from '../../../shared/types.ts'
+import { openFrozen } from '../frozenStand.ts'
 
 // Eine Ablehnung, deren Satz schon für den Nutzer geschrieben ist; die Fehlerbehandlung in index.ts gibt Status und
 // Satz weiter.
@@ -293,8 +294,9 @@ export async function withoutBoundDeposits(db: Executor, report: TaxReport): Pro
 }
 
 // Der Saldo eines Mietverhältnisses im eingefrorenen Stand, vorsichtig gelesen: Er kann aus einer älteren Version stammen.
-function balanceOf(settlement: unknown, tenancyId: string): number | null {
-  const statements = settlement !== null && typeof settlement === 'object' ? Reflect.get(settlement, 'statements') : null
+export function balanceOf(settlement: unknown, tenancyId: string): number | null {
+  const stand = openFrozen(settlement)
+  const statements = stand !== null ? Reflect.get(stand, 'statements') : null
   if (!Array.isArray(statements)) return null
   let sum: number | null = null
   for (const st of statements) {

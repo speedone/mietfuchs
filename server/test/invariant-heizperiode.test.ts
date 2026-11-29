@@ -22,6 +22,7 @@ import { heatingSnapshotFor, snapshotFor } from '../src/snapshot.ts'
 import { captureOf, plantRules, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { CALENDAR_RULES, calendarYearPeriod, periodContaining, periodKey, periodsBetween } from '../../shared/period.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 const TODAY = '2026-10-05'
 const MAI = { startMonth: 5, changes: [] }
@@ -81,7 +82,7 @@ async function scenario(seed: number): Promise<void> {
     const closeP = async (key: string): Promise<void> => {
       const stock = await opened.read(readStock)
       const settlement = computeSettlement(snapshotFor(stock, 'objekt-1', periodContaining(CALENDAR_RULES, `${key}-01`)))
-      await opened.write((db) => closeSettlement(db, { id: `p${key}`, propertyId: 'objekt-1', period: periodKey(key), closedAt: '2027-01-01', sentAt: null, settlement }))
+      await opened.write((db) => closeSettlement(db, { id: `p${key}`, propertyId: 'objekt-1', period: periodKey(key), closedAt: '2027-01-01', sentAt: null, settlement: formatZeroStand(settlement) }))
       closedP.add(key)
     }
     if (r() < 0.5) await closeP('2024-01')
@@ -98,7 +99,7 @@ async function scenario(seed: number): Promise<void> {
       const stock = await opened.read(readStock)
       const h = periodContaining(MAI, `${x}-01`)
       const snap = heatingSnapshotFor(stock, 'objekt-1', 'hp1', h) ?? assert.fail('keine Anlage')
-      await opened.write((db) => closeHeatingSettlement(db, { id: `h${h.key}`, plantId: 'hp1', period: h.key, closedAt: '2027-01-01', sentAt: null, settlement: computeSettlement(snap) }))
+      await opened.write((db) => closeHeatingSettlement(db, { id: `h${h.key}`, plantId: 'hp1', period: h.key, closedAt: '2027-01-01', sentAt: null, settlement: formatZeroStand(computeSettlement(snap)) }))
     }
     if (r() < 0.6) {
       const merge = r() < 0.5
@@ -192,7 +193,7 @@ async function captureScenario(seed: number): Promise<{ switched: number; revert
         const y = SELF_YEARS.find((x) => !closed.has(`${x}-01`)) ?? 2027
         if (!closed.has(`${y}-01`)) {
           const stock = await opened.read(readStock)
-          await opened.write((db) => closeSettlement(db, { id: `p${y}`, propertyId: 'objekt-1', period: periodKey(`${y}-01`), closedAt: '2027-03-01', sentAt: null, settlement: computeSettlement(snapshotFor(stock, 'objekt-1', calendarYearPeriod(y))) }))
+          await opened.write((db) => closeSettlement(db, { id: `p${y}`, propertyId: 'objekt-1', period: periodKey(`${y}-01`), closedAt: '2027-03-01', sentAt: null, settlement: formatZeroStand(computeSettlement(snapshotFor(stock, 'objekt-1', calendarYearPeriod(y)))) }))
           closed.add(`${y}-01`)
         }
         continue

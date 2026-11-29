@@ -1159,6 +1159,14 @@ verrechnen lässt. Er führt nur, was die Berechnung liest (`Pick` aus shared/ty
   gebraucht wird (`property`); fehlt es (Umstieg, Regression), rechnet sie wie ohne die Angabe.
 - **Aufgefangen wird nichts**: Ist eine Sammlung `null` (#59), soll es krachen. Ein `?? []` ergäbe
   eine stimmig aussehende, falsche Abrechnung, in der jeder Mieter alles erstattet bekommt.
+- **Aus einem abgeschlossenen Zeitraum** nimmt er den Auszug `FrozenCarry` (`frozenSettlementOf`: Eigenanteil je Position,
+  Vorauszahlungen, Beträge je Position für den Betriebsstrom, Überträge und Vorrat des Brennstoffs) und die Endstände
+  der eigenen Heizkostenabrechnung (`selfClosedEndsOf`). Beide lesen über `openFrozen` (frozenStand.ts, #759), die eine
+  Stelle, die das Format des Stands kennt; welche Felder des Stands das sind, ist Speicherformat (`FrozenExtract`,
+  server/src/db/CLAUDE.md, „Formatkennung im Stand“). Ebenso Mietkonto (`creditedByTenancy`), Kaution (`balanceOf`),
+  Kontoauszug (`balancesIn`), Vorrat (`frozenStockStatementIn`, `openingTakenOverIn`), Übernahme in die Staffel
+  (`frozenStepLetters`), Wiederöffnen (`heatingKeysOf`), Export, Vergleich und der Verlauf früherer Abschlüsse (die
+  beiden `…/history`-Routen); frozen-leser.test.ts hält sie zusammen, samt Wächter gegen Zugriffe an `openFrozen` vorbei.
 
 ## Hinweise (#112)
 

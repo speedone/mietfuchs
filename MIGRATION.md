@@ -373,7 +373,11 @@ Ab Version 1.0 gilt:
 - **Daten:** Jeder Bestand und jedes Backup aus 1.x lässt sich in jeder späteren 1.x öffnen und
   einspielen, ohne Handarbeit. Sie müssen nichts umwandeln, umbenennen oder von Hand verschieben.
 - **Zahlen:** Eine abgeschlossene Abrechnung bleibt, wie sie zugestellt wurde. Spätere Versionen
-  rechnen sie nicht still um.
+  rechnen sie nicht still um. Jede Abrechnung, die Sie abschließen, trägt dazu, mit welcher Version und in
+  welchem Format sie gespeichert wurde. Solange sich das Format nicht ändert, liest jede Version jede
+  Abrechnung, auch eine, die eine neuere 1.x abgeschlossen hat. Trifft eine Version auf eine Abrechnung in
+  einem Format, das sie nicht kennt, rechnet sie nicht damit weiter, sondern sagt es Ihnen; ein neues Format
+  kommt immer mit einem Update der Datenbank, das ältere Versionen schon beim Start als neuer erkennen.
 - **Betrieb:** Der Datenordner, die Umgebungsvariablen, das Docker-Image und die Exportformate (JSON
   und CSV) ändern sich in 1.x nicht ohne Vorwarnung. Eine Änderung wird vorher im Changelog
   angekündigt. Welche Exporte das sind und wie sie aussehen, steht unter

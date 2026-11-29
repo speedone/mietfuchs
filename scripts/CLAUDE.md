@@ -700,8 +700,26 @@ Jeder Server, den ein Skript für eine Prüfung startet, bekommt `NKA_DATA_DIR`,
   vergleicht den Text mit `nachdruck.txt`. **Eine Fixture wird einmal erzeugt und nie erneuert** (das Skript weigert
   sich); zu jeder Nebenversion kommt beim Release ein Ordner dazu: `node scripts/altbestand-fixture.mjs --tag v1.0.0
   --port <frei>`, dann `NACHDRUCK=diff npm --prefix client test -- nachdruck` und `nachdruck.actual.txt` als
-  `nachdruck.txt` übernehmen. Grenze: Der Bestand ist der Beispielbestand der Version (Haus und Eigentumswohnung,
-  ohne Heizanlage und ohne abweichenden Zeitraum); die alten Programmdateien selbst laufen nur im Praxislauf oben.
+  `nachdruck.txt` übernehmen. **Zweiter Bestand** `--stock heizung` (#759, ab v0.19.0, Ordner `<Version>+heizung`):
+  statt des Beispielbestands der aus [altbestand-heizung.mjs](altbestand-heizung.mjs), über die API der Version
+  (Vorlagen `ensureUlmenweg` und „heizkostenabrechnung“ aus print-width-views.mjs und der Ölkessel aus perf-stock.mjs in
+  der Fassung des Tags): „Ulmenhof 7“ mit Öl, eigener Heizkostenabrechnung (Wärmezähler, fernablesbar), Lieferungen,
+  Vorrat mit Anfangs- und Endbestand, Betriebsstrom als Abzug, CO₂-Aufteilung und selbst bewohnter Wohnung, das
+  Vorjahr abgeschlossen, wieder geöffnet, berichtigt und erneut abgeschlossen, das Abrechnungsjahr offen (liest Vorrat,
+  Abzug, Vorauszahlungen und den Eigenanteil einer im Folgejahr bezahlten Rechnung aus dem eingefrorenen Vorjahr);
+  „Erlenstraße 9“ mit Messdienst, Heizperiode Mai bis April, Weg d, CO₂ mit Abzugszeile und getrennt abgeschlossener
+  Heizkostenabrechnung, dazu die Betriebskostenabrechnung des Vorjahrs ohne Heizung abgeschlossen; „Birkenweg 3“ mit Gas
+  nach freien Schlüsseln, Jahresrechnungen von Juli bis Juni (Übertrag in die Heizperiode davor, eingefroren) und einer
+  stornierten Rechnung; am Ulmenhof eine eigene Heizstaffel, die auch Wasser/Abwasser deckt (Anpassung je Teil im
+  Anschreiben); Anschreiben mit Zahlungs-QR-Code. Dieselbe Funktion `seedHeating` legt in server/test/frozen-pfade.test.ts
+  den Bestand mit dem Server von heute an (dazu zwei Folgejahre), damit jeder Pfad des Speicherformats gefüllt ist. `expected.json` trägt dazu `stock` und unter `requests` die
+  Antworten weiterer Abrufe (Folgejahr, Heizkostenabrechnung, Verlauf), die api-altbestand.test.ts ebenso vergleicht;
+  `year` ist dort das abgeschlossene Vorjahr, der Nachdruck stellt die Uhr darauf. Was 0.19.0 nicht konnte: Die
+  Schätzhilfe des Betriebsstroms lehnt eine eigene Heizkostenabrechnung ohne zentrales Warmwasser ab, deshalb legt der
+  Bestand beide Positionen wie das Kostenformular an. Grenze: Ohne `--stock` ist der Bestand der Beispielbestand der
+  Version (Haus und Eigentumswohnung, ohne Heizanlage und ohne abweichenden Zeitraum); der Nachdruck prüft nur die
+  Abrechnung des Objekts, nicht die getrennte Heizkostenabrechnung; die alten Programmdateien selbst laufen nur im
+  Praxislauf oben. Die Leser des eingefrorenen Stands prüft frozen-leser.test.ts an denselben Backups.
 - **[bundle-vergleich.mjs](bundle-vergleich.mjs)** (#517): Rechnet das Bündel des Fensters wie die Quellen? Die Tests
   laufen alle auf den Quellen; was das Bündeln ändern kann (Auflösung einer Abhängigkeit, umgeschriebenes
   `import.meta.url`, eingebettete Migrationen, ein Fehler von rolldown), sähen sie nicht. Das Skript kopiert einen

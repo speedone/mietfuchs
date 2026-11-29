@@ -111,10 +111,16 @@ test('Der eingefrorene Eingang ist unverändert', () => {
   // Dieselbe Technik wie bei den Migrationen: Was sich nicht ändern darf, hängt an seiner
   // Prüfsumme. Zeilenenden werden vereinheitlicht, weil Git Textdateien unter Windows auf CRLF
   // umstellt und die Marke sonst vom Rechner abhinge.
+  //
+  // Zuletzt bewusst neu gesetzt mit #759 (Ausnahme aus README.md): migrate.ts holt die Regeln für
+  // Staffeln aus der eingefrorenen Kopie ./schedule.ts statt aus dem lebenden schedule.ts und den
+  // Zeichenvergleich aus apportion.ts statt über calc.ts. Gemessen gleich in
+  // legacy-eingang-gleich.test.ts (Marken von vor der Änderung).
   const PINNED: Record<string, string> = {
     'schema.ts': 'ff30b3d4f67ada71fcfe148d7879b4975eeb7adc7ba178f45b9c5eb99fe216ef',
     'write.ts': 'adbdf6e8365e46f76431eee9c82651798fd3d54aee03c46440f8b3f7c98dbc8a',
-    'migrate.ts': 'd85ae4b57815b7221614cc5000685155f1b5a29b33df02ce9f1e2a472af01d49',
+    'migrate.ts': '3d26a868a196fc7d0fe11f68b80f2373b72ad23e44c9c494132625188d6beece',
+    'schedule.ts': 'e6f65a0f2d948523e2a217ab1c2c560a83e39e3e1777546764acee4c89946f4f',
   }
   for (const [name, erwartet] of Object.entries(PINNED)) {
     const datei = path.join(import.meta.dirname, '..', 'src', 'legacy', name)
@@ -147,6 +153,24 @@ test('Der Eingang greift nicht auf das heutige Schema zu', () => {
   for (const name of dateien) {
     const inhalt = fs.readFileSync(path.join(ordner, name), 'utf8')
     assert.doesNotMatch(inhalt, verboten, `${name} benutzt das heutige Schema statt des eingefrorenen`)
+  }
+})
+
+test('Der eingefrorene Eingang holt keine Regel aus lebendem Code', () => {
+  // #759: Bis dahin kamen die Regeln für Staffeln aus server/src/schedule.ts und der Zeichenvergleich
+  // über calc.ts; eine Änderung dort hätte still geändert, was aus einer alten db.json wird, und die
+  // Prüfsumme oben hätte es nicht gesehen. Erlaubt sind nur Importe aus dem Ordner selbst, reine
+  // Typimporte und die zwei benannten Ausnahmen: der Zeichenvergleich (apportion.ts, keine Fachregel)
+  // und die KI-Einstellungen (ai/settings.ts; Einstellungen bleiben am lebenden Stand, db/CLAUDE.md).
+  const ERLAUBT = new Set(['../apportion.ts', '../ai/settings.ts'])
+  const ordner = path.join(import.meta.dirname, '..', 'src', 'legacy')
+  for (const name of ['schema.ts', 'write.ts', 'migrate.ts', 'schedule.ts']) {
+    const inhalt = fs.readFileSync(path.join(ordner, name), 'utf8')
+    for (const treffer of inhalt.matchAll(/^import\s+(type\s)?[^;']*?from '([^']+)'/gm)) {
+      const [, nurTyp, quelle] = treffer
+      if (nurTyp || quelle.startsWith('./') || !quelle.startsWith('.')) continue
+      assert.ok(ERLAUBT.has(quelle), `legacy/${name} importiert ${quelle}: Eine Regel des Eingangs liegt als Kopie unter legacy/`)
+    }
   }
 })
 

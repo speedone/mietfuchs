@@ -1,10 +1,10 @@
-// Die Regel für eine Staffel mit zwei Einträgen zum selben Stichtag.
+// Die Regel für eine Staffel mit zwei Einträgen zum selben Stichtag, beim Speichern über die
+// Routen (`readSchedule` in db/repository.ts).
 //
-// **Sie wird an zwei Stellen gebraucht**, und das ist der Grund für diese Datei. Beim Umstieg
-// eines alten Bestandes (`straightenForDatabase` in legacy/migrate.ts) und beim Speichern über die
-// Routen (`readSchedule` in db/repository.ts). Zwei Fassungen liefen auseinander, und gemerkt
-// hätte man es erst daran, dass dieselbe Staffel nach dem Umstieg anders dasteht als nach dem
-// Speichern.
+// **Der Umstieg eines alten Bestandes hat seit #759 eine eingefrorene Kopie** (legacy/schedule.ts,
+// unter der Prüfsumme des Eingangs): Was aus einer alten db.json wird, darf sich mit einer Änderung
+// hier nicht still mitändern. Ändert sich die Regel hier, gilt sie fürs Speichern; ob ein alter
+// Bestand dasselbe braucht, entscheidet ein neuer Migrationsschritt, nicht der Eingang.
 //
 // **Warum es den Fall überhaupt gibt:** Stammdaten.tsx setzt für eine Staffelzeile ohne Monat
 // den Einzugsmonat ein und prüft nie auf Doppelung. Zwei so ausgefüllte Zeilen ergeben zwei
@@ -12,12 +12,13 @@
 // Eingabe. In der Datenbank ist der Stichtag Teil des Primärschlüssels; ungeprüft
 // hineingeschrieben gäbe es dafür einen Fehler statt eines gespeicherten Mietverhältnisses.
 
-// Verglichen wird mit **der Funktion aus calc.ts** und nicht mit einer eigenen. Unten steht, dass
+// Verglichen wird mit **der Funktion, mit der calc.ts vergleicht** (sie steht seit #312 in
+// apportion.ts), und nicht mit einer eigenen. Unten steht, dass
 // hier genauso sortiert wird wie in `personHistoryOf`; solange das nur ein Kommentar war, konnte
 // die eine Seite wechseln, ohne die andere mitzunehmen. Genau das ist beim Umstellen auf den
 // zeichenweisen Vergleich (#70) auch passiert, und der Quelltext-Test in calc.test.ts hat es
 // gefangen. Jetzt ist es dieselbe Funktion.
-import { compareText } from './calc.ts'
+import { compareText } from './apportion.ts'
 
 // **Es gilt der letzte.** Genau so liest ihn die Abrechnung: Sie sortiert nach Stichtag
 // (`Array.prototype.sort` ist stabil, gleiche Stichtage behalten ihre Reihenfolge) und übernimmt

@@ -17,7 +17,7 @@ import type {
 import { valueAt } from '../../shared/law/register.ts'
 import { ustgStandardRate } from '../../shared/law/ustg.ts'
 import type { ProviderImage } from './ai/index.ts'
-import { largestRemainder } from './calc.ts'
+import { largestRemainder } from './apportion.ts'
 import { ask, documentMaterial, EXTRACT_CATEGORIES, numberFromModel, type AskOptions } from './extract.ts'
 import { rateDate, tolerance, vatExplainsGap } from './invoiceAmounts.ts'
 

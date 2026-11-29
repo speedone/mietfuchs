@@ -18,6 +18,7 @@ import { heatingPlants, heatingSeparateSpans } from '../src/db/schema.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { periodKey } from '../../shared/period.ts'
 import type { CostItem, HeatingPeriodChangePreview } from '../../shared/types.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 const TODAY = '2026-10-05'
 const MAI = { startMonth: 5, changes: [] }
@@ -58,7 +59,7 @@ test('G-A2: Beim ersten Einstellen kommt die Messdienstabrechnung 2025/26 von 20
     await opened.write(async (db) => {
       await haus(db)
       await heizposition(db, 'c2024', '2024-01')
-      await closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: {} })
+      await closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: formatZeroStand({}) })
       await createHeatingPlant(db, 'hp1', 'objekt-1', { energy: 'gas', method: 'service' })
       await heizposition(db, 'c2026', '2026-01')
     })
@@ -81,7 +82,7 @@ test('Eine Heizperiode in einer abgeschlossenen Abrechnung sperrt den Wechsel (R
       await createHeatingPlant(db, 'hp1', 'objekt-1', { energy: 'gas', method: 'service' })
       await eigeneHeizperiode(db, 5)
       await heizposition(db, 'c1', '2024-05', { heatingPlantId: 'hp1', taxYear: 2025 })
-      await closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: null, settlement: {} })
+      await closeSettlement(db, { id: 's1', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: null, settlement: formatZeroStand({}) })
     })
     const v = await preview(opened, { startMonth: 1, changes: [] })
     assert.match(v.blocked.join(' '), /Heizperiode 2024\/2025 gehört zur abgeschlossenen Abrechnung 2025/)

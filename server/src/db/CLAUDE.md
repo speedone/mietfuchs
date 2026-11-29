@@ -185,6 +185,35 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   und der Fremdschlüssel beim Löschen dort sucht.
 - **Der eingefrorene Berechnungsstand bleibt JSON**: ein Archivstück, das wortgleich bleiben soll,
   auch wenn spätere Versionen anders rechnen. Seit #415 trägt er auch das Anschreiben (`letters`).
+- **Formatkennung im Stand** (#759, [../frozenStand.ts](../frozenStand.ts)): Beim Abschließen (auch Wiederabschließen,
+  auch Weg d) setzt die Route `mietfuchsFormat` (ganze Zahl, heute 1) und `mietfuchsVersion` (`APP_VERSION`) in das JSON
+  (`stampFrozen`); keine Spalte, keine Migration: Die Kennung wandert mit dem Stand in den Verlauf, ins Backup, in
+  Vorversionen und den Rücksprung, und SQL liest sie mit `json_extract(settlement, '$.mietfuchsFormat')`. Ohne Kennung
+  (alles bis 0.19.0, Stände aus einer db.json) ist der Stand Format 0 und liest sich wie Format 1. **Jeder Leser** geht
+  durch `openFrozen`; ein höheres oder unlesbares Format wirft `NewerFrozenFormat` (503 mit Satz, wie eine Datei aus
+  einer neueren Version), statt still 0 zu lesen. **Ein Format ab 2 kommt nur mit einem Migrationsschritt**
+  (`FROZEN_FORMATS[].firstStep`, frozen-format.test.ts): So erkennt jede ältere Version die Datei schon an der unbekannten
+  Marke (`unknownSteps`) und rührt sie nicht an; `openFrozen` ist nur das Netz dahinter. Der Schritt darf in keiner
+  früher veröffentlichten Version stehen (`since`, `versionBringing`; Gegenbeispiel im Test). **Was weiterwirkt, ist
+  Speicherformat** (`FrozenExtract`): womit spätere Jahre rechnen, was „In die Staffel übernehmen“ fortschreibt
+  (Anpassung im Anschreiben, Sperre bei Fehlern, getrennte Heizung), was der Vergleich mit der heutigen Rechnung liest
+  (Salden, Rechtswerte) und die obersten Felder des Exports. **Wie weit der Schutz reicht**: `FROZEN_EXTRACT_COVERED`
+  verlangt zur Übersetzungszeit, dass jeder Pfad davon, auch optionale und verschachtelte, in `StoredSettlement` (dem
+  Typ, den die Routen stempeln: `ComputedSettlement` mit `letters`) als Schlüssel mit passendem Typ steht; eine
+  Umbenennung dort übersetzt nicht. Ob die Berechnung ein optionales Feld auch füllt, prüft frozen-pfade.test.ts an
+  frisch über die API abgeschlossenen Ständen (`FROZEN_EXTRACT_PATHS`), was die Leser aus den Ständen veröffentlichter
+  Versionen machen, frozen-leser.test.ts (Werte in fixtures/frozen-leser.json, je Teilauszug gefüllt oder mit Grund in
+  `NOT_YET_FED`), und dass kein Zugriff auf einen gespeicherten Stand an `openFrozen` vorbeigeht, ein Quelltext-Wächter
+  dort (zeilenweise, nur unter dem Namen `settlement`). Wer ein Feld davon umbenennt, erhöht `FROZEN_FORMAT` (mit
+  Schritt) und liest den alten Namen weiter. **Nicht darin** (reine Anzeige): Texte, Rechenweg, Hinweistexte, die übrigen
+  Felder von Zeilen und Heizblock, das Anschreiben außer der Anpassung; sie druckt der Nachdruck, wie sie stehen
+  (Abrechnung.nachdruck.test.tsx an den Fixtures). Der Export ist an seiner Form gebunden (export-zusage.test.ts), aber
+  an einem frisch gerechneten Stand; aus einem Abschluss nimmt `frozenExportable` die obersten Felder, die in
+  `FrozenExtract` stehen. **Schreiben nur gestempelt**: `closeSettlement` und `closeHeatingSettlement` nehmen nur
+  `StorableSettlement`, den nur `stampFrozen` erzeugt; Tests mit einem Stand von vor der Kennung nehmen
+  `formatZeroStand` (server/testing/frozenStands.ts). **Grenze**: Ein einziger unlesbarer Stand lässt jedes `readStock`
+  scheitern (503 über alle Objekte), davor steht `unknownSteps`. Backup herunterladen und ein Backup einspielen gehen
+  weiter (api-abschluss.test.ts), und die Meldung nennt den Rückweg.
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt
@@ -256,10 +285,13 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
 
 - **Der eingefrorene Eingang** ([../legacy/](../legacy), eigenes [README](../legacy/README.md)) bringt
   eine alte `db.json` **auf den Stand nach Migration 0000**, danach läuft die übrige Kette (Muster
-  wie Djangos „historical models“). So steht jede Datenregel nur einmal da, in der Kette. **Drei
-  Dateien hängen an einer Prüfsumme** (`schema.ts`, `write.ts`, `migrate.ts`,
-  legacy-schema.test.ts), dazu Wächter: kein Import aus `db/schema.ts`, der Umstieg liest mit
-  `legacy/read.ts` (das bewusst nicht eingefroren ist). Die enge Ausnahme für eine Änderung steht im
+  wie Djangos „historical models“). So steht jede Datenregel nur einmal da, in der Kette. **Vier
+  Dateien hängen an einer Prüfsumme** (`schema.ts`, `write.ts`, `migrate.ts`, `schedule.ts`,
+  legacy-schema.test.ts), dazu Wächter: kein Import aus `db/schema.ts`, aus lebendem Code nur der
+  Zeichenvergleich (`apportion.ts`) und die KI-Einstellungen (`ai/settings.ts`; die Regeln für
+  Staffeln liegen seit #759 als Kopie in `legacy/schedule.ts`), der Umstieg liest mit
+  `legacy/read.ts` (das bewusst nicht eingefroren ist). Dass eine alte `db.json` dabei byteweise
+  dasselbe ergibt wie vor #759, hält legacy-eingang-gleich.test.ts fest. Die enge Ausnahme für eine Änderung steht im
   README; die neue Marke gehört in denselben Commit. Fachliches ist eingefroren, Einstellungen
   bleiben am lebenden Stand (`legacy/write.ts` klemmt vier Aufzählungen).
 - **Der Validator** ([../legacy/validate.ts](../legacy/validate.ts), #59) prüft den **rohen** Inhalt

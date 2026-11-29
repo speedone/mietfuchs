@@ -28,6 +28,7 @@ import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMa
 import { taxOverview } from './taxOverview.ts'
 import { ledgerStatementsFor } from './ledgerStatements.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, type Snapshot } from './snapshot.ts'
+import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
 import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
 import type { BillingPeriod, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, Property } from '../../shared/types.ts'
@@ -37,7 +38,7 @@ import { buildBasis, decided as decidedRentIncrease, decisionProblem, sentOf as 
 import { deleteRentIncrease, insertRentIncrease, readRentIncrease, readRentIncreases, readRentIncreasesOf, replaceRentIncrease } from './db/rentIncreases.ts'
 import { rentIncreaseBasisProblem, rentIncreaseLetterOf, rentSenderWarning } from '../../shared/rentIncreaseLetter.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
-import { planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type StepInput, type StepLetter } from './prepaymentSteps.ts'
+import { frozenStepLetters, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type StepInput } from './prepaymentSteps.ts'
 import { blockingErrors } from '../../shared/notices.ts'
 import { sentAtProblem, sentAtProblemText } from '../../shared/sentAt.ts'
 import { plantRules, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
@@ -1705,7 +1706,7 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
     scope: { kind: 'heating' as const, plantId: target.plant.id, plantName: target.plant.name },
   }
   if (closed) {
-    const stand = closed.settlement !== null && typeof closed.settlement === 'object' ? closed.settlement : {}
+    const stand = openFrozen(closed.settlement) ?? {}
     const deviation = compareWithFrozen(closed.settlement, () => computeHeating(stock, target.plant, target.period), frame.deadline, today())
     const letters = frozenLetters(stand)
     return res.json({ selfUsedShareCents: 0, ...stand, ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters })
@@ -1734,7 +1735,8 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
       async (tx) => computeHeating(await readStock(tx), target.plant, target.period),
       async (tx, settlement) => closeHeatingSettlement(tx, {
         id: newId(), plantId: target.plant.id, period: target.period.key, closedAt: new Date().toISOString(), sentAt,
-        settlement: { ...settlement, letters: await openLetters(tx, settlement, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }) },
+        // Mit Format und Programmversion (#759, frozenStand.ts).
+        settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }) }, APP_VERSION),
       }),
     )
     return { schonDa: false, label, question }
@@ -1761,7 +1763,8 @@ app.put('/api/heating-settlement/:plant/:period/close', async (req, res) => {
 app.get('/api/heating-settlement/:plant/:period/history', async (req, res) => {
   res.json(await readData(async (db) => {
     const target = await heatingTargetOf(db, req)
-    return heatingSettlementHistory(db, target.plant.id, target.period.key)
+    // K5 der Durchsicht von #759: auch frühere Stände durch `openFrozen`, sonst läse die Seite einen neueren still falsch.
+    return (await heatingSettlementHistory(db, target.plant.id, target.period.key)).map((h) => ({ ...h, settlement: openFrozen(h.settlement) }))
   }))
 })
 
@@ -1812,7 +1815,7 @@ app.get('/api/settlement/:period', async (req, res) => {
   // ein Typ darüber wäre eine Behauptung über etwas, das jemand anders geschrieben hat. Zum
   // Ausbreiten genügt, dass es ein Objekt ist.
   if (closed) {
-    const stand = closed.settlement !== null && typeof closed.settlement === 'object' ? closed.settlement : {}
+    const stand = openFrozen(closed.settlement) ?? {}
     // Daneben die heutige Berechnung, nur zum Vergleich (#56): Der eingefrorene Stand bleibt das
     // Dokument, das der Mieter hat; weicht die heutige Rechnung ab, erfährt es der Vermieter.
     const deviation = compareWithFrozen(closed.settlement, () => settlementOf(stock, property, period), frame.deadline, today())
@@ -2085,29 +2088,6 @@ app.put('/api/heating-settlement/:plant/:period/letters/:tenancyId', saveTenancy
 
 // ---------- Anpassung in die Staffel übernehmen (#317) ----------
 
-// Was das eingefrorene Anschreiben ankündigt, je Mieter: Betrag und Monat (vor #317 ohne Monat). Eine vor #415
-// abgeschlossene Abrechnung hat kein Anschreiben und damit nichts zu übernehmen.
-function frozenStepLetters(stand: object): StepLetter[] {
-  const letters: unknown = Reflect.get(stand, 'letters')
-  const statements: unknown = Reflect.get(stand, 'statements')
-  if (letters === null || typeof letters !== 'object' || !Array.isArray(statements)) return []
-  return statements.flatMap((st: unknown): StepLetter[] => {
-    if (st === null || typeof st !== 'object') return []
-    const tenancyId: unknown = Reflect.get(st, 'tenancyId')
-    const letter: unknown = typeof tenancyId === 'string' ? Reflect.get(letters, tenancyId) : undefined
-    const adjustment: unknown = letter !== null && typeof letter === 'object' ? Reflect.get(letter, 'adjustment') : undefined
-    const cents: unknown = adjustment !== null && typeof adjustment === 'object' ? Reflect.get(adjustment, 'newCents') : undefined
-    if (typeof tenancyId !== 'string' || typeof cents !== 'number' || adjustment === null || typeof adjustment !== 'object') return []
-    const from: unknown = Reflect.get(adjustment, 'from')
-    const text = (key: string): string => { const v: unknown = Reflect.get(st, key); return typeof v === 'string' ? v : '' }
-    // #704: der Teil für Heizung und Warmwasser, wenn das Schreiben ihn nennt
-    const heating: unknown = Reflect.get(adjustment, 'heatingCents')
-    // #712: wofür die zweite Vorauszahlung laut dem eingefrorenen Stand gilt (am Schreiben neben dem Teil, sonst an der Aufstellung)
-    const coversWater = Reflect.get(adjustment, 'coversWater') === true || Reflect.get(st, 'secondPrepaymentCoversWater') === true
-    return [{ tenancyId, tenantName: text('tenantName'), unitName: text('unitName'), cents, from: isMonthKey(from) ? from : null, heatingCents: typeof heating === 'number' && Number.isInteger(heating) ? heating : null, ...(coversWater ? { coversWater: true } : {}) }]
-  })
-}
-
 function frozenErrors(stand: object): string[] {
   const notices: unknown = Reflect.get(stand, 'notices')
   return Array.isArray(notices) ? blockingErrors(notices.filter((n): n is Notice => n !== null && typeof n === 'object' && typeof Reflect.get(n, 'level') === 'string')).map((n) => n.title) : []
@@ -2155,7 +2135,7 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput> {
     }
   }
   if (!closed) throw new RouteProblem(409, 'Die Abrechnung ist nicht abgeschlossen. Übernommen wird die Anpassung, die das abgeschlossene Anschreiben ankündigt.')
-  const stand = closed.settlement !== null && typeof closed.settlement === 'object' ? closed.settlement : {}
+  const stand = openFrozen(closed.settlement) ?? {}
   const separateHeating: unknown = Reflect.get(stand, 'separateHeating')
   const without: unknown = Reflect.get(stand, 'suggestionWithoutHeating')
   return {
@@ -2488,7 +2468,8 @@ app.post('/api/settlement/:period/close', async (req, res) => {
       // Mit den Zahlen friert das Anschreiben ein (#415), wie die Seite es gerade zeigt.
       async (tx, settlement) => closeSettlement(tx, {
         id: newId(), propertyId: property, period: period.key, closedAt: new Date().toISOString(), sentAt,
-        settlement: { ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }) },
+        // Mit Format und Programmversion (#759, frozenStand.ts); `stampFrozen` verlangt die Felder, die spätere Jahre lesen.
+        settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }) }, APP_VERSION),
       }),
     )
     return { schonDa: false, label, question }
@@ -2520,7 +2501,8 @@ app.put('/api/settlement/:period/close', async (req, res) => {
 app.get('/api/settlement/:period/history', async (req, res) => {
   res.json(await readData(async (db) => {
     const property = await propertyOf(db, req)
-    return settlementHistory(db, property, (await periodOf(db, req, property)).key)
+    // K5 der Durchsicht von #759: auch frühere Stände durch `openFrozen`, sonst läse die Seite einen neueren still falsch.
+    return (await settlementHistory(db, property, (await periodOf(db, req, property)).key)).map((h) => ({ ...h, settlement: openFrozen(h.settlement) }))
   }))
 })
 
@@ -5503,7 +5485,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   // Oberfläche sagen kann, was sich geändert hat.
   if (err instanceof StaleRecordError) return res.status(409).json({ error: err.message, stale: true, current: err.current })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
-  if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing) {
+  if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof NewerFrozenFormat) {
     return res.status(err.status).json({ error: err.message })
   }
   // **Fehler der Datenbank bekommen ihre eigene Meldung** (db/errors.ts). Ohne diese Zeile käme

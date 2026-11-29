@@ -4,6 +4,10 @@
 //   backup.zip     das Backup, wie die Version es über /api/backup schreibt (Datenbank auf ihrem Stand, Belege)
 //   expected.json  Abrechnung, Verbrauch, Mietkonto und Steuer je Objekt, wie die Version sie selbst ausgerechnet hat
 //
+// Ein Ordner `<Version>+<Bestand>` (ab 0.19.0 `0.19.0+heizung`, #759) hält einen zweiten Bestand derselben Version fest
+// (`--stock` des Skripts); `expected.json` nennt ihn in `stock` und trägt unter `requests` die Antworten weiterer
+// Abrufe (Folgejahr, Heizkostenabrechnung, Verlauf), die hier ebenso verglichen werden.
+//
 // Der Test spielt das Backup über die echte Wiederherstellung ein (die Kette der Migrationen läuft dabei über den
 // Bestand) und vergleicht, was der Server von heute dazu ausrechnet: **Jeder Wert, den die alte Version nannte, steht
 // heute genauso da.** Neue Felder dürfen dazukommen, deshalb der Vergleich „alt in neu“ statt wortgleich. Was sich
@@ -32,7 +36,12 @@ type Expected = {
   today: string
   // Dazu je Objekt `property`, `units`, `tenancies` und oben `settings` für den Nachdruck (client/src/pages/Abrechnung.nachdruck.test.tsx).
   properties: { id: string, name: string, settlement: unknown, consumption: unknown, rentLedger: unknown, taxReport: unknown }[]
+  // Nur bei einem zweiten Bestand (#759): sein Name und je Abruf (Pfad samt Suche) die Antwort der Version
+  stock?: string
+  requests?: Record<string, unknown>
 }
+// Die Version eines Fixture-Ordners: vor dem „+“ eines zweiten Bestands.
+const versionOf = (folder: string): string => folder.split('+')[0] ?? folder
 const ROUTES = [['settlement', 'settlement'], ['consumption', 'consumption'], ['rentLedger', 'rentledger'], ['taxReport', 'taxreport']] as const
 
 // Was sich seit einer Version bewusst geändert hat: Pfade (als regulärer Ausdruck über `Objekt/Route/Pfad`) mit Grund.
@@ -44,11 +53,13 @@ const KNOWN: Record<string, { path: RegExp, why: string }[]> = {
   '0.18.1': [
     { path: /\/settlement\.legalBasis\.rules\[code=heating-consumption\]\.norm: /, why: 'die Norm der Regel zum Verbrauchsanteil nennt zusätzlich § 10 HeizkostenV (Hinweis „ganz nach Zählern“, rechtsgeschäftliche Bestimmung); nur die Fundstelle einer offenen Abrechnung, keine Zahl ändert sich' },
   ],
+  '0.19.0+heizung': [],
 }
 // Was mit jeder Version wandern darf, ohne dass sich am Bestand etwas ändert. **Nur an einer offenen Abrechnung**: Eine
 // abgeschlossene ist eingefroren, an ihr wandert nichts.
 const MOVING_WHILE_OPEN: { path: RegExp, why: string }[] = [
   { path: /\/settlement\.legalBasis\.asOf: /, why: 'der Stand des Rechtsregisters einer offenen Abrechnung; er wandert mit jeder Durchsicht der Rechtslage (#110)' },
+  { path: /^\/api\/settlement\/[^ ]*\.legalBasis\.asOf: /, why: 'dasselbe an einem weiteren Abruf eines zweiten Bestands (#759)' },
 ]
 
 const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -149,7 +160,8 @@ test('es gibt mindestens den Bestand aus 0.13.1, den #447 verlangt', () => {
 for (const version of versions) {
   test(`Bestand aus ${version}: Backup einspielen, Abrechnung, Verbrauch, Mietkonto und Steuer wie damals`, async (t) => {
     const expected = JSON.parse(fs.readFileSync(path.join(DIR, version, 'expected.json'), 'utf8')) as Expected
-    assert.equal(expected.version, version)
+    assert.equal(expected.version, versionOf(version))
+    assert.equal(expected.stock, version.includes('+') ? version.split('+')[1] : undefined, 'der Ordner nennt den Bestand, den expected.json trägt')
     assert.ok(expected.properties.length > 0, 'kein Objekt in der Fixture')
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-altbestand-'))
     const s = await startServerIn(dataDir, { NKA_TEST_TODAY: expected.today })
@@ -167,7 +179,8 @@ for (const version of versions) {
       }
       const steps = (await loadMigrations()).length
       assert.equal(applied, steps, 'nach dem Einspielen steht die ganze Kette in der Datenbank')
-      assert.ok(releaseStepsOf(version) > 0 && releaseStepsOf(version) <= steps, `${version} brachte ${releaseStepsOf(version)} Schritte mit, heute sind es ${steps}`)
+      const release = versionOf(version)
+      assert.ok(releaseStepsOf(release) > 0 && releaseStepsOf(release) <= steps, `${release} brachte ${releaseStepsOf(release)} Schritte mit, heute sind es ${steps}`)
 
       const closedStock = await inDatabase(s, (db) => readClosedSettlements(db))
       const found: string[] = []
@@ -182,6 +195,16 @@ for (const version of versions) {
           found.push(...result.lines.filter((line) => !(isOpen && MOVING_WHILE_OPEN.some((m) => m.path.test(line)))))
           added.push(...result.added)
         }
+      }
+      // Weitere Abrufe eines zweiten Bestands (#759): Folgejahr, Heizkostenabrechnung, Verlauf. Eine Heizkostenabrechnung
+      // nach Weg d und der Verlauf sind eingefroren, offen ist dort nichts.
+      for (const [route, old] of Object.entries(expected.requests ?? {})) {
+        const res = await fetch(`${s.base}${route}`)
+        assert.equal(res.status, 200, `${route}: HTTP ${res.status}`)
+        const isOpen = !(isRecord(old) && isRecord(old.closed))
+        const result = missing(old, await jsonOf<unknown>(res), route, none())
+        found.push(...result.lines.filter((line) => !(isOpen && MOVING_WHILE_OPEN.some((m) => m.path.test(line)))))
+        added.push(...result.added)
       }
       // Neue Hinweise der Berechnung an einem alten Bestand sind erlaubt und stehen im Protokoll.
       for (const line of added) t.diagnostic(`neuer Hinweis: ${line}`)

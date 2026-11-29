@@ -10,7 +10,7 @@
 // ihrem Betrag geteilt und behält in jedem Teil ihr Vorzeichen. Dieselbe Regel nutzen das Speichern
 // (repository.ts) und der Wechsel des Rhythmus (db/periodChange.ts).
 
-import { largestRemainder } from './calc.ts'
+import { largestRemainder } from './apportion.ts'
 import { formatDayRange, periodsBetween } from '../../shared/period.ts'
 import type { BillingPeriod, PeriodRules } from '../../shared/types.ts'
 export { baseDescription, isSplitPart } from '../../shared/splitPart.ts'

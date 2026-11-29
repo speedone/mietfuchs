@@ -18,6 +18,7 @@ import { eq } from 'drizzle-orm'
 import { assessmentLines, assessments, properties } from '../src/db/schema.ts'
 import { periodKey } from '../../shared/period.ts'
 import type { CostItem, PeriodChangePreview, Tenancy } from '../../shared/types.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 const TODAY = '2026-10-05'
 const MAI_AB_2025 = { startMonth: 1, changes: ['2025-05'] }
@@ -130,7 +131,7 @@ test('Ohne Antworten wird nicht gespeichert, mit Antworten alles in einem Schrit
 test('Ein Wechsel neben einer abgeschlossenen Abrechnung wird abgelehnt, nichts geschrieben (Review Focus 1)', async () => {
   await withDatabase(async (opened) => {
     await bestand(opened)
-    await opened.write((db) => closeSettlement(db, { id: 'z', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-02-01T00:00:00Z', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 'z', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-02-01T00:00:00Z', sentAt: null, settlement: formatZeroStand({}) }))
     const v = await preview(opened, MAI_AB_2025)
     assert.match(v.blocked.join(' '), /Die Abrechnung 2025 ist abgeschlossen/)
     const r = await opened.write(async (db) => applyPeriodChange(db, 'objekt-1', MAI_AB_2025, { understood: true, ...{ groups: { '2025-01': '2025-01' }, overrides: { 't-a': { '2025-01': 70000, '2025-05': null } } }, token: (await previewPeriodChange(db, 'objekt-1', MAI_AB_2025, TODAY))?.token }, ids, TODAY))

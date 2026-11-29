@@ -11,6 +11,7 @@
 // (8.2, G-A4): Mengen, Zeiträume und Beträge, nicht die Bezeichnung.
 //
 // Diese Datei importiert aus repository.ts und read.ts, nie umgekehrt.
+import { openFrozen } from '../frozenStand.ts'
 import { and, count, eq, inArray } from 'drizzle-orm'
 import { formatDayRange, parsePeriodKey, periodContaining, periodLabel, periodsBetween } from '../../../shared/period.ts'
 import type { BillingPeriod, DegreeDayValue, FuelDelivery, FuelDeliveryPart, FuelGapQuestion, HeatingEnergy, HeatingMethod, HeatingStatement, HeatingSupply, PeriodKey } from '../../../shared/types.ts'
@@ -540,8 +541,10 @@ export async function freezeFuelCarries(db: Executor, s: WithHeating): Promise<v
 
 // Die Heizperioden, die ein eingefrorener Stand bewertet hat. Der Stand ist `unknown`, denn er kann
 // aus einer früheren Version stammen; was nicht lesbar ist, gibt nichts frei.
-function heatingKeysOf(settlement: unknown): { plantId: string; period: PeriodKey }[] {
-  if (settlement === null || typeof settlement !== 'object' || !('heating' in settlement) || !Array.isArray(settlement.heating)) return []
+// Gelesen über `openFrozen` (frozenStand.ts, #759): Auch beim Wiederöffnen gilt die Kennung des Stands.
+export function heatingKeysOf(raw: unknown): { plantId: string; period: PeriodKey }[] {
+  const settlement = openFrozen(raw)
+  if (settlement === null || !('heating' in settlement) || !Array.isArray(settlement.heating)) return []
   return settlement.heating.flatMap((h: unknown) => {
     if (h === null || typeof h !== 'object' || !('plantId' in h) || !('period' in h)) return []
     const period = parsePeriodKey(h.period)

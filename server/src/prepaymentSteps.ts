@@ -11,7 +11,8 @@ import { rateAtMonth } from '../../shared/monthRate.ts'
 import { addMonths, monthName } from '../../shared/monthlyInfo.ts'
 import { adjustFromFor, isMonthKey } from '../../shared/letter.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
-import { compareText } from './calc.ts'
+import { compareText } from './apportion.ts'
+import { openFrozen } from './frozenStand.ts'
 
 // `heatingCents` (#704): der Teil für Heizung und Warmwasser, wenn das Schreiben die Anpassung je Teil nennt.
 // `coversWater` (#712): Die zweite Vorauszahlung gilt laut dem abgeschlossenen Stand auch Wasser/Abwasser.
@@ -171,4 +172,29 @@ export function stepWrites(
       }
       return [{ tenancyId: it.tenancyId, schedule: it.schedule, entries: step(list, it.cents) }]
     })
+}
+
+// Was das eingefrorene Anschreiben ankündigt, je Mieter: Betrag und Monat (vor #317 ohne Monat). Eine vor #415
+// abgeschlossene Abrechnung hat kein Anschreiben und damit nichts zu übernehmen.
+// Gelesen über `openFrozen` (frozenStand.ts, #759); stand bis #759 in index.ts.
+export function frozenStepLetters(raw: unknown): StepLetter[] {
+  const stand = openFrozen(raw) ?? {}
+  const letters: unknown = Reflect.get(stand, 'letters')
+  const statements: unknown = Reflect.get(stand, 'statements')
+  if (letters === null || typeof letters !== 'object' || !Array.isArray(statements)) return []
+  return statements.flatMap((st: unknown): StepLetter[] => {
+    if (st === null || typeof st !== 'object') return []
+    const tenancyId: unknown = Reflect.get(st, 'tenancyId')
+    const letter: unknown = typeof tenancyId === 'string' ? Reflect.get(letters, tenancyId) : undefined
+    const adjustment: unknown = letter !== null && typeof letter === 'object' ? Reflect.get(letter, 'adjustment') : undefined
+    const cents: unknown = adjustment !== null && typeof adjustment === 'object' ? Reflect.get(adjustment, 'newCents') : undefined
+    if (typeof tenancyId !== 'string' || typeof cents !== 'number' || adjustment === null || typeof adjustment !== 'object') return []
+    const from: unknown = Reflect.get(adjustment, 'from')
+    const text = (key: string): string => { const v: unknown = Reflect.get(st, key); return typeof v === 'string' ? v : '' }
+    // #704: der Teil für Heizung und Warmwasser, wenn das Schreiben ihn nennt
+    const heating: unknown = Reflect.get(adjustment, 'heatingCents')
+    // #712: wofür die zweite Vorauszahlung laut dem eingefrorenen Stand gilt (am Schreiben neben dem Teil, sonst an der Aufstellung)
+    const coversWater = Reflect.get(adjustment, 'coversWater') === true || Reflect.get(st, 'secondPrepaymentCoversWater') === true
+    return [{ tenancyId, tenantName: text('tenantName'), unitName: text('unitName'), cents, from: isMonthKey(from) ? from : null, heatingCents: typeof heating === 'number' && Number.isInteger(heating) ? heating : null, ...(coversWater ? { coversWater: true } : {}) }]
+  })
 }

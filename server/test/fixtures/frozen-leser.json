@@ -1,0 +1,1250 @@
+{
+ "0.13.1/closed_settlements/objekt-1/2025-01": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 214680,
+   "prepaymentCents": 1051000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {
+    "00000000000000c3": {
+     "selfCents": 10207,
+     "noBasis": false
+    },
+    "00000000000000c6": {
+     "selfCents": 12787,
+     "noBasis": false
+    },
+    "00000000000000c8": {
+     "selfCents": 14614,
+     "noBasis": false
+    },
+    "00000000000000cb": {
+     "selfCents": 14101,
+     "noBasis": false
+    },
+    "00000000000000ce": {
+     "selfCents": 21400,
+     "noBasis": false
+    },
+    "00000000000000d1": {
+     "selfCents": 30000,
+     "noBasis": false
+    },
+    "00000000000000d4": {
+     "selfCents": 1589,
+     "noBasis": false
+    },
+    "00000000000000d7": {
+     "selfCents": 80000,
+     "noBasis": false
+    },
+    "00000000000000d9": {
+     "selfCents": 23000,
+     "noBasis": false
+    },
+    "00000000000000db": {
+     "selfCents": 6982,
+     "noBasis": false
+    },
+    "00000000000000e0": {
+     "selfCents": 0,
+     "noBasis": false
+    }
+   },
+   "itemTotals": {
+    "00000000000000c3": 61240,
+    "00000000000000c6": 70000,
+    "00000000000000c8": 80000,
+    "00000000000000cb": 65000,
+    "00000000000000ce": 128400,
+    "00000000000000d1": 180000,
+    "00000000000000d4": 9530,
+    "00000000000000d7": 480000,
+    "00000000000000d9": 138000,
+    "00000000000000db": 41890,
+    "00000000000000dd": 18500,
+    "00000000000000e0": 64000
+   },
+   "fuelCarryRows": [],
+   "fuelCarries": [],
+   "fuelCancelled": [],
+   "stockClosings": null,
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [],
+  "creditedByTenancy": {
+   "other": {
+    "000000000000000e": 336000,
+    "0000000000000010": 132000,
+    "0000000000000012": 115000,
+    "0000000000000014": 468000
+   },
+   "heating": {}
+  },
+  "balanceOf": {
+   "000000000000000e": -14054,
+   "0000000000000010": -2799,
+   "0000000000000012": 12166,
+   "0000000000000014": 18044
+  },
+  "balancesIn": {
+   "other": {
+    "000000000000000e": -14054,
+    "0000000000000010": -2799,
+    "0000000000000012": 12166,
+    "0000000000000014": 18044
+   },
+   "heating": {}
+  },
+  "frozenStockStatementIn": {
+   "statement": []
+  },
+  "openingTakenOverIn": {
+   "takenOver": []
+  },
+  "heatingKeysOf": [],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "000000000000000e",
+    "tenantName": "Anna Becker",
+    "unitName": "EG links",
+    "cents": 29200,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "0000000000000012",
+    "tenantName": "Lea Schneider",
+    "unitName": "EG rechts",
+    "cents": 20400,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "0000000000000014",
+    "tenantName": "Familie Yilmaz",
+    "unitName": "OG",
+    "cents": 37500,
+    "from": "2026-12",
+    "heatingCents": null
+   }
+  ],
+  "frozenExportable": {
+   "statements": 4,
+   "landlordRows": 11,
+   "totalCostsCents": 1336560
+  },
+  "exportSha256": "3b53f808226707e1e0a1a7a03ae30cf072222d429faa0b063000964a08879c6e",
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
+   ]
+  }
+ },
+ "0.18.1/closed_settlements/objekt-1/2025-01": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 214680,
+   "prepaymentCents": 1051000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {
+    "00000000000000c3": {
+     "selfCents": 10207,
+     "noBasis": false
+    },
+    "00000000000000c6": {
+     "selfCents": 12787,
+     "noBasis": false
+    },
+    "00000000000000c8": {
+     "selfCents": 14614,
+     "noBasis": false
+    },
+    "00000000000000cb": {
+     "selfCents": 14101,
+     "noBasis": false
+    },
+    "00000000000000ce": {
+     "selfCents": 21400,
+     "noBasis": false
+    },
+    "00000000000000d1": {
+     "selfCents": 30000,
+     "noBasis": false
+    },
+    "00000000000000d4": {
+     "selfCents": 1589,
+     "noBasis": false
+    },
+    "00000000000000d7": {
+     "selfCents": 80000,
+     "noBasis": false
+    },
+    "00000000000000d9": {
+     "selfCents": 23000,
+     "noBasis": false
+    },
+    "00000000000000db": {
+     "selfCents": 6982,
+     "noBasis": false
+    },
+    "00000000000000e0": {
+     "selfCents": 0,
+     "noBasis": false
+    },
+    "00000000000000e2": {
+     "selfCents": 0,
+     "noBasis": false
+    }
+   },
+   "itemTotals": {
+    "00000000000000c3": 61240,
+    "00000000000000c6": 70000,
+    "00000000000000c8": 80000,
+    "00000000000000cb": 65000,
+    "00000000000000ce": 128400,
+    "00000000000000d1": 180000,
+    "00000000000000d4": 9530,
+    "00000000000000d7": 480000,
+    "00000000000000d9": 138000,
+    "00000000000000db": 41890,
+    "00000000000000dd": 18500,
+    "00000000000000e0": 64000,
+    "00000000000000e2": 1200000
+   },
+   "fuelCarryRows": [],
+   "fuelCarries": [],
+   "fuelCancelled": [],
+   "stockClosings": null,
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [],
+  "creditedByTenancy": {
+   "other": {
+    "000000000000000e": 336000,
+    "0000000000000010": 132000,
+    "0000000000000012": 115000,
+    "0000000000000014": 468000
+   },
+   "heating": {}
+  },
+  "balanceOf": {
+   "000000000000000e": -14054,
+   "0000000000000010": -2799,
+   "0000000000000012": 12166,
+   "0000000000000014": 18044
+  },
+  "balancesIn": {
+   "other": {
+    "000000000000000e": -14054,
+    "0000000000000010": -2799,
+    "0000000000000012": 12166,
+    "0000000000000014": 18044
+   },
+   "heating": {}
+  },
+  "frozenStockStatementIn": {
+   "statement": []
+  },
+  "openingTakenOverIn": {
+   "takenOver": []
+  },
+  "heatingKeysOf": [],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "000000000000000e",
+    "tenantName": "Anna Becker",
+    "unitName": "EG links",
+    "cents": 29200,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "0000000000000012",
+    "tenantName": "Lea Schneider",
+    "unitName": "EG rechts",
+    "cents": 20400,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "0000000000000014",
+    "tenantName": "Familie Yilmaz",
+    "unitName": "OG",
+    "cents": 37500,
+    "from": "2026-12",
+    "heatingCents": null
+   }
+  ],
+  "frozenExportable": {
+   "statements": 4,
+   "landlordRows": 12,
+   "totalCostsCents": 2536560
+  },
+  "exportSha256": "0e765ade46521c730358c1074ae864d7bfe75eb40bc1b63f441e0b6247da60dc",
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
+   ]
+  }
+ },
+ "0.19.0+heizung/closed_settlements/objekt-1/2024-01": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 165026,
+   "prepaymentCents": 408000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {
+    "0000000000000111": {
+     "selfCents": 70890,
+     "noBasis": false
+    },
+    "0000000000000113": {
+     "selfCents": 7040,
+     "noBasis": false
+    },
+    "000000000000011e": {
+     "selfCents": 14727,
+     "noBasis": false
+    },
+    "0000000000000120": {
+     "selfCents": 21150,
+     "noBasis": false
+    },
+    "0000000000000122": {
+     "selfCents": 10950,
+     "noBasis": false
+    },
+    "0000000000000124": {
+     "selfCents": 23583,
+     "noBasis": false
+    },
+    "0000000000000126": {
+     "selfCents": 3801,
+     "noBasis": false
+    },
+    "0000000000000128": {
+     "selfCents": -3755,
+     "noBasis": false
+    },
+    "0000000000000136": {
+     "selfCents": 12730,
+     "noBasis": false
+    },
+    "stock:000000000000006e:2024-01:in": {
+     "selfCents": 35810,
+     "noBasis": false
+    },
+    "stock:000000000000006e:2024-01:out": {
+     "selfCents": -31900,
+     "noBasis": false
+    },
+    "stock:000000000000006e:2024-01": {
+     "selfCents": 0,
+     "noBasis": false
+    },
+    "co2:000000000000006e:2024-01": {
+     "selfCents": 0,
+     "noBasis": false
+    }
+   },
+   "itemTotals": {
+    "0000000000000111": 291000,
+    "0000000000000113": 28900,
+    "000000000000011e": 61200,
+    "0000000000000120": 84600,
+    "0000000000000122": 43800,
+    "0000000000000124": 98000,
+    "0000000000000126": 15605,
+    "0000000000000128": -15605,
+    "0000000000000136": 52900,
+    "stock:000000000000006e:2024-01:in": 147000,
+    "stock:000000000000006e:2024-01:out": -130950,
+    "co2:000000000000006e:2024-01": 20109,
+    "stock:000000000000006e:2024-01": -16050
+   },
+   "fuelCarryRows": [
+    {
+     "costItemId": "stock:000000000000006e:2024-01:in",
+     "tenancyId": "000000000000000a",
+     "tenantName": "Paul Richter",
+     "unitName": "EG",
+     "shareCents": 58033
+    },
+    {
+     "costItemId": "stock:000000000000006e:2024-01:out",
+     "tenancyId": "000000000000000a",
+     "tenantName": "Paul Richter",
+     "unitName": "EG",
+     "shareCents": -51697
+    },
+    {
+     "costItemId": "stock:000000000000006e:2024-01:in",
+     "tenancyId": "000000000000000c",
+     "tenantName": "Merve Aksoy",
+     "unitName": "OG",
+     "shareCents": 53157
+    },
+    {
+     "costItemId": "stock:000000000000006e:2024-01:out",
+     "tenancyId": "000000000000000c",
+     "tenantName": "Merve Aksoy",
+     "unitName": "OG",
+     "shareCents": -47353
+    }
+   ],
+   "fuelCarries": [],
+   "fuelCancelled": [],
+   "stockClosings": {
+    "000000000000006e:2024-01": {
+     "quantity": 1350,
+     "costCents": 130950,
+     "emissionsKg": 3613.01,
+     "co2Cents": 19348,
+     "layers": [
+      {
+       "label": "Heizöl 2024",
+       "date": "2024-09-16",
+       "quantity": 1350,
+       "costCents": 130950,
+       "emissionsKg": 3613.01,
+       "co2Cents": 19348,
+       "co2Counted": true
+      }
+     ]
+    }
+   },
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [
+   {
+    "plantId": "000000000000006e",
+    "boundary": "2024-12-31",
+    "meterId": "0000000000000072",
+    "date": "2024-12-31",
+    "value": 31720
+   },
+   {
+    "plantId": "000000000000006e",
+    "boundary": "2024-12-31",
+    "meterId": "0000000000000073",
+    "date": "2024-12-31",
+    "value": 36114
+   },
+   {
+    "plantId": "000000000000006e",
+    "boundary": "2024-12-31",
+    "meterId": "0000000000000074",
+    "date": "2024-12-31",
+    "value": 39432
+   }
+  ],
+  "creditedByTenancy": {
+   "other": {
+    "000000000000000a": 180000,
+    "000000000000000c": 228000
+   },
+   "heating": {}
+  },
+  "balanceOf": {
+   "000000000000000a": -83945,
+   "000000000000000c": 630
+  },
+  "balancesIn": {
+   "other": {
+    "000000000000000a": -83945,
+    "000000000000000c": 630
+   },
+   "heating": {}
+  },
+  "frozenStockStatementIn": {
+   "statement": [
+    {
+     "unit": "l",
+     "opening": {
+      "quantity": 1500,
+      "costCents": 147000,
+      "emissionsKg": 4014.5,
+      "co2Cents": 14332,
+      "layers": [
+       {
+        "label": "Anfangsbestand",
+        "date": null,
+        "quantity": 1500,
+        "costCents": 147000,
+        "emissionsKg": 4014.5,
+        "co2Cents": 14332,
+        "co2Counted": true
+       }
+      ]
+     },
+     "deliveries": [
+      {
+       "label": "Heizöl 2024",
+       "date": "2024-09-16",
+       "quantity": 3000,
+       "costCents": 291000,
+       "emissionsKg": 8028.9,
+       "co2Cents": 42995,
+       "co2Counted": true
+      }
+     ],
+     "closing": {
+      "quantity": 1350,
+      "costCents": 130950,
+      "emissionsKg": 3613.01,
+      "co2Cents": 19348,
+      "layers": [
+       {
+        "label": "Heizöl 2024",
+        "date": "2024-09-16",
+        "quantity": 1350,
+        "costCents": 130950,
+        "emissionsKg": 3613.01,
+        "co2Cents": 19348,
+        "co2Counted": true
+       }
+      ]
+     },
+     "handover": {
+      "quantity": 1350,
+      "costCents": 130950,
+      "emissionsKg": 3613.01,
+      "co2Cents": 19348,
+      "layers": [
+       {
+        "label": "Heizöl 2024",
+        "date": "2024-09-16",
+        "quantity": 1350,
+        "costCents": 130950,
+        "emissionsKg": 3613.01,
+        "co2Cents": 19348,
+        "co2Counted": true
+       }
+      ]
+     },
+     "closingMeasuredOn": "2024-12-31",
+     "consumed": {
+      "quantity": 3150,
+      "costCents": 307050,
+      "emissionsKg": 8430.39,
+      "co2Cents": 37979
+     },
+     "paidCents": 291000,
+     "oldStockKg": 0,
+     "openingSource": "own"
+    }
+   ]
+  },
+  "openingTakenOverIn": {
+   "takenOver": [
+    false
+   ]
+  },
+  "heatingKeysOf": [
+   {
+    "plantId": "000000000000006e",
+    "period": "2024-01"
+   }
+  ],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter",
+    "unitName": "EG",
+    "cents": 22000,
+    "from": "2026-12",
+    "heatingCents": 14200,
+    "coversWater": true
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy",
+    "unitName": "OG",
+    "cents": 18900,
+    "from": "2026-12",
+    "heatingCents": 11600,
+    "coversWater": true
+   }
+  ],
+  "frozenExportable": {
+   "statements": 2,
+   "landlordRows": 13,
+   "totalCostsCents": 660400
+  },
+  "exportSha256": "decee469a0fab08375583949f99b8223fc2a672209f8a7cd1861f01bcbeb5d5f",
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83945
+    ],
+    [
+     "000000000000000c",
+     630
+    ]
+   ]
+  }
+ },
+ "0.19.0+heizung/closed_settlements/000000000000013f/2024-01": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 0,
+   "prepaymentCents": 384000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {},
+   "itemTotals": {
+    "00000000000001b5": 58400
+   },
+   "fuelCarryRows": [],
+   "fuelCarries": [],
+   "fuelCancelled": [],
+   "stockClosings": null,
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [],
+  "creditedByTenancy": {
+   "other": {
+    "0000000000000145": 204000,
+    "0000000000000147": 180000
+   },
+   "heating": {}
+  },
+  "balanceOf": {
+   "0000000000000145": 173882,
+   "0000000000000147": 151718
+  },
+  "balancesIn": {
+   "other": {
+    "0000000000000145": 173882,
+    "0000000000000147": 151718
+   },
+   "heating": {}
+  },
+  "frozenStockStatementIn": {
+   "statement": []
+  },
+  "openingTakenOverIn": {
+   "takenOver": []
+  },
+  "heatingKeysOf": [],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "0000000000000145",
+    "tenantName": "Sabine Lorenz",
+    "unitName": "Wohnung links",
+    "cents": 2500,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "0000000000000147",
+    "tenantName": "Tobias Brandt",
+    "unitName": "Wohnung rechts",
+    "cents": 2400,
+    "from": "2026-12",
+    "heatingCents": null
+   }
+  ],
+  "frozenExportable": {
+   "statements": 2,
+   "landlordRows": 0,
+   "totalCostsCents": 58400
+  },
+  "exportSha256": "08dbe4af8bfac852dce18a4f306879aaff3654b6459f75db8dff71506c9116af",
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000145",
+     173882
+    ],
+    [
+     "0000000000000147",
+     151718
+    ]
+   ]
+  }
+ },
+ "0.19.0+heizung/closed_settlements/00000000000001bb/2024-01": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 0,
+   "prepaymentCents": 456000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {
+    "fuel:0000000000000227:2024-01:2025-01": {
+     "selfCents": 0,
+     "noBasis": false
+    },
+    "fuel:000000000000022b:2024-01:2023-01": {
+     "selfCents": 0,
+     "noBasis": false
+    },
+    "co2:0000000000000225:2024-01": {
+     "selfCents": 0,
+     "noBasis": false
+    }
+   },
+   "itemTotals": {
+    "000000000000022d": 206400,
+    "0000000000000231": 79600,
+    "0000000000000233": -79600,
+    "0000000000000235": 18900,
+    "0000000000000239": 47300,
+    "fuel:0000000000000227:2024-01:2025-01:0000000000000229": 89562,
+    "fuel:000000000000022b:2024-01:2023-01:000000000000022d": -86060,
+    "co2:0000000000000225:2024-01": 9233,
+    "fuel:0000000000000227:2024-01:2025-01": -89562,
+    "fuel:000000000000022b:2024-01:2023-01": 86060
+   },
+   "fuelCarryRows": [
+    {
+     "costItemId": "fuel:0000000000000227:2024-01:2025-01:0000000000000229",
+     "tenancyId": "00000000000001c1",
+     "tenantName": "Jana Wolf",
+     "unitName": "oben",
+     "shareCents": 42459
+    },
+    {
+     "costItemId": "fuel:000000000000022b:2024-01:2023-01:000000000000022d",
+     "tenancyId": "00000000000001c1",
+     "tenantName": "Jana Wolf",
+     "unitName": "oben",
+     "shareCents": -40799
+    },
+    {
+     "costItemId": "fuel:0000000000000227:2024-01:2025-01:0000000000000229",
+     "tenancyId": "00000000000001c3",
+     "tenantName": "Deniz Kaya",
+     "unitName": "unten",
+     "shareCents": 47103
+    },
+    {
+     "costItemId": "fuel:000000000000022b:2024-01:2023-01:000000000000022d",
+     "tenancyId": "00000000000001c3",
+     "tenantName": "Deniz Kaya",
+     "unitName": "unten",
+     "shareCents": -45261
+    }
+   ],
+   "fuelCarries": [
+    {
+     "plantId": "0000000000000225",
+     "period": "2024-01",
+     "deliveryId": "0000000000000227",
+     "other": "2025-01",
+     "cents": 89562
+    },
+    {
+     "plantId": "0000000000000225",
+     "period": "2024-01",
+     "deliveryId": "000000000000022b",
+     "other": "2023-01",
+     "cents": -86060,
+     "totalCents": 206400
+    }
+   ],
+   "fuelCancelled": [
+    {
+     "plantId": "0000000000000225",
+     "period": "2024-01",
+     "deliveryId": "000000000000022f"
+    }
+   ],
+   "stockClosings": null,
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [],
+  "creditedByTenancy": {
+   "other": {
+    "00000000000001c1": 204000,
+    "00000000000001c3": 252000
+   },
+   "heating": {}
+  },
+  "balanceOf": {
+   "00000000000001c1": 77484,
+   "00000000000001c3": 111647
+  },
+  "balancesIn": {
+   "other": {
+    "00000000000001c1": 77484,
+    "00000000000001c3": 111647
+   },
+   "heating": {}
+  },
+  "frozenStockStatementIn": {
+   "statement": [
+    null
+   ]
+  },
+  "openingTakenOverIn": {
+   "takenOver": [
+    false
+   ]
+  },
+  "heatingKeysOf": [
+   {
+    "plantId": "0000000000000225",
+    "period": "2024-01"
+   }
+  ],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "00000000000001c1",
+    "tenantName": "Jana Wolf",
+    "unitName": "oben",
+    "cents": 10500,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "00000000000001c3",
+    "tenantName": "Deniz Kaya",
+    "unitName": "unten",
+    "cents": 11700,
+    "from": "2026-12",
+    "heatingCents": null
+   }
+  ],
+  "frozenExportable": {
+   "statements": 2,
+   "landlordRows": 3,
+   "totalCostsCents": 272600
+  },
+  "exportSha256": "e050b9c18b91413f0d07eedbcd9ee4e1914e1f780b264e8f28d7f95dba743c67",
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "00000000000001c1",
+     77484
+    ],
+    [
+     "00000000000001c3",
+     111647
+    ]
+   ]
+  }
+ },
+ "0.19.0+heizung/closed_settlement_history/objekt-1/2024-01": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 164713,
+   "prepaymentCents": 408000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {
+    "0000000000000111": {
+     "selfCents": 70890,
+     "noBasis": false
+    },
+    "0000000000000113": {
+     "selfCents": 7040,
+     "noBasis": false
+    },
+    "000000000000011e": {
+     "selfCents": 14727,
+     "noBasis": false
+    },
+    "0000000000000120": {
+     "selfCents": 21150,
+     "noBasis": false
+    },
+    "0000000000000122": {
+     "selfCents": 10950,
+     "noBasis": false
+    },
+    "0000000000000124": {
+     "selfCents": 23583,
+     "noBasis": false
+    },
+    "0000000000000126": {
+     "selfCents": 3801,
+     "noBasis": false
+    },
+    "0000000000000128": {
+     "selfCents": -3755,
+     "noBasis": false
+    },
+    "0000000000000136": {
+     "selfCents": 12417,
+     "noBasis": false
+    },
+    "stock:000000000000006e:2024-01:in": {
+     "selfCents": 35810,
+     "noBasis": false
+    },
+    "stock:000000000000006e:2024-01:out": {
+     "selfCents": -31900,
+     "noBasis": false
+    },
+    "stock:000000000000006e:2024-01": {
+     "selfCents": 0,
+     "noBasis": false
+    },
+    "co2:000000000000006e:2024-01": {
+     "selfCents": 0,
+     "noBasis": false
+    }
+   },
+   "itemTotals": {
+    "0000000000000111": 291000,
+    "0000000000000113": 28900,
+    "000000000000011e": 61200,
+    "0000000000000120": 84600,
+    "0000000000000122": 43800,
+    "0000000000000124": 98000,
+    "0000000000000126": 15605,
+    "0000000000000128": -15605,
+    "0000000000000136": 51600,
+    "stock:000000000000006e:2024-01:in": 147000,
+    "stock:000000000000006e:2024-01:out": -130950,
+    "co2:000000000000006e:2024-01": 20109,
+    "stock:000000000000006e:2024-01": -16050
+   },
+   "fuelCarryRows": [
+    {
+     "costItemId": "stock:000000000000006e:2024-01:in",
+     "tenancyId": "000000000000000a",
+     "tenantName": "Paul Richter",
+     "unitName": "EG",
+     "shareCents": 58033
+    },
+    {
+     "costItemId": "stock:000000000000006e:2024-01:out",
+     "tenancyId": "000000000000000a",
+     "tenantName": "Paul Richter",
+     "unitName": "EG",
+     "shareCents": -51697
+    },
+    {
+     "costItemId": "stock:000000000000006e:2024-01:in",
+     "tenancyId": "000000000000000c",
+     "tenantName": "Merve Aksoy",
+     "unitName": "OG",
+     "shareCents": 53157
+    },
+    {
+     "costItemId": "stock:000000000000006e:2024-01:out",
+     "tenancyId": "000000000000000c",
+     "tenantName": "Merve Aksoy",
+     "unitName": "OG",
+     "shareCents": -47353
+    }
+   ],
+   "fuelCarries": [],
+   "fuelCancelled": [],
+   "stockClosings": {
+    "000000000000006e:2024-01": {
+     "quantity": 1350,
+     "costCents": 130950,
+     "emissionsKg": 3613.01,
+     "co2Cents": 19348,
+     "layers": [
+      {
+       "label": "Heizöl 2024",
+       "date": "2024-09-16",
+       "quantity": 1350,
+       "costCents": 130950,
+       "emissionsKg": 3613.01,
+       "co2Cents": 19348,
+       "co2Counted": true
+      }
+     ]
+    }
+   },
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [
+   {
+    "plantId": "000000000000006e",
+    "boundary": "2024-12-31",
+    "meterId": "0000000000000072",
+    "date": "2024-12-31",
+    "value": 31720
+   },
+   {
+    "plantId": "000000000000006e",
+    "boundary": "2024-12-31",
+    "meterId": "0000000000000073",
+    "date": "2024-12-31",
+    "value": 36114
+   },
+   {
+    "plantId": "000000000000006e",
+    "boundary": "2024-12-31",
+    "meterId": "0000000000000074",
+    "date": "2024-12-31",
+    "value": 39432
+   }
+  ],
+  "creditedByTenancy": {
+   "other": {
+    "000000000000000a": 180000,
+    "000000000000000c": 228000
+   },
+   "heating": {}
+  },
+  "balanceOf": {
+   "000000000000000a": -83473,
+   "000000000000000c": 1145
+  },
+  "balancesIn": {
+   "other": {
+    "000000000000000a": -83473,
+    "000000000000000c": 1145
+   },
+   "heating": {}
+  },
+  "frozenStockStatementIn": {
+   "statement": [
+    {
+     "unit": "l",
+     "opening": {
+      "quantity": 1500,
+      "costCents": 147000,
+      "emissionsKg": 4014.5,
+      "co2Cents": 14332,
+      "layers": [
+       {
+        "label": "Anfangsbestand",
+        "date": null,
+        "quantity": 1500,
+        "costCents": 147000,
+        "emissionsKg": 4014.5,
+        "co2Cents": 14332,
+        "co2Counted": true
+       }
+      ]
+     },
+     "deliveries": [
+      {
+       "label": "Heizöl 2024",
+       "date": "2024-09-16",
+       "quantity": 3000,
+       "costCents": 291000,
+       "emissionsKg": 8028.9,
+       "co2Cents": 42995,
+       "co2Counted": true
+      }
+     ],
+     "closing": {
+      "quantity": 1350,
+      "costCents": 130950,
+      "emissionsKg": 3613.01,
+      "co2Cents": 19348,
+      "layers": [
+       {
+        "label": "Heizöl 2024",
+        "date": "2024-09-16",
+        "quantity": 1350,
+        "costCents": 130950,
+        "emissionsKg": 3613.01,
+        "co2Cents": 19348,
+        "co2Counted": true
+       }
+      ]
+     },
+     "handover": {
+      "quantity": 1350,
+      "costCents": 130950,
+      "emissionsKg": 3613.01,
+      "co2Cents": 19348,
+      "layers": [
+       {
+        "label": "Heizöl 2024",
+        "date": "2024-09-16",
+        "quantity": 1350,
+        "costCents": 130950,
+        "emissionsKg": 3613.01,
+        "co2Cents": 19348,
+        "co2Counted": true
+       }
+      ]
+     },
+     "closingMeasuredOn": "2024-12-31",
+     "consumed": {
+      "quantity": 3150,
+      "costCents": 307050,
+      "emissionsKg": 8430.39,
+      "co2Cents": 37979
+     },
+     "paidCents": 291000,
+     "oldStockKg": 0,
+     "openingSource": "own"
+    }
+   ]
+  },
+  "openingTakenOverIn": {
+   "takenOver": [
+    false
+   ]
+  },
+  "heatingKeysOf": [
+   {
+    "plantId": "000000000000006e",
+    "period": "2024-01"
+   }
+  ],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter",
+    "unitName": "EG",
+    "cents": 22000,
+    "from": "2026-12",
+    "heatingCents": 14200,
+    "coversWater": true
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy",
+    "unitName": "OG",
+    "cents": 18900,
+    "from": "2026-12",
+    "heatingCents": 11600,
+    "coversWater": true
+   }
+  ],
+  "frozenExportable": {
+   "statements": 2,
+   "landlordRows": 13,
+   "totalCostsCents": 659100
+  },
+  "exportSha256": "569a8c39f292c542c2ed4c82623319ab2415d73eced124f026b930fe930761d9",
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83473
+    ],
+    [
+     "000000000000000c",
+     1145
+    ]
+   ]
+  }
+ },
+ "0.19.0+heizung/closed_heating_settlements/0000000000000149/2024-05": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 0,
+   "prepaymentCents": 216000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {
+    "00000000000001af": {
+     "selfCents": 0,
+     "noBasis": false
+    }
+   },
+   "itemTotals": {
+    "00000000000001af": 254351
+   },
+   "fuelCarryRows": [],
+   "fuelCarries": [],
+   "fuelCancelled": [],
+   "stockClosings": null,
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [],
+  "creditedByTenancy": {
+   "other": {},
+   "heating": {
+    "0000000000000145": 108000,
+    "0000000000000147": 108000
+   }
+  },
+  "balanceOf": {
+   "0000000000000145": -10450,
+   "0000000000000147": 3680
+  },
+  "balancesIn": {
+   "other": {},
+   "heating": {
+    "0000000000000145": -10450,
+    "0000000000000147": 3680
+   }
+  },
+  "frozenStockStatementIn": {
+   "statement": [
+    null
+   ]
+  },
+  "openingTakenOverIn": {
+   "takenOver": [
+    false
+   ]
+  },
+  "heatingKeysOf": [
+   {
+    "plantId": "0000000000000149",
+    "period": "2024-05"
+   }
+  ],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "0000000000000145",
+    "tenantName": "Sabine Lorenz",
+    "unitName": "Wohnung links",
+    "cents": 9900,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "0000000000000147",
+    "tenantName": "Tobias Brandt",
+    "unitName": "Wohnung rechts",
+    "cents": 8700,
+    "from": "2026-12",
+    "heatingCents": null
+   }
+  ],
+  "frozenExportable": {
+   "statements": 2,
+   "landlordRows": 1,
+   "totalCostsCents": 254351
+  },
+  "exportSha256": "56c9fb402e1623569b638765f0a91b048caa13ff76b51bca1fbe0f81ec0a3bee",
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000145",
+     -10450
+    ],
+    [
+     "0000000000000147",
+     3680
+    ]
+   ]
+  }
+ }
+}

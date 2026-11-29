@@ -18,6 +18,7 @@ import { snapshotFor } from '../src/snapshot.ts'
 import { sql } from 'drizzle-orm'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { calendarYearPeriod, periodKey } from '../../shared/period.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 type Opened = Awaited<ReturnType<typeof openDatabase>>
 async function withHouse(run: (h: House) => Promise<void>): Promise<void> {
@@ -57,7 +58,7 @@ function house(opened: Opened) {
     stock: (key: string, body: Record<string, unknown>) => opened.write((db) => saveStock(db, 'hp', key, body)),
     close: async (y: number) => {
       const settlement = await settle(y)
-      await opened.write((db) => closeSettlement(db, { id: `s${n++}`, propertyId: 'objekt-1', period: periodKey(`${y}-01`), closedAt: '2027-01-01', sentAt: null, settlement }))
+      await opened.write((db) => closeSettlement(db, { id: `s${n++}`, propertyId: 'objekt-1', period: periodKey(`${y}-01`), closedAt: '2027-01-01', sentAt: null, settlement: formatZeroStand(settlement) }))
     },
     reopen: (y: number) => opened.write((db) => reopenSettlement(db, 'objekt-1', periodKey(`${y}-01`), `h${n++}`, unfreezeFuelCarries)),
   }

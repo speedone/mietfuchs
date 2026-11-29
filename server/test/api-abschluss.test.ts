@@ -8,7 +8,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { setSentAt } from '../src/db/repository.ts'
 import { calendarPeriod } from '../../shared/period.ts'
-import { type Server, errorFrom, inDatabase, jsonOf, startServer, startServerIn } from '../testing/api.ts'
+import { type Server, besideServer, errorFrom, inDatabase, jsonOf, restore, startServer, startServerIn } from '../testing/api.ts'
+import { FROZEN_FORMAT, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../src/frozenStand.ts'
+import { APP_VERSION } from '../src/version.ts'
 
 type Question = { error: string; errorNotices?: Notice[]; errorToken?: string; fuelGaps?: FuelGapQuestion[] }
 
@@ -211,6 +213,141 @@ test('Versanddatum (#337): nicht nach heute, nicht vor dem Ende des Zeitraums; e
     assert.equal((await send('/api/settlement/2025/close', 'PUT', { sentAt: '2027-01-01' })).status, 200, 'unverändert geschickt ist es keine Änderung')
     assert.equal((await send('/api/settlement/2025/close', 'PUT', { sentAt: null })).status, 200, 'leeren geht')
     assert.equal((await closed())?.sentAt, null)
+  } finally {
+    s.stop()
+  }
+})
+
+// ---------- Formatkennung im eingefrorenen Stand (#759) ----------
+
+// Der gespeicherte Stand einer Tabelle, roh aus der Datei gelesen (ohne den Leser des Servers, der sie gerade prüft).
+async function storedStands(s: Server, table: string): Promise<Record<string, unknown>[]> {
+  const beside = await besideServer(s.dataDir)
+  try {
+    return beside.rows(`SELECT settlement FROM ${table} ORDER BY rowid`).map((row) => {
+      const stand: unknown = JSON.parse(String(row[0]))
+      return stand !== null && typeof stand === 'object' && !Array.isArray(stand) ? Object.fromEntries(Object.entries(stand)) : assert.fail(`${table}: kein Objekt`)
+    })
+  } finally {
+    beside.close()
+  }
+}
+
+async function oneTenancy(s: Server): Promise<Unit> {
+  const unit = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'EG', areaM2: 60, participates: true }) })
+  await s.api('/api/tenancies', { method: 'POST', body: JSON.stringify({ unitId: unit.id, tenantName: 'A', persons: 1, start: '2024-01-01', end: null, prepayments: [{ from: '2024-01', monthlyCents: 10000 }] }) })
+  return unit
+}
+
+test('Formatkennung (#759): Abschließen schreibt Format und Programmversion, Wiederöffnen behält sie im Verlauf, Wiederabschließen schreibt neu', async () => {
+  const s = await startServer()
+  try {
+    const send = sender(s)
+    await oneTenancy(s)
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 50000, key: 'area' }) })
+    assert.equal((await send('/api/settlement/2025/close', 'POST', {})).status, 201)
+    const [first] = await storedStands(s, 'closed_settlements')
+    assert.equal(first?.[FROZEN_FORMAT_FIELD], FROZEN_FORMAT)
+    assert.equal(first?.[FROZEN_VERSION_FIELD], APP_VERSION)
+    assert.equal(typeof first?.selfUsedShareCents, 'number', 'der Stand selbst ist der, den die Berechnung lieferte')
+
+    assert.equal((await send('/api/settlement/2025/close', 'DELETE')).status, 200)
+    const [history] = await storedStands(s, 'closed_settlement_history')
+    assert.equal(history?.[FROZEN_FORMAT_FIELD], FROZEN_FORMAT, 'der Verlauf trägt die Kennung des zugestellten Stands')
+    assert.equal(history?.[FROZEN_VERSION_FIELD], APP_VERSION)
+
+    assert.equal((await send('/api/settlement/2025/close', 'POST', {})).status, 201)
+    const [again] = await storedStands(s, 'closed_settlements')
+    assert.equal(again?.[FROZEN_FORMAT_FIELD], FROZEN_FORMAT)
+    assert.equal(again?.[FROZEN_VERSION_FIELD], APP_VERSION)
+    // Die Seite bekommt den Stand samt Kennung; sie liest nur, was sie kennt.
+    const page = await s.api<Settlement>('/api/settlement/2025')
+    assert.notEqual(page.closed, null)
+  } finally {
+    s.stop()
+  }
+})
+
+test('Formatkennung (#759): auch die getrennt abgeschlossene Heizkostenabrechnung (Weg d) trägt Format und Version', async () => {
+  const s = await startServer()
+  try {
+    const send = sender(s)
+    await oneTenancy(s)
+    const { plant } = await jsonOf<{ plant: HeatingPlant }>(await send('/api/heating-plants', 'POST', { energy: 'gas', method: 'service' }))
+    const marke = async (url: string, body: unknown) => (await jsonOf<{ token: string }>(await send(url, 'POST', body))).token
+    const regeln = { startMonth: 5, changes: [] }
+    await send(`/api/heating-plants/${plant.id}/period`, 'PUT', { rules: regeln, answers: { understood: true, token: await marke(`/api/heating-plants/${plant.id}/period/preview`, { rules: regeln }) } })
+    const getrennt = { separate: true, month: '2025-05' }
+    const vorschau = await jsonOf<{ token: string; steps: { tenancyId: string; rows: { from: string }[] }[] }>(await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', getrennt))
+    const stufen = Object.fromEntries(vorschau.steps.map((st) => [st.tenancyId, Object.fromEntries(st.rows.map((r) => [r.from, 5000]))]))
+    assert.equal((await send(`/api/heating-plants/${plant.id}/separate`, 'PUT', { ...getrennt, answers: { understood: true, steps: stufen, token: vorschau.token } })).status, 200)
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-05', category: 'Heizung und Warmwasser', description: 'Messdienst', amountCents: 150000, key: 'area', heatingPlantId: plant.id, taxYear: 2026 }) })
+    const url = `/api/heating-settlement/${plant.id}/2025-05`
+    const live = await s.api<Settlement>(url)
+    const token = (live.notices ?? []).some((n) => n.level === 'error') ? (await jsonOf<Question>(await send(`${url}/close`, 'POST', {}))).errorToken : undefined
+    assert.equal((await send(`${url}/close`, 'POST', token ? { despiteErrors: token } : {})).status, 201)
+    const [stand] = await storedStands(s, 'closed_heating_settlements')
+    assert.equal(stand?.[FROZEN_FORMAT_FIELD], FROZEN_FORMAT)
+    assert.equal(stand?.[FROZEN_VERSION_FIELD], APP_VERSION)
+  } finally {
+    s.stop()
+  }
+})
+
+test('Formatkennung (#759): ein Stand aus einem neueren Format wird nicht still mit 0 gelesen, die Datenrouten sagen es', async () => {
+  const s = await startServer()
+  try {
+    const send = sender(s)
+    await oneTenancy(s)
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 50000, key: 'area' }) })
+    assert.equal((await send('/api/settlement/2025/close', 'POST', {})).status, 201)
+    assert.equal((await send('/api/taxreport/2025', 'GET')).status, 200)
+    // Wie ihn eine neuere Version schriebe, die ein Feld umbenannt hat.
+    const beside = await besideServer(s.dataDir)
+    try {
+      beside.exec(`UPDATE closed_settlements SET settlement = json_set(json_remove(settlement, '$.selfUsedShareCents'), '$.ownShareCents', 0, '$.${FROZEN_FORMAT_FIELD}', ${FROZEN_FORMAT + 1}, '$.${FROZEN_VERSION_FIELD}', '9.0.0')`)
+    } finally {
+      beside.close()
+    }
+    for (const route of ['/api/settlement/2025', '/api/taxreport/2025', '/api/rentledger/2025']) {
+      const res = await send(route, 'GET')
+      assert.equal(res.status, 503, `${route}: HTTP ${res.status}`)
+      const message = await errorFrom(res)
+      assert.match(message, /neueren Version von Mietfuchs \(9\.0\.0\)/)
+      assert.match(message, /rechnet deshalb nicht mit ihr/)
+    }
+  } finally {
+    s.stop()
+  }
+})
+
+test('Formatkennung (#759, K2): mit einem Stand aus einem neueren Format gehen Backup und Wiederherstellen weiter, die Meldung nennt den Rückweg', async () => {
+  const s = await startServer()
+  try {
+    const send = sender(s)
+    await oneTenancy(s)
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 50000, key: 'area' }) })
+    assert.equal((await send('/api/settlement/2025/close', 'POST', {})).status, 201)
+    const before = await fetch(`${s.base}/api/backup`)
+    assert.equal(before.status, 200)
+    const backupBefore = Buffer.from(await before.arrayBuffer())
+    const beside = await besideServer(s.dataDir)
+    try {
+      beside.exec(`UPDATE closed_settlements SET settlement = json_set(settlement, '$.${FROZEN_FORMAT_FIELD}', ${FROZEN_FORMAT + 1}, '$.${FROZEN_VERSION_FIELD}', '9.0.0')`)
+    } finally {
+      beside.close()
+    }
+    const blocked = await send('/api/settlement/2025', 'GET')
+    assert.equal(blocked.status, 503)
+    assert.match(await errorFrom(blocked), /spielen Sie ein Backup von vor dem Wechsel zurück/)
+    // Der Bestand lässt sich trotzdem sichern, so wie er ist ...
+    const backup = await fetch(`${s.base}/api/backup`)
+    assert.equal(backup.status, 200, await backup.clone().text())
+    assert.equal(backup.headers.get('content-type'), 'application/zip')
+    // ... und ein Backup von vorher zurückspielen: Danach rechnet der Server wieder.
+    const restored = await restore(s, backupBefore)
+    assert.equal(restored.status, 200, JSON.stringify(restored.body))
+    assert.equal((await send('/api/settlement/2025', 'GET')).status, 200)
   } finally {
     s.stop()
   }

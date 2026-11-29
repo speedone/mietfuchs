@@ -3,9 +3,10 @@
 Hier steht, wie aus einer alten `db.json` ein Datenbestand in der Datenbank wird. **Diese Dateien
 werden nicht mehr geändert.**
 
-Das gilt streng für `schema.ts`, `write.ts` und `migrate.ts`: Sie hängen an einer Prüfsumme in
-[legacy-schema.test.ts](../../test/legacy-schema.test.ts), und wer sie anfasst, bekommt einen
-roten Test mit einer Erklärung. `read.ts` steht bewusst nicht darunter, siehe seinen eigenen Kopf.
+Das gilt streng für `schema.ts`, `write.ts`, `migrate.ts` und `schedule.ts`: Sie hängen an einer
+Prüfsumme in [legacy-schema.test.ts](../../test/legacy-schema.test.ts), und wer sie anfasst, bekommt
+einen roten Test mit einer Erklärung. `read.ts` und `validate.ts` stehen bewusst nicht darunter
+(`read.ts` siehe seinen eigenen Kopf; der Validator entscheidet nur, ob übernommen wird, nicht was).
 
 **Eine Ausnahme gibt es, und sie ist eng.** Erlaubt ist eine Änderung, die
 
@@ -16,15 +17,24 @@ roten Test mit einer Erklärung. `read.ts` steht bewusst nicht darunter, siehe s
   `git bisect` über diesen Test bricht dort ab. Genau das ist in diesem Ordner schon einmal
   passiert.
 
-Der bisher einzige Fall ist `compareText` in `migrate.ts`: Der Vergleich beim Sortieren kam aus
-`calc.ts` statt aus einer eigenen Zeile, weil der Kommentar daneben „wie in `personsAt` in
-calc.ts" sagt und das wahr bleiben soll. Gemessen über 5 Millionen Paare aus ISO-Stichtagen und
-19 Sprachen: keine einzige abweichende Reihenfolge.
+Zwei Fälle gab es bisher. Der erste war `compareText` in `migrate.ts`: Der Vergleich beim
+Sortieren kam aus `calc.ts` statt aus einer eigenen Zeile, weil der Kommentar daneben „wie in
+`personsAt` in calc.ts" sagt und das wahr bleiben soll. Gemessen über 5 Millionen Paare aus
+ISO-Stichtagen und 19 Sprachen: keine einzige abweichende Reihenfolge. Der zweite ist #759: Die
+Regeln für Staffeln (`lastPerFrom`, `straightenPersonHistory`) lagen im lebenden
+`server/src/schedule.ts`, eine Änderung dort hätte still geändert, was aus einer alten `db.json`
+wird. Sie liegen seitdem als Kopie in `schedule.ts` hier, und `compareText` kommt aus
+`apportion.ts`, wo er wirklich steht (über `calc.ts` zog er die ganze Berechnung in den Eingang).
+Gemessen in [legacy-eingang-gleich.test.ts](../../test/legacy-eingang-gleich.test.ts): Marken über
+das Ergebnis des Eingangs und die Befunde des Validators je Fixture und je krummem Fall, festgehalten
+vor der Änderung.
 
-Dass diese Dateien überhaupt lebenden Code importieren dürfen (`ai/settings.ts`, `schedule.ts`,
-`calc.ts`), ist kein Widerspruch: **Eingefroren ist der Aufbau der Tabellen, nicht jeder Helfer.**
-Was hier nie stehen darf, ist ein Import aus `db/schema.ts`, denn der zielte wieder auf den
-neuesten Stand. Dagegen steht ein eigener Wächter.
+**Lebender Code darf nur noch für zwei Dinge herein** (Wächter in legacy-schema.test.ts): der
+Zeichenvergleich aus `apportion.ts`, weil er keine Fachregel trägt, und die KI-Einstellungen aus
+`ai/settings.ts`, weil Einstellungen am lebenden Stand bleiben (`write.ts` klemmt ohnehin vier
+Aufzählungen). Jede **Regel**, die bestimmt, was aus einem Bestand wird, liegt als Kopie hier. Was
+hier nie stehen darf, ist ein Import aus `db/schema.ts`, denn der zielte wieder auf den neuesten
+Stand. Dagegen steht ein eigener Wächter.
 
 ## Warum es diesen Ordner gibt
 

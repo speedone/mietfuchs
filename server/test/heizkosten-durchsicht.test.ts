@@ -23,6 +23,7 @@ import { compareWithFrozen } from '../src/settlementDiff.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import type { PeriodRules } from '../../shared/types.ts'
 import { CALENDAR_RULES, periodContaining, periodKey } from '../../shared/period.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 type Opened = Awaited<ReturnType<typeof openDatabase>>
 async function withDatabase(run: (opened: Opened) => Promise<void>): Promise<void> {
@@ -136,8 +137,8 @@ for (const own of [false, true]) {
         return computeSettlement(own ? (heatingSnapshotFor(stock, 'objekt-1', 'hp', h) ?? assert.fail('Schnappschuss')) : snapshotFor(stock, 'objekt-1', h))
       }
       const s1 = await compute(p1)
-      if (own) await opened.write((db) => closeHeatingSettlement(db, { id: 'c1', plantId: 'hp', period: periodKey(p1), closedAt: '2026-01-01', sentAt: null, settlement: s1 }))
-      else await opened.write((db) => closeSettlement(db, { id: 'c1', propertyId: 'objekt-1', period: periodKey(p1), closedAt: '2026-01-01', sentAt: null, settlement: s1 }))
+      if (own) await opened.write((db) => closeHeatingSettlement(db, { id: 'c1', plantId: 'hp', period: periodKey(p1), closedAt: '2026-01-01', sentAt: null, settlement: formatZeroStand(s1) }))
+      else await opened.write((db) => closeSettlement(db, { id: 'c1', propertyId: 'objekt-1', period: periodKey(p1), closedAt: '2026-01-01', sentAt: null, settlement: formatZeroStand(s1) }))
       // Nach dem Abschluss wird der Endstand von A berichtigt; zugestellt ist 10.000.
       await opened.write((db) => updateEntity(db, 'readings', 'a1', { value: 13000 }))
       const s2 = await compute(p2)
@@ -253,7 +254,7 @@ test('Nachprüfung #239 W1: zurück auf freie Schlüssel und erneut ab 2026; 202
     await zweiMieter(opened)
     await opened.write((db) => setUpSelf(db, 'hp', { ...NONE, period: '2024-01' }, '2023-12-01', newId))
     const s24 = await settle(opened, '2024-06-01')
-    await opened.write((db) => closeSettlement(db, { id: 'c24', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: s24 }))
+    await opened.write((db) => closeSettlement(db, { id: 'c24', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: formatZeroStand(s24) }))
     await opened.write((db) => saveDistribution(db, 'hp', '2025-01', { heatConsumptionPct: 60, insulationRule: 'notApplies' }, '2024-12-01'))
     await opened.write((db) => updateHeatingPlant(db, 'hp', { method: 'manual', convertItems: 'area' }))
     let stock = await opened.read(readStock)
@@ -281,7 +282,7 @@ test('Nachprüfung #239 W2: die eigene Abrechnung beginnt nicht vor oder in eine
       for (const y of [2023, 2024]) await createEntity(db, 'costItems', `g${y}`, { propertyId: 'objekt-1', period: `${y}-01`, category: HEATING_CATEGORY, description: `Gas ${y}`, amountCents: 400000, key: 'area', heatingPlantId: 'hp', heatingPart: 'fuel' })
     })
     const s24 = await settle(opened, '2024-06-01')
-    await opened.write((db) => closeSettlement(db, { id: 'c24', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: s24 }))
+    await opened.write((db) => closeSettlement(db, { id: 'c24', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01', sentAt: null, settlement: formatZeroStand(s24) }))
     await assert.rejects(opened.write((db) => setUpSelf(db, 'hp', { ...NONE, period: '2023-01', items: [{ id: 'g2023', heatingPart: 'fuel', heatingTarget: 'heating' }] }, '2025-06-01', newId)), status(400, /Heizperiode 2024 dieser Anlage ist abgeschlossen/))
     await opened.write((db) => setUpSelf(db, 'hp', { ...NONE, period: '2025-01' }, '2024-12-01', newId))
     await assert.rejects(opened.write((db) => setUpSelf(db, 'hp', { ...NONE, period: '2023-01', items: [{ id: 'g2023', heatingPart: 'fuel', heatingTarget: 'heating' }] }, '2025-06-01', newId)), status(400, /beginnt mit der Heizperiode 2025/))
@@ -346,7 +347,7 @@ test('Nachprüfung #239 Runde 3: zurück nach abgeschlossener eigener Abrechnung
     })
     const s25 = await settle(opened, '2025-06-01')
     assert.deepEqual(s25.notices.filter((n) => n.level === 'error').map((n) => n.code), [])
-    await opened.write((db) => closeSettlement(db, { id: 'c25', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: '2026-03-02', settlement: s25 }))
+    await opened.write((db) => closeSettlement(db, { id: 'c25', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: '2026-03-02', settlement: formatZeroStand(s25) }))
     await opened.write((db) => updateHeatingPlant(db, 'hp', { method: 'manual', convertItems: 'area' }))
     const stock = await opened.read(readStock)
     const plant = stock.heatingPlants.find((p) => p.id === 'hp')

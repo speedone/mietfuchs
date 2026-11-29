@@ -23,6 +23,7 @@ import { hasOwnRhythm, heatingPeriodsEndingIn, lineRoot, plantRules, sameFuelLin
 import { isStockEnergy } from '../../shared/fuelStock.ts'
 import { asBilledPlant } from '../../shared/heatDelivery.ts'
 import { dayAfter, germanDate } from '../../shared/law/register.ts'
+import { openFrozen } from './frozenStand.ts'
 import { isFuelMarked, isStockFuelItem, readFrozenStock, settledByDefault, stockKeysOf, stockTemplateOfLine, type PreviousFuel, type StockPeriodInput } from './fuelStock.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { roomView, type RoomView } from '../../shared/rooms.ts'
@@ -352,8 +353,9 @@ export type FrozenFuelRow = { costItemId: string; tenancyId: string; tenantName:
 // Die Übertragszeilen aus einem Archivstück, wie `frozenSettlementOf` es liest: Was keine Zeile der Art
 // `fuelCarry` ist oder nicht die erwartete Gestalt hat, fällt weg.
 export function frozenFuelRowsOf(settlement: unknown): FrozenFuelRow[] {
-  if (settlement === null || typeof settlement !== 'object') return []
-  const statements: unknown = Reflect.get(settlement, 'statements')
+  const stand = openFrozen(settlement)
+  if (stand === null) return []
+  const statements: unknown = Reflect.get(stand, 'statements')
   if (!Array.isArray(statements)) return []
   const rows: FrozenFuelRow[] = []
   for (const st of statements) {
@@ -382,8 +384,9 @@ export function frozenFuelRowsOf(settlement: unknown): FrozenFuelRow[] {
 export type FrozenFuelCarryOut = { plantId: string; period: string; deliveryId: string; other: string; cents: number; totalCents?: number; landlordBorne?: true; bookedCents?: number }
 
 export function frozenFuelCarriesOf(settlement: unknown): FrozenFuelCarryOut[] {
-  if (settlement === null || typeof settlement !== 'object') return []
-  const heating: unknown = Reflect.get(settlement, 'heating')
+  const stand = openFrozen(settlement)
+  if (stand === null) return []
+  const heating: unknown = Reflect.get(stand, 'heating')
   if (!Array.isArray(heating)) return []
   const out: FrozenFuelCarryOut[] = []
   for (const h of heating) {
@@ -417,8 +420,9 @@ export function frozenFuelCarriesOf(settlement: unknown): FrozenFuelCarryOut[] {
 export type FrozenFuelCancelled = { plantId: string; period: string; deliveryId: string }
 
 export function frozenFuelCancelledOf(settlement: unknown): FrozenFuelCancelled[] {
-  if (settlement === null || typeof settlement !== 'object') return []
-  const heating: unknown = Reflect.get(settlement, 'heating')
+  const stand = openFrozen(settlement)
+  if (stand === null) return []
+  const heating: unknown = Reflect.get(stand, 'heating')
   if (!Array.isArray(heating)) return []
   const out: FrozenFuelCancelled[] = []
   for (const h of heating) {
@@ -453,21 +457,36 @@ function stockOf(heating: unknown, which: 'closing' | 'opening'): Record<string,
   return Object.keys(out).length > 0 ? out : null
 }
 
-export function frozenSettlementOf(settlement: unknown): SnapshotClosedSettlement & { selfUseByItem: Record<string, FrozenItemSelfUse> | null, itemTotals: Record<string, number> | null, fuelCarryRows: FrozenFuelRow[], fuelCarries: FrozenFuelCarryOut[], fuelCancelled: FrozenFuelCancelled[], stockClosings: Record<string, StockValue> | null, stockOpenings: Record<string, StockValue> | null } {
+// Was der Schnappschuss aus einem eingefrorenen Stand mitnimmt (#759 benannt): der Auszug, mit dem spätere Jahre rechnen.
+// Die Felder hier sind die des Schnappschusses und dürfen sich ändern; welche Felder des **Stands** dafür gelesen
+// werden, ist Speicherformat und steht als `FrozenExtract` in frozenStand.ts.
+export type FrozenCarry = SnapshotClosedSettlement & {
+  selfUseByItem: Record<string, FrozenItemSelfUse> | null
+  itemTotals: Record<string, number> | null
+  fuelCarryRows: FrozenFuelRow[]
+  fuelCarries: FrozenFuelCarryOut[]
+  fuelCancelled: FrozenFuelCancelled[]
+  stockClosings: Record<string, StockValue> | null
+  stockOpenings: Record<string, StockValue> | null
+}
+
+export function frozenSettlementOf(settlement: unknown): FrozenCarry {
   const leer = { selfUsedShareCents: 0, prepaymentCents: 0, prepaymentOverridden: false, selfUseByItem: null, itemTotals: null, fuelCarryRows: [], fuelCarries: [], fuelCancelled: [], stockClosings: null, stockOpenings: null }
-  if (settlement === null || typeof settlement !== 'object') return leer
-  const eigenanteil: unknown = Reflect.get(settlement, 'selfUsedShareCents')
-  const statements: unknown = Reflect.get(settlement, 'statements')
+  // Durch die eine Stelle, die das Format kennt (#759): Ein Stand aus einem neueren Format wirft, statt hier 0 zu ergeben.
+  const stand = openFrozen(settlement)
+  if (stand === null) return leer
+  const eigenanteil: unknown = Reflect.get(stand, 'selfUsedShareCents')
+  const statements: unknown = Reflect.get(stand, 'statements')
   const auszug = {
     ...leer,
     selfUsedShareCents: typeof eigenanteil === 'number' ? eigenanteil : 0,
-    selfUseByItem: selfUseOf(Reflect.get(settlement, 'landlord')),
-    itemTotals: itemTotalsOf(settlement),
-    fuelCarryRows: frozenFuelRowsOf(settlement),
-    fuelCarries: frozenFuelCarriesOf(settlement),
-    fuelCancelled: frozenFuelCancelledOf(settlement),
-    stockClosings: stockOf(Reflect.get(settlement, 'heating'), 'closing'),
-    stockOpenings: stockOf(Reflect.get(settlement, 'heating'), 'opening'),
+    selfUseByItem: selfUseOf(Reflect.get(stand, 'landlord')),
+    itemTotals: itemTotalsOf(stand),
+    fuelCarryRows: frozenFuelRowsOf(stand),
+    fuelCarries: frozenFuelCarriesOf(stand),
+    fuelCancelled: frozenFuelCancelledOf(stand),
+    stockClosings: stockOf(Reflect.get(stand, 'heating'), 'closing'),
+    stockOpenings: stockOf(Reflect.get(stand, 'heating'), 'opening'),
   }
   // Ergeben die Eigenanteile je Position nicht die Summe des Papiers, ist das Archivstück in sich
   // nicht stimmig (etwa von Hand gebaut), und dann gilt nur die Summe; die Steuerübersicht verteilt
@@ -904,7 +923,7 @@ const record = (v: unknown): Record<string, unknown> | null => (v !== null && ty
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 
 export function selfClosedEndsOf(settlement: unknown): SelfClosedEnd[] {
-  return list(record(settlement)?.heating).flatMap((h) => {
+  return list(record(openFrozen(settlement))?.heating).flatMap((h) => {
     const st = record(h)
     const self = record(st?.self)
     const plantId = st?.plantId

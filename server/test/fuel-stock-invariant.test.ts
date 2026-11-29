@@ -70,6 +70,7 @@ import { snapshotFor } from '../src/snapshot.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { CALENDAR_RULES, periodKey, periodLabel, periodOfKey } from '../../shared/period.ts'
 import type { HeatingStockStatement } from '../../shared/types.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 function zufall(seed: number): () => number {
   let s = seed >>> 0
@@ -352,7 +353,7 @@ for (const { seed, two, tausch, self, dhw, ...rest } of RUNS) {
             await db.transaction(async (tx) => {
               const settlement = computeSettlement(snapshotFor(await readStock(tx), 'objekt-1', periodOf(pkey)), {})
               assertControlSums(settlement, `Kontrollansicht ${pkey}`)
-              await closeSettlement(tx, { id: `s${n++}`, propertyId: 'objekt-1', period: periodKey(pkey), closedAt: '2027-01-01', sentAt: null, settlement })
+              await closeSettlement(tx, { id: `s${n++}`, propertyId: 'objekt-1', period: periodKey(pkey), closedAt: '2027-01-01', sentAt: null, settlement: formatZeroStand(settlement) })
             })
             for (const [p, v] of here) atClose.set(`${p}|${hkey}`, v)
           }))

@@ -19,6 +19,7 @@ import { sameBuilding } from '../../shared/heatingPeriod.ts'
 import { snapshotFor } from '../src/snapshot.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { CALENDAR_RULES, periodKey, periodOfKey } from '../../shared/period.ts'
+import { formatZeroStand } from '../testing/frozenStands.ts'
 
 const P = (y: number) => periodOfKey(CALENDAR_RULES, periodKey(`${y}-01`)) ?? assert.fail(`kein Zeitraum ${y}`)
 
@@ -127,7 +128,7 @@ test('Öl → Öl: Vorbelegung „Ja“; ein eigener Anfangsbestand der neuen An
 test('Öl → Öl: Die Antwort gibt es nur nach einem Tausch mit demselben Brennstoff, und nach dem Abschluss des Tauschjahres bleibt sie', async () => {
   await swapped(async (opened) => {
     await assert.rejects(opened.write((db) => updateHeatingPlant(db, 'k0', { takesOverStock: false })), refused(400, /nur nach einem Kesseltausch mit demselben Brennstoff/))
-    await opened.write((db) => closeSettlement(db, { id: 's25', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: null, settlement: {} }))
+    await opened.write((db) => closeSettlement(db, { id: 's25', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: null, settlement: formatZeroStand({}) }))
     await assert.rejects(opened.write((db) => updateHeatingPlant(db, 'k1', { takesOverStock: false })), refused(409, /Heizperiode des Tauschs ist abgeschlossen/))
   })
 })
@@ -213,7 +214,7 @@ test('N20: Ein Tausch vor einer abgeschlossenen späteren Heizperiode: 409', asy
     await opened.write(async (db) => {
       await units(db, ['a', 'b'])
       await createHeatingPlant(db, 'k0', 'objekt-1', { energy: 'gas', method: 'manual' })
-      await closeSettlement(db, { id: 's25', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: null, settlement: {} })
+      await closeSettlement(db, { id: 's25', propertyId: 'objekt-1', period: periodKey('2025-01'), closedAt: '2026-03-01', sentAt: null, settlement: formatZeroStand({}) })
     })
     await assert.rejects(opened.write((db) => replaceHeatingPlant(db, 'k0', 'k1', { date: '2025-01-01', energy: 'districtHeating' })),
       refused(409, /Die Heizperiode 2025 nach dem Tausch ist schon abgeschlossen/))
@@ -235,7 +236,7 @@ test('N10: Tausch Öl → Öl zum 01.01.: Hat die abgeschlossene erste Heizperio
     })
     const close = (y: number) => opened.write(async (db) => {
       const s = computeSettlement(snapshotFor(await readStock(db), 'objekt-1', P(y)), {})
-      await closeSettlement(db, { id: `s${y}`, propertyId: 'objekt-1', period: periodKey(`${y}-01`), closedAt: '2027-01-01', sentAt: null, settlement: s })
+      await closeSettlement(db, { id: `s${y}`, propertyId: 'objekt-1', period: periodKey(`${y}-01`), closedAt: '2027-01-01', sentAt: null, settlement: formatZeroStand(s) })
       await freezeFuelCarries(db, s)
     })
     await close(2024)

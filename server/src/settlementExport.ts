@@ -11,6 +11,7 @@ import type { HeatingStatement, LetterAdjustmentMode, Notice, Settlement, Settle
 import { blockingErrors } from '../../shared/notices.ts'
 import { categoryLabelOf } from '../../shared/includesWater.ts'
 import { csvField, euro, textField } from './taxReceipts.ts'
+import { openFrozen } from './frozenStand.ts'
 
 // Was der Export vom Ergebnis braucht. Ein eingefrorener Stand kennt manches nicht (`closed`, ältere
 // Felder von Zeilen sind optional), mehr verlangt der Export nicht.
@@ -167,8 +168,9 @@ export function exportFilename(propertyName: string, periodLabel: string, ext: '
 
 // Der eingefrorene Stand ist `unknown` (eine frühere Version hat ihn geschrieben). Ausgegeben wird er nur, wenn
 // die Pflichtfelder da sind; sonst null, und die Route antwortet 409 statt eine halbe Datei zu liefern.
-export function frozenExportable(stand: unknown): Omit<ExportableSettlement, 'period' | 'deadline' | 'closed'> | null {
-  if (stand === null || typeof stand !== 'object') return null
+export function frozenExportable(raw: unknown): Omit<ExportableSettlement, 'period' | 'deadline' | 'closed'> | null {
+  const stand = openFrozen(raw)
+  if (stand === null) return null
   const statements: unknown = Reflect.get(stand, 'statements')
   const landlord: unknown = Reflect.get(stand, 'landlord')
   const total: unknown = Reflect.get(stand, 'totalCostsCents')

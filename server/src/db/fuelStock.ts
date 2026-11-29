@@ -18,7 +18,7 @@ import { periodContaining, periodLabel } from '../../../shared/period.ts'
 import type { BillingPeriod, HeatingPlant, HeatingStockStatement, StockRow, StockView } from '../../../shared/types.ts'
 import { CO2_FUELS } from '../co2.ts'
 import { asBilledPlant, billingEnergy } from '../../../shared/heatDelivery.ts'
-import { problemText, readFrozenStock, settledByDefault, stockOf, type StockOptions, type StockPeriodInput } from '../fuelStock.ts'
+import { frozenStockStatementIn, problemText, settledByDefault, stockOf, type StockOptions, type StockPeriodInput } from '../fuelStock.ts'
 import { stockChainsOf } from '../snapshot.ts'
 import type { Database } from './client.ts'
 import { closedText, dropIfEmpty, ensureHeatingPeriod, heatingPeriodClosed, heatingPeriodOf, plantContext, type PlantContext } from './heatingPeriodContext.ts'
@@ -94,13 +94,8 @@ function frozenStatementOf(stock: Stock, ctx: PlantContext, h: BillingPeriod): H
   const heatingClosed: StoredClosedHeatingSettlement[] = stock.closedHeatingSettlements
   const stands = [...closed.filter((c) => c.propertyId === ctx.plant.propertyId).map((c) => c.settlement), ...heatingClosed.filter((c) => c.plantId === ctx.plant.id).map((c) => c.settlement)]
   for (const st of stands) {
-    const heating: unknown = st !== null && typeof st === 'object' ? Reflect.get(st, 'heating') : undefined
-    if (!Array.isArray(heating)) continue
-    for (const x of heating) {
-      if (x === null || typeof x !== 'object' || Reflect.get(x, 'plantId') !== ctx.plant.id || Reflect.get(x, 'period') !== h.key) continue
-      const s: unknown = Reflect.get(x, 'stock')
-      if (s !== null && typeof s === 'object' && readFrozenStock(Reflect.get(s, 'closing'))) return s as HeatingStockStatement
-    }
+    const found = frozenStockStatementIn(st, ctx.plant.id, h.key)
+    if (found) return found
   }
   return null
 }

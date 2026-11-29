@@ -34,14 +34,24 @@
 // `settings.ollamaUrl` noch ein Zufallsport; `settings` vergleicht kein Test, der Nachdruck liest daraus nur die
 // Angaben des Vermieters.
 //
+// **Zweiter Bestand `--stock heizung`** (#759, ab v0.19.0): statt des Beispielbestands der Version der aus
+// [altbestand-heizung.mjs](altbestand-heizung.mjs) (eigene Heizkostenabrechnung mit Vorrat und Betriebsstrom, Messdienst
+// mit CO₂ und getrennter Heizkostenabrechnung, Abschluss mit Verlauf, Folgejahr), ebenfalls über die API der Version. Er
+// liegt in einem eigenen Ordner `<Version>+heizung` (Kennung nach „+“ wie Build-Angaben bei SemVer, so bleibt der Ordner
+// einer Vorabversion wie `1.0.0-rc.1` eindeutig), und `expected.json` trägt dazu `stock` und unter `requests` die
+// Antworten weiterer Abrufe (Folgejahr, Heizkostenabrechnung, Verlauf), die api-altbestand.test.ts ebenso „alt in neu“
+// vergleicht. Ohne `--stock` bleibt alles, wie es war.
+//
 // Aufruf (vom Repo-Root, der Port muss frei sein):
 //   node scripts/altbestand-fixture.mjs --tag v0.13.1 --port 3999      (das nachgebaute Ollama nimmt den Port danach,
 //                                                                       sonst --ollama-port)
+//   node scripts/altbestand-fixture.mjs --tag v0.19.0 --port 3999 --stock heizung
 import { spawn, execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { seedHeating } from './altbestand-heizung.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
@@ -57,8 +67,13 @@ if (!tag || !/^v\d+\.\d+\.\d+$/.test(tag) || !Number.isInteger(port) || port < 1
   console.error('Aufruf: node scripts/altbestand-fixture.mjs --tag v0.13.1 --port <freier Port> [--ollama-port <freier Port>]')
   process.exit(2)
 }
+const stockName = option('--stock')
+if (stockName !== undefined && stockName !== 'heizung') {
+  console.error('--stock kennt nur „heizung“; ohne Angabe gilt der Beispielbestand der Version.')
+  process.exit(2)
+}
 const version = tag.slice(1)
-const target = path.resolve(option('--out') ?? path.join(ROOT, 'server', 'test', 'fixtures', 'releases'), version)
+const target = path.resolve(option('--out') ?? path.join(ROOT, 'server', 'test', 'fixtures', 'releases'), stockName ? `${version}+${stockName}` : version)
 if (fs.existsSync(path.join(target, 'backup.zip'))) {
   console.error(`${path.relative(ROOT, target)} gibt es schon. Die Fixture einer veröffentlichten Version wird nicht erneuert.`)
   process.exit(2)
@@ -94,7 +109,7 @@ try {
   /** @type {any} */
   const fake = await import(pathToFileURL(path.join(source, 'scripts', 'fake-ollama.mjs')).href)
   /** @type {number} */
-  const year = demo.YEAR
+  let year = demo.YEAR
   const today = `${year + 1}-10-27`
   const fakeOllama = await fake.startFakeOllama({ port: ollamaPort, sequence: ['GARTEN'] })
   ollama = fakeOllama
@@ -122,14 +137,24 @@ try {
     await new Promise((r) => setTimeout(r, 250))
   }
   const api = demo.client(base)
-  await demo.seed(api, async (/** @type {string} */ html) => demo.textPdf(html))
+  /** @type {string[]} */
+  let extra = []
+  if (stockName === 'heizung') {
+    // 3. Der zweite Bestand schließt selbst ab (mit Verlauf und getrennter Heizkostenabrechnung)
+    const heating = await seedHeating({ ...api, base }, { YEAR: demo.YEAR, PREV: demo.PREV })
+    year = heating.year
+    extra = heating.extra
+    for (const note of heating.notes) console.log(`Rückfrage beim Abschluss: ${note}`)
+  } else {
+    await demo.seed(api, async (/** @type {string} */ html) => demo.textPdf(html))
+  }
 
   // 3. Ein eingefrorener Stand: die Abrechnung des ersten Objekts abschließen, wie die Seite es tut
   /** @type {any[]} */
   const properties = await api.get('/api/properties')
   const house = properties[0]
   if (!house) throw new Error('kein Objekt im Bestand')
-  await api.post(`/api/settlement/${year}/close?property=${house.id}`, { sentAt: `${year + 1}-03-16` })
+  if (!stockName) await api.post(`/api/settlement/${year}/close?property=${house.id}`, { sentAt: `${year + 1}-03-16` })
 
   // 4. Was die Version dazu ausrechnet, und ihr Backup
   const results = []
@@ -149,7 +174,11 @@ try {
   if (!backup.ok) throw new Error(`Backup: HTTP ${backup.status}`)
   fs.mkdirSync(target, { recursive: true })
   fs.writeFileSync(path.join(target, 'backup.zip'), Buffer.from(await backup.arrayBuffer()))
-  fs.writeFileSync(path.join(target, 'expected.json'), `${JSON.stringify({ version, year, today, settings: await api.get('/api/settings'), properties: results }, null, 1)}\n`, 'utf8')
+  /** @type {Record<string, unknown>} */
+  const requests = {}
+  for (const p of extra) requests[p] = await api.get(p)
+  const more = stockName ? { stock: stockName, requests } : {}
+  fs.writeFileSync(path.join(target, 'expected.json'), `${JSON.stringify({ version, year, today, settings: await api.get('/api/settings'), properties: results, ...more }, null, 1)}\n`, 'utf8')
   console.log(`${path.relative(ROOT, target)}: backup.zip (${fs.statSync(path.join(target, 'backup.zip')).size} Byte), expected.json, ${properties.length} Objekte, Jahr ${year}, heute ${today}`)
 } finally {
   cleanUp()

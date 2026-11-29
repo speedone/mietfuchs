@@ -28,7 +28,7 @@ import { practiceRentIncreaseRounding, practiceVpiSeries } from '../../shared/la
 import { deadlineOnWorkday } from '../../shared/deadlines.ts'
 import { FIRST_YEAR } from '../../shared/holidays.ts'
 import { addMonths, monthBounds, monthName } from '../../shared/monthlyInfo.ts'
-import { compareText } from './calc.ts'
+import { compareText } from './apportion.ts'
 import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
 
 export type RentIncreaseTenancy = Pick<Tenancy, 'id' | 'start' | 'end' | 'baseRents' | 'rentKind' | 'rentIncreaseExcluded' | 'costModel' | 'heatingModel'>

@@ -15,6 +15,7 @@
 import { periodLabel, periodMonths, periodsBetween, rulesOf, settlementDeadline } from '../../shared/period.ts'
 import { plantRules, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
 import type { PeriodKey } from '../../shared/types.ts'
+import { openFrozen } from './frozenStand.ts'
 import { compareText } from './apportion.ts'
 import type { LedgerStatement } from './calc.ts'
 import { wayOf, type Snapshot } from './snapshot.ts'
@@ -26,8 +27,9 @@ export type ClosedForLedger = { period: PeriodKey; sentAt: string | null; settle
 // sonst nur die übrigen.
 export function creditedByTenancy(settlement: unknown, heating: boolean): Map<string, number> {
   const out = new Map<string, number>()
-  if (settlement === null || typeof settlement !== 'object') return out
-  const statements: unknown = Reflect.get(settlement, 'statements')
+  const stand = openFrozen(settlement)
+  if (stand === null) return out
+  const statements: unknown = Reflect.get(stand, 'statements')
   if (!Array.isArray(statements)) return out
   for (const st of statements) {
     if (st === null || typeof st !== 'object') continue
