@@ -74,7 +74,7 @@ export function noSuggestionText(tx: Pick<BankTransactionView, 'noSuggestion' | 
     const labels = ambiguousTenancies(tx, tenancies).map((t) => t.label)
     const who = why.tenancyIds.length >= 3 || labels.length === 0 ? ` bei ${why.tenancyIds.length} Mietverhältnissen` : ` bei mehreren Mietverhältnissen: ${labels.join('; ')}`
     // Stufe 3 (#769): Ein als Miete gebuchter Eingang ist das Vorbild für den nächsten gleichen Betrag; nur bei Eingängen.
-    const remember = tx.amountCents > 0 ? ' Buchen Sie den Eingang als Miete, schlägt Mietfuchs einen späteren über denselben Betrag dort vor.' : ''
+    const remember = tx.amountCents > 0 ? ' Wenn Sie ihn als Miete buchen, schlägt Mietfuchs einen späteren Eingang über genau denselben Betrag beim selben Mietverhältnis vor.' : ''
     return `Diese IBAN steht${who}. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie.${remember}`
   }
   // Ein Ausgang ohne Bezug ist meist ein Einkauf: Hier die IBAN beim Mietverhältnis einzutragen hieße, künftig jede Abbuchung

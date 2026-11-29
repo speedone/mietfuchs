@@ -3,7 +3,7 @@
 // Seite (Auswahl bleibt nach einer 409). Geld rechnet nur der Server; hier steht nur der Rest der Teile zur Anzeige.
 import { fmtDate, fmtEuro, parseEuro } from '../api'
 import { formatIban } from '../../../shared/iban.ts'
-import { ambiguousTenancies, BANK_MONTH_HINT, noSuggestionText, removePart, rowProblem, SET_ASIDE_OPTIONS, suggestedMonth, suggestionText, targetOptionsFor, type BankRow, type RowPart, type RowTarget } from '../bankView'
+import { ambiguousTenancies, BANK_MONTH_HINT, isUntouched, noSuggestionText, removePart, rowProblem, SET_ASIDE_OPTIONS, suggestedMonth, suggestionText, targetOptionsFor, type BankRow, type RowPart, type RowTarget } from '../bankView'
 import type { BankSetAside } from '../types'
 import type { TenancyOption } from './BankImportDrawer'
 import { FieldMessage } from './Field'
@@ -112,8 +112,12 @@ export default function BankOpenTable({ rows, tenancies, problems, busy, onChang
           return (
             <tr key={tx.id} data-transaction={tx.id}>
               <td data-label="Ampel">
-                {s ? <span className={LIGHT_BADGE[s.light].className}>{LIGHT_BADGE[s.light].text}</span> : <span className="badge gray">ohne Vorschlag</span>}
-                <br /><span className="muted">{s ? suggestionText(tx, tenancies) : noSuggestionText(tx, tenancies)}</span>
+                {/* Durchsicht #769, K2: Hat der Vermieter Mietverhältnis, Art, Betrag oder Teile geändert, gilt Farbe und Grund des
+                    Vorschlags nicht mehr für das, was er bucht; der Grund steht dann nur noch als früherer Vorschlag da. */}
+                {s && !isUntouched(row) ? <><span className="badge gray">geändert</span>
+                  <br /><span className="muted">{`Der Vorschlag war: ${suggestionText(tx, tenancies)}`}</span></>
+                  : <>{s ? <span className={LIGHT_BADGE[s.light].className}>{LIGHT_BADGE[s.light].text}</span> : <span className="badge gray">ohne Vorschlag</span>}
+                  <br /><span className="muted">{s ? suggestionText(tx, tenancies) : noSuggestionText(tx, tenancies)}</span></>}
               </td>
               <td data-label="Datum">{fmtDate(tx.bookingDate)}</td>
               <td data-label="Betrag" className="num">
@@ -137,10 +141,15 @@ export default function BankOpenTable({ rows, tenancies, problems, busy, onChang
                     <button type="button" className="btn ghost danger-ghost ml-auto" onClick={() => onUnlink(l)}>Lösen …<span className="sr-only">{` ${fmtDate(tx.bookingDate)}`}</span></button>
                   </p>
                 ))}
-                {row.setAside === null && row.parts.map((part, i) => (
-                  <PartFields key={part.key} row={row} part={part} index={i} tenancies={tenancies} preferred={ambiguousTenancies(tx, tenancies)} onChange={(patch) => setPart(i, patch)}
+                {row.setAside === null && row.parts.map((part, i) => {
+                  const fields = <PartFields key={part.key} row={row} part={part} index={i} tenancies={tenancies} preferred={ambiguousTenancies(tx, tenancies)} onChange={(patch) => setPart(i, patch)}
                     onRemove={row.parts.length > 1 ? () => onChange(tx.id, removePart(row, i)) : null} />
-                ))}
+                  // Durchsicht #769, K1: Bei mehreren Teilen steht jeder in einem eigenen Rahmen, damit „Teil entfernen“ sichtbar
+                  // zu seinem Teil gehört.
+                  return row.parts.length > 1
+                    ? <div key={part.key} role="group" aria-label={`Teil ${i + 1}`} className="mb-2 rounded-m border border-line p-2"><p className="m-0 text-s text-muted">{`Teil ${i + 1}`}</p>{fields}</div>
+                    : fields
+                })}
                 {row.setAside === null && (
                   <button type="button" className="btn ghost" onClick={() => onChange(tx.id, { ...row, parts: [...row.parts, { key: `${tx.id}:${++partSeq}`, tenancyId: null, target: null, amountCents: rest }] })}>+ weiterer Teil</button>
                 )}
