@@ -6,6 +6,21 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Abrechnung: Die Übersicht „Ergebnis je Mieter“ ([#773](https://github.com/speedone/mietfuchs/issues/773)). Unter „Mehr“
+  auf der Seite Abrechnung zeigt „Ergebnis je Mieter ansehen“ (bei mehreren Objekten auch „Ergebnis aller Objekte
+  ansehen“) je Mietverhältnis das Ergebnis als Guthaben oder Nachzahlung mit Betrag, Kosten und Vorauszahlungen, die
+  bisherige und die neue monatliche Vorauszahlung laut Anschreiben mit Monat und Änderung, bei getrennter
+  Heizvorauszahlung beide Teile, und für Mieter ohne Abrechnung (Pauschale, Inklusivmiete) den Grund. Am Ende stehen die
+  Summe der Guthaben, die Summe der Nachzahlungen und der Saldo, über mehrere Objekte je Objekt mit Zwischensumme. Die
+  Übersicht sagt je Objekt, ob die Abrechnung Entwurf, abgeschlossen oder versendet ist, und nennt bei einem Objekt mit
+  abweichendem Abrechnungszeitraum dessen Zeitraum. „Drucken“ gibt sie auf A4 mit Kopf (Vermieter, Objekt, Abrechnungsjahr,
+  Stand) aus, „Als CSV exportieren“ als Datei für eine Tabellenkalkulation, eine Zeile je Mietverhältnis. **Neues
+  Exportformat**: Die Spalten der Datei stehen in [Daten & Backup](docs/daten-backup.md#exporte-und-ihre-form) und fallen ab
+  1.0 unter die Kompatibilitätszusage. Die CSV der einzelnen Abrechnung („Als CSV exportieren“ unter „Mehr“) bleibt, wie
+  sie ist.
+
 ### Geändert
 
 - Verlauf: Die Titel nennen den Gegenstand und keinen inneren Schlüssel mehr: „Zahlung angelegt: Anna Becker, 930,00 €, 03.01.2025“, „Ablesung geändert: Kaltwasser EG links“, „Abrechnung abgeschlossen: 2025“ (der Zeitraum mit seiner Bezeichnung, auch bei abweichendem Abrechnungsjahr) statt „2025-01“, ebenso Kautionsbuchung, Mieterhöhung, Konto und Kontoauszug; die Suche findet auch den Mieter und den Zähler aus dem Titel. In den Einzelheiten stehen Monate mit Namen („September 2026“ statt „2026-09“). Nur Angaben, die der Verlauf ohnehin zeigt ([#764](https://github.com/speedone/mietfuchs/issues/764)).

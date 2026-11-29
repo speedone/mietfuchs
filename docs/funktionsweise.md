@@ -89,6 +89,12 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Hast du beim Mieter selbst einen eigenen Text zum Guthaben, gilt er auch nach dem Auszug; einen eigenen Text in der
    Vorlage oder am Objekt nennen das Fenster „Anschreiben“ und die Hinweise der Seite, denn er gilt dort nicht. Dazu eine
    Erinnerung an die 12-Monats-Abrechnungsfrist (§556 BGB). Über „Drucken / PDF" speichern.
+   Unter „Mehr“ steht **„Ergebnis je Mieter ansehen“** (bei mehreren Objekten auch „Ergebnis aller Objekte ansehen“):
+   eine Liste, je Mietverhältnis mit Guthaben oder Nachzahlung, bisheriger und neuer Vorauszahlung je Monat laut
+   Anschreiben, mit Summen am Ende (je Objekt und insgesamt). Sie zeigt die Zahlen der Abrechnung, bei einer
+   abgeschlossenen den eingefrorenen Stand, und nennt je Objekt, ob sie Entwurf, abgeschlossen oder versendet ist. Du
+   druckst sie auf A4 (Kopf mit Vermieter, Objekt, Abrechnungsjahr und Stand) oder lädst sie als CSV für eine
+   Tabellenkalkulation; die Spalten der Datei stehen in [Daten & Backup](daten-backup.md#exporte-und-ihre-form).
    Oben auf der Seite steht unter „Zu prüfen“, was die Abrechnung falsch machen würde (Fehler und Warnungen), darunter das
    Ergebnis je Mieter und danach die Hinweise.
    Vor dem Versand wird die Abrechnung **abgeschlossen** und damit eingefroren; ändert sich danach

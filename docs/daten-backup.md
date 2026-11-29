@@ -109,7 +109,7 @@ nächsten Abschnitt, welche Umgebungsvariablen unter
 
 ## Exporte und ihre Form
 
-Mietfuchs gibt Daten an drei Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
+Mietfuchs gibt Daten an vier Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
 kannst. Für sie gilt die Zusage „Exportformate ändern sich nicht ohne Vorwarnung“; alles andere, was
 Mietfuchs speichert oder druckt (PDF, Belegmappe, die Dateien im Datenordner), ist kein Exportformat.
 Das Backup-ZIP fällt unter die Zusage zu den Daten.
@@ -164,6 +164,36 @@ der Gemeinschaft`. Die Spalte `Zeile` sagt, was die Zeile ist: `Position`, die A
 (etwa `CO₂-Anteil des Vermieters`), `Summe Ihrer Kosten`, `Geleistete Vorauszahlungen` und zuletzt
 `Nachzahlung`, `Guthaben` oder `Ausgeglichen`. Hinweise (Entwurf, Verweis auf das JSON bei
 Heizungsangaben) stehen am Ende nach einer Leerzeile.
+
+### Ergebnis je Mieter als CSV (Seite Abrechnung, „Mehr“, „Ergebnis je Mieter ansehen“, „Als CSV exportieren“)
+
+Die Übersicht aller Mieter nach der Abrechnung, für ein Objekt oder (ab zwei Objekten) für alle Objekte eines
+Abrechnungsjahres, als flache Tabelle zum Filtern und Summieren: **eine Zeile je Mietverhältnis**. Die Spalten:
+
+`Objekt;Mieter;Wohnung;Zeitraum von;Zeitraum bis;Stand;abgeschlossen am;versendet am;Kosten (EUR);Vorauszahlungen (EUR);Guthaben (EUR);Nachzahlung (EUR);Anpassung;Vorauszahlung bisher je Monat (EUR);Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab Monat;davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis`
+
+- `Stand` ist `Entwurf`, `abgeschlossen` oder `versendet`; `abgeschlossen am` und `versendet am` stehen nur, wenn es sie
+  gibt. Datumsangaben sind `TT.MM.JJJJ`. Bei einer abgeschlossenen Abrechnung sind die Zahlen der eingefrorene Stand.
+- `Zeitraum von` und `Zeitraum bis` nennen den Zeitraum der Abrechnung dieses Mieters (bei Ein- oder Auszug kürzer als der
+  des Objekts). Ein Objekt mit abweichendem Abrechnungszeitraum bringt den Zeitraum, der im gewählten Jahr beginnt.
+- `Guthaben (EUR)` und `Nachzahlung (EUR)` sind zwei Spalten ohne Vorzeichen; in jeder Zeile mit Abrechnung steht in beiden
+  ein Betrag, der eine davon ist 0,00. Ein ausgeglichenes Ergebnis ist 0,00 in beiden.
+- `Anpassung` sagt, ob der Brief eine neue Vorauszahlung ankündigt: `angekündigt`, `keine` (es gibt ein Anschreiben, es
+  kündigt nichts an) oder `kein Anschreiben` (die Abrechnung wurde abgeschlossen, bevor es Anschreiben gab). Nur bei `angekündigt` stehen
+  `Vorauszahlung neu je Monat (EUR)`, `Änderung je Monat (EUR)` (neu minus bisher, bei einer Senkung negativ) und
+  `neu ab Monat` (`JJJJ-MM`). `Vorauszahlung bisher je Monat (EUR)` ist das „bisher“ des Briefs und fehlt, wo der Brief es
+  nicht nennt.
+- Führt das Mietverhältnis die Vorauszahlung in zwei Teilen (Heizung und übrige Nebenkosten), nennt
+  `davon Heizung neu je Monat (EUR)` den Teil der Heizung an der neuen Vorauszahlung und `Bezeichnung des Heizteils` seinen
+  Namen, so wie die Abrechnung ihn nennt (`Heizung`, oder `Heizung, Warmwasser und Wasser/Abwasser`).
+- Ein Mietverhältnis ohne Abrechnung (Pauschale, Inklusivmiete) steht in einer eigenen Zeile; `Hinweis` nennt den Grund
+  („ohne Abrechnung: …“), die Betragsspalten bleiben leer.
+- Nach einer Leerzeile folgen die Zeile `Summe` (Kosten, Vorauszahlungen, Guthaben, Nachzahlung aller Zeilen mit Abrechnung)
+  und die Zeile `Saldo (Guthaben abzüglich Nachzahlung)` mit dem Wert in der Spalte `Guthaben (EUR)`. Wer die Tabelle
+  filtern will, nimmt nur den Block über der Leerzeile.
+
+Die Datei heißt `ergebnis-je-mieter-<Objekt oder alle-Objekte>-<Zeitraum oder Jahr>.csv`. Neue Spalten können nur am Ende
+dazukommen; das Changelog nennt sie.
 
 ### Belege für die Steuer (Seiten Steuer und Belege, ZIP)
 

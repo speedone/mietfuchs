@@ -5,7 +5,7 @@
 //   die eingecheckte Datei fixtures/export/abrechnung-v<version>.json. Der Bestand ist Beispiel A der eigenen
 //   Heizkostenabrechnung (server/testing/selfHeating.ts), weil er jeden Teil der Form füllt (Positionen, Sonderzeilen,
 //   Heizungsblöcke).
-// - **CSV-Export der Abrechnung** und **die beiden CSV-Dateien des Steuer-ZIP**: die Kopfzeile jeder Datei wortgleich,
+// - **CSV-Export der Abrechnung**, **die Übersicht „Ergebnis je Mieter“ (#773)** und **die beiden CSV-Dateien des Steuer-ZIP**: die Kopfzeile jeder Datei wortgleich,
 //   in jeder ihrer Spielarten.
 //
 // **Die Regel für das JSON** (dieselbe wie in der Doku): Vorhandene Felder behalten Namen, Art und Bedeutung; neue
@@ -28,6 +28,8 @@ import { periodKey } from '../../shared/period.ts'
 import { computeSettlement, taxReport } from '../src/calc.ts'
 import { EXPORT_FORMAT, EXPORT_VERSION, settlementExportCsv, settlementExportJson, type ExportableSettlement } from '../src/settlementExport.ts'
 import { incomeCsv, planTaxArchive, type TaxSplitOfItem } from '../src/taxReceipts.ts'
+import { OVERVIEW_CSV_HEADER, overviewCsv } from '../src/tenantOverview.ts'
+import { overviewOf } from '../../shared/tenantOverview.ts'
 import { selfSnapshot } from '../testing/selfHeating.ts'
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'export')
@@ -156,6 +158,13 @@ test('CSV-Export der Abrechnung: die Werte der Spalte „Zeile“ für Positione
   assert.equal(kinds({ ...settlement, statements: [{ ...statement, balanceCents: 0 }] }).at(-1), 'Ausgeglichen', CHANGED)
 })
 
+test('CSV „Ergebnis je Mieter“ (#773): Kopfzeile wortgleich, neue Spalten nur am Ende', () => {
+  const head = 'Objekt;Mieter;Wohnung;Zeitraum von;Zeitraum bis;Stand;abgeschlossen am;versendet am;Kosten (EUR);Vorauszahlungen (EUR);Guthaben (EUR);Nachzahlung (EUR);Anpassung;' +
+    'Vorauszahlung bisher je Monat (EUR);Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab Monat;davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis'
+  assert.equal(firstLine(overviewCsv(overviewOf('all', 2025, []))), head, CHANGED)
+  assert.equal(OVERVIEW_CSV_HEADER.join(';'), head, CHANGED)
+})
+
 // Die Übersicht.csv des Steuer-ZIP hat vier Spielarten: Die Spalten „unentgeltlich“ (#257) und „verteilt“ (#262) stehen
 // nur, wenn es so einen Teil gibt.
 test('Steuer-ZIP, Übersicht.csv: Kopfzeile wortgleich in allen vier Spielarten', () => {
@@ -181,7 +190,7 @@ test('Steuer-ZIP, Einnahmen.csv: Kopfzeile wortgleich, das Jahr steht in zwei Sp
 })
 
 test('alle CSV-Exporte: Byte-Order-Mark, Semikolon, Zeilenende CRLF', () => {
-  for (const [name, csv] of [['Abrechnung', settlementExportCsv(settlement)], ['Übersicht.csv', planTaxArchive([], new Map()).overviewCsv], ['Einnahmen.csv', incomeCsv(noIncome)]] as const) {
+  for (const [name, csv] of [['Abrechnung', settlementExportCsv(settlement)], ['Übersicht.csv', planTaxArchive([], new Map()).overviewCsv], ['Einnahmen.csv', incomeCsv(noIncome)], ['Ergebnis je Mieter', overviewCsv(overviewOf('all', 2025, []))]] as const) {
     assert.ok(csv.startsWith('﻿'), `${name}: Byte-Order-Mark`)
     assert.ok(csv.endsWith('\r\n') && !csv.replace(/\r\n/g, '').includes('\n'), `${name}: Zeilenende CRLF`)
     assert.ok(firstLine(csv).includes(';'), `${name}: Semikolon`)
@@ -198,6 +207,7 @@ test('docs/daten-backup.md nennt die Fassung des JSON-Exports, sein Beispiel, se
   need(`\`${firstLine(settlementExportCsv(settlement))}\``)
   need(`\`${firstLine(planTaxArchive([], new Map()).overviewCsv)}\``)
   need(`\`${firstLine(incomeCsv(noIncome))}\``)
+  need(`\`${OVERVIEW_CSV_HEADER.join(';')}\``)
   for (const column of ['Gesamtkosten bzw. Anteil an\nder Gemeinschaft', 'unentgeltlich § 21 Abs. 2 EStG (EUR)', 'verteilt § 82b EStDV (EUR)']) need(`\`${column}\``)
   // Die Felder der obersten Ebene, je Mieter und je Zeile, wie die Tabelle sie nennt.
   const json = settlementExportJson(settlement, { id: 'p', name: 'H' })
