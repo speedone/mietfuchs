@@ -551,3 +551,46 @@ test('Konten: das einzige Konto nennt keine Folge für Umbuchungen', async () =>
   fireEvent.click(await screen.findByRole('button', { name: /^Konto entfernen/ }))
   expect((await screen.findByRole('alertdialog')).textContent).not.toMatch(/Umbuchungen/)
 })
+
+test('#769: grün über den Betrag zählt bei „Alle grünen übernehmen“, die Sammelüberweisung nicht; sie steht mit beiden Mietverhältnissen vorbelegt da', async () => {
+  accounts = [account()]
+  const byAmountReason = 'IBAN bekannt, Betrag wie Monatsmiete; die IBAN steht bei mehreren Mietverhältnissen, der Betrag passt nur zu diesem Mietverhältnis'
+  open = [
+    tx('x1', 5950, { suggestion: { tenancyId: 't2', target: { type: 'newPayment', kind: 'rent' }, light: 'green', reason: byAmountReason } }),
+    tx('x2', 90950, { suggestion: { tenancyId: 't1', target: { type: 'newPayment', kind: 'rent' }, light: 'yellow', reason: 'Betrag wie die Monatsmieten dieser Mietverhältnisse zusammen. Bitte prüfen Sie.',
+      parts: [{ tenancyId: 't1', amountCents: 85000, target: { type: 'newPayment', kind: 'rent' } }, { tenancyId: 't2', amountCents: 5950, target: { type: 'newPayment', kind: 'rent' } }] } }),
+  ]
+  renderPage()
+  const table = await screen.findByRole('table', { name: 'Offene Umsätze' })
+  expect(within(table).getByText(byAmountReason)).toBeTruthy()
+  expect(within(table).getByText('Betrag wie die Monatsmieten von Erika Beispiel, EG (Haus A) und Max Muster, OG (Haus A) zusammen. Bitte prüfen Sie.')).toBeTruthy()
+  const row = table.querySelector('tr[data-transaction="x2"]') as HTMLElement
+  const selects = within(row).getAllByLabelText('Mietverhältnis') as HTMLSelectElement[]
+  expect(selects.map((sel) => [sel.value, sel.selectedOptions[0]?.text])).toEqual([['t1', 'Erika Beispiel, EG (Haus A)'], ['t2', 'Max Muster, OG (Haus A)']])
+  fireEvent.click(screen.getByRole('button', { name: 'Alle grünen übernehmen (1)' }))
+  const dialog = await confirmDialog('Buchen')
+  expect(dialog.textContent).toMatch(/1 Umsatz über 59,50\s€/)
+  await waitFor(() => expect(posts('/api/bank/links').length).toBe(1))
+  expect(posts('/api/bank/links')[0]?.body).toEqual({ decisions: [{ transactionId: 'x1', parts: [{ tenancyId: 't2', amountCents: 5950, target: { type: 'newPayment', kind: 'rent' } }] }], token: 'link-1' })
+})
+
+test('#769 Durchsicht K1/K2: jeder Teil einer Aufteilung steht für sich; nach einer Änderung gilt der Grund des Vorschlags nicht mehr', async () => {
+  accounts = [account()]
+  const reason = 'Betrag wie die Monatsmieten von Erika Beispiel, EG (Haus A) und Max Muster, OG (Haus A) zusammen. Bitte prüfen Sie.'
+  open = [tx('x2', 90950, { suggestion: { tenancyId: 't1', target: { type: 'newPayment', kind: 'rent' }, light: 'yellow', reason: 'Betrag wie die Monatsmieten dieser Mietverhältnisse zusammen. Bitte prüfen Sie.',
+    parts: [{ tenancyId: 't1', amountCents: 85000, target: { type: 'newPayment', kind: 'rent' } }, { tenancyId: 't2', amountCents: 5950, target: { type: 'newPayment', kind: 'rent' } }] } })]
+  renderPage()
+  const table = await screen.findByRole('table', { name: 'Offene Umsätze' })
+  const row = table.querySelector('tr[data-transaction="x2"]') as HTMLElement
+  const ampel = row.querySelector('td[data-label="Ampel"]') as HTMLElement
+  expect(within(ampel).getByText(reason)).toBeTruthy()
+  // K1: je Teil eine Gruppe mit eigenem „Teil entfernen“.
+  const groups = within(row).getAllByRole('group', { name: /^Teil \d$/ })
+  expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Teil 1', 'Teil 2'])
+  expect(groups.map((g) => within(g).getAllByRole('button', { name: 'Teil entfernen' }).length)).toEqual([1, 1])
+  // K2: Teil entfernt, der Satz des Vorschlags gilt nicht mehr.
+  fireEvent.click(within(groups[1] as HTMLElement).getByRole('button', { name: 'Teil entfernen' }))
+  expect(within(ampel).queryByText(reason)).toBeNull()
+  expect(ampel.textContent).toContain('geändert')
+  expect(ampel.textContent).toContain(`Der Vorschlag war: ${reason}`)
+})

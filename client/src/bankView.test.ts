@@ -1,7 +1,7 @@
 // Logik der Seite „Kontoauszug“ (#188, Teil 3): Vorauswahl aus dem Vorschlag, Entscheidungen, grüne Zeilen, Sätze.
 import { describe, expect, test } from 'vitest'
 import {
-  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, noSuggestionText, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen,
+  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, noSuggestionText, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
   type BankRow,
 } from './bankView'
 import type { BankAccountInfo, BankSuggestion, BankTransactionView } from './types'
@@ -186,7 +186,7 @@ describe('Satz ohne Vorschlag (#769)', () => {
     expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'noIban' } }, list)).toBe('Der Umsatz nennt keine IBAN. Bitte wählen Sie das Mietverhältnis.')
     expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'unknownIban' } }, list)).toBe('Diese IBAN steht bei keinem Mietverhältnis. Wählen Sie das Mietverhältnis aus; die IBAN tragen Sie in den Stammdaten beim Mietverhältnis unter „Weitere Angaben“ bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie künftig.')
     expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'ambiguous', tenancyIds: ['t1', 't2'] } }, list))
-      .toBe('Diese IBAN steht bei mehreren Mietverhältnissen: Erika Beispiel, EG; Erika Beispiel, Garage. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie.')
+      .toBe('Diese IBAN steht bei mehreren Mietverhältnissen: Erika Beispiel, EG; Erika Beispiel, Garage. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie. Wenn Sie ihn als Miete buchen, schlägt Mietfuchs einen späteren Eingang über genau denselben Betrag beim selben Mietverhältnis vor.')
   })
   test('ohne jedes Mietverhältnis rät der Satz, es anzulegen, statt aus einer leeren Auswahl zu wählen', () => {
     expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'unknownIban' } }, []))
@@ -194,6 +194,9 @@ describe('Satz ohne Vorschlag (#769)', () => {
   })
   test('ab drei Mietverhältnissen nur die Zahl, die Auswahl der Zeile nennt sie', () => {
     expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'ambiguous', tenancyIds: ['t1', 't2', 't3', 't4'] } }, list))
+      .toBe('Diese IBAN steht bei 4 Mietverhältnissen. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie. Wenn Sie ihn als Miete buchen, schlägt Mietfuchs einen späteren Eingang über genau denselben Betrag beim selben Mietverhältnis vor.')
+    // Ein Ausgang ist nie Vorbild (#769, Stufe 3): ohne den Satz zum Merken.
+    expect(noSuggestionText({ amountCents: -IN, noSuggestion: { reason: 'ambiguous', tenancyIds: ['t1', 't2', 't3', 't4'] } }, list))
       .toBe('Diese IBAN steht bei 4 Mietverhältnissen. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie.')
   })
   test('ein Ausgang rät nie zur „Mieter-IBAN“, sondern zum Beiseitelegen', () => {
@@ -223,5 +226,47 @@ describe('Konto umbenennen und entfernen (#764)', () => {
     expect(accountRemoveBlock({ imports: [] })).toBeNull()
     expect(accountRemoveBlock({ imports: [imp] })).toBe('Es hängt noch 1 eingelesener Auszug daran. Nehmen Sie zuerst alle Importe mit „Zurücknehmen …“ zurück; sind Umsätze daraus zugeordnet, lösen Sie diese Zuordnungen auf dieser Seite vorher.')
     expect(accountRemoveBlock({ imports: [imp, { ...imp, id: 'i2' }] })).toMatch(/^Es hängen noch 2 eingelesene Auszüge daran\./)
+  })
+})
+
+describe('Mehrere Mietverhältnisse mit derselben IBAN (#769)', () => {
+  const labels = [{ id: 't1', label: 'Erika Beispiel, Wohnung (Haus A)' }, { id: 't2', label: 'Erika Beispiel, Stellplatz 3 (Haus B)' }, { id: 't3', label: 'Erika Beispiel, Keller' }]
+  const collective: BankSuggestion = {
+    tenancyId: 't1', target: { type: 'newPayment', kind: 'rent' }, light: 'yellow', reason: 'Betrag wie die Monatsmieten dieser Mietverhältnisse zusammen. Bitte prüfen Sie.',
+    parts: [{ tenancyId: 't1', amountCents: 85000, target: { type: 'newPayment', kind: 'rent' } }, { tenancyId: 't2', amountCents: 5950, target: { type: 'existingPayment', paymentId: 'p2' } }],
+  }
+  test('Stufe 2: die Sammelüberweisung wird zur Aufteilung, jeder Teil mit seinem Mietverhältnis; gelb, also nicht bei den grünen', () => {
+    const row = initialRow(tx('x', 90950, collective))
+    expect(row.parts).toEqual([
+      { key: 'x:0', tenancyId: 't1', target: 'rent', amountCents: 85000 },
+      { key: 'x:v1', tenancyId: 't2', target: 'existingPayment', refId: 'p2', amountCents: 5950 },
+    ])
+    expect(decisionsOf([{ ...row, selected: true }])).toEqual([{ transactionId: 'x', parts: [
+      { tenancyId: 't1', amountCents: 85000, target: { type: 'newPayment', kind: 'rent' } },
+      { tenancyId: 't2', amountCents: 5950, target: { type: 'existingPayment', paymentId: 'p2' } },
+    ] }])
+    expect(untouchedGreen([row])).toEqual([])
+  })
+  test('Stufe 2: der Grund nennt die Mietverhältnisse mit ihren Beschriftungen', () => {
+    expect(suggestionText(tx('x', 90950, collective), labels)).toBe('Betrag wie die Monatsmieten von Erika Beispiel, Wohnung (Haus A) und Erika Beispiel, Stellplatz 3 (Haus B) zusammen. Bitte prüfen Sie.')
+    const three: BankSuggestion = { ...collective, parts: [...(collective.parts ?? []), { tenancyId: 't3', amountCents: 3000, target: { type: 'newPayment', kind: 'rent' } }] }
+    expect(suggestionText(tx('x', 93950, three), labels)).toBe('Betrag wie die Monatsmieten von Erika Beispiel, Wohnung (Haus A); Erika Beispiel, Stellplatz 3 (Haus B) und Erika Beispiel, Keller zusammen. Bitte prüfen Sie.')
+    // Ohne eigene Mietverhältnisse der Teile (#308) und ohne Teile gilt der Satz des Servers.
+    expect(suggestionText(tx('x', 85000, green), labels)).toBe('IBAN bekannt, Betrag wie Monatsmiete')
+  })
+})
+
+describe('Gelb, weil der Betrag auch zu einem anderen Mietverhältnis gehören kann (#769, Nachprüfung 3)', () => {
+  const labels = [{ id: 't1', label: 'Erika Beispiel, Wohnung' }, { id: 't2', label: 'Erika Beispiel, Stellplatz' }, { id: 't3', label: 'Erika Beispiel, Keller' }]
+  const doubtful = (tenancyIds: string[]): BankSuggestion => ({
+    tenancyId: 't3', target: { type: 'newPayment', kind: 'rent' }, light: 'yellow',
+    reason: 'IBAN bekannt, Betrag wie Monatsmiete. Die IBAN steht auch bei einem anderen Mietverhältnis, und der Betrag könnte zu diesem gehören, etwa als Miete eines anderen Monats, Kaution, Nachzahlung oder Rückstand. Bitte prüfen Sie.',
+    doubt: { reason: 'IBAN bekannt, Betrag wie Monatsmiete', tenancyIds },
+  })
+  test('der Satz nennt das erste andere Mietverhältnis, bei mehreren „oder einem weiteren“', () => {
+    expect(suggestionText(tx('x', 90950, doubtful(['t1'])), labels)).toBe('IBAN bekannt, Betrag wie Monatsmiete. Der Betrag könnte auch zu Erika Beispiel, Wohnung gehören. Bitte prüfen Sie.')
+    expect(suggestionText(tx('x', 90950, doubtful(['t1', 't2'])), labels)).toBe('IBAN bekannt, Betrag wie Monatsmiete. Der Betrag könnte auch zu Erika Beispiel, Wohnung oder einem weiteren gehören. Bitte prüfen Sie.')
+    // Unbekannte Beschriftung: der Satz des Servers.
+    expect(suggestionText(tx('x', 90950, doubtful(['t9'])), labels)).toBe(doubtful(['t9']).reason)
   })
 })

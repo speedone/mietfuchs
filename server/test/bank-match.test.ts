@@ -62,18 +62,44 @@ test('ohne Vorschlag nennt der Server den Grund: keine IBAN, IBAN unbekannt, meh
 
 // #769: Wohnung und Garage desselben Mieters, dieselbe IBAN, beide laufen.
 const FLAT = tenancy({ id: 'wohnung' })
-const GARAGE = tenancy({ id: 'garage' })
+// Ohne Kaution: Ein Drittel der Kaution von 2.400 € wäre die Miete der Wohnung (Durchsicht M2b).
+const GARAGE = tenancy({ id: 'garage', depositCents: undefined })
 const soll = (id: string): number => (id === 'wohnung' ? 80000 : 9500)
 
-test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, der Betrag entscheidet, immer gelb (#769)', () => {
+test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, der Betrag passt zur Monatsmiete von genau einem: grün (#769, Stufe 1)', () => {
   const both = ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll })
   for (const [amount, id] of [[9500, 'garage'], [80000, 'wohnung']] as const) {
     const s = suggest(tx('2025-03-03', amount), both)
     assert.equal(s?.tenancyId, id)
-    assert.equal(s?.light, 'yellow', 'nie grün: die IBAN allein entscheidet hier nicht')
+    assert.equal(s?.light, 'green', 'so grün wie bei einer eindeutigen IBAN')
     assert.deepEqual(s?.target, { type: 'newPayment', kind: 'rent' })
-    assert.equal(s?.reason, 'Die IBAN steht bei mehreren Mietverhältnissen; der Betrag passt nur zur Monatsmiete dieses Mietverhältnisses. Bitte prüfen Sie.')
+    assert.equal(s?.reason, 'IBAN bekannt, Betrag wie Monatsmiete; die IBAN steht bei mehreren Mietverhältnissen, der Betrag passt nur zu diesem Mietverhältnis')
   }
+})
+
+test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, gelb statt grün, wo der Betrag nicht sicher entscheidet (#769, Stufe 1)', () => {
+  const yellowReason = 'IBAN bekannt, Betrag wie Monatsmiete. Die IBAN steht auch bei einem anderen Mietverhältnis, und der Betrag könnte zu diesem gehören, etwa als Miete eines anderen Monats, Kaution, Nachzahlung oder Rückstand. Bitte prüfen Sie.'
+  const check = (c: MatchContext, why: string, amount = 9500) => {
+    const s = suggest(tx('2025-03-03', amount), c)
+    assert.equal(s?.tenancyId, 'garage', why)
+    assert.equal(s?.light, 'yellow', why)
+    assert.equal(s?.reason, yellowReason, why)
+  }
+  // Das Soll der Wohnung ist im Buchungsmonat unbekannt: Der Betrag könnte ihre Miete sein.
+  check(ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: (id, m) => (id === 'wohnung' ? (m === '2025-03' ? null : 80000) : 9500) }), 'Soll der Wohnung unbekannt')
+  // Der Betrag gleicht dem Soll der Wohnung im Vormonat (vor einer Mieterhöhung) oder im Folgemonat (Einzug, anteilig).
+  check(ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: (id, m) => (id === 'wohnung' ? (m === '2025-02' ? 9500 : 80000) : 9500) }), 'Soll der Wohnung im Vormonat')
+  check(ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: (id, m) => (id === 'wohnung' ? (m === '2025-04' ? 9500 : 80000) : 9500) }), 'Soll der Wohnung im Folgemonat')
+  // Die IBAN steht nur als gemerkter Zahler an beiden (etwa ein Amt für zwei Mieter): Das Soll allein ist dann kein sicherer Beleg.
+  const payers = [{ id: 'z1', tenancyId: 'wohnung', iban: PAYER, name: null }, { id: 'z2', tenancyId: 'garage', iban: PAYER, name: null }]
+  const viaPayer = suggest(tx('2025-03-03', 9500, { counterpartyIban: PAYER }), ctx({ tenancies: [tenancy({ id: 'wohnung', iban: null }), tenancy({ id: 'garage', iban: null })], payers, monthlySollCents: soll }))
+  assert.equal(viaPayer?.tenancyId, 'garage')
+  assert.equal(viaPayer?.light, 'yellow', 'gemerkter Zahler an mehreren Mietverhältnissen')
+  assert.equal(viaPayer?.reason, 'Die IBAN steht bei mehreren Mietverhältnissen; der Betrag passt nur zur Monatsmiete dieses Mietverhältnisses. Bitte prüfen Sie.')
+  // Innen gelb bleibt gelb: der Monat laut Verwendungszweck, wenn er die Tilgung ändert.
+  const named = suggest(tx('2025-03-03', 9500, { purpose: 'Miete Februar 2025' }), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll }))
+  assert.equal(named?.light, 'yellow')
+  assert.deepEqual(named?.target, { type: 'newPayment', kind: 'rent', designatedMonth: '2025-02' })
 })
 
 test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, passt keines oder beide, bleibt es offen (#769)', () => {
@@ -85,15 +111,207 @@ test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, passt keine
   assert.equal(suggest(tx('2025-03-03', -9500), different), null)
 })
 
-test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, eine erfasste Zahlung löst auf, gelb (#769)', () => {
+test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, genau eine erfasste Zahlung löst auf, grün (#769, Stufe 1)', () => {
   const c = ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll, payments: [payment('p1', '2025-03-02', 12345, 'garage')] })
   const s = suggest(tx('2025-03-03', 12345), c)
   assert.equal(s?.tenancyId, 'garage')
-  assert.equal(s?.light, 'yellow')
+  assert.equal(s?.light, 'green')
   assert.deepEqual(s?.target, { type: 'existingPayment', paymentId: 'p1' })
-  assert.equal(s?.reason, 'Die IBAN steht bei mehreren Mietverhältnissen; Zahlung vom 02.03.2025 schon erfasst. Bitte prüfen Sie.')
+  assert.equal(s?.reason, 'Zahlung vom 02.03.2025 schon erfasst; die IBAN steht bei mehreren Mietverhältnissen, der Betrag passt nur zu diesem Mietverhältnis')
+  // Ist die Zahlung 8 bis 15 Tage entfernt, ist sie innen nur ein Hinweis: gelb.
+  const far = suggest(tx('2025-03-03', 12345), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll, payments: [payment('p1', '2025-03-14', 12345, 'garage')] }))
+  assert.equal(far?.light, 'yellow')
   // Eine schon verknüpfte Zahlung entscheidet nichts.
   assert.equal(suggest(tx('2025-03-03', 12345), { ...c, linkedPaymentIds: new Set(['p1']) }), null)
+})
+
+// #769, Durchsicht M1: Vor- und Folgemonat aller Mietverhältnisse mit dieser IBAN, auch der nicht laufenden.
+const sollBy = (table: Record<string, Record<string, number>>) => (id: string, m: string): number | null => table[id]?.[m] ?? null
+const greenOrNot = (s: ReturnType<typeof suggest>) => [s?.tenancyId, s?.light]
+
+test('Durchsicht M1: ein Mietverhältnis mit derselben Miete beginnt bald: nicht grün, bei zwei und bei einem laufenden', () => {
+  const t1 = tenancy({ id: 't1', start: '2024-01-01' })
+  const t0 = tenancy({ id: 't0', start: '2024-01-01' })
+  const x = tenancy({ id: 'x', start: '2025-04-02' })
+  // X beginnt am 02.04. mit derselben Miete. Eingang am 21.03.: Miete von t1 oder die erste Miete von X im Voraus.
+  const wide = sollBy({ t1: { '2025-02': 42500, '2025-03': 42500, '2025-04': 42500 }, t0: { '2025-02': 90000, '2025-03': 90000, '2025-04': 90000 }, x: { '2025-04': 42500 } })
+  // Gegenprobe: X mit anderer Miete (anteilig im April, voll erst im Mai).
+  const monthly = sollBy({ t1: { '2025-02': 42500, '2025-03': 42500, '2025-04': 42500 }, t0: { '2025-02': 90000, '2025-03': 90000, '2025-04': 90000 }, x: { '2025-04': 41083, '2025-05': 42500 } })
+  assert.deepEqual(greenOrNot(suggest(tx('2025-03-21', 42500), ctx({ tenancies: [t1, t0, x], monthlySollCents: wide }))), ['t1', 'yellow'], 'zwei laufen')
+  // Nur t1 läuft am Buchungstag (auf main schon grün): ebenso gelb.
+  assert.deepEqual(greenOrNot(suggest(tx('2025-03-21', 42500), ctx({ tenancies: [t1, x], monthlySollCents: wide }))), ['t1', 'yellow'], 'eines läuft')
+  assert.deepEqual(greenOrNot(suggest(tx('2025-03-21', 42500), ctx({ tenancies: [t1, t0, x], monthlySollCents: monthly }))), ['t1', 'green'])
+})
+
+test('Durchsicht M1: ein beendetes Mietverhältnis mit derselben Miete, der Eingang kommt nach dem Ende: nicht grün', () => {
+  const ended = tenancy({ id: 'alt', start: '2024-01-01', end: '2025-04-03' })
+  const running = tenancy({ id: 'neu', start: '2024-01-01' })
+  const garage = tenancy({ id: 'garage', start: '2024-01-01' })
+  const monthly = sollBy({ alt: { '2025-03': 70000, '2025-04': 7000 }, neu: { '2025-03': 70000, '2025-04': 70000, '2025-05': 70000 }, garage: { '2025-03': 9500, '2025-04': 9500, '2025-05': 9500 } })
+  assert.deepEqual(greenOrNot(suggest(tx('2025-04-18', 70000), ctx({ tenancies: [ended, running, garage], monthlySollCents: monthly }))), ['neu', 'yellow'], 'zwei laufen')
+  assert.deepEqual(greenOrNot(suggest(tx('2025-04-18', 70000), ctx({ tenancies: [ended, running], monthlySollCents: monthly }))), ['neu', 'yellow'], 'eines läuft')
+  // Ein lange beendetes Mietverhältnis (Mieter zog in eine andere Wohnung desselben Hauses) hindert nichts.
+  const long = tenancy({ id: 'alt', start: '2020-01-01', end: '2023-12-31' })
+  assert.deepEqual(greenOrNot(suggest(tx('2025-04-18', 70000), ctx({ tenancies: [long, running], monthlySollCents: sollBy({ alt: { '2023-12': 70000 }, neu: { '2025-04': 70000 } }) }))), ['neu', 'green'])
+})
+
+test('Durchsicht M2: Betrag gleich zwei oder drei Monatsmieten eines anderen: nicht grün', () => {
+  const a = tenancy({ id: 'a' })
+  const b = tenancy({ id: 'b' })
+  const two = sollBy({ a: { '2025-02': 119000, '2025-03': 119000, '2025-04': 119000 }, b: { '2025-02': 59500, '2025-03': 59500, '2025-04': 59500 } })
+  assert.deepEqual(greenOrNot(suggest(tx('2025-03-03', 119000), ctx({ tenancies: [a, b], monthlySollCents: two }))), ['a', 'yellow'], 'zweimal B')
+  const three = sollBy({ a: { '2025-02': 120000, '2025-03': 120000, '2025-04': 120000 }, b: { '2025-02': 40000, '2025-03': 40000, '2025-04': 40000 } })
+  assert.deepEqual(greenOrNot(suggest(tx('2025-03-03', 120000), ctx({ tenancies: [a, b], monthlySollCents: three }))), ['a', 'yellow'], 'dreimal B')
+  // Zwei Monate mit verschiedenem Soll (nach einer Mieterhöhung): Februar und März zusammen.
+  const rise = sollBy({ a: { '2025-02': 110000, '2025-03': 110000, '2025-04': 110000 }, b: { '2025-02': 50000, '2025-03': 60000, '2025-04': 60000 } })
+  assert.deepEqual(greenOrNot(suggest(tx('2025-03-03', 110000), ctx({ tenancies: [a, b], monthlySollCents: rise }))), ['a', 'yellow'], 'Februar und März von B')
+})
+
+test('Durchsicht M2b: Betrag gleich Kaution, Kautionsrate, offener Nachzahlung oder Rückstand eines anderen: nicht grün', () => {
+  const a = tenancy({ id: 'a', depositCents: undefined })
+  const b = tenancy({ id: 'b', depositCents: 90000 })
+  const monthly = sollBy({ a: { '2025-02': 30000, '2025-03': 30000, '2025-04': 30000 }, b: { '2025-02': 80000, '2025-03': 80000, '2025-04': 80000 } })
+  const base = { tenancies: [a, b], monthlySollCents: monthly }
+  assert.deepEqual(greenOrNot(suggest(tx('2025-03-03', 30000), ctx(base))), ['a', 'yellow'], 'Rate der Kaution von B (ein Drittel)')
+  const full = { tenancies: [a, tenancy({ id: 'b', depositCents: 30000 })], monthlySollCents: monthly }
+  assert.deepEqual(greenOrNot(suggest(tx('2025-03-03', 30000), ctx(full))), ['a', 'yellow'], 'Kaution von B')
+  // Ist die Kaution von B ganz eingegangen, ist sie kein Kandidat mehr.
+  const paid: DepositEntry = { id: 'd1', tenancyId: 'b', date: '2024-01-05', kind: 'received', amountCents: 90000 }
+  assert.deepEqual(greenOrNot(suggest(tx('2025-03-03', 30000), ctx({ ...base, depositEntries: [paid] }))), ['a', 'green'], 'Kaution gezahlt')
+  // Keine Geldkaution (Bürgschaft): kein Kandidat.
+  assert.deepEqual(greenOrNot(suggest(tx('2025-03-03', 30000), ctx({ ...base, tenancies: [a, tenancy({ id: 'b', depositCents: 90000, depositForm: 'guarantee' })] }))), ['a', 'green'], 'Bürgschaft')
+  const settled = { ...base, depositEntries: [paid] }
+  const open: OpenSettlement = { key: 'k', tenancyId: 'b', label: 'Abrechnung 2024', periodTo: '2024-12-31', sentAt: '2025-02-01', closedOn: '2025-02-01', dueCents: 30000, openCents: 30000 }
+  assert.deepEqual(greenOrNot(suggest(tx('2025-03-03', 30000), ctx({ ...settled, openSettlements: (id) => (id === 'b' ? [open] : []) }))), ['a', 'yellow'], 'Nachzahlung von B')
+  const arrears: RentAccount = { arrearsCents: 30000, uncertain: false, month: null }
+  assert.deepEqual(greenOrNot(suggest(tx('2025-03-03', 30000), ctx({ ...settled, rentAccount: (id) => (id === 'b' ? arrears : { arrearsCents: 0, uncertain: false, month: null }) }))), ['a', 'yellow'], 'Rückstand von B')
+})
+
+test('Nachprüfung 1: der Betrag gleicht der Summe der Mieten zweier anderer Mietverhältnisse: nicht grün', () => {
+  const flat = tenancy({ id: 'wohnung', depositCents: undefined })
+  const parking = tenancy({ id: 'stellplatz', depositCents: undefined })
+  const shop = tenancy({ id: 'laden', depositCents: undefined })
+  const monthly = (id: string): number | null => ({ wohnung: 85000, stellplatz: 5950, laden: 90950 })[id] ?? null
+  const s = suggest(tx('2025-03-03', 90950), ctx({ tenancies: [flat, parking, shop], monthlySollCents: monthly }))
+  assert.deepEqual(greenOrNot(s), ['laden', 'yellow'], 'Wohnung und Stellplatz in einer Überweisung')
+  assert.deepEqual(s?.doubt, { reason: 'IBAN bekannt, Betrag wie Monatsmiete', tenancyIds: ['wohnung', 'stellplatz'] })
+})
+
+test('Nachprüfung 2: die offene Kaution eines längst beendeten Mietverhältnisses hindert nicht; seine Nachzahlung und sein Rückstand schon', () => {
+  const old = tenancy({ id: 'alt', start: '2018-01-01', end: '2022-12-31', depositCents: 210000 })
+  const current = tenancy({ id: 'neu', start: '2023-01-01', depositCents: undefined })
+  const monthly = (id: string): number | null => (id === 'neu' ? 70000 : null)
+  const base = { tenancies: [old, current], monthlySollCents: monthly }
+  assert.deepEqual(greenOrNot(suggest(tx('2025-03-03', 70000), ctx(base))), ['neu', 'green'], 'Kaution 2.100 € offen, Rate 700 €')
+  // Beginnt es bald (im Folgemonat), zählt seine Kaution.
+  const soon = tenancy({ id: 'bald', start: '2025-04-01', depositCents: 210000 })
+  assert.deepEqual(greenOrNot(suggest(tx('2025-03-03', 70000), ctx({ tenancies: [soon, current], monthlySollCents: monthly }))), ['neu', 'yellow'], 'beginnt bald')
+  const open: OpenSettlement = { key: 'k', tenancyId: 'alt', label: 'Abrechnung 2022', periodTo: '2022-12-31', sentAt: '2023-02-01', closedOn: '2023-02-01', dueCents: 70000, openCents: 70000 }
+  assert.deepEqual(greenOrNot(suggest(tx('2025-03-03', 70000), ctx({ ...base, openSettlements: (id) => (id === 'alt' ? [open] : []) }))), ['neu', 'yellow'], 'Nachzahlung')
+  const arrears: RentAccount = { arrearsCents: 70000, uncertain: false, month: null }
+  assert.deepEqual(greenOrNot(suggest(tx('2025-03-03', 70000), ctx({ ...base, rentAccount: (id) => (id === 'alt' ? arrears : { arrearsCents: 0, uncertain: false, month: null }) }))), ['neu', 'yellow'], 'Rückstand')
+})
+
+test('Nachprüfung 3: der gelbe Vorschlag nennt die anderen Mietverhältnisse, zu denen der Betrag gehören kann', () => {
+  const a = tenancy({ id: 'a', depositCents: undefined })
+  const b = tenancy({ id: 'b', depositCents: undefined })
+  const c = tenancy({ id: 'c', depositCents: undefined })
+  const monthly = (id: string): number | null => ({ a: 119000, b: 59500, c: 119000 / 7 })[id] ?? null
+  const s = suggest(tx('2025-03-03', 119000), ctx({ tenancies: [a, b, c], monthlySollCents: monthly }))
+  assert.deepEqual(s?.doubt, { reason: 'IBAN bekannt, Betrag wie Monatsmiete', tenancyIds: ['b'] })
+  // Ohne Zweifel kein Feld.
+  assert.equal(suggest(tx('2025-03-03', 80000), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll }))?.doubt, undefined)
+})
+
+// #769, Stufe 2: Wohnung und Garage in einer Überweisung.
+test('Vorschlag: Betrag gleich der Summe der Monatsmieten aller laufenden Mietverhältnisse mit der IBAN: Aufteilung, gelb (#769, Stufe 2)', () => {
+  const s = suggest(tx('2025-03-03', 89500), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll }))
+  assert.deepEqual(s, {
+    tenancyId: 'wohnung', target: { type: 'newPayment', kind: 'rent' }, light: 'yellow',
+    reason: 'Betrag wie die Monatsmieten dieser Mietverhältnisse zusammen. Bitte prüfen Sie.',
+    parts: [
+      { tenancyId: 'wohnung', amountCents: 80000, target: { type: 'newPayment', kind: 'rent' } },
+      { tenancyId: 'garage', amountCents: 9500, target: { type: 'newPayment', kind: 'rent' } },
+    ],
+  })
+})
+
+test('Vorschlag: Summe von genau zwei aus drei Mietverhältnissen nur, wenn genau eine Auswahl passt (#769, Stufe 2)', () => {
+  const third = tenancy({ id: 'keller' })
+  const three = (sollen: Record<string, number | null>) => ctx({ tenancies: [FLAT, GARAGE, third], monthlySollCents: (id) => sollen[id] ?? null })
+  const two = suggest(tx('2025-03-03', 89500), three({ wohnung: 80000, garage: 9500, keller: 3000 }))
+  assert.deepEqual(two?.parts?.map((p) => [p.tenancyId, p.amountCents]), [['wohnung', 80000], ['garage', 9500]])
+  assert.equal(two?.light, 'yellow')
+  const all = suggest(tx('2025-03-03', 92500), three({ wohnung: 80000, garage: 9500, keller: 3000 }))
+  assert.deepEqual(all?.parts?.map((p) => [p.tenancyId, p.amountCents]), [['wohnung', 80000], ['garage', 9500], ['keller', 3000]])
+  // 125 € sind Wohnung und Keller, aber ebenso Garage und Keller: zwei Auswahlen, kein Vorschlag.
+  const twice = three({ wohnung: 9500, garage: 9500, keller: 3000 })
+  assert.equal(suggest(tx('2025-03-03', 12500), twice), null)
+  assert.equal(suggestWithSettlement(tx('2025-03-03', 12500), twice).noSuggestion?.reason, 'ambiguous')
+})
+
+test('Vorschlag: keine Aufteilung bei unbekanntem Soll, bei einem Ausgang oder wenn ein einzelnes Soll passt (#769, Stufe 2)', () => {
+  const unknown = ctx({ tenancies: [FLAT, GARAGE, tenancy({ id: 'keller' })], monthlySollCents: (id) => (id === 'keller' ? null : soll(id)) })
+  assert.equal(suggest(tx('2025-03-03', 89500), unknown), null, 'das unbekannte Soll könnte Teil der Summe sein')
+  assert.equal(suggest(tx('2025-03-03', -89500, { reversal: true }), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll })), null)
+  assert.equal(suggest(tx('2025-03-03', 89500), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: (id) => (id === 'wohnung' ? 89500 : 9500) }))?.parts, undefined)
+  // Gefunden von der Invariante: Zwei gleiche Solls passen einzeln (also mehrdeutig), und zwei andere ergeben zusammen
+  // denselben Betrag. Das ist keine Sammelüberweisung, sondern offen.
+  const four = ctx({ tenancies: [FLAT, GARAGE, tenancy({ id: 'keller' }), tenancy({ id: 'lager' })], monthlySollCents: (id) => ({ wohnung: 9500, garage: 9500, keller: 3000, lager: 6500 })[id] ?? null })
+  assert.equal(suggest(tx('2025-03-03', 9500), four), null)
+})
+
+test('Vorschlag: Aufteilung mit einer erfassten Zahlung eines Teils verknüpft diese; liegt sie weiter weg, keine Aufteilung (#769, Stufe 2)', () => {
+  const near = suggest(tx('2025-03-03', 89500), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll, payments: [payment('p1', '2025-03-01', 9500, 'garage')] }))
+  assert.deepEqual(near?.parts, [
+    { tenancyId: 'wohnung', amountCents: 80000, target: { type: 'newPayment', kind: 'rent' } },
+    { tenancyId: 'garage', amountCents: 9500, target: { type: 'existingPayment', paymentId: 'p1' } },
+  ])
+  assert.equal(near?.light, 'yellow')
+  // Erfasst, aber 12 Tage entfernt: vielleicht eine andere Miete. Dann entscheidet der Vermieter.
+  assert.equal(suggest(tx('2025-03-15', 89500), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll, payments: [payment('p1', '2025-03-03', 9500, 'garage')] })), null)
+})
+
+// #769, Stufe 3: Ein Betrag, der zu keiner Miete passt (beim Melder 9,50 € neben der Stellplatzmiete), und wie er früher
+// gebucht wurde.
+type Booked = NonNullable<MatchContext['bookedHistory']>[number]
+const booked = (id: string, bookingDate: string, amountCents: number, links: Booked['links'], over: Partial<Booked> = {}): Booked =>
+  ({ id, bookingDate, counterpartyIban: TENANT, amountCents, setAside: false, links, ...over })
+const rentTo = (tenancyId: string, cents: number) => ({ tenancyId, rent: true, cents })
+const remembered = (history: readonly Booked[], over: Partial<MatchContext> = {}) =>
+  suggestWithSettlement(tx('2025-04-01', 950), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll, bookedHistory: history, ...over }))
+
+test('Vorschlag: frühere Eingänge gleicher IBAN und gleichen Betrags gingen alle an dasselbe Mietverhältnis: dieses, gelb (#769, Stufe 3)', () => {
+  const { suggestion } = remembered([booked('a', '2025-02-01', 950, [rentTo('garage', 950)]), booked('b', '2025-03-01', 950, [rentTo('garage', 950)])])
+  assert.deepEqual(suggestion, {
+    tenancyId: 'garage', target: { type: 'newPayment', kind: 'rent' }, light: 'yellow',
+    reason: 'Die IBAN steht bei mehreren Mietverhältnissen; einen Eingang über diesen Betrag haben Sie zuletzt am 01.03.2025 so zugeordnet. Bitte prüfen Sie.',
+  })
+  // Derselbe Tag zählt (der Melder bekommt beide Eingänge am selben Tag), der Umsatz selbst nicht.
+  assert.equal(remembered([booked('a', '2025-04-01', 950, [rentTo('garage', 950)])]).suggestion?.tenancyId, 'garage')
+  assert.equal(remembered([booked('x', '2025-03-01', 950, [rentTo('garage', 950)])]).suggestion, null)
+})
+
+test('Vorschlag: kein gemerktes Mietverhältnis, wenn die früheren Buchungen nicht übereinstimmen oder nicht passen (#769, Stufe 3)', () => {
+  const none = (history: readonly Booked[], why: string, over: Partial<MatchContext> = {}) => {
+    const r = remembered(history, over)
+    assert.equal(r.suggestion, null, why)
+    assert.equal(r.noSuggestion?.reason, 'ambiguous', why)
+  }
+  none([], 'ohne frühere Buchung')
+  none([booked('a', '2025-02-01', 950, [rentTo('garage', 950)]), booked('b', '2025-03-01', 950, [rentTo('wohnung', 950)])], 'an verschiedene Mietverhältnisse')
+  none([booked('a', '2025-02-01', 950, [{ tenancyId: 'garage', rent: false, cents: 950 }])], 'als Nachzahlung oder Kaution: ein Einmalbetrag ist kein Muster')
+  none([booked('a', '2025-02-01', 950, [rentTo('garage', 950)]), booked('b', '2025-03-01', 950, [], { setAside: true })], 'einer beiseitegelegt')
+  none([booked('a', '2025-02-01', 950, [rentTo('garage', 500)])], 'nur zum Teil zugeordnet')
+  none([booked('a', '2025-02-01', 950, [rentTo('garage', 500), rentTo('wohnung', 450)])], 'aufgeteilt')
+  none([booked('a', '2025-02-01', 1000, [rentTo('garage', 1000)])], 'anderer Betrag')
+  none([booked('a', '2025-02-01', 950, [rentTo('garage', 950)], { counterpartyIban: PAYER })], 'andere IBAN')
+  none([booked('a', '2025-05-01', 950, [rentTo('garage', 950)])], 'später gebucht')
+  // Das frühere Mietverhältnis läuft nicht mehr; die IBAN steht noch an zwei laufenden.
+  none([booked('a', '2025-02-01', 950, [rentTo('alt', 950)])], 'früheres Mietverhältnis beendet',
+    { tenancies: [FLAT, GARAGE, tenancy({ id: 'alt', end: '2025-02-28' })] })
+  // Ein früherer, noch offener Eingang ohne Zuordnung sagt nichts und hindert nichts.
+  assert.equal(remembered([booked('a', '2025-02-01', 950, [rentTo('garage', 950)]), booked('b', '2025-03-01', 950, [])]).suggestion?.tenancyId, 'garage')
 })
 
 test('Vorschlag: ohne bekannte IBAN keiner, auch wenn der Name des Mieters im Zweck steht', () => {

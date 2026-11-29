@@ -1112,8 +1112,18 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   „Einnahmen vollständig“.
 - **Zuordnen** (`bank/match.ts`, `bank/linkPlan.ts`): Vorschlag nur über die IBAN; `lookupTenancy` liefert Treffer oder
   Grund (#769): Steht die IBAN bei mehreren am Buchungstag laufenden Mietverhältnissen, entscheidet der Betrag (Soll
-  des Buchungsmonats oder unverknüpfte erfasste Zahlung bis 15 Tage), nur bei genau einem, und der Vorschlag ist dann
-  **immer gelb**; sonst `noSuggestion` (`noIban`, `unknownIban`, `ambiguous` mit `tenancyIds`) an der Ansicht des Umsatzes,
+  des Buchungsmonats oder unverknüpfte erfasste Zahlung bis 15 Tage), nur bei genau einem. **Grün** nur, wenn innen grün
+  (Monatsmiete ohne Monat oder erfasste Zahlung) und ohne `doubt`: Mieter-IBAN (sonst `payer`), und der Betrag kann zu
+  keinem anderen Mietverhältnis mit dieser IBAN gehören, auch keinem nicht laufenden (`mayBelongToOther`, sonst `other`:
+  Soll im Vor-, Buchungs-, Folgemonat, zwei- und dreifach und als Summe, Summe der Solls von mindestens zwei anderen,
+  Kaution und Rate nur eines laufenden oder bis zum Folgemonat beginnenden, offene Nachzahlung, Rückstand; ein laufendes
+  ohne Soll; die anderen stehen in `doubt.tenancyIds`, die Seite nennt das erste). `other` gilt auch, wenn nur eines läuft (Spec, „Mehrere laufende Mietverhältnisse“, Stufe 1);
+  sonst gelb. Invariante gegen die wahre Herkunft: invariant-kontoauszug-herkunft.test.ts. **Sammelüberweisung** (Stufe 2, `collectiveSuggestion`): Betrag gleich der
+  Summe der Solls genau einer Auswahl von mindestens zwei, alle laufenden Solls bekannt, keines passt einzeln: Teile mit
+  eigenem `tenancyId` je Teil, immer gelb, Satz mit Beschriftungen im Client (`suggestionText`). **Gemerkt** (Stufe 3,
+  `rememberedSuggestion`, `bookedHistory` aus den Links in `readBankState`, nichts gespeichert): gingen alle früheren
+  Eingänge gleicher IBAN und genau gleichen Betrags ganz als Miete an dasselbe laufende Mietverhältnis, dieses, immer
+  gelb; Kaution, Nachzahlung, beiseitegelegt, Teilbuchung oder verschiedene Ziele verhindern es; sonst `noSuggestion` (`noIban`, `unknownIban`, `ambiguous` mit `tenancyIds`) an der Ansicht des Umsatzes,
   beim Lesen gebildet, nicht gespeichert; `tenancyFor` bleibt die reine IBAN-Auflösung; erfasste Zahlung oder
   Kautionsbuchung gleichen Betrags in 7 Tagen wird verknüpft (eine Verrechnung aus der Kaution nie), eine erfasste
   Zahlung gleichen Betrags bis 15 Tage entfernt macht gelb und geht vor; eine Rate der Kaution (ein Drittel oder

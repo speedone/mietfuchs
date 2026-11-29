@@ -2,7 +2,7 @@
 // Verknüpfungen, oder Probleme. Nichts ohne Entscheidung; der Monat wird nie gesetzt.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { linkToken, parseLinkDecisions, planBankLinks, type LinkDecision } from '../src/bank/linkPlan.ts'
+import { linkToken, parseLinkDecisions, planBankLinks, type LinkDecision, type LinkPart } from '../src/bank/linkPlan.ts'
 import type { MatchContext } from '../src/bank/match.ts'
 import type { BankTransaction } from '../src/bank/model.ts'
 import type { Payment } from '../../shared/types.ts'
@@ -192,4 +192,19 @@ test('Zuordnung #693: der Monat wird als JJJJ-MM gelesen, alles andere ist nicht
   assert.deepEqual(parseLinkDecisions(body('2025-03')), { decisions: [rentFor('x', '2025-03')] })
   assert.deepEqual(parseLinkDecisions(body(undefined)), { decisions: [rent('x', 80000)] })
   for (const bad of ['2025-13', '03/2025', 'März', '', 202503, null]) assert.ok('error' in parseLinkDecisions(body(bad)), String(bad))
+})
+
+test('Zuordnung #769: eine Sammelüberweisung, ein Teil neu, einer mit der erfassten Zahlung des anderen Mietverhältnisses', () => {
+  const flat: LinkPart = { tenancyId: 't1', amountCents: 80000, target: { type: 'newPayment', kind: 'rent' } }
+  const parking: LinkPart = { tenancyId: 't2', amountCents: 5950, target: { type: 'existingPayment', paymentId: 'p2' } }
+  const both: LinkDecision = { transactionId: 'x', parts: [flat, parking] }
+  const plan = planBankLinks([both], open(tx('x', 85950)), ctx({ payments: [payment('p2', 5950, 't2')] }))
+  assert.deepEqual(plan.problems, [])
+  assert.deepEqual(plan.writes.payments.map((w) => [w.tenancyId, w.amountCents, w.transactionId]), [['t1', 80000, 'x']])
+  assert.deepEqual(plan.writes.existing, [{ transactionId: 'x', paymentId: 'p2' }])
+  assert.equal(plan.sentence, '1 Zahlung gebucht, 1 Umsatz mit erfasster Zahlung verknüpft.')
+  // Die erfasste Zahlung gehört zum anderen Mietverhältnis: Problem des Umsatzes, nichts wird gebucht.
+  const wrong = planBankLinks([{ transactionId: 'x', parts: [flat, { ...parking, tenancyId: 't1' }] }], open(tx('x', 85950)), ctx({ payments: [payment('p2', 5950, 't2')] }))
+  assert.equal(wrong.problems.length, 1)
+  assert.deepEqual(wrong.writes.payments, [])
 })

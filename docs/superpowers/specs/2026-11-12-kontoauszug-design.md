@@ -181,8 +181,9 @@ künftige Importe, frühere Tage bleiben.
 1. **Mietverhältnis**: über `counterparty_iban` gleich `tenancies.iban`, sonst `tenancy_payers`. Mehrere Treffer:
    dasjenige, das am Buchungstag läuft; laufen keines → kein Vorschlag. Laufen mehrere (#769, etwa Wohnung und Garage
    desselben Mieters): Passt der Betrag zum Monats-Soll oder zu einer erfassten, unverknüpften Zahlung (bis 15 Tage) von
-   genau einem, ist es dieses, **immer gelb** (die IBAN allein entscheidet nicht, „alle grünen übernehmen“ bucht ohne
-   Blick); sonst kein Vorschlag. Kein Treffer über die IBAN: kein Vorschlag (Name und Zweck allein reichen nicht).
+   genau einem, ist es dieses; sonst kein Vorschlag. Kein Treffer über die IBAN: kein Vorschlag (Name und Zweck allein
+   reichen nicht). Wie sicher der Betrag dabei entscheidet, regelt „Mehrere laufende Mietverhältnisse mit derselben
+   IBAN“ unten.
    Ohne Vorschlag trägt der Umsatz den Grund `noSuggestion` (`noIban`, `unknownIban`, `ambiguous` mit den
    Mietverhältnissen), beim Lesen gebildet, nie gespeichert; die Seite zeigt je Grund einen Satz.
 2. **Schon erfasst**: Gibt es am Mietverhältnis eine unverknüpfte Zahlung gleichen Betrags innerhalb von 7 Tagen um
@@ -199,8 +200,77 @@ künftige Importe, frühere Tage bleiben.
    - Ausgang an den Mieter: nach dem Mietende und mit Kautionsstand größer 0 Kautionsbuchung `refunded`, sonst
      Abrechnungszahlung mit negativem Betrag (Guthaben). Immer gelb.
    - sonst: Mietzahlung.
-4. **Ampel**: grün, wenn Mietverhältnis über IBAN eindeutig, Art Miete und Betrag gleich dem Monats-Soll des
-   Buchungsmonats aus `rentLedger`; gelb sonst mit Vorschlag; grau ohne Vorschlag.
+4. **Ampel**: grün, wenn Mietverhältnis über IBAN eindeutig (oder nach Stufe 1 unten sicher über den Betrag), Art Miete
+   und Betrag gleich dem Monats-Soll des Buchungsmonats aus `rentLedger`; gelb sonst mit Vorschlag; grau ohne Vorschlag.
+
+**Mehrere laufende Mietverhältnisse mit derselben IBAN** (#769, Nachtrag 29.11.2026; der Melder hat Wohnung und
+Stellplatz, auch in verschiedenen Objekten). Die Stufen stehen in `lookupTenancy` bzw. `suggestWithSettlement` nach der
+IBAN-Suche und dem Filter „läuft am Buchungstag“, vor allen Regeln 2 und 3 (die je Mietverhältnis in `suggestInner`
+unverändert gelten, samt Reservierung erfasster Zahlungen und offener Abrechnungen in `readBankState` und Monatseffekt).
+
+- **Stufe 1, der Betrag entscheidet**: Passt der Betrag zu genau einem (Soll des Buchungsmonats oder erfasste,
+  unverknüpfte Zahlung bis 15 Tage), wird `suggestInner` für dieses gerechnet. **Grün** bleibt der Vorschlag nur, wenn er
+  innen grün ist als Monatsmiete ohne Monat oder als erfasste Zahlung (bis 7 Tage, genau eine), und wenn der Betrag
+  sicher entscheidet: Die IBAN steht als Mieter-IBAN an den Mietverhältnissen (sonst `doubt: 'payer'`), und der Betrag
+  kann zu keinem **anderen Mietverhältnis mit dieser IBAN** gehören, laufend oder nicht (`mayBelongToOther`, sonst
+  `doubt: 'other'`). Er kann es, wenn ein anderes laufendes im Buchungsmonat kein bekanntes Soll hat, oder wenn er bei
+  einem anderen gleicht: dem Soll im Vor-, Buchungs- oder Folgemonat, dem Zwei- oder Dreifachen davon oder der Summe
+  zweier oder dreier aufeinanderfolgender dieser Monate; der Summe der Solls des Buchungsmonats einer Auswahl von
+  mindestens zwei anderen (Nachprüfung 1: Wohnung 850 € und Stellplatz 59,50 € in einer Überweisung, ein drittes mit
+  909,50 €; Suche und Grenze wie die Sammelüberweisung); der vereinbarten Geldkaution, ihrem offenen Rest oder einem
+  Drittel, solange sie nicht ganz eingegangen ist (laut Buchungen, Regel wie in `suggestInner`), aber nur bei einem, das
+  am Buchungstag läuft oder bis zum Folgemonat beginnt (Nachprüfung 2: eine nie gebuchte Kaution einer längst beendeten
+  Wohnung hinderte sonst jahrelang); einer offenen
+  Nachzahlung aus einer abgeschlossenen Abrechnung (`openSettlements`); dem Rückstand im Mietkonto (`rentAccount`).
+  Begründung: „IBAN bekannt und Betrag gleich Monatsmiete“ ist auch bei einer eindeutigen IBAN die ganze Grundlage für
+  Grün; hinzu kommt nur, dass von den Mietverhältnissen hinter dieser IBAN genau eines diesen Betrag erwarten lässt.
+  Das Soll eines nicht laufenden zählt mit (Durchsicht #769, M1): eines beginnt in zwölf Tagen mit derselben Miete,
+  eines endete eben, und die letzte Miete kommt verspätet. **Dieselbe Prüfung gilt, wenn am Buchungstag nur eines
+  läuft** und die IBAN auch an einem nicht laufenden steht; vorher war das grün (auch auf main vor #769). Zwei gleiche
+  Solls ergeben keinen Vorschlag (der Betrag passt zu zweien). Gelb heißt bei `other`: Der Vorschlag trägt `doubt`
+  (Grund innen und die anderen Mietverhältnisse), die Seite zeigt „<Grund innen>. Der Betrag könnte auch zu <Beschriftung
+  des ersten>[ oder einem weiteren] gehören. Bitte prüfen Sie.“ (Nachprüfung 3); `reason` bleibt der Satz ohne Namen
+  („… Die IBAN steht auch bei einem anderen Mietverhältnis, und der Betrag könnte zu diesem gehören, etwa als Miete eines
+  anderen Monats, Kaution, Nachzahlung oder Rückstand. Bitte prüfen Sie.“). Bei `payer` der Satz von #772. Nicht greifbar und deshalb
+  nicht geprüft: eine Nachzahlung ohne abgeschlossene Abrechnung in Mietfuchs, ein Mietkonto mit `uncertain` (eine
+  Abrechnung rechnet mehr Vorauszahlungen an, als gezahlt sind) und Forderungen außerhalb von Miete, Kaution und
+  Abrechnung. Alles, was innen gelb ist, bleibt gelb. Der grüne Grund nennt im Halbsatz, dass die IBAN bei mehreren
+  Mietverhältnissen steht und der Betrag entschied.
+- **Stufe 2, Sammelüberweisung** (`collectiveSuggestion`, nur wenn Stufe 1 keines findet, also `ambiguous`): Ein Eingang,
+  der zu keinem einzelnen passt und genau die Summe der Solls des Buchungsmonats einer Auswahl von mindestens zwei der
+  laufenden Mietverhältnisse ist (alle mit ihren Solls oder zwei aus drei), und zwar genau einer Auswahl, wird aufgeteilt
+  vorgeschlagen: je Mietverhältnis ein Teil in Höhe seines Solls, Art Miete, **immer gelb**. Kennt das Mietkonto ein Soll
+  nicht, könnte es Teil der Summe sein: kein Vorschlag; ebenso bei zwei passenden Auswahlen, bei einem Ausgang und ab
+  neun laufenden Mietverhältnissen (`COLLECTIVE_MAX_TENANCIES`). Ist für einen Teil eine Zahlung gleichen Betrags schon
+  erfasst, bis 7 Tage entfernt und eindeutig die nächste, verknüpft der Teil sie (`readBankState` reserviert sie); liegt
+  eine nur bis 15 Tage entfernt, entscheidet der Vermieter (kein Vorschlag). Kein Monat laut Verwendungszweck, keine
+  Kaution, keine Nachzahlung. `BankSuggestion.parts[].tenancyId` trägt das Mietverhältnis je Teil (ohne Angabe gilt
+  `tenancyId`, wie bei #308); `tenancyId` oben ist das des ersten Teils. Der Grund des Servers nennt keine Namen, die
+  Seite setzt die Beschriftungen ein („Betrag wie die Monatsmieten von … und … zusammen. Bitte prüfen Sie.“). Gebucht
+  wird über `planBankLinks` wie jede Aufteilung (je Teil eigenes Mietverhältnis, schon seit Teil 2). Für den Monatseffekt
+  (#693) zählt ein offener Umsatz bei jedem Mietverhältnis, das sein Vorschlag nennt, auch je Teil, und ohne Vorschlag bei
+  mehrdeutiger IBAN bei jedem, bei dem sie steht; er ist kein reiner Mieteingang, der Monat eines späteren also wirksam.
+- **Stufe 3, gemerkt aus dem Gebuchten** (`rememberedSuggestion`, nur wenn Stufe 1 und 2 nicht entscheiden; nur bei
+  mindestens zwei laufenden): Frühere Umsätze mit derselben IBAN und genau demselben Betrag, bis zum selben Tag und ohne
+  den Umsatz selbst, die gebucht oder beiseitegelegt sind (`MatchContext.bookedHistory`, gebildet in `readBankState` aus
+  den Verknüpfungen Umsatz zu Zahlung bzw. Kautionsbuchung; **kein Speicherfeld, keine Migration**). Gingen alle,
+  mindestens einer, ganz als Zahlung der Art Miete an dasselbe der heute laufenden Mietverhältnisse, ist es dieses, Art
+  Miete, **immer gelb**: „Die IBAN steht bei mehreren Mietverhältnissen; einen Eingang über diesen Betrag haben Sie
+  zuletzt am TT.MM.JJJJ so zugeordnet. Bitte prüfen Sie.“ Entschieden: **nur genau derselbe Betrag** (ein ähnlicher kann
+  eine andere Forderung sein) und **nur Miete** als Vorbild; eine Nachzahlung, ein Guthaben oder eine Kaution ist ein
+  Einmalbetrag und kein Muster, und eine solche Buchung desselben Betrags spricht gegen die Wiederholung (kein
+  Vorschlag), ebenso ein beiseitegelegter, ein nur zum Teil oder auf mehrere Mietverhältnisse gebuchter früherer
+  Eingang, verschiedene Mietverhältnisse und ein früheres Mietverhältnis, das nicht mehr läuft. Ein noch offener
+  früherer Eingang sagt nichts. Löst oder löscht der Vermieter die frühere Buchung, verschwindet der Vorschlag beim
+  nächsten Lesen von selbst. Nur Eingänge.
+
+**Grenzen der Stufen**: Gerechnet wird mit dem Bestand beim Lesen; ob „alle grünen übernehmen“ einen Vorschlag mitnimmt,
+entscheidet allein die Ampel (Stufe 1 grün ja, Stufe 2 und 3 nie). Die Vorschau vor dem Buchen nennt wie bisher Zahl und
+Summe der Umsätze. Die Invarianten in invariant-kontoauszug.test.ts halten fest: grün bei mehreren laufenden nur unter
+den Bedingungen von Stufe 1 (dazu prüft invariant-kontoauszug-herkunft.test.ts gegen eine **wahre Herkunft** je
+Eingang, nicht gegen die Bedingungen des Codes: Grün ist nie beim falschen Mietverhältnis oder mit falscher Art; die
+einzigen Gleichheiten, die bleiben, sind einzeln benannt und gezählt: ein Einmalbetrag gleich der eigenen Monatsmiete); eine Aufteilung nur bei genau einer passenden Auswahl, Teile in Höhe der Solls; gemerkt nur,
+wenn alle früheren gleichen Eingänge als Miete an dasselbe laufende Mietverhältnis gingen; Stufe 2 und 3 nie grün.
 
 **Buchen** (`applyBankLinks` in `server/src/db/bank.ts`, eine Transaktion, ein Eintrag im Verlauf „n Umsätze aus dem
 Kontoauszug gebucht“): je Entscheidung eine Zahlung über den Weg von `insertPayments` (Datum = Buchungstag, Notiz =

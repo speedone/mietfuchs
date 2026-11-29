@@ -3904,14 +3904,20 @@ export type BankLinkTarget =
   | { type: 'deposit'; kind: 'received' | 'refunded' }
   | { type: 'existingDeposit'; depositEntryId: string }
 
-// `parts` (#308): Der Vorschlag teilt den Umsatz auf, etwa Miete und Nachzahlung in einer Überweisung; die Teile gehören
-// alle zu `tenancyId` und ergeben den offenen Betrag. `target` ist dann die Art des Teils, um den es geht.
+// `parts` (#308): Der Vorschlag teilt den Umsatz auf, etwa Miete und Nachzahlung in einer Überweisung; die Teile ergeben
+// den offenen Betrag. `target` ist dann die Art des Teils, um den es geht. Ein Teil gehört zu `tenancyId`, außer er nennt
+// ein eigenes (#769: die Monatsmieten mehrerer Mietverhältnisse mit derselben IBAN in einer Überweisung; `tenancyId` ist
+// dann das des ersten Teils).
 export type BankSuggestion = {
   tenancyId: string
   target: BankLinkTarget
   light: 'green' | 'yellow'
   reason: string
-  parts?: { amountCents: number; target: BankLinkTarget }[]
+  parts?: { amountCents: number; target: BankLinkTarget; tenancyId?: string }[]
+  // #769 (Nachprüfung 3): gelb, weil der Betrag auch zu anderen Mietverhältnissen mit dieser IBAN gehören kann. `reason` ist
+  // der Grund ohne diesen Zweifel, `tenancyIds` die anderen in der Reihenfolge der Mietverhältnisse; die Seite nennt das
+  // erste mit seiner Beschriftung. `reason` oben bleibt der vollständige Satz ohne Namen.
+  doubt?: { reason: string; tenancyIds: string[] }
 }
 
 // Warum ein offener Umsatz keinen Vorschlag trägt (#769): der Umsatz nennt keine IBAN, die IBAN steht bei keinem

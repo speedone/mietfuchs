@@ -120,18 +120,26 @@ test('Invariante: die Verknüpfungen übersteigen nie den Umsatz', async () => {
   }
 })
 
-// Invariante (#769): Dieselbe IBAN an mehreren laufenden Mietverhältnissen. Ein Vorschlag entsteht nur, wenn der Betrag zum Soll
-// oder zu einer erfassten, unverknüpften Zahlung von genau einem passt, gehört dann zu diesem, und ist nie grün (auch nicht
-// als „schon erfasst“). Zufällige Soll-Beträge, erfasste Zahlungen und Kautionsbuchungen mit festem Startwert, geprüft über
-// `suggestWithSettlement`.
-test('Invariante: dieselbe IBAN an mehreren Mietverhältnissen gibt nur bei genau einem passenden Mietverhältnis einen gelben Vorschlag', () => {
+// Invariante (#769): Dieselbe IBAN an mehreren laufenden Mietverhältnissen. Ein Vorschlag zu genau einem Mietverhältnis
+// entsteht nur, wenn der Betrag zum Soll oder zu einer erfassten, unverknüpften Zahlung von genau einem passt, und gehört dann
+// zu diesem. Grün ist er nur (Stufe 1), wenn er als Monatsmiete genau das Soll des Buchungsmonats trifft oder eine erfasste
+// Zahlung dieses Mietverhältnisses bis 7 Tage entfernt verknüpft, und jedes andere laufende Mietverhältnis ein bekanntes Soll
+// hat, das im Buchungs-, Vor- und Folgemonat nicht dem Betrag gleicht. Zufällige Soll-Beträge (auch je Monat verschieden,
+// gleich oder unbekannt), erfasste Zahlungen und Kautionsbuchungen mit festem Startwert, geprüft über `suggestWithSettlement`.
+test('Invariante: dieselbe IBAN an mehreren Mietverhältnissen gibt nur bei genau einem passenden Mietverhältnis einen Vorschlag, grün nur, wenn der Betrag sicher entscheidet', () => {
   const rnd = random(769)
   const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
   const day = (n: number): string => `2025-03-${String(n).padStart(2, '0')}`
-  for (let round = 0; round < 400; round++) {
+  const MONTHS = ['2025-02', '2025-03', '2025-04']
+  let greens = 0
+  for (let round = 0; round < 600; round++) {
     const count = int(2, 4)
     const ids = Array.from({ length: count }, (_, i) => `t${i}`)
-    const sollOf = new Map(ids.map((id) => [id, int(1, 4) * 10000]))
+    // Je Mietverhältnis und Monat ein Soll; manchmal unbekannt, manchmal anders im Vor- oder Folgemonat.
+    const sollOf = new Map(ids.flatMap((id) => {
+      const base = int(1, 4) * 10000
+      return MONTHS.map((m): [string, number | null] => [`${id}:${m}`, rnd() < 0.1 ? null : rnd() < 0.15 ? int(1, 4) * 10000 : base])
+    }))
     const amount = int(1, 4) * 10000
     const payments: Payment[] = Array.from({ length: int(0, 4) }, (_, i) => ({ id: `p${i}`, tenancyId: ids[int(0, count - 1)] ?? 't0', date: day(int(1, 28)), amountCents: int(1, 4) * 10000, kind: 'rent' }))
     const linked = new Set(payments.filter(() => rnd() < 0.3).map((p) => p.id))
@@ -139,6 +147,60 @@ test('Invariante: dieselbe IBAN an mehreren Mietverhältnissen gibt nur bei gena
     const ctx: MatchContext = {
       tenancies: ids.map((id) => ({ id, iban: 'DE02120300000000202051', start: '2025-01-01', end: null })),
       payers: [], payments, linkedPaymentIds: linked, depositEntries: deposits, linkedDepositEntryIds: new Set(),
+      monthlySollCents: (id, m) => sollOf.get(`${id}:${m}`) ?? null,
+    }
+    const tx: BankTransaction = {
+      id: 'x', accountId: 'a', importId: 'i', bookingDate: day(15), valueDate: null, amountCents: amount, counterpartyName: null,
+      counterpartyIban: 'DE02120300000000202051', ultimatePartyName: null, purpose: 'Miete', bankReference: null, endToEndId: null,
+      reversal: false, fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null,
+    }
+    const soll = (id: string, m = '2025-03') => sollOf.get(`${id}:${m}`) ?? null
+    const fitting = ids.filter((id) => soll(id) === amount
+      || payments.some((p) => p.tenancyId === id && p.amountCents === amount && !linked.has(p.id) && Math.abs(Number(p.date.slice(8)) - 15) <= 15))
+    const { suggestion, noSuggestion } = suggestWithSettlement(tx, ctx)
+    if (fitting.length === 1) {
+      const only = fitting[0] ?? assert.fail('kein Mietverhältnis')
+      assert.equal(suggestion?.tenancyId, only, `Runde ${round}`)
+      if (suggestion?.light === 'green') {
+        greens++
+        const others = ids.filter((id) => id !== only)
+        assert.ok(others.every((id) => soll(id) !== null && MONTHS.every((m) => soll(id, m) !== amount)), `Runde ${round}: grün, obwohl ein anderes Soll unbekannt ist oder passt`)
+        const t = suggestion.target
+        const exact = t.type === 'newPayment' && t.kind === 'rent' && t.designatedMonth === undefined && soll(only) === amount
+        const known = t.type === 'existingPayment' && payments.some((p) => p.id === t.paymentId && p.tenancyId === only && !linked.has(p.id) && Math.abs(Number(p.date.slice(8)) - 15) <= 7)
+        assert.ok(exact || known, `Runde ${round}: grün nur als Monatsmiete oder erfasste Zahlung`)
+      }
+    } else if (suggestion !== null) {
+      // Ohne eindeutigen Betrag ist ein Vorschlag (Stufen 2 und 3) nie grün.
+      assert.notEqual(suggestion.light, 'green', `Runde ${round}: ${fitting.length} passen, also nie grün`)
+    } else {
+      assert.equal(noSuggestion?.reason, 'ambiguous', `Runde ${round}`)
+    }
+  }
+  assert.ok(greens > 20, `zu wenig grüne Fälle im Zufallsbestand (${greens})`)
+})
+
+// Invariante (#769, Stufe 2): Eine Aufteilung auf mehrere Mietverhältnisse mit derselben IBAN entsteht nur, wenn der Betrag
+// genau die Summe der Solls genau einer Auswahl von mindestens zwei ist, jedes laufende Soll bekannt ist und kein einzelnes
+// passt; jeder Teil trägt das Soll seines Mietverhältnisses, verknüpft höchstens eine erfasste Zahlung dieses Mietverhältnisses
+// gleichen Betrags bis 7 Tage entfernt, und der Vorschlag ist gelb. Ohne erfasste Zahlungen in der Nähe fehlt er nie.
+test('Invariante: Sammelüberweisung nur bei genau einer passenden Auswahl, Teile in Höhe der Solls, nie grün', () => {
+  const rnd = random(7692)
+  const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+  const day = (n: number): string => `2025-03-${String(n).padStart(2, '0')}`
+  let collectives = 0
+  for (let round = 0; round < 600; round++) {
+    const count = int(2, 4)
+    const ids = Array.from({ length: count }, (_, i) => `t${i}`)
+    const sollOf = new Map<string, number | null>(ids.map((id) => [id, rnd() < 0.08 ? null : int(1, 6) * 5000]))
+    const subsetOf = (mask: number) => ids.filter((_, i) => (mask & (1 << i)) !== 0)
+    const sumOf = (sel: readonly string[]) => sel.reduce((a, id) => a + (sollOf.get(id) ?? 0), 0)
+    // Meist die Summe einer zufälligen Auswahl, sonst ein beliebiger Betrag.
+    const amount = rnd() < 0.7 ? sumOf(subsetOf(int(1, (1 << count) - 1))) || 5000 : int(1, 20) * 5000
+    const payments: Payment[] = Array.from({ length: int(0, 2) }, (_, i) => ({ id: `p${i}`, tenancyId: ids[int(0, count - 1)] ?? 't0', date: day(int(1, 28)), amountCents: int(1, 6) * 5000, kind: 'rent' }))
+    const ctx: MatchContext = {
+      tenancies: ids.map((id) => ({ id, iban: 'DE02120300000000202051', start: '2025-01-01', end: null })),
+      payers: [], payments, linkedPaymentIds: new Set(), depositEntries: [], linkedDepositEntryIds: new Set(),
       monthlySollCents: (id) => sollOf.get(id) ?? null,
     }
     const tx: BankTransaction = {
@@ -146,15 +208,74 @@ test('Invariante: dieselbe IBAN an mehreren Mietverhältnissen gibt nur bei gena
       counterpartyIban: 'DE02120300000000202051', ultimatePartyName: null, purpose: 'Miete', bankReference: null, endToEndId: null,
       reversal: false, fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null,
     }
-    const fitting = ids.filter((id) => sollOf.get(id) === amount
-      || payments.some((p) => p.tenancyId === id && p.amountCents === amount && !linked.has(p.id) && Math.abs(Number(p.date.slice(8)) - 15) <= 15))
-    const { suggestion, noSuggestion } = suggestWithSettlement(tx, ctx)
-    if (fitting.length === 1) {
-      assert.equal(suggestion?.tenancyId, fitting[0], `Runde ${round}`)
-      assert.equal(suggestion?.light, 'yellow', `Runde ${round}: nie grün`)
-    } else {
-      assert.equal(suggestion, null, `Runde ${round}: ${fitting.length} passen, also kein Vorschlag`)
-      assert.equal(noSuggestion?.reason, 'ambiguous', `Runde ${round}`)
+    const allKnown = ids.every((id) => sollOf.get(id) !== null)
+    const single = ids.some((id) => sollOf.get(id) === amount || payments.some((p) => p.tenancyId === id && p.amountCents === amount && Math.abs(Number(p.date.slice(8)) - 15) <= 15))
+    const matching = Array.from({ length: (1 << count) - 1 }, (_, k) => subsetOf(k + 1)).filter((sel) => sel.length >= 2 && sumOf(sel) === amount)
+    const { suggestion } = suggestWithSettlement(tx, ctx)
+    const parts = suggestion?.parts
+    if (parts !== undefined) {
+      collectives++
+      const only = matching[0] ?? assert.fail(`Runde ${round}: Aufteilung ohne passende Auswahl`)
+      assert.ok(allKnown && !single && matching.length === 1, `Runde ${round}: Aufteilung nur bei genau einer Auswahl`)
+      assert.equal(suggestion?.light, 'yellow', `Runde ${round}`)
+      assert.deepEqual(parts.map((p) => [p.tenancyId, p.amountCents]), only.map((id) => [id, sollOf.get(id)]), `Runde ${round}`)
+      for (const p of parts) {
+        const t = p.target
+        if (t.type === 'existingPayment') assert.ok(payments.some((x) => x.id === t.paymentId && x.tenancyId === p.tenancyId && x.amountCents === p.amountCents && Math.abs(Number(x.date.slice(8)) - 15) <= 7), `Runde ${round}: falsche erfasste Zahlung`)
+        else assert.deepEqual(t, { type: 'newPayment', kind: 'rent' }, `Runde ${round}`)
+      }
+    } else if (allKnown && !single && matching.length === 1) {
+      const nearby = (matching[0] ?? []).some((id) => payments.some((p) => p.tenancyId === id && p.amountCents === sollOf.get(id) && Math.abs(Number(p.date.slice(8)) - 15) <= 15))
+      assert.ok(nearby, `Runde ${round}: genau eine Auswahl passt, aber keine Aufteilung`)
     }
   }
+  assert.ok(collectives > 30, `zu wenig Aufteilungen im Zufallsbestand (${collectives})`)
+})
+
+// Invariante (#769, Stufe 3): Ein gemerktes Mietverhältnis schlägt Mietfuchs nur vor, wenn jeder frühere Umsatz derselben
+// IBAN und desselben Betrags, der gebucht oder beiseitegelegt ist (mindestens einer), ganz als Miete an genau dieses
+// laufende Mietverhältnis ging; der Vorschlag ist dann gelb, Art Miete. Trifft das zu und entscheidet kein Betrag, fehlt er
+// nie. Zufällige frühere Buchungen (andere Beträge, andere IBAN, Kaution oder Nachzahlung, Teilbuchung, beiseitegelegt,
+// beendetes Mietverhältnis) mit festem Startwert.
+test('Invariante: gemerkt nur, wenn alle früheren gleichen Eingänge als Miete an dasselbe laufende Mietverhältnis gingen, nie grün', () => {
+  const rnd = random(7693)
+  const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+  const IBAN = 'DE02120300000000202051'
+  const OTHER = 'DE44500105175407324931'
+  let remembered = 0
+  for (let round = 0; round < 600; round++) {
+    const ids = ['t0', 't1', 't2', 'alt']
+    // Die Solls sind groß, der Betrag klein: Stufe 1 und 2 entscheiden nie.
+    const ctxBase = {
+      tenancies: ids.map((id) => ({ id, iban: IBAN, start: '2025-01-01', end: id === 'alt' ? '2025-02-28' : null })),
+      payers: [], payments: [], linkedPaymentIds: new Set<string>(), depositEntries: [], linkedDepositEntryIds: new Set<string>(),
+      monthlySollCents: (id: string) => (id === 't0' ? 80000 : id === 't1' ? 90000 : 100000),
+    }
+    const amount = int(1, 2) * 950
+    const history: NonNullable<MatchContext['bookedHistory']> = Array.from({ length: int(0, 4) }, (_, i) => {
+      const cents = rnd() < 0.8 ? amount : 1900
+      const to = rnd() < 0.7 ? 't1' : (ids[int(0, 3)] ?? 't0')
+      const kind = rnd()
+      const links = kind < 0.15 ? [] : kind < 0.25 ? [{ tenancyId: to, rent: false, cents }] : kind < 0.32 ? [{ tenancyId: to, rent: true, cents: cents - 100 }] : [{ tenancyId: to, rent: true, cents }]
+      return { id: `h${i}`, bookingDate: `2025-0${int(1, 5)}-01`, counterpartyIban: rnd() < 0.9 ? IBAN : OTHER, amountCents: cents, setAside: links.length === 0 && rnd() < 0.5, links }
+    })
+    const tx: BankTransaction = {
+      id: 'x', accountId: 'a', importId: 'i', bookingDate: '2025-04-01', valueDate: null, amountCents: amount, counterpartyName: null,
+      counterpartyIban: IBAN, ultimatePartyName: null, purpose: 'Strom', bankReference: null, endToEndId: null,
+      reversal: false, fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null,
+    }
+    const relevant = history.filter((b) => b.amountCents === amount && b.counterpartyIban === IBAN && b.bookingDate <= tx.bookingDate && (b.setAside || b.links.length > 0))
+    const targets = new Set(relevant.flatMap((b) => b.links.map((l) => l.tenancyId)))
+    const clean = relevant.length > 0 && relevant.every((b) => !b.setAside && b.links.every((l) => l.rent) && b.links.reduce((a, l) => a + l.cents, 0) === b.amountCents)
+    const [target] = targets
+    const expected = clean && targets.size === 1 && target !== 'alt' ? target : null
+    const { suggestion } = suggestWithSettlement(tx, { ...ctxBase, bookedHistory: history })
+    assert.equal(suggestion?.tenancyId ?? null, expected ?? null, `Runde ${round}`)
+    if (suggestion) {
+      remembered++
+      assert.equal(suggestion.light, 'yellow', `Runde ${round}`)
+      assert.deepEqual(suggestion.target, { type: 'newPayment', kind: 'rent' }, `Runde ${round}`)
+    }
+  }
+  assert.ok(remembered > 30, `zu wenig gemerkte Fälle im Zufallsbestand (${remembered})`)
 })

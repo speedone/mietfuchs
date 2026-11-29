@@ -73,7 +73,9 @@ export function noSuggestionText(tx: Pick<BankTransactionView, 'noSuggestion' | 
     // Ab drei Mietverhältnissen nennt die Auswahl der Zeile sie; der Satz zählt nur.
     const labels = ambiguousTenancies(tx, tenancies).map((t) => t.label)
     const who = why.tenancyIds.length >= 3 || labels.length === 0 ? ` bei ${why.tenancyIds.length} Mietverhältnissen` : ` bei mehreren Mietverhältnissen: ${labels.join('; ')}`
-    return `Diese IBAN steht${who}. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie.`
+    // Stufe 3 (#769): Ein als Miete gebuchter Eingang ist das Vorbild für den nächsten gleichen Betrag; nur bei Eingängen.
+    const remember = tx.amountCents > 0 ? ' Wenn Sie ihn als Miete buchen, schlägt Mietfuchs einen späteren Eingang über genau denselben Betrag beim selben Mietverhältnis vor.' : ''
+    return `Diese IBAN steht${who}. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie.${remember}`
   }
   // Ein Ausgang ohne Bezug ist meist ein Einkauf: Hier die IBAN beim Mietverhältnis einzutragen hieße, künftig jede Abbuchung
   // dorthin als Auszahlung an den Mieter vorzuschlagen.
@@ -82,6 +84,26 @@ export function noSuggestionText(tx: Pick<BankTransactionView, 'noSuggestion' | 
   // Ohne jedes Mietverhältnis ist die Auswahl der Zeile leer: dann zuerst anlegen (#769).
   if (tenancies.length === 0) return 'Diese IBAN steht bei keinem Mietverhältnis. Legen Sie in den Stammdaten das Mietverhältnis an und tragen Sie die IBAN dort unter „Weitere Angaben“ bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie.'
   return 'Diese IBAN steht bei keinem Mietverhältnis. Wählen Sie das Mietverhältnis aus; die IBAN tragen Sie in den Stammdaten beim Mietverhältnis unter „Weitere Angaben“ bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie künftig.'
+}
+
+// Der Grund eines Vorschlags für die Spalte Ampel. Teilt er den Umsatz auf mehrere Mietverhältnisse auf (#769, die Mieten
+// mehrerer Mietverhältnisse mit derselben IBAN in einer Überweisung), nennt der Satz sie mit ihren Beschriftungen; der
+// Server kennt die Beschriftungen nicht. Sonst gilt sein Satz.
+export function suggestionText(tx: Pick<BankTransactionView, 'suggestion'>, tenancies: readonly { id: string; label: string }[]): string {
+  const s = tx.suggestion
+  if (s === null) return ''
+  // Nachprüfung 3: Gelb, weil der Betrag auch zu einem anderen Mietverhältnis mit dieser IBAN gehören kann: das erste mit
+  // Beschriftung, bei mehreren „oder einem weiteren“. Kurz, die Spalte ist am Handy schmal.
+  if (s.doubt) {
+    const first = tenancies.find((t) => t.id === s.doubt?.tenancyIds[0])
+    if (first === undefined) return s.reason
+    return `${s.doubt.reason}. Der Betrag könnte auch zu ${first.label}${s.doubt.tenancyIds.length > 1 ? ' oder einem weiteren' : ''} gehören. Bitte prüfen Sie.`
+  }
+  const ids = [...new Set((s.parts ?? []).map((p) => p.tenancyId ?? s.tenancyId))]
+  const named = ids.flatMap((id) => tenancies.filter((t) => t.id === id).slice(0, 1).map((t) => t.label))
+  if (ids.length < 2 || named.length !== ids.length) return s.reason
+  const list = `${named.slice(0, -1).join('; ')} und ${named[named.length - 1]}`
+  return `Betrag wie die Monatsmieten von ${list} zusammen. Bitte prüfen Sie.`
 }
 
 // Die Mietverhältnisse, bei denen die IBAN eines mehrdeutigen Umsatzes steht (#769); sonst keine.
@@ -96,7 +118,8 @@ export function initialRow(tx: BankTransactionView): BankRow {
   // Ein Vorschlag mit Teilen (#308, Miete und Nachzahlung) wird zur Aufteilung. Die Kennungen weiterer Teile tragen ein
   // „v“, damit sie nie mit denen von „+ weiterer Teil“ zusammenfallen (Zähler in BankOpenTable.tsx).
   if (s?.parts && s.parts.length > 0) {
-    const parts = s.parts.map((p, i): RowPart => ({ key: i === 0 ? key : `${tx.id}:v${i}`, tenancyId: s.tenancyId, ...rowTargetOf(p.target), amountCents: p.amountCents }))
+    // #769: Bei einer Sammelüberweisung nennt jeder Teil sein Mietverhältnis; ohne Angabe gilt das des Vorschlags.
+    const parts = s.parts.map((p, i): RowPart => ({ key: i === 0 ? key : `${tx.id}:v${i}`, tenancyId: p.tenancyId ?? s.tenancyId, ...rowTargetOf(p.target), amountCents: p.amountCents }))
     return { tx, parts, selected: false, setAside: null }
   }
   const part: RowPart = s ? { key, tenancyId: s.tenancyId, ...rowTargetOf(s.target), amountCents: tx.openCents } : { key, tenancyId: null, target: null, amountCents: tx.openCents }
