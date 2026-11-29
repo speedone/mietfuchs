@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, Notice, PeriodKey, Settings, Settlement, Tenancy, Unit, UpcomingDeadlines, UpdateStatus, UploadEntry } from '../types'
+import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, Notice, PeriodKey, Settings, Settlement, SettlementClaims, Tenancy, Unit, UpcomingDeadlines, UpdateStatus, UploadEntry } from '../types'
 import type { NavTarget } from '../nav'
+import { cockpitClaimText } from '../settlementClaimsView'
 import { cockpitHeatingRows } from '../heatingSettlementView'
 import { heatingRowTarget, itemsOfSettlement } from '../costPeriods'
 import { localToday } from '../periodForm'
@@ -147,6 +148,18 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
     api<{ count: number }>('/api/bank/open-count').then((r) => setBankOpen(typeof r?.count === 'number' ? r.count : 0)).catch(() => setBankOpen(0))
   }, [])
   const bankLine = bankOpenText(bankOpen)
+  // #763: nach dem Abschluss je Mieter, ob die Nachzahlung beglichen bzw. das Guthaben erstattet ist (die eine Stelle des
+  // Servers); vorher und bei einem Fehler nichts.
+  const [claims, setClaims] = useState<SettlementClaims | null>(null)
+  const closedAt = settlement?.closed ? `${settlement.closed.closedAt}` : null
+  useEffect(() => {
+    let current = true
+    if (closedAt === null) { setClaims(null); return }
+    api<SettlementClaims>(withProperty('/api/settlement-claims', propertyId))
+      .then((c) => { if (current) setClaims(c && Array.isArray(c.claims) ? c : null) })
+      .catch(() => { if (current) setClaims(null) })
+    return () => { current = false }
+  }, [propertyId, closedAt, key])
   useEffect(() => {
     api<UploadEntry[]>('/api/uploads').then((list) => { setUploadFiles(new Set(list.map((u) => u.file))); setBookedFiles(filesByItem(list)) }, () => setUploadFiles(null))
   }, [param, propertyId])
@@ -590,6 +603,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
                           <div className="muted">{isCredit ? 'Guthaben' : 'Nachzahlung'}</div>
                         </>
                       )}
+                      {settlement.closed && cockpitClaimText(claims, key, st.tenancyId) && <div className="muted">{cockpitClaimText(claims, key, st.tenancyId)}</div>}
                     </button>
                   )
                 })}

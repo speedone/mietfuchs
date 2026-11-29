@@ -155,7 +155,13 @@ test('Übersicht je Mieter, ein Objekt: Zahlen der Seite Abrechnung, Guthaben un
     await s.api(`/api/costItems/${item.id}`, { method: 'PUT', body: JSON.stringify({ amountCents: 300000 }) })
     const frozen = await overviewOf(s, 'scope=property&period=2025')
     assert.deepEqual(frozen.parts[0]?.state.kind === 'sent' ? frozen.parts[0].state.sentAt : null, '2026-03-01')
-    const withoutState = (rows: readonly OverviewRow[] | undefined) => rows?.map((r) => (r.settled ? { ...r, state: null } : r))
+    // #763: Der Abschluss nennt dazu, was offen ist (ohne Zahlung das ganze Ergebnis); sonst dieselben Zeilen.
+    assert.deepEqual(frozen.parts[0]?.rows.flatMap((r) => (r.settled ? [r.openBalanceCents === r.balanceCents] : [])), [true, true])
+    const withoutState = (rows: readonly OverviewRow[] | undefined) => rows?.map((r) => {
+      if (!r.settled) return r
+      const { openBalanceCents: _open, ...rest } = r
+      return { ...rest, state: null }
+    })
     assert.deepEqual(withoutState(frozen.parts[0]?.rows), withoutState(part.rows), 'die Zeilen des Abschlusses sind die des Entwurfs')
     assert.equal(frozen.parts[0]?.rows.find((r) => r.settled && r.tenancyId === nachzahler.id)?.settled && (frozen.parts[0]?.rows.find((r) => r.settled && r.tenancyId === nachzahler.id) as { newMonthlyCents: number }).newMonthlyCents, 6500)
     // Fehler: kein Umfang, kein Jahr, kein Zeitraum

@@ -55,6 +55,12 @@ export function changeText(cents: number | null): string {
   return cents > 0 ? `Erhöhung um ${fmtEuro(cents)}` : `Senkung um ${fmtEuro(-cents)}`
 }
 
+// Was von einem abgeschlossenen Ergebnis heute offen ist (#763), mit dem Vorzeichen der Abrechnung.
+export function openNote(balanceCents: number, openBalanceCents: number): string {
+  if (openBalanceCents === 0) return balanceCents > 0 ? 'Guthaben erstattet' : 'Nachzahlung beglichen'
+  return openBalanceCents < 0 ? `davon offen: ${fmtEuro(-openBalanceCents)}` : `davon noch zu erstatten: ${fmtEuro(openBalanceCents)}`
+}
+
 const SCOPE_NOTE = { all: null, withoutHeating: 'ohne Heizung', heating: 'nur Heizung' } as const
 
 function settledView(r: OverviewSettledRow, key: string): RowView {
@@ -65,6 +71,8 @@ function settledView(r: OverviewSettledRow, key: string): RowView {
   else if (r.adjustment === 'none') notes.push(r.ended ? 'Mieter ausgezogen, der Brief kündigt keine Anpassung an' : 'Brief kündigt keine Anpassung an')
   if (r.caveat === 'errors') notes.push('Die Heizkostenabrechnung hat noch Fehler, das Ergebnis ist vorläufig')
   if (r.beforeMissing) notes.push('bisherige Vorauszahlung in diesem älteren Abschluss nicht gespeichert')
+  // #763: Stand des Postens aus der einen Stelle des Servers, nur abgeschlossen
+  if (r.openBalanceCents !== undefined) notes.push(openNote(r.balanceCents, r.openBalanceCents))
   // Bei zwei Staffeln beide Teile: der Teil der Heizung vorher und neu
   if (r.heatingNewCents !== null && r.heatingLabel !== null) {
     notes.push(`davon ${r.heatingLabel} ${r.heatingBeforeCents === null ? '' : `${fmtEuro(r.heatingBeforeCents)} bisher, `}${fmtEuro(r.heatingNewCents)} neu`)

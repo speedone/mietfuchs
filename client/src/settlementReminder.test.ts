@@ -1,0 +1,58 @@
+import { expect, test } from 'vitest'
+import { defaultPayBy, payByProblem, remindable, reminderView } from './settlementReminder'
+import type { PeriodKey, SettlementClaim } from './types'
+
+const plain = (s: string) => s.replace(/ | /g, ' ')
+const claim = (over: Partial<SettlementClaim> = {}): SettlementClaim => ({
+  key: 'k', tenancyId: 't1', tenantName: 'Jonas Hartmann', unitName: 'EG rechts', tenancyEnd: '2025-06-30',
+  label: 'Abrechnung 2025', source: { kind: 'property', propertyId: 'h', period: '2025-01' as PeriodKey }, periodTo: '2025-12-31',
+  sentAt: '2026-02-20', closedOn: '2026-02-18', dueCents: 30000, openCents: 20000,
+  payments: [{ paymentId: 'p', date: '2026-03-10', cents: 10000 }], ...over,
+})
+const view = (over: Partial<SettlementClaim> = {}, landlordName = 'Klaus Wegener') => reminderView({
+  claim: claim(over),
+  tenancy: { tenantName: 'Jonas Hartmann', correspondenceAddress: 'Neue Straße 1\n12345 Musterstadt' },
+  property: { name: 'Lindenweg 12', address: 'Lindenweg 12, 12345 Musterstadt' },
+  landlord: { landlordName, landlordAddress: '', landlordContact: '', iban: 'DE02120300000000202051' },
+  today: '2026-05-15',
+  payBy: '2026-05-29',
+})
+
+test('#763: Wortlaut der Zahlungserinnerung, nur Tatsachen und eine Bitte', () => {
+  const v = view()
+  expect(plain(v.subject)).toBe('Zahlungserinnerung: Nachzahlung aus der Abrechnung 2025\nEG rechts, Lindenweg 12, 12345 Musterstadt')
+  expect(v.salutation).toBe('Guten Tag Jonas Hartmann,')
+  expect(v.paragraphs.map(plain)).toEqual([
+    'aus der Abrechnung 2025 für die Wohnung EG rechts, Lindenweg 12, 12345 Musterstadt, versandt am 20.02.2026, ergab sich für Sie eine Nachzahlung von 300,00 €. Bis zum 15.05.2026 sind dazu 100,00 € verbucht. Offen sind damit noch 200,00 €.',
+    'Bitte überweisen Sie den offenen Betrag bis zum 29.05.2026 auf das Konto mit der IBAN DE02 1203 0000 0000 2020 51 (Klaus Wegener). Geben Sie als Verwendungszweck bitte „Abrechnung 2025, EG rechts“ an.',
+    'Haben Sie den Betrag in den letzten Tagen schon überwiesen, ist dieses Schreiben damit erledigt. Bei Fragen zur Abrechnung melden Sie sich bitte.',
+  ])
+  expect(v.rows).toEqual([{ label: 'Nachzahlung aus der Abrechnung 2025', cents: 30000 }, { label: 'Zahlung vom 10.03.2026', cents: -10000 }])
+  expect(v.head.recipient).toEqual(['Jonas Hartmann', 'Neue Straße 1', '12345 Musterstadt'])
+  // Keine Rechtsfolge im Brief (Entscheidung #763): kein Verzug, keine Zinsen, keine Kosten, keine Kündigung, keine Norm.
+  const all = [v.subject, ...v.paragraphs].join(' ')
+  for (const word of [/verzug/i, /zins/i, /mahn/i, /gebühr/i, /kosten/i, /kündig/i, /§/, /gericht/i, /fällig/i]) expect(all).not.toMatch(word)
+})
+
+test('#763: ohne Zahlung, ohne Versanddatum, ohne IBAN', () => {
+  const v = reminderView({
+    claim: claim({ payments: [], openCents: 30000, sentAt: null }),
+    tenancy: { tenantName: 'Jonas Hartmann', letterSalutation: 'Sehr geehrter Herr Hartmann' },
+    property: null,
+    landlord: { landlordName: '', landlordAddress: '', landlordContact: '', iban: '' },
+    today: '2026-05-15', payBy: '2026-05-29',
+  })
+  expect(v.paragraphs.map(plain)[0]).toBe('aus der Abrechnung 2025 für die Wohnung EG rechts ergab sich für Sie eine Nachzahlung von 300,00 €. Bis zum 15.05.2026 ist dazu keine Zahlung verbucht. Offen sind damit noch 300,00 €.')
+  expect(v.paragraphs[1]).toBe('Bitte überweisen Sie den offenen Betrag bis zum 29.05.2026. Geben Sie als Verwendungszweck bitte „Abrechnung 2025, EG rechts“ an.')
+  expect(v.salutation).toBe('Sehr geehrter Herr Hartmann,')
+})
+
+test('#763: nur eine offene Nachzahlung bekommt eine Erinnerung; Tag nach heute', () => {
+  expect(remindable(claim())).toBe(true)
+  expect(remindable(claim({ openCents: 0 }))).toBe(false)
+  expect(remindable(claim({ dueCents: -12000, openCents: -12000 }))).toBe(false)
+  expect(defaultPayBy('2026-12-25')).toBe('2027-01-08')
+  expect(payByProblem('2026-05-15', '2026-05-15')).toBe('Der Tag muss nach heute liegen.')
+  expect(payByProblem('', '2026-05-15')).toMatch(/Geben Sie den Tag an/)
+  expect(payByProblem('2026-05-16', '2026-05-15')).toBeNull()
+})

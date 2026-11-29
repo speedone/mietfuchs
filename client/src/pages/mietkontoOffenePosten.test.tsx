@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+// Ergebnis der abgeschlossenen Abrechnung als offener Posten im Mietkonto (#763): die Karte mit Stand, auch für den
+// ausgezogenen Mieter, „Zahlung erfassen“ mit dem offenen Rest und die Zahlungserinnerung.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { PeriodKey, RentLedger, SettlementClaims, Tenancy, Unit } from '../types'
+import { PeriodProvider } from '../period'
+import { PropertyProvider } from '../property'
+import { UIProvider } from '../components/feedback'
+import Mietkonto from './Mietkonto'
+
+const YEAR = new Date().getFullYear() - 1
+const UNITS: Unit[] = [{ id: 'u1', propertyId: 'objekt-1', name: 'EG rechts', areaM2: 80, participates: true }]
+const TENANCIES: Tenancy[] = [{
+  id: 't0', unitId: 'u1', tenantName: 'Jonas Hartmann', persons: 1, personHistory: [], start: '2015-01-01', end: `${YEAR - 1}-06-30`,
+  prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2015-01', monthlyCents: 50000 }],
+}]
+const LEDGER: RentLedger = { year: YEAR, rows: [], carriedOnly: [], settlementOnly: [], totals: { sollYearCents: 0, paidYearCents: 0, settlementYearCents: 0, openCents: 0, notDemandableCents: 0 } }
+const CLAIMS: SettlementClaims = {
+  claims: [{
+    key: 'k1', tenancyId: 't0', tenantName: 'Jonas Hartmann', unitName: 'EG rechts', tenancyEnd: `${YEAR - 1}-06-30`, label: `Abrechnung ${YEAR - 1}`,
+    source: { kind: 'property', propertyId: 'objekt-1', period: `${YEAR - 1}-01` as PeriodKey }, periodTo: `${YEAR - 1}-12-31`,
+    sentAt: `${YEAR}-02-20`, closedOn: `${YEAR}-02-18`, dueCents: 30000, openCents: 20000, payments: [{ paymentId: 'p1', date: `${YEAR}-03-10`, cents: 10000 }],
+  }],
+  unassigned: [],
+}
+
+let claims: unknown
+let sent: { url: string; method: string; body: unknown }[]
+beforeEach(() => {
+  claims = CLAIMS
+  sent = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    if (method !== 'GET') {
+      sent.push({ url, method, body: JSON.parse(String(init?.body ?? 'null')) })
+      return new Response(JSON.stringify({ id: 'neu' }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    const path = url.split('?')[0] ?? url
+    const responses: Record<string, unknown> = {
+      '/api/properties': [{ id: 'objekt-1', name: 'Lindenweg 12', kind: 'mfh', address: 'Lindenweg 12, 12345 Musterstadt', landlordName: null, iban: null, paymentDeadlineDays: null }],
+      '/api/tenancies': TENANCIES,
+      '/api/payments': [],
+      '/api/units': UNITS,
+      '/api/settlement-claims': claims,
+      '/api/settings': { landlordName: 'Klaus Wegener', iban: 'DE02120300000000202051', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' },
+      '/api/letter-design': { installation: null, property: null },
+    }
+    const body = path.startsWith('/api/rentledger/') ? LEDGER : responses[path] ?? []
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const shell = () => render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto /></UIProvider></PropertyProvider></PeriodProvider>)
+const plain = (s: string | null | undefined) => (s ?? '').replace(/ | /g, ' ')
+
+test('#763: der ausgezogene Mieter steht mit seiner Nachzahlung im Folgejahr, mit Stand und vorbelegter Zahlung', async () => {
+  shell()
+  const table = await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
+  const text = plain(table.textContent)
+  expect(text).toContain('Jonas Hartmann')
+  expect(text).toContain('Nachzahlung 300,00 €')
+  expect(text).toContain('200,00 € offen')
+  expect(text).toContain(`ausgezogen am 30.06.${YEAR - 1}`)
+  fireEvent.click(within(table).getByRole('button', { name: /Zahlung erfassen/ }))
+  const amount = await screen.findByLabelText(/Betrag/)
+  expect((amount as HTMLInputElement).value).toBe('200,00')
+  const art = screen.getByLabelText(/^Art$/) as HTMLSelectElement
+  expect(art.options[art.selectedIndex]?.textContent).toBe('Nachzahlung oder Guthaben aus der Abrechnung')
+  const who = screen.getByLabelText(/Mietverhältnis/) as HTMLSelectElement
+  expect(who.options[who.selectedIndex]?.textContent).toContain('Jonas Hartmann')
+})
+
+test('#763: Zahlungserinnerung im Seitenfenster mit Vorschau; der Tag muss nach heute liegen', async () => {
+  shell()
+  const table = await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
+  fireEvent.click(within(table).getByRole('button', { name: /Zahlungserinnerung/ }))
+  const preview = await screen.findByRole('region', { name: 'Vorschau' })
+  await waitFor(() => expect(plain(preview.textContent)).toContain('Offen sind damit noch 200,00 €.'))
+  expect(plain(preview.textContent)).toContain('DE02 1203 0000 0000 2020 51')
+  const day = screen.getByLabelText(/Bitte zahlen bis/) as HTMLInputElement
+  fireEvent.change(day, { target: { value: '2000-01-01' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Drucken' }))
+  expect(await screen.findAllByText(/Der Tag muss nach heute liegen/)).not.toHaveLength(0)
+  expect(sent).toEqual([])
+})
+
+test('#763: ohne Posten keine Karte', async () => {
+  claims = { claims: [], unassigned: [] }
+  shell()
+  await screen.findByRole('heading', { name: /Zahlungseingänge/ })
+  expect(screen.queryByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })).toBeNull()
+})

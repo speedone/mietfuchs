@@ -1902,6 +1902,13 @@ app.get('/api/settlement-overview', async (req, res) => {
       }
     }
     const parts: OverviewPart[] = []
+    // #763: was aus einem Abschluss noch offen ist, aus der einen Stelle (settlementClaims.ts), je Schlüssel des Postens.
+    const openOf = new Map(claimsOfStock(stock).open.map((o) => [o.key, o.openCents]))
+    const withOpen = <R extends OverviewRow>(rows: R[], owner: string, key: string): R[] => rows.map((r) => {
+      if (!r.settled) return r
+      const open = openOf.get(`${owner}|${key}|${r.tenancyId}`)
+      return open === undefined ? r : { ...r, openBalanceCents: -open }
+    })
     for (const { property, period } of targets) {
       const who = { id: property.id, name: property.name }
       if (period === null) { parts.push(overviewPart(who, null, { kind: 'draft' }, [])); continue }
@@ -1925,7 +1932,7 @@ app.get('/api/settlement-overview', async (req, res) => {
         const stand = frozenOverviewOf(closed.settlement)
         if ('problem' in stand) problems.push(`Abrechnung „${property.name}“ (${label.label}): ${stand.problem}`)
         else {
-          operating = operatingRows(stand, { ...ctx, scope: stand.withoutHeating ? 'withoutHeating' : 'all' })
+          operating = withOpen(operatingRows(stand, { ...ctx, scope: stand.withoutHeating ? 'withoutHeating' : 'all' }), `objekt:${property.id}`, period.key)
           const changed = await guarded(`Abrechnung „${property.name}“ (${label.label})`, () => compareWithFrozen(closed.settlement, () => settlementOf(stock, property.id, period), settlementDeadline(period), day))
           if (changed && changed.comparable && changed.deviations.length > 0) {
             deviation = `Die heutige Rechnung ergäbe bei ${changed.deviations.length === 1 ? 'einem Mietverhältnis' : `${changed.deviations.length} Mietverhältnissen`} andere Beträge als dieser Abschluss; die Seite Abrechnung zeigt die Abweichung.`
@@ -1951,7 +1958,7 @@ app.get('/api/settlement-overview', async (req, res) => {
         if (hClosed) {
           const stand = frozenOverviewOf(hClosed.settlement)
           if ('problem' in stand) problems.push(`${what}: ${stand.problem}`)
-          else heating.push(...heatingRows(stand, hCtx))
+          else heating.push(...withOpen(heatingRows(stand, hCtx), `anlage:${h.plantId}`, h.period.key))
         } else {
           const computed = await guarded(what, async () => {
             const c = computeHeating(stock, plant, h.period)

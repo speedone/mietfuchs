@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Tenancy, Unit } from '../types'
+import type { MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Settings, SettlementClaim, SettlementClaims, Tenancy, Unit } from '../types'
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { isFresh, useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
@@ -32,6 +32,10 @@ import { NoticeBox } from '../components/Notice'
 import Card from '../components/Card'
 import DisclosureButton from '../components/DisclosureButton'
 import { arrearsList, foldKey, foldSummary, isFolded, needsAttention, readFold, toggleAll, writeFold, type FoldState } from '../ledgerFold'
+import { claimPaymentForm, claimsForYear, claimView, unassignedForYear, unassignedText } from '../settlementClaimsView'
+import { remindable } from '../settlementReminder'
+import SettlementReminderDrawer from '../components/SettlementReminder'
+import { effectiveLandlord } from '../landlord'
 import { affectedText, createdText, emptyPlanText, MARK_PAID_EXPLAIN, markPaidBlocked as markPaidBlockedReason, markPaidRequest, markPaidStart, markPaidTenancyOptions, unresolvedText, type MarkPaidField, type MarkPaidValue } from '../markPaidForm'
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 
@@ -53,6 +57,10 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // Der Leerzustand eines Jahres ohne Mietverhältnis: der fehlende Schritt mit Knopf (emptyStock.ts)
   const emptyStep = ledgerStep(units, tenancies, year)
   const [payments, setPayments] = useState<PaymentListItem[]>([])
+  // Ergebnis der abgeschlossenen Abrechnungen als offener Posten (#763), aus der einen Stelle des Servers.
+  const [claims, setClaims] = useState<SettlementClaims | null>(null)
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [reminder, setReminder] = useState<SettlementClaim | null>(null)
   const [form, setForm] = useState<PaymentForm | null>(null)
   const [error, setError] = useState('')
   const formErrors = useFormError<PaymentField>()
@@ -95,8 +103,11 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       api<Tenancy[]>(withProperty('/api/tenancies', propertyId), { signal }),
       api<PaymentListItem[]>(withProperty('/api/payments', propertyId), { signal }),
       api<Unit[]>(withProperty('/api/units', propertyId), { signal }),
+      // #763: Posten aus den Abschlüssen und der Absender der Erinnerung; ein Fehler lässt nur die Karte weg.
+      api<SettlementClaims>(withProperty('/api/settlement-claims', propertyId), { signal }).then((c) => (c && Array.isArray(c.claims) && Array.isArray(c.unassigned) ? c : null), () => null),
+      api<Settings>('/api/settings', { signal }).catch(() => null),
     ])
-      .then(([l, t, p, u]) => { if (signal.aborted) return; setLedger(l); setTenancies(t); setPayments(p); setUnits(u); setError('') })
+      .then(([l, t, p, u, c, st]) => { if (signal.aborted) return; setLedger(l); setTenancies(t); setPayments(p); setUnits(u); setClaims(c); setSettings(st); setError('') })
   }, [year, propertyId])
   const { state: loadState, retry, reload } = useLoad(fetchAll)
   const load = useCallback(() => reload().catch((e: unknown) => setError(loadErrorText(e))), [reload])
@@ -733,6 +744,52 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           ))}
         </Card>
       )}
+
+      {/* #763: Nachzahlung und Guthaben jeder abgeschlossenen Abrechnung mit Stand, auch für ausgezogene Mieter. Ohne
+          Posten im Jahr fehlt die Karte. */}
+      {(() => {
+        const shown = claims ? claimsForYear(claims.claims, year, new Date().getFullYear()) : []
+        const loose = claims ? unassignedForYear(claims.unassigned, year) : []
+        if (shown.length === 0 && loose.length === 0) return null
+        return (
+          <Card title="Nachzahlungen und Guthaben aus Abrechnungen" data-jump="settlementClaims">
+            <p className="muted">Das Ergebnis jeder abgeschlossenen Abrechnung und was dazu als „Abrechnung“ gebucht ist. Offen bleibt ein Posten, bis Zahlungen der Art „Abrechnung“ ihn ausgleichen.</p>
+            <Table className="stacked" aria-label="Nachzahlungen und Guthaben aus Abrechnungen">
+              <thead>
+                <tr><th>Mietverhältnis</th><th>Abrechnung</th><th className="num">Ergebnis</th><th>Stand</th><th><span className="sr-only">Aktionen</span></th></tr>
+              </thead>
+              <tbody>
+                {shown.map((c) => {
+                  const v = claimView(c)
+                  const form = claimPaymentForm(c, newPaymentDate(year, new Date()))
+                  return (
+                    <tr key={c.key}>
+                      <td data-label="Mietverhältnis">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
+                      <td data-label="Abrechnung">{v.meta}{v.paid && <><br /><span className="muted">{v.paid}</span></>}</td>
+                      <td className="num" data-label="Ergebnis">{v.result}</td>
+                      <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
+                      <td data-label="Aktionen">
+                        <div className="flex gap-2 flex-wrap">
+                          {form && <button type="button" className="btn small secondary" onClick={() => { formErrors.clear(); setForm(form) }}>Zahlung erfassen<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
+                          {remindable(c) && <button type="button" className="btn small secondary" onClick={() => setReminder(c)}>Zahlungserinnerung …<span className="sr-only">{` an ${c.tenantName}`}</span></button>}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </Table>
+            {loose.map((u) => <NoticeBox key={`${u.paymentId}-${u.cents}`} level="hint" action={unassignedText(u)} />)}
+          </Card>
+        )
+      })()}
+      {reminder && (() => {
+        const t = tenancies.find((x) => x.id === reminder.tenancyId)
+        return t ? (
+          <SettlementReminderDrawer claim={reminder} tenancy={t} property={property ?? null} onClose={() => setReminder(null)}
+            landlord={effectiveLandlord(property ?? null, settings ?? { landlordName: '', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' })} />
+        ) : null
+      })()}
 
       <Card title={<>Zahlungseingänge {year}</>}>
         {yearPayments.length === 0 ? (
