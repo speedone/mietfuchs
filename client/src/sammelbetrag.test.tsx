@@ -16,7 +16,7 @@ import { fieldLabel, formatValue } from './journalView'
 import { noInfoView } from './testing/heatingView'
 import { CO2_DEDUCTED_LABEL, CO2_EMISSIONS_FIELD, CO2_ENCLOSED_LABEL, CO2_ENCLOSED_LABEL_HOMEOWNERS, CO2_ENTER_LABEL, enclosedCondition } from '../../shared/co2Probe.ts'
 import { categoryLabelOf, COMBINED_LINE_RISK, INCLUDES_WATER_SUFFIX } from '../../shared/includesWater.ts'
-import { GLOSSARY } from '../../shared/glossary.ts'
+import { explainedText, GLOSSARY } from '../../shared/glossary.ts'
 import { calendarPeriod, periodKey } from '../../shared/period.ts'
 import type { Co2Assessment, Co2Statement, CostItem, HeatingPeriodView, HeatingStatement, Tenancy, Unit } from './types'
 
@@ -71,7 +71,7 @@ test('Hilfesatz am Haken (Durchsicht S8): kurze Sätze, die Rechtslage vor der B
   expect(INCLUDES_WATER_CO2_HELP).not.toMatch(/Werbungskosten/)
   // Die Fundstellen stehen im Lexikon unter „Sammelzeile“, genau die belegten.
   expect(GLOSSARY.combinedLine.norm).toBe('BGH, Urteil vom 15.07.2009, VIII ZR 340/08, Rn. 19; BGH, Urteil vom 22.09.2010, VIII ZR 285/09, Rn. 40 bis 42; Urteil vom 14.02.2007, VIII ZR 1/06, Rn. 11, 12; zu den Vorauszahlungen BGH, Urteil vom 22.09.2010, VIII ZR 285/09, Rn. 38 und 44; BGH, Urteil vom 26.10.2011, VIII ZR 268/10, Rn. 11; zur Aufschlüsselung in einer Anlage BGH, Beschluss vom 06.07.2021, VIII ZR 371/19, Rn. 14; Beschluss vom 24.01.2017, VIII ZR 285/15, Rn. 5 bis 7')
-  expect(GLOSSARY.combinedLine.short).toContain(COMBINED_LINE_RISK)
+  expect(explainedText(GLOSSARY.combinedLine).join(' ')).toContain(COMBINED_LINE_RISK)
 })
 
 test('Doppelerfassung im Formular: derselbe Satz wie in der Abrechnung, nur mit Haken und nur für Wasserpositionen des Zeitraums', () => {

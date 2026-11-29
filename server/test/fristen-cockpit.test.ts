@@ -10,6 +10,7 @@ import { GLOSSARY } from '../../shared/glossary.ts'
 import { GUIDES } from '../../shared/guides.ts'
 import { upcomingDeadlines, UPCOMING_HORIZON_DAYS, type UpcomingInput, type UpcomingMeter, type UpcomingTenancy } from '../src/upcomingDeadlines.ts'
 import type { DepositEntry, PeriodKey, PeriodRules, UpcomingDeadline } from '../../shared/types.ts'
+import { explained } from '../testing/glossaryText.ts'
 
 const tenancy = (over: Partial<UpcomingTenancy> = {}): UpcomingTenancy => ({
   id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', start: '2020-01-01', end: null, baseRents: [], prepayments: [], prepaymentOverrides: {}, ...over,
@@ -200,7 +201,7 @@ test('Ordnung: nach Tag, dann Art, dann Kennung; Kennungen eindeutig und stabil'
 
 test('Lexikon „Einwendungsfrist“: Zahl aus dem Register, Beispiel mit objectionDeadline nachgerechnet', () => {
   const term = GLOSSARY.objectionDeadline
-  assert.match(term.short, /bis zum Ablauf des 12\. Monats nach Zugang/)
+  assert.match(explained(term), /bis zum Ablauf des 12\. Monats nach Zugang/)
   assert.equal(term.norm, '§ 556 Abs. 3 Satz 5 und 6 BGB')
   assert.equal(objectionDeadline('2026-01-20'), '2027-01-31')
   assert.match(term.example, /am 20\.01\.2026 versendet\. Mietfuchs zeigt die Einwendungsfrist bis etwa 31\.01\.2027/)

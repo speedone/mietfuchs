@@ -1123,7 +1123,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                   <input type="checkbox" checked={tenForm.relative} onChange={(e) => setTenForm({ ...tenForm, relative: e.target.checked })} />
                   <span>An Angehörige zu Wohnzwecken vermietet (für die Steuer, siehe <Term id="cheapRent">verbilligte Vermietung</Term>)</span>
                 </label>
-                <Field label="Kaution €" hint={depositLimitHint(tenForm) ?? undefined} {...tenErrors.field('deposit')}>
+                <Field label={<Term id="deposit">Kaution €</Term>} hint={depositLimitHint(tenForm) ?? undefined} {...tenErrors.field('deposit')}>
                   <input value={tenForm.deposit} inputMode="decimal" placeholder="z. B. 2.400,00" onChange={(e) => setTenForm({ ...tenForm, deposit: e.target.value })} />
                 </Field>
                 <Field label="Kautionsstatus" hint={hasDepositEntries ? 'Der Stand ergibt sich aus den Kautionsbuchungen („Kaution führen“ in der Liste).' : undefined}>

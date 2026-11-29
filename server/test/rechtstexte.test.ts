@@ -9,6 +9,7 @@ import { computeSettlement } from '../src/calc.ts'
 import { RULES } from '../../shared/law/rules.ts'
 import { snapshotOf, type SnapshotSource } from '../src/snapshot.ts'
 import { GLOSSARY } from '../../shared/glossary.ts'
+import { explained, exampled, visible } from '../testing/glossaryText.ts'
 
 const rule = (code: string) => RULES.find((r) => r.code === code)
 
@@ -17,7 +18,7 @@ test('Kabelfernsehen: nur Anlagen vor dem 01.12.2021, und bei der Verteilanlage 
   assert.match(r?.norm ?? '', /Satz 2 BetrKV/)
   assert.match(r?.summary ?? '', /01\.12\.2021/)
   assert.match(r?.summary ?? '', /Verteilanlage nur (den|der) Betriebsstrom/)
-  assert.match(GLOSSARY.cableTv.short, /01\.12\.2021/)
+  assert.match(explained(GLOSSARY.cableTv), /01\.12\.2021/)
   const source: SnapshotSource = {
     units: [{ id: 'u', name: 'EG', areaM2: 50, participates: true }],
     tenancies: [{ id: 't', unitId: 'u', tenantName: 'M', persons: 1, personHistory: [], start: '2020-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [] }],
@@ -38,18 +39,18 @@ test('Warmmiete: keine automatische Ausnahme, und der Heizanteil wird zur Voraus
 })
 
 test('Lexikon: die belegten Berichtigungen stehen da', () => {
-  assert.match(GLOSSARY.labor35a.short, /ohne Material/)
-  assert.match(GLOSSARY.labor35a.short, /je Haushalt/)
-  assert.match(GLOSSARY.ownShare.short, /Leerstand/)
+  assert.match(explained(GLOSSARY.labor35a), /ohne Material/)
+  assert.match(explained(GLOSSARY.labor35a), /je Haushalt/)
+  assert.match(explained(GLOSSARY.ownShare), /Leerstand/)
   assert.match(GLOSSARY.consumptionKey.needed, /alle vermieteten Wohnungen/)
-  assert.doesNotMatch(GLOSSARY.mainMeter.short, /trägt den Rest der Vermieter/)
-  assert.match(GLOSSARY.mainMeter.short, /nach Fläche/)
+  assert.doesNotMatch(explained(GLOSSARY.mainMeter), /trägt den Rest der Vermieter/)
+  assert.match(explained(GLOSSARY.mainMeter), /nach Fläche/)
 })
 
 test('Durchsicht: der Betriebsstrom bleibt nur bei Anlagen vor dem 01.12.2021, und die Gemeinschaftsantenne heißt so', () => {
   const r = rule('tv-signal')
   assert.match(r?.summary ?? '', /später errichteten Anlagen ist davon nichts umlagefähig/)
-  assert.match(GLOSSARY.cableTv.short, /bei neueren Anlagen auch das nicht/)
+  assert.match(explained(GLOSSARY.cableTv), /bei neueren Anlagen auch das nicht/)
   const source: SnapshotSource = {
     units: [{ id: 'u', name: 'EG', areaM2: 50, participates: true }],
     tenancies: [{ id: 't', unitId: 'u', tenantName: 'M', persons: 1, personHistory: [], start: '2020-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [] }],
@@ -72,6 +73,7 @@ test('Durchsicht: die 15 % gelten, wenn nicht nach Verbrauch abgerechnet wird, n
   const w = computeSettlement(snapshotOf(source, 2025)).warnings.join(' ')
   assert.doesNotMatch(w, /bis dahin/)
   assert.match(w, /nicht nach Verbrauch ab, darf der Mieter seinen Anteil um 15 % kürzen/)
-  assert.match(GLOSSARY.heatingCostOrdinance.example, /Unabhängig davon darf er um 3 % kürzen/)
-  assert.match(GLOSSARY.mainMeter.short, /sofern der Hauptzähler das ganze Jahr abgelesen ist/)
+  assert.match(exampled(GLOSSARY.heatingCostOrdinance), /Unabhängig davon darf er um 3 % kürzen/)
+  assert.match(visible(GLOSSARY.heatingCostOrdinance), /nicht nach Verbrauch abgerechnet, darf der Mieter seinen Anteil um 15 % kürzen/)
+  assert.match(explained(GLOSSARY.mainMeter), /sofern der Hauptzähler das ganze Jahr abgelesen ist/)
 })

@@ -615,12 +615,22 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Rechtsgrundlage, „Brauche ich das?“. Rechtsaussagen nur, wo sie im Gesetz stehen; Beispiele werden
   nachgerechnet; Rechtszahlen aus dem Register. Jeder Hinweis-Code trägt mindestens einen Begriff
   (`terms`, glossary.test.ts).
+- **Länge der Begriffserklärung** (#765): Das Popover zeigt `short` (höchstens 60 Wörter und drei Sätze: was der Begriff ist und woran
+  man es in Mietfuchs merkt), optional `points` (höchstens vier Punkte à 16 Wörter als Liste; `short` und `points` zusammen höchstens
+  70 Wörter) und `example` (höchstens 45 Wörter). Alles Weitere gehört nach `more`, das nur die Seite „Hilfe & Begriffe“ zeigt, als
+  Absätze oder Abschnitte `{ heading, text }` mit Zwischenüberschrift (höchstens sechs Wörter, ohne Doppelpunkt am Ende, `h3`).
+  Was ein Beispiel über die 45 Wörter hinaus fortsetzt, steht in `exampleMore`, direkt hinter dem Beispiel in der Hilfe. Das Beispiel am Feld ist für sich vollständig (Ausgangslage und Ergebnis, Wächter `EXAMPLE_RESULT` in glossary.test.ts); in `exampleMore` stehen Varianten, Nebenfälle und, mit „Ausführlich:“ eingeleitet, die längere Rechnung, wenn das Kurzbeispiel sie zusammenfasst. Was der
+  Nutzer am Feld wissen muss (ein Kürzungsrecht mit seiner Zahl, was ein Backup nicht enthält, eine Bedingung), gehört in `short`
+  oder `points`, nicht nur nach `more`: Wächter dafür lesen `visible` (server/testing/glossaryText.ts), nicht `explained`.
+  **Neue Regeln eines Begriffs gehören nach `more`, nicht nach `short`.** Ausnahmen von den Grenzen stehen mit Grund und Obergrenze
+  in glossary.test.ts und dürfen nur schrumpfen. Das Popover bindet seine Höhe an den Platz unter oder über dem Auslöser (`place` in popover.tsx) und rollt in sich. Die Suche der Hilfe durchsucht auch `points` und `more`; ein Wächter, der einen
+  Satz „im Lexikoneintrag“ verlangt, liest `short`, `points` und `more` zusammen (`explained`/`exampled` in server/testing/glossaryText.ts).
 - **Texte, die Hinweis, Karte, Formular, Lexikon und Anleitung wortgleich nennen, stehen einmal in `shared/`** (#704):
   die Beschriftung des Hakens und der Zusatz der Kostenart in shared/includesWater.ts, die Antwort „liegt bei“ der Karte
   „CO₂-Kosten“ in shared/co2Probe.ts. Die Anleitungen setzen sie als Konstante ein; guides.test.ts findet sie so im Quelltext.
 - **[Term.tsx](src/components/Term.tsx)**: Auslöser ist ein `span` mit `role="button"` (ein `<button>`
   im `<label>` nähme dem Feld die Beschriftung), dahinter ein „?“ aus CSS (`term-q`, für Vorleser
-  ausgeblendet). Die Erklärung ist ein Popover (am Handy Blatt unten) mit Erklärung und Beispiel und
+  ausgeblendet). Die Erklärung ist ein Popover (am Handy Blatt unten) mit Erklärung, Punkten und Beispiel und
   „Mehr in ‚Hilfe & Begriffe‘ →“ (über `navigate`, springt mit `focusTerm` einmal zum Begriff). Esc
   schließt nur die Erklärung.
 - **Anleitungen je Vermietungsart** ([shared/guides.ts](../shared/guides.ts)), angezeigt in „Hilfe &

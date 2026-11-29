@@ -10,6 +10,7 @@ import { computeSettlement, taxReport, type ComputedSettlement } from '../src/ca
 import { snapshotOf, type SnapshotCostItem, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 import type { LandlordPart, Notice } from '../../shared/types.ts'
 import { GLOSSARY } from '../../shared/glossary.ts'
+import { exampled } from '../testing/glossaryText.ts'
 
 const tenancy = (id: string, unitId: string, over: Partial<SnapshotTenancy> = {}): SnapshotTenancy => ({
   id, unitId, tenantName: `Mieter ${id}`, persons: 1, personHistory: [{ from: '2025-01-01', persons: 1 }], start: '2025-01-01', end: null,
@@ -156,13 +157,13 @@ test('Lexikon: die Beispiele zu notAgreedCosts und namedOtherCosts sind die Rech
   const s = settle({ costItems: [garden({ notAgreedTenancyIds: ['t1'] })] })
   assert.equal(shareOf(s, 't2'), 50000)
   assert.equal(partsOf(s).find((p) => p.reason === 'notAgreed')?.cents, 50000)
-  assert.match(GLOSSARY.notAgreedCosts.example, /1\.000 € × 50\/100 = 500 €, und die übrigen 500 € trägt der Vermieter/)
-  assert.match(GLOSSARY.notAgreedCosts.example, /trüge B die ganzen 1\.000 €/)
+  assert.match(exampled(GLOSSARY.notAgreedCosts), /1\.000 € × 50\/100 = 500 €, und die übrigen 500 € trägt der Vermieter/)
+  assert.match(exampled(GLOSSARY.notAgreedCosts), /trüge B die ganzen 1\.000 €/)
   // Dachrinnenreinigung: nur B benannt, A nicht vereinbart.
   const o = settle({ costItems: [garden({ category: 'Sonstige Betriebskosten', description: 'Dachrinnenreinigung', amountCents: 20000, namedTenancyIds: ['t2'], notAgreedTenancyIds: ['t1'] })] })
   assert.equal(shareOf(o, 't2'), 10000)
   assert.deepEqual(partsOf(o), [{ reason: 'notAgreed', cents: 10000 }])
-  assert.match(GLOSSARY.namedOtherCosts.example, /200 € × 50\/100 = 100 €; den Anteil von Mieter A über 100 € trägt der Vermieter/)
+  assert.match(exampled(GLOSSARY.namedOtherCosts), /200 € × 50\/100 = 100 €; den Anteil von Mieter A über 100 € trägt der Vermieter/)
   assert.match(GLOSSARY.namedOtherCosts.norm ?? '', /BGH, Urteil vom 07\.04\.2004, VIII ZR 167\/03/)
   assert.match(GLOSSARY.notAgreedCosts.norm ?? '', /BGH, Urteil vom 31\.05\.2006, VIII ZR 159\/05/)
 })

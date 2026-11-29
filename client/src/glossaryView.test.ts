@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { filterTerms, letterOf, sortedTerms } from './glossaryView'
+import { filterTerms, letterOf, sortedTerms, type TermEntry } from './glossaryView'
 
 describe('Begriffslexikon (#113)', () => {
   test('alphabetisch nach deutscher Sortierung, Umlaute an ihrem Platz', () => {
@@ -15,6 +15,13 @@ describe('Begriffslexikon (#113)', () => {
     expect(ids('§ 35a')).toContain('labor35a')
     expect(ids('  ')).toHaveLength(sortedTerms().length)
     expect(ids('gibt es nicht')).toEqual([])
+  })
+
+  // #765: Die ausführliche Erklärung steht nur auf der Seite, wird aber mit durchsucht.
+  test('die Suche findet auch ein Wort, das nur in der ausführlichen Erklärung (`more`) steht', () => {
+    const entry: TermEntry = { id: 'mea', topic: 'condo', title: 'Probe', short: 'Kurz.', more: ['Erster Absatz.', 'Der Zweitwohnungsteuerbescheid kommt nur hier vor.'], example: '1 Euro', needed: 'Nein.' }
+    expect(filterTerms([entry], 'zweitwohnungsteuerbescheid')).toEqual([entry])
+    expect(filterTerms([{ ...entry, more: undefined }], 'zweitwohnungsteuerbescheid')).toEqual([])
   })
 })
 

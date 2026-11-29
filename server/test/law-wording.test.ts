@@ -14,6 +14,7 @@ import { snapshotOf, type Snapshot, type SnapshotCostItem, type SnapshotSource, 
 import { RULES } from '../../shared/law/rules.ts'
 import { GLOSSARY } from '../../shared/glossary.ts'
 import { GUIDES } from '../../shared/guides.ts'
+import { exampled } from '../testing/glossaryText.ts'
 
 const tenancy = (id: string, unitId: string, over: Partial<SnapshotTenancy> = {}): SnapshotTenancy => ({
   id, unitId, tenantName: id, persons: 1, personHistory: [{ from: '2020-01-01', persons: 1 }], start: '2020-01-01', end: null,
@@ -80,7 +81,7 @@ const actual = (): Record<string, string | undefined> => ({
   'rule heating-consumption': ruleOf('heating-consumption'),
   'rule heating-remote-reading': ruleOf('heating-remote-reading'),
   'glossary heatingCostOrdinance.short': GLOSSARY.heatingCostOrdinance.short,
-  'glossary heatingCostOrdinance.example': GLOSSARY.heatingCostOrdinance.example,
+  'glossary heatingCostOrdinance.example': exampled(GLOSSARY.heatingCostOrdinance),
   'guide multiFamily.caveats[2]': caveat('multiFamily', 2),
   'guide flatRate.caveats[2]': caveat('flatRate', 2),
   'guide meteringService.caveats[0]': caveat('meteringService', 0),

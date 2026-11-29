@@ -5,7 +5,7 @@
 // `::after`, Utility `term-q`). Ein Klick, Enter oder Leertaste öffnet die Erklärung als Popover im Top-Layer
 // (popover.tsx): Sie schiebt nichts weg und wird nie zur Säule, auch nicht in einem Häkchen-Label oder einem
 // schmalen Raster (UI-Durchsicht H2, M1), am Handy steht sie als Blatt unten mit höchstens 60 % der Höhe
-// (MOB3). Darin stehen höchstens zwei Absätze, die Erklärung und das Beispiel; Rechtsgrundlage und „Brauche
+// (MOB3). Darin stehen die Erklärung, wenn es sie gibt ihre Punkte als Liste, und das Beispiel (#765: die ausführliche Erklärung `more` steht nur in der Hilfe); Rechtsgrundlage und „Brauche
 // ich das?“ stehen in „Hilfe & Begriffe“, dorthin führt „Mehr in ‚Hilfe & Begriffe‘ →“ (über `navigate`, also
 // mit der Rückfrage bei offenem Formular).
 //
@@ -61,8 +61,13 @@ export default function Term({ id, children }: { id: TermId; children?: ReactNod
         children: (
           <>
             <strong id={titleId}>{term.title}</strong>
-            <span>{term.short}</span>
-            <span><em>Beispiel:</em> {term.example}</span>
+            <div>{term.short}</div>
+            {term.points && (
+              <ul className="m-0 pl-5 flex flex-col gap-1">
+                {term.points.map((point) => <li key={point}>{point}</li>)}
+              </ul>
+            )}
+            <div><em>Beispiel:</em> {term.example}</div>
             {help && (
               <a href={`#begriff-${id}`} onClick={(e) => { e.preventDefault(); pop.hide(); help(id) }}>
                 Mehr in „Hilfe & Begriffe“ →

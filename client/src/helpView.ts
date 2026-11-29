@@ -5,7 +5,7 @@
 // Was eine Suche findet, entscheiden weiter `filterGuides` und `filterTerms` (dieselben Felder wie vorher); hier kommt
 // nur die Reihenfolge dazu: Titelanfang vor Titel vor Text.
 
-import { GLOSSARY, TERM_TOPICS, type TermId, type TermTopic } from '../../shared/glossary.ts'
+import { explainedText, GLOSSARY, TERM_TOPICS, type TermId, type TermTopic } from '../../shared/glossary.ts'
 import { countOf } from '../../shared/wording.ts'
 import { GUIDE_GROUPS, type GuideGroup, type GuideId, type GuideStep } from '../../shared/guides.ts'
 import { filterTerms, letterOf, sortedTerms, type TermEntry } from './glossaryView'
@@ -123,7 +123,7 @@ export function searchHelp(query: string, guides: GuideEntry[] = allGuides(), te
     })),
     terms: byRank(filterTerms(terms, query).map((t) => {
       const rank = rankOf(t.title, q)
-      const hit: TermHit = { kind: 'term', id: t.id, topic: t.topic, rank, title: highlight(t.title, query), excerpt: excerptOf([t.short, t.norm ?? ''], t.short, query, rank > 1) }
+      const hit: TermHit = { kind: 'term', id: t.id, topic: t.topic, rank, title: highlight(t.title, query), excerpt: excerptOf([...explainedText(t), t.norm ?? ''], t.short, query, rank > 1) }
       return { hit, title: t.title }
     })),
   }

@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import Term, { TermHelp } from './Term'
+import { GLOSSARY } from '../../../shared/glossary.ts'
 import Drawer from './Drawer'
 import { UIProvider } from './feedback'
 import { OpenFormScope } from '../testing/openForm'
@@ -59,6 +60,42 @@ test('ein unbekannter Begriff stürzt nicht ab, sondern zeigt nur seinen Text', 
   // @ts-expect-error: absichtlich ein Begriff, den es nicht gibt
   render(<p><Term id="gibtEsNichtMehr" /></p>)
   expect(screen.getByText('gibtEsNichtMehr')).toBeTruthy()
+})
+
+// #765: Das Popover bleibt kurz: Satz, Punkte als Liste und Beispiel; die ausführliche Erklärung steht nur in „Hilfe & Begriffe“.
+test('das Popover zeigt Satz, Punkte als Liste und Beispiel, nicht die ausführliche Erklärung (`more`)', () => {
+  render(<p><Term id="bankSuggestion">Ampel</Term></p>)
+  fireEvent.click(screen.getByRole('button', { name: 'Ampel' }))
+  const t = GLOSSARY.bankSuggestion
+  const pop = screen.getByRole('dialog', { name: t.title })
+  expect(pop.textContent).toContain(t.short)
+  expect(within(within(pop).getByRole('list')).getAllByRole('listitem').map((li) => li.textContent)).toEqual([...t.points])
+  expect(pop.textContent).toContain(t.example)
+  for (const paragraph of t.exampleMore) expect(pop.textContent).not.toContain(paragraph)
+  for (const m of t.more) if (typeof m !== 'string') {
+    expect(pop.textContent).not.toContain(m.heading)
+    expect(pop.textContent).not.toContain(m.text)
+  }
+})
+
+// #765: Ein langes Popover läuft nicht unten aus dem Fenster, sondern bekommt die Höhe der größeren Seite und rollt in sich.
+// jsdom hat kein Layout; Höhe und Lage des Auslösers werden vorgegeben, geprüft wird die Entscheidung.
+test('ein Popover, das weder unter noch über den Auslöser passt, bekommt die Höhe des größeren Platzes', () => {
+  const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 900 })
+  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 300, bottom: 320, left: 10, right: 100, width: 90, height: 20, x: 10, y: 300, toJSON: () => ({}) })
+  try {
+    render(<p><Term id="mea">MEA</Term></p>)
+    fireEvent.click(screen.getByRole('button', { name: 'MEA' }))
+    const pop = screen.getByRole('dialog', { name: 'Miteigentumsanteile (MEA)' })
+    const below = 320 + 4
+    expect(pop.style.getPropertyValue('--pop-top')).toBe(`${below}px`)
+    expect(pop.style.getPropertyValue('--pop-max')).toBe(`${window.innerHeight - 8 - below}px`)
+  } finally {
+    rect.mockRestore()
+    if (height) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', height)
+    else Reflect.deleteProperty(HTMLElement.prototype, 'offsetHeight')
+  }
 })
 
 test('„Mehr in ‚Hilfe & Begriffe‘ →“ springt über die App zum Begriff und schließt die Erklärung', async () => {

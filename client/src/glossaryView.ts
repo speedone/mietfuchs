@@ -1,7 +1,7 @@
 // Die Seite „Hilfe“ (#113): alle Begriffe des Lexikons, sortiert und durchsuchbar, ohne DOM
 // prüfbar.
 
-import { GLOSSARY, type Term, type TermId } from '../../shared/glossary.ts'
+import { explainedText, GLOSSARY, type Term, type TermId } from '../../shared/glossary.ts'
 import { searchQuery, searchText } from './searchText'
 
 export type TermEntry = Term & { id: TermId }
@@ -16,7 +16,7 @@ export function sortedTerms(): TermEntry[] {
 export function filterTerms(entries: TermEntry[], query: string): TermEntry[] {
   const q = searchQuery(query)
   if (!q) return entries
-  return entries.filter((t) => [t.title, t.short, t.norm ?? ''].some((text) => searchText(text).includes(q)))
+  return entries.filter((t) => [t.title, ...explainedText(t), t.norm ?? ''].some((text) => searchText(text).includes(q)))
 }
 
 // Der Anfangsbuchstabe eines Begriffs, Trenner in der Liste des Lexikons (N10 aus #341, #488 Teil 3). Umlaute stehen beim
