@@ -1,5 +1,6 @@
 // Prüfungen des Cockpits, ohne DOM prüfbar (cockpitChecks.test.ts).
-import type { CostItem, MeterType, PropertyKind } from './types'
+import type { CostItem, MeterType, Notice, PropertyKind, Unit } from './types'
+import { selfUsedWithin } from '../../shared/unitUsage.ts'
 import { isNotAllocable } from './types'
 import { fmtDate, fmtEuro } from './api'
 import { andList, countOf } from '../../shared/wording.ts'
@@ -158,4 +159,46 @@ export function cockpitSubtitle({ loaded, fresh, open, sentAt = null, closed = f
 export function bankOpenText(count: number): string | null {
   if (count <= 0) return null
   return count === 1 ? '1 Umsatz aus dem Kontoauszug ist noch nicht zugeordnet.' : `${count} Umsätze aus dem Kontoauszug sind noch nicht zugeordnet.`
+}
+
+// Die Wohnung, für die die Berechnung `basis.self-no-persons` meldet (#755): eine selbst genutzte Wohnung ohne Personenzahl
+// bei einer Position nach Personenzahl, deren Anteil dann die Mieter mittragen. **Das Cockpit liest den Hinweis und baut
+// die Bedingung nicht nach** (calc.ts entscheidet, mit Nutzungswechsel, Teilnehmern und leerer Basis); zweimal
+// hingeschrieben sagten Cockpit und Abrechnung irgendwann Verschiedenes. Der Hinweis trägt die erste betroffene Wohnung
+// als Gegenstand (`unitSubject`); bei mehreren erscheint die nächste, sobald diese eingetragen ist. Eine Abrechnung ohne
+// Hinweise (vor #112 abgeschlossen) ergibt nichts.
+export function selfWithoutPersonsId(settlement: { notices?: Notice[] }): string | null {
+  const hit = (settlement.notices ?? []).find((n) => n.code === 'basis.self-no-persons' && n.subject?.kind === 'unit')
+  return hit?.subject?.id ?? null
+}
+
+// Alle Wohnungen, die der Hinweis meint: der Hinweis der Berechnung ist der alleinige Auslöser, aber sein Gegenstand ist nur die
+// erste Wohnung (`unitSubject`). Ist er da, nennt das Cockpit alle im Zeitraum selbst genutzten Wohnungen ohne Personenzahl
+// (`selfUsedWithin`, wie die Berechnung). Steht die Wohnung des Gegenstands nicht darunter, gilt nur sie.
+export function selfUnitsWithoutPersons(units: readonly Unit[], subjectId: string, from: string, to: string): Unit[] {
+  const list = units.filter((u) => selfUsedWithin(u, from, to) && !(Number(u.selfPersons) > 0))
+  if (list.some((u) => u.id === subjectId)) return list
+  const only = units.find((u) => u.id === subjectId)
+  return only ? [only] : []
+}
+
+// Die gelbe Zeile „Verteilbasis“ dazu: was fehlt, was daraus folgt, wohin es geht. Bei abgeschlossener Abrechnung zeigt die
+// Seite den eingefrorenen Stand: Die Zeile sagt es in der Vergangenheit und nennt den vorhandenen Weg („Wieder öffnen“ auf der
+// Seite Abrechnung); eine Eintragung allein ändert den Stand nicht.
+export function selfPersonsCheck(unitNames: readonly string[], closed: boolean): { cta: string; detail: string } {
+  const names = andList([...unitNames])
+  const many = unitNames.length > 1
+  const flats = many ? 'Wohnungen' : 'Wohnung'
+  return closed
+    ? { cta: `${flats} ansehen`, detail: `In der abgeschlossenen Abrechnung fehlte für ${names} die Personenzahl des eigenen Haushalts; die Mieter haben bei Kosten nach Personenzahl den Anteil Ihrer eigenen ${flats} mitgetragen. Die Abrechnung bleibt, wie sie ist; mit „Wieder öffnen“ auf der Seite Abrechnung lässt sie sich ändern.` }
+    : { cta: 'Personenzahl eintragen', detail: `Für ${names} fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen ${flats} mit.` }
+}
+
+// Der „Nächste Schritt“ der Checkliste: erst rote, dann gelbe offene Punkte, unter den gelben zuerst, was eine Zahl der
+// Abrechnung ändert (`changesNumbers`), dann der Rest. Sonst führte die Zeile „Belege nachreichen“ vor eine fehlende Angabe,
+// die den Anteil der Mieter verschiebt (#755).
+export function nextStep<C extends { level: string; tab?: unknown; changesNumbers?: true }>(checks: readonly C[]): C | undefined {
+  return checks.find((c) => c.level === 'rot' && c.tab)
+    ?? checks.find((c) => c.level === 'gelb' && c.tab && c.changesNumbers)
+    ?? checks.find((c) => c.level === 'gelb' && c.tab)
 }

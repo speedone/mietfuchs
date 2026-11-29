@@ -7,7 +7,7 @@ import { localToday } from '../periodForm'
 import { sentAtRefusal } from '../sentAtStep'
 import { isNotAllocable, usageOf } from '../types'
 import { rentedWithin, usageAt } from '../../../shared/unitUsage.ts'
-import { bankOpenText, participatingUnits, cockpitSubtitle, itemsDetail, landlordCheck, LANDLORD_CHECK, noCostsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney } from '../cockpitChecks'
+import { bankOpenText, participatingUnits, cockpitSubtitle, itemsDetail, landlordCheck, LANDLORD_CHECK, noCostsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep } from '../cockpitChecks'
 import { coverageCheck, filesByItem, partsBySource } from '../receipts'
 import { api, fmtEuro, fmtDate } from '../api'
 import { andList } from '../../../shared/wording.ts'
@@ -74,6 +74,8 @@ type Check = {
   // Eine Hilfe, kein offener Punkt (#409): gelb gezeigt, aber nicht im Fortschritt, in der Unterzeile und
   // im nächsten Schritt, weil der Vermieter sie nicht erledigen kann, wenn sie zu Recht besteht.
   hint?: true
+  // Der offene Punkt ändert eine Zahl der Abrechnung (#755); der „Nächste Schritt“ nennt ihn vor den übrigen gelben.
+  changesNumbers?: true
 }
 
 // Ab dieser Abweichung zum Vorjahr gilt eine Kostenart als auffällig (wie in der Übersicht).
@@ -210,7 +212,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
         detail: `Keine Mietverhältnisse im ${calendar ? 'Jahr' : 'Zeitraum'} ${label} - ohne sie lässt sich nichts verteilen.` })
     } else if (noArea.length > 0) {
       // Bei einer leeren Einheit eine Frage statt eines Befehls (Endprüfung rc.4, missingAreaCheck).
-      list.push({ title: 'Mietverhältnisse & Flächen', level: 'gelb', tab: 'stammdaten', focus: unitsTarget(noArea.map((u) => u.id)), ...missingAreaCheck(noArea, tenancies, period, yearItems) })
+      list.push({ title: 'Mietverhältnisse & Flächen', level: 'gelb', tab: 'stammdaten', focus: unitsTarget(noArea.map((u) => u.id)), ...(settlement.closed ? {} : { changesNumbers: true as const }), ...missingAreaCheck(noArea, tenancies, period, yearItems) })
     } else {
       list.push({ title: 'Mietverhältnisse & Flächen', level: 'gruen',
         detail: tenanciesDetail(mietverhaeltnisse, ohneAbrechnung.length, participating.length, zeroArea.map((u) => u.name), zeroArea.filter((u) => countsByUnits(yearItems, u.id)).map((u) => u.name)) })
@@ -233,7 +235,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
     // 2c. Hausgeldabrechnung (#409): Bei einer Eigentumswohnung mit nur der Grundsteuer fehlt sie fast sicher.
     // Höchstens gelb: Ob alle Rechnungen vorliegen, beantwortet der Vermieter beim Abschließen.
     if (condoWithoutHousingMoney(property?.kind, yearItems)) {
-      list.push({ title: 'Hausgeldabrechnung', level: 'gelb', tab: 'belege:eingang', cta: 'Belege erfassen',
+      list.push({ title: 'Hausgeldabrechnung', level: 'gelb', tab: 'belege:eingang', cta: 'Belege erfassen', ...(settlement.closed ? {} : { changesNumbers: true as const }),
         detail: `Erfasst ist nur die Grundsteuer. Die übrigen umlagefähigen Kosten stehen in der Hausgeldabrechnung der Gemeinschaft; übernehmen Sie sie, sobald sie vorliegt. Die Frist nach § 556 Abs. 3 BGB läuft auch, solange sie fehlt.` })
     }
 
@@ -246,7 +248,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
     // Durchsicht von #721 (S7): Eine unvollständige eigene Heizkostenabrechnung (rot) geht vor der gelben Zeile #140.
     if (meterTypes.size === 0 && heatingWithout.length > 0 && selfReadings?.state !== 'incomplete') {
       // #140: Heizung ohne Verbrauchsschlüssel. Ablesungen wären nötig, nicht entbehrlich.
-      list.push({ title: 'Zählerstände', level: 'gelb', tab: 'kosten', focus: soleSubject('costItem', heatingWithout.map((c) => c.id)), cta: 'Heizkosten prüfen',
+      list.push({ title: 'Zählerstände', level: 'gelb', tab: 'kosten', focus: soleSubject('costItem', heatingWithout.map((c) => c.id)), cta: 'Heizkosten prüfen', changesNumbers: true,
         detail: `${andList(heatingWithout.map((c) => `„${c.description}“`))} ${heatingWithout.length === 1 ? 'wird' : 'werden'} nicht nach Verbrauch verteilt. Die Heizkostenverordnung verlangt das (§ 7 Abs. 1, § 8 Abs. 1 HeizkostenV); sonst darf der Mieter seinen Anteil um ${valueAt(hkvCutNotByConsumption, LAW_AS_OF)} % kürzen. Nötig sind Ablesungen der Wärmezähler oder die Abrechnung des Messdienstes.` })
     } else if (meterTypes.size === 0 && !selfReadings) {
       list.push({ title: 'Zählerstände', level: 'leer',
@@ -296,14 +298,22 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
     )
     const meaMissing = units.filter((u) => meaIds.has(u.id) && usageOf(u) !== 'ausgenommen' && !(u.mea && u.mea > 0))
     const excluded = units.filter((u) => usageOf(u) === 'ausgenommen' && u.areaM2 > 0)
+    const selfSubject = selfWithoutPersonsId(settlement)
+    const noSelfPersons = selfSubject === null ? [] : selfUnitsWithoutPersons(units, selfSubject, settlement.period.from, settlement.period.to)
+    // Eine Eintragung ändert bei abgeschlossener Abrechnung keine Zahl: dort nur ein Hinweis, nicht im Fortschritt und nicht im
+    // nächsten Schritt (`hint`), sonst führte „Nächster Schritt“ zu einer Stelle, die nichts bewirkt (#755).
+    const verteilbasisFlags = settlement.closed ? { hint: true as const } : { changesNumbers: true as const }
     if (excluded.length > 0 && basisKeys) {
-      list.push({ title: 'Verteilbasis', level: 'gelb', tab: 'stammdaten', focus: unitsTarget(excluded.map((u) => u.id)), cta: 'Nutzung prüfen',
+      list.push({ title: 'Verteilbasis', level: 'gelb', tab: 'stammdaten', focus: unitsTarget(excluded.map((u) => u.id)), cta: 'Nutzung prüfen', ...verteilbasisFlags,
         detail: `Nicht beteiligt und damit ganz außen vor: ${andList(excluded.map((u) => u.name))} - die Mieter tragen deren Anteil mit. Selbst bewohnte Wohnungen bitte auf „Eigennutzung“ stellen.` })
     } else if (meaMissing.length > 0) {
       // Ohne Miteigentumsanteile verteilt der Schlüssel der Gemeinschaft nicht (#105).
       const ohne = meaMissing
-      list.push({ title: 'Verteilbasis', level: 'gelb', tab: 'stammdaten', focus: unitsTarget(ohne.map((u) => u.id)), cta: 'Anteile eintragen',
+      list.push({ title: 'Verteilbasis', level: 'gelb', tab: 'stammdaten', focus: unitsTarget(ohne.map((u) => u.id)), cta: 'Anteile eintragen', ...verteilbasisFlags,
         detail: `Für ${andList(ohne.map((u) => u.name))} fehlen die Miteigentumsanteile, die die Gemeinschaftsabrechnung braucht.` })
+    } else if (noSelfPersons.length > 0) {
+      // #755: Ohne Personenzahl trägt der Vermieter bei Positionen nach Personenzahl nichts; die Mieter zahlen mit.
+      list.push({ title: 'Verteilbasis', level: 'gelb', tab: 'stammdaten', focus: unitsTarget(noSelfPersons.map((u) => u.id)), ...verteilbasisFlags, ...selfPersonsCheck(noSelfPersons.map((u) => u.name), !!settlement.closed) })
     } else if (units.some((u) => usageOf(u) === 'eigen')) {
       const selfUsedUnits = units.filter((u) => usageOf(u) === 'eigen')
       list.push({ title: 'Verteilbasis', level: 'gruen',
@@ -336,7 +346,10 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
     // 6. Hinweise der Berechnung (z. B. negativer Verbrauch)
     if (settlement.warnings.length > 0) {
       const lines = attentionLines(settlement)
-      list.push({ title: 'Hinweise der Berechnung', level: attentionLevel(settlement), tab: 'abrechnung', focus: CHECKS_TARGET, cta: 'Abrechnung ansehen',
+      // Bei abgeschlossener Abrechnung stehen die Hinweise des eingefrorenen Stands da: Beheben ließe sich nichts, ohne sie wieder zu
+      // öffnen, also nur ein Hinweis (nicht im nächsten Schritt), solange keiner ein Fehler ist (#755).
+      const frozen = settlement.closed && attentionLevel(settlement) !== 'rot' ? { hint: true as const } : {}
+      list.push({ title: 'Hinweise der Berechnung', level: attentionLevel(settlement), tab: 'abrechnung', focus: CHECKS_TARGET, cta: 'Abrechnung ansehen', ...frozen,
         detail: lines.length > 0 ? '' : attentionDetail(settlement), lines })
     }
 
@@ -404,7 +417,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
   const greenCount = relevant.filter((c) => c.level === 'gruen').length
   const pct = relevant.length ? Math.round((greenCount / relevant.length) * 100) : 0
   // Nächster Schritt: erst rote, dann gelbe offene Punkte
-  const next = relevant.find((c) => c.level === 'rot' && c.tab) ?? relevant.find((c) => c.level === 'gelb' && c.tab)
+  const next = nextStep(relevant)
   // Die offenen Punkte beim Namen, für die Zeile nach dem Abschluss (M9). Die Zeile des Versands nennt
   // cockpitSubtitle nicht noch einmal, sie sagt deren Stand selbst (Durchsicht S2).
   const sentAt = settlement?.closed?.sentAt ?? null

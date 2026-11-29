@@ -31,7 +31,7 @@ const item = (id: string, patch: Partial<CostItem> = {}, year = YEAR): CostItem 
 const meter = (id: string): Meter => ({ id, propertyId: 'objekt-1', name: `Wasser ${id}`, unitId: 'u1', type: 'kaltwasser', unit: 'm³' })
 type Consumption = { meterId: string; consumption: number; readingCount: number; warnings: string[]; notices?: Notice[] }
 
-type Stock = { units: Unit[]; tenancies: Tenancy[]; settlement?: Partial<Settlement>; items?: CostItem[]; meters?: Meter[]; consumption?: Consumption[]; upcoming?: UpcomingDeadline[]; bankOpen?: number }
+type Stock = { kind?: string; withUploads?: boolean; units: Unit[]; tenancies: Tenancy[]; settlement?: Partial<Settlement>; items?: CostItem[]; meters?: Meter[]; consumption?: Consumption[]; upcoming?: UpcomingDeadline[]; bankOpen?: number }
 
 function page(stock: Stock): ReturnType<typeof vi.fn> {
   const settlement: Settlement = {
@@ -42,13 +42,14 @@ function page(stock: Stock): ReturnType<typeof vi.fn> {
   vi.stubGlobal('fetch', async (url: string) => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     const path = url.split('?')[0] ?? url
-    if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'Lindenweg 12', kind: 'mfh', address: 'Lindenweg 12, 12345 Musterstadt', landlordName: null, iban: null, paymentDeadlineDays: null }])
+    if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'Lindenweg 12', kind: stock.kind ?? 'mfh', address: 'Lindenweg 12, 12345 Musterstadt', landlordName: null, iban: null, paymentDeadlineDays: null }])
     // Auch das Vorjahr, in das „Demnächst fällig“ wechselt (#190)
     if (path === `/api/settlement/${YEAR}` || path === `/api/settlement/${YEAR - 1}`) return json(settlement)
     if (path === '/api/costItems') return json(stock.items ?? [item('k1')])
     if (path === '/api/meters') return json(stock.meters ?? [])
     if (path === `/api/consumption/${YEAR}`) return json(stock.consumption ?? [])
     if (path === '/api/upcoming') return json({ today: `${YEAR + 1}-11-20`, until: `${YEAR + 2}-02-18`, items: stock.upcoming ?? [] })
+    if (path === '/api/uploads' && stock.withUploads) return json((stock.items ?? []).filter((c) => c.invoiceFile).map((c) => ({ file: c.invoiceFile, costItemIds: [c.id] })))
     if (path === '/api/bank/open-count') return json({ count: stock.bankOpen ?? 0 })
     return json([])
   })
@@ -112,6 +113,68 @@ test('Verteilbasis ohne Miteigentumsanteile bei einer Wohnung: die Wohnung öffn
   })
   await clickRow('Verteilbasis', /Miteigentumsanteile/)
   expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'unit', id: 'u2' })
+})
+
+// #755: Die Zeile liest den Hinweis `basis.self-no-persons` der Berechnung, sie baut dessen Bedingung nicht nach.
+const selfNoPersons: Notice = { code: 'basis.self-no-persons', level: 'warning', title: 'Personenzahl der eigenen Wohnung fehlt', text: 'Für die selbstgenutzte Wohnung U2 ist keine Personenzahl hinterlegt.', subject: { kind: 'unit', id: 'u2' } }
+const selfStock = (settlement: Partial<Settlement> = {}): Stock => ({
+  units: [unit('u1'), unit('u2', { participates: false, selfUsed: true })], tenancies: [tenancy('t1', 'u1')],
+  items: [item('k1', { key: 'persons', category: 'Müllabfuhr' })], settlement: { notices: [selfNoPersons], warnings: [selfNoPersons.text], ...settlement },
+})
+
+test('Verteilbasis mit dem Hinweis zur Eigennutzung ohne Personenzahl: gelb, nicht grün, Sprung zur Wohnung; Nächster Schritt dorthin statt zu den Belegen (#755)', async () => {
+  const navigate = page({ ...selfStock(), items: [item('k1', { key: 'persons', category: 'Müllabfuhr', invoiceFile: undefined })] })
+  await clickRow('Verteilbasis', /Personenzahl/)
+  expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'unit', id: 'u2' })
+  expect(screen.queryByText(/der Eigenanteil bleibt beim Vermieter/)).toBeNull()
+  expect(document.body.textContent).toMatch(/Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen Wohnung mit/)
+  // „Belege vollständig“ steht davor und ist gelb, der nächste Schritt ist trotzdem der, der eine Zahl ändert
+  expect(document.body.textContent).toContain('Belege nachreichen')
+  navigate.mockClear()
+  fireEvent.click(await screen.findByRole('button', { name: /Nächster Schritt: Personenzahl eintragen/ }, SLOW))
+  expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'unit', id: 'u2' })
+})
+
+test('Abgeschlossene Abrechnung ohne Versanddatum mit dem Hinweis: Verteilbasis sagt es in der Vergangenheit und ist nicht der nächste Schritt (#755)', async () => {
+  const closed = { sentAt: null, savedAt: `${YEAR + 1}-02-01` } as unknown as Settlement['closed']
+  const navigate = page({ ...selfStock({ closed }), withUploads: true, items: [item('k1', { key: 'persons', category: 'Müllabfuhr', invoiceFile: 'k1.pdf' })] })
+  const row = (await screen.findAllByText('Verteilbasis', { selector: '.check-title' }, SLOW))[0]?.closest('.check-row')
+  expect(row?.textContent).toMatch(/In der abgeschlossenen Abrechnung fehlte für U2 die Personenzahl/)
+  expect(row?.textContent).toMatch(/Wieder öffnen/)
+  expect(row?.textContent).toMatch(/Wohnung ansehen/)
+  // Eine Eintragung ändert den eingefrorenen Stand nicht: Der nächste Schritt ist das Versanddatum
+  fireEvent.click(await screen.findByRole('button', { name: /Nächster Schritt: Versanddatum eintragen/ }, SLOW))
+  expect(navigate).toHaveBeenCalledWith('abrechnung', { kind: 'section', section: 'sentAt' })
+})
+
+test('Verteilbasis: mehrere selbst genutzte Wohnungen ohne Personenzahl stehen alle in der Zeile, der Sprung führt zur Karte „Wohnungen“ (#755)', async () => {
+  const navigate = page({
+    ...selfStock(),
+    units: [unit('u1'), unit('u2', { participates: false, selfUsed: true }), unit('u3', { participates: false, selfUsed: true }), unit('u4', { participates: false, selfUsed: true, selfPersons: 3 })],
+  })
+  await clickRow('Verteilbasis', /Personenzahl/)
+  expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'section', section: 'units' })
+  expect(document.body.textContent).toMatch(/Für U2 und U3 fehlt die Personenzahl des eigenen Haushalts/)
+  expect(document.body.textContent).not.toMatch(/U4 fehlt/)
+})
+
+test('Nächster Schritt: „Hausgeldabrechnung“ (fehlende Kosten) geht vor „Belege nachreichen“ (#755)', async () => {
+  const navigate = page({ units: [unit('u1')], tenancies: [tenancy('t1', 'u1')], items: [item('k1', { invoiceFile: undefined })], kind: 'etw' })
+  expect(await screen.findByText('Hausgeldabrechnung', { selector: '.check-title' }, SLOW)).toBeTruthy()
+  fireEvent.click(await screen.findByRole('button', { name: /Nächster Schritt: Belege erfassen/ }, SLOW))
+  expect(navigate).toHaveBeenCalledWith('belege:eingang', undefined)
+})
+
+test('Verteilbasis: Eigennutzung ohne den Hinweis bleibt grün (#755)', async () => {
+  page({ ...selfStock(), settlement: { notices: [], warnings: [] } })
+  expect(await screen.findByText(/der Eigenanteil bleibt beim Vermieter/, {}, SLOW)).toBeTruthy()
+})
+
+test('Nächster Schritt: gelbes „Zählerstände“ (Heizung nicht nach Verbrauch) geht vor „Belege nachreichen“ (#755)', async () => {
+  const notice: Notice = { code: 'heating.not-by-consumption', level: 'warning', title: 'Heizung', text: 'nicht nach Verbrauch', subject: { kind: 'costItem', id: 'k1' } }
+  const navigate = page({ units: [unit('u1')], tenancies: [tenancy('t1', 'u1')], items: [item('k1', { category: 'Heizung und Warmwasser', invoiceFile: undefined })], settlement: { notices: [notice], warnings: ['nicht nach Verbrauch'] } })
+  fireEvent.click(await screen.findByRole('button', { name: /Nächster Schritt: Heizkosten prüfen/ }, SLOW))
+  expect(navigate).toHaveBeenCalledWith('kosten', { kind: 'costItem', id: 'k1' })
 })
 
 test('Zählerstände fehlen bei einem Zähler: der Zähler öffnet sich; bei zweien bleibt es bei der Seite', async () => {
