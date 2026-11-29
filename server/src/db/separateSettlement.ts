@@ -96,6 +96,26 @@ function readMonth(raw: unknown, what: string): string | null {
   return key
 }
 
+// #760 (Nachprüfung 2 zu M1): **Die eine Stelle**, die sagt, ob ein Monat der Heizstaffel zum Zusammenführen gehört: nur
+// Monate, die keiner getrennt abgerechneten Heizperiode gehören (`separateOwner`). Heizstufen in Monaten einer solchen
+// Heizperiode gehören zu Weg d und ihrer Heizkostenabrechnung; Erkennung (`openSplitOf`), Vorschau und Schreiben
+// (`mergeRowsOf`) fragen dieselbe Funktion, auch wenn davor und danach zusammengeführt wird.
+// `plant`: die Anlage nach dem Schreiben (beim Ausschalten von Weg d mit der beendeten Spanne), sonst die heutige.
+const mergeable = (c: Ctx, month: string, plant: PlantWay = c.plant): boolean => separateOwner(plant, c.objectRules, month) === null
+
+// Die Staffeln eines Mietverhältnisses ab `from` nach dem Zusammenführen: in zusammenführbaren Monaten eine Vorauszahlung
+// (übrige plus Heizung) und Heizung 0, in Monaten einer getrennt abgerechneten Heizperiode beide Staffeln wie bisher.
+// Grenzen sind die Stufen beider Staffeln und jeder Monat, an dem sich `mergeable` ändert, bis drei Jahre nach heute.
+function mergeRowsOf(c: Ctx, t: Tenancy, from: string, plant: PlantWay = c.plant): { from: string; prepaymentCents: number; heatingCents: number }[] {
+  const heat = t.heatingPrepayments ?? []
+  const last = shiftMonth(monthOf(c.today), 36)
+  const bounds = new Set([from, ...t.prepayments.map((e) => e.from), ...heat.map((e) => e.from)].filter((b) => b >= from))
+  for (let m = shiftMonth(from, 1); m <= last; m = shiftMonth(m, 1)) if (mergeable(c, m, plant) !== mergeable(c, shiftMonth(m, -1), plant)) bounds.add(m)
+  return [...bounds].sort().map((b) => mergeable(c, b, plant)
+    ? { from: b, prepaymentCents: rate(t.prepayments, b) + rate(heat, b), heatingCents: 0 }
+    : { from: b, prepaymentCents: rate(t.prepayments, b), heatingCents: rate(heat, b) })
+}
+
 // #760 (Durchsicht A4): Gilt an einem Mietverhältnis der versorgten Wohnungen in einem noch nicht abgeschlossenen
 // Zeitraum eine Heizstaffel über 0 (auch bei beendeten Mietverhältnissen mit Monaten darin)? Dann gibt es eine getrennte
 // Heizvorauszahlung, gleich ob die Anlage noch „aufgeteilt“ sagt (`separateSettlement`): Nach „Vorauszahlung wieder
@@ -123,7 +143,7 @@ function openSplitOf(c: Ctx, unitNames: ReadonlyMap<string, string>): OpenHeatin
     const last = [shiftMonth(monthOf(c.today), 36), ...(t.end !== null ? [monthOf(t.end)] : [])].sort()[0] ?? open
     let from: string | undefined
     for (let m = open; m <= last; m = shiftMonth(m, 1)) {
-      if (rate(heat, m) > 0 && separateOwner(c.plant, c.objectRules, m) === null) { from = m; break }
+      if (rate(heat, m) > 0 && mergeable(c, m)) { from = m; break }
     }
     if (from !== undefined) hits.push({ t, from })
   }
@@ -175,7 +195,7 @@ function lastShare(c: Ctx, x: string, withWater: boolean): { permille: number; s
 type Ask = { kind: 'total' | 'heating' | 'provisional'; period: BillingPeriod; months: string[] }
 type OverrideEntry = { tenancy: Tenancy; period: BillingPeriod; cents: number | null; asks: Ask[]; remainder: { period: BillingPeriod; months: string[] } | null }
 type StepEntry = { tenancy: Tenancy; first: string; rows: { from: string; totalCents: number; heatingCents: number }[] }
-type MergeEntry = { tenancy: Tenancy; from: string; rows: { from: string; prepaymentCents: number }[] }
+type MergeEntry = { tenancy: Tenancy; from: string; rows: { from: string; prepaymentCents: number; heatingCents: number }[] }
 type Plan = {
   preview: SeparatePreview
   separate: boolean
@@ -299,17 +319,16 @@ function planOn(c: Ctx, rawMonth: unknown): Plan {
 function planOff(c: Ctx, rawUntil: unknown, rawMonth: unknown): Plan {
   const span = c.plant.separateSpans.find((s) => s.until === null)
   const blocked: string[] = []
-  const mergesFrom = (from: string): MergeEntry[] => c.tenancies.flatMap((t) => {
+  const mergesFrom = (from: string, plant: PlantWay = c.plant): MergeEntry[] => c.tenancies.flatMap((t) => {
     const heat = t.heatingPrepayments ?? []
     if (heat.length === 0 || (t.end !== null && t.end < `${from}-01`)) return []
-    const bounds = [...new Set([from, ...t.prepayments.map((e) => e.from), ...heat.map((e) => e.from)])].filter((b) => b >= from).sort()
-    return [{ tenancy: t, from, rows: bounds.map((b) => ({ from: b, prepaymentCents: rate(t.prepayments, b) + rate(heat, b) })) }]
+    return [{ tenancy: t, from, rows: mergeRowsOf(c, t, from, plant) }]
   })
   const out = (way: 'separate' | 'samePeriod', month: string, until: PeriodKey | null, earliestUntil: PeriodKey | null, keep: SeparatePreview['keep'], overrides: OverrideEntry[], merges: MergeEntry[], spanPlan: Plan['span']): Plan => ({
     preview: {
       separate: false, way, month, earliestMonth: earliestMonth(c), until, earliestUntil, share: null, steps: [],
       overrides: outOverrides(overrides), deadlines: [], effects: [], keep,
-      merge: merges.map((m) => ({ tenancyId: m.tenancy.id, tenantName: m.tenancy.tenantName, rows: m.rows })), blocked, token: '',
+      merge: merges.map((m) => ({ tenancyId: m.tenancy.id, tenantName: m.tenancy.tenantName, rows: m.rows.map((r) => ({ from: r.from, prepaymentCents: r.prepaymentCents, ...(r.heatingCents > 0 ? { heatingCents: r.heatingCents } : {}) })) })), blocked, token: '',
     },
     separate: false, way, x: month, steps: [], overrides, span: spanPlan, until, merges,
   })
@@ -372,7 +391,7 @@ function planOff(c: Ctx, rawUntil: unknown, rawMonth: unknown): Plan {
   })
   return out('separate', until.key, until.key, w.key,
     keep.map((h) => ({ period: h.key, label: periodLabel(h), deadline: settlementDeadline(h) })),
-    overrides, mergesFrom(until.key), { from: span.from, keep: keep.length > 0 })
+    overrides, mergesFrom(until.key, next), { from: span.from, keep: keep.length > 0 })
 }
 
 async function plan(db: Database, plantId: string, body: unknown, today: string): Promise<Plan | null> {
@@ -588,7 +607,9 @@ async function writeSeparateIn(tx: Transaction, plantId: string, p: Plan, { step
           await writeSchedule(tx, prepayments, m.tenancy, m.tenancy.prepayments.filter((e) => e.from < m.from), m.rows.map((r) => ({ from: r.from, monthlyCents: r.prepaymentCents })), p.way === 'samePeriod')
           // Die Stufe genau im Monat des Zusammenführens fällt weg; ob danach noch ein Heizbetrag gälte, sagen deshalb nur die
           // Stufen davor (Nachprüfung von #704, B: Eine 0-Stufe in diesem Monat ließ sonst den früheren Betrag wieder aufleben).
-          await writeSchedule(tx, heatingPrepayments, m.tenancy, before, rate(before, m.from) > 0 ? [{ from: m.from, monthlyCents: 0 }] : [])
+          // Nachprüfung 2 zu M1: Heizstufen in Monaten einer getrennt abgerechneten Heizperiode bleiben (`mergeRowsOf`); geschrieben
+          // wird nur, wo sich der Betrag gegenüber dem davor ändert.
+          await writeSchedule(tx, heatingPrepayments, m.tenancy, before, m.rows.map((r) => ({ from: r.from, monthlyCents: r.heatingCents })), true)
         }
       }
     }

@@ -338,6 +338,58 @@ test('#760: Heizstufen einer getrennt abgerechneten Heizperiode bleiben beim Zus
   }
 })
 
+// #760 (Nachprüfung 2 zu M1): Dieselbe Wirkung in anderer Reihenfolge. Aufgeteilt bei gleichem Zeitraum ab 01/2024,
+// danach Heizung Mai bis April, getrennt ab 05/2025, ausgeschaltet ab 2026/27 (2025/26 bleibt getrennt). Die Heizstufen
+// vor 05/2025 sind offen und werden zusammengeführt; die der getrennten Heizperiode 2025/26 bleiben stehen, auch wenn davor
+// und danach zusammengeführt wird. Vorher überschrieb das Zusammenführen ab 01/2024 alles, und die Heizkostenabrechnung
+// 2025/26 verlor 960 € Vorauszahlung je Mieter.
+test('#760: Zusammenführen um eine getrennt abgerechnete Heizperiode herum lässt deren Heizvorauszahlung stehen', async () => {
+  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: '2026-11-21' })
+  try {
+    const send = (url: string, method: string, body?: unknown) =>
+      fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+    // Das OG endet mitten in der getrennten Heizperiode (Prüfauftrag): Auch seine Heizstufen dort bleiben.
+    for (const [name, areaM2, tenantName, end] of [['EG', 80, 'Sabine Lorenz', null], ['OG', 70, 'Tobias Brandt', '2025-10-31']] as const) {
+      const u = await s.api<{ id: string }>('/api/units', jsonPost({ name, areaM2, participates: true }))
+      await s.api('/api/tenancies', jsonPost({ unitId: u.id, tenantName, persons: 2, start: '2020-01-01', end, prepayments: [{ from: '2020-01', monthlyCents: 20000 }] }))
+    }
+    const { plant } = await jsonOf<{ plant: HeatingPlant }>(await send('/api/heating-plants', 'POST', { energy: 'gas', method: 'service' }))
+    const ein = async (month: string) => {
+      const pv = await jsonOf<SeparatePreview>(await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', { separate: true, month }))
+      const steps = Object.fromEntries(pv.steps.map((st) => [st.tenancyId, Object.fromEntries(st.rows.map((r) => [r.from, 8000]))]))
+      assert.equal((await send(`/api/heating-plants/${plant.id}/separate`, 'PUT', { separate: true, month, answers: { understood: true, steps, token: pv.token } })).status, 200)
+    }
+    await ein('2024-01')
+    const rules = { startMonth: 5, changes: [] }
+    const pp = await jsonOf<{ token: string }>(await send(`/api/heating-plants/${plant.id}/period/preview`, 'POST', { rules }))
+    assert.equal((await send(`/api/heating-plants/${plant.id}/period`, 'PUT', { rules, answers: { understood: true, token: pp.token } })).status, 200)
+    await ein('2025-05')
+    await s.api('/api/costItems', jsonPost({ period: '2025-05', category: 'Heizung und Warmwasser', key: 'area', heatingPlantId: plant.id, taxYear: 2026, description: 'Gas', amountCents: 200000 }))
+    const off = await jsonOf<SeparatePreview>(await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', { separate: false, until: '2026-05' }))
+    assert.deepEqual(off.keep.map((k) => k.period), ['2025-05'])
+    assert.equal((await send(`/api/heating-plants/${plant.id}/separate`, 'PUT', { separate: false, until: '2026-05', answers: { merge: true, understood: true, token: off.token } })).status, 200)
+    const heizkosten = async () => (await s.api<Settlement>(`/api/heating-settlement/${plant.id}/2025-05`)).statements.map((st) => st.prepaymentCents)
+    assert.deepEqual(await heizkosten(), [96000, 48000])
+    const p2024 = async () => (await s.api<Settlement>('/api/settlement/2024')).statements.map((st) => [st.prepaymentCents, st.heatingPrepaymentCents ?? 0])
+    const vorher2024 = await p2024()
+    // Offen bleibt die Heizstufe vor 05/2025; der Knopf führt ab dem frühesten offenen Monat zusammen.
+    const liste = async () => (await s.api<HeatingPlant[]>('/api/heating-plants')).find((p) => p.id === plant.id) ?? assert.fail('keine Anlage')
+    assert.equal((await liste()).openHeatingSplit?.from, '2024-01')
+    const merge = await jsonOf<SeparatePreview>(await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', { separate: false, month: '2024-01' }))
+    assert.equal((await send(`/api/heating-plants/${plant.id}/separate`, 'PUT', { separate: false, month: '2024-01', answers: { merge: true, understood: true, token: merge.token } })).status, 200)
+    // Die getrennte Heizperiode 2025/26 behält ihre Heizvorauszahlung; 2024 rechnet dieselbe Summe an, ohne getrennten Ausweis.
+    assert.deepEqual(await heizkosten(), [96000, 48000])
+    assert.deepEqual((await p2024()).map(([total]) => total), vorher2024.map(([total]) => total))
+    assert.deepEqual((await p2024()).map(([, heat]) => heat), [0, 0])
+    const t = (await s.api<Tenancy[]>('/api/tenancies'))[0] ?? assert.fail('kein Mietverhältnis')
+    assert.deepEqual(t.heatingPrepayments, [{ from: '2025-05', monthlyCents: 8000 }, { from: '2026-05', monthlyCents: 0 }])
+    assert.deepEqual(t.prepayments.filter((e) => e.from >= '2024-01'), [{ from: '2025-05', monthlyCents: 12000 }, { from: '2026-05', monthlyCents: 20000 }])
+    assert.equal((await liste()).openHeatingSplit, undefined)
+  } finally {
+    s.stop()
+  }
+})
+
 // #690 Punkt 1: Objekt im Kalenderjahr, Heizung Juli bis Juni. Im November 2026 endet die Auswahl beim Zeitraum 2026,
 // und die Heizperiode 2026/2027 endet erst 2027: Bis Januar ließen sich für sie weder Kosten noch die monatliche
 // Verbrauchsinformation erfassen.

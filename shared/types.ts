@@ -1079,7 +1079,8 @@ export type SeparatePreview = {
   // (Laienprobe B3a), vorher und nachher nach den Vorschlägen dieser Vorschau.
   effects: PeriodEffect[]
   keep: { period: PeriodKey; label: string; deadline: string }[]
-  merge: { tenancyId: string; tenantName: string; rows: { from: string; prepaymentCents: number }[] }[]
+  // `heatingCents` (#760): in Monaten einer getrennt abgerechneten Heizperiode bleibt die Heizvorauszahlung daneben stehen.
+  merge: { tenancyId: string; tenantName: string; rows: { from: string; prepaymentCents: number; heatingCents?: number }[] }[]
   // #760 (Nachprüfung K-a): Beim Zusammenführen bei gleichem Zeitraum der früheste offene Monat mit Heizstufe, wenn er vor
   // dem gewählten liegt; erst ab ihm zusammengeführt lässt sich die Anlage entfernen.
   openFrom?: string

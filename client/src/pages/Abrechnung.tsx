@@ -1568,7 +1568,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                             <td className="num">{fmtEuro(data.landlord.totalCents)}</td>
                           </tr>
                           <tr>
-                            <td colSpan={3} className="muted">davon Gegenbuchung, keine Kosten dieses Zeitraums. Die Gesamtkosten rechnen sie wie die Abrechnung: Rechnungen {fmtEuro(kpi.invoicesCents)}, <NoteText parts={carryParts(kpi)} /></td>
+                            <td colSpan={3} className="muted">davon Gegenbuchung der Überträge, keine Kosten dieses Zeitraums. Die Kachel „Gesamtkosten“ zählt deshalb: Rechnungen {fmtEuro(kpi.invoicesCents)}, <NoteText parts={carryParts(kpi)} /></td>
                             <td className="num muted">{fmtEuro(data.landlord.totalCents - kpi.landlordCents)}</td>
                           </tr>
                           <tr>

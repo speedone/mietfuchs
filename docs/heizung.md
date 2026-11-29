@@ -54,8 +54,10 @@ Zählern und Positionen in repository.ts (heating.ts importiert von dort, nie um
   Mietverhältnisse und den frühesten offenen Monat. Der Knopf „Vorauszahlung wieder zusammenführen“ steht dann auch ohne
   `separateSettlement` (`openHeatingSplit` in der Liste der Route, `separateActions`), und `planOff` schlägt diesen Monat
   vor; so führt der Weg immer bis zum Entfernen. Zusammengeführt wird beim Entfernen nicht. **Monate einer getrennt
-  abgerechneten Heizperiode zählen nie** (`separateOwner`, Nachprüfung M1): Ihre Heizstufen gehören zu Weg d, das
-  Zusammenführen fasst sie nicht an (vorher setzte es nach dem Ausschalten die Vorauszahlung der offenen
+  abgerechneten Heizperiode zählen nie** (`mergeable` in db/separateSettlement.ts, die eine Stelle für Erkennung, Vorschau
+  und Schreiben, `mergeRowsOf`; Nachprüfung M1 und 2): Ihre Heizstufen gehören zu Weg d, das Zusammenführen fasst sie nicht
+  an, auch wenn davor und danach zusammengeführt wird (dann wechselt die Staffel an den Grenzen der Heizperiode: davor eine
+  Vorauszahlung, darin beide Staffeln wie bisher, danach wieder eine; Zufallsprüfung in invariant-heizperiode.test.ts) (vorher setzte es nach dem Ausschalten die Vorauszahlung der offenen
   Heizkostenabrechnung still auf 0), und das Entfernen sperrt dort `separate`. Ist noch aufgeteilt, bleibt der Vorschlag
   des Zusammenführens der laufende Zeitraum (das Vorjahr bleibt, wie gezahlt); liegt eine Heizstufe in einem früheren
   offenen Monat, nennt das Fenster ihn als zweite Möglichkeit (`openFrom`, `mergeEarlierNote`), und die Karte sagt nach

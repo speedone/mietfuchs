@@ -1201,8 +1201,11 @@ for (const variant of VARIANTS) {
             // Negativ nur mit einer Gutschrift (Nachprüfung K-e, je Abrechnung): eine Position unter 0 in diesem Zeitraum,
             // oder die negativen Teile des Vermieters stammen nur aus Leerstand, Eigennutzung oder fehlender Verteilbasis.
             const negative = r.landlord.rows.flatMap((x) => (x.landlordParts ?? []).filter((p) => p.cents < 0))
-            const credit = stock.costItems.some((c) => c.period === key && c.amountCents < 0) ||
-              (negative.length > 0 && negative.every((p) => p.reason === 'vacancy' || p.reason === 'selfUse' || p.reason === 'noBasis'))
+            // Nachprüfung K c: die zweite Ausnahme nur mit einer negativen Übertragszeile im Zeitraum (Kennung mit „:“).
+            const creditItem = stock.costItems.some((c) => c.period === key && c.amountCents < 0)
+            const negativeCarry = [...r.landlord.rows, ...r.statements.flatMap((st) => st.rows)].some((x) => x.costItemId.includes(':') && x.shareCents < 0)
+            const credit = creditItem ||
+              (negativeCarry && negative.length > 0 && negative.every((p) => p.reason === 'vacancy' || p.reason === 'selfUse' || p.reason === 'noBasis'))
             KPI_STATS.open++
             if (!credit) KPI_STATS.checked++
             if (!credit) assert.ok(kpi.tenantsCents <= kpi.totalCents, `${where}: Mieter ${kpi.tenantsCents} über Gesamtkosten ${kpi.totalCents}`)

@@ -147,12 +147,18 @@ export function neighbors(ids: readonly string[], id: string): { prev: string | 
 // Stücke nennen der Kostenvergleich und die Kontrolle der Seite Abrechnung (K-d).
 export type NotePart = string | { term: 'fuelStock' | 'accrualPrinciple'; text: string }
 export function carryParts(k: Pick<SettlementTotals, 'stockCarryCents' | 'otherCarryCents'>): NotePart[] {
-  const parts: NotePart[][] = []
-  if (k.stockCarryCents > 0) parts.push([`dazu ${fmtEuro(k.stockCarryCents)} aus dem `, { term: 'fuelStock', text: 'Vorrat' }])
-  if (k.stockCarryCents < 0) parts.push([`davon ${fmtEuro(-k.stockCarryCents)} in den `, { term: 'fuelStock', text: 'Vorrat' }])
-  if (k.otherCarryCents > 0) parts.push([`dazu ${fmtEuro(k.otherCarryCents)} aus `, { term: 'accrualPrinciple', text: 'Rechnungen anderer Zeiträume' }])
-  if (k.otherCarryCents < 0) parts.push([`davon ${fmtEuro(-k.otherCarryCents)} für `, { term: 'accrualPrinciple', text: 'andere Zeiträume' }])
-  return parts.flatMap((p, i) => (i === 0 ? p : [' und ', ...p]))
+  // Je Quelle ein Teil mit Vorzeichen; der erste beginnt mit „dazu“ bzw. „davon“, ein zweiter mit gleichem Vorzeichen mit
+  // „und“, mit anderem mit „, abzüglich“ bzw. „, dazu“ (Nachprüfung K a: „und davon“ las sich wie ein Teil des ersten).
+  const parts: { sign: 1 | -1; cents: number; tail: NotePart[] }[] = []
+  if (k.stockCarryCents > 0) parts.push({ sign: 1, cents: k.stockCarryCents, tail: [' aus dem ', { term: 'fuelStock', text: 'Vorrat' }] })
+  if (k.stockCarryCents < 0) parts.push({ sign: -1, cents: -k.stockCarryCents, tail: [' in den ', { term: 'fuelStock', text: 'Vorrat' }] })
+  if (k.otherCarryCents > 0) parts.push({ sign: 1, cents: k.otherCarryCents, tail: [' aus ', { term: 'accrualPrinciple', text: 'Rechnungen anderer Zeiträume' }] })
+  if (k.otherCarryCents < 0) parts.push({ sign: -1, cents: -k.otherCarryCents, tail: [' für ', { term: 'accrualPrinciple', text: 'andere Zeiträume' }] })
+  return parts.flatMap((p, i) => {
+    const prev = parts[i - 1]
+    const lead = !prev ? (p.sign > 0 ? 'dazu ' : 'davon ') : prev.sign === p.sign ? ' und ' : p.sign > 0 ? ', dazu ' : ', abzüglich '
+    return [`${lead}${fmtEuro(p.cents)}`, ...p.tail]
+  })
 }
 export function carryNote(k: SettlementTotals): NotePart[] | null {
   if (k.carryCents === 0) return null
