@@ -14,7 +14,7 @@ import type { NoticeSubject } from './types'
 export type NewForm = 'unit' | 'tenancy' | 'costItem'
 // Die Karten, zu denen gesprungen wird, je Seite: Stammdaten (`units`, `tenancies`), Abrechnung (`checks` = „Zu
 // prüfen“, `sentAt` = Kopfzeile mit „Als versendet markieren“ bzw. „versendet am“), Einstellungen (`landlord`, `ai`, `about`).
-export type SectionId = 'units' | 'tenancies' | 'checks' | 'sentAt' | 'landlord' | 'ai' | 'about' | 'access' | 'backup'
+export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 'landlord' | 'ai' | 'about' | 'access' | 'backup'
 // 'rent' (#765): angespannter Wohnungsmarkt und Kappungsgrenze unter „Weitere Angaben“ am Objekt.
 export type PropertyPart = 'tax' | 'landlord' | 'rent'
 export type JumpTarget =

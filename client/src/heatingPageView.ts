@@ -49,6 +49,8 @@ export type TodoStep = {
   more?: string
   page?: 'kosten' | 'zaehler' | 'abrechnung'
   card?: string
+  // #765: Die Abrechnung meldet zu dieser Zeile nur Hinweise; sie stehen in der Karte „Hinweise“, dorthin führt der Knopf.
+  hints?: true
   // Die Anlage derselben Linie, bei der der Schritt steht (Kesseltausch: § 6a bei der Anlage, die am Ende heizt).
   plant?: { id: string; name: string }
 }
@@ -221,10 +223,14 @@ function selfSteps(i: Parameters<typeof selfTodos>[0]): TodoStep[] {
     if (colouring.length === 0) return own
     const light = colouring.reduce<Light>((a, n) => worse(a, lightOfNotice(n) ?? 'green'), own.light)
     const titles = [...new Set(colouring.map((n) => n.title))]
-    const said = `Die Abrechnung meldet: ${andList(titles.map((t) => `„${t}“`))}; Einzelheiten stehen auf der Seite Abrechnung unter „Zu prüfen“.`
+    // #765: Fehler und Warnungen stehen unter „Zu prüfen“, Hinweise in der Karte „Hinweise“ darunter.
+    const onlyHints = colouring.every((n) => n.level !== 'error' && n.level !== 'warning')
+    const where = onlyHints ? '„Hinweise“' : colouring.some((n) => n.level !== 'error' && n.level !== 'warning') ? '„Zu prüfen“ und „Hinweise“' : '„Zu prüfen“'
+    const said = `Die Abrechnung meldet: ${andList(titles.map((t) => `„${t}“`))}; Einzelheiten stehen auf der Seite Abrechnung unter ${where}.`
     // „Noch nicht geprüft“ entfällt, sobald die Abrechnung zum Thema etwas meldet.
     const kept = own.light === 'green' ? '' : own.detail.replace(NOT_CHECKED, '').trim()
-    return { ...own, light, detail: kept === '' ? said : `${kept} ${said}`, ...(own.page === undefined && own.card === undefined ? { page: 'abrechnung' as const } : {}) }
+    const toPage = own.page === undefined && own.card === undefined
+    return { ...own, light, detail: kept === '' ? said : `${kept} ${said}`, ...(toPage ? { page: 'abrechnung' as const } : {}), ...(toPage && onlyHints ? { hints: true as const } : {}) }
   }
   const steps: TodoStep[] = []
 

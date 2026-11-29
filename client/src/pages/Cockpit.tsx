@@ -32,7 +32,7 @@ import UpcomingCard from '../components/UpcomingCard'
 import BackupReminder from '../components/BackupReminder'
 import type { UpcomingAction } from '../upcomingView'
 import { isSubject, type JumpTarget } from '../focus'
-import { BACKUP_TARGET, CHECKS_TARGET, NEW_COST_ITEM_TARGET, SENT_AT_TARGET, TENANCIES_TARGET, senderFix, soleSubject, unitsTarget } from '../jumpTargets'
+import { BACKUP_TARGET, CHECKS_TARGET, HINTS_TARGET, NEW_COST_ITEM_TARGET, SENT_AT_TARGET, TENANCIES_TARGET, senderFix, soleSubject, unitsTarget } from '../jumpTargets'
 
 type Props = {
   units: Unit[]
@@ -349,7 +349,9 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
       // Bei abgeschlossener Abrechnung stehen die Hinweise des eingefrorenen Stands da: Beheben ließe sich nichts, ohne sie wieder zu
       // öffnen, also nur ein Hinweis (nicht im nächsten Schritt), solange keiner ein Fehler ist (#755).
       const frozen = settlement.closed && attentionLevel(settlement) !== 'rot' ? { hint: true as const } : {}
-      list.push({ title: 'Hinweise der Berechnung', level: attentionLevel(settlement), tab: 'abrechnung', focus: CHECKS_TARGET, cta: 'Abrechnung ansehen', ...frozen,
+      // #765: nur Hinweise stehen auf der Seite Abrechnung in der Karte „Hinweise“, Fehler und Warnungen unter „Zu prüfen“.
+      const onlyHints = !(settlement.notices ?? []).some((n) => n.level === 'error' || n.level === 'warning')
+      list.push({ title: 'Hinweise der Berechnung', level: attentionLevel(settlement), tab: 'abrechnung', focus: onlyHints ? HINTS_TARGET : CHECKS_TARGET, cta: 'Abrechnung ansehen', ...frozen,
         detail: lines.length > 0 ? '' : attentionDetail(settlement), lines })
     }
 

@@ -9,7 +9,7 @@ import { appFetch } from '../access'
 import { invoiceLabel, renderInvoicePages } from '../pdfPreview'
 import { usePeriod } from '../period'
 import { useFocusTarget, useRefocus, useSectionJump, type JumpTarget } from '../focus'
-import { NEW_TENANCY_TARGET, senderFix } from '../jumpTargets'
+import { CHECKS_TARGET, NEW_TENANCY_TARGET, senderFix } from '../jumpTargets'
 import { itemsOfFile, settledInvoiceFiles, statementInvoiceFiles, type BookedFiles, type PlantPeriods } from '../costPeriods'
 import { filesByItem } from '../receipts'
 import { useOpenForm, useProperty, withProperty } from '../property'
@@ -100,7 +100,7 @@ const returnLineText = (line: string) => `Die Rücksendeangabe über der Anschri
 const NO_BOOKED_FILES: BookedFiles = new Map()
 
 // Die Karten der Seite, zu denen ein Sprung führen kann (#554)
-const ABRECHNUNG_SECTIONS = ['checks', 'sentAt'] as const
+const ABRECHNUNG_SECTIONS = ['checks', 'hints', 'sentAt'] as const
 
 export default function Abrechnung({ settings, units, tenancies, reload, onNavigate, focus, onFocusDone }: Props) {
   const { key, label, param, calendar, period, rules } = usePeriod()
@@ -158,7 +158,6 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   // Das Ziel aus dem Cockpit, sobald die Liste da ist und es darin steht (E45).
   useFocusTarget(focus, 'heatingSettlement', heatingList, (h) => `${h.plantId}|${h.period.key}`, (h) => setTarget({ plantId: h.plantId, period: h.period.key }), onFocusDone)
   // „Abrechnung ansehen“, „Versanddatum eintragen“ aus dem Cockpit (#554): zur Karte, sobald die Abrechnung geladen ist.
-  const jumpAt = useSectionJump(focus, ABRECHNUNG_SECTIONS, !!data, onFocusDone)
 
   // Export der Abrechnung als Daten (#415, Teil 3): Der Server baut die Datei, hier wird sie nur gespeichert.
   async function exportData(format: 'json' | 'csv') {
@@ -805,6 +804,11 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   }
   const deviation = data?.closed ? deviationView(data.deviation) : null
   const zones = checkZones(checks, !!deviation)
+  // #765: „Hinweise“ trägt das Ziel `checks`, wenn oben nichts steht; ein Sprung zu „Hinweise“ geht dann dorthin, und
+  // ohne Hinweise nach oben. Erst hier, denn welche Karte da ist, steht erst mit der Abrechnung fest.
+  const hintsElsewhere = focus?.kind === 'section' && focus.section === 'hints' && !(zones.top && zones.bottom)
+  const sectionFocus = useMemo<JumpTarget | null | undefined>(() => (hintsElsewhere ? CHECKS_TARGET : focus), [hintsElsewhere, focus])
+  const jumpAt = useSectionJump(sectionFocus, ABRECHNUNG_SECTIONS, !!data, onFocusDone)
 
   // Die Aktionen unter „Mehr“: Anschreiben und Briefpapier des Objekts, Export.
   const letterMore = !!data && !empty && data.statements.length > 0 && ((!!propertyId && !!templates) || (!!designs && !!propertyId))
@@ -1128,7 +1132,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               Aufforderung trägt, „Hier beheben →“; Erklärung und Begriffe hinter „Mehr dazu“). Die stillen stehen wie
               vorher zusammen in einer Zeile. Gibt es oben nichts, trägt diese Karte das Sprungziel „Zu prüfen“. */}
           {!preview && zones.bottom && (
-            <Card id={zones.top ? undefined : checksId} tabIndex={zones.top ? undefined : -1} title="Hinweise" {...(zones.top ? { className: 'no-print' } : jumpAt('checks', 'no-print'))}>
+            <Card id={zones.top ? undefined : checksId} tabIndex={zones.top ? undefined : -1} title="Hinweise" {...jumpAt(zones.top ? 'hints' : 'checks', 'no-print')}>
               <div className="notice-list">
                 {groupNotices(checks.hints, people).map((it, i) => (
                   it.kind === 'group'

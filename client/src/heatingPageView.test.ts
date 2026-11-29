@@ -185,10 +185,14 @@ describe('„Was fehlt noch“ bei eigener Abrechnung', () => {
     expect(row?.light).toBe('yellow')
     expect(row?.detail).toMatch(/Vergleichswert eines Durchschnittsnutzers/)
     expect(row?.detail).toMatch(/Angaben zur Heizkostenabrechnung prüfen/)
+    // #765 B1: Ein Hinweis der Stufe Hinweis steht auf der Seite Abrechnung in der Karte „Hinweise“, nicht in „Zu prüfen“.
+    expect(row?.detail).toMatch(/auf der Seite Abrechnung unter „Hinweise“/)
     expect(todoSummary(open, 0)).not.toMatch(/erledigt/)
     const missing = selfTodos({ view: view(), statement: { self: complete.self, info: info({ missing: ['1b', '4'] }) }, notices: [notice('heating.info-incomplete', 'warning', 'Angaben zur Heizkostenabrechnung unvollständig')], deliveries: 0, co2: false }).find((s) => s.id === 'info')
     expect(missing?.light).toBe('yellow')
     expect(missing?.detail).toMatch(/Steuern, Abgaben und Zölle/)
+    expect(missing?.detail).toMatch(/unter „Zu prüfen“/)
+    expect(missing?.hints).toBeUndefined()
     // Auch ohne Hinweis in der Hand (älterer Stand): was der Ausweis als fehlend oder offen nennt, ist nicht grün.
     expect(lightOf(selfTodos({ view: view(), statement: { self: complete.self, info: info({ uncertain: ['5'] }) }, notices: [], deliveries: 0, co2: false }), 'info')).toBe('yellow')
   })

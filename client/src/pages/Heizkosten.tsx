@@ -49,7 +49,7 @@ import { germanDate } from '../../../shared/law/register.ts'
 import { NoticeBox } from '../components/Notice'
 import EmptyState from '../components/EmptyState'
 import { useSubjectJump, type FocusProps, type JumpTarget } from '../focus'
-import { CHECKS_TARGET, NEW_COST_ITEM_TARGET, SET_UP_HEATING_TARGET } from '../jumpTargets'
+import { CHECKS_TARGET, HINTS_TARGET, NEW_COST_ITEM_TARGET, SET_UP_HEATING_TARGET } from '../jumpTargets'
 import type { NoticeTab } from '../notices'
 
 // `heating`: der Ausweis der Abrechnung des Zeitraums (Heizung PR 10), für die eigene Heizkostenabrechnung.
@@ -177,7 +177,7 @@ export default function Heizkosten({ units, tenancies, onTenanciesChanged, onOpe
     return (
       <HeatingTodoCard
         steps={steps} extra={extraNotices(notices)} separate={separate}
-        onNavigate={onNavigate ? (page) => onNavigate(page, TODO_JUMP[page]) : undefined}
+        onNavigate={onNavigate ? (page, step) => onNavigate(page, page === 'abrechnung' && step.hints ? HINTS_TARGET : TODO_JUMP[page]) : undefined}
         onCard={(card) => revealCard(`${plant.id}:${v.period}`, card)}
         onPlant={revealPlant}
       />

@@ -243,7 +243,8 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   einer Frist, Kürzung oder Folge für die Verteilung (`carriesMoney`, Daten der Fundstellen zählen nicht), und ein
   Rückverweis bleibt bei seinem Bezugssatz (`refersBack`). Hinter „Mehr dazu“ (im Druck offen) bleiben Begründung,
   Fundstellen und Begriffe; Verständlichkeit geht vor Kürze. Wächter über alle Beispielhinweise in noticeText.test.ts. Gibt es oben nichts, trägt „Hinweise“
-  das Sprungziel `checks`. **Gleiche Hinweise mehrerer Mieter stehen
+  das Sprungziel `checks`; sonst `hints` (`HINTS_TARGET`), wohin Cockpit und Heizkosten springen, wenn sie nur Hinweise
+  meinen (`TodoStep.hints`). **Gleiche Hinweise mehrerer Mieter stehen
   in einem Kasten** (`groupNotices` in [noticeGroups.ts](src/noticeGroups.ts), `CalcNoticeGroup`): nur bei gleichem
   Code, Stufe, Titel und Bezug auf ein Mietverhältnis der Abrechnung, wenn der Text nach Abzug von Name, Wohnung und
   Zahlen gleich ist; Sätze, die bei allen wörtlich gleich sind und nichts aus `PROTECTED` tragen, stehen einmal, jeder
