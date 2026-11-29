@@ -87,7 +87,7 @@ import { createRefund, listRefunds, removeRefund, updateRefund } from './db/co2R
 import type { MatchContext } from './bank/match.ts'
 import { closedBalancesOf, openSettlementsOf, type OpenSettlement, type RentAccount } from './bank/settlementMatch.ts'
 import { designationChangesNothing } from './bank/monthEffect.ts'
-import { applyBankImport, applyBankLinks, BankError, readBankAccounts, readBankState, readBankStock, readTenancyPayers, removeBankImport, removeBankLink, removeTenancyPayer, setTransactionAside, updateBankAccount } from './db/bank.ts'
+import { applyBankImport, applyBankLinks, BankError, readBankAccounts, readBankState, readBankStock, readTenancyPayers, removeBankAccount, removeBankImport, removeBankLink, removeTenancyPayer, setTransactionAside, updateBankAccount } from './db/bank.ts'
 import { linkToken, parseLinkDecisions, planBankLinks, type LinkDecision, type LinkPlan } from './bank/linkPlan.ts'
 import { decisionsOf, importToken, planBankImport, type ImportDecision, type ImportPlan } from './bank/importPlan.ts'
 import { looksLikeBankFile, MAX_ZIP_TOTAL_BYTES, readBankFile } from './bank/read.ts'
@@ -1337,6 +1337,10 @@ app.get('/api/bank/payers', async (_req, res) => {
 })
 app.delete('/api/bank/payers/:id', async (req, res) => {
   await writeData((db) => removeTenancyPayer(db, req.params.id))
+  res.json({ ok: true })
+})
+app.delete('/api/bank/accounts/:id', async (req, res) => {
+  await writeData((db) => removeBankAccount(db, req.params.id))
   res.json({ ok: true })
 })
 app.delete('/api/bank/imports/:id', async (req, res) => {

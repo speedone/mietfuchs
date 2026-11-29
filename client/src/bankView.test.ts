@@ -1,7 +1,7 @@
 // Logik der Seite „Kontoauszug“ (#188, Teil 3): Vorauswahl aus dem Vorschlag, Entscheidungen, grüne Zeilen, Sätze.
 import { describe, expect, test } from 'vitest'
 import {
-  ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, noSuggestionText, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen,
+  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, noSuggestionText, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen,
   type BankRow,
 } from './bankView'
 import type { BankAccountInfo, BankSuggestion, BankTransactionView } from './types'
@@ -209,5 +209,19 @@ describe('Satz ohne Vorschlag (#769)', () => {
     expect(ambiguousTenancies({ noSuggestion: { reason: 'ambiguous', tenancyIds: ['t3', 't1'] } }, list).map((t) => t.id)).toEqual(['t1', 't3'])
     expect(ambiguousTenancies({ noSuggestion: { reason: 'unknownIban' } }, list)).toEqual([])
     expect(ambiguousTenancies({}, list)).toEqual([])
+  })
+})
+
+describe('Konto umbenennen und entfernen (#764)', () => {
+  test('die Bezeichnung braucht Zeichen, höchstens 100, wie der Server', () => {
+    expect(accountLabelProblem('Mietkonto')).toBeNull()
+    expect(accountLabelProblem('   ')).toBe('Bitte geben Sie dem Konto eine Bezeichnung mit höchstens 100 Zeichen.')
+    expect(accountLabelProblem('x'.repeat(101))).toBe('Bitte geben Sie dem Konto eine Bezeichnung mit höchstens 100 Zeichen.')
+  })
+  test('entfernen geht erst ohne Importe; sonst sagt der Satz, was zuerst zu tun ist', () => {
+    const imp = { id: 'i1', fileName: 'juni.xml', format: 'camt.053', fromDate: '2025-06-01', toDate: '2025-06-30', importedAt: '2025-07-01T08:00:00Z' } as const
+    expect(accountRemoveBlock({ imports: [] })).toBeNull()
+    expect(accountRemoveBlock({ imports: [imp] })).toBe('Es hängt noch 1 eingelesener Auszug daran. Nehmen Sie zuerst alle Importe mit „Zurücknehmen …“ zurück; sind Umsätze daraus zugeordnet, lösen Sie diese Zuordnungen auf dieser Seite vorher.')
+    expect(accountRemoveBlock({ imports: [imp, { ...imp, id: 'i2' }] })).toMatch(/^Es hängen noch 2 eingelesene Auszüge daran\./)
   })
 })

@@ -1146,6 +1146,9 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   `insertEntityIn` bzw. `insertDepositEntriesIn`, ein Eintrag im Verlauf je Lauf. Das Monats-Soll liefert
   `bankLedgerOf` (index.ts) aus dem Mietkonto, für die Rückfrage beim Einlesen nur das Soll (`sollOnly`);
   `GET /api/bank/open-count` zählt ohne es (Cockpit).
+- **Konto umbenennen und entfernen** (#764): `PUT /api/bank/accounts/:id` mit `label` (die Karte „Konten“ öffnet dazu ein Fenster),
+  `DELETE /api/bank/accounts/:id` nur ohne Import (409 mit Satz; Tage, Umsätze und Zuordnungen hängen immer an einem Import,
+  also verwaist nichts). Das Zurücknehmen des letzten Imports lässt das Konto stehen.
 - **Wächter an Zielen** (`db/bankGuard.ts`): Eine verknüpfte **Zahlung** ändert weder Betrag noch Datum noch
   Mietverhältnis (#764, `linkedPaymentRefusal`: der Umsatz der Bank ist die Wahrheit; Notiz und Monat bleiben frei, Weg
   „Lösen …“ auf der Seite Kontoauszug). Eine verknüpfte Kautionsbuchung lässt sich senken, aber nicht

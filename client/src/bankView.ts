@@ -233,3 +233,15 @@ export function importDecisionsOf(questions: readonly BankImportQuestion[], answ
     return [{ type: 'entry' as const, key: q.key, as: a.as, ...(a.tenancyId ? { tenancyId: a.tenancyId } : {}), ...(a.rememberPayer && (a.as === 'rent' || a.as === 'deposit') ? { rememberPayer: true } : {}) }]
   })
 }
+
+// Konto umbenennen und entfernen (#764). Die Bezeichnung prüft der Server genauso (db/bank.ts, `updateBankAccount`).
+export const ACCOUNT_LABEL_PROBLEM = 'Bitte geben Sie dem Konto eine Bezeichnung mit höchstens 100 Zeichen.'
+export const accountLabelProblem = (text: string): string | null => (text.trim() === '' || text.trim().length > 100 ? ACCOUNT_LABEL_PROBLEM : null)
+
+// Warum sich ein Konto noch nicht entfernen lässt: Es hängen noch Importe daran (mit ihnen ihre Umsätze und Zuordnungen).
+// `null`, wenn nichts mehr daran hängt. Das Zurücknehmen des letzten Imports lässt das Konto stehen.
+export function accountRemoveBlock(a: Pick<BankAccountInfo, 'imports'>): string | null {
+  const n = a.imports.length
+  if (n === 0) return null
+  return `${n === 1 ? 'Es hängt noch 1 eingelesener Auszug daran' : `Es hängen noch ${n} eingelesene Auszüge daran`}. Nehmen Sie zuerst alle Importe mit „Zurücknehmen …“ zurück; sind Umsätze daraus zugeordnet, lösen Sie diese Zuordnungen auf dieser Seite vorher.`
+}

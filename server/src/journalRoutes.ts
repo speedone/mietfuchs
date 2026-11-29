@@ -72,6 +72,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   // Kontoauszug (#188); die Vorschau (…/import/plan) liest nur.
   'POST /api/bank/import': s('Kontoauszug eingelesen', 'bank_imports'),
   'PUT /api/bank/accounts/:id': s('Konto geändert', 'bank_accounts'),
+  'DELETE /api/bank/accounts/:id': s('Konto entfernt', 'bank_accounts'),
   'DELETE /api/bank/imports/:id': s('Import zurückgenommen', 'bank_imports'),
   'DELETE /api/bank/payers/:id': s('Gemerkten Zahler entfernt', 'tenancy_payers'),
   // Teil 2: Der Buchungslauf nennt die Zahl (retitleCurrentGroup in db/bank.ts); die Vorschau (…/links/plan) liest nur.
