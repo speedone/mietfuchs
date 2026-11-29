@@ -293,23 +293,73 @@ function rememberedSuggestion(tx: BankTransaction, ctx: MatchContext): Suggestio
   const iban = normalizeIban(tx.counterpartyIban)
   const running = ibanHits(tx, ctx).filter((t) => runsOn(t, tx.bookingDate))
   if (running.length < 2) return null
-  const earlier = ctx.bookedHistory.filter((b) => b.id !== tx.id && b.bookingDate <= tx.bookingDate && b.amountCents === tx.amountCents
-    && b.counterpartyIban !== null && normalizeIban(b.counterpartyIban) === iban && (b.setAside || b.links.length > 0))
-  const tenancyIds = new Set<string | null>()
-  for (const b of earlier) {
-    const whole = b.links.reduce((a, l) => a + l.cents, 0) === b.amountCents
-    if (b.setAside || !whole || b.links.some((l) => !l.rent)) return null
-    for (const l of b.links) tenancyIds.add(l.tenancyId)
-  }
-  const [only] = tenancyIds
-  const tenancy = tenancyIds.size === 1 ? running.find((t) => t.id === only) : undefined
+  const entry = historyByIbanAndAmount(ctx.bookedHistory).get(`${iban}|${tx.amountCents}`)
+  if (entry === undefined) return null
+  // Die Einträge bis zum Buchungstag; der Umsatz selbst zählt nie (ein teilweise gebuchter steht mit seinen Links darin).
+  const count = upTo(entry.dates, tx.bookingDate)
+  const verdict = entry.ids.has(tx.id)
+    ? verdictOf(entry.items.slice(0, count).filter((b) => b.id !== tx.id))
+    : count > 0 ? entry.verdicts[count - 1] : undefined
+  if (verdict === undefined || verdict === null) return null
+  const tenancy = running.find((t) => t.id === verdict.tenancyId)
   if (tenancy === undefined) return null
-  const last = earlier.map((b) => b.bookingDate).sort(compareIso).at(-1) ?? tx.bookingDate
+  const last = verdict.last
   return {
     tenancyId: tenancy.id, target: { type: 'newPayment', kind: 'rent' }, light: 'yellow',
     reason: `Die IBAN steht bei mehreren Mietverhältnissen; einen Eingang über diesen Betrag haben Sie zuletzt am ${germanDate(last)} so zugeordnet. Bitte prüfen Sie.`,
   }
 }
+// Was frühere Umsätze sagen: ein Mietverhältnis und der Tag des jüngsten, oder `null` (nicht alle ganz als Miete an
+// dasselbe). Ohne Eintrag `undefined`.
+type Verdict = { tenancyId: string; last: string } | null
+const verdictStep = (before: Verdict | undefined, b: BookedTransaction): Verdict => {
+  if (before === null) return null
+  const whole = b.links.reduce((a, l) => a + l.cents, 0) === b.amountCents
+  const [first] = b.links
+  if (b.setAside || !whole || first === undefined || first.tenancyId === null || b.links.some((l) => !l.rent || l.tenancyId !== first.tenancyId)) return null
+  if (before !== undefined && before.tenancyId !== first.tenancyId) return null
+  return { tenancyId: first.tenancyId, last: before !== undefined && before.last > b.bookingDate ? before.last : b.bookingDate }
+}
+const verdictOf = (items: readonly BookedTransaction[]): Verdict | undefined => items.reduce<Verdict | undefined>((v, b) => verdictStep(v, b), undefined)
+// Anzahl der Tage in der sortierten Liste, die höchstens `day` sind (binäre Suche).
+const upTo = (dates: readonly string[], day: string): number => {
+  let lo = 0
+  let hi = dates.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if ((dates[mid] ?? '') <= day) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+// Die früheren Umsätze nach IBAN und Betrag, einmal je Liste gebildet (Durchsicht #769, K4: vorher je offenem Umsatz über
+// alle gebuchten gesucht und sortiert, 0,6 s bei 1.000 offenen und 5.000 gebuchten). Je Schlüssel nach Buchungstag
+// geordnet, mit dem Urteil über jeden Anfang der Liste; `readBankState` reicht je Lesen eine neue Liste.
+type HistoryEntry = { items: BookedTransaction[]; dates: string[]; verdicts: (Verdict | undefined)[]; ids: Set<string> }
+const historyIndex = new WeakMap<readonly BookedTransaction[], Map<string, HistoryEntry>>()
+function historyByIbanAndAmount(history: readonly BookedTransaction[]): Map<string, HistoryEntry> {
+  const known = historyIndex.get(history)
+  if (known) return known
+  const index = new Map<string, HistoryEntry>()
+  for (const b of history) {
+    if (b.counterpartyIban === null || !(b.setAside || b.links.length > 0)) continue
+    const key = `${normalizeIban(b.counterpartyIban)}|${b.amountCents}`
+    const list = index.get(key)
+    if (list) list.items.push(b)
+    else index.set(key, { items: [b], dates: [], verdicts: [], ids: new Set() })
+  }
+  for (const entry of index.values()) {
+    entry.items.sort((x, y) => compareIso(x.bookingDate, y.bookingDate))
+    entry.dates = entry.items.map((b) => b.bookingDate)
+    entry.ids = new Set(entry.items.map((b) => b.id))
+    let v: Verdict | undefined
+    entry.verdicts = entry.items.map((b) => (v = verdictStep(v, b)))
+  }
+  historyIndex.set(history, index)
+  return index
+}
+
 // ISO-Daten als Text, Zeichen für Zeichen (nie nach der Locale, #70).
 const compareIso = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
