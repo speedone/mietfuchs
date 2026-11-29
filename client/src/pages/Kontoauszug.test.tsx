@@ -551,3 +551,25 @@ test('Konten: das einzige Konto nennt keine Folge für Umbuchungen', async () =>
   fireEvent.click(await screen.findByRole('button', { name: /^Konto entfernen/ }))
   expect((await screen.findByRole('alertdialog')).textContent).not.toMatch(/Umbuchungen/)
 })
+
+test('#769: grün über den Betrag zählt bei „Alle grünen übernehmen“, die Sammelüberweisung nicht; sie steht mit beiden Mietverhältnissen vorbelegt da', async () => {
+  accounts = [account()]
+  const byAmountReason = 'IBAN bekannt, Betrag wie Monatsmiete; die IBAN steht bei mehreren Mietverhältnissen, der Betrag passt nur zu diesem Mietverhältnis'
+  open = [
+    tx('x1', 5950, { suggestion: { tenancyId: 't2', target: { type: 'newPayment', kind: 'rent' }, light: 'green', reason: byAmountReason } }),
+    tx('x2', 90950, { suggestion: { tenancyId: 't1', target: { type: 'newPayment', kind: 'rent' }, light: 'yellow', reason: 'Betrag wie die Monatsmieten dieser Mietverhältnisse zusammen. Bitte prüfen Sie.',
+      parts: [{ tenancyId: 't1', amountCents: 85000, target: { type: 'newPayment', kind: 'rent' } }, { tenancyId: 't2', amountCents: 5950, target: { type: 'newPayment', kind: 'rent' } }] } }),
+  ]
+  renderPage()
+  const table = await screen.findByRole('table', { name: 'Offene Umsätze' })
+  expect(within(table).getByText(byAmountReason)).toBeTruthy()
+  expect(within(table).getByText('Betrag wie die Monatsmieten von Erika Beispiel, EG (Haus A) und Max Muster, OG (Haus A) zusammen. Bitte prüfen Sie.')).toBeTruthy()
+  const row = table.querySelector('tr[data-transaction="x2"]') as HTMLElement
+  const selects = within(row).getAllByLabelText('Mietverhältnis') as HTMLSelectElement[]
+  expect(selects.map((sel) => [sel.value, sel.selectedOptions[0]?.text])).toEqual([['t1', 'Erika Beispiel, EG (Haus A)'], ['t2', 'Max Muster, OG (Haus A)']])
+  fireEvent.click(screen.getByRole('button', { name: 'Alle grünen übernehmen (1)' }))
+  const dialog = await confirmDialog('Buchen')
+  expect(dialog.textContent).toMatch(/1 Umsatz über 59,50\s€/)
+  await waitFor(() => expect(posts('/api/bank/links').length).toBe(1))
+  expect(posts('/api/bank/links')[0]?.body).toEqual({ decisions: [{ transactionId: 'x1', parts: [{ tenancyId: 't2', amountCents: 5950, target: { type: 'newPayment', kind: 'rent' } }] }], token: 'link-1' })
+})

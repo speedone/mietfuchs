@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { DepositEntry, Payment, RentLedger, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
+import type { DepositEntry, Payment, RentLedger, RentLedgerRow, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
 import { errorFrom, restore, startServer, withEnv, type Server } from '../testing/api.ts'
 import { journalOf, newest, revert } from '../testing/revert.ts'
 
@@ -14,7 +14,7 @@ const TENANT = 'DE02120300000000202051'
 const fixture = (name: string) => fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'camt', name))
 
 type Target = { type: 'newPayment'; kind: 'rent' | 'settlement'; designatedMonth?: string } | { type: 'existingPayment'; paymentId: string } | { type: 'deposit'; kind: 'received' | 'refunded' }
-type Suggestion = { tenancyId: string; target: Target; light: 'green' | 'yellow'; reason: string; parts?: { amountCents: number; target: Target }[] }
+type Suggestion = { tenancyId: string; target: Target; light: 'green' | 'yellow'; reason: string; parts?: { amountCents: number; target: Target; tenancyId?: string }[] }
 type NoSuggestion = { reason: 'noIban' } | { reason: 'unknownIban' } | { reason: 'ambiguous'; tenancyIds: string[] }
 type TxView = { noSuggestion?: NoSuggestion; id: string; bookingDate: string; amountCents: number; purpose: string; openCents: number; suggestion: Suggestion | null; links: { id: string; paymentId: string | null; depositEntryId: string | null; created: boolean }[] }
 type LinkPreview = { problems: { transactionId: string; message: string }[]; sentence: string; token: string }
@@ -726,4 +726,23 @@ test('Stellplatz (#769, Stufe 1): Eingang in Höhe der Stellplatzmiete und der W
   assert.deepEqual(await book(s, asSuggested(green)), { ok: true, sentence: '2 Zahlungen gebucht.' })
   const list = await payments(s)
   assert.deepEqual(list.map((p) => [p.tenancyId, p.amountCents]).sort(), [[flat.id, 85000], [parking.id, 5950]].sort())
+}))
+
+test('Stellplatz (#769, Stufe 2): beide Mieten in einer Überweisung, gelb mit zwei Teilen; gebucht stehen zwei Zahlungen an den richtigen Mietverhältnissen', () => withServer(async (s) => {
+  const { flat, parking } = await stellplatzFall(s)
+  const both = byAmount(await transactions(s), 90950, '2025-08')
+  const sg = both.suggestion ?? assert.fail('kein Vorschlag zur Sammelüberweisung')
+  assert.equal(sg.light, 'yellow')
+  assert.deepEqual(sg.parts, [
+    { tenancyId: flat.id, amountCents: 85000, target: { type: 'newPayment', kind: 'rent' } },
+    { tenancyId: parking.id, amountCents: 5950, target: { type: 'newPayment', kind: 'rent' } },
+  ])
+  const parts = (sg.parts ?? []).map((p) => ({ tenancyId: p.tenancyId ?? sg.tenancyId, amountCents: p.amountCents, target: p.target }))
+  assert.deepEqual(await book(s, [{ transactionId: both.id, parts }]), { ok: true, sentence: '2 Zahlungen gebucht.' })
+  assert.equal((await transactions(s)).some((t) => t.id === both.id), false, 'der Umsatz ist erledigt')
+  assert.deepEqual((await payments(s)).map((p) => [p.tenancyId, p.date, p.amountCents, p.fromBank]).sort(), [[flat.id, '2025-08-01', 85000, true], [parking.id, '2025-08-01', 5950, true]].sort())
+  const ledger = await s.api<RentLedger>('/api/rentledger/2025')
+  const paid = (row: RentLedgerRow | undefined) => (row ?? assert.fail('Zeile fehlt')).months.reduce((a, m) => a + m.paidCents, 0)
+  assert.equal(paid(ledger.rows.find((r) => r.tenancyId === flat.id)), 85000)
+  assert.equal(paid(ledger.rows.find((r) => r.tenancyId === parking.id)), 5950)
 }))

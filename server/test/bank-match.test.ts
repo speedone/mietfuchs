@@ -123,6 +123,55 @@ test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, genau eine 
   assert.equal(suggest(tx('2025-03-03', 12345), { ...c, linkedPaymentIds: new Set(['p1']) }), null)
 })
 
+// #769, Stufe 2: Wohnung und Garage in einer Überweisung.
+test('Vorschlag: Betrag gleich der Summe der Monatsmieten aller laufenden Mietverhältnisse mit der IBAN: Aufteilung, gelb (#769, Stufe 2)', () => {
+  const s = suggest(tx('2025-03-03', 89500), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll }))
+  assert.deepEqual(s, {
+    tenancyId: 'wohnung', target: { type: 'newPayment', kind: 'rent' }, light: 'yellow',
+    reason: 'Betrag wie die Monatsmieten dieser Mietverhältnisse zusammen. Bitte prüfen Sie.',
+    parts: [
+      { tenancyId: 'wohnung', amountCents: 80000, target: { type: 'newPayment', kind: 'rent' } },
+      { tenancyId: 'garage', amountCents: 9500, target: { type: 'newPayment', kind: 'rent' } },
+    ],
+  })
+})
+
+test('Vorschlag: Summe von genau zwei aus drei Mietverhältnissen nur, wenn genau eine Auswahl passt (#769, Stufe 2)', () => {
+  const third = tenancy({ id: 'keller' })
+  const three = (sollen: Record<string, number | null>) => ctx({ tenancies: [FLAT, GARAGE, third], monthlySollCents: (id) => sollen[id] ?? null })
+  const two = suggest(tx('2025-03-03', 89500), three({ wohnung: 80000, garage: 9500, keller: 3000 }))
+  assert.deepEqual(two?.parts?.map((p) => [p.tenancyId, p.amountCents]), [['wohnung', 80000], ['garage', 9500]])
+  assert.equal(two?.light, 'yellow')
+  const all = suggest(tx('2025-03-03', 92500), three({ wohnung: 80000, garage: 9500, keller: 3000 }))
+  assert.deepEqual(all?.parts?.map((p) => [p.tenancyId, p.amountCents]), [['wohnung', 80000], ['garage', 9500], ['keller', 3000]])
+  // 125 € sind Wohnung und Keller, aber ebenso Garage und Keller: zwei Auswahlen, kein Vorschlag.
+  const twice = three({ wohnung: 9500, garage: 9500, keller: 3000 })
+  assert.equal(suggest(tx('2025-03-03', 12500), twice), null)
+  assert.equal(suggestWithSettlement(tx('2025-03-03', 12500), twice).noSuggestion?.reason, 'ambiguous')
+})
+
+test('Vorschlag: keine Aufteilung bei unbekanntem Soll, bei einem Ausgang oder wenn ein einzelnes Soll passt (#769, Stufe 2)', () => {
+  const unknown = ctx({ tenancies: [FLAT, GARAGE, tenancy({ id: 'keller' })], monthlySollCents: (id) => (id === 'keller' ? null : soll(id)) })
+  assert.equal(suggest(tx('2025-03-03', 89500), unknown), null, 'das unbekannte Soll könnte Teil der Summe sein')
+  assert.equal(suggest(tx('2025-03-03', -89500, { reversal: true }), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll })), null)
+  assert.equal(suggest(tx('2025-03-03', 89500), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: (id) => (id === 'wohnung' ? 89500 : 9500) }))?.parts, undefined)
+  // Gefunden von der Invariante: Zwei gleiche Solls passen einzeln (also mehrdeutig), und zwei andere ergeben zusammen
+  // denselben Betrag. Das ist keine Sammelüberweisung, sondern offen.
+  const four = ctx({ tenancies: [FLAT, GARAGE, tenancy({ id: 'keller' }), tenancy({ id: 'lager' })], monthlySollCents: (id) => ({ wohnung: 9500, garage: 9500, keller: 3000, lager: 6500 })[id] ?? null })
+  assert.equal(suggest(tx('2025-03-03', 9500), four), null)
+})
+
+test('Vorschlag: Aufteilung mit einer erfassten Zahlung eines Teils verknüpft diese; liegt sie weiter weg, keine Aufteilung (#769, Stufe 2)', () => {
+  const near = suggest(tx('2025-03-03', 89500), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll, payments: [payment('p1', '2025-03-01', 9500, 'garage')] }))
+  assert.deepEqual(near?.parts, [
+    { tenancyId: 'wohnung', amountCents: 80000, target: { type: 'newPayment', kind: 'rent' } },
+    { tenancyId: 'garage', amountCents: 9500, target: { type: 'existingPayment', paymentId: 'p1' } },
+  ])
+  assert.equal(near?.light, 'yellow')
+  // Erfasst, aber 12 Tage entfernt: vielleicht eine andere Miete. Dann entscheidet der Vermieter.
+  assert.equal(suggest(tx('2025-03-15', 89500), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll, payments: [payment('p1', '2025-03-03', 9500, 'garage')] })), null)
+})
+
 test('Vorschlag: ohne bekannte IBAN keiner, auch wenn der Name des Mieters im Zweck steht', () => {
   assert.equal(suggest(tx('2025-03-03', 80000, { counterpartyIban: 'DE75512108001245126199', purpose: 'Miete Erika Beispiel' }), ctx()), null)
   assert.equal(suggest(tx('2025-03-03', 80000, { counterpartyIban: null }), ctx()), null)

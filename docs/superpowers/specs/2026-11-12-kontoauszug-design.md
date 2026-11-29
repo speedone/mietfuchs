@@ -222,6 +222,20 @@ unverändert gelten, samt Reservierung erfasster Zahlungen und offener Abrechnun
   beendetes Mietverhältnis läuft im Auszugsmonat bis zu seinem Ende mit; danach zählt es wie bei einer eindeutigen IBAN
   nicht mehr. Alles, was innen gelb ist, bleibt gelb. Der Grund nennt im Halbsatz, dass die IBAN bei mehreren
   Mietverhältnissen steht und der Betrag entschied.
+- **Stufe 2, Sammelüberweisung** (`collectiveSuggestion`, nur wenn Stufe 1 keines findet, also `ambiguous`): Ein Eingang,
+  der zu keinem einzelnen passt und genau die Summe der Solls des Buchungsmonats einer Auswahl von mindestens zwei der
+  laufenden Mietverhältnisse ist (alle mit ihren Solls oder zwei aus drei), und zwar genau einer Auswahl, wird aufgeteilt
+  vorgeschlagen: je Mietverhältnis ein Teil in Höhe seines Solls, Art Miete, **immer gelb**. Kennt das Mietkonto ein Soll
+  nicht, könnte es Teil der Summe sein: kein Vorschlag; ebenso bei zwei passenden Auswahlen, bei einem Ausgang und ab
+  neun laufenden Mietverhältnissen (`COLLECTIVE_MAX_TENANCIES`). Ist für einen Teil eine Zahlung gleichen Betrags schon
+  erfasst, bis 7 Tage entfernt und eindeutig die nächste, verknüpft der Teil sie (`readBankState` reserviert sie); liegt
+  eine nur bis 15 Tage entfernt, entscheidet der Vermieter (kein Vorschlag). Kein Monat laut Verwendungszweck, keine
+  Kaution, keine Nachzahlung. `BankSuggestion.parts[].tenancyId` trägt das Mietverhältnis je Teil (ohne Angabe gilt
+  `tenancyId`, wie bei #308); `tenancyId` oben ist das des ersten Teils. Der Grund des Servers nennt keine Namen, die
+  Seite setzt die Beschriftungen ein („Betrag wie die Monatsmieten von … und … zusammen. Bitte prüfen Sie.“). Gebucht
+  wird über `planBankLinks` wie jede Aufteilung (je Teil eigenes Mietverhältnis, schon seit Teil 2). Für den Monatseffekt
+  (#693) zählt ein offener Umsatz bei jedem Mietverhältnis, das sein Vorschlag nennt, auch je Teil, und ohne Vorschlag bei
+  mehrdeutiger IBAN bei jedem, bei dem sie steht; er ist kein reiner Mieteingang, der Monat eines späteren also wirksam.
 
 **Buchen** (`applyBankLinks` in `server/src/db/bank.ts`, eine Transaktion, ein Eintrag im Verlauf „n Umsätze aus dem
 Kontoauszug gebucht“): je Entscheidung eine Zahlung über den Weg von `insertPayments` (Datum = Buchungstag, Notiz =

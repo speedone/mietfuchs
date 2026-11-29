@@ -179,3 +179,55 @@ test('Invariante: dieselbe IBAN an mehreren Mietverhältnissen gibt nur bei gena
   }
   assert.ok(greens > 20, `zu wenig grüne Fälle im Zufallsbestand (${greens})`)
 })
+
+// Invariante (#769, Stufe 2): Eine Aufteilung auf mehrere Mietverhältnisse mit derselben IBAN entsteht nur, wenn der Betrag
+// genau die Summe der Solls genau einer Auswahl von mindestens zwei ist, jedes laufende Soll bekannt ist und kein einzelnes
+// passt; jeder Teil trägt das Soll seines Mietverhältnisses, verknüpft höchstens eine erfasste Zahlung dieses Mietverhältnisses
+// gleichen Betrags bis 7 Tage entfernt, und der Vorschlag ist gelb. Ohne erfasste Zahlungen in der Nähe fehlt er nie.
+test('Invariante: Sammelüberweisung nur bei genau einer passenden Auswahl, Teile in Höhe der Solls, nie grün', () => {
+  const rnd = random(7692)
+  const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+  const day = (n: number): string => `2025-03-${String(n).padStart(2, '0')}`
+  let collectives = 0
+  for (let round = 0; round < 600; round++) {
+    const count = int(2, 4)
+    const ids = Array.from({ length: count }, (_, i) => `t${i}`)
+    const sollOf = new Map<string, number | null>(ids.map((id) => [id, rnd() < 0.08 ? null : int(1, 6) * 5000]))
+    const subsetOf = (mask: number) => ids.filter((_, i) => (mask & (1 << i)) !== 0)
+    const sumOf = (sel: readonly string[]) => sel.reduce((a, id) => a + (sollOf.get(id) ?? 0), 0)
+    // Meist die Summe einer zufälligen Auswahl, sonst ein beliebiger Betrag.
+    const amount = rnd() < 0.7 ? sumOf(subsetOf(int(1, (1 << count) - 1))) || 5000 : int(1, 20) * 5000
+    const payments: Payment[] = Array.from({ length: int(0, 2) }, (_, i) => ({ id: `p${i}`, tenancyId: ids[int(0, count - 1)] ?? 't0', date: day(int(1, 28)), amountCents: int(1, 6) * 5000, kind: 'rent' }))
+    const ctx: MatchContext = {
+      tenancies: ids.map((id) => ({ id, iban: 'DE02120300000000202051', start: '2025-01-01', end: null })),
+      payers: [], payments, linkedPaymentIds: new Set(), depositEntries: [], linkedDepositEntryIds: new Set(),
+      monthlySollCents: (id) => sollOf.get(id) ?? null,
+    }
+    const tx: BankTransaction = {
+      id: 'x', accountId: 'a', importId: 'i', bookingDate: day(15), valueDate: null, amountCents: amount, counterpartyName: null,
+      counterpartyIban: 'DE02120300000000202051', ultimatePartyName: null, purpose: 'Miete', bankReference: null, endToEndId: null,
+      reversal: false, fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null,
+    }
+    const allKnown = ids.every((id) => sollOf.get(id) !== null)
+    const single = ids.some((id) => sollOf.get(id) === amount || payments.some((p) => p.tenancyId === id && p.amountCents === amount && Math.abs(Number(p.date.slice(8)) - 15) <= 15))
+    const matching = Array.from({ length: (1 << count) - 1 }, (_, k) => subsetOf(k + 1)).filter((sel) => sel.length >= 2 && sumOf(sel) === amount)
+    const { suggestion } = suggestWithSettlement(tx, ctx)
+    const parts = suggestion?.parts
+    if (parts !== undefined) {
+      collectives++
+      const only = matching[0] ?? assert.fail(`Runde ${round}: Aufteilung ohne passende Auswahl`)
+      assert.ok(allKnown && !single && matching.length === 1, `Runde ${round}: Aufteilung nur bei genau einer Auswahl`)
+      assert.equal(suggestion?.light, 'yellow', `Runde ${round}`)
+      assert.deepEqual(parts.map((p) => [p.tenancyId, p.amountCents]), only.map((id) => [id, sollOf.get(id)]), `Runde ${round}`)
+      for (const p of parts) {
+        const t = p.target
+        if (t.type === 'existingPayment') assert.ok(payments.some((x) => x.id === t.paymentId && x.tenancyId === p.tenancyId && x.amountCents === p.amountCents && Math.abs(Number(x.date.slice(8)) - 15) <= 7), `Runde ${round}: falsche erfasste Zahlung`)
+        else assert.deepEqual(t, { type: 'newPayment', kind: 'rent' }, `Runde ${round}`)
+      }
+    } else if (allKnown && !single && matching.length === 1) {
+      const nearby = (matching[0] ?? []).some((id) => payments.some((p) => p.tenancyId === id && p.amountCents === sollOf.get(id) && Math.abs(Number(p.date.slice(8)) - 15) <= 15))
+      assert.ok(nearby, `Runde ${round}: genau eine Auswahl passt, aber keine Aufteilung`)
+    }
+  }
+  assert.ok(collectives > 30, `zu wenig Aufteilungen im Zufallsbestand (${collectives})`)
+})

@@ -14,7 +14,8 @@
 // 1a. Mehrere laufende Mietverhältnisse mit derselben IBAN (#769): passt der Betrag zum Soll oder zu einer erfassten Zahlung
 //    von genau einem, ist es dieses; grün nur, wenn es innen grün ist und der Betrag sicher entscheidet (Stufe 1, an
 //    `lookupTenancy`), sonst gelb. Sonst kein Vorschlag mit dem Grund `ambiguous`. Ohne Vorschlag nennt `noSuggestion` den
-//    Grund (keine IBAN, IBAN unbekannt, mehrdeutig).
+//    Grund (keine IBAN, IBAN unbekannt, mehrdeutig). Stufe 2 (`collectiveSuggestion`): ist der Betrag die Summe der Solls
+//    genau einer Auswahl, die Aufteilung, immer gelb.
 // 6. Monat laut Verwendungszweck (#693, bank/purposeMonth.ts): Nennt der Zweck eines Mieteingangs eindeutig einen Monat
 //    des Mietverhältnisses, ist der Betrag genau das Soll dieses Monats **und ändert der Monat die Tilgung**
 //    (`monthChangesNothing`, bank/monthEffect.ts), trägt der Vorschlag „Miete“ den Monat (`designatedMonth`) und ist gelb,
@@ -164,7 +165,10 @@ export function suggest(tx: BankTransaction, ctx: MatchContext): Suggestion | nu
 // der Grund in `noSuggestion` (#769).
 export function suggestWithSettlement(tx: BankTransaction, ctx: MatchContext): { suggestion: Suggestion | null; settlementKey: string | null; noSuggestion: BankNoSuggestion | null } {
   const found = lookupTenancy(tx, ctx)
-  if (found.tenancy === null) return { suggestion: null, settlementKey: null, noSuggestion: found.why }
+  if (found.tenancy === null) {
+    const collective = found.why.reason === 'ambiguous' ? collectiveSuggestion(tx, ctx) : null
+    return collective ? { suggestion: collective, settlementKey: null, noSuggestion: null } : { suggestion: null, settlementKey: null, noSuggestion: found.why }
+  }
   let settlementKey: string | null = null
   const inner = suggestInner(tx, ctx, found.tenancy, (key) => {
     settlementKey = key
@@ -177,6 +181,59 @@ export function suggestWithSettlement(tx: BankTransaction, ctx: MatchContext): {
     : { ...inner, light: 'yellow', reason: byAmountReason(inner) }
   return { suggestion, settlementKey, noSuggestion: null }
 }
+
+// Mehr Mietverhältnisse prüft die Aufteilung nicht (2^n Auswahlen); darüber entscheidet der Vermieter.
+export const COLLECTIVE_MAX_TENANCIES = 8
+
+// Stufe 2 (#769), Sammelüberweisung: Laufen am Buchungstag mehrere Mietverhältnisse mit der IBAN, kennt das Mietkonto von
+// jedem das Soll des Buchungsmonats, passt der Betrag zu keinem einzelnen, und ist ein Eingang genau die Summe der Solls
+// einer Auswahl von mindestens zwei, und zwar genau einer Auswahl, schlägt Mietfuchs die Aufteilung vor: je Mietverhältnis ein Teil in Höhe seines Solls, Art
+// Miete, immer gelb (der Betrag einer Summe ist ein schwächerer Beleg als eine einzelne Monatsmiete). Ein unbekanntes
+// Soll könnte Teil der Summe sein: dann keine. Ist für einen Teil eine Zahlung gleichen Betrags schon erfasst, bis 7 Tage
+// entfernt und genau eine nächste, verknüpft der Teil diese; liegt eine nur bis 15 Tage entfernt oder gibt es zwei gleich
+// nahe, entscheidet der Vermieter (keine Aufteilung). Kein Monat laut Verwendungszweck, keine Kaution, keine Nachzahlung.
+function collectiveSuggestion(tx: BankTransaction, ctx: MatchContext): Suggestion | null {
+  if (tx.amountCents <= 0) return null
+  const month = tx.bookingDate.slice(0, 7)
+  const running = ibanHits(tx, ctx).filter((t) => runsOn(t, tx.bookingDate))
+  if (running.length < 2 || running.length > COLLECTIVE_MAX_TENANCIES) return null
+  const sollen = running.map((t) => ({ t, cents: ctx.monthlySollCents(t.id, month) }))
+  if (sollen.some((x) => x.cents === null)) return null
+  const day = dayNumber(tx.bookingDate)
+  // Passt der Betrag schon zu einem einzelnen (Soll oder erfasste Zahlung, wie in `lookupTenancy`), ist er keine Summe:
+  // Kamen hier zwei gleiche Solls zusammen, bleibt es offen.
+  if (sollen.some((x) => x.cents === tx.amountCents)
+    || ctx.payments.some((p) => running.some((t) => t.id === p.tenancyId) && p.amountCents === tx.amountCents && !ctx.linkedPaymentIds.has(p.id) && Math.abs(dayNumber(p.date) - day) <= NEARBY_PAYMENT_DAYS)) return null
+  const candidates = sollen.filter((x): x is { t: MatchTenancy; cents: number } => x.cents !== null && x.cents > 0)
+  const matches: (typeof candidates)[] = []
+  for (let mask = 1; mask < 1 << candidates.length; mask++) {
+    const chosen = candidates.filter((_, i) => (mask & (1 << i)) !== 0)
+    if (chosen.length >= 2 && chosen.reduce((a, x) => a + x.cents, 0) === tx.amountCents) matches.push(chosen)
+  }
+  const [only] = matches
+  if (matches.length !== 1 || only === undefined) return null
+  const parts: NonNullable<Suggestion['parts']> = []
+  for (const { t, cents } of only) {
+    const near = ctx.payments
+      .filter((p) => p.tenancyId === t.id && p.amountCents === cents && !ctx.linkedPaymentIds.has(p.id))
+      .map((p) => ({ p, distance: Math.abs(dayNumber(p.date) - day) }))
+      .filter((c) => c.distance <= NEARBY_PAYMENT_DAYS)
+      .sort((a, b) => a.distance - b.distance)
+    const [nearest, second] = near
+    if (nearest === undefined) {
+      parts.push({ tenancyId: t.id, amountCents: cents, target: { type: 'newPayment', kind: 'rent' } })
+      continue
+    }
+    if (nearest.distance > SAME_PAYMENT_DAYS || (second !== undefined && second.distance === nearest.distance)) return null
+    parts.push({ tenancyId: t.id, amountCents: cents, target: { type: 'existingPayment', paymentId: nearest.p.id } })
+  }
+  const first = parts[0]
+  if (first === undefined || first.tenancyId === undefined) return null
+  return { tenancyId: first.tenancyId, target: first.target, light: 'yellow', reason: COLLECTIVE_REASON, parts }
+}
+
+// Der Grund ohne Namen; die Seite setzt die Beschriftungen der Mietverhältnisse ein (client/src/bankView.ts).
+export const COLLECTIVE_REASON = 'Betrag wie die Monatsmieten dieser Mietverhältnisse zusammen. Bitte prüfen Sie.'
 
 // Innen grün als Monatsmiete (ohne Monat, ohne Teile) oder als erfasste Zahlung: nur das darf bei mehreren
 // Mietverhältnissen grün bleiben (Stufe 1); eine erfasste Kautionsbuchung etwa nicht.

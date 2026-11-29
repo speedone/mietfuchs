@@ -1098,7 +1098,9 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   des Buchungsmonats oder unverknüpfte erfasste Zahlung bis 15 Tage), nur bei genau einem. **Grün** nur, wenn innen grün
   (Monatsmiete ohne Monat oder erfasste Zahlung) und `sure`: Mieter-IBAN (kein gemerkter Zahler), jedes andere laufende
   mit bekanntem Soll, das im Buchungs-, Vor- und Folgemonat nicht dem Betrag gleicht (Spec, „Mehrere laufende
-  Mietverhältnisse“, Stufe 1); sonst gelb; sonst `noSuggestion` (`noIban`, `unknownIban`, `ambiguous` mit `tenancyIds`) an der Ansicht des Umsatzes,
+  Mietverhältnisse“, Stufe 1); sonst gelb. **Sammelüberweisung** (Stufe 2, `collectiveSuggestion`): Betrag gleich der
+  Summe der Solls genau einer Auswahl von mindestens zwei, alle laufenden Solls bekannt, keines passt einzeln: Teile mit
+  eigenem `tenancyId` je Teil, immer gelb, Satz mit Beschriftungen im Client (`suggestionText`); sonst `noSuggestion` (`noIban`, `unknownIban`, `ambiguous` mit `tenancyIds`) an der Ansicht des Umsatzes,
   beim Lesen gebildet, nicht gespeichert; `tenancyFor` bleibt die reine IBAN-Auflösung; erfasste Zahlung oder
   Kautionsbuchung gleichen Betrags in 7 Tagen wird verknüpft (eine Verrechnung aus der Kaution nie), eine erfasste
   Zahlung gleichen Betrags bis 15 Tage entfernt macht gelb und geht vor; eine Rate der Kaution (ein Drittel oder

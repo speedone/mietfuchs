@@ -3,7 +3,7 @@
 // Seite (Auswahl bleibt nach einer 409). Geld rechnet nur der Server; hier steht nur der Rest der Teile zur Anzeige.
 import { fmtDate, fmtEuro, parseEuro } from '../api'
 import { formatIban } from '../../../shared/iban.ts'
-import { ambiguousTenancies, BANK_MONTH_HINT, noSuggestionText, removePart, rowProblem, SET_ASIDE_OPTIONS, suggestedMonth, targetOptionsFor, type BankRow, type RowPart, type RowTarget } from '../bankView'
+import { ambiguousTenancies, BANK_MONTH_HINT, noSuggestionText, removePart, rowProblem, SET_ASIDE_OPTIONS, suggestedMonth, suggestionText, targetOptionsFor, type BankRow, type RowPart, type RowTarget } from '../bankView'
 import type { BankSetAside } from '../types'
 import type { TenancyOption } from './BankImportDrawer'
 import { FieldMessage } from './Field'
@@ -113,7 +113,7 @@ export default function BankOpenTable({ rows, tenancies, problems, busy, onChang
             <tr key={tx.id} data-transaction={tx.id}>
               <td data-label="Ampel">
                 {s ? <span className={LIGHT_BADGE[s.light].className}>{LIGHT_BADGE[s.light].text}</span> : <span className="badge gray">ohne Vorschlag</span>}
-                <br /><span className="muted">{s ? s.reason : noSuggestionText(tx, tenancies)}</span>
+                <br /><span className="muted">{s ? suggestionText(tx, tenancies) : noSuggestionText(tx, tenancies)}</span>
               </td>
               <td data-label="Datum">{fmtDate(tx.bookingDate)}</td>
               <td data-label="Betrag" className="num">

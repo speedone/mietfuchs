@@ -12,7 +12,7 @@ import type { ImportWrite } from '../bank/importPlan.ts'
 import type { LinkWrite, SetAsideReason } from '../bank/linkPlan.ts'
 import { linkedCents, lookupTenancy, openCents, suggestWithSettlement, type MatchContext, type Suggestion } from '../bank/match.ts'
 import type { BankTransaction } from '../bank/model.ts'
-import type { BankLinkView, BankPayerView, BankTransactionView as SharedTransactionView } from '../../../shared/types.ts'
+import type { BankLinkView, BankNoSuggestion, BankPayerView, BankTransactionView as SharedTransactionView } from '../../../shared/types.ts'
 import { compareText } from '../apportion.ts'
 import { retitleCurrentGroup } from './journal.ts'
 import { readDepositEntries, readPayments } from './read.ts'
@@ -215,18 +215,29 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
     if (tx.setAside !== null || open === 0) continue
     openTxs.push({ id: tx.id, bookingDate: tx.bookingDate, amountCents: open, counterpartyIban: tx.counterpartyIban })
   }
-  // Die Vorschläge der Umsätze, die in der zeitlichen Folge schon dran waren.
+  // Die Vorschläge der Umsätze, die in der zeitlichen Folge schon dran waren, und die Gründe derer ohne.
   const decided = new Map<string, Suggestion | null>()
+  const whyNone = new Map<string, BankNoSuggestion>()
   const plainRent = (sg: Suggestion | null | undefined): boolean =>
     sg != null && sg.parts === undefined && sg.target.type === 'newPayment' && sg.target.kind === 'rent' && sg.target.designatedMonth === undefined
   const changes = ctx.monthChangesNothing
-  // Das Mietverhältnis eines offenen Umsatzes: bei einem schon entschiedenen das des Vorschlags, sonst wie der Vorschlag es
-  // fände, mit den bis jetzt vorgeschlagenen erfassten Zahlungen (`reserved`; Durchsicht #769, K7).
-  const tenancyOfOpen = (o: (typeof openTxs)[number]): string | null =>
-    decided.has(o.id) ? (decided.get(o.id)?.tenancyId ?? null) : (lookupTenancy(o, { ...ctx, linkedPaymentIds: reserved }).tenancy?.id ?? null)
+  // Die Mietverhältnisse eines offenen Umsatzes: bei einem schon entschiedenen die des Vorschlags (auch jedes Teils einer
+  // Aufteilung, #769), ohne Vorschlag bei mehrdeutiger IBAN jedes, bei dem sie steht; sonst wie der Vorschlag es fände, mit
+  // den bis jetzt vorgeschlagenen erfassten Zahlungen (`reserved`; Durchsicht #769, K7), bei mehrdeutiger IBAN ebenso
+  // jedes. Lieber eines zu viel: Ein offener Umsatz, der kein reiner Mieteingang ist, macht den Monat nur gelb.
+  const tenanciesOfOpen = (o: (typeof openTxs)[number]): readonly string[] => {
+    if (decided.has(o.id)) {
+      const sg = decided.get(o.id)
+      if (sg) return [sg.tenancyId, ...(sg.parts ?? []).flatMap((p) => (p.tenancyId ? [p.tenancyId] : []))]
+      const why = whyNone.get(o.id)
+      return why?.reason === 'ambiguous' ? why.tenancyIds : []
+    }
+    const found = lookupTenancy(o, { ...ctx, linkedPaymentIds: reserved })
+    return found.tenancy ? [found.tenancy.id] : found.why.reason === 'ambiguous' ? found.why.tenancyIds : []
+  }
   const monthChangesNothingFor = (self: string): MatchContext['monthChangesNothing'] => changes === undefined ? undefined
     : (tenancyId, t, month) => {
-      const before = openTxs.filter((o) => o.id !== self && o.bookingDate <= t.bookingDate && tenancyOfOpen(o) === tenancyId)
+      const before = openTxs.filter((o) => o.id !== self && o.bookingDate <= t.bookingDate && tenanciesOfOpen(o).includes(tenancyId))
       return before.every((o) => o.amountCents > 0 && plainRent(decided.get(o.id)))
         && changes(tenancyId, t, month, before.map((o) => ({ date: o.bookingDate, amountCents: o.amountCents })))
     }
@@ -240,7 +251,9 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
         ? suggestWithSettlement({ ...tx, amountCents: open }, { ...ctx, linkedPaymentIds: reserved, ...(openSettlements ? { openSettlements } : {}), ...(monthChangesNothing ? { monthChangesNothing } : {}) })
         : { suggestion: null, settlementKey: null, noSuggestion: null }
       if (suggestion?.target.type === 'existingPayment') reserved.add(suggestion.target.paymentId)
+      for (const p of suggestion?.parts ?? []) if (p.target.type === 'existingPayment') reserved.add(p.target.paymentId)
       decided.set(tx.id, suggestion)
+      if (noSuggestion !== null) whyNone.set(tx.id, noSuggestion)
       if (settlementKey !== null) takenSettlements.add(settlementKey)
       return { ...tx, openCents: open, links, suggestion, ...(suggestion === null && noSuggestion !== null ? { noSuggestion } : {}) }
     })

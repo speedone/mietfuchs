@@ -1,7 +1,7 @@
 // Logik der Seite „Kontoauszug“ (#188, Teil 3): Vorauswahl aus dem Vorschlag, Entscheidungen, grüne Zeilen, Sätze.
 import { describe, expect, test } from 'vitest'
 import {
-  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, noSuggestionText, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen,
+  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, noSuggestionText, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
   type BankRow,
 } from './bankView'
 import type { BankAccountInfo, BankSuggestion, BankTransactionView } from './types'
@@ -223,5 +223,32 @@ describe('Konto umbenennen und entfernen (#764)', () => {
     expect(accountRemoveBlock({ imports: [] })).toBeNull()
     expect(accountRemoveBlock({ imports: [imp] })).toBe('Es hängt noch 1 eingelesener Auszug daran. Nehmen Sie zuerst alle Importe mit „Zurücknehmen …“ zurück; sind Umsätze daraus zugeordnet, lösen Sie diese Zuordnungen auf dieser Seite vorher.')
     expect(accountRemoveBlock({ imports: [imp, { ...imp, id: 'i2' }] })).toMatch(/^Es hängen noch 2 eingelesene Auszüge daran\./)
+  })
+})
+
+describe('Mehrere Mietverhältnisse mit derselben IBAN (#769)', () => {
+  const labels = [{ id: 't1', label: 'Erika Beispiel, Wohnung (Haus A)' }, { id: 't2', label: 'Erika Beispiel, Stellplatz 3 (Haus B)' }, { id: 't3', label: 'Erika Beispiel, Keller' }]
+  const collective: BankSuggestion = {
+    tenancyId: 't1', target: { type: 'newPayment', kind: 'rent' }, light: 'yellow', reason: 'Betrag wie die Monatsmieten dieser Mietverhältnisse zusammen. Bitte prüfen Sie.',
+    parts: [{ tenancyId: 't1', amountCents: 85000, target: { type: 'newPayment', kind: 'rent' } }, { tenancyId: 't2', amountCents: 5950, target: { type: 'existingPayment', paymentId: 'p2' } }],
+  }
+  test('Stufe 2: die Sammelüberweisung wird zur Aufteilung, jeder Teil mit seinem Mietverhältnis; gelb, also nicht bei den grünen', () => {
+    const row = initialRow(tx('x', 90950, collective))
+    expect(row.parts).toEqual([
+      { key: 'x:0', tenancyId: 't1', target: 'rent', amountCents: 85000 },
+      { key: 'x:v1', tenancyId: 't2', target: 'existingPayment', refId: 'p2', amountCents: 5950 },
+    ])
+    expect(decisionsOf([{ ...row, selected: true }])).toEqual([{ transactionId: 'x', parts: [
+      { tenancyId: 't1', amountCents: 85000, target: { type: 'newPayment', kind: 'rent' } },
+      { tenancyId: 't2', amountCents: 5950, target: { type: 'existingPayment', paymentId: 'p2' } },
+    ] }])
+    expect(untouchedGreen([row])).toEqual([])
+  })
+  test('Stufe 2: der Grund nennt die Mietverhältnisse mit ihren Beschriftungen', () => {
+    expect(suggestionText(tx('x', 90950, collective), labels)).toBe('Betrag wie die Monatsmieten von Erika Beispiel, Wohnung (Haus A) und Erika Beispiel, Stellplatz 3 (Haus B) zusammen. Bitte prüfen Sie.')
+    const three: BankSuggestion = { ...collective, parts: [...(collective.parts ?? []), { tenancyId: 't3', amountCents: 3000, target: { type: 'newPayment', kind: 'rent' } }] }
+    expect(suggestionText(tx('x', 93950, three), labels)).toBe('Betrag wie die Monatsmieten von Erika Beispiel, Wohnung (Haus A); Erika Beispiel, Stellplatz 3 (Haus B) und Erika Beispiel, Keller zusammen. Bitte prüfen Sie.')
+    // Ohne eigene Mietverhältnisse der Teile (#308) und ohne Teile gilt der Satz des Servers.
+    expect(suggestionText(tx('x', 85000, green), labels)).toBe('IBAN bekannt, Betrag wie Monatsmiete')
   })
 })
