@@ -1,7 +1,7 @@
 // Die Ordnung der Seite Abrechnung: „Zu prüfen“, die Tabelle je Mieter und das Blättern in der Vorschau, ohne DOM.
 import { expect, test } from 'vitest'
 import type { NotSettled, Notice, Statement } from './types'
-import { alreadyAppliesNote, announcedAdjustment, checkList, checkZones, endsBeforeNote, hintSummary, isQuietHint, neighbors, noticeHeadline, prepaymentBasisNote, resultText, tenantResult, tenantRows } from './settlementOverview'
+import { alreadyAppliesNote, announcedAdjustment, checkList, checkZones, endsBeforeNote, hintSummary, isQuietHint, neighbors, noticeHeadline, prepaymentBasisNote, resultText, tenantResult, tenantRows, carryNote } from './settlementOverview'
 import { DEFAULT_LETTER_TEXTS, buildLetter, type LetterFacts } from '../../shared/letter.ts'
 import samplesRaw from './testing/noticeSamples.json?raw'
 
@@ -177,4 +177,13 @@ test('Ergebnis in der Tabelle je Mieter: unvollständig mit dem Betrag, der nich
   expect(r.main).toBe('unvollständig')
   expect(plain(r.note)).toBe('3.720,00 € nicht verteilt („Heizöl“, „Wartung“); vorläufig Guthaben 2.400,00 €')
   expect(tenantResult(240000, null)).toEqual({ main: resultText(240000), note: null })
+})
+
+// #760 Punkt 2: Mit Übertrag aus Vorrat oder Abgrenzung nennt die Kachel „Gesamtkosten“ die Kosten des Zeitraums; darunter
+// steht, woraus sie aus den Rechnungen entstehen.
+test('Kacheln mit Übertrag: Gesamtkosten aus Rechnungen und Übertrag, ohne Übertrag kein Satz (#760)', () => {
+  const plain = (s: string | null) => (s ?? '').replace(/[  ]/g, ' ')
+  expect(plain(carryNote({ totalCents: 372000, tenantsCents: 347040, landlordCents: 24960, invoicesCents: 342000, carryCents: 30000 }))).toBe('Rechnungen 3.420,00 € + 300,00 € Übertrag aus Vorrat und Abgrenzung')
+  expect(plain(carryNote({ totalCents: 250000, tenantsCents: 250000, landlordCents: 0, invoicesCents: 310000, carryCents: -60000 }))).toBe('Rechnungen 3.100,00 € − 600,00 € Übertrag aus Vorrat und Abgrenzung')
+  expect(carryNote({ totalCents: 1000, tenantsCents: 1000, landlordCents: 0, invoicesCents: 1000, carryCents: 0 })).toBeNull()
 })

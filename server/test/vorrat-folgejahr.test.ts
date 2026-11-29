@@ -7,7 +7,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
+import { computeSettlement, taxReportFor, type ComputedSettlement } from '../src/calc.ts'
+import { settlementTotals } from '../../shared/settlementTotals.ts'
 import { createDelivery } from '../src/db/fuel.ts'
 import { saveStock } from '../src/db/fuelStock.ts'
 import { createHeatingPlant } from '../src/db/heating.ts'
@@ -58,5 +59,32 @@ test('Die Rechnung einer Lieferung von 2025 erst 2026 buchen lehnt der Server mi
     assert.deepEqual([await live(opened, 2025), await live(opened, 2026)], [238750, 103500])
     // Auch ein späteres Verschieben der Position oder des Lieferdatums in ein anderes Jahr geht nicht.
     await assert.rejects(opened.write((db) => updateEntity(db, 'costItems', 'c2', { period: '2026-01' })), (err: unknown) => err instanceof Error && /Heizperiode 2025/.test(err.message))
+  })
+})
+
+// #760 Punkt 2: Die Kacheln „Gesamtkosten“, „auf Mieter umgelegt“ und „Vermieteranteil“ (Abrechnung, Kostenvergleich,
+// Cockpit) zeigten die Summe der Rechnungen, den Anteil der Mieter mit Vorrat und den Unterschied als Vermieteranteil, der
+// dann negativ sein konnte. Zwei Jahre, eines mit Zunahme, eines mit Abnahme des Vorrats; die Steuer nimmt die Rechnungen.
+test('Kacheln mit Vorrat (#760): Gesamtkosten sind die Kosten des Zeitraums wie im Brief, Vermieteranteil nie aus einer Differenz; die Steuer nimmt die Rechnungen', async () => {
+  await withDatabase(async (opened) => {
+    await bestand(opened, '2025-01')
+    const read = (y: number) => opened.read(async (db) => {
+      const stock = await readStock(db)
+      return { s: computeSettlement(snapshotFor(stock, 'objekt-1', P(y)), {}), tax: taxReportFor(stock, 'objekt-1', y) }
+    })
+    for (const [y, consumed, invoices] of [[2025, 250000, 310000], [2026, 105000, 0]] as const) {
+      const { s, tax } = await read(y)
+      const k = settlementTotals(s)
+      // 2025: 1.000 € Anfangsbestand + 3.100 € Rechnungen − 1.600 € Endbestand (Zunahme um 600 €); 2026: 1.600 € − 550 €.
+      const heating = (s.heating ?? []).reduce((a, h) => a + (h.stock?.consumed.costCents ?? 0), 0)
+      assert.equal(heating, consumed, `${y}: Verbrauch laut Bestandsrechnung`)
+      assert.deepEqual([k.totalCents, k.invoicesCents, k.carryCents], [consumed, invoices, consumed - invoices], `${y}: Kachel Gesamtkosten`)
+      assert.equal(tenants(s) + k.landlordCents, k.totalCents, `${y}: Mieter und Vermieter ergeben die Kachel`)
+      assert.equal(k.tenantsCents, tenants(s), `${y}: auf Mieter umgelegt`)
+      assert.ok(k.landlordCents >= 0, `${y}: Vermieteranteil ${k.landlordCents}`)
+      // Die Steuer zählt, was abgeflossen ist: die Rechnungen, nie den Übertrag.
+      assert.equal(tax.expenses.items.filter((x) => x.category === HEATING_CATEGORY).reduce((a, x) => a + x.amountCents, 0), invoices, `${y}: Steuer`)
+      assert.ok(!tax.expenses.items.some((x) => x.costItemId.startsWith('stock:')), `${y}: Übertrag in der Steuer`)
+    }
   })
 })

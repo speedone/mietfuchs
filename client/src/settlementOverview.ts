@@ -8,6 +8,7 @@ import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 import { isAction, PROTECTED, sentences } from './noticeText'
 import { notSettledReason } from '../../shared/notSettledReason.ts'
 import { undistributedItems, type Undistributed } from './undistributed'
+import type { SettlementTotals } from '../../shared/settlementTotals.ts'
 
 export type CheckList = { errors: Notice[]; warnings: Notice[]; hints: Notice[]; quiet: Notice[] }
 
@@ -137,4 +138,11 @@ export function neighbors(ids: readonly string[], id: string): { prev: string | 
   const index = ids.indexOf(id)
   if (index < 0) return { prev: null, next: null, index, count: ids.length }
   return { prev: ids[index - 1] ?? null, next: ids[index + 1] ?? null, index, count: ids.length }
+}
+
+// #760 Punkt 2: Unter der Kachel „Gesamtkosten“, wenn Vorrat oder Abgrenzung die Kosten des Zeitraums von den Rechnungen
+// unterscheiden (shared/settlementTotals.ts): woraus die Zahl entsteht. Ohne Übertrag nichts.
+export function carryNote(k: SettlementTotals): string | null {
+  if (k.carryCents === 0) return null
+  return `Rechnungen ${fmtEuro(k.invoicesCents)} ${k.carryCents > 0 ? '+' : '−'} ${fmtEuro(Math.abs(k.carryCents))} Übertrag aus Vorrat und Abgrenzung`
 }

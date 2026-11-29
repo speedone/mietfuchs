@@ -26,6 +26,8 @@ import { startStep } from '../emptyStock'
 import { ibanHintTitle, invalidIbans } from '../ibanCheck'
 import { addressCheckDetail, addressFindings, effectiveLandlord } from '../landlord'
 import { GUIDES, type GuideId } from '../../../shared/guides.ts'
+import { settlementTotals } from '../../../shared/settlementTotals.ts'
+import { carryNote } from '../settlementOverview'
 import { NoticeBox } from '../components/Notice'
 import Card from '../components/Card'
 import UpcomingCard from '../components/UpcomingCard'
@@ -435,7 +437,8 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
   // Vermutlich falsch eingetragene IBANs (#279): ein ruhiger Hinweis, keine Ampel (ibanCheck.ts).
   const ibanFindings = useMemo(() => invalidIbans(settings, property, tenancies, year), [settings, property, tenancies, year])
 
-  const distributed = settlement ? settlement.totalCostsCents - settlement.landlord.totalCents : 0
+  // #760: Kosten des Zeitraums wie im Brief, Mieter und Vermieter ohne die Gegenbuchungen der Überträge.
+  const kpi = settlement ? settlementTotals(settlement) : null
   // Mit Pauschal- oder Inklusivmietern ist der Zeitraum nicht leer (Durchsicht K2).
   const fresh = settlement && settlement.statements.length === 0 && (settlement.notSettled ?? []).length === 0 && yearItems.length === 0
   // Im leeren Bestand der erste Schritt, der fehlt (#346, Schritt 10, N12): Text und Knopf führen dorthin.
@@ -537,15 +540,16 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
           {/* Kennzahlen */}
           <div className="kpis">
             <div className="kpi">
-              <div className="v">{fmtEuro(settlement.totalCostsCents)}</div>
+              <div className="v">{fmtEuro(kpi?.totalCents ?? 0)}</div>
               <div className="l">Gesamtkosten {label}</div>
+              {kpi && carryNote(kpi) && <div className="l muted">{carryNote(kpi)}</div>}
             </div>
             <div className="kpi">
-              <div className="v">{fmtEuro(distributed)}</div>
+              <div className="v">{fmtEuro(kpi?.tenantsCents ?? 0)}</div>
               <div className="l">auf Mieter umgelegt</div>
             </div>
             <div className="kpi">
-              <div className="v">{fmtEuro(settlement.landlord.totalCents)}</div>
+              <div className="v">{fmtEuro(kpi?.landlordCents ?? 0)}</div>
               <div className="l">Vermieteranteil</div>
             </div>
           </div>

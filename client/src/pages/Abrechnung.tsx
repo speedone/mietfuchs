@@ -30,7 +30,8 @@ import { legalBasisLines, noticesOf, noticeTarget, type NoticeTab } from '../not
 import { CalcNotice, CalcNoticeGroup, NoticeBox, NoticeGroup } from '../components/Notice'
 import { groupNotices, noticePeople } from '../noticeGroups'
 import PrintDrawer, { type PrintScope } from '../components/PrintDrawer'
-import { ADJUSTMENT_NOTE, alreadyAppliesNote, announcedAdjustment, checkList, endsBeforeNote, checkZones, hintSummary, neighbors, prepaymentBasisNote, tenantResult, tenantRows } from '../settlementOverview'
+import { ADJUSTMENT_NOTE, alreadyAppliesNote, announcedAdjustment, checkList, endsBeforeNote, checkZones, hintSummary, neighbors, prepaymentBasisNote, tenantResult, tenantRows, carryNote } from '../settlementOverview'
+import { settlementTotals } from '../../../shared/settlementTotals.ts'
 import { undistributedOf } from '../undistributed'
 import PageHeader from '../components/PageHeader'
 import EmptyState from '../components/EmptyState'
@@ -633,7 +634,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     })
   }
 
-  const distributed = data ? data.totalCostsCents - data.landlord.totalCents : 0
+  // #760: Kosten des Zeitraums wie im Brief, Mieter und Vermieter ohne die Gegenbuchungen der Überträge.
+  const kpi = data ? settlementTotals(data) : null
   // Ein Zeitraum ohne Abrechnung, Pauschale und Kosten: kein Entwurf, keine Kennzahlen, nur der erste Schritt (N12).
   // Abgeschlossen bleibt die Karte zum Wiederöffnen (Durchsicht K1).
   const empty = data ? emptySettlement(data) && !data.closed : false
@@ -1037,15 +1039,16 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           {!preview && !empty && (
             <div className="kpis no-print">
               <div className="kpi">
-                <div className="v">{fmtEuro(data.totalCostsCents)}</div>
+                <div className="v">{fmtEuro(kpi?.totalCents ?? 0)}</div>
                 <div className="l">Gesamtkosten {data.period.label}</div>
+                {kpi && carryNote(kpi) && <div className="l muted">{carryNote(kpi)}</div>}
               </div>
               <div className="kpi">
-                <div className="v">{fmtEuro(distributed)}</div>
+                <div className="v">{fmtEuro(kpi?.tenantsCents ?? 0)}</div>
                 <div className="l">auf Mieter umgelegt</div>
               </div>
               <div className="kpi">
-                <div className="v">{fmtEuro(data.landlord.totalCents)}</div>
+                <div className="v">{fmtEuro(kpi?.landlordCents ?? 0)}</div>
                 <div className="l">Vermieteranteil</div>
               </div>
             </div>

@@ -863,6 +863,14 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
 - **Steuer nach Bezahltem**: Der Eigenanteil enthält den Übertrag, die Steuer nicht
   (`stockCarrySelfCents` nennt den Abstand). **Peildatum** wie gepeilt; `fuel.stock-date-differs`
   nennt Abweichungen.
+- **Kacheln** (#760, [shared/settlementTotals.ts](../shared/settlementTotals.ts)): „Gesamtkosten“ auf den Seiten
+  Abrechnung, Kostenvergleich und Cockpit sind die Kosten des Zeitraums wie im Brief, also `totalCostsCents` (Summe der
+  Rechnungen) ohne die Gegenbuchungen beim Vermieter (`fuelCarry`, `stockRemaining`); der Vermieteranteil sind seine
+  Teile ohne sie, „auf Mieter umgelegt“ bleibt. Vorher zeigte die Kachel die Rechnungen und der Vermieteranteil den
+  Unterschied (mit Vorratsabnahme negativ). Unter der Kachel steht dann „Rechnungen … ± … Übertrag aus Vorrat und
+  Abgrenzung“ (`carryNote`); die Kostenarten des Kostenvergleichs und die Steuer zählen weiter die Rechnungen, der
+  Verlauf heißt mit Vorratsbrennstoff „Rechnungen im Verlauf“. Keine Zahl der Abrechnung ändert sich. Tests:
+  vorrat-folgejahr.test.ts (Zunahme und Abnahme, Steuer), Kacheln in fuel-stock-invariant.test.ts.
 - Invarianten: fuel-stock-invariant.test.ts (Übergabe je Paar von Heizperioden),
   vorrat-durchsicht.test.ts.
 
