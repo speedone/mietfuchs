@@ -107,6 +107,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   statt der Kosten des Zeitraums wie im Brief, und der Vermieteranteil konnte negativ werden. Jetzt nennt die Kachel die
   Kosten des Zeitraums mit dem Übertrag aus dem Vorrat, darunter die Rechnungen und den Übertrag; die Steuer zählt
   weiter die Rechnungen ([#760](https://github.com/speedone/mietfuchs/issues/760)).
+- Karte „Vorrat“: Ist der Anfangsbestand schon mit einer früheren Abrechnung umgelegt, stand „Anfangsbestand … · 0,00 €“
+  ohne Grund unter dem Feld mit seinem Wert. Die Zeile nennt jetzt den Grund und den Wert laut Eintrag, und eine noch
+  nicht gespeicherte andere Antwort sagt, womit Karte und Abrechnung bis zum Speichern rechnen
+  ([#760](https://github.com/speedone/mietfuchs/issues/760)).
 - Heizanlage entfernen mit Positionen „nach Heizkostenverordnung“: Statt eines Befunds der Datenbank lehnt Mietfuchs
   ab, nennt die Positionen mit Zeitraum und den Weg (bei eigener Heizkostenabrechnung zuerst „Niemand“ wählen, dann
   gehen die Positionen offener Abrechnungen nach Wohnfläche); Positionen abgeschlossener Abrechnungen halten die Anlage.

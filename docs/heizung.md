@@ -849,6 +849,10 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   ohne Kennzeichen mindestens im Wert des Bestands; „Betrieb“ und „Ablesung“ zählen nie). Die Karte
   belegt nur bei `defaultAlreadySettled: 'default'` vor. Hinweise `fuel.opening-settled`,
   `-settled-assumed`, `-not-settled`, `-check-loose`, `fuel.stock-not-taken-over`.
+  **Karte und Abrechnung rechnen aus derselben Kette** (`stockViewFor` und `snapshotFor` über `stockChainsOf`, beide aus
+  dem gespeicherten Stand). Zählt der Anfangsbestand mit 0 €, nennt die Zeile der Karte den Grund und den Wert laut
+  Eintrag (`stockSummary`, #760); eine geänderte, nicht gespeicherte Antwort sagt, womit beide bis zum Speichern rechnen
+  (`stockDraftNote`). Vorher stand „Anfangsbestand … · 0,00 €“ ohne Grund unter dem Feld mit seinem Wert.
 - **Gesperrt**: Vorrat und Lieferungen einer abgeschlossenen Heizperiode (auch Verschieben hinein oder
   hinaus), der Wechsel des Energieträgers, sobald ein Vorrat eingetragen ist.
 - **CO₂**: Brennstoff mit Rechnung vor 2023 zählt mit kg, nicht mit CO₂-Kosten (`co2.costs-before`,
