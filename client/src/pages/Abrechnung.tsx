@@ -30,8 +30,9 @@ import { legalBasisLines, noticesOf, noticeTarget, type NoticeTab } from '../not
 import { CalcNotice, CalcNoticeGroup, NoticeBox, NoticeGroup } from '../components/Notice'
 import { groupNotices, noticePeople } from '../noticeGroups'
 import PrintDrawer, { type PrintScope } from '../components/PrintDrawer'
-import { ADJUSTMENT_NOTE, alreadyAppliesNote, announcedAdjustment, checkList, endsBeforeNote, checkZones, hintSummary, neighbors, prepaymentBasisNote, tenantResult, tenantRows, carryNote } from '../settlementOverview'
+import { ADJUSTMENT_NOTE, alreadyAppliesNote, announcedAdjustment, checkList, endsBeforeNote, checkZones, hintSummary, neighbors, prepaymentBasisNote, tenantResult, tenantRows } from '../settlementOverview'
 import { settlementTotals } from '../../../shared/settlementTotals.ts'
+import CarryNote from '../components/CarryNote'
 import { undistributedOf } from '../undistributed'
 import PageHeader from '../components/PageHeader'
 import EmptyState from '../components/EmptyState'
@@ -669,7 +670,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               const letterDate = data.closed?.sentAt ?? localToday()
               const draftMark = showsDraftMark(noticesOf(data), !!data.closed)
               // #760: Kosten, die ein Fehler aus der Verteilung nimmt; dann druckt der Brief den vorläufigen Stand.
-              const undistributed = undistributedOf(data)
+              const undistributed = undistributedOf(data, st.tenancyId)
               // Vor #415 abgeschlossen: kein eingefrorenes Anschreiben, gedruckt wird der bisherige Aufbau (Durchsicht S1).
               const legacy = !!data.closed && !data.letters
               const tenancy = tenancies.find((t) => t.id === st.tenancyId)
@@ -739,7 +740,6 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   const prevName = nameOf(around.prev)
   const nextName = nameOf(around.next)
   const rows = data ? tenantRows(data) : []
-  const rowsUndistributed = data ? undistributedOf(data) : null
 
   // Was die Seite selbst vor dem Versand prüft (Anschrift, Länge von Anschreiben und Anschrift, #229, #415), als Hinweise
   // derselben Gestalt wie die der Berechnung; in „Zu prüfen“, im Fenster „Drucken“ und weiter in der Vorschau.
@@ -794,7 +794,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     const from = own?.from ?? adjustFromFor(localToday(), data.period.to)
     // #762, Durchsicht M1: Gilt der gewählte Betrag bis zum Ende des Zeitraums durchgehend, gilt er ebenso schon.
     const current = currentPrepaymentAt(data, v.st, v.tenancy, from) ?? (chosen !== null && prepaymentBeforeAt(data, v.st, v.tenancy, from, { cents: chosen, heatingCents: null })?.differs === false ? chosen : null)
-    return [v.st.tenancyId, announcedAdjustment(v.letter, v.st.balanceCents) ?? endsBeforeNote(v.letter, chosen, v.tenancy?.end, from) ?? alreadyAppliesNote(v.letter, chosen, current)]
+    // #760: Ein vorläufiger Brief kündigt nichts an; dann nennt die Zeile weder den Auszug noch „gilt schon“ als Grund.
+    return [v.st.tenancyId, announcedAdjustment(v.letter, v.st.balanceCents, v.undistributed) ?? (v.undistributed ? null : endsBeforeNote(v.letter, chosen, v.tenancy?.end, from)) ?? alreadyAppliesNote(v.letter, chosen, current, v.undistributed)]
   }) : [])
   const anyAnnounced = [...announced.values()].some((t) => t !== null)
   const basisNote = data ? prepaymentBasisNote(data) : null
@@ -1041,7 +1042,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               <div className="kpi">
                 <div className="v">{fmtEuro(kpi?.totalCents ?? 0)}</div>
                 <div className="l">Gesamtkosten {data.period.label}</div>
-                {kpi && carryNote(kpi) && <div className="l muted">{carryNote(kpi)}</div>}
+                <CarryNote totals={kpi} />
               </div>
               <div className="kpi">
                 <div className="v">{fmtEuro(kpi?.tenantsCents ?? 0)}</div>
@@ -1100,8 +1101,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                           <td data-label="Kosten" className="num">{fmtEuro(r.costsCents)}</td>
                           <td data-label="Vorauszahlungen" className="num">{fmtEuro(r.prepaymentCents)}</td>
                           <td data-label="Ergebnis">
-                            <strong>{tenantResult(r.balanceCents, rowsUndistributed).main}</strong>
-                            {tenantResult(r.balanceCents, rowsUndistributed).note && <div className="muted">{tenantResult(r.balanceCents, rowsUndistributed).note}</div>}
+                            <strong>{tenantResult(r.balanceCents, undistributedOf(data, r.tenancyId)).main}</strong>
+                            {tenantResult(r.balanceCents, undistributedOf(data, r.tenancyId)).note && <div className="muted">{tenantResult(r.balanceCents, undistributedOf(data, r.tenancyId)).note}</div>}
                             {announced.get(r.tenancyId) && <div className="muted">{announced.get(r.tenancyId)}</div>}
                           </td>
                           <td className="actions">
@@ -1290,7 +1291,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               )}
 
               {st.rows.length === 0 ? (
-                <div className="empty">Keine Kostenpositionen für {label} erfasst.</div>
+                // #760 (Durchsicht K4): Sind Kosten erfasst, aber keine auf diesen Mieter verteilt, sagt der Satz das.
+                <div className="empty">{undistributed ? 'Noch keine Kosten auf Sie verteilt: Diese Abrechnung ist vorläufig.' : data.totalCostsCents !== 0 ? `Auf Sie entfallen für ${label} keine Kosten.` : `Keine Kostenpositionen für ${label} erfasst.`}</div>
               ) : (
                 <Table className="sticky-first">
                   <thead>
@@ -1400,7 +1402,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                       <td className="num">
                         {/* Neutral fett, auch die Nachzahlung: In Rot las sie sich wie eine Mahnung (#415). Vor #415
                             abgeschlossen bleibt es, wie es gedruckt wurde (Durchsicht S1). */}
-                        {legacy ? (
+                        {/* #760 (Durchsicht K3): vorläufig ohne Betrag, sonst läse er sich wie ein Guthaben. */}
+                        {undistributed ? null : legacy ? (
                           <span className="saldo" style={{ color: st.balanceCents >= 0 ? 'var(--green)' : 'var(--red)' }}>{fmtEuro(Math.abs(st.balanceCents))}</span>
                         ) : (
                           <span className="saldo">{fmtEuro(Math.abs(st.balanceCents))}</span>
@@ -1535,7 +1538,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               <ControlView data={data} embedded />
               {data.landlord.rows.length > 0 && (
                 <details>
-                  <summary>{`Vermieteranteil (nicht umgelegt) · ${fmtEuro(data.landlord.totalCents)}`}</summary>
+                  <summary>{`Vermieteranteil (nicht umgelegt) · ${fmtEuro(kpi?.landlordCents ?? data.landlord.totalCents)}`}</summary>
                   <Table className="sticky-first" aria-label="Vermieteranteil (nicht umgelegt)">
                     <thead>
                       <tr>
@@ -1556,10 +1559,29 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                       ))}
                     </tbody>
                     <tfoot>
-                      <tr>
-                        <td colSpan={3}>Summe Vermieteranteil</td>
-                        <td className="num">{fmtEuro(data.landlord.totalCents)}</td>
-                      </tr>
+                      {/* #760 (Durchsicht A2): Mit Übertrag geht die Summe der Zeilen in Vermieteranteil (wie die Kachel) und
+                          die Gegenbuchungen der Überträge auseinander, jede als eigene Zeile. */}
+                      {kpi && kpi.landlordCents !== data.landlord.totalCents ? (
+                        <>
+                          <tr>
+                            <td colSpan={3}>Summe der Zeilen</td>
+                            <td className="num">{fmtEuro(data.landlord.totalCents)}</td>
+                          </tr>
+                          <tr>
+                            <td colSpan={3} className="muted">davon Übertrag aus Vorrat und Abgrenzung (Gegenbuchung, keine Kosten dieses Zeitraums)</td>
+                            <td className="num muted">{fmtEuro(data.landlord.totalCents - kpi.landlordCents)}</td>
+                          </tr>
+                          <tr>
+                            <td colSpan={3}>Vermieteranteil</td>
+                            <td className="num">{fmtEuro(kpi.landlordCents)}</td>
+                          </tr>
+                        </>
+                      ) : (
+                        <tr>
+                          <td colSpan={3}>Summe Vermieteranteil</td>
+                          <td className="num">{fmtEuro(data.landlord.totalCents)}</td>
+                        </tr>
+                      )}
                       {data.selfUsedShareCents !== 0 && (
                         <tr>
                           <td colSpan={3} className="muted">davon <Term id="ownShare">Eigenanteil</Term> selbstgenutzter Wohnungen (steuerlich privat)</td>

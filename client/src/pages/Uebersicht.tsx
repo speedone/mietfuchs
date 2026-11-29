@@ -4,8 +4,10 @@ import type { CostItem, HeatingPlant, Settlement } from '../types'
 import { api, fmtEuro } from '../api'
 import { usePeriod } from '../period'
 import { periodCosts } from '../costPeriods'
-import { carryNote } from '../settlementOverview'
 import { settlementTotals } from '../../../shared/settlementTotals.ts'
+import CarryNote from '../components/CarryNote'
+import { tenantResult } from '../settlementOverview'
+import { undistributedOf } from '../undistributed'
 import { isStockEnergy } from '../../../shared/fuelStock.ts'
 import { billingEnergy } from '../../../shared/heatDelivery.ts'
 import { useProperty, withProperty } from '../property'
@@ -112,7 +114,7 @@ export default function Uebersicht({ onNavigate }: Props) {
           <div className="kpi">
             <div className="v">{fmtEuro((kpi?.totalCents ?? 0) + separateCents)}</div>
             <div className="l">Gesamtkosten {label}</div>
-            {kpi && carryNote(kpi) && <div className="l muted">{carryNote(kpi)}</div>}
+            <CarryNote totals={kpi} />
           </div>
           <div className="kpi">
             <div className="v">{fmtEuro(kpi?.tenantsCents ?? 0)}</div>
@@ -123,14 +125,23 @@ export default function Uebersicht({ onNavigate }: Props) {
             <div className="l">Vermieteranteil</div>
           </div>
           {/* Ohne Kosten erstattete die Berechnung die volle Vorauszahlung (#142); das ist kein Ergebnis. */}
-          {settledCosts && settlement.statements.map((st) => (
-            <div className="kpi" key={st.tenancyId}>
-              <div className="v" style={{ color: st.balanceCents >= 0 ? 'var(--green)' : 'var(--red)' }}>
-                {fmtEuro(Math.abs(st.balanceCents))}
+          {settledCosts && settlement.statements.map((st) => {
+            // #760 (Durchsicht B): mit nicht verteilten Kosten „unvollständig“ wie die Seite Abrechnung (`tenantResult`)
+            const open = tenantResult(st.balanceCents, undistributedOf(settlement, st.tenancyId))
+            return open.note ? (
+              <div className="kpi" key={st.tenancyId}>
+                <div className="v">{open.main}</div>
+                <div className="l">{st.tenantName}: {open.note}</div>
               </div>
-              <div className="l">{st.tenantName}: {st.balanceCents >= 0 ? 'Guthaben' : 'Nachzahlung'}</div>
-            </div>
-          ))}
+            ) : (
+              <div className="kpi" key={st.tenancyId}>
+                <div className="v" style={{ color: st.balanceCents >= 0 ? 'var(--green)' : 'var(--red)' }}>
+                  {fmtEuro(Math.abs(st.balanceCents))}
+                </div>
+                <div className="l">{st.tenantName}: {st.balanceCents >= 0 ? 'Guthaben' : 'Nachzahlung'}</div>
+              </div>
+            )
+          })}
         </div>
       )}
       {kpi && kpi.carryCents !== 0 && (

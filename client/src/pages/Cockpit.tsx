@@ -27,7 +27,9 @@ import { ibanHintTitle, invalidIbans } from '../ibanCheck'
 import { addressCheckDetail, addressFindings, effectiveLandlord } from '../landlord'
 import { GUIDES, type GuideId } from '../../../shared/guides.ts'
 import { settlementTotals } from '../../../shared/settlementTotals.ts'
-import { carryNote } from '../settlementOverview'
+import CarryNote from '../components/CarryNote'
+import { tenantResult } from '../settlementOverview'
+import { undistributedOf } from '../undistributed'
 import { NoticeBox } from '../components/Notice'
 import Card from '../components/Card'
 import UpcomingCard from '../components/UpcomingCard'
@@ -542,7 +544,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
             <div className="kpi">
               <div className="v">{fmtEuro(kpi?.totalCents ?? 0)}</div>
               <div className="l">Gesamtkosten {label}</div>
-              {kpi && carryNote(kpi) && <div className="l muted">{carryNote(kpi)}</div>}
+              <CarryNote totals={kpi} />
             </div>
             <div className="kpi">
               <div className="v">{fmtEuro(kpi?.tenantsCents ?? 0)}</div>
@@ -566,13 +568,24 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
               <div className="tenant-cards">
                 {settlement.statements.map((st) => {
                   const isCredit = st.balanceCents >= 0
+                  // #760 (Durchsicht B): mit nicht verteilten Kosten „unvollständig“ wie die Seite Abrechnung (`tenantResult`)
+                  const open = tenantResult(st.balanceCents, undistributedOf(settlement, st.tenancyId))
                   return (
                     <button key={st.tenancyId} className="tenant-card" onClick={() => onNavigate('abrechnung')}>
                       <div className="muted">{st.unitName} · {st.tenantName}</div>
-                      <div className="tenant-bal" style={{ color: isCredit ? 'var(--green)' : 'var(--red)' }}>
-                        {fmtEuro(Math.abs(st.balanceCents))}
-                      </div>
-                      <div className="muted">{isCredit ? 'Guthaben' : 'Nachzahlung'}</div>
+                      {open.note ? (
+                        <>
+                          <div className="tenant-bal">{open.main}</div>
+                          <div className="muted">{open.note}</div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="tenant-bal" style={{ color: isCredit ? 'var(--green)' : 'var(--red)' }}>
+                            {fmtEuro(Math.abs(st.balanceCents))}
+                          </div>
+                          <div className="muted">{isCredit ? 'Guthaben' : 'Nachzahlung'}</div>
+                        </>
+                      )}
                     </button>
                   )
                 })}

@@ -180,10 +180,22 @@ test('Ergebnis in der Tabelle je Mieter: unvollständig mit dem Betrag, der nich
 })
 
 // #760 Punkt 2: Mit Übertrag aus Vorrat oder Abgrenzung nennt die Kachel „Gesamtkosten“ die Kosten des Zeitraums; darunter
-// steht, woraus sie aus den Rechnungen entstehen.
-test('Kacheln mit Übertrag: Gesamtkosten aus Rechnungen und Übertrag, ohne Übertrag kein Satz (#760)', () => {
-  const plain = (s: string | null) => (s ?? '').replace(/[  ]/g, ' ')
-  expect(plain(carryNote({ totalCents: 372000, tenantsCents: 347040, landlordCents: 24960, invoicesCents: 342000, carryCents: 30000 }))).toBe('Rechnungen 3.420,00 € + 300,00 € Übertrag aus Vorrat und Abgrenzung')
-  expect(plain(carryNote({ totalCents: 250000, tenantsCents: 250000, landlordCents: 0, invoicesCents: 310000, carryCents: -60000 }))).toBe('Rechnungen 3.100,00 € − 600,00 € Übertrag aus Vorrat und Abgrenzung')
-  expect(carryNote({ totalCents: 1000, tenantsCents: 1000, landlordCents: 0, invoicesCents: 1000, carryCents: 0 })).toBeNull()
+// steht in Worten, woraus sie aus den Rechnungen entstehen (Durchsicht K2), mit dem passenden Begriff.
+test('Kacheln mit Übertrag: Rechnungen und Übertrag in Worten, mit Begriff; ohne Übertrag kein Satz (#760)', () => {
+  const plain = (n: { text: string; term: string } | null) => (n ? { ...n, text: n.text.replace(/[\u00a0\u202f]/g, ' ') } : n)
+  expect(plain(carryNote({ totalCents: 372000, tenantsCents: 347040, landlordCents: 24960, invoicesCents: 342000, carryCents: 30000, fromStock: true })))
+    .toEqual({ text: 'Rechnungen 3.420,00 €, dazu 300,00 € aus dem Vorrat bzw. Rechnungen anderer Zeiträume', term: 'fuelStock' })
+  expect(plain(carryNote({ totalCents: 69965, tenantsCents: 58887, landlordCents: 11078, invoicesCents: 120000, carryCents: -50035, fromStock: false })))
+    .toEqual({ text: 'Rechnungen 1.200,00 €, davon 500,35 € für andere Zeiträume', term: 'accrualPrinciple' })
+  expect(carryNote({ totalCents: 1000, tenantsCents: 1000, landlordCents: 0, invoicesCents: 1000, carryCents: 0, fromStock: false })).toBeNull()
+})
+
+// #760 (Durchsicht A3): Ist der Brief vorläufig, kündigt er keine Anpassung an; die Tabelle je Mieter sagt es auch nicht.
+test('Tabelle je Mieter: kein „Brief kündigt an“, solange der Brief vorläufig ist (#760)', () => {
+  const u = { cents: 372000, items: ['Heizöl'], errors: [] }
+  const letter = buildLetter({ texts: DEFAULT_LETTER_TEXTS, facts: letterFacts, adjustment: { mode: 'suggestion', cents: null }, suggestedCents: 10900, from: '2027-01' })
+  expect(announcedAdjustment(letter, 13200)).not.toBeNull()
+  expect(announcedAdjustment(letter, 13200, u)).toBeNull()
+  expect(alreadyAppliesNote({ adjustment: { mode: 'suggestion', newCents: null } }, 1000, 1000)).not.toBeNull()
+  expect(alreadyAppliesNote({ adjustment: { mode: 'suggestion', newCents: null } }, 1000, 1000, u)).toBeNull()
 })

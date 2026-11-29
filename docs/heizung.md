@@ -877,12 +877,18 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   nennt Abweichungen.
 - **Kacheln** (#760, [shared/settlementTotals.ts](../shared/settlementTotals.ts)): „Gesamtkosten“ auf den Seiten
   Abrechnung, Kostenvergleich und Cockpit sind die Kosten des Zeitraums wie im Brief, also `totalCostsCents` (Summe der
-  Rechnungen) ohne die Gegenbuchungen beim Vermieter (`fuelCarry`, `stockRemaining`); der Vermieteranteil sind seine
-  Teile ohne sie, „auf Mieter umgelegt“ bleibt. Vorher zeigte die Kachel die Rechnungen und der Vermieteranteil den
-  Unterschied (mit Vorratsabnahme negativ). Unter der Kachel steht dann „Rechnungen … ± … Übertrag aus Vorrat und
-  Abgrenzung“ (`carryNote`); die Kostenarten des Kostenvergleichs und die Steuer zählen weiter die Rechnungen, der
-  Verlauf heißt mit Vorratsbrennstoff „Rechnungen im Verlauf“. Keine Zahl der Abrechnung ändert sich. Tests:
-  vorrat-folgejahr.test.ts (Zunahme und Abnahme, Steuer), Kacheln in fuel-stock-invariant.test.ts.
+  Rechnungen) ohne die Gegenbuchungen beim Vermieter; der Vermieteranteil sind seine Teile ohne sie, „auf Mieter
+  umgelegt“ bleibt. Als Übertrag gelten `fuelCarry` und `stockRemaining` immer, `fuelClosedPeriod` und
+  `fuelEstimateDiff` nur negativ (Ausgleich gegen ein abgeschlossenes Jahr, der den Vermieter entlastet; positiv trägt er
+  sie wirklich; Durchsicht A1: eine berichtigte Rechnung über ein abgeschlossenes Jahr ergab sonst einen negativen
+  Vermieteranteil). Negativ bleibt der Vermieteranteil nur mit einer Gutschrift. Vorher zeigte die Kachel die Rechnungen
+  und der Vermieteranteil den Unterschied (mit Vorratsabnahme negativ). Unter der Kachel steht dann „Rechnungen …, dazu …
+  aus dem Vorrat bzw. Rechnungen anderer Zeiträume“ bzw. „…, davon … für andere Zeiträume“ mit dem Begriff „Vorrat“ oder
+  „Abgrenzung“ (`carryNote`, CarryNote.tsx); die Kontrolle nennt denselben Vermieteranteil und die Gegenbuchungen als
+  eigene Zeile, „Frühere Abschlüsse“ dieselben Gesamtkosten. Die Kostenarten des Kostenvergleichs und die Steuer zählen
+  weiter die Rechnungen, der Verlauf heißt mit Vorratsbrennstoff „Rechnungen im Verlauf“. Keine Zahl der Abrechnung
+  ändert sich. Tests: vorrat-folgejahr.test.ts (Zunahme und Abnahme, Steuer), Kacheln in fuel-stock-invariant.test.ts
+  und fuel-invariant.test.ts (mit Abgrenzung), api-heizung.test.ts (berichtigte Rechnung).
 - Invarianten: fuel-stock-invariant.test.ts (Übergabe je Paar von Heizperioden),
   vorrat-durchsicht.test.ts.
 

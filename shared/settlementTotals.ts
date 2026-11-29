@@ -13,7 +13,21 @@
 // Gerechnet wird nur aus `landlordParts`; eine Abrechnung ohne sie (vor #142 abgeschlossen) zeigt wie bisher die Rechnungen.
 import type { LandlordReason, Settlement } from './types.ts'
 
+// Was beim Vermieter steht, aber keine Last des Zeitraums ist (Durchsicht A1), in drei Gruppen:
+//   - Gegenbuchungen der Überträge: `fuelCarry` (Teil einer Rechnung aus oder für eine andere Heizperiode, Bestand „aus
+//     dem“ und „im Vorrat“), immer, gleich welches Vorzeichen;
+//   - der Restbestand einer stillgelegten Anlage, der dem Vermieter gehört (`stockRemaining`), ein Wert, keine Kosten;
+//   - Ausgleich gegen ein abgeschlossenes Jahr, nur wenn er den Vermieter entlastet (negativ): `fuelClosedPeriod` (der
+//     eingefrorene Teil war größer als der heutige, etwa nach einer berichtigten Rechnung) und `fuelEstimateDiff` (die
+//     Schätzung lag über dem Ist-Teil). Positiv sind beide echte Lasten: Der Vermieter trägt den Teil einer
+//     abgeschlossenen Heizperiode bzw. den Unterschied zur Schätzung wirklich.
+// Nicht darunter: Leerstand, Eigennutzung, nicht umlagefähig, keine Verteilbasis und die übrigen Gründe sind Lasten des
+// Zeitraums; negativ werden sie nur mit einer Gutschrift, und dann ist es die Gutschrift des Vermieters. Der CO₂-Anteil
+// (`co2Share`), § 5a (`gmodgShare`) und die Erstattung an einen Selbstversorger (`co2Refund`) sind Lasten des Vermieters.
 const CARRY_REASONS: readonly LandlordReason[] = ['fuelCarry', 'stockRemaining']
+const RELIEF_REASONS: readonly LandlordReason[] = ['fuelClosedPeriod', 'fuelEstimateDiff']
+const isCarry = (p: { reason: LandlordReason; cents: number }): boolean =>
+  CARRY_REASONS.includes(p.reason) || (RELIEF_REASONS.includes(p.reason) && p.cents < 0)
 
 export type SettlementTotals = {
   // Kosten des Zeitraums, wie die Abrechnung sie verteilt
@@ -24,12 +38,20 @@ export type SettlementTotals = {
   invoicesCents: number
   // Kosten des Zeitraums minus Rechnungen: Übertrag aus Vorrat und Abgrenzung (positiv, wenn mehr verbraucht als bezahlt)
   carryCents: number
+  // Kommt ein Teil des Übertrags aus dem Brennstoffvorrat (Zeilen `stock:…`)? Dann erklärt der Begriff „Vorrat“ die
+  // Zeile unter der Kachel, sonst „Abgrenzung“.
+  fromStock: boolean
 }
 
 export function settlementTotals(s: Pick<Settlement, 'totalCostsCents' | 'landlord'>): SettlementTotals {
   let counter = 0
+  let fromStock = false
   for (const r of s.landlord.rows) {
-    for (const p of r.landlordParts ?? []) if (CARRY_REASONS.includes(p.reason)) counter += p.cents
+    for (const p of r.landlordParts ?? []) {
+      if (!isCarry(p)) continue
+      counter += p.cents
+      if (r.costItemId.startsWith('stock:') && p.cents !== 0) fromStock = true
+    }
   }
   return {
     totalCents: s.totalCostsCents - counter,
@@ -37,5 +59,6 @@ export function settlementTotals(s: Pick<Settlement, 'totalCostsCents' | 'landlo
     landlordCents: s.landlord.totalCents - counter,
     invoicesCents: s.totalCostsCents,
     carryCents: -counter,
+    fromStock,
   }
 }

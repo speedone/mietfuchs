@@ -63,6 +63,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import { computeSettlement } from '../src/calc.ts'
+import { settlementTotals } from '../../shared/settlementTotals.ts'
 import { createHeatingPlant, replaceHeatingPlant, updateHeatingPlant } from '../src/db/heating.ts'
 import { setUpSelf } from '../src/db/heatingSelf.ts'
 import { removeEstimate, saveEstimate } from '../src/db/heatingEstimates.ts'
@@ -1189,6 +1190,17 @@ for (const variant of VARIANTS) {
           const stored = closed.find((c) => c.period === key)
           const r = stored ? null : computeSettlement(snapshotFor(stock, 'objekt-1', periodOf(key)), {})
           if (r) live.set(key, r)
+          // #760 (Durchsicht A1): Die Kacheln gehen auf, der Vermieteranteil ist nie negativ, und „auf Mieter umgelegt“
+          // übersteigt die Gesamtkosten nicht, außer um den Ausgleich, den die Zeile unter der Kachel nennt.
+          if (r) {
+            const kpi = settlementTotals(r)
+            const where = `${fall}; (#760) Kacheln ${key}`
+            assert.equal(r.statements.reduce((a, st) => a + st.totalShareCents, 0) + kpi.landlordCents, kpi.totalCents, where)
+            // Negativ nur mit einer Gutschrift (Position unter 0): dann ist es die Gutschrift des Vermieters.
+            const credit = stock.costItems.some((c) => c.amountCents < 0)
+            if (!credit) assert.ok(kpi.tenantsCents <= kpi.totalCents, `${where}: Mieter ${kpi.tenantsCents} über Gesamtkosten ${kpi.totalCents}`)
+            if (!credit) assert.ok(kpi.landlordCents >= 0, `${where}: Vermieteranteil ${kpi.landlordCents} (${JSON.stringify(r.landlord.rows.flatMap((x) => (x.landlordParts ?? []).filter((p) => p.cents < 0).map((p) => [x.costItemId.slice(0, 12), p.reason, p.cents])))})`)
+          }
           const t = totals(stored ? stored.settlement : r)
           if (variant.two || (variant.swap && swapped)) {
             onceEach(stored ? stored.settlement : r, deliveryPlant, `${fall}; ${key}`)

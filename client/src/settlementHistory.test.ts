@@ -6,7 +6,7 @@ describe('Frühere Abschlüsse (#56, Teil 2)', () => {
   test('je früherem Stand: wann abgeschlossen, versandt und wiedergeöffnet, und die Salden', () => {
     const v = historyView([{
       id: 'h1', closedAt: '2026-01-10T09:00:00.000Z', sentAt: '2026-01-12', reopenedAt: '2026-03-01T10:00:00.000Z',
-      settlement: { totalCostsCents: 30000, statements: [{ tenancyId: 't', tenantName: 'Meier', unitName: 'EG', balanceCents: -5000 }] },
+      settlement: { totalCostsCents: 30000, landlord: { totalCents: 0, rows: [] }, statements: [{ tenancyId: 't', tenantName: 'Meier', unitName: 'EG', balanceCents: -5000 }] },
     }])
     expect(v).toEqual([{
       id: 'h1',
@@ -72,4 +72,15 @@ describe('Frist nach § 556 Abs. 3 BGB nach dem Wiederöffnen (#142)', () => {
     expect(deadlineView('2025/2026', '2027-04-30', null, [], heute).text)
       .toBe('Abrechnungsfrist (§ 556 BGB): Die Abrechnung 2025/2026 muss dem Mieter bis zum 30.04.2027 zugehen - noch 211 Tage.')
   })
+})
+
+// #760 (Durchsicht A2): „Gesamtkosten“ früherer Stände wie die Kachel (ohne Gegenbuchung der Überträge); ohne Zeilen des
+// Vermieters heißt die Zahl „Rechnungen“.
+test('Frühere Abschlüsse: Gesamtkosten wie die Kachel, ohne Zeilen des Vermieters „Rechnungen“ (#760)', () => {
+  const plain = (s: string) => s.replace(/[  ]/g, ' ')
+  const at = { id: 'h', closedAt: '2026-01-10T10:00:00Z', sentAt: null, reopenedAt: '2026-02-01T10:00:00Z' }
+  const mit = historyView([{ ...at, settlement: { totalCostsCents: 342000, landlord: { totalCents: -30000, rows: [{ costItemId: 'stock:hp:2025-01', shareCents: -30000, landlordParts: [{ reason: 'fuelCarry', cents: -30000 }] }] }, statements: [] } }])
+  expect(plain(JSON.stringify(mit))).toContain('Gesamtkosten 3.720,00 €')
+  const ohne = historyView([{ ...at, settlement: { totalCostsCents: 342000, statements: [] } }])
+  expect(plain(JSON.stringify(ohne))).toContain('Rechnungen 3.420,00 €')
 })

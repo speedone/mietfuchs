@@ -5,6 +5,7 @@
 // in api.test.ts und lief mit ihnen nacheinander.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { settlementTotals } from '../../shared/settlementTotals.ts'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -181,6 +182,40 @@ test('#704: Vorauszahlung aufteilen bei gleichem Zeitraum über HTTP: eine Abrec
     assert.equal(await neuester(), 'Vorauszahlung wieder zusammengeführt')
     const zurueck = (await s.api<Settlement>('/api/settlement/2025-01')).statements[0] ?? assert.fail('keine Abrechnung')
     assert.deepEqual([zurueck.prepaymentCents, zurueck.heatingPrepaymentCents ?? 0, zurueck.balanceCents], [360000, 0, vorher.balanceCents])
+  } finally {
+    s.stop()
+  }
+})
+
+// #760 (Durchsicht A1): Gasrechnung Juli 2024 bis Juni 2025 über 2.400 €, 2024 mit seinem Anteil abgeschlossen, danach die
+// Rechnung auf 1.200 € berichtigt. Der eingefrorene Teil von 2024 ist größer als der heutige; den Unterschied trägt 2025 als
+// Ausgleich beim Vermieter (negativer Teil `fuelClosedPeriod`). Er ist keine Last des Zeitraums und kein negativer
+// Vermieteranteil, sondern gehört zum Übertrag unter der Kachel.
+test('#760: Kacheln nach berichtigter Rechnung über ein abgeschlossenes Jahr: Vermieteranteil nicht negativ, Ausgleich als Übertrag', async () => {
+  const s = await startServer()
+  try {
+    const send = (url: string, method: string, body?: unknown) =>
+      fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+    const eg = await s.api<{ id: string }>('/api/units', jsonPost({ name: 'EG', areaM2: 60, participates: true }))
+    await s.api('/api/tenancies', jsonPost({ unitId: eg.id, tenantName: 'Anna Albers', persons: 1, start: '2020-01-01', prepayments: [{ from: '2020-01', monthlyCents: 10000 }] }))
+    const { plant } = await jsonOf<{ plant: HeatingPlant }>(await send('/api/heating-plants', 'POST', { energy: 'gas', method: 'manual' }))
+    const d = await jsonOf<{ id: string }>(await send(`/api/heating-plants/${plant.id}/deliveries`, 'POST', { label: 'Gas', invoiceFrom: '2024-07-01', invoiceTo: '2025-06-30', invoiceDate: '2025-07-10', energyKwh: 20000, emissionsKg: 4000, co2CostCents: 20000 }))
+    const item = await s.api<{ id: string }>('/api/costItems', jsonPost({ period: '2025-01', category: 'Heizung und Warmwasser', description: 'Gas', amountCents: 240000, key: 'area', heatingPlantId: plant.id, heatingPart: 'fuel', fuelDeliveryId: d.id }))
+    const zu = await send('/api/settlement/2024/close', 'POST', { fuelEstimates: 'none' })
+    assert.equal(zu.status, 201, await zu.clone().text())
+    const kachel = async () => settlementTotals(await s.api<Settlement>('/api/settlement/2025'))
+    const vorher = await kachel()
+    assert.equal(vorher.totalCents + 0, vorher.tenantsCents + vorher.landlordCents)
+    assert.equal((await send(`/api/costItems/${item.id}`, 'PUT', { amountCents: 120000 })).status, 200)
+    const st = await s.api<Settlement>('/api/settlement/2025')
+    const k = settlementTotals(st)
+    // Vor dem Zweig: Rechnungen 1.200,00 €, Mieter 588,87 €, Vermieter 611,13 € (darin 500,35 € Ausgleich für 2024).
+    // Mit der ersten Fassung des Zweigs (nur `fuelCarry` als Übertrag): 199,30 €, 588,87 €, -389,57 €.
+    assert.deepEqual([st.totalCostsCents, st.totalCostsCents - st.landlord.totalCents, st.landlord.totalCents], [120000, 58887, 61113])
+    // Jetzt: Kosten 2025 sind der Teil der Rechnung für 2025 (699,65 €); die Mieter tragen 588,87 €, der Vermieter seinen
+    // CO₂-Anteil (110,78 €); die 500,35 € für 2024 stehen als Übertrag unter der Kachel.
+    assert.deepEqual([k.totalCents, k.tenantsCents, k.landlordCents, k.invoicesCents, k.carryCents], [69965, 58887, 11078, 120000, -50035])
+    assert.equal(k.tenantsCents + k.landlordCents, k.totalCents, 'Mieter und Vermieter ergeben die Kachel')
   } finally {
     s.stop()
   }

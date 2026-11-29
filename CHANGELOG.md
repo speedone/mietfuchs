@@ -101,12 +101,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Abrechnung mit Kosten, die ein Fehler aus der Verteilung nimmt (etwa ein Heizkostenverteiler ohne Bewertungsfaktor):
   Das Anschreiben kündigte aus den Vorauszahlungen ein Guthaben an („Der Betrag wird Ihnen erstattet“) und schlug eine
   neue Vorauszahlung vor. Solange die Abrechnung offen ist, nennt es jetzt einen vorläufigen Stand mit dem Betrag, der
-  nicht verteilt ist; die Tabelle je Mieter zeigt „unvollständig“, und die Rückfragen vor Drucken und Abschließen
-  nennen den Betrag ([#760](https://github.com/speedone/mietfuchs/issues/760)).
+  nicht verteilt ist; die Tabelle je Mieter, das Cockpit und der Kostenvergleich zeigen „unvollständig“, und die
+  Rückfragen vor Drucken und Abschließen nennen den Betrag. Betroffen sind nur die Mieter, die die Position getragen
+  hätten ([#760](https://github.com/speedone/mietfuchs/issues/760)).
 - Kacheln mit Brennstoffvorrat (Abrechnung, Kostenvergleich, Cockpit): „Gesamtkosten“ zeigte die Summe der Rechnungen
-  statt der Kosten des Zeitraums wie im Brief, und der Vermieteranteil konnte negativ werden. Jetzt nennt die Kachel die
-  Kosten des Zeitraums mit dem Übertrag aus dem Vorrat, darunter die Rechnungen und den Übertrag; die Steuer zählt
-  weiter die Rechnungen ([#760](https://github.com/speedone/mietfuchs/issues/760)).
+  statt der Kosten des Zeitraums wie im Brief, und der Vermieteranteil konnte negativ werden, auch nach einer
+  berichtigten Rechnung über ein abgeschlossenes Jahr. Jetzt nennt die Kachel die Kosten des Zeitraums mit dem Übertrag
+  aus Vorrat und anderen Zeiträumen, darunter die Rechnungen und den Übertrag; die Kontrolle und „Frühere Abschlüsse“
+  nennen dieselben Werte, die Steuer zählt weiter die Rechnungen ([#760](https://github.com/speedone/mietfuchs/issues/760)).
 - Karte „Vorrat“: Ist der Anfangsbestand schon mit einer früheren Abrechnung umgelegt, stand „Anfangsbestand … · 0,00 €“
   ohne Grund unter dem Feld mit seinem Wert. Die Zeile nennt jetzt den Grund und den Wert laut Eintrag, und eine noch
   nicht gespeicherte andere Antwort sagt, womit Karte und Abrechnung bis zum Speichern rechnen

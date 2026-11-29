@@ -98,9 +98,10 @@ export function tenantRows(data: Pick<Settlement, 'statements'> & { notSettled?:
 // Abschluss (Systemprüfung: Die Vorgabe kündigt den Vorschlag an, und die Seite sagte es erst im Brief selbst). Nur, wenn
 // der Baustein gedruckt wird (`chooseLetterBlocks`). Ohne „bisher“: Der Brief nennt es in der Vorgabe nicht; die Übersicht
 // „Ergebnis je Mieter“ zeigt es (`adjustment.beforeCents`, dieselbe Zahl wie `{VorauszahlungBisher}`, #762).
-export function announcedAdjustment(letter: Pick<StatementLetter, 'adjustment' | 'texts'> | null | undefined, balanceCents: number): string | null {
+// #760 (Durchsicht A3): Ist der Brief vorläufig (`undistributed`), kündigt er keine Anpassung an, und die Zeile schweigt.
+export function announcedAdjustment(letter: Pick<StatementLetter, 'adjustment' | 'texts'> | null | undefined, balanceCents: number, undistributed: Undistributed | null = null): string | null {
   const cents = letter?.adjustment.newCents ?? null
-  if (!letter || cents === null || !chooseLetterBlocks(letter, balanceCents, 0).some((b) => b === 'adjustSuggestion' || b === 'adjustCustom')) return null
+  if (!letter || undistributed || cents === null || !chooseLetterBlocks(letter, balanceCents, 0).some((b) => b === 'adjustSuggestion' || b === 'adjustCustom')) return null
   const from = letter.adjustment.from
   // #704: bei zwei Staffeln mit dem Teil für Heizung und Warmwasser
   const heating = letter.adjustment.heatingCents ?? null
@@ -108,8 +109,8 @@ export function announcedAdjustment(letter: Pick<StatementLetter, 'adjustment' |
 }
 // Durchsicht (S1): Der gewählte Betrag (Vorschlag oder eigener, `chosenCents`) gilt schon (`currentPrepaymentAt`), der Brief
 // lässt den Satz deshalb weg. Die Übersicht sagt es, statt gar nichts zu zeigen.
-export function alreadyAppliesNote(letter: Pick<StatementLetter, 'adjustment'> | null | undefined, chosenCents: number | null, currentCents: number | null): string | null {
-  if (!letter || letter.adjustment.mode === 'none' || letter.adjustment.newCents !== null) return null
+export function alreadyAppliesNote(letter: Pick<StatementLetter, 'adjustment'> | null | undefined, chosenCents: number | null, currentCents: number | null, undistributed: Undistributed | null = null): string | null {
+  if (!letter || undistributed || letter.adjustment.mode === 'none' || letter.adjustment.newCents !== null) return null
   if (chosenCents === null || currentCents === null || chosenCents !== currentCents) return null
   return `Brief kündigt keine Anpassung an: ${fmtEuro(currentCents)} gelten schon`
 }
@@ -141,8 +142,13 @@ export function neighbors(ids: readonly string[], id: string): { prev: string | 
 }
 
 // #760 Punkt 2: Unter der Kachel „Gesamtkosten“, wenn Vorrat oder Abgrenzung die Kosten des Zeitraums von den Rechnungen
-// unterscheiden (shared/settlementTotals.ts): woraus die Zahl entsteht. Ohne Übertrag nichts.
-export function carryNote(k: SettlementTotals): string | null {
+// unterscheiden (shared/settlementTotals.ts): woraus die Zahl entsteht, in Worten, die ein Laie einordnen kann (Durchsicht
+// K2), mit dem Begriff, der es erklärt (`term`). Ohne Übertrag nichts.
+export function carryNote(k: SettlementTotals): { text: string; term: 'fuelStock' | 'accrualPrinciple' } | null {
   if (k.carryCents === 0) return null
-  return `Rechnungen ${fmtEuro(k.invoicesCents)} ${k.carryCents > 0 ? '+' : '−'} ${fmtEuro(Math.abs(k.carryCents))} Übertrag aus Vorrat und Abgrenzung`
+  const term = k.fromStock ? 'fuelStock' : 'accrualPrinciple'
+  const text = k.carryCents > 0
+    ? `Rechnungen ${fmtEuro(k.invoicesCents)}, dazu ${fmtEuro(k.carryCents)} aus ${k.fromStock ? 'dem Vorrat bzw. ' : ''}Rechnungen anderer Zeiträume`
+    : `Rechnungen ${fmtEuro(k.invoicesCents)}, davon ${fmtEuro(-k.carryCents)} für ${k.fromStock ? 'den Vorrat bzw. ' : ''}andere Zeiträume`
+  return { text, term }
 }
