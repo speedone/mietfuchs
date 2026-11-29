@@ -608,7 +608,7 @@ test('IBAN: wechselt der Dialog zu einem anderen Mietverhältnis, beginnt das Fe
 test('IBAN: ist die gespeicherte ungültig, sind die „Weiteren Angaben“ aufgeklappt, sonst nicht', async () => {
   page([tenancy('t1', 'Müller', { iban: 'de00 1111' }), tenancy('t2', 'Schmidt', { unitId: 'u2', iban: 'DE89370400440532013000' })])
   const details = () => {
-    const el = screen.getByText(/^Weitere Angaben - Nebenkosten-Modell/).closest('details')
+    const el = screen.getByText(/^Weitere Angaben - Kontakt, Kaution, Vertrag/).closest('details')
     if (!el) throw new Error('kein details')
     return el
   }
@@ -1139,4 +1139,78 @@ test('Mieterhöhung: eine Indexstufe bei „nach Vertrag“ wird am Feld gemelde
   fireEvent.click(dialog.getByRole('button', { name: /^Speichern$/ }))
   expect(await dialog.findAllByText(/gibt es nur bei einer Indexmiete/)).not.toHaveLength(0)
   expect(sent).toHaveLength(0)
+})
+
+// ---------- #765 Punkt 1: die Frage nach den Nebenkosten vor den Beträgen ----------
+
+const follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+const extraDetails = () => {
+  const el = within(screen.getByRole('dialog')).getByText(/^Weitere Angaben/).closest('details')
+  if (!el) throw new Error('kein details')
+  return el
+}
+
+test('#765: „Wie zahlt der Mieter die Nebenkosten?“ steht offen vor der Kaltmiete und zeigt das gespeicherte Modell', async () => {
+  page([tenancy('t1', 'Pauschal', { costModel: 'flatRate', heatingModel: 'inclusive', flatRates: [{ from: '2025-01', monthlyCents: 9000 }], baseRents: [{ from: '2025-01', monthlyCents: 70000 }] })])
+  await openTenancy('Pauschal')
+  const dialog = within(screen.getByRole('dialog'))
+  const question = dialog.getByRole('group', { name: 'Wie zahlt der Mieter die Nebenkosten?' })
+  expect(question.closest('details')).toBeNull()
+  const cold = within(question).getByRole('combobox', { name: /^Nebenkosten/ }) as HTMLSelectElement
+  expect(cold.value).toBe('flatRate')
+  expect(cold.selectedOptions[0]?.textContent).toBe('Pauschale (keine Abrechnung)')
+  const heat = within(question).getByRole('combobox', { name: /Heizung und Warmwasser/ }) as HTMLSelectElement
+  expect(heat.value).toBe('inclusive')
+  const rent = dialog.getAllByRole('textbox', { name: 'Kaltmiete gültig ab' })[0] ?? document.body
+  expect(follows(question, rent)).toBe(true)
+  // Darunter die Pauschale, offen; keine leere Vorauszahlung, denn nichts wird abgerechnet.
+  const flat = dialog.getAllByRole('textbox', { name: 'Pauschale gültig ab' })[0] ?? document.body
+  expect(flat.closest('details')).toBeNull()
+  expect(dialog.queryByRole('textbox', { name: 'Vorauszahlung gültig ab' })).toBeNull()
+  // „Weitere Angaben“ nennt das Modell nicht mehr.
+  expect(extraDetails().querySelector('summary')?.textContent).toBe('Weitere Angaben - Kontakt, Kaution, Vertrag (optional)')
+})
+
+test('#765: in der Miete enthalten heißt kein Betragsfeld für die Nebenkosten; Abrechnung zeigt die Vorauszahlung', async () => {
+  page([tenancy('t1', 'Inklusiv', { costModel: 'inclusive', heatingModel: 'inclusive' }), tenancy('t2', 'Normal', { unitId: 'u2' })])
+  await openTenancy('Inklusiv')
+  let dialog = within(screen.getByRole('dialog'))
+  expect(dialog.queryByRole('textbox', { name: 'Vorauszahlung gültig ab' })).toBeNull()
+  expect(dialog.queryByRole('textbox', { name: 'Pauschale gültig ab' })).toBeNull()
+  fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+  await openTenancy('Normal')
+  dialog = within(screen.getByRole('dialog'))
+  expect(dialog.getAllByRole('textbox', { name: 'Vorauszahlung gültig ab' })).toHaveLength(1)
+  expect(dialog.queryByRole('textbox', { name: 'Pauschale gültig ab' })).toBeNull()
+})
+
+test('#765: Art der Miete und Ausschluss stehen unter „Weitere Angaben“, nicht mehr vor der Kaltmiete', async () => {
+  page([tenancy('t1', 'Erika', { rentKind: 'free', baseRents: [{ from: '2025-01', monthlyCents: 70000, reason: 'agreement' }] })])
+  await openTenancy('Erika')
+  const details = extraDetails()
+  expect(details.open).toBe(false)
+  expect(details.contains(selectOf('Art der Miete'))).toBe(true)
+  expect(details.contains(selectOf('Schließt der Vertrag Mieterhöhungen aus?'))).toBe(true)
+  expect(selectOf('Art der Miete').value).toBe('free')
+  // Bei einer Stufe ohne eigene Art fehlt „Art der Stufe“; mit einer zweiten Stufe steht sie an jeder Zeile.
+  const dialog = within(screen.getByRole('dialog'))
+  expect(dialog.queryByRole('combobox', { name: 'Art der Stufe' })).toBeNull()
+  fireEvent.click(dialog.getByRole('button', { name: /Mieterhöhung ab Monat/ }))
+  expect(dialog.getAllByRole('combobox', { name: 'Art der Stufe' })).toHaveLength(2)
+})
+
+test('#765: Wechsel auf Pauschale bei eingetragener Vorauszahlung bietet die Übernahme an, gesendet wird die Pauschale', async () => {
+  page([tenancy('t1', 'Wechsel', { prepayments: [{ from: '2025-01', monthlyCents: 15000 }] })])
+  await openTenancy('Wechsel')
+  const dialog = within(screen.getByRole('dialog'))
+  expect(dialog.queryByRole('button', { name: 'Vorauszahlung als Pauschale übernehmen' })).toBeNull()
+  fireEvent.change(dialog.getByRole('combobox', { name: /^Nebenkosten/ }), { target: { value: 'flatRate' } })
+  fireEvent.change(dialog.getByRole('combobox', { name: /Heizung und Warmwasser/ }), { target: { value: 'flatRate' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Vorauszahlung als Pauschale übernehmen' }))
+  expect(dialog.queryByRole('button', { name: 'Vorauszahlung als Pauschale übernehmen' })).toBeNull()
+  expect(dialog.queryByRole('textbox', { name: 'Vorauszahlung gültig ab' })).toBeNull()
+  expect(dialog.getByDisplayValue('150,00')).toBeTruthy()
+  fireEvent.click(dialog.getByRole('button', { name: /^Speichern$/ }))
+  await vi.waitFor(() => expect(tenancyBody()).toBeTruthy())
+  expect(tenancyBody()).toMatchObject({ costModel: 'flatRate', heatingModel: 'flatRate', prepayments: [], flatRates: [{ from: '2025-01', monthlyCents: 15000 }] })
 })

@@ -123,6 +123,8 @@ test('Mieterhöhung: fehlt die Art der Miete, öffnet „Hier beheben“ das Mie
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
   const field = within(form).getByRole('combobox', { name: 'Art der Miete' })
   expect(document.activeElement).toBe(field)
+  // #765: Das Feld steht unter „Weitere Angaben“; der Sprung klappt sie auf.
+  expect(field.closest('details')?.open).toBe(true)
   // Ein gewöhnliches Öffnen danach beginnt wieder im ersten Feld.
   fireEvent.click(within(form).getByRole('button', { name: 'Abbrechen' }))
   await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW)

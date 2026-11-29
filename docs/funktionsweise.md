@@ -16,7 +16,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    **Staffel** geführt („ab X gilt Y“): Geburt, Auszug einzelner Personen oder
    Vorauszahlungs-Erhöhungen brauchen kein neues Mietverhältnis. Je Mietverhältnis lässt sich das
    **Nebenkostenmodell** wählen: Abrechnung, Pauschale oder Inklusivmiete, getrennt für kalte
-   Betriebskosten und Heizung. Neben dem Vertragsdatum steht die **Fälligkeit der Miete**: „Wie
+   Betriebskosten und Heizung. Das Formular fragt danach über der Kaltmiete („Wie zahlt der Mieter die
+   Nebenkosten?“) und zeigt darunter den passenden Betrag. Neben dem Vertragsdatum steht die **Fälligkeit der Miete**: „Wie
    im Gesetz“ (Voreinstellung), „Zu Beginn, spätestens am 3. Werktag“, „An einem festen Tag des
    Monats“ oder „Nach Ablauf des Monats“, dazu „Erste Miete schon bei Mietbeginn fällig“; danach
    rechnet das Mietkonto den Rückstand, mit den Feiertagen des Bundeslands am Objekt. Am Objekt
@@ -25,7 +26,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    **Abrechnungszeitraum** (Kalenderjahr oder etwa Mai bis April). Unter **Heizung** gibst du an,
    womit geheizt wird, wer den Vertrag hat und wer abrechnet: ein Messdienst, du selbst oder
    niemand, weil jede Wohnung ihre eigene Heizung hat. Daraus richtet Mietfuchs die Seite
-   **Heizkosten** ein. **Mieterhöhung** am Mietverhältnis: Gibst du die Art der Miete an (nach
+   **Heizkosten** ein. **Mieterhöhung** am Mietverhältnis: Gibst du unter „Weitere Angaben“ die Art der Miete an (nach
    Vertrag, Staffelmiete, Indexmiete), rechnet Mietfuchs, ab wann und um wie viel die Kaltmiete
    steigen darf (Vergleichsmiete mit Kappungsgrenze nach § 558 BGB oder Indexanpassung nach § 557b
    BGB), erstellt das Schreiben zum Drucken und trägt die neue Miete nach Zustimmung bzw. Versand

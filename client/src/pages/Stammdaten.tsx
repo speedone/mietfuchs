@@ -6,6 +6,7 @@ import { everRented } from '../../../shared/unitUsage.ts'
 import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, usesSelf, connectionSummary, connectionTypes, setConnected, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, type UnitField, type UnitForm } from '../unitForm'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
+import { amountGroups, COST_MODEL_QUESTION, FLAT_RATE_TAKEOVER_LABEL, FLAT_RATE_TAKEOVER_TEXT, offersFlatRateTakeover, takeOverAsFlatRate } from '../costModelForm'
 import { prepaymentSplitHint, separateHeatingFor, separateHeatingPlant } from '../heatingSettlementView'
 import { settlesHeating } from '../../../shared/heatingModel.ts'
 import Drawer from '../components/Drawer'
@@ -223,6 +224,10 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   // dann am Feld „Art der Miete“ (`data-autofocus`, Drawer.tsx). Gilt nur für dieses eine Öffnen.
   const [rentKindJump, setRentKindJump] = useState(false)
   const tenFormOpen = tenForm !== null
+  // #765: Welche Staffeln unter der Frage nach den Nebenkosten stehen; die Vorauszahlung mit einer leeren Zeile, wenn keine
+  // gespeichert ist (vorher stand dann nur „+ Erhöhung ab Monat …“).
+  const groups = tenForm ? amountGroups(tenForm) : null
+  const preRows = tenForm && tenForm.prepayments.length > 0 ? tenForm.prepayments : [{ from: '', amount: '' }]
   useEffect(() => { if (!tenFormOpen) setRentKindJump(false) }, [tenFormOpen])
   // Für die Aufstellung zum Auszug: letzte Abrechnung und Ausstehendes je Mietverhältnis.
   const [depositInfo, setDepositInfo] = useState<DepositStatementInfo[]>([])
@@ -586,7 +591,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         {/* Pauschale oder Inklusivmiete auf einen Blick (#142); die Abrechnung ist der Normalfall. */}
         {costModelBadge(t.costModel, t.heatingModel) && (
           <div className="cell-sub">
-            <span className="badge gray" title="Nebenkostenmodell; ändern unter „Weitere Angaben“">
+            <span className="badge gray" title="Wie der Mieter die Nebenkosten zahlt; ändern mit ✎ am Mietverhältnis">
               {costModelBadge(t.costModel, t.heatingModel)}
             </span>
           </div>
@@ -870,25 +875,49 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
               <button className="btn small secondary field-add" onClick={() => setTenForm({ ...tenForm, personHistory: [...tenForm.personHistory, { from: '', persons: '' }] })}>+ Änderung ab Datum …</button>
             </div>
 
+            {/* #765: die Frage nach den Nebenkosten offen vor den Beträgen; die Staffeln darunter richten sich nach ihr. */}
+            <fieldset className="field-group">
+              <legend className="field-group-label">{COST_MODEL_QUESTION}</legend>
+              <div className="row">
+                <label className="field" title="Pauschale nach § 556 Abs. 2 BGB oder Inklusivmiete: dann gibt es keine Nebenkostenabrechnung">
+                  <span>Nebenkosten (<Term id="flatRate">Pauschale</Term>, <Term id="inclusiveRent">Inklusivmiete</Term>)</span>
+                  <select value={tenForm.costModel} onChange={(e) => setTenForm({ ...tenForm, costModel: e.target.value as CostModel })}>
+                    {(Object.keys(COST_MODEL_LABELS) as CostModel[]).map((m) => <option key={m} value={m}>{COST_MODEL_LABELS[m]}</option>)}
+                  </select>
+                </label>
+                <label className="field" title="Für die Kostenart Heizung und Warmwasser; eine Pauschale oder Warmmiete ist nur im selbstbewohnten Zweifamilienhaus zulässig (§ 2 HeizkostenV)">
+                  <span>Heizung und Warmwasser (<Term id="heatingCostOrdinance">HeizkostenV</Term>)</span>
+                  <select value={tenForm.heatingModel} onChange={(e) => setTenForm({ ...tenForm, heatingModel: (Object.keys(HEATING_MODEL_LABELS) as HeatingModel[]).find((m) => m === e.target.value) ?? 'settlement' })}>
+                    {(Object.keys(HEATING_MODEL_LABELS) as HeatingModel[]).map((m) => <option key={m} value={m}>{HEATING_MODEL_LABELS[m]}</option>)}
+                  </select>
+                </label>
+              </div>
+              {/* Heizung PR 19 (#97): die Hinweispflicht nach § 6 Abs. 2 Satz 6 CO2KostAufG. */}
+              {tenForm.heatingModel === 'selfSupply' && (
+                <>
+                  <label className="field">
+                    <span>Welche Heizung betreibt der Mieter selbst?</span>
+                    <select value={tenForm.selfSupplyKind} onChange={(e) => setTenForm({ ...tenForm, selfSupplyKind: SELF_SUPPLY_KIND_OPTIONS.find((o) => o.value === e.target.value)?.value ?? '' })}>
+                      {SELF_SUPPLY_KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                  </label>
+                  <div className="muted">{SELF_SUPPLY_TENANCY_HINT} <Term id="co2Refund">Mehr zur CO₂-Erstattung</Term></div>
+                </>
+              )}
+              {offersFlatRateTakeover(tenForm) && (
+                <NoticeBox level="hint" action={FLAT_RATE_TAKEOVER_TEXT} fix={{ label: FLAT_RATE_TAKEOVER_LABEL, onClick: () => setTenForm(takeOverAsFlatRate(tenForm)) }} />
+              )}
+            </fieldset>
+
             <div className="field-group">
               <div className="field-group-label">Kaltmiete je Monat - Staffel (leer = nur NK)</div>
-              {/* #191: Art der Miete und Ausschluss von Erhöhungen; gerechnet wird damit nur bei einer Mieterhöhung. */}
-              <div className="field-grid" data-autofocus={rentKindJump || undefined}>
-                <Field label="Art der Miete" hint={RENT_KIND_HINT}>
-                  <select aria-label="Art der Miete" value={tenForm.rentKind} onChange={(e) => setTenForm({ ...tenForm, rentKind: rentKindOptions().find((o) => o.value === e.target.value)?.value ?? '' })}>
-                    {rentKindOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
-                </Field>
-                <Field label="Schließt der Vertrag Mieterhöhungen aus?" hint={EXCLUSION_HINT}>
-                  <select aria-label="Schließt der Vertrag Mieterhöhungen aus?" value={tenForm.rentIncreaseExcluded} onChange={(e) => setTenForm({ ...tenForm, rentIncreaseExcluded: exclusionOptions().find((o) => o.value === e.target.value)?.value ?? '' })}>
-                    {exclusionOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
-                </Field>
-              </div>
               {tenForm.baseRents.map((p, i) => {
                 const setRow = (patch: Partial<RentRow>) => setTenForm({ ...tenForm, baseRents: tenForm.baseRents.map((x, k) => (k === i ? { ...x, ...patch } : x)) })
                 // Indexfelder bei einer Indexmiete, und überall, wo ein Indexwert gespeichert ist (sonst verschwände er still).
                 const showsIndex = tenForm.rentKind === 'index' || p.indexMonth.trim() !== '' || p.indexValue.trim() !== ''
+                // #765: Die Art der Stufe erst ab der zweiten Stufe, und wo eine eigene gespeichert ist; die erste ist sonst
+                // der Vertragsbeginn.
+                const showsReason = tenForm.baseRents.length > 1 || (p.reason !== '' && p.reason !== 'agreement')
                 return (
                   <div key={i}>
                     <div className="staffel-row">
@@ -900,12 +929,12 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                         ? <button className="icon-btn danger" title="Zeile entfernen" aria-label="Zeile entfernen" onClick={() => { tenErrors.clear(); setTenForm({ ...tenForm, baseRents: tenForm.baseRents.filter((_, k) => k !== i) }) }}>🗑</button>
                         : <span />}
                     </div>
-                    <div className="field-grid">
-                      <Field label="Art der Stufe" {...tenErrors.field(`baseRent.${i}.reason`)}>
+                    {(showsReason || showsIndex) && <div className="field-grid">
+                      {showsReason && <Field label="Art der Stufe" {...tenErrors.field(`baseRent.${i}.reason`)}>
                         <select aria-label="Art der Stufe" value={p.reason} onChange={(e) => setRow({ reason: rentReasonOptions(tenForm.rentKind, p.reason).find((o) => o.value === e.target.value)?.value ?? p.reason })}>
                           {rentReasonOptions(tenForm.rentKind, p.reason).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                         </select>
-                      </Field>
+                      </Field>}
                       {showsIndex && (
                         <>
                           <MonthField label="Indexmonat" value={p.indexMonth} start={tenForm.start} today={localToday()} {...tenErrors.field(`baseRent.${i}.indexMonth`)} onChange={(indexMonth) => setRow({ indexMonth })} />
@@ -917,7 +946,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                           </Field>
                         </>
                       )}
-                    </div>
+                    </div>}
                   </div>
                 )
               })}
@@ -927,21 +956,21 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
               <button className="btn small secondary field-add" onClick={() => setTenForm({ ...tenForm, baseRents: [...tenForm.baseRents, { from: '', amount: '', ...EMPTY_RENT_EXTRA, reason: defaultRentReason(tenForm.rentKind, tenForm.baseRents.every((r) => !r.from.trim() && !r.amount.trim())) }] })}>+ Mieterhöhung ab Monat …</button>
             </div>
 
-            <div className="field-group">
+            {groups?.prepayment && <div className="field-group">
               <div className="field-group-label">NK-<Term id="prepayment">Vorauszahlung</Term> je Monat - Staffel</div>
-              {tenForm.prepayments.map((p, i) => (
+              {preRows.map((p, i) => (
                 <div className="staffel-row" key={i}>
-                  <MonthField label={scheduleLabel('prepayment')} placeholder={startsSchedule(tenForm.prepayments, i) ? 'ab Einzug' : undefined} value={p.from} start={tenForm.start} today={localToday()} {...tenErrors.field(scheduleField('prepayment', i, 'from'))} onChange={(from) => setTenForm({ ...tenForm, prepayments: tenForm.prepayments.map((x, k) => (k === i ? { ...x, from } : x)) })} />
+                  <MonthField label={scheduleLabel('prepayment')} placeholder={startsSchedule(preRows, i) ? 'ab Einzug' : undefined} value={p.from} start={tenForm.start} today={localToday()} {...tenErrors.field(scheduleField('prepayment', i, 'from'))} onChange={(from) => setTenForm({ ...tenForm, prepayments: preRows.map((x, k) => (k === i ? { ...x, from } : x)) })} />
                   <Field label="Betrag €/Monat" {...tenErrors.field(scheduleField('prepayment', i, 'amount'))}>
-                    <input inputMode="decimal" value={p.amount} placeholder="z. B. 150,00" onChange={(e) => setTenForm({ ...tenForm, prepayments: tenForm.prepayments.map((x, k) => (k === i ? { ...x, amount: e.target.value } : x)) })} />
+                    <input inputMode="decimal" value={p.amount} placeholder="z. B. 150,00" onChange={(e) => setTenForm({ ...tenForm, prepayments: preRows.map((x, k) => (k === i ? { ...x, amount: e.target.value } : x)) })} />
                   </Field>
-                  {tenForm.prepayments.length > 1
-                    ? <button className="icon-btn danger" title="Zeile entfernen" aria-label="Zeile entfernen" onClick={() => { tenErrors.clear(); setTenForm({ ...tenForm, prepayments: tenForm.prepayments.filter((_, k) => k !== i) }) }}>🗑</button>
+                  {preRows.length > 1
+                    ? <button className="icon-btn danger" title="Zeile entfernen" aria-label="Zeile entfernen" onClick={() => { tenErrors.clear(); setTenForm({ ...tenForm, prepayments: preRows.filter((_, k) => k !== i) }) }}>🗑</button>
                     : <span />}
                 </div>
               ))}
-              <PartialMonthNote rows={tenForm.prepayments} start={tenForm.start} end={tenForm.end} kind="prepayment" />
-              <button className="btn small secondary field-add" onClick={() => setTenForm({ ...tenForm, prepayments: [...tenForm.prepayments, { from: '', amount: '' }] })}>+ Erhöhung ab Monat …</button>
+              <PartialMonthNote rows={preRows} start={tenForm.start} end={tenForm.end} kind="prepayment" />
+              <button className="btn small secondary field-add" onClick={() => setTenForm({ ...tenForm, prepayments: [...preRows, { from: '', amount: '' }] })}>+ Erhöhung ab Monat …</button>
               {/* #704: wo sich eine eigene Vorauszahlung für Heizung und Warmwasser führen lässt */}
               {(() => {
                 // Nur wenn die Heizkosten mit Vorauszahlung abgerechnet werden und noch keine Heizstaffel dasteht (Durchsicht M3).
@@ -950,7 +979,30 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                   : null
                 return note && <small className="muted">{note}</small>
               })()}
-            </div>
+            </div>}
+
+            {groups?.flatRate && (
+              <div className="field-group">
+                <div className="field-group-label">Pauschale je Monat - Staffel</div>
+                <div className="muted">
+                  Die Pauschale steht im Mietkonto, wird aber nie abgerechnet. Eine Vorauszahlung für die
+                  abgerechnete Art gehört in die Staffel „NK-Vorauszahlung“ oben.
+                </div>
+                {(tenForm.flatRates.length > 0 ? tenForm.flatRates : [{ from: '', amount: '' }]).map((p, i, alle) => (
+                  <div className="staffel-row" key={i}>
+                    <MonthField label={scheduleLabel('flatRate')} placeholder={startsSchedule(alle, i) ? 'ab Einzug' : undefined} value={p.from} start={tenForm.start} today={localToday()} {...tenErrors.field(scheduleField('flatRate', i, 'from'))} onChange={(from) => setTenForm({ ...tenForm, flatRates: alle.map((x, k) => (k === i ? { ...x, from } : x)) })} />
+                    <Field label="Betrag €/Monat" {...tenErrors.field(scheduleField('flatRate', i, 'amount'))}>
+                      <input inputMode="decimal" value={p.amount} placeholder="z. B. 90,00" onChange={(e) => setTenForm({ ...tenForm, flatRates: alle.map((x, k) => (k === i ? { ...x, amount: e.target.value } : x)) })} />
+                    </Field>
+                    {alle.length > 1
+                      ? <button className="icon-btn danger" title="Zeile entfernen" aria-label="Zeile entfernen" onClick={() => { tenErrors.clear(); setTenForm({ ...tenForm, flatRates: alle.filter((_, k) => k !== i) }) }}>🗑</button>
+                      : <span />}
+                  </div>
+                ))}
+                <PartialMonthNote rows={tenForm.flatRates} start={tenForm.start} end={tenForm.end} kind="flatRate" />
+                <button className="btn small secondary field-add" onClick={() => setTenForm({ ...tenForm, flatRates: [...(tenForm.flatRates.length > 0 ? tenForm.flatRates : [{ from: '', amount: '' }]), { from: '', amount: '' }] })}>+ Änderung ab Monat …</button>
+              </div>
+            )}
 
             {(() => {
               // Bei getrennter Heizkostenabrechnung gehört zu jedem Mietverhältnis seine Heizvorauszahlung,
@@ -997,56 +1049,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
             })()}
 
             {/* Aufgeklappt, wenn die gespeicherte IBAN vermutlich falsch ist (#279): Der Hinweis steht darin. */}
-            <details className="extra-details" style={{ width: '100%' }} open={storedIbanInvalid(tenancies.find((t) => t.id === tenForm.id)?.iban) || undefined}>
-              <summary>Weitere Angaben - Nebenkosten-Modell, Kontakt, Kaution, Vertrag (optional)</summary>
-              <div className="row">
-                <label className="field" title="Pauschale nach § 556 Abs. 2 BGB oder Inklusivmiete: dann gibt es keine Nebenkostenabrechnung">
-                  <span>Nebenkosten (<Term id="flatRate">Pauschale</Term>, <Term id="inclusiveRent">Inklusivmiete</Term>)</span>
-                  <select value={tenForm.costModel} onChange={(e) => setTenForm({ ...tenForm, costModel: e.target.value as CostModel })}>
-                    {(Object.keys(COST_MODEL_LABELS) as CostModel[]).map((m) => <option key={m} value={m}>{COST_MODEL_LABELS[m]}</option>)}
-                  </select>
-                </label>
-                <label className="field" title="Für die Kostenart Heizung und Warmwasser; eine Pauschale oder Warmmiete ist nur im selbstbewohnten Zweifamilienhaus zulässig (§ 2 HeizkostenV)">
-                  <span>Heizung und Warmwasser (<Term id="heatingCostOrdinance">HeizkostenV</Term>)</span>
-                  <select value={tenForm.heatingModel} onChange={(e) => setTenForm({ ...tenForm, heatingModel: (Object.keys(HEATING_MODEL_LABELS) as HeatingModel[]).find((m) => m === e.target.value) ?? 'settlement' })}>
-                    {(Object.keys(HEATING_MODEL_LABELS) as HeatingModel[]).map((m) => <option key={m} value={m}>{HEATING_MODEL_LABELS[m]}</option>)}
-                  </select>
-                </label>
-              </div>
-              {/* Heizung PR 19 (#97): die Hinweispflicht nach § 6 Abs. 2 Satz 6 CO2KostAufG. */}
-              {tenForm.heatingModel === 'selfSupply' && (
-                <>
-                  <label className="field">
-                    <span>Welche Heizung betreibt der Mieter selbst?</span>
-                    <select value={tenForm.selfSupplyKind} onChange={(e) => setTenForm({ ...tenForm, selfSupplyKind: SELF_SUPPLY_KIND_OPTIONS.find((o) => o.value === e.target.value)?.value ?? '' })}>
-                      {SELF_SUPPLY_KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                    </select>
-                  </label>
-                  <div className="muted">{SELF_SUPPLY_TENANCY_HINT} <Term id="co2Refund">Mehr zur CO₂-Erstattung</Term></div>
-                </>
-              )}
-              {showsFlatRates(tenForm.costModel, tenForm.heatingModel) && (
-                <div className="field-group">
-                  <div className="field-group-label">Pauschale je Monat - Staffel</div>
-                  <div className="muted">
-                    Die Pauschale steht im Mietkonto, wird aber nie abgerechnet. Eine Vorauszahlung für die
-                    abgerechnete Art gehört in die Staffel „NK-Vorauszahlung“ oben.
-                  </div>
-                  {(tenForm.flatRates.length > 0 ? tenForm.flatRates : [{ from: '', amount: '' }]).map((p, i, alle) => (
-                    <div className="staffel-row" key={i}>
-                      <MonthField label={scheduleLabel('flatRate')} placeholder={startsSchedule(alle, i) ? 'ab Einzug' : undefined} value={p.from} start={tenForm.start} today={localToday()} {...tenErrors.field(scheduleField('flatRate', i, 'from'))} onChange={(from) => setTenForm({ ...tenForm, flatRates: alle.map((x, k) => (k === i ? { ...x, from } : x)) })} />
-                      <Field label="Betrag €/Monat" {...tenErrors.field(scheduleField('flatRate', i, 'amount'))}>
-                        <input inputMode="decimal" value={p.amount} placeholder="z. B. 90,00" onChange={(e) => setTenForm({ ...tenForm, flatRates: alle.map((x, k) => (k === i ? { ...x, amount: e.target.value } : x)) })} />
-                      </Field>
-                      {alle.length > 1
-                        ? <button className="icon-btn danger" title="Zeile entfernen" aria-label="Zeile entfernen" onClick={() => { tenErrors.clear(); setTenForm({ ...tenForm, flatRates: alle.filter((_, k) => k !== i) }) }}>🗑</button>
-                        : <span />}
-                    </div>
-                  ))}
-                  <PartialMonthNote rows={tenForm.flatRates} start={tenForm.start} end={tenForm.end} kind="flatRate" />
-                  <button className="btn small secondary field-add" onClick={() => setTenForm({ ...tenForm, flatRates: [...(tenForm.flatRates.length > 0 ? tenForm.flatRates : [{ from: '', amount: '' }]), { from: '', amount: '' }] })}>+ Änderung ab Monat …</button>
-                </div>
-              )}
+            <details className="extra-details" style={{ width: '100%' }} open={storedIbanInvalid(tenancies.find((t) => t.id === tenForm.id)?.iban) || rentKindJump || undefined}>
+              <summary>Weitere Angaben - Kontakt, Kaution, Vertrag (optional)</summary>
               <div className="row">
                 <Field label="E-Mail">
                   <input type="email" value={tenForm.email} onChange={(e) => setTenForm({ ...tenForm, email: e.target.value })} placeholder="mieter@example.de" />
@@ -1073,6 +1077,20 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                   placeholder="DE.."
                   {...tenErrors.field('iban')}
                 />
+                {/* #191: Art der Miete und Ausschluss von Erhöhungen; gerechnet wird damit nur bei einer Mieterhöhung (#765:
+                    deshalb hier beim Vertrag und nicht vor der Kaltmiete). */}
+                <div className="field-grid basis-full" data-autofocus={rentKindJump || undefined}>
+                  <Field label="Art der Miete" hint={RENT_KIND_HINT}>
+                    <select aria-label="Art der Miete" value={tenForm.rentKind} onChange={(e) => setTenForm({ ...tenForm, rentKind: rentKindOptions().find((o) => o.value === e.target.value)?.value ?? '' })}>
+                      {rentKindOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Schließt der Vertrag Mieterhöhungen aus?" hint={EXCLUSION_HINT}>
+                    <select aria-label="Schließt der Vertrag Mieterhöhungen aus?" value={tenForm.rentIncreaseExcluded} onChange={(e) => setTenForm({ ...tenForm, rentIncreaseExcluded: exclusionOptions().find((o) => o.value === e.target.value)?.value ?? '' })}>
+                      {exclusionOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                  </Field>
+                </div>
                 <Field label="Vertragsdatum" {...tenErrors.field('contractDate')}>
                   <input type="date" value={tenForm.contractDate} onChange={(e) => setTenForm({ ...tenForm, contractDate: e.target.value })} />
                 </Field>
