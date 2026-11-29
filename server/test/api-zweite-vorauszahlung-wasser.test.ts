@@ -40,7 +40,7 @@ test('#712: Angabe speichern und lesen; Vorschlag je Teil und Wortlaut folgen ih
     assert.equal((await plantOf(s, plantId)).secondPrepaymentCoversWater, false)
     const before = await s.api<Settlement>('/api/settlement/2025')
     assert.deepEqual([before.statements[0]?.suggestedMonthlyCents, before.statements[0]?.suggestedHeatingMonthlyCents, before.statements[0]?.secondPrepaymentCoversWater], [34200, 12500, undefined])
-    assert.deepEqual(before.letters?.[t.id]?.adjustment, { mode: 'suggestion', newCents: 34200, from: '2026-05', heatingCents: 12500 })
+    assert.deepEqual(before.letters?.[t.id]?.adjustment, { mode: 'suggestion', newCents: 34200, from: '2026-05', heatingCents: 12500, beforeCents: 30000, heatingBeforeCents: 12000 })
     assert.match(plain(before.letters?.[t.id]?.texts.adjustSuggestion), WITHOUT)
 
     assert.equal((await send(s, `/api/heating-plants/${plantId}`, 'PUT', { secondPrepaymentCoversWater: true })).status, 200)
@@ -48,7 +48,7 @@ test('#712: Angabe speichern und lesen; Vorschlag je Teil und Wortlaut folgen ih
     const after = await s.api<Settlement>('/api/settlement/2025')
     const st = after.statements[0] ?? assert.fail('keine Aufstellung')
     assert.deepEqual([st.suggestedMonthlyCents, st.suggestedHeatingMonthlyCents, st.secondPrepaymentCoversWater], [34200, 17500, true])
-    assert.deepEqual(after.letters?.[t.id]?.adjustment, { mode: 'suggestion', newCents: 34200, from: '2026-05', heatingCents: 17500, coversWater: true })
+    assert.deepEqual(after.letters?.[t.id]?.adjustment, { mode: 'suggestion', newCents: 34200, from: '2026-05', heatingCents: 17500, coversWater: true, beforeCents: 30000, heatingBeforeCents: 12000 })
     assert.match(plain(after.letters?.[t.id]?.texts.adjustSuggestion), WITH_WATER)
     // Keine Summe ändert sich: Gesamtkosten, Zeilen, Vorauszahlungen, Saldo.
     const sums = (x: Settlement) => [x.totalCostsCents, x.landlord, x.statements.map((y) => [y.rows, y.totalShareCents, y.prepaymentCents, y.heatingPrepaymentCents, y.balanceCents, y.suggestedMonthlyCents])]
@@ -74,14 +74,14 @@ test('#712: der Abschluss friert den Wortlaut ein; eine spätere Änderung der A
 
     const frozen = await s.api<Settlement>('/api/settlement/2025')
     assert.deepEqual([frozen.statements[0]?.suggestedHeatingMonthlyCents, frozen.statements[0]?.secondPrepaymentCoversWater], [17500, true])
-    assert.deepEqual(frozen.letters?.[t.id]?.adjustment, { mode: 'suggestion', newCents: 34200, from: '2026-05', heatingCents: 17500, coversWater: true })
+    assert.deepEqual(frozen.letters?.[t.id]?.adjustment, { mode: 'suggestion', newCents: 34200, from: '2026-05', heatingCents: 17500, coversWater: true, beforeCents: 30000, heatingBeforeCents: 12000 })
     assert.match(plain(frozen.letters?.[t.id]?.texts.adjustSuggestion), WITH_WATER)
     // Die Übernahme in die Staffel nennt den zweiten Teil, wie das abgeschlossene Schreiben ihn führt.
     const it = (await plan(s)).items[0] ?? assert.fail('kein Eintrag')
     assert.deepEqual([it.state, it.cents, it.heating?.cents, it.heating?.coversWater], ['pending', 16700, 17500, true])
     // Der Export gibt die Anpassung wie das Schreiben wieder.
     const exported = await s.api<SettlementExport>('/api/settlement/2025/export?format=json')
-    assert.deepEqual(exported.statements[0]?.adjustment, { mode: 'suggestion', newCents: 34200, from: '2026-05', heatingCents: 17500, coversWater: true })
+    assert.deepEqual(exported.statements[0]?.adjustment, { mode: 'suggestion', newCents: 34200, from: '2026-05', heatingCents: 17500, coversWater: true, beforeCents: 30000, heatingBeforeCents: 12000 })
 
     // Wieder geöffnet gilt die Angabe von heute.
     assert.equal((await send(s, '/api/settlement/2025/close', 'DELETE')).status, 200)

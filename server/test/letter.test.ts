@@ -395,7 +395,7 @@ test('#704: Anpassung je Teil: Satz mit Heizung und übrigen Nebenkosten, nur be
   const one = { id: 't1', end: null, prepayments: [{ from: '2024-01', monthlyCents: 30000 }], correspondenceAddress: '' }
 
   const l = lettersOf(st(12500), { ...base, tenancies: [split], own: {} }).t1 ?? assert.fail('Anschreiben fehlt')
-  assert.deepEqual(l.adjustment, { mode: 'suggestion', newCents: 29200, from: '2027-01', heatingCents: 12500 })
+  assert.deepEqual(l.adjustment, { mode: 'suggestion', newCents: 29200, from: '2027-01', heatingCents: 12500, beforeCents: 30000, heatingBeforeCents: 12000 })
   assert.equal(plain(l.values.Aufteilung), 'Davon entfallen 125,00 € auf Heizung und Warmwasser (bisher 120,00 €) und 167,00 € auf die übrigen Nebenkosten (bisher 180,00 €).')
   assert.match(plain(l.texts.adjustSuggestion), /auf 292,00 € angepasst \(.*\)\. Davon entfallen 125,00 € auf Heizung und Warmwasser \(bisher 120,00 €\) und 167,00 € auf die übrigen Nebenkosten \(bisher 180,00 €\)\.$/)
 
@@ -411,7 +411,7 @@ test('#704: Anpassung je Teil: Satz mit Heizung und übrigen Nebenkosten, nur be
   // Eigener Betrag mit eigenem Heizanteil; ohne Angabe kein Teil.
   const custom = (adjustment: LetterAdjustment) => lettersOf(st(12500), { ...base, tenancies: [split], own: { t1: { texts: {}, adjustment } } }).t1 ?? assert.fail('Anschreiben fehlt')
   const own = custom({ mode: 'custom', cents: 31000, heatingCents: 14000 })
-  assert.deepEqual(own.adjustment, { mode: 'custom', newCents: 31000, from: '2027-01', heatingCents: 14000 })
+  assert.deepEqual(own.adjustment, { mode: 'custom', newCents: 31000, from: '2027-01', heatingCents: 14000, beforeCents: 30000, heatingBeforeCents: 12000 })
   assert.match(plain(own.texts.adjustCustom), /auf 310,00 € angepasst\. Davon entfallen 140,00 € auf Heizung und Warmwasser \(bisher 120,00 €\) und 170,00 € auf die übrigen Nebenkosten \(bisher 180,00 €\)\.$/)
   assert.deepEqual([custom({ mode: 'custom', cents: 31000 }).adjustment.heatingCents ?? null, custom({ mode: 'custom', cents: 31000 }).values.Aufteilung], [null, ''])
 
@@ -466,11 +466,11 @@ test('#712: Anpassung je Teil mit Wasser/Abwasser: Satz, Angabe am Schreiben und
   const base = { settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 }, property: house, installation: {}, propertyTexts: {}, asOf: '2026-11-01' }
   const split = { id: 't1', end: null, prepayments: [{ from: '2024-01', monthlyCents: 18000 }], heatingPrepayments: [{ from: '2024-01', monthlyCents: 12000 }], correspondenceAddress: '' }
   const l = lettersOf(st(true), { ...base, tenancies: [split], own: {} }).t1 ?? assert.fail('Anschreiben fehlt')
-  assert.deepEqual(l.adjustment, { mode: 'suggestion', newCents: 34200, from: '2027-01', heatingCents: 17500, coversWater: true })
+  assert.deepEqual(l.adjustment, { mode: 'suggestion', newCents: 34200, from: '2027-01', heatingCents: 17500, coversWater: true, beforeCents: 30000, heatingBeforeCents: 12000 })
   assert.equal(plain(l.values.Aufteilung), 'Davon entfallen 175,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 120,00 €) und 167,00 € auf die übrigen Nebenkosten (bisher 180,00 €).')
   // ohne die Angabe wie vor #712, und ohne das Feld am Schreiben
   const plainLetter = lettersOf(st(false), { ...base, tenancies: [split], own: {} }).t1 ?? assert.fail('Anschreiben fehlt')
-  assert.deepEqual(plainLetter.adjustment, { mode: 'suggestion', newCents: 34200, from: '2027-01', heatingCents: 12500 })
+  assert.deepEqual(plainLetter.adjustment, { mode: 'suggestion', newCents: 34200, from: '2027-01', heatingCents: 12500, beforeCents: 30000, heatingBeforeCents: 12000 })
   assert.equal(plain(plainLetter.values.Aufteilung), 'Davon entfallen 125,00 € auf Heizung und Warmwasser (bisher 120,00 €) und 217,00 € auf die übrigen Nebenkosten (bisher 180,00 €).')
   // Nennt das Schreiben keine Teile, trägt es auch die Angabe nicht.
   const none = lettersOf(st(true), { ...base, tenancies: [{ ...split, heatingPrepayments: [] }], own: {} }).t1 ?? assert.fail('Anschreiben fehlt')
