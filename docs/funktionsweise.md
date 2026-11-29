@@ -86,6 +86,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Tag des Briefs), steht bei einem Guthaben der Baustein „Guthaben nach dem Auszug“: Er bittet um die
    Bankverbindung, statt die Verrechnung mit der nächsten Mietzahlung anzukündigen. Ein Umzug in eine andere Wohnung
    desselben Objekts (neues Mietverhältnis mit demselben Namen, das am Tag des Briefs läuft) zählt nicht als Auszug.
+   Endet das Mietverhältnis vor dem Monat, ab dem die neue Vorauszahlung gelten soll, kündigt das Anschreiben keine
+   Anpassung an, auch keinen eigenen Betrag; als bisherige Vorauszahlung nennt es die Rate im Monat vor der neuen.
    Hast du beim Mieter selbst einen eigenen Text zum Guthaben, gilt er auch nach dem Auszug; einen eigenen Text in der
    Vorlage oder am Objekt nennen das Fenster „Anschreiben“ und die Hinweise der Seite, denn er gilt dort nicht. Dazu eine
    Erinnerung an die 12-Monats-Abrechnungsfrist (§556 BGB). Über „Drucken / PDF" speichern.

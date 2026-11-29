@@ -820,8 +820,17 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
 - **Je Mieter gespeichert, nicht nur für den Druck**: Druckte der Vermieter einen angepassten Text und schlösse
   danach ab, fröre sonst ein anderer Text ein als der, der beim Mieter liegt. Gespeichert wird nur, solange die
   Abrechnung offen ist (409 danach); beim Wiederöffnen gilt die gespeicherte Anpassung wieder.
+- **„Bisher“ ist die Rate im Monat vor `from`** (#762, `prepaymentBeforeFrom` in shared/letter.ts, eine Stelle): `{VorauszahlungBisher}`,
+  die „bisher“ im Satz zu den Teilen (`{Aufteilung}`), `adjustment.beforeCents`/`heatingBeforeCents` für die Übersicht und die
+  Vorschau im Seitenfenster (`prepaymentBeforeAt`, `currentSplitAt`). Endet das Mietverhältnis vor `from`, sein letzter Monat.
+- **Keine Anpassung, wenn das Mietverhältnis vor `from` endet** (#762, `endsBefore`: Ende vor dem ersten Tag des Monats):
+  `buildLetter` setzt `newCents` und `from` auf `null`, auch bei einem eigenen Betrag; die Sperre von „In die Staffel
+  übernehmen“ nimmt dieselbe Funktion. Besteht es am ersten Tag noch, bleibt die Anpassung (die Vorauszahlung des Monats ist
+  mit der Miete fällig, § 556b Abs. 1 BGB). Das Seitenfenster sagt es an der Wahl (`endsBeforeHint`), die Tabelle je Mieter
+  in ihrer Zeile (`endsBeforeNote`); ein eigener früherer Monat, in dem es noch besteht, kündigt wieder an. Eingefrorene
+  Anschreiben bleiben, wie zugestellt.
 - **Kein Anpassungssatz bei gleichem Betrag** (Systemprüfung): Entspricht der neue Betrag (Vorschlag oder eigener) der
-  Vorauszahlung, die schon am Ende des abgerechneten Zeitraums galt (`prepaymentBefore`, das „bisher“ des Briefs) **und**
+  Vorauszahlung, die schon am Ende des abgerechneten Zeitraums galt (`prepaymentAtPeriodEnd`, bewusst nicht das „bisher“) **und**
   im Monat der Anpassung weiter gilt (`unchangedPrepayment`, in der Abgrenzung des Vorschlags), setzt `buildLetter`
   `newCents` und `from` auf `null`, und `chooseLetterBlocks` wählt keinen Baustein. **Beides, nie nur der Monat**: Eine
   Stufe nach dem Zeitraum, ob mit „In die Staffel übernehmen“ oder vorab von Hand eingetragen, ist die Anpassung, die der

@@ -62,6 +62,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   noch läuft, und versuchen Sie es dann noch einmal.“ statt des englischen Texts des Browsers „Failed to fetch“, je Ursache
   einmal, und antwortet Mietfuchs wieder, lädt die Seite von selbst nach
   ([#774](https://github.com/speedone/mietfuchs/issues/774)).
+- Anschreiben zur Abrechnung: Als bisherige Vorauszahlung (`{VorauszahlungBisher}` und „bisher“ im Satz zu den Teilen für
+  Heizung und übrige Nebenkosten) nennt der Brief jetzt die Rate im Monat vor der neuen Vorauszahlung, dieselbe Zahl wie die
+  Übersicht „Ergebnis je Mieter“. Bisher stand dort die Rate am Ende des Abrechnungszeitraums, auch wenn danach schon eine
+  höhere Stufe galt. Endet ein Mietverhältnis vor dem Monat, ab dem die neue Vorauszahlung gilt, kündigt der Brief keine
+  Anpassung mehr an, auch keinen eigenen Betrag; das Fenster „Anschreiben bearbeiten“ und die Tabelle je Mieter sagen es.
+  Abgeschlossene Abrechnungen drucken weiter, wie sie zugestellt wurden
+  ([#762](https://github.com/speedone/mietfuchs/issues/762)).
 - Kontoauszug: Ein Umsatz ohne Vorschlag sagt jetzt, warum: Er nennt keine IBAN, die IBAN steht bei keinem
   Mietverhältnis (mit dem Weg, sie in den Stammdaten einzutragen), oder sie steht bei mehreren Mietverhältnissen (mit
   deren Namen, oben in der Auswahl der Zeile). Bisher stand bei allen drei Fällen „Kein Mietverhältnis zu dieser IBAN

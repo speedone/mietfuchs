@@ -4,7 +4,7 @@
 // abweichend je Objekt und einmalig je Mieter (Abrechnung).
 import { useEffect, useRef, useState } from 'react'
 import type { LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts } from '../types'
-import { ADJUSTMENT_MODES, adjustmentHint, exceedsOnePage, fieldsFor, LETTER_BLOCKS, movedOutTexts, sameAmountHint, splitSentence } from '../../../shared/letter.ts'
+import { ADJUSTMENT_MODES, adjustmentHint, endsBeforeHint, exceedsOnePage, fieldsFor, LETTER_BLOCKS, movedOutTexts, sameAmountHint, splitSentence } from '../../../shared/letter.ts'
 import { EPC_PURPOSE_MAX, epcText } from '../../../shared/epcQr.ts'
 import { secondPrepaymentLabel } from '../../../shared/heatingModel.ts'
 import MonthField from './MonthField'
@@ -41,7 +41,9 @@ type Props = {
   // `own`: Der Mieter hat eine eigene Wahl gespeichert; `defaultMode`: die Vorgabe, die sonst gilt.
   // `from`: der eigene Monat des Mieters (#317, `null` = Vorgabe), `defaultFrom`: der Monat der Vorgabe.
   // `currentAt`: die Vorauszahlung, die in einem Monat laut Staffel ohnehin gilt; bei gleichem Betrag kündigt der Brief nichts an.
-  adjust?: { mode: LetterAdjustmentMode, cents: number | null, suggestedCents?: number, own?: boolean, defaultMode?: LetterAdjustmentMode, from?: string | null, defaultFrom?: string, currentAt?: (month: string) => number | null, split?: SplitInfo }
+  // `beforeAt` (#762): das „bisher“ des Briefs zu einem Monat der Anpassung (`prepaymentBeforeAt`), für die Vorschau.
+  // `end` (#762): das Ende des Mietverhältnisses; endet es vor dem Monat, kündigt der Brief nichts an (`endsBeforeHint`).
+  adjust?: { mode: LetterAdjustmentMode, cents: number | null, suggestedCents?: number, own?: boolean, defaultMode?: LetterAdjustmentMode, from?: string | null, defaultFrom?: string, currentAt?: (month: string) => number | null, beforeAt?: (month: string) => number | null, end?: string | null, split?: SplitInfo }
   // Mieter: welche Bausteine sein Anschreiben zeigt; die übrigen tragen „erscheint hier nicht“
   shown?: readonly LetterBlock[]
   // Teil 2: „Anschreiben mitdrucken“. Installation: ja oder nein (`base` fehlt); Objekt: wie die Vorgabe (`null`,
@@ -98,8 +100,11 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
   const lacksSplit = !!splitNow && splitlessAdjustTexts(draft, base, level).length > 0
   // Gleiche Summe mit anderen Teilen ist eine Anpassung (wie `buildLetter`); nennt der Text die Teile nicht, zählt nur die Summe.
   const partsDiffer = !!splitNow && !lacksSplit && heatingPart !== null && heatingPart !== splitNow.unchangedCents
-  const sameHint = level === 'tenancy' && adjust?.currentAt && /^\d{4}-\d{2}$/.test(shownFrom) && !partsDiffer ? sameAmountHint(draftCents, adjust.currentAt(shownFrom), shownFrom) : null
-  const previewValues = level === 'tenancy' ? { ...values, VorauszahlungNeu: draftNewCents(draft, suggested), AnpassungAb: /^\d{4}-\d{2}$/.test(shownFrom) ? monthLabel(shownFrom) : '', Aufteilung: splitText }
+  // #762: Endet das Mietverhältnis vor dem Monat, kündigt der Brief nichts an; dann gilt auch „ohnehin“ nicht.
+  const endsHint = level === 'tenancy' && draft.adjust !== 'none' ? endsBeforeHint(adjust?.end, /^\d{4}-\d{2}$/.test(shownFrom) ? shownFrom : null) : null
+  const sameHint = level === 'tenancy' && !endsHint && adjust?.currentAt && /^\d{4}-\d{2}$/.test(shownFrom) && !partsDiffer ? sameAmountHint(draftCents, adjust.currentAt(shownFrom), shownFrom) : null
+  const beforeNow = level === 'tenancy' && adjust?.beforeAt && /^\d{4}-\d{2}$/.test(shownFrom) ? adjust.beforeAt(shownFrom) : null
+  const previewValues = level === 'tenancy' ? { ...values, ...(beforeNow === null ? {} : { VorauszahlungBisher: fmtEuro(beforeNow) }), VorauszahlungNeu: draftNewCents(draft, suggested), AnpassungAb: /^\d{4}-\d{2}$/.test(shownFrom) ? monthLabel(shownFrom) : '', Aufteilung: endsHint ? '' : splitText }
     // Werte einer vor #704 abgeschlossenen Abrechnung kennen „Aufteilung“ nicht; der Platzhalter stünde sonst nackt in der Vorschau.
     : { ...values, Aufteilung: values.Aufteilung ?? '' }
   // #624: Der Verwendungszweck ist kein Absatz des Briefs, er steht nur im QR-Code.
@@ -219,6 +224,7 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
         )}
         {fromHint && <NoticeBox level="hint" action={fromHint} />}
         {sameHint && <NoticeBox level="hint" action={sameHint} />}
+        {endsHint && <NoticeBox level="hint" action={endsHint} />}
         {level === 'tenancy' && draft.adjustOwn && adjust?.defaultMode && (
           <button type="button" className="btn small ghost" onClick={() => setDraft((d) => ({ ...d, adjust: adjust.defaultMode ?? d.adjust, adjustOwn: false, customCents: '', adjustFrom: null }))}>
             Anpassung auf Vorgabe zurücksetzen
