@@ -65,15 +65,39 @@ const FLAT = tenancy({ id: 'wohnung' })
 const GARAGE = tenancy({ id: 'garage' })
 const soll = (id: string): number => (id === 'wohnung' ? 80000 : 9500)
 
-test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, der Betrag entscheidet, immer gelb (#769)', () => {
+test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, der Betrag passt zur Monatsmiete von genau einem: grün (#769, Stufe 1)', () => {
   const both = ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll })
   for (const [amount, id] of [[9500, 'garage'], [80000, 'wohnung']] as const) {
     const s = suggest(tx('2025-03-03', amount), both)
     assert.equal(s?.tenancyId, id)
-    assert.equal(s?.light, 'yellow', 'nie grün: die IBAN allein entscheidet hier nicht')
+    assert.equal(s?.light, 'green', 'so grün wie bei einer eindeutigen IBAN')
     assert.deepEqual(s?.target, { type: 'newPayment', kind: 'rent' })
-    assert.equal(s?.reason, 'Die IBAN steht bei mehreren Mietverhältnissen; der Betrag passt nur zur Monatsmiete dieses Mietverhältnisses. Bitte prüfen Sie.')
+    assert.equal(s?.reason, 'IBAN bekannt, Betrag wie Monatsmiete; die IBAN steht bei mehreren Mietverhältnissen, der Betrag passt nur zu diesem Mietverhältnis')
   }
+})
+
+test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, gelb statt grün, wo der Betrag nicht sicher entscheidet (#769, Stufe 1)', () => {
+  const yellowReason = 'Die IBAN steht bei mehreren Mietverhältnissen; der Betrag passt nur zur Monatsmiete dieses Mietverhältnisses. Bitte prüfen Sie.'
+  const check = (c: MatchContext, why: string, amount = 9500) => {
+    const s = suggest(tx('2025-03-03', amount), c)
+    assert.equal(s?.tenancyId, 'garage', why)
+    assert.equal(s?.light, 'yellow', why)
+    assert.equal(s?.reason, yellowReason, why)
+  }
+  // Das Soll der Wohnung ist im Buchungsmonat unbekannt: Der Betrag könnte ihre Miete sein.
+  check(ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: (id, m) => (id === 'wohnung' ? (m === '2025-03' ? null : 80000) : 9500) }), 'Soll der Wohnung unbekannt')
+  // Der Betrag gleicht dem Soll der Wohnung im Vormonat (vor einer Mieterhöhung) oder im Folgemonat (Einzug, anteilig).
+  check(ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: (id, m) => (id === 'wohnung' ? (m === '2025-02' ? 9500 : 80000) : 9500) }), 'Soll der Wohnung im Vormonat')
+  check(ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: (id, m) => (id === 'wohnung' ? (m === '2025-04' ? 9500 : 80000) : 9500) }), 'Soll der Wohnung im Folgemonat')
+  // Die IBAN steht nur als gemerkter Zahler an beiden (etwa ein Amt für zwei Mieter): Das Soll allein ist dann kein sicherer Beleg.
+  const payers = [{ id: 'z1', tenancyId: 'wohnung', iban: PAYER, name: null }, { id: 'z2', tenancyId: 'garage', iban: PAYER, name: null }]
+  const viaPayer = suggest(tx('2025-03-03', 9500, { counterpartyIban: PAYER }), ctx({ tenancies: [tenancy({ id: 'wohnung', iban: null }), tenancy({ id: 'garage', iban: null })], payers, monthlySollCents: soll }))
+  assert.equal(viaPayer?.tenancyId, 'garage')
+  assert.equal(viaPayer?.light, 'yellow', 'gemerkter Zahler an mehreren Mietverhältnissen')
+  // Innen gelb bleibt gelb: der Monat laut Verwendungszweck, wenn er die Tilgung ändert.
+  const named = suggest(tx('2025-03-03', 9500, { purpose: 'Miete Februar 2025' }), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll }))
+  assert.equal(named?.light, 'yellow')
+  assert.deepEqual(named?.target, { type: 'newPayment', kind: 'rent', designatedMonth: '2025-02' })
 })
 
 test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, passt keines oder beide, bleibt es offen (#769)', () => {
@@ -85,13 +109,16 @@ test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, passt keine
   assert.equal(suggest(tx('2025-03-03', -9500), different), null)
 })
 
-test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, eine erfasste Zahlung löst auf, gelb (#769)', () => {
+test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, genau eine erfasste Zahlung löst auf, grün (#769, Stufe 1)', () => {
   const c = ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll, payments: [payment('p1', '2025-03-02', 12345, 'garage')] })
   const s = suggest(tx('2025-03-03', 12345), c)
   assert.equal(s?.tenancyId, 'garage')
-  assert.equal(s?.light, 'yellow')
+  assert.equal(s?.light, 'green')
   assert.deepEqual(s?.target, { type: 'existingPayment', paymentId: 'p1' })
-  assert.equal(s?.reason, 'Die IBAN steht bei mehreren Mietverhältnissen; Zahlung vom 02.03.2025 schon erfasst. Bitte prüfen Sie.')
+  assert.equal(s?.reason, 'Zahlung vom 02.03.2025 schon erfasst; die IBAN steht bei mehreren Mietverhältnissen, der Betrag passt nur zu diesem Mietverhältnis')
+  // Ist die Zahlung 8 bis 15 Tage entfernt, ist sie innen nur ein Hinweis: gelb.
+  const far = suggest(tx('2025-03-03', 12345), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll, payments: [payment('p1', '2025-03-14', 12345, 'garage')] }))
+  assert.equal(far?.light, 'yellow')
   // Eine schon verknüpfte Zahlung entscheidet nichts.
   assert.equal(suggest(tx('2025-03-03', 12345), { ...c, linkedPaymentIds: new Set(['p1']) }), null)
 })

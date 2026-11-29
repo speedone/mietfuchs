@@ -1095,8 +1095,10 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   „Einnahmen vollständig“.
 - **Zuordnen** (`bank/match.ts`, `bank/linkPlan.ts`): Vorschlag nur über die IBAN; `lookupTenancy` liefert Treffer oder
   Grund (#769): Steht die IBAN bei mehreren am Buchungstag laufenden Mietverhältnissen, entscheidet der Betrag (Soll
-  des Buchungsmonats oder unverknüpfte erfasste Zahlung bis 15 Tage), nur bei genau einem, und der Vorschlag ist dann
-  **immer gelb**; sonst `noSuggestion` (`noIban`, `unknownIban`, `ambiguous` mit `tenancyIds`) an der Ansicht des Umsatzes,
+  des Buchungsmonats oder unverknüpfte erfasste Zahlung bis 15 Tage), nur bei genau einem. **Grün** nur, wenn innen grün
+  (Monatsmiete ohne Monat oder erfasste Zahlung) und `sure`: Mieter-IBAN (kein gemerkter Zahler), jedes andere laufende
+  mit bekanntem Soll, das im Buchungs-, Vor- und Folgemonat nicht dem Betrag gleicht (Spec, „Mehrere laufende
+  Mietverhältnisse“, Stufe 1); sonst gelb; sonst `noSuggestion` (`noIban`, `unknownIban`, `ambiguous` mit `tenancyIds`) an der Ansicht des Umsatzes,
   beim Lesen gebildet, nicht gespeichert; `tenancyFor` bleibt die reine IBAN-Auflösung; erfasste Zahlung oder
   Kautionsbuchung gleichen Betrags in 7 Tagen wird verknüpft (eine Verrechnung aus der Kaution nie), eine erfasste
   Zahlung gleichen Betrags bis 15 Tage entfernt macht gelb und geht vor; eine Rate der Kaution (ein Drittel oder

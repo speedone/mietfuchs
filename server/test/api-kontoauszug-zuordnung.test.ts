@@ -686,14 +686,14 @@ test('Zuordnen: Mietverhältnis nach dem Einlesen angelegt, die offenen Umsätze
   assert.deepEqual(after.map((t) => [t.suggestion?.light, t.suggestion?.reason, t.noSuggestion]), [['green', 'IBAN bekannt, Betrag wie Monatsmiete', undefined], ['green', 'IBAN bekannt, Betrag wie Monatsmiete', undefined]])
 }))
 
-test('Zuordnen: dieselbe IBAN an Wohnung und Garage, der Betrag entscheidet gelb, sonst der Grund „mehrdeutig“ (#769)', () => withServer(async (s) => {
+test('Zuordnen: dieselbe IBAN an Wohnung und Garage, der Betrag entscheidet grün, sonst der Grund „mehrdeutig“ (#769)', () => withServer(async (s) => {
   await importRental(s, fixture('kontoauszug-juni.xml'), 'juni.xml')
   const flat = await tenancy(s, 'EG')
   // Garage: Miete 9,50 €, die Wohnung zahlt 850 € (700 Miete + 150 Vorauszahlung).
   const garage = await tenancy(s, 'Garage', TENANT, { prepayments: [{ from: '2025-01', monthlyCents: 0 }], baseRents: [{ from: '2025-01', monthlyCents: 950 }] })
   const rents = (await transactions(s)).filter((t) => t.amountCents > 0)
-  assert.deepEqual(rents.map((t) => [t.suggestion?.tenancyId, t.suggestion?.light]), [[flat.id, 'yellow'], [flat.id, 'yellow']])
-  assert.match(rents[0]?.suggestion?.reason ?? '', /IBAN steht bei mehreren Mietverhältnissen/)
+  assert.deepEqual(rents.map((t) => [t.suggestion?.tenancyId, t.suggestion?.light]), [[flat.id, 'green'], [flat.id, 'green']])
+  assert.match(rents[0]?.suggestion?.reason ?? '', /IBAN steht bei mehreren Mietverhältnissen, der Betrag passt nur zu diesem Mietverhältnis/)
   // Zweite Wohnung zum selben Soll: der Betrag entscheidet nicht mehr, der Umsatz nennt beide.
   const twin = await tenancy(s, 'OG')
   const open = (await transactions(s)).filter((t) => t.amountCents > 0)
@@ -703,4 +703,27 @@ test('Zuordnen: dieselbe IBAN an Wohnung und Garage, der Betrag entscheidet gelb
     assert.equal(why.reason, 'ambiguous')
     assert.deepEqual(why.reason === 'ambiguous' ? [...why.tenancyIds].sort() : [], [flat.id, garage.id, twin.id].sort())
   }
+}))
+
+// #769, Fall des Melders: Wohnung (850 €) und Stellplatz (59,50 €) derselben Mieterin mit derselben IBAN. Juli einzeln und ein
+// Betrag ohne passende Miete (9,50 €), August beide Mieten in einer Überweisung und wieder 9,50 €.
+const stellplatzFall = async (s: Server) => {
+  const flat = await tenancy(s, 'Wohnung')
+  const parking = await tenancy(s, 'Stellplatz', TENANT, { prepayments: [{ from: '2025-01', monthlyCents: 0 }], baseRents: [{ from: '2025-01', monthlyCents: 5950 }] })
+  await importFile(s, fixture('kontoauszug-stellplatz-juli.xml'), 'juli.xml')
+  await importFile(s, fixture('kontoauszug-stellplatz-august.xml'), 'august.xml')
+  return { flat, parking }
+}
+const byAmount = (txs: readonly TxView[], amountCents: number, month: string): TxView =>
+  txs.find((t) => t.amountCents === amountCents && t.bookingDate.startsWith(month)) ?? assert.fail(`kein Umsatz über ${amountCents} im ${month}`)
+
+test('Stellplatz (#769, Stufe 1): Eingang in Höhe der Stellplatzmiete und der Wohnungsmiete grün; „alle grünen übernehmen“ bucht beide', () => withServer(async (s) => {
+  const { flat, parking } = await stellplatzFall(s)
+  const open = await transactions(s)
+  const green = open.filter((t) => t.suggestion?.light === 'green')
+  assert.deepEqual(green.map((t) => [t.bookingDate, t.amountCents, t.suggestion?.tenancyId]).sort(), [['2025-07-01', 5950, parking.id], ['2025-07-01', 85000, flat.id]].sort())
+  assert.equal(byAmount(open, 5950, '2025-07').suggestion?.reason, 'IBAN bekannt, Betrag wie Monatsmiete; die IBAN steht bei mehreren Mietverhältnissen, der Betrag passt nur zu diesem Mietverhältnis')
+  assert.deepEqual(await book(s, asSuggested(green)), { ok: true, sentence: '2 Zahlungen gebucht.' })
+  const list = await payments(s)
+  assert.deepEqual(list.map((p) => [p.tenancyId, p.amountCents]).sort(), [[flat.id, 85000], [parking.id, 5950]].sort())
 }))

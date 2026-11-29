@@ -55,8 +55,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietverhältnis (mit dem Weg, sie in den Stammdaten einzutragen), oder sie steht bei mehreren Mietverhältnissen (mit
   deren Namen, oben in der Auswahl der Zeile). Bisher stand bei allen drei Fällen „Kein Mietverhältnis zu dieser IBAN
   bekannt“. Steht dieselbe IBAN bei mehreren laufenden Mietverhältnissen (etwa Wohnung und Garage desselben Mieters),
-  schlägt Mietfuchs das vor, zu dessen Soll oder erfasster Zahlung der Betrag passt, immer gelb; passt keines oder
-  mehrere, bleibt es bei der Auswahl von Hand. In „Gegenseite und Zweck“ steht die IBAN auch neben dem Namen, damit sie
+  schlägt Mietfuchs das vor, zu dessen Soll oder erfasster Zahlung der Betrag passt; passt keines oder mehrere, bleibt
+  es bei der Auswahl von Hand. Ist der Betrag genau die Monatsmiete von einem und keine Miete der anderen, auch nicht im
+  Vor- oder Folgemonat, ist der Vorschlag grün wie bei einer eindeutigen IBAN und wird mit „Alle grünen übernehmen“
+  gebucht; steht die IBAN dort nur als gemerkter Zahler oder kennt das Mietkonto das Soll eines anderen nicht, bleibt er
+  gelb. In „Gegenseite und Zweck“ steht die IBAN auch neben dem Namen, damit sie
   sich mit der im Mietverhältnis vergleichen lässt
   ([#769](https://github.com/speedone/mietfuchs/issues/769)).
 - Kontoauszug einlesen: Bei einem Eingang unbekannter Herkunft ist das Mietverhältnis nur noch nötig, wenn Sie das Konto

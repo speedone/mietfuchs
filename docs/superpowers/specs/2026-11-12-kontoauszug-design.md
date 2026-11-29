@@ -181,8 +181,9 @@ künftige Importe, frühere Tage bleiben.
 1. **Mietverhältnis**: über `counterparty_iban` gleich `tenancies.iban`, sonst `tenancy_payers`. Mehrere Treffer:
    dasjenige, das am Buchungstag läuft; laufen keines → kein Vorschlag. Laufen mehrere (#769, etwa Wohnung und Garage
    desselben Mieters): Passt der Betrag zum Monats-Soll oder zu einer erfassten, unverknüpften Zahlung (bis 15 Tage) von
-   genau einem, ist es dieses, **immer gelb** (die IBAN allein entscheidet nicht, „alle grünen übernehmen“ bucht ohne
-   Blick); sonst kein Vorschlag. Kein Treffer über die IBAN: kein Vorschlag (Name und Zweck allein reichen nicht).
+   genau einem, ist es dieses; sonst kein Vorschlag. Kein Treffer über die IBAN: kein Vorschlag (Name und Zweck allein
+   reichen nicht). Wie sicher der Betrag dabei entscheidet, regelt „Mehrere laufende Mietverhältnisse mit derselben
+   IBAN“ unten.
    Ohne Vorschlag trägt der Umsatz den Grund `noSuggestion` (`noIban`, `unknownIban`, `ambiguous` mit den
    Mietverhältnissen), beim Lesen gebildet, nie gespeichert; die Seite zeigt je Grund einen Satz.
 2. **Schon erfasst**: Gibt es am Mietverhältnis eine unverknüpfte Zahlung gleichen Betrags innerhalb von 7 Tagen um
@@ -199,8 +200,28 @@ künftige Importe, frühere Tage bleiben.
    - Ausgang an den Mieter: nach dem Mietende und mit Kautionsstand größer 0 Kautionsbuchung `refunded`, sonst
      Abrechnungszahlung mit negativem Betrag (Guthaben). Immer gelb.
    - sonst: Mietzahlung.
-4. **Ampel**: grün, wenn Mietverhältnis über IBAN eindeutig, Art Miete und Betrag gleich dem Monats-Soll des
-   Buchungsmonats aus `rentLedger`; gelb sonst mit Vorschlag; grau ohne Vorschlag.
+4. **Ampel**: grün, wenn Mietverhältnis über IBAN eindeutig (oder nach Stufe 1 unten sicher über den Betrag), Art Miete
+   und Betrag gleich dem Monats-Soll des Buchungsmonats aus `rentLedger`; gelb sonst mit Vorschlag; grau ohne Vorschlag.
+
+**Mehrere laufende Mietverhältnisse mit derselben IBAN** (#769, Nachtrag 29.11.2026; der Melder hat Wohnung und
+Stellplatz, auch in verschiedenen Objekten). Die Stufen stehen in `lookupTenancy` bzw. `suggestWithSettlement` nach der
+IBAN-Suche und dem Filter „läuft am Buchungstag“, vor allen Regeln 2 und 3 (die je Mietverhältnis in `suggestInner`
+unverändert gelten, samt Reservierung erfasster Zahlungen und offener Abrechnungen in `readBankState` und Monatseffekt).
+
+- **Stufe 1, der Betrag entscheidet**: Passt der Betrag zu genau einem (Soll des Buchungsmonats oder erfasste,
+  unverknüpfte Zahlung bis 15 Tage), wird `suggestInner` für dieses gerechnet. **Grün** bleibt der Vorschlag nur, wenn er
+  innen grün ist als Monatsmiete ohne Monat oder als erfasste Zahlung (bis 7 Tage, genau eine), und wenn der Betrag
+  sicher entscheidet: Die IBAN steht als Mieter-IBAN an den Mietverhältnissen, und jedes andere laufende hat im
+  Buchungsmonat ein bekanntes Soll, das wie sein Soll im Vor- und Folgemonat nicht dem Betrag gleicht. Begründung: „IBAN
+  bekannt und Betrag gleich Monatsmiete“ ist auch bei einer eindeutigen IBAN die ganze Grundlage für Grün; hinzu kommt
+  nur, dass von mehreren Mietverhältnissen desselben Zahlers genau eines dieses Soll hat. Gelb bleibt es, wo das nicht
+  trägt: zwei gleiche Solls (dann passt der Betrag zu zweien, kein Vorschlag), ein unbekanntes Soll (der Betrag könnte
+  dessen Miete sein), das Soll eines anderen im Vor- oder Folgemonat gleich dem Betrag (Mieterhöhung, anteiliger Einzugs-
+  oder Auszugsmonat, Miete im Voraus oder verspätet), und die IBAN nur als gemerkter Zahler (ein Amt oder Angehöriger,
+  der für verschiedene Mieter zahlt, oft Teilbeträge: Das Soll eines anderen allein ist dort kein sicherer Beleg). Ein
+  beendetes Mietverhältnis läuft im Auszugsmonat bis zu seinem Ende mit; danach zählt es wie bei einer eindeutigen IBAN
+  nicht mehr. Alles, was innen gelb ist, bleibt gelb. Der Grund nennt im Halbsatz, dass die IBAN bei mehreren
+  Mietverhältnissen steht und der Betrag entschied.
 
 **Buchen** (`applyBankLinks` in `server/src/db/bank.ts`, eine Transaktion, ein Eintrag im Verlauf „n Umsätze aus dem
 Kontoauszug gebucht“): je Entscheidung eine Zahlung über den Weg von `insertPayments` (Datum = Buchungstag, Notiz =
