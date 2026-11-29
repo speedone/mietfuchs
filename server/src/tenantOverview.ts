@@ -40,8 +40,9 @@ export type RowContext = { kind: OverviewKind; plantName: string | null; periodL
 export function openCaveat(ctx: Pick<RowContext, 'state' | 'today' | 'periodEnd' | 'caveat' | 'undistributed'>, st: Pick<StatementFields, 'totalShareCents' | 'prepaymentCents'> & Partial<Pick<StatementFields, 'tenancyId'>>): OverviewSettledRow['caveat'] {
   if (ctx.state.kind !== 'draft') return null
   if (ctx.today !== undefined && ctx.periodEnd !== undefined && ctx.periodEnd >= ctx.today) return 'running'
-  if (st.totalShareCents === 0 && st.prepaymentCents > 0) return 'noCosts'
+  // Vor „keine Kosten“: Sind alle Kosten des Mieters nicht verteilt, stehen auch 0 € da, und der Grund ist der Fehler der Verteilung
   if (st.tenancyId !== undefined && (ctx.undistributed ?? []).includes(st.tenancyId)) return 'undistributed'
+  if (st.totalShareCents === 0 && st.prepaymentCents > 0) return 'noCosts'
   return ctx.caveat ?? null
 }
 

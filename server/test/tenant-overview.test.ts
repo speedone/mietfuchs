@@ -215,4 +215,6 @@ test('Nicht verteilte Kosten (#760): der betroffene Mieter ohne Ergebnis und Anp
   assert.equal(cell(csv[2], 'Ergebnis (EUR)'), '-10,00')
   // Abgeschlossen trägt die Angabe nie, auch wenn sie im Zusammenhang stünde.
   assert.equal(openCaveat({ state: { kind: 'closed', closedAt: '2026-01-01T00:00:00Z' }, undistributed: ['eg'] }, { tenancyId: 'eg', totalShareCents: 0, prepaymentCents: 1 }), null)
+  // Sind ALLE Kosten des Mieters nicht verteilt (Kosten 0), gilt derselbe Grund wie auf der Seite Abrechnung, nicht „noch keine Kosten erfasst“
+  assert.equal(openCaveat({ state: { kind: 'draft' }, today: '2026-03-01', periodEnd: '2025-12-31', undistributed: ['eg'] }, { tenancyId: 'eg', totalShareCents: 0, prepaymentCents: 240000 }), 'undistributed')
 })
