@@ -67,7 +67,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/tenancies/:id/rent-increases': s('Mieterhöhung als Entwurf angelegt', 'rent_increases'),
   'POST /api/rent-increases/:id/send': s('Mieterhöhung als versendet gespeichert', 'rent_increases'),
   'POST /api/rent-increases/:id/status': s('Antwort auf eine Mieterhöhung eingetragen', 'rent_increases'),
-  'POST /api/rent-increases/:id/undo': s('Einen Schritt der Mieterhöhung zurückgenommen', 'rent_increases'),
+  'POST /api/rent-increases/:id/undo': s('Versand oder Antwort der Mieterhöhung zurückgesetzt', 'rent_increases'),
   'DELETE /api/rent-increases/:id': s('Entwurf einer Mieterhöhung gelöscht', 'rent_increases'),
   // Kontoauszug (#188); die Vorschau (…/import/plan) liest nur.
   'POST /api/bank/import': s('Kontoauszug eingelesen', 'bank_imports'),

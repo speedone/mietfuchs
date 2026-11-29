@@ -557,7 +557,7 @@ test('Mieterhöhung, zurücksetzen: versendet zurück auf Entwurf, danach erneut
     assert.equal(back.basis.sentPlan, null)
     assert.deepEqual(await c.rents(), [{ from: '2020-01', monthlyCents: 50000 }])
     const [top] = await journalOf(c.s, '?limit=1')
-    assert.equal(top?.title.startsWith('Versand der Mieterhöhung zurückgenommen'), true, top?.title)
+    assert.equal(top?.title.startsWith('Versand der Mieterhöhung ungeschehen gemacht'), true, top?.title)
     const again = await c.sent(back)
     assert.equal(again.status, 200, await again.clone().text())
     assert.equal((await c.one()).status, 'sent')
@@ -587,7 +587,7 @@ test('Mieterhöhung, zurücksetzen: Zustimmung zurück auf versendet nimmt die S
     assert.deepEqual([x.status, x.decidedOn, x.agreedCents, x.receivedOn], ['sent', null, null, TODAY])
     assert.deepEqual(await c.rents(), [{ from: '2020-01', monthlyCents: 50000 }])
     const [top] = await journalOf(c.s, '?limit=1')
-    assert.equal(top?.title.startsWith('Entscheidung zur Mieterhöhung zurückgenommen'), true, top?.title)
+    assert.equal(top?.title.startsWith('Eingetragene Antwort zur Mieterhöhung gelöscht'), true, top?.title)
   } finally {
     c.s.stop()
   }
@@ -612,7 +612,7 @@ test('Mieterhöhung, zurücksetzen: eine Ablehnung zurück auf versendet; Entwur
     await c.status(await c.one(), { status: 'withdrawn' })
     const gone = await undo(await c.one())
     assert.equal(gone.status, 400)
-    assert.match(await errorFrom(gone), /zurückgenommen/)
+    assert.match(await errorFrom(gone), /zurückgezogen/)
   } finally {
     c.s.stop()
   }
@@ -633,6 +633,59 @@ test('Mieterhöhung, zurücksetzen: Indexmiete versendet zurück auf Entwurf nim
     assert.equal(undo.status, 200, await undo.clone().text())
     assert.equal((await c.one()).status, 'draft')
     assert.deepEqual(await c.rents(), INDEXED)
+  } finally {
+    c.s.stop()
+  }
+})
+
+test('Mieterhöhung, zurücksetzen: ein anderes offenes Verlangen sperrt den Schritt zurück, das erste bleibt abgelehnt (#764)', async () => {
+  const c = await setup()
+  try {
+    const a = await jsonOf<RentIncreaseView>(await c.create())
+    await c.sent(a)
+    await c.status(await c.one(), { status: 'refused' })
+    // Abgelehnt ist nicht offen: Ein zweites Verlangen lässt sich als Entwurf anlegen.
+    const second = await c.create()
+    assert.equal(second.status, 201, await second.clone().text())
+    const [first] = await c.list()
+    assert.equal(first?.status, 'refused')
+    const undo = await send(c.s, 'POST', `/api/rent-increases/${first?.id}/undo`, { token: first?.token })
+    assert.equal(undo.status, 409)
+    assert.match(await errorFrom(undo), /inzwischen ein anderes offenes Verlangen/)
+    assert.equal((await c.list())[0]?.status, 'refused')
+  } finally {
+    c.s.stop()
+  }
+})
+
+test('Mieterhöhung, zurücksetzen: eine teilweise Zustimmung geht zurück auf versendet und nimmt die zugestimmte Stufe mit (#764)', async () => {
+  const c = await setup()
+  try {
+    await c.sent(await jsonOf<RentIncreaseView>(await c.create()))
+    await c.status(await c.one(), { status: 'partial', agreedCents: 55000 })
+    assert.deepEqual((await c.rents()).at(-1), { from: '2027-02', monthlyCents: 55000, reason: 'comparison' })
+    const x = await c.one()
+    const undo = await send(c.s, 'POST', `/api/rent-increases/${x.id}/undo`, { token: x.token })
+    assert.equal(undo.status, 200, await undo.clone().text())
+    const back = await jsonOf<RentIncreaseView>(undo)
+    assert.deepEqual([back.status, back.agreedCents, back.decidedOn], ['sent', null, null])
+    assert.deepEqual(await c.rents(), [{ from: '2020-01', monthlyCents: 50000 }])
+  } finally {
+    c.s.stop()
+  }
+})
+
+test('Mieterhöhung, zurücksetzen: nach Ablehnung und späterer Zustimmung heißt der Schritt zurück „versendet ohne Antwort“ (#764)', async () => {
+  const c = await setup()
+  try {
+    await c.sent(await jsonOf<RentIncreaseView>(await c.create()))
+    await c.status(await c.one(), { status: 'refused' })
+    await c.status(await c.one(), { status: 'agreed' })
+    const x = await c.one()
+    const undo = await send(c.s, 'POST', `/api/rent-increases/${x.id}/undo`, { token: x.token })
+    assert.equal(undo.status, 200, await undo.clone().text())
+    assert.equal((await c.one()).status, 'sent')
+    assert.deepEqual(await c.rents(), [{ from: '2020-01', monthlyCents: 50000 }])
   } finally {
     c.s.stop()
   }

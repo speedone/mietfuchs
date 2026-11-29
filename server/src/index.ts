@@ -2314,7 +2314,7 @@ app.post('/api/rent-increases/:id/send', async (req: Request, res: Response) => 
 app.post('/api/rent-increases/:id/status', async (req: Request, res: Response) => {
   const body = bodyObject(req)
   const decision = body.status
-  if (!isRentIncreaseDecision(decision)) return res.status(400).json({ error: 'Die Antwort ist unbekannt (zugestimmt, teilweise zugestimmt, abgelehnt oder zurückgenommen).' })
+  if (!isRentIncreaseDecision(decision)) return res.status(400).json({ error: 'Die Antwort ist unbekannt (zugestimmt, teilweise zugestimmt, abgelehnt oder zurückgezogen).' })
   const decidedOn = body.decidedOn
   if (!isDateOnly(decidedOn)) return res.status(400).json({ error: 'Bitte geben Sie den Tag der Antwort an.' })
   const agreed = body.agreedCents

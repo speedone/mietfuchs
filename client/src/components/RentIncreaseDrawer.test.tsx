@@ -418,29 +418,33 @@ test('Mieterhöhung: fehlt die Art der Miete, führt „Hier beheben“ ins Miet
   expect(screen.queryByText('Art der Miete fehlt')).toBeNull()
 })
 
-test('Mieterhöhung: „Versand zurücknehmen …“ fragt und sendet an die Route mit der Marke (#764)', async () => {
+test('Mieterhöhung: „Versand ungeschehen machen …“ fragt und sendet an die Route mit der Marke (#764)', async () => {
   increases = [SENT]
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Versand zurücknehmen …' }))
+  expect(await screen.findByText('Falsch eingetragen?')).toBeTruthy()
+  // Der Rechtsakt heißt anders und ist ein Gefahrknopf, die Korrektur der Eingabe nicht (#764).
+  expect(screen.getByRole('button', { name: 'Verlangen zurückziehen …' }).className).toContain('danger-ghost')
+  expect(screen.getByRole('button', { name: 'Versand ungeschehen machen …' }).className).not.toContain('danger')
+  fireEvent.click(await screen.findByRole('button', { name: 'Versand ungeschehen machen …' }))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toMatch(/wieder ein Entwurf/)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Versand zurücknehmen' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Ungeschehen machen' }))
   await waitFor(() => expect(sent.some((x) => x.url === '/api/rent-increases/r1/undo' && x.method === 'POST')).toBe(true))
   expect(sent.find((x) => x.url.endsWith('/undo'))?.body).toEqual({ token: 'marke-r1' })
-  await screen.findByText('Versand zurückgenommen.')
+  await screen.findByText('Versand ungeschehen gemacht.')
 })
 
-test('Mieterhöhung: „Entscheidung zurücknehmen …“ steht nur nach einer Antwort, nicht am Entwurf', async () => {
+test('Mieterhöhung: „Eingetragene Antwort löschen …“ steht nur nach einer Antwort, nicht am Entwurf', async () => {
   increases = [DRAFT]
   open()
   await screen.findByRole('button', { name: 'Als versendet speichern …' })
-  expect(screen.queryByRole('button', { name: /Entscheidung zurücknehmen/ })).toBeNull()
-  expect(screen.queryByRole('button', { name: /Versand zurücknehmen/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Eingetragene Antwort löschen/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Versand ungeschehen/ })).toBeNull()
   cleanup()
   increases = [{ ...SENT, status: 'refused', decidedOn: '2026-11-25' }]
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Entscheidung zurücknehmen …' }))
-  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Entscheidung zurücknehmen' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Eingetragene Antwort löschen …' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Antwort löschen' }))
   await waitFor(() => expect(sent.some((x) => x.url === '/api/rent-increases/r1/undo')).toBe(true))
-  await screen.findByText('Entscheidung zurückgenommen.')
+  await screen.findByText('Eingetragene Antwort gelöscht.')
 })

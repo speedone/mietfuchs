@@ -316,7 +316,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   base_rents: { reason: asLabels(RENT_REASON_LABELS) },
   rent_increases: {
     kind: { comparison: 'Vergleichsmiete', index: 'Indexmiete' },
-    status: { draft: 'Entwurf', sent: 'versandt', agreed: 'zugestimmt', partial: 'teilweise zugestimmt', refused: 'abgelehnt', withdrawn: 'zurückgenommen' },
+    status: { draft: 'Entwurf', sent: 'versandt', agreed: 'zugestimmt', partial: 'teilweise zugestimmt', refused: 'abgelehnt', withdrawn: 'zurückgezogen' },
   },
   bank_accounts: { kind: { mixed: 'Mischkonto', rental: 'nur für die Vermietung' } },
   bank_transactions: { purpose: {}, set_aside: { transfer: 'Umbuchung zwischen eigenen Konten', notRental: 'gehört nicht zur Vermietung', other: 'anderer Grund' } },

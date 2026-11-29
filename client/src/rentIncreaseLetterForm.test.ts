@@ -3,7 +3,7 @@
 // Vergleichswohnungen, Antworten je Stand.
 import { expect, test } from 'vitest'
 import type { RentIncreaseBasis, RentIncreasePlan } from './types'
-import { followPlanRange, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, type RentLetterValue } from './rentIncreaseLetterForm'
+import { followPlanRange, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue } from './rentIncreaseLetterForm'
 
 const start = rentLetterStart({ tenantName: 'Erika Mustermann' })
 const ready: RentLetterValue = {
@@ -91,28 +91,44 @@ test('Absender: Hinweis, wenn der heutige Absender vom eingefrorenen abweicht (D
   expect(senderNote(frozen, { landlordName: 'Max Vermieter', landlordAddress: 'Birkenweg 1, 12345 Musterstadt' })).toMatch(/Absender/)
 })
 
-test('Einen Schritt zurück: versendet auf Entwurf, jede Antwort auf versendet; Entwurf und Rücknahme haben keinen (#764)', () => {
-  const x = { kind: 'comparison', toCents: 60000, effectiveFrom: '2027-02', receivedOn: '2026-11-18' } as const
-  expect(undoStep({ ...x, status: 'draft' })).toBeNull()
-  expect(undoStep({ ...x, status: 'withdrawn' })).toBeNull()
-  expect(undoStep({ ...x, status: 'sent' })?.label).toBe('Versand zurücknehmen …')
-  for (const status of ['agreed', 'partial', 'refused'] as const) expect(undoStep({ ...x, status })?.label).toBe('Entscheidung zurücknehmen …')
+const plain = (text: string | undefined): string => (text ?? '').replace(/\u00a0/g, ' ')
+const UNDO_X = { kind: 'comparison', fromCents: 50000, toCents: 60000, agreedCents: null, effectiveFrom: '2027-02', receivedOn: '2026-11-18' } as const
+
+test('Einen Schritt zurück: Versand ungeschehen, eingetragene Antwort löschen; Entwurf und zurückgezogenes Verlangen haben keinen (#764)', () => {
+  expect(undoStep({ ...UNDO_X, status: 'draft' })).toBeNull()
+  expect(undoStep({ ...UNDO_X, status: 'withdrawn' })).toBeNull()
+  expect(undoStep({ ...UNDO_X, status: 'sent' })?.label).toBe('Versand ungeschehen machen …')
+  for (const status of ['agreed', 'partial', 'refused'] as const) expect(undoStep({ ...UNDO_X, status })?.label).toBe('Eingetragene Antwort löschen …')
+  expect(UNDO_INTRO).toBe('Falsch eingetragen?')
 })
 
-test('Einen Schritt zurück: die Rückfrage nennt, was zurückgenommen wird und was bleibt (#764)', () => {
-  const x = { kind: 'comparison', toCents: 60000, effectiveFrom: '2027-02', receivedOn: '2026-11-18' } as const
-  const sent = undoStep({ ...x, status: 'sent' })?.question
-  expect(sent?.title).toBe('Versand zurücknehmen?')
-  expect(sent?.danger).toBe(true)
+test('Einen Schritt zurück: die Rückfrage nennt, was zurückgenommen wird, in Nutzersprache (#764)', () => {
+  const sent = undoStep({ ...UNDO_X, status: 'sent' })?.question
+  expect(sent?.title).toBe('Versand ungeschehen machen?')
+  expect(sent?.confirmLabel).toBe('Ungeschehen machen')
   expect(sent?.message).toContain('wieder ein Entwurf')
   expect(sent?.message).toContain('18.11.2026')
   expect(sent?.message).toContain('Die Kaltmiete-Staffel ändert sich nicht')
-  const index = undoStep({ ...x, kind: 'index', status: 'sent' })?.question
-  expect(index?.message).toContain('Stufe ab Februar 2027')
-  expect(index?.message).toContain('wenn sie seither unverändert ist')
-  const agreed = undoStep({ ...x, status: 'agreed' })?.question
-  expect(agreed?.title).toBe('Entscheidung zurücknehmen?')
-  expect(agreed?.message).toContain('Stufe ab Februar 2027')
-  expect(agreed?.message).toContain('Zahlungen')
-  expect(undoStep({ ...x, status: 'refused' })?.question.message).toContain('Die Kaltmiete bleibt unverändert')
+  const index = undoStep({ ...UNDO_X, kind: 'index', status: 'sent' })?.question
+  expect(index?.message).toContain('nimmt die Stufe ab Februar 2027 wieder aus der Kaltmiete-Staffel. Haben Sie die Stufe inzwischen geändert oder folgt ihr eine spätere, ändert Mietfuchs nichts und sagt Ihnen, warum.')
+  const agreed = undoStep({ ...UNDO_X, status: 'agreed' })?.question
+  expect(agreed?.title).toBe('Eingetragene Antwort löschen?')
+  expect(agreed?.confirmLabel).toBe('Antwort löschen')
+  expect(agreed?.message).toContain('Haben Sie die Stufe inzwischen geändert oder folgt ihr eine spätere')
+  expect(agreed?.message).toContain('Eine frühere Ablehnung steht danach nicht mehr da')
+  expect(agreed?.message).not.toMatch(/Satz nennt|Entscheidung/)
+  expect(undoStep({ ...UNDO_X, status: 'refused' })?.question.message).toContain('Die Kaltmiete bleibt unverändert')
+})
+
+test('Einen Schritt zurück: schon erfasste Zahlungen in neuer Höhe stehen als Überzahlung, mit dem Betrag je Monat (#764)', () => {
+  expect(plain(undoStep({ ...UNDO_X, status: 'agreed' })?.question.message)).toContain('ab Februar 2027 um 100,00 € je Monat über dem Soll (Überzahlung)')
+  expect(plain(undoStep({ ...UNDO_X, status: 'partial', agreedCents: 55000 })?.question.message)).toContain('um 50,00 € je Monat über dem Soll')
+  expect(undoStep({ ...UNDO_X, status: 'refused' })?.question.message).not.toContain('Überzahlung')
+})
+
+test('Rechtsakt heißt „Verlangen zurückziehen …“, der Stand „Zurückgezogen“ (#764)', () => {
+  expect(DECISION_LABELS.withdrawn).toBe('Verlangen zurückziehen …')
+  expect(RENT_INCREASE_STATUS_LABELS.withdrawn).toBe('Zurückgezogen')
+  const q = decisionQuestion({ kind: 'comparison', toCents: 60000, effectiveFrom: '2027-02' }, 'withdrawn', null)
+  expect([q.title, q.confirmLabel]).toEqual(['Verlangen zurückziehen?', 'Zurückziehen'])
 })

@@ -285,3 +285,11 @@ test('Kontoauszug: ein gemerkter Zahler lässt sich ansehen und entfernen; danac
   assert.equal((await fetch(`${s.base}/api/bank/imports/${imp}`, { method: 'DELETE' })).status, 200)
   assert.equal((await plan(s, ACCEPT)).questions.filter((q) => (q as EntryQuestion).type === 'entry').length, 2)
 }))
+
+test('Kontoauszug: ein Konto umbenennen, das es nicht mehr gibt, ist 404 mit Satz (#764)', () => withServer(async (s) => {
+  const res = await fetch(`${s.base}/api/bank/accounts/gibt-es-nicht`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ label: 'Mietkonto' }) })
+  assert.equal(res.status, 404)
+  assert.equal(await errorFrom(res), 'Dieses Konto gibt es nicht mehr. Bitte laden Sie die Seite neu.')
+  const bad = await fetch(`${s.base}/api/bank/accounts/gibt-es-nicht`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ label: '' }) })
+  assert.equal(bad.status, 404, 'ein fehlendes Konto wird vor der Bezeichnung gemeldet')
+}))

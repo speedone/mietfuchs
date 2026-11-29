@@ -196,10 +196,10 @@ export function withoutStep(rents: readonly RentEntry[], step: RentEntry): RentE
   const at = rents.find((r) => r.from === step.from)
   if (!at) return null
   const next = [...rents].sort((a, b) => compareText(a.from, b.from)).find((r) => compareText(r.from, step.from) > 0)
-  if (next) throw new RentIncreaseError(409, `In der Kaltmiete-Staffel steht nach der Stufe ab ${monthName(step.from)} noch eine Stufe ab ${monthName(next.from)}, die auf dieser Erhöhung aufbaut. Mietfuchs nimmt die Erhöhung deshalb nicht zurück. Nehmen Sie zuerst die spätere Änderung zurück oder ändern Sie die Staffel selbst.`)
+  if (next) throw new RentIncreaseError(409, `In der Kaltmiete-Staffel steht nach der Stufe ab ${monthName(step.from)} noch eine Stufe ab ${monthName(next.from)}, die auf dieser Erhöhung aufbaut. Mietfuchs nimmt die Stufe deshalb nicht heraus und ändert nichts. Nehmen Sie zuerst die spätere Änderung zurück oder ändern Sie die Staffel selbst; danach lässt sich der Schritt wiederholen.`)
   if (!sameStep(at, step)) {
     const what = at.monthlyCents !== step.monthlyCents ? `${euro(at.monthlyCents)} statt ${euro(step.monthlyCents)}` : 'Art oder Indexwert'
-    throw new RentIncreaseError(409, `Die Stufe ab ${monthName(step.from)} wurde nach der Übernahme geändert (${what}). Mietfuchs nimmt sie deshalb nicht heraus. Prüfen Sie die Kaltmiete-Staffel und ändern Sie sie bei Bedarf selbst; danach lässt sich das Verlangen zurücknehmen.`)
+    throw new RentIncreaseError(409, `Die Stufe ab ${monthName(step.from)} wurde nach der Übernahme geändert (${what}). Mietfuchs nimmt sie deshalb nicht heraus und ändert nichts. Prüfen Sie die Kaltmiete-Staffel und ändern Sie sie bei Bedarf selbst; danach lässt sich der Schritt wiederholen.`)
   }
   return rents.filter((r) => r !== at)
 }
@@ -216,20 +216,20 @@ const ALLOWED: Readonly<Record<RentIncreaseDecision, readonly RentIncrease['stat
   withdrawn: ['sent', 'agreed', 'partial', 'refused'],
 }
 const STATUS_WORDS: Readonly<Record<RentIncrease['status'], string>> = {
-  draft: 'ein Entwurf', sent: 'versandt', agreed: 'zugestimmt', partial: 'teilweise zugestimmt', refused: 'abgelehnt', withdrawn: 'zurückgenommen',
+  draft: 'ein Entwurf', sent: 'versandt', agreed: 'zugestimmt', partial: 'teilweise zugestimmt', refused: 'abgelehnt', withdrawn: 'zurückgezogen',
 }
 export const DECISION_TITLES: Readonly<Record<RentIncreaseDecision, string>> = {
   agreed: 'Zustimmung zur Mieterhöhung eingetragen',
   partial: 'Teilweise Zustimmung zur Mieterhöhung eingetragen',
   refused: 'Ablehnung der Mieterhöhung eingetragen',
-  withdrawn: 'Mieterhöhung zurückgenommen',
+  withdrawn: 'Mieterhöhung zurückgezogen',
 }
 
 export const isDecision = (x: unknown): x is RentIncreaseDecision => x === 'agreed' || x === 'partial' || x === 'refused' || x === 'withdrawn'
 
 // Der Satz, warum diese Antwort nicht gespeichert wird, oder `null`.
 export function decisionProblem(x: RentIncrease, decision: RentIncreaseDecision, agreedCents: number | null, decidedOn: string, today: string, tenancyEnd: string | null): string | null {
-  if (x.kind === 'index' && decision !== 'withdrawn') return 'Eine Anpassung der Indexmiete braucht keine Zustimmung des Mieters; sie wirkt mit dem Zugang (§ 557b Abs. 3 BGB). Sie lässt sich nur zurücknehmen.'
+  if (x.kind === 'index' && decision !== 'withdrawn') return 'Eine Anpassung der Indexmiete braucht keine Zustimmung des Mieters; sie wirkt mit dem Zugang (§ 557b Abs. 3 BGB). Sie lässt sich nur zurückziehen.'
   if (!ALLOWED[decision].includes(x.status)) return `Das Verlangen ist ${STATUS_WORDS[x.status]}; „${DECISION_TITLES[decision]}“ passt dazu nicht. Bitte laden Sie die Seite neu.`
   if (x.receivedOn !== null && compareText(decidedOn, x.receivedOn) < 0) return `Der Tag der Antwort liegt vor dem Zugang am ${germanDate(x.receivedOn)}.`
   if (compareText(decidedOn, today) > 0) return 'Der Tag der Antwort liegt in der Zukunft.'
@@ -262,20 +262,20 @@ export const stepWritten = (x: Pick<RentIncrease, 'kind' | 'status'>): boolean =
 // Antwort): versendet zurück auf den Entwurf, Zustimmung, teilweise Zustimmung und Ablehnung zurück auf versendet. Das
 // nimmt zurück, was der Schritt bewirkt hat, und nicht mehr: die Stufe der Kaltmiete-Staffel (bei der Indexmiete schrieb
 // sie der Versand, bei der Vergleichsmiete die Zustimmung), nur wenn sie unverändert dasteht (`withoutStep`). Erfasste
-// Zahlungen und abgeschlossene Abrechnungen fasst es nicht an. „Zurückgenommen“ (Rücknahme des Verlangens) und der
+// Zahlungen und abgeschlossene Abrechnungen fasst es nicht an. „Zurückgezogen“ (Rechtsakt, Verlangen zurückziehen) und der
 // Entwurf haben keinen Schritt davor.
-export const UNDO_TITLES = { sent: 'Versand der Mieterhöhung zurückgenommen', decision: 'Entscheidung zur Mieterhöhung zurückgenommen' } as const
+export const UNDO_TITLES = { sent: 'Versand der Mieterhöhung ungeschehen gemacht', decision: 'Eingetragene Antwort zur Mieterhöhung gelöscht' } as const
 
 export function undoOf(x: RentIncrease, others: readonly RentIncrease[]): { next: RentIncrease; title: string } {
   if (x.status === 'draft') throw new RentIncreaseError(400, 'Das Schreiben ist ein Entwurf und noch nicht versendet; vor dem Entwurf gibt es keinen Schritt zurück. Sie können den Entwurf löschen.')
-  if (x.status === 'withdrawn') throw new RentIncreaseError(400, 'Das Verlangen ist zurückgenommen. Legen Sie bei Bedarf ein neues Schreiben an.')
+  if (x.status === 'withdrawn') throw new RentIncreaseError(400, 'Das Verlangen ist zurückgezogen. Legen Sie bei Bedarf ein neues Schreiben an.')
   const next: RentIncrease = x.status === 'sent'
     ? { ...x, status: 'draft', receivedOn: null, basis: { ...x.basis, sentPlan: null } }
     : { ...x, status: 'sent', agreedCents: null, decidedOn: null }
   // Danach ist es offen (Entwurf bzw. versandtes Verlangen nach § 558): Gibt es inzwischen ein anderes offenes Verlangen,
   // wären zwei offen.
   if (isOpen(next) && others.some((o) => o.id !== x.id && isOpen(o))) {
-    throw new RentIncreaseError(409, 'Für dieses Mietverhältnis gibt es inzwischen ein anderes offenes Verlangen (Entwurf oder versandt ohne Antwort). Löschen Sie den Entwurf oder tragen Sie die Antwort ein, bevor Sie diesen Schritt zurücknehmen.')
+    throw new RentIncreaseError(409, 'Für dieses Mietverhältnis gibt es inzwischen ein anderes offenes Verlangen (Entwurf oder versandt ohne Antwort). Löschen Sie den Entwurf oder tragen Sie die Antwort ein, bevor Sie diesen Schritt rückgängig machen.')
   }
   return { next, title: x.status === 'sent' ? UNDO_TITLES.sent : UNDO_TITLES.decision }
 }

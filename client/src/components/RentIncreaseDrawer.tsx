@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Property, RentIncreaseDecision, RentIncreasePlan, RentIncreasePlanView as PlanWithToken, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { localToday } from '../periodForm'
-import { DECISION_LABELS, EXTRA_PARAGRAPH_HINT, PAPER_BROWSER_NOTE, PARTIES_HINT, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, decisionQuestion, followPlanRange, justificationOptions, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
+import { DECISION_LABELS, EXTRA_PARAGRAPH_HINT, PAPER_BROWSER_NOTE, PARTIES_HINT, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, decisionQuestion, followPlanRange, justificationOptions, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, UNDO_INTRO, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
 import { SENDER_MISSING_DRAFT, SENDER_ON_PAPER_ONLY, rentIncreaseBasisProblem, rentSenderWarning } from '../../../shared/rentIncreaseLetter.ts'
 import { asLetterDesigns, browserLinesNote, canPagePaper, logoPrintNote, pageEdges, printDesign, type LogoSpace } from '../letterDesignView'
 import { withProperty } from '../property'
@@ -191,7 +191,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
   async function undo(x: RentIncreaseView) {
     const step = undoStep(x)
     if (!step || !(await confirm(step.question))) return
-    await act(withProperty(`/api/rent-increases/${x.id}/undo`, propertyId), { method: 'POST', body: JSON.stringify({ token: x.token }) }, x.status === 'sent' ? 'Versand zurückgenommen.' : 'Entscheidung zurückgenommen.', true)
+    await act(withProperty(`/api/rent-increases/${x.id}/undo`, propertyId), { method: 'POST', body: JSON.stringify({ token: x.token }) }, x.status === 'sent' ? 'Versand ungeschehen gemacht.' : 'Eingetragene Antwort gelöscht.', true)
   }
   // Vor dem Druck eines Entwurfs, der noch nicht zugehen darf, die Rückfrage mit dem frühesten Tag (Durchsicht S1).
   async function print(x: RentIncreaseView) {
@@ -606,16 +606,18 @@ function IncreaseItem({ x, busy, landlord, onPrint, onSend, onDecide, onDelete, 
             {decisions.filter((d) => d !== 'withdrawn').map((d) => (
               <button key={d} type="button" className="btn secondary" disabled={busy} onClick={() => onDecide(d, d === 'partial' ? agreedCents : null, decidedOn)}>{DECISION_LABELS[d]}</button>
             ))}
-            {decisions.includes('withdrawn') && <button type="button" className="btn ghost danger-ghost ml-auto" disabled={busy} onClick={() => onDecide('withdrawn', null, decidedOn)}>Zurücknehmen …</button>}
+            {decisions.includes('withdrawn') && <button type="button" className="btn ghost danger-ghost ml-auto" disabled={busy} onClick={() => onDecide('withdrawn', null, decidedOn)}>Verlangen zurückziehen …</button>}
           </div>
         </>
       )}
-      {/* Ein falscher Versand oder eine falsch eingetragene Antwort (#764): ein Schritt zurück, kein Bearbeiten. */}
+      {/* Ein falscher Versand oder eine falsch eingetragene Antwort (#764): eine Korrektur der Eingabe, kein Rechtsakt, deshalb
+          abgesetzt von „Verlangen zurückziehen …“ (kein Gefahrknopf) und mit eigener Frage davor. */}
       {undoStep(x) && (
-        <div className="flex gap-2 flex-wrap">
+        <div className="flex gap-x-3 gap-y-1 flex-wrap items-center">
+          <span className="muted">{UNDO_INTRO}</span>
           {x.status === 'sent'
-            ? <button type="button" className="btn ghost danger-ghost ml-auto" disabled={busy} onClick={onUndo}>Versand zurücknehmen …</button>
-            : <button type="button" className="btn ghost danger-ghost ml-auto" disabled={busy} onClick={onUndo}>Entscheidung zurücknehmen …</button>}
+            ? <button type="button" className="btn ghost" disabled={busy} onClick={onUndo}>Versand ungeschehen machen …</button>
+            : <button type="button" className="btn ghost" disabled={busy} onClick={onUndo}>Eingetragene Antwort löschen …</button>}
         </div>
       )}
     </article>

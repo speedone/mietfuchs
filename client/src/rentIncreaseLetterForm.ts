@@ -177,18 +177,18 @@ export const RENT_INCREASE_STATUS_LABELS: Record<RentIncreaseStatus, string> = {
   agreed: 'Zugestimmt',
   partial: 'Teilweise zugestimmt',
   refused: 'Abgelehnt',
-  withdrawn: 'Zurückgenommen',
+  withdrawn: 'Zurückgezogen',
 }
-// Beschriftung der Knöpfe; „Zurücknehmen …“ steht als Gefahrknopf im Seitenfenster selbst.
+// Beschriftung der Knöpfe; „Verlangen zurückziehen …“ (der Rechtsakt, nicht die Korrektur einer Eingabe) steht als Gefahrknopf im Seitenfenster selbst.
 export const DECISION_LABELS: Record<RentIncreaseDecision, string> = {
   agreed: 'Zugestimmt …',
   partial: 'Teilweise zugestimmt …',
   refused: 'Abgelehnt …',
-  withdrawn: 'Zurücknehmen …',
+  withdrawn: 'Verlangen zurückziehen …',
 }
 
 // Welche Antworten zu einem Stand passen (wie rentIncreaseSave.ts auf dem Server): Zustimmung und Ablehnung nur beim
-// Verlangen nach § 558 BGB, zurücknehmen nach dem Versand immer.
+// Verlangen nach § 558 BGB, zurückziehen nach dem Versand immer.
 export function rentIncreaseDecisions(x: Pick<RentIncrease, 'kind' | 'status'>): RentIncreaseDecision[] {
   if (x.status === 'draft' || x.status === 'withdrawn') return []
   if (x.kind === 'index') return ['withdrawn']
@@ -218,42 +218,48 @@ export function decisionQuestion(x: Pick<RentIncrease, 'kind' | 'toCents' | 'eff
     case 'refused':
       return { title: 'Ablehnung eintragen?', confirmLabel: 'Eintragen', message: 'Die Kaltmiete bleibt unverändert. Stimmt der Mieter später doch zu, etwa im Rechtsstreit, tragen Sie das hier nach.' }
     case 'withdrawn':
-      return { title: 'Zurücknehmen?', confirmLabel: 'Zurücknehmen', danger: true, message: x.kind === 'index' ? 'Die eingetragene Stufe nimmt Mietfuchs aus der Kaltmiete-Staffel, wenn sie seither unverändert ist.' : 'Eine schon eingetragene Stufe nimmt Mietfuchs aus der Kaltmiete-Staffel, wenn sie seither unverändert ist. Das Verlangen bleibt mit dem Stand „Zurückgenommen“ in der Liste.' }
+      return { title: 'Verlangen zurückziehen?', confirmLabel: 'Zurückziehen', danger: true, message: x.kind === 'index' ? 'Die eingetragene Stufe nimmt Mietfuchs aus der Kaltmiete-Staffel, wenn sie seither unverändert ist.' : 'Eine schon eingetragene Stufe nimmt Mietfuchs aus der Kaltmiete-Staffel, wenn sie seither unverändert ist. Das Verlangen bleibt mit dem Stand „Zurückgezogen“ in der Liste.' }
   }
 }
 
 // Einen Schritt zurück (#764, Server: rentIncreaseSave.ts `undoOf`): ein falsches Versanddatum oder eine falsch
 // eingetragene Antwort. Versendet geht zurück auf den Entwurf, jede Antwort zurück auf „versendet“; die Rückfrage nennt,
 // was der Schritt zurücknimmt (die Stufe der Staffel, nur wenn sie unverändert ist) und was bleibt (Zahlungen,
-// abgeschlossene Abrechnungen). Kein freies Bearbeiten eines versendeten Schreibens. Eine Rücknahme des Verlangens und ein
+// abgeschlossene Abrechnungen). Kein freies Bearbeiten eines versendeten Schreibens. Ein zurückgezogenes Verlangen und ein
 // Entwurf haben keinen Schritt davor.
-export function undoStep(x: Pick<RentIncrease, 'kind' | 'status' | 'toCents' | 'effectiveFrom' | 'receivedOn'>): { label: string; question: RentQuestion } | null {
-  const step = `die Stufe ab ${monthLabel(x.effectiveFrom)} aus der Kaltmiete-Staffel, wenn sie seither unverändert ist; sonst bleibt alles, wie es ist, und der Satz nennt den Grund`
-  const kept = 'Schon erfasste Zahlungen in der neuen Höhe und abgeschlossene Abrechnungen ändert Mietfuchs nicht.'
+export const UNDO_INTRO = 'Falsch eingetragen?'
+
+export function undoStep(x: Pick<RentIncrease, 'kind' | 'status' | 'fromCents' | 'toCents' | 'agreedCents' | 'effectiveFrom' | 'receivedOn'>): { label: string; question: RentQuestion } | null {
+  const month = monthLabel(x.effectiveFrom)
+  const step = `Mietfuchs nimmt die Stufe ab ${month} wieder aus der Kaltmiete-Staffel. Haben Sie die Stufe inzwischen geändert oder folgt ihr eine spätere, ändert Mietfuchs nichts und sagt Ihnen, warum.`
+  // Mieten in der neuen Höhe, die schon erfasst sind, stehen nach dem Zurücknehmen über dem Soll: Mietfuchs ändert sie nicht.
+  const newCents = x.status === 'partial' && x.agreedCents !== null ? x.agreedCents : x.toCents
+  const kept = `Haben Sie schon Mieten in der neuen Höhe erfasst, stehen sie im Mietkonto ab ${month} um ${fmtEuro(Math.max(0, newCents - x.fromCents))} je Monat über dem Soll (Überzahlung); erfasste Zahlungen und abgeschlossene Abrechnungen ändert Mietfuchs nicht.`
+  const answer = 'Die Antwort des Mieters wird gelöscht, das Verlangen gilt danach wieder als versendet, ohne Antwort.'
   switch (x.status) {
     case 'sent':
       return {
-        label: 'Versand zurücknehmen …',
+        label: 'Versand ungeschehen machen …',
         question: {
-          title: 'Versand zurücknehmen?', confirmLabel: 'Versand zurücknehmen', danger: true,
+          title: 'Versand ungeschehen machen?', confirmLabel: 'Ungeschehen machen', danger: true,
           message: x.kind === 'index'
-            ? `Das Schreiben ist danach wieder ein Entwurf${x.receivedOn ? `, der Zugang am ${fmtDate(x.receivedOn)} fällt weg` : ''}. Mietfuchs nimmt ${step}. ${kept} Sie können das Schreiben mit dem richtigen Zugang erneut als versendet speichern.`
+            ? `Das Schreiben ist danach wieder ein Entwurf${x.receivedOn ? `, der Zugang am ${fmtDate(x.receivedOn)} fällt weg` : ''}. ${step} ${kept} Sie können das Schreiben mit dem richtigen Zugang erneut als versendet speichern.`
             : `Das Schreiben ist danach wieder ein Entwurf${x.receivedOn ? `, der Zugang am ${fmtDate(x.receivedOn)} und die danach gerechneten Fristen fallen weg` : ''}. Die Kaltmiete-Staffel ändert sich nicht. Sie können das Schreiben mit dem richtigen Zugang erneut als versendet speichern.`,
         },
       }
     case 'agreed':
     case 'partial':
       return {
-        label: 'Entscheidung zurücknehmen …',
+        label: 'Eingetragene Antwort löschen …',
         question: {
-          title: 'Entscheidung zurücknehmen?', confirmLabel: 'Entscheidung zurücknehmen', danger: true,
-          message: `Das Verlangen gilt danach wieder als versendet, ohne Antwort des Mieters. Mietfuchs nimmt ${step}. ${kept}`,
+          title: 'Eingetragene Antwort löschen?', confirmLabel: 'Antwort löschen', danger: true,
+          message: `${answer} Eine frühere Ablehnung steht danach nicht mehr da; tragen Sie sie bei Bedarf neu ein. ${step} ${kept}`,
         },
       }
     case 'refused':
       return {
-        label: 'Entscheidung zurücknehmen …',
-        question: { title: 'Entscheidung zurücknehmen?', confirmLabel: 'Entscheidung zurücknehmen', danger: true, message: 'Das Verlangen gilt danach wieder als versendet, ohne Antwort des Mieters. Die Kaltmiete bleibt unverändert.' },
+        label: 'Eingetragene Antwort löschen …',
+        question: { title: 'Eingetragene Antwort löschen?', confirmLabel: 'Antwort löschen', danger: true, message: `${answer} Die Kaltmiete bleibt unverändert.` },
       }
     default:
       return null
