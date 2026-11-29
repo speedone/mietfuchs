@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto'
 import type { PrepaymentEntry, PrepaymentStepItem, PrepaymentStepPlan, PrepaymentStepSchedule, Tenancy } from '../../shared/types.ts'
 import { rateAtMonth } from '../../shared/monthRate.ts'
 import { addMonths, monthName } from '../../shared/monthlyInfo.ts'
-import { adjustFromFor, isMonthKey } from '../../shared/letter.ts'
+import { adjustFromFor, endsBefore, isMonthKey } from '../../shared/letter.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 import { compareText } from './apportion.ts'
 import { openFrozen } from './frozenStand.ts'
@@ -98,7 +98,8 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
     if (!t) return blocked('Dieses Mietverhältnis gibt es nicht mehr.')
     // M1: Eine Stufe im abgerechneten Zeitraum änderte rückwirkend, was die abgeschlossene Abrechnung angerechnet hat.
     if (from <= i.periodTo.slice(0, 7)) return { ...blocked(`${monthName(from)} liegt im abgerechneten Zeitraum. Wählen Sie unter „Ab Monat“ einen Monat danach.`), fixMonth: true }
-    if (t.end !== null && t.end < `${from}-01`) return blocked(`Das Mietverhältnis endet am ${de(t.end)}, vor ${monthName(from)}.`)
+    // #762: dieselbe Regel wie das Anschreiben, das dann nichts ankündigt (eingefrorene ältere können es noch)
+    if (t.end !== null && endsBefore(t.end, from)) return blocked(`Das Mietverhältnis endet am ${de(t.end)}, vor ${monthName(from)}.`)
     // Der Vorschlag einer Gesamtabrechnung gilt der ganzen Vorauszahlung. Führt das Mietverhältnis die Heizung in einer
     // eigenen Staffel, ließe sich der neue Betrag nur geraten auf beide verteilen.
     if (schedule === 'prepayments' && !i.separate && rateAtMonth(t.heatingPrepayments ?? [], from) > 0) {

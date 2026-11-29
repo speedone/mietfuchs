@@ -1,7 +1,7 @@
 // Die Ordnung der Seite Abrechnung: „Zu prüfen“, die Tabelle je Mieter und das Blättern in der Vorschau, ohne DOM.
 import { expect, test } from 'vitest'
 import type { NotSettled, Notice, Statement } from './types'
-import { alreadyAppliesNote, announcedAdjustment, checkList, checkZones, hintSummary, isQuietHint, neighbors, noticeHeadline, prepaymentBasisNote, resultText, tenantRows } from './settlementOverview'
+import { alreadyAppliesNote, announcedAdjustment, checkList, checkZones, endsBeforeNote, hintSummary, isQuietHint, neighbors, noticeHeadline, prepaymentBasisNote, resultText, tenantRows } from './settlementOverview'
 import { DEFAULT_LETTER_TEXTS, buildLetter, type LetterFacts } from '../../shared/letter.ts'
 import samplesRaw from './testing/noticeSamples.json?raw'
 
@@ -155,4 +155,16 @@ test('checkZones: oben Fehler, Warnungen und Abweichung, unten die Hinweise; der
   expect(checkZones(checkList([n('warning')]), false)).toEqual({ top: true, bottom: false, jump: 'top' })
   expect(checkZones(checkList([]), true)).toEqual({ top: true, bottom: false, jump: 'top' })
   expect(checkZones(checkList([]), false)).toEqual({ top: false, bottom: false, jump: null })
+})
+
+// #762: Gewählt ist eine Anpassung, das Mietverhältnis endet aber vor ihrem Monat: Die Zeile sagt, warum der Brief nichts
+// ankündigt.
+test('#762: die Zeile nennt das Ende vor dem Monat der Anpassung', () => {
+  const none = { adjustment: { mode: 'custom' as const, newCents: null, from: null } }
+  expect(plainText(endsBeforeNote(none, 6000, '2026-04-30', '2026-05'))).toBe('Brief kündigt keine Anpassung an: Mietverhältnis endet am 30.04.2026, vor Mai 2026')
+  expect(endsBeforeNote(none, 6000, '2026-05-01', '2026-05')).toBeNull()
+  expect(endsBeforeNote(none, 6000, null, '2026-05')).toBeNull()
+  // Ohne gewählten Betrag (kein Vorschlag nach dem Auszug) oder bei „keine Anpassung“ kein Satz.
+  expect(endsBeforeNote(none, null, '2026-04-30', '2026-05')).toBeNull()
+  expect(endsBeforeNote({ adjustment: { mode: 'none', newCents: null, from: null } }, 6000, '2026-04-30', '2026-05')).toBeNull()
 })

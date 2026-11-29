@@ -7,7 +7,11 @@ import { eq } from 'drizzle-orm'
 import type { HeatingPlant, LetterTemplates, Property, Settings, Settlement, StatementLetter, TenancyLetter, Tenancy, Unit } from '../../shared/types.ts'
 import { DEFAULT_LETTER_TEXTS } from '../../shared/letter.ts'
 import { closedHeatingSettlements, closedSettlements, tenancyLetterAdjustments, tenancyLetterTexts } from '../src/db/schema.ts'
-import { type Server, inDatabase, jsonOf, restore, startServer } from '../testing/api.ts'
+import type { SettlementOverview } from '../../shared/tenantOverview.ts'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { type Server, inDatabase, jsonOf, restore, startServer, startServerIn } from '../testing/api.ts'
 
 const plain = (s: string | undefined): string => (s ?? '').replace(/ /g, ' ')
 const send = (s: Server, url: string, method: string, body?: unknown) =>
@@ -470,6 +474,56 @@ test('#691: Guthaben nach dem Auszug: eigener Baustein, je Ebene speicherbar, ei
     const closed = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
     assert.equal(closed.ended, true)
     assert.match(plain(closed.texts.creditMovedOut), /^Frau Erika Mustermann/)
+  } finally {
+    s.stop()
+  }
+})
+
+// #762: Brief und Übersicht „Ergebnis je Mieter“ nennen als „bisher“ dieselbe Zahl, die Rate im Monat vor der neuen
+// Vorauszahlung; ein Mietverhältnis, das vorher endet, bekommt keine Anpassung angekündigt, auch keinen eigenen Betrag.
+// Der Nachmieter derselben Wohnung bekommt seine.
+test('#762: „bisher“ im Monat vor der neuen Vorauszahlung, keine Anpassung für ein Mietverhältnis, das vorher endet', async () => {
+  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: '2026-03-10' })
+  try {
+    const post = <T>(url: string, body: unknown) => s.api<T>(url, { method: 'POST', body: JSON.stringify(body) })
+    const eg = await post<Unit>('/api/units', { name: 'EG', areaM2: 60, participates: true })
+    const og = await post<Unit>('/api/units', { name: 'OG', areaM2: 60, participates: true })
+    const dg = await post<Unit>('/api/units', { name: 'DG', areaM2: 60, participates: true })
+    // EG: Vormieterin bis 30.06.2025 mit eigenem Betrag, Nachmieter ab 01.07.2025.
+    const before = await post<Tenancy>('/api/tenancies', { unitId: eg.id, tenantName: 'Vormieterin', persons: 1, start: '2024-01-01', end: '2025-06-30', prepayments: [{ from: '2024-01', monthlyCents: 4000 }] })
+    const next = await post<Tenancy>('/api/tenancies', { unitId: eg.id, tenantName: 'Nachmieter', persons: 1, start: '2025-07-01', end: null, prepayments: [{ from: '2025-07', monthlyCents: 4000 }] })
+    // OG: endet am 30.04.2026, vor Mai 2026 (Vorgabe des Monats bei einem Brief vom 10.03.2026).
+    const leaving = await post<Tenancy>('/api/tenancies', { unitId: og.id, tenantName: 'Auszug April', persons: 1, start: '2024-01-01', end: '2026-04-30', prepayments: [{ from: '2024-01', monthlyCents: 4000 }] })
+    // DG: im Zeitraum 40 €, seit Februar 2026 45 €.
+    const raised = await post<Tenancy>('/api/tenancies', { unitId: dg.id, tenantName: 'Erika Mustermann', persons: 1, start: '2024-01-01', end: null, prepayments: [{ from: '2024-01', monthlyCents: 4000 }, { from: '2026-02', monthlyCents: 4500 }] })
+    await post('/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 180000, key: 'area' })
+    assert.equal((await send(s, `/api/settlement/2025/letters/${before.id}`, 'PUT', { adjustment: { mode: 'custom', cents: 6000 } })).status, 200)
+    assert.equal((await send(s, `/api/settlement/2025/letters/${raised.id}`, 'PUT', { texts: { adjustSuggestion: 'Bisher {VorauszahlungBisher}, ab {AnpassungAb} {VorauszahlungNeu}.' } })).status, 200)
+
+    const check = async () => {
+      const live = await s.api<Settlement>('/api/settlement/2025')
+      const dgLetter = letterOf(live, raised.id)
+      assert.equal(plain(dgLetter.values.VorauszahlungBisher), '45,00 €')
+      assert.equal(plain(dgLetter.texts.adjustSuggestion), 'Bisher 45,00 €, ab Mai 2026 50,00 €.')
+      assert.equal(dgLetter.adjustment.beforeCents, 4500)
+      for (const id of [before.id, leaving.id]) {
+        const l = letterOf(live, id)
+        assert.deepEqual([l.adjustment.newCents, l.adjustment.from], [null, null], id)
+      }
+      assert.equal(letterOf(live, next.id).adjustment.newCents, 5000)
+      const rows = (await s.api<SettlementOverview>('/api/settlement-overview?scope=property&period=2025')).parts[0]?.rows ?? []
+      const row = (id: string) => { const r = rows.find((x) => x.tenancyId === id); return r?.settled ? r : assert.fail(`keine Zeile für ${id}`) }
+      assert.deepEqual([row(raised.id).adjustment, row(raised.id).beforeMonthlyCents], ['announced', 4500])
+      assert.deepEqual([row(before.id).adjustment, row(before.id).ended], ['none', true])
+      assert.equal(row(leaving.id).adjustment, 'none')
+      assert.equal(row(next.id).adjustment, 'announced')
+    }
+    await check()
+    // Abgeschlossen dasselbe, eingefroren; die Übernahme in die Staffel kennt die beiden nicht.
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', { sentAt: '2026-03-11' })).status, 201)
+    await check()
+    const plan = await s.api<{ items: { tenancyId: string }[] }>('/api/settlement/2025/prepayment-steps/plan', { method: 'POST', body: '{}' })
+    assert.deepEqual(plan.items.map((i) => i.tenancyId).sort(), [next.id, raised.id].sort())
   } finally {
     s.stop()
   }

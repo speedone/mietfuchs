@@ -181,3 +181,32 @@ test('#691: eigener Text zum Guthaben in der Vorlage: Satz am Baustein „Guthab
   fireEvent.change(screen.getByLabelText('Guthaben nach dem Auszug'), { target: { value: 'Auch nach dem Auszug {Betrag}.' } })
   expect(at()).not.toMatch(/Text für „Guthaben nach dem Auszug“ anpassen/)
 })
+
+// #762: Endet das Mietverhältnis vor dem Monat der Anpassung, kündigt der Brief nichts an, auch keinen eigenen Betrag. Das
+// Fenster sagt es an der Wahl, statt sie still zu übergehen; die Vorschau nennt als „bisher“ die Rate im Monat davor.
+test('#762: Mietverhältnis endet vor dem Monat der Anpassung: Hinweis an der Wahl, „bisher“ in der Vorschau zum Monat', () => {
+  const show = (end: string | null) => render(
+    <UIProvider>
+      <LetterDrawer
+        open level="tenancy" title="Anschreiben an Erika" intro="" base={DEFAULT_LETTER_TEXTS}
+        own={{ adjustCustom: 'Bisher {VorauszahlungBisher}, neu {VorauszahlungNeu}.' }} values={SAMPLE_LETTER_VALUES} shown={TENANCY_SHOWN}
+        adjust={{ mode: 'custom', cents: 6000, suggestedCents: 5000, own: true, from: null, defaultFrom: '2026-05', currentAt: () => null, periodTo: '2025-12-31', beforeAt: (m) => (m === '2026-05' ? { cents: 4500, heatingCents: 0, differs: true } : null), end }}
+        onClose={() => {}} onSave={async () => {}}
+      />
+    </UIProvider>,
+  )
+  show('2026-04-30')
+  expect(text()).toMatch(/Das Mietverhältnis endet am 30\.04\.2026, vor Mai 2026\. Das Anschreiben kündigt deshalb keine Anpassung an\./)
+  const box = [...document.querySelectorAll('.notice-item')].find((n) => /endet am 30\.04\.2026/.test(n.textContent ?? ''))
+  expect(box?.querySelector('.notice-level')?.textContent ?? '').toMatch(/Warnung/i)
+  expect(text()).toMatch(/wählen Sie unter „Ab Monat“ einen Monat, in dem/)
+  cleanup()
+  // K1: im Zeitraum beendet: kein Rat, einen früheren Monat zu wählen (der läge im Zeitraum, der Server lehnt ihn ab)
+  show('2025-06-30')
+  expect(text()).toMatch(/endete am 30\.06\.2025, im abgerechneten Zeitraum\. Das Anschreiben kündigt deshalb keine Anpassung an\./)
+  expect(text()).not.toMatch(/wählen Sie unter „Ab Monat“ einen Monat, in dem/)
+  cleanup()
+  show('2026-05-01')
+  expect(text()).not.toMatch(/endet am/)
+  expect(text().replace(/ /g, ' ')).toContain('Bisher 45,00 €, neu 60,00 €.')
+})

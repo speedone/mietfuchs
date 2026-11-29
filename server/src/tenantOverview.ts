@@ -56,7 +56,8 @@ export function settledRow(st: StatementFields, letter: LetterFields | undefined
   if (!announces(letter, st.balanceCents)) return { ...base, adjustment: 'none', ended, ...none }
   const cents = letter.adjustment.newCents ?? 0
   // Die bisherige Rate steht im Brief als Zahl, seit sie mit dem Abschluss einfriert; ein früherer Abschluss hat sie nicht
-  // (dann keine Änderung, statt sie aus dem Text des Briefs zu raten: Der Text nennt die Rate am Ende des Zeitraums).
+  // (dann keine Änderung, statt sie aus dem Text des Briefs zu raten: Ein Text von vor #762 nennt die Rate am Ende des
+  // Zeitraums, und der Brief muss sie gar nicht nennen).
   const before = typeof letter.adjustment.beforeCents === 'number' ? letter.adjustment.beforeCents : null
   const heating = letter.adjustment.heatingCents ?? null
   const heatingBefore = typeof letter.adjustment.heatingBeforeCents === 'number' ? letter.adjustment.heatingBeforeCents : null

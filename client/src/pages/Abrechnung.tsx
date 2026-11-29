@@ -30,7 +30,7 @@ import { legalBasisLines, noticesOf, noticeTarget, type NoticeTab } from '../not
 import { CalcNotice, CalcNoticeGroup, NoticeBox, NoticeGroup } from '../components/Notice'
 import { groupNotices, noticePeople } from '../noticeGroups'
 import PrintDrawer, { type PrintScope } from '../components/PrintDrawer'
-import { ADJUSTMENT_NOTE, alreadyAppliesNote, announcedAdjustment, checkList, checkZones, hintSummary, neighbors, prepaymentBasisNote, resultText, tenantRows } from '../settlementOverview'
+import { ADJUSTMENT_NOTE, alreadyAppliesNote, announcedAdjustment, checkList, endsBeforeNote, checkZones, hintSummary, neighbors, prepaymentBasisNote, resultText, tenantRows } from '../settlementOverview'
 import PageHeader from '../components/PageHeader'
 import EmptyState from '../components/EmptyState'
 import { emptySettlement, startStep } from '../emptyStock'
@@ -65,7 +65,7 @@ import { PAPER_PAGE_CSS, asLetterDesigns, canPagePaper, designKey, logoPrintNote
 import { designImage } from '../letterPaper'
 import type { LetterDesigns } from '../../../shared/types.ts'
 import { LegacyHead, legacyHeadLine, legacyReceiptsText, LegacyResult } from '../components/LegacyStatement'
-import { PAYMENT_QR_LINES, currentPrepaymentAt, currentSplitAt, exceedsOnePage } from '../../../shared/letter.ts'
+import { PAYMENT_QR_LINES, currentPrepaymentAt, currentSplitAt, exceedsOnePage, prepaymentBeforeAt } from '../../../shared/letter.ts'
 import PaymentQr from '../components/PaymentQr'
 import { paymentQrOf, paymentQrReason } from '../paymentQr'
 import { suggestionWithoutHeating } from '../heatingSettlementView'
@@ -785,8 +785,10 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   const announced = new Map(data && !data.closed ? views.map((v) => {
     const own = tenancyLetters[v.st.tenancyId]?.adjustment
     const chosen = v.letter?.adjustment.mode === 'custom' ? own?.cents ?? null : v.st.suggestedMonthlyCents > 0 ? v.st.suggestedMonthlyCents : null
-    const current = currentPrepaymentAt(data, v.st, v.tenancy, own?.from ?? adjustFromFor(localToday(), data.period.to))
-    return [v.st.tenancyId, announcedAdjustment(v.letter, v.st.balanceCents) ?? alreadyAppliesNote(v.letter, chosen, current)]
+    const from = own?.from ?? adjustFromFor(localToday(), data.period.to)
+    // #762, Durchsicht M1: Gilt der gewählte Betrag bis zum Ende des Zeitraums durchgehend, gilt er ebenso schon.
+    const current = currentPrepaymentAt(data, v.st, v.tenancy, from) ?? (chosen !== null && prepaymentBeforeAt(data, v.st, v.tenancy, from, { cents: chosen, heatingCents: null })?.differs === false ? chosen : null)
+    return [v.st.tenancyId, announcedAdjustment(v.letter, v.st.balanceCents) ?? endsBeforeNote(v.letter, chosen, v.tenancy?.end, from) ?? alreadyAppliesNote(v.letter, chosen, current)]
   }) : [])
   const anyAnnounced = [...announced.values()].some((t) => t !== null)
   const basisNote = data ? prepaymentBasisNote(data) : null
@@ -1663,7 +1665,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             own={own?.texts ?? {}}
             ended={!!letter.ended}
             values={{ ...letter.values, Datum: fmtDate(data.closed?.sentAt ?? localToday()) }}
-            adjust={{ mode: own?.adjustment?.mode ?? letter.adjustment.mode, cents: own?.adjustment?.cents ?? null, suggestedCents: st.suggestedMonthlyCents, own: !!own?.adjustment, defaultMode: templates.adjustDefault, from: own?.adjustment?.from ?? null, defaultFrom: adjustFromFor(localToday(), data.period.to), currentAt: (month) => currentPrepaymentAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month), split: { suggestedHeatingCents: st.suggestedHeatingMonthlyCents ?? null, heatingCents: own?.adjustment?.heatingCents ?? null, coversWater: st.secondPrepaymentCoversWater === true, at: (month) => currentSplitAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month) } }}
+            adjust={{ mode: own?.adjustment?.mode ?? letter.adjustment.mode, cents: own?.adjustment?.cents ?? null, suggestedCents: st.suggestedMonthlyCents, own: !!own?.adjustment, defaultMode: templates.adjustDefault, from: own?.adjustment?.from ?? null, defaultFrom: adjustFromFor(localToday(), data.period.to), currentAt: (month) => currentPrepaymentAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month), beforeAt: (month, target) => prepaymentBeforeAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month, target), end: tenancies.find((t) => t.id === st.tenancyId)?.end ?? null, periodTo: data.period.to, split: { suggestedHeatingCents: st.suggestedHeatingMonthlyCents ?? null, heatingCents: own?.adjustment?.heatingCents ?? null, coversWater: st.secondPrepaymentCoversWater === true, at: (month) => currentSplitAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month) } }}
             shown={letterParagraphs(letter, st.balanceCents, { date: localToday(), attachments: 0 }).map((p) => p.block)}
             salutations={{
               names: ownSalutation(st.tenancyId) ? [] : [st.tenantName],
