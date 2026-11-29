@@ -116,7 +116,7 @@ export default function BankAccountsCard({ accounts, onChanged }: { accounts: re
               aria-describedby={accountRemoveBlock(a) !== null ? `${blockId}-${a.id}` : undefined} onClick={() => void (async () => {
                 const ok = await confirm({
                   title: 'Konto entfernen?',
-                  message: `Das Konto „${a.label}“ wird von dieser Seite entfernt. Es hängen keine Auszüge mehr daran; lesen Sie später wieder einen Auszug dieses Kontos ein, legt Mietfuchs es neu an und fragt nach seiner Art.`,
+                  message: `Das Konto „${a.label}“ wird von dieser Seite entfernt. Es hängen keine Auszüge mehr daran; lesen Sie später wieder einen Auszug dieses Kontos ein, legt Mietfuchs es neu an und fragt nach seiner Art.${accounts.length > 1 ? ' Umbuchungen von diesem Konto auf Ihre anderen Konten erscheinen danach dort als Eingang unbekannter Herkunft.' : ''}`,
                   confirmLabel: 'Entfernen',
                   danger: true,
                 })

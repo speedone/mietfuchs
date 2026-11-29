@@ -7,7 +7,7 @@ import { CalendarYearSelect } from '../components/PeriodSelect'
 import { useOptionalProperty, useProperty, withProperty } from '../property'
 import { bookingDate, carriedText, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText } from '../ledgerView'
 import { holidaysCheckedOn } from '../../../shared/holidaysChecked.ts'
-import { DESIGNATED_MONTH_HINT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
+import { DESIGNATED_MONTH_HINT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
 import { keepDraft, useDraft } from '../useDraft'
 import DraftActions from '../components/DraftActions'
 import MonthField from '../components/MonthField'
@@ -52,12 +52,12 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   const [error, setError] = useState('')
   const formErrors = useFormError<PaymentField>()
   // „Zahlung bearbeiten“ (#764): Datum, Betrag und Notiz im Fenster; sein Stand beim Öffnen geht als `ifUnchanged` mit (staleRecord.ts).
-  const [edit, setEdit] = useState<{ payment: PaymentListItem; form: PaymentForm } | null>(null)
+  const [edit, setEdit] = useState<{ payment: PaymentListItem; form: PaymentForm; discardRowDraft?: () => void } | null>(null)
   const editErrors = useFormError<PaymentField>()
   const seenPayment = useSeenRecord(edit?.payment.id, payments, {
     load: () => api<PaymentListItem[]>(withProperty('/api/payments', propertyId)),
     adopt: (now) => {
-      setEdit({ payment: now, form: paymentToForm(now) })
+      setEdit((e) => ({ payment: now, form: paymentToForm(now), discardRowDraft: e?.discardRowDraft }))
       load().catch(() => { /* das Fenster zeigt den Stand schon */ })
     },
   })
@@ -127,8 +127,24 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     }
     editErrors.clear()
     if (Object.keys(built.body).length === 0) {
+      edit.discardRowDraft?.()
       setEdit(null)
       return
+    }
+    // Wie beim Anlegen und in der Zeile: Eine Miete in einem Jahr ohne Mietverhältnis und eine Umstellung der Art fragen vorher.
+    const now = { kind: built.body.kind ?? edit.payment.kind, date: built.body.date ?? edit.payment.date }
+    const tenancy = tenancies.find((t) => t.id === edit.payment.tenancyId)
+    if ((built.body.date !== undefined || built.body.kind !== undefined) && tenancy && rentOutsideYear(now, tenancy)) {
+      const ok = await confirm({
+        title: 'Miete ohne Mietverhältnis im Jahr?',
+        message: rentWithoutRowQuestion(Number(now.date.slice(0, 4)), tenancy.tenantName),
+        confirmLabel: 'Trotzdem als Miete speichern',
+      })
+      if (!ok) return
+    }
+    if (built.body.kind !== undefined) {
+      const ok = await confirm({ ...kindChangeQuestion({ date: now.date, amountCents: built.body.amountCents ?? edit.payment.amountCents }, built.body.kind, fmtDate(now.date)), confirmLabel: 'Art umstellen' })
+      if (!ok) return
     }
     try {
       await api(withProperty(`/api/payments/${edit.payment.id}`, propertyId), { method: 'PUT', body: JSON.stringify({ ...built.body, ...ifUnchanged(seenPayment.current) }) })
@@ -137,9 +153,11 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       if (isStale(e)) load().catch(() => { /* die Meldung im Fenster steht schon */ })
       return
     }
+    // Der offene Entwurf der Zeile ging ins Fenster und ist mit dem Speichern erledigt.
+    edit.discardRowDraft?.()
     setEdit(null)
     await load()
-    toast('Zahlung gespeichert.')
+    toast(editSavedText(built.body, year))
   }
 
   async function deletePayment(p: PaymentListItem) {
@@ -393,7 +411,21 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
             <Field label="Notiz">
               <input value={edit.form.note} onChange={(e) => setEdit({ ...edit, form: { ...edit.form, note: e.target.value } })} />
             </Field>
+            <label className="field">
+              Art
+              <select value={edit.form.kind} onChange={(e) => {
+                const kind = PAYMENT_KIND_OPTIONS.find((o) => o.value === e.target.value)?.value
+                if (kind) setEdit({ ...edit, form: { ...edit.form, kind } })
+              }}>
+                {PAYMENT_KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </label>
+            {edit.form.kind === 'rent' && (
+              <MonthField label="Für Monat (laut Verwendungszweck)" value={edit.form.designatedMonth} placeholder="kein Monat" hint={DESIGNATED_MONTH_HINT}
+                start={edit.form.date} onChange={(designatedMonth) => setEdit({ ...edit, form: { ...edit.form, designatedMonth } })} {...editErrors.field('designatedMonth')} />
+            )}
           </div>
+          {paymentFormHints(edit.form).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
           {paymentEditNotes(edit.payment).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
         </Drawer>
       )}
@@ -676,7 +708,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
             </thead>
             <tbody>
               {yearPayments.map((p) => (
-                <PaymentRow key={p.id} payment={p} tenancyName={tenancyName(p.tenancyId)} onSaved={load} onDelete={deletePayment} onEdit={(x) => { editErrors.clear(); setEdit({ payment: x, form: paymentToForm(x) }) }}
+                <PaymentRow key={p.id} payment={p} tenancyName={tenancyName(p.tenancyId)} onSaved={load} onDelete={deletePayment} onEdit={(x, rowDraft, discardRowDraft) => { editErrors.clear(); setEdit({ payment: x, form: { ...paymentToForm(x), kind: rowDraft.kind, designatedMonth: rowDraft.month }, discardRowDraft }) }}
                   outside={ledger?.rows.some((r) => r.designatedOutside?.includes(p.id)) ?? false} />
               ))}
             </tbody>
@@ -699,7 +731,7 @@ function PaymentRow({ payment: p, tenancyName, outside, onSaved, onDelete, onEdi
   outside: boolean
   onSaved: () => Promise<unknown>
   onDelete: (p: PaymentListItem) => void
-  onEdit: (p: PaymentListItem) => void
+  onEdit: (p: PaymentListItem, rowDraft: PaymentDraft, discardRowDraft: () => void) => void
 }) {
   const confirm = useConfirm()
   const toast = useToast()
@@ -767,7 +799,7 @@ function PaymentRow({ payment: p, tenancyName, outside, onSaved, onDelete, onEdi
       </td>
       <td className="actions no-print">
         {/* Eine Zahlung aus der Kaution ändert die Kautionsbuchung (Betrag und Datum), nicht diese Zeile. */}
-        {!p.fromDeposit && <button className="icon-btn" title="Bearbeiten" aria-label={`${what} bearbeiten`} onClick={() => onEdit(p)}>✎</button>}
+        {!p.fromDeposit && <button className="icon-btn" title="Bearbeiten" aria-label={`${what} bearbeiten`} onClick={() => onEdit(p, value, draft.discard)}>✎</button>}
         <button className="icon-btn danger" title="Löschen" aria-label="Zahlung löschen" onClick={() => onDelete(p)}>🗑</button>
       </td>
     </tr>

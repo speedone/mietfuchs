@@ -537,3 +537,17 @@ test('Konten: ohne Import fragt „Konto entfernen …“ und löscht das Konto'
   fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }))
   await waitFor(() => expect(sent.some((s) => s.method === 'DELETE' && s.url === '/api/bank/accounts/a1')).toBe(true))
 })
+
+test('Konten: gibt es weitere Konten, nennt „Konto entfernen …“ die Folge für Umbuchungen (#764)', async () => {
+  accounts = [account({ imports: [], coverage: null }), account({ id: 'a2', iban: 'DE02120300000000202051', label: 'Zweitkonto', imports: [], coverage: null })]
+  renderPage()
+  fireEvent.click((await screen.findAllByRole('button', { name: /^Konto entfernen/ }))[0] as HTMLElement)
+  expect((await screen.findByRole('alertdialog')).textContent).toMatch(/Umbuchungen von diesem Konto auf Ihre anderen Konten erscheinen danach dort als Eingang unbekannter Herkunft/)
+})
+
+test('Konten: das einzige Konto nennt keine Folge für Umbuchungen', async () => {
+  accounts = [account({ imports: [], coverage: null })]
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: /^Konto entfernen/ }))
+  expect((await screen.findByRole('alertdialog')).textContent).not.toMatch(/Umbuchungen/)
+})

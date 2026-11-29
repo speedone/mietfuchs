@@ -695,7 +695,15 @@ async function candidates(db: Executor, options: JournalQuery, before: number | 
     // Ein älterer Satz, dessen neuer Wortlaut den Suchtext enthält, gilt als Treffer (Nachdurchsicht S-C, #490)
     const renamed = Object.entries(RENAMED_SENTENCES).filter(([, now]) => now.toLowerCase().includes(options.q?.toLowerCase() ?? '')).map(([old]) => old)
     const oldSentence = renamed.length > 0 ? sql` OR g.description IN (${sql.join(renamed.map((t) => sql`${t}`), sql`, `)})` : sql``
-    where.push(sql`(g.description LIKE ${like} ESCAPE '\\'${oldSentence} OR EXISTS (SELECT 1 FROM change_log l JOIN change_groups m ON m.id = l.group_id WHERE ${sameEntry} AND (l.before LIKE ${like} ESCAPE '\\' OR l.after LIKE ${like} ESCAPE '\\')))`)
+    // Der Titel nennt den Mieter bzw. den Zähler (`TITLE_LABEL`); die Zeile selbst trägt nur den Verweis. Gefunden wird auch
+    // darüber, über die Zeilen des Bestands und, für Gelöschte, über ihr letztes Bild im Verlauf (#764).
+    const ids = (table: string, nameColumn: string) => sql`(SELECT id FROM ${sql.identifier(table)} WHERE ${sql.identifier(nameColumn)} LIKE ${like} ESCAPE '\\'
+      UNION SELECT json_extract(c.before, '$.id') FROM change_log c WHERE c.table_name = ${table} AND json_extract(c.before, '$.' || ${nameColumn}) LIKE ${like} ESCAPE '\\'
+      UNION SELECT json_extract(c.after, '$.id') FROM change_log c WHERE c.table_name = ${table} AND json_extract(c.after, '$.' || ${nameColumn}) LIKE ${like} ESCAPE '\\')`
+    const viaName = sql` OR EXISTS (SELECT 1 FROM change_log l JOIN change_groups m ON m.id = l.group_id WHERE ${sameEntry} AND (
+      (l.table_name IN ('payments', 'deposit_entries', 'rent_increases') AND (json_extract(l.after, '$.tenancy_id') IN ${ids('tenancies', 'tenant_name')} OR json_extract(l.before, '$.tenancy_id') IN ${ids('tenancies', 'tenant_name')}))
+      OR (l.table_name = 'readings' AND (json_extract(l.after, '$.meter_id') IN ${ids('meters', 'name')} OR json_extract(l.before, '$.meter_id') IN ${ids('meters', 'name')}))))`
+    where.push(sql`(g.description LIKE ${like} ESCAPE '\\'${oldSentence} OR EXISTS (SELECT 1 FROM change_log l JOIN change_groups m ON m.id = l.group_id WHERE ${sameEntry} AND (l.before LIKE ${like} ESCAPE '\\' OR l.after LIKE ${like} ESCAPE '\\'))${viaName})`)
   }
   const rows = await db.all<[number, string, string, string, string, string | null, number, string | null, number | null, string | null]>(
     sql`SELECT g.id, g.at, g.method, g.route, g.description, g.subject_table, g.schema_steps, g.request_id, g.reverted_by, g.barrier

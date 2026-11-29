@@ -111,7 +111,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    zu einem gewählten Monat in einem Schritt, auch rückwirkend: je Monat eine Zahlung über den offenen Rest, für diesen
    Monat und am Fälligkeitstag, nach einer Vorschau. Ein Klick auf einen offenen Monat belegt die einzelne Zahlung
    ebenso vor.
-   Eine erfasste Zahlung berichtigen Sie mit ✎: Datum, Betrag und Notiz lassen sich ändern, das Mietverhältnis nicht
+   Eine erfasste Zahlung berichtigen Sie mit ✎: Datum, Betrag, Notiz, Art und Monat laut Verwendungszweck lassen sich ändern, das Mietverhältnis nicht
    (falsch zugeordnet heißt löschen und neu anlegen). Ist die Zahlung einem Kontoumsatz zugeordnet, gelten Datum und
    Betrag der Bank; sie ändern sich erst, wenn Sie auf der Seite Kontoauszug die Zuordnung mit „Lösen …“ aufheben. Eine
    Zahlung aus der Verrechnung der Kaution ändern Sie dort, wo sie entstand.

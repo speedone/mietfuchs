@@ -102,7 +102,7 @@ test('Zahlung bearbeiten: einem Kontoumsatz zugeordnet sind Datum und Betrag ges
   const dialog = await edit(/bearbeiten/)
   expect((within(dialog).getByLabelText(/^Betrag/) as HTMLInputElement).disabled).toBe(true)
   expect((within(dialog).getByLabelText(/^Datum/) as HTMLInputElement).disabled).toBe(true)
-  expect(within(dialog).getByText(/lösen Sie zuerst die Zuordnung mit „Lösen …“ auf der Seite Kontoauszug/)).toBeTruthy()
+  expect(within(dialog).getByText(/lösen Sie auf der Seite Kontoauszug die Zuordnung mit „Lösen …“/)).toBeTruthy()
   fireEvent.change(within(dialog).getByLabelText(/^Notiz/), { target: { value: 'Dauerauftrag' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(sent).toHaveLength(1))
@@ -132,4 +132,48 @@ test('Zahlung bearbeiten: lehnt der Server als veraltet ab, steht „Inzwischen 
   fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
   expect((await within(dialog).findAllByText(/Inzwischen geändert: Betrag \(jetzt 910,00 €\)/)).length).toBeGreaterThan(0)
   expect((within(dialog).getByLabelText(/^Betrag/) as HTMLInputElement).value).toBe('900,00')
+})
+
+test('Zahlung bearbeiten: Art und Monat stehen im Fenster; eine Umstellung der Art fragt wie in der Zeile', async () => {
+  payments = [{ id: 'p3', tenancyId: 't1', date: `${YEAR}-03-20`, amountCents: 93000, kind: 'rent', designatedMonth: `${YEAR}-03` }]
+  shell()
+  const dialog = await edit(/bearbeiten/)
+  expect((within(dialog).getByLabelText(/^Art$/) as HTMLSelectElement).value).toBe('rent')
+  expect(within(dialog).getAllByLabelText(/^Für Monat/).length).toBeGreaterThan(0)
+  fireEvent.change(within(dialog).getByLabelText(/^Art$/), { target: { value: 'settlement' } })
+  expect(within(dialog).queryByLabelText(/^Für Monat/)).toBeNull()
+  expect(within(dialog).getByText(/ein ausgezahltes Guthaben mit Minus/)).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  fireEvent.click(await within(await screen.findByRole('alertdialog')).findByRole('button', { name: 'Art umstellen' }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]?.body).toMatchObject({ kind: 'settlement', designatedMonth: null })
+})
+
+test('Zahlung bearbeiten: ein offener Entwurf der Zeile geht ins Fenster, danach steht in der Zeile kein „Speichern/Verwerfen“', async () => {
+  payments = [{ id: 'p3', tenancyId: 't1', date: `${YEAR}-03-20`, amountCents: 93000, kind: 'rent' }]
+  shell()
+  const art = await screen.findByLabelText(new RegExp(`Art der Zahlung vom 20\\.03\\.${YEAR}`))
+  fireEvent.change(art, { target: { value: 'settlement' } })
+  expect(screen.getByRole('button', { name: /^Verwerfen/ })).toBeTruthy()
+  const dialog = await edit(/bearbeiten/)
+  expect((within(dialog).getByLabelText(/^Art$/) as HTMLSelectElement).value).toBe('settlement')
+  fireEvent.change(within(dialog).getByLabelText(/^Notiz/), { target: { value: 'neu' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  fireEvent.click(await within(await screen.findByRole('alertdialog')).findByRole('button', { name: 'Art umstellen' }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Verwerfen/ })).toBeNull())
+})
+
+test('Zahlung bearbeiten: eine Miete, die in ein Jahr ohne Mietverhältnis rutscht, fragt wie das Anlegen; die Meldung nennt das Jahr', async () => {
+  payments = [{ id: 'p3', tenancyId: 't1', date: `${YEAR}-03-20`, amountCents: 93000, kind: 'rent' }]
+  shell()
+  const dialog = await edit(/bearbeiten/)
+  fireEvent.change(within(dialog).getByLabelText(/^Datum/), { target: { value: `${YEAR - 1}-12-31` } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  const question = await screen.findByRole('alertdialog')
+  expect(question.textContent).toMatch(new RegExp(`Mietverhältnis von Müller besteht in ${YEAR - 1} nicht`))
+  expect(sent).toHaveLength(0)
+  fireEvent.click(within(question).getByRole('button', { name: 'Trotzdem als Miete speichern' }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  await screen.findByText(new RegExp(`Sie steht jetzt im Jahr ${YEAR - 1} und erscheint unter ${YEAR} nicht mehr`))
 })
