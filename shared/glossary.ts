@@ -597,7 +597,7 @@ export const GLOSSARY = {
     title: 'Vorschlag und Ampel beim Kontoauszug',
     short: `Zu jedem offenen Umsatz schlägt Mietfuchs Mietverhältnis und Art vor und sagt mit einer Ampel, wie sicher der Vorschlag ist. Gebucht wird nichts ohne Ihr „Buchen“.`,
     points: [
-      `Grün: Zahlung oder Kautionsbuchung schon erfasst, oder der Betrag ist genau das Soll des Monats.`,
+      `Grün: Zahlung oder Kautionsbuchung schon erfasst, oder Betrag genau das Soll; bei IBAN mehrerer Mietverhältnisse strenger.`,
       `Gelb: bitte prüfen, etwa bei abweichendem Betrag, möglicher Kaution oder Rücklastschrift.`,
       `Ohne Vorschlag: Die Zeile nennt den Grund.`,
     ],
@@ -606,8 +606,8 @@ export const GLOSSARY = {
       { heading: `Weitere Gründe für Gelb`, text: `Gelb ist auch, wenn am selben Tag schon eine Zahlung über denselben Betrag erfasst ist.` },
       { heading: `Nachzahlung und Guthaben aus der Abrechnung`, text: `Gelb schlägt Mietfuchs auch eine Nachzahlung oder ein Guthaben aus einer abgeschlossenen Abrechnung vor, wenn der Betrag genau dem noch offenen Rest entspricht, bei einer Nachzahlung nur, wenn das Mietkonto sonst ausgeglichen ist; kommen Monatsmiete und Nachzahlung in einer Überweisung, schlägt es die Aufteilung vor. Weil dafür das Mietkonto sonst ausgeglichen sein muss, erscheint dieser Vorschlag oft erst, wenn Sie die grünen Mieteingänge gebucht haben.` },
       { heading: `Monat laut Verwendungszweck`, text: `Gelb ist auch ein Mieteingang, dessen Verwendungszweck eindeutig einen Monat nennt und dessen Betrag das Soll dieses Monats ist, wenn daneben noch etwas anderes offen ist: Der Monat steht dann als Vorschlag im Feld „Für Monat (laut Verwendungszweck)“, und Sie bestätigen ihn mit „Buchen“ oder leeren das Feld. Mit Monat tilgt die Zahlung diesen Monat statt der ältesten offenen Forderung; das ändert auch, wie viel des Eingangs in der Steuerübersicht als Miete und wie viel als Umlagen zählt, und am Jahreswechsel, in welchem Jahr er zählt. Ist sonst nichts offen, ändert der Monat nichts, und die Zeile bleibt grün.` },
-      { heading: `Wann der Vorschlag fehlt`, text: `Ohne Vorschlag steht ein Umsatz, der keine IBAN nennt, dessen IBAN keinem Mietverhältnis gehört oder bei mehreren Mietverhältnissen steht und dessen Betrag nicht zu genau einem passt; die Zeile nennt den Grund.` },
-      { heading: `Dieselbe IBAN bei mehreren Mietverhältnissen`, text: `Steht dieselbe IBAN bei mehreren laufenden Mietverhältnissen (etwa zwei Verträge desselben Mieters) und der Betrag passt zur Miete von genau einem, ist dieses gelb vorgeschlagen, nie grün.` },
+      { heading: `Wann der Vorschlag fehlt`, text: `Ohne Vorschlag steht ein Umsatz, der keine IBAN nennt, dessen IBAN keinem Mietverhältnis gehört oder dessen IBAN bei mehreren Mietverhältnissen steht, wenn weder der Betrag noch eine frühere Zuordnung entscheidet; die Zeile nennt den Grund.` },
+      { heading: `Dieselbe IBAN bei mehreren Mietverhältnissen`, text: `Steht dieselbe IBAN bei mehreren Mietverhältnissen, etwa Wohnung und Stellplatz desselben Mieters, entscheidet der Betrag. Grün ist ein Eingang nur, wenn er genau die Monatsmiete von einem ist und zu keinem anderen mit dieser IBAN gehören kann, auch nicht als Miete eines anderen Monats, Kaution, Nachzahlung oder Rückstand und auch nicht zu einem, das erst beginnt oder eben endete; sonst ist er gelb. Gelb schlägt Mietfuchs auch die Aufteilung vor, wenn der Betrag genau die Summe ihrer Mieten ist, und das Mietverhältnis, dem Sie Eingänge über genau diesen Betrag bisher immer als Miete zugeordnet haben.` },
     ],
     example: `Frau Becker zahlt 930 €, das Soll des Monats ist 930 €: grün mit dem Grund „IBAN bekannt, Betrag wie Monatsmiete“. Im nächsten Monat zahlt sie 900 €: gelb mit dem Grund, dass der Betrag vom Soll (930,00 €) abweicht.`,
     exampleMore: [
