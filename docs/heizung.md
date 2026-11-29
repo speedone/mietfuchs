@@ -53,7 +53,13 @@ Zählern und Positionen in repository.ts (heating.ts importiert von dort, nie um
   Durchsicht A4: vorher prüfte die Sperre nur `separateSettlement` und ließ sich so umgehen), nennt der Satz die
   Mietverhältnisse und den frühesten offenen Monat. Der Knopf „Vorauszahlung wieder zusammenführen“ steht dann auch ohne
   `separateSettlement` (`openHeatingSplit` in der Liste der Route, `separateActions`), und `planOff` schlägt diesen Monat
-  vor; so führt der Weg immer bis zum Entfernen. Zusammengeführt wird beim Entfernen nicht. Eine gewollte Heizvorauszahlung ohne Anlage gibt es nicht: Bei „Mieter heizt selbst“ ist sie
+  vor; so führt der Weg immer bis zum Entfernen. Zusammengeführt wird beim Entfernen nicht. **Monate einer getrennt
+  abgerechneten Heizperiode zählen nie** (`separateOwner`, Nachprüfung M1): Ihre Heizstufen gehören zu Weg d, das
+  Zusammenführen fasst sie nicht an (vorher setzte es nach dem Ausschalten die Vorauszahlung der offenen
+  Heizkostenabrechnung still auf 0), und das Entfernen sperrt dort `separate`. Ist noch aufgeteilt, bleibt der Vorschlag
+  des Zusammenführens der laufende Zeitraum (das Vorjahr bleibt, wie gezahlt); liegt eine Heizstufe in einem früheren
+  offenen Monat, nennt das Fenster ihn als zweite Möglichkeit (`openFrom`, `mergeEarlierNote`), und die Karte sagt nach
+  dem Zusammenführen den Stand statt der Frage nach dem Mietvertrag (`splitHint`). Eine gewollte Heizvorauszahlung ohne Anlage gibt es nicht: Bei „Mieter heizt selbst“ ist sie
   beim Aufteilen mit 0 vorbelegt (`settlesHeating`), solche Mietverhältnisse nennt der Satz nicht.
 - **Zähler der Anlage** (`heating_plant_id` mit Rolle, ohne Wohnung) sind **keine Hauptzähler**
   (`houseMeters`). Warmwasserzähler zählen beim Kaltwasser mit, aber nur ein Kaltwasserzähler sagt,
@@ -883,8 +889,9 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   sie wirklich; Durchsicht A1: eine berichtigte Rechnung über ein abgeschlossenes Jahr ergab sonst einen negativen
   Vermieteranteil). Negativ bleibt der Vermieteranteil nur mit einer Gutschrift. Vorher zeigte die Kachel die Rechnungen
   und der Vermieteranteil den Unterschied (mit Vorratsabnahme negativ). Unter der Kachel steht dann „Rechnungen …, dazu …
-  aus dem Vorrat bzw. Rechnungen anderer Zeiträume“ bzw. „…, davon … für andere Zeiträume“ mit dem Begriff „Vorrat“ oder
-  „Abgrenzung“ (`carryNote`, CarryNote.tsx); die Kontrolle nennt denselben Vermieteranteil und die Gegenbuchungen als
+  aus dem Vorrat“, „…, davon … in den Vorrat“, „…, davon … für andere Zeiträume“ oder beides mit „und“, je nach Quelle,
+  das Wort mit dem Begriff des Lexikons verlinkt (`carryNote`/`carryParts`, CarryNote.tsx; dieselben Stücke im
+  Kostenvergleich und in der Kontrolle); die Kontrolle nennt denselben Vermieteranteil und die Gegenbuchungen als
   eigene Zeile, „Frühere Abschlüsse“ dieselben Gesamtkosten. Die Kostenarten des Kostenvergleichs und die Steuer zählen
   weiter die Rechnungen, der Verlauf heißt mit Vorratsbrennstoff „Rechnungen im Verlauf“. Keine Zahl der Abrechnung
   ändert sich. Tests: vorrat-folgejahr.test.ts (Zunahme und Abnahme, Steuer), Kacheln in fuel-stock-invariant.test.ts

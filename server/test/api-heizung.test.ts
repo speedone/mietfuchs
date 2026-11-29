@@ -273,10 +273,11 @@ test('#760: Zusammenführen ab einem späteren Monat umgeht die Sperre nicht; de
     assert.equal((await send(`/api/heating-plants/${plant.id}/separate`, 'PUT', { separate: true, month: '2024-01', answers: { steps: { [a.id]: { '2024-01': 8000 } }, token: ein.token } })).status, 200)
     // Zusammenführen mit dem vorgeschlagenen Monat (ohne Angabe: der laufende Zeitraum, Januar 2026)
     const aus = await jsonOf<SeparatePreview>(await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', { separate: false }))
-    assert.equal(aus.month, '2026-01')
+    // Nachprüfung K-a: Der Vorschlag bleibt der laufende Zeitraum; der früheste offene Monat steht als zweite Möglichkeit da.
+    assert.deepEqual([aus.month, aus.openFrom], ['2026-01', '2024-01'])
     assert.equal((await send(`/api/heating-plants/${plant.id}/separate`, 'PUT', { separate: false, month: aus.month, answers: { merge: true, token: aus.token } })).status, 200)
     const liste = async () => (await s.api<HeatingPlant[]>('/api/heating-plants')).find((p) => p.id === plant.id) ?? assert.fail('keine Anlage')
-    assert.deepEqual([(await liste()).separateSettlement, (await liste()).openHeatingSplit], [false, true])
+    assert.deepEqual([(await liste()).separateSettlement, (await liste()).openHeatingSplit?.from], [false, '2024-01'])
     // Vorher: 200, und an der offenen Abrechnung 2025 blieb die Heizvorauszahlung. Jetzt gesperrt, mit Weg und Monat.
     const auskunft = await s.api<{ blocked: string | null }>(`/api/heating-plants/${plant.id}/removal`)
     assert.match(auskunft.blocked ?? '', /„Anna Albers“ \(EG\) zahlt sie ab Januar 2024\..*„Vorauszahlung wieder zusammenführen“ und führen Sie ab Januar 2024 zusammen/)
@@ -290,6 +291,48 @@ test('#760: Zusammenführen ab einem späteren Monat umgeht die Sperre nicht; de
     assert.equal((await send(`/api/heating-plants/${plant.id}`, 'DELETE')).status, 200)
     const t = (await s.api<Tenancy[]>('/api/tenancies')).find((x) => x.id === a.id) ?? assert.fail('kein Mietverhältnis')
     assert.equal((await s.api<Settlement>('/api/settlement/2025')).statements[0]?.heatingPrepaymentCents ?? 0, 0, JSON.stringify(t.heatingPrepayments))
+  } finally {
+    s.stop()
+  }
+})
+
+// #760 (Nachprüfung M1): Weg d, Heizperiode Mai bis April, getrennt ab 05/2024 mit Heizstufe 80 €, ausgeschaltet ab der
+// Heizperiode 2025/26; 2024/25 bleibt getrennt abzurechnen. Die Heizstufen dieser Heizperiode gehören zu Weg d: Sie sind
+// keine „offene Heizvorauszahlung“, die Karte bietet „Vorauszahlung wieder zusammenführen“ nicht an, `planOff` lehnt wie
+// früher ab, und Vorauszahlung und Ergebnis der Heizkostenabrechnung 2024/25 bleiben. Vorher setzte das Zusammenführen
+// sie still auf 0, und die Betriebskostenabrechnung rechnete die 960 € an.
+test('#760: Heizstufen einer getrennt abgerechneten Heizperiode bleiben beim Zusammenführen unberührt (Weg d)', async () => {
+  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: '2026-11-21' })
+  try {
+    const send = (url: string, method: string, body?: unknown) =>
+      fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+    for (const [name, areaM2, tenantName] of [['EG', 80, 'Sabine Lorenz'], ['OG', 70, 'Tobias Brandt']] as const) {
+      const u = await s.api<{ id: string }>('/api/units', jsonPost({ name, areaM2, participates: true }))
+      await s.api('/api/tenancies', jsonPost({ unitId: u.id, tenantName, persons: 2, start: '2020-01-01', prepayments: [{ from: '2020-01', monthlyCents: 20000 }] }))
+    }
+    const { plant } = await jsonOf<{ plant: HeatingPlant }>(await send('/api/heating-plants', 'POST', { energy: 'gas', method: 'service' }))
+    const rules = { startMonth: 5, changes: [] }
+    const pp = await jsonOf<{ token: string }>(await send(`/api/heating-plants/${plant.id}/period/preview`, 'POST', { rules }))
+    assert.equal((await send(`/api/heating-plants/${plant.id}/period`, 'PUT', { rules, answers: { understood: true, token: pp.token } })).status, 200)
+    const on = { separate: true, month: '2024-05' }
+    const pv = await jsonOf<SeparatePreview>(await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', on))
+    const steps = Object.fromEntries(pv.steps.map((st) => [st.tenancyId, Object.fromEntries(st.rows.map((r) => [r.from, 8000]))]))
+    assert.equal((await send(`/api/heating-plants/${plant.id}/separate`, 'PUT', { ...on, answers: { understood: true, steps, token: pv.token } })).status, 200)
+    await s.api('/api/costItems', jsonPost({ period: '2024-05', category: 'Heizung und Warmwasser', key: 'area', heatingPlantId: plant.id, taxYear: 2025, description: 'Gas', amountCents: 200000 }))
+    const heizkosten = async () => (await s.api<Settlement>(`/api/heating-settlement/${plant.id}/2024-05`)).statements.map((st) => [st.tenantName, st.prepaymentCents, st.balanceCents])
+    const vorher = await heizkosten()
+    assert.deepEqual(vorher.map((x) => x[1]), [96000, 96000])
+    const off = await jsonOf<SeparatePreview>(await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', { separate: false, until: '2025-05' }))
+    assert.deepEqual(off.keep.map((k) => k.period), ['2024-05'])
+    assert.equal((await send(`/api/heating-plants/${plant.id}/separate`, 'PUT', { separate: false, until: '2025-05', answers: { merge: true, understood: true, token: off.token } })).status, 200)
+    const liste = (await s.api<HeatingPlant[]>('/api/heating-plants')).find((p) => p.id === plant.id) ?? assert.fail('keine Anlage')
+    assert.deepEqual([liste.separateSettlement, liste.openHeatingSplit], [false, undefined], 'kein Knopf „Vorauszahlung wieder zusammenführen“')
+    const merge = await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', { separate: false })
+    assert.equal(merge.status, 400)
+    assert.match(await errorFrom(merge), /schon ausgeschaltet/)
+    assert.deepEqual(await heizkosten(), vorher)
+    // Entfernen sperrt die vorhandene Sperre `separate`, nicht `split`.
+    assert.match((await s.api<{ blocked: string | null }>(`/api/heating-plants/${plant.id}/removal`)).blocked ?? '', /getrennt abgerechnet/)
   } finally {
     s.stop()
   }

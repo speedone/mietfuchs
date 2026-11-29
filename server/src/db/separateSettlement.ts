@@ -116,9 +116,15 @@ function openSplitOf(c: Ctx, unitNames: ReadonlyMap<string, string>): OpenHeatin
     if (!first) continue
     const open = earliest !== null && earliest > first.from ? earliest : first.from
     if (t.end !== null && monthOf(t.end) < open) continue
-    // Der erste offene Monat, in dem die Staffel über 0 liegt.
-    const candidates = [open, ...heat.map((e) => e.from).filter((m) => m > open)].filter((m) => t.end === null || m <= monthOf(t.end))
-    const from = candidates.find((m) => rate(heat, m) > 0)
+    // Der erste offene Monat, in dem die Staffel über 0 liegt und der zu keiner getrennt abgerechneten Heizperiode gehört
+    // (Nachprüfung M1): Heizstufen einer Heizperiode nach Weg d gehören zu deren Heizkostenabrechnung; „Vorauszahlung
+    // wieder zusammenführen“ fasst sie nie an, und das Entfernen sperrt dort schon `separate`. Gezählt wird Monat für
+    // Monat bis drei Jahre nach heute bzw. bis zum Ende des Mietverhältnisses.
+    const last = [shiftMonth(monthOf(c.today), 36), ...(t.end !== null ? [monthOf(t.end)] : [])].sort()[0] ?? open
+    let from: string | undefined
+    for (let m = open; m <= last; m = shiftMonth(m, 1)) {
+      if (rate(heat, m) > 0 && separateOwner(c.plant, c.objectRules, m) === null) { from = m; break }
+    }
     if (from !== undefined) hits.push({ t, from })
   }
   const from = hits.map((h) => h.from).sort()[0]
@@ -311,14 +317,20 @@ function planOff(c: Ctx, rawUntil: unknown, rawMonth: unknown): Plan {
   if (!span) {
     // #760 (Durchsicht A4): Auch ohne „aufgeteilt“ an der Anlage, solange in offenen Zeiträumen eine Heizstufe über 0 gilt
     // (nach einem Zusammenführen ab einem späteren Monat); dann schlägt der Weg den frühesten offenen Monat vor.
-    const rest = c.plant.separateSettlement === true ? null : openSplitOf(c, new Map())
+    const rest = openSplitOf(c, new Map())
     if (c.plant.separateSettlement !== true && rest === null) throw new PeriodError('Die getrennte Heizkostenabrechnung ist schon ausgeschaltet.')
     // H = P: Angerechnet wird wie bisher in P; es endet nur der getrennte Ausweis.
     const earliest = earliestMonth(c)
     const current = monthOf(periodContaining(c.objectRules, c.today).from)
-    const from = readMonth(rawMonth, 'Zusammenführen ab') ?? rest?.from ?? (earliest !== null && earliest > current ? earliest : current)
+    const proposed = earliest !== null && earliest > current ? earliest : current
+    const from = readMonth(rawMonth, 'Zusammenführen ab') ?? (c.plant.separateSettlement === true ? null : rest?.from) ?? proposed
     if (earliest !== null && from < earliest) blocked.push(`Bis ${monthSpanText([shiftMonth(earliest, -1)])} sind die Vorauszahlungen abgeschlossen angerechnet; führen Sie die Staffeln ab ${monthSpanText([earliest])} zusammen.`)
-    return out('samePeriod', from, null, null, [], [], mergesFrom(from), null)
+    const plan = out('samePeriod', from, null, null, [], [], mergesFrom(from), null)
+    // Nachprüfung K-a: Der Vorschlag bleibt der laufende Zeitraum (wer „ab jetzt“ zusammenführt, lässt das Vorjahr, wie es
+    // gezahlt wurde). Gilt aber früher in einem offenen Zeitraum eine Heizstufe, nennt die Vorschau diesen Monat als
+    // zweite Möglichkeit: Erst ab ihm zusammengeführt lässt sich die Anlage entfernen.
+    if (rest !== null && rest.from < from) plan.preview.openFrom = rest.from
+    return plan
   }
 
   const horizon = `${Number(c.today.slice(0, 4)) + 3}-12-31`

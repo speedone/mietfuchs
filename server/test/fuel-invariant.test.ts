@@ -64,6 +64,8 @@ import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import { computeSettlement } from '../src/calc.ts'
 import { settlementTotals } from '../../shared/settlementTotals.ts'
+// #760: wie viele offene Abrechnungen die Kachelprüfung ohne Ausnahme durchlaufen (Nachprüfung K-e)
+const KPI_STATS = { open: 0, checked: 0 }
 import { createHeatingPlant, replaceHeatingPlant, updateHeatingPlant } from '../src/db/heating.ts'
 import { setUpSelf } from '../src/db/heatingSelf.ts'
 import { removeEstimate, saveEstimate } from '../src/db/heatingEstimates.ts'
@@ -1196,8 +1198,13 @@ for (const variant of VARIANTS) {
             const kpi = settlementTotals(r)
             const where = `${fall}; (#760) Kacheln ${key}`
             assert.equal(r.statements.reduce((a, st) => a + st.totalShareCents, 0) + kpi.landlordCents, kpi.totalCents, where)
-            // Negativ nur mit einer Gutschrift (Position unter 0): dann ist es die Gutschrift des Vermieters.
-            const credit = stock.costItems.some((c) => c.amountCents < 0)
+            // Negativ nur mit einer Gutschrift (Nachprüfung K-e, je Abrechnung): eine Position unter 0 in diesem Zeitraum,
+            // oder die negativen Teile des Vermieters stammen nur aus Leerstand, Eigennutzung oder fehlender Verteilbasis.
+            const negative = r.landlord.rows.flatMap((x) => (x.landlordParts ?? []).filter((p) => p.cents < 0))
+            const credit = stock.costItems.some((c) => c.period === key && c.amountCents < 0) ||
+              (negative.length > 0 && negative.every((p) => p.reason === 'vacancy' || p.reason === 'selfUse' || p.reason === 'noBasis'))
+            KPI_STATS.open++
+            if (!credit) KPI_STATS.checked++
             if (!credit) assert.ok(kpi.tenantsCents <= kpi.totalCents, `${where}: Mieter ${kpi.tenantsCents} über Gesamtkosten ${kpi.totalCents}`)
             if (!credit) assert.ok(kpi.landlordCents >= 0, `${where}: Vermieteranteil ${kpi.landlordCents} (${JSON.stringify(r.landlord.rows.flatMap((x) => (x.landlordParts ?? []).filter((p) => p.cents < 0).map((p) => [x.costItemId.slice(0, 12), p.reason, p.cents])))})`)
           }
@@ -1439,4 +1446,9 @@ test('Invariante, umbauter Raum (#322): Abdeckung', () => {
 test('Invariante, Kesseltausch: Abdeckung', () => {
   if (SWAPS.runs < 10) return
   assert.ok(SWAPS.done * 3 >= SWAPS.runs * 2, `nur ${SWAPS.done} von ${SWAPS.runs} Läufen getauscht`)
+})
+
+test('Kacheln (#760): Abdeckung der Prüfung ohne Gutschrift', () => {
+  console.log(`#760 Kacheln: ${KPI_STATS.checked} von ${KPI_STATS.open} offenen Abrechnungen ohne Ausnahme geprüft`)
+  assert.ok(KPI_STATS.open === 0 || KPI_STATS.checked > KPI_STATS.open / 2, `nur ${KPI_STATS.checked} von ${KPI_STATS.open}`)
 })

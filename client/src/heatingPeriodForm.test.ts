@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   heatingPeriodAnswersOf, heatingPeriodForm, heatingPeriodSummary, heatingRulesBody, initialHeatingPeriodAnswers, initialSeparateAnswers,
-  heatingWays, separateActions, separateAnswersOf, separateOffBody, separatePanelIntro, separateSavedText, splitHint, suggestedWay,
+  heatingWays, mergeEarlierNote, separateActions, separateAnswersOf, separateOffBody, separatePanelIntro, separateSavedText, splitHint, suggestedWay,
   coversWaterNote, SECOND_PREPAYMENT_HELP, SECOND_PREPAYMENT_OPTIONS, SECOND_PREPAYMENT_OWN_PERIOD_NOTE, secondPrepaymentBody, secondPrepaymentState, secondPrepaymentValue,
 } from './heatingPeriodForm'
 import { CALENDAR_RULES, periodKey as k } from '../../shared/period.ts'
@@ -219,4 +219,16 @@ test('#712: an den Eingabefeldern der zweiten Vorauszahlung steht, dass sie auch
   expect(coversWaterNote({ ...base, secondPrepaymentCoversWater: true, separateSpans: [{ from: '2025-05', until: null }] })).toBeNull()
   expect(coversWaterNote(null)).toBeNull()
   expect(SECOND_PREPAYMENT_HELP).toMatch(/tragen Sie ihn unter Stammdaten am Mietverhältnis ab demselben Monat in die Heizvorauszahlung um; die Summe beider bleibt, was der Mieter zahlt\./)
+})
+
+// #760 (Nachprüfung K-a, K-b): Gilt nach einem Zusammenführen ab einem späteren Monat in offenen Abrechnungen noch eine
+// Heizstufe, bleibt der Knopf, die Karte nennt den Stand statt der Frage nach dem Mietvertrag, und das Fenster nennt den
+// frühesten offenen Monat als zweite Möglichkeit.
+test('Heizstufe in offenen Abrechnungen: Knopf, Stand statt Frage, früherer Monat im Fenster (#760)', () => {
+  const open = plant({ periodStartMonth: null, separateSettlement: false, openHeatingSplit: { from: '2024-01', tenancies: [{ tenantName: 'Emil Ernst', unitName: 'EG' }] } })
+  expect(separateActions(open).map((a) => a.label)).toContain('Vorauszahlung wieder zusammenführen')
+  expect(separateActions(plant({ periodStartMonth: null, separateSettlement: false })).map((a) => a.label)).not.toContain('Vorauszahlung wieder zusammenführen')
+  expect(splitHint(open)).toBe('In noch nicht abgeschlossenen Abrechnungen gilt ab Januar 2024 eine eigene Heizvorauszahlung für Emil Ernst (EG). Mit „Vorauszahlung wieder zusammenführen“ ab Januar 2024 gibt es wieder eine gemeinsame Vorauszahlung.')
+  expect(mergeEarlierNote({ openFrom: '2024-01' })).toBe('Soll die Heizanlage danach entfernt werden, führen Sie ab Januar 2024 zusammen: Schon ab diesem Monat gilt in noch nicht abgeschlossenen Abrechnungen eine eigene Heizvorauszahlung, und erst wenn sie von dort an zusammengeführt ist, lässt sich die Anlage entfernen.')
+  expect(mergeEarlierNote({})).toBeNull()
 })

@@ -1,7 +1,7 @@
 // Die Ordnung der Seite Abrechnung: „Zu prüfen“, die Tabelle je Mieter und das Blättern in der Vorschau, ohne DOM.
 import { expect, test } from 'vitest'
 import type { NotSettled, Notice, Statement } from './types'
-import { alreadyAppliesNote, announcedAdjustment, checkList, checkZones, endsBeforeNote, hintSummary, isQuietHint, neighbors, noticeHeadline, prepaymentBasisNote, resultText, tenantResult, tenantRows, carryNote } from './settlementOverview'
+import { alreadyAppliesNote, announcedAdjustment, checkList, checkZones, endsBeforeNote, hintSummary, isQuietHint, neighbors, noticeHeadline, prepaymentBasisNote, resultText, tenantResult, tenantRows, carryNote, notePlain, type NotePart } from './settlementOverview'
 import { DEFAULT_LETTER_TEXTS, buildLetter, type LetterFacts } from '../../shared/letter.ts'
 import samplesRaw from './testing/noticeSamples.json?raw'
 
@@ -180,14 +180,16 @@ test('Ergebnis in der Tabelle je Mieter: unvollständig mit dem Betrag, der nich
 })
 
 // #760 Punkt 2: Mit Übertrag aus Vorrat oder Abgrenzung nennt die Kachel „Gesamtkosten“ die Kosten des Zeitraums; darunter
-// steht in Worten, woraus sie aus den Rechnungen entstehen (Durchsicht K2), mit dem passenden Begriff.
-test('Kacheln mit Übertrag: Rechnungen und Übertrag in Worten, mit Begriff; ohne Übertrag kein Satz (#760)', () => {
-  const plain = (n: { text: string; term: string } | null) => (n ? { ...n, text: n.text.replace(/[\u00a0\u202f]/g, ' ') } : n)
-  expect(plain(carryNote({ totalCents: 372000, tenantsCents: 347040, landlordCents: 24960, invoicesCents: 342000, carryCents: 30000, fromStock: true })))
-    .toEqual({ text: 'Rechnungen 3.420,00 €, dazu 300,00 € aus dem Vorrat bzw. Rechnungen anderer Zeiträume', term: 'fuelStock' })
-  expect(plain(carryNote({ totalCents: 69965, tenantsCents: 58887, landlordCents: 11078, invoicesCents: 120000, carryCents: -50035, fromStock: false })))
-    .toEqual({ text: 'Rechnungen 1.200,00 €, davon 500,35 € für andere Zeiträume', term: 'accrualPrinciple' })
-  expect(carryNote({ totalCents: 1000, tenantsCents: 1000, landlordCents: 0, invoicesCents: 1000, carryCents: 0, fromStock: false })).toBeNull()
+// steht nach der Quelle, woraus sie aus den Rechnungen entstehen (Nachprüfung K-c), mit dem Begriff als eigenem Stück.
+test('Kacheln mit Übertrag: Rechnungen und Übertrag nach der Quelle, Begriff verlinkt; ohne Übertrag kein Satz (#760)', () => {
+  const plain = (n: NotePart[] | null) => (n ? notePlain(n).replace(/[\u00a0\u202f]/g, ' ') : n)
+  const k = { totalCents: 0, tenantsCents: 0, landlordCents: 0, invoicesCents: 342000 }
+  expect(plain(carryNote({ ...k, carryCents: 30000, stockCarryCents: 30000, otherCarryCents: 0 }))).toBe('Rechnungen 3.420,00 €, dazu 300,00 € aus dem Vorrat')
+  expect(plain(carryNote({ ...k, carryCents: -60000, stockCarryCents: -60000, otherCarryCents: 0 }))).toBe('Rechnungen 3.420,00 €, davon 600,00 € in den Vorrat')
+  expect(plain(carryNote({ ...k, invoicesCents: 120000, carryCents: -50035, stockCarryCents: 0, otherCarryCents: -50035 }))).toBe('Rechnungen 1.200,00 €, davon 500,35 € für andere Zeiträume')
+  expect(plain(carryNote({ ...k, carryCents: 40000, stockCarryCents: 30000, otherCarryCents: 10000 }))).toBe('Rechnungen 3.420,00 €, dazu 300,00 € aus dem Vorrat und dazu 100,00 € aus Rechnungen anderer Zeiträume')
+  expect(carryNote({ ...k, carryCents: 30000, stockCarryCents: 30000, otherCarryCents: 0 })?.filter((p) => typeof p !== 'string')).toEqual([{ term: 'fuelStock', text: 'Vorrat' }])
+  expect(carryNote({ ...k, carryCents: 0, stockCarryCents: 0, otherCarryCents: 0 })).toBeNull()
 })
 
 // #760 (Durchsicht A3): Ist der Brief vorläufig, kündigt er keine Anpassung an; die Tabelle je Mieter sagt es auch nicht.

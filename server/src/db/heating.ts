@@ -543,7 +543,10 @@ export async function listHeatingPlants(db: Database, propertyId: string, today?
   const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === propertyId)
   if (today === undefined) return plants
   const out: HeatingPlant[] = []
-  for (const p of plants) out.push((await openHeatingSplit(db, p.id, today)) ? { ...p, openHeatingSplit: true } : p)
+  for (const p of plants) {
+    const split = await openHeatingSplit(db, p.id, today)
+    out.push(split ? { ...p, openHeatingSplit: split } : p)
+  }
   return out
 }
 

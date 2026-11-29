@@ -5,8 +5,8 @@ import { api, fmtEuro } from '../api'
 import { usePeriod } from '../period'
 import { periodCosts } from '../costPeriods'
 import { settlementTotals } from '../../../shared/settlementTotals.ts'
-import CarryNote from '../components/CarryNote'
-import { tenantResult } from '../settlementOverview'
+import CarryNote, { NoteText } from '../components/CarryNote'
+import { carryParts, tenantResult } from '../settlementOverview'
 import { undistributedOf } from '../undistributed'
 import { isStockEnergy } from '../../../shared/fuelStock.ts'
 import { billingEnergy } from '../../../shared/heatDelivery.ts'
@@ -147,7 +147,7 @@ export default function Uebersicht({ onNavigate }: Props) {
       {kpi && kpi.carryCents !== 0 && (
         <p className="muted">
           Die Kostenarten zählen die Rechnungen ({fmtEuro(kpi.invoicesCents)}); die Gesamtkosten {label} rechnen wie die
-          Abrechnung mit dem Übertrag aus Vorrat und Abgrenzung.
+          Abrechnung: <NoteText parts={carryParts(kpi)} />.
         </p>
       )}
       {settlement && separateCents > 0 && (

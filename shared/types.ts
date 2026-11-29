@@ -1080,6 +1080,9 @@ export type SeparatePreview = {
   effects: PeriodEffect[]
   keep: { period: PeriodKey; label: string; deadline: string }[]
   merge: { tenancyId: string; tenantName: string; rows: { from: string; prepaymentCents: number }[] }[]
+  // #760 (Nachprüfung K-a): Beim Zusammenführen bei gleichem Zeitraum der früheste offene Monat mit Heizstufe, wenn er vor
+  // dem gewählten liegt; erst ab ihm zusammengeführt lässt sich die Anlage entfernen.
+  openFrom?: string
   blocked: string[]
   // Die Marke dieser Vorschau (wie beim Wechsel des Zeitraums): Stimmt sie beim Speichern nicht
   // mehr, gibt es 409 mit der neuen Vorschau.
@@ -2555,8 +2558,8 @@ export type HeatingPlant = {
   id: string
   // #760 (Durchsicht A4): Nur in der Liste der Route: In einem noch nicht abgeschlossenen Zeitraum gilt an einem
   // Mietverhältnis der versorgten Wohnungen eine Heizstufe über 0. Dann bietet die Karte „Vorauszahlung wieder
-  // zusammenführen“ an, auch wenn die Anlage nicht mehr „aufgeteilt“ sagt.
-  openHeatingSplit?: true
+  // zusammenführen“ an, auch wenn die Anlage nicht mehr „aufgeteilt“ sagt; `from` ist der früheste solche Monat.
+  openHeatingSplit?: { from: string; tenancies: { tenantName: string; unitName: string }[] }
   propertyId: string
   name: string
   energy: HeatingEnergy

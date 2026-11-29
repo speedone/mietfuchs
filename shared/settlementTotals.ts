@@ -38,19 +38,21 @@ export type SettlementTotals = {
   invoicesCents: number
   // Kosten des Zeitraums minus Rechnungen: Übertrag aus Vorrat und Abgrenzung (positiv, wenn mehr verbraucht als bezahlt)
   carryCents: number
-  // Kommt ein Teil des Übertrags aus dem Brennstoffvorrat (Zeilen `stock:…`)? Dann erklärt der Begriff „Vorrat“ die
-  // Zeile unter der Kachel, sonst „Abgrenzung“.
-  fromStock: boolean
+  // Der Teil des Übertrags aus dem Brennstoffvorrat (Zeilen `stock:…`) und der aus Rechnungen anderer Zeiträume
+  // (Abgrenzung, Ausgleich gegen ein abgeschlossenes Jahr); zusammen `carryCents`. Die Zeile unter der Kachel nennt sie
+  // getrennt (Nachprüfung K-c).
+  stockCarryCents: number
+  otherCarryCents: number
 }
 
 export function settlementTotals(s: Pick<Settlement, 'totalCostsCents' | 'landlord'>): SettlementTotals {
   let counter = 0
-  let fromStock = false
+  let stockCounter = 0
   for (const r of s.landlord.rows) {
     for (const p of r.landlordParts ?? []) {
       if (!isCarry(p)) continue
       counter += p.cents
-      if (r.costItemId.startsWith('stock:') && p.cents !== 0) fromStock = true
+      if (r.costItemId.startsWith('stock:')) stockCounter += p.cents
     }
   }
   return {
@@ -59,6 +61,7 @@ export function settlementTotals(s: Pick<Settlement, 'totalCostsCents' | 'landlo
     landlordCents: s.landlord.totalCents - counter,
     invoicesCents: s.totalCostsCents,
     carryCents: -counter,
-    fromStock,
+    stockCarryCents: -stockCounter,
+    otherCarryCents: -(counter - stockCounter),
   }
 }

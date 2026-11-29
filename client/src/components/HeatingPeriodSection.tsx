@@ -12,7 +12,7 @@ import { hasOwnRhythm } from '../../../shared/heatingPeriod.ts'
 import { secondPrepaymentLabel } from '../../../shared/heatingModel.ts'
 import {
   PERIOD_CHOICE_OPTIONS, SEPARATE_OPTIONS, heatingPeriodAnswersOf, heatingPeriodForm, heatingPeriodSummary, heatingRulesBody, initialHeatingPeriodAnswers,
-  heatingWays, initialSeparateAnswers, isCalendarObject, separateActions, separateAnswersOf, separateOffBody, separatePanelIntro, separateSavedText, splitHint, suggestedWay, type HeatingPeriodAnswerForm, type HeatingPeriodForm, type PeriodChoice, type SeparateAnswerForm,
+  heatingWays, initialSeparateAnswers, isCalendarObject, mergeEarlierNote, separateActions, separateAnswersOf, separateOffBody, separatePanelIntro, separateSavedText, splitHint, suggestedWay, type HeatingPeriodAnswerForm, type HeatingPeriodForm, type PeriodChoice, type SeparateAnswerForm,
   type SeparateChoice, type SeparateMode,
 } from '../heatingPeriodForm'
 import { ErrorSummary, useFormError } from './ErrorSummary'
@@ -467,6 +467,7 @@ export default function HeatingPeriodSection({ plant, objectRules, hasCalendarDa
               {separatePreview.way === 'samePeriod' && separatePreview.merge.flatMap((m) => m.rows.map((r) => (
                 <p key={`${m.tenancyId}|${r.from}`}>{`${m.tenantName} ab ${r.from.slice(5, 7)}/${r.from.slice(0, 4)}: wieder eine Vorauszahlung von ${fmtEuro(r.prepaymentCents)}`}</p>
               )))}
+              {!separatePreview.separate && mergeEarlierNote(separatePreview) && <p className="muted">{mergeEarlierNote(separatePreview)}</p>}
               {separatePreview.way === 'samePeriod' && !separatePreview.separate && separatePreview.merge.length === 0 && separatePreview.blocked.length === 0 && (
                 <p className="muted">Kein Mietverhältnis führt ab diesem Monat eine Heizvorauszahlung; es ändert sich kein Betrag.</p>
               )}

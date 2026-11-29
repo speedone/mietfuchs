@@ -142,13 +142,20 @@ export function neighbors(ids: readonly string[], id: string): { prev: string | 
 }
 
 // #760 Punkt 2: Unter der Kachel „Gesamtkosten“, wenn Vorrat oder Abgrenzung die Kosten des Zeitraums von den Rechnungen
-// unterscheiden (shared/settlementTotals.ts): woraus die Zahl entsteht, in Worten, die ein Laie einordnen kann (Durchsicht
-// K2), mit dem Begriff, der es erklärt (`term`). Ohne Übertrag nichts.
-export function carryNote(k: SettlementTotals): { text: string; term: 'fuelStock' | 'accrualPrinciple' } | null {
-  if (k.carryCents === 0) return null
-  const term = k.fromStock ? 'fuelStock' : 'accrualPrinciple'
-  const text = k.carryCents > 0
-    ? `Rechnungen ${fmtEuro(k.invoicesCents)}, dazu ${fmtEuro(k.carryCents)} aus ${k.fromStock ? 'dem Vorrat bzw. ' : ''}Rechnungen anderer Zeiträume`
-    : `Rechnungen ${fmtEuro(k.invoicesCents)}, davon ${fmtEuro(-k.carryCents)} für ${k.fromStock ? 'den Vorrat bzw. ' : ''}andere Zeiträume`
-  return { text, term }
+// unterscheiden (shared/settlementTotals.ts): woraus die Zahl entsteht, nach der Quelle (Nachprüfung K-c), in Worten, die
+// ein Laie einordnen kann; das Wort, das ein Begriff des Lexikons erklärt, ist ein eigenes Stück (`term`). Dieselben
+// Stücke nennen der Kostenvergleich und die Kontrolle der Seite Abrechnung (K-d).
+export type NotePart = string | { term: 'fuelStock' | 'accrualPrinciple'; text: string }
+export function carryParts(k: Pick<SettlementTotals, 'stockCarryCents' | 'otherCarryCents'>): NotePart[] {
+  const parts: NotePart[][] = []
+  if (k.stockCarryCents > 0) parts.push([`dazu ${fmtEuro(k.stockCarryCents)} aus dem `, { term: 'fuelStock', text: 'Vorrat' }])
+  if (k.stockCarryCents < 0) parts.push([`davon ${fmtEuro(-k.stockCarryCents)} in den `, { term: 'fuelStock', text: 'Vorrat' }])
+  if (k.otherCarryCents > 0) parts.push([`dazu ${fmtEuro(k.otherCarryCents)} aus `, { term: 'accrualPrinciple', text: 'Rechnungen anderer Zeiträume' }])
+  if (k.otherCarryCents < 0) parts.push([`davon ${fmtEuro(-k.otherCarryCents)} für `, { term: 'accrualPrinciple', text: 'andere Zeiträume' }])
+  return parts.flatMap((p, i) => (i === 0 ? p : [' und ', ...p]))
 }
+export function carryNote(k: SettlementTotals): NotePart[] | null {
+  if (k.carryCents === 0) return null
+  return [`Rechnungen ${fmtEuro(k.invoicesCents)}, `, ...carryParts(k)]
+}
+export const notePlain = (parts: readonly NotePart[]): string => parts.map((p) => (typeof p === 'string' ? p : p.text)).join('')

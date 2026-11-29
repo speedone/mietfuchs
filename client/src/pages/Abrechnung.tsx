@@ -30,9 +30,9 @@ import { legalBasisLines, noticesOf, noticeTarget, type NoticeTab } from '../not
 import { CalcNotice, CalcNoticeGroup, NoticeBox, NoticeGroup } from '../components/Notice'
 import { groupNotices, noticePeople } from '../noticeGroups'
 import PrintDrawer, { type PrintScope } from '../components/PrintDrawer'
-import { ADJUSTMENT_NOTE, alreadyAppliesNote, announcedAdjustment, checkList, endsBeforeNote, checkZones, hintSummary, neighbors, prepaymentBasisNote, tenantResult, tenantRows } from '../settlementOverview'
+import { ADJUSTMENT_NOTE, alreadyAppliesNote, announcedAdjustment, checkList, endsBeforeNote, checkZones, hintSummary, neighbors, prepaymentBasisNote, tenantResult, tenantRows, carryParts } from '../settlementOverview'
 import { settlementTotals } from '../../../shared/settlementTotals.ts'
-import CarryNote from '../components/CarryNote'
+import CarryNote, { NoteText } from '../components/CarryNote'
 import { undistributedOf } from '../undistributed'
 import PageHeader from '../components/PageHeader'
 import EmptyState from '../components/EmptyState'
@@ -1568,7 +1568,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                             <td className="num">{fmtEuro(data.landlord.totalCents)}</td>
                           </tr>
                           <tr>
-                            <td colSpan={3} className="muted">davon Übertrag aus Vorrat und Abgrenzung (Gegenbuchung, keine Kosten dieses Zeitraums)</td>
+                            <td colSpan={3} className="muted">davon Gegenbuchung, keine Kosten dieses Zeitraums. Die Gesamtkosten rechnen sie wie die Abrechnung: Rechnungen {fmtEuro(kpi.invoicesCents)}, <NoteText parts={carryParts(kpi)} /></td>
                             <td className="num muted">{fmtEuro(data.landlord.totalCents - kpi.landlordCents)}</td>
                           </tr>
                           <tr>
