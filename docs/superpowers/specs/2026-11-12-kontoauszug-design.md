@@ -236,6 +236,25 @@ unverändert gelten, samt Reservierung erfasster Zahlungen und offener Abrechnun
   wird über `planBankLinks` wie jede Aufteilung (je Teil eigenes Mietverhältnis, schon seit Teil 2). Für den Monatseffekt
   (#693) zählt ein offener Umsatz bei jedem Mietverhältnis, das sein Vorschlag nennt, auch je Teil, und ohne Vorschlag bei
   mehrdeutiger IBAN bei jedem, bei dem sie steht; er ist kein reiner Mieteingang, der Monat eines späteren also wirksam.
+- **Stufe 3, gemerkt aus dem Gebuchten** (`rememberedSuggestion`, nur wenn Stufe 1 und 2 nicht entscheiden; nur bei
+  mindestens zwei laufenden): Frühere Umsätze mit derselben IBAN und genau demselben Betrag, bis zum selben Tag und ohne
+  den Umsatz selbst, die gebucht oder beiseitegelegt sind (`MatchContext.bookedHistory`, gebildet in `readBankState` aus
+  den Verknüpfungen Umsatz zu Zahlung bzw. Kautionsbuchung; **kein Speicherfeld, keine Migration**). Gingen alle,
+  mindestens einer, ganz als Zahlung der Art Miete an dasselbe der heute laufenden Mietverhältnisse, ist es dieses, Art
+  Miete, **immer gelb**: „Die IBAN steht bei mehreren Mietverhältnissen; einen Eingang über diesen Betrag haben Sie
+  zuletzt am TT.MM.JJJJ so zugeordnet. Bitte prüfen Sie.“ Entschieden: **nur genau derselbe Betrag** (ein ähnlicher kann
+  eine andere Forderung sein) und **nur Miete** als Vorbild; eine Nachzahlung, ein Guthaben oder eine Kaution ist ein
+  Einmalbetrag und kein Muster, und eine solche Buchung desselben Betrags spricht gegen die Wiederholung (kein
+  Vorschlag), ebenso ein beiseitegelegter, ein nur zum Teil oder auf mehrere Mietverhältnisse gebuchter früherer
+  Eingang, verschiedene Mietverhältnisse und ein früheres Mietverhältnis, das nicht mehr läuft. Ein noch offener
+  früherer Eingang sagt nichts. Löst oder löscht der Vermieter die frühere Buchung, verschwindet der Vorschlag beim
+  nächsten Lesen von selbst. Nur Eingänge.
+
+**Grenzen der Stufen**: Gerechnet wird mit dem Bestand beim Lesen; ob „alle grünen übernehmen“ einen Vorschlag mitnimmt,
+entscheidet allein die Ampel (Stufe 1 grün ja, Stufe 2 und 3 nie). Die Vorschau vor dem Buchen nennt wie bisher Zahl und
+Summe der Umsätze. Die Invarianten in invariant-kontoauszug.test.ts halten fest: grün bei mehreren laufenden nur unter
+den Bedingungen von Stufe 1; eine Aufteilung nur bei genau einer passenden Auswahl, Teile in Höhe der Solls; gemerkt nur,
+wenn alle früheren gleichen Eingänge als Miete an dasselbe laufende Mietverhältnis gingen; Stufe 2 und 3 nie grün.
 
 **Buchen** (`applyBankLinks` in `server/src/db/bank.ts`, eine Transaktion, ein Eintrag im Verlauf „n Umsätze aus dem
 Kontoauszug gebucht“): je Entscheidung eine Zahlung über den Weg von `insertPayments` (Datum = Buchungstag, Notiz =

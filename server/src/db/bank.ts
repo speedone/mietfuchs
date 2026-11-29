@@ -194,6 +194,11 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
     const view: BankLinkView = { id: l.id, paymentId: l.paymentId, depositEntryId: l.depositEntryId, created: l.created, cents: target ? linkedCents(target) : 0, tenancyId: target?.tenancyId ?? null }
     linksOf.set(l.transactionId, [...(linksOf.get(l.transactionId) ?? []), view])
   }
+  // #769, Stufe 3: wohin frühere Umsätze gebucht sind, aus denselben Verknüpfungen; nichts wird dafür gespeichert.
+  ctx.bookedHistory = stock.transactions.map((tx) => ({
+    id: tx.id, bookingDate: tx.bookingDate, counterpartyIban: tx.counterpartyIban, amountCents: tx.amountCents, setAside: tx.setAside !== null,
+    links: (linksOf.get(tx.id) ?? []).map((l) => ({ tenancyId: l.tenancyId, rent: l.paymentId !== null && paymentById.get(l.paymentId)?.kind === 'rent', cents: l.cents })),
+  }))
   // In zeitlicher Folge: Eine erfasste Zahlung, die ein Umsatz schon vorschlägt, schlägt kein späterer noch einmal vor;
   // sonst scheiterte „alle grünen übernehmen“ am zweiten (zwei Mieten von 850 € neben einer erfassten).
   // Ebenso nimmt der erste Umsatz, dem der Vorschlag eine offene Nachzahlung oder ein Guthaben zuordnet, diesen Betrag;

@@ -15,7 +15,8 @@
 //    von genau einem, ist es dieses; grün nur, wenn es innen grün ist und der Betrag sicher entscheidet (Stufe 1, an
 //    `lookupTenancy`), sonst gelb. Sonst kein Vorschlag mit dem Grund `ambiguous`. Ohne Vorschlag nennt `noSuggestion` den
 //    Grund (keine IBAN, IBAN unbekannt, mehrdeutig). Stufe 2 (`collectiveSuggestion`): ist der Betrag die Summe der Solls
-//    genau einer Auswahl, die Aufteilung, immer gelb.
+//    genau einer Auswahl, die Aufteilung, immer gelb. Stufe 3 (`rememberedSuggestion`): gingen alle früheren Eingänge
+//    gleicher IBAN und gleichen Betrags als Miete an dasselbe laufende Mietverhältnis, dieses, immer gelb.
 // 6. Monat laut Verwendungszweck (#693, bank/purposeMonth.ts): Nennt der Zweck eines Mieteingangs eindeutig einen Monat
 //    des Mietverhältnisses, ist der Betrag genau das Soll dieses Monats **und ändert der Monat die Tilgung**
 //    (`monthChangesNothing`, bank/monthEffect.ts), trägt der Vorschlag „Miete“ den Monat (`designatedMonth`) und ist gelb,
@@ -54,6 +55,18 @@ export type MatchContext = {
   // (bank/monthEffect.ts)? Fehlt die Auskunft, gilt der Monat als wirksam (Vorschlag gelb). `pending`: andere offene
   // Eingänge desselben Mietverhältnisses bis zu diesem Tag, als würden sie im selben Lauf ohne Monat gebucht (db/bank.ts).
   monthChangesNothing?: (tenancyId: string, tx: { bookingDate: string; amountCents: number }, month: string, pending?: readonly { date: string; amountCents: number }[]) => boolean
+  // #769, Stufe 3: die gespeicherten Umsätze mit ihren Zuordnungen (`rent`: eine Zahlung der Art Miete), gelesen aus den
+  // Verknüpfungen (db/bank.ts). Fehlt die Angabe, merkt sich der Vorschlag nichts.
+  bookedHistory?: readonly BookedTransaction[]
+}
+
+export type BookedTransaction = {
+  id: string
+  bookingDate: string
+  counterpartyIban: string | null
+  amountCents: number
+  setAside: boolean
+  links: readonly { tenancyId: string | null; rent: boolean; cents: number }[]
 }
 
 export type LinkTarget = BankLinkTarget
@@ -166,8 +179,8 @@ export function suggest(tx: BankTransaction, ctx: MatchContext): Suggestion | nu
 export function suggestWithSettlement(tx: BankTransaction, ctx: MatchContext): { suggestion: Suggestion | null; settlementKey: string | null; noSuggestion: BankNoSuggestion | null } {
   const found = lookupTenancy(tx, ctx)
   if (found.tenancy === null) {
-    const collective = found.why.reason === 'ambiguous' ? collectiveSuggestion(tx, ctx) : null
-    return collective ? { suggestion: collective, settlementKey: null, noSuggestion: null } : { suggestion: null, settlementKey: null, noSuggestion: found.why }
+    const fallback = found.why.reason === 'ambiguous' ? collectiveSuggestion(tx, ctx) ?? rememberedSuggestion(tx, ctx) : null
+    return fallback ? { suggestion: fallback, settlementKey: null, noSuggestion: null } : { suggestion: null, settlementKey: null, noSuggestion: found.why }
   }
   let settlementKey: string | null = null
   const inner = suggestInner(tx, ctx, found.tenancy, (key) => {
@@ -231,6 +244,39 @@ function collectiveSuggestion(tx: BankTransaction, ctx: MatchContext): Suggestio
   if (first === undefined || first.tenancyId === undefined) return null
   return { tenancyId: first.tenancyId, target: first.target, light: 'yellow', reason: COLLECTIVE_REASON, parts }
 }
+
+// Stufe 3 (#769), gemerkt aus dem Gebuchten: Entscheiden weder der Betrag (Stufe 1) noch eine Summe (Stufe 2), sieht
+// Mietfuchs nach, wohin frühere Eingänge mit derselben IBAN und genau demselben Betrag (bis zum selben Tag, ohne diesen
+// Umsatz) gebucht sind. Gingen alle, mindestens einer, ganz als Miete an dasselbe der heute laufenden Mietverhältnisse,
+// ist es dieses, Art Miete, **immer gelb**. Nur Miete zählt als Vorbild: Eine Nachzahlung, ein Guthaben oder eine Kaution
+// ist ein Einmalbetrag und kein Muster, und eine solche Buchung desselben Betrags spricht gegen die Wiederholung (kein
+// Vorschlag); ebenso ein beiseitegelegter, ein nur zum Teil oder auf mehrere Mietverhältnisse gebuchter Eingang. Ein
+// noch offener früherer Eingang sagt nichts. Nur genau derselbe Betrag: Ein ähnlicher kann eine andere Forderung sein.
+// Kein Speicherfeld: Löst oder löscht der Vermieter die frühere Buchung, verschwindet der Vorschlag von selbst.
+function rememberedSuggestion(tx: BankTransaction, ctx: MatchContext): Suggestion | null {
+  if (tx.amountCents <= 0 || tx.counterpartyIban === null || ctx.bookedHistory === undefined) return null
+  const iban = normalizeIban(tx.counterpartyIban)
+  const running = ibanHits(tx, ctx).filter((t) => runsOn(t, tx.bookingDate))
+  if (running.length < 2) return null
+  const earlier = ctx.bookedHistory.filter((b) => b.id !== tx.id && b.bookingDate <= tx.bookingDate && b.amountCents === tx.amountCents
+    && b.counterpartyIban !== null && normalizeIban(b.counterpartyIban) === iban && (b.setAside || b.links.length > 0))
+  const tenancyIds = new Set<string | null>()
+  for (const b of earlier) {
+    const whole = b.links.reduce((a, l) => a + l.cents, 0) === b.amountCents
+    if (b.setAside || !whole || b.links.some((l) => !l.rent)) return null
+    for (const l of b.links) tenancyIds.add(l.tenancyId)
+  }
+  const [only] = tenancyIds
+  const tenancy = tenancyIds.size === 1 ? running.find((t) => t.id === only) : undefined
+  if (tenancy === undefined) return null
+  const last = earlier.map((b) => b.bookingDate).sort(compareIso).at(-1) ?? tx.bookingDate
+  return {
+    tenancyId: tenancy.id, target: { type: 'newPayment', kind: 'rent' }, light: 'yellow',
+    reason: `Die IBAN steht bei mehreren Mietverhältnissen; einen Eingang über diesen Betrag haben Sie zuletzt am ${germanDate(last)} so zugeordnet. Bitte prüfen Sie.`,
+  }
+}
+// ISO-Daten als Text, Zeichen für Zeichen (nie nach der Locale, #70).
+const compareIso = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 // Der Grund ohne Namen; die Seite setzt die Beschriftungen der Mietverhältnisse ein (client/src/bankView.ts).
 export const COLLECTIVE_REASON = 'Betrag wie die Monatsmieten dieser Mietverhältnisse zusammen. Bitte prüfen Sie.'

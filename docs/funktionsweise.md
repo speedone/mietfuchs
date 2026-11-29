@@ -164,7 +164,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    er sich dort eintragen. Mit Monat tilgt die Zahlung diesen Monat statt der ältesten offenen Forderung. Das ändert auch
    die Steuerübersicht: wie viel des Eingangs als Miete und wie viel als Umlagen zählt, und eine Zahlung Ende Dezember
    für den Januar kann im folgenden Jahr zählen. Ist sonst nichts offen, ändert der Monat nichts, und die Zeile bleibt
-   grün. Ein Umsatz lässt sich auf mehrere Mietverhältnisse
+   grün. Steht dieselbe IBAN bei mehreren laufenden Mietverhältnissen (Wohnung und Stellplatz), entscheidet der
+   Betrag: genau die Miete von einem und keine der anderen, auch nicht im Vor- oder Folgemonat, ist grün wie bei einer
+   eindeutigen IBAN; genau die Summe der Mieten wird gelb als Aufteilung vorgeschlagen; ein Betrag, den du bisher immer
+   demselben Mietverhältnis als Miete zugeordnet hast, gelb diesem. Ein Umsatz lässt sich auf mehrere Mietverhältnisse
    aufteilen, beiseitelegen oder wieder lösen. Je Konto steht, ob es lückenlos eingelesen ist; über die
    Einnahmen sagt das nichts. Das Cockpit nennt Umsätze, die noch nicht zugeordnet sind. Kontoauszüge
    gehen nie an eine KI: Der Eingang der Belege weist sie ab.

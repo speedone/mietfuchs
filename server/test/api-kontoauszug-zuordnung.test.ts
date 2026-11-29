@@ -746,3 +746,30 @@ test('Stellplatz (#769, Stufe 2): beide Mieten in einer Überweisung, gelb mit z
   assert.equal(paid(ledger.rows.find((r) => r.tenancyId === flat.id)), 85000)
   assert.equal(paid(ledger.rows.find((r) => r.tenancyId === parking.id)), 5950)
 }))
+
+test('Stellplatz (#769, Stufe 3): 9,50 € erst ohne Vorschlag, nach einmaligem Buchen von Hand beim nächsten gleichen Betrag gelb mit dem Stellplatz; gelöst oder gelöscht wieder ohne', () => withServer(async (s) => {
+  const { parking } = await stellplatzFall(s)
+  const small = async (month: string) => byAmount(await transactions(s), 950, month)
+  for (const month of ['2025-07', '2025-08']) {
+    const t = await small(month)
+    assert.equal(t.suggestion, null, month)
+    assert.equal(t.noSuggestion?.reason, 'ambiguous', month)
+  }
+  const rentToParking = (t: TxView) => [{ transactionId: t.id, parts: [{ tenancyId: parking.id, amountCents: 950, target: { type: 'newPayment', kind: 'rent' } }] }]
+  await book(s, rentToParking(await small('2025-07')))
+  const august = await small('2025-08')
+  assert.deepEqual(august.suggestion, {
+    tenancyId: parking.id, target: { type: 'newPayment', kind: 'rent' }, light: 'yellow',
+    reason: 'Die IBAN steht bei mehreren Mietverhältnissen; einen Eingang über diesen Betrag haben Sie zuletzt am 01.07.2025 so zugeordnet. Bitte prüfen Sie.',
+  })
+  // Lösen (Zahlung behalten): Der Juli ist wieder offen, nichts ist mehr gemerkt.
+  const linkOf = async () => (await transactions(s, 'done')).flatMap((d) => d.links).find((l) => l.paymentId !== null) ?? assert.fail('kein Link')
+  assert.equal((await json(s, 'DELETE', `/api/bank/links/${(await linkOf()).id}`)).status, 200)
+  assert.equal((await small('2025-08')).suggestion, null, 'nach dem Lösen')
+  // Wieder gebucht und dann die Zahlung im Mietkonto gelöscht: ebenso.
+  await book(s, rentToParking(await small('2025-07')))
+  assert.equal((await small('2025-08')).suggestion?.tenancyId, parking.id)
+  const paymentId = (await linkOf()).paymentId ?? assert.fail('keine Zahlung')
+  assert.equal((await json(s, 'DELETE', `/api/payments/${paymentId}`)).status, 200)
+  assert.equal((await small('2025-08')).suggestion, null, 'nach dem Löschen der Zahlung')
+}))

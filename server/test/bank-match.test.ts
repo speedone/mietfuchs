@@ -172,6 +172,48 @@ test('Vorschlag: Aufteilung mit einer erfassten Zahlung eines Teils verknüpft d
   assert.equal(suggest(tx('2025-03-15', 89500), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll, payments: [payment('p1', '2025-03-03', 9500, 'garage')] })), null)
 })
 
+// #769, Stufe 3: Ein Betrag, der zu keiner Miete passt (beim Melder 9,50 € neben der Stellplatzmiete), und wie er früher
+// gebucht wurde.
+type Booked = NonNullable<MatchContext['bookedHistory']>[number]
+const booked = (id: string, bookingDate: string, amountCents: number, links: Booked['links'], over: Partial<Booked> = {}): Booked =>
+  ({ id, bookingDate, counterpartyIban: TENANT, amountCents, setAside: false, links, ...over })
+const rentTo = (tenancyId: string, cents: number) => ({ tenancyId, rent: true, cents })
+const remembered = (history: readonly Booked[], over: Partial<MatchContext> = {}) =>
+  suggestWithSettlement(tx('2025-04-01', 950), ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll, bookedHistory: history, ...over }))
+
+test('Vorschlag: frühere Eingänge gleicher IBAN und gleichen Betrags gingen alle an dasselbe Mietverhältnis: dieses, gelb (#769, Stufe 3)', () => {
+  const { suggestion } = remembered([booked('a', '2025-02-01', 950, [rentTo('garage', 950)]), booked('b', '2025-03-01', 950, [rentTo('garage', 950)])])
+  assert.deepEqual(suggestion, {
+    tenancyId: 'garage', target: { type: 'newPayment', kind: 'rent' }, light: 'yellow',
+    reason: 'Die IBAN steht bei mehreren Mietverhältnissen; einen Eingang über diesen Betrag haben Sie zuletzt am 01.03.2025 so zugeordnet. Bitte prüfen Sie.',
+  })
+  // Derselbe Tag zählt (der Melder bekommt beide Eingänge am selben Tag), der Umsatz selbst nicht.
+  assert.equal(remembered([booked('a', '2025-04-01', 950, [rentTo('garage', 950)])]).suggestion?.tenancyId, 'garage')
+  assert.equal(remembered([booked('x', '2025-03-01', 950, [rentTo('garage', 950)])]).suggestion, null)
+})
+
+test('Vorschlag: kein gemerktes Mietverhältnis, wenn die früheren Buchungen nicht übereinstimmen oder nicht passen (#769, Stufe 3)', () => {
+  const none = (history: readonly Booked[], why: string, over: Partial<MatchContext> = {}) => {
+    const r = remembered(history, over)
+    assert.equal(r.suggestion, null, why)
+    assert.equal(r.noSuggestion?.reason, 'ambiguous', why)
+  }
+  none([], 'ohne frühere Buchung')
+  none([booked('a', '2025-02-01', 950, [rentTo('garage', 950)]), booked('b', '2025-03-01', 950, [rentTo('wohnung', 950)])], 'an verschiedene Mietverhältnisse')
+  none([booked('a', '2025-02-01', 950, [{ tenancyId: 'garage', rent: false, cents: 950 }])], 'als Nachzahlung oder Kaution: ein Einmalbetrag ist kein Muster')
+  none([booked('a', '2025-02-01', 950, [rentTo('garage', 950)]), booked('b', '2025-03-01', 950, [], { setAside: true })], 'einer beiseitegelegt')
+  none([booked('a', '2025-02-01', 950, [rentTo('garage', 500)])], 'nur zum Teil zugeordnet')
+  none([booked('a', '2025-02-01', 950, [rentTo('garage', 500), rentTo('wohnung', 450)])], 'aufgeteilt')
+  none([booked('a', '2025-02-01', 1000, [rentTo('garage', 1000)])], 'anderer Betrag')
+  none([booked('a', '2025-02-01', 950, [rentTo('garage', 950)], { counterpartyIban: PAYER })], 'andere IBAN')
+  none([booked('a', '2025-05-01', 950, [rentTo('garage', 950)])], 'später gebucht')
+  // Das frühere Mietverhältnis läuft nicht mehr; die IBAN steht noch an zwei laufenden.
+  none([booked('a', '2025-02-01', 950, [rentTo('alt', 950)])], 'früheres Mietverhältnis beendet',
+    { tenancies: [FLAT, GARAGE, tenancy({ id: 'alt', end: '2025-02-28' })] })
+  // Ein früherer, noch offener Eingang ohne Zuordnung sagt nichts und hindert nichts.
+  assert.equal(remembered([booked('a', '2025-02-01', 950, [rentTo('garage', 950)]), booked('b', '2025-03-01', 950, [])]).suggestion?.tenancyId, 'garage')
+})
+
 test('Vorschlag: ohne bekannte IBAN keiner, auch wenn der Name des Mieters im Zweck steht', () => {
   assert.equal(suggest(tx('2025-03-03', 80000, { counterpartyIban: 'DE75512108001245126199', purpose: 'Miete Erika Beispiel' }), ctx()), null)
   assert.equal(suggest(tx('2025-03-03', 80000, { counterpartyIban: null }), ctx()), null)

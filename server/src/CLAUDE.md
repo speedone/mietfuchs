@@ -1100,7 +1100,10 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   mit bekanntem Soll, das im Buchungs-, Vor- und Folgemonat nicht dem Betrag gleicht (Spec, „Mehrere laufende
   Mietverhältnisse“, Stufe 1); sonst gelb. **Sammelüberweisung** (Stufe 2, `collectiveSuggestion`): Betrag gleich der
   Summe der Solls genau einer Auswahl von mindestens zwei, alle laufenden Solls bekannt, keines passt einzeln: Teile mit
-  eigenem `tenancyId` je Teil, immer gelb, Satz mit Beschriftungen im Client (`suggestionText`); sonst `noSuggestion` (`noIban`, `unknownIban`, `ambiguous` mit `tenancyIds`) an der Ansicht des Umsatzes,
+  eigenem `tenancyId` je Teil, immer gelb, Satz mit Beschriftungen im Client (`suggestionText`). **Gemerkt** (Stufe 3,
+  `rememberedSuggestion`, `bookedHistory` aus den Links in `readBankState`, nichts gespeichert): gingen alle früheren
+  Eingänge gleicher IBAN und genau gleichen Betrags ganz als Miete an dasselbe laufende Mietverhältnis, dieses, immer
+  gelb; Kaution, Nachzahlung, beiseitegelegt, Teilbuchung oder verschiedene Ziele verhindern es; sonst `noSuggestion` (`noIban`, `unknownIban`, `ambiguous` mit `tenancyIds`) an der Ansicht des Umsatzes,
   beim Lesen gebildet, nicht gespeichert; `tenancyFor` bleibt die reine IBAN-Auflösung; erfasste Zahlung oder
   Kautionsbuchung gleichen Betrags in 7 Tagen wird verknüpft (eine Verrechnung aus der Kaution nie), eine erfasste
   Zahlung gleichen Betrags bis 15 Tage entfernt macht gelb und geht vor; eine Rate der Kaution (ein Drittel oder

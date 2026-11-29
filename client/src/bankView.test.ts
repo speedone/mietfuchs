@@ -186,7 +186,7 @@ describe('Satz ohne Vorschlag (#769)', () => {
     expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'noIban' } }, list)).toBe('Der Umsatz nennt keine IBAN. Bitte wählen Sie das Mietverhältnis.')
     expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'unknownIban' } }, list)).toBe('Diese IBAN steht bei keinem Mietverhältnis. Wählen Sie das Mietverhältnis aus; die IBAN tragen Sie in den Stammdaten beim Mietverhältnis unter „Weitere Angaben“ bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie künftig.')
     expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'ambiguous', tenancyIds: ['t1', 't2'] } }, list))
-      .toBe('Diese IBAN steht bei mehreren Mietverhältnissen: Erika Beispiel, EG; Erika Beispiel, Garage. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie.')
+      .toBe('Diese IBAN steht bei mehreren Mietverhältnissen: Erika Beispiel, EG; Erika Beispiel, Garage. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie. Buchen Sie den Eingang als Miete, schlägt Mietfuchs einen späteren über denselben Betrag dort vor.')
   })
   test('ohne jedes Mietverhältnis rät der Satz, es anzulegen, statt aus einer leeren Auswahl zu wählen', () => {
     expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'unknownIban' } }, []))
@@ -194,6 +194,9 @@ describe('Satz ohne Vorschlag (#769)', () => {
   })
   test('ab drei Mietverhältnissen nur die Zahl, die Auswahl der Zeile nennt sie', () => {
     expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'ambiguous', tenancyIds: ['t1', 't2', 't3', 't4'] } }, list))
+      .toBe('Diese IBAN steht bei 4 Mietverhältnissen. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie. Buchen Sie den Eingang als Miete, schlägt Mietfuchs einen späteren über denselben Betrag dort vor.')
+    // Ein Ausgang ist nie Vorbild (#769, Stufe 3): ohne den Satz zum Merken.
+    expect(noSuggestionText({ amountCents: -IN, noSuggestion: { reason: 'ambiguous', tenancyIds: ['t1', 't2', 't3', 't4'] } }, list))
       .toBe('Diese IBAN steht bei 4 Mietverhältnissen. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie.')
   })
   test('ein Ausgang rät nie zur „Mieter-IBAN“, sondern zum Beiseitelegen', () => {

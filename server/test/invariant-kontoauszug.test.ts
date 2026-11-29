@@ -231,3 +231,51 @@ test('Invariante: Sammelüberweisung nur bei genau einer passenden Auswahl, Teil
   }
   assert.ok(collectives > 30, `zu wenig Aufteilungen im Zufallsbestand (${collectives})`)
 })
+
+// Invariante (#769, Stufe 3): Ein gemerktes Mietverhältnis schlägt Mietfuchs nur vor, wenn jeder frühere Umsatz derselben
+// IBAN und desselben Betrags, der gebucht oder beiseitegelegt ist (mindestens einer), ganz als Miete an genau dieses
+// laufende Mietverhältnis ging; der Vorschlag ist dann gelb, Art Miete. Trifft das zu und entscheidet kein Betrag, fehlt er
+// nie. Zufällige frühere Buchungen (andere Beträge, andere IBAN, Kaution oder Nachzahlung, Teilbuchung, beiseitegelegt,
+// beendetes Mietverhältnis) mit festem Startwert.
+test('Invariante: gemerkt nur, wenn alle früheren gleichen Eingänge als Miete an dasselbe laufende Mietverhältnis gingen, nie grün', () => {
+  const rnd = random(7693)
+  const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+  const IBAN = 'DE02120300000000202051'
+  const OTHER = 'DE44500105175407324931'
+  let remembered = 0
+  for (let round = 0; round < 600; round++) {
+    const ids = ['t0', 't1', 't2', 'alt']
+    // Die Solls sind groß, der Betrag klein: Stufe 1 und 2 entscheiden nie.
+    const ctxBase = {
+      tenancies: ids.map((id) => ({ id, iban: IBAN, start: '2025-01-01', end: id === 'alt' ? '2025-02-28' : null })),
+      payers: [], payments: [], linkedPaymentIds: new Set<string>(), depositEntries: [], linkedDepositEntryIds: new Set<string>(),
+      monthlySollCents: (id: string) => (id === 't0' ? 80000 : id === 't1' ? 90000 : 100000),
+    }
+    const amount = int(1, 2) * 950
+    const history: NonNullable<MatchContext['bookedHistory']> = Array.from({ length: int(0, 4) }, (_, i) => {
+      const cents = rnd() < 0.8 ? amount : 1900
+      const to = rnd() < 0.7 ? 't1' : (ids[int(0, 3)] ?? 't0')
+      const kind = rnd()
+      const links = kind < 0.15 ? [] : kind < 0.25 ? [{ tenancyId: to, rent: false, cents }] : kind < 0.32 ? [{ tenancyId: to, rent: true, cents: cents - 100 }] : [{ tenancyId: to, rent: true, cents }]
+      return { id: `h${i}`, bookingDate: `2025-0${int(1, 5)}-01`, counterpartyIban: rnd() < 0.9 ? IBAN : OTHER, amountCents: cents, setAside: links.length === 0 && rnd() < 0.5, links }
+    })
+    const tx: BankTransaction = {
+      id: 'x', accountId: 'a', importId: 'i', bookingDate: '2025-04-01', valueDate: null, amountCents: amount, counterpartyName: null,
+      counterpartyIban: IBAN, ultimatePartyName: null, purpose: 'Strom', bankReference: null, endToEndId: null,
+      reversal: false, fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null,
+    }
+    const relevant = history.filter((b) => b.amountCents === amount && b.counterpartyIban === IBAN && b.bookingDate <= tx.bookingDate && (b.setAside || b.links.length > 0))
+    const targets = new Set(relevant.flatMap((b) => b.links.map((l) => l.tenancyId)))
+    const clean = relevant.length > 0 && relevant.every((b) => !b.setAside && b.links.every((l) => l.rent) && b.links.reduce((a, l) => a + l.cents, 0) === b.amountCents)
+    const [target] = targets
+    const expected = clean && targets.size === 1 && target !== 'alt' ? target : null
+    const { suggestion } = suggestWithSettlement(tx, { ...ctxBase, bookedHistory: history })
+    assert.equal(suggestion?.tenancyId ?? null, expected ?? null, `Runde ${round}`)
+    if (suggestion) {
+      remembered++
+      assert.equal(suggestion.light, 'yellow', `Runde ${round}`)
+      assert.deepEqual(suggestion.target, { type: 'newPayment', kind: 'rent' }, `Runde ${round}`)
+    }
+  }
+  assert.ok(remembered > 30, `zu wenig gemerkte Fälle im Zufallsbestand (${remembered})`)
+})
