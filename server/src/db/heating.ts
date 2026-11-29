@@ -22,7 +22,7 @@
 import { and, count, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import type { AssignableHeatingItem, HeatingPlant, HeatingPlantUnit, PeriodKey, SelfSpanRange } from '../../../shared/types.ts'
 import { HEATING_CATEGORY } from '../../../shared/heating.ts'
-import { hasOwnRhythm, plantRules } from '../../../shared/heatingPeriod.ts'
+import { hasOwnRhythm, monthSpanText, plantRules } from '../../../shared/heatingPeriod.ts'
 import { SECOND_PREPAYMENT_OWN_PERIOD, secondPrepaymentLabel } from '../../../shared/heatingModel.ts'
 import { co2Required } from '../co2.ts'
 import { billingEnergy, CONTRACTING_ENERGIES, isHeatDelivery } from '../../../shared/heatDelivery.ts'
@@ -31,7 +31,8 @@ import { openCo2Periods } from './co2.ts'
 import { parsePeriodKey, periodContaining, periodKey, periodLabel, periodOfKey, rulesOf } from '../../../shared/period.ts'
 import { closedHeatingKeys, dropIfEmpty, heatingPeriodClosed, plantContext } from './heatingPeriodContext.ts'
 import type { Database, Executor } from './client.ts'
-import { readHeatingPlants, readMeters, readProperties, readTenancies, readUnits } from './read.ts'
+import { readHeatingPlants, readMeters, readProperties, readUnits } from './read.ts'
+import { openHeatingSplit } from './separateSettlement.ts'
 import { andList } from '../../../shared/wording.ts'
 import { openSelfSpan } from '../heating.ts'
 import { SELF_VIA_SETUP, SelfItemsError, selfItemsOf } from './heatingSelf.ts'
@@ -536,8 +537,14 @@ export async function writePlantUnits(db: Executor, p: HeatingPlant): Promise<vo
   if (rows.length > 0) await db.insert(heatingPlantUnits).values(rows.map((u) => ({ plantId: p.id, unitId: u.unitId, heatedAreaM2: u.heatedAreaM2, volumeM3: u.volumeM3 ?? null })))
 }
 
-export async function listHeatingPlants(db: Database, propertyId: string): Promise<HeatingPlant[]> {
-  return (await readHeatingPlants(db)).filter((p) => p.propertyId === propertyId)
+// #760 (Durchsicht A4): Die Liste der Route sagt je Anlage, ob in offenen Zeiträumen eine Heizstufe über 0 gilt; daran
+// hängt der Knopf „Vorauszahlung wieder zusammenführen“ auch nach einem Zusammenführen ab einem späteren Monat.
+export async function listHeatingPlants(db: Database, propertyId: string, today?: string): Promise<HeatingPlant[]> {
+  const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === propertyId)
+  if (today === undefined) return plants
+  const out: HeatingPlant[] = []
+  for (const p of plants) out.push((await openHeatingSplit(db, p.id, today)) ? { ...p, openHeatingSplit: true } : p)
+  return out
 }
 
 // Heizpositionen, die beim Anlegen zugeordnet werden können (Entwurf 3.0, 11.2): Kostenart Heizung
@@ -951,7 +958,7 @@ export type PlantRemoval =
   | { removed: false; reason: 'meters'; meters: string[] }
   | { removed: false; reason: 'separate' }
   // #760 Punkt 4: Vorauszahlung aufgeteilt (H = P, `separateSettlement`); `tenancies` die laufenden mit Heizstaffel über 0.
-  | { removed: false; reason: 'split'; tenancies: { tenantName: string; unitName: string }[]; coversWater: boolean; name: string; several: boolean }
+  | { removed: false; reason: 'split'; tenancies: { tenantName: string; unitName: string }[]; from: string; coversWater: boolean; name: string; several: boolean }
   | { removed: false; reason: 'co2'; periods: string[] }
   | { removed: false; reason: 'deliveries'; count: number }
   // #757 Punkt 1: Positionen „nach Heizkostenverordnung“ gibt es nur mit Anlage (`cost_items_heating_system_complete`).
@@ -988,20 +995,20 @@ async function removalBlock(tx: Executor, id: string, today: string = new Date()
   const getrennt = (await anzahl(heatingSeparateSpans)) + (await anzahl(heatingPrepaymentOverrides)) + (await anzahl(closedHeatingSettlements)) + (await anzahl(closedHeatingSettlementHistory))
   if (getrennt > 0) return { removed: false, reason: 'separate' }
   // #760 Punkt 4: Ist die Vorauszahlung bei gleichem Zeitraum aufgeteilt, blieben die Heizstaffeln ohne Anlage an den
-  // Mietverhältnissen, im Formular und im Druck stehen, und „Vorauszahlung wieder zusammenführen“ gäbe es nicht mehr (der
-  // Knopf hängt an `separateSettlement` der Anlage, `separateActions`). Zusammengeführt wird beim Entfernen nicht still:
-  // Ab welchem Monat, entscheidet der Vermieter mit Vorschau. Weg d sperrt schon oben (Spannen), „Mieter heizt selbst“
-  // trägt keine Heizvorauszahlung (beim Aufteilen mit 0 vorbelegt, `settlesHeating`) und wird deshalb nicht genannt.
-  const plants = await readHeatingPlants(tx)
-  const self = plants.find((p) => p.id === id)
-  if (self?.separateSettlement === true) {
-    const units = (await readUnits(tx)).filter((u) => u.propertyId === self.propertyId && servesUnit(self, u))
-    const unitName = new Map(units.map((u) => [u.id, u.name]))
-    const last = (steps: readonly { from: string; monthlyCents: number }[]) => [...steps].sort((x, y) => (x.from < y.from ? -1 : x.from > y.from ? 1 : 0)).at(-1)?.monthlyCents ?? 0
-    const tenancies = (await readTenancies(tx))
-      .filter((t) => unitName.has(t.unitId) && (t.end === null || t.end >= today) && last(t.heatingPrepayments ?? []) > 0)
-      .map((t) => ({ tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '' }))
-    return { removed: false, reason: 'split', tenancies, coversWater: self.secondPrepaymentCoversWater === true, name: self.name.trim(), several: plants.filter((p) => p.propertyId === self.propertyId).length > 1 }
+  // Mietverhältnissen, im Formular und im Druck stehen, und „Vorauszahlung wieder zusammenführen“ gäbe es nicht mehr.
+  // Durchsicht A4: Entscheidend ist nicht `separateSettlement` der Anlage, sondern ob in einem noch nicht abgeschlossenen
+  // Zeitraum an einem Mietverhältnis der versorgten Wohnungen eine Heizstufe über 0 gilt (`openHeatingSplit`, auch nach
+  // einem Zusammenführen ab einem späteren Monat und bei beendeten Mietverhältnissen). Zusammengeführt wird beim Entfernen
+  // nicht still: Ab welchem Monat, entscheidet der Vermieter mit Vorschau. Weg d sperrt schon oben (Spannen); „Mieter
+  // heizt selbst“ trägt keine Heizvorauszahlung (beim Aufteilen mit 0 vorbelegt, `settlesHeating`) und fällt so heraus.
+  const split = await openHeatingSplit(tx, id, today)
+  if (split) {
+    const plants = await readHeatingPlants(tx)
+    const self = plants.find((p) => p.id === id)
+    return {
+      removed: false, reason: 'split', tenancies: split.tenancies, from: split.from, coversWater: self?.secondPrepaymentCoversWater === true,
+      name: self?.name.trim() ?? '', several: plants.filter((p) => p.propertyId === self?.propertyId).length > 1,
+    }
   }
   const zaehler = await tx.select({ name: meters.name }).from(meters).where(eq(meters.heatingPlantId, id))
   if (zaehler.length > 0) return { removed: false, reason: 'meters', meters: zaehler.map((z) => z.name) }
@@ -1056,15 +1063,15 @@ export function heatingSystemRefusal(items: readonly { description: string; peri
 
 // Der Satz zur Sperre `split` (#760 Punkt 4): die laufenden Mietverhältnisse mit Heizvorauszahlung und der Weg über den
 // Knopf der Karte, wörtlich wie er heißt (`separateActions` in client/src/heatingPeriodForm.ts).
-export function splitRefusal(b: { tenancies: readonly { tenantName: string; unitName: string }[]; coversWater: boolean; name: string; several: boolean }): string {
+export function splitRefusal(b: { tenancies: readonly { tenantName: string; unitName: string }[]; from: string; coversWater: boolean; name: string; several: boolean }): string {
   const second = secondPrepaymentLabel(b.coversWater, 'prepayment')
   const who = b.tenancies.map((t) => `„${t.tenantName.trim() || 'ohne Namen'}“${t.unitName.trim() ? ` (${t.unitName.trim()})` : ''}`)
   const named = who.length > 5 ? `${who.slice(0, 5).join(', ')} und ${who.length - 5} weitere` : andList(who)
-  const head = who.length === 0
-    ? 'Die Vorauszahlung ist für diese Heizanlage aufgeteilt.'
-    : `Die Vorauszahlung ist für diese Heizanlage aufgeteilt: ${named} ${who.length === 1 ? 'zahlt' : 'zahlen'} eine eigene ${second}.`
+  const month = monthSpanText([b.from])
   const where = b.several && b.name ? ` bei der Heizanlage „${b.name}“` : ''
-  return `${head} Ohne Heizanlage bliebe sie an den Mietverhältnissen und in der Abrechnung stehen. Klicken Sie zuerst in der Karte „Heizung“${where} auf „Vorauszahlung wieder zusammenführen“; dann lässt sich die Anlage entfernen.`
+  return `Für diese Heizanlage gilt in noch nicht abgeschlossenen Zeiträumen eine eigene ${second}: ${named} ${who.length === 1 ? 'zahlt' : 'zahlen'} sie ab ${month}. ` +
+    'Ohne Heizanlage bliebe sie an den Mietverhältnissen und in der Abrechnung stehen. ' +
+    `Klicken Sie zuerst in der Karte „Heizung“${where} auf „Vorauszahlung wieder zusammenführen“ und führen Sie ab ${month} zusammen; dann lässt sich die Anlage entfernen.`
 }
 
 // Die Auskunft vor dem Entfernen (#720), ohne etwas zu ändern.

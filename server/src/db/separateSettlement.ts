@@ -54,7 +54,7 @@ type Ctx = {
   today: string
 }
 
-async function contextOf(db: Database, plantId: string, today: string): Promise<Ctx | null> {
+async function contextOf(db: Executor, plantId: string, today: string): Promise<Ctx | null> {
   const plant = (await readHeatingPlants(db)).find((p) => p.id === plantId)
   if (!plant) return null
   const objectRules = rulesOf((await readProperties(db)).find((p) => p.id === plant.propertyId))
@@ -94,6 +94,36 @@ function readMonth(raw: unknown, what: string): string | null {
   const key = parsePeriodKey(raw)
   if (key === null) throw new PeriodError(`${what}: „${String(raw)}“ ist kein Monat (JJJJ-MM).`)
   return key
+}
+
+// #760 (Durchsicht A4): Gilt an einem Mietverhältnis der versorgten Wohnungen in einem noch nicht abgeschlossenen
+// Zeitraum eine Heizstaffel über 0 (auch bei beendeten Mietverhältnissen mit Monaten darin)? Dann gibt es eine getrennte
+// Heizvorauszahlung, gleich ob die Anlage noch „aufgeteilt“ sagt (`separateSettlement`): Nach „Vorauszahlung wieder
+// zusammenführen“ ab einem späteren Monat blieben sonst Heizstufen in offenen Zeiträumen ohne Rückweg. `from` ist der
+// früheste offene Monat mit Heizstufe; ab ihm führt der Weg zusammen. Abgeschlossenes bleibt, wie es ist.
+export type OpenHeatingSplit = { from: string; tenancies: { tenantName: string; unitName: string }[] }
+export async function openHeatingSplit(db: Executor, plantId: string, today: string): Promise<OpenHeatingSplit | null> {
+  const c = await contextOf(db, plantId, today)
+  if (!c) return null
+  return openSplitOf(c, new Map((await readUnits(db)).map((u) => [u.id, u.name])))
+}
+function openSplitOf(c: Ctx, unitNames: ReadonlyMap<string, string>): OpenHeatingSplit | null {
+  const earliest = earliestMonth(c)
+  const hits: { t: Tenancy; from: string }[] = []
+  for (const t of c.tenancies) {
+    const heat = [...(t.heatingPrepayments ?? [])].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
+    const first = heat[0]
+    if (!first) continue
+    const open = earliest !== null && earliest > first.from ? earliest : first.from
+    if (t.end !== null && monthOf(t.end) < open) continue
+    // Der erste offene Monat, in dem die Staffel über 0 liegt.
+    const candidates = [open, ...heat.map((e) => e.from).filter((m) => m > open)].filter((m) => t.end === null || m <= monthOf(t.end))
+    const from = candidates.find((m) => rate(heat, m) > 0)
+    if (from !== undefined) hits.push({ t, from })
+  }
+  const from = hits.map((h) => h.from).sort()[0]
+  if (from === undefined) return null
+  return { from, tenancies: hits.map((h) => ({ tenantName: h.t.tenantName, unitName: unitNames.get(h.t.unitId) ?? '' })) }
 }
 
 // Die letzte abgeschlossene Abrechnung des Objekts und der erste Monat danach.
@@ -279,11 +309,14 @@ function planOff(c: Ctx, rawUntil: unknown, rawMonth: unknown): Plan {
   })
 
   if (!span) {
-    if (c.plant.separateSettlement !== true) throw new PeriodError('Die getrennte Heizkostenabrechnung ist schon ausgeschaltet.')
+    // #760 (Durchsicht A4): Auch ohne „aufgeteilt“ an der Anlage, solange in offenen Zeiträumen eine Heizstufe über 0 gilt
+    // (nach einem Zusammenführen ab einem späteren Monat); dann schlägt der Weg den frühesten offenen Monat vor.
+    const rest = c.plant.separateSettlement === true ? null : openSplitOf(c, new Map())
+    if (c.plant.separateSettlement !== true && rest === null) throw new PeriodError('Die getrennte Heizkostenabrechnung ist schon ausgeschaltet.')
     // H = P: Angerechnet wird wie bisher in P; es endet nur der getrennte Ausweis.
     const earliest = earliestMonth(c)
     const current = monthOf(periodContaining(c.objectRules, c.today).from)
-    const from = readMonth(rawMonth, 'Zusammenführen ab') ?? (earliest !== null && earliest > current ? earliest : current)
+    const from = readMonth(rawMonth, 'Zusammenführen ab') ?? rest?.from ?? (earliest !== null && earliest > current ? earliest : current)
     if (earliest !== null && from < earliest) blocked.push(`Bis ${monthSpanText([shiftMonth(earliest, -1)])} sind die Vorauszahlungen abgeschlossen angerechnet; führen Sie die Staffeln ab ${monthSpanText([earliest])} zusammen.`)
     return out('samePeriod', from, null, null, [], [], mergesFrom(from), null)
   }

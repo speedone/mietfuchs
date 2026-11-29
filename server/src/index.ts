@@ -1055,7 +1055,7 @@ app.delete('/api/properties/:id', async (req, res) => {
 // einem Objekt gilt dieses.
 
 app.get('/api/heating-plants', async (req, res) => {
-  res.json(await readData(async (db) => listHeatingPlants(db, await propertyOf(db, req))))
+  res.json(await readData(async (db) => listHeatingPlants(db, await propertyOf(db, req), today())))
 })
 // Die Vorschau der Einrichtung: welche Heizpositionen beim Anlegen zur Anlage kommen.
 app.get('/api/heating-plants/assignable', async (req, res) => {

@@ -269,7 +269,8 @@ export function separateActions(plant: HeatingPlant): SeparateAction[] {
   const actions: SeparateAction[] = []
   // Nach einem Kesseltausch lehnt der Server Einschalten wie Aufteilen ab (planOn), gleich welcher Rhythmus.
   if (!wasSwapped(plant)) actions.push({ mode: 'on', label: own ? 'Getrennte Heizkostenabrechnung einschalten' : 'Vorauszahlung aufteilen' })
-  if (plant.separateSettlement === true) actions.push({ mode: 'off', label: 'Vorauszahlung wieder zusammenführen' })
+  // #760 (Durchsicht A4): auch nach einem Zusammenführen ab einem späteren Monat, solange offen noch eine Heizstufe gilt
+  if (plant.separateSettlement === true || plant.openHeatingSplit === true) actions.push({ mode: 'off', label: 'Vorauszahlung wieder zusammenführen' })
   return actions
 }
 

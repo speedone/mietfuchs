@@ -113,7 +113,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#760](https://github.com/speedone/mietfuchs/issues/760)).
 - Heizanlage entfernen bei aufgeteilter Vorauszahlung: Die Heizvorauszahlung blieb an den Mietverhältnissen und im Druck
   stehen, und „Vorauszahlung wieder zusammenführen“ war mit der Anlage verschwunden. Jetzt nennt „Entfernen …“ vorher die
-  Mietverhältnisse und den Weg über „Vorauszahlung wieder zusammenführen“ ([#760](https://github.com/speedone/mietfuchs/issues/760)).
+  Mietverhältnisse und den Weg über „Vorauszahlung wieder zusammenführen“ samt Monat, solange in einem offenen Zeitraum
+  eine Heizvorauszahlung gilt, auch nach einem Zusammenführen ab einem späteren Monat ([#760](https://github.com/speedone/mietfuchs/issues/760)).
 - Heizanlage entfernen mit Positionen „nach Heizkostenverordnung“: Statt eines Befunds der Datenbank lehnt Mietfuchs
   ab, nennt die Positionen mit Zeitraum und den Weg (bei eigener Heizkostenabrechnung zuerst „Niemand“ wählen, dann
   gehen die Positionen offener Abrechnungen nach Wohnfläche); Positionen abgeschlossener Abrechnungen halten die Anlage.

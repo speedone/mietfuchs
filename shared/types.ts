@@ -2548,6 +2548,10 @@ export type HeatingPlantUnit = { unitId: string; heatedAreaM2: number | null; vo
 
 export type HeatingPlant = {
   id: string
+  // #760 (Durchsicht A4): Nur in der Liste der Route: In einem noch nicht abgeschlossenen Zeitraum gilt an einem
+  // Mietverhältnis der versorgten Wohnungen eine Heizstufe über 0. Dann bietet die Karte „Vorauszahlung wieder
+  // zusammenführen“ an, auch wenn die Anlage nicht mehr „aufgeteilt“ sagt.
+  openHeatingSplit?: true
   propertyId: string
   name: string
   energy: HeatingEnergy
