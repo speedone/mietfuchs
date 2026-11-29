@@ -795,7 +795,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     // #762, Durchsicht M1: Gilt der gewählte Betrag bis zum Ende des Zeitraums durchgehend, gilt er ebenso schon.
     const current = currentPrepaymentAt(data, v.st, v.tenancy, from) ?? (chosen !== null && prepaymentBeforeAt(data, v.st, v.tenancy, from, { cents: chosen, heatingCents: null })?.differs === false ? chosen : null)
     // #760: Ein vorläufiger Brief kündigt nichts an; dann nennt die Zeile weder den Auszug noch „gilt schon“ als Grund.
-    return [v.st.tenancyId, announcedAdjustment(v.letter, v.st.balanceCents, v.undistributed) ?? (v.undistributed ? null : endsBeforeNote(v.letter, chosen, v.tenancy?.end, from)) ?? alreadyAppliesNote(v.letter, chosen, current, v.undistributed)]
+    return [v.st.tenancyId, announcedAdjustment(v.letter, v.st.balanceCents, v.undistributed) ?? endsBeforeNote(v.letter, chosen, v.tenancy?.end, from, v.undistributed) ?? alreadyAppliesNote(v.letter, chosen, current, v.undistributed)]
   }) : [])
   const anyAnnounced = [...announced.values()].some((t) => t !== null)
   const basisNote = data ? prepaymentBasisNote(data) : null

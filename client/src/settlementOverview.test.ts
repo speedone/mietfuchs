@@ -204,3 +204,13 @@ test('Tabelle je Mieter: kein „Brief kündigt an“, solange der Brief vorläu
   expect(alreadyAppliesNote({ adjustment: { mode: 'suggestion', newCents: null } }, 1000, 1000)).not.toBeNull()
   expect(alreadyAppliesNote({ adjustment: { mode: 'suggestion', newCents: null } }, 1000, 1000, u)).toBeNull()
 })
+
+// #760 mit #762: Ist der Brief vorläufig (nicht verteilte Kosten), kündigt er nichts an; die Zeile nennt dann weder den
+// Auszug noch „gilt schon“ als Grund, sondern nur „unvollständig“ beim Ergebnis.
+test('Vorläufiger Brief: kein Vermerk zum Auszug und kein „gilt schon“ (#760, #762)', () => {
+  const u = { cents: 50000, items: ['Nur EG'], errors: [] }
+  const none = { adjustment: { mode: 'custom' as const, newCents: null, from: null } }
+  expect(endsBeforeNote(none, 6000, '2026-04-30', '2026-05')).not.toBeNull()
+  expect(endsBeforeNote(none, 6000, '2026-04-30', '2026-05', u)).toBeNull()
+  expect(alreadyAppliesNote({ adjustment: { mode: 'suggestion', newCents: null } }, 1000, 1000, u)).toBeNull()
+})

@@ -116,8 +116,9 @@ export function alreadyAppliesNote(letter: Pick<StatementLetter, 'adjustment'> |
 }
 // #762: Gewählt ist eine Anpassung (`chosenCents`), das Mietverhältnis endet aber vor ihrem Monat (`endsBefore`, dieselbe
 // Regel wie `lettersOf`); der Brief lässt den Satz weg, und die Zeile sagt es.
-export function endsBeforeNote(letter: Pick<StatementLetter, 'adjustment'> | null | undefined, chosenCents: number | null, end: string | null | undefined, from: string): string | null {
-  if (!letter || letter.adjustment.mode === 'none' || letter.adjustment.newCents !== null || chosenCents === null) return null
+// #760: Ist der Brief vorläufig (`undistributed`), kündigt er ohnehin nichts an; dann kein Grund zum Auszug.
+export function endsBeforeNote(letter: Pick<StatementLetter, 'adjustment'> | null | undefined, chosenCents: number | null, end: string | null | undefined, from: string, undistributed: Undistributed | null = null): string | null {
+  if (!letter || undistributed || letter.adjustment.mode === 'none' || letter.adjustment.newCents !== null || chosenCents === null) return null
   if (end == null || !endsBefore(end, from)) return null
   return `Brief kündigt keine Anpassung an: Mietverhältnis endet am ${fmtDate(end)}, vor ${monthName(from)}`
 }
