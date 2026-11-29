@@ -25,10 +25,18 @@ export type AccessInfo = {
   codeFileName?: string
   // Programmfenster koppeln (#528, Schritt 2): ob der Server das kann (Passwort und HTTPS) und wie viele gekoppelt sind
   pairing?: { available: boolean; devices: number }
+  // #774: Automatisch abmelden nach (Minuten, nur mit Passwort) und, mit Sitzung im Browser, wann sie ohne Nutzung endet.
+  // Das Fenster und gekoppelte Fenster haben keine `session`: Sie werden nie automatisch abgemeldet.
+  idleMinutes?: number
+  session?: { endsInMs: number; idleMs: number }
 }
 
 const MODES: readonly AccessMode[] = ['setup', 'password', 'off', 'transition', 'none']
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+
+const positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
+export const sessionOf = (raw: unknown): { endsInMs: number; idleMs: number } | null =>
+  isObject(raw) && positive(raw.endsInMs) && positive(raw.idleMs) ? { endsInMs: raw.endsInMs, idleMs: raw.idleMs } : null
 
 // Eine Antwort, die nicht so aussieht, ist keine: Dann bleibt es bei der App wie bisher (der Server prüft ohnehin).
 export function accessInfoOf(raw: unknown): AccessInfo | null {
@@ -48,6 +56,8 @@ export function accessInfoOf(raw: unknown): AccessInfo | null {
     ...(typeof raw.codeFile === 'string' && raw.codeFile ? { codeFile: raw.codeFile } : {}),
     ...(typeof raw.codeFileName === 'string' && raw.codeFileName ? { codeFileName: raw.codeFileName } : {}),
     ...(isObject(raw.pairing) ? { pairing: { available: raw.pairing.available === true, devices: typeof raw.pairing.devices === 'number' ? raw.pairing.devices : 0 } } : {}),
+    ...(typeof raw.idleMinutes === 'number' ? { idleMinutes: raw.idleMinutes } : {}),
+    ...(sessionOf(raw.session) ? { session: sessionOf(raw.session) as { endsInMs: number; idleMs: number } } : {}),
   }
 }
 
@@ -86,7 +96,15 @@ export function onAccessDemand(listener: (demand: AccessDemand) => void): () => 
 // Das ist hingenommen: Sie bekommen mit abgelaufener Sitzung nur ein leeres Bild oder eine Fehlerseite, und der nächste
 // Abruf über api() öffnet den Dialog.
 export async function appFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  const res = await fetch(input, init)
+  let res: Response
+  try {
+    res = await fetch(input, init)
+  } catch (e) {
+    // Ein eigener Abbruch bleibt einer; alles andere ist die Verbindung, und der Browser nennt sie nur englisch (#774)
+    if (init?.signal?.aborted === true || isAbort(e)) throw e
+    window.dispatchEvent(new Event(OFFLINE_EVENT))
+    throw new OfflineError(e)
+  }
   if (res.status === 401 && typeof res.clone === 'function') {
     const body: unknown = await res.clone().json().catch(() => null)
     const demand = demandOf(res.status, body)
@@ -94,6 +112,31 @@ export async function appFetch(input: RequestInfo | URL, init?: RequestInit): Pr
   }
   return res
 }
+
+// ---------- Netz weg (#774) ----------
+
+// Mietfuchs antwortet nicht (Rechner im Ruhezustand, Container startet neu, Server beendet). `fetch` wirft dann einen
+// TypeError mit dem Text des Browsers: „Failed to fetch“ (Chromium), „NetworkError when attempting to fetch resource.“
+// (Firefox), „Load failed“ (Safari). Er stand roh in der Oberfläche. Übersetzt wird hier, an der einen Stelle, über die
+// jeder Abruf geht; jede Seite zeigt ihn über `errorText` (api.ts). Eingaben bleiben stehen, denn nichts davon leert ein
+// Formular.
+// Ein Abruf scheiterte am Netz: AccessGate fragt dann, bis Mietfuchs wieder antwortet, und lädt nach (App.tsx)
+export const OFFLINE_EVENT = 'mietfuchs:netz-weg'
+export function onOffline(listener: () => void): () => void {
+  window.addEventListener(OFFLINE_EVENT, listener)
+  return () => window.removeEventListener(OFFLINE_EVENT, listener)
+}
+export const OFFLINE_TEXT = 'Mietfuchs ist gerade nicht erreichbar. Prüfen Sie, ob Mietfuchs noch läuft, und versuchen Sie es dann noch einmal.'
+export class OfflineError extends Error {
+  constructor(cause: unknown) {
+    super(OFFLINE_TEXT, { cause })
+    this.name = 'OfflineError'
+  }
+}
+const isAbort = (e: unknown): boolean => e !== null && typeof e === 'object' && (e as { name?: unknown }).name === 'AbortError'
+// Der Text eines Netzfehlers des Browsers, falls einer doch an appFetch vorbei kam (errorText fängt ihn ab)
+export const isRawNetworkError = (e: unknown): boolean =>
+  e instanceof TypeError && /failed to fetch|networkerror|load failed|fetch failed|network request failed/i.test(e.message)
 
 // Der Zustand für diese Anfrage; ohne lesbare Antwort `null` (ältere Fassung, Netz weg): Dann zeigt die App sich wie
 // bisher, und eine verlangte Anmeldung meldet sich über das Ereignis.
@@ -105,6 +148,26 @@ export async function loadAccess(): Promise<AccessInfo | null> {
   } catch {
     return null
   }
+}
+
+// ---------- Mehrere Tabs (#774) ----------
+
+// An- und Abmeldung wirken sofort in allen Tabs desselben Browsers (das Cookie gilt für alle). Über den Kanal geht nur,
+// was geschah, nie eine Kennung oder ein Passwort; wer es hört, fragt den Server selbst.
+export type AccessBroadcast = 'signedIn' | 'signedOut'
+const CHANNEL = 'mietfuchs-anmeldung'
+const channel = (): BroadcastChannel | null => (typeof BroadcastChannel === 'function' ? new BroadcastChannel(CHANNEL) : null)
+export function broadcastAccess(what: AccessBroadcast): void {
+  const c = channel()
+  if (!c) return
+  c.postMessage(what)
+  c.close()
+}
+export function onAccessBroadcast(listener: (what: AccessBroadcast) => void): () => void {
+  const c = channel()
+  if (!c) return () => {}
+  c.onmessage = (e: MessageEvent<unknown>) => { if (e.data === 'signedIn' || e.data === 'signedOut') listener(e.data) }
+  return () => c.close()
 }
 
 // Nach der Anmeldung im Dialog: Seiten, die beim Laden ein 401 bekamen, laden neu (App.tsx, Shell)

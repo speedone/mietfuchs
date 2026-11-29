@@ -114,3 +114,43 @@ test('409: Fenster zu, Zustand neu lesen, der Satz als Mitteilung', async () => 
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(await screen.findAllByText('Ein Passwort ist schon festgelegt. Ändern lässt es sich in den Einstellungen.')).not.toHaveLength(0)
 })
+
+// #774: „Automatisch abmelden nach“, feste Stufen, nur mit Passwort; der angezeigte Wert ist der gespeicherte
+const idleField = () => screen.getByLabelText('Automatisch abmelden nach') as HTMLSelectElement
+
+test('Abmeldezeit: zeigt die gespeicherte Stufe, nur die Stufen, speichert als Entwurf', async () => {
+  const { calls, reload } = setup({ ...base, idleMinutes: 60 })
+  const select = idleField()
+  expect(select.value).toBe('60')
+  expect(select.selectedOptions[0]?.textContent).toBe('1 Stunde')
+  expect([...select.options].map((o) => o.textContent)).toEqual(['15 Minuten', '30 Minuten', '1 Stunde', '2 Stunden', '4 Stunden', '8 Stunden'])
+  expect(document.body.textContent).toContain('Tippen, Klicken und Blättern zählen als Nutzung')
+  expect(document.body.textContent).toContain('spätestens nach 8 Stunden')
+  fireEvent.change(select, { target: { value: '120' } })
+  expect(calls).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: /^Speichern/ }))
+  await waitFor(() => expect(calls).toEqual([{ url: '/api/auth/idle', method: 'PUT', body: { minutes: 120 } }]))
+  await waitFor(() => expect(reload).toHaveBeenCalled())
+  expect(await screen.findByText('Gespeichert: Automatisch abmelden nach 2 Stunden.')).toBeTruthy()
+})
+
+test('Abmeldezeit: ohne oder mit fremdem Wert zeigt das Feld die Voreinstellung 30 Minuten', () => {
+  setup({ ...base, idleMinutes: 45 })
+  expect(idleField().value).toBe('30')
+  expect(idleField().selectedOptions[0]?.textContent).toBe('30 Minuten')
+  cleanup()
+  setup({ ...base })
+  expect(idleField().value).toBe('30')
+})
+
+test('Abmeldezeit: im Programmfenster mit Satz, dass das Fenster angemeldet bleibt; ohne Passwort kein Feld; mit NKA_AUTH bedienbar', () => {
+  setup({ ...base, window: true, idleMinutes: 30 })
+  expect(document.body.textContent).toContain('dieses Programmfenster bleibt angemeldet')
+  cleanup()
+  setup({ ...base, mode: 'transition', required: false, signedIn: false })
+  expect(screen.queryByLabelText('Automatisch abmelden nach')).toBeNull()
+  cleanup()
+  setup({ ...base, envFixed: true, idleMinutes: 15 })
+  expect(idleField().disabled).toBe(false)
+  expect(idleField().value).toBe('15')
+})

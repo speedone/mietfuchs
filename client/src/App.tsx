@@ -3,11 +3,12 @@ import type { CostItem, HeatingPlant, Settings, Tenancy, Unit } from './types'
 import type { JumpTarget } from './focus'
 import { ACCESS_TARGET, AI_SETTINGS_TARGET, NEW_UNIT_TARGET, UPDATE_GUIDE_TARGET } from './jumpTargets'
 import { api, errorText } from './api'
-import { AccessContext, announceSignedIn, loadAccess, onAccessDemand, onSignedInAgain, useAccess, type AccessInfo } from './access'
+import { AccessContext, announceDemand, announceSignedIn, broadcastAccess, loadAccess, onAccessBroadcast, onAccessDemand, onOffline, onSignedInAgain, useAccess, type AccessInfo } from './access'
 import { accessView, failedAttemptsText, showsSignOut, showsTransitionHint, takeSetupCode } from './accessView'
 import AccessHint from './components/AccessHint'
 import { EInvoicePage } from './components/EInvoicePage'
-import LoginDialog, { type LoginResult } from './components/LoginDialog'
+import LoginDialog, { SessionWarning, type LoginResult } from './components/LoginDialog'
+import { watchSession, type SessionWatch } from './sessionWatch'
 import Anmeldung from './pages/Anmeldung'
 import Einrichtung from './pages/Einrichtung'
 import { PeriodProvider, usePeriod, useSwitchTo } from './period'
@@ -399,6 +400,7 @@ function Shell() {
       toastShell(errorText(e), 'error')
       return
     }
+    broadcastAccess('signedOut')
     await access?.reload()
   }
   const propertyId = property?.id
@@ -686,6 +688,9 @@ function eInvoiceParam(): string | null {
 // Schale hängt erst danach ein, denn sie fragt gleich den Server; ohne Anmeldung bekäme jede Frage ein 401. Läuft
 // während der Arbeit die Sitzung ab, meldet ein Abruf das Ereignis (access.ts), und die Anmeldung erscheint als Dialog
 // über der Seite; ihre Eingaben bleiben stehen. Verlangt der Server die Einrichtung, wird neu gefragt.
+// Wie oft nach einem Netzaussetzer gefragt wird, ob Mietfuchs wieder antwortet
+const RECONNECT_MS = 2_000
+
 function AccessGate({ children }: { children: ReactNode }) {
   // Der Code aus `#einrichtung=…` wird einmal gelesen und gleich aus der Adresse genommen
   const [setupCode, setSetupCode] = useState(() => takeSetupCode())
@@ -702,6 +707,80 @@ function AccessGate({ children }: { children: ReactNode }) {
     }
     setDialog((d) => d ?? { opener: document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null })
   }), [reload])
+  // Das Ende der Sitzung im Blick (#774, sessionWatch.ts): nur mit Sitzung im Browser. Das Programmfenster und ein
+  // gekoppeltes Fenster werden nie automatisch abgemeldet, ohne Anmeldung läuft nichts davon.
+  const session = info !== 'loading' && info !== null && info.required && info.signedIn && !info.window && !info.device ? info.session ?? null : null
+  const [warning, setWarning] = useState<number | null>(null)
+  const watch = useRef<SessionWatch | null>(null)
+  useEffect(() => {
+    if (!session) return
+    const w = watchSession(session, {
+      onExpired: (now) => {
+        setWarning(null)
+        if (accessView(now) === 'setup') announceDemand('setup')
+        else announceDemand('login')
+        broadcastAccess('signedOut')
+      },
+      onWarn: (ms) => setWarning(ms),
+      onUnwarn: () => setWarning(null),
+    })
+    watch.current = w
+    return () => {
+      w.stop()
+      watch.current = null
+    }
+  }, [session])
+  // Abgemeldet: die Klasse für Druck und Mitteilungen (tw.css), solange die Anmeldung die Seite verdeckt
+  useEffect(() => {
+    document.documentElement.classList.toggle('access-covered', dialog !== null)
+    return () => document.documentElement.classList.remove('access-covered')
+  }, [dialog])
+  // Kurzer Netzaussetzer (#774 Durchsicht): fragen, bis Mietfuchs wieder antwortet, dann wie nach der Anmeldung
+  // nachladen (ohne offene Formulare zu verwerfen); ohne Sitzung erscheint stattdessen die Anmeldung
+  const reconnecting = useRef(false)
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined
+    const stop = onOffline(() => {
+      if (reconnecting.current) return
+      reconnecting.current = true
+      timer = setInterval(() => {
+        void loadAccess().then((now) => {
+          if (now === null || !reconnecting.current) return
+          reconnecting.current = false
+          clearInterval(timer)
+          const view = accessView(now)
+          if (view === 'login') announceDemand('login')
+          else if (view === 'setup') announceDemand('setup')
+          else announceSignedIn()
+        })
+      }, RECONNECT_MS)
+    })
+    return () => {
+      stop()
+      clearInterval(timer)
+      reconnecting.current = false
+    }
+  }, [])
+  // Mehrere Tabs: An- und Abmeldung in einem gelten sofort in allen; gefragt wird der Server, nicht die Nachricht
+  const dialogOpen = useRef(false)
+  dialogOpen.current = dialog !== null
+  useEffect(() => onAccessBroadcast((what) => {
+    void loadAccess().then((now) => {
+      if (now === null) return
+      const view = accessView(now)
+      if (what === 'signedOut') {
+        if (view === 'login') announceDemand('login')
+        else if (view === 'setup') announceDemand('setup')
+        return
+      }
+      if (view !== 'app') return
+      const again = dialogOpen.current
+      setDialog(null)
+      setWarning(null)
+      setInfo(now)
+      if (again) announceSignedIn()
+    })
+  }), [])
   const toast = useToast()
   const signedIn = useCallback(async ({ failedAttempts }: LoginResult) => {
     const again = dialog !== null
@@ -709,6 +788,7 @@ function AccessGate({ children }: { children: ReactNode }) {
     const note = failedAttemptsText(failedAttempts)
     if (note) toast(note, 'info')
     await reload()
+    broadcastAccess('signedIn')
     // Aus dem Dialog: Die Seite darunter lädt neu, was beim Laden am 401 gescheitert ist
     if (again) announceSignedIn()
   }, [dialog, reload, toast])
@@ -721,6 +801,7 @@ function AccessGate({ children }: { children: ReactNode }) {
   const setupDone = useCallback(async () => {
     clearSetupCode()
     await reload()
+    broadcastAccess('signedIn')
   }, [clearSetupCode, reload])
   const state = useMemo(() => ({ info: info === 'loading' ? null : info, reload, setupCode, clearSetupCode }), [info, reload, setupCode, clearSetupCode])
   // Bis zur Antwort bleibt die Seite leer, damit weder die App noch die Anmeldung kurz aufblitzt
@@ -730,8 +811,13 @@ function AccessGate({ children }: { children: ReactNode }) {
   if (info && view === 'login') return <Anmeldung info={info} onSignedIn={(r) => void signedIn(r)} onStale={(m) => void stale(m)} />
   return (
     <AccessContext.Provider value={state}>
-      {children}
-      {dialog && <LoginDialog info={info} opener={dialog.opener} onSignedIn={(r) => void signedIn(r)} onStale={(m) => void stale(m)} onClose={() => setDialog(null)} />}
+      {/* Abgemeldet verdeckt die Anmeldung die Seite: für Tastatur und Vorleser `inert`, fürs Auge der Hintergrund (#774) */}
+      <div className="contents" inert={dialog !== null}>{children}</div>
+      {dialog && <LoginDialog info={info} opener={dialog.opener} onSignedIn={(r) => void signedIn(r)} onStale={(m) => void stale(m)} />}
+      {!dialog && warning !== null && (
+        <SessionWarning remainingMs={warning} onClose={() => setWarning(null)}
+          onStay={() => { setWarning(null); void watch.current?.stayIn() }} />
+      )}
     </AccessContext.Provider>
   )
 }

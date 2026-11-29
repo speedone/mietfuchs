@@ -76,8 +76,9 @@ dann ohne Anmeldung. Beim Docker-Image entscheidet das die Freigabe des Ports, e
 Für die Anmeldung legt Mietfuchs im Datenordner die Datei `zugang.json` an (der Passwort-Hash nach
 scrypt, nie das Passwort selbst) und, solange kein Passwort festgelegt ist, `einrichtungscode.txt`.
 Beide gehen nicht in Backups, Vorversionen und den Umzug ein. Angemeldete Geräte erkennt Mietfuchs
-an einem Cookie, das nur für die Sitzung gilt; es endet nach 30 Minuten ohne Aktivität, spätestens
-nach 8 Stunden und mit jedem Neustart von Mietfuchs. Fehlgeschlagene Anmeldungen schreibt Mietfuchs
+an einem Cookie, das nur für die Sitzung gilt; es endet nach der eingestellten Zeit ohne Nutzung
+(Voreinstellung 30 Minuten, wählbar von 15 Minuten bis 8 Stunden), spätestens nach 8 Stunden und mit
+jedem Neustart von Mietfuchs. Fehlgeschlagene Anmeldungen schreibt Mietfuchs
 mit der Adresse des Geräts in sein Protokoll auf Ihrem Rechner.
 
 Seit Version 0.17 spricht Mietfuchs auf demselben Port auch HTTPS, mit einem eigenen Zertifikat, das

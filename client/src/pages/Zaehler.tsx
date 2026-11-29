@@ -123,7 +123,7 @@ export default function Zaehler({ units, focus, onFocusDone }: Props) {
   }, [param, propertyId])
 
   useEffect(() => {
-    load().catch((e: unknown) => setError(loadErrorText(e, 'Server nicht erreichbar.')))
+    load().catch((e: unknown) => setError(loadErrorText(e)))
   }, [load])
 
   async function saveMeter() {

@@ -1348,3 +1348,9 @@ test('Lexikon: die Liste begrenzt ihre Höhe und rollt nur in der breiten Ansich
   expect(limited.length).toBeGreaterThan(0)
   expect(limited.filter((d) => !d.context.includes('@container (min-width: 44rem)')).map((d) => `${d.prop} in ${d.context.join(' > ')}`)).toEqual([])
 })
+
+// #774 Durchsicht: Solange die Anmeldung die Seite verdeckt (`access-covered` an html), druckt Strg+P nur einen Satz
+test('verdeckt: Druck nur ein Satz', () => {
+  expect(twCss).toMatch(/@media print\s*\{[^}]*html\.access-covered body > \*[^}]*display: none !important/)
+  expect(twCss).toMatch(/html\.access-covered body::before\s*\{[^}]*content: "Mietfuchs ist abgemeldet/)
+})

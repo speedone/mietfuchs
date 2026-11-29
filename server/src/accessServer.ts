@@ -13,6 +13,8 @@ import {
   channelOf, expectedProofs, pairingConfirmation, type Channel, type AccessFile, type AccessMode, type AccessState, type AttemptKind, type AuthSetting, type Device, type EnvPassword, type Stage,
 } from './access.ts'
 import type { ProxyTrust } from './trustProxy.ts'
+import { routePath } from './routePath.ts'
+import { DEFAULT_IDLE_MINUTES, idleLabel, idleMinutesOf, isIdleMinutes, type IdleMinutes } from '../../shared/sessionIdle.ts'
 
 export type AccessOptions = {
   dataDir: string
@@ -40,6 +42,8 @@ export type AccessOptions = {
   version?: string
   // Gültigkeit eines Kopplungscodes; kürzer nur im Testgriff NKA_TEST_PAIRING_SECONDS
   pairingSeconds?: number
+  // Nur Prüfungen (#774): wie lang eine Minute der Abmeldezeit dauert (NKA_TEST_SESSION_MINUTE_MS)
+  sessionMinuteMs?: number
   log?: (line: string) => void
   logError?: (line: string) => void
   now?: () => number
@@ -61,6 +65,9 @@ export type AccessInfo = {
   codeFileName?: string
   // Programmfenster koppeln: möglich (Passwort und HTTPS) und wie viele gekoppelt sind (die Zahl nur angemeldet)
   pairing: { available: boolean, devices: number }
+  // #774: Automatisch abmelden nach (nur mit Passwort) und, mit Sitzung im Browser, wann sie ohne Nutzung endet
+  idleMinutes?: number
+  session?: { endsInMs: number, idleMs: number }
 }
 
 // Die Vorabfrage der Kopplung (`GET /api/auth/pair`, #528): der Fingerabdruck des eigenen Zertifikats (öffentlich, er
@@ -107,7 +114,10 @@ export function createAccess(options: AccessOptions) {
   const channels = new WeakMap<Request, { channel: Channel, origin: string | null }>()
   const allowedHosts = (options.allowedHosts ?? '').split(',').map((h) => h.trim().toLowerCase()).filter((h) => h && h !== '*')
   const codePath = path.join(dataDir, CODE_FILE)
-  const sessions = createSessions({ now })
+  // Automatisch abmelden nach (#774): aus zugang.json, nur mit Passwort; `minuteMs` nur für Prüfungen (NKA_TEST_SESSION_MINUTE_MS)
+  let idleMinutes: IdleMinutes = DEFAULT_IDLE_MINUTES
+  const minuteMs = options.sessionMinuteMs ?? 60_000
+  const sessions = createSessions({ now, idleMs: () => idleMinutes * minuteMs })
   const brake = createBrake({ now })
   const hashes = createHashQueue()
   // Bis zum Start streng: Vorher beantwortet der Server ohnehin keine Anfrage (index.ts wartet auf `startup`)
@@ -181,8 +191,9 @@ export function createAccess(options: AccessOptions) {
     }
     generation++
     state = { ...state, mode: 'setup', hash: null, required: requiredFor('setup'), proxyStrict: true }
-    // Zurücksetzen heißt neu anfangen: auch gekoppelte Fenster koppeln neu
+    // Zurücksetzen heißt neu anfangen: auch gekoppelte Fenster koppeln neu, die Abmeldezeit ist wieder die Voreinstellung
     devices = []
+    idleMinutes = DEFAULT_IDLE_MINUTES
     changedAt = file.changedAt
     seenAt.clear()
     pairing = null
@@ -240,6 +251,7 @@ export function createAccess(options: AccessOptions) {
     // Geräte nur mit Passwort: Eine von Hand geänderte Datei mit `off` oder `setup` ließe sie sonst bei einer späteren
     // Einrichtung wieder aufleben
     devices = known?.mode === 'password' ? known.devices ?? [] : []
+    idleMinutes = known?.mode === 'password' ? idleMinutesOf(known.idleMinutes) : DEFAULT_IDLE_MINUTES
     changedAt = known?.changedAt ?? ''
     if (initial.write) {
       try {
@@ -324,7 +336,18 @@ export function createAccess(options: AccessOptions) {
   }
 
   const tokensOf = (req: Request): string[] => cookieValues(header(req, 'cookie'), cookieName(state.instance))
-  const hasSession = (req: Request): boolean => tokensOf(req).some((token) => sessions.check(token))
+  // Die Frage nach dem Zustand (genau GET/HEAD /api/auth) verlängert keine Sitzung (#774); jede andere Anfrage schon
+  // Was die Sitzung verlängert (#774): nur Anfragen, die etwas ändern (vom Nutzer ausgelöst), darunter die
+  // Aktivitätsmeldung der Oberfläche (POST /api/auth/activity) bei Tastatur- und Zeigereingaben. Lesen verlängert nicht:
+  // Hintergrundabfragen (Update-Hinweis, Stand des Backups beim Fokus, Vorschaubilder) und die Frage nach dem Zustand
+  // hielten sonst jeden offenen Tab angemeldet.
+  const touches = (req: Request): boolean => req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS'
+  // Nur nachsehen: Verlängert wird erst in der Vorschaltung, wenn die Anfrage durchgelassen wird (Durchsicht M1: eine
+  // abgewiesene Anfrage fremder Herkunft verlängerte sonst die Sitzung)
+  const hasSession = (req: Request): boolean => tokensOf(req).some((token) => sessions.check(token, { touch: false }))
+  // Wie lange die Sitzung dieser Anfrage noch gilt (die längste, falls mehrere Cookies), ohne sie zu verlängern
+  const sessionEndsIn = (req: Request): number | null =>
+    tokensOf(req).reduce<number | null>((best, token) => { const left = sessions.endsIn(token); return left !== null && (best === null || left > best) ? left : best }, null)
   // Das Fenster gilt als angemeldet und als „am Rechner“ (Einrichtung ohne Code): nur im Fenster, nur vom Rechner selbst
   // (127.0.0.1/::1 ohne jede Proxy-Kopfzeile, `fromThisComputer`), zeitkonstant verglichen. Über die Adresse einer
   // Netzwerkkarte ist der Schlüssel wirkungslos; von dort meldet sich ein gekoppeltes Fenster mit Geräteschlüssel über HTTPS an.
@@ -371,6 +394,8 @@ export function createAccess(options: AccessOptions) {
     }
     if (decision.noStore) res.setHeader('Cache-Control', 'no-store')
     res.locals.shortHealth = decision.shortHealth
+    // Durchgelassen und eine Änderung: erst jetzt verlängern (401, 403, 409 der Vorschaltung verlängern nie)
+    if (touches(req)) for (const token of tokensOf(req)) sessions.check(token, { touch: true })
     next()
   }
 
@@ -384,6 +409,7 @@ export function createAccess(options: AccessOptions) {
   // für sensibel, weil dieselbe Datei den Hash trägt (js/clear-text-storage-of-sensitive-data, Fehlalarm)
   function save(file: AccessFile): void {
     writeAccessFile(dataDir, file)
+    idleMinutes = idleMinutesOf(file.idleMinutes)
     generation++
     state = { ...state, mode: file.mode, hash: file.hash ?? null, required: requiredFor(file.mode), proxyStrict: false }
     devices = file.devices ?? []
@@ -395,6 +421,8 @@ export function createAccess(options: AccessOptions) {
   const fileOf = (mode: AccessMode, hash?: string, list: Device[] = devices): AccessFile => ({
     version: 1, mode, instance: state.instance, ...(hash ? { hash } : {}), changedAt: new Date(now()).toISOString(),
     ...(mode === 'password' && list.length ? { devices: list } : {}),
+    // Die Abmeldezeit gilt nur mit Passwort; jeder Weg weg davon (ausschalten, zurücksetzen) nimmt die Voreinstellung
+    ...(mode === 'password' && idleMinutes !== DEFAULT_IDLE_MINUTES ? { idleMinutes } : {}),
   })
   // `lastSeen` ändert den Zugang nicht: kein `generation`, `changedAt` bleibt; ein Fehler kostet nur die Angabe
   function noteSeen(device: Device): void {
@@ -464,6 +492,11 @@ export function createAccess(options: AccessOptions) {
   // gar nicht gilt (lokal ohne Proxy); das bisherige Passwort braucht sie trotzdem.
   const mayManage = (req: Request): boolean => signedIn(req) || !gateActive(state, proxyHeadersPresent(req.headers))
 
+  const sessionPart = (req: Request): { session?: { endsInMs: number, idleMs: number } } => {
+    const left = gateActive(state, proxyHeadersPresent(req.headers)) ? sessionEndsIn(req) : null
+    return left === null ? {} : { session: { endsInMs: left, idleMs: sessions.idleMs() } }
+  }
+
   function info(req: Request): AccessInfo {
     const here = fromThisComputer(req.socket.remoteAddress, req.headers)
     const window = atWindow(req)
@@ -472,6 +505,10 @@ export function createAccess(options: AccessOptions) {
       mode: state.mode,
       required: gateActive(state, proxyHeadersPresent(req.headers)),
       signedIn: window || device || hasSession(req),
+      // Automatisch abmelden (#774): die Einstellung nur mit Passwort; das Ende nur für eine Sitzung im Browser (kein
+      // Geheimnis, die Kennung bleibt im Cookie)
+      ...(state.mode === 'password' && mayManage(req) ? { idleMinutes } : {}),
+      ...sessionPart(req),
       window,
       device,
       reachable: state.reachable,
@@ -624,6 +661,32 @@ export function createAccess(options: AccessOptions) {
       newSession(req, res)
       log('Das Passwort für Mietfuchs ist geändert; alle anderen Geräte sind abgemeldet.')
       res.json({ ok: true })
+    })
+
+    // Die Aktivitätsmeldung der Oberfläche (#774): Tastatur- oder Zeigereingabe, höchstens alle paar Minuten. Geschützt
+    // wie jede Route (Vorschaltung: Sitzung, Herkunft); verlängert wird schon dort, weil sie etwas ändert (`touches`).
+    app.post('/api/auth/activity', (req, res) => {
+      res.json({ endsInMs: sessionEndsIn(req) })
+    })
+
+    // Automatisch abmelden nach (#774): nur die Stufen, nur mit Passwort, nur wer verwalten darf. Ändert nicht den Zugang
+    // (kein `generation`, `changedAt` bleibt), gilt sofort für alle Sitzungen ab ihrer nächsten Nutzung.
+    app.put('/api/auth/idle', json, (req, res) => {
+      if (setting === 'off' || state.mode !== 'password') return res.status(409).json({ error: 'Ohne Passwort meldet Mietfuchs niemanden automatisch ab.' })
+      if (!mayManage(req)) return res.status(401).json({ error: 'Bitte melden Sie sich an.', login: true })
+      const { minutes } = bodyOf(req)
+      if (!isIdleMinutes(minutes)) return res.status(400).json({ error: 'Bitte wählen Sie eine der angebotenen Zeiten.' })
+      const before = idleMinutes
+      idleMinutes = minutes
+      try {
+        writeAccessFile(dataDir, { ...fileOf('password', state.hash ?? undefined), changedAt })
+      } catch (err) {
+        idleMinutes = before
+        logError(`Die Abmeldezeit ließ sich nicht speichern (${ACCESS_FILE}): ${(err as Error).message}`)
+        return res.status(500).json({ error: `Die Einstellung ließ sich nicht speichern (${ACCESS_FILE} im Datenordner).` })
+      }
+      log(`Automatisch abmelden nach ${idleLabel(minutes)} ohne Nutzung.`)
+      res.json({ ok: true, idleMinutes, ...sessionPart(req) })
     })
 
     app.post('/api/auth/off', json, async (req, res) => {

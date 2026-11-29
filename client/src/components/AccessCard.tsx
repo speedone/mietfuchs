@@ -20,6 +20,9 @@ import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field from './Field'
 import PairingSection from './PairingSection'
+import DraftActions from './DraftActions'
+import { useDraft } from '../useDraft'
+import { IDLE_STEPS_MINUTES, SESSION_MAX_HOURS, idleLabel, idleMinutesOf, isIdleMinutes, type IdleMinutes } from '../../../shared/sessionIdle.ts'
 
 type Action = 'change' | 'setup' | 'logoutAll' | 'off'
 type Form = { action: Action; current: string; code: string; next: NewPassword }
@@ -116,6 +119,7 @@ export default function AccessCard({ jump }: { jump?: JumpProps }) {
         {password && <button type="button" className="btn secondary" onClick={() => open('logoutAll')}>Auf allen Geräten abmelden</button>}
         {password && !info.envFixed && <button type="button" className="btn ghost danger-ghost ml-auto" onClick={() => open('off')}>Anmeldung ausschalten …</button>}
       </div>
+      {password && <IdleSetting info={info} onSaved={access.reload} />}
       <PairingSection info={info} />
       <Drawer open={form !== null} title={form ? TITLES[form.action] : ''} value={form} busy={busy} errors={errors}
         onClose={() => setForm(null)} onSubmit={() => { if (form) void submit(form) }}
@@ -149,5 +153,34 @@ export default function AccessCard({ jump }: { jump?: JumpProps }) {
         )}
       </Drawer>
     </Card>
+  )
+}
+
+// „Automatisch abmelden nach“ (#774): feste Stufen aus shared/sessionIdle.ts, ein Entwurf am Feld. Angezeigt wird immer
+// die gespeicherte Stufe; ein Wert außerhalb der Stufen gilt beim Server als Voreinstellung, und genau die steht hier.
+export const IDLE_OPTIONS: readonly { value: IdleMinutes; label: string }[] = IDLE_STEPS_MINUTES.map((value) => ({ value, label: idleLabel(value) }))
+
+export const idleHint = (window: boolean): string =>
+  'Ohne Nutzung meldet Mietfuchs Sie nach dieser Zeit ab; Tippen, Klicken und Blättern zählen als Nutzung. Eine längere Zeit gibt ' +
+  `an einem gemeinsam genutzten Rechner mehr preis. Jede Anmeldung endet spätestens nach ${SESSION_MAX_HOURS} Stunden.` +
+  (window ? ' Die Zeit gilt für den Zugriff per Browser; dieses Programmfenster bleibt angemeldet.' : '')
+
+function IdleSetting({ info, onSaved }: { info: AccessInfo; onSaved: () => Promise<void> }) {
+  const saved = idleMinutesOf(info.idleMinutes)
+  const draft = useDraft<IdleMinutes>(saved, { isValid: isIdleMinutes })
+  const toast = useToast()
+  return (
+    <div className="field-grid mt-3">
+      <Field label="Automatisch abmelden nach" width="l" hint={idleHint(info.window || info.device)}>
+        <select value={draft.value} onChange={(e) => { const v = Number(e.target.value); if (isIdleMinutes(v)) draft.set(v) }}>
+          {IDLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </Field>
+      <DraftActions draft={draft} what="Automatisch abmelden nach" onSave={async (minutes) => {
+        await api('/api/auth/idle', { method: 'PUT', body: JSON.stringify({ minutes }) })
+        await onSaved()
+        toast(`Gespeichert: Automatisch abmelden nach ${idleLabel(minutes)}.`)
+      }} />
+    </div>
   )
 }

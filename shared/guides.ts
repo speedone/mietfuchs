@@ -733,12 +733,12 @@ const GUIDE_DATA = {
     ],
     result: [
       'Ohne Anmeldung sehen andere Geräte nur die Anmeldeseite; Ihre Daten, Belege und das Backup gibt es erst danach.',
-      'Eine Anmeldung endet nach 30 Minuten ohne Aktivität, spätestens nach 8 Stunden. Läuft sie mitten in der Arbeit ab, fragt Mietfuchs in einem Fenster über der Seite nach dem Passwort; was Sie eingegeben haben, bleibt stehen.',
+      'Eine Anmeldung endet nach 30 Minuten ohne Nutzung, spätestens nach 8 Stunden; Tippen, Klicken und Blättern zählen als Nutzung. Die Zeit stellen Sie in der Karte „Anmeldung“ unter „Automatisch abmelden nach“ ein, von 15 Minuten bis 8 Stunden. Kurz vor dem Ende fragt Mietfuchs mit „Angemeldet bleiben“ nach. Ist sie abgelaufen, verdeckt ein Fenster die Seite und fragt nach dem Passwort; was Sie eingegeben haben, bleibt stehen. Das Programmfenster bleibt angemeldet.',
       'Nach mehreren falschen Passwörtern wartet Mietfuchs mit dem nächsten Versuch; nach der Anmeldung nennt es die Zahl der Fehlversuche seit Ihrer letzten Anmeldung.',
       'Läuft Mietfuchs nur auf Ihrem Rechner, etwa im Programmfenster ohne Zugriff aus dem Heimnetz, fragt es nicht nach einem Passwort.',
       'Richten Sie Mietfuchs in Docker ohne Browser ein, etwa über Portainer oder ein Skript, lässt sich das Passwort beim Start vorgeben: mit NKA_PASSWORD_FILE, dem Pfad zu einer Datei mit dem Passwort (etwa ein Docker Secret). Es gilt nur, solange noch kein Passwort festgelegt und die Anmeldung nicht ausgeschaltet ist; die Anleitung zu Docker beschreibt es.',
     ],
-    example: 'Ein Passwort aus vier Wörtern wie tisch-garten-wolke-ofen hat 23 Zeichen; Mietfuchs verlangt mindestens 15. Der Einrichtungscode hat 12 Zeichen in drei Gruppen, etwa K7QM-4XPA-9TRW. Eine Anmeldung gilt bis 30 Minuten ohne Aktivität und höchstens 8 Stunden.',
+    example: 'Ein Passwort aus vier Wörtern wie tisch-garten-wolke-ofen hat 23 Zeichen; Mietfuchs verlangt mindestens 15. Der Einrichtungscode hat 12 Zeichen in drei Gruppen, etwa K7QM-4XPA-9TRW. Eine Anmeldung gilt in der Voreinstellung bis 30 Minuten ohne Nutzung und höchstens 8 Stunden.',
     caveats: [
       { text: 'Im Browser geht das Passwort im Heimnetz ohne Verschlüsselung über die Leitung (HTTP); wer den Verkehr im selben Netz mitschneidet, kann es lesen. Nutzen Sie Mietfuchs deshalb nur in einem Netz, dem Sie vertrauen, nicht in einem öffentlichen WLAN.' },
       { text: 'Ab Version 1.0.0-rc.1, der ersten Testversion von 1.0, verlangt Mietfuchs im Netz ein Passwort. Wer bis dahin bewusst „Ohne Passwort weiter“ gewählt hat, bleibt dabei; jedes Gerät in Ihrem Netz kann dann Ihre Daten sehen und ändern.' },

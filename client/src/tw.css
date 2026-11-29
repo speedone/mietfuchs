@@ -675,3 +675,24 @@
     }
   }
 }
+
+/* Die Anmeldung nach dem Ende der Sitzung (#774) verdeckt die Seite ganz: Mieterdaten und IBANs sind dahinter nicht zu
+   lesen. Für Tastatur und Vorleser ist die Seite ohnehin inert (modaler Dialog, dazu `inert` an der Schale, App.tsx). */
+@layer components {
+  dialog.login-cover::backdrop {
+    background: var(--bg);
+  }
+}
+
+/* Solange die Anmeldung die Seite verdeckt (#774, `access-covered` an html, App.tsx), druckt Strg+P nur einen Satz.
+   Die Mitteilungen blendet feedback.tsx dann selbst aus. */
+@layer components {
+  @media print {
+    html.access-covered body > * {
+      display: none !important;
+    }
+    html.access-covered body::before {
+      content: "Mietfuchs ist abgemeldet. Bitte melden Sie sich an, dann können Sie drucken.";
+    }
+  }
+}

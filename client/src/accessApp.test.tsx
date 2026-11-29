@@ -14,6 +14,9 @@ const info = (over: Partial<AccessInfo> = {}): AccessInfo => ({
 
 let auth: AccessInfo
 let settingsAnswer: () => Response
+let activityAnswer: () => Response
+// Netz weg: jeder Abruf scheitert wie im Browser
+let offline = false
 // Abgelaufene Sitzung: Die Zähler antworten bis zur Anmeldung mit 401 der Vorschaltung
 let expired = false
 const calls: { path: string; method: string }[] = []
@@ -23,13 +26,17 @@ beforeEach(() => {
   calls.length = 0
   auth = info()
   settingsAnswer = () => json({ ok: true })
+  activityAnswer = () => json({ endsInMs: 30 * 60_000 })
+  offline = false
   expired = false
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0] ?? ''
     const method = init?.method ?? 'GET'
     calls.push({ path, method })
+    if (offline) throw new TypeError('Failed to fetch')
     if (path === '/api/auth') return json(auth)
+    if (path === '/api/auth/activity') return activityAnswer()
     if (path === '/api/auth/login') {
       auth = info()
       expired = false
@@ -129,6 +136,159 @@ test('401 beim Laden einer Seite: kein „Server nicht erreichbar“, nach der A
   await waitFor(() => expect(calls.filter((c) => c.path === '/api/meters').length).toBeGreaterThan(before))
   await waitFor(() => expect(document.body.textContent).not.toContain('Bitte melden Sie sich an'))
   expect(document.body.textContent).not.toContain('Server nicht erreichbar')
+})
+
+// #774: Der Server nennt das Ende der Sitzung (`session`); die Oberfläche zeigt die Anmeldung von selbst, wenn es erreicht
+// ist, und prüft, wenn das Fenster wieder sichtbar wird oder den Fokus bekommt. Die Anmeldung verdeckt die Seite (inert),
+// Eingaben bleiben. Tippen und Klicken melden sich sparsam; kurz vor dem Ende eine Vorwarnung mit „Angemeldet bleiben“.
+const LOGIN = 'Bitte melden Sie sich wieder an'
+const withSession = (endsInMs: number, idleMs: number): AccessInfo => info({ session: { endsInMs, idleMs } })
+const activities = () => calls.filter((c) => c.path === '/api/auth/activity')
+
+test('Sitzung endet ohne Zutun: die Anmeldung erscheint von selbst, verdeckt die Seite, Eingaben bleiben', async () => {
+  auth = withSession(400, 30 * 60_000)
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: /Einstellungen/ }))
+  const name = await screen.findByLabelText('Name des Vermieters')
+  fireEvent.change(name, { target: { value: 'Martina Muster' } })
+  auth = info({ signedIn: false })
+  const dialog = await screen.findByRole('dialog', { name: LOGIN })
+  expect(name.closest('[inert]')).not.toBeNull()
+  expect(dialog.closest('[inert]')).toBeNull()
+  expect(dialog.className).toContain('login-cover')
+  expect((screen.getByLabelText('Name des Vermieters', { selector: 'input' }) as HTMLInputElement).value).toBe('Martina Muster')
+  fireEvent.change(within(dialog).getByLabelText('Passwort'), { target: { value: 'tisch-garten-wolke-ofen' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Anmelden' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: LOGIN })).toBeNull())
+  expect(name.closest('[inert]')).toBeNull()
+  expect((screen.getByLabelText('Name des Vermieters') as HTMLInputElement).value).toBe('Martina Muster')
+})
+
+test('verdeckt: Druck zeigt nur einen Satz, Mitteilungen stehen nicht über der Anmeldung', async () => {
+  auth = withSession(30 * 60_000, 30 * 60_000)
+  render(<App />)
+  await screen.findByRole('navigation', { name: 'Hauptnavigation' })
+  expect(document.documentElement.classList.contains('access-covered')).toBe(false)
+  auth = info({ signedIn: false })
+  window.dispatchEvent(new Event('focus'))
+  await screen.findByRole('dialog', { name: LOGIN })
+  await waitFor(() => expect(document.documentElement.classList.contains('access-covered')).toBe(true))
+  // Die Regel für den Druck prüft uiRules.test.ts (`access-covered`); die Mitteilungen sind ausgeblendet
+  await waitFor(() => expect(document.querySelector('.toast-wrap')?.hasAttribute('hidden')).toBe(true))
+  const dialog = screen.getByRole('dialog', { name: LOGIN })
+  fireEvent.change(within(dialog).getByLabelText('Passwort'), { target: { value: 'tisch-garten-wolke-ofen' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Anmelden' }))
+  await waitFor(() => expect(document.documentElement.classList.contains('access-covered')).toBe(false))
+})
+
+test('Mausrad und Wischen zählen als Nutzung', async () => {
+  auth = withSession(1_200, 1_200)
+  activityAnswer = () => json({ endsInMs: 1_200 })
+  render(<App />)
+  await screen.findByRole('navigation', { name: 'Hauptnavigation' })
+  await new Promise((r) => setTimeout(r, 250))
+  fireEvent.wheel(document.body, { deltaY: 40 })
+  await waitFor(() => expect(activities().length).toBe(1))
+  await new Promise((r) => setTimeout(r, 250))
+  fireEvent.touchMove(document.body)
+  await waitFor(() => expect(activities().length).toBe(2))
+})
+
+test('kurzer Netzaussetzer: sobald Mietfuchs wieder antwortet, lädt die Seite von selbst nach', async () => {
+  render(<App />)
+  await screen.findByRole('navigation', { name: 'Hauptnavigation' })
+  offline = true
+  fireEvent.click(screen.getByRole('button', { name: /Zähler/ }))
+  await waitFor(() => expect(document.body.textContent).toContain('Mietfuchs ist gerade nicht erreichbar.'))
+  const before = calls.filter((c) => c.path === '/api/meters').length
+  offline = false
+  await waitFor(() => expect(calls.filter((c) => c.path === '/api/meters').length).toBeGreaterThan(before), { timeout: 6_000 })
+  await waitFor(() => expect(document.body.textContent).not.toContain('Mietfuchs ist gerade nicht erreichbar.'))
+}, 10_000)
+
+test('Rückkehr zum Fenster: Fokus oder Sichtbarkeit prüfen einmal', async () => {
+  auth = withSession(30 * 60_000, 30 * 60_000)
+  render(<App />)
+  await screen.findByRole('navigation', { name: 'Hauptnavigation' })
+  auth = info({ signedIn: false })
+  document.dispatchEvent(new Event('visibilitychange'))
+  expect(await screen.findByRole('dialog', { name: LOGIN })).toBeTruthy()
+})
+
+test('Vorwarnung kurz vor dem Ende, angesagt, „Angemeldet bleiben“ verlängert', async () => {
+  auth = withSession(800, 6_000)
+  activityAnswer = () => json({ endsInMs: 6_000 })
+  render(<App />)
+  const warning = await screen.findByRole('alertdialog', { name: 'Ihre Anmeldung endet gleich' })
+  expect(warning.textContent).toContain('bleibt stehen')
+  fireEvent.click(within(warning).getByRole('button', { name: 'Angemeldet bleiben' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Ihre Anmeldung endet gleich' })).toBeNull())
+  expect(activities().length).toBe(1)
+  expect(screen.queryByRole('dialog', { name: LOGIN })).toBeNull()
+})
+
+test('Tippen verlängert sparsam, ohne Vorwarnung', async () => {
+  auth = withSession(1_200, 1_200)
+  activityAnswer = () => json({ endsInMs: 1_200 })
+  render(<App />)
+  await screen.findByRole('navigation', { name: 'Hauptnavigation' })
+  const started = Date.now()
+  while (Date.now() - started < 2_000) {
+    fireEvent.keyDown(document.body, { key: 'a' })
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  expect(activities().length).toBeGreaterThanOrEqual(5)
+  expect(activities().length).toBeLessThanOrEqual(11)
+  expect(screen.queryByRole('alertdialog', { name: 'Ihre Anmeldung endet gleich' })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: LOGIN })).toBeNull()
+})
+
+test('Programmfenster, gekoppeltes Fenster und ohne Anmeldung: keine Prüfung, keine Aktivitätsmeldung, keine Vorwarnung', async () => {
+  for (const variant of [info({ window: true }), info({ device: true }), info({ mode: 'none', required: false, signedIn: false, reachable: 'local' })]) {
+    auth = variant
+    const { unmount } = render(<App />)
+    await screen.findByRole('navigation', { name: 'Hauptnavigation' })
+    const before = calls.filter((c) => c.path === '/api/auth').length
+    fireEvent.keyDown(document.body, { key: 'a' })
+    fireEvent.pointerDown(document.body)
+    window.dispatchEvent(new Event('focus'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await new Promise((r) => setTimeout(r, 300))
+    expect(activities()).toEqual([])
+    expect(calls.filter((c) => c.path === '/api/auth').length).toBe(before)
+    unmount()
+  }
+})
+
+test('zwei Tabs: Abmelden und Anmelden wirken sofort im anderen', async () => {
+  auth = withSession(30 * 60_000, 30 * 60_000)
+  render(<App />)
+  await screen.findByRole('navigation', { name: 'Hauptnavigation' })
+  const other = new BroadcastChannel('mietfuchs-anmeldung')
+  try {
+    auth = info({ signedIn: false })
+    other.postMessage('signedOut')
+    expect(await screen.findByRole('dialog', { name: LOGIN })).toBeTruthy()
+    auth = withSession(30 * 60_000, 30 * 60_000)
+    other.postMessage('signedIn')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: LOGIN })).toBeNull())
+  } finally {
+    other.close()
+  }
+})
+
+test('Netz weg beim Speichern: der deutsche Satz, nie „Failed to fetch“; die Eingabe bleibt', async () => {
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: /Einstellungen/ }))
+  const name = await screen.findByLabelText('Name des Vermieters')
+  fireEvent.change(name, { target: { value: 'Martina Muster' } })
+  settingsAnswer = () => { throw new TypeError('Failed to fetch') }
+  const save = screen.getAllByRole('button', { name: 'Speichern' })[0]
+  if (!save) return expect.fail('kein Knopf „Speichern“')
+  fireEvent.click(save)
+  await waitFor(() => expect(document.body.textContent).toContain('Mietfuchs ist gerade nicht erreichbar.'))
+  expect(document.body.textContent).not.toContain('Failed to fetch')
+  expect((screen.getByLabelText('Name des Vermieters') as HTMLInputElement).value).toBe('Martina Muster')
 })
 
 test('„Abmelden“ heißt für Vorleser genau so, das Zeichen davor ist ausgeblendet', async () => {

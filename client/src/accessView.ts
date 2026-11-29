@@ -4,6 +4,7 @@
 import type { AccessInfo } from './access'
 import type { Problem } from './formProblems'
 import { ApiError } from './api'
+import { SESSION_MAX_HOURS, idleLabel, idleMinutesOf } from '../../shared/sessionIdle.ts'
 
 export type AccessViewKind = 'setup' | 'login' | 'app'
 
@@ -115,7 +116,7 @@ export function accessStateText(info: AccessInfo): string {
     case 'password':
       return info.window
         ? 'Mietfuchs verlangt auf anderen Geräten ein Passwort. Dieses Fenster ist ohne Anmeldung zugelassen.'
-        : 'Mietfuchs verlangt ein Passwort. Ohne Aktivität endet eine Anmeldung nach 30 Minuten, spätestens nach 8 Stunden.'
+        : `Mietfuchs verlangt ein Passwort. Ohne Nutzung endet eine Anmeldung nach ${idleLabel(idleMinutesOf(info.idleMinutes))}, spätestens nach ${SESSION_MAX_HOURS} Stunden.`
     case 'transition':
       return 'Mietfuchs ist im Netz ohne Passwort erreichbar: Jedes Gerät in Ihrem Netz kann Ihre Daten sehen und ändern.'
     case 'off':

@@ -394,7 +394,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   // Ob die Positionen dieses Objekts da sind: Erst dann schlägt das Formular aus dem Beleg den gemerkten Schlüssel vor.
   const [itemsLoaded, setItemsLoaded] = useState(false)
   useEffect(() => {
-    load().then(() => { if (propertyId) setItemsLoaded(true) }).catch((e: unknown) => { setItemsFailed(true); setError(loadErrorText(e, 'Server nicht erreichbar - läuft `npm run dev`?')) })
+    load().then(() => { if (propertyId) setItemsLoaded(true) }).catch((e: unknown) => { setItemsFailed(true); setError(loadErrorText(e)) })
     api<Meter[]>(withProperty('/api/meters', propertyId)).then((m) => { setMeters(m); setMeterData('ok') }, () => setMeterData('failed'))
     // Neu laden, wenn das Objekt wechselt (#92).
   }, [propertyId])

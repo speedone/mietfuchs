@@ -263,7 +263,24 @@ Vertrauenszone (andere Dienste auf anderem Port bekommen das Cookie).
   Route, die das bisherige Passwort prüft. Protokoll mit Adresse (die ersten fünf, dann jede Zweierpotenz); die erste
   Anmeldung danach nennt die Zahl (`failedAttempts`, auch fehlgeschlagene Kopplungen).
 - **Sitzungen** (`createSessions`): 32 Zufallsbytes, im Speicher nur als SHA-256, höchstens 50, 30 min ohne Anfrage,
-  höchstens 8 h, ein Neustart meldet alle ab, neue Kennung bei jeder Anmeldung. Cookie `mietfuchs_<instance>` mit
+  höchstens 8 h (`SESSION_MAX_HOURS`), ein Neustart meldet alle ab, neue Kennung bei jeder Anmeldung. **Verlängert wird nur
+  durch Anfragen, die etwas ändern und die Vorschaltung bestehen** (#774, `touches` in accessServer.ts: alles außer
+  GET/HEAD/OPTIONS; geprüft wird erst ohne Verlängerung, verlängert erst nach `decision.pass`, eine abgewiesene Anfrage
+  verlängert nie), darunter die
+  Aktivitätsmeldung `POST /api/auth/activity`, die die Oberfläche bei Tastatur- und Zeigereingaben höchstens alle zwei
+  Minuten schickt (client/src/sessionWatch.ts). **Lesen verlängert nie** (`check(token, { touch: false })`): vorher
+  verlängerte jede Anfrage mit Cookie, auch Hintergrundabfragen (Stand des Backups beim Fokus, Vorschaubilder,
+  Skripte), und hielt so jeden offenen Tab angemeldet. `GET /api/auth` nennt mit Sitzung im Browser `session: { endsInMs,
+  idleMs }` (Rest ohne Nutzung, nie die Kennung; nicht für Fenster und gekoppelte Fenster, die nie ablaufen) und mit
+  Passwort `idleMinutes`, nur einer Anfrage, die verwalten darf (`mayManage`). **Automatisch abmelden nach** (`PUT /api/auth/idle`, `{ minutes }`): nur die Stufen aus
+  shared/sessionIdle.ts (15, 30, 60, 120, 240, 480 Minuten, kein „nie“, keine über der Höchstdauer), nur bei `password`
+  (sonst 409, auch bei `NKA_AUTH=off`; bei `NKA_AUTH=on` bedienbar), nur wer verwalten darf (`mayManage`), Herkunft wie
+  jede Route. Gespeichert als `idleMinutes` in `zugang.json` (wie Hash und Geräte: Einrichtung dieses Servers, nie im
+  Backup, nicht in Vorversionen, nicht im Umzug; ein fremder Wert gilt als Voreinstellung, nicht als verdorben), ohne
+  `generation` und mit unverändertem `changedAt`; Zurücksetzen und Ausschalten nehmen die Voreinstellung. Gilt sofort
+  für alle Sitzungen ab ihrer nächsten Nutzung (`createSessions` fragt `idleMs` je Prüfung); kürzer gestellt endet eine,
+  die nach der neuen Zeit schon abgelaufen wäre. Eine Zeile im Protokoll, kein Eintrag im Verlauf (die Anmeldung steht
+  nicht in der Datenbank). Testgriff `NKA_TEST_SESSION_MINUTE_MS` (Länge einer Minute der Abmeldezeit). Cookie `mietfuchs_<instance>` mit
   `HttpOnly; SameSite=Strict; Path=/`, ohne Domain und Max-Age, `Secure` nur hinter HTTPS (`viaHttps`:
   `X-Forwarded-Proto`, `Forwarded: proto=https`, `Origin` mit `https:` oder die eigene Verbindung, `req.socket.encrypted`). Bei mehreren Cookies gleichen Namens zählt
   jeder Wert (`cookieValues`). Passwort ändern, ausschalten und „Auf allen Geräten abmelden“ verlangen das bisherige
@@ -1437,6 +1454,8 @@ Nur für Tests, ein Nutzer setzt sie nie:
   Prozess bei 1, also nur auf einem leeren, einmal gestarteten Datenordner; die Konsole nennt ihn beim Start. Unter
   `seq` gewinnt bei Gleichstand immer der zuerst angelegte Datensatz, im Betrieb ein zufälliger.
 - `NKA_TEST_START_DELAY_MS`, `NKA_TEST_FREE_BYTES`: siehe scripts/CLAUDE.md bzw. db/CLAUDE.md.
+- **`NKA_TEST_SESSION_MINUTE_MS`** (#774) verkürzt die Minute der Abmeldezeit (1000: 15 Minuten dauern 15 Sekunden),
+  für die Prüfung im Browser. Die Höchstdauer von 8 Stunden bleibt.
 - **`NKA_TEST_PAIRING_SECONDS`** (Kopplung, #528) verkürzt die Gültigkeit eines Kopplungscodes (sonst 10 Minuten).
   Koppeln, Trennen und die Rückfrage des Fensters steuert dessen Selbstprüfung (`MIETFUCHS_SELFTEST_PAIR` und
   Geschwister, scripts/CLAUDE.md, Programmfenster).

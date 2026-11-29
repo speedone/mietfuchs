@@ -190,7 +190,31 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
 - **Anmeldedialog** ([LoginDialog.tsx](src/components/LoginDialog.tsx)): Läuft die Sitzung während der Arbeit ab,
   erscheint die Anmeldung als Dialog über der Seite, Eingaben und Entwürfe bleiben stehen. Er merkt sich den Fokus beim
   Scheitern und gibt ihn nach Erfolg zurück; die erste Anmeldung nach Fehlversuchen nennt ihre Zahl als Mitteilung.
-  Meldet das Ereignis `setup`, fragt `AccessGate` neu (dann die Einrichtung statt des Dialogs).
+  Meldet das Ereignis `setup`, fragt `AccessGate` neu (dann die Einrichtung statt des Dialogs). **Abgemeldet verdeckt
+  er die Seite** (#774): Hintergrund `login-cover` in tw.css (deckend, `--bg`), die Schale in einem `div.contents` mit
+  `inert`, kein „Schließen“, Esc schließt nicht; weiter nur mit Anmeldung oder Neuladen. Solange trägt `html` die Klasse
+  `access-covered`: Im Druck steht nur ein Satz (tw.css, Wächter in uiRules.test.ts), Mitteilungen blendet feedback.tsx
+  aus und sagt sie nicht an; was danach noch gilt, holt die Seite beim Nachladen neu.
+- **Ende der Sitzung im Blick** (#774, [sessionWatch.ts](src/sessionWatch.ts), gestartet in `AccessGate` nur mit
+  `session` aus `GET /api/auth`, also nie im Programmfenster, nie gekoppelt, nie ohne Anmeldung): Zeitgeber auf das Ende,
+  dann Frage an den Server; Frage beim Sichtbarwerden und Fokus (höchstens alle 5 s); `keydown`, `pointerdown`, `wheel`
+  und `touchmove` (passiv) bei
+  sichtbarem Fenster melden sich mit `POST /api/auth/activity`, höchstens alle `gapOf(idleMs)` (zwei Minuten, bei kurzen
+  Testzeiten ein Sechstel). `leadOf(idleMs)` vor dem Ende: Wer seit der letzten Meldung getippt oder geklickt hat, wird
+  gemeldet statt gewarnt; sonst nach einer Frage an den Server (ein anderer Tab kann verlängert haben) die Vorwarnung
+  `SessionWarning` (LoginDialog.tsx, `alertdialog`, „Angemeldet bleiben“, „Schließen“), nur bei sichtbarem Fenster.
+  **Mehrere Tabs**: `broadcastAccess`/`onAccessBroadcast` (access.ts, `BroadcastChannel` „mietfuchs-anmeldung“, nur
+  `signedIn`/`signedOut`, nie eine Kennung); wer es hört, fragt den Server. Gesendet nach Anmelden, Einrichten, „Abmelden“
+  und bemerktem Ablauf. **„Automatisch abmelden nach“** in der Karte „Anmeldung“ (`IdleSetting` in AccessCard.tsx, nur bei
+  `password`, auch im Fenster mit Satz dazu, mit `envFixed` bedienbar): Entwurf am Feld, Stufen aus shared/sessionIdle.ts,
+  angezeigt `idleMinutesOf(info.idleMinutes)`.
+- **Netz weg** (#774): `appFetch` wirft statt des TypeError des Browsers („Failed to fetch“, „NetworkError …“, „Load
+  failed“) `OfflineError` mit `OFFLINE_TEXT`; ein eigener Abbruch bleibt `AbortError`. `errorText` und `loadErrorText`
+  übersetzen einen rohen Netzfehler, der doch vorbeikommt, in denselben Satz; `loadErrorText(e)` nimmt sonst den Satz des
+  Servers (keine Entwicklertexte mehr, Wächter in access.test.ts). Gleiche Mitteilungen stehen nur einmal da
+  (feedback.tsx). Nach einem Netzfehler (`OFFLINE_EVENT`) fragt `AccessGate` alle 2 s, bis Mietfuchs antwortet, und lädt
+  dann über `announceSignedIn` nach (offene Formulare bleiben); ohne Sitzung kommt die Anmeldung. Zusammen mit dem Wächter gegen rohes
+  `fetch(` erreicht kein englischer Text des Browsers die Oberfläche.
 - **Karte „Anmeldung“** ([AccessCard.tsx](src/components/AccessCard.tsx), Felder in
   [AccessFields.tsx](src/components/AccessFields.tsx), Passphrase in [passphrase.ts](src/passphrase.ts)) in den
   Einstellungen, nur im Netz, mit Passwort oder im Übergang (`showsAccessCard`): „Passwort festlegen“ (mit Code, im

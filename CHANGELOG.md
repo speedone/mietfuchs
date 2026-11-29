@@ -51,6 +51,17 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Anmeldung: Endet die Anmeldung, während Mietfuchs im Browser offen ist (Zeit ohne Nutzung abgelaufen, Neustart des
+  Containers, in einem anderen Tab abgemeldet), erscheint das Anmeldefenster jetzt von selbst, wenn die Zeit um ist oder
+  das Fenster wieder sichtbar wird, und verdeckt die Seite, bis Sie sich angemeldet haben; was Sie eingegeben haben,
+  bleibt stehen und lässt sich danach ohne Neuladen speichern; solange druckt Strg+P nur einen Satz. Als Nutzung zählen
+  Tippen, Klicken, Mausrad und Wischen, nicht mehr jede Abfrage der offenen Seite im Hintergrund; kurz vor dem Ende fragt Mietfuchs mit „Angemeldet bleiben“ nach. An- und
+  Abmelden wirken sofort in allen Tabs desselben Browsers. Neu in der Karte „Anmeldung“: „Automatisch abmelden nach“ mit
+  15 Minuten bis 8 Stunden (Voreinstellung 30 Minuten wie bisher). Das Programmfenster bleibt angemeldet. Ist Mietfuchs gar nicht erreichbar (Rechner
+  im Ruhezustand, Container startet neu), steht überall „Mietfuchs ist gerade nicht erreichbar. Prüfen Sie, ob Mietfuchs
+  noch läuft, und versuchen Sie es dann noch einmal.“ statt des englischen Texts des Browsers „Failed to fetch“, je Ursache
+  einmal, und antwortet Mietfuchs wieder, lädt die Seite von selbst nach
+  ([#774](https://github.com/speedone/mietfuchs/issues/774)).
 - Kontoauszug: Ein Umsatz ohne Vorschlag sagt jetzt, warum: Er nennt keine IBAN, die IBAN steht bei keinem
   Mietverhältnis (mit dem Weg, sie in den Stammdaten einzutragen), oder sie steht bei mehreren Mietverhältnissen (mit
   deren Namen, oben in der Auswahl der Zeile). Bisher stand bei allen drei Fällen „Kein Mietverhältnis zu dieser IBAN
