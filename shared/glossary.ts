@@ -274,7 +274,8 @@ export const GLOSSARY = {
     title: 'Umsatzsteuer bei Garage und Stellplatz',
     short: 'Die Vermietung von Wohnungen ist von der Umsatzsteuer befreit, die Vermietung von Plätzen zum Abstellen von Fahrzeugen nicht. Eine getrennt vermietete Garage oder ein getrennt vermieteter Stellplatz ist deshalb grundsätzlich umsatzsteuerpflichtig, auch wenn eine Privatperson sie mietet.',
     points: [
-      `Kleinunternehmerregelung: steuerfrei bei Umsätzen im Vorjahr bis ${SMALL.previousYearEuro.toLocaleString('de-DE')} € und im laufenden Jahr bis ${SMALL.currentYearEuro.toLocaleString('de-DE')} €.`,
+      `Kleinunternehmerregelung: Wohnungsmieten zählen nicht mit, Garagenmiete und übrige Umsätze schon.`,
+      `Steuerfrei, wenn diese Summe im Vorjahr ${SMALL.previousYearEuro.toLocaleString('de-DE')} € und im laufenden Jahr ${SMALL.currentYearEuro.toLocaleString('de-DE')} € nicht überschreitet.`,
       `Garage an Ihren Wohnungsmieter auf demselben Grundstück: laut Finanzverwaltung Nebenleistung der Wohnung, befreit.`,
     ],
     example: `Sie vermieten eine Garage für 60 € im Monat an einen Nachbarn, der keine Wohnung bei Ihnen hat: 720 € im Jahr sind ein steuerpflichtiger Umsatz.`,
@@ -428,7 +429,7 @@ export const GLOSSARY = {
     title: 'Kappungsgrenze',
     short: `Bei einer Erhöhung bis zur Vergleichsmiete darf die Kaltmiete innerhalb von ${CAP.years} Jahren um höchstens ${CAP.percent} % steigen, in Gemeinden oder Teilen von Gemeinden, die eine Verordnung der Landesregierung bestimmt, um höchstens ${CAP.reducedPercent} %. Ausgangspunkt ist die vereinbarte, nicht geminderte Miete ${CAP.years} Jahre vor dem Tag, an dem die Erhöhung wirken soll.`,
     points: [
-      `Erhöhungen nach Modernisierung oder wegen Betriebskosten (§§ 559 bis 560 BGB) kommen hinzu.`,
+      `Erhöhungen für Modernisierung oder Betriebskosten (§§ 559 bis 560 BGB) kommen in diesen ${CAP.years} Jahren hinzu.`,
     ],
     more: [
       `Erhöhungen nach Modernisierung oder wegen gestiegener Betriebskosten (§§ 559 bis 560 BGB) in diesen Jahren kommen hinzu.`,
@@ -492,8 +493,9 @@ export const GLOSSARY = {
       `Der Mieter muss die Angaben nachprüfen können: beim Mietspiegel Name, Stand und Feld, bei Vergleichswohnungen Anschrift, Geschoss und Lage, Fläche und Miete je m².`,
       `Ein Gutachten liegt dem Schreiben bei, ein allgemein zugänglicher Mietspiegel muss es nicht.`,
     ],
-    example: `Drei Vergleichswohnungen: Ahornweg 3, 1. OG links, 58 m², 10,20 € je m²; Ahornweg 5, EG rechts, 62 m², 10,10 € je m²; Birkenstraße 8, 2. OG Mitte, 60 m², 10,50 € je m².`,
+    example: `Drei Vergleichswohnungen mit 10,20, 10,10 und 10,50 € je m²: Verlangen Sie für Ihre Wohnung höchstens 10,10 € je m², liegt die Miete bei keiner der drei darunter.`,
     exampleMore: [
+      `Ausführlich: Drei Vergleichswohnungen: Ahornweg 3, 1. OG links, 58 m², 10,20 € je m²; Ahornweg 5, EG rechts, 62 m², 10,10 € je m²; Birkenstraße 8, 2. OG Mitte, 60 m², 10,50 € je m².`,
       `Verlangen Sie für Ihre Wohnung höchstens 10,10 € je m², liegt die Miete bei keiner der drei darunter.`,
     ],
     norm: '§ 558a Abs. 1, 2 BGB; BGH, Urteil vom 12.12.2007, VIII ZR 11/07 (Feld des Mietspiegels, Beifügen)',
@@ -507,8 +509,9 @@ export const GLOSSARY = {
       `Enthält er Angaben zu Ihrer Wohnung, müssen Sie diese in jedem Mieterhöhungsverlangen mitteilen, auch wenn Sie es mit Vergleichswohnungen oder einem Gutachten begründen.`,
       `Gemeinden mit mehr als 50 000 Einwohnern müssen einen Mietspiegel haben; ob er qualifiziert ist, sagt die Gemeinde.`,
     ],
-    example: `Sie begründen mit einem Gutachten, und die Stadt hat einen qualifizierten Mietspiegel 2025, der Ihre Wohnung im Feld für Baujahre 1950 bis 1964, 60 bis 80 m² und mittlere Lage mit 8,50 bis 11,00 € je m² führt.`,
+    example: `Sie begründen mit einem Gutachten, die Stadt hat einen qualifizierten Mietspiegel 2025 mit Ihrer Wohnung im Feld 8,50 bis 11,00 € je m²: Das Schreiben nennt Gutachten und Mietspiegel samt Feld und Spanne.`,
     exampleMore: [
+      `Ausführlich: Sie begründen mit einem Gutachten, und die Stadt hat einen qualifizierten Mietspiegel 2025, der Ihre Wohnung im Feld für Baujahre 1950 bis 1964, 60 bis 80 m² und mittlere Lage mit 8,50 bis 11,00 € je m² führt.`,
       `Das Schreiben nennt dann Gutachten und Mietspiegel samt Feld und Spanne.`,
     ],
     norm: '§ 558a Abs. 3, § 558c Abs. 4, § 558d Abs. 1 und 2 BGB',
@@ -523,8 +526,9 @@ export const GLOSSARY = {
     more: [
       `Bewahren Sie die Kontoauszüge Ihrer Bank selbst auf. Mietfuchs ersetzt sie nicht.`,
     ],
-    example: `An einem Tag im Juni gehen 850 € von der IBAN der Mieterin ein und 49,99 € an eine Buchhandlung ab.`,
+    example: `An einem Tag im Juni gehen 850 € von der IBAN der Mieterin ein und 49,99 € an eine Buchhandlung ab: Auf einem Mischkonto speichert Mietfuchs nur den Eingang einzeln, vom Einkauf weiß es nur, dass der Tag zwei Umsätze hatte.`,
     exampleMore: [
+      `Ausführlich: An einem Tag im Juni gehen 850 € von der IBAN der Mieterin ein und 49,99 € an eine Buchhandlung ab.`,
       `Auf einem Mischkonto speichert Mietfuchs nur den Eingang der Mieterin einzeln; vom Einkauf weiß es nur, dass der Tag zwei Umsätze mit 850 € Eingang und 49,99 € Ausgang hatte.`,
       `Ist 850 € das Soll des Monats im Mietkonto, steht der Eingang grün da, und „Buchen“ legt die Zahlung am Buchungstag im Mietkonto an.`,
     ],
@@ -534,6 +538,9 @@ export const GLOSSARY = {
     topic: 'operation',
     title: 'Mischkonto',
     short: `Ein Konto, auf dem neben den Mieten auch Privates läuft. So behandelt Mietfuchs jedes Konto, bis Sie es ausdrücklich als Konto nur für die Vermietung bestätigen: Gespeichert werden nur Umsätze mit Ihren Mietern und gemerkten Zahlern und Eingänge, die Sie als Mieteingang oder Kaution einordnen.`,
+    points: [
+      `Alles andere geht nur in die Summe des Tages und steht nirgends einzeln.`,
+    ],
     more: [
       `Alles andere geht nur in die Summe des Tages und steht nirgends einzeln, auch nicht im Verlauf oder in einer Sicherung.`,
     ],
@@ -711,8 +718,9 @@ export const GLOSSARY = {
     topic: 'heating',
     title: 'Betriebsstrom der Heizung',
     short: 'Der Strom für Brenner, Umwälzpumpe und Regelung einer Zentralheizung gehört zu den Heiz- und Warmwasserkosten und wird mit ihnen nach der Heizkostenverordnung verteilt, nicht als Allgemeinstrom. Hat er keinen eigenen Stromvertrag, steckt er in der Stromrechnung des Hauses; dann ist er dort herauszurechnen und abzuziehen.',
-    example: `Brenner 120 W an 6 Stunden am Tag, Umwälzpumpe 45 W und Regelung 5 W rund um die Uhr, an 220 Heiztagen: 158,4 + 237,6 + 26,4 = 422,4 kWh.`,
+    example: `Brenner 120 W an 6 Stunden am Tag, Umwälzpumpe 45 W und Regelung 5 W rund um die Uhr, an 220 Heiztagen: 158,4 + 237,6 + 26,4 = 422,4 kWh; bei 3.000 kWh für 1.050,00 € Stromrechnung sind das 147,84 €.`,
     exampleMore: [
+      `Ausführlich: Brenner 120 W an 6 Stunden am Tag, Umwälzpumpe 45 W und Regelung 5 W rund um die Uhr, an 220 Heiztagen: 158,4 + 237,6 + 26,4 = 422,4 kWh.`,
       `Die Stromrechnung des Hauses nennt 3.000 kWh für 1.050,00 €; auf die Heizung entfallen 422,4 von 3.000 kWh, also 147,84 € (Anteil am Rechnungsbetrag einschließlich Grundpreis; das ist eine Festlegung im Schätzermessen, keine Vorgabe des Gesetzes).`,
       `Diese 147,84 € stehen als Betriebsstrom bei den Heizkosten und als Abzug beim Allgemeinstrom, und die Mieter zahlen den Strom nur einmal.`,
       `Für Wohnungseigentümer lässt der Bundesgerichtshof auch einen Bruchteil der Brennstoffkosten als Schätzgrundlage zu und nennt dazu Werte aus der Literatur (3–6 % Jennißen, 4–10 % Schmidt-Futterer/Lammel, 8–10 % Wall oder höchstens 5 % Gies), legt aber selbst keinen Wert fest.`,
@@ -740,8 +748,9 @@ export const GLOSSARY = {
       { heading: `Einheitsskala und Produktskala`, text: `Bei der Einheitsskala wird der Ablesewert mit dem Bewertungsfaktor des Heizkörpers malgenommen; die Abrechnung nennt den Faktor, damit der Mieter sie nachprüfen kann, so machen es die Messdienste. Bei der Produktskala ist er schon eingerechnet.` },
       { heading: `Elektronische Geräte und Fernablesung`, text: `Elektronische Geräte setzen am Stichtag auf null und speichern den Wert des Stichtags. Geräte, die nach dem ${NEW_DEVICES_AFTER} eingebaut wurden, müssen aus der Ferne ablesbar sein, alle übrigen ab dem ${RETROFIT_FROM}.` },
     ],
-    example: `Im Wohnzimmer zeigt ein Verteiler mit Einheitsskala ${hcaDe(HCA.livingRaw)}, sein Bewertungsfaktor ist ${hcaDe(HCA.livingFactor)}: das sind ${hcaDe(HCA_LIVING)} Einheiten. Im Bad zeigt einer ${hcaDe(HCA.bathRaw)} bei Faktor ${hcaDe(HCA.bathFactor)}: ${hcaDe(HCA_BATH)} Einheiten.`,
+    example: `Wohnzimmer: Einheitsskala ${hcaDe(HCA.livingRaw)} × Bewertungsfaktor ${hcaDe(HCA.livingFactor)} = ${hcaDe(HCA_LIVING)} Einheiten, Bad: ${hcaDe(HCA.bathRaw)} × ${hcaDe(HCA.bathFactor)} = ${hcaDe(HCA_BATH)}. Die Wohnung hat damit ${hcaDe(HCA_FLAT)} von ${hcaDe(HCA.houseUnits)} Einheiten des Hauses, also ein Zehntel der Kosten nach Verbrauch, bei ${hcaDe(HCA.consumptionEuro)} € also ${hcaDe((HCA.consumptionEuro * HCA_FLAT) / HCA.houseUnits)} €.`,
     exampleMore: [
+      `Ausführlich: Im Wohnzimmer zeigt ein Verteiler mit Einheitsskala ${hcaDe(HCA.livingRaw)}, sein Bewertungsfaktor ist ${hcaDe(HCA.livingFactor)}: das sind ${hcaDe(HCA_LIVING)} Einheiten. Im Bad zeigt einer ${hcaDe(HCA.bathRaw)} bei Faktor ${hcaDe(HCA.bathFactor)}: ${hcaDe(HCA_BATH)} Einheiten.`,
       `Die Wohnung hat damit ${hcaDe(HCA_FLAT)} von ${hcaDe(HCA.houseUnits)} Einheiten des Hauses, also ein Zehntel der Kosten nach Verbrauch, bei ${hcaDe(HCA.consumptionEuro)} € also ${hcaDe((HCA.consumptionEuro * HCA_FLAT) / HCA.houseUnits)} €.`,
       `Ist das Gerät nicht fernablesbar, obwohl es das sein müsste, darf der Mieter seinen Anteil an den Heizkosten um ${REMOTE_CUT} % kürzen.`,
     ],
@@ -776,12 +785,9 @@ export const GLOSSARY = {
     title: 'CO₂-Kostenaufteilung',
     short: 'Seit 2023 tragen Vermieter einen Teil der CO₂-Kosten der Heizung, und zwar umso mehr, je mehr CO₂ das Gebäude je Quadratmeter Wohnfläche ausstößt. Die Heizkostenabrechnung muss den Anteil des Mieters, die Einstufung des Gebäudes und die Berechnungsgrundlagen ausweisen.',
     points: [
-      `Fehlt die Aufteilung in der Abrechnung, darf jeder Mieter seinen Heizkostenanteil um ${CO2_CUT} % kürzen.`,
+      `Fehlt die Aufteilung in der Heizkostenabrechnung, darf jeder Mieter seinen Heizkostenanteil um ${CO2_CUT} % kürzen.`,
     ],
     example: `600 € CO₂-Kosten in der Gasrechnung, 24.105,6 kg CO₂ bei 600 m² Wohnfläche: 40,2 kg je m², Stufe ${B1.range}. Der Vermieter trägt ${B1.percent} % der CO₂-Kosten, also ${(600 * B1.percent) / 100} €, die Mieter tragen ${600 - (600 * B1.percent) / 100} €.`,
-    exampleMore: [
-      `Fehlt die Aufteilung in der Heizkostenabrechnung, darf jeder Mieter seinen Anteil an den Heizkosten um ${CO2_CUT} % kürzen.`,
-    ],
     norm: '§§ 5, 7 CO2KostAufG',
     needed: `Ja, wenn Sie mit Gas, Heizöl, Flüssiggas oder Kohle heizen oder Ihr Wärmelieferant CO₂-Kosten ausweist, für jeden Abrechnungszeitraum, der am oder nach dem ${CO2_FROM} beginnt. Rechnet ein Messdienst oder die Gemeinschaft ab, übernehmen Sie deren Angaben auf der Seite Heizkosten. Hat der Messdienst Ihren Anteil vor der Verteilung abgezogen (Abzugszeile), können Sie statt der Angaben ${enclosedWay()} wählen: Mietfuchs prüft und bucht dann nichts, und die Abrechnung des Mieters verweist auf die beiliegende Heizkostenabrechnung des Messdienstes. Der Ausweis bleibt Ihre Pflicht (§ 7 Abs. 3 CO2KostAufG); ob der Verweis auf die beiliegende Abrechnung dafür genügt, ist nicht entschieden. Weist die Abrechnung Ihren Anteil nur aus, gibt es diese Wahl nicht, denn dann muss Mietfuchs ihn abziehen, sonst tragen die Mieter ihn mit. Für die Steuer kennt Mietfuchs Ihren Anteil bei beiliegender Abrechnung nicht als eigenen Posten: Wer ihn als Werbungskosten ansetzen will, nimmt als Betrag der Position die Summe aller Nutzer plus diesen Anteil. ${ENCLOSED_SELF_USED}`,
   },
@@ -805,8 +811,9 @@ export const GLOSSARY = {
     topic: 'heating',
     title: 'Nutzeinheit',
     short: 'Jede Wohnung oder sonstige Einheit, die der Messdienst in seiner Heizkostenabrechnung einzeln abrechnet, auch eine leerstehende und Ihre eigene. Die Zahl steht in der Abrechnung, meist in der Kostenaufstellung oder auf dem Deckblatt.',
-    example: `Ein Haus mit vier Wohnungen, eine davon steht leer: Der Messdienst rechnet vier Nutzeinheiten ab.`,
+    example: `Ein Haus mit vier Wohnungen, eine davon steht leer: Der Messdienst rechnet vier Nutzeinheiten ab. In der Probe darf die Summe der eingetragenen Beträge wegen der Rundung je Nutzeinheit um bis zu 4 · 2 ct = 8 ct über der gedruckten Summe liegen.`,
     exampleMore: [
+      `Ausführlich: Ein Haus mit vier Wohnungen, eine davon steht leer: Der Messdienst rechnet vier Nutzeinheiten ab.`,
       `Für die Probe in der Karte „CO₂-Kosten“ darf die Summe der eingetragenen Beträge wegen der Rundung je Nutzeinheit um bis zu 4 · 2 ct = 8 ct über der gedruckten Summe liegen.`,
     ],
     needed: 'Nur für die Probe der CO₂-Angaben auf der Seite Heizkosten.',
@@ -815,8 +822,9 @@ export const GLOSSARY = {
     topic: 'co2',
     title: 'Abzugszeile (Vorwegabzug)',
     short: 'Manche Messdienste ziehen den CO₂-Anteil des Vermieters schon in der Kostenaufstellung ab, mit einer Zeile wie „Abzüglich CO₂-Kosten Vermieter“. Die Beträge der Mieter sind dann schon entlastet, und bezahlt haben Sie die Summe der Nutzerkosten plus diesen Anteil.',
-    example: `Die Kostenaufstellung nennt „Anlieferung Brennstoff“ 3.540,00 €, darunter „Abzüglich CO₂-Kosten Vermieter“ 87,50 €, und verteilt 3.452,50 €.`,
+    example: `Die Kostenaufstellung nennt „Anlieferung Brennstoff“ 3.540,00 €, darunter „Abzüglich CO₂-Kosten Vermieter“ 87,50 €, und verteilt 3.452,50 €; bezahlt haben Sie 3.845,51 € + 87,50 € = 3.933,01 €, und das ist der Betrag Ihrer Position.`,
     exampleMore: [
+      `Ausführlich: Die Kostenaufstellung nennt „Anlieferung Brennstoff“ 3.540,00 €, darunter „Abzüglich CO₂-Kosten Vermieter“ 87,50 €, und verteilt 3.452,50 €.`,
       `Zusammen mit Strom, Wartung und Messdienstkosten ergeben die Kosten aller Nutzer 3.845,51 €; bezahlt haben Sie 3.845,51 € + 87,50 € = 3.933,01 €, und das ist der Betrag Ihrer Position.`,
     ],
     norm: '§ 7 Abs. 1 CO2KostAufG',
@@ -829,6 +837,9 @@ export const GLOSSARY = {
     topic: 'co2',
     title: 'Hälftige Teilung ab 2028 (§ 5a CO2KostAufG)',
     short: `Bei einer Gas-, Öl- oder Flüssiggasheizung, die nach dem ${germanDate(HEATING43.installedAfter)} in ein bestehendes Haus eingebaut wurde, tragen Sie ab dem ${germanDate(halfSplitFirstDay())} die Hälfte der Gasnetzentgelte und der CO₂-Kosten statt eines Anteils nach Stufen.`,
+    points: [
+      `Ziehen Sie Ihren Anteil nicht ab, darf jeder Mieter seinen Heizkostenanteil um ${CO2_CUT} % kürzen.`,
+    ],
     more: [
       `Ab dem ${germanDate(halfSplitBioFirstDay())} tragen Sie auch die Hälfte der Kosten des vorgeschriebenen Anteils an Biobrennstoff (höchstens für ${(HALF.bioCapPermille ?? 0) / 10} % des Brennstoffs).`,
       `Abziehen müssen Sie Ihren Anteil in der Heizkostenabrechnung; sonst darf jeder Mieter seinen Anteil an den Heizkosten um ${CO2_CUT} % kürzen (§ 7 Abs. 5 Satz 3, Abs. 4 CO2KostAufG).`,
@@ -851,8 +862,9 @@ export const GLOSSARY = {
     topic: 'tenants',
     title: 'Angespannter Wohnungsmarkt',
     short: 'Ein Gebiet, das eine Verordnung der Landesregierung bestimmt, etwa zur Mietpreisbremse (§ 556d BGB), zur Kappungsgrenze (§ 558 Abs. 3 BGB) oder zur Kündigungssperrfrist (§ 577a Abs. 2 BGB). Manche Verordnungen nennen nur Teile einer Gemeinde, und sie gelten befristet.',
-    example: `Zweifamilienhaus, eine Wohnung bewohnen Sie selbst, beide hängen an derselben Gasheizung nach § 43 GModG; CO₂-Kosten eines Jahres ab ${halfSplitFirstDay().slice(0, 4)} von 600 €, Stufe 40 %.`,
+    example: `Zweifamilienhaus, Gasheizung (§ 43 GModG), CO₂-Kosten 600 €, Stufe 40 %: Liegt es in keinem solchen Gebiet und ist das in Textform mitgeteilt, tragen Sie 600 € × 40 % = 240,00 €, in einem solchen Gebiet 600 € × ${(HALF.co2Permille ?? 0) / 10} % = ${deEuro(600 * (HALF.co2Permille ?? 0) / 10)} €.`,
     exampleMore: [
+      `Ausführlich: Zweifamilienhaus, eine Wohnung bewohnen Sie selbst, beide hängen an derselben Gasheizung nach § 43 GModG; CO₂-Kosten eines Jahres ab ${halfSplitFirstDay().slice(0, 4)} von 600 €, Stufe 40 %.`,
       `Liegt das Haus in keinem solchen Gebiet und haben Sie das dem Mieter in Textform mitgeteilt, tragen Sie nach Stufen 600 € × 40 % = 240,00 €.`,
       `Liegt es in einem solchen Gebiet, gilt die hälftige Teilung: 600 € × ${(HALF.co2Permille ?? 0) / 10} % = ${deEuro(600 * (HALF.co2Permille ?? 0) / 10)} €.`,
     ],
@@ -959,8 +971,9 @@ export const GLOSSARY = {
     more: [
       `Bei unterschiedlichen Nutzungs- oder Gebäudearten oder aus anderen sachgerechten Gründen darf der Gebäudeeigentümer sie auch sonst durchführen.`,
     ],
-    example: `An einer Heizung hängen ein Laden und vier Wohnungen.`,
+    example: `Ein Laden und vier Wohnungen hängen an einer Heizung; ein Wärmezähler misst für den Laden 6.000 kWh von 20.000 kWh des Hauses: 30 % der Heizkosten gehen an die Gruppe Laden, 70 % an die Gruppe Wohnungen.`,
     exampleMore: [
+      `Ausführlich: An einer Heizung hängen ein Laden und vier Wohnungen.`,
       `Ein Wärmezähler misst für den Laden 6.000 kWh von 20.000 kWh des Hauses: 30 % der Heizkosten gehen an die Gruppe Laden, 70 % an die Gruppe Wohnungen, und innerhalb der Wohnungen wird nach deren Heizkostenverteilern verteilt.`,
     ],
     norm: '§ 5 Abs. 7 HeizkostenV',
@@ -975,8 +988,9 @@ export const GLOSSARY = {
     short:
       'Wärme, die die Rohre der Heizung an die Räume abgeben, ohne dass ein Heizkostenverteiler sie erfasst. In Gebäuden, in denen die freiliegenden Leitungen der Wärmeverteilung überwiegend ungedämmt sind und deswegen ein wesentlicher Anteil des Wärmeverbrauchs nicht erfasst wird, ' +
       'kann der Wärmeverbrauch der Nutzer nach anerkannten Regeln der Technik bestimmt werden; der so bestimmte Verbrauch gilt als erfasster Verbrauch.',
-    example: `Die Heizung gibt 10.000 kWh an die Wohnungen ab, davon 3.000 kWh über ungedämmte Steigleitungen an der Wand. Die Heizkostenverteiler sehen nur die 7.000 kWh der Heizkörper.`,
+    example: `Die Heizung gibt 10.000 kWh an die Wohnungen ab, davon 3.000 kWh über ungedämmte Steigleitungen; die Heizkostenverteiler sehen nur 7.000 kWh. Eine Wohnung, deren Räume vor allem die Rohre wärmen, erscheint dann mit wenig Verbrauch, und die übrigen Wohnungen zahlen ihren Anteil mit.`,
     exampleMore: [
+      `Ausführlich: Die Heizung gibt 10.000 kWh an die Wohnungen ab, davon 3.000 kWh über ungedämmte Steigleitungen an der Wand. Die Heizkostenverteiler sehen nur die 7.000 kWh der Heizkörper.`,
       `Eine Wohnung, deren Räume vor allem die Rohre wärmen, erscheint dann mit wenig Verbrauch, und die übrigen Wohnungen zahlen ihren Anteil mit.`,
     ],
     norm: '§ 7 Abs. 1 Satz 3 und 4 HeizkostenV; BGH, Urteil vom 15.03.2017, VIII ZR 5/16',
@@ -1009,8 +1023,9 @@ export const GLOSSARY = {
     more: [
       `Der geschätzte Verbrauch tritt nur an die Stelle dessen, was nicht abgelesen werden konnte; hat ein Vormieter bis zur Zwischenablesung einen gültigen Wert, behält er ihn.`,
     ],
-    example: `Der Wärmezähler einer Wohnung mit 60 m² fällt aus. Die übrigen Wohnungen verbrauchen zusammen 28.000 kWh auf 140 m², das sind 200 kWh je m²: geschätzt werden 60 × 200 = 12.000 kWh. Die Wohnung hat 60 von 200 m², also 30 % der Fläche.`,
+    example: `Der Wärmezähler einer Wohnung mit 60 m² fällt aus; geschätzt werden 60 × 200 = 12.000 kWh. Die Wohnung hat 60 von 200 m², also 30 % der Fläche, mehr als ${ESTIMATE_THRESHOLD} %: Die Heizkosten werden in diesem Jahr nur nach der Fläche verteilt.`,
     exampleMore: [
+      `Ausführlich: Der Wärmezähler einer Wohnung mit 60 m² fällt aus. Die übrigen Wohnungen verbrauchen zusammen 28.000 kWh auf 140 m², das sind 200 kWh je m²: geschätzt werden 60 × 200 = 12.000 kWh. Die Wohnung hat 60 von 200 m², also 30 % der Fläche.`,
       `Das ist mehr als ${ESTIMATE_THRESHOLD} %, und die Heizkosten werden deshalb in diesem Jahr nur nach der Fläche verteilt.`,
     ],
     norm: '§ 9a HeizkostenV',
@@ -1187,8 +1202,9 @@ export const GLOSSARY = {
       { heading: `Wann Zusammenfassen erlaubt ist`, text: `Eine Betriebskostenabrechnung muss die Kosten nach Kostenarten trennen; zusammenfassen darf sie nur Kostenarten, die sachlich eng zusammenhängen, etwa Frisch- und Abwasser bei einheitlicher Umlage.` },
       { heading: `Folgen einer unzulässigen Zusammenfassung`, text: `Eine unzulässige Zusammenfassung ist ein formeller Mangel dieser Position, und nach Ablauf der Abrechnungsfrist lässt er sich nicht mehr heilen: Eine Nachforderung aus der Position ist dann verloren; für die Vorauszahlungen lässt sich eine Abrechnung mit getrennten Positionen nachreichen. ${COMBINED_LINE_RISK} Einzeln ausgewiesen dürfen Kaltwasser und Entwässerung in der Heizkostenabrechnung stehen.` },
     ],
-    example: `Der Messdienst nennt für Wohnung A 1.823,40 € aus Heizung, Warmwasser, Kaltwasser und Abwasser, und der Mieter hat 1.500 € vorausgezahlt; sonst ist in diesem Beispiel nichts abgerechnet.`,
+    example: `Der Messdienst nennt für Wohnung A 1.823,40 € aus Heizung, Warmwasser, Kaltwasser und Abwasser, der Mieter hat 1.500 € vorausgezahlt. Hält ein Gericht die Zeile für einen Formfehler, sind die 323,40 € Nachforderung nach Ablauf der Abrechnungsfrist verloren.`,
     exampleMore: [
+      `Ausführlich: Der Messdienst nennt für Wohnung A 1.823,40 € aus Heizung, Warmwasser, Kaltwasser und Abwasser, und der Mieter hat 1.500 € vorausgezahlt; sonst ist in diesem Beispiel nichts abgerechnet.`,
       `Hält ein Gericht die Zeile für einen Formfehler, sind die 323,40 € Nachforderung nach Ablauf der Abrechnungsfrist verloren.`,
       `Nennt die Einzelabrechnung 1.240 € für Heizung und Warmwasser und 583,40 € für Kaltwasser und Abwasser, erfassen Sie zwei Positionen mit diesen Beträgen.`,
     ],
@@ -1270,8 +1286,9 @@ export const GLOSSARY = {
     topic: 'tax',
     title: 'Anschaffungsnahe Herstellungskosten',
     short: `Aufwendungen für Instandsetzung und Modernisierung, die innerhalb von ${ACQ_YEARS} Jahren nach der Anschaffung eines Gebäudes durchgeführt werden und ohne Umsatzsteuer zusammen mehr als ${ACQ.percent} % der Anschaffungskosten des Gebäudes ausmachen, einschließlich der anteiligen Nebenkosten des Kaufs; sie sind dann keine sofort abziehbaren Werbungskosten, sondern Herstellungskosten und wirken nur über die Abschreibung.`,
-    example: `Kaufpreis 250.000 €, davon 200.000 € für das Gebäude und 50.000 € für Grund und Boden. Grunderwerbsteuer, Notar und Grundbuch kosten zusammen 20.000 €; auf das Gebäude entfallen davon ebenso 80 %, also 16.000 €.`,
+    example: `Kaufpreis 250.000 €, davon 200.000 € für das Gebäude; auf das Gebäude entfallen 80 % der Nebenkosten von 20.000 €, also 16.000 €. Anschaffungskosten des Gebäudes damit 216.000 €, die Grenze ${ACQ.percent} % davon ${acqDe(216000 * ACQ.percent / 100)} €.`,
     exampleMore: [
+      `Ausführlich: Kaufpreis 250.000 €, davon 200.000 € für das Gebäude und 50.000 € für Grund und Boden. Grunderwerbsteuer, Notar und Grundbuch kosten zusammen 20.000 €; auf das Gebäude entfallen davon ebenso 80 %, also 16.000 €.`,
       `Die Anschaffungskosten des Gebäudes sind damit 216.000 €, die Grenze ${ACQ.percent} % davon ${acqDe(216000 * ACQ.percent / 100)} €.`,
       `Werden in den ${ACQ_YEARS} Jahren nach dem Übergang Bad und Fenster für zusammen 34.000 € ohne Umsatzsteuer erneuert, liegen die Aufwendungen über der Grenze: Alle 34.000 € gehören zu den Herstellungskosten, nicht nur die ${acqDe(34000 - 216000 * ACQ.percent / 100)} € darüber.`,
       `Wären es 32.000 €, blieben sie unter der Grenze und sofort abziehbar, obwohl sie mehr sind als ${ACQ.percent} % des Kaufpreises für das Gebäude allein (${acqDe(200000 * ACQ.percent / 100)} €).`,
@@ -1444,8 +1461,9 @@ export const GLOSSARY = {
     more: [
       `Wie der Endbestand zu bewerten ist, regelt die Heizkostenverordnung nicht; Mietfuchs rechnet wie die Kommentarliteratur und die Messdienste, dass das Älteste zuerst verbraucht wird, und bewertet den Endbestand zu den Preisen der jüngsten Lieferungen.`,
     ],
-    example: `Anfangsbestand 2.000 l für 1.900 €, Lieferungen 3.000 l für 3.150 € und 2.500 l für 2.500 €, Endbestand 1.800 l. Der Endbestand stammt aus der jüngsten Lieferung und ist 1.800 € wert.`,
+    example: `Anfangsbestand 2.000 l für 1.900 €, Lieferungen 3.000 l für 3.150 € und 2.500 l für 2.500 €, Endbestand 1.800 l zu 1.800 €: Verbraucht wurden 5.700 l für 5.750 €; bezahlt haben Sie 5.650 €.`,
     exampleMore: [
+      `Ausführlich: Anfangsbestand 2.000 l für 1.900 €, Lieferungen 3.000 l für 3.150 € und 2.500 l für 2.500 €, Endbestand 1.800 l. Der Endbestand stammt aus der jüngsten Lieferung und ist 1.800 € wert.`,
       `Verbraucht wurden 5.700 l für 1.900 € + 3.150 € + 2.500 € − 1.800 € = 5.750 €; bezahlt haben Sie in diesem Zeitraum 5.650 €.`,
       `Die 100 € Unterschied stehen in der Abrechnung als „aus dem Vorrat“ und „im Vorrat“.`,
     ],
@@ -1460,8 +1478,9 @@ export const GLOSSARY = {
       `Hat der Vermieter den Gasvertrag, sind die CO₂-Kosten aufzuteilen; eingestuft wird über die Gesamtwohnfläche der vermieteten Wohnungen mit eigener Heizung (§ 5 Abs. 1 Satz 2 CO2KostAufG).`,
       `Ob der Vermieter die Gaskosten selbst als Betriebskosten umlegen darf, ist nicht geklärt: Die Betriebskostenverordnung nennt bei Etagenheizungen nur Reinigung und Wartung (§ 2 Nr. 4 Buchstabe d BetrKV), Buchstabe a bis c gelten für zentrale Anlagen und die Wärmelieferung.`,
     ],
-    example: `EG mit 60 m² und OG mit 40 m², je mit eigener Gastherme auf Ihren Vertrag; die Rechnungen nennen 1.800 kg und 1.200 kg CO₂ und CO₂-Kosten von 200 € und 120 €.`,
+    example: `EG 60 m², OG 40 m², je eigene Gastherme auf Ihren Vertrag, CO₂-Kosten 200 € und 120 €, 3.000 kg auf 100 m²: 30,0 kg je m², Stufe ${E1.range}: Sie tragen ${E1.percent} %, beim EG ${(200 * E1.percent) / 100} €, beim OG ${(120 * E1.percent) / 100} €.`,
     exampleMore: [
+      `Ausführlich: EG mit 60 m² und OG mit 40 m², je mit eigener Gastherme auf Ihren Vertrag; die Rechnungen nennen 1.800 kg und 1.200 kg CO₂ und CO₂-Kosten von 200 € und 120 €.`,
       `3.000 kg auf 100 m² ergeben 30,0 kg je m², Stufe ${E1.range}; Sie tragen ${E1.percent} %, beim EG ${(200 * E1.percent) / 100} €, beim OG ${(120 * E1.percent) / 100} €.`,
     ],
     norm: '§ 1 Abs. 1 HeizkostenV; § 2 Nr. 4 BetrKV; § 5 Abs. 1 Satz 2 CO2KostAufG',
@@ -1588,8 +1607,9 @@ export const GLOSSARY = {
     topic: 'costs',
     title: 'E-Rechnung',
     short: 'Eine Rechnung, deren Angaben in einer XML-Datei nach der europäischen Norm EN 16931 stehen: als reine XML-Datei (XRechnung) oder eingebettet in ein PDF (ZUGFeRD ab 2.0.1 oder Factur-X, nicht in den Profilen MINIMUM und BASIC WL). Mietfuchs liest Betrag, Datum, Rechnungssteller und Positionen daraus ohne KI.',
-    example: `Eine XRechnung des Heizungsbauers mit den Positionen „Dichtungssatz“ 50,00 € und „Arbeitszeit, 1 Std.“ 50,00 €, je netto zu 19 %, zusammen 119,00 €, legen Sie unter „Belege“ ab.`,
+    example: `Eine XRechnung des Heizungsbauers über 119,00 € (Dichtungssatz 50,00 € und Arbeitszeit 50,00 €, je netto zu 19 %) legen Sie unter „Belege“ ab: Mietfuchs schlägt für die Arbeitszeit 50,00 € + 9,50 € = 59,50 € als Lohnanteil nach § 35a vor.`,
     exampleMore: [
+      `Ausführlich: Eine XRechnung des Heizungsbauers mit den Positionen „Dichtungssatz“ 50,00 € und „Arbeitszeit, 1 Std.“ 50,00 €, je netto zu 19 %, zusammen 119,00 €, legen Sie unter „Belege“ ab.`,
       `Mietfuchs übernimmt 119,00 € als Vorschlag unter „Zu prüfen“ und schlägt für die Arbeitszeit 50,00 € + 9,50 € = 59,50 € als Lohnanteil nach § 35a vor; Sie bestätigen ihn.`,
     ],
     norm: '§ 27 Abs. 38 UStG; § 14b UStG; BMF-Schreiben vom 15.10.2025 (BStBl I S. 1806) Rn. 17; UStAE 14.1 Abs. 14, 14.4 Abs. 3, 14b.1 Abs. 1 und 5',

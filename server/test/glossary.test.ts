@@ -155,7 +155,7 @@ test('CO₂ und Warmwasser (Heizung PR 6): Beispiele nachgerechnet, Rechtszahlen
   const split = GLOSSARY.co2Split
   assert.match(exampled(split), /24\.105,6 kg CO₂ bei 600 m² Wohnfläche: 40,2 kg je m², Stufe 37 bis unter 42 kg/)
   assert.match(exampled(split), /trägt 60 % der CO₂-Kosten, also 360 €, die Mieter tragen 240 €/)
-  assert.match(exampled(split), /um 3 % kürzen/)
+  assert.match(explained(split), /um 3 % kürzen/)
   assert.match(split.needed, /am oder nach dem 01\.01\.2023 beginnt/)
   assert.equal(split.norm, '§§ 5, 7 CO2KostAufG')
   assert.match(explained(GLOSSARY.co2Stage), /einer von 10 Stufen/)
@@ -530,7 +530,7 @@ test('Lexikon: angespannter Wohnungsmarkt mit den drei Verordnungen und nachgere
   for (const n of [/§ 556d/, /§ 558 Abs\. 3/, /§ 577a Abs\. 2/, /§ 5d Abs\. 3 CO2KostAufG/, /§ 43 GModG/]) assert.match(t.norm ?? '', n)
   assert.match(explained(t), /Teile einer Gemeinde/)
   // Durchsicht K4 (#341): die Zahlen aus dem Text nachrechnen, den hälftigen Anteil aus dem Register.
-  const lines = [...exampled(t).matchAll(/(\d+) € × (\d+) % = ([\d.]+),(\d{2}) €/g)]
+  const lines = [...t.example.matchAll(/(\d+) € × (\d+) % = ([\d.]+),(\d{2}) €/g)]
   assert.equal(lines.length, 2, 'zwei Rechnungen im Beispiel')
   for (const [, cost, pct, euro, cent] of lines) {
     assert.equal(Number(cost) * Number(pct), Number(euro.replace('.', '')) * 100 + Number(cent), `${cost} € × ${pct} %`)
@@ -739,7 +739,9 @@ const SHORT_MAX_WORDS = 60
 const SHORT_MAX_SENTENCES = 3
 const EXAMPLE_MAX_WORDS = 45
 type LengthException = { maxWords: number; why: string }
-const SHORT_EXCEPTIONS = new Map<string, LengthException>([])
+const SHORT_EXCEPTIONS = new Map<string, LengthException>([
+  ['garageVat', { maxWords: 76, why: 'drei Pflichtangaben am Feld: was für die Kleinunternehmerregelung zählt, die Grenzen und die Garage als Nebenleistung der Wohnung' }],
+])
 // Beispiele, deren Kern auch nach dem Teilen an einer Satzgrenze (der Rest steht in `exampleMore`) über der Grenze liegt. `maxWords` ist die
 // Obergrenze von heute: Die Liste darf nur schrumpfen, ein Beispiel in ihr auch nur kürzer werden.
 const EXAMPLE_EXCEPTIONS = new Map<string, LengthException>([
@@ -847,4 +849,58 @@ test('Lexikon: `exampleMore` ist eine Liste nichtleerer Absätze, und das Beispi
     for (const paragraph of entry.exampleMore ?? []) assert.ok(paragraph.trim() === paragraph && paragraph.length > 0, `${id}: leerer Absatz`)
     assert.ok(t.example.trim(), `${id}: Fortsetzung ohne Beispiel`)
   }
+})
+
+// Das Beispiel im Popover ist für sich ein kleines Beispiel mit Ergebnis (#765): Wo `exampleMore` es fortsetzt, nennt `example`
+// selbst die Folgerung. Das kann kein Wächter allgemein erkennen; er prüft hier je Eintrag den Satzteil, der das Ergebnis nennt,
+// und verlangt für jeden neuen Eintrag mit `exampleMore` einen Satzteil. Er fängt nicht, ob der Satzteil inhaltlich passt, nur
+// dass jemand ihn für diesen Eintrag ausgesucht hat. Dazu mindestens eine Zahl im Beispiel (bankPayer nennt nur einen Betrag).
+const EXAMPLE_RESULT = new Map<string, RegExp>([
+  ['cheapRent', /22,22 %/], ['garageVat', /steuerpflichtiger Umsatz/], ['tenantPaidCosts', /3\.000 € Einnahmen/], ['vacancy', /133,33 €/],
+  ['roomOfFlat', /37,5 m²/], ['notAgreedCosts', /500 € trägt der Vermieter/], ['consentPeriod', /Klage bis/],
+  ['rentJustification', /bei keiner der drei darunter/], ['qualifiedRentSurvey', /nennt Gutachten und Mietspiegel samt Feld und Spanne/],
+  ['bankImport', /nur den Eingang einzeln/], ['bankPayer', /grün vor/], ['rentalAccount', /als „Sonstiges“ beiseite/],
+  ['bankSuggestion', /gelb mit dem Grund/], ['bankSetAside', /und buchen/], ['rentDue', /spätestens am Montag/],
+  ['paymentOrder', /offen bleiben 500 €/], ['heatingCostOrdinance', /um 15 % kürzen/], ['operatingPower', /147,84 €/],
+  ['heatCostAllocator', /also 210 €/], ['serviceUnits', /8 ct/], ['co2Deducted', /3\.933,01 €/], ['co2HalfSplit', /271,80 €/],
+  ['tightMarket', /300,00 €/], ['co2Refund', /erstatten 240,00 €/], ['hotWaterShare', /27,75 %/], ['preCapture', /70 % an die Gruppe Wohnungen/],
+  ['pipeHeat', /zahlen ihren Anteil mit/], ['heatingEstimate', /nur nach der Fläche verteilt/], ['billingInfo', /um 36 €/],
+  ['monthlyConsumptionInfo', /281 kWh/], ['meterRest', /100 m³/], ['combinedLine', /verloren/], ['homeownersStatement', /Werbungskosten an/],
+  ['homeownersFee', /2\.700 € als Werbungskosten abziehbar/], ['acquisitionRelatedCosts', /32\.400 €/], ['spread82b', /3\.333,33 €/],
+  ['heatingPeriod', /01\.05\.2025–30\.04\.2026/], ['separateHeatingSettlement', /Nachzahlung 24,00 €/], ['fuelStock', /5\.650 €/],
+  ['perUnitHeating', /beim OG 48 €/], ['boilerSwap', /525 € bleiben bei Ihnen/], ['heatDelivery', /Heizkosten sind 7\.350 €/],
+  ['eInvoice', /59,50 €/], ['creditMovedOut', /überwiesen/],
+])
+
+test('Lexikon: ein Beispiel mit `exampleMore` nennt sein Ergebnis selbst', () => {
+  for (const [id, t] of Object.entries(GLOSSARY)) {
+    const entry: Partial<Term> = t
+    if (!entry.exampleMore) {
+      assert.ok(!EXAMPLE_RESULT.has(id), `${id} hat kein \`exampleMore\` mehr; aus der Liste streichen`)
+      continue
+    }
+    const result = EXAMPLE_RESULT.get(id) ?? assert.fail(`${id}: Beispiel mit Fortsetzung, aber ohne Satzteil für das Ergebnis in EXAMPLE_RESULT`)
+    assert.match(t.example, result, `${id}: das Ergebnis steht nicht im Beispiel am Feld`)
+    assert.ok((t.example.match(/\d[\d.,]*/g) ?? []).length >= 1, `${id}: keine Zahl im Beispiel`)
+  }
+})
+
+// Die neu gefassten Beispiele am Feld (#765) rechnen für sich: dieselben Zahlen wie die ausführliche Fassung.
+test('Lexikon: die kurzen Beispiele am Feld rechnen nach', () => {
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.005, `${a} != ${b}`)
+  near(1050 * 422.4 / 3000, 147.84)
+  near(158.4 + 237.6 + 26.4, 422.4)
+  near(3845.51 + 87.5, 3933.01)
+  near(216000 * 0.15, 32400)
+  near(500 * 1.25, 625); near(200 * 0.8, 160); near(2100 * 785 / 7850, 210)
+  near(1900 + 3150 + 2500 - 1800, 5750)
+  near(200 * 0.4, 80); near(120 * 0.4, 48); near(3000 / 100, 30)
+  near(10000 - 3000, 7000); near(60 * 200, 12000); near(60 / 200, 0.3)
+  near(50 * 0.19, 9.5); near(50 + 9.5, 59.5); near(1823.4 - 1500, 323.4); near(6000 / 20000, 0.3)
+  assert.match(GLOSSARY.operatingPower.example, /422,4 kWh.*147,84 €/)
+  assert.match(GLOSSARY.heatCostAllocator.example, /625 Einheiten.*160.*785 von 7\.850.*210 €/)
+  assert.match(GLOSSARY.acquisitionRelatedCosts.example, /216\.000 €.*32\.400 €/)
+  assert.match(GLOSSARY.fuelStock.example, /5\.700 l für 5\.750 €.*5\.650 €/)
+  assert.match(GLOSSARY.perUnitHeating.example, /30,0 kg je m².*80 €.*48 €/)
+  assert.match(GLOSSARY.tightMarket.example, /240,00 €.*300,00 €/)
 })
