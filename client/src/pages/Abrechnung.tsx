@@ -30,7 +30,8 @@ import { legalBasisLines, noticesOf, noticeTarget, type NoticeTab } from '../not
 import { CalcNotice, CalcNoticeGroup, NoticeBox, NoticeGroup } from '../components/Notice'
 import { groupNotices, noticePeople } from '../noticeGroups'
 import PrintDrawer, { type PrintScope } from '../components/PrintDrawer'
-import { ADJUSTMENT_NOTE, alreadyAppliesNote, announcedAdjustment, checkList, endsBeforeNote, checkZones, hintSummary, neighbors, prepaymentBasisNote, resultText, tenantRows } from '../settlementOverview'
+import { ADJUSTMENT_NOTE, alreadyAppliesNote, announcedAdjustment, checkList, endsBeforeNote, checkZones, hintSummary, neighbors, prepaymentBasisNote, tenantResult, tenantRows } from '../settlementOverview'
+import { undistributedOf } from '../undistributed'
 import PageHeader from '../components/PageHeader'
 import EmptyState from '../components/EmptyState'
 import { emptySettlement, startStep } from '../emptyStock'
@@ -55,7 +56,7 @@ import { co2Block } from '../co2View'
 import { categoryLabelOf } from '../../../shared/includesWater.ts'
 import { calendarPeriod } from '../../../shared/period.ts'
 import { CREDIT_MOVED_OUT_PAGE_TEXT } from '../letterForm'
-import { adjustFromFor, creditTextUnused, mergeLetterTexts, printsLetter, renderLetterText, statementBlocks } from '../../../shared/letter.ts'
+import { adjustFromFor, creditTextUnused, mergeLetterTexts, printsLetter, renderLetterText } from '../../../shared/letter.ts'
 import Card from '../components/Card'
 import TenantOverviewEntry, { TenantOverviewLauncher } from '../components/TenantOverviewEntry'
 import ControlView from '../components/ControlView'
@@ -72,7 +73,7 @@ import { suggestionWithoutHeating } from '../heatingSettlementView'
 import LetterDrawer, { type LetterSave } from '../components/LetterDrawer'
 import PrepaymentStepsCard from '../components/PrepaymentStepsCard'
 import { sentMonthLines } from '../prepaymentSteps'
-import { asTemplates, footnoteText, infoRows, labor35aTable, letterOf, letterParagraphs, RETURN_LINE_MAX, resultRows, returnLineTooLong, IBAN_MISSING_CLOSED_TEXT, IBAN_MISSING_TEXT, IBAN_MISSING_TITLE, ibanMissing, SENDER_MISSING_CLOSED_TEXT, SENDER_MISSING_TEXT, senderMissing, statementHeadRows } from '../letterView'
+import { asTemplates, balanceLabel, footnoteText, infoRows, labor35aTable, letterOf, letterParagraphs, RETURN_LINE_MAX, resultRows, statementParagraphs, returnLineTooLong, IBAN_MISSING_CLOSED_TEXT, IBAN_MISSING_TEXT, IBAN_MISSING_TITLE, ibanMissing, SENDER_MISSING_CLOSED_TEXT, SENDER_MISSING_TEXT, senderMissing, statementHeadRows } from '../letterView'
 
 type Props = {
   settings: Settings | null
@@ -375,7 +376,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   }
   // Vor dem Drucken einer offenen Abrechnung mit Fehlern; eine abgeschlossene fragt nicht (Durchsicht S6).
   async function goOnPrinting(): Promise<boolean> {
-    const q = data ? printQuestion(noticesOf(data), !!data.closed) : null
+    const q = data ? printQuestion(noticesOf(data), !!data.closed, undistributedOf(data)) : null
     if (q && !(await askDespiteErrors(q))) return false
     // #317, Durchsicht S1: Der Monat der Anpassung im eingefrorenen Anschreiben gegen den Tag des Versands.
     return data?.closed && data.letters ? askSentMonth(data.closed.sentAt ?? localToday(), 'Trotzdem drucken') : true
@@ -400,7 +401,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     const closeLabel = heating && data ? data.period.label : label
     // Zeigt die Seite schon Fehler, nennt die erste Rückfrage sie (Durchsicht S2 zu #341); die Rückfrage des
     // Servers zu denselben Fehlern ist dann schon beantwortet.
-    const withErrors = data ? closeErrorsQuestion(title, noticesOf(data), completenessQuestion(closeLabel, property?.kind, heating)) : null
+    const withErrors = data ? closeErrorsQuestion(title, noticesOf(data), completenessQuestion(closeLabel, property?.kind, heating), undistributedOf(data)) : null
     const ok = withErrors ? await askDespiteErrors(withErrors) : await confirm({
       title,
       message: closeMessage(closeLabel, property?.kind, heating),
@@ -665,6 +666,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   function viewOf(data: Settlement, st: Statement) {
               const letterDate = data.closed?.sentAt ?? localToday()
               const draftMark = showsDraftMark(noticesOf(data), !!data.closed)
+              // #760: Kosten, die ein Fehler aus der Verteilung nimmt; dann druckt der Brief den vorläufigen Stand.
+              const undistributed = undistributedOf(data)
               // Vor #415 abgeschlossen: kein eingefrorenes Anschreiben, gedruckt wird der bisherige Aufbau (Durchsicht S1).
               const legacy = !!data.closed && !data.letters
               const tenancy = tenancies.find((t) => t.id === st.tenancyId)
@@ -684,7 +687,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               }
               const letter = legacy ? null : letterOf(data, st, { settings, property, tenancies })
               const attachmentCount = printAttachments ? stFiles.length : 0
-              const paragraphs = letter ? letterParagraphs(letter, st.balanceCents, { date: letterDate, attachments: attachmentCount }) : []
+              const paragraphs = letter ? letterParagraphs(letter, st.balanceCents, { date: letterDate, attachments: attachmentCount }, undistributed) : []
               // Abgeschlossen gilt die eingefrorene Frist, nicht die heutige Einstellung (Durchsicht S2).
               const frozenDays = Number(letter?.values.Zahlungsfrist)
               const paymentDays = data.closed && Number.isFinite(frozenDays) && frozenDays > 0 ? frozenDays : landlord?.paymentDeadlineDays
@@ -712,7 +715,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                 paper: design.paper,
               } : null
               const subject = letter && !showLetter ? renderLetterText(letter.texts.subject, print) : ''
-              const underTable = letter && !showLetter ? statementBlocks(letter, st.balanceCents, attachmentCount).map((b) => ({ block: b, text: renderLetterText(letter.texts[b], print) })) : []
+              const underTable = letter && !showLetter ? statementParagraphs(letter, st.balanceCents, print, undistributed) : []
               // #624: der Zahlungs-QR-Code aus dem Anschreiben (abgeschlossen eingefroren), nur bei Nachzahlung und Schalter an;
               // er steht direkt nach dem Satz zur Nachzahlung und entfällt mit ihm (Durchsicht Befund 4/5).
               const sentenceShown = (showLetter ? paragraphs : underTable).some((p) => p.block === 'backPayment')
@@ -723,7 +726,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               // #229: fehlt nach dem Auszug die neue Anschrift, oder hat sie sich nach dem Abschluss geändert? Verglichen wird
               // mit dem, was gedruckt würde (abgeschlossen also eingefroren).
               const addressState = addressCheck(st, tenancy, head?.recipient, property, localToday(), data.closed?.sentAt)
-    return { st, letterDate, draftMark, legacy, tenancy, stFiles, attachmentsReady, groups, letter, attachmentCount, paragraphs, paymentDays, lockedId, showLetter, print, footerText, head, subject, underTable, footnote, addressState, paymentQr, qrReason }
+    return { st, letterDate, draftMark, undistributed, legacy, tenancy, stFiles, attachmentsReady, groups, letter, attachmentCount, paragraphs, paymentDays, lockedId, showLetter, print, footerText, head, subject, underTable, footnote, addressState, paymentQr, qrReason }
   }
   const views = data ? data.statements.map((st) => viewOf(data, st)) : []
   // Mit Briefpapier hat die Seite keinen Rand und damit keine Randfelder.
@@ -734,6 +737,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   const prevName = nameOf(around.prev)
   const nextName = nameOf(around.next)
   const rows = data ? tenantRows(data) : []
+  const rowsUndistributed = data ? undistributedOf(data) : null
 
   // Was die Seite selbst vor dem Versand prüft (Anschrift, Länge von Anschreiben und Anschrift, #229, #415), als Hinweise
   // derselben Gestalt wie die der Berechnung; in „Zu prüfen“, im Fenster „Drucken“ und weiter in der Vorschau.
@@ -1093,7 +1097,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                           <td data-label="Kosten" className="num">{fmtEuro(r.costsCents)}</td>
                           <td data-label="Vorauszahlungen" className="num">{fmtEuro(r.prepaymentCents)}</td>
                           <td data-label="Ergebnis">
-                            <strong>{resultText(r.balanceCents)}</strong>
+                            <strong>{tenantResult(r.balanceCents, rowsUndistributed).main}</strong>
+                            {tenantResult(r.balanceCents, rowsUndistributed).note && <div className="muted">{tenantResult(r.balanceCents, rowsUndistributed).note}</div>}
                             {announced.get(r.tenancyId) && <div className="muted">{announced.get(r.tenancyId)}</div>}
                           </td>
                           <td className="actions">
@@ -1205,7 +1210,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           )}
 
           {views.map((v) => {
-            const { st, letterDate, draftMark, legacy, tenancy, stFiles, groups, letter, attachmentCount, paragraphs, paymentDays, showLetter, footerText, head, subject, underTable, footnote, addressState, paymentQr } = v
+            const { st, letterDate, draftMark, undistributed, legacy, tenancy, stFiles, groups, letter, attachmentCount, paragraphs, paymentDays, showLetter, footerText, head, subject, underTable, footnote, addressState, paymentQr } = v
             // Auf dem Bildschirm steht nur die Abrechnung der Vorschau; gedruckt werden sie alle bzw. die gewählte.
             const hidden = preview?.st.tenancyId !== st.tenancyId
             return (
@@ -1272,7 +1277,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               </div>
               {!legacy && (
                 <dl className="result-box">
-                  {resultRows(st, paymentDays).map((r) => (
+                  {resultRows(st, paymentDays, undistributed).map((r) => (
                     <Fragment key={r.label}>
                       <dt className={r.strong ? 'result-strong' : undefined}>{r.label}</dt>
                       <dd className={r.strong ? 'result-strong' : undefined}>{r.value}</dd>
@@ -1387,7 +1392,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                     ))}
                     <tr>
                       <td colSpan={3}>
-                        {st.balanceCents < 0 ? 'Nachzahlung zu Ihren Lasten' : st.balanceCents > 0 || legacy ? 'Guthaben zu Ihren Gunsten' : 'Ausgeglichen, weder Nachzahlung noch Guthaben'}
+                        {balanceLabel(st.balanceCents, legacy, undistributed)}
                       </td>
                       <td className="num">
                         {/* Neutral fett, auch die Nachzahlung: In Rot las sie sich wie eine Mahnung (#415). Vor #415
@@ -1666,7 +1671,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             ended={!!letter.ended}
             values={{ ...letter.values, Datum: fmtDate(data.closed?.sentAt ?? localToday()) }}
             adjust={{ mode: own?.adjustment?.mode ?? letter.adjustment.mode, cents: own?.adjustment?.cents ?? null, suggestedCents: st.suggestedMonthlyCents, own: !!own?.adjustment, defaultMode: templates.adjustDefault, from: own?.adjustment?.from ?? null, defaultFrom: adjustFromFor(localToday(), data.period.to), currentAt: (month) => currentPrepaymentAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month), beforeAt: (month, target) => prepaymentBeforeAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month, target), end: tenancies.find((t) => t.id === st.tenancyId)?.end ?? null, periodTo: data.period.to, split: { suggestedHeatingCents: st.suggestedHeatingMonthlyCents ?? null, heatingCents: own?.adjustment?.heatingCents ?? null, coversWater: st.secondPrepaymentCoversWater === true, at: (month) => currentSplitAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month) } }}
-            shown={letterParagraphs(letter, st.balanceCents, { date: localToday(), attachments: 0 }).map((p) => p.block)}
+            shown={letterParagraphs(letter, st.balanceCents, { date: localToday(), attachments: 0 }).flatMap((p) => (p.block === 'provisional' ? [] : [p.block]))}
             salutations={{
               names: ownSalutation(st.tenancyId) ? [] : [st.tenantName],
               total: 1,

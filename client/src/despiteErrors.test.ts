@@ -1,7 +1,7 @@
 // Rückfragen vor Druck und Abschluss (despiteErrors.ts).
 import { expect, test } from 'vitest'
 import type { Notice } from './types'
-import { closeErrorsQuestion, closeMessage, completenessQuestion, exportQuestion } from './despiteErrors'
+import { closeErrorsQuestion, closeMessage, completenessQuestion, exportQuestion, printQuestion } from './despiteErrors'
 
 const FEHLER: Notice = { code: 'tenancy.overlap', level: 'error', title: 'Mietverhältnisse überschneiden sich', text: 'EG: zugleich.', subject: { kind: 'tenancy', id: 't1' } }
 
@@ -34,4 +34,19 @@ test('Rückfrage vor dem Export: nur bei einer offenen Abrechnung mit Fehlern', 
   expect(q?.errors).toEqual([FEHLER])
   expect(exportQuestion([FEHLER], true)).toBeNull()
   expect(exportQuestion([], false)).toBeNull()
+})
+
+// #760 Punkt 1: Nimmt ein Fehler Kosten aus der Verteilung, nennen beide Rückfragen den Betrag und was der Brief daraus macht.
+test('Rückfragen vor Druck und Abschluss nennen den Betrag, der nicht verteilt ist (#760)', () => {
+  const u = { cents: 372000, items: ['Heizöl', 'Wartung'], errors: [FEHLER] }
+  const plain = (s: string | undefined) => (s ?? '').replace(/[  ]/g, ' ')
+  const druck = plain(printQuestion([FEHLER], false, u)?.message)
+  expect(druck).toContain('Kosten von 3.720,00 € nicht auf die Mieter verteilt („Heizöl“, „Wartung“)')
+  expect(druck).toContain('Das Anschreiben nennt deshalb kein Guthaben und keine Nachzahlung, sondern einen vorläufigen Stand.')
+  const abschluss = plain(closeErrorsQuestion('Abrechnung 2025 abschließen?', [FEHLER], completenessQuestion('2025', 'mfh'), u)?.message)
+  expect(abschluss).toContain('Kosten von 3.720,00 € nicht auf die Mieter verteilt')
+  expect(abschluss).toContain('Nach dem Abschluss nennt das Anschreiben das Ergebnis ohne diese Kosten als Guthaben oder Nachzahlung.')
+  // Ohne nicht verteilte Kosten bleiben beide Texte, wie sie waren.
+  expect(printQuestion([FEHLER], false, null)?.message).toBe(printQuestion([FEHLER], false)?.message)
+  expect(plain(printQuestion([FEHLER], false)?.message)).not.toContain('nicht auf die Mieter verteilt')
 })

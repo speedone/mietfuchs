@@ -98,6 +98,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   einen Vorschlag. Bei Ausgängen und wenn die Kennung die IBAN des eigenen Kontos ist (Lastschrifteinzug), bleibt es bei
   keiner IBAN. Schon eingelesene Umsätze ohne IBAN bleiben so; erst „Zurücknehmen …“ unter „Konten“ und das erneute
   Einlesen des Auszugs trägt die IBAN nach ([#769](https://github.com/speedone/mietfuchs/issues/769)).
+- Abrechnung mit Kosten, die ein Fehler aus der Verteilung nimmt (etwa ein Heizkostenverteiler ohne Bewertungsfaktor):
+  Das Anschreiben kündigte aus den Vorauszahlungen ein Guthaben an („Der Betrag wird Ihnen erstattet“) und schlug eine
+  neue Vorauszahlung vor. Solange die Abrechnung offen ist, nennt es jetzt einen vorläufigen Stand mit dem Betrag, der
+  nicht verteilt ist; die Tabelle je Mieter zeigt „unvollständig“, und die Rückfragen vor Drucken und Abschließen
+  nennen den Betrag ([#760](https://github.com/speedone/mietfuchs/issues/760)).
 - Heizanlage entfernen mit Positionen „nach Heizkostenverordnung“: Statt eines Befunds der Datenbank lehnt Mietfuchs
   ab, nennt die Positionen mit Zeitraum und den Weg (bei eigener Heizkostenabrechnung zuerst „Niemand“ wählen, dann
   gehen die Positionen offener Abrechnungen nach Wohnfläche); Positionen abgeschlossener Abrechnungen halten die Anlage.

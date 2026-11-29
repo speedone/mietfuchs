@@ -2,7 +2,7 @@
 // § 35a EStG, ohne DOM geprüft. Die Werte kommen aus dem Anschreiben (abgeschlossen also eingefroren) und der Abrechnung.
 import { describe, expect, test } from 'vitest'
 import type { Statement, StatementLetter } from './types'
-import { contactRows, footnoteText, infoRows, labor35aTable, resultRows, statementHeadRows, senderMissing, ibanMissing } from './letterView'
+import { balanceLabel, contactRows, footnoteText, infoRows, labor35aTable, letterParagraphs, resultRows, statementHeadRows, statementParagraphs, senderMissing, ibanMissing } from './letterView'
 
 const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ')
 
@@ -161,5 +161,30 @@ describe('Bankverbindung fehlt (ibanMissing)', () => {
     // Das Konto steht im eigenen Text statt im Platzhalter.
     expect(missing({ sentence: 'Bitte überweisen Sie 120,00 € auf das Konto DE02 1203 0000 0000 2020 51.' })).toBe(false)
     expect(missing({ sentence: 'Bitte überweisen Sie 120,00 € auf das Konto DE02120300000000202051.' })).toBe(false)
+  })
+})
+
+// #760 Punkt 1: Nimmt ein Fehler Kosten aus der Verteilung, kündigt der Brief keine Erstattung und keine Anpassung an.
+describe('Vorläufiger Stand (#760)', () => {
+  const u = { cents: 372000, items: ['Heizöl'], errors: [] }
+  const texts = { ...letter().texts, subject: 'Betreff', intro: 'Einleitung.', credit: 'Es ergibt sich ein Guthaben von 2.400,00 €. Der Betrag wird Ihnen erstattet.', adjustSuggestion: 'Neue Vorauszahlung 100,00 €.', receipts: 'Belege.', greeting: 'Gruß' } as StatementLetter['texts']
+  const withCredit = letter({ texts, adjustment: { mode: 'suggestion', newCents: 10000 } })
+  test('Anschreiben: statt Guthaben und Anpassung der Satz zum vorläufigen Stand, an derselben Stelle', () => {
+    const blocks = letterParagraphs(withCredit, 240000, { date: '2026-02-01', attachments: 0 }, u)
+    expect(blocks.map((p) => p.block)).toEqual(['subject', 'intro', 'provisional', 'receipts', 'greeting'])
+    expect(plain(blocks.find((p) => p.block === 'provisional')?.text ?? '')).toBe('Diese Abrechnung ist vorläufig: Kosten von 3.720,00 € („Heizöl“) sind darin noch nicht verteilt, weil Angaben dazu fehlen oder sich widersprechen. Ein Guthaben oder eine Nachzahlung ergibt sich erst aus der vollständigen Abrechnung.')
+    // Ohne nicht verteilte Kosten wie bisher.
+    expect(letterParagraphs(withCredit, 240000, { date: '2026-02-01', attachments: 0 }).map((p) => p.block)).toEqual(['subject', 'intro', 'credit', 'adjustSuggestion', 'receipts', 'greeting'])
+  })
+  test('Ohne Anschreiben unter der Tabelle ebenso', () => {
+    expect(statementParagraphs(withCredit, 240000, { date: '2026-02-01', attachments: 0 }, u).map((p) => p.block)).toEqual(['provisional', 'receipts'])
+    expect(statementParagraphs(withCredit, 240000, { date: '2026-02-01', attachments: 0 }, null).map((p) => p.block)).toEqual(['credit', 'adjustSuggestion', 'receipts'])
+  })
+  test('Ergebniskasten: kein Guthaben, sondern vorläufig mit dem Betrag, der nicht verteilt ist', () => {
+    expect(resultRows(st({ balanceCents: 240000 }), 30, u).map((r) => [r.label, plain(r.value)])).toEqual([
+      ['Ihre Kosten', '3.500,54 €'], ['Ihre Vorauszahlungen', '3.360,00 €'], ['Ergebnis', 'vorläufig'], ['Nicht verteilt', '3.720,00 €'],
+    ])
+    expect(balanceLabel(240000, false, u)).toBe('Vorläufiges Ergebnis: Kosten von 3.720,00 € sind noch nicht verteilt'.replace(' €', ' €'))
+    expect(balanceLabel(240000, false, null)).toBe('Guthaben zu Ihren Gunsten')
   })
 })

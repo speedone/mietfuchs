@@ -323,6 +323,14 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   dem Drucken ([despiteErrors.ts](src/despiteErrors.ts)), und jede Mieterabrechnung trägt im Druck
   „Entwurf, nicht versenden“ (`print-only`, auch bei Strg+P). Eine abgeschlossene nie. Die erste
   Rückfrage zum Abschließen zu denselben Fehlern gilt dann als beantwortet (`sameErrors`).
+  **Nicht verteilte Kosten** (#760, [undistributed.ts](src/undistributed.ts)): Nehmen diese Fehler Kosten aus der
+  Verteilung (Teile `noBasis` in den Zeilen des Vermieters, samt Übertrag aus dem Vorrat; erkannt an der Antwort der
+  Berechnung, keine eigene Regel), nennen beide Rückfragen den Betrag und die Positionen, und solange die Abrechnung offen
+  ist, entfallen im Anschreiben und unter der Tabelle Ergebnis und Anpassung (`letterParagraphs`/`statementParagraphs`
+  mit dem festen Absatz `provisional`, kein Baustein: LETTER_BLOCKS steht in der Datenbank), der Ergebniskasten sagt
+  „vorläufig“, die letzte Zeile der Aufstellung `balanceLabel`, die Tabelle je Mieter „unvollständig“ (`tenantResult`).
+  Abgeschlossen gilt das nicht (der Vermieter hat bestätigt, und was zugestellt wurde, druckt wie zugestellt); die
+  Rückfrage zum Abschließen sagt deshalb, dass das Anschreiben danach das Ergebnis ohne diese Kosten nennt.
 - **Umzug ins Programmfenster** (#517, [pages/Umzug.tsx](src/pages/Umzug.tsx), Logik in [relocation.ts](src/relocation.ts)):
   Nur mit der Brücke des Fensters (`inWindow`, auch aus dem Store) fragt App.tsx einmal `GET /api/relocation`; bis zur
   Antwort bleibt der Platz der Seite leer. Mit `offered` (leerer Bestand, noch nichts entschieden) steht auf jeder Seite

@@ -54,7 +54,7 @@ export function breakAfterAt(text: string): ReactNode {
   return pieces.map((p, i) => (i === 0 ? p : <Fragment key={i}><wbr />{p}</Fragment>))
 }
 
-const FLOW: readonly LetterParagraph['block'][] = ['intro', 'credit', 'creditMovedOut', 'backPayment', 'balanced', 'adjustSuggestion', 'adjustCustom', 'receipts', 'attachments', 'closing']
+const FLOW: readonly LetterParagraph['block'][] = ['intro', 'provisional', 'credit', 'creditMovedOut', 'backPayment', 'balanced', 'adjustSuggestion', 'adjustCustom', 'receipts', 'attachments', 'closing']
 
 export function LetterHead({ sender, senderAddress, returnLine, recipient, info, foldMarks, draftMark, logo, paper, paperFromFollow = false }: HeadProps) {
   return (

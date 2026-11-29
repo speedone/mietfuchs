@@ -7,6 +7,7 @@ import { monthName } from '../../shared/monthlyInfo.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 import { isAction, PROTECTED, sentences } from './noticeText'
 import { notSettledReason } from '../../shared/notSettledReason.ts'
+import { undistributedItems, type Undistributed } from './undistributed'
 
 export type CheckList = { errors: Notice[]; warnings: Notice[]; hints: Notice[]; quiet: Notice[] }
 
@@ -59,6 +60,14 @@ export function resultText(balanceCents: number): string {
   if (balanceCents < 0) return `Nachzahlung ${fmtEuro(-balanceCents)}`
   if (balanceCents > 0) return `Guthaben ${fmtEuro(balanceCents)}`
   return 'ausgeglichen'
+}
+
+// #760 Punkt 1: Nimmt ein Fehler Kosten aus der Verteilung (undistributed.ts), ist das Ergebnis jedes Mieters
+// unvollständig: Wer die Kosten trüge, weiß Mietfuchs erst, wenn sie verteilt sind. Die Zeile sagt es statt eines nackten
+// „Guthaben“ und nennt den vorläufigen Saldo darunter.
+export function tenantResult(balanceCents: number, u: Undistributed | null): { main: string; note: string | null } {
+  if (!u) return { main: resultText(balanceCents), note: null }
+  return { main: 'unvollständig', note: `${fmtEuro(u.cents)} nicht verteilt${undistributedItems(u)}; vorläufig ${resultText(balanceCents)}` }
 }
 
 export type TenantRow =

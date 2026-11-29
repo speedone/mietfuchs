@@ -1,7 +1,7 @@
 // Die Ordnung der Seite Abrechnung: „Zu prüfen“, die Tabelle je Mieter und das Blättern in der Vorschau, ohne DOM.
 import { expect, test } from 'vitest'
 import type { NotSettled, Notice, Statement } from './types'
-import { alreadyAppliesNote, announcedAdjustment, checkList, checkZones, endsBeforeNote, hintSummary, isQuietHint, neighbors, noticeHeadline, prepaymentBasisNote, resultText, tenantRows } from './settlementOverview'
+import { alreadyAppliesNote, announcedAdjustment, checkList, checkZones, endsBeforeNote, hintSummary, isQuietHint, neighbors, noticeHeadline, prepaymentBasisNote, resultText, tenantResult, tenantRows } from './settlementOverview'
 import { DEFAULT_LETTER_TEXTS, buildLetter, type LetterFacts } from '../../shared/letter.ts'
 import samplesRaw from './testing/noticeSamples.json?raw'
 
@@ -167,4 +167,14 @@ test('#762: die Zeile nennt das Ende vor dem Monat der Anpassung', () => {
   // Ohne gewählten Betrag (kein Vorschlag nach dem Auszug) oder bei „keine Anpassung“ kein Satz.
   expect(endsBeforeNote(none, null, '2026-04-30', '2026-05')).toBeNull()
   expect(endsBeforeNote({ adjustment: { mode: 'none', newCents: null, from: null } }, 6000, '2026-04-30', '2026-05')).toBeNull()
+})
+
+// #760 Punkt 1: Mit nicht verteilten Kosten steht das Ergebnis der Tabelle je Mieter als unvollständig da.
+test('Ergebnis in der Tabelle je Mieter: unvollständig mit dem Betrag, der nicht verteilt ist (#760)', () => {
+  const u = { cents: 372000, items: ['Heizöl', 'Wartung'], errors: [] }
+  const plain = (s: string | null) => (s ?? '').replace(/[  ]/g, ' ')
+  const r = tenantResult(240000, u)
+  expect(r.main).toBe('unvollständig')
+  expect(plain(r.note)).toBe('3.720,00 € nicht verteilt („Heizöl“, „Wartung“); vorläufig Guthaben 2.400,00 €')
+  expect(tenantResult(240000, null)).toEqual({ main: resultText(240000), note: null })
 })
