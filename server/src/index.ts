@@ -1673,13 +1673,15 @@ app.get('/api/upcoming', async (req, res) => {
     requireTenancyStarts(tenancies, units)
     const meters = (await readMeters(db)).filter((m) => m.propertyId === propertyId)
     const meterIds = new Set(meters.map((m) => m.id))
+    const costItems = (await readCostItems(db)).filter((c) => c.propertyId === propertyId)
     return upcomingDeadlines({
       rules: await rulesForProperty(db, propertyId),
       tenancies,
       units,
       state: (await readProperties(db)).find((p) => p.id === propertyId)?.state ?? null,
       rentIncreases: await readRentIncreasesOf(db, tenancies.map((t) => t.id)),
-      costPeriods: new Set((await readCostItems(db)).filter((c) => c.propertyId === propertyId).map((c) => c.period)),
+      costPeriods: new Set(costItems.map((c) => c.period)),
+      costItems,
       closed: (await readClosedSettlements(db)).filter((c) => c.propertyId === propertyId).map((c) => ({ period: c.period, sentAt: c.sentAt })),
       meters,
       readings: (await readReadings(db)).filter((r) => meterIds.has(r.meterId)),

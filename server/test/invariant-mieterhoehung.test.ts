@@ -115,7 +115,7 @@ function checkCap(c: Case, p: RentIncreasePlan, at: string): void {
 // (5) Cockpit und Rechnung nennen denselben frühesten Zugang.
 function checkCockpit(c: Case, today: string, at: string): boolean {
   const input: UpcomingInput = {
-    rules: CALENDAR_RULES, tenancies: [c.tenancy], costPeriods: new Set(), closed: [], meters: [], readings: [], deposits: [],
+    rules: CALENDAR_RULES, tenancies: [c.tenancy], costPeriods: new Set(), costItems: [], closed: [], meters: [], readings: [], deposits: [],
     units: [{ id: c.tenancy.unitId, name: unit.name, areaM2: unit.areaM2 }], state: property.state ?? null, rentIncreases: c.increases,
   }
   const entry = upcomingDeadlines(input, today).items.find((i) => i.kind === 'rentIncrease' && i.tenancyId === c.tenancy.id)

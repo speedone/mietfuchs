@@ -11,7 +11,7 @@ import type { PeriodKey, RentEntry, RentIncreaseRequest, UpcomingDeadline } from
 const TODAY = '2026-11-20' // Fenster bis 2027-02-18
 
 const tenancy = (over: Partial<UpcomingTenancy> = {}): UpcomingTenancy => ({
-  id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', start: '2020-01-01', end: null,
+  id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', start: '2020-01-01', end: null, prepayments: [], prepaymentOverrides: {},
   baseRents: [{ from: '2020-01', monthlyCents: 50000, reason: 'agreement' }], rentKind: 'free', rentIncreaseExcluded: false,
   // Pauschale: keine Abrechnungsfrist, die Liste zeigt nur die Mieterhöhung.
   costModel: 'flatRate', heatingModel: 'flatRate', ...over,
@@ -20,7 +20,7 @@ const increase = (over: Partial<UpcomingRentIncrease> = {}): UpcomingRentIncreas
   id: 'r1', tenancyId: 't1', kind: 'comparison', status: 'sent', receivedOn: '2026-11-10', effectiveFrom: '2027-02', ...over,
 })
 const input = (over: Partial<UpcomingInput> = {}): UpcomingInput => ({
-  rules: CALENDAR_RULES, tenancies: [tenancy()], costPeriods: new Set<PeriodKey>(), closed: [], meters: [], readings: [], deposits: [],
+  rules: CALENDAR_RULES, tenancies: [tenancy()], costPeriods: new Set<PeriodKey>(), costItems: [], closed: [], meters: [], readings: [], deposits: [],
   units: [{ id: 'u1', name: 'EG links', areaM2: 60 }], state: 'BY', rentIncreases: [], ...over,
 })
 const of = <K extends UpcomingDeadline['kind']>(input: UpcomingInput, kind: K, today = TODAY) =>

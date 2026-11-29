@@ -12,13 +12,13 @@ import { upcomingDeadlines, UPCOMING_HORIZON_DAYS, type UpcomingInput, type Upco
 import type { DepositEntry, PeriodKey, PeriodRules, UpcomingDeadline } from '../../shared/types.ts'
 
 const tenancy = (over: Partial<UpcomingTenancy> = {}): UpcomingTenancy => ({
-  id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', start: '2020-01-01', end: null, baseRents: [], ...over,
+  id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', start: '2020-01-01', end: null, baseRents: [], prepayments: [], prepaymentOverrides: {}, ...over,
 })
 const meter = (over: Partial<UpcomingMeter> = {}): UpcomingMeter => ({
   id: 'm1', name: 'Kaltwasser EG', type: 'kaltwasser', calibratedUntil: null, ...over,
 })
 const input = (over: Partial<UpcomingInput> = {}): UpcomingInput => ({
-  rules: CALENDAR_RULES, tenancies: [tenancy()], costPeriods: new Set<PeriodKey>(), closed: [], meters: [], readings: [], deposits: [], units: [], state: null, rentIncreases: [], ...over,
+  rules: CALENDAR_RULES, tenancies: [tenancy()], costPeriods: new Set<PeriodKey>(), costItems: [], closed: [], meters: [], readings: [], deposits: [], units: [], state: null, rentIncreases: [], ...over,
 })
 const kinds = (items: readonly UpcomingDeadline[], kind: UpcomingDeadline['kind']) => items.filter((i) => i.kind === kind)
 const key = (text: string): PeriodKey => parsePeriodKey(text) ?? assert.fail(`kein Zeitraum: ${text}`)
@@ -97,6 +97,28 @@ test('Abrechnungsfrist: nur Pauschale oder Inklusivmiete braucht keine Abrechnun
   const later = input({ tenancies: [tenancy({ start: '2026-02-01' })] })
   assert.equal(kinds(upcomingDeadlines(later, '2026-11-20').items, 'settlement').length, 0)
   assert.equal(kinds(upcomingDeadlines(input({ tenancies: [] }), '2026-11-20').items, 'settlement').length, 0)
+})
+
+test('Abrechnungsfrist: Pauschale oder Inklusivmiete mit „Mieter heizt selbst“ braucht einen Anlass im Zeitraum (#756)', () => {
+  const settlements = (i: UpcomingInput) => kinds(upcomingDeadlines(i, '2026-11-20').items, 'settlement').length
+  const heating = { period: key('2025-01'), category: 'Heizung und Warmwasser' }
+  for (const costModel of ['flatRate', 'inclusive'] as const) {
+    const self = { costModel, heatingModel: 'selfSupply' as const }
+    // (a) nichts im Zeitraum: keine Frist
+    assert.equal(settlements(input({ tenancies: [tenancy(self)] })), 0, `${costModel} ohne Anlass`)
+    // (b) eine Heizposition im Zeitraum: die Frist
+    assert.equal(settlements(input({ tenancies: [tenancy(self)], costItems: [heating] })), 1, `${costModel} mit Heizposition`)
+    // (c) nur Heizvorauszahlung oder Vorauszahlung: die Frist
+    assert.equal(settlements(input({ tenancies: [tenancy({ ...self, heatingPrepayments: [{ from: '2020-01', monthlyCents: 4000 }] })] })), 1, `${costModel} mit Heizvorauszahlung`)
+    assert.equal(settlements(input({ tenancies: [tenancy({ ...self, prepayments: [{ from: '2020-01', monthlyCents: 4000 }] })] })), 1, `${costModel} mit Vorauszahlung`)
+    // eine Jahreskorrektur der Vorauszahlung über 0 gilt vor der Staffel und ist ein Anlass (die Berechnung rechnet sie an)
+    assert.equal(settlements(input({ tenancies: [tenancy({ ...self, prepaymentOverrides: { '2025-01': 30000 } })] })), 1, `${costModel} mit Jahreskorrektur`)
+    assert.equal(settlements(input({ tenancies: [tenancy({ ...self, prepaymentOverrides: { '2025-01': 0 } })] })), 0, `${costModel} mit Jahreskorrektur 0`)
+    // eine Staffel auf 0 gilt nicht als Anlass
+    assert.equal(settlements(input({ tenancies: [tenancy({ ...self, prepayments: [{ from: '2020-01', monthlyCents: 4000 }, { from: '2024-01', monthlyCents: 0 }] })] })), 0, `${costModel} Vorauszahlung auf 0`)
+  }
+  // Heizung abgerechnet oder ohne Angabe: wie bisher immer die Frist
+  assert.equal(settlements(input({ tenancies: [tenancy({ costModel: 'flatRate', heatingModel: 'settlement' })] })), 1)
 })
 
 test('Abrechnungsfrist: abweichender Zeitraum Mai bis April rechnet mit settlementDeadline', () => {

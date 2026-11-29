@@ -39,9 +39,10 @@
 // dass die Liste nicht jede laufende Frist eines Jahres zeigt. Die Checkliste nennt die Frist des gewählten Zeitraums
 // ohnehin mit ihren Tagen.
 import { depositsAfterMoveOut } from '../../shared/deposit.ts'
+import { hasHeatingCost, mayGetSettlementIn } from '../../shared/heatingModel.ts'
 import { dayAfter, shiftMonths } from '../../shared/law/register.ts'
 import { objectionDeadline, periodLabel, periodOfKey, periodsBetween, settlementDeadline } from '../../shared/period.ts'
-import type { DepositEntry, FederalState, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, Unit, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import type { CostItem, DepositEntry, FederalState, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, Unit, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
 import { isOpen } from './rentIncreaseSave.ts'
@@ -53,7 +54,7 @@ export const CALIBRATION_LEAD_MONTHS = 12
 const SETTLEMENT_LOOKBACK_MONTHS = 36
 const CALIBRATION_GRACE_MONTHS = 12
 
-export type UpcomingTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'costModel' | 'heatingModel' | 'depositCents' | 'depositStatus' | 'baseRents' | 'rentKind' | 'rentIncreaseExcluded'>
+export type UpcomingTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'costModel' | 'heatingModel' | 'depositCents' | 'depositStatus' | 'baseRents' | 'rentKind' | 'rentIncreaseExcluded' | 'prepayments' | 'heatingPrepayments' | 'prepaymentOverrides'>
 export type UpcomingUnit = Pick<Unit, 'id' | 'name' | 'areaM2'>
 export type UpcomingRentIncrease = Pick<RentIncrease, 'id' | 'tenancyId' | 'kind' | 'status' | 'receivedOn' | 'effectiveFrom'>
 export type UpcomingMeter = Pick<Meter, 'id' | 'name' | 'type' | 'calibratedUntil'>
@@ -64,6 +65,8 @@ export type UpcomingInput = {
   tenancies: readonly UpcomingTenancy[]
   // Zeiträume, für die Kosten erfasst sind
   costPeriods: ReadonlySet<PeriodKey>
+  // Die Kostenpositionen des Objekts; gebraucht wird nur, ob im Zeitraum eine Heizposition erfasst ist (`mayGetSettlementIn`, #756)
+  costItems: readonly Pick<CostItem, 'period' | 'category' | 'serviceFrom' | 'serviceTo'>[]
   closed: readonly { period: PeriodKey; sentAt: string | null }[]
   meters: readonly UpcomingMeter[]
   readings: readonly Pick<Reading, 'meterId' | 'date'>[]
@@ -74,10 +77,6 @@ export type UpcomingInput = {
   rentIncreases: readonly UpcomingRentIncrease[]
 }
 
-// Bekommt das Mietverhältnis eine Abrechnung? Wie in der Aufstellung zum Auszug (db/deposits.ts): ohne Angabe gilt
-// Abrechnung; Pauschale und Inklusivmiete für beides heißt keine, Heizung auch „heizt selbst“.
-const settles = (t: UpcomingTenancy): boolean =>
-  (t.costModel ?? 'settlement') === 'settlement' || (t.heatingModel ?? 'settlement') === 'settlement'
 
 const addDays = (date: string, days: number): string => {
   let d = date
@@ -95,7 +94,9 @@ export function upcomingDeadlines(input: UpcomingInput, today: string): Upcoming
   if (first !== null && compareText(first, today) < 0) {
     for (const p of periodsBetween(input.rules, first, today)) {
       if (compareText(p.to, today) >= 0) continue
-      const needed = input.tenancies.some((t) => settles(t) && compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
+      const heatingCost = hasHeatingCost(input.costItems, p)
+      // Die Regel der Berechnung (`getsSettlement`) mit dem Anlass im Restfall „Mieter heizt selbst“ (#756)
+      const needed = input.tenancies.some((t) => mayGetSettlementIn(t, p, heatingCost) && compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
       if (!needed) continue
       const closed = input.closed.find((c) => c.period === p.key)
       if (closed?.sentAt) continue

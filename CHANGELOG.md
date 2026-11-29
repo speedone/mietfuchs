@@ -28,6 +28,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   behoben wird ([#757](https://github.com/speedone/mietfuchs/issues/757)).
 - Cockpit: Die Zeile „Verteilbasis“ ist nicht mehr grün, wenn bei einer selbst genutzten Wohnung die Personenzahl fehlt und im Jahr eine Position nach Personenzahl verteilt wird. Sie ist gelb, führt zur Wohnung und sagt, dass die Mieter sonst den Anteil mittragen; der „Nächste Schritt“ nennt solche Punkte vor „Belege nachreichen“. Die Anleitungen zur ersten Abrechnung und zum Mehrfamilienhaus nennen das Feld „Personen im eigenen Haushalt“
   ([#755](https://github.com/speedone/mietfuchs/issues/755)).
+- Kaution und Fristen: Ein Mietverhältnis mit Pauschale oder Inklusivmiete und „Mieter heizt selbst“ gilt nicht mehr als ohne Abrechnung. Die Berechnung rechnet es ab (Wartung und Betriebsstrom bleiben umlegbar), jetzt zeigen auch die Aufstellung zur Kaution die ausstehende Abrechnung und „Demnächst fällig“ die Abrechnungsfrist
+- Kaution und Fristen: Bei Pauschale oder Inklusivmiete mit „Mieter heizt selbst“ fehlten in „Demnächst fällig“ die Abrechnungsfrist und in der Aufstellung zur Kaution die ausstehende Abrechnung, obwohl Wartung und Betriebsstrom abgerechnet werden
+  ([#756](https://github.com/speedone/mietfuchs/issues/756)).
 
 ## [0.19.0] – 2026-11-28
 

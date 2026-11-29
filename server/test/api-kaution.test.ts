@@ -460,6 +460,41 @@ test('Auskunft zur Aufstellung: nichts steht aus, wenn der Mieter keine Abrechnu
   })
 })
 
+// #756: „Mieter heizt selbst“ ist für die Berechnung eine Abrechnung (Wartung und Betriebsstrom bleiben umlegbar), auch
+// zusammen mit Pauschale oder Inklusivmiete für das Kalte. Im Zeitraum ohne Heizposition und ohne Vorauszahlung entfällt
+// die leere Abrechnung aber (calc.ts, „Ohne Abrechnung“), und dann steht auch nichts aus.
+test('Auskunft zur Aufstellung: Pauschale oder Inklusivmiete mit „Mieter heizt selbst“ braucht einen Anlass im Zeitraum', async () => {
+  await withEnv({ NKA_TEST_TODAY: '2026-01-15' }, async (s) => {
+    const base = { persons: 1, prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 80000 }], start: '2025-01-01', end: '2025-12-31', heatingModel: 'selfSupply', selfSupplyKind: 'perUnit' }
+    const lease = async (name: string, over: Record<string, unknown>) => {
+      const unit = await post<Unit>(s, '/api/units', { name, areaM2: 60, participates: true })
+      return post<Tenancy>(s, '/api/tenancies', { ...base, unitId: unit.id, tenantName: name, prepayments: [], ...over })
+    }
+    const flat = { costModel: 'flatRate', flatRates: [{ from: '2025-01', monthlyCents: 15000 }] }
+    // (a) nichts im Zeitraum: nichts steht aus
+    const nothing = await lease('Leer', flat)
+    const nothingIncl = await lease('LeerInklusiv', { costModel: 'inclusive' })
+    // (c) mit Vorauszahlung
+    const prepaid = await lease('Vorauszahlung', { ...flat, prepayments: [{ from: '2025-01', monthlyCents: 3000 }] })
+    // eine Jahreskorrektur der Vorauszahlung rechnet die Berechnung an, auch ohne Staffel
+    const corrected = await lease('Korrektur', { ...flat, prepaymentOverrides: { '2025-01': 30000 } })
+    // (b) mit einer Heizposition im Zeitraum (der Fall des Issues)
+    const withItem = await lease('Wartung', flat)
+    const info1 = await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')
+    const of = (info: DepositStatementInfo[], id: string) => info.find((i) => i.tenancyId === id)?.pending
+    assert.deepEqual(of(info1, nothing.id), [])
+    assert.deepEqual(of(info1, nothingIncl.id), [])
+    assert.deepEqual(of(info1, prepaid.id), ['2025'])
+    assert.deepEqual(of(info1, corrected.id), ['2025'])
+    await post(s, '/api/costItems', { period: '2025-01', category: 'Heizung und Warmwasser', description: 'Wartung Therme', amountCents: 12000, key: 'area' })
+    const info2 = await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')
+    // die Heizposition gilt dem ganzen Objekt: jetzt hat jedes dieser Mietverhältnisse einen Anlass
+    assert.deepEqual(of(info2, withItem.id), ['2025'])
+    assert.deepEqual(of(info2, nothing.id), ['2025'])
+    assert.deepEqual(of(info2, nothingIncl.id), ['2025'])
+  })
+})
+
 // Nachzügler der Kaution: Heizkostenabrechnung je Anlage (Weg d) in der Auskunft zur Aufstellung.
 test('Auskunft zur Aufstellung: getrennte Heizkostenabrechnung je Anlage, abgeschlossen und ausstehend', async () => {
   await withEnv({ NKA_TEST_TODAY: '2026-07-15' }, async (s) => {
