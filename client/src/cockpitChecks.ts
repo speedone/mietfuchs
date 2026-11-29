@@ -1,9 +1,8 @@
 // Prüfungen des Cockpits, ohne DOM prüfbar (cockpitChecks.test.ts).
-import type { CostItem, MeterType, PropertyKind, Tenancy, Unit } from './types'
+import type { CostItem, MeterType, Notice, PropertyKind } from './types'
 import { isNotAllocable } from './types'
 import { fmtDate, fmtEuro } from './api'
 import { andList, countOf } from '../../shared/wording.ts'
-import { selfUsedWithin } from '../../shared/unitUsage.ts'
 
 // Nicht umlagefähige Positionen werden nie verteilt (calc.ts, `isNotAllocable`), ihr gespeicherter
 // Schlüssel bedeutet also nichts (#142). Zählten sie mit, verlangte das Cockpit Ablesungen für eine
@@ -161,31 +160,24 @@ export function bankOpenText(count: number): string | null {
   return count === 1 ? '1 Umsatz aus dem Kontoauszug ist noch nicht zugeordnet.' : `${count} Umsätze aus dem Kontoauszug sind noch nicht zugeordnet.`
 }
 
-// Selbst genutzte Wohnungen ohne Personenzahl, die bei einer Position nach Personenzahl fehlen (#755). **Dieselben
-// Bedingungen wie `basis.self-no-persons` in calc.ts**: an mindestens einem Tag des Zeitraums selbst genutzt
-// (Nutzungswechsel, `selfUsedWithin`), keine Personenzahl, die Wohnung nimmt an einer umlagefähigen Position nach
-// Personenzahl teil (ohne Teilnehmerliste alle), und die Basis ist nicht ganz leer (haben alle Mieter und alle Wohnungen
-// im eigenen Haushalt 0 Personen, meldet die Berechnung `item.no-basis` statt dieser Lücke). Dann tragen die Mieter den
-// Anteil der Wohnung mit.
-export function selfWithoutPersons(units: readonly Unit[], tenancies: readonly Tenancy[], items: CostItem[], from: string, to: string): Unit[] {
-  const byPersons = allocable(items).filter((c) => c.key === 'persons')
-  if (byPersons.length === 0) return []
-  const selfPersons = (u: Unit) => Math.max(0, Number(u.selfPersons) || 0)
-  const selfUsed = units.filter((u) => selfUsedWithin(u, from, to))
-  const inYear = tenancies.filter((t) => t.start <= to && (t.end === null || t.end >= from))
-  const tenantsCount = inYear.some((t) => t.persons > 0 || t.personHistory.some((h) => h.persons > 0))
-  const occupied = tenantsCount || selfUsed.some((u) => selfPersons(u) > 0)
-  if (!occupied && inYear.length > 0) return []
-  return selfUsed.filter((u) => selfPersons(u) === 0 && byPersons.some((c) => c.participantUnitIds == null || c.participantUnitIds.includes(u.id)))
+// Die Wohnung, für die die Berechnung `basis.self-no-persons` meldet (#755): eine selbst genutzte Wohnung ohne Personenzahl
+// bei einer Position nach Personenzahl, deren Anteil dann die Mieter mittragen. **Das Cockpit liest den Hinweis und baut
+// die Bedingung nicht nach** (calc.ts entscheidet, mit Nutzungswechsel, Teilnehmern und leerer Basis); zweimal
+// hingeschrieben sagten Cockpit und Abrechnung irgendwann Verschiedenes. Der Hinweis trägt die erste betroffene Wohnung
+// als Gegenstand (`unitSubject`); bei mehreren erscheint die nächste, sobald diese eingetragen ist. Eine Abrechnung ohne
+// Hinweise (vor #112 abgeschlossen) ergibt nichts.
+export function selfWithoutPersonsId(settlement: { notices?: Notice[] }): string | null {
+  const hit = (settlement.notices ?? []).find((n) => n.code === 'basis.self-no-persons' && n.subject?.kind === 'unit')
+  return hit?.subject?.id ?? null
 }
 
-// Die gelbe Zeile „Verteilbasis“ dazu: was fehlt, was daraus folgt, wohin es geht.
-export function selfPersonsCheck(units: readonly Pick<Unit, 'name'>[]): { cta: string; detail: string } {
-  const many = units.length > 1
-  return {
-    cta: 'Personenzahl eintragen',
-    detail: `Für ${andList(units.map((u) => u.name))} fehlt die Personenzahl des eigenen Haushalts. Die Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen ${many ? 'Wohnungen' : 'Wohnung'} mit.`,
-  }
+// Die gelbe Zeile „Verteilbasis“ dazu: was fehlt, was daraus folgt, wohin es geht. Bei abgeschlossener Abrechnung zeigt die
+// Seite den eingefrorenen Stand; eine Eintragung ändert ihn nicht, und die Zeile sagt es.
+export function selfPersonsCheck(unitName: string, closed: boolean): { cta: string; detail: string } {
+  const what = `Für ${unitName} fehlt die Personenzahl des eigenen Haushalts.`
+  return closed
+    ? { cta: 'Wohnung ansehen', detail: `${what} Die Mieter tragen bei Kosten nach Personenzahl den Anteil Ihrer eigenen Wohnung mit. Die Abrechnung ist abgeschlossen und bleibt, wie sie ist; eine Eintragung ändert sie nicht.` }
+    : { cta: 'Personenzahl eintragen', detail: `${what} Die Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen Wohnung mit.` }
 }
 
 // Der „Nächste Schritt“ der Checkliste: erst rote, dann gelbe offene Punkte, unter den gelben zuerst, was eine Zahl der

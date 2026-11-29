@@ -114,22 +114,44 @@ test('Verteilbasis ohne Miteigentumsanteile bei einer Wohnung: die Wohnung öffn
   expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'unit', id: 'u2' })
 })
 
-test('Verteilbasis: Eigennutzung ohne Personenzahl bei einer Position nach Personenzahl ist gelb und führt zur Wohnung (#755)', async () => {
-  const navigate = page({
-    units: [unit('u1'), unit('u2', { participates: false, selfUsed: true })], tenancies: [tenancy('t1', 'u1')],
-    items: [item('k1', { key: 'persons', category: 'Müllabfuhr' })],
-  })
+// #755: Die Zeile liest den Hinweis `basis.self-no-persons` der Berechnung, sie baut dessen Bedingung nicht nach.
+const selfNoPersons: Notice = { code: 'basis.self-no-persons', level: 'warning', title: 'Personenzahl der eigenen Wohnung fehlt', text: 'Für die selbstgenutzte Wohnung U2 ist keine Personenzahl hinterlegt.', subject: { kind: 'unit', id: 'u2' } }
+const selfStock = (settlement: Partial<Settlement> = {}): Stock => ({
+  units: [unit('u1'), unit('u2', { participates: false, selfUsed: true })], tenancies: [tenancy('t1', 'u1')],
+  items: [item('k1', { key: 'persons', category: 'Müllabfuhr' })], settlement: { notices: [selfNoPersons], warnings: [selfNoPersons.text], ...settlement },
+})
+
+test('Verteilbasis mit dem Hinweis zur Eigennutzung ohne Personenzahl: gelb, nicht grün, Sprung zur Wohnung; Nächster Schritt dorthin statt zu den Belegen (#755)', async () => {
+  const navigate = page({ ...selfStock(), items: [item('k1', { key: 'persons', category: 'Müllabfuhr', invoiceFile: undefined })] })
   await clickRow('Verteilbasis', /Personenzahl/)
   expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'unit', id: 'u2' })
   expect(screen.queryByText(/der Eigenanteil bleibt beim Vermieter/)).toBeNull()
+  expect(document.body.textContent).toMatch(/Mieter tragen sonst bei Kosten nach Personenzahl den Anteil Ihrer eigenen Wohnung mit/)
+  // „Belege vollständig“ steht davor und ist gelb, der nächste Schritt ist trotzdem der, der eine Zahl ändert
+  expect(document.body.textContent).toContain('Belege nachreichen')
+  navigate.mockClear()
+  fireEvent.click(await screen.findByRole('button', { name: /Nächster Schritt: Personenzahl eintragen/ }, SLOW))
+  expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'unit', id: 'u2' })
 })
 
-test('Verteilbasis: Eigennutzung mit Personenzahl oder ohne Position nach Personenzahl bleibt grün (#755)', async () => {
-  page({
-    units: [unit('u1'), unit('u2', { participates: false, selfUsed: true })], tenancies: [tenancy('t1', 'u1')],
-    items: [item('k1', { key: 'area', category: 'Grundsteuer' })],
-  })
+test('Verteilbasis bei abgeschlossener Abrechnung mit dem Hinweis: sagt, dass eine Eintragung den Stand nicht ändert (#755)', async () => {
+  const closed = { sentAt: null, savedAt: `${YEAR + 1}-02-01` } as unknown as Settlement['closed']
+  page(selfStock({ closed }))
+  const row = (await screen.findAllByText('Verteilbasis', { selector: '.check-title' }, SLOW))[0]?.closest('.check-row')
+  expect(row?.textContent).toMatch(/Die Abrechnung ist abgeschlossen und bleibt, wie sie ist/)
+  expect(row?.textContent).toMatch(/Wohnung ansehen/)
+})
+
+test('Verteilbasis: Eigennutzung ohne den Hinweis bleibt grün (#755)', async () => {
+  page({ ...selfStock(), settlement: { notices: [], warnings: [] } })
   expect(await screen.findByText(/der Eigenanteil bleibt beim Vermieter/, {}, SLOW)).toBeTruthy()
+})
+
+test('Nächster Schritt: gelbes „Zählerstände“ (Heizung nicht nach Verbrauch) geht vor „Belege nachreichen“ (#755)', async () => {
+  const notice: Notice = { code: 'heating.not-by-consumption', level: 'warning', title: 'Heizung', text: 'nicht nach Verbrauch', subject: { kind: 'costItem', id: 'k1' } }
+  const navigate = page({ units: [unit('u1')], tenancies: [tenancy('t1', 'u1')], items: [item('k1', { category: 'Heizung und Warmwasser', invoiceFile: undefined })], settlement: { notices: [notice], warnings: ['nicht nach Verbrauch'] } })
+  fireEvent.click(await screen.findByRole('button', { name: /Nächster Schritt: Heizkosten prüfen/ }, SLOW))
+  expect(navigate).toHaveBeenCalledWith('kosten', { kind: 'costItem', id: 'k1' })
 })
 
 test('Zählerstände fehlen bei einem Zähler: der Zähler öffnet sich; bei zweien bleibt es bei der Seite', async () => {
