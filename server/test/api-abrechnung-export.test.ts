@@ -353,25 +353,64 @@ test('Übersicht je Mieter, Fixture 0.19.0+heizung: Betriebskosten- und Heizkost
     const at = erle.rows.indexOf(first)
     const before = erle.rows.slice(0, at).filter((r) => r.tenancyId === first.tenancyId).at(-1)
     assert.ok(before?.settled && before.kind === 'operating' && before.prepaymentScope === 'withoutHeating', 'Betriebskostenzeile desselben Mieters mit „ohne Heizung“')
-    // Summen: Heizkosten gegen die Seite der Heizkostenabrechnung
-    const lists = await s.api<{ plantId: string; period: { key: string; from: string; to: string } }[]>(`/api/heating-settlements?property=${erle.propertyId}`)
-    const mine = lists.filter((h) => h.period.to >= '2024-01-01' && h.period.to <= '2024-12-31')
-    assert.deepEqual(mine.map((h) => h.period.key), ['2023-05'])
-    let balance = 0
-    for (const h of mine) {
-      const page = await s.api<Settlement>(`/api/heating-settlement/${h.plantId}/${h.period.key}?property=${erle.propertyId}`)
-      balance += page.statements.reduce((sum, st) => sum + st.balanceCents, 0)
-    }
-    assert.equal(erle.sums.heating.balanceCents, balance)
+    // Die Heizkostenabrechnung 2023/2024 ist offen und beendet, aber es sind keine Kosten erfasst: kein Ergebnis (nicht „Guthaben
+    // 1.080,00 €“ aus den Vorauszahlungen allein), nicht in den Summen. Die Betriebskosten sind abgeschlossen und bleiben.
+    assert.ok(heizung.every((r) => r.state.kind === 'draft' && r.caveat === 'noCosts'), 'offen, beendet, ohne Kosten')
+    assert.deepEqual([erle.sums.heating.count, erle.sums.heating.creditCents, erle.sums.heating.balanceCents], [0, 0, 0])
     const op = await s.api<Settlement>(`/api/settlement/2024?property=${erle.propertyId}`)
     assert.equal(erle.sums.operating.balanceCents, op.statements.reduce((sum, st) => sum + st.balanceCents, 0))
-    assert.equal(erle.sums.total.balanceCents, erle.sums.operating.balanceCents + erle.sums.heating.balanceCents)
-    assert.equal(erle.sums.heating.count + erle.sums.operating.count, erle.sums.total.count)
-    // Die Heizkostenabrechnung 2023/2024 ist offen (Entwurf, beendet): ihr Ergebnis steht neben dem der Betriebskosten
-    assert.ok(heizung.every((r) => r.state.kind === 'draft' && r.caveat === null), 'beendet und offen: ein Ergebnis, keine laufende Heizperiode')
+    assert.equal(erle.sums.total.balanceCents, erle.sums.operating.balanceCents)
+    assert.ok(erle.sums.total.count === erle.sums.operating.count)
+    const lists = await s.api<{ plantId: string; period: { key: string; from: string; to: string } }[]>(`/api/heating-settlements?property=${erle.propertyId}`)
+    assert.deepEqual(lists.filter((h) => h.period.to >= '2024-01-01' && h.period.to <= '2024-12-31').map((h) => h.period.key), ['2023-05'])
     const csv = await (await fetch(`${s.base}/api/settlement-overview?scope=all&year=2024&format=csv`)).text()
     assert.match(csv, /;Heizkosten;2023\/2024;/)
     assert.match(csv, /;Betriebskosten;2024;/)
+    // Eine Zeile ohne Ergebnis: alle Betragsspalten leer, Stand Entwurf, Hinweis mit dem Satz
+    const heizLine = csv.split('\r\n').find((l) => l.includes(';Heizkosten;')) ?? assert.fail('keine Heizzeile')
+    assert.match(heizLine, /Entwurf;;;;;;;;;;;;;;;noch keine Kosten erfasst, noch kein Ergebnis|noch keine Kosten erfasst, noch kein Ergebnis/)
+    // Allgemein: bisher, neu, Änderung, neu ab und die Heizteile nur bei „angekündigt“, über alle Zeilen aller Objekte
+    for (const year of [2023, 2024, 2025]) {
+      const text = await (await fetch(`${s.base}/api/settlement-overview?scope=all&year=${year}&format=csv`)).text()
+      for (const line of text.slice(1).split('\r\n').slice(1).filter((l) => l !== '')) {
+        const c = line.split(';')
+        const at = (n: (typeof OVERVIEW_CSV_HEADER)[number]): string => c[OVERVIEW_CSV_HEADER.indexOf(n)] ?? ''
+        if (at('Anpassung') === 'angekündigt') continue
+        for (const n of ['Vorauszahlung bisher je Monat (EUR)', 'Vorauszahlung neu je Monat (EUR)', 'Änderung je Monat (EUR)', 'neu ab', 'davon Heizung bisher je Monat (EUR)', 'davon Heizung neu je Monat (EUR)', 'Bezeichnung des Heizteils'] as const) assert.equal(at(n), '', `${year}: ${n} in ${line.slice(0, 80)}`)
+      }
+    }
+  } finally {
+    s.stop()
+  }
+})
+
+// Eine offene Abrechnung, deren Zeitraum noch läuft, hat in der Übersicht kein Ergebnis (Durchsicht von #773): Die Seite zeigt
+// dort einen Entwurf mit Rückfragen; die Übersicht ist eine Auswertung und nennt keinen unreifen Betrag. Ein Abschluss bleibt.
+test('Übersicht je Mieter: ein laufender Zeitraum und eine Abrechnung ohne erfasste Kosten haben kein Ergebnis und zählen nicht', async () => {
+  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: '2025-09-30' })
+  try {
+    const unit = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 60, participates: true })
+    await post<Tenancy>(s, '/api/tenancies', { unitId: unit.id, tenantName: 'Erika Mustermann', persons: 1, start: '2024-01-01', end: null, prepayments: [{ from: '2024-01', monthlyCents: 16000 }] })
+    // 2025 läuft noch (heute 30.09.): kein Ergebnis, obwohl die Seite ein Guthaben rechnet
+    const page = await s.api<Settlement>('/api/settlement/2025')
+    assert.ok((page.statements[0]?.balanceCents ?? 0) > 0, 'die Seite rechnet ein Guthaben')
+    const laufend = (await overviewOf(s, 'scope=property&period=2025')).parts[0]
+    const row = laufend?.rows[0]
+    if (!row?.settled) return assert.fail('keine Zeile')
+    assert.equal(row.caveat, 'running')
+    assert.equal(laufend?.sums.total.count, 0)
+    const csv = await (await fetch(`${s.base}/api/settlement-overview?scope=property&period=2025&format=csv`)).text()
+    assert.match(csv, /;Betriebskosten;2025;01\.01\.2025;31\.12\.2025;Entwurf;;;;;;;;;alle Nebenkosten;;;;;;;;Zeitraum läuft noch, noch kein Ergebnis/)
+    // 2024 ist beendet, aber ohne Kosten: kein Guthaben aus den Vorauszahlungen allein
+    const ohne = (await overviewOf(s, 'scope=property&period=2024')).parts[0]?.rows[0]
+    if (!ohne?.settled) return assert.fail('keine Zeile 2024')
+    assert.equal(ohne.caveat, 'noCosts')
+    // Mit Kosten ist es ein Ergebnis; abgeschlossen bleibt es, wie es ist
+    await post<CostItem>(s, '/api/costItems', { period: '2024-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 60000, key: 'area' })
+    const reif = (await overviewOf(s, 'scope=property&period=2024')).parts[0]
+    assert.deepEqual([reif?.rows[0]?.settled && reif.rows[0].caveat, reif?.sums.total.count], [null, 1])
+    await closeIt(s, '/api/settlement/2024/close')
+    assert.equal((await overviewOf(s, 'scope=property&period=2024')).parts[0]?.sums.total.count, 1)
   } finally {
     s.stop()
   }

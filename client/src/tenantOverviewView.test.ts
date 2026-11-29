@@ -45,6 +45,15 @@ describe('Ergebnis je Mieter, Ansicht', () => {
     expect(rowView(settledRow({ prepaymentScope: 'withoutHeating' }), 'k')).toMatchObject({ prepaymentNote: 'ohne Heizung', source: null, periodNote: null })
   })
 
+  test('offene Abrechnung ohne Ergebnisreife: kein Betrag, kein Ergebnis, der Grund in Worten', () => {
+    const laufend = rowView(settledRow({ caveat: 'running', balanceCents: 192000 }), 'k')
+    expect(laufend).toMatchObject({ result: 'Zeitraum läuft noch', costs: '-', prepayments: '-', next: '-', change: '-' })
+    expect(rowView(settledRow({ kind: 'heating', caveat: 'running', balanceCents: 108000 }), 'k')).toMatchObject({ result: 'Heizperiode läuft noch' })
+    const ohne = rowView(announced({ caveat: 'noCosts', balanceCents: 108000 }), 'k')
+    expect(ohne).toMatchObject({ result: 'noch keine Kosten erfasst', costs: '-', before: '-', next: '-' })
+    expect(JSON.stringify(ohne)).not.toContain('Guthaben')
+  })
+
   test('Zeile ohne Abrechnung nennt den Grund', () => {
     expect(rowView({ settled: false, tenancyId: 'u', tenantName: 'Pauschal Paula', unitName: 'DG', reasonCode: 'Pauschale', reason: 'Nebenkosten als Pauschale' }, 'k'))
       .toEqual({ settled: false, key: 'k', kind: 'none', tenant: 'Pauschal Paula', unit: 'DG', reason: 'ohne Abrechnung: Nebenkosten als Pauschale' })

@@ -30,9 +30,10 @@ export type OverviewSettledRow = {
   periodFrom: string
   periodTo: string
   state: OverviewState
-  // Eine noch offene Heizkostenabrechnung: `running`, die Heizperiode läuft noch (kein Ergebnis, die Zahlen stehen nicht in den
-  // Summen, wie das Cockpit sie erst nach dem Ende führt); `errors`, die Abrechnung hat Fehler (das Ergebnis ist vorläufig).
-  caveat: 'running' | 'errors' | null
+  // Eine OFFENE Abrechnung ohne Ergebnisreife hat kein Ergebnis und zählt nicht in die Summen: `running`, ihr Zeitraum bzw. die
+  // Heizperiode läuft noch; `noCosts`, es sind noch keine Kosten erfasst (Kosten 0, Vorauszahlungen über 0). `errors`: eine
+  // offene Heizkostenabrechnung mit Fehlern, das Ergebnis ist vorläufig. Abgeschlossene Abrechnungen tragen nie eine Angabe.
+  caveat: 'running' | 'noCosts' | 'errors' | null
   costsCents: number
   prepaymentCents: number
   // Wie in der Abrechnung: positiv ist ein Guthaben, negativ eine Nachzahlung.

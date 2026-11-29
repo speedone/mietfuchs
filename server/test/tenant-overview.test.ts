@@ -6,7 +6,7 @@ import type { NotSettled, StatementLetter } from '../../shared/types.ts'
 import { DEFAULT_LETTER_TEXTS } from '../../shared/letter.ts'
 import type { OverviewRow, OverviewSettledRow, OverviewState } from '../../shared/tenantOverview.ts'
 import {
-  CSV_ABRECHNUNG, CSV_ANPASSUNG, CSV_STAND, CSV_UMFASST, frozenOverviewOf, mergeRows, operatingRows, overviewCsv, overviewFilename, overviewOf, overviewPart, OVERVIEW_CSV_HEADER,
+  openCaveat, CSV_ABRECHNUNG, CSV_ANPASSUNG, CSV_STAND, CSV_UMFASST, frozenOverviewOf, mergeRows, operatingRows, overviewCsv, overviewFilename, overviewOf, overviewPart, OVERVIEW_CSV_HEADER,
   reasonCodeOf, settledRow, sumsOf, type RowContext, type StatementFields,
 } from '../src/tenantOverview.ts'
 import { heatingChoices } from '../../shared/heatingPeriod.ts'
@@ -96,6 +96,18 @@ test('laufende Heizperiode: kein Ergebnis in den Summen, in der Datei leer mit S
   assert.match(csv[1] ?? '', /Heizperiode läuft noch, noch kein Ergebnis/)
   assert.equal(cell(csv[2], 'Ergebnis (EUR)'), '-3,00')
   assert.match(csv[2] ?? '', /Fehler, Ergebnis vorläufig/)
+})
+
+test('openCaveat: die eine Regel für offene Abrechnungen, Betriebs- wie Heizkostenzeilen; ein Abschluss bleibt immer', () => {
+  const st = (costs: number, pre: number) => ({ totalShareCents: costs, prepaymentCents: pre })
+  const c = (over: Partial<RowContext>): Pick<RowContext, 'state' | 'today' | 'periodEnd'> => ({ state: DRAFT, today: '2025-09-30', periodEnd: '2025-12-31', ...over })
+  assert.equal(openCaveat(c({}), st(100, 200)), 'running')
+  assert.equal(openCaveat(c({ periodEnd: '2025-09-30' }), st(100, 200)), 'running', 'Ende am Tag von heute läuft noch')
+  assert.equal(openCaveat(c({ periodEnd: '2025-09-29' }), st(100, 200)), null)
+  assert.equal(openCaveat(c({ periodEnd: '2025-06-30' }), st(0, 200)), 'noCosts')
+  assert.equal(openCaveat(c({ periodEnd: '2025-06-30' }), st(0, 0)), null, 'ohne Vorauszahlung gibt es nichts zu zeigen')
+  assert.equal(openCaveat(c({ state: { kind: 'closed', closedAt: '2026-01-01T00:00:00Z' } }), st(0, 200)), null)
+  assert.equal(openCaveat(c({ state: { kind: 'sent', closedAt: '2026-01-01T00:00:00Z', sentAt: '2026-01-05' }, periodEnd: '2099-12-31' }), st(0, 200)), null)
 })
 
 test('Heizkostenabrechnungen eines Zeitraums: die Heizperiode, die darin endet, bei zwei Anlagen (Mai bis April, Oktober bis September)', () => {

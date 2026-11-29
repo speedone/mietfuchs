@@ -26,7 +26,18 @@ export type LetterFields = Pick<StatementLetter, 'adjustment' | 'texts'> & Parti
 export type NotSettledFields = Pick<NotSettled, 'tenancyId' | 'tenantName' | 'unitName' | 'costModel' | 'heatingModel' | 'usageConflict'>
 
 // Was jede Zeile einer Abrechnung gemeinsam hat.
-export type RowContext = { kind: OverviewKind; plantName: string | null; periodLabel: string; state: OverviewState; scope: OverviewPrepaymentScope; caveat?: OverviewSettledRow['caveat'] }
+export type RowContext = { kind: OverviewKind; plantName: string | null; periodLabel: string; state: OverviewState; scope: OverviewPrepaymentScope; caveat?: OverviewSettledRow['caveat']
+  // Für `openCaveat`: heute und das Ende des Zeitraums bzw. der Heizperiode dieser Abrechnung
+  today?: string; periodEnd?: string }
+
+// **Die eine Regel für Betriebs- und Heizkostenzeilen**: Eine OFFENE Abrechnung hat kein Ergebnis, solange ihr Zeitraum läuft (Ende
+// am oder nach heute) oder noch keine Kosten erfasst sind (Kosten 0 bei Vorauszahlungen über 0). Eine abgeschlossene nie.
+export function openCaveat(ctx: Pick<RowContext, 'state' | 'today' | 'periodEnd' | 'caveat'>, st: Pick<StatementFields, 'totalShareCents' | 'prepaymentCents'>): OverviewSettledRow['caveat'] {
+  if (ctx.state.kind !== 'draft') return null
+  if (ctx.today !== undefined && ctx.periodEnd !== undefined && ctx.periodEnd >= ctx.today) return 'running'
+  if (st.totalShareCents === 0 && st.prepaymentCents > 0) return 'noCosts'
+  return ctx.caveat ?? null
+}
 
 // Kündigt der Brief eine neue Vorauszahlung an? Wie die Seite Abrechnung (`announcedAdjustment`): nur, wenn der Baustein
 // gedruckt wird.
@@ -36,7 +47,7 @@ const announces = (letter: LetterFields, balanceCents: number): boolean =>
 export function settledRow(st: StatementFields, letter: LetterFields | undefined, ctx: RowContext): OverviewSettledRow {
   const base = {
     settled: true as const, kind: ctx.kind, tenancyId: st.tenancyId, tenantName: st.tenantName, unitName: st.unitName, plantName: ctx.plantName,
-    periodLabel: ctx.periodLabel, periodFrom: st.periodStart, periodTo: st.periodEnd, state: ctx.state, caveat: ctx.caveat ?? null,
+    periodLabel: ctx.periodLabel, periodFrom: st.periodStart, periodTo: st.periodEnd, state: ctx.state, caveat: openCaveat(ctx, st),
     costsCents: st.totalShareCents, prepaymentCents: st.prepaymentCents, balanceCents: st.balanceCents, prepaymentScope: ctx.scope,
   }
   const none = { beforeMonthlyCents: null, beforeMissing: false, newMonthlyCents: null, changeMonthlyCents: null, fromMonth: null, heatingBeforeCents: null, heatingNewCents: null, heatingLabel: null }
@@ -107,7 +118,7 @@ export function sumsOf(rows: readonly OverviewRow[]): OverviewSplitSums {
   const sums: OverviewSplitSums = { operating: emptySums(), heating: emptySums(), total: emptySums() }
   for (const r of rows) {
     // Eine laufende Heizperiode hat noch kein Ergebnis und zählt nicht.
-    if (!r.settled || r.caveat === 'running') continue
+    if (!r.settled || r.caveat === 'running' || r.caveat === 'noCosts') continue
     const one: OverviewSums = { count: 1, costsCents: r.costsCents, prepaymentCents: r.prepaymentCents, creditCents: Math.max(r.balanceCents, 0), backPaymentCents: Math.max(-r.balanceCents, 0), balanceCents: r.balanceCents }
     sums[r.kind] = addSums(sums[r.kind], one)
     sums.total = addSums(sums.total, one)
@@ -226,11 +237,14 @@ function noteOf(r: OverviewSettledRow): string {
   const notes: string[] = []
   if (r.plantName !== null) notes.push(`Heizanlage ${r.plantName}`)
   if (r.adjustment === 'none' && r.ended) notes.push('Mieter ausgezogen, keine Anpassung angekündigt')
-  if (r.caveat === 'running') notes.push('Heizperiode läuft noch, noch kein Ergebnis')
+  if (r.caveat === 'running') notes.push(`${r.kind === 'heating' ? 'Heizperiode' : 'Zeitraum'} läuft noch, noch kein Ergebnis`)
+  if (r.caveat === 'noCosts') notes.push('noch keine Kosten erfasst, noch kein Ergebnis')
   if (r.caveat === 'errors') notes.push('Heizkostenabrechnung enthält noch Fehler, Ergebnis vorläufig')
   if (r.beforeMissing) notes.push('bisherige Vorauszahlung in diesem älteren Abschluss nicht gespeichert')
   return notes.join('; ')
 }
+
+const noResult = (r: OverviewSettledRow): boolean => r.caveat === 'running' || r.caveat === 'noCosts'
 
 function partLines(part: OverviewPart): string[] {
   const { period } = part
@@ -243,10 +257,13 @@ function partLines(part: OverviewPart): string[] {
     }
     return [
       ...head, CSV_ABRECHNUNG[r.kind], textField(r.periodLabel), day(r.periodFrom), day(r.periodTo), ...stateCells(r.state),
-      ...(r.caveat === 'running' ? ['', '', '', '', ''] : [money(r.costsCents), money(r.prepaymentCents), money(r.balanceCents), money(Math.max(r.balanceCents, 0)), money(Math.max(-r.balanceCents, 0))]),
-      r.caveat === 'running' ? '' : CSV_ANPASSUNG[r.adjustment], CSV_UMFASST[r.prepaymentScope], money(r.beforeMonthlyCents), money(r.newMonthlyCents), money(r.changeMonthlyCents),
-      r.fromMonth === null ? '' : `01.${r.fromMonth.slice(5, 7)}.${r.fromMonth.slice(0, 4)}`,
-      money(r.heatingBeforeCents), money(r.heatingNewCents), textField(r.heatingLabel ?? ''), textField(noteOf(r)),
+      ...(noResult(r) ? ['', '', '', '', ''] : [money(r.costsCents), money(r.prepaymentCents), money(r.balanceCents), money(Math.max(r.balanceCents, 0)), money(Math.max(-r.balanceCents, 0))]),
+      noResult(r) ? '' : CSV_ANPASSUNG[r.adjustment], CSV_UMFASST[r.prepaymentScope],
+      // bisher, neu, Änderung, neu ab und die Heizteile nur bei `angekündigt`
+      ...(r.adjustment === 'announced' && !noResult(r)
+        ? [money(r.beforeMonthlyCents), money(r.newMonthlyCents), money(r.changeMonthlyCents), r.fromMonth === null ? '' : `01.${r.fromMonth.slice(5, 7)}.${r.fromMonth.slice(0, 4)}`, money(r.heatingBeforeCents), money(r.heatingNewCents), textField(r.heatingLabel ?? '')]
+        : Array<string>(7).fill('')),
+      textField(noteOf(r)),
     ].join(';')
   })
   // Was an einem Objekt nicht zu lesen war, steht als Zeile mit nur dem Objekt und dem Satz im Hinweis.

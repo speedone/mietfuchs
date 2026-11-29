@@ -14,7 +14,7 @@ export const announced = (over: Partial<OverviewSettledRow> = {}): OverviewSettl
   settledRow({ adjustment: 'announced', beforeMonthlyCents: 4000, newMonthlyCents: 6500, changeMonthlyCents: 2500, fromMonth: '2026-05', ...over })
 
 const sumsOf = (rows: readonly OverviewRow[]): OverviewSums => {
-  const done = rows.flatMap((r) => (r.settled ? [r] : []))
+  const done = rows.flatMap((r) => (r.settled && r.caveat !== 'running' && r.caveat !== 'noCosts' ? [r] : []))
   return {
     count: done.length, costsCents: done.reduce((s, r) => s + r.costsCents, 0), prepaymentCents: done.reduce((s, r) => s + r.prepaymentCents, 0),
     creditCents: done.reduce((s, r) => s + Math.max(r.balanceCents, 0), 0), backPaymentCents: done.reduce((s, r) => s + Math.max(-r.balanceCents, 0), 0), balanceCents: done.reduce((s, r) => s + r.balanceCents, 0),

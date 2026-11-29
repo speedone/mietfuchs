@@ -771,7 +771,7 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   `adjustment.beforeCents` und `heatingBeforeCents` ab, sie friert mit dem Abschluss ein (additiv, Format 1); ein Abschluss ohne sie
   zeigt kein „bisher“ und keine Änderung (`beforeMissing`), die Übersicht liest nie den Text des Briefs zurück. Was an einem Objekt
   nicht zu lesen ist (unlesbarer oder neuerer Stand, Fehler der Rechnung), ist ein Satz in `problems` seines Teils, die übrigen
-  Objekte erscheinen; kein Rat zum Wiederöffnen. Weicht ein Abschluss von der heutigen Rechnung ab, sagt es `deviation`.
+  Objekte erscheinen; kein Rat zum Wiederöffnen. Weicht ein Abschluss von der heutigen Rechnung ab, sagt es `deviation`. **Eine offene Abrechnung ohne Ergebnisreife** (Zeitraum bzw. Heizperiode läuft noch, oder keine Kosten erfasst bei Vorauszahlungen über 0) hat kein Ergebnis und zählt nicht in die Summen (`openCaveat` in tenantOverview.ts, eine Regel für Betriebs- und Heizkostenzeilen); ein Abschluss nie.
 
 ## Anschreiben zur Abrechnung (#415)
 

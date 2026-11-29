@@ -76,6 +76,23 @@ test('ein Objekt: nur „ansehen“ für dieses Objekt, das Fenster zeigt Ergebn
   expect(asked[0]).toMatch(/scope=property&period=2025&property=p1$/)
 })
 
+test('eine Zeile ohne Ergebnis zeigt den Grund statt eines Guthabens und fehlt in der Summe', async () => {
+  const rows = [settledRow({ tenantName: 'Erika Mustermann', balanceCents: -12000 }), settledRow({ tenancyId: 'x', tenantName: 'Offene Olga', balanceCents: 192000, caveat: 'running' })]
+  const before = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (String(url).includes('/api/settlement-overview')
+    ? new Response(JSON.stringify(overview('property', [part('Haus Eins', rows)])), { status: 200, headers: { 'content-type': 'application/json' } })
+    : before(url, init)))
+  renderEntry()
+  fireEvent.click(await screen.findByRole('button', { name: 'Ergebnis je Mieter ansehen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
+  const table = await within(drawer).findByRole('table', { name: 'Ergebnis je Mieter, Haus Eins' })
+  const text = (table.textContent ?? '').replace(/\u00a0/g, ' ')
+  expect(text).toContain('Zeitraum läuft noch')
+  expect(text).not.toContain('1.920,00')
+  expect(text).toContain('Summe (1 Abrechnung)')
+  expect(text).toContain('Nachzahlung 120,00 €')
+})
+
 test('mehrere Objekte: auch „alle Objekte“, gruppiert mit Zwischensumme und dem Satz für das Objekt ohne Zeitraum', async () => {
   properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
   renderEntry()

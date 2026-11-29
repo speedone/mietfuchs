@@ -1916,7 +1916,7 @@ app.get('/api/settlement-overview', async (req, res) => {
       }
       const closed = closedAll.find((c) => c.propertyId === property.id && c.period === period.key)
       const state: OverviewState = !closed ? { kind: 'draft' } : closed.sentAt ? { kind: 'sent', closedAt: closed.closedAt, sentAt: closed.sentAt } : { kind: 'closed', closedAt: closed.closedAt }
-      const ctx: RowContext = { kind: 'operating', plantName: null, periodLabel: label.label, state, scope: 'all' }
+      const ctx: RowContext = { kind: 'operating', plantName: null, periodLabel: label.label, state, scope: 'all', today: day, periodEnd: period.to }
       let operating: OverviewRow[] = []
       if (closed) {
         const stand = frozenOverviewOf(closed.settlement)
@@ -1944,7 +1944,7 @@ app.get('/api/settlement-overview', async (req, res) => {
         if (!plant) continue
         const hClosed = closedHeating.find((c) => c.plantId === h.plantId && c.period === h.period.key)
         const hState: OverviewState = !hClosed ? { kind: 'draft' } : hClosed.sentAt ? { kind: 'sent', closedAt: hClosed.closedAt, sentAt: hClosed.sentAt } : { kind: 'closed', closedAt: hClosed.closedAt }
-        const hCtx: RowContext = { kind: 'heating', plantName: h.plantName, periodLabel: h.period.label, state: hState, scope: 'heating' }
+        const hCtx: RowContext = { kind: 'heating', plantName: h.plantName, periodLabel: h.period.label, state: hState, scope: 'heating', today: day, periodEnd: h.period.to }
         if (hClosed) {
           const stand = frozenOverviewOf(hClosed.settlement)
           if ('problem' in stand) problems.push(`${what}: ${stand.problem}`)
@@ -1955,7 +1955,7 @@ app.get('/api/settlement-overview', async (req, res) => {
             return { c, letters: await openLetters(db, c, { propertyId: property.id, plantId: plant.id, period: h.period.key }, stock) }
           })
           // Eine Heizperiode, die noch läuft, hat kein Ergebnis (wie im Cockpit, das erst beendete führt); eine mit Fehlern ist vorläufig.
-          const caveat = h.period.to >= day ? 'running' as const : blockingErrors(computed?.c.notices ?? []).length > 0 ? 'errors' as const : null
+          const caveat = blockingErrors(computed?.c.notices ?? []).length > 0 ? 'errors' as const : null
           if (computed) heating.push(...heatingRows({ statements: computed.c.statements, letters: computed.letters }, { ...hCtx, caveat }))
         }
       }

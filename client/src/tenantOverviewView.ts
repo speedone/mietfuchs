@@ -57,7 +57,7 @@ export function changeText(cents: number | null): string {
 const SCOPE_NOTE = { all: null, withoutHeating: 'ohne Heizung', heating: 'nur Heizung' } as const
 
 function settledView(r: OverviewSettledRow, key: string): RowView {
-  const running = r.caveat === 'running'
+  const running = r.caveat === 'running' || r.caveat === 'noCosts'
   const notes: string[] = []
   if (running) { /* kein Ergebnis, keine Anpassung */ } else if (r.adjustment === 'noLetter') notes.push('kein Anschreiben, keine Anpassung angekündigt')
   else if (r.adjustment === 'none') notes.push(r.ended ? 'Mieter ausgezogen, der Brief kündigt keine Anpassung an' : 'Brief kündigt keine Anpassung an')
@@ -74,7 +74,7 @@ function settledView(r: OverviewSettledRow, key: string): RowView {
     source: r.kind === 'heating' ? `Heizkostenabrechnung${r.plantName ? ` ${r.plantName}` : ''}` : null,
     costs: running ? NO_VALUE : fmtEuro(r.costsCents), prepayments: running ? NO_VALUE : fmtEuro(r.prepaymentCents), prepaymentNote: SCOPE_NOTE[r.prepaymentScope],
     // Eine laufende Heizperiode hat noch kein Ergebnis
-    result: running ? 'Heizperiode läuft noch' : resultText(r.balanceCents),
+    result: r.caveat === 'running' ? `${r.kind === 'heating' ? 'Heizperiode' : 'Zeitraum'} läuft noch` : r.caveat === 'noCosts' ? 'noch keine Kosten erfasst' : resultText(r.balanceCents),
     before: running || r.beforeMonthlyCents === null ? NO_VALUE : fmtEuro(r.beforeMonthlyCents), next: running || r.newMonthlyCents === null ? NO_VALUE : fmtEuro(r.newMonthlyCents),
     change: running ? NO_VALUE : changeText(r.changeMonthlyCents), from: running || r.fromMonth === null ? NO_VALUE : monthName(r.fromMonth), notes,
   }
