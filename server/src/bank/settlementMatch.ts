@@ -19,6 +19,7 @@ import { plantRules, settledSeparately } from '../../../shared/heatingPeriod.ts'
 import { periodLabel, periodOfKey, rulesOf } from '../../../shared/period.ts'
 import type { BillingPeriod, HeatingPlant, Payment, PeriodKey, Property } from '../../../shared/types.ts'
 import { compareText } from '../apportion.ts'
+import { openFrozen } from '../frozenStand.ts'
 
 // Nachzahlung (positiv) oder Guthaben (negativ) eines Mietverhältnisses aus einem Abschluss.
 export type ClosedBalance = {
@@ -59,10 +60,11 @@ type ClosedArchive = { period: PeriodKey; closedAt: string; sentAt: string | nul
 // Je Mietverhältnis die Summe der `balanceCents` seiner Mieterabrechnungen im Archivstück. Vorsichtig gelesen: Eine
 // frühere Version kann es geschrieben haben (wie `balanceOf` in db/deposits.ts). `heating`: nur die Mieterabrechnungen der
 // Heizkostenabrechnung, sonst nur die übrigen (wie `creditedByTenancy` in ledgerStatements.ts).
-function balancesIn(settlement: unknown, heating: boolean): Map<string, number> {
+export function balancesIn(settlement: unknown, heating: boolean): Map<string, number> {
   const out = new Map<string, number>()
-  if (settlement === null || typeof settlement !== 'object') return out
-  const statements: unknown = Reflect.get(settlement, 'statements')
+  const stand = openFrozen(settlement)
+  if (stand === null) return out
+  const statements: unknown = Reflect.get(stand, 'statements')
   if (!Array.isArray(statements)) return out
   for (const st of statements) {
     if (st === null || typeof st !== 'object') continue

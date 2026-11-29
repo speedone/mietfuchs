@@ -185,6 +185,19 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   und der Fremdschlüssel beim Löschen dort sucht.
 - **Der eingefrorene Berechnungsstand bleibt JSON**: ein Archivstück, das wortgleich bleiben soll,
   auch wenn spätere Versionen anders rechnen. Seit #415 trägt er auch das Anschreiben (`letters`).
+- **Formatkennung im Stand** (#759, [../frozenStand.ts](../frozenStand.ts)): Beim Abschließen (auch Wiederabschließen,
+  auch Weg d) setzt die Route `mietfuchsFormat` (ganze Zahl, heute 1) und `mietfuchsVersion` (`APP_VERSION`) in das JSON
+  (`stampFrozen`); keine Spalte, keine Migration: Die Kennung wandert mit dem Stand in den Verlauf, ins Backup, in
+  Vorversionen und den Rücksprung, und SQL liest sie mit `json_extract(settlement, '$.mietfuchsFormat')`. Ohne Kennung
+  (alles bis 0.19.0, Stände aus einer db.json) ist der Stand Format 0 und liest sich wie Format 1. **Jeder Leser** geht
+  durch `openFrozen`; ein höheres oder unlesbares Format wirft `NewerFrozenFormat` (503 mit Satz, wie eine Datei aus
+  einer neueren Version), statt still 0 zu lesen. **Ein Format ab 2 kommt nur mit einem Migrationsschritt**
+  (`FROZEN_FORMATS[].firstStep`, frozen-format.test.ts): So erkennt jede ältere Version die Datei schon an der unbekannten
+  Marke (`unknownSteps`) und rührt sie nicht an; `openFrozen` ist nur das Netz dahinter. Was spätere Jahre lesen, steht
+  als Speicherformat in `FrozenExtract`; `stampFrozen` verlangt es vom einzufrierenden Stand, eine Umbenennung in
+  `ComputedSettlement` ist damit ein Typfehler. Wer ein Feld davon umbenennt, erhöht `FROZEN_FORMAT` (mit Schritt) und
+  liest den alten Namen weiter. frozen-leser.test.ts füttert jeden Leser mit jedem Stand der Fixtures unter
+  server/test/fixtures/releases und hält die Werte in fixtures/frozen-leser.json fest.
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt

@@ -33,6 +33,7 @@
 import { germanDate } from '../../shared/law/register.ts'
 import { STOCK_UNIT_TEXT } from '../../shared/fuelStock.ts'
 import type { HeatingStockStatement, PeriodKey, StockLayer, StockUnit, StockValue } from '../../shared/types.ts'
+import { openFrozen } from './frozenStand.ts'
 import { compareText } from './apportion.ts'
 
 // Eine Lieferung in der Bestandsrechnung. `costCents`: Σ der verknüpften Kostenpositionen, sonst der
@@ -363,6 +364,31 @@ export function readFrozenStock(value: unknown): StockValue | null {
     return l ? [l] : []
   })
   return read.length === layers.length ? valueOf(read) : null
+}
+
+// Die eingefrorene Bestandsrechnung einer Heizperiode aus einem abgeschlossenen Stand (M1 der Durchsicht von #237), wenn
+// er einen lesbaren Endbestand trägt. Gelesen über `openFrozen` (frozenStand.ts, #759).
+export function frozenStockStatementIn(settlement: unknown, plantId: string, period: string): HeatingStockStatement | null {
+  const heating: unknown = Reflect.get(openFrozen(settlement) ?? {}, 'heating')
+  if (!Array.isArray(heating)) return null
+  for (const x of heating) {
+    if (x === null || typeof x !== 'object' || Reflect.get(x, 'plantId') !== plantId || Reflect.get(x, 'period') !== period) continue
+    const s: unknown = Reflect.get(x, 'stock')
+    if (s !== null && typeof s === 'object' && readFrozenStock(Reflect.get(s, 'closing'))) return s as HeatingStockStatement
+  }
+  return null
+}
+
+// Hat die Heizperiode `period` der Anlage beim Abschluss ihren Anfangsbestand aus der Vorperiode übernommen (Heizung PR 8,
+// Durchsicht von #237, C2)? Gelesen über `openFrozen` (#759).
+export function openingTakenOverIn(settlement: unknown, plantId: string, period: string): boolean {
+  const list: unknown = Reflect.get(openFrozen(settlement) ?? {}, 'heating')
+  if (!Array.isArray(list)) return false
+  return list.some((x: unknown) => {
+    if (x === null || typeof x !== 'object' || Reflect.get(x, 'plantId') !== plantId || Reflect.get(x, 'period') !== period) return false
+    const stock: unknown = Reflect.get(x, 'stock')
+    return stock !== null && typeof stock === 'object' && Reflect.get(stock, 'openingSource') !== 'own'
+  })
 }
 
 // ---------- Für die CO₂-Aufteilung (Naht N1 zu PR 7) ----------

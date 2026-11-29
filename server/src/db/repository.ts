@@ -56,6 +56,7 @@ import { acceptIban } from '../iban.ts'
 import { IBAN_LABELS } from '../../../shared/iban.ts'
 import { lastPerFrom, straightenPersonHistory } from '../schedule.ts'
 import { compareText } from '../apportion.ts'
+import { openingTakenOverIn } from '../fuelStock.ts'
 import { isSplitPart, splitByService } from '../serviceSplit.ts'
 import { splitBlocker } from '../../../shared/splitPart.ts'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
@@ -1100,14 +1101,7 @@ export async function stockTakenOverBy(db: Executor, plantId: string, date: stri
       .where(and(eq(closedSettlements.propertyId, heating.propertyId), eq(closedSettlements.period, p.key)))
     settlement = gesamt?.settlement
   }
-  const list: unknown = settlement !== null && typeof settlement === 'object' ? Reflect.get(settlement, 'heating') : undefined
-  if (!Array.isArray(list)) return null
-  const took = list.some((x: unknown) => {
-    if (x === null || typeof x !== 'object' || Reflect.get(x, 'plantId') !== plantId || Reflect.get(x, 'period') !== next.key) return false
-    const stock: unknown = Reflect.get(x, 'stock')
-    return stock !== null && typeof stock === 'object' && Reflect.get(stock, 'openingSource') !== 'own'
-  })
-  return took ? { label: periodLabel(next) } : null
+  return openingTakenOverIn(settlement, plantId, next.key) ? { label: periodLabel(next) } : null
 }
 const dayAfterIso = (iso: string): string => new Date(Date.parse(`${iso}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)
 export const stockTakenOverText = (label: string, what: string): string =>

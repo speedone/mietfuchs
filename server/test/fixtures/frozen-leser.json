@@ -1,0 +1,309 @@
+{
+ "0.13.1/closed_settlements/2025-01": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 214680,
+   "prepaymentCents": 1051000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {
+    "00000000000000c3": {
+     "selfCents": 10207,
+     "noBasis": false
+    },
+    "00000000000000c6": {
+     "selfCents": 12787,
+     "noBasis": false
+    },
+    "00000000000000c8": {
+     "selfCents": 14614,
+     "noBasis": false
+    },
+    "00000000000000cb": {
+     "selfCents": 14101,
+     "noBasis": false
+    },
+    "00000000000000ce": {
+     "selfCents": 21400,
+     "noBasis": false
+    },
+    "00000000000000d1": {
+     "selfCents": 30000,
+     "noBasis": false
+    },
+    "00000000000000d4": {
+     "selfCents": 1589,
+     "noBasis": false
+    },
+    "00000000000000d7": {
+     "selfCents": 80000,
+     "noBasis": false
+    },
+    "00000000000000d9": {
+     "selfCents": 23000,
+     "noBasis": false
+    },
+    "00000000000000db": {
+     "selfCents": 6982,
+     "noBasis": false
+    },
+    "00000000000000e0": {
+     "selfCents": 0,
+     "noBasis": false
+    }
+   },
+   "itemTotals": {
+    "00000000000000c3": 61240,
+    "00000000000000c6": 70000,
+    "00000000000000c8": 80000,
+    "00000000000000cb": 65000,
+    "00000000000000ce": 128400,
+    "00000000000000d1": 180000,
+    "00000000000000d4": 9530,
+    "00000000000000d7": 480000,
+    "00000000000000d9": 138000,
+    "00000000000000db": 41890,
+    "00000000000000dd": 18500,
+    "00000000000000e0": 64000
+   },
+   "fuelCarryRows": [],
+   "fuelCarries": [],
+   "fuelCancelled": [],
+   "stockClosings": null,
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [],
+  "creditedByTenancy": {
+   "other": {
+    "000000000000000e": 336000,
+    "0000000000000010": 132000,
+    "0000000000000012": 115000,
+    "0000000000000014": 468000
+   },
+   "heating": {}
+  },
+  "balanceOf": {
+   "000000000000000e": -14054,
+   "0000000000000010": -2799,
+   "0000000000000012": 12166,
+   "0000000000000014": 18044
+  },
+  "balancesIn": {
+   "other": {
+    "000000000000000e": -14054,
+    "0000000000000010": -2799,
+    "0000000000000012": 12166,
+    "0000000000000014": 18044
+   },
+   "heating": {}
+  },
+  "frozenStockStatementIn": [],
+  "openingTakenOverIn": [],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "000000000000000e",
+    "tenantName": "Anna Becker",
+    "unitName": "EG links",
+    "cents": 29200,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "0000000000000012",
+    "tenantName": "Lea Schneider",
+    "unitName": "EG rechts",
+    "cents": 20400,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "0000000000000014",
+    "tenantName": "Familie Yilmaz",
+    "unitName": "OG",
+    "cents": 37500,
+    "from": "2026-12",
+    "heatingCents": null
+   }
+  ],
+  "frozenExportable": {
+   "statements": 4,
+   "landlordRows": 11,
+   "totalCostsCents": 1336560
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
+   ]
+  }
+ },
+ "0.18.1/closed_settlements/2025-01": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 214680,
+   "prepaymentCents": 1051000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {
+    "00000000000000c3": {
+     "selfCents": 10207,
+     "noBasis": false
+    },
+    "00000000000000c6": {
+     "selfCents": 12787,
+     "noBasis": false
+    },
+    "00000000000000c8": {
+     "selfCents": 14614,
+     "noBasis": false
+    },
+    "00000000000000cb": {
+     "selfCents": 14101,
+     "noBasis": false
+    },
+    "00000000000000ce": {
+     "selfCents": 21400,
+     "noBasis": false
+    },
+    "00000000000000d1": {
+     "selfCents": 30000,
+     "noBasis": false
+    },
+    "00000000000000d4": {
+     "selfCents": 1589,
+     "noBasis": false
+    },
+    "00000000000000d7": {
+     "selfCents": 80000,
+     "noBasis": false
+    },
+    "00000000000000d9": {
+     "selfCents": 23000,
+     "noBasis": false
+    },
+    "00000000000000db": {
+     "selfCents": 6982,
+     "noBasis": false
+    },
+    "00000000000000e0": {
+     "selfCents": 0,
+     "noBasis": false
+    },
+    "00000000000000e2": {
+     "selfCents": 0,
+     "noBasis": false
+    }
+   },
+   "itemTotals": {
+    "00000000000000c3": 61240,
+    "00000000000000c6": 70000,
+    "00000000000000c8": 80000,
+    "00000000000000cb": 65000,
+    "00000000000000ce": 128400,
+    "00000000000000d1": 180000,
+    "00000000000000d4": 9530,
+    "00000000000000d7": 480000,
+    "00000000000000d9": 138000,
+    "00000000000000db": 41890,
+    "00000000000000dd": 18500,
+    "00000000000000e0": 64000,
+    "00000000000000e2": 1200000
+   },
+   "fuelCarryRows": [],
+   "fuelCarries": [],
+   "fuelCancelled": [],
+   "stockClosings": null,
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [],
+  "creditedByTenancy": {
+   "other": {
+    "000000000000000e": 336000,
+    "0000000000000010": 132000,
+    "0000000000000012": 115000,
+    "0000000000000014": 468000
+   },
+   "heating": {}
+  },
+  "balanceOf": {
+   "000000000000000e": -14054,
+   "0000000000000010": -2799,
+   "0000000000000012": 12166,
+   "0000000000000014": 18044
+  },
+  "balancesIn": {
+   "other": {
+    "000000000000000e": -14054,
+    "0000000000000010": -2799,
+    "0000000000000012": 12166,
+    "0000000000000014": 18044
+   },
+   "heating": {}
+  },
+  "frozenStockStatementIn": [],
+  "openingTakenOverIn": [],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "000000000000000e",
+    "tenantName": "Anna Becker",
+    "unitName": "EG links",
+    "cents": 29200,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "0000000000000012",
+    "tenantName": "Lea Schneider",
+    "unitName": "EG rechts",
+    "cents": 20400,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "0000000000000014",
+    "tenantName": "Familie Yilmaz",
+    "unitName": "OG",
+    "cents": 37500,
+    "from": "2026-12",
+    "heatingCents": null
+   }
+  ],
+  "frozenExportable": {
+   "statements": 4,
+   "landlordRows": 12,
+   "totalCostsCents": 2536560
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
+   ]
+  }
+ }
+}

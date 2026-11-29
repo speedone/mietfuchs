@@ -17,5 +17,7 @@ expected.actual.json
 abrechnung-v*.actual.json
 # und des Nachdrucks alter Abschlüsse (NACHDRUCK=diff npm --prefix client test -- nachdruck)
 nachdruck.actual.txt
+# und der Leser eingefrorener Stände (FROZEN_LESER=diff node --test test/frozen-leser.test.ts)
+frozen-leser.actual.json
 dist-desktop/
 dist-desktop-server/
