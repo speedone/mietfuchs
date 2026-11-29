@@ -95,9 +95,11 @@ for (const version of versions) {
     const fixture = JSON.parse(stocks.get(version) ?? '') as Fixture
     const closed = fixture.properties.find((p) => p.settlement.closed)
     if (!closed) throw new Error(`Der Stand aus ${version} enthält keine abgeschlossene Abrechnung`)
-    // Der Tag, an dem die Version den Stand schrieb: Die Seite wählt damit denselben Zeitraum vor.
+    // Der Tag, an dem die Version den Stand schrieb: Die Seite wählt damit denselben Zeitraum vor (das Vorjahr). Liegt
+    // der Abschluss eines zweiten Bestands ein Jahr früher (0.19.0+heizung, #759: das Folgejahr bleibt offen), derselbe
+    // Tag ein Jahr früher; für die übrigen Stände ist das genau `today`.
     vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date(`${fixture.today}T12:00:00`))
+    vi.setSystemTime(new Date(`${fixture.year + 1}${fixture.today.slice(4)}T12:00:00`))
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
       if (init?.method && init.method !== 'GET') throw new Error(`Der Nachdruck schreibt nichts: ${init.method} ${url}`)

@@ -66,8 +66,10 @@ const READERS: Record<string, (stand: unknown) => unknown> = {
   },
 }
 
-// Was die Fixtures bis heute nicht enthalten: Leser, die erst eine Fixture mit Heizung füttert.
-const NOT_YET_FED = new Set(['selfClosedEndsOf', 'frozenStockStatementIn', 'openingTakenOverIn'])
+// Was die Fixtures bis heute nicht enthalten. `openingTakenOverIn` wäre erst wahr an einer abgeschlossenen Heizperiode,
+// die ihren Anfangsbestand aus der Vorperiode übernommen hat; in 0.19.0+heizung bleibt diese (das Folgejahr) mit Absicht
+// offen, damit der Server von heute sie aus dem eingefrorenen Vorjahr rechnet.
+const NOT_YET_FED = new Set(['openingTakenOverIn'])
 
 // Gefüllt heißt: nicht nur 0, leer, null oder falsch.
 function filled(value: unknown): boolean {
