@@ -180,15 +180,26 @@ describe('Durchsicht Teil 3', () => {
 })
 
 describe('Satz ohne Vorschlag (#769)', () => {
-  const list = [{ id: 't1', label: 'Erika Beispiel, EG' }, { id: 't2', label: 'Erika Beispiel, Garage' }, { id: 't3', label: 'Max Muster, OG' }]
+  const list = [{ id: 't1', label: 'Erika Beispiel, EG' }, { id: 't2', label: 'Erika Beispiel, Garage' }, { id: 't3', label: 'Max Muster, OG' }, { id: 't4', label: 'Zora Zeta, DG' }]
+  const IN = 85000
   test('je Grund ein eigener Satz, gesiezt, mit den vorhandenen Wegen', () => {
-    expect(noSuggestionText({ noSuggestion: { reason: 'noIban' } }, list)).toBe('Der Umsatz nennt keine IBAN. Bitte wählen Sie das Mietverhältnis.')
-    expect(noSuggestionText({ noSuggestion: { reason: 'unknownIban' } }, list)).toBe('Diese IBAN steht bei keinem Mietverhältnis. Wählen Sie das Mietverhältnis aus; die IBAN tragen Sie unter Stammdaten im Mietverhältnis bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie künftig.')
-    expect(noSuggestionText({ noSuggestion: { reason: 'ambiguous', tenancyIds: ['t1', 't2'] } }, list))
+    expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'noIban' } }, list)).toBe('Der Umsatz nennt keine IBAN. Bitte wählen Sie das Mietverhältnis.')
+    expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'unknownIban' } }, list)).toBe('Diese IBAN steht bei keinem Mietverhältnis. Wählen Sie das Mietverhältnis aus; die IBAN tragen Sie unter Stammdaten im Mietverhältnis unter „Weitere Angaben“ bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie künftig.')
+    expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'ambiguous', tenancyIds: ['t1', 't2'] } }, list))
       .toBe('Diese IBAN steht bei mehreren Mietverhältnissen: Erika Beispiel, EG; Erika Beispiel, Garage. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie.')
   })
+  test('ab drei Mietverhältnissen nur die Zahl, die Auswahl der Zeile nennt sie', () => {
+    expect(noSuggestionText({ amountCents: IN, noSuggestion: { reason: 'ambiguous', tenancyIds: ['t1', 't2', 't3', 't4'] } }, list))
+      .toBe('Diese IBAN steht bei 4 Mietverhältnissen. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie.')
+  })
+  test('ein Ausgang rät nie zur „Mieter-IBAN“, sondern zum Beiseitelegen', () => {
+    const text = 'Ausgang ohne Bezug zu einem Mietverhältnis. Gehört er nicht zur Vermietung, legen Sie ihn unter „Beiseitelegen“ beiseite.'
+    expect(noSuggestionText({ amountCents: -4999, noSuggestion: { reason: 'unknownIban' } }, list)).toBe(text)
+    expect(noSuggestionText({ amountCents: -4999, noSuggestion: { reason: 'noIban' } }, list)).toBe(text)
+    expect(noSuggestionText({ amountCents: -4999, noSuggestion: { reason: 'unknownIban' } }, list)).not.toMatch(/Mieter-IBAN/)
+  })
   test('ohne die Angabe ein neutraler Satz, ohne Behauptung über die IBAN', () => {
-    expect(noSuggestionText({}, list)).toBe('Kein Mietverhältnis vorgeschlagen. Bitte wählen Sie das Mietverhältnis.')
+    expect(noSuggestionText({ amountCents: IN }, list)).toBe('Kein Mietverhältnis vorgeschlagen. Bitte wählen Sie das Mietverhältnis.')
   })
   test('nur bei „mehrdeutig“ gibt es bevorzugte Mietverhältnisse', () => {
     expect(ambiguousTenancies({ noSuggestion: { reason: 'ambiguous', tenancyIds: ['t3', 't1'] } }, list).map((t) => t.id)).toEqual(['t1', 't3'])

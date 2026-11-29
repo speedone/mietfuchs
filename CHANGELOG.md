@@ -20,9 +20,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   als Zahler merken wollen. Sonst gibt es „später zuordnen“ (der Eingang steht danach unter „Offene Umsätze“), und gibt
   es noch kein Mietverhältnis, sagt das Fenster das, statt eine leere Pflichtauswahl zu zeigen; bisher blieb dort nur
   „privat“ oder Abbrechen ([#769](https://github.com/speedone/mietfuchs/issues/769)).
-- MT940: Steht im Unterfeld „?31“ keine IBAN, die IBAN der Gegenseite aber genau einmal als Kennung „IBAN+“ im
-  Verwendungszweck und mit stimmiger Prüfziffer, gilt sie als IBAN der Gegenseite; der Umsatz bekommt dann einen
-  Vorschlag. Schon eingelesene Tage bleiben, wie sie sind ([#769](https://github.com/speedone/mietfuchs/issues/769)).
+- MT940: Steht im Unterfeld „?31“ keine IBAN, die IBAN des Zahlers aber genau einmal als Kennung „IBAN+“ im
+  Verwendungszweck eines Eingangs und mit stimmiger Prüfziffer, gilt sie als IBAN der Gegenseite; der Umsatz bekommt dann
+  einen Vorschlag. Bei Ausgängen und wenn die Kennung die IBAN des eigenen Kontos ist (Lastschrifteinzug), bleibt es bei
+  keiner IBAN. Schon eingelesene Umsätze ohne IBAN bleiben so; erst „Zurücknehmen …“ unter „Konten“ und das erneute
+  Einlesen des Auszugs trägt die IBAN nach ([#769](https://github.com/speedone/mietfuchs/issues/769)).
 - Heizanlage entfernen mit Positionen „nach Heizkostenverordnung“: Statt eines Befunds der Datenbank lehnt Mietfuchs
   ab, nennt die Positionen mit Zeitraum und den Weg (bei eigener Heizkostenabrechnung zuerst „Niemand“ wählen, dann
   gehen die Positionen offener Abrechnungen nach Wohnfläche); Positionen abgeschlossener Abrechnungen halten die Anlage.

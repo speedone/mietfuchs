@@ -249,11 +249,11 @@ test('MT940: eine Kontokennung, aus der sich keine IBAN ableiten lässt, bleibt 
 })
 
 // Gegenseite ohne IBAN im Unterfeld ?31 (Folgeprüfung zu #769): Nennt der Zweck genau eine gültige IBAN als Kennung
-// „IBAN+“ (DFÜ-Abkommen: IBAN des Zahlungsbeteiligten), ist es die der Gegenseite; sonst bleibt der Umsatz ohne.
-const sta = (field86: string): string => `:20:X\n:25:50010517/0123456789\n:28C:1/1\n:60F:C250302EUR100,00\n:61:2503030303CR85,00NTRFNONREF\n:86:${field86}\n:62F:C250303EUR185,00\n-\n`
-const ibanOf = (field86: string): string | null => readMt940(sta(field86)).statements[0]?.entries[0]?.counterpartyIban ?? null
+// „IBAN+“ (SEPA IBAN des Auftraggebers), ist es bei einem Eingang die der Gegenseite; sonst bleibt der Umsatz ohne.
+const sta = (field86: string, mark: 'CR' | 'DR' = 'CR'): string => `:20:X\n:25:50010517/0123456789\n:28C:1/1\n:60F:C250302EUR100,00\n:61:2503030303${mark}85,00NTRFNONREF\n:86:${field86}\n:62F:C250303EUR${mark === 'CR' ? '185,00' : '15,00'}\n-\n`
+const ibanOf = (field86: string, mark: 'CR' | 'DR' = 'CR'): string | null => readMt940(sta(field86, mark)).statements[0]?.entries[0]?.counterpartyIban ?? null
 
-test('MT940: ?31 mit alter Kontonummer, die IBAN steht als „IBAN+“ im Zweck, gilt als IBAN der Gegenseite', () => {
+test('MT940: ?31 mit alter Kontonummer, die IBAN steht bei einem Eingang als „IBAN+“ im Zweck, gilt als IBAN der Gegenseite', () => {
   assert.equal(ibanOf('166?00GUTSCHR?20SVWZ+Miete Maerz?21IBAN+DE02120300000000202051?22BIC+BYLADEM1001?3150010517?32Erika Beispiel'), 'DE02120300000000202051')
   assert.equal(ibanOf('166?00GUTSCHR?20SVWZ+Miete Maerz?21IBAN+DE02 1203 0000 0000 2020 51?32Erika Beispiel'), 'DE02120300000000202051', 'ohne ?31 und mit Leerzeichen')
   const entry = readMt940(sta('166?00GUTSCHR?20SVWZ+Miete Maerz?21IBAN+DE02120300000000202051?32Erika Beispiel')).statements[0]?.entries[0]
@@ -265,4 +265,15 @@ test('MT940: eine IBAN im ?31 geht vor; mehrere, ungültige oder fehlende „IBA
   assert.equal(ibanOf('166?00GUTSCHR?20SVWZ+Miete IBAN+DE02120300000000202051 IBAN+DE75512108001245126199?32Erika Beispiel'), null, 'zwei')
   assert.equal(ibanOf('166?00GUTSCHR?20SVWZ+Miete?21IBAN+DE02120300000000202052?32Erika Beispiel'), null, 'falsche Prüfziffer')
   assert.equal(ibanOf('166?00GUTSCHR?20SVWZ+Miete IBAN DE02120300000000202051?32Erika Beispiel'), null, 'ohne Kennung')
+})
+
+// Auftraggeber ist bei einem Eingang der Zahler, bei einer eigenen Überweisung und einer selbst eingezogenen Lastschrift
+// aber der Kontoinhaber: Dort wäre „IBAN+“ die eigene IBAN und der Umsatz sähe wie eine Umbuchung aus. Deshalb gilt die
+// Kennung nur bei Eingängen und nie, wenn sie die IBAN des eingelesenen Kontos ist (aus :25:, hier DE41 5001 0517 0123 4567 89).
+test('MT940: „IBAN+“ gilt nur bei Eingängen und nicht als eigene Konto-IBAN', () => {
+  const OWN_ACCOUNT = 'DE41500105170123456789'
+  assert.equal(ibanOf(`166?00LASTSCHRIFT?20SVWZ+Einzug Miete?21IBAN+${OWN_ACCOUNT}?32Erika Beispiel`), null, 'Lastschrifteinzug: Auftraggeber ist das eigene Konto')
+  assert.equal(ibanOf(`166?00LASTSCHRIFT?20SVWZ+Einzug Miete?21IBAN+${OWN_ACCOUNT}?32Erika Beispiel`, 'DR'), null, 'Ausgang')
+  assert.equal(ibanOf('166?00UEBERWEISUNG?20SVWZ+Einkauf?21IBAN+DE02120300000000202051?32Laden', 'DR'), null, 'bei Ausgängen nie')
+  assert.equal(ibanOf('166?00GUTSCHR?20SVWZ+Miete?21IBAN+DE02120300000000202051?32Erika Beispiel'), 'DE02120300000000202051', 'Eingang eines Mieters bleibt erkannt')
 })

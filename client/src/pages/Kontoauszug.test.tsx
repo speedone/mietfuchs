@@ -439,7 +439,7 @@ test('#769: ohne Vorschlag steht der Grund, die IBAN auch neben dem Namen, und b
   expect(within(table).getByText('Der Umsatz nennt keine IBAN. Bitte wählen Sie das Mietverhältnis.')).toBeTruthy()
   expect(within(table).getByText(/^Diese IBAN steht bei mehreren Mietverhältnissen: Max Muster, OG \(Haus A\)\./)).toBeTruthy()
   // Die IBAN steht in Vierergruppen unter dem Namen.
-  expect(within(table).getAllByText('DE02 1203 0000 0000 2020 51')).toHaveLength(2)
+  expect([...table.querySelectorAll('[data-iban]')].map((e) => e.textContent)).toEqual(['DE02 1203 0000 0000 2020 51', 'DE02 1203 0000 0000 2020 51'])
   const row = table.querySelector('[data-transaction="u3"]') as HTMLElement
   const group = within(row).getByRole('group', { name: 'Mit dieser IBAN' })
   expect(within(group).getAllByRole('option').map((o) => o.textContent)).toEqual(['Max Muster, OG (Haus A)'])
@@ -483,4 +483,26 @@ test('#769: ohne jedes Mietverhältnis sagt das Fenster das, statt eine leere Pf
   } finally {
     tenancies.push(...saved)
   }
+})
+
+test('#769: der Haken „als Zahler merken“, den die Wahl eines Mietverhältnisses gesetzt hat, fällt mit „später zuordnen“ weg; ein von Hand gesetzter bleibt', async () => {
+  planReply = () => preview({ questions: [entryQuestion] })
+  renderPage()
+  await chooseFile()
+  const drawer = await screen.findByRole('dialog')
+  fireEvent.change(within(drawer).getByLabelText(/Was ist der Eingang/), { target: { value: 'rent' } })
+  const tenancy = within(drawer).getByLabelText(/Mietverhältnis/) as HTMLSelectElement
+  const remember = within(drawer).getByLabelText('Dieses Konto als Zahler merken') as HTMLInputElement
+  fireEvent.change(tenancy, { target: { value: 't1' } })
+  expect(remember.checked).toBe(true)
+  fireEvent.change(tenancy, { target: { value: '' } })
+  expect(remember.checked).toBe(false)
+  expect(within(drawer).queryByText(/Zum Merken des Kontos/)).toBeNull()
+  // Von Hand gesetzt: bleibt und meldet, bis ein Mietverhältnis gewählt ist.
+  fireEvent.click(remember)
+  expect(remember.checked).toBe(true)
+  expect(await within(drawer).findByText(/Zum Merken des Kontos/)).toBeTruthy()
+  fireEvent.change(tenancy, { target: { value: 't1' } })
+  fireEvent.change(tenancy, { target: { value: '' } })
+  expect(remember.checked).toBe(true)
 })

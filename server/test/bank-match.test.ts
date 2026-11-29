@@ -72,8 +72,7 @@ test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, der Betrag 
     assert.equal(s?.tenancyId, id)
     assert.equal(s?.light, 'yellow', 'nie grün: die IBAN allein entscheidet hier nicht')
     assert.deepEqual(s?.target, { type: 'newPayment', kind: 'rent' })
-    assert.match(s?.reason ?? '', /IBAN steht bei mehreren Mietverhältnissen/)
-    assert.match(s?.reason ?? '', /Monatsmiete/)
+    assert.equal(s?.reason, 'Die IBAN steht bei mehreren Mietverhältnissen; der Betrag passt nur zur Monatsmiete dieses. Bitte prüfen Sie.')
   }
 })
 
@@ -92,6 +91,7 @@ test('Vorschlag: dieselbe IBAN an zwei laufenden Mietverhältnissen, eine erfass
   assert.equal(s?.tenancyId, 'garage')
   assert.equal(s?.light, 'yellow')
   assert.deepEqual(s?.target, { type: 'existingPayment', paymentId: 'p1' })
+  assert.equal(s?.reason, 'Die IBAN steht bei mehreren Mietverhältnissen; Zahlung vom 02.03.2025 schon erfasst. Bitte prüfen Sie.')
   // Eine schon verknüpfte Zahlung entscheidet nichts.
   assert.equal(suggest(tx('2025-03-03', 12345), { ...c, linkedPaymentIds: new Set(['p1']) }), null)
 })

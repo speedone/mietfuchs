@@ -66,17 +66,20 @@ export function suggestedMonth(tx: BankTransactionView, part: Pick<RowPart, 'key
 
 // Warum eine Zeile keinen Vorschlag hat (#769), je Grund ein Satz. Fehlt die Angabe, gilt ein neutraler Satz. Nennt nur
 // vorhandene Wege: die Auswahl der Zeile und das Feld „Mieter-IBAN“ in den Stammdaten.
-export function noSuggestionText(tx: Pick<BankTransactionView, 'noSuggestion'>, tenancies: readonly { id: string; label: string }[]): string {
+export function noSuggestionText(tx: Pick<BankTransactionView, 'noSuggestion' | 'amountCents'>, tenancies: readonly { id: string; label: string }[]): string {
   const why = tx.noSuggestion
   if (why === undefined) return 'Kein Mietverhältnis vorgeschlagen. Bitte wählen Sie das Mietverhältnis.'
-  switch (why.reason) {
-    case 'noIban': return 'Der Umsatz nennt keine IBAN. Bitte wählen Sie das Mietverhältnis.'
-    case 'unknownIban': return 'Diese IBAN steht bei keinem Mietverhältnis. Wählen Sie das Mietverhältnis aus; die IBAN tragen Sie unter Stammdaten im Mietverhältnis bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie künftig.'
-    case 'ambiguous': {
-      const labels = ambiguousTenancies(tx, tenancies).map((t) => t.label)
-      return `Diese IBAN steht bei mehreren Mietverhältnissen${labels.length > 0 ? `: ${labels.join('; ')}` : ''}. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie.`
-    }
+  if (why.reason === 'ambiguous') {
+    // Ab drei Mietverhältnissen nennt die Auswahl der Zeile sie; der Satz zählt nur.
+    const labels = ambiguousTenancies(tx, tenancies).map((t) => t.label)
+    const who = why.tenancyIds.length >= 3 || labels.length === 0 ? ` bei ${why.tenancyIds.length} Mietverhältnissen` : ` bei mehreren Mietverhältnissen: ${labels.join('; ')}`
+    return `Diese IBAN steht${who}. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie.`
   }
+  // Ein Ausgang ohne Bezug ist meist ein Einkauf: Hier die IBAN beim Mietverhältnis einzutragen hieße, künftig jede Abbuchung
+  // dorthin als Auszahlung an den Mieter vorzuschlagen.
+  if (tx.amountCents < 0) return 'Ausgang ohne Bezug zu einem Mietverhältnis. Gehört er nicht zur Vermietung, legen Sie ihn unter „Beiseitelegen“ beiseite.'
+  if (why.reason === 'noIban') return 'Der Umsatz nennt keine IBAN. Bitte wählen Sie das Mietverhältnis.'
+  return 'Diese IBAN steht bei keinem Mietverhältnis. Wählen Sie das Mietverhältnis aus; die IBAN tragen Sie unter Stammdaten im Mietverhältnis unter „Weitere Angaben“ bei „Mieter-IBAN“ ein, dann erkennt Mietfuchs sie künftig.'
 }
 
 // Die Mietverhältnisse, bei denen die IBAN eines mehrdeutigen Umsatzes steht (#769); sonst keine.
@@ -191,7 +194,7 @@ export function coverageText(a: Pick<BankAccountInfo, 'coverage'>): string {
   return `Zwischen ${germanDay(c.gapAfter)} und ${germanDay(c.gapBefore)} fehlt ein Auszug oder die Salden schließen nicht an.`
 }
 
-export type QuestionAnswer = { accept?: boolean; rental?: boolean; as?: 'rent' | 'deposit' | 'private'; tenancyId?: string; rememberPayer?: boolean }
+export type QuestionAnswer = { accept?: boolean; rental?: boolean; as?: 'rent' | 'deposit' | 'private'; tenancyId?: string; rememberPayer?: boolean; rememberAuto?: boolean }
 export const questionKey = (q: BankImportQuestion): string => (q.type === 'account' ? `account:${q.iban ?? q.otherId ?? ''}` : `entry:${q.key}`)
 
 // Jede Rückfrage braucht eine Antwort; „Mieteingang“ und „Kaution“ brauchen ein Mietverhältnis nur, wenn das Konto als Zahler

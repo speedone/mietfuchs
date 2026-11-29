@@ -196,21 +196,24 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
   // verknüpfte erfasste Zahlung (stünde doppelt da), Kaution, Nachzahlung, Aufteilung, ein eigener Monat, ein Ausgang
   // (Rücklastschrift), einer ohne Vorschlag und einer desselben Tages, der in der Folge erst danach kommt. Spätere Umsätze
   // ändern an einem früheren nichts.
-  const openOf = new Map<string, { id: string; bookingDate: string; amountCents: number }[]>()
+  const openTxs: { id: string; bookingDate: string; amountCents: number; counterpartyIban: string | null }[] = []
   for (const tx of stock.transactions) {
     const open = openCents(tx, (linksOf.get(tx.id) ?? []).map((l) => l.cents))
     if (tx.setAside !== null || open === 0) continue
-    const t = lookupTenancy({ ...tx, amountCents: open }, ctx).tenancy
-    if (t) openOf.set(t.id, [...(openOf.get(t.id) ?? []), { id: tx.id, bookingDate: tx.bookingDate, amountCents: open }])
+    openTxs.push({ id: tx.id, bookingDate: tx.bookingDate, amountCents: open, counterpartyIban: tx.counterpartyIban })
   }
   // Die Vorschläge der Umsätze, die in der zeitlichen Folge schon dran waren.
   const decided = new Map<string, Suggestion | null>()
   const plainRent = (sg: Suggestion | null | undefined): boolean =>
     sg != null && sg.parts === undefined && sg.target.type === 'newPayment' && sg.target.kind === 'rent' && sg.target.designatedMonth === undefined
   const changes = ctx.monthChangesNothing
+  // Das Mietverhältnis eines offenen Umsatzes: bei einem schon entschiedenen das des Vorschlags, sonst wie der Vorschlag es
+  // fände, mit den bis jetzt vorgeschlagenen erfassten Zahlungen (`reserved`; Durchsicht #769, K7).
+  const tenancyOfOpen = (o: (typeof openTxs)[number]): string | null =>
+    decided.has(o.id) ? (decided.get(o.id)?.tenancyId ?? null) : (lookupTenancy(o, { ...ctx, linkedPaymentIds: reserved }).tenancy?.id ?? null)
   const monthChangesNothingFor = (self: string): MatchContext['monthChangesNothing'] => changes === undefined ? undefined
     : (tenancyId, t, month) => {
-      const before = (openOf.get(tenancyId) ?? []).filter((o) => o.id !== self && o.bookingDate <= t.bookingDate)
+      const before = openTxs.filter((o) => o.id !== self && o.bookingDate <= t.bookingDate && tenancyOfOpen(o) === tenancyId)
       return before.every((o) => o.amountCents > 0 && plainRent(decided.get(o.id)))
         && changes(tenancyId, t, month, before.map((o) => ({ date: o.bookingDate, amountCents: o.amountCents })))
     }

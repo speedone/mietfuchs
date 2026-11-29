@@ -147,13 +147,17 @@ export function suggestWithSettlement(tx: BankTransaction, ctx: MatchContext): {
     settlementKey = key
   })
   // Die IBAN allein entschied hier nicht: nie grün, denn „alle grünen übernehmen“ bucht ohne Blick (#769).
-  const suggestion: Suggestion = found.byAmount
-    ? { ...inner, light: 'yellow', reason: inner.light === 'green' && inner.target.type === 'newPayment' ? `${BY_AMOUNT_TEXT} Der Betrag passt zur Monatsmiete dieses Mietverhältnisses.` : `${BY_AMOUNT_TEXT} ${inner.reason}` }
-    : inner
+  const suggestion: Suggestion = found.byAmount ? { ...inner, light: 'yellow', reason: byAmountReason(inner) } : inner
   return { suggestion, settlementKey, noSuggestion: null }
 }
 
-const BY_AMOUNT_TEXT = 'Die IBAN steht bei mehreren Mietverhältnissen, nur zu diesem passt der Betrag.'
+// Der Grund eines Vorschlags, bei dem der Betrag unter mehreren Mietverhältnissen mit derselben IBAN entschieden hat.
+function byAmountReason(inner: Suggestion): string {
+  const several = 'Die IBAN steht bei mehreren Mietverhältnissen'
+  if (inner.light === 'green' && inner.target.type === 'newPayment') return `${several}; der Betrag passt nur zur Monatsmiete dieses. Bitte prüfen Sie.`
+  if (inner.light === 'green') return `${several}; ${inner.reason}. Bitte prüfen Sie.`
+  return `${several}. ${inner.reason}`
+}
 
 function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, takes: (settlementKey: string) => void): Suggestion {
   const day = dayNumber(tx.bookingDate)

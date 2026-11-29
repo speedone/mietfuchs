@@ -178,8 +178,11 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
                     hint={q.suggestion && a.as === 'rent' && a.tenancyId === q.suggestion.tenancyId ? `Vorschlag: ${q.suggestion.reason}` : (a.tenancyId ? undefined : LATER_HINT)}>
                     <select value={a.tenancyId ?? ''} onChange={(e) => {
                       const tenancyId = e.target.value || undefined
-                      // Ab Werk wird das Konto mit der ersten Wahl eines Mietverhältnisses gemerkt (#644).
-                      answer(key, { tenancyId, ...(tenancyId !== undefined && a.rememberPayer === undefined ? { rememberPayer: q.counterpartyIban !== null } : {}) })
+                      // Ab Werk wird das Konto mit der ersten Wahl eines Mietverhältnisses gemerkt (#644). Dieser Haken geht mit „später
+                      // zuordnen“ wieder weg; ein von Hand gesetzter bleibt und meldet wie bisher.
+                      if (tenancyId !== undefined && a.rememberPayer === undefined) answer(key, { tenancyId, rememberPayer: q.counterpartyIban !== null, rememberAuto: true })
+                      else if (tenancyId === undefined && a.rememberAuto === true) answer(key, { tenancyId, rememberPayer: undefined, rememberAuto: false })
+                      else answer(key, { tenancyId })
                     }}>
                       <option value="">{LATER_OPTION}</option>
                       {tenancies.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
@@ -188,7 +191,7 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
                 )}
                 {/* Auch bei der Kaution (#644): Gemerkt erkennt die Zuordnung danach das Mietverhältnis über die IBAN. */}
                 {(a.as === 'rent' || a.as === 'deposit') && q.counterpartyIban !== null && tenancies.length > 0 && (
-                  <label><input type="checkbox" checked={a.rememberPayer === true} onChange={(e) => answer(key, { rememberPayer: e.target.checked })} /> Dieses Konto als Zahler merken</label>
+                  <label><input type="checkbox" checked={a.rememberPayer === true} onChange={(e) => answer(key, { rememberPayer: e.target.checked, rememberAuto: false })} /> Dieses Konto als Zahler merken</label>
                 )}
                 {a.as !== undefined && open.find((p) => p.field === key) && <FieldMessage error={open.find((p) => p.field === key)?.text ?? ''} />}
               </fieldset>

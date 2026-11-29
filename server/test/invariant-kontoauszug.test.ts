@@ -13,7 +13,8 @@ import { createEntity, removeEntity, updateEntity } from '../src/db/repository.t
 import { updateDepositEntry } from '../src/db/deposits.ts'
 import { planBankLinks, type LinkDecision, type LinkPart } from '../src/bank/linkPlan.ts'
 import type { BankTransaction } from '../src/bank/model.ts'
-import { suggest, type MatchContext } from '../src/bank/match.ts'
+import { suggestWithSettlement, type MatchContext } from '../src/bank/match.ts'
+import type { DepositEntry, Payment } from '../../shared/types.ts'
 
 function random(seed: number): () => number {
   let a = seed
@@ -119,33 +120,41 @@ test('Invariante: die Verknüpfungen übersteigen nie den Umsatz', async () => {
   }
 })
 
-// Invariante (#769): Dieselbe IBAN an mehreren laufenden Mietverhältnissen. Ein Vorschlag entsteht nur, wenn der Betrag zum
-// Soll von genau einem passt, gehört dann zu diesem, und ist nie grün. Zufällige Soll-Beträge mit festem Startwert.
-test('Invariante: dieselbe IBAN an mehreren Mietverhältnissen gibt nur bei genau einem passenden Soll einen gelben Vorschlag', () => {
+// Invariante (#769): Dieselbe IBAN an mehreren laufenden Mietverhältnissen. Ein Vorschlag entsteht nur, wenn der Betrag zum Soll
+// oder zu einer erfassten, unverknüpften Zahlung von genau einem passt, gehört dann zu diesem, und ist nie grün (auch nicht
+// als „schon erfasst“). Zufällige Soll-Beträge, erfasste Zahlungen und Kautionsbuchungen mit festem Startwert, geprüft über
+// `suggestWithSettlement`.
+test('Invariante: dieselbe IBAN an mehreren Mietverhältnissen gibt nur bei genau einem passenden Mietverhältnis einen gelben Vorschlag', () => {
   const rnd = random(769)
   const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
-  for (let round = 0; round < 300; round++) {
+  const day = (n: number): string => `2025-03-${String(n).padStart(2, '0')}`
+  for (let round = 0; round < 400; round++) {
     const count = int(2, 4)
     const ids = Array.from({ length: count }, (_, i) => `t${i}`)
     const sollOf = new Map(ids.map((id) => [id, int(1, 4) * 10000]))
     const amount = int(1, 4) * 10000
+    const payments: Payment[] = Array.from({ length: int(0, 4) }, (_, i) => ({ id: `p${i}`, tenancyId: ids[int(0, count - 1)] ?? 't0', date: day(int(1, 28)), amountCents: int(1, 4) * 10000, kind: 'rent' }))
+    const linked = new Set(payments.filter(() => rnd() < 0.3).map((p) => p.id))
+    const deposits: DepositEntry[] = Array.from({ length: int(0, 3) }, (_, i) => ({ id: `d${i}`, tenancyId: ids[int(0, count - 1)] ?? 't0', date: day(int(1, 28)), amountCents: int(1, 4) * 10000, kind: 'received' }))
     const ctx: MatchContext = {
       tenancies: ids.map((id) => ({ id, iban: 'DE02120300000000202051', start: '2025-01-01', end: null })),
-      payers: [], payments: [], linkedPaymentIds: new Set(), depositEntries: [], linkedDepositEntryIds: new Set(),
+      payers: [], payments, linkedPaymentIds: linked, depositEntries: deposits, linkedDepositEntryIds: new Set(),
       monthlySollCents: (id) => sollOf.get(id) ?? null,
     }
     const tx: BankTransaction = {
-      id: 'x', accountId: 'a', importId: 'i', bookingDate: '2025-03-03', valueDate: null, amountCents: amount, counterpartyName: null,
+      id: 'x', accountId: 'a', importId: 'i', bookingDate: day(15), valueDate: null, amountCents: amount, counterpartyName: null,
       counterpartyIban: 'DE02120300000000202051', ultimatePartyName: null, purpose: 'Miete', bankReference: null, endToEndId: null,
       reversal: false, fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null,
     }
-    const fitting = ids.filter((id) => sollOf.get(id) === amount)
-    const s = suggest(tx, ctx)
+    const fitting = ids.filter((id) => sollOf.get(id) === amount
+      || payments.some((p) => p.tenancyId === id && p.amountCents === amount && !linked.has(p.id) && Math.abs(Number(p.date.slice(8)) - 15) <= 15))
+    const { suggestion, noSuggestion } = suggestWithSettlement(tx, ctx)
     if (fitting.length === 1) {
-      assert.equal(s?.tenancyId, fitting[0], `Runde ${round}`)
-      assert.equal(s?.light, 'yellow', `Runde ${round}: nie grün`)
+      assert.equal(suggestion?.tenancyId, fitting[0], `Runde ${round}`)
+      assert.equal(suggestion?.light, 'yellow', `Runde ${round}: nie grün`)
     } else {
-      assert.equal(s, null, `Runde ${round}: ${fitting.length} passen, also kein Vorschlag`)
+      assert.equal(suggestion, null, `Runde ${round}: ${fitting.length} passen, also kein Vorschlag`)
+      assert.equal(noSuggestion?.reason, 'ambiguous', `Runde ${round}`)
     }
   }
 })

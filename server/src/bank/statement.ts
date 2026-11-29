@@ -84,6 +84,9 @@ const PURPOSE_KEY_LENGTH = 100
 // im SWIFT-Zeichensatz schreibt „Maerz“ oder lässt die Zeichen weg, camt schreibt „März“.
 // Die Normierung gehört zum gespeicherten Fingerabdruck; wer sie ändert, entwertet alle
 // gespeicherten. Deshalb trägt sie eine Fassung (FINGERPRINT_VERSION), die der Import mitspeichert.
+// Auch die Lesart der Gegenseite geht in den gespeicherten Fingerabdruck ein (Beispiel: MT940 liest „IBAN+“ bei Eingängen, #769).
+// Heute vergleicht nichts den Fingerabdruck mit dem Bestand (ein gespeicherter Tag wird nach Anzahl und Summen, dieselbe Datei
+// nach der Prüfsumme erkannt); solange das so ist, braucht eine geänderte Lesart keine neue Fassung.
 export const FINGERPRINT_VERSION = 1
 
 export function purposeKey(purpose: string): string {

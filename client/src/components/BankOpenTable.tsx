@@ -13,6 +13,11 @@ import Term from './Term'
 
 // Die Ampel als farbiges Kennzeichen mit Wort (Klicktest 13.11.: ein schwarzer Punkt mit „grün“ las sich wie ein Versehen).
 const LIGHT_BADGE = { green: { className: 'badge green', text: 'grün' }, yellow: { className: 'badge amber', text: 'gelb' } } as const
+// Die IBAN in Vierergruppen; umbrochen wird nur zwischen den Gruppen, nie mitten in einer (Durchsicht #769).
+const IbanText = ({ iban }: { iban: string }) => {
+  const groups = formatIban(iban).split(' ')
+  return <span data-iban>{groups.map((g, i) => <span key={i} className="whitespace-nowrap">{g}{i < groups.length - 1 ? ' ' : ''}</span>)}</span>
+}
 // Kennung neuer Teile, fest je Teil (W2).
 let partSeq = 0
 
@@ -118,9 +123,9 @@ export default function BankOpenTable({ rows, tenancies, problems, busy, onChang
               {/* Zweck unter der Gegenseite und „Buchen“ am Ende der Zuordnung (#644): Mit eigenen Spalten war die Tabelle bei
                   1280 px breiter als die Karte, und „Buchen“ lag rechts außer Sicht. */}
               <td data-label="Gegenseite und Zweck">
-                {tx.counterpartyName ?? (tx.counterpartyIban ? formatIban(tx.counterpartyIban) : '')}
+                {tx.counterpartyName ?? (tx.counterpartyIban ? <IbanText iban={tx.counterpartyIban} /> : '')}
                 {/* #769: Auch mit Namen steht die IBAN da, damit sie sich mit der am Mietverhältnis vergleichen lässt. */}
-                {tx.counterpartyName && tx.counterpartyIban && <><br /><span className="muted">{formatIban(tx.counterpartyIban)}</span></>}
+                {tx.counterpartyName && tx.counterpartyIban && <><br /><span className="muted"><IbanText iban={tx.counterpartyIban} /></span></>}
                 {tx.ultimatePartyName && <><br /><span className="muted">{`für ${tx.ultimatePartyName}`}</span></>}
                 {tx.purpose && <><br /><span className="muted">{tx.purpose}</span></>}
               </td>
