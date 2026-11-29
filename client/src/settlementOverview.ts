@@ -6,7 +6,7 @@ import { chooseLetterBlocks } from '../../shared/letter.ts'
 import { monthName } from '../../shared/monthlyInfo.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 import { isAction, PROTECTED, sentences } from './noticeText'
-import { notSettledReason } from './tenancyModel'
+import { notSettledReason } from '../../shared/notSettledReason.ts'
 
 export type CheckList = { errors: Notice[]; warnings: Notice[]; hints: Notice[]; quiet: Notice[] }
 

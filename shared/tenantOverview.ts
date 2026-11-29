@@ -1,0 +1,92 @@
+// Die Übersicht „Ergebnis je Mieter“ (#773): die Gestalt, die die Route liefert und die Seite zeigt. **Nur Typen**: Zeilen,
+// Summen und Datei baut server/src/tenantOverview.ts (Regel in CLAUDE.md: nach shared/ gehört, was beide Seiten brauchen).
+// Die Übersicht rechnet nichts: Kosten, Vorauszahlungen und Ergebnis stehen in der Abrechnung (bei einer abgeschlossenen im
+// eingefrorenen Stand), die neue Vorauszahlung im Anschreiben.
+
+// Entwurf, abgeschlossen oder versendet: der Stand einer Abrechnung.
+export type OverviewState = { kind: 'draft' } | { kind: 'closed'; closedAt: string } | { kind: 'sent'; closedAt: string; sentAt: string }
+
+// `announced`: der Brief kündigt eine neue Vorauszahlung an; `none`: es gibt ein Anschreiben, es kündigt nichts an (keine
+// Anpassung gewählt oder der Betrag gilt schon); `noLetter`: kein Anschreiben (vor dem Anschreiben abgeschlossen).
+export type OverviewAdjustment = 'announced' | 'none' | 'noLetter'
+
+// Betriebskostenabrechnung des Objekts oder getrennte Heizkostenabrechnung einer Heizanlage (Weg d).
+export type OverviewKind = 'operating' | 'heating'
+// Was die Vorauszahlung der Zeile umfasst: alle Nebenkosten, nur die ohne Heizung (die Heizung rechnet getrennt ab) oder
+// nur die Heizung (Zeile der Heizkostenabrechnung).
+export type OverviewPrepaymentScope = 'all' | 'withoutHeating' | 'heating'
+
+export type OverviewSettledRow = {
+  settled: true
+  kind: OverviewKind
+  tenancyId: string
+  tenantName: string
+  unitName: string
+  // Die Anlage bei einer Heizkostenabrechnung, sonst `null`.
+  plantName: string | null
+  // Die Beschriftung des Abrechnungszeitraums dieser Abrechnung („2025“, „2025/2026“) und der Zeitraum dieses Mieters
+  // (bei Ein- oder Auszug kürzer).
+  periodLabel: string
+  periodFrom: string
+  periodTo: string
+  state: OverviewState
+  // Eine OFFENE Abrechnung ohne Ergebnisreife hat kein Ergebnis und zählt nicht in die Summen: `running`, ihr Zeitraum bzw. die
+  // Heizperiode läuft noch; `noCosts`, es sind noch keine Kosten erfasst (Kosten 0, Vorauszahlungen über 0). `errors`: eine
+  // offene Heizkostenabrechnung mit Fehlern, das Ergebnis ist vorläufig. Abgeschlossene Abrechnungen tragen nie eine Angabe.
+  caveat: 'running' | 'noCosts' | 'errors' | null
+  costsCents: number
+  prepaymentCents: number
+  // Wie in der Abrechnung: positiv ist ein Guthaben, negativ eine Nachzahlung.
+  balanceCents: number
+  prepaymentScope: OverviewPrepaymentScope
+  adjustment: OverviewAdjustment
+  // Das Mietverhältnis ist beendet (der Brief nennt es so).
+  ended: boolean
+  // Die monatliche Vorauszahlung vor der neuen: die Rate im Monat vor dem Beginn der neuen (was der Mieter zuletzt zahlt).
+  // `null`, wo es sie nicht gibt; `beforeMissing`: Der Brief kündigt an, der Abschluss hat die bisherige Rate nicht festgehalten.
+  beforeMonthlyCents: number | null
+  beforeMissing: boolean
+  newMonthlyCents: number | null
+  // `new - before`, nur wenn beides bekannt ist.
+  changeMonthlyCents: number | null
+  // Der Monat (`JJJJ-MM`), ab dem die neue Vorauszahlung gilt.
+  fromMonth: string | null
+  // Bei zwei Staffeln (Heizung und übrige Nebenkosten): der Teil der Heizung vorher und neu, so benannt, wie die Abrechnung
+  // ihn nennt (`secondPrepaymentLabel`).
+  heatingBeforeCents: number | null
+  heatingNewCents: number | null
+  heatingLabel: string | null
+}
+
+// Warum ein Mietverhältnis keine Abrechnung hat, als festes Wort für die Datei.
+export type OverviewReasonCode = 'Pauschale' | 'Inklusivmiete' | 'Nutzungswechsel'
+export const OVERVIEW_REASON_CODES: readonly OverviewReasonCode[] = ['Pauschale', 'Inklusivmiete', 'Nutzungswechsel']
+export type OverviewUnsettledRow = { settled: false; tenancyId: string; tenantName: string; unitName: string; reasonCode: OverviewReasonCode; reason: string }
+export type OverviewRow = OverviewSettledRow | OverviewUnsettledRow
+
+export type OverviewSums = { count: number; costsCents: number; prepaymentCents: number; creditCents: number; backPaymentCents: number; balanceCents: number }
+// Betriebskosten und Heizkosten getrennt, dazu zusammen.
+export type OverviewSplitSums = { operating: OverviewSums; heating: OverviewSums; total: OverviewSums }
+
+export type OverviewPart = {
+  propertyId: string
+  propertyName: string
+  // `null`: Im Jahr beginnt für dieses Objekt kein Abrechnungszeitraum.
+  period: { key: string; from: string; to: string; label: string } | null
+  // Der Stand der Betriebskostenabrechnung des Objekts; Heizkostenabrechnungen tragen ihren eigenen an der Zeile.
+  state: OverviewState
+  rows: OverviewRow[]
+  sums: OverviewSplitSums
+  // Was an diesem Objekt nicht zu lesen war, je ein Satz; die übrigen Objekte erscheinen trotzdem.
+  problems: string[]
+  // Weicht die heutige Rechnung vom Abschluss ab, ein Satz; sonst `null`.
+  deviation: string | null
+}
+
+export type SettlementOverview = {
+  scope: 'property' | 'all'
+  // Das Abrechnungsjahr: das Jahr, in dem der Zeitraum beginnt.
+  year: number
+  parts: OverviewPart[]
+  sums: OverviewSplitSums
+}

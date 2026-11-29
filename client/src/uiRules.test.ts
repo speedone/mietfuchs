@@ -20,13 +20,13 @@ const css = fs.readFileSync(new URL('./index.css', import.meta.url), 'utf8')
 const twCss = fs.readFileSync(new URL('./tw.css', import.meta.url), 'utf8')
 const fieldsCss = fs.readFileSync(new URL('./fields.css', import.meta.url), 'utf8')
 // Das Anschreiben (#415) hat eigene Regeln in der Schicht `components`; seine Klassen zählen für S4, S17 und S20 mit.
-// Dasselbe gilt für das Ableseformular (#320, reading-sheet.css).
-const letterCss = ['./letter.css', './reading-sheet.css'].map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n')
+// Dasselbe gilt für das Ableseformular (#320, reading-sheet.css) und die Übersicht „Ergebnis je Mieter“ (#773, tenant-overview.css).
+const letterCss = ['./letter.css', './reading-sheet.css', './tenant-overview.css'].map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n')
 
 // Tailwind (#346) mit dem Theme aus tw.css, ohne index.css und ohne die Einschränkungen der Suche
 // (`@source`): Gefragt wird, welche Klassennamen Tailwind als Utility kennt.
 const compileTw = (source: string) => compile(
-  source.replace(/@import "\.\/(?:index|fields|letter|reading-sheet)\.css"[^;]*;/g, '').replace(/@source[^;]*;/g, ''),
+  source.replace(/@import "\.\/(?:index|fields|letter|reading-sheet|tenant-overview)\.css"[^;]*;/g, '').replace(/@source[^;]*;/g, ''),
   {
     base: '.',
     loadStylesheet: async (id) => ({
@@ -560,6 +560,7 @@ const DRAWER_VERBS = /^(?:Anlegen|Speichern)$/
 const DRAWER_VERB_EXCEPTIONS = new Map<string, { verb: string | readonly string[]; why: string }>([
   ['./components/AccessCard.tsx', { verb: ['Abmelden', 'Ausschalten'], why: 'die Fenster „Auf allen Geräten abmelden“ und „Anmeldung ausschalten“ (#528) speichern nichts, sie bestätigen mit dem bisherigen Passwort eine Handlung' }],
   ['./components/ReadingSheetDrawer.tsx', { verb: 'Drucken', why: 'das Fenster speichert nichts, es druckt das Ableseformular (#320)' }],
+  ['./components/TenantOverviewDrawer.tsx', { verb: 'Drucken', why: 'das Fenster zeigt die Übersicht „Ergebnis je Mieter“ und druckt sie (#773); gespeichert wird nichts' }],
   ['./components/BankImportDrawer.tsx', { verb: 'Einlesen', why: 'das Fenster liest einen Kontoauszug ein (#188); angelegt wird dabei nichts von Hand' }],
   ['./components/PrintDrawer.tsx', { verb: 'Drucken', why: 'das Fenster druckt die Abrechnung; die Druckeinstellungen speichert ihr eigenes „Speichern“ am Entwurf' }],
 ])

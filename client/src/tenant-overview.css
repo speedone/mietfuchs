@@ -1,0 +1,37 @@
+/* Die Übersicht „Ergebnis je Mieter“ zum Ausdrucken (#773). Eigene Datei in der Schicht `components` (wie reading-sheet.css),
+   weil index.css nur noch kleiner wird (Wächter S20). Das Blatt hängt am Ende von body und erscheint nur im Druck; die
+   Oberfläche bleibt dann weg. A4 hoch mit dem Seitenrand von 12 mm aus letter.css; die Breite hält print-width-check.mjs. */
+.tenant-overview-print { display: none; }
+.overview-part h3 { margin: var(--space-4) 0 var(--space-1); }
+.overview-sums { display: grid; gap: var(--space-1); margin: var(--space-4) 0 0; }
+.overview-sums-block { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); }
+.overview-sum-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-1); }
+.overview-sums dt, .overview-sums dd { margin: 0; }
+@media print {
+  body.print-tenant-overview > #root, body.print-tenant-overview dialog { display: none !important; }
+  body.print-tenant-overview .tenant-overview-print { display: block; font-size: 10pt; color: var(--text); }
+  .tenant-overview-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
+  .tenant-overview-print h3 { font-size: 11pt; margin: var(--space-4) 0 var(--space-1); color: var(--text); break-after: avoid; }
+  .tenant-overview-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+  .tenant-overview-print .overview-head > div { display: flex; gap: var(--space-1); }
+  .tenant-overview-print .overview-head dt { font-weight: var(--weight-strong); }
+  .tenant-overview-print .overview-head dt::after { content: ':'; }
+  .tenant-overview-print .overview-head dd { margin: 0; }
+  .tenant-overview-print table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .tenant-overview-print th:nth-child(1) { width: 19%; }
+  .tenant-overview-print th:nth-child(2) { width: 13%; }
+  .tenant-overview-print th:nth-child(3), .tenant-overview-print th:nth-child(4) { width: 14%; }
+  .tenant-overview-print th:nth-child(5) { width: 17%; }
+  .tenant-overview-print th:nth-child(6) { width: 23%; }
+  .tenant-overview-print td.num { overflow-wrap: anywhere; }
+  .tenant-overview-print th, .tenant-overview-print td { border: 1px solid var(--text); padding: 1mm 1.5mm; text-align: left; vertical-align: top; }
+  .tenant-overview-print th.num, .tenant-overview-print td.num { text-align: right; }
+  .tenant-overview-print th { font-weight: var(--weight-strong); background: none; color: var(--text); }
+  .tenant-overview-print tr { break-inside: avoid; page-break-inside: avoid; }
+  .tenant-overview-print thead { display: table-header-group; }
+  .tenant-overview-print .cell-sub { font-weight: var(--weight-normal); }
+  .tenant-overview-print .overview-sums { margin-top: var(--space-3); break-inside: avoid; }
+  /* Überschrift, Zeitraum und Sätze eines Objekts bleiben bei der ersten Zeile seiner Tabelle, kein Kopf allein am Seitenfuß (#773). */
+  .tenant-overview-print .overview-part > :is(h3, p) { break-after: avoid; }
+  .tenant-overview-print .overview-part { break-inside: auto; }
+}

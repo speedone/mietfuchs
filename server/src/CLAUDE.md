@@ -758,6 +758,20 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   `checkSentAt`): nicht vor dem Ende des Zeitraums, nicht nach heute (mit einem Tag Spielraum, weil die Oberfläche in
   der Zeitzone des Browsers rechnet), sonst 400 mit Satz; ein gespeichertes unplausibles bleibt lesbar, unverändert
   annehmbar und leerbar. Die Oberfläche fragt vor jeder Änderung eines gespeicherten Datums, ein Verlauf wird nicht geführt.
+- **`GET /api/settlement-overview`** (#773, [tenantOverview.ts](tenantOverview.ts), Typen in shared/tenantOverview.ts): die Übersicht
+  „Ergebnis je Mieter“, je Mietverhältnis das Ergebnis, die Vorauszahlung vor und die nach der Anpassung laut Brief.
+  `scope=property` mit `?property=` und `period=`, oder `scope=all` mit `year=` (ohne `?property=`, wie `/api/tax/overview`:
+  je Objekt der Zeitraum, der im Jahr beginnt, und je Mietverhältnis jede getrennte Heizkostenabrechnung, deren Heizperiode
+  im Zeitraum **endet** (`heatingChoices` in shared/heatingPeriod.ts, dieselbe Funktion wie die Seite Abrechnung), als eigene Zeile `kind: 'heating'` unter der Betriebskostenzeile); `format=csv` die Datei (Exportformat,
+  Kopfzeile in der Kompatibilitätszusage, docs/daten-backup.md). **Nichts wird neu gerechnet**: offen kommt es aus
+  `settlementOf`/`computeHeating` (gemerkt) und `openLetters`, abgeschlossen aus dem eingefrorenen Stand über **`frozenOverviewOf`**,
+  einen eigenen Leser über `openFrozen`, der nur liest, was die Übersicht braucht (Felder in `FrozenExtract`, Eintrag in READERS
+  von frozen-leser.test.ts). **Der Bestand wird einmal gelesen** (#651, auch die Abschlüsse beider Arten); `openLetters` nimmt dafür
+  den Stock. **„Bisher“ ist die Rate im Monat vor `from`**, nicht die am Ende des Zeitraums: `lettersOf` legt sie als
+  `adjustment.beforeCents` und `heatingBeforeCents` ab, sie friert mit dem Abschluss ein (additiv, Format 1); ein Abschluss ohne sie
+  zeigt kein „bisher“ und keine Änderung (`beforeMissing`), die Übersicht liest nie den Text des Briefs zurück. Was an einem Objekt
+  nicht zu lesen ist (unlesbarer oder neuerer Stand, Fehler der Rechnung), ist ein Satz in `problems` seines Teils, die übrigen
+  Objekte erscheinen; kein Rat zum Wiederöffnen. Weicht ein Abschluss von der heutigen Rechnung ab, sagt es `deviation`. **Eine offene Abrechnung ohne Ergebnisreife** (Zeitraum bzw. Heizperiode läuft noch, oder keine Kosten erfasst bei Vorauszahlungen über 0) hat kein Ergebnis und zählt nicht in die Summen (`openCaveat` in tenantOverview.ts, eine Regel für Betriebs- und Heizkostenzeilen); ein Abschluss nie.
 
 ## Anschreiben zur Abrechnung (#415)
 

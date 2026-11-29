@@ -30,7 +30,7 @@ import { ledgerStatementsFor } from './ledgerStatements.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
-import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
+import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
 import type { BillingPeriod, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, Property } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer } from './closeQuestion.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
@@ -41,7 +41,7 @@ import { effectiveLandlord } from '../../shared/landlord.ts'
 import { frozenStepLetters, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type StepInput } from './prepaymentSteps.ts'
 import { blockingErrors } from '../../shared/notices.ts'
 import { sentAtProblem, sentAtProblemText } from '../../shared/sentAt.ts'
-import { plantRules, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
+import { heatingChoices, plantRules, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { extractFromFile, classifyDocType, extractMeterReading, toExtraction, type AskProgressEvent, type AskStats } from './extract.ts'
 import { isEInvoiceDocument, readEInvoice, viewEInvoice, type EInvoiceResult } from './eInvoice/index.ts'
 import { normalizeAmounts } from './invoiceAmounts.ts'
@@ -63,7 +63,7 @@ import { changeoverWithoutDatabase, replaceFile, runChangeover, type ChangeoverR
 import { acknowledgeNotice, clearNotice, NOTICE_NAME, noticeKey, readNotice, recordNotice, type MigrationNotice } from './db/migrationNotice.ts'
 import { connect, loadMigrations, type Database, type Executor } from './db/client.ts'
 import { databaseProblem } from './db/errors.ts'
-import { readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
+import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter } from './db/letters.ts'
 import { DEFAULT_LETTER_TEXTS, isMonthKey, lettersOf, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
@@ -71,7 +71,7 @@ import { readInstallationDesign, readPropertyDesign, referencedDesignFiles, save
 import { LETTER_DESIGN_LIMITS, LIMIT_TEXT, MIME_TYPES, designFileType, isDesignFileName, letterDesignFiles } from '../../shared/letterDesign.ts'
 import { LetterDesignError, archivedDesignProblem, designDir, designFilePath, designFilesOnDisk, nextDesign, parseDesignRequest, prepareDesignFiles, presentDesign, removeUnreferenced, writeDesignFiles } from './letterDesign.ts'
 import {
-  closeHeatingSettlement, findClosedHeatingSettlement, heatingSettlementHistory, reopenHeatingSettlement, separateHeatingSettlements, setHeatingSentAt,
+  closeHeatingSettlement, findClosedHeatingSettlement, heatingSettlementHistory, reopenHeatingSettlement, separateHeatingSettlements, separateHeatingSettlementsOf, setHeatingSentAt,
 } from './db/heatingSettlements.ts'
 import {
   changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit,
@@ -137,6 +137,8 @@ import { SCRIPT_REFUSAL, carriesScript, describeFile, describeFolder, hashFile, 
 import { acceptIban, IbanRefusal } from './iban.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
 import { roomView } from '../../shared/rooms.ts'
+import { frozenOverviewOf, heatingRows, mergeRows, operatingRows, overviewCsv, overviewFilename, overviewOf, overviewPart, type RowContext } from './tenantOverview.ts'
+import type { OverviewPart, OverviewRow, OverviewSettledRow, OverviewState } from '../../shared/tenantOverview.ts'
 import { exportFilename, frozenExportable, settlementExportCsv, settlementExportJson, type ExportableSettlement } from './settlementExport.ts'
 import { derivedTaxLines, incomeCsv, partsBySource, planTaxArchive, taxArchiveItems } from './taxReceipts.ts'
 import { carriesStock, createPriorVersion, mayCreatePriorVersion, PRIOR_CHECK_INTERVAL_MS, PRIOR_DIR, priorVersionsBlocked } from './db/priorVersions.ts'
@@ -1857,20 +1859,133 @@ app.get('/api/settlement/:period/export', async (req, res) => {
   res.json(settlementExportJson(data, { id: property, name: propertyName }))
 })
 
+
+// Übersicht „Ergebnis je Mieter“ (#773): je Mietverhältnis das Ergebnis der Abrechnung und die Vorauszahlung, die der Brief
+// ankündigt. `scope=property` mit `?property=` und `period=` (der gewählte Zeitraum des Objekts) oder `scope=all` mit
+// `year=` über alle Objekte; je Objekt der Zeitraum, der im Jahr beginnt (ein Objekt mit abweichendem Zeitraum nennt ihn).
+// Dazu je Mietverhältnis das Ergebnis jeder getrennten Heizkostenabrechnung, deren Heizperiode im Jahr beginnt.
+// **Der Bestand wird einmal gelesen** (#651, auch die Abschlüsse), je Objekt rechnet `settlementOf` (gemerkt) bzw. liest der
+// Leser den eingefrorenen Stand; nichts wird neu gerechnet, was die Seite Abrechnung schon zeigt. Was an einem Objekt nicht
+// zu lesen ist, wird ein Satz in seinem Teil (wie `/api/tax/overview`); die übrigen Objekte erscheinen. Mit `format=csv` die
+// Datei (tenantOverview.ts).
+app.get('/api/settlement-overview', async (req, res) => {
+  const format: unknown = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  const scope: unknown = req.query.scope
+  if (scope !== 'property' && scope !== 'all') return res.status(400).json({ error: 'Der Umfang ist „property“ oder „all“ (Angabe scope).' })
+  const result = await readData(async (db) => {
+    const stock = await readStock(db)
+    const closedAll = await readClosedSettlements(db)
+    const closedHeating = await readClosedHeatingSettlements(db)
+    const day = today()
+    const targets: { property: Property, period: BillingPeriod | null }[] = []
+    let year: number
+    if (scope === 'property') {
+      const id = await propertyOf(db, req)
+      const property = stock.properties.find((p) => p.id === id) ?? null
+      if (property === null) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+      const resolved = resolvePeriodParam(rulesOf(property), String(req.query.period ?? ''))
+      if ('error' in resolved) throw new RouteProblem(resolved.status, resolved.error)
+      targets.push({ property, period: resolved.period })
+      year = startYearOf(resolved.period.key)
+    } else {
+      const raw = req.query.year
+      if (typeof raw !== 'string' || !/^\d{4}$/.test(raw)) throw new RouteProblem(400, 'Ungültiges Jahr')
+      year = Number(raw)
+      for (const property of stock.properties) {
+        const starting = periodsBetween(rulesOf(property), `${year}-01-01`, `${year}-12-31`).filter((p) => p.from.startsWith(`${year}-`))
+        if (starting.length === 0) targets.push({ property, period: null })
+        for (const period of starting) targets.push({ property, period })
+      }
+    }
+    const parts: OverviewPart[] = []
+    for (const { property, period } of targets) {
+      const who = { id: property.id, name: property.name }
+      if (period === null) { parts.push(overviewPart(who, null, { kind: 'draft' }, [])); continue }
+      const label = { key: period.key, from: period.from, to: period.to, label: periodLabel(period) }
+      const problems: string[] = []
+      let deviation: string | null = null
+      // Ein Fehler an einer Abrechnung ist ein Satz in diesem Teil, kein Fehler der Route.
+      const guarded = async <T>(what: string, read: () => Promise<T> | T): Promise<T | null> => {
+        try {
+          return await read()
+        } catch (err) {
+          problems.push(`${what}: ${err instanceof Error ? err.message : String(err)}`)
+          return null
+        }
+      }
+      const closed = closedAll.find((c) => c.propertyId === property.id && c.period === period.key)
+      const state: OverviewState = !closed ? { kind: 'draft' } : closed.sentAt ? { kind: 'sent', closedAt: closed.closedAt, sentAt: closed.sentAt } : { kind: 'closed', closedAt: closed.closedAt }
+      const ctx: RowContext = { kind: 'operating', plantName: null, periodLabel: label.label, state, scope: 'all', today: day, periodEnd: period.to }
+      let operating: OverviewRow[] = []
+      if (closed) {
+        const stand = frozenOverviewOf(closed.settlement)
+        if ('problem' in stand) problems.push(`Abrechnung „${property.name}“ (${label.label}): ${stand.problem}`)
+        else {
+          operating = operatingRows(stand, { ...ctx, scope: stand.withoutHeating ? 'withoutHeating' : 'all' })
+          const changed = await guarded(`Abrechnung „${property.name}“ (${label.label})`, () => compareWithFrozen(closed.settlement, () => settlementOf(stock, property.id, period), settlementDeadline(period), day))
+          if (changed && changed.comparable && changed.deviations.length > 0) {
+            deviation = `Die heutige Rechnung ergäbe bei ${changed.deviations.length === 1 ? 'einem Mietverhältnis' : `${changed.deviations.length} Mietverhältnissen`} andere Beträge als dieser Abschluss; die Seite Abrechnung zeigt die Abweichung.`
+          }
+        }
+      } else {
+        const computed = await guarded(`Abrechnung „${property.name}“ (${label.label})`, async () => {
+          const c = settlementOf(stock, property.id, period)
+          return { c, letters: await openLetters(db, c, { propertyId: property.id, period: period.key }, stock) }
+        })
+        if (computed) operating = operatingRows({ statements: computed.c.statements, letters: computed.letters, notSettled: computed.c.notSettled }, { ...ctx, scope: computed.c.suggestionWithoutHeating ?? (computed.c.separateHeating ?? []).length > 0 ? 'withoutHeating' : 'all' })
+      }
+      const heating: OverviewSettledRow[] = []
+      // Dieselbe Zuordnung wie die Seite Abrechnung: die Heizperiode, die im Zeitraum des Objekts endet (heatingChoices)
+      const heatingList = heatingChoices(separateHeatingSettlementsOf({ properties: stock.properties, plants: stock.heatingPlants, closed: closedHeating }, property.id, day), period)
+      for (const h of heatingList) {
+        const what = `Heizkostenabrechnung „${h.plantName}“ (${h.period.label}) von „${property.name}“`
+        const plant = stock.heatingPlants.find((p) => p.id === h.plantId)
+        if (!plant) continue
+        const hClosed = closedHeating.find((c) => c.plantId === h.plantId && c.period === h.period.key)
+        const hState: OverviewState = !hClosed ? { kind: 'draft' } : hClosed.sentAt ? { kind: 'sent', closedAt: hClosed.closedAt, sentAt: hClosed.sentAt } : { kind: 'closed', closedAt: hClosed.closedAt }
+        const hCtx: RowContext = { kind: 'heating', plantName: h.plantName, periodLabel: h.period.label, state: hState, scope: 'heating', today: day, periodEnd: h.period.to }
+        if (hClosed) {
+          const stand = frozenOverviewOf(hClosed.settlement)
+          if ('problem' in stand) problems.push(`${what}: ${stand.problem}`)
+          else heating.push(...heatingRows(stand, hCtx))
+        } else {
+          const computed = await guarded(what, async () => {
+            const c = computeHeating(stock, plant, h.period)
+            return { c, letters: await openLetters(db, c, { propertyId: property.id, plantId: plant.id, period: h.period.key }, stock) }
+          })
+          // Eine Heizperiode, die noch läuft, hat kein Ergebnis (wie im Cockpit, das erst beendete führt); eine mit Fehlern ist vorläufig.
+          const caveat = blockingErrors(computed?.c.notices ?? []).length > 0 ? 'errors' as const : null
+          if (computed) heating.push(...heatingRows({ statements: computed.c.statements, letters: computed.letters }, { ...hCtx, caveat }))
+        }
+      }
+      parts.push(overviewPart(who, label, state, mergeRows(operating, heating), { problems, deviation }))
+    }
+    return overviewOf(scope, year, parts)
+  })
+  if (format === 'csv') {
+    res.attachment(overviewFilename(result, result.parts[0]?.propertyName ?? ''))
+    return res.type('text/csv; charset=utf-8').send(overviewCsv(result))
+  }
+  res.json(result)
+})
+
 // ---------- Anschreiben (#415) ----------
 
 // Das Anschreiben einer offenen Abrechnung: mit den Texten aller Ebenen und den Anpassungen je Mieter.
 // Dasselbe friert der Abschluss ein (im selben Vorgang wie die Zahlen).
 // Der Schlüssel der Anpassungen je Mieter entsteht hier und nur hier (`letterDoc`): Der Export las sie einmal unter dem
 // nackten Zeitraum und lieferte die Vorgabe statt der Wahl des Mieters (Durchsicht zu #317).
-async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], target: { propertyId: string, period: string, plantId?: string }): Promise<Record<string, StatementLetter>> {
+// `stock`: wer den Bestand schon gelesen hat (die Übersicht über mehrere Objekte, #773), liest Mietverhältnisse, Wohnungen
+// und Positionen nicht je Objekt noch einmal (#651); es sind dieselben Leser wie in `readStock`.
+async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], target: { propertyId: string, period: string, plantId?: string }, stock?: Stock): Promise<Record<string, StatementLetter>> {
   const { propertyId } = target
   const doc = target.plantId === undefined ? letterDoc(target.period, { propertyId }) : letterDoc(target.period, { plantId: target.plantId })
-  const property = (await listProperties(db)).find((p) => p.id === propertyId) ?? null
+  const property = (stock?.properties ?? await listProperties(db)).find((p) => p.id === propertyId) ?? null
   // #317: Der Monat der Anpassung ist ohne eigene Angabe der übernächste nach heute; der Abschluss friert ihn ein.
   // Druck (#415): Wohnfläche und Lohnanteile nach § 35a EStG für den Kopf und die Tabelle der Aufstellung, eingefroren mit dem Anschreiben.
   // Zimmer einer Wohnung (#573): die Wohnfläche des Zimmers ist seine wirksame, wie in der Abrechnung (Sicht der Rechnung).
-  return lettersFor(db, s, { settings: storedSettings, property, tenancies: await readTenancies(db), units: roomView(await readUnits(db)).units, costItems: await readCostItems(db), doc, asOf: today() })
+  return lettersFor(db, s, { settings: storedSettings, property, tenancies: stock?.tenancies ?? await readTenancies(db), units: roomView(stock?.units ?? await readUnits(db)).units, costItems: stock?.costItems ?? await readCostItems(db), doc, asOf: today() })
 }
 
 // Das Anschreiben einer abgeschlossenen Abrechnung ist das eingefrorene. Wurde sie vor #415
