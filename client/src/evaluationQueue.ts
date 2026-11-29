@@ -14,8 +14,8 @@
 // der gerade ausgewertet wurde, und ein Abbruch löschte auch den.
 //
 // Ausgewertet wird nacheinander, denn ein lokales Modell verarbeitet sinnvoll nur eine Anfrage
-// gleichzeitig. Schnellerfassung und Kosten werten über denselben Eingang aus (`/api/intake`), der Rechnung und
-// Zählerfoto unterscheidet. Gebucht wird danach über die gespeicherte Auswertung („Auswertung prüfen“), ein
+// gleichzeitig. Ausgewertet wird über `/api/intake`, das Rechnung und Zählerfoto unterscheidet; abgelegt wird seit #765
+// nur im Eingang der Seite Belege (die Seite Kosten verweist dorthin, inboxReferral.ts). Gebucht wird danach über die gespeicherte Auswertung („Auswertung prüfen“), ein
 // Zählerstand mit „Ablesung übernehmen“.
 import { createContext, createElement, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { aiRequest, type AiProgress } from './aiRequest'
@@ -41,8 +41,8 @@ export type QueueTarget = {
   period?: string
   // Kantenlänge der Seitenbilder eines Scans (Einstellung „Erweitert“, #35)
   pageImageEdge?: number
-  // 'rechnung': Der Beleg ist eine Rechnung, der Server fragt das Modell nicht nach der Belegart (Seite Kosten, #490,
-  // und „Als Rechnung auswerten“ an einem erkannten Zählerfoto).
+  // 'rechnung': Der Beleg ist eine Rechnung, der Server fragt das Modell nicht nach der Belegart („Als Rechnung
+  // auswerten“ an einem erkannten Zählerfoto; bis #765 auch die Ablage der Seite Kosten).
   docType?: 'rechnung'
 }
 
@@ -58,7 +58,7 @@ export type QueueBase = {
 }
 
 // Was die Seiten am Eintrag ändern: den geprüften Zählerstand (ab der ersten Eingabe) und die Auswertung nach einer
-// Buchung auf der Seite Kosten.
+// Buchung.
 export type QueueData = { reading?: ReadingCandidate; assessment?: AssessmentView }
 
 export type QueueEntry = QueueBase & {

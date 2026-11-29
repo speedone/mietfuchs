@@ -93,12 +93,8 @@ import { alreadyCarried, carryKeyDetails, carryOverBody, carryOverForm, carryOve
 import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
-import { aiSummary } from '../aiForm'
-import { assessmentOf, belongsTo, storedNote, storedPlaces, useEvaluationQueue, waitingLabel, type QueueEntry, type QueueTarget } from '../evaluationQueue'
-import { initialCandidate, readingBody, scoreCandidate, type ReadingCandidate } from '../readingCandidate'
-import { ReadingReview } from '../components/ReadingReview'
-import { OtherQueueEntries } from '../components/OtherQueueEntries'
-import AssessmentReview from '../components/AssessmentReview'
+import { useEvaluationQueue } from '../evaluationQueue'
+import { dragCarriesFiles, inboxCounts, inboxReferral } from '../inboxReferral'
 import Co2RefundsCard from '../components/Co2RefundsCard'
 import { usePeriod } from '../period'
 import { useOpenForm, useProperty, withProperty } from '../property'
@@ -110,18 +106,14 @@ import { useFormError } from '../components/ErrorSummary'
 import MeterRestFields from '../components/MeterRestFields'
 import PageHeader from '../components/PageHeader'
 import Term from '../components/Term'
-import { AiProgressBadge } from '../components/AiProgress'
 import { useToast, useConfirm } from '../components/feedback'
 import Table from '../components/Table'
 import { candidateText } from '../triage'
 import { countOf } from '../../../shared/wording.ts'
-import { openBadgeClass } from '../assessment'
+import { loadOpenAssessments } from '../assessment'
 import { RECEIPT_ACCEPT, SKIPPED_FILES } from '../belegeView'
 import { focusOpener, useFocusTarget, useNewTarget, type FocusProps } from '../focus'
 import { NoticeBox } from '../components/Notice'
-import { KeptReceipt } from '../components/KeptReceipt'
-import { TakenOff } from '../components/TakenOff'
-import { useRetryFocus } from '../retryFocus'
 import Card from '../components/Card'
 import { ReceiptPreview } from '../components/ReceiptParts'
 import { renderThumbnail } from '../pdfPreview'
@@ -135,17 +127,15 @@ import { receiptHref } from '../eInvoiceView'
 // `tenancies` für die Einzelbeträge je Mietverhältnis (#94); ohne sie gibt es dort nur keine Felder.
 // `onOpenReceipt`, `onOpenAiSettings`: Auswege eines gespeicherten, nicht ausgewerteten Belegs (#487)
 type Props = {
-  units: Unit[]; settings: Settings | null; tenancies?: Tenancy[]; onOpenReceipt?: (file: string) => void; onOpenAiSettings?: () => void
-  // Bei einem Zählerfoto, dessen Ablesen gescheitert ist: die Seite Zähler (Ablesung von Hand)
-  onOpenMeters?: () => void
+  units: Unit[]; settings: Settings | null; tenancies?: Tenancy[]
   // Von Hand erfassen aus dem Beleg (#490 PR 3): `receiptStart` öffnet das Formular „Neue Kostenposition“ mit dem Beleg,
-  // sobald Positionen und Zähler da sind, und meldet es mit `onReceiptStartDone`. `onNewCostItem` führt einen Beleg der
-  // eigenen Ablage dorthin (App.tsx wechselt bei Bedarf Objekt und Zeitraum); ohne (Tests) öffnet die Seite selbst.
+  // sobald Positionen und Zähler da sind, und meldet es mit `onReceiptStartDone`.
   receiptStart?: ReceiptStart | null
   onReceiptStartDone?: () => void
-  onNewCostItem?: (upload: ReceiptStart) => void
-  // Nach dem Anlegen aus dem Beleg: zurück in den Eingang der Seite Belege
+  // In den Eingang der Seite Belege: „Zum Eingang“ und nach dem Anlegen aus dem Beleg (#765, Punkt 5)
   onOpenInbox?: () => void
+  // Auf die Seite gezogene Dateien: App.tsx nimmt sie mit in den Eingang (#765, Punkt 5)
+  onDropToInbox?: (files: File[]) => void
   // Für Tests: Vorschaubild und Textschicht ohne pdf.js
   renderThumb?: typeof renderThumbnail
   readReceiptText?: (file: string, mimeType: string) => Promise<string>
@@ -160,9 +150,7 @@ const TARGET_INVALID = 'Ziel: Das gespeicherte Ziel passt nicht dazu, wie die An
 const TARGET_SHORT = 'Ziel neu wählen'
 
 
-export default function Kosten({ units: allUnits, settings, tenancies = [], focus, onFocusDone, onOpenReceipt, onOpenAiSettings, onOpenMeters, receiptStart, onReceiptStartDone, onNewCostItem, onOpenInbox, renderThumb = renderThumbnail, readReceiptText = receiptText }: Props) {
-  // Wohin die Belege zur Auswertung gehen (siehe aiForm.ts)
-  const ai = aiSummary(settings)
+export default function Kosten({ units: allUnits, settings, tenancies = [], focus, onFocusDone, receiptStart, onReceiptStartDone, onOpenInbox, onDropToInbox, renderThumb = renderThumbnail, readReceiptText = receiptText }: Props) {
   // Der gewählte Abrechnungszeitraum (#208). `year` ist das Kalenderjahr, in dem er beginnt: Belege
   // tragen Kalenderjahre, und der Hinweis zur Kostenart hängt am Jahr.
   const view = usePeriod()
@@ -390,8 +378,6 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   // Beträge gehen beim Verlassen verloren, deshalb zählt die Liste als offenes Formular.
   const [carry, setCarry] = useState<CarryRow[] | null>(null)
   useOpenForm(carry?.some((r) => r.amount.trim() !== '') ?? false)
-  const [dragOver, setDragOver] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
   // Ob die Positionen dieses Objekts da sind: Erst dann schlägt das Formular aus dem Beleg den gemerkten Schlüssel vor.
   const [itemsLoaded, setItemsLoaded] = useState(false)
   // Der Abruf der Seite (#758, useLoad): die Positionen; die Zähler laufen daneben und melden sich über `meterData`.
@@ -462,15 +448,6 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
     openFromReceipt(receiptStart)
     onReceiptStartDone?.()
   })
-  // „Von Hand erfassen“ an einem gespeicherten, nicht ausgewerteten Beleg der eigenen Ablage: Objekt und Jahr fragt die
-  // Ablage, denn der Beleg kann einem anderen Objekt gehören (derselbe Beleg schon einmal hochgeladen). App.tsx führt ihn
-  // dorthin; ohne (Tests) öffnet die Seite das Formular selbst.
-  async function manualFromReceipt(file: string, fileName: string) {
-    const list = await loadUploads()
-    const u: ReceiptStart = list.find((x) => x.file === file) ?? { file, originalName: fileName, mimeType: '', propertyId: propertyId ?? null, year, invoiceDate: null }
-    if (onNewCostItem) onNewCostItem(u)
-    else openFromReceipt(u)
-  }
   // Ein anderes Formular nimmt die Bestätigung weg; geschlossen, stammt kein Formular mehr aus dem Beleg
   useEffect(() => { if (form) setBookedNote(null); else { setFromReceipt(null); setCategoryHint(null) } }, [form])
   // Nach dem Anlegen aus dem Beleg: der Fokus auf „Zum Eingang“, sonst auf die neue Position
@@ -527,11 +504,6 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   useEffect(() => {
     setForm((prev) => (prev ? withLateContext(prev, units, meters, keyCtx) : prev))
   }, [keyCtx, units, meters])
-  // Der Vorschlag zu einer Belegauswertung sieht in den Zeitraum, in den sie bucht (#208).
-  const keyCtxOf = (v: AssessmentView): KeyContext => {
-    const target = periodOfKey(view.rules, v.targetPeriod ?? calendarPeriod(v.year))
-    return target ? { items: filedItems, year: v.year, at: periodContext(view.rules, target), propertyKind: property?.kind ?? null } : { items: filedItems, year: v.year, propertyKind: property?.kind ?? null }
-  }
   const totalCents = yearItems.reduce((a, i) => a + (inRunningPeriod(i) ? 0 : i.amountCents), 0)
 
   // Nach Beleg (Rechnung) gruppiert - alle Positionen eines Belegs stehen zusammen, mit
@@ -885,73 +857,56 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
     toast(`„${i.description}“ gelöscht.`)
   }
 
-  // KI-Auswertung (#170): Die eine Warteschlange der App (#490) teilt sich die Kostenseite mit dem Eingang der Seite Belege;
-  // sie zeigt die Einträge dieses Objekts und Zeitraums, auch die dort hochgeladenen. Eine ausgewertete Rechnung ist
-  // als Auswertung gespeichert und wird mit „Auswertung prüfen“ gebucht; eine Auswertung läuft weiter, wenn man die
-  // Seite verlässt. Was hier hochgeladen wird, gilt als Rechnung (`docType`): Der Server fragt das Modell nicht nach
-  // der Belegart, wie vorher mit /api/extract; Zählerfotos erkennt der Eingang (Entscheidung zu Regel 4).
-  const { queue: all, patchEntry, addFiles, remove, cancel, retry, takeOff, sweep, forgetFile } = useEvaluationQueue()
-  const [skipped, setSkipped] = useState(false)
-  // Wer die Seite verlässt, sieht Erledigtes beim nächsten Mal nicht wieder (übernommen, abgebrochen, abgelegt).
-  useEffect(() => () => sweep(), [sweep])
-  // Bleibt der Beleg ungebucht, steht er im Eingang dieses Objekts; nennt er kein Jahr, gilt das gewählte (#170).
-  const target: QueueTarget = { propertyId, year, period: key, pageImageEdge: settings?.ai?.pageImageEdge ?? undefined, docType: 'rechnung' }
-  const queue = useMemo(() => all.filter((x) => belongsTo(x, propertyId, key)), [all, propertyId, key])
-  const focusAfterRetry = useRetryFocus(queue)
-  // Wo der Beleg eines abgebrochenen oder gescheiterten Eintrags liegt, sagt die Ablage (`storedNote`): nach jedem
-  // solchen Ende neu geladen, damit der Satz nur steht, solange der Beleg dort ohne Position liegt.
-  const endedKey = queue.filter((x) => x.status === 'abgebrochen' || x.status === 'fehler').map((x) => `${x.id}:${x.status}`).join('|')
-  useEffect(() => { if (endedKey) void loadUploads() }, [endedKey])
-  const places = useMemo(() => storedPlaces(uploads ?? [], new Set(items.flatMap((i) => (i.invoiceFile ? [i.invoiceFile] : [])))), [uploads, items])
-  const isReading =(x: QueueEntry) => x.status === 'fertig' && x.result?.kind === 'zaehler'
-  // Ein Zählerfoto aus dem Eingang desselben Objekts und Zeitraums steht auch hier. Ablesungen braucht die
-  // Seite nur für seine Ampel; geladen wird erst, wenn eines da ist.
-  const hasReading = queue.some(isReading)
-  const [readings, setReadings] = useState<Reading[] | null>(null)
-  const [readingsOk, setReadingsOk] = useState(false)
+  // Ein Eingang für die Belege (#765, Punkt 5, inboxReferral.ts): Abgelegt und ausgewertet wird im Eingang der Seite
+  // Belege. Die Seite nennt, was dort für ihr Objekt und ihren Zeitraum ansteht (die Warteschlange der App und die offenen
+  // Auswertungen des Servers, neu gefragt, sobald ein Eintrag fertig ist), und führt mit „Zum Eingang“ dorthin. Eine
+  // Datei, die man auf die Seite zieht, nimmt App.tsx mit in den Eingang (`onDropToInbox`); solange ein Seitenfenster oder
+  // eine Rückfrage offen ist, bleibt das Ziehen beim Browser (das Feld „Beleg“ des Formulars nimmt eine Datei selbst).
+  // Die Warteschlange braucht die Seite außerdem, um einen eben von Hand gebuchten Beleg aus ihr zu nehmen (`forgetFile`).
+  const { queue: all, forgetFile } = useEvaluationQueue()
+  const [openAssessments, setOpenAssessments] = useState<AssessmentView[]>([])
+  const settledKey = all.filter((x) => x.status !== 'wartend' && x.status !== 'läuft').map((x) => `${x.id}:${x.status}`).join('|')
   useEffect(() => {
-    if (!hasReading || readings) return
-    api<Reading[]>(withProperty('/api/readings', propertyId))
-      .then((r) => { setReadings(r); setReadingsOk(true) }, () => { setReadings([]); setReadingsOk(false) })
-  }, [hasReading, readings, propertyId])
-  const readingOf = (x: QueueEntry): ReadingCandidate | null =>
-    x.data.reading ?? (x.result?.kind === 'zaehler' && readings && meterData !== 'loading' ? initialCandidate(x.result.reading, x.exifDate ?? null, meters, readings) : null)
-  // Der Vorschlag gilt ab dem Augenblick, in dem er entsteht (wie vor #490 mit der Antwort): Er bleibt am Eintrag, auch
-  // wenn neue Ablesungen die Ampel ändern, und die andere Seite zeigt denselben. Nur mit Zählern und Ablesungen, sonst
-  // bliebe ein Vorschlag ohne Zuordnung stehen.
+    let alive = true
+    loadOpenAssessments(propertyId).then((v) => { if (alive) setOpenAssessments(v) }, () => { if (alive) setOpenAssessments([]) })
+    return () => { alive = false }
+  }, [propertyId, settledKey])
+  const referral = inboxReferral(inboxCounts(all, openAssessments, propertyId, key))
+  const [dragOver, setDragOver] = useState(false)
+  const dropToInbox = useRef(onDropToInbox)
+  dropToInbox.current = onDropToInbox
+  const dropsToInbox = !!onDropToInbox
   useEffect(() => {
-    if (meterData !== 'ok' || !readingsOk) return
-    for (const x of queue) {
-      if (x.data.reading || x.result?.kind !== 'zaehler') continue
-      const r = readingOf(x)
-      if (r) patchEntry(x.id, { data: { reading: r } })
+    if (!dropsToInbox) return
+    // Gezählt über Betreten und Verlassen, denn jedes Kind der Seite meldet beides
+    let depth = 0
+    const ignored = (e: DragEvent) => !dragCarriesFiles(e.dataTransfer) || document.querySelector('dialog[open]') !== null
+    const enter = (e: DragEvent) => { if (ignored(e)) return; depth++; setDragOver(true) }
+    const leave = (e: DragEvent) => { if (ignored(e)) return; depth = Math.max(0, depth - 1); if (depth === 0) setDragOver(false) }
+    const over = (e: DragEvent) => {
+      if (ignored(e)) return
+      e.preventDefault()
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
     }
-  })
-  // Weder eine laufende Auswertung noch ein erkannter Zählerstand gehen beim Wechsel verloren: Sie stehen in der
-  // Warteschlange der App (#490); beim Schließen des Tabs fragt App.tsx.
-  const [adoptingReading, setAdoptingReading] = useState(false)
-  const adoptingReadingRef = useRef(false)
-  async function adoptReading(entry: QueueEntry) {
-    if (adoptingReadingRef.current) return
-    const r = readingOf(entry)
-    const body = r ? readingBody(r) : null
-    if (!body) {
-      toast('Nicht übernommen: Bitte ordnen Sie einen Zähler zu und geben Sie den Stand an, beim Zählerwechsel auch den Endstand des alten Zählers.', 'error')
-      return
+    const drop = (e: DragEvent) => {
+      depth = 0
+      setDragOver(false)
+      if (ignored(e)) return
+      e.preventDefault()
+      const files = [...(e.dataTransfer?.files ?? [])]
+      if (files.length > 0) dropToInbox.current?.(files)
     }
-    adoptingReadingRef.current = true
-    setAdoptingReading(true)
-    try {
-      await api(withProperty('/api/readings', propertyId), { method: 'POST', body: JSON.stringify(body) })
-      patchEntry(entry.id, { status: 'übernommen' })
-      setReadings(null)
-    } catch (e) {
-      toast(`Nicht übernommen: ${errorText(e)}`, 'error')
-    } finally {
-      adoptingReadingRef.current = false
-      setAdoptingReading(false)
+    window.addEventListener('dragenter', enter)
+    window.addEventListener('dragleave', leave)
+    window.addEventListener('dragover', over)
+    window.addEventListener('drop', drop)
+    return () => {
+      window.removeEventListener('dragenter', enter)
+      window.removeEventListener('dragleave', leave)
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('drop', drop)
     }
-  }
+  }, [dropsToInbox])
 
   return (
     <>
@@ -977,7 +932,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
       )}
 
       <LoadGate state={loadState} retry={retryLoad} what="Kostenpositionen">
-      <div className="card no-print">
+      <div className={`card no-print ${dragOver ? 'over outline-2 outline-dashed outline-accent' : ''}`} data-inbox-referral="">
         <div className="row">
           {previousCount > 0 && !carry && (
             <button className="btn secondary" onClick={() => { setError(''); setCarry(carryOverRows(items, at, period, { rules: view.rules, plants }, { units, tenancies })) }}>
@@ -990,6 +945,13 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
             <div className="big-number">{fmtEuro(totalCents)}</div>
           </div>
         </div>
+        {/* Belege per KI: der Weg in den Eingang (#765, Punkt 5) */}
+        <div className="row center mt-3">
+          <p className="muted m-0 flex-1 min-w-64">{referral.text}</p>
+          {/* Nach dem Anlegen aus dem Beleg steht derselbe Knopf in der Bestätigung oben, einmal genügt */}
+          {onOpenInbox && !bookedNote && <button type="button" className="btn secondary" onClick={onOpenInbox}>Zum Eingang</button>}
+        </div>
+        {referral.status && <p className="m-0 mt-2" role="status">{referral.status}</p>}
       </div>
 
 
@@ -1103,94 +1065,6 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
           </div>
         </Card>
       )}
-
-      <Card title={<>🤖 Beleg per KI auswerten <span className="badge gray">{ai.where}</span></>} className="no-print">
-        <p className="muted">
-          PDF oder Foto der Rechnung hochladen - die KI schlägt Kostenpositionen vor, Sie prüfen und übernehmen sie. Zählerfotos nimmt der Eingang auf der Seite Belege. {ai.notice ?? 'Es verlässt nichts Ihren Rechner.'}
-        </p>
-        <div
-          className={`dropzone ${dragOver ? 'over' : ''}`}
-          onClick={() => fileInputRef.current?.click()}
-          onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => { e.preventDefault(); setDragOver(false); setSkipped(addFiles(e.dataTransfer.files, target) > 0) }}
-        >
-          <strong>Belege hierher ziehen</strong> oder klicken zum Auswählen - auch mehrere auf einmal.
-          <div className="muted">Die Belege werden der Reihe nach gespeichert und danach ausgewertet, einen nach dem anderen (PDF oder Foto).</div>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={RECEIPT_ACCEPT}
-            multiple
-            aria-label="Belege auswählen"
-            className="sr-only"
-            onChange={(e) => { if (e.target.files) setSkipped(addFiles(e.target.files, target) > 0); e.target.value = '' }}
-          />
-        </div>
-
-        {/* Andere Dateien als PDF und Bild: derselbe Satz wie im Eingang (#490), statt still zu verschwinden */}
-        {skipped && <NoticeBox level="error" action={SKIPPED_FILES} />}
-        <OtherQueueEntries queue={all} propertyId={propertyId} period={key} />
-
-        {queue.map((entry) => {
-          if (entry.status === 'abgelegt') {
-            return <TakenOff key={entry.id} fileName={entry.fileName}
-              onShow={entry.failure && onOpenReceipt ? () => { const stored = entry.failure?.file; if (stored) onOpenReceipt(stored) } : undefined} />
-          }
-          const assessment = assessmentOf(entry)
-          const meter = entry.result?.kind === 'zaehler'
-          const reading = isReading(entry) ? readingOf(entry) : null
-          return (
-            <div key={entry.id} className="stack" data-queue-entry={entry.id} tabIndex={-1}>
-              <div className="row center">
-                <strong>{meter ? '🔢 ' : ''}{entry.fileName}</strong>
-                {entry.status === 'wartend' && <span className="badge gray">{waitingLabel(entry)}</span>}
-                {entry.status === 'läuft' && (
-                  <AiProgressBadge
-                    progress={entry.progress ?? null}
-                    startedAt={entry.startedAt ?? Date.now()}
-                    onCancel={() => cancel(entry.id)}
-                  />
-                )}
-                {entry.status === 'fertig' && (meter
-                  ? <span className="badge green">Zählerstand erkannt</span>
-                  : <span className={assessment ? openBadgeClass(assessment) : 'badge amber'}>{countOf(assessment?.lines.length ?? 0, 'Position', 'Positionen')} erkannt - bitte prüfen</span>)}
-                {entry.status === 'übernommen' && <span className="badge green">✓ übernommen</span>}
-                {entry.status === 'fehler' && <span className="badge red">Fehler</span>}
-                {entry.status === 'gespeichert' && <span className="badge amber">gespeichert</span>}
-                {entry.status === 'abgebrochen' && <span className="badge gray">abgebrochen</span>}
-                {/* Gebucht wird im Jahr des Belegs; weicht es vom gewählten ab, steht es hier, wie im Eingang der Seite Belege (I1). */}
-                {assessment && (assessment.targetPeriod ?? calendarPeriod(assessment.year)) !== key && <span className="badge gray">{view.calendar ? `Jahr ${assessment.year}` : assessment.targetLabel ?? `Jahr ${assessment.year}`}</span>}
-                <div className="grow" />
-                {entry.status === 'gespeichert' && (
-                  <button className="btn small ghost" onClick={() => takeOff(entry.id)}>Aus der Liste nehmen{' '}<span className="sr-only">({entry.fileName})</span></button>
-                )}
-                {(entry.status === 'wartend' || entry.status === 'fertig' || entry.status === 'fehler' || entry.status === 'abgebrochen' || entry.status === 'übernommen') && (
-                  <button className="btn small ghost" onClick={() => remove(entry.id)}>
-                    {entry.status === 'fertig' && !meter ? 'Ausblenden' : 'Entfernen'}
-                  </button>
-                )}
-              </div>
-              {entry.status === 'fehler' && <NoticeBox level="error" action={entry.error} />}
-              {storedNote(entry, places) && <p className="muted" role="status">{storedNote(entry, places)}</p>}
-              {entry.status === 'gespeichert' && entry.failure && (
-                <KeptReceipt failure={entry.failure} onManual={entry.failure.meterPhoto ? (onOpenMeters && (() => onOpenMeters())) : (file) => void manualFromReceipt(file, entry.fileName)}
-                  onRetry={() => { focusAfterRetry(entry.id); retry(entry.id) }} onOpenSettings={onOpenAiSettings} />
-              )}
-              {reading && (
-                <ReadingReview reading={reading} serverFile={entry.result?.file} score={readings ? scoreCandidate(reading, readings) : undefined}
-                  meters={meters} units={units} adopting={adoptingReading}
-                  onChange={(patch) => patchEntry(entry.id, { data: { reading: { ...reading, ...patch } } })} onAdopt={() => void adoptReading(entry)} />
-              )}
-              {assessment && !meter && (entry.status === 'fertig' || entry.status === 'übernommen') && (
-                <AssessmentReview assessment={assessment} units={units} keyContext={keyCtxOf(assessment)}
-                  onChange={(next) => { patchEntry(entry.id, { status: next.open ? 'fertig' : 'übernommen', data: { assessment: next } }); void load() }}
-                  onOpenItem={(id) => { const it = items.find((i) => i.id === id); if (it) { setError(''); setForm(itemToForm(it)) } }} page="kosten" />
-              )}
-            </div>
-          )
-        })}
-      </Card>
 
       <Card title={<>Kostenpositionen {label}</>}>
         {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst.</div>}

@@ -8,7 +8,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import type { Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
-import Kosten from './Kosten'
 import Belege from './Belege'
 
 const UNITS: Unit[] = [{ id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 80, participates: true }]
@@ -60,17 +59,6 @@ async function uploadAndCancel(container: HTMLElement) {
   expect(await screen.findByText('Der Beleg ist gespeichert und steht auf der Seite Belege im Eingang unter „Ohne Position“.')).toBeTruthy()
   await waitFor(() => expect(calls.some((c) => /^POST \/api\/ai\/cancel\/[a-f0-9]{32}$/.test(c))).toBe(true))
 }
-
-test('Kosten: „Abbrechen“ stoppt die Auswertung', async () => {
-  const { container } = render(
-    <PeriodProvider>
-      <PropertyProvider>
-        <Kosten units={UNITS} settings={null} />
-      </PropertyProvider>
-    </PeriodProvider>,
-  )
-  await uploadAndCancel(container)
-})
 
 test('Eingang: „Abbrechen“ stoppt die Auswertung', async () => {
   const { container } = render(

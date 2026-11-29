@@ -192,6 +192,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Seite Steuer: Ein Jahr ohne Einnahmen und ohne Kosten zeigt statt der Übersicht mit lauter Nullen und „nicht
   eingetragen“ den ersten Schritt mit Knopf: Wohnung oder Mietverhältnis anlegen, sonst Belege erfassen oder Kosten von
   Hand ([#765](https://github.com/speedone/mietfuchs/issues/765)).
+- Belege: Es gibt nur noch eine Ablage für die KI-Auswertung, den Eingang der Seite Belege
+  ([#765](https://github.com/speedone/mietfuchs/issues/765)). Die Seite Kosten hat statt ihrer eigenen Fläche einen Satz
+  mit „Zum Eingang“ und nennt, was dort ansteht („Im Eingang: 1 Beleg wird ausgewertet, 2 Belege sind zu prüfen.“).
+  Eine Datei, die Sie auf die Seite Kosten ziehen, legt Mietfuchs im Eingang ab, wie dort; ist gerade ein Formular
+  offen, sagt ein Satz, dass sie nicht abgelegt ist. Vorher zeigte die Seite Kosten offene Auswertungen aus früheren
+  Sitzungen nicht und konnte weder Zählerfotos noch „Nur ablegen, ohne Auswertung“.
 
 ## [0.19.0] – 2026-11-28
 

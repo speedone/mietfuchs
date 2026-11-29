@@ -10,7 +10,6 @@ import { PeriodProvider } from '../period'
 import { PropertyProvider, useHasOpenForm } from '../property'
 import { UIProvider } from '../components/feedback'
 import Belege from './Belege'
-import Kosten from './Kosten'
 // Die Auswahl der Seitenleiste (App.tsx): Die Seite selbst wählt das Jahr nicht mehr (#346 Schritt 8).
 import { PeriodSelect } from '../components/PeriodSelect'
 import AssessmentReview from '../components/AssessmentReview'
@@ -62,7 +61,8 @@ afterEach(() => {
 })
 
 const intake = () => render(<PeriodProvider><PropertyProvider><UIProvider><Belege view="eingang" units={UNITS} settings={null} onNavigate={() => {}} /></UIProvider></PropertyProvider></PeriodProvider>)
-const costs = () => render(<PeriodProvider><PropertyProvider><UIProvider><PeriodSelect /><Kosten units={UNITS} settings={null} /></UIProvider></PropertyProvider></PeriodProvider>)
+// Seit #765 (Punkt 5) prüft nur der Eingang; mit dem Umschalter des Zeitraums daneben
+const intakeWithPeriod = () => render(<PeriodProvider><PropertyProvider><UIProvider><PeriodSelect /><Belege view="eingang" units={UNITS} settings={null} onNavigate={() => {}} /></UIProvider></PropertyProvider></PeriodProvider>)
 
 async function upload(container: HTMLElement, count = 1) {
   const input = await waitFor(() => {
@@ -201,18 +201,6 @@ test('„Alle grünen übernehmen“: dieselbe Kostenart aus zwei Belegen wird n
   expect(fake.items).toHaveLength(1)
 })
 
-test('Kosten: dieselbe Komponente, die alte Übernahme gibt es nicht mehr', async () => {
-  fake = fakeBooking({ items: [], units: UNITS })
-  extraction = invoice([{ description: 'Grundsteuer B', category: 'Grundsteuer', amountEur: 612.4 }], 'Stadt')
-  const { container } = costs()
-  await upload(container)
-  expect((await actionOf('Grundsteuer B')).value).toBe('create')
-  expect(screen.queryByRole('button', { name: /Ausgewählte Positionen/ })).toBeNull()
-  await previewAndBook()
-  await screen.findByLabelText('Gebucht', {}, SLOW)
-  expect(fake.items.map((i) => [i.amountCents, i.invoiceFile])).toEqual([[61240, 'beleg-1.pdf']])
-})
-
 test('Eingaben in einer Karte bleiben stehen, wenn eine andere gebucht wird', async () => {
   fake = fakeBooking({ items: [], units: UNITS })
   extraction = invoice([{ description: 'Grundsteuer B', category: 'Grundsteuer', amountEur: 612.4 }], 'Stadt')
@@ -251,10 +239,10 @@ test('Rückfrage vor dem Anlegen: gibt es schon eine Position derselben Kostenar
   expect(fake.items.map((i) => i.amountCents).sort((a, b) => a - b)).toEqual([61000, 61240])
 })
 
-test('Kosten: eine ausgewertete Rechnung ist gespeichert, der Jahreswechsel fragt deshalb nicht nach', async () => {
+test('eine ausgewertete Rechnung ist gespeichert, der Jahreswechsel fragt deshalb nicht nach', async () => {
   fake = fakeBooking({ items: [], units: UNITS })
   extraction = invoice([{ description: 'Grundsteuer B', category: 'Grundsteuer', amountEur: 612.4 }], 'Stadt')
-  const { container } = costs()
+  const { container } = intakeWithPeriod()
   await upload(container)
   await actionOf('Grundsteuer B')
   const jahr = screen.getByRole('combobox', { name: 'Abrechnungsjahr' })
@@ -466,14 +454,15 @@ test('I1: ein Beleg aus einem anderen Jahr ist nicht vorab angehakt, und „Alle
   expect(fake.items).toHaveLength(0)
 })
 
-test('I1: die Kostenseite nennt das Jahr des Belegs, und die Vorschau das Jahr der neuen Position', async () => {
+test('I1: der Eingang nennt das Jahr des Belegs, und die Vorschau das Jahr der neuen Position', async () => {
   fake = fakeBooking({ items: [], units: UNITS })
   extraction = februar()
-  const { container } = costs()
+  const { container } = intake()
   await upload(container)
   const action = await actionOf('Hausmeister')
   expect(action.value).toBe('')
-  expect(screen.getByText(`Jahr ${YEAR + 1}`)).toBeTruthy()
+  // Ein anderes Jahr als das gewählte steht offen als Auswahl an der Karte
+  expect((screen.getByRole('combobox', { name: 'Jahr der Buchung' }) as HTMLSelectElement).value).toBe(String(YEAR + 1))
   fireEvent.change(action, { target: { value: 'create' } })
   const { shown } = await previewAndBook()
   expect(shown[0]).toMatch(new RegExp(`^Neu für ${YEAR + 1}: „Hausmeister“`))

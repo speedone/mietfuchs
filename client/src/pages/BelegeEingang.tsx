@@ -68,6 +68,9 @@ type Props = {
   onAmountCheck?: (item: CostItem | null) => void
   // Die Zahl der offenen Einträge, für den Reiter „Eingang“
   onCount?: (count: number) => void
+  // Auf die Seite Kosten gezogene Dateien (#765, Punkt 5): abgelegt wie über die Ablage, je `seq` einmal
+  incoming?: { files: File[]; seq: number } | null
+  onIncomingDone?: () => void
   // Für Tests: ohne pdf.js
   renderThumb?: typeof renderThumbnail
 }
@@ -82,7 +85,7 @@ function Group({ id, title, children }: { id: string; title: string; children: R
   )
 }
 
-export default function BelegeEingang({ stock, units, settings, onNavigate, onOpenItem, onOpenAiSettings, onOpenMeters, onNewCostItem, focusFile, onFocusDone, recallAssessment, onRecallDone, onAmountCheck, onCount, renderThumb = renderThumbnail }: Props) {
+export default function BelegeEingang({ stock, units, settings, onNavigate, onOpenItem, onOpenAiSettings, onOpenMeters, onNewCostItem, focusFile, onFocusDone, recallAssessment, onRecallDone, onAmountCheck, onCount, incoming, onIncomingDone, renderThumb = renderThumbnail }: Props) {
   // Wohin die Belege zur Auswertung gehen (siehe aiForm.ts)
   const ai = aiSummary(settings)
   // Das Kalenderjahr, in dem der gewählte Zeitraum beginnt (#208): Ein Beleg ohne erkanntes Jahr
@@ -404,12 +407,14 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     await stock.reload()
     if (done > 0) toast(done === 1 ? 'Ein Beleg ist gespeichert und steht unter „Ohne Position“.' : `${done} Belege sind gespeichert und stehen unter „Ohne Position“.`)
   }
-  // Die Ablage: mit KI auswerten, sonst nur speichern
-  async function drop(files: Iterable<File>) {
+  // Die Ablage: mit KI auswerten, sonst nur speichern. `fresh`: eine eben gefragte Antwort zur KI (Dateien von der Seite
+  // Kosten kommen an, bevor die erste Frage der Seite beantwortet ist).
+  async function drop(files: Iterable<File>, fresh?: AiStatus | null) {
     const list = [...files]
     if (list.length === 0) return
+    const now = fresh === undefined ? mode : aiMode(fresh, external, busy)
     // Ohne KI erst noch einmal fragen: Läuft sie inzwischen, wird ausgewertet
-    if (mode === 'ohne' && aiMode(await checkAi(), external, busy) === 'ohne') {
+    if (now === 'ohne' && aiMode(await checkAi(), external, busy) === 'ohne') {
       // E-Rechnungen wertet der Server auch ohne KI aus (#189); nur die übrigen werden abgelegt.
       const { ok } = splitFiles(list)
       const { evaluate, store } = await splitForStore(ok, (f) => hasEInvoice(f))
@@ -423,6 +428,16 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     addFiles(list, target)
     setError(skippedText(list))
   }
+
+  // Dateien, die man auf die Seite Kosten gezogen hat (#765, Punkt 5): erst die KI fragen, dann ablegen wie hier
+  const takenIncoming = useRef(0)
+  useEffect(() => {
+    if (!incoming || takenIncoming.current === incoming.seq) return
+    takenIncoming.current = incoming.seq
+    const files = incoming.files
+    onIncomingDone?.()
+    void checkAi().then((s) => drop(files, s))
+  }, [incoming])
 
   // ---------- Ohne Position ----------
 

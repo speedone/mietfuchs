@@ -709,7 +709,7 @@ Register, Belegabdeckung und Belegmappe folgen ihm, der Posteingang bleibt beim 
   Positionen. Hochladen nimmt `propertyId`/`year`; ein unbekanntes Objekt oder Jahr wird abgelehnt
   und die Datei entfernt, ein Fehler der Datenbank verhindert das Hochladen nicht.
 - **Ein Beleg aus dem Posteingang wird nicht erneut hochgeladen**: KI-Routen nehmen `existingFile`
-  (`path.basename`), ein Abbruch löscht ihn nicht. Eingang und Kosten gehen immer diesen Weg: erst `/api/upload`,
+  (`path.basename`), ein Abbruch löscht ihn nicht. Der Eingang geht immer diesen Weg: erst `/api/upload`,
   dann die Auswertung des gespeicherten Belegs (ai/CLAUDE.md, „Erst speichern, dann auswerten“).
 - **Zuordnen an eine bestehende Position** (`attachChoices`, `amountCheckBody`): passende Positionen
   oben, danach „Betrag prüfen“ (eine übernommene Position trägt einen Schätzbetrag). Bei `amounts`,
@@ -1458,7 +1458,7 @@ Eine Rechnung landet genau einmal in den Kosten, weil **der Server bucht, nicht 
   `kept: true` und Grund `e-invoice`. `GET /api/e-invoice/:file` liefert `EInvoiceView` (Modell in shared/types.ts) für
   die Rechnungsansicht `?e-rechnung=` der Oberfläche (client/src/eInvoiceView.ts, Links über `receiptHref`), die auch die
   Seiten für Vorschau, Belegkopien und Mappe setzt (client/src/eInvoicePdf.ts).
-- **Oberfläche**: eine Komponente für den Eingang der Seite Belege und die Kostenseite
+- **Oberfläche**: im Eingang der Seite Belege (seit #765 die einzige Ablage, die Seite Kosten verweist dorthin)
   ([AssessmentReview.tsx](../../client/src/components/AssessmentReview.tsx), Logik in
   [client/src/assessment.ts](../../client/src/assessment.ts), Warteschlange `useEvaluationQueue`).
   „Alle grünen übernehmen“ bucht je Auswertung nacheinander. jsdom-Tests rechnen mit dem echten

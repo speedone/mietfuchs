@@ -107,13 +107,12 @@ const LOCAL_AI: Settings = {
   ollamaUrl: 'http://localhost:11434', ollamaModel: 'qwen3.5:4b',
 }
 
-test('Kosten: die Karte zur KI-Auswertung nennt kein Modell', async () => {
+// Seit #765 (Punkt 5) hat die Seite Kosten keine eigene Ablage mehr, nur den Verweis auf den Eingang.
+test('Kosten: der Verweis auf den Eingang nennt kein Modell', async () => {
   wrap(<Kosten units={UNITS} settings={LOCAL_AI} tenancies={TENANCIES} />)
-  const card = (await screen.findByRole('heading', { name: /Beleg per KI auswerten/ }, SLOW)).closest('.card')
-  if (!(card instanceof HTMLElement)) return expect.fail('Keine Karte zur KI-Auswertung')
+  const card = (await screen.findByText(/legen Sie im Eingang der Seite Belege ab/, {}, SLOW)).closest('.card')
+  if (!(card instanceof HTMLElement)) return expect.fail('Kein Verweis auf den Eingang')
   expect(card.textContent).not.toContain('qwen3.5:4b')
-  // „auf diesem Rechner“ stimmt nicht für ein Ollama im Heimnetz (Durchsicht des Zweigs, Befund 2); den Ort nennt das Etikett
-  expect(card.textContent).toContain('hochladen - die KI schlägt Kostenpositionen vor')
 })
 
 test('Belege: der Text der Ablage sagt „Mietfuchs“ und nennt kein Modell', async () => {

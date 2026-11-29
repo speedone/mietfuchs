@@ -171,17 +171,38 @@ test('Objektwechsel: die Auswertung läuft im Objekt weiter, in dem sie begann; 
   expect((screen.getByLabelText(/^Stand/) as HTMLInputElement).value).toBe('77')
 })
 
-test('eine Auswertung aus dem Eingang erscheint auch auf der Seite Kosten', async () => {
+// #765, Punkt 5: Die Seite Kosten hat keine eigene Ablage mehr; ihr Verweis nennt, was im Eingang ansteht.
+test('eine Auswertung aus dem Eingang nennt die Seite Kosten in ihrem Verweis auf den Eingang', async () => {
   await uploadOn(/Belege$/)
   go(/\sKosten$/)
   await waitFor(() => expect(question()).toBeNull())
-  expect(await screen.findByText('foto.jpg')).toBeTruthy()
+  expect(await screen.findByText('Im Eingang: 1 Beleg wird ausgewertet.')).toBeTruthy()
+  expect(document.querySelector('main input[type="file"][multiple]')).toBeNull()
   pending[0]?.resolve(reading(1234))
+  expect(await screen.findByText('Im Eingang: 1 Beleg ist zu prüfen.', {}, { timeout: 5000 })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Zum Eingang' }))
   expect(await screen.findByText('Zählerstand erkannt', {}, { timeout: 5000 })).toBeTruthy()
 })
 
+// #765, Punkt 5: Wer eine Datei auf die Seite Kosten zieht, landet im Eingang, und die Datei wird dort abgelegt wie über
+// dessen Ablage (ohne Belegart, damit ein Zählerfoto erkannt wird).
+test('eine auf die Seite Kosten gezogene Datei geht in den Eingang und wird dort ausgewertet', async () => {
+  render(<App />)
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /\sKosten$/ }))
+  await screen.findByRole('button', { name: 'Zum Eingang' })
+  const file = new File(['JPEG'], 'foto.jpg', { type: 'image/jpeg' })
+  const dataTransfer = { files: [file], types: ['Files'], dropEffect: 'none' }
+  fireEvent.dragEnter(window, { dataTransfer })
+  fireEvent.dragOver(window, { dataTransfer })
+  fireEvent.drop(window, { dataTransfer })
+  await waitFor(() => expect(within(sidebar()).getByRole('button', { name: /Belege$/ }).getAttribute('aria-current')).toBe('page'))
+  await waitFor(() => expect(pending).toHaveLength(1))
+  expect(pending[0]?.form.get('docType')).toBeNull()
+  expect(pending[0]?.form.get('propertyId')).toBe('objekt-1')
+})
+
 test('Schließen des Tabs: solange etwas läuft, fragt der Browser; danach nicht mehr', async () => {
-  await uploadOn(/\sKosten$/)
+  await uploadOn(/Belege$/)
   expect(leave()).toBe(true)
   pending[0]?.resolve({ file: 'srv.pdf', kind: 'rechnung', extraction: { positions: [] }, assessment: null })
   await screen.findByText(/Auswertung ließ sich nicht speichern/, {}, { timeout: 5000 })
@@ -296,13 +317,13 @@ test('„gespeichert“ überlebt den Wechsel; „Erneut versuchen“ nennt das 
 
 // Durchsicht K1: Erledigtes (hier: abgebrochen) steht nach dem Verlassen der Seite nicht mehr da.
 test('Erledigtes verschwindet, wenn man die Seite verlässt', async () => {
-  await uploadOn(/\sKosten$/)
+  await uploadOn(/Belege$/)
   fireEvent.click(await screen.findByRole('button', { name: 'Abbrechen' }))
   expect(await screen.findByText('abgebrochen')).toBeTruthy()
   go(/Cockpit/)
   await waitFor(() => expect(question()).toBeNull())
-  go(/\sKosten$/)
-  await screen.findByText(/Beleg per KI auswerten/, {}, { timeout: 5000 })
+  go(/Belege$/)
+  await screen.findByText(/hierher ziehen/, {}, { timeout: 5000 })
   expect(document.querySelectorAll('[data-queue-entry]')).toHaveLength(0)
   expect(screen.queryByText('abgebrochen')).toBeNull()
 })
