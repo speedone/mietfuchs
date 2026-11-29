@@ -66,6 +66,8 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
     api<DepositEntry[]>(withProperty('/api/deposit-entries', propertyId)).then((d) => setDeposits(Array.isArray(d) ? d : [])).catch(() => setDeposits([]))
   }, [propertyId])
   const depositApplied = depositAppliedText(deposits, year)
+  // #765: ein Jahr ohne Einnahmen und Kosten (emptyStock.ts); Drucken und das ZIP der Belege stehen dann nicht da.
+  const empty = data !== null && emptyTax(data, { depositApplied: depositApplied !== null })
 
   // Der Seitentitel wird zum Dateinamen beim „Als PDF speichern“; zurückgesetzt wird er erst bei der
   // nächsten Bedienung (Safari, siehe printJob.ts).
@@ -111,15 +113,15 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
             </select>
           </label>
           <div className="field" />
-          <button className="btn secondary" onClick={print} disabled={!data}>🖨 Drucken / PDF</button>
+          {!empty && <button className="btn secondary" onClick={print} disabled={!data}>🖨 Drucken / PDF</button>}
           {/* Dasselbe ZIP wie im Ordner der Seite Belege (BelegeOrdner.tsx); hier, wo man es für die Erklärung sucht. */}
-          <a className="btn secondary" href={withProperty(`/api/receipts/tax/${year}`, propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>
+          {!empty && <a className="btn secondary" href={withProperty(`/api/receipts/tax/${year}`, propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>}
         </div>
-        <p className="muted text-s">Das ZIP enthält alle Belege des Jahres nach den Gruppen der Anlage V, auch die nicht umlagefähigen, mit einer Übersicht.</p>
+        {!empty && <p className="muted text-s">Das ZIP enthält alle Belege des Jahres nach den Gruppen der Anlage V, auch die nicht umlagefähigen, mit einer Übersicht.</p>}
       </div>
 
       {/* #765: Ohne Einnahmen und ohne Kosten im Jahr der erste Schritt statt der Übersicht mit lauter Nullen. */}
-      {data && emptyTax(data) && (() => {
+      {empty && (() => {
         const step = taxStep(units ?? [], tenancies ?? null, year)
         return (
           <div className="card no-print">
@@ -133,7 +135,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
         )
       })()}
 
-      {data && !emptyTax(data) && (
+      {data && !empty && (
         <>
           <div className="kpis no-print">
             <div className="kpi">

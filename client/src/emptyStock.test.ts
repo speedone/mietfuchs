@@ -61,3 +61,12 @@ test('taxStep: erst die Wohnung, dann das Mietverhältnis, dann Belege oder Kost
   // Ohne bekannte Mietverhältnisse (Seite ohne App) zählt nur die Wohnung.
   expect(taxStep([unit], null, 2025)).toMatchObject({ label: 'Belege erfassen' })
 })
+
+// #765 Nacharbeit A4: Eine einbehaltene Kaution ist eine Einnahme, eine Zuführung zur Rücklage steht in der Übersicht;
+// beides macht das Jahr nicht leer.
+test('emptyTax: einbehaltene Kaution oder Zuführung zur Rücklage ist nicht leer', () => {
+  const none = { income: { sollCents: 0, paidCents: 0 }, expenses: { items: [], groups: [], totalCents: 0, deductibleCents: 0 }, movedOut: [], reserveContributionCents: 0 }
+  expect(emptyTax(none)).toBe(true)
+  expect(emptyTax({ ...none, reserveContributionCents: 30000 })).toBe(false)
+  expect(emptyTax(none, { depositApplied: true })).toBe(false)
+})

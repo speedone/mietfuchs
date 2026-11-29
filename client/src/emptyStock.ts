@@ -60,13 +60,16 @@ export function emptySettlement(s: { statements: readonly unknown[], notSettled?
 // Die Steuer eines Jahres ohne Einnahmen und ohne Kosten (#765): weder Soll noch Zahlung, keine Kostenposition, nichts aus
 // einer Verteilung früherer Jahre und nichts, was in ein anderes Steuerjahr gewandert ist. Dann zeigt die Seite statt
 // der Übersicht mit lauter Nullen und „nicht eingetragen“ den ersten Schritt.
+// Nacharbeit A4: Eine einbehaltene Kaution (`depositApplied`, eine Einnahme, die die Seite nennt) und eine Zuführung
+// zur Rücklage machen das Jahr nicht leer.
 export function emptyTax(r: {
   income: { sollCents: number, paidCents: number }
   expenses: { items: readonly unknown[], groups: readonly unknown[], totalCents: number, deductibleCents: number, spread?: unknown, deferredCents?: number }
   movedOut: readonly unknown[]
-}): boolean {
+  reserveContributionCents?: number
+}, extra: { depositApplied?: boolean } = {}): boolean {
   const e = r.expenses
-  return r.income.sollCents === 0 && r.income.paidCents === 0 && e.items.length === 0 && e.groups.length === 0 &&
+  return extra.depositApplied !== true && (r.reserveContributionCents ?? 0) === 0 && r.income.sollCents === 0 && r.income.paidCents === 0 && e.items.length === 0 && e.groups.length === 0 &&
     e.totalCents === 0 && e.deductibleCents === 0 && e.spread === undefined && (e.deferredCents ?? 0) === 0 && r.movedOut.length === 0
 }
 
