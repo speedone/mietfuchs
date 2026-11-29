@@ -11,7 +11,7 @@ import { rateAtMonth } from '../../shared/monthRate.ts'
 import { addMonths, monthName } from '../../shared/monthlyInfo.ts'
 import { adjustFromFor, isMonthKey } from '../../shared/letter.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
-import { compareText } from './calc.ts'
+import { compareText } from './apportion.ts'
 
 // `heatingCents` (#704): der Teil für Heizung und Warmwasser, wenn das Schreiben die Anpassung je Teil nennt.
 // `coversWater` (#712): Die zweite Vorauszahlung gilt laut dem abgeschlossenen Stand auch Wasser/Abwasser.

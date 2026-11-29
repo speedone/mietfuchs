@@ -55,7 +55,7 @@ import type { MigratedSettings } from '../ai/settings.ts'
 import { acceptIban } from '../iban.ts'
 import { IBAN_LABELS } from '../../../shared/iban.ts'
 import { lastPerFrom, straightenPersonHistory } from '../schedule.ts'
-import { compareText } from '../calc.ts'
+import { compareText } from '../apportion.ts'
 import { isSplitPart, splitByService } from '../serviceSplit.ts'
 import { splitBlocker } from '../../../shared/splitPart.ts'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
@@ -240,7 +240,8 @@ export function merged<T>(body: unknown, key: string, current: T, read: (value: 
 // **Zwei Einträge zum selben Stichtag werden angenommen, und es gilt der letzte**
 // (`lastPerFrom`). Das ist kein Entgegenkommen, sondern die Regel, die legacy/migrate.ts beim Umstieg
 // und calc.ts beim Rechnen ohnehin anwenden; sie steht deshalb in schedule.ts und hier nicht
-// noch einmal. Ohne sie wäre eine ganz gewöhnliche Eingabe ein Fehler: Stammdaten.tsx setzt für
+// noch einmal (der Eingang trägt seit #759 eine eingefrorene Kopie, legacy/schedule.ts). Ohne sie
+// wäre eine ganz gewöhnliche Eingabe ein Fehler: Stammdaten.tsx setzt für
 // eine Staffelzeile ohne Monat den Einzugsmonat ein und prüft nie auf Doppelung, und der
 // Stichtag ist in der Datenbank Teil des Primärschlüssels. Der Vermieter bekäme für zwei so
 // ausgefüllte Zeilen einen Fehler statt eines gespeicherten Mietverhältnisses, wo die db.json

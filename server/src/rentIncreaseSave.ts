@@ -22,7 +22,7 @@ import { salutationOf } from '../../shared/letter.ts'
 import { rateAtMonth } from '../../shared/monthRate.ts'
 import { germanDate } from '../../shared/law/register.ts'
 import { monthName } from '../../shared/monthlyInfo.ts'
-import { compareText } from './calc.ts'
+import { compareText } from './apportion.ts'
 
 // Eine Ablehnung, deren Satz schon für den Nutzer geschrieben ist; die Fehlerbehandlung in index.ts gibt Status und Satz
 // weiter.

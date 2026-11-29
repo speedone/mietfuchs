@@ -256,10 +256,13 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
 
 - **Der eingefrorene Eingang** ([../legacy/](../legacy), eigenes [README](../legacy/README.md)) bringt
   eine alte `db.json` **auf den Stand nach Migration 0000**, danach läuft die übrige Kette (Muster
-  wie Djangos „historical models“). So steht jede Datenregel nur einmal da, in der Kette. **Drei
-  Dateien hängen an einer Prüfsumme** (`schema.ts`, `write.ts`, `migrate.ts`,
-  legacy-schema.test.ts), dazu Wächter: kein Import aus `db/schema.ts`, der Umstieg liest mit
-  `legacy/read.ts` (das bewusst nicht eingefroren ist). Die enge Ausnahme für eine Änderung steht im
+  wie Djangos „historical models“). So steht jede Datenregel nur einmal da, in der Kette. **Vier
+  Dateien hängen an einer Prüfsumme** (`schema.ts`, `write.ts`, `migrate.ts`, `schedule.ts`,
+  legacy-schema.test.ts), dazu Wächter: kein Import aus `db/schema.ts`, aus lebendem Code nur der
+  Zeichenvergleich (`apportion.ts`) und die KI-Einstellungen (`ai/settings.ts`; die Regeln für
+  Staffeln liegen seit #759 als Kopie in `legacy/schedule.ts`), der Umstieg liest mit
+  `legacy/read.ts` (das bewusst nicht eingefroren ist). Dass eine alte `db.json` dabei byteweise
+  dasselbe ergibt wie vor #759, hält legacy-eingang-gleich.test.ts fest. Die enge Ausnahme für eine Änderung steht im
   README; die neue Marke gehört in denselben Commit. Fachliches ist eingefroren, Einstellungen
   bleiben am lebenden Stand (`legacy/write.ts` klemmt vier Aufzählungen).
 - **Der Validator** ([../legacy/validate.ts](../legacy/validate.ts), #59) prüft den **rohen** Inhalt

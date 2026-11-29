@@ -33,7 +33,7 @@
 import { germanDate } from '../../shared/law/register.ts'
 import { STOCK_UNIT_TEXT } from '../../shared/fuelStock.ts'
 import type { HeatingStockStatement, PeriodKey, StockLayer, StockUnit, StockValue } from '../../shared/types.ts'
-import { compareText } from './calc.ts'
+import { compareText } from './apportion.ts'
 
 // Eine Lieferung in der Bestandsrechnung. `costCents`: Σ der verknüpften Kostenpositionen, sonst der
 // Betrag an der Lieferung, sonst null. `date` ordnet sie der Heizperiode zu (Lieferdatum, Entwurf

@@ -13,7 +13,7 @@
 // Beides ist ein Vorschlag wie alles aus der KI: Die Oberfläche zeigt es an, übernommen wird
 // erst nach Prüfung. `amountsAdjusted` und `laborFromTotal` sagen ihr, was gerechnet wurde.
 import type { Extraction } from '../../shared/types.ts'
-import { largestRemainder } from './calc.ts'
+import { largestRemainder } from './apportion.ts'
 import { valueAt } from '../../shared/law/register.ts'
 import { ustgStandardRate } from '../../shared/law/ustg.ts'
 

@@ -49,8 +49,20 @@
 // nicht mehr, und ein Bestand, mit dem jemand seit Jahren arbeitet, käme nie in die Datenbank.
 // Dass der Wert danach anders heißt, erledigt die Migrationskette.
 import { COST_KEYS, DEPOSIT_STATUS, METER_TYPES, UPDATE_CHECK } from './schema.ts'
-import { KEY_LABELS } from '../calc.ts'
 import { LEGACY_PREPAYMENT_FIELD, legacyPrepaymentCase } from './migrate.ts'
+
+// Die Namen der Umlageschlüssel von damals, für die Befunde. Bis #759 kamen sie aus calc.ts und
+// zogen damit die ganze Berechnung in den Validator; genannt werden hier aber nur die Schlüssel der
+// alten db.json (`COST_KEYS` des eingefrorenen Schemas), und deren Namen sind eine Aussage über
+// damals. Wortgleich mit `KEY_LABELS` in calc.ts zur Zeit von #759 (legacy-eingang-gleich.test.ts).
+const V0_KEY_LABELS: Record<(typeof COST_KEYS)[number], string> = {
+  area: 'Wohnfläche',
+  persons: 'Personenzahl',
+  units: 'Wohneinheiten',
+  direct: 'Direktzuordnung',
+  meter: 'Verbrauch (Zähler)',
+  custom: 'Vereinbarte Anteile',
+}
 
 export type Finding = {
   // Der Ort: „Wohnung 2 („OG“, Kennung u2)". Gemeint ist die Stelle in der Datei, und zwar so
@@ -532,7 +544,7 @@ function checkCostItems(c: Collector, costItems: Collection, units: Collection, 
     // Ohne Vorzeichenbedingung: Eine Gutschrift ist ein negativer Rechnungsbetrag, und das
     // Schema lässt sie ausdrücklich zu.
     fields.number('amountCents', 'Betrag', { cents: true, negative: true })
-    fields.oneOf('key', 'Umlageschlüssel', COST_KEYS, KEY_LABELS)
+    fields.oneOf('key', 'Umlageschlüssel', COST_KEYS, V0_KEY_LABELS)
     fields.optionalOneOf('meterType', 'Zählertyp', METER_TYPES)
     // Ebenfalls ohne Vorzeichenbedingung: Einen unsinnigen Lohnanteil meldet die Abrechnung
     // als Warnung und rechnet weiter. Eine Ablehnung nähme dem Nutzer genau diese Erklärung.

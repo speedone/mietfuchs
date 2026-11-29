@@ -13,13 +13,14 @@
 import type { PersonEntry, PrepaymentEntry, Settings, Tenancy } from '../../../shared/types.ts'
 import type { Db } from '../store.ts'
 import { migrateAi, type MigratedSettings } from '../ai/settings.ts'
-// Verglichen wird mit **der Funktion aus calc.ts** und nicht mit einer eigenen (#70). Der
-// Kommentar an `currentPersons` sagt „wie in `personsAt` in calc.ts"; solange das nur ein
-// Kommentar war, konnte die eine Seite wechseln, ohne die andere mitzunehmen. Dass der Eingang
-// eingefroren ist, steht dem nicht entgegen: Er importiert aus demselben Grund schon
-// `schedule.ts`. Eingefroren ist der **Aufbau der Tabellen**, nicht jeder Helfer.
-import { compareText } from '../calc.ts'
-import { lastPerFrom, straightenPersonHistory } from '../schedule.ts'
+// Verglichen wird mit **der Funktion, mit der auch calc.ts vergleicht**, und nicht mit einer
+// eigenen (#70). Der Kommentar an `currentPersons` sagt „wie in `personsAt` in calc.ts"; solange
+// das nur ein Kommentar war, konnte die eine Seite wechseln, ohne die andere mitzunehmen. Sie steht
+// in apportion.ts (seit #312) und trägt keine Fachregel, nur den Zeichenvergleich; das ist die
+// Ausnahme aus README.md. Die **Regeln** für Staffeln dagegen liegen als Kopie in ./schedule.ts
+// unter der Prüfsumme des Eingangs (#759), nicht mehr im lebenden server/src/schedule.ts.
+import { compareText } from '../apportion.ts'
+import { lastPerFrom, straightenPersonHistory } from './schedule.ts'
 
 // **Eigene Vorgaben, nicht die von defaults.ts.** Die dortigen sind die einer **neuen**
 // Einrichtung und wandern mit; diese sagen, was aus einem **fehlenden Feld in einer alten Datei**
@@ -232,7 +233,7 @@ export function straightenForDatabase(stored: Db): StraightDb {
     const fromLegacy = legacyPrepaymentEntry(legacy)
     const schedule = fromLegacy ? [fromLegacy] : Array.isArray(t.prepayments) ? t.prepayments : []
     delete legacy.prepaymentMonthlyCents
-    // Die Personen-Staffel bekommt ihre eigene Regel, siehe schedule.ts: „es gilt der letzte"
+    // Die Personen-Staffel bekommt ihre eigene Regel, siehe ./schedule.ts: „es gilt der letzte"
     // würde hier Personentage verschieben, weil die erste Stufe ab Einzug gilt.
     const personHistory = straightenPersonHistory(
       Array.isArray(t.personHistory) ? t.personHistory : [],
