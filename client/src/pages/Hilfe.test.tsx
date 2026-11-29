@@ -342,6 +342,10 @@ test('der Begriff zeigt Punkte als Liste und die ausführliche Erklärung (`more
   const text = article.textContent ?? ''
   expect(text.indexOf(t.points[0] ?? '?')).toBeLessThan(text.indexOf(headings[0]?.heading ?? '?'))
   expect(text.indexOf(headings[headings.length - 1]?.text ?? '?')).toBeLessThan(text.indexOf(t.example))
+  // `exampleMore`: Fortsetzung des Beispiels direkt hinter dem Beispiel, im Kasten „Beispiel“
+  const box = within(article).getByRole('heading', { name: 'Beispiel' }).parentElement
+  const paragraphs = [...(box?.querySelectorAll('p') ?? [])].map((p) => p.textContent)
+  expect(paragraphs).toEqual([t.example, ...t.exampleMore])
 })
 
 test('der Begriff: Thema, Titel, Erklärung, Beispiel, „Brauche ich das?“, Rechtsgrundlage, „Kommt vor in“, verwandte Begriffe', async () => {

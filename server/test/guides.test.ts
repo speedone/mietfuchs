@@ -48,7 +48,7 @@ import { rentSenderWarning } from '../../shared/rentIncreaseLetter.ts'
 import { fingerprintOf, type BankEntry } from '../src/bank/statement.ts'
 import { planBankImport } from '../src/bank/importPlan.ts'
 import { SAME_PAYMENT_DAYS, suggest, type MatchContext } from '../src/bank/match.ts'
-import { exampled } from '../testing/glossaryText.ts'
+import { exampled, visible } from '../testing/glossaryText.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const ids = Object.keys(GUIDES) as GuideId[]
@@ -699,7 +699,7 @@ const checks: Record<GuideId, () => void | Promise<void>> = {
     inOrder(GUIDES.backup.example, [`${BACKUP_REMINDER_DAYS} Tage`, `${PRIOR_MAX_AGE_DAYS} Tage`, `${PRIOR_KEEP} jüngsten`, `${JOURNAL_KEEP_MONTHS} Monate`], 'backup')
     inOrder(exampled(GLOSSARY.backup), [`${BACKUP_REMINDER_DAYS} Tage`], 'backup (Lexikon)')
     // Was nicht im Backup steht, nennen Anleitung und Begriff gleich
-    for (const text of [GUIDES.backup.caveats.map((c) => c.text).join(' '), exampled(GLOSSARY.backup)]) {
+    for (const text of [GUIDES.backup.caveats.map((c) => c.text).join(' '), visible(GLOSSARY.backup)]) {
       for (const part of ['API-Schlüssel', 'Passwort der Anmeldung', 'Zertifikat', 'automatischen Sicherungen']) assert.ok(text.includes(part), `${part} fehlt`)
     }
   },

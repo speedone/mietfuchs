@@ -292,7 +292,7 @@
   margin: 0;
   box-sizing: border-box;
   max-width: calc(100vw - --spacing(4));
-  max-height: calc(100dvh - --spacing(4));
+  max-height: min(calc(100dvh - --spacing(4)), var(--pop-max, 100dvh));
   overflow: auto;
   padding: --spacing(3);
   background: var(--card);

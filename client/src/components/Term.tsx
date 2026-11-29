@@ -61,13 +61,13 @@ export default function Term({ id, children }: { id: TermId; children?: ReactNod
         children: (
           <>
             <strong id={titleId}>{term.title}</strong>
-            <span>{term.short}</span>
+            <div>{term.short}</div>
             {term.points && (
               <ul className="m-0 pl-5 flex flex-col gap-1">
                 {term.points.map((point) => <li key={point}>{point}</li>)}
               </ul>
             )}
-            <span><em>Beispiel:</em> {term.example}</span>
+            <div><em>Beispiel:</em> {term.example}</div>
             {help && (
               <a href={`#begriff-${id}`} onClick={(e) => { e.preventDefault(); pop.hide(); help(id) }}>
                 Mehr in „Hilfe & Begriffe“ →

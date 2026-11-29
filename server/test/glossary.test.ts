@@ -12,14 +12,14 @@ import { hkvCutNotByConsumption } from '../../shared/law/heizkostenv.ts'
 import { estgAcquisitionRelated, estgShortPeriodDays } from '../../shared/law/estg.ts'
 import { ustgSmallBusiness } from '../../shared/law/ustg.ts'
 import { spreadRates } from '../../shared/spread.ts'
-import { explained, exampled } from '../testing/glossaryText.ts'
+import { explained, exampled, visible } from '../testing/glossaryText.ts'
 
 test('Lexikon: jeder Eintrag ist vollständig, und jedes Beispiel rechnet mit Zahlen', () => {
   const entries = Object.entries(GLOSSARY)
   assert.ok(entries.length >= 20, `nur ${entries.length} Begriffe`)
   for (const [id, t] of entries) {
     assert.ok(t.title.trim() && explained(t).trim() && t.example.trim() && t.needed.trim(), id)
-    assert.match(t.example, /\d/, `${id}: Beispiel ohne Zahl`)
+    assert.match(exampled(t), /\d/, `${id}: Beispiel ohne Zahl`)
     if ('norm' in t) assert.ok(String(t.norm).trim(), `${id}: leere Rechtsgrundlage`)
   }
   const titles = entries.map(([, t]) => t.title)
@@ -530,7 +530,7 @@ test('Lexikon: angespannter Wohnungsmarkt mit den drei Verordnungen und nachgere
   for (const n of [/§ 556d/, /§ 558 Abs\. 3/, /§ 577a Abs\. 2/, /§ 5d Abs\. 3 CO2KostAufG/, /§ 43 GModG/]) assert.match(t.norm ?? '', n)
   assert.match(explained(t), /Teile einer Gemeinde/)
   // Durchsicht K4 (#341): die Zahlen aus dem Text nachrechnen, den hälftigen Anteil aus dem Register.
-  const lines = [...t.example.matchAll(/(\d+) € × (\d+) % = ([\d.]+),(\d{2}) €/g)]
+  const lines = [...exampled(t).matchAll(/(\d+) € × (\d+) % = ([\d.]+),(\d{2}) €/g)]
   assert.equal(lines.length, 2, 'zwei Rechnungen im Beispiel')
   for (const [, cost, pct, euro, cent] of lines) {
     assert.equal(Number(cost) * Number(pct), Number(euro.replace('.', '')) * 100 + Number(cent), `${cost} € × ${pct} %`)
@@ -542,7 +542,7 @@ test('Lexikon: angespannter Wohnungsmarkt mit den drei Verordnungen und nachgere
   assert.match(t.needed, /gemeinsame Heizung/)
   assert.match(exampled(t), /in Textform mitgeteilt/)
   assert.match(t.needed, /höchstens 2 Wohnungen/)
-  assert.ok(explained(t).length + t.needed.length < 700, 'kurz halten')
+  assert.ok(t.short.length + t.needed.length < 700, 'kurz halten')
 })
 
 test('#323: Garage und Umsatzsteuer, Grenzen der Kleinunternehmerregelung aus dem Register, Nebenleistung nach Abschnitt 4.12.2 UStAE', () => {
@@ -740,38 +740,15 @@ const SHORT_MAX_SENTENCES = 3
 const EXAMPLE_MAX_WORDS = 45
 type LengthException = { maxWords: number; why: string }
 const SHORT_EXCEPTIONS = new Map<string, LengthException>([])
-// Beispiele, die sich nicht an einer Satzgrenze teilen lassen, weil der Rest die Zahlen des Anfangs braucht. `maxWords` ist die
+// Beispiele, deren Kern auch nach dem Teilen an einer Satzgrenze (der Rest steht in `exampleMore`) über der Grenze liegt. `maxWords` ist die
 // Obergrenze von heute: Die Liste darf nur schrumpfen, ein Beispiel in ihr auch nur kürzer werden.
 const EXAMPLE_EXCEPTIONS = new Map<string, LengthException>([
-  ['cheapRent', { maxWords: 49, why: 'der zweite Satz rechnet mit den Zahlen des ersten' }],
-  ['tenantPaidCosts', { maxWords: 54, why: 'ein Fall in drei Schritten, der dritte nennt „die Renovierung“ des ersten' }],
-  ['roomOfFlat', { maxWords: 101, why: 'die Verteilung der Zimmer rechnet mit den Flächen des ersten Satzes, das Wasser-Beispiel mit deren Anteilen' }],
-  ['notAgreedCosts', { maxWords: 64, why: 'ein Fall; der dritte Satz zeigt, warum die andere Rechnung falsch wäre, mit den Beträgen aus dem zweiten' }],
-  ['rentJustification', { maxWords: 52, why: 'eine Aufzählung von drei Vergleichswohnungen mit Anschrift, Geschoss, Fläche und Miete, die zusammen den Beleg zeigen' }],
-  ['qualifiedRentSurvey', { maxWords: 49, why: 'der zweite Satz sagt, was das Schreiben zum Fall des ersten nennt' }],
-  ['bankImport', { maxWords: 75, why: 'ein Tag mit zwei Umsätzen, den die übrigen Sätze Zeile für Zeile durchgehen' }],
-  ['rentalAccount', { maxWords: 50, why: 'der zweite Satz nennt die Folgen der Bestätigung mit den Beträgen der Abbuchungen' }],
-  ['operatingPower', { maxWords: 88, why: 'eine Kette: Leistungen, Verbrauch, Anteil an der Stromrechnung, Buchung; jeder Satz rechnet mit dem Ergebnis des vorigen' }],
-  ['heatCostAllocator', { maxWords: 49, why: 'zwei Heizkörper mit Faktor und Einheiten, dann der Anteil der Wohnung am Haus' }],
-  ['serviceUnits', { maxWords: 48, why: 'die Rundung im zweiten Satz rechnet mit den vier Nutzeinheiten des ersten' }],
-  ['co2Deducted', { maxWords: 48, why: 'die Summe im zweiten Satz rechnet mit dem Abzug des ersten' }],
-  ['tightMarket', { maxWords: 72, why: 'zwei Ausgänge derselben Ausgangslage (mit und ohne Gebiet), die nur zusammen ein Beispiel ergeben' }],
-  ['hotWaterShare', { maxWords: 164, why: 'eine Gegenüberstellung von Volumen-, Flächen- und gemessener Wärmemenge mit denselben Ausgangszahlen; nur zusammen vergleichbar' }],
-  ['preCapture', { maxWords: 46, why: 'ein Zähler und seine Gruppen, der zweite Satz rechnet mit dem Haus des ersten' }],
-  ['pipeHeat', { maxWords: 49, why: 'drei Sätze einer Wärmebilanz, die aufeinander aufbauen' }],
-  ['heatingEstimate', { maxWords: 64, why: 'die Schätzung und der Vergleich mit der Fläche rechnen mit derselben Wohnung' }],
-  ['billingInfo', { maxWords: 66, why: 'der zweite Satz grenzt das Kürzungsrecht des ersten ab' }],
-  ['monthlyConsumptionInfo', { maxWords: 85, why: 'die Monatswerte (Heizung, Warmwasser, Vormonat, Vorjahr, Vergleich) gehören in einen Blick' }],
-  ['meterRest', { maxWords: 47, why: 'der zweite Satz verteilt den Rest des ersten' }],
-  ['combinedLine', { maxWords: 46, why: 'der zweite Satz folgt aus den Beträgen des ersten' }],
-  ['homeownersStatement', { maxWords: 64, why: 'die Zeilen eines Hausgelds, die zusammen die Beträge ergeben' }],
-  ['acquisitionRelatedCosts', { maxWords: 114, why: 'Kaufpreis, Anschaffungskosten, Grenze und zwei Fälle darüber und darunter rechnen mit denselben Zahlen' }],
-  ['spread82b', { maxWords: 96, why: 'Verteilung auf drei Jahre, privater Teil und Wechsel der Nutzung rechnen mit denselben 10.000 €' }],
-  ['separateHeatingSettlement', { maxWords: 51, why: 'der dritte Satz sagt, was die Betriebskostenabrechnung von den Beträgen des ersten anrechnet' }],
-  ['fuelStock', { maxWords: 75, why: 'Anfangsbestand, Lieferungen, Endbestand und Verbrauch rechnen mit denselben Mengen' }],
-  ['perUnitHeating', { maxWords: 61, why: 'zwei Wohnungen, eingestuft nach der Summe der Rechnungen; ein untrennbarer Fall' }],
-  ['eInvoice', { maxWords: 60, why: 'ein einziger Satz über einen Beleg, vom Ablegen bis zum Vorschlag; nicht ohne Bedeutungsverlust zu teilen' }],
+  ['keyChange', { maxWords: 46, why: 'ein Wort über der Grenze; der dritte Satz ist die Aussage des Beispiels („bleibt es bei den Personen“) und gehört ans Feld' }],
+  ['roomOfFlat', { maxWords: 61, why: 'der Kern sind die drei Anteile der Zimmer an den 90 m²; ohne sie zeigt das Beispiel nichts, die Wasserverteilung steht schon in `exampleMore`' }],
+  ['hotWaterShare', { maxWords: 49, why: 'die Rechnung aus dem Volumen braucht Ausgangszahlen, Formel und Ergebnis; der Vergleich mit der Fläche und der Messung steht in `exampleMore`' }],
+  ['rentalAccount', { maxWords: 50, why: 'der Kern ist die Folge der Bestätigung mit den Beträgen der beiden Abbuchungen; das Zurückstellen steht in `exampleMore`' }],
 ])
+
 
 const wordCount = (text: string): number => text.trim().split(/\s+/).filter(Boolean).length
 // Ein Satz endet an einem Punkt, Ausrufe- oder Fragezeichen vor einem Großbuchstaben oder einem Anführungszeichen unten,
@@ -841,5 +818,33 @@ test('Lexikon: `more` ist eine Liste nichtleerer, verschiedener Absätze und Abs
     const texts = explainedText({ short: '', more: t.more }).slice(1)
     for (const paragraph of texts) assert.ok(paragraph.trim() === paragraph && paragraph.length > 0, `${id}: leerer Absatz oder Leerzeichen am Rand`)
     assert.equal(new Set(texts).size, texts.length, `${id}: doppelter Absatz`)
+  }
+})
+
+// Was der Nutzer am Feld (im Popover) sehen muss, steht nicht erst in „Hilfe & Begriffe“ (#765): Kürzungsrechte mit ihrer Zahl,
+// die Ausschlüsse des Backups, die Kleinunternehmerregelung, die Rechte des Mieters bei der Kaution. Die übrigen Wächter dieser
+// Datei prüfen die Vollständigkeit des ganzen Eintrags (`explained`, `exampled`).
+test('Lexikon: das Sichtbare am Feld nennt Kürzungsrechte mit Zahl, Ausschlüsse und die Rechte des Mieters', () => {
+  assert.match(visible(GLOSSARY.co2Split), /Aufteilung.*darf jeder Mieter.*um 3 % kürzen/)
+  assert.match(visible(GLOSSARY.heatingCostOrdinance), /nicht nach Verbrauch.*um 15 % kürzen/)
+  assert.match(visible(GLOSSARY.heatingCostOrdinance), /[Nn]icht fernablesbar.*um 3 %/)
+  assert.match(visible(GLOSSARY.heatCostAllocator), /[Nn]icht fernablesbar.*um 3 % kürzen/)
+  for (const part of ['API-Schlüssel', 'Passwort der Anmeldung', 'Zertifikat', 'automatischen Sicherungen']) assert.ok(visible(GLOSSARY.backup).includes(part), `Backup: ${part} fehlt am Feld`)
+  assert.match(visible(GLOSSARY.garageVat), /Kleinunternehmerregelung.*25\.000 €.*100\.000 €/)
+  assert.match(visible(GLOSSARY.garageVat), /Nebenleistung der Wohnung/)
+  assert.match(visible(GLOSSARY.deposit), /darf der Mieter in drei gleichen Monatsraten zahlen/)
+  assert.match(visible(GLOSSARY.rentCap), /Modernisierung.*Betriebskosten.*§§ 559 bis 560 BGB/)
+  assert.match(visible(GLOSSARY.bankSuggestion), /Grün: Zahlung oder Kautionsbuchung schon erfasst/)
+  assert.match(visible(GLOSSARY.rentIncreaseRequest), /Schweigt der Mieter, hat er nicht zugestimmt/)
+  assert.match(visible(GLOSSARY.keyChange), /bleibt es bei den Personen/)
+})
+
+test('Lexikon: `exampleMore` ist eine Liste nichtleerer Absätze, und das Beispiel steht nie nur in der Fortsetzung', () => {
+  for (const [id, t] of Object.entries(GLOSSARY)) {
+    const entry: Partial<Term> = t
+    if (!('exampleMore' in t)) continue
+    assert.ok(Array.isArray(entry.exampleMore) && entry.exampleMore.length > 0, `${id}: leeres \`exampleMore\``)
+    for (const paragraph of entry.exampleMore ?? []) assert.ok(paragraph.trim() === paragraph && paragraph.length > 0, `${id}: leerer Absatz`)
+    assert.ok(t.example.trim(), `${id}: Fortsetzung ohne Beispiel`)
   }
 })

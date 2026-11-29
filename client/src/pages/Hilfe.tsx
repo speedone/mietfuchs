@@ -555,6 +555,7 @@ function TermDetail({ id, onTerm, onList, onOpenGuide }: { id: TermId; onTerm: (
         <section aria-labelledby={`begriff-${id}-beispiel`} className="bg-green-soft rounded-l px-4 py-3">
           <h3 id={`begriff-${id}-beispiel`} className="m-0 mb-1 text-xs font-bold uppercase tracking-wide text-green">Beispiel</h3>
           <p className="m-0">{t.example}</p>
+          {t.exampleMore?.map((paragraph) => <p key={paragraph} className="m-0 mt-2">{paragraph}</p>)}
         </section>
         <section aria-labelledby={`begriff-${id}-brauche`} className="bg-accent-soft rounded-l px-4 py-3">
           <h3 id={`begriff-${id}-brauche`} className="m-0 mb-1 text-xs font-bold uppercase tracking-wide text-accent-strong">Brauche ich das?</h3>

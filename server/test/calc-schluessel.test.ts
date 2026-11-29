@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { computeSettlement } from '../src/calc.ts'
 import { snapshotFor, snapshotOf, type SnapshotCostItem, type SnapshotSource } from '../src/snapshot.ts'
 import { GLOSSARY } from '../../shared/glossary.ts'
-import { explained, exampled } from '../testing/glossaryText.ts'
+import { explained, exampled, visible } from '../testing/glossaryText.ts'
 
 const item = (over: Partial<SnapshotCostItem> & Pick<SnapshotCostItem, 'id' | 'period' | 'key'>): SnapshotCostItem => ({
   category: 'Müllabfuhr', description: `Müllabfuhr ${startYearOf(over.period)}`, amountCents: 60000, ...over,
@@ -152,7 +152,7 @@ test('Durchsicht (Recht): bei Heizung und Warmwasser gilt § 6 Abs. 4 Heizkosten
 
 test('Durchsicht (Recht): das Lexikon sagt „bleibt es bei den Personen“ und nennt den Rückfall nach Abs. 3', () => {
   const t = GLOSSARY.keyChange
-  assert.match(exampled(t), /bleibt es bei den Personen/)
+  assert.match(visible(t), /bleibt es bei den Personen/)
   assert.doesNotMatch(exampled(t), /für dieses Jahr/)
   assert.match(t.needed, /billigem Ermessen/)
   assert.match(t.needed, /HeizkostenV/)

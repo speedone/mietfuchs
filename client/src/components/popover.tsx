@@ -71,12 +71,24 @@ export function usePopover({ beforeOpen, onOpen }: { beforeOpen?: () => void; on
     const pop = popRef.current
     if (!trigger || !pop) return
     if (typeof window.matchMedia === 'function' && window.matchMedia(SHEET_QUERY).matches) return
+    // Erst ohne Begrenzung messen, dann den Platz unter oder über dem Auslöser wählen: Passt es in keinen, bekommt es die
+    // Höhe der größeren Seite und rollt in sich, statt unten aus dem Fenster zu laufen (#765).
+    pop.style.removeProperty('--pop-max')
     const t = trigger.getBoundingClientRect()
     const w = pop.offsetWidth
     const h = pop.offsetHeight
     const left = Math.max(EDGE, Math.min(t.left, window.innerWidth - w - EDGE))
     const below = t.bottom + GAP
-    const top = below + h > window.innerHeight - EDGE && t.top - GAP - h >= EDGE ? t.top - GAP - h : below
+    const spaceBelow = window.innerHeight - EDGE - below
+    const spaceAbove = t.top - GAP - EDGE
+    let top = below
+    if (h > spaceBelow) {
+      if (h <= spaceAbove) top = t.top - GAP - h
+      else if (spaceAbove > spaceBelow) {
+        top = EDGE
+        pop.style.setProperty('--pop-max', `${spaceAbove}px`)
+      } else pop.style.setProperty('--pop-max', `${spaceBelow}px`)
+    }
     pop.style.setProperty('--pop-left', `${left}px`)
     pop.style.setProperty('--pop-top', `${Math.max(EDGE, top)}px`)
   }, [])

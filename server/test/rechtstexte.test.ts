@@ -9,7 +9,7 @@ import { computeSettlement } from '../src/calc.ts'
 import { RULES } from '../../shared/law/rules.ts'
 import { snapshotOf, type SnapshotSource } from '../src/snapshot.ts'
 import { GLOSSARY } from '../../shared/glossary.ts'
-import { explained, exampled } from '../testing/glossaryText.ts'
+import { explained, exampled, visible } from '../testing/glossaryText.ts'
 
 const rule = (code: string) => RULES.find((r) => r.code === code)
 
@@ -74,5 +74,6 @@ test('Durchsicht: die 15 % gelten, wenn nicht nach Verbrauch abgerechnet wird, n
   assert.doesNotMatch(w, /bis dahin/)
   assert.match(w, /nicht nach Verbrauch ab, darf der Mieter seinen Anteil um 15 % kürzen/)
   assert.match(exampled(GLOSSARY.heatingCostOrdinance), /Unabhängig davon darf er um 3 % kürzen/)
+  assert.match(visible(GLOSSARY.heatingCostOrdinance), /nicht nach Verbrauch abgerechnet, darf der Mieter seinen Anteil um 15 % kürzen/)
   assert.match(explained(GLOSSARY.mainMeter), /sofern der Hauptzähler das ganze Jahr abgelesen ist/)
 })

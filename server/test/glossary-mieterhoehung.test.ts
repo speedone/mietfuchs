@@ -6,7 +6,7 @@ import { GLOSSARY } from '../../shared/glossary.ts'
 import { LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
 import { bgbIndexRent, bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbStaggeredRent } from '../../shared/law/bgb-betrkv.ts'
 import { practiceVpiSeries } from '../../shared/law/practice.ts'
-import { explained, exampled } from '../testing/glossaryText.ts'
+import { explained, exampled, visible } from '../testing/glossaryText.ts'
 
 const euro = (text: string): number => Math.round(Number(text.replace(/\./g, '').replace(',', '.')) * 100)
 const floorCents = (exact: number): number => Math.floor(exact * 100 + 1e-9)
@@ -94,7 +94,7 @@ test('Lexikon Mieterhöhungsverlangen und Zustimmungsfrist: Fristbeispiel 20.11.
   const r = GLOSSARY.rentIncreaseRequest
   assert.match(explained(r), /Textform/)
   assert.match(explained(r), /alle Mieter/)
-  assert.match(explained(r), /Schweigt der Mieter, hat er nicht zugestimmt/)
+  assert.match(visible(r), /Schweigt der Mieter, hat er nicht zugestimmt/)
   assert.match(exampled(r), /spätestens seit 01\.11\.2025/)
   assert.match(exampled(r), new RegExp(`seit ${valueAt(bgbRentIncreaseWaitMonths, LAW_AS_OF)} Monaten`))
 })
@@ -114,6 +114,6 @@ test('Lexikon Mieterhöhung, Schreiben (PR 3): Begründungsmittel und qualifizie
   assert.match(explained(GLOSSARY.qualifiedRentSurvey), /im Abstand von zwei Jahren/)
   assert.match(explained(GLOSSARY.qualifiedRentSurvey), /auch wenn Sie es mit Vergleichswohnungen oder einem Gutachten begründen/)
   // Das Beispiel der Vergleichswohnungen: verlangt wird höchstens die niedrigste Miete je m².
-  const rates = [...GLOSSARY.rentJustification.example.matchAll(/(\d+,\d{2}) € je m²/g)].map((m) => euro(m[1] ?? ''))
+  const rates = [...exampled(GLOSSARY.rentJustification).matchAll(/(\d+,\d{2}) € je m²/g)].map((m) => euro(m[1] ?? ''))
   assert.equal(rates.at(-1), Math.min(...rates.slice(0, 3)))
 })
