@@ -421,6 +421,8 @@ Neben dem Bestand steht, was jede schreibende Anfrage geändert hat: `change_gro
 Route, Zahl der Migrationsschritte) und `change_log` (je Zeile Tabelle, Schlüssel, Art, `before`/`after` als JSON über
 **alle** Spalten, ein BLOB als `{"$blob": hex}`). Keine Berechnung liest es.
 
+- **Titel nennen den Gegenstand** (#764, `TITLE_LABEL` in db/journal.ts, nur für Titel, die Verweise der Einzelheiten bleiben bei `LABEL`): Zahlung und Kautionsbuchung mit Mieter, Betrag und Datum, Ablesung mit dem Zähler, Mieterhöhung mit Mieter und Monat, abgeschlossene Abrechnung mit dem Zeitraum in Worten (`periodLabel` nach dem Rhythmus des Objekts, nie der Schlüssel). Nur aus dem Bild der Zeile und den Zeilen, auf die sie verweist, auch gelöschten (der Verlauf zeigt gelöschte Namen ohnehin, siehe Hinweis der Seite); was fehlt, fehlt im Titel.
+
 - **Die Trigger stehen nicht in der Datei**: `ensureJournal` legt sie bei jedem Öffnen nach `applyMigrations` als
   TEMP TRIGGER an (je Tabelle AFTER INSERT/UPDATE/DELETE, Spalten aus `PRAGMA table_info`). Für eine neue Tabelle und
   für einen Schritt, der eine Tabelle neu baut (CREATE `__new_x`, DROP, RENAME, wobei Trigger wegfallen), brauchst du

@@ -163,3 +163,16 @@ test('#712: der Verlauf zeigt die Angabe zur zweiten Vorauszahlung als ja oder n
   expect(formatValue('second_prepayment_covers_water', 1, 'heating_plants')).toBe('ja')
   expect(formatValue('second_prepayment_covers_water', 0, 'heating_plants')).toBe('nein')
 })
+
+describe('Monate und Zeiträume in den Einzelheiten (#764)', () => {
+  test('ein Monat steht mit Namen, nie als Schlüssel', () => {
+    expect(formatValue('from', '2026-09', 'base_rents')).toBe('September 2026')
+    expect(formatValue('effective_from', '2027-02', 'rent_increases')).toBe('Februar 2027')
+    expect(formatValue('index_month', '2026-10', 'base_rents')).toBe('Oktober 2026')
+    expect(formatValue('designated_month', '2025-03', 'payments')).toBe('März 2025')
+  })
+  test('ein Tag bleibt ein Tag, ein Abrechnungszeitraum nennt seinen Beginn', () => {
+    expect(formatValue('from', '2026-09-01', 'base_rents')).toBe('01.09.2026')
+    expect(formatValue('period', '2025-01', 'closed_settlements')).toBe('ab Januar 2025')
+  })
+})

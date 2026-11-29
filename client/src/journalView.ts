@@ -6,6 +6,7 @@ import { fmtDate, fmtEuro } from './api'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, KEY_LABELS, METER_TYPE_LABELS, PROPERTY_KIND_LABELS } from './types'
 import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, RENT_DUE_LABELS } from './tenancyModel'
 import { PAYMENT_KIND_LABELS } from './paymentForm'
+import { monthLabel } from './monthText'
 import { DEPOSIT_KIND_LABELS, DEPOSIT_PURPOSE_LABELS } from './depositForm'
 import { indexValueText, RENT_KIND_LABELS, RENT_REASON_LABELS } from './rentKindForm'
 import { STATES } from '../../shared/states.ts'
@@ -352,6 +353,9 @@ export const opLabel = (op: JournalChange['op']): string => OP_LABELS[op]
 const HIDDEN = new Set(['id', 'property_id'])
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+// Spalten mit einem Monat als 'JJJJ-MM' (#764); `period` ist der Beginn eines Abrechnungszeitraums.
+const ISO_MONTH = /^\d{4}-\d{2}$/
+const MONTH_COLUMNS = new Set(['from', 'effective_from', 'index_month', 'designated_month', 'from_month', 'period'])
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
 const isOmitted = (value: unknown): boolean => value !== null && typeof value === 'object' && '$omitted' in value
 const isBlob = (value: unknown): boolean => value !== null && typeof value === 'object' && '$blob' in value
@@ -379,6 +383,7 @@ export function formatValue(column: string, value: unknown, table?: string, refs
   // Der Indexwert einer Stufe (#191) steht in Zehnteln.
   if (typeof value === 'number' && column === 'index_tenths') return indexValueText(value / 10)
   if (column === 'e_invoice_notes' && typeof value === 'string') return notesText(value)
+  if (typeof value === 'string' && ISO_MONTH.test(value) && MONTH_COLUMNS.has(column)) return column === 'period' ? `ab ${monthLabel(value)}` : monthLabel(value)
   if (typeof value === 'string') {
     const labels = (table ? TABLE_ENUM_LABELS[table]?.[column] : undefined) ?? ENUM_LABELS[column]
     const label = labels?.[value]

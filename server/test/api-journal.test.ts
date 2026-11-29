@@ -55,7 +55,7 @@ test('Verlauf: Jede schreibende Anfrage ist eine Gruppe mit ihrem Satz, Lesen un
     await fetch(`${s.base}/api/settlement/2024`)
     const groups = await journal(s, '?property=objekt-1')
     assert.deepEqual(groups.map((g) => g.title), [
-      'Zahlung angelegt', 'Ablesung angelegt', 'Zähler angelegt: Wasser EG', 'Mietverhältnis angelegt: Müller', 'Wohnung angelegt: EG links',
+      'Zahlung angelegt: Müller, 500,00 €, 01.02.2024', 'Ablesung angelegt: Wasser EG', 'Zähler angelegt: Wasser EG', 'Mietverhältnis angelegt: Müller', 'Wohnung angelegt: EG links',
     ])
     assert.ok(groups.every((g) => g.propertyIds.join() === 'objekt-1' && !g.installationWide))
     assert.equal(groups[4].route, '/api/units')

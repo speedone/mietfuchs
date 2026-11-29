@@ -267,7 +267,7 @@ test('Rücksprung: Über einen Abschluss und ein Wiederöffnen hinweg wird abgel
     const frozen = await dumpStock(s.dataDir)
 
     const refused = await previewOf(s, beforeClose.id)
-    assert.match(refused.refusals.join(' '), /„Abrechnung abgeschlossen: 2024-01“ vom .* schließt eine Abrechnung ab\./)
+    assert.match(refused.refusals.join(' '), /„Abrechnung abgeschlossen: 2024“ vom .* schließt eine Abrechnung ab\./)
     assert.match(refused.refusals.join(' '), /Wieder öffnen/)
     assert.equal((await revertRaw(s, beforeClose.id, 'including', refused.token)).status, 409)
     assert.deepEqual(await dumpStock(s.dataDir), frozen)
