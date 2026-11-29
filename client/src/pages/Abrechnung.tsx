@@ -55,7 +55,7 @@ import { showsStock, stockBlock } from '../stockView'
 import FuelBlock from '../components/FuelBlock'
 import { fuelBlock } from '../fuelView'
 import { closeWithQuestions } from '../fuelClose'
-import { closeErrorsQuestion, closeMessage, completenessQuestion, DRAFT_MARK, exportQuestion, printQuestion, sameErrors, showsDraftMark, type ErrorsQuestion } from '../despiteErrors'
+import { closeErrorsQuestion, closeMessage, creditArrearsQuestion, completenessQuestion, DRAFT_MARK, exportQuestion, printQuestion, sameErrors, showsDraftMark, type ErrorsQuestion } from '../despiteErrors'
 import { co2Block } from '../co2View'
 import { categoryLabelOf } from '../../../shared/includesWater.ts'
 import { calendarPeriod } from '../../../shared/period.ts'
@@ -389,9 +389,12 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     return ok
   }
   // Vor dem Drucken einer offenen Abrechnung mit Fehlern; eine abgeschlossene fragt nicht (Durchsicht S6).
-  async function goOnPrinting(): Promise<boolean> {
+  async function goOnPrinting(scope: PrintScope): Promise<boolean> {
     const q = data ? printQuestion(noticesOf(data), !!data.closed, undistributedOf(data)) : null
     if (q && !(await askDespiteErrors(q))) return false
+    // #763: Guthaben im Brief trotz offener Vorauszahlungen der gewählten Mieter
+    const credit = data ? creditArrearsQuestion(noticesOf(data), data.statements, !!data.closed, scope) : null
+    if (credit && !(await askDespiteErrors(credit))) return false
     // #317, Durchsicht S1: Der Monat der Anpassung im eingefrorenen Anschreiben gegen den Tag des Versands.
     return data?.closed && data.letters ? askSentMonth(data.closed.sentAt ?? localToday(), 'Trotzdem drucken') : true
   }
@@ -639,7 +642,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     const scope = printDrawer?.scope
     if (!scope) return
     void runPrint(async () => {
-      if (!(await goOnPrinting())) return
+      if (!(await goOnPrinting(scope))) return
       printBefore.current = null
       setPrintDrawer(null)
       if (scope === 'all') setPrintingAll(true)

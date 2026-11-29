@@ -101,3 +101,33 @@ export function sameErrors(confirmed: readonly Notice[], asked: readonly Notice[
   const known = new Set(confirmed.map(keyOf))
   return asked.every((n) => known.has(keyOf(n)))
 }
+
+// #763: Ein Guthaben im Brief, obwohl Vorauszahlungen des Zeitraums laut Mietkonto nicht gezahlt sind. Die Abrechnung
+// rechnet dann die Vorauszahlung laut Vertrag an (Hinweis `prepayment.arrears` der Berechnung), und der Satz im
+// Anschreiben sagt, das Guthaben werde erstattet oder mit der nächsten Mietzahlung verrechnet. Vor dem Druck einer
+// offenen Abrechnung fragt die Seite deshalb je gewähltem Mieter mit Guthaben und diesem Hinweis nach; die Rückfrage
+// nennt nur, was in Mietfuchs steht, und führt zum Hinweis bzw. ins Mietkonto. Was der Brief in dieser Lage rechtlich
+// sagen soll (Aufrechnung, Abrechnung nach Soll), entscheidet Mietfuchs nicht (offen, Entwurf in
+// docs/superpowers/specs/2026-10-30-mietkonto-uebertrag-design.md, Abschnitt „Offene Posten aus der Abrechnung“).
+export function creditArrearsQuestion(
+  notices: readonly Notice[],
+  statements: readonly { tenancyId: string; tenantName: string; balanceCents: number }[],
+  closed: boolean,
+  scope: 'all' | string,
+): ErrorsQuestion | null {
+  if (closed) return null
+  const chosen = statements.filter((st) => (scope === 'all' || st.tenancyId === scope) && st.balanceCents > 0)
+  const hits = notices.filter((n) => n.code === 'prepayment.arrears' && n.subject?.kind === 'rentLedger' && chosen.some((st) => st.tenancyId === n.subject?.id))
+  if (hits.length === 0) return null
+  const names = chosen.filter((st) => hits.some((n) => n.subject?.id === st.tenancyId)).map((st) => st.tenantName)
+  const who = names.length === 1 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} und ${names.at(-1) ?? ''}`
+  return {
+    title: names.length === 1 ? 'Guthaben trotz offener Vorauszahlungen' : `${names.length} Guthaben trotz offener Vorauszahlungen`,
+    message: `Bei ${who} ergibt die Abrechnung ein Guthaben, obwohl Vorauszahlungen dieses Zeitraums laut Mietkonto nicht gezahlt sind (siehe unten). ` +
+      'Das Anschreiben sagt dann, das Guthaben werde erstattet oder mit der nächsten Mietzahlung verrechnet. ' +
+      'Prüfen Sie vor dem Versand die angerechneten Vorauszahlungen und den Satz zum Guthaben im Anschreiben dieses Mieters.',
+    cancelLabel: 'Nicht drucken',
+    confirmLabel: 'Trotzdem drucken',
+    errors: hits,
+  }
+}
