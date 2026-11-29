@@ -238,9 +238,11 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Hinweise derselben Gestalt, `pageChecks`. **Seit #765 stehen in „Zu prüfen“ nur Fehler, Warnungen und die Abweichung**;
   die Hinweise (Stufe Hinweis und Auskunft, auch die stillen in ihrer Sammelzeile) stehen nach Kennzahlen, Tabelle je
   Mieter und der Karte zu § 560 in der Karte „Hinweise“ (`checkZones` in settlementOverview.ts), **zugeklappt**:
-  `CalcNotice`/`CalcNoticeGroup` mit `compact` zeigen Titel, nur die Sätze mit Betrag, Prozent, Datum, Kürzung oder
-  Aufforderung (`splitHintText` in noticeText.ts, mit dem Satz davor, auf den sie verweisen) und „Hier beheben →“;
-  Erklärung, Fundstellen und Begriffe stehen hinter „Mehr dazu“ (im Druck offen). Gibt es oben nichts, trägt „Hinweise“
+  `CalcNotice`/`CalcNoticeGroup` mit `compact` zeigen Titel, „Hier beheben →“ und nach `hintSentences` (noticeText.ts):
+  den ersten Satz, jeden Satz mit Aufforderung an beliebiger Stelle (`asksSomething`), jeden mit Betrag, Prozent, Datum
+  einer Frist, Kürzung oder Folge für die Verteilung (`carriesMoney`, Daten der Fundstellen zählen nicht), und ein
+  Rückverweis bleibt bei seinem Bezugssatz (`refersBack`). Hinter „Mehr dazu“ (im Druck offen) bleiben Begründung,
+  Fundstellen und Begriffe; Verständlichkeit geht vor Kürze. Wächter über alle Beispielhinweise in noticeText.test.ts. Gibt es oben nichts, trägt „Hinweise“
   das Sprungziel `checks`. **Gleiche Hinweise mehrerer Mieter stehen
   in einem Kasten** (`groupNotices` in [noticeGroups.ts](src/noticeGroups.ts), `CalcNoticeGroup`): nur bei gleichem
   Code, Stufe, Titel und Bezug auf ein Mietverhältnis der Abrechnung, wenn der Text nach Abzug von Name, Wohnung und

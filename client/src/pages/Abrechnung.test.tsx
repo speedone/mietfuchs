@@ -1230,9 +1230,11 @@ test('#765: Fehler und Warnungen oben, die Hinweise zugeklappt unter „Abrechnu
   expect(shown(within(hints).getByText('Brennstoff unbekannt'))).toBe(true)
   expect(shown(within(hints).getByText(/Zora \(Wohnung B\) 15,00 €/))).toBe(true)
   expect(shown(within(hints).getByRole('button', { name: 'Heizung einrichten →' }))).toBe(true)
-  const why = within(hints).getByText(/Mietfuchs weiß nicht, womit das Haus geheizt wird/)
+  // Nacharbeit A2: Der erste Satz steht offen da; dahinter nur noch die Begriffe, denn jeder Satz trägt Geld oder eine
+  // Aufforderung.
+  expect(shown(within(hints).getByText(/Mietfuchs weiß nicht, womit das Haus geheizt wird/))).toBe(true)
+  const why = within(hints).getByText(/Begriffe:/)
   expect(shown(why)).toBe(false)
-  expect(shown(within(hints).getByText(/Begriffe:/))).toBe(false)
   const box = within(hints).getByText('Brennstoff unbekannt').closest('.notice-item') as HTMLElement
   const more = within(box).getByRole('button', { name: /^Mehr dazu/ })
   expect(more.getAttribute('aria-expanded')).toBe('false')

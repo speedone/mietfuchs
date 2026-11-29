@@ -131,21 +131,67 @@ function withoutCitations(sentence: string): string {
   return [COURT, DECISION_DATE, DOCKET, PRINTED, NORM].reduce((rest, re) => rest.replace(re, ' '), sentence)
 }
 
-// Ein Hinweis der Stufe Hinweis unter der Übersicht der Seite Abrechnung (#765): zugeklappt. Sichtbar bleibt nur, was
-// nach der Regel oben nie eingeklappt wird, also ein Satz mit Prozent, Betrag, Datum oder Kürzung (`PROTECTED`) oder
-// einer Aufforderung (`isAction`), dazu der Satz davor, wenn er auf ihn verweist. Alles andere, Erklärung wie Fundstelle,
-// kommt hinter „Mehr dazu“; ohne solchen Satz zeigt der Hinweis zugeklappt nur Titel und Knopf. Verlustfrei wie
-// `splitNoticeText`, die Reihenfolge des Texts bleibt in beiden Teilen.
-export function splitHintText(text: string): { visible: string, more: string } {
-  const all = sentences(text).filter((s) => s.trim() !== '')
-  // Ein Datum, das nur zu einer Fundstelle gehört („Urteil vom 31.05.2006, VIII ZR 159/05“), zählt nicht.
-  const shown = all.map((s) => PROTECTED.test(withoutCitations(s)) || isAction(s))
-  for (let i = all.length - 1; i > 0; i--) {
-    const s = (all[i] ?? '').trim()
-    if (shown[i] && !shown[i - 1] && (REFERS_BACK.test(s) || REFERS_BACK_INSIDE.test(s))) shown[i - 1] = true
+// Eine Aufforderung an beliebiger Stelle des Satzes (#765, Nacharbeit A2): ein Imperativ mit „Sie“ am Anfang, nach
+// Komma, Semikolon oder Doppelpunkt („Gehört die Position dazu, erfassen Sie sie …“, „…; prüfen Sie …“) oder nach
+// „dann“, dazu jedes „bitte“. Modalverben und „haben/sind/werden Sie“ sind keine Aufforderung („Darauf können Sie …“).
+const NOT_IMPERATIVE = /^(?:können|müssen|dürfen|sollen|wollen|möchten|haben|werden|sind|wären|hätten|bekommen|tragen|zahlen)$/
+const IMPERATIVE_ANYWHERE = /(?:^|[,;:]\s+|\b(?:[Dd]ann|[Ss]o|[Ss]onst)\s+)([a-zäöüA-ZÄÖÜ][a-zäöüß]+(?:en|ern|eln)) Sie\b/g
+export function asksSomething(sentence: string): boolean {
+  const s = sentence.trim()
+  if (/\b[Bb]itte\b/.test(s)) return true
+  for (const m of s.matchAll(IMPERATIVE_ANYWHERE)) {
+    // Am Satzanfang entscheidet `isAction` („Tragen Sie … ein“ ja, „Haben Sie …, ist …“ nein).
+    if (m.index === 0 && m[0].startsWith(m[1] ?? '')) {
+      if (isAction(s)) return true
+      continue
+    }
+    if (NOT_IMPERATIVE.test((m[1] ?? '').toLowerCase())) continue
+    return true
   }
+  return false
+}
+
+// Eine Folge für Geld oder Verteilung: wer trägt, umlagefähig, verteilt (nicht, zweimal), zu niedrig oder zu hoch,
+// Kürzung, Nachforderung, Erstattung, unwirksam. Mit einem Betrag, Prozent oder Datum (`PROTECTED`, ohne die Daten der
+// Fundstellen) zusammen das, was nie hinter „Mehr dazu“ verschwinden darf.
+const MONEY_FOLLOW = /\b(?:trägt|tragen|getragen|umlagefähig\w*|umleg\w*|umgelegt|umzulegen|verteil\w*|aufgeteilt|aufzuteilen|aufteil\w*|zweimal|doppelt|zu niedrig|zu hoch|zu wenig|zu viel|nachford\w*|erstatt\w*|unwirksam|entfällt|entfallen)\b|[Kk]ürz/
+export function carriesMoney(sentence: string): boolean {
+  const rest = withoutCitations(sentence)
+  return PROTECTED.test(rest) || MONEY_FOLLOW.test(rest)
+}
+
+// Rückverweis am Satzanfang oder mitten im Satz; dazu „Darin“, „Dann“ und kleingeschriebenes „sie“/„er“/„das“ am Anfang.
+const REFERS_BACK_START = /^(?:Darin|Dann|Damit|Dabei|Danach|Davon|Dafür|Dazu|Deshalb|Daher|Sie|sie|Er|er|Es|Das|das|Dies\w*|Diese\w*)\b/
+export const refersBack = (sentence: string): boolean => {
+  const s = sentence.trim()
+  return REFERS_BACK.test(s) || REFERS_BACK_START.test(s) || REFERS_BACK_INSIDE.test(s)
+}
+
+// Ein Hinweis der Stufe Hinweis unter der Übersicht der Seite Abrechnung (#765), zugeklappt. Verständlichkeit geht vor
+// Kürze (Nacharbeit A2): sichtbar sind immer der erste Satz, jeder Satz mit Aufforderung (`asksSomething`), jeder mit
+// Betrag, Prozent, Datum, Kürzung oder einer Folge für die Verteilung (`carriesMoney`), und ein Rückverweis bleibt bei
+// seinem Bezugssatz: Verweist ein Satz auf einen sichtbaren, ist er sichtbar; verweist ein sichtbarer auf einen
+// weggeklappten, holt er ihn mit. Hinter „Mehr dazu“ bleiben Begründung und Fundstellen. Verlustfrei, in der Reihenfolge
+// des Texts; ist nichts einzuklappen, ist `more` leer.
+export function hintSentences(text: string): { text: string, shown: boolean }[] {
+  const all = sentences(text).filter((s) => s.trim() !== '')
+  const shown = all.map((s, i) => i === 0 || asksSomething(s) || carriesMoney(s))
+  for (let changed = true; changed;) {
+    changed = false
+    for (let i = 1; i < all.length; i++) {
+      if (!refersBack(all[i] ?? '') || shown[i] === shown[i - 1]) continue
+      shown[i] = true
+      shown[i - 1] = true
+      changed = true
+    }
+  }
+  return all.map((t, i) => ({ text: t, shown: shown[i] === true }))
+}
+
+export function splitHintText(text: string): { visible: string, more: string } {
+  const parts = hintSentences(text)
   return {
-    visible: all.filter((_, k) => shown[k]).join('').trim(),
-    more: all.filter((_, k) => !shown[k]).join('').trim(),
+    visible: parts.filter((p) => p.shown).map((p) => p.text).join('').trim(),
+    more: parts.filter((p) => !p.shown).map((p) => p.text).join('').trim(),
   }
 }
