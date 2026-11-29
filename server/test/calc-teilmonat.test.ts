@@ -19,6 +19,7 @@ import { CALENDAR_RULES, calendarPeriod, calendarYearPeriod, periodKey, periodOf
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { GLOSSARY } from '../../shared/glossary.ts'
 import type { BillingPeriod, PeriodRules, SeparateSpan } from '../../shared/types.ts'
+import { explained } from '../testing/glossaryText.ts'
 
 // Kennungen der Zahlungen (#281: Die Tilgung braucht sie als Nachrang beim Sortieren).
 let paymentSeq = 0
@@ -300,6 +301,6 @@ test('Lexikon „Angebrochener Monat“: Beispiele nachgerechnet, Auslegung und 
   assert.match(t.norm, /1\/30.*§ 191 BGB/s)
   assert.match(t.norm, /85,00 € statt 82,26 €.*70,00 € statt 75,00 €/s)
   assert.doesNotMatch(t.norm, /§ 556b/, '§ 556b regelt nur die Fälligkeit (R-3)')
-  assert.match(GLOSSARY.prepayment.short, /tatsächlich geleistet/)
+  assert.match(explained(GLOSSARY.prepayment), /tatsächlich geleistet/)
   assert.match(GLOSSARY.prepayment.norm, /VIII ZR 240\/10/)
 })

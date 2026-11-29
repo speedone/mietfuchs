@@ -7,6 +7,7 @@ import { LAW_PARAMS } from '../../shared/law/params.ts'
 import { createLawLog, law, onlyVersion } from '../../shared/law/register.ts'
 import { RULES, ruleCoverage } from '../../shared/law/rules.ts'
 import { INFO_CONTACTS, INFO_CONTACTS_CHECKED } from '../../shared/heatingInfo.ts'
+import { explained } from '../testing/glossaryText.ts'
 
 const year = (from: string, to: string) => ({ period: { from, to } })
 
@@ -85,7 +86,7 @@ test('Durchsicht von #243: Regeln und Lexikon zu Ablesung, Kürzungsrecht, CO₂
   assert.match(ex.summary, /Solaranlagen versorgt werden; für Räume in Gebäuden, die überwiegend mit Wärme aus Kraft-Wärme-Kopplung oder Abwärme versorgt werden, sofern/)
   assert.match(ex.summary, /das Anbringen der Ausstattung zur Verbrauchserfassung.*nicht oder nur mit unverhältnismäßig hohen Kosten/s)
   const { GLOSSARY } = await import('../../shared/glossary.ts')
-  assert.doesNotMatch(`${GLOSSARY.billingInfo.short} ${GLOSSARY.climateFactor.needed}`, /Vorjahr/)
+  assert.doesNotMatch(`${explained(GLOSSARY.billingInfo)} ${GLOSSARY.climateFactor.needed}`, /Vorjahr/)
   assert.match(GLOSSARY.billingInfo.example, /BR-Drs\. 643\/21, S\. 24 f\./)
 })
 

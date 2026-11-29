@@ -6,6 +6,7 @@ import { GLOSSARY } from '../../shared/glossary.ts'
 import { LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
 import { bgbIndexRent, bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbStaggeredRent } from '../../shared/law/bgb-betrkv.ts'
 import { practiceVpiSeries } from '../../shared/law/practice.ts'
+import { explained, exampled } from '../testing/glossaryText.ts'
 
 const euro = (text: string): number => Math.round(Number(text.replace(/\./g, '').replace(',', '.')) * 100)
 const floorCents = (exact: number): number => Math.floor(exact * 100 + 1e-9)
@@ -16,7 +17,7 @@ test('Lexikon Mieterhöhung: sechs Begriffe, je mit Norm, gesiezt', () => {
     assert.ok(t, id)
     assert.equal(t.topic, 'tenants', id)
     assert.ok('norm' in t && String(t.norm).trim(), `${id}: Norm fehlt`)
-    for (const text of [t.short, t.example, t.needed]) {
+    for (const text of [explained(t), exampled(t), t.needed]) {
       assert.doesNotMatch(text, /\b(du|dein|deine|dir|dich)\b/i, `${id}: geduzt`)
       assert.doesNotMatch(text, /\u2014/, `${id}: Geviertstrich`)
     }
@@ -27,11 +28,11 @@ test('Lexikon Vergleichsmiete: Beispiel nachgerechnet, Wartefrist und Sperrfrist
   const t = GLOSSARY.comparisonRent
   assert.match(t.norm, /§ 558 Abs\. 1, 2/)
   assert.match(t.norm, /VIII ZR 266\/14/)
-  assert.match(t.short, new RegExp(`seit ${valueAt(bgbRentIncreaseWaitMonths, LAW_AS_OF)} Monaten unverändert`))
-  assert.match(t.short, new RegExp(`frühestens ${valueAt(bgbRentIncreaseLockMonths, LAW_AS_OF)} Monate nach`))
-  const m = /(\d+) m², Mietspiegel ([\d,]+) € je m²: Vergleichsmiete \1 × \2 € = ([\d.,]+) €/.exec(t.example) ?? assert.fail(t.example)
+  assert.match(explained(t), new RegExp(`seit ${valueAt(bgbRentIncreaseWaitMonths, LAW_AS_OF)} Monaten unverändert`))
+  assert.match(explained(t), new RegExp(`frühestens ${valueAt(bgbRentIncreaseLockMonths, LAW_AS_OF)} Monate nach`))
+  const m = /(\d+) m², Mietspiegel ([\d,]+) € je m²: Vergleichsmiete \1 × \2 € = ([\d.,]+) €/.exec(exampled(t)) ?? assert.fail(exampled(t))
   assert.equal(Number(m[1]) * euro(m[2] ?? ''), euro(m[3] ?? ''))
-  const cap = /(\d+) € × ([\d,]+) = ([\d.,]+) €/.exec(t.example) ?? assert.fail(t.example)
+  const cap = /(\d+) € × ([\d,]+) = ([\d.,]+) €/.exec(exampled(t)) ?? assert.fail(exampled(t))
   assert.equal(Number(cap[2]?.replace(',', '.')), 1 + valueAt(bgbRentCap, LAW_AS_OF).percent / 100)
   assert.equal(floorCents(Number(cap[1]) * Number(cap[2]?.replace(',', '.'))), euro(cap[3] ?? ''))
 })
@@ -39,8 +40,8 @@ test('Lexikon Vergleichsmiete: Beispiel nachgerechnet, Wartefrist und Sperrfrist
 test('Lexikon Kappungsgrenze: Prozente und Jahre aus dem Register, BGH-Beispiel nachgerechnet, Verordnungen der Länder ohne Gemeindeliste', () => {
   const t = GLOSSARY.rentCap
   const cap = valueAt(bgbRentCap, LAW_AS_OF)
-  assert.match(t.short, new RegExp(`${cap.years} Jahren um höchstens ${cap.percent} %`))
-  assert.match(t.short, new RegExp(`höchstens ${cap.reducedPercent} %`))
+  assert.match(explained(t), new RegExp(`${cap.years} Jahren um höchstens ${cap.percent} %`))
+  assert.match(explained(t), new RegExp(`höchstens ${cap.reducedPercent} %`))
   assert.match(t.norm, /VIII ZR 177\/03/)
   const lines = [...t.example.matchAll(/([\d,]+) € × ([\d,]+) = ([\d,]+) €/g)]
   assert.equal(lines.length, 2)
@@ -48,7 +49,7 @@ test('Lexikon Kappungsgrenze: Prozente und Jahre aus dem Register, BGH-Beispiel 
     assert.equal(floorCents((euro(from ?? '') / 100) * Number(factor?.replace(',', '.'))), euro(to ?? ''), `${from} × ${factor}`)
   }
   // 272,31 € × 1,2 = 326,772 €: die höchstzulässige Miete 326,77 € (BGH VIII ZR 177/03).
-  assert.match(t.example, /326,77 €/)
+  assert.match(exampled(t), /326,77 €/)
   assert.match(t.needed, /weiß nicht/)
   assert.match(t.needed, /Landesrecht|Verordnungsblatt/)
   assert.doesNotMatch(t.needed, /München|Berlin|Hamburg|Köln|Frankfurt/, 'keine Gemeindeliste')
@@ -59,22 +60,22 @@ test('Lexikon Indexmiete: Verhältnis statt Punkte, abgerundet, Basis und Tabell
   const vpi = valueAt(practiceVpiSeries, LAW_AS_OF)
   assert.match(t.needed, new RegExp(`Basis ${vpi.base} = 100`))
   assert.match(t.needed, new RegExp(vpi.table))
-  assert.match(t.short, new RegExp(`mindestens ${valueAt(bgbIndexRent, LAW_AS_OF).minMonths} Monate`))
-  assert.match(t.short, /übernächsten Monat/)
+  assert.match(explained(t), new RegExp(`mindestens ${valueAt(bgbIndexRent, LAW_AS_OF).minMonths} Monate`))
+  assert.match(explained(t), /übernächsten Monat/)
   assert.equal(valueAt(bgbIndexRent, LAW_AS_OF).effectiveMonthOffset, 2)
-  const m = /([\d,]+) € × ([\d,]+) \/ ([\d,]+) = ([\d,]+) €/.exec(t.example) ?? assert.fail(t.example)
+  const m = /([\d,]+) € × ([\d,]+) \/ ([\d,]+) = ([\d,]+) €/.exec(exampled(t)) ?? assert.fail(exampled(t))
   const exact = (euro(m[1] ?? '') / 100) * Number(m[2]?.replace(',', '.')) / Number(m[3]?.replace(',', '.'))
   assert.equal(floorCents(exact), euro(m[4] ?? ''))
   assert.equal(euro(m[4] ?? ''), 77153, 'Testwert des Entwurfs: 771,53 €')
-  assert.match(t.example, /86,53 € mehr/)
+  assert.match(exampled(t), /86,53 € mehr/)
 })
 
 test('Lexikon Staffelmiete: Mindestabstand aus dem Register, Beispiel mit Abstand darunter', () => {
   const t = GLOSSARY.staggeredRent
   const min = valueAt(bgbStaggeredRent, LAW_AS_OF).minMonths
-  assert.match(t.short, new RegExp(`mindestens ${min} Monate`))
-  assert.match(t.example, new RegExp(`Abstand von ${min} Monaten`))
-  assert.match(t.example, /nur 9 Monate/)
+  assert.match(explained(t), new RegExp(`mindestens ${min} Monate`))
+  assert.match(exampled(t), new RegExp(`Abstand von ${min} Monaten`))
+  assert.match(exampled(t), /nur 9 Monate/)
   assert.match(t.norm, /§ 557a/)
 })
 
@@ -82,20 +83,20 @@ test('Lexikon Mieterhöhungsverlangen und Zustimmungsfrist: Fristbeispiel 20.11.
   const c = valueAt(bgbRentIncreaseConsent, LAW_AS_OF)
   assert.deepEqual(c, { consentMonths: 2, effectiveMonth: 3, suitMonths: 3 })
   const t = GLOSSARY.consentPeriod
-  assert.match(t.example, /20\.11\.2026/)
-  assert.match(t.example, /31\.01\.2027/)
-  assert.match(t.example, /01\.02\.2027/)
-  assert.match(t.example, /30\.04\.2027/)
+  assert.match(exampled(t), /20\.11\.2026/)
+  assert.match(exampled(t), /31\.01\.2027/)
+  assert.match(exampled(t), /01\.02\.2027/)
+  assert.match(exampled(t), /30\.04\.2027/)
   assert.equal(new Date('2027-01-31T00:00:00Z').getUTCDay(), 0, '31.01.2027 ist ein Sonntag')
-  assert.match(t.short, /zweiten Kalendermonats/)
-  assert.match(t.short, /dritten Kalendermonats/)
-  assert.match(t.short, /drei weiteren Monaten/)
+  assert.match(explained(t), /zweiten Kalendermonats/)
+  assert.match(explained(t), /dritten Kalendermonats/)
+  assert.match(explained(t), /drei weiteren Monaten/)
   const r = GLOSSARY.rentIncreaseRequest
-  assert.match(r.short, /Textform/)
-  assert.match(r.short, /alle Mieter/)
-  assert.match(r.short, /Schweigt der Mieter, hat er nicht zugestimmt/)
-  assert.match(r.example, /spätestens seit 01\.11\.2025/)
-  assert.match(r.example, new RegExp(`seit ${valueAt(bgbRentIncreaseWaitMonths, LAW_AS_OF)} Monaten`))
+  assert.match(explained(r), /Textform/)
+  assert.match(explained(r), /alle Mieter/)
+  assert.match(explained(r), /Schweigt der Mieter, hat er nicht zugestimmt/)
+  assert.match(exampled(r), /spätestens seit 01\.11\.2025/)
+  assert.match(exampled(r), new RegExp(`seit ${valueAt(bgbRentIncreaseWaitMonths, LAW_AS_OF)} Monaten`))
 })
 
 test('Lexikon Mieterhöhung, Schreiben (PR 3): Begründungsmittel und qualifizierter Mietspiegel, Abstand aus dem Register', async () => {
@@ -104,14 +105,14 @@ test('Lexikon Mieterhöhung, Schreiben (PR 3): Begründungsmittel und qualifizie
     const t = GLOSSARY[id]
     assert.equal(t.topic, 'tenants', id)
     assert.match(t.norm, /§ 558a/, id)
-    for (const text of [t.short, t.example, t.needed]) {
+    for (const text of [explained(t), exampled(t), t.needed]) {
       assert.doesNotMatch(text, /\b(du|dein|deine|dir|dich)\b/i, `${id}: geduzt`)
       assert.doesNotMatch(text, /\u2014/, `${id}: Geviertstrich`)
     }
   }
   assert.equal(valueAt(bgbRentSurveyUpdateYears, LAW_AS_OF), 2)
-  assert.match(GLOSSARY.qualifiedRentSurvey.short, /im Abstand von zwei Jahren/)
-  assert.match(GLOSSARY.qualifiedRentSurvey.short, /auch wenn Sie es mit Vergleichswohnungen oder einem Gutachten begründen/)
+  assert.match(explained(GLOSSARY.qualifiedRentSurvey), /im Abstand von zwei Jahren/)
+  assert.match(explained(GLOSSARY.qualifiedRentSurvey), /auch wenn Sie es mit Vergleichswohnungen oder einem Gutachten begründen/)
   // Das Beispiel der Vergleichswohnungen: verlangt wird höchstens die niedrigste Miete je m².
   const rates = [...GLOSSARY.rentJustification.example.matchAll(/(\d+,\d{2}) € je m²/g)].map((m) => euro(m[1] ?? ''))
   assert.equal(rates.at(-1), Math.min(...rates.slice(0, 3)))

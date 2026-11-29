@@ -325,6 +325,25 @@ test('der Themenfilter: Knöpfe mit Zahl, einer gedrückt; ein anderes Thema zei
   expect(document.getElementById('begriff-mea')).toBeNull()
 })
 
+// #765: Die ausführliche Erklärung steht nur hier: Punkte als Liste unter dem Satz, dann Abschnitte mit Zwischenüberschrift.
+test('der Begriff zeigt Punkte als Liste und die ausführliche Erklärung (`more`) in Abschnitten vor dem Beispiel', async () => {
+  render(<Hilfe onFollow={() => {}} focusTerm={{ id: 'bankSuggestion', seq: 1 }} />)
+  await waitFor(() => expect(focusedTerm()).toBe('bankSuggestion'))
+  const t = GLOSSARY.bankSuggestion
+  const article = screen.getByRole('article')
+  const list = within(article).getAllByRole('list').find((l) => l.textContent?.includes(t.points[0] ?? '?')) ?? expect.fail('Liste der Punkte fehlt')
+  expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([...t.points])
+  const headings = t.more.flatMap((m) => (typeof m === 'string' ? [] : [m]))
+  expect(headings.length).toBeGreaterThanOrEqual(5)
+  for (const m of headings) {
+    const h = within(article).getByRole('heading', { name: m.heading, level: 3 })
+    expect(h.parentElement?.textContent).toContain(m.text)
+  }
+  const text = article.textContent ?? ''
+  expect(text.indexOf(t.points[0] ?? '?')).toBeLessThan(text.indexOf(headings[0]?.heading ?? '?'))
+  expect(text.indexOf(headings[headings.length - 1]?.text ?? '?')).toBeLessThan(text.indexOf(t.example))
+})
+
 test('der Begriff: Thema, Titel, Erklärung, Beispiel, „Brauche ich das?“, Rechtsgrundlage, „Kommt vor in“, verwandte Begriffe', async () => {
   render(<Hilfe onFollow={() => {}} focusTerm={{ id: 'ownShare', seq: 1 }} />)
   await waitFor(() => expect(focusedTerm()).toBe('ownShare'))

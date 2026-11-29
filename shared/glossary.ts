@@ -206,7 +206,10 @@ export const GLOSSARY = {
     topic: 'costs',
     title: 'Wechsel des Umlageschlüssels',
     short: 'Ein vereinbarter Umlageschlüssel gilt weiter, bis er geändert wird: mit Zustimmung der Mieter, oder einseitig durch Ihre Erklärung in Textform, aber nur vor Beginn eines Abrechnungszeitraums und nur hin zu einer Verteilung nach erfasstem Verbrauch oder erfasster Verursachung.',
-    example: 'Müllabfuhr 900 € bisher nach Personen: Ein Haushalt mit 4 von 6 Personen trug 600 €. Nach Wohnfläche mit 60 von 180 m² wären es 300 €. Ohne Zustimmung der Mieter bleibt es bei den Personen, denn ein Wechsel zur Fläche ist keiner hin zum Verbrauch.',
+    more: [
+      `Ohne Zustimmung der Mieter bleibt es bei den Personen, denn ein Wechsel zur Fläche ist keiner hin zum Verbrauch.`,
+    ],
+    example: `Müllabfuhr 900 € bisher nach Personen: Ein Haushalt mit 4 von 6 Personen trug 600 €. Nach Wohnfläche mit 60 von 180 m² wären es 300 €.`,
     norm: '§ 556a Abs. 2 und Abs. 3 BGB, § 6 Abs. 4 HeizkostenV',
     needed: 'Nur wenn Sie einen Schlüssel anders wählen als im Vorjahr. Bei einer vermieteten Eigentumswohnung gilt, soweit nichts anderes vereinbart ist, der jeweils geltende Maßstab der Gemeinschaft; ändert die Gemeinschaft ihn, ändert er sich auch gegenüber dem Mieter. Widerspricht er billigem Ermessen, wird nach Absatz 1 umgelegt, in der Regel nach Wohnfläche. Für Heizung und Warmwasser gilt vorrangig § 6 Abs. 4 HeizkostenV: Dort darf der Maßstab für künftige Abrechnungszeiträume auch aus anderen sachgerechten Gründen geändert werden.',
   },
@@ -252,7 +255,11 @@ export const GLOSSARY = {
   cheapRent: {
     topic: 'tax',
     title: 'Verbilligte Vermietung',
-    short: `Vermieten Sie eine Wohnung deutlich unter der ortsüblichen Miete, etwa an Angehörige, sind die Werbungskosten dieser Wohnung nur zum entgeltlichen Teil abziehbar: Liegt das Entgelt unter ${CHEAP.split} % der ortsüblichen Warmmiete, wird geteilt; ab ${CHEAP.paid} % gilt eine auf Dauer angelegte Vermietung als entgeltlich (§ 21 Abs. 2 Satz 2 EStG). Dazwischen prüft das Finanzamt mit einer Totalüberschussprognose, ob Sie auf Dauer einen Überschuss erzielen. Ortsüblich ist die Kaltmiete laut Mietspiegel, jeder Wert innerhalb der Spanne, zuzüglich der umlagefähigen Betriebskosten, auch der, die der Mieter unmittelbar an Versorger zahlt; das Entgelt ist die vereinbarte Kaltmiete zuzüglich der gezahlten Umlagen.`,
+    short: `Vermieten Sie eine Wohnung deutlich unter der ortsüblichen Miete, etwa an Angehörige, sind die Werbungskosten dieser Wohnung nur zum entgeltlichen Teil abziehbar: Liegt das Entgelt unter ${CHEAP.split} % der ortsüblichen Warmmiete, wird geteilt; ab ${CHEAP.paid} % gilt eine auf Dauer angelegte Vermietung als entgeltlich (§ 21 Abs. 2 Satz 2 EStG).`,
+    more: [
+      `Dazwischen prüft das Finanzamt mit einer Totalüberschussprognose, ob Sie auf Dauer einen Überschuss erzielen.`,
+      `Ortsüblich ist die Kaltmiete laut Mietspiegel, jeder Wert innerhalb der Spanne, zuzüglich der umlagefähigen Betriebskosten, auch der, die der Mieter unmittelbar an Versorger zahlt; das Entgelt ist die vereinbarte Kaltmiete zuzüglich der gezahlten Umlagen.`,
+    ],
     example: 'Die Tochter zahlt 200 € kalt ohne Vorauszahlung, ortsüblich wären 900 € warm: 2.400 € von 10.800 € im Jahr, also 22,22 %. Von einer Dachreparatur über 1.000 €, zu 60/100 nach Fläche dieser Wohnung zuzurechnen, sind 600 € × 2.400/10.800 = 133,33 € abziehbar und 466,67 € nicht.',
     norm: '§ 21 Abs. 2 EStG; BFH, Urteil vom 22.02.2021, IX R 7/20 (ortsübliche Miete, Rz. 11 bis 14 und 21); BMF-Schreiben vom 08.10.2004, BStBl I S. 933, Rz. 11 und 13 (Entgelt, Totalüberschussprognose)',
     needed: 'Nur wenn Sie eine Wohnung günstiger als üblich vermieten. Tragen Sie dann an der Wohnung die ortsübliche Warmmiete ein, mit Quelle (meist der Mietspiegel) und Datum; die Steuerübersicht zeigt die Quote, kürzt die Werbungskosten dieser Wohnung, wo das Gesetz es verlangt, und zeigt den Rechenweg. Zahlt der Mieter umlagefähige Kosten unmittelbar an Dritte, etwa Gas für die eigene Heizung oder die Müllabfuhr an die Gemeinde, gehören sie in die ortsübliche Warmmiete und ebenso zum Entgelt; tragen Sie sie in derselben Karte beim Mietverhältnis unter „Direkt gezahlte Kosten“ als Betrag im Monat ein. Sie zählen nur für die Quote, nicht zu Ihren Werbungskosten. Heizt der Mieter selbst und fehlt der Betrag, kürzt Mietfuchs nicht. Abschreibung und Schuldzinsen der Wohnung, die Mietfuchs nicht führt, sind nach derselben Quote zu kürzen. Umlagefähige Kosten rechnet Mietfuchs der Wohnung mit dem Anteil des Mieters laut Abrechnung zu, die übrigen nach Wohnfläche; Tage ohne verbilligtes Mietverhältnis, auch Leerstand, zählen als entgeltlich. Beides ist eine Auslegung von Mietfuchs. Zahlt der Mieter die vereinbarte Miete nicht wie vereinbart, prüft das Finanzamt außerdem, ob das Mietverhältnis einem Fremdvergleich standhält (OFD Frankfurt am Main, Rundverfügung vom 17.06.2025, Tz. 1.2); das rechnet Mietfuchs nicht.',
@@ -264,7 +271,11 @@ export const GLOSSARY = {
     topic: 'tax',
     title: 'Umsatzsteuer bei Garage und Stellplatz',
     short: 'Die Vermietung von Wohnungen ist von der Umsatzsteuer befreit, die Vermietung von Plätzen zum Abstellen von Fahrzeugen nicht. Eine getrennt vermietete Garage oder ein getrennt vermieteter Stellplatz ist deshalb grundsätzlich umsatzsteuerpflichtig, auch wenn eine Privatperson sie mietet.',
-    example: `Sie vermieten eine Garage für 60 € im Monat an einen Nachbarn, der keine Wohnung bei Ihnen hat: 720 € im Jahr sind ein steuerpflichtiger Umsatz. Für die Kleinunternehmerregelung zählen die Wohnungsmieten nicht mit, wohl aber die Garagenmiete und Ihre übrigen Umsätze als Unternehmer. Hat diese Summe im Vorjahr ${SMALL.previousYearEuro.toLocaleString('de-DE')} € nicht überschritten und überschreitet sie im laufenden Jahr ${SMALL.currentYearEuro.toLocaleString('de-DE')} € nicht, ist die Garagenmiete steuerfrei. Mietet dagegen Ihr Wohnungsmieter die Garage auf demselben Grundstück, auch mit eigenem Vertrag, ist sie nach Auffassung der Finanzverwaltung eine Nebenleistung zur Wohnung und wie diese befreit.`,
+    more: [
+      `Für die Kleinunternehmerregelung zählen die Wohnungsmieten nicht mit, wohl aber die Garagenmiete und Ihre übrigen Umsätze als Unternehmer. Hat diese Summe im Vorjahr ${SMALL.previousYearEuro.toLocaleString('de-DE')} € nicht überschritten und überschreitet sie im laufenden Jahr ${SMALL.currentYearEuro.toLocaleString('de-DE')} € nicht, ist die Garagenmiete steuerfrei.`,
+      `Mietet dagegen Ihr Wohnungsmieter die Garage auf demselben Grundstück, auch mit eigenem Vertrag, ist sie nach Auffassung der Finanzverwaltung eine Nebenleistung zur Wohnung und wie diese befreit.`,
+    ],
+    example: `Sie vermieten eine Garage für 60 € im Monat an einen Nachbarn, der keine Wohnung bei Ihnen hat: 720 € im Jahr sind ein steuerpflichtiger Umsatz.`,
     norm: '§ 4 Nr. 12 Satz 2, § 19 Abs. 1 und 2 UStG; Abschnitt 4.12.2 Abs. 3 UStAE (Nebenleistung)',
     needed: 'Nur wenn Sie eine Garage oder einen Stellplatz an jemanden vermieten, der nicht zugleich bei Ihnen eine Wohnung im selben Gebäudekomplex oder in unmittelbarer Nähe mietet. Nach Auffassung der Finanzverwaltung ist es auch dann keine Nebenleistung, wenn ein anderer den Stellplatz mietet als die Wohnung, selbst ein Angehöriger im selben Haushalt. Mietfuchs rechnet keine Umsatzsteuer und weist sie auf der Abrechnung nicht aus. Ob Umsatzsteuer anfällt und was Sie dem Finanzamt dafür erklären müssen, klären Sie bitte mit Ihrem Steuerberater. Im Vordruck der Anlage V für 2025 stehen die Einnahmen aus der Vermietung von Garagen in Zeile 26, die vereinnahmte Umsatzsteuer in Zeile 27.',
   },
@@ -283,7 +294,10 @@ export const GLOSSARY = {
     topic: 'tenants',
     title: 'Leerstand',
     short: 'Eine Wohnung ohne Mieter; ihren Anteil an den Kosten trägt der Vermieter und nicht die übrigen Mieter.',
-    example: 'Eine von drei gleich großen Wohnungen steht vier Monate leer: Von 1.200 € Grundsteuer trägt der Vermieter für diese Zeit 400 € × 4/12 = 133,33 €. Beim Personenschlüssel zählt die leere Wohnung je Leerstandstag mit einer Person: Wohnen in den beiden anderen das ganze Jahr 2 und 1 Personen und steht die dritte leer, trägt der Vermieter von 600 € Müllabfuhr 600 € × 365/1.460 = 150 €.',
+    more: [
+      `Beim Personenschlüssel zählt die leere Wohnung je Leerstandstag mit einer Person: Wohnen in den beiden anderen das ganze Jahr 2 und 1 Personen und steht die dritte leer, trägt der Vermieter von 600 € Müllabfuhr 600 € × 365/1.460 = 150 €.`,
+    ],
+    example: `Eine von drei gleich großen Wohnungen steht vier Monate leer: Von 1.200 € Grundsteuer trägt der Vermieter für diese Zeit 400 € × 4/12 = 133,33 €.`,
     norm: 'BGH, Urteil vom 31.05.2006, VIII ZR 159/05 (Grundsatz, am Flächenschlüssel); zum Personenschlüssel BGH, Beschluss vom 08.01.2013, VIII ZR 180/12',
     needed: 'Mietfuchs rechnet ihn von selbst heraus. Sie müssen nur Ein- und Auszug richtig eintragen. Wie eine leere Wohnung beim Personenschlüssel anzusetzen ist, regelt kein Gesetz und ist nicht abschließend geklärt; nach dem BGH kommt es auf den Einzelfall an, und eine fiktive Person für die Zeit des Leerstands kommt in Betracht; im Einzelfall hält er es auch für vertretbar, den Leerstand ganz außer Acht zu lassen. Mietfuchs setzt eine Person je Leerstandstag an; das ist eine Auslegung von Mietfuchs. Bei Kosten, die von der Personenzahl abhängen (etwa Wasser nach Personen), kann eine andere Aufteilung angemessener sein, zum Beispiel in Grund- und Verbrauchskosten.',
   },
@@ -364,7 +378,17 @@ export const GLOSSARY = {
   deposit: {
     topic: 'tenants',
     title: 'Kaution',
-    short: 'Die Sicherheit, die der Mieter für seine Pflichten aus dem Mietverhältnis leistet. Sie darf höchstens das Dreifache der Monatsmiete ohne die als Pauschale oder Vorauszahlung ausgewiesenen Betriebskosten betragen; eine Geldsumme darf der Mieter in drei gleichen Monatsraten zahlen, die erste zu Beginn des Mietverhältnisses, die weiteren mit den unmittelbar folgenden Mieten. Eine Geldsumme legen Sie getrennt von Ihrem Vermögen bei einem Kreditinstitut zum üblichen Zinssatz für Spareinlagen mit dreimonatiger Kündigungsfrist an, oder in einer anderen Form, die Sie mit dem Mieter vereinbart haben; die Erträge stehen dem Mieter zu und erhöhen die Sicherheit. Solange Sie die Kaution nur verwahren, ist sie keine Mieteinnahme: Sie steht nicht im Mietkonto und nicht in der Steuerübersicht. Behalten Sie sie für einen Schaden oder eine andere Forderung ein, ist das eine Einnahme aus Vermietung; tragen Sie sie selbst in der Anlage V ein. Verrechnen Sie sie mit einem Mietrückstand oder einer Nachzahlung aus der Abrechnung, behandelt Mietfuchs das wie eine Zahlung an diesem Tag: Es legt sie im Mietkonto an, und die Steuerübersicht zählt sie wie jede andere.',
+    short: `Die Sicherheit, die der Mieter für seine Pflichten aus dem Mietverhältnis leistet.`,
+    points: [
+      `Höchstens das Dreifache der Monatsmiete ohne ausgewiesene Betriebskosten.`,
+      `Eine Geldsumme zahlt der Mieter in drei gleichen Monatsraten.`,
+      `Solange Sie sie nur verwahren, ist sie keine Mieteinnahme: nicht im Mietkonto, nicht in der Steuerübersicht.`,
+    ],
+    more: [
+      { heading: `Höhe und Raten`, text: `Die Sicherheit darf höchstens das Dreifache der Monatsmiete ohne die als Pauschale oder Vorauszahlung ausgewiesenen Betriebskosten betragen; eine Geldsumme darf der Mieter in drei gleichen Monatsraten zahlen, die erste zu Beginn des Mietverhältnisses, die weiteren mit den unmittelbar folgenden Mieten.` },
+      { heading: `Anlage und Erträge`, text: `Eine Geldsumme legen Sie getrennt von Ihrem Vermögen bei einem Kreditinstitut zum üblichen Zinssatz für Spareinlagen mit dreimonatiger Kündigungsfrist an, oder in einer anderen Form, die Sie mit dem Mieter vereinbart haben; die Erträge stehen dem Mieter zu und erhöhen die Sicherheit.` },
+      { heading: `Einbehalten und Verrechnen`, text: `Behalten Sie sie für einen Schaden oder eine andere Forderung ein, ist das eine Einnahme aus Vermietung; tragen Sie sie selbst in der Anlage V ein. Verrechnen Sie sie mit einem Mietrückstand oder einer Nachzahlung aus der Abrechnung, behandelt Mietfuchs das wie eine Zahlung an diesem Tag: Es legt sie im Mietkonto an, und die Steuerübersicht zählt sie wie jede andere.` },
+    ],
     example: 'Kaltmiete 800 €: höchstens 2.400 € Kaution, zahlbar in drei Raten zu 800 €. Sind zwei Raten eingegangen, zeigt Mietfuchs „teilweise erhalten“ und 1.600 € bei Ihnen; mit 12,34 € Zinsen liegen nach der dritten Rate 2.412,34 € bei Ihnen.',
     norm: '§ 551 Abs. 1 bis 4 BGB; BFH IX R 48/96 (einbehaltene Kaution als Einnahme)',
     needed: 'Wenn Sie festhalten wollen, was eingegangen ist und was Sie zurückzahlen: Unter Stammdaten steht am Mietverhältnis „Kaution führen“. Dort buchen Sie Eingänge, Zinsen, Verrechnungen und Rückzahlungen; den Stand rechnet Mietfuchs daraus. Ohne Buchungen gilt der Stand, den Sie am Mietverhältnis gewählt haben. Nach dem Auszug zeigt das Fenster eine Aufstellung mit dem, was auszuzahlen bleibt, und das Cockpit erinnert, solange noch Geld bei Ihnen liegt.',
@@ -374,7 +398,11 @@ export const GLOSSARY = {
   comparisonRent: {
     topic: 'tenants',
     title: 'Ortsübliche Vergleichsmiete',
-    short: `Die Miete, die in der Gemeinde für vergleichbare Wohnungen nach Art, Größe, Ausstattung, Beschaffenheit und Lage üblicherweise vereinbart oder geändert worden ist. Bis zu ihr können Sie die Zustimmung zu einer höheren Kaltmiete verlangen, wenn die Miete an dem Tag, an dem die Erhöhung wirken soll, seit ${WAIT} Monaten unverändert ist; das Verlangen geht frühestens ${LOCK} Monate nach der letzten Erhöhung zu. Erhöhungen nach Modernisierung oder wegen gestiegener Betriebskosten (§§ 559 bis 560 BGB) zählen dabei nicht. Maßgeblich ist die tatsächliche Wohnfläche, und die Kappungsgrenze gilt zusätzlich.`,
+    short: `Die Miete, die in der Gemeinde für vergleichbare Wohnungen nach Art, Größe, Ausstattung, Beschaffenheit und Lage üblicherweise vereinbart oder geändert worden ist.`,
+    more: [
+      `Bis zu ihr können Sie die Zustimmung zu einer höheren Kaltmiete verlangen, wenn die Miete an dem Tag, an dem die Erhöhung wirken soll, seit ${WAIT} Monaten unverändert ist; das Verlangen geht frühestens ${LOCK} Monate nach der letzten Erhöhung zu.`,
+      `Erhöhungen nach Modernisierung oder wegen gestiegener Betriebskosten (§§ 559 bis 560 BGB) zählen dabei nicht. Maßgeblich ist die tatsächliche Wohnfläche, und die Kappungsgrenze gilt zusätzlich.`,
+    ],
     example: `Wohnung mit 70 m², Mietspiegel 9,50 € je m²: Vergleichsmiete 70 × 9,50 € = ${deEuro(70 * 950)} €. Bisher zahlt der Mieter 560 € kalt, vor drei Jahren ebenso. Die Kappungsgrenze erlaubt 560 € × ${factorDe(CAP.percent)} = ${deEuro(floorCents(560 * (100 + CAP.percent) / 100))} €; verlangen können Sie also höchstens ${deEuro(Math.min(70 * 950, floorCents(560 * (100 + CAP.percent) / 100)))} €.`,
     norm: '§ 558 Abs. 1, 2, 3, § 558a BGB; BGH, Urteil vom 18.11.2015, VIII ZR 266/14 (tatsächliche Wohnfläche)',
     needed: 'Wenn Sie die Kaltmiete eines Mietverhältnisses mit Miete „nach Vertrag“ erhöhen wollen. Mietfuchs ermittelt die Vergleichsmiete nicht; Sie entnehmen sie dem Mietspiegel Ihrer Gemeinde, einem Gutachten oder drei vergleichbaren Wohnungen. Bei einer Staffelmiete ist die Erhöhung bis zur Vergleichsmiete bis zur letzten Stufe ausgeschlossen, bei einer Indexmiete ganz. Damit die Fristen stimmen, tragen Sie unter Stammdaten am Mietverhältnis die Art der Miete und je Stufe der Kaltmiete ihre Art ein.',
@@ -382,7 +410,10 @@ export const GLOSSARY = {
   rentCap: {
     topic: 'tenants',
     title: 'Kappungsgrenze',
-    short: `Bei einer Erhöhung bis zur Vergleichsmiete darf die Kaltmiete innerhalb von ${CAP.years} Jahren um höchstens ${CAP.percent} % steigen, in Gemeinden oder Teilen von Gemeinden, die eine Verordnung der Landesregierung bestimmt, um höchstens ${CAP.reducedPercent} %. Ausgangspunkt ist die vereinbarte, nicht geminderte Miete ${CAP.years} Jahre vor dem Tag, an dem die Erhöhung wirken soll. Erhöhungen nach Modernisierung oder wegen gestiegener Betriebskosten (§§ 559 bis 560 BGB) in diesen Jahren kommen hinzu.`,
+    short: `Bei einer Erhöhung bis zur Vergleichsmiete darf die Kaltmiete innerhalb von ${CAP.years} Jahren um höchstens ${CAP.percent} % steigen, in Gemeinden oder Teilen von Gemeinden, die eine Verordnung der Landesregierung bestimmt, um höchstens ${CAP.reducedPercent} %. Ausgangspunkt ist die vereinbarte, nicht geminderte Miete ${CAP.years} Jahre vor dem Tag, an dem die Erhöhung wirken soll.`,
+    more: [
+      `Erhöhungen nach Modernisierung oder wegen gestiegener Betriebskosten (§§ 559 bis 560 BGB) in diesen Jahren kommen hinzu.`,
+    ],
     example: `Miete vor ${CAP.years} Jahren 272,31 €: höchstens 272,31 € × ${factorDe(CAP.percent)} = ${deEuro(floorCents(272.31 * (100 + CAP.percent) / 100))} € (genau 326,772 €, auf den Cent abgerundet), mit Verordnung 272,31 € × ${factorDe(CAP.reducedPercent)} = ${deEuro(floorCents(272.31 * (100 + CAP.reducedPercent) / 100))} €.`,
     norm: '§ 558 Abs. 3 BGB; BGH, Urteile vom 28.04.2004, VIII ZR 177/03 (Ausgangsmiete), und vom 17.04.2019, VIII ZR 33/18 (vereinbarte, nicht geminderte Miete)',
     needed: `Bei jeder Erhöhung bis zur Vergleichsmiete. Unter Stammdaten geben Sie am Objekt unter „Weitere Angaben“ an, ob in der Gemeinde eine Kappungsgrenzen-Verordnung gilt; bei „weiß nicht“ rechnet Mietfuchs mit ${CAP.reducedPercent} %, denn ein kleineres Verlangen ist nie unwirksam. Die Verordnungen erlassen die Landesregierungen befristet, oft mit neuer Liste der Gemeinden. Sie stehen im Gesetz- und Verordnungsblatt Ihres Landes und im Landesrecht-Portal, meist unter einem Namen wie „Kappungsgrenzenverordnung“ oder zusammen mit der Mietpreisbremse in einer „Mieterschutzverordnung“; prüfen Sie dort die Fassung, die beim Zugang Ihres Verlangens gilt.`,
@@ -390,7 +421,11 @@ export const GLOSSARY = {
   indexRent: {
     topic: 'tenants',
     title: 'Indexmiete',
-    short: `Die Kaltmiete folgt dem Verbraucherpreisindex für Deutschland des Statistischen Bundesamts; das muss schriftlich vereinbart sein. Sie ändert sich im selben Verhältnis wie der Index, nicht um die Differenz der Punkte. Die Miete muss jeweils mindestens ${INDEX.minMonths} Monate unverändert bleiben, Erhöhungen nach Modernisierung ausgenommen. Eine Änderung machen Sie in Textform geltend, mit beiden Indexwerten und der bisherigen und neuen Miete oder der Erhöhung in Euro; geschuldet ist sie ab dem ${INDEX.effectiveMonthOffset === 2 ? 'übernächsten' : `${INDEX.effectiveMonthOffset}.`} Monat nach Zugang. Eine Erhöhung bis zur Vergleichsmiete ist ausgeschlossen.`,
+    short: `Die Kaltmiete folgt dem Verbraucherpreisindex für Deutschland des Statistischen Bundesamts; das muss schriftlich vereinbart sein. Sie ändert sich im selben Verhältnis wie der Index, nicht um die Differenz der Punkte. Die Miete muss jeweils mindestens ${INDEX.minMonths} Monate unverändert bleiben, Erhöhungen nach Modernisierung ausgenommen.`,
+    more: [
+      `Eine Änderung machen Sie in Textform geltend, mit beiden Indexwerten und der bisherigen und neuen Miete oder der Erhöhung in Euro; geschuldet ist sie ab dem ${INDEX.effectiveMonthOffset === 2 ? 'übernächsten' : `${INDEX.effectiveMonthOffset}.`} Monat nach Zugang.`,
+      `Eine Erhöhung bis zur Vergleichsmiete ist ausgeschlossen.`,
+    ],
     example: `Ausgangsmiete 685,00 € bei Index 94,2, heute 106,1: 685,00 € × 106,1 / 94,2 = ${deEuro(floorCents(685 * 106.1 / 94.2))} € (rechnerisch 771,53397… €, auf den Cent abgerundet), also ${deEuro(floorCents(685 * 106.1 / 94.2) - 68500)} € mehr.`,
     norm: '§ 557b BGB; BGH, Urteile vom 22.11.2017, VIII ZR 291/16 (Verhältnis, Prozentangabe nicht nötig), und vom 26.05.2021, VIII ZR 42/20 (Basisjahr, Monatswerte)',
     needed: `Wenn Ihr Vertrag eine Indexmiete vereinbart. Wählen Sie dann unter Stammdaten am Mietverhältnis bei „Art der Miete“ „Indexmiete“ und tragen Sie an jeder Stufe der Kaltmiete den Indexmonat und den Indexwert ein, an der ersten den Ausgangsindex laut Vertrag. Beide Werte einer Anpassung stammen aus derselben, aktuellen Reihe des Statistischen Bundesamts (zurzeit Basis ${VPI.base} = 100, Tabelle ${VPI.table}); einen Wert aus einer älteren Reihe schlagen Sie dort neu nach.`,
@@ -398,7 +433,11 @@ export const GLOSSARY = {
   staggeredRent: {
     topic: 'tenants',
     title: 'Staffelmiete',
-    short: `Die Kaltmiete ist für bestimmte Zeiträume in unterschiedlicher Höhe schriftlich vereinbart, jede Stufe als Betrag in Euro. Jede Stufe muss mindestens ${STAGGERED.minMonths} Monate gelten. Die Stufen treten ohne Erklärung ein. Solange die Staffel läuft, sind Erhöhungen bis zur Vergleichsmiete und nach Modernisierung ausgeschlossen. Gilt in der Gemeinde die Mietpreisbremse, muss jede Stufe sie dann einhalten, wenn sie fällig wird.`,
+    short: `Die Kaltmiete ist für bestimmte Zeiträume in unterschiedlicher Höhe schriftlich vereinbart, jede Stufe als Betrag in Euro. Jede Stufe muss mindestens ${STAGGERED.minMonths} Monate gelten. Die Stufen treten ohne Erklärung ein.`,
+    more: [
+      `Solange die Staffel läuft, sind Erhöhungen bis zur Vergleichsmiete und nach Modernisierung ausgeschlossen.`,
+      `Gilt in der Gemeinde die Mietpreisbremse, muss jede Stufe sie dann einhalten, wenn sie fällig wird.`,
+    ],
     example: `Vertrag ab 01.01.2025 mit 700 €, ab 01.01.2026 720 €, ab 01.01.2027 740 €: drei Stufen im Abstand von ${STAGGERED.minMonths} Monaten. Stünde die zweite schon ab 01.10.2025 im Vertrag, lägen nur 9 Monate dazwischen, und Mietfuchs weist darauf hin.`,
     norm: '§ 557a BGB',
     needed: 'Wenn Ihr Vertrag eine Staffelmiete vereinbart. Wählen Sie dann unter Stammdaten am Mietverhältnis bei „Art der Miete“ „Staffelmiete“ und tragen Sie alle vereinbarten Stufen in die Kaltmiete-Staffel ein, jede weitere mit der Art „Stufe der Staffelmiete“. Nach der letzten Stufe ist eine Erhöhung bis zur Vergleichsmiete wieder möglich.',
@@ -406,7 +445,11 @@ export const GLOSSARY = {
   rentIncreaseRequest: {
     topic: 'tenants',
     title: 'Mieterhöhungsverlangen',
-    short: 'Ihre Bitte an den Mieter, einer höheren Kaltmiete bis zur Vergleichsmiete zuzustimmen. Es ergeht in Textform an alle Mieter des Vertrags, nennt die bisherige und die neue Miete als Betrag und wird begründet, etwa mit dem Mietspiegel, einem Gutachten oder drei vergleichbaren Wohnungen. Enthält ein qualifizierter Mietspiegel Angaben zur Wohnung, gehören sie immer hinein. Schweigt der Mieter, hat er nicht zugestimmt.',
+    short: `Ihre Bitte an den Mieter, einer höheren Kaltmiete bis zur Vergleichsmiete zuzustimmen. Es ergeht in Textform an alle Mieter des Vertrags, nennt die bisherige und die neue Miete als Betrag und wird begründet, etwa mit dem Mietspiegel, einem Gutachten oder drei vergleichbaren Wohnungen.`,
+    more: [
+      `Enthält ein qualifizierter Mietspiegel Angaben zur Wohnung, gehören sie immer hinein.`,
+      `Schweigt der Mieter, hat er nicht zugestimmt.`,
+    ],
     example: `Zugang am ${germanDate(RECEIVED)}: Die neue Miete gilt mit Zustimmung ab ${germanDate(EFFECTIVE)}. An diesem Tag muss die bisherige Miete seit ${WAIT} Monaten unverändert sein, also spätestens seit ${germanDate(UNCHANGED_SINCE)}; und die letzte Erhöhung muss beim Zugang mindestens ${LOCK} Monate zurückliegen.`,
     norm: '§§ 558, 558a, 558b BGB; BGH, Urteil vom 16.12.2020, VIII ZR 108/20 (Betrag und Begründung)',
     needed: 'Wenn Sie die Kaltmiete eines Mietverhältnisses mit Miete „nach Vertrag“ erhöhen wollen. Erhöhungen nach Modernisierung zählen bei Wartefrist, Sperrfrist und Kappungsgrenze nicht; erfassen Sie deshalb je Stufe der Kaltmiete ihre Art. Eine Minderung ist keine Stufe: Sie ändert die vereinbarte Miete nicht.',
@@ -415,7 +458,10 @@ export const GLOSSARY = {
     topic: 'tenants',
     title: 'Zustimmungsfrist',
     short: `Der Mieter hat bis zum Ablauf des ${ordinal(CONSENT.consentMonths)} Kalendermonats nach Zugang Ihres Verlangens Zeit zuzustimmen. Stimmt er zu, schuldet er die neue Miete ab Beginn des ${ordinal(CONSENT.effectiveMonth)} Kalendermonats nach Zugang; einen späteren Tag dürfen Sie selbst nennen. Stimmt er nicht oder nur teilweise zu, können Sie innerhalb von ${numberWord(CONSENT.suitMonths)} weiteren Monaten auf Zustimmung klagen.`,
-    example: `Zugang am Freitag, ${germanDate(RECEIVED)}: Zustimmung bis ${germanDate(CONSENT_END)} (ein Sonntag), neue Miete ab ${germanDate(EFFECTIVE)}, Klage bis ${germanDate(SUIT_END)}. Ob sich das Ende am Sonntag auf den Montag verschiebt (§ 193 BGB), ist nicht geklärt; sicher ist, erst danach zu klagen und die Klagefrist vom ${germanDate(CONSENT_END)} an zu rechnen.`,
+    more: [
+      `Ob sich das Ende am Sonntag auf den Montag verschiebt (§ 193 BGB), ist nicht geklärt; sicher ist, erst danach zu klagen und die Klagefrist vom ${germanDate(CONSENT_END)} an zu rechnen.`,
+    ],
+    example: `Zugang am Freitag, ${germanDate(RECEIVED)}: Zustimmung bis ${germanDate(CONSENT_END)} (ein Sonntag), neue Miete ab ${germanDate(EFFECTIVE)}, Klage bis ${germanDate(SUIT_END)}.`,
     norm: '§ 558b Abs. 1 und 2 BGB; BGH, Urteil vom 25.09.2013, VIII ZR 280/12 (späterer Wirksamkeitstag)',
     needed: 'Nach jedem Mieterhöhungsverlangen. Alle Daten hängen am Zugang beim Mieter; sorgen Sie für einen Zugang, den Sie beweisen können, etwa durch Einwurf mit Zeugen.',
   },
@@ -423,7 +469,11 @@ export const GLOSSARY = {
   rentJustification: {
     topic: 'tenants',
     title: 'Begründungsmittel',
-    short: 'Womit Sie im Mieterhöhungsverlangen belegen, dass die verlangte Miete die ortsübliche Vergleichsmiete nicht übersteigt: ein Mietspiegel, die Auskunft einer Mietdatenbank, das Gutachten eines öffentlich bestellten und vereidigten Sachverständigen oder drei vergleichbare Wohnungen. Der Mieter muss die Angaben nachprüfen können: beim Mietspiegel Name, Stand und Feld, bei Vergleichswohnungen Anschrift, Geschoss und Lage, Fläche und Miete je m². Ein Gutachten liegt dem Schreiben bei, ein allgemein zugänglicher Mietspiegel muss es nicht.',
+    short: `Womit Sie im Mieterhöhungsverlangen belegen, dass die verlangte Miete die ortsübliche Vergleichsmiete nicht übersteigt: ein Mietspiegel, die Auskunft einer Mietdatenbank, das Gutachten eines öffentlich bestellten und vereidigten Sachverständigen oder drei vergleichbare Wohnungen.`,
+    more: [
+      `Der Mieter muss die Angaben nachprüfen können: beim Mietspiegel Name, Stand und Feld, bei Vergleichswohnungen Anschrift, Geschoss und Lage, Fläche und Miete je m².`,
+      `Ein Gutachten liegt dem Schreiben bei, ein allgemein zugänglicher Mietspiegel muss es nicht.`,
+    ],
     example: 'Drei Vergleichswohnungen: Ahornweg 3, 1. OG links, 58 m², 10,20 € je m²; Ahornweg 5, EG rechts, 62 m², 10,10 € je m²; Birkenstraße 8, 2. OG Mitte, 60 m², 10,50 € je m². Verlangen Sie für Ihre Wohnung höchstens 10,10 € je m², liegt die Miete bei keiner der drei darunter.',
     norm: '§ 558a Abs. 1, 2 BGB; BGH, Urteil vom 12.12.2007, VIII ZR 11/07 (Feld des Mietspiegels, Beifügen)',
     needed: 'Bei jedem Mieterhöhungsverlangen bis zur Vergleichsmiete. Im Seitenfenster „Mieterhöhung“ wählen Sie das Begründungsmittel und geben seine Angaben ein; das Schreiben nennt sie.',
@@ -431,7 +481,11 @@ export const GLOSSARY = {
   qualifiedRentSurvey: {
     topic: 'tenants',
     title: 'Qualifizierter Mietspiegel',
-    short: `Ein Mietspiegel, der nach anerkannten wissenschaftlichen Grundsätzen erstellt und von der Gemeinde oder den Interessenvertretern von Vermietern und Mietern anerkannt ist. Er wird im Abstand von ${numberWord(valueAt(bgbRentSurveyUpdateYears, LAW_AS_OF))} Jahren der Marktentwicklung angepasst. Enthält er Angaben zu Ihrer Wohnung, müssen Sie diese in jedem Mieterhöhungsverlangen mitteilen, auch wenn Sie es mit Vergleichswohnungen oder einem Gutachten begründen. Gemeinden mit mehr als 50 000 Einwohnern müssen einen Mietspiegel haben; ob er qualifiziert ist, sagt die Gemeinde.`,
+    short: `Ein Mietspiegel, der nach anerkannten wissenschaftlichen Grundsätzen erstellt und von der Gemeinde oder den Interessenvertretern von Vermietern und Mietern anerkannt ist. Er wird im Abstand von ${numberWord(valueAt(bgbRentSurveyUpdateYears, LAW_AS_OF))} Jahren der Marktentwicklung angepasst.`,
+    more: [
+      `Enthält er Angaben zu Ihrer Wohnung, müssen Sie diese in jedem Mieterhöhungsverlangen mitteilen, auch wenn Sie es mit Vergleichswohnungen oder einem Gutachten begründen.`,
+      `Gemeinden mit mehr als 50 000 Einwohnern müssen einen Mietspiegel haben; ob er qualifiziert ist, sagt die Gemeinde.`,
+    ],
     example: 'Sie begründen mit einem Gutachten, und die Stadt hat einen qualifizierten Mietspiegel 2025, der Ihre Wohnung im Feld für Baujahre 1950 bis 1964, 60 bis 80 m² und mittlere Lage mit 8,50 bis 11,00 € je m² führt. Das Schreiben nennt dann Gutachten und Mietspiegel samt Feld und Spanne.',
     norm: '§ 558a Abs. 3, § 558c Abs. 4, § 558d Abs. 1 und 2 BGB',
     needed: 'Im Seitenfenster „Mieterhöhung“ beim Schreiben: Mietfuchs fragt immer danach. Bei „Weiß nicht“ legt es kein Schreiben an, bis Sie es geklärt haben.',
@@ -441,14 +495,20 @@ export const GLOSSARY = {
   bankImport: {
     topic: 'operation',
     title: 'Kontoauszug einlesen',
-    short: 'Statt jede Mietzahlung von Hand zu erfassen, lesen Sie den Auszug Ihrer Bank als Datei ein (camt.052, camt.053, camt.054 oder MT940, auch mehrere in einem ZIP). Mietfuchs erkennt den Mieter an seiner IBAN und schlägt vor, was aus jedem Eingang wird; gebucht wird erst, wenn Sie es bestätigen. Zweimal eingelesene Tage ändern nichts. Bewahren Sie die Kontoauszüge Ihrer Bank selbst auf. Mietfuchs ersetzt sie nicht.',
+    short: `Statt jede Mietzahlung von Hand zu erfassen, lesen Sie den Auszug Ihrer Bank als Datei ein (camt.052, camt.053, camt.054 oder MT940, auch mehrere in einem ZIP). Mietfuchs erkennt den Mieter an seiner IBAN und schlägt vor, was aus jedem Eingang wird; gebucht wird erst, wenn Sie es bestätigen. Zweimal eingelesene Tage ändern nichts.`,
+    more: [
+      `Bewahren Sie die Kontoauszüge Ihrer Bank selbst auf. Mietfuchs ersetzt sie nicht.`,
+    ],
     example: 'An einem Tag im Juni gehen 850 € von der IBAN der Mieterin ein und 49,99 € an eine Buchhandlung ab. Auf einem Mischkonto speichert Mietfuchs nur den Eingang der Mieterin einzeln; vom Einkauf weiß es nur, dass der Tag zwei Umsätze mit 850 € Eingang und 49,99 € Ausgang hatte. Ist 850 € das Soll des Monats im Mietkonto, steht der Eingang grün da, und „Buchen“ legt die Zahlung am Buchungstag im Mietkonto an.',
     needed: 'Wenn Ihre Bank Kontoauszüge als Datei anbietet (meist beim Export der Umsätze oder beim Kontoauszug als camt oder MT940) und Sie die Mieteingänge nicht abtippen wollen. Kontoauszüge lesen Sie nur auf der Seite Kontoauszug ein; der Eingang der Belege weist sie ab, damit Bankdaten nie an eine KI gehen.',
   },
   mixedAccount: {
     topic: 'operation',
     title: 'Mischkonto',
-    short: 'Ein Konto, auf dem neben den Mieten auch Privates läuft. So behandelt Mietfuchs jedes Konto, bis Sie es ausdrücklich als Konto nur für die Vermietung bestätigen: Gespeichert werden nur Umsätze mit Ihren Mietern und gemerkten Zahlern und Eingänge, die Sie als Mieteingang oder Kaution einordnen; alles andere geht nur in die Summe des Tages und steht nirgends einzeln, auch nicht im Verlauf oder in einer Sicherung.',
+    short: `Ein Konto, auf dem neben den Mieten auch Privates läuft. So behandelt Mietfuchs jedes Konto, bis Sie es ausdrücklich als Konto nur für die Vermietung bestätigen: Gespeichert werden nur Umsätze mit Ihren Mietern und gemerkten Zahlern und Eingänge, die Sie als Mieteingang oder Kaution einordnen.`,
+    more: [
+      `Alles andere geht nur in die Summe des Tages und steht nirgends einzeln, auch nicht im Verlauf oder in einer Sicherung.`,
+    ],
     example: 'Ein Eingang über 500 € von einer IBAN, die Mietfuchs nicht kennt: Beim Einlesen fragt Mietfuchs, ob es ein Mieteingang, eine Kaution oder privat ist. Sagen Sie „privat“, bleibt davon nur die Tagessumme.',
     needed: 'Immer, wenn Sie nicht ein eigenes Konto nur für die Vermietung führen. Ein Kautionskonto lesen Sie nicht ein.',
   },
@@ -456,22 +516,34 @@ export const GLOSSARY = {
   bankPayer: {
     topic: 'operation',
     title: 'Gemerkter Zahler',
-    short: 'Ein Konto, von dem die Miete eines Mietverhältnisses kommt, obwohl es nicht die IBAN am Mietverhältnis ist, etwa das Konto des Partners, eines Angehörigen oder des Jobcenters. Beim Einlesen fragt Mietfuchs bei einem Eingang von unbekannter IBAN nach; mit „Dieses Konto als Zahler merken“ ordnet es künftige Eingänge von dort ohne Rückfrage demselben Mietverhältnis zu, und sie werden auch auf einem Mischkonto einzeln gespeichert. Passen Name und Betrag zu genau einem Mietverhältnis, ist die Rückfrage schon so vorbelegt; der Name allein genügt nicht, denn dieselbe Person kann auch privat überweisen.',
-    example: 'Die Miete von Familie Yilmaz über 1.280 € kommt vom Konto der Tochter. Beim ersten Einlesen fragt Mietfuchs, Sie wählen „Mieteingang“ und das Mietverhältnis und lassen „Dieses Konto als Zahler merken“ angehakt. Im nächsten Monat schlägt Mietfuchs den Eingang ohne Rückfrage grün vor. Überweist die Tochter später einmal etwas Privates, entfernen Sie das Konto in der Karte „Gemerkte Zahler“ mit „Entfernen …“; danach fragt das Einlesen wieder.',
+    short: `Ein Konto, von dem die Miete eines Mietverhältnisses kommt, obwohl es nicht die IBAN am Mietverhältnis ist, etwa das Konto des Partners, eines Angehörigen oder des Jobcenters. Beim Einlesen fragt Mietfuchs bei einem Eingang von unbekannter IBAN nach.`,
+    more: [
+      `Mit „Dieses Konto als Zahler merken“ ordnet es künftige Eingänge von dort ohne Rückfrage demselben Mietverhältnis zu, und sie werden auch auf einem Mischkonto einzeln gespeichert.`,
+      `Passen Name und Betrag zu genau einem Mietverhältnis, ist die Rückfrage schon so vorbelegt; der Name allein genügt nicht, denn dieselbe Person kann auch privat überweisen.`,
+      `Überweist die Tochter später einmal etwas Privates, entfernen Sie das Konto in der Karte „Gemerkte Zahler“ mit „Entfernen …“; danach fragt das Einlesen wieder.`,
+    ],
+    example: `Die Miete von Familie Yilmaz über 1.280 € kommt vom Konto der Tochter. Beim ersten Einlesen fragt Mietfuchs, Sie wählen „Mieteingang“ und das Mietverhältnis und lassen „Dieses Konto als Zahler merken“ angehakt. Im nächsten Monat schlägt Mietfuchs den Eingang ohne Rückfrage grün vor.`,
     needed: 'Wenn jemand anderes als der Mieter selbst die Miete überweist, oder wenn am Mietverhältnis keine IBAN steht. Ein versehentlich gemerktes Konto nehmen Sie auf der Seite Kontoauszug wieder heraus; schon gespeicherte Umsätze und Zuordnungen bleiben dabei.',
   },
   bankFormats: {
     topic: 'operation',
     title: 'camt und MT940',
-    short: 'Die beiden Dateiformate, in denen Banken Kontoauszüge zum Einlesen in Programme ausgeben. camt ist das neuere (eine XML-Datei; camt.053 ist der Tagesauszug, camt.052 die Umsätze im Laufe des Tages, camt.054 die Aufschlüsselung einer Sammelbuchung), MT940 das ältere (eine Textdatei, meist mit der Endung .sta). Mietfuchs liest beide, auch mehrere Auszüge in einem ZIP. Eine CSV-Datei oder ein PDF liest es nicht: Jede Bank baut ihre CSV-Datei anders, und ein PDF ist zum Lesen für Menschen gemacht.',
+    short: `Die beiden Dateiformate, in denen Banken Kontoauszüge zum Einlesen in Programme ausgeben. camt ist das neuere (eine XML-Datei; camt.053 ist der Tagesauszug, camt.052 die Umsätze im Laufe des Tages, camt.054 die Aufschlüsselung einer Sammelbuchung), MT940 das ältere (eine Textdatei, meist mit der Endung .sta). Mietfuchs liest beide, auch mehrere Auszüge in einem ZIP.`,
+    more: [
+      `Eine CSV-Datei oder ein PDF liest es nicht: Jede Bank baut ihre CSV-Datei anders, und ein PDF ist zum Lesen für Menschen gemacht.`,
+    ],
     example: 'Im Online-Banking einer Sparkasse bietet der Export der Umsätze die Wahl zwischen CSV, camt und MT940. Sie wählen camt, den Monat Januar und erhalten eine ZIP-Datei mit einem Tagesauszug je Buchungstag. Diese ZIP-Datei lesen Sie in Mietfuchs ganz ein.',
     needed: 'Wenn Ihre Bank eine Datei anbietet. Findet sich nur CSV oder PDF, bieten viele Banken camt oder MT940 erst im Geschäftskundenzugang oder über ein Banking-Programm an; sonst bleibt das Erfassen von Hand im Mietkonto.',
   },
   rentalAccount: {
     topic: 'operation',
     title: 'Konto nur für die Vermietung',
-    short: 'Ein Konto, auf dem nur Mieten, Kautionen und Kosten der Vermietung laufen, nichts Privates. Bestätigen Sie ein Konto so (beim ersten Einlesen mit „Ja, ein Konto nur für die Vermietung“ oder später mit „Nur für die Vermietung …“ in der Karte „Konten“), speichert Mietfuchs ab dann jeden Umsatz einzeln, auch einen Ausgang, und fragt beim Einlesen nicht mehr nach unbekannten Eingängen. Vorher gilt jedes Konto als Mischkonto.',
-    example: 'Sie führen für Ihr Mehrfamilienhaus ein eigenes Girokonto. Nach der Bestätigung stehen auch die Abbuchung der Stadtwerke über 185 € und die der Versicherung über 412,30 € einzeln unter „Offene Umsätze“, und nach dem Buchen der Mieten legt „Alle Ausgänge ohne Vorschlag beiseitelegen“ sie in einem Schritt als „Sonstiges“ beiseite. Laufen doch einmal private Umsätze darüber, stellen Sie das Konto mit „Zurück zum Mischkonto …“ zurück; was schon einzeln gespeichert ist, bleibt.',
+    short: `Ein Konto, auf dem nur Mieten, Kautionen und Kosten der Vermietung laufen, nichts Privates.`,
+    more: [
+      `Bestätigen Sie ein Konto so (beim ersten Einlesen mit „Ja, ein Konto nur für die Vermietung“ oder später mit „Nur für die Vermietung …“ in der Karte „Konten“), speichert Mietfuchs ab dann jeden Umsatz einzeln, auch einen Ausgang, und fragt beim Einlesen nicht mehr nach unbekannten Eingängen. Vorher gilt jedes Konto als Mischkonto.`,
+      `Laufen doch einmal private Umsätze darüber, stellen Sie das Konto mit „Zurück zum Mischkonto …“ zurück; was schon einzeln gespeichert ist, bleibt.`,
+    ],
+    example: `Sie führen für Ihr Mehrfamilienhaus ein eigenes Girokonto. Nach der Bestätigung stehen auch die Abbuchung der Stadtwerke über 185 € und die der Versicherung über 412,30 € einzeln unter „Offene Umsätze“, und nach dem Buchen der Mieten legt „Alle Ausgänge ohne Vorschlag beiseitelegen“ sie in einem Schritt als „Sonstiges“ beiseite.`,
     needed: 'Nur wenn wirklich nichts Privates über das Konto läuft. Im Zweifel lassen Sie es beim Mischkonto; dann bleibt Privates nur in der Summe des Tages.',
   },
   bankCoverage: {
@@ -484,15 +556,35 @@ export const GLOSSARY = {
   bankSuggestion: {
     topic: 'operation',
     title: 'Vorschlag und Ampel beim Kontoauszug',
-    short: 'Zu jedem offenen Umsatz schlägt Mietfuchs Mietverhältnis und Art vor und sagt mit einer Ampel, wie sicher der Vorschlag ist. Das Mietverhältnis findet es über die IBAN des Mieters oder eines gemerkten Zahlers, nie über Name oder Zweck allein. Grün heißt: Die Zahlung ist schon erfasst oder der Betrag ist genau das Soll des Monats. Gelb heißt: prüfen, etwa weil der Betrag vom Soll abweicht, eine Kaution oder Rücklastschrift sein kann oder am selben Tag schon eine Zahlung über denselben Betrag erfasst ist. Gelb schlägt Mietfuchs auch eine Nachzahlung oder ein Guthaben aus einer abgeschlossenen Abrechnung vor, wenn der Betrag genau dem noch offenen Rest entspricht, bei einer Nachzahlung nur, wenn das Mietkonto sonst ausgeglichen ist; kommen Monatsmiete und Nachzahlung in einer Überweisung, schlägt es die Aufteilung vor. Weil dafür das Mietkonto sonst ausgeglichen sein muss, erscheint dieser Vorschlag oft erst, wenn Sie die grünen Mieteingänge gebucht haben. Gelb ist auch ein Mieteingang, dessen Verwendungszweck eindeutig einen Monat nennt und dessen Betrag das Soll dieses Monats ist, wenn daneben noch etwas anderes offen ist: Der Monat steht dann als Vorschlag im Feld „Für Monat (laut Verwendungszweck)“, und Sie bestätigen ihn mit „Buchen“ oder leeren das Feld. Mit Monat tilgt die Zahlung diesen Monat statt der ältesten offenen Forderung; das ändert auch, wie viel des Eingangs in der Steuerübersicht als Miete und wie viel als Umlagen zählt, und am Jahreswechsel, in welchem Jahr er zählt. Ist sonst nichts offen, ändert der Monat nichts, und die Zeile bleibt grün. Ohne Vorschlag steht ein Umsatz, der keine IBAN nennt, dessen IBAN keinem Mietverhältnis gehört oder bei mehreren Mietverhältnissen steht und dessen Betrag nicht zu genau einem passt; die Zeile nennt den Grund. Steht dieselbe IBAN bei mehreren laufenden Mietverhältnissen (etwa zwei Verträge desselben Mieters) und der Betrag passt zur Miete von genau einem, ist dieses gelb vorgeschlagen, nie grün. Gebucht wird nichts ohne Ihr „Buchen“.',
-    example: 'Frau Becker zahlt 930 €, das Soll des Monats ist 930 €: grün mit dem Grund „IBAN bekannt, Betrag wie Monatsmiete“. Im nächsten Monat zahlt sie 900 €: gelb mit dem Grund, dass der Betrag vom Soll (930,00 €) abweicht. „Alle grünen übernehmen“ bucht nur die grünen, die noch wie vorgeschlagen stehen.',
+    short: `Zu jedem offenen Umsatz schlägt Mietfuchs Mietverhältnis und Art vor und sagt mit einer Ampel, wie sicher der Vorschlag ist. Gebucht wird nichts ohne Ihr „Buchen“.`,
+    points: [
+      `Grün: Die Zahlung ist schon erfasst, oder der Betrag ist genau das Soll des Monats.`,
+      `Gelb: bitte prüfen, etwa bei abweichendem Betrag, möglicher Kaution oder Rücklastschrift.`,
+      `Ohne Vorschlag: Die Zeile nennt den Grund.`,
+    ],
+    more: [
+      { heading: `Wie Mietfuchs das Mietverhältnis findet`, text: `Mietfuchs findet das Mietverhältnis über die IBAN des Mieters oder eines gemerkten Zahlers, nie über Name oder Zweck allein.` },
+      { heading: `Wann Gelb steht`, text: `Gelb heißt: prüfen, etwa weil der Betrag vom Soll abweicht, eine Kaution oder Rücklastschrift sein kann oder am selben Tag schon eine Zahlung über denselben Betrag erfasst ist.` },
+      { heading: `Nachzahlung und Guthaben aus der Abrechnung`, text: `Gelb schlägt Mietfuchs auch eine Nachzahlung oder ein Guthaben aus einer abgeschlossenen Abrechnung vor, wenn der Betrag genau dem noch offenen Rest entspricht, bei einer Nachzahlung nur, wenn das Mietkonto sonst ausgeglichen ist; kommen Monatsmiete und Nachzahlung in einer Überweisung, schlägt es die Aufteilung vor. Weil dafür das Mietkonto sonst ausgeglichen sein muss, erscheint dieser Vorschlag oft erst, wenn Sie die grünen Mieteingänge gebucht haben.` },
+      { heading: `Monat laut Verwendungszweck`, text: `Gelb ist auch ein Mieteingang, dessen Verwendungszweck eindeutig einen Monat nennt und dessen Betrag das Soll dieses Monats ist, wenn daneben noch etwas anderes offen ist: Der Monat steht dann als Vorschlag im Feld „Für Monat (laut Verwendungszweck)“, und Sie bestätigen ihn mit „Buchen“ oder leeren das Feld. Mit Monat tilgt die Zahlung diesen Monat statt der ältesten offenen Forderung; das ändert auch, wie viel des Eingangs in der Steuerübersicht als Miete und wie viel als Umlagen zählt, und am Jahreswechsel, in welchem Jahr er zählt. Ist sonst nichts offen, ändert der Monat nichts, und die Zeile bleibt grün.` },
+      { heading: `Wann der Vorschlag fehlt`, text: `Ohne Vorschlag steht ein Umsatz, der keine IBAN nennt, dessen IBAN keinem Mietverhältnis gehört oder bei mehreren Mietverhältnissen steht und dessen Betrag nicht zu genau einem passt; die Zeile nennt den Grund.` },
+      { heading: `Dieselbe IBAN bei mehreren Mietverhältnissen`, text: `Steht dieselbe IBAN bei mehreren laufenden Mietverhältnissen (etwa zwei Verträge desselben Mieters) und der Betrag passt zur Miete von genau einem, ist dieses gelb vorgeschlagen, nie grün.` },
+      { heading: `Alle grünen übernehmen`, text: `„Alle grünen übernehmen“ bucht nur die grünen, die noch wie vorgeschlagen stehen.` },
+    ],
+    example: `Frau Becker zahlt 930 €, das Soll des Monats ist 930 €: grün mit dem Grund „IBAN bekannt, Betrag wie Monatsmiete“. Im nächsten Monat zahlt sie 900 €: gelb mit dem Grund, dass der Betrag vom Soll (930,00 €) abweicht.`,
     needed: 'Immer beim Zuordnen. Prüfen Sie jeden gelben Vorschlag, bevor Sie ihn buchen.',
   },
   bankSetAside: {
     topic: 'operation',
     title: 'Beiseitelegen, Aufteilen und Lösen',
-    short: 'Drei Wege für Umsätze, die nicht einfach eine Miete sind. Beiseitelegen nimmt einen Umsatz aus den offenen, ohne etwas zu buchen: als Umbuchung zwischen eigenen Konten, weil er nicht zur Vermietung gehört, oder aus einem anderen Grund; unter „Erledigte Umsätze zeigen“ holen Sie ihn zurück. Aufteilen ordnet einen Umsatz mehreren Mietverhältnissen oder Arten zu („+ weiterer Teil“), etwa eine Überweisung für zwei Wohnungen. Lösen hebt eine Zuordnung wieder auf; die Rückfrage bietet an, die Zahlung im Mietkonto zu behalten oder mit zu löschen.',
-    example: 'Ein Mieter überweist 1.880 € für seine Wohnung (930 €) und die Wohnung seiner Mutter (950 €). Sie teilen den Umsatz in zwei Teile zu 930 € und 950 € auf je ein Mietverhältnis und buchen. Merken Sie später, dass die 950 € zur falschen Wohnung gingen, lösen Sie diesen Teil und ordnen ihn neu zu.',
+    short: `Drei Wege für Umsätze, die nicht einfach eine Miete sind: Beiseitelegen nimmt einen Umsatz aus den offenen, ohne etwas zu buchen; Aufteilen ordnet einen Umsatz mehreren Mietverhältnissen oder Arten zu („+ weiterer Teil“); Lösen hebt eine Zuordnung wieder auf.`,
+    more: [
+      `Beiseitelegen nimmt einen Umsatz aus den offenen, ohne etwas zu buchen: als Umbuchung zwischen eigenen Konten, weil er nicht zur Vermietung gehört, oder aus einem anderen Grund; unter „Erledigte Umsätze zeigen“ holen Sie ihn zurück.`,
+      `Aufteilen ordnet einen Umsatz mehreren Mietverhältnissen oder Arten zu („+ weiterer Teil“), etwa eine Überweisung für zwei Wohnungen.`,
+      `Lösen hebt eine Zuordnung wieder auf; die Rückfrage bietet an, die Zahlung im Mietkonto zu behalten oder mit zu löschen.`,
+      `Merken Sie später, dass die 950 € zur falschen Wohnung gingen, lösen Sie diesen Teil und ordnen ihn neu zu.`,
+    ],
+    example: `Ein Mieter überweist 1.880 € für seine Wohnung (930 €) und die Wohnung seiner Mutter (950 €). Sie teilen den Umsatz in zwei Teile zu 930 € und 950 € auf je ein Mietverhältnis und buchen.`,
     needed: 'Wenn ein Umsatz nicht zu genau einem Mietverhältnis passt oder gar nicht zur Vermietung gehört.',
   },
   // #334: Fälligkeit am Mietverhältnis und Rückstand ab dem erwarteten Eingang (Entwurf 2026-11-07, E1 bis E8). Beispiel
@@ -500,8 +592,12 @@ export const GLOSSARY = {
   rentDue: {
     topic: 'tenants',
     title: 'Fälligkeit der Miete',
-    short: 'Der Tag, bis zu dem die Miete eines Monats zu zahlen ist. Ohne andere Vereinbarung ist das der dritte Werktag des Monats, der Samstag zählt nicht. Rechtzeitig ist, wer bis dahin bei gedecktem Konto die Überweisung in Auftrag gibt; die Gutschrift kann ein paar Tage später kommen. Als Rückstand zählt Mietfuchs einen Monat deshalb erst ab dem Tag nach dem spätesten erwarteten Eingang: vier Bankgeschäftstage nach dem Fälligkeitstag.',
-    example: 'Einzug am Freitag, 09.10.2026, in Nordrhein-Westfalen: Werktage sind der 09., der 12. und der 13.10., die Miete für Oktober ist also am Dienstag, 13.10.2026, fällig. Gebucht erwartet Mietfuchs die Überweisung spätestens am Montag, 19.10.2026 (14., 15., 16. und 19.10.). Als Rückstand zählt der Oktober ab dem 20.10.2026.',
+    short: `Der Tag, bis zu dem die Miete eines Monats zu zahlen ist. Ohne andere Vereinbarung ist das der dritte Werktag des Monats, der Samstag zählt nicht.`,
+    more: [
+      `Rechtzeitig ist, wer bis dahin bei gedecktem Konto die Überweisung in Auftrag gibt; die Gutschrift kann ein paar Tage später kommen. Als Rückstand zählt Mietfuchs einen Monat deshalb erst ab dem Tag nach dem spätesten erwarteten Eingang: vier Bankgeschäftstage nach dem Fälligkeitstag.`,
+      `Als Rückstand zählt der Oktober ab dem 20.10.2026.`,
+    ],
+    example: `Einzug am Freitag, 09.10.2026, in Nordrhein-Westfalen: Werktage sind der 09., der 12. und der 13.10., die Miete für Oktober ist also am Dienstag, 13.10.2026, fällig. Gebucht erwartet Mietfuchs die Überweisung spätestens am Montag, 19.10.2026 (14., 15., 16. und 19.10.).`,
     norm: '§ 556b Abs. 1 BGB; BGH, Urteil vom 13.07.2010, VIII ZR 129/09 (Samstag kein Werktag); BGH, Urteil vom 05.10.2016, VIII ZR 222/15 (Überweisungsauftrag genügt); BGH, Urteil vom 13.07.2010, VIII ZR 291/09, Rn. 17 (Vorauszahlungsklausel im Altvertrag); BGH, Urteil vom 20.07.2010, XI ZR 236/07, Rn. 26 (Lastschrift; zur Miete nicht eigens entschieden); § 193 BGB; §§ 675n Abs. 1, 675s Abs. 1, 675t Abs. 1 BGB (Laufzeit der Überweisung); Art. 229 § 3 Abs. 1 Nr. 7 EGBGB (Mietverhältnisse, die am 01.09.2001 bestanden); § 286 Abs. 2 Nr. 1 BGB',
     needed: 'Nur, wenn Ihr Mietvertrag etwas anderes bestimmt als das Gesetz, etwa einen festen Tag im Monat, oder bei einem Mietverhältnis, das schon am 01.09.2001 bestand: Ohne andere Vereinbarung ist die Miete dort erst nach Ablauf des Monats fällig; hat der Vertrag eine Klausel, nach der im Voraus zu zahlen ist, wählen Sie am Mietverhältnis „Zu Beginn, spätestens am 3. Werktag“. ' +
       'Auslegungen von Mietfuchs, jeweils zum späteren Tag hin: Im Einzugsmonat zählen die drei Werktage ab dem Einzug; nach Ablauf des Monats heißt der Erste des Folgemonats, auf den nächsten Werktag verschoben; für die Laufzeit zählt Mietfuchs bis zu drei Geschäftstage bis zur Bank des Vermieters (Auftrag nach Annahmeschluss, Ausführung, Papierform) und einen für die Buchung, Bankgeschäftstag ist nur ein Tag ohne Feiertag in irgendeinem Land und nicht der 24. oder 31.12.; Feiertage einzelner Gemeinden zählen mit, und ohne Bundesland am Objekt gilt der späteste Tag aller Länder. Mietfuchs rechnet mit deutschen Bankgeschäftstagen; sitzt die Bank des Mieters im Ausland, kann es länger dauern. ' +
@@ -513,7 +609,10 @@ export const GLOSSARY = {
     topic: 'tenants',
     title: 'Tilgungsreihenfolge',
     short: 'Zahlt ein Mieter nicht genau die Monatsmiete, bestimmt § 366 BGB, welche Schuld die Zahlung tilgt: der Monat, den der Mieter angibt, sonst zuerst die offenen Vorauszahlungen, dann Kaltmiete und Pauschale, jeweils die ältesten zuerst.',
-    example: 'Offen sind 600 € Kaltmiete und 200 € Vorauszahlung für Januar. Der Mieter überweist 300 € ohne Verwendungszweck: 200 € tilgen die Vorauszahlung, 100 € die Kaltmiete; offen bleiben 500 € Kaltmiete. Schreibt er „Miete Februar“, tilgt die Zahlung zuerst die Vorauszahlung und dann die Kaltmiete des Februars.',
+    more: [
+      `Schreibt der Mieter „Miete Februar“, tilgt die Zahlung zuerst die Vorauszahlung und dann die Kaltmiete des Februars.`,
+    ],
+    example: `Offen sind 600 € Kaltmiete und 200 € Vorauszahlung für Januar. Der Mieter überweist 300 € ohne Verwendungszweck: 200 € tilgen die Vorauszahlung, 100 € die Kaltmiete; offen bleiben 500 € Kaltmiete.`,
     norm: '§ 366 BGB; BGH, Urteil vom 21.03.2018, VIII ZR 84/17, Rn. 53 bis 57 (Vorauszahlung ist die unsicherere Forderung, Anrechnung auf die ältesten Rückstände). Dass die Pauschale wie die Kaltmiete zur sichereren Klasse zählt, ist eine Auslegung von Mietfuchs, denn über sie wird nie abgerechnet.',
     needed: 'Ja, sobald Sie Zahlungen im Mietkonto erfassen. Nennt der Mieter in der Überweisung einen Monat, tragen Sie ihn an der Zahlung bei „Für Monat (laut Verwendungszweck)“ ein; einen Dauerauftrag über genau die Monatsmiete wertet Mietfuchs nicht als solche Angabe. Ist die Abrechnung eines Zeitraums erteilt oder ihre Frist abgelaufen, lassen sich offene Vorauszahlungen daraus nicht mehr einzeln verlangen, nur noch der Saldo der Abrechnung; das Mietkonto zeigt sie dann gesondert. Haben Sie Zahlungen erst ab einem bestimmten Monat erfasst, beginnt das Mietkonto im Monat der ersten im Objekt erfassten Mietzahlung; frühere Monate gelten als nicht erfasst und nicht als offen, danach zählt jeder Monat. Nach derselben Reihenfolge teilt die Steuerübersicht das Zugeflossene auf die Zeilen der Anlage V auf: Mieten ohne Umlagen, Umlagen und Mieten für frühere Jahre.',
   },
@@ -546,7 +645,10 @@ export const GLOSSARY = {
     topic: 'heating',
     title: 'Heizkostenverordnung',
     short: `Heizkosten müssen zu ${SHARE.min} bis ${SHARE.max} Prozent nach Verbrauch verteilt werden, der Rest nach Fläche oder umbautem Raum; beim Warmwasser der Rest nur nach Fläche. Die Verordnung geht einer anderen Vereinbarung im Mietvertrag vor.`,
-    example: `3.000 € Heizkosten, 70 % nach Verbrauch: 2.100 € nach den Messwerten, 900 € nach Wohnfläche. Wird nicht nach Verbrauch abgerechnet, etwa nur nach Fläche, darf der Mieter seinen Anteil um ${CUT} % kürzen. Unabhängig davon darf er um ${REMOTE_CUT} % kürzen, wenn Zähler nicht fernablesbar sind, obwohl sie es sein müssten (neue Geräte seit Dezember 2021, alle übrigen ab 2027), oder wenn die vorgeschriebenen Verbrauchsinformationen fehlen.`,
+    more: [
+      `Wird nicht nach Verbrauch abgerechnet, etwa nur nach Fläche, darf der Mieter seinen Anteil um ${CUT} % kürzen. Unabhängig davon darf er um ${REMOTE_CUT} % kürzen, wenn Zähler nicht fernablesbar sind, obwohl sie es sein müssten (neue Geräte seit Dezember 2021, alle übrigen ab 2027), oder wenn die vorgeschriebenen Verbrauchsinformationen fehlen.`,
+    ],
+    example: `3.000 € Heizkosten, 70 % nach Verbrauch: 2.100 € nach den Messwerten, 900 € nach Wohnfläche.`,
     norm: '§§ 1, 2, 5, 6a, 7, 8, 10, 11, 12 HeizkostenV',
     needed: `Bei einer Zentralheizung, bei Fernwärme und bei zentraler Warmwasserbereitung, nicht bei Etagenheizungen oder Gasthermen in der Wohnung (§ 1 Abs. 1 HeizkostenV), gleich wer den Gasvertrag hat. Mehr als ${SHARE.max} % nach Verbrauch, auch die ganze Verteilung nach Zählern, bleiben nur bestehen, wenn das rechtsgeschäftlich bestimmt ist, etwa im Mietvertrag vereinbart (§ 10 HeizkostenV). Im Haus mit höchstens zwei Wohnungen, von denen Sie eine selbst bewohnen, dürfen Sie mit dem Mieter etwas anderes vereinbaren, etwa eine Warmmiete; ohne solche Vereinbarung gilt die Verordnung auch dort. Wenige weitere Ausnahmen nennt § 11, etwa wenn die Messung unverhältnismäßig teuer wäre. Wärmepumpen sind seit Oktober 2024 nicht mehr ausgenommen. Nicht fernablesbare Zähler und Heizkostenverteiler müssen bis zum 31.12.2026 nachgerüstet oder getauscht sein; klären Sie das bitte mit Ihrem Messdienst. Ab dem Abrechnungsjahr 2027 erinnert Mietfuchs in der Abrechnung daran.`,
   },
@@ -564,7 +666,10 @@ export const GLOSSARY = {
     topic: 'heating',
     title: 'Betriebsstrom der Heizung',
     short: 'Der Strom für Brenner, Umwälzpumpe und Regelung einer Zentralheizung gehört zu den Heiz- und Warmwasserkosten und wird mit ihnen nach der Heizkostenverordnung verteilt, nicht als Allgemeinstrom. Hat er keinen eigenen Stromvertrag, steckt er in der Stromrechnung des Hauses; dann ist er dort herauszurechnen und abzuziehen.',
-    example: 'Brenner 120 W an 6 Stunden am Tag, Umwälzpumpe 45 W und Regelung 5 W rund um die Uhr, an 220 Heiztagen: 158,4 + 237,6 + 26,4 = 422,4 kWh. Die Stromrechnung des Hauses nennt 3.000 kWh für 1.050,00 €; auf die Heizung entfallen 422,4 von 3.000 kWh, also 147,84 € (Anteil am Rechnungsbetrag einschließlich Grundpreis; das ist eine Festlegung im Schätzermessen, keine Vorgabe des Gesetzes). Diese 147,84 € stehen als Betriebsstrom bei den Heizkosten und als Abzug beim Allgemeinstrom, und die Mieter zahlen den Strom nur einmal. Für Wohnungseigentümer lässt der Bundesgerichtshof auch einen Bruchteil der Brennstoffkosten als Schätzgrundlage zu und nennt dazu Werte aus der Literatur (3–6 % Jennißen, 4–10 % Schmidt-Futterer/Lammel, 8–10 % Wall oder höchstens 5 % Gies), legt aber selbst keinen Wert fest. Gemeint ist ein Bruchteil der Brennstoffkosten, nicht des Allgemeinstroms.',
+    more: [
+      `Für Wohnungseigentümer lässt der Bundesgerichtshof auch einen Bruchteil der Brennstoffkosten als Schätzgrundlage zu und nennt dazu Werte aus der Literatur (3–6 % Jennißen, 4–10 % Schmidt-Futterer/Lammel, 8–10 % Wall oder höchstens 5 % Gies), legt aber selbst keinen Wert fest. Gemeint ist ein Bruchteil der Brennstoffkosten, nicht des Allgemeinstroms.`,
+    ],
+    example: `Brenner 120 W an 6 Stunden am Tag, Umwälzpumpe 45 W und Regelung 5 W rund um die Uhr, an 220 Heiztagen: 158,4 + 237,6 + 26,4 = 422,4 kWh. Die Stromrechnung des Hauses nennt 3.000 kWh für 1.050,00 €; auf die Heizung entfallen 422,4 von 3.000 kWh, also 147,84 € (Anteil am Rechnungsbetrag einschließlich Grundpreis; das ist eine Festlegung im Schätzermessen, keine Vorgabe des Gesetzes). Diese 147,84 € stehen als Betriebsstrom bei den Heizkosten und als Abzug beim Allgemeinstrom, und die Mieter zahlen den Strom nur einmal.`,
     norm: '§ 7 Abs. 2, § 8 Abs. 2 HeizkostenV; § 2 Nr. 4 Buchst. a, Nr. 5 Buchst. a und Nr. 11 BetrKV; BGH, Urteil vom 03.06.2016, V ZR 166/15; BGH, Versäumnisurteil vom 20.02.2008, VIII ZR 27/07 (Leitsatz c)',
     needed: `Ja, wenn der Strom der Heizung über den Zähler des Hauses läuft: Dann gehört sein Anteil zu den Heizkosten, oder Sie tragen ihn selbst; im Allgemeinstrom darf er nicht stehen. Ohne Zwischenzähler ist der Anteil zu schätzen; das hat der Bundesgerichtshof auch für Mietverhältnisse entschieden. Für Wohnungseigentümer hat der Bundesgerichtshof entschieden, dass die Wahl des Verfahrens in ihrem Ermessen liegt, solange es nicht offenkundig ungeeignet ist. Er nennt eine Berechnung aus dem Stromverbrauchswert der angeschlossenen Geräte und den Heiztagen sowie einen Bruchteil der Brennstoffkosten (BGH, Urteil vom 03.06.2016, V ZR 166/15, Rn. 14). Dass Sie als Vermieter dieselbe Wahl haben, ist eine Auslegung von Mietfuchs; entschieden ist für Mietverhältnisse, dass Sie schätzen dürfen und die Grundlagen offenlegen müssen. Die Karte „Betriebsstrom“ rechnet nach Leistung und Heiztagen, nimmt den Zwischenzähler oder Ihren selbst geschätzten Betrag; einen Prozentsatz gibt Mietfuchs nicht vor. Bewahren Sie die Angaben auf: Bestreitet ein Mieter den Betrag, müssen Sie die Grundlagen Ihrer Schätzung darlegen (BGH, Versäumnisurteil vom 20.02.2008, VIII ZR 27/07, Leitsatz c). Mietfuchs speichert sie an beiden Positionen. Bei einer Wärmepumpe oder Stromheizung gehört der Strom, den Wärmepumpe oder Elektrokessel zur Wärmeerzeugung verbrauchen, zu den Heizkosten, aber nicht als Betriebsstrom (§ 7 Abs. 2 HeizkostenV: „Kosten des zur Wärmeerzeugung verbrauchten Stroms“); läuft er über den Zähler des Hauses, ist auch er beim Allgemeinstrom herauszurechnen (Auslegung von Mietfuchs; entschieden hat der Bundesgerichtshof es für den Betriebsstrom). Laufen dort Umwälzpumpen oder Regelung über den Stromzähler des Hauses, ist deren Strom Betriebsstrom und beim Allgemeinstrom abzuziehen (§ 7 Abs. 2, § 8 Abs. 2 HeizkostenV). Bei Fernwärme gilt dasselbe für Pumpen und Regelung der Hausanlage (§ 7 Abs. 4, § 8 Abs. 4 HeizkostenV). Ein Zwischenzähler hinter dem Stromzähler des Hauses ist kein eigener Stromvertrag: Sein Strom steckt in der Stromrechnung des Hauses und ist beim Allgemeinstrom abzuziehen; der Zwischenzähler erspart nur das Schätzen. Mietfuchs weist auf der Abrechnung darauf hin, wenn eine Zentralheizung mit Brenner keinen Betriebsstrom hat und beim Allgemeinstrom nichts abgezogen ist. Wie der Betriebsstrom erfasst ist, geben Sie auf der Seite Heizkosten an („${OPERATING_POWER_HANDLING_QUESTION}“). Ohne diese Angabe schweigt der Hinweis, sobald für die Anlage irgendeine Heizposition mit dem Teil „Betrieb“ erfasst ist, auch wenn es nur die Wartung ist. Mit „${OPERATING_POWER_HANDLING_LABELS.deducted}“ kommt er, wenn der Abzug fehlt, auch wenn die Wartung erfasst ist; mit „${OPERATING_POWER_HANDLING_LABELS.ownMeter}“ kommt er, wenn keine Heizposition „Betrieb“ erfasst ist; mit „${OPERATING_POWER_HANDLING_LABELS.landlordPays}“ schweigt er. Der Hinweis schweigt auch bei Fernwärme und bei Wärmelieferung durch einen Contractor sowie bei einer Heizung mit Messdienst, denn dort steckt der Betriebsstrom meist im Preis des Lieferanten oder in den Beträgen des Messdienstes. Laufen Pumpen oder Regelung der Hausanlage über den Stromzähler des Hauses, gehört ihr Strom zu den Kosten der Hausanlage (§ 7 Abs. 4, § 8 Abs. 4 HeizkostenV) und ist beim Allgemeinstrom abzuziehen. Bei einer Wärmepumpe oder einem Elektrokessel weist Mietfuchs darauf hin, wenn keine Rechnung über deren Strom erfasst ist und beim Allgemeinstrom nichts abgezogen ist. Tragen Sie den Betriebsstrom selbst, mindert der Abzug nur die Abrechnung an die Mieter: Bezahlt haben Sie die ganze Stromrechnung, und sie gehört zu Ihren Werbungskosten, soweit Sie das Haus vermieten (§ 9 Abs. 1 Satz 1 EStG). Die Steuerübersicht rechnet das von selbst, in der Zeile „Betriebsstrom der Heizung“. Der Abzug zählt dort im Jahr, in dem Sie die Stromrechnung bezahlt haben, denn er teilt nur die Rechnung auf; das gilt auch, wenn der Betriebsstrom bei den Heizkosten in einem anderen Jahr steht. Heizt eine Anlage mit Messdienst, geben Sie am Abzug an, ob der Betrag dem Messdienst als Betriebsstrom gemeldet ist (dann steckt er in dessen Beträgen) oder ob Sie ihn selbst tragen; nur im zweiten Fall rechnet die Steuerübersicht ihn hinzu.`,
   },
@@ -579,16 +684,13 @@ export const GLOSSARY = {
   heatCostAllocator: {
     topic: 'heating',
     title: 'Heizkostenverteiler',
-    short:
-      'Ein kleines Gerät am Heizkörper, das anzeigt, wie viel dieser Heizkörper im Verhältnis zu den übrigen geheizt hat. Seine Werte sind keine Kilowattstunden, sondern Einheiten, die erst mit den Werten aller Geräte des Hauses etwas bedeuten. ' +
-      'Bei der Einheitsskala wird der Ablesewert mit dem Bewertungsfaktor des Heizkörpers malgenommen; die Abrechnung nennt den Faktor, damit der Mieter sie nachprüfen kann, so machen es die Messdienste. Bei der Produktskala ist er schon eingerechnet. ' +
-      'Elektronische Geräte setzen am Stichtag auf null und speichern den Wert des Stichtags. ' +
-      `Geräte, die nach dem ${NEW_DEVICES_AFTER} eingebaut wurden, müssen aus der Ferne ablesbar sein, alle übrigen ab dem ${RETROFIT_FROM}.`,
-    example:
-      `Im Wohnzimmer zeigt ein Verteiler mit Einheitsskala ${hcaDe(HCA.livingRaw)}, sein Bewertungsfaktor ist ${hcaDe(HCA.livingFactor)}: das sind ${hcaDe(HCA_LIVING)} Einheiten. ` +
-      `Im Bad zeigt einer ${hcaDe(HCA.bathRaw)} bei Faktor ${hcaDe(HCA.bathFactor)}: ${hcaDe(HCA_BATH)} Einheiten. ` +
-      `Die Wohnung hat damit ${hcaDe(HCA_FLAT)} von ${hcaDe(HCA.houseUnits)} Einheiten des Hauses, also ein Zehntel der Kosten nach Verbrauch, bei ${hcaDe(HCA.consumptionEuro)} € also ${hcaDe((HCA.consumptionEuro * HCA_FLAT) / HCA.houseUnits)} €. ` +
+    short: `Ein kleines Gerät am Heizkörper, das anzeigt, wie viel dieser Heizkörper im Verhältnis zu den übrigen geheizt hat. Seine Werte sind keine Kilowattstunden, sondern Einheiten, die erst mit den Werten aller Geräte des Hauses etwas bedeuten.`,
+    more: [
+      { heading: `Einheitsskala und Produktskala`, text: `Bei der Einheitsskala wird der Ablesewert mit dem Bewertungsfaktor des Heizkörpers malgenommen; die Abrechnung nennt den Faktor, damit der Mieter sie nachprüfen kann, so machen es die Messdienste. Bei der Produktskala ist er schon eingerechnet.` },
+      { heading: `Elektronische Geräte und Fernablesung`, text: `Elektronische Geräte setzen am Stichtag auf null und speichern den Wert des Stichtags. Geräte, die nach dem ${NEW_DEVICES_AFTER} eingebaut wurden, müssen aus der Ferne ablesbar sein, alle übrigen ab dem ${RETROFIT_FROM}.` },
       `Ist das Gerät nicht fernablesbar, obwohl es das sein müsste, darf der Mieter seinen Anteil an den Heizkosten um ${REMOTE_CUT} % kürzen.`,
+    ],
+    example: `Im Wohnzimmer zeigt ein Verteiler mit Einheitsskala ${hcaDe(HCA.livingRaw)}, sein Bewertungsfaktor ist ${hcaDe(HCA.livingFactor)}: das sind ${hcaDe(HCA_LIVING)} Einheiten. Im Bad zeigt einer ${hcaDe(HCA.bathRaw)} bei Faktor ${hcaDe(HCA.bathFactor)}: ${hcaDe(HCA_BATH)} Einheiten. Die Wohnung hat damit ${hcaDe(HCA_FLAT)} von ${hcaDe(HCA.houseUnits)} Einheiten des Hauses, also ein Zehntel der Kosten nach Verbrauch, bei ${hcaDe(HCA.consumptionEuro)} € also ${hcaDe((HCA.consumptionEuro * HCA_FLAT) / HCA.houseUnits)} €.`,
     norm: '§§ 5, 12 HeizkostenV',
     needed:
       'Wenn Ihr Haus Heizkostenverteiler hat. Rechnet ein Messdienst ab, übernehmen Sie seine Beträge als Einzelbeträge. ' +
@@ -619,7 +721,10 @@ export const GLOSSARY = {
     topic: 'co2',
     title: 'CO₂-Kostenaufteilung',
     short: 'Seit 2023 tragen Vermieter einen Teil der CO₂-Kosten der Heizung, und zwar umso mehr, je mehr CO₂ das Gebäude je Quadratmeter Wohnfläche ausstößt. Die Heizkostenabrechnung muss den Anteil des Mieters, die Einstufung des Gebäudes und die Berechnungsgrundlagen ausweisen.',
-    example: `600 € CO₂-Kosten in der Gasrechnung, 24.105,6 kg CO₂ bei 600 m² Wohnfläche: 40,2 kg je m², Stufe ${B1.range}. Der Vermieter trägt ${B1.percent} % der CO₂-Kosten, also ${(600 * B1.percent) / 100} €, die Mieter tragen ${600 - (600 * B1.percent) / 100} €. Fehlt die Aufteilung in der Heizkostenabrechnung, darf jeder Mieter seinen Anteil an den Heizkosten um ${CO2_CUT} % kürzen.`,
+    more: [
+      `Fehlt die Aufteilung in der Heizkostenabrechnung, darf jeder Mieter seinen Anteil an den Heizkosten um ${CO2_CUT} % kürzen.`,
+    ],
+    example: `600 € CO₂-Kosten in der Gasrechnung, 24.105,6 kg CO₂ bei 600 m² Wohnfläche: 40,2 kg je m², Stufe ${B1.range}. Der Vermieter trägt ${B1.percent} % der CO₂-Kosten, also ${(600 * B1.percent) / 100} €, die Mieter tragen ${600 - (600 * B1.percent) / 100} €.`,
     norm: '§§ 5, 7 CO2KostAufG',
     needed: `Ja, wenn Sie mit Gas, Heizöl, Flüssiggas oder Kohle heizen oder Ihr Wärmelieferant CO₂-Kosten ausweist, für jeden Abrechnungszeitraum, der am oder nach dem ${CO2_FROM} beginnt. Rechnet ein Messdienst oder die Gemeinschaft ab, übernehmen Sie deren Angaben auf der Seite Heizkosten. Hat der Messdienst Ihren Anteil vor der Verteilung abgezogen (Abzugszeile), können Sie statt der Angaben ${enclosedWay()} wählen: Mietfuchs prüft und bucht dann nichts, und die Abrechnung des Mieters verweist auf die beiliegende Heizkostenabrechnung des Messdienstes. Der Ausweis bleibt Ihre Pflicht (§ 7 Abs. 3 CO2KostAufG); ob der Verweis auf die beiliegende Abrechnung dafür genügt, ist nicht entschieden. Weist die Abrechnung Ihren Anteil nur aus, gibt es diese Wahl nicht, denn dann muss Mietfuchs ihn abziehen, sonst tragen die Mieter ihn mit. Für die Steuer kennt Mietfuchs Ihren Anteil bei beiliegender Abrechnung nicht als eigenen Posten: Wer ihn als Werbungskosten ansetzen will, nimmt als Betrag der Position die Summe aller Nutzer plus diesen Anteil. ${ENCLOSED_SELF_USED}`,
   },
@@ -660,8 +765,13 @@ export const GLOSSARY = {
   co2HalfSplit: {
     topic: 'co2',
     title: 'Hälftige Teilung ab 2028 (§ 5a CO2KostAufG)',
-    short: `Bei einer Gas-, Öl- oder Flüssiggasheizung, die nach dem ${germanDate(HEATING43.installedAfter)} in ein bestehendes Haus eingebaut wurde, tragen Sie ab dem ${germanDate(halfSplitFirstDay())} die Hälfte der Gasnetzentgelte und der CO₂-Kosten statt eines Anteils nach Stufen, ab dem ${germanDate(halfSplitBioFirstDay())} auch die Hälfte der Kosten des vorgeschriebenen Anteils an Biobrennstoff (höchstens für ${(HALF.bioCapPermille ?? 0) / 10} % des Brennstoffs). Abziehen müssen Sie Ihren Anteil in der Heizkostenabrechnung; sonst darf jeder Mieter seinen Anteil an den Heizkosten um ${CO2_CUT} % kürzen (§ 7 Abs. 5 Satz 3, Abs. 4 CO2KostAufG).`,
-    example: 'Heizperiode 01.05.2027–30.04.2028, Stufe 40 %, CO₂-Kosten 600 €; nach der Gradtagstabelle fallen 530 ‰ ab dem 01.01.2028 an. Sie tragen 0,47 × 600 € × 40 % + 0,53 × 600 € × 50 % = 271,80 €. Netzentgelte 2028 von 300,00 €: davon tragen Sie 150,00 €.',
+    short: `Bei einer Gas-, Öl- oder Flüssiggasheizung, die nach dem ${germanDate(HEATING43.installedAfter)} in ein bestehendes Haus eingebaut wurde, tragen Sie ab dem ${germanDate(halfSplitFirstDay())} die Hälfte der Gasnetzentgelte und der CO₂-Kosten statt eines Anteils nach Stufen.`,
+    more: [
+      `Ab dem ${germanDate(halfSplitBioFirstDay())} tragen Sie auch die Hälfte der Kosten des vorgeschriebenen Anteils an Biobrennstoff (höchstens für ${(HALF.bioCapPermille ?? 0) / 10} % des Brennstoffs).`,
+      `Abziehen müssen Sie Ihren Anteil in der Heizkostenabrechnung; sonst darf jeder Mieter seinen Anteil an den Heizkosten um ${CO2_CUT} % kürzen (§ 7 Abs. 5 Satz 3, Abs. 4 CO2KostAufG).`,
+      `Netzentgelte 2028 von 300,00 €: davon tragen Sie 150,00 €.`,
+    ],
+    example: `Heizperiode 01.05.2027–30.04.2028, Stufe 40 %, CO₂-Kosten 600 €; nach der Gradtagstabelle fallen 530 ‰ ab dem 01.01.2028 an. Sie tragen 0,47 × 600 € × 40 % + 0,53 × 600 € × 50 % = 271,80 €.`,
     norm: '§§ 5a, 5b, 5d, § 6 Abs. 1 Satz 2, § 7 Abs. 5 CO2KostAufG; § 43 Abs. 1, 7 GModG',
     needed: `Nur bei einer Heizung nach § 43 Abs. 1 GModG und Abrechnungen mit Tagen ab ${halfSplitFirstDay().slice(0, 4)}. Tragen Sie dann den Tag des Einbaus an der Heizung ein und bei jeder Gasrechnung die Netzentgelte. ` +
       'Ausnahmen: Nach einem Notfalleinbau ruht die Teilung zeitweise (§ 5a Abs. 4). ' +
@@ -685,8 +795,12 @@ export const GLOSSARY = {
   co2Refund: {
     topic: 'co2',
     title: 'CO₂-Erstattung, wenn der Mieter selbst heizt',
-    short: `Hat der Mieter einen eigenen Vertrag für Gas oder Öl, etwa für eine Gastherme in der Wohnung oder eine zentrale Heizung, deren Brennstoff er selbst bezieht, trägt er die CO₂-Kosten zunächst selbst. Den Anteil, den nach dem Stufenmodell der Vermieter trüge, kann er binnen ${SELF.claimMonths} Monaten nach der Abrechnung seines Lieferanten in Textform von Ihnen verlangen; bei einer Heizung nach § 43 GModG ab ${halfSplitFirstDay().slice(0, 4)} die Hälfte der CO₂-Kosten und der Gasnetzentgelte.`,
-    example: 'Gasrechnung 2025 des Mieters: 2.400 kg CO₂, Wohnung 80 m², also 30,0 kg je m² und Jahr; das ist die Stufe, in der der Vermieter 40 % trägt. CO₂-Kosten 600 €: Sie erstatten 240,00 €. Kocht der Mieter auch auf einem eigenen Gasherd, den er selbst angeschafft hat, sind es 228,00 €; ein mitvermieteter Herd kürzt nichts.',
+    short: `Hat der Mieter einen eigenen Vertrag für Gas oder Öl, etwa für eine Gastherme in der Wohnung oder eine zentrale Heizung, deren Brennstoff er selbst bezieht, trägt er die CO₂-Kosten zunächst selbst.`,
+    more: [
+      `Den Anteil, den nach dem Stufenmodell der Vermieter trüge, kann er binnen ${SELF.claimMonths} Monaten nach der Abrechnung seines Lieferanten in Textform von Ihnen verlangen; bei einer Heizung nach § 43 GModG ab ${halfSplitFirstDay().slice(0, 4)} die Hälfte der CO₂-Kosten und der Gasnetzentgelte.`,
+      `Kocht der Mieter auch auf einem eigenen Gasherd, den er selbst angeschafft hat, sind es 228,00 €; ein mitvermieteter Herd kürzt nichts.`,
+    ],
+    example: `Gasrechnung 2025 des Mieters: 2.400 kg CO₂, Wohnung 80 m², also 30,0 kg je m² und Jahr; das ist die Stufe, in der der Vermieter 40 % trägt. CO₂-Kosten 600 €: Sie erstatten 240,00 €.`,
     norm: '§ 2 Abs. 7, § 5 Abs. 3, § 6 Abs. 2, § 6 Abs. 3, § 8 Abs. 2, § 9 CO2KostAufG',
     needed: `Nur wenn ein Mieter selbst heizt und den Anspruch anzeigt. Stellen Sie sein Mietverhältnis dann in den Stammdaten unter Heizung auf „Mieter heizt selbst“ und erfassen Sie die Anzeige auf der Seite Kosten unter „CO₂-Erstattung“. ` +
       `Ist mit ihm eine Vorauszahlung auf Betriebskosten vereinbart, können Sie den Betrag in der nächsten Abrechnung nach der Anzeige verrechnen; sonst zahlen Sie spätestens ${SELF.refundMonths} Monate nach der Anzeige aus und tragen den Tag der Auszahlung an der Erstattung ein; die Steuerübersicht führt sie dann im Jahr der Auszahlung als Werbungskosten. ` +
@@ -697,10 +811,11 @@ export const GLOSSARY = {
   hotWaterShare: {
     topic: 'heating',
     title: 'Warmwasseranteil',
-    short:
-      'Bereitet die Heizung auch das Warmwasser, wird ein Teil ihrer Kosten dem Warmwasser zugerechnet. Die Wärme dafür ist mit einem Wärmezähler zu messen. ' +
-      'Die Formel nach dem Warmwasserverbrauch ist nur erlaubt, wenn das Messen nur mit unzumutbar hohem Aufwand möglich wäre; die Formel nach der Wohnfläche nur, wenn weder die Wärmemenge noch das Volumen des verbrauchten Warmwassers gemessen werden kann. ' +
-      'Wird Brennstoff in Litern, Kilogramm oder Kubikmetern abgerechnet, gilt der Heizwert laut Rechnung; die Werte der Heizkostenverordnung nur, wenn die Rechnung keinen nennt, und nur bei Heizkesseln.',
+    short: `Bereitet die Heizung auch das Warmwasser, wird ein Teil ihrer Kosten dem Warmwasser zugerechnet. Die Wärme dafür ist mit einem Wärmezähler zu messen.`,
+    more: [
+      `Die Formel nach dem Warmwasserverbrauch ist nur erlaubt, wenn das Messen nur mit unzumutbar hohem Aufwand möglich wäre; die Formel nach der Wohnfläche nur, wenn weder die Wärmemenge noch das Volumen des verbrauchten Warmwassers gemessen werden kann.`,
+      `Wird Brennstoff in Litern, Kilogramm oder Kubikmetern abgerechnet, gilt der Heizwert laut Rechnung; die Werte der Heizkostenverordnung nur, wenn die Rechnung keinen nennt, und nur bei Heizkesseln.`,
+    ],
     example:
       `Ein Haus mit ${dhwDe(DHW_EXAMPLE.areaM2)} m² heizt mit Erdgas, abgerechnet nach Brennwert: ${dhwDe(DHW_EXAMPLE.gasKwh)} kWh. Verbraucht wurden ${dhwDe(DHW_EXAMPLE.volumeM3)} m³ Warmwasser zu ${dhwDe(DHW_EXAMPLE.tempC)} °C. ` +
       `Aus dem Volumen: Q = ${dhwDe(DHW_VOLUME.effort, 1)} · ${dhwDe(DHW_EXAMPLE.volumeM3)} · (${dhwDe(DHW_EXAMPLE.tempC)} − ${dhwDe(DHW_VOLUME.coldWaterC)}) = ${dhwDe(DHW_Q_VOLUME)} kWh, ` +
@@ -720,9 +835,10 @@ export const GLOSSARY = {
   gasCalorificBasis: {
     topic: 'heating',
     title: 'Brennwert und Heizwert (Gas)',
-    short:
-      'Gas wird in Kubikmetern gemessen und in Kilowattstunden abgerechnet. Für die Umrechnung nimmt der Versorger meist den Brennwert, der die Wärme im Wasserdampf der Abgase mitzählt, seltener den Heizwert, der sie nicht mitzählt. ' +
-      'Welcher es ist, steht auf der Rechnung bei der Umrechnung von m³ in kWh. Für den Warmwasseranteil nach einer Formel zählt das: Bei Abrechnung nach Brennwert wird der Formelwert mit dem Faktor der Heizkostenverordnung multipliziert.',
+    short: `Gas wird in Kubikmetern gemessen und in Kilowattstunden abgerechnet. Für die Umrechnung nimmt der Versorger meist den Brennwert, der die Wärme im Wasserdampf der Abgase mitzählt, seltener den Heizwert, der sie nicht mitzählt. Welcher es ist, steht auf der Rechnung bei der Umrechnung von m³ in kWh.`,
+    more: [
+      `Für den Warmwasseranteil nach einer Formel zählt das: Bei Abrechnung nach Brennwert wird der Formelwert mit dem Faktor der Heizkostenverordnung multipliziert.`,
+    ],
     example:
       `Ein Haus braucht nach der Formel 15.000 kWh Wärme für das Warmwasser. Rechnet der Versorger nach Brennwert ab, setzt Mietfuchs 15.000 · ${dhwDe(DHW_FACTORS.gasCalorific, 2)} = ${dhwDe(15000 * DHW_FACTORS.gasCalorific)} kWh gegen die Kilowattstunden der Rechnung, nach Heizwert 15.000 kWh.`,
     norm: '§ 9 Abs. 2 Satz 6 Nr. 1 HeizkostenV',
@@ -770,10 +886,10 @@ export const GLOSSARY = {
   preCapture: {
     topic: 'heating',
     title: 'Vorerfassung nach Nutzergruppen',
-    short:
-      'Die Kosten einer Heizanlage gehen zuerst auf Gruppen von Nutzern und erst danach innerhalb jeder Gruppe auf die einzelnen Nutzer. Den Anteil jeder Gruppe misst ein eigener Zähler. ' +
-      'Vorgeschrieben ist das, wenn der Verbrauch der Nutzer einer Anlage nicht mit gleichen Ausstattungen erfasst wird, etwa Wärmezähler in einem Teil des Hauses und Heizkostenverteiler im anderen. ' +
-      'Bei unterschiedlichen Nutzungs- oder Gebäudearten oder aus anderen sachgerechten Gründen darf der Gebäudeeigentümer sie auch sonst durchführen.',
+    short: `Die Kosten einer Heizanlage gehen zuerst auf Gruppen von Nutzern und erst danach innerhalb jeder Gruppe auf die einzelnen Nutzer. Den Anteil jeder Gruppe misst ein eigener Zähler. Vorgeschrieben ist das, wenn der Verbrauch der Nutzer einer Anlage nicht mit gleichen Ausstattungen erfasst wird, etwa Wärmezähler in einem Teil des Hauses und Heizkostenverteiler im anderen.`,
+    more: [
+      `Bei unterschiedlichen Nutzungs- oder Gebäudearten oder aus anderen sachgerechten Gründen darf der Gebäudeeigentümer sie auch sonst durchführen.`,
+    ],
     example:
       'An einer Heizung hängen ein Laden und vier Wohnungen. Ein Wärmezähler misst für den Laden 6.000 kWh von 20.000 kWh des Hauses: 30 % der Heizkosten gehen an die Gruppe Laden, 70 % an die Gruppe Wohnungen, ' +
       'und innerhalb der Wohnungen wird nach deren Heizkostenverteilern verteilt.',
@@ -818,7 +934,10 @@ export const GLOSSARY = {
   heatingEstimate: {
     topic: 'heating',
     title: 'Schätzung bei Geräteausfall',
-    short: 'Fällt ein Zähler oder Heizkostenverteiler aus oder kann der Verbrauch aus einem anderen zwingenden Grund nicht ordnungsgemäß erfasst werden, wird der Verbrauch dieser Wohnung geschätzt: aus ihrem Verbrauch in einem vergleichbaren Zeitraum, aus dem Verbrauch einer vergleichbaren Wohnung oder aus dem Durchschnitt des Hauses. Der geschätzte Verbrauch tritt nur an die Stelle dessen, was nicht abgelesen werden konnte; hat ein Vormieter bis zur Zwischenablesung einen gültigen Wert, behält er ihn.',
+    short: `Fällt ein Zähler oder Heizkostenverteiler aus oder kann der Verbrauch aus einem anderen zwingenden Grund nicht ordnungsgemäß erfasst werden, wird der Verbrauch dieser Wohnung geschätzt: aus ihrem Verbrauch in einem vergleichbaren Zeitraum, aus dem Verbrauch einer vergleichbaren Wohnung oder aus dem Durchschnitt des Hauses.`,
+    more: [
+      `Der geschätzte Verbrauch tritt nur an die Stelle dessen, was nicht abgelesen werden konnte; hat ein Vormieter bis zur Zwischenablesung einen gültigen Wert, behält er ihn.`,
+    ],
     example:
       'Der Wärmezähler einer Wohnung mit 60 m² fällt aus. Die übrigen Wohnungen verbrauchen zusammen 28.000 kWh auf 140 m², das sind 200 kWh je m²: geschätzt werden 60 × 200 = 12.000 kWh. ' +
       `Die Wohnung hat 60 von 200 m², also 30 % der Fläche. Das ist mehr als ${ESTIMATE_THRESHOLD} %, und die Heizkosten werden deshalb in diesem Jahr nur nach der Fläche verteilt.`,
@@ -890,7 +1009,11 @@ export const GLOSSARY = {
   mainMeter: {
     topic: 'meters',
     title: 'Hauptzähler und Zwischenzähler',
-    short: 'Der Hauptzähler misst das ganze Haus, ein Zwischenzähler eine einzelne Wohnung. Fehlt nur Ihrer eigenen Wohnung der Zwischenzähler, gilt für sie der Rest des Hauptzählers, samt Messdifferenz. Fehlt er einer vermieteten Wohnung, rechnen Sie besser nach Fläche ab; zur Abrechnung nach Verbrauch sind Sie dann nicht verpflichtet. Rechnen Sie trotzdem so, lässt Mietfuchs den Rest des Hauptzählers beim Vermieter, sofern der Hauptzähler das ganze Jahr abgelesen ist; sonst tragen die übrigen Wohnungen diesen Verbrauch mit, und Mietfuchs warnt. Wollen Sie den Rest selbst verteilen, statt ihn zu tragen, stellen Sie das an der Kostenposition ein (siehe Allgemeinverbrauch und Bezugszähler).',
+    short: `Der Hauptzähler misst das ganze Haus, ein Zwischenzähler eine einzelne Wohnung. Fehlt nur Ihrer eigenen Wohnung der Zwischenzähler, gilt für sie der Rest des Hauptzählers, samt Messdifferenz.`,
+    more: [
+      `Fehlt er einer vermieteten Wohnung, rechnen Sie besser nach Fläche ab; zur Abrechnung nach Verbrauch sind Sie dann nicht verpflichtet. Rechnen Sie trotzdem so, lässt Mietfuchs den Rest des Hauptzählers beim Vermieter, sofern der Hauptzähler das ganze Jahr abgelesen ist; sonst tragen die übrigen Wohnungen diesen Verbrauch mit, und Mietfuchs warnt.`,
+      `Wollen Sie den Rest selbst verteilen, statt ihn zu tragen, stellen Sie das an der Kostenposition ein (siehe Allgemeinverbrauch und Bezugszähler).`,
+    ],
     example: 'Hauptzähler 200 m³, Zwischenzähler der Einliegerwohnung 40 m³, Ihre Wohnung ohne Zähler: Die übrigen 160 m³ gelten als Ihr Verbrauch. Bei 1.000 € Wasser trägt der Mieter der Einliegerwohnung 200 €, 800 € sind Ihr Eigenanteil.',
     needed: 'Wenn nicht jede Wohnung einen eigenen Zähler hat, etwa bei einer Einliegerwohnung. Lesen Sie den Hauptzähler dann zum 31.12. ab. Weicht die Summe der Wohnungszähler um mehr als etwa 20 % vom Hauptzähler ab, ist das Umlegen der Differenz nach der Rechtsprechung der Instanzgerichte angreifbar; klären Sie dann die Ursache.',
   },
@@ -901,7 +1024,11 @@ export const GLOSSARY = {
   meterRest: {
     topic: 'meters',
     title: 'Allgemeinverbrauch',
-    short: 'Was ein Bezugszähler misst, aber keiner der Zähler dahinter: die Messdifferenz der Zähler, Treppenhaus, Außenhahn oder ein Leck, und der Verbrauch von Einheiten ohne eigenen Zähler. Bei einer Position nach Verbrauch können Sie ihn nach Fläche, Personen oder Einheiten verteilen, im Verhältnis der Zähler, oder wie bisher behandeln (haben alle bewohnten Einheiten einen Zähler, im Verhältnis der Zähler, sonst tragen Sie ihn selbst); Zwischenzähler ohne Wohnung, etwa für den Garten, ziehen Sie vorher ab. Im Verhältnis der Zähler verteilt Mietfuchs nur unter den Einheiten der Abrechnung; Zähler von Einheiten außerhalb nehmen keinen Teil der Differenz mehr auf.',
+    short: `Was ein Bezugszähler misst, aber keiner der Zähler dahinter: die Messdifferenz der Zähler, Treppenhaus, Außenhahn oder ein Leck, und der Verbrauch von Einheiten ohne eigenen Zähler.`,
+    more: [
+      `Bei einer Position nach Verbrauch können Sie ihn nach Fläche, Personen oder Einheiten verteilen, im Verhältnis der Zähler, oder wie bisher behandeln (haben alle bewohnten Einheiten einen Zähler, im Verhältnis der Zähler, sonst tragen Sie ihn selbst); Zwischenzähler ohne Wohnung, etwa für den Garten, ziehen Sie vorher ab.`,
+      `Im Verhältnis der Zähler verteilt Mietfuchs nur unter den Einheiten der Abrechnung; Zähler von Einheiten außerhalb nehmen keinen Teil der Differenz mehr auf.`,
+    ],
     example: 'Der Hauptzähler zeigt 1.100 m³, die Wohnungszähler 400 und 600 m³: Der Allgemeinverbrauch sind 100 m³. Bei 1.100 € Wasser, Rest nach Fläche (40 und 60 m²), tragen die Mieter 400 € + 40 € = 440 € und 600 € + 60 € = 660 €.',
     norm: '§ 556a Abs. 1 BGB; BGH, Urteil vom 25.11.2009, VIII ZR 69/09',
     needed:
@@ -913,7 +1040,10 @@ export const GLOSSARY = {
   referenceMeter: {
     topic: 'meters',
     title: 'Bezugszähler',
-    short: 'Der Zähler, von dem der Allgemeinverbrauch abgezogen wird: meist der Hauptzähler des Hauses, sonst ein Zähler für einen Teil des Hauses, etwa der Allgemeinstromzähler oder der Zähler einer Wohngemeinschaft. Hinter ihm hängen die Zähler, deren Verbrauch er mitmisst. Misst er nur einen Teil des Hauses, beteiligen Sie unter „nur bestimmte Wohnungen beteiligen“ nur die Wohnungen dahinter, sonst bekommen auch Wohnungen davor einen Anteil.',
+    short: `Der Zähler, von dem der Allgemeinverbrauch abgezogen wird: meist der Hauptzähler des Hauses, sonst ein Zähler für einen Teil des Hauses, etwa der Allgemeinstromzähler oder der Zähler einer Wohngemeinschaft. Hinter ihm hängen die Zähler, deren Verbrauch er mitmisst.`,
+    more: [
+      `Misst er nur einen Teil des Hauses, beteiligen Sie unter „nur bestimmte Wohnungen beteiligen“ nur die Wohnungen dahinter, sonst bekommen auch Wohnungen davor einen Anteil.`,
+    ],
     example: 'Der Allgemeinstromzähler zeigt 2.000 kWh, der Zwischenzähler der Garage 200 kWh. Die Wohnungsstromzähler der Mieter hängen nicht dahinter. Bei 1.000 € trägt der Mieter der Garage 100 €, die übrigen 900 € (1.800 kWh) gehen nach Fläche an alle.',
     norm: '§ 556a Abs. 1 BGB',
     needed: `Nur wenn Sie den Allgemeinverbrauch verteilen. Lesen Sie den Bezugszähler zu Beginn und Ende des Zeitraums ab; deckt er ihn nicht, lässt sich der Rest nicht bilden. Für ihn gilt die Eichfrist wie für jeden Zähler (BGH VIII ZR 112/10). Messen alle Einheiten, verteilt Mietfuchs dann nach den Zählern; messen sie nicht, verteilt es die Position nicht.`,
@@ -931,7 +1061,10 @@ export const GLOSSARY = {
   meterUnit: {
     topic: 'meters',
     title: 'Einheit des Zählers',
-    short: 'Die Einheit, in der ein Zähler seinen Stand zeigt: bei Wärme kWh, MWh oder GJ, bei Wasser m³ oder Liter, bei Strom kWh oder MWh. Stehen Zähler, die gemeinsam verteilt werden, in verschiedenen dieser Einheiten, rechnet Mietfuchs sie ineinander um. Eine Einheit, die Mietfuchs für die Sparte nicht kennt (etwa m³ an einem Wärmezähler), rechnet es nicht um: Es rechnet, als zeigten alle Zähler dieselbe Einheit, und warnt.',
+    short: `Die Einheit, in der ein Zähler seinen Stand zeigt: bei Wärme kWh, MWh oder GJ, bei Wasser m³ oder Liter, bei Strom kWh oder MWh. Stehen Zähler, die gemeinsam verteilt werden, in verschiedenen dieser Einheiten, rechnet Mietfuchs sie ineinander um.`,
+    more: [
+      `Eine Einheit, die Mietfuchs für die Sparte nicht kennt (etwa m³ an einem Wärmezähler), rechnet es nicht um: Es rechnet, als zeigten alle Zähler dieselbe Einheit, und warnt.`,
+    ],
     example: 'Drei Wärmezähler zeigen kWh, einer MWh: 12.000 kWh, 15.000 kWh, 9.000 kWh und 16 MWh. Mietfuchs rechnet mit 16.000 kWh und verteilt nach 52.000 kWh. Ohne Umrechnung trüge der vierte Mieter fast nichts.',
     needed: 'Wenn Sie nach Verbrauch abrechnen. Wählen Sie auf der Seite Zähler die Einheit, die auf dem Zähler steht. Gaszähler zeigen m³, die Gasrechnung nennt kWh; das sind verschiedene Größen, die Mietfuchs nicht ineinander umrechnet. Den Gaszähler legen Sie deshalb in der Sparte „Sonstiges“ an.',
   },
@@ -967,15 +1100,24 @@ export const GLOSSARY = {
   combinedLine: {
     topic: 'costs',
     title: 'Sammelzeile',
-    short: `Eine Zeile der Abrechnung, die mehrere Kostenarten in einem Betrag nennt, hier Heizung, Warmwasser, Kaltwasser und Abwasser laut Abrechnung des Messdienstes. Eine Betriebskostenabrechnung muss die Kosten nach Kostenarten trennen; zusammenfassen darf sie nur Kostenarten, die sachlich eng zusammenhängen, etwa Frisch- und Abwasser bei einheitlicher Umlage. Eine unzulässige Zusammenfassung ist ein formeller Mangel dieser Position, und nach Ablauf der Abrechnungsfrist lässt er sich nicht mehr heilen: Eine Nachforderung aus der Position ist dann verloren; für die Vorauszahlungen lässt sich eine Abrechnung mit getrennten Positionen nachreichen. ${COMBINED_LINE_RISK} Einzeln ausgewiesen dürfen Kaltwasser und Entwässerung in der Heizkostenabrechnung stehen. Mietfuchs lässt die Sammelzeile zu, warnt in der Abrechnung und nennt je Mieter den Betrag der Zeile.`,
-    example: 'Der Messdienst nennt für Wohnung A 1.823,40 € aus Heizung, Warmwasser, Kaltwasser und Abwasser, und der Mieter hat 1.500 € vorausgezahlt; sonst ist in diesem Beispiel nichts abgerechnet. Hält ein Gericht die Zeile für einen Formfehler, sind die 323,40 € Nachforderung nach Ablauf der Abrechnungsfrist verloren. Nennt die Einzelabrechnung 1.240 € für Heizung und Warmwasser und 583,40 € für Kaltwasser und Abwasser, erfassen Sie zwei Positionen mit diesen Beträgen.',
+    short: `Eine Zeile der Abrechnung, die mehrere Kostenarten in einem Betrag nennt, hier Heizung, Warmwasser, Kaltwasser und Abwasser laut Abrechnung des Messdienstes. Mietfuchs lässt die Sammelzeile zu, warnt in der Abrechnung und nennt je Mieter den Betrag der Zeile.`,
+    more: [
+      { heading: `Wann Zusammenfassen erlaubt ist`, text: `Eine Betriebskostenabrechnung muss die Kosten nach Kostenarten trennen; zusammenfassen darf sie nur Kostenarten, die sachlich eng zusammenhängen, etwa Frisch- und Abwasser bei einheitlicher Umlage.` },
+      { heading: `Folgen einer unzulässigen Zusammenfassung`, text: `Eine unzulässige Zusammenfassung ist ein formeller Mangel dieser Position, und nach Ablauf der Abrechnungsfrist lässt er sich nicht mehr heilen: Eine Nachforderung aus der Position ist dann verloren; für die Vorauszahlungen lässt sich eine Abrechnung mit getrennten Positionen nachreichen. ${COMBINED_LINE_RISK} Einzeln ausgewiesen dürfen Kaltwasser und Entwässerung in der Heizkostenabrechnung stehen.` },
+      `Nennt die Einzelabrechnung 1.240 € für Heizung und Warmwasser und 583,40 € für Kaltwasser und Abwasser, erfassen Sie zwei Positionen mit diesen Beträgen.`,
+    ],
+    example: `Der Messdienst nennt für Wohnung A 1.823,40 € aus Heizung, Warmwasser, Kaltwasser und Abwasser, und der Mieter hat 1.500 € vorausgezahlt; sonst ist in diesem Beispiel nichts abgerechnet. Hält ein Gericht die Zeile für einen Formfehler, sind die 323,40 € Nachforderung nach Ablauf der Abrechnungsfrist verloren.`,
     norm: COMBINED_LINE_NORM,
     needed: 'Nur, wenn Sie den Haken „Der Betrag enthält auch Kaltwasser und Abwasser“ setzen. Nennt die Einzelabrechnung des Messdienstes die Kosten getrennt, brauchen Sie ihn nicht.',
   },
   individualAmounts: {
     topic: 'costs',
     title: 'Einzelbeträge',
-    short: `Die Beträge je Mieter stehen schon fest, etwa in der Abrechnung eines Messdienstes, und werden unverändert übernommen. Gemeint sind die Kosten des Mieters: Nennt die Abrechnung auch Vorauszahlungen und eine Nachzahlung oder ein Guthaben, zählt die Zeile mit den Kosten, denn die Vorauszahlungen rechnet Mietfuchs aus dem Mietverhältnis selbst an. Rechnet der Messdienst Heizung, Warmwasser, Kaltwasser und Abwasser in einem Betrag je Nutzer ab, tragen Sie diesen Betrag an einer Position „Heizung und Warmwasser“ ein und setzen den Haken „${INCLUDES_WATER_LABEL}“: Die Abrechnung des Mieters nennt die Zeile dann mit dem Zusatz „${INCLUDES_WATER_SUFFIX}“, die Beträge bleiben. ${COMBINED_LINE_RISK} Die Einzelabrechnung des Messdienstes legen Sie bei, denn sie schlüsselt die Kostenarten auf. Eine eigene Position „Wasser/Abwasser“ für dieselben Kosten steht dann nicht daneben. Das passt nur, wenn der Messdienst den CO₂-Anteil des Vermieters vor der Verteilung abgezogen hat; weist er ihn nur aus, erfassen Sie Heizung und Warmwasser und das Wasser als getrennte Positionen.`,
+    short: `Die Beträge je Mieter stehen schon fest, etwa in der Abrechnung eines Messdienstes, und werden unverändert übernommen. Gemeint sind die Kosten des Mieters: Nennt die Abrechnung auch Vorauszahlungen und eine Nachzahlung oder ein Guthaben, zählt die Zeile mit den Kosten, denn die Vorauszahlungen rechnet Mietfuchs aus dem Mietverhältnis selbst an.`,
+    more: [
+      { heading: `Heizung und Wasser in einem Betrag`, text: `Rechnet der Messdienst Heizung, Warmwasser, Kaltwasser und Abwasser in einem Betrag je Nutzer ab, tragen Sie diesen Betrag an einer Position „Heizung und Warmwasser“ ein und setzen den Haken „${INCLUDES_WATER_LABEL}“: Die Abrechnung des Mieters nennt die Zeile dann mit dem Zusatz „${INCLUDES_WATER_SUFFIX}“, die Beträge bleiben. ${COMBINED_LINE_RISK} Die Einzelabrechnung des Messdienstes legen Sie bei, denn sie schlüsselt die Kostenarten auf. Eine eigene Position „Wasser/Abwasser“ für dieselben Kosten steht dann nicht daneben.` },
+      { heading: `Messdienst weist CO₂-Anteil nur aus`, text: `Das passt nur, wenn der Messdienst den CO₂-Anteil des Vermieters vor der Verteilung abgezogen hat; weist er ihn nur aus, erfassen Sie Heizung und Warmwasser und das Wasser als getrennte Positionen.` },
+    ],
     example: 'Die Heizkostenabrechnung des Messdienstes über 3.000 € nennt 1.240 € für Wohnung A und 1.160 € für B; 600 € entfallen auf Ihre eigene Wohnung.',
     needed: 'Wenn ein Dienstleister wie ein Messdienst bereits je Wohnung abgerechnet hat.',
   },
@@ -1013,7 +1155,10 @@ export const GLOSSARY = {
     topic: 'condo',
     title: 'Hausgeld (Vorschuss)',
     short: 'Der monatliche Vorschuss, den Sie als Eigentümer an die Gemeinschaft zahlen, festgelegt im Wirtschaftsplan; er ist eine Vorauszahlung und noch keine Abrechnung. Erst die Hausgeldabrechnung nach Ende des Jahres sagt, welche Kosten wirklich angefallen sind, und ein Teil des Vorschusses ist meist die Zuführung zur Erhaltungsrücklage.',
-    example: 'Hausgeld 300 € im Monat, also 3.600 € im Jahr, davon 900 € Zuführung zur Erhaltungsrücklage: Im Jahr der Zahlung sind 2.700 € als Werbungskosten abziehbar, die 900 € erst, wenn die Gemeinschaft sie für eine Erhaltungsmaßnahme ausgibt. Eine Nachzahlung aus der Hausgeldabrechnung zählt im Jahr, in dem Sie sie bezahlen.',
+    more: [
+      `Eine Nachzahlung aus der Hausgeldabrechnung zählt im Jahr, in dem Sie sie bezahlen.`,
+    ],
+    example: `Hausgeld 300 € im Monat, also 3.600 € im Jahr, davon 900 € Zuführung zur Erhaltungsrücklage: Im Jahr der Zahlung sind 2.700 € als Werbungskosten abziehbar, die 900 € erst, wenn die Gemeinschaft sie für eine Erhaltungsmaßnahme ausgibt.`,
     norm: '§ 28 WEG; § 11 Abs. 2 EStG',
     needed: 'Nur bei einer vermieteten Eigentumswohnung. Für die Nebenkostenabrechnung Ihres Mieters zählt nicht der Vorschuss, sondern die Hausgeldabrechnung: Aus ihr übernehmen Sie die umlagefähigen Kosten. Für die Steuer zählt dagegen, wann das Geld abfließt, also der gezahlte Vorschuss im Jahr der Zahlung, ohne den Anteil der Erhaltungsrücklage. Mietfuchs stellt eine Position in das Jahr ihrer Abrechnung; haben Sie in einem anderen Jahr gezahlt, etwa eine Nachzahlung im Folgejahr, tragen Sie an der Position das Zahlungsdatum ein (siehe Zahlungsdatum).',
   },
@@ -1058,7 +1203,10 @@ export const GLOSSARY = {
   labor35a: {
     topic: 'tax',
     title: 'Lohnanteil nach § 35a EStG',
-    short: 'Der Teil einer Rechnung, der auf Arbeit entfällt, einschließlich Maschinen- und Fahrtkosten und Umsatzsteuer, ohne Material. Weist die Abrechnung den Anteil des Mieters daran aus oder bescheinigen Sie ihn, kann er 20 Prozent davon unmittelbar von seiner Einkommensteuer abziehen, je Haushalt und Jahr höchstens 4.000 € für haushaltsnahe Dienstleistungen und 1.200 € für Handwerkerleistungen, über alle Rechnungen zusammen. Voraussetzung ist, dass die Rechnung unbar an den Handwerker oder Dienstleister bezahlt wurde.',
+    short: `Der Teil einer Rechnung, der auf Arbeit entfällt, einschließlich Maschinen- und Fahrtkosten und Umsatzsteuer, ohne Material. Weist die Abrechnung den Anteil des Mieters daran aus oder bescheinigen Sie ihn, kann er 20 Prozent davon unmittelbar von seiner Einkommensteuer abziehen, je Haushalt und Jahr höchstens 4.000 € für haushaltsnahe Dienstleistungen und 1.200 € für Handwerkerleistungen, über alle Rechnungen zusammen.`,
+    more: [
+      `Voraussetzung ist, dass die Rechnung unbar an den Handwerker oder Dienstleister bezahlt wurde.`,
+    ],
     example: 'Gartenpflege 1.000 €, davon Lohn 800 €: Trägt der Mieter 250 € der Rechnung, entfallen davon 200 € auf Lohn, und er kann 20 % davon abziehen, also 40 €.',
     norm: '§ 35a Abs. 2, 3 und 5 EStG; BMF-Schreiben vom 09.11.2016',
     needed: 'Nicht Pflicht, aber für Ihre Mieter bares Geld. Den Lohnanteil finden Sie auf der Rechnung des Handwerkers oder Dienstleisters.',
@@ -1097,7 +1245,10 @@ export const GLOSSARY = {
     topic: 'heating',
     title: 'Eigene Heizperiode',
     short: 'Die Heizkosten werden für einen anderen Zeitraum abgerechnet als die übrigen Betriebskosten, meist für den des Messdienstes, etwa Mai bis April.',
-    example: 'Die Betriebskostenabrechnung 2026 umfasst Januar bis Dezember 2026, darin die Heizkosten der Heizperiode 01.05.2025–30.04.2026. Ein Mieter, der am 31.10.2025 ausgezogen ist, bekommt für 2026 eine Abrechnung nur mit seinen Heizkosten vom 01.05. bis 31.10.2025: Rechnet der Messdienst für die Wohnung 1.000,00 € ab, davon 412,30 € bis zum Auszug und 587,70 € für den Nachmieter, sind das 412,30 €.',
+    more: [
+      `Ein Mieter, der am 31.10.2025 ausgezogen ist, bekommt für 2026 eine Abrechnung nur mit seinen Heizkosten vom 01.05. bis 31.10.2025: Rechnet der Messdienst für die Wohnung 1.000,00 € ab, davon 412,30 € bis zum Auszug und 587,70 € für den Nachmieter, sind das 412,30 €.`,
+    ],
+    example: `Die Betriebskostenabrechnung 2026 umfasst Januar bis Dezember 2026, darin die Heizkosten der Heizperiode 01.05.2025–30.04.2026.`,
     norm: 'BGH, Urteil vom 30.04.2008, VIII ZR 240/07; § 556 Abs. 3 BGB',
     needed: 'Nur wenn Ihr Messdienst nicht im Zeitraum Ihrer Abrechnung abrechnet und Sie den Zeitraum nicht umstellen wollen. Zulässig ist das, wenn Heizkosten und übrige Kosten mit einer gemeinsamen Vorauszahlung abgerechnet werden. Werden die Heizkosten mit eigener Vorauszahlung getrennt abgerechnet, bekommt jede Heizperiode ihre eigene Heizkostenabrechnung mit eigener Frist; das ist eine Auslegung des Gesetzes. Legt Ihr Mietvertrag den Zeitraum fest, braucht eine Änderung die Zustimmung der Mieter.',
   },
@@ -1132,7 +1283,11 @@ export const GLOSSARY = {
   paymentDate: {
     topic: 'tax',
     title: 'Zahlungsdatum (Abflussprinzip)',
-    short: 'Für die Steuer zählen Werbungskosten in dem Kalenderjahr, in dem Sie sie bezahlt haben, nicht im Jahr der Abrechnung und nicht am Rechnungsdatum. Bei einer Überweisung ist das der Tag, an dem Ihr Auftrag bei Ihrer Bank einging (Konto gedeckt), bei einer Lastschrift der Tag des Einzugs, bar der Tag der Übergabe. Eine Erstattung zählt im Jahr, in dem sie Ihnen zufließt; Mietfuchs mindert damit vereinfachend die Kosten derselben Art, am Überschuss ändert das nichts. Ohne Datum gilt ein angegebenes Jahr der Zahlung, sonst stellt Mietfuchs eine Position in das Jahr ihrer Abrechnung.',
+    short: `Für die Steuer zählen Werbungskosten in dem Kalenderjahr, in dem Sie sie bezahlt haben, nicht im Jahr der Abrechnung und nicht am Rechnungsdatum. Bei einer Überweisung ist das der Tag, an dem Ihr Auftrag bei Ihrer Bank einging (Konto gedeckt), bei einer Lastschrift der Tag des Einzugs, bar der Tag der Übergabe.`,
+    more: [
+      `Eine Erstattung zählt im Jahr, in dem sie Ihnen zufließt; Mietfuchs mindert damit vereinfachend die Kosten derselben Art, am Überschuss ändert das nichts.`,
+      `Ohne Datum gilt ein angegebenes Jahr der Zahlung, sonst stellt Mietfuchs eine Position in das Jahr ihrer Abrechnung.`,
+    ],
     example: 'Grundsteuer 2025 über 600,00 €, bezahlt am 20.02.2026 nach einem späten Bescheid: Mit diesem Datum steht sie in der Steuerübersicht 2026 und fehlt in 2025. Die Abrechnung 2025 für die Mieter bleibt, wie sie ist.',
     norm: '§ 11 Abs. 2 Satz 1 EStG; H 11 EStH 2024 („Überweisung“); BFH, Beschluss vom 08.03.2016, VIII B 58/15 (Lastschrift); BFH, Urteil vom 22.09.1994, IX R 13/93 (Erstattung); Zehn-Tage-Regel: § 11 Abs. 2 Satz 2 EStG, BFH, Urteil vom 16.02.2022, X R 2/21',
     needed: 'Nur wenn Sie eine Rechnung in einem anderen Jahr bezahlt haben als im Jahr ihrer Abrechnung, etwa eine Nachzahlung im Folgejahr oder eine Versicherung, die Sie schon im Dezember für das nächste Jahr gezahlt haben. Tragen Sie es an der Kostenposition unter „Weitere Angaben“ ein. Bei Abschlägen lassen Sie es leer, das Datum steht immer für die ganze Position. Um den Jahreswechsel kann eine regelmäßig wiederkehrende Zahlung zum Vorjahr oder Folgejahr gehören (Zehn-Tage-Regel); bei Kostenpositionen weist Mietfuchs darauf hin, rechnet es aber nicht. Bei der Grundsteuer greift die Regel nicht, denn ihre Fälligkeiten (§ 28 GrStG) liegen nie in dieser Zeit.',
@@ -1171,7 +1326,11 @@ export const GLOSSARY = {
   fuelDelivery: {
     topic: 'heating',
     title: 'Lieferung (Rechnung des Versorgers)',
-    short: 'Eine Rechnung über Brennstoff oder Energie, auf der Seite Heizkosten eingetragen: bei Gas, Fernwärme und Strom mit ihrem Rechnungszeitraum, bei Heizöl, Flüssiggas, Pellets, Holz und Kohle mit Lieferdatum und Menge. Reicht eine Gasrechnung über die Heizperiode hinaus, teilt Mietfuchs sie auf die Heizperioden auf; bei Brennstoff mit Vorrat ergibt die Bestandsrechnung den Verbrauch. Bei freien Schlüsseln verknüpfen Sie die Kostenposition mit ihr. Ergeben die Positionen einer Lieferung zusammen weniger als 0 €, ist sie eine Gutschrift ohne Rechnung: Sie belegt keinen Verbrauch, deckt also keine Tage ab und zählt keinen CO₂-Ausstoß; ihr Betrag mindert die Heizkosten der Heizperioden ihres Zeitraums.',
+    short: `Eine Rechnung über Brennstoff oder Energie, auf der Seite Heizkosten eingetragen: bei Gas, Fernwärme und Strom mit ihrem Rechnungszeitraum, bei Heizöl, Flüssiggas, Pellets, Holz und Kohle mit Lieferdatum und Menge. Reicht eine Gasrechnung über die Heizperiode hinaus, teilt Mietfuchs sie auf die Heizperioden auf; bei Brennstoff mit Vorrat ergibt die Bestandsrechnung den Verbrauch.`,
+    more: [
+      `Bei freien Schlüsseln verknüpfen Sie die Kostenposition mit ihr.`,
+      `Ergeben die Positionen einer Lieferung zusammen weniger als 0 €, ist sie eine Gutschrift ohne Rechnung: Sie belegt keinen Verbrauch, deckt also keine Tage ab und zählt keinen CO₂-Ausstoß; ihr Betrag mindert die Heizkosten der Heizperioden ihres Zeitraums.`,
+    ],
     example: 'Gasrechnung 15.03.2025–14.03.2026 über 6.500,00 €, Heizperiode Mai bis April: Nach Gradtagen gehören 848,71 ‰ in 2025/2026 (5.516,61 €), der Rest von 983,39 € in 2024/2025.',
     norm: '§ 7 Abs. 2 HeizkostenV',
     needed: 'Wenn eine Rechnung über die Heizperiode hinausreicht oder Mietfuchs die CO₂-Kosten selbst aufteilen soll. Ohne Verknüpfung verteilt Mietfuchs die Position ganz in ihrem Zeitraum und grenzt nichts ab.',
@@ -1179,7 +1338,10 @@ export const GLOSSARY = {
   fuelStock: {
     topic: 'heating',
     title: 'Brennstoffvorrat (Bestandsrechnung)',
-    short: 'Bei Heizöl, Flüssiggas, Pellets, Holz und Kohle liegt der Brennstoff im Tank oder Lager, und nicht jede Lieferung wird im selben Abrechnungszeitraum verbraucht. Umgelegt werden die Kosten der verbrauchten Brennstoffe und ihrer Lieferung, nicht der bezahlten Rechnungen: Anfangsbestand plus Lieferungen minus Endbestand. Wie der Endbestand zu bewerten ist, regelt die Heizkostenverordnung nicht; Mietfuchs rechnet wie die Kommentarliteratur und die Messdienste, dass das Älteste zuerst verbraucht wird, und bewertet den Endbestand zu den Preisen der jüngsten Lieferungen.',
+    short: `Bei Heizöl, Flüssiggas, Pellets, Holz und Kohle liegt der Brennstoff im Tank oder Lager, und nicht jede Lieferung wird im selben Abrechnungszeitraum verbraucht. Umgelegt werden die Kosten der verbrauchten Brennstoffe und ihrer Lieferung, nicht der bezahlten Rechnungen: Anfangsbestand plus Lieferungen minus Endbestand.`,
+    more: [
+      `Wie der Endbestand zu bewerten ist, regelt die Heizkostenverordnung nicht; Mietfuchs rechnet wie die Kommentarliteratur und die Messdienste, dass das Älteste zuerst verbraucht wird, und bewertet den Endbestand zu den Preisen der jüngsten Lieferungen.`,
+    ],
     example: 'Anfangsbestand 2.000 l für 1.900 €, Lieferungen 3.000 l für 3.150 € und 2.500 l für 2.500 €, Endbestand 1.800 l. Der Endbestand stammt aus der jüngsten Lieferung und ist 1.800 € wert. Verbraucht wurden 5.700 l für 1.900 € + 3.150 € + 2.500 € − 1.800 € = 5.750 €; bezahlt haben Sie in diesem Zeitraum 5.650 €. Die 100 € Unterschied stehen in der Abrechnung als „aus dem Vorrat“ und „im Vorrat“.',
     norm: '§ 7 Abs. 2 HeizkostenV; BGH VIII ZR 156/11',
     needed: 'Ja, wenn Sie mit Heizöl, Flüssiggas, Pellets, Holz oder Kohle heizen und die Heizkosten selbst nach Schlüsseln verteilen, oder wenn der Messdienst die CO₂-Kosten nicht aufgeteilt hat. Dann tragen Sie auf der Seite Heizkosten in der Karte „Vorrat“ je Heizperiode den Endbestand ein und nur in der ersten auch den Anfangsbestand; danach übernimmt Mietfuchs den Endbestand der Vorperiode.',
@@ -1187,7 +1349,11 @@ export const GLOSSARY = {
   perUnitHeating: {
     topic: 'heating',
     title: 'Etagenheizung',
-    short: 'Eine Heizung in der Wohnung, meist eine Gastherme, die nur diese Wohnung versorgt. Die Heizkostenverordnung gilt dafür nicht, denn sie regelt nur zentrale Anlagen und die Wärmelieferung (§ 1 Abs. 1 HeizkostenV). Hat der Vermieter den Gasvertrag, sind die CO₂-Kosten aufzuteilen; eingestuft wird über die Gesamtwohnfläche der vermieteten Wohnungen mit eigener Heizung (§ 5 Abs. 1 Satz 2 CO2KostAufG). Ob der Vermieter die Gaskosten selbst als Betriebskosten umlegen darf, ist nicht geklärt: Die Betriebskostenverordnung nennt bei Etagenheizungen nur Reinigung und Wartung (§ 2 Nr. 4 Buchstabe d BetrKV), Buchstabe a bis c gelten für zentrale Anlagen und die Wärmelieferung.',
+    short: `Eine Heizung in der Wohnung, meist eine Gastherme, die nur diese Wohnung versorgt. Die Heizkostenverordnung gilt dafür nicht, denn sie regelt nur zentrale Anlagen und die Wärmelieferung (§ 1 Abs. 1 HeizkostenV).`,
+    more: [
+      `Hat der Vermieter den Gasvertrag, sind die CO₂-Kosten aufzuteilen; eingestuft wird über die Gesamtwohnfläche der vermieteten Wohnungen mit eigener Heizung (§ 5 Abs. 1 Satz 2 CO2KostAufG).`,
+      `Ob der Vermieter die Gaskosten selbst als Betriebskosten umlegen darf, ist nicht geklärt: Die Betriebskostenverordnung nennt bei Etagenheizungen nur Reinigung und Wartung (§ 2 Nr. 4 Buchstabe d BetrKV), Buchstabe a bis c gelten für zentrale Anlagen und die Wärmelieferung.`,
+    ],
     example: `EG mit 60 m² und OG mit 40 m², je mit eigener Gastherme auf Ihren Vertrag; die Rechnungen nennen 1.800 kg und 1.200 kg CO₂ und CO₂-Kosten von 200 € und 120 €. 3.000 kg auf 100 m² ergeben 30,0 kg je m², Stufe ${E1.range}; Sie tragen ${E1.percent} %, beim EG ${(200 * E1.percent) / 100} €, beim OG ${(120 * E1.percent) / 100} €.`,
     norm: '§ 1 Abs. 1 HeizkostenV; § 2 Nr. 4 BetrKV; § 5 Abs. 1 Satz 2 CO2KostAufG',
     needed: 'Wenn in Wohnungen Thermen über Ihren Gasvertrag laufen. Jede Wohnung braucht dafür einen eigenen Gaszähler, denn die Rechnung gehört zu ihr. Umgelegt werden dürfen Betriebskosten nur, wenn der Mietvertrag es vereinbart (§ 556 Abs. 1 Satz 1 BGB); für die Gaskosten einer Etagenheizung prüfen Sie das bitte mit Ihrem Mietvertrag, im Zweifel mit Ihrem Haus- und Grundbesitzerverein. Hat der Mieter den Vertrag, gibt es keine Heizanlage des Hauses.',
@@ -1195,8 +1361,12 @@ export const GLOSSARY = {
   boilerSwap: {
     topic: 'heating',
     title: 'Heizung erneuert (Kesseltausch) und Restbestand',
-    short: 'Wird die Heizung erneuert, endet die bisherige Heizanlage am Tag vor dem Tausch, und eine neue beginnt mit denselben Wohnungen. Bleibt Heizöl, Flüssiggas oder Pellets im Tank, ist das der Restbestand. Heizt die neue Anlage mit demselben Brennstoff aus demselben Tank weiter, wird er ihr Anfangsbestand; Mietfuchs fragt das beim Tausch. Sonst tragen ihn die Mieter nicht, denn umgelegt werden nur die Kosten der verbrauchten Brennstoffe (§ 7 Abs. 2 HeizkostenV). Er bleibt dann mit seinem Wert bei Ihnen.',
-    example: `Ölheizung bis 30.06., danach Gas. 500 l Restöl zu 1,05 € tragen die Mieter nicht, 525 € bleiben bei Ihnen. Eingestuft wird das Gebäude über das ganze Jahr: 12.043,35 kg aus dem Öl und 3.000 kg aus dem Gas auf 300 m² ergeben 50,1 kg je m² und ${K1.percent} %; das Öl allein ergäbe 40,1 kg je m² und ${K0.percent} %.`,
+    short: `Wird die Heizung erneuert, endet die bisherige Heizanlage am Tag vor dem Tausch, und eine neue beginnt mit denselben Wohnungen. Bleibt Heizöl, Flüssiggas oder Pellets im Tank, ist das der Restbestand.`,
+    more: [
+      `Heizt die neue Anlage mit demselben Brennstoff aus demselben Tank weiter, wird er ihr Anfangsbestand; Mietfuchs fragt das beim Tausch. Sonst tragen ihn die Mieter nicht, denn umgelegt werden nur die Kosten der verbrauchten Brennstoffe (§ 7 Abs. 2 HeizkostenV). Er bleibt dann mit seinem Wert bei Ihnen.`,
+      `Eingestuft wird das Gebäude über das ganze Jahr: 12.043,35 kg aus dem Öl und 3.000 kg aus dem Gas auf 300 m² ergeben 50,1 kg je m² und ${K1.percent} %; das Öl allein ergäbe 40,1 kg je m² und ${K0.percent} %.`,
+    ],
+    example: `Ölheizung bis 30.06., danach Gas. 500 l Restöl zu 1,05 € tragen die Mieter nicht, 525 € bleiben bei Ihnen.`,
     norm: '§ 7 Abs. 2 HeizkostenV; § 5 Abs. 1 Satz 1 CO2KostAufG',
     needed: 'Wenn die Heizung im Lauf eines Abrechnungszeitraums ersetzt wird. Bleibt der Energieträger gleich und läuft er über denselben Zähler, etwa Gas über denselben Gaszähler, brauchen Sie keinen Tausch.',
   },
@@ -1260,8 +1430,13 @@ export const GLOSSARY = {
   heatDelivery: {
     topic: 'heating',
     title: 'Wärmelieferung (Contracting, Fernwärme)',
-    short: `Liefert ein Dritter die Wärme, aus einem Wärmenetz (Fernwärme) oder aus einer Anlage im Haus, die er betreibt (Contracting), sind die Heizkosten das Entgelt für die Wärmelieferung und die Kosten des Betriebs der Hausanlagen. Verteilt werden sie nach der Heizkostenverordnung zu ${SHARE.min} bis ${SHARE.max} Prozent nach Verbrauch; nicht der Pflichtanteil von ${FORCED} % für ältere, nicht nach der Wärmeschutzverordnung 1994 gedämmte Gebäude mit Öl- oder Gasheizung und überwiegend gedämmten Leitungen, denn der gilt nur für die eigene Heizung (§ 7 Abs. 3 HeizkostenV verweist nicht auf Abs. 1 Satz 2).`,
-    example: `Ein Contractor betreibt den Gaskessel im Keller und stellt 6.000 € Arbeitspreis und 1.200 € Grundpreis in Rechnung; dazu kommen 150 € Strom für die Pumpen der Hausanlage. Die Heizkosten sind 7.350 €. Wird der Warmwasseranteil mit einer Formel bestimmt, ist ihr Wert durch ${dhwDe(DHW_FACTORS.heatSupplyDivisor, 2)} zu teilen (÷ ${dhwDe(DHW_FACTORS.heatSupplyDivisor, 2)}), nicht wie bei eigenem Erdgas nach Brennwert mit ${dhwDe(DHW_FACTORS.gasCalorific, 2)} zu malnehmen. Die CO₂-Kosten teilt Mietfuchs wie bei Fernwärme auf: heizt er mit Gas, Öl oder Kohle, muss der Lieferant die CO₂-Angaben ausweisen.`,
+    short: `Liefert ein Dritter die Wärme, aus einem Wärmenetz (Fernwärme) oder aus einer Anlage im Haus, die er betreibt (Contracting), sind die Heizkosten das Entgelt für die Wärmelieferung und die Kosten des Betriebs der Hausanlagen.`,
+    more: [
+      `Verteilt werden sie nach der Heizkostenverordnung zu ${SHARE.min} bis ${SHARE.max} Prozent nach Verbrauch; nicht der Pflichtanteil von ${FORCED} % für ältere, nicht nach der Wärmeschutzverordnung 1994 gedämmte Gebäude mit Öl- oder Gasheizung und überwiegend gedämmten Leitungen, denn der gilt nur für die eigene Heizung (§ 7 Abs. 3 HeizkostenV verweist nicht auf Abs. 1 Satz 2).`,
+      `Wird der Warmwasseranteil mit einer Formel bestimmt, ist ihr Wert durch ${dhwDe(DHW_FACTORS.heatSupplyDivisor, 2)} zu teilen (÷ ${dhwDe(DHW_FACTORS.heatSupplyDivisor, 2)}), nicht wie bei eigenem Erdgas nach Brennwert mit ${dhwDe(DHW_FACTORS.gasCalorific, 2)} zu malnehmen.`,
+      `Die CO₂-Kosten teilt Mietfuchs wie bei Fernwärme auf: heizt er mit Gas, Öl oder Kohle, muss der Lieferant die CO₂-Angaben ausweisen.`,
+    ],
+    example: `Ein Contractor betreibt den Gaskessel im Keller und stellt 6.000 € Arbeitspreis und 1.200 € Grundpreis in Rechnung; dazu kommen 150 € Strom für die Pumpen der Hausanlage. Die Heizkosten sind 7.350 €.`,
     norm: '§ 556c BGB; §§ 1, 5, 8 bis 11 WärmeLV; § 1 Abs. 1 Nr. 2 und Abs. 3, § 7 Abs. 3 und 4, § 9 Abs. 2 Satz 6 Nr. 2, § 11 Abs. 1 Nr. 4 HeizkostenV; § 2 Nr. 4 Buchst. c BetrKV; § 2 Abs. 1 Satz 2, § 3 Abs. 4 CO2KostAufG',
     needed: `Wenn Ihr Haus mit Fernwärme oder von einem Contractor versorgt wird. Umlegen dürfen Sie die Kosten der Wärmelieferung, wenn der Mietvertrag es vorsieht (§ 2 Nr. 4 Buchst. c BetrKV). Haben Sie während laufender Mietverhältnisse von der eigenen Heizung umgestellt, gelten für diese Mieter die Voraussetzungen des § 556c BGB: bessere Effizienz und keine höheren Kosten als vorher. Außerdem ist die Umstellung spätestens ${SWITCH.noticeMonths} Monate vorher in Textform anzukündigen; fehlt die Ankündigung, beginnt die Frist für Einwendungen gegen die Abrechnung erst später (§ 11 Abs. 3 WärmeLV). Auch wer eine Betriebskostenpauschale zahlt, trägt die Heizkosten als Betriebskosten, denn § 556 Abs. 2 BGB lässt sie „als Pauschale oder als Vorauszahlung“ ausweisen (Auslegung von Mietfuchs); bei einer Inklusivmiete fehlt die Umlagevereinbarung, und § 556c gilt nicht. Hat der Mieter vorher selbst geheizt, etwa mit Einzelöfen, gilt § 556c nicht; ob und wie weit er die Kosten trägt, hängt dann von einer Vereinbarung ab, die auch stillschweigend entstehen kann. Der Bundesgerichtshof hat eine solche Vereinbarung im entschiedenen Fall jedenfalls über die Kosten angenommen, die bei eigener zentraler Versorgung nach § 7 Abs. 2 und § 8 Abs. 2 HeizkostenV angefallen wären (BGH, Urteil vom 20.05.2026, VIII ZR 46/25). Mietfuchs nennt das in der Abrechnung, wenn Sie an der Heizanlage den Tag der Umstellung eintragen. Betreibt ein Contractor den Kessel im Haus, wählen Sie bei der Heizanlage den Brennstoff des Kessels und setzen das Häkchen „Contracting“. Rechnet der Lieferant unmittelbar mit den Mietern ab und legt dabei die Anteile der Mieter am Gesamtverbrauch zugrunde, gelten die Pflichten des Gebäudeeigentümers aus der Heizkostenverordnung für ihn (§ 1 Abs. 3 HeizkostenV); misst er den Verbrauch jeder Wohnung selbst, gilt die Verordnung für diese Verteilung nicht. Wählen Sie dann bei „Wer erstellt Ihre Heizkostenabrechnung?“ die Antwort „Der Wärmelieferant rechnet unmittelbar mit den Mietern ab“; Mietfuchs legt in beiden Fällen keine Heizanlage an. Im ersten Fall sind die Kosten der Hausanlagen, die nicht in den Kosten der Wärmelieferung enthalten sind und die Sie gesondert abrechnen, von der Verteilung nach Verbrauch ausgenommen (§ 11 Abs. 1 Nr. 4 HeizkostenV).`,
   },
@@ -1318,7 +1493,10 @@ export const GLOSSARY = {
     topic: 'tenants',
     title: 'Guthaben nach dem Auszug',
     short: 'Ein eigener Baustein des Anschreibens für ein Guthaben, wenn das Mietverhältnis beendet ist. Statt „mit der nächsten Mietzahlung verrechnet“ sagt er, dass der Betrag überwiesen wird, und bittet um die Bankverbindung, denn eine nächste Mietzahlung, mit der sich verrechnen ließe, kommt nicht mehr.',
-    example: 'Erika Mustermann ist zum 30.06.2025 ausgezogen, ihre Abrechnung 2025 ergibt ein Guthaben von 40,00 €. Im Anschreiben steht: „Es ergibt sich ein Guthaben von 40,00 €. Da Ihr Mietverhältnis beendet ist, wird es Ihnen überwiesen; bitte teilen Sie dafür Ihre Bankverbindung mit.“ Bei einem Mieter, der weiter wohnt, bleibt der Satz zur Verrechnung mit der nächsten Mietzahlung.',
+    more: [
+      `Bei einem Mieter, der weiter wohnt, bleibt der Satz zur Verrechnung mit der nächsten Mietzahlung.`,
+    ],
+    example: `Erika Mustermann ist zum 30.06.2025 ausgezogen, ihre Abrechnung 2025 ergibt ein Guthaben von 40,00 €. Im Anschreiben steht: „Es ergibt sich ein Guthaben von 40,00 €. Da Ihr Mietverhältnis beendet ist, wird es Ihnen überwiesen; bitte teilen Sie dafür Ihre Bankverbindung mit.“`,
     needed: 'Mietfuchs wählt ihn von selbst, wenn das Mietverhältnis im abgerechneten Zeitraum oder vor dem Tag des Briefs endet. Zieht der Mieter nur innerhalb desselben Objekts in eine andere Wohnung um (ein neues Mietverhältnis mit demselben Namen, das am Tag des Briefs läuft), gilt er als nicht ausgezogen. Den Text ändern Sie in der Vorlage des Anschreibens, für alle Objekte, ein Objekt oder einen Mieter. Haben Sie beim Mieter selbst einen eigenen Text zum Guthaben geschrieben, gilt dieser auch nach dem Auszug, solange es für ihn keinen eigenen zum Guthaben nach dem Auszug gibt. Ein eigener Text zum Guthaben in der Vorlage oder am Objekt gilt dagegen nicht für Ausgezogene; das Fenster „Anschreiben“ und die Hinweise der Seite Abrechnung sagen es. Abrechnungen, die vorher abgeschlossen wurden, behalten ihren Satz.',
   },
   // Datensicherung: das Backup als ZIP-Datei, im Unterschied zu den automatischen Sicherungen im Verlauf
@@ -1326,7 +1504,10 @@ export const GLOSSARY = {
     topic: 'operation',
     title: 'Backup',
     short: 'Eine ZIP-Datei mit Ihrem ganzen Bestand: der Datenbank, allen hochgeladenen Belegen sowie Logo und Briefpapier. Sie laden sie in den Einstellungen unter „Daten & Sicherung“ herunter und spielen sie dort wieder ein, auch auf einem anderen Rechner.',
-    example: 'Die Datei heißt etwa mietfuchs-backup-2026-11-20.zip. Das Cockpit erinnert, wenn das letzte Backup älter als 30 Tage ist oder seither eine Abrechnung abgeschlossen wurde. Nicht enthalten sind die API-Schlüssel externer KI-Dienste, das Passwort der Anmeldung, das Zertifikat für die verschlüsselte Verbindung und die automatischen Sicherungen aus dem Verlauf.',
+    more: [
+      `Nicht enthalten sind die API-Schlüssel externer KI-Dienste, das Passwort der Anmeldung, das Zertifikat für die verschlüsselte Verbindung und die automatischen Sicherungen aus dem Verlauf.`,
+    ],
+    example: `Die Datei heißt etwa mietfuchs-backup-2026-11-20.zip. Das Cockpit erinnert, wenn das letzte Backup älter als 30 Tage ist oder seither eine Abrechnung abgeschlossen wurde.`,
     needed: 'Ja. Ihre Daten liegen nur auf Ihrem Rechner; ohne ein Backup auf einem anderen Datenträger, etwa einem USB-Stick, sind sie bei einem Defekt oder Diebstahl verloren. Die automatischen Sicherungen im Verlauf liegen auf demselben Rechner und helfen nur gegen einen Bedienfehler.',
   },
 } satisfies Record<string, Term>

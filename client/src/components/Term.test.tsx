@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import Term, { TermHelp } from './Term'
+import { GLOSSARY } from '../../../shared/glossary.ts'
 import Drawer from './Drawer'
 import { UIProvider } from './feedback'
 import { OpenFormScope } from '../testing/openForm'
@@ -59,6 +60,21 @@ test('ein unbekannter Begriff stürzt nicht ab, sondern zeigt nur seinen Text', 
   // @ts-expect-error: absichtlich ein Begriff, den es nicht gibt
   render(<p><Term id="gibtEsNichtMehr" /></p>)
   expect(screen.getByText('gibtEsNichtMehr')).toBeTruthy()
+})
+
+// #765: Das Popover bleibt kurz: Satz, Punkte als Liste und Beispiel; die ausführliche Erklärung steht nur in „Hilfe & Begriffe“.
+test('das Popover zeigt Satz, Punkte als Liste und Beispiel, nicht die ausführliche Erklärung (`more`)', () => {
+  render(<p><Term id="bankSuggestion">Ampel</Term></p>)
+  fireEvent.click(screen.getByRole('button', { name: 'Ampel' }))
+  const t = GLOSSARY.bankSuggestion
+  const pop = screen.getByRole('dialog', { name: t.title })
+  expect(pop.textContent).toContain(t.short)
+  expect(within(within(pop).getByRole('list')).getAllByRole('listitem').map((li) => li.textContent)).toEqual([...t.points])
+  expect(pop.textContent).toContain(t.example)
+  for (const m of t.more) if (typeof m !== 'string') {
+    expect(pop.textContent).not.toContain(m.heading)
+    expect(pop.textContent).not.toContain(m.text)
+  }
 })
 
 test('„Mehr in ‚Hilfe & Begriffe‘ →“ springt über die App zum Begriff und schließt die Erklärung', async () => {

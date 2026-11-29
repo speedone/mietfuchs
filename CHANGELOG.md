@@ -33,6 +33,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Prüfung wie beim Anlegen und dem Schutz gegen zwei offene Fenster. Das Fenster zeigt auch Art und Monat laut Verwendungszweck (ein offener Entwurf der Zeile geht hinein), fragt bei einer Miete in einem Jahr ohne Mietverhältnis wie das Anlegen und nennt nach dem Speichern das Jahr, wenn die Zahlung aus der Liste verschwindet. Das Mietverhältnis bleibt, der Satz im Fenster nennt
   den Weg (löschen und neu anlegen). Ist die Zahlung einem Kontoumsatz zugeordnet, lehnt der Server jetzt jede Änderung von
   Betrag, Datum und Mietverhältnis ab (bisher durfte der Betrag sinken), das Fenster sperrt beide Felder und nennt den Weg („Lösen …“ und „Lösen und Zahlung löschen“ auf der Seite Kontoauszug, danach neu buchen) ([#764](https://github.com/speedone/mietfuchs/issues/764)).
+- Begriffserklärungen: Die Erklärung am Begriff (das „?“) ist wieder kurz. Sie nennt, was der Begriff ist und woran Sie es
+  in Mietfuchs merken, bei der Ampel des Kontoauszugs als Liste mit den drei Zuständen statt als Fließtext, und das
+  Beispiel. Die ausführliche Erklärung steht in „Hilfe & Begriffe“, dort mit Zwischenüberschriften; die Suche der Hilfe
+  findet auch Wörter, die nur dort stehen. Die Sätze der bisherigen Erklärungen stehen unverändert dort
+  ([#765](https://github.com/speedone/mietfuchs/issues/765)).
 
 - Abschluss: Jede abgeschlossene Abrechnung und Heizkostenabrechnung trägt jetzt, in welchem Format und mit welcher
   Version von Mietfuchs sie gespeichert wurde. Spätere Jahre lesen aus ihr Eigenanteil, Vorauszahlungen, Betriebsstrom

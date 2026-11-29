@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { computeSettlement } from '../src/calc.ts'
 import { snapshotFor, snapshotOf, type SnapshotCostItem, type SnapshotSource } from '../src/snapshot.ts'
 import { GLOSSARY } from '../../shared/glossary.ts'
+import { explained, exampled } from '../testing/glossaryText.ts'
 
 const item = (over: Partial<SnapshotCostItem> & Pick<SnapshotCostItem, 'id' | 'period' | 'key'>): SnapshotCostItem => ({
   category: 'Müllabfuhr', description: `Müllabfuhr ${startYearOf(over.period)}`, amountCents: 60000, ...over,
@@ -80,9 +81,9 @@ test('Lexikon: Wechsel des Umlageschlüssels nach § 556a Abs. 2 und 3 BGB', () 
   const t = GLOSSARY.keyChange
   assert.match(t.norm, /§ 556a Abs\. 2/)
   assert.match(t.norm, /Abs\. 3/)
-  assert.match(t.short, /Textform/)
-  assert.match(t.short, /vor Beginn/)
-  assert.match(t.short + t.needed, /Verbrauch/)
+  assert.match(explained(t), /Textform/)
+  assert.match(explained(t), /vor Beginn/)
+  assert.match(explained(t) + t.needed, /Verbrauch/)
   assert.match(t.needed, /Eigentumswohnung/)
 })
 
@@ -151,8 +152,8 @@ test('Durchsicht (Recht): bei Heizung und Warmwasser gilt § 6 Abs. 4 Heizkosten
 
 test('Durchsicht (Recht): das Lexikon sagt „bleibt es bei den Personen“ und nennt den Rückfall nach Abs. 3', () => {
   const t = GLOSSARY.keyChange
-  assert.match(t.example, /bleibt es bei den Personen/)
-  assert.doesNotMatch(t.example, /für dieses Jahr/)
+  assert.match(exampled(t), /bleibt es bei den Personen/)
+  assert.doesNotMatch(exampled(t), /für dieses Jahr/)
   assert.match(t.needed, /billigem Ermessen/)
   assert.match(t.needed, /HeizkostenV/)
 })
