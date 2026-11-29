@@ -1146,7 +1146,9 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   `insertEntityIn` bzw. `insertDepositEntriesIn`, ein Eintrag im Verlauf je Lauf. Das Monats-Soll liefert
   `bankLedgerOf` (index.ts) aus dem Mietkonto, für die Rückfrage beim Einlesen nur das Soll (`sollOnly`);
   `GET /api/bank/open-count` zählt ohne es (Cockpit).
-- **Wächter an Zielen** (`db/bankGuard.ts`): Eine verknüpfte Zahlung oder Kautionsbuchung lässt sich senken, aber nicht
+- **Wächter an Zielen** (`db/bankGuard.ts`): Eine verknüpfte **Zahlung** ändert weder Betrag noch Datum noch
+  Mietverhältnis (#764, `linkedPaymentRefusal`: der Umsatz der Bank ist die Wahrheit; Notiz und Monat bleiben frei, Weg
+  „Lösen …“ auf der Seite Kontoauszug). Eine verknüpfte Kautionsbuchung lässt sich senken, aber nicht
   über den Umsatz heben, die Art wechseln (außer Eingang und Ertrag) oder umhängen; „Ist das die Kaution?“ hängt die
   Zuordnung mit um. Lösen (`DELETE /api/bank/links/:id`) löscht das Ziel nur, wenn es aus dem Umsatz entstand.
 

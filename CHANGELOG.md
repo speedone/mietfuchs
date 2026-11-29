@@ -8,6 +8,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Mietkonto: Eine erfasste Zahlung lässt sich berichtigen (✎ „Zahlung bearbeiten“): Datum, Betrag und Notiz, mit derselben
+  Prüfung wie beim Anlegen und dem Schutz gegen zwei offene Fenster. Das Mietverhältnis bleibt, der Satz im Fenster nennt
+  den Weg (löschen und neu anlegen). Ist die Zahlung einem Kontoumsatz zugeordnet, lehnt der Server jetzt jede Änderung von
+  Betrag, Datum und Mietverhältnis ab (bisher durfte der Betrag sinken), das Fenster sperrt beide Felder und nennt „Lösen …“
+  auf der Seite Kontoauszug ([#764](https://github.com/speedone/mietfuchs/issues/764)).
+
 - Abschluss: Jede abgeschlossene Abrechnung und Heizkostenabrechnung trägt jetzt, in welchem Format und mit welcher
   Version von Mietfuchs sie gespeichert wurde. Spätere Jahre lesen aus ihr Eigenanteil, Vorauszahlungen, Betriebsstrom
   und Vorrat, „In die Staffel übernehmen“ die angekündigte Anpassung; eine Version, die das Format eines Abschlusses

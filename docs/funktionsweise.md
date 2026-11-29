@@ -111,6 +111,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    zu einem gewählten Monat in einem Schritt, auch rückwirkend: je Monat eine Zahlung über den offenen Rest, für diesen
    Monat und am Fälligkeitstag, nach einer Vorschau. Ein Klick auf einen offenen Monat belegt die einzelne Zahlung
    ebenso vor.
+   Eine erfasste Zahlung berichtigen Sie mit ✎: Datum, Betrag und Notiz lassen sich ändern, das Mietverhältnis nicht
+   (falsch zugeordnet heißt löschen und neu anlegen). Ist die Zahlung einem Kontoumsatz zugeordnet, gelten Datum und
+   Betrag der Bank; sie ändern sich erst, wenn Sie auf der Seite Kontoauszug die Zuordnung mit „Lösen …“ aufheben. Eine
+   Zahlung aus der Verrechnung der Kaution ändern Sie dort, wo sie entstand.
    Beginnt oder endet ein Mietverhältnis im Lauf eines Monats, setzen Mietkonto und Abrechnung
    Miete und Vorauszahlung dieses Monats nach Kalendertagen an (Einzug am 15.03. bei 150 €
    Vorauszahlung: 17 von 31 Tagen, 82,26 €); das ist eine Auslegung, ein Hinweis nennt den Betrag,
