@@ -270,3 +270,59 @@ test('#762 M1 (b): nach Übernehmen und Wiederöffnen nennt „bisher“ die Rat
     s.stop()
   }
 })
+
+// #762, Nachtrag Punkt 3: Der Monat der Anpassung wandert nach dem Wiederöffnen nicht. Ohne eigene Angabe rechnete das
+// Anschreiben den Monat aus dem Tag des Wiederöffnens (Oktober statt Mai). Die Übernahme in die Staffel hält ihren Monat an
+// der Anpassung des Mietverhältnisses fest; Brief, Seitenfenster und Übersicht „Ergebnis je Mieter“ nennen ihn. Aus der
+// Staffel wird er bewusst nicht gelesen: Eine von Hand eingetragene Stufe mit demselben Betrag ergäbe sonst einen
+// rückwirkenden Monat (§ 560 Abs. 4 BGB wirkt nur für die Zukunft).
+test('#762 Punkt 3: übernommen ab Mai, an einem späteren Tag wieder geöffnet: Brief und Übersicht nennen Mai', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  let s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-03-10' })
+  try {
+    const t = await house(s)
+    // Eigener Betrag, ohne eigenen Monat: Vorgabe ist Mai 2026 (übernächster nach dem 10.03.).
+    assert.equal((await send(s, `/api/settlement/2025/letters/${t.id}`, 'PUT', { adjustment: { mode: 'custom', cents: 5500 } })).status, 200)
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', { sentAt: '2026-03-10' })).status, 201)
+    const p = await plan(s)
+    assert.deepEqual([p.items[0]?.from, p.items[0]?.state], ['2026-05', 'pending'])
+    assert.equal((await send(s, '/api/settlement/2025/prepayment-steps', 'POST', { tenancyIds: [t.id], token: p.token })).status, 200)
+    s.child.kill()
+    await new Promise((resolve) => s.child.once('exit', resolve))
+    s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-08-10' })
+    assert.equal((await send(s, '/api/settlement/2025/close', 'DELETE')).status, 200)
+    const l = (await s.api<Settlement>('/api/settlement/2025')).letters?.[t.id] ?? assert.fail('kein Anschreiben')
+    assert.equal(l.adjustment.from, '2026-05')
+    assert.match(plain(l.texts.adjustCustom), /Mai 2026/)
+    // Das Seitenfenster liest die eigene Anpassung über die Route der Anschreiben.
+    const own = await s.api<Record<string, { adjustment: { mode: string, cents: number | null, from: string | null } | null }>>('/api/settlement/2025/letters')
+    assert.deepEqual(own[t.id]?.adjustment, { mode: 'custom', cents: 5500, from: '2026-05' })
+    const row = (await s.api<SettlementOverview>('/api/settlement-overview?scope=property&period=2025')).parts[0]?.rows[0]
+    assert.equal(row?.settled ? row.fromMonth : assert.fail('keine Zeile'), '2026-05')
+  } finally {
+    s.stop()
+  }
+})
+
+// Die Übernahme ohne eigene Anpassung (Vorschlag): Die Zeile entsteht mit dem Vorschlag und dem Monat der Stufe. Ein von
+// Hand geänderter Monat bei der Übernahme gilt, denn die Stufe steht ab ihm in der Staffel.
+test('#762 Punkt 3: Übernahme des Vorschlags mit geändertem Monat hält diesen Monat fest', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  let s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-03-10' })
+  try {
+    const t = await house(s)
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', { sentAt: '2026-03-10' })).status, 201)
+    const p = await plan(s, { [t.id]: '2026-06' })
+    assert.equal((await send(s, '/api/settlement/2025/prepayment-steps', 'POST', { tenancyIds: [t.id], token: p.token, months: { [t.id]: '2026-06' } })).status, 200)
+    // Der eingefrorene Stand bleibt, wie zugestellt (Mai).
+    assert.equal((await s.api<Settlement>('/api/settlement/2025')).letters?.[t.id]?.adjustment.from, '2026-05')
+    s.child.kill()
+    await new Promise((resolve) => s.child.once('exit', resolve))
+    s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-09-01' })
+    assert.equal((await send(s, '/api/settlement/2025/close', 'DELETE')).status, 200)
+    const l = (await s.api<Settlement>('/api/settlement/2025')).letters?.[t.id] ?? assert.fail('kein Anschreiben')
+    assert.deepEqual([l.adjustment.mode, l.adjustment.newCents, l.adjustment.from], ['suggestion', 5000, '2026-06'])
+  } finally {
+    s.stop()
+  }
+})

@@ -69,6 +69,21 @@ export async function saveTenancyLetter(db: Executor, tenancyId: string, doc: st
   await db.insert(tenancyLetterAdjustments).values({ tenancyId, doc, ...row }).onConflictDoUpdate({ target: [tenancyLetterAdjustments.tenancyId, tenancyLetterAdjustments.doc], set: row })
 }
 
+// #762, Nachtrag Punkt 3: „In die Staffel übernehmen“ hält den Monat der übernommenen Stufe an der Anpassung des
+// Mietverhältnisses fest. Ohne das rechnete das Anschreiben nach dem Wiederöffnen den Monat aus dem Tag des Wiederöffnens
+// (übernächster Monat), und der Brief nannte einen späteren Monat als die Staffel. Eine vorhandene Zeile behält Art und
+// Betrag, nur der Monat wird gesetzt. Ohne Zeile galt beim Abschluss die Vorgabe der Einstellungen, und sie hat eine
+// Anpassung angekündigt, war also der Vorschlag (ein eigener Betrag steht immer in einer Zeile); die neue Zeile nennt ihn.
+export async function holdAdjustmentMonth(db: Executor, tenancyId: string, doc: string, month: string): Promise<void> {
+  const where = and(eq(tenancyLetterAdjustments.tenancyId, tenancyId), eq(tenancyLetterAdjustments.doc, doc))
+  const [row] = await db.select().from(tenancyLetterAdjustments).where(where)
+  if (row) {
+    if (row.fromMonth !== month) await db.update(tenancyLetterAdjustments).set({ fromMonth: month }).where(where)
+    return
+  }
+  await db.insert(tenancyLetterAdjustments).values({ tenancyId, doc, mode: 'suggestion', cents: null, fromMonth: month, heatingCents: null })
+}
+
 // ---------- Schlüssel, die nicht mehr passen (Integrationsdurchsicht zu #415) ----------
 //
 // Der Schlüssel `doc` nennt das Objekt und den Zeitraum (`<Objekt>:<Zeitraum>`) bzw. Anlage und Heizperiode

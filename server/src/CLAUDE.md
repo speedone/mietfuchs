@@ -834,8 +834,12 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   `adjustment.beforeCents`/`heatingBeforeCents` für die Übersicht und die Vorschau im Seitenfenster (`prepaymentBeforeAt`).
   Gilt der neue Betrag vom Zeitraumende bis vor `from` durchgehend (`differs: false`), kündigt `buildLetter` nichts an, auch
   wenn ab `from` eine andere Stufe steht. So gibt es kein „bisher 150 €, neu 150 €“ (Invariante in letter.test.ts), auch nach
-  „In die Staffel übernehmen“ und Wiederöffnen an einem späteren Tag. **Offen**: Der Monat wandert dann mit dem Tag des
-  Wiederöffnens (`adjustFromFor(asOf)`), statt den der übernommenen Stufe zu nennen.
+  „In die Staffel übernehmen“ und Wiederöffnen an einem späteren Tag. **Der Monat wandert dabei nicht** (#762, Punkt 3):
+  Die Übernahme schreibt ihren Monat in `tenancy_letter_adjustments.from_month` dieser Abrechnung (`holdAdjustmentMonth` in
+  db/letters.ts, im Vorgang der Stufe; eine vorhandene Zeile behält Art und Betrag, sonst eine neue mit dem Vorschlag, denn
+  ein eigener Betrag steht immer in einer Zeile). Nie aus der Staffel abgelesen: Eine von Hand eingetragene Stufe mit
+  demselben Betrag ergäbe einen rückwirkenden Monat (§ 560 Abs. 4 BGB wirkt nur für die Zukunft). Keine Migration, der
+  eingefrorene Stand bleibt unberührt.
 - **Keine Anpassung, wenn das Mietverhältnis vor `from` endet** (#762, `endsBefore`: Ende vor dem ersten Tag des Monats):
   `buildLetter` setzt `newCents` und `from` auf `null`, auch bei einem eigenen Betrag; die Sperre von „In die Staffel
   übernehmen“ nimmt dieselbe Funktion. Besteht es am ersten Tag noch, bleibt die Anpassung (die Vorauszahlung des Monats ist

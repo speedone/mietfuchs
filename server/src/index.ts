@@ -65,7 +65,7 @@ import { connect, loadMigrations, type Database, type Executor } from './db/clie
 import { databaseProblem } from './db/errors.ts'
 import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
-import { savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter } from './db/letters.ts'
+import { holdAdjustmentMonth, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter } from './db/letters.ts'
 import { DEFAULT_LETTER_TEXTS, isMonthKey, lettersOf, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
 import { readInstallationDesign, readPropertyDesign, referencedDesignFiles, saveInstallationDesign, savePropertyDesign } from './db/letterDesign.ts'
 import { LETTER_DESIGN_LIMITS, LIMIT_TEXT, MIME_TYPES, designFileType, isDesignFileName, letterDesignFiles } from '../../shared/letterDesign.ts'
@@ -2241,23 +2241,27 @@ function stepMonthsOf(req: Request, periodTo: string): Record<string, string> {
   return out
 }
 
-async function stepInputOf(db: Database, req: Request): Promise<StepInput> {
+// `doc`: der Schlüssel der Anpassungen je Mieter dieser Abrechnung (#762, Punkt 3).
+async function stepInputOf(db: Database, req: Request): Promise<StepInput & { doc: string }> {
   const plantId: unknown = req.params.plant
   let closed: { closedAt: string, sentAt: string | null, settlement: unknown } | null
   let periodTo: string
   let scope: StepInput['scope']
   let heatingSeparateAt: StepInput['heatingSeparateAt']
+  let doc: string
   if (typeof plantId === 'string') {
     const target = await heatingTargetOf(db, req)
     closed = (await findClosedHeatingSettlement(db, target.plant.id, target.period.key)) ?? null
     periodTo = target.period.to
     scope = 'heating'
+    doc = letterDoc(target.period.key, { plantId: target.plant.id })
   } else {
     const property = await propertyOf(db, req)
     const period = await periodOf(db, req, property)
     closed = (await findClosedSettlement(db, property, period.key)) ?? null
     periodTo = period.to
     scope = 'all'
+    doc = letterDoc(period.key, { propertyId: property })
     // Integrationsdurchsicht 0.13.0 (#435): ob die Heizung im Monat der neuen Stufe noch getrennt abgerechnet wird.
     const rules = rulesOf((await listProperties(db)).find((p) => p.id === property))
     const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === property)
@@ -2287,6 +2291,7 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput> {
     letters: frozenStepLetters(stand),
     tenancies: await readTenancies(db),
     months: stepMonthsOf(req, periodTo),
+    doc,
   }
 }
 
@@ -2317,6 +2322,9 @@ const stepSaveRoute = async (req: Request, res: Response) => {
       for (const [tenancyId, patch] of patches) {
         const current = all.find((t) => t.id === tenancyId)
         if (current) await patchTenancyIn(tx, current, patch)
+        // #762, Punkt 3: Der Monat der Stufe gilt fortan für das Anschreiben dieser Abrechnung, auch nach dem Wiederöffnen.
+        const month = plan.items.find((it) => it.tenancyId === tenancyId)?.from
+        if (month) await holdAdjustmentMonth(tx, tenancyId, input.doc, month)
       }
     })
     return { written: [...patches.keys()] }
