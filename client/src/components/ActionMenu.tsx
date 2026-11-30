@@ -3,7 +3,7 @@
 // Blatt unten. Dazu das Muster „Menü“ der ARIA-Praxis: Knopf mit `aria-haspopup="menu"`, das Popover mit `role="menu"`,
 // Einträge als `menuitem`, Pfeiltasten, Pos1 und Ende; der Fokus beginnt auf dem ersten Eintrag. Ein gesperrter Eintrag
 // bleibt erreichbar (`aria-disabled`, nicht `disabled`) und trägt seinen Grund sichtbar und im Namen.
-import { useEffect, useId, useRef, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useId, useRef, type KeyboardEvent } from 'react'
 import { usePopover } from './popover'
 
 export type MenuItem<Id extends string = string> = {
@@ -21,8 +21,9 @@ type Props<Id extends string> = {
   onSelect: (id: Id) => void
 }
 
-// Ein Eintrag mit Gefahr (Löschen) trägt im Text selbst „…“, denn eine Rückfrage folgt (tenancyActions.ts).
-const itemClass = (item: MenuItem) => `btn ghost small block w-full text-left aria-disabled:cursor-not-allowed aria-disabled:text-muted${item.danger ? ' danger-ghost' : ''}`
+// Gestaltung in tw.css (`menu-item`, `menu-danger`): gesperrt sichtbar gedämpft, Gefahr immer in Rot, nicht nur beim
+// Überfahren. Ein Eintrag mit Gefahr trägt im Text selbst „…“, denn eine Rückfrage folgt (tenancyActions.ts).
+const itemClass = (item: MenuItem) => `btn ghost small menu-item${item.danger ? ' menu-danger' : ''}`
 
 const entries = (menu: HTMLElement | null) => [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
 
@@ -40,6 +41,12 @@ export function ActionMenu<Id extends string>({ context, items, onSelect }: Prop
   }, [pop.open])
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    // Menümuster: Die Einträge sind kein Halt der Tabulatortaste; Tab verlässt das Menü, der Fokus geht an „Mehr“.
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      pop.hide()
+      return
+    }
     const list = entries(e.currentTarget.closest('[role="menu"]'))
     if (list.length === 0) return
     const at = list.indexOf(document.activeElement as HTMLElement)
@@ -60,14 +67,19 @@ export function ActionMenu<Id extends string>({ context, items, onSelect }: Prop
       </button>
       {pop.render({
         // Keine Anzeige-Utility am Popover selbst: `flex` schlüge das `display: none` des geschlossenen Popovers.
-        className: 'min-w-56',
+        className: 'action-menu',
         role: 'menu',
         label: `Aktionen zu ${context}`,
-        children: <div role="none" className="flex flex-col gap-1">{items.map((item, i) => (
+        children: <div role="none" className="flex flex-col gap-1">
+          {/* Am Handy steht das Menü als Blatt unten, fern der Zeile: dort sagt der Name, wofür es gilt. Vorleser hören ihn
+              im Namen des Menüs. */}
+          <p data-menu-title="" aria-hidden="true" className="sm:hidden m-0 font-strong">{context}</p>
+          {items.map((item, i) => (<Fragment key={item.id}>
+          {item.danger && i > 0 && <div role="separator" className="menu-separator" />}
           <button
-            key={item.id}
             type="button"
             role="menuitem"
+            tabIndex={-1}
             className={itemClass(item)}
             aria-disabled={item.reason !== null ? true : undefined}
             aria-describedby={item.reason !== null ? `${reasonId}-${i}` : undefined}
@@ -81,7 +93,8 @@ export function ActionMenu<Id extends string>({ context, items, onSelect }: Prop
             {item.label}
             {item.reason !== null && <span id={`${reasonId}-${i}`} className="block muted text-s font-normal">{item.reason}</span>}
           </button>
-        ))}</div>,
+          </Fragment>))}
+        </div>,
       })}
     </>
   )

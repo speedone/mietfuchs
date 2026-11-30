@@ -1044,8 +1044,10 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   der Mietverhältnisse in [tenancyActions.ts](src/tenancyActions.ts)): Die häufigste Aktion bleibt als Knopf (✎), alles
   Übrige (Mieterwechsel, Kaution führen, Mieterhöhung, „Mietverhältnis löschen …“) steht im Menü. Gebaut auf `usePopover`
   mit `role: 'menu'` (dritter Nutzer in S12), Knopf „Mehr“ mit dem Mieter als `sr-only`, `aria-haspopup="menu"`; Einträge
-  `menuitem`, Pfeiltasten, Pos1, Ende, Fokus beginnt beim ersten. **Ein gesperrter Eintrag bleibt stehen** (`aria-disabled`,
-  nicht `disabled`, damit er erreichbar ist) und trägt seinen Grund im Text. Gewählt wird erst, wenn das Menü zu ist und
+  `menuitem` mit `tabIndex={-1}` (Pfeiltasten rundum, Pos1, Ende; Tab schließt und gibt den Fokus an „Mehr“), Fokus beginnt
+  beim ersten. **Ein gesperrter Eintrag bleibt stehen** (`aria-disabled`, nicht `disabled`, damit er erreichbar ist), sieht
+  gesperrt aus (`menu-item` in tw.css) und trägt seinen Grund im Text. Ein Eintrag mit Gefahr steht hinter einem
+  `separator` immer in Rot (`menu-danger`); Breite höchstens 24rem (`action-menu`), am Handy über den Einträgen der Name. Gewählt wird erst, wenn das Menü zu ist und
   den Fokus an „Mehr“ zurückgegeben hat; sonst nähme er dem eben geöffneten Seitenfenster den Fokus. Tests wählen über
   `chooseAction` (src/testing/actionMenu.ts), der Browserlauf öffnet Seitenfenster auch aus dem ersten Menü einer Seite.
 - **Neues anlegen steht oben rechts**: für die Seite in `PageHeader actions`, für eine Karte in

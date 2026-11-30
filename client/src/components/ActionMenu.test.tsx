@@ -83,3 +83,34 @@ test('Esc schließt und gibt den Fokus an den Knopf', async () => {
   await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull())
   await waitFor(() => expect(document.activeElement).toBe(trigger))
 })
+
+// Nacharbeit aus der Bedienprüfung (#765): Menümuster der ARIA-Praxis, gesperrt sichtbar, Gefahr abgesetzt.
+test('Einträge sind kein Halt der Tabulatortaste; Tab verlässt das Menü und gibt den Fokus an „Mehr“', async () => {
+  const { trigger } = show()
+  fireEvent.click(trigger)
+  const items = await screen.findAllByRole('menuitem')
+  expect(items.map((i) => i.getAttribute('tabindex'))).toEqual(['-1', '-1', '-1'])
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Tab' })
+  await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(trigger))
+})
+
+test('ein gefährlicher Eintrag steht hinter einem Trennstrich und trägt die Gefahr in der Gestaltung, nicht nur beim Überfahren', async () => {
+  const { trigger } = show()
+  fireEvent.click(trigger)
+  const items = await screen.findAllByRole('menuitem')
+  const danger = items[2] ?? expect.fail('kein dritter Eintrag')
+  expect(danger.previousElementSibling?.getAttribute('role')).toBe('separator')
+  expect(danger.classList.contains('menu-danger')).toBe(true)
+  expect(items[1]?.classList.contains('menu-item')).toBe(true)
+})
+
+test('am Handy steht der Name des Mietverhältnisses über den Einträgen (für Vorleser nennt ihn der Name des Menüs)', async () => {
+  const { trigger } = show()
+  fireEvent.click(trigger)
+  const menu = await screen.findByRole('menu')
+  const title = menu.querySelector('[data-menu-title]') ?? expect.fail('keine Überschrift')
+  expect(title.textContent).toBe('Anna Becker')
+  expect(title.getAttribute('aria-hidden')).toBe('true')
+  expect(title.className).toContain('sm:hidden')
+})

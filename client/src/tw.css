@@ -696,3 +696,42 @@
     }
   }
 }
+
+/* Aktionsmenü „Mehr“ (#765, ActionMenu.tsx): nicht breiter als nötig, höchstens 24rem, damit ein langer Grund nicht die
+   Spalten der Tabelle zudeckt (am Handy das Blatt in voller Breite). Ein gesperrter Eintrag sieht gesperrt aus wie ein
+   Knopf mit `disabled` (index.css), bleibt aber erreichbar; ein Eintrag mit Gefahr steht immer in Rot, nicht erst beim
+   Überfahren, hinter einem Trennstrich. */
+@utility action-menu {
+  width: max-content;
+  max-width: min(24rem, calc(100vw - --spacing(4)));
+  @media (max-width: 640px) {
+    width: 100%;
+    max-width: none;
+  }
+}
+@utility menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  border-color: transparent;
+  &:hover {
+    border-color: transparent;
+  }
+  &[aria-disabled='true'] {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+  &[aria-disabled='true']:hover {
+    background: transparent;
+    border-color: transparent;
+    color: inherit;
+  }
+}
+@utility menu-danger {
+  color: var(--red);
+}
+@utility menu-separator {
+  border-top: 1px solid var(--line);
+  margin-block: --spacing(1);
+}
