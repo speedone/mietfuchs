@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "534eff46-a573-4edb-8d23-10f15ff5303e",
+  "id": "97f449a4-b5d3-40b4-ba1e-d56ab13e380e",
   "prevId": "1219a2ce-e926-4cc2-a3fe-29a8c49f33fc",
   "tables": {
     "ai_slots": {
@@ -1072,8 +1072,8 @@
           "name": "bank_transactions_answer_as_known",
           "value": "\"answer_as\" IN ('rent', 'deposit')"
         },
-        "bank_transactions_answer_pair": {
-          "name": "bank_transactions_answer_pair",
+        "bank_transactions_answer_complete": {
+          "name": "bank_transactions_answer_complete",
           "value": "(\"answer_as\" IS NULL) = (\"answer_tenancy_id\" IS NULL)"
         },
         "bank_transactions_booking_date_valid": {

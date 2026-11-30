@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest'
 import { claimPaymentForm, claimsForYear, claimView, cockpitClaimText, unassignedText } from './settlementClaimsView'
-import type { PeriodKey, SettlementClaim } from './types'
+import { periodKey } from '../../shared/period.ts'
+import type { SettlementClaim } from './types'
 
 // fmtEuro setzt ein geschütztes Leerzeichen vor das Eurozeichen.
 const plain = <T,>(v: T): T => JSON.parse(JSON.stringify(v).replace(/\u00a0|\u202f/g, ' ')) as T
-const P = '2025-01' as PeriodKey
+const P = periodKey('2025-01')
 const claim = (over: Partial<SettlementClaim> = {}): SettlementClaim => ({
   key: 'objekt:h|2025-01|t1', designation: 'objekt:h|2025-01', tenancyId: 't1', tenantName: 'Jonas Hartmann', unitName: 'EG rechts', tenancyEnd: null,
   label: 'Abrechnung 2025', source: { kind: 'property', propertyId: 'h', period: P }, periodTo: '2025-12-31',
@@ -47,7 +48,7 @@ test('#763: Cockpit nennt den Stand nur für die Abrechnung des Objekts in diese
   const claims = { claims: [claim({ openCents: 20000 }), claim({ key: 'h2', tenancyId: 't2', source: { kind: 'heating', plantId: 'p', propertyId: 'h', period: P } })], unassigned: [], staleDesignations: [] }
   expect(plain(cockpitClaimText(claims, P, 't1'))).toBe('200,00 € offen')
   expect(cockpitClaimText(claims, P, 't2')).toBeNull()
-  expect(cockpitClaimText(claims, '2024-01' as PeriodKey, 't1')).toBeNull()
+  expect(cockpitClaimText(claims, periodKey('2024-01'), 't1')).toBeNull()
   expect(cockpitClaimText(null, P, 't1')).toBeNull()
 })
 

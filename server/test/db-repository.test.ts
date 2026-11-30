@@ -494,6 +494,12 @@ test('Die Verschmelzung erreicht jede Spalte des Schemas', async () => {
       coll: 'payments', table: payments, id: 'probe-zahlung-monat',
       body: { tenancyId: 't1', date: '2024-02-05', amountCents: 80000, kind: 'rent', designatedMonth: '2024-02' },
     },
+    // #763: die bestimmte Abrechnung gibt es nur an einer Zahlung der Art „Abrechnung“ und nur für eine abgeschlossene
+    // Abrechnung, in der das Mietverhältnis ein Ergebnis hat (der Abschluss 2023 entsteht unten; 2024 bleibt offen für die übrigen Proben).
+    {
+      coll: 'payments', table: payments, id: 'probe-zahlung-abrechnung',
+      body: { tenancyId: 't1', date: '2025-03-05', amountCents: 1000, kind: 'settlement', designatedSettlement: 'objekt:objekt-1|2023-01' },
+    },
   ]
 
   await withDatabase(async (opened) => {
@@ -504,6 +510,7 @@ test('Die Verschmelzung erreicht jede Spalte des Schemas', async () => {
       await createEntity(db, 'meters', 'm1', { propertyId: 'objekt-1', name: 'K', unitId: 'u1', type: 'kaltwasser', unit: 'm³' })
       await createHeatingPlant(db, 'hp1', 'objekt-1', { energy: 'gas' })
       await createDelivery(db, 'd1', 'hp1', { invoiceFrom: '2024-01-01', invoiceTo: '2024-12-31' })
+      await closeSettlement(db, { id: 's-probe', propertyId: 'objekt-1', period: calendarPeriod(2023), closedAt: '2024-01-15T10:00:00.000Z', sentAt: null, settlement: formatZeroStand({ statements: [{ tenancyId: 't1', balanceCents: -1000 }] }) })
     })
 
     for (const { coll, table, body, id: own } of proben) {

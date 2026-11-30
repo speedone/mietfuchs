@@ -162,6 +162,9 @@ const OWN_CHECK_MESSAGES: Readonly<Record<string, string>> = {
   cost_items_service_to_valid: 'Das Ende des Leistungszeitraums ist kein Datum in der Form JJJJ-MM-TT. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
   cost_items_service_order_valid: 'Der Leistungszeitraum endet vor seinem Beginn. Bitte prüfen Sie die beiden Daten.',
   cost_items_tax_year_valid: 'Das Jahr der Zahlung liegt außerhalb dessen, was es geben kann. Bitte tragen Sie ein Jahr wie 2025 ein.',
+  // #763: die Antwort beim Einlesen und die bestimmte Abrechnung einer Zahlung; die Routen prüfen vorher, die Bedingungen sind das Netz.
+  bank_transactions_answer_complete: 'Zur Antwort beim Einlesen gehören Mietverhältnis und Art. Bitte laden Sie die Seite neu und lesen Sie den Auszug erneut ein.',
+  payments_designated_settlement_valid: 'Eine Zahlung lässt sich nur als „Nachzahlung oder Guthaben aus der Abrechnung“ einer Abrechnung zuordnen. Bitte wählen Sie bei „Für Abrechnung“ eine abgeschlossene Abrechnung oder keine.',
   cost_items_heating_part_category_valid: '„Brennstoff/Energie“ gibt es nur bei der Kostenart „Heizung und Warmwasser“.',
   // Logo und Briefpapier (#415, Teil 2b): die Route prüft vorher, die Bedingungen sind das Netz.
   letter_design_id_valid: 'Die Gestaltung der Installation hat genau eine Zeile. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',

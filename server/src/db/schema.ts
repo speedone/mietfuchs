@@ -1927,7 +1927,7 @@ export const bankTransactions = sqliteTable('bank_transactions', {
   oneOf('bank_transactions_set_aside_known', 'set_aside', BANK_SET_ASIDE),
   // #763, eigener Schritt nach der Spalte (wie 0085/0086): Art nur mit Mietverhältnis.
   oneOf('bank_transactions_answer_as_known', 'answer_as', BANK_ANSWER_AS),
-  check('bank_transactions_answer_pair', sql.raw('("answer_as" IS NULL) = ("answer_tenancy_id" IS NULL)')),
+  check('bank_transactions_answer_complete', sql.raw('("answer_as" IS NULL) = ("answer_tenancy_id" IS NULL)')),
   isoDate('bank_transactions_booking_date_valid', 'booking_date'),
   isoDate('bank_transactions_value_date_valid', 'value_date'),
 ])

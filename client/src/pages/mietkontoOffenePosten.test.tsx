@@ -3,7 +3,8 @@
 // ausgezogenen Mieter, „Zahlung erfassen“ mit dem offenen Rest und die Zahlungserinnerung.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { PeriodKey, RentLedger, SettlementClaims, Tenancy, Unit } from '../types'
+import { periodKey } from '../../../shared/period.ts'
+import type { RentLedger, SettlementClaims, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
@@ -19,7 +20,7 @@ const LEDGER: RentLedger = { year: YEAR, rows: [], carriedOnly: [], settlementOn
 const CLAIMS: SettlementClaims = {
   claims: [{
     key: 'k1', designation: `objekt:objekt-1|${YEAR - 1}-01`, tenancyId: 't0', tenantName: 'Jonas Hartmann', unitName: 'EG rechts', tenancyEnd: `${YEAR - 1}-06-30`, label: `Abrechnung ${YEAR - 1}`,
-    source: { kind: 'property', propertyId: 'objekt-1', period: `${YEAR - 1}-01` as PeriodKey }, periodTo: `${YEAR - 1}-12-31`,
+    source: { kind: 'property', propertyId: 'objekt-1', period: periodKey(`${YEAR - 1}-01`) }, periodTo: `${YEAR - 1}-12-31`,
     sentAt: `${YEAR}-02-20`, closedOn: `${YEAR}-02-18`, dueCents: 30000, openCents: 20000, payments: [{ paymentId: 'p1', date: `${YEAR}-03-10`, cents: 10000 }],
   }],
   unassigned: [],

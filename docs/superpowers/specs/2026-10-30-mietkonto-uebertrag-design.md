@@ -297,8 +297,8 @@ Entschieden am 30.11.2026, umgesetzt auf `feat/nachzahlung-offener-posten`.
   Zahlung zählt auch, wenn ihr Datum vor dem Ende des Zeitraums liegt: Der Mieter hat sie ausdrücklich dafür bestimmt.
   Gibt es den Posten nicht (wieder geöffnet, anderes Mietverhältnis), gilt die Zahlung als unbestimmt, die Antwort nennt
   sie in `staleDesignations`, und die Zeile im Mietkonto sagt es. Gesetzt wird sie nur an der Art „Abrechnung“ und nur für
-  eine abgeschlossene Abrechnung des Objekts bzw. einer Anlage des Objekts (Repository, `guardSettlementDesignation`,
-  400 mit Satz; Bedingung in der Datenbank, Schritt 0111). Vorbelegt von „Zahlung erfassen“ der Zeile und vom Vorschlag im
+  eine abgeschlossene Abrechnung des Objekts bzw. einer Anlage des Objekts, in der das Mietverhältnis ein Ergebnis hat
+  (Repository, `guardSettlementDesignation`, 400 mit Satz; Bedingung in der Datenbank, Schritt 0111). Vorbelegt von „Zahlung erfassen“ der Zeile und vom Vorschlag im
   Kontoauszug, wenn er genau eine Abrechnung nennt (Betrag gleich ihrem offenen Rest; bei einer Teilzahlung die einzige
   offene oder die, deren Zeitraum der Zweck nennt). Sichtbar und änderbar im Fenster der Zahlung („Für Abrechnung“, leer =
   gesetzliche Reihenfolge), gespeist aus den Posten des Mietverhältnisses samt einer gespeicherten Wahl, die es nicht mehr
@@ -339,4 +339,6 @@ Entschieden am 30.11.2026, umgesetzt auf `feat/nachzahlung-offener-posten`.
   einem anderen Posten angerechnet hätte; erhalten bleibt das Geld, nicht seine Verteilung.
 - **Rückfrage beim Abschließen** (Durchsicht M2): „Guthaben trotz offener Vorauszahlungen“ fragt auch beim Abschließen
   (vor dem Einfrieren, an der Stelle von `closeErrorsQuestion`) und vor dem Druck eines abgeschlossenen Stands, solange
-  kein Versanddatum gesetzt ist.
+  kein Versanddatum gesetzt ist. Auf der Seite der getrennten Heizkostenabrechnung (Weg d) greift dieselbe Stelle, aber
+  die Berechnung der Heizkostenabrechnung kennt den Hinweis `prepayment.arrears` nicht (calc.ts nur bei `scope === 'all'`);
+  dort fragt deshalb nichts. Offen: den Hinweis für die Heizvorauszahlung im Rückstand in der Heizkostenabrechnung bauen.

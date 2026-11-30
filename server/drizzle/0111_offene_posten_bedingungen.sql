@@ -26,7 +26,7 @@ CREATE TABLE `__new_bank_transactions` (
 	CONSTRAINT "bank_transactions_amount_valid" CHECK("amount_cents" <> 0),
 	CONSTRAINT "bank_transactions_set_aside_known" CHECK("set_aside" IN ('transfer', 'notRental', 'other')),
 	CONSTRAINT "bank_transactions_answer_as_known" CHECK("answer_as" IN ('rent', 'deposit')),
-	CONSTRAINT "bank_transactions_answer_pair" CHECK(("answer_as" IS NULL) = ("answer_tenancy_id" IS NULL)),
+	CONSTRAINT "bank_transactions_answer_complete" CHECK(("answer_as" IS NULL) = ("answer_tenancy_id" IS NULL)),
 	CONSTRAINT "bank_transactions_booking_date_valid" CHECK("booking_date" IS NULL OR "booking_date" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
 	CONSTRAINT "bank_transactions_value_date_valid" CHECK("value_date" IS NULL OR "value_date" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')
 );
