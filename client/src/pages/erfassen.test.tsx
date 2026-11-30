@@ -77,8 +77,9 @@ const wrap = (node: ReactNode) => render(
 test('Kosten: ist die Abrechnung des Jahres abgeschlossen, steht das oben, und Bearbeiten bleibt möglich', async () => {
   closed = { closedAt: `${YEAR + 1}-02-01T10:00:00.000Z`, sentAt: null }
   wrap(<Kosten units={UNITS} settings={null} tenancies={TENANCIES} />)
-  await screen.findByText(new RegExp(`Die Abrechnung ${YEAR} ist abgeschlossen`), {}, SLOW)
-  expect(screen.getByText(/als Abweichung/)).toBeTruthy()
+  // #762: Stand, was die Seite zeigt, und dass Bearbeiten möglich bleibt (`ClosedStandNote`)
+  await screen.findByText(`Abrechnung ${YEAR} abgeschlossen am 01.02.${YEAR + 1}, noch nicht versendet`, {}, SLOW)
+  expect(screen.getByText(/Änderungen ändern die abgeschlossene Abrechnung nicht; Bearbeiten bleibt möglich/)).toBeTruthy()
   expect((screen.getByRole('button', { name: /Kostenposition anlegen/ }) as HTMLButtonElement).disabled).toBe(false)
 })
 
@@ -87,7 +88,7 @@ test('Kosten: im Entwurf kein solcher Hinweis', async () => {
   await screen.findByRole('button', { name: /Kostenposition anlegen/ }, SLOW)
   // Die Abfrage der Abrechnung ist durch, bevor geprüft wird.
   await new Promise((r) => setTimeout(r, 100))
-  expect(screen.queryByText(/ist abgeschlossen/)).toBeNull()
+  expect(screen.queryByText(/abgeschlossen am/)).toBeNull()
 })
 
 test('Kosten: Wasser/Abwasser bei Kaltwasserzählern schlägt „nach Verbrauch“ vor, und gespeichert wird, was zu sehen ist', async () => {
