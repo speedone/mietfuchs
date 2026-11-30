@@ -415,3 +415,27 @@ test('Übersicht je Mieter: ein laufender Zeitraum und eine Abrechnung ohne erfa
     s.stop()
   }
 })
+
+// #760: Eine Position ohne Verteilbasis wegen eines Fehlers (Einzelbeträge über der Rechnung), die nur das EG trägt: In der
+// Übersicht hat das EG kein Ergebnis („unvollständig“), das OG behält seins.
+test('Übersicht je Mieter: nicht verteilte Kosten nur beim betroffenen Mieter ohne Ergebnis (#760)', async () => {
+  const s = await startServer()
+  try {
+    const unit = (name: string) => post<Unit>(s, '/api/units', { name, areaM2: 60, participates: true })
+    const rent = (u: Unit, tenantName: string) => post<Tenancy>(s, '/api/tenancies', { unitId: u.id, tenantName, persons: 1, start: '2024-01-01', end: null, prepayments: [{ from: '2024-01', monthlyCents: 10000 }] })
+    const eg = await unit('EG')
+    const a = await rent(eg, 'Anna Albers')
+    const b = await rent(await unit('OG'), 'Bernd Bauer')
+    await post<CostItem>(s, '/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 120000, key: 'area' })
+    await post<CostItem>(s, '/api/costItems', { period: '2025-01', category: 'Sonstige Betriebskosten', description: 'Nur EG', amountCents: 50000, key: 'amounts', participantUnitIds: [eg.id], tenancyAmounts: { [a.id]: 60000 }, namedTenancyIds: [a.id] })
+    const page = await s.api<Settlement>('/api/settlement/2025')
+    assert.deepEqual(page.undistributed?.map((u) => u.tenancyIds), [[a.id]])
+    const rows = (await overviewOf(s, 'scope=property&period=2025')).parts[0]?.rows ?? assert.fail('kein Teil')
+    const of = (id: string) => rows.find((r) => r.tenancyId === id && r.settled)
+    const ra = of(a.id)
+    const rb = of(b.id)
+    assert.deepEqual([ra?.settled && ra.caveat, rb?.settled && rb.caveat], ['undistributed', null])
+  } finally {
+    s.stop()
+  }
+})

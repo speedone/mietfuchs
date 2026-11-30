@@ -15,6 +15,7 @@
 //   Servers zu denselben Fehlern ohne zweiten Dialog beantwortet (`sameErrors`).
 import { blockingErrors } from '../../shared/notices.ts'
 import type { Notice, PropertyKind } from './types'
+import { undistributedSentence, type Undistributed } from './undistributed'
 
 export type ErrorsQuestion = { title: string; message: string; cancelLabel: string; confirmLabel: string; errors: Notice[] }
 
@@ -30,12 +31,15 @@ export function showsDraftMark(notices: readonly Notice[], closed: boolean): boo
   return !closed && blockingErrors(notices).length > 0
 }
 
-export function printQuestion(notices: readonly Notice[], closed: boolean): ErrorsQuestion | null {
+// #760: `undistributed` sind die Kosten, die diese Fehler aus der Verteilung nehmen (undistributed.ts); die Rückfrage nennt
+// den Betrag und dass der Brief dann keinen Saldo nennt (letterView.ts, `letterParagraphs`).
+export function printQuestion(notices: readonly Notice[], closed: boolean, undistributed: Undistributed | null = null): ErrorsQuestion | null {
   const errors = blockingErrors(notices)
   if (closed || errors.length === 0) return null
+  const lost = undistributed ? ` ${undistributedSentence(undistributed)} Das Anschreiben nennt deshalb kein Guthaben und keine Nachzahlung, sondern einen vorläufigen Stand.` : ''
   return {
     title: titleOf(errors.length),
-    message: `${INTRO} Der Ausdruck trägt dann den Vermerk „Entwurf, nicht versenden“. Beheben Sie die Angaben besser, bevor Sie die Abrechnung verschicken.`,
+    message: `${INTRO}${lost} Der Ausdruck trägt dann den Vermerk „Entwurf, nicht versenden“. Beheben Sie die Angaben besser, bevor Sie die Abrechnung verschicken.`,
     cancelLabel: 'Nicht drucken',
     confirmLabel: 'Trotzdem drucken',
     errors,
@@ -75,12 +79,15 @@ export function closeMessage(label: string, kind: PropertyKind | undefined, heat
 
 // Die erste Rückfrage zum Abschließen, wenn die Seite schon Fehler zeigt; `title` ist der Titel der
 // gewöhnlichen Rückfrage (mit Objekt, #157), `question` die nach allen Rechnungen (`completenessQuestion`).
-export function closeErrorsQuestion(title: string, notices: readonly Notice[], question: string): ErrorsQuestion | null {
+// #760: Mit nicht verteilten Kosten sagt sie, dass das Anschreiben nach dem Abschluss das Ergebnis ohne sie nennt (der
+// vorläufige Stand gilt nur offen, undistributed.ts).
+export function closeErrorsQuestion(title: string, notices: readonly Notice[], question: string, undistributed: Undistributed | null = null): ErrorsQuestion | null {
   const errors = blockingErrors(notices)
   if (errors.length === 0) return null
+  const lost = undistributed ? ` ${undistributedSentence(undistributed)} Nach dem Abschluss nennt das Anschreiben das Ergebnis ohne diese Kosten als Guthaben oder Nachzahlung, und auch ein Vorschlag für die neue Vorauszahlung rechnet ohne sie.` : ''
   return {
     title,
-    message: `${question} Die Abrechnung enthält außerdem ${countText(errors.length)}. ${INTRO} Abgeschlossen wird dieser Stand so eingefroren, wie er ist; spätere Änderungen an Kosten oder Stammdaten ändern ihn nicht mehr. Sie lässt sich wieder öffnen. Beheben Sie die Angaben besser vorher. ${SENT_AFTER_CLOSE}`,
+    message: `${question} Die Abrechnung enthält außerdem ${countText(errors.length)}. ${INTRO}${lost} Abgeschlossen wird dieser Stand so eingefroren, wie er ist; spätere Änderungen an Kosten oder Stammdaten ändern ihn nicht mehr. Sie lässt sich wieder öffnen. Beheben Sie die Angaben besser vorher. ${SENT_AFTER_CLOSE}`,
     cancelLabel: 'Nicht abschließen',
     confirmLabel: 'Trotzdem abschließen',
     errors,

@@ -1,7 +1,7 @@
 // Die Ordnung der Seite Abrechnung: „Zu prüfen“, die Tabelle je Mieter und das Blättern in der Vorschau, ohne DOM.
 import { expect, test } from 'vitest'
 import type { NotSettled, Notice, Statement } from './types'
-import { alreadyAppliesNote, announcedAdjustment, checkList, checkZones, endsBeforeNote, hintSummary, isQuietHint, neighbors, noticeHeadline, prepaymentBasisNote, resultText, tenantRows } from './settlementOverview'
+import { alreadyAppliesNote, announcedAdjustment, checkList, checkZones, endsBeforeNote, hintSummary, isQuietHint, neighbors, noticeHeadline, prepaymentBasisNote, resultText, tenantResult, tenantRows, carryNote, notePlain, type NotePart } from './settlementOverview'
 import { DEFAULT_LETTER_TEXTS, buildLetter, type LetterFacts } from '../../shared/letter.ts'
 import samplesRaw from './testing/noticeSamples.json?raw'
 
@@ -167,4 +167,50 @@ test('#762: die Zeile nennt das Ende vor dem Monat der Anpassung', () => {
   // Ohne gewählten Betrag (kein Vorschlag nach dem Auszug) oder bei „keine Anpassung“ kein Satz.
   expect(endsBeforeNote(none, null, '2026-04-30', '2026-05')).toBeNull()
   expect(endsBeforeNote({ adjustment: { mode: 'none', newCents: null, from: null } }, 6000, '2026-04-30', '2026-05')).toBeNull()
+})
+
+// #760 Punkt 1: Mit nicht verteilten Kosten steht das Ergebnis der Tabelle je Mieter als unvollständig da.
+test('Ergebnis in der Tabelle je Mieter: unvollständig mit dem Betrag, der nicht verteilt ist (#760)', () => {
+  const u = { cents: 372000, items: ['Heizöl', 'Wartung'], errors: [] }
+  const plain = (s: string | null) => (s ?? '').replace(/[  ]/g, ' ')
+  const r = tenantResult(240000, u)
+  expect(r.main).toBe('unvollständig')
+  expect(plain(r.note)).toBe('3.720,00 € nicht verteilt („Heizöl“, „Wartung“); vorläufig Guthaben 2.400,00 €')
+  expect(tenantResult(240000, null)).toEqual({ main: resultText(240000), note: null })
+})
+
+// #760 Punkt 2: Mit Übertrag aus Vorrat oder Abgrenzung nennt die Kachel „Gesamtkosten“ die Kosten des Zeitraums; darunter
+// steht nach der Quelle, woraus sie aus den Rechnungen entstehen (Nachprüfung K-c), mit dem Begriff als eigenem Stück.
+test('Kacheln mit Übertrag: Rechnungen und Übertrag nach der Quelle, Begriff verlinkt; ohne Übertrag kein Satz (#760)', () => {
+  const plain = (n: NotePart[] | null) => (n ? notePlain(n).replace(/[\u00a0\u202f]/g, ' ') : n)
+  const k = { totalCents: 0, tenantsCents: 0, landlordCents: 0, invoicesCents: 342000 }
+  expect(plain(carryNote({ ...k, carryCents: 30000, stockCarryCents: 30000, otherCarryCents: 0 }))).toBe('Rechnungen 3.420,00 €, dazu 300,00 € aus dem Vorrat')
+  expect(plain(carryNote({ ...k, carryCents: -60000, stockCarryCents: -60000, otherCarryCents: 0 }))).toBe('Rechnungen 3.420,00 €, davon 600,00 € in den Vorrat')
+  expect(plain(carryNote({ ...k, invoicesCents: 120000, carryCents: -50035, stockCarryCents: 0, otherCarryCents: -50035 }))).toBe('Rechnungen 1.200,00 €, davon 500,35 € für andere Zeiträume')
+  expect(plain(carryNote({ ...k, carryCents: 40000, stockCarryCents: 30000, otherCarryCents: 10000 }))).toBe('Rechnungen 3.420,00 €, dazu 300,00 € aus dem Vorrat und 100,00 € aus Rechnungen anderer Zeiträume')
+  expect(plain(carryNote({ ...k, invoicesCents: 540000, carryCents: -70070, stockCarryCents: 30000, otherCarryCents: -100070 }))).toBe('Rechnungen 5.400,00 €, dazu 300,00 € aus dem Vorrat, abzüglich 1.000,70 € für andere Zeiträume')
+  expect(plain(carryNote({ ...k, carryCents: 40000, stockCarryCents: -60000, otherCarryCents: 100000 }))).toBe('Rechnungen 3.420,00 €, davon 600,00 € in den Vorrat, dazu 1.000,00 € aus Rechnungen anderer Zeiträume')
+  expect(plain(carryNote({ ...k, carryCents: -70000, stockCarryCents: -60000, otherCarryCents: -10000 }))).toBe('Rechnungen 3.420,00 €, davon 600,00 € in den Vorrat und 100,00 € für andere Zeiträume')
+  expect(carryNote({ ...k, carryCents: 30000, stockCarryCents: 30000, otherCarryCents: 0 })?.filter((p) => typeof p !== 'string')).toEqual([{ term: 'fuelStock', text: 'Vorrat' }])
+  expect(carryNote({ ...k, carryCents: 0, stockCarryCents: 0, otherCarryCents: 0 })).toBeNull()
+})
+
+// #760 (Durchsicht A3): Ist der Brief vorläufig, kündigt er keine Anpassung an; die Tabelle je Mieter sagt es auch nicht.
+test('Tabelle je Mieter: kein „Brief kündigt an“, solange der Brief vorläufig ist (#760)', () => {
+  const u = { cents: 372000, items: ['Heizöl'], errors: [] }
+  const letter = buildLetter({ texts: DEFAULT_LETTER_TEXTS, facts: letterFacts, adjustment: { mode: 'suggestion', cents: null }, suggestedCents: 10900, from: '2027-01' })
+  expect(announcedAdjustment(letter, 13200)).not.toBeNull()
+  expect(announcedAdjustment(letter, 13200, u)).toBeNull()
+  expect(alreadyAppliesNote({ adjustment: { mode: 'suggestion', newCents: null } }, 1000, 1000)).not.toBeNull()
+  expect(alreadyAppliesNote({ adjustment: { mode: 'suggestion', newCents: null } }, 1000, 1000, u)).toBeNull()
+})
+
+// #760 mit #762: Ist der Brief vorläufig (nicht verteilte Kosten), kündigt er nichts an; die Zeile nennt dann weder den
+// Auszug noch „gilt schon“ als Grund, sondern nur „unvollständig“ beim Ergebnis.
+test('Vorläufiger Brief: kein Vermerk zum Auszug und kein „gilt schon“ (#760, #762)', () => {
+  const u = { cents: 50000, items: ['Nur EG'], errors: [] }
+  const none = { adjustment: { mode: 'custom' as const, newCents: null, from: null } }
+  expect(endsBeforeNote(none, 6000, '2026-04-30', '2026-05')).not.toBeNull()
+  expect(endsBeforeNote(none, 6000, '2026-04-30', '2026-05', u)).toBeNull()
+  expect(alreadyAppliesNote({ adjustment: { mode: 'suggestion', newCents: null } }, 1000, 1000, u)).toBeNull()
 })

@@ -4,6 +4,12 @@ import type { CostItem, HeatingPlant, Settlement } from '../types'
 import { api, fmtEuro } from '../api'
 import { usePeriod } from '../period'
 import { periodCosts } from '../costPeriods'
+import { settlementTotals } from '../../../shared/settlementTotals.ts'
+import CarryNote, { NoteText } from '../components/CarryNote'
+import { carryParts, tenantResult } from '../settlementOverview'
+import { undistributedOf } from '../undistributed'
+import { isStockEnergy } from '../../../shared/fuelStock.ts'
+import { billingEnergy } from '../../../shared/heatDelivery.ts'
 import { useProperty, withProperty } from '../property'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
@@ -69,7 +75,10 @@ export default function Uebersicht({ onNavigate }: Props) {
 
   const maxYearCents = Math.max(1, ...periods.map((p) => p.totalCents))
 
-  const distributed = settlement ? settlement.totalCostsCents - settlement.landlord.totalCents : 0
+  // #760: Kosten des Zeitraums wie im Brief, Mieter und Vermieter ohne die Gegenbuchungen der Überträge.
+  const kpi = settlement ? settlementTotals(settlement) : null
+  // Die Kostenarten und der Verlauf zählen die Rechnungen (Positionen); mit Vorratsbrennstoff heißt der Verlauf so.
+  const stockFuel = plants.some((p) => isStockEnergy(billingEnergy(p)))
 
   const pctText = (catKey: string) => {
     const p = prev.get(catKey) ?? 0
@@ -103,27 +112,43 @@ export default function Uebersicht({ onNavigate }: Props) {
       {settlement && (
         <div className="kpis">
           <div className="kpi">
-            <div className="v">{fmtEuro(settlement.totalCostsCents + separateCents)}</div>
+            <div className="v">{fmtEuro((kpi?.totalCents ?? 0) + separateCents)}</div>
             <div className="l">Gesamtkosten {label}</div>
+            <CarryNote totals={kpi} />
           </div>
           <div className="kpi">
-            <div className="v">{fmtEuro(distributed)}</div>
+            <div className="v">{fmtEuro(kpi?.tenantsCents ?? 0)}</div>
             <div className="l">auf Mieter umgelegt</div>
           </div>
           <div className="kpi">
-            <div className="v">{fmtEuro(settlement.landlord.totalCents)}</div>
+            <div className="v">{fmtEuro(kpi?.landlordCents ?? 0)}</div>
             <div className="l">Vermieteranteil</div>
           </div>
           {/* Ohne Kosten erstattete die Berechnung die volle Vorauszahlung (#142); das ist kein Ergebnis. */}
-          {settledCosts && settlement.statements.map((st) => (
-            <div className="kpi" key={st.tenancyId}>
-              <div className="v" style={{ color: st.balanceCents >= 0 ? 'var(--green)' : 'var(--red)' }}>
-                {fmtEuro(Math.abs(st.balanceCents))}
+          {settledCosts && settlement.statements.map((st) => {
+            // #760 (Durchsicht B): mit nicht verteilten Kosten „unvollständig“ wie die Seite Abrechnung (`tenantResult`)
+            const open = tenantResult(st.balanceCents, undistributedOf(settlement, st.tenancyId))
+            return open.note ? (
+              <div className="kpi" key={st.tenancyId}>
+                <div className="v">{open.main}</div>
+                <div className="l">{st.tenantName}: {open.note}</div>
               </div>
-              <div className="l">{st.tenantName}: {st.balanceCents >= 0 ? 'Guthaben' : 'Nachzahlung'}</div>
-            </div>
-          ))}
+            ) : (
+              <div className="kpi" key={st.tenancyId}>
+                <div className="v" style={{ color: st.balanceCents >= 0 ? 'var(--green)' : 'var(--red)' }}>
+                  {fmtEuro(Math.abs(st.balanceCents))}
+                </div>
+                <div className="l">{st.tenantName}: {st.balanceCents >= 0 ? 'Guthaben' : 'Nachzahlung'}</div>
+              </div>
+            )
+          })}
         </div>
+      )}
+      {kpi && kpi.carryCents !== 0 && (
+        <p className="muted">
+          Die Kostenarten zählen die Rechnungen ({fmtEuro(kpi.invoicesCents)}); die Gesamtkosten {label} rechnen wie die
+          Abrechnung: <NoteText parts={carryParts(kpi)} />.
+        </p>
       )}
       {settlement && separateCents > 0 && (
         <p className="muted">
@@ -190,7 +215,7 @@ export default function Uebersicht({ onNavigate }: Props) {
       </Card>
 
       {periods.length > 1 && (
-        <Card title="Gesamtkosten im Verlauf">
+        <Card title={stockFuel ? 'Rechnungen im Verlauf' : 'Gesamtkosten im Verlauf'}>
           <Table className="chart-table sticky-first">
             <tbody>
               {periods.map((p) => (

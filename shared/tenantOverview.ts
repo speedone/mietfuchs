@@ -32,8 +32,10 @@ export type OverviewSettledRow = {
   state: OverviewState
   // Eine OFFENE Abrechnung ohne Ergebnisreife hat kein Ergebnis und zählt nicht in die Summen: `running`, ihr Zeitraum bzw. die
   // Heizperiode läuft noch; `noCosts`, es sind noch keine Kosten erfasst (Kosten 0, Vorauszahlungen über 0). `errors`: eine
-  // offene Heizkostenabrechnung mit Fehlern, das Ergebnis ist vorläufig. Abgeschlossene Abrechnungen tragen nie eine Angabe.
-  caveat: 'running' | 'noCosts' | 'errors' | null
+  // offene Heizkostenabrechnung mit Fehlern, das Ergebnis ist vorläufig. `undistributed` (#760): Ein Fehler nimmt Kosten aus
+  // der Verteilung, die dieses Mietverhältnis getragen hätte; kein Ergebnis, keine Anpassung, nicht in den Summen.
+  // Abgeschlossene Abrechnungen tragen nie eine Angabe.
+  caveat: 'running' | 'noCosts' | 'errors' | 'undistributed' | null
   costsCents: number
   prepaymentCents: number
   // Wie in der Abrechnung: positiv ist ein Guthaben, negativ eine Nachzahlung.
@@ -90,3 +92,6 @@ export type SettlementOverview = {
   parts: OverviewPart[]
   sums: OverviewSplitSums
 }
+
+// #760: der Satz zu nicht verteilten Kosten, in der Übersicht wie auf der Seite Abrechnung („unvollständig“).
+export const UNDISTRIBUTED_NOTE = 'unvollständig: Kosten noch nicht verteilt'

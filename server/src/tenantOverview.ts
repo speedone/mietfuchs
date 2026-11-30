@@ -10,7 +10,7 @@
 import type { LetterBlock, NotSettled, Statement, StatementLetter } from '../../shared/types.ts'
 import {
   type OverviewAdjustment, type OverviewKind, type OverviewPart, type OverviewPrepaymentScope, type OverviewReasonCode, type OverviewRow,
-  type OverviewSettledRow, type OverviewSplitSums, type OverviewState, type OverviewSums, type SettlementOverview,
+  type OverviewSettledRow, type OverviewSplitSums, type OverviewState, type OverviewSums, type SettlementOverview, UNDISTRIBUTED_NOTE,
 } from '../../shared/tenantOverview.ts'
 import { chooseLetterBlocks, LETTER_BLOCK_IDS } from '../../shared/letter.ts'
 import { notSettledReason } from '../../shared/notSettledReason.ts'
@@ -28,13 +28,20 @@ export type NotSettledFields = Pick<NotSettled, 'tenancyId' | 'tenantName' | 'un
 // Was jede Zeile einer Abrechnung gemeinsam hat.
 export type RowContext = { kind: OverviewKind; plantName: string | null; periodLabel: string; state: OverviewState; scope: OverviewPrepaymentScope; caveat?: OverviewSettledRow['caveat']
   // Für `openCaveat`: heute und das Ende des Zeitraums bzw. der Heizperiode dieser Abrechnung
-  today?: string; periodEnd?: string }
+  today?: string; periodEnd?: string
+  // #760: die Mietverhältnisse, deren Kosten ein Fehler aus der Verteilung nimmt (`Settlement.undistributed` der offenen
+  // Abrechnung; ein eingefrorener Stand kennt die Angabe nicht und braucht sie nicht)
+  undistributed?: readonly string[] }
 
 // **Die eine Regel für Betriebs- und Heizkostenzeilen**: Eine OFFENE Abrechnung hat kein Ergebnis, solange ihr Zeitraum läuft (Ende
 // am oder nach heute) oder noch keine Kosten erfasst sind (Kosten 0 bei Vorauszahlungen über 0). Eine abgeschlossene nie.
-export function openCaveat(ctx: Pick<RowContext, 'state' | 'today' | 'periodEnd' | 'caveat'>, st: Pick<StatementFields, 'totalShareCents' | 'prepaymentCents'>): OverviewSettledRow['caveat'] {
+// #760: Nimmt ein Fehler Kosten aus der Verteilung, die das Mietverhältnis getragen hätte, ist sein Ergebnis unvollständig
+// wie auf der Seite Abrechnung („unvollständig“); es hat dann ebenso kein Ergebnis.
+export function openCaveat(ctx: Pick<RowContext, 'state' | 'today' | 'periodEnd' | 'caveat' | 'undistributed'>, st: Pick<StatementFields, 'totalShareCents' | 'prepaymentCents'> & Partial<Pick<StatementFields, 'tenancyId'>>): OverviewSettledRow['caveat'] {
   if (ctx.state.kind !== 'draft') return null
   if (ctx.today !== undefined && ctx.periodEnd !== undefined && ctx.periodEnd >= ctx.today) return 'running'
+  // Vor „keine Kosten“: Sind alle Kosten des Mieters nicht verteilt, stehen auch 0 € da, und der Grund ist der Fehler der Verteilung
+  if (st.tenancyId !== undefined && (ctx.undistributed ?? []).includes(st.tenancyId)) return 'undistributed'
   if (st.totalShareCents === 0 && st.prepaymentCents > 0) return 'noCosts'
   return ctx.caveat ?? null
 }
@@ -53,7 +60,8 @@ export function settledRow(st: StatementFields, letter: LetterFields | undefined
   const none = { beforeMonthlyCents: null, beforeMissing: false, newMonthlyCents: null, changeMonthlyCents: null, fromMonth: null, heatingBeforeCents: null, heatingNewCents: null, heatingLabel: null }
   if (!letter) return { ...base, adjustment: 'noLetter', ended: false, ...none }
   const ended = letter.ended === true
-  if (!announces(letter, st.balanceCents)) return { ...base, adjustment: 'none', ended, ...none }
+  // #760: Der vorläufige Brief kündigt keine Anpassung an (client/src/letterView.ts, `letterParagraphs`).
+  if (base.caveat === 'undistributed' || !announces(letter, st.balanceCents)) return { ...base, adjustment: 'none', ended, ...none }
   const cents = letter.adjustment.newCents ?? 0
   // Die bisherige Rate steht im Brief als Zahl, seit sie mit dem Abschluss einfriert; ein früherer Abschluss hat sie nicht
   // (dann keine Änderung, statt sie aus dem Text des Briefs zu raten: Ein Text von vor #762 nennt die Rate am Ende des
@@ -119,7 +127,7 @@ export function sumsOf(rows: readonly OverviewRow[]): OverviewSplitSums {
   const sums: OverviewSplitSums = { operating: emptySums(), heating: emptySums(), total: emptySums() }
   for (const r of rows) {
     // Eine laufende Heizperiode hat noch kein Ergebnis und zählt nicht.
-    if (!r.settled || r.caveat === 'running' || r.caveat === 'noCosts') continue
+    if (!r.settled || r.caveat === 'running' || r.caveat === 'noCosts' || r.caveat === 'undistributed') continue
     const one: OverviewSums = { count: 1, costsCents: r.costsCents, prepaymentCents: r.prepaymentCents, creditCents: Math.max(r.balanceCents, 0), backPaymentCents: Math.max(-r.balanceCents, 0), balanceCents: r.balanceCents }
     sums[r.kind] = addSums(sums[r.kind], one)
     sums.total = addSums(sums.total, one)
@@ -241,11 +249,12 @@ function noteOf(r: OverviewSettledRow): string {
   if (r.caveat === 'running') notes.push(`${r.kind === 'heating' ? 'Heizperiode' : 'Zeitraum'} läuft noch, noch kein Ergebnis`)
   if (r.caveat === 'noCosts') notes.push('noch keine Kosten erfasst, noch kein Ergebnis')
   if (r.caveat === 'errors') notes.push('Heizkostenabrechnung enthält noch Fehler, Ergebnis vorläufig')
+  if (r.caveat === 'undistributed') notes.push(`${UNDISTRIBUTED_NOTE}, noch kein Ergebnis`)
   if (r.beforeMissing) notes.push('bisherige Vorauszahlung in diesem älteren Abschluss nicht gespeichert')
   return notes.join('; ')
 }
 
-const noResult = (r: OverviewSettledRow): boolean => r.caveat === 'running' || r.caveat === 'noCosts'
+const noResult = (r: OverviewSettledRow): boolean => r.caveat === 'running' || r.caveat === 'noCosts' || r.caveat === 'undistributed'
 
 function partLines(part: OverviewPart): string[] {
   const { period } = part

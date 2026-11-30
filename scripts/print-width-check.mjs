@@ -166,6 +166,38 @@ async function addServiceCo2(api, ids) {
   ids.messdienst = property.id
 }
 
+// #760 Punkt 1: Eigene Heizkostenabrechnung mit Heizkostenverteilern ohne Bewertungsfaktor und Heizölvorrat. Der Fehler
+// nimmt die Heizkosten aus der Verteilung; das Anschreiben druckt dann statt Guthaben und Anpassung den Satz zum
+// vorläufigen Stand, der Ergebniskasten „vorläufig“ und den Betrag, der nicht verteilt ist.
+async function addProvisional(api, ids) {
+  const property = await api.post('/api/properties', { name: 'Eschenweg 4', kind: 'mfh', address: 'Eschenweg 4, 12345 Musterstadt' })
+  const q = `?property=${property.id}`
+  const { plant } = await api.post(`/api/heating-plants${q}`, { energy: 'oil', method: 'manual' })
+  const flats = [['EG', 80, 'Anna Albers', 500], ['OG', 70, 'Bernd Bauer', 300]]
+  for (const [name, areaM2, tenantName] of flats) {
+    const unit = await api.post(`/api/units${q}`, { name, areaM2, participates: true })
+    await api.post(`/api/tenancies${q}`, {
+      unitId: unit.id, tenantName, personHistory: [{ from: '2020-01-01', persons: 2 }], start: '2020-01-01', end: null,
+      prepayments: [{ from: '2020-01', monthlyCents: 20000 }], prepaymentOverrides: {}, baseRents: [{ from: '2020-01', monthlyCents: 60000 }],
+    })
+  }
+  await api.put(`/api/heating-plants/${plant.id}/self${q}`, { period: `${stock.YEAR}-01`, heatConsumptionPct: 70, waterConsumptionPct: 70, insulationRule: 'notApplies', hotWater: 'none', capture: 'hca', dhwHeatMeter: false, totalHeatMeter: false })
+  const units = await api.get(`/api/units${q}`)
+  for (const [name, , , value] of flats) {
+    const unit = units.find((u) => u.name === name)
+    const meter = await api.post(`/api/meters${q}`, { name: `HKV ${name}`, unitId: unit.id, type: 'hkv', unit: 'Einheiten', hcaScale: 'unit' })
+    await api.post(`/api/readings${q}`, { meterId: meter.id, date: `${stock.PREV}-12-31`, value: 0 })
+    await api.post(`/api/readings${q}`, { meterId: meter.id, date: `${stock.YEAR}-12-31`, value })
+  }
+  await api.put(`/api/heating-plants/${plant.id}/periods/${stock.YEAR}-01/stock${q}`, { stockUnit: 'l', openingQuantity: 2000, openingCostCents: 180000, openingEmissionsKg: 5352.6, openingCo2Cents: 0, openingInvoicedBefore2023: true, closingQuantity: 1500, closingMeasuredOn: `${stock.YEAR}-12-31` })
+  const delivery = await api.post(`/api/heating-plants/${plant.id}/deliveries${q}`, { label: 'Heizöl', deliveredAt: `${stock.YEAR}-03-15`, quantity: 3000, quantityUnit: 'l', emissionsKg: 8028.9, co2CostCents: 52549 })
+  const item = (body) => api.post(`/api/costItems${q}`, { year: stock.YEAR, category: 'Heizung und Warmwasser', key: 'heatingSystem', heatingPlantId: plant.id, heatingTarget: 'heating', ...body })
+  await item({ description: 'Heizöl', vendor: 'Brennstoffhandel Beispiel', amountCents: 300000, heatingPart: 'fuel', fuelDeliveryId: delivery.id })
+  await item({ description: 'Wartung', vendor: 'Heizungsbau Beispiel GmbH', amountCents: 30000, heatingPart: 'operating' })
+  await item({ description: 'Ablesung', vendor: 'Messdienst Beispiel', amountCents: 12000, heatingPart: 'metering' })
+  ids.vorlaeufig = property.id
+}
+
 async function readPages(file) {
   pdfjs ??= await import(pathToFileURL(path.join(root, 'client/node_modules/pdfjs-dist/legacy/build/pdf.mjs')).href)
   const fonts = path.join(root, 'client/node_modules/pdfjs-dist/standard_fonts/').split(path.sep).join('/')
@@ -286,6 +318,7 @@ function settlementCases(images, base) {
     // Eigene Heizkostenabrechnung mit Gaslieferung (Blöcke Brennstoff und CO₂ aus eigener Aufteilung), aus print-width-views.mjs
     { name: 'abrechnung-ulmenweg', label: 'Abrechnung Ulmenweg 7 (eigene Heizkostenabrechnung)', property: 'ulmenweg', letters: true, footer: true, open: openSettlement },
     { name: 'abrechnung-messdienst', label: 'Abrechnung Birkenweg 2 (Messdienst mit CO₂-Aufteilung)', property: 'messdienst', letters: true, footer: true, open: openSettlement },
+    { name: 'abrechnung-vorlaeufig', label: 'Abrechnung Eschenweg 4 (Heizkosten nicht verteilt, vorläufiger Stand, #760)', property: 'vorlaeufig', letters: true, footer: true, open: openSettlement },
     {
       // Rand oben 25 mm (#691): Das Logo hat dann zwischen Rand und Informationsblock Platz in voller Größe
       name: 'abrechnung-briefpapier', label: 'Abrechnung Lindenweg 12 mit Logo und Briefpapier', property: 'haus', paper: true, letters: true, footer: false, logoTop: 25,
@@ -397,6 +430,7 @@ async function main() {
     demo = await stock.startDemo({ pdf: (html) => stock.textPdf(html), prefix: 'mietfuchs-druckbreite-' })
     await addStock(demo.api, demo.ids)
     await addServiceCo2(demo.api, demo.ids)
+    await addProvisional(demo.api, demo.ids)
     for (const v of views) await v.setup?.(demo.api, demo.ids, stock)
     const images = await designImages(browsers.chromium ?? Object.values(browsers)[0])
     /** @type {PrintCase[]} */

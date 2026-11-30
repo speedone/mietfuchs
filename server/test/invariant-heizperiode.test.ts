@@ -13,7 +13,7 @@ import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { closeSettlement, createEntity } from '../src/db/repository.ts'
 import { createHeatingPlant } from '../src/db/heating.ts'
 import { setUpSelf } from '../src/db/heatingSelf.ts'
-import { applySeparate, previewSeparate } from '../src/db/separateSettlement.ts'
+import { applySeparate, openHeatingSplit, previewSeparate } from '../src/db/separateSettlement.ts'
 import { closeHeatingSettlement } from '../src/db/heatingSettlements.ts'
 import { readStock, type Stock } from '../src/db/read.ts'
 import { heatingPlants } from '../src/db/schema.ts'
@@ -23,6 +23,9 @@ import { captureOf, plantRules, settledSeparately } from '../../shared/heatingPe
 import { CALENDAR_RULES, calendarYearPeriod, periodContaining, periodKey, periodsBetween } from '../../shared/period.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { formatZeroStand } from '../testing/frozenStands.ts'
+
+// #760: wie oft der Weg aus A4 lief und wie viele getrennte Heizkostenabrechnungen geprüft wurden
+const MERGE_STATS = { merged: 0, kept: 0 }
 
 const TODAY = '2026-10-05'
 const MAI = { startMonth: 5, changes: [] }
@@ -64,10 +67,14 @@ async function scenario(seed: number): Promise<void> {
     // nicht führt, und die Summen wichen um den Rand ab, nicht wegen eines Fehlers.
     const end = ['2028-04-30', '2026-03-31', '2026-10-31', '2027-06-30'][pick(r, 4)] ?? null
     const base = 25000 + pick(r, 40) * 250
+    const split = r() < 0.5
     const prepayments = [{ from: startMonth, monthlyCents: base }, ...(r() < 0.6 ? [{ from: ['2025-07', '2026-03'][pick(r, 2)] ?? '2025-07', monthlyCents: base + 2000 }] : [])]
     await opened.write(async (db) => {
       await createEntity(db, 'units', 'u1', { propertyId: 'objekt-1', name: 'EG', areaM2: 60, participates: true })
-      await createEntity(db, 'tenancies', 't1', { unitId: 'u1', tenantName: 'A', persons: 1, start: `${startMonth}-01`, end, prepayments })
+      // #760: zum Teil schon vorher bei gleichem Zeitraum aufgeteilt (eine Heizstaffel ab Beginn), wie nach „Vorauszahlung
+      // aufteilen“ und späterem Wechsel des Rhythmus; dann bleiben offene Heizstufen außerhalb der getrennten Heizperioden.
+      const heatingPrepayments = split ? [{ from: startMonth, monthlyCents: 6000 }] : []
+      await createEntity(db, 'tenancies', 't1', { unitId: 'u1', tenantName: 'A', persons: 1, start: `${startMonth}-01`, end, prepayments, heatingPrepayments })
       await createHeatingPlant(db, 'hp1', 'objekt-1', { energy: 'gas', method: 'service' })
       await db.update(heatingPlants).set({ periodStartMonth: 5 }).where(eq(heatingPlants.id, 'hp1'))
       for (const y of YEARS) {
@@ -101,11 +108,38 @@ async function scenario(seed: number): Promise<void> {
       const snap = heatingSnapshotFor(stock, 'objekt-1', 'hp1', h) ?? assert.fail('keine Anlage')
       await opened.write((db) => closeHeatingSettlement(db, { id: `h${h.key}`, plantId: 'hp1', period: h.key, closedAt: '2027-01-01', sentAt: null, settlement: formatZeroStand(computeSettlement(snap)) }))
     }
+    // #760 (Nachprüfung 2 zu M1): Die Vorauszahlung jeder getrennt abgerechneten, nicht abgeschlossenen Heizperiode
+    // (Heizkostenabrechnung) bleibt beim Ausschalten und beim Zusammenführen der übrigen offenen Monate, wie sie ist.
+    const separateCredits = async (): Promise<Map<string, number>> => {
+      const stock = await opened.read(readStock)
+      const plant = stock.heatingPlants.find((p) => p.id === 'hp1') ?? assert.fail('keine Anlage')
+      const out = new Map<string, number>()
+      for (const h of periodsBetween(plantRules(plant, CALENDAR_RULES), '2022-05-01', '2028-12-31')) {
+        if (!settledSeparately(plant, CALENDAR_RULES, h) || stock.closedHeatingSettlements.some((c) => c.period === h.key)) continue
+        out.set(h.key, creditOf(computeSettlement(heatingSnapshotFor(stock, 'objekt-1', 'hp1', h) ?? assert.fail('keine Anlage'))))
+      }
+      return out
+    }
+    const before = await separateCredits()
     if (r() < 0.6) {
       const merge = r() < 0.5
       const ausVorschau = await opened.read((db) => previewSeparate(db, 'hp1', { separate: false }, TODAY)) ?? assert.fail('keine Anlage')
       const aus = await opened.write((db) => applySeparate(db, 'hp1', { separate: false, answers: { merge, token: ausVorschau.token, understood: true } }, TODAY))
       assert.ok(aus && 'plant' in aus, `Fall ${seed}: ausgeschaltet`)
+      // Der Weg aus A4: Bleibt in offenen Monaten eine Heizstufe, führt der Knopf ab dem frühesten zusammen.
+      const rest = await opened.read((db) => openHeatingSplit(db, 'hp1', TODAY))
+      if (rest && r() < 0.8) {
+        const v = await opened.read((db) => previewSeparate(db, 'hp1', { separate: false, month: rest.from }, TODAY)) ?? assert.fail('keine Anlage')
+        if (v.blocked.length === 0) {
+          const z = await opened.write((db) => applySeparate(db, 'hp1', { separate: false, month: rest.from, answers: { merge: true, token: v.token, understood: true } }, TODAY))
+          assert.ok(z && 'plant' in z, `Fall ${seed}: zusammengeführt ab ${rest.from}`)
+          MERGE_STATS.merged++
+        }
+      }
+    }
+    const after = await separateCredits()
+    for (const [key, cents] of after) {
+      if (before.has(key)) { MERGE_STATS.kept++; assert.equal(cents, before.get(key), `Fall ${seed}: Heizkostenabrechnung ${key} rechnet ${cents} statt ${before.get(key)} an`) }
     }
     if (r() < 0.5 && !closedP.has('2026-01')) await closeP('2026-01')
 
@@ -234,4 +268,9 @@ test('#690: „Erfassung ändern“ in zufälligen Abläufen: frühere und abges
   }
   // Die Abläufe wechseln wirklich, wechseln zurück und bewegen Geld; sonst prüften sie nichts.
   assert.ok(total.switched >= 10 && total.reverted >= 5 && total.changed >= 5, JSON.stringify(total))
+})
+
+test('#760: Zusammenführen und getrennte Heizkostenabrechnungen, Abdeckung', () => {
+  console.log(`#760 Zufall: ${MERGE_STATS.merged} Mal ab dem frühesten offenen Monat zusammengeführt, ${MERGE_STATS.kept} getrennte Heizkostenabrechnungen verglichen`)
+  assert.ok(MERGE_STATS.kept > 0)
 })

@@ -99,6 +99,11 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Tabellenkalkulation; die Spalten der Datei stehen in [Daten & Backup](daten-backup.md#exporte-und-ihre-form).
    Oben auf der Seite steht unter „Zu prüfen“, was die Abrechnung falsch machen würde (Fehler und Warnungen), darunter das
    Ergebnis je Mieter und danach die Hinweise.
+   Nimmt ein Fehler Kosten aus der Verteilung (etwa ein Heizkostenverteiler ohne Bewertungsfaktor), stehen sie beim
+   Vermieter, und aus den Vorauszahlungen entstünde ein scheinbares Guthaben. Solange die Abrechnung offen ist, steht
+   das Ergebnis je Mieter dann als „unvollständig“ da, das Anschreiben nennt statt Guthaben oder Nachzahlung und
+   neuer Vorauszahlung einen vorläufigen Stand, und Drucken wie Abschließen fragen vorher und nennen den Betrag, der
+   nicht verteilt ist.
    Vor dem Versand wird die Abrechnung **abgeschlossen** und damit eingefroren; ändert sich danach
    etwas, zeigt Mietfuchs die Abweichung je Mieter, und frühere Abschlüsse bleiben im Verlauf. Ist sie
    an die Mieter gegangen, hältst du das mit „Als versendet markieren“ und dem Datum des Versands fest;

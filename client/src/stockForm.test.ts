@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { fmtEuro } from './api'
-import { ALREADY_SETTLED_OPTIONS, BEFORE_2023_OPTIONS, STOCK_UNIT_OPTIONS, showsStockCard, stockBody, stockSummary, stockToForm } from './stockForm'
+import { ALREADY_SETTLED_OPTIONS, BEFORE_2023_OPTIONS, STOCK_UNIT_OPTIONS, showsStockCard, stockBody, stockDraftNote, stockSummary, stockToForm } from './stockForm'
 import { periodKey } from '../../shared/period.ts'
 import type { HeatingStockStatement, StockView } from './types'
 
@@ -78,4 +78,29 @@ test('Durchsicht von #237, C1: Nach einer Abrechnung nach Lieferung fragt die Ka
 
 test('Durchsicht von #237, I4: Bei Pellets und Holz nennt die Zusammenfassung keine CO₂-Angaben', () => {
   expect(stockSummary({ ...leer, statement: BESTAND }, false).at(-1)).toBe(`Verbraucht 5.700 l · ${fmtEuro(575000)}`)
+})
+
+// #760 Punkt 3: Die Karte zeigte „Anfangsbestand 2.000 l · 0,00 €“ unter dem Feld mit 1.800,00 €, ohne zu sagen, warum. Sie
+// rechnet wie die Abrechnung (dieselbe Bestandsrechnung des Servers), nennt jetzt aber den Grund, und eine ungespeicherte
+// andere Antwort auf „schon umgelegt?“ sagt, dass Karte und Abrechnung bis zum Speichern mit der gespeicherten rechnen.
+test('Anfangsbestand schon umgelegt: die Karte nennt den Grund für 0 € und den Wert laut Eintrag (#760)', () => {
+  const umgelegt = (source: 'entered' | 'default' | 'defaultLoose'): StockView => ({
+    ...leer, askAlreadySettled: true, defaultAlreadySettled: 'default',
+    statement: { ...BESTAND, opening: { ...BESTAND.opening, costCents: 0 }, openingSettledCents: 190000, openingSettledSource: source, consumed: { ...BESTAND.consumed, costCents: 385000 } },
+  })
+  expect(stockSummary(umgelegt('entered'))[0]).toBe(`Anfangsbestand 2.000 l · ${fmtEuro(0)} (nach Ihrer Angabe schon mit einer früheren Abrechnung umgelegt; Wert laut Eintrag ${fmtEuro(190000)})`)
+  expect(stockSummary(umgelegt('default'))[0]).toBe(`Anfangsbestand 2.000 l · ${fmtEuro(0)} (nach der Vorperiode als schon umgelegt angenommen; Wert laut Eintrag ${fmtEuro(190000)})`)
+  expect(stockSummary(umgelegt('defaultLoose'))[0]).toBe(stockSummary(umgelegt('default'))[0])
+  // Ohne Angabe bleibt die Zeile, wie sie war.
+  expect(stockSummary({ ...leer, statement: BESTAND })[0]).toBe(`Anfangsbestand 2.000 l · ${fmtEuro(190000)}`)
+})
+
+test('Ungespeicherte Antwort auf „schon umgelegt?“: Karte und Abrechnung rechnen bis zum Speichern mit der gespeicherten (#760)', () => {
+  const view: StockView = { ...leer, askAlreadySettled: true, defaultAlreadySettled: 'default', row: { ...leer.row, openingAlreadySettled: null }, statement: { ...BESTAND, openingSettledCents: 190000, openingSettledSource: 'default' } }
+  const form = stockToForm(view)
+  expect(form.alreadySettled).toBe('yes')
+  expect(stockDraftNote(form, view)).toBeNull()
+  expect(stockDraftNote({ ...form, alreadySettled: 'no' }, view)).toBe('Diese Antwort ist noch nicht gespeichert. Bis Sie „Vorrat speichern“ wählen, rechnen die Zeilen unten und die Abrechnung den Anfangsbestand als schon umgelegt (0 €).')
+  const counted: StockView = { ...view, row: { ...view.row, openingAlreadySettled: false }, statement: BESTAND }
+  expect(stockDraftNote({ ...stockToForm(counted), alreadySettled: 'yes' }, counted)).toBe(`Diese Antwort ist noch nicht gespeichert. Bis Sie „Vorrat speichern“ wählen, rechnen die Zeilen unten und die Abrechnung den Anfangsbestand mit ${fmtEuro(190000)}.`)
 })

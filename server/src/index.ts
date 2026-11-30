@@ -104,7 +104,7 @@ import { heatingPeriodOf, plantContext } from './db/heatingPeriodContext.ts'
 import { LawOverrideError, lawOverrideSlots, readLawOverrides, removeLawOverride, saveLawOverride } from './db/lawOverrides.ts'
 import { removeStock, saveStock } from './db/fuelStock.ts'
 import { createDelivery, createEstimates, freezeFuelCarries, fuelGapQuestions, listDegreeDays, listDeliveries, reassignCredit, removeDelivery, saveDegreeDays, unfreezeFuelCarries, updateDelivery } from './db/fuel.ts'
-import { assignableHeatingItems, createHeatingPlant, heatingPlantOpenItems, heatingPlantRemovalBlock, heatingSystemRefusal, listHeatingPlants, removeHeatingPlant, replaceHeatingPlant, updateHeatingPlant, type PlantRemoval } from './db/heating.ts'
+import { assignableHeatingItems, createHeatingPlant, heatingPlantOpenItems, heatingPlantRemovalBlock, heatingSystemRefusal, listHeatingPlants, splitRefusal, removeHeatingPlant, replaceHeatingPlant, updateHeatingPlant, type PlantRemoval } from './db/heating.ts'
 import { bookOperatingPower, OperatingPowerQuestion } from './db/operatingPower.ts'
 import { applyHeatingPeriodChange, previewHeatingPeriodChange } from './db/heatingPeriodChange.ts'
 import { testTodayOf } from './testToday.ts'
@@ -1055,7 +1055,7 @@ app.delete('/api/properties/:id', async (req, res) => {
 // einem Objekt gilt dieses.
 
 app.get('/api/heating-plants', async (req, res) => {
-  res.json(await readData(async (db) => listHeatingPlants(db, await propertyOf(db, req))))
+  res.json(await readData(async (db) => listHeatingPlants(db, await propertyOf(db, req), today())))
 })
 // Die Vorschau der Einrichtung: welche Heizpositionen beim Anlegen zur Anlage kommen.
 app.get('/api/heating-plants/assignable', async (req, res) => {
@@ -1098,6 +1098,7 @@ function plantRemovalRefusal(result: Exclude<PlantRemoval, { removed: true } | {
   if (result.reason === 'deliveries') {
     return `An dieser Heizanlage stehen ${result.count === 1 ? 'eine Lieferung' : `${result.count} Lieferungen`}. Entfernen Sie sie auf der Seite Heizkosten, wenn die Anlage wirklich entfallen soll.`
   }
+  if (result.reason === 'split') return splitRefusal(result)
   if (result.reason === 'separate') {
     return 'Die Heizkosten dieser Anlage werden getrennt abgerechnet, oder es gibt abgeschlossene Heizkostenabrechnungen oder Korrekturen der ' +
       'Heizvorauszahlung. Schalten Sie zuerst die getrennte Heizkostenabrechnung aus. Abgeschlossene Heizkostenabrechnungen bleiben als Archiv; ' +
@@ -1110,12 +1111,12 @@ function plantRemovalRefusal(result: Exclude<PlantRemoval, { removed: true } | {
 // Auskunft vor dem Entfernen (#720): `blocked` ist der Satz der Sperre oder `null`, `items` die Heizpositionen der Anlage
 // in offenen Zeiträumen (Durchsicht von #720, M1 b; die Rückfrage der Karte nennt sie). Nichts wird geändert.
 app.get('/api/heating-plants/:id/removal', async (req, res) => {
-  const { block, items } = await readData(async (db) => ({ block: await heatingPlantRemovalBlock(db, req.params.id), items: await heatingPlantOpenItems(db, req.params.id) }))
+  const { block, items } = await readData(async (db) => ({ block: await heatingPlantRemovalBlock(db, req.params.id, today()), items: await heatingPlantOpenItems(db, req.params.id) }))
   if (block?.reason === 'missing') return res.status(404).json({ error: 'Diese Heizanlage gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
   res.json({ blocked: block ? plantRemovalRefusal(block) : null, items })
 })
 app.delete('/api/heating-plants/:id', async (req, res) => {
-  const result = await writeData((db) => removeHeatingPlant(db, req.params.id))
+  const result = await writeData((db) => removeHeatingPlant(db, req.params.id, today()))
   if (result.removed) return res.json({ ok: true, released: result.released, notice: result.notice })
   if (result.reason === 'missing') return res.status(404).json({ error: 'Diese Heizanlage gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
   res.status(409).json({ error: plantRemovalRefusal(result) })
@@ -1935,7 +1936,7 @@ app.get('/api/settlement-overview', async (req, res) => {
           const c = settlementOf(stock, property.id, period)
           return { c, letters: await openLetters(db, c, { propertyId: property.id, period: period.key }, stock) }
         })
-        if (computed) operating = operatingRows({ statements: computed.c.statements, letters: computed.letters, notSettled: computed.c.notSettled }, { ...ctx, scope: computed.c.suggestionWithoutHeating ?? (computed.c.separateHeating ?? []).length > 0 ? 'withoutHeating' : 'all' })
+        if (computed) operating = operatingRows({ statements: computed.c.statements, letters: computed.letters, notSettled: computed.c.notSettled }, { ...ctx, scope: computed.c.suggestionWithoutHeating ?? (computed.c.separateHeating ?? []).length > 0 ? 'withoutHeating' : 'all', undistributed: (computed.c.undistributed ?? []).flatMap((u) => u.tenancyIds) })
       }
       const heating: OverviewSettledRow[] = []
       // Dieselbe Zuordnung wie die Seite Abrechnung: die Heizperiode, die im Zeitraum des Objekts endet (heatingChoices)
@@ -1958,7 +1959,7 @@ app.get('/api/settlement-overview', async (req, res) => {
           })
           // Eine Heizperiode, die noch läuft, hat kein Ergebnis (wie im Cockpit, das erst beendete führt); eine mit Fehlern ist vorläufig.
           const caveat = blockingErrors(computed?.c.notices ?? []).length > 0 ? 'errors' as const : null
-          if (computed) heating.push(...heatingRows({ statements: computed.c.statements, letters: computed.letters }, { ...hCtx, caveat }))
+          if (computed) heating.push(...heatingRows({ statements: computed.c.statements, letters: computed.letters }, { ...hCtx, caveat, undistributed: (computed.c.undistributed ?? []).flatMap((u) => u.tenancyIds) }))
         }
       }
       parts.push(overviewPart(who, label, state, mergeRows(operating, heating), { problems, deviation }))

@@ -5,6 +5,12 @@
 
 import { fmtDate, fmtEuro } from './api'
 import { sentAtRefusal } from './sentAtStep'
+import { settlementTotals } from '../../shared/settlementTotals.ts'
+import type { SettlementRow } from './types'
+
+// Eine Zeile des Vermieters aus einem älteren Stand, so weit die Kachel sie liest.
+const isLandlordRow = (r: unknown): r is SettlementRow =>
+  r !== null && typeof r === 'object' && typeof Reflect.get(r, 'costItemId') === 'string' && typeof Reflect.get(r, 'shareCents') === 'number'
 
 // Der Kalendertag eines Zeitpunkts in der Zeitzone des Browsers, wie `localToday` (periodForm.ts).
 const dayOf = (d: Date): string =>
@@ -19,7 +25,14 @@ function linesOf(settlement: unknown): string[] {
   if (settlement === null || typeof settlement !== 'object') return ['Den Inhalt dieses Standes kann diese Version nicht anzeigen.']
   const lines: string[] = []
   const total = Reflect.get(settlement, 'totalCostsCents')
-  if (typeof total === 'number') lines.push(`Gesamtkosten ${fmtEuro(total)}`)
+  // #760 (Durchsicht A2): derselbe Wert wie die Kachel „Gesamtkosten“ (Kosten des Zeitraums, shared/settlementTotals.ts);
+  // ohne lesbare Zeilen des Vermieters heißt die Zahl, was sie ist: die Summe der Rechnungen.
+  const landlord: unknown = Reflect.get(settlement, 'landlord')
+  const rows: unknown = landlord !== null && typeof landlord === 'object' ? Reflect.get(landlord, 'rows') : undefined
+  const landlordCents: unknown = landlord !== null && typeof landlord === 'object' ? Reflect.get(landlord, 'totalCents') : undefined
+  if (typeof total === 'number' && Array.isArray(rows) && typeof landlordCents === 'number') {
+    lines.push(`Gesamtkosten ${fmtEuro(settlementTotals({ totalCostsCents: total, landlord: { totalCents: landlordCents, rows: rows.filter(isLandlordRow) } }).totalCents)}`)
+  } else if (typeof total === 'number') lines.push(`Rechnungen ${fmtEuro(total)}`)
   const statements = Reflect.get(settlement, 'statements')
   if (Array.isArray(statements)) {
     for (const st of statements) {

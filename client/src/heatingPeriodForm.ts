@@ -269,7 +269,8 @@ export function separateActions(plant: HeatingPlant): SeparateAction[] {
   const actions: SeparateAction[] = []
   // Nach einem Kesseltausch lehnt der Server Einschalten wie Aufteilen ab (planOn), gleich welcher Rhythmus.
   if (!wasSwapped(plant)) actions.push({ mode: 'on', label: own ? 'Getrennte Heizkostenabrechnung einschalten' : 'Vorauszahlung aufteilen' })
-  if (plant.separateSettlement === true) actions.push({ mode: 'off', label: 'Vorauszahlung wieder zusammenführen' })
+  // #760 (Durchsicht A4): auch nach einem Zusammenführen ab einem späteren Monat, solange offen noch eine Heizstufe gilt
+  if (plant.separateSettlement === true || plant.openHeatingSplit !== undefined) actions.push({ mode: 'off', label: 'Vorauszahlung wieder zusammenführen' })
   return actions
 }
 
@@ -284,6 +285,14 @@ export function separateOffBody(plant: HeatingPlant, month: string): { separate:
 // wozu man ihn noch einmal braucht (Durchsicht K6).
 export function splitHint(plant: HeatingPlant): string | null {
   if (hasOwnRhythm(plant) || hasOpenSpan(plant) || wasSwapped(plant)) return null
+  // #760 (Nachprüfung K-b): Nach einem Zusammenführen ab einem späteren Monat gilt in offenen Zeiträumen noch eine
+  // Heizstufe; dann keine Frage nach dem Mietvertrag, sondern der Stand.
+  const open = plant.separateSettlement !== true ? plant.openHeatingSplit : undefined
+  if (open) {
+    const who = open.tenancies.map((t) => `${t.tenantName}${t.unitName ? ` (${t.unitName})` : ''}`)
+    const names = who.length > 1 ? `${who.slice(0, -1).join(', ')} und ${who[who.length - 1]}` : (who[0] ?? '')
+    return `In noch nicht abgeschlossenen Abrechnungen gilt ab ${monthSpanText([open.from])} eine eigene ${secondPrepaymentLabel(plant.secondPrepaymentCoversWater, 'prepayment')} für ${names}. Mit „Vorauszahlung wieder zusammenführen“ ab ${monthSpanText([open.from])} gibt es wieder eine gemeinsame Vorauszahlung.`
+  }
   return plant.separateSettlement === true
     // #712: Die zweite Vorauszahlung heißt, wie die Auswahl darunter sie führt.
     ? `Die Vorauszahlung ist aufgeteilt in ${secondPrepaymentLabel(plant.secondPrepaymentCoversWater, 'short')} und übrige Nebenkosten. Mit „Vorauszahlung aufteilen“ ändern Sie die Aufteilung, etwa für ein Mietverhältnis, dem die ${plant.secondPrepaymentCoversWater === true ? 'zweite Vorauszahlung' : 'Heizvorauszahlung'} fehlt.`
@@ -336,4 +345,11 @@ export function secondPrepaymentState(plant: HeatingPlant): { kind: 'choice' } |
 export function coversWaterNote(plant: Pick<HeatingPlant, 'secondPrepaymentCoversWater' | 'periodStartMonth' | 'periodChanges' | 'separateSpans'> | null | undefined): string | null {
   if (!plant || plant.secondPrepaymentCoversWater !== true || plant.periodStartMonth !== null || plant.separateSpans.some((s) => s.until === null)) return null
   return 'Die Heizvorauszahlung deckt hier auch Wasser und Abwasser (Stammdaten → Heizung, „Was deckt die zweite Vorauszahlung?“).'
+}
+
+// #760 (Nachprüfung K-a): Das Fenster „Vorauszahlung wieder zusammenführen“ nennt den frühesten offenen Monat mit
+// Heizstufe als zweite Möglichkeit, wenn er vor dem gewählten liegt, und wofür er gebraucht wird.
+export function mergeEarlierNote(preview: Pick<SeparatePreview, 'openFrom'>): string | null {
+  if (!preview.openFrom) return null
+  return `Soll die Heizanlage danach entfernt werden, führen Sie ab ${monthSpanText([preview.openFrom])} zusammen: Schon ab diesem Monat gilt in noch nicht abgeschlossenen Abrechnungen eine eigene Heizvorauszahlung, und erst wenn sie von dort an zusammengeführt ist, lässt sich die Anlage entfernen.`
 }

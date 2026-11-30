@@ -98,6 +98,25 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   einen Vorschlag. Bei Ausgängen und wenn die Kennung die IBAN des eigenen Kontos ist (Lastschrifteinzug), bleibt es bei
   keiner IBAN. Schon eingelesene Umsätze ohne IBAN bleiben so; erst „Zurücknehmen …“ unter „Konten“ und das erneute
   Einlesen des Auszugs trägt die IBAN nach ([#769](https://github.com/speedone/mietfuchs/issues/769)).
+- Abrechnung mit Kosten, die ein Fehler aus der Verteilung nimmt (etwa ein Heizkostenverteiler ohne Bewertungsfaktor):
+  Das Anschreiben kündigte aus den Vorauszahlungen ein Guthaben an („Der Betrag wird Ihnen erstattet“) und schlug eine
+  neue Vorauszahlung vor. Solange die Abrechnung offen ist, nennt es jetzt einen vorläufigen Stand mit dem Betrag, der
+  nicht verteilt ist; die Tabelle je Mieter, das Cockpit und der Kostenvergleich zeigen „unvollständig“, und die
+  Rückfragen vor Drucken und Abschließen nennen den Betrag. Betroffen sind nur die Mieter, die die Position getragen
+  hätten ([#760](https://github.com/speedone/mietfuchs/issues/760)).
+- Kacheln mit Brennstoffvorrat (Abrechnung, Kostenvergleich, Cockpit): „Gesamtkosten“ zeigte die Summe der Rechnungen
+  statt der Kosten des Zeitraums wie im Brief, und der Vermieteranteil konnte negativ werden, auch nach einer
+  berichtigten Rechnung über ein abgeschlossenes Jahr. Jetzt nennt die Kachel die Kosten des Zeitraums mit dem Übertrag
+  aus Vorrat und anderen Zeiträumen, darunter die Rechnungen und den Übertrag; die Kontrolle und „Frühere Abschlüsse“
+  nennen dieselben Werte, die Steuer zählt weiter die Rechnungen ([#760](https://github.com/speedone/mietfuchs/issues/760)).
+- Karte „Vorrat“: Ist der Anfangsbestand schon mit einer früheren Abrechnung umgelegt, stand „Anfangsbestand … · 0,00 €“
+  ohne Grund unter dem Feld mit seinem Wert. Die Zeile nennt jetzt den Grund und den Wert laut Eintrag, und eine noch
+  nicht gespeicherte andere Antwort sagt, womit Karte und Abrechnung bis zum Speichern rechnen
+  ([#760](https://github.com/speedone/mietfuchs/issues/760)).
+- Heizanlage entfernen bei aufgeteilter Vorauszahlung: Die Heizvorauszahlung blieb an den Mietverhältnissen und im Druck
+  stehen, und „Vorauszahlung wieder zusammenführen“ war mit der Anlage verschwunden. Jetzt nennt „Entfernen …“ vorher die
+  Mietverhältnisse und den Weg über „Vorauszahlung wieder zusammenführen“ samt Monat, solange in einem offenen Zeitraum
+  eine Heizvorauszahlung gilt, auch nach einem Zusammenführen ab einem späteren Monat ([#760](https://github.com/speedone/mietfuchs/issues/760)).
 - Heizanlage entfernen mit Positionen „nach Heizkostenverordnung“: Statt eines Befunds der Datenbank lehnt Mietfuchs
   ab, nennt die Positionen mit Zeitraum und den Weg (bei eigener Heizkostenabrechnung zuerst „Niemand“ wählen, dann
   gehen die Positionen offener Abrechnungen nach Wohnfläche); Positionen abgeschlossener Abrechnungen halten die Anlage.

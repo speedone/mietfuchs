@@ -112,8 +112,12 @@ export function stockSummary(view: StockView, co2 = true): string[] {
   const q = (n: number): string => `${n.toLocaleString('de-DE', { maximumFractionDigits: 2 })} ${STOCK_UNIT_TEXT[s.unit]}`
   const euro = (c: number | null): string => (c === null ? 'Betrag unbekannt' : fmtEuro(c))
   const kg = (n: number): string => n.toLocaleString('de-DE', { maximumFractionDigits: 2 })
+  // #760 Punkt 3: Zählt der Anfangsbestand mit 0 €, weil er schon umgelegt ist, sagt die Zeile warum; sonst stand 0,00 €
+  // unter dem Feld mit seinem Wert, als rechne die Karte anders als die Abrechnung.
+  const settled = s.openingSettledCents === undefined ? ''
+    : ` (${s.openingSettledSource === 'entered' ? 'nach Ihrer Angabe schon mit einer früheren Abrechnung umgelegt' : 'nach der Vorperiode als schon umgelegt angenommen'}${s.openingSettledCents !== null && s.openingSettledCents > 0 ? `; Wert laut Eintrag ${fmtEuro(s.openingSettledCents)}` : ''})`
   return [
-    `Anfangsbestand ${q(s.opening.quantity)} · ${euro(s.opening.costCents)}`,
+    `Anfangsbestand ${q(s.opening.quantity)} · ${euro(s.opening.costCents)}${settled}`,
     ...s.deliveries.map((d) => `${d.label}: ${q(d.quantity)} · ${euro(d.costCents)}`),
     `Endbestand ${q(s.closing.quantity)} · ${euro(s.closing.costCents)} (zu den jüngsten Lieferungen bewertet)`,
     `Verbraucht ${q(s.consumed.quantity)} · ${euro(s.consumed.costCents)}${co2 ? ` · ${kg(s.consumed.emissionsKg)} kg CO₂ · CO₂-Kosten ${fmtEuro(s.consumed.co2Cents)}` : ''}`,
@@ -126,4 +130,15 @@ export function showsStockCard(plant: { method: HeatingMethod }, view: { stock: 
   if (view.stock === null) return false
   // Heizung PR 10: auch bei der eigenen Heizkostenabrechnung.
   return plant.method !== 'service' || view.co2?.method === 'selfAfterService'
+}
+
+// #760 Punkt 3: Die Zeilen unter der Karte kommen vom Server, aus dem gespeicherten Stand, wie die Abrechnung. Ist die
+// Antwort auf „schon umgelegt?“ geändert, aber nicht gespeichert, sagt die Karte, womit beide bis zum Speichern rechnen.
+export function stockDraftNote(form: Pick<StockForm, 'alreadySettled'>, view: StockView): string | null {
+  const s = view.statement
+  if (!view.askAlreadySettled || view.derived !== null || !s || form.alreadySettled === '') return null
+  const savedSettled = s.openingSettledCents !== undefined
+  if ((form.alreadySettled === 'yes') === savedSettled) return null
+  const how = savedSettled ? 'als schon umgelegt (0 €)' : `mit ${s.opening.costCents === null ? 'seinem Wert' : fmtEuro(s.opening.costCents)}`
+  return `Diese Antwort ist noch nicht gespeichert. Bis Sie „Vorrat speichern“ wählen, rechnen die Zeilen unten und die Abrechnung den Anfangsbestand ${how}.`
 }

@@ -1079,7 +1079,11 @@ export type SeparatePreview = {
   // (Laienprobe B3a), vorher und nachher nach den Vorschlägen dieser Vorschau.
   effects: PeriodEffect[]
   keep: { period: PeriodKey; label: string; deadline: string }[]
-  merge: { tenancyId: string; tenantName: string; rows: { from: string; prepaymentCents: number }[] }[]
+  // `heatingCents` (#760): in Monaten einer getrennt abgerechneten Heizperiode bleibt die Heizvorauszahlung daneben stehen.
+  merge: { tenancyId: string; tenantName: string; rows: { from: string; prepaymentCents: number; heatingCents?: number }[] }[]
+  // #760 (Nachprüfung K-a): Beim Zusammenführen bei gleichem Zeitraum der früheste offene Monat mit Heizstufe, wenn er vor
+  // dem gewählten liegt; erst ab ihm zusammengeführt lässt sich die Anlage entfernen.
+  openFrom?: string
   blocked: string[]
   // Die Marke dieser Vorschau (wie beim Wechsel des Zeitraums): Stimmt sie beim Speichern nicht
   // mehr, gibt es 409 mit der neuen Vorschau.
@@ -1358,6 +1362,7 @@ export type LandlordReason =
   | 'outsideUnit' | 'amountsRest' | 'customRest' | 'mainMeterRest' | 'co2Share'
   | 'fuelCarry' | 'fuelClosedPeriod' | 'fuelEstimateDiff' | 'stockRemaining' | 'gmodgShare' | 'co2Refund' | 'notAgreed' | 'rounding' | 'noWaterConnection'
 export type LandlordPart = { reason: LandlordReason; cents: number }
+export type UndistributedItem = { costItemId: string; description: string; cents: number; codes: string[]; tenancyIds: string[] }
 
 // Ein Schritt des Rechenwegs: Beschriftung, Wert als fertiger Text, auf Wunsch mit dem Begriff
 // des Lexikons, der ihn erklärt.
@@ -1524,6 +1529,10 @@ export type Settlement = {
   // im Vermieteranteil enthaltener Eigenanteil selbstgenutzter Wohnungen
   selfUsedShareCents: number
   totalCostsCents: number
+  // #760: Positionen, die ein Fehler der Berechnung aus der Verteilung nimmt (Betrag beim Vermieter mit Grund `noBasis`,
+  // die Codes der Fehler, die Mietverhältnisse, die sie beteiligt hätte). Reine Anzeige der offenen Abrechnung; fehlt
+  // ohne solchen Fehler und in jedem älteren Stand.
+  undistributed?: UndistributedItem[]
   // die Texte der Hinweise, für ältere Tabs und für Abrechnungen, die vor #112 abgeschlossen wurden
   warnings: string[]
   // Optional, weil eine vor #112 abgeschlossene Abrechnung beide Felder nicht kennt.
@@ -2548,6 +2557,10 @@ export type HeatingPlantUnit = { unitId: string; heatedAreaM2: number | null; vo
 
 export type HeatingPlant = {
   id: string
+  // #760 (Durchsicht A4): Nur in der Liste der Route: In einem noch nicht abgeschlossenen Zeitraum gilt an einem
+  // Mietverhältnis der versorgten Wohnungen eine Heizstufe über 0. Dann bietet die Karte „Vorauszahlung wieder
+  // zusammenführen“ an, auch wenn die Anlage nicht mehr „aufgeteilt“ sagt; `from` ist der früheste solche Monat.
+  openHeatingSplit?: { from: string; tenancies: { tenantName: string; unitName: string }[] }
   propertyId: string
   name: string
   energy: HeatingEnergy

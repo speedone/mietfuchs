@@ -7,6 +7,8 @@ import { monthName } from '../../shared/monthlyInfo.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 import { isAction, PROTECTED, sentences } from './noticeText'
 import { notSettledReason } from '../../shared/notSettledReason.ts'
+import { undistributedItems, type Undistributed } from './undistributed'
+import type { SettlementTotals } from '../../shared/settlementTotals.ts'
 
 export type CheckList = { errors: Notice[]; warnings: Notice[]; hints: Notice[]; quiet: Notice[] }
 
@@ -61,6 +63,14 @@ export function resultText(balanceCents: number): string {
   return 'ausgeglichen'
 }
 
+// #760 Punkt 1: Nimmt ein Fehler Kosten aus der Verteilung (undistributed.ts), ist das Ergebnis jedes Mieters
+// unvollständig: Wer die Kosten trüge, weiß Mietfuchs erst, wenn sie verteilt sind. Die Zeile sagt es statt eines nackten
+// „Guthaben“ und nennt den vorläufigen Saldo darunter.
+export function tenantResult(balanceCents: number, u: Undistributed | null): { main: string; note: string | null } {
+  if (!u) return { main: resultText(balanceCents), note: null }
+  return { main: 'unvollständig', note: `${fmtEuro(u.cents)} nicht verteilt${undistributedItems(u)}; vorläufig ${resultText(balanceCents)}` }
+}
+
 export type TenantRow =
   | { settled: true; tenancyId: string; tenantName: string; unitName: string; period: string; days: number; costsCents: number; prepaymentCents: number; balanceCents: number }
   | { settled: false; tenancyId: string; tenantName: string; unitName: string; reason: string }
@@ -88,9 +98,10 @@ export function tenantRows(data: Pick<Settlement, 'statements'> & { notSettled?:
 // Abschluss (Systemprüfung: Die Vorgabe kündigt den Vorschlag an, und die Seite sagte es erst im Brief selbst). Nur, wenn
 // der Baustein gedruckt wird (`chooseLetterBlocks`). Ohne „bisher“: Der Brief nennt es in der Vorgabe nicht; die Übersicht
 // „Ergebnis je Mieter“ zeigt es (`adjustment.beforeCents`, dieselbe Zahl wie `{VorauszahlungBisher}`, #762).
-export function announcedAdjustment(letter: Pick<StatementLetter, 'adjustment' | 'texts'> | null | undefined, balanceCents: number): string | null {
+// #760 (Durchsicht A3): Ist der Brief vorläufig (`undistributed`), kündigt er keine Anpassung an, und die Zeile schweigt.
+export function announcedAdjustment(letter: Pick<StatementLetter, 'adjustment' | 'texts'> | null | undefined, balanceCents: number, undistributed: Undistributed | null = null): string | null {
   const cents = letter?.adjustment.newCents ?? null
-  if (!letter || cents === null || !chooseLetterBlocks(letter, balanceCents, 0).some((b) => b === 'adjustSuggestion' || b === 'adjustCustom')) return null
+  if (!letter || undistributed || cents === null || !chooseLetterBlocks(letter, balanceCents, 0).some((b) => b === 'adjustSuggestion' || b === 'adjustCustom')) return null
   const from = letter.adjustment.from
   // #704: bei zwei Staffeln mit dem Teil für Heizung und Warmwasser
   const heating = letter.adjustment.heatingCents ?? null
@@ -98,15 +109,16 @@ export function announcedAdjustment(letter: Pick<StatementLetter, 'adjustment' |
 }
 // Durchsicht (S1): Der gewählte Betrag (Vorschlag oder eigener, `chosenCents`) gilt schon (`currentPrepaymentAt`), der Brief
 // lässt den Satz deshalb weg. Die Übersicht sagt es, statt gar nichts zu zeigen.
-export function alreadyAppliesNote(letter: Pick<StatementLetter, 'adjustment'> | null | undefined, chosenCents: number | null, currentCents: number | null): string | null {
-  if (!letter || letter.adjustment.mode === 'none' || letter.adjustment.newCents !== null) return null
+export function alreadyAppliesNote(letter: Pick<StatementLetter, 'adjustment'> | null | undefined, chosenCents: number | null, currentCents: number | null, undistributed: Undistributed | null = null): string | null {
+  if (!letter || undistributed || letter.adjustment.mode === 'none' || letter.adjustment.newCents !== null) return null
   if (chosenCents === null || currentCents === null || chosenCents !== currentCents) return null
   return `Brief kündigt keine Anpassung an: ${fmtEuro(currentCents)} gelten schon`
 }
 // #762: Gewählt ist eine Anpassung (`chosenCents`), das Mietverhältnis endet aber vor ihrem Monat (`endsBefore`, dieselbe
 // Regel wie `lettersOf`); der Brief lässt den Satz weg, und die Zeile sagt es.
-export function endsBeforeNote(letter: Pick<StatementLetter, 'adjustment'> | null | undefined, chosenCents: number | null, end: string | null | undefined, from: string): string | null {
-  if (!letter || letter.adjustment.mode === 'none' || letter.adjustment.newCents !== null || chosenCents === null) return null
+// #760: Ist der Brief vorläufig (`undistributed`), kündigt er ohnehin nichts an; dann kein Grund zum Auszug.
+export function endsBeforeNote(letter: Pick<StatementLetter, 'adjustment'> | null | undefined, chosenCents: number | null, end: string | null | undefined, from: string, undistributed: Undistributed | null = null): string | null {
+  if (!letter || undistributed || letter.adjustment.mode === 'none' || letter.adjustment.newCents !== null || chosenCents === null) return null
   if (end == null || !endsBefore(end, from)) return null
   return `Brief kündigt keine Anpassung an: Mietverhältnis endet am ${fmtDate(end)}, vor ${monthName(from)}`
 }
@@ -129,3 +141,28 @@ export function neighbors(ids: readonly string[], id: string): { prev: string | 
   if (index < 0) return { prev: null, next: null, index, count: ids.length }
   return { prev: ids[index - 1] ?? null, next: ids[index + 1] ?? null, index, count: ids.length }
 }
+
+// #760 Punkt 2: Unter der Kachel „Gesamtkosten“, wenn Vorrat oder Abgrenzung die Kosten des Zeitraums von den Rechnungen
+// unterscheiden (shared/settlementTotals.ts): woraus die Zahl entsteht, nach der Quelle (Nachprüfung K-c), in Worten, die
+// ein Laie einordnen kann; das Wort, das ein Begriff des Lexikons erklärt, ist ein eigenes Stück (`term`). Dieselben
+// Stücke nennen der Kostenvergleich und die Kontrolle der Seite Abrechnung (K-d).
+export type NotePart = string | { term: 'fuelStock' | 'accrualPrinciple'; text: string }
+export function carryParts(k: Pick<SettlementTotals, 'stockCarryCents' | 'otherCarryCents'>): NotePart[] {
+  // Je Quelle ein Teil mit Vorzeichen; der erste beginnt mit „dazu“ bzw. „davon“, ein zweiter mit gleichem Vorzeichen mit
+  // „und“, mit anderem mit „, abzüglich“ bzw. „, dazu“ (Nachprüfung K a: „und davon“ las sich wie ein Teil des ersten).
+  const parts: { sign: 1 | -1; cents: number; tail: NotePart[] }[] = []
+  if (k.stockCarryCents > 0) parts.push({ sign: 1, cents: k.stockCarryCents, tail: [' aus dem ', { term: 'fuelStock', text: 'Vorrat' }] })
+  if (k.stockCarryCents < 0) parts.push({ sign: -1, cents: -k.stockCarryCents, tail: [' in den ', { term: 'fuelStock', text: 'Vorrat' }] })
+  if (k.otherCarryCents > 0) parts.push({ sign: 1, cents: k.otherCarryCents, tail: [' aus ', { term: 'accrualPrinciple', text: 'Rechnungen anderer Zeiträume' }] })
+  if (k.otherCarryCents < 0) parts.push({ sign: -1, cents: -k.otherCarryCents, tail: [' für ', { term: 'accrualPrinciple', text: 'andere Zeiträume' }] })
+  return parts.flatMap((p, i) => {
+    const prev = parts[i - 1]
+    const lead = !prev ? (p.sign > 0 ? 'dazu ' : 'davon ') : prev.sign === p.sign ? ' und ' : p.sign > 0 ? ', dazu ' : ', abzüglich '
+    return [`${lead}${fmtEuro(p.cents)}`, ...p.tail]
+  })
+}
+export function carryNote(k: SettlementTotals): NotePart[] | null {
+  if (k.carryCents === 0) return null
+  return [`Rechnungen ${fmtEuro(k.invoicesCents)}, `, ...carryParts(k)]
+}
+export const notePlain = (parts: readonly NotePart[]): string => parts.map((p) => (typeof p === 'string' ? p : p.text)).join('')

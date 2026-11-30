@@ -46,7 +46,23 @@ Zählern und Positionen in repository.ts (heating.ts importiert von dort, nie um
   Umgestellt wird beim Entfernen nicht: Der Satz nennt die Positionen mit Zeitraum und den Weg über „Niemand“ (dieselbe
   Umstellung nach Wohnfläche mit Rückfrage wie in der Karte, nur für offene Zeiträume), Positionen abgeschlossener
   Abrechnungen halten die Anlage. „Entfernen …“ in der Karte fragt vorher `GET …/removal` und zeigt eine Sperre statt
-  der Rückfrage, wie das Umstellen auf eigene Heizung je Wohnung (#720).
+  der Rückfrage, wie das Umstellen auf eigene Heizung je Wohnung (#720). **Ebenso eine getrennte Heizvorauszahlung in
+  offenen Zeiträumen** (#760, Sperre `split`, Satz `splitRefusal`; Weg d sperrt schon als `separate`): Gilt an einem
+  Mietverhältnis der versorgten Wohnungen in einem nicht abgeschlossenen Zeitraum eine Heizstufe über 0, auch bei
+  beendeten und nach einem Zusammenführen ab einem späteren Monat (`openHeatingSplit` in db/separateSettlement.ts;
+  Durchsicht A4: vorher prüfte die Sperre nur `separateSettlement` und ließ sich so umgehen), nennt der Satz die
+  Mietverhältnisse und den frühesten offenen Monat. Der Knopf „Vorauszahlung wieder zusammenführen“ steht dann auch ohne
+  `separateSettlement` (`openHeatingSplit` in der Liste der Route, `separateActions`), und `planOff` schlägt diesen Monat
+  vor; so führt der Weg immer bis zum Entfernen. Zusammengeführt wird beim Entfernen nicht. **Monate einer getrennt
+  abgerechneten Heizperiode zählen nie** (`mergeable` in db/separateSettlement.ts, die eine Stelle für Erkennung, Vorschau
+  und Schreiben, `mergeRowsOf`; Nachprüfung M1 und 2): Ihre Heizstufen gehören zu Weg d, das Zusammenführen fasst sie nicht
+  an, auch wenn davor und danach zusammengeführt wird (dann wechselt die Staffel an den Grenzen der Heizperiode: davor eine
+  Vorauszahlung, darin beide Staffeln wie bisher, danach wieder eine; Zufallsprüfung in invariant-heizperiode.test.ts) (vorher setzte es nach dem Ausschalten die Vorauszahlung der offenen
+  Heizkostenabrechnung still auf 0), und das Entfernen sperrt dort `separate`. Ist noch aufgeteilt, bleibt der Vorschlag
+  des Zusammenführens der laufende Zeitraum (das Vorjahr bleibt, wie gezahlt); liegt eine Heizstufe in einem früheren
+  offenen Monat, nennt das Fenster ihn als zweite Möglichkeit (`openFrom`, `mergeEarlierNote`), und die Karte sagt nach
+  dem Zusammenführen den Stand statt der Frage nach dem Mietvertrag (`splitHint`). Eine gewollte Heizvorauszahlung ohne Anlage gibt es nicht: Bei „Mieter heizt selbst“ ist sie
+  beim Aufteilen mit 0 vorbelegt (`settlesHeating`), solche Mietverhältnisse nennt der Satz nicht.
 - **Zähler der Anlage** (`heating_plant_id` mit Rolle, ohne Wohnung) sind **keine Hauptzähler**
   (`houseMeters`). Warmwasserzähler zählen beim Kaltwasser mit, aber nur ein Kaltwasserzähler sagt,
   ob eine Wohnung gemessen ist (`measures`).
@@ -849,6 +865,10 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   ohne Kennzeichen mindestens im Wert des Bestands; „Betrieb“ und „Ablesung“ zählen nie). Die Karte
   belegt nur bei `defaultAlreadySettled: 'default'` vor. Hinweise `fuel.opening-settled`,
   `-settled-assumed`, `-not-settled`, `-check-loose`, `fuel.stock-not-taken-over`.
+  **Karte und Abrechnung rechnen aus derselben Kette** (`stockViewFor` und `snapshotFor` über `stockChainsOf`, beide aus
+  dem gespeicherten Stand). Zählt der Anfangsbestand mit 0 €, nennt die Zeile der Karte den Grund und den Wert laut
+  Eintrag (`stockSummary`, #760); eine geänderte, nicht gespeicherte Antwort sagt, womit beide bis zum Speichern rechnen
+  (`stockDraftNote`). Vorher stand „Anfangsbestand … · 0,00 €“ ohne Grund unter dem Feld mit seinem Wert.
 - **Gesperrt**: Vorrat und Lieferungen einer abgeschlossenen Heizperiode (auch Verschieben hinein oder
   hinaus), der Wechsel des Energieträgers, sobald ein Vorrat eingetragen ist.
 - **CO₂**: Brennstoff mit Rechnung vor 2023 zählt mit kg, nicht mit CO₂-Kosten (`co2.costs-before`,
@@ -863,6 +883,21 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
 - **Steuer nach Bezahltem**: Der Eigenanteil enthält den Übertrag, die Steuer nicht
   (`stockCarrySelfCents` nennt den Abstand). **Peildatum** wie gepeilt; `fuel.stock-date-differs`
   nennt Abweichungen.
+- **Kacheln** (#760, [shared/settlementTotals.ts](../shared/settlementTotals.ts)): „Gesamtkosten“ auf den Seiten
+  Abrechnung, Kostenvergleich und Cockpit sind die Kosten des Zeitraums wie im Brief, also `totalCostsCents` (Summe der
+  Rechnungen) ohne die Gegenbuchungen beim Vermieter; der Vermieteranteil sind seine Teile ohne sie, „auf Mieter
+  umgelegt“ bleibt. Als Übertrag gelten `fuelCarry` und `stockRemaining` immer, `fuelClosedPeriod` und
+  `fuelEstimateDiff` nur negativ (Ausgleich gegen ein abgeschlossenes Jahr, der den Vermieter entlastet; positiv trägt er
+  sie wirklich; Durchsicht A1: eine berichtigte Rechnung über ein abgeschlossenes Jahr ergab sonst einen negativen
+  Vermieteranteil). Negativ bleibt der Vermieteranteil nur mit einer Gutschrift. Vorher zeigte die Kachel die Rechnungen
+  und der Vermieteranteil den Unterschied (mit Vorratsabnahme negativ). Unter der Kachel steht dann „Rechnungen …, dazu …
+  aus dem Vorrat“, „…, davon … in den Vorrat“, „…, davon … für andere Zeiträume“ oder beides mit „und“, je nach Quelle,
+  das Wort mit dem Begriff des Lexikons verlinkt (`carryNote`/`carryParts`, CarryNote.tsx; dieselben Stücke im
+  Kostenvergleich und in der Kontrolle); die Kontrolle nennt denselben Vermieteranteil und die Gegenbuchungen als
+  eigene Zeile, „Frühere Abschlüsse“ dieselben Gesamtkosten. Die Kostenarten des Kostenvergleichs und die Steuer zählen
+  weiter die Rechnungen, der Verlauf heißt mit Vorratsbrennstoff „Rechnungen im Verlauf“. Keine Zahl der Abrechnung
+  ändert sich. Tests: vorrat-folgejahr.test.ts (Zunahme und Abnahme, Steuer), Kacheln in fuel-stock-invariant.test.ts
+  und fuel-invariant.test.ts (mit Abgrenzung), api-heizung.test.ts (berichtigte Rechnung).
 - Invarianten: fuel-stock-invariant.test.ts (Übergabe je Paar von Heizperioden),
   vorrat-durchsicht.test.ts.
 

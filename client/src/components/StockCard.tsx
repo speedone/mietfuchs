@@ -6,7 +6,7 @@ import { api, errorText, fmtEuro } from '../api'
 import { useConfirm, useToast } from './feedback'
 import Term from './Term'
 import { useOpenWhenDiffers } from '../useDraft'
-import { ALREADY_SETTLED_OPTIONS, BEFORE_2023_OPTIONS, STOCK_UNIT_OPTIONS, stockBody, stockSummary, stockToForm, type StockForm } from '../stockForm'
+import { ALREADY_SETTLED_OPTIONS, BEFORE_2023_OPTIONS, STOCK_UNIT_OPTIONS, stockBody, stockDraftNote, stockSummary, stockToForm, type StockForm } from '../stockForm'
 import { STOCK_UNIT_TEXT } from '../../../shared/fuelStock.ts'
 import type { HeatingEnergy, HeatingPeriodView } from '../types'
 import { ErrorSummary, useFormError } from './ErrorSummary'
@@ -124,6 +124,7 @@ export default function StockCard({ view, onSaved, co2Fields = true, energy }: {
             </select>
           </label>
         )}
+        {stockDraftNote(form, stock) && <p className="muted">{stockDraftNote(form, stock)}</p>}
         <div className="row">
           {text('openingQuantity', 'Anfangsbestand (Menge)')}
           {text('openingCost', 'Wert des Anfangsbestands')}

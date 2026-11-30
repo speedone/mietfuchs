@@ -56,6 +56,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import { computeSettlement } from '../src/calc.ts'
+import { settlementTotals } from '../../shared/settlementTotals.ts'
 import { heatingPeriodViews } from '../src/db/co2.ts'
 import { createDelivery, unfreezeFuelCarries, updateDelivery } from '../src/db/fuel.ts'
 import { saveHeatingRules } from '../src/db/heatingInfo.ts'
@@ -422,7 +423,15 @@ for (const { seed, two, tausch, self, dhw, ...rest } of RUNS) {
         const hkey = hkeyOf(y)
         const pkey = pkeyOf(y)
         const stored = closed.find((c) => c.period === pkey)
-        const s = stored ? stored.settlement : computeSettlement(snapshotFor(stock, 'objekt-1', periodOf(pkey)), {})
+        const live = stored ? null : computeSettlement(snapshotFor(stock, 'objekt-1', periodOf(pkey)), {})
+        const s = stored ? stored.settlement : live
+        // #760 Punkt 2: Die Kacheln „Gesamtkosten“, „auf Mieter umgelegt“ und „Vermieteranteil“ gehen auf, und der
+        // Vermieteranteil entsteht nie als Differenz von Rechnungen und Kosten des Zeitraums.
+        if (live) {
+          const kpi = settlementTotals(live)
+          assert.equal(live.statements.reduce((a, st) => a + st.totalShareCents, 0) + kpi.landlordCents, kpi.totalCents, `${fall}; (#760) Kacheln ${pkey}`)
+          assert.ok(kpi.landlordCents >= 0, `${fall}; (#760) Vermieteranteil ${kpi.landlordCents} in ${pkey}`)
+        }
         const positions = stored ? (atClose.get(`${plant}|${hkey}`) ?? assert.fail(`${fall}; ${hkey} ohne Stand beim Abschluss`)) : items.filter((c) => c.period === hkey && (c.heatingPlantId ?? 'hp') === plant).reduce((a, c) => a + c.amountCents, 0)
         // Heizung PR 9: Jede Lieferung steht in der Bestandsrechnung nur ihrer eigenen Anlage.
         if (two || tausch) {

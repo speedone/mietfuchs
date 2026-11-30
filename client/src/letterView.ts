@@ -1,7 +1,8 @@
 // Anschreiben und Ergebniskasten der gedruckten Abrechnung (#415), ohne DOM prüfbar. Gerechnet wird
 // hier nichts: Die Texte setzt der Server ein (shared/letter.ts), die Zahlen stammen aus der Abrechnung.
 import type { LetterBlock, LetterTemplates, Property, Settings, Settlement, Statement, StatementLetter, Tenancy } from './types'
-import { chooseLetterBlocks, lettersOf, renderLetterText } from '../../shared/letter.ts'
+import { chooseLetterBlocks, lettersOf, renderLetterText, statementBlocks } from '../../shared/letter.ts'
+import { undistributedItems, type Undistributed } from './undistributed'
 import { fmtDate, fmtEuro } from './api'
 import { countOf } from '../../shared/wording.ts'
 import { localToday } from './periodForm'
@@ -11,7 +12,9 @@ import { localToday } from './periodForm'
 export const asTemplates = (x: unknown): LetterTemplates | null =>
   x !== null && typeof x === 'object' && !Array.isArray(x) && 'defaults' in x && 'installation' in x ? (x as LetterTemplates) : null
 
-export type LetterParagraph = { block: LetterBlock, text: string }
+// `provisional` (#760): der feste Satz zum vorläufigen Stand, kein Baustein mit eigenem Text (die Bausteine stehen in der
+// Datenbank fest, LETTER_BLOCKS).
+export type LetterParagraph = { block: LetterBlock | 'provisional', text: string }
 
 // Das Anschreiben eines Mieters, wie es gedruckt wird: die Bausteine, die Mietfuchs für ihn wählt, mit
 // Datum und Zahl der Belege. Ohne Anschreiben in der Antwort (ein älterer Server) entsteht es aus den
@@ -30,8 +33,40 @@ export function letterOf(
   return letter
 }
 
-export function letterParagraphs(letter: StatementLetter, balanceCents: number, print: { date: string, attachments: number }): LetterParagraph[] {
-  return chooseLetterBlocks(letter, balanceCents, print.attachments).map((block) => ({ block, text: renderLetterText(letter.texts[block], print) }))
+export function letterParagraphs(letter: StatementLetter, balanceCents: number, print: { date: string, attachments: number }, undistributed: Undistributed | null = null): LetterParagraph[] {
+  return provisionalOf(chooseLetterBlocks(letter, balanceCents, print.attachments), letter, print, undistributed)
+}
+
+// Ohne Anschreiben stehen Ergebnis, Anpassung und Belegeinsicht unter der Aufstellung (Teil 2), mit derselben Regel.
+export function statementParagraphs(letter: StatementLetter, balanceCents: number, print: { date: string, attachments: number }, undistributed: Undistributed | null = null): LetterParagraph[] {
+  return provisionalOf(statementBlocks(letter, balanceCents, print.attachments), letter, print, undistributed)
+}
+
+// #760 Punkt 1: Nimmt ein Fehler Kosten aus der Verteilung (undistributed.ts), stünde im Brief „Es ergibt sich ein Guthaben
+// von …, der Betrag wird Ihnen erstattet“ aus einer unvollständigen Verteilung, dazu eine neue Vorauszahlung aus ihr. Dann
+// entfallen Ergebnis und Anpassung, und an ihrer Stelle steht, dass der Stand vorläufig ist. Mehr sagt der Satz nicht: Ob
+// ein solches Schreiben Fristen wahrt oder Ansprüche begründet, behauptet Mietfuchs nicht.
+const RESULT_BLOCKS: readonly LetterBlock[] = ['credit', 'creditMovedOut', 'backPayment', 'balanced', 'adjustSuggestion', 'adjustCustom']
+export const provisionalText = (u: Undistributed): string =>
+  `Diese Abrechnung ist vorläufig: Kosten von ${fmtEuro(u.cents)}${undistributedItems(u)} sind darin noch nicht verteilt, weil Angaben dazu fehlen oder sich widersprechen. ` +
+  'Ein Guthaben oder eine Nachzahlung ergibt sich erst aus der vollständigen Abrechnung.'
+function provisionalOf(blocks: readonly LetterBlock[], letter: StatementLetter, print: { date: string, attachments: number }, u: Undistributed | null): LetterParagraph[] {
+  const paragraphs: LetterParagraph[] = []
+  for (const block of blocks) {
+    if (u && RESULT_BLOCKS.includes(block)) {
+      if (!paragraphs.some((p) => p.block === 'provisional')) paragraphs.push({ block: 'provisional', text: provisionalText(u) })
+      continue
+    }
+    paragraphs.push({ block, text: renderLetterText(letter.texts[block], print) })
+  }
+  return paragraphs
+}
+
+// Die letzte Zeile der Aufstellung (#760: vorläufig statt Guthaben oder Nachzahlung). Vor #415 abgeschlossen (`legacy`)
+// stand bei 0 € „Guthaben“, so bleibt es.
+export function balanceLabel(balanceCents: number, legacy: boolean, u: Undistributed | null): string {
+  if (u) return `Vorläufiges Ergebnis: Kosten von ${fmtEuro(u.cents)} sind noch nicht verteilt`
+  return balanceCents < 0 ? 'Nachzahlung zu Ihren Lasten' : balanceCents > 0 || legacy ? 'Guthaben zu Ihren Gunsten' : 'Ausgeglichen, weder Nachzahlung noch Guthaben'
 }
 
 // Die Rücksendeangabe steht im Druck in höchstens zwei Zeilen zu 7 pt über der Anschrift (letter.css). Rund 55 Zeichen je
@@ -44,12 +79,16 @@ export const returnLineTooLong = (line: string): boolean => line.trim().length >
 // Nachzahlung steht neutral fett, nicht rot: In Rot las sie sich wie eine Mahnung.
 export type ResultRow = { label: string, value: string, strong?: boolean }
 // Der Zeitraum steht seit dem Kopf der Aufstellung (`statementHeadRows`) dort und nicht noch einmal im Kasten.
-export function resultRows(st: Statement, paymentDeadlineDays: number | null | undefined): ResultRow[] {
+export function resultRows(st: Statement, paymentDeadlineDays: number | null | undefined, undistributed: Undistributed | null = null): ResultRow[] {
   const rows: ResultRow[] = [
     { label: 'Ihre Kosten', value: fmtEuro(st.totalShareCents) },
     { label: 'Ihre Vorauszahlungen', value: fmtEuro(st.prepaymentCents) },
   ]
-  if (st.balanceCents < 0) {
+  // #760: Mit nicht verteilten Kosten kein Guthaben und keine Zahlungsfrist, sondern der vorläufige Stand.
+  if (undistributed) {
+    rows.push({ label: 'Ergebnis', value: 'vorläufig', strong: true })
+    rows.push({ label: 'Nicht verteilt', value: fmtEuro(undistributed.cents) })
+  } else if (st.balanceCents < 0) {
     rows.push({ label: 'Nachzahlung', value: fmtEuro(-st.balanceCents), strong: true })
     rows.push({ label: 'Zahlbar', value: `innerhalb von ${paymentDeadlineDays || 30} Tagen nach Zugang` })
   } else if (st.balanceCents > 0) {

@@ -22,8 +22,8 @@
 import { and, count, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import type { AssignableHeatingItem, HeatingPlant, HeatingPlantUnit, PeriodKey, SelfSpanRange } from '../../../shared/types.ts'
 import { HEATING_CATEGORY } from '../../../shared/heating.ts'
-import { hasOwnRhythm, plantRules } from '../../../shared/heatingPeriod.ts'
-import { SECOND_PREPAYMENT_OWN_PERIOD } from '../../../shared/heatingModel.ts'
+import { hasOwnRhythm, monthSpanText, plantRules } from '../../../shared/heatingPeriod.ts'
+import { SECOND_PREPAYMENT_OWN_PERIOD, secondPrepaymentLabel } from '../../../shared/heatingModel.ts'
 import { co2Required } from '../co2.ts'
 import { billingEnergy, CONTRACTING_ENERGIES, isHeatDelivery } from '../../../shared/heatDelivery.ts'
 import { STOCK_ENERGIES } from '../fuel.ts'
@@ -32,6 +32,7 @@ import { parsePeriodKey, periodContaining, periodKey, periodLabel, periodOfKey, 
 import { closedHeatingKeys, dropIfEmpty, heatingPeriodClosed, plantContext } from './heatingPeriodContext.ts'
 import type { Database, Executor } from './client.ts'
 import { readHeatingPlants, readMeters, readProperties, readUnits } from './read.ts'
+import { openHeatingSplit } from './separateSettlement.ts'
 import { andList } from '../../../shared/wording.ts'
 import { openSelfSpan } from '../heating.ts'
 import { SELF_VIA_SETUP, SelfItemsError, selfItemsOf } from './heatingSelf.ts'
@@ -536,8 +537,17 @@ export async function writePlantUnits(db: Executor, p: HeatingPlant): Promise<vo
   if (rows.length > 0) await db.insert(heatingPlantUnits).values(rows.map((u) => ({ plantId: p.id, unitId: u.unitId, heatedAreaM2: u.heatedAreaM2, volumeM3: u.volumeM3 ?? null })))
 }
 
-export async function listHeatingPlants(db: Database, propertyId: string): Promise<HeatingPlant[]> {
-  return (await readHeatingPlants(db)).filter((p) => p.propertyId === propertyId)
+// #760 (Durchsicht A4): Die Liste der Route sagt je Anlage, ob in offenen Zeiträumen eine Heizstufe über 0 gilt; daran
+// hängt der Knopf „Vorauszahlung wieder zusammenführen“ auch nach einem Zusammenführen ab einem späteren Monat.
+export async function listHeatingPlants(db: Database, propertyId: string, today?: string): Promise<HeatingPlant[]> {
+  const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === propertyId)
+  if (today === undefined) return plants
+  const out: HeatingPlant[] = []
+  for (const p of plants) {
+    const split = await openHeatingSplit(db, p.id, today)
+    out.push(split ? { ...p, openHeatingSplit: split } : p)
+  }
+  return out
 }
 
 // Heizpositionen, die beim Anlegen zugeordnet werden können (Entwurf 3.0, 11.2): Kostenart Heizung
@@ -950,6 +960,8 @@ export type PlantRemoval =
   | { removed: false; reason: 'missing' }
   | { removed: false; reason: 'meters'; meters: string[] }
   | { removed: false; reason: 'separate' }
+  // #760 Punkt 4: Vorauszahlung aufgeteilt (H = P, `separateSettlement`); `tenancies` die laufenden mit Heizstaffel über 0.
+  | { removed: false; reason: 'split'; tenancies: { tenantName: string; unitName: string }[]; from: string; coversWater: boolean; name: string; several: boolean }
   | { removed: false; reason: 'co2'; periods: string[] }
   | { removed: false; reason: 'deliveries'; count: number }
   // #757 Punkt 1: Positionen „nach Heizkostenverordnung“ gibt es nur mit Anlage (`cost_items_heating_system_complete`).
@@ -964,7 +976,7 @@ type PlantRemovalBlock = Exclude<PlantRemoval, { removed: true }>
 
 // Was das Entfernen einer Anlage sperrt, oder `null`. Einmal für das Entfernen selbst und für die Auskunft davor
 // (#720): Die Karte „Heizung“ fragt, bevor sie eine Umstellung anbietet, die mit dem Entfernen beginnt.
-async function removalBlock(tx: Executor, id: string): Promise<PlantRemovalBlock | null> {
+async function removalBlock(tx: Executor, id: string, today: string = new Date().toISOString().slice(0, 10)): Promise<PlantRemovalBlock | null> {
   const [plant] = await tx.select({ id: heatingPlants.id }).from(heatingPlants).where(eq(heatingPlants.id, id))
   if (!plant) return { removed: false, reason: 'missing' }
   // CO₂-Angaben (Heizung PR 6) fielen mit den Heizperioden (CASCADE). Sie sind erfasste Arbeit des
@@ -985,6 +997,22 @@ async function removalBlock(tx: Executor, id: string): Promise<PlantRemovalBlock
     (await tx.select({ n: count() }).from(table).where(eq(table.plantId, id)))[0]?.n ?? 0
   const getrennt = (await anzahl(heatingSeparateSpans)) + (await anzahl(heatingPrepaymentOverrides)) + (await anzahl(closedHeatingSettlements)) + (await anzahl(closedHeatingSettlementHistory))
   if (getrennt > 0) return { removed: false, reason: 'separate' }
+  // #760 Punkt 4: Ist die Vorauszahlung bei gleichem Zeitraum aufgeteilt, blieben die Heizstaffeln ohne Anlage an den
+  // Mietverhältnissen, im Formular und im Druck stehen, und „Vorauszahlung wieder zusammenführen“ gäbe es nicht mehr.
+  // Durchsicht A4: Entscheidend ist nicht `separateSettlement` der Anlage, sondern ob in einem noch nicht abgeschlossenen
+  // Zeitraum an einem Mietverhältnis der versorgten Wohnungen eine Heizstufe über 0 gilt (`openHeatingSplit`, auch nach
+  // einem Zusammenführen ab einem späteren Monat und bei beendeten Mietverhältnissen). Zusammengeführt wird beim Entfernen
+  // nicht still: Ab welchem Monat, entscheidet der Vermieter mit Vorschau. Weg d sperrt schon oben (Spannen); „Mieter
+  // heizt selbst“ trägt keine Heizvorauszahlung (beim Aufteilen mit 0 vorbelegt, `settlesHeating`) und fällt so heraus.
+  const split = await openHeatingSplit(tx, id, today)
+  if (split) {
+    const plants = await readHeatingPlants(tx)
+    const self = plants.find((p) => p.id === id)
+    return {
+      removed: false, reason: 'split', tenancies: split.tenancies, from: split.from, coversWater: self?.secondPrepaymentCoversWater === true,
+      name: self?.name.trim() ?? '', several: plants.filter((p) => p.propertyId === self?.propertyId).length > 1,
+    }
+  }
   const zaehler = await tx.select({ name: meters.name }).from(meters).where(eq(meters.heatingPlantId, id))
   if (zaehler.length > 0) return { removed: false, reason: 'meters', meters: zaehler.map((z) => z.name) }
   // #757 Punkt 1: Ohne Anlage verstieße eine Position mit dem Schlüssel der Heizkostenverordnung gegen die Bedingung der
@@ -1036,8 +1064,21 @@ export function heatingSystemRefusal(items: readonly { description: string; peri
   return parts.join(' ')
 }
 
+// Der Satz zur Sperre `split` (#760 Punkt 4): die laufenden Mietverhältnisse mit Heizvorauszahlung und der Weg über den
+// Knopf der Karte, wörtlich wie er heißt (`separateActions` in client/src/heatingPeriodForm.ts).
+export function splitRefusal(b: { tenancies: readonly { tenantName: string; unitName: string }[]; from: string; coversWater: boolean; name: string; several: boolean }): string {
+  const second = secondPrepaymentLabel(b.coversWater, 'prepayment')
+  const who = b.tenancies.map((t) => `„${t.tenantName.trim() || 'ohne Namen'}“${t.unitName.trim() ? ` (${t.unitName.trim()})` : ''}`)
+  const named = who.length > 5 ? `${who.slice(0, 5).join(', ')} und ${who.length - 5} weitere` : andList(who)
+  const month = monthSpanText([b.from])
+  const where = b.several && b.name ? ` bei der Heizanlage „${b.name}“` : ''
+  return `Für diese Heizanlage gilt in noch nicht abgeschlossenen Zeiträumen eine eigene ${second}: ${named} ${who.length === 1 ? 'zahlt' : 'zahlen'} sie ab ${month}. ` +
+    'Ohne Heizanlage bliebe sie an den Mietverhältnissen und in der Abrechnung stehen. ' +
+    `Klicken Sie zuerst in der Karte „Heizung“${where} auf „Vorauszahlung wieder zusammenführen“ und führen Sie ab ${month} zusammen; dann lässt sich die Anlage entfernen.`
+}
+
 // Die Auskunft vor dem Entfernen (#720), ohne etwas zu ändern.
-export const heatingPlantRemovalBlock = (db: Database, id: string): Promise<PlantRemovalBlock | null> => removalBlock(db, id)
+export const heatingPlantRemovalBlock = (db: Database, id: string, today?: string): Promise<PlantRemovalBlock | null> => removalBlock(db, id, today)
 
 // Die Heizpositionen der Anlage in Zeiträumen, die nicht abgeschlossen sind (Durchsicht von #720, M1 b): Nach dem
 // Entfernen gehen sie ohne Anlage nach ihrem Schlüssel, und die Rückfrage der Karte nennt sie. Abgeschlossene bleiben,
@@ -1059,11 +1100,11 @@ export async function heatingPlantOpenItems(db: Database, id: string): Promise<A
   return offen
 }
 
-export async function removeHeatingPlant(db: Database, id: string): Promise<PlantRemoval> {
+export async function removeHeatingPlant(db: Database, id: string, today?: string): Promise<PlantRemoval> {
   // Prüfen und Entfernen in einer Transaktion (Durchsicht von #230): Zwischen der Frage nach den
   // Zählern und dem Löschen darf kein Zähler dazukommen.
   return db.transaction(async (tx): Promise<PlantRemoval> => {
-    const block = await removalBlock(tx, id)
+    const block = await removalBlock(tx, id, today)
     if (block) return block
     const [n] = await tx.select({ n: count() }).from(costItems).where(eq(costItems.heatingPlantId, id))
     await tx.update(costItems).set({ heatingPlantId: null }).where(eq(costItems.heatingPlantId, id))
