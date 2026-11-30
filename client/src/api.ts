@@ -29,12 +29,16 @@ export function statusSentence(status: number): string {
 // Ein Text, der für Entwickler geschrieben ist (SQLite- und Netzkennungen, SQL, Fehler des Parsers, Aufrufstapel).
 const TECHNICAL = /\bSQLITE_[A-Z_]+|database (table )?is locked|\bE(CONNREFUSED|CONNRESET|NOENT|ACCES|PERM|BUSY|TIMEDOUT|NOTFOUND|MFILE|XIST)\b|^Failed query|Unexpected (token|end of)|is not valid JSON|\bundefined\b|Cannot read propert|\bat \S+:\d+:\d+/i
 
+// Merkmale eines deutschen Satzes: Umlaut oder ein häufiges Wort. Texte der Entwickler (SQLITE_BUSY …) tragen keines.
+const GERMAN = /[äöüÄÖÜß]|\b(der|die|das|den|dem|nicht|bitte|ist|und|sie|für|mit|kein|keine|gibt|wurde|wird|bei|oder)\b/i
+
 // Die Meldung, wie die Oberfläche sie zeigt: der deutsche Satz des Servers unverändert; ohne Satz (kein JSON, kein `error`)
 // der Satz zum Status mit dem Code in Klammern; ein technischer Text nie allein, sondern als Zusatz hinter einem Satz.
 // Wo der Server den technischen Text schon eingeordnet hat („Technischer Befund: …“), bleibt sein Satz.
 export function readableMessage(message: string | undefined, status: number): string {
   if (!message) return `${statusSentence(status)} (Fehler ${status})`
-  if (/Technischer Befund:/.test(message) || !TECHNICAL.test(message)) return message
+  // Ein deutscher Satz des Servers bleibt, auch wenn er einen Namen trägt, der technisch aussieht (K5)
+  if (/Technischer Befund:/.test(message) || GERMAN.test(message) || !TECHNICAL.test(message)) return message
   return `${statusSentence(status)} (${message})`
 }
 

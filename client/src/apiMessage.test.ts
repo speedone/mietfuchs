@@ -54,3 +54,18 @@ test('der Satz des Servers mit dem Befund dahinter (Technischer Befund) bleibt u
   const text = 'Mietfuchs ist gerade mit den Daten beschäftigt.\n\nTechnischer Befund: SQLITE_BUSY: database is locked'
   expect((await failure(503, 'Service Unavailable', JSON.stringify({ error: text }), 'application/json')).message).toBe(text)
 })
+
+// K5: Ein deutscher Satz des Servers bleibt der Satz, auch wenn er ein Fachkürzel oder einen Namen trägt, der technisch aussieht;
+// der allgemeine Satz zum Status steht nur, wenn der Server keinen deutschen Satz geliefert hat. Echte Sätze aus server/src/index.ts.
+test('fachliche Sätze des Servers (404, 409) bleiben unverändert, auch mit technisch aussehenden Namen', async () => {
+  const echt = [
+    [404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.'],
+    [404, 'Den Beleg „ECONNREFUSED.pdf“ gibt es unter „Belege“ nicht (mehr). Bitte wählen Sie ihn neu oder laden Sie ihn hoch.'],
+    [409, 'Die Abrechnung 2025 muss dem Mieter nach § 556 Abs. 3 BGB zugehen; undefined ist keine Frist. Bitte prüfen Sie das Datum.'],
+    [400, 'Welches Objekt ist gemeint? Seit es mehrere Objekte gibt, braucht diese Anfrage die Angabe property.'],
+  ] as const
+  for (const [status, text] of echt) {
+    const err = await failure(status, 'x', JSON.stringify({ error: text }), 'application/json')
+    expect(err.message, `${status}: ${text}`).toBe(text)
+  }
+})
