@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, Notice, PeriodKey, Settings, Settlement, Tenancy, Unit, UpcomingDeadlines, UpdateStatus, UploadEntry } from '../types'
+import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, Notice, PeriodKey, Settings, Settlement, SettlementClaims, Tenancy, Unit, UpcomingDeadlines, UpdateStatus, UploadEntry } from '../types'
 import type { NavTarget } from '../nav'
+import { cockpitClaimText } from '../settlementClaimsView'
 import { cockpitHeatingRows } from '../heatingSettlementView'
 import { heatingRowTarget, itemsOfSettlement } from '../costPeriods'
 import { localToday } from '../periodForm'
@@ -107,6 +108,10 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
   // Die Anlagen sagen, in welchem Zeitraum eine Heizposition abgerechnet wird (E48, E32).
   const [plants, setPlants] = useState<HeatingPlant[]>([])
 
+  // #763: je Mieter, ob die Nachzahlung beglichen bzw. das Guthaben erstattet ist (die eine Stelle des Servers); gezeigt nur
+  // nach dem Abschluss, bei einem Fehler nichts.
+  const [claims, setClaims] = useState<SettlementClaims | null>(null)
+
   // `fetchAll` wirft bei einem Fehler (useLoad, #758); `load` nach einer Änderung zeigt ihn als Satz über der Seite.
   const fetchAll = useCallback((signal: AbortSignal) => {
     return Promise.all([
@@ -114,8 +119,9 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
       api<CostItem[]>(withProperty('/api/costItems', propertyId), { signal }),
       api<Meter[]>(withProperty('/api/meters', propertyId), { signal }),
       api<Consumption[]>(withProperty(`/api/consumption/${param}`, propertyId), { signal }),
+      api<SettlementClaims>(withProperty('/api/settlement-claims', propertyId), { signal }).then((c) => (c && Array.isArray(c.claims) ? c : null), () => null),
     ])
-      .then(([s, c, m, k]) => { if (signal.aborted) return; setSettlement(s); setCostItems(c); setMeters(m); setConsumption(k); setError('') })
+      .then(([s, c, m, k, cl]) => { if (signal.aborted) return; setSettlement(s); setCostItems(c); setMeters(m); setConsumption(k); setClaims(cl); setError('') })
   }, [param, propertyId])
   const { state: loadState, retry, reload: refetch } = useLoad(fetchAll)
   const load = useCallback(() => refetch().catch((e: unknown) => setError(loadErrorText(e))), [refetch])
@@ -590,6 +596,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
                           <div className="muted">{isCredit ? 'Guthaben' : 'Nachzahlung'}</div>
                         </>
                       )}
+                      {settlement.closed && cockpitClaimText(claims, key, st.tenancyId) && <div className="muted">{cockpitClaimText(claims, key, st.tenancyId)}</div>}
                     </button>
                   )
                 })}

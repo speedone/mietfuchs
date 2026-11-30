@@ -338,3 +338,13 @@
   body.print-deposit .deposit-print { display: block; }
   .deposit-letter-settlement { margin: 0 0 4.2mm; }
 }
+
+/* Zahlungserinnerung zu einer offenen Nachzahlung (#763, SettlementReminder.tsx): derselbe Aufbau wie die Aufstellung
+   der Kaution, die Aufstellung von Nachzahlung und Zahlungen als Block zwischen den Absätzen. */
+.reminder-print { display: none; }
+.reminder-letter-table { margin: 0 0 var(--space-3); }
+@media print {
+  body.print-reminder > #root { display: none !important; }
+  body.print-reminder .reminder-print { display: block; }
+  .reminder-letter-table { margin: 0 0 4.2mm; }
+}

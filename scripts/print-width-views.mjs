@@ -1,6 +1,6 @@
 // Die übrigen Druckansichten für die Prüfung der Druckbreite (#647): Ableseformular, Kaution, Mieterhöhung, monatliche
-// Verbrauchsinformation, CO₂-Blatt, E-Rechnung, getrennte Heizkostenabrechnung, Ableseergebnis, Steuer und die Übersicht
-// „Ergebnis je Mieter“ (dieses Objekt und alle Objekte). Die Seite
+// Verbrauchsinformation, CO₂-Blatt, E-Rechnung, getrennte Heizkostenabrechnung, Ableseergebnis, Steuer, die Übersicht
+// „Ergebnis je Mieter“ (dieses Objekt und alle Objekte) und die Zahlungserinnerung (#763). Die Seite
 // Abrechnung prüft print-width-check.mjs selbst; hier stehen nur die Wege zu den anderen Blättern.
 //
 // Je Ansicht:
@@ -549,6 +549,44 @@ export const PRINT_VIEWS = [
       await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
       await untilPrinted(page, 'Ergebnis je Mieter, 40 Mietverhältnisse')
       await attached(page.locator('.tenant-overview-print'), 'Blatt „Ergebnis je Mieter“ im Dokument')
+    },
+  },
+  {
+    name: 'zahlungserinnerung',
+    label: 'Zahlungserinnerung zu einer offenen Nachzahlung (Seite Mietkonto, #763)',
+    // Ein eigenes Objekt mit einem ausgezogenen Mieter: Abrechnung abgeschlossen und am letzten Tag des Zeitraums versandt
+    // (so steht der Posten im Mietkonto des Abrechnungsjahres, das die Seite vorgibt), eine Teilzahlung im Folgejahr. Lange
+    // Namen aus den Eingaben (Mieter, Wohnung, Anschrift) gehen durch Briefkopf und Tabelle.
+    async setup(api, ids, stock) {
+      const { YEAR } = stock
+      const property = await api.post('/api/properties', { name: 'Buchenweg 1', kind: 'mfh', address: 'Buchenweg 1, 12345 Musterstadt' })
+      const q = `?property=${property.id}`
+      const unit = await api.post(`/api/units${q}`, { name: `Wohnung ${LONG_WORD}`, areaM2: 60, rooms: 2, floor: 'EG', participates: true })
+      const other = await api.post(`/api/units${q}`, { name: 'OG', areaM2: 60, rooms: 2, floor: '1. OG', participates: true })
+      const tenancy = await api.post(`/api/tenancies${q}`, {
+        unitId: unit.id, tenantName: `Familie ${LONG_WORD}`, start: '2019-01-01', end: `${YEAR}-06-30`, personHistory: [{ from: '2019-01-01', persons: 2 }],
+        prepayments: [{ from: '2019-01', monthlyCents: 10000 }], prepaymentOverrides: {}, baseRents: [{ from: '2019-01', monthlyCents: 50000 }],
+        correspondenceAddress: `Neue Straße 1\n12345 ${LONG_WORD}`,
+      })
+      await api.post(`/api/tenancies${q}`, {
+        unitId: other.id, tenantName: 'Ole Neumann', start: '2019-01-01', end: null, personHistory: [{ from: '2019-01-01', persons: 1 }],
+        // ein Guthaben: keine Erinnerung, nur die Nachzahlung des Ausgezogenen hat den Knopf
+        prepayments: [{ from: '2019-01', monthlyCents: 30000 }], prepaymentOverrides: {}, baseRents: [{ from: '2019-01', monthlyCents: 50000 }],
+      })
+      await api.post(`/api/costItems${q}`, { year: YEAR, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 360000, key: 'area' })
+      await api.post(`/api/settlement/${YEAR}/close${q}`, {})
+      await api.put(`/api/settlement/${YEAR}/close${q}`, { sentAt: `${YEAR}-12-31` })
+      await api.post(`/api/payments${q}`, { tenancyId: tenancy.id, date: `${YEAR + 1}-01-15`, amountCents: 10000, kind: 'settlement' })
+      ids.buchenweg = property.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.buchenweg, 'Buchenweg 1')
+      await navigate(page, 'Mietkonto')
+      await clickButton(page, 'Zahlungserinnerung', 'Knopf „Zahlungserinnerung …“ im Mietkonto')
+      const sheet = await drawer(page, 'Zahlungserinnerung an')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Zahlungserinnerung')
+      await attached(page.locator('.reminder-print .letter'), 'Zahlungserinnerung im Dokument')
     },
   },
 ]

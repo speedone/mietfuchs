@@ -47,7 +47,7 @@ test('Invariante: die Verknüpfungen übersteigen nie den Umsatz', async () => {
           id: `x${i}`, accountId: 'a', importId: 'i', bookingDate: `2025-03-0${i + 1}`, valueDate: null,
           amountCents: (i % 3 === 2 ? -1 : 1) * int(1, 2000) * 100, counterpartyName: null, counterpartyIban: null, ultimatePartyName: null,
           purpose: `Umsatz ${i}`, bankReference: null, endToEndId: null, reversal: false, fingerprint: `f${i}`,
-          batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null,
+          batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null, answerTenancyId: null, answerAs: null,
         }))
         await applyBankImport(db, {
           accounts: [{ id: 'a', iban: 'DE89370400440532013000', otherId: null, label: 'Konto', kind: 'rental', rentalConfirmedAt: '2025-01-01T00:00:00Z' }],
@@ -152,7 +152,7 @@ test('Invariante: dieselbe IBAN an mehreren Mietverhältnissen gibt nur bei gena
     const tx: BankTransaction = {
       id: 'x', accountId: 'a', importId: 'i', bookingDate: day(15), valueDate: null, amountCents: amount, counterpartyName: null,
       counterpartyIban: 'DE02120300000000202051', ultimatePartyName: null, purpose: 'Miete', bankReference: null, endToEndId: null,
-      reversal: false, fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null,
+      reversal: false, fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null, answerTenancyId: null, answerAs: null,
     }
     const soll = (id: string, m = '2025-03') => sollOf.get(`${id}:${m}`) ?? null
     const fitting = ids.filter((id) => soll(id) === amount
@@ -206,7 +206,7 @@ test('Invariante: Sammelüberweisung nur bei genau einer passenden Auswahl, Teil
     const tx: BankTransaction = {
       id: 'x', accountId: 'a', importId: 'i', bookingDate: day(15), valueDate: null, amountCents: amount, counterpartyName: null,
       counterpartyIban: 'DE02120300000000202051', ultimatePartyName: null, purpose: 'Miete', bankReference: null, endToEndId: null,
-      reversal: false, fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null,
+      reversal: false, fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null, answerTenancyId: null, answerAs: null,
     }
     const allKnown = ids.every((id) => sollOf.get(id) !== null)
     const single = ids.some((id) => sollOf.get(id) === amount || payments.some((p) => p.tenancyId === id && p.amountCents === amount && Math.abs(Number(p.date.slice(8)) - 15) <= 15))
@@ -262,7 +262,7 @@ test('Invariante: gemerkt nur, wenn alle früheren gleichen Eingänge als Miete 
     const tx: BankTransaction = {
       id: 'x', accountId: 'a', importId: 'i', bookingDate: '2025-04-01', valueDate: null, amountCents: amount, counterpartyName: null,
       counterpartyIban: IBAN, ultimatePartyName: null, purpose: 'Strom', bankReference: null, endToEndId: null,
-      reversal: false, fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null,
+      reversal: false, fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null, answerTenancyId: null, answerAs: null,
     }
     const relevant = history.filter((b) => b.amountCents === amount && b.counterpartyIban === IBAN && b.bookingDate <= tx.bookingDate && (b.setAside || b.links.length > 0))
     const targets = new Set(relevant.flatMap((b) => b.links.map((l) => l.tenancyId)))

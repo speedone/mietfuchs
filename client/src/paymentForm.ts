@@ -1,14 +1,16 @@
 // Das Formular „Zahlung erfassen“ im Mietkonto (#280), ohne DOM, damit es prüfbar bleibt
 // (paymentForm.test.ts). Die Seite rendert nur.
 
-import type { Payment, PaymentKind, RentLedgerRow, Tenancy } from './types'
+import type { Payment, PaymentKind, RentLedgerRow, SettlementClaim, Tenancy } from './types'
 import type { Checked, Problem } from './formProblems'
 import { fmtEuro, parseEuro } from './api'
 import { parseMonthText } from './monthText'
 import type { StaleFields } from './staleRecord'
 
 // `designatedMonth`: der Monat laut Verwendungszweck (#281), wie im Monatsfeld eingegeben; leer heißt keine Bestimmung.
-export type PaymentForm = { tenancyId: string; date: string; amount: string; note: string; kind: PaymentKind; designatedMonth: string }
+// `designatedSettlement` (#763): für welche Abrechnung eine Zahlung der Art „Abrechnung“ bestimmt ist (Schlüssel des Postens,
+// `SettlementClaim.designation`); leer heißt nach der gesetzlichen Reihenfolge, die älteste zuerst.
+export type PaymentForm = { tenancyId: string; date: string; amount: string; note: string; kind: PaymentKind; designatedMonth: string; designatedSettlement?: string }
 
 // Die Arten einer Zahlung als Auswahl. Wie bei den übrigen Auswahlfeldern (CLAUDE.md, Selects)
 // steht jeder Wert, den das Formular halten kann, in der Liste: Sonst zeigte der Browser den ersten
@@ -112,7 +114,7 @@ export function paymentTenancyOptions(
   return [...rows, ...others]
 }
 
-export type PaymentBody = Pick<Payment, 'tenancyId' | 'date' | 'amountCents' | 'kind'> & { note?: string; designatedMonth?: string }
+export type PaymentBody = Pick<Payment, 'tenancyId' | 'date' | 'amountCents' | 'kind'> & { note?: string; designatedMonth?: string; designatedSettlement?: string }
 
 // Der Rumpf für POST /api/payments, oder die Angaben, die fehlen, je mit Feld (#346, Schritt 3). Vorher
 // stand dort ein Sammelsatz „Bitte Mietverhältnis, Datum und einen Betrag angeben.“, der nicht sagte, welches
@@ -135,6 +137,8 @@ export function paymentBody(form: PaymentForm): Checked<PaymentBody, PaymentFiel
     body: {
       tenancyId: form.tenancyId, date: form.date, amountCents: cents, kind: form.kind, note: form.note.trim() || undefined,
       ...(month.kind === 'month' ? { designatedMonth: month.key } : {}),
+      // Nur an einer Zahlung der Art „Abrechnung“; bei „Miete“ geht eine stehengebliebene Wahl nicht mit.
+      ...(form.kind === 'settlement' && (form.designatedSettlement ?? '') !== '' ? { designatedSettlement: form.designatedSettlement } : {}),
     },
   }
 }
@@ -152,17 +156,25 @@ export function savedText(body: Pick<PaymentBody, 'amountCents' | 'kind'>): stri
 // Art und Monat laut Verwendungszweck einer erfassten Zahlung als Entwurf (#281, #309): Gesendet wird nur, was sich
 // geändert hat (PUT ergänzt nach Anwesenheit eines Schlüssels); leer entfernt den Monat. Eine Zahlung aus der
 // Abrechnung gilt dem Saldo, nicht einem Monat: Wer auf „Abrechnung“ umstellt, entfernt einen eingetragenen Monat mit.
-export type PaymentDraft = { kind: PaymentKind; month: string }
-export type PaymentChange = { kind?: PaymentKind; designatedMonth?: string | null }
+// `settlement` (#763): die gewählte Abrechnung im Fenster; fehlt es (Entwurf der Zeile), bleibt die gespeicherte, außer die
+// Art wechselt auf Miete, dann geht sie weg (eine Miete gilt Monaten).
+export type PaymentDraft = { kind: PaymentKind; month: string; settlement?: string }
+export type PaymentChange = { kind?: PaymentKind; designatedMonth?: string | null; designatedSettlement?: string | null }
 
-export function paymentChangeBody(p: Pick<Payment, 'kind' | 'designatedMonth'>, draft: PaymentDraft): { body: PaymentChange } | { problem: string } {
+export function paymentChangeBody(p: Pick<Payment, 'kind' | 'designatedMonth' | 'designatedSettlement'>, draft: PaymentDraft): { body: PaymentChange } | { problem: string } {
   const saved = p.designatedMonth ?? null
+  const savedSettlement = p.designatedSettlement ?? null
   const body: PaymentChange = {}
   if (draft.kind !== p.kind) body.kind = draft.kind
   if (draft.kind === 'settlement') {
     if (saved !== null) body.designatedMonth = null
+    if (draft.settlement !== undefined) {
+      const next = draft.settlement === '' ? null : draft.settlement
+      if (next !== savedSettlement) body.designatedSettlement = next
+    }
     return { body }
   }
+  if (savedSettlement !== null) body.designatedSettlement = null
   const month = parseMonthText(draft.month)
   if (month.kind === 'invalid') return { problem: `Für Monat: ${month.text}` }
   const next = month.kind === 'month' ? month.key : null
@@ -193,8 +205,8 @@ export const paymentEditNotes = (p: { fromBank?: true }): string[] =>
 
 const centsText = (cents: number): string => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-export function paymentToForm(p: Pick<Payment, 'tenancyId' | 'date' | 'amountCents' | 'note' | 'kind' | 'designatedMonth'>): PaymentForm {
-  return { tenancyId: p.tenancyId, date: p.date, amount: centsText(p.amountCents), note: p.note ?? '', kind: p.kind, designatedMonth: p.designatedMonth ?? '' }
+export function paymentToForm(p: Pick<Payment, 'tenancyId' | 'date' | 'amountCents' | 'note' | 'kind' | 'designatedMonth' | 'designatedSettlement'>): PaymentForm {
+  return { tenancyId: p.tenancyId, date: p.date, amount: centsText(p.amountCents), note: p.note ?? '', kind: p.kind, designatedMonth: p.designatedMonth ?? '', designatedSettlement: p.designatedSettlement ?? '' }
 }
 
 // Was beim Öffnen des Fensters in der Zahlung stand, beim Namen genannt, wenn ein anderes Fenster sie inzwischen geändert hat.
@@ -204,15 +216,16 @@ export const PAYMENT_STALE_FIELDS: StaleFields = {
   note: 'Notiz',
   kind: 'Art',
   designatedMonth: 'Monat laut Verwendungszweck',
+  designatedSettlement: 'Für Abrechnung',
 }
 
-export type PaymentUpdate = { date?: string; amountCents?: number; note?: string | null; kind?: PaymentKind; designatedMonth?: string | null }
+export type PaymentUpdate = { date?: string; amountCents?: number; note?: string | null; kind?: PaymentKind; designatedMonth?: string | null; designatedSettlement?: string | null }
 
 // Der Rumpf für PUT /api/payments/:id: nur, was sich geändert hat, mit derselben Prüfung wie beim Anlegen. Ist die Zahlung
 // einem Kontoumsatz zugeordnet (`lockedAmountDate`), bleiben Datum und Betrag, wie sie sind (der Server lehnt sonst ab).
 // Art und Monat laut Verwendungszweck sind Teil des Fensters (`paymentChangeBody`).
 export function paymentUpdateBody(
-  p: Pick<Payment, 'date' | 'amountCents' | 'note' | 'kind' | 'designatedMonth'>,
+  p: Pick<Payment, 'date' | 'amountCents' | 'note' | 'kind' | 'designatedMonth' | 'designatedSettlement'>,
   form: PaymentForm,
   opts: { lockedAmountDate: boolean },
 ): Checked<PaymentUpdate, PaymentField> {
@@ -228,7 +241,7 @@ export function paymentUpdateBody(
   }
   const note = form.note.trim()
   if (note !== (p.note ?? '')) body.note = note === '' ? null : note
-  const change = paymentChangeBody(p, { kind: form.kind, month: form.designatedMonth })
+  const change = paymentChangeBody(p, { kind: form.kind, month: form.designatedMonth, ...(form.designatedSettlement !== undefined ? { settlement: form.designatedSettlement } : {}) })
   if ('body' in change) Object.assign(body, change.body)
   return { body }
 }
@@ -248,3 +261,27 @@ export function editSavedText(body: { date?: string }, shownYear: number): strin
     ? `Zahlung gespeichert. Sie steht jetzt im Jahr ${year} und erscheint unter ${shownYear} nicht mehr.`
     : 'Zahlung gespeichert.'
 }
+
+// ---------- Für Abrechnung (#763, § 366 Abs. 1 BGB) ----------
+
+// Die Auswahl „Für Abrechnung“ einer Zahlung der Art „Abrechnung“: leer (die älteste zuerst) und die abgeschlossenen
+// Abrechnungen dieses Mietverhältnisses mit ihrem offenen Rest; eine gespeicherte Wahl, die es nicht mehr gibt (wieder
+// geöffnet), steht trotzdem darin, damit der angezeigte Wert dem gespeicherten entspricht.
+export const NO_SETTLEMENT_DESIGNATION = 'nach der gesetzlichen Reihenfolge (die älteste zuerst)'
+export function settlementDesignationOptions(
+  claims: readonly Pick<SettlementClaim, 'tenancyId' | 'designation' | 'label' | 'openCents' | 'dueCents'>[],
+  tenancyId: string,
+  selected: string,
+): { value: string; label: string }[] {
+  const own = claims.filter((c) => c.tenancyId === tenancyId).map((c) => ({
+    value: c.designation,
+    label: `${c.label} (${c.openCents === 0 ? (c.dueCents < 0 ? 'erstattet' : 'beglichen') : `offen ${fmtEuro(Math.abs(c.openCents))}`})`,
+  }))
+  const missing = selected !== '' && !own.some((o) => o.value === selected) ? [{ value: selected, label: 'eine Abrechnung, die nicht mehr abgeschlossen ist' }] : []
+  return [{ value: '', label: NO_SETTLEMENT_DESIGNATION }, ...own, ...missing]
+}
+export const SETTLEMENT_DESIGNATION_HINT =
+  'Nennt der Mieter in der Überweisung die Abrechnung, wählen Sie sie hier. Sonst gleicht die Zahlung die älteste offene Abrechnung aus.'
+// Die Zeile einer Zahlung, deren Abrechnung nicht mehr abgeschlossen ist: Sie zählt nach der gesetzlichen Reihenfolge.
+export const STALE_DESIGNATION_TEXT =
+  'Die Abrechnung, für die diese Zahlung bestimmt ist, ist nicht mehr abgeschlossen; bis zum erneuten Abschluss zählt die Zahlung für die älteste offene Abrechnung.'

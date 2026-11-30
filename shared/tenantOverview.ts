@@ -58,6 +58,10 @@ export type OverviewSettledRow = {
   heatingBeforeCents: number | null
   heatingNewCents: number | null
   heatingLabel: string | null
+  // #763, nur bei einer abgeschlossenen Abrechnung: was davon heute noch offen ist, aus der einen Stelle
+  // (server/src/settlementClaims.ts), mit dem Vorzeichen von `balanceCents` (positiv: Guthaben noch zu erstatten, negativ:
+  // Nachzahlung noch offen, 0: beglichen). Fehlt bei einer offenen Abrechnung und bei einem Ergebnis von 0. Nicht in der Datei.
+  openBalanceCents?: number
 }
 
 // Warum ein Mietverhältnis keine Abrechnung hat, als festes Wort für die Datei.

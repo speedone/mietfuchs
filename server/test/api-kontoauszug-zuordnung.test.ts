@@ -13,7 +13,7 @@ const OWN = 'DE89370400440532013000'
 const TENANT = 'DE02120300000000202051'
 const fixture = (name: string) => fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'camt', name))
 
-type Target = { type: 'newPayment'; kind: 'rent' | 'settlement'; designatedMonth?: string } | { type: 'existingPayment'; paymentId: string } | { type: 'deposit'; kind: 'received' | 'refunded' }
+type Target = { type: 'newPayment'; kind: 'rent' | 'settlement'; designatedMonth?: string; designatedSettlement?: string } | { type: 'existingPayment'; paymentId: string } | { type: 'deposit'; kind: 'received' | 'refunded' }
 type Suggestion = { tenancyId: string; target: Target; light: 'green' | 'yellow'; reason: string; parts?: { amountCents: number; target: Target; tenancyId?: string }[] }
 type NoSuggestion = { reason: 'noIban' } | { reason: 'unknownIban' } | { reason: 'ambiguous'; tenancyIds: string[] }
 type TxView = { noSuggestion?: NoSuggestion; id: string; bookingDate: string; amountCents: number; purpose: string; openCents: number; suggestion: Suggestion | null; links: { id: string; paymentId: string | null; depositEntryId: string | null; created: boolean }[] }
@@ -385,7 +385,8 @@ async function settle(s: Server, year: number, amountCents: number, sentAt: stri
 }
 const suggestions = async (s: Server) => (await transactions(s)).map((t) => [t.bookingDate, t.openCents, t.suggestion?.target, t.suggestion?.parts])
 const RENT_TARGET = { type: 'newPayment', kind: 'rent' }
-const SETTLEMENT_TARGET = { type: 'newPayment', kind: 'settlement' }
+// #763: Der Vorschlag am Betrag bestimmt die Abrechnung 2025 des (einzigen) Objekts.
+const SETTLEMENT_TARGET = { type: 'newPayment', kind: 'settlement', designatedSettlement: 'objekt:objekt-1|2025-01' }
 
 test('#308: Nachzahlung am Betrag nur aus der abgeschlossenen Abrechnung; wieder geöffnet zählt sie nicht', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
   const t = await tenancy(s)
@@ -772,4 +773,79 @@ test('Stellplatz (#769, Stufe 3): 9,50 € erst ohne Vorschlag, nach einmaligem 
   const paymentId = (await linkOf()).paymentId ?? assert.fail('keine Zahlung')
   assert.equal((await json(s, 'DELETE', `/api/payments/${paymentId}`)).status, 200)
   assert.equal((await small('2025-08')).suggestion, null, 'nach dem Löschen der Zahlung')
+}))
+
+// #763: Was im Einlesefenster zu einem Eingang unbekannter Herkunft beantwortet wurde, steht danach unter „Offene Umsätze“
+// als gelber Vorschlag (vorher „ohne Vorschlag“), ohne den Zahler zu merken.
+test('#763: die Antwort beim Einlesen bleibt als Vorschlag erhalten, auch ohne „Zahler merken“', () => withServer(async (s) => {
+  const t = await tenancy(s)
+  const file = camtOf([{ date: '2025-06-02', cents: 85000, iban: SECOND, purpose: 'Miete Juni' }])
+  const form = (fields: Record<string, string>) => {
+    const fd = new FormData()
+    fd.append('statement', new Blob([file]), 'auszug.xml')
+    for (const [k, v] of Object.entries(fields)) fd.append(k, v)
+    return fd
+  }
+  const account = { type: 'account', iban: OWN, accept: true }
+  const first = await (await fetch(`${s.base}/api/bank/import/plan`, { method: 'POST', body: form({ decisions: JSON.stringify([account]) }) })).json() as { questions: { type: string; key?: string }[] }
+  const question = first.questions.find((q) => q.type === 'entry') ?? assert.fail('keine Rückfrage zum Eingang')
+  const decisions = JSON.stringify([account, { type: 'entry', key: question.key, as: 'rent', tenancyId: t.id }])
+  const preview = await (await fetch(`${s.base}/api/bank/import/plan`, { method: 'POST', body: form({ decisions }) })).json() as { token: string; ready: boolean }
+  assert.equal(preview.ready, true)
+  assert.equal((await fetch(`${s.base}/api/bank/import`, { method: 'POST', body: form({ decisions, token: preview.token }) })).status, 200)
+  const [open] = await transactions(s)
+  assert.equal(open?.noSuggestion, undefined)
+  assert.deepEqual([open?.suggestion?.tenancyId, open?.suggestion?.target, open?.suggestion?.light], [t.id, { type: 'newPayment', kind: 'rent' }, 'yellow'])
+  assert.deepEqual(await s.api('/api/bank/payers'), [], 'kein gemerkter Zahler')
+  // Gebucht wie vorgeschlagen.
+  await book(s, asSuggested(await transactions(s)))
+  assert.deepEqual((await payments(s)).map((p) => [p.tenancyId, p.amountCents, p.kind]), [[t.id, 85000, 'rent']])
+}))
+
+// Durchsicht M1 (#763): Der Mieter zahlt 50 € mit dem verlangten Verwendungszweck für die Abrechnung 2025; offen sind 2024
+// noch 100 € und 2025 genau 50 €. Die Zahlung tilgt 2025 (§ 366 Abs. 1 BGB), über den Kontoauszug wie über „Zahlung erfassen“.
+test('#763 M1: eine für 2025 bestimmte Zahlung tilgt 2025 und nicht die ältere 2024, Kontoauszug und Zahlung erfassen', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
+  const t = await tenancy(s, 'EG', TENANT, { start: '2024-01-01', prepayments: [{ from: '2024-01', monthlyCents: 15000 }], baseRents: [{ from: '2024-01', monthlyCents: 70000 }] })
+  await payRent(s, t.id, '2024-01', '2026-04')
+  // 1.800 € Vorauszahlung im Jahr: 1.900 € ergeben 100 € Nachzahlung, 1.850 € 50 €.
+  await settle(s, 2024, 190000, '2025-02-20')
+  await settle(s, 2025, 185000, '2026-02-20')
+  type Claims = { claims: { label: string; openCents: number; designation: string; payments: { cents: number }[] }[] }
+  const claims = async () => (await s.api<Claims>('/api/settlement-claims')).claims
+  const openOf = async () => Object.fromEntries((await claims()).map((c) => [c.label, c.openCents]))
+  assert.deepEqual(await openOf(), { 'Abrechnung 2024': 10000, 'Abrechnung 2025': 5000 })
+  await importEntries(s, [{ date: '2026-03-10', cents: 5000, purpose: 'Abrechnung 2025, EG' }])
+  const [tx] = await transactions(s)
+  const d2025 = (await claims()).find((c) => c.label === 'Abrechnung 2025')?.designation ?? assert.fail('Posten 2025 fehlt')
+  assert.deepEqual(tx?.suggestion?.target, { type: 'newPayment', kind: 'settlement', designatedSettlement: d2025 })
+  await book(s, asSuggested(await transactions(s)))
+  assert.deepEqual(await openOf(), { 'Abrechnung 2024': 10000, 'Abrechnung 2025': 0 }, 'gebucht wie vorgeschlagen: 2025 beglichen, 2024 unverändert')
+  assert.deepEqual((await payments(s)).filter((p) => p.kind === 'settlement').map((p) => p.designatedSettlement), [d2025])
+
+  // „Zahlung erfassen“ in der Zeile 2024 schickt die Bestimmung mit.
+  const d2024 = (await claims()).find((c) => c.label === 'Abrechnung 2024')?.designation ?? assert.fail('Posten 2024 fehlt')
+  await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date: '2026-04-01', amountCents: 4000, kind: 'settlement', designatedSettlement: d2024 }) })
+  assert.deepEqual(await openOf(), { 'Abrechnung 2024': 6000, 'Abrechnung 2025': 0 })
+  // Eine Bestimmung an einer Miete oder für eine nicht abgeschlossene Abrechnung lehnt der Server ab.
+  const rent = await json(s, 'POST', '/api/payments', { tenancyId: t.id, date: '2026-04-02', amountCents: 100, kind: 'rent', designatedSettlement: d2024 })
+  assert.equal(rent.status, 400)
+  const none = await json(s, 'POST', '/api/payments', { tenancyId: t.id, date: '2026-04-02', amountCents: 100, kind: 'settlement', designatedSettlement: 'objekt:x|2023-01' })
+  assert.equal(none.status, 400)
+  // Wieder geöffnet: Die Bestimmung bleibt gespeichert, gilt aber als unbestimmt, und die Antwort nennt die Zahlung.
+  assert.equal((await json(s, 'DELETE', '/api/settlement/2025-01/close')).status, 200)
+  const after = await s.api<{ claims: { label: string; openCents: number }[]; staleDesignations: { designatedSettlement: string }[] }>('/api/settlement-claims')
+  assert.deepEqual(after.staleDesignations.map((x) => x.designatedSettlement), [d2025])
+  assert.deepEqual(after.claims.map((c) => [c.label, c.openCents]), [['Abrechnung 2024', 1000]], 'unbestimmt nach der gesetzlichen Reihenfolge: auf 2024')
+}))
+
+// K1 der Durchsicht: Teilzahlung auf die offene Nachzahlung bei bezahlter Miete wird „Abrechnung“, nicht Miete.
+test('#763 K1: 100 € bei offenen 180 € Nachzahlung und bezahlter Miete: Vorschlag Abrechnung (Teilzahlung), gelb', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
+  const t = await tenancy(s)
+  await payRent(s, t.id, '2025-01', '2026-04')
+  await settle(s, 2025, 198000, '2026-02-20')
+  await importEntries(s, [{ date: '2026-03-10', cents: 10000, purpose: 'Nachzahlung Nebenkosten 2025' }])
+  const [tx] = await transactions(s)
+  assert.equal(tx?.suggestion?.light, 'yellow')
+  assert.equal(tx?.suggestion?.target.type === 'newPayment' && tx.suggestion.target.kind, 'settlement')
+  assert.match(tx?.suggestion?.reason ?? '', /^Teilzahlung auf die offene Nachzahlung aus der Abrechnung 2025/)
 }))

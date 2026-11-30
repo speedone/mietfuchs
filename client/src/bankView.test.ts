@@ -270,3 +270,12 @@ describe('Gelb, weil der Betrag auch zu einem anderen Mietverhältnis gehören k
     expect(suggestionText(tx('x', 90950, doubtful(['t9'])), labels)).toBe(doubtful(['t9']).reason)
   })
 })
+
+test('#763 M1: die vom Vorschlag bestimmte Abrechnung geht mit „Buchen“ mit, nur bei Art Abrechnung', () => {
+  const row = initialRow(tx('u1', 5000, { tenancyId: 't1', target: { type: 'newPayment', kind: 'settlement', designatedSettlement: 'objekt:h|2025-01' }, light: 'yellow', reason: 'Betrag wie die offene Nachzahlung aus der Abrechnung 2025' }))
+  const picked = { ...row, selected: true }
+  const partsOf = (d: ReturnType<typeof decisionsOf>[number] | undefined) => (d && 'parts' in d ? d.parts : [])
+  expect(partsOf(decisionsOf([picked])[0])[0]?.target).toEqual({ type: 'newPayment', kind: 'settlement', designatedSettlement: 'objekt:h|2025-01' })
+  const asRent = { ...picked, parts: row.parts.map((p) => ({ ...p, target: 'rent' as const })) }
+  expect(partsOf(decisionsOf([asRent])[0])[0]?.target).toEqual({ type: 'newPayment', kind: 'rent' })
+})

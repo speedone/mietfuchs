@@ -62,6 +62,7 @@ import { isSplitPart, splitByService } from '../serviceSplit.ts'
 import { splitBlocker } from '../../../shared/splitPart.ts'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
 import { recordMark } from '../../../shared/recordMark.ts'
+import { balancesIn } from '../settlementClaims.ts'
 import { allowsSpread, isSpreadYears, spreadPartsRefusal, spreadQuestions, spreadRestQuestions } from '../../../shared/spread.ts'
 import { allowsPaidOn, isPaidOnDate, joinQuestions, paidOnQuestions, splitPaidOnQuestions, taxYearQuestions, type YearSpan } from '../../../shared/paidOn.ts'
 import { statedOutflowYear } from '../outflow.ts'
@@ -872,8 +873,17 @@ function mergePayment(current: Payment, body: unknown): Payment {
       if (month === null) throw new PaymentError('Der Monat laut Verwendungszweck braucht die Form JJJJ-MM, etwa 2025-03.')
       return month
     }),
+    // Für welche Abrechnung eine Zahlung der Art „Abrechnung“ bestimmt ist (#763, § 366 Abs. 1 BGB): der Schlüssel des
+    // Postens ohne Mietverhältnis (settlementClaims.ts, `designationOf`). `null` oder leer entfernt die Bestimmung; eine
+    // andere Form wird abgelehnt, wie beim Monat. Ob es die Abrechnung gibt, prüft `guardPaymentFields`.
+    designatedSettlement: merged(body, 'designatedSettlement', current.designatedSettlement, (v) => {
+      if (v === null || v === undefined || v === '') return undefined
+      if (typeof v !== 'string' || !SETTLEMENT_DESIGNATION.test(v)) throw new PaymentError('Die Abrechnung, für die die Zahlung bestimmt ist, ist unbekannt. Wählen Sie sie bei „Für Abrechnung“ neu.')
+      return v
+    }),
   }
 }
+const SETTLEMENT_DESIGNATION = /^(objekt|anlage):[^|]+\|\d{4}-\d{2}$/
 
 // Ein Monat laut Verwendungszweck gilt nur an einer Mietzahlung und nur für einen Monat, an dem das Mietverhältnis
 // besteht (#281, Entwurf E3). Geprüft wird beim Setzen und beim Umstellen von Art oder Mietverhältnis; ändern sich
@@ -901,6 +911,7 @@ async function guardPayment(db: Executor, before: Payment | null, after: Payment
 }
 
 async function guardPaymentFields(db: Executor, before: Payment | null, after: Payment): Promise<void> {
+  await guardSettlementDesignation(db, before, after)
   const month = after.designatedMonth
   if (month === undefined || month === null) return
   if (after.kind === 'settlement') throw new PaymentError('Eine Zahlung aus der Abrechnung gilt dem Saldo, nicht einem Monat. Entfernen Sie den Monat laut Verwendungszweck oder stellen Sie die Art auf Miete.')
@@ -915,6 +926,31 @@ async function guardPaymentFields(db: Executor, before: Payment | null, after: P
   throw new PaymentError(`Der Monat laut Verwendungszweck liegt außerhalb des Mietverhältnisses. Das Mietverhältnis besteht ${span}.`)
 }
 const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
+
+// Die Bestimmung einer Zahlung für eine Abrechnung (#763) gilt nur an der Art „Abrechnung“ und nur für eine
+// abgeschlossene Abrechnung des Objekts (bzw. einer Anlage des Objekts) dieses Mietverhältnisses; geprüft beim Setzen
+// und beim Wechsel von Art oder Mietverhältnis. Wird die Abrechnung später wieder geöffnet, bleibt die Bestimmung stehen
+// (krumm, nicht kaputt): settlementClaims.ts behandelt sie dann wie keine und nennt die Zahlung.
+async function guardSettlementDesignation(db: Executor, before: Payment | null, after: Payment): Promise<void> {
+  const d = after.designatedSettlement
+  if (d === undefined || d === null) return
+  if (after.kind !== 'settlement') throw new PaymentError('Eine Miete gilt Monaten, nicht einer Abrechnung. Entfernen Sie „Für Abrechnung“ oder stellen Sie die Art auf „Nachzahlung oder Guthaben aus der Abrechnung“.')
+  if (before !== null && before.designatedSettlement === d && before.tenancyId === after.tenancyId && before.kind === after.kind) return
+  const [kind, rest] = [d.slice(0, d.indexOf(':')), d.slice(d.indexOf(':') + 1)]
+  const [owner, periodText] = rest.split('|')
+  const period = parsePeriodKey(periodText ?? '')
+  const [t] = await db.select({ propertyId: units.propertyId }).from(tenancies).innerJoin(units, eq(units.id, tenancies.unitId)).where(eq(tenancies.id, after.tenancyId))
+  if (!t || owner === undefined || period === null) return
+  const [row] = kind === 'objekt'
+    ? owner === t.propertyId ? await db.select({ settlement: closedSettlements.settlement }).from(closedSettlements).where(and(eq(closedSettlements.propertyId, owner), eq(closedSettlements.period, period))) : []
+    : await db.select({ settlement: closedHeatingSettlements.settlement }).from(closedHeatingSettlements).innerJoin(heatingPlants, eq(heatingPlants.id, closedHeatingSettlements.plantId))
+        .where(and(eq(closedHeatingSettlements.plantId, owner), eq(closedHeatingSettlements.period, period), eq(heatingPlants.propertyId, t.propertyId)))
+  if (!row) throw new PaymentError('Diese Abrechnung ist nicht (mehr) abgeschlossen. Eine Zahlung lässt sich nur einer abgeschlossenen Abrechnung des Mietverhältnisses zuordnen; wählen Sie bei „Für Abrechnung“ eine andere oder keine.')
+  // Nachprüfung (a): Ohne Ergebnis des Mietverhältnisses in dieser Abrechnung gäbe es keinen Posten, die Zahlung wäre sofort
+  // veraltet. Gelesen über den Leser des Stands (settlementClaims.ts, openFrozen).
+  const own = balancesIn(row.settlement, kind === 'anlage').get(after.tenancyId) ?? 0
+  if (own === 0) throw new PaymentError('Das Mietverhältnis hat in dieser Abrechnung kein Ergebnis (weder Nachzahlung noch Guthaben); eine Zahlung lässt sich ihr deshalb nicht zuordnen. Wählen Sie bei „Für Abrechnung“ eine andere oder keine.')
+}
 
 // Eine Zahlung mit einer Angabe, die es nicht gibt (#280). Die Meldung ist für den Nutzer
 // geschrieben; die Route gibt sie mit 400 weiter wie `CrossPropertyError`.
@@ -2932,6 +2968,7 @@ const readingRow = (r: Reading) => ({
 const paymentRow = (p: Payment) => ({
   id: p.id, tenancyId: p.tenancyId, date: p.date, amountCents: p.amountCents, note: orNull(p.note), kind: p.kind,
   designatedMonth: orNull(p.designatedMonth),
+  designatedSettlement: orNull(p.designatedSettlement),
 })
 
 // Die Untertabellen eines Mietverhältnisses, ganz ersetzt. Siehe die Begründung am Kopf. Die Staffeln stehen nach

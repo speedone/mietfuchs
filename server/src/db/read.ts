@@ -618,6 +618,8 @@ export async function readPayments(db: Executor): Promise<Payment[]> {
     kind: p.kind,
     // Der Monat laut Verwendungszweck (#281), nur wenn gesetzt.
     ...(p.designatedMonth !== null ? { designatedMonth: p.designatedMonth } : {}),
+    // Die bestimmte Abrechnung (#763), nur wenn gesetzt.
+    ...(p.designatedSettlement !== null ? { designatedSettlement: p.designatedSettlement } : {}),
   }))
 }
 

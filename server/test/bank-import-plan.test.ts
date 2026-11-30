@@ -174,6 +174,10 @@ test('7 Mischkonto: Mieter und Zahler gespeichert, Privates nur in der Tagessumm
   assert.deepEqual(rent.writes.transactions.map((t) => t.amountCents), [85000, 30000, -85000, -12000, 50000])
   assert.deepEqual(rent.writes.payers.map((p) => [p.tenancyId, p.iban, p.name]), [['t1', STRANGER, 'Neues Konto']])
   assert.deepEqual(rent.writes.days, [{ accountId: 'konto', date: '2025-06-02', importId: rent.writes.imports[0]?.id, entryCount: 6, creditCents: 165000, debitCents: 101999 }])
+  // #763: Die Antwort bleibt am Umsatz (Vorschlag unter „Offene Umsätze“), nur an dem, zu dem gefragt wurde.
+  assert.deepEqual(rent.writes.transactions.map((t) => [t.amountCents, t.answerTenancyId, t.answerAs]), [[85000, null, null], [30000, null, null], [-85000, null, null], [-12000, null, null], [50000, 't1', 'rent']])
+  const deposit = plan(read(statement(entries)), s, [{ type: 'entry', key: '0:2025-06-02:6', as: 'deposit', tenancyId: 't1' }])
+  assert.deepEqual(deposit.writes.transactions.at(-1)?.answerAs, 'deposit')
   const priv = plan(read(statement(entries)), s, [{ type: 'entry', key: '0:2025-06-02:6', as: 'private' }])
   assert.deepEqual(priv.writes.transactions.map((t) => t.amountCents), [85000, 30000, -85000, -12000])
   assert.equal(priv.writes.payers.length, 0)

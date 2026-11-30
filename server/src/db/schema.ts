@@ -1737,10 +1737,18 @@ export const payments = sqliteTable('payments', {
   // Der Monat laut Verwendungszweck (#281, § 366 Abs. 1 BGB), 'JJJJ-MM'; NULL heißt keine Bestimmung, und die Tilgung
   // folgt § 366 Abs. 2 BGB. Jeder vorhandene Bestand bekommt NULL, also das bisherige Verhalten.
   designatedMonth: text('designated_month'),
+  // Für welche Abrechnung eine Zahlung der Art „Abrechnung“ bestimmt ist (#763, § 366 Abs. 1 BGB): der Schlüssel des
+  // Postens ohne Mietverhältnis, `objekt:<Objekt>|<Zeitraum>` oder `anlage:<Anlage>|<Heizperiode>`
+  // (server/src/settlementClaims.ts). NULL heißt keine Bestimmung, die Tilgung folgt § 366 Abs. 2 BGB; jeder vorhandene
+  // Bestand bekommt NULL, also das bisherige Verhalten. Kein Fremdschlüssel: Der Posten ist ein Abschluss, der wieder
+  // geöffnet werden kann; dann gilt die Zahlung als unbestimmt.
+  designatedSettlement: text('designated_settlement'),
 }, () => [
   oneOf('payments_kind_known', 'kind', PAYMENT_KINDS),
   // NULL GLOB … ist NULL und damit kein Verstoß: ohne Bestimmung erlaubt.
   periodKeyCheck('payments_designated_month_valid', 'designated_month'),
+  // #763, eigener Schritt nach der Spalte: nur an einer Zahlung der Art „Abrechnung“ und nur in der Form des Schlüssels.
+  check('payments_designated_settlement_valid', sql.raw(`"designated_settlement" IS NULL OR ("kind" = 'settlement' AND ("designated_settlement" GLOB 'objekt:?*|[0-9][0-9][0-9][0-9]-[0-9][0-9]' OR "designated_settlement" GLOB 'anlage:?*|[0-9][0-9][0-9][0-9]-[0-9][0-9]'))`)),
 ])
 
 // ---------- Kautionsbuchungen (#228) ----------
@@ -1821,6 +1829,8 @@ export const rentIncreases = sqliteTable('rent_increases', {
 
 export const BANK_ACCOUNT_KINDS = ['mixed', 'rental'] as const
 export const BANK_SET_ASIDE = ['transfer', 'notRental', 'other'] as const
+// #763: wie der Vermieter die Rückfrage beim Einlesen beantwortet hat (Miete oder Kaution; privat wird nicht gespeichert).
+export const BANK_ANSWER_AS = ['rent', 'deposit'] as const
 export const BANK_FORMATS = ['camt.052', 'camt.053', 'camt.054', 'mt940'] as const
 
 // Ein Konto des Vermieters. `mixed` (Voreinstellung) heißt: Privates kann darauf stehen und wird nie einzeln
@@ -1904,11 +1914,20 @@ export const bankTransactions = sqliteTable('bank_transactions', {
   batchTotalCents: integer('batch_total_cents'),
   // NULL: offen oder zugeordnet. Sonst der Grund, warum der Umsatz keiner Zahlung zugeordnet wird.
   setAside: text('set_aside', { enum: BANK_SET_ASIDE }),
+  // #763: die Antwort auf die Rückfrage beim Einlesen (Mischkonto, Herkunft unbekannt): Mietverhältnis und Art, damit
+  // „Offene Umsätze“ sie als Vorschlag zeigt statt „ohne Vorschlag“. Bewusst ohne Fremdschlüssel: drizzle-kit legt ihn bei
+  // ALTER TABLE ohne ON DELETE an, dann hinderte die Antwort das Löschen eines Mietverhältnisses. Ein Mietverhältnis,
+  // das es nicht mehr gibt, heißt kein Vorschlag (bank/match.ts). NULL: keine Rückfrage oder vor 0.20 eingelesen.
+  answerTenancyId: text('answer_tenancy_id'),
+  answerAs: text('answer_as', { enum: BANK_ANSWER_AS }),
 }, (t) => [
   index('bank_transactions_account_date_idx').on(t.accountId, t.bookingDate),
   index('bank_transactions_fingerprint_idx').on(t.fingerprint),
   check('bank_transactions_amount_valid', sql.raw('"amount_cents" <> 0')),
   oneOf('bank_transactions_set_aside_known', 'set_aside', BANK_SET_ASIDE),
+  // #763, eigener Schritt nach der Spalte (wie 0085/0086): Art nur mit Mietverhältnis.
+  oneOf('bank_transactions_answer_as_known', 'answer_as', BANK_ANSWER_AS),
+  check('bank_transactions_answer_complete', sql.raw('("answer_as" IS NULL) = ("answer_tenancy_id" IS NULL)')),
   isoDate('bank_transactions_booking_date_valid', 'booking_date'),
   isoDate('bank_transactions_value_date_valid', 'value_date'),
 ])

@@ -132,7 +132,7 @@ describe('Zahlung berichtigen: Datum, Betrag, Notiz (#764)', () => {
   const saved: Payment = { id: 'p1', tenancyId: 't1', date: '2025-06-15', amountCents: 93000, kind: 'rent', note: 'Juni' }
 
   test('das Formular zeigt die gespeicherten Werte, der Betrag in deutscher Schreibweise', () => {
-    expect(paymentToForm(saved)).toEqual({ tenancyId: 't1', date: '2025-06-15', amount: '930,00', note: 'Juni', kind: 'rent', designatedMonth: '' })
+    expect(paymentToForm(saved)).toEqual({ tenancyId: 't1', date: '2025-06-15', amount: '930,00', note: 'Juni', kind: 'rent', designatedMonth: '', designatedSettlement: '' })
     expect(paymentToForm({ ...saved, amountCents: -120050, note: undefined }).amount).toBe('-1.200,50')
   })
 
@@ -199,4 +199,24 @@ describe('Zahlung berichtigen: Art, Monat, Jahr, Hinweise (#764, Nacharbeit)', (
     expect(PAYMENT_BANK_LOCK_HINT).toContain('„Lösen und Zahlung löschen“')
     expect(PAYMENT_BANK_LOCK_HINT).toContain('bei Bedarf aufgeteilt')
   })
+})
+
+// #763 M1: die bestimmte Abrechnung einer Zahlung der Art „Abrechnung“
+test('#763: „Für Abrechnung“ geht nur an einer Zahlung der Art Abrechnung mit; Umstellen auf Miete entfernt sie', async () => {
+  const { paymentBody, paymentChangeBody, settlementDesignationOptions, NO_SETTLEMENT_DESIGNATION } = await import('./paymentForm')
+  const form = { tenancyId: 't1', date: '2026-03-10', amount: '50,00', note: '', kind: 'settlement' as const, designatedMonth: '', designatedSettlement: 'objekt:h|2025-01' }
+  const built = paymentBody(form)
+  expect('body' in built && built.body.designatedSettlement).toBe('objekt:h|2025-01')
+  const rent = paymentBody({ ...form, kind: 'rent' })
+  expect('body' in rent && rent.body.designatedSettlement).toBeUndefined()
+  expect(paymentChangeBody({ kind: 'settlement', designatedSettlement: 'objekt:h|2025-01' }, { kind: 'rent', month: '' })).toEqual({ body: { kind: 'rent', designatedSettlement: null } })
+  expect(paymentChangeBody({ kind: 'settlement', designatedSettlement: 'objekt:h|2025-01' }, { kind: 'settlement', month: '', settlement: '' })).toEqual({ body: { designatedSettlement: null } })
+  expect(paymentChangeBody({ kind: 'settlement' }, { kind: 'settlement', month: '' })).toEqual({ body: {} })
+  const claims = [
+    { tenancyId: 't1', designation: 'objekt:h|2024-01', label: 'Abrechnung 2024', openCents: 10000, dueCents: 10000 },
+    { tenancyId: 't1', designation: 'objekt:h|2025-01', label: 'Abrechnung 2025', openCents: 0, dueCents: 5000 },
+    { tenancyId: 't2', designation: 'objekt:h|2025-01', label: 'Abrechnung 2025', openCents: 700, dueCents: 700 },
+  ]
+  const opts = settlementDesignationOptions(claims, 't1', 'objekt:h|2023-01').map((o) => [o.value, o.label.replace(/ /g, ' ')])
+  expect(opts).toEqual([['', NO_SETTLEMENT_DESIGNATION], ['objekt:h|2024-01', 'Abrechnung 2024 (offen 100,00 €)'], ['objekt:h|2025-01', 'Abrechnung 2025 (beglichen)'], ['objekt:h|2023-01', 'eine Abrechnung, die nicht mehr abgeschlossen ist']])
 })

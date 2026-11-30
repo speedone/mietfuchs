@@ -664,6 +664,26 @@ export const GLOSSARY = {
     norm: '§ 366 BGB; BGH, Urteil vom 21.03.2018, VIII ZR 84/17, Rn. 53 bis 57 (Vorauszahlung ist die unsicherere Forderung, Anrechnung auf die ältesten Rückstände). Dass die Pauschale wie die Kaltmiete zur sichereren Klasse zählt, ist eine Auslegung von Mietfuchs, denn über sie wird nie abgerechnet.',
     needed: 'Ja, sobald Sie Zahlungen im Mietkonto erfassen. Nennt der Mieter in der Überweisung einen Monat, tragen Sie ihn an der Zahlung bei „Für Monat (laut Verwendungszweck)“ ein; einen Dauerauftrag über genau die Monatsmiete wertet Mietfuchs nicht als solche Angabe. Ist die Abrechnung eines Zeitraums erteilt oder ihre Frist abgelaufen, lassen sich offene Vorauszahlungen daraus nicht mehr einzeln verlangen, nur noch der Saldo der Abrechnung; das Mietkonto zeigt sie dann gesondert. Haben Sie Zahlungen erst ab einem bestimmten Monat erfasst, beginnt das Mietkonto im Monat der ersten im Objekt erfassten Mietzahlung; frühere Monate gelten als nicht erfasst und nicht als offen, danach zählt jeder Monat. Nach derselben Reihenfolge teilt die Steuerübersicht das Zugeflossene auf die Zeilen der Anlage V auf: Mieten ohne Umlagen, Umlagen und Mieten für frühere Jahre.',
   },
+  // #763: Karte „Nachzahlungen und Guthaben aus Abrechnungen“ im Mietkonto, gerechnet in server/src/settlementClaims.ts.
+  settlementClaim: {
+    topic: 'tenants',
+    title: 'Offener Posten aus der Abrechnung',
+    short: 'Nach dem Abschluss steht das Ergebnis jeder Abrechnung im Mietkonto: eine Nachzahlung, die der Mieter zahlt, oder ein Guthaben, das Sie erstatten. Offen bleibt der Posten, bis Zahlungen der Art „Abrechnung“ ihn ausgleichen.',
+    points: [
+      'Ohne Angabe zählt eine Zahlung für die älteste Abrechnung, mit „Für Abrechnung“ für die gewählte.',
+      'Eine Miete gleicht den Posten nie aus.',
+      'Wieder geöffnet zählt der Posten nicht, bis Sie erneut abschließen.',
+    ],
+    example: 'Nachzahlung 300 € aus der Abrechnung 2025. Der Mieter überweist 100 €, erfasst als „Abrechnung“: offen bleiben 200 €. Nach weiteren 200 € steht der Posten auf „beglichen“.',
+    more: [
+      { heading: 'Ausgezogene Mieter', text: 'Der Posten steht im Mietkonto des abgerechneten Jahres, des Jahres, in dem Sie die Abrechnung versandt haben, und danach, solange er offen ist, auch wenn das Mietverhältnis in diesem Jahr nicht mehr besteht.' },
+      { heading: 'Guthaben', text: 'Ein ausgezahltes Guthaben erfassen Sie mit Minus als „Abrechnung“. Ist es mit der Miete verrechnet, erfassen Sie die volle Miete als „Miete“ und das Guthaben mit Minus als „Abrechnung“.' },
+      { heading: 'Welche Abrechnung', text: 'Nennt der Mieter in der Überweisung eine Abrechnung, wählen Sie sie an der Zahlung bei „Für Abrechnung“; dann gleicht die Zahlung diese aus. Ohne Angabe gleicht sie die älteste offene Abrechnung aus. Was über den Rest der genannten hinausgeht, rechnet Mietfuchs keiner anderen an.' },
+      { heading: 'Zahlungserinnerung', text: 'Zu einer offenen Nachzahlung druckt Mietfuchs eine sachliche Erinnerung mit Nachzahlung, verbuchten Zahlungen und offenem Rest und Ihrer Bitte um Zahlung bis zu einem Tag Ihrer Wahl. Sie nennt keine Kosten, Zinsen oder Folgen. Rechtlich kann sie als Mahnung gelten: Leistet der Schuldner auf eine Mahnung nach dem Eintritt der Fälligkeit nicht, kommt er in Verzug (§ 286 Abs. 1 BGB). Ob die Nachzahlung schon fällig ist, prüft Mietfuchs nicht.' },
+    ],
+    norm: '§ 366 Abs. 1 BGB (die Zahlung gilt der Schuld, die der Schuldner bei der Leistung bestimmt); § 366 Abs. 2 BGB (ohne Bestimmung zuletzt die ältere Schuld). Dass Mietfuchs mehrere offene Abrechnungen eines Mieters ohne Bestimmung als gleichartig behandelt und die älteste zuerst ausgleicht, ist eine Auslegung. Zur Zahlungserinnerung § 286 Abs. 1 BGB (Wortlaut am 30.11.2026 gelesen).',
+    needed: 'Ja, sobald Sie eine Abrechnung abschließen und Zahlungen im Mietkonto erfassen. Mietfuchs zeigt nur, was offen ist; ob und seit wann der Mieter in Verzug ist, sagt es nicht.',
+  },
   // #311: Der Hinweis „Vorauszahlung im angebrochenen Monat“ verweist hierher. Die Monatsregel ist eine
   // Auslegung von Mietfuchs (Entscheidung R-1); die Alternative 1/30 steht ausdrücklich daneben.
   partialMonth: {

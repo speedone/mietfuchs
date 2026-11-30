@@ -195,6 +195,10 @@ const FIELD_LABELS: Record<string, string> = {
   tenancy_id: 'Mietverhältnis',
   // #281: an der Zahlung, wie das Monatsfeld im Mietkonto
   designated_month: 'Für Monat (laut Verwendungszweck)',
+  // #763: die bestimmte Abrechnung einer Zahlung, wie das Feld im Mietkonto; die Antwort beim Einlesen eines Kontoauszugs
+  designated_settlement: 'Für Abrechnung',
+  answer_tenancy_id: 'Beim Einlesen beantwortet: Mietverhältnis',
+  answer_as: 'Beim Einlesen beantwortet: Art',
   // #96 PR 2: Kopf der Anlage V am Objekt und am Mietverhältnis, wie im Formular
   ground_tax_file_number: 'Aktenzeichen (Grundsteuer)',
   purchase_contract_on: 'Kaufvertrag vom',
@@ -319,7 +323,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
     status: { draft: 'Entwurf', sent: 'versandt', agreed: 'zugestimmt', partial: 'teilweise zugestimmt', refused: 'abgelehnt', withdrawn: 'zurückgezogen' },
   },
   bank_accounts: { kind: { mixed: 'Mischkonto', rental: 'nur für die Vermietung' } },
-  bank_transactions: { purpose: {}, set_aside: { transfer: 'Umbuchung zwischen eigenen Konten', notRental: 'gehört nicht zur Vermietung', other: 'anderer Grund' } },
+  bank_transactions: { purpose: {}, set_aside: { transfer: 'Umbuchung zwischen eigenen Konten', notRental: 'gehört nicht zur Vermietung', other: 'anderer Grund' }, answer_as: { rent: 'Miete', deposit: 'Kaution' } },
   properties: { kind: asLabels(PROPERTY_KIND_LABELS) },
   settings: { open_with: BROWSER_LABELS },
   cost_sources: { rule: { days: 'Nach Tagen je Abrechnungszeitraum' } },

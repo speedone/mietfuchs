@@ -31,7 +31,7 @@ import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
 import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { BillingPeriod, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, Property } from '../../shared/types.ts'
+import type { BillingPeriod, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, Property } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer } from './closeQuestion.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
 import { buildBasis, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, undoOf as undoRentIncrease, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
@@ -85,7 +85,8 @@ import { saveHeatingInfo, saveHeatingRules } from './db/heatingInfo.ts'
 import { monthlyInfoView, saveMonthlyInfoRow } from './db/monthlyInfo.ts'
 import { createRefund, listRefunds, removeRefund, updateRefund } from './db/co2Refunds.ts'
 import type { MatchContext } from './bank/match.ts'
-import { closedBalancesOf, openSettlementsOf, type OpenSettlement, type RentAccount } from './bank/settlementMatch.ts'
+import type { OpenSettlement, RentAccount } from './bank/settlementMatch.ts'
+import { claimsOfStock, settlementClaimsView } from './settlementClaims.ts'
 import { designationChangesNothing } from './bank/monthEffect.ts'
 import { applyBankImport, applyBankLinks, BankError, readBankAccounts, readBankState, readBankStock, readTenancyPayers, removeBankAccount, removeBankImport, removeBankLink, removeTenancyPayer, setTransactionAside, updateBankAccount } from './db/bank.ts'
 import { linkToken, parseLinkDecisions, planBankLinks, type LinkDecision, type LinkPlan } from './bank/linkPlan.ts'
@@ -1360,7 +1361,7 @@ app.delete('/api/bank/imports/:id', async (req, res) => {
 // Jahres, in dem ein Umsatz liegt; neu gerechnet wird es nie.
 // Für den Vorschlag am Betrag (#308) dazu aus demselben Mietkonto (mit den Abrechnungen für die Abrechnungsreife, wie die
 // Seite Mietkonto) der Buchungsmonat und der Rückstand heute (Ansicht des laufenden Jahres, über alle Jahre), und aus den
-// aktuellen Abschlüssen die offenen Nachzahlungen und Guthaben (bank/settlementMatch.ts). `sollOnly`: nur das Soll, für
+// aktuellen Abschlüssen die offenen Nachzahlungen und Guthaben (settlementClaims.ts). `sollOnly`: nur das Soll, für
 // den Vorschlag zur Rückfrage beim Einlesen.
 async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sollOnly = false } = {}): Promise<Pick<MatchContext, 'monthlySollCents' | 'openSettlements' | 'rentAccount' | 'monthChangesNothing'>> {
   const stock = await readStock(db)
@@ -1412,12 +1413,8 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
     }
   }
   if (sollOnly) return { monthlySollCents: (tenancyId, month) => soll.get(`${tenancyId}|${month}`) ?? null }
-  const open = openSettlementsOf(closedBalancesOf({
-    properties: stock.properties,
-    heatingPlants: stock.heatingPlants,
-    closed: closedOfStock,
-    closedHeating: closedHeatingOfStock,
-  }), stock.payments)
+  // Die eine Stelle für „offen aus der Abrechnung“ (settlementClaims.ts, #763), dieselbe wie Mietkonto und Cockpit.
+  const { open } = claimsOfStock(stock)
   const openByTenancy = new Map<string, OpenSettlement[]>()
   for (const o of open) openByTenancy.set(o.tenancyId, [...(openByTenancy.get(o.tenancyId) ?? []), o])
   return {
@@ -1905,6 +1902,13 @@ app.get('/api/settlement-overview', async (req, res) => {
       }
     }
     const parts: OverviewPart[] = []
+    // #763: was aus einem Abschluss noch offen ist, aus der einen Stelle (settlementClaims.ts), je Schlüssel des Postens.
+    const openOf = new Map(claimsOfStock(stock).open.map((o) => [o.key, o.openCents]))
+    const withOpen = <R extends OverviewRow>(rows: R[], owner: string, key: string): R[] => rows.map((r) => {
+      if (!r.settled) return r
+      const open = openOf.get(`${owner}|${key}|${r.tenancyId}`)
+      return open === undefined ? r : { ...r, openBalanceCents: -open }
+    })
     for (const { property, period } of targets) {
       const who = { id: property.id, name: property.name }
       if (period === null) { parts.push(overviewPart(who, null, { kind: 'draft' }, [])); continue }
@@ -1928,7 +1932,7 @@ app.get('/api/settlement-overview', async (req, res) => {
         const stand = frozenOverviewOf(closed.settlement)
         if ('problem' in stand) problems.push(`Abrechnung „${property.name}“ (${label.label}): ${stand.problem}`)
         else {
-          operating = operatingRows(stand, { ...ctx, scope: stand.withoutHeating ? 'withoutHeating' : 'all' })
+          operating = withOpen(operatingRows(stand, { ...ctx, scope: stand.withoutHeating ? 'withoutHeating' : 'all' }), `objekt:${property.id}`, period.key)
           const changed = await guarded(`Abrechnung „${property.name}“ (${label.label})`, () => compareWithFrozen(closed.settlement, () => settlementOf(stock, property.id, period), settlementDeadline(period), day))
           if (changed && changed.comparable && changed.deviations.length > 0) {
             deviation = `Die heutige Rechnung ergäbe bei ${changed.deviations.length === 1 ? 'einem Mietverhältnis' : `${changed.deviations.length} Mietverhältnissen`} andere Beträge als dieser Abschluss; die Seite Abrechnung zeigt die Abweichung.`
@@ -1954,7 +1958,7 @@ app.get('/api/settlement-overview', async (req, res) => {
         if (hClosed) {
           const stand = frozenOverviewOf(hClosed.settlement)
           if ('problem' in stand) problems.push(`${what}: ${stand.problem}`)
-          else heating.push(...heatingRows(stand, hCtx))
+          else heating.push(...withOpen(heatingRows(stand, hCtx), `anlage:${h.plantId}`, h.period.key))
         } else {
           const computed = await guarded(what, async () => {
             const c = computeHeating(stock, plant, h.period)
@@ -2708,6 +2712,17 @@ app.get('/api/rentledger/:year', async (req, res) => {
     // könnte nach einer Änderung über eine andere Verbindung ein anderer sein).
     const { snapshot, options, stock, property } = await ledgerInputOf(db, req, year)
     return onStock(stock, `ledger:${property}:${year}:${options.asOf}`, () => rentLedger(snapshot, options))
+  }))
+})
+
+// Ergebnis der abgeschlossenen Abrechnungen als offener Posten (#763): je Mietverhältnis des Objekts Nachzahlung oder
+// Guthaben, angerechnete Zahlungen und offener Rest, aus der einen Stelle (settlementClaims.ts). Auch ausgezogene
+// Mieter, denn ihr Posten wird oft erst im Folgejahr fällig. Mietkonto und Cockpit lesen das.
+app.get('/api/settlement-claims', async (req, res) => {
+  res.json(await readData(async (db) => {
+    const stock = await readStock(db)
+    const property = await propertyOf(db, req)
+    return onStock(stock, `claims:${property}`, (): SettlementClaims => settlementClaimsView(stock, property))
   }))
 })
 

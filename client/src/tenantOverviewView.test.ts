@@ -99,3 +99,16 @@ test('Nicht verteilte Kosten: „unvollständig“ statt Ergebnis, keine Beträg
   const v = rowView(settledRow({ caveat: 'undistributed', balanceCents: 240000 }), 'k')
   expect(v).toMatchObject({ result: 'unvollständig: Kosten noch nicht verteilt', costs: '-', prepayments: '-', before: '-', next: '-', change: '-', from: '-' })
 })
+
+test('#763: Stand des Postens einer abgeschlossenen Abrechnung in den Hinweisen der Zeile', () => {
+  const plain = (s: string) => s.replace(/ | /g, ' ')
+  const notesOf = (over: Parameters<typeof settledRow>[0]) => {
+    const v = rowView(settledRow(over), 'k')
+    return v.settled ? v.notes.map(plain) : []
+  }
+  expect(notesOf({ balanceCents: -30000, openBalanceCents: -20000 })).toContain('davon offen: 200,00 €')
+  expect(notesOf({ balanceCents: -30000, openBalanceCents: 0 })).toContain('Nachzahlung beglichen')
+  expect(notesOf({ balanceCents: 12000, openBalanceCents: 12000 })).toContain('davon noch zu erstatten: 120,00 €')
+  expect(notesOf({ balanceCents: 12000, openBalanceCents: 0 })).toContain('Guthaben erstattet')
+  expect(notesOf({ balanceCents: -30000 }).some((n) => /offen|beglichen/.test(n))).toBe(false)
+})

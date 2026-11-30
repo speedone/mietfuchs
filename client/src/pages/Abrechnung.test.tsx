@@ -1281,3 +1281,20 @@ test('Reiterwechsel Heizkosten → Betriebskosten: die späte Antwort der Heizko
   expect(document.body.textContent).toContain(`bis zum 31.12.${YEAR + 1} zugehen`)
   expect(document.body.textContent).not.toContain(`30.04.${YEAR + 1}`.replace(`${YEAR + 1}`, `${YEAR + 1}`) + ' zugehen')
 })
+
+// #763, Durchsicht M2: Die Rückfrage „Guthaben trotz offener Vorauszahlungen“ kommt auch beim Abschließen, vor dem Einfrieren;
+// „Nicht abschließen“ sendet nichts.
+test('#763 M2: Abschließen fragt bei Guthaben trotz offener Vorauszahlungen; „Nicht abschließen“ friert nicht ein', async () => {
+  settlement.statements = [{ ...STATEMENT, tenancyId: 't1', tenantName: 'Meier', unitName: 'EG', balanceCents: 12000 }]
+  settlement.notices = [{ code: 'prepayment.arrears', level: 'warning', title: 'Rückstand im Mietkonto', text: sample('prepayment.arrears'), subject: { kind: 'rentLedger', id: 't1' } }]
+  const bodies: unknown[] = []
+  stubClose(bodies)
+  showWithNav(() => {})
+  fireEvent.click(await screen.findByRole('button', { name: `🔒 Abrechnung ${YEAR} abschließen` }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: 'Abschließen' }))
+  const dialog = await screen.findByRole('alertdialog', { name: 'Guthaben trotz offener Vorauszahlungen' }, SLOW)
+  expect(dialog.textContent).toContain('Bei Meier ergibt die Abrechnung ein Guthaben')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Nicht abschließen' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), SLOW)
+  expect(bodies).toEqual([])
+})

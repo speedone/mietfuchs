@@ -452,3 +452,21 @@ test('MT940: überlange Textfelder werden gekürzt, der Fingerabdruck bleibt der
   const full = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0'.repeat(140)
   assert.equal(fingerprintOf({ bookingDate: e.bookingDate, amountCents: e.amountCents, counterpartyIban: e.counterpartyIban, purpose: full }), e.fingerprint)
 })
+
+// #763: Eine CSV-Datei wird abgelehnt; die Meldung nennt den Weg über die Bank (camt oder MT940) und die Erfassung von Hand.
+test('#763: eine CSV-Datei nennt den Weg über die Bank und die Erfassung von Hand', () => {
+  const csv = Buffer.from('Buchungstag;Valuta;Auftraggeber;Verwendungszweck;Betrag\n03.11.2026;03.11.2026;Anna Becker;Miete November;930,00\n', 'utf8')
+  for (const [data, name] of [[csv, 'umsaetze.csv'], [csv, 'export.txt'], [Buffer.from('a,b\n1,2\n'), 'Umsätze.CSV']] as const) {
+    const r = readBankFile(data, name)
+    assert.equal(r.statements.length, 0)
+    const text = r.problems.map((p) => p.message).join(' ')
+    assert.match(text, /^Diese Datei ist eine CSV-Datei\. Mietfuchs liest Kontoauszüge im Format camt oder MT940\./, name)
+    assert.match(text, /Online-Banking/)
+    assert.match(text, /„\+ Zahlung anlegen“/)
+    assert.match(text, /„Monate als bezahlt erfassen …“/)
+  }
+  // Eine andere Datei behält den Satz und nennt dieselben Wege.
+  const other = readBankFile(Buffer.from('%PDF-1.7\n%%EOF\n'), 'beleg.pdf').problems.map((p) => p.message).join(' ')
+  assert.match(other, /^Die Datei ist kein Kontoauszug im Format camt oder MT940\. /)
+  assert.match(other, /„\+ Zahlung anlegen“/)
+})

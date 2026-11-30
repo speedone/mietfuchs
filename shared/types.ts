@@ -528,6 +528,11 @@ export type Payment = {
   // Fehlt er, verteilt die Tilgung nach § 366 Abs. 2 BGB (server/src/rentAllocation.ts). Nur an Mietzahlungen; `null`
   // im Rumpf eines PUT entfernt ihn.
   designatedMonth?: string | null
+  // Die Abrechnung, für die der Mieter eine Zahlung der Art „Abrechnung“ bestimmt hat (#763, § 366 Abs. 1 BGB): der
+  // Schlüssel des Postens ohne Mietverhältnis, `objekt:<Objekt>|<Zeitraum>` bzw. `anlage:<Anlage>|<Heizperiode>`
+  // (`SettlementClaim.designation`). Fehlt er, gilt die älteste Abrechnung zuerst. Nur an Zahlungen der Art
+  // „Abrechnung“; `null` im Rumpf eines PUT entfernt ihn.
+  designatedSettlement?: string | null
 }
 
 // Eine Zahlung, wie GET /api/payments sie liefert (#228): `fromDeposit` heißt, sie stammt aus einer Verrechnung der
@@ -535,6 +540,46 @@ export type Payment = {
 // der Buchung; deshalb nicht am Modell `Payment`, das die Berechnung liest.
 // `fromBank`: einem Kontoumsatz zugeordnet (#188).
 export type PaymentListItem = Payment & { fromDeposit?: true; fromBank?: true }
+
+// ---------- Ergebnis der abgeschlossenen Abrechnung als offener Posten (#763) ----------
+
+// Woher ein Posten stammt: die Abrechnung des Objekts oder die getrennte Heizkostenabrechnung einer Anlage (Weg d).
+export type SettlementClaimSource =
+  | { kind: 'property'; propertyId: string; period: PeriodKey }
+  | { kind: 'heating'; plantId: string; propertyId: string; period: PeriodKey }
+
+// Je Mietverhältnis und aktuellem Abschluss: Nachzahlung (`dueCents` positiv) oder Guthaben (negativ), die angerechneten
+// Zahlungen der Art „Abrechnung“ (Betrag mit Vorzeichen der Zahlung) und der offene Rest mit demselben Vorzeichen wie
+// `dueCents`, 0 heißt beglichen. Gerechnet in server/src/settlementClaims.ts, der einen Stelle (`GET /api/settlement-claims`).
+export type SettlementClaim = {
+  key: string
+  // Der Schlüssel ohne Mietverhältnis: der Wert für `Payment.designatedSettlement`, der diese Abrechnung bestimmt.
+  designation: string
+  tenancyId: string
+  tenantName: string
+  unitName: string
+  // Endet das Mietverhältnis, steht der Tag hier; die Seite nennt ihn („ausgezogen am …“).
+  tenancyEnd: string | null
+  label: string
+  source: SettlementClaimSource
+  periodTo: string
+  sentAt: string | null
+  closedOn: string
+  dueCents: number
+  openCents: number
+  payments: { paymentId: string; date: string; cents: number }[]
+}
+
+// Teile von Zahlungen der Art „Abrechnung“, die keiner abgeschlossenen Abrechnung zuzuordnen sind (die Abrechnung ist
+// wieder geöffnet, liegt vor Mietfuchs oder der Mieter hat mehr gezahlt).
+// `designatedSettlement`: Die Zahlung ist für diese Abrechnung bestimmt und übersteigt, was dort offen war.
+export type UnassignedSettlementPayment = { paymentId: string; tenancyId: string; tenantName: string; unitName: string; date: string; cents: number; designatedSettlement?: string }
+
+// Zahlungen, die für eine Abrechnung bestimmt sind, die es (so) nicht mehr gibt: wieder geöffnet, Zeitraum gelöscht oder
+// ohne Posten für dieses Mietverhältnis. Sie gelten als unbestimmt (älteste Abrechnung zuerst).
+export type StaleSettlementDesignation = { paymentId: string; designatedSettlement: string }
+
+export type SettlementClaims = { claims: SettlementClaim[]; unassigned: UnassignedSettlementPayment[]; staleDesignations: StaleSettlementDesignation[] }
 
 // ---------- Mietkonto / Zahlungs-Tracking ----------
 
@@ -3911,8 +3956,9 @@ export type BankSetAside = 'transfer' | 'notRental' | 'other'
 
 // `designatedMonth` (#693): der Monat laut Verwendungszweck ('JJJJ-MM'), nur an einer Mietzahlung. Im Vorschlag der im
 // Zweck erkannte Monat (dann immer gelb), in der Entscheidung der vom Vermieter bestätigte oder selbst eingetragene.
+// `designatedSettlement` (#763): die Abrechnung, für die eine Zahlung der Art „Abrechnung“ bestimmt ist (`Payment.designatedSettlement`).
 export type BankLinkTarget =
-  | { type: 'newPayment'; kind: PaymentKind; designatedMonth?: string }
+  | { type: 'newPayment'; kind: PaymentKind; designatedMonth?: string; designatedSettlement?: string }
   | { type: 'existingPayment'; paymentId: string }
   | { type: 'deposit'; kind: 'received' | 'refunded' }
   | { type: 'existingDeposit'; depositEntryId: string }

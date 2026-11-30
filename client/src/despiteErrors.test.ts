@@ -50,3 +50,21 @@ test('Rückfragen vor Druck und Abschluss nennen den Betrag, der nicht verteilt 
   expect(printQuestion([FEHLER], false, null)?.message).toBe(printQuestion([FEHLER], false)?.message)
   expect(plain(printQuestion([FEHLER], false)?.message)).not.toContain('nicht auf die Mieter verteilt')
 })
+
+test('#763: Guthaben trotz offener Vorauszahlungen fragt vor dem Druck bis zum Versand und für die gewählten Mieter mit Guthaben', async () => {
+  const { creditArrearsQuestion } = await import('./despiteErrors')
+  const arrears = (id: string): Notice => ({ code: 'prepayment.arrears', level: 'warning', title: 'Rückstand im Mietkonto', text: 'Von den Vorauszahlungen …', subject: { kind: 'rentLedger', id } })
+  const statements = [{ tenancyId: 't1', tenantName: 'Anna Becker', balanceCents: 12000 }, { tenancyId: 't2', tenantName: 'Familie Yilmaz', balanceCents: -5000 }]
+  const q = creditArrearsQuestion([arrears('t1'), arrears('t2')], statements, false, 'all')
+  expect(q?.title).toBe('Guthaben trotz offener Vorauszahlungen')
+  expect(q?.message).toMatch(/^Bei Anna Becker ergibt die Abrechnung ein Guthaben, obwohl Vorauszahlungen/)
+  expect(q?.errors.map((n) => n.subject?.id)).toEqual(['t1'])
+  expect(creditArrearsQuestion([arrears('t2')], statements, false, 'all')).toBeNull()
+  expect(creditArrearsQuestion([arrears('t1')], statements, true, 'all')).toBeNull()
+  // Durchsicht M2: beim Abschließen dieselbe Frage mit eigenem Wortlaut
+  const close = creditArrearsQuestion([arrears('t1')], statements, false, 'all', 'close')
+  expect([close?.cancelLabel, close?.confirmLabel]).toEqual(['Nicht abschließen', 'Trotzdem abschließen'])
+  expect(close?.message).toMatch(/vor dem Abschließen/)
+  expect(creditArrearsQuestion([arrears('t1')], statements, false, 't2')).toBeNull()
+  expect(creditArrearsQuestion([], statements, false, 'all')).toBeNull()
+})
