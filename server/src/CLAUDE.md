@@ -841,7 +841,7 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   wenn ab `from` eine andere Stufe steht. So gibt es kein „bisher 150 €, neu 150 €“ (Invariante in letter.test.ts), auch nach
   „In die Staffel übernehmen“ und Wiederöffnen an einem späteren Tag. **Der Monat wandert dabei nicht** (#762, Punkt 3,
   Durchsicht M1): Die Übernahme hält fest, was sie übernommen hat (Monat, Betrag, bei zwei Staffeln der Teil für Heizung;
-  `tenancy_letter_taken_steps`, Schritt 0110, `saveTakenStep` in db/letters.ts), **getrennt von der Wahl des Nutzers**
+  `tenancy_letter_taken_steps`, Schritt 0112, `saveTakenStep` in db/letters.ts), **getrennt von der Wahl des Nutzers**
   (`tenancy_letter_adjustments` bleibt unberührt, eine spätere Vorgabe „keine Anpassung“ gilt weiter). Ohne eigenen Monat
   nimmt `lettersOf` diesen Monat nur, wenn der Brief genau diesen Betrag (und die Teile) ankündigt und die Staffel die Stufe
   in diesem Monat noch trägt (`takenStageHolds`); sonst gilt `adjustFromFor`, und die offene Abrechnung trägt

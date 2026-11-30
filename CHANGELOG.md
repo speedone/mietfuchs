@@ -29,7 +29,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   abweicht, und führen mit einem Knopf zur Seite Abrechnung. „Wieder öffnen …“ sagt vorher, was es bei einer versendeten
   Abrechnung bedeutet (berichtigte Fassung, Frist für eine Nachforderung). Die Rückfrage beim Abschließen nennt Zahl und
   Titel der offenen Warnungen. Das Cockpit nennt nach dem Versand die nächsten Schritte (Vorauszahlung in die Staffel
-  übernehmen, dann der nächste Zeitraum) und zählt nicht mehr als offen, was nur ein wieder geöffneter Stand ändern könnte.
+  übernehmen, offene Nachzahlungen und Guthaben buchen, dann der nächste Zeitraum) und zählt nicht mehr als offen, was nur
+  ein wieder geöffneter Stand ändern könnte.
 - Abrechnung: Die Übersicht „Ergebnis je Mieter“ ([#773](https://github.com/speedone/mietfuchs/issues/773)). Unter „Mehr“
   auf der Seite Abrechnung zeigt „Ergebnis je Mieter ansehen“ (bei mehreren Objekten auch „Ergebnis aller Objekte
   ansehen“) je Mietverhältnis das Ergebnis als Guthaben oder Nachzahlung mit Betrag, Kosten und Vorauszahlungen, die

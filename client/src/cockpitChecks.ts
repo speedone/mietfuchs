@@ -228,8 +228,7 @@ export function nextStep<C extends { level: string; tab?: unknown; changesNumber
 // `steps`: der Plan von „In die Staffel übernehmen“ (je Mieter `pending`, `taken`, `blocked`), `null` nicht geladen. Vor dem
 // Versand nichts: Übernommen wird erst, wenn das Schreiben hinaus ist, und gezahlt wird auf das Schreiben hin.
 // `claims`: die offenen Posten aus abgeschlossenen Abrechnungen je Mietverhältnis (`OpenClaim`, Betriebs- und Heizkosten);
-// leer heißt keine Zeile. Die eine Stelle, die sie herleitet, kommt mit #763 (`GET /api/settlement-claims`); bis dahin gibt
-// das Cockpit eine leere Liste.
+// leer heißt keine Zeile. Die eine Stelle, die sie herleitet, ist #763 (`GET /api/settlement-claims`, `openClaimsOf` unten).
 export type OpenClaim = {
   tenancyId: string
   tenantName: string

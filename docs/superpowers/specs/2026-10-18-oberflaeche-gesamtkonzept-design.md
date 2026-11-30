@@ -352,7 +352,7 @@ Tragende Entscheidungen:
    (`hint`) und zählen nicht. Was der Abschluss nach sich zieht, sind Zeilen mit `followUp` (Versanddatum, Anschrift,
    `afterCloseChecks`: Übernahme der Vorauszahlung aus dem Plan von „In die Staffel übernehmen“ mit Sprung zur Karte); die
    Zeile „Zahlungen aus der Abrechnung“ nimmt offene Posten (`OpenClaim`: Betriebs- und Heizkosten, zu viel, nicht
-   zugeordnet), die die eine Stelle aus #763 liefert; bis dahin bleibt sie leer und erscheint nicht. Keine zweite Herleitung.
+   zugeordnet) aus der einen Stelle von #763 (`GET /api/settlement-claims`, im Abruf der Seite, `openClaimsOf`). Keine zweite Herleitung.
    Die Karte heißt „Nach dem Abschluss“, die Unterzeile „noch zu tun“; ohne offenen Schritt „Weiter mit“ dem nächsten Zeitraum.
 5. **Der Monat einer übernommenen Vorauszahlung wandert nicht und wirkt nie zurück** (Nachtrag 3, Durchsicht M1, M3): Die
    Übernahme hält Monat und Betrag in einer eigenen Tabelle fest (`tenancy_letter_taken_steps`), getrennt von der Wahl des

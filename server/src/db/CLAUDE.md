@@ -219,7 +219,7 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   `formatZeroStand` (server/testing/frozenStands.ts). **Grenze**: Ein einziger unlesbarer Stand lässt jedes `readStock`
   scheitern (503 über alle Objekte), davor steht `unknownSteps`. Backup herunterladen und ein Backup einspielen gehen
   weiter (api-abschluss.test.ts), und die Meldung nennt den Rückweg.
-- **Übernommene Stufe** (#762, Schritt 0110, `tenancy_letter_taken_steps`, [letters.ts](letters.ts)): je Mietverhältnis
+- **Übernommene Stufe** (#762, Schritt 0112, `tenancy_letter_taken_steps`, [letters.ts](letters.ts)): je Mietverhältnis
   und `doc`, was „In die Staffel übernehmen“ übernommen hat (`from_month`, `cents`, `heating_cents` höchstens `cents`),
   CASCADE mit dem Mietverhältnis; eine neue Tabelle mit Bedingungen in einem Schritt (keine Spalte an einer bestehenden).
   Getrennt von `tenancy_letter_adjustments`, damit das Festhalten die Wahl des Nutzers nicht einfriert. Entfällt mit den
