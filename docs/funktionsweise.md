@@ -116,11 +116,13 @@ Kurzfassung steht im [README](../README.md#funktionen).
    die heutige Rechnung je Mieter abweicht, und führen mit einem Knopf zur Seite Abrechnung. „Wieder öffnen …“ sagt
    vorher, was es bedeutet: Bei einer versendeten Abrechnung ist eine neue Fassung eine berichtigte Abrechnung, und soll
    sie mehr nachfordern, muss sie bis zum Ende der Frist zugehen (§ 556 Abs. 3 BGB). Das Cockpit nennt nach dem Versand,
-   was noch zu tun ist: die angekündigte Vorauszahlung in die Staffel übernehmen, Nachzahlungen und Guthaben im
-   Mietkonto buchen, Belege für die Einsicht ablegen, danach „Weiter mit“ dem nächsten Zeitraum. Was nur ein wieder
-   geöffneter Stand ändern könnte (Plausibilität, Hinweise der Berechnung), steht dort nur noch als Hilfe. Den Monat
-   einer übernommenen Vorauszahlung merkt sich Mietfuchs für das Anschreiben; nach dem Wiederöffnen nennt der Brief
-   weiter diesen Monat.
+   was noch zu tun ist: die angekündigte Vorauszahlung in die Staffel übernehmen, danach „Weiter mit“ dem nächsten
+   Zeitraum. Was nur ein wieder geöffneter Stand ändern könnte (Plausibilität, Hinweise der Berechnung) und die Belege
+   für die Einsicht stehen dort nur noch als Hilfe. Den Monat einer übernommenen Vorauszahlung merkt sich Mietfuchs
+   samt Betrag; nach dem Wiederöffnen nennt der Brief weiter diesen Monat, solange er denselben Betrag ankündigt und die
+   Stufe in der Staffel steht. Ergibt die Abrechnung danach einen anderen Betrag, nennt der Brief einen neuen Monat
+   (eine Erhöhung wirkt nie rückwirkend), und „Zu prüfen“ sagt es mit beiden Beträgen. Schließt du neu ab und
+   wiederholt das Schreiben die schon zugestellte Anpassung, fragt Mietfuchs beim Versand nicht nach dem Monat.
 7. **Mietkonto**: Welche Monate sind bezahlt? Die Kaltmiete wird (wie die Vorauszahlung) als
    Staffel geführt; **Soll = Bruttomiete = Kaltmiete + NK-Vorauszahlung**. Erfasste
    Zahlungseingänge füllen die Monate der Reihe nach, ein Monatsraster zeigt *bezahlt /

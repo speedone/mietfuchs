@@ -108,7 +108,7 @@ const GUIDE_DATA = {
       { page: 'einstellungen', text: 'Sichern Sie zum Schluss Ihre Daten: In der Karte „Daten & Sicherung“ lädt „Backup herunterladen (ZIP)“ die Datenbank samt Belegen als eine Datei herunter. Legen Sie sie auf einen anderen Datenträger.' },
     ],
     result: [
-      'Das Cockpit zeigt unter „Fertigstellung“, was noch fehlt, nach dem Abschluss unter „Nach dem Abschluss“, was noch zu tun ist (Versand, Übernahme der Vorauszahlung, Zahlungen aus der Abrechnung); der Knopf darunter führt zum nächsten Schritt.',
+      'Das Cockpit zeigt unter „Fertigstellung“, was noch fehlt, nach dem Abschluss unter „Nach dem Abschluss“, was noch zu tun ist (Versand, Übernahme der Vorauszahlung); der Knopf darunter führt zum nächsten Schritt.',
       'Jede Rechnung wird centgenau auf die Wohnungen verteilt. Was auf eine selbstgenutzte oder leerstehende Wohnung entfällt, bleibt bei Ihnen und steht auf der Seite Abrechnung in der Karte „Kontrolle“ unter „Vermieteranteil (nicht umgelegt)“.',
       'Je Mieter stellt die Abrechnung den Kosten die Vorauszahlungen gegenüber und nennt Guthaben oder Nachzahlung.',
       'Eine abgeschlossene Abrechnung bleibt, wie sie ist, auch wenn Sie später Stammdaten oder Kosten ändern. Jede Seite mit Zahlen dieses Zeitraums sagt dann, welchen Stand sie zeigt und um wie viel die heutige Rechnung je Mieter abweicht, mit einem Knopf zur Seite Abrechnung.',

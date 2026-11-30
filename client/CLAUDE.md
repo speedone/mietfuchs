@@ -442,8 +442,13 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   was die Seite zeigt, den Unterschied je Mieter (`deviationSum`, `deviation` des Servers) und einen Knopf zur Abrechnung;
   eine neue Seite mit Zahlen eines Zeitraums bekommt ihn auch. „Wieder öffnen …“ fragt mit `reopenQuestion`, Abschließen
   nennt die Warnungen (`closeWarnings` in despiteErrors.ts). **Cockpit nach dem Abschluss**: Was nur Wiederöffnen ändert,
-  ist `hint`; was der Abschluss nach sich zieht, trägt `followUp` (`afterCloseChecks`, `nextStep` in cockpitChecks.ts, eine
-  Quelle), Karte „Nach dem Abschluss“, Unterzeile „noch zu tun“, ohne offenen Schritt „Weiter mit“ dem nächsten Zeitraum.
+  ist `hint` (auch „Belege vollständig“); was der Abschluss nach sich zieht, trägt `followUp` (`afterCloseChecks`, `nextStep`
+  in cockpitChecks.ts, eine Quelle; „Vorauszahlung übernehmen“ springt zur Karte, Ziel `prepaymentSteps`), Karte „Nach dem
+  Abschluss“, Unterzeile „noch zu tun“, ohne offenen Schritt „Weiter mit“ dem nächsten Zeitraum. Die Zeile „Zahlungen aus der
+  Abrechnung“ nimmt offene Posten als `OpenClaim[]` (Betriebs- und Heizkosten, zu viel, nicht zugeordnet); das Cockpit gibt
+  bis #763 eine leere Liste (Stelle im Aufruf von `afterCloseChecks`). Steuer und Mietkonto zeigen je berührtem Zeitraum
+  einen Hinweis (`ClosedStandNotesOfYear`). Weicht der Brief von der übernommenen Stufe ab, nennt „Zu prüfen“ es
+  (`takenConflictNotice`).
 - **„Demnächst fällig“** (#190, [UpcomingCard.tsx](src/components/UpcomingCard.tsx), Texte und Ziele in
   [upcomingView.ts](src/upcomingView.ts)): im Cockpit über der Checkliste, für das gewählte Objekt, auch im leeren
   Zeitraum; ohne Einträge fehlt die Karte. Welche Fristen darin stehen, entscheidet der Server (server/src/CLAUDE.md,

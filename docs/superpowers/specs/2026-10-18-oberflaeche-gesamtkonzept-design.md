@@ -348,15 +348,17 @@ Tragende Entscheidungen:
    „Zu prüfen“ zeigt (Berechnung und Prüfungen der Seite), keine Checkliste je Hinweis; mit Warnungen heißt der Knopf
    „Trotzdem abschließen“, Vorgabe „Nicht abschließen“. Fehler sperren wie bisher über die Marke des Servers.
 4. **Cockpit nach dem Abschluss** (eine Quelle, `nextStep` in cockpitChecks.ts): Was nur ein wieder geöffneter Stand ändern
-   könnte (Plausibilität, Hinweise der Berechnung, Zählerstände, Flächen), ist eine Hilfe (`hint`) und zählt nicht.
-   Was der Abschluss nach sich zieht, sind Zeilen mit `followUp` (Versanddatum, Anschrift, `afterCloseChecks`: Übernahme
-   der Vorauszahlung aus dem Plan von „In die Staffel übernehmen“, Zahlungen aus der Abrechnung aus
-   `GET /api/settlement/:period/open-balances`, gerechnet wie beim Kontoauszug); `nextStep` nimmt sie vor den übrigen
-   gelben, Belege für die Einsicht danach. Die Karte heißt dann „Nach dem Abschluss“, die Unterzeile „noch zu tun“ statt
-   „noch offen“; ohne offenen Schritt führt der Knopf „Weiter mit“ in den nächsten Zeitraum.
-5. **Der Monat einer übernommenen Vorauszahlung wandert nicht** (#762, Nachtrag 3): Die Übernahme schreibt ihn in die
-   Anpassung des Mietverhältnisses für diese Abrechnung (`tenancy_letter_adjustments.from_month`, keine Migration); nie aus
-   der Staffel gelesen, denn eine Stufe von Hand mit demselben Betrag ergäbe einen rückwirkenden Monat.
+   könnte (Plausibilität, Hinweise der Berechnung, Zählerstände, Flächen) und die Belege für die Einsicht sind eine Hilfe
+   (`hint`) und zählen nicht. Was der Abschluss nach sich zieht, sind Zeilen mit `followUp` (Versanddatum, Anschrift,
+   `afterCloseChecks`: Übernahme der Vorauszahlung aus dem Plan von „In die Staffel übernehmen“ mit Sprung zur Karte); die
+   Zeile „Zahlungen aus der Abrechnung“ nimmt offene Posten (`OpenClaim`: Betriebs- und Heizkosten, zu viel, nicht
+   zugeordnet), die die eine Stelle aus #763 liefert; bis dahin bleibt sie leer und erscheint nicht. Keine zweite Herleitung.
+   Die Karte heißt „Nach dem Abschluss“, die Unterzeile „noch zu tun“; ohne offenen Schritt „Weiter mit“ dem nächsten Zeitraum.
+5. **Der Monat einer übernommenen Vorauszahlung wandert nicht und wirkt nie zurück** (Nachtrag 3, Durchsicht M1, M3): Die
+   Übernahme hält Monat und Betrag in einer eigenen Tabelle fest (`tenancy_letter_taken_steps`), getrennt von der Wahl des
+   Nutzers. Der Brief nimmt den Monat nur, wenn er genau diesen Betrag ankündigt und die Staffel die Stufe noch trägt; sonst
+   den Monat aus dem heutigen Tag und einen Hinweis mit beiden Beträgen. Nie aus der Staffel gelesen. Wiederholt ein neues
+   Schreiben die Anpassung eines früher versendeten Abschlusses, warnt der Versand nicht „nur für die Zukunft“.
 6. **„Ergebnis je Mieter“ nennt das Ende vor der neuen Vorauszahlung** (Nachtrag 4): offen als Grund (dieselbe Regel und
    derselbe Satz wie die Tabelle der Seite Abrechnung), abgeschlossen nur als Tatsache „endet laut Stammdaten am …“, weil der
    eingefrorene Stand den Grund nicht festhält und das Ende nachträglich eingetragen sein kann.
