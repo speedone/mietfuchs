@@ -8,6 +8,18 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Mietkonto: Nachzahlungen und Guthaben aus abgeschlossenen Abrechnungen als offener Posten
+  ([#763](https://github.com/speedone/mietfuchs/issues/763)). Die Karte „Nachzahlungen und Guthaben aus Abrechnungen“
+  nennt je Mieter das Ergebnis, was dazu als „Abrechnung“ gebucht ist, und den Stand offen oder beglichen, auch für
+  ausgezogene Mieter im Jahr danach. „Zahlung erfassen“ belegt den offenen Rest vor, „Zahlungserinnerung …“ druckt
+  einen sachlichen Brief mit Nachzahlung, verbuchten Zahlungen, offenem Rest und einer Bitte um Zahlung bis zu einem
+  gewählten Tag, ohne Kosten, Zinsen oder Folgen. Das Cockpit und die Übersicht „Ergebnis je Mieter“ nennen nach dem
+  Abschluss denselben Stand; die Datei der Übersicht bleibt, wie sie ist. Was offen ist, rechnet eine Stelle für
+  Mietkonto, Cockpit, Übersicht und den Vorschlag im Kontoauszug. Wird eine Abrechnung wieder geöffnet, stehen ihre
+  Zahlungen als nicht zugeordnet da, bis sie erneut abgeschlossen ist.
+- Abrechnung: Rückfrage vor dem Druck, wenn ein Mieter ein Guthaben bekommt, obwohl Vorauszahlungen des Zeitraums
+  laut Mietkonto nicht gezahlt sind ([#763](https://github.com/speedone/mietfuchs/issues/763)).
+
 - Abrechnung: Die Übersicht „Ergebnis je Mieter“ ([#773](https://github.com/speedone/mietfuchs/issues/773)). Unter „Mehr“
   auf der Seite Abrechnung zeigt „Ergebnis je Mieter ansehen“ (bei mehreren Objekten auch „Ergebnis aller Objekte
   ansehen“) je Mietverhältnis das Ergebnis als Guthaben oder Nachzahlung mit Betrag, Kosten und Vorauszahlungen, die
@@ -80,6 +92,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   wachsendem Abstand (2, 4, 8, 16, höchstens 30 Sekunden), im verborgenen Tab gar nicht und beim Zurückkehren sofort
   einmal. Der Satz zum Netzfehler steht im Seitenfenster nur einmal da (nicht zugleich als Mitteilung) und verschwindet,
   sobald Mietfuchs wieder antwortet.
+- Kontoauszug: Was im Einlesefenster zu einem Eingang unbekannter Herkunft gewählt ist (Mieteingang oder Kaution und
+  Mietverhältnis), steht danach unter „Offene Umsätze“ als gelber Vorschlag statt „ohne Vorschlag“, auch ohne gemerkten
+  Zahler. Eine abgelehnte CSV-Datei nennt den Weg über camt oder MT940 aus dem Online-Banking oder die Erfassung von Hand
+  im Mietkonto ([#763](https://github.com/speedone/mietfuchs/issues/763)).
 - Anmeldung: Endet die Anmeldung, während Mietfuchs im Browser offen ist (Zeit ohne Nutzung abgelaufen, Neustart des
   Containers, in einem anderen Tab abgemeldet), erscheint das Anmeldefenster jetzt von selbst, wenn die Zeit um ist oder
   das Fenster wieder sichtbar wird, und verdeckt die Seite, bis Sie sich angemeldet haben; was Sie eingegeben haben,

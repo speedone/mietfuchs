@@ -753,7 +753,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         if (shown.length === 0 && loose.length === 0) return null
         return (
           <Card title="Nachzahlungen und Guthaben aus Abrechnungen" data-jump="settlementClaims">
-            <p className="muted">Das Ergebnis jeder abgeschlossenen Abrechnung und was dazu als „Abrechnung“ gebucht ist. Offen bleibt ein Posten, bis Zahlungen der Art „Abrechnung“ ihn ausgleichen.</p>
+            <p className="muted">Das Ergebnis jeder abgeschlossenen Abrechnung und was dazu als „Abrechnung“ gebucht ist. Offen bleibt ein <Term id="settlementClaim">Posten</Term>, bis Zahlungen der Art „Abrechnung“ ihn ausgleichen.</p>
             <Table className="stacked" aria-label="Nachzahlungen und Guthaben aus Abrechnungen">
               <thead>
                 <tr><th>Mietverhältnis</th><th>Abrechnung</th><th className="num">Ergebnis</th><th>Stand</th><th><span className="sr-only">Aktionen</span></th></tr>

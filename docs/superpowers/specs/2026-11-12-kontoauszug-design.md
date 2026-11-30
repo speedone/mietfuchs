@@ -336,3 +336,17 @@ Sie auf der Seite Kontoauszug ein.“ mit Knopf; die Datei wird nicht gespeicher
 
 Bis PR 3 gemergt ist, sieht kein Nutzer etwas; die Routen aus 1 und 2 sind ohne Seite nicht erreichbar verlinkt.
 Die drei Zweige sind gestapelt und bekommen vor dem Merge die Integrationsdurchsicht unter Geld und Daten.
+
+## Nachtrag #763: Antwort beim Einlesen, CSV-Datei
+
+- **Die Antwort auf eine Rückfrage beim Einlesen bleibt am Umsatz** (`bank_transactions.answer_tenancy_id`,
+  `answer_as`, Schritte 0110 und 0111, Spalte und Bedingung getrennt wie 0085/0086). Vorher ging sie verloren, wenn
+  „Zahler merken“ nicht angehakt war, und „Offene Umsätze“ zeigte „ohne Vorschlag“. Jetzt wird sie zum Vorschlag, **immer
+  gelb** (`answeredSuggestion` in bank/match.ts): „Kaution“ als Eingang der Kaution, „Miete“ über dieselbe Regel wie bei
+  bekannter IBAN (erfasste Zahlung, Nachzahlung, Monat laut Zweck), nur nie grün. Kein Fremdschlüssel: drizzle-kit legte
+  ihn bei `ALTER TABLE` ohne `ON DELETE` an, dann hinderte eine Antwort das Löschen eines Mietverhältnisses; ein
+  gelöschtes Mietverhältnis heißt kein Vorschlag. Privat wird nicht gespeichert (der Umsatz selbst wird es nicht). Ein
+  bekannter Tag wird nie neu geschrieben, Antworten älterer Einlesevorgänge bleiben deshalb leer.
+- **CSV-Datei**: Die Ablehnung sagt, dass Mietfuchs camt oder MT940 liest, wo man sie im Online-Banking meist findet, und
+  dass sich die Zahlungen sonst im Mietkonto von Hand erfassen lassen („+ Zahlung anlegen“, „Monate als bezahlt erfassen …“);
+  eine andere Datei bekommt denselben Weg (bank/read.ts). CSV wird weiter nicht gelesen: Der Aufbau ist je Bank verschieden.

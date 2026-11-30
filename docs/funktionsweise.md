@@ -133,6 +133,18 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Miete und Vorauszahlung dieses Monats nach Kalendertagen an (Einzug am 15.03. bei 150 €
    Vorauszahlung: 17 von 31 Tagen, 82,26 €); das ist eine Auslegung, ein Hinweis nennt den Betrag,
    und weicht das Gezahlte ab, trägst du es in der Abrechnung mit „✎ anpassen“ ein.
+   Nach dem Abschluss steht das Ergebnis jeder Abrechnung unter „Nachzahlungen und Guthaben aus Abrechnungen“: je
+   Mieter Nachzahlung oder Guthaben, was dazu als „Abrechnung“ gebucht ist, und der Stand offen oder beglichen. Gezählt
+   werden Zahlungen der Art „Abrechnung“ nach dem Ende des Zeitraums, die älteste Abrechnung zuerst; eine Miete gleicht
+   den Posten nie aus. Der Posten steht im Jahr des Versands und danach, solange er offen ist, auch für einen
+   ausgezogenen Mieter. „Zahlung erfassen“ belegt Betrag und Art vor, ein Guthaben mit Minus. Wird die Abrechnung wieder
+   geöffnet, zählt der Posten nicht, und gebuchte Zahlungen stehen als nicht zugeordnet da, bis du erneut abschließt.
+   Zu einer offenen Nachzahlung druckt „Zahlungserinnerung …“ einen sachlichen Brief: Nachzahlung, verbuchte Zahlungen,
+   offener Rest und deine Bitte um Zahlung bis zu einem Tag deiner Wahl, mit Konto und Verwendungszweck. Er nennt keine
+   Kosten, Zinsen, Fristen des Gesetzes oder Folgen. Das Cockpit nennt nach dem Abschluss den Stand je Mieter, die
+   Übersicht „Ergebnis je Mieter“ ebenso.
+   Rechnet eine offene Abrechnung ein Guthaben aus, obwohl Vorauszahlungen laut Mietkonto nicht gezahlt sind, fragt
+   die Seite vor dem Druck nach.
 8. **Steuer (Anlage V)**: Jahresübersicht der Einkünfte aus Vermietung je Objekt: Einnahmen
    nach dem Zuflussprinzip (das vereinbarte Soll lässt sich zum Abgleich einblenden),
    Werbungskosten nach Anlage-V-Gruppen sowie der Überschuss. Wohnst du selbst im Haus, ist die
@@ -159,7 +171,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    einem Klick, und ein reines Vermieterkonto legst du gleich mit „Ja, ein Konto nur für die Vermietung“ an; dann
    gibt es keine Rückfragen zu Eingängen, und „Alle Ausgänge ohne Vorschlag beiseitelegen“ räumt nach dem Buchen die
    übrigen Ausgänge weg. Mit „Dieses Konto als Zahler merken“ fragt
-   Mietfuchs bei diesem Konto künftig nicht mehr; die Karte „Gemerkte Zahler“ zeigt alle gemerkten Konten
+   Mietfuchs bei diesem Konto künftig nicht mehr. Ohne Merken bleibt das gewählte Mietverhältnis unter „Offene
+   Umsätze“ als gelber Vorschlag stehen. Eine CSV-Datei liest Mietfuchs nicht; die Meldung nennt den Weg über camt
+   oder MT940 aus dem Online-Banking oder die Erfassung von Hand im Mietkonto. Die Karte „Gemerkte Zahler“ zeigt alle gemerkten Konten
    und nimmt eines mit „Entfernen …“ wieder heraus. Jedes Konto gilt als **Mischkonto**, bis du es als Konto nur für die
    Vermietung bestätigst. Auf einem Mischkonto speichert Mietfuchs nur Umsätze mit deinen Mietern und
    gemerkten Zahlern und Eingänge, die du als Mieteingang oder Kaution einordnest; alles andere nur als

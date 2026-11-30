@@ -1185,7 +1185,12 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   Das Soll kennt `bankLedgerOf` für jedes Jahr mit Umsätzen, das davor und das danach und das laufende; ein Monat mit
   Jahr weiter weg bekommt keinen Vorschlag. Der Stand der Kaution wird schon im Plan geprüft; fehlt jeder Eingang (auch im selben
   Lauf), nennt die Ablehnung den Weg über „Kaution führen“, und dass „erhalten“ in den Stammdaten keine Buchung ist.
-  **Nachzahlung und Guthaben am Betrag** (#308, `bank/settlementMatch.ts`, rein): offen ist je Mietverhältnis und
+  **Antwort beim Einlesen** (#763): Was der Vermieter zu einem Eingang unbekannter Herkunft beantwortet (Mieteingang oder
+  Kaution, Mietverhältnis), steht am Umsatz (`answer_tenancy_id`, `answer_as`, ohne Fremdschlüssel) und wird unter
+  „Offene Umsätze“ zum gelben Vorschlag (`answeredSuggestion` in bank/match.ts, vor Stufe 2 und 3; „Miete“ über
+  `suggestInner`, nie grün). Eine CSV-Datei lehnt `readBankFile` mit dem Weg über camt/MT940 oder die Erfassung von Hand ab.
+  **Nachzahlung und Guthaben am Betrag** (#308, `bank/settlementMatch.ts`, rein; was offen ist, rechnet seit #763
+  settlementClaims.ts, siehe Mietkonto): offen ist je Mietverhältnis und
   **aktuellem** Abschluss (Objekt und getrennte Heizkostenabrechnung, nie `closed_settlement_history`, nie die
   Live-Berechnung) der Saldo abzüglich der Zahlungen der Art „Abrechnung“, abgeleitet, nie gespeichert. Eine Zahlung trägt
   keinen Zeitraum: Sie tilgt Abrechnungen, deren Zeitraum vor ihrem Datum endete, die älteste zuerst, nur in ihrer
@@ -1857,6 +1862,13 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   Abschnitt „Kontoauszug“, Zuordnen).
 - **Hinweis `prepayment.arrears`** (E6): Betrag = offene Vorauszahlungen der fälligen Monate des Zeitraums, die diese
   Abrechnung anrechnet, getilgt durch alle Mietzahlungen bis zum Stichtag; ist nur Kaltmiete offen, kein Hinweis.
+- **Offene Posten aus der Abrechnung** (#763, [settlementClaims.ts](settlementClaims.ts), rein, **die eine Stelle**):
+  je Mietverhältnis und aktuellem Abschluss (Objekt und Weg d) Nachzahlung oder Guthaben, die angerechneten Zahlungen der
+  Art „Abrechnung“ (nach dem Ende des Zeitraums, in ihrer Richtung, die älteste Abrechnung zuerst) und der offene Rest;
+  was keiner Abrechnung zuzuordnen ist, steht in `unassigned`. Es lesen der Kontoauszug (`bankLedgerOf`), `GET
+  /api/settlement-claims?property=` (Mietkonto, Cockpit, Zahlungserinnerung) und die Übersicht „Ergebnis je Mieter“
+  (`openBalanceCents`, nur JSON). Die Tilgung der Miete nach § 366 BGB berührt es nicht. Entscheidungen und Invarianten:
+  docs/superpowers/specs/2026-10-30-mietkonto-uebertrag-design.md, „Offene Posten aus der Abrechnung“.
 - **Nur die Miete** (#280): `payments.kind` ist `rent` oder `settlement` (fehlend: Miete,
   `isRentPayment`). Nachzahlungen und Guthaben (negativ) aus der Abrechnung verteilt das Mietkonto
   nicht, es führt sie in `settlementYearCents` bzw. `settlementOnly`. `prepayment.arrears` und

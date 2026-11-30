@@ -271,3 +271,47 @@ Hängt ab von: Nr. 2 (#312 PR 1). Commits mit `Refs #281`. ~500 Code + ~700 Test
 
 - `SnapshotPayment` (server/src/snapshot.ts) bekommt `'id' | 'designatedMonth'`. `allocateRentPayments` braucht `id` als Nachrang beim Sortieren und zum Zusammenlegen der Teile (`paymentId`). Zur Laufzeit liegt die Kennung schon vor, im Typ fehlt sie.
 - Testdaten des Mietkontos, die Zahlungen ohne `id` bauen (etwa vier Dateien `calc-*.test.ts` und `invariant-tilgung.test.ts`), bekommen eine `id`. Der Übersetzer verlangt sie dann.
+
+## Offene Posten aus der Abrechnung (#763)
+
+Entschieden am 30.11.2026, umgesetzt auf `feat/nachzahlung-offener-posten`.
+
+- **Eine Stelle**: [server/src/settlementClaims.ts](../../../server/src/settlementClaims.ts) (`settlementLedgerOf`,
+  `claimsOfStock`, `settlementClaimsView`). Vorher stand die Herleitung in bank/settlementMatch.ts und nur der
+  Kontoauszug las sie. Jetzt lesen sie der Vorschlag im Kontoauszug (`bankLedgerOf`), das Mietkonto und das Cockpit (über
+  `GET /api/settlement-claims?property=`), die Übersicht „Ergebnis je Mieter“ (`openBalanceCents`, nur JSON) und die
+  Zahlungserinnerung (aus derselben Antwort). Die Steuer liest weiter die Zahlungen (Zufluss, § 11 Abs. 1 EStG), nicht den
+  offenen Rest. Das Mietkonto verteilt Zahlungen der Art „Abrechnung“ weiter nicht auf Monate; die Tilgung nach § 366 BGB
+  (rentAllocation.ts) bleibt unberührt.
+- **Was offen ist**: je Mietverhältnis und **aktuellem** Abschluss (Objekt und getrennte Heizkostenabrechnung, nie
+  `closed_settlement_history`, nie die Live-Berechnung) das Ergebnis abzüglich der Zahlungen der Art „Abrechnung“, deren
+  Datum nach dem Ende des Zeitraums liegt, je in ihrer Richtung, die älteste Abrechnung zuerst (wie § 366 Abs. 2 BGB, zuletzt
+  die ältere). Was keiner Abrechnung zuzuordnen ist (wieder geöffnet, vor Mietfuchs, zu viel gezahlt), steht als
+  „nicht zugeordnet“ (`unassigned`) und zählt nirgends doppelt. Abgeleitet, **kein neues Feld**.
+- **Wiederöffnen und neuer Abschluss**: Wieder geöffnet verschwindet der Posten, gebuchte Zahlungen stehen als nicht
+  zugeordnet mit dem Satz, warum; nach dem neuen Abschluss rechnen sie gegen das neue Ergebnis.
+- **Mietkonto**: Karte „Nachzahlungen und Guthaben aus Abrechnungen“, im Jahr des Versands (ohne Versanddatum des
+  Abschlusses), im Jahr einer Zahlung und, bis zum laufenden Jahr, solange offen (`claimsForYear`). Damit steht ein
+  ausgezogener Mieter im Folgejahr da. Ohne Posten fehlt die Karte. Je Posten „Zahlung erfassen“ (Art „Abrechnung“, der
+  offene Rest, ein Guthaben mit Minus) und bei offener Nachzahlung „Zahlungserinnerung …“.
+- **Zahlungserinnerung**: ein sachlicher Brief mit Tatsachen aus Mietfuchs (Ergebnis, verbuchte Zahlungen, offener Rest)
+  und einer Bitte um Zahlung bis zu einem Tag, den der Vermieter wählt (Vorgabe zwei Wochen), mit Konto und
+  Verwendungszweck. **Keine Rechtsaussage**: kein Verzug, keine Zinsen, keine Kosten oder Mahngebühren, keine Kündigung,
+  keine Norm, keine Fälligkeit. Gelesen am 30.11.2026 auf gesetze-im-internet.de: § 286 BGB (Verzug erst nach Fälligkeit
+  und Mahnung, Abs. 3 gegenüber Verbrauchern nur mit besonderem Hinweis), § 288 Abs. 1 BGB (Verzugszinsen nur im Verzug),
+  § 271 Abs. 1 BGB, § 366 BGB, §§ 387, 388 BGB, § 556 Abs. 3 BGB. Ob und wann die Nachzahlung fällig ist, hängt am Zugang
+  einer formell ordnungsgemäßen Abrechnung; das weiß Mietfuchs nicht, und eine BGH-Entscheidung dazu ist für diesen Zweig
+  nicht im Wortlaut gelesen. Deshalb nennt der Brief weder Fälligkeit noch Folgen, und das Rechtsregister bekommt keinen
+  Eintrag (es gibt keinen Wert, mit dem gerechnet wird). Nichts wird gespeichert, wie bei der Aufstellung der Kaution.
+- **Guthaben trotz offener Vorauszahlungen** (Punkt 3 des Issues): Rückfrage vor dem Druck einer offenen Abrechnung je
+  gewähltem Mieter mit Guthaben und Hinweis `prepayment.arrears` (`creditArrearsQuestion`, client/src/despiteErrors.ts),
+  mit „Hier beheben →“. **Offen**: welchen Satz das Anschreiben in dieser Lage tragen soll (Aufrechnung des Guthabens mit
+  dem Rückstand nach §§ 387, 388 BGB, oder die Abrechnung nach den gezahlten statt den vereinbarten Vorauszahlungen). Die
+  Aufrechnung ist eine Erklärung des Vermieters (§ 388 BGB); ob die Forderung auf die Vorauszahlungen nach
+  Abrechnungsreife noch aufrechenbar ist, wäre an der Rechtsprechung des VIII. Senats im Wortlaut zu klären. Bis dahin
+  ändert Mietfuchs den Satz nicht von selbst.
+- **Invarianten** (server/test/settlement-claims.test.ts, 500 Bestände, Startwert 763): offen = Ergebnis − angerechnete
+  Zahlungen; nie falsch herum, nie mehr als das Ergebnis; jede Zahlung zählt genau einmal (Teile plus Rest); Miete zählt
+  nie; ohne Zahlung alles offen; Lösen der jüngsten Zahlung stellt genau ihre Anteile wieder offen; unabhängig von der
+  Reihenfolge; ein neuer Abschluss rechnet dieselben Zahlungen gegen das neue Ergebnis. Über die Routen in
+  api-offene-posten.test.ts.
