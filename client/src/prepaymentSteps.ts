@@ -83,13 +83,16 @@ const addMonths = (month: string, n: number): string => {
 // S1 der Durchsicht: Der Monat im eingefrorenen Anschreiben entstand mit dem Abschluss; geht der Brief später hinaus, passt
 // er womöglich nicht mehr. Dieselbe Regel wie im Plan (server/src/prepaymentSteps.ts): nicht nach dem Versandmonat, oder
 // früher als der übernächste Monat nach dem Versand. Gefragt wird beim Versanddatum und vor dem Druck.
-export function sentMonthLines(letters: Readonly<Record<string, StatementLetter>>, statements: readonly Pick<Statement, 'tenancyId' | 'tenantName'>[], sentAt: string): string[] {
+// #762, Durchsicht M3: Wiederholt das Schreiben genau die Anpassung (Monat, Betrag, Teil für Heizung), die ein früher
+// versendeter Abschluss dieses Zeitraums angekündigt hat (`announcedBefore`), ist sie zugestellt und nicht rückwirkend: keine Frage.
+export function sentMonthLines(letters: Readonly<Record<string, StatementLetter>>, statements: readonly Pick<Statement, 'tenancyId' | 'tenantName'>[], sentAt: string, earlier: Readonly<Record<string, readonly Announced[]>> = {}): string[] {
   const sent = sentAt.slice(0, 7)
   const way = 'Soll der Brief einen späteren Monat nennen: „Wieder öffnen …“, im Anschreiben des Mieters „Ab Monat“ ändern und neu abschließen.'
   return statements.flatMap((st) => {
     const a = letters[st.tenancyId]?.adjustment
     const from = a?.from
     if (!a || a.newCents === null || !from) return []
+    if ((earlier[st.tenancyId] ?? []).some((e) => e.from === from && e.cents === a.newCents && e.heatingCents === (a.heatingCents ?? null))) return []
     if (from <= sent) return [`${st.tenantName}: Das Schreiben nennt ${monthLabel(from)}, der Monat hat am Tag des Versands schon begonnen. Eine Anpassung der Vorauszahlungen ist nur für die Zukunft möglich (BGH, VIII ZR 271/10, Leitsatz 2). ${way}`]
     if (from < addMonths(sent, 2)) return [`${st.tenantName}: Das Schreiben nennt ${monthLabel(from)}; der Versand liegt später als die Vorgabe von Mietfuchs (übernächster Monat nach dem Versand wäre ${monthLabel(addMonths(sent, 2))}). ${way}`]
     return []
@@ -108,4 +111,26 @@ export function takenConflictNotice(c: TakenConflict): { title: string; text: st
     title: `Vorauszahlung weicht von der übernommenen ab (${c.tenantName}, ${c.unitName})`,
     text: `${head} Der Brief kündigt deshalb ${fmtEuro(c.newCents)} ab ${monthLabel(c.newFrom)} an, nicht rückwirkend ab ${monthLabel(c.takenFrom)}. Passen Sie die Stufe in den Stammdaten beim Mietverhältnis an, oder wählen Sie über „Anschreiben bearbeiten“ Betrag und Monat.`,
   }
+}
+
+// #762, M3: was frühere, VERSENDETE Abschlüsse dieses Zeitraums je Mieter angekündigt haben, aus „Frühere Abschlüsse“
+// (`HistoryEntry`, der Stand dort ist schon über `openFrozen` gelesen). Ein nicht versendeter hat nichts angekündigt.
+export type Announced = { from: string; cents: number; heatingCents: number | null; sentAt: string }
+export function announcedBefore(history: readonly { sentAt: string | null; settlement: unknown }[]): Record<string, Announced[]> {
+  const out: Record<string, Announced[]> = {}
+  for (const h of history) {
+    if (!h.sentAt || h.settlement === null || typeof h.settlement !== 'object') continue
+    const letters: unknown = Reflect.get(h.settlement, 'letters')
+    if (letters === null || typeof letters !== 'object') continue
+    for (const [id, l] of Object.entries(letters)) {
+      const a: unknown = l !== null && typeof l === 'object' ? Reflect.get(l, 'adjustment') : null
+      if (a === null || typeof a !== 'object') continue
+      const from: unknown = Reflect.get(a, 'from')
+      const cents: unknown = Reflect.get(a, 'newCents')
+      const heating: unknown = Reflect.get(a, 'heatingCents')
+      if (typeof from !== 'string' || typeof cents !== 'number') continue
+      ;(out[id] ??= []).push({ from, cents, heatingCents: typeof heating === 'number' ? heating : null, sentAt: h.sentAt })
+    }
+  }
+  return out
 }

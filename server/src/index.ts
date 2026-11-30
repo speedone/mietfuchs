@@ -38,7 +38,7 @@ import { buildBasis, decided as decidedRentIncrease, decisionProblem, sentOf as 
 import { deleteRentIncrease, insertRentIncrease, readRentIncrease, readRentIncreases, readRentIncreasesOf, replaceRentIncrease } from './db/rentIncreases.ts'
 import { rentIncreaseBasisProblem, rentIncreaseLetterOf, rentSenderWarning } from '../../shared/rentIncreaseLetter.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
-import { frozenStepLetters, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type StepInput } from './prepaymentSteps.ts'
+import { frozenStepLetters, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type AnnouncedBefore, type StepInput } from './prepaymentSteps.ts'
 import { blockingErrors } from '../../shared/notices.ts'
 import { sentAtProblem, sentAtProblemText } from '../../shared/sentAt.ts'
 import { heatingChoices, plantRules, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
@@ -2272,9 +2272,11 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput & { do
   let scope: StepInput['scope']
   let heatingSeparateAt: StepInput['heatingSeparateAt']
   let doc: string
+  let history: { sentAt: string | null, settlement: unknown }[]
   if (typeof plantId === 'string') {
     const target = await heatingTargetOf(db, req)
     closed = (await findClosedHeatingSettlement(db, target.plant.id, target.period.key)) ?? null
+    history = await heatingSettlementHistory(db, target.plant.id, target.period.key)
     periodTo = target.period.to
     scope = 'heating'
     doc = letterDoc(target.period.key, { plantId: target.plant.id })
@@ -2282,6 +2284,7 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput & { do
     const property = await propertyOf(db, req)
     const period = await periodOf(db, req, property)
     closed = (await findClosedSettlement(db, property, period.key)) ?? null
+    history = await settlementHistory(db, property, period.key)
     periodTo = period.to
     scope = 'all'
     doc = letterDoc(period.key, { propertyId: property })
@@ -2297,6 +2300,16 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput & { do
     }
   }
   if (!closed) throw new RouteProblem(409, 'Die Abrechnung ist nicht abgeschlossen. Übernommen wird die Anpassung, die das abgeschlossene Anschreiben ankündigt.')
+  // #762, M3: was frühere, versendete Abschlüsse dieses Zeitraums angekündigt haben (Historie, gelesen über `openFrozen` in
+  // `frozenStepLetters`)
+  const announced: Record<string, AnnouncedBefore[]> = {}
+  for (const h of history) {
+    if (!h.sentAt) continue
+    for (const l of frozenStepLetters(h.settlement)) {
+      if (l.from === null) continue
+      ;(announced[l.tenancyId] ??= []).push({ from: l.from, cents: l.cents, heatingCents: l.heatingCents ?? null, sentAt: h.sentAt })
+    }
+  }
   const stand = openFrozen(closed.settlement) ?? {}
   const separateHeating: unknown = Reflect.get(stand, 'separateHeating')
   const without: unknown = Reflect.get(stand, 'suggestionWithoutHeating')
@@ -2314,6 +2327,7 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput & { do
     letters: frozenStepLetters(stand),
     tenancies: await readTenancies(db),
     months: stepMonthsOf(req, periodTo),
+    announced,
     doc,
   }
 }

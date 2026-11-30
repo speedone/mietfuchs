@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { PrepaymentStepItem, PrepaymentStepPlan } from './types'
-import { overdueText, sentMonthLines, stepQuestion, stepRows, stepStatus, takenConflictNotice } from './prepaymentSteps'
+import { overdueText, sentMonthLines, stepQuestion, stepRows, stepStatus, takenConflictNotice, announcedBefore } from './prepaymentSteps'
 import type { Statement, StatementLetter } from './types'
 
 const plain = (s: string | null): string => (s ?? '').replace(/ /g, ' ')
@@ -98,4 +98,17 @@ test('#762 M1: Hinweis zur abweichenden übernommenen Vorauszahlung', () => {
   expect(n.title).toBe('Vorauszahlung weicht von der übernommenen ab (Erika, EG)')
   expect(n.text.replace(/[  ]/g, ' ')).toBe('Für Erika ergibt die Abrechnung jetzt 60,00 €, in die Staffel übernommen sind 50,00 € ab Mai 2026. Der Brief kündigt deshalb 60,00 € ab Oktober 2026 an, nicht rückwirkend ab Mai 2026. Passen Sie die Stufe in den Stammdaten beim Mietverhältnis an, oder wählen Sie über „Anschreiben bearbeiten“ Betrag und Monat.')
   expect(takenConflictNotice({ ...base, newCents: 5000, stageGone: true }).text).toMatch(/^Für Erika wurde die angekündigte Vorauszahlung .* steht dort aber nicht mehr so\./)
+})
+
+// #762, Durchsicht M3: Den Monat hat ein früher versendeter Abschluss angekündigt: keine Frage beim Versand; war er nicht
+// versendet, bleibt sie.
+test('#762 M3: wiederholte Ankündigung aus einem versendeten früheren Abschluss fragt nicht', () => {
+  const letters = { t1: { adjustment: { mode: 'suggestion', newCents: 5000, from: '2026-05' } } } as unknown as Record<string, StatementLetter>
+  const statements = [{ tenancyId: 't1', tenantName: 'Erika' }]
+  const stand = { letters: { t1: { adjustment: { mode: 'suggestion', newCents: 5000, from: '2026-05' } } } }
+  expect(sentMonthLines(letters, statements, '2026-08-10')).toHaveLength(1)
+  expect(sentMonthLines(letters, statements, '2026-08-10', announcedBefore([{ sentAt: '2026-03-10', settlement: stand }]))).toEqual([])
+  expect(sentMonthLines(letters, statements, '2026-08-10', announcedBefore([{ sentAt: null, settlement: stand }]))).toHaveLength(1)
+  // anderer Betrag: wieder eine Frage
+  expect(sentMonthLines({ t1: { adjustment: { mode: 'suggestion', newCents: 6000, from: '2026-05' } } } as unknown as Record<string, StatementLetter>, statements, '2026-08-10', announcedBefore([{ sentAt: '2026-03-10', settlement: stand }]))).toHaveLength(1)
 })

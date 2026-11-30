@@ -77,7 +77,7 @@ import { paymentQrOf, paymentQrReason } from '../paymentQr'
 import { suggestionWithoutHeating } from '../heatingSettlementView'
 import LetterDrawer, { type LetterSave } from '../components/LetterDrawer'
 import PrepaymentStepsCard from '../components/PrepaymentStepsCard'
-import { sentMonthLines, takenConflictNotice } from '../prepaymentSteps'
+import { announcedBefore, sentMonthLines, takenConflictNotice } from '../prepaymentSteps'
 import { asTemplates, balanceLabel, footnoteText, infoRows, labor35aTable, letterOf, letterParagraphs, RETURN_LINE_MAX, resultRows, statementParagraphs, returnLineTooLong, IBAN_MISSING_CLOSED_TEXT, IBAN_MISSING_TEXT, IBAN_MISSING_TITLE, ibanMissing, SENDER_MISSING_CLOSED_TEXT, SENDER_MISSING_TEXT, senderMissing, statementHeadRows } from '../letterView'
 
 type Props = {
@@ -401,7 +401,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     return data?.closed && data.letters ? askSentMonth(data.closed.sentAt ?? localToday(), 'Trotzdem drucken') : true
   }
   async function askSentMonth(sentOn: string, confirmLabel: string): Promise<boolean> {
-    const lines = data?.letters ? sentMonthLines(data.letters, data.statements, sentOn) : []
+    const lines = data?.letters ? sentMonthLines(data.letters, data.statements, sentOn, announcedBefore(history)) : []
     if (lines.length === 0) return true
     return confirm({
       title: 'Monat der Anpassung prüfen',

@@ -424,3 +424,45 @@ test('#762 M1: Vorgabe wechselt auf „keine Anpassung“: die Übernahme hat de
     s.stop()
   }
 })
+
+// #762, Durchsicht M3: Übernommen ab Mai, im August wieder geöffnet, neu abgeschlossen und versendet. Den Mai hat das erste,
+// versendete Schreiben angekündigt; der Plan warnt deshalb nicht „Mai hat schon begonnen … nur für die Zukunft“, sondern sagt,
+// dass der Brief die Anpassung wiederholt. War der frühere Abschluss nicht versendet, bleibt die Warnung.
+async function reclosedInAugust(firstSentAt: string | null) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  let s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-03-10' })
+  const t = await house(s)
+  assert.equal((await send(s, '/api/settlement/2025/close', 'POST', firstSentAt ? { sentAt: firstSentAt } : {})).status, 201)
+  const p = await plan(s)
+  assert.equal((await send(s, '/api/settlement/2025/prepayment-steps', 'POST', { tenancyIds: [t.id], token: p.token })).status, 200)
+  s.child.kill()
+  await new Promise((resolve) => s.child.once('exit', resolve))
+  s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-08-10' })
+  assert.equal((await send(s, '/api/settlement/2025/close', 'DELETE')).status, 200)
+  assert.equal((await send(s, '/api/settlement/2025/close', 'POST', { sentAt: '2026-08-10' })).status, 201)
+  return { s, t }
+}
+
+test('#762 M3: wiederholte Ankündigung aus einem versendeten Abschluss: keine Warnung „nur für die Zukunft“', async () => {
+  const { s } = await reclosedInAugust('2026-03-10')
+  try {
+    const it = (await plan(s)).items[0] ?? assert.fail('kein Eintrag')
+    assert.equal(it.from, '2026-05')
+    const notes = it.notes.join(' ')
+    assert.doesNotMatch(notes, /VIII ZR 271\/10|schon begonnen/)
+    assert.match(notes, /wiederholt die schon mit dem Schreiben vom 10\.03\.2026 angekündigte Anpassung/)
+  } finally {
+    s.stop()
+  }
+})
+
+test('#762 M3: früherer Abschluss nicht versendet: die Warnung bleibt', async () => {
+  const { s } = await reclosedInAugust(null)
+  try {
+    const notes = ((await plan(s)).items[0] ?? assert.fail('kein Eintrag')).notes.join(' ')
+    assert.match(notes, /VIII ZR 271\/10/)
+    assert.doesNotMatch(notes, /wiederholt/)
+  } finally {
+    s.stop()
+  }
+})
