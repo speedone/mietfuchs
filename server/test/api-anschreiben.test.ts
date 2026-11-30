@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { eq } from 'drizzle-orm'
 import type { HeatingPlant, LetterTemplates, Property, Settings, Settlement, StatementLetter, TenancyLetter, Tenancy, Unit } from '../../shared/types.ts'
 import { DEFAULT_LETTER_TEXTS } from '../../shared/letter.ts'
-import { closedHeatingSettlements, closedSettlements, tenancyLetterAdjustments, tenancyLetterTexts } from '../src/db/schema.ts'
+import { closedHeatingSettlements, closedSettlements, tenancyLetterAdjustments, tenancyLetterTakenSteps, tenancyLetterTexts } from '../src/db/schema.ts'
 import type { SettlementOverview } from '../../shared/tenantOverview.ts'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -544,5 +544,72 @@ test('#762: „bisher“ im Monat vor der neuen Vorauszahlung, keine Anpassung f
     assert.deepEqual(plan.items.map((i) => i.tenancyId).sort(), [next.id, raised.id].sort())
   } finally {
     s.stop()
+  }
+})
+
+// #762, Nachprüfung (Muss): Die übernommene Stufe (`tenancy_letter_taken_steps`) gehört zu den Zeilen je Schlüssel. Ein Wechsel
+// des Rhythmus nennt und entfernt sie wie ein eigenes Anschreiben; sonst erbte der neue Rumpfzeitraum mit demselben Schlüssel
+// die Zeile, und eine Übernahme ohne Zeile in `tenancy_letter_adjustments` stünde in keiner Vorschau.
+test('#762: Wechsel des Rhythmus nach Übernahme und Wiederöffnen nennt und entfernt die übernommene Stufe', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await house(s)
+    const propertyId = (await s.api<{ id: string }[]>('/api/properties'))[0]?.id ?? assert.fail('kein Objekt')
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', { sentAt: '2026-01-10' })).status, 201)
+    const plan = await jsonOf<{ token: string }>(await send(s, '/api/settlement/2025/prepayment-steps/plan', 'POST', {}))
+    assert.equal((await send(s, '/api/settlement/2025/prepayment-steps', 'POST', { tenancyIds: [tenancy.id], token: plan.token })).status, 200)
+    assert.equal((await send(s, '/api/settlement/2025/close', 'DELETE')).status, 200)
+    await inDatabase(s, async (db) => assert.equal((await db.select().from(tenancyLetterTakenSteps)).length, 1))
+    await inDatabase(s, async (db) => assert.deepEqual(await db.select().from(tenancyLetterAdjustments), []))
+    const rules = { startMonth: 1, changes: ['2025-07'] }
+    const preview = await jsonOf<PeriodPreview>(await send(s, `/api/properties/${propertyId}/period/preview`, 'POST', { rules }))
+    assert.equal(preview.letters?.length, 1)
+    assert.match(preview.letters?.[0] ?? '', /Erika Mustermann/)
+    const changed = await send(s, `/api/properties/${propertyId}/period`, 'PUT', { rules, answers: answersOf(preview) })
+    assert.equal(changed.status, 200, JSON.stringify(await changed.clone().json()))
+    await inDatabase(s, async (db) => assert.deepEqual(await db.select().from(tenancyLetterTakenSteps), []))
+  } finally {
+    s.stop()
+  }
+})
+
+test('#762: Heizperiode wechseln, getrennte Abrechnung ausschalten und Anlage entfernen lassen keine übernommene Stufe zurück', async () => {
+  for (const way of ['period', 'separateOff', 'delete'] as const) {
+    const s = await startServer()
+    try {
+      const { tenancy } = await house(s)
+      const { plant } = await jsonOf<{ plant: HeatingPlant }>(await send(s, '/api/heating-plants', 'POST', { energy: 'gas', method: 'service' }))
+      const marke = async (url: string, body: unknown) => (await jsonOf<{ token: string }>(await send(s, url, 'POST', body))).token
+      const regeln = { startMonth: 5, changes: [] }
+      await send(s, `/api/heating-plants/${plant.id}/period`, 'PUT', { rules: regeln, answers: { understood: true, token: await marke(`/api/heating-plants/${plant.id}/period/preview`, { rules: regeln }) } })
+      // Entfernen geht nur bei einer Anlage ohne getrennte Abrechnung und ohne eigene Heizvorauszahlung; die Zeile kann dort
+      // noch stehen (etwa nach einem Rücksprung über das Ausschalten).
+      if (way !== 'delete') {
+        const getrennt = { separate: true, month: '2025-05' }
+        const vorschau = await jsonOf<{ token: string; steps: { tenancyId: string; rows: { from: string }[] }[] }>(await send(s, `/api/heating-plants/${plant.id}/separate/preview`, 'POST', getrennt))
+        const stufen = Object.fromEntries(vorschau.steps.map((st) => [st.tenancyId, Object.fromEntries(st.rows.map((r) => [r.from, 2000]))]))
+        assert.equal((await send(s, `/api/heating-plants/${plant.id}/separate`, 'PUT', { ...getrennt, answers: { understood: true, steps: stufen, token: vorschau.token } })).status, 200)
+      }
+      // Eine Übernahme ohne eigene Anpassung, wie sie nach dem Wiederöffnen einer getrennten Heizkostenabrechnung steht
+      await inDatabase(s, async (db) => { await db.insert(tenancyLetterTakenSteps).values({ tenancyId: tenancy.id, doc: `heating:${plant.id}:2025-05`, fromMonth: '2026-07', cents: 2500, heatingCents: null }) })
+      if (way === 'period') {
+        const next = { startMonth: 5, changes: ['2025-11'] }
+        type HeatPreview = { token: string, letters?: string[], groups: { from: string, suggested: string }[], overrides: { tenancyId: string, ask: { kind: string, period: string }[] }[] }
+        const preview = await jsonOf<HeatPreview>(await send(s, `/api/heating-plants/${plant.id}/period/preview`, 'POST', { rules: next }))
+        assert.equal(preview.letters?.length, 1, 'Vorschau nennt die übernommene Stufe')
+        const asks = (kind: string) => Object.fromEntries(preview.overrides.map((o) => [o.tenancyId, Object.fromEntries(o.ask.filter((a) => a.kind === kind).map((a) => [a.period, null]))]))
+        const answers = { understood: true, token: preview.token, groups: Object.fromEntries(preview.groups.map((g) => [g.from, g.suggested])), overrides: asks('heating'), totals: asks('total') }
+        assert.equal((await send(s, `/api/heating-plants/${plant.id}/period`, 'PUT', { rules: next, answers })).status, 200)
+      } else if (way === 'separateOff') {
+        const aus = await jsonOf<{ token: string }>(await send(s, `/api/heating-plants/${plant.id}/separate/preview`, 'POST', { separate: false }))
+        assert.equal((await send(s, `/api/heating-plants/${plant.id}/separate`, 'PUT', { separate: false, answers: { merge: false, token: aus.token, understood: true } })).status, 200)
+      } else {
+        const res = await send(s, `/api/heating-plants/${plant.id}`, 'DELETE')
+        assert.equal(res.status, 200, JSON.stringify(await res.clone().json()))
+      }
+      await inDatabase(s, async (db) => assert.deepEqual(await db.select().from(tenancyLetterTakenSteps), [], way))
+    } finally {
+      s.stop()
+    }
   }
 })

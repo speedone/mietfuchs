@@ -4,7 +4,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { Settlement } from '../types'
-import { ClosedStandNote } from './ClosedStandNote'
+import { ClosedStandNote, ClosedStandNotesOfYearView, yearTargets } from './ClosedStandNote'
 
 const SLOW = { timeout: 5000 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -44,4 +44,20 @@ test('getrennte Heizkostenabrechnung: eigener Pfad und Titel', async () => {
   render(<ClosedStandNote page="heizkosten" propertyId="p1" path="/api/heating-settlement/h1/2024-07" period={{ param: '2024-07', label: '2024/2025' }} />)
   expect(await screen.findByText('Heizkostenabrechnung 2024/2025 abgeschlossen am 10.03.2026, noch nicht versendet', {}, SLOW)).toBeTruthy()
   expect(urls[0]).toBe('/api/heating-settlement/h1/2024-07?property=p1')
+})
+
+// #762, Nachprüfung K3: Auf Steuer und Mietkonto führt der Knopf zur Abrechnung des genannten Zeitraums (erst wechseln,
+// dann springen), nicht zu der des in der Seitenleiste gewählten.
+test('Kalenderjahr: je berührtem Zeitraum ein Hinweis, der Knopf wechselt in seinen Zeitraum', async () => {
+  stub({ closed: { closedAt: '2026-03-10T10:00:00.000Z', sentAt: '2026-03-12' }, deviation: { comparable: true, valueChanges: [], deadline: '2026-12-31', deadlinePassed: false, deviations: [] } })
+  const switched: string[] = []
+  const go = vi.fn()
+  render(<ClosedStandNotesOfYearView page="steuer" targets={yearTargets({ startMonth: 5, changes: [] }, false, 2025)} propertyId="p1"
+    switchTo={async (v) => { switched.push(v); return true }} onNavigate={go} />)
+  const buttons = await screen.findAllByRole('button', { name: 'Zur Abrechnung: was die Mieter bekommen haben' }, SLOW)
+  expect(buttons).toHaveLength(2)
+  fireEvent.click(buttons[0] as HTMLElement)
+  await vi.waitFor(() => expect(go).toHaveBeenCalledTimes(1))
+  expect(switched).toEqual(['2024-05'])
+  expect(screen.getByText(/Abrechnung 2024\/2025 abgeschlossen/)).toBeTruthy()
 })

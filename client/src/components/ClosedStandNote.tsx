@@ -8,10 +8,11 @@ import { useEffect, useState } from 'react'
 import { api } from '../api'
 import type { Settlement } from '../types'
 import { closedStandView, type ClosedStandPage } from '../closedStand'
-import { useOptionalPeriod } from '../period'
+import { useOptionalPeriod, usePeriod, useSwitchPeriod } from '../period'
 import { useOptionalProperty, withProperty } from '../property'
 import { NoticeBox } from './Notice'
-import { periodLabel, periodsBetween } from '../../../shared/period.ts'
+import { periodLabel, periodsBetween, startYearOf } from '../../../shared/period.ts'
+import type { PeriodRules } from '../types'
 
 type Props = {
   page: ClosedStandPage
@@ -53,10 +54,23 @@ export function ClosedStandNote({ page, onNavigate, settlement, period, property
 }
 
 // Steuer und Mietkonto folgen dem Kalenderjahr (Durchsicht K3): ein Hinweis je Abrechnungszeitraum, der das gewählte Jahr
-// berührt und abgeschlossen ist; offene Zeiträume zeigen nichts. Beim Kalenderobjekt ist das genau einer.
+// berührt und abgeschlossen ist; offene Zeiträume zeigen nichts. Beim Kalenderobjekt ist das genau einer. Der Knopf wechselt
+// erst in den genannten Zeitraum und springt dann (Nachprüfung K3), sonst landete er in dem der Seitenleiste.
+export type YearTarget = { key: string; label: string; value: string }
+export function yearTargets(rules: PeriodRules, calendar: boolean, year: number): YearTarget[] {
+  return periodsBetween(rules, `${year}-01-01`, `${year}-12-31`).map((p) => ({ key: p.key, label: periodLabel(p), value: calendar ? String(startYearOf(p.key)) : p.key }))
+}
+export function ClosedStandNotesOfYearView({ page, targets, propertyId, switchTo, onNavigate }: {
+  page: ClosedStandPage; targets: readonly YearTarget[]; propertyId?: string | null
+  switchTo: (value: string) => Promise<boolean>; onNavigate?: (() => void) | undefined
+}) {
+  return <>{targets.map((t) => (
+    <ClosedStandNote key={t.key} page={page} period={{ param: t.key, label: t.label }} {...(propertyId === undefined ? {} : { propertyId })}
+      onNavigate={onNavigate ? () => void switchTo(t.value).then((ok) => { if (ok) onNavigate() }) : undefined} />
+  ))}</>
+}
 export function ClosedStandNotesOfYear({ page, year, onNavigate }: { page: ClosedStandPage; year: number; onNavigate?: (() => void) | undefined }) {
-  const chosen = useOptionalPeriod()
-  if (!chosen) return null
-  const periods = periodsBetween(chosen.rules, `${year}-01-01`, `${year}-12-31`)
-  return <>{periods.map((p) => <ClosedStandNote key={p.key} page={page} period={{ param: p.key, label: periodLabel(p) }} onNavigate={onNavigate} />)}</>
+  const chosen = usePeriod()
+  const switchTo = useSwitchPeriod()
+  return <ClosedStandNotesOfYearView page={page} targets={yearTargets(chosen.rules, chosen.calendar, year)} switchTo={switchTo} onNavigate={onNavigate} />
 }

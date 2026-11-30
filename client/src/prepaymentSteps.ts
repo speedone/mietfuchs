@@ -92,7 +92,8 @@ export function sentMonthLines(letters: Readonly<Record<string, StatementLetter>
     const a = letters[st.tenancyId]?.adjustment
     const from = a?.from
     if (!a || a.newCents === null || !from) return []
-    if ((earlier[st.tenancyId] ?? []).some((e) => e.from === from && e.cents === a.newCents && e.heatingCents === (a.heatingCents ?? null))) return []
+    // Nur eine rechtzeitige frühere Ankündigung zählt (Nachprüfung K2: Monat nach dem Versandmonat), wie im Plan des Servers.
+    if ((earlier[st.tenancyId] ?? []).some((e) => e.from === from && e.cents === a.newCents && e.heatingCents === (a.heatingCents ?? null) && e.sentAt.slice(0, 7) < from)) return []
     if (from <= sent) return [`${st.tenantName}: Das Schreiben nennt ${monthLabel(from)}, der Monat hat am Tag des Versands schon begonnen. Eine Anpassung der Vorauszahlungen ist nur für die Zukunft möglich (BGH, VIII ZR 271/10, Leitsatz 2). ${way}`]
     if (from < addMonths(sent, 2)) return [`${st.tenantName}: Das Schreiben nennt ${monthLabel(from)}; der Versand liegt später als die Vorgabe von Mietfuchs (übernächster Monat nach dem Versand wäre ${monthLabel(addMonths(sent, 2))}). ${way}`]
     return []
@@ -109,7 +110,9 @@ export function takenConflictNotice(c: TakenConflict): { title: string; text: st
     : `Für ${c.tenantName} ergibt die Abrechnung jetzt ${fmtEuro(c.newCents)}, in die Staffel übernommen sind ${taken}.`
   return {
     title: `Vorauszahlung weicht von der übernommenen ab (${c.tenantName}, ${c.unitName})`,
-    text: `${head} Der Brief kündigt deshalb ${fmtEuro(c.newCents)} ab ${monthLabel(c.newFrom)} an, nicht rückwirkend ab ${monthLabel(c.takenFrom)}. Passen Sie die Stufe in den Stammdaten beim Mietverhältnis an, oder wählen Sie über „Anschreiben bearbeiten“ Betrag und Monat.`,
+    text: `${head} ${c.newFrom === c.takenFrom
+      ? `Der Brief kündigt deshalb ${fmtEuro(c.newCents)} ab ${monthLabel(c.newFrom)} an; in der Staffel stehen ab diesem Monat ${fmtEuro(c.takenCents)}.`
+      : `Der Brief kündigt deshalb ${fmtEuro(c.newCents)} ab ${monthLabel(c.newFrom)} an, nicht rückwirkend ab ${monthLabel(c.takenFrom)}.`} Passen Sie die Stufe in den Stammdaten beim Mietverhältnis an, oder wählen Sie über „Anschreiben bearbeiten“ Betrag und Monat.`,
   }
 }
 

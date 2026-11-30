@@ -36,7 +36,8 @@ export type StepInput = {
   // getrennt abrechnet (Integrationsdurchsicht Geld zu #704, M1).
   heatingSeparateAt?: (month: string, tenancyId?: string) => boolean
   // #762, Durchsicht M3: was frühere, VERSENDETE Abschlüsse dieses Zeitraums je Mieter angekündigt haben (Monat, Betrag, Teil
-  // für Heizung, Versanddatum), aus der Historie der Abschlüsse. Wiederholt das Schreiben genau das, warnt der Plan nicht.
+  // für Heizung, Versanddatum), aus der Historie der Abschlüsse. Wiederholt das Schreiben genau das und ging das frühere vor dem
+  // Monat hinaus (Nachprüfung K2: sonst war schon die erste Ankündigung zu spät), warnt der Plan nicht.
   announced?: Readonly<Record<string, readonly AnnouncedBefore[]>>
 }
 export type AnnouncedBefore = { from: string; cents: number; heatingCents: number | null; sentAt: string }
@@ -95,7 +96,7 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
       currentCents, existing: list.filter((e) => e.from >= from).map((e) => ({ ...e })),
       earlier: list.filter((e) => e.from > i.periodTo.slice(0, 7) && e.from < from).map((e) => ({ ...e })),
       notes: [
-        ...monthNotes(from, l.from, i.sentAt, i.today, (i.announced?.[l.tenancyId] ?? []).find((a) => a.from === from && a.cents === l.cents && a.heatingCents === (l.heatingCents ?? null))),
+        ...monthNotes(from, l.from, i.sentAt, i.today, (i.announced?.[l.tenancyId] ?? []).find((a) => a.from === from && a.cents === l.cents && a.heatingCents === (l.heatingCents ?? null) && a.sentAt.slice(0, 7) < from)),
         // K1: Die Heizung wird getrennt abgerechnet, ab dem Monat steht aber keine Heizstaffel; der Betrag gilt dann nur den übrigen.
         ...(schedule === 'prepayments' && i.separate && separateAt(from) && t && rateAtMonth(t.heatingPrepayments ?? [], from) === 0
           ? [`Die Heizkosten werden getrennt abgerechnet, ab ${monthName(from)} steht aber keine Heizvorauszahlung in der Staffel; der angekündigte Betrag gilt nur den übrigen Nebenkosten. Prüfen Sie die Heizvorauszahlung in den Stammdaten.`]

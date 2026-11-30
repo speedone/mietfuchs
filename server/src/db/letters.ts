@@ -100,11 +100,14 @@ export const letterDoc = (period: string, owner: LetterOwner): string => `${lett
 export type LetterDocRows = { doc: string, period: string, tenancyIds: string[] }
 const periodOfDoc = (doc: string): string => doc.slice(doc.lastIndexOf(':') + 1)
 
-// Je Schlüssel mit diesem Anfang die Mietverhältnisse, die dort eigene Texte oder eine eigene Anpassung haben.
+// Je Schlüssel mit diesem Anfang die Mietverhältnisse, die dort eigene Texte, eine eigene Anpassung oder eine übernommene
+// Stufe haben.
 export async function letterDocsWithPrefix(db: Executor, prefix: string): Promise<LetterDocRows[]> {
   const rows = [
     ...await db.select({ doc: tenancyLetterTexts.doc, tenancyId: tenancyLetterTexts.tenancyId }).from(tenancyLetterTexts).where(like(tenancyLetterTexts.doc, `${prefix}%`)),
     ...await db.select({ doc: tenancyLetterAdjustments.doc, tenancyId: tenancyLetterAdjustments.tenancyId }).from(tenancyLetterAdjustments).where(like(tenancyLetterAdjustments.doc, `${prefix}%`)),
+    // #762, Nachprüfung: auch die übernommene Stufe; sonst erbte ein neuer Zeitraum mit demselben Schlüssel die Zeile
+    ...await db.select({ doc: tenancyLetterTakenSteps.doc, tenancyId: tenancyLetterTakenSteps.tenancyId }).from(tenancyLetterTakenSteps).where(like(tenancyLetterTakenSteps.doc, `${prefix}%`)),
   ].filter((r) => r.doc.startsWith(prefix))
   const out = new Map<string, LetterDocRows>()
   for (const r of rows) {
