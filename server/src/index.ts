@@ -1814,6 +1814,20 @@ app.put('/api/properties/:id/period', async (req, res) => {
 // ---------- Abrechnung ----------
 
 // Liefert die abgeschlossene (eingefrorene) Abrechnung, falls vorhanden - sonst live berechnet.
+// #762: Nach dem Versand nennt das Cockpit Nachzahlungen und Guthaben dieser abgeschlossenen Abrechnung, die noch nicht als
+// Zahlung der Art „Abrechnung“ gebucht sind; gerechnet wie der Vorschlag beim Kontoauszug (`openSettlementsOf`, nur dieser
+// Abschluss, nur Betriebskosten des Objekts). Positiv schuldet der Mieter, negativ ist ein Guthaben auszuzahlen. Nur lesend.
+app.get('/api/settlement/:period/open-balances', async (req, res) => {
+  res.json(await readData(async (db) => {
+    const property = await propertyOf(db, req)
+    const period = await periodOf(db, req, property)
+    const stock = await readStock(db)
+    const closed = stock.closedSettlements.filter((c) => c.propertyId === property && c.period === period.key)
+    if (closed.length === 0) throw new RouteProblem(409, 'Die Abrechnung ist nicht abgeschlossen.')
+    const open = openSettlementsOf(closedBalancesOf({ properties: stock.properties, heatingPlants: stock.heatingPlants, closed, closedHeating: [] }), stock.payments)
+    return { items: open.map((o) => ({ tenancyId: o.tenancyId, openCents: o.openCents })) }
+  }))
+})
 app.get('/api/settlement/:period', async (req, res) => {
   const { closed, stock, property, period } = await readData(async (db) => {
     const property = await propertyOf(db, req)

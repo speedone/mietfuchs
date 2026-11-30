@@ -158,7 +158,10 @@ export function cockpitSubtitle({ loaded, fresh, open, sentAt = null, closed = f
   if (!loaded) return 'Lade Abrechnungsstand …'
   if (fresh) return start ?? 'Legen Sie zuerst Ihre Stammdaten an und erfassen Sie dann die Belege des Jahres.'
   const others = open.filter((t) => t !== SENT_CHECK)
-  const rest = others.length > 0 ? `noch offen: ${andList(others.map((t) => `„${t}“`))}.` : 'nichts mehr offen.'
+  // #762: Nach dem Abschluss ist nichts mehr „offen“, als wäre die Abrechnung unfertig; was bleibt, ist zu tun.
+  const rest = closed || sentAt
+    ? others.length > 0 ? `noch zu tun: ${andList(others.map((t) => `„${t}“`))}.` : 'nichts mehr zu tun.'
+    : others.length > 0 ? `noch offen: ${andList(others.map((t) => `„${t}“`))}.` : 'nichts mehr offen.'
   // Ohne weitere offene Punkte endet der Satz, wo der Stand selbst noch etwas verlangt oder rot ist.
   const tail = others.length > 0 ? `; ${rest}` : '.'
   if (sentAt) {
@@ -212,8 +215,51 @@ export function selfPersonsCheck(unitNames: readonly string[], closed: boolean):
 // Der „Nächste Schritt“ der Checkliste: erst rote, dann gelbe offene Punkte, unter den gelben zuerst, was eine Zahl der
 // Abrechnung ändert (`changesNumbers`), dann der Rest. Sonst führte die Zeile „Belege nachreichen“ vor eine fehlende Angabe,
 // die den Anteil der Mieter verschiebt (#755).
-export function nextStep<C extends { level: string; tab?: unknown; changesNumbers?: true }>(checks: readonly C[]): C | undefined {
+// #762: Nach dem Abschluss kommen danach die Schritte, die der Abschluss nach sich zieht (`followUp`: Versand, Übernahme der
+// Vorauszahlung, Zahlungen), vor den übrigen gelben (Belege für die Einsicht).
+export function nextStep<C extends { level: string; tab?: unknown; changesNumbers?: true; followUp?: true }>(checks: readonly C[]): C | undefined {
   return checks.find((c) => c.level === 'rot' && c.tab)
     ?? checks.find((c) => c.level === 'gelb' && c.tab && c.changesNumbers)
+    ?? checks.find((c) => c.level === 'gelb' && c.tab && c.followUp)
     ?? checks.find((c) => c.level === 'gelb' && c.tab)
+}
+
+// #762, Punkt 3: Was nach dem Versand zu tun ist, als Zeilen der Checkliste (eine Quelle mit `nextStep`, keine Liste daneben).
+// `steps`: der Plan von „In die Staffel übernehmen“ (je Mieter `pending`, `taken`, `blocked`), `open`: Nachzahlung (positiv)
+// und Guthaben (negativ) je Mietverhältnis, die noch nicht als Zahlung „Abrechnung“ gebucht sind (`/open-balances`); `null`
+// heißt nicht geladen, dann keine Zeile. Vor dem Versand nichts: Übernommen wird erst, wenn das Schreiben hinaus ist, und
+// gezahlt wird auf das Schreiben hin.
+export type AfterCloseCheck = { title: string; level: 'gruen' | 'gelb'; detail: string; tab?: 'abrechnung' | 'mietkonto'; cta?: string; followUp?: true }
+export function afterCloseChecks(i: {
+  sentAt: string | null
+  steps: readonly { tenancyId: string; tenantName: string; state: 'pending' | 'taken' | 'blocked' }[] | null
+  open: readonly { tenancyId: string; openCents: number }[] | null
+  names: Readonly<Record<string, string>>
+}): AfterCloseCheck[] {
+  if (!i.sentAt) return []
+  const out: AfterCloseCheck[] = []
+  if (i.steps && i.steps.length > 0) {
+    const pending = i.steps.filter((x) => x.state === 'pending')
+    const blocked = i.steps.filter((x) => x.state === 'blocked')
+    if (pending.length > 0) {
+      out.push({ title: 'Vorauszahlung in die Staffel übernehmen', level: 'gelb', tab: 'abrechnung', cta: 'Vorauszahlung übernehmen', followUp: true,
+        detail: `Der Brief kündigt für ${andList(pending.map((x) => x.tenantName))} eine neue Vorauszahlung an, die noch nicht in der Staffel steht. Bis dahin fordert das Mietkonto den bisherigen Betrag.` })
+    } else if (blocked.length > 0) {
+      out.push({ title: 'Vorauszahlung in die Staffel übernehmen', level: 'gelb', tab: 'abrechnung', cta: 'Grund ansehen', followUp: true,
+        detail: `Für ${andList(blocked.map((x) => x.tenantName))} lässt sich die angekündigte Vorauszahlung nicht von selbst übernehmen; die Seite Abrechnung nennt den Grund und den Weg über die Stammdaten.` })
+    } else {
+      out.push({ title: 'Vorauszahlung in die Staffel übernehmen', level: 'gruen', detail: 'Die angekündigte Vorauszahlung steht in der Staffel.' })
+    }
+  }
+  if (i.open && i.open.length > 0) {
+    const due = i.open.filter((o) => o.openCents !== 0)
+    if (due.length > 0) {
+      const lines = due.map((o) => `${i.names[o.tenancyId] ?? 'Mieter'}: ${o.openCents > 0 ? `Nachzahlung ${fmtEuro(o.openCents)} noch nicht gebucht` : `Guthaben ${fmtEuro(-o.openCents)} noch nicht ausgezahlt`}`)
+      out.push({ title: 'Zahlungen aus der Abrechnung', level: 'gelb', tab: 'mietkonto', cta: 'Zum Mietkonto', followUp: true,
+        detail: `${lines.join('; ')}. Erfassen Sie sie im Mietkonto als Zahlung der Art „Abrechnung“, sobald sie fließen.` })
+    } else {
+      out.push({ title: 'Zahlungen aus der Abrechnung', level: 'gruen', detail: 'Alle Nachzahlungen und Guthaben dieser Abrechnung sind gebucht.' })
+    }
+  }
+  return out
 }

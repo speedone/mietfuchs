@@ -3,7 +3,7 @@
 import { calendarPeriod } from '../../shared/period.ts'
 import { expect, test } from 'vitest'
 import type { CostItem, Notice, Unit } from './types'
-import { participatingUnits, cockpitSubtitle, itemsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, landlordCheck } from './cockpitChecks'
+import { afterCloseChecks, participatingUnits, cockpitSubtitle, itemsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, landlordCheck } from './cockpitChecks'
 
 const item = (category: string, patch: Partial<CostItem>): CostItem => ({
   id: category, propertyId: 'p', period: calendarPeriod(2025), category, description: category, amountCents: 100, key: 'area', ...patch,
@@ -111,8 +111,8 @@ test('Eigentumswohnung ohne Positionen aus der Hausgeldabrechnung (#409)', () =>
 // UI-Durchsicht M9 (#341): Nach dem Versand ist nichts mehr „versandfertig“ zu machen.
 test('Unterzeile nach Abschluss und Versand nennt den Stand und die offenen Punkte beim Namen', () => {
   expect(cockpitSubtitle({ loaded: true, fresh: false, open: ['Belege vollständig'], closed: true, sentAt: '2026-03-02' }))
-    .toBe('Versendet am 02.03.2026; noch offen: „Belege vollständig“.')
-  expect(cockpitSubtitle({ loaded: true, fresh: false, open: [], closed: true, sentAt: '2026-03-02' })).toBe('Versendet am 02.03.2026; nichts mehr offen.')
+    .toBe('Versendet am 02.03.2026; noch zu tun: „Belege vollständig“.')
+  expect(cockpitSubtitle({ loaded: true, fresh: false, open: [], closed: true, sentAt: '2026-03-02' })).toBe('Versendet am 02.03.2026; nichts mehr zu tun.')
   // Durchsicht S2: keine Doppelung der Zeile, und die Frist läuft weiter
   expect(cockpitSubtitle({ loaded: true, fresh: false, open: ['Abgeschlossen & versendet'], closed: true, deadline: '2026-12-31' }))
     .toBe('Abgeschlossen, Versanddatum fehlt (Frist am 31.12.2026).')
@@ -231,4 +231,26 @@ test('#761: anderer Vermieter mit geerbten Angaben: Hinweis mit Werten und Frage
   const c = landlordCheck({ landlordName: 'Erika und Max Muster', landlordAddress: 'Hauptstr. 1, 12345 Ort', iban: 'DE02120300000000202051' }, true, false, inherited)
   expect(c).toEqual({ level: 'gelb', hint: true, cta: 'Angaben prüfen', detail: 'Am Objekt steht ein anderer Vermieter als in den Einstellungen; Anschrift und Bankverbindung kommen aus den Einstellungen: Anschrift „Hauptstr. 1, 12345 Ort“, IBAN „DE02 1203 0000 0000 2020 51“. Stimmt das?' })
   expect(landlordCheck({ landlordName: 'Erika und Max Muster', landlordAddress: 'Hauptstr. 1, 12345 Ort', iban: 'DE02' }, true, false, []).level).toBe('gruen')
+})
+
+// #762, Punkt 3: Nach dem Abschluss sagt das Cockpit, was als Nächstes zu tun ist (Versand, Übernahme der Vorauszahlung,
+// Zahlungen), und der „Nächste Schritt“ nennt das vor den übrigen gelben Punkten (etwa Belege für die Einsicht).
+test('#762: nach dem Versand: Übernahme der Vorauszahlung und Zahlungen aus der Abrechnung, vor den Belegen', () => {
+  const names = { t1: 'Anna Becker', t2: 'Familie Yilmaz' }
+  const step = (tenancyId: string, state: 'pending' | 'taken' | 'blocked') => ({ tenancyId, tenantName: names[tenancyId as 't1'], state })
+  const after = afterCloseChecks({ sentAt: '2026-03-10', steps: [step('t1', 'pending'), step('t2', 'taken')], open: [{ tenancyId: 't1', openCents: 14054 }, { tenancyId: 't2', openCents: -18044 }], names })
+  expect(after.map((c) => [c.title, c.level, c.tab])).toEqual([
+    ['Vorauszahlung in die Staffel übernehmen', 'gelb', 'abrechnung'],
+    ['Zahlungen aus der Abrechnung', 'gelb', 'mietkonto'],
+  ])
+  expect(after[0]?.detail).toMatch(/^Der Brief kündigt für Anna Becker eine neue Vorauszahlung an/)
+  expect(after[1]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toMatch(/Anna Becker: Nachzahlung 140,54 € noch nicht gebucht; Familie Yilmaz: Guthaben 180,44 € noch nicht ausgezahlt/)
+  // Alles erledigt: grün; vor dem Versand nichts davon
+  const done = afterCloseChecks({ sentAt: '2026-03-10', steps: [step('t1', 'taken')], open: [{ tenancyId: 't1', openCents: 0 }], names })
+  expect(done.map((c) => c.level)).toEqual(['gruen', 'gruen'])
+  expect(afterCloseChecks({ sentAt: null, steps: [step('t1', 'pending')], open: [{ tenancyId: 't1', openCents: 100 }], names })).toEqual([])
+  // Eine eine Quelle: nextStep nimmt sie vor den übrigen gelben Punkten
+  const belege = { title: 'Belege vollständig', level: 'gelb', tab: 'belege:ordner' }
+  expect(nextStep([belege, ...after])?.title).toBe('Vorauszahlung in die Staffel übernehmen')
+  expect(nextStep([belege, ...done])?.title).toBe('Belege vollständig')
 })
