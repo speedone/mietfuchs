@@ -55,7 +55,7 @@ import { showsStock, stockBlock } from '../stockView'
 import FuelBlock from '../components/FuelBlock'
 import { fuelBlock } from '../fuelView'
 import { closeWithQuestions } from '../fuelClose'
-import { closeErrorsQuestion, closeMessage, creditArrearsQuestion, completenessQuestion, DRAFT_MARK, exportQuestion, printQuestion, sameErrors, showsDraftMark, type ErrorsQuestion } from '../despiteErrors'
+import { closeErrorsQuestion, closeMessage, closeWarnings, creditArrearsQuestion, completenessQuestion, DRAFT_MARK, exportQuestion, printQuestion, sameErrors, showsDraftMark, type ErrorsQuestion } from '../despiteErrors'
 import { co2Block } from '../co2View'
 import { categoryLabelOf } from '../../../shared/includesWater.ts'
 import { calendarPeriod } from '../../../shared/period.ts'
@@ -419,11 +419,15 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     const closeLabel = heating && data ? data.period.label : label
     // Zeigt die Seite schon Fehler, nennt die erste Rückfrage sie (Durchsicht S2 zu #341); die Rückfrage des
     // Servers zu denselben Fehlern ist dann schon beantwortet.
-    const withErrors = data ? closeErrorsQuestion(title, noticesOf(data), completenessQuestion(closeLabel, property?.kind, heating), undistributedOf(data)) : null
+    // #762: mit den Warnungen der Berechnung und der Seite (Absender, Bankverbindung …), wie „Zu prüfen“ sie zeigt
+    const seen = data ? [...noticesOf(data), ...ownChecks] : []
+    const withErrors = data ? closeErrorsQuestion(title, seen, completenessQuestion(closeLabel, property?.kind, heating), undistributedOf(data)) : null
+    const warned = closeWarnings(seen) !== null
     const ok = withErrors ? await askDespiteErrors(withErrors) : await confirm({
       title,
-      message: closeMessage(closeLabel, property?.kind, heating),
-      confirmLabel: 'Abschließen',
+      message: closeMessage(closeLabel, property?.kind, heating, seen),
+      confirmLabel: warned ? 'Trotzdem abschließen' : 'Abschließen',
+      ...(warned ? { cancelLabel: 'Nicht abschließen', defaultChoice: 'cancel' as const } : {}),
     })
     if (!ok) return
     // #763, Durchsicht M2: vor dem Einfrieren, an derselben Stelle wie die Rückfragen zum Abschließen.

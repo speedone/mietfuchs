@@ -16,6 +16,7 @@
 import { blockingErrors } from '../../shared/notices.ts'
 import type { Notice, PropertyKind } from './types'
 import { undistributedSentence, type Undistributed } from './undistributed'
+import { andList } from '../../shared/wording.ts'
 
 export type ErrorsQuestion = { title: string; message: string; cancelLabel: string; confirmLabel: string; errors: Notice[] }
 
@@ -72,8 +73,20 @@ export function completenessQuestion(label: string, kind: PropertyKind | undefin
 // Abschluss und Versand sind zwei Schritte (#337): Der Dialog sagt, wie der Versand danach festgehalten wird.
 export const SENT_AFTER_CLOSE = 'Den Versand an die Mieter halten Sie danach mit „Als versendet markieren“ fest.'
 
-export function closeMessage(label: string, kind: PropertyKind | undefined, heating = false): string {
-  return `${completenessQuestion(label, kind, heating)} Der aktuelle Berechnungsstand wird eingefroren - spätere Änderungen an Kosten `
+// #762, Punkt 2: Wer abschließt, hat die offenen Warnungen derselben Seite gesehen (Notices der Berechnung und die der Seite,
+// etwa „Absender fehlt“). Ein Satz mit Zahl und Titeln, jeder Titel einmal; keine Checkliste je Hinweis. `null` ohne Warnung.
+export function closeWarnings(notices: readonly Notice[]): string | null {
+  const warnings = notices.filter((n) => n.level === 'warning')
+  if (warnings.length === 0) return null
+  const titles = andList([...new Set(warnings.map((n) => `„${n.title || n.text}“`))])
+  return warnings.length === 1
+    ? `Offen ist außerdem eine Warnung: ${titles}. Sie steht auf dieser Seite unter „Zu prüfen“; abgeschlossen wird der Stand mit ihr.`
+    : `Offen sind außerdem ${warnings.length} Warnungen: ${titles}. Sie stehen auf dieser Seite unter „Zu prüfen“; abgeschlossen wird der Stand mit ihnen.`
+}
+
+export function closeMessage(label: string, kind: PropertyKind | undefined, heating = false, notices: readonly Notice[] = []): string {
+  const warnings = closeWarnings(notices)
+  return `${completenessQuestion(label, kind, heating)}${warnings ? ` ${warnings}` : ''} Der aktuelle Berechnungsstand wird eingefroren - spätere Änderungen an Kosten `
     + `oder Stammdaten ändern diese Abrechnung nicht mehr. Sie lässt sich jederzeit wieder öffnen. ${SENT_AFTER_CLOSE}`
 }
 
@@ -84,10 +97,11 @@ export function closeMessage(label: string, kind: PropertyKind | undefined, heat
 export function closeErrorsQuestion(title: string, notices: readonly Notice[], question: string, undistributed: Undistributed | null = null): ErrorsQuestion | null {
   const errors = blockingErrors(notices)
   if (errors.length === 0) return null
+  const warnings = closeWarnings(notices)
   const lost = undistributed ? ` ${undistributedSentence(undistributed)} Nach dem Abschluss nennt das Anschreiben das Ergebnis ohne diese Kosten als Guthaben oder Nachzahlung, und auch ein Vorschlag für die neue Vorauszahlung rechnet ohne sie.` : ''
   return {
     title,
-    message: `${question} Die Abrechnung enthält außerdem ${countText(errors.length)}. ${INTRO}${lost} Abgeschlossen wird dieser Stand so eingefroren, wie er ist; spätere Änderungen an Kosten oder Stammdaten ändern ihn nicht mehr. Sie lässt sich wieder öffnen. Beheben Sie die Angaben besser vorher. ${SENT_AFTER_CLOSE}`,
+    message: `${question} Die Abrechnung enthält außerdem ${countText(errors.length)}. ${INTRO}${lost}${warnings ? ` ${warnings}` : ''} Abgeschlossen wird dieser Stand so eingefroren, wie er ist; spätere Änderungen an Kosten oder Stammdaten ändern ihn nicht mehr. Sie lässt sich wieder öffnen. Beheben Sie die Angaben besser vorher. ${SENT_AFTER_CLOSE}`,
     cancelLabel: 'Nicht abschließen',
     confirmLabel: 'Trotzdem abschließen',
     errors,

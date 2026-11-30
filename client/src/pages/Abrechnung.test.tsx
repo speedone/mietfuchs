@@ -266,7 +266,8 @@ test('Abschließen mit Fehlern (#319): der Dialog nennt sie, „Trotzdem abschli
   stubClose(bodies)
   showWithNav(() => {})
   fireEvent.click(await screen.findByRole('button', { name: `🔒 Abrechnung ${YEAR} abschließen` }, SLOW))
-  fireEvent.click(await screen.findByRole('button', { name: 'Abschließen' }))
+  // #762: Die Seite zeigt Warnungen (ohne Einstellungen fehlt der Absender); die erste Rückfrage nennt sie.
+  fireEvent.click(await screen.findByRole('button', { name: 'Trotzdem abschließen' }))
   const dialog = await screen.findByRole('alertdialog', { name: /Fehler/ }, SLOW)
   expect(dialog.textContent).toContain('Mietverhältnisse überschneiden sich')
   expect(dialog.textContent).toContain('EG: Meier und Müller wohnen zugleich.')
@@ -283,7 +284,7 @@ test('Abschließen mit Fehlern (#319): „Hier beheben →“ schließt nicht ab
   const nav = vi.fn()
   showWithNav(nav)
   fireEvent.click(await screen.findByRole('button', { name: `🔒 Abrechnung ${YEAR} abschließen` }, SLOW))
-  fireEvent.click(await screen.findByRole('button', { name: 'Abschließen' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Trotzdem abschließen' }))
   fireEvent.click((await screen.findAllByRole('button', { name: 'Hier beheben → Stammdaten' }, SLOW))[0] ?? assert.fail('kein Knopf'))
   await waitFor(() => expect(nav).toHaveBeenCalledWith('stammdaten', { kind: 'tenancy', id: 't1' }), SLOW)
   expect(screen.queryByRole('alertdialog')).toBeNull()
@@ -302,7 +303,9 @@ test('Abschließen fragt, ob alle Rechnungen des Jahres vorliegen (#409)', async
   expect(dialog.textContent).toMatch(/Versorgerabrechnungen/)
   // #337: Abschluss und Versand sind zwei Schritte.
   expect(dialog.textContent).toContain('Den Versand an die Mieter halten Sie danach mit „Als versendet markieren“ fest.')
-  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+  // #762: Zahl und Titel der Warnungen, die die Seite unter „Zu prüfen“ zeigt; Vorgabe ist, nicht abzuschließen.
+  expect(dialog.textContent).toMatch(/Offen (ist|sind) außerdem .*Warnung.*„Absender fehlt“/)
+  fireEvent.click(screen.getByRole('button', { name: 'Nicht abschließen' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), SLOW)
   expect(bodies).toEqual([])
 })

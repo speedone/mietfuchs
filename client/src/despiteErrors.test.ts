@@ -1,7 +1,7 @@
 // Rückfragen vor Druck und Abschluss (despiteErrors.ts).
 import { expect, test } from 'vitest'
 import type { Notice } from './types'
-import { closeErrorsQuestion, closeMessage, completenessQuestion, exportQuestion, printQuestion } from './despiteErrors'
+import { closeErrorsQuestion, closeMessage, closeWarnings, completenessQuestion, exportQuestion, printQuestion } from './despiteErrors'
 
 const FEHLER: Notice = { code: 'tenancy.overlap', level: 'error', title: 'Mietverhältnisse überschneiden sich', text: 'EG: zugleich.', subject: { kind: 'tenancy', id: 't1' } }
 
@@ -67,4 +67,16 @@ test('#763: Guthaben trotz offener Vorauszahlungen fragt vor dem Druck bis zum V
   expect(close?.message).toMatch(/vor dem Abschließen/)
   expect(creditArrearsQuestion([arrears('t1')], statements, false, 't2')).toBeNull()
   expect(creditArrearsQuestion([], statements, false, 'all')).toBeNull()
+})
+
+// #762, Punkt 2: Die Rückfrage beim Abschließen nennt Zahl und Titel der offenen Warnungen derselben Seite, zusammengefasst in
+// einem Satz (eine Rückfrage, keine Checkliste je Hinweis). Fehler sperren wie bisher über `closeErrorsQuestion`.
+test('#762: Abschließen nennt die offenen Warnungen mit Zahl und Titel', () => {
+  const w = (title: string): Notice => ({ code: 'x.warn', level: 'warning', title, text: `${title}.` })
+  expect(closeWarnings([])).toBeNull()
+  expect(closeWarnings([w('Absender fehlt')])).toBe('Offen ist außerdem eine Warnung: „Absender fehlt“. Sie steht auf dieser Seite unter „Zu prüfen“; abgeschlossen wird der Stand mit ihr.')
+  expect(closeWarnings([w('Absender fehlt'), w('Bankverbindung fehlt'), w('Absender fehlt')])).toBe('Offen sind außerdem 3 Warnungen: „Absender fehlt“ und „Bankverbindung fehlt“. Sie stehen auf dieser Seite unter „Zu prüfen“; abgeschlossen wird der Stand mit ihnen.')
+  // In beiden Rückfragen, ohne Fehler und mit Fehlern
+  expect(closeMessage('2025', 'mfh', false, [w('Absender fehlt')])).toContain('„Absender fehlt“')
+  expect(closeErrorsQuestion('Abrechnung 2025 abschließen?', [FEHLER, w('Absender fehlt')], completenessQuestion('2025', 'mfh'))?.message).toContain('Offen ist außerdem eine Warnung: „Absender fehlt“')
 })
