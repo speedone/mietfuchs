@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { focusBack, topModalDialog } from './dialogKeys'
+import { formsShowingOffline, OFFLINE_TEXT, subscribeFormsShowingOffline } from '../access'
 
 // Zentrale Rückmeldungs-Schicht: kurze Toasts (Speichern/Löschen bestätigt) und ein gestylter
 // Bestätigungsdialog (`<dialog role="alertdialog">`) als Ersatz für das native confirm(). Beides wird über die Hooks useToast()
@@ -80,9 +81,17 @@ export function UIProvider({ children }: { children: ReactNode }) {
   }, [toasts, covered])
   // Dieselbe Mitteilung steht nur einmal da (#774 Durchsicht: „nicht erreichbar“ aus mehreren Abrufen stapelte sich)
   const showing = useRef(new Set<string>())
+  // Kommt der Satz zum Netzfehler in ein Formular, nachdem er schon als Mitteilung da war, weicht die Mitteilung (#758)
+  useEffect(() => subscribeFormsShowingOffline(() => {
+    if (formsShowingOffline() === 0) return
+    showing.current.delete(`error|${OFFLINE_TEXT}`)
+    setToasts((t) => t.filter((x) => x.msg !== OFFLINE_TEXT))
+  }), [])
   const toast = useCallback((msg: string, kind: ToastKind = 'ok') => {
     const key = `${kind}|${msg}`
     if (showing.current.has(key)) return
+    // Zeigt schon ein Formular den Satz zum Netzfehler, steht er nicht noch einmal als Mitteilung da (#758)
+    if (msg === OFFLINE_TEXT && formsShowingOffline() > 0) return
     showing.current.add(key)
     const id = idRef.current++
     setToasts((t) => [...t, { id, msg, kind }])

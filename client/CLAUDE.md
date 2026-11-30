@@ -383,6 +383,38 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Kosten (`costsStep`, der Knopf `no-print`), ganz ohne Einnahmen und Kosten statt der Übersicht (`emptyTax`, `taxStep`, #765) und die Seite Heizkosten ohne Heizanlage („Heizung einrichten“): Kein
   Leerzustand nennt eine andere Seite ohne Knopf dorthin. Nach dem Abschluss nennt die Unterzeile des Cockpits Stand und offene
   Punkte (`cockpitSubtitle`).
+- **Laden und Ladefehler: ein Muster** (#758, [useLoad.ts](src/useLoad.ts), [LoadGate.tsx](src/components/LoadGate.tsx)): Jede
+  Seite hat vier Zustände (lädt, Daten, Daten leer, Fehler beim Laden), und in jedem steht etwas Eindeutiges da; vor dem
+  Laden nie ein Leerzustand („Noch keine …“), nach einem Fehler nie ein leerer Bereich. `useLoad(load)` führt den Abruf aus und
+  liefert `state`, `retry` und `reload`. **Der Abruf bekommt ein `AbortSignal` (`(signal: AbortSignal) => …`), reicht es an
+  `api(…, { signal })` weiter und setzt Zustand nur, wenn `signal.aborted` nicht gilt**: `useLoad` bricht den überholten Abruf
+  ab, so zählt die letzte ANTWORT und nicht die letzte Anfrage (sonst standen die Zahlen von 2025 unter „Soll 2026“). Er wirft
+  bei einem Fehler. `reload()` lädt dieselbe Auswahl neu (nach dem Speichern; der Fehler steht dann als Satz über der Seite) und
+  überholt einen laufenden Abruf ebenso. `<LoadGate state retry what>` zeigt „Lade {what} …“ (sichtbar erst nach 200 ms), bei
+  einem ersten Fehler „Nicht geladen: {what}“ mit dem Satz des Servers (`loadErrorText`), „Erneut versuchen“ und `role="alert"`,
+  sonst den Inhalt. **Bedienbar ist der Inhalt nur, wenn Auswahl und gezeigte Daten zusammengehören** (`isFresh`): Wechselt `load`
+  innerhalb einer geladenen Seite (Kalenderjahr, Reiter), bleibt der alte Inhalt stehen, aber `inert` mit `aria-busy` (Zeile
+  „Lade …“ und gedämpft nach 200 ms, immer derselbe Knoten, nichts wird ausgehängt); scheitert das Auffrischen, steht „Nicht
+  aktualisiert“ mit „Erneut versuchen“ über dem alten Inhalt. Was neben dem Gate steht und speichert (Kopfknöpfe, Kennzahlen),
+  fragt `isFresh` bzw. ob die geladenen Daten zur Auswahl passen (Mietkonto: `ledger.year === year`). Bedienelemente, die die
+  Auswahl selbst ändern (die Wahl „Welche Abrechnung?“), stehen vor dem Gate. Objekt und Zeitraum hängen die Schale neu auf
+  (dann beginnt die Seite mit „lädt“). Der Bestand der Schale (Wohnungen, Mietverhältnisse, Einstellungen) lädt ebenso über
+  `useLoad(loadStock)` in App.tsx, die Hilfe ausgenommen; nach dem Objektwechsel ist die ganze Seite nicht bedienbar, bis er da
+  ist (K7); nach der Anmeldung im Dialog ruft `retryStock` es neu. Der Bestand der Seite Belege liefert `state`/`retry`/`reload`
+  aus `useReceiptStock`, der Eingang verbindet beide mit `combineLoads`. Wächter: ladeWaechter.test.ts (fängt eine Seite mit
+  `api<T>()` ohne `LoadGate` und einen Abruf mit Signal, der `set…(` ohne `signal.aborted` aufruft; nicht, ob das Gate alles
+  Nötige umschließt, Bausteine mit eigenem Laden und Seiten, die anders laden), Verhalten je Seite in pages/ladezustand.test.tsx,
+  Wettläufe in useLoad.test.tsx und pages/auswahlwechsel.test.tsx (Hilfe: testing/heldFetch.ts), Schale in appLaden.test.tsx.
+  In den Stammdaten speichert nichts, was an den Kautionsbuchungen oder den Heizanlagen hängt, solange deren Laden scheiterte
+  (`stockReady`: Satz mit „Erneut versuchen“).
+- **Fehlertexte aus einer Stelle** (#758, api.ts): `readableMessage` macht aus einer Antwort ohne Satz des Servers (Proxy mit
+  502, 500, HTML) einen Satz in Laienworten mit „(Fehler 502)“ als Zusatz, ein technischer Text („SQLITE_BUSY …“) steht nie allein;
+  der Server ordnet Datenbankfehler selbst ein (db/errors.ts, auch eine gesperrte Datenbank). Netz weg: `watchReconnect`
+  ([reconnect.ts](src/reconnect.ts)) fragt in wachsendem Abstand (2 bis 30 s), ruht im verborgenen Tab und fragt beim
+  Sichtbarwerden sofort; der Satz zum Netzfehler steht in einem Formular nur einmal (keine Mitteilung daneben,
+  `formsShowingOffline`) und geht von selbst, sobald ein Abruf wieder antwortet (`setOffline` in access.ts, ErrorSummary.tsx).
+- **Eine Zeile, die per Klick bedient wird und kein `<button>` ist** (`role="button"`, Cockpit-Checkliste), nimmt `onActivateKey`
+  ([activateKey.ts](src/activateKey.ts)): Enter und Leertaste, mit `preventDefault`; der Fokusring kommt aus index.css.
 - **Erste Schritte** (#447): Der dritte Schritt des Leerzustands nennt beide Wege, Belege hochladen oder
   „Kosten von Hand erfassen“ (`StartStep.secondary`, im Cockpit der zweite Knopf); dasselbe sagt die rote Zeile
   „Kosten erfasst“ (`noCostsDetail`). Unter dem Leerzustand des Cockpits steht „Anleitung: Die erste Abrechnung von

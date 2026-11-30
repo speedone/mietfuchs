@@ -7,7 +7,9 @@ import { METER_TYPE_LABELS } from '../types'
 import { asksReplacementCalibration, buildReadingBody, buildReadingUpdate, EMPTY_READING, ESTIMATE_HELP, latestReading, newReadingForm, PREFILLED_DATE_HINT, READING_STALE_FIELDS, readingQuestion, readingToForm, replacementCalibrationHint, type ReadingField, type ReadingForm } from '../readingForm'
 import { asksCalibration, asksRemote, asksScope, CALIBRATION_MARK_HELP, SCOPE_HELP, SCOPE_OPTIONS, calibrationSuggestion, emptyMeterForm, FREE_UNIT_PLACEHOLDER, hasKnownUnits, HEATING_ROLE_HELP, heatingRoleLabel, heatingRoleOptions, houseLabel, meterBody, meterDeleteMessage, meterPlantId, meterScaleHint, meterToForm, SCALE_HELP, scaleRequired, meterTypeChoices, meterTypeHint, meterTypeOptionLabel, meterUnitChoices, meterUnitHint, meterUnitOptions, oldEndText, readingDigits, readingText, INSTALLED_ON_HINT, REMOTE_RULE_TEXT, withMeterType, type MeterField, type MeterForm, type RemoteAnswer } from '../meterForm'
 import { plantOptions } from '../heatingForm'
-import { api, errorText, fmtDate, loadErrorText } from '../api'
+import { api, errorText, fmtDate } from '../api'
+import { useLoad } from '../useLoad'
+import LoadGate from '../components/LoadGate'
 import { usePeriod } from '../period'
 import { useProperty, withProperty } from '../property'
 import Drawer from '../components/Drawer'
@@ -94,7 +96,6 @@ export default function Zaehler({ units, focus, onFocusDone }: Props) {
   // kein Teil von `value` des Fensters.
   const [prefilledDate, setPrefilledDate] = useState('')
   const estimateHelpId = useId()
-  const [error, setError] = useState('')
   // Ableseformular (#320): Auswahl im Seitenfenster, danach das Blatt zum Drucken.
   const [sheetChoice, setSheetChoice] = useState(false)
   const [sheet, setSheet] = useState<ReadingSheet | null>(null)
@@ -109,22 +110,21 @@ export default function Zaehler({ units, focus, onFocusDone }: Props) {
   // Eine angefangene Ablesung meldet das Seitenfenster selbst bei useOpenForm an, sobald etwas eingetragen ist
   // (#145, #346 Schritt 7a); ein Wechsel von Seite, Objekt oder Zeitraum fragt dann nach.
 
-  const load = useCallback(async () => {
+  const fetchAll = useCallback(async (signal: AbortSignal) => {
     const [m, r, c, h] = await Promise.all([
-      api<Meter[]>(withProperty('/api/meters', propertyId)),
-      api<Reading[]>(withProperty('/api/readings', propertyId)),
-      api<Consumption[]>(withProperty(`/api/consumption/${param}`, propertyId)),
-      api<HeatingPlant[]>(withProperty('/api/heating-plants', propertyId)),
+      api<Meter[]>(withProperty('/api/meters', propertyId), { signal }),
+      api<Reading[]>(withProperty('/api/readings', propertyId), { signal }),
+      api<Consumption[]>(withProperty(`/api/consumption/${param}`, propertyId), { signal }),
+      api<HeatingPlant[]>(withProperty('/api/heating-plants', propertyId), { signal }),
     ])
+    if (signal.aborted) return
     setMeters(m)
     setPlants(h)
     setReadings(r)
     setConsumption(c)
   }, [param, propertyId])
 
-  useEffect(() => {
-    load().catch((e: unknown) => setError(loadErrorText(e)))
-  }, [load])
+  const { state: loadState, retry, reload: load } = useLoad(fetchAll)
 
   async function saveMeter() {
     if (!meterForm) return
@@ -267,8 +267,7 @@ export default function Zaehler({ units, focus, onFocusDone }: Props) {
           <button className="btn" onClick={() => { meterErrors.clear(); setMarkedYear(''); setMeterForm(emptyMeterForm()) }}>+ Zähler anlegen</button>
         </>}
       />
-      {error && <NoticeBox level="error" action={error} />}
-
+      <LoadGate state={loadState} retry={retry} what="Zähler und Ablesungen">
       <Card title="Zähler">
         {meters.length === 0 && (
           <div className="empty">
@@ -318,6 +317,7 @@ export default function Zaehler({ units, focus, onFocusDone }: Props) {
           </Table>
         )}
       </Card>
+      </LoadGate>
 
       {sheetChoice && (
         <ReadingSheetDrawer

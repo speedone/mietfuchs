@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AssessmentView, CostItem, CostKey, ExternalMeasure, HeatingPlant, Meter, MeterType, Reading, Settlement, Settings, SplitPreviewPart, Tenancy, Unit, UploadEntry } from '../types'
 import HeatingPeriodSelect from '../components/HeatingPeriodSelect'
 import { chosenHeatingPeriod, heatingItemPeriods, heatingTaxYear, itemsOfPeriod, RUNNING_PERIOD_NOTE } from '../heatingSettlementView'
@@ -90,7 +90,9 @@ import { joinQuestions, paidOnYear, splitPaidOnQuestions } from '../../../shared
 import { spreadPartsRefusal } from '../../../shared/spread.ts'
 import { sourceLabels } from '../costSource'
 import { alreadyCarried, carryKeyDetails, carryOverBody, carryOverForm, carryOverRows, withCarryAmount, type CarryRow } from '../carryOver'
-import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro, loadErrorText } from '../api'
+import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
+import { useLoad } from '../useLoad'
+import LoadGate from '../components/LoadGate'
 import { aiSummary } from '../aiForm'
 import { assessmentOf, belongsTo, storedNote, storedPlaces, useEvaluationQueue, waitingLabel, type QueueEntry, type QueueTarget } from '../evaluationQueue'
 import { initialCandidate, readingBody, scoreCandidate, type ReadingCandidate } from '../readingCandidate'
@@ -390,14 +392,19 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   useOpenForm(carry?.some((r) => r.amount.trim() !== '') ?? false)
   const [dragOver, setDragOver] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const load = () => api<CostItem[]>(withProperty('/api/costItems', propertyId)).then(setItems)
   // Ob die Positionen dieses Objekts da sind: Erst dann schlägt das Formular aus dem Beleg den gemerkten Schlüssel vor.
   const [itemsLoaded, setItemsLoaded] = useState(false)
-  useEffect(() => {
-    load().then(() => { if (propertyId) setItemsLoaded(true) }).catch((e: unknown) => { setItemsFailed(true); setError(loadErrorText(e)) })
-    api<Meter[]>(withProperty('/api/meters', propertyId)).then((m) => { setMeters(m); setMeterData('ok') }, () => setMeterData('failed'))
+  // Der Abruf der Seite (#758, useLoad): die Positionen; die Zähler laufen daneben und melden sich über `meterData`.
+  const loadPage = useCallback((signal: AbortSignal) => {
+    api<Meter[]>(withProperty('/api/meters', propertyId), { signal }).then((m) => { if (!signal.aborted) { setMeters(m); setMeterData('ok') } }, () => { if (!signal.aborted) setMeterData('failed') })
+    return api<CostItem[]>(withProperty('/api/costItems', propertyId), { signal }).then(
+      (list) => { if (signal.aborted) return; setItems(list); setItemsFailed(false); if (propertyId) setItemsLoaded(true) },
+      (e: unknown) => { if (!signal.aborted) setItemsFailed(true); throw e },
+    )
     // Neu laden, wenn das Objekt wechselt (#92).
   }, [propertyId])
+  // `load` nach dem Speichern ist derselbe Abruf noch einmal (der letzte zählt, useLoad)
+  const { state: loadState, retry: retryLoad, reload: load } = useLoad(loadPage)
   // Ist die Abrechnung des Jahres für dieses Objekt abgeschlossen (#142)? Dann ändert eine
   // Kostenposition sie nicht mehr; die Seite sagt das, statt still weiter erfassen zu lassen.
   const [closedAt, setClosedAt] = useState<string | null>(null)
@@ -969,6 +976,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
         </>} />
       )}
 
+      <LoadGate state={loadState} retry={retryLoad} what="Kostenpositionen">
       <div className="card no-print">
         <div className="row">
           {previousCount > 0 && !carry && (
@@ -1284,6 +1292,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
         )}
 
       </Card>
+      </LoadGate>
 
       {/* Heizung PR 19 (#97): CO₂-Erstattung an Mieter, die selbst heizen; nur, wenn es einen gibt. */}
       {tenancies.some((t) => t.heatingModel === 'selfSupply') && (

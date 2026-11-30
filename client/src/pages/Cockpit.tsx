@@ -9,7 +9,10 @@ import { isNotAllocable, usageOf } from '../types'
 import { rentedWithin, usageAt } from '../../../shared/unitUsage.ts'
 import { bankOpenText, participatingUnits, cockpitSubtitle, itemsDetail, landlordCheck, LANDLORD_CHECK, noCostsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep } from '../cockpitChecks'
 import { coverageCheck, filesByItem, partsBySource } from '../receipts'
-import { api, fmtEuro, fmtDate } from '../api'
+import { api, fmtEuro, fmtDate, loadErrorText } from '../api'
+import { isFresh, useLoad } from '../useLoad'
+import { onActivateKey } from '../activateKey'
+import LoadGate from '../components/LoadGate'
 import { andList } from '../../../shared/wording.ts'
 import { hkvCutNotByConsumption } from '../../../shared/law/heizkostenv.ts'
 import { LAW_AS_OF, valueAt } from '../../../shared/law/register.ts'
@@ -104,18 +107,18 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
   // Die Anlagen sagen, in welchem Zeitraum eine Heizposition abgerechnet wird (E48, E32).
   const [plants, setPlants] = useState<HeatingPlant[]>([])
 
-  const load = useCallback(() => {
+  // `fetchAll` wirft bei einem Fehler (useLoad, #758); `load` nach einer Änderung zeigt ihn als Satz über der Seite.
+  const fetchAll = useCallback((signal: AbortSignal) => {
     return Promise.all([
-      api<Settlement>(withProperty(`/api/settlement/${param}`, propertyId)),
-      api<CostItem[]>(withProperty('/api/costItems', propertyId)),
-      api<Meter[]>(withProperty('/api/meters', propertyId)),
-      api<Consumption[]>(withProperty(`/api/consumption/${param}`, propertyId)),
+      api<Settlement>(withProperty(`/api/settlement/${param}`, propertyId), { signal }),
+      api<CostItem[]>(withProperty('/api/costItems', propertyId), { signal }),
+      api<Meter[]>(withProperty('/api/meters', propertyId), { signal }),
+      api<Consumption[]>(withProperty(`/api/consumption/${param}`, propertyId), { signal }),
     ])
-      .then(([s, c, m, k]) => { setSettlement(s); setCostItems(c); setMeters(m); setConsumption(k); setError('') })
-      .catch((e) => setError(String((e as Error).message)))
+      .then(([s, c, m, k]) => { if (signal.aborted) return; setSettlement(s); setCostItems(c); setMeters(m); setConsumption(k); setError('') })
   }, [param, propertyId])
-
-  useEffect(() => { void load() }, [load])
+  const { state: loadState, retry, reload: refetch } = useLoad(fetchAll)
+  const load = useCallback(() => refetch().catch((e: unknown) => setError(loadErrorText(e))), [refetch])
   useEffect(() => {
     api<HeatingSettlementInfo[]>(withProperty('/api/heating-settlements', propertyId)).then(setHeatingList).catch(() => setHeatingList([]))
     api<HeatingPlant[]>(withProperty('/api/heating-plants', propertyId)).then(setPlants).catch(() => setPlants([]))
@@ -451,10 +454,10 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
       {/* Sichtprüfung S11/E56: Titel wie in der Navigation, mit dem Objekt darüber wie auf jeder Seite */}
       <PageHeader
         title={`Cockpit · Abrechnung ${label}`}
-        subtitle={cockpitSubtitle({ loaded: !!settlement, fresh: !!fresh, open: openTitles, sentAt, closed: !!settlement?.closed, deadline: settlement?.deadline ?? null, start: start.text })}
+        subtitle={loadState.phase === 'failed' ? undefined : cockpitSubtitle({ loaded: !!settlement && isFresh(loadState), fresh: !!fresh, open: openTitles, sentAt, closed: !!settlement?.closed, deadline: settlement?.deadline ?? null, start: start.text })}
         actions={
           // Ohne Daten gibt es weder einen Entwurf noch eine Frist, die zu nennen wäre (N12).
-          !fresh && (
+          isFresh(loadState) && !fresh && (
             <>
               {statusBadge}
               {settlement && !settlement.closed?.sentAt && (
@@ -467,7 +470,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
         }
       />
 
-      {error && <NoticeBox level="error" action={error} />}
+      {error && loadState.phase === 'ready' && <NoticeBox level="error" action={error} />}
 
       {/* #765: Im leeren Cockpit steht der erste Schritt über der Frage zu neuen Versionen. */}
       {!fresh && !consentHeld && consentPending(settings, updateStatus) && <UpdateConsent onAnswered={reload} downloads={updateDownloads} />}
@@ -475,6 +478,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
 
       <UpcomingCard list={upcoming} onAction={followUpcoming} />
 
+      <LoadGate state={loadState} retry={retry} what="den Abrechnungsstand">
       {fresh ? (
         <>
         <div className="card">
@@ -515,7 +519,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
                     onClick={clickable ? () => (c.go ? c.go() : onNavigate(c.tab!, c.focus)) : undefined}
                     role={clickable ? 'button' : undefined}
                     tabIndex={clickable ? 0 : undefined}
-                    onKeyDown={clickable ? (e) => { if (e.key === 'Enter') (c.go ? c.go() : onNavigate(c.tab!, c.focus)) } : undefined}
+                    onKeyDown={clickable ? onActivateKey(() => (c.go ? c.go() : onNavigate(c.tab!, c.focus))) : undefined}
                   >
                     <span className={`ampel ${c.level === 'leer' ? '' : c.level}`} style={c.level === 'leer' ? { background: 'var(--line)' } : undefined} />
                     <div className="grow">
@@ -603,6 +607,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
           )}
         </>
       )}
+      </LoadGate>
 
       {bankLine && (
         <Card title="Kontoauszug">

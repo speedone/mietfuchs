@@ -51,6 +51,35 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Alle Seiten: Laden und Ladefehler sehen überall gleich aus ([#758](https://github.com/speedone/mietfuchs/issues/758)). Solange eine
+  Seite lädt, steht „Lade …“ da, und nie ein Leerzustand wie „Noch keine Zähler angelegt“ oder „Legen Sie zuerst eine Wohnung
+  an“ (vorher sah ein langsamer Start aus wie ein leerer Bestand). Scheitert das Laden, nennt die Seite, was nicht geladen
+  wurde („Nicht geladen: Zähler und Ablesungen“), sagt den Satz, den Mietfuchs geantwortet hat, und bietet „Erneut versuchen“;
+  vorher blieb ein weißer Bereich, ein Satz ohne Weg weiter oder eine Seite, die leer aussah, obwohl nur das Laden gescheitert
+  war. Das gilt für Cockpit, Belege (Eingang und Ordner), Zähler & Stände, Kosten, Mietkonto, Kontoauszug, Heizkosten,
+  Abrechnung, Kostenvergleich, Steuer, Verlauf und für den Bestand der ganzen Oberfläche (Wohnungen, Mietverhältnisse,
+  Einstellungen), die Hilfe bleibt auch dann erreichbar. Hat Mietfuchs geantwortet, steht seine Meldung da, „nicht
+  erreichbar“ nur, wenn keine Antwort kam.
+- Seiten mit Jahres- oder Reiterwechsel: Die letzte Antwort zählt, nicht die letzte Anfrage. Wechselte man das Jahr im Mietkonto
+  oder den Reiter der Abrechnung, bevor die vorige Antwort da war, standen die Zahlen des alten Jahres unter dem neuen, und
+  „Abschließen“ ging an das neue Ziel mit den alten Daten. Jetzt wird der überholte Abruf abgebrochen. Solange Auswahl und
+  gezeigte Daten nicht zusammenpassen, steht der Inhalt nicht bedienbar da („Lade …“ nach einer Fünftelsekunde), „+ Zahlung
+  anlegen“ und „Monate als bezahlt erfassen“ sind gesperrt, und ein Fehler beim Auffrischen steht über dem alten Stand mit
+  „Erneut versuchen“. Dasselbe gilt nach einem Objektwechsel, bis der Bestand des neuen Objekts da ist.
+- Stammdaten: Konnten die Kautionsbuchungen oder die Heizanlagen nicht geladen werden, löscht und ändert Mietfuchs nichts, was
+  von ihnen abhängt, sondern sagt es und bietet „Erneut versuchen“ (vorher fragte die Löschfrage „0 Buchungen“, der
+  Mieterwechsel ließ die Heizvorauszahlung aus).
+- Cockpit: Die Zeilen der Checkliste lassen sich auch mit der Leertaste bedienen (bisher nur mit Enter), tragen die Rolle
+  „Knopf“ und zeigen den Fokus. Solange der Abrechnungsstand lädt oder nicht geladen werden konnte, steht keine Plakette
+  „Entwurf“ im Kopf.
+- Fehlermeldungen ohne Satz von Mietfuchs: Antwortet ein vorgeschalteter Server (Proxy) mit 502 oder 500 und einer
+  Webseite, steht ein Satz in Alltagsworten da („Mietfuchs hat gerade nicht richtig geantwortet. Warten Sie einen Moment …“)
+  und der Code nur als Zusatz in Klammern, statt „500 Internal Server Error“. Eine gesperrte Datenbank („SQLITE_BUSY:
+  database is locked“) erscheint als Satz, was los ist und was zu tun ist, der technische Text steht nur dahinter.
+- Netzfehler: Ist Mietfuchs länger nicht erreichbar, fragt die Seite nicht mehr alle zwei Sekunden nach, sondern in
+  wachsendem Abstand (2, 4, 8, 16, höchstens 30 Sekunden), im verborgenen Tab gar nicht und beim Zurückkehren sofort
+  einmal. Der Satz zum Netzfehler steht im Seitenfenster nur einmal da (nicht zugleich als Mitteilung) und verschwindet,
+  sobald Mietfuchs wieder antwortet.
 - Anmeldung: Endet die Anmeldung, während Mietfuchs im Browser offen ist (Zeit ohne Nutzung abgelaufen, Neustart des
   Containers, in einem anderen Tab abgemeldet), erscheint das Anmeldefenster jetzt von selbst, wenn die Zeit um ist oder
   das Fenster wieder sichtbar wird, und verdeckt die Seite, bis Sie sich angemeldet haben; was Sie eingegeben haben,

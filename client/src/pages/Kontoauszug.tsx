@@ -2,7 +2,9 @@
 // Konten. Unabhängig vom gewählten Objekt: Ein Konto empfängt Mieten mehrerer Häuser. Vorschläge, offene Beträge und
 // Sätze kommen vom Server, die Entscheidungen der Zeilen aus bankView.ts. Nichts davon geht in den Browserspeicher.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, ApiError, errorText, fmtDate, fmtEuro } from '../api'
+import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
+import { useLoad } from '../useLoad'
+import LoadGate from '../components/LoadGate'
 import { decisionsOf, initialRow, isUntouched, untouchedGreen, untouchedWithoutSuggestion, type BankRow } from '../bankView'
 import type { BankAccountInfo, BankLinkPreview, BankPayerView, BankTransactionView } from '../types'
 import BankAccountsCard from '../components/BankAccountsCard'
@@ -40,14 +42,16 @@ export default function Kontoauszug() {
   const [busy, setBusy] = useState(false)
 
   // Neu laden; die Wahl je Zeile bleibt, solange der Umsatz offen ist (auch nach einer 409).
-  const load = useCallback(async () => {
-    try {
+  // `fetchAll` wirft bei einem Fehler (useLoad, #758); `load` nach einer Aktion zeigt ihn als Satz.
+  const fetchAll = useCallback(async (signal: AbortSignal) => {
+    {
       const [acc, open, ten, pay] = await Promise.all([
-        api<BankAccountInfo[]>('/api/bank/accounts'),
-        api<BankTransactionView[]>('/api/bank/transactions?state=open'),
-        api<TenancyOption[]>('/api/bank/tenancies'),
-        api<BankPayerView[]>('/api/bank/payers'),
+        api<BankAccountInfo[]>('/api/bank/accounts', { signal }),
+        api<BankTransactionView[]>('/api/bank/transactions?state=open', { signal }),
+        api<TenancyOption[]>('/api/bank/tenancies', { signal }),
+        api<BankPayerView[]>('/api/bank/payers', { signal }),
       ])
+      if (signal.aborted) return
       setAccounts(acc)
       setTenancies(ten)
       setPayers(pay)
@@ -56,10 +60,10 @@ export default function Kontoauszug() {
         return kept && kept.tx.openCents === tx.openCents ? { ...kept, tx } : initialRow(tx)
       }))
       setLoadError(null)
-    } catch (e) {
-      setLoadError(errorText(e))
     }
   }, [])
+  const { state: loadState, retry, reload } = useLoad(fetchAll)
+  const load = useCallback(() => reload().catch((e: unknown) => setLoadError(loadErrorText(e))), [reload])
   const loadDone = useCallback(async () => {
     try {
       setDone(await api<BankTransactionView[]>('/api/bank/transactions?state=done'))
@@ -67,7 +71,6 @@ export default function Kontoauszug() {
       toast(errorText(e), 'error')
     }
   }, [toast])
-  useEffect(() => { void load() }, [load])
   useEffect(() => { if (showDone) void loadDone() }, [showDone, loadDone])
 
   const book = async (chosen: BankRow[]) => {
@@ -165,15 +168,16 @@ export default function Kontoauszug() {
     <>
       <PageHeader context="none" title="Kontoauszug"
         subtitle={<>Den Auszug Ihrer Bank einlesen (<Term id="bankFormats">camt oder MT940</Term>, auch als ZIP) und die Mieteingänge den Mietverhältnissen zuordnen.</>}
-        actions={!empty && (accounts !== null || loadError !== null) ? <button type="button" className="btn" onClick={choose}>Kontoauszug einlesen</button> : undefined} />
+        actions={!empty && loadState.phase !== 'loading' ? <button type="button" className="btn" onClick={choose}>Kontoauszug einlesen</button> : undefined} />
       <input ref={fileInput} type="file" className="sr-only" aria-label="Datei mit Kontoauszügen" accept=".xml,.sta,.txt,.940,.mt940,.zip"
         onChange={(e) => {
           const chosen = e.target.files?.[0] ?? null
           e.target.value = ''
           if (chosen) setFile(chosen)
         }} />
-      {loadError && <NoticeBox level="error" action={loadError} />}
+      {loadError && loadState.phase === 'ready' && <NoticeBox level="error" action={loadError} />}
       <p className="muted">{RETENTION_SENTENCE}</p>
+      <LoadGate state={loadState} retry={retry} what="Konten und Umsätze">
       {empty && (
         <EmptyState action={{ label: 'Kontoauszug einlesen', onClick: choose }}>
           Noch kein Kontoauszug eingelesen. Laden Sie ihn bei Ihrer Bank als Datei herunter; Mietfuchs schlägt danach vor, welcher Eingang zu welchem Mietverhältnis gehört.
@@ -233,6 +237,7 @@ export default function Kontoauszug() {
       )}
       {accounts !== null && accounts.length > 0 && <BankAccountsCard accounts={accounts} onChanged={() => void load()} />}
       {payers.length > 0 && <BankPayersCard payers={payers} tenancies={tenancies} onChanged={() => void load()} />}
+      </LoadGate>
       {file && (
         <BankImportDrawer key={`${file.name}:${file.size}:${file.lastModified}`} file={file} tenancies={tenancies}
           onClose={() => setFile(null)}

@@ -9,6 +9,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { JumpTarget } from '../focus'
 import type { AiStatus, AssessmentView, CostItem, LineDecision, Reading, Settings, Unit, UploadInfo, Meter } from '../types'
 import { calendarPeriod, periodContext, periodOfKey, rulesOf, startYearOf } from '../../../shared/period.ts'
+import { useLoad, combineLoads } from '../useLoad'
+import LoadGate from '../components/LoadGate'
 import { api, errorText, fmtEuro, loadErrorText } from '../api'
 import { appFetch } from '../access'
 import { aiSummary } from '../aiForm'
@@ -167,21 +169,25 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     }
   }
 
-  const loadData = () => Promise.all([
-    api<CostItem[]>(withProperty('/api/costItems', propertyId)).then(setExistingItems),
-    Promise.all([api<Meter[]>(withProperty('/api/meters', propertyId)), api<Reading[]>(withProperty('/api/readings', propertyId))])
-      .then(([m, r]) => { setMeters(m); setReadings(r); setMeterData('ok') }, (e: unknown) => { setMeterData('failed'); throw e }),
-    loadOpenAssessments(propertyId).then((open) => {
+  const loadData = (signal: AbortSignal) => Promise.all([
+    api<CostItem[]>(withProperty('/api/costItems', propertyId), { signal }).then((list) => { if (!signal.aborted) setExistingItems(list) }),
+    Promise.all([api<Meter[]>(withProperty('/api/meters', propertyId), { signal }), api<Reading[]>(withProperty('/api/readings', propertyId), { signal })])
+      // Fehlen die Zähler, bleibt der Eingang bedienbar (`meterData`: Vorschläge ohne Zuordnung); der Satz steht über der Seite,
+      // und nur der übrige Bestand hängt am Gate (#758).
+      .then(([m, r]) => { if (!signal.aborted) { setMeters(m); setReadings(r); setMeterData('ok') } }, (e: unknown) => { if (!signal.aborted) { setMeterData('failed'); setError(loadErrorText(e)) } }),
+    loadOpenAssessments(propertyId, signal).then((open) => {
+      if (signal.aborted) return
       setAssessments((list) => [...list.filter((x) => !x.open && !open.some((o) => o.id === x.id)), ...open])
       settleBooked(open)
     }),
   ])
   // Mit dem Bestand der Seite: Was hier gebucht oder zugeordnet wird, steht danach im Ordner richtig.
-  const reloadAll = () => Promise.all([loadData(), stock.reload()])
-  useEffect(() => {
-    loadData().catch((e: unknown) => setError(loadErrorText(e)))
-    // Neu laden, wenn das Objekt wechselt (#92).
-  }, [propertyId])
+  const reloadAll = () => Promise.all([inboxLoad.reload(), stock.reload()])
+  // Neu laden, wenn das Objekt wechselt (#92); der Zustand zählt mit dem des Bestands der Seite (#758, useLoad).
+  const loadForProperty = useCallback((signal: AbortSignal) => loadData(signal), [propertyId])
+  const inboxLoad = useLoad(loadForProperty)
+  const loadState = combineLoads(inboxLoad.state, stock.state)
+  const retryLoad = () => { inboxLoad.retry(); stock.retry() }
 
   // Kommt eine Antwort der Warteschlange (ausgewertet, gespeichert, gescheitert), steht der Beleg danach in der Ablage
   // und gegebenenfalls unter „Ohne Position“: einmal je Eintrag und Zustand den Bestand neu laden.
@@ -322,11 +328,11 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
       }
     } catch (e) {
       setError(`Nicht übernommen: ${errorText(e)}`)
-      await loadData()
+      await inboxLoad.reload()
       return
     }
     patchEntry(entry.id, { status: 'übernommen' })
-    await loadData()
+    await inboxLoad.reload()
   })
 
   // Übernimmt alle grünen Vorschläge: je Auswertung Vorschau und Buchung auf dem Server, dann
@@ -793,7 +799,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
 
   return (
     <>
-      {(error || stock.error) && (isBankFileError(error)
+      {(error || (stock.error && loadState.phase === 'ready')) && (isBankFileError(error)
         ? <NoticeBox level="error" action={error}><button type="button" className="btn small secondary" onClick={() => onNavigate('kontoauszug')}>Zur Seite Kontoauszug</button></NoticeBox>
         : <NoticeBox level="error" action={error || stock.error} />)}
       {pending && <div className="warn">{pending}</div>}
@@ -868,6 +874,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
         )}
       </div>
 
+      <LoadGate state={loadState} retry={retryLoad} what="den Eingang und Ihre Belege">
       {/* Eine offene Auswertung steht hier ohnehin als Karte (alle Jahre des Objekts) */}
       <OtherQueueEntries queue={all} propertyId={propertyId} period={key}
         shown={(x) => x.status === 'fertig' && isInvoice(x) && assessments.some((v) => v.id === assessmentOf(x)?.id)} />
@@ -920,6 +927,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
       {empty && stock.loadedOnce && (
         <div className="card"><div className="empty">Alles erledigt. Neue Belege legen Sie oben ab; erfasste finden Sie im Ordner.</div></div>
       )}
+      </LoadGate>
 
       {hasAdopted && (
         <div className="card no-print">

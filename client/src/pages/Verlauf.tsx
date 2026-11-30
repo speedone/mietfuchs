@@ -6,9 +6,11 @@
 // Einspielen) als eigene, ruhige Zeilen mit „Zu diesem Stand zurückkehren …“. Geht ein Rücksprung Schritt für Schritt
 // nicht, aber liegt der Stand als Sicherung vor, nimmt der Server sie, und die Rückfrage sagt das. Nach dem Einspielen
 // einer Sicherung lädt die Seite immer neu.
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useFocusFirstNew } from '../focusNew'
 import { api, ApiError, errorText } from '../api'
+import { useLoad } from '../useLoad'
+import LoadGate from '../components/LoadGate'
 import Card from '../components/Card'
 import Field from '../components/Field'
 import PageHeader from '../components/PageHeader'
@@ -219,20 +221,19 @@ export default function Verlauf({ reloadPage = () => window.location.reload(), o
 
   // Geblättert wird ab der ältesten Gruppe; eine Seite ist voll, wenn sie so viele Gruppen trägt wie verlangt.
   const groupsOf = (list: JournalItem[]) => list.filter((i): i is JournalGroup => !isSnapshot(i))
-  const fetchPage = (before: number | null) => api<JournalItem[]>(journalQuery(filter, propertyId, before, PAGE))
-  useEffect(() => {
+  const fetchPage = (before: number | null, signal?: AbortSignal) => api<JournalItem[]>(journalQuery(filter, propertyId, before, PAGE), signal ? { signal } : undefined)
+  const firstPage = useCallback((signal: AbortSignal) => {
     const mine = ++generation.current
     focusNew.cancel()
     busy.current = false
     setLoading(false)
     setItems(null)
     setError('')
-    fetchPage(null).then(
-      (page) => { if (mine === generation.current) { setItems(page); setMore(groupsOf(page).length === PAGE) } },
-      (e: unknown) => { if (mine === generation.current) setError(errorText(e)) },
-    )
+    return fetchPage(null, signal).then((page) => { if (!signal.aborted && mine === generation.current) { setItems(page); setMore(groupsOf(page).length === PAGE) } })
     // fetchPage hängt nur an filter und propertyId.
   }, [propertyId, filter, reloads])
+  // Die erste Seite über das gemeinsame Muster (#758): „Lade …“, bei einem Fehler „Erneut versuchen“; die Filter bleiben stehen
+  const { state: loadState, retry } = useLoad(firstPage)
 
   // Ein zweiter Klick, solange die Seite lädt, holt nicht dieselbe Seite noch einmal (K4).
   const loadMore = () => {
@@ -378,10 +379,10 @@ export default function Verlauf({ reloadPage = () => window.location.reload(), o
       </details>
       {restored && <div className="ok" role="status">{restored}</div>}
       {restoring && <div className="ok" role="status">Die Sicherung wird eingespielt, danach lädt die Seite neu …</div>}
-      {error && <NoticeBox level="error" title="Der Verlauf ließ sich nicht laden" action={error} />}
+      {error && <NoticeBox level="error" title="Weitere Änderungen ließen sich nicht laden" action={error} />}
       <Card title="Änderungen und Sicherungen">
         <Filters filter={filter} onChange={setFilter} propertyName={propertyCtx?.property?.name ?? null} />
-        {items === null && !error && <p className="muted">Wird geladen …</p>}
+        <LoadGate state={loadState} retry={retry} what="den Verlauf">
         {items && items.length === 0 && (
           <p className="muted">
             {unfiltered ? 'Noch keine Änderungen. Sobald Sie etwas anlegen, ändern oder löschen, steht es hier.' : 'Keine Änderung passt zu diesem Filter.'}
@@ -399,6 +400,7 @@ export default function Verlauf({ reloadPage = () => window.location.reload(), o
             </button>
           </div>
         )}
+        </LoadGate>
       </Card>
     </>
   )

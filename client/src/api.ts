@@ -13,6 +13,36 @@ export class ApiError extends Error {
   }
 }
 
+// Der Satz zu einer Antwort ohne eigenen Satz des Servers (#758): meist ein Zwischenserver (Proxy), der mit 502 oder 500
+// und einer HTML-Seite antwortet. Der Statuscode steht nur als Zusatz dahinter, nie als Anfang: „500 Internal Server Error“
+// sagt dem Vermieter nichts.
+export function statusSentence(status: number): string {
+  if (status === 404) return 'Mietfuchs kennt diese Adresse nicht. Laden Sie die Seite neu; hilft das nicht, starten Sie Mietfuchs neu.'
+  if (status === 413) return 'Die Datei ist zu groß, um sie zu senden. Bitte wählen Sie eine kleinere Datei.'
+  if (status === 401 || status === 403) return 'Mietfuchs hat die Anfrage nicht angenommen. Bitte melden Sie sich neu an und versuchen Sie es noch einmal.'
+  if (status >= 500 || status === 408 || status === 429) {
+    return 'Mietfuchs hat gerade nicht richtig geantwortet. Warten Sie einen Moment und versuchen Sie es noch einmal; hilft das nicht, starten Sie Mietfuchs neu.'
+  }
+  return 'Mietfuchs hat die Anfrage nicht angenommen. Laden Sie die Seite neu und versuchen Sie es noch einmal.'
+}
+
+// Ein Text, der für Entwickler geschrieben ist (SQLite- und Netzkennungen, SQL, Fehler des Parsers, Aufrufstapel).
+const TECHNICAL = /\bSQLITE_[A-Z_]+|database (table )?is locked|\bE(CONNREFUSED|CONNRESET|NOENT|ACCES|PERM|BUSY|TIMEDOUT|NOTFOUND|MFILE|XIST)\b|^Failed query|Unexpected (token|end of)|is not valid JSON|\bundefined\b|Cannot read propert|\bat \S+:\d+:\d+/i
+
+// Merkmale eines deutschen Satzes: Umlaut oder ein häufiges Wort. Texte der Entwickler (SQLITE_BUSY …) tragen keines.
+const GERMAN = /[äöüÄÖÜß]|\b(der|die|das|den|dem|nicht|bitte|ist|und|sie|für|mit|kein|keine|gibt|wurde|wird|bei|oder)\b/i
+
+// Die Meldung, wie die Oberfläche sie zeigt: der deutsche Satz des Servers unverändert; ohne Satz (kein JSON, kein `error`)
+// der Satz zum Status mit dem Code in Klammern; ein technischer Text nie allein, sondern als Zusatz hinter einem Satz.
+// Wo der Server den technischen Text schon eingeordnet hat („Technischer Befund: …“), bleibt sein Satz.
+export function readableMessage(message: string | undefined, status: number): string {
+  if (!message) return `${statusSentence(status)} (Fehler ${status})`
+  // Ein deutscher Satz des Servers bleibt, auch wenn er einen Namen trägt, der technisch aussieht (K5)
+  // „Failed query …“ ist immer technisch, auch wenn die Abfrage einen Namen mit Umlaut enthält
+  if (/Technischer Befund:/.test(message) || (!/^Failed query/i.test(message) && GERMAN.test(message)) || !TECHNICAL.test(message)) return message
+  return `${statusSentence(status)} (${message})`
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const headers =
     init?.body && !(init.body instanceof FormData)
@@ -23,7 +53,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     const raw: unknown = await res.json().catch(() => ({}))
     const data: Record<string, unknown> = raw !== null && typeof raw === 'object' ? { ...raw } : {}
-    const message = typeof data.error === 'string' && data.error ? data.error : `${res.status} ${res.statusText}`
+    const message = readableMessage(typeof data.error === 'string' ? data.error : undefined, res.status)
     throw new ApiError(message, res.status, data)
   }
   return res.json() as Promise<T>

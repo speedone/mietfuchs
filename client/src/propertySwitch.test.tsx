@@ -209,3 +209,18 @@ test('Einstellungen ohne Änderung: kein offenes Formular', async () => {
   await waitFor(() => expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-2'))
   expect(screen.queryByRole('button', { name: /Objekt wechseln/ })).toBeNull()
 })
+
+// #758 K7: Beim Objektwechsel zeigt eine Seite, deren eigener Abruf schneller ist als der Bestand der Schale, nicht bedienbar
+// den alten Bestand (Wohnungen und Mietverhältnisse des alten Objekts), bis Bestand und Auswahl zusammenpassen.
+test('Objektwechsel: solange der Bestand des neuen Objekts lädt, ist die Seite nicht bedienbar', async () => {
+  let release = () => {}
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: /Mietkonto/ }))
+  await screen.findByRole('button', { name: /Zahlung anlegen/ })
+  unitsGate['objekt-2'] = new Promise<void>((resolve) => { release = resolve })
+  switchTo('objekt-2')
+  await waitFor(() => expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-2'))
+  await waitFor(() => expect(document.querySelector('main [data-load-inert]')).toBeTruthy())
+  release()
+  await waitFor(() => expect(document.querySelector('main [data-load-inert]')).toBeNull())
+})

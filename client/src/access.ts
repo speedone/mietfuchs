@@ -102,9 +102,12 @@ export async function appFetch(input: RequestInfo | URL, init?: RequestInit): Pr
   } catch (e) {
     // Ein eigener Abbruch bleibt einer; alles andere ist die Verbindung, und der Browser nennt sie nur englisch (#774)
     if (init?.signal?.aborted === true || isAbort(e)) throw e
+    setOffline(true)
     window.dispatchEvent(new Event(OFFLINE_EVENT))
     throw new OfflineError(e)
   }
+  // Eine Antwort, welche auch immer, heißt: Mietfuchs ist wieder da (#758)
+  setOffline(false)
   if (res.status === 401 && typeof res.clone === 'function') {
     const body: unknown = await res.clone().json().catch(() => null)
     const demand = demandOf(res.status, body)
@@ -122,6 +125,32 @@ export async function appFetch(input: RequestInfo | URL, init?: RequestInit): Pr
 // Formular.
 // Ein Abruf scheiterte am Netz: AccessGate fragt dann, bis Mietfuchs wieder antwortet, und lädt nach (App.tsx)
 export const OFFLINE_EVENT = 'mietfuchs:netz-weg'
+// Ob der letzte Abruf am Netz scheiterte (#758). Der Satz zum Netzfehler steht an einer Stelle und verschwindet von selbst,
+// sobald ein Abruf wieder eine Antwort bekommt: Formulare nehmen ihn dann zurück (ErrorSummary.tsx), und eine Mitteilung
+// mit demselben Satz kommt nicht zusätzlich, solange ein Formular ihn zeigt (feedback.tsx, `formsShowingOffline`).
+let offline = false
+const offlineListeners = new Set<() => void>()
+export const isOffline = (): boolean => offline
+export function setOffline(value: boolean): void {
+  if (offline === value) return
+  offline = value
+  for (const l of [...offlineListeners]) l()
+}
+export function subscribeOffline(listener: () => void): () => void {
+  offlineListeners.add(listener)
+  return () => { offlineListeners.delete(listener) }
+}
+let shownInForms = 0
+const formListeners = new Set<() => void>()
+export const formsShowingOffline = (): number => shownInForms
+export function noteFormShowsOffline(delta: 1 | -1): void {
+  shownInForms += delta
+  for (const l of [...formListeners]) l()
+}
+export function subscribeFormsShowingOffline(listener: () => void): () => void {
+  formListeners.add(listener)
+  return () => { formListeners.delete(listener) }
+}
 export function onOffline(listener: () => void): () => void {
   window.addEventListener(OFFLINE_EVENT, listener)
   return () => window.removeEventListener(OFFLINE_EVENT, listener)

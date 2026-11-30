@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { isOffline, noteFormShowsOffline, OFFLINE_TEXT, subscribeOffline } from '../access'
 import type { Problem } from '../formProblems'
 
 // Die eine Fehler-API der Formulare (#346, Schritt 3; Spezifikation Abschnitt 3 „Fehler: am Feld und als
@@ -46,6 +47,20 @@ export function useFormError<F extends string = string>(): FormErrors<F> {
     s.problems.some((p) => p.field === field) ? { ...s, problems: s.problems.filter((p) => p.field !== field) } : s
   )), [])
   const idFor = useCallback((field: F) => `${base}-${field}`, [base])
+  // Der Satz zum Netzfehler (#758): Solange ein Formular ihn zeigt, kommt er nicht noch einmal als Mitteilung; kommt
+  // Mietfuchs zurück, nimmt das Formular ihn von selbst zurück, denn nichts daran ist ein Fehler der Eingabe.
+  const shown = state.problems.some((p) => p.text === OFFLINE_TEXT)
+  useEffect(() => {
+    if (!shown) return
+    noteFormShowsOffline(1)
+    return () => noteFormShowsOffline(-1)
+  }, [shown])
+  const offline = useSyncExternalStore(subscribeOffline, isOffline, () => false)
+  const wasOffline = useRef(offline)
+  useEffect(() => {
+    if (wasOffline.current && !offline) setState((s) => (s.problems.some((p) => p.text === OFFLINE_TEXT) ? { ...s, problems: s.problems.filter((p) => p.text !== OFFLINE_TEXT) } : s))
+    wasOffline.current = offline
+  }, [offline])
   return useMemo(() => ({
     state,
     show,

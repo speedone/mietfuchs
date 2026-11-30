@@ -4,7 +4,9 @@ import type { CostItem, HeatingSettlementInfo, LetterTemplates, Notice, NoticeSu
 import {
   heatingChoices, heatingOnlyNote, heatingOverridesWith, prepaymentLabel, prepaymentSplit, recommendedDeadlineText, settlementPaths, settlementTitle, totalLabel,
 } from '../heatingSettlementView'
-import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
+import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText, parseEuro } from '../api'
+import { useLoad } from '../useLoad'
+import LoadGate from '../components/LoadGate'
 import { appFetch } from '../access'
 import { invoiceLabel, renderInvoicePages } from '../pdfPreview'
 import { usePeriod } from '../period'
@@ -260,29 +262,39 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     toast('Anschreiben gespeichert.')
   }
 
-  const load = useCallback(() => {
+  // `fetchPrimary` wirft bei einem Fehler (useLoad, #758); `load` nach dem Speichern zeigt ihn als Satz über der Seite.
+  const fetchPrimary = useCallback((signal: AbortSignal) => {
     return Promise.all([
-      api<Settlement>(withProperty(paths.load, propertyId)),
-      api<CostItem[]>(withProperty('/api/costItems', propertyId)),
+      api<Settlement>(withProperty(paths.load, propertyId), { signal }),
+      api<CostItem[]>(withProperty('/api/costItems', propertyId), { signal }),
       // Frühere Abschlüsse (#56). Fehlt die Route (älterer Server), bleibt die Liste leer.
       // Nur ein älterer Server ohne die Route (404) heißt „keine“; jeder andere Fehler wird gezeigt.
-      api<HistoryEntry[]>(withProperty(paths.history, propertyId)).catch((e: unknown) => {
-        if (/\b404\b/.test(String((e as Error).message))) return []
+      api<HistoryEntry[]>(withProperty(paths.history, propertyId), { signal }).catch((e: unknown) => {
+        if (e instanceof ApiError && e.status === 404) return []
         throw e
       }),
     ])
-      .then(([d, c, h]) => { setData(d); setCostItems(c); setHistory(h); setError('') })
-      .catch((e) => setError(String((e as Error).message)))
-      .then(() => Promise.all([
-        api<unknown>(withProperty('/api/letter-texts', propertyId)).then((t) => setTemplates(asTemplates(t))).catch(() => setTemplates(null)),
-        api<Record<string, TenancyLetter>>(withProperty(`${paths.load}/letters`, propertyId)).then(setTenancyLetters).catch(() => setTenancyLetters({})),
-        // Ein älterer Server ohne die Route: ohne Logo und Briefpapier.
-        api<unknown>(withProperty('/api/letter-design', propertyId)).then((d) => setDesigns(asLetterDesigns(d))).catch(() => setDesigns(null)),
-      ]))
-      .then(() => api<HeatingSettlementInfo[]>(withProperty('/api/heating-settlements', propertyId)).then(setHeatingList).catch(() => setHeatingList([])))
+      .then(([d, c, h]) => { if (signal.aborted) return; setData(d); setCostItems(c); setHistory(h); setError('') })
   }, [paths.load, paths.history, propertyId])
-
-  useEffect(() => { void load() }, [load])
+  // Anschreiben, Briefpapier und Heizkostenliste: jede mit eigenem Ersatz, wenn der Abruf scheitert; die Seite wartet nicht darauf.
+  const fetchSecondary = useCallback((signal: AbortSignal) => Promise.all([
+    api<unknown>(withProperty('/api/letter-texts', propertyId), { signal }).then((t) => { if (!signal.aborted) setTemplates(asTemplates(t)) }).catch(() => { if (!signal.aborted) setTemplates(null) }),
+    api<Record<string, TenancyLetter>>(withProperty(`${paths.load}/letters`, propertyId), { signal }).then((l) => { if (!signal.aborted) setTenancyLetters(l) }).catch(() => { if (!signal.aborted) setTenancyLetters({}) }),
+    // Ein älterer Server ohne die Route: ohne Logo und Briefpapier.
+    api<unknown>(withProperty('/api/letter-design', propertyId), { signal }).then((d) => { if (!signal.aborted) setDesigns(asLetterDesigns(d)) }).catch(() => { if (!signal.aborted) setDesigns(null) }),
+  ]).then(() => api<HeatingSettlementInfo[]>(withProperty('/api/heating-settlements', propertyId), { signal }).then((l) => { if (!signal.aborted) setHeatingList(l) }).catch(() => { if (!signal.aborted) setHeatingList([]) })), [paths.load, propertyId])
+  // Die Seite ist geladen, sobald das Wesentliche da ist; der überholte Abruf macht nicht weiter (sein Signal gilt nicht mehr)
+  // Nach dem ersten Laden (und beim Neuladen nach dem Speichern) wartet der Abruf auch auf Anschreiben und Briefpapier
+  const shown = useRef(false)
+  const loadPage = useCallback((signal: AbortSignal) => fetchPrimary(signal).then(() => {
+    if (signal.aborted) return
+    const secondary = fetchSecondary(signal)
+    return shown.current ? secondary : undefined
+  }), [fetchPrimary, fetchSecondary])
+  const { state: loadState, retry, reload: reloadPage } = useLoad(loadPage)
+  shown.current = loadState.phase === 'ready'
+  // Nach dem Speichern: dieselbe Auswahl neu, der Fehler steht als Satz über der Seite; das Signal gilt auch hier nur für den letzten Abruf
+  const load = useCallback(() => reloadPage().catch((e: unknown) => setError(loadErrorText(e))), [reloadPage])
   // Für den ganzen Bestand, deshalb nicht in `load()`: Die Heizkostenliste wartet nicht darauf, und Speichern lädt sie nicht neu.
   useEffect(() => {
     api<UploadEntry[]>('/api/uploads').then((list) => setBookedList(filesByItem(list))).catch(() => setBookedList(NO_BOOKED_FILES))
@@ -841,7 +853,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
       <div className="no-print">
         <PageHeader title="Abrechnung" subtitle={'Die fertige Nebenkostenabrechnung pro Mieter - als PDF speichern über „Drucken“.'} />
       </div>
-      {error && <NoticeBox level="error" action={error} />}
+      {error && loadState.phase === 'ready' && <NoticeBox level="error" action={error} />}
       {/* Teil 2b: Mit Briefpapier ohne Seitenrand, das Papier der Folgeseiten einmal für alle Druckseiten. */}
       {design.paper && <style>{PAPER_PAGE_CSS}</style>}
       {/* Auch für Strg+P und das Menü des Browsers, nicht nur im Fenster „Drucken“ (Durchsicht K2 zu PR #443). */}
@@ -855,11 +867,9 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
         />
       )}
 
-      {/* Zone 1, die Kopfzeile: welche Abrechnung, ihr Stand und die Frist, rechts der eine Primärknopf des Zustands,
-          „Drucken“ und „Mehr“. Im leeren Zeitraum gibt es nichts zu drucken (N12); den Umschalter zur
-          Heizkostenabrechnung gibt es trotzdem. In der Vorschau eines Mieters steht statt ihrer die Leiste der Vorschau. */}
-      {!preview && data && (!empty || choices.length > 0) && (
-      <div ref={sentAtCard} {...jumpAt('sentAt', 'card no-print')}>
+      {/* Die Wahl „Welche Abrechnung?“ steht vor dem Gate und bleibt bedienbar, während die andere lädt (#758) */}
+      {!preview && data && choices.length > 0 && (
+        <div className="card no-print">
         {choices.length > 0 && (
           // Sichtprüfung S7/E44: ein Umschalter, dessen gewählter Teil hervorgehoben ist
           <div className="segmented no-print" role="group" aria-label="Welche Abrechnung?">
@@ -871,6 +881,14 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             ))}
           </div>
         )}
+        </div>
+      )}
+      <LoadGate state={loadState} retry={retry} what="die Abrechnung">
+      {/* Zone 1, die Kopfzeile: welche Abrechnung, ihr Stand und die Frist, rechts der eine Primärknopf des Zustands,
+          „Drucken“ und „Mehr“. Im leeren Zeitraum gibt es nichts zu drucken (N12); den Umschalter zur
+          Heizkostenabrechnung gibt es trotzdem. In der Vorschau eines Mieters steht statt ihrer die Leiste der Vorschau. */}
+      {!preview && data && (!empty || choices.length > 0) && (
+      <div ref={sentAtCard} {...jumpAt('sentAt', 'card no-print')}>
         {data.separateHeating && data.separateHeating.length > 0 && target === null && (
           <div className="info no-print">{`Die Heizkosten ${data.separateHeating.map((h) => h.period.label).join(', ')} rechnen Sie getrennt ab; sie stehen nicht in dieser Abrechnung.`}</div>
         )}
@@ -1616,6 +1634,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           )}
         </>
       )}
+      </LoadGate>
+
       {printDrawer && data && (
         <PrintDrawer
           key={printSaves}

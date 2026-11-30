@@ -18,10 +18,11 @@
 // einen Satz umformuliert, zieht den Ausdruck hier mit.
 
 import { afterEach, assert, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { holdingFetch, type Held } from '../testing/heldFetch'
 import type { Property, PropertyKind, TaxExpenseItem, TaxOverview, TaxOverviewSums, TaxReceived, TaxReceivedTenancy, TaxReport } from '../types'
 import { TAX_HINTS, type Basis, type TaxHint } from '../taxView'
-import { PeriodProvider } from '../period'
+import { PeriodProvider, useSwitchCalendarYear } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import Steuer from './Steuer'
@@ -1067,4 +1068,68 @@ test('#765: Jahr ohne Einnahmen und Kosten zeigt den Leerzustand mit Knopf, kein
   expect(screen.queryByRole('link', { name: /Belege für die Steuer/ })).toBeNull()
   fireEvent.click(button)
   expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'new', what: 'unit' })
+})
+
+// #758 M1: Zwei Jahreswechsel, die Antworten in falscher Reihenfolge: Die Steuerübersicht zeigt die Zahlen des gewählten Jahres.
+test('Jahreswechsel: die späte Antwort des vorigen Jahres überschreibt die Übersicht nicht (#758)', async () => {
+  const held: Held[] = []
+  const report = (year: number) => REPORT({ year }, { paidCents: year * 100 })
+  vi.stubGlobal('fetch', holdingFetch((url) => {
+    const body = url === '/api/properties' ? [] : url.startsWith('/api/taxreport/') ? report(Number(/\/api\/taxreport\/(\d{4})/.exec(url)?.[1])) : []
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+  }, (p) => p === `/api/taxreport/${JAHR - 1}` || p === `/api/taxreport/${JAHR - 2}`, held))
+  function Jahre() {
+    const wechsel = useSwitchCalendarYear()
+    return <>{[1, 2].map((z) => <button key={z} type="button" onClick={() => void wechsel(JAHR - z)}>Jahr minus {z}</button>)}</>
+  }
+  render(<PeriodProvider><PropertyProvider><UIProvider><Jahre /><Steuer settings={null} /></UIProvider></PropertyProvider></PeriodProvider>)
+  await screen.findByText(`Einnahmen ${JAHR}`)
+  fireEvent.click(screen.getByRole('button', { name: 'Jahr minus 1' }))
+  await waitFor(() => expect(held).toHaveLength(1))
+  fireEvent.click(screen.getByRole('button', { name: 'Jahr minus 2' }))
+  await waitFor(() => expect(held).toHaveLength(2))
+  await act(async () => { held[1]?.release(report(JAHR - 2)) })
+  await act(async () => { held[0]?.release(report(JAHR - 1)) })
+  const label = await screen.findByText(`Einnahmen ${JAHR - 2}`)
+  expect(label.previousElementSibling?.textContent?.replace(/ /g, ' ')).toBe(`${(JAHR - 2).toLocaleString('de-DE', { minimumFractionDigits: 2 })} €`)
+})
+
+// #758: Solange das neue Jahr lädt, stehen noch die Zahlen des alten da. Der Knopf „Drucken / PDF“ steht neben dem
+// gesperrten Inhalt und druckte sie unter der Überschrift des neuen Jahres: Er ist gesperrt, bis Jahr und Daten zusammengehören.
+test('Jahreswechsel: Drucken ist gesperrt, solange die Zahlen des gewählten Jahres nicht da sind (#758)', async () => {
+  const held: Held[] = []
+  const report = (year: number) => REPORT({ year }, { paidCents: year * 100 })
+  vi.stubGlobal('fetch', holdingFetch((url) => {
+    const body = url === '/api/properties' ? [] : url.startsWith('/api/taxreport/') ? report(Number(/\/api\/taxreport\/(\d{4})/.exec(url)?.[1])) : []
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+  }, (p) => p === `/api/taxreport/${JAHR - 1}`, held))
+  function Jahr() {
+    const wechsel = useSwitchCalendarYear()
+    return <button type="button" onClick={() => void wechsel(JAHR - 1)}>Jahr minus 1</button>
+  }
+  render(<PeriodProvider><PropertyProvider><UIProvider><Jahr /><Steuer settings={null} /></UIProvider></PropertyProvider></PeriodProvider>)
+  await screen.findByText(`Einnahmen ${JAHR}`)
+  const drucken = () => screen.getByRole('button', { name: /Drucken \/ PDF/ }) as HTMLButtonElement
+  expect(drucken().disabled).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Jahr minus 1' }))
+  await waitFor(() => expect(held).toHaveLength(1))
+  expect(drucken().disabled).toBe(true)
+  await act(async () => { held[0]?.release(report(JAHR - 1)) })
+  await screen.findByText(`Einnahmen ${JAHR - 1}`)
+  expect(drucken().disabled).toBe(false)
+})
+
+// #758 K4: Bei Netz weg zeigt die Gesamtsicht keinen eigenen Fehler neben dem der Seite (#774): derselbe Satz steht nur einmal da.
+test('Gesamtsicht: bei Netz weg kein eigener Fehler in der Karte', async () => {
+  const properties = [OBJEKT('p', 'Objekt'), OBJEKT('q', 'Haus B')]
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.startsWith('/api/tax/overview')) throw new TypeError('Failed to fetch')
+    return new Response(JSON.stringify(url === '/api/properties' ? properties : REPORT()), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+  render(<PeriodProvider><PropertyProvider><Steuer settings={null} /></PropertyProvider></PeriodProvider>)
+  const heading = await screen.findByRole('heading', { name: `Alle Objekte ${JAHR}` })
+  const card = heading.closest('section') ?? expect.unreachable('Karte')
+  await act(async () => { await new Promise((r) => setTimeout(r, 300)) })
+  expect(card.textContent).not.toMatch(/nicht erreichbar|Nicht geladen/)
+  expect(screen.getByText(/Summe der Einnahmen/i)).toBeTruthy()
 })
