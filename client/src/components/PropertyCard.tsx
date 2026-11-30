@@ -92,7 +92,7 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
     errors.clear()
     // #761: Ein anderer Vermieter mit leerer Anschrift, leerem Kontakt oder leerer IBAN erbt sie aus den Einstellungen; die
     // Rückfrage nennt sie. „Übernehmen“ trägt sie am Objekt ein, „Eigene eintragen“ führt zurück zu den Feldern.
-    const inherit = inheritQuestion(body, landlordSettings)
+    const inherit = inheritQuestion(body, landlordSettings, { landlordName: property.landlordName, iban: property.iban, landlordAddress: property.landlordAddress ?? null, landlordContact: property.landlordContact ?? null })
     if (inherit) {
       if (!(await confirm(inherit))) {
         setPart('landlord')

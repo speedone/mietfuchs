@@ -376,14 +376,20 @@ export function inheritedFieldHint(field: InheritedField, formValue: string, set
 // nennt. „Übernehmen“ (Vorwahl) trägt sie am Objekt ein: Der Druck bleibt, wie er war, und die Übernahme ist bestätigt
 // (der Hinweis im Cockpit entfällt); „Eigene eintragen“ führt zurück zu den Feldern.
 export type InheritQuestion = { title: string; message: string; confirmLabel: string; cancelLabel: string; defaultChoice: 'confirm'; fill: Partial<Pick<PropertyBody, InheritedField>> }
-export function inheritQuestion(body: Pick<PropertyBody, 'landlordName' | 'iban' | 'landlordAddress' | 'landlordContact'>, settings: LandlordSettings | null | undefined): InheritQuestion | null {
+// `stored` (Durchsicht): der gespeicherte Stand des Objekts, `null` bei einem neuen. Gefragt wird nur, wenn sich in diesem
+// Speichern der Name oder eines der betroffenen Felder ändert oder das Objekt neu ist; einen Bestand, der schon so steht,
+// nennt der Hinweis im Cockpit, statt dass jedes Speichern fragt.
+type LandlordFields = Pick<PropertyBody, 'landlordName' | 'iban' | 'landlordAddress' | 'landlordContact'>
+export function inheritQuestion(body: LandlordFields, settings: LandlordSettings | null | undefined, stored: LandlordFields | null = null): InheritQuestion | null {
   if (!settings) return null
+  if (stored !== null && (stored.landlordName ?? null) === (body.landlordName ?? null) && (stored.iban ?? null) === (body.iban ?? null)
+    && (stored.landlordAddress ?? null) === (body.landlordAddress ?? null) && (stored.landlordContact ?? null) === (body.landlordContact ?? null)) return null
   const list = inheritedForOther({ landlordName: body.landlordName, iban: body.iban, landlordAddress: body.landlordAddress ?? null, landlordContact: body.landlordContact ?? null }, settings)
   if (list.length === 0) return null
   const raw: Record<InheritedField, string> = { landlordAddress: (settings.landlordAddress ?? '').trim(), landlordContact: (settings.landlordContact ?? '').trim(), iban: settings.iban.replace(/\s+/g, '').toUpperCase() }
   return {
     title: 'Angaben aus den Einstellungen übernehmen?',
-    message: `Für „${(body.landlordName ?? '').trim()}“ ist am Objekt ${andList(list.map((x) => x.label))} leer; Briefe und Abrechnung nennen dann die Angaben aus den Einstellungen (Vermieter „${settings.landlordName.trim()}“): ${inheritedText(list)}. ` +
+    message: `Für „${(body.landlordName ?? '').trim()}“ ${list.length === 1 ? 'ist' : 'sind'} am Objekt ${andList(list.map((x) => x.label))} leer; Briefe und Abrechnung nennen dann die Angaben aus den Einstellungen (Vermieter „${settings.landlordName.trim()}“): ${inheritedText(list)}. ` +
       'Gelten sie auch für diesen Vermieter? „Übernehmen“ trägt sie am Objekt ein; ändern Sie sie später in den Einstellungen, gilt das für dieses Objekt nicht mehr.',
     confirmLabel: 'Übernehmen',
     cancelLabel: 'Eigene eintragen',

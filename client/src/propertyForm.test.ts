@@ -270,9 +270,19 @@ describe('#761: geerbte Angaben des Vermieters', () => {
   test('Rückfrage nennt die drei geerbten Angaben, Vorwahl „Übernehmen“, mit den Werten zum Eintragen', () => {
     const q = inheritQuestion(body, settings)
     expect(q?.title).toBe('Angaben aus den Einstellungen übernehmen?')
-    expect(q?.message).toBe('Für „Erika und Max Muster“ ist am Objekt Anschrift, Kontakt und IBAN leer; Briefe und Abrechnung nennen dann die Angaben aus den Einstellungen (Vermieter „Erika Muster“): Anschrift „Hauptstr. 1, 12345 Ort“, Kontakt „Tel. 1“, IBAN „DE02 1203 0000 0000 2020 51“. Gelten sie auch für diesen Vermieter? „Übernehmen“ trägt sie am Objekt ein; ändern Sie sie später in den Einstellungen, gilt das für dieses Objekt nicht mehr.')
+    expect(q?.message).toBe('Für „Erika und Max Muster“ sind am Objekt Anschrift, Kontakt und IBAN leer; Briefe und Abrechnung nennen dann die Angaben aus den Einstellungen (Vermieter „Erika Muster“): Anschrift „Hauptstr. 1, 12345 Ort“, Kontakt „Tel. 1“, IBAN „DE02 1203 0000 0000 2020 51“. Gelten sie auch für diesen Vermieter? „Übernehmen“ trägt sie am Objekt ein; ändern Sie sie später in den Einstellungen, gilt das für dieses Objekt nicht mehr.')
     expect(q).toMatchObject({ confirmLabel: 'Übernehmen', cancelLabel: 'Eigene eintragen', defaultChoice: 'confirm' })
     expect(q?.fill).toEqual({ landlordAddress: 'Hauptstr. 1, 12345 Ort', landlordContact: 'Tel. 1', iban: 'DE02120300000000202051' })
+  })
+  // Durchsicht: Einzahl bei einer Angabe; gefragt nur, wenn sich Name oder betroffene Felder in diesem Speichern ändern
+  // oder das Objekt neu ist. Für Bestände, die schon so stehen, genügt der Hinweis im Cockpit.
+  test('#761 Durchsicht: „ist … leer“ bei einer Angabe; nur bei Änderung von Name oder Feldern, oder neu', () => {
+    expect(inheritQuestion({ ...body, landlordAddress: 'Am Hang 3', iban: 'DE89' }, settings)?.message).toMatch(/^Für „Erika und Max Muster“ ist am Objekt Kontakt leer;/)
+    const stored = { landlordName: 'Erika und Max Muster', iban: null, landlordAddress: null, landlordContact: null }
+    expect(inheritQuestion(body, settings, stored)).toBeNull()
+    expect(inheritQuestion(body, settings, { ...stored, landlordName: 'Erika Muster' })?.title).toBe('Angaben aus den Einstellungen übernehmen?')
+    expect(inheritQuestion(body, settings, { ...stored, landlordAddress: 'Am Hang 3' })?.title).toBe('Angaben aus den Einstellungen übernehmen?')
+    expect(inheritQuestion(body, settings, null)?.title).toBe('Angaben aus den Einstellungen übernehmen?')
   })
   test('keine Rückfrage: derselbe Name anders geschrieben, alles eingetragen, ohne Einstellungen', () => {
     expect(inheritQuestion({ ...body, landlordName: ' erika   MUSTER ' }, settings)).toBeNull()

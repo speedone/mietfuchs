@@ -55,7 +55,8 @@ export default function MeterRestFields({ form, meters, units, allUnits, onChang
         </label>
       ))}
       {/* #761: „wie bisher“ ausdrücklich gewählt beendet den Hinweis der Abrechnung zur Differenz, ohne Zahl zu ändern. */}
-      {choice === 'off' && (rest === null || explicitStandard(form)) && (
+      {/* Durchsicht: Mit beschränkten Teilnehmern nimmt der Server `standard` nicht an (STANDARD_ONLY), dann kein Haken. */}
+      {choice === 'off' && form.participants === null && (rest === null || explicitStandard(form)) && (
         <label className="checkline">
           <input type="checkbox" checked={explicitStandard(form)} onChange={(e) => change(withExplicitStandard(form, e.target.checked))} />
           {EXPLICIT_STANDARD_LABEL}

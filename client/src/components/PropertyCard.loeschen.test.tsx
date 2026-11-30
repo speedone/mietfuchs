@@ -67,6 +67,8 @@ test('#761: anderer Vermieter: Karte nennt die geerbten Werte, Speichern fragt, 
   expect(await screen.findByText('aus den Einstellungen: Hauptstr. 1, 12345 Ort')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten (Objekt)' }))
   const drawer = await screen.findByRole('dialog')
+  // Gefragt wird, wenn sich der Name in diesem Speichern ändert (Durchsicht).
+  fireEvent.change(within(drawer).getByLabelText(/^Vermieter$/), { target: { value: 'Erika und Max Muster-Eltern' } })
   fireEvent.click(within(drawer).getByRole('button', { name: /^Speichern$/ }))
   const askOf = async () => (await screen.findByText('Angaben aus den Einstellungen übernehmen?')).closest<HTMLElement>('[role="alertdialog"], dialog') ?? assert.fail('keine Rückfrage')
   let ask = await askOf()
@@ -81,5 +83,18 @@ test('#761: anderer Vermieter: Karte nennt die geerbten Werte, Speichern fragt, 
   ask = await askOf()
   fireEvent.click(within(ask).getByRole('button', { name: 'Übernehmen' }))
   await vi.waitFor(() => expect(sent.length).toBe(1))
-  expect(sent[0]?.body).toMatchObject({ landlordName: 'Erika und Max Muster', landlordAddress: 'Hauptstr. 1, 12345 Ort', landlordContact: 'Tel. 1', iban: 'DE02120300000000202051' })
+  expect(sent[0]?.body).toMatchObject({ landlordName: 'Erika und Max Muster-Eltern', landlordAddress: 'Hauptstr. 1, 12345 Ort', landlordContact: 'Tel. 1', iban: 'DE02120300000000202051' })
+})
+
+// #761 Durchsicht: Ein Bestand, der schon so steht, fragt nicht bei jedem Speichern; dafür steht der Hinweis im Cockpit.
+test('#761: Bestand unverändert gespeichert: keine Rückfrage, die Angaben bleiben geerbt', async () => {
+  other = true
+  show()
+  await screen.findByText('aus den Einstellungen: Hauptstr. 1, 12345 Ort')
+  fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten (Objekt)' }))
+  const drawer = await screen.findByRole('dialog')
+  fireEvent.click(within(drawer).getByRole('button', { name: /^Speichern$/ }))
+  await vi.waitFor(() => expect(sent.length).toBe(1))
+  expect(screen.queryByText('Angaben aus den Einstellungen übernehmen?')).toBeNull()
+  expect(sent[0]?.body).toMatchObject({ landlordName: 'Erika und Max Muster', landlordAddress: null, landlordContact: null, iban: null })
 })

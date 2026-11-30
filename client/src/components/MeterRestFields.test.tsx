@@ -130,3 +130,9 @@ test('#761: Haken „So gewollt“ speichert standard ohne Zwischenzähler, abge
   fireEvent.click(radio(/nach Fläche/))
   expect(screen.queryByRole('checkbox', { name: /^So gewollt/ })).toBeNull()
 })
+
+// #761 Durchsicht: Mit beschränkten Teilnehmern nimmt der Server `standard` nicht an (STANDARD_ONLY); dann kein Haken.
+test('#761: Haken „So gewollt“ nicht bei einer Position mit beschränkten Teilnehmern', () => {
+  render(<Harness start={{ ...water, participants: ['eg'] }} />)
+  expect(screen.queryByRole('checkbox', { name: /^So gewollt/ })).toBeNull()
+})
