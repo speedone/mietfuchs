@@ -3,7 +3,7 @@
 import { calendarPeriod } from '../../shared/period.ts'
 import { expect, test } from 'vitest'
 import type { CostItem, Notice, Unit } from './types'
-import { participatingUnits, cockpitSubtitle, itemsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep } from './cockpitChecks'
+import { participatingUnits, cockpitSubtitle, itemsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, landlordCheck } from './cockpitChecks'
 
 const item = (category: string, patch: Partial<CostItem>): CostItem => ({
   id: category, propertyId: 'p', period: calendarPeriod(2025), category, description: category, amountCents: 100, key: 'area', ...patch,
@@ -223,4 +223,12 @@ test('Nächster Schritt: zuerst, was eine Zahl ändert, dann der Rest', () => {
   expect(nextStep([c('Belege', 'gelb', { tab: 'stammdaten' }), c('Zähler', 'rot', { tab: 'stammdaten' })])?.title).toBe('Zähler')
   expect(nextStep([c('Belege', 'gelb', { tab: 'stammdaten' })])?.title).toBe('Belege')
   expect(nextStep([c('Fertig', 'gruen')])).toBeUndefined()
+})
+
+// #761: Bestand mit anderem Vermieter am Objekt und geerbten Angaben: ein Hinweis (zählt nicht als offen) mit den Werten.
+test('#761: anderer Vermieter mit geerbten Angaben: Hinweis mit Werten und Frage, sonst wie bisher', () => {
+  const inherited = [{ field: 'landlordAddress' as const, label: 'Anschrift', value: 'Hauptstr. 1, 12345 Ort' }, { field: 'iban' as const, label: 'IBAN', value: 'DE02 1203 0000 0000 2020 51' }]
+  const c = landlordCheck({ landlordName: 'Erika und Max Muster', landlordAddress: 'Hauptstr. 1, 12345 Ort', iban: 'DE02120300000000202051' }, true, false, inherited)
+  expect(c).toEqual({ level: 'gelb', hint: true, cta: 'Angaben prüfen', detail: 'Am Objekt steht ein anderer Vermieter als in den Einstellungen; Anschrift und Bankverbindung kommen aus den Einstellungen: Anschrift „Hauptstr. 1, 12345 Ort“, IBAN „DE02 1203 0000 0000 2020 51“. Stimmt das?' })
+  expect(landlordCheck({ landlordName: 'Erika und Max Muster', landlordAddress: 'Hauptstr. 1, 12345 Ort', iban: 'DE02' }, true, false, []).level).toBe('gruen')
 })

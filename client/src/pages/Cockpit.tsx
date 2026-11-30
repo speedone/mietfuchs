@@ -29,6 +29,7 @@ import EmptyState from '../components/EmptyState'
 import { startStep } from '../emptyStock'
 import { ibanHintTitle, invalidIbans } from '../ibanCheck'
 import { addressCheckDetail, addressFindings, effectiveLandlord } from '../landlord'
+import { inheritedForOther } from '../../../shared/landlord.ts'
 import { GUIDES, type GuideId } from '../../../shared/guides.ts'
 import { settlementTotals } from '../../../shared/settlementTotals.ts'
 import CarryNote from '../components/CarryNote'
@@ -205,7 +206,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
       const own = property?.landlordName != null
       // Eine eigene Unterschrift in jedem Anschreiben nennt den Erklärenden (wie `senderMissing`)
       const ownSignature = settlement.statements.length > 0 && settlement.statements.every((st) => (settlement.letters?.[st.tenancyId]?.texts?.signature ?? '').trim() !== '')
-      const check = landlordCheck(effectiveLandlord(property ?? null, settings), own, ownSignature)
+      const check = landlordCheck(effectiveLandlord(property ?? null, settings), own, ownSignature, inheritedForOther(property ?? null, settings))
       const fix = senderFix(own)
       list.push({ title: LANDLORD_CHECK, ...check, ...(check.level === 'gelb' ? { tab: fix.tab, focus: fix.focus } : {}) })
     }

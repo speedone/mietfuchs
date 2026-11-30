@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CostItem, Property } from '../types'
-import { propertyBody, propertyRentRows, propertySummary, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, propertyToForm, spreadRestChange, type PropertyField, type PropertyForm } from '../propertyForm'
+import { inheritQuestion, propertyBody, propertyRentRows, propertySummary, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, propertyToForm, spreadRestChange, type PropertyField, type PropertyForm } from '../propertyForm'
 import { api, ApiError, errorText } from '../api'
 import { useProperty, withProperty } from '../property'
 import { useConfirm, useToast } from './feedback'
@@ -10,6 +10,7 @@ import Card from './Card'
 import PropertyFields from './PropertyFields'
 import { useFormError } from './ErrorSummary'
 import { useSaving } from '../useSaving'
+import { useLandlordSettings } from '../useLandlordSettings'
 import { focusOpener, type FocusProps, type PropertyPart } from '../focus'
 import { ifUnchanged, isStale, refreshSeen, staleText, type StaleFields } from '../staleRecord'
 
@@ -37,6 +38,8 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
   const [part, setPart] = useState<PropertyPart | null>(null)
   // Warum sich das Objekt nicht löschen lässt (#761), bis zum nächsten Versuch oder Wechsel des Objekts
   const [removeBlocked, setRemoveBlocked] = useState<string | null>(null)
+  // #761: was das Objekt aus den Einstellungen erbt, an den Feldern, in der Karte und in der Rückfrage beim Speichern
+  const landlordSettings = useLandlordSettings()
   useEffect(() => setRemoveBlocked(null), [property?.id])
   const jumpRef = useRef({ open, onFocusDone })
   jumpRef.current = { open, onFocusDone }
@@ -85,6 +88,16 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
       return
     }
     errors.clear()
+    // #761: Ein anderer Vermieter mit leerer Anschrift, leerem Kontakt oder leerer IBAN erbt sie aus den Einstellungen; die
+    // Rückfrage nennt sie. „Übernehmen“ trägt sie am Objekt ein, „Eigene eintragen“ führt zurück zu den Feldern.
+    const inherit = inheritQuestion(body, landlordSettings)
+    if (inherit) {
+      if (!(await confirm(inherit))) {
+        setPart('landlord')
+        return
+      }
+      Object.assign(body, inherit.fill)
+    }
     const title = 'Verteilung für die Steuer ändert sich'
     const questions = spreadRestChange(form.spreadRestSaved, body, items)
     if (questions.length > 0 && !(await confirm({ title, message: questions.join(' '), confirmLabel: 'So speichern', cancelLabel: 'Abbrechen' }))) return
@@ -142,7 +155,7 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
 
   return (
     <Card title="Objekt" aside={<button ref={editButton} className="btn secondary" onClick={() => open()}>Bearbeiten{' '}<span className="sr-only">(Objekt)</span></button>}>
-      <SummaryList rows={propertySummary(property)} />
+      <SummaryList rows={propertySummary(property, landlordSettings)} />
       {/* #765: Was nur Mieterhöhung und § 43 GModG brauchen, zugeklappt wie im Formular. */}
       <details className="extra-details">
         <summary>{RENT_EXTRA_SUMMARY}</summary>
@@ -168,7 +181,7 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
           errors={errors}
           actions={<button className="btn" onClick={() => void save()}>Speichern</button>}
         >
-          <PropertyFields form={form} setForm={setForm} errors={errors} storedIban={property.iban} spreadItems={items} part={part} />
+          <PropertyFields form={form} setForm={setForm} errors={errors} storedIban={property.iban} spreadItems={items} part={part} settings={landlordSettings} />
         </Drawer>
       )}
     </Card>

@@ -1,4 +1,6 @@
-import type { CostItem, FederalState, Property, PropertyKind } from './types'
+import type { CostItem, FederalState, Property, PropertyKind, Settings } from './types'
+import { inheritedForOther, inheritedFromSettings, inheritedText, type InheritedField } from '../../shared/landlord.ts'
+import { andList } from '../../shared/wording.ts'
 import { PROPERTY_KIND_LABELS } from './types'
 import { ibanForSave, ibanToInput, storedIbanInvalid } from './ibanField'
 import { fmtDate } from './api'
@@ -321,7 +323,8 @@ export function propertyRentRows(p: Property): { label: string; value: string }[
 export const rentExtraOpen = (form: Pick<PropertyForm, 'tightMarket' | 'rentCap'>): boolean =>
   form.tightMarket !== 'unbekannt' || form.rentCap !== 'unbekannt'
 
-export function propertySummary(p: Property): { label: string; value: string }[] {
+// `settings` (#761): Mit geladenen Einstellungen steht bei geerbten Angaben ihr Wortlaut („aus den Einstellungen: …“).
+export function propertySummary(p: Property, settings?: LandlordSettings | null): { label: string; value: string }[] {
   const none = 'nicht angegeben'
   const rows = [
     { label: 'Bezeichnung', value: p.name.trim() || none },
@@ -343,16 +346,48 @@ export function propertySummary(p: Property): { label: string; value: string }[]
     return [...rows, { label: 'Vermieter und Bankverbindung', value: 'wie in den Einstellungen' }]
   }
   // `null` heißt Vorgabe aus den Einstellungen, `''` bewusst keine (nur aus Altbestand oder Import, siehe propertyBody).
-  const shown = (v: string | null, show: (v: string) => string): string => (v === null ? 'wie in den Einstellungen' : v === '' ? 'keine' : show(v))
+  const inherited = settings ? inheritedFromSettings({ landlordAddress: null, landlordContact: null, iban: null }, settings) : []
+  const fromSettings = (field?: InheritedField): string => {
+    const hit = inherited.find((x) => x.field === field)
+    return hit ? `aus den Einstellungen: ${hit.value}` : 'wie in den Einstellungen'
+  }
+  const shown = (v: string | null, show: (v: string) => string, field?: InheritedField): string => (v === null ? fromSettings(field) : v === '' ? 'keine' : show(v))
   return [
     ...rows,
     { label: 'Vermieter', value: shown(p.landlordName, (v) => v) },
-    { label: 'IBAN', value: shown(p.iban, (v) => `${ibanToInput(v)}${storedIbanInvalid(v) ? ' (vermutlich falsch eingetragen, bitte prüfen)' : ''}`) },
+    { label: 'IBAN', value: shown(p.iban, (v) => `${ibanToInput(v)}${storedIbanInvalid(v) ? ' (vermutlich falsch eingetragen, bitte prüfen)' : ''}`, 'iban') },
     { label: 'Zahlungsfrist', value: p.paymentDeadlineDays === null ? 'wie in den Einstellungen' : `${p.paymentDeadlineDays} Tage` },
-    { label: 'Anschrift des Vermieters', value: shown(p.landlordAddress ?? null, (v) => v) },
-    { label: 'Kontakt', value: shown(p.landlordContact ?? null, (v) => v) },
+    { label: 'Anschrift des Vermieters', value: shown(p.landlordAddress ?? null, (v) => v, 'landlordAddress') },
+    { label: 'Kontakt', value: shown(p.landlordContact ?? null, (v) => v, 'landlordContact') },
   ]
 }
 
-// #761: Der Hinweis am Feld „Anschrift des Vermieters“ beim Objekt (`otherLandlord` in shared/landlord.ts).
-export const LANDLORD_ADDRESS_HINT = 'Bei einem anderen Vermieter als in den Einstellungen gilt nur, was hier steht; leer nennt die Rücksendeangabe des Briefs die Adresse des Objekts.'
+// #761: Was das Objekt aus den Einstellungen erbt, im Wortlaut am Feld („Leer: aus den Einstellungen „Hauptstr. 1, 12345
+// Ort““). Ohne geladene Einstellungen nichts.
+type LandlordSettings = Pick<Settings, 'landlordName' | 'iban' | 'landlordAddress' | 'landlordContact'>
+export function inheritedFieldHint(field: InheritedField, formValue: string, settings: LandlordSettings | null | undefined): string | undefined {
+  if (!settings || formValue.trim() !== '') return undefined
+  const hit = inheritedFromSettings({ landlordAddress: null, landlordContact: null, iban: null }, settings).find((x) => x.field === field)
+  return hit ? `Leer: aus den Einstellungen „${hit.value}“.` : undefined
+}
+
+// #761: Ein anderer Vermieter am Objekt mit leerer Anschrift, leerem Kontakt oder leerer IBAN erbt diese aus den
+// Einstellungen, also womöglich die eines anderen Vermieters. Vor dem Speichern eine Rückfrage, die die geerbten Angaben
+// nennt. „Übernehmen“ (Vorwahl) trägt sie am Objekt ein: Der Druck bleibt, wie er war, und die Übernahme ist bestätigt
+// (der Hinweis im Cockpit entfällt); „Eigene eintragen“ führt zurück zu den Feldern.
+export type InheritQuestion = { title: string; message: string; confirmLabel: string; cancelLabel: string; defaultChoice: 'confirm'; fill: Partial<Pick<PropertyBody, InheritedField>> }
+export function inheritQuestion(body: Pick<PropertyBody, 'landlordName' | 'iban' | 'landlordAddress' | 'landlordContact'>, settings: LandlordSettings | null | undefined): InheritQuestion | null {
+  if (!settings) return null
+  const list = inheritedForOther({ landlordName: body.landlordName, iban: body.iban, landlordAddress: body.landlordAddress ?? null, landlordContact: body.landlordContact ?? null }, settings)
+  if (list.length === 0) return null
+  const raw: Record<InheritedField, string> = { landlordAddress: (settings.landlordAddress ?? '').trim(), landlordContact: (settings.landlordContact ?? '').trim(), iban: settings.iban.replace(/\s+/g, '').toUpperCase() }
+  return {
+    title: 'Angaben aus den Einstellungen übernehmen?',
+    message: `Für „${(body.landlordName ?? '').trim()}“ ist am Objekt ${andList(list.map((x) => x.label))} leer; Briefe und Abrechnung nennen dann die Angaben aus den Einstellungen (Vermieter „${settings.landlordName.trim()}“): ${inheritedText(list)}. ` +
+      'Gelten sie auch für diesen Vermieter? „Übernehmen“ trägt sie am Objekt ein; ändern Sie sie später in den Einstellungen, gilt das für dieses Objekt nicht mehr.',
+    confirmLabel: 'Übernehmen',
+    cancelLabel: 'Eigene eintragen',
+    defaultChoice: 'confirm',
+    fill: Object.fromEntries(list.map((x) => [x.field, raw[x.field]])),
+  }
+}

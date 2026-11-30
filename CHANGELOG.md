@@ -121,9 +121,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Stammdaten: „Objekt löschen …“ sagt jetzt vor der Rückfrage, was das Löschen sperrt, auch Mietverhältnisse und Zahlungen,
   statt erst nach „Löschen“ abzulehnen; ein leeres Objekt nennt in der Rückfrage die Belege, die danach ohne Objekt auf
   der Seite Belege bleiben ([#761](https://github.com/speedone/mietfuchs/issues/761)).
-- Objekte: Führt ein Objekt einen abweichenden Vermieter und ist dort keine Anschrift eingetragen, übernehmen Brief und
-  Cockpit nicht mehr die Anschrift und den Kontakt aus den Einstellungen, die zu einem anderen Vermieter gehören; die
-  Rücksendeangabe nennt dann die Adresse des Objekts. Das Feld sagt es
+- Objekte: Führt ein Objekt einen abweichenden Vermieter, nennen Formular und Karte des Objekts jetzt im Wortlaut, was aus
+  den Einstellungen geerbt wird (Anschrift, Kontakt, IBAN). Beim Speichern mit leeren Feldern fragt Mietfuchs, ob diese
+  Angaben für den anderen Vermieter gelten („Übernehmen“ trägt sie am Objekt ein), und für bestehende Objekte fragt die
+  Zeile „Vermieter und Bankverbindung“ im Cockpit danach. Gedruckt wird wie bisher
   ([#761](https://github.com/speedone/mietfuchs/issues/761)).
 - Stammdaten und Cockpit: Wird bei einem Mietverhältnis eine Pauschale gewählt, aber keine eingetragen, fragt das Formular
   jetzt vor dem Speichern nach; wird ein Teil weiter abgerechnet, sagt die Rückfrage, dass die bisherige Vorauszahlung

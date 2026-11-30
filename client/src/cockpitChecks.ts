@@ -4,6 +4,7 @@ import { selfUsedWithin } from '../../shared/unitUsage.ts'
 import { isNotAllocable } from './types'
 import { fmtDate, fmtEuro } from './api'
 import { andList, countOf } from '../../shared/wording.ts'
+import { inheritedText, type Inherited } from '../../shared/landlord.ts'
 
 // Nicht umlagefähige Positionen werden nie verteilt (calc.ts, `isNotAllocable`), ihr gespeicherter
 // Schlüssel bedeutet also nichts (#142). Zählten sie mit, verlangte das Cockpit Ablesungen für eine
@@ -101,12 +102,20 @@ export function landlordCheck(
   landlord: { landlordName: string; landlordAddress: string; iban: string },
   own: boolean,
   ownSignature = false,
+  // #761: Was ein anderer Vermieter am Objekt aus den Einstellungen erbt (`inheritedForOther`); dann fragt die Zeile, ob das
+  // stimmt. Ein Hinweis, der nie als offen zählt; er entfällt mit eigenen Angaben am Objekt oder der Übernahme dort.
+  inherited: readonly Inherited[] = [],
 ): { level: 'gruen' | 'gelb'; detail: string; cta?: string; hint: true } {
   const name = landlord.landlordName.trim()
   const address = landlord.landlordAddress.trim()
   if (name === '' && !ownSignature) {
     return { level: 'gelb', hint: true, cta: 'Vermieter eintragen',
       detail: `Der Name des Vermieters fehlt. Ohne ihn stehen im Anschreiben weder Absender noch Unterschrift; das genügt nur, wenn Ihr Briefpapier den Absender nennt. Tragen Sie Name, Anschrift und Bankverbindung ${own ? 'in den Stammdaten beim Objekt' : 'in den Einstellungen'} ein.` }
+  }
+  if (inherited.length > 0) {
+    const what = andList(inherited.map((x) => (x.field === 'iban' ? 'Bankverbindung' : x.label)))
+    return { level: 'gelb', hint: true, cta: 'Angaben prüfen',
+      detail: `Am Objekt steht ein anderer Vermieter als in den Einstellungen; ${what} ${inherited.length === 1 ? 'kommt' : 'kommen'} aus den Einstellungen: ${inheritedText(inherited)}. Stimmt das?` }
   }
   const who = name === '' ? 'Kein Name eingetragen, das Anschreiben trägt Ihre eigene Unterschrift' : name
   const where = address === '' ? 'ohne eigene Anschrift, die Rücksendeangabe nennt die Adresse des Objekts' : address
