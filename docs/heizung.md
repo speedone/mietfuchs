@@ -727,6 +727,9 @@ bewerteten Einheiten ergeben dieselben Beträge, gleich woher (Test).
   Heizung zuzuschlagen ginge zu Lasten der Mieter, die Anlage zu sperren nähme die ganze Heizung; der Hinweis mit Betrag
   lässt die Wahl beim Vermieter. Der Block der Beträge je Nutzer im Ausweis (`selfBlocksOf`) verteilt die Zeilen des
   Vermieters weiter nach den Gewichten; der Teil Warmwasser hat dort keine Gewichte (offen, nur Ausweis).
+- **Rohrwärme** (`heating.pipe-heat`, hint, #219): bei Heizkostenverteilern, außer die Antwort zum Wärmeschutz lautet „Ja,
+  beides“ (`insulationRule: 'applies'`, Leitungen überwiegend gedämmt; #761), denn § 7 Abs. 1 Satz 3 HeizkostenV setzt
+  überwiegend ungedämmte Leitungen voraus. „Nein“ sagt über die Leitungen allein nichts, der Hinweis bleibt.
 - **Einheitsskala**: Ablesewert × Bewertungsfaktor; **Produktskala**: wie abgelesen. Ohne Skala oder
   Faktor `heating.hca-factor-missing`, keine Verteilung. Skala und Faktor nur am Typ `hkv`; ein Gerät
   mit anderem Faktor ist ein neuer Zähler; gesperrt (409), sobald seine Ablesungen eine

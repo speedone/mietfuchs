@@ -99,6 +99,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietverhältnis), steht danach unter „Offene Umsätze“ als gelber Vorschlag statt „ohne Vorschlag“, auch ohne gemerkten
   Zahler. Eine abgelehnte CSV-Datei nennt den Weg über camt oder MT940 aus dem Online-Banking oder die Erfassung von Hand
   im Mietkonto ([#763](https://github.com/speedone/mietfuchs/issues/763)).
+- Heizkosten: Der Hinweis „Rohrwärme“ erscheint nicht mehr, wenn Sie bei der Einrichtung der eigenen
+  Heizkostenabrechnung angegeben haben, dass die freiliegenden Leitungen überwiegend gedämmt sind („Ja, beides“); die
+  Regel des § 7 Abs. 1 Satz 3 HeizkostenV gilt nur bei überwiegend ungedämmten Leitungen
+  ([#761](https://github.com/speedone/mietfuchs/issues/761)).
 - Heizkosten: Fehlt bei der eigenen Heizkostenabrechnung die Skala eines Heizkostenverteilers, ein Gerät oder ein
   Zählerstand, führt „Hier beheben“ jetzt zur Seite Zähler, wo man es behebt, statt zur Seite Heizkosten
   ([#761](https://github.com/speedone/mietfuchs/issues/761)).

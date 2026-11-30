@@ -5463,9 +5463,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (unrated.length > 0) blocked.push({ code: 'heating.hca-factor-missing', text: missingRatingsText(unrated, unitNameOf), devices: true })
     const where = `${plant.name ? `Heizanlage „${plant.name}“` : 'Heizanlage'}, Heizperiode ${label}`
     // #219: Nur die Auskunft nach § 7 Abs. 1 Satz 3 und 4 HeizkostenV; die Bestimmung des Verbrauchs nach der Technik rechnet
-    // Mietfuchs nicht. Ob die Leitungen frei liegen und ungedämmt sind, kennt das Modell nicht, deshalb immer bei
-    // Heizkostenverteilern und ohne Farbe (client/src/notices.ts, INFORMATIONAL).
-    if (capture === 'hca') {
+    // Mietfuchs nicht. Ob die Leitungen frei liegen und ungedämmt sind, kennt das Modell nicht, deshalb bei
+    // Heizkostenverteilern und ohne Farbe (client/src/notices.ts, INFORMATIONAL). #761: außer der Vermieter hat bei der
+    // Einrichtung „Ja, beides“ geantwortet (Wärmeschutz unter 1994 und Leitungen überwiegend gedämmt, `insulation:
+    // 'applies'`); Satz 3 setzt überwiegend ungedämmte Leitungen voraus. „Nein“ sagt über die Leitungen allein nichts.
+    if (capture === 'hca' && shares?.insulation !== 'applies') {
       warn('heating.pipe-heat',
         `${where}: Sind in Ihrem Haus die freiliegenden Leitungen der Wärmeverteilung überwiegend ungedämmt und erfassen die Heizkostenverteiler deswegen einen wesentlichen Anteil des Wärmeverbrauchs nicht, kann der Verbrauch der Nutzer nach anerkannten Regeln der Technik bestimmt werden (§ 7 Abs. 1 Satz 3 HeizkostenV); ein Verfahren beschreibt die Richtlinie VDI 2077 Blatt 3.5. ` +
           'Freiliegend sind nur Leitungen, die sichtbar auf der Wand verlaufen; für Leitungen unter Putz oder im Estrich gilt die Regel nicht (BGH VIII ZR 5/16). ' +

@@ -331,6 +331,21 @@ test('#219 Rohrwärme: Mit Heizkostenverteilern steht ein Hinweis (hint) auf § 
   assert.ok(!codes(computeSettlement(asService())).includes('heating.pipe-heat'))
 })
 
+// #761: Bei der Einrichtung „Ja, beides“ auf die Frage nach Wärmeschutz und überwiegend gedämmten Leitungen
+// (`insulationRule: 'applies'`) sind die Leitungen überwiegend gedämmt; § 7 Abs. 1 Satz 3 HeizkostenV setzt überwiegend
+// ungedämmte voraus, der Hinweis passt dann nicht. Bei „Nein“ (eine der beiden Bedingungen fehlt) und „Weiß ich nicht“ ist
+// über die Leitungen nichts gesagt: Er bleibt.
+test('#761 Rohrwärme: kein Hinweis, wenn bei der Einrichtung überwiegend gedämmte Leitungen angegeben sind', () => {
+  const gedaemmt = computeSettlement(asHca(selfSnapshot({ row: { insulationRule: 'applies' } })))
+  assert.ok(!codes(gedaemmt).includes('heating.pipe-heat'), codes(gedaemmt).join(', '))
+  for (const insulationRule of ['notApplies', 'unknown', null] as const) {
+    const s = computeSettlement(asHca(selfSnapshot({ row: { insulationRule } })))
+    assert.equal(s.notices.filter((x) => x.code === 'heating.pipe-heat').length, 1, String(insulationRule))
+  }
+  // Keine Zahl ändert sich.
+  assert.deepEqual(amounts(gedaemmt), amounts(computeSettlement(asHca(selfSnapshot({ row: { insulationRule: 'notApplies', heatConsumptionPct: 70 } })))))
+})
+
 test('#218 Vorerfassung: In einem Gebäude, das überwiegend nicht dem Wohnen dient, nennt die eigene Abrechnung § 5 Abs. 7 Satz 2 als Möglichkeit (hint); sonst nicht, und die Beträge bleiben', () => {
   const base = selfSnapshot()
   const mixedUse: Snapshot = { ...base, heatingPlants: (base.heatingPlants ?? []).map((p) => (p.id === 'hp' ? { ...p, nonResidential: true } : p)) }
