@@ -53,7 +53,26 @@ const SPLIT_ARCHIVE = 'Bitte teilen Sie die Auszüge auf mehrere Archive auf, zu
 const FILE_TOO_BIG = `Die Datei ist zu groß für einen Kontoauszug; höchstens ${MB(MAX_FILE_BYTES)} sind möglich. `
   + 'Bitte rufen Sie bei Ihrer Bank kürzere Zeiträume ab, zum Beispiel je Quartal oder je Monat.'
 
-const NOT_A_STATEMENT = 'Die Datei ist kein Kontoauszug im Format camt oder MT940.'
+// #763: Die Ablehnung nennt den Weg weiter: der Auszug im Format camt oder MT940 aus dem Online-Banking, sonst die Zahlungen
+// von Hand im Mietkonto (die Knöpfe heißen dort so). Eine CSV-Datei (Endung .csv oder Zeilen mit Trennzeichen) sagt es
+// ausdrücklich, denn viele Banken bieten sie als ersten Export an; ihr Aufbau ist je Bank verschieden, Mietfuchs liest sie
+// nicht.
+const OTHER_WAYS = 'Im Online-Banking lässt sich der Auszug meist als camt (XML, etwa camt.053) oder MT940 (Endung .sta) herunterladen. ' +
+  'Bietet Ihre Bank das nicht an, erfassen Sie die Zahlungen von Hand im Mietkonto mit „+ Zahlung anlegen“ oder „Monate als bezahlt erfassen …“.'
+const NOT_A_STATEMENT = `Die Datei ist kein Kontoauszug im Format camt oder MT940. ${OTHER_WAYS}`
+const CSV_FILE = `Diese Datei ist eine CSV-Datei. Mietfuchs liest Kontoauszüge im Format camt oder MT940. ${OTHER_WAYS}`
+
+// Sieht die Datei aus wie eine Tabelle zum Austausch (CSV)? Am Namen oder an den ersten Zeilen: mindestens zwei Zeilen
+// mit derselben Zahl (mindestens eins) von Semikolons, Kommas oder Tabulatoren.
+function looksLikeCsv(data: Buffer, name: string): boolean {
+  if (/\.csv$/i.test(name)) return true
+  const lines = decodeText(data.subarray(0, 4096)).split(/\r?\n/).filter((l) => l.trim() !== '').slice(0, 3)
+  if (lines.length < 2) return false
+  return [';', ',', '\t'].some((sep) => {
+    const counts = lines.map((l) => l.split(sep).length - 1)
+    return counts.every((n) => n >= 1 && n === counts[0])
+  })
+}
 
 // `null`: weder XML noch MT940, also nicht als Kontoauszug erkannt.
 function readSingle(data: Buffer, where: string): BankReadResult | null {
@@ -182,7 +201,7 @@ export function readBankFile(data: Buffer, uploadedName: string): BankReadResult
   // Der Name steht in jedem Befund; ein überlanger stünde dort tausendfach.
   const fileName = clip(uploadedName, MAX_ZIP_NAME_BYTES)
   const isZip = data.length >= 4 && data.readUInt32LE(0) === 0x04034b50
-  if (!isZip) return readSingle(data, fileName) ?? problemOnly(fileName, NOT_A_STATEMENT)
+  if (!isZip) return readSingle(data, fileName) ?? problemOnly(fileName, looksLikeCsv(data, fileName) ? CSV_FILE : NOT_A_STATEMENT)
   const directory = zipDirectory(data)
   if (directory === 'comment') return problemOnly(fileName, ZIP_WITH_COMMENT)
   if (!directory) return problemOnly(fileName, CANNOT_OPEN)

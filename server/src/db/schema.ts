@@ -1821,6 +1821,8 @@ export const rentIncreases = sqliteTable('rent_increases', {
 
 export const BANK_ACCOUNT_KINDS = ['mixed', 'rental'] as const
 export const BANK_SET_ASIDE = ['transfer', 'notRental', 'other'] as const
+// #763: wie der Vermieter die Rückfrage beim Einlesen beantwortet hat (Miete oder Kaution; privat wird nicht gespeichert).
+export const BANK_ANSWER_AS = ['rent', 'deposit'] as const
 export const BANK_FORMATS = ['camt.052', 'camt.053', 'camt.054', 'mt940'] as const
 
 // Ein Konto des Vermieters. `mixed` (Voreinstellung) heißt: Privates kann darauf stehen und wird nie einzeln
@@ -1904,11 +1906,20 @@ export const bankTransactions = sqliteTable('bank_transactions', {
   batchTotalCents: integer('batch_total_cents'),
   // NULL: offen oder zugeordnet. Sonst der Grund, warum der Umsatz keiner Zahlung zugeordnet wird.
   setAside: text('set_aside', { enum: BANK_SET_ASIDE }),
+  // #763: die Antwort auf die Rückfrage beim Einlesen (Mischkonto, Herkunft unbekannt): Mietverhältnis und Art, damit
+  // „Offene Umsätze“ sie als Vorschlag zeigt statt „ohne Vorschlag“. Bewusst ohne Fremdschlüssel: drizzle-kit legt ihn bei
+  // ALTER TABLE ohne ON DELETE an, dann hinderte die Antwort das Löschen eines Mietverhältnisses. Ein Mietverhältnis,
+  // das es nicht mehr gibt, heißt kein Vorschlag (bank/match.ts). NULL: keine Rückfrage oder vor 0.20 eingelesen.
+  answerTenancyId: text('answer_tenancy_id'),
+  answerAs: text('answer_as', { enum: BANK_ANSWER_AS }),
 }, (t) => [
   index('bank_transactions_account_date_idx').on(t.accountId, t.bookingDate),
   index('bank_transactions_fingerprint_idx').on(t.fingerprint),
   check('bank_transactions_amount_valid', sql.raw('"amount_cents" <> 0')),
   oneOf('bank_transactions_set_aside_known', 'set_aside', BANK_SET_ASIDE),
+  // #763, eigener Schritt nach der Spalte (wie 0085/0086): Art nur mit Mietverhältnis.
+  oneOf('bank_transactions_answer_as_known', 'answer_as', BANK_ANSWER_AS),
+  check('bank_transactions_answer_pair', sql.raw('("answer_as" IS NULL) = ("answer_tenancy_id" IS NULL)')),
   isoDate('bank_transactions_booking_date_valid', 'booking_date'),
   isoDate('bank_transactions_value_date_valid', 'value_date'),
 ])

@@ -229,8 +229,12 @@ export function suggest(tx: BankTransaction, ctx: MatchContext): Suggestion | nu
 // sie damit für diesen Umsatz, wie eine vorgeschlagene erfasste Zahlung (Durchsicht PR #654, 2). Ohne Vorschlag steht
 // der Grund in `noSuggestion` (#769).
 export function suggestWithSettlement(tx: BankTransaction, ctx: MatchContext): { suggestion: Suggestion | null; settlementKey: string | null; noSuggestion: BankNoSuggestion | null } {
+  let answeredKey: string | null = null
   const found = lookupTenancy(tx, ctx)
   if (found.tenancy === null) {
+    // #763: die Antwort auf die Rückfrage beim Einlesen geht vor, wo die IBAN nichts entscheidet.
+    const answered = answeredSuggestion(tx, ctx, (key) => { answeredKey = key })
+    if (answered) return { suggestion: answered, settlementKey: answeredKey, noSuggestion: null }
     const fallback = found.why.reason === 'ambiguous' ? collectiveSuggestion(tx, ctx) ?? rememberedSuggestion(tx, ctx) : null
     return fallback ? { suggestion: fallback, settlementKey: null, noSuggestion: null } : { suggestion: null, settlementKey: null, noSuggestion: found.why }
   }
@@ -249,6 +253,23 @@ export function suggestWithSettlement(tx: BankTransaction, ctx: MatchContext): {
       : { ...inner, light: 'yellow', reason: byAmountReason(inner) }
   return { suggestion, settlementKey, noSuggestion: null }
 }
+
+// #763: Beim Einlesen hat der Vermieter die Rückfrage zu diesem Umsatz beantwortet (Mischkonto, Herkunft unbekannt) und
+// ein Mietverhältnis gewählt; `answerTenancyId`/`answerAs` am Umsatz halten das fest. Daraus der Vorschlag, **immer gelb**:
+// „Kaution“ als Eingang der Kaution, „Miete“ über dieselbe Regel wie ein Umsatz mit bekannter IBAN (erfasste Zahlung,
+// Nachzahlung, Monat laut Zweck), nur nie grün. Gibt es das Mietverhältnis nicht mehr, kein Vorschlag.
+function answeredSuggestion(tx: BankTransaction, ctx: MatchContext, takes: (settlementKey: string) => void): Suggestion | null {
+  if (tx.answerTenancyId === null || tx.answerAs === null) return null
+  const t = ctx.tenancies.find((x) => x.id === tx.answerTenancyId)
+  if (t === undefined) return null
+  if (tx.answerAs === 'deposit') {
+    return { tenancyId: t.id, target: { type: 'deposit', kind: tx.amountCents > 0 ? 'received' : 'refunded' }, light: 'yellow', reason: ANSWERED_DEPOSIT }
+  }
+  const inner = suggestInner(tx, ctx, t, takes)
+  return { ...inner, light: 'yellow', reason: `${ANSWERED_RENT}; ${inner.reason}` }
+}
+export const ANSWERED_RENT = 'Beim Einlesen so beantwortet'
+export const ANSWERED_DEPOSIT = 'Beim Einlesen als Kaution beantwortet'
 
 // Mehr Mietverhältnisse prüft die Aufteilung nicht (2^n Auswahlen); darüber entscheidet der Vermieter.
 export const COLLECTIVE_MAX_TENANCIES = 8

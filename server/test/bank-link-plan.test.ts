@@ -10,7 +10,7 @@ import type { Payment } from '../../shared/types.ts'
 const tx = (id: string, amountCents: number, over: Partial<BankTransaction> = {}): BankTransaction => ({
   id, accountId: 'a', importId: 'i', bookingDate: '2025-03-03', valueDate: null, amountCents, counterpartyName: 'Erika Beispiel',
   counterpartyIban: 'DE02120300000000202051', ultimatePartyName: null, purpose: 'Miete März', bankReference: null, endToEndId: null,
-  reversal: false, fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null, ...over,
+  reversal: false, fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null, answerTenancyId: null, answerAs: null, ...over,
 })
 const open = (...txs: BankTransaction[]) => txs.map((t) => ({ tx: t, openCents: t.amountCents }))
 

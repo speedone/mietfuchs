@@ -773,3 +773,30 @@ test('Stellplatz (#769, Stufe 3): 9,50 € erst ohne Vorschlag, nach einmaligem 
   assert.equal((await json(s, 'DELETE', `/api/payments/${paymentId}`)).status, 200)
   assert.equal((await small('2025-08')).suggestion, null, 'nach dem Löschen der Zahlung')
 }))
+
+// #763: Was im Einlesefenster zu einem Eingang unbekannter Herkunft beantwortet wurde, steht danach unter „Offene Umsätze“
+// als gelber Vorschlag (vorher „ohne Vorschlag“), ohne den Zahler zu merken.
+test('#763: die Antwort beim Einlesen bleibt als Vorschlag erhalten, auch ohne „Zahler merken“', () => withServer(async (s) => {
+  const t = await tenancy(s)
+  const file = camtOf([{ date: '2025-06-02', cents: 85000, iban: SECOND, purpose: 'Miete Juni' }])
+  const form = (fields: Record<string, string>) => {
+    const fd = new FormData()
+    fd.append('statement', new Blob([file]), 'auszug.xml')
+    for (const [k, v] of Object.entries(fields)) fd.append(k, v)
+    return fd
+  }
+  const account = { type: 'account', iban: OWN, accept: true }
+  const first = await (await fetch(`${s.base}/api/bank/import/plan`, { method: 'POST', body: form({ decisions: JSON.stringify([account]) }) })).json() as { questions: { type: string; key?: string }[] }
+  const question = first.questions.find((q) => q.type === 'entry') ?? assert.fail('keine Rückfrage zum Eingang')
+  const decisions = JSON.stringify([account, { type: 'entry', key: question.key, as: 'rent', tenancyId: t.id }])
+  const preview = await (await fetch(`${s.base}/api/bank/import/plan`, { method: 'POST', body: form({ decisions }) })).json() as { token: string; ready: boolean }
+  assert.equal(preview.ready, true)
+  assert.equal((await fetch(`${s.base}/api/bank/import`, { method: 'POST', body: form({ decisions, token: preview.token }) })).status, 200)
+  const [open] = await transactions(s)
+  assert.equal(open?.noSuggestion, undefined)
+  assert.deepEqual([open?.suggestion?.tenancyId, open?.suggestion?.target, open?.suggestion?.light], [t.id, { type: 'newPayment', kind: 'rent' }, 'yellow'])
+  assert.deepEqual(await s.api('/api/bank/payers'), [], 'kein gemerkter Zahler')
+  // Gebucht wie vorgeschlagen.
+  await book(s, asSuggested(await transactions(s)))
+  assert.deepEqual((await payments(s)).map((p) => [p.tenancyId, p.amountCents, p.kind]), [[t.id, 85000, 'rent']])
+}))

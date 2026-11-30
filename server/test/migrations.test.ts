@@ -277,6 +277,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   // #735: womit sich Mietfuchs beim Start öffnet (`settings.open_with`). Eingetragen vor dem Merge; wird vor dem Merge
   // ein anderer PR davor eingereiht, wird der Schritt neu erzeugt und die Marke ersetzt.
   '0109_browser_waehlen': '2b2a0caa33240a8c8473e144bda2258d97bb1b2526336356960c7f31a6eda233',
+  '0110_kontoauszug_antwort': '78ed7b9997a7fb8a335ee20de66b2ac1097f800757505545d863f77c70e5b51e',
+  '0111_kontoauszug_antwort_bedingungen': '8563d9794cba001c3ca0f7f36773386432cb3145cf6a2b4d5f17c87286dac76d',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

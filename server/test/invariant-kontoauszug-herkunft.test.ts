@@ -103,7 +103,7 @@ test('Invariante: bei mehreren Mietverhältnissen je IBAN ist grün nie beim fal
     const tx: BankTransaction = {
       id: 'x', accountId: 'a', importId: 'i', bookingDate, valueDate: null, amountCents: amount, counterpartyName: null, counterpartyIban: IBAN,
       ultimatePartyName: null, purpose: 'Überweisung', bankReference: null, endToEndId: null, reversal: false, fingerprint: 'f',
-      batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null,
+      batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null, answerTenancyId: null, answerAs: null,
     }
     const { suggestion } = suggestWithSettlement(tx, ctx)
     // Wie oft richtiges Grün gelb wird: Miete des Buchungsmonats eines laufenden Mietverhältnisses, die Stufe 1 eindeutig

@@ -108,6 +108,8 @@ function toTransaction(e: BankEntry, id: string, accountId: string, importId: st
     batchParts: e.batch?.parts ?? null,
     batchTotalCents: e.batch?.totalCents ?? null,
     setAside: null,
+    answerTenancyId: null,
+    answerAs: null,
   }
 }
 
@@ -132,6 +134,7 @@ export function planBankImport(
   let pending = 0
   const alreadyImported: string[] = []
 
+  const answered = new Map<string, Pick<BankTransaction, 'answerTenancyId' | 'answerAs'>>()
   const accountDecision = new Map<string, { accept: boolean; rental: boolean }>()
   const entryDecision = new Map<string, Extract<ImportDecision, { type: 'entry' }>>()
   for (const d of decisions) {
@@ -263,7 +266,7 @@ export function planBankImport(
     for (const { e, key } of items) {
       const verdict = classify(account, e, key)
       if (verdict === 'question') open = true
-      else if (verdict !== 'private') keep.push({ ...toTransaction(e, '', account.id, owner.importId), setAside: verdict === 'transfer' ? 'transfer' : null })
+      else if (verdict !== 'private') keep.push({ ...toTransaction(e, '', account.id, owner.importId), setAside: verdict === 'transfer' ? 'transfer' : null, ...(answered.get(key) ?? {}) })
     }
     // Ein Tag mit offener Rückfrage wird erst geschrieben, wenn sie beantwortet ist: Halb geschrieben wäre er bekannt,
     // und der Rest fehlte für immer.
@@ -295,6 +298,8 @@ export function planBankImport(
       return 'question'
     }
     if (answer.as === 'private') return 'private'
+    // #763: Die Antwort bleibt am Umsatz, damit „Offene Umsätze“ sie als Vorschlag zeigt (nur mit Mietverhältnis).
+    if (answer.tenancyId) answered.set(entryKey, { answerTenancyId: answer.tenancyId, answerAs: answer.as })
     if (answer.rememberPayer && answer.tenancyId && iban !== null && !payerKeys.has(`${answer.tenancyId}|${iban}`)) {
       payerKeys.add(`${answer.tenancyId}|${iban}`)
       writes.payers.push({ id: id(), tenancyId: answer.tenancyId, iban, name: e.counterpartyName })

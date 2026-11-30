@@ -14,7 +14,7 @@ const PAYER = 'DE44500105175407324931'
 const tx = (bookingDate: string, amountCents: number, over: Partial<BankTransaction> = {}): BankTransaction => ({
   id: 'x', accountId: 'a', importId: 'i', bookingDate, valueDate: bookingDate, amountCents, counterpartyName: 'Erika Beispiel',
   counterpartyIban: TENANT, ultimatePartyName: null, purpose: 'Miete', bankReference: null, endToEndId: null, reversal: false,
-  fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null, ...over,
+  fingerprint: 'f', batchReference: null, batchPart: null, batchParts: null, batchTotalCents: null, setAside: null, answerTenancyId: null, answerAs: null, ...over,
 })
 
 const tenancy = (over: Partial<MatchTenancy> = {}): MatchTenancy => ({ id: 't1', iban: TENANT, start: '2025-01-01', end: null, depositCents: 240000, ...over })
@@ -664,4 +664,20 @@ test('Vorschlag #693: Kaution, Rücklastschrift, erfasste Zahlung und Ausgang be
   assert.deepEqual(known?.target, { type: 'existingPayment', paymentId: 'p1' })
   const nearby = suggest(tx('2026-11-14', 80000, { purpose: 'Miete November' }), ctx({ payments: [payment('p1', '2026-11-02', 80000)] }))
   assert.deepEqual(nearby?.target, RENT)
+})
+
+// #763: Die Antwort auf die Rückfrage beim Einlesen wird zum Vorschlag, immer gelb; ohne Mietverhältnis keiner.
+test('#763: beim Einlesen beantwortet ergibt einen gelben Vorschlag statt „ohne Vorschlag“', () => {
+  const answered = (as: 'rent' | 'deposit', tenancyId = 't1') => tx('2025-06-02', 50000, { counterpartyIban: 'DE44500105175407324931', answerTenancyId: tenancyId, answerAs: as })
+  const rent = suggestWithSettlement(answered('rent'), ctx())
+  assert.equal(rent.noSuggestion, null)
+  assert.equal(rent.suggestion?.tenancyId, 't1')
+  assert.equal(rent.suggestion?.light, 'yellow')
+  assert.match(rent.suggestion?.reason ?? '', /^Beim Einlesen so beantwortet; /)
+  assert.deepEqual(rent.suggestion?.target, { type: 'newPayment', kind: 'rent' })
+  const deposit = suggestWithSettlement(answered('deposit'), ctx())
+  assert.deepEqual([deposit.suggestion?.target, deposit.suggestion?.light, deposit.suggestion?.reason], [{ type: 'deposit', kind: 'received' }, 'yellow', 'Beim Einlesen als Kaution beantwortet'])
+  const gone = suggestWithSettlement(answered('rent', 'weg'), ctx())
+  assert.equal(gone.suggestion, null)
+  assert.equal(gone.noSuggestion?.reason, 'unknownIban')
 })
