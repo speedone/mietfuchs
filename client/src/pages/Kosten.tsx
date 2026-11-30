@@ -91,7 +91,7 @@ import { spreadPartsRefusal } from '../../../shared/spread.ts'
 import { sourceLabels } from '../costSource'
 import { alreadyCarried, carryKeyDetails, carryOverBody, carryOverForm, carryOverRows, withCarryAmount, type CarryRow } from '../carryOver'
 import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
-import { useLoad } from '../useLoad'
+import { isFresh, useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { useEvaluationQueue } from '../evaluationQueue'
 import { dragCarriesFiles, inboxOpen, inboxReferral } from '../inboxReferral'
@@ -866,11 +866,15 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   const { queue: all, forgetFile } = useEvaluationQueue()
   const [openAssessments, setOpenAssessments] = useState<AssessmentView[]>([])
   const settledKey = all.filter((x) => x.status !== 'wartend' && x.status !== 'läuft').map((x) => `${x.id}:${x.status}`).join('|')
-  useEffect(() => {
-    let alive = true
-    loadOpenAssessments(propertyId).then((v) => { if (alive) setOpenAssessments(v) }, () => { if (alive) setOpenAssessments([]) })
-    return () => { alive = false }
-  }, [propertyId, settledKey])
+  // Die offenen Auswertungen des Objekts über das Lademuster (#758): mit Signal, die letzte Antwort zählt; neu gefragt, sobald
+  // ein Eintrag der Warteschlange fertig ist. Scheitert der Abruf, nennt der Verweis keine Zahl (er bleibt ein Weg).
+  const fetchOpenAssessments = useCallback(async (signal: AbortSignal) => {
+    const open = await loadOpenAssessments(propertyId, signal)
+    if (signal.aborted) return
+    setOpenAssessments(open)
+  }, [propertyId])
+  const { state: openState, reload: reloadOpen } = useLoad(fetchOpenAssessments)
+  useEffect(() => { if (settledKey) reloadOpen().catch(() => { /* der Verweis nennt dann keine Zahl */ }) }, [settledKey, reloadOpen])
   // Belege ohne Position zählen mit, wie am Reiter „Eingang“: dafür der Bestand aller Objekte (receiptStock.ts), neu
   // geladen, sobald ein Eintrag fertig ist
   const stock = useReceiptStock()
@@ -881,7 +885,10 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   const inboxFilter: FolderFilter = useMemo(() => ({ propertyId: properties.length > 1 && propertyId ? propertyId : 'all', year }), [properties.length, propertyId, year])
   // Ohne Zeigegerät (Handy) lässt sich nichts ziehen; dann nennt der Satz es nicht
   const canDrag = useMediaQuery('(any-pointer: fine)')
-  const referral = inboxReferral(inboxOpen({ queue: all, open: openAssessments, cards: inboxCards, filter: inboxFilter, propertyId, period: key }), canDrag)
+  // Eine Zahl nur, wenn Auswertungen und Bestand der Belege zur Auswahl passen; sonst nur der Weg
+  const countsFresh = isFresh(openState) && isFresh(stock.state) && openState.phase === 'ready' && openState.error === null
+  const counts = inboxOpen({ queue: all, open: openAssessments, cards: inboxCards, filter: inboxFilter, propertyId, period: key })
+  const referral = inboxReferral(countsFresh ? counts : { busy: 0, total: 0 }, canDrag)
   // „Beleg auswählen …“: derselbe Weg wie das Ziehen, über den Dateidialog (kein Klick mehr als mit der früheren Ablage)
   const chooser = useRef<HTMLInputElement>(null)
   const [dragOver, setDragOver] = useState(false)
