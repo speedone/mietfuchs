@@ -1,5 +1,6 @@
 // Die Ampel „Zählerstände“ im Cockpit, ohne DOM prüfbar.
-import type { CaptureMethod, CostItem, Meter, MeterType, Notice, SelfPotView } from './types'
+import type { CaptureMethod, CostItem, Meter, MeterType, Notice, SelfPotView, Unit } from './types'
+import { servesUnit } from '../../shared/heatingPeriod.ts'
 import { missingDevicesLines } from './heatingSelfView'
 import { todoRuleOf } from '../../shared/heatingTodo.ts'
 import { meterTypesInUse } from './cockpitChecks'
@@ -195,4 +196,22 @@ export function selfHeatingReadings(settlement: { heating?: readonly SelfStateme
   }
   const spans = [...new Set(own.map((h) => `${day(h.from)} bis ${day(h.to)}`))]
   return { state: 'complete', detail: `Eigene Heizkostenabrechnung: Die Stände für die ${spans.length === 1 ? 'Heizperiode' : 'Heizperioden'} ${andList(spans)} sind vollständig.` }
+}
+
+// #761 (Durchsicht K3): „Hier beheben → Zähler“ mit dem Bezug `heatingDevices` (Geräte einer Anlage mit eigener
+// Heizkostenabrechnung). Geöffnet wird ein Gerät einer Wohnung, die die Anlage versorgt: zuerst eines, dem für den Zeitraum
+// etwas fehlt (`reported`), sonst das erste. Ohne Gerät `null`: Dann ist eins anzulegen, die Seite bleibt oben.
+const DEVICE_TYPES: readonly MeterType[] = ['hkv', 'waerme', 'warmwasser']
+export function heatingDeviceMeter(
+  plantId: string,
+  plants: readonly { id: string; units: readonly { unitId: string }[] | null }[],
+  units: readonly Pick<Unit, 'id' | 'noConnection' | 'parentUnitId'>[],
+  meters: readonly Pick<Meter, 'id' | 'unitId' | 'type' | 'heatingPlantId'>[],
+  reported: ReadonlySet<string>,
+): string | null {
+  const plant = plants.find((p) => p.id === plantId)
+  if (!plant) return null
+  const served = new Set(units.filter((u) => servesUnit(plant, { id: u.id, noConnection: u.noConnection, parentUnitId: u.parentUnitId })).map((u) => u.id))
+  const devices = meters.filter((m) => m.unitId !== null && served.has(m.unitId) && !m.heatingPlantId && DEVICE_TYPES.includes(m.type))
+  return (devices.find((m) => reported.has(m.id)) ?? devices[0])?.id ?? null
 }
