@@ -169,7 +169,7 @@ export default function Kontoauszug() {
       <PageHeader context="none" title="Kontoauszug"
         subtitle={<>Den Auszug Ihrer Bank einlesen (<Term id="bankFormats">camt oder MT940</Term>, auch als ZIP) und die Mieteingänge den Mietverhältnissen zuordnen.</>}
         actions={!empty && loadState.phase !== 'loading' ? <button type="button" className="btn" onClick={choose}>Kontoauszug einlesen</button> : undefined} />
-      <input ref={fileInput} type="file" className="sr-only" aria-label="Datei mit Kontoauszügen" accept=".xml,.sta,.txt,.940,.mt940,.zip"
+      <input ref={fileInput} type="file" className="sr-only" aria-label="Datei mit Kontoauszügen" accept=".xml,.sta,.txt,.940,.mt940,.zip,.csv"
         onChange={(e) => {
           const chosen = e.target.files?.[0] ?? null
           e.target.value = ''
