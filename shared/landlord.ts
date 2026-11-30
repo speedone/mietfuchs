@@ -12,14 +12,28 @@ export function effectiveLandlord(
   property: Pick<Property, 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact'> | null,
   settings: Pick<Settings, 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact'>,
 ): EffectiveLandlord {
+  // #761: Führt das Objekt einen anderen Vermieter, gehören Anschrift und Kontakt aus den Einstellungen nicht zu ihm; ohne
+  // eigene Angabe am Objekt gibt es dann keine (die Rücksendeangabe nennt wie ohne Anschrift die Adresse des Objekts).
+  // Vorher standen im Briefkopf Name und IBAN des Objekts mit der Anschrift des Vermieters aus den Einstellungen.
+  const other = otherLandlord(property, settings)
   return {
     landlordName: property?.landlordName ?? settings.landlordName,
     iban: property?.iban ?? settings.iban,
     paymentDeadlineDays: property?.paymentDeadlineDays ?? settings.paymentDeadlineDays,
     // Teil 2 von #415: Anschrift und Kontakt des Vermieters, am Objekt wie die übrigen abweichend.
-    landlordAddress: (property?.landlordAddress ?? settings.landlordAddress ?? '').trim(),
-    landlordContact: (property?.landlordContact ?? settings.landlordContact ?? '').trim(),
+    landlordAddress: (property?.landlordAddress ?? (other ? '' : settings.landlordAddress) ?? '').trim(),
+    landlordContact: (property?.landlordContact ?? (other ? '' : settings.landlordContact) ?? '').trim(),
   }
+}
+
+// Führt das Objekt einen anderen Vermieter als die Einstellungen (#761)? Ein gleicher Name (ohne Leerraum am Rand) ist
+// derselbe Vermieter.
+export function otherLandlord(
+  property: Pick<Property, 'landlordName'> | null,
+  settings: Pick<Settings, 'landlordName'>,
+): boolean {
+  const own = property?.landlordName ?? null
+  return own !== null && own.trim() !== '' && own.trim() !== settings.landlordName.trim()
 }
 
 // Die Rücksendeangabe über der Anschrift (#415): mit eigener Anschrift des Vermieters „Name · Anschrift“,

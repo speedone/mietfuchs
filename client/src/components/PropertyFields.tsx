@@ -1,6 +1,6 @@
 import type { PropertyKind } from '../types'
 import { PROPERTY_KIND_LABELS } from '../types'
-import { RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, rentExtraOpen, CABLE_LABELS, GROUND_TAX_FILE_NUMBER_MAX, showsSpreadRest, TAX_HEADER_FIELDS, TAX_HEADER_LABELS, type CableAnswer, type PropertyField, type PropertyForm, type SpreadRestItem } from '../propertyForm'
+import { LANDLORD_ADDRESS_HINT, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, rentExtraOpen, CABLE_LABELS, GROUND_TAX_FILE_NUMBER_MAX, showsSpreadRest, TAX_HEADER_FIELDS, TAX_HEADER_LABELS, type CableAnswer, type PropertyField, type PropertyForm, type SpreadRestItem } from '../propertyForm'
 import SpreadRestField from './SpreadRestField'
 import Term from './Term'
 import TightMarketField from './TightMarketField'
@@ -89,7 +89,8 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
         <summary>Abweichender Vermieter oder Bankverbindung</summary>
         <p className="muted">
           Etwa beim Haus der Eltern oder einer Erbengemeinschaft. Ohne Haken, und für jedes leere Feld,
-          gelten Vermieter, IBAN, Zahlungsfrist, Anschrift und Kontakt aus den Einstellungen.
+          gelten Vermieter, IBAN, Zahlungsfrist, Anschrift und Kontakt aus den Einstellungen; Anschrift und Kontakt aber
+          nur, solange hier kein anderer Vermieter eingetragen ist.
         </p>
         <label className="checkline">
           <input type="checkbox" checked={form.own} onChange={(e) => setForm({ ...form, own: e.target.checked })} />
@@ -105,7 +106,8 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
               <input inputMode="numeric" value={form.paymentDeadlineDays} onChange={(e) => setForm({ ...form, paymentDeadlineDays: e.target.value })} />
             </Field>
             {/* Teil 2 von #415: Rücksendeangabe und Fußzeile des Briefs */}
-            <Field label="Anschrift des Vermieters" width="l">
+            {/* #761: Die Anschrift aus den Einstellungen gehört zu deren Vermieter; leer nennt der Brief die Adresse des Objekts. */}
+            <Field label="Anschrift des Vermieters" width="l" hint={LANDLORD_ADDRESS_HINT}>
               <input value={form.landlordAddress} onChange={(e) => setForm({ ...form, landlordAddress: e.target.value })} placeholder="Straße Nr., PLZ Ort" />
             </Field>
             <Field label="Kontakt" width="l">

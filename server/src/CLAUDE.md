@@ -478,7 +478,9 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
   keinen Schritt im Verlauf an (api-objekte.test.ts, api-mieterhoehung-schreiben.test.ts).
 - **Einstellungen**: Name und Adresse gehören zum Objekt (`settings.house_name`/`address` stehen
   nur noch für den eingefrorenen Eingang da). Vermieter, IBAN und Zahlungsfrist sind in `settings`
-  die Vorgabe, am Objekt `null` = „Vorgabe gilt“ (`effectiveLandlord` in client/src/landlord.ts).
+  die Vorgabe, am Objekt `null` = „Vorgabe gilt“ (`effectiveLandlord` in client/src/landlord.ts). **Anschrift und Kontakt
+  erben nur ohne anderen Vermieter** (#761, `otherLandlord` in shared/landlord.ts): Führt das Objekt einen anderen Namen,
+  gilt nur seine eigene Anschrift, sonst keine (Rücksendeangabe mit der Adresse des Objekts); IBAN und Frist erben wie bisher.
 - **Die db.json kennt keine Objekte** (`LegacyUnit`, `LegacyMeter`, `LegacyCostItem` in store.ts).
   Tests, die einen Bestand in die Datenbank bringen, gehen über `openDatabaseWithStock`.
 - **Oberfläche**: `PropertyProvider` (client/src/property.tsx), Abrufe mit `withProperty`. Nach dem

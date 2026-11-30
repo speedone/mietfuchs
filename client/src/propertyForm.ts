@@ -353,3 +353,6 @@ export function propertySummary(p: Property): { label: string; value: string }[]
     { label: 'Kontakt', value: shown(p.landlordContact ?? null, (v) => v) },
   ]
 }
+
+// #761: Der Hinweis am Feld „Anschrift des Vermieters“ beim Objekt (`otherLandlord` in shared/landlord.ts).
+export const LANDLORD_ADDRESS_HINT = 'Bei einem anderen Vermieter als in den Einstellungen gilt nur, was hier steht; leer nennt die Rücksendeangabe des Briefs die Adresse des Objekts.'

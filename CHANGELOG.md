@@ -99,6 +99,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietverhältnis), steht danach unter „Offene Umsätze“ als gelber Vorschlag statt „ohne Vorschlag“, auch ohne gemerkten
   Zahler. Eine abgelehnte CSV-Datei nennt den Weg über camt oder MT940 aus dem Online-Banking oder die Erfassung von Hand
   im Mietkonto ([#763](https://github.com/speedone/mietfuchs/issues/763)).
+- Objekte: Führt ein Objekt einen abweichenden Vermieter und ist dort keine Anschrift eingetragen, übernehmen Brief und
+  Cockpit nicht mehr die Anschrift und den Kontakt aus den Einstellungen, die zu einem anderen Vermieter gehören; die
+  Rücksendeangabe nennt dann die Adresse des Objekts. Das Feld sagt es
+  ([#761](https://github.com/speedone/mietfuchs/issues/761)).
 - Stammdaten und Cockpit: Wird bei einem Mietverhältnis eine Pauschale gewählt, aber keine eingetragen, fragt das Formular
   jetzt vor dem Speichern nach; wird ein Teil weiter abgerechnet, sagt die Rückfrage, dass die bisherige Vorauszahlung
   ganz auf diesen Teil angerechnet wird. Hat ein Haus nur Pauschal- oder Inklusivmieter, zeigt das Cockpit oben „keine

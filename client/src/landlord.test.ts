@@ -23,6 +23,19 @@ test('was am Objekt steht, geht vor, auch eine leere Angabe', () => {
     .toMatchObject({ landlordAddress: 'Am Hang 3, 01067 Dresden', landlordContact: 'Tel. 1' })
 })
 
+// #761: Objekt mit abweichendem Vermieter, nur Name und IBAN eingetragen: Briefkopf und Cockpit zeigten dazu die Anschrift
+// aus den Einstellungen, also die eines anderen Vermieters. Anschrift und Kontakt kommen aus den Einstellungen nur noch, wenn
+// das Objekt keinen anderen Vermieter führt; die IBAN und die Zahlungsfrist wie bisher.
+test('#761: anderer Vermieter am Objekt: keine Anschrift und kein Kontakt aus den Einstellungen', () => {
+  const einstellungen = { ...vorgabe, landlordAddress: 'Hauptstr. 1, 12345 Ort', landlordContact: 'Tel. 1' }
+  expect(effectiveLandlord(objekt({ landlordName: 'Erika Eltern', iban: 'DE89' }), einstellungen))
+    .toEqual({ landlordName: 'Erika Eltern', iban: 'DE89', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' })
+  // Eigene Angaben am Objekt gelten; derselbe Name (auch mit Leerraum) ist derselbe Vermieter und erbt wie bisher.
+  expect(effectiveLandlord(objekt({ landlordName: 'Erika Eltern', landlordAddress: 'Am Hang 3, 01067 Dresden' }), einstellungen)).toMatchObject({ landlordAddress: 'Am Hang 3, 01067 Dresden', landlordContact: '' })
+  expect(effectiveLandlord(objekt({ landlordName: ' Erika Muster ' }), einstellungen)).toMatchObject({ landlordAddress: 'Hauptstr. 1, 12345 Ort', landlordContact: 'Tel. 1' })
+  expect(effectiveLandlord(objekt({ iban: 'DE89' }), einstellungen)).toMatchObject({ landlordAddress: 'Hauptstr. 1, 12345 Ort', landlordContact: 'Tel. 1' })
+})
+
 test('Kopfzeile (#142): Trenner nur zwischen vorhandenen Angaben', () => {
   expect(letterhead('', { name: 'Haus Birke', address: '' })).toBe('Haus Birke')
   expect(letterhead('Erika Muster', { name: 'Haus Birke', address: '  ' })).toBe('Erika Muster · Haus Birke')
