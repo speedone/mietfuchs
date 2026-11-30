@@ -48,6 +48,7 @@ import { classifiedJointly } from '../co2Form'
 import { flatIdsWithRooms } from '../unitForm'
 import { selfUsedWithin } from '../../../shared/unitUsage.ts'
 import { germanDate } from '../../../shared/law/register.ts'
+import { ClosedStandNote } from '../components/ClosedStandNote'
 import { NoticeBox } from '../components/Notice'
 import EmptyState from '../components/EmptyState'
 import { useSubjectJump, type FocusProps, type JumpTarget } from '../focus'
@@ -271,6 +272,13 @@ export default function Heizkosten({ units, tenancies, onTenanciesChanged, onOpe
               <div key={v.period} data-heating-period={`${plant.id}:${v.period}`}>
                 <h2 className="section-title">{plant.name || 'Heizanlage'}, Heizperiode {v.label}</h2>
                 {/* #690: die laufende Heizperiode, die erst nach dem gewählten Zeitraum endet (`runningHeatingPeriod`). */}
+                {/* #762: abgeschlossene getrennte Heizkostenabrechnung: welcher Stand, Unterschied je Mieter, Sprung dorthin */}
+                {v.closed && (
+                  <div className="no-print">
+                    <ClosedStandNote page="heizkosten" path={`/api/heating-settlement/${plant.id}/${v.period}`} period={{ param: v.period, label: v.label }}
+                      onNavigate={onNavigate ? () => onNavigate('abrechnung', { kind: 'heatingSettlement', id: `${plant.id}|${v.period}` }) : undefined} />
+                  </div>
+                )}
                 {v.current && <p className="muted">Diese Heizperiode läuft noch: Sie endet am {germanDate(v.to)} und wird in dem Abrechnungszeitraum abgerechnet, in dem sie endet. Kosten, Lieferungen und die monatliche Verbrauchsinformation können Sie schon jetzt erfassen.</p>}
                 {/* #690 Punkt 6: bei eigener Abrechnung zuerst, was noch fehlt. Abgeschlossen fehlt nichts mehr; für die laufende Heizperiode (#701) gibt es noch keine Abrechnung, aus der die Liste ihren Stand ableiten könnte. */}
                 {!v.closed && !v.current && todoCard(plant, v)}

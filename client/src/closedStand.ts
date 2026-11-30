@@ -11,7 +11,7 @@ import type { Settlement, SettlementComparison } from './types'
 import { andList } from '../../shared/wording.ts'
 
 // Was eine Seite über den Stand sagt, je Seite ein Satz dazu, was dort gilt.
-export type ClosedStandPage = 'kosten' | 'vergleich' | 'steuer' | 'zaehler' | 'mietkonto' | 'beleg' | 'cockpit'
+export type ClosedStandPage = 'kosten' | 'vergleich' | 'steuer' | 'zaehler' | 'mietkonto' | 'beleg' | 'cockpit' | 'heizkosten'
 
 export type DeviationSum = {
   // Mieter mit einem Unterschied, die auf beiden Seiten stehen
@@ -62,9 +62,10 @@ export function deviationSentence(cmp: SettlementComparison | undefined): string
 }
 
 // Der Stand in Worten: abgeschlossen am …, versendet am ….
-export function standTitle(label: string, closed: NonNullable<Settlement['closed']>): string {
+// `doc`: „Abrechnung“ oder bei einer getrennten Heizkostenabrechnung „Heizkostenabrechnung“.
+export function standTitle(label: string, closed: NonNullable<Settlement['closed']>, doc = 'Abrechnung'): string {
   const at = `abgeschlossen am ${fmtDate(closed.closedAt.slice(0, 10))}`
-  return `Abrechnung ${label} ${closed.sentAt ? `${at}, versendet am ${fmtDate(closed.sentAt)}` : `${at}, noch nicht versendet`}`
+  return `${doc} ${label} ${closed.sentAt ? `${at}, versendet am ${fmtDate(closed.sentAt)}` : `${at}, noch nicht versendet`}`
 }
 
 // Was auf der Seite gilt: welchen Stand sie zeigt, und was eine Änderung dort bewirkt.
@@ -76,6 +77,7 @@ const PAGE_TEXT: Record<ClosedStandPage, string> = {
   mietkonto: 'Das Mietkonto führt Nachzahlung und Guthaben so, wie die Abrechnung abgeschlossen wurde. Zahlungen, die Sie hier erfassen, ändern die abgeschlossene Abrechnung nicht.',
   beleg: 'Was Sie aus diesem Beleg in diesen Zeitraum buchen, ändert die abgeschlossene Abrechnung nicht; die Seite Abrechnung zeigt es als Abweichung.',
   cockpit: 'Kacheln und Ergebnis je Mieter zeigen den abgeschlossenen Stand, die Zeile „Kosten erfasst“ die Kosten, wie sie heute erfasst sind.',
+  heizkosten: 'Diese Seite zeigt Heizkosten, Lieferungen und Ablesungen, wie sie heute erfasst sind. Änderungen ändern die abgeschlossene Heizkostenabrechnung nicht.',
 }
 
 export type ClosedStandView = { title: string; text: string; deviation: string; differs: boolean; jump: string }
@@ -86,7 +88,7 @@ export function closedStandView(page: ClosedStandPage, label: string, s: Pick<Se
   const sum = deviationSum(s.deviation)
   const differs = (s.deviation !== undefined && !s.deviation.comparable) || (sum !== null && (sum.lines.length > 0 || sum.oneSided.length > 0))
   return {
-    title: standTitle(label, s.closed),
+    title: standTitle(label, s.closed, page === 'heizkosten' ? 'Heizkostenabrechnung' : 'Abrechnung'),
     text: PAGE_TEXT[page],
     deviation: deviationSentence(s.deviation),
     differs,

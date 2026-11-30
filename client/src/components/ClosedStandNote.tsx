@@ -21,9 +21,11 @@ type Props = {
   // Ein anderer Zeitraum als der gewählte (Buchung aus dem Beleg): Wert für die Route und Bezeichnung
   period?: { param: string; label: string } | null
   propertyId?: string | null
+  // Eine getrennte Heizkostenabrechnung (Seite Heizkosten): ihr Pfad `/api/heating-settlement/<Anlage>/<Heizperiode>`
+  path?: string
 }
 
-export function ClosedStandNote({ page, onNavigate, settlement, period, propertyId }: Props) {
+export function ClosedStandNote({ page, onNavigate, settlement, period, propertyId, path }: Props) {
   const chosen = useOptionalPeriod()
   const owner = useOptionalProperty()
   const pid = propertyId === undefined ? owner?.property?.id ?? null : propertyId
@@ -32,15 +34,15 @@ export function ClosedStandNote({ page, onNavigate, settlement, period, property
   const [loaded, setLoaded] = useState<Pick<Settlement, 'closed' | 'deviation'> | null>(null)
   const given = settlement !== undefined
   useEffect(() => {
-    if (given || param === null) return
+    if (given || (param === null && !path)) return
     // Mit Signal wie jeder Abruf (#758): Ein Wechsel von Objekt oder Zeitraum bricht den alten ab.
     const ctrl = new AbortController()
     setLoaded(null)
-    api<Pick<Settlement, 'closed' | 'deviation'>>(withProperty(`/api/settlement/${param}`, pid), { signal: ctrl.signal })
+    api<Pick<Settlement, 'closed' | 'deviation'>>(withProperty(path ?? `/api/settlement/${param ?? ''}`, pid), { signal: ctrl.signal })
       .then((s) => { if (!ctrl.signal.aborted) setLoaded(s) })
       .catch(() => {})
     return () => ctrl.abort()
-  }, [given, param, pid])
+  }, [given, param, pid, path])
   const view = closedStandView(page, label, given ? settlement : loaded)
   if (!view) return null
   return (

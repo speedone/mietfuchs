@@ -38,3 +38,10 @@ test('offen: kein Hinweis', async () => {
   await new Promise((r) => setTimeout(r, 50))
   expect(container.textContent).toBe('')
 })
+
+test('getrennte Heizkostenabrechnung: eigener Pfad und Titel', async () => {
+  const urls = stub({ closed: { closedAt: '2026-03-10T10:00:00.000Z', sentAt: null } })
+  render(<ClosedStandNote page="heizkosten" propertyId="p1" path="/api/heating-settlement/h1/2024-07" period={{ param: '2024-07', label: '2024/2025' }} />)
+  expect(await screen.findByText('Heizkostenabrechnung 2024/2025 abgeschlossen am 10.03.2026, noch nicht versendet', {}, SLOW)).toBeTruthy()
+  expect(urls[0]).toBe('/api/heating-settlement/h1/2024-07?property=p1')
+})
