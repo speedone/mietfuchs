@@ -1,4 +1,4 @@
-import type { PeriodKey } from './types'
+import { parsePeriodKey } from '../../shared/period.ts'
 // Cockpit-Prüfungen (#142): Nicht umlagefähige Positionen werden nie verteilt; ihr gespeicherter
 // Schlüssel darf deshalb weder Ablesungen verlangen noch die Verteilbasis prüfen lassen.
 import { calendarPeriod } from '../../shared/period.ts'
@@ -272,14 +272,15 @@ test('#762: zu viel gebucht und nicht zugeordnet sind eigene Sätze und nie „a
 
 // #762 nach #763: die Posten des Cockpits aus der Antwort von `GET /api/settlement-claims`, nur dieses Objekts und Zeitraums
 // samt getrennter Heizkosten, deren Heizperiode darin endet; nicht zugeordnete Zahlungen je Mietverhältnis.
+const key = (k: string) => parsePeriodKey(k) ?? expect.fail(`kein Schlüssel ${k}`)
 test('#762: offene Posten aus den Posten des Servers', () => {
   const base = { designation: 'x', unitName: 'EG', tenancyEnd: null, sentAt: '2026-03-10', closedOn: '2026-03-09', payments: [] }
   const claims = {
     claims: [
-      { ...base, key: 'a', tenancyId: 't1', tenantName: 'Anna', label: 'Abrechnung 2025', source: { kind: 'property' as const, propertyId: 'p1', period: '2025-01' as PeriodKey }, periodTo: '2025-12-31', dueCents: 5000, openCents: 5000 },
-      { ...base, key: 'b', tenancyId: 't1', tenantName: 'Anna', label: 'Heizkosten 2024/2025', source: { kind: 'heating' as const, plantId: 'h1', propertyId: 'p1', period: '2024-07' as PeriodKey }, periodTo: '2025-06-30', dueCents: -2000, openCents: 0 },
-      { ...base, key: 'c', tenancyId: 't1', tenantName: 'Anna', label: 'Abrechnung 2024', source: { kind: 'property' as const, propertyId: 'p1', period: '2024-01' as PeriodKey }, periodTo: '2024-12-31', dueCents: 900, openCents: 900 },
-      { ...base, key: 'd', tenancyId: 't9', tenantName: 'Fremd', label: 'Abrechnung 2025', source: { kind: 'property' as const, propertyId: 'p2', period: '2025-01' as PeriodKey }, periodTo: '2025-12-31', dueCents: 100, openCents: 100 },
+      { ...base, key: 'a', tenancyId: 't1', tenantName: 'Anna', label: 'Abrechnung 2025', source: { kind: 'property' as const, propertyId: 'p1', period: key('2025-01') }, periodTo: '2025-12-31', dueCents: 5000, openCents: 5000 },
+      { ...base, key: 'b', tenancyId: 't1', tenantName: 'Anna', label: 'Heizkosten 2024/2025', source: { kind: 'heating' as const, plantId: 'h1', propertyId: 'p1', period: key('2024-07') }, periodTo: '2025-06-30', dueCents: -2000, openCents: 0 },
+      { ...base, key: 'c', tenancyId: 't1', tenantName: 'Anna', label: 'Abrechnung 2024', source: { kind: 'property' as const, propertyId: 'p1', period: key('2024-01') }, periodTo: '2024-12-31', dueCents: 900, openCents: 900 },
+      { ...base, key: 'd', tenancyId: 't9', tenantName: 'Fremd', label: 'Abrechnung 2025', source: { kind: 'property' as const, propertyId: 'p2', period: key('2025-01') }, periodTo: '2025-12-31', dueCents: 100, openCents: 100 },
     ],
     unassigned: [{ paymentId: 'z', tenancyId: 't1', tenantName: 'Anna', unitName: 'EG', date: '2026-04-01', cents: 3000 }],
   }
