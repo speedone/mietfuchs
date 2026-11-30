@@ -1,0 +1,57 @@
+// @vitest-environment jsdom
+// #761: „Objekt löschen …“ fragte, ob gelöscht werden soll, und lehnte danach ab, ohne Mietverhältnisse und Zahlungen zu
+// nennen. Jetzt fragt die Karte vorher, was sperrt: gesperrt steht der Satz in der Karte und keine Rückfrage, sonst nennt
+// die Rückfrage die Belege, die ohne Objekt bleiben.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { Property } from '../types'
+import { PropertyProvider } from '../property'
+import { UIProvider } from './feedback'
+import PropertyCard from './PropertyCard'
+
+const property = (id: string, name: string): Property => ({ id, name, kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null })
+const BLOCKED = 'Dieses Objekt enthält noch 1 Wohnung, 1 Mietverhältnis und 2 Zahlungen. Gelöscht wird nur ein leeres Objekt, damit keine Abrechnung und keine bezahlte Rechnung verloren geht.'
+let removal: { blocked: string | null; note: string }
+let sent: { url: string; method: string }[]
+beforeEach(() => {
+  sent = []
+  localStorage.setItem('mietfuchs.property', 'objekt-2')
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (method !== 'GET') {
+      sent.push({ url, method })
+      return json({ ok: true })
+    }
+    const path = url.split('?')[0] ?? url
+    if (path === '/api/properties') return json([property('objekt-1', 'Lindenstraße 7'), property('objekt-2', 'Gartenweg 3')])
+    if (path === '/api/properties/objekt-2/removal') return json(removal)
+    return json([])
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  localStorage.clear()
+})
+
+const show = () => render(<PropertyProvider><UIProvider><PropertyCard /></UIProvider></PropertyProvider>)
+
+test('#761: gesperrt: der Satz steht in der Karte, keine Rückfrage, nichts gelöscht', async () => {
+  removal = { blocked: BLOCKED, note: '' }
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Objekt löschen …' }))
+  expect(await screen.findByText(BLOCKED)).toBeTruthy()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(sent).toEqual([])
+})
+
+test('#761: leer: die Rückfrage nennt die Belege, die bleiben', async () => {
+  removal = { blocked: null, note: 'Ein Beleg dieses Objekts bleibt auf der Seite Belege erhalten, danach ohne Objekt.' }
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Objekt löschen …' }))
+  const ask = await screen.findByRole('alertdialog', { name: 'Objekt „Gartenweg 3“ löschen?' })
+  expect(ask.textContent).toMatch(/Das Objekt ist leer\. Ein Beleg dieses Objekts bleibt auf der Seite Belege erhalten, danach ohne Objekt\./)
+  fireEvent.click(within(ask).getByRole('button', { name: 'Löschen' }))
+  await vi.waitFor(() => expect(sent).toEqual([{ url: '/api/properties/objekt-2', method: 'DELETE' }]))
+})

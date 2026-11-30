@@ -4,6 +4,7 @@ import { propertyBody, propertyRentRows, propertySummary, RENT_EXTRA_PURPOSE, RE
 import { api, ApiError, errorText } from '../api'
 import { useProperty, withProperty } from '../property'
 import { useConfirm, useToast } from './feedback'
+import { NoticeBox } from './Notice'
 import Drawer from './Drawer'
 import Card from './Card'
 import PropertyFields from './PropertyFields'
@@ -34,6 +35,9 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
   const [items, setItems] = useState<CostItem[]>([])
   // Der Teil, den ein Sprung aufgeklappt haben will; `null` beim Öffnen über „Bearbeiten“
   const [part, setPart] = useState<PropertyPart | null>(null)
+  // Warum sich das Objekt nicht löschen lässt (#761), bis zum nächsten Versuch oder Wechsel des Objekts
+  const [removeBlocked, setRemoveBlocked] = useState<string | null>(null)
+  useEffect(() => setRemoveBlocked(null), [property?.id])
   const jumpRef = useRef({ open, onFocusDone })
   jumpRef.current = { open, onFocusDone }
   // Vorher der Fokus auf „Bearbeiten“, damit er beim Schließen dorthin zurückkehrt (Durchsicht zu #554)
@@ -106,9 +110,21 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
 
   async function remove() {
     if (!property) return
+    // #761: erst die Auskunft, was das Löschen sperrt (auch Mietverhältnisse und Zahlungen), statt einer Rückfrage, die das
+    // Löschen verspricht und danach abgelehnt wird; ohne Sperre nennt die Rückfrage die Belege, die ohne Objekt bleiben.
+    let note = ''
+    try {
+      const removal = await api<{ blocked: string | null; note: string }>(`/api/properties/${property.id}/removal`)
+      setRemoveBlocked(removal.blocked)
+      if (removal.blocked) return
+      note = removal.note
+    } catch (err) {
+      toast(errorText(err), 'error')
+      return
+    }
     const ok = await confirm({
       title: `Objekt „${property.name || 'ohne Namen'}“ löschen?`,
-      message: 'Gelöscht wird nur ein leeres Objekt, ohne Wohnungen, Zähler, Kosten und Abrechnungen.',
+      message: `Das Objekt ist leer.${note ? ` ${note}` : ''}`,
       confirmLabel: 'Löschen',
       danger: true,
     })
@@ -133,6 +149,7 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
         <small className="muted">{RENT_EXTRA_PURPOSE}</small>
         <SummaryList rows={propertyRentRows(property)} />
       </details>
+      {removeBlocked && <NoticeBox level="warning" title="Objekt lässt sich nicht löschen" action={removeBlocked} />}
       {properties.length > 1 && (
         <div className="row">
           {/* „…“ weil eine Rückfrage folgt (#346 Schritt 7, M19). */}

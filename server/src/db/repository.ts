@@ -76,7 +76,7 @@ import {
   aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
   flatRates, tenancyDirectCharges, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, PROPERTY_KINDS,
-  readings, rentIncreases, settings, tenancies, unitLocalRents, unitNoConnection, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries,
+  readings, rentIncreases, settings, tenancies, unitLocalRents, unitNoConnection, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
 import { RENT_DATA_TEXTS, RENT_DUE_TEXTS } from './errors.ts'
@@ -2879,24 +2879,45 @@ export async function unitDependents(db: Executor, unitId: string): Promise<Unit
 
 export type PropertyRemoval = { removed: true } | { removed: false, reason: 'missing' | 'last' } | { removed: false, reason: 'inUse', inUse: string }
 
-// Gelöscht wird nur ein leeres Objekt, und nie das letzte: Eine neue Wohnung braucht eines.
-// Was noch darin steht, nennt die Antwort, damit die Oberfläche es sagen kann.
-export async function removeProperty(db: Database, id: string): Promise<PropertyRemoval> {
+// Was ein Objekt enthält (#761): alles, was das Löschen sperrt, auch Mietverhältnisse und Zahlungen (sie hängen an den
+// Wohnungen und wurden vorher nicht genannt), und die Belege, die beim Löschen ohne Objekt im Ordner bleiben. Dieselbe
+// Zählung für die Auskunft vor der Rückfrage (`GET /api/properties/:id/removal`) und die Ablehnung beim Löschen.
+export type PropertyContents = { exists: boolean; last: boolean; inUse: string[]; receipts: number }
+export async function propertyContents(db: Executor, id: string): Promise<PropertyContents> {
   const alle = await readProperties(db)
-  if (!alle.some((p) => p.id === id)) return { removed: false, reason: 'missing' }
-  if (alle.length === 1) return { removed: false, reason: 'last' }
+  if (!alle.some((p) => p.id === id)) return { exists: false, last: false, inUse: [], receipts: 0 }
   const zahl = async (table: typeof units | typeof meters | typeof costItems | typeof closedSettlements | typeof closedSettlementHistory | typeof heatingPlants) =>
     (await db.select({ n: count() }).from(table).where(eq(table.propertyId, id)))[0]?.n ?? 0
+  const mietverhaeltnisse = (await db.select({ n: count() }).from(tenancies).innerJoin(units, eq(tenancies.unitId, units.id)).where(eq(units.propertyId, id)))[0]?.n ?? 0
+  const zahlungen = (await db.select({ n: count() }).from(payments).innerJoin(tenancies, eq(payments.tenancyId, tenancies.id)).innerJoin(units, eq(tenancies.unitId, units.id)).where(eq(units.propertyId, id)))[0]?.n ?? 0
   const teile = [
     [await zahl(units), 'Wohnung', 'Wohnungen'],
+    [mietverhaeltnisse, 'Mietverhältnis', 'Mietverhältnisse'],
+    [zahlungen, 'Zahlung', 'Zahlungen'],
     [await zahl(meters), 'Zähler', 'Zähler'],
     [await zahl(costItems), 'Kostenposition', 'Kostenpositionen'],
     [await zahl(heatingPlants), 'Heizanlage', 'Heizanlagen'],
     [await zahl(closedSettlements), 'abgeschlossene Abrechnung', 'abgeschlossene Abrechnungen'],
     [await zahl(closedSettlementHistory), 'früherer Abschluss', 'frühere Abschlüsse'],
   ] as const
-  const inUse = teile.filter(([n]) => n > 0).map(([n, eins, viele]) => `${n} ${n === 1 ? eins : viele}`)
-  if (inUse.length > 0) return { removed: false, reason: 'inUse', inUse: inUse.join(', ') }
+  const receipts = (await db.select({ n: count() }).from(uploads).where(and(eq(uploads.propertyId, id), eq(uploads.kind, 'receipt'))))[0]?.n ?? 0
+  return { exists: true, last: alle.length === 1, inUse: teile.filter(([n]) => n > 0).map(([n, eins, viele]) => `${n} ${n === 1 ? eins : viele}`), receipts }
+}
+
+// Die Sätze dazu, eine Stelle für Auskunft und Ablehnung.
+export const PROPERTY_LAST_TEXT = 'Das letzte Objekt lässt sich nicht löschen: Jede Wohnung gehört zu einem Objekt.'
+export const propertyInUseText = (inUse: readonly string[]): string =>
+  `Dieses Objekt enthält noch ${andList([...inUse])}. Gelöscht wird nur ein leeres Objekt, damit keine Abrechnung und keine bezahlte Rechnung verloren geht.`
+export const propertyReceiptsText = (receipts: number): string =>
+  receipts === 0 ? '' : `${receipts === 1 ? 'Ein Beleg dieses Objekts bleibt' : `${receipts} Belege dieses Objekts bleiben`} auf der Seite Belege erhalten, danach ohne Objekt.`
+
+// Gelöscht wird nur ein leeres Objekt, und nie das letzte: Eine neue Wohnung braucht eines.
+// Was noch darin steht, nennt die Antwort, damit die Oberfläche es sagen kann.
+export async function removeProperty(db: Database, id: string): Promise<PropertyRemoval> {
+  const c = await propertyContents(db, id)
+  if (!c.exists) return { removed: false, reason: 'missing' }
+  if (c.last) return { removed: false, reason: 'last' }
+  if (c.inUse.length > 0) return { removed: false, reason: 'inUse', inUse: andList(c.inUse) }
   // Eine Auswertung verliert mit ihrem Objekt auch den gewählten Zeitraum (#208): Der Fremdschlüssel
   // setzt `property_id` auf NULL, und ein Zeitraum ohne Objekt verletzte die Prüfbedingung.
   await db.transaction(async (tx) => {

@@ -75,7 +75,7 @@ import {
 } from './db/heatingSettlements.ts'
 import {
   changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit,
-  findEntity, listProperties, patchTenancyIn, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementHistory, updateEntity, updateProperty,
+  findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementHistory, updateEntity, updateProperty,
   TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, type CollectionName,
 } from './db/repository.ts'
 import { recordMark } from '../../shared/recordMark.ts'
@@ -1033,6 +1033,15 @@ app.delete('/api/law-overrides/:paramId/:year', async (req, res) => {
   res.json({ ok: true, removed })
 })
 
+// #761: Was das Löschen sperrt, vorab für die Rückfrage der Karte „Objekt“ (wie `/api/heating-plants/:id/removal`). Ohne
+// Sperre der Satz zu den Belegen, die ohne Objekt bleiben.
+app.get('/api/properties/:id/removal', async (req, res) => {
+  const c = await readData((db) => propertyContents(db, req.params.id))
+  if (!c.exists) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr).' })
+  const blocked = c.last ? PROPERTY_LAST_TEXT : c.inUse.length > 0 ? propertyInUseText(c.inUse) : null
+  res.json({ blocked, note: blocked === null ? propertyReceiptsText(c.receipts) : '' })
+})
+
 app.delete('/api/properties/:id', async (req, res) => {
   // Logo und Briefpapier einer eigenen Gestaltung gehen mit dem Objekt (#415, Teil 2b), soweit niemand sonst sie nennt.
   const result = await writeData(async (db) => {
@@ -1045,12 +1054,9 @@ app.delete('/api/properties/:id', async (req, res) => {
   if (result.reason !== 'inUse') {
     return result.reason === 'missing'
       ? res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr).' })
-      : res.status(409).json({ error: 'Das letzte Objekt lässt sich nicht löschen: Jede Wohnung gehört zu einem Objekt.' })
+      : res.status(409).json({ error: PROPERTY_LAST_TEXT })
   }
-  res.status(409).json({
-    error: `Dieses Objekt enthält noch ${result.inUse}. Gelöscht wird nur ein leeres Objekt, damit keine ` +
-      `Abrechnung und keine bezahlte Rechnung verloren geht.`,
-  })
+  res.status(409).json({ error: `Dieses Objekt enthält noch ${result.inUse}. Gelöscht wird nur ein leeres Objekt, damit keine Abrechnung und keine bezahlte Rechnung verloren geht.` })
 })
 
 // ---------- Heizanlage (Heizung PR 4) ----------
