@@ -394,6 +394,8 @@ const withFinding = (status: number, text: string, grund: string): DatabaseProbl
   message: `${text}\n\nTechnischer Befund: ${grund}`,
 })
 
+const LOCKED = /database (table )?is locked|SQLITE_BUSY|SQLITE_LOCKED/i
+
 // Was SQLite gemeldet hat, eingeordnet. `null` heißt: keine der bekannten Lagen.
 function classify(grund: string): DatabaseProblem | null {
   if (/FOREIGN KEY constraint failed/i.test(grund)) return withFinding(400, FOREIGN_KEY, grund)
@@ -414,6 +416,16 @@ function classify(grund: string): DatabaseProblem | null {
       503,
       'In die Datenbank lässt sich nicht schreiben; sie ist schreibgeschützt. Ihre Eingabe ist ' +
         'nicht gespeichert. Bitte geben Sie die Datei im Datenordner zum Schreiben frei.',
+      grund,
+    )
+  }
+  // Gesperrt (#758): Ein zweites Mietfuchs oder ein Sicherungsprogramm hält die Datei einen Augenblick; meist hilft Warten.
+  if (LOCKED.test(grund)) {
+    return withFinding(
+      503,
+      'Mietfuchs ist gerade mit den Daten beschäftigt oder die Datenbank wird von einem anderen Programm benutzt, ' +
+        'deshalb ging es jetzt nicht. Ihre Eingabe ist nicht gespeichert. Bitte warten Sie einen Moment und versuchen Sie es noch einmal. ' +
+        'Bleibt es dabei, prüfen Sie, ob ein zweites Mietfuchs mit denselben Daten geöffnet ist.',
       grund,
     )
   }
@@ -451,7 +463,8 @@ function wrappedByDrizzle(err: unknown): boolean {
 // das als „In die Datenbank lässt sich nicht schreiben“, und der Vermieter las eine Auskunft
 // über die Datenbank, während in Wahrheit sein Beleg nicht abgelegt werden konnte.
 export function databaseProblem(err: unknown): DatabaseProblem | null {
-  if (!wrappedByDrizzle(err)) return null
+  // Ohne die Hülle von Drizzle (ein Lesen, ein Aufruf am Treiber) kommt die Meldung von SQLite roh: Auch sie nur eingeordnet.
+  if (!wrappedByDrizzle(err)) return err instanceof Error && LOCKED.test(rootCause(err)) ? classify(rootCause(err)) : null
   const grund = rootCause(err)
   // Erkennbar von der Datenbank, aber keine der bekannten Lagen: Die oberste Meldung darf
   // trotzdem nicht hinaus, denn gerade sie trägt das SQL und die Werte.

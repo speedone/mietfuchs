@@ -269,6 +269,9 @@ const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typ
 // Die Meldung eines geworfenen Fehlers, wie zuvor `String(err.message || err)`. In einem catch
 // ist der Fehler `unknown`: Wer wirft, bestimmt, was ankommt.
 const messageOf = (err: unknown): string => {
+  // Ein Fehler der Datenbank nie roh (#758): Drizzles Meldung trägt SQL und Werte, SQLite meldet „database is locked“
+  const known = databaseProblem(err)
+  if (known) return known.message
   const message = isObject(err) && typeof err.message === 'string' ? err.message : ''
   return message || String(err)
 }

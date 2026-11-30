@@ -426,3 +426,22 @@ test('Mieterhöhung: „Art der Stufe“ gilt nur für die Kaltmiete-Staffel, ni
     assert.match(rent, /Art der Stufe/, rent)
   })
 })
+
+// #758: Eine gesperrte Datenbank kam als „SQLITE_BUSY: database is locked“ roh bei der Oberfläche an (eine Meldung ohne die
+// Hülle von Drizzle, oder mit ihr, aber ohne eingeordnete Lage). Jetzt steht ein Satz da, was los ist und was zu tun ist,
+// der technische Befund hinten.
+test('gesperrte Datenbank: ein Satz in Laienworten, der technische Text nur als Zusatz (#758)', () => {
+  const plain = databaseProblem(new Error('SQLITE_BUSY: database is locked'))
+  assert.ok(plain, 'auch ohne die Hülle von Drizzle erkannt')
+  assert.equal(plain.status, 503)
+  assert.match(plain.message, /^Mietfuchs ist gerade/, plain.message)
+  assert.match(plain.message, /noch einmal/, plain.message)
+  assert.match(plain.message, /Technischer Befund: SQLITE_BUSY: database is locked$/, plain.message)
+  const wrapped = databaseProblem(new Error('Failed query: update "x" set a = ?\nparams: 1', { cause: new Error('database table is locked') }))
+  assert.ok(wrapped)
+  assert.equal(wrapped.status, 503)
+  assert.match(wrapped.message, /^Mietfuchs ist gerade/, wrapped.message)
+  assert.doesNotMatch(wrapped.message, /Failed query|params/i, wrapped.message)
+  // Andere Fehler ohne Hülle und ohne SQLite-Kennung gehören nicht dazu
+  assert.equal(databaseProblem(new Error('Unexpected end of form')), null)
+})
