@@ -606,7 +606,11 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                   setFold((st) => ({ ...st, [a.tenancyId]: 'open' }))
                   setFocusedId(a.tenancyId)
                   scrollToFocus()
-                  setTimeout(() => document.querySelector<HTMLElement>(`[aria-controls="mietkonto-${a.tenancyId}"]`)?.focus({ preventScroll: true }), 60)
+                  // Der Zeitgeber kann nach dem Abbau der Seite feuern (im Test: nach dem Abbau von jsdom); dann gibt es nichts zu fokussieren.
+                  setTimeout(() => {
+                    if (typeof document === 'undefined') return
+                    document.querySelector<HTMLElement>(`[aria-controls="mietkonto-${a.tenancyId}"]`)?.focus({ preventScroll: true })
+                  }, 60)
                 }}>{a.label}</button>
               ))}
             </div>
