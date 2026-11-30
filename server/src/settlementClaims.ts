@@ -197,7 +197,7 @@ export function settlementClaimsView(stock: Parameters<typeof claimsOfStock>[0] 
     return { tenantName: t?.tenantName ?? '', unitName: (t && unitOf.get(t.unitId)?.name) ?? '', tenancyEnd: t?.end ?? null, propertyId: t ? unitOf.get(t.unitId)?.propertyId ?? null : null }
   }
   const { open, unassigned, stale } = claimsOfStock(stock)
-  const claims: SettlementClaim[] = open.filter((o) => o.source.propertyId === propertyId).map((o) => {
+  const claims: SettlementClaim[] = open.filter((o) => o.source.propertyId === propertyId && tenancyOf.has(o.tenancyId)).map((o) => {
     const n = names(o.tenancyId)
     return {
       key: o.key, designation: designationOf(o), tenancyId: o.tenancyId, tenantName: n.tenantName, unitName: n.unitName, tenancyEnd: n.tenancyEnd, label: o.label,

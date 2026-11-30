@@ -57,6 +57,23 @@ test('#763: ein ausgezogener Mieter steht im Posten seines Objekts, mit Namen, E
   assert.deepEqual(view.unassigned.map((u) => [u.tenantName, u.cents]), [['Anna Becker', 700]], 'nur Zahlungen des Objekts; vor dem Zeitraumende')
 })
 
+// Integrationsdurchsicht vor 0.20.0: Ein gelöschtes Mietverhältnis verliert seine Zahlungen (Kaskade); sein Ergebnis im
+// eingefrorenen Abschluss bliebe sonst als Posten ohne Namen und mit vollem Betrag in Cockpit, Mietkonto und Übersicht.
+test('#763: der Posten eines gelöschten Mietverhältnisses steht nicht mehr in der Liste', () => {
+  const house: Pick<Property, 'id' | 'periodRules'> = { id: 'h', periodRules: { startMonth: 1, changes: [] } }
+  const view = settlementClaimsView({
+    properties: [house],
+    heatingPlants: [],
+    closedSettlements: [{ propertyId: 'h', period: periodKey('2025-01'), closedAt: '2026-02-10T08:00:00.000Z', sentAt: '2026-02-15',
+      settlement: { statements: [{ tenancyId: 't1', balanceCents: -30000 }, { tenancyId: 'geloescht', balanceCents: -130651 }] } }],
+    closedHeatingSettlements: [],
+    payments: [],
+    tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Jonas Hartmann', end: null }],
+    units: [{ id: 'u1', name: 'EG rechts', propertyId: 'h' }],
+  }, 'h')
+  assert.deepEqual(view.claims.map((c) => [c.tenantName, c.openCents]), [['Jonas Hartmann', 30000]])
+})
+
 test('#763: Heizkostenabrechnung (Weg d) mit eigener Quelle und dem Objekt der Anlage', () => {
   const house: Pick<Property, 'id' | 'periodRules'> = { id: 'h', periodRules: { startMonth: 1, changes: [] } }
   const balances = closedBalancesOf({
