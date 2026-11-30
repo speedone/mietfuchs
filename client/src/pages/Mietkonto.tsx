@@ -535,6 +535,63 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         </div>
       )}
 
+      {/* #763: Nachzahlung und Guthaben jeder abgeschlossenen Abrechnung mit Stand, auch für ausgezogene Mieter. Ohne
+          Posten im Jahr fehlt die Karte. Sie steht über den Karten je Mieter und klappt nicht ein (#765): Sie ist eine
+          Tabelle mit einer Zeile je Posten, also schon kurz, und sie fehlt, sobald im Jahr nichts dazu steht. */}
+      {/* Jahr und Posten aus den GELADENEN Daten (#758): Solange das gewählte Jahr noch lädt, zeigt die Karte das Jahr des
+          gezeigten Mietkontos und ist wie alles im Gate nicht bedienbar; die Knöpfe fragen zusätzlich `fits`. */}
+      {ledger && (() => {
+        const shown = claims ? claimsForYear(claims.claims, ledger.year, new Date().getFullYear()) : []
+        const loose = claims ? unassignedForYear(claims.unassigned, ledger.year) : []
+        if (shown.length === 0 && loose.length === 0) return null
+        return (
+          <Card title="Nachzahlungen und Guthaben aus Abrechnungen" data-jump="settlementClaims">
+            <p className="muted">Das Ergebnis jeder abgeschlossenen Abrechnung und was dazu als „Abrechnung“ gebucht ist. Offen bleibt ein <Term id="settlementClaim">Posten</Term>, bis Zahlungen der Art „Abrechnung“ ihn ausgleichen.</p>
+            <Table className="stacked" aria-label="Nachzahlungen und Guthaben aus Abrechnungen">
+              <thead>
+                <tr><th>Mietverhältnis</th><th>Abrechnung</th><th className="num">Ergebnis</th><th>Stand</th><th><span className="sr-only">Aktionen</span></th></tr>
+              </thead>
+              <tbody>
+                {shown.map((c) => {
+                  const v = claimView(c)
+                  // Heute, nicht der 31.12. des gezeigten Jahres: Eine Zahlung zählt für die Abrechnung erst nach dem Ende ihres
+                  // Zeitraums (Durchgang im Browser: am 31.12.2025 gebucht, glich sie die Abrechnung 2025 nicht aus).
+                  const form = claimPaymentForm(c, localToday())
+                  return (
+                    <tr key={c.key}>
+                      <td data-label="Mietverhältnis">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
+                      <td data-label="Abrechnung">{v.meta}{v.paid && <><br /><span className="muted">{v.paid}</span></>}
+                        {/* K2 der Durchsicht: Jede Zahlung zum Posten öffnet ihr Fenster, auch wenn sie in einem anderen Jahr steht. */}
+                        {c.payments.map((cp) => {
+                          const pay = payments.find((x) => x.id === cp.paymentId)
+                          return pay ? (
+                            <div key={cp.paymentId}>
+                              <button type="button" className="btn small ghost" disabled={!fits} onClick={() => { editErrors.clear(); setEdit({ payment: pay, form: paymentToForm(pay) }) }}>
+                                {`Zahlung vom ${fmtDate(cp.date)} ansehen …`}<span className="sr-only">{` (${c.tenantName}, ${c.label})`}</span>
+                              </button>
+                            </div>
+                          ) : null
+                        })}
+                      </td>
+                      <td className="num" data-label="Ergebnis">{v.result}</td>
+                      <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
+                      <td data-label={form || remindable(c) ? 'Aktionen' : undefined}>
+                        <div className="flex gap-2 flex-wrap">
+                          {form && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); setForm(form) }}>Zahlung erfassen<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
+                          {remindable(c) && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => setReminder(c)}>Zahlungserinnerung …<span className="sr-only">{` an ${c.tenantName}`}</span></button>}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </Table>
+            {loose.map((u) => <NoticeBox key={`${u.paymentId}-${u.cents}`} level="hint" action={unassignedText(u, claims?.claims ?? [])} />)}
+            {offsetHints(shown).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
+          </Card>
+        )
+      })()}
+
       {/* Sichtprüfung E34: einmal über den Karten statt in jeder */}
       {ledger && ledger.rows.some((r) => r.sollYearCents > 0) && (
         <>
@@ -761,61 +818,6 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         </Card>
       )}
 
-      {/* #763: Nachzahlung und Guthaben jeder abgeschlossenen Abrechnung mit Stand, auch für ausgezogene Mieter. Ohne
-          Posten im Jahr fehlt die Karte. */}
-      {/* Jahr und Posten aus den GELADENEN Daten (#758): Solange das gewählte Jahr noch lädt, zeigt die Karte das Jahr des
-          gezeigten Mietkontos und ist wie alles im Gate nicht bedienbar; die Knöpfe fragen zusätzlich `fits`. */}
-      {ledger && (() => {
-        const shown = claims ? claimsForYear(claims.claims, ledger.year, new Date().getFullYear()) : []
-        const loose = claims ? unassignedForYear(claims.unassigned, ledger.year) : []
-        if (shown.length === 0 && loose.length === 0) return null
-        return (
-          <Card title="Nachzahlungen und Guthaben aus Abrechnungen" data-jump="settlementClaims">
-            <p className="muted">Das Ergebnis jeder abgeschlossenen Abrechnung und was dazu als „Abrechnung“ gebucht ist. Offen bleibt ein <Term id="settlementClaim">Posten</Term>, bis Zahlungen der Art „Abrechnung“ ihn ausgleichen.</p>
-            <Table className="stacked" aria-label="Nachzahlungen und Guthaben aus Abrechnungen">
-              <thead>
-                <tr><th>Mietverhältnis</th><th>Abrechnung</th><th className="num">Ergebnis</th><th>Stand</th><th><span className="sr-only">Aktionen</span></th></tr>
-              </thead>
-              <tbody>
-                {shown.map((c) => {
-                  const v = claimView(c)
-                  // Heute, nicht der 31.12. des gezeigten Jahres: Eine Zahlung zählt für die Abrechnung erst nach dem Ende ihres
-                  // Zeitraums (Durchgang im Browser: am 31.12.2025 gebucht, glich sie die Abrechnung 2025 nicht aus).
-                  const form = claimPaymentForm(c, localToday())
-                  return (
-                    <tr key={c.key}>
-                      <td data-label="Mietverhältnis">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
-                      <td data-label="Abrechnung">{v.meta}{v.paid && <><br /><span className="muted">{v.paid}</span></>}
-                        {/* K2 der Durchsicht: Jede Zahlung zum Posten öffnet ihr Fenster, auch wenn sie in einem anderen Jahr steht. */}
-                        {c.payments.map((cp) => {
-                          const pay = payments.find((x) => x.id === cp.paymentId)
-                          return pay ? (
-                            <div key={cp.paymentId}>
-                              <button type="button" className="btn small ghost" disabled={!fits} onClick={() => { editErrors.clear(); setEdit({ payment: pay, form: paymentToForm(pay) }) }}>
-                                {`Zahlung vom ${fmtDate(cp.date)} ansehen …`}<span className="sr-only">{` (${c.tenantName}, ${c.label})`}</span>
-                              </button>
-                            </div>
-                          ) : null
-                        })}
-                      </td>
-                      <td className="num" data-label="Ergebnis">{v.result}</td>
-                      <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
-                      <td data-label={form || remindable(c) ? 'Aktionen' : undefined}>
-                        <div className="flex gap-2 flex-wrap">
-                          {form && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); setForm(form) }}>Zahlung erfassen<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
-                          {remindable(c) && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => setReminder(c)}>Zahlungserinnerung …<span className="sr-only">{` an ${c.tenantName}`}</span></button>}
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </Table>
-            {loose.map((u) => <NoticeBox key={`${u.paymentId}-${u.cents}`} level="hint" action={unassignedText(u, claims?.claims ?? [])} />)}
-            {offsetHints(shown).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
-          </Card>
-        )
-      })()}
       {reminder && (() => {
         const t = tenancies.find((x) => x.id === reminder.tenancyId)
         return t ? (
