@@ -187,7 +187,7 @@ test('Kautionsbuchung: Mietkonto und Steuer bleiben, wie sie sind', async () => 
 
 // ---------- Teil 2: Verrechnung mit Miete oder Abrechnung als gebundene Zahlung ----------
 
-const BOUND = 'Diese Zahlung stammt aus der Kaution. Ändern oder löschen Sie die Verrechnung unter Stammdaten bei „Kaution führen“.'
+const BOUND = 'Diese Zahlung stammt aus der Kaution. Ändern oder löschen Sie die Verrechnung in den Stammdaten beim Mietverhältnis unter „Mehr“ bei „Kaution führen“.'
 
 // Ausgezogen am 31.12.2025; Januar bis November je 950 € (Soll 800 € kalt + 150 € Vorauszahlung), Dezember offen;
 // 2.400 € Kaution eingegangen. Der übliche Fall der Verrechnung: nach dem Auszug, mit dem letzten offenen Monat.

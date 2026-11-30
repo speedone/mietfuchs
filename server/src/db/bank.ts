@@ -18,6 +18,7 @@ import { retitleCurrentGroup } from './journal.ts'
 import { readDepositEntries, readPayments } from './read.ts'
 import { insertEntityIn } from './repository.ts'
 import { insertDepositEntriesIn, removeDepositEntry } from './deposits.ts'
+import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 
 export class BankError extends Error {
   status: 400 | 404 | 409
@@ -289,7 +290,7 @@ export async function applyBankLinks(db: Database, writes: LinkWrite, newId: () 
 }
 
 export const OWN_PAYMENT_TEXT = 'Diese Zahlung haben Sie selbst erfasst. Löschen Sie sie bitte im Mietkonto.'
-export const OWN_DEPOSIT_TEXT = 'Diese Kautionsbuchung haben Sie selbst erfasst. Löschen Sie sie bitte unter Stammdaten bei „Kaution führen“.'
+export const OWN_DEPOSIT_TEXT = `Diese Kautionsbuchung haben Sie selbst erfasst. Löschen Sie sie bitte ${DEPOSIT_WAY}.`
 
 // Löst eine Zuordnung; der Umsatz ist danach wieder offen. Mit `deleteTarget` fällt auch die Zahlung bzw. Kautionsbuchung,
 // aber nur, wenn sie aus dem Umsatz entstand: Eine selbst erfasste gehört ins Mietkonto.

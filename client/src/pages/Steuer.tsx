@@ -35,6 +35,7 @@ import type { NoticeTab } from '../notices'
 import { DEFERRED_COLUMN_NOTE, deferredCellText, deferredParts, deferredSumText, isSpreadItem, showsDeferred, spreadBlock, spreadCarriedText, spreadConditionsText, spreadIgnoredText, spreadItemText, spreadNothingDeductibleText, SPREAD_BLOCK_READING, SPREAD_CARRIED_MORE, spreadRestBeforeStartText, spreadRestText, SPREAD_REST_MORE, spreadUsageChangedText } from '../taxSpread'
 import { formerYearsText, incomeMore, incomeTable, lateDecemberText, OLD_LEASE_MORE, oldLeaseForwardText, possibleDepositText, TURN_OF_YEAR_MORE, turnOfYearLines, unallocatedText, unitRows } from '../taxIncome'
 import { softBreak } from '../softBreak'
+import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 
 // `onNavigate`: der Sprung in die Stammdaten bei einer nicht eingetragenen Kopfangabe (#96 PR 2), dort zu den
 // Steuerangaben des Objekts (#554).
@@ -279,7 +280,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
                 context={possibleDepositText(data)}
                 action={<>
                   Prüfen Sie im <em>Mietkonto</em> Art und Betrag. Ist es die Kaution, buchen Sie die Zahlung hier um; sie steht
-                  dann unter <em>Stammdaten</em> bei „Kaution führen“.
+                  dann {DEPOSIT_WAY}.
                   <DepositMoveButtons deposits={data.income.received?.possibleDeposits ?? []} onMoved={load} />
                 </>}
                 more="Der Vermieter hat die Kaution getrennt von seinem Vermögen anzulegen (§ 551 Abs. 3 BGB)."

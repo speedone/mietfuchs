@@ -1153,7 +1153,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                 <Field label={<Term id="deposit">Kaution €</Term>} hint={depositLimitHint(tenForm) ?? undefined} {...tenErrors.field('deposit')}>
                   <input value={tenForm.deposit} inputMode="decimal" placeholder="z. B. 2.400,00" onChange={(e) => setTenForm({ ...tenForm, deposit: e.target.value })} />
                 </Field>
-                <Field label="Kautionsstatus" hint={hasDepositEntries ? 'Der Stand ergibt sich aus den Kautionsbuchungen („Kaution führen“ in der Liste).' : undefined}>
+                <Field label="Kautionsstatus" hint={hasDepositEntries ? 'Der Stand ergibt sich aus den Kautionsbuchungen (in der Liste unter „Mehr“ bei „Kaution führen“).' : undefined}>
                   <select value={formTenancy && hasDepositEntries ? depositState(formTenancy, entriesOf(formTenancy.id)).status : tenForm.depositStatus} disabled={!tenForm.deposit.trim() || hasDepositEntries} onChange={(e) => setTenForm({ ...tenForm, depositStatus: e.target.value as DepositStatus })}>
                     {(Object.keys(DEPOSIT_STATUS_LABELS) as DepositStatus[]).map((s) => (
                       <option key={s} value={s}>{DEPOSIT_STATUS_LABELS[s]}</option>

@@ -145,7 +145,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    gibt es Hinweise zu den Zeilen 24 und 20. Druckbar als PDF. Ein Jahr ganz ohne Einnahmen und Kosten zeigt statt
    der Übersicht den ersten Schritt. Erweiterte Stammdaten (Kontakt,
    Kaution, Vertragsdatum, Zimmer/Etage) lassen sich optional je Mieter und Wohnung hinterlegen.
-   Die Kaution lässt sich am Mietverhältnis führen („Mehr“ › „Kaution führen“): Eingänge auch in Raten, Zinsen,
+   Die Kaution lässt sich am Mietverhältnis führen (unter „Mehr“ bei „Kaution führen“): Eingänge auch in Raten, Zinsen,
    Verrechnungen und Rückzahlungen ergeben den Stand; jede Buchung lässt sich dort ändern. Eine Verrechnung mit Mietrückstand oder Nachzahlung
    legt eine Zahlung im Mietkonto an; Eingang, Zinsen und Rückzahlung stehen weder im Mietkonto noch in der
    Steuerübersicht. Eine als Miete erfasste Kaution buchst du auf der Seite Steuer mit „Als Kaution umbuchen“ um.

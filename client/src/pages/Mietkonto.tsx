@@ -33,6 +33,7 @@ import Card from '../components/Card'
 import DisclosureButton from '../components/DisclosureButton'
 import { foldKey, foldSummary, isFolded, needsAttention, readFold, toggleAll, writeFold, type FoldState } from '../ledgerFold'
 import { affectedText, createdText, emptyPlanText, MARK_PAID_EXPLAIN, markPaidBlocked as markPaidBlockedReason, markPaidRequest, markPaidStart, markPaidTenancyOptions, unresolvedText, type MarkPaidField, type MarkPaidValue } from '../markPaidForm'
+import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 
 const MONTHS = MONTH_SHORT
 
@@ -828,7 +829,7 @@ function PaymentRow({ payment: p, tenancyName, outside, onSaved, onDelete, onEdi
       <td className="muted" data-label="Notiz">{p.note ?? ''}</td>
       <td className="num" data-label="Betrag">
         {fmtEuro(p.amountCents)}
-        {p.fromDeposit && <div><small className="muted">aus der Kaution; ändern Sie sie unter Stammdaten bei „Kaution führen“</small></div>}
+        {p.fromDeposit && <div><small className="muted">aus der Kaution; ändern Sie sie {DEPOSIT_WAY}</small></div>}
         {p.fromBank && <div><small className="muted">aus dem Kontoauszug</small></div>}
       </td>
       <td className="actions no-print">

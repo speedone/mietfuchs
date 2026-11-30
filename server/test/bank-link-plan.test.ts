@@ -111,10 +111,10 @@ test('Zuordnung: Rückzahlung der Kaution ohne gebuchten Eingang nennt den Weg �
   const y = tx('y', -186000, { bookingDate: '2026-02-10' })
   const inStock = planBankLinks([refund], open(y), ctx({ tenancies: [{ id: 't1', start: '2025-01-01', end: null, depositCents: 186000, depositStatus: 'erhalten' }] }))
   assert.equal(inStock.problems[0]?.message,
-    'Mehr als die Kaution hergibt: Am 10.02.2026 fehlten 1.860,00 €. Für dieses Mietverhältnis ist noch kein Eingang der Kaution gebucht; „erhalten“ in den Stammdaten ist nur eine Angabe ohne Buchung. Buchen Sie zuerst den Eingang: in den Stammdaten beim Mietverhältnis unter „Kaution führen“. Danach lässt sich die Rückzahlung hier zuordnen.')
+    'Mehr als die Kaution hergibt: Am 10.02.2026 fehlten 1.860,00 €. Für dieses Mietverhältnis ist noch kein Eingang der Kaution gebucht; „erhalten“ in den Stammdaten ist nur eine Angabe ohne Buchung. Buchen Sie zuerst den Eingang: in den Stammdaten beim Mietverhältnis unter „Mehr“ bei „Kaution führen“. Danach lässt sich die Rückzahlung hier zuordnen.')
   const plain = planBankLinks([refund], open(y), ctx())
   assert.equal(plain.problems[0]?.message,
-    'Mehr als die Kaution hergibt: Am 10.02.2026 fehlten 1.860,00 €. Für dieses Mietverhältnis ist noch kein Eingang der Kaution gebucht. Buchen Sie zuerst den Eingang: in den Stammdaten beim Mietverhältnis unter „Kaution führen“. Danach lässt sich die Rückzahlung hier zuordnen.')
+    'Mehr als die Kaution hergibt: Am 10.02.2026 fehlten 1.860,00 €. Für dieses Mietverhältnis ist noch kein Eingang der Kaution gebucht. Buchen Sie zuerst den Eingang: in den Stammdaten beim Mietverhältnis unter „Mehr“ bei „Kaution führen“. Danach lässt sich die Rückzahlung hier zuordnen.')
   // Mit gebuchtem Eingang, der nur nicht reicht, bleibt es beim bisherigen Satz.
   const short = planBankLinks([refund], open(y), ctx({ depositEntries: [{ id: 'd', tenancyId: 't1', date: '2025-01-05', kind: 'received', amountCents: 100000 }] }))
   assert.equal(short.problems[0]?.message, 'Mehr als die Kaution hergibt: Am 10.02.2026 fehlten 860,00 €.')
