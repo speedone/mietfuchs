@@ -4,7 +4,9 @@ import type { CostItem, HeatingSettlementInfo, LetterTemplates, Notice, NoticeSu
 import {
   heatingChoices, heatingOnlyNote, heatingOverridesWith, prepaymentLabel, prepaymentSplit, recommendedDeadlineText, settlementPaths, settlementTitle, totalLabel,
 } from '../heatingSettlementView'
-import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
+import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText, parseEuro } from '../api'
+import { useLoad } from '../useLoad'
+import LoadGate from '../components/LoadGate'
 import { appFetch } from '../access'
 import { invoiceLabel, renderInvoicePages } from '../pdfPreview'
 import { usePeriod } from '../period'
@@ -260,29 +262,31 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     toast('Anschreiben gespeichert.')
   }
 
-  const load = useCallback(() => {
+  // `fetchPrimary` wirft bei einem Fehler (useLoad, #758); `load` nach dem Speichern zeigt ihn als Satz über der Seite.
+  const fetchPrimary = useCallback(() => {
     return Promise.all([
       api<Settlement>(withProperty(paths.load, propertyId)),
       api<CostItem[]>(withProperty('/api/costItems', propertyId)),
       // Frühere Abschlüsse (#56). Fehlt die Route (älterer Server), bleibt die Liste leer.
       // Nur ein älterer Server ohne die Route (404) heißt „keine“; jeder andere Fehler wird gezeigt.
       api<HistoryEntry[]>(withProperty(paths.history, propertyId)).catch((e: unknown) => {
-        if (/\b404\b/.test(String((e as Error).message))) return []
+        if (e instanceof ApiError && e.status === 404) return []
         throw e
       }),
     ])
       .then(([d, c, h]) => { setData(d); setCostItems(c); setHistory(h); setError('') })
-      .catch((e) => setError(String((e as Error).message)))
-      .then(() => Promise.all([
-        api<unknown>(withProperty('/api/letter-texts', propertyId)).then((t) => setTemplates(asTemplates(t))).catch(() => setTemplates(null)),
-        api<Record<string, TenancyLetter>>(withProperty(`${paths.load}/letters`, propertyId)).then(setTenancyLetters).catch(() => setTenancyLetters({})),
-        // Ein älterer Server ohne die Route: ohne Logo und Briefpapier.
-        api<unknown>(withProperty('/api/letter-design', propertyId)).then((d) => setDesigns(asLetterDesigns(d))).catch(() => setDesigns(null)),
-      ]))
-      .then(() => api<HeatingSettlementInfo[]>(withProperty('/api/heating-settlements', propertyId)).then(setHeatingList).catch(() => setHeatingList([])))
   }, [paths.load, paths.history, propertyId])
-
-  useEffect(() => { void load() }, [load])
+  // Anschreiben, Briefpapier und Heizkostenliste: jede mit eigenem Ersatz, wenn der Abruf scheitert; die Seite wartet nicht darauf.
+  const fetchSecondary = useCallback(() => Promise.all([
+    api<unknown>(withProperty('/api/letter-texts', propertyId)).then((t) => setTemplates(asTemplates(t))).catch(() => setTemplates(null)),
+    api<Record<string, TenancyLetter>>(withProperty(`${paths.load}/letters`, propertyId)).then(setTenancyLetters).catch(() => setTenancyLetters({})),
+    // Ein älterer Server ohne die Route: ohne Logo und Briefpapier.
+    api<unknown>(withProperty('/api/letter-design', propertyId)).then((d) => setDesigns(asLetterDesigns(d))).catch(() => setDesigns(null)),
+  ]).then(() => api<HeatingSettlementInfo[]>(withProperty('/api/heating-settlements', propertyId)).then(setHeatingList).catch(() => setHeatingList([]))), [paths.load, propertyId])
+  // Nach dem Speichern: alles neu, auch wenn das Wesentliche scheitert
+  const load = useCallback(() => fetchPrimary().catch((e: unknown) => setError(loadErrorText(e))).then(fetchSecondary), [fetchPrimary, fetchSecondary])
+  const loadPage = useCallback(() => fetchPrimary().then(() => { void fetchSecondary() }), [fetchPrimary, fetchSecondary])
+  const { state: loadState, retry } = useLoad(loadPage)
   // Für den ganzen Bestand, deshalb nicht in `load()`: Die Heizkostenliste wartet nicht darauf, und Speichern lädt sie nicht neu.
   useEffect(() => {
     api<UploadEntry[]>('/api/uploads').then((list) => setBookedList(filesByItem(list))).catch(() => setBookedList(NO_BOOKED_FILES))
@@ -841,7 +845,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
       <div className="no-print">
         <PageHeader title="Abrechnung" subtitle={'Die fertige Nebenkostenabrechnung pro Mieter - als PDF speichern über „Drucken“.'} />
       </div>
-      {error && <NoticeBox level="error" action={error} />}
+      {error && loadState.phase === 'ready' && <NoticeBox level="error" action={error} />}
+      <LoadGate state={loadState} retry={retry} what="die Abrechnung">
       {/* Teil 2b: Mit Briefpapier ohne Seitenrand, das Papier der Folgeseiten einmal für alle Druckseiten. */}
       {design.paper && <style>{PAPER_PAGE_CSS}</style>}
       {/* Auch für Strg+P und das Menü des Browsers, nicht nur im Fenster „Drucken“ (Durchsicht K2 zu PR #443). */}
@@ -1616,6 +1621,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           )}
         </>
       )}
+      </LoadGate>
+
       {printDrawer && data && (
         <PrintDrawer
           key={printSaves}

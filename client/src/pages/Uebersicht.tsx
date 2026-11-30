@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { NavTarget } from '../nav'
 import type { CostItem, HeatingPlant, Settlement } from '../types'
 import { api, fmtEuro } from '../api'
+import { useLoad } from '../useLoad'
+import LoadGate from '../components/LoadGate'
 import { usePeriod } from '../period'
 import { periodCosts } from '../costPeriods'
 import { settlementTotals } from '../../../shared/settlementTotals.ts'
@@ -29,7 +31,6 @@ export default function Uebersicht({ onNavigate }: Props) {
   const [costItems, setCostItems] = useState<CostItem[]>([])
   const [settlement, setSettlement] = useState<Settlement | null>(null)
   const [plants, setPlants] = useState<HeatingPlant[]>([])
-  const [error, setError] = useState('')
 
   const load = useCallback(() => {
     return Promise.all([
@@ -39,11 +40,9 @@ export default function Uebersicht({ onNavigate }: Props) {
       // (älterer Server), bleibt jede Position bei ihrem Schlüssel.
       api<HeatingPlant[]>(withProperty('/api/heating-plants', propertyId)).catch(() => []),
     ])
-      .then(([c, s, h]) => { setCostItems(c); setSettlement(s); setPlants(h); setError('') })
-      .catch((e) => setError(String((e as Error).message)))
+      .then(([c, s, h]) => { setCostItems(c); setSettlement(s); setPlants(h) })
   }, [param, propertyId])
-
-  useEffect(() => { void load() }, [load])
+  const { state: loadState, retry } = useLoad(load)
 
   // Die Kosten je Abrechnungszeitraum (#208), Heizpositionen im Zeitraum, in dem ihre Heizperiode
   // endet (E48), wie auf der Seite Kosten und in der Abrechnung.
@@ -97,13 +96,12 @@ export default function Uebersicht({ onNavigate }: Props) {
         title="Kostenvergleich"
         subtitle={<>
           Kosten im Blick: Jahresvergleich, Auffälligkeiten und der Stand der Abrechnung.{' '}
-          {settlement?.closed
+          {loadState.phase === 'ready' && (settlement?.closed
             ? <span className="badge green">Abrechnung abgeschlossen</span>
-            : <span className="badge gray">Abrechnung im Entwurf</span>}
+            : <span className="badge gray">Abrechnung im Entwurf</span>)}
         </>}
       />
-      {error && <NoticeBox level="error" action={error} />}
-
+      <LoadGate state={loadState} retry={retry} what="Kosten und Abrechnungsstand">
       {notable.length > 0 && (
         <NoticeBox level="warning" title="Auffällige Abweichung zum Vorjahr"
           action={`${notable.map((c) => `${c} (${pctText(c)})`).join(', ')} - Belege prüfen, Mieter fragen bei großen Sprüngen erfahrungsgemäß nach.`} />
@@ -231,6 +229,7 @@ export default function Uebersicht({ onNavigate }: Props) {
           </Table>
         </Card>
       )}
+      </LoadGate>
     </>
   )
 }

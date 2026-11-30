@@ -7,7 +7,8 @@ import { costsStep, emptyTax, taxStep } from '../emptyStock'
 import EmptyState from '../components/EmptyState'
 import { depositAppliedText } from '../depositSettlement'
 import { api, errorText, fmtArea, fmtDate, fmtEuro, loadErrorText } from '../api'
-import { OfflineError } from '../access'
+import { useLoad } from '../useLoad'
+import LoadGate from '../components/LoadGate'
 import { useConfirm, useToast } from '../components/feedback'
 import { useSaving } from '../useSaving'
 import { localToday } from '../periodForm'
@@ -54,13 +55,13 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
   const [basis, setBasis] = useState<Basis>(DEFAULT_BASIS)
   const [error, setError] = useState('')
 
-  const load = useCallback(() => {
+  // `fetchReport` wirft bei einem Fehler (useLoad, #758); `load` nach dem Speichern zeigt ihn als Satz über der Seite.
+  const fetchReport = useCallback(() => {
     return api<TaxReport>(withProperty(`/api/taxreport/${year}`, propertyId))
       .then((d) => { setData(d); setError('') })
-      .catch((e) => setError(loadErrorText(e)))
   }, [year, propertyId])
-
-  useEffect(() => { void load() }, [load])
+  const load = useCallback(() => fetchReport().catch((e: unknown) => setError(loadErrorText(e))), [fetchReport])
+  const { state: loadState, retry } = useLoad(fetchReport)
   // Aus Kautionen einbehalten (#228): nicht in den Einnahmen, nur ein Hinweis mit Betrag.
   const [deposits, setDeposits] = useState<DepositEntry[]>([])
   useEffect(() => {
@@ -101,7 +102,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
       <div className="no-print">
         <PageHeader context="calendar" title="Steuer (Anlage V)" subtitle={'Jahresübersicht für die Einkünfte aus Vermietung - Einnahmen, Werbungskosten und Überschuss. Als PDF speichern über „Drucken“.'} />
       </div>
-      {error && <NoticeBox level="error" action={error} />}
+      {error && loadState.phase === 'ready' && <NoticeBox level="error" action={error} />}
 
       <div className="card no-print">
         <div className="row" style={{ alignItems: 'flex-end' }}>
@@ -121,6 +122,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
         {!empty && <p className="muted text-s">Das ZIP enthält alle Belege des Jahres nach den Gruppen der Anlage V, auch die nicht umlagefähigen, mit einer Übersicht.</p>}
       </div>
 
+      <LoadGate state={loadState} retry={retry} what="die Steuerübersicht">
       {/* #765: Ohne Einnahmen und ohne Kosten im Jahr der erste Schritt statt der Übersicht mit lauter Nullen. */}
       {empty && (() => {
         const step = taxStep(units ?? [], tenancies ?? null, year)
@@ -924,6 +926,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
       <CheapRentCard propertyId={propertyId} year={year} report={data?.cheapRent} onSaved={() => void load()} />
       {/* #96 PR 3: die Gesamtsicht zuletzt, erst ab zwei Objekten; neu geladen mit dem Bericht des Objekts. */}
       <OverviewCard year={year} basis={basis} refresh={data} />
+      </LoadGate>
     </>
   )
 }
@@ -1185,18 +1188,15 @@ function OverviewCard({ year, basis, refresh }: { year: number; basis: Basis; re
   const switchProperty = useSwitchProperty()
   const shows = showsOverview(properties.length)
   const [overview, setOverview] = useState<TaxOverview | null>(null)
-  const [error, setError] = useState('')
   const [open, setOpen] = useState(false)
   const moreId = useId()
-  useEffect(() => {
-    if (!shows) return
-    let current = true
-    api<TaxOverview>(`/api/tax/overview?year=${year}`)
-      .then((d) => { if (current) { setOverview(d); setError('') } })
-      // Netz weg nennt schon die Seite darüber; dieselbe Ursache steht nur einmal da (#774 Durchsicht)
-      .catch((e) => { if (current) setError(e instanceof OfflineError ? '' : errorText(e)) })
-    return () => { current = false }
-  }, [shows, year, refresh])
+  // Die Gesamtsicht lädt für sich (useLoad, #758): „Lade …“ und bei einem Fehler „Erneut versuchen“ in der Karte
+  const loadOverview = useCallback(
+    () => (shows ? api<TaxOverview>(`/api/tax/overview?year=${year}`).then(setOverview) : Promise.resolve()),
+    // `refresh` lädt neu, wenn sich der Bericht des Objekts ändert
+    [shows, year, refresh],
+  )
+  const { state: overviewState, retry: retryOverview } = useLoad(loadOverview)
   if (!shows) return null
   const v = overview && overview.year === year ? overviewView(overview, basis, property?.id) : null
   const amountCols = 4 + (v?.showsPrivate ? 1 : 0)
@@ -1206,8 +1206,8 @@ function OverviewCard({ year, basis, refresh }: { year: number; basis: Basis; re
   }
   return (
     <Card title={`Alle Objekte ${year}`} className="no-print">
-      {error && <NoticeBox level="error" action={error} />}
       <p className="muted">{OVERVIEW_NOTE}</p>
+      <LoadGate state={overviewState} retry={retryOverview} what="die Übersicht aller Objekte">
       {/* K3: Auch hier gilt der Vorbehalt zum Soll; die Karte steht weit unter dem Hinweis der Übersicht. */}
       {basis === 'soll' && (
         <NoticeBox level="warning" title="Diese Ansicht rechnet mit dem vereinbarten Soll." action={<>Für die Steuererklärung bitte auf <em>tatsächlich gezahlt</em> umschalten.</>} />
@@ -1273,6 +1273,7 @@ function OverviewCard({ year, basis, refresh }: { year: number; basis: Basis; re
           <DisclosureButton open={open} onToggle={() => setOpen((o) => !o)} closedLabel="Mehr dazu" openLabel="Weniger" controls={moreId} className="btn ghost small" />
         </>
       )}
+      </LoadGate>
     </Card>
   )
 }

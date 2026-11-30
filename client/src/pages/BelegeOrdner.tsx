@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BillingPeriod, CostItem, PeriodRules, UploadInfo, Settlement } from '../types'
 import { withProperty, useProperty } from '../property'
 import { usePeriod } from '../period'
+import LoadGate from '../components/LoadGate'
 import { api, errorText, fmtEuro } from '../api'
 import { appFetch } from '../access'
 // Der Ordner gliedert nach Kalenderjahren, denn Belege tragen Kalenderjahre (#208, Entwurf
@@ -408,7 +409,7 @@ export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onO
 
   return (
     <>
-      {(error || stock.error) && <NoticeBox level="error" action={error || stock.error} />}
+      {(error || (stock.error && stock.state.phase === 'ready')) && <NoticeBox level="error" action={error || stock.error} />}
       <AmountCheckBox attach={attach} properties={properties} onOpenItem={onOpenItem} />
 
       <div className="card no-print">
@@ -444,6 +445,7 @@ export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onO
         )}
       </div>
 
+      <LoadGate state={stock.state} retry={stock.retry} what="Ihre Belege und Kostenpositionen">
       {coverageRows.length > 0 && (
         <div className="card receipt-coverage">
           {coverageRows.map(({ id, cov }) => {
@@ -520,6 +522,7 @@ export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onO
           <ul className="receipt-list">{meterPhotos.map(renderCard)}</ul>
         </details>
       )}
+      </LoadGate>
     </>
   )
 }

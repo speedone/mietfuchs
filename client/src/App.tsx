@@ -38,6 +38,9 @@ import Stammdaten from './pages/Stammdaten'
 import Kosten from './pages/Kosten'
 import Mietkonto from './pages/Mietkonto'
 import Kontoauszug from './pages/Kontoauszug'
+import LoadGate from './components/LoadGate'
+import { useLoad } from './useLoad'
+import { watchReconnect } from './reconnect'
 import Zaehler from './pages/Zaehler'
 import Belege from './pages/Belege'
 import Abrechnung from './pages/Abrechnung'
@@ -445,9 +448,9 @@ function Shell() {
     }
   }, [propertyId, reloadProperties])
 
-  useEffect(() => {
-    reload().catch((e) => console.error(e))
-  }, [reload])
+  // Der Bestand der Schale (#758, useLoad): bis er da ist, steht „Lade …“ statt einer Seite, die Wohnungen vermisst, und
+  // nach einem Fehler der Satz mit „Erneut versuchen“ statt einer leeren oder falsch leeren Seite.
+  const { state: stockState, retry: retryStock } = useLoad(reload)
 
   // Nach der Anmeldung im Dialog (#528): Was beim Laden am 401 scheiterte, steht sonst leer da. Ohne offenes Formular wird
   // die Seite neu eingehängt und der Bestand neu geladen; mit offenem Formular bleibt alles stehen, wie der Dialog sagt.
@@ -455,8 +458,8 @@ function Shell() {
   useEffect(() => onSignedInAgain(() => {
     if (hasOpenForm()) return
     setRemount((n) => n + 1)
-    reload().catch((e) => console.error(e))
-  }), [hasOpenForm, reload])
+    retryStock()
+  }), [hasOpenForm, retryStock])
 
   useEffect(() => {
     if (!propertyId) {
@@ -632,6 +635,7 @@ function Shell() {
         {relocation === 'offered' && <Umzug onFresh={() => setRelocation('none')} />}
         {relocation === 'none' && relocationManual && <Umzug manual onClose={() => setRelocationManual(false)} />}
         {relocation === 'none' && !relocationManual && (!databaseClosed || tab === 'hilfe') && <>
+        {tab !== 'hilfe' && <LoadGate state={stockState} retry={retryStock} what="Ihre Wohnungen und Einstellungen">
         {tab === 'cockpit' && (
           <Cockpit units={units} tenancies={tenancies} settings={settings} updateStatus={update.status} updateDownloads={update.updater?.owner === 'window'} consentHeld={arrival !== null} reload={reload} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenGuide={(id) => openGuide(id)} />
         )}
@@ -654,12 +658,13 @@ function Shell() {
         {tab === 'heizkosten' && <Heizkosten units={units} tenancies={tenancies} onTenanciesChanged={reload} onOpenReceipt={openReceipt} onOpenAiSettings={openAiSettings}
           focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'steuer' && <Steuer settings={settings} units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
-        {tab === 'hilfe' && <Hilfe onFollow={(g, step) => void followStep(g, step, true)} focusTerm={helpTerm} onFocusTermDone={() => setHelpTerm(null)}
-          openGuide={helpGuide} onOpenGuideDone={() => setHelpGuide(null)} stock={helpStock} />}
         {tab === 'verlauf' && <Verlauf onReverted={reload} />}
         {tab === 'einstellungen' && settings && (
           <Einstellungen settings={settings} reload={reload} update={update} focus={focus} onFocusDone={clearFocus} onNavigate={(t) => void navigate(t)} onOpenRelocation={() => { setRelocationManual(true); window.scrollTo(0, 0) }} />
         )}
+        </LoadGate>}
+        {tab === 'hilfe' && <Hilfe onFollow={(g, step) => void followStep(g, step, true)} focusTerm={helpTerm} onFocusTermDone={() => setHelpTerm(null)}
+          openGuide={helpGuide} onOpenGuideDone={() => setHelpGuide(null)} stock={helpStock} />}
         </>}
         </Fragment>
         {/* Außerhalb der je Objekt und Jahr neu aufgestellten Seite: Die Leiste bleibt zwischen zwei Schritten dieselbe
@@ -688,8 +693,6 @@ function eInvoiceParam(): string | null {
 // Schale hängt erst danach ein, denn sie fragt gleich den Server; ohne Anmeldung bekäme jede Frage ein 401. Läuft
 // während der Arbeit die Sitzung ab, meldet ein Abruf das Ereignis (access.ts), und die Anmeldung erscheint als Dialog
 // über der Seite; ihre Eingaben bleiben stehen. Verlangt der Server die Einrichtung, wird neu gefragt.
-// Wie oft nach einem Netzaussetzer gefragt wird, ob Mietfuchs wieder antwortet
-const RECONNECT_MS = 2_000
 
 function AccessGate({ children }: { children: ReactNode }) {
   // Der Code aus `#einrichtung=…` wird einmal gelesen und gleich aus der Adresse genommen
@@ -739,25 +742,22 @@ function AccessGate({ children }: { children: ReactNode }) {
   // nachladen (ohne offene Formulare zu verwerfen); ohne Sitzung erscheint stattdessen die Anmeldung
   const reconnecting = useRef(false)
   useEffect(() => {
-    let timer: ReturnType<typeof setInterval> | undefined
+    let stopWatching: (() => void) | undefined
     const stop = onOffline(() => {
       if (reconnecting.current) return
       reconnecting.current = true
-      timer = setInterval(() => {
-        void loadAccess().then((now) => {
-          if (now === null || !reconnecting.current) return
-          reconnecting.current = false
-          clearInterval(timer)
-          const view = accessView(now)
-          if (view === 'login') announceDemand('login')
-          else if (view === 'setup') announceDemand('setup')
-          else announceSignedIn()
-        })
-      }, RECONNECT_MS)
+      // Wachsender Abstand, im verborgenen Tab Ruhe (reconnect.ts, #758)
+      stopWatching = watchReconnect(loadAccess, (now) => {
+        reconnecting.current = false
+        const view = accessView(now)
+        if (view === 'login') announceDemand('login')
+        else if (view === 'setup') announceDemand('setup')
+        else announceSignedIn()
+      })
     })
     return () => {
       stop()
-      clearInterval(timer)
+      stopWatching?.()
       reconnecting.current = false
     }
   }, [])

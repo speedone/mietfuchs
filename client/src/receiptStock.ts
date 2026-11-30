@@ -1,8 +1,9 @@
 // Der Bestand der Seite „Belege“ (#490): alle Belege und die Positionen aller Objekte, einmal geladen für Eingang und
 // Ordner. Beide Ansichten zeigen dieselben Daten; was die eine zuordnet, steht in der anderen gleich richtig.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { CostItem, Property, UploadEntry } from './types'
-import { api } from './api'
+import { api, loadErrorText } from './api'
+import { useLoad, type LoadState } from './useLoad'
 import { useProperty, withProperty } from './property'
 import { filedUnderSettlement, type PlantPeriods } from './costPeriods'
 import { rulesOf } from '../../shared/period.ts'
@@ -18,6 +19,9 @@ export type ReceiptStock = {
   loadedOnce: boolean
   error: string
   reload: () => Promise<void>
+  // Der Zustand des ersten Ladens (#758, useLoad) und der Weg, es noch einmal zu versuchen
+  state: LoadState
+  retry: () => void
 }
 
 export function useReceiptStock(): ReceiptStock {
@@ -28,7 +32,8 @@ export function useReceiptStock(): ReceiptStock {
   const [plantsBy, setPlantsBy] = useState<Map<string, PlantPeriods[]>>(new Map())
   const [error, setError] = useState('')
 
-  const reload = useCallback(() => {
+  // `fetchStock` wirft bei einem Fehler (useLoad, #758); `reload` nach einer Änderung zeigt ihn als Satz.
+  const fetchStock = useCallback(() => {
     // Die Belege gelten für die ganze Installation (#92). Welche Belege an einer Kostenposition
     // hängen, wird deshalb über alle Objekte gefragt, je Objekt einzeln: Die Routen grenzen immer
     // auf ein Objekt ein, eine zweite Regel „alle“ gibt es dort bewusst nicht.
@@ -48,14 +53,13 @@ export function useReceiptStock(): ReceiptStock {
         setError('')
         setLoadedOnce(true)
       })
-      .catch((e) => setError(String((e as Error).message)))
   }, [])
-
-  useEffect(() => { void reload() }, [reload])
+  const reload = useCallback(() => fetchStock().catch((e: unknown) => setError(loadErrorText(e))), [fetchStock])
+  const { state, retry } = useLoad(fetchStock)
 
   const costItems = useMemo(
     () => filedUnderSettlement(loadedItems, (id) => rulesOf(properties.find((p) => p.id === id)), (id) => plantsBy.get(id) ?? []),
     [loadedItems, properties, plantsBy],
   )
-  return { uploads, loadedItems, costItems, plantsBy, loadedOnce, error, reload }
+  return { uploads, loadedItems, costItems, plantsBy, loadedOnce, error, reload, state, retry }
 }

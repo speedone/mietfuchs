@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Tenancy, Unit } from '../types'
-import { api, ApiError, errorText, fmtDate, fmtEuro } from '../api'
+import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
+import { useLoad } from '../useLoad'
+import LoadGate from '../components/LoadGate'
 import { usePeriod } from '../period'
 import { periodSpanText } from '../periodForm'
 import { CalendarYearSelect } from '../components/PeriodSelect'
@@ -74,7 +76,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   const scrollToFocus = useScrollToFocus()
   useFocusTarget(focus, 'rentLedger', ledger?.rows ?? null, (r) => r.tenancyId, (r) => { setFocusedId(r.tenancyId); scrollToFocus() }, onFocusDone)
 
-  const load = useCallback(() => {
+  // `fetchAll` wirft bei einem Fehler (useLoad, #758); `load` nach dem Speichern zeigt ihn als Satz über der Seite.
+  const fetchAll = useCallback(() => {
     return Promise.all([
       api<RentLedger>(withProperty(`/api/rentledger/${year}`, propertyId)),
       api<Tenancy[]>(withProperty('/api/tenancies', propertyId)),
@@ -82,10 +85,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       api<Unit[]>(withProperty('/api/units', propertyId)),
     ])
       .then(([l, t, p, u]) => { setLedger(l); setTenancies(t); setPayments(p); setUnits(u); setError('') })
-      .catch((e) => setError(String((e as Error).message)))
   }, [year, propertyId])
-
-  useEffect(() => { void load() }, [load])
+  const load = useCallback(() => fetchAll().catch((e: unknown) => setError(loadErrorText(e))), [fetchAll])
+  const { state: loadState, retry } = useLoad(fetchAll)
 
   async function savePayment() {
     if (!form) return
@@ -307,7 +309,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         </div>
       )}
 
-      {ledger && (
+      {ledger && loadState.phase === 'ready' && (
         <div className="kpis">
           <div className="kpi">
             <div className="v">{fmtEuro(ledger.totals.sollYearCents)}</div>
@@ -485,6 +487,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         </Drawer>
       )}
 
+      <LoadGate state={loadState} retry={retry} what="Mietkonto und Zahlungen">
       {ledger?.rows.length === 0 && (
         <div className="card">
           <EmptyState action={onNavigate ? { label: emptyStep.label, onClick: () => onNavigate(emptyStep.tab, emptyStep.focus ?? undefined) } : null}>{emptyStep.text}</EmptyState>
@@ -716,6 +719,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           </>
         )}
       </Card>
+      </LoadGate>
     </>
   )
 }

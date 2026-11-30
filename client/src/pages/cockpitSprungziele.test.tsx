@@ -312,3 +312,35 @@ test('Kontoauszug (#188): ohne offene Umsätze keine Zeile', async () => {
   await screen.findAllByText('Mietverhältnisse & Flächen', { selector: '.check-title' }, SLOW)
   expect(screen.queryByText(/aus dem Kontoauszug/)).toBeNull()
 })
+
+// #758: Eine Zeile, die per Klick bedient wird, ist ein Knopf: Rolle, Fokus, Enter und Leertaste (die Leertaste ohne
+// Rollen der Seite). Vorher löste nur Enter aus.
+test('Zeilen der Checkliste sind bedienbar: Rolle „button“, fokussierbar, Enter und Leertaste lösen aus', async () => {
+  const navigate = page({ units: [unit('u1')], tenancies: [] })
+  const title = (await screen.findAllByText('Mietverhältnisse & Flächen', { selector: '.check-title' }, SLOW))[0] ?? assert.fail('Zeile fehlt')
+  const row = title.closest<HTMLElement>('.check-row') ?? assert.fail('Zeile fehlt')
+  expect(row.getAttribute('role')).toBe('button')
+  expect(row.tabIndex).toBe(0)
+  row.focus()
+  expect(document.activeElement).toBe(row)
+  expect(fireEvent.keyDown(row, { key: 'Enter' })).toBe(false)
+  expect(navigate).toHaveBeenCalledTimes(1)
+  // Die Leertaste rollt sonst die Seite: der Standard ist verhindert
+  expect(fireEvent.keyDown(row, { key: ' ' })).toBe(false)
+  expect(navigate).toHaveBeenCalledTimes(2)
+  fireEvent.keyDown(row, { key: 'a' })
+  fireEvent.keyDown(row, { key: 'Tab' })
+  expect(navigate).toHaveBeenCalledTimes(2)
+})
+
+test('Zeilen ohne Sprung (grün) sind keine Knöpfe und nicht fokussierbar', async () => {
+  page({ units: [unit('u1')], tenancies: [] })
+  await screen.findAllByText('Mietverhältnisse & Flächen', { selector: '.check-title' }, SLOW)
+  const rows = [...document.querySelectorAll<HTMLElement>('.check-row')]
+  expect(rows.length).toBeGreaterThan(0)
+  for (const row of rows) {
+    const clickable = row.classList.contains('clickable')
+    expect(row.getAttribute('role') === 'button').toBe(clickable)
+    expect(row.tabIndex === 0).toBe(clickable)
+  }
+})
