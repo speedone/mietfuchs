@@ -8,14 +8,15 @@ import type { PeriodKey, SettlementClaim, SettlementClaims, UnassignedSettlement
 // Ab wann der Posten zählt: ab dem Versand, ohne Versanddatum ab dem Abschluss (wie der Vorschlag im Kontoauszug).
 export const issuedOn = (c: Pick<SettlementClaim, 'sentAt' | 'closedOn'>): string => c.sentAt ?? c.closedOn
 
-// Welche Posten das Mietkonto eines Kalenderjahrs zeigt: die in diesem Jahr versandten (bzw. abgeschlossenen), die in
+// Welche Posten das Mietkonto eines Kalenderjahrs zeigt: die Abrechnungen, deren Zeitraum in diesem Jahr endet (das Jahr,
+// das die Seitenleiste nach dem Abschluss meist noch zeigt), die in diesem Jahr versandten (bzw. abgeschlossenen), die in
 // diesem Jahr bezahlt wurden, und, bis zum laufenden Jahr, jeden früheren, der heute noch offen ist. So steht ein
 // ausgezogener Mieter im Folgejahr da, in dem seine Nachzahlung fällig wird; wer nichts offen hat, sieht nichts Neues.
 export function claimsForYear(claims: readonly SettlementClaim[], year: number, currentYear: number): SettlementClaim[] {
   const y = String(year)
   return claims.filter((c) => {
     const issued = issuedOn(c).slice(0, 4)
-    if (issued === y) return true
+    if (issued === y || c.periodTo.startsWith(`${y}-`)) return true
     if (c.payments.some((p) => p.date.startsWith(`${y}-`))) return true
     return c.openCents !== 0 && issued < y && year <= currentYear
   })
@@ -60,12 +61,19 @@ export function claimView(c: SettlementClaim): ClaimView {
 }
 
 // Das Formular „Zahlung erfassen“, vorbelegt mit dem offenen Rest: Art „Abrechnung“, ein Guthaben mit Minus (wie der Satz
-// unter dem Betrag es verlangt), Notiz mit der Abrechnung. Ohne offenen Rest kein Formular.
+// unter dem Betrag es verlangt), Notiz mit der Abrechnung. Ohne offenen Rest kein Formular. `date`: heute; ein Tag bis zum
+// Ende des Zeitraums zählte nicht für diese Abrechnung (settlementClaims.ts), deshalb dann der Tag danach.
+const dayAfter = (iso: string): string => {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 1)
+  return d.toISOString().slice(0, 10)
+}
+
 export function claimPaymentForm(c: SettlementClaim, date: string): PaymentForm | null {
   if (c.openCents === 0) return null
   return {
     tenancyId: c.tenancyId,
-    date,
+    date: date > c.periodTo ? date : dayAfter(c.periodTo),
     amount: (c.openCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
     note: c.label,
     kind: 'settlement',

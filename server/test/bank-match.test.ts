@@ -673,7 +673,7 @@ test('#763: beim Einlesen beantwortet ergibt einen gelben Vorschlag statt „ohn
   assert.equal(rent.noSuggestion, null)
   assert.equal(rent.suggestion?.tenancyId, 't1')
   assert.equal(rent.suggestion?.light, 'yellow')
-  assert.match(rent.suggestion?.reason ?? '', /^Beim Einlesen so beantwortet; /)
+  assert.match(rent.suggestion?.reason ?? '', /^Beim Einlesen so beantwortet\. /)
   assert.deepEqual(rent.suggestion?.target, { type: 'newPayment', kind: 'rent' })
   const deposit = suggestWithSettlement(answered('deposit'), ctx())
   assert.deepEqual([deposit.suggestion?.target, deposit.suggestion?.light, deposit.suggestion?.reason], [{ type: 'deposit', kind: 'received' }, 'yellow', 'Beim Einlesen als Kaution beantwortet'])

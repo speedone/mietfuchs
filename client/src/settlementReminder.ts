@@ -76,7 +76,7 @@ export function reminderView(i: {
     subject: `Zahlungserinnerung: Nachzahlung aus der ${c.label}${where ? `\n${where}` : ''}`,
     salutation: salutationOf(t.tenantName, t.letterSalutation),
     paragraphs: [
-      `aus der ${c.label}${where ? ` für die Wohnung ${where}` : ''}${sent} ergab sich für Sie eine Nachzahlung von ${fmtEuro(c.dueCents)}. ${paid} Offen sind damit noch ${fmtEuro(c.openCents)}.`,
+      `aus der ${c.label}${where ? ` für ${where}` : ''}${sent} ergab sich für Sie eine Nachzahlung von ${fmtEuro(c.dueCents)}. ${paid} Offen sind damit noch ${fmtEuro(c.openCents)}.`,
       `Bitte überweisen Sie den offenen Betrag bis zum ${fmtDate(i.payBy)}${account}. Geben Sie als Verwendungszweck bitte „${c.label}, ${c.unitName}“ an.`,
       'Haben Sie den Betrag in den letzten Tagen schon überwiesen, ist dieses Schreiben damit erledigt. Bei Fragen zur Abrechnung melden Sie sich bitte.',
     ],
@@ -88,4 +88,11 @@ export function reminderView(i: {
     greeting: 'Mit freundlichen Grüßen',
     signature: name,
   }
+}
+
+// Nach dem Auszug ohne Anschrift für den Schriftverkehr ginge die Erinnerung an die geräumte Wohnung (wie „Anschrift nach
+// dem Auszug fehlt“ auf der Seite Abrechnung, landlord.ts); das Fenster sagt es, gedruckt wird trotzdem.
+export function formerAddressText(t: Pick<Tenancy, 'tenantName' | 'end' | 'correspondenceAddress'>, unitName: string, today: string): string | null {
+  if (!t.end || t.end >= today || (t.correspondenceAddress ?? '').trim() !== '') return null
+  return `${t.tenantName} ist ausgezogen; gedruckt würde die Anschrift der Wohnung ${unitName}. Tragen Sie beim Mietverhältnis eine Anschrift für den Schriftverkehr ein.`
 }

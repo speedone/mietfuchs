@@ -290,8 +290,8 @@ Entschieden am 30.11.2026, umgesetzt auf `feat/nachzahlung-offener-posten`.
   „nicht zugeordnet“ (`unassigned`) und zählt nirgends doppelt. Abgeleitet, **kein neues Feld**.
 - **Wiederöffnen und neuer Abschluss**: Wieder geöffnet verschwindet der Posten, gebuchte Zahlungen stehen als nicht
   zugeordnet mit dem Satz, warum; nach dem neuen Abschluss rechnen sie gegen das neue Ergebnis.
-- **Mietkonto**: Karte „Nachzahlungen und Guthaben aus Abrechnungen“, im Jahr des Versands (ohne Versanddatum des
-  Abschlusses), im Jahr einer Zahlung und, bis zum laufenden Jahr, solange offen (`claimsForYear`). Damit steht ein
+- **Mietkonto**: Karte „Nachzahlungen und Guthaben aus Abrechnungen“, im Jahr, in dem der Zeitraum endet (die
+  Seitenleiste zeigt nach dem Abschluss meist noch dieses), im Jahr des Versands (ohne Versanddatum des Abschlusses), im Jahr einer Zahlung und, bis zum laufenden Jahr, solange offen (`claimsForYear`). Damit steht ein
   ausgezogener Mieter im Folgejahr da. Ohne Posten fehlt die Karte. Je Posten „Zahlung erfassen“ (Art „Abrechnung“, der
   offene Rest, ein Guthaben mit Minus) und bei offener Nachzahlung „Zahlungserinnerung …“.
 - **Zahlungserinnerung**: ein sachlicher Brief mit Tatsachen aus Mietfuchs (Ergebnis, verbuchte Zahlungen, offener Rest)

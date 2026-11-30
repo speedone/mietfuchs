@@ -9,7 +9,8 @@ import { asLetterDesigns, browserLinesNote, canPagePaper, PAPER_PAGE_CSS, pageEd
 import { localToday } from '../periodForm'
 import { startPrint } from '../printJob'
 import { withProperty } from '../property'
-import { defaultPayBy, payByProblem, reminderView, type ReminderView } from '../settlementReminder'
+import { defaultPayBy, formerAddressText, payByProblem, reminderView, type ReminderView } from '../settlementReminder'
+import { NoticeBox } from './Notice'
 import { softBreak } from '../softBreak'
 import type { EffectiveLandlord } from '../../../shared/landlord.ts'
 import type { Property, SettlementClaim, Tenancy } from '../types'
@@ -80,7 +81,7 @@ function ReminderPrint({ title, view, propertyId, onDone }: { title: string; vie
 
 export default function SettlementReminderDrawer({ claim, tenancy, property, landlord, onClose }: {
   claim: SettlementClaim
-  tenancy: Pick<Tenancy, 'tenantName' | 'correspondenceAddress' | 'letterSalutation'>
+  tenancy: Pick<Tenancy, 'tenantName' | 'correspondenceAddress' | 'letterSalutation' | 'end'>
   property: (Pick<Property, 'id' | 'name' | 'address'>) | null
   landlord: EffectiveLandlord
   onClose: () => void
@@ -118,9 +119,10 @@ export default function SettlementReminderDrawer({ claim, tenancy, property, lan
         <input type="date" value={payBy} onChange={(e) => setPayBy(e.target.value)} />
       </Field>
       <p className="muted m-0">Die Erinnerung nennt nur Nachzahlung, verbuchte Zahlungen, den offenen Rest und Ihre Bitte um Zahlung. Kosten, Zinsen oder Folgen nennt sie nicht. Sie wird nicht gespeichert.</p>
+      {formerAddressText(tenancy, claim.unitName, today) && <NoticeBox level="warning" title="Anschrift nach dem Auszug fehlt" action={formerAddressText(tenancy, claim.unitName, today)} />}
       {linesNote && <p className="muted m-0">{linesNote}</p>}
       {depositSenderMissing(view, paper ?? true) && <p className="muted">{DEPOSIT_SENDER_MISSING_TEXT}</p>}
-      <section aria-label="Vorschau" className="field-group"><h3>Vorschau</h3><ReminderBody view={view} /></section>
+      <section aria-label="Vorschau" className="field-group"><h3>Vorschau</h3><div className="letter-body"><ReminderBody view={view} /></div></section>
       {printing && <ReminderPrint title={`Zahlungserinnerung ${claim.tenantName}`} view={view} propertyId={propertyId} onDone={() => setPrinting(false)} />}
     </Drawer>
   )

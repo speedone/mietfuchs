@@ -23,7 +23,7 @@ test('#763: Wortlaut der Zahlungserinnerung, nur Tatsachen und eine Bitte', () =
   expect(plain(v.subject)).toBe('Zahlungserinnerung: Nachzahlung aus der Abrechnung 2025\nEG rechts, Lindenweg 12, 12345 Musterstadt')
   expect(v.salutation).toBe('Guten Tag Jonas Hartmann,')
   expect(v.paragraphs.map(plain)).toEqual([
-    'aus der Abrechnung 2025 für die Wohnung EG rechts, Lindenweg 12, 12345 Musterstadt, versandt am 20.02.2026, ergab sich für Sie eine Nachzahlung von 300,00 €. Bis zum 15.05.2026 sind dazu 100,00 € verbucht. Offen sind damit noch 200,00 €.',
+    'aus der Abrechnung 2025 für EG rechts, Lindenweg 12, 12345 Musterstadt, versandt am 20.02.2026, ergab sich für Sie eine Nachzahlung von 300,00 €. Bis zum 15.05.2026 sind dazu 100,00 € verbucht. Offen sind damit noch 200,00 €.',
     'Bitte überweisen Sie den offenen Betrag bis zum 29.05.2026 auf das Konto mit der IBAN DE02 1203 0000 0000 2020 51 (Klaus Wegener). Geben Sie als Verwendungszweck bitte „Abrechnung 2025, EG rechts“ an.',
     'Haben Sie den Betrag in den letzten Tagen schon überwiesen, ist dieses Schreiben damit erledigt. Bei Fragen zur Abrechnung melden Sie sich bitte.',
   ])
@@ -42,7 +42,7 @@ test('#763: ohne Zahlung, ohne Versanddatum, ohne IBAN', () => {
     landlord: { landlordName: '', landlordAddress: '', landlordContact: '', iban: '' },
     today: '2026-05-15', payBy: '2026-05-29',
   })
-  expect(v.paragraphs.map(plain)[0]).toBe('aus der Abrechnung 2025 für die Wohnung EG rechts ergab sich für Sie eine Nachzahlung von 300,00 €. Bis zum 15.05.2026 ist dazu keine Zahlung verbucht. Offen sind damit noch 300,00 €.')
+  expect(v.paragraphs.map(plain)[0]).toBe('aus der Abrechnung 2025 für EG rechts ergab sich für Sie eine Nachzahlung von 300,00 €. Bis zum 15.05.2026 ist dazu keine Zahlung verbucht. Offen sind damit noch 300,00 €.')
   expect(v.paragraphs[1]).toBe('Bitte überweisen Sie den offenen Betrag bis zum 29.05.2026. Geben Sie als Verwendungszweck bitte „Abrechnung 2025, EG rechts“ an.')
   expect(v.salutation).toBe('Sehr geehrter Herr Hartmann,')
 })
@@ -55,4 +55,11 @@ test('#763: nur eine offene Nachzahlung bekommt eine Erinnerung; Tag nach heute'
   expect(payByProblem('2026-05-15', '2026-05-15')).toBe('Der Tag muss nach heute liegen.')
   expect(payByProblem('', '2026-05-15')).toMatch(/Geben Sie den Tag an/)
   expect(payByProblem('2026-05-16', '2026-05-15')).toBeNull()
+})
+
+test('#763: nach dem Auszug ohne Anschrift für den Schriftverkehr warnt das Fenster', async () => {
+  const { formerAddressText } = await import('./settlementReminder')
+  expect(formerAddressText({ tenantName: 'Jonas Hartmann', end: '2025-06-30' }, 'EG rechts', '2026-05-15')).toBe('Jonas Hartmann ist ausgezogen; gedruckt würde die Anschrift der Wohnung EG rechts. Tragen Sie beim Mietverhältnis eine Anschrift für den Schriftverkehr ein.')
+  expect(formerAddressText({ tenantName: 'Jonas Hartmann', end: '2025-06-30', correspondenceAddress: 'Neue Straße 1\n12345 Musterstadt' }, 'EG rechts', '2026-05-15')).toBeNull()
+  expect(formerAddressText({ tenantName: 'Anna Becker', end: null }, 'EG links', '2026-05-15')).toBeNull()
 })

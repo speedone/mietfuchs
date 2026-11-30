@@ -266,7 +266,7 @@ function answeredSuggestion(tx: BankTransaction, ctx: MatchContext, takes: (sett
     return { tenancyId: t.id, target: { type: 'deposit', kind: tx.amountCents > 0 ? 'received' : 'refunded' }, light: 'yellow', reason: ANSWERED_DEPOSIT }
   }
   const inner = suggestInner(tx, ctx, t, takes)
-  return { ...inner, light: 'yellow', reason: `${ANSWERED_RENT}; ${inner.reason}` }
+  return { ...inner, light: 'yellow', reason: `${ANSWERED_RENT}. ${inner.reason}` }
 }
 export const ANSWERED_RENT = 'Beim Einlesen so beantwortet'
 export const ANSWERED_DEPOSIT = 'Beim Einlesen als Kaution beantwortet'

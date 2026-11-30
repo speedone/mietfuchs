@@ -34,6 +34,7 @@ import DisclosureButton from '../components/DisclosureButton'
 import { arrearsList, foldKey, foldSummary, isFolded, needsAttention, readFold, toggleAll, writeFold, type FoldState } from '../ledgerFold'
 import { claimPaymentForm, claimsForYear, claimView, unassignedForYear, unassignedText } from '../settlementClaimsView'
 import { remindable } from '../settlementReminder'
+import { localToday } from '../periodForm'
 import SettlementReminderDrawer from '../components/SettlementReminder'
 import { effectiveLandlord } from '../landlord'
 import { affectedText, createdText, emptyPlanText, MARK_PAID_EXPLAIN, markPaidBlocked as markPaidBlockedReason, markPaidRequest, markPaidStart, markPaidTenancyOptions, unresolvedText, type MarkPaidField, type MarkPaidValue } from '../markPaidForm'
@@ -761,14 +762,16 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               <tbody>
                 {shown.map((c) => {
                   const v = claimView(c)
-                  const form = claimPaymentForm(c, newPaymentDate(year, new Date()))
+                  // Heute, nicht der 31.12. des gezeigten Jahres: Eine Zahlung zählt für die Abrechnung erst nach dem Ende ihres
+                  // Zeitraums (Durchgang im Browser: am 31.12.2025 gebucht, glich sie die Abrechnung 2025 nicht aus).
+                  const form = claimPaymentForm(c, localToday())
                   return (
                     <tr key={c.key}>
                       <td data-label="Mietverhältnis">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
                       <td data-label="Abrechnung">{v.meta}{v.paid && <><br /><span className="muted">{v.paid}</span></>}</td>
                       <td className="num" data-label="Ergebnis">{v.result}</td>
                       <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
-                      <td data-label="Aktionen">
+                      <td data-label={form || remindable(c) ? 'Aktionen' : undefined}>
                         <div className="flex gap-2 flex-wrap">
                           {form && <button type="button" className="btn small secondary" onClick={() => { formErrors.clear(); setForm(form) }}>Zahlung erfassen<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
                           {remindable(c) && <button type="button" className="btn small secondary" onClick={() => setReminder(c)}>Zahlungserinnerung …<span className="sr-only">{` an ${c.tenantName}`}</span></button>}

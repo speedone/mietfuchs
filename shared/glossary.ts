@@ -676,7 +676,7 @@ export const GLOSSARY = {
     ],
     example: 'Nachzahlung 300 € aus der Abrechnung 2025. Der Mieter überweist 100 €, erfasst als „Abrechnung“: offen bleiben 200 €. Nach weiteren 200 € steht der Posten auf „beglichen“.',
     more: [
-      { heading: 'Ausgezogene Mieter', text: 'Der Posten steht im Mietkonto des Jahres, in dem Sie die Abrechnung versandt haben, und danach, solange er offen ist, auch wenn das Mietverhältnis in diesem Jahr nicht mehr besteht.' },
+      { heading: 'Ausgezogene Mieter', text: 'Der Posten steht im Mietkonto des abgerechneten Jahres, des Jahres, in dem Sie die Abrechnung versandt haben, und danach, solange er offen ist, auch wenn das Mietverhältnis in diesem Jahr nicht mehr besteht.' },
       { heading: 'Guthaben', text: 'Ein ausgezahltes Guthaben erfassen Sie mit Minus als „Abrechnung“. Ist es mit der Miete verrechnet, erfassen Sie die volle Miete als „Miete“ und das Guthaben mit Minus als „Abrechnung“.' },
       { heading: 'Zahlungserinnerung', text: 'Zu einer offenen Nachzahlung druckt Mietfuchs eine sachliche Erinnerung mit Nachzahlung, verbuchten Zahlungen und offenem Rest und Ihrer Bitte um Zahlung bis zu einem Tag Ihrer Wahl. Sie nennt keine Kosten, Zinsen oder Folgen.' },
     ],

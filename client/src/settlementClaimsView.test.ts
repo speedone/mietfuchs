@@ -11,10 +11,11 @@ const claim = (over: Partial<SettlementClaim> = {}): SettlementClaim => ({
   sentAt: '2026-02-20', closedOn: '2026-02-18', dueCents: 30000, openCents: 30000, payments: [], ...over,
 })
 
-test('#763: das Mietkonto zeigt den Posten im Jahr des Versands, im Jahr einer Zahlung und offen in späteren Jahren', () => {
+test('#763: das Mietkonto zeigt den Posten im Abrechnungsjahr, im Jahr des Versands, im Jahr einer Zahlung und offen in späteren Jahren', () => {
   const c = claim()
   expect(claimsForYear([c], 2026, 2026)).toHaveLength(1)
-  expect(claimsForYear([c], 2025, 2026)).toHaveLength(0)
+  expect(claimsForYear([c], 2025, 2026)).toHaveLength(1)
+  expect(claimsForYear([c], 2024, 2026)).toHaveLength(0)
   expect(claimsForYear([c], 2027, 2027)).toHaveLength(1)
   expect(claimsForYear([c], 2027, 2026)).toHaveLength(0)
   const paid = claim({ openCents: 0, payments: [{ paymentId: 'p', date: '2027-01-05', cents: 30000 }] })
@@ -38,6 +39,8 @@ test('#763: Zahlung erfassen ist mit dem offenen Rest vorbelegt, ein Guthaben mi
   expect(claimPaymentForm(claim({ openCents: 20000 }), '2026-04-01')).toEqual({ tenancyId: 't1', date: '2026-04-01', amount: '200,00', note: 'Abrechnung 2025', kind: 'settlement', designatedMonth: '' })
   expect(claimPaymentForm(claim({ dueCents: -12000, openCents: -12000 }), '2026-04-01')?.amount).toBe('-120,00')
   expect(claimPaymentForm(claim({ openCents: 0 }), '2026-04-01')).toBeNull()
+  // Durchgang im Browser: Am letzten Tag des Zeitraums gebucht zählte die Zahlung nicht; der Vorschlag ist frühestens der Tag danach.
+  expect(claimPaymentForm(claim({ openCents: 20000 }), '2025-12-31')?.date).toBe('2026-01-01')
 })
 
 test('#763: Cockpit nennt den Stand nur für die Abrechnung des Objekts in diesem Zeitraum', () => {
