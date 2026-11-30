@@ -16,6 +16,7 @@ import { storedOutflowYear } from '../outflow.ts'
 import type { Database } from './client.ts'
 import { billingEnergy } from '../../../shared/heatDelivery.ts'
 import { heatingPeriodClosed, heatingPeriodOf, plantContext } from './heatingPeriodContext.ts'
+import { hotWaterOf, selfActive } from '../../../shared/heatingPeriod.ts'
 import { readCostItems } from './read.ts'
 import { has, HeatingError, insertCostItemIn, itemPeriodClosed, raw } from './repository.ts'
 
@@ -150,8 +151,15 @@ export async function bookOperatingPower(db: Database, plantId: string, body: un
       amountCents: share.cents, heatingPlantId: plant.id, heatingPart: 'operating', operatingPower: 'included', operatingPowerBasis,
       ...(spansTwoYears(h) ? { taxYear } : {}),
     }
-    if (plant.method === 'self') {
-      heatingBody = { ...base, key: 'heatingSystem', heatingTarget: 'both' }
+    // #761: Das Ziel richtet sich nach der Warmwasserbereitung der Heizperiode (`targetProblem` in heating.ts). Vorher stand
+    // immer „beides“, und an einer Anlage ohne Warmwasser lehnte das Speichern die eigene Buchung mit einem Satz zum Ziel
+    // ab, den der Vermieter hier nicht wählen kann. Vor dem Beginn der eigenen Abrechnung gelten die freien Schlüssel.
+    if (plant.method === 'self' && selfActive(plant, h.key)) {
+      const hotWater = hotWaterOf(plant, h.key)
+      if (hotWater === 'separate') {
+        throw new HeatingError(400, 'Das Warmwasser wird an dieser Anlage getrennt bereitet; ob der Betriebsstrom der Heizung oder dem Warmwasser gilt, weiß Mietfuchs nicht. Erfassen Sie ihn bitte im Kostenformular als Heizposition mit dem Teil „Betrieb“ und dem passenden Ziel und den Abzug beim Allgemeinstrom ebenfalls dort.')
+      }
+      heatingBody = { ...base, key: 'heatingSystem', heatingTarget: hotWater === 'none' ? 'heating' : 'both' }
     } else {
       const fuel = items
         .filter((c) => c.heatingPlantId === plant.id && c.period === h.key && (c.heatingPart === 'fuel' || (c.fuelDeliveryId ?? null) !== null))

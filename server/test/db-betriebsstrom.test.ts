@@ -288,6 +288,27 @@ test('Schätzhilfe bei eigener Abrechnung: Schlüssel nach Heizkostenverordnung,
   })
 })
 
+// #761: An einer Anlage mit eigener Abrechnung ohne Warmwasser legte die Schätzhilfe das Ziel „beides“ an, und das Speichern
+// lehnte mit „Die Heizanlage bereitet kein Warmwasser; die Position gehört zur Heizung“ ab, ein Ziel, das man hier nicht
+// wählen kann. Jetzt folgt das Ziel der Warmwasserbereitung; getrennt bereitetes Warmwasser lehnt sie mit dem Weg ab.
+test('#761: Schätzhilfe bei eigener Abrechnung ohne Warmwasser: Ziel Heizung; getrenntes Warmwasser: Satz mit Weg', async () => {
+  for (const [hotWater, target] of [['none', 'heating'], ['combined', 'both'], ['separate', null]] as const) {
+    await withDatabase(async (opened) => {
+      await opened.write((db) => createHeatingPlant(db, 'hp', 'objekt-1', { energy: 'gas', method: 'manual' }))
+      await opened.write((db) => db.update(heatingPlants).set({ method: 'self', capture: 'heatMeter', hotWater }).where(eq(heatingPlants.id, 'hp')))
+      await opened.write((db) => createEntity(db, 'costItems', 'strom', strom))
+      const book = () => opened.write((db) => bookOperatingPower(db, 'hp', schaetzung({ devices: null, heatingDays: null, measuredKwh: 500 }), ids))
+      if (target === null) {
+        await assert.rejects(book(), (e: unknown) => e instanceof HeatingError && e.status === 400 && /getrennt bereitet.*Teil „Betrieb“ und dem passenden Ziel/s.test(e.message))
+        assert.equal((await markierte(opened)).length, 0)
+        return
+      }
+      const h = (await book())?.heatingItem ?? assert.fail('kein Betriebsstrom')
+      assert.deepEqual([h.key, h.heatingPart, h.heatingTarget, h.amountCents], ['heatingSystem', 'operating', target, 17500], hotWater)
+    })
+  }
+})
+
 test('Schätzhilfe beim Messdienst: nur der Abzug, ohne Verweis, beschrieben als an den Messdienst gemeldet (P-K9)', async () => {
   await withDatabase(async (opened) => {
     await opened.write((db) => createHeatingPlant(db, 'hp', 'objekt-1', { energy: 'gas', method: 'service' }))

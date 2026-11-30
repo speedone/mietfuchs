@@ -961,7 +961,10 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   kWh aus Leistung, Laufzeit und Tagen, Zwischenzähler oder eigene Schätzung mit Pflichtgrundlage,
   Euro als Anteil an der Stromrechnung samt Grundpreis (Festlegung). Legt beide Positionen in einer
   Transaktion an; 409, wenn etwas abgeschlossen ist, 409 `despiteExisting` bei schon gebuchtem
-  Betriebsstrom, 400 bei Abzügen über der Rechnung (dieselbe Summenregel im Kostenformular). Die
+  Betriebsstrom, 400 bei Abzügen über der Rechnung (dieselbe Summenregel im Kostenformular). Bei eigener Abrechnung
+  (`selfActive` in der Heizperiode) folgt das Ziel der Warmwasserbereitung: ohne Warmwasser „Heizung“, verbunden „beides“,
+  getrennt bereitet 400 mit dem Weg über das Kostenformular (#761; vorher immer „beides“, das an einer Anlage ohne
+  Warmwasser die eigene Buchung ablehnte); vor ihrem Beginn wie bei freien Schlüsseln. Die
   Grundlage steht in `operating_power_basis` und im Rechenweg, denn der Vermieter muss sie darlegen
   können (VIII ZR 27/07, Leitsatz c). Prozentspannen der Literatur nur im Lexikon (V ZR 166/15 Rn. 14
   legt keinen Wert fest). Kein Eintrag im Regelverzeichnis.
