@@ -1822,7 +1822,9 @@ app.get('/api/settlement/:period/open-balances', async (req, res) => {
     const property = await propertyOf(db, req)
     const period = await periodOf(db, req, property)
     const stock = await readStock(db)
-    const closed = stock.closedSettlements.filter((c) => c.propertyId === property && c.period === period.key)
+    // Die Abschlüsse mit vollem Typ (`Stock` schneidet sie mit denen des Schnappschusses, wie `closedOfStock` oben).
+    const all: readonly StoredClosedSettlement[] = stock.closedSettlements
+    const closed = all.filter((c) => c.propertyId === property && c.period === period.key)
     if (closed.length === 0) throw new RouteProblem(409, 'Die Abrechnung ist nicht abgeschlossen.')
     const open = openSettlementsOf(closedBalancesOf({ properties: stock.properties, heatingPlants: stock.heatingPlants, closed, closedHeating: [] }), stock.payments)
     return { items: open.map((o) => ({ tenancyId: o.tenancyId, openCents: o.openCents })) }
