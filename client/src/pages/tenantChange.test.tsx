@@ -27,12 +27,14 @@ let sent: { url: string; method: string; body: unknown }[]
 let changeStatus: number
 let plants: unknown[] = []
 let meters: Meter[] = METERS
+let readings: unknown[] = []
 
 beforeEach(() => {
   sent = []
   changeStatus = 400
   plants = []
   meters = METERS
+  readings = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -45,6 +47,7 @@ beforeEach(() => {
       '/api/properties': [{ id: 'objekt-1', name: 'A', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }],
       '/api/meters': meters,
       '/api/heating-plants': plants,
+      '/api/readings': readings,
     }
     return json(responses[path] ?? [])
   })
@@ -263,4 +266,18 @@ test('Mieterwechsel: eine Anschrift mit mehr als sechs Zeilen bekommt einen Hinw
   const box = await openChange()
   fireEvent.change(within(box).getByLabelText(/^Neue Anschrift/), { target: { value: 'c/o Weber, Hinterhaus, 3. OG, Birkenweg 3, Postfach 12, 54321 Anderswo' } })
   expect(within(box).getByText(/Die Anschrift hat 7 Zeilen; im Anschriftfeld passen 6/)).toBeTruthy()
+})
+
+// #761: Eine Zwischenablesung unter dem letzten Stand ging ohne Rückfrage durch. Jetzt fragt das Fenster wie die Seite Zähler,
+// und „Abbrechen“ lässt es offen, ohne etwas zu senden.
+test('#761: Mieterwechsel mit Stand unter dem letzten: Rückfrage vor dem Speichern, Abbrechen sendet nichts', async () => {
+  readings = [{ id: 'r1', meterId: 'm1', date: '2024-12-31', value: 2000 }]
+  changeStatus = 200
+  await runWizard(async () => {})
+  const ask = await screen.findByRole('alertdialog', { name: 'Zwischenablesung trotzdem speichern?' }, SLOW)
+  expect(ask.textContent).toMatch(/„Wasser EG“: Der Stand 1\.234 m³ liegt unter dem vorigen Stand 2\.000 m³ vom 31\.12\.2024/)
+  fireEvent.click(within(ask).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(sent).toEqual([])
+  expect(screen.getByRole('dialog', { name: /^Mieterwechsel: Müller/ })).toBeTruthy()
 })

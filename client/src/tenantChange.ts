@@ -8,8 +8,9 @@
 import { parseQuantity } from './costForm'
 import { parseEuro } from './api'
 import { PERSONS_HINT, parsePersons, SELF_SUPPLY_KIND_OPTIONS } from './tenancyModel'
-import type { InterimGapStatus, Meter, SelfSupplyKind, Tenancy } from './types'
+import type { InterimGapStatus, Meter, Reading, SelfSupplyKind, Tenancy } from './types'
 import type { Problem } from './formProblems'
+import { readingQuestion, type ReadingQuestion } from './readingForm'
 
 // `heatingPrepayment` nur bei getrennter Heizkostenabrechnung (Heizung PR 5): dann ist `prepayment`
 // die übrige Vorauszahlung.
@@ -269,4 +270,23 @@ export function successorHeatingNote(tenancy: Partial<Pick<Tenancy, 'heatingMode
   if (tenancy.heatingModel !== 'selfSupply') return null
   const kind = tenancy.selfSupplyKind ? SELF_SUPPLY_KIND_OPTIONS.find((o) => o.value === tenancy.selfSupplyKind)?.label : undefined
   return `Der neue Mieter heizt ebenfalls selbst („Mieter heizt selbst“${kind ? `: ${kind}` : ''}). Ändern lässt sich das danach in den Stammdaten.`
+}
+
+// #761: Die Zwischenablesungen des Wechsels mit derselben Rückfrage wie auf der Seite Zähler (`readingQuestion`): ein
+// Stand unter dem vorigen oder über dem folgenden, ein Datum nach heute. Vorher wurden sie ohne Rückfrage gespeichert, und
+// erst die Abrechnung meldete negativen Verbrauch. Ohne Ablesedatum gilt der Auszugstag, wie beim Server.
+export function tenantChangeReadingQuestion(
+  readings: TenantChangeBody['readings'],
+  endDate: string,
+  meters: readonly Pick<Meter, 'id' | 'name' | 'unit' | 'type'>[],
+  existing: readonly Reading[],
+  today: string,
+): ReadingQuestion | null {
+  const lines = readings.flatMap((r) => {
+    const meter = meters.find((m) => m.id === r.meterId)
+    const q = readingQuestion({ meterId: r.meterId, date: r.date ?? endDate, value: r.value, replacement: false }, existing, { today, unit: meter?.unit, meterType: meter?.type })
+    return q ? [`„${meter?.name || 'Zähler'}“: ${q.message}`] : []
+  })
+  if (lines.length === 0) return null
+  return { title: 'Zwischenablesung trotzdem speichern?', message: lines.join(' '), confirmLabel: 'Trotzdem speichern' }
 }

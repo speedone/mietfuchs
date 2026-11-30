@@ -22,7 +22,7 @@ import { ibanForSave, ibanToInput, storedIbanInvalid } from '../ibanField'
 import { IBAN_LABELS, normalizeIban } from '../../../shared/iban.ts'
 import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_KIND_OPTIONS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, prepaymentColumn, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule } from '../tenancyModel'
 import { useOpenForm, useProperty, withProperty } from '../property'
-import { buildTenantChange, contactForm, defaultStart, EMPTY_NEW_TENANT, INTERIM_FEE_HINT, INTERIM_GAP_OPTIONS, parseMeterValue, successorHeatingNote, tenantChangeProblems, type ContactForm, type NewTenantForm, type TenantChangeField } from '../tenantChange'
+import { buildTenantChange, contactForm, defaultStart, EMPTY_NEW_TENANT, INTERIM_FEE_HINT, INTERIM_GAP_OPTIONS, parseMeterValue, successorHeatingNote, tenantChangeProblems, tenantChangeReadingQuestion, type ContactForm, type NewTenantForm, type TenantChangeField } from '../tenantChange'
 import { DEADLINE_SENTENCE, ownAddressWarning } from '../landlord'
 import { gapConsequence } from '../heatingSelfView'
 import PeriodCard from '../components/PeriodCard'
@@ -1369,6 +1369,7 @@ function TenantChangeDrawer({ tenancy, unit, plants, onClose, onDone }: {
   onDone: () => Promise<void>
 }) {
   const [meters, setMeters] = useState<Meter[]>([])
+  const confirm = useConfirm()
   const [endDate, setEndDate] = useState('')
   const [meterValues, setMeterValues] = useState<Record<string, string>>({})
   const [vacancy, setVacancy] = useState(false)
@@ -1438,6 +1439,22 @@ function TenantChangeDrawer({ tenancy, unit, plants, onClose, onDone }: {
     }
     errors.clear()
     setBusy(true)
+    // #761: dieselbe Rückfrage wie auf der Seite Zähler, bevor die Zwischenablesungen gespeichert werden.
+    if (change.body.readings.length > 0) {
+      let question: ReturnType<typeof tenantChangeReadingQuestion> = null
+      try {
+        const readings = await api<Reading[]>(withProperty('/api/readings', propertyId))
+        question = tenantChangeReadingQuestion(change.body.readings, change.body.end, meters, readings, todayIso())
+      } catch (e) {
+        errors.show(errorText(e))
+        setBusy(false)
+        return
+      }
+      if (question && !(await confirm(question))) {
+        setBusy(false)
+        return
+      }
+    }
     try {
       await api(withProperty(`/api/tenancies/${tenancy.id}/change`, propertyId), { method: 'POST', body: JSON.stringify(change.body) })
     } catch (e) {
