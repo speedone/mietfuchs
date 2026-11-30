@@ -1372,7 +1372,7 @@ describe('Allgemeinverbrauch im Kostenformular (#98)', () => {
     const limited = withSubTarget(water({ participants: ['eg'] }), 'garten', 'landlord', units)
     const built = buildCostItemBody(limited, units, 2025)
     if (!('problems' in built)) return expect.fail(JSON.stringify(built))
-    expect(built.problems.map((p) => p.text).join(' ')).toMatch(/„tragen Sie \(wie bisher\)“ geht nur/)
+    expect(built.problems.map((p) => p.text).join(' ')).toMatch(/„wie bisher: nach den Wohnungszählern“ geht nur/)
     const later = { ...withSubTarget(water(), 'garten', 'landlord', units), participants: ['eg'] }
     expect('problems' in buildCostItemBody(later, units, 2025)).toBe(true)
     // Alle Wohnungen angehakt heißt alle: keine Meldung.

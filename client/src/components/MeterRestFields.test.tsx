@@ -35,7 +35,7 @@ const shown = (select: HTMLSelectElement) => select.options[select.selectedIndex
 
 test('wer nichts einstellt, sieht nur die Frage, „tragen Sie“ ist gewählt, und das Formular bleibt ohne Angabe', () => {
   render(<Harness start={water} />)
-  expect(radio(/^tragen Sie/).checked).toBe(true)
+  expect(radio(/^wie bisher: nach den Wohnungszählern/).checked).toBe(true)
   expect(screen.queryByLabelText(/Bezugszähler/)).toBeNull()
   expect(last.meterRest).toBeNull()
 })
@@ -76,7 +76,7 @@ test('Zwischenzähler „Garten“ direkt an die Garage: sendet die Einheit, ang
 test('„wie bisher“ mit Zwischenzähler gespeichert: angezeigt als „tragen Sie“, die Gruppe des Zwischenzählers mit ihren Häkchen', () => {
   const stored: ItemForm = { ...water, meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'standard', unitIds: null, subMeters: [{ meterId: 'garten', target: { key: 'persons', unitIds: ['eg', 'og'] } }] } }
   render(<Harness start={stored} />)
-  expect(radio(/^tragen Sie/).checked).toBe(true)
+  expect(radio(/^wie bisher: nach den Wohnungszählern/).checked).toBe(true)
   const sub = screen.getByLabelText(/Zwischenzähler „Garten“/) as HTMLSelectElement
   expect(sub.value).toBe('persons')
   const group = within(screen.getByRole('group', { name: /Wohnungen für „Garten“/ }))
@@ -89,7 +89,7 @@ test('„wie bisher“ mit Zwischenzähler gespeichert: angezeigt als „tragen 
 test('Zwischenzähler bei „tragen Sie“: wählbar ohne andere Antwort, der letzte entfernt heißt wieder ohne Angabe', () => {
   render(<Harness start={water} />)
   fireEvent.change(screen.getByLabelText(/Zwischenzähler „Garten“/), { target: { value: 'excluded' } })
-  expect(radio(/^tragen Sie/).checked).toBe(true)
+  expect(radio(/^wie bisher: nach den Wohnungszählern/).checked).toBe(true)
   expect(last.meterRest).toMatchObject({ key: 'standard', referenceMeterId: null, subMeters: [{ meterId: 'garten', target: 'excluded' }] })
   expect(screen.queryByLabelText(/Bezugszähler/)).toBeNull()
   fireEvent.change(screen.getByLabelText(/Zwischenzähler „Garten“/), { target: { value: 'none' } })
@@ -101,7 +101,7 @@ test('Eigenanteil gespeichert: als eigene Antwort gewählt angezeigt', () => {
   const stored: ItemForm = { ...water, meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'selfUse', unitIds: null, subMeters: [{ meterId: 'garten', target: 'excluded' }] } }
   render(<Harness start={stored} />)
   expect(radio(/als Ihr Eigenanteil/).checked).toBe(true)
-  expect(radio(/^tragen Sie/).checked).toBe(false)
+  expect(radio(/^wie bisher: nach den Wohnungszählern/).checked).toBe(false)
   expect(screen.queryByRole('radio', { name: /trägt der Vermieter/ })).toBeNull()
 })
 

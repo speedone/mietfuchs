@@ -1586,7 +1586,10 @@ Hinweise: `allocation.not-agreed` (nur Info), `allocation.other-unanswered` (fä
   des Objekts (auch außerhalb), nur nach **bewohnten**; ein Zähler ohne Ablesung im Zeitraum zählt
   nicht (`coveredDays`); ein Hauptzähler, der nicht den ganzen Zeitraum deckt, wird nicht zur Basis,
   sondern ergibt eine Warnung. Mit Teilnehmern gilt der Hauptzähler nie. `noConnection` je Zählertyp
-  (#117, `unit_no_connection`): der Einheit fehlt dann kein Zähler.
+  (#117, `unit_no_connection`): der Einheit fehlt dann kein Zähler. **Sind alle bewohnten Einheiten gemessen**, geht die
+  Differenz zum Hauptzähler ohne Angabe im Verhältnis der Wohnungszähler an die Wohnungen; das sagt `meter.main-rest-spread`
+  (hint, mit Mengen, #761; ab 20 % weiter `meter.main-gap`), bis eine Verteilung des Rests gewählt ist. Die Antwort heißt
+  „wie bisher: nach den Wohnungszählern“ (vorher „tragen Sie (wie bisher)“, das las sich wie „trägt der Vermieter“).
 - **Bezugszähler und verteilter Rest** (#98, `server/src/meterRest.ts`, `planMeterRest`): `CostItem.meterRest`
   wählt den Bezugszähler (Voreinstellung der Hauptzähler, sonst jeder Zähler), die Zähler dahinter und den
   Restschlüssel: tragen (wie bisher, #116; mit Zwischenzähler gespeichert als `standard`, Abschlussdurchsicht I2: ganz gemessen nach

@@ -99,6 +99,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietverhältnis), steht danach unter „Offene Umsätze“ als gelber Vorschlag statt „ohne Vorschlag“, auch ohne gemerkten
   Zahler. Eine abgelehnte CSV-Datei nennt den Weg über camt oder MT940 aus dem Online-Banking oder die Erfassung von Hand
   im Mietkonto ([#763](https://github.com/speedone/mietfuchs/issues/763)).
+- Kosten: Bei einer Position nach Zählern verteilt Mietfuchs, wenn alle bewohnten Wohnungen einen Zähler haben, die
+  Differenz zum Hauptzähler wie bisher im Verhältnis der Wohnungszähler auf die Wohnungen. Das sagt jetzt ein Hinweis der
+  Abrechnung mit den Mengen, bis Sie unter „Verbrauch ohne eigenen Zähler“ eine Verteilung wählen; die Voreinstellung heißt
+  „wie bisher: nach den Wohnungszählern“ statt „tragen Sie (wie bisher)“, und die Erklärung darunter nennt, wer die
+  Differenz trägt. Keine Zahl ändert sich ([#761](https://github.com/speedone/mietfuchs/issues/761)).
 - Stammdaten: „Objekt löschen …“ sagt jetzt vor der Rückfrage, was das Löschen sperrt, auch Mietverhältnisse und Zahlungen,
   statt erst nach „Löschen“ abzulehnen; ein leeres Objekt nennt in der Rückfrage die Belege, die danach ohne Objekt auf
   der Seite Belege bleiben ([#761](https://github.com/speedone/mietfuchs/issues/761)).

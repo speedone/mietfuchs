@@ -1236,7 +1236,10 @@ export const showsMeterRest = (form: Pick<ItemForm, 'key' | 'meterType' | 'categ
 // oder einer früheren Fassung des Zweigs) stehen als eigene Antwort da, damit sichtbar ist, was gespeichert ist.
 export type MeterRestChoice = 'off' | MeterRest['key']
 const REST_KEY_LABELS: Record<Exclude<MeterRestChoice, 'standard'>, string> = {
-  off: 'tragen Sie (wie bisher)',
+  // #761: vorher „tragen Sie (wie bisher)“; das las sich, als bliebe die Differenz beim Vermieter. Sie geht aber, haben
+  // alle bewohnten Wohnungen einen Zähler, im Verhältnis der Zähler an die Wohnungen; bei Ihnen bleibt nur der Rest einer
+  // Wohnung ohne Zähler. Die Erklärung darunter (MeterRestFields.tsx) sagt beides.
+  off: 'wie bisher: nach den Wohnungszählern',
   meter: 'im Verhältnis der Zähler',
   area: 'nach Fläche',
   persons: 'nach Personen',

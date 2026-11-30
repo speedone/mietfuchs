@@ -39,8 +39,10 @@ export default function MeterRestFields({ form, meters, units, allUnits, onChang
     <fieldset className="basis-full grid gap-2" aria-describedby={errorId}>
       <legend className="font-strong"><Term id="meterRest">Verbrauch ohne eigenen Zähler</Term></legend>
       <small className="muted">
-        Was der Hauptzähler mehr misst als die Zähler der Wohnungen (Treppenhaus, Außenhahn, Wohnungen ohne Zähler).
-        „tragen Sie (wie bisher)“: Haben alle bewohnten Wohnungen einen Zähler, zählt nur deren Verbrauch.
+        Was der Hauptzähler mehr misst als die Zähler der Wohnungen (Treppenhaus, Außenhahn, Messdifferenz, Wohnungen ohne
+        Zähler). „wie bisher“: Haben alle bewohnten Wohnungen einen Zähler, geht diese Differenz im Verhältnis ihrer Zähler
+        an die Wohnungen; fehlt einer bewohnten Wohnung der Zähler, tragen Sie den Rest, als Eigenanteil nur, soweit er auf
+        Ihre selbst bewohnte Wohnung entfällt.
       </small>
       {field?.error && <FieldMessage id={errorId} error={field.error} />}
       {meterRestKeyOptions(form.meterRest).map((o, i) => (
