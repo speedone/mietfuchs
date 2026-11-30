@@ -444,6 +444,7 @@ test('#721: fehlt ein Stand der Heizperiode, meldet die Berechnung es an der Anl
   assert.equal(offen.self?.ok, false)
   const fehler = ohneEndstand.notices.filter((n) => n.code === 'heating.self-incomplete')
   assert.equal(fehler.length, 1)
-  assert.deepEqual(fehler[0]?.subject, { kind: 'heatingCosts', id: offen.plantId })
+  // #761: Der Stand fehlt auf der Seite Zähler; dorthin führt der Knopf, die Anlage bleibt der Bezug.
+  assert.deepEqual(fehler[0]?.subject, { kind: 'heatingDevices', id: offen.plantId })
   assert.match(fehler[0]?.text ?? '', /^Heizanlage[^.]*, Heizperiode 2025: Für „[^“]+“ \(A\) fehlt ein Stand zum 31\.12\.2025\. /)
 })

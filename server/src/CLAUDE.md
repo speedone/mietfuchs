@@ -432,7 +432,9 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
 - **Wurzeln tragen das Objekt, alles andere erbt es**: `property_id` an Wohnungen, Zählern (ein
   Hauptzähler hat keine Wohnung), Kostenpositionen und Abschlüssen. Mietverhältnisse, Zahlungen
   und Ablesungen erben; eine zweite Spalte wäre eine zweite Wahrheit. `ON DELETE RESTRICT`:
-  gelöscht wird nur ein leeres Objekt, nie das letzte (`removeProperty`).
+  gelöscht wird nur ein leeres Objekt, nie das letzte (`removeProperty`). Was sperrt, zählt `propertyContents` (auch
+  Mietverhältnisse und Zahlungen) für die Ablehnung und die Auskunft `GET /api/properties/:id/removal`, die die Karte
+  „Objekt“ vor der Rückfrage fragt; ohne Sperre nennt sie die Belege, die ohne Objekt bleiben (#761).
 - **Eingegrenzt wird an genau einer Stelle**, `narrowToProperty` in snapshot.ts; ein fehlender
   Filter ergäbe still eine Verteilung über zwei Häuser. Eine Invariante in calc.test.ts prüft, dass
   jedes Objekt rechnet, als wäre es allein.
@@ -478,7 +480,12 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
   keinen Schritt im Verlauf an (api-objekte.test.ts, api-mieterhoehung-schreiben.test.ts).
 - **Einstellungen**: Name und Adresse gehören zum Objekt (`settings.house_name`/`address` stehen
   nur noch für den eingefrorenen Eingang da). Vermieter, IBAN und Zahlungsfrist sind in `settings`
-  die Vorgabe, am Objekt `null` = „Vorgabe gilt“ (`effectiveLandlord` in client/src/landlord.ts).
+  die Vorgabe, am Objekt `null` = „Vorgabe gilt“ (`effectiveLandlord` in client/src/landlord.ts). **Geerbt wird
+  immer, sichtbar gemacht bei einem anderen Vermieter** (#761, `otherLandlord`, `inheritedForOther` in shared/landlord.ts; Name
+  ohne Groß-/Kleinschreibung und Mehrfach-Leerraum verglichen): Feld und Karte des Objekts nennen die geerbten Werte im
+  Wortlaut, Speichern fragt einmal nach (`inheritQuestion` in client/src/propertyForm.ts; „Übernehmen“ trägt Anschrift,
+  Kontakt und IBAN am Objekt ein, der Druck bleibt gleich), und das Cockpit zeigt für solche Bestände einen Hinweis in der
+  Zeile „Vermieter und Bankverbindung“, bis eigene Angaben oder die übernommenen am Objekt stehen.
 - **Die db.json kennt keine Objekte** (`LegacyUnit`, `LegacyMeter`, `LegacyCostItem` in store.ts).
   Tests, die einen Bestand in die Datenbank bringen, gehen über `openDatabaseWithStock`.
 - **Oberfläche**: `PropertyProvider` (client/src/property.tsx), Abrufe mit `withProperty`. Nach dem
@@ -1582,7 +1589,12 @@ Hinweise: `allocation.not-agreed` (nur Info), `allocation.other-unanswered` (fä
   des Objekts (auch außerhalb), nur nach **bewohnten**; ein Zähler ohne Ablesung im Zeitraum zählt
   nicht (`coveredDays`); ein Hauptzähler, der nicht den ganzen Zeitraum deckt, wird nicht zur Basis,
   sondern ergibt eine Warnung. Mit Teilnehmern gilt der Hauptzähler nie. `noConnection` je Zählertyp
-  (#117, `unit_no_connection`): der Einheit fehlt dann kein Zähler.
+  (#117, `unit_no_connection`): der Einheit fehlt dann kein Zähler. **Sind alle bewohnten Einheiten gemessen**, geht die
+  Differenz zum Hauptzähler ohne Angabe im Verhältnis der Wohnungszähler an die Wohnungen; das sagt `meter.main-rest-shared`
+  (hint, mit Mengen, #761; ab 20 % weiter `meter.main-gap`), bis eine Verteilung des Rests gewählt ist; auch „wie bisher“
+  lässt sich ausdrücklich wählen (Haken „So gewollt“, gespeichert als `standard` ohne Zwischenzähler, Zahl für Zahl gleich;
+  über 20 % meldet dann wie bei jeder gewählten Verteilung `meter.rest-high`). Die Antwort heißt
+  „wie bisher: nach den Wohnungszählern“ (vorher „tragen Sie (wie bisher)“, das las sich wie „trägt der Vermieter“).
 - **Bezugszähler und verteilter Rest** (#98, `server/src/meterRest.ts`, `planMeterRest`): `CostItem.meterRest`
   wählt den Bezugszähler (Voreinstellung der Hauptzähler, sonst jeder Zähler), die Zähler dahinter und den
   Restschlüssel: tragen (wie bisher, #116; mit Zwischenzähler gespeichert als `standard`, Abschlussdurchsicht I2: ganz gemessen nach

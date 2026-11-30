@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildTenantChange, defaultStart, EMPTY_NEW_TENANT, endProblem, gapProblem, INTERIM_FEE_HINT, meterProblem, parseMeterValue, successorHeatingNote, tenantChangeProblems, contactForm, type NewTenantForm } from './tenantChange'
+import { buildTenantChange, defaultStart, EMPTY_NEW_TENANT, endProblem, gapProblem, INTERIM_FEE_HINT, meterProblem, parseMeterValue, successorHeatingNote, tenantChangeProblems, tenantChangeReadingQuestion, contactForm, type NewTenantForm } from './tenantChange'
 
 const meters = [{ id: 'm1', name: 'KW EG' }, { id: 'm2', name: 'Haupt' }]
 const input = (patch: Partial<Parameters<typeof buildTenantChange>[0]> = {}, tenant: Partial<NewTenantForm> = {}) => ({
@@ -144,7 +144,7 @@ describe('Nachmieter heizt ebenfalls selbst', () => {
 describe('Mieterwechsel im Seitenfenster: Angaben je Feld', () => {
   const tenancy = { start: '2020-01-01' }
   const meters = [{ id: 'm1', name: 'Wasser EG' }, { id: 'w1', name: 'Wärme EG' }]
-  const base = { tenancy, endDate: '2025-06-30', meters, meterValues: {}, vacancy: false, newTenant: { ...EMPTY_NEW_TENANT, name: 'Schmidt', start: '2025-07-01' } }
+  const base = { tenancy, endDate: '2025-06-30', meters, meterValues: {}, vacancy: false, newTenant: { ...EMPTY_NEW_TENANT, name: 'Schmidt', start: '2025-07-01', persons: '2' } }
   const fields = (input: Parameters<typeof tenantChangeProblems>[0]) => tenantChangeProblems(input).map((p) => [p.field, p.short])
 
   test('vollständig: keine Angabe, und buildTenantChange baut den Rumpf', () => {
@@ -224,4 +224,24 @@ describe('Mieterwechsel: Erreichbarkeit des bisherigen Mieters (#229)', () => {
       ['email', 'Höchstens 200 Zeichen'], ['phone', 'Höchstens 200 Zeichen'],
     ])
   })
+})
+
+// #761: Beim Mieterwechsel war „Personen“ mit 2 vorbelegt und wurde ohne Eingabe gespeichert.
+test('#761: Neuer Mieter ohne Personenzahl: leer vorbelegt, Meldung am Feld', () => {
+  expect(EMPTY_NEW_TENANT.persons).toBe('')
+  const problems = tenantChangeProblems({ ...input({}), newTenant: { ...EMPTY_NEW_TENANT, name: 'Neu', start: '2025-07-01' } })
+  expect(problems.find((p) => p.field === 'persons')?.short).toBe('Personenzahl fehlt')
+})
+
+// #761: Eine Zwischenablesung unter dem letzten Stand wurde beim Mieterwechsel ohne Rückfrage gespeichert; die Prüfung der
+// Seite Zähler lief dort nicht, erst die Abrechnung meldete negativen Verbrauch.
+test('#761: Zwischenablesung unter dem letzten Stand: dieselbe Rückfrage wie auf der Seite Zähler, mit dem Zähler', () => {
+  const zaehler = [{ id: 'm1', name: 'KW EG', unit: 'm³', type: 'kaltwasser' as const }]
+  const bisher = [{ id: 'r1', meterId: 'm1', date: '2024-12-31', value: 500 }]
+  const q = tenantChangeReadingQuestion([{ meterId: 'm1', value: 450 }], '2025-06-30', zaehler, bisher, '2025-07-02')
+  expect(q?.title).toBe('Zwischenablesung trotzdem speichern?')
+  expect(q?.message).toBe('„KW EG“: Der Stand 450 m³ liegt unter dem vorigen Stand 500 m³ vom 31.12.2024; der Verbrauch dazwischen wäre negativ. Wurde der Zähler getauscht, erfassen Sie den Wechsel auf der Seite „Zähler & Stände“ als Ablesung mit dem Haken „Zählerwechsel“; hier lassen Sie das Feld dann leer.')
+  // Passt der Stand, fragt nichts; ein eigenes Ablesedatum zählt statt des Auszugs.
+  expect(tenantChangeReadingQuestion([{ meterId: 'm1', value: 520 }], '2025-06-30', zaehler, bisher, '2025-07-02')).toBeNull()
+  expect(tenantChangeReadingQuestion([{ meterId: 'm1', value: 520, date: '2025-07-05' }], '2025-06-30', zaehler, bisher, '2025-07-02')?.message).toMatch(/Das Datum 05\.07\.2025 liegt in der Zukunft/)
 })

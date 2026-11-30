@@ -1,6 +1,6 @@
-import type { PropertyKind } from '../types'
+import type { PropertyKind, Settings } from '../types'
 import { PROPERTY_KIND_LABELS } from '../types'
-import { RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, rentExtraOpen, CABLE_LABELS, GROUND_TAX_FILE_NUMBER_MAX, showsSpreadRest, TAX_HEADER_FIELDS, TAX_HEADER_LABELS, type CableAnswer, type PropertyField, type PropertyForm, type SpreadRestItem } from '../propertyForm'
+import { inheritedFieldHint, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, rentExtraOpen, CABLE_LABELS, GROUND_TAX_FILE_NUMBER_MAX, showsSpreadRest, TAX_HEADER_FIELDS, TAX_HEADER_LABELS, type CableAnswer, type PropertyField, type PropertyForm, type SpreadRestItem } from '../propertyForm'
 import SpreadRestField from './SpreadRestField'
 import Term from './Term'
 import TightMarketField from './TightMarketField'
@@ -16,7 +16,7 @@ import type { PropertyPart } from '../focus'
 // Die Felder eines Objekts, dieselben im Seitenfenster „Neues Objekt“ (NewPropertyDrawer) und „Objekt bearbeiten“
 // (PropertyCard), wie bei Wohnungen und Mietverhältnissen ein Formular für beides. Vorher legte ein schmales
 // Fenster nur Name, Art und Adresse an, in anderer Reihenfolge und mit „Name“ statt „Bezeichnung“.
-export default function PropertyFields({ form, setForm, errors, storedIban, spreadItems = [], part = null }: {
+export default function PropertyFields({ form, setForm, errors, storedIban, spreadItems = [], part = null, settings = null }: {
   form: PropertyForm
   setForm: (form: PropertyForm) => void
   errors: FormErrors<PropertyField>
@@ -27,6 +27,8 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
   // Der Teil, zu dem ein Sprung führt (#554): aufgeklappt, und das Fenster setzt den Fokus in sein erstes Feld
   // (`data-autofocus`, Drawer.tsx).
   part?: PropertyPart | null
+  // Die Einstellungen (#761): An leeren Feldern steht, was aus ihnen geerbt wird.
+  settings?: Pick<Settings, 'landlordName' | 'iban' | 'landlordAddress' | 'landlordContact'> | null
 }) {
   const showsRest = showsSpreadRest(spreadItems, form.spreadRestSaved)
   return (
@@ -100,15 +102,16 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
             <Field label="Vermieter" width="l">
               <input value={form.landlordName} onChange={(e) => setForm({ ...form, landlordName: e.target.value })} />
             </Field>
-            <IbanInput label="IBAN" value={form.iban} stored={storedIban} onChange={(iban) => setForm({ ...form, iban })} {...errors.field('iban')} />
+            <IbanInput label="IBAN" value={form.iban} stored={storedIban} onChange={(iban) => setForm({ ...form, iban })} hint={inheritedFieldHint('iban', form.iban, settings)} {...errors.field('iban')} />
             <Field label="Zahlungsfrist (Tage)" width="s" {...errors.field('paymentDeadlineDays')}>
               <input inputMode="numeric" value={form.paymentDeadlineDays} onChange={(e) => setForm({ ...form, paymentDeadlineDays: e.target.value })} />
             </Field>
             {/* Teil 2 von #415: Rücksendeangabe und Fußzeile des Briefs */}
-            <Field label="Anschrift des Vermieters" width="l">
+            {/* #761: Leer geerbt; das Feld nennt, was aus den Einstellungen kommt. */}
+            <Field label="Anschrift des Vermieters" width="l" hint={inheritedFieldHint('landlordAddress', form.landlordAddress, settings)}>
               <input value={form.landlordAddress} onChange={(e) => setForm({ ...form, landlordAddress: e.target.value })} placeholder="Straße Nr., PLZ Ort" />
             </Field>
-            <Field label="Kontakt" width="l">
+            <Field label="Kontakt" width="l" hint={inheritedFieldHint('landlordContact', form.landlordContact, settings)}>
               <input value={form.landlordContact} onChange={(e) => setForm({ ...form, landlordContact: e.target.value })} placeholder="Telefon oder E-Mail" />
             </Field>
           </div>

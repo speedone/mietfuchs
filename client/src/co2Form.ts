@@ -6,7 +6,7 @@
 // dem Papier, und eine Vorgabe wäre bei einem Teil der Messdienste falsch.
 import { fmtEuro, parseEuro } from './api'
 import { parseNumberDe } from './numbers'
-import { CO2_DEDUCTED_LABEL, CO2_EMISSIONS_FIELD, CO2_ENCLOSED_LABEL, CO2_ENCLOSED_LABEL_HOMEOWNERS, CO2_ENTER_LABEL, CO2_SHOWN_LABEL, ENCLOSED_SELF_USED, ENCLOSED_SHOWN_ONLY, enclosedPremise, enteredCentsOf, includesWaterProbeText, serviceProbe } from '../../shared/co2Probe.ts'
+import { CO2_DEDUCTED_LABEL, CO2_EMISSIONS_FIELD, CO2_ENCLOSED_LABEL, CO2_ENCLOSED_LABEL_HOMEOWNERS, CO2_ENTER_LABEL, CO2_SHOWN_LABEL, ENCLOSED_SELF_USED, ENCLOSED_SHOWN_ONLY, enclosedPremise, enteredCentsOf, includesWaterProbeText, co2StatementGaps, serviceProbe } from '../../shared/co2Probe.ts'
 import { andList } from '../../shared/wording.ts'
 import { plantSpan, sameBuilding, sameLine } from '../../shared/heatingPeriod.ts'
 import { asksCo2Facts } from './fuelForm'
@@ -257,6 +257,28 @@ export function co2Body(form: Co2Form, ctx: Co2Context): { body: Record<string, 
     if (unitsCount === null) return { error: 'Bitte tragen Sie die Zahl der Nutzeinheiten ein, mindestens 1.' }
   }
   return { body }
+}
+
+// #761: Was dem Ausweis noch fehlt, nach derselben Regel wie der Hinweis `co2.incomplete` der Berechnung
+// (`co2StatementGaps`). Vorher nannte die Karte als Mindestangaben nur Ausstoß und Fläche; nach dem Speichern warnte die
+// Abrechnung trotzdem wegen Anteil und CO₂-Kosten. Ein Feld, das sich nicht lesen lässt, zählt als leer (die Meldung zum
+// Feld kommt beim Speichern). `areaM2`: die gespeicherte Fläche der Anlage, wenn keine laut Abrechnung eingetragen ist.
+export function co2FormGaps(form: Co2Form, areaM2: number | null): string[] {
+  const num = (text: string): number | null => {
+    const n = text.trim() === '' ? null : parseDecimal(text)
+    return n !== null && n >= 0 ? n : null
+  }
+  const area = num(form.serviceArea)
+  const percent = num(form.landlordPercent)
+  const total = form.totalCo2.trim() === '' ? null : parseEuro(form.totalCo2)
+  return co2StatementGaps({
+    serviceKgPerM2: num(form.kgPerM2),
+    serviceEmissionsKg: num(form.emissionsKg),
+    serviceAreaM2: area !== null && area > 0 ? area : null,
+    areaM2,
+    serviceLandlordPermille: percent === null ? null : Math.round(percent * 10),
+    serviceTotalCents: total !== null && total >= 0 ? total : null,
+  })
 }
 
 // Der Satz der Rückfrage, wenn die Probe nicht aufgeht: Endet die Probe schon mit einem Punkt (sie nennt dann beide

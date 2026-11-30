@@ -48,6 +48,35 @@ test('Gegenprobe: derselbe Zähler ohne scope ist Hauptzähler wie bisher', () =
   assert.ok(codes(s).includes('meter.main-gap'))
 })
 
+// #761: Wasser nach Zählern, alle Wohnungen gemessen, der Hauptzähler zeigt mehr: Die Differenz ging ohne Angabe still im
+// Verhältnis der Wohnungszähler an die Wohnungen (unter 20 % ohne jeden Hinweis). Jetzt sagt es ein Hinweis mit den
+// Mengen; keine Zahl ändert sich, und mit einer gewählten Verteilung des Rests entfällt er.
+test('#761: Differenz zum Hauptzähler ohne Angabe: Hinweis mit Mengen, Beträge unverändert, mit Wahl kein Hinweis', () => {
+  const mit = (main: number, item: SnapshotCostItem = strom) => settle({ ...base(), readings: [...used('za', 100), ...used('zb', 300), ...used('zg', main)], costItems: [item] })
+  const s = mit(440)
+  const n = s.notices.find((x) => x.code === 'meter.main-rest-shared') ?? assert.fail(codes(s).join(', '))
+  assert.equal(n.level, 'hint')
+  assert.equal(n.text, '„Strom“: Der Hauptzähler zeigt 440, die Wohnungszähler zusammen 400. Die Differenz von 40 (9,1 %) verteilt Mietfuchs ohne andere Angabe im Verhältnis der Wohnungszähler; die Wohnungen tragen sie also mit. Soll sie anders verteilt werden, wählen Sie bei der Position unter „Verbrauch ohne eigenen Zähler“ einen Schlüssel; ist es so gewollt, setzen Sie dort bei „wie bisher: nach den Wohnungszählern“ den Haken „So gewollt“. Mit einer Wahl entfällt dieser Hinweis, die Beträge bleiben.')
+  assert.deepEqual(n.subject, { kind: 'costItem', id: 's' })
+  assert.deepEqual([share(s, 't-a'), share(s, 't-b')], [10000, 30000])
+  // Ohne Differenz kein Hinweis; über 20 % der bisherige `meter.main-gap`, jetzt mit demselben Satz zur Differenz.
+  assert.ok(!codes(mit(400)).includes('meter.main-rest-shared'))
+  const gross = mit(1000)
+  assert.deepEqual([codes(gross).includes('meter.main-rest-shared'), codes(gross).includes('meter.main-gap')], [false, true])
+  assert.match(gross.notices.find((x) => x.code === 'meter.main-gap')?.text ?? '', /die Differenz tragen damit die Wohnungen im Verhältnis ihrer Zähler mit\.$/)
+  // Durchsicht (K2): „wie bisher“ ausdrücklich gewählt (Schlüssel `standard` ohne Zwischenzähler): kein Hinweis, centgleich.
+  // Beispiel des Prüfers: Hauptzähler 110, Wohnungszähler 60 und 40, 1.100 € → 660 € und 440 €, mit und ohne Wahl.
+  const wasser: SnapshotCostItem = { ...strom, amountCents: 110000 }
+  const beispiel = (item: SnapshotCostItem) => settle({ ...base(), readings: [...used('za', 60), ...used('zb', 40), ...used('zg', 110)], costItems: [item] })
+  const ohneWahl = beispiel(wasser)
+  const soGewollt = beispiel({ ...wasser, meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'standard', unitIds: null, subMeters: [] } })
+  assert.deepEqual([share(ohneWahl, 't-a'), share(ohneWahl, 't-b'), share(soGewollt, 't-a'), share(soGewollt, 't-b')], [66000, 44000, 66000, 44000])
+  assert.deepEqual([codes(ohneWahl).includes('meter.main-rest-shared'), codes(soGewollt).includes('meter.main-rest-shared')], [true, false])
+  // Gewählt „im Verhältnis der Zähler“: kein Hinweis.
+  const gewaehlt = mit(440, { ...strom, meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'meter', unitIds: null, subMeters: [] } })
+  assert.ok(!codes(gewaehlt).includes('meter.main-rest-shared'), codes(gewaehlt).join(', '))
+})
+
 // ---------- Rest des Bezugszählers und Zwischenzähler (#98, Task 4) ----------
 
 type Over = Partial<SnapshotUnit>

@@ -1,8 +1,8 @@
 // Die Karte „Objekt“ (#92): Was aus dem Formular in den Rumpf von PUT /api/properties wird.
-import { expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import type { Property } from './types'
 import { periodKey } from '../../shared/period.ts'
-import { EMPTY_PROPERTY_FORM, fileNumberDigits, SPREAD_REST_LABEL, showsSpreadRest, spreadRestChange, spreadRestOptions, hasTaxHeader, headerDateText, propertyBody, propertySummary, propertyRentRows, propertyToForm, rentExtraOpen, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, STATE_OPTIONS, STATE_UNKNOWN_LABEL, stateFromSelect, stateNote, type PropertyForm } from './propertyForm'
+import { EMPTY_PROPERTY_FORM, inheritedFieldHint, inheritQuestion, fileNumberDigits, SPREAD_REST_LABEL, showsSpreadRest, spreadRestChange, spreadRestOptions, hasTaxHeader, headerDateText, propertyBody, propertySummary, propertyRentRows, propertyToForm, rentExtraOpen, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, STATE_OPTIONS, STATE_UNKNOWN_LABEL, stateFromSelect, stateNote, type PropertyForm } from './propertyForm'
 
 const form = (over: Partial<PropertyForm>): PropertyForm => ({
   name: 'Haus', address: 'Weg 1', kind: 'mfh', own: false, landlordName: '', iban: '', paymentDeadlineDays: '', landlordAddress: '', landlordContact: '', cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt',
@@ -260,4 +260,40 @@ test('rentExtraOpen: zu, solange beides „weiß nicht“ ist; offen mit gespeic
   expect(rentExtraOpen({ ...EMPTY_PROPERTY_FORM, rentCap: 'ja' })).toBe(true)
   expect(RENT_EXTRA_SUMMARY).toBe('Weitere Angaben - für Mieterhöhung und Heizung')
   expect(RENT_EXTRA_PURPOSE).toMatch(/§ 43 GModG/)
+})
+
+// #761 (Durchsicht): Ein anderer Vermieter am Objekt erbt Anschrift, Kontakt und IBAN wie bisher. Sichtbar wird es am Feld, in
+// der Karte und in einer Rückfrage beim Speichern; „Übernehmen“ trägt die Werte am Objekt ein (der Druck bleibt gleich).
+describe('#761: geerbte Angaben des Vermieters', () => {
+  const settings = { landlordName: 'Erika Muster', iban: 'DE02 1203 0000 0000 2020 51', landlordAddress: 'Hauptstr. 1, 12345 Ort', landlordContact: 'Tel. 1' }
+  const body = { landlordName: 'Erika und Max Muster', iban: null, landlordAddress: null, landlordContact: null }
+  test('Rückfrage nennt die drei geerbten Angaben, Vorwahl „Übernehmen“, mit den Werten zum Eintragen', () => {
+    const q = inheritQuestion(body, settings)
+    expect(q?.title).toBe('Angaben aus den Einstellungen übernehmen?')
+    expect(q?.message).toBe('Für „Erika und Max Muster“ sind am Objekt Anschrift, Kontakt und IBAN leer; Briefe und Abrechnung nennen dann die Angaben aus den Einstellungen (Vermieter „Erika Muster“): Anschrift „Hauptstr. 1, 12345 Ort“, Kontakt „Tel. 1“, IBAN „DE02 1203 0000 0000 2020 51“. Gelten sie auch für diesen Vermieter? „Übernehmen“ trägt sie am Objekt ein; ändern Sie sie später in den Einstellungen, gilt das für dieses Objekt nicht mehr.')
+    expect(q).toMatchObject({ confirmLabel: 'Übernehmen', cancelLabel: 'Eigene eintragen', defaultChoice: 'confirm' })
+    expect(q?.fill).toEqual({ landlordAddress: 'Hauptstr. 1, 12345 Ort', landlordContact: 'Tel. 1', iban: 'DE02120300000000202051' })
+  })
+  // Durchsicht: Einzahl bei einer Angabe; gefragt nur, wenn sich Name oder betroffene Felder in diesem Speichern ändern
+  // oder das Objekt neu ist. Für Bestände, die schon so stehen, genügt der Hinweis im Cockpit.
+  test('#761 Durchsicht: „ist … leer“ bei einer Angabe; nur bei Änderung von Name oder Feldern, oder neu', () => {
+    expect(inheritQuestion({ ...body, landlordAddress: 'Am Hang 3', iban: 'DE89' }, settings)?.message).toMatch(/^Für „Erika und Max Muster“ ist am Objekt Kontakt leer;/)
+    const stored = { landlordName: 'Erika und Max Muster', iban: null, landlordAddress: null, landlordContact: null }
+    expect(inheritQuestion(body, settings, stored)).toBeNull()
+    expect(inheritQuestion(body, settings, { ...stored, landlordName: 'Erika Muster' })?.title).toBe('Angaben aus den Einstellungen übernehmen?')
+    expect(inheritQuestion(body, settings, { ...stored, landlordAddress: 'Am Hang 3' })?.title).toBe('Angaben aus den Einstellungen übernehmen?')
+    expect(inheritQuestion(body, settings, null)?.title).toBe('Angaben aus den Einstellungen übernehmen?')
+  })
+  test('keine Rückfrage: derselbe Name anders geschrieben, alles eingetragen, ohne Einstellungen', () => {
+    expect(inheritQuestion({ ...body, landlordName: ' erika   MUSTER ' }, settings)).toBeNull()
+    expect(inheritQuestion({ ...body, landlordAddress: 'Am Hang 3', landlordContact: '', iban: 'DE89' }, settings)).toBeNull()
+    expect(inheritQuestion(body, null)).toBeNull()
+  })
+  test('Feld und Karte nennen den geerbten Wert im Wortlaut', () => {
+    expect(inheritedFieldHint('landlordAddress', '', settings)).toBe('Leer: aus den Einstellungen „Hauptstr. 1, 12345 Ort“.')
+    expect(inheritedFieldHint('landlordAddress', 'Am Hang 3', settings)).toBeUndefined()
+    const p = { id: 'o', name: 'X', kind: 'mfh' as const, address: '', landlordName: 'Erika und Max Muster', iban: null, paymentDeadlineDays: null, landlordAddress: null, landlordContact: null }
+    const rows = Object.fromEntries(propertySummary(p, settings).map((r) => [r.label, r.value]))
+    expect([rows['Anschrift des Vermieters'], rows.Kontakt, rows.IBAN]).toEqual(['aus den Einstellungen: Hauptstr. 1, 12345 Ort', 'aus den Einstellungen: Tel. 1', 'aus den Einstellungen: DE02 1203 0000 0000 2020 51'])
+  })
 })

@@ -99,6 +99,60 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietverhältnis), steht danach unter „Offene Umsätze“ als gelber Vorschlag statt „ohne Vorschlag“, auch ohne gemerkten
   Zahler. Eine abgelehnte CSV-Datei nennt den Weg über camt oder MT940 aus dem Online-Banking oder die Erfassung von Hand
   im Mietkonto ([#763](https://github.com/speedone/mietfuchs/issues/763)).
+- Hilfe & Begriffe: Der Begriff „Leistungsprinzip“, auf den die Zeile unter „Gesamtkosten“ mit „andere Zeiträume“
+  verweist, erklärt jetzt, wie Mietfuchs eine Rechnung des Versorgers über den Jahreswechsel abgrenzt und wie das unter
+  „Gesamtkosten“ steht ([#761](https://github.com/speedone/mietfuchs/issues/761)).
+- Heizung: „Vorauszahlung wieder zusammenführen“ ab einem Monat in einer getrennt abgerechneten Heizperiode lehnte
+  Mietfuchs mit „schon ausgeschaltet“ ab. Jetzt sagt die Meldung, dass die Heizvorauszahlungen dieser Heizperiode zu ihrer
+  Heizkostenabrechnung gehören, und ab welchem Monat Zusammenführen ginge
+  ([#761](https://github.com/speedone/mietfuchs/issues/761)).
+- Heizkosten: Die Schätzhilfe „Betriebsstrom“ funktioniert jetzt bei der eigenen Heizkostenabrechnung einer Anlage ohne
+  zentrales Warmwasser; bisher lehnte sie mit „Die Heizanlage bereitet kein Warmwasser“ ab, weil sie den Betriebsstrom
+  immer Heizung und Warmwasser zuordnete. Bei getrennt bereitetem Warmwasser sagt sie, wie Sie ihn im Kostenformular
+  erfassen ([#761](https://github.com/speedone/mietfuchs/issues/761)).
+- Kaution: Trägt ein Mieter mit „Mieter heizt selbst“ eine Position Ihrer Heizanlage (die Abrechnung meldet das als
+  Fehler), nennt die Aufstellung zur Kaution die getrennte Heizkostenabrechnung jetzt auch für ihn als ausstehend; die
+  Berechnung rechnet ihn dort mit ([#761](https://github.com/speedone/mietfuchs/issues/761)).
+- Kosten: Bei einer Position nach Zählern verteilt Mietfuchs, wenn alle bewohnten Wohnungen einen Zähler haben, die
+  Differenz zum Hauptzähler wie bisher im Verhältnis der Wohnungszähler auf die Wohnungen. Das sagt jetzt ein Hinweis der
+  Abrechnung mit den Mengen, bis Sie unter „Verbrauch ohne eigenen Zähler“ eine Verteilung wählen; die Voreinstellung heißt
+  „wie bisher: nach den Wohnungszählern“ statt „tragen Sie (wie bisher)“, und die Erklärung darunter nennt, wer die
+  Differenz trägt; wer es so will, setzt dort den Haken „So gewollt“, dann entfällt der Hinweis. Keine Zahl ändert sich ([#761](https://github.com/speedone/mietfuchs/issues/761)).
+- Stammdaten: „Objekt löschen …“ sagt jetzt vor der Rückfrage, was das Löschen sperrt, auch Mietverhältnisse und Zahlungen,
+  statt erst nach „Löschen“ abzulehnen; ein leeres Objekt nennt in der Rückfrage die Belege, die danach ohne Objekt auf
+  der Seite Belege bleiben ([#761](https://github.com/speedone/mietfuchs/issues/761)).
+- Objekte: Führt ein Objekt einen abweichenden Vermieter, nennen Formular und Karte des Objekts jetzt im Wortlaut, was aus
+  den Einstellungen geerbt wird (Anschrift, Kontakt, IBAN). Beim Speichern mit leeren Feldern fragt Mietfuchs, ob diese
+  Angaben für den anderen Vermieter gelten („Übernehmen“ trägt sie am Objekt ein), und für bestehende Objekte fragt die
+  Zeile „Vermieter und Bankverbindung“ im Cockpit danach. Gedruckt wird wie bisher
+  ([#761](https://github.com/speedone/mietfuchs/issues/761)).
+- Stammdaten und Cockpit: Wird bei einem Mietverhältnis eine Pauschale gewählt, aber keine eingetragen, fragt das Formular
+  jetzt vor dem Speichern nach; wird ein Teil weiter abgerechnet, sagt die Rückfrage, dass die bisherige Vorauszahlung
+  ganz auf diesen Teil angerechnet wird. Hat ein Haus nur Pauschal- oder Inklusivmieter, zeigt das Cockpit oben „keine
+  Abrechnung nötig“ statt „Entwurf“ und „Frist in … Tagen“, wie die Zeile darunter
+  ([#761](https://github.com/speedone/mietfuchs/issues/761)).
+- Stammdaten: Beim Mieterwechsel fragt Mietfuchs jetzt wie auf der Seite Zähler nach, bevor eine Zwischenablesung unter
+  dem letzten Stand (oder über dem folgenden, oder mit einem Datum in der Zukunft) gespeichert wird. Bisher ging sie ohne
+  Rückfrage durch, und erst die Abrechnung meldete negativen Verbrauch
+  ([#761](https://github.com/speedone/mietfuchs/issues/761)).
+- Stammdaten: „Personen“ ist beim neuen Mietverhältnis und beim Mieterwechsel nicht mehr mit 2 vorbelegt. Die Zahl geht in
+  den Personenschlüssel ein; ohne Eingabe meldet das Formular jetzt „Personenzahl fehlt“ am Feld, statt still 2 zu
+  speichern ([#761](https://github.com/speedone/mietfuchs/issues/761)).
+- Heizung: Lässt sich der Zeitraum der Heizung nicht ändern, weil an einer Heizperiode schon Angaben hängen, nennt die
+  Meldung jetzt genau diese (etwa „CO₂-Angaben“ beim Messdienst) und den passenden Weg. Den Weg über „Niemand“ nennt sie nur
+  noch bei der eigenen Heizkostenabrechnung mit erfasstem Anteil nach Verbrauch
+  ([#761](https://github.com/speedone/mietfuchs/issues/761)).
+- Heizkosten: Die Karte „CO₂-Kosten“ nennt beim Messdienst jetzt dieselben fehlenden Angaben wie die Abrechnung danach,
+  also auch den Anteil des Vermieters in Prozent und die CO₂-Kosten insgesamt. Bisher nannte sie als Mindestangaben nur
+  Ausstoß und Wohnfläche, und nach dem Speichern warnte die Abrechnung trotzdem mit 3 % Kürzung
+  ([#761](https://github.com/speedone/mietfuchs/issues/761)).
+- Heizkosten: Der Hinweis „Rohrwärme“ erscheint nicht mehr, wenn Sie bei der Einrichtung der eigenen
+  Heizkostenabrechnung angegeben haben, dass die freiliegenden Leitungen überwiegend gedämmt sind („Ja, beides“); die
+  Regel des § 7 Abs. 1 Satz 3 HeizkostenV gilt nur bei überwiegend ungedämmten Leitungen
+  ([#761](https://github.com/speedone/mietfuchs/issues/761)).
+- Heizkosten: Fehlt bei der eigenen Heizkostenabrechnung die Skala eines Heizkostenverteilers, ein Gerät oder ein
+  Zählerstand, führt „Hier beheben“ jetzt zur Seite Zähler, wo man es behebt, statt zur Seite Heizkosten
+  ([#761](https://github.com/speedone/mietfuchs/issues/761)).
 - Anmeldung: Endet die Anmeldung, während Mietfuchs im Browser offen ist (Zeit ohne Nutzung abgelaufen, Neustart des
   Containers, in einem anderen Tab abgemeldet), erscheint das Anmeldefenster jetzt von selbst, wenn die Zeit um ist oder
   das Fenster wieder sichtbar wird, und verdeckt die Seite, bis Sie sich angemeldet haben; was Sie eingegeben haben,

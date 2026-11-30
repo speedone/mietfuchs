@@ -362,6 +362,24 @@ test('Anschreiben (#415): ein Mietverhältnis, das in ein anderes Objekt wechsel
   }
 })
 
+// #761 (Durchsicht): Bestand wie bei Nutzern von main, am Objekt ein anderer Vermieter nur mit Namen, Anschrift und Kontakt
+// leer. Absender, Rücksendeangabe und Fußzeile bleiben, wie sie waren (aus den Einstellungen); ein Zwischenstand ließ sie
+// still weg, und die Rücksendeangabe nannte die Adresse des Objekts.
+test('#761: anderer Vermieter am Objekt ohne eigene Anschrift: Anschreiben wie bisher mit Anschrift und Kontakt der Einstellungen', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await house(s)
+    const propertyId = (await s.api<{ id: string }[]>('/api/properties'))[0]?.id ?? assert.fail('kein Objekt')
+    assert.equal((await send(s, '/api/settings', 'PUT', { landlordAddress: 'Hauptstr. 1, 12345 Ort', landlordContact: 'Tel. 0123 456789', printFooter: true })).status, 200)
+    assert.equal((await send(s, `/api/properties/${propertyId}`, 'PUT', { landlordName: 'Erika und Max Muster' })).status, 200)
+    const l = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.equal(l.sender?.returnLine, 'Erika und Max Muster · Hauptstr. 1, 12345 Ort')
+    assert.equal(l.sender?.footer, 'Erika und Max Muster · Hauptstr. 1, 12345 Ort · Tel. 0123 456789 · IBAN DE02 1203 0000 0000 2020 51')
+  } finally {
+    s.stop()
+  }
+})
+
 // Teil 2 von #415: Anschrift und Kontakt des Vermieters, Anrede je Mietverhältnis, Anschreiben mitdrucken.
 test('Anschreiben (#415, Teil 2): Anschrift des Vermieters, Anrede und „mitdrucken“, auf jeder Ebene und eingefroren', async () => {
   const s = await startServer()

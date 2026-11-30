@@ -34,8 +34,10 @@ import { tenancyMonths } from '../calc.ts'
 import { patchCostItemIn, PeriodError } from './repository.ts'
 import { droppedLettersText, dropLetterDocs, letterDocPrefix, letterDocsWithPrefix } from './letters.ts'
 import {
-  closedHeatingSettlementHistory, closedHeatingSettlements, costItems, heatingPeriodChanges, heatingPeriods, heatingPlants, heatingPrepaymentOverrides, prepaymentOverrides,
+  closedHeatingSettlementHistory, closedHeatingSettlements, co2Statements, costItems, heatingEstimates, heatingPeriodChanges, heatingPeriods, heatingPlants, heatingPrepaymentOverrides,
+  heatingServiceValues, prepaymentOverrides,
 } from './schema.ts'
+import { andList } from '../../../shared/wording.ts'
 
 type Status = 'same' | 'grows' | 'shrinks' | 'gone'
 type Affected = { key: PeriodKey; old: BillingPeriod; now: BillingPeriod | null; status: Status }
@@ -98,6 +100,54 @@ type Plan = {
   letterDocs: string[]
 }
 
+// #761: Was an einer Heizperiode erfasst ist, gelesen an ihrer Zeile und den Tabellen, die an ihr hängen. Die Sperre nennt
+// genau das; vorher sprach sie bei jeder Anlage zuerst von der eigenen Heizkostenabrechnung und „Niemand“, auch beim
+// Messdienst mit gespeicherten CO₂-Angaben.
+type Recorded = 'share' | 'hotWater' | 'stock' | 'co2' | 'estimates' | 'serviceValues' | 'info'
+const set = (...values: unknown[]): boolean => values.some((v) => v !== null && v !== undefined)
+// `self`: Bei eigener Abrechnung trägt die Einrichtung `dhw_method = 'heatMeter'` von selbst ein; allein gehört es zu ihr.
+function recordedOf(r: typeof heatingPeriods.$inferSelect, self: boolean, co2: boolean, estimates: boolean, serviceValues: boolean): Recorded[] {
+  const out: Recorded[] = []
+  const setupWater = self && r.dhwMethod === 'heatMeter'
+  if (set(r.heatConsumptionPct, r.waterConsumptionPct, r.above70Agreed, r.insulationRule)) out.push('share')
+  if (set(setupWater ? null : r.dhwMethod, r.dhwHeatKwh, r.totalHeatKwh, r.dhwVolumeM3, r.dhwTempC, r.dhwUnmeasurable)) out.push('hotWater')
+  if (set(r.stockUnit, r.openingQuantity, r.openingCostCents, r.openingEmissionsKg, r.openingCo2Cents, r.openingInvoicedBefore2023, r.openingAlreadySettled, r.closingQuantity, r.closingMeasuredOn)) out.push('stock')
+  if (co2) out.push('co2')
+  if (estimates) out.push('estimates')
+  if (serviceValues) out.push('serviceValues')
+  if (set(r.infoTaxesText, r.infoDistrictGhg, r.infoDistrictPef, r.climateFactor, r.climateFactorPrev, r.climateFactorSource, r.consumerContract, r.infoContactsConfirmed,
+    r.infoReferenceKwhPerM2, r.infoReferenceSource, r.infoComparisonSource, r.exemption, r.exemptionScope, r.exemptionBillingAgreed, r.agreedOtherwise, r.monthlyInfoElsewhere)) out.push('info')
+  return out
+}
+const RECORDED_WORDS: Record<Recorded, string> = {
+  share: 'der Anteil nach Verbrauch', hotWater: 'Angaben zum Warmwasser', stock: 'der Vorrat', co2: 'CO₂-Angaben',
+  estimates: 'Schätzungen nach § 9a', serviceValues: 'Werte eines Ablesedienstes', info: 'Pflichtangaben, Ausnahmen oder Vereinbarungen',
+}
+const RECORDED_CARDS: Record<Recorded, readonly string[]> = {
+  share: [], hotWater: ['Warmwasser'], stock: ['Vorrat'], co2: ['CO₂-Kosten'], estimates: ['Schätzung (§ 9a)'],
+  serviceValues: ['Werte des Ablesedienstes'], info: ['Angaben zur Abrechnung (§ 6a)', 'Ausnahmen und Vereinbarungen'],
+}
+// Der Weg über „Niemand“ entfernt nur, was die Einrichtung der eigenen Heizkostenabrechnung eingetragen hat (Anteil,
+// `updateHeatingPlant`); er steht deshalb nur bei einer Anlage mit eigener Abrechnung und erfasstem Anteil. Alles andere
+// entfernt der Vermieter auf der Seite Heizkosten.
+function recordedRefusal(label: string, recorded: readonly Recorded[], self: boolean): string {
+  const head = recorded.length > 0
+    ? `Für die Heizperiode ${label} ist erfasst: ${andList(recorded.map((r) => RECORDED_WORDS[r]))}. Den Zeitraum einer Heizperiode mit solchen Angaben ändert Mietfuchs nicht.`
+    : `Für die Heizperiode ${label} sind Angaben zur Heizung erfasst. Den Zeitraum einer solchen Heizperiode ändert Mietfuchs nicht.`
+  const viaNobody = self && recorded.includes('share')
+  const rest = recorded.filter((r) => !(viaNobody && r === 'share'))
+  const nobody = viaNobody
+    ? ' Der Anteil nach Verbrauch stammt aus der eigenen Heizkostenabrechnung; so geht es: Öffnen Sie in der Karte „Heizung“ das Fenster „Heizung ändern“, wählen Sie bei der Frage, wer die Heizkostenabrechnung erstellt, „Niemand“ und speichern Sie. ' +
+      'Ändern Sie dann den Zeitraum mit „Zeitraum der Heizung ändern“ und richten Sie die eigene Heizkostenabrechnung danach neu ein.'
+    : ''
+  // Durchsicht K4: wo auf der Seite Heizkosten, mit den Namen der Karten.
+  const cards = [...new Set(rest.flatMap((r) => RECORDED_CARDS[r]))].map((c) => `„${c}“`)
+  const remove = rest.length > 0 || recorded.length === 0
+    ? ` Entfernen Sie ${rest.length > 0 ? andList(rest.map((r) => RECORDED_WORDS[r])) : 'diese Angaben'} zuerst auf der Seite Heizkosten bei dieser Heizperiode${cards.length > 0 ? ` (${cards.length === 1 ? 'Karte' : 'Karten'} ${andList(cards)})` : ''} und tragen Sie sie nach dem Wechsel in der neuen Heizperiode wieder ein.`
+    : ''
+  return `${head}${nobody}${remove}`
+}
+
 async function planHeatingPeriodChange(db: Database, plantId: string, rawRules: unknown, today: string): Promise<Plan | null> {
   const plant = (await readHeatingPlants(db)).find((p) => p.id === plantId)
   if (!plant) return null
@@ -121,7 +171,13 @@ async function planHeatingPeriodChange(db: Database, plantId: string, rawRules: 
   const closedP = (await readClosedSettlements(db)).filter((c) => c.propertyId === plant.propertyId)
   const closedH = await db.select({ period: closedHeatingSettlements.period }).from(closedHeatingSettlements).where(eq(closedHeatingSettlements.plantId, plantId))
   const historyH = await db.select({ period: closedHeatingSettlementHistory.period }).from(closedHeatingSettlementHistory).where(eq(closedHeatingSettlementHistory.plantId, plantId))
-  const periodRows = await db.select({ period: heatingPeriods.period }).from(heatingPeriods).where(eq(heatingPeriods.plantId, plantId))
+  const periodRows = await db.select().from(heatingPeriods).where(eq(heatingPeriods.plantId, plantId))
+  const rowIds = periodRows.map((r) => r.id)
+  const linked = async (table: typeof co2Statements | typeof heatingEstimates | typeof heatingServiceValues): Promise<Set<string>> =>
+    rowIds.length === 0 ? new Set() : new Set((await db.select({ id: table.heatingPeriodId }).from(table).where(inArray(table.heatingPeriodId, rowIds))).map((r) => r.id))
+  const withCo2 = await linked(co2Statements)
+  const withEstimates = await linked(heatingEstimates)
+  const withServiceValues = await linked(heatingServiceValues)
   const served = new Set((await readUnits(db)).filter((u) => u.propertyId === plant.propertyId && servesUnit(plant, u)).map((u) => u.id))
   const tenancies = (await readTenancies(db)).filter((t) => served.has(t.unitId))
   const separateNow = (h: BillingPeriod): boolean => settledSeparately(nextPlant, objectRules, h)
@@ -137,14 +193,7 @@ async function planHeatingPeriodChange(db: Database, plantId: string, rawRules: 
   }
   for (const r of periodRows) {
     const a = changed(r.period)
-    // Systemprüfung 20.11.2026: Der Satz nennt den Weg. Er stimmt, weil das Zurückstellen auf „Niemand“ die Angaben der
-    // Einrichtung entfernt (`updateHeatingPlant`); was der Vermieter darüber hinaus eingetragen hat, bleibt und sperrt.
-    if (a) {
-      blocked.add(`Für die Heizperiode ${periodLabel(a.old)} sind Angaben zur Heizung erfasst (etwa Anteil nach Verbrauch, Warmwasser, Vorrat oder CO₂-Angaben). Den Zeitraum einer solchen Heizperiode ändert Mietfuchs nicht. ` +
-        'Stammen die Angaben aus der eigenen Heizkostenabrechnung, geht es so: Öffnen Sie in der Karte „Heizung“ das Fenster „Heizung ändern“, wählen Sie bei der Frage, wer die Heizkostenabrechnung erstellt, „Niemand“ und speichern Sie. ' +
-        'Ändern Sie dann den Zeitraum mit „Zeitraum der Heizung ändern“ und richten Sie die eigene Heizkostenabrechnung danach neu ein. ' +
-        'Bleibt die Sperre, hängen an der Heizperiode weitere Angaben von der Seite Heizkosten (Warmwasser nach einer Formel, Vorrat, CO₂-Angaben, Schätzungen, Pflichtangaben); entfernen Sie diese zuerst.')
-    }
+    if (a) blocked.add(recordedRefusal(periodLabel(a.old), recordedOf(r, plant.method === 'self', withCo2.has(r.id), withEstimates.has(r.id), withServiceValues.has(r.id)), plant.method === 'self'))
   }
   for (const p of closedP) {
     const closed = periodOfKey(objectRules, p.period)

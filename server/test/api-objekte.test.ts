@@ -137,6 +137,35 @@ test('Objekt: gelöscht wird nur ein leeres, und nie das letzte', async () => {
   })
 })
 
+// #761: Die Rückfrage warnte nicht vorab, und die Ablehnung danach nannte Mietverhältnisse und Zahlungen nicht. Jetzt sagt
+// die Auskunft vor der Rückfrage dasselbe wie die Ablehnung, und ohne Sperre nennt sie die Belege, die ohne Objekt bleiben.
+test('#761: Objekt löschen: Auskunft und Ablehnung nennen Mietverhältnisse und Zahlungen, die Belege bleiben', async () => {
+  await withProperties(async (s, b) => {
+    const q = `?property=${b.id}`
+    const u = await s.api<Unit>(`/api/units${q}`, { method: 'POST', body: JSON.stringify({ name: 'B-EG', areaM2: 50, participates: true }) })
+    const t = await s.api<{ id: string }>(`/api/tenancies${q}`, { method: 'POST', body: JSON.stringify({ unitId: u.id, tenantName: 'Mieter B', persons: 1, start: '2024-01-01', prepayments: [], prepaymentOverrides: {}, baseRents: [] }) })
+    for (const date of ['2025-01-03', '2025-02-03']) await s.api(`/api/payments${q}`, { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date, amountCents: 50000 }) })
+    const text = 'Dieses Objekt enthält noch 1 Wohnung, 1 Mietverhältnis und 2 Zahlungen. Gelöscht wird nur ein leeres Objekt, damit keine Abrechnung und keine bezahlte Rechnung verloren geht.'
+    assert.deepEqual(await s.api(`/api/properties/${b.id}/removal`), { blocked: text, note: '' })
+    const belegt = await fetch(`${s.base}/api/properties/${b.id}`, { method: 'DELETE' })
+    assert.equal(belegt.status, 409)
+    assert.equal((await jsonOf<{ error: string }>(belegt)).error, text)
+    // Leer, aber mit einem Beleg: keine Sperre, die Auskunft sagt, dass er bleibt.
+    for (const p of await s.api<{ id: string }[]>(`/api/payments${q}`)) await s.api(`/api/payments/${p.id}${q}`, { method: 'DELETE' })
+    await s.api(`/api/tenancies/${t.id}${q}`, { method: 'DELETE' })
+    await s.api(`/api/units/${u.id}${q}`, { method: 'DELETE' })
+    const fd = new FormData()
+    fd.append('file', new Blob(['%PDF-1.4 beleg'], { type: 'application/pdf' }), 'Rechnung.pdf')
+    fd.append('propertyId', b.id)
+    fd.append('year', '2025')
+    assert.equal((await fetch(`${s.base}/api/upload`, { method: 'POST', body: fd })).status, 200)
+    assert.deepEqual(await s.api(`/api/properties/${b.id}/removal`), { blocked: null, note: 'Ein Beleg dieses Objekts bleibt auf der Seite Belege erhalten, danach ohne Objekt.' })
+    assert.equal((await fetch(`${s.base}/api/properties/${b.id}`, { method: 'DELETE' })).status, 200)
+    assert.equal((await fetch(`${s.base}/api/properties/${b.id}/removal`)).status, 404)
+    assert.deepEqual(await s.api(`/api/properties/objekt-1/removal`), { blocked: 'Das letzte Objekt lässt sich nicht löschen: Jede Wohnung gehört zu einem Objekt.', note: '' })
+  })
+})
+
 test('Objekt: ändern, und ein Verweis über die Objektgrenze wird mit 400 abgelehnt', async () => {
   await withProperties(async (s, b) => {
     const geaendert = await s.api<Property>(`/api/properties/${b.id}`, { method: 'PUT', body: JSON.stringify({ iban: 'DE02120300000000202051', address: 'Weg 3' }) })

@@ -677,7 +677,7 @@ test('Objekt: gelöscht wird nur ein leeres, und nie das letzte', async () => {
     assert.equal(belegt.removed, false)
     if (belegt.removed) return
     assert.equal(belegt.reason, 'inUse')
-    assert.equal(belegt.inUse, '2 Wohnungen, 1 Zähler')
+    assert.equal(belegt.inUse, '2 Wohnungen und 1 Zähler')
 
     await opened.write(async (db) => {
       await removeEntity(db, 'meters', 'm1')

@@ -8,6 +8,7 @@ import type { Meter, Unit } from '../types'
 import {
   meterRestChoiceOf, meterRestChoices, meterRestKeyOptions, restBasisUnits, restUnitChoices, subGroupUnits, subTargetOptions,
   subTargetValue, toggleBehind, toggleRestUnit, toggleSubUnit, withMeterRestKey, withReference, withSubTarget, type ItemForm,
+  EXPLICIT_STANDARD_LABEL, explicitStandard, withExplicitStandard,
 } from '../costForm'
 import Field, { FieldMessage } from './Field'
 import Term from './Term'
@@ -39,8 +40,10 @@ export default function MeterRestFields({ form, meters, units, allUnits, onChang
     <fieldset className="basis-full grid gap-2" aria-describedby={errorId}>
       <legend className="font-strong"><Term id="meterRest">Verbrauch ohne eigenen Zähler</Term></legend>
       <small className="muted">
-        Was der Hauptzähler mehr misst als die Zähler der Wohnungen (Treppenhaus, Außenhahn, Wohnungen ohne Zähler).
-        „tragen Sie (wie bisher)“: Haben alle bewohnten Wohnungen einen Zähler, zählt nur deren Verbrauch.
+        Was der Hauptzähler mehr misst als die Zähler der Wohnungen (Treppenhaus, Außenhahn, Messdifferenz, Wohnungen ohne
+        Zähler). „wie bisher“: Haben alle bewohnten Wohnungen einen Zähler, geht diese Differenz im Verhältnis ihrer Zähler
+        an die Wohnungen; fehlt einer bewohnten Wohnung der Zähler, tragen Sie den Rest, als Eigenanteil nur, soweit er auf
+        Ihre selbst bewohnte Wohnung entfällt.
       </small>
       {field?.error && <FieldMessage id={errorId} error={field.error} />}
       {meterRestKeyOptions(form.meterRest).map((o, i) => (
@@ -51,6 +54,14 @@ export default function MeterRestFields({ form, meters, units, allUnits, onChang
           {o.label}
         </label>
       ))}
+      {/* #761: „wie bisher“ ausdrücklich gewählt beendet den Hinweis der Abrechnung zur Differenz, ohne Zahl zu ändern. */}
+      {/* Durchsicht: Mit beschränkten Teilnehmern nimmt der Server `standard` nicht an (STANDARD_ONLY), dann kein Haken. */}
+      {choice === 'off' && form.participants === null && (rest === null || explicitStandard(form)) && (
+        <label className="checkline">
+          <input type="checkbox" checked={explicitStandard(form)} onChange={(e) => change(withExplicitStandard(form, e.target.checked))} />
+          {EXPLICIT_STANDARD_LABEL}
+        </label>
+      )}
       {showsReference && rest !== null && (
         <>
           {(references.length > 1 || rest.referenceMeterId !== null) && (

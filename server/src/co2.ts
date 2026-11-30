@@ -3,7 +3,7 @@
 // keine Zahl der Stufentabelle und kein Datum (law-literals.test.ts).
 import type { Co2Stage } from '../../shared/law/co2kostaufg.ts'
 import type { BillingPeriod, Co2Adjustment, Co2Assessment, Co2StageRange, Co2Statement, Co2TenantLine, Co2TenantRelief, DhwMethod, HeatGeneration, HeatingEnergy, HeatingMethod, HeatingSource } from '../../shared/types.ts'
-import { serviceProbe, type ProbeResult } from '../../shared/co2Probe.ts'
+import { co2StatementGaps, serviceProbe, type ProbeResult } from '../../shared/co2Probe.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { NO_CO2_FUELS, noCo2Supplier } from '../../shared/heatDelivery.ts'
 import type { Snapshot, SnapshotCostItem, SnapshotHeatingPeriodRow, SnapshotUnit } from './snapshot.ts'
@@ -117,17 +117,8 @@ export function restage(st: ServiceValues, ranges: readonly Co2StageRange[], dec
 // m² allein nennt das Ergebnis, nicht seine Grundlagen. Ob er genügt, hat kein Gericht entschieden;
 // Mietfuchs verlangt beide Zahlen, denn ohne sie darf jeder Mieter um 3 % kürzen (Abs. 4).
 export function ausweisGaps(st: ServiceValues): string[] {
-  const gaps: string[] = []
-  const area = st.serviceAreaM2 ?? st.areaM2
-  if (st.serviceKgPerM2 === null && (st.serviceEmissionsKg === null || area === null)) gaps.push('der CO₂-Ausstoß je Quadratmeter (oder Ausstoß und Fläche)')
-  else if (st.serviceEmissionsKg === null || area === null) {
-    gaps.push(st.serviceEmissionsKg === null && area === null
-      ? 'der CO₂-Ausstoß insgesamt (kg) und die Wohnfläche, aus denen der Wert je Quadratmeter berechnet ist'
-      : st.serviceEmissionsKg === null ? 'der CO₂-Ausstoß insgesamt (kg), aus dem der Wert je Quadratmeter berechnet ist' : 'die Wohnfläche, auf die der Wert je Quadratmeter bezogen ist')
-  }
-  if (st.serviceLandlordPermille === null) gaps.push('der Anteil des Vermieters in Prozent')
-  if (st.serviceTotalCents === null) gaps.push('die CO₂-Kosten insgesamt')
-  return gaps
+  // #761: die Regel steht in shared/co2Probe.ts, damit das Formular dieselben Angaben verlangt wie dieser Hinweis.
+  return co2StatementGaps(st)
 }
 
 // L_self (Entwurf 7.4): der Wert laut Messdienst, sonst die Näherung L · Eigenbeträge / S. Exakt ist

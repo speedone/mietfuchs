@@ -3,7 +3,7 @@
 // Steuer bleiben unberührt.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { DepositEntry, DepositStatementInfo, HeatingPlant, PaymentListItem, RentLedger, Settlement, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
+import type { CostItem, DepositEntry, DepositStatementInfo, HeatingPlant, PaymentListItem, RentLedger, Settlement, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
 import { errorFrom, startServer, withEnv, type Server } from '../testing/api.ts'
 import { journalOf, newest, revert } from '../testing/revert.ts'
 
@@ -529,6 +529,44 @@ test('Auskunft zur Aufstellung: getrennte Heizkostenabrechnung je Anlage, abgesc
     assert.deepEqual(closed?.pending, ['2025', '2026', 'Heizkosten 2026/2027'])
     const statement = live.statements.find((st) => st.tenancyId === tenancy.id) ?? assert.fail('keine Abrechnung des Mieters')
     assert.deepEqual(closed?.lastHeating, { label: '2025/2026', balanceCents: statement.balanceCents })
+  })
+})
+
+// #761 (Nachtrag aus der Durchsicht zu #756): Ein Mieter mit „Mieter heizt selbst“ trägt fälschlich eine Position der Anlage
+// (Fehler `co2.self-supply-mixed`); die Berechnung rechnet ihn in der getrennten Heizkostenabrechnung mit. Die Aufstellung
+// fragte nur `settlesHeating` und nannte diese Abrechnung nicht als ausstehend. Trifft keine Position der Anlage seine Wohnung,
+// bleibt es dabei.
+test('#761: Selbstversorger mit einer Position der Anlage: die getrennte Heizkostenabrechnung steht auch für ihn aus', async () => {
+  await withEnv({ NKA_TEST_TODAY: '2026-07-15' }, async (s) => {
+    const { tenancy } = await stock(s)
+    const og = await post<Unit>(s, '/api/units', { name: 'OG', areaM2: 60, participates: true })
+    const selbst = await post<Tenancy>(s, '/api/tenancies', {
+      unitId: og.id, tenantName: 'Selma Selbst', persons: 1, start: '2025-01-01', end: null, prepayments: [{ from: '2025-01', monthlyCents: 10000 }],
+      prepaymentOverrides: {}, baseRents: [], heatingModel: 'selfSupply', selfSupplyKind: 'central',
+    })
+    const json = async <T>(res: Response): Promise<T> => {
+      assert.ok(res.ok, `${res.status} ${await res.clone().text()}`)
+      return await res.json() as T
+    }
+    const { plant } = await json<{ plant: HeatingPlant }>(await send(s, 'POST', '/api/heating-plants', { energy: 'gas', method: 'service' }))
+    const token = async (url: string, body: unknown) => (await json<{ token: string }>(await send(s, 'POST', url, body))).token
+    const rules = { startMonth: 5, changes: [] }
+    await json(await send(s, 'PUT', `/api/heating-plants/${plant.id}/period`, { rules, answers: { understood: true, token: await token(`/api/heating-plants/${plant.id}/period/preview`, { rules }) } }))
+    const separate = { separate: true, month: '2025-05' }
+    const preview = await json<{ token: string; steps: { tenancyId: string; rows: { from: string }[] }[] }>(await send(s, 'POST', `/api/heating-plants/${plant.id}/separate/preview`, separate))
+    const steps = Object.fromEntries(preview.steps.map((st) => [st.tenancyId, Object.fromEntries(st.rows.map((r) => [r.from, st.tenancyId === tenancy.id ? 5000 : 0]))]))
+    await json(await send(s, 'PUT', `/api/heating-plants/${plant.id}/separate`, { ...separate, answers: { understood: true, steps, token: preview.token } }))
+    const pending = async () => (await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')).find((i) => i.tenancyId === selbst.id)?.pending ?? assert.fail('keine Auskunft')
+    // Nur eine Position der übrigen Wohnung: nichts Heizkostenbezogenes steht für den Selbstversorger aus.
+    const eg = await post<CostItem>(s, '/api/costItems', { period: '2025-05', category: 'Heizung und Warmwasser', description: 'Messdienst EG', amountCents: 90000, key: 'direct', directUnitId: (await s.api<Unit[]>('/api/units')).find((u) => u.name === 'EG')?.id, heatingPlantId: plant.id, taxYear: 2026 })
+    assert.ok(!(await pending()).some((p) => p.startsWith('Heizkosten')), JSON.stringify(await pending()))
+    // Eine Position über alle Wohnungen: Die Berechnung rechnet ihn mit (Fehler co2.self-supply-mixed), die Aufstellung nennt sie.
+    await post(s, '/api/costItems', { period: '2025-05', category: 'Heizung und Warmwasser', description: 'Wartung Kessel', amountCents: 30000, key: 'area', heatingPlantId: plant.id, taxYear: 2026 })
+    const live = await s.api<Settlement>(`/api/heating-settlement/${plant.id}/2025-05`)
+    assert.ok(live.statements.some((st) => st.tenancyId === selbst.id && st.totalShareCents > 0), 'die Berechnung rechnet den Selbstversorger mit')
+    assert.ok((live.notices ?? []).some((n) => n.code === 'co2.self-supply-mixed'))
+    assert.ok((await pending()).includes('Heizkosten 2025/2026'), JSON.stringify(await pending()))
+    assert.ok(eg.id)
   })
 })
 

@@ -3,12 +3,13 @@ import { flushSync } from 'react-dom'
 import type { Property } from '../types'
 import { api, errorText } from '../api'
 import { useProperty, useSwitchProperty } from '../property'
-import { useToast } from './feedback'
+import { useConfirm, useToast } from './feedback'
 import Drawer from './Drawer'
 import PropertyFields from './PropertyFields'
 import { useFormError } from './ErrorSummary'
 import { createButtonLabel } from '../propertyView'
-import { EMPTY_PROPERTY_FORM, propertyBody, type PropertyField, type PropertyForm } from '../propertyForm'
+import { EMPTY_PROPERTY_FORM, inheritQuestion, propertyBody, type PropertyField, type PropertyForm } from '../propertyForm'
+import { useLandlordSettings } from '../useLandlordSettings'
 
 // Das Seitenfenster „Neues Objekt“ (#157): sagt, was ein Objekt ist, dass das bisherige unverändert bleibt und
 // dass danach gewechselt wird. Die Felder sind dieselben wie in „Objekt bearbeiten“ (PropertyFields), ebenso die
@@ -28,6 +29,8 @@ export default function NewPropertyDrawer({ open, onClose }: { open: boolean; on
   // angelegte Objekt in der Liste steht.
   const [stuckId, setStuckId] = useState<string | null>(null)
   const stuck = stuckId !== null && !properties.some((p) => p.id === stuckId)
+  const confirm = useConfirm()
+  const landlordSettings = useLandlordSettings(open)
 
   useEffect(() => {
     setDraft(open ? EMPTY_PROPERTY_FORM : null)
@@ -42,6 +45,12 @@ export default function NewPropertyDrawer({ open, onClose }: { open: boolean; on
       return
     }
     setError('')
+    // #761: dieselbe Rückfrage wie in der Karte „Objekt“
+    const inherit = inheritQuestion(body, landlordSettings)
+    if (inherit) {
+      if (!(await confirm(inherit))) return
+      Object.assign(body, inherit.fill)
+    }
     setCreating(true)
     let created: Property
     try {
@@ -98,7 +107,7 @@ export default function NewPropertyDrawer({ open, onClose }: { open: boolean; on
             bleibt unverändert. Nach dem Anlegen arbeiten Sie im neuen Objekt; zurück geht es
             jederzeit über „Objekt“ in der Seitenleiste.
           </p>
-          <PropertyFields form={draft} setForm={setDraft} errors={errors} storedIban={null} />
+          <PropertyFields form={draft} setForm={setDraft} errors={errors} storedIban={null} settings={landlordSettings} />
         </>
       )}
     </Drawer>

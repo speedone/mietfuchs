@@ -18,7 +18,8 @@ import { insertEntityIn, isCalendarDay, replaceBoundPaymentIn, rulesForProperty 
 import { bankTransactionLinks, DEPOSIT_ENTRY_KINDS, DEPOSIT_PURPOSES, depositEntries, payments, tenancies, unitNoConnection, units } from './schema.ts'
 import { plantRules, servesUnit, settledSeparately } from '../../../shared/heatingPeriod.ts'
 import { depositProblem } from '../../../shared/deposit.ts'
-import { hasHeatingCost, mayGetSettlementIn, settlesHeating } from '../../../shared/heatingModel.ts'
+import { hasHeatingCost, itemReaches, mayGetSettlementIn, settlesHeating } from '../../../shared/heatingModel.ts'
+import { HEATING_CATEGORY } from '../../../shared/heating.ts'
 import { periodLabel, periodsBetween, settlementDeadline } from '../../../shared/period.ts'
 import { germanDate } from '../../../shared/law/register.ts'
 import type { DepositEntry, DepositEntryKind, DepositPurpose, DepositStatementInfo, TaxReport } from '../../../shared/types.ts'
@@ -245,9 +246,11 @@ export async function depositStatements(db: Executor, propertyId: string, today:
     // Bekommt der Mieter gar keine Abrechnung (Pauschale oder Inklusivmiete für Kaltes und Heizung), steht nichts aus
     // (Abschlussdurchsicht W1). Die Regel ist die der Berechnung (`getsSettlement`, #756): „Mieter heizt selbst“ zählt
     // als Abrechnung, im Restfall (Kaltes nicht abgerechnet) nur mit Anlass im Zeitraum (`mayGetSettlementIn`). Die getrennte
-    // Heizkostenabrechnung je Anlage (unten) folgt `settlesHeating`; trägt ein Selbstversorger fälschlich eine Position der
-    // Anlage (`co2.self-supply-mixed`), rechnet die Berechnung ihn dort mit, und diese Aufstellung meldet es nicht (offen, #756).
+    // Heizkostenabrechnung je Anlage (unten) folgt `settlesHeating`. #761: Trägt ein Selbstversorger fälschlich eine Position
+    // der Anlage (`co2.self-supply-mixed`, Fehler der Berechnung), rechnet die Berechnung ihn dort mit; dann steht diese
+    // Heizkostenabrechnung auch für ihn aus (`itemReaches`, bewusst weit wie `hasHeatingCost`).
     const heatingSettles = settlesHeating(t.heatingModel)
+    const selfSupplied = t.heatingModel === 'selfSupply'
     const to = t.end ?? today
     let last: DepositStatementInfo['last'] = null
     const pending: string[] = []
@@ -269,7 +272,8 @@ export async function depositStatements(db: Executor, propertyId: string, today:
         if (!settledSeparately(plant, rules, h)) continue
         const frozen = closedHeating.find((c) => c.plantId === plant.id && c.period === h.key)
         if (!frozen) {
-          if (heatingSettles && settlementDeadline(h) >= today) pending.push(`Heizkosten ${periodLabel(h)}`)
+          const borne = heatingSettles || (selfSupplied && items.some((c) => c.category === HEATING_CATEGORY && c.heatingPlantId === plant.id && c.period === h.key && itemReaches(c, t.unitId, t.id)))
+          if (borne && settlementDeadline(h) >= today) pending.push(`Heizkosten ${periodLabel(h)}`)
           continue
         }
         const balance = balanceOf(frozen.settlement, t.id)

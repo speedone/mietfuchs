@@ -2,6 +2,7 @@
 // `null` heißt „die Vorgabe aus den Einstellungen gilt“. Eine leere Angabe am Objekt ist dagegen
 // eine Angabe, etwa für ein Haus, dessen Miete bar gezahlt wird.
 import { expect, test } from 'vitest'
+import { inheritedForOther, otherLandlord } from '../../shared/landlord.ts'
 import { effectiveLandlord, letterhead, addressCheck, addressCheckDetail, addressFieldWarning, addressFindings, ADDRESS_LINE_MAX, formerRecipientLines, recipientLines } from './landlord'
 import type { Property } from './types'
 
@@ -21,6 +22,27 @@ test('was am Objekt steht, geht vor, auch eine leere Angabe', () => {
     .toEqual({ landlordName: 'Erbengemeinschaft Muster', iban: '', paymentDeadlineDays: 14, landlordAddress: '', landlordContact: '' })
   expect(effectiveLandlord(objekt({ landlordAddress: 'Am Hang 3, 01067 Dresden' }), { ...vorgabe, landlordAddress: 'Hauptstr. 1', landlordContact: 'Tel. 1' }))
     .toMatchObject({ landlordAddress: 'Am Hang 3, 01067 Dresden', landlordContact: 'Tel. 1' })
+})
+
+// #761: Ein anderer Vermieter am Objekt erbt Anschrift, Kontakt und IBAN wie bisher (der Druck bestehender Bestände bleibt);
+// sichtbar gemacht wird es über `inheritedForOther`. Ein anders geschriebener gleicher Name ist kein anderer Vermieter.
+test('#761: anderer Vermieter erbt wie bisher; was er erbt, sagt inheritedForOther; Schreibweise zählt nicht', () => {
+  const einstellungen = { ...vorgabe, iban: 'DE02120300000000202051', landlordAddress: 'Hauptstr. 1, 12345 Ort', landlordContact: 'Tel. 1' }
+  const eltern = objekt({ landlordName: 'Erika und Max Muster' })
+  expect(effectiveLandlord(eltern, einstellungen)).toMatchObject({ landlordName: 'Erika und Max Muster', landlordAddress: 'Hauptstr. 1, 12345 Ort', landlordContact: 'Tel. 1', iban: 'DE02120300000000202051' })
+  expect(inheritedForOther(eltern, einstellungen)).toEqual([
+    { field: 'landlordAddress', label: 'Anschrift', value: 'Hauptstr. 1, 12345 Ort' },
+    { field: 'landlordContact', label: 'Kontakt', value: 'Tel. 1' },
+    { field: 'iban', label: 'IBAN', value: 'DE02 1203 0000 0000 2020 51' },
+  ])
+  // Eigene Angaben am Objekt werden nicht genannt; ohne anderen Namen nichts.
+  expect(inheritedForOther({ ...eltern, landlordAddress: 'Am Hang 3', iban: 'DE89' }, einstellungen).map((x) => x.field)).toEqual(['landlordContact'])
+  expect(inheritedForOther(objekt({}), einstellungen)).toEqual([])
+  for (const name of ['erika  muster', ' ERIKA MUSTER ', 'Erika\tMuster']) {
+    expect(otherLandlord({ landlordName: name }, einstellungen)).toBe(false)
+    expect(inheritedForOther(objekt({ landlordName: name }), einstellungen)).toEqual([])
+  }
+  expect(otherLandlord({ landlordName: 'Erika Musterfrau' }, einstellungen)).toBe(true)
 })
 
 test('Kopfzeile (#142): Trenner nur zwischen vorhandenen Angaben', () => {

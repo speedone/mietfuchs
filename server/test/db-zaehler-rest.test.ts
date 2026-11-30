@@ -154,7 +154,7 @@ test("Rest-Schlüssel 'standard' nur am Hauptzähler, ohne Empfänger und ohne T
     })
     const base = { propertyId: 'objekt-1', period: periodKey('2025-01'), category: 'Wasser', description: 'Wasser', amountCents: 1000, key: 'meter', meterType: 'kaltwasser' }
     const std = (over: Partial<MeterRest> = {}): MeterRest => ({ referenceMeterId: null, behindMeterIds: null, key: 'standard', unitIds: null, subMeters: [{ meterId: 'g', target: 'landlord' }], ...over })
-    const refused = (e: Error) => /„tragen Sie \(wie bisher\)“/.test(e.message) && /Schlüssel/.test(e.message)
+    const refused = (e: Error) => /„wie bisher: nach den Wohnungszählern“/.test(e.message) && /Schlüssel/.test(e.message)
     await assert.rejects(opened.write((db) => createEntity(db, 'costItems', 'c1', { ...base, participantUnitIds: ['a'], meterRest: std() })), refused, 'Teilnehmer')
     await assert.rejects(opened.write((db) => createEntity(db, 'costItems', 'c2', { ...base, meterRest: std({ referenceMeterId: 'ref', behindMeterIds: ['ma'] }) })), refused, 'Bezug')
     await assert.rejects(opened.write((db) => createEntity(db, 'costItems', 'c3', { ...base, meterRest: std({ unitIds: ['a'] }) })), refused, 'Empfänger')

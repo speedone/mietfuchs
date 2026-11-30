@@ -358,6 +358,9 @@ const noticeKinds = {
   'meter.sub-exceeds-main': { level: 'warning', title: 'Wohnungszähler über dem Hauptzähler', terms: ['mainMeter'] },
   'meter.main-partial': { level: 'warning', title: 'Hauptzähler deckt nicht das ganze Jahr ab', terms: ['mainMeter', 'meterReading'] },
   'meter.main-gap': { level: 'hint', title: 'Wohnungszähler erfassen wenig vom Hauptzähler', terms: ['mainMeter'] },
+  // #761: Ohne Angabe zum Verbrauch ohne eigenen Zähler geht die Differenz zum Hauptzähler im Verhältnis der Wohnungszähler
+  // an die Wohnungen; vorher ohne Hinweis (unter der Schwelle von `meter.main-gap`).
+  'meter.main-rest-shared': { level: 'hint', title: 'Differenz zum Hauptzähler auf die Wohnungen verteilt', terms: ['mainMeter', 'meterRest'] },
   'meter.unit-partial': { level: 'warning', title: 'Zähler deckt nicht die ganze Zeit ab', terms: ['mainMeter', 'meterReading'] },
   // Bezugszähler und verteilter Rest (#98): `error`, wo die Position nicht verteilt wird, weil sich der Rest nicht ohne
   // Schaden für eine der Seiten bilden oder zuordnen lässt; `warning` bei einer Messdifferenz über der Schwelle.
@@ -3681,6 +3684,9 @@ type ConsumptionByTypeEntry = {
   mainPartial: { meterId: string, days: number } | null
   mainBelowUnits: { main: number, units: number } | null
   mainGap: { main: number, units: number } | null
+  // #761: Alle bewohnten Einheiten gemessen, der Hauptzähler deckt den Zeitraum und zeigt mehr: Die Differenz geht ohne
+  // Angabe im Verhältnis der Wohnungszähler an die Wohnungen (`meter.main-rest-shared`).
+  mainShared: { main: number, units: number } | null
   // Bewohnte Einheiten, deren Zähler nur einen Teil ihrer Zeit abdecken (Befund der Durchsicht).
   partial: { unit: SnapshotUnit, covered: number, needed: number }[]
   // Die gemeinsame Einheit der Zähler samt Hauptzähler (#342): womit der Verbrauch eines Zählers malzunehmen
@@ -4273,6 +4279,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       let mainPartial: ConsumptionByTypeEntry['mainPartial'] = null
       let mainBelowUnits: ConsumptionByTypeEntry['mainBelowUnits'] = null
       let mainGap: ConsumptionByTypeEntry['mainGap'] = null
+      let mainShared: ConsumptionByTypeEntry['mainShared'] = null
       let mainSelfByDays = false
       let mainRest: number | null = null
       if (mainOfType.length > 0 && unmetered.length > 0) {
@@ -4323,10 +4330,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // Messdifferenz lässt sich das nicht unterscheiden, also bleibt die Zahl, und es gibt
         // einen Hinweis. Die Grenze von 20 Prozent ist eine Schwelle zum Hinsehen, keine Regel.
         mainGap = { main, units: basis }
+      } else if (mainOfType.length > 0 && !mainShort && main - basis > 1e-7) {
+        // #761: darunter die gewöhnliche Messdifferenz; sie geht still an die Wohnungen, gesagt wird es jetzt. Die Grenze
+        // schließt nur den Rest der Gleitkommarechnung aus (wie `NEGATIVE_NOISE` weiter unten).
+        mainShared = { main, units: basis }
       }
       byType[type] = {
         meters, basis, perUnit, selfConsumption, outsidePhased, mainSelfByDays, unmetered, limited: only !== null,
-        hasMain: mainOfType.length > 0, main: mainBasis, mainRest, mainPartial, mainBelowUnits, mainGap, partial,
+        hasMain: mainOfType.length > 0, main: mainBasis, mainRest, mainPartial, mainBelowUnits, mainGap, mainShared, partial,
         scaleOf, unitProblem: scale.problem, unit: scale.problem ? '' : scale.unit,
       }
     }
@@ -5065,6 +5076,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     code: 'heating.self-incomplete' | 'heating.share-invalid' | 'heating.dhw-share-invalid' | 'heating.heat-pump-dhw-basis' | 'fuel.stock-missing-self' | 'fuel.stock-invalid'
       | 'heating.mixed-capture' | 'heating.hca-factor-missing' | 'meter.units-mixed'
     text: string
+    // #761: Fehlt eine Ablesung oder die Skala eines Geräts, behebt man es auf der Seite Zähler (`heatingDevices`); sonst
+    // auf der Seite Heizkosten.
+    devices?: true
   }
   type SelfPlantPlan = {
     plant: SnapshotHeatingPlant
@@ -5411,6 +5425,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (agreedArea && p.kind !== 'noArea') continue
       blocked.push({
         code: 'heating.self-incomplete',
+        // #761: Stände und Geräte stehen auf der Seite Zähler, Werte eines Ablesedienstes und die Wahl bei einer fernen
+        // Zwischenablesung auf der Seite Heizkosten.
+        ...(p.kind === 'missing' && capture !== 'serviceValues' ? { devices: true as const } : {}),
         text: `${selfProblemText(p, plant.areaBasisHeat ?? 'area', capture)}${estimable(p)
           ? ' Lässt sich der Verbrauch nicht ordnungsgemäß erfassen, weil das Gerät ausgefallen ist oder ein anderer zwingender Grund vorliegt, schätzen Sie den Verbrauch auf der Seite Heizkosten unter „Schätzung (§ 9a)“.'
           : ''}${switchedNote(p)}`,
@@ -5454,12 +5471,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Gemischte Geräte (§ 5 Abs. 7) und fehlende Skala oder Faktor verhindern die Verteilung.
     if (mixed) blocked.push({ code: 'heating.mixed-capture', text: mixedCaptureText(capture, mixed, unitNameOf) })
     const unrated = missingRatings(capture, [...servedIds], snapshot.meters, snapshot.readings, hPeriod)
-    if (unrated.length > 0) blocked.push({ code: 'heating.hca-factor-missing', text: missingRatingsText(unrated, unitNameOf) })
+    if (unrated.length > 0) blocked.push({ code: 'heating.hca-factor-missing', text: missingRatingsText(unrated, unitNameOf), devices: true })
     const where = `${plant.name ? `Heizanlage „${plant.name}“` : 'Heizanlage'}, Heizperiode ${label}`
     // #219: Nur die Auskunft nach § 7 Abs. 1 Satz 3 und 4 HeizkostenV; die Bestimmung des Verbrauchs nach der Technik rechnet
-    // Mietfuchs nicht. Ob die Leitungen frei liegen und ungedämmt sind, kennt das Modell nicht, deshalb immer bei
-    // Heizkostenverteilern und ohne Farbe (client/src/notices.ts, INFORMATIONAL).
-    if (capture === 'hca') {
+    // Mietfuchs nicht. Ob die Leitungen frei liegen und ungedämmt sind, kennt das Modell nicht, deshalb bei
+    // Heizkostenverteilern und ohne Farbe (client/src/notices.ts, INFORMATIONAL). #761: außer der Vermieter hat bei der
+    // Einrichtung „Ja, beides“ geantwortet (Wärmeschutz unter 1994 und Leitungen überwiegend gedämmt, `insulation:
+    // 'applies'`); Satz 3 setzt überwiegend ungedämmte Leitungen voraus. „Nein“ sagt über die Leitungen allein nichts.
+    if (capture === 'hca' && shares?.insulation !== 'applies') {
       warn('heating.pipe-heat',
         `${where}: Sind in Ihrem Haus die freiliegenden Leitungen der Wärmeverteilung überwiegend ungedämmt und erfassen die Heizkostenverteiler deswegen einen wesentlichen Anteil des Wärmeverbrauchs nicht, kann der Verbrauch der Nutzer nach anerkannten Regeln der Technik bestimmt werden (§ 7 Abs. 1 Satz 3 HeizkostenV); ein Verfahren beschreibt die Richtlinie VDI 2077 Blatt 3.5. ` +
           'Freiliegend sind nur Leitungen, die sichtbar auf der Wand verlaufen; für Leitungen unter Putz oder im Estrich gilt die Regel nicht (BGH VIII ZR 5/16). ' +
@@ -5484,7 +5503,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           { kind: 'heatingCosts', id: plant.id })
       }
     }
-    for (const b of blocked) warn(b.code, `${where}: ${b.text} Bis dahin verteilt Mietfuchs die Heizkosten dieser Anlage nicht; sie stehen beim Vermieter.`, { kind: 'heatingCosts', id: plant.id })
+    for (const b of blocked) warn(b.code, `${where}: ${b.text} Bis dahin verteilt Mietfuchs die Heizkosten dieser Anlage nicht; sie stehen beim Vermieter.`, { kind: b.devices ? 'heatingDevices' : 'heatingCosts', id: plant.id })
     // Einheiten (#342, Durchsicht E1, E2): unbekannte warnen, gerechnet wird mit Faktor 1; bei Umrechnung neben einer
     // Schätzung nach § 9a sagt ein Hinweis, in welcher Einheit ihre Zahl gilt.
     for (const pr of [...[...potScales.values()].flatMap((sc) => (sc.problem ? [sc.problem] : [])), ...plantUnitProblems]) {
@@ -7249,7 +7268,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           warn('meter.sub-exceeds-main', `„${item.description}“: die Wohnungszähler zeigen zusammen ${fmtMeter(data.mainBelowUnits.units)}, mehr als der Hauptzähler (${fmtMeter(data.mainBelowUnits.main)}) - bitte die Ablesungen prüfen. Verteilt wird nach den Wohnungszählern.`, itemSubject(item))
         }
         if (data.mainGap) {
-          warn('meter.main-gap', `„${item.description}“: die Wohnungszähler erfassen zusammen nur ${fmtMeter(data.mainGap.units)} von ${fmtMeter(data.mainGap.main)} des Hauptzählers. Gehört der Rest zu einer Wohnung, die nicht angelegt ist (etwa Ihrer eigenen), legen Sie sie unter Stammdaten an; dann gilt für sie der Rest des Hauptzählers. Verteilt wird nach den Wohnungszählern.`, itemSubject(item))
+          warn('meter.main-gap', `„${item.description}“: die Wohnungszähler erfassen zusammen nur ${fmtMeter(data.mainGap.units)} von ${fmtMeter(data.mainGap.main)} des Hauptzählers. Gehört der Rest zu einer Wohnung, die nicht angelegt ist (etwa Ihrer eigenen), legen Sie sie unter Stammdaten an; dann gilt für sie der Rest des Hauptzählers. Verteilt wird nach den Wohnungszählern; die Differenz tragen damit die Wohnungen im Verhältnis ihrer Zähler mit.`, itemSubject(item))
+        }
+        if (data.mainShared) {
+          const diff = data.mainShared.main - data.mainShared.units
+          warn('meter.main-rest-shared',
+            `„${item.description}“: Der Hauptzähler zeigt ${fmtMeter(data.mainShared.main)}, die Wohnungszähler zusammen ${fmtMeter(data.mainShared.units)}. ` +
+              `Die Differenz von ${fmtMeter(Math.round(diff * 1000) / 1000)} (${fmtNum(Math.round((diff / data.mainShared.main) * 1000) / 10)} %) verteilt Mietfuchs ohne andere Angabe im Verhältnis der Wohnungszähler; die Wohnungen tragen sie also mit. ` +
+              'Soll sie anders verteilt werden, wählen Sie bei der Position unter „Verbrauch ohne eigenen Zähler“ einen Schlüssel; ist es so gewollt, setzen Sie dort bei „wie bisher: nach den Wohnungszählern“ den Haken „So gewollt“. Mit einer Wahl entfällt dieser Hinweis, die Beträge bleiben.',
+            itemSubject(item))
         }
         if (data.main !== null && data.partial.length > 0) {
           warn('meter.unit-partial', `„${item.description}“: der Zähler von ${andList(data.partial.map((p) => `${p.unit.name} (${p.covered} von ${p.needed} Tagen)`))} deckt nicht die ganze Zeit ab, in der dort gewohnt wurde - der Verbrauch der Lücke steckt im Rest des Hauptzählers, der deshalb beim Vermieter bleibt und nicht als Eigenanteil gilt. Bitte die fehlenden Ablesungen nachtragen.`, unitSubject(data.partial.map((p) => p.unit)))
@@ -9656,7 +9683,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('heating.no-consumption',
         `${where}: Für ${unmeasured.map((p) => POT_NAME[p]).join(' und ')} ist kein Verbrauch erfasst; Mietfuchs verteilt ${unmeasured.length === 1 ? 'diesen Teil' : 'die Kosten'} nur nach ${unmeasured.every((p) => basisUnitOf(sp, p) === 'm³') ? 'umbautem Raum' : unmeasured.some((p) => basisUnitOf(sp, p) === 'm³') ? 'umbautem Raum bzw. Fläche' : 'Fläche'}. ` +
           `Die Heizkostenverordnung verlangt, ${hkvConsumptionShare.describe(share)} nach dem erfassten Verbrauch zu verteilen; sonst darf jeder Mieter seinen Anteil um ${cut} % kürzen (§ 12 Abs. 1 Satz 1 HeizkostenV)${amounts}.${missingCapture}${missingDevices}`,
-        subject)
+        // #761: Fehlen die Geräte, legt man sie auf der Seite Zähler an; dorthin führt dann der Knopf.
+        noDevicePots.length > 0 && sp.capture !== 'serviceValues' ? { kind: 'heatingDevices', id: plant.id } : subject)
     }
     // #690: Einer Wohnung fehlt das Gerät eines Topfs, den übrigen nicht. Vorher sperrte das die ganze Anlage, auch für ein
     // Jahr, in dem das Gerät wirklich fehlte. Jetzt rechnet die Wohnung mit dem Durchschnitt je m² der abgelesenen
@@ -9697,7 +9725,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
             (others.length > 0 ? `Vorsorglich, weil nicht entschieden (Auslegung), auch die übrigen: ${andList(others)}. ` : '') +
             'Mietfuchs zieht nichts ab; die Kürzung muss der Mieter erklären. ' +
             `Legen Sie ${one ? 'das Gerät' : 'die Geräte'} auf der Seite „Zähler & Stände“ an (§ 4 Abs. 1 und 2 HeizkostenV). War eines eingebaut und ist ausgefallen, legen Sie es dort an und schätzen Sie den Verbrauch unter „Schätzung (§ 9a)“.`,
-          subject)
+          { kind: 'heatingDevices', id: plant.id })
       }
     }
     // #690 (Nachtrag zu #749): Hat keine versorgte Wohnung einen Anschluss an das Warmwasser, sperrte vorher der fehlende

@@ -49,6 +49,21 @@ export function hasHeatingCost(items: readonly Pick<CostItem, 'period' | 'catego
     && (c.period === period.key || (c.serviceFrom !== undefined && c.serviceTo !== undefined && c.serviceFrom <= period.to && c.serviceTo >= period.from)))
 }
 
+// Kann eine Position diese Wohnung bzw. dieses Mietverhältnis treffen (#761)? Nach ihrem Schlüssel: direkt die Wohnung,
+// Einzelbeträge mit einem Betrag für das Mietverhältnis, freie Anteile mit einem Anteil der Wohnung, sonst die Teilnehmer
+// (ohne Liste alle). Ob die Berechnung am Ende einen Betrag ergibt (Zähler, Fläche 0), sagt sie selbst; hier bewusst weit
+// wie `hasHeatingCost`, für die Aufstellung zur Kaution eines Selbstversorgers an einer Anlage des Vermieters.
+export function itemReaches(
+  item: Pick<CostItem, 'key' | 'directUnitId' | 'tenancyAmounts' | 'customShares' | 'participantUnitIds'>,
+  unitId: string,
+  tenancyId: string,
+): boolean {
+  if (item.key === 'direct') return item.directUnitId === unitId
+  if (item.key === 'amounts') return (item.tenancyAmounts?.[tenancyId] ?? 0) !== 0
+  if (item.key === 'custom') return (item.customShares?.[unitId] ?? 0) > 0
+  return !item.participantUnitIds || item.participantUnitIds.includes(unitId)
+}
+
 // Gilt in mindestens einem Monat des Zeitraums eine Staffel mit mehr als 0 € (Vorauszahlung oder Heizvorauszahlung)?
 function prepaidWithin(entries: readonly PrepaymentEntry[] | null | undefined, period: { from: string; to: string }): boolean {
   const first = period.from.slice(0, 7)

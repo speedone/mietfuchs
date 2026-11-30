@@ -1236,7 +1236,10 @@ export const showsMeterRest = (form: Pick<ItemForm, 'key' | 'meterType' | 'categ
 // oder einer früheren Fassung des Zweigs) stehen als eigene Antwort da, damit sichtbar ist, was gespeichert ist.
 export type MeterRestChoice = 'off' | MeterRest['key']
 const REST_KEY_LABELS: Record<Exclude<MeterRestChoice, 'standard'>, string> = {
-  off: 'tragen Sie (wie bisher)',
+  // #761: vorher „tragen Sie (wie bisher)“; das las sich, als bliebe die Differenz beim Vermieter. Sie geht aber, haben
+  // alle bewohnten Wohnungen einen Zähler, im Verhältnis der Zähler an die Wohnungen; bei Ihnen bleibt nur der Rest einer
+  // Wohnung ohne Zähler. Die Erklärung darunter (MeterRestFields.tsx) sagt beides.
+  off: 'wie bisher: nach den Wohnungszählern',
   meter: 'im Verhältnis der Zähler',
   area: 'nach Fläche',
   persons: 'nach Personen',
@@ -1251,6 +1254,17 @@ export function meterRestKeyOptions(stored: MeterRest | null = null): { value: M
 const byLandlord = (key: MeterRest['key']) => key === 'landlord' || key === 'selfUse' || key === 'standard'
 export const meterRestChoiceOf = (form: Pick<ItemForm, 'meterRest'>): MeterRestChoice =>
   form.meterRest === null || form.meterRest.key === 'standard' ? 'off' : form.meterRest.key
+
+// #761 (Durchsicht): „wie bisher“ ausdrücklich gewählt. Ohne Angabe nennt die Abrechnung die Differenz zum Hauptzähler
+// (`meter.main-rest-shared`); wer es so will, setzt den Haken „So gewollt“, gespeichert als Schlüssel `standard` ohne
+// Zwischenzähler. Der rechnet Zahl für Zahl wie ohne Angabe (Invariante in calc.test.ts), nur der Hinweis entfällt.
+export const explicitStandard = (form: Pick<ItemForm, 'meterRest'>): boolean =>
+  form.meterRest !== null && form.meterRest.key === 'standard' && form.meterRest.subMeters.length === 0 && form.meterRest.referenceMeterId === null && form.meterRest.unitIds === null
+export function withExplicitStandard(form: ItemForm, on: boolean): ItemForm {
+  if (form.meterRest !== null && !explicitStandard(form)) return form
+  return { ...form, meterRest: on ? { referenceMeterId: null, behindMeterIds: null, key: 'standard', unitIds: null, subMeters: [] } : null }
+}
+export const EXPLICIT_STANDARD_LABEL = 'So gewollt: Die Differenz geht im Verhältnis der Wohnungszähler an die Wohnungen; die Abrechnung erinnert nicht mehr daran.'
 
 // „tragen Sie (wie bisher)“ ohne Zwischenzähler und mit dem Hauptzähler ist ohne Angabe.
 const normalized = (rest: MeterRest | null): MeterRest | null =>

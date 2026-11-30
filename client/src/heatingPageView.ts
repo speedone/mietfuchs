@@ -11,6 +11,7 @@ import { lineRoot, servesUnit } from '../../shared/heatingPeriod.ts'
 import { andList } from '../../shared/wording.ts'
 import { todoRuleOf, type TodoStepId } from '../../shared/heatingTodo.ts'
 import { boundaryLight, missingDevicesLines, type Light } from './heatingSelfView'
+import { plantOfSubject } from './notices'
 
 // Die Lage einer Anlage, nach der sich die Seite richtet (#690, Grundlage für #719): Messdienst, eigene Abrechnung,
 // freie Schlüssel an einer zentralen Anlage oder Etagenheizung (`supply = 'perUnit'`, immer freie Schlüssel; die
@@ -131,7 +132,7 @@ export function noticesOf(
     if ('skip' in todoRuleOf(n.code)) continue
     if (others.some((l) => names(n.text, l)) && !names(n.text, ctx.view.label)) continue
     const s = n.subject
-    if (s !== undefined && (s.kind === 'heatingCosts' || s.kind === 'heatingPlant' || s.kind === 'heatingSettlement')) {
+    if (s !== undefined && (s.kind === 'heatingCosts' || s.kind === 'heatingDevices' || s.kind === 'heatingPlant' || s.kind === 'heatingSettlement')) {
       if (s.id === ctx.plantId) out.push(n)
       else if (ctx.line?.has(s.id)) out.push({ ...n, loose: true })
       continue
@@ -332,7 +333,7 @@ function selfSteps(i: Parameters<typeof selfTodos>[0]): TodoStep[] {
   if (i.host) {
     // Nachprüfung M1: Die Angaben nach § 6a der Heizperiode stehen bei der Anlage, die am Ende heizt; was die Abrechnung
     // dort dazu meldet, färbt die Zeile hier.
-    const there = i.notices.filter((n) => n.loose === true && n.subject?.kind === 'heatingCosts' && n.subject.id === i.host?.id &&
+    const there = i.notices.filter((n) => n.loose === true && plantOfSubject(n.subject) === i.host?.id &&
       (() => { const r = todoRuleOf(n.code); return 'step' in r && r.step === 'info' })() && lightOfNotice(n) !== null)
     const where = i.host.name ? `der Heizanlage „${i.host.name}“` : 'der neuen Heizanlage'
     const light = there.reduce<Light>((a, n) => worse(a, lightOfNotice(n) ?? 'green'), 'green')

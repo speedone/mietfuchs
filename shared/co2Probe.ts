@@ -74,3 +74,29 @@ export function serviceProbe(p: ProbeInput): ProbeResult {
   const enteredOk = enteredCents <= p.usersTotalCents + toleranceCents
   return { ok: itemsOk && enteredOk, itemsCents, expectedCents, itemsOk, enteredCents, enteredOk, toleranceCents }
 }
+
+// Was dem Ausweis der CO₂-Aufteilung nach § 7 Abs. 3 CO2KostAufG fehlt (Anteil der Mieter, Einstufung, Berechnungsgrundlagen),
+// beim Messdienst mit Abzugszeile oder nur ausgewiesen. Eine Stelle für den Hinweis `co2.incomplete` der Berechnung und das
+// Formular der Karte „CO₂-Kosten“ (#761: das Formular nannte als Mindestangaben nur Ausstoß und Fläche, die Abrechnung
+// verlangte danach Anteil und CO₂-Kosten). `areaM2`: die Fläche der Anlage, wenn keine laut Abrechnung eingetragen ist.
+export type Co2StatementFacts = {
+  serviceKgPerM2: number | null
+  serviceEmissionsKg: number | null
+  serviceAreaM2: number | null
+  areaM2: number | null
+  serviceLandlordPermille: number | null
+  serviceTotalCents: number | null
+}
+export function co2StatementGaps(st: Co2StatementFacts): string[] {
+  const gaps: string[] = []
+  const area = st.serviceAreaM2 ?? st.areaM2
+  if (st.serviceKgPerM2 === null && (st.serviceEmissionsKg === null || area === null)) gaps.push('der CO₂-Ausstoß je Quadratmeter (oder Ausstoß und Fläche)')
+  else if (st.serviceEmissionsKg === null || area === null) {
+    gaps.push(st.serviceEmissionsKg === null && area === null
+      ? 'der CO₂-Ausstoß insgesamt (kg) und die Wohnfläche, aus denen der Wert je Quadratmeter berechnet ist'
+      : st.serviceEmissionsKg === null ? 'der CO₂-Ausstoß insgesamt (kg), aus dem der Wert je Quadratmeter berechnet ist' : 'die Wohnfläche, auf die der Wert je Quadratmeter bezogen ist')
+  }
+  if (st.serviceLandlordPermille === null) gaps.push('der Anteil des Vermieters in Prozent')
+  if (st.serviceTotalCents === null) gaps.push('die CO₂-Kosten insgesamt')
+  return gaps
+}

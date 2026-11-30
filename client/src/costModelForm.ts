@@ -105,6 +105,23 @@ export function costModelSaveQuestions(f: ModelForm, stored: Pick<ModelForm, 'co
       danger: false,
     })
   }
+  // #761: Eine Pauschale gewählt, aber keine eingetragen: Das Mietkonto verlangt keine, und der Teil wird nicht abgerechnet.
+  // Vorher ohne Rückfrage; bei weiter abgerechnetem Teil rechnete die Abrechnung die alte Vorauszahlung still ganz gegen
+  // diesen Teil an. Nicht, wo die Frage „Vorauszahlung ohne Abrechnung“ schon kommt (sie bietet die Übernahme an).
+  const noPrepaymentQuestion = !(changed && !settlesSomething(f) && hasContent(f.prepayments))
+  if (changed && showsFlatRates(f.costModel, f.heatingModel) && !hasContent(f.flatRates) && noPrepaymentQuestion) {
+    const settled = f.costModel === 'settlement' ? 'die übrigen Nebenkosten' : 'Heizung und Warmwasser'
+    const keep = settlesSomething(f) && hasContent(f.prepayments)
+      ? ` Die eingetragene Vorauszahlung (${stagesText(f.prepayments)}) bleibt und wird in der Abrechnung ganz auf ${settled} angerechnet. Gehört ein Teil davon jetzt zur Pauschale, tragen Sie ihn als Pauschale ein und senken Sie die Vorauszahlung.`
+      : ''
+    out.push({
+      title: 'Pauschale nicht eingetragen',
+      message: `Gewählt ist eine Pauschale, eingetragen ist aber keine: Das Mietkonto verlangt dann keine Pauschale neben der Miete, und abgerechnet wird dieser Teil nicht.${keep}`,
+      confirmLabel: 'Ohne Pauschale speichern',
+      cancelLabel: 'Zurück zum Formular',
+      danger: false,
+    })
+  }
   const heatingChanged = stored === null || stored.heatingModel !== f.heatingModel
   if (heatingChanged && (f.heatingModel === 'inclusive' || f.heatingModel === 'flatRate') && hasContent(f.heatingPrepayments ?? [])) {
     out.push({

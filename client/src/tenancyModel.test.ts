@@ -359,6 +359,16 @@ test('Hinweis über drei Monatsmieten: kein Hinweis bei teilweise inklusiver Mie
   expect(depositLimitHint({ ...form, deposit: '2.500,00', heatingModel: 'inclusive' })).not.toBeNull()
 })
 
+// #761: „Personen“ war mit 2 vorbelegt und wurde ohne Eingabe gespeichert; die Zahl geht in den Personenschlüssel ein.
+test('#761: Personen sind Pflicht; ohne Eingabe meldet das Formular es am Feld, 0 ist eine Angabe', () => {
+  const form = { tenantName: 'A', unitId: 'u1', start: '2025-06-01', personHistory: [{ persons: '' }] }
+  expect(tenancyRequired(form)).toEqual([
+    { field: 'persons', short: 'Personenzahl fehlt', text: 'Personen: Geben Sie die Zahl der Personen ein. Personen bitte als ganze Zahl ab 0 angeben; 0 für Garage, Stellplatz oder Lager.' },
+  ])
+  expect(tenancyRequired({ ...form, personHistory: [{ persons: '0' }] })).toEqual([])
+  expect(tenancyRequired({ ...form, personHistory: [{ persons: '3' }, { persons: '' }] })).toEqual([])
+})
+
 // Auszug vor Einzug: Der Mieter stünde in keiner Abrechnung, sein Anteil liefe als Leerstand zum Vermieter.
 test('Pflichtangaben: ein Auszug vor dem Einzug wird am Feld „Auszug“ gemeldet', () => {
   const form = { tenantName: 'A', unitId: 'u1', start: '2025-06-01', end: '2025-03-31' }

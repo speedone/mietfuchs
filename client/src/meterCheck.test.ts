@@ -2,7 +2,7 @@
 // kann er die Verteilbasis des Verbrauchsschlüssels sein.
 import { expect, test } from 'vitest'
 import type { CostItem, Meter, Notice } from './types'
-import { calibrationDetail, gapNotice, heatingWithoutConsumption, incompleteDetail, meterReadiness, overdueMeters, reportedMeters, slackDetail, selfHeatingReadings } from './meterCheck'
+import { calibrationDetail, gapNotice, heatingWithoutConsumption, incompleteDetail, meterReadiness, overdueMeters, reportedMeters, slackDetail, selfHeatingReadings, heatingDeviceMeter } from './meterCheck'
 import { meterTypesInUse } from './cockpitChecks'
 
 const meter = (id: string, unitId: string | null, type: Meter['type'] = 'kaltwasser'): Meter =>
@@ -227,4 +227,18 @@ test('#757: eine Warnung zum Thema Ablesungen an der Anlage macht die Zeile unvo
     .toMatchObject({ state: 'incomplete', target: 'zaehler', lines: ['Heizanlage, Heizperiode 2025: OG hat keinen Heizkostenverteiler.'] })
   const hinweis: Notice = { ...warnung, code: 'heating.estimated', level: 'hint', title: 'Verbrauch geschätzt' }
   expect(selfHeatingReadings({ heating: [selfStatement({ self: { ok: true, capture: 'hca', pots: [pot()] } })], notices: [hinweis] })).toMatchObject({ state: 'complete' })
+})
+
+// #761 (Durchsicht K3): „Hier beheben → Zähler“ mit `heatingDevices` öffnet ein Gerät der Anlage, zuerst eines, dem etwas fehlt.
+test('#761: heatingDeviceMeter: Gerät der versorgten Wohnungen, das unvollständige zuerst, ohne Gerät null', () => {
+  const plants = [{ id: 'hp', units: null }, { id: 'hp2', units: [{ unitId: 'c' }] }]
+  const units = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  const meters = [
+    { id: 'kw-a', unitId: 'a', type: 'kaltwasser' as const }, { id: 'hkv-a', unitId: 'a', type: 'hkv' as const },
+    { id: 'hkv-b', unitId: 'b', type: 'hkv' as const }, { id: 'speicher', unitId: null, type: 'waerme' as const, heatingPlantId: 'hp' },
+  ]
+  expect(heatingDeviceMeter('hp', plants, units, meters, new Set(['hkv-b']))).toBe('hkv-b')
+  expect(heatingDeviceMeter('hp', plants, units, meters, new Set())).toBe('hkv-a')
+  expect(heatingDeviceMeter('hp2', plants, units, meters, new Set())).toBeNull()
+  expect(heatingDeviceMeter('fehlt', plants, units, meters, new Set())).toBeNull()
 })

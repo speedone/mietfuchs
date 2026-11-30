@@ -22,6 +22,42 @@ export function effectiveLandlord(
   }
 }
 
+// Führt das Objekt einen anderen Vermieter als die Einstellungen (#761)? Verglichen ohne Groß- und Kleinschreibung und mit
+// zusammengezogenem Leerraum: eine andere Schreibweise desselben Namens ist derselbe Vermieter.
+const sameName = (a: string): string => a.trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-DE')
+export function otherLandlord(
+  property: Pick<Property, 'landlordName'> | null,
+  settings: Pick<Settings, 'landlordName'>,
+): boolean {
+  const own = property?.landlordName ?? null
+  return own !== null && own.trim() !== '' && sameName(own) !== sameName(settings.landlordName)
+}
+
+// Was ein Objekt aus den Einstellungen erbt (#761): Anschrift, Kontakt und IBAN, die am Objekt leer (`null`) sind und in den
+// Einstellungen einen Wert haben, im Wortlaut. Geerbt wird wie bisher (`effectiveLandlord`); die Oberfläche zeigt es nur an
+// und fragt bei einem anderen Vermieter nach.
+export type InheritedField = 'landlordAddress' | 'landlordContact' | 'iban'
+export type Inherited = { field: InheritedField; label: string; value: string }
+export const INHERITED_LABELS: Record<InheritedField, string> = { landlordAddress: 'Anschrift', landlordContact: 'Kontakt', iban: 'IBAN' }
+export function inheritedFromSettings(
+  property: Pick<Property, 'iban' | 'landlordAddress' | 'landlordContact'>,
+  settings: Pick<Settings, 'iban' | 'landlordAddress' | 'landlordContact'>,
+): Inherited[] {
+  const pick = (field: InheritedField, own: string | null | undefined, from: string | null | undefined, show: (v: string) => string = (v) => v): Inherited[] =>
+    (own ?? null) === null && (from ?? '').trim() !== '' ? [{ field, label: INHERITED_LABELS[field], value: show((from ?? '').trim()) }] : []
+  return [
+    ...pick('landlordAddress', property.landlordAddress, settings.landlordAddress),
+    ...pick('landlordContact', property.landlordContact, settings.landlordContact),
+    ...pick('iban', property.iban, settings.iban, formatIban),
+  ]
+}
+// Bei einem anderen Vermieter am Objekt: was er aus den Einstellungen erbt (sonst nichts).
+export const inheritedForOther = (
+  property: Pick<Property, 'landlordName' | 'iban' | 'landlordAddress' | 'landlordContact'> | null,
+  settings: Pick<Settings, 'landlordName' | 'iban' | 'landlordAddress' | 'landlordContact'>,
+): Inherited[] => (property && otherLandlord(property, settings) ? inheritedFromSettings(property, settings) : [])
+export const inheritedText = (list: readonly Inherited[]): string => list.map((x) => `${x.label} „${x.value}“`).join(', ')
+
 // Die Rücksendeangabe über der Anschrift (#415): mit eigener Anschrift des Vermieters „Name · Anschrift“,
 // sonst wie bisher die Kopfzeile mit Objekt und dessen Adresse.
 export function returnLine(landlord: Pick<EffectiveLandlord, 'landlordName' | 'landlordAddress'>, property: Pick<Property, 'name' | 'address'> | null | undefined): string {

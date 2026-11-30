@@ -266,15 +266,17 @@ export function prepaymentColumn(t: Pick<Tenancy, 'prepayments' | 'heatingPrepay
 
 // Die Pflichtangaben eines Mietverhältnisses (#346, Schritt 3), je mit Feld. Vorher stand für alle drei ein
 // Satz „Bitte Mieter, Wohnung und Einzugsdatum prüfen.“, der nicht sagte, welches Feld fehlt (UI-Durchsicht M5).
-export type TenancyField = 'tenantName' | 'unitId' | 'start' | 'end' | 'deposit' | 'contractDate' | 'iban' | 'rentDueDay' | ScheduleField | RentRowField
+export type TenancyField = 'tenantName' | 'unitId' | 'start' | 'end' | 'persons' | 'deposit' | 'contractDate' | 'iban' | 'rentDueDay' | ScheduleField | RentRowField
 // `stored`: Einzug und Auszug des gespeicherten Mietverhältnisses. Ein Auszug vor dem Einzug wird nur gemeldet, wenn
 // eines der beiden Daten neu oder geändert ist (krumm, nicht kaputt, wie bei der IBAN); der Server prüft ebenso.
-export function tenancyRequired(form: { tenantName: string; unitId: string; start: string; end?: string }, stored?: { start: string; end: string | null }): Problem<TenancyField>[] {
+// #761: Die Personenzahl ist Pflicht und nicht mehr mit 2 vorbelegt; sie geht in den Personenschlüssel ein.
+export function tenancyRequired(form: { tenantName: string; unitId: string; start: string; end?: string; personHistory?: readonly { persons: string }[] }, stored?: { start: string; end: string | null }): Problem<TenancyField>[] {
   const problems: Problem<TenancyField>[] = []
   if (!form.tenantName.trim()) problems.push({ field: 'tenantName', short: 'Mieter fehlt', text: 'Mieter: Geben Sie den Namen des Mieters ein, etwa „Familie Müller“.' })
   if (!form.unitId) problems.push({ field: 'unitId', short: 'Wohnung fehlt', text: 'Wohnung: Wählen Sie die Wohnung, die vermietet ist.' })
   const day = /^\d{4}-\d{2}-\d{2}$/
   if (!day.test(form.start)) problems.push({ field: 'start', short: 'Einzug fehlt', text: 'Einzug: Geben Sie das Datum des Einzugs ein.' })
+  if (form.personHistory?.[0]?.persons.trim() === '') problems.push({ field: 'persons', short: 'Personenzahl fehlt', text: `Personen: Geben Sie die Zahl der Personen ein. ${PERSONS_HINT}` })
   const end = form.end ?? ''
   const unchanged = stored !== undefined && stored.start === form.start && (stored.end ?? '') === end
   if (!unchanged && day.test(form.start) && day.test(end) && end < form.start) {

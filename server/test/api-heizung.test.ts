@@ -329,7 +329,12 @@ test('#760: Heizstufen einer getrennt abgerechneten Heizperiode bleiben beim Zus
     assert.deepEqual([liste.separateSettlement, liste.openHeatingSplit], [false, undefined], 'kein Knopf „Vorauszahlung wieder zusammenführen“')
     const merge = await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', { separate: false })
     assert.equal(merge.status, 400)
-    assert.match(await errorFrom(merge), /schon ausgeschaltet/)
+    // #761: Der Satz nennt, warum es nichts zusammenzuführen gibt und ab wann es ginge; vorher „schon ausgeschaltet“.
+    assert.equal(await errorFrom(merge), 'Ab Mai 2024 lässt sich die Vorauszahlung nicht wieder zusammenführen: Der Monat gehört zur Heizperiode 2024/2025, die getrennt abgerechnet wird; ihre Heizvorauszahlungen rechnet deren Heizkostenabrechnung an, sie bleiben, wie sie sind. Zusammenführen ginge erst ab Mai 2025, und ab dann gilt keine getrennte Heizvorauszahlung mehr; es gibt also nichts zusammenzuführen.')
+    // Gewählt mitten in der getrennt abgerechneten Heizperiode: derselbe Satz mit diesem Monat.
+    const mitten = await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', { separate: false, month: '2024-11' })
+    assert.equal(mitten.status, 400)
+    assert.match(await errorFrom(mitten), /^Ab November 2024 lässt sich die Vorauszahlung nicht wieder zusammenführen: Der Monat gehört zur Heizperiode 2024\/2025, .* ab Mai 2025/)
     assert.deepEqual(await heizkosten(), vorher)
     // Entfernen sperrt die vorhandene Sperre `separate`, nicht `split`.
     assert.match((await s.api<{ blocked: string | null }>(`/api/heating-plants/${plant.id}/removal`)).blocked ?? '', /getrennt abgerechnet/)

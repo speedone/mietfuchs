@@ -1398,7 +1398,7 @@ test('Allgemeinverbrauch (#98): nach Personen verteilt, Speichern sendet meterRe
   await waitFor(() => expect(select(/Umlageschlüssel/i).querySelector('option[value="meter"]')).toBeTruthy())
   fireEvent.change(select(/Umlageschlüssel/i), { target: { value: 'meter' } })
   expect(select(/Zählertyp/i).value).toBe('kaltwasser')
-  expect((screen.getByRole('radio', { name: /^tragen Sie/ }) as HTMLInputElement).checked).toBe(true)
+  expect((screen.getByRole('radio', { name: /^wie bisher: nach den Wohnungszählern/ }) as HTMLInputElement).checked).toBe(true)
   fireEvent.click(screen.getByRole('radio', { name: /nach Personen/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
   await waitFor(() => expect(sent.length).toBe(1))

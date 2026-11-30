@@ -4,7 +4,7 @@
 // oder eigenen Empfängern gibt es kein „wie bisher“.
 import type { MeterRest } from './types.ts'
 
-export const STANDARD_ONLY = '„tragen Sie (wie bisher)“ geht nur, wenn alle Wohnungen an der Position beteiligt sind und der Hauptzähler der Bezugszähler ist. Wählen Sie sonst für den Verbrauch ohne eigenen Zähler einen Schlüssel, etwa „nach Fläche“.'
+export const STANDARD_ONLY = '„wie bisher: nach den Wohnungszählern“ geht nur, wenn alle Wohnungen an der Position beteiligt sind und der Hauptzähler der Bezugszähler ist. Wählen Sie sonst für den Verbrauch ohne eigenen Zähler einen Schlüssel, etwa „nach Fläche“.'
 
 // `participantUnitIds`: die Teilnehmer der Position, `null` (oder fehlend) heißt alle.
 export const standardMisplaced = (rest: MeterRest, participantUnitIds: readonly string[] | null | undefined): boolean =>

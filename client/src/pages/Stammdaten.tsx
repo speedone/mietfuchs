@@ -22,7 +22,7 @@ import { ibanForSave, ibanToInput, storedIbanInvalid } from '../ibanField'
 import { IBAN_LABELS, normalizeIban } from '../../../shared/iban.ts'
 import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_KIND_OPTIONS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, prepaymentColumn, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule } from '../tenancyModel'
 import { useOpenForm, useProperty, withProperty } from '../property'
-import { buildTenantChange, contactForm, defaultStart, EMPTY_NEW_TENANT, INTERIM_FEE_HINT, INTERIM_GAP_OPTIONS, parseMeterValue, successorHeatingNote, tenantChangeProblems, type ContactForm, type NewTenantForm, type TenantChangeField } from '../tenantChange'
+import { buildTenantChange, contactForm, defaultStart, EMPTY_NEW_TENANT, INTERIM_FEE_HINT, INTERIM_GAP_OPTIONS, parseMeterValue, successorHeatingNote, tenantChangeProblems, tenantChangeReadingQuestion, type ContactForm, type NewTenantForm, type TenantChangeField } from '../tenantChange'
 import { DEADLINE_SENTENCE, ownAddressWarning } from '../landlord'
 import { gapConsequence } from '../heatingSelfView'
 import PeriodCard from '../components/PeriodCard'
@@ -326,7 +326,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   // „Wohnung anlegen“ und „Mietverhältnis anlegen“ aus Cockpit, Abrechnung und Leerzustand (#554): dasselbe Formular wie
   // der Knopf der Karte. Ohne Wohnung bleibt das Mietverhältnis gesperrt wie dort; die Karte nennt dann den Grund.
   const newUnit = () => { unitErrors.clear(); setUnitForm({ ...EMPTY_UNIT }) }
-  const newTenancy = () => { tenErrors.clear(); setTenForm({ unitId: defaultTenancyUnitId(units.filter((u) => !flats.has(u.id)), tenancies, localToday()), tenantName: '', personHistory: [{ from: '', persons: '2' }], start: '', end: '', baseRents: [{ from: '', amount: '', ...EMPTY_RENT_EXTRA, reason: 'agreement' }], prepayments: [{ from: '', amount: '' }], ...EMPTY_TENANCY_EXTRA }) }
+  const newTenancy = () => { tenErrors.clear(); setTenForm({ unitId: defaultTenancyUnitId(units.filter((u) => !flats.has(u.id)), tenancies, localToday()), tenantName: '', personHistory: [{ from: '', persons: '' }], start: '', end: '', baseRents: [{ from: '', amount: '', ...EMPTY_RENT_EXTRA, reason: 'agreement' }], prepayments: [{ from: '', amount: '' }], ...EMPTY_TENANCY_EXTRA }) }
   // Der Fokus vorher auf den Knopf der Karte, wie oben auf das ✎ der Wohnung
   const newUnitButton = useRef<HTMLButtonElement>(null)
   const newTenancyButton = useRef<HTMLButtonElement>(null)
@@ -894,10 +894,19 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                     Personenzahl gültig ab
                     <input type="date" value={p.from} onChange={(e) => setTenForm({ ...tenForm, personHistory: tenForm.personHistory.map((x, k) => (k === i ? { ...x, from: e.target.value } : x)) })} />
                   </label>
-                  <label className="field">
-                    Personen
-                    <input value={p.persons} inputMode="numeric" onChange={(e) => setTenForm({ ...tenForm, personHistory: tenForm.personHistory.map((x, k) => (k === i ? { ...x, persons: e.target.value } : x)) })} />
-                  </label>
+                  {i === 0
+                    ? (
+                      // #761: ohne Vorbelegung und Pflicht; die erste Zeile meldet eine fehlende Zahl am Feld.
+                      <Field label="Personen" required {...tenErrors.field('persons')}>
+                        <input value={p.persons} inputMode="numeric" onChange={(e) => setTenForm({ ...tenForm, personHistory: tenForm.personHistory.map((x, k) => (k === i ? { ...x, persons: e.target.value } : x)) })} />
+                      </Field>
+                    )
+                    : (
+                      <label className="field">
+                        Personen
+                        <input value={p.persons} inputMode="numeric" onChange={(e) => setTenForm({ ...tenForm, personHistory: tenForm.personHistory.map((x, k) => (k === i ? { ...x, persons: e.target.value } : x)) })} />
+                      </label>
+                    )}
                   {tenForm.personHistory.length > 1
                     ? <button className="icon-btn danger" title="Zeile entfernen" aria-label="Zeile entfernen" onClick={() => { tenErrors.clear(); setTenForm({ ...tenForm, personHistory: tenForm.personHistory.filter((_, k) => k !== i) }) }}>🗑</button>
                     : <span />}
@@ -1360,6 +1369,7 @@ function TenantChangeDrawer({ tenancy, unit, plants, onClose, onDone }: {
   onDone: () => Promise<void>
 }) {
   const [meters, setMeters] = useState<Meter[]>([])
+  const confirm = useConfirm()
   const [endDate, setEndDate] = useState('')
   const [meterValues, setMeterValues] = useState<Record<string, string>>({})
   const [vacancy, setVacancy] = useState(false)
@@ -1429,6 +1439,22 @@ function TenantChangeDrawer({ tenancy, unit, plants, onClose, onDone }: {
     }
     errors.clear()
     setBusy(true)
+    // #761: dieselbe Rückfrage wie auf der Seite Zähler, bevor die Zwischenablesungen gespeichert werden.
+    if (change.body.readings.length > 0) {
+      let question: ReturnType<typeof tenantChangeReadingQuestion> = null
+      try {
+        const readings = await api<Reading[]>(withProperty('/api/readings', propertyId))
+        question = tenantChangeReadingQuestion(change.body.readings, change.body.end, meters, readings, todayIso())
+      } catch (e) {
+        errors.show(errorText(e))
+        setBusy(false)
+        return
+      }
+      if (question && !(await confirm(question))) {
+        setBusy(false)
+        return
+      }
+    }
     try {
       await api(withProperty(`/api/tenancies/${tenancy.id}/change`, propertyId), { method: 'POST', body: JSON.stringify(change.body) })
     } catch (e) {

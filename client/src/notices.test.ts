@@ -206,6 +206,8 @@ test('Heizanlage als Ziel: ohne Anlage zur Einrichtung, CO₂-Angaben auf der Se
   // Mit Anlage bleibt das Ziel aus PR 5 (Zeitraum der Heizung in den Stammdaten).
   expect(noticeTarget({ kind: 'heatingPlant', id: 'hp1' })?.tab).toBe('stammdaten')
   expect(noticeTarget({ kind: 'heatingCosts', id: 'hp1' })).toEqual({ tab: 'heizkosten', label: 'Hier beheben → Heizkosten', focus: { kind: 'heatingCosts', id: 'hp1' } })
+  // #761: Geräte und Ablesungen der eigenen Heizkostenabrechnung behebt man auf der Seite Zähler.
+  expect(noticeTarget({ kind: 'heatingDevices', id: 'hp1' })).toEqual({ tab: 'zaehler', label: 'Hier beheben → Zähler', focus: { kind: 'heatingDevices', id: 'hp1' } })
 })
 
 // Sichtprüfung S12/E54: Das Cockpit verkettete alle Hinweise zu einem Absatz von rund 25 Zeilen.

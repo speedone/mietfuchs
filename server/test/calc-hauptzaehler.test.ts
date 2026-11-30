@@ -44,7 +44,7 @@ test('Einliegerwohnung: der Rest des Hauptzählers ist der Verbrauch der eigenen
 
 test('Haben alle Wohnungen Zähler, bleibt es bei der Verteilung nach Wohnungszählern', () => {
   // Die Messdifferenz zum Hauptzähler (hier 10 m³) trägt dann niemand gesondert; das ist die
-  // bisherige Rechnung und bleibt es.
+  // bisherige Rechnung und bleibt es. #761: Ein Hinweis sagt es, keine Zahl ändert sich.
   const s = settle({
     units: [unit('a'), unit('b')],
     tenancies: [tenancy('t-a', 'a'), tenancy('t-b', 'b')],
@@ -53,7 +53,7 @@ test('Haben alle Wohnungen Zähler, bleibt es bei der Verteilung nach Wohnungsz�
   })
   assert.equal(share(s, 't-a'), 60000)
   assert.equal(share(s, 't-b'), 40000)
-  assert.deepEqual(codes(s), [])
+  assert.deepEqual(codes(s), ['meter.main-rest-shared'])
 })
 
 test('Ohne Hauptzähler: die eigene Wohnung ohne Zähler bekommt eine Warnung, gerechnet wird wie bisher', () => {

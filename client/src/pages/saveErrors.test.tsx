@@ -129,6 +129,8 @@ test('Stammdaten: die Ablehnung eines Mietverhältnisses steht im Dialog', async
   fireEvent.click(await screen.findByRole('button', { name: /Mietverhältnis anlegen/i }))
   fireEvent.change(screen.getByLabelText('Mieter'), { target: { value: 'Schmidt' } })
   fireEvent.change(screen.getByLabelText(/^Einzug/i), { target: { value: '2025-01-01' } })
+  // #761: Personen ohne Vorbelegung
+  fireEvent.change(screen.getByLabelText(/^Personen(?!zahl)/), { target: { value: '2' } })
   fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/i }))
   // Müller wohnt seit 2020 in derselben Wohnung (#204): erst die Rückfrage, dann geht es zum Server.
   fireEvent.click(await screen.findByRole('button', { name: /^Trotzdem speichern$/i }))
@@ -141,6 +143,8 @@ test('Stammdaten: überschneidet sich das neue Mietverhältnis, fragt die Seite 
   fireEvent.click(await screen.findByRole('button', { name: /Mietverhältnis anlegen/i }))
   fireEvent.change(screen.getByLabelText('Mieter'), { target: { value: 'Schmidt' } })
   fireEvent.change(screen.getByLabelText(/^Einzug/i), { target: { value: '2025-01-01' } })
+  // #761: Personen ohne Vorbelegung
+  fireEvent.change(screen.getByLabelText(/^Personen(?!zahl)/), { target: { value: '2' } })
   fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/i }))
   expect(await screen.findByText(/überschneidet sich in derselben Wohnung mit „Müller“ ab dem 01\.01\.2025/)).toBeTruthy()
   const frage = screen.getByRole('heading', { name: 'Mietverhältnisse überschneiden sich' }).closest('.dialog')
@@ -225,8 +229,9 @@ test('Stammdaten: ein leeres Mietverhältnis nennt Mieter und Einzug je am Feld 
   fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/i }))
   const alert = await screen.findByRole('alert')
   expect(alert.closest('footer')).not.toBeNull()
-  expect(alert.textContent).toMatch(/Bitte prüfen Sie 2 Angaben/)
-  expect(within(alert).getAllByRole('link').map((l) => l.textContent?.split(':')[0])).toEqual(['Mieter', 'Einzug'])
+  expect(alert.textContent).toMatch(/Bitte prüfen Sie 3 Angaben/)
+  // #761: Personen sind Pflicht und ohne Vorbelegung
+  expect(within(alert).getAllByRole('link').map((l) => l.textContent?.split(':')[0])).toEqual(['Mieter', 'Einzug', 'Personen'])
   expect(screen.getByLabelText('Mieter').getAttribute('aria-invalid')).toBe('true')
   expect(screen.getByLabelText('Einzug').getAttribute('aria-invalid')).toBe('true')
   fireEvent.click(within(alert).getByRole('link', { name: /^Einzug/ }))

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useFormError } from '../components/ErrorSummary'
 import Field from '../components/Field'
 import YearField from '../components/YearField'
@@ -27,8 +27,8 @@ import Table from '../components/Table'
 import HcaFields from '../components/HcaFields'
 import CutoffReadingForm from '../components/CutoffReadingForm'
 import { hcaSummary, isCutoffReading, ratedText } from '../hcaForm'
-import { useFocusTarget, useScrollToFocus, type FocusProps } from '../focus'
-import { gapNotice, reportedMeters, type MeterConsumption } from '../meterCheck'
+import { isSubject, useFocusTarget, useScrollToFocus, type FocusProps } from '../focus'
+import { gapNotice, heatingDeviceMeter, reportedMeters, type MeterConsumption } from '../meterCheck'
 import { itemsOfSettlement } from '../costPeriods'
 import { ifUnchanged, isStale, staleText, useSeenRecord, type StaleFields } from '../staleRecord'
 
@@ -107,6 +107,21 @@ export default function Zaehler({ units, focus, onFocusDone }: Props) {
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const scrollToFocus = useScrollToFocus()
   useFocusTarget(focus, 'meter', meters, (m) => m.id, (m) => { setOpenMeterId(m.id); setFocusedId(m.id); scrollToFocus() }, onFocusDone)
+  // #761 (Durchsicht K3): Geräte einer Anlage mit eigener Heizkostenabrechnung (`heatingDevices`): ein Gerät dieser Anlage
+  // aufklappen, zuerst eines, dem etwas fehlt.
+  const devicesOf = focus && isSubject(focus) && focus.kind === 'heatingDevices' && plants.length > 0 && meters.length > 0 ? focus.id : null
+  const deviceMeterId = devicesOf === null ? null : heatingDeviceMeter(devicesOf, plants, units, meters, reported)
+  const deviceJump = useRef({ scrollToFocus, onFocusDone })
+  deviceJump.current = { scrollToFocus, onFocusDone }
+  useEffect(() => {
+    if (devicesOf === null) return
+    if (deviceMeterId !== null) {
+      setOpenMeterId(deviceMeterId)
+      setFocusedId(deviceMeterId)
+      deviceJump.current.scrollToFocus()
+    }
+    deviceJump.current.onFocusDone?.()
+  }, [devicesOf, deviceMeterId])
   // Eine angefangene Ablesung meldet das Seitenfenster selbst bei useOpenForm an, sobald etwas eingetragen ist
   // (#145, #346 Schritt 7a); ein Wechsel von Seite, Objekt oder Zeitraum fragt dann nach.
 

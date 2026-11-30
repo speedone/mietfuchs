@@ -123,3 +123,18 @@ test('Durchsicht #757: Ablesedienst ohne Werte: der Satz nennt die Seite Heizkos
   expect(row.textContent).not.toMatch(/auf dieser Seite/)
   expect(row.textContent).toContain('Werte eintragen →')
 })
+
+// #761: Nur Pauschal- oder Inklusivmieter: oben stand „Entwurf“ und „Frist in … Tagen“, unten „Keine Abrechnung nötig“.
+test('#761: Haus nur mit Pauschale: oben keine Frist, sondern dieselbe Aussage wie unten', async () => {
+  page({ statements: [], notSettled: [{ tenancyId: 't1', tenantName: 'Müller', unitName: 'EG', costModel: 'flatRate', heatingModel: 'flatRate' }] })
+  expect(await screen.findByText(/Keine Abrechnung nötig: Alle Mietverhältnisse haben eine Pauschale oder Inklusivmiete/, {}, SLOW)).toBeTruthy()
+  expect(screen.getByText('keine Abrechnung nötig', { selector: '.badge' })).toBeTruthy()
+  expect(screen.queryByText(/^Frist in \d+ Tagen$|^Frist abgelaufen$/)).toBeNull()
+  expect(screen.queryByText('Entwurf', { selector: '.badge' })).toBeNull()
+})
+
+test('#761: mit Abrechnung bleibt die Frist oben', async () => {
+  page({})
+  expect(await screen.findByText(/^Frist in \d+ Tagen$|^Frist abgelaufen$/, {}, SLOW)).toBeTruthy()
+  expect(screen.queryByText('keine Abrechnung nötig', { selector: '.badge' })).toBeNull()
+})

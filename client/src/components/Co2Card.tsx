@@ -7,7 +7,8 @@ import { api, errorText } from '../api'
 import { useConfirm, useToast } from './feedback'
 import Term from './Term'
 import { useOpenWhenDiffers } from '../useDraft'
-import { CO2_ANSWER_OPTIONS, CO2_EMISSIONS_FIELD, CO2_ENCLOSED_JOINT, CO2_ENTRY_OPTIONS, CO2_ENTRY_QUESTION, CO2_EXAMPLE, CO2_NOT_A_SIGN, CO2_QUESTION, co2AnswerLabel, co2Body, co2EnclosedHelp, co2EntryLabel, co2Labels, co2ToForm, includesWaterNote, isEnclosed, probeLine, probeQuestion, showsEntry, type Co2Form } from '../co2Form'
+import { CO2_ANSWER_OPTIONS, CO2_EMISSIONS_FIELD, CO2_ENCLOSED_JOINT, CO2_ENTRY_OPTIONS, CO2_ENTRY_QUESTION, CO2_EXAMPLE, CO2_NOT_A_SIGN, CO2_QUESTION, co2AnswerLabel, co2Body, co2EnclosedHelp, co2FormGaps, co2EntryLabel, co2Labels, co2ToForm, includesWaterNote, isEnclosed, probeLine, probeQuestion, showsEntry, type Co2Form } from '../co2Form'
+import { andList } from '../../../shared/wording.ts'
 import type { HeatingPeriodView, Tenancy } from '../types'
 import { ErrorSummary, useFormError } from './ErrorSummary'
 import { NoticeBox } from './Notice'
@@ -44,6 +45,7 @@ export default function Co2Card({ view, tenancies, unitsCount, hasSelfUsed = fal
   const [moreOpen, setMoreOpen] = useState(false)
   const moreId = useId()
   const service = (form.answer === 'deducted' || form.answer === 'shown') && !enclosed
+  const gaps = service ? co2FormGaps(form, view.co2?.areaM2 ?? null) : []
   const url = withProperty(`/api/heating-plants/${view.plantId}/periods/${view.period}/co2`, propertyId)
 
   async function save() {
@@ -182,11 +184,12 @@ export default function Co2Card({ view, tenancies, unitsCount, hasSelfUsed = fal
             {text('landlordCo2', labels.landlordCo2)}
             {form.answer === 'deducted' && (hasSelfUsed || form.selfLandlord.trim() !== '') && text('selfLandlord', 'davon für Ihre selbst bewohnte Wohnung')}
           </div>
-          {/* Laienprobe B21: die Berechnungsgrundlagen der Einstufung (§ 7 Abs. 3 CO2KostAufG). */}
-          {(form.emissionsKg.trim() === '' || form.serviceArea.trim() === '') && (
+          {/* Laienprobe B21: die Berechnungsgrundlagen der Einstufung (§ 7 Abs. 3 CO2KostAufG). #761: dieselbe Regel wie der
+              Hinweis der Abrechnung (`co2FormGaps`); vorher nannte die Karte nur Ausstoß und Fläche als Mindestangaben. */}
+          {gaps.length > 0 && (
             <NoticeBox level="warning" action={<>
-              Für den Ausweis in der Abrechnung mindestens nötig: der CO₂-Ausstoß insgesamt (kg) und die Wohnfläche aus der CO₂-Seite der Abrechnung.
-              Aus ihnen ist der Wert je m² berechnet; die Abrechnung muss neben der Einstufung auch ihre Berechnungsgrundlagen nennen,
+              Für den Ausweis in der Abrechnung fehlen noch {andList(gaps)}, wie auf der CO₂-Seite der Abrechnung angegeben.
+              Die Abrechnung muss den Anteil der Mieter, die Einstufung und ihre Berechnungsgrundlagen nennen,
               sonst darf jeder Mieter seinen Anteil an den Heizkosten kürzen (§ 7 Abs. 3 und 4 CO2KostAufG). Ob ein Gericht weitere Angaben
               verlangt, ist nicht entschieden; legen Sie deshalb {homeowners ? 'die Einzelabrechnung (Heizung) Ihrer Wohnung' : 'die Abrechnung des Messdienstes'} bei.
             </>} />

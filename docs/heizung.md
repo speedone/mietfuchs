@@ -54,7 +54,8 @@ Zählern und Positionen in repository.ts (heating.ts importiert von dort, nie um
   Mietverhältnisse und den frühesten offenen Monat. Der Knopf „Vorauszahlung wieder zusammenführen“ steht dann auch ohne
   `separateSettlement` (`openHeatingSplit` in der Liste der Route, `separateActions`), und `planOff` schlägt diesen Monat
   vor; so führt der Weg immer bis zum Entfernen. Zusammengeführt wird beim Entfernen nicht. **Monate einer getrennt
-  abgerechneten Heizperiode zählen nie** (`mergeable` in db/separateSettlement.ts, die eine Stelle für Erkennung, Vorschau
+  abgerechneten Heizperiode zählen nie** (`mergeable` in db/separateSettlement.ts; gibt es deshalb nichts zusammenzuführen, nennt die Ablehnung Monat,
+  Heizperiode und den ersten Monat danach, `nothingToMergeText`, #761; die eine Stelle für Erkennung, Vorschau
   und Schreiben, `mergeRowsOf`; Nachprüfung M1 und 2): Ihre Heizstufen gehören zu Weg d, das Zusammenführen fasst sie nicht
   an, auch wenn davor und danach zusammengeführt wird (dann wechselt die Staffel an den Grenzen der Heizperiode: davor eine
   Vorauszahlung, darin beide Staffeln wie bisher, danach wieder eine; Zufallsprüfung in invariant-heizperiode.test.ts) (vorher setzte es nach dem Ausschalten die Vorauszahlung der offenen
@@ -85,7 +86,10 @@ ihres Objekts (`period_start_month` NULL) oder in eigenen Heizperioden (`period_
 - **Positionen tragen den Schlüssel ihrer Heizperiode**, sonst 400. Eine neue ohne Angabe kommt in
   die Heizperiode, die in ihrem Objektzeitraum endet. **Den Rhythmus ändert nur der Wechsel mit
   Vorschau** ([db/heatingPeriodChange.ts](../server/src/db/heatingPeriodChange.ts)), nie `PUT`; er
-  schlüsselt Positionen um, erfasst Korrekturen neu und lässt Abgeschlossenes unangetastet.
+  schlüsselt Positionen um, erfasst Korrekturen neu und lässt Abgeschlossenes unangetastet. Hängen an einer betroffenen
+  Heizperiode Angaben, sperrt er; der Satz nennt, was erfasst ist (`recordedOf`: Anteil, Warmwasser, Vorrat, CO₂-Angaben,
+  Schätzungen, Werte eines Ablesedienstes, Pflichtangaben), und den Weg über „Niemand“ nur bei eigener Abrechnung mit
+  erfasstem Anteil (#761; vorher stand er bei jeder Anlage zuerst).
 - **Die laufende Heizperiode ist erreichbar** (#690, `runningHeatingPeriod`): Liegt heute im gewählten Zeitraum P und
   endet die Heizperiode von heute erst nach P (Kalenderjahr, Heizung Juli bis Juni, heute im November), liefert
   `heatingPeriodViews` sie zusätzlich (`current`), das Kostenformular bietet sie zusätzlich an (`heatingItemPeriods` mit
@@ -295,6 +299,9 @@ zeigt sie live). Rechtswerte in [shared/law/co2kostaufg.ts](../shared/law/co2kos
   - Die KI-Auslesung der Messdienstabrechnung kennt weder Haken noch „liegt bei“. Tests:
     calc-messdienst-sammelbetrag.test.ts (mit Invariante und den Befunden der Durchsicht),
     api-messdienst-sammelbetrag.test.ts, client/src/sammelbetrag.test.tsx.
+- **Was dem Ausweis fehlt** (§ 7 Abs. 3 CO2KostAufG), steht einmal in `co2StatementGaps` (shared/co2Probe.ts): Der Hinweis
+  `co2.incomplete` (`ausweisGaps`) und der Kasten der Karte „CO₂-Kosten“ (`co2FormGaps`) nennen dieselben Lücken (#761;
+  vorher nannte die Karte nur Ausstoß und Fläche).
 - **Kürzungen** je Mieter auf seine gedruckten Zeilen im Topf, nie summiert: 3 % nach § 7 Abs. 4
   CO2KostAufG (`co2.missing`, `co2.service-unsplit`, `co2.incomplete`, `co2.sum-check`,
   `co2.fuel-unknown`, `co2.missing-first-year`), 15 % bei Warmwasser nach Formel
@@ -616,7 +623,11 @@ Gewichten durch `distributeCents`. Tests bauen Beispiel A mit `selfSnapshot()`
   `heating.self-incomplete`); die Zeile „Anteil“ folgt dem Code, die Zeile „Zählerstände“ im Cockpit nennt ihn weiter
   (`selfHeatingReadings`). **Dieselben Sätze wie die Zeile „Ablesungen“** (#757): Fehlen Geräte (`missingDevicesLines`)
   oder meldet die Abrechnung eine Warnung oder einen Fehler, den shared/heatingTodo.ts der Zeile `readings` zuordnet, ist
-  die Cockpit-Zeile rot statt „vollständig“ und springt zur Seite Zähler (beim Ablesedienst zur Seite Heizkosten). **Kesseltausch**: Ausweis und Hinweise nach § 6a hängt die Berechnung an die Anlage, die am
+  die Cockpit-Zeile rot statt „vollständig“ und springt zur Seite Zähler (beim Ablesedienst zur Seite Heizkosten). **Der Knopf
+  „Hier beheben“ führt dorthin, wo der Text es sagt** (#761): Fehlende Skala (`heating.hca-factor-missing`), fehlender Stand
+  (`heating.self-incomplete` mit `missing`, nicht beim Ablesedienst), `heating.unit-without-device` und
+  `heating.no-consumption` ohne Geräte tragen den Bezug `heatingDevices` (Anlage, Seite Zähler); wer einen Bezug einer
+  Anlage zuordnet, fragt `plantOfSubject` (client/src/notices.ts), nicht die Art. **Kesseltausch**: Ausweis und Hinweise nach § 6a hängt die Berechnung an die Anlage, die am
   Ende der Heizperiode heizt (`host`); `lineOf` bildet die Linie (`lineRoot`), Hinweise an einer Partneranlage zählen
   als weiterer Hinweis, und die übrigen Anlagen nennen bei § 6a diese Anlage mit Sprung dorthin. **Vergleichswert**: Weg und Hilfe nur, wo Mietfuchs Nr. 4 selbst
   rechnet (Wärmezähler, Wärme nicht nach § 11 ausgenommen); mit Heizkostenverteilern oder für das Warmwasser allein ein
@@ -723,6 +734,9 @@ bewerteten Einheiten ergeben dieselben Beträge, gleich woher (Test).
   Heizung zuzuschlagen ginge zu Lasten der Mieter, die Anlage zu sperren nähme die ganze Heizung; der Hinweis mit Betrag
   lässt die Wahl beim Vermieter. Der Block der Beträge je Nutzer im Ausweis (`selfBlocksOf`) verteilt die Zeilen des
   Vermieters weiter nach den Gewichten; der Teil Warmwasser hat dort keine Gewichte (offen, nur Ausweis).
+- **Rohrwärme** (`heating.pipe-heat`, hint, #219): bei Heizkostenverteilern, außer die Antwort zum Wärmeschutz lautet „Ja,
+  beides“ (`insulationRule: 'applies'`, Leitungen überwiegend gedämmt; #761), denn § 7 Abs. 1 Satz 3 HeizkostenV setzt
+  überwiegend ungedämmte Leitungen voraus. „Nein“ sagt über die Leitungen allein nichts, der Hinweis bleibt.
 - **Einheitsskala**: Ablesewert × Bewertungsfaktor; **Produktskala**: wie abgelesen. Ohne Skala oder
   Faktor `heating.hca-factor-missing`, keine Verteilung. Skala und Faktor nur am Typ `hkv`; ein Gerät
   mit anderem Faktor ist ein neuer Zähler; gesperrt (409), sobald seine Ablesungen eine
@@ -948,7 +962,10 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   kWh aus Leistung, Laufzeit und Tagen, Zwischenzähler oder eigene Schätzung mit Pflichtgrundlage,
   Euro als Anteil an der Stromrechnung samt Grundpreis (Festlegung). Legt beide Positionen in einer
   Transaktion an; 409, wenn etwas abgeschlossen ist, 409 `despiteExisting` bei schon gebuchtem
-  Betriebsstrom, 400 bei Abzügen über der Rechnung (dieselbe Summenregel im Kostenformular). Die
+  Betriebsstrom, 400 bei Abzügen über der Rechnung (dieselbe Summenregel im Kostenformular). Bei eigener Abrechnung
+  (`selfActive` in der Heizperiode) folgt das Ziel der Warmwasserbereitung: ohne Warmwasser „Heizung“, verbunden „beides“,
+  getrennt bereitet 400 mit dem Weg über das Kostenformular (#761; vorher immer „beides“, das an einer Anlage ohne
+  Warmwasser die eigene Buchung ablehnte); vor ihrem Beginn wie bei freien Schlüsseln. Die
   Grundlage steht in `operating_power_basis` und im Rechenweg, denn der Vermieter muss sie darlegen
   können (VIII ZR 27/07, Leitsatz c). Prozentspannen der Literatur nur im Lexikon (V ZR 166/15 Rn. 14
   legt keinen Wert fest). Kein Eintrag im Regelverzeichnis.
@@ -1071,6 +1088,10 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   Energie, Tabelle in shared-heating-kind.test.ts), die ein Mietverhältnis mit „Mieter heizt selbst“ trägt. Text: Position, Betrag, die Selbstversorger mit
   Anteil, was zu prüfen ist (löschen, auf andere Wohnungen beschränken, Angabe am Mietverhältnis). Ohne Paragrafen. Für
   diese Positionen entfällt `co2.self-supply-items`.
+- **Aufstellung zur Kaution** (db/deposits.ts): Die getrennte Heizkostenabrechnung einer Anlage steht für einen
+  Selbstversorger aus, sobald eine Position der Anlage in der Heizperiode seine Wohnung treffen kann (`itemReaches` in
+  shared/heatingModel.ts, bewusst weit wie `hasHeatingCost`; #761). Vorher fragte sie nur `settlesHeating` und nannte die
+  Abrechnung nicht, obwohl die Berechnung ihn dort mitrechnet (`co2.self-supply-mixed`).
 - Heizpositionen nur von Selbstversorgern: keine Kürzung nach § 7 Abs. 4 CO2KostAufG oder § 12
   HeizkostenV, sondern `co2.self-supply-items`; gemischt mit Positionen einer Heizanlage
   `co2.self-supply-mixed` (error).

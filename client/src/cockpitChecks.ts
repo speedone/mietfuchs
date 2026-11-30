@@ -4,6 +4,7 @@ import { selfUsedWithin } from '../../shared/unitUsage.ts'
 import { isNotAllocable } from './types'
 import { fmtDate, fmtEuro } from './api'
 import { andList, countOf } from '../../shared/wording.ts'
+import { inheritedText, type Inherited } from '../../shared/landlord.ts'
 
 // Nicht umlagefähige Positionen werden nie verteilt (calc.ts, `isNotAllocable`), ihr gespeicherter
 // Schlüssel bedeutet also nichts (#142). Zählten sie mit, verlangte das Cockpit Ablesungen für eine
@@ -101,6 +102,9 @@ export function landlordCheck(
   landlord: { landlordName: string; landlordAddress: string; iban: string },
   own: boolean,
   ownSignature = false,
+  // #761: Was ein anderer Vermieter am Objekt aus den Einstellungen erbt (`inheritedForOther`); dann fragt die Zeile, ob das
+  // stimmt. Ein Hinweis, der nie als offen zählt; er entfällt mit eigenen Angaben am Objekt oder der Übernahme dort.
+  inherited: readonly Inherited[] = [],
 ): { level: 'gruen' | 'gelb'; detail: string; cta?: string; hint: true } {
   const name = landlord.landlordName.trim()
   const address = landlord.landlordAddress.trim()
@@ -108,10 +112,21 @@ export function landlordCheck(
     return { level: 'gelb', hint: true, cta: 'Vermieter eintragen',
       detail: `Der Name des Vermieters fehlt. Ohne ihn stehen im Anschreiben weder Absender noch Unterschrift; das genügt nur, wenn Ihr Briefpapier den Absender nennt. Tragen Sie Name, Anschrift und Bankverbindung ${own ? 'in den Stammdaten beim Objekt' : 'in den Einstellungen'} ein.` }
   }
+  if (inherited.length > 0) {
+    const what = andList(inherited.map((x) => (x.field === 'iban' ? 'Bankverbindung' : x.label)))
+    return { level: 'gelb', hint: true, cta: 'Angaben prüfen',
+      detail: `Am Objekt steht ein anderer Vermieter als in den Einstellungen; ${what} ${inherited.length === 1 ? 'kommt' : 'kommen'} aus den Einstellungen: ${inheritedText(inherited)}. Stimmt das?` }
+  }
   const who = name === '' ? 'Kein Name eingetragen, das Anschreiben trägt Ihre eigene Unterschrift' : name
   const where = address === '' ? 'ohne eigene Anschrift, die Rücksendeangabe nennt die Adresse des Objekts' : address
   return { level: 'gruen', hint: true, detail: `${who} · ${where} · ${landlord.iban.trim() === '' ? 'keine IBAN eingetragen' : 'IBAN eingetragen'}` }
 }
+
+// Nur Pauschale oder Inklusivmiete (#93): Niemand bekommt eine Abrechnung, also gibt es auch keine Frist. Eine Stelle für
+// die Zeile „Abgeschlossen & versendet“ und die Marken im Kopf (#761: oben stand „Frist in … Tagen“ und „Entwurf“, unten
+// „Keine Abrechnung nötig“).
+export const nothingToSettle = (s: { statements: readonly unknown[]; notSettled?: readonly { usageConflict?: unknown }[] }): boolean =>
+  s.statements.length === 0 && (s.notSettled ?? []).length > 0 && (s.notSettled ?? []).every((n) => !n.usageConflict)
 
 // Unterzeile unter der Überschrift des Cockpits. Beim Erststart (#180) steht dort keine
 // Checkliste, sondern zwei Knöpfe zum Anfangen; eine Zahl offener Punkte, die nirgends

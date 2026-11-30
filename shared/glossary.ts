@@ -1413,6 +1413,15 @@ export const GLOSSARY = {
     topic: 'period',
     title: 'Leistungsprinzip',
     short: 'Eine Rechnung gehört in den Abrechnungszeitraum, in dem die Leistung erbracht wurde; reicht sie über zwei Zeiträume, teilt Mietfuchs kalte Betriebskosten nach Tagen auf. Heizkosten richten sich nach dem Verbrauch im Zeitraum und werden nicht nach Tagen geteilt.',
+    // #761 (Durchsicht von #781): Die Kachel „Gesamtkosten“ verlinkt „andere Zeiträume“ hierher; gemeint sind die Teile
+    // einer Versorgerrechnung, die Mietfuchs über die Lieferungen der Heizanlage abgrenzt (`fuelCarry`, docs/heizung.md
+    // „Lieferungen und Abgrenzung“). Quelle: § 7 Abs. 2 HeizkostenV (Kosten der verbrauchten Brennstoffe), VIII ZR 156/11.
+    more: [
+      {
+        heading: 'Versorgerrechnungen über den Jahreswechsel',
+        text: 'Ist eine Rechnung des Versorgers auf der Seite Heizkosten als Lieferung erfasst und reicht sie über das Ende des Zeitraums, etwa Gas von Oktober bis September, grenzt Mietfuchs sie ab: Umgelegt werden die Kosten des im Zeitraum verbrauchten Brennstoffs (§ 7 Abs. 2 HeizkostenV). Geteilt wird nach einem eingetragenen Anteil, nach Zählerständen genau an der Grenze, nach einer Zwischenrechnung oder Teilmengen der Rechnung, sonst nach Gradtagen; feste Preisbestandteile wie der Grundpreis nach Tagen. Unter „Gesamtkosten“ steht der Teil, der in einen anderen Zeitraum gehört, als „davon … für andere Zeiträume“, ein Teil aus einer Rechnung eines anderen Zeitraums als „dazu … aus Rechnungen anderer Zeiträume“.',
+      },
+    ],
     example: 'Grundsteuer 2025 über 480 € bei einer Abrechnung von Mai bis April: 120 von 365 Tagen gehören in 2024/2025 (157,81 €), 245 Tage in 2025/2026 (322,19 €).',
     norm: 'BGH, Urteil vom 20.02.2008, VIII ZR 49/07; BGH, Urteil vom 01.02.2012, VIII ZR 156/11',
     needed: 'Nur wenn eine Rechnung einen anderen Zeitraum hat als Ihre Abrechnung. Tragen Sie dann unter „Weitere Angaben“ den Leistungszeitraum ein.',

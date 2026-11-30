@@ -8,7 +8,7 @@ import { localToday } from '../periodForm'
 import { sentAtRefusal } from '../sentAtStep'
 import { isNotAllocable, usageOf } from '../types'
 import { rentedWithin, usageAt } from '../../../shared/unitUsage.ts'
-import { bankOpenText, participatingUnits, cockpitSubtitle, itemsDetail, landlordCheck, LANDLORD_CHECK, noCostsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep } from '../cockpitChecks'
+import { bankOpenText, participatingUnits, cockpitSubtitle, itemsDetail, landlordCheck, LANDLORD_CHECK, noCostsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, nothingToSettle } from '../cockpitChecks'
 import { coverageCheck, filesByItem, partsBySource } from '../receipts'
 import { api, fmtEuro, fmtDate, loadErrorText } from '../api'
 import { isFresh, useLoad } from '../useLoad'
@@ -29,6 +29,7 @@ import EmptyState from '../components/EmptyState'
 import { startStep } from '../emptyStock'
 import { ibanHintTitle, invalidIbans } from '../ibanCheck'
 import { addressCheckDetail, addressFindings, effectiveLandlord } from '../landlord'
+import { inheritedForOther } from '../../../shared/landlord.ts'
 import { GUIDES, type GuideId } from '../../../shared/guides.ts'
 import { settlementTotals } from '../../../shared/settlementTotals.ts'
 import CarryNote from '../components/CarryNote'
@@ -205,7 +206,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
       const own = property?.landlordName != null
       // Eine eigene Unterschrift in jedem Anschreiben nennt den Erklärenden (wie `senderMissing`)
       const ownSignature = settlement.statements.length > 0 && settlement.statements.every((st) => (settlement.letters?.[st.tenancyId]?.texts?.signature ?? '').trim() !== '')
-      const check = landlordCheck(effectiveLandlord(property ?? null, settings), own, ownSignature)
+      const check = landlordCheck(effectiveLandlord(property ?? null, settings), own, ownSignature, inheritedForOther(property ?? null, settings))
       const fix = senderFix(own)
       list.push({ title: LANDLORD_CHECK, ...check, ...(check.level === 'gelb' ? { tab: fix.tab, focus: fix.focus } : {}) })
     }
@@ -388,7 +389,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
     const closed = settlement.closed
     // #337: Ein gespeichertes Datum nach heute oder vor dem Ende des Zeitraums ist kein tatsächlicher Versand.
     const implausibleSent = closed?.sentAt ? sentAtRefusal(closed.sentAt, settlement.period.to, localToday()) : null
-    if (settlement.statements.length === 0 && (settlement.notSettled ?? []).length > 0 && (settlement.notSettled ?? []).every((n) => !n.usageConflict)) {
+    if (nothingToSettle(settlement)) {
       // Nur Pauschale oder Inklusivmiete (#93): Es gibt keine Abrechnung, also auch keine Frist.
       list.push({ title: 'Abgeschlossen & versendet', level: 'gruen',
         detail: 'Keine Abrechnung nötig: Alle Mietverhältnisse haben eine Pauschale oder Inklusivmiete.' })
@@ -465,12 +466,19 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
           // Ohne Daten gibt es weder einen Entwurf noch eine Frist, die zu nennen wäre (N12).
           isFresh(loadState) && !fresh && (
             <>
-              {statusBadge}
-              {settlement && !settlement.closed?.sentAt && (
-                <span className={`badge ${daysLeft < 0 ? 'red' : 'gray'}`}>
-                  {daysLeft >= 0 ? `Frist in ${daysLeft} Tagen` : 'Frist abgelaufen'}
-                </span>
-              )}
+              {/* #761: Ohne Abrechnung gibt es weder Entwurf noch Frist; die Marke sagt dasselbe wie die Zeile unten. */}
+              {settlement && nothingToSettle(settlement)
+                ? <span className="badge gray">keine Abrechnung nötig</span>
+                : (
+                  <>
+                    {statusBadge}
+                    {settlement && !settlement.closed?.sentAt && (
+                      <span className={`badge ${daysLeft < 0 ? 'red' : 'gray'}`}>
+                        {daysLeft >= 0 ? `Frist in ${daysLeft} Tagen` : 'Frist abgelaufen'}
+                      </span>
+                    )}
+                  </>
+                )}
             </>
           )
         }

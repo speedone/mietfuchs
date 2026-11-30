@@ -35,7 +35,7 @@ const shown = (select: HTMLSelectElement) => select.options[select.selectedIndex
 
 test('wer nichts einstellt, sieht nur die Frage, „tragen Sie“ ist gewählt, und das Formular bleibt ohne Angabe', () => {
   render(<Harness start={water} />)
-  expect(radio(/^tragen Sie/).checked).toBe(true)
+  expect(radio(/^wie bisher: nach den Wohnungszählern/).checked).toBe(true)
   expect(screen.queryByLabelText(/Bezugszähler/)).toBeNull()
   expect(last.meterRest).toBeNull()
 })
@@ -76,7 +76,7 @@ test('Zwischenzähler „Garten“ direkt an die Garage: sendet die Einheit, ang
 test('„wie bisher“ mit Zwischenzähler gespeichert: angezeigt als „tragen Sie“, die Gruppe des Zwischenzählers mit ihren Häkchen', () => {
   const stored: ItemForm = { ...water, meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'standard', unitIds: null, subMeters: [{ meterId: 'garten', target: { key: 'persons', unitIds: ['eg', 'og'] } }] } }
   render(<Harness start={stored} />)
-  expect(radio(/^tragen Sie/).checked).toBe(true)
+  expect(radio(/^wie bisher: nach den Wohnungszählern/).checked).toBe(true)
   const sub = screen.getByLabelText(/Zwischenzähler „Garten“/) as HTMLSelectElement
   expect(sub.value).toBe('persons')
   const group = within(screen.getByRole('group', { name: /Wohnungen für „Garten“/ }))
@@ -89,7 +89,7 @@ test('„wie bisher“ mit Zwischenzähler gespeichert: angezeigt als „tragen 
 test('Zwischenzähler bei „tragen Sie“: wählbar ohne andere Antwort, der letzte entfernt heißt wieder ohne Angabe', () => {
   render(<Harness start={water} />)
   fireEvent.change(screen.getByLabelText(/Zwischenzähler „Garten“/), { target: { value: 'excluded' } })
-  expect(radio(/^tragen Sie/).checked).toBe(true)
+  expect(radio(/^wie bisher: nach den Wohnungszählern/).checked).toBe(true)
   expect(last.meterRest).toMatchObject({ key: 'standard', referenceMeterId: null, subMeters: [{ meterId: 'garten', target: 'excluded' }] })
   expect(screen.queryByLabelText(/Bezugszähler/)).toBeNull()
   fireEvent.change(screen.getByLabelText(/Zwischenzähler „Garten“/), { target: { value: 'none' } })
@@ -101,7 +101,7 @@ test('Eigenanteil gespeichert: als eigene Antwort gewählt angezeigt', () => {
   const stored: ItemForm = { ...water, meterRest: { referenceMeterId: null, behindMeterIds: null, key: 'selfUse', unitIds: null, subMeters: [{ meterId: 'garten', target: 'excluded' }] } }
   render(<Harness start={stored} />)
   expect(radio(/als Ihr Eigenanteil/).checked).toBe(true)
-  expect(radio(/^tragen Sie/).checked).toBe(false)
+  expect(radio(/^wie bisher: nach den Wohnungszählern/).checked).toBe(false)
   expect(screen.queryByRole('radio', { name: /trägt der Vermieter/ })).toBeNull()
 })
 
@@ -112,4 +112,27 @@ test('nur auf bestimmte Wohnungen: abgehakt wird die Liste der Empfänger', () =
   const group = within(screen.getByRole('group', { name: /Empfänger des Allgemeinverbrauchs/ }))
   fireEvent.click(group.getByLabelText('Garage'))
   expect(last.meterRest?.unitIds).toEqual(['eg', 'og'])
+})
+
+// #761 (Durchsicht K2): „wie bisher“ ausdrücklich wählen beendet den Hinweis der Abrechnung, ohne Zahl zu ändern; gespeichert als
+// Schlüssel `standard` ohne Zwischenzähler, abgewählt wieder ohne Angabe.
+test('#761: Haken „So gewollt“ speichert standard ohne Zwischenzähler, abgewählt wieder ohne Angabe', () => {
+  render(<Harness start={water} />)
+  const box = screen.getByRole('checkbox', { name: /^So gewollt/ }) as HTMLInputElement
+  expect(box.checked).toBe(false)
+  fireEvent.click(box)
+  expect(last.meterRest).toEqual({ referenceMeterId: null, behindMeterIds: null, key: 'standard', unitIds: null, subMeters: [] })
+  expect(radio(/^wie bisher: nach den Wohnungszählern/).checked).toBe(true)
+  expect((screen.getByRole('checkbox', { name: /^So gewollt/ }) as HTMLInputElement).checked).toBe(true)
+  fireEvent.click(screen.getByRole('checkbox', { name: /^So gewollt/ }))
+  expect(last.meterRest).toBeNull()
+  // Eine andere Antwort: kein Haken.
+  fireEvent.click(radio(/nach Fläche/))
+  expect(screen.queryByRole('checkbox', { name: /^So gewollt/ })).toBeNull()
+})
+
+// #761 Durchsicht: Mit beschränkten Teilnehmern nimmt der Server `standard` nicht an (STANDARD_ONLY); dann kein Haken.
+test('#761: Haken „So gewollt“ nicht bei einer Position mit beschränkten Teilnehmern', () => {
+  render(<Harness start={{ ...water, participants: ['eg'] }} />)
+  expect(screen.queryByRole('checkbox', { name: /^So gewollt/ })).toBeNull()
 })
