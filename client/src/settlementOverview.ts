@@ -120,8 +120,10 @@ export function alreadyAppliesNote(letter: Pick<StatementLetter, 'adjustment'> |
 export function endsBeforeNote(letter: Pick<StatementLetter, 'adjustment'> | null | undefined, chosenCents: number | null, end: string | null | undefined, from: string, undistributed: Undistributed | null = null): string | null {
   if (!letter || undistributed || letter.adjustment.mode === 'none' || letter.adjustment.newCents !== null || chosenCents === null) return null
   if (end == null || !endsBefore(end, from)) return null
-  return `Brief kündigt keine Anpassung an: Mietverhältnis endet am ${fmtDate(end)}, vor ${monthName(from)}`
+  return endsBeforeText(end, from)
 }
+// Der Satz einmal, für die Tabelle der Seite Abrechnung und die Übersicht „Ergebnis je Mieter“ (#762, Punkt 4).
+export const endsBeforeText = (end: string, from: string): string => `Brief kündigt keine Anpassung an: Mietverhältnis endet am ${fmtDate(end)}, vor ${monthName(from)}`
 // Der Weg, es zu ändern, einmal unter der Tabelle.
 export const ADJUSTMENT_NOTE =
   'Die neue Vorauszahlung kündigt der Brief nach § 560 Abs. 4 BGB an. Sie ändern Betrag und Monat je Mieter über „Ansehen“ und dort „Anschreiben bearbeiten“ oder kündigen dort nichts an; ' +

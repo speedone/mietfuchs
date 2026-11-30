@@ -112,3 +112,12 @@ test('#763: Stand des Postens einer abgeschlossenen Abrechnung in den Hinweisen 
   expect(notesOf({ balanceCents: 12000, openBalanceCents: 0 })).toContain('Guthaben erstattet')
   expect(notesOf({ balanceCents: -30000 }).some((n) => /offen|beglichen/.test(n))).toBe(false)
 })
+
+// #762, Nachtrag Punkt 4: der Grund in der Zeile, wie die Tabelle der Seite Abrechnung (`endsBeforeNote`).
+test('#762 Punkt 4: „Brief kündigt keine Anpassung an“ mit Grund bzw. Ende als Tatsache', () => {
+  const base = settledRow({ adjustment: 'none' })
+  const open = rowView({ ...base, endNote: { end: '2026-04-30', before: '2026-05' } }, 'k')
+  expect(open.settled && open.notes).toEqual(['Brief kündigt keine Anpassung an: Mietverhältnis endet am 30.04.2026, vor Mai 2026'])
+  const closed = rowView({ ...base, state: { kind: 'sent', closedAt: '2026-03-10T10:00:00.000Z', sentAt: '2026-03-10' }, endNote: { end: '2026-04-30', before: null } }, 'k')
+  expect(closed.settled && closed.notes).toEqual(['Brief kündigt keine Anpassung an', 'Mietverhältnis endet laut Stammdaten am 30.04.2026'])
+})

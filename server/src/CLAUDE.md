@@ -795,7 +795,12 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   `adjustment.beforeCents` und `heatingBeforeCents` ab, sie friert mit dem Abschluss ein (additiv, Format 1); ein Abschluss ohne sie
   zeigt kein „bisher“ und keine Änderung (`beforeMissing`), die Übersicht liest nie den Text des Briefs zurück. Was an einem Objekt
   nicht zu lesen ist (unlesbarer oder neuerer Stand, Fehler der Rechnung), ist ein Satz in `problems` seines Teils, die übrigen
-  Objekte erscheinen; kein Rat zum Wiederöffnen. Weicht ein Abschluss von der heutigen Rechnung ab, sagt es `deviation`. **Eine offene Abrechnung ohne Ergebnisreife** (Zeitraum bzw. Heizperiode läuft noch, oder keine Kosten erfasst bei Vorauszahlungen über 0) hat kein Ergebnis und zählt nicht in die Summen (`openCaveat` in tenantOverview.ts, eine Regel für Betriebs- und Heizkostenzeilen); ein Abschluss nie.
+  Objekte erscheinen; kein Rat zum Wiederöffnen. Weicht ein Abschluss von der heutigen Rechnung ab, sagt es `deviation`. **Ende vor der neuen Vorauszahlung** (#762,
+Nachtrag Punkt 4, `endNote` der Zeile, `tenancyEndsOf` in index.ts): Offen nennt die Zeile den Grund, wenn das Anschreiben eine
+gewählte Anpassung weglässt, weil das Mietverhältnis vor ihrem Monat endet (`endsBefore`, Satz `endsBeforeText` wie die Tabelle
+der Seite Abrechnung); abgeschlossen nur „Mietverhältnis endet laut Stammdaten am …“ als Tatsache, ohne Aussage über den Brief,
+denn das Ende kann nach dem Abschluss eingetragen worden sein und der eingefrorene Stand hält den Grund nicht fest. Ohne Ende
+fehlt das Feld (die Fixtures der Leser bleiben). **Eine offene Abrechnung ohne Ergebnisreife** (Zeitraum bzw. Heizperiode läuft noch, oder keine Kosten erfasst bei Vorauszahlungen über 0) hat kein Ergebnis und zählt nicht in die Summen (`openCaveat` in tenantOverview.ts, eine Regel für Betriebs- und Heizkostenzeilen); ein Abschluss nie.
 
 ## Anschreiben zur Abrechnung (#415)
 

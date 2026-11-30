@@ -66,7 +66,7 @@ import { databaseProblem } from './db/errors.ts'
 import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { holdAdjustmentMonth, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter } from './db/letters.ts'
-import { DEFAULT_LETTER_TEXTS, isMonthKey, lettersOf, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
+import { adjustedCents, adjustFromFor, adjustmentDefault, DEFAULT_LETTER_TEXTS, isMonthKey, lettersOf, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
 import { readInstallationDesign, readPropertyDesign, referencedDesignFiles, saveInstallationDesign, savePropertyDesign } from './db/letterDesign.ts'
 import { LETTER_DESIGN_LIMITS, LIMIT_TEXT, MIME_TYPES, designFileType, isDesignFileName, letterDesignFiles } from '../../shared/letterDesign.ts'
 import { LetterDesignError, archivedDesignProblem, designDir, designFilePath, designFilesOnDisk, nextDesign, parseDesignRequest, prepareDesignFiles, presentDesign, removeUnreferenced, writeDesignFiles } from './letterDesign.ts'
@@ -138,7 +138,7 @@ import { SCRIPT_REFUSAL, carriesScript, describeFile, describeFolder, hashFile, 
 import { acceptIban, IbanRefusal } from './iban.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
 import { roomView } from '../../shared/rooms.ts'
-import { frozenOverviewOf, heatingRows, mergeRows, operatingRows, overviewCsv, overviewFilename, overviewOf, overviewPart, type RowContext } from './tenantOverview.ts'
+import { frozenOverviewOf, heatingRows, mergeRows, operatingRows, overviewCsv, overviewFilename, overviewOf, overviewPart, type RowContext, type TenancyEnd } from './tenantOverview.ts'
 import type { OverviewPart, OverviewRow, OverviewSettledRow, OverviewState } from '../../shared/tenantOverview.ts'
 import { exportFilename, frozenExportable, settlementExportCsv, settlementExportJson, type ExportableSettlement } from './settlementExport.ts'
 import { derivedTaxLines, incomeCsv, partsBySource, planTaxArchive, taxArchiveItems } from './taxReceipts.ts'
@@ -1877,6 +1877,23 @@ app.get('/api/settlement/:period/export', async (req, res) => {
 // Leser den eingefrorenen Stand; nichts wird neu gerechnet, was die Seite Abrechnung schon zeigt. Was an einem Objekt nicht
 // zu lesen ist, wird ein Satz in seinem Teil (wie `/api/tax/overview`); die übrigen Objekte erscheinen. Mit `format=csv` die
 // Datei (tenantOverview.ts).
+// #762, Nachtrag Punkt 4: je Mietverhältnis das Ende laut Stammdaten und, offen, der Monat, den das Anschreiben für die
+// gewählte Anpassung nähme (dieselben Angaben wie `lettersOf`: eigene Wahl, sonst die Vorgabe; eigener Monat, sonst
+// `adjustFromFor`). Abgeschlossen (`doc` null) nur das Ende; die Übersicht nennt es dann als Tatsache.
+async function tenancyEndsOf(db: Executor, tenancies: readonly Pick<Tenancy, 'id' | 'end'>[], statements: readonly { tenancyId: string, suggestedMonthlyCents?: number }[], open: { doc: string, periodTo: string, day: string } | null): Promise<Record<string, TenancyEnd>> {
+  const own = open === null ? {} : await readTenancyLetters(db, open.doc, statements.map((st) => st.tenancyId))
+  const out: Record<string, TenancyEnd> = {}
+  for (const st of statements) {
+    const end = tenancies.find((t) => t.id === st.tenancyId)?.end ?? null
+    if (end === null) continue
+    if (open === null) { out[st.tenancyId] = { end, from: null }; continue }
+    const mine = own[st.tenancyId]?.adjustment ?? null
+    const chosen = adjustedCents(mine ?? adjustmentDefault(storedSettings), st.suggestedMonthlyCents ?? 0)
+    out[st.tenancyId] = { end, from: chosen === null ? null : mine?.from ?? adjustFromFor(open.day, open.periodTo) }
+  }
+  return out
+}
+
 app.get('/api/settlement-overview', async (req, res) => {
   const format: unknown = req.query.format ?? 'json'
   if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
@@ -1938,7 +1955,7 @@ app.get('/api/settlement-overview', async (req, res) => {
         const stand = frozenOverviewOf(closed.settlement)
         if ('problem' in stand) problems.push(`Abrechnung „${property.name}“ (${label.label}): ${stand.problem}`)
         else {
-          operating = withOpen(operatingRows(stand, { ...ctx, scope: stand.withoutHeating ? 'withoutHeating' : 'all' }), `objekt:${property.id}`, period.key)
+          operating = withOpen(operatingRows(stand, { ...ctx, scope: stand.withoutHeating ? 'withoutHeating' : 'all' }, await tenancyEndsOf(db, stock.tenancies, stand.statements, null)), `objekt:${property.id}`, period.key)
           const changed = await guarded(`Abrechnung „${property.name}“ (${label.label})`, () => compareWithFrozen(closed.settlement, () => settlementOf(stock, property.id, period), settlementDeadline(period), day))
           if (changed && changed.comparable && changed.deviations.length > 0) {
             deviation = `Die heutige Rechnung ergäbe bei ${changed.deviations.length === 1 ? 'einem Mietverhältnis' : `${changed.deviations.length} Mietverhältnissen`} andere Beträge als dieser Abschluss; die Seite Abrechnung zeigt die Abweichung.`
@@ -1949,7 +1966,8 @@ app.get('/api/settlement-overview', async (req, res) => {
           const c = settlementOf(stock, property.id, period)
           return { c, letters: await openLetters(db, c, { propertyId: property.id, period: period.key }, stock) }
         })
-        if (computed) operating = operatingRows({ statements: computed.c.statements, letters: computed.letters, notSettled: computed.c.notSettled }, { ...ctx, scope: computed.c.suggestionWithoutHeating ?? (computed.c.separateHeating ?? []).length > 0 ? 'withoutHeating' : 'all', undistributed: (computed.c.undistributed ?? []).flatMap((u) => u.tenancyIds) })
+        if (computed) operating = operatingRows({ statements: computed.c.statements, letters: computed.letters, notSettled: computed.c.notSettled }, { ...ctx, scope: computed.c.suggestionWithoutHeating ?? (computed.c.separateHeating ?? []).length > 0 ? 'withoutHeating' : 'all', undistributed: (computed.c.undistributed ?? []).flatMap((u) => u.tenancyIds) },
+          await tenancyEndsOf(db, stock.tenancies, computed.c.statements, { doc: letterDoc(period.key, { propertyId: property.id }), periodTo: period.to, day }))
       }
       const heating: OverviewSettledRow[] = []
       // Dieselbe Zuordnung wie die Seite Abrechnung: die Heizperiode, die im Zeitraum des Objekts endet (heatingChoices)
@@ -1964,7 +1982,7 @@ app.get('/api/settlement-overview', async (req, res) => {
         if (hClosed) {
           const stand = frozenOverviewOf(hClosed.settlement)
           if ('problem' in stand) problems.push(`${what}: ${stand.problem}`)
-          else heating.push(...withOpen(heatingRows(stand, hCtx), `anlage:${h.plantId}`, h.period.key))
+          else heating.push(...withOpen(heatingRows(stand, hCtx, await tenancyEndsOf(db, stock.tenancies, stand.statements, null)), `anlage:${h.plantId}`, h.period.key))
         } else {
           const computed = await guarded(what, async () => {
             const c = computeHeating(stock, plant, h.period)
@@ -1972,7 +1990,8 @@ app.get('/api/settlement-overview', async (req, res) => {
           })
           // Eine Heizperiode, die noch läuft, hat kein Ergebnis (wie im Cockpit, das erst beendete führt); eine mit Fehlern ist vorläufig.
           const caveat = blockingErrors(computed?.c.notices ?? []).length > 0 ? 'errors' as const : null
-          if (computed) heating.push(...heatingRows({ statements: computed.c.statements, letters: computed.letters }, { ...hCtx, caveat, undistributed: (computed.c.undistributed ?? []).flatMap((u) => u.tenancyIds) }))
+          if (computed) heating.push(...heatingRows({ statements: computed.c.statements, letters: computed.letters }, { ...hCtx, caveat, undistributed: (computed.c.undistributed ?? []).flatMap((u) => u.tenancyIds) },
+            await tenancyEndsOf(db, stock.tenancies, computed.c.statements, { doc: letterDoc(h.period.key, { plantId: plant.id }), periodTo: h.period.to, day })))
         }
       }
       parts.push(overviewPart(who, label, state, mergeRows(operating, heating), { problems, deviation }))

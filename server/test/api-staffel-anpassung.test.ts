@@ -326,3 +326,25 @@ test('#762 Punkt 3: Übernahme des Vorschlags mit geändertem Monat hält diesen
     s.stop()
   }
 })
+
+// #762, Nachtrag Punkt 4: Endet das Mietverhältnis nach dem Briefdatum, aber vor der neuen Vorauszahlung, sagte die Übersicht
+// „Brief kündigt keine Anpassung an“ ohne Grund. Offen nennt sie ihn; abgeschlossen nur das Ende als Tatsache.
+test('#762 Punkt 4: Übersicht nennt das Ende vor der neuen Vorauszahlung', async () => {
+  const s = await start()
+  try {
+    const t = await house(s)
+    await s.api(`/api/tenancies/${t.id}`, { method: 'PUT', body: JSON.stringify({ end: '2026-04-30' }) })
+    const overview = async () => {
+      const row = (await s.api<SettlementOverview>('/api/settlement-overview?scope=property&period=2025')).parts[0]?.rows[0]
+      return row?.settled ? row : assert.fail('keine Zeile')
+    }
+    const open = await overview()
+    assert.deepEqual([open.adjustment, open.endNote], ['none', { end: '2026-04-30', before: '2026-05' }])
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', {})).status, 201)
+    assert.deepEqual((await overview()).endNote, { end: '2026-04-30', before: null })
+    const csv = await (await fetch(`${s.base}/api/settlement-overview?scope=property&period=2025&format=csv`)).text()
+    assert.match(csv, /Mietverhältnis endet laut Stammdaten am 30\.04\.2026/)
+  } finally {
+    s.stop()
+  }
+})
