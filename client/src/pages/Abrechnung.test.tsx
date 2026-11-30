@@ -1294,7 +1294,10 @@ test('#763 M2: Abschließen fragt bei Guthaben trotz offener Vorauszahlungen; �
   stubClose(bodies)
   showWithNav(() => {})
   fireEvent.click(await screen.findByRole('button', { name: `🔒 Abrechnung ${YEAR} abschließen` }, SLOW))
-  fireEvent.click(await screen.findByRole('button', { name: 'Abschließen' }))
+  // #762: Die erste Rückfrage nennt die Warnung schon zusammengefasst („Trotzdem abschließen“), danach fragt #763 genauer.
+  const first = await screen.findByRole('alertdialog', undefined, SLOW)
+  expect(first.textContent).toContain('„Rückstand im Mietkonto“')
+  fireEvent.click(within(first).getByRole('button', { name: 'Trotzdem abschließen' }))
   const dialog = await screen.findByRole('alertdialog', { name: 'Guthaben trotz offener Vorauszahlungen' }, SLOW)
   expect(dialog.textContent).toContain('Bei Meier ergibt die Abrechnung ein Guthaben')
   fireEvent.click(within(dialog).getByRole('button', { name: 'Nicht abschließen' }))
