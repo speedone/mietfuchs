@@ -1094,6 +1094,31 @@ test('Jahreswechsel: die späte Antwort des vorigen Jahres überschreibt die Üb
   expect(label.previousElementSibling?.textContent?.replace(/ /g, ' ')).toBe(`${(JAHR - 2).toLocaleString('de-DE', { minimumFractionDigits: 2 })} €`)
 })
 
+// #758: Solange das neue Jahr lädt, stehen noch die Zahlen des alten da. Der Knopf „Drucken / PDF“ steht neben dem
+// gesperrten Inhalt und druckte sie unter der Überschrift des neuen Jahres: Er ist gesperrt, bis Jahr und Daten zusammengehören.
+test('Jahreswechsel: Drucken ist gesperrt, solange die Zahlen des gewählten Jahres nicht da sind (#758)', async () => {
+  const held: Held[] = []
+  const report = (year: number) => REPORT({ year }, { paidCents: year * 100 })
+  vi.stubGlobal('fetch', holdingFetch((url) => {
+    const body = url === '/api/properties' ? [] : url.startsWith('/api/taxreport/') ? report(Number(/\/api\/taxreport\/(\d{4})/.exec(url)?.[1])) : []
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+  }, (p) => p === `/api/taxreport/${JAHR - 1}`, held))
+  function Jahr() {
+    const wechsel = useSwitchCalendarYear()
+    return <button type="button" onClick={() => void wechsel(JAHR - 1)}>Jahr minus 1</button>
+  }
+  render(<PeriodProvider><PropertyProvider><UIProvider><Jahr /><Steuer settings={null} /></UIProvider></PropertyProvider></PeriodProvider>)
+  await screen.findByText(`Einnahmen ${JAHR}`)
+  const drucken = () => screen.getByRole('button', { name: /Drucken \/ PDF/ }) as HTMLButtonElement
+  expect(drucken().disabled).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Jahr minus 1' }))
+  await waitFor(() => expect(held).toHaveLength(1))
+  expect(drucken().disabled).toBe(true)
+  await act(async () => { held[0]?.release(report(JAHR - 1)) })
+  await screen.findByText(`Einnahmen ${JAHR - 1}`)
+  expect(drucken().disabled).toBe(false)
+})
+
 // #758 K4: Bei Netz weg zeigt die Gesamtsicht keinen eigenen Fehler neben dem der Seite (#774): derselbe Satz steht nur einmal da.
 test('Gesamtsicht: bei Netz weg kein eigener Fehler in der Karte', async () => {
   const properties = [OBJEKT('p', 'Objekt'), OBJEKT('q', 'Haus B')]

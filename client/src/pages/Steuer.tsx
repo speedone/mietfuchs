@@ -8,7 +8,7 @@ import EmptyState from '../components/EmptyState'
 import { depositAppliedText } from '../depositSettlement'
 import { api, errorText, fmtArea, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { OFFLINE_TEXT } from '../access'
-import { useLoad } from '../useLoad'
+import { useLoad, isFresh } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { useConfirm, useToast } from '../components/feedback'
 import { useSaving } from '../useSaving'
@@ -116,7 +116,9 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
             </select>
           </label>
           <div className="field" />
-          {!empty && <button className="btn secondary" onClick={print} disabled={!data}>🖨 Drucken / PDF</button>}
+          {/* Neben dem Gate: gesperrt, solange Jahr und geladene Zahlen nicht zusammengehören (#758), sonst druckte der Knopf
+              die Zahlen des alten Jahres unter der Überschrift des neuen. */}
+          {!empty && <button className="btn secondary" onClick={print} disabled={!data || !isFresh(loadState) || data.year !== year}>🖨 Drucken / PDF</button>}
           {/* Dasselbe ZIP wie im Ordner der Seite Belege (BelegeOrdner.tsx); hier, wo man es für die Erklärung sucht. */}
           {!empty && <a className="btn secondary" href={withProperty(`/api/receipts/tax/${year}`, propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>}
         </div>

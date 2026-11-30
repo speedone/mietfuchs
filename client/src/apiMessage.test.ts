@@ -42,7 +42,7 @@ test('ein deutscher Satz des Servers bleibt dieser Satz', async () => {
 })
 
 test('ein technischer Text des Servers steht nie roh da, sondern als Zusatz hinter einem Satz', async () => {
-  for (const technical of ['SQLITE_BUSY: database is locked', 'database is locked', 'ECONNREFUSED 127.0.0.1:11434', 'Unexpected token < in JSON at position 0', 'Failed query: select 1']) {
+  for (const technical of ['SQLITE_BUSY: database is locked', 'database is locked', 'ECONNREFUSED 127.0.0.1:11434', 'Unexpected token < in JSON at position 0', 'Failed query: select 1', 'Failed query: select * from tenancies where tenant_name = "Müller" und']) {
     const err = await failure(500, 'Internal Server Error', JSON.stringify({ error: technical }), 'application/json')
     expect(err.message).toMatch(/noch einmal/)
     expect(err.message.endsWith(`(${technical})`)).toBe(true)

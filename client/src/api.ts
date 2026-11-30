@@ -38,7 +38,8 @@ const GERMAN = /[äöüÄÖÜß]|\b(der|die|das|den|dem|nicht|bitte|ist|und|sie|
 export function readableMessage(message: string | undefined, status: number): string {
   if (!message) return `${statusSentence(status)} (Fehler ${status})`
   // Ein deutscher Satz des Servers bleibt, auch wenn er einen Namen trägt, der technisch aussieht (K5)
-  if (/Technischer Befund:/.test(message) || GERMAN.test(message) || !TECHNICAL.test(message)) return message
+  // „Failed query …“ ist immer technisch, auch wenn die Abfrage einen Namen mit Umlaut enthält
+  if (/Technischer Befund:/.test(message) || (!/^Failed query/i.test(message) && GERMAN.test(message)) || !TECHNICAL.test(message)) return message
   return `${statusSentence(status)} (${message})`
 }
 
