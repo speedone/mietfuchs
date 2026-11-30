@@ -5065,6 +5065,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     code: 'heating.self-incomplete' | 'heating.share-invalid' | 'heating.dhw-share-invalid' | 'heating.heat-pump-dhw-basis' | 'fuel.stock-missing-self' | 'fuel.stock-invalid'
       | 'heating.mixed-capture' | 'heating.hca-factor-missing' | 'meter.units-mixed'
     text: string
+    // #761: Fehlt eine Ablesung oder die Skala eines Geräts, behebt man es auf der Seite Zähler (`heatingDevices`); sonst
+    // auf der Seite Heizkosten.
+    devices?: true
   }
   type SelfPlantPlan = {
     plant: SnapshotHeatingPlant
@@ -5411,6 +5414,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (agreedArea && p.kind !== 'noArea') continue
       blocked.push({
         code: 'heating.self-incomplete',
+        // #761: Stände und Geräte stehen auf der Seite Zähler, Werte eines Ablesedienstes und die Wahl bei einer fernen
+        // Zwischenablesung auf der Seite Heizkosten.
+        ...(p.kind === 'missing' && capture !== 'serviceValues' ? { devices: true as const } : {}),
         text: `${selfProblemText(p, plant.areaBasisHeat ?? 'area', capture)}${estimable(p)
           ? ' Lässt sich der Verbrauch nicht ordnungsgemäß erfassen, weil das Gerät ausgefallen ist oder ein anderer zwingender Grund vorliegt, schätzen Sie den Verbrauch auf der Seite Heizkosten unter „Schätzung (§ 9a)“.'
           : ''}${switchedNote(p)}`,
@@ -5454,7 +5460,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Gemischte Geräte (§ 5 Abs. 7) und fehlende Skala oder Faktor verhindern die Verteilung.
     if (mixed) blocked.push({ code: 'heating.mixed-capture', text: mixedCaptureText(capture, mixed, unitNameOf) })
     const unrated = missingRatings(capture, [...servedIds], snapshot.meters, snapshot.readings, hPeriod)
-    if (unrated.length > 0) blocked.push({ code: 'heating.hca-factor-missing', text: missingRatingsText(unrated, unitNameOf) })
+    if (unrated.length > 0) blocked.push({ code: 'heating.hca-factor-missing', text: missingRatingsText(unrated, unitNameOf), devices: true })
     const where = `${plant.name ? `Heizanlage „${plant.name}“` : 'Heizanlage'}, Heizperiode ${label}`
     // #219: Nur die Auskunft nach § 7 Abs. 1 Satz 3 und 4 HeizkostenV; die Bestimmung des Verbrauchs nach der Technik rechnet
     // Mietfuchs nicht. Ob die Leitungen frei liegen und ungedämmt sind, kennt das Modell nicht, deshalb immer bei
@@ -5484,7 +5490,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           { kind: 'heatingCosts', id: plant.id })
       }
     }
-    for (const b of blocked) warn(b.code, `${where}: ${b.text} Bis dahin verteilt Mietfuchs die Heizkosten dieser Anlage nicht; sie stehen beim Vermieter.`, { kind: 'heatingCosts', id: plant.id })
+    for (const b of blocked) warn(b.code, `${where}: ${b.text} Bis dahin verteilt Mietfuchs die Heizkosten dieser Anlage nicht; sie stehen beim Vermieter.`, { kind: b.devices ? 'heatingDevices' : 'heatingCosts', id: plant.id })
     // Einheiten (#342, Durchsicht E1, E2): unbekannte warnen, gerechnet wird mit Faktor 1; bei Umrechnung neben einer
     // Schätzung nach § 9a sagt ein Hinweis, in welcher Einheit ihre Zahl gilt.
     for (const pr of [...[...potScales.values()].flatMap((sc) => (sc.problem ? [sc.problem] : [])), ...plantUnitProblems]) {
@@ -9656,7 +9662,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('heating.no-consumption',
         `${where}: Für ${unmeasured.map((p) => POT_NAME[p]).join(' und ')} ist kein Verbrauch erfasst; Mietfuchs verteilt ${unmeasured.length === 1 ? 'diesen Teil' : 'die Kosten'} nur nach ${unmeasured.every((p) => basisUnitOf(sp, p) === 'm³') ? 'umbautem Raum' : unmeasured.some((p) => basisUnitOf(sp, p) === 'm³') ? 'umbautem Raum bzw. Fläche' : 'Fläche'}. ` +
           `Die Heizkostenverordnung verlangt, ${hkvConsumptionShare.describe(share)} nach dem erfassten Verbrauch zu verteilen; sonst darf jeder Mieter seinen Anteil um ${cut} % kürzen (§ 12 Abs. 1 Satz 1 HeizkostenV)${amounts}.${missingCapture}${missingDevices}`,
-        subject)
+        // #761: Fehlen die Geräte, legt man sie auf der Seite Zähler an; dorthin führt dann der Knopf.
+        noDevicePots.length > 0 && sp.capture !== 'serviceValues' ? { kind: 'heatingDevices', id: plant.id } : subject)
     }
     // #690: Einer Wohnung fehlt das Gerät eines Topfs, den übrigen nicht. Vorher sperrte das die ganze Anlage, auch für ein
     // Jahr, in dem das Gerät wirklich fehlte. Jetzt rechnet die Wohnung mit dem Durchschnitt je m² der abgelesenen
@@ -9697,7 +9704,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
             (others.length > 0 ? `Vorsorglich, weil nicht entschieden (Auslegung), auch die übrigen: ${andList(others)}. ` : '') +
             'Mietfuchs zieht nichts ab; die Kürzung muss der Mieter erklären. ' +
             `Legen Sie ${one ? 'das Gerät' : 'die Geräte'} auf der Seite „Zähler & Stände“ an (§ 4 Abs. 1 und 2 HeizkostenV). War eines eingebaut und ist ausgefallen, legen Sie es dort an und schätzen Sie den Verbrauch unter „Schätzung (§ 9a)“.`,
-          subject)
+          { kind: 'heatingDevices', id: plant.id })
       }
     }
     // #690 (Nachtrag zu #749): Hat keine versorgte Wohnung einen Anschluss an das Warmwasser, sperrte vorher der fehlende

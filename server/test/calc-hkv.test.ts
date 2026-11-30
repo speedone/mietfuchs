@@ -132,6 +132,21 @@ test('Fehlender Faktor (hca-factor-missing) und gemischte Geräte (mixed-capture
   // Ein Heizkostenverteiler neben dem Wärmezähler einer Wohnung stört nicht (Durchsicht von #241, C1, Test unten).
 })
 
+// #761: „Hier beheben“ führte bei fehlender Skala oder fehlendem Stand zur Seite Heizkosten, der Text sagt „Seite Zähler“.
+// Jetzt ist der Bezug `heatingDevices` (Seite Zähler, Anlage bleibt dieselbe); Anteil und Werte des Ablesedienstes bleiben
+// auf der Seite Heizkosten.
+test('#761: fehlende Skala und fehlender Stand führen zur Seite Zähler, der fehlende Anteil zur Seite Heizkosten', () => {
+  const ohneFaktor = computeSettlement(asHca(selfSnapshot(), null))
+  assert.deepEqual(ohneFaktor.notices.find((x) => x.code === 'heating.hca-factor-missing')?.subject, { kind: 'heatingDevices', id: 'hp' })
+  const base = selfSnapshot()
+  const ohneStand = computeSettlement({ ...base, readings: base.readings.filter((r) => !(r.meterId === 'wz-a' && r.date === '2025-12-31')) })
+  const stand = ohneStand.notices.find((x) => x.code === 'heating.self-incomplete' && /fehlt ein Stand/.test(x.text)) ?? assert.fail(codes(ohneStand).join(', '))
+  assert.deepEqual(stand.subject, { kind: 'heatingDevices', id: 'hp' })
+  const ohneAnteil = computeSettlement(selfSnapshot({ row: { heatConsumptionPct: null, waterConsumptionPct: null } }))
+  const anteil = ohneAnteil.notices.find((x) => x.code === 'heating.share-invalid') ?? assert.fail(codes(ohneAnteil).join(', '))
+  assert.deepEqual(anteil.subject, { kind: 'heatingCosts', id: 'hp' })
+})
+
 test('Gerätestichtag mitten in der Heizperiode: Hinweis am Gerät, gerechnet wird mit den Werten, wie sie sind', () => {
   const base = asHca(selfSnapshot())
   // wz-a hat nach asHca 500 am 31.12.2024 und 6.500 am 31.12.2025; am 30.06. setzt er mit 3.000 auf 0 zurück.
@@ -384,7 +399,8 @@ test('#690: Wohnung ohne Heizkostenverteiler über der Grenze (B, 80 von 200 m²
   for (const c of ['heating.no-consumption', 'heating.estimate-over-25']) assert.ok(!codes(s).includes(c), c)
   const n = s.notices.find((x) => x.code === 'heating.unit-without-device') ?? assert.fail(`keine Warnung, sondern: ${codes(s).join(', ')}`)
   assert.equal(n.level, 'warning')
-  assert.deepEqual(n.subject, { kind: 'heatingCosts', id: 'hp' })
+  // #761: behoben wird auf der Seite Zähler („Zähler & Stände“), dorthin führt der Knopf; vorher die Seite Heizkosten.
+  assert.deepEqual(n.subject, { kind: 'heatingDevices', id: 'hp' })
   assert.match(n.text, /^Heizanlage, Heizperiode 2025: B hat keinen Heizkostenverteiler, die übrigen Wohnungen schon\. Nicht erfasst ist der Verbrauch für 80 von 200 m² \(40 %\), mehr als 25 % der maßgeblichen Fläche; die Kosten der Heizung gehen deshalb nur nach Fläche \(wie § 9a Abs\. 2 HeizkostenV\)\./)
   // Die Beträge wie im Hinweis ganz ohne Gerät (dieselbe Verteilung, dieselbe Kürzung „soweit“), getrennt sicher/vorsorglich.
   const refText = ref.notices.find((x) => x.code === 'heating.no-consumption')?.text ?? assert.fail('kein Vergleich')

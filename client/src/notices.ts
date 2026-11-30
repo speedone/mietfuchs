@@ -94,10 +94,18 @@ const TARGETS: Record<NoticeSubject['kind'], { tab: NoticeTab, page: string }> =
   heatingPlant: { tab: 'stammdaten', page: 'Stammdaten' },
   // Heizung PR 6: die CO₂-Angaben und das Warmwasser stehen auf der Seite Heizkosten.
   heatingCosts: { tab: 'heizkosten', page: 'Heizkosten' },
+  // #761: Geräte und Ablesungen der eigenen Heizkostenabrechnung (fehlende Skala, fehlendes Gerät, fehlender Stand); der
+  // Text sagt „Seite Zähler“, der Knopf führt dorthin. Die Anlage bleibt der Bezug (`plantOfSubject`).
+  heatingDevices: { tab: 'zaehler', page: 'Zähler' },
   // Sichtprüfung E45: eine Heizkostenabrechnung nach Weg d, „Anlage|Heizperiode“. Kein Hinweis der
   // Berechnung trägt sie; das Cockpit führt damit zu ihrem Reiter.
   heatingSettlement: { tab: 'abrechnung', page: 'Abrechnung' },
 }
+
+// Die Anlage, zu der ein Hinweis mit Bezug auf die Heizung gehört (#761): die Seite Heizkosten und die Geräte der Anlage
+// auf der Seite Zähler; sonst `null`.
+export const plantOfSubject = (s: NoticeSubject | undefined): string | null =>
+  s !== undefined && (s.kind === 'heatingCosts' || s.kind === 'heatingDevices') ? s.id : null
 
 // Wohin „Hier beheben →“ führt: zur Seite und dort zum Eintrag (#142). `focus` reicht die App an
 // die Zielseite weiter; die öffnet den Eintrag, sobald er geladen ist (useFocusTarget in focus.ts).

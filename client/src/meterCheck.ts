@@ -5,6 +5,7 @@ import { todoRuleOf } from '../../shared/heatingTodo.ts'
 import { meterTypesInUse } from './cockpitChecks'
 import { andList } from '../../shared/wording.ts'
 import { sentences } from './noticeText'
+import { plantOfSubject } from './notices'
 
 // Verbrauchsangaben des Servers je Zähler (gleiche Form wie auf der Zähler-Seite). `notices` trägt dieselben
 // Meldungen wie `warnings` mit Code; ein älterer Server schickt sie nicht.
@@ -165,25 +166,25 @@ export function selfHeatingReadings(settlement: { heating?: readonly SelfStateme
   if (!first) return null
   const plantIds = new Set(own.map((h) => h.plantId))
   // `heating.share-invalid` (#690): der fehlende oder ungültige Anteil nach Verbrauch, früher unter „unvollständig“.
-  const open = (settlement.notices ?? []).filter((n) => (n.code === 'heating.self-incomplete' || n.code === 'heating.share-invalid') && n.subject?.kind === 'heatingCosts' && plantIds.has(n.subject.id))
+  const open = (settlement.notices ?? []).filter((n) => (n.code === 'heating.self-incomplete' || n.code === 'heating.share-invalid') && plantIds.has(plantOfSubject(n.subject) ?? ''))
   const intro = 'Die Heizkosten werden nach der Heizkostenverordnung mit Ablesungen verteilt.'
   if (open.length > 0) {
     const lines = [...new Set(open.map((n) => (sentences(n.text)[0] ?? n.text).trim()))]
     const service = own.some((h) => h.self?.capture === 'serviceValues')
     const target = !service && lines.some((l) => READING_MISSING.test(l)) ? 'zaehler' : 'heizkosten'
-    return { state: 'incomplete', detail: `${intro} Für die eigene Heizkostenabrechnung fehlt noch:`, lines, plantId: open[0]?.subject?.id ?? first.plantId, target }
+    return { state: 'incomplete', detail: `${intro} Für die eigene Heizkostenabrechnung fehlt noch:`, lines, plantId: plantOfSubject(open[0]?.subject) ?? first.plantId, target }
   }
   // #757 Punkt 4: Verteilt die Abrechnung, aber ohne Geräte (nur nach Fläche) oder mit einer Warnung zu den Ablesungen,
   // ist die Zeile nicht „vollständig“. Gelesen wird, was „Was fehlt noch“ dazu sagt, keine eigene Regel.
   const devices = own.flatMap((h) => (h.self?.pots ? missingDevicesLines({ capture: h.self.capture ?? 'heatMeter', pots: [...h.self.pots] }, 'auf der Seite Heizkosten').map((l) => ({ l, h })) : []))
   const readings = (settlement.notices ?? []).filter((n) => {
     const rule = todoRuleOf(n.code)
-    return 'step' in rule && rule.step === 'readings' && (n.level === 'warning' || n.level === 'error') && n.subject?.kind === 'heatingCosts' && plantIds.has(n.subject.id)
+    return 'step' in rule && rule.step === 'readings' && (n.level === 'warning' || n.level === 'error') && plantIds.has(plantOfSubject(n.subject) ?? '')
   })
   if (devices.length > 0 || readings.length > 0) {
     // Fehlen Geräte, sagen ihre Sätze es (der Hinweis „Kein Verbrauch erfasst“ dazu wiederholte es nur).
     const lines = [...new Set(devices.length > 0 ? devices.map((d) => d.l) : readings.map((n) => (sentences(n.text)[0] ?? n.text).trim()))]
-    const at = devices[0]?.h ?? own.find((h) => readings.some((n) => n.subject?.id === h.plantId)) ?? first
+    const at = devices[0]?.h ?? own.find((h) => readings.some((n) => plantOfSubject(n.subject) === h.plantId)) ?? first
     const service = at.self?.capture === 'serviceValues'
     const cta = devices.length === 0 ? {} : { cta: service ? 'Werte eintragen' : 'Geräte anlegen' }
     return { state: 'incomplete', detail: `${intro} Für die eigene Heizkostenabrechnung fehlt noch:`, lines, plantId: at.plantId, target: service ? 'heizkosten' : 'zaehler', ...cta }

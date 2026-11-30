@@ -616,7 +616,11 @@ Gewichten durch `distributeCents`. Tests bauen Beispiel A mit `selfSnapshot()`
   `heating.self-incomplete`); die Zeile „Anteil“ folgt dem Code, die Zeile „Zählerstände“ im Cockpit nennt ihn weiter
   (`selfHeatingReadings`). **Dieselben Sätze wie die Zeile „Ablesungen“** (#757): Fehlen Geräte (`missingDevicesLines`)
   oder meldet die Abrechnung eine Warnung oder einen Fehler, den shared/heatingTodo.ts der Zeile `readings` zuordnet, ist
-  die Cockpit-Zeile rot statt „vollständig“ und springt zur Seite Zähler (beim Ablesedienst zur Seite Heizkosten). **Kesseltausch**: Ausweis und Hinweise nach § 6a hängt die Berechnung an die Anlage, die am
+  die Cockpit-Zeile rot statt „vollständig“ und springt zur Seite Zähler (beim Ablesedienst zur Seite Heizkosten). **Der Knopf
+  „Hier beheben“ führt dorthin, wo der Text es sagt** (#761): Fehlende Skala (`heating.hca-factor-missing`), fehlender Stand
+  (`heating.self-incomplete` mit `missing`, nicht beim Ablesedienst), `heating.unit-without-device` und
+  `heating.no-consumption` ohne Geräte tragen den Bezug `heatingDevices` (Anlage, Seite Zähler); wer einen Bezug einer
+  Anlage zuordnet, fragt `plantOfSubject` (client/src/notices.ts), nicht die Art. **Kesseltausch**: Ausweis und Hinweise nach § 6a hängt die Berechnung an die Anlage, die am
   Ende der Heizperiode heizt (`host`); `lineOf` bildet die Linie (`lineRoot`), Hinweise an einer Partneranlage zählen
   als weiterer Hinweis, und die übrigen Anlagen nennen bei § 6a diese Anlage mit Sprung dorthin. **Vergleichswert**: Weg und Hilfe nur, wo Mietfuchs Nr. 4 selbst
   rechnet (Wärmezähler, Wärme nicht nach § 11 ausgenommen); mit Heizkostenverteilern oder für das Warmwasser allein ein
