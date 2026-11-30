@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { startPrint, type PrintJob } from '../printJob'
-import { ClosedStandNote } from '../components/ClosedStandNote'
+import { ClosedStandNotesOfYear } from '../components/ClosedStandNote'
 import type { JumpTarget } from '../focus'
 import { TAX_HEADER_TARGET } from '../jumpTargets'
 import type { DepositEntry, Settings, TaxExpenseItem, TaxOverview, TaxReceived, TaxReport, Tenancy, Unit } from '../types'
@@ -107,7 +107,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
       </div>
       {error && loadState.phase === 'ready' && <NoticeBox level="error" action={error} />}
       {/* #762: Die Steuer rechnet mit den Zahlungen und Kosten von heute, den Eigenanteil aus dem abgeschlossenen Stand */}
-      <div className="no-print"><ClosedStandNote page="steuer" onNavigate={onNavigate ? () => onNavigate('abrechnung') : undefined} /></div>
+      <div className="no-print"><ClosedStandNotesOfYear page="steuer" year={year} onNavigate={onNavigate ? () => onNavigate('abrechnung') : undefined} /></div>
 
       <div className="card no-print">
         <div className="row" style={{ alignItems: 'flex-end' }}>

@@ -286,7 +286,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement }:
       />
       <LoadGate state={loadState} retry={retry} what="Zähler und Ablesungen">
       {/* #762: Stände eines abgeschlossenen Zeitraums ändern dessen Abrechnung nicht */}
-      <ClosedStandNote page="zaehler" onNavigate={onOpenSettlement} />
+      <div className="no-print"><ClosedStandNote page="zaehler" onNavigate={onOpenSettlement} /></div>
 
       <Card title="Zähler">
         {meters.length === 0 && (

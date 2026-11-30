@@ -80,3 +80,9 @@ test('#762: Abschließen nennt die offenen Warnungen mit Zahl und Titel', () => 
   expect(closeMessage('2025', 'mfh', false, [w('Absender fehlt')])).toContain('„Absender fehlt“')
   expect(closeErrorsQuestion('Abrechnung 2025 abschließen?', [FEHLER, w('Absender fehlt')], completenessQuestion('2025', 'mfh'))?.message).toContain('Offen ist außerdem eine Warnung: „Absender fehlt“')
 })
+
+test('#762 K4: die Zahl der Warnungen zählt wie „Zu prüfen“ (gleiche Hinweise mehrerer Mieter als einer)', () => {
+  const w = (title: string): Notice => ({ code: 'x.warn', level: 'warning', title, text: `${title}.` })
+  expect(closeWarnings([w('Anschrift fehlt'), w('Anschrift fehlt'), w('Absender fehlt')], 2)).toMatch(/^Offen sind außerdem 2 Warnungen: „Anschrift fehlt“ und „Absender fehlt“/)
+  expect(closeWarnings([w('Anschrift fehlt'), w('Anschrift fehlt')], 1)).toMatch(/^Offen ist außerdem eine Warnung/)
+})

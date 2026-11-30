@@ -75,17 +75,20 @@ export const SENT_AFTER_CLOSE = 'Den Versand an die Mieter halten Sie danach mit
 
 // #762, Punkt 2: Wer abschließt, hat die offenen Warnungen derselben Seite gesehen (Notices der Berechnung und die der Seite,
 // etwa „Absender fehlt“). Ein Satz mit Zahl und Titeln, jeder Titel einmal; keine Checkliste je Hinweis. `null` ohne Warnung.
-export function closeWarnings(notices: readonly Notice[]): string | null {
+// `groups` (Durchsicht K4): die Zahl, wie „Zu prüfen“ sie zeigt (gleiche Hinweise mehrerer Mieter in einem Kasten,
+// `groupNotices`); ohne Angabe jede Warnung einzeln.
+export function closeWarnings(notices: readonly Notice[], groups?: number): string | null {
   const warnings = notices.filter((n) => n.level === 'warning')
   if (warnings.length === 0) return null
   const titles = andList([...new Set(warnings.map((n) => `„${n.title || n.text}“`))])
-  return warnings.length === 1
+  const count = groups ?? warnings.length
+  return count === 1
     ? `Offen ist außerdem eine Warnung: ${titles}. Sie steht auf dieser Seite unter „Zu prüfen“; abgeschlossen wird der Stand mit ihr.`
-    : `Offen sind außerdem ${warnings.length} Warnungen: ${titles}. Sie stehen auf dieser Seite unter „Zu prüfen“; abgeschlossen wird der Stand mit ihnen.`
+    : `Offen sind außerdem ${count} Warnungen: ${titles}. Sie stehen auf dieser Seite unter „Zu prüfen“; abgeschlossen wird der Stand mit ihnen.`
 }
 
-export function closeMessage(label: string, kind: PropertyKind | undefined, heating = false, notices: readonly Notice[] = []): string {
-  const warnings = closeWarnings(notices)
+export function closeMessage(label: string, kind: PropertyKind | undefined, heating = false, notices: readonly Notice[] = [], groups?: number): string {
+  const warnings = closeWarnings(notices, groups)
   return `${completenessQuestion(label, kind, heating)}${warnings ? ` ${warnings}` : ''} Der aktuelle Berechnungsstand wird eingefroren - spätere Änderungen an Kosten `
     + `oder Stammdaten ändern diese Abrechnung nicht mehr. Sie lässt sich jederzeit wieder öffnen. ${SENT_AFTER_CLOSE}`
 }
@@ -94,10 +97,10 @@ export function closeMessage(label: string, kind: PropertyKind | undefined, heat
 // gewöhnlichen Rückfrage (mit Objekt, #157), `question` die nach allen Rechnungen (`completenessQuestion`).
 // #760: Mit nicht verteilten Kosten sagt sie, dass das Anschreiben nach dem Abschluss das Ergebnis ohne sie nennt (der
 // vorläufige Stand gilt nur offen, undistributed.ts).
-export function closeErrorsQuestion(title: string, notices: readonly Notice[], question: string, undistributed: Undistributed | null = null): ErrorsQuestion | null {
+export function closeErrorsQuestion(title: string, notices: readonly Notice[], question: string, undistributed: Undistributed | null = null, groups?: number): ErrorsQuestion | null {
   const errors = blockingErrors(notices)
   if (errors.length === 0) return null
-  const warnings = closeWarnings(notices)
+  const warnings = closeWarnings(notices, groups)
   const lost = undistributed ? ` ${undistributedSentence(undistributed)} Nach dem Abschluss nennt das Anschreiben das Ergebnis ohne diese Kosten als Guthaben oder Nachzahlung, und auch ein Vorschlag für die neue Vorauszahlung rechnet ohne sie.` : ''
   return {
     title,

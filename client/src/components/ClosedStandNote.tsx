@@ -11,6 +11,7 @@ import { closedStandView, type ClosedStandPage } from '../closedStand'
 import { useOptionalPeriod } from '../period'
 import { useOptionalProperty, withProperty } from '../property'
 import { NoticeBox } from './Notice'
+import { periodLabel, periodsBetween } from '../../../shared/period.ts'
 
 type Props = {
   page: ClosedStandPage
@@ -46,4 +47,13 @@ export function ClosedStandNote({ page, onNavigate, settlement, period, property
       action={<>{view.text}{view.deviation ? ` ${view.deviation}` : ''}</>}
       fix={onNavigate ? { label: view.jump, onClick: onNavigate } : null} />
   )
+}
+
+// Steuer und Mietkonto folgen dem Kalenderjahr (Durchsicht K3): ein Hinweis je Abrechnungszeitraum, der das gewählte Jahr
+// berührt und abgeschlossen ist; offene Zeiträume zeigen nichts. Beim Kalenderobjekt ist das genau einer.
+export function ClosedStandNotesOfYear({ page, year, onNavigate }: { page: ClosedStandPage; year: number; onNavigate?: (() => void) | undefined }) {
+  const chosen = useOptionalPeriod()
+  if (!chosen) return null
+  const periods = periodsBetween(chosen.rules, `${year}-01-01`, `${year}-12-31`)
+  return <>{periods.map((p) => <ClosedStandNote key={p.key} page={page} period={{ param: p.key, label: periodLabel(p) }} onNavigate={onNavigate} />)}</>
 }

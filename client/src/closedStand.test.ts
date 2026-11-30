@@ -66,3 +66,11 @@ test('Wieder öffnen sagt vorher, was es bedeutet: versendet heißt Berichtigung
   expect([unsent.sent, unsent.title]).toEqual([false, 'Abrechnung 2025 wieder öffnen?'])
   expect(unsent.message).not.toMatch(/§ 556/)
 })
+
+test('#762 K4: viele Mieter: die drei größten und „n weitere“, Summe immer; gleiche Namen mit Wohnung', () => {
+  const many = cmp([dev('A', 0, -100), dev('B', 0, -5000), dev('C', 0, -300), dev('D', 0, -4000), dev('E', 0, -2000)])
+  expect(deviationSentence(many)).toBe(`Heute ergäbe die Rechnung andere Beträge: B ${euro(5000)} zugunsten des Vermieters, D ${euro(4000)} zugunsten des Vermieters, E ${euro(2000)} zugunsten des Vermieters und 2 weitere, zusammen ${euro(11400)} zugunsten des Vermieters.`)
+  const same = cmp([{ ...dev('Müller', 0, -100), tenancyId: 'a', unitName: 'EG' }, { ...dev('Müller', 0, -200), tenancyId: 'b', unitName: 'OG' }])
+  expect(deviationSentence(same)).toContain('Müller (EG)')
+  expect(deviationSentence(same)).toContain('Müller (OG)')
+})

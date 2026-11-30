@@ -27,10 +27,14 @@ export type DeviationSum = {
 export function deviationSum(cmp: SettlementComparison | undefined): DeviationSum | null {
   if (!cmp || !cmp.comparable) return null
   const both = cmp.deviations.filter((d) => d.direction === 'tenant' || d.direction === 'landlord')
+  // Gleiche Namen (Durchsicht K4) mit der Wohnung unterschieden
+  const nameOf = (d: { tenantName: string; unitName: string }) => d.tenantName || d.unitName
+  const twice = new Set(cmp.deviations.map(nameOf).filter((n, i, all) => all.indexOf(n) !== i))
+  const label = (d: { tenantName: string; unitName: string }) => (twice.has(nameOf(d)) && d.unitName ? `${nameOf(d)} (${d.unitName})` : nameOf(d))
   return {
-    lines: both.map((d) => ({ tenancyId: d.tenancyId, name: d.tenantName || d.unitName, differenceCents: d.differenceCents })),
+    lines: both.map((d) => ({ tenancyId: d.tenancyId, name: label(d), differenceCents: d.differenceCents })),
     totalCents: both.reduce((sum, d) => sum + d.differenceCents, 0),
-    oneSided: cmp.deviations.filter((d) => d.direction === 'added' || d.direction === 'removed').map((d) => d.tenantName || d.unitName),
+    oneSided: cmp.deviations.filter((d) => d.direction === 'added' || d.direction === 'removed').map(label),
   }
 }
 
@@ -44,7 +48,10 @@ export function deviationSentence(cmp: SettlementComparison | undefined): string
   if (sum.lines.length === 0 && sum.oneSided.length === 0) return 'Die heutige Rechnung ergibt dieselben Beträge wie der abgeschlossene Stand.'
   const parts: string[] = []
   if (sum.lines.length > 0) {
-    const each = sum.lines.map((l) => `${l.name} ${inFavour(l.differenceCents)}`)
+    // Bei vielen Mietern die drei größten Unterschiede und die Zahl der übrigen (Durchsicht K4); die Summe steht immer da.
+    const largest = [...sum.lines].sort((a, b) => Math.abs(b.differenceCents) - Math.abs(a.differenceCents) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    const shown = sum.lines.length > 4 ? largest.slice(0, 3) : sum.lines
+    const each = [...shown.map((l) => `${l.name} ${inFavour(l.differenceCents)}`), ...(shown.length < sum.lines.length ? [`${sum.lines.length - shown.length} weitere`] : [])]
     const total = sum.lines.length > 1
       ? sum.totalCents === 0 ? ', zusammen gleicht es sich aus' : `, zusammen ${sum.totalCents > 0 ? `${fmtEuro(sum.totalCents)} zugunsten der Mieter` : `${fmtEuro(-sum.totalCents)} zugunsten des Vermieters`}`
       : ''

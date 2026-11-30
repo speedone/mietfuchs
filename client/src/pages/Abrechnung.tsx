@@ -422,11 +422,13 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     // Servers zu denselben Fehlern ist dann schon beantwortet.
     // #762: mit den Warnungen der Berechnung und der Seite (Absender, Bankverbindung …), wie „Zu prüfen“ sie zeigt
     const seen = data ? [...noticesOf(data), ...ownChecks] : []
-    const withErrors = data ? closeErrorsQuestion(title, seen, completenessQuestion(closeLabel, property?.kind, heating), undistributedOf(data)) : null
+    // gezählt wie „Zu prüfen“ (Durchsicht K4): gleiche Hinweise mehrerer Mieter als einer
+    const groups = groupNotices(checks.warnings, people).length
+    const withErrors = data ? closeErrorsQuestion(title, seen, completenessQuestion(closeLabel, property?.kind, heating), undistributedOf(data), groups) : null
     const warned = closeWarnings(seen) !== null
     const ok = withErrors ? await askDespiteErrors(withErrors) : await confirm({
       title,
-      message: closeMessage(closeLabel, property?.kind, heating, seen),
+      message: closeMessage(closeLabel, property?.kind, heating, seen, groups),
       confirmLabel: warned ? 'Trotzdem abschließen' : 'Abschließen',
       ...(warned ? { cancelLabel: 'Nicht abschließen', defaultChoice: 'cancel' as const } : {}),
     })

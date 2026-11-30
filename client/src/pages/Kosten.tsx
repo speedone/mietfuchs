@@ -936,7 +936,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
         </div>
       )}
       {/* #142, #762: abgeschlossen am, versendet am, der Unterschied je Mieter und der Weg zur Abrechnung */}
-      <ClosedStandNote page="kosten" onNavigate={onOpenSettlement} />
+      <div className="no-print"><ClosedStandNote page="kosten" onNavigate={onOpenSettlement} /></div>
 
       <LoadGate state={loadState} retry={retryLoad} what="Kostenpositionen">
       <div className={`card no-print ${dragOver ? 'over outline-2 outline-dashed outline-accent' : ''}`} data-inbox-referral="">
