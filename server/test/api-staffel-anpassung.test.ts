@@ -270,3 +270,199 @@ test('#762 M1 (b): nach Übernehmen und Wiederöffnen nennt „bisher“ die Rat
     s.stop()
   }
 })
+
+// #762, Nachtrag Punkt 3: Der Monat der Anpassung wandert nach dem Wiederöffnen nicht. Ohne eigene Angabe rechnete das
+// Anschreiben den Monat aus dem Tag des Wiederöffnens (Oktober statt Mai). Die Übernahme in die Staffel hält ihren Monat an
+// der Anpassung des Mietverhältnisses fest; Brief, Seitenfenster und Übersicht „Ergebnis je Mieter“ nennen ihn. Aus der
+// Staffel wird er bewusst nicht gelesen: Eine von Hand eingetragene Stufe mit demselben Betrag ergäbe sonst einen
+// rückwirkenden Monat (§ 560 Abs. 4 BGB wirkt nur für die Zukunft).
+test('#762 Punkt 3: übernommen ab Mai, an einem späteren Tag wieder geöffnet: Brief und Übersicht nennen Mai', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  let s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-03-10' })
+  try {
+    const t = await house(s)
+    // Eigener Betrag, ohne eigenen Monat: Vorgabe ist Mai 2026 (übernächster nach dem 10.03.).
+    assert.equal((await send(s, `/api/settlement/2025/letters/${t.id}`, 'PUT', { adjustment: { mode: 'custom', cents: 5500 } })).status, 200)
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', { sentAt: '2026-03-10' })).status, 201)
+    const p = await plan(s)
+    assert.deepEqual([p.items[0]?.from, p.items[0]?.state], ['2026-05', 'pending'])
+    assert.equal((await send(s, '/api/settlement/2025/prepayment-steps', 'POST', { tenancyIds: [t.id], token: p.token })).status, 200)
+    s.child.kill()
+    await new Promise((resolve) => s.child.once('exit', resolve))
+    s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-08-10' })
+    assert.equal((await send(s, '/api/settlement/2025/close', 'DELETE')).status, 200)
+    const l = (await s.api<Settlement>('/api/settlement/2025')).letters?.[t.id] ?? assert.fail('kein Anschreiben')
+    assert.equal(l.adjustment.from, '2026-05')
+    assert.match(plain(l.texts.adjustCustom), /Mai 2026/)
+    // Das Seitenfenster liest die eigene Anpassung über die Route der Anschreiben.
+    // Die Wahl des Nutzers bleibt, wie sie war (Durchsicht M1): eigener Betrag ohne eigenen Monat. Übernommen ist getrennt davon.
+    const own = await s.api<Record<string, { adjustment: { mode: string, cents: number | null, from: string | null } | null }>>('/api/settlement/2025/letters')
+    assert.deepEqual(own[t.id]?.adjustment, { mode: 'custom', cents: 5500, from: null })
+    assert.deepEqual((await s.api<Settlement>('/api/settlement/2025')).takenConflicts ?? [], [])
+    const row = (await s.api<SettlementOverview>('/api/settlement-overview?scope=property&period=2025')).parts[0]?.rows[0]
+    assert.equal(row?.settled ? row.fromMonth : assert.fail('keine Zeile'), '2026-05')
+  } finally {
+    s.stop()
+  }
+})
+
+// Die Übernahme ohne eigene Anpassung (Vorschlag): Die Zeile entsteht mit dem Vorschlag und dem Monat der Stufe. Ein von
+// Hand geänderter Monat bei der Übernahme gilt, denn die Stufe steht ab ihm in der Staffel.
+test('#762 Punkt 3: Übernahme des Vorschlags mit geändertem Monat hält diesen Monat fest', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  let s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-03-10' })
+  try {
+    const t = await house(s)
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', { sentAt: '2026-03-10' })).status, 201)
+    const p = await plan(s, { [t.id]: '2026-06' })
+    assert.equal((await send(s, '/api/settlement/2025/prepayment-steps', 'POST', { tenancyIds: [t.id], token: p.token, months: { [t.id]: '2026-06' } })).status, 200)
+    // Der eingefrorene Stand bleibt, wie zugestellt (Mai).
+    assert.equal((await s.api<Settlement>('/api/settlement/2025')).letters?.[t.id]?.adjustment.from, '2026-05')
+    s.child.kill()
+    await new Promise((resolve) => s.child.once('exit', resolve))
+    s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-09-01' })
+    assert.equal((await send(s, '/api/settlement/2025/close', 'DELETE')).status, 200)
+    const l = (await s.api<Settlement>('/api/settlement/2025')).letters?.[t.id] ?? assert.fail('kein Anschreiben')
+    assert.deepEqual([l.adjustment.mode, l.adjustment.newCents, l.adjustment.from], ['suggestion', 5000, '2026-06'])
+  } finally {
+    s.stop()
+  }
+})
+
+// #762, Nachtrag Punkt 4: Endet das Mietverhältnis nach dem Briefdatum, aber vor der neuen Vorauszahlung, sagte die Übersicht
+// „Brief kündigt keine Anpassung an“ ohne Grund. Offen nennt sie ihn; abgeschlossen nur das Ende als Tatsache.
+test('#762 Punkt 4: Übersicht nennt das Ende vor der neuen Vorauszahlung', async () => {
+  const s = await start()
+  try {
+    const t = await house(s)
+    await s.api(`/api/tenancies/${t.id}`, { method: 'PUT', body: JSON.stringify({ end: '2026-04-30' }) })
+    const overview = async () => {
+      const row = (await s.api<SettlementOverview>('/api/settlement-overview?scope=property&period=2025')).parts[0]?.rows[0]
+      return row?.settled ? row : assert.fail('keine Zeile')
+    }
+    const open = await overview()
+    assert.deepEqual([open.adjustment, open.endNote], ['none', { end: '2026-04-30', before: '2026-05' }])
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', {})).status, 201)
+    assert.deepEqual((await overview()).endNote, { end: '2026-04-30', before: null })
+    const csv = await (await fetch(`${s.base}/api/settlement-overview?scope=property&period=2025&format=csv`)).text()
+    assert.match(csv, /Mietverhältnis endet laut Stammdaten am 30\.04\.2026/)
+  } finally {
+    s.stop()
+  }
+})
+
+// #762, Durchsicht M1: Der festgehaltene Monat gilt nur, solange der Brief genau ankündigt, was übernommen wurde, und die
+// Staffel die Stufe in diesem Monat noch trägt. Sonst ergäbe er eine rückwirkende Erhöhung (Brief „ab Mai auf 60 €“, Staffel
+// 50 € ab Mai); dann gilt die Vorgabe aus dem heutigen Tag, und „Zu prüfen“ nennt beide Beträge.
+async function takenThenReopened(setup?: (s: Server, t: Tenancy) => Promise<void>) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  let s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-03-10' })
+  const t = await house(s)
+  if (setup) await setup(s, t)
+  assert.equal((await send(s, '/api/settlement/2025/close', 'POST', { sentAt: '2026-03-10' })).status, 201)
+  const p = await plan(s)
+  assert.equal((await send(s, '/api/settlement/2025/prepayment-steps', 'POST', { tenancyIds: [t.id], token: p.token })).status, 200)
+  s.child.kill()
+  await new Promise((resolve) => s.child.once('exit', resolve))
+  s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-08-10' })
+  assert.equal((await send(s, '/api/settlement/2025/close', 'DELETE')).status, 200)
+  return { s, t }
+}
+const letterOf = async (s: Server, id: string) => (await s.api<Settlement>('/api/settlement/2025')).letters?.[id] ?? assert.fail('kein Anschreiben')
+
+test('#762 M1: Kosten nach dem Wiederöffnen geändert: kein Monat der Übernahme, Hinweis mit beiden Beträgen', async () => {
+  const { s, t } = await takenThenReopened()
+  try {
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Wasser/Abwasser', description: 'Wasser', amountCents: 12000, key: 'area' }) })
+    const l = await letterOf(s, t.id)
+    assert.deepEqual([l.adjustment.newCents, l.adjustment.from], [6000, '2026-10'])
+    const conflicts = (await s.api<Settlement>('/api/settlement/2025')).takenConflicts ?? []
+    assert.deepEqual(conflicts.map((c) => [c.tenancyId, c.takenFrom, c.takenCents, c.newCents, c.newFrom, c.stageGone]), [[t.id, '2026-05', 5000, 6000, '2026-10', false]])
+  } finally {
+    s.stop()
+  }
+})
+
+test('#762 M1: eigener Betrag nach dem Wiederöffnen geändert: neuer Monat, Hinweis', async () => {
+  const { s, t } = await takenThenReopened(async (s, t) => {
+    assert.equal((await send(s, `/api/settlement/2025/letters/${t.id}`, 'PUT', { adjustment: { mode: 'custom', cents: 5500 } })).status, 200)
+  })
+  try {
+    assert.equal((await letterOf(s, t.id)).adjustment.from, '2026-05')
+    assert.equal((await send(s, `/api/settlement/2025/letters/${t.id}`, 'PUT', { adjustment: { mode: 'custom', cents: 5800 } })).status, 200)
+    const l = await letterOf(s, t.id)
+    assert.deepEqual([l.adjustment.newCents, l.adjustment.from], [5800, '2026-10'])
+    assert.equal(((await s.api<Settlement>('/api/settlement/2025')).takenConflicts ?? []).length, 1)
+  } finally {
+    s.stop()
+  }
+})
+
+test('#762 M1: übernommene Stufe gelöscht: der Monat verwaist nicht', async () => {
+  const { s, t } = await takenThenReopened()
+  try {
+    await s.api(`/api/tenancies/${t.id}`, { method: 'PUT', body: JSON.stringify({ prepayments: [{ from: '2024-01', monthlyCents: 4000 }] }) })
+    const l = await letterOf(s, t.id)
+    assert.deepEqual([l.adjustment.newCents, l.adjustment.from], [5000, '2026-10'])
+    const c = ((await s.api<Settlement>('/api/settlement/2025')).takenConflicts ?? [])[0] ?? assert.fail('kein Hinweis')
+    assert.equal(c.stageGone, true)
+  } finally {
+    s.stop()
+  }
+})
+
+test('#762 M1: Vorgabe wechselt auf „keine Anpassung“: die Übernahme hat den Vorschlag nicht festgeschrieben', async () => {
+  const { s, t } = await takenThenReopened()
+  try {
+    assert.equal((await letterOf(s, t.id)).adjustment.from, '2026-05')
+    assert.equal((await send(s, '/api/letter-texts', 'PUT', { adjustDefault: 'none' })).status, 200)
+    const l = await letterOf(s, t.id)
+    assert.deepEqual([l.adjustment.mode, l.adjustment.newCents, l.adjustment.from], ['none', null, null])
+    assert.deepEqual((await s.api<Record<string, unknown>>('/api/settlement/2025/letters'))[t.id], undefined)
+    assert.deepEqual((await s.api<Settlement>('/api/settlement/2025')).takenConflicts ?? [], [])
+  } finally {
+    s.stop()
+  }
+})
+
+// #762, Durchsicht M3: Übernommen ab Mai, im August wieder geöffnet, neu abgeschlossen und versendet. Den Mai hat das erste,
+// versendete Schreiben angekündigt; der Plan warnt deshalb nicht „Mai hat schon begonnen … nur für die Zukunft“, sondern sagt,
+// dass der Brief die Anpassung wiederholt. War der frühere Abschluss nicht versendet, bleibt die Warnung.
+async function reclosedInAugust(firstSentAt: string | null) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  let s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-03-10' })
+  const t = await house(s)
+  assert.equal((await send(s, '/api/settlement/2025/close', 'POST', firstSentAt ? { sentAt: firstSentAt } : {})).status, 201)
+  const p = await plan(s)
+  assert.equal((await send(s, '/api/settlement/2025/prepayment-steps', 'POST', { tenancyIds: [t.id], token: p.token })).status, 200)
+  s.child.kill()
+  await new Promise((resolve) => s.child.once('exit', resolve))
+  s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-08-10' })
+  assert.equal((await send(s, '/api/settlement/2025/close', 'DELETE')).status, 200)
+  assert.equal((await send(s, '/api/settlement/2025/close', 'POST', { sentAt: '2026-08-10' })).status, 201)
+  return { s, t }
+}
+
+test('#762 M3: wiederholte Ankündigung aus einem versendeten Abschluss: keine Warnung „nur für die Zukunft“', async () => {
+  const { s } = await reclosedInAugust('2026-03-10')
+  try {
+    const it = (await plan(s)).items[0] ?? assert.fail('kein Eintrag')
+    assert.equal(it.from, '2026-05')
+    const notes = it.notes.join(' ')
+    assert.doesNotMatch(notes, /VIII ZR 271\/10|schon begonnen/)
+    assert.match(notes, /wiederholt die schon mit dem Schreiben vom 10\.03\.2026 angekündigte Anpassung/)
+  } finally {
+    s.stop()
+  }
+})
+
+test('#762 M3: früherer Abschluss nicht versendet: die Warnung bleibt', async () => {
+  const { s } = await reclosedInAugust(null)
+  try {
+    const notes = ((await plan(s)).items[0] ?? assert.fail('kein Eintrag')).notes.join(' ')
+    assert.match(notes, /VIII ZR 271\/10/)
+    assert.doesNotMatch(notes, /wiederholt/)
+  } finally {
+    s.stop()
+  }
+})

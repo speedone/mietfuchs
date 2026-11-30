@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useFormError } from '../components/ErrorSummary'
+import { ClosedStandNote } from '../components/ClosedStandNote'
 import Field from '../components/Field'
 import YearField from '../components/YearField'
 import type { CostItem, HeatingPlant, HeatingRole, Meter, MeterType, Reading, Unit } from '../types'
@@ -34,12 +35,13 @@ import { ifUnchanged, isStale, staleText, useSeenRecord, type StaleFields } from
 
 const METER_STALE_FIELDS: StaleFields = { name: 'Name', unitId: 'Wohnung', type: 'Zählertyp', meterNumber: 'Zählernummer', unit: 'Einheit', installedOn: 'Eingebaut am' }
 
-type Props = { units: Unit[] } & FocusProps
+// `onOpenSettlement` (#762): der Sprung zur Seite Abrechnung im Hinweis zum abgeschlossenen Stand
+type Props = { units: Unit[]; onOpenSettlement?: () => void } & FocusProps
 
 // Die Angaben zur Deckung des Zeitraums (`periodGap` …) kommen mit derselben Antwort und gehören `MeterConsumption`.
 type Consumption = MeterConsumption & { consumption: number }
 
-export default function Zaehler({ units, focus, onFocusDone }: Props) {
+export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement }: Props) {
   const { param, label, period, key, rules } = usePeriod()
   const { property } = useProperty()
   const propertyId = property?.id
@@ -283,6 +285,9 @@ export default function Zaehler({ units, focus, onFocusDone }: Props) {
         </>}
       />
       <LoadGate state={loadState} retry={retry} what="Zähler und Ablesungen">
+      {/* #762: Stände eines abgeschlossenen Zeitraums ändern dessen Abrechnung nicht */}
+      <div className="no-print"><ClosedStandNote page="zaehler" onNavigate={onOpenSettlement} /></div>
+
       <Card title="Zähler">
         {meters.length === 0 && (
           <div className="empty">

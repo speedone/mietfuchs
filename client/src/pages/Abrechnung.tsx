@@ -25,6 +25,7 @@ import { effectiveLandlord, footerLine, formerRecipientLines, letterhead, addres
 import { localToday } from '../periodForm'
 import { landlordReasonText } from '../landlordReasons'
 import { deviationView } from '../deviation'
+import { reopenQuestion } from '../closedStand'
 import { deadlineView, historyView, type HistoryEntry } from '../settlementHistory'
 import { sentAtChangeQuestion, sentAtRefusal } from '../sentAtStep'
 import { costBasisText, personsText } from '../statementView'
@@ -55,7 +56,7 @@ import { showsStock, stockBlock } from '../stockView'
 import FuelBlock from '../components/FuelBlock'
 import { fuelBlock } from '../fuelView'
 import { closeWithQuestions } from '../fuelClose'
-import { closeErrorsQuestion, closeMessage, creditArrearsQuestion, completenessQuestion, DRAFT_MARK, exportQuestion, printQuestion, sameErrors, showsDraftMark, type ErrorsQuestion } from '../despiteErrors'
+import { closeErrorsQuestion, closeMessage, closeWarnings, creditArrearsQuestion, completenessQuestion, DRAFT_MARK, exportQuestion, printQuestion, sameErrors, showsDraftMark, type ErrorsQuestion } from '../despiteErrors'
 import { co2Block } from '../co2View'
 import { categoryLabelOf } from '../../../shared/includesWater.ts'
 import { calendarPeriod } from '../../../shared/period.ts'
@@ -76,7 +77,7 @@ import { paymentQrOf, paymentQrReason } from '../paymentQr'
 import { suggestionWithoutHeating } from '../heatingSettlementView'
 import LetterDrawer, { type LetterSave } from '../components/LetterDrawer'
 import PrepaymentStepsCard from '../components/PrepaymentStepsCard'
-import { sentMonthLines } from '../prepaymentSteps'
+import { announcedBefore, sentMonthLines, takenConflictNotice } from '../prepaymentSteps'
 import { asTemplates, balanceLabel, footnoteText, infoRows, labor35aTable, letterOf, letterParagraphs, RETURN_LINE_MAX, resultRows, statementParagraphs, returnLineTooLong, IBAN_MISSING_CLOSED_TEXT, IBAN_MISSING_TEXT, IBAN_MISSING_TITLE, ibanMissing, SENDER_MISSING_CLOSED_TEXT, SENDER_MISSING_TEXT, senderMissing, statementHeadRows } from '../letterView'
 
 type Props = {
@@ -106,7 +107,7 @@ const returnLineText = (line: string) => `Die Rücksendeangabe über der Anschri
 const NO_BOOKED_FILES: BookedFiles = new Map()
 
 // Die Karten der Seite, zu denen ein Sprung führen kann (#554)
-const ABRECHNUNG_SECTIONS = ['checks', 'hints', 'sentAt'] as const
+const ABRECHNUNG_SECTIONS = ['checks', 'hints', 'sentAt', 'prepaymentSteps'] as const
 
 export default function Abrechnung({ settings, units, tenancies, reload, onNavigate, focus, onFocusDone }: Props) {
   const { key, label, param, calendar, period, rules } = usePeriod()
@@ -400,7 +401,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     return data?.closed && data.letters ? askSentMonth(data.closed.sentAt ?? localToday(), 'Trotzdem drucken') : true
   }
   async function askSentMonth(sentOn: string, confirmLabel: string): Promise<boolean> {
-    const lines = data?.letters ? sentMonthLines(data.letters, data.statements, sentOn) : []
+    const lines = data?.letters ? sentMonthLines(data.letters, data.statements, sentOn, announcedBefore(history)) : []
     if (lines.length === 0) return true
     return confirm({
       title: 'Monat der Anpassung prüfen',
@@ -419,11 +420,17 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     const closeLabel = heating && data ? data.period.label : label
     // Zeigt die Seite schon Fehler, nennt die erste Rückfrage sie (Durchsicht S2 zu #341); die Rückfrage des
     // Servers zu denselben Fehlern ist dann schon beantwortet.
-    const withErrors = data ? closeErrorsQuestion(title, noticesOf(data), completenessQuestion(closeLabel, property?.kind, heating), undistributedOf(data)) : null
+    // #762: mit den Warnungen der Berechnung und der Seite (Absender, Bankverbindung …), wie „Zu prüfen“ sie zeigt
+    const seen = data ? [...noticesOf(data), ...ownChecks] : []
+    // gezählt wie „Zu prüfen“ (Durchsicht K4): gleiche Hinweise mehrerer Mieter als einer
+    const groups = groupNotices(checks.warnings, people).length
+    const withErrors = data ? closeErrorsQuestion(title, seen, completenessQuestion(closeLabel, property?.kind, heating), undistributedOf(data), groups) : null
+    const warned = closeWarnings(seen) !== null
     const ok = withErrors ? await askDespiteErrors(withErrors) : await confirm({
       title,
-      message: closeMessage(closeLabel, property?.kind, heating),
-      confirmLabel: 'Abschließen',
+      message: closeMessage(closeLabel, property?.kind, heating, seen, groups),
+      confirmLabel: warned ? 'Trotzdem abschließen' : 'Abschließen',
+      ...(warned ? { cancelLabel: 'Nicht abschließen', defaultChoice: 'cancel' as const } : {}),
     })
     if (!ok) return
     // #763, Durchsicht M2: vor dem Einfrieren, an derselben Stelle wie die Rückfragen zum Abschließen.
@@ -462,10 +469,14 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     toast(`${docLabel} abgeschlossen.`)
   }
   async function reopenSettlement() {
+    // #762: vorher sagen, was es bedeutet (versendet heißt Berichtigung gegenüber den Mietern, Frist nach § 556 Abs. 3 BGB,
+    // Unterschied je Mieter); Vorgabe bei einer versendeten ist, nicht zu öffnen.
+    const q = data?.closed ? reopenQuestion(docLabel, data.closed, data.deadline, localToday(), data.deviation) : null
     const ok = await confirm({
-      title: `${docLabel} wieder öffnen?`,
-      message: 'Es gilt wieder die laufende Berechnung. Der bisherige Stand bleibt unter „Frühere Abschlüsse“ erhalten. Eine bereits verschickte Abrechnung sollte nur bei Fehlern neu erstellt werden.',
+      title: q?.title ?? `${docLabel} wieder öffnen?`,
+      message: q?.message ?? 'Es gilt wieder die laufende Berechnung. Der bisherige Stand bleibt unter „Frühere Abschlüsse“ erhalten.',
       confirmLabel: 'Wieder öffnen',
+      ...(q?.sent ? { cancelLabel: 'Nicht öffnen', defaultChoice: 'cancel' as const } : {}),
     })
     if (!ok) return
     if (!(await attempt(() => api(withProperty(paths.close, propertyId), { method: 'DELETE' })))) return
@@ -790,6 +801,9 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     if (!data?.closed?.sentAt && v.letter && ibanMissing({ balanceCents: v.st.balanceCents, iban: v.letter.values?.IBAN, sentence: backPayment, paper })) {
       out.push({ code: 'page.iban', level: 'warning', title: IBAN_MISSING_TITLE, text: data?.closed ? IBAN_MISSING_CLOSED_TEXT : IBAN_MISSING_TEXT })
     }
+    // #762, Durchsicht M1: Der Brief kündigt etwas anderes an als die schon übernommene Stufe; er nennt dann einen neuen Monat.
+    const conflict = data?.closed ? undefined : data?.takenConflicts?.find((c) => c.tenancyId === v.st.tenancyId)
+    if (conflict) out.push({ code: 'page.taken-step', level: 'warning', ...takenConflictNotice(conflict), subject: { kind: 'tenancy', id: v.st.tenancyId } })
     // #691, Durchsicht: Ein eigener Text zum Guthaben in Vorlage oder Objekt gilt nach dem Auszug nicht; ruhig genannt,
     // solange die Abrechnung offen ist (danach ist der Text eingefroren).
     if (!data?.closed && v.letter?.ended && v.st.balanceCents > 0
@@ -1166,7 +1180,10 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           {/* #317: was das abgeschlossene Anschreiben an neuer Vorauszahlung ankündigt, in die Staffel übernehmen. Eine
               eigene Karte unter der Tabelle, denn Stand, Warnung und Monat je Mieter wären als Spalte zu eng. */}
           {!preview && data.closed && data.letters && (
-            <PrepaymentStepsCard key={`${paths.load}|${data.closed.closedAt}|${data.closed.sentAt ?? ''}`} path={paths.load} propertyId={propertyId ?? null} onSaved={reload} />
+            // #762 (K4): Sprungziel „Vorauszahlung übernehmen“ aus dem Cockpit
+            <div {...jumpAt('prepaymentSteps', 'no-print')}>
+              <PrepaymentStepsCard key={`${paths.load}|${data.closed.closedAt}|${data.closed.sentAt ?? ''}`} path={paths.load} propertyId={propertyId ?? null} onSaved={reload} />
+            </div>
           )}
 
           {/* #765: die Hinweise der Stufe Hinweis nach dem Ergebnis je Mieter, in derselben Gestalt wie vorher in „Zu prüfen“

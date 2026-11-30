@@ -12,7 +12,8 @@ import {
   type OverviewAdjustment, type OverviewKind, type OverviewPart, type OverviewPrepaymentScope, type OverviewReasonCode, type OverviewRow,
   type OverviewSettledRow, type OverviewSplitSums, type OverviewState, type OverviewSums, type SettlementOverview, UNDISTRIBUTED_NOTE,
 } from '../../shared/tenantOverview.ts'
-import { chooseLetterBlocks, LETTER_BLOCK_IDS } from '../../shared/letter.ts'
+import { chooseLetterBlocks, endsBefore, LETTER_BLOCK_IDS } from '../../shared/letter.ts'
+import { monthName } from '../../shared/monthlyInfo.ts'
 import { notSettledReason } from '../../shared/notSettledReason.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 import { csvField, euro, textField } from './taxReceipts.ts'
@@ -51,7 +52,17 @@ export function openCaveat(ctx: Pick<RowContext, 'state' | 'today' | 'periodEnd'
 const announces = (letter: LetterFields, balanceCents: number): boolean =>
   letter.adjustment.newCents !== null && chooseLetterBlocks(letter, balanceCents, 0).some((b) => b === 'adjustSuggestion' || b === 'adjustCustom')
 
-export function settledRow(st: StatementFields, letter: LetterFields | undefined, ctx: RowContext): OverviewSettledRow {
+// #762, Nachtrag Punkt 4: das Ende des Mietverhältnisses laut Stammdaten und, bei einer offenen Abrechnung mit gewählter
+// Anpassung, der Monat, den das Anschreiben dafür nähme (eigene Angabe, sonst die Vorgabe). Ohne Angabe bleibt die Zeile wie
+// vor #762 (ältere Aufrufer, Fixtures der Leser).
+export type TenancyEnd = { end: string | null; from: string | null }
+function endNoteOf(letter: LetterFields, ctx: Pick<RowContext, 'state'>, end: TenancyEnd | undefined): OverviewSettledRow['endNote'] {
+  if (!end || end.end === null || letter.ended === true) return undefined
+  if (ctx.state.kind !== 'draft') return { end: end.end, before: null }
+  return end.from !== null && endsBefore(end.end, end.from) ? { end: end.end, before: end.from } : undefined
+}
+
+export function settledRow(st: StatementFields, letter: LetterFields | undefined, ctx: RowContext, end?: TenancyEnd): OverviewSettledRow {
   const base = {
     settled: true as const, kind: ctx.kind, tenancyId: st.tenancyId, tenantName: st.tenantName, unitName: st.unitName, plantName: ctx.plantName,
     periodLabel: ctx.periodLabel, periodFrom: st.periodStart, periodTo: st.periodEnd, state: ctx.state, caveat: openCaveat(ctx, st),
@@ -61,7 +72,10 @@ export function settledRow(st: StatementFields, letter: LetterFields | undefined
   if (!letter) return { ...base, adjustment: 'noLetter', ended: false, ...none }
   const ended = letter.ended === true
   // #760: Der vorläufige Brief kündigt keine Anpassung an (client/src/letterView.ts, `letterParagraphs`).
-  if (base.caveat === 'undistributed' || !announces(letter, st.balanceCents)) return { ...base, adjustment: 'none', ended, ...none }
+  if (base.caveat === 'undistributed' || !announces(letter, st.balanceCents)) {
+    const endNote = base.caveat === 'undistributed' ? undefined : endNoteOf(letter, ctx, end)
+    return { ...base, adjustment: 'none', ended, ...none, ...(endNote ? { endNote } : {}) }
+  }
   const cents = letter.adjustment.newCents ?? 0
   // Die bisherige Rate steht im Brief als Zahl, seit sie mit dem Abschluss einfriert; ein früherer Abschluss hat sie nicht
   // (dann keine Änderung, statt sie aus dem Text des Briefs zu raten: Ein Text von vor #762 nennt die Rate am Ende des
@@ -87,15 +101,16 @@ export function reasonCodeOf(n: Pick<NotSettled, 'costModel' | 'heatingModel' | 
 export function operatingRows(
   s: { statements: readonly StatementFields[]; letters?: Record<string, LetterFields> | undefined; notSettled?: readonly NotSettledFields[] | undefined },
   ctx: RowContext,
+  ends?: Readonly<Record<string, TenancyEnd>>,
 ): OverviewRow[] {
   return [
-    ...s.statements.map((st) => settledRow(st, s.letters?.[st.tenancyId], ctx)),
+    ...s.statements.map((st) => settledRow(st, s.letters?.[st.tenancyId], ctx, ends?.[st.tenancyId])),
     ...(s.notSettled ?? []).map((n): OverviewRow => ({ settled: false, tenancyId: n.tenancyId, tenantName: n.tenantName, unitName: n.unitName, reasonCode: reasonCodeOf(n), reason: notSettledReason(n) })),
   ]
 }
 
-export function heatingRows(s: { statements: readonly StatementFields[]; letters?: Record<string, LetterFields> | undefined }, ctx: RowContext): OverviewSettledRow[] {
-  return s.statements.map((st) => settledRow(st, s.letters?.[st.tenancyId], ctx))
+export function heatingRows(s: { statements: readonly StatementFields[]; letters?: Record<string, LetterFields> | undefined }, ctx: RowContext, ends?: Readonly<Record<string, TenancyEnd>>): OverviewSettledRow[] {
+  return s.statements.map((st) => settledRow(st, s.letters?.[st.tenancyId], ctx, ends?.[st.tenancyId]))
 }
 
 // Die Zeilen der Heizkostenabrechnungen stehen unter der Zeile der Betriebskostenabrechnung desselben Mietverhältnisses,
@@ -246,6 +261,7 @@ function noteOf(r: OverviewSettledRow): string {
   const notes: string[] = []
   if (r.plantName !== null) notes.push(`Heizanlage ${r.plantName}`)
   if (r.adjustment === 'none' && r.ended) notes.push('Mieter ausgezogen, keine Anpassung angekündigt')
+  if (r.endNote) notes.push(r.endNote.before === null ? `Mietverhältnis endet laut Stammdaten am ${day(r.endNote.end)}` : `Mietverhältnis endet am ${day(r.endNote.end)}, vor ${monthName(r.endNote.before)}; keine Anpassung angekündigt`)
   if (r.caveat === 'running') notes.push(`${r.kind === 'heating' ? 'Heizperiode' : 'Zeitraum'} läuft noch, noch kein Ergebnis`)
   if (r.caveat === 'noCosts') notes.push('noch keine Kosten erfasst, noch kein Ergebnis')
   if (r.caveat === 'errors') notes.push('Heizkostenabrechnung enthält noch Fehler, Ergebnis vorläufig')

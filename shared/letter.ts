@@ -6,7 +6,7 @@
 // Die Vorlagen sind bewusst ohne Logik: Ein Baustein ist Text mit Platzhaltern wie `{Betrag}`, mehr
 // nicht. Welcher Baustein erscheint (Guthaben oder Nachzahlung, Anpassung oder keine), entscheidet
 // Mietfuchs in `chooseLetterBlocks`. Beträge und Daten formatiert Mietfuchs.
-import type { CostItem, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, Tenancy, TenancyLetter, Unit } from './types.ts'
+import type { CostItem, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit } from './types.ts'
 import { euro } from './costItem.ts'
 import { formatIban } from './iban.ts'
 import { effectiveLandlord, footerLine, recipientLines, returnLine } from './landlord.ts'
@@ -469,6 +469,8 @@ export type LetterSource = {
   own: Record<string, TenancyLetter>
   // #317: der Tag des Briefs für die Vorgabe des Monats (der Server nimmt heute; der Abschluss friert ihn ein)
   asOf: string
+  // #762: was „In die Staffel übernehmen“ je Mietverhältnis für diese Abrechnung übernommen hat (`TakenStep`)
+  taken?: Record<string, TakenStep>
   // Druck (#415): Wohnfläche für den Kopf der Aufstellung und Rechnungsbetrag samt Lohnanteil für die Tabelle nach § 35a
   // EStG. Ohne sie (die Oberfläche, wenn eine Antwort kein Anschreiben trägt) fehlen nur diese Angaben.
   units?: readonly (Pick<Unit, 'id' | 'areaM2'> & Partial<Pick<Unit, 'propertyId'>>)[]
@@ -614,9 +616,22 @@ export function creditTextUnused(layers: { installation?: LetterTexts | null; pr
   return typeof layers.installation?.credit === 'string' || typeof layers.property?.credit === 'string'
 }
 
+// #762: Trägt die Staffel die übernommene Stufe in ihrem Monat noch? Eine Stufe beginnt dort (in der Staffel, in die die
+// Übernahme schreibt, oder bei zwei Staffeln in einer davon), und die Raten des Monats ergeben genau den übernommenen Betrag.
+function takenStageHolds(t: LetterTenancy | undefined, taken: TakenStep, heatingScope: boolean): boolean {
+  if (!t) return false
+  const main = heatingScope ? (t.heatingPrepayments ?? []) : t.prepayments
+  const heating = t.heatingPrepayments ?? []
+  const part = taken.heatingCents
+  const startsThere = main.some((e) => e.from === taken.from) || (part !== null && heating.some((e) => e.from === taken.from))
+  if (!startsThere) return false
+  if (part === null) return rateAtMonth(main, taken.from) === taken.cents
+  return rateAtMonth(t.prepayments, taken.from) === taken.cents - part && rateAtMonth(heating, taken.from) === part
+}
+
 // Das Anschreiben je Mietverhältnis einer Abrechnung. Der Server ruft es mit den Texten aller Ebenen auf; die
 // Oberfläche nur, wenn eine Antwort keines trägt (dann mit den Vorgaben von Mietfuchs).
-export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heatingPeriods' | 'scope' | 'daysInYear' | 'suggestionWithoutHeating' | 'separateHeating'>, src: LetterSource): Record<string, StatementLetter> {
+export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heatingPeriods' | 'scope' | 'daysInYear' | 'suggestionWithoutHeating' | 'separateHeating'>, src: LetterSource, conflicts?: TakenConflict[]): Record<string, StatementLetter> {
   const landlord = effectiveLandlord(src.property, src.settings)
   const title = settlementTitle(s)
   const separate = separateOf(s)
@@ -624,12 +639,12 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
   for (const st of s.statements) {
     const own = src.own[st.tenancyId]
     const tenancy = src.tenancies.find((t) => t.id === st.tenancyId)
-    const from = own?.adjustment?.from ?? adjustFromFor(src.asOf, s.period.to)
+    const ended = endedBy(tenancy, s.period.to, src)
+    const ownTexts = own ? movedOutTexts(own.texts, ended) : undefined
+    const make = (from: string) => {
     const split = splitOf(st, tenancy, separate, from)
     // #762: eine Stelle für das „bisher“ in Brief und Übersicht
     const before = prepaymentBeforeFrom(st, tenancy, separate, from)
-    const ended = endedBy(tenancy, s.period.to, src)
-    const ownTexts = own ? movedOutTexts(own.texts, ended) : undefined
     const built = buildLetter({
       texts: mergeLetterTexts(src.installation, src.propertyTexts, ownTexts),
       adjustment: own?.adjustment ?? adjustmentDefault(src.settings),
@@ -660,6 +675,25 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
         salutation: tenancy?.letterSalutation ?? '',
       },
     })
+    return built
+    }
+    // #762: Ohne eigenen Monat nennt der Brief den Monat einer schon übernommenen Stufe, aber nur, wenn er genau ihren Betrag
+    // ankündigt und die Staffel sie in diesem Monat noch trägt (Durchsicht M1: sonst wäre die Erhöhung rückwirkend). Sonst gilt
+    // die Vorgabe aus dem Tag des Briefs, und `conflicts` nennt den Unterschied für „Zu prüfen“.
+    const taken = own?.adjustment?.from ? undefined : src.taken?.[st.tenancyId]
+    const fallback = own?.adjustment?.from ?? adjustFromFor(src.asOf, s.period.to)
+    let from = fallback
+    let built = make(fallback)
+    if (taken) {
+      const atTaken = make(taken.from)
+      const holds = takenStageHolds(tenancy, taken, st.scope === 'heating')
+      if (holds && atTaken.adjustment.newCents === taken.cents && (atTaken.adjustment.heatingCents ?? null) === taken.heatingCents) {
+        from = taken.from
+        built = atTaken
+      } else if (built.adjustment.newCents !== null && built.adjustment.from != null) {
+        conflicts?.push({ tenancyId: st.tenancyId, tenantName: st.tenantName, unitName: st.unitName, takenFrom: taken.from, takenCents: taken.cents, newCents: built.adjustment.newCents, newFrom: built.adjustment.from, stageGone: !holds })
+      }
+    }
     // #773: Was der Mieter vor der neuen Vorauszahlung zuletzt zahlt, dieselben Zahlen wie das „bisher“ des Briefs (#762).
     // Nur bei einer angekündigten Anpassung; sie friert mit dem Abschluss ein.
     const newCents = built.adjustment.newCents

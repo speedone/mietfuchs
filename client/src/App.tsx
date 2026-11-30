@@ -651,11 +651,11 @@ function Shell() {
         {tab === 'stammdaten' && (
           <Stammdaten units={units} tenancies={tenancies} settings={settings} reload={reload} focus={focus} onFocusDone={clearFocus} />
         )}
-        {tab === 'kosten' && <Kosten units={units} settings={settings} tenancies={tenancies} focus={focus} onFocusDone={clearFocus}
+        {tab === 'kosten' && <Kosten units={units} settings={settings} tenancies={tenancies} focus={focus} onFocusDone={clearFocus} onOpenSettlement={() => void navigate('abrechnung')}
           receiptStart={receiptStart} onReceiptStartDone={() => setReceiptStart(null)} onOpenInbox={() => void navigate('belege:eingang')} onDropToInbox={(files) => void dropToInbox(files)} />}
         {tab === 'mietkonto' && <Mietkonto focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'kontoauszug' && <Kontoauszug />}
-        {tab === 'zaehler' && <Zaehler units={units} focus={focus} onFocusDone={clearFocus} />}
+        {tab === 'zaehler' && <Zaehler units={units} focus={focus} onFocusDone={clearFocus} onOpenSettlement={() => void navigate('abrechnung')} />}
         {tab === 'belege' && <Belege units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onOpenItem={(item) => void openCostItem(item)} onOpenAiSettings={openAiSettings} onOpenMeters={openMeters} onNewCostItem={(u) => void openNewCostItem(u)}
           view={belegeView} onViewChange={setBelegeView} focusFile={receiptFocus} onOpenReceipt={openReceipt}

@@ -126,7 +126,8 @@ test('ohne geladene Einstellungen und nach dem Abschluss keine Zeile: abgeschlos
   unmount()
   settlement = { ...settlement, closed: { closedAt: `${YEAR + 1}-02-01T10:00:00.000Z`, sentAt: null } as Settlement['closed'] }
   page({ settings: settings() })
-  await screen.findByText('Fertigstellung', undefined, SLOW)
+  // #762: nach dem Abschluss heißt die Karte „Nach dem Abschluss“
+  await screen.findByText('Nach dem Abschluss', undefined, SLOW)
   expect(screen.queryByText('Vermieter und Bankverbindung')).toBeNull()
 })
 

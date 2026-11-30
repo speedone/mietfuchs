@@ -5,10 +5,10 @@
 //
 // Die Berechnung kennt das Anschreiben nicht: Es hängt an der Route (`letters` neben `statements`),
 // und `deviation` vergleicht weiter nur Zahlen.
-import type { Property, StatementLetter } from '../../shared/types.ts'
+import type { Property, StatementLetter, TakenConflict } from '../../shared/types.ts'
 import { lettersOf, type LetterSource } from '../../shared/letter.ts'
 import type { Executor } from './db/client.ts'
-import { readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters } from './db/letters.ts'
+import { readInstallationLetterTexts, readPropertyLetterTexts, readTakenSteps, readTenancyLetters } from './db/letters.ts'
 
 // Der Schlüssel der Anpassungen je Mieter steht in db/letters.ts (`letterDoc`), eine Stelle.
 export { letterDoc } from './db/letters.ts'
@@ -18,7 +18,10 @@ export async function lettersFor(
   db: Executor,
   s: Parameters<typeof lettersOf>[0],
   ctx: { settings: LetterSource['settings'], property: Property | null, tenancies: LetterSource['tenancies'], units?: LetterSource['units'], costItems?: LetterSource['costItems'], doc: string, asOf: string },
+  // #762: nimmt auf, wo das Anschreiben von der übernommenen Stufe abweicht (nur für die Anzeige einer offenen Abrechnung)
+  conflicts?: TakenConflict[],
 ): Promise<Record<string, StatementLetter>> {
+  const ids = s.statements.map((st) => st.tenancyId)
   return lettersOf(s, {
     settings: ctx.settings,
     property: ctx.property,
@@ -27,7 +30,8 @@ export async function lettersFor(
     costItems: ctx.costItems,
     installation: await readInstallationLetterTexts(db),
     propertyTexts: ctx.property ? await readPropertyLetterTexts(db, ctx.property.id) : {},
-    own: await readTenancyLetters(db, ctx.doc, s.statements.map((st) => st.tenancyId)),
+    own: await readTenancyLetters(db, ctx.doc, ids),
+    taken: await readTakenSteps(db, ctx.doc, ids),
     asOf: ctx.asOf,
-  })
+  }, conflicts)
 }

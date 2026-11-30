@@ -795,7 +795,12 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   `adjustment.beforeCents` und `heatingBeforeCents` ab, sie friert mit dem Abschluss ein (additiv, Format 1); ein Abschluss ohne sie
   zeigt kein „bisher“ und keine Änderung (`beforeMissing`), die Übersicht liest nie den Text des Briefs zurück. Was an einem Objekt
   nicht zu lesen ist (unlesbarer oder neuerer Stand, Fehler der Rechnung), ist ein Satz in `problems` seines Teils, die übrigen
-  Objekte erscheinen; kein Rat zum Wiederöffnen. Weicht ein Abschluss von der heutigen Rechnung ab, sagt es `deviation`. **Eine offene Abrechnung ohne Ergebnisreife** (Zeitraum bzw. Heizperiode läuft noch, oder keine Kosten erfasst bei Vorauszahlungen über 0) hat kein Ergebnis und zählt nicht in die Summen (`openCaveat` in tenantOverview.ts, eine Regel für Betriebs- und Heizkostenzeilen); ein Abschluss nie.
+  Objekte erscheinen; kein Rat zum Wiederöffnen. Weicht ein Abschluss von der heutigen Rechnung ab, sagt es `deviation`. **Ende vor der neuen Vorauszahlung** (#762,
+Nachtrag Punkt 4, `endNote` der Zeile, `tenancyEndsOf` in index.ts): Offen nennt die Zeile den Grund, wenn das Anschreiben eine
+gewählte Anpassung weglässt, weil das Mietverhältnis vor ihrem Monat endet (`endsBefore`, Satz `endsBeforeText` wie die Tabelle
+der Seite Abrechnung); abgeschlossen nur „Mietverhältnis endet laut Stammdaten am …“ als Tatsache, ohne Aussage über den Brief,
+denn das Ende kann nach dem Abschluss eingetragen worden sein und der eingefrorene Stand hält den Grund nicht fest. Ohne Ende
+fehlt das Feld (die Fixtures der Leser bleiben). **Eine offene Abrechnung ohne Ergebnisreife** (Zeitraum bzw. Heizperiode läuft noch, oder keine Kosten erfasst bei Vorauszahlungen über 0) hat kein Ergebnis und zählt nicht in die Summen (`openCaveat` in tenantOverview.ts, eine Regel für Betriebs- und Heizkostenzeilen); ein Abschluss nie.
 
 ## Anschreiben zur Abrechnung (#415)
 
@@ -834,8 +839,17 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   `adjustment.beforeCents`/`heatingBeforeCents` für die Übersicht und die Vorschau im Seitenfenster (`prepaymentBeforeAt`).
   Gilt der neue Betrag vom Zeitraumende bis vor `from` durchgehend (`differs: false`), kündigt `buildLetter` nichts an, auch
   wenn ab `from` eine andere Stufe steht. So gibt es kein „bisher 150 €, neu 150 €“ (Invariante in letter.test.ts), auch nach
-  „In die Staffel übernehmen“ und Wiederöffnen an einem späteren Tag. **Offen**: Der Monat wandert dann mit dem Tag des
-  Wiederöffnens (`adjustFromFor(asOf)`), statt den der übernommenen Stufe zu nennen.
+  „In die Staffel übernehmen“ und Wiederöffnen an einem späteren Tag. **Der Monat wandert dabei nicht** (#762, Punkt 3,
+  Durchsicht M1): Die Übernahme hält fest, was sie übernommen hat (Monat, Betrag, bei zwei Staffeln der Teil für Heizung;
+  `tenancy_letter_taken_steps`, Schritt 0112, `saveTakenStep` in db/letters.ts), **getrennt von der Wahl des Nutzers**
+  (`tenancy_letter_adjustments` bleibt unberührt, eine spätere Vorgabe „keine Anpassung“ gilt weiter). Ohne eigenen Monat
+  nimmt `lettersOf` diesen Monat nur, wenn der Brief genau diesen Betrag (und die Teile) ankündigt und die Staffel die Stufe
+  in diesem Monat noch trägt (`takenStageHolds`); sonst gilt `adjustFromFor`, und die offene Abrechnung trägt
+  `takenConflicts` (nur Anzeige, „Zu prüfen“ nennt beide Beträge). Nie aus der Staffel abgelesen: Eine von Hand eingetragene
+  Stufe mit demselben Betrag ergäbe einen rückwirkenden Monat (§ 560 Abs. 4 BGB wirkt nur für die Zukunft). **Wiederholte
+  Ankündigung** (M3): Nennt das Schreiben Monat und Betrag, die ein früher VERSENDETER Abschluss dieses Zeitraums angekündigt
+  hat (Historie, `announced` im Plan, `announcedBefore` in der Oberfläche), warnen Plan und Rückfragen nicht „nur für die
+  Zukunft“, der Plan sagt, dass das Schreiben die Anpassung wiederholt.
 - **Keine Anpassung, wenn das Mietverhältnis vor `from` endet** (#762, `endsBefore`: Ende vor dem ersten Tag des Monats):
   `buildLetter` setzt `newCents` und `from` auf `null`, auch bei einem eigenen Betrag; die Sperre von „In die Staffel
   übernehmen“ nimmt dieselbe Funktion. Besteht es am ersten Tag noch, bleibt die Anpassung (die Vorauszahlung des Monats ist

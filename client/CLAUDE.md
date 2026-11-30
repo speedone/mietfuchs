@@ -436,6 +436,19 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Anschrift und IBAN werden nur genannt. Im Kostenformular steht bei Wasser/Abwasser ohne Kaltwasserzähler an einer
   Wohnung ein Satz am Umlageschlüssel (`waterMeterHint` in costForm.ts), mit den Ausnahmen von
   `key.water-not-by-meter` (keine Eigentumswohnung, mindestens zwei genutzte Einheiten); die Auswahl selbst bleibt.
+- **Zwei Stände nach dem Abschluss** (#762, [ClosedStandNote.tsx](src/components/ClosedStandNote.tsx), Texte in
+  [closedStand.ts](src/closedStand.ts)): Kosten, Kostenvergleich, Steuer, Zähler, Mietkonto, Cockpit und `AssessmentReview`
+  (außer auf der Seite Kosten, Zeitraum der Buchung, Sprung mit `useSwitchTo`) zeigen bei abgeschlossener Abrechnung Stand,
+  was die Seite zeigt, den Unterschied je Mieter (`deviationSum`, `deviation` des Servers) und einen Knopf zur Abrechnung;
+  eine neue Seite mit Zahlen eines Zeitraums bekommt ihn auch. „Wieder öffnen …“ fragt mit `reopenQuestion`, Abschließen
+  nennt die Warnungen (`closeWarnings` in despiteErrors.ts). **Cockpit nach dem Abschluss**: Was nur Wiederöffnen ändert,
+  ist `hint` (auch „Belege vollständig“); was der Abschluss nach sich zieht, trägt `followUp` (`afterCloseChecks`, `nextStep`
+  in cockpitChecks.ts, eine Quelle; „Vorauszahlung übernehmen“ springt zur Karte, Ziel `prepaymentSteps`), Karte „Nach dem
+  Abschluss“, Unterzeile „noch zu tun“, ohne offenen Schritt „Weiter mit“ dem nächsten Zeitraum. Die Zeile „Zahlungen aus der
+  Abrechnung“ nimmt offene Posten als `OpenClaim[]` (Betriebs- und Heizkosten, zu viel, nicht zugeordnet) aus dem Abruf
+  von `GET /api/settlement-claims`, den das Cockpit ohnehin macht (`openClaimsOf`, kein zweiter Abruf). Steuer und Mietkonto zeigen je berührtem Zeitraum
+  einen Hinweis (`ClosedStandNotesOfYear`). Weicht der Brief von der übernommenen Stufe ab, nennt „Zu prüfen“ es
+  (`takenConflictNotice`).
 - **„Demnächst fällig“** (#190, [UpcomingCard.tsx](src/components/UpcomingCard.tsx), Texte und Ziele in
   [upcomingView.ts](src/upcomingView.ts)): im Cockpit über der Checkliste, für das gewählte Objekt, auch im leeren
   Zeitraum; ohne Einträge fehlt die Karte. Welche Fristen darin stehen, entscheidet der Server (server/src/CLAUDE.md,

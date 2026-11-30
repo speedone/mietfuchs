@@ -375,11 +375,10 @@ test('Vermerk: ein umgezogener Ordner öffnet nur lesend, Schreibrouten sagen wa
 // dort zu Recht nicht läuft. Gezeigt wird jetzt eine Kopie außerhalb des Ordners; der Ordner selbst bleibt, wie er ist,
 // auch eine Datenbank wird darin nicht migriert.
 // Der letzte Schritt der Kette (Index im Journal) und wie seine Wirkung zurückgenommen wird; siehe den Test darunter.
-const LAST_STEP_INDEX = 111
-// Der letzte Schritt (0111, Bedingungen der offenen Posten, #763) baut `bank_transactions` und `payments` mit ihren
-// Bedingungen neu; erneut angewandt kopiert er dieselben Spalten in dieselbe Gestalt und scheitert nicht. Zurückzunehmen
-// ist deshalb nichts außer seiner Marke.
-const undoLastStep = (_db: { exec: (sql: string) => void }): void => {}
+const LAST_STEP_INDEX = 112
+// Der letzte Schritt (0112, die übernommene Stufe der Vorauszahlung, #762) legt `tenancy_letter_taken_steps` an; erneut
+// angewandt scheiterte er an der vorhandenen Tabelle, deshalb fällt sie hier wieder weg.
+const undoLastStep = (db: { exec: (sql: string) => void }): void => { db.exec('DROP TABLE tenancy_letter_taken_steps') }
 
 test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner etwas ändert', async () => {
   for (const kind of ['json', 'database'] as const) {
@@ -388,7 +387,7 @@ test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner e
     if (kind === 'database') {
       // Eine Datenbank aus einer früheren Fassung: Der letzte Schritt der Kette fehlt noch, Marke und Wirkung. Fügt ein
       // neuer letzter Schritt eine Spalte an, scheiterte er sonst an der schon vorhandenen; seine Wirkung nimmt
-      // `undoLastStep` zurück (heute 0111_offene_posten_bedingungen: nichts, der Neubau lässt sich wiederholen).
+      // `undoLastStep` zurück (heute 0112_uebernommene_stufe: die neue Tabelle).
       const { DatabaseSync } = await import('node:sqlite')
       const db = new DatabaseSync(path.join(old.data, 'mietfuchs.sqlite'))
       const last = db.prepare('SELECT max(id) AS id FROM __drizzle_migrations').get()

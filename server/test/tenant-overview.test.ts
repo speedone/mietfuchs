@@ -218,3 +218,26 @@ test('Nicht verteilte Kosten (#760): der betroffene Mieter ohne Ergebnis und Anp
   // Sind ALLE Kosten des Mieters nicht verteilt (Kosten 0), gilt derselbe Grund wie auf der Seite Abrechnung, nicht „noch keine Kosten erfasst“
   assert.equal(openCaveat({ state: { kind: 'draft' }, today: '2026-03-01', periodEnd: '2025-12-31', undistributed: ['eg'] }, { tenancyId: 'eg', totalShareCents: 0, prepaymentCents: 240000 }), 'undistributed')
 })
+
+// #762, Nachtrag Punkt 4: Endet das Mietverhältnis vor dem Monat der neuen Vorauszahlung, lässt der Brief die Anpassung weg.
+// Offen nennt die Zeile den Grund (wie `endsBeforeNote` der Seite Abrechnung); abgeschlossen nur das Ende als Tatsache, denn
+// es kann nach dem Abschluss eingetragen worden sein, und dann sagte der Grund etwas Falsches über den zugestellten Brief.
+test('#762 Punkt 4: Ende vor der neuen Vorauszahlung: offen mit Grund, abgeschlossen nur das Ende', () => {
+  const none = letter({ mode: 'suggestion', newCents: null, from: null })
+  const open = settledRow(statement(-5000), none, ctx(), { end: '2026-04-30', from: '2026-05' })
+  assert.deepEqual([open.adjustment, open.endNote], ['none', { end: '2026-04-30', before: '2026-05' }])
+  // Endet es erst im Monat der Anpassung oder später, ist das nicht der Grund.
+  assert.equal(settledRow(statement(-5000), none, ctx(), { end: '2026-05-31', from: '2026-05' }).endNote, undefined)
+  // Ohne gewählten Betrag (keine Anpassung gewählt) ebenso nicht.
+  assert.equal(settledRow(statement(-5000), none, ctx(), { end: '2026-04-30', from: null }).endNote, undefined)
+  const closed = settledRow(statement(-5000), none, ctx({ state: { kind: 'sent', closedAt: '2026-03-10T10:00:00.000Z', sentAt: '2026-03-10' } }), { end: '2026-04-30', from: null })
+  assert.deepEqual(closed.endNote, { end: '2026-04-30', before: null })
+  // Kündigt der Brief an, oder nennt er den Auszug schon (`ended`), gibt es nichts hinzuzufügen.
+  assert.equal(settledRow(statement(-5000), letter({ mode: 'suggestion', newCents: 4500, from: '2026-05', beforeCents: 4000 }), ctx(), { end: '2026-04-30', from: '2026-05' }).endNote, undefined)
+  assert.equal(settledRow(statement(-5000), letter({ mode: 'suggestion', newCents: null }, {}, true), ctx(), { end: '2025-12-31', from: '2026-05' }).endNote, undefined)
+  // Ohne Angabe zum Ende (älterer Aufrufer, Fixture) bleibt die Zeile wie bisher.
+  assert.equal('endNote' in settledRow(statement(-5000), none, ctx()), false)
+  // Die Datei nennt es im Hinweis.
+  const csv = overviewCsv(overviewOf('property', 2025, [overviewPart({ id: 'p', name: 'Haus' }, { key: '2025-01', from: '2025-01-01', to: '2025-12-31', label: '2025' }, DRAFT, [open])]))
+  assert.match(csv, /Mietverhältnis endet am 30\.04\.2026, vor Mai 2026; keine Anpassung angekündigt/)
+})

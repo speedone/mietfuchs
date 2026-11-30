@@ -442,8 +442,9 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
 
   async function saveTenancy() {
     if (!tenForm) return
-    // Ein bestehendes Mietverhältnis hängt am Stand der Kautionsbuchungen (depositStatus, #228)
-    if (tenForm.id !== undefined && !(await depositsReady())) return
+    // Ein bestehendes Mietverhältnis hängt am Stand der Kautionsbuchungen (depositStatus, #228), aber nur mit Kaution: Ohne
+    // Höhe sendet das Formular keinen Stand, der von ihnen abhängt (wie `depositStatus` im Rumpf unten; Nachprüfung #763).
+    if (tenForm.id !== undefined && tenForm.deposit.trim() !== '' && !(await depositsReady())) return
     // Jede fehlende Pflichtangabe mit ihrem Feld (#346, Schritt 3); vorher „Bitte Mieter, Wohnung und
     // Einzugsdatum prüfen.“ für alle drei zusammen (UI-Durchsicht M5).
     const missing = [...tenancyRequired(tenForm, tenancies.find((t) => t.id === tenForm.id)), ...rentDueProblems(tenForm.rentDue)]

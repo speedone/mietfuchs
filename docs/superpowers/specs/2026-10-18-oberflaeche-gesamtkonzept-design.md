@@ -327,6 +327,44 @@ Jeder Schritt ist ein PR mit `Refs #346` (und, wo er einen Befund der Checkliste
 
 ---
 
+## Nachtrag: Nach dem Abschluss (#762)
+
+Nach dem Abschluss gibt es zwei Stände: den eingefrorenen (was der Mieter bekommen hat) und die heutige Rechnung.
+Tragende Entscheidungen:
+
+1. **Jede Seite mit Zahlen eines abgeschlossenen Zeitraums sagt, welchen Stand sie zeigt** (`ClosedStandNote`,
+   Texte in client/src/closedStand.ts): Titel „Abrechnung … abgeschlossen am …, versendet am …“, ein Satz je Seite, was
+   dort gilt, der Unterschied in Euro je Mieter mit Richtung und Summe (`deviationSum`, Invariante: Summe gleich Summe der
+   Unterschiede je Mieter), und ein Knopf zur Seite Abrechnung, die druckt, was die Mieter bekommen haben. Stufe Warnung
+   nur bei Abweichung, sonst Hinweis. Gerechnet wird nichts Neues: die Abweichung kommt vom Server (`deviation`).
+   Steuer und Mietkonto folgen dem Kalenderjahr; der Hinweis nennt die Abrechnung des gewählten Zeitraums mit ihrer
+   Bezeichnung, damit nie eine falsche Zuordnung behauptet wird.
+2. **Wiederöffnen sagt vorher, was es bedeutet** (`reopenQuestion`): versendet heißt berichtigte Abrechnung gegenüber
+   den Mietern, „Frühere Abschlüsse“ behält den zugestellten Stand, und zur Frist nur, was die Seite Abrechnung schon
+   sagt (§ 556 Abs. 3 Satz 2 und 3 BGB: Nachforderung nur bei Zugang bis zum Fristende, Ausnahme bei nicht zu vertretender
+   Verspätung; Berichtigung zugunsten der Mieter bleibt möglich). Keine neue Rechtsaussage. Vorgabe bei einer versendeten:
+   „Nicht öffnen“.
+3. **Abschließen nennt die Warnungen** (`closeWarnings`): ein Satz mit Zahl und Titeln der Warnungen, die die Seite unter
+   „Zu prüfen“ zeigt (Berechnung und Prüfungen der Seite), keine Checkliste je Hinweis; mit Warnungen heißt der Knopf
+   „Trotzdem abschließen“, Vorgabe „Nicht abschließen“. Fehler sperren wie bisher über die Marke des Servers.
+4. **Cockpit nach dem Abschluss** (eine Quelle, `nextStep` in cockpitChecks.ts): Was nur ein wieder geöffneter Stand ändern
+   könnte (Plausibilität, Hinweise der Berechnung, Zählerstände, Flächen) und die Belege für die Einsicht sind eine Hilfe
+   (`hint`) und zählen nicht. Was der Abschluss nach sich zieht, sind Zeilen mit `followUp` (Versanddatum, Anschrift,
+   `afterCloseChecks`: Übernahme der Vorauszahlung aus dem Plan von „In die Staffel übernehmen“ mit Sprung zur Karte); die
+   Zeile „Zahlungen aus der Abrechnung“ nimmt offene Posten (`OpenClaim`: Betriebs- und Heizkosten, zu viel, nicht
+   zugeordnet) aus der einen Stelle von #763 (`GET /api/settlement-claims`, im Abruf der Seite, `openClaimsOf`). Keine zweite Herleitung.
+   Die Karte heißt „Nach dem Abschluss“, die Unterzeile „noch zu tun“; ohne offenen Schritt „Weiter mit“ dem nächsten Zeitraum.
+5. **Der Monat einer übernommenen Vorauszahlung wandert nicht und wirkt nie zurück** (Nachtrag 3, Durchsicht M1, M3): Die
+   Übernahme hält Monat und Betrag in einer eigenen Tabelle fest (`tenancy_letter_taken_steps`), getrennt von der Wahl des
+   Nutzers. Der Brief nimmt den Monat nur, wenn er genau diesen Betrag ankündigt und die Staffel die Stufe noch trägt; sonst
+   den Monat aus dem heutigen Tag und einen Hinweis mit beiden Beträgen. Nie aus der Staffel gelesen. Wiederholt ein neues
+   Schreiben die Anpassung eines früher versendeten Abschlusses, warnt der Versand nicht „nur für die Zukunft“.
+6. **„Ergebnis je Mieter“ nennt das Ende vor der neuen Vorauszahlung** (Nachtrag 4): offen als Grund (dieselbe Regel und
+   derselbe Satz wie die Tabelle der Seite Abrechnung), abgeschlossen nur als Tatsache „endet laut Stammdaten am …“, weil der
+   eingefrorene Stand den Grund nicht festhält und das Ende nachträglich eingetragen sein kann.
+
+Am eingefrorenen Stand ändert sich nichts; keine Fixture, kein Golden-Text.
+
 ## Probe: was gemessen wurde
 
 Die Bausteine wurden vorab als Musterseiten gebaut (Stammdaten mit Seitenfenster, Formularseite „Objekt“, Menüblatt) und in Chromium, Firefox und WebKit fotografiert, hell und dunkel, bei 1440 und 390 px. Größe der Musterseite mit Rahmen und allen Bausteinen: +7,6 KB JS gzip und 4,0 KB CSS gzip gegen React allein.

@@ -2509,6 +2509,27 @@ export const tenancyLetterAdjustments = sqliteTable(
   ],
 )
 
+// #762: Was „In die Staffel übernehmen“ je Mietverhältnis und Abrechnung (`doc`) übernommen hat: Monat und Betrag (bei zwei
+// Staffeln der Teil für Heizung). Getrennt von der Wahl des Nutzers (`tenancy_letter_adjustments`): Eine Zeile hier ändert
+// weder Art noch Betrag der Anpassung. Das Anschreiben nennt den Monat nur, solange es genau diesen Betrag ankündigt und die
+// Staffel die Stufe in diesem Monat noch trägt (`lettersOf`, shared/letter.ts).
+export const tenancyLetterTakenSteps = sqliteTable(
+  'tenancy_letter_taken_steps',
+  {
+    tenancyId: text('tenancy_id').notNull().references(() => tenancies.id, { onDelete: 'cascade' }),
+    doc: text('doc').notNull(),
+    fromMonth: text('from_month').notNull(),
+    cents: integer('cents').notNull(),
+    heatingCents: integer('heating_cents'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenancyId, t.doc] }),
+    check('tenancy_letter_taken_steps_doc_complete', sql.raw('length("doc") > 0')),
+    periodKeyCheck('tenancy_letter_taken_steps_from_valid', 'from_month'),
+    check('tenancy_letter_taken_steps_cents_valid', sql.raw(`typeof("cents") = 'integer' AND "cents" >= 0 AND ("heating_cents" IS NULL OR (typeof("heating_cents") = 'integer' AND "heating_cents" >= 0 AND "heating_cents" <= "cents"))`)),
+  ],
+)
+
 // ---------- Änderungsjournal (#318, Schritte 2 und 3) ----------
 
 export const JOURNAL_OPS = ['insert', 'update', 'delete'] as const

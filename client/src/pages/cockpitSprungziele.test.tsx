@@ -31,7 +31,7 @@ const item = (id: string, patch: Partial<CostItem> = {}, year = YEAR): CostItem 
 const meter = (id: string): Meter => ({ id, propertyId: 'objekt-1', name: `Wasser ${id}`, unitId: 'u1', type: 'kaltwasser', unit: 'm³' })
 type Consumption = { meterId: string; consumption: number; readingCount: number; warnings: string[]; notices?: Notice[] }
 
-type Stock = { kind?: string; withUploads?: boolean; units: Unit[]; tenancies: Tenancy[]; settlement?: Partial<Settlement>; items?: CostItem[]; meters?: Meter[]; consumption?: Consumption[]; upcoming?: UpcomingDeadline[]; bankOpen?: number }
+type Stock = { kind?: string; withUploads?: boolean; steps?: { tenancyId: string; tenantName: string; state: string }[]; units: Unit[]; tenancies: Tenancy[]; settlement?: Partial<Settlement>; items?: CostItem[]; meters?: Meter[]; consumption?: Consumption[]; upcoming?: UpcomingDeadline[]; bankOpen?: number }
 
 function page(stock: Stock): ReturnType<typeof vi.fn> {
   const settlement: Settlement = {
@@ -51,6 +51,7 @@ function page(stock: Stock): ReturnType<typeof vi.fn> {
     if (path === '/api/upcoming') return json({ today: `${YEAR + 1}-11-20`, until: `${YEAR + 2}-02-18`, items: stock.upcoming ?? [] })
     if (path === '/api/uploads' && stock.withUploads) return json((stock.items ?? []).filter((c) => c.invoiceFile).map((c) => ({ file: c.invoiceFile, costItemIds: [c.id] })))
     if (path === '/api/bank/open-count') return json({ count: stock.bankOpen ?? 0 })
+    if (path === `/api/settlement/${YEAR}/prepayment-steps/plan`) return json({ items: stock.steps ?? [], errors: [], sentAt: null, token: 'm' })
     return json([])
   })
   const navigate = vi.fn()
@@ -136,7 +137,7 @@ test('Verteilbasis mit dem Hinweis zur Eigennutzung ohne Personenzahl: gelb, nic
 })
 
 test('Abgeschlossene Abrechnung ohne Versanddatum mit dem Hinweis: Verteilbasis sagt es in der Vergangenheit und ist nicht der nächste Schritt (#755)', async () => {
-  const closed = { sentAt: null, savedAt: `${YEAR + 1}-02-01` } as unknown as Settlement['closed']
+  const closed = { sentAt: null, closedAt: `${YEAR + 1}-02-01T10:00:00.000Z` } as Settlement['closed']
   const navigate = page({ ...selfStock({ closed }), withUploads: true, items: [item('k1', { key: 'persons', category: 'Müllabfuhr', invoiceFile: 'k1.pdf' })] })
   const row = (await screen.findAllByText('Verteilbasis', { selector: '.check-title' }, SLOW))[0]?.closest('.check-row')
   expect(row?.textContent).toMatch(/In der abgeschlossenen Abrechnung fehlte für U2 die Personenzahl/)
@@ -247,7 +248,8 @@ test('Versanddatum vor dem Ende des Zeitraums: gelb, ohne „gewahrt“, „Vers
   expect(screen.queryByText(/gewahrt/)).toBeNull()
   // Das Abzeichen im Kopf meldet keinen Erfolg, solange das Datum zu prüfen ist.
   expect(screen.getByText('versendet').className).toBe('badge')
-  fireEvent.click(screen.getByRole('button', { name: /Versanddatum prüfen/ }))
+  // #762: Nach dem Abschluss sind die Belege nur eine Hilfe; der nächste Schritt ist dann ebenfalls das Versanddatum.
+  fireEvent.click(screen.getByRole('button', { name: /Nächster Schritt: Versanddatum prüfen/ }))
   expect(navigate).toHaveBeenCalledWith('abrechnung', { kind: 'section', section: 'sentAt' })
 })
 
@@ -343,4 +345,22 @@ test('Zeilen ohne Sprung (grün) sind keine Knöpfe und nicht fokussierbar', asy
     expect(row.getAttribute('role') === 'button').toBe(clickable)
     expect(row.tabIndex === 0).toBe(clickable)
   }
+})
+
+// #762, Punkt 3: Nach dem Versand zählt das Cockpit nichts mehr als offen, was nur ein wieder geöffneter Stand ändern könnte
+// (Plausibilität, Hinweise, Belege nur als Hilfe), und der nächste Schritt ist, was der Abschluss nach sich zieht.
+test('#762: versendet: Übernahme der Vorauszahlung als nächster Schritt mit Sprung zur Karte; sonst „Weiter mit“ dem nächsten Jahr', async () => {
+  const closed = { sentAt: `${YEAR + 1}-03-10`, closedAt: `${YEAR + 1}-03-09T10:00:00.000Z` } as Settlement['closed']
+  const notice: Notice = { code: 'cost.possible-duplicate', level: 'hint', title: 'Dieselbe Rechnung zweimal erfasst?', text: 'Prüfen.' }
+  const stock: Stock = { units: [unit('u1')], tenancies: [tenancy('t1', 'u1')], settlement: { closed, notices: [notice], warnings: [notice.text], letters: {} },
+    items: [item('k1', { invoiceFile: undefined })], steps: [{ tenancyId: 't1', tenantName: 'Erika', state: 'pending' }] }
+  const navigate = page(stock)
+  await screen.findByText('Nach dem Abschluss', undefined, SLOW)
+  expect(document.body.textContent).not.toMatch(/noch offen:/)
+  fireEvent.click(await screen.findByRole('button', { name: /Nächster Schritt: Vorauszahlung übernehmen/ }, SLOW))
+  expect(navigate).toHaveBeenCalledWith('abrechnung', { kind: 'section', section: 'prepaymentSteps' })
+  cleanup()
+  page({ ...stock, steps: [{ tenancyId: 't1', tenantName: 'Erika', state: 'taken' }] })
+  expect(await screen.findByRole('button', { name: `→ Weiter mit ${YEAR + 1}` }, SLOW)).toBeTruthy()
+  expect(document.body.textContent).toMatch(/nichts mehr zu tun/)
 })

@@ -640,7 +640,7 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   uploads: 'receipts', assessments: 'receipts', assessment_lines: 'receipts',
   closed_settlements: 'settlements', closed_settlement_history: 'settlements', closed_heating_settlements: 'settlements',
   closed_heating_settlement_history: 'settlements', letter_texts: 'settlements', property_letter_texts: 'settlements',
-  tenancy_letter_texts: 'settlements', tenancy_letter_adjustments: 'settlements', letter_design: 'settlements',
+  tenancy_letter_texts: 'settlements', tenancy_letter_adjustments: 'settlements', tenancy_letter_taken_steps: 'settlements', letter_design: 'settlements',
   property_letter_designs: 'settlements',
 }
 export const tablesOfKind = (kind: JournalKind): string[] => Object.keys(TABLE_KINDS).filter((t) => TABLE_KINDS[t] === kind)

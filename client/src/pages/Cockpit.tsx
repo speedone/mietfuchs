@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, Notice, PeriodKey, Settings, Settlement, SettlementClaims, Tenancy, Unit, UpcomingDeadlines, UpdateStatus, UploadEntry } from '../types'
+import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, Notice, PeriodKey, PrepaymentStepPlan, Settings, Settlement, SettlementClaims, Tenancy, Unit, UpcomingDeadlines, UpdateStatus, UploadEntry } from '../types'
 import type { NavTarget } from '../nav'
 import { cockpitClaimText } from '../settlementClaimsView'
 import { cockpitHeatingRows } from '../heatingSettlementView'
@@ -8,7 +8,7 @@ import { localToday } from '../periodForm'
 import { sentAtRefusal } from '../sentAtStep'
 import { isNotAllocable, usageOf } from '../types'
 import { rentedWithin, usageAt } from '../../../shared/unitUsage.ts'
-import { bankOpenText, participatingUnits, cockpitSubtitle, itemsDetail, landlordCheck, LANDLORD_CHECK, noCostsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, nothingToSettle } from '../cockpitChecks'
+import { afterCloseChecks, openClaimsOf, bankOpenText, participatingUnits, cockpitSubtitle, itemsDetail, landlordCheck, LANDLORD_CHECK, noCostsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, nothingToSettle } from '../cockpitChecks'
 import { coverageCheck, filesByItem, partsBySource } from '../receipts'
 import { api, fmtEuro, fmtDate, loadErrorText } from '../api'
 import { isFresh, useLoad } from '../useLoad'
@@ -18,6 +18,9 @@ import { andList } from '../../../shared/wording.ts'
 import { hkvCutNotByConsumption } from '../../../shared/law/heizkostenv.ts'
 import { LAW_AS_OF, valueAt } from '../../../shared/law/register.ts'
 import { usePeriod, useSwitchPeriod } from '../period'
+import { periodContaining, periodLabel, startYearOf } from '../../../shared/period.ts'
+import { addDays } from '../../../shared/holidays.ts'
+import { ClosedStandNote } from '../components/ClosedStandNote'
 import { useProperty, withProperty } from '../property'
 import { consentPending, desktopHintVisible } from '../update'
 import { calibrationDetail, heatingWithoutConsumption, incompleteDetail, overdueMeters, reportedMeters, selfHeatingReadings, slackDetail, type MeterConsumption } from '../meterCheck'
@@ -85,6 +88,8 @@ type Check = {
   hint?: true
   // Der offene Punkt ändert eine Zahl der Abrechnung (#755); der „Nächste Schritt“ nennt ihn vor den übrigen gelben.
   changesNumbers?: true
+  // #762: ein Schritt, den der Abschluss nach sich zieht (Versand, Übernahme, Zahlungen); `nextStep` nennt ihn vor den übrigen gelben.
+  followUp?: true
 }
 
 // Ab dieser Abweichung zum Vorjahr gilt eine Kostenart als auffällig (wie in der Übersicht).
@@ -126,6 +131,19 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
   }, [param, propertyId])
   const { state: loadState, retry, reload: refetch } = useLoad(fetchAll)
   const load = useCallback(() => refetch().catch((e: unknown) => setError(loadErrorText(e))), [refetch])
+
+  // #762: Nach dem Versand der Plan von „In die Staffel übernehmen“ (nur mit Anschreiben), nur lesend; ein Fehler lässt die Zeile weg.
+  const sentAtOfClosed = settlement?.closed?.sentAt ?? null
+  const hasLetters = !!settlement?.letters
+  const [steps, setSteps] = useState<PrepaymentStepPlan['items'] | null>(null)
+  useEffect(() => {
+    setSteps(null)
+    if (!sentAtOfClosed || !hasLetters) return
+    const ctrl = new AbortController()
+    api<PrepaymentStepPlan>(withProperty(`/api/settlement/${param}/prepayment-steps/plan`, propertyId), { method: 'POST', body: JSON.stringify({}), signal: ctrl.signal })
+      .then((p) => { if (!ctrl.signal.aborted) setSteps(Array.isArray(p?.items) ? p.items : null) }, () => {})
+    return () => ctrl.abort()
+  }, [sentAtOfClosed, hasLetters, param, propertyId])
   useEffect(() => {
     api<HeatingSettlementInfo[]>(withProperty('/api/heating-settlements', propertyId)).then(setHeatingList).catch(() => setHeatingList([]))
     api<HeatingPlant[]>(withProperty('/api/heating-plants', propertyId)).then(setPlants).catch(() => setPlants([]))
@@ -226,7 +244,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
         detail: `Keine Mietverhältnisse im ${calendar ? 'Jahr' : 'Zeitraum'} ${label} - ohne sie lässt sich nichts verteilen.` })
     } else if (noArea.length > 0) {
       // Bei einer leeren Einheit eine Frage statt eines Befehls (Endprüfung rc.4, missingAreaCheck).
-      list.push({ title: 'Mietverhältnisse & Flächen', level: 'gelb', tab: 'stammdaten', focus: unitsTarget(noArea.map((u) => u.id)), ...(settlement.closed ? {} : { changesNumbers: true as const }), ...missingAreaCheck(noArea, tenancies, period, yearItems) })
+      list.push({ title: 'Mietverhältnisse & Flächen', level: 'gelb', tab: 'stammdaten', focus: unitsTarget(noArea.map((u) => u.id)), ...(settlement.closed ? { hint: true as const } : { changesNumbers: true as const }), ...missingAreaCheck(noArea, tenancies, period, yearItems) })
     } else {
       list.push({ title: 'Mietverhältnisse & Flächen', level: 'gruen',
         detail: tenanciesDetail(mietverhaeltnisse, ohneAbrechnung.length, participating.length, zeroArea.map((u) => u.name), zeroArea.filter((u) => countsByUnits(yearItems, u.id)).map((u) => u.name)) })
@@ -243,13 +261,16 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
 
     // 2b. Belege vollständig (#170): höchstens gelb, ein fehlender Beleg ändert keine Zahl
     const belege = coverageCheck(yearItems, uploadFiles, bookedFiles, sourceParts)
-    list.push({ title: 'Belege vollständig', level: belege.level, detail: belege.detail,
-      ...(belege.level === 'gelb' ? { tab: 'belege:ordner', cta: 'Belege nachreichen' } : {}) })
+    // #762: Nach dem Abschluss ändert ein Beleg keine Zahl mehr, die Mieter dürfen sie aber einsehen: eine Hilfe mit Sprung,
+    // kein Schritt (Durchsicht K1: sonst stünde sie immer als nächster Schritt da, und „Weiter mit“ erschiene nie).
+    list.push({ title: 'Belege vollständig', level: belege.level, detail: settlement.closed && belege.level === 'gelb' ? `${belege.detail} Legen Sie die fehlenden Belege für die Einsicht bereit.` : belege.detail,
+      ...(belege.level === 'gelb' ? { tab: 'belege:ordner', cta: settlement.closed ? 'Belege ablegen' : 'Belege nachreichen' } : {}),
+      ...(settlement.closed ? { hint: true as const } : {}) })
 
     // 2c. Hausgeldabrechnung (#409): Bei einer Eigentumswohnung mit nur der Grundsteuer fehlt sie fast sicher.
     // Höchstens gelb: Ob alle Rechnungen vorliegen, beantwortet der Vermieter beim Abschließen.
     if (condoWithoutHousingMoney(property?.kind, yearItems)) {
-      list.push({ title: 'Hausgeldabrechnung', level: 'gelb', tab: 'belege:eingang', cta: 'Belege erfassen', ...(settlement.closed ? {} : { changesNumbers: true as const }),
+      list.push({ title: 'Hausgeldabrechnung', level: 'gelb', tab: 'belege:eingang', cta: 'Belege erfassen', ...(settlement.closed ? { hint: true as const } : { changesNumbers: true as const }),
         detail: `Erfasst ist nur die Grundsteuer. Die übrigen umlagefähigen Kosten stehen in der Hausgeldabrechnung der Gemeinschaft; übernehmen Sie sie, sobald sie vorliegt. Die Frist nach § 556 Abs. 3 BGB läuft auch, solange sie fehlt.` })
     }
 
@@ -278,11 +299,13 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
             ? { tab: 'zaehler' as const, cta: selfOpen.cta ?? 'Stände erfassen' }
             : { tab: 'heizkosten' as const, focus: { kind: 'heatingCosts' as const, id: selfOpen.plantId }, cta: selfOpen.cta ?? 'Heizkosten prüfen' })
         : null
+      // #762: abgeschlossen ändert ein Stand die Abrechnung nicht mehr; die Zeile ist dann nur eine Hilfe
+      const meterHint = settlement.closed ? { hint: true as const } : {}
       if (incomplete.length > 0) {
-        list.push({ title: 'Zählerstände', level: 'rot', tab: 'zaehler', focus: soleSubject('meter', incomplete.map((m) => m.id)), cta: 'Stände erfassen',
+        list.push({ title: 'Zählerstände', level: 'rot', ...meterHint, tab: 'zaehler', focus: soleSubject('meter', incomplete.map((m) => m.id)), cta: 'Stände erfassen',
           detail: `${incompleteDetail(incomplete, consumption)}${selfOpen ? `. ${selfOpen.detail}` : ''}`, ...(selfOpen && selfOpen.lines.length > 0 ? { lines: selfOpen.lines } : {}) })
       } else if (selfOpen && selfJump) {
-        list.push({ title: 'Zählerstände', level: 'rot', ...selfJump, detail: selfOpen.detail, ...(selfOpen.lines.length > 0 ? { lines: selfOpen.lines } : {}) })
+        list.push({ title: 'Zählerstände', level: 'rot', ...meterHint, ...selfJump, detail: selfOpen.detail, ...(selfOpen.lines.length > 0 ? { lines: selfOpen.lines } : {}) })
       } else {
         const counted = relevant.length > 0 || selfReadings?.state !== 'complete' ? `${relevant.length} Zähler mit Anfangs- und Endstand erfasst.${slackDetail(relevant, consumption)}` : ''
         list.push({ title: 'Zählerstände', level: 'gruen',
@@ -351,8 +374,9 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
       ]
       list.push({ title: 'Plausibilität zum Vorjahr', level: 'gelb', tab: notable.missing.length > 0 ? 'kosten' : 'uebersicht',
         ...(notable.missing.length > 0 ? { focus: NEW_COST_ITEM_TARGET } : {}),
-        cta: notable.missing.length > 0 ? 'Kosten erfassen' : 'Vergleich ansehen', detail: parts.join(' '),
-        ...(notable.list.length === 0 ? { hint: true as const } : {}) })
+        cta: notable.missing.length > 0 ? 'Kosten erfassen' : 'Vergleich ansehen', detail: settlement.closed ? `${parts.join(' ')} Die abgeschlossene Abrechnung bleibt, wie sie ist; ändern lässt sie sich nur mit „Wieder öffnen“.` : parts.join(' '),
+        // #762: abgeschlossen nur eine Hilfe, sie macht den Zeitraum nicht unfertig
+        ...(notable.list.length === 0 || settlement.closed ? { hint: true as const } : {}) })
     } else {
       list.push({ title: 'Plausibilität zum Vorjahr', level: 'gruen', detail: `Keine auffälligen Sprünge gegenüber ${at.previousLabel}.` })
     }
@@ -362,7 +386,8 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
       const lines = attentionLines(settlement)
       // Bei abgeschlossener Abrechnung stehen die Hinweise des eingefrorenen Stands da: Beheben ließe sich nichts, ohne sie wieder zu
       // öffnen, also nur ein Hinweis (nicht im nächsten Schritt), solange keiner ein Fehler ist (#755).
-      const frozen = settlement.closed && attentionLevel(settlement) !== 'rot' ? { hint: true as const } : {}
+      // #762: auch ein Fehler im eingefrorenen Stand (beim Abschließen bestätigt) macht den Zeitraum nicht wieder unfertig.
+      const frozen = settlement.closed ? { hint: true as const } : {}
       // #765: nur Hinweise stehen auf der Seite Abrechnung in der Karte „Hinweise“, Fehler und Warnungen unter „Zu prüfen“.
       const onlyHints = !(settlement.notices ?? []).some((n) => n.level === 'error' || n.level === 'warning')
       list.push({ title: 'Hinweise der Berechnung', level: attentionLevel(settlement), tab: 'abrechnung', focus: onlyHints ? HINTS_TARGET : CHECKS_TARGET, cta: 'Abrechnung ansehen', ...frozen,
@@ -380,7 +405,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
       const allFormer = addresses.every((a) => a.check === 'former')
       list.push({
         title: 'Anschrift für den Versand', level: 'gelb', detail: addressCheckDetail(addresses),
-        tab: allFormer ? 'stammdaten' : 'abrechnung', focus: allFormer ? TENANCIES_TARGET : CHECKS_TARGET, cta: allFormer ? 'Anschrift eintragen' : 'Zur Abrechnung',
+        tab: allFormer ? 'stammdaten' : 'abrechnung', focus: allFormer ? TENANCIES_TARGET : CHECKS_TARGET, cta: allFormer ? 'Anschrift eintragen' : 'Zur Abrechnung', ...(settlement.closed ? { followUp: true as const } : {}),
         ...(only ? { go: () => onNavigate('stammdaten', { kind: 'tenancy', id: only.tenancyId }) } : {}),
       })
     }
@@ -405,7 +430,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
       const deadlineText = daysLeft >= 0
         ? `Frist am ${fmtDate(settlement.deadline)} (noch ${daysLeft} Tage).`
         : `Frist am ${fmtDate(settlement.deadline)} abgelaufen.`
-      list.push({ title: 'Abgeschlossen & versendet', level: daysLeft < 0 ? 'rot' : 'gelb', tab: 'abrechnung', focus: SENT_AT_TARGET, cta: 'Versanddatum eintragen',
+      list.push({ title: 'Abgeschlossen & versendet', level: daysLeft < 0 ? 'rot' : 'gelb', tab: 'abrechnung', focus: SENT_AT_TARGET, cta: 'Versanddatum eintragen', followUp: true,
         detail: `Abgeschlossen, aber Versanddatum fehlt - für die §556-Frist nachtragen. ${deadlineText}` })
     } else {
       const deadlineText = daysLeft >= 0
@@ -414,6 +439,9 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
       list.push({ title: 'Abgeschlossen & versendet', level: daysLeft < 0 ? 'rot' : 'gelb', tab: 'abrechnung', cta: 'Zur Abrechnung',
         detail: `Noch im Entwurf. Abschließen, sobald alle Rechnungen für ${label} vorliegen. ${deadlineText}` })
     }
+    // #762: was der Versand nach sich zieht (Übernahme der Vorauszahlung, Zahlungen), aus cockpitChecks.ts
+    // Die offenen Posten kommen aus demselben Abruf wie die Seite (`claims`, `GET /api/settlement-claims`), kein zweiter.
+    list.push(...afterCloseChecks({ sentAt: closed?.sentAt ?? null, steps, claims: openClaimsOf(claims, propertyId, period) }))
     // Jede beendete Heizperiode nach Weg d mit ihrer eigenen Frist (Heizung PR 5, Entwurf 3.1, B3).
     // „Zur Abrechnung“ wechselt dabei in den Zeitraum, in dem die Heizperiode endet, und wählt dort
     // die Heizkostenabrechnung (E45); im gewählten Zeitraum ist sie oft gar nicht wählbar.
@@ -427,13 +455,18 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
     }
 
     return list
-  }, [settings, property, heatingList, rules, switchPeriod, onNavigate, settlement, participating, units, yearItems, itemsSum, invoiceFileCount, meters, consumption, tenancies, notable, daysLeft, label, calendar, period, at.previousLabel, uploadFiles, bookedFiles, sourceParts])
+  }, [settings, property, heatingList, rules, switchPeriod, onNavigate, settlement, participating, units, yearItems, itemsSum, invoiceFileCount, meters, consumption, tenancies, notable, daysLeft, label, calendar, period, at.previousLabel, uploadFiles, bookedFiles, sourceParts, steps, claims, propertyId])
 
   const relevant = checks.filter((c) => c.level !== 'leer' && !c.hint)
   const greenCount = relevant.filter((c) => c.level === 'gruen').length
   const pct = relevant.length ? Math.round((greenCount / relevant.length) * 100) : 0
   // Nächster Schritt: erst rote, dann gelbe offene Punkte
   const next = nextStep(relevant)
+  // #762: der Zeitraum danach, für „Weiter mit …“ nach dem Versand (Wert der Auswahl wie `options` der Seitenleiste)
+  const following = useMemo(() => {
+    const p = periodContaining(rules, addDays(period.to, 1))
+    return { value: calendar ? String(startYearOf(p.key)) : p.key, label: periodLabel(p) }
+  }, [rules, period.to, calendar])
   // Die offenen Punkte beim Namen, für die Zeile nach dem Abschluss (M9). Die Zeile des Versands nennt
   // cockpitSubtitle nicht noch einmal, sie sagt deren Stand selbst (Durchsicht S2).
   const sentAt = settlement?.closed?.sentAt ?? null
@@ -518,7 +551,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
           {/* Fortschritt */}
           <div className="card">
             <div className="row center">
-              <strong className="grow">Fertigstellung</strong>
+              <strong className="grow">{settlement.closed ? 'Nach dem Abschluss' : 'Fertigstellung'}</strong>
               <span className="muted">{greenCount} von {relevant.length} erledigt</span>
             </div>
             <div className="progress"><div className="progress-fill" style={{ width: `${pct}%` }} /></div>
@@ -550,12 +583,20 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
             <div className="row">
               {next ? (
                 <button className="btn" onClick={() => (next.go ? next.go() : onNavigate(next.tab!, next.focus))}>→ Nächster Schritt: {next.cta}</button>
+              ) : settlement.closed?.sentAt && following ? (
+                // #762: versendet und nichts mehr zu tun: weiter mit dem nächsten Zeitraum
+                <button className="btn" onClick={() => void switchPeriod(following.value)}>→ Weiter mit {following.label}</button>
+              ) : settlement.closed ? (
+                <button className="btn" onClick={() => onNavigate('abrechnung')}>Zur Abrechnung</button>
               ) : (
                 <button className="btn" onClick={() => onNavigate('abrechnung')}>✓ Zur Abrechnung - abschließen & versenden</button>
               )}
               <button className="btn ghost" onClick={() => onNavigate('uebersicht')}>Kostenvergleich</button>
             </div>
           </div>
+
+          {/* #762: Kacheln und Ergebnis zeigen den abgeschlossenen Stand, „Kosten erfasst“ die Erfassung von heute */}
+          <ClosedStandNote page="cockpit" settlement={settlement} onNavigate={() => onNavigate('abrechnung')} />
 
           {/* Kennzahlen */}
           <div className="kpis">

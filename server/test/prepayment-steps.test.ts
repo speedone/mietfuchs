@@ -185,3 +185,14 @@ test('#712: zweite Vorauszahlung auch für Wasser/Abwasser: der Plan trägt es, 
   assert.match(one({ tenancies: [two], letters: [{ ...letter, coversWater: true }] }).blocked ?? '', /^Die Vorauszahlung steht in zwei Staffeln \(übrige Nebenkosten und Heizung, Warmwasser und Wasser\/Abwasser, zusammen /)
   assert.match(one({ tenancies: [two], letters: [letter] }).blocked ?? '', /^Die Vorauszahlung steht in zwei Staffeln \(übrige Nebenkosten und Heizung, zusammen /)
 })
+
+// #762, Nachprüfung K2: Eine Wiederholung zählt nur, wenn schon das frühere Schreiben rechtzeitig ging (Monat nach dem
+// Versandmonat). Ging es selbst zu spät („ab Mai“ am 15.06. versandt), bleibt die Warnung.
+test('#762 K2: Wiederholung nur, wenn die frühere Ankündigung vor dem Monat versandt war', () => {
+  const later = { sentAt: '2026-08-10', today: '2026-08-10' }
+  const ok = one({ ...later, announced: { t1: [{ from: '2026-05', cents: 5000, heatingCents: null, sentAt: '2026-03-10' }] } })
+  assert.match(ok.notes.join(' '), /wiederholt die schon mit dem Schreiben vom 10\.03\.2026/)
+  const late = one({ ...later, announced: { t1: [{ from: '2026-05', cents: 5000, heatingCents: null, sentAt: '2026-06-15' }] } })
+  assert.doesNotMatch(late.notes.join(' '), /wiederholt/)
+  assert.match(late.notes.join(' '), /VIII ZR 271\/10/)
+})

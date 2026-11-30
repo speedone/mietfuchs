@@ -1,9 +1,10 @@
+import { parsePeriodKey } from '../../shared/period.ts'
 // Cockpit-Prüfungen (#142): Nicht umlagefähige Positionen werden nie verteilt; ihr gespeicherter
 // Schlüssel darf deshalb weder Ablesungen verlangen noch die Verteilbasis prüfen lassen.
 import { calendarPeriod } from '../../shared/period.ts'
 import { expect, test } from 'vitest'
 import type { CostItem, Notice, Unit } from './types'
-import { participatingUnits, cockpitSubtitle, itemsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, landlordCheck } from './cockpitChecks'
+import { afterCloseChecks, openClaimsOf, type OpenClaim, participatingUnits, cockpitSubtitle, itemsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, landlordCheck } from './cockpitChecks'
 
 const item = (category: string, patch: Partial<CostItem>): CostItem => ({
   id: category, propertyId: 'p', period: calendarPeriod(2025), category, description: category, amountCents: 100, key: 'area', ...patch,
@@ -111,8 +112,8 @@ test('Eigentumswohnung ohne Positionen aus der Hausgeldabrechnung (#409)', () =>
 // UI-Durchsicht M9 (#341): Nach dem Versand ist nichts mehr „versandfertig“ zu machen.
 test('Unterzeile nach Abschluss und Versand nennt den Stand und die offenen Punkte beim Namen', () => {
   expect(cockpitSubtitle({ loaded: true, fresh: false, open: ['Belege vollständig'], closed: true, sentAt: '2026-03-02' }))
-    .toBe('Versendet am 02.03.2026; noch offen: „Belege vollständig“.')
-  expect(cockpitSubtitle({ loaded: true, fresh: false, open: [], closed: true, sentAt: '2026-03-02' })).toBe('Versendet am 02.03.2026; nichts mehr offen.')
+    .toBe('Versendet am 02.03.2026; noch zu tun: „Belege vollständig“.')
+  expect(cockpitSubtitle({ loaded: true, fresh: false, open: [], closed: true, sentAt: '2026-03-02' })).toBe('Versendet am 02.03.2026; nichts mehr zu tun.')
   // Durchsicht S2: keine Doppelung der Zeile, und die Frist läuft weiter
   expect(cockpitSubtitle({ loaded: true, fresh: false, open: ['Abgeschlossen & versendet'], closed: true, deadline: '2026-12-31' }))
     .toBe('Abgeschlossen, Versanddatum fehlt (Frist am 31.12.2026).')
@@ -231,4 +232,59 @@ test('#761: anderer Vermieter mit geerbten Angaben: Hinweis mit Werten und Frage
   const c = landlordCheck({ landlordName: 'Erika und Max Muster', landlordAddress: 'Hauptstr. 1, 12345 Ort', iban: 'DE02120300000000202051' }, true, false, inherited)
   expect(c).toEqual({ level: 'gelb', hint: true, cta: 'Angaben prüfen', detail: 'Am Objekt steht ein anderer Vermieter als in den Einstellungen; Anschrift und Bankverbindung kommen aus den Einstellungen: Anschrift „Hauptstr. 1, 12345 Ort“, IBAN „DE02 1203 0000 0000 2020 51“. Stimmt das?' })
   expect(landlordCheck({ landlordName: 'Erika und Max Muster', landlordAddress: 'Hauptstr. 1, 12345 Ort', iban: 'DE02' }, true, false, []).level).toBe('gruen')
+})
+
+// #762, Punkt 3: Nach dem Abschluss sagt das Cockpit, was als Nächstes zu tun ist (Versand, Übernahme der Vorauszahlung,
+// Zahlungen), und der „Nächste Schritt“ nennt das vor den übrigen gelben Punkten.
+const claim = (over: Partial<OpenClaim> = {}): OpenClaim => ({ tenancyId: 't1', tenantName: 'Anna Becker', kind: 'operating', label: 'Abrechnung 2025', dueCents: 14054, openCents: 14054, unassignedCents: 0, ...over })
+test('#762: nach dem Versand: Übernahme der Vorauszahlung (mit Sprung zur Karte) und Zahlungen aus den offenen Posten', () => {
+  const step = (tenancyId: string, tenantName: string, state: 'pending' | 'taken' | 'blocked') => ({ tenancyId, tenantName, state })
+  const claims = [claim(), claim({ tenancyId: 't2', tenantName: 'Familie Yilmaz', dueCents: -18044, openCents: -18044 }), claim({ tenancyId: 't2', tenantName: 'Familie Yilmaz', kind: 'heating', label: 'Heizkosten 2024/2025', dueCents: 3000, openCents: 3000 })]
+  const after = afterCloseChecks({ sentAt: '2026-03-10', steps: [step('t1', 'Anna Becker', 'pending'), step('t2', 'Familie Yilmaz', 'taken')], claims })
+  expect(after.map((c) => [c.title, c.level, c.tab])).toEqual([
+    ['Vorauszahlung in die Staffel übernehmen', 'gelb', 'abrechnung'],
+    ['Zahlungen aus der Abrechnung', 'gelb', 'mietkonto'],
+  ])
+  expect(after[0]?.focus).toEqual({ kind: 'section', section: 'prepaymentSteps' })
+  expect(after[0]?.detail).toMatch(/^Der Brief kündigt für Anna Becker eine neue Vorauszahlung an/)
+  // Heizkostenposten zählen mit
+  expect(after[1]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toBe('Anna Becker (Abrechnung 2025): Nachzahlung 140,54 € noch nicht gebucht; Familie Yilmaz (Abrechnung 2025): Guthaben 180,44 € noch nicht ausgezahlt; Familie Yilmaz (Heizkosten 2024/2025): Nachzahlung 30,00 € noch nicht gebucht. Erfassen Sie sie im Mietkonto als Zahlung der Art „Abrechnung“, sobald sie fließen.')
+  // Alles gebucht: grün, mit den Abrechnungen beim Namen; vor dem Versand nichts; ohne Posten keine Zeile
+  const done = afterCloseChecks({ sentAt: '2026-03-10', steps: [step('t1', 'Anna Becker', 'taken')], claims: [claim({ openCents: 0 }), claim({ kind: 'heating', label: 'Heizkosten 2024/2025', openCents: 0 })] })
+  expect(done.map((c) => c.level)).toEqual(['gruen', 'gruen'])
+  expect(done[1]?.detail).toBe('Alle Nachzahlungen und Guthaben aus Abrechnung 2025 und Heizkosten 2024/2025 sind gebucht.')
+  expect(afterCloseChecks({ sentAt: null, steps: [step('t1', 'Anna Becker', 'pending')], claims })).toEqual([])
+  expect(afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [] })).toEqual([])
+  // Eine Quelle: nextStep nimmt sie vor den übrigen gelben Punkten
+  const belege = { title: 'Belege vollständig', level: 'gelb', tab: 'belege:ordner' }
+  expect(nextStep([belege, ...after])?.title).toBe('Vorauszahlung in die Staffel übernehmen')
+  expect(nextStep([belege, ...done])?.title).toBe('Belege vollständig')
+})
+
+test('#762: zu viel gebucht und nicht zugeordnet sind eigene Sätze und nie „alle gebucht“', () => {
+  const over = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ openCents: -2000 }), claim({ tenancyId: 't2', tenantName: 'Lea', dueCents: -12166, openCents: 1000 })] })
+  expect(over[0]?.level).toBe('gelb')
+  expect(over[0]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toBe('Anna Becker (Abrechnung 2025): 20,00 € mehr gebucht, als die Nachzahlung beträgt; Lea (Abrechnung 2025): 10,00 € mehr ausgezahlt, als das Guthaben beträgt. Prüfen Sie die Zahlungen im Mietkonto.')
+  const loose = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ openCents: 0, unassignedCents: 3000 })] })
+  expect(loose[0]?.level).toBe('gelb')
+  expect(loose[0]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toBe('Anna Becker: Zahlungen „Abrechnung“ über 30,00 € gehören zu keiner abgeschlossenen Abrechnung.')
+})
+
+// #762 nach #763: die Posten des Cockpits aus der Antwort von `GET /api/settlement-claims`, nur dieses Objekts und Zeitraums
+// samt getrennter Heizkosten, deren Heizperiode darin endet; nicht zugeordnete Zahlungen je Mietverhältnis.
+const key = (k: string) => parsePeriodKey(k) ?? expect.fail(`kein Schlüssel ${k}`)
+test('#762: offene Posten aus den Posten des Servers', () => {
+  const base = { designation: 'x', unitName: 'EG', tenancyEnd: null, sentAt: '2026-03-10', closedOn: '2026-03-09', payments: [] }
+  const claims = {
+    claims: [
+      { ...base, key: 'a', tenancyId: 't1', tenantName: 'Anna', label: 'Abrechnung 2025', source: { kind: 'property' as const, propertyId: 'p1', period: key('2025-01') }, periodTo: '2025-12-31', dueCents: 5000, openCents: 5000 },
+      { ...base, key: 'b', tenancyId: 't1', tenantName: 'Anna', label: 'Heizkosten 2024/2025', source: { kind: 'heating' as const, plantId: 'h1', propertyId: 'p1', period: key('2024-07') }, periodTo: '2025-06-30', dueCents: -2000, openCents: 0 },
+      { ...base, key: 'c', tenancyId: 't1', tenantName: 'Anna', label: 'Abrechnung 2024', source: { kind: 'property' as const, propertyId: 'p1', period: key('2024-01') }, periodTo: '2024-12-31', dueCents: 900, openCents: 900 },
+      { ...base, key: 'd', tenancyId: 't9', tenantName: 'Fremd', label: 'Abrechnung 2025', source: { kind: 'property' as const, propertyId: 'p2', period: key('2025-01') }, periodTo: '2025-12-31', dueCents: 100, openCents: 100 },
+    ],
+    unassigned: [{ paymentId: 'z', tenancyId: 't1', tenantName: 'Anna', unitName: 'EG', date: '2026-04-01', cents: 3000 }],
+  }
+  const got = openClaimsOf(claims, 'p1', { key: '2025-01', from: '2025-01-01', to: '2025-12-31' })
+  expect(got.map((c) => [c.label, c.kind, c.openCents, c.unassignedCents])).toEqual([['Abrechnung 2025', 'operating', 5000, 3000], ['Heizkosten 2024/2025', 'heating', 0, 3000]])
+  expect(openClaimsOf(null, 'p1', { key: '2025-01', from: '2025-01-01', to: '2025-12-31' })).toEqual([])
 })

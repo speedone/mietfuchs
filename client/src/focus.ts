@@ -14,7 +14,7 @@ import type { NoticeSubject } from './types'
 export type NewForm = 'unit' | 'tenancy' | 'costItem'
 // Die Karten, zu denen gesprungen wird, je Seite: Stammdaten (`units`, `tenancies`), Abrechnung (`checks` = „Zu
 // prüfen“, `sentAt` = Kopfzeile mit „Als versendet markieren“ bzw. „versendet am“), Einstellungen (`landlord`, `ai`, `about`).
-export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 'landlord' | 'ai' | 'about' | 'access' | 'backup'
+export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 'prepaymentSteps' | 'landlord' | 'ai' | 'about' | 'access' | 'backup'
 export type PropertyPart = 'tax' | 'landlord'
 export type JumpTarget =
   | NoticeSubject
@@ -131,14 +131,16 @@ export type JumpProps = { 'data-jump': SectionId; className?: string }
 
 // Eine Karte, zu der gesprungen wurde, ins Bild holen und den Fokus auf ihr Feld (`data-jump-focus`) oder ihre
 // Überschrift setzen. jsdom kennt scrollIntoView nicht.
-export function revealJump(card: HTMLElement | null | undefined): void {
-  if (!card) return
+// `true`, wenn ein Ziel für den Fokus da war.
+export function revealJump(card: HTMLElement | null | undefined): boolean {
+  if (!card) return false
   if (typeof card.scrollIntoView === 'function') card.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const target = card.querySelector<HTMLElement>('[data-jump-focus]') ?? card.querySelector<HTMLElement>('h2, h3')
-  if (!target) return
+  if (!target) return false
   // Eine Überschrift nimmt den Fokus nur mit tabindex, in der Tabulatorfolge steht sie damit nicht.
   if (!target.hasAttribute('tabindex') && !target.matches('input, select, textarea, button')) target.tabIndex = -1
   target.focus({ preventScroll: true })
+  return true
 }
 
 // „Prüfen“ und „Beheben“ aus einer anderen Seite (#554): die Karte des Ziels hervorheben, ins Bild holen und den Fokus
@@ -160,8 +162,16 @@ export function useSectionJump(
     doneRef.current?.()
   }, [focus, own, ready])
   // Nach dem Zeichnen, mit der Hervorhebung.
+  // Lädt die Karte ihren Inhalt erst nach (die Karte „In die Staffel übernehmen“, #762), steht ihre Überschrift beim ersten
+  // Versuch noch nicht da: dann sobald sie erscheint, höchstens fünf Sekunden lang.
   useEffect(() => {
-    if (active) revealJump(document.querySelector<HTMLElement>(`[data-jump="${active.section}"]`))
+    if (!active) return
+    const card = document.querySelector<HTMLElement>(`[data-jump="${active.section}"]`)
+    if (revealJump(card) || !card || typeof MutationObserver === 'undefined') return
+    const watch = new MutationObserver(() => { if (revealJump(card)) watch.disconnect() })
+    watch.observe(card, { childList: true, subtree: true })
+    const stop = setTimeout(() => watch.disconnect(), 5000)
+    return () => { watch.disconnect(); clearTimeout(stop) }
   }, [active])
   return useCallback((section: SectionId, className?: string): JumpProps => {
     const classes = [className, active?.section === section ? 'focus-target' : null].filter(Boolean).join(' ')

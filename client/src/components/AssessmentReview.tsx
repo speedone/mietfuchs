@@ -16,6 +16,7 @@ import { useConfirm } from './feedback'
 import DraftActions from './DraftActions'
 import { useDraft, useOpenWhenDiffers } from '../useDraft'
 import { useOptionalPeriod } from '../period'
+import { ClosedStandNote } from './ClosedStandNote'
 import { ErrorSummary, useFormError } from './ErrorSummary'
 import { NoticeBox } from './Notice'
 import { receiptHref } from '../eInvoiceView'
@@ -32,12 +33,15 @@ type Props = {
   // Ob das Jahr der Buchung einen ungespeicherten Entwurf hat (Durchsicht zu #309, MUSS 1): „Alle grünen
   // übernehmen“ im Eingang bucht eine solche Auswertung nicht.
   onYearDraft?: (assessmentId: string, dirty: boolean) => void
+  // #762: Bucht die Auswertung in einen abgeschlossenen Zeitraum, sagt es ein Hinweis mit Sprung zur Abrechnung dieses
+  // Zeitraums (wechselt vorher dorthin).
+  onOpenSettlement?: (propertyId: string, periodKey: string) => void
 }
 
 const ACTIONS: readonly string[] = ['', 'create', 'dismiss', 'release']
 const isAction = (v: string): v is RowAction => ACTIONS.includes(v) || v.startsWith('link:')
 
-export default function AssessmentReview({ assessment: a, units, keyContext, onChange, onOpenItem, onYearDraft }: Props) {
+export default function AssessmentReview({ assessment: a, units, keyContext, onChange, onOpenItem, onYearDraft, onOpenSettlement }: Props) {
   const confirm = useConfirm()
   const [rows, setRows] = useState<Record<number, RowDraft>>(() => initialRows(a))
   const [preview, setPreview] = useState<BookingPreview | null>(null)
@@ -220,6 +224,10 @@ export default function AssessmentReview({ assessment: a, units, keyContext, onC
       )}
       {a.propertyId === null && (
         <div className="warn">Zu welchem Objekt gehört dieser Beleg? Wählen Sie es bitte am Beleg unter „Ohne Position“; gebucht wird nur innerhalb eines Objekts.</div>
+      )}
+      {a.propertyId !== null && a.targetPeriod && (
+        <ClosedStandNote page="beleg" propertyId={a.propertyId} period={{ param: a.targetPeriod, label: a.targetLabel ?? a.targetPeriod }}
+          onNavigate={onOpenSettlement && a.propertyId !== null && a.targetPeriod ? () => onOpenSettlement(a.propertyId ?? '', a.targetPeriod ?? '') : undefined} />
       )}
       {a.sumWarning && <div className="warn">⚠ {a.sumWarning}</div>}
       {/* E-Rechnung (#189): woher die Angaben stammen und was dazu zu wissen ist */}

@@ -805,7 +805,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
           <div className="min-w-0 flex-1">
             <AssessmentReview assessment={v} units={units} keyContext={keyCtx(v)}
               onChange={(next) => { upsert(next); keepInQueue(next); void reloadAll() }}
-              onOpenItem={openItemById} onYearDraft={onYearDraft} />
+              onOpenItem={openItemById} onYearDraft={onYearDraft}
+              onOpenSettlement={(pid, periodKey) => void switchTo(pid, periodKey).then((ok) => { if (ok) onNavigate('abrechnung') })} />
           </div>
         </div>
       </div>

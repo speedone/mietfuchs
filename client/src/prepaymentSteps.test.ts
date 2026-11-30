@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { PrepaymentStepItem, PrepaymentStepPlan } from './types'
-import { overdueText, sentMonthLines, stepQuestion, stepRows, stepStatus } from './prepaymentSteps'
+import { overdueText, sentMonthLines, stepQuestion, stepRows, stepStatus, takenConflictNotice, announcedBefore } from './prepaymentSteps'
 import type { Statement, StatementLetter } from './types'
 
 const plain = (s: string | null): string => (s ?? '').replace(/ /g, ' ')
@@ -89,4 +89,40 @@ test('#712: zwei Staffeln, die zweite auch für Wasser/Abwasser: Zeilen, Stand u
   const lines = (stepQuestion(plan([two]), ['t1']) ?? []).map(plain)
   expect(lines.some((l) => l.startsWith('Erika: Ab Mai 2026 steht in der Staffel der Vorauszahlung für Heizung, Warmwasser und Wasser/Abwasser schon 180,00 € ab September 2026.'))).toBe(true)
   expect(lines.some((l) => l.startsWith('Erika: Nach dem abgerechneten Zeitraum steht schon 175,00 € ab Februar 2026 (Vorauszahlung für Heizung, Warmwasser und Wasser/Abwasser).'))).toBe(true)
+})
+
+// #762, Durchsicht M1: der Satz für „Zu prüfen“ nennt beide Beträge, beide Monate und den Weg.
+test('#762 M1: Hinweis zur abweichenden übernommenen Vorauszahlung', () => {
+  const base = { tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', takenFrom: '2026-05', takenCents: 5000, newCents: 6000, newFrom: '2026-10', stageGone: false }
+  const n = takenConflictNotice(base)
+  expect(n.title).toBe('Vorauszahlung weicht von der übernommenen ab (Erika, EG)')
+  expect(n.text.replace(/[  ]/g, ' ')).toBe('Für Erika ergibt die Abrechnung jetzt 60,00 €, in die Staffel übernommen sind 50,00 € ab Mai 2026. Der Brief kündigt deshalb 60,00 € ab Oktober 2026 an, nicht rückwirkend ab Mai 2026. Passen Sie die Stufe in den Stammdaten beim Mietverhältnis an, oder wählen Sie über „Anschreiben bearbeiten“ Betrag und Monat.')
+  expect(takenConflictNotice({ ...base, newCents: 5000, stageGone: true }).text).toMatch(/^Für Erika wurde die angekündigte Vorauszahlung .* steht dort aber nicht mehr so\./)
+})
+
+// #762, Durchsicht M3: Den Monat hat ein früher versendeter Abschluss angekündigt: keine Frage beim Versand; war er nicht
+// versendet, bleibt sie.
+test('#762 M3: wiederholte Ankündigung aus einem versendeten früheren Abschluss fragt nicht', () => {
+  const letters = { t1: { adjustment: { mode: 'suggestion', newCents: 5000, from: '2026-05' } } } as unknown as Record<string, StatementLetter>
+  const statements = [{ tenancyId: 't1', tenantName: 'Erika' }]
+  const stand = { letters: { t1: { adjustment: { mode: 'suggestion', newCents: 5000, from: '2026-05' } } } }
+  expect(sentMonthLines(letters, statements, '2026-08-10')).toHaveLength(1)
+  expect(sentMonthLines(letters, statements, '2026-08-10', announcedBefore([{ sentAt: '2026-03-10', settlement: stand }]))).toEqual([])
+  expect(sentMonthLines(letters, statements, '2026-08-10', announcedBefore([{ sentAt: null, settlement: stand }]))).toHaveLength(1)
+  // anderer Betrag: wieder eine Frage
+  expect(sentMonthLines({ t1: { adjustment: { mode: 'suggestion', newCents: 6000, from: '2026-05' } } } as unknown as Record<string, StatementLetter>, statements, '2026-08-10', announcedBefore([{ sentAt: '2026-03-10', settlement: stand }]))).toHaveLength(1)
+})
+
+// #762, Nachprüfung K1: Wieder geöffnet vor dem Monat der Übernahme, nennt der Brief denselben Monat; kein „nicht rückwirkend“.
+test('#762 K1: gleicher Monat wie die Übernahme: eigener Satz', () => {
+  const n = takenConflictNotice({ tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', takenFrom: '2026-05', takenCents: 5000, newCents: 6000, newFrom: '2026-05', stageGone: false })
+  const text = n.text.replace(/[  ]/g, ' ')
+  expect(text).not.toMatch(/rückwirkend/)
+  expect(text).toContain('Der Brief kündigt deshalb 60,00 € ab Mai 2026 an; in der Staffel stehen ab diesem Monat 50,00 €.')
+})
+
+test('#762 K2: eine frühere Ankündigung, die selbst zu spät ging, zählt nicht als Wiederholung', () => {
+  const letters = { t1: { adjustment: { mode: 'suggestion', newCents: 5000, from: '2026-05' } } } as unknown as Record<string, StatementLetter>
+  const stand = { letters: { t1: { adjustment: { mode: 'suggestion', newCents: 5000, from: '2026-05' } } } }
+  expect(sentMonthLines(letters, [{ tenancyId: 't1', tenantName: 'Erika' }], '2026-08-10', announcedBefore([{ sentAt: '2026-06-15', settlement: stand }]))).toHaveLength(1)
 })

@@ -62,6 +62,11 @@ export type OverviewSettledRow = {
   // (server/src/settlementClaims.ts), mit dem Vorzeichen von `balanceCents` (positiv: Guthaben noch zu erstatten, negativ:
   // Nachzahlung noch offen, 0: beglichen). Fehlt bei einer offenen Abrechnung und bei einem Ergebnis von 0. Nicht in der Datei.
   openBalanceCents?: number
+  // #762, Nachtrag Punkt 4: Der Brief kündigt keine Anpassung an, und das Mietverhältnis endet (`end`). `before`: der Monat,
+  // vor dessen Beginn es endet, und deshalb lässt eine OFFENE Abrechnung die gewählte Anpassung weg (`endsBefore`, dieselbe
+  // Regel wie das Anschreiben). `null` bei einer abgeschlossenen: Das Ende steht nur als Tatsache da, denn es kann nach dem
+  // Abschluss eingetragen worden sein; über den zugestellten Brief sagt es dann nichts. Fehlt, wo es nichts zu sagen gibt.
+  endNote?: { end: string; before: string | null }
 }
 
 // Warum ein Mietverhältnis keine Abrechnung hat, als festes Wort für die Datei.

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { NavTarget } from '../nav'
+import { ClosedStandNote } from '../components/ClosedStandNote'
 import type { CostItem, HeatingPlant, Settlement } from '../types'
 import { api, fmtEuro } from '../api'
 import { isFresh, useLoad } from '../useLoad'
@@ -102,6 +103,9 @@ export default function Uebersicht({ onNavigate }: Props) {
         </>}
       />
       <LoadGate state={loadState} retry={retry} what="Kosten und Abrechnungsstand">
+      {/* #762: Kacheln und Ergebnis je Mieter aus dem abgeschlossenen Stand, die Tabellen aus der Erfassung von heute */}
+      <ClosedStandNote page="vergleich" settlement={settlement} onNavigate={() => onNavigate('abrechnung')} />
+
       {notable.length > 0 && (
         <NoticeBox level="warning" title="Auffällige Abweichung zum Vorjahr"
           action={`${notable.map((c) => `${c} (${pctText(c)})`).join(', ')} - Belege prüfen, Mieter fragen bei großen Sprüngen erfahrungsgemäß nach.`} />

@@ -109,6 +109,21 @@ Kurzfassung steht im [README](../README.md#funktionen).
    etwas, zeigt Mietfuchs die Abweichung je Mieter, und frühere Abschlüsse bleiben im Verlauf. Ist sie
    an die Mieter gegangen, hältst du das mit „Als versendet markieren“ und dem Datum des Versands fest;
    ein Datum nach heute oder vor dem Ende des Abrechnungszeitraums nimmt Mietfuchs nicht an.
+   Die Rückfrage beim Abschließen nennt Zahl und Titel der Warnungen, die noch unter „Zu prüfen“ stehen; Fehler, die
+   eine Zahl falsch machen, fragen wie bisher eigens nach. Nach dem Abschluss gibt es zwei Stände: den eingefrorenen
+   (was die Mieter bekommen haben) und die heutige Rechnung. Kosten, Kostenvergleich, Steuer, Zähler, Mietkonto, Cockpit
+   und das Buchen aus dem Beleg sagen deshalb, welchen Stand sie zeigen (abgeschlossen am …, versendet am …), um wie viel
+   die heutige Rechnung je Mieter abweicht, und führen mit einem Knopf zur Seite Abrechnung. „Wieder öffnen …“ sagt
+   vorher, was es bedeutet: Bei einer versendeten Abrechnung ist eine neue Fassung eine berichtigte Abrechnung, und soll
+   sie mehr nachfordern, muss sie bis zum Ende der Frist zugehen (§ 556 Abs. 3 BGB). Das Cockpit nennt nach dem Versand,
+   was noch zu tun ist: die angekündigte Vorauszahlung in die Staffel übernehmen und offene Nachzahlungen und Guthaben
+   (aus den offenen Posten der Abrechnung, samt getrennter Heizkosten) buchen, danach „Weiter mit“ dem nächsten
+   Zeitraum. Was nur ein wieder geöffneter Stand ändern könnte (Plausibilität, Hinweise der Berechnung) und die Belege
+   für die Einsicht stehen dort nur noch als Hilfe. Den Monat einer übernommenen Vorauszahlung merkt sich Mietfuchs
+   samt Betrag; nach dem Wiederöffnen nennt der Brief weiter diesen Monat, solange er denselben Betrag ankündigt und die
+   Stufe in der Staffel steht. Ergibt die Abrechnung danach einen anderen Betrag, nennt der Brief einen neuen Monat
+   (eine Erhöhung wirkt nie rückwirkend), und „Zu prüfen“ sagt es mit beiden Beträgen. Schließt du neu ab und
+   wiederholt das Schreiben die schon zugestellte Anpassung, fragt Mietfuchs beim Versand nicht nach dem Monat.
 7. **Mietkonto**: Welche Monate sind bezahlt? Die Kaltmiete wird (wie die Vorauszahlung) als
    Staffel geführt; **Soll = Bruttomiete = Kaltmiete + NK-Vorauszahlung**. Erfasste
    Zahlungseingänge füllen die Monate der Reihe nach, ein Monatsraster zeigt *bezahlt /

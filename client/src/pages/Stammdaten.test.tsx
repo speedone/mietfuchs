@@ -1377,3 +1377,18 @@ test('der Satz über den Mietverhältnissen nennt den Weg „Mehr“ und dann �
   await screen.findByText('Erika', undefined, SLOW)
   expect(screen.getByText(/Zieht ein Mieter aus und ein neuer ein, wählen Sie in seiner Zeile „Mehr“ und dann „Mieterwechsel“/)).toBeTruthy()
 })
+
+// Nachprüfung #763: Die Sperre beim Speichern eines Mietverhältnisses hängt nur dann an den Kautionsbuchungen, wenn eine Kaution
+// angegeben ist (nur dann sendet das Formular einen Stand der Kaution, der von ihnen abhängt). Ohne Kaution speichert es.
+test('Kautionsbuchungen nicht geladen: ein Mietverhältnis ohne Kaution speichert trotzdem', async () => {
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/deposit-entries') && !url.includes('statements')) return new Response(JSON.stringify({ error: 'gesperrt' }), { status: 503, headers: { 'content-type': 'application/json' } })
+    return inner(url, init)
+  })
+  page([tenancy('t1', 'Erika')])
+  await openTenancy('Erika')
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Speichern$/ }))
+  await vi.waitFor(() => expect(putBody()).toBeDefined(), SLOW)
+  expect(screen.queryByText('Die Kautionsbuchungen nicht geladen')).toBeNull()
+})

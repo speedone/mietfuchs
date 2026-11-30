@@ -6,7 +6,7 @@ import { fmtDate, fmtEuro } from './api'
 import { monthName } from '../../shared/monthlyInfo.ts'
 import type { OverviewPart, OverviewRow, OverviewSettledRow, OverviewSplitSums, OverviewState, SettlementOverview } from '../../shared/tenantOverview.ts'
 import { UNDISTRIBUTED_NOTE } from '../../shared/tenantOverview.ts'
-import { resultText } from './settlementOverview'
+import { endsBeforeText, resultText } from './settlementOverview'
 
 export const NO_VALUE = '-'
 
@@ -68,7 +68,10 @@ function settledView(r: OverviewSettledRow, key: string): RowView {
   const running = r.caveat === 'running' || r.caveat === 'noCosts' || r.caveat === 'undistributed'
   const notes: string[] = []
   if (running) { /* kein Ergebnis, keine Anpassung */ } else if (r.adjustment === 'noLetter') notes.push('kein Anschreiben, keine Anpassung angekündigt')
+  else if (r.adjustment === 'none' && r.endNote?.before) notes.push(endsBeforeText(r.endNote.end, r.endNote.before))
   else if (r.adjustment === 'none') notes.push(r.ended ? 'Mieter ausgezogen, der Brief kündigt keine Anpassung an' : 'Brief kündigt keine Anpassung an')
+  // #762, Punkt 4: abgeschlossen nur als Tatsache; das Ende kann nach dem Abschluss eingetragen worden sein
+  if (!running && r.adjustment === 'none' && r.endNote && r.endNote.before === null) notes.push(`Mietverhältnis endet laut Stammdaten am ${fmtDate(r.endNote.end)}`)
   if (r.caveat === 'errors') notes.push('Die Heizkostenabrechnung hat noch Fehler, das Ergebnis ist vorläufig')
   if (r.beforeMissing) notes.push('bisherige Vorauszahlung in diesem älteren Abschluss nicht gespeichert')
   // #763: Stand des Postens aus der einen Stelle des Servers, nur abgeschlossen
