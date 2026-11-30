@@ -23,6 +23,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Abrechnung: Rückfrage beim Abschließen und vor dem Druck (bis zum Versanddatum), wenn ein Mieter ein Guthaben bekommt, obwohl Vorauszahlungen des Zeitraums
   laut Mietkonto nicht gezahlt sind ([#763](https://github.com/speedone/mietfuchs/issues/763)).
 
+- Nach dem Abschluss: zwei Stände nebeneinander ([#762](https://github.com/speedone/mietfuchs/issues/762)). Kosten,
+  Kostenvergleich, Steuer, Zähler, Mietkonto, Cockpit und das Buchen aus dem Beleg sagen bei einer abgeschlossenen
+  Abrechnung, welchen Stand sie zeigen (abgeschlossen am …, versendet am …), um wie viel die heutige Rechnung je Mieter
+  abweicht, und führen mit einem Knopf zur Seite Abrechnung. „Wieder öffnen …“ sagt vorher, was es bei einer versendeten
+  Abrechnung bedeutet (berichtigte Fassung, Frist für eine Nachforderung). Die Rückfrage beim Abschließen nennt Zahl und
+  Titel der offenen Warnungen. Das Cockpit nennt nach dem Versand die nächsten Schritte (Vorauszahlung in die Staffel
+  übernehmen, Nachzahlungen und Guthaben im Mietkonto buchen, Belege für die Einsicht, dann der nächste Zeitraum) und zählt
+  nicht mehr als offen, was nur ein wieder geöffneter Stand ändern könnte.
 - Abrechnung: Die Übersicht „Ergebnis je Mieter“ ([#773](https://github.com/speedone/mietfuchs/issues/773)). Unter „Mehr“
   auf der Seite Abrechnung zeigt „Ergebnis je Mieter ansehen“ (bei mehreren Objekten auch „Ergebnis aller Objekte
   ansehen“) je Mietverhältnis das Ergebnis als Guthaben oder Nachzahlung mit Betrag, Kosten und Vorauszahlungen, die
@@ -153,6 +161,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Heizkosten: Fehlt bei der eigenen Heizkostenabrechnung die Skala eines Heizkostenverteilers, ein Gerät oder ein
   Zählerstand, führt „Hier beheben“ jetzt zur Seite Zähler, wo man es behebt, statt zur Seite Heizkosten
   ([#761](https://github.com/speedone/mietfuchs/issues/761)).
+- Anschreiben: Nach „In die Staffel übernehmen“ und späterem Wiederöffnen nennt der Brief den Monat der übernommenen Stufe
+  statt eines späteren, und die Übersicht „Ergebnis je Mieter“ nennt, wenn das Mietverhältnis vor der neuen Vorauszahlung
+  endet, diesen Grund (bei einer abgeschlossenen Abrechnung das Ende als Tatsache)
+  ([#762](https://github.com/speedone/mietfuchs/issues/762)).
 - Anmeldung: Endet die Anmeldung, während Mietfuchs im Browser offen ist (Zeit ohne Nutzung abgelaufen, Neustart des
   Containers, in einem anderen Tab abgemeldet), erscheint das Anmeldefenster jetzt von selbst, wenn die Zeit um ist oder
   das Fenster wieder sichtbar wird, und verdeckt die Seite, bis Sie sich angemeldet haben; was Sie eingegeben haben,

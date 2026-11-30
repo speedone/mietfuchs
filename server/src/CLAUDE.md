@@ -782,6 +782,9 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   `checkSentAt`): nicht vor dem Ende des Zeitraums, nicht nach heute (mit einem Tag Spielraum, weil die Oberfläche in
   der Zeitzone des Browsers rechnet), sonst 400 mit Satz; ein gespeichertes unplausibles bleibt lesbar, unverändert
   annehmbar und leerbar. Die Oberfläche fragt vor jeder Änderung eines gespeicherten Datums, ein Verlauf wird nicht geführt.
+- **`GET /api/settlement/:period/open-balances`** (#762): je Mietverhältnis der abgeschlossenen Abrechnung des Objekts
+  Nachzahlung (positiv) bzw. Guthaben (negativ), soweit nicht als Zahlung „Abrechnung“ gebucht (`openSettlementsOf` wie beim
+  Kontoauszug, nur dieser Abschluss), offen 409; nur lesend, für die Zeile „Zahlungen aus der Abrechnung“ im Cockpit.
 - **`GET /api/settlement-overview`** (#773, [tenantOverview.ts](tenantOverview.ts), Typen in shared/tenantOverview.ts): die Übersicht
   „Ergebnis je Mieter“, je Mietverhältnis das Ergebnis, die Vorauszahlung vor und die nach der Anpassung laut Brief.
   `scope=property` mit `?property=` und `period=`, oder `scope=all` mit `year=` (ohne `?property=`, wie `/api/tax/overview`:

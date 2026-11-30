@@ -327,6 +327,42 @@ Jeder Schritt ist ein PR mit `Refs #346` (und, wo er einen Befund der Checkliste
 
 ---
 
+## Nachtrag: Nach dem Abschluss (#762)
+
+Nach dem Abschluss gibt es zwei Stände: den eingefrorenen (was der Mieter bekommen hat) und die heutige Rechnung.
+Tragende Entscheidungen:
+
+1. **Jede Seite mit Zahlen eines abgeschlossenen Zeitraums sagt, welchen Stand sie zeigt** (`ClosedStandNote`,
+   Texte in client/src/closedStand.ts): Titel „Abrechnung … abgeschlossen am …, versendet am …“, ein Satz je Seite, was
+   dort gilt, der Unterschied in Euro je Mieter mit Richtung und Summe (`deviationSum`, Invariante: Summe gleich Summe der
+   Unterschiede je Mieter), und ein Knopf zur Seite Abrechnung, die druckt, was die Mieter bekommen haben. Stufe Warnung
+   nur bei Abweichung, sonst Hinweis. Gerechnet wird nichts Neues: die Abweichung kommt vom Server (`deviation`).
+   Steuer und Mietkonto folgen dem Kalenderjahr; der Hinweis nennt die Abrechnung des gewählten Zeitraums mit ihrer
+   Bezeichnung, damit nie eine falsche Zuordnung behauptet wird.
+2. **Wiederöffnen sagt vorher, was es bedeutet** (`reopenQuestion`): versendet heißt berichtigte Abrechnung gegenüber
+   den Mietern, „Frühere Abschlüsse“ behält den zugestellten Stand, und zur Frist nur, was die Seite Abrechnung schon
+   sagt (§ 556 Abs. 3 Satz 2 und 3 BGB: Nachforderung nur bei Zugang bis zum Fristende, Ausnahme bei nicht zu vertretender
+   Verspätung; Berichtigung zugunsten der Mieter bleibt möglich). Keine neue Rechtsaussage. Vorgabe bei einer versendeten:
+   „Nicht öffnen“.
+3. **Abschließen nennt die Warnungen** (`closeWarnings`): ein Satz mit Zahl und Titeln der Warnungen, die die Seite unter
+   „Zu prüfen“ zeigt (Berechnung und Prüfungen der Seite), keine Checkliste je Hinweis; mit Warnungen heißt der Knopf
+   „Trotzdem abschließen“, Vorgabe „Nicht abschließen“. Fehler sperren wie bisher über die Marke des Servers.
+4. **Cockpit nach dem Abschluss** (eine Quelle, `nextStep` in cockpitChecks.ts): Was nur ein wieder geöffneter Stand ändern
+   könnte (Plausibilität, Hinweise der Berechnung, Zählerstände, Flächen), ist eine Hilfe (`hint`) und zählt nicht.
+   Was der Abschluss nach sich zieht, sind Zeilen mit `followUp` (Versanddatum, Anschrift, `afterCloseChecks`: Übernahme
+   der Vorauszahlung aus dem Plan von „In die Staffel übernehmen“, Zahlungen aus der Abrechnung aus
+   `GET /api/settlement/:period/open-balances`, gerechnet wie beim Kontoauszug); `nextStep` nimmt sie vor den übrigen
+   gelben, Belege für die Einsicht danach. Die Karte heißt dann „Nach dem Abschluss“, die Unterzeile „noch zu tun“ statt
+   „noch offen“; ohne offenen Schritt führt der Knopf „Weiter mit“ in den nächsten Zeitraum.
+5. **Der Monat einer übernommenen Vorauszahlung wandert nicht** (#762, Nachtrag 3): Die Übernahme schreibt ihn in die
+   Anpassung des Mietverhältnisses für diese Abrechnung (`tenancy_letter_adjustments.from_month`, keine Migration); nie aus
+   der Staffel gelesen, denn eine Stufe von Hand mit demselben Betrag ergäbe einen rückwirkenden Monat.
+6. **„Ergebnis je Mieter“ nennt das Ende vor der neuen Vorauszahlung** (Nachtrag 4): offen als Grund (dieselbe Regel und
+   derselbe Satz wie die Tabelle der Seite Abrechnung), abgeschlossen nur als Tatsache „endet laut Stammdaten am …“, weil der
+   eingefrorene Stand den Grund nicht festhält und das Ende nachträglich eingetragen sein kann.
+
+Am eingefrorenen Stand ändert sich nichts; keine Fixture, kein Golden-Text.
+
 ## Probe: was gemessen wurde
 
 Die Bausteine wurden vorab als Musterseiten gebaut (Stammdaten mit Seitenfenster, Formularseite „Objekt“, Menüblatt) und in Chromium, Firefox und WebKit fotografiert, hell und dunkel, bei 1440 und 390 px. Größe der Musterseite mit Rahmen und allen Bausteinen: +7,6 KB JS gzip und 4,0 KB CSS gzip gegen React allein.
