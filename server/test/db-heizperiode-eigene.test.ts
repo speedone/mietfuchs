@@ -13,6 +13,7 @@ import { createEntity } from '../src/db/repository.ts'
 import { createHeatingPlant, updateHeatingPlant } from '../src/db/heating.ts'
 import { setUpSelf } from '../src/db/heatingSelf.ts'
 import { previewHeatingPeriodChange } from '../src/db/heatingPeriodChange.ts'
+import { saveCo2Statement } from '../src/db/co2.ts'
 import { heatingPeriods } from '../src/db/schema.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 
@@ -54,9 +55,28 @@ test('Zeitraum der Heizung nach der eigenen Abrechnung: die Ablehnung nennt den 
     await opened.write((db) => setUpSelf(db, 'hp', SETUP, TODAY, newId))
     const blocked = (await preview(opened)).blocked
     assert.equal(blocked.length, 1)
-    assert.match(blocked[0], /Für die Heizperiode 2025 sind Angaben zur Heizung erfasst/)
-    assert.match(blocked[0], /„Heizung ändern“.*„Niemand“.*„Zeitraum der Heizung ändern“.*richten.*danach neu ein/s)
-    assert.doesNotMatch(blocked[0], /späteren Version/)
+    // #761: Die Sperre nennt, was erfasst ist; das automatische Warmwasser der Einrichtung gehört zum Anteil.
+    assert.match(blocked[0], /^Für die Heizperiode 2025 ist erfasst: der Anteil nach Verbrauch\. /)
+    assert.match(blocked[0], /„Heizung ändern“.*„Niemand“.*„Zeitraum der Heizung ändern“.*richten.*danach neu ein\.$/s)
+    assert.doesNotMatch(blocked[0], /späteren Version|Entfernen Sie/)
+  })
+})
+
+// #761: Messdienst mit gespeicherten CO₂-Angaben. Vorher sprach die Sperre zuerst von der eigenen Heizkostenabrechnung und
+// „Niemand“; beides gibt es beim Messdienst nicht. Jetzt nennt sie die CO₂-Angaben und den Weg über die Seite Heizkosten.
+test('#761: Zeitraum der Heizung beim Messdienst mit CO₂-Angaben: die Sperre nennt die CO₂-Angaben, nicht „Niemand“', async () => {
+  await withDatabase(async (opened) => {
+    await opened.write(async (db) => {
+      await createEntity(db, 'units', 'a', { propertyId: 'objekt-1', name: 'A', areaM2: 60, participates: true })
+      await createEntity(db, 'tenancies', 'ta', { unitId: 'a', tenantName: 'Mieter A', persons: 1, start: '2020-01-01' })
+      await createHeatingPlant(db, 'hp', 'objekt-1', { energy: 'gas', method: 'service' })
+      await createEntity(db, 'costItems', 'ms', { propertyId: 'objekt-1', period: '2025-01', category: HEATING_CATEGORY, description: 'Messdienst', amountCents: 100500, key: 'amounts', tenancyAmounts: { ta: 100000 } })
+      await saveCo2Statement(db, 'hp', '2025-01', { method: 'serviceDeducted', serviceUsersTotalCents: 100000, serviceLandlordCents: 500, serviceUnitsCount: 1, serviceEmissionsKg: 2400, serviceAreaM2: 60 })
+    })
+    const blocked = (await preview(opened)).blocked
+    assert.equal(blocked.length, 1)
+    assert.match(blocked[0], /^Für die Heizperiode 2025 ist erfasst: CO₂-Angaben\. Den Zeitraum einer Heizperiode mit solchen Angaben ändert Mietfuchs nicht\. Entfernen Sie CO₂-Angaben zuerst auf der Seite Heizkosten/)
+    assert.doesNotMatch(blocked[0], /Niemand|eigenen Heizkostenabrechnung/)
   })
 })
 

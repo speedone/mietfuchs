@@ -85,7 +85,10 @@ ihres Objekts (`period_start_month` NULL) oder in eigenen Heizperioden (`period_
 - **Positionen tragen den Schlüssel ihrer Heizperiode**, sonst 400. Eine neue ohne Angabe kommt in
   die Heizperiode, die in ihrem Objektzeitraum endet. **Den Rhythmus ändert nur der Wechsel mit
   Vorschau** ([db/heatingPeriodChange.ts](../server/src/db/heatingPeriodChange.ts)), nie `PUT`; er
-  schlüsselt Positionen um, erfasst Korrekturen neu und lässt Abgeschlossenes unangetastet.
+  schlüsselt Positionen um, erfasst Korrekturen neu und lässt Abgeschlossenes unangetastet. Hängen an einer betroffenen
+  Heizperiode Angaben, sperrt er; der Satz nennt, was erfasst ist (`recordedOf`: Anteil, Warmwasser, Vorrat, CO₂-Angaben,
+  Schätzungen, Werte eines Ablesedienstes, Pflichtangaben), und den Weg über „Niemand“ nur bei eigener Abrechnung mit
+  erfasstem Anteil (#761; vorher stand er bei jeder Anlage zuerst).
 - **Die laufende Heizperiode ist erreichbar** (#690, `runningHeatingPeriod`): Liegt heute im gewählten Zeitraum P und
   endet die Heizperiode von heute erst nach P (Kalenderjahr, Heizung Juli bis Juni, heute im November), liefert
   `heatingPeriodViews` sie zusätzlich (`current`), das Kostenformular bietet sie zusätzlich an (`heatingItemPeriods` mit
