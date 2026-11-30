@@ -99,6 +99,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietverhältnis), steht danach unter „Offene Umsätze“ als gelber Vorschlag statt „ohne Vorschlag“, auch ohne gemerkten
   Zahler. Eine abgelehnte CSV-Datei nennt den Weg über camt oder MT940 aus dem Online-Banking oder die Erfassung von Hand
   im Mietkonto ([#763](https://github.com/speedone/mietfuchs/issues/763)).
+- Heizung: „Vorauszahlung wieder zusammenführen“ ab einem Monat in einer getrennt abgerechneten Heizperiode lehnte
+  Mietfuchs mit „schon ausgeschaltet“ ab. Jetzt sagt die Meldung, dass die Heizvorauszahlungen dieser Heizperiode zu ihrer
+  Heizkostenabrechnung gehören, und ab welchem Monat Zusammenführen ginge
+  ([#761](https://github.com/speedone/mietfuchs/issues/761)).
 - Heizkosten: Die Schätzhilfe „Betriebsstrom“ funktioniert jetzt bei der eigenen Heizkostenabrechnung einer Anlage ohne
   zentrales Warmwasser; bisher lehnte sie mit „Die Heizanlage bereitet kein Warmwasser“ ab, weil sie den Betriebsstrom
   immer Heizung und Warmwasser zuordnete. Bei getrennt bereitetem Warmwasser sagt sie, wie Sie ihn im Kostenformular

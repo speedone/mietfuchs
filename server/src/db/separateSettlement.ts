@@ -315,6 +315,30 @@ function planOn(c: Ctx, rawMonth: unknown): Plan {
   return { preview, separate: true, way, x, steps, overrides, span: null, until: null, merges: [] }
 }
 
+// #761: Warum es nichts zusammenzuführen gibt. Liegt der gewählte Monat (ohne Wahl der erste offene Monat mit Heizstufe)
+// in einer getrennt abgerechneten Heizperiode, gehören ihre Heizstufen zu deren Heizkostenabrechnung (`mergeable`); der Satz
+// nennt sie und den ersten Monat danach. Vorher hieß es in jedem Fall „schon ausgeschaltet“, auch wenn die Heizstaffel
+// mitten in einer solchen Heizperiode noch lief.
+function nothingToMergeText(c: Ctx, rawMonth: unknown): string {
+  const earliest = earliestMonth(c)
+  const heatMonths = c.tenancies.flatMap((t) => {
+    const heat = t.heatingPrepayments ?? []
+    const first = [...heat].map((e) => e.from).sort()[0]
+    if (first === undefined) return []
+    const last = [shiftMonth(monthOf(c.today), 36), ...(t.end !== null ? [monthOf(t.end)] : [])].sort()[0] ?? first
+    const out: string[] = []
+    for (let m = earliest !== null && earliest > first ? earliest : first; m <= last; m = shiftMonth(m, 1)) if (rate(heat, m) > 0) out.push(m)
+    return out
+  }).sort()
+  const month = readMonth(rawMonth, 'Zusammenführen ab') ?? heatMonths[0] ?? null
+  const owner = month === null ? null : separateOwner(c.plant, c.objectRules, month)
+  if (month === null || owner === null) return 'Die getrennte Heizkostenabrechnung ist schon ausgeschaltet.'
+  let next = shiftMonth(monthOf(owner.to), 1)
+  for (let h = separateOwner(c.plant, c.objectRules, next); h !== null; h = separateOwner(c.plant, c.objectRules, next)) next = shiftMonth(monthOf(h.to), 1)
+  return `Ab ${monthSpanText([month])} lässt sich die Vorauszahlung nicht wieder zusammenführen: Der Monat gehört zur Heizperiode ${periodLabel(owner)}, die getrennt abgerechnet wird; ` +
+    `ihre Heizvorauszahlungen rechnet deren Heizkostenabrechnung an, sie bleiben, wie sie sind. Zusammenführen ginge erst ab ${monthSpanText([next])}, und ab dann gilt keine getrennte Heizvorauszahlung mehr; es gibt also nichts zusammenzuführen.`
+}
+
 // Ausschalten ab W (Weg d) bzw. Ende der getrennten Vorauszahlung (H = P).
 function planOff(c: Ctx, rawUntil: unknown, rawMonth: unknown): Plan {
   const span = c.plant.separateSpans.find((s) => s.until === null)
@@ -337,7 +361,7 @@ function planOff(c: Ctx, rawUntil: unknown, rawMonth: unknown): Plan {
     // #760 (Durchsicht A4): Auch ohne „aufgeteilt“ an der Anlage, solange in offenen Zeiträumen eine Heizstufe über 0 gilt
     // (nach einem Zusammenführen ab einem späteren Monat); dann schlägt der Weg den frühesten offenen Monat vor.
     const rest = openSplitOf(c, new Map())
-    if (c.plant.separateSettlement !== true && rest === null) throw new PeriodError('Die getrennte Heizkostenabrechnung ist schon ausgeschaltet.')
+    if (c.plant.separateSettlement !== true && rest === null) throw new PeriodError(nothingToMergeText(c, rawMonth))
     // H = P: Angerechnet wird wie bisher in P; es endet nur der getrennte Ausweis.
     const earliest = earliestMonth(c)
     const current = monthOf(periodContaining(c.objectRules, c.today).from)
