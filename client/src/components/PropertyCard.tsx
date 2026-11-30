@@ -37,10 +37,12 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
   // Der Teil, den ein Sprung aufgeklappt haben will; `null` beim Öffnen über „Bearbeiten“
   const [part, setPart] = useState<PropertyPart | null>(null)
   // Warum sich das Objekt nicht löschen lässt (#761), bis zum nächsten Versuch oder Wechsel des Objekts
-  const [removeBlocked, setRemoveBlocked] = useState<string | null>(null)
+  // Gemerkt mit dem Objekt, für das er gilt: Nach einem Wechsel steht er nicht mehr da, ohne Effekt, der ihn nach einem
+  // schnellen Klick wieder löschen könnte.
+  const [removeBlockedFor, setRemoveBlockedFor] = useState<{ id: string, text: string } | null>(null)
+  const removeBlocked = removeBlockedFor !== null && removeBlockedFor.id === property?.id ? removeBlockedFor.text : null
   // #761: was das Objekt aus den Einstellungen erbt, an den Feldern, in der Karte und in der Rückfrage beim Speichern
   const landlordSettings = useLandlordSettings()
-  useEffect(() => setRemoveBlocked(null), [property?.id])
   const jumpRef = useRef({ open, onFocusDone })
   jumpRef.current = { open, onFocusDone }
   // Vorher der Fokus auf „Bearbeiten“, damit er beim Schließen dorthin zurückkehrt (Durchsicht zu #554)
@@ -128,7 +130,7 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
     let note = ''
     try {
       const removal = await api<{ blocked: string | null; note: string }>(`/api/properties/${property.id}/removal`)
-      setRemoveBlocked(removal.blocked)
+      setRemoveBlockedFor(removal.blocked ? { id: property.id, text: removal.blocked } : null)
       if (removal.blocked) return
       note = removal.note
     } catch (err) {
