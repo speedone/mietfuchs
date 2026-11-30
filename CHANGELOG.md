@@ -99,6 +99,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietverhältnis), steht danach unter „Offene Umsätze“ als gelber Vorschlag statt „ohne Vorschlag“, auch ohne gemerkten
   Zahler. Eine abgelehnte CSV-Datei nennt den Weg über camt oder MT940 aus dem Online-Banking oder die Erfassung von Hand
   im Mietkonto ([#763](https://github.com/speedone/mietfuchs/issues/763)).
+- Hilfe & Begriffe: Der Begriff „Leistungsprinzip“, auf den die Zeile unter „Gesamtkosten“ mit „andere Zeiträume“
+  verweist, erklärt jetzt, wie Mietfuchs eine Rechnung des Versorgers über den Jahreswechsel abgrenzt und wie das unter
+  „Gesamtkosten“ steht ([#761](https://github.com/speedone/mietfuchs/issues/761)).
 - Heizung: „Vorauszahlung wieder zusammenführen“ ab einem Monat in einer getrennt abgerechneten Heizperiode lehnte
   Mietfuchs mit „schon ausgeschaltet“ ab. Jetzt sagt die Meldung, dass die Heizvorauszahlungen dieser Heizperiode zu ihrer
   Heizkostenabrechnung gehören, und ab welchem Monat Zusammenführen ginge
