@@ -827,8 +827,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         <p className="muted">
           Personenzahl und Vorauszahlung werden als Staffel erfasst („ab X gilt Y“) - Änderungen
           wie Geburt, Auszug einzelner Personen oder Vorauszahlungs-Erhöhungen brauchen kein
-          neues Mietverhältnis. Nur bei echtem Mieterwechsel das alte Mietverhältnis beenden
-          und ein neues anlegen.
+          neues Mietverhältnis. Zieht ein Mieter aus und ein neuer ein, wählen Sie in seiner Zeile „Mehr“ und dann
+          „Mieterwechsel“; überschreiben Sie nicht den Namen mit ✎, sonst stünde der neue Mieter in den Jahren des alten.
         </p>
         {tenancies.length === 0 && <div className="empty">Noch keine Mietverhältnisse angelegt.</div>}
         {tenancies.length > 0 && (

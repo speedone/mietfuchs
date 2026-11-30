@@ -1364,9 +1364,16 @@ test('Heizanlagen nicht geladen: der Mieterwechsel öffnet nicht, sondern bietet
     return inner(url, init)
   })
   page([tenancy('t1', 'Erika')])
-  fireEvent.click(await screen.findByRole('button', { name: /^Mieterwechsel$/i }, SLOW))
+  await chooseAction(await screen.findByRole('button', { name: /^Mehr/ }, SLOW), 'Mieterwechsel')
   const question = await screen.findByRole('alertdialog', undefined, SLOW)
   expect(question.textContent).toContain('Die Heizanlagen nicht geladen')
   expect(within(question).getByRole('button', { name: 'Erneut versuchen' })).toBeTruthy()
   expect(screen.queryByRole('dialog', { name: /Mieterwechsel/i })).toBeNull()
+})
+
+// Nacharbeit #765: Der Satz über der Tabelle nennt den Weg zum Mieterwechsel, damit niemand mit ✎ den Namen überschreibt.
+test('der Satz über den Mietverhältnissen nennt den Weg „Mehr“ und dann „Mieterwechsel“', async () => {
+  page([tenancy('t1', 'Erika')])
+  await screen.findByText('Erika', undefined, SLOW)
+  expect(screen.getByText(/Zieht ein Mieter aus und ein neuer ein, wählen Sie in seiner Zeile „Mehr“ und dann „Mieterwechsel“/)).toBeTruthy()
 })
