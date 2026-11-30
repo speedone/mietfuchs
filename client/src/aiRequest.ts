@@ -5,6 +5,7 @@
 // Modell arbeitet. Geprüft in client/src/aiRequest.test.ts.
 import { withFailure } from './aiFailure'
 import { appFetch } from './access'
+import { readableMessage } from './api'
 
 // 'serviceStatement' und 'fuelInvoice': Messdienstabrechnung und Lieferantenrechnung (Heizung PR 20)
 export type AiStep = 'extraction' | 'classification' | 'docType' | 'meterReading' | 'serviceStatement' | 'fuelInvoice'
@@ -111,9 +112,10 @@ async function readAnswer<T>(res: Response, onProgress?: (progress: StreamProgre
     try {
       data = (await res.json()) as { error?: string }
     } catch {
-      throw new Error(`Mietfuchs lieferte eine unerwartete Antwort (${res.status} ${res.statusText}).`)
+      // Eine Seite statt JSON bei Status 200 (ein Zwischenserver, der antwortet, statt weiterzureichen), sonst der Satz zum Status
+      throw new Error(res.ok ? 'Mietfuchs lieferte eine unerwartete Antwort. Laden Sie die Seite neu und versuchen Sie es noch einmal.' : readableMessage(undefined, res.status))
     }
-    if (!res.ok) throw withFailure(data.error || `${res.status} ${res.statusText}`, data)
+    if (!res.ok) throw withFailure(readableMessage(data.error, res.status), data)
     return data as T
   }
   for await (const line of lines(res.body)) {
