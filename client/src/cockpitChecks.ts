@@ -225,41 +225,72 @@ export function nextStep<C extends { level: string; tab?: unknown; changesNumber
 }
 
 // #762, Punkt 3: Was nach dem Versand zu tun ist, als Zeilen der Checkliste (eine Quelle mit `nextStep`, keine Liste daneben).
-// `steps`: der Plan von „In die Staffel übernehmen“ (je Mieter `pending`, `taken`, `blocked`), `open`: Nachzahlung (positiv)
-// und Guthaben (negativ) je Mietverhältnis, die noch nicht als Zahlung „Abrechnung“ gebucht sind (`/open-balances`); `null`
-// heißt nicht geladen, dann keine Zeile. Vor dem Versand nichts: Übernommen wird erst, wenn das Schreiben hinaus ist, und
-// gezahlt wird auf das Schreiben hin.
-export type AfterCloseCheck = { title: string; level: 'gruen' | 'gelb'; detail: string; tab?: 'abrechnung' | 'mietkonto'; cta?: string; followUp?: true }
+// `steps`: der Plan von „In die Staffel übernehmen“ (je Mieter `pending`, `taken`, `blocked`), `null` nicht geladen. Vor dem
+// Versand nichts: Übernommen wird erst, wenn das Schreiben hinaus ist, und gezahlt wird auf das Schreiben hin.
+// `claims`: die offenen Posten aus abgeschlossenen Abrechnungen je Mietverhältnis (`OpenClaim`, Betriebs- und Heizkosten);
+// leer heißt keine Zeile. Die eine Stelle, die sie herleitet, kommt mit #763 (`GET /api/settlement-claims`); bis dahin gibt
+// das Cockpit eine leere Liste.
+export type OpenClaim = {
+  tenancyId: string
+  tenantName: string
+  // Betriebskosten oder getrennte Heizkostenabrechnung, mit ihrer Bezeichnung („Abrechnung 2025“, „Heizkosten 2024/2025“)
+  kind: 'operating' | 'heating'
+  label: string
+  // Ergebnis laut Abschluss: positiv schuldet der Mieter (Nachzahlung), negativ ist ein Guthaben auszuzahlen
+  dueCents: number
+  // Was davon nach den gebuchten Zahlungen „Abrechnung“ offen ist, im selben Vorzeichen; ein anderes Vorzeichen heißt zu viel
+  openCents: number
+  // Zahlungen „Abrechnung“ des Mietverhältnisses, die keiner abgeschlossenen Abrechnung zugeordnet sind (Betrag ohne Vorzeichen)
+  unassignedCents: number
+}
+export type AfterCloseCheck = { title: string; level: 'gruen' | 'gelb'; detail: string; tab?: 'abrechnung' | 'mietkonto'; focus?: { kind: 'section'; section: 'prepaymentSteps' }; cta?: string; followUp?: true }
+export const CLAIMS_CHECK = 'Zahlungen aus der Abrechnung'
 export function afterCloseChecks(i: {
   sentAt: string | null
   steps: readonly { tenancyId: string; tenantName: string; state: 'pending' | 'taken' | 'blocked' }[] | null
-  open: readonly { tenancyId: string; openCents: number }[] | null
-  names: Readonly<Record<string, string>>
+  claims: readonly OpenClaim[]
 }): AfterCloseCheck[] {
   if (!i.sentAt) return []
   const out: AfterCloseCheck[] = []
   if (i.steps && i.steps.length > 0) {
     const pending = i.steps.filter((x) => x.state === 'pending')
     const blocked = i.steps.filter((x) => x.state === 'blocked')
+    const jump = { tab: 'abrechnung' as const, focus: { kind: 'section' as const, section: 'prepaymentSteps' as const }, followUp: true as const }
     if (pending.length > 0) {
-      out.push({ title: 'Vorauszahlung in die Staffel übernehmen', level: 'gelb', tab: 'abrechnung', cta: 'Vorauszahlung übernehmen', followUp: true,
+      out.push({ title: 'Vorauszahlung in die Staffel übernehmen', level: 'gelb', ...jump, cta: 'Vorauszahlung übernehmen',
         detail: `Der Brief kündigt für ${andList(pending.map((x) => x.tenantName))} eine neue Vorauszahlung an, die noch nicht in der Staffel steht. Bis dahin fordert das Mietkonto den bisherigen Betrag.` })
     } else if (blocked.length > 0) {
-      out.push({ title: 'Vorauszahlung in die Staffel übernehmen', level: 'gelb', tab: 'abrechnung', cta: 'Grund ansehen', followUp: true,
+      out.push({ title: 'Vorauszahlung in die Staffel übernehmen', level: 'gelb', ...jump, cta: 'Grund ansehen',
         detail: `Für ${andList(blocked.map((x) => x.tenantName))} lässt sich die angekündigte Vorauszahlung nicht von selbst übernehmen; die Seite Abrechnung nennt den Grund und den Weg über die Stammdaten.` })
     } else {
       out.push({ title: 'Vorauszahlung in die Staffel übernehmen', level: 'gruen', detail: 'Die angekündigte Vorauszahlung steht in der Staffel.' })
     }
   }
-  if (i.open && i.open.length > 0) {
-    const due = i.open.filter((o) => o.openCents !== 0)
-    if (due.length > 0) {
-      const lines = due.map((o) => `${i.names[o.tenancyId] ?? 'Mieter'}: ${o.openCents > 0 ? `Nachzahlung ${fmtEuro(o.openCents)} noch nicht gebucht` : `Guthaben ${fmtEuro(-o.openCents)} noch nicht ausgezahlt`}`)
-      out.push({ title: 'Zahlungen aus der Abrechnung', level: 'gelb', tab: 'mietkonto', cta: 'Zum Mietkonto', followUp: true,
-        detail: `${lines.join('; ')}. Erfassen Sie sie im Mietkonto als Zahlung der Art „Abrechnung“, sobald sie fließen.` })
-    } else {
-      out.push({ title: 'Zahlungen aus der Abrechnung', level: 'gruen', detail: 'Alle Nachzahlungen und Guthaben dieser Abrechnung sind gebucht.' })
-    }
-  }
+  const claim = claimsCheck(i.claims)
+  if (claim) out.push(claim)
   return out
+}
+
+// Die Zeile „Zahlungen aus der Abrechnung“: offen, zu viel gebucht und nicht zugeordnet je als eigener Satz. Grün nur, wenn
+// nichts davon bleibt; „zu viel“ und „nicht zugeordnet“ sind nie „alle gebucht“.
+function claimsCheck(claims: readonly OpenClaim[]): AfterCloseCheck | null {
+  if (claims.length === 0) return null
+  const who = (c: OpenClaim) => `${c.tenantName} (${c.label})`
+  const open = claims.filter((c) => c.openCents !== 0 && Math.sign(c.openCents) === Math.sign(c.dueCents))
+  const over = claims.filter((c) => c.openCents !== 0 && Math.sign(c.openCents) !== Math.sign(c.dueCents))
+  const unassigned = [...new Map(claims.filter((c) => c.unassignedCents > 0).map((c) => [c.tenancyId, c])).values()]
+  const parts: string[] = []
+  if (open.length > 0) {
+    parts.push(`${open.map((c) => `${who(c)}: ${c.openCents > 0 ? `Nachzahlung ${fmtEuro(c.openCents)} noch nicht gebucht` : `Guthaben ${fmtEuro(-c.openCents)} noch nicht ausgezahlt`}`).join('; ')}. Erfassen Sie sie im Mietkonto als Zahlung der Art „Abrechnung“, sobald sie fließen.`)
+  }
+  if (over.length > 0) {
+    parts.push(`${over.map((c) => `${who(c)}: ${fmtEuro(Math.abs(c.openCents))} mehr ${c.dueCents > 0 ? 'gebucht, als die Nachzahlung beträgt' : 'ausgezahlt, als das Guthaben beträgt'}`).join('; ')}. Prüfen Sie die Zahlungen im Mietkonto.`)
+  }
+  if (unassigned.length > 0) {
+    parts.push(`${unassigned.map((c) => `${c.tenantName}: Zahlungen „Abrechnung“ über ${fmtEuro(c.unassignedCents)}`).join('; ')} gehören zu keiner abgeschlossenen Abrechnung.`)
+  }
+  if (parts.length === 0) {
+    return { title: CLAIMS_CHECK, level: 'gruen', detail: `Alle Nachzahlungen und Guthaben aus ${andList([...new Set(claims.map((c) => c.label))])} sind gebucht.` }
+  }
+  return { title: CLAIMS_CHECK, level: 'gelb', tab: 'mietkonto', cta: 'Zum Mietkonto', followUp: true, detail: parts.join(' ') }
 }

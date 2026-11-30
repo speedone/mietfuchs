@@ -351,26 +351,6 @@ test('#762 Punkt 4: Übersicht nennt das Ende vor der neuen Vorauszahlung', asyn
   }
 })
 
-// #762, Punkt 3 des Issues: Nach dem Versand nennt das Cockpit, was noch zu tun ist, darunter Nachzahlungen und Guthaben,
-// die noch nicht als Zahlung der Art „Abrechnung“ gebucht sind. Gerechnet wie der Kontoauszug (`openSettlementsOf`).
-test('#762: offene Nachzahlungen und Guthaben einer abgeschlossenen Abrechnung', async () => {
-  const s = await start()
-  try {
-    const t = await house(s)
-    // Offen: keine Auskunft (409), es gibt nichts Abgeschlossenes.
-    assert.equal((await send(s, '/api/settlement/2025/open-balances', 'GET')).status, 409)
-    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', { sentAt: '2026-03-10' })).status, 201)
-    // 600 € Kosten, 480 € Vorauszahlung: 120 € Nachzahlung, offen.
-    let open = await s.api<{ items: { tenancyId: string, openCents: number }[] }>('/api/settlement/2025/open-balances')
-    assert.deepEqual(open.items, [{ tenancyId: t.id, openCents: 12000 }])
-    await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date: '2026-03-20', amountCents: 12000, kind: 'settlement' }) })
-    open = await s.api('/api/settlement/2025/open-balances')
-    assert.deepEqual(open.items, [{ tenancyId: t.id, openCents: 0 }])
-  } finally {
-    s.stop()
-  }
-})
-
 // #762, Durchsicht M1: Der festgehaltene Monat gilt nur, solange der Brief genau ankündigt, was übernommen wurde, und die
 // Staffel die Stufe in diesem Monat noch trägt. Sonst ergäbe er eine rückwirkende Erhöhung (Brief „ab Mai auf 60 €“, Staffel
 // 50 € ab Mai); dann gilt die Vorgabe aus dem heutigen Tag, und „Zu prüfen“ nennt beide Beträge.

@@ -261,10 +261,11 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
 
     // 2b. Belege vollständig (#170): höchstens gelb, ein fehlender Beleg ändert keine Zahl
     const belege = coverageCheck(yearItems, uploadFiles, bookedFiles, sourceParts)
-    // #762: Nach dem Abschluss ändert ein Beleg keine Zahl mehr, die Mieter dürfen sie aber einsehen: noch zu tun, aber nach
-    // dem, was der Abschluss nach sich zieht (`followUp`).
+    // #762: Nach dem Abschluss ändert ein Beleg keine Zahl mehr, die Mieter dürfen sie aber einsehen: eine Hilfe mit Sprung,
+    // kein Schritt (Durchsicht K1: sonst stünde sie immer als nächster Schritt da, und „Weiter mit“ erschiene nie).
     list.push({ title: 'Belege vollständig', level: belege.level, detail: settlement.closed && belege.level === 'gelb' ? `${belege.detail} Legen Sie die fehlenden Belege für die Einsicht bereit.` : belege.detail,
-      ...(belege.level === 'gelb' ? { tab: 'belege:ordner', cta: settlement.closed ? 'Belege ablegen' : 'Belege nachreichen' } : {}) })
+      ...(belege.level === 'gelb' ? { tab: 'belege:ordner', cta: settlement.closed ? 'Belege ablegen' : 'Belege nachreichen' } : {}),
+      ...(settlement.closed ? { hint: true as const } : {}) })
 
     // 2c. Hausgeldabrechnung (#409): Bei einer Eigentumswohnung mit nur der Grundsteuer fehlt sie fast sicher.
     // Höchstens gelb: Ob alle Rechnungen vorliegen, beantwortet der Vermieter beim Abschließen.
@@ -439,8 +440,9 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
         detail: `Noch im Entwurf. Abschließen, sobald alle Rechnungen für ${label} vorliegen. ${deadlineText}` })
     }
     // #762: was der Versand nach sich zieht (Übernahme der Vorauszahlung, Zahlungen), aus cockpitChecks.ts
-    const names = Object.fromEntries(settlement.statements.map((st) => [st.tenancyId, st.tenantName]))
-    list.push(...afterCloseChecks({ sentAt: closed?.sentAt ?? null, steps, open: openBalances, names }))
+    // ZUM VERDRAHTEN nach #763: `claims` aus `GET /api/settlement-claims` (offene Posten je Mietverhältnis, Betriebs- und
+    // Heizkosten, nicht zugeordnet) als `OpenClaim[]`; leer erscheint die Zeile „Zahlungen aus der Abrechnung“ nicht.
+    list.push(...afterCloseChecks({ sentAt: closed?.sentAt ?? null, steps, claims: [] }))
     // Jede beendete Heizperiode nach Weg d mit ihrer eigenen Frist (Heizung PR 5, Entwurf 3.1, B3).
     // „Zur Abrechnung“ wechselt dabei in den Zeitraum, in dem die Heizperiode endet, und wählt dort
     // die Heizkostenabrechnung (E45); im gewählten Zeitraum ist sie oft gar nicht wählbar.
@@ -454,7 +456,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
     }
 
     return list
-  }, [settings, property, heatingList, rules, switchPeriod, onNavigate, settlement, participating, units, yearItems, itemsSum, invoiceFileCount, meters, consumption, tenancies, notable, daysLeft, label, calendar, period, at.previousLabel, uploadFiles, bookedFiles, sourceParts, steps, openBalances])
+  }, [settings, property, heatingList, rules, switchPeriod, onNavigate, settlement, participating, units, yearItems, itemsSum, invoiceFileCount, meters, consumption, tenancies, notable, daysLeft, label, calendar, period, at.previousLabel, uploadFiles, bookedFiles, sourceParts, steps])
 
   const relevant = checks.filter((c) => c.level !== 'leer' && !c.hint)
   const greenCount = relevant.filter((c) => c.level === 'gruen').length

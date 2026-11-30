@@ -107,7 +107,7 @@ const returnLineText = (line: string) => `Die Rücksendeangabe über der Anschri
 const NO_BOOKED_FILES: BookedFiles = new Map()
 
 // Die Karten der Seite, zu denen ein Sprung führen kann (#554)
-const ABRECHNUNG_SECTIONS = ['checks', 'hints', 'sentAt'] as const
+const ABRECHNUNG_SECTIONS = ['checks', 'hints', 'sentAt', 'prepaymentSteps'] as const
 
 export default function Abrechnung({ settings, units, tenancies, reload, onNavigate, focus, onFocusDone }: Props) {
   const { key, label, param, calendar, period, rules } = usePeriod()
@@ -1178,7 +1178,10 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           {/* #317: was das abgeschlossene Anschreiben an neuer Vorauszahlung ankündigt, in die Staffel übernehmen. Eine
               eigene Karte unter der Tabelle, denn Stand, Warnung und Monat je Mieter wären als Spalte zu eng. */}
           {!preview && data.closed && data.letters && (
-            <PrepaymentStepsCard key={`${paths.load}|${data.closed.closedAt}|${data.closed.sentAt ?? ''}`} path={paths.load} propertyId={propertyId ?? null} onSaved={reload} />
+            // #762 (K4): Sprungziel „Vorauszahlung übernehmen“ aus dem Cockpit
+            <div {...jumpAt('prepaymentSteps', 'no-print')}>
+              <PrepaymentStepsCard key={`${paths.load}|${data.closed.closedAt}|${data.closed.sentAt ?? ''}`} path={paths.load} propertyId={propertyId ?? null} onSaved={reload} />
+            </div>
           )}
 
           {/* #765: die Hinweise der Stufe Hinweis nach dem Ergebnis je Mieter, in derselben Gestalt wie vorher in „Zu prüfen“

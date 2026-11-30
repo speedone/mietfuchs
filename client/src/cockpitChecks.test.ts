@@ -3,7 +3,7 @@
 import { calendarPeriod } from '../../shared/period.ts'
 import { expect, test } from 'vitest'
 import type { CostItem, Notice, Unit } from './types'
-import { afterCloseChecks, participatingUnits, cockpitSubtitle, itemsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, landlordCheck } from './cockpitChecks'
+import { afterCloseChecks, type OpenClaim, participatingUnits, cockpitSubtitle, itemsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, landlordCheck } from './cockpitChecks'
 
 const item = (category: string, patch: Partial<CostItem>): CostItem => ({
   id: category, propertyId: 'p', period: calendarPeriod(2025), category, description: category, amountCents: 100, key: 'area', ...patch,
@@ -234,23 +234,37 @@ test('#761: anderer Vermieter mit geerbten Angaben: Hinweis mit Werten und Frage
 })
 
 // #762, Punkt 3: Nach dem Abschluss sagt das Cockpit, was als Nächstes zu tun ist (Versand, Übernahme der Vorauszahlung,
-// Zahlungen), und der „Nächste Schritt“ nennt das vor den übrigen gelben Punkten (etwa Belege für die Einsicht).
-test('#762: nach dem Versand: Übernahme der Vorauszahlung und Zahlungen aus der Abrechnung, vor den Belegen', () => {
-  const names = { t1: 'Anna Becker', t2: 'Familie Yilmaz' }
-  const step = (tenancyId: string, state: 'pending' | 'taken' | 'blocked') => ({ tenancyId, tenantName: names[tenancyId as 't1'], state })
-  const after = afterCloseChecks({ sentAt: '2026-03-10', steps: [step('t1', 'pending'), step('t2', 'taken')], open: [{ tenancyId: 't1', openCents: 14054 }, { tenancyId: 't2', openCents: -18044 }], names })
+// Zahlungen), und der „Nächste Schritt“ nennt das vor den übrigen gelben Punkten.
+const claim = (over: Partial<OpenClaim> = {}): OpenClaim => ({ tenancyId: 't1', tenantName: 'Anna Becker', kind: 'operating', label: 'Abrechnung 2025', dueCents: 14054, openCents: 14054, unassignedCents: 0, ...over })
+test('#762: nach dem Versand: Übernahme der Vorauszahlung (mit Sprung zur Karte) und Zahlungen aus den offenen Posten', () => {
+  const step = (tenancyId: string, tenantName: string, state: 'pending' | 'taken' | 'blocked') => ({ tenancyId, tenantName, state })
+  const claims = [claim(), claim({ tenancyId: 't2', tenantName: 'Familie Yilmaz', dueCents: -18044, openCents: -18044 }), claim({ tenancyId: 't2', tenantName: 'Familie Yilmaz', kind: 'heating', label: 'Heizkosten 2024/2025', dueCents: 3000, openCents: 3000 })]
+  const after = afterCloseChecks({ sentAt: '2026-03-10', steps: [step('t1', 'Anna Becker', 'pending'), step('t2', 'Familie Yilmaz', 'taken')], claims })
   expect(after.map((c) => [c.title, c.level, c.tab])).toEqual([
     ['Vorauszahlung in die Staffel übernehmen', 'gelb', 'abrechnung'],
     ['Zahlungen aus der Abrechnung', 'gelb', 'mietkonto'],
   ])
+  expect(after[0]?.focus).toEqual({ kind: 'section', section: 'prepaymentSteps' })
   expect(after[0]?.detail).toMatch(/^Der Brief kündigt für Anna Becker eine neue Vorauszahlung an/)
-  expect(after[1]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toMatch(/Anna Becker: Nachzahlung 140,54 € noch nicht gebucht; Familie Yilmaz: Guthaben 180,44 € noch nicht ausgezahlt/)
-  // Alles erledigt: grün; vor dem Versand nichts davon
-  const done = afterCloseChecks({ sentAt: '2026-03-10', steps: [step('t1', 'taken')], open: [{ tenancyId: 't1', openCents: 0 }], names })
+  // Heizkostenposten zählen mit
+  expect(after[1]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toBe('Anna Becker (Abrechnung 2025): Nachzahlung 140,54 € noch nicht gebucht; Familie Yilmaz (Abrechnung 2025): Guthaben 180,44 € noch nicht ausgezahlt; Familie Yilmaz (Heizkosten 2024/2025): Nachzahlung 30,00 € noch nicht gebucht. Erfassen Sie sie im Mietkonto als Zahlung der Art „Abrechnung“, sobald sie fließen.')
+  // Alles gebucht: grün, mit den Abrechnungen beim Namen; vor dem Versand nichts; ohne Posten keine Zeile
+  const done = afterCloseChecks({ sentAt: '2026-03-10', steps: [step('t1', 'Anna Becker', 'taken')], claims: [claim({ openCents: 0 }), claim({ kind: 'heating', label: 'Heizkosten 2024/2025', openCents: 0 })] })
   expect(done.map((c) => c.level)).toEqual(['gruen', 'gruen'])
-  expect(afterCloseChecks({ sentAt: null, steps: [step('t1', 'pending')], open: [{ tenancyId: 't1', openCents: 100 }], names })).toEqual([])
-  // Eine eine Quelle: nextStep nimmt sie vor den übrigen gelben Punkten
+  expect(done[1]?.detail).toBe('Alle Nachzahlungen und Guthaben aus Abrechnung 2025 und Heizkosten 2024/2025 sind gebucht.')
+  expect(afterCloseChecks({ sentAt: null, steps: [step('t1', 'Anna Becker', 'pending')], claims })).toEqual([])
+  expect(afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [] })).toEqual([])
+  // Eine Quelle: nextStep nimmt sie vor den übrigen gelben Punkten
   const belege = { title: 'Belege vollständig', level: 'gelb', tab: 'belege:ordner' }
   expect(nextStep([belege, ...after])?.title).toBe('Vorauszahlung in die Staffel übernehmen')
   expect(nextStep([belege, ...done])?.title).toBe('Belege vollständig')
+})
+
+test('#762: zu viel gebucht und nicht zugeordnet sind eigene Sätze und nie „alle gebucht“', () => {
+  const over = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ openCents: -2000 }), claim({ tenancyId: 't2', tenantName: 'Lea', dueCents: -12166, openCents: 1000 })] })
+  expect(over[0]?.level).toBe('gelb')
+  expect(over[0]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toBe('Anna Becker (Abrechnung 2025): 20,00 € mehr gebucht, als die Nachzahlung beträgt; Lea (Abrechnung 2025): 10,00 € mehr ausgezahlt, als das Guthaben beträgt. Prüfen Sie die Zahlungen im Mietkonto.')
+  const loose = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ openCents: 0, unassignedCents: 3000 })] })
+  expect(loose[0]?.level).toBe('gelb')
+  expect(loose[0]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toBe('Anna Becker: Zahlungen „Abrechnung“ über 30,00 € gehören zu keiner abgeschlossenen Abrechnung.')
 })
