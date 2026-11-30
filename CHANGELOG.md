@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+## [0.20.0] – 2026-11-30
+
 ### Hinzugefügt
 
 - Abrechnung mit Kosten, die noch nicht verteilt sind (vorläufiger Stand): „Zu prüfen“ und die Rückfragen vor Drucken und
@@ -78,6 +80,49 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   db.json wird, ist gemessen unverändert. Geprüft wird die Zusage jetzt auch an einem Bestand aus 0.19.0 mit eigener
   Heizkostenabrechnung, Vorrat, Betriebsstrom, Messdienst mit CO₂, getrennter Heizkostenabrechnung, wieder geöffnetem
   Abschluss und Zahlungs-QR-Code ([#759](https://github.com/speedone/mietfuchs/issues/759)).
+
+- Formular Mietverhältnis: Über der Kaltmiete steht offen die Frage „Wie zahlt der Mieter die Nebenkosten?“
+  (Abrechnung, Pauschale oder in der Miete enthalten, getrennt für Heizung und Warmwasser), vorher unter „Weitere
+  Angaben“ ([#765](https://github.com/speedone/mietfuchs/issues/765)). Darunter steht der passende Betrag: bei Abrechnung
+  die Vorauszahlung, bei einer Pauschale die Pauschale, bei „in der Miete enthalten“ keiner; eine eingetragene
+  Vorauszahlung bleibt sichtbar. Wer von Abrechnung auf Pauschale wechselt, kann die eingetragene Vorauszahlung mit
+  einem Klick als Pauschale übernehmen und beim Wechsel zurück wieder als Vorauszahlung; ginge beim Speichern eine
+  eingetragene Pauschale verloren oder bliebe eine Vorauszahlung oder Heizvorauszahlung ohne Abrechnung stehen, fragt das
+  Formular vorher. „Art der Miete“ und „Schließt der Vertrag Mieterhöhungen aus?“ stehen jetzt unter
+  „Weitere Angaben“ beim Vertrag, denn nur die Mieterhöhung rechnet damit; „Hier beheben“ im Fenster „Mieterhöhung“
+  klappt sie auf. „Art der Stufe“ erscheint erst ab der zweiten Stufe der Kaltmiete.
+- Seite Abrechnung: Unter „Zu prüfen“ stehen nur noch Fehler und Warnungen, danach Kennzahlen und „Abrechnungen je
+  Mieter“; die Hinweise folgen darunter in der Karte „Hinweise“, mit ihrem ganzen Text wie bisher
+  ([#765](https://github.com/speedone/mietfuchs/issues/765)). Druck und Anschreiben bleiben, wie sie waren.
+- Leere App: Im Cockpit steht der erste Schritt („Wohnung anlegen“ mit der Anleitung) über der Frage „Bei neuen
+  Versionen Bescheid geben?“ ([#765](https://github.com/speedone/mietfuchs/issues/765)). In der Karte „Objekt“ und im
+  Formular stehen „Angespannter Wohnungsmarkt“ und „Kappungsgrenzen-Verordnung“ unter einem zugeklappten „Weitere
+  Angaben“ mit dem Satz, wofür sie gebraucht werden (Mieterhöhung, Heizung nach § 43 GModG); mit einer gespeicherten
+  Antwort ist es im Formular aufgeklappt.
+- Seite Steuer: Ein Jahr ohne Einnahmen und ohne Kosten zeigt statt der Übersicht mit lauter Nullen und „nicht
+  eingetragen“ den ersten Schritt mit Knopf: Wohnung oder Mietverhältnis anlegen, sonst Belege erfassen oder Kosten von
+  Hand ([#765](https://github.com/speedone/mietfuchs/issues/765)).
+- Belege: Es gibt nur noch eine Ablage für die KI-Auswertung, den Eingang der Seite Belege
+  ([#765](https://github.com/speedone/mietfuchs/issues/765)). Die Seite Kosten hat statt ihrer eigenen Fläche einen Satz
+  mit „Zum Eingang“ und nennt, was dort ansteht („Im Eingang: 1 Beleg wird ausgewertet, 2 Belege sind zu prüfen.“).
+  Eine Datei, die Sie auf die Seite Kosten ziehen, legt Mietfuchs im Eingang ab, wie dort; ist gerade ein Formular
+  offen, sagt ein Satz, dass sie nicht abgelegt ist. Vorher zeigte die Seite Kosten offene Auswertungen aus früheren
+  Sitzungen nicht und konnte weder Zählerfotos noch „Nur ablegen, ohne Auswertung“.
+- Stammdaten: Je Mietverhältnis stehen nur noch ✎ und „Mehr“ in der Zeile statt bis zu fünf Knöpfen
+  ([#765](https://github.com/speedone/mietfuchs/issues/765)). „Mehr“ öffnet ein Menü mit „Mieterwechsel“, „Kaution
+  führen“, „Mieterhöhung“ und „Mietverhältnis löschen …“; was gerade nicht geht (der Mieterwechsel eines beendeten, die
+  Mieterhöhung nach dem Auszug), steht gesperrt mit dem Grund da. Bedienbar mit Pfeiltasten, am Handy als Blatt unten.
+- Anleitung „Die erste Abrechnung von Anfang bis Ende“: Sie nennt beim Mietverhältnis die Kaltmiete und hat einen
+  eigenen Schritt für das Mietkonto, jeweils mit dem Grund ([#765](https://github.com/speedone/mietfuchs/issues/765)):
+  Die Abrechnung rechnet die Vorauszahlung laut Vertrag an und meldet einen Rückstand, sobald Zahlungen erfasst sind; die
+  Steuerübersicht zählt als Einnahmen nur, was im Mietkonto als gezahlt steht, und teilt es mit der Kaltmiete auf Miete
+  und Umlagen auf.
+- Mietkonto: Die Karte je Mieter lässt sich zuklappen ([#765](https://github.com/speedone/mietfuchs/issues/765)). Offen
+  steht von selbst nur, wo etwas zu tun ist (Rückstand, Miete offen seit einem verstrichenen Fälligkeitstag, Übertrag
+  eines Rückstands, keine Kaltmiete, ein Hinweis zur Vorauszahlung oder zum Monat einer Zahlung); die übrigen zeigen eine
+  Zeile mit Soll, gezahlt und Stand zum 31.12. „Alle öffnen“ und „Alle schließen“ stehen über den Karten, die Wahl gilt,
+  bis Sie den Browser schließen. „Hier beheben →“ aus Abrechnung und Cockpit öffnet die Karte, der Druck zeigt alles.
+  Wer im Rückstand ist, nennt eine Zeile über den Karten; ein Klick darauf öffnet die Karte.
 
 ### Behoben
 
@@ -263,50 +308,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Kaution und Fristen: Ein Mietverhältnis mit Pauschale oder Inklusivmiete und „Mieter heizt selbst“ gilt nicht mehr als ohne Abrechnung. Die Berechnung rechnet es ab (Wartung und Betriebsstrom bleiben umlegbar), jetzt zeigen auch die Aufstellung zur Kaution die ausstehende Abrechnung und „Demnächst fällig“ die Abrechnungsfrist
 - Kaution und Fristen: Bei Pauschale oder Inklusivmiete mit „Mieter heizt selbst“ fehlten in „Demnächst fällig“ die Abrechnungsfrist und in der Aufstellung zur Kaution die ausstehende Abrechnung, obwohl Wartung und Betriebsstrom abgerechnet werden
   ([#756](https://github.com/speedone/mietfuchs/issues/756)).
-### Geändert
-
-- Formular Mietverhältnis: Über der Kaltmiete steht offen die Frage „Wie zahlt der Mieter die Nebenkosten?“
-  (Abrechnung, Pauschale oder in der Miete enthalten, getrennt für Heizung und Warmwasser), vorher unter „Weitere
-  Angaben“ ([#765](https://github.com/speedone/mietfuchs/issues/765)). Darunter steht der passende Betrag: bei Abrechnung
-  die Vorauszahlung, bei einer Pauschale die Pauschale, bei „in der Miete enthalten“ keiner; eine eingetragene
-  Vorauszahlung bleibt sichtbar. Wer von Abrechnung auf Pauschale wechselt, kann die eingetragene Vorauszahlung mit
-  einem Klick als Pauschale übernehmen und beim Wechsel zurück wieder als Vorauszahlung; ginge beim Speichern eine
-  eingetragene Pauschale verloren oder bliebe eine Vorauszahlung oder Heizvorauszahlung ohne Abrechnung stehen, fragt das
-  Formular vorher. „Art der Miete“ und „Schließt der Vertrag Mieterhöhungen aus?“ stehen jetzt unter
-  „Weitere Angaben“ beim Vertrag, denn nur die Mieterhöhung rechnet damit; „Hier beheben“ im Fenster „Mieterhöhung“
-  klappt sie auf. „Art der Stufe“ erscheint erst ab der zweiten Stufe der Kaltmiete.
-- Seite Abrechnung: Unter „Zu prüfen“ stehen nur noch Fehler und Warnungen, danach Kennzahlen und „Abrechnungen je
-  Mieter“; die Hinweise folgen darunter in der Karte „Hinweise“, mit ihrem ganzen Text wie bisher
-  ([#765](https://github.com/speedone/mietfuchs/issues/765)). Druck und Anschreiben bleiben, wie sie waren.
-- Leere App: Im Cockpit steht der erste Schritt („Wohnung anlegen“ mit der Anleitung) über der Frage „Bei neuen
-  Versionen Bescheid geben?“ ([#765](https://github.com/speedone/mietfuchs/issues/765)). In der Karte „Objekt“ und im
-  Formular stehen „Angespannter Wohnungsmarkt“ und „Kappungsgrenzen-Verordnung“ unter einem zugeklappten „Weitere
-  Angaben“ mit dem Satz, wofür sie gebraucht werden (Mieterhöhung, Heizung nach § 43 GModG); mit einer gespeicherten
-  Antwort ist es im Formular aufgeklappt.
-- Seite Steuer: Ein Jahr ohne Einnahmen und ohne Kosten zeigt statt der Übersicht mit lauter Nullen und „nicht
-  eingetragen“ den ersten Schritt mit Knopf: Wohnung oder Mietverhältnis anlegen, sonst Belege erfassen oder Kosten von
-  Hand ([#765](https://github.com/speedone/mietfuchs/issues/765)).
-- Belege: Es gibt nur noch eine Ablage für die KI-Auswertung, den Eingang der Seite Belege
-  ([#765](https://github.com/speedone/mietfuchs/issues/765)). Die Seite Kosten hat statt ihrer eigenen Fläche einen Satz
-  mit „Zum Eingang“ und nennt, was dort ansteht („Im Eingang: 1 Beleg wird ausgewertet, 2 Belege sind zu prüfen.“).
-  Eine Datei, die Sie auf die Seite Kosten ziehen, legt Mietfuchs im Eingang ab, wie dort; ist gerade ein Formular
-  offen, sagt ein Satz, dass sie nicht abgelegt ist. Vorher zeigte die Seite Kosten offene Auswertungen aus früheren
-  Sitzungen nicht und konnte weder Zählerfotos noch „Nur ablegen, ohne Auswertung“.
-- Stammdaten: Je Mietverhältnis stehen nur noch ✎ und „Mehr“ in der Zeile statt bis zu fünf Knöpfen
-  ([#765](https://github.com/speedone/mietfuchs/issues/765)). „Mehr“ öffnet ein Menü mit „Mieterwechsel“, „Kaution
-  führen“, „Mieterhöhung“ und „Mietverhältnis löschen …“; was gerade nicht geht (der Mieterwechsel eines beendeten, die
-  Mieterhöhung nach dem Auszug), steht gesperrt mit dem Grund da. Bedienbar mit Pfeiltasten, am Handy als Blatt unten.
-- Anleitung „Die erste Abrechnung von Anfang bis Ende“: Sie nennt beim Mietverhältnis die Kaltmiete und hat einen
-  eigenen Schritt für das Mietkonto, jeweils mit dem Grund ([#765](https://github.com/speedone/mietfuchs/issues/765)):
-  Die Abrechnung rechnet die Vorauszahlung laut Vertrag an und meldet einen Rückstand, sobald Zahlungen erfasst sind; die
-  Steuerübersicht zählt als Einnahmen nur, was im Mietkonto als gezahlt steht, und teilt es mit der Kaltmiete auf Miete
-  und Umlagen auf.
-- Mietkonto: Die Karte je Mieter lässt sich zuklappen ([#765](https://github.com/speedone/mietfuchs/issues/765)). Offen
-  steht von selbst nur, wo etwas zu tun ist (Rückstand, Miete offen seit einem verstrichenen Fälligkeitstag, Übertrag
-  eines Rückstands, keine Kaltmiete, ein Hinweis zur Vorauszahlung oder zum Monat einer Zahlung); die übrigen zeigen eine
-  Zeile mit Soll, gezahlt und Stand zum 31.12. „Alle öffnen“ und „Alle schließen“ stehen über den Karten, die Wahl gilt,
-  bis Sie den Browser schließen. „Hier beheben →“ aus Abrechnung und Cockpit öffnet die Karte, der Druck zeigt alles.
-  Wer im Rückstand ist, nennt eine Zeile über den Karten; ein Klick darauf öffnet die Karte.
 
 ## [0.19.0] – 2026-11-28
 
@@ -4588,7 +4589,8 @@ Verteilung nach Wohnfläche, Personenzahl, Wohneinheiten, Verbrauch oder Direktz
 druckfertige Abrechnung je Mieter, Mietkonto, Steuerübersicht für die Anlage V, optionale
 KI-Belegauswertung gegen eine lokale Ollama-Instanz, Backup und Wiederherstellung.
 
-[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.19.0...HEAD
+[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/speedone/mietfuchs/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/speedone/mietfuchs/compare/v0.18.1...v0.19.0
 [0.18.1]: https://github.com/speedone/mietfuchs/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/speedone/mietfuchs/compare/v0.17.0...v0.18.0
