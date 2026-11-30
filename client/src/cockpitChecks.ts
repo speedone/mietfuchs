@@ -1,5 +1,5 @@
 // Prüfungen des Cockpits, ohne DOM prüfbar (cockpitChecks.test.ts).
-import type { CostItem, MeterType, Notice, PropertyKind, Unit } from './types'
+import type { CostItem, MeterType, Notice, PropertyKind, SettlementClaims, Unit } from './types'
 import { selfUsedWithin } from '../../shared/unitUsage.ts'
 import { isNotAllocable } from './types'
 import { fmtDate, fmtEuro } from './api'
@@ -293,4 +293,23 @@ function claimsCheck(claims: readonly OpenClaim[]): AfterCloseCheck | null {
     return { title: CLAIMS_CHECK, level: 'gruen', detail: `Alle Nachzahlungen und Guthaben aus ${andList([...new Set(claims.map((c) => c.label))])} sind gebucht.` }
   }
   return { title: CLAIMS_CHECK, level: 'gelb', tab: 'mietkonto', cta: 'Zum Mietkonto', followUp: true, detail: parts.join(' ') }
+}
+
+// #762 nach #763: die offenen Posten des Cockpits aus der einen Stelle (`GET /api/settlement-claims`, schon im Abruf der Seite):
+// die Abrechnung des Objekts in diesem Zeitraum und die getrennten Heizkostenabrechnungen des Objekts, deren Heizperiode in
+// ihm endet; je Mietverhältnis dazu, was an Zahlungen „Abrechnung“ keiner Abrechnung zugeordnet ist. Ohne Antwort keine Posten.
+export function openClaimsOf(
+  claims: Pick<SettlementClaims, 'claims' | 'unassigned'> | null,
+  propertyId: string | null | undefined,
+  period: { key: string; from: string; to: string },
+): OpenClaim[] {
+  if (!claims || !propertyId) return []
+  const here = claims.claims.filter((c) => c.source.propertyId === propertyId
+    && (c.source.kind === 'property' ? c.source.period === period.key : c.periodTo >= period.from && c.periodTo <= period.to))
+  const loose = new Map<string, number>()
+  for (const u of claims.unassigned) loose.set(u.tenancyId, (loose.get(u.tenancyId) ?? 0) + Math.abs(u.cents))
+  return here.map((c) => ({
+    tenancyId: c.tenancyId, tenantName: c.tenantName, kind: c.source.kind === 'heating' ? 'heating' : 'operating', label: c.label,
+    dueCents: c.dueCents, openCents: c.openCents, unassignedCents: loose.get(c.tenancyId) ?? 0,
+  }))
 }

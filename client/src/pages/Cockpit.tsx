@@ -8,7 +8,7 @@ import { localToday } from '../periodForm'
 import { sentAtRefusal } from '../sentAtStep'
 import { isNotAllocable, usageOf } from '../types'
 import { rentedWithin, usageAt } from '../../../shared/unitUsage.ts'
-import { afterCloseChecks, bankOpenText, participatingUnits, cockpitSubtitle, itemsDetail, landlordCheck, LANDLORD_CHECK, noCostsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, nothingToSettle } from '../cockpitChecks'
+import { afterCloseChecks, openClaimsOf, bankOpenText, participatingUnits, cockpitSubtitle, itemsDetail, landlordCheck, LANDLORD_CHECK, noCostsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, nothingToSettle } from '../cockpitChecks'
 import { coverageCheck, filesByItem, partsBySource } from '../receipts'
 import { api, fmtEuro, fmtDate, loadErrorText } from '../api'
 import { isFresh, useLoad } from '../useLoad'
@@ -440,9 +440,8 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
         detail: `Noch im Entwurf. Abschließen, sobald alle Rechnungen für ${label} vorliegen. ${deadlineText}` })
     }
     // #762: was der Versand nach sich zieht (Übernahme der Vorauszahlung, Zahlungen), aus cockpitChecks.ts
-    // ZUM VERDRAHTEN nach #763: `claims` aus `GET /api/settlement-claims` (offene Posten je Mietverhältnis, Betriebs- und
-    // Heizkosten, nicht zugeordnet) als `OpenClaim[]`; leer erscheint die Zeile „Zahlungen aus der Abrechnung“ nicht.
-    list.push(...afterCloseChecks({ sentAt: closed?.sentAt ?? null, steps, claims: [] }))
+    // Die offenen Posten kommen aus demselben Abruf wie die Seite (`claims`, `GET /api/settlement-claims`), kein zweiter.
+    list.push(...afterCloseChecks({ sentAt: closed?.sentAt ?? null, steps, claims: openClaimsOf(claims, propertyId, period) }))
     // Jede beendete Heizperiode nach Weg d mit ihrer eigenen Frist (Heizung PR 5, Entwurf 3.1, B3).
     // „Zur Abrechnung“ wechselt dabei in den Zeitraum, in dem die Heizperiode endet, und wählt dort
     // die Heizkostenabrechnung (E45); im gewählten Zeitraum ist sie oft gar nicht wählbar.
@@ -456,7 +455,7 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
     }
 
     return list
-  }, [settings, property, heatingList, rules, switchPeriod, onNavigate, settlement, participating, units, yearItems, itemsSum, invoiceFileCount, meters, consumption, tenancies, notable, daysLeft, label, calendar, period, at.previousLabel, uploadFiles, bookedFiles, sourceParts, steps])
+  }, [settings, property, heatingList, rules, switchPeriod, onNavigate, settlement, participating, units, yearItems, itemsSum, invoiceFileCount, meters, consumption, tenancies, notable, daysLeft, label, calendar, period, at.previousLabel, uploadFiles, bookedFiles, sourceParts, steps, claims, propertyId])
 
   const relevant = checks.filter((c) => c.level !== 'leer' && !c.hint)
   const greenCount = relevant.filter((c) => c.level === 'gruen').length

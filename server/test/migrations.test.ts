@@ -279,6 +279,9 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0109_browser_waehlen': '2b2a0caa33240a8c8473e144bda2258d97bb1b2526336356960c7f31a6eda233',
   '0110_offene_posten': 'cc8098a552d7f7bc234d903e06478302285b5a160c02f8e25c6fa80f2c88bbfc',
   '0111_offene_posten_bedingungen': '71e7cc1e40dd3b711df4fdcb6e90f9bb170742ba58d33da019e96be14e04386f',
+  // #762: was „In die Staffel übernehmen“ übernommen hat (`tenancy_letter_taken_steps`). Eingetragen vor dem Merge; wird
+  // erst mit dem Release unveränderlich.
+  '0112_uebernommene_stufe': '1fec6d3c4a5524981bdf73f855de5845764ce91159cc8c838fe5e7ec92af5a91',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

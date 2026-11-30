@@ -1,9 +1,10 @@
+import type { PeriodKey } from './types'
 // Cockpit-Prüfungen (#142): Nicht umlagefähige Positionen werden nie verteilt; ihr gespeicherter
 // Schlüssel darf deshalb weder Ablesungen verlangen noch die Verteilbasis prüfen lassen.
 import { calendarPeriod } from '../../shared/period.ts'
 import { expect, test } from 'vitest'
 import type { CostItem, Notice, Unit } from './types'
-import { afterCloseChecks, type OpenClaim, participatingUnits, cockpitSubtitle, itemsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, landlordCheck } from './cockpitChecks'
+import { afterCloseChecks, openClaimsOf, type OpenClaim, participatingUnits, cockpitSubtitle, itemsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, landlordCheck } from './cockpitChecks'
 
 const item = (category: string, patch: Partial<CostItem>): CostItem => ({
   id: category, propertyId: 'p', period: calendarPeriod(2025), category, description: category, amountCents: 100, key: 'area', ...patch,
@@ -267,4 +268,22 @@ test('#762: zu viel gebucht und nicht zugeordnet sind eigene Sätze und nie „a
   const loose = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ openCents: 0, unassignedCents: 3000 })] })
   expect(loose[0]?.level).toBe('gelb')
   expect(loose[0]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toBe('Anna Becker: Zahlungen „Abrechnung“ über 30,00 € gehören zu keiner abgeschlossenen Abrechnung.')
+})
+
+// #762 nach #763: die Posten des Cockpits aus der Antwort von `GET /api/settlement-claims`, nur dieses Objekts und Zeitraums
+// samt getrennter Heizkosten, deren Heizperiode darin endet; nicht zugeordnete Zahlungen je Mietverhältnis.
+test('#762: offene Posten aus den Posten des Servers', () => {
+  const base = { designation: 'x', unitName: 'EG', tenancyEnd: null, sentAt: '2026-03-10', closedOn: '2026-03-09', payments: [] }
+  const claims = {
+    claims: [
+      { ...base, key: 'a', tenancyId: 't1', tenantName: 'Anna', label: 'Abrechnung 2025', source: { kind: 'property' as const, propertyId: 'p1', period: '2025-01' as PeriodKey }, periodTo: '2025-12-31', dueCents: 5000, openCents: 5000 },
+      { ...base, key: 'b', tenancyId: 't1', tenantName: 'Anna', label: 'Heizkosten 2024/2025', source: { kind: 'heating' as const, plantId: 'h1', propertyId: 'p1', period: '2024-07' as PeriodKey }, periodTo: '2025-06-30', dueCents: -2000, openCents: 0 },
+      { ...base, key: 'c', tenancyId: 't1', tenantName: 'Anna', label: 'Abrechnung 2024', source: { kind: 'property' as const, propertyId: 'p1', period: '2024-01' as PeriodKey }, periodTo: '2024-12-31', dueCents: 900, openCents: 900 },
+      { ...base, key: 'd', tenancyId: 't9', tenantName: 'Fremd', label: 'Abrechnung 2025', source: { kind: 'property' as const, propertyId: 'p2', period: '2025-01' as PeriodKey }, periodTo: '2025-12-31', dueCents: 100, openCents: 100 },
+    ],
+    unassigned: [{ paymentId: 'z', tenancyId: 't1', tenantName: 'Anna', unitName: 'EG', date: '2026-04-01', cents: 3000 }],
+  }
+  const got = openClaimsOf(claims, 'p1', { key: '2025-01', from: '2025-01-01', to: '2025-12-31' })
+  expect(got.map((c) => [c.label, c.kind, c.openCents, c.unassignedCents])).toEqual([['Abrechnung 2025', 'operating', 5000, 3000], ['Heizkosten 2024/2025', 'heating', 0, 3000]])
+  expect(openClaimsOf(null, 'p1', { key: '2025-01', from: '2025-01-01', to: '2025-12-31' })).toEqual([])
 })

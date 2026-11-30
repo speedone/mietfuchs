@@ -33,12 +33,13 @@ export function ClosedStandNote({ page, onNavigate, settlement, period, property
   const given = settlement !== undefined
   useEffect(() => {
     if (given || param === null) return
-    let alive = true
+    // Mit Signal wie jeder Abruf (#758): Ein Wechsel von Objekt oder Zeitraum bricht den alten ab.
+    const ctrl = new AbortController()
     setLoaded(null)
-    api<Pick<Settlement, 'closed' | 'deviation'>>(withProperty(`/api/settlement/${param}`, pid))
-      .then((s) => { if (alive) setLoaded(s) })
+    api<Pick<Settlement, 'closed' | 'deviation'>>(withProperty(`/api/settlement/${param}`, pid), { signal: ctrl.signal })
+      .then((s) => { if (!ctrl.signal.aborted) setLoaded(s) })
       .catch(() => {})
-    return () => { alive = false }
+    return () => ctrl.abort()
   }, [given, param, pid])
   const view = closedStandView(page, label, given ? settlement : loaded)
   if (!view) return null
