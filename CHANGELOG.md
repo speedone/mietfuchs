@@ -117,7 +117,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Differenz zum Hauptzähler wie bisher im Verhältnis der Wohnungszähler auf die Wohnungen. Das sagt jetzt ein Hinweis der
   Abrechnung mit den Mengen, bis Sie unter „Verbrauch ohne eigenen Zähler“ eine Verteilung wählen; die Voreinstellung heißt
   „wie bisher: nach den Wohnungszählern“ statt „tragen Sie (wie bisher)“, und die Erklärung darunter nennt, wer die
-  Differenz trägt. Keine Zahl ändert sich ([#761](https://github.com/speedone/mietfuchs/issues/761)).
+  Differenz trägt; wer es so will, setzt dort den Haken „So gewollt“, dann entfällt der Hinweis. Keine Zahl ändert sich ([#761](https://github.com/speedone/mietfuchs/issues/761)).
 - Stammdaten: „Objekt löschen …“ sagt jetzt vor der Rückfrage, was das Löschen sperrt, auch Mietverhältnisse und Zahlungen,
   statt erst nach „Löschen“ abzulehnen; ein leeres Objekt nennt in der Rückfrage die Belege, die danach ohne Objekt auf
   der Seite Belege bleiben ([#761](https://github.com/speedone/mietfuchs/issues/761)).

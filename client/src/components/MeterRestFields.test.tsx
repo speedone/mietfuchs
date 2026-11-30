@@ -113,3 +113,20 @@ test('nur auf bestimmte Wohnungen: abgehakt wird die Liste der Empfänger', () =
   fireEvent.click(group.getByLabelText('Garage'))
   expect(last.meterRest?.unitIds).toEqual(['eg', 'og'])
 })
+
+// #761 (Durchsicht K2): „wie bisher“ ausdrücklich wählen beendet den Hinweis der Abrechnung, ohne Zahl zu ändern; gespeichert als
+// Schlüssel `standard` ohne Zwischenzähler, abgewählt wieder ohne Angabe.
+test('#761: Haken „So gewollt“ speichert standard ohne Zwischenzähler, abgewählt wieder ohne Angabe', () => {
+  render(<Harness start={water} />)
+  const box = screen.getByRole('checkbox', { name: /^So gewollt/ }) as HTMLInputElement
+  expect(box.checked).toBe(false)
+  fireEvent.click(box)
+  expect(last.meterRest).toEqual({ referenceMeterId: null, behindMeterIds: null, key: 'standard', unitIds: null, subMeters: [] })
+  expect(radio(/^wie bisher: nach den Wohnungszählern/).checked).toBe(true)
+  expect((screen.getByRole('checkbox', { name: /^So gewollt/ }) as HTMLInputElement).checked).toBe(true)
+  fireEvent.click(screen.getByRole('checkbox', { name: /^So gewollt/ }))
+  expect(last.meterRest).toBeNull()
+  // Eine andere Antwort: kein Haken.
+  fireEvent.click(radio(/nach Fläche/))
+  expect(screen.queryByRole('checkbox', { name: /^So gewollt/ })).toBeNull()
+})

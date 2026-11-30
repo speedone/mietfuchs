@@ -8,6 +8,7 @@ import type { Meter, Unit } from '../types'
 import {
   meterRestChoiceOf, meterRestChoices, meterRestKeyOptions, restBasisUnits, restUnitChoices, subGroupUnits, subTargetOptions,
   subTargetValue, toggleBehind, toggleRestUnit, toggleSubUnit, withMeterRestKey, withReference, withSubTarget, type ItemForm,
+  EXPLICIT_STANDARD_LABEL, explicitStandard, withExplicitStandard,
 } from '../costForm'
 import Field, { FieldMessage } from './Field'
 import Term from './Term'
@@ -53,6 +54,13 @@ export default function MeterRestFields({ form, meters, units, allUnits, onChang
           {o.label}
         </label>
       ))}
+      {/* #761: „wie bisher“ ausdrücklich gewählt beendet den Hinweis der Abrechnung zur Differenz, ohne Zahl zu ändern. */}
+      {choice === 'off' && (rest === null || explicitStandard(form)) && (
+        <label className="checkline">
+          <input type="checkbox" checked={explicitStandard(form)} onChange={(e) => change(withExplicitStandard(form, e.target.checked))} />
+          {EXPLICIT_STANDARD_LABEL}
+        </label>
+      )}
       {showsReference && rest !== null && (
         <>
           {(references.length > 1 || rest.referenceMeterId !== null) && (

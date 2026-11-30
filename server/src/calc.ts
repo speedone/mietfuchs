@@ -7275,7 +7275,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           warn('meter.main-rest-spread',
             `„${item.description}“: Der Hauptzähler zeigt ${fmtMeter(data.mainSpread.main)}, die Wohnungszähler zusammen ${fmtMeter(data.mainSpread.units)}. ` +
               `Die Differenz von ${fmtMeter(Math.round(diff * 1000) / 1000)} (${fmtNum(Math.round((diff / data.mainSpread.main) * 1000) / 10)} %) verteilt Mietfuchs ohne andere Angabe im Verhältnis der Wohnungszähler; die Wohnungen tragen sie also mit. ` +
-              'Soll sie anders verteilt werden, wählen Sie bei der Position unter „Verbrauch ohne eigenen Zähler“ einen Schlüssel; mit einer Wahl entfällt dieser Hinweis.',
+              'Soll sie anders verteilt werden, wählen Sie bei der Position unter „Verbrauch ohne eigenen Zähler“ einen Schlüssel; ist es so gewollt, setzen Sie dort bei „wie bisher: nach den Wohnungszählern“ den Haken „So gewollt“. Mit einer Wahl entfällt dieser Hinweis, die Beträge bleiben.',
             itemSubject(item))
         }
         if (data.main !== null && data.partial.length > 0) {

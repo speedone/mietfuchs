@@ -1255,6 +1255,17 @@ const byLandlord = (key: MeterRest['key']) => key === 'landlord' || key === 'sel
 export const meterRestChoiceOf = (form: Pick<ItemForm, 'meterRest'>): MeterRestChoice =>
   form.meterRest === null || form.meterRest.key === 'standard' ? 'off' : form.meterRest.key
 
+// #761 (Durchsicht): „wie bisher“ ausdrücklich gewählt. Ohne Angabe nennt die Abrechnung die Differenz zum Hauptzähler
+// (`meter.main-rest-spread`); wer es so will, setzt den Haken „So gewollt“, gespeichert als Schlüssel `standard` ohne
+// Zwischenzähler. Der rechnet Zahl für Zahl wie ohne Angabe (Invariante in calc.test.ts), nur der Hinweis entfällt.
+export const explicitStandard = (form: Pick<ItemForm, 'meterRest'>): boolean =>
+  form.meterRest !== null && form.meterRest.key === 'standard' && form.meterRest.subMeters.length === 0 && form.meterRest.referenceMeterId === null && form.meterRest.unitIds === null
+export function withExplicitStandard(form: ItemForm, on: boolean): ItemForm {
+  if (form.meterRest !== null && !explicitStandard(form)) return form
+  return { ...form, meterRest: on ? { referenceMeterId: null, behindMeterIds: null, key: 'standard', unitIds: null, subMeters: [] } : null }
+}
+export const EXPLICIT_STANDARD_LABEL = 'So gewollt: Die Differenz geht im Verhältnis der Wohnungszähler an die Wohnungen; die Abrechnung erinnert nicht mehr daran.'
+
 // „tragen Sie (wie bisher)“ ohne Zwischenzähler und mit dem Hauptzähler ist ohne Angabe.
 const normalized = (rest: MeterRest | null): MeterRest | null =>
   rest && rest.key === 'standard' && rest.subMeters.length === 0 && rest.referenceMeterId === null && rest.unitIds === null ? null : rest
