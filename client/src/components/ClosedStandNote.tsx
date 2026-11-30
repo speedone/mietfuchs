@@ -1,0 +1,49 @@
+// Welcher Stand ist das? (#762, Punkt 1; Texte in closedStand.ts) Auf jeder Seite, die Zahlen eines abgeschlossenen
+// Zeitraums zeigt oder ändert: abgeschlossen am …, versendet am …, was die Seite zeigt, der Unterschied in Euro je Mieter
+// und ein Knopf zur Seite Abrechnung, die druckt, was die Mieter bekommen haben. Bei einer offenen Abrechnung nichts.
+//
+// Die Abrechnung lädt der Baustein selbst (`/api/settlement/…`, der Server merkt sich das Ergebnis je Bestand), außer die
+// Seite hat sie schon (`settlement`). Ohne `onNavigate` fehlt der Knopf; jede Seite, die ihn zeigt, reicht ihn hinein.
+import { useEffect, useState } from 'react'
+import { api } from '../api'
+import type { Settlement } from '../types'
+import { closedStandView, type ClosedStandPage } from '../closedStand'
+import { useOptionalPeriod } from '../period'
+import { useOptionalProperty, withProperty } from '../property'
+import { NoticeBox } from './Notice'
+
+type Props = {
+  page: ClosedStandPage
+  onNavigate?: (() => void) | undefined
+  // Schon geladen (Kostenvergleich, Cockpit); sonst lädt der Baustein
+  settlement?: Pick<Settlement, 'closed' | 'deviation'> | null
+  // Ein anderer Zeitraum als der gewählte (Buchung aus dem Beleg): Wert für die Route und Bezeichnung
+  period?: { param: string; label: string } | null
+  propertyId?: string | null
+}
+
+export function ClosedStandNote({ page, onNavigate, settlement, period, propertyId }: Props) {
+  const chosen = useOptionalPeriod()
+  const owner = useOptionalProperty()
+  const pid = propertyId === undefined ? owner?.property?.id ?? null : propertyId
+  const param = period?.param ?? chosen?.param ?? null
+  const label = period?.label ?? chosen?.label ?? ''
+  const [loaded, setLoaded] = useState<Pick<Settlement, 'closed' | 'deviation'> | null>(null)
+  const given = settlement !== undefined
+  useEffect(() => {
+    if (given || param === null) return
+    let alive = true
+    setLoaded(null)
+    api<Pick<Settlement, 'closed' | 'deviation'>>(withProperty(`/api/settlement/${param}`, pid))
+      .then((s) => { if (alive) setLoaded(s) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [given, param, pid])
+  const view = closedStandView(page, label, given ? settlement : loaded)
+  if (!view) return null
+  return (
+    <NoticeBox level={view.differs ? 'warning' : 'hint'} title={view.title}
+      action={<>{view.text}{view.deviation ? ` ${view.deviation}` : ''}</>}
+      fix={onNavigate ? { label: view.jump, onClick: onNavigate } : null} />
+  )
+}

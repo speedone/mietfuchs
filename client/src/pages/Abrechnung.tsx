@@ -25,6 +25,7 @@ import { effectiveLandlord, footerLine, formerRecipientLines, letterhead, addres
 import { localToday } from '../periodForm'
 import { landlordReasonText } from '../landlordReasons'
 import { deviationView } from '../deviation'
+import { reopenQuestion } from '../closedStand'
 import { deadlineView, historyView, type HistoryEntry } from '../settlementHistory'
 import { sentAtChangeQuestion, sentAtRefusal } from '../sentAtStep'
 import { costBasisText, personsText } from '../statementView'
@@ -466,10 +467,14 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     toast(`${docLabel} abgeschlossen.`)
   }
   async function reopenSettlement() {
+    // #762: vorher sagen, was es bedeutet (versendet heißt Berichtigung gegenüber den Mietern, Frist nach § 556 Abs. 3 BGB,
+    // Unterschied je Mieter); Vorgabe bei einer versendeten ist, nicht zu öffnen.
+    const q = data?.closed ? reopenQuestion(docLabel, data.closed, data.deadline, localToday(), data.deviation) : null
     const ok = await confirm({
-      title: `${docLabel} wieder öffnen?`,
-      message: 'Es gilt wieder die laufende Berechnung. Der bisherige Stand bleibt unter „Frühere Abschlüsse“ erhalten. Eine bereits verschickte Abrechnung sollte nur bei Fehlern neu erstellt werden.',
+      title: q?.title ?? `${docLabel} wieder öffnen?`,
+      message: q?.message ?? 'Es gilt wieder die laufende Berechnung. Der bisherige Stand bleibt unter „Frühere Abschlüsse“ erhalten.',
       confirmLabel: 'Wieder öffnen',
+      ...(q?.sent ? { cancelLabel: 'Nicht öffnen', defaultChoice: 'cancel' as const } : {}),
     })
     if (!ok) return
     if (!(await attempt(() => api(withProperty(paths.close, propertyId), { method: 'DELETE' })))) return

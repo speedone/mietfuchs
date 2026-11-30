@@ -3,6 +3,7 @@ import type { MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Set
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { isFresh, useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
+import { ClosedStandNote } from '../components/ClosedStandNote'
 import { usePeriod } from '../period'
 import { periodSpanText } from '../periodForm'
 import { CalendarYearSelect } from '../components/PeriodSelect'
@@ -323,6 +324,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         }
       />
       {error && <NoticeBox level="error" action={error} />}
+      {/* #762: welcher Stand? Das Mietkonto führt das Ergebnis der abgeschlossenen Abrechnung, wie es abgeschlossen wurde */}
+      <ClosedStandNote page="mietkonto" onNavigate={onNavigate ? () => onNavigate('abrechnung') : undefined} />
 
       {/* Das Abrechnungsjahr wählt die Seitenleiste (#346 Schritt 8). Weicht der Zeitraum vom Kalenderjahr ab, ist
           das Kalenderjahr des Mietkontos eine andere Größe und wird hier gewählt (#208). */}

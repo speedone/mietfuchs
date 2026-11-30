@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AssessmentView, CostItem, CostKey, ExternalMeasure, HeatingPlant, Meter, MeterType, Settlement, Settings, SplitPreviewPart, Tenancy, Unit, UploadEntry } from '../types'
+import { ClosedStandNote } from '../components/ClosedStandNote'
 import HeatingPeriodSelect from '../components/HeatingPeriodSelect'
 import { chosenHeatingPeriod, heatingItemPeriods, heatingTaxYear, itemsOfPeriod, RUNNING_PERIOD_NOTE } from '../heatingSettlementView'
 import { localToday } from '../periodForm'
@@ -136,6 +137,8 @@ type Props = {
   onOpenInbox?: () => void
   // Auf die Seite gezogene Dateien: App.tsx nimmt sie mit in den Eingang (#765, Punkt 5)
   onDropToInbox?: (files: File[]) => void
+  // #762: Sprung zur Seite Abrechnung aus dem Hinweis zum abgeschlossenen Stand
+  onOpenSettlement?: () => void
   // Für Tests: Vorschaubild und Textschicht ohne pdf.js
   renderThumb?: typeof renderThumbnail
   readReceiptText?: (file: string, mimeType: string) => Promise<string>
@@ -150,7 +153,7 @@ const TARGET_INVALID = 'Ziel: Das gespeicherte Ziel passt nicht dazu, wie die An
 const TARGET_SHORT = 'Ziel neu wählen'
 
 
-export default function Kosten({ units: allUnits, settings, tenancies = [], focus, onFocusDone, receiptStart, onReceiptStartDone, onOpenInbox, onDropToInbox, renderThumb = renderThumbnail, readReceiptText = receiptText }: Props) {
+export default function Kosten({ units: allUnits, settings, tenancies = [], focus, onFocusDone, receiptStart, onReceiptStartDone, onOpenInbox, onDropToInbox, onOpenSettlement, renderThumb = renderThumbnail, readReceiptText = receiptText }: Props) {
   // Der gewählte Abrechnungszeitraum (#208). `year` ist das Kalenderjahr, in dem er beginnt: Belege
   // tragen Kalenderjahre, und der Hinweis zur Kostenart hängt am Jahr.
   const view = usePeriod()
@@ -391,17 +394,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   }, [propertyId])
   // `load` nach dem Speichern ist derselbe Abruf noch einmal (der letzte zählt, useLoad)
   const { state: loadState, retry: retryLoad, reload: load } = useLoad(loadPage)
-  // Ist die Abrechnung des Jahres für dieses Objekt abgeschlossen (#142)? Dann ändert eine
-  // Kostenposition sie nicht mehr; die Seite sagt das, statt still weiter erfassen zu lassen.
-  const [closedAt, setClosedAt] = useState<string | null>(null)
-  useEffect(() => {
-    let alive = true
-    setClosedAt(null)
-    api<Pick<Settlement, 'closed'>>(withProperty(`/api/settlement/${param}`, propertyId))
-      .then((s) => { if (alive) setClosedAt(s.closed?.closedAt ?? null) })
-      .catch(() => {})
-    return () => { alive = false }
-  }, [param, propertyId])
+  // Ist die Abrechnung des Jahres abgeschlossen (#142)? Das sagt `ClosedStandNote` über der Liste (#762).
   // „Hier beheben →“ aus der Abrechnung (#142): die betroffene Position zum Bearbeiten öffnen.
   // Vorher der Fokus auf das ✎ der Position bzw. „+ Kostenposition anlegen“, damit er beim Schließen dorthin
   // zurückkehrt (Durchsicht zu #554).
@@ -942,13 +935,8 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
           {onOpenInbox && <button type="button" className="btn small secondary" onClick={onOpenInbox}>Zum Eingang</button>}
         </div>
       )}
-      {closedAt && (
-        <NoticeBox level="warning" action={<>
-          Die Abrechnung {label} ist abgeschlossen (am {fmtDate(closedAt.slice(0, 10))}). Änderungen an den Kosten
-          ändern die eingefrorene Abrechnung nicht; die Abrechnungsseite zeigt sie als Abweichung zur heutigen
-          Berechnung. Bearbeiten bleibt möglich.
-        </>} />
-      )}
+      {/* #142, #762: abgeschlossen am, versendet am, der Unterschied je Mieter und der Weg zur Abrechnung */}
+      <ClosedStandNote page="kosten" onNavigate={onOpenSettlement} />
 
       <LoadGate state={loadState} retry={retryLoad} what="Kostenpositionen">
       <div className={`card no-print ${dragOver ? 'over outline-2 outline-dashed outline-accent' : ''}`} data-inbox-referral="">

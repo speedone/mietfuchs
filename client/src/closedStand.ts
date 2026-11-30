@@ -1,0 +1,113 @@
+// Zwei Stände nebeneinander (#762, Punkt 1): Nach dem Abschluss gibt es den eingefrorenen Stand (was der Mieter bekommen hat)
+// und die heutige Rechnung (was Mietfuchs aus den Daten von heute rechnete). Jede Seite, die Zahlen eines abgeschlossenen
+// Zeitraums zeigt oder ändert, sagt, welchen Stand sie zeigt, nennt den Unterschied in Euro je Mieter und führt mit einem
+// Klick zur Seite Abrechnung, die den abgeschlossenen Stand druckt. Reine Funktionen ohne DOM und ohne Uhr; die Abweichung
+// rechnet der Server (`deviation`, server/src/settlementDiff.ts), hier wird nur zusammengezählt und in Sätze gefasst.
+//
+// Auch die Rückfrage vor „Wieder öffnen“ steht hier (`reopenQuestion`): Sie sagt vorher, was es bedeutet, mit denselben
+// Rechtsaussagen wie die Seite Abrechnung (`deviationView`, `deadlineView`); eine neue Aussage zum Recht kommt nicht dazu.
+import { fmtDate, fmtEuro } from './api'
+import type { Settlement, SettlementComparison } from './types'
+import { andList } from '../../shared/wording.ts'
+
+// Was eine Seite über den Stand sagt, je Seite ein Satz dazu, was dort gilt.
+export type ClosedStandPage = 'kosten' | 'vergleich' | 'steuer' | 'zaehler' | 'mietkonto' | 'beleg' | 'cockpit'
+
+export type DeviationSum = {
+  // Mieter mit einem Unterschied, die auf beiden Seiten stehen
+  lines: { tenancyId: string; name: string; differenceCents: number }[]
+  // Summe der Unterschiede je Mieter (heute minus abgeschlossen, über null zugunsten der Mieter)
+  totalCents: number
+  // Mietverhältnisse nur auf einer Seite (nach dem Abschluss hinzugekommen oder weggefallen): ohne Betrag genannt
+  oneSided: string[]
+}
+
+// Die Abweichung zusammengezählt. **Invariante**: `totalCents` ist die Summe von `differenceCents` der Zeilen (closedStand.test.ts).
+// `null`, wenn sich nichts vergleichen ließ; sonst auch ohne Abweichung ein Ergebnis mit leeren Zeilen.
+export function deviationSum(cmp: SettlementComparison | undefined): DeviationSum | null {
+  if (!cmp || !cmp.comparable) return null
+  const both = cmp.deviations.filter((d) => d.direction === 'tenant' || d.direction === 'landlord')
+  return {
+    lines: both.map((d) => ({ tenancyId: d.tenancyId, name: d.tenantName || d.unitName, differenceCents: d.differenceCents })),
+    totalCents: both.reduce((sum, d) => sum + d.differenceCents, 0),
+    oneSided: cmp.deviations.filter((d) => d.direction === 'added' || d.direction === 'removed').map((d) => d.tenantName || d.unitName),
+  }
+}
+
+const inFavour = (cents: number): string => (cents > 0 ? `${fmtEuro(cents)} zugunsten des Mieters` : `${fmtEuro(-cents)} zugunsten des Vermieters`)
+
+// Ein Satz zum Unterschied: je Mieter der Betrag und wem er zugutekäme, dazu die Summe. Ohne Vergleich sagt er das.
+export function deviationSentence(cmp: SettlementComparison | undefined): string {
+  if (cmp && !cmp.comparable) return 'Ob die heutige Rechnung abweicht, lässt sich nicht vergleichen (abgeschlossen mit einer älteren Version, oder die heutige Rechnung ist nicht möglich).'
+  const sum = deviationSum(cmp)
+  if (sum === null) return ''
+  if (sum.lines.length === 0 && sum.oneSided.length === 0) return 'Die heutige Rechnung ergibt dieselben Beträge wie der abgeschlossene Stand.'
+  const parts: string[] = []
+  if (sum.lines.length > 0) {
+    const each = sum.lines.map((l) => `${l.name} ${inFavour(l.differenceCents)}`)
+    const total = sum.lines.length > 1
+      ? sum.totalCents === 0 ? ', zusammen gleicht es sich aus' : `, zusammen ${sum.totalCents > 0 ? `${fmtEuro(sum.totalCents)} zugunsten der Mieter` : `${fmtEuro(-sum.totalCents)} zugunsten des Vermieters`}`
+      : ''
+    parts.push(`Heute ergäbe die Rechnung andere Beträge: ${andList(each)}${total}.`)
+  }
+  if (sum.oneSided.length > 0) parts.push(`${andList(sum.oneSided)} ${sum.oneSided.length === 1 ? 'steht' : 'stehen'} nur in einem der beiden Stände.`)
+  return parts.join(' ')
+}
+
+// Der Stand in Worten: abgeschlossen am …, versendet am ….
+export function standTitle(label: string, closed: NonNullable<Settlement['closed']>): string {
+  const at = `abgeschlossen am ${fmtDate(closed.closedAt.slice(0, 10))}`
+  return `Abrechnung ${label} ${closed.sentAt ? `${at}, versendet am ${fmtDate(closed.sentAt)}` : `${at}, noch nicht versendet`}`
+}
+
+// Was auf der Seite gilt: welchen Stand sie zeigt, und was eine Änderung dort bewirkt.
+const PAGE_TEXT: Record<ClosedStandPage, string> = {
+  kosten: 'Diese Seite zeigt die Kosten, wie sie heute erfasst sind. Änderungen ändern die abgeschlossene Abrechnung nicht; Bearbeiten bleibt möglich.',
+  vergleich: 'Die Kacheln und das Ergebnis je Mieter zeigen den abgeschlossenen Stand, die Tabellen darunter die Kosten, wie sie heute erfasst sind.',
+  steuer: 'Die Steuer rechnet mit den Zahlungen und Kosten, wie sie heute erfasst sind; den Anteil einer selbst genutzten Wohnung nimmt sie aus dem abgeschlossenen Stand.',
+  zaehler: 'Diese Seite zeigt die Zählerstände, wie sie heute erfasst sind. Geänderte Stände ändern die abgeschlossene Abrechnung nicht.',
+  mietkonto: 'Das Mietkonto führt Nachzahlung und Guthaben so, wie die Abrechnung abgeschlossen wurde. Zahlungen, die Sie hier erfassen, ändern die abgeschlossene Abrechnung nicht.',
+  beleg: 'Was Sie aus diesem Beleg in diesen Zeitraum buchen, ändert die abgeschlossene Abrechnung nicht; die Seite Abrechnung zeigt es als Abweichung.',
+  cockpit: 'Kacheln und Ergebnis je Mieter zeigen den abgeschlossenen Stand, die Zeile „Kosten erfasst“ die Kosten, wie sie heute erfasst sind.',
+}
+
+export type ClosedStandView = { title: string; text: string; deviation: string; differs: boolean; jump: string }
+
+// `null` bei einer offenen Abrechnung: Dann gibt es nur einen Stand.
+export function closedStandView(page: ClosedStandPage, label: string, s: Pick<Settlement, 'closed' | 'deviation'> | null | undefined): ClosedStandView | null {
+  if (!s?.closed) return null
+  const sum = deviationSum(s.deviation)
+  const differs = (s.deviation !== undefined && !s.deviation.comparable) || (sum !== null && (sum.lines.length > 0 || sum.oneSided.length > 0))
+  return {
+    title: standTitle(label, s.closed),
+    text: PAGE_TEXT[page],
+    deviation: deviationSentence(s.deviation),
+    differs,
+    jump: s.closed.sentAt ? 'Zur Abrechnung: was die Mieter bekommen haben' : 'Zur abgeschlossenen Abrechnung',
+  }
+}
+
+// Die Rückfrage vor „Wieder öffnen“. Versendet: Was die Mieter bekommen haben, bleibt unter „Frühere Abschlüsse“; eine neu
+// abgeschlossene Fassung ist eine berichtigte Abrechnung gegenüber den Mietern. Zur Frist dieselben Sätze wie `deadlineView`
+// (settlementHistory.ts) und `deviationView` (deviation.ts): § 556 Abs. 3 Satz 3 BGB schließt nach Fristablauf nur die
+// Nachforderung aus. `doc` wie „Abrechnung 2025“ oder „Heizkostenabrechnung 2024/2025“, `today` als JJJJ-MM-TT.
+export function reopenQuestion(doc: string, closed: NonNullable<Settlement['closed']>, deadline: string, today: string, cmp: SettlementComparison | undefined): { title: string; message: string; sent: boolean } {
+  const kept = 'Der bisherige Stand bleibt unter „Frühere Abschlüsse“ erhalten und lässt sich dort nachlesen.'
+  const diff = deviationSentence(cmp)
+  if (!closed.sentAt) {
+    return {
+      title: `${doc} wieder öffnen?`,
+      message: `Danach gilt wieder die laufende Berechnung. ${kept}${diff ? ` ${diff}` : ''} Haben Sie die Abrechnung schon verschickt, ohne das Datum einzutragen, ist eine neue Fassung eine berichtigte Abrechnung gegenüber den Mietern.`,
+      sent: false,
+    }
+  }
+  const end = fmtDate(deadline)
+  const frist = today <= deadline
+    ? `Soll eine berichtigte Fassung mehr nachfordern, muss sie dem Mieter bis zum ${end} zugehen (Frist nach § 556 Abs. 3 BGB); eine Berichtigung zugunsten der Mieter ist auch danach möglich.`
+    : `Die Frist nach § 556 Abs. 3 BGB ist am ${end} abgelaufen; eine berichtigte Fassung kann in der Regel keine höhere Nachzahlung mehr fordern (Ausnahme nach § 556 Abs. 3 Satz 3 BGB: Sie haben die Verspätung nicht zu vertreten). Eine Berichtigung zugunsten der Mieter bleibt möglich.`
+  return {
+    title: `Versendete ${doc} wieder öffnen?`,
+    message: `Die Mieter haben diese Abrechnung am ${fmtDate(closed.sentAt)} bekommen. ${kept} Nach dem Wiederöffnen gilt die heutige Berechnung; schließen Sie neu ab und versenden Sie, ist das eine berichtigte Abrechnung, die Sie den Mietern schicken und erklären.${diff ? ` ${diff}` : ''} ${frist}`,
+    sent: true,
+  }
+}
