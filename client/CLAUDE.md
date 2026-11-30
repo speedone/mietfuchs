@@ -1039,7 +1039,8 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   der Zeile `foldSummary` (Soll, gezahlt, Stand) neben „Monate und Beträge“ (`DisclosureButton`), das Abzeichen im Kopf
   bleibt. Die Wahl gilt je Sitzung, Objekt und Jahr (sessionStorage, `foldKey`, mit try/catch) vor der Voreinstellung;
   „Alle öffnen“/„Alle schließen“ ab zwei Karten; ein Sprung (`rentLedger`) öffnet sein Ziel. Zugeklappt ist der Inhalt
-  `hidden print:block`: **gedruckt wird alles**.
+  `hidden print:block`: **gedruckt wird alles**. Die Reihenfolge der Karten bleibt die des Servers (wie im Druck); wer im
+  Rückstand ist, nennt eine Zeile darüber mit Sprung (`arrearsList`), der die Karte öffnet und hervorhebt.
 - **Seltene Aktionen einer Zeile im Menü „Mehr“** (#765, Punkt 6, [ActionMenu.tsx](src/components/ActionMenu.tsx), Einträge
   der Mietverhältnisse in [tenancyActions.ts](src/tenancyActions.ts)): Die häufigste Aktion bleibt als Knopf (✎), alles
   Übrige (Mieterwechsel, Kaution führen, Mieterhöhung, „Mietverhältnis löschen …“) steht im Menü. Gebaut auf `usePopover`

@@ -85,3 +85,19 @@ test('ein Sprung auf ein Mietverhältnis öffnet seine Karte, auch wenn sie zuge
   await waitFor(() => expect(toggle(yilmaz).getAttribute('aria-expanded')).toBe('true'))
   expect(yilmaz.classList.contains('focus-target')).toBe(true)
 })
+
+// Nacharbeit #765: Die Reihenfolge der Karten bleibt die des Servers (und des Drucks); wer im Rückstand ist, nennt eine
+// Zeile über den Karten, mit Sprung, der die Karte öffnet und hervorhebt.
+test('eine Zeile über den Karten nennt den Rückstand; der Sprung öffnet die Karte, die Reihenfolge bleibt', async () => {
+  shell()
+  await card('Yilmaz')
+  fireEvent.click(screen.getByRole('button', { name: 'Alle schließen' }))
+  const line = screen.getByText(/^Im Rückstand:/).closest('div') ?? expect.fail('keine Zeile')
+  expect(line.classList.contains('no-print')).toBe(true)
+  fireEvent.click(within(line).getByRole('button', { name: /Yilmaz \(OG\): 500,00/ }))
+  const yilmaz = await card('Yilmaz')
+  expect(toggle(yilmaz).getAttribute('aria-expanded')).toBe('true')
+  expect(yilmaz.classList.contains('focus-target')).toBe(true)
+  const names = [...document.querySelectorAll('section.card h2, section.card h3')].map((h) => h.textContent ?? '').filter((t) => /Becker|Yilmaz/.test(t))
+  expect(names.map((t) => t.split(' ')[0])).toEqual(['Becker', 'Yilmaz'])
+})

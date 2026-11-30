@@ -3,7 +3,7 @@
 // zugeklappt eine Zeile mit Soll, gezahlt und Stand. Die Wahl gilt je Sitzung, Sprünge öffnen ihr Ziel.
 import { beforeEach, expect, test } from 'vitest'
 import type { RentLedgerRow, RentMonth } from './types'
-import { foldKey, foldSummary, isFolded, needsAttention, readFold, toggleAll, writeFold } from './ledgerFold'
+import { arrearsList, foldKey, foldSummary, isFolded, needsAttention, readFold, toggleAll, writeFold } from './ledgerFold'
 
 const month = (m: number, soll: number, status: RentMonth['status'] = 'paid'): RentMonth => ({
   month: m, baseRentCents: soll, prepaymentCents: 0, flatRateCents: 0, sollCents: soll, paidCents: status === 'paid' ? soll : 0, status,
@@ -62,4 +62,10 @@ test('gemerkt je Sitzung, Objekt und Jahr; ein kaputter Speicher ergibt die Vore
   expect(readFold(key)).toEqual({})
   sessionStorage.setItem(key, JSON.stringify({ t1: 'irgendwas', t2: 'closed' }))
   expect(readFold(key)).toEqual({ t2: 'closed' })
+})
+
+test('wer im Rückstand ist, in der Reihenfolge der Karten, mit Wohnung und Betrag', () => {
+  const rows = [row({ tenancyId: 'a', tenantName: 'Becker' }), row({ tenancyId: 'b', tenantName: 'Yilmaz', unitName: 'OG', arrearsCents: 25000 }), row({ tenancyId: 'c', tenantName: 'Klein', unitName: 'DG', arrearsCents: 6000 })]
+  expect(arrearsList(rows).map((x) => [x.tenancyId, plain(x.label)])).toEqual([['b', 'Yilmaz (OG): 250,00 €'], ['c', 'Klein (DG): 60,00 €']])
+  expect(arrearsList([row()])).toEqual([])
 })

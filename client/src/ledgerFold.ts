@@ -52,3 +52,9 @@ export function writeFold(key: string, state: FoldState): void {
     sessionStorage.setItem(key, JSON.stringify(state))
   } catch { /* ohne Speicher gilt die Wahl nur bis zum Neuladen */ }
 }
+
+// Wer im Rückstand ist (Nacharbeit #765): Die Karten bleiben in der Reihenfolge des Servers, denn so steht das Mietkonto
+// auch im Druck und so kennt man es; eine Zeile darüber nennt die Mietverhältnisse mit Rückstand, mit Sprung.
+export function arrearsList(rows: readonly RentLedgerRow[]): { tenancyId: string; label: string }[] {
+  return rows.filter((r) => r.arrearsCents > 0).map((r) => ({ tenancyId: r.tenancyId, label: `${r.tenantName} (${r.unitName}): ${fmtEuro(r.arrearsCents)}` }))
+}

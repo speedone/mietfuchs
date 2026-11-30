@@ -31,7 +31,7 @@ import { MONTH_SHORT, parseMonthText } from '../monthText'
 import { NoticeBox } from '../components/Notice'
 import Card from '../components/Card'
 import DisclosureButton from '../components/DisclosureButton'
-import { foldKey, foldSummary, isFolded, needsAttention, readFold, toggleAll, writeFold, type FoldState } from '../ledgerFold'
+import { arrearsList, foldKey, foldSummary, isFolded, needsAttention, readFold, toggleAll, writeFold, type FoldState } from '../ledgerFold'
 import { affectedText, createdText, emptyPlanText, MARK_PAID_EXPLAIN, markPaidBlocked as markPaidBlockedReason, markPaidRequest, markPaidStart, markPaidTenancyOptions, unresolvedText, type MarkPaidField, type MarkPaidValue } from '../markPaidForm'
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 
@@ -511,6 +511,19 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       {/* Sichtprüfung E34: einmal über den Karten statt in jeder */}
       {ledger && ledger.rows.some((r) => r.sollYearCents > 0) && (
         <>
+          {arrearsList(ledger.rows).length > 0 && (
+            <div className="row center no-print">
+              <strong>Im Rückstand:</strong>
+              {arrearsList(ledger.rows).map((a) => (
+                <button key={a.tenancyId} type="button" className="btn small ghost text-red" onClick={() => {
+                  setFold((st) => ({ ...st, [a.tenancyId]: 'open' }))
+                  setFocusedId(a.tenancyId)
+                  scrollToFocus()
+                  setTimeout(() => document.querySelector<HTMLElement>(`[aria-controls="mietkonto-${a.tenancyId}"]`)?.focus({ preventScroll: true }), 60)
+                }}>{a.label}</button>
+              ))}
+            </div>
+          )}
           {ledger.rows.length > 1 && (
             <div className="row center no-print">
               <button type="button" className="btn small ghost" onClick={() => setFold(() => toggleAll(ledger.rows.map((r) => r.tenancyId), 'open'))}>Alle öffnen</button>

@@ -212,6 +212,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   eines Rückstands, keine Kaltmiete, ein Hinweis zur Vorauszahlung oder zum Monat einer Zahlung); die übrigen zeigen eine
   Zeile mit Soll, gezahlt und Stand zum 31.12. „Alle öffnen“ und „Alle schließen“ stehen über den Karten, die Wahl gilt,
   bis Sie den Browser schließen. „Hier beheben →“ aus Abrechnung und Cockpit öffnet die Karte, der Druck zeigt alles.
+  Wer im Rückstand ist, nennt eine Zeile über den Karten; ein Klick darauf öffnet die Karte.
 
 ## [0.19.0] – 2026-11-28
 
