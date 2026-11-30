@@ -99,6 +99,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietverhältnis), steht danach unter „Offene Umsätze“ als gelber Vorschlag statt „ohne Vorschlag“, auch ohne gemerkten
   Zahler. Eine abgelehnte CSV-Datei nennt den Weg über camt oder MT940 aus dem Online-Banking oder die Erfassung von Hand
   im Mietkonto ([#763](https://github.com/speedone/mietfuchs/issues/763)).
+- Stammdaten: „Personen“ ist beim neuen Mietverhältnis und beim Mieterwechsel nicht mehr mit 2 vorbelegt. Die Zahl geht in
+  den Personenschlüssel ein; ohne Eingabe meldet das Formular jetzt „Personenzahl fehlt“ am Feld, statt still 2 zu
+  speichern ([#761](https://github.com/speedone/mietfuchs/issues/761)).
 - Heizung: Lässt sich der Zeitraum der Heizung nicht ändern, weil an einer Heizperiode schon Angaben hängen, nennt die
   Meldung jetzt genau diese (etwa „CO₂-Angaben“ beim Messdienst) und den passenden Weg. Den Weg über „Niemand“ nennt sie nur
   noch bei der eigenen Heizkostenabrechnung mit erfasstem Anteil nach Verbrauch

@@ -77,6 +77,8 @@ const runWizard = async (reload: () => Promise<void>) => {
   fireEvent.change(within(box).getByLabelText(/Auszugsdatum/i), { target: { value: '2025-06-30' } })
   fireEvent.change(await within(box).findByLabelText(/Wasser EG/i, {}, SLOW), { target: { value: '1.234' } })
   fireEvent.change(within(box).getByLabelText(/^Mieter$/i), { target: { value: 'Schmidt' } })
+  // #761: Personen ohne Vorbelegung
+  fireEvent.change(within(box).getByLabelText(/^Personen/i), { target: { value: '2' } })
   fireEvent.change(within(box).getByLabelText(/Vorauszahlung/i), { target: { value: '150' } })
   fireEvent.click(within(box).getByRole('button', { name: 'Speichern' }))
 }
@@ -127,6 +129,8 @@ test('Mieterwechsel unter getrennter Heizkostenabrechnung (Durchsicht von #231):
   fireEvent.change(within(box).getByLabelText(/Auszugsdatum/i), { target: { value: '2025-06-30' } })
   fireEvent.change(await within(box).findByLabelText(/Wasser EG/i, {}, SLOW), { target: { value: '1.234' } })
   fireEvent.change(within(box).getByLabelText(/^Mieter$/i), { target: { value: 'Schmidt' } })
+  // #761: Personen ohne Vorbelegung
+  fireEvent.change(within(box).getByLabelText(/^Personen/i), { target: { value: '2' } })
   fireEvent.change(within(box).getByLabelText(/Übrige Vorauszahlung/i), { target: { value: '177' } })
   fireEvent.change(within(box).getByLabelText(/^Heizvorauszahlung/i), { target: { value: '123' } })
   fireEvent.click(within(box).getByRole('button', { name: 'Speichern' }))
@@ -239,6 +243,8 @@ test('Mieterwechsel: neue Anschrift und E-Mail des bisherigen Mieters gehen in d
   fireEvent.change(within(box).getByLabelText(/^E-Mail/), { target: { value: 'mueller@example.org' } })
   expect(within(box).getByLabelText(/^Telefon/)).toBeTruthy()
   fireEvent.change(within(box).getByLabelText(/^Mieter$/i), { target: { value: 'Schmidt' } })
+  // #761: Personen ohne Vorbelegung
+  fireEvent.change(within(box).getByLabelText(/^Personen/i), { target: { value: '2' } })
   fireEvent.change(within(box).getByLabelText(/Vorauszahlung/i), { target: { value: '150' } })
   fireEvent.click(within(box).getByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(sent).toHaveLength(1), SLOW)

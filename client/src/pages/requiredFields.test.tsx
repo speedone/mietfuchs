@@ -84,7 +84,7 @@ test('Mietverhältnis: Mieter, Wohnung, Einzug', async () => {
   shell(<Stammdaten units={UNITS} tenancies={TENANCIES} settings={null} reload={async () => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: /Mietverhältnis anlegen/i }))
   expect(within(dialog()).getByText(/Pflichtangabe/)).toBeTruthy()
-  await requiredMatchesMissing(dialog(), () => fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/ })), ['Mieter', 'Wohnung', 'Einzug'])
+  await requiredMatchesMissing(dialog(), () => fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/ })), ['Mieter', 'Wohnung', 'Einzug', 'Personen'])
 })
 
 test('Wohnung: Name und Wohnfläche', async () => {

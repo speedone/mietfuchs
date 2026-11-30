@@ -144,7 +144,7 @@ describe('Nachmieter heizt ebenfalls selbst', () => {
 describe('Mieterwechsel im Seitenfenster: Angaben je Feld', () => {
   const tenancy = { start: '2020-01-01' }
   const meters = [{ id: 'm1', name: 'Wasser EG' }, { id: 'w1', name: 'Wärme EG' }]
-  const base = { tenancy, endDate: '2025-06-30', meters, meterValues: {}, vacancy: false, newTenant: { ...EMPTY_NEW_TENANT, name: 'Schmidt', start: '2025-07-01' } }
+  const base = { tenancy, endDate: '2025-06-30', meters, meterValues: {}, vacancy: false, newTenant: { ...EMPTY_NEW_TENANT, name: 'Schmidt', start: '2025-07-01', persons: '2' } }
   const fields = (input: Parameters<typeof tenantChangeProblems>[0]) => tenantChangeProblems(input).map((p) => [p.field, p.short])
 
   test('vollständig: keine Angabe, und buildTenantChange baut den Rumpf', () => {
@@ -224,4 +224,11 @@ describe('Mieterwechsel: Erreichbarkeit des bisherigen Mieters (#229)', () => {
       ['email', 'Höchstens 200 Zeichen'], ['phone', 'Höchstens 200 Zeichen'],
     ])
   })
+})
+
+// #761: Beim Mieterwechsel war „Personen“ mit 2 vorbelegt und wurde ohne Eingabe gespeichert.
+test('#761: Neuer Mieter ohne Personenzahl: leer vorbelegt, Meldung am Feld', () => {
+  expect(EMPTY_NEW_TENANT.persons).toBe('')
+  const problems = tenantChangeProblems({ ...input({}), newTenant: { ...EMPTY_NEW_TENANT, name: 'Neu', start: '2025-07-01' } })
+  expect(problems.find((p) => p.field === 'persons')?.short).toBe('Personenzahl fehlt')
 })

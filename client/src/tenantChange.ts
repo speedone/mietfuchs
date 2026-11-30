@@ -15,7 +15,8 @@ import type { Problem } from './formProblems'
 // die übrige Vorauszahlung.
 export type NewTenantForm = { name: string; start: string; persons: string; baseRent: string; prepayment: string; heatingPrepayment?: string }
 
-export const EMPTY_NEW_TENANT: NewTenantForm = { name: '', start: '', persons: '2', baseRent: '', prepayment: '' }
+// #761: Personen ohne Vorbelegung; die Zahl geht in den Personenschlüssel ein, eine geratene 2 wurde ohne Eingabe gespeichert.
+export const EMPTY_NEW_TENANT: NewTenantForm = { name: '', start: '', persons: '', baseRent: '', prepayment: '' }
 
 export type TenantChangeBody = {
   end: string
