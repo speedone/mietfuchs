@@ -1329,3 +1329,35 @@ test('#765: Heizung auf „in der Miete enthalten“ mit eigener Heizvorauszahlu
   await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(putBody()).toBeUndefined()
 })
+
+// #758 K6: Scheitern die Kautionsbuchungen oder die Heizanlagen beim Laden, speichert die Seite nichts, das von ihnen abhängt:
+// ein Satz mit „Erneut versuchen“ statt der Löschfrage mit „0 Buchungen“ und statt eines Mieterwechsels ohne Heizvorauszahlung.
+test('Kautionsbuchungen nicht geladen: Wohnung löschen fragt nicht mit 0 Buchungen, sondern bietet „Erneut versuchen“', async () => {
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/deposit-entries') && !url.includes('statements')) return new Response(JSON.stringify({ error: 'gesperrt' }), { status: 503, headers: { 'content-type': 'application/json' } })
+    return inner(url, init)
+  })
+  page([tenancy('t1', 'Erika')])
+  const [first] = await screen.findAllByRole('button', { name: /Wohnung löschen/i }, SLOW)
+  fireEvent.click(first as HTMLElement)
+  const question = await screen.findByRole('alertdialog', undefined, SLOW)
+  expect(question.textContent).toContain('Die Kautionsbuchungen nicht geladen')
+  expect(within(question).getByRole('button', { name: 'Erneut versuchen' })).toBeTruthy()
+  fireEvent.click(within(question).getByRole('button', { name: 'Abbrechen' }))
+  expect(sent.filter((s) => s.method === 'DELETE')).toEqual([])
+})
+
+test('Heizanlagen nicht geladen: der Mieterwechsel öffnet nicht, sondern bietet „Erneut versuchen“', async () => {
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/heating-plants')) return new Response(JSON.stringify({ error: 'gesperrt' }), { status: 503, headers: { 'content-type': 'application/json' } })
+    return inner(url, init)
+  })
+  page([tenancy('t1', 'Erika')])
+  fireEvent.click(await screen.findByRole('button', { name: /^Mieterwechsel$/i }, SLOW))
+  const question = await screen.findByRole('alertdialog', undefined, SLOW)
+  expect(question.textContent).toContain('Die Heizanlagen nicht geladen')
+  expect(within(question).getByRole('button', { name: 'Erneut versuchen' })).toBeTruthy()
+  expect(screen.queryByRole('dialog', { name: /Mieterwechsel/i })).toBeNull()
+})

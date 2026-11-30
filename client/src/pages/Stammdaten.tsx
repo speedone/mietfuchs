@@ -217,6 +217,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   // Die Kautionsbuchungen des Objekts (#228), einmal geladen und je Mietverhältnis gefiltert; nach jeder Buchung neu.
   const [depositEntries, setDepositEntries] = useState<DepositEntry[]>([])
   const [depositVersion, setDepositVersion] = useState(0)
+  // Ob die Kautionsbuchungen und die Heizanlagen geladen sind (#758 K6): Scheitert das Laden, darf nichts gespeichert werden,
+  // das von ihnen abhängt (die Löschfrage nennt sonst 0 Buchungen, der Mieterwechsel fragt die Heizvorauszahlung nicht ab).
+  const [depositStock, setDepositStock] = useState<'loading' | 'ok' | 'failed'>('loading')
+  const [plantsStock, setPlantsStock] = useState<'loading' | 'ok' | 'failed'>('loading')
+  const depositStockRef = useRef(depositStock)
+  depositStockRef.current = depositStock
+  const plantsStockRef = useRef(plantsStock)
+  plantsStockRef.current = plantsStock
   const [depositFor, setDepositFor] = useState<string | null>(null)
   // Mieterhöhung (#191): das Seitenfenster mit der Rechnung je Mietverhältnis.
   const [rentIncreaseFor, setRentIncreaseFor] = useState<string | null>(null)
@@ -240,11 +248,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     return () => { alive = false }
   }, [propertyId, depositFor, depositVersion])
   useEffect(() => {
-    if (!propertyId) return
+    if (!propertyId) { setDepositStock('ok'); return }
     let alive = true
     void api<DepositEntry[]>(withProperty('/api/deposit-entries', propertyId))
-      .then((all) => { if (alive) setDepositEntries(Array.isArray(all) ? all : []) })
-      .catch(() => { if (alive) setDepositEntries([]) })
+      .then((all) => { if (alive) { setDepositEntries(Array.isArray(all) ? all : []); setDepositStock('ok') } })
+      .catch(() => { if (alive) setDepositStock('failed') })
     return () => { alive = false }
   }, [propertyId, depositVersion, tenancies])
   // Die Kostenpositionen des Objekts: Eine Wohnung, die eine als Empfänger nennt, kann kein Zimmer bekommen (#573).
@@ -262,11 +270,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   const [plants, setPlants] = useState<HeatingPlant[]>([])
   const [plantsVersion, setPlantsVersion] = useState(0)
   useEffect(() => {
-    if (!propertyId) return
+    if (!propertyId) { setPlantsStock('ok'); return }
     let alive = true
     void api<HeatingPlant[]>(withProperty('/api/heating-plants', propertyId))
-      .then((all) => { if (alive) setPlants(Array.isArray(all) ? all : []) })
-      .catch(() => { if (alive) setPlants([]) })
+      .then((all) => { if (alive) { setPlants(Array.isArray(all) ? all : []); setPlantsStock('ok') } })
+      .catch(() => { if (alive) setPlantsStock('failed') })
     return () => { alive = false }
   }, [propertyId, plantsVersion])
   // Laienprobe B1: Das Einschalten der getrennten Heizkostenabrechnung teilt die Staffeln der
@@ -383,7 +391,25 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     return [...new Set(labels)]
   }
 
+  // Was von einem Bestand abhängt, den die Seite nicht laden konnte, wird nicht gespeichert: ein Satz mit „Erneut versuchen“ (#758 K6)
+  async function stockReady(what: string, current: () => 'loading' | 'ok' | 'failed', retry: () => void): Promise<boolean> {
+    // Noch am Laden: kurz abwarten (ein Klick im selben Augenblick), dann gilt es als nicht geladen
+    for (let waited = 0; current() === 'loading' && waited < 3000; waited += 50) await new Promise((r) => setTimeout(r, 50))
+    if (current() === 'ok') return true
+    const again = await confirm({
+      title: `${what} nicht geladen`,
+      message: `${what} ließen sich nicht laden. Solange sie fehlen, speichert Mietfuchs hier nichts, was von ihnen abhängt, damit nichts Falsches gespeichert wird.`,
+      confirmLabel: 'Erneut versuchen',
+      cancelLabel: 'Abbrechen',
+    })
+    if (again) retry()
+    return false
+  }
+  const depositsReady = () => stockReady('Die Kautionsbuchungen', () => depositStockRef.current, () => { setDepositStock('loading'); setDepositVersion((v) => v + 1) })
+  const plantsReady = () => stockReady('Die Heizanlagen', () => plantsStockRef.current, () => { setPlantsStock('loading'); setPlantsVersion((v) => v + 1) })
+
   async function deleteUnit(u: Unit) {
+    if (!(await depositsReady())) return
     // Was mitgelöscht wird, mit Anzahl (#142); ohne Antwort die vollständige Liste ohne Zahlen.
     const deps = await api<UnitDependents>(`/api/units/${u.id}/dependents`).catch(() => null)
     const blocked = unitDeleteBlocked(deps)
@@ -414,6 +440,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
 
   async function saveTenancy() {
     if (!tenForm) return
+    // Ein bestehendes Mietverhältnis hängt am Stand der Kautionsbuchungen (depositStatus, #228)
+    if (tenForm.id !== undefined && !(await depositsReady())) return
     // Jede fehlende Pflichtangabe mit ihrem Feld (#346, Schritt 3); vorher „Bitte Mieter, Wohnung und
     // Einzugsdatum prüfen.“ für alle drei zusammen (UI-Durchsicht M5).
     const missing = [...tenancyRequired(tenForm, tenancies.find((t) => t.id === tenForm.id)), ...rentDueProblems(tenForm.rentDue)]
@@ -664,7 +692,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         <button className="icon-btn danger" title="Löschen" aria-label="Mietverhältnis löschen" onClick={() => deleteTenancy(t)}>🗑</button>
         </span>
         {!t.end && (
-          <button className="btn small secondary" title="Auszug, Zwischenablesung und neuer Mieter in einem Fenster" onClick={() => setWizardFor(t)}>
+          <button className="btn small secondary" title="Auszug, Zwischenablesung und neuer Mieter in einem Fenster" onClick={() => void plantsReady().then((ok) => { if (ok) setWizardFor(t) })}>
             Mieterwechsel
           </button>
         )}
