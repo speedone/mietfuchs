@@ -1865,7 +1865,9 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
 - **Offene Posten aus der Abrechnung** (#763, [settlementClaims.ts](settlementClaims.ts), rein, **die eine Stelle**):
   je Mietverhältnis und aktuellem Abschluss (Objekt und Weg d) Nachzahlung oder Guthaben, die angerechneten Zahlungen der
   Art „Abrechnung“ (nach dem Ende des Zeitraums, in ihrer Richtung, die älteste Abrechnung zuerst) und der offene Rest;
-  was keiner Abrechnung zuzuordnen ist, steht in `unassigned`. Es lesen der Kontoauszug (`bankLedgerOf`), `GET
+  was keiner Abrechnung zuzuordnen ist, steht in `unassigned`. **Zuerst die bestimmten Zahlungen** (`designated_settlement`,
+  § 366 Abs. 1 BGB, nur gegen ihren Posten, Überschuss nicht zugeordnet), danach die unbestimmten; eine Bestimmung ohne
+  Posten gilt als keine (`staleDesignations`). Gesetzt nur über `guardSettlementDesignation` (repository.ts). Es lesen der Kontoauszug (`bankLedgerOf`), `GET
   /api/settlement-claims?property=` (Mietkonto, Cockpit, Zahlungserinnerung) und die Übersicht „Ergebnis je Mieter“
   (`openBalanceCents`, nur JSON). Die Tilgung der Miete nach § 366 BGB berührt es nicht. Entscheidungen und Invarianten:
   docs/superpowers/specs/2026-10-30-mietkonto-uebertrag-design.md, „Offene Posten aus der Abrechnung“.

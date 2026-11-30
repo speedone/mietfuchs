@@ -110,9 +110,11 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Indizes: `bank_transactions(account_id, booking_date)` und `(fingerprint)` für den Abgleich, `tenancy_payers(iban)`
   und `bank_transaction_links(transaction_id)` für Vorschlag und Summe je Umsatz. Beschreibung in
   [../CLAUDE.md](../CLAUDE.md) unter „Kontoauszug“. Schritt 0110 fügt `bank_transactions.answer_tenancy_id` und
-  `answer_as` an (#763, die Antwort beim Einlesen), 0111 die Bedingungen (Art bekannt, beide oder keine; Neubau, getrennt
-  wie 0085/0086). Bewusst ohne Fremdschlüssel (drizzle-kit setzte bei ALTER kein ON DELETE, eine Antwort hinderte dann das
-  Löschen eines Mietverhältnisses). Keine Datenanweisung; ältere Umsätze und Backups kommen ohne Antwort an.
+  `answer_as` an (#763, die Antwort beim Einlesen) und `payments.designated_settlement` (#763, für welche Abrechnung eine
+  Zahlung der Art „Abrechnung“ bestimmt ist, § 366 Abs. 1 BGB), 0111 die Bedingungen (Art bekannt, beide oder keine; die
+  Bestimmung nur an `kind = 'settlement'` und in der Form `objekt:…|JJJJ-MM` bzw. `anlage:…|JJJJ-MM`; Neubau beider
+  Tabellen, getrennt wie 0085/0086). Bewusst ohne Fremdschlüssel (drizzle-kit setzte bei ALTER kein ON DELETE, eine Antwort hinderte dann das
+  Löschen eines Mietverhältnisses; die Bestimmung zeigt auf einen Abschluss, der wieder geöffnet werden kann). Keine Datenanweisung; ältere Umsätze und Backups kommen ohne Antwort an.
 - **Mieterhöhung** (#191, Entwurf docs/superpowers/specs/2026-11-20-mieterhoehung-design.md): Schritt 0103 legt
   `base_rents.reason` (Art der Stufe, `NULL` heißt `agreement`), `index_month`/`index_tenths`/`index_base` (Indexwert
   in Zehnteln, alle drei oder keiner), `tenancies.rent_kind` und `rent_increase_excluded` (`NULL` nicht beantwortet),

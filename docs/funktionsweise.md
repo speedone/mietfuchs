@@ -135,16 +135,16 @@ Kurzfassung steht im [README](../README.md#funktionen).
    und weicht das Gezahlte ab, trägst du es in der Abrechnung mit „✎ anpassen“ ein.
    Nach dem Abschluss steht das Ergebnis jeder Abrechnung unter „Nachzahlungen und Guthaben aus Abrechnungen“: je
    Mieter Nachzahlung oder Guthaben, was dazu als „Abrechnung“ gebucht ist, und der Stand offen oder beglichen. Gezählt
-   werden Zahlungen der Art „Abrechnung“ nach dem Ende des Zeitraums, die älteste Abrechnung zuerst; eine Miete gleicht
-   den Posten nie aus. Der Posten steht im abgerechneten Jahr, im Jahr des Versands und danach, solange er offen
+   werden Zahlungen der Art „Abrechnung“: Nennt der Mieter eine Abrechnung, wählst du sie an der Zahlung bei „Für
+   Abrechnung“, sonst gleicht die Zahlung die älteste offene aus; eine Miete gleicht den Posten nie aus. Der Posten steht im abgerechneten Jahr, im Jahr des Versands und danach, solange er offen
    ist, auch für einen ausgezogenen Mieter. „Zahlung erfassen“ belegt Betrag und Art vor, ein Guthaben mit Minus. Wird die Abrechnung wieder
    geöffnet, zählt der Posten nicht, und gebuchte Zahlungen stehen als nicht zugeordnet da, bis du erneut abschließt.
    Zu einer offenen Nachzahlung druckt „Zahlungserinnerung …“ einen sachlichen Brief: Nachzahlung, verbuchte Zahlungen,
    offener Rest und deine Bitte um Zahlung bis zu einem Tag deiner Wahl, mit Konto und Verwendungszweck. Er nennt keine
    Kosten, Zinsen, Fristen des Gesetzes oder Folgen. Das Cockpit nennt nach dem Abschluss den Stand je Mieter, die
    Übersicht „Ergebnis je Mieter“ ebenso.
-   Rechnet eine offene Abrechnung ein Guthaben aus, obwohl Vorauszahlungen laut Mietkonto nicht gezahlt sind, fragt
-   die Seite vor dem Druck nach.
+   Rechnet die Abrechnung ein Guthaben aus, obwohl Vorauszahlungen laut Mietkonto nicht gezahlt sind, fragt die Seite
+   beim Abschließen und vor dem Druck nach, bis das Versanddatum gesetzt ist.
 8. **Steuer (Anlage V)**: Jahresübersicht der Einkünfte aus Vermietung je Objekt: Einnahmen
    nach dem Zuflussprinzip (das vereinbarte Soll lässt sich zum Abgleich einblenden),
    Werbungskosten nach Anlage-V-Gruppen sowie der Überschuss. Wohnst du selbst im Haus, ist die

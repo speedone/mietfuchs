@@ -9,7 +9,7 @@ import { asLetterDesigns, browserLinesNote, canPagePaper, PAPER_PAGE_CSS, pageEd
 import { localToday } from '../periodForm'
 import { startPrint } from '../printJob'
 import { withProperty } from '../property'
-import { defaultPayBy, formerAddressText, payByProblem, reminderView, type ReminderView } from '../settlementReminder'
+import { defaultPayBy, formerAddressText, payByProblem, REMINDER_IBAN_MISSING, reminderView, type ReminderView } from '../settlementReminder'
 import { NoticeBox } from './Notice'
 import { softBreak } from '../softBreak'
 import type { EffectiveLandlord } from '../../../shared/landlord.ts'
@@ -120,6 +120,7 @@ export default function SettlementReminderDrawer({ claim, tenancy, property, lan
       </Field>
       <p className="muted m-0">Die Erinnerung nennt nur Nachzahlung, verbuchte Zahlungen, den offenen Rest und Ihre Bitte um Zahlung. Kosten, Zinsen oder Folgen nennt sie nicht. Sie wird nicht gespeichert.</p>
       {formerAddressText(tenancy, claim.unitName, today) && <NoticeBox level="warning" title="Anschrift nach dem Auszug fehlt" action={formerAddressText(tenancy, claim.unitName, today)} />}
+      {landlord.iban.trim() === '' && <NoticeBox level="warning" title="Bankverbindung fehlt" action={REMINDER_IBAN_MISSING} />}
       {linesNote && <p className="muted m-0">{linesNote}</p>}
       {depositSenderMissing(view, paper ?? true) && <p className="muted">{DEPOSIT_SENDER_MISSING_TEXT}</p>}
       <section aria-label="Vorschau" className="field-group"><h3>Vorschau</h3><div className="letter-body"><ReminderBody view={view} /></div></section>

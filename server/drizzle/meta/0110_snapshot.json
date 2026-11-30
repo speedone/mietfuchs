@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "698c9a53-62d3-4fc4-835b-55a970eaef86",
+  "id": "1219a2ce-e926-4cc2-a3fe-29a8c49f33fc",
   "prevId": "cd27ffc7-d121-48a0-bcd6-46fab098ce07",
   "tables": {
     "ai_slots": {
@@ -6357,6 +6357,13 @@
         },
         "designated_month": {
           "name": "designated_month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "designated_settlement": {
+          "name": "designated_settlement",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

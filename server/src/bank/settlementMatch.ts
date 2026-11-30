@@ -28,6 +28,9 @@ export type RentAccount = {
 export type SettlementMatch =
   | { type: 'settlement'; settlement: OpenSettlement }
   | { type: 'split'; rentCents: number; settlement: OpenSettlement }
+  // K1 der Durchsicht (#763): weniger als offen, Mietkonto des Monats ausgeglichen. `settlement` nur, wenn die Abrechnung
+  // eindeutig ist (eine offene oder der Zweck nennt genau eine); sonst `null`, und die Zahlung folgt § 366 Abs. 2 BGB.
+  | { type: 'partial'; settlement: OpenSettlement | null }
 
 // Kann der Umsatz vom Buchungstag zu dieser Abrechnung gehören? Erst nach dem Zeitraum und ab dem Versand, ohne
 // Versanddatum ab dem Abschluss (Durchsicht PR #654, 1): Vorher kennt der Mieter den Betrag nicht. Ein Versand auf Papier
@@ -38,7 +41,7 @@ const eligible = (o: OpenSettlement, bookingDate: string): boolean =>
 // Regel 3 und 4. `sollCents`: Monats-Soll des Buchungsmonats laut Mietkonto. Ein Betrag gleich dem Soll bleibt Miete, wie
 // bisher (dann ist die Miete der wahrscheinlichere Grund, und die grüne Zuordnung ändert sich nicht).
 export function matchSettlement(
-  tx: { amountCents: number; bookingDate: string },
+  tx: { amountCents: number; bookingDate: string; purpose?: string | null },
   open: readonly OpenSettlement[],
   account: RentAccount | null,
   sollCents: number | null,
@@ -55,9 +58,28 @@ export function matchSettlement(
   // Miete + Nachzahlung: Die Miete des Buchungsmonats ist noch ganz offen, und außer ihr ist nichts im Rückstand.
   const splitPossible = month !== null && sollCents !== null && sollCents > 0 && month.sollCents === sollCents && month.paidCents === 0
   const split = splitPossible ? owed.filter((o) => o.openCents + sollCents === tx.amountCents) : []
+  if (exact.length === 0 && split.length === 0) return partialMatch(tx, owed, account, sollCents)
   if (exact.length + split.length !== 1) return null
   if (exact[0]) return account.arrearsCents === 0 ? { type: 'settlement', settlement: exact[0] } : null
   const s = split[0]
   if (!s || month === null || sollCents === null) return null
   return account.arrearsCents === (month.overdue ? sollCents : 0) ? { type: 'split', rentCents: sollCents, settlement: s } : null
+}
+
+// K1 der Durchsicht (#763): Eine Teilzahlung auf eine offene Nachzahlung. Nur, wenn die Miete des Buchungsmonats ganz
+// bezahlt ist, nichts im Rückstand steht, nicht mehr angerechnet als gezahlt ist (`uncertain`, oben ausgeschlossen) und
+// der Betrag kleiner als offen ist; sonst kann er ebenso gut Miete sein. Immer gelb (am Aufrufer).
+function partialMatch(tx: { amountCents: number; purpose?: string | null }, owed: readonly OpenSettlement[], account: RentAccount, sollCents: number | null): SettlementMatch | null {
+  const month = account.month
+  if (month === null || sollCents === null || month.paidCents < month.sollCents || account.arrearsCents !== 0) return null
+  const fits = owed.filter((o) => o.openCents > tx.amountCents)
+  if (fits.length === 0) return null
+  if (fits.length === 1) return { type: 'partial', settlement: fits[0] ?? null }
+  // Nennt der Zweck den Zeitraum genau einer offenen Abrechnung („Nebenkosten 2025“), ist es diese.
+  const purpose = tx.purpose ?? ''
+  const named = fits.filter((o) => {
+    const period = o.label.replace(/^Abrechnung (Heizkosten )?/, '')
+    return new RegExp(`(^|[^0-9/])${period.replace('/', '\\/')}($|[^0-9/])`).test(purpose)
+  })
+  return { type: 'partial', settlement: named.length === 1 ? named[0] ?? null : null }
 }

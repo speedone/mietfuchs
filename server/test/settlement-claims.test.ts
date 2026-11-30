@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { periodKey } from '../../shared/period.ts'
 import type { Payment, Property } from '../../shared/types.ts'
-import { closedBalancesOf, settlementClaimsView, settlementLedgerOf, type ClosedBalance } from '../src/settlementClaims.ts'
+import { closedBalancesOf, designationOf, settlementClaimsView, settlementLedgerOf, type ClosedBalance } from '../src/settlementClaims.ts'
 
 const balance = (over: Partial<ClosedBalance> = {}): ClosedBalance =>
   ({ key: 'objekt:h|2025-01|t1', tenancyId: 't1', label: 'Abrechnung 2025', periodTo: '2025-12-31', sentAt: '2026-02-15', closedOn: '2026-02-10', dueCents: 30000, ...over })
@@ -145,5 +145,83 @@ test(`#763 Invarianten (${RUNS} Bestände, Startwert 763): Rest = Ergebnis minus
       const paidChanged = changed.payments.reduce((a, p) => a + p.cents, 0)
       assert.equal(changed.openCents, first.dueCents * 2 - paidChanged, `Lauf ${run}: neuer Abschluss, neuer Rest`)
     }
+  }
+})
+
+// ---------- Bestimmung durch den Mieter (§ 366 Abs. 1 BGB, Durchsicht M1) ----------
+
+const designated = (id: string, date: string, cents: number, designation: string, tenancyId = 't1'): Payment =>
+  ({ id, tenancyId, date, amountCents: cents, kind: 'settlement', designatedSettlement: designation })
+const y2024 = balance({ key: 'objekt:h|2024-01|t1', label: 'Abrechnung 2024', periodTo: '2024-12-31', dueCents: 10000 })
+const y2025 = balance({ key: 'objekt:h|2025-01|t1', label: 'Abrechnung 2025', periodTo: '2025-12-31', dueCents: 5000 })
+
+test('#763 M1: eine für 2025 bestimmte Zahlung tilgt 2025, nicht die ältere 2024', () => {
+  const { open } = settlementLedgerOf([y2024, y2025], [designated('p', '2026-03-10', 5000, 'objekt:h|2025-01')])
+  assert.deepEqual(open.map((o) => [o.label, o.openCents]), [['Abrechnung 2024', 10000], ['Abrechnung 2025', 0]])
+  // ohne Bestimmung wie bisher: die ältere zuerst
+  assert.deepEqual(settlementLedgerOf([y2024, y2025], [pay('p', '2026-03-10', 5000)]).open.map((o) => o.openCents), [5000, 5000])
+})
+
+test('#763 M1: Überschuss einer bestimmten Zahlung geht nicht still an einen anderen Posten; unbekannte Bestimmung gilt als unbestimmt', () => {
+  const over = settlementLedgerOf([y2024, y2025], [designated('p', '2026-03-10', 8000, 'objekt:h|2025-01')])
+  assert.deepEqual(over.open.map((o) => o.openCents), [10000, 0])
+  assert.deepEqual(over.unassigned.map((u) => [u.paymentId, u.cents, u.designatedSettlement]), [['p', 3000, 'objekt:h|2025-01']])
+  const stale = settlementLedgerOf([y2024, y2025], [designated('p', '2026-03-10', 5000, 'objekt:h|2023-01')])
+  assert.deepEqual(stale.open.map((o) => o.openCents), [5000, 5000])
+  assert.deepEqual(stale.stale, [{ paymentId: 'p', designatedSettlement: 'objekt:h|2023-01' }])
+  // für ein anderes Mietverhältnis bestimmt: dessen Posten gibt es hier nicht, also unbestimmt
+  assert.deepEqual(settlementLedgerOf([y2024], [designated('q', '2026-03-10', 1000, 'objekt:h|2024-01', 't2')]).stale.map((s) => s.paymentId), ['q'])
+})
+
+// Die Regel vor der Bestimmung (#308): die älteste Abrechnung zuerst, als Orakel für „ohne Bestimmung wie vorher“.
+function fifoOracle(balances: readonly ClosedBalance[], payments: readonly Payment[]): Map<string, number> {
+  const open = new Map(balances.map((b) => [b.key, b.dueCents]))
+  const order = [...balances].sort((a, b) => (a.periodTo === b.periodTo ? (a.key < b.key ? -1 : 1) : a.periodTo < b.periodTo ? -1 : 1))
+  for (const p of [...payments].filter((x) => x.kind === 'settlement' && x.amountCents !== 0).sort((a, b) => (a.date === b.date ? (a.id < b.id ? -1 : 1) : a.date < b.date ? -1 : 1))) {
+    const sign = Math.sign(p.amountCents)
+    let rest = Math.abs(p.amountCents)
+    for (const b of order) {
+      const o = open.get(b.key) ?? 0
+      if (rest === 0 || b.tenancyId !== p.tenancyId || b.periodTo >= p.date || Math.sign(o) !== sign) continue
+      const t = Math.min(rest, Math.abs(o))
+      open.set(b.key, o - sign * t)
+      rest -= t
+    }
+  }
+  return open
+}
+
+test(`#763 M1 Invarianten mit Bestimmung (${RUNS} Bestände, Startwert 3661): genau einmal, nie bei einem anderen Posten, ohne Bestimmung wie vorher`, () => {
+  const r = random(3661)
+  for (let run = 0; run < RUNS; run++) {
+    const { balances, payments } = world(r)
+    // ohne Bestimmung: dasselbe wie die bisherige Regel
+    const plain = settlementLedgerOf(balances, payments)
+    const oracle = fifoOracle(balances, payments)
+    for (const o of plain.open) assert.equal(o.openCents, oracle.get(o.key), `Lauf ${run}: ohne Bestimmung wie vorher`)
+    // jede zweite Zahlung der Art Abrechnung bekommt eine Bestimmung: einen Posten ihres Mietverhältnisses oder einen, den es nicht gibt
+    const designatedPayments: Payment[] = payments.map((p, i) => {
+      if (p.kind !== 'settlement' || i % 2 === 1) return p
+      const own = balances.filter((b) => b.tenancyId === p.tenancyId)
+      const pick = own[Math.floor(r() * (own.length + 1))]
+      return { ...p, designatedSettlement: pick ? designationOf(pick) : 'objekt:h|1999-01' }
+    })
+    const { open, unassigned, stale } = settlementLedgerOf(balances, designatedPayments)
+    for (const p of designatedPayments.filter((x) => x.kind === 'settlement' && x.amountCents !== 0)) {
+      const parts = open.flatMap((o) => o.payments.filter((x) => x.paymentId === p.id).map((x) => ({ key: o.key, cents: x.cents })))
+      const rest = unassigned.filter((u) => u.paymentId === p.id).reduce((a, u) => a + u.cents, 0)
+      assert.equal(parts.reduce((a, x) => a + x.cents, 0) + rest, p.amountCents, `Lauf ${run}: ${p.id} genau einmal`)
+      const d = p.designatedSettlement
+      if (d && !stale.some((s) => s.paymentId === p.id)) {
+        for (const x of parts) assert.equal(x.key, `${d}|${p.tenancyId}`, `Lauf ${run}: ${p.id} nur beim bestimmten Posten`)
+      }
+    }
+    for (const o of open) {
+      assert.equal(o.openCents, o.dueCents - o.payments.reduce((a, x) => a + x.cents, 0), `Lauf ${run}: offen = Ergebnis − Zahlungen`)
+      assert.ok(o.openCents === 0 || Math.sign(o.openCents) === Math.sign(o.dueCents), `Lauf ${run}: nie falsch herum`)
+    }
+    // Das Geld bleibt dasselbe: angerechnet plus nicht zugeordnet ist die Summe der Zahlungen, mit und ohne Bestimmung.
+    const total = (l: ReturnType<typeof settlementLedgerOf>) => l.open.reduce((a, o) => a + o.dueCents - o.openCents, 0) + l.unassigned.reduce((a, u) => a + u.cents, 0)
+    assert.equal(total({ open, unassigned, stale }), total(plain), `Lauf ${run}: Summe unverändert`)
   }
 })

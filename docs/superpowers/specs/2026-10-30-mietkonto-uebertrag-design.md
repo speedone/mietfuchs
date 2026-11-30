@@ -288,6 +288,24 @@ Entschieden am 30.11.2026, umgesetzt auf `feat/nachzahlung-offener-posten`.
   Datum nach dem Ende des Zeitraums liegt, je in ihrer Richtung, die älteste Abrechnung zuerst (wie § 366 Abs. 2 BGB, zuletzt
   die ältere). Was keiner Abrechnung zuzuordnen ist (wieder geöffnet, vor Mietfuchs, zu viel gezahlt), steht als
   „nicht zugeordnet“ (`unassigned`) und zählt nirgends doppelt. Abgeleitet, **kein neues Feld**.
+- **Bestimmung des Mieters** (Durchsicht M1, § 366 Abs. 1 BGB): Eine Zahlung der Art „Abrechnung“ trägt optional
+  `payments.designated_settlement`, den Schlüssel des Postens ohne Mietverhältnis (`objekt:<Objekt>|<Zeitraum>` bzw.
+  `anlage:<Anlage>|<Heizperiode>`, `designationOf`). `settlementLedgerOf` tilgt **zuerst die bestimmten Zahlungen** gegen
+  ihren Posten (in ihrer Richtung; was darüber hinausgeht, steht als nicht zugeordnet mit der Bestimmung da und geht
+  **nicht** still an einen anderen Posten, wie heute eine Überzahlung; der Vermieter entscheidet, ob der Mieter die
+  andere Abrechnung meinte), **danach die unbestimmten** nach § 366 Abs. 2 BGB, die älteste zuerst. Eine bestimmte
+  Zahlung zählt auch, wenn ihr Datum vor dem Ende des Zeitraums liegt: Der Mieter hat sie ausdrücklich dafür bestimmt.
+  Gibt es den Posten nicht (wieder geöffnet, anderes Mietverhältnis), gilt die Zahlung als unbestimmt, die Antwort nennt
+  sie in `staleDesignations`, und die Zeile im Mietkonto sagt es. Gesetzt wird sie nur an der Art „Abrechnung“ und nur für
+  eine abgeschlossene Abrechnung des Objekts bzw. einer Anlage des Objekts (Repository, `guardSettlementDesignation`,
+  400 mit Satz; Bedingung in der Datenbank, Schritt 0111). Vorbelegt von „Zahlung erfassen“ der Zeile und vom Vorschlag im
+  Kontoauszug, wenn er genau eine Abrechnung nennt (Betrag gleich ihrem offenen Rest; bei einer Teilzahlung die einzige
+  offene oder die, deren Zeitraum der Zweck nennt). Sichtbar und änderbar im Fenster der Zahlung („Für Abrechnung“, leer =
+  gesetzliche Reihenfolge), gespeist aus den Posten des Mietverhältnisses samt einer gespeicherten Wahl, die es nicht mehr
+  gibt. Alte Zahlungen bleiben unbestimmt (keine Datenanweisung, kein Raten).
+- **Teilzahlung im Kontoauszug** (Durchsicht K1): Ist die Miete des Buchungsmonats ganz bezahlt, steht nichts im
+  Rückstand und ist der Betrag kleiner als eine offene Nachzahlung, schlägt Mietfuchs „Abrechnung“ vor (gelb,
+  „Teilzahlung auf …“), nicht „Miete, Betrag weicht vom Soll ab“. Eine Teilzahlung reserviert die Abrechnung nicht.
 - **Wiederöffnen und neuer Abschluss**: Wieder geöffnet verschwindet der Posten, gebuchte Zahlungen stehen als nicht
   zugeordnet mit dem Satz, warum; nach dem neuen Abschluss rechnen sie gegen das neue Ergebnis.
 - **Mietkonto**: Karte „Nachzahlungen und Guthaben aus Abrechnungen“, im Jahr, in dem der Zeitraum endet (die
@@ -310,8 +328,15 @@ Entschieden am 30.11.2026, umgesetzt auf `feat/nachzahlung-offener-posten`.
   Aufrechnung ist eine Erklärung des Vermieters (§ 388 BGB); ob die Forderung auf die Vorauszahlungen nach
   Abrechnungsreife noch aufrechenbar ist, wäre an der Rechtsprechung des VIII. Senats im Wortlaut zu klären. Bis dahin
   ändert Mietfuchs den Satz nicht von selbst.
-- **Invarianten** (server/test/settlement-claims.test.ts, 500 Bestände, Startwert 763): offen = Ergebnis − angerechnete
+- **Invarianten** (server/test/settlement-claims.test.ts, je 500 Bestände, Startwerte 763 und 3661): offen = Ergebnis − angerechnete
   Zahlungen; nie falsch herum, nie mehr als das Ergebnis; jede Zahlung zählt genau einmal (Teile plus Rest); Miete zählt
   nie; ohne Zahlung alles offen; Lösen der jüngsten Zahlung stellt genau ihre Anteile wieder offen; unabhängig von der
   Reihenfolge; ein neuer Abschluss rechnet dieselben Zahlungen gegen das neue Ergebnis. Über die Routen in
-  api-offene-posten.test.ts.
+  api-offene-posten.test.ts. Mit Bestimmung (Startwert 3661): ohne Bestimmung genau die bisherige Regel (Orakel
+  `fifoOracle`); jede Zahlung genau einmal; eine bestimmte Zahlung nie bei einem anderen Posten; angerechnet plus nicht
+  zugeordnet ist mit und ohne Bestimmung dieselbe Summe. „Summe über alle Posten unverändert“ gilt in dieser Form nicht:
+  Was eine bestimmte Zahlung über ihren Posten hinaus bringt, bleibt nicht zugeordnet, wo die Regel ohne Bestimmung es
+  einem anderen Posten angerechnet hätte; erhalten bleibt das Geld, nicht seine Verteilung.
+- **Rückfrage beim Abschließen** (Durchsicht M2): „Guthaben trotz offener Vorauszahlungen“ fragt auch beim Abschließen
+  (vor dem Einfrieren, an der Stelle von `closeErrorsQuestion`) und vor dem Druck eines abgeschlossenen Stands, solange
+  kein Versanddatum gesetzt ist.

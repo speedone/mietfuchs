@@ -15,9 +15,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   einen sachlichen Brief mit Nachzahlung, verbuchten Zahlungen, offenem Rest und einer Bitte um Zahlung bis zu einem
   gewählten Tag, ohne Kosten, Zinsen oder Folgen. Das Cockpit und die Übersicht „Ergebnis je Mieter“ nennen nach dem
   Abschluss denselben Stand; die Datei der Übersicht bleibt, wie sie ist. Was offen ist, rechnet eine Stelle für
-  Mietkonto, Cockpit, Übersicht und den Vorschlag im Kontoauszug. Wird eine Abrechnung wieder geöffnet, stehen ihre
-  Zahlungen als nicht zugeordnet da, bis sie erneut abgeschlossen ist.
-- Abrechnung: Rückfrage vor dem Druck, wenn ein Mieter ein Guthaben bekommt, obwohl Vorauszahlungen des Zeitraums
+  Mietkonto, Cockpit, Übersicht und den Vorschlag im Kontoauszug. Nennt der Mieter eine Abrechnung, wählen Sie sie an der
+  Zahlung bei „Für Abrechnung“; dann gleicht die Zahlung diese aus, sonst die älteste offene (§ 366 BGB). „Zahlung
+  erfassen“ in der Zeile und der Vorschlag im Kontoauszug belegen die Wahl vor; eine Teilzahlung bei bezahlter Miete wird
+  dort als Abrechnung vorgeschlagen. Wird eine Abrechnung wieder geöffnet, zählen ihre Zahlungen nach der gesetzlichen
+  Reihenfolge, bis sie erneut abgeschlossen ist.
+- Abrechnung: Rückfrage beim Abschließen und vor dem Druck (bis zum Versanddatum), wenn ein Mieter ein Guthaben bekommt, obwohl Vorauszahlungen des Zeitraums
   laut Mietkonto nicht gezahlt sind ([#763](https://github.com/speedone/mietfuchs/issues/763)).
 
 - Abrechnung: Die Übersicht „Ergebnis je Mieter“ ([#773](https://github.com/speedone/mietfuchs/issues/773)). Unter „Mehr“

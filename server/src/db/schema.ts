@@ -1737,10 +1737,18 @@ export const payments = sqliteTable('payments', {
   // Der Monat laut Verwendungszweck (#281, § 366 Abs. 1 BGB), 'JJJJ-MM'; NULL heißt keine Bestimmung, und die Tilgung
   // folgt § 366 Abs. 2 BGB. Jeder vorhandene Bestand bekommt NULL, also das bisherige Verhalten.
   designatedMonth: text('designated_month'),
+  // Für welche Abrechnung eine Zahlung der Art „Abrechnung“ bestimmt ist (#763, § 366 Abs. 1 BGB): der Schlüssel des
+  // Postens ohne Mietverhältnis, `objekt:<Objekt>|<Zeitraum>` oder `anlage:<Anlage>|<Heizperiode>`
+  // (server/src/settlementClaims.ts). NULL heißt keine Bestimmung, die Tilgung folgt § 366 Abs. 2 BGB; jeder vorhandene
+  // Bestand bekommt NULL, also das bisherige Verhalten. Kein Fremdschlüssel: Der Posten ist ein Abschluss, der wieder
+  // geöffnet werden kann; dann gilt die Zahlung als unbestimmt.
+  designatedSettlement: text('designated_settlement'),
 }, () => [
   oneOf('payments_kind_known', 'kind', PAYMENT_KINDS),
   // NULL GLOB … ist NULL und damit kein Verstoß: ohne Bestimmung erlaubt.
   periodKeyCheck('payments_designated_month_valid', 'designated_month'),
+  // #763, eigener Schritt nach der Spalte: nur an einer Zahlung der Art „Abrechnung“ und nur in der Form des Schlüssels.
+  check('payments_designated_settlement_valid', sql.raw(`"designated_settlement" IS NULL OR ("kind" = 'settlement' AND ("designated_settlement" GLOB 'objekt:?*|[0-9][0-9][0-9][0-9]-[0-9][0-9]' OR "designated_settlement" GLOB 'anlage:?*|[0-9][0-9][0-9][0-9]-[0-9][0-9]'))`)),
 ])
 
 // ---------- Kautionsbuchungen (#228) ----------

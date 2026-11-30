@@ -77,7 +77,10 @@ export function reminderView(i: {
     salutation: salutationOf(t.tenantName, t.letterSalutation),
     paragraphs: [
       `aus der ${c.label}${where ? ` für ${where}` : ''}${sent} ergab sich für Sie eine Nachzahlung von ${fmtEuro(c.dueCents)}. ${paid} Offen sind damit noch ${fmtEuro(c.openCents)}.`,
-      `Bitte überweisen Sie den offenen Betrag bis zum ${fmtDate(i.payBy)}${account}. Geben Sie als Verwendungszweck bitte „${c.label}, ${c.unitName}“ an.`,
+      // Ohne IBAN keine Überweisung „auf das Konto“ (K3), nur die Bitte um Zahlung; der Verwendungszweck gilt dann für jeden Weg.
+      iban !== ''
+        ? `Bitte überweisen Sie den offenen Betrag bis zum ${fmtDate(i.payBy)}${account}. Geben Sie als Verwendungszweck bitte „${c.label}, ${c.unitName}“ an.`
+        : `Bitte zahlen Sie den offenen Betrag bis zum ${fmtDate(i.payBy)}. Geben Sie dabei bitte „${c.label}, ${c.unitName}“ an.`,
       'Haben Sie den Betrag in den letzten Tagen schon überwiesen, ist dieses Schreiben damit erledigt. Bei Fragen zur Abrechnung melden Sie sich bitte.',
     ],
     rows: [
@@ -96,3 +99,8 @@ export function formerAddressText(t: Pick<Tenancy, 'tenantName' | 'end' | 'corre
   if (!t.end || t.end >= today || (t.correspondenceAddress ?? '').trim() !== '') return null
   return `${t.tenantName} ist ausgezogen; gedruckt würde die Anschrift der Wohnung ${unitName}. Tragen Sie beim Mietverhältnis eine Anschrift für den Schriftverkehr ein.`
 }
+
+// K3 der Durchsicht (#763): Ohne IBAN nennt der Brief kein Konto; das Fenster sagt, wo sie hingehört (wie „Bankverbindung
+// fehlt“ der Abrechnung).
+export const REMINDER_IBAN_MISSING =
+  'Es ist keine IBAN hinterlegt; die Erinnerung nennt dann kein Konto. Tragen Sie sie in den Einstellungen in der Karte „Vermieter & Zahlung“ bei „IBAN für Nachzahlungen“ ein, für ein einzelnes Objekt abweichend in den Stammdaten beim Objekt.'

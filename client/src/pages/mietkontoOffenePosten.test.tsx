@@ -18,17 +18,20 @@ const TENANCIES: Tenancy[] = [{
 const LEDGER: RentLedger = { year: YEAR, rows: [], carriedOnly: [], settlementOnly: [], totals: { sollYearCents: 0, paidYearCents: 0, settlementYearCents: 0, openCents: 0, notDemandableCents: 0 } }
 const CLAIMS: SettlementClaims = {
   claims: [{
-    key: 'k1', tenancyId: 't0', tenantName: 'Jonas Hartmann', unitName: 'EG rechts', tenancyEnd: `${YEAR - 1}-06-30`, label: `Abrechnung ${YEAR - 1}`,
+    key: 'k1', designation: `objekt:objekt-1|${YEAR - 1}-01`, tenancyId: 't0', tenantName: 'Jonas Hartmann', unitName: 'EG rechts', tenancyEnd: `${YEAR - 1}-06-30`, label: `Abrechnung ${YEAR - 1}`,
     source: { kind: 'property', propertyId: 'objekt-1', period: `${YEAR - 1}-01` as PeriodKey }, periodTo: `${YEAR - 1}-12-31`,
     sentAt: `${YEAR}-02-20`, closedOn: `${YEAR}-02-18`, dueCents: 30000, openCents: 20000, payments: [{ paymentId: 'p1', date: `${YEAR}-03-10`, cents: 10000 }],
   }],
   unassigned: [],
+  staleDesignations: [],
 }
 
 let claims: unknown
+let settingsBody: unknown
 let sent: { url: string; method: string; body: unknown }[]
 beforeEach(() => {
   claims = CLAIMS
+  settingsBody = { landlordName: 'Klaus Wegener', iban: 'DE02120300000000202051', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' }
   sent = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
@@ -43,7 +46,7 @@ beforeEach(() => {
       '/api/payments': [],
       '/api/units': UNITS,
       '/api/settlement-claims': claims,
-      '/api/settings': { landlordName: 'Klaus Wegener', iban: 'DE02120300000000202051', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' },
+      '/api/settings': settingsBody,
       '/api/letter-design': { installation: null, property: null },
     }
     const body = path.startsWith('/api/rentledger/') ? LEDGER : responses[path] ?? []
@@ -90,8 +93,31 @@ test('#763: Zahlungserinnerung im Seitenfenster mit Vorschau; der Tag muss nach 
 })
 
 test('#763: ohne Posten keine Karte', async () => {
-  claims = { claims: [], unassigned: [] }
+  claims = { claims: [], unassigned: [], staleDesignations: [] }
   shell()
   await screen.findByRole('heading', { name: /Zahlungseingänge/ })
   expect(screen.queryByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })).toBeNull()
+})
+
+test('#763 M1: „Zahlung erfassen“ in der Zeile bestimmt die Abrechnung; die Auswahl zeigt sie, gesendet wird sie', async () => {
+  shell()
+  const table = await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
+  fireEvent.click(within(table).getByRole('button', { name: /Zahlung erfassen/ }))
+  const select = await screen.findByLabelText(/Für Abrechnung/) as HTMLSelectElement
+  expect(select.value).toBe(`objekt:objekt-1|${YEAR - 1}-01`)
+  expect(plain(select.options[select.selectedIndex]?.textContent)).toBe(`Abrechnung ${YEAR - 1} (offen 200,00 €)`)
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(sent.some((x) => x.method === 'POST')).toBe(true))
+  expect(sent.find((x) => x.method === 'POST')?.body).toMatchObject({ kind: 'settlement', amountCents: 20000, designatedSettlement: `objekt:objekt-1|${YEAR - 1}-01` })
+})
+
+test('#763 K3: ohne IBAN warnt das Fenster der Erinnerung und nennt den Weg; der Brief nennt kein Konto', async () => {
+  settingsBody = { landlordName: 'Klaus Wegener', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' }
+  shell()
+  const table = await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
+  fireEvent.click(within(table).getByRole('button', { name: /Zahlungserinnerung/ }))
+  const preview = await screen.findByRole('region', { name: 'Vorschau' })
+  await waitFor(() => expect(plain(preview.textContent)).toContain('Offen sind damit noch 200,00 €.'))
+  expect(plain(preview.textContent)).not.toContain('auf das Konto')
+  expect(screen.getByText(/IBAN für Nachzahlungen/)).toBeTruthy()
 })

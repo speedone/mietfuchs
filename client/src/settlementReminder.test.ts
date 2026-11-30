@@ -4,7 +4,7 @@ import type { PeriodKey, SettlementClaim } from './types'
 
 const plain = (s: string) => s.replace(/ | /g, ' ')
 const claim = (over: Partial<SettlementClaim> = {}): SettlementClaim => ({
-  key: 'k', tenancyId: 't1', tenantName: 'Jonas Hartmann', unitName: 'EG rechts', tenancyEnd: '2025-06-30',
+  key: 'k', designation: 'objekt:h|2025-01', tenancyId: 't1', tenantName: 'Jonas Hartmann', unitName: 'EG rechts', tenancyEnd: '2025-06-30',
   label: 'Abrechnung 2025', source: { kind: 'property', propertyId: 'h', period: '2025-01' as PeriodKey }, periodTo: '2025-12-31',
   sentAt: '2026-02-20', closedOn: '2026-02-18', dueCents: 30000, openCents: 20000,
   payments: [{ paymentId: 'p', date: '2026-03-10', cents: 10000 }], ...over,
@@ -43,7 +43,7 @@ test('#763: ohne Zahlung, ohne Versanddatum, ohne IBAN', () => {
     today: '2026-05-15', payBy: '2026-05-29',
   })
   expect(v.paragraphs.map(plain)[0]).toBe('aus der Abrechnung 2025 für EG rechts ergab sich für Sie eine Nachzahlung von 300,00 €. Bis zum 15.05.2026 ist dazu keine Zahlung verbucht. Offen sind damit noch 300,00 €.')
-  expect(v.paragraphs[1]).toBe('Bitte überweisen Sie den offenen Betrag bis zum 29.05.2026. Geben Sie als Verwendungszweck bitte „Abrechnung 2025, EG rechts“ an.')
+  expect(v.paragraphs[1]).toBe('Bitte zahlen Sie den offenen Betrag bis zum 29.05.2026. Geben Sie dabei bitte „Abrechnung 2025, EG rechts“ an.')
   expect(v.salutation).toBe('Sehr geehrter Herr Hartmann,')
 })
 

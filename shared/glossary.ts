@@ -670,7 +670,7 @@ export const GLOSSARY = {
     title: 'Offener Posten aus der Abrechnung',
     short: 'Nach dem Abschluss steht das Ergebnis jeder Abrechnung im Mietkonto: eine Nachzahlung, die der Mieter zahlt, oder ein Guthaben, das Sie erstatten. Offen bleibt der Posten, bis Zahlungen der Art „Abrechnung“ ihn ausgleichen.',
     points: [
-      'Gezählt werden Zahlungen nach dem Ende des Zeitraums, die älteste Abrechnung zuerst.',
+      'Ohne Angabe zählt eine Zahlung für die älteste Abrechnung, mit „Für Abrechnung“ für die gewählte.',
       'Eine Miete gleicht den Posten nie aus.',
       'Wieder geöffnet zählt der Posten nicht, bis Sie erneut abschließen.',
     ],
@@ -678,9 +678,10 @@ export const GLOSSARY = {
     more: [
       { heading: 'Ausgezogene Mieter', text: 'Der Posten steht im Mietkonto des abgerechneten Jahres, des Jahres, in dem Sie die Abrechnung versandt haben, und danach, solange er offen ist, auch wenn das Mietverhältnis in diesem Jahr nicht mehr besteht.' },
       { heading: 'Guthaben', text: 'Ein ausgezahltes Guthaben erfassen Sie mit Minus als „Abrechnung“. Ist es mit der Miete verrechnet, erfassen Sie die volle Miete als „Miete“ und das Guthaben mit Minus als „Abrechnung“.' },
-      { heading: 'Zahlungserinnerung', text: 'Zu einer offenen Nachzahlung druckt Mietfuchs eine sachliche Erinnerung mit Nachzahlung, verbuchten Zahlungen und offenem Rest und Ihrer Bitte um Zahlung bis zu einem Tag Ihrer Wahl. Sie nennt keine Kosten, Zinsen oder Folgen.' },
+      { heading: 'Welche Abrechnung', text: 'Nennt der Mieter in der Überweisung eine Abrechnung, wählen Sie sie an der Zahlung bei „Für Abrechnung“; dann gleicht die Zahlung diese aus. Ohne Angabe gleicht sie die älteste offene Abrechnung aus. Was über den Rest der genannten hinausgeht, rechnet Mietfuchs keiner anderen an.' },
+      { heading: 'Zahlungserinnerung', text: 'Zu einer offenen Nachzahlung druckt Mietfuchs eine sachliche Erinnerung mit Nachzahlung, verbuchten Zahlungen und offenem Rest und Ihrer Bitte um Zahlung bis zu einem Tag Ihrer Wahl. Sie nennt keine Kosten, Zinsen oder Folgen. Rechtlich kann sie als Mahnung gelten: Leistet der Schuldner auf eine Mahnung nach dem Eintritt der Fälligkeit nicht, kommt er in Verzug (§ 286 Abs. 1 BGB). Ob die Nachzahlung schon fällig ist, prüft Mietfuchs nicht.' },
     ],
-    norm: '§ 366 Abs. 2 BGB (ohne Bestimmung des Schuldners zuletzt die ältere Schuld). Dass Mietfuchs mehrere offene Abrechnungen eines Mieters als gleichartig behandelt und die älteste zuerst ausgleicht, ist eine Auslegung; nennt der Mieter eine Abrechnung, kann Mietfuchs das noch nicht abbilden (§ 366 Abs. 1 BGB).',
+    norm: '§ 366 Abs. 1 BGB (die Zahlung gilt der Schuld, die der Schuldner bei der Leistung bestimmt); § 366 Abs. 2 BGB (ohne Bestimmung zuletzt die ältere Schuld). Dass Mietfuchs mehrere offene Abrechnungen eines Mieters ohne Bestimmung als gleichartig behandelt und die älteste zuerst ausgleicht, ist eine Auslegung. Zur Zahlungserinnerung § 286 Abs. 1 BGB (Wortlaut am 30.11.2026 gelesen).',
     needed: 'Ja, sobald Sie eine Abrechnung abschließen und Zahlungen im Mietkonto erfassen. Mietfuchs zeigt nur, was offen ist; ob und seit wann der Mieter in Verzug ist, sagt es nicht.',
   },
   // #311: Der Hinweis „Vorauszahlung im angebrochenen Monat“ verweist hierher. Die Monatsregel ist eine

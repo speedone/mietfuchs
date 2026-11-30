@@ -36,4 +36,22 @@ DROP TABLE `bank_transactions`;--> statement-breakpoint
 ALTER TABLE `__new_bank_transactions` RENAME TO `bank_transactions`;--> statement-breakpoint
 PRAGMA foreign_keys=ON;--> statement-breakpoint
 CREATE INDEX `bank_transactions_account_date_idx` ON `bank_transactions` (`account_id`,`booking_date`);--> statement-breakpoint
-CREATE INDEX `bank_transactions_fingerprint_idx` ON `bank_transactions` (`fingerprint`);
+CREATE INDEX `bank_transactions_fingerprint_idx` ON `bank_transactions` (`fingerprint`);--> statement-breakpoint
+CREATE TABLE `__new_payments` (
+	`id` text PRIMARY KEY NOT NULL,
+	`tenancy_id` text NOT NULL,
+	`date` text NOT NULL,
+	`amount_cents` integer NOT NULL,
+	`note` text,
+	`kind` text DEFAULT 'rent' NOT NULL,
+	`designated_month` text,
+	`designated_settlement` text,
+	FOREIGN KEY (`tenancy_id`) REFERENCES `tenancies`(`id`) ON UPDATE no action ON DELETE cascade,
+	CONSTRAINT "payments_kind_known" CHECK("kind" IN ('rent', 'settlement')),
+	CONSTRAINT "payments_designated_month_valid" CHECK("designated_month" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND CAST(substr("designated_month", 6, 2) AS INTEGER) BETWEEN 1 AND 12),
+	CONSTRAINT "payments_designated_settlement_valid" CHECK("designated_settlement" IS NULL OR ("kind" = 'settlement' AND ("designated_settlement" GLOB 'objekt:?*|[0-9][0-9][0-9][0-9]-[0-9][0-9]' OR "designated_settlement" GLOB 'anlage:?*|[0-9][0-9][0-9][0-9]-[0-9][0-9]')))
+);
+--> statement-breakpoint
+INSERT INTO `__new_payments`("id", "tenancy_id", "date", "amount_cents", "note", "kind", "designated_month", "designated_settlement") SELECT "id", "tenancy_id", "date", "amount_cents", "note", "kind", "designated_month", "designated_settlement" FROM `payments`;--> statement-breakpoint
+DROP TABLE `payments`;--> statement-breakpoint
+ALTER TABLE `__new_payments` RENAME TO `payments`;

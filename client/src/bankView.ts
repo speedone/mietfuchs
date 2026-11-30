@@ -13,7 +13,9 @@ export type RowTarget = 'rent' | 'settlement' | 'depositReceived' | 'depositRefu
 // behalten); `amountText` ist die Eingabe im Betragsfeld, solange sie nicht als Betrag lesbar ist.
 // `month` (#693): der Monat laut Verwendungszweck einer Mietzahlung, wie das Monatsfeld ihn meldet ('JJJJ-MM' oder der
 // Text, solange er kein Monat ist); fehlt ohne Monat. Vorbelegt nur aus dem Vorschlag des Servers.
-export type RowPart = { key: string; tenancyId: string | null; target: RowTarget | null; refId?: string; amountCents: number; amountText?: string; month?: string }
+// `settlement` (#763): die Abrechnung, für die der Vorschlag die Zahlung bestimmt (`designatedSettlement`); geht nur bei Art
+// „Abrechnung“ mit, gesehen und geändert wird sie danach im Fenster der Zahlung im Mietkonto.
+export type RowPart = { key: string; tenancyId: string | null; target: RowTarget | null; refId?: string; amountCents: number; amountText?: string; month?: string; settlement?: string }
 export type BankRow = { tx: BankTransactionView; parts: RowPart[]; selected: boolean; setAside: BankSetAside | null }
 
 export const BANK_TARGET_OPTIONS: readonly { value: RowTarget; label: string }[] = [
@@ -31,9 +33,9 @@ export const SET_ASIDE_OPTIONS: readonly { value: BankSetAside; label: string }[
   { value: 'other', label: 'Sonstiges' },
 ]
 
-function rowTargetOf(target: BankLinkTarget): { target: RowTarget; refId?: string; month?: string } {
+function rowTargetOf(target: BankLinkTarget): { target: RowTarget; refId?: string; month?: string; settlement?: string } {
   switch (target.type) {
-    case 'newPayment': return target.kind === 'settlement' ? { target: 'settlement' } : { target: 'rent', ...(target.designatedMonth ? { month: target.designatedMonth } : {}) }
+    case 'newPayment': return target.kind === 'settlement' ? { target: 'settlement', ...(target.designatedSettlement ? { settlement: target.designatedSettlement } : {}) } : { target: 'rent', ...(target.designatedMonth ? { month: target.designatedMonth } : {}) }
     case 'deposit': return { target: target.kind === 'received' ? 'depositReceived' : 'depositRefunded' }
     case 'existingPayment': return { target: 'existingPayment', refId: target.paymentId }
     case 'existingDeposit': return { target: 'existingDeposit', refId: target.depositEntryId }
@@ -46,7 +48,7 @@ function linkTargetOf(part: RowPart): BankLinkTarget | null {
       const month = parseMonthText(part.month ?? '')
       return { type: 'newPayment', kind: 'rent', ...(month.kind === 'month' ? { designatedMonth: month.key } : {}) }
     }
-    case 'settlement': return { type: 'newPayment', kind: 'settlement' }
+    case 'settlement': return { type: 'newPayment', kind: 'settlement', ...(part.settlement ? { designatedSettlement: part.settlement } : {}) }
     case 'depositReceived': return { type: 'deposit', kind: 'received' }
     case 'depositRefunded': return { type: 'deposit', kind: 'refunded' }
     case 'existingPayment': return part.refId ? { type: 'existingPayment', paymentId: part.refId } : null

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "18975fe4-284e-4073-9e94-2ce284c443aa",
-  "prevId": "698c9a53-62d3-4fc4-835b-55a970eaef86",
+  "id": "534eff46-a573-4edb-8d23-10f15ff5303e",
+  "prevId": "1219a2ce-e926-4cc2-a3fe-29a8c49f33fc",
   "tables": {
     "ai_slots": {
       "name": "ai_slots",
@@ -6369,6 +6369,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "designated_settlement": {
+          "name": "designated_settlement",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {},
@@ -6397,6 +6404,10 @@
         "payments_designated_month_valid": {
           "name": "payments_designated_month_valid",
           "value": "\"designated_month\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND CAST(substr(\"designated_month\", 6, 2) AS INTEGER) BETWEEN 1 AND 12"
+        },
+        "payments_designated_settlement_valid": {
+          "name": "payments_designated_settlement_valid",
+          "value": "\"designated_settlement\" IS NULL OR (\"kind\" = 'settlement' AND (\"designated_settlement\" GLOB 'objekt:?*|[0-9][0-9][0-9][0-9]-[0-9][0-9]' OR \"designated_settlement\" GLOB 'anlage:?*|[0-9][0-9][0-9][0-9]-[0-9][0-9]'))"
         }
       }
     },

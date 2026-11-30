@@ -542,7 +542,7 @@ const RENT = { type: 'newPayment', kind: 'rent' }
 
 test('#308: Nachzahlung ohne Zweck bei ausgeglichenem Mietkonto wird gelb als Abrechnung vorgeschlagen', () => {
   const s = suggest(tx('2026-03-10', 30000, { purpose: 'Ueberweisung' }), settled())
-  assert.deepEqual(s, { tenancyId: 't1', target: { type: 'newPayment', kind: 'settlement' }, light: 'yellow', reason: 'Betrag wie die offene Nachzahlung aus der Abrechnung 2025; das Mietkonto ist sonst ausgeglichen' })
+  assert.deepEqual(s, { tenancyId: 't1', target: { type: 'newPayment', kind: 'settlement', designatedSettlement: 'h|2025-01' }, light: 'yellow', reason: 'Betrag wie die offene Nachzahlung aus der Abrechnung 2025; das Mietkonto ist sonst ausgeglichen' })
   assert.deepEqual(suggest(tx('2026-03-10', 30000), settled([{}], null))?.target, RENT, 'ohne Mietkonto keine Aussage')
   assert.deepEqual(suggest(tx('2026-03-10', 30000), settled([{}], { ...BALANCED, arrearsCents: 80000 }))?.target, RENT, 'Rückstand: vielleicht Miete')
   assert.deepEqual(suggest(tx('2026-03-10', 30000), settled([{}], { ...BALANCED, uncertain: true }))?.target, RENT, 'mehr angerechnet als gezahlt')
@@ -553,9 +553,9 @@ test('#308: Nachzahlung ohne Zweck bei ausgeglichenem Mietkonto wird gelb als Ab
 test('#308: Miete und Nachzahlung in einer Überweisung ergeben die Aufteilung', () => {
   const s = suggest(tx('2026-03-02', 110000), settled([{}], UNPAID_MONTH))
   assert.deepEqual(s, {
-    tenancyId: 't1', target: { type: 'newPayment', kind: 'settlement' }, light: 'yellow',
+    tenancyId: 't1', target: { type: 'newPayment', kind: 'settlement', designatedSettlement: 'h|2025-01' }, light: 'yellow',
     reason: 'Betrag wie Monatsmiete (800,00 €) und offene Nachzahlung aus der Abrechnung 2025 (300,00 €); das Mietkonto ist sonst ausgeglichen',
-    parts: [{ amountCents: 80000, target: { type: 'newPayment', kind: 'rent' } }, { amountCents: 30000, target: { type: 'newPayment', kind: 'settlement' } }],
+    parts: [{ amountCents: 80000, target: { type: 'newPayment', kind: 'rent' } }, { amountCents: 30000, target: { type: 'newPayment', kind: 'settlement', designatedSettlement: 'h|2025-01' } }],
   })
   assert.equal(suggest(tx('2026-03-02', 110000), settled([{}], BALANCED))?.parts, undefined, 'Miete des Monats schon bezahlt')
   const overdue = { sollCents: 80000, paidCents: 0, overdue: true }
@@ -567,7 +567,7 @@ test('#308: Miete und Nachzahlung in einer Überweisung ergeben die Aufteilung',
 
 test('#308: Auszahlung eines offenen Guthabens an den Mieter, auch nach dem Auszug mit Kaution', () => {
   const s = suggest(tx('2026-03-10', -12000), settled([{ dueCents: -12000 }], null))
-  assert.deepEqual(s, { tenancyId: 't1', target: { type: 'newPayment', kind: 'settlement' }, light: 'yellow', reason: 'Betrag wie das offene Guthaben aus der Abrechnung 2025' })
+  assert.deepEqual(s, { tenancyId: 't1', target: { type: 'newPayment', kind: 'settlement', designatedSettlement: 'h|2025-01' }, light: 'yellow', reason: 'Betrag wie das offene Guthaben aus der Abrechnung 2025' })
   const ended = tenancy({ end: '2025-12-31' })
   const received: DepositEntry = { id: 'd', tenancyId: 't1', date: '2025-01-05', kind: 'received', amountCents: 240000 }
   assert.equal(suggest(tx('2026-03-10', -12000), settled([{ dueCents: -12000 }], null, { tenancies: [ended], depositEntries: [received] }))?.reason, 'Betrag wie das offene Guthaben aus der Abrechnung 2025')

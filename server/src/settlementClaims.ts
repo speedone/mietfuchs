@@ -104,33 +104,61 @@ export function closedBalancesOf(input: {
   return out
 }
 
-type SettlementPayment = Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents' | 'kind'>
+type SettlementPayment = Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents' | 'kind'> & Partial<Pick<Payment, 'designatedSettlement'>>
+
+// Der Schlüssel, mit dem eine Zahlung eine Abrechnung bestimmt (`Payment.designatedSettlement`): der Schlüssel des
+// Postens ohne Mietverhältnis, also `objekt:<Objekt>|<Zeitraum>` bzw. `anlage:<Anlage>|<Heizperiode>`.
+export const designationOf = (b: Pick<ClosedBalance, 'key' | 'tenancyId'>): string => b.key.slice(0, b.key.length - b.tenancyId.length - 1)
+
+export type UnassignedPart = ClaimPayment & { tenancyId: string; designatedSettlement?: string }
 
 // Regel 2: der offene Rest je Abrechnung, die angerechneten Teile jeder Zahlung und der Rest, der keiner Abrechnung
 // zuzuordnen ist. Jede Zahlung zählt genau einmal: Summe ihrer Teile plus Rest gleich ihrem Betrag.
+// **Bestimmung des Mieters zuerst** (§ 366 Abs. 1 BGB, Durchsicht M1): Eine Zahlung, die für eine Abrechnung bestimmt ist
+// (`designatedSettlement`), tilgt nur deren Posten dieses Mietverhältnisses, in ihrer Richtung; was darüber hinausgeht,
+// steht als nicht zugeordnet da (mit der Bestimmung), statt still einen anderen Posten zu tilgen. Erst danach tilgen die
+// Zahlungen ohne Bestimmung nach § 366 Abs. 2 BGB, die älteste Abrechnung zuerst. Gibt es den bestimmten Posten nicht
+// (wieder geöffnet, Zeitraum gelöscht, anderes Mietverhältnis), gilt die Zahlung als unbestimmt (`stale`).
 export function settlementLedgerOf<B extends ClosedBalance>(balances: readonly B[], payments: readonly SettlementPayment[]): {
   open: (B & { openCents: number; payments: ClaimPayment[] })[]
-  unassigned: (ClaimPayment & { tenancyId: string })[]
+  unassigned: UnassignedPart[]
+  stale: { paymentId: string; designatedSettlement: string }[]
 } {
   const open = balances.map((b) => ({ ...b, openCents: b.dueCents, payments: [] as ClaimPayment[] }))
   const oldestFirst = [...open].sort((a, b) => compareText(a.periodTo, b.periodTo) || compareText(a.key, b.key))
+  const byKey = new Map(open.map((o) => [o.key, o]))
   const settlementPayments = payments.filter((p) => p.kind === 'settlement' && p.amountCents !== 0)
     .sort((a, b) => compareText(a.date, b.date) || compareText(a.id, b.id))
-  const unassigned: (ClaimPayment & { tenancyId: string })[] = []
+  const unassigned: UnassignedPart[] = []
+  const stale: { paymentId: string; designatedSettlement: string }[] = []
+  const take = (o: (typeof open)[number], p: SettlementPayment, sign: number, rest: number): number => {
+    const cents = Math.min(rest, Math.abs(o.openCents))
+    if (cents === 0) return rest
+    o.openCents -= sign * cents
+    o.payments.push({ paymentId: p.id, date: p.date, cents: sign * cents })
+    return rest - cents
+  }
+  const undesignated: SettlementPayment[] = []
   for (const p of settlementPayments) {
+    const d = p.designatedSettlement
+    if (d === undefined || d === null) { undesignated.push(p); continue }
+    const o = byKey.get(`${d}|${p.tenancyId}`)
+    if (o === undefined) { stale.push({ paymentId: p.id, designatedSettlement: d }); undesignated.push(p); continue }
+    const sign = Math.sign(p.amountCents)
+    const rest = Math.sign(o.openCents) === sign ? take(o, p, sign, Math.abs(p.amountCents)) : Math.abs(p.amountCents)
+    if (rest > 0) unassigned.push({ paymentId: p.id, tenancyId: p.tenancyId, date: p.date, cents: sign * rest, designatedSettlement: d })
+  }
+  for (const p of undesignated) {
     const sign = Math.sign(p.amountCents)
     let rest = Math.abs(p.amountCents)
     for (const o of oldestFirst) {
       if (rest === 0) break
       if (o.tenancyId !== p.tenancyId || compareText(o.periodTo, p.date) >= 0 || Math.sign(o.openCents) !== sign) continue
-      const take = Math.min(rest, Math.abs(o.openCents))
-      o.openCents -= sign * take
-      o.payments.push({ paymentId: p.id, date: p.date, cents: sign * take })
-      rest -= take
+      rest = take(o, p, sign, rest)
     }
     if (rest > 0) unassigned.push({ paymentId: p.id, tenancyId: p.tenancyId, date: p.date, cents: sign * rest })
   }
-  return { open, unassigned }
+  return { open, unassigned, stale }
 }
 
 // Nur der offene Rest, für den Vorschlag im Kontoauszug.
@@ -168,17 +196,19 @@ export function settlementClaimsView(stock: Parameters<typeof claimsOfStock>[0] 
     const t = tenancyOf.get(tenancyId)
     return { tenantName: t?.tenantName ?? '', unitName: (t && unitOf.get(t.unitId)?.name) ?? '', tenancyEnd: t?.end ?? null, propertyId: t ? unitOf.get(t.unitId)?.propertyId ?? null : null }
   }
-  const { open, unassigned } = claimsOfStock(stock)
+  const { open, unassigned, stale } = claimsOfStock(stock)
   const claims: SettlementClaim[] = open.filter((o) => o.source.propertyId === propertyId).map((o) => {
     const n = names(o.tenancyId)
     return {
-      key: o.key, tenancyId: o.tenancyId, tenantName: n.tenantName, unitName: n.unitName, tenancyEnd: n.tenancyEnd, label: o.label,
+      key: o.key, designation: designationOf(o), tenancyId: o.tenancyId, tenantName: n.tenantName, unitName: n.unitName, tenancyEnd: n.tenancyEnd, label: o.label,
       source: o.source, periodTo: o.periodTo, sentAt: o.sentAt, closedOn: o.closedOn, dueCents: o.dueCents, openCents: o.openCents, payments: o.payments,
     }
   }).sort((a, b) => compareText(b.periodTo, a.periodTo) || compareText(a.unitName, b.unitName) || compareText(a.tenantName, b.tenantName) || compareText(a.key, b.key))
   const rest: UnassignedSettlementPayment[] = unassigned.flatMap((u) => {
     const n = names(u.tenancyId)
-    return n.propertyId === propertyId ? [{ paymentId: u.paymentId, tenancyId: u.tenancyId, tenantName: n.tenantName, unitName: n.unitName, date: u.date, cents: u.cents }] : []
+    return n.propertyId === propertyId ? [{ paymentId: u.paymentId, tenancyId: u.tenancyId, tenantName: n.tenantName, unitName: n.unitName, date: u.date, cents: u.cents, ...(u.designatedSettlement ? { designatedSettlement: u.designatedSettlement } : {}) }] : []
   })
-  return { claims, unassigned: rest }
+  const paymentTenancy = new Map(stock.payments.map((p) => [p.id, p.tenancyId]))
+  const staleHere = stale.filter((x) => names(paymentTenancy.get(x.paymentId) ?? '').propertyId === propertyId)
+  return { claims, unassigned: rest, staleDesignations: staleHere }
 }

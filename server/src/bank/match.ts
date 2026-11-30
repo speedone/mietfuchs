@@ -33,6 +33,7 @@ import { addIsoDays } from './coverage.ts'
 import { normalizeIban } from './statement.ts'
 import { monthInPurpose, purposeMonthLabel } from './purposeMonth.ts'
 import { matchSettlement, type OpenSettlement, type RentAccount } from './settlementMatch.ts'
+import { designationOf } from '../settlementClaims.ts'
 import type { BankTransaction, TenancyPayer } from './model.ts'
 
 export type MatchTenancy = Pick<Tenancy, 'id' | 'start' | 'end' | 'depositCents' | 'depositStatus' | 'depositForm'> & { iban?: string | null }
@@ -467,9 +468,9 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
     // #308: Ein Ausgang in Höhe des offenen Guthabens ist dessen Auszahlung; gleicht er zugleich der Kaution, die nach dem
     // Auszug noch beim Vermieter liegt, bleibt es bei der Rückzahlung der Kaution.
     const payout = settlementMatch(null)
-    if (payout && !(t.end !== null && tx.bookingDate > t.end && balance === -tx.amountCents)) {
+    if (payout?.type === 'settlement' && !(t.end !== null && tx.bookingDate > t.end && balance === -tx.amountCents)) {
       takes(payout.settlement.key)
-      return yellow({ type: 'newPayment', kind: 'settlement' }, `Betrag wie das offene Guthaben aus der ${payout.settlement.label}`)
+      return yellow({ type: 'newPayment', kind: 'settlement', designatedSettlement: designationOf(payout.settlement) }, `Betrag wie das offene Guthaben aus der ${payout.settlement.label}`)
     }
     if (t.end !== null && tx.bookingDate > t.end && balance > 0) return yellow({ type: 'deposit', kind: 'refunded' }, 'Auszahlung nach dem Auszug, die Kaution liegt noch bei Ihnen')
     // Nennt der Zweck die Kaution, ist der Ausgang kein Guthaben der Abrechnung (Systemprüfung): auch ohne Buchung, wenn nur
@@ -505,12 +506,18 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
   // #308: Nachzahlung am Betrag, nur mit bekanntem Mietkonto (sonst lässt sich „sonst ausgeglichen“ nicht sagen).
   const account = ctx.rentAccount?.(t.id, tx.bookingDate.slice(0, 7)) ?? null
   const owed = account ? settlementMatch(account) : null
-  if (owed) takes(owed.settlement.key)
+  // Eine Teilzahlung reserviert nichts: Der Rest bleibt offen, ein weiterer Umsatz kann ihn begleichen.
+  if (owed && owed.type !== 'partial') takes(owed.settlement.key)
   if (owed?.type === 'settlement') {
-    return yellow({ type: 'newPayment', kind: 'settlement' }, `Betrag wie die offene Nachzahlung aus der ${owed.settlement.label}; das Mietkonto ist sonst ausgeglichen`)
+    return yellow({ type: 'newPayment', kind: 'settlement', designatedSettlement: designationOf(owed.settlement) }, `Betrag wie die offene Nachzahlung aus der ${owed.settlement.label}; das Mietkonto ist sonst ausgeglichen`)
+  }
+  if (owed?.type === 'partial') {
+    const s = owed.settlement
+    return yellow({ type: 'newPayment', kind: 'settlement', ...(s ? { designatedSettlement: designationOf(s) } : {}) },
+      s ? `Teilzahlung auf die offene Nachzahlung aus der ${s.label} (${euro(s.openCents)}); die Miete des Monats ist bezahlt` : 'Teilzahlung auf eine offene Nachzahlung aus der Abrechnung; die Miete des Monats ist bezahlt. Bitte prüfen Sie, für welche Abrechnung.')
   }
   if (owed?.type === 'split') {
-    const settlementTarget: LinkTarget = { type: 'newPayment', kind: 'settlement' }
+    const settlementTarget: LinkTarget = { type: 'newPayment', kind: 'settlement', designatedSettlement: designationOf(owed.settlement) }
     return {
       ...yellow(settlementTarget, `Betrag wie Monatsmiete (${euro(owed.rentCents)}) und offene Nachzahlung aus der ${owed.settlement.label} (${euro(owed.settlement.openCents)}); das Mietkonto ist sonst ausgeglichen`),
       parts: [{ amountCents: owed.rentCents, target: { type: 'newPayment', kind: 'rent' } }, { amountCents: owed.settlement.openCents, target: settlementTarget }],

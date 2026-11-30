@@ -78,10 +78,21 @@ export function claimPaymentForm(c: SettlementClaim, date: string): PaymentForm 
     note: c.label,
     kind: 'settlement',
     designatedMonth: '',
+    // § 366 Abs. 1 BGB: Wer in der Zeile dieser Abrechnung erfasst, meint diese (#763, Durchsicht M1).
+    designatedSettlement: c.designation,
   }
 }
 
-export const unassignedText = (u: UnassignedSettlementPayment): string =>
+export const unassignedText = (u: UnassignedSettlementPayment, claims: readonly SettlementClaim[] = []): string => {
+  // Bestimmt für eine Abrechnung und mehr als dort offen (#763): Der Rest geht nicht still an eine andere.
+  const own = u.designatedSettlement ? claims.find((c) => c.designation === u.designatedSettlement && c.tenancyId === u.tenancyId) : undefined
+  if (own) {
+    return `${u.tenantName}: Von der Zahlung vom ${fmtDate(u.date)} sind ${fmtEuro(u.cents)} mehr, als für die ${own.label} offen war. ` +
+      'Mietfuchs rechnet sie keiner anderen Abrechnung an. Gilt der Betrag einer anderen, wählen Sie bei der Zahlung unter „Für Abrechnung“ keine Abrechnung oder teilen Sie sie auf zwei Zahlungen auf.'
+  }
+  return unassignedPlain(u)
+}
+const unassignedPlain = (u: UnassignedSettlementPayment): string =>
   `${u.tenantName}: ${fmtEuro(u.cents)} vom ${fmtDate(u.date)} gehören zu keiner abgeschlossenen Abrechnung. ` +
   'Das ist so, wenn die Abrechnung wieder geöffnet ist (nach dem erneuten Abschluss zählt der Betrag wieder), der Mieter mehr gezahlt hat als offen war oder die Abrechnung vor Mietfuchs lag.'
 
@@ -92,4 +103,21 @@ export function cockpitClaimText(claims: SettlementClaims | null, period: Period
   if (!c) return null
   const v = claimView(c)
   return v.badge.text
+}
+
+// K5 der Durchsicht (#763): Hat ein Mieter zugleich ein Guthaben und eine Nachzahlung offen (etwa Betriebskosten und
+// getrennte Heizkosten) und zahlt er nur die Differenz, sind es zwei Zahlungen der Art „Abrechnung“, je für ihre
+// Abrechnung. Je Mieter ein Satz mit den Beträgen aus den Posten; ohne beides keiner.
+export function offsetHints(claims: readonly SettlementClaim[]): string[] {
+  const byTenancy = new Map<string, SettlementClaim[]>()
+  for (const c of claims) if (c.openCents !== 0) byTenancy.set(c.tenancyId, [...(byTenancy.get(c.tenancyId) ?? []), c])
+  return [...byTenancy.values()].flatMap((list) => {
+    const back = list.find((c) => c.openCents > 0)
+    const credit = list.find((c) => c.openCents < 0)
+    if (!back || !credit) return []
+    const diff = back.openCents + credit.openCents
+    const pays = diff > 0 ? `Zahlt ${back.tenantName} nur die Differenz von ${fmtEuro(diff)}` : `Erstatten Sie nur die Differenz von ${fmtEuro(-diff)}`
+    return [`Bei ${back.tenantName} sind eine Nachzahlung von ${fmtEuro(back.openCents)} (${back.label}) und ein Guthaben von ${fmtEuro(-credit.openCents)} (${credit.label}) offen. ` +
+      `${pays}, erfassen Sie zwei Zahlungen der Art „Abrechnung“: ${fmtEuro(back.openCents)} für die ${back.label} und ${fmtEuro(credit.openCents)} für die ${credit.label}.`]
+  })
 }
