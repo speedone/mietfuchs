@@ -1084,6 +1084,10 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   Energie, Tabelle in shared-heating-kind.test.ts), die ein Mietverhältnis mit „Mieter heizt selbst“ trägt. Text: Position, Betrag, die Selbstversorger mit
   Anteil, was zu prüfen ist (löschen, auf andere Wohnungen beschränken, Angabe am Mietverhältnis). Ohne Paragrafen. Für
   diese Positionen entfällt `co2.self-supply-items`.
+- **Aufstellung zur Kaution** (db/deposits.ts): Die getrennte Heizkostenabrechnung einer Anlage steht für einen
+  Selbstversorger aus, sobald eine Position der Anlage in der Heizperiode seine Wohnung treffen kann (`itemReaches` in
+  shared/heatingModel.ts, bewusst weit wie `hasHeatingCost`; #761). Vorher fragte sie nur `settlesHeating` und nannte die
+  Abrechnung nicht, obwohl die Berechnung ihn dort mitrechnet (`co2.self-supply-mixed`).
 - Heizpositionen nur von Selbstversorgern: keine Kürzung nach § 7 Abs. 4 CO2KostAufG oder § 12
   HeizkostenV, sondern `co2.self-supply-items`; gemischt mit Positionen einer Heizanlage
   `co2.self-supply-mixed` (error).

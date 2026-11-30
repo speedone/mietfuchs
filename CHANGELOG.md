@@ -99,6 +99,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietverhältnis), steht danach unter „Offene Umsätze“ als gelber Vorschlag statt „ohne Vorschlag“, auch ohne gemerkten
   Zahler. Eine abgelehnte CSV-Datei nennt den Weg über camt oder MT940 aus dem Online-Banking oder die Erfassung von Hand
   im Mietkonto ([#763](https://github.com/speedone/mietfuchs/issues/763)).
+- Kaution: Trägt ein Mieter mit „Mieter heizt selbst“ eine Position Ihrer Heizanlage (die Abrechnung meldet das als
+  Fehler), nennt die Aufstellung zur Kaution die getrennte Heizkostenabrechnung jetzt auch für ihn als ausstehend; die
+  Berechnung rechnet ihn dort mit ([#761](https://github.com/speedone/mietfuchs/issues/761)).
 - Kosten: Bei einer Position nach Zählern verteilt Mietfuchs, wenn alle bewohnten Wohnungen einen Zähler haben, die
   Differenz zum Hauptzähler wie bisher im Verhältnis der Wohnungszähler auf die Wohnungen. Das sagt jetzt ein Hinweis der
   Abrechnung mit den Mengen, bis Sie unter „Verbrauch ohne eigenen Zähler“ eine Verteilung wählen; die Voreinstellung heißt
