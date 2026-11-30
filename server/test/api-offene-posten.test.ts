@@ -86,3 +86,15 @@ test('#763: Guthaben ausgezahlt (negative Zahlung) ist beglichen; Vorzeichen nie
   await pay(s, a.id, '2026-03-02', -60000)
   assert.equal((await claims(s)).claims[0]?.openCents, 0)
 }))
+
+// Nachprüfung (a): Eine Bestimmung für eine Abrechnung, in der das Mietverhältnis kein Ergebnis hat, wäre sofort veraltet.
+test('#763: Für Abrechnung lehnt eine Abrechnung ab, in der das Mietverhältnis kein Ergebnis hat', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  await tenancy(s, 'EG')
+  const later = await tenancy(s, 'OG', { start: '2026-01-01', prepayments: [{ from: '2026-01', monthlyCents: 15000 }], baseRents: [{ from: '2026-01', monthlyCents: 70000 }] })
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 210000, key: 'area' }) })
+  await close(s, '2026-02-20')
+  const d = (await claims(s)).claims[0]?.designation ?? assert.fail('Posten fehlt')
+  const res = await json(s, 'POST', '/api/payments', { tenancyId: later.id, date: '2026-03-01', amountCents: 1000, kind: 'settlement', designatedSettlement: d })
+  assert.equal(res.status, 400)
+  assert.match(((await res.json()) as { error: string }).error, /kein Ergebnis/)
+}))

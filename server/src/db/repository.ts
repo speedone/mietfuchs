@@ -62,6 +62,7 @@ import { isSplitPart, splitByService } from '../serviceSplit.ts'
 import { splitBlocker } from '../../../shared/splitPart.ts'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
 import { recordMark } from '../../../shared/recordMark.ts'
+import { balancesIn } from '../settlementClaims.ts'
 import { allowsSpread, isSpreadYears, spreadPartsRefusal, spreadQuestions, spreadRestQuestions } from '../../../shared/spread.ts'
 import { allowsPaidOn, isPaidOnDate, joinQuestions, paidOnQuestions, splitPaidOnQuestions, taxYearQuestions, type YearSpan } from '../../../shared/paidOn.ts'
 import { statedOutflowYear } from '../outflow.ts'
@@ -940,11 +941,15 @@ async function guardSettlementDesignation(db: Executor, before: Payment | null, 
   const period = parsePeriodKey(periodText ?? '')
   const [t] = await db.select({ propertyId: units.propertyId }).from(tenancies).innerJoin(units, eq(units.id, tenancies.unitId)).where(eq(tenancies.id, after.tenancyId))
   if (!t || owner === undefined || period === null) return
-  const closed = kind === 'objekt'
-    ? owner === t.propertyId && (await db.select({ id: closedSettlements.id }).from(closedSettlements).where(and(eq(closedSettlements.propertyId, owner), eq(closedSettlements.period, period)))).length > 0
-    : (await db.select({ id: closedHeatingSettlements.id }).from(closedHeatingSettlements).innerJoin(heatingPlants, eq(heatingPlants.id, closedHeatingSettlements.plantId))
-        .where(and(eq(closedHeatingSettlements.plantId, owner), eq(closedHeatingSettlements.period, period), eq(heatingPlants.propertyId, t.propertyId)))).length > 0
-  if (!closed) throw new PaymentError('Diese Abrechnung ist nicht (mehr) abgeschlossen. Eine Zahlung lässt sich nur einer abgeschlossenen Abrechnung des Mietverhältnisses zuordnen; wählen Sie bei „Für Abrechnung“ eine andere oder keine.')
+  const [row] = kind === 'objekt'
+    ? owner === t.propertyId ? await db.select({ settlement: closedSettlements.settlement }).from(closedSettlements).where(and(eq(closedSettlements.propertyId, owner), eq(closedSettlements.period, period))) : []
+    : await db.select({ settlement: closedHeatingSettlements.settlement }).from(closedHeatingSettlements).innerJoin(heatingPlants, eq(heatingPlants.id, closedHeatingSettlements.plantId))
+        .where(and(eq(closedHeatingSettlements.plantId, owner), eq(closedHeatingSettlements.period, period), eq(heatingPlants.propertyId, t.propertyId)))
+  if (!row) throw new PaymentError('Diese Abrechnung ist nicht (mehr) abgeschlossen. Eine Zahlung lässt sich nur einer abgeschlossenen Abrechnung des Mietverhältnisses zuordnen; wählen Sie bei „Für Abrechnung“ eine andere oder keine.')
+  // Nachprüfung (a): Ohne Ergebnis des Mietverhältnisses in dieser Abrechnung gäbe es keinen Posten, die Zahlung wäre sofort
+  // veraltet. Gelesen über den Leser des Stands (settlementClaims.ts, openFrozen).
+  const own = balancesIn(row.settlement, kind === 'anlage').get(after.tenancyId) ?? 0
+  if (own === 0) throw new PaymentError('Das Mietverhältnis hat in dieser Abrechnung kein Ergebnis (weder Nachzahlung noch Guthaben); eine Zahlung lässt sich ihr deshalb nicht zuordnen. Wählen Sie bei „Für Abrechnung“ eine andere oder keine.')
 }
 
 // Eine Zahlung mit einer Angabe, die es nicht gibt (#280). Die Meldung ist für den Nutzer
