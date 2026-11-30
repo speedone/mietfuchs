@@ -277,7 +277,7 @@ export async function bookDecisions(id: string, decisions: readonly LineDecision
 }
 
 // Sichtprüfung E30: Die Kennzeichnung offener Zeilen trägt die Farbe der schlechtesten Ampel, nicht Grün für „bitte
-// prüfen“; im Eingang wie auf der Seite Kosten (#490, dort vorher immer gelb).
+// prüfen“ (#490, auf der früheren Ablage der Seite Kosten vorher immer gelb).
 export function openBadgeClass(v: Pick<AssessmentView, 'lines'>): 'badge red' | 'badge amber' | 'badge green' {
   const levels = v.lines.filter((l) => l.state === 'open').map((l) => l.suggestion?.level)
   return levels.includes('rot') ? 'badge red' : levels.includes('gelb') ? 'badge amber' : 'badge green'

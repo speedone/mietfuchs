@@ -35,19 +35,13 @@ async function created(): Promise<AssessmentView> {
   return fake.assessments[0] ?? expect.fail('keine Auswertung')
 }
 
-const show = (a: AssessmentView, page?: 'kosten') => render(
+const show = (a: AssessmentView) => render(
   <PropertyProvider><UIProvider>
-    <AssessmentReview assessment={a} units={[]} onChange={() => {}} onOpenItem={() => {}} page={page} />
+    <AssessmentReview assessment={a} units={[]} onChange={() => {}} onOpenItem={() => {}} />
   </UIProvider></PropertyProvider>,
 )
 
-test('angelegte Zeile auf der Seite Kosten: der Satz nennt die Liste auf dieser Seite, ohne „Position öffnen“', async () => {
-  show(await created(), 'kosten')
-  expect(await screen.findByText(/Rückgängig machen Sie das in der Liste der Kostenpositionen auf dieser Seite: Löschen Sie die Position mit dem Papierkorb an ihrer Zeile \(„Kostenposition löschen“\)\./)).toBeTruthy()
-  expect(screen.queryByText(/auf der Seite Kosten/)).toBeNull()
-  expect(screen.queryByRole('button', { name: /Position öffnen/ })).toBeNull()
-})
-
+// Seit #765 (Punkt 5) prüft nur noch der Eingang der Seite Belege; die Seite Kosten zeigt keine Auswertung mehr.
 test('angelegte Zeile außerhalb der Seite Kosten: der Satz führt auf die Seite Kosten, mit „Position öffnen“', async () => {
   show(await created())
   expect(await screen.findByText(/Rückgängig machen Sie das auf der Seite Kosten:/)).toBeTruthy()

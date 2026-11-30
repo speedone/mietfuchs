@@ -435,7 +435,7 @@ test('dark: gilt nicht im Druck', () => {
 // Seit #528 auch der Anmeldedialog (LoginDialog.tsx): ein Formular über der Seite, wenn die Sitzung abgelaufen ist.
 const DIALOG_FILES = new Set(['./components/MobileNav.tsx', './components/Drawer.tsx', './components/feedback.tsx', './components/LoginDialog.tsx'])
 const POPOVER_FILES = new Set(['./components/popover.tsx', './components/feedback.tsx'])
-const POPOVER_USERS = new Set(['./components/MonthField.tsx', './components/Term.tsx'])
+const POPOVER_USERS = new Set(['./components/MonthField.tsx', './components/Term.tsx', './components/ActionMenu.tsx'])
 const dialogUses = (src: string) => [...src.matchAll(/<dialog\b|\bshowModal\s*\(|role=["'{`]+(?:alert)?dialog\b/g)].map((m) => m[0])
 const popoverUses = (src: string) => [...src.matchAll(/\bpopover(?:=|:\s*['"])|\b(?:show|hide|toggle)Popover\s*\(/g)].map((m) => m[0])
 test('S12: Dialoge und Popover nur in den erlaubten Bausteinen', () => {

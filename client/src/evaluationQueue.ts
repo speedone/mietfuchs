@@ -14,8 +14,8 @@
 // der gerade ausgewertet wurde, und ein Abbruch löschte auch den.
 //
 // Ausgewertet wird nacheinander, denn ein lokales Modell verarbeitet sinnvoll nur eine Anfrage
-// gleichzeitig. Schnellerfassung und Kosten werten über denselben Eingang aus (`/api/intake`), der Rechnung und
-// Zählerfoto unterscheidet. Gebucht wird danach über die gespeicherte Auswertung („Auswertung prüfen“), ein
+// gleichzeitig. Ausgewertet wird über `/api/intake`, das Rechnung und Zählerfoto unterscheidet; abgelegt wird seit #765
+// nur im Eingang der Seite Belege (die Seite Kosten verweist dorthin, inboxReferral.ts). Gebucht wird danach über die gespeicherte Auswertung („Auswertung prüfen“), ein
 // Zählerstand mit „Ablesung übernehmen“.
 import { createContext, createElement, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { aiRequest, type AiProgress } from './aiRequest'
@@ -41,8 +41,8 @@ export type QueueTarget = {
   period?: string
   // Kantenlänge der Seitenbilder eines Scans (Einstellung „Erweitert“, #35)
   pageImageEdge?: number
-  // 'rechnung': Der Beleg ist eine Rechnung, der Server fragt das Modell nicht nach der Belegart (Seite Kosten, #490,
-  // und „Als Rechnung auswerten“ an einem erkannten Zählerfoto).
+  // 'rechnung': Der Beleg ist eine Rechnung, der Server fragt das Modell nicht nach der Belegart („Als Rechnung
+  // auswerten“ an einem erkannten Zählerfoto; bis #765 auch die Ablage der Seite Kosten).
   docType?: 'rechnung'
 }
 
@@ -58,7 +58,7 @@ export type QueueBase = {
 }
 
 // Was die Seiten am Eintrag ändern: den geprüften Zählerstand (ab der ersten Eingabe) und die Auswertung nach einer
-// Buchung auf der Seite Kosten.
+// Buchung.
 export type QueueData = { reading?: ReadingCandidate; assessment?: AssessmentView }
 
 export type QueueEntry = QueueBase & {
@@ -106,24 +106,13 @@ export const isOpenEntry = (entry: QueueEntry): boolean =>
 export const waitingLabel = (entry: Pick<QueueEntry, 'file' | 'storing'>): string =>
   (entry.file ? 'gespeichert, wartet …' : entry.storing ? 'wird gespeichert …' : 'wartet auf das Speichern …')
 // Der Satz an einem abgebrochenen oder gescheiterten Eintrag, dessen Beleg in der Ablage liegt: Verloren ist nur die
-// Auswertung. **Wo er liegt, sagt der Bestand der Seite** (`storedPlaces`), nicht die Erinnerung der Schlange: Ist der
+// Auswertung. **Wo er liegt, sagt der Bestand der Seite** (`StoredPlaces`, im Eingang aus „Ohne Position“ und den Zählerfotos des
+// Ordners), nicht die Erinnerung der Schlange: Ist der
 // Beleg inzwischen gelöscht, zugeordnet, gebucht oder neu ausgewertet (dann steht er unter „Zu prüfen“), gibt es
 // keinen Satz; ein vom Server schon als Zählerfoto erkanntes Bild steht im Ordner unter „Zählerfotos“.
 export const STORED_NOTE = 'Der Beleg ist gespeichert und steht auf der Seite Belege im Eingang unter „Ohne Position“.'
 export const STORED_PHOTO_NOTE = 'Das Foto ist gespeichert und steht auf der Seite Belege im Ordner unter „Zählerfotos“.'
 export type StoredPlaces = { free: ReadonlySet<string>; photos: ReadonlySet<string> }
-type StoredUpload = { file: string; kind?: string; bookedItemIds?: readonly string[]; assessment?: { open?: boolean } | null }
-// `linked`: die Belege, auf die eine Kostenposition zeigt (`invoiceFile`)
-export function storedPlaces(uploads: readonly StoredUpload[], linked: ReadonlySet<string>): StoredPlaces {
-  const free = new Set<string>()
-  const photos = new Set<string>()
-  for (const u of uploads) {
-    if (linked.has(u.file) || (u.bookedItemIds?.length ?? 0) > 0) continue
-    if (u.kind === 'meterPhoto') photos.add(u.file)
-    else if (!u.assessment?.open) free.add(u.file)
-  }
-  return { free, photos }
-}
 export function storedNote(entry: Pick<QueueEntry, 'status' | 'file'>, places: StoredPlaces): string {
   if ((entry.status !== 'abgebrochen' && entry.status !== 'fehler') || !entry.file) return ''
   return places.photos.has(entry.file) ? STORED_PHOTO_NOTE : places.free.has(entry.file) ? STORED_NOTE : ''

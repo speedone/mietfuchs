@@ -5,6 +5,7 @@
 // Absenden zeigt unsere Sammelmeldung (es gibt kein `<form>`, dessen Prüfung des Browsers vorgreifen könnte).
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { chooseAction } from '../testing/actionMenu'
 import type { ReactNode } from 'react'
 import type { HeatingPeriodView, HeatingPlant, Meter, Tenancy, Unit } from '../types'
 import FuelCard from '../components/FuelCard'
@@ -154,7 +155,7 @@ test('eigene Heizkostenabrechnung: Warmwasser, Wärmeschutz, beide Anteile', asy
 // #346 Schritt 7: die Formulare, die aus Karten und Zeilen ins Seitenfenster gewandert sind.
 test('Mieterwechsel: Auszugsdatum, Mieter, Einzug und Personen', async () => {
   shell(<Stammdaten units={UNITS} tenancies={TENANCIES} settings={null} reload={async () => {}} />)
-  fireEvent.click(await screen.findByRole('button', { name: /^Mieterwechsel$/ }))
+  await chooseAction(await screen.findByRole('button', { name: /^Mehr/ }), 'Mieterwechsel')
   await screen.findByRole('dialog', { name: /^Mieterwechsel/ })
   expect(dialog().textContent).toContain('* Pflichtangabe')
   await requiredMatchesMissing(dialog(), () => fireEvent.click(within(dialog()).getByRole('button', { name: 'Speichern' })), ['Auszugsdatum (letzter Miettag)', 'Mieter', 'Einzug', 'Personen'])

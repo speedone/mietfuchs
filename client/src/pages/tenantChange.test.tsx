@@ -4,6 +4,7 @@
 // dem Speichern nur das Neuladen der Ansicht, sagt die Seite das, statt den Wechsel noch einmal anzubieten.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { chooseAction } from '../testing/actionMenu'
 import type { Meter, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
@@ -82,7 +83,7 @@ const runWizard = async (reload: () => Promise<void>) => {
 
 /** Öffnet das Seitenfenster des Mieterwechsels. */
 async function openChange(): Promise<HTMLElement> {
-  fireEvent.click(await screen.findByRole('button', { name: /^Mieterwechsel$/i }, SLOW))
+  await chooseAction(await screen.findByRole('button', { name: /^Mehr/ }, SLOW), 'Mieterwechsel')
   return screen.findByRole('dialog', { name: /^Mieterwechsel: Müller/ }, SLOW)
 }
 

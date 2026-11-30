@@ -103,7 +103,7 @@ Abrechnung ändert sich.
 Ab Version 0.18 lässt sich die Kaution am Mietverhältnis führen. Am Bestand ändert das Update nichts:
 Ohne Kautionsbuchung gilt weiter der Kautionsstatus, den Sie bisher gewählt haben, und keine Zahl in
 Mietkonto, Abrechnung oder Steuerübersicht ändert sich. Wollen Sie die Kaution führen, legen Sie in den
-Stammdaten am Mietverhältnis mit „Kaution führen“ die Eingänge an; ab der ersten Buchung ergibt sich der
+Stammdaten am Mietverhältnis unter „Mehr“ bei „Kaution führen“ die Eingänge an; ab der ersten Buchung ergibt sich der
 Stand aus den Buchungen. Haben Sie die Kaution bisher als Mietzahlung erfasst und erkennt die Seite Steuer
 das unter „Ist das die Kaution?“, buchen Sie sie dort mit „Als Kaution umbuchen“ um.
 

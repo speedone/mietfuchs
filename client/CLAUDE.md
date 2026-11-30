@@ -56,7 +56,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
 - **Eine Warteschlange der KI-Auswertung für die App** (#490, [evaluationQueue.ts](src/evaluationQueue.ts)):
   `EvaluationQueueProvider` liegt in App.tsx außerhalb des Fragment-Schlüssels, eine Auswertung überlebt also Seiten-,
   Objekt- und Zeitraumwechsel. Jeder Eintrag trägt Objekt, Jahr und Zeitraum des Hochladens und, sobald bekannt, den
-  Namen des Belegs (`file`); Eingang und Kosten zeigen die ihres Objekts und Zeitraums (`belongsTo`), die übrigen nennt
+  Namen des Belegs (`file`); der Eingang zeigt die seines Objekts und Zeitraums (`belongsTo`), die übrigen nennt
   `OtherQueueEntries` mit Sprung (`useSwitchTo`; Einträge gelöschter Objekte und was die Seite schon als Karte zeigt,
   zählen nicht). **Ein abgelegter Beleg ist gespeichert, bevor er ausgewertet wird**: `addFiles` lädt jede
   Datei über `/api/upload` hoch (Objekt und Jahr des Eintrags, also die des Ablegens, auch nach einem Wechsel mitten im
@@ -68,7 +68,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   `waitingLabel`), der Text der Ablage nennt „gespeichert“ als Zeichen, und `unsaved` fragt beim Schließen des Tabs,
   solange etwas wartet. Ein abgebrochener oder gescheiterter Eintrag sagt, wo sein Beleg liegt (`storedNote`), **nach dem
   Bestand der Seite, nicht aus der Erinnerung der Schlange** (`storedPlaces`; im Eingang die Karten unter „Ohne
-  Position“, in Kosten die nach jedem solchen Ende neu geladene Ablage): unter „Ohne Position“, ein schon als Zählerfoto
+  Position“): unter „Ohne Position“, ein schon als Zählerfoto
   erkanntes Bild im Ordner unter „Zählerfotos“, sonst (gelöscht, zugeordnet, gebucht, neu ausgewertet) kein Satz;
   `addStored` räumt den alten Eintrag desselben Belegs. Eine leere Datei (0 Byte) wird nicht hochgeladen, sondern ist
   ein Fehler mit Satz. Ein PDF, das der Browser nicht lesen kann (beschädigt, Passwort), ist dagegen jetzt gespeichert
@@ -120,12 +120,22 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   `recallAssessment` mit `GET /api/assessments/:id`), dieselbe Karte mit `AssessmentReview`, in der sich eine verknüpfte
   Zeile lösen lässt; gehört sie einem anderen Objekt, wird erst gewechselt. An einer angelegten Zeile nennt
   `AssessmentReview` den Rückweg (Papierkorb in der Kostenliste); „Position öffnen“ geht im Eingang über `onOpenItem`
-  (`openCostItem`, wechselt Objekt und Zeitraum), auf der Seite Kosten (`page="kosten"`) steht nur der Satz. **„Betrag prüfen“** rollt beim Erscheinen in
+  (`openCostItem`, wechselt Objekt und Zeitraum). **„Betrag prüfen“** rollt beim Erscheinen in
   den Blick und bekommt den Fokus (`showAmountCheck`); steht er in der ausgeblendeten Ansicht, nennt ihn ein Hinweis über
   den Reitern mit „Zu „Betrag prüfen““ (`onAmountCheck`). **Ohne KI** kann die Seite „nie eingerichtet“ nicht von „nicht
   erreichbar“ unterscheiden (der Server hat immer eine Voreinstellung); der Satz nennt beides, beschreibt das Erfassen von
-  Hand als normalen Weg und führt mit „Zur Seite Kosten“ weiter. Die Seite Kosten behält ihre eigene Ablage und Prüfung
-  (Regel 4). sessionStorage leert vitestSetup.ts vor jedem Test.
+  Hand als normalen Weg und führt mit „Zur Seite Kosten“ weiter. sessionStorage leert vitestSetup.ts vor jedem Test.
+- **Ein Eingang** (#765, Punkt 5, [inboxReferral.ts](src/inboxReferral.ts)): Abgelegt und ausgewertet wird nur im Eingang
+  der Seite Belege; die frühere Ablage der Seite Kosten (Regel 4 aus #490) ist entfallen. Der Eingang kann alles, was sie
+  konnte, und mehr (offene Auswertungen vom Server, Zählerfotos, Kontoauszug, „Nur ablegen“, ohne KI nur speichern). Die
+  Seite Kosten trägt in der Karte mit der Summe einen Satz und „Zum Eingang“ (nicht, solange die Bestätigung nach dem
+  Anlegen aus dem Beleg ihren eigenen Knopf zeigt), daneben „Beleg auswählen …“ (Dateidialog, derselbe Weg wie das Ziehen),
+  und nennt, was dort für Objekt und Zeitraum ansteht: `inboxOpen` ist **die** Zählung, auch für den Reiter „Eingang“
+  (dafür lädt die Seite den Bestand der Belege, `useReceiptStock`). Den Satz über das Ziehen gibt es nur mit Zeigegerät
+  (`any-pointer: fine`). **Eine auf die Seite Kosten gezogene Datei** (Lauscher an `window`, nur mit Dateien und ohne offenen
+  `dialog`, damit das Feld „Beleg“ des Formulars sie selbst nimmt) geht über `onDropToInbox` an App.tsx (`dropToInbox`):
+  Wechsel in den Eingang, dort `incoming` (je `seq` einmal), abgelegt wie über die Ablage, nachdem die KI gefragt ist
+  (`drop(files, fresh)`). Lehnt der Wechsel ab (offenes Formular), sagt es `INBOX_DROP_REFUSED` als Mitteilung.
 - **Seite „Kontoauszug“** (#188, [pages/Kontoauszug.tsx](src/pages/Kontoauszug.tsx), Logik in [bankView.ts](src/bankView.ts)):
   unabhängig vom gewählten Objekt (`context="none"`), denn ein Konto empfängt Mieten mehrerer Häuser; die
   Mietverhältnisse aller Objekte liefert `GET /api/bank/tenancies`. Einlesen im Seitenfenster
@@ -141,7 +151,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   die Ablehnung eines Auszugs (`isBankFileError`) den Knopf „Zur Seite Kontoauszug“.
 - **Von Hand erfassen aus dem Beleg** (#490 PR 3, #487 Teil 2, Logik in [receiptForm.ts](src/receiptForm.ts)): „Von Hand
   erfassen“ steht an jedem Beleg unter „Ohne Position“ (nicht neben „Weiter prüfen“; ohne KI als Primärknopf, gesperrt
-  bei ungespeichertem Objekt oder Jahr) und an `KeptReceipt` in Eingang und Kosten; Zählerfoto (Seite Zähler) und
+  bei ungespeichertem Objekt oder Jahr) und an `KeptReceipt` im Eingang; Zählerfoto (Seite Zähler) und
   Lieferung („Neue Lieferung“) bleiben, wie sie sind. Es führt über `openNewCostItem` (App.tsx) auf die Seite Kosten,
   vorher mit `useSwitchTo` in Objekt und Zeitraum des Belegs (`placeOf`); die Seite öffnet `receiptStart`, sobald
   Positionen, Zähler und Ablage da sind. **Entscheidung: Sprung ins vorhandene Formular statt eines Seitenfensters auf der
@@ -1023,6 +1033,24 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   folgt `value` über einen Effekt; ein Auswahlfeld, dessen `onChange` selbst fragt, hält saveOnChange.test.ts für Speichern.
   Was die Vorschau verhindert, steht als Satz an ihrer Stelle, nicht am Feld: `Field` nimmt die Meldung bei der nächsten
   Eingabe zurück (`onFix`).
+- **Mietkonto je Mieter einklappbar** (#765, Punkt 9, Logik in [ledgerFold.ts](src/ledgerFold.ts)): Offen von selbst nur,
+  wo etwas zu tun ist (`needsAttention`: Rückstand, keine Kaltmiete, Übertrag eines Rückstands, „offen seit“, Hinweis der
+  Stufe Warnung zur nicht mehr einforderbaren Vorauszahlung, Monat laut Verwendungszweck außerhalb); sonst zugeklappt mit
+  der Zeile `foldSummary` (Soll, gezahlt, Stand) neben „Monate und Beträge“ (`DisclosureButton`), das Abzeichen im Kopf
+  bleibt. Die Wahl gilt je Sitzung, Objekt und Jahr (sessionStorage, `foldKey`, mit try/catch) vor der Voreinstellung;
+  „Alle öffnen“/„Alle schließen“ ab zwei Karten; ein Sprung (`rentLedger`) öffnet sein Ziel. Zugeklappt ist der Inhalt
+  `hidden print:block`: **gedruckt wird alles**. Die Reihenfolge der Karten bleibt die des Servers (wie im Druck); wer im
+  Rückstand ist, nennt eine Zeile darüber mit Sprung (`arrearsList`), der die Karte öffnet und hervorhebt.
+- **Seltene Aktionen einer Zeile im Menü „Mehr“** (#765, Punkt 6, [ActionMenu.tsx](src/components/ActionMenu.tsx), Einträge
+  der Mietverhältnisse in [tenancyActions.ts](src/tenancyActions.ts)): Die häufigste Aktion bleibt als Knopf (✎), alles
+  Übrige (Mieterwechsel, Kaution führen, Mieterhöhung, „Mietverhältnis löschen …“) steht im Menü. Gebaut auf `usePopover`
+  mit `role: 'menu'` (dritter Nutzer in S12), Knopf „Mehr“ mit dem Mieter als `sr-only`, `aria-haspopup="menu"`; Einträge
+  `menuitem` mit `tabIndex={-1}` (Pfeiltasten rundum, Pos1, Ende; Tab schließt und gibt den Fokus an „Mehr“), Fokus beginnt
+  beim ersten. **Ein gesperrter Eintrag bleibt stehen** (`aria-disabled`, nicht `disabled`, damit er erreichbar ist), sieht
+  gesperrt aus (`menu-item` in tw.css) und trägt seinen Grund im Text. Ein Eintrag mit Gefahr steht hinter einem
+  `separator` immer in Rot (`menu-danger`); Breite höchstens 24rem (`action-menu`), am Handy über den Einträgen der Name. Gewählt wird erst, wenn das Menü zu ist und
+  den Fokus an „Mehr“ zurückgegeben hat; sonst nähme er dem eben geöffneten Seitenfenster den Fokus. Tests wählen über
+  `chooseAction` (src/testing/actionMenu.ts), der Browserlauf öffnet Seitenfenster auch aus dem ersten Menü einer Seite.
 - **Neues anlegen steht oben rechts**: für die Seite in `PageHeader actions`, für eine Karte in
   `CardHeader aside` (S27). Im Fuß einer Karte nur „Speichern“ links und Gefahrknöpfe rechts.
   Ein weiteres Objekt legt die Karte „Weitere Objekte“ der Stammdaten an („+ Objekt anlegen“); ab

@@ -51,6 +51,7 @@ import Steuer from './pages/Steuer'
 import Einstellungen from './pages/Einstellungen'
 import { navFor, splitTarget, tabLabel, type BelegeView, type NavTarget, type Tab } from './nav'
 import { periodKeyOfYear, placeOf, readView, writeView } from './belegeView'
+import { INBOX_DROP_REFUSED } from './inboxReferral'
 import { rulesOf } from '../../shared/period.ts'
 import type { ReceiptStart } from './receiptForm'
 import MobileNav, { MOBILE_QUERY, useMediaQuery } from './components/MobileNav'
@@ -383,6 +384,13 @@ function Shell() {
     }
     if (await navigate('kosten')) setReceiptStart(u)
   }
+  // Ein Eingang für die Belege (#765, Punkt 5): Dateien, die man auf die Seite Kosten zieht, gehen in den Eingang der Seite
+  // Belege und werden dort abgelegt wie über dessen Ablage. Lehnt der Wechsel ab (offenes Formular), sagt es ein Satz.
+  const [incomingFiles, setIncomingFiles] = useState<{ files: File[]; seq: number } | null>(null)
+  const dropToInbox = async (files: File[]) => {
+    if (await navigate('belege:eingang')) setIncomingFiles((x) => ({ files, seq: (x?.seq ?? 0) + 1 }))
+    else toastShell(INBOX_DROP_REFUSED, 'error')
+  }
   const update = useUpdateStatus(settings)
   // Die Anmeldung (#528): „Abmelden“ nur mit Sitzung, der Hinweis im Übergang
   const access = useAccess()
@@ -643,15 +651,16 @@ function Shell() {
         {tab === 'stammdaten' && (
           <Stammdaten units={units} tenancies={tenancies} settings={settings} reload={reload} focus={focus} onFocusDone={clearFocus} />
         )}
-        {tab === 'kosten' && <Kosten units={units} settings={settings} tenancies={tenancies} focus={focus} onFocusDone={clearFocus} onOpenReceipt={openReceipt} onOpenAiSettings={openAiSettings} onOpenMeters={openMeters}
-          receiptStart={receiptStart} onReceiptStartDone={() => setReceiptStart(null)} onNewCostItem={(u) => void openNewCostItem(u)} onOpenInbox={() => void navigate('belege:eingang')} />}
+        {tab === 'kosten' && <Kosten units={units} settings={settings} tenancies={tenancies} focus={focus} onFocusDone={clearFocus}
+          receiptStart={receiptStart} onReceiptStartDone={() => setReceiptStart(null)} onOpenInbox={() => void navigate('belege:eingang')} onDropToInbox={(files) => void dropToInbox(files)} />}
         {tab === 'mietkonto' && <Mietkonto focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'kontoauszug' && <Kontoauszug />}
         {tab === 'zaehler' && <Zaehler units={units} focus={focus} onFocusDone={clearFocus} />}
         {tab === 'belege' && <Belege units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onOpenItem={(item) => void openCostItem(item)} onOpenAiSettings={openAiSettings} onOpenMeters={openMeters} onNewCostItem={(u) => void openNewCostItem(u)}
           view={belegeView} onViewChange={setBelegeView} focusFile={receiptFocus} onOpenReceipt={openReceipt}
-          focusAssessment={assessmentFocus} onOpenAssessment={setAssessmentFocus} onFocusDone={() => { setReceiptFocus(null); setAssessmentFocus(null) }} />}
+          focusAssessment={assessmentFocus} onOpenAssessment={setAssessmentFocus} onFocusDone={() => { setReceiptFocus(null); setAssessmentFocus(null) }}
+          incoming={incomingFiles} onIncomingDone={() => setIncomingFiles(null)} />}
         {tab === 'abrechnung' && (
           <Abrechnung settings={settings} units={units} tenancies={tenancies} reload={reload} onNavigate={(t, f) => void navigate(t, f ?? null)} focus={focus} onFocusDone={clearFocus} />
         )}

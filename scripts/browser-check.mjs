@@ -797,12 +797,36 @@ async function checkDrawers(page, id, dir, add, reportClipped) {
     }
     return out
   }, DRAWER_OPENERS.source)
+  // Seltene Aktionen stehen im Menü „Mehr“ (#765, Punkt 6, ActionMenu.tsx): Die Einträge des ersten Menüs der Seite, die
+  // ein Seitenfenster öffnen, zählen wie Knöpfe; geöffnet wird je Eintrag erst das Menü.
+  const menu = page.locator('main button[aria-haspopup="menu"]:visible').first()
+  /** @type {string[]} */
+  let menuNames = []
+  if (await menu.count()) {
+    await menu.click().catch(() => {})
+    menuNames = await page.locator('[role="menu"] [role="menuitem"]:not([aria-disabled="true"])').evaluateAll((items, re) => {
+      const pattern = new RegExp(re)
+      return items.map((b) => (b.textContent || '').replace(/\s+/g, ' ').trim()).filter((name) => pattern.test(name))
+    }, DRAWER_OPENERS.source).catch(() => [])
+    await page.keyboard.press('Escape')
+  }
+  /** @type {{ name: string, open: () => Promise<void> }[]} */
+  const openers = [
+    ...names.filter((x) => x !== PRINT_OPENER || basePage(id) === 'abrechnung').map((name) => ({ name, open: async () => {
+      const button = page.locator('main').getByRole('button', { name, exact: true }).first()
+      if (!(await button.count())) return
+      await button.scrollIntoViewIfNeeded().catch(() => {})
+      await button.click().catch(() => {})
+    } })),
+    ...menuNames.map((name) => ({ name, open: async () => {
+      await menu.scrollIntoViewIfNeeded().catch(() => {})
+      await menu.click().catch(() => {})
+      await page.locator('[role="menu"]').getByRole('menuitem', { name, exact: true }).click().catch(() => {})
+    } })),
+  ]
   let n = 0
-  for (const name of names.filter((x) => x !== PRINT_OPENER || basePage(id) === 'abrechnung')) {
-    const button = page.locator('main').getByRole('button', { name, exact: true }).first()
-    if (!(await button.count())) continue
-    await button.scrollIntoViewIfNeeded().catch(() => {})
-    await button.click().catch(() => {})
+  for (const { name, open } of openers) {
+    await open()
     const drawer = page.locator('dialog.drawer[open]').first()
     if (!(await drawer.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false))) {
       // Kein Seitenfenster (etwa ein Formular in der Karte): neu laden, damit nichts offen bleibt

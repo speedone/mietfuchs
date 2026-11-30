@@ -48,6 +48,9 @@ type Props = {
   // und der Weg, auf dem der Sprung einen Wechsel des Objekts überlebt (App.tsx); ohne (Tests) hält die Seite ihn selbst.
   focusAssessment?: string | null
   onOpenAssessment?: (file: string) => void
+  // Auf die Seite Kosten gezogene Dateien, die der Eingang ablegen soll (#765, Punkt 5, App.tsx `dropToInbox`)
+  incoming?: { files: File[]; seq: number } | null
+  onIncomingDone?: () => void
   // Für Tests: ohne pdf.js und ohne Download
   renderThumb?: typeof renderThumbnail
   makeTenantFolder?: (plan: TenantFolderPlan, meta: FolderMeta) => Promise<string[] | void>
@@ -62,7 +65,7 @@ export default function Belege(props: Props) {
   return shared ? <BelegePage {...props} /> : <EvaluationQueueProvider><BelegePage {...props} /></EvaluationQueueProvider>
 }
 
-function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings, onOpenMeters, onNewCostItem, view, onViewChange, focusFile, onOpenReceipt, onFocusDone, focusAssessment, onOpenAssessment, renderThumb, makeTenantFolder }: Props) {
+function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings, onOpenMeters, onNewCostItem, view, onViewChange, focusFile, onOpenReceipt, onFocusDone, focusAssessment, onOpenAssessment, incoming, onIncomingDone, renderThumb, makeTenantFolder }: Props) {
   const stock = useReceiptStock()
   const [own, setOwn] = useState<BelegeView>(view ?? 'eingang')
   useEffect(() => { if (view) setOwn(view) }, [view])
@@ -225,7 +228,7 @@ function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings,
         <BelegeEingang stock={stock} units={units} settings={settings} onNavigate={onNavigate} onOpenItem={onOpenItem}
           onOpenAiSettings={onOpenAiSettings} onOpenMeters={onOpenMeters} onNewCostItem={onNewCostItem} onCount={setCount} renderThumb={renderThumb}
           focusFile={focus?.view === 'eingang' ? focus.file : null} onFocusDone={focusDone}
-          recallAssessment={recall} onRecallDone={recallDone} onAmountCheck={checkInInbox} />
+          recallAssessment={recall} onRecallDone={recallDone} onAmountCheck={checkInInbox} incoming={incoming} onIncomingDone={onIncomingDone} />
       </div>
       <div role="tabpanel" id="belege-ordner" aria-labelledby="belege-tab-ordner" data-view="ordner" hidden={shown !== 'ordner'} tabIndex={0}>
         <BelegeOrdner stock={stock} renderThumb={renderThumb} onOpenItem={onOpenItem} makeTenantFolder={makeTenantFolder}

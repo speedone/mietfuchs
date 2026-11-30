@@ -27,7 +27,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    **Abrechnungszeitraum** (Kalenderjahr oder etwa Mai bis April). Unter **Heizung** gibst du an,
    womit geheizt wird, wer den Vertrag hat und wer abrechnet: ein Messdienst, du selbst oder
    niemand, weil jede Wohnung ihre eigene Heizung hat. Daraus richtet Mietfuchs die Seite
-   **Heizkosten** ein. **Mieterhöhung** am Mietverhältnis: Gibst du unter „Weitere Angaben“ die Art der Miete an (nach
+   **Heizkosten** ein. **Mieterhöhung** am Mietverhältnis (Menü „Mehr“ in der Zeile, dort auch
+   Mieterwechsel, Kaution und Löschen; ✎ bearbeitet): Gibst du unter „Weitere Angaben“ die Art der Miete an (nach
    Vertrag, Staffelmiete, Indexmiete), rechnet Mietfuchs, ab wann und um wie viel die Kaltmiete
    steigen darf (Vergleichsmiete mit Kappungsgrenze nach § 558 BGB oder Indexanpassung nach § 557b
    BGB), erstellt das Schreiben zum Drucken und trägt die neue Miete nach Zustimmung bzw. Versand
@@ -144,7 +145,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    gibt es Hinweise zu den Zeilen 24 und 20. Druckbar als PDF. Ein Jahr ganz ohne Einnahmen und Kosten zeigt statt
    der Übersicht den ersten Schritt. Erweiterte Stammdaten (Kontakt,
    Kaution, Vertragsdatum, Zimmer/Etage) lassen sich optional je Mieter und Wohnung hinterlegen.
-   Die Kaution lässt sich am Mietverhältnis führen („Kaution führen“): Eingänge auch in Raten, Zinsen,
+   Die Kaution lässt sich am Mietverhältnis führen (unter „Mehr“ bei „Kaution führen“): Eingänge auch in Raten, Zinsen,
    Verrechnungen und Rückzahlungen ergeben den Stand; jede Buchung lässt sich dort ändern. Eine Verrechnung mit Mietrückstand oder Nachzahlung
    legt eine Zahlung im Mietkonto an; Eingang, Zinsen und Rückzahlung stehen weder im Mietkonto noch in der
    Steuerübersicht. Eine als Miete erfasste Kaution buchst du auf der Seite Steuer mit „Als Kaution umbuchen“ um.

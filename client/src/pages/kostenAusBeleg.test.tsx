@@ -315,7 +315,8 @@ test('S4: gelöschter Beleg: der Satz des Servers im offenen Formular', async ()
   fireEvent.click(within(box).getByRole('button', { name: /^Anlegen$/ }))
   expect(await within(box).findByText(/gibt es unter „Belege“ nicht \(mehr\)/)).toBeTruthy()
   expect(screen.getByRole('dialog', { name: 'Neue Kostenposition' })).toBe(box)
-  expect(screen.queryByRole('button', { name: 'Zum Eingang' })).toBeNull()
+  // keine Bestätigung des Anlegens (den Verweis auf den Eingang hat die Seite immer, #765)
+  expect(document.querySelector('div.ok')).toBeNull()
 })
 
 // S4: Das Datum lässt sich nicht am Beleg speichern: Die Position bleibt angelegt, eine Meldung sagt es.

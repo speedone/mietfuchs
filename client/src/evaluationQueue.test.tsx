@@ -6,7 +6,7 @@
 import { createElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
-import { EvaluationQueue, EvaluationQueueProvider, storedNote, storedPlaces, useEvaluationQueue, waitingLabel, type QueueTarget } from './evaluationQueue'
+import { EvaluationQueue, EvaluationQueueProvider, storedNote, useEvaluationQueue, waitingLabel, type QueueTarget } from './evaluationQueue'
 
 type Pending = { path: string; form: FormData; signal: AbortSignal; onProgress?: (p: unknown) => void; resolve: (v: unknown) => void; reject: (e: Error) => void }
 const pending: Pending[] = []
@@ -266,22 +266,19 @@ test('„Entfernen“ an einem gespeicherten, wartenden Beleg lässt ihn als „
 })
 
 // Durchsicht: Der Satz „steht unter „Ohne Position““ gilt nur, solange der Beleg dort liegt. Wo er liegt, sagt der
-// Bestand der Seite (`storedPlaces`), nicht die Erinnerung der Schlange: neu ausgewertet, zugeordnet, gelöscht oder
-// als Zählerfoto erkannt stimmt der Satz sonst nicht mehr.
+// Bestand der Seite (im Eingang „Ohne Position“ und die Zählerfotos des Ordners, BelegeEingang.tsx), nicht die Erinnerung
+// der Schlange. Seit #765 hat nur noch der Eingang eine Ablage; `storedPlaces` für die Seite Kosten ist entfallen.
 test('der Satz am abgebrochenen Eintrag folgt dem Bestand: „Ohne Position“, „Zählerfotos“ oder nichts', () => {
   const entry = { status: 'abgebrochen' as const, file: 'srv-a.pdf' }
-  const places = (list: Parameters<typeof storedPlaces>[0], linked: string[] = []) => storedPlaces(list, new Set(linked))
-  expect(storedNote(entry, places([{ file: 'srv-a.pdf', kind: 'receipt' }]))).toMatch(/im Eingang unter „Ohne Position“/)
-  expect(storedNote({ ...entry, status: 'fehler' }, places([{ file: 'srv-a.pdf', kind: 'receipt' }]))).toMatch(/„Ohne Position“/)
-  expect(storedNote(entry, places([{ file: 'srv-a.pdf', kind: 'meterPhoto' }]))).toMatch(/im Ordner unter „Zählerfotos“/)
-  // gelöscht, an einer Position, gebucht oder mit offener Auswertung unter „Zu prüfen“: kein Satz
+  const places = (free: string[], photos: string[] = []) => ({ free: new Set(free), photos: new Set(photos) })
+  expect(storedNote(entry, places(['srv-a.pdf']))).toMatch(/im Eingang unter „Ohne Position“/)
+  expect(storedNote({ ...entry, status: 'fehler' }, places(['srv-a.pdf']))).toMatch(/„Ohne Position“/)
+  expect(storedNote(entry, places([], ['srv-a.pdf']))).toMatch(/im Ordner unter „Zählerfotos“/)
+  // gelöscht, an einer Position, gebucht oder unter „Zu prüfen“: Die Seite nennt ihn dann nicht, also kein Satz
   expect(storedNote(entry, places([]))).toBe('')
-  expect(storedNote(entry, places([{ file: 'srv-a.pdf', kind: 'receipt' }], ['srv-a.pdf']))).toBe('')
-  expect(storedNote(entry, places([{ file: 'srv-a.pdf', kind: 'receipt', bookedItemIds: ['c1'] }]))).toBe('')
-  expect(storedNote(entry, places([{ file: 'srv-a.pdf', kind: 'receipt', assessment: { open: true } }]))).toBe('')
   // ohne Beleg in der Ablage und in jedem anderen Zustand ohnehin nicht
-  expect(storedNote({ status: 'fehler' }, places([{ file: 'srv-a.pdf', kind: 'receipt' }]))).toBe('')
-  expect(storedNote({ status: 'fertig', file: 'srv-a.pdf' }, places([{ file: 'srv-a.pdf', kind: 'receipt' }]))).toBe('')
+  expect(storedNote({ status: 'fehler' }, places(['srv-a.pdf']))).toBe('')
+  expect(storedNote({ status: 'fertig', file: 'srv-a.pdf' }, places(['srv-a.pdf']))).toBe('')
 })
 
 test('„Per KI auswerten“ an einem abgebrochenen Beleg räumt dessen alten Eintrag', async () => {

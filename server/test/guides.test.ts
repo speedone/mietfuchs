@@ -149,7 +149,7 @@ test('Anleitungen: Belege, Vorjahr und Steuer-ZIP stehen dort, wo man sie brauch
   for (const id of ['multiFamily', 'condo'] as const) assert.match(text(id), /Vorjahr/, `${id} ohne Übernahme aus dem Vorjahr`)
   // Belege kommen über den Eingang; die Steuer bekommt ihr ZIP aus dem Ordner. Der Sprung öffnet die richtige Ansicht.
   assert.ok(GUIDES.multiFamily.steps.some((s) => s.page === 'belege' && s.view === 'eingang' && s.text.includes('„Ohne Position“')), 'Eingang fehlt')
-  assert.ok(GUIDES.granny.steps.some((s) => s.page === 'belege' && s.view === 'ordner' && s.text.includes('„Belege für die Steuer“')), 'Steuer-ZIP fehlt')
+  assert.ok(GUIDES.granny.steps.some((s) => s.page === 'belege' && s.view === 'ordner' && s.text.includes('„🧾 Belege für die Steuer (ZIP)“')), 'Steuer-ZIP fehlt')
 })
 
 // ---------- Bedienangaben wörtlich ----------
@@ -171,6 +171,43 @@ test('Anleitungen: jede zitierte Beschriftung steht so in der Oberfläche', () =
       for (const m of text.matchAll(/„([^“]+)“/g)) {
         const quoted = m[1] ?? ''
         if (!ui.includes(quoted)) missing.push(`${id}: „${quoted}“`)
+      }
+    }
+  }
+  assert.deepEqual(missing, [])
+})
+
+// Ein Knopf, den ein Schritt nennt („Klicken Sie auf „…““, „mit „…““), muss als ganzer Text eines Bedienelements dastehen
+// (#765, Nacharbeit). Der Test oben sucht nur eine Teilzeichenkette im ganzen Quelltext, Kommentare und Fenstertitel
+// eingeschlossen: „Offene Monate als bezahlt erfassen“ stand im Kommentar und als Titel des Seitenfensters, der Knopf hieß
+// „Monate als bezahlt erfassen …“, und niemand merkte es. Hier zählen nur ganze Zeichenketten und ganze Texte aus JSX
+// außerhalb von Kommentaren, ohne die Werte von `title` (Überschrift eines Fensters, Tooltip); ein „…“ am Knopf darf fehlen.
+function uiTexts(): Set<string> {
+  const strip = (s: string) => s.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
+  const files = (dir: string) => fs.readdirSync(path.join(ROOT, dir), { recursive: true }).map(String)
+    .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
+    .map((f) => fs.readFileSync(path.join(ROOT, dir, f), 'utf8'))
+  const src = [...files('client/src'), ...files('shared').filter((s) => !s.includes('export const GUIDES'))].map(strip).join('\n').replaceAll('&amp;', '&')
+  const texts = new Set<string>()
+  for (const m of src.matchAll(/(title(?:=|:\s*)\{?)?(['"`])((?:(?!\2)[^\\\n]|\\.)*)\2/g)) {
+    if (!m[1]) for (const part of (m[3] ?? '').split(/\$\{[^}]*\}/)) texts.add(part.trim())
+  }
+  for (const m of src.matchAll(/>([^<>]*)</g)) {
+    for (const part of (m[1] ?? '').replace(/\{' '\}/g, ' ').split(/\{[^{}]*\}/)) texts.add(part.replace(/\s+/g, ' ').replace(/^[}\s]+/, '').trim())
+  }
+  return texts
+}
+
+test('Anleitungen: ein genannter Knopf steht als ganzer Text eines Bedienelements da, nicht nur im Kommentar oder Fenstertitel', () => {
+  const texts = uiTexts()
+  // Die Prüfung selbst: Titel und Kommentare zählen nicht, ganze Texte schon
+  assert.ok(texts.has('Monate als bezahlt erfassen …'))
+  const missing: string[] = []
+  for (const id of ids) {
+    for (const s of GUIDES[id].steps) {
+      for (const m of s.text.matchAll(/(?:auf|mit) „([^“]+)“/g)) {
+        const q = m[1] ?? ''
+        if (!texts.has(q) && !texts.has(`${q} …`)) missing.push(`${id}: ${m[0]}`)
       }
     }
   }
@@ -943,13 +980,34 @@ test('Integrationsdurchsicht S3: „Heizkosten selbst abrechnen“ nennt die mon
 
 // Erste Schritte (#447): Ein Prüfer ohne Vorwissen fand die Angaben des Vermieters in keinem Schritt und keine Anleitung,
 // die von der leeren Installation bis zum Versand führt.
+// #765, Punkt 7: Kaltmiete und Mietkonto stehen dort, wo sie gebraucht werden, mit dem Grund, und der Grund stimmt mit der
+// Berechnung: Die Abrechnung rechnet die Vorauszahlung laut Vertrag an (calc.ts, `prepayment.arrears` nennt einen Rückstand
+// nur, wenn das Mietkonto geführt wird), die Steuer nimmt als Einnahmen das Ist aus den Zahlungen (`taxReport`) und teilt es
+// mit dem Soll aus Kaltmiete und Vorauszahlung auf die Zeilen auf (rentAllocation.ts).
+test('#765: die erste Abrechnung nennt Kaltmiete und Mietkonto mit dem Grund, ohne der Abrechnung die Kaltmiete zuzuschreiben', () => {
+  const steps = GUIDES.firstSettlement.steps
+  const tenancy = steps.find((s) => s.text.includes('„+ Mietverhältnis anlegen“')) ?? assert.fail('kein Schritt zum Mietverhältnis')
+  assert.match(tenancy.text, /„Kaltmiete je Monat“/)
+  assert.match(tenancy.text, /Abrechnung rechnet die Vorauszahlung laut Vertrag an; die Kaltmiete braucht sie nicht/)
+  assert.match(tenancy.text, /Steuerübersicht/)
+  const ledger = steps.findIndex((s) => s.page === 'mietkonto')
+  assert.ok(ledger > steps.findIndex((s) => s.page === 'kosten') && ledger < steps.findIndex((s) => s.page === 'abrechnung'), 'Mietkonto zwischen Kosten und Abrechnung')
+  const text = steps[ledger]?.text ?? ''
+  for (const label of ['„+ Zahlung anlegen“', '„Monate als bezahlt erfassen …“', '„Zu prüfen“']) assert.ok(text.includes(label), `${label} fehlt`)
+  assert.match(text, /Steuerübersicht zählt als Einnahmen nur, was im Mietkonto als gezahlt steht/)
+  assert.match(text, /Abrechnung bleibt bei der Vorauszahlung laut Vertrag/)
+  // Wie der Schritt zu den Zählern: wer nur abrechnet, darf ihn überspringen, und wofür er nötig ist
+  assert.match(text, /Brauchen Sie nur die Abrechnung, überspringen Sie diesen Schritt; nötig ist er für die Steuerübersicht/)
+})
+
 test('#447: „Die erste Abrechnung von Anfang bis Ende“ führt in der Reihenfolge der Arbeit von den Einstellungen bis zum Backup', () => {
   const g = GUIDES.firstSettlement
   assert.equal(g.group, 'start')
   assert.equal(g.title, 'Die erste Abrechnung von Anfang bis Ende')
   const pages = g.steps.flatMap((s) => (s.page ? [s.page] : []))
-  // Erst der Vermieter, dann Objekt, Wohnungen, Mietverhältnisse; Zähler vor den Kosten; am Ende das Backup.
-  assert.deepEqual([...new Set(pages)], ['einstellungen', 'stammdaten', 'zaehler', 'kosten', 'abrechnung'])
+  // Erst der Vermieter, dann Objekt, Wohnungen, Mietverhältnisse; Zähler vor den Kosten; das Mietkonto vor der Abrechnung
+  // (#765, Punkt 7); am Ende das Backup.
+  assert.deepEqual([...new Set(pages)], ['einstellungen', 'stammdaten', 'zaehler', 'kosten', 'mietkonto', 'abrechnung'])
   assert.equal(pages.at(-1), 'einstellungen')
   const all = g.steps.map((s) => s.text).join('\n')
   for (const label of ['„Vermieter & Zahlung“', '„Name des Vermieters“', '„IBAN für Nachzahlungen“', '„+ Wohnung anlegen“', '„+ Mietverhältnis anlegen“', '„+ Zähler anlegen“', '„+ Ablesung anlegen“',

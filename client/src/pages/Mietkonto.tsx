@@ -30,7 +30,10 @@ import type { NoticeTab } from '../notices'
 import { MONTH_SHORT, parseMonthText } from '../monthText'
 import { NoticeBox } from '../components/Notice'
 import Card from '../components/Card'
+import DisclosureButton from '../components/DisclosureButton'
+import { arrearsList, foldKey, foldSummary, isFolded, needsAttention, readFold, toggleAll, writeFold, type FoldState } from '../ledgerFold'
 import { affectedText, createdText, emptyPlanText, MARK_PAID_EXPLAIN, markPaidBlocked as markPaidBlockedReason, markPaidRequest, markPaidStart, markPaidTenancyOptions, unresolvedText, type MarkPaidField, type MarkPaidValue } from '../markPaidForm'
+import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 
 const MONTHS = MONTH_SHORT
 
@@ -74,7 +77,16 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // „Hier beheben →“ aus der Abrechnung (#142): die Zeile des Mietverhältnisses hervorheben.
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const scrollToFocus = useScrollToFocus()
-  useFocusTarget(focus, 'rentLedger', ledger?.rows ?? null, (r) => r.tenancyId, (r) => { setFocusedId(r.tenancyId); scrollToFocus() }, onFocusDone)
+  // Karten je Mieter einklappbar (#765, Punkt 9, ledgerFold.ts): die Wahl je Sitzung, Objekt und Jahr; ein Sprung öffnet sein Ziel.
+  const foldStore = foldKey(propertyId, year)
+  const [fold, setFoldState] = useState<FoldState>(() => readFold(foldStore))
+  useEffect(() => { setFoldState(readFold(foldStore)) }, [foldStore])
+  const setFold = (next: (s: FoldState) => FoldState) => setFoldState((s) => { const n = next(s); writeFold(foldStore, n); return n })
+  useFocusTarget(focus, 'rentLedger', ledger?.rows ?? null, (r) => r.tenancyId, (r) => {
+    setFold((st) => ({ ...st, [r.tenancyId]: 'open' }))
+    setFocusedId(r.tenancyId)
+    scrollToFocus()
+  }, onFocusDone)
 
   // `fetchAll` wirft bei einem Fehler (useLoad, #758); `load` nach dem Speichern zeigt ihn als Satz über der Seite.
   const fetchAll = useCallback((signal: AbortSignal) => {
@@ -499,6 +511,25 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       {/* Sichtprüfung E34: einmal über den Karten statt in jeder */}
       {ledger && ledger.rows.some((r) => r.sollYearCents > 0) && (
         <>
+          {arrearsList(ledger.rows).length > 0 && (
+            <div className="row center no-print">
+              <strong>Im Rückstand:</strong>
+              {arrearsList(ledger.rows).map((a) => (
+                <button key={a.tenancyId} type="button" className="btn small ghost text-red" onClick={() => {
+                  setFold((st) => ({ ...st, [a.tenancyId]: 'open' }))
+                  setFocusedId(a.tenancyId)
+                  scrollToFocus()
+                  setTimeout(() => document.querySelector<HTMLElement>(`[aria-controls="mietkonto-${a.tenancyId}"]`)?.focus({ preventScroll: true }), 60)
+                }}>{a.label}</button>
+              ))}
+            </div>
+          )}
+          {ledger.rows.length > 1 && (
+            <div className="row center no-print">
+              <button type="button" className="btn small ghost" onClick={() => setFold(() => toggleAll(ledger.rows.map((r) => r.tenancyId), 'open'))}>Alle öffnen</button>
+              <button type="button" className="btn small ghost" onClick={() => setFold(() => toggleAll(ledger.rows.map((r) => r.tenancyId), 'closed'))}>Alle schließen</button>
+            </div>
+          )}
           <p className="muted">Grün heißt bezahlt, Gelb teilweise bezahlt, Rot offen; gestrichelte Monate zählen noch nicht als Rückstand. Klick auf einen roten oder gelben Monat öffnet die Zahlung für diesen Monat, vorbelegt mit dem offenen Rest, dem Fälligkeitstag und dem Monat laut Verwendungszweck. Eine Zahlung ohne Monat im Verwendungszweck tilgt die älteste offene Forderung, nicht unbedingt den angeklickten Monat (§ 366 BGB).</p>
           {/* #281: Das Konto läuft ab Beginn des Mietverhältnisses, verteilt nach § 366 BGB (Entwurf E4). */}
           <NoticeBox level="hint"
@@ -520,6 +551,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         const notes = notDemandableNotes(r.notDemandable ?? [])
         // Sichtprüfung E35: Bei Inklusivmiete gibt es keine Vorauszahlung; „0,00 €“ sähe aus wie ein fehlender Betrag.
         const inclusive = tenancies.find((t) => t.id === r.tenancyId)?.costModel === 'inclusive' && r.prepaymentYearCents === 0
+        const folded = isFolded(fold, r.tenancyId, needsAttention(r, ledger.asOf))
+        const bodyId = `mietkonto-${r.tenancyId}`
         return (
           <Card key={r.tenancyId} className={focusedId === r.tenancyId ? 'focus-target' : undefined}
             title={<>{r.tenantName} <span className="muted normal">· {r.unitName}</span></>}
@@ -539,6 +572,14 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               <span className="badge green">vollständig bezahlt</span>
             ) : null}>
 
+            {/* Zugeklappt eine Zeile mit dem, was man wissen muss; im Druck steht immer alles */}
+            <div className="row center no-print">
+              {folded && <span className="muted flex-1 min-w-64">{foldSummary(r, year)}</span>}
+              <DisclosureButton open={!folded} controls={bodyId} className="btn small ghost"
+                closedLabel="Monate und Beträge" openLabel="Monate und Beträge schließen"
+                onToggle={() => setFold((st) => ({ ...st, [r.tenancyId]: folded ? 'open' : 'closed' }))} />
+            </div>
+            <div id={bodyId} className={folded ? 'hidden print:block' : undefined}>
             {noRent ? (
               <NoticeBox level="warning">
                 Keine Kaltmiete hinterlegt - unter <em>Stammdaten → Mietverhältnis bearbeiten</em> die Kaltmiete-Staffel
@@ -659,6 +700,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 )}
               </>
             )}
+            </div>
           </Card>
         )
       })}
@@ -800,7 +842,7 @@ function PaymentRow({ payment: p, tenancyName, outside, onSaved, onDelete, onEdi
       <td className="muted" data-label="Notiz">{p.note ?? ''}</td>
       <td className="num" data-label="Betrag">
         {fmtEuro(p.amountCents)}
-        {p.fromDeposit && <div><small className="muted">aus der Kaution; ändern Sie sie unter Stammdaten bei „Kaution führen“</small></div>}
+        {p.fromDeposit && <div><small className="muted">aus der Kaution; ändern Sie sie {DEPOSIT_WAY}</small></div>}
         {p.fromBank && <div><small className="muted">aus dem Kontoauszug</small></div>}
       </td>
       <td className="actions no-print">

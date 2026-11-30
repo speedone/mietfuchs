@@ -82,6 +82,7 @@ import { RENT_DATA_TEXTS, RENT_DUE_TEXTS } from './errors.ts'
 import { aiSlotRows, settingsRow } from './write.ts'
 import { guardRoomMeter, guardRoomRecipients, guardRooms, guardRoomsRemoval, guardRoomTenancy, roomCount, roomSplitOf, roomViolations } from './rooms.ts'
 import { dropUnitFromMeterRest, guardMeterRest, meterRestUnitLinks, meterRestUnitRefs, meterRestUsedText, meterRestUsers, meterRestViolations, MeterRestError, readMeterRest, writeMeterRest } from './meterRest.ts'
+import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 
 export type CollectionName = 'units' | 'tenancies' | 'costItems' | 'meters' | 'readings' | 'payments'
 export type CollectionEntity = Unit | Tenancy | CostItem | Meter | Reading | Payment
@@ -889,7 +890,7 @@ async function guardPayment(db: Executor, before: Payment | null, after: Payment
   }
   if (before !== null && (before.amountCents !== after.amountCents || before.date !== after.date || before.kind !== after.kind || before.tenancyId !== after.tenancyId)) {
     const [bound] = await db.select({ id: depositEntries.id }).from(depositEntries).where(eq(depositEntries.paymentId, before.id))
-    if (bound) throw new BoundPaymentError('Diese Zahlung stammt aus der Kaution. Ändern oder löschen Sie die Verrechnung unter Stammdaten bei „Kaution führen“.')
+    if (bound) throw new BoundPaymentError(`Diese Zahlung stammt aus der Kaution. Ändern oder löschen Sie die Verrechnung ${DEPOSIT_WAY}.`)
   }
   // Einem Kontoumsatz zugeordnet (#188, #764): Betrag, Datum und Mietverhältnis bleiben, bis die Zuordnung gelöst ist (db/bankGuard.ts).
   if (before !== null && (before.amountCents !== after.amountCents || before.date !== after.date || before.tenancyId !== after.tenancyId)) {

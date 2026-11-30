@@ -33,6 +33,8 @@ import { depositState } from '../../../shared/deposit.ts'
 import { depositStatusLabel } from '../depositForm'
 import { CURRENT_INDEX_BASE, defaultRentReason, EMPTY_RENT_EXTRA, EXCLUSION_HINT, exclusionOf, exclusionOptions, RENT_KIND_HINT, rentKindBody, rentKindOptions, rentReasonOptions, rentRowExtraOf, staggeredGapNote, withRentDetails, type ExclusionChoice, type RentKindChoice, type RentRow } from '../rentKindForm'
 import PageHeader from '../components/PageHeader'
+import { ActionMenu } from '../components/ActionMenu'
+import { tenancyActions } from '../tenancyActions'
 import { emptyUnitsText } from '../propertyView'
 import Term from '../components/Term'
 import { useToast, useConfirm } from '../components/feedback'
@@ -674,7 +676,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         ))}
       </td>
       <td className="actions no-print">
-        {/* Sichtprüfung E13: Bearbeiten und Löschen stehen in jeder Zeile oben, der Mieterwechsel darunter */}
+        {/* #765, Punkt 6: Bearbeiten bleibt als Knopf, die seltenen Aktionen stehen im Menü „Mehr“ (tenancyActions.ts) */}
         <div className="cell-actions">
         <span className="nowrap">
         <button
@@ -689,17 +691,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         >
           ✎
         </button>
-        <button className="icon-btn danger" title="Löschen" aria-label="Mietverhältnis löschen" onClick={() => deleteTenancy(t)}>🗑</button>
+        <ActionMenu context={`${t.tenantName} (${units.find((u) => u.id === t.unitId)?.name ?? '-'})`} items={tenancyActions(t, todayIso())} onSelect={(id) => {
+          // Der Mieterwechsel wartet auf die Heizanlagen (#758, `plantsReady`), wie vorher sein Knopf
+          if (id === 'change') void plantsReady().then((ok) => { if (ok) setWizardFor(t) })
+          else if (id === 'deposit') setDepositFor(t.id)
+          else if (id === 'rentIncrease') setRentIncreaseFor(t.id)
+          else void deleteTenancy(t)
+        }} />
         </span>
-        {!t.end && (
-          <button className="btn small secondary" title="Auszug, Zwischenablesung und neuer Mieter in einem Fenster" onClick={() => void plantsReady().then((ok) => { if (ok) setWizardFor(t) })}>
-            Mieterwechsel
-          </button>
-        )}
-        {/* Immer, auch ohne vereinbarte Höhe (Durchsicht G4): Sonst ließe sich die erste Buchung nicht anlegen. */}
-        <button className="btn small secondary" onClick={() => setDepositFor(t.id)}>Kaution führen</button>
-        {/* Durchsicht K5: auch bei gekündigtem Mietverhältnis; nur nach dem Auszug nicht mehr. */}
-        {(t.end === null || t.end >= todayIso()) && <button className="btn small secondary" onClick={() => setRentIncreaseFor(t.id)}>Mieterhöhung</button>}
         </div>
       </td>
     </tr>
@@ -828,8 +827,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         <p className="muted">
           Personenzahl und Vorauszahlung werden als Staffel erfasst („ab X gilt Y“) - Änderungen
           wie Geburt, Auszug einzelner Personen oder Vorauszahlungs-Erhöhungen brauchen kein
-          neues Mietverhältnis. Nur bei echtem Mieterwechsel das alte Mietverhältnis beenden
-          und ein neues anlegen.
+          neues Mietverhältnis. Zieht ein Mieter aus und ein neuer ein, wählen Sie in seiner Zeile „Mehr“ und dann
+          „Mieterwechsel“; überschreiben Sie nicht den Namen mit ✎, sonst stünde der neue Mieter in den Jahren des alten.
         </p>
         {tenancies.length === 0 && <div className="empty">Noch keine Mietverhältnisse angelegt.</div>}
         {tenancies.length > 0 && (
@@ -1154,7 +1153,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                 <Field label={<Term id="deposit">Kaution €</Term>} hint={depositLimitHint(tenForm) ?? undefined} {...tenErrors.field('deposit')}>
                   <input value={tenForm.deposit} inputMode="decimal" placeholder="z. B. 2.400,00" onChange={(e) => setTenForm({ ...tenForm, deposit: e.target.value })} />
                 </Field>
-                <Field label="Kautionsstatus" hint={hasDepositEntries ? 'Der Stand ergibt sich aus den Kautionsbuchungen („Kaution führen“ in der Liste).' : undefined}>
+                <Field label="Kautionsstatus" hint={hasDepositEntries ? 'Der Stand ergibt sich aus den Kautionsbuchungen (in der Liste unter „Mehr“ bei „Kaution führen“).' : undefined}>
                   <select value={formTenancy && hasDepositEntries ? depositState(formTenancy, entriesOf(formTenancy.id)).status : tenForm.depositStatus} disabled={!tenForm.deposit.trim() || hasDepositEntries} onChange={(e) => setTenForm({ ...tenForm, depositStatus: e.target.value as DepositStatus })}>
                     {(Object.keys(DEPOSIT_STATUS_LABELS) as DepositStatus[]).map((s) => (
                       <option key={s} value={s}>{DEPOSIT_STATUS_LABELS[s]}</option>

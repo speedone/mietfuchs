@@ -11,6 +11,14 @@ import Mietkonto from './Mietkonto'
 
 const YEAR = new Date().getFullYear()
 const UNITS: Unit[] = [{ id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 80, participates: true }]
+// Die Karte des Mieters: Sein Name steht seit #765 auch in der Zeile „Im Rückstand: …“ über den Karten (ein Sprung, ein
+// Knopf), die Karte ist der Treffer in der Überschrift.
+const cardOfBecker = async (): Promise<HTMLElement> => {
+  const hits = await screen.findAllByText(/^Becker/, undefined, { timeout: 5000 })
+  const heading = hits.find((h) => h.closest('button') === null) ?? hits[0]
+  return (heading?.closest('section') as HTMLElement | null) ?? document.body
+}
+
 const TENANCIES: Tenancy[] = [{ id: 't1', unitId: 'u1', tenantName: 'Becker', persons: 1, personHistory: [], start: `${YEAR}-10-09`, end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: `${YEAR}-10`, monthlyCents: 80000 }] }]
 const empty = (m: number): RentMonth => ({ month: m, baseRentCents: 0, prepaymentCents: 0, flatRateCents: 0, sollCents: 0, paidCents: 0, status: 'paid', openPrepaymentCents: 0, openRentCents: 0 })
 const due = (m: number, dueOn: string, creditExpectedBy: string, arrearsFrom: string): RentMonth => ({
@@ -52,7 +60,7 @@ const ledgerAt = (asOf: string, r: RentLedgerRow): RentLedger => ({
 test('vor dem Fälligkeitstag: „noch nichts fällig“ und „fällig am“, nicht „bisher bezahlt“', async () => {
   ledger = ledgerAt(`${YEAR}-10-12`, row(months()))
   shell()
-  const card = (await screen.findByText(/^Becker/, undefined, { timeout: 5000 })).closest('section') ?? document.body
+  const card = await cardOfBecker()
   expect(within(card).getByText('noch nichts fällig')).toBeTruthy()
   expect(within(card).queryByText('bisher bezahlt')).toBeNull()
   expect(within(card).getByText(/^Miete Oktober fällig am .+, 13\.10\./)).toBeTruthy()
@@ -67,14 +75,14 @@ test('vor dem Fälligkeitstag: „noch nichts fällig“ und „fällig am“, n
 test('zwischen Fälligkeit und erwartetem Eingang: neutral „fällig seit“, danach rot „offen seit“', async () => {
   ledger = ledgerAt(`${YEAR}-10-15`, row(months()))
   shell()
-  let card = (await screen.findByText(/^Becker/, undefined, { timeout: 5000 })).closest('section') ?? document.body
+  let card = await cardOfBecker()
   expect(within(card).getByText('fällig seit 13.10.')).toBeTruthy()
   expect(within(card).getByText('Miete Oktober fällig seit 13.10., Eingang erwartet bis 19.10.')).toBeTruthy()
   cleanup()
   const overdue = months().map((m) => (m.month === 10 ? { ...m, status: 'open' as const } : m))
   ledger = ledgerAt(`${YEAR}-10-20`, { ...row(overdue), arrearsCents: 80000, openMonths: 1 })
   shell()
-  card = (await screen.findByText(/^Becker/, undefined, { timeout: 5000 })).closest('section') ?? document.body
+  card = await cardOfBecker()
   expect(within(card).getByText('800,00 € offen')).toBeTruthy()
   const line = within(card).getByText(`Miete Oktober offen seit 13.10.${YEAR}`)
   expect(line.closest('details')?.className).toMatch(/text-red/)

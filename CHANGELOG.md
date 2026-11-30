@@ -192,6 +192,27 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Seite Steuer: Ein Jahr ohne Einnahmen und ohne Kosten zeigt statt der Übersicht mit lauter Nullen und „nicht
   eingetragen“ den ersten Schritt mit Knopf: Wohnung oder Mietverhältnis anlegen, sonst Belege erfassen oder Kosten von
   Hand ([#765](https://github.com/speedone/mietfuchs/issues/765)).
+- Belege: Es gibt nur noch eine Ablage für die KI-Auswertung, den Eingang der Seite Belege
+  ([#765](https://github.com/speedone/mietfuchs/issues/765)). Die Seite Kosten hat statt ihrer eigenen Fläche einen Satz
+  mit „Zum Eingang“ und nennt, was dort ansteht („Im Eingang: 1 Beleg wird ausgewertet, 2 Belege sind zu prüfen.“).
+  Eine Datei, die Sie auf die Seite Kosten ziehen, legt Mietfuchs im Eingang ab, wie dort; ist gerade ein Formular
+  offen, sagt ein Satz, dass sie nicht abgelegt ist. Vorher zeigte die Seite Kosten offene Auswertungen aus früheren
+  Sitzungen nicht und konnte weder Zählerfotos noch „Nur ablegen, ohne Auswertung“.
+- Stammdaten: Je Mietverhältnis stehen nur noch ✎ und „Mehr“ in der Zeile statt bis zu fünf Knöpfen
+  ([#765](https://github.com/speedone/mietfuchs/issues/765)). „Mehr“ öffnet ein Menü mit „Mieterwechsel“, „Kaution
+  führen“, „Mieterhöhung“ und „Mietverhältnis löschen …“; was gerade nicht geht (der Mieterwechsel eines beendeten, die
+  Mieterhöhung nach dem Auszug), steht gesperrt mit dem Grund da. Bedienbar mit Pfeiltasten, am Handy als Blatt unten.
+- Anleitung „Die erste Abrechnung von Anfang bis Ende“: Sie nennt beim Mietverhältnis die Kaltmiete und hat einen
+  eigenen Schritt für das Mietkonto, jeweils mit dem Grund ([#765](https://github.com/speedone/mietfuchs/issues/765)):
+  Die Abrechnung rechnet die Vorauszahlung laut Vertrag an und meldet einen Rückstand, sobald Zahlungen erfasst sind; die
+  Steuerübersicht zählt als Einnahmen nur, was im Mietkonto als gezahlt steht, und teilt es mit der Kaltmiete auf Miete
+  und Umlagen auf.
+- Mietkonto: Die Karte je Mieter lässt sich zuklappen ([#765](https://github.com/speedone/mietfuchs/issues/765)). Offen
+  steht von selbst nur, wo etwas zu tun ist (Rückstand, Miete offen seit einem verstrichenen Fälligkeitstag, Übertrag
+  eines Rückstands, keine Kaltmiete, ein Hinweis zur Vorauszahlung oder zum Monat einer Zahlung); die übrigen zeigen eine
+  Zeile mit Soll, gezahlt und Stand zum 31.12. „Alle öffnen“ und „Alle schließen“ stehen über den Karten, die Wahl gilt,
+  bis Sie den Browser schließen. „Hier beheben →“ aus Abrechnung und Cockpit öffnet die Karte, der Druck zeigt alles.
+  Wer im Rückstand ist, nennt eine Zeile über den Karten; ein Klick darauf öffnet die Karte.
 
 ## [0.19.0] – 2026-11-28
 

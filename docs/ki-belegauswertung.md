@@ -47,8 +47,9 @@ Zwei Wege stehen zur Wahl:
    und Abbrechen; ein abgebrochener Download geht später dort weiter, wo er aufgehört hat.
    Lieber im Terminal? Dann `ollama pull qwen3.5:4b` (voreingestellt, 3,4 GB). Den passenden
    Befehl zeigt Mietfuchs auch an.
-4. **Ausprobieren:** unter *Kosten* oder im Eingang der Seite *Belege* einen Beleg in die Fläche
-   ziehen, oder dort bei einem Beleg unter „Ohne Position“ „Per KI auswerten“ wählen.
+4. **Ausprobieren:** im Eingang der Seite *Belege* einen Beleg in die Fläche ziehen, oder dort bei
+   einem Beleg unter „Ohne Position“ „Per KI auswerten“ wählen. Ziehst du den Beleg auf die Seite
+   *Kosten*, bringt Mietfuchs ihn in den Eingang.
 
 PDFs mit Textebene liest jedes Sprachmodell. Gescannte PDFs und Fotos brauchen ein Modell,
 das Bilder versteht. Bei Scans schickt der Browser die ersten vier Seiten als Bilder mit. Ein

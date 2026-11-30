@@ -2,7 +2,8 @@
 // Stammdaten aus der Browser-Abnahme (#142): Was die Listen zeigen und was die Löschfrage sagt.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { chooseAction, menuEntry } from '../testing/actionMenu'
 import type { CostItem, DepositEntry, Meter, PropertyKind, Tenancy, Unit, UnitDependents } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
@@ -262,7 +263,8 @@ test('Mietverhältnisse: die Tabelle darf umbrechen, die Symbole bleiben beisamm
   expect(forced.map((e) => e.outerHTML.slice(0, 80))).toEqual([])
   const icons = rowOf('Staffel').getByLabelText('Mietverhältnis bearbeiten').parentElement
   expect(icons?.classList.contains('nowrap')).toBe(true)
-  expect(icons?.contains(rowOf('Staffel').getByLabelText('Mietverhältnis löschen'))).toBe(true)
+  // #765, Punkt 6: neben ✎ nur noch das Menü „Mehr“ mit den seltenen Aktionen
+  expect(icons?.contains(rowOf('Staffel').getByRole('button', { name: /^Mehr zu Staffel/ }))).toBe(true)
   expect(rowOf('Staffel').getByText('0171 1234567').classList.contains('nowrap')).toBe(true)
 })
 
@@ -952,7 +954,7 @@ test('Kaution: mit Buchungen ergibt sich der Stand, das Auswahlfeld ist gesperrt
 test('Kaution: der Knopf „Kaution führen“ öffnet das Seitenfenster', async () => {
   page([tenancy('t1', 'Erika', { depositCents: 240000 })])
   await screen.findByText('Erika', undefined, SLOW)
-  fireEvent.click(rowOf('Erika').getByRole('button', { name: 'Kaution führen' }))
+  await chooseAction(rowOf('Erika').getByRole('button', { name: /^Mehr/ }), 'Kaution führen')
   expect(await screen.findByRole('dialog', { name: 'Kaution von Erika' }, SLOW)).toBeTruthy()
 })
 
@@ -961,7 +963,7 @@ test('Kaution: auch ohne vereinbarte Höhe lässt sich die Kaution führen', asy
   await screen.findByText('Erika', undefined, SLOW)
   // Ohne Höhe und ohne Buchung keine Marke, aber der Knopf: Sonst ließe sich die erste Buchung nicht anlegen (Durchsicht G4).
   expect(rowOf('Erika').queryByText('offen')).toBeNull()
-  fireEvent.click(rowOf('Erika').getByRole('button', { name: 'Kaution führen' }))
+  await chooseAction(rowOf('Erika').getByRole('button', { name: /^Mehr/ }), 'Kaution führen')
   expect(await screen.findByRole('dialog', { name: 'Kaution von Erika' }, SLOW)).toBeTruthy()
 })
 
@@ -971,7 +973,7 @@ test('Kaution: die Rückfrage beim Löschen nennt die Kautionsbuchungen', async 
   await screen.findByText('Erika', undefined, SLOW)
   // Erst wenn die Buchungen geladen sind (die Zeile zeigt dann ihren Stand), kann die Frage sie zählen.
   await rowOf('Erika').findByText('teilweise erhalten', undefined, SLOW)
-  fireEvent.click(rowOf('Erika').getByLabelText('Mietverhältnis löschen'))
+  await chooseAction(rowOf('Erika').getByRole('button', { name: /^Mehr/ }), 'Mietverhältnis löschen …')
   const dialog = await screen.findByRole('alertdialog', undefined, SLOW)
   // Zahl der Buchungen, der Ausweg „Auszug eintragen“ und der Verlauf (Wortlaut in tenancyModel.test.ts).
   expect(within(dialog).getByText(/werden gelöscht: 1 Kautionsbuchung\. .*Tragen Sie beim Mietverhältnis den Auszug ein.*Seite „Verlauf“/)).toBeTruthy()
@@ -1049,16 +1051,23 @@ test('Mieterhöhung: der Sprung aus dem Cockpit öffnet das Seitenfenster des Mi
 
 // ---------- Art der Miete und Art je Stufe (#191) ----------
 
-test('Mieterhöhung: der Knopf steht auch bei künftigem Mietende, nur bei vergangenem nicht (Durchsicht K5)', async () => {
+test('Mieterhöhung: wählbar auch bei künftigem Mietende, bei vergangenem gesperrt mit Grund (Durchsicht K5, #765)', async () => {
   page([
     tenancy('t1', 'Laufend'),
     tenancy('t2', 'Gekündigt', { end: '2099-12-31' }),
     tenancy('t3', 'Ausgezogen', { start: '2015-01-01', end: '2020-12-31' }),
   ])
   await screen.findByText('Laufend', undefined, SLOW)
-  expect(rowOf('Laufend').queryByRole('button', { name: 'Mieterhöhung' })).toBeTruthy()
-  expect(rowOf('Gekündigt').queryByRole('button', { name: 'Mieterhöhung' })).toBeTruthy()
-  expect(rowOf('Ausgezogen').queryByRole('button', { name: 'Mieterhöhung' })).toBeNull()
+  const entry = async (row: string) => {
+    const item = await menuEntry(rowOf(row).getByRole('button', { name: /^Mehr/ }), /^Mieterhöhung/)
+    const state = { disabled: item.getAttribute('aria-disabled') === 'true', text: item.textContent }
+    fireEvent.keyDown(item, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    return state
+  }
+  expect(await entry('Laufend')).toEqual({ disabled: false, text: 'Mieterhöhung' })
+  expect(await entry('Gekündigt')).toEqual({ disabled: false, text: 'Mieterhöhung' })
+  expect(await entry('Ausgezogen')).toEqual({ disabled: true, text: 'MieterhöhungNach dem Auszug ist keine Mieterhöhung mehr möglich.' })
 })
 
 test('Mieterhöhung: Art der Miete, Ausschluss und Art je Stufe zeigen den gespeicherten Wert', async () => {
@@ -1355,9 +1364,16 @@ test('Heizanlagen nicht geladen: der Mieterwechsel öffnet nicht, sondern bietet
     return inner(url, init)
   })
   page([tenancy('t1', 'Erika')])
-  fireEvent.click(await screen.findByRole('button', { name: /^Mieterwechsel$/i }, SLOW))
+  await chooseAction(await screen.findByRole('button', { name: /^Mehr/ }, SLOW), 'Mieterwechsel')
   const question = await screen.findByRole('alertdialog', undefined, SLOW)
   expect(question.textContent).toContain('Die Heizanlagen nicht geladen')
   expect(within(question).getByRole('button', { name: 'Erneut versuchen' })).toBeTruthy()
   expect(screen.queryByRole('dialog', { name: /Mieterwechsel/i })).toBeNull()
+})
+
+// Nacharbeit #765: Der Satz über der Tabelle nennt den Weg zum Mieterwechsel, damit niemand mit ✎ den Namen überschreibt.
+test('der Satz über den Mietverhältnissen nennt den Weg „Mehr“ und dann „Mieterwechsel“', async () => {
+  page([tenancy('t1', 'Erika')])
+  await screen.findByText('Erika', undefined, SLOW)
+  expect(screen.getByText(/Zieht ein Mieter aus und ein neuer ein, wählen Sie in seiner Zeile „Mehr“ und dann „Mieterwechsel“/)).toBeTruthy()
 })

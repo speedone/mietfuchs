@@ -75,3 +75,32 @@ test('Meldungen und Anleitungen zitieren keine abgelöste Beschriftung (#346 Sch
   }
   assert.deepEqual(found, [])
 })
+
+// #765, Punkt 6: „Mieterwechsel“, „Kaution führen“ und „Mieterhöhung“ stehen nicht mehr als Knopf in der Zeile des
+// Mietverhältnisses, sondern im Menü „Mehr“. Wer sie als Weg nennt (Meldung, Hinweis, Anleitung, Lexikon, Doku), nennt
+// „Mehr“ davor; ein Fenster gleichen Namens („Fenster „Mieterhöhung““, „hinter „Kaution führen““) ist kein Weg.
+const MENU_ENTRIES = ['Mieterwechsel', 'Kaution führen', 'Mieterhöhung']
+const MENU_HOME = new Set(['client/src/tenancyActions.ts', 'client/src/components/ActionMenu.tsx', 'client/src/pages/Muster.tsx'])
+export function menuWithoutWay(files: [string, string][]): string[] {
+  const found: string[] = []
+  for (const [file, text] of files) {
+    if (MENU_HOME.has(file)) continue
+    const code = file.endsWith('.md') ? text : text.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
+    for (const entry of MENU_ENTRIES) {
+      for (const m of code.matchAll(new RegExp(`„${entry}“`, 'g'))) {
+        const before = code.slice(Math.max(0, (m.index ?? 0) - 60), m.index).replace(/\s+/g, ' ')
+        if (/„Mehr“/.test(before) || /(?:[Ff]enster|hinter|Titel)\s*$/.test(before)) continue
+        found.push(`${file}: …${before.slice(-40)}„${entry}“`)
+      }
+    }
+  }
+  return found
+}
+test('#765: „Mieterwechsel“, „Kaution führen“ und „Mieterhöhung“ werden nur mit „Mehr“ als Weg genannt', () => {
+  assert.equal(menuWithoutWay([['x.ts', "'unter Stammdaten bei „Kaution führen“'"]]).length, 1)
+  assert.equal(menuWithoutWay([['x.ts', "'unter „Mehr“ bei „Kaution führen“'"], ['y.ts', "'im Fenster „Mieterhöhung“'"]]).length, 0)
+  const md = ['docs', ...fs.readdirSync(path.join(ROOT, 'docs')).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`)].slice(1)
+    .map((f): [string, string] => [f, fs.readFileSync(path.join(ROOT, f), 'utf8')])
+  const top = ['README.md', 'MIGRATION.md'].map((f): [string, string] => [f, fs.readFileSync(path.join(ROOT, f), 'utf8')])
+  assert.deepEqual(menuWithoutWay([...sources('server/src'), ...sources('shared'), ...sources('client/src'), ...md, ...top]), [])
+})
