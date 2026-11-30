@@ -95,25 +95,26 @@ export default function Heizkosten({ units, tenancies, onTenanciesChanged, onOpe
     setSheetFor({ plantId, period })
   }
   // `fetchAll` wirft bei einem Fehler (useLoad, #758); `load` nach dem Speichern zeigt ihn als Satz über der Seite.
-  const fetchAll = useCallback(async () => {
+  const fetchAll = useCallback(async (signal: AbortSignal) => {
     {
-      const plants = await api<HeatingPlant[]>(withProperty('/api/heating-plants', property?.id))
-      const views = await Promise.all(plants.map((p) => api<HeatingPeriodView[]>(withProperty(`/api/heating-plants/${p.id}/periods?period=${encodeURIComponent(period.param)}`, property?.id))))
-      const deliveries = await Promise.all(plants.map((p) => api<FuelDelivery[]>(withProperty(`/api/heating-plants/${p.id}/deliveries`, property?.id))))
+      const plants = await api<HeatingPlant[]>(withProperty('/api/heating-plants', property?.id), { signal })
+      const views = await Promise.all(plants.map((p) => api<HeatingPeriodView[]>(withProperty(`/api/heating-plants/${p.id}/periods?period=${encodeURIComponent(period.param)}`, property?.id), { signal })))
+      const deliveries = await Promise.all(plants.map((p) => api<FuelDelivery[]>(withProperty(`/api/heating-plants/${p.id}/deliveries`, property?.id), { signal })))
       // Heizung PR 15: alle Positionen des Objekts aus allen Zeiträumen, für die Karte „Betriebsstrom“.
-      const items = await api<CostItem[]>(withProperty('/api/costItems', property?.id))
-      const degreeDays = property ? await api<DegreeDayValue[]>(`/api/properties/${property.id}/degree-days`) : []
+      const items = await api<CostItem[]>(withProperty('/api/costItems', property?.id), { signal })
+      const degreeDays = property ? await api<DegreeDayValue[]>(`/api/properties/${property.id}/degree-days`, { signal }) : []
       // Heizung PR 10: Ausweis, Ablesungen und Verteilung der eigenen Heizkostenabrechnung stehen in der Abrechnung.
       const settlement = plants.some((p) => p.method === 'self')
-        ? await api<{ heating?: HeatingStatement[]; notices?: Notice[] }>(withProperty(`/api/settlement/${encodeURIComponent(period.param)}`, property?.id))
+        ? await api<{ heating?: HeatingStatement[]; notices?: Notice[] }>(withProperty(`/api/settlement/${encodeURIComponent(period.param)}`, property?.id), { signal })
         : null
       const heating = settlement?.heating ?? []
       const notices = settlement?.notices ?? []
-      const meters = settlement !== null && plants.length > 1 ? await api<Meter[]>(withProperty('/api/meters', property?.id)) : []
+      const meters = settlement !== null && plants.length > 1 ? await api<Meter[]>(withProperty('/api/meters', property?.id), { signal }) : []
       // Die Befunde der Prüfung kommen aus dem Blatt für den Messdienst: dieselbe Prüfung wie in der Abrechnung.
       const sheetKeys = plants.flatMap((p, i) => (asksCo2Facts(p) ? (views[i] ?? []).filter((v) => hasSheet(deliveries[i] ?? [], v)).map((v) => ({ p, v })) : []))
-      const sheets = await Promise.all(sheetKeys.map(({ p, v }) => api<Co2Sheet>(withProperty(`/api/heating-plants/${p.id}/periods/${encodeURIComponent(String(v.period))}/co2-sheet`, property?.id))))
+      const sheets = await Promise.all(sheetKeys.map(({ p, v }) => api<Co2Sheet>(withProperty(`/api/heating-plants/${p.id}/periods/${encodeURIComponent(String(v.period))}/co2-sheet`, property?.id), { signal })))
       const findings = Object.fromEntries(sheetKeys.map(({ p, v }, i) => [`${p.id}:${v.period}`, Object.fromEntries((sheets[i]?.deliveries ?? []).map((d) => [d.id, d.findings]))]))
+      if (signal.aborted) return
       setData({
         items,
         findings,
@@ -128,8 +129,8 @@ export default function Heizkosten({ units, tenancies, onTenanciesChanged, onOpe
       setError('')
     }
   }, [property, period.param])
-  const load = useCallback(() => fetchAll().catch((e: unknown) => setError(loadErrorText(e))), [fetchAll])
-  const { state: loadState, retry } = useLoad(fetchAll)
+  const { state: loadState, retry, reload } = useLoad(fetchAll)
+  const load = useCallback(() => reload().catch((e: unknown) => setError(loadErrorText(e))), [reload])
   const plantIds = useMemo(() => data?.plants.map((p) => p.id) ?? null, [data])
   const jumpAt = useSubjectJump(sheetFor ? null : focus, 'heatingCosts', plantIds, onFocusDone)
   const first = co2FirstPeriodStart()

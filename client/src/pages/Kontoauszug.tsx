@@ -43,14 +43,15 @@ export default function Kontoauszug() {
 
   // Neu laden; die Wahl je Zeile bleibt, solange der Umsatz offen ist (auch nach einer 409).
   // `fetchAll` wirft bei einem Fehler (useLoad, #758); `load` nach einer Aktion zeigt ihn als Satz.
-  const fetchAll = useCallback(async () => {
+  const fetchAll = useCallback(async (signal: AbortSignal) => {
     {
       const [acc, open, ten, pay] = await Promise.all([
-        api<BankAccountInfo[]>('/api/bank/accounts'),
-        api<BankTransactionView[]>('/api/bank/transactions?state=open'),
-        api<TenancyOption[]>('/api/bank/tenancies'),
-        api<BankPayerView[]>('/api/bank/payers'),
+        api<BankAccountInfo[]>('/api/bank/accounts', { signal }),
+        api<BankTransactionView[]>('/api/bank/transactions?state=open', { signal }),
+        api<TenancyOption[]>('/api/bank/tenancies', { signal }),
+        api<BankPayerView[]>('/api/bank/payers', { signal }),
       ])
+      if (signal.aborted) return
       setAccounts(acc)
       setTenancies(ten)
       setPayers(pay)
@@ -61,8 +62,8 @@ export default function Kontoauszug() {
       setLoadError(null)
     }
   }, [])
-  const load = useCallback(() => fetchAll().catch((e: unknown) => setLoadError(loadErrorText(e))), [fetchAll])
-  const { state: loadState, retry } = useLoad(fetchAll)
+  const { state: loadState, retry, reload } = useLoad(fetchAll)
+  const load = useCallback(() => reload().catch((e: unknown) => setLoadError(loadErrorText(e))), [reload])
   const loadDone = useCallback(async () => {
     try {
       setDone(await api<BankTransactionView[]>('/api/bank/transactions?state=done'))

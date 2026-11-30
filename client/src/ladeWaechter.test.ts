@@ -21,7 +21,7 @@ const pages = Object.keys(sources).filter((k) => k.startsWith('./pages/')).map((
 // Seiten, die lesen, ohne das Muster zu nutzen, und warum. Die Liste wird nur kürzer.
 const EXEMPT: Record<string, string> = {
   'Einstellungen.tsx': 'Die Einstellungen kommen aus dem gesicherten Bestand der Schale (App.tsx); gelesen wird nur noch, wo der Ordner der Daten und das Datum des letzten Backups stehen, und fehlt ein Abruf, entfällt die Angabe (Absicht, kein Leerzustand).',
-  'Stammdaten.tsx': 'Wohnungen und Mietverhältnisse kommen aus dem gesicherten Bestand der Schale; die Nebenabrufe (Zähler, Kaution, Heizanlagen) tragen nur Hinweise und Fragen im Formular und entfallen still.',
+  'Stammdaten.tsx': 'Wohnungen und Mietverhältnisse kommen aus dem gesicherten Bestand der Schale; die Nebenabrufe sind nur Hinweise und Fragen im Formular. Was an den Kautionsbuchungen oder den Heizanlagen hängt (Wohnung löschen, Mietverhältnis ändern, Mieterwechsel), speichert nichts, solange deren Laden scheiterte (stockReady, Stammdaten.test.tsx).',
   'Umzug.tsx': 'Ein eigener Ablauf mit Suche („Mietfuchs sucht …“), Fehlersatz und „Erneut suchen“, keine Seite der Navigation.',
 }
 
@@ -51,8 +51,26 @@ test('keine Ausnahme nutzt das Muster schon (dann gehört sie aus der Liste)', (
 
 test('die Schale lädt ihren Bestand über useLoad(reload) und zeigt ihn hinter LoadGate, die Hilfe ausgenommen', () => {
   const app = read('App.tsx')
-  expect(app).toMatch(/useLoad\(reload\)/)
+  expect(app).toMatch(/useLoad\(loadStock\)/)
   expect(app).toMatch(/tab !== 'hilfe' && <LoadGate\b/)
+})
+
+// #758 M1: Die letzte ANTWORT gewinnt. Ein Abruf, den useLoad startet, nimmt das Signal und setzt Zustand nur, wenn es nicht abgebrochen ist
+// (`signal.aborted`); sonst überschriebe die späte Antwort einer überholten Anfrage die neuere (Zahlen von 2025 unter „Soll 2026“).
+test('jeder Abruf von useLoad nimmt ein Signal an und prüft es vor jedem set…( (so gut das statisch geht)', () => {
+  for (const f of [...pages.map((p) => `pages/${p}`), 'App.tsx', 'receiptStock.ts']) {
+    const src = read(f)
+    const used = [...src.matchAll(/\buseLoad\((\w+)\)/g)].map((m) => m[1] as string)
+    for (const name of used) {
+      const at = src.search(new RegExp(`const ${name} = (useCallback\\(\\s*)?(async )?\\(signal: AbortSignal\\)`))
+      expect(at, `${f}: useLoad(${name}) braucht einen Abruf mit (signal: AbortSignal)`).toBeGreaterThanOrEqual(0)
+    }
+    // Jeder Block auf oberster Ebene, der ein Signal annimmt und Zustand setzt, prüft es
+    for (const block of src.split(/\n  (?=const |async function |function )/)) {
+      if (!/\(signal: AbortSignal\)/.test(block) || !/\bset[A-Z]\w*\(/.test(block)) continue
+      expect(block, `${f}: ein Abruf mit Signal setzt Zustand, ohne \`signal.aborted\` zu prüfen:\n${block.slice(0, 120)}`).toMatch(/signal\.aborted/)
+    }
+  }
 })
 
 test('die alten Muster sind weg: kein Ladefehler als freier Satz, kein Laden ohne Rückweg', () => {

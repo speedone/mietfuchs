@@ -221,15 +221,15 @@ export default function Verlauf({ reloadPage = () => window.location.reload(), o
 
   // Geblättert wird ab der ältesten Gruppe; eine Seite ist voll, wenn sie so viele Gruppen trägt wie verlangt.
   const groupsOf = (list: JournalItem[]) => list.filter((i): i is JournalGroup => !isSnapshot(i))
-  const fetchPage = (before: number | null) => api<JournalItem[]>(journalQuery(filter, propertyId, before, PAGE))
-  const firstPage = useCallback(() => {
+  const fetchPage = (before: number | null, signal?: AbortSignal) => api<JournalItem[]>(journalQuery(filter, propertyId, before, PAGE), signal ? { signal } : undefined)
+  const firstPage = useCallback((signal: AbortSignal) => {
     const mine = ++generation.current
     focusNew.cancel()
     busy.current = false
     setLoading(false)
     setItems(null)
     setError('')
-    return fetchPage(null).then((page) => { if (mine === generation.current) { setItems(page); setMore(groupsOf(page).length === PAGE) } })
+    return fetchPage(null, signal).then((page) => { if (!signal.aborted && mine === generation.current) { setItems(page); setMore(groupsOf(page).length === PAGE) } })
     // fetchPage hängt nur an filter und propertyId.
   }, [propertyId, filter, reloads])
   // Die erste Seite über das gemeinsame Muster (#758): „Lade …“, bei einem Fehler „Erneut versuchen“; die Filter bleiben stehen

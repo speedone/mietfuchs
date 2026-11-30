@@ -939,9 +939,9 @@ test('S24: was am Fensterrand steht, hält die Sicherheitsränder ein', () => {
 // S15 (#346 Schritt 3, Spezifikation Abschnitt 9): Fehler stehen am Feld und in der Sammelmeldung, nicht in einem
 // eigenen roten Kasten je Seite. `className="error"` und `role="alert"` gibt es deshalb nur in den Bausteinen dafür:
 // Feld (Field.tsx), Sammelmeldung (ErrorSummary.tsx), Mitteilung und Ansage der Rückfrage (feedback.tsx) und der
-// Entwurf am Feld (DraftActions.tsx). Gezählt werden die Stellen je Datei; die Liste darunter nennt, was heute noch
+// Entwurf am Feld (DraftActions.tsx) und der Ladefehler einer Seite (LoadGate.tsx, #758: sagt ihn Vorlesern an). Gezählt werden die Stellen je Datei; die Liste darunter nennt, was heute noch
 // so steht, mit Anzahl, und darf nur kleiner werden (UI-Durchsicht H3, M5).
-const ERROR_FILES = new Set(['./components/Field.tsx', './components/ErrorSummary.tsx', './components/feedback.tsx', './components/DraftActions.tsx'])
+const ERROR_FILES = new Set(['./components/Field.tsx', './components/ErrorSummary.tsx', './components/feedback.tsx', './components/DraftActions.tsx', './components/LoadGate.tsx'])
 const ERROR_EXCEPTIONS = new Map<string, number>([
   // Ladefehler und Befunde einer Vorschau stehen seit #346 Schritt 12 im Baustein Notice (Stufe Fehler). Übrig ist eine
   // Zeile, die je nach Ergebnis rot oder grau steht: abgelaufene Frist, Probe

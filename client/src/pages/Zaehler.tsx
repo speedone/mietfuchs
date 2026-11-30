@@ -110,20 +110,21 @@ export default function Zaehler({ units, focus, onFocusDone }: Props) {
   // Eine angefangene Ablesung meldet das Seitenfenster selbst bei useOpenForm an, sobald etwas eingetragen ist
   // (#145, #346 Schritt 7a); ein Wechsel von Seite, Objekt oder Zeitraum fragt dann nach.
 
-  const load = useCallback(async () => {
+  const fetchAll = useCallback(async (signal: AbortSignal) => {
     const [m, r, c, h] = await Promise.all([
-      api<Meter[]>(withProperty('/api/meters', propertyId)),
-      api<Reading[]>(withProperty('/api/readings', propertyId)),
-      api<Consumption[]>(withProperty(`/api/consumption/${param}`, propertyId)),
-      api<HeatingPlant[]>(withProperty('/api/heating-plants', propertyId)),
+      api<Meter[]>(withProperty('/api/meters', propertyId), { signal }),
+      api<Reading[]>(withProperty('/api/readings', propertyId), { signal }),
+      api<Consumption[]>(withProperty(`/api/consumption/${param}`, propertyId), { signal }),
+      api<HeatingPlant[]>(withProperty('/api/heating-plants', propertyId), { signal }),
     ])
+    if (signal.aborted) return
     setMeters(m)
     setPlants(h)
     setReadings(r)
     setConsumption(c)
   }, [param, propertyId])
 
-  const { state: loadState, retry } = useLoad(load)
+  const { state: loadState, retry, reload: load } = useLoad(fetchAll)
 
   async function saveMeter() {
     if (!meterForm) return

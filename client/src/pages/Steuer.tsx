@@ -7,6 +7,7 @@ import { costsStep, emptyTax, taxStep } from '../emptyStock'
 import EmptyState from '../components/EmptyState'
 import { depositAppliedText } from '../depositSettlement'
 import { api, errorText, fmtArea, fmtDate, fmtEuro, loadErrorText } from '../api'
+import { OFFLINE_TEXT } from '../access'
 import { useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { useConfirm, useToast } from '../components/feedback'
@@ -56,12 +57,12 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
   const [error, setError] = useState('')
 
   // `fetchReport` wirft bei einem Fehler (useLoad, #758); `load` nach dem Speichern zeigt ihn als Satz über der Seite.
-  const fetchReport = useCallback(() => {
-    return api<TaxReport>(withProperty(`/api/taxreport/${year}`, propertyId))
-      .then((d) => { setData(d); setError('') })
+  const fetchReport = useCallback((signal: AbortSignal) => {
+    return api<TaxReport>(withProperty(`/api/taxreport/${year}`, propertyId), { signal })
+      .then((d) => { if (signal.aborted) return; setData(d); setError('') })
   }, [year, propertyId])
-  const load = useCallback(() => fetchReport().catch((e: unknown) => setError(loadErrorText(e))), [fetchReport])
-  const { state: loadState, retry } = useLoad(fetchReport)
+  const { state: loadState, retry, reload } = useLoad(fetchReport)
+  const load = useCallback(() => reload().catch((e: unknown) => setError(loadErrorText(e))), [reload])
   // Aus Kautionen einbehalten (#228): nicht in den Einnahmen, nur ein Hinweis mit Betrag.
   const [deposits, setDeposits] = useState<DepositEntry[]>([])
   useEffect(() => {
@@ -1192,7 +1193,7 @@ function OverviewCard({ year, basis, refresh }: { year: number; basis: Basis; re
   const moreId = useId()
   // Die Gesamtsicht lädt für sich (useLoad, #758): „Lade …“ und bei einem Fehler „Erneut versuchen“ in der Karte
   const loadOverview = useCallback(
-    () => (shows ? api<TaxOverview>(`/api/tax/overview?year=${year}`).then(setOverview) : Promise.resolve()),
+    (signal: AbortSignal) => (shows ? api<TaxOverview>(`/api/tax/overview?year=${year}`, { signal }).then((o) => { if (!signal.aborted) setOverview(o) }) : Promise.resolve()),
     // `refresh` lädt neu, wenn sich der Bericht des Objekts ändert
     [shows, year, refresh],
   )
@@ -1207,7 +1208,8 @@ function OverviewCard({ year, basis, refresh }: { year: number; basis: Basis; re
   return (
     <Card title={`Alle Objekte ${year}`} className="no-print">
       <p className="muted">{OVERVIEW_NOTE}</p>
-      <LoadGate state={overviewState} retry={retryOverview} what="die Übersicht aller Objekte">
+      {/* Netz weg nennt schon die Seite; derselbe Satz steht nur einmal da (#774, #758) */}
+      <LoadGate state={overviewState.phase === 'failed' && overviewState.message === OFFLINE_TEXT ? { phase: 'ready', inert: false, loading: false, error: null } : overviewState} retry={retryOverview} what="die Übersicht aller Objekte">
       {/* K3: Auch hier gilt der Vorbehalt zum Soll; die Karte steht weit unter dem Hinweis der Übersicht. */}
       {basis === 'soll' && (
         <NoticeBox level="warning" title="Diese Ansicht rechnet mit dem vereinbarten Soll." action={<>Für die Steuererklärung bitte auf <em>tatsächlich gezahlt</em> umschalten.</>} />

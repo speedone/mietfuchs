@@ -60,6 +60,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Abrechnung, Kostenvergleich, Steuer, Verlauf und für den Bestand der ganzen Oberfläche (Wohnungen, Mietverhältnisse,
   Einstellungen), die Hilfe bleibt auch dann erreichbar. Hat Mietfuchs geantwortet, steht seine Meldung da, „nicht
   erreichbar“ nur, wenn keine Antwort kam.
+- Seiten mit Jahres- oder Reiterwechsel: Die letzte Antwort zählt, nicht die letzte Anfrage. Wechselte man das Jahr im Mietkonto
+  oder den Reiter der Abrechnung, bevor die vorige Antwort da war, standen die Zahlen des alten Jahres unter dem neuen, und
+  „Abschließen“ ging an das neue Ziel mit den alten Daten. Jetzt wird der überholte Abruf abgebrochen. Solange Auswahl und
+  gezeigte Daten nicht zusammenpassen, steht der Inhalt nicht bedienbar da („Lade …“ nach einer Fünftelsekunde), „+ Zahlung
+  anlegen“ und „Monate als bezahlt erfassen“ sind gesperrt, und ein Fehler beim Auffrischen steht über dem alten Stand mit
+  „Erneut versuchen“. Dasselbe gilt nach einem Objektwechsel, bis der Bestand des neuen Objekts da ist.
+- Stammdaten: Konnten die Kautionsbuchungen oder die Heizanlagen nicht geladen werden, löscht und ändert Mietfuchs nichts, was
+  von ihnen abhängt, sondern sagt es und bietet „Erneut versuchen“ (vorher fragte die Löschfrage „0 Buchungen“, der
+  Mieterwechsel ließ die Heizvorauszahlung aus).
 - Cockpit: Die Zeilen der Checkliste lassen sich auch mit der Leertaste bedienen (bisher nur mit Enter), tragen die Rolle
   „Knopf“ und zeigen den Fokus. Solange der Abrechnungsstand lädt oder nicht geladen werden konnte, steht keine Plakette
   „Entwurf“ im Kopf.

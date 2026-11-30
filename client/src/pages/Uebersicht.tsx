@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import type { NavTarget } from '../nav'
 import type { CostItem, HeatingPlant, Settlement } from '../types'
 import { api, fmtEuro } from '../api'
-import { useLoad } from '../useLoad'
+import { isFresh, useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { usePeriod } from '../period'
 import { periodCosts } from '../costPeriods'
@@ -32,15 +32,15 @@ export default function Uebersicht({ onNavigate }: Props) {
   const [settlement, setSettlement] = useState<Settlement | null>(null)
   const [plants, setPlants] = useState<HeatingPlant[]>([])
 
-  const load = useCallback(() => {
+  const load = useCallback((signal: AbortSignal) => {
     return Promise.all([
-      api<CostItem[]>(withProperty('/api/costItems', propertyId)),
-      api<Settlement>(withProperty(`/api/settlement/${param}`, propertyId)),
+      api<CostItem[]>(withProperty('/api/costItems', propertyId), { signal }),
+      api<Settlement>(withProperty(`/api/settlement/${param}`, propertyId), { signal }),
       // Die Anlagen sagen, in welchem Zeitraum eine Heizposition abgerechnet wird (E48). Fehlen sie
       // (älterer Server), bleibt jede Position bei ihrem Schlüssel.
-      api<HeatingPlant[]>(withProperty('/api/heating-plants', propertyId)).catch(() => []),
+      api<HeatingPlant[]>(withProperty('/api/heating-plants', propertyId), { signal }).catch((e: unknown) => { if (signal.aborted) throw e; return [] }),
     ])
-      .then(([c, s, h]) => { setCostItems(c); setSettlement(s); setPlants(h) })
+      .then(([c, s, h]) => { if (signal.aborted) return; setCostItems(c); setSettlement(s); setPlants(h) })
   }, [param, propertyId])
   const { state: loadState, retry } = useLoad(load)
 
@@ -96,7 +96,7 @@ export default function Uebersicht({ onNavigate }: Props) {
         title="Kostenvergleich"
         subtitle={<>
           Kosten im Blick: Jahresvergleich, Auffälligkeiten und der Stand der Abrechnung.{' '}
-          {loadState.phase === 'ready' && (settlement?.closed
+          {isFresh(loadState) && (settlement?.closed
             ? <span className="badge green">Abrechnung abgeschlossen</span>
             : <span className="badge gray">Abrechnung im Entwurf</span>)}
         </>}

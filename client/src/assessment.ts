@@ -239,8 +239,8 @@ export function isAssessment(v: unknown): v is AssessmentView {
 
 // ---------- Abrufe ----------
 
-export const loadOpenAssessments = (propertyId: string | null | undefined): Promise<AssessmentView[]> =>
-  api<AssessmentView[]>(withProperty('/api/assessments?open=1', propertyId))
+export const loadOpenAssessments = (propertyId: string | null | undefined, signal?: AbortSignal): Promise<AssessmentView[]> =>
+  api<AssessmentView[]>(withProperty('/api/assessments?open=1', propertyId), signal ? { signal } : undefined)
 
 export const planDecisions = (id: string, decisions: readonly LineDecision[]): Promise<BookingPreview> =>
   api<BookingPreview>(`/api/assessments/${encodeURIComponent(id)}/plan`, { method: 'POST', body: JSON.stringify({ decisions }) })

@@ -423,20 +423,20 @@ function Shell() {
 
   // Wohnungen und Mietverhältnisse des gewählten Objekts (#92). Solange die Objekte noch nicht
   // geladen sind, wird gewartet: Ohne Angabe gälte auf dem Server bei mehreren Objekten keins.
-  const reload = useCallback(async () => {
+  const loadStock = useCallback(async (signal: AbortSignal) => {
     // Die Heizanlagen gehören zum Bestand (Systemprüfung): Nach dem Einrichten der Heizung in den Stammdaten und nach
     // einem Rücksprung im Verlauf stimmt sonst die Navigation nicht, bis man die Seite wechselt. Scheitert nur ihre
     // Abfrage, bleibt die Liste, wie sie ist.
     const [u, t, s, , h] = await Promise.all([
-      propertyId ? api<Unit[]>(withProperty('/api/units', propertyId)) : Promise.resolve([]),
-      propertyId ? api<Tenancy[]>(withProperty('/api/tenancies', propertyId)) : Promise.resolve([]),
-      api<Settings>('/api/settings'),
+      propertyId ? api<Unit[]>(withProperty('/api/units', propertyId), { signal }) : Promise.resolve([]),
+      propertyId ? api<Tenancy[]>(withProperty('/api/tenancies', propertyId), { signal }) : Promise.resolve([]),
+      api<Settings>('/api/settings', { signal }),
       reloadProperties(),
-      propertyId ? api<HeatingPlant[]>(withProperty('/api/heating-plants', propertyId)).catch(() => null) : Promise.resolve([]),
+      propertyId ? api<HeatingPlant[]>(withProperty('/api/heating-plants', propertyId), { signal }).catch((e: unknown) => { if (signal.aborted) throw e; return null }) : Promise.resolve([]),
     ])
     // Wechselt das Objekt schnell hin und her (A → B → A), kann die Antwort für B nach der für A
     // ankommen. Sie gilt dann nicht mehr, sonst stünden Wohnungen von B unter A.
-    if (currentProperty.current !== propertyId) return
+    if (signal.aborted || currentProperty.current !== propertyId) return
     setUnits(u)
     setUnitsFor(propertyId ?? null)
     if (propertyId) setUnitCounts((c) => ({ ...c, [propertyId]: u.length }))
@@ -450,7 +450,7 @@ function Shell() {
 
   // Der Bestand der Schale (#758, useLoad): bis er da ist, steht „Lade …“ statt einer Seite, die Wohnungen vermisst, und
   // nach einem Fehler der Satz mit „Erneut versuchen“ statt einer leeren oder falsch leeren Seite.
-  const { state: stockState, retry: retryStock } = useLoad(reload)
+  const { state: stockState, retry: retryStock, reload } = useLoad(loadStock)
 
   // Nach der Anmeldung im Dialog (#528): Was beim Laden am 401 scheiterte, steht sonst leer da. Ohne offenes Formular wird
   // die Seite neu eingehängt und der Bestand neu geladen; mit offenem Formular bleibt alles stehen, wie der Dialog sagt.

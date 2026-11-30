@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Tenancy, Unit } from '../types'
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
-import { useLoad } from '../useLoad'
+import { isFresh, useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { usePeriod } from '../period'
 import { periodSpanText } from '../periodForm'
@@ -77,17 +77,19 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   useFocusTarget(focus, 'rentLedger', ledger?.rows ?? null, (r) => r.tenancyId, (r) => { setFocusedId(r.tenancyId); scrollToFocus() }, onFocusDone)
 
   // `fetchAll` wirft bei einem Fehler (useLoad, #758); `load` nach dem Speichern zeigt ihn als Satz über der Seite.
-  const fetchAll = useCallback(() => {
+  const fetchAll = useCallback((signal: AbortSignal) => {
     return Promise.all([
-      api<RentLedger>(withProperty(`/api/rentledger/${year}`, propertyId)),
-      api<Tenancy[]>(withProperty('/api/tenancies', propertyId)),
-      api<PaymentListItem[]>(withProperty('/api/payments', propertyId)),
-      api<Unit[]>(withProperty('/api/units', propertyId)),
+      api<RentLedger>(withProperty(`/api/rentledger/${year}`, propertyId), { signal }),
+      api<Tenancy[]>(withProperty('/api/tenancies', propertyId), { signal }),
+      api<PaymentListItem[]>(withProperty('/api/payments', propertyId), { signal }),
+      api<Unit[]>(withProperty('/api/units', propertyId), { signal }),
     ])
-      .then(([l, t, p, u]) => { setLedger(l); setTenancies(t); setPayments(p); setUnits(u); setError('') })
+      .then(([l, t, p, u]) => { if (signal.aborted) return; setLedger(l); setTenancies(t); setPayments(p); setUnits(u); setError('') })
   }, [year, propertyId])
-  const load = useCallback(() => fetchAll().catch((e: unknown) => setError(loadErrorText(e))), [fetchAll])
-  const { state: loadState, retry } = useLoad(fetchAll)
+  const { state: loadState, retry, reload } = useLoad(fetchAll)
+  const load = useCallback(() => reload().catch((e: unknown) => setError(loadErrorText(e))), [reload])
+  // Was gespeichert wird, nimmt Jahr und Ziele aus den GELADENEN Daten: Passt das gewählte Jahr nicht zum gezeigten Mietkonto, ist nichts zu buchen
+  const fits = ledger !== null && ledger.year === year && isFresh(loadState)
 
   async function savePayment() {
     if (!form) return
@@ -279,14 +281,14 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
             <button
               className="btn"
               onClick={() => { formErrors.clear(); setForm(newPaymentForm(ledger, newPaymentDate(year, new Date()))) }}
-              disabled={tenancies.length === 0}
+              disabled={tenancies.length === 0 || !fits}
             >
               + Zahlung anlegen
             </button>
             {/* #608: offene Monate in einem Schritt, mit Vorschau; Teilzahlungen bleiben bei „+ Zahlung anlegen“. */}
             <button
               className="btn secondary"
-              disabled={!ledger || markPaidBlocked !== null}
+              disabled={!ledger || !fits || markPaidBlocked !== null}
               aria-describedby={markPaidBlocked !== null ? 'mark-paid-blocked' : undefined}
               onClick={() => setMarkPaid(markPaidStart(year, new Date(), ledger?.rows ?? []))}
             >
@@ -309,7 +311,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         </div>
       )}
 
-      {ledger && loadState.phase === 'ready' && (
+      {ledger && fits && (
         <div className="kpis">
           <div className="kpi">
             <div className="v">{fmtEuro(ledger.totals.sollYearCents)}</div>

@@ -33,20 +33,21 @@ export function useReceiptStock(): ReceiptStock {
   const [error, setError] = useState('')
 
   // `fetchStock` wirft bei einem Fehler (useLoad, #758); `reload` nach einer Änderung zeigt ihn als Satz.
-  const fetchStock = useCallback(() => {
+  const fetchStock = useCallback((signal: AbortSignal) => {
     // Die Belege gelten für die ganze Installation (#92). Welche Belege an einer Kostenposition
     // hängen, wird deshalb über alle Objekte gefragt, je Objekt einzeln: Die Routen grenzen immer
     // auf ein Objekt ein, eine zweite Regel „alle“ gibt es dort bewusst nicht.
     // Dazu die Heizanlagen: Eine Heizposition mit eigener Heizperiode gehört in das Jahr, in dem
     // diese endet (E32). Fehlen sie, bleibt jede Position bei ihrem Schlüssel.
     const allItems = () =>
-      api<Property[]>('/api/properties')
+      api<Property[]>('/api/properties', { signal })
         .then((list) => Promise.all(list.map((p) => Promise.all([
-          api<CostItem[]>(withProperty('/api/costItems', p.id)),
-          api<PlantPeriods[]>(withProperty('/api/heating-plants', p.id)).catch(() => []),
+          api<CostItem[]>(withProperty('/api/costItems', p.id), { signal }),
+          api<PlantPeriods[]>(withProperty('/api/heating-plants', p.id), { signal }).catch((e: unknown) => { if (signal.aborted) throw e; return [] }),
         ]).then(([items, plants]) => ({ id: p.id, items, plants })))))
-    return Promise.all([api<UploadEntry[]>('/api/uploads'), allItems()])
+    return Promise.all([api<UploadEntry[]>('/api/uploads', { signal }), allItems()])
       .then(([u, c]) => {
+        if (signal.aborted) return
         setUploads(u.sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)))
         setLoadedItems(c.flatMap((x) => x.items))
         setPlantsBy(new Map(c.map((x) => [x.id, x.plants])))
@@ -54,8 +55,8 @@ export function useReceiptStock(): ReceiptStock {
         setLoadedOnce(true)
       })
   }, [])
-  const reload = useCallback(() => fetchStock().catch((e: unknown) => setError(loadErrorText(e))), [fetchStock])
-  const { state, retry } = useLoad(fetchStock)
+  const { state, retry, reload: refetch } = useLoad(fetchStock)
+  const reload = useCallback(() => refetch().catch((e: unknown) => setError(loadErrorText(e))), [refetch])
 
   const costItems = useMemo(
     () => filedUnderSettlement(loadedItems, (id) => rulesOf(properties.find((p) => p.id === id)), (id) => plantsBy.get(id) ?? []),

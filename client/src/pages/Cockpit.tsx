@@ -10,7 +10,7 @@ import { rentedWithin, usageAt } from '../../../shared/unitUsage.ts'
 import { bankOpenText, participatingUnits, cockpitSubtitle, itemsDetail, landlordCheck, LANDLORD_CHECK, noCostsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep } from '../cockpitChecks'
 import { coverageCheck, filesByItem, partsBySource } from '../receipts'
 import { api, fmtEuro, fmtDate, loadErrorText } from '../api'
-import { useLoad } from '../useLoad'
+import { isFresh, useLoad } from '../useLoad'
 import { onActivateKey } from '../activateKey'
 import LoadGate from '../components/LoadGate'
 import { andList } from '../../../shared/wording.ts'
@@ -108,17 +108,17 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
   const [plants, setPlants] = useState<HeatingPlant[]>([])
 
   // `fetchAll` wirft bei einem Fehler (useLoad, #758); `load` nach einer Änderung zeigt ihn als Satz über der Seite.
-  const fetchAll = useCallback(() => {
+  const fetchAll = useCallback((signal: AbortSignal) => {
     return Promise.all([
-      api<Settlement>(withProperty(`/api/settlement/${param}`, propertyId)),
-      api<CostItem[]>(withProperty('/api/costItems', propertyId)),
-      api<Meter[]>(withProperty('/api/meters', propertyId)),
-      api<Consumption[]>(withProperty(`/api/consumption/${param}`, propertyId)),
+      api<Settlement>(withProperty(`/api/settlement/${param}`, propertyId), { signal }),
+      api<CostItem[]>(withProperty('/api/costItems', propertyId), { signal }),
+      api<Meter[]>(withProperty('/api/meters', propertyId), { signal }),
+      api<Consumption[]>(withProperty(`/api/consumption/${param}`, propertyId), { signal }),
     ])
-      .then(([s, c, m, k]) => { setSettlement(s); setCostItems(c); setMeters(m); setConsumption(k); setError('') })
+      .then(([s, c, m, k]) => { if (signal.aborted) return; setSettlement(s); setCostItems(c); setMeters(m); setConsumption(k); setError('') })
   }, [param, propertyId])
-  const load = useCallback(() => fetchAll().catch((e: unknown) => setError(loadErrorText(e))), [fetchAll])
-  const { state: loadState, retry } = useLoad(fetchAll)
+  const { state: loadState, retry, reload: refetch } = useLoad(fetchAll)
+  const load = useCallback(() => refetch().catch((e: unknown) => setError(loadErrorText(e))), [refetch])
   useEffect(() => {
     api<HeatingSettlementInfo[]>(withProperty('/api/heating-settlements', propertyId)).then(setHeatingList).catch(() => setHeatingList([]))
     api<HeatingPlant[]>(withProperty('/api/heating-plants', propertyId)).then(setPlants).catch(() => setPlants([]))
@@ -454,10 +454,10 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
       {/* Sichtprüfung S11/E56: Titel wie in der Navigation, mit dem Objekt darüber wie auf jeder Seite */}
       <PageHeader
         title={`Cockpit · Abrechnung ${label}`}
-        subtitle={loadState.phase === 'failed' ? undefined : cockpitSubtitle({ loaded: !!settlement && loadState.phase === 'ready', fresh: !!fresh, open: openTitles, sentAt, closed: !!settlement?.closed, deadline: settlement?.deadline ?? null, start: start.text })}
+        subtitle={loadState.phase === 'failed' ? undefined : cockpitSubtitle({ loaded: !!settlement && isFresh(loadState), fresh: !!fresh, open: openTitles, sentAt, closed: !!settlement?.closed, deadline: settlement?.deadline ?? null, start: start.text })}
         actions={
           // Ohne Daten gibt es weder einen Entwurf noch eine Frist, die zu nennen wäre (N12).
-          loadState.phase === 'ready' && !fresh && (
+          isFresh(loadState) && !fresh && (
             <>
               {statusBadge}
               {settlement && !settlement.closed?.sentAt && (

@@ -2,7 +2,8 @@
 // Kleinigkeiten der Abrechnungsseite aus der Abnahme (#142): was beim Mieter auf dem Papier steht
 // und was beim Arbeiten verwirrt.
 import { afterEach, assert, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { holdingFetch, type Held } from '../testing/heldFetch'
 import { PeriodProvider } from '../period'
 import type { CostItem, Notice, Settings, Settlement, Statement, Tenancy, UploadEntry } from '../types'
 import type { JumpTarget } from '../focus'
@@ -1244,4 +1245,39 @@ test('#765: ein Hinweis in „Hinweise“ zeigt seinen vollständigen Text samt 
   for (const part of [/Den Abzug erfassen Sie dann im Kostenformular/, /Brenner, Umwälzpumpen und Regelung/, /Gilt für einen Mieter beim Allgemeinstrom/, /Begriffe:/]) {
     expect(shown(within(hints).getByText(part))).toBe(true)
   }
+})
+
+// #758 M1: Wechselt der Reiter zwischen Betriebskosten und Heizkostenabrechnung, während die Heizkostenabrechnung noch lädt,
+// zählt die letzte Antwort: Die späte der Heizkostenabrechnung darf `data` nicht überschreiben (sonst ginge „Abschließen“
+// an das neue Ziel mit den Daten des alten).
+test('Reiterwechsel Heizkosten → Betriebskosten: die späte Antwort der Heizkostenabrechnung setzt nichts mehr (#758)', async () => {
+  const h = { plantId: 'hp1', plantName: '', deadline: `${YEAR + 1}-04-30`, closed: null,
+    period: { key: `${YEAR - 1}-05`, from: `${YEAR - 1}-05-01`, to: `${YEAR}-04-30`, short: false, label: `${YEAR - 1}/${YEAR}` } }
+  const base = globalThis.fetch
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+  const held: Held[] = []
+  const seen: string[] = []
+  vi.stubGlobal('fetch', holdingFetch(async (url, init) => {
+    const path = url.split('?')[0] ?? url
+    seen.push(path)
+    if (path === '/api/heating-settlements') return json([h])
+    if (path === `/api/heating-settlement/hp1/${YEAR - 1}-05/history`) return json([])
+    return base(url, init)
+  }, (p) => p === `/api/heating-settlement/hp1/${YEAR - 1}-05`, held))
+  show()
+  const heizung = await screen.findByRole('button', { name: /^Heizkosten / }, SLOW)
+  const betrieb = await screen.findByRole('button', { name: /^Betriebskosten/ }, SLOW)
+  fireEvent.click(heizung)
+  await waitFor(() => expect(held).toHaveLength(1), SLOW)
+  fireEvent.click(betrieb)
+  // Die späte Antwort der Heizkostenabrechnung ist abgeschlossen und gehört nicht mehr zur Auswahl
+  await act(async () => { held[0]?.release({ ...settlement, deadline: `${YEAR + 1}-04-30`, closed: { closedAt: `${YEAR + 1}-02-01T10:00:00.000Z`, sentAt: null }, period: h.period, scope: { kind: 'heating', plantId: 'hp1', plantName: '' } }) })
+  await act(async () => { await new Promise((r) => setTimeout(r, 100)) })
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Betriebskosten/ }).getAttribute('aria-pressed')).toBe('true'), SLOW)
+  expect(screen.queryByText('abgeschlossen')).toBeNull()
+  // Der überholte Abruf macht nicht weiter: Er holt weder Anschreiben noch Briefpapier der Heizkostenabrechnung
+  expect(seen.filter((p) => p.startsWith('/api/heating-settlement/hp1/') && p.endsWith('/letters'))).toEqual([])
+  // Die Frist ist die der Betriebskostenabrechnung (31.12.), nicht die der späten Antwort (30.04.)
+  expect(document.body.textContent).toContain(`bis zum 31.12.${YEAR + 1} zugehen`)
+  expect(document.body.textContent).not.toContain(`30.04.${YEAR + 1}`.replace(`${YEAR + 1}`, `${YEAR + 1}`) + ' zugehen')
 })

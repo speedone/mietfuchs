@@ -169,21 +169,22 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     }
   }
 
-  const loadData = () => Promise.all([
-    api<CostItem[]>(withProperty('/api/costItems', propertyId)).then(setExistingItems),
-    Promise.all([api<Meter[]>(withProperty('/api/meters', propertyId)), api<Reading[]>(withProperty('/api/readings', propertyId))])
+  const loadData = (signal: AbortSignal) => Promise.all([
+    api<CostItem[]>(withProperty('/api/costItems', propertyId), { signal }).then((list) => { if (!signal.aborted) setExistingItems(list) }),
+    Promise.all([api<Meter[]>(withProperty('/api/meters', propertyId), { signal }), api<Reading[]>(withProperty('/api/readings', propertyId), { signal })])
       // Fehlen die Zähler, bleibt der Eingang bedienbar (`meterData`: Vorschläge ohne Zuordnung); der Satz steht über der Seite,
       // und nur der übrige Bestand hängt am Gate (#758).
-      .then(([m, r]) => { setMeters(m); setReadings(r); setMeterData('ok') }, (e: unknown) => { setMeterData('failed'); setError(loadErrorText(e)) }),
-    loadOpenAssessments(propertyId).then((open) => {
+      .then(([m, r]) => { if (!signal.aborted) { setMeters(m); setReadings(r); setMeterData('ok') } }, (e: unknown) => { if (!signal.aborted) { setMeterData('failed'); setError(loadErrorText(e)) } }),
+    loadOpenAssessments(propertyId, signal).then((open) => {
+      if (signal.aborted) return
       setAssessments((list) => [...list.filter((x) => !x.open && !open.some((o) => o.id === x.id)), ...open])
       settleBooked(open)
     }),
   ])
   // Mit dem Bestand der Seite: Was hier gebucht oder zugeordnet wird, steht danach im Ordner richtig.
-  const reloadAll = () => Promise.all([loadData(), stock.reload()])
+  const reloadAll = () => Promise.all([inboxLoad.reload(), stock.reload()])
   // Neu laden, wenn das Objekt wechselt (#92); der Zustand zählt mit dem des Bestands der Seite (#758, useLoad).
-  const loadForProperty = useCallback(() => loadData(), [propertyId])
+  const loadForProperty = useCallback((signal: AbortSignal) => loadData(signal), [propertyId])
   const inboxLoad = useLoad(loadForProperty)
   const loadState = combineLoads(inboxLoad.state, stock.state)
   const retryLoad = () => { inboxLoad.retry(); stock.retry() }
@@ -327,11 +328,11 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
       }
     } catch (e) {
       setError(`Nicht übernommen: ${errorText(e)}`)
-      await loadData()
+      await inboxLoad.reload()
       return
     }
     patchEntry(entry.id, { status: 'übernommen' })
-    await loadData()
+    await inboxLoad.reload()
   })
 
   // Übernimmt alle grünen Vorschläge: je Auswertung Vorschau und Buchung auf dem Server, dann
