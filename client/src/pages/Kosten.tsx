@@ -94,7 +94,9 @@ import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { useEvaluationQueue } from '../evaluationQueue'
-import { dragCarriesFiles, inboxCounts, inboxReferral } from '../inboxReferral'
+import { dragCarriesFiles, inboxOpen, inboxReferral } from '../inboxReferral'
+import { useReceiptStock } from '../receiptStock'
+import { useMediaQuery } from '../components/MobileNav'
 import Co2RefundsCard from '../components/Co2RefundsCard'
 import { usePeriod } from '../period'
 import { useOpenForm, useProperty, withProperty } from '../property'
@@ -120,7 +122,7 @@ import { renderThumbnail } from '../pdfPreview'
 import { receiptText } from '../pdfIntake'
 import { invoiceDateFromText } from '../invoiceDateText'
 import { adoptPrevious, receiptItemForm, vendorPrevious, type ReceiptStart } from '../receiptForm'
-import { receiptName } from '../receipts'
+import { receiptCards, receiptName, type FolderFilter } from '../receipts'
 import { compareName } from '../../../shared/compareName.ts'
 import { receiptHref } from '../eInvoiceView'
 
@@ -871,7 +873,19 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
     loadOpenAssessments(propertyId).then((v) => { if (alive) setOpenAssessments(v) }, () => { if (alive) setOpenAssessments([]) })
     return () => { alive = false }
   }, [propertyId, settledKey])
-  const referral = inboxReferral(inboxCounts(all, openAssessments, propertyId, key))
+  // Belege ohne Position zählen mit, wie am Reiter „Eingang“: dafür der Bestand aller Objekte (receiptStock.ts), neu
+  // geladen, sobald ein Eintrag fertig ist
+  const stock = useReceiptStock()
+  const { properties } = useProperty()
+  const stockReload = stock.reload
+  useEffect(() => { if (settledKey) void stockReload() }, [settledKey, stockReload])
+  const inboxCards = useMemo(() => receiptCards(stock.uploads, stock.costItems), [stock.uploads, stock.costItems])
+  const inboxFilter: FolderFilter = useMemo(() => ({ propertyId: properties.length > 1 && propertyId ? propertyId : 'all', year }), [properties.length, propertyId, year])
+  // Ohne Zeigegerät (Handy) lässt sich nichts ziehen; dann nennt der Satz es nicht
+  const canDrag = useMediaQuery('(any-pointer: fine)')
+  const referral = inboxReferral(inboxOpen({ queue: all, open: openAssessments, cards: inboxCards, filter: inboxFilter, propertyId, period: key }), canDrag)
+  // „Beleg auswählen …“: derselbe Weg wie das Ziehen, über den Dateidialog (kein Klick mehr als mit der früheren Ablage)
+  const chooser = useRef<HTMLInputElement>(null)
   const [dragOver, setDragOver] = useState(false)
   const dropToInbox = useRef(onDropToInbox)
   dropToInbox.current = onDropToInbox
@@ -949,6 +963,13 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
         <div className="row center mt-3">
           <p className="muted m-0 flex-1 min-w-64">{referral.text}</p>
           {/* Nach dem Anlegen aus dem Beleg steht derselbe Knopf in der Bestätigung oben, einmal genügt */}
+          {onDropToInbox && (
+            <>
+              <button type="button" className="btn secondary" onClick={() => chooser.current?.click()}>Beleg auswählen …</button>
+              <input ref={chooser} type="file" accept={RECEIPT_ACCEPT} multiple className="sr-only" tabIndex={-1} aria-label="Belege für den Eingang auswählen"
+                onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length > 0) onDropToInbox(files) }} />
+            </>
+          )}
           {onOpenInbox && !bookedNote && <button type="button" className="btn secondary" onClick={onOpenInbox}>Zum Eingang</button>}
         </div>
         {referral.status && <p className="m-0 mt-2" role="status">{referral.status}</p>}

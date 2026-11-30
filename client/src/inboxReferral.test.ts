@@ -1,7 +1,8 @@
 // Ein Eingang für die Belege (#765, Punkt 5): Die Seite Kosten verweist mit einem Satz und einem Knopf auf den Eingang
 // der Seite Belege und nennt, was dort für dieses Objekt und diesen Zeitraum ansteht.
 import { expect, test } from 'vitest'
-import { inboxCounts, inboxReferral, INBOX_DROP_REFUSED, dragCarriesFiles } from './inboxReferral'
+import { inboxOpen, inboxReferral, INBOX_DROP_REFUSED, dragCarriesFiles } from './inboxReferral'
+import type { ReceiptCard } from './receipts'
 import type { QueueEntry } from './evaluationQueue'
 import type { AssessmentView } from './types'
 
@@ -10,41 +11,55 @@ const entry = (id: number, status: QueueEntry['status'], extra: Partial<QueueEnt
 const open = (id: string, propertyId = 'p1'): AssessmentView =>
   ({ id, propertyId, year: 2025, open: true, lines: [], originalName: `${id}.pdf`, sumWarning: null } as unknown as AssessmentView)
 
+const card = (file: string, over: Partial<ReceiptCard['upload']> = {}): ReceiptCard => ({
+  upload: { file, size: 1, mtime: '', originalName: file, mimeType: 'application/pdf', uploadedAt: '', sha256: file, propertyId: 'p1', year: 2025, invoiceDate: null, kind: 'receipt', ...over },
+  items: [], vendor: null, amountCents: 0, propertyIds: [],
+} as unknown as ReceiptCard)
+const FILTER = { propertyId: 'all' as const, year: 2025 }
+const counts = (queue: QueueEntry[], open: AssessmentView[] = [], cards: ReceiptCard[] = []) => inboxOpen({ queue, open, cards, filter: FILTER, propertyId: 'p1', period: '2025' })
+
 test('ohne Offenes: nur der Weg, keine Zahl', () => {
-  const c = inboxCounts([], [], 'p1', '2025')
-  expect(c).toEqual({ busy: 0, review: 0 })
-  const r = inboxReferral(c)
+  const c = counts([])
+  expect(c).toEqual({ busy: 0, total: 0 })
+  const r = inboxReferral(c, true)
   expect(r.text).toContain('Eingang der Seite Belege')
   expect(r.status).toBeNull()
 })
 
-test('wartende und laufende Einträge zählen als „wird ausgewertet“, nur die dieses Objekts und Zeitraums', () => {
+test('wartende und laufende Einträge zählen als „in der Auswertung“, nur die dieses Objekts und Zeitraums', () => {
   const queue = [entry(1, 'wartend'), entry(2, 'läuft'), entry(3, 'läuft', { propertyId: 'p2' }), entry(4, 'wartend', { period: '2024' }), entry(5, 'übernommen')]
-  expect(inboxCounts(queue, [], 'p1', '2025')).toEqual({ busy: 2, review: 0 })
+  expect(counts(queue)).toEqual({ busy: 2, total: 2 })
 })
 
-test('offene Auswertungen des Objekts und erkannte Zählerstände sind zu prüfen, eine Auswertung zählt nur einmal', () => {
+test('dieselbe Zahl wie der Reiter „Eingang“: offene Auswertungen, Zählerstände, Fehler, Belege ohne Position', () => {
   const v = open('a1')
   const queue = [
     entry(1, 'fertig', { result: { kind: 'rechnung', assessment: v } as unknown as QueueEntry['result'] }),
     entry(2, 'fertig', { result: { kind: 'zaehler' } as unknown as QueueEntry['result'] }),
+    entry(3, 'fehler'),
   ]
-  expect(inboxCounts(queue, [v, open('a2'), open('x', 'p2')], 'p1', '2025')).toEqual({ busy: 0, review: 3 })
+  // a1 aus Schlange und Server zählt einmal; a2 dazu; der Zählerstand, der Fehler; zwei Belege ohne Position
+  expect(counts(queue, [v, open('a2'), open('x', 'p2')], [card('b1.pdf'), card('b2.pdf', { propertyId: null, year: null })])).toEqual({ busy: 0, total: 6 })
 })
 
-test('ein gespeicherter, nicht ausgewerteter Beleg ist zu prüfen; Fehler, Abgebrochenes und Abgelegtes nicht', () => {
-  const queue = [entry(1, 'gespeichert'), entry(2, 'fehler'), entry(3, 'abgebrochen'), entry(4, 'abgelegt')]
-  expect(inboxCounts(queue, [], 'p1', '2025')).toEqual({ busy: 0, review: 1 })
+test('ein gespeicherter, nicht ausgewerteter Beleg zählt einmal, als Karte unter „Ohne Position“', () => {
+  const kept = entry(1, 'gespeichert', { failure: { file: 'k.pdf', error: 'x', kept: true } as unknown as QueueEntry['failure'] })
+  expect(counts([kept], [], [card('k.pdf')]).total).toBe(1)
+  // Abgelegtes zählt nicht
+  expect(counts([entry(2, 'abgelegt')]).total).toBe(0)
 })
 
-test('der Satz nennt beide Zahlen in Worten mit Einzahl und Mehrzahl', () => {
-  expect(inboxReferral({ busy: 1, review: 0 }).status).toBe('Im Eingang: 1 Beleg wird ausgewertet.')
-  expect(inboxReferral({ busy: 0, review: 2 }).status).toBe('Im Eingang: 2 Belege sind zu prüfen.')
-  expect(inboxReferral({ busy: 2, review: 1 }).status).toBe('Im Eingang: 2 Belege werden ausgewertet, 1 Beleg ist zu prüfen.')
+test('der Satz nennt die Zahl wie der Reiter und, was davon läuft', () => {
+  expect(inboxReferral({ busy: 1, total: 1 }, true).status).toBe('Im Eingang ist 1 Eintrag offen, davon 1 in der Auswertung.')
+  expect(inboxReferral({ busy: 0, total: 3 }, true).status).toBe('Im Eingang sind 3 Einträge offen.')
+})
+
+test('ohne Zeigegerät (Handy) kein Satz über das Ziehen', () => {
+  expect(inboxReferral({ busy: 0, total: 0 }, false).text).not.toMatch(/ziehen/i)
 })
 
 test('der Satz sagt, was mit einer hierher gezogenen Datei geschieht, und siezt', () => {
-  const { text } = inboxReferral({ busy: 0, review: 0 })
+  const { text } = inboxReferral({ busy: 0, total: 0 }, true)
   expect(text).toMatch(/ziehen/i)
   expect(text).toMatch(/Sie /)
   expect(text).not.toMatch(/—/)

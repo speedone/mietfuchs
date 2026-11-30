@@ -129,9 +129,10 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   der Seite Belege; die frühere Ablage der Seite Kosten (Regel 4 aus #490) ist entfallen. Der Eingang kann alles, was sie
   konnte, und mehr (offene Auswertungen vom Server, Zählerfotos, Kontoauszug, „Nur ablegen“, ohne KI nur speichern). Die
   Seite Kosten trägt in der Karte mit der Summe einen Satz und „Zum Eingang“ (nicht, solange die Bestätigung nach dem
-  Anlegen aus dem Beleg ihren eigenen Knopf zeigt) und nennt, was dort für Objekt und Zeitraum ansteht (`inboxCounts`:
-  wartend und laufend, offene Auswertungen des Objekts vom Server, erkannte Zählerstände, gespeicherte, nicht
-  ausgewertete Belege). **Eine auf die Seite Kosten gezogene Datei** (Lauscher an `window`, nur mit Dateien und ohne offenen
+  Anlegen aus dem Beleg ihren eigenen Knopf zeigt), daneben „Beleg auswählen …“ (Dateidialog, derselbe Weg wie das Ziehen),
+  und nennt, was dort für Objekt und Zeitraum ansteht: `inboxOpen` ist **die** Zählung, auch für den Reiter „Eingang“
+  (dafür lädt die Seite den Bestand der Belege, `useReceiptStock`). Den Satz über das Ziehen gibt es nur mit Zeigegerät
+  (`any-pointer: fine`). **Eine auf die Seite Kosten gezogene Datei** (Lauscher an `window`, nur mit Dateien und ohne offenen
   `dialog`, damit das Feld „Beleg“ des Formulars sie selbst nimmt) geht über `onDropToInbox` an App.tsx (`dropToInbox`):
   Wechsel in den Eingang, dort `incoming` (je `seq` einmal), abgelegt wie über die Ablage, nachdem die KI gefragt ist
   (`drop(files, fresh)`). Lehnt der Wechsel ab (offenes Formular), sagt es `INBOX_DROP_REFUSED` als Mitteilung.

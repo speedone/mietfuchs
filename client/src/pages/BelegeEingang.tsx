@@ -35,6 +35,7 @@ import { useConfirm, useToast } from '../components/feedback'
 import { renderThumbnail } from '../pdfPreview'
 import { useFocusFirstNew } from '../focusNew'
 import { attachChoices, duplicateHints, inboxOf, inboxPage, INBOX_STEP, receiptCards, receiptName, type FolderFilter, type ReceiptCard, type ReceiptUpload } from '../receipts'
+import { inboxOpen } from '../inboxReferral'
 import { aiMode, discardQuestion, elsewhereGroups, periodKeyOfYear, RECEIPT_ACCEPT, splitFiles, splitForStore, withoutPosition, isBankFileError, skippedText } from '../belegeView'
 import { hasEInvoice } from '../pdfIntake'
 import type { ReceiptStock } from '../receiptStock'
@@ -681,7 +682,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     return true
   })
   const takenOff = queue.filter((x) => x.status === 'abgelegt')
-  const openCount = running.length + entryCards.filter((x) => x.status !== 'übernommen').length + assessments.filter((v) => v.open).length + freeCards.length
+  // Dieselbe Zählung wie der Verweis auf der Seite Kosten (#765, inboxReferral.ts): eine Quelle für beide
+  const openCount = inboxOpen({ queue: all, open: assessments, cards: allCards, filter, propertyId, period: key }).total
   useEffect(() => { onCount?.(openCount) }, [openCount, onCount])
 
   // Der Sprung zu Belegen ohne Position eines anderen Objekts oder Jahres: dort der Zeitraum, der im Jahr des Belegs

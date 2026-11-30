@@ -86,7 +86,7 @@ test('Kosten: keine eigene Ablage, ein Satz und „Zum Eingang“', async () => 
   fireEvent.click(await screen.findByRole('button', { name: 'Zum Eingang' }))
   expect(onOpenInbox).toHaveBeenCalled()
   expect(screen.getByText(/legen Sie im Eingang der Seite Belege ab/)).toBeTruthy()
-  expect(container.querySelector('input[type="file"][multiple]')).toBeNull()
+  expect(container.querySelector('.dropzone')).toBeNull()
   expect(screen.queryByText(/hierher ziehen/)).toBeNull()
 })
 
@@ -105,6 +105,28 @@ test('Kosten: eine auf die Seite gezogene Datei geht an den Eingang, die Seite l
   expect(onDropToInbox.mock.calls[0]?.[0]).toEqual(drop.dataTransfer.files)
   await waitFor(() => expect(container.querySelector('[data-inbox-referral]')?.classList.contains('over')).toBe(false))
   expect(sent).toHaveLength(0)
+})
+
+// Nacharbeit #765: Auswählen statt Ziehen geht ebenso in den Eingang, ohne Klick mehr als mit der früheren Ablage.
+test('Kosten: „Beleg auswählen …“ öffnet den Dateidialog und gibt die Dateien an den Eingang', async () => {
+  const onDropToInbox = vi.fn()
+  const { container } = render(<PeriodProvider><PropertyProvider><Kosten units={UNITS} settings={null} onOpenInbox={() => {}} onDropToInbox={onDropToInbox} /></PropertyProvider></PeriodProvider>)
+  const choose = await screen.findByRole('button', { name: 'Beleg auswählen …' })
+  const input = container.querySelector<HTMLInputElement>('[data-inbox-referral] input[type="file"]') ?? expect.fail('kein Dateifeld')
+  const clicked = vi.spyOn(input, 'click')
+  fireEvent.click(choose)
+  expect(clicked).toHaveBeenCalled()
+  const file = new File(['JPEG'], 'beleg.jpg', { type: 'image/jpeg' })
+  fireEvent.change(input, { target: { files: [file] } })
+  expect(onDropToInbox).toHaveBeenCalledWith([file])
+  expect(sent).toHaveLength(0)
+})
+
+test('Kosten: ohne Zeigegerät nennt der Satz das Ziehen nicht', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
+  render(<PeriodProvider><PropertyProvider><Kosten units={UNITS} settings={null} onOpenInbox={() => {}} onDropToInbox={() => {}} /></PropertyProvider></PeriodProvider>)
+  const text = await screen.findByText(/legen Sie im Eingang der Seite Belege ab/)
+  expect(text.textContent).not.toMatch(/Ziehen/)
 })
 
 test('Kosten: gezogener Text zählt nicht, und mit offenem Seitenfenster bleibt das Ziehen beim Browser', async () => {
@@ -127,7 +149,7 @@ test('Kosten: der Verweis nennt die offenen Auswertungen dieses Objekts', async 
     return json([])
   })
   render(<PeriodProvider><PropertyProvider><Kosten units={UNITS} settings={null} onOpenInbox={() => {}} /></PropertyProvider></PeriodProvider>)
-  expect(await screen.findByText('Im Eingang: 2 Belege sind zu prüfen.')).toBeTruthy()
+  expect(await screen.findByText('Im Eingang sind 2 Einträge offen.')).toBeTruthy()
 })
 
 // Was App.tsx in den Eingang bringt, legt er ab wie über seine Ablage: mit Objekt und Jahr, ohne Belegart, einmal.
