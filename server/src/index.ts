@@ -31,7 +31,7 @@ import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
 import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { BillingPeriod, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, Property } from '../../shared/types.ts'
+import type { TakenConflict, BillingPeriod, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, Property } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer } from './closeQuestion.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
 import { buildBasis, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, undoOf as undoRentIncrease, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
@@ -65,7 +65,7 @@ import { connect, loadMigrations, type Database, type Executor } from './db/clie
 import { databaseProblem } from './db/errors.ts'
 import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
-import { holdAdjustmentMonth, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter } from './db/letters.ts'
+import { saveTakenStep, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter } from './db/letters.ts'
 import { adjustedCents, adjustFromFor, adjustmentDefault, DEFAULT_LETTER_TEXTS, isMonthKey, lettersOf, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
 import { readInstallationDesign, readPropertyDesign, referencedDesignFiles, saveInstallationDesign, savePropertyDesign } from './db/letterDesign.ts'
 import { LETTER_DESIGN_LIMITS, LIMIT_TEXT, MIME_TYPES, designFileType, isDesignFileName, letterDesignFiles } from '../../shared/letterDesign.ts'
@@ -1727,7 +1727,9 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
     return res.json({ selfUsedShareCents: 0, ...stand, ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters })
   }
   const computed = computeHeating(stock, target.plant, target.period)
-  res.json({ ...computed, closed: null, letters: await readData((db) => openLetters(db, computed, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key })) })
+  const takenConflicts: TakenConflict[] = []
+  const letters = await readData((db) => openLetters(db, computed, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }, undefined, takenConflicts))
+  res.json({ ...computed, closed: null, letters, takenConflicts })
 })
 
 app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
@@ -1854,7 +1856,9 @@ app.get('/api/settlement/:period', async (req, res) => {
     return res.json({ selfUsedShareCents: 0, ...stand, ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters })
   }
   const computed = settlementOf(stock, property, period)
-  res.json({ ...computed, closed: null, letters: await readData((db) => openLetters(db, computed, { propertyId: property, period: period.key })) })
+  const takenConflicts: TakenConflict[] = []
+  const letters = await readData((db) => openLetters(db, computed, { propertyId: property, period: period.key }, undefined, takenConflicts))
+  res.json({ ...computed, closed: null, letters, takenConflicts })
 })
 
 // Export der Abrechnung als Daten (#415, Teil 3): JSON (Cent) oder CSV der Zeilen je Mieter, mit den Zahlen, die
@@ -2029,14 +2033,14 @@ app.get('/api/settlement-overview', async (req, res) => {
 // nackten Zeitraum und lieferte die Vorgabe statt der Wahl des Mieters (Durchsicht zu #317).
 // `stock`: wer den Bestand schon gelesen hat (die Übersicht über mehrere Objekte, #773), liest Mietverhältnisse, Wohnungen
 // und Positionen nicht je Objekt noch einmal (#651); es sind dieselben Leser wie in `readStock`.
-async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], target: { propertyId: string, period: string, plantId?: string }, stock?: Stock): Promise<Record<string, StatementLetter>> {
+async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], target: { propertyId: string, period: string, plantId?: string }, stock?: Stock, conflicts?: TakenConflict[]): Promise<Record<string, StatementLetter>> {
   const { propertyId } = target
   const doc = target.plantId === undefined ? letterDoc(target.period, { propertyId }) : letterDoc(target.period, { plantId: target.plantId })
   const property = (stock?.properties ?? await listProperties(db)).find((p) => p.id === propertyId) ?? null
   // #317: Der Monat der Anpassung ist ohne eigene Angabe der übernächste nach heute; der Abschluss friert ihn ein.
   // Druck (#415): Wohnfläche und Lohnanteile nach § 35a EStG für den Kopf und die Tabelle der Aufstellung, eingefroren mit dem Anschreiben.
   // Zimmer einer Wohnung (#573): die Wohnfläche des Zimmers ist seine wirksame, wie in der Abrechnung (Sicht der Rechnung).
-  return lettersFor(db, s, { settings: storedSettings, property, tenancies: stock?.tenancies ?? await readTenancies(db), units: roomView(stock?.units ?? await readUnits(db)).units, costItems: stock?.costItems ?? await readCostItems(db), doc, asOf: today() })
+  return lettersFor(db, s, { settings: storedSettings, property, tenancies: stock?.tenancies ?? await readTenancies(db), units: roomView(stock?.units ?? await readUnits(db)).units, costItems: stock?.costItems ?? await readCostItems(db), doc, asOf: today() }, conflicts)
 }
 
 // Das Anschreiben einer abgeschlossenen Abrechnung ist das eingefrorene. Wurde sie vor #415
@@ -2357,9 +2361,10 @@ const stepSaveRoute = async (req: Request, res: Response) => {
       for (const [tenancyId, patch] of patches) {
         const current = all.find((t) => t.id === tenancyId)
         if (current) await patchTenancyIn(tx, current, patch)
-        // #762, Punkt 3: Der Monat der Stufe gilt fortan für das Anschreiben dieser Abrechnung, auch nach dem Wiederöffnen.
-        const month = plan.items.find((it) => it.tenancyId === tenancyId)?.from
-        if (month) await holdAdjustmentMonth(tx, tenancyId, input.doc, month)
+        // #762: festhalten, was übernommen wurde (Monat und Betrag, getrennt von der Wahl des Nutzers); das Anschreiben nennt den
+        // Monat nach dem Wiederöffnen, solange es genau das ankündigt und die Staffel die Stufe trägt (`lettersOf`).
+        const it = plan.items.find((x) => x.tenancyId === tenancyId)
+        if (it) await saveTakenStep(tx, tenancyId, input.doc, { from: it.from, cents: it.cents + (it.heating?.cents ?? 0), heatingCents: it.heating?.cents ?? null })
       }
     })
     return { written: [...patches.keys()] }

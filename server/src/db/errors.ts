@@ -295,6 +295,9 @@ const OWN_CHECK_MESSAGES: Readonly<Record<string, string>> = {
   // Anschreiben zur Abrechnung (#415); shared/letter.ts prüft vorher.
   tenancy_letter_texts_doc_complete: 'Zu welcher Abrechnung das Anschreiben gehört, fehlt. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
   tenancy_letter_adjustments_doc_complete: 'Zu welcher Abrechnung die Anpassung der Vorauszahlung gehört, fehlt. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
+  tenancy_letter_taken_steps_doc_complete: 'Zu welcher Abrechnung die übernommene Vorauszahlung gehört, fehlt. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
+  tenancy_letter_taken_steps_from_valid: 'Der Monat der übernommenen Vorauszahlung ist ungültig. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
+  tenancy_letter_taken_steps_cents_valid: 'Der Betrag der übernommenen Vorauszahlung ist ungültig. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
   tenancy_letter_adjustments_cents_valid: 'Einen eigenen Betrag für die Vorauszahlung gibt es nur bei „Eigenen Betrag ankündigen“, und er ist nicht negativ.',
   // Kautionsbuchungen (#228); db/deposits.ts prüft vorher.
   tenancies_deposit_hold_positive: 'Der Einbehalt ist ein Betrag größer als 0.',

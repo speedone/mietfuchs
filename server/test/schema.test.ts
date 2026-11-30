@@ -356,6 +356,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'tenancies',
       'tenancy_direct_charges',
       'tenancy_letter_adjustments',
+      'tenancy_letter_taken_steps',
       'tenancy_letter_texts',
       'tenancy_payers',
       'unit_local_rents',

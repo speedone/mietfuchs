@@ -77,7 +77,7 @@ import { paymentQrOf, paymentQrReason } from '../paymentQr'
 import { suggestionWithoutHeating } from '../heatingSettlementView'
 import LetterDrawer, { type LetterSave } from '../components/LetterDrawer'
 import PrepaymentStepsCard from '../components/PrepaymentStepsCard'
-import { sentMonthLines } from '../prepaymentSteps'
+import { sentMonthLines, takenConflictNotice } from '../prepaymentSteps'
 import { asTemplates, balanceLabel, footnoteText, infoRows, labor35aTable, letterOf, letterParagraphs, RETURN_LINE_MAX, resultRows, statementParagraphs, returnLineTooLong, IBAN_MISSING_CLOSED_TEXT, IBAN_MISSING_TEXT, IBAN_MISSING_TITLE, ibanMissing, SENDER_MISSING_CLOSED_TEXT, SENDER_MISSING_TEXT, senderMissing, statementHeadRows } from '../letterView'
 
 type Props = {
@@ -799,6 +799,9 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     if (!data?.closed?.sentAt && v.letter && ibanMissing({ balanceCents: v.st.balanceCents, iban: v.letter.values?.IBAN, sentence: backPayment, paper })) {
       out.push({ code: 'page.iban', level: 'warning', title: IBAN_MISSING_TITLE, text: data?.closed ? IBAN_MISSING_CLOSED_TEXT : IBAN_MISSING_TEXT })
     }
+    // #762, Durchsicht M1: Der Brief kündigt etwas anderes an als die schon übernommene Stufe; er nennt dann einen neuen Monat.
+    const conflict = data?.closed ? undefined : data?.takenConflicts?.find((c) => c.tenancyId === v.st.tenancyId)
+    if (conflict) out.push({ code: 'page.taken-step', level: 'warning', ...takenConflictNotice(conflict), subject: { kind: 'tenancy', id: v.st.tenancyId } })
     // #691, Durchsicht: Ein eigener Text zum Guthaben in Vorlage oder Objekt gilt nach dem Auszug nicht; ruhig genannt,
     // solange die Abrechnung offen ist (danach ist der Text eingefroren).
     if (!data?.closed && v.letter?.ended && v.st.balanceCents > 0

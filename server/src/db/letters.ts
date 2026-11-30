@@ -4,9 +4,9 @@
 // Geschrieben wird wie überall nach Anwesenheit eines Schlüssels: Ein Baustein mit Text setzt ihn, mit
 // `null` entfällt die eigene Zeile (die Ebene darüber gilt), ein fehlender Baustein bleibt, wie er war.
 import { and, eq, inArray, like } from 'drizzle-orm'
-import type { LetterAdjustment, LetterBlock, LetterTexts, TenancyLetter } from '../../../shared/types.ts'
+import type { LetterAdjustment, LetterBlock, LetterTexts, TakenStep, TenancyLetter } from '../../../shared/types.ts'
 import type { Executor } from './client.ts'
-import { closedHeatingSettlements, closedSettlements, letterTexts, properties, propertyLetterTexts, tenancyLetterAdjustments, tenancyLetterTexts } from './schema.ts'
+import { closedHeatingSettlements, closedSettlements, letterTexts, properties, propertyLetterTexts, tenancyLetterAdjustments, tenancyLetterTakenSteps, tenancyLetterTexts } from './schema.ts'
 import { andList } from '../../../shared/wording.ts'
 
 export type TextChanges = Partial<Record<LetterBlock, string | null>>
@@ -69,19 +69,18 @@ export async function saveTenancyLetter(db: Executor, tenancyId: string, doc: st
   await db.insert(tenancyLetterAdjustments).values({ tenancyId, doc, ...row }).onConflictDoUpdate({ target: [tenancyLetterAdjustments.tenancyId, tenancyLetterAdjustments.doc], set: row })
 }
 
-// #762, Nachtrag Punkt 3: „In die Staffel übernehmen“ hält den Monat der übernommenen Stufe an der Anpassung des
-// Mietverhältnisses fest. Ohne das rechnete das Anschreiben nach dem Wiederöffnen den Monat aus dem Tag des Wiederöffnens
-// (übernächster Monat), und der Brief nannte einen späteren Monat als die Staffel. Eine vorhandene Zeile behält Art und
-// Betrag, nur der Monat wird gesetzt. Ohne Zeile galt beim Abschluss die Vorgabe der Einstellungen, und sie hat eine
-// Anpassung angekündigt, war also der Vorschlag (ein eigener Betrag steht immer in einer Zeile); die neue Zeile nennt ihn.
-export async function holdAdjustmentMonth(db: Executor, tenancyId: string, doc: string, month: string): Promise<void> {
-  const where = and(eq(tenancyLetterAdjustments.tenancyId, tenancyId), eq(tenancyLetterAdjustments.doc, doc))
-  const [row] = await db.select().from(tenancyLetterAdjustments).where(where)
-  if (row) {
-    if (row.fromMonth !== month) await db.update(tenancyLetterAdjustments).set({ fromMonth: month }).where(where)
-    return
-  }
-  await db.insert(tenancyLetterAdjustments).values({ tenancyId, doc, mode: 'suggestion', cents: null, fromMonth: month, heatingCents: null })
+// #762: Was „In die Staffel übernehmen“ übernommen hat, je Mietverhältnis und Abrechnung (`doc`): Monat, Betrag, bei zwei
+// Staffeln der Teil für Heizung. Getrennt von der Wahl des Nutzers (`tenancy_letter_adjustments`, Durchsicht M1): Das
+// Festhalten ändert weder Art noch Betrag der Anpassung, und eine spätere Vorgabe „keine Anpassung“ gilt weiter.
+export async function saveTakenStep(db: Executor, tenancyId: string, doc: string, step: TakenStep): Promise<void> {
+  const row = { fromMonth: step.from, cents: step.cents, heatingCents: step.heatingCents }
+  await db.insert(tenancyLetterTakenSteps).values({ tenancyId, doc, ...row }).onConflictDoUpdate({ target: [tenancyLetterTakenSteps.tenancyId, tenancyLetterTakenSteps.doc], set: row })
+}
+
+export async function readTakenSteps(db: Executor, doc: string, tenancyIds: readonly string[]): Promise<Record<string, TakenStep>> {
+  if (tenancyIds.length === 0) return {}
+  const rows = await db.select().from(tenancyLetterTakenSteps).where(and(eq(tenancyLetterTakenSteps.doc, doc), inArray(tenancyLetterTakenSteps.tenancyId, [...tenancyIds])))
+  return Object.fromEntries(rows.map((r) => [r.tenancyId, { from: r.fromMonth, cents: r.cents, heatingCents: r.heatingCents ?? null }]))
 }
 
 // ---------- Schlüssel, die nicht mehr passen (Integrationsdurchsicht zu #415) ----------
@@ -120,6 +119,7 @@ export async function dropLetterDocs(db: Executor, docs: readonly string[]): Pro
   if (docs.length === 0) return
   await db.delete(tenancyLetterTexts).where(inArray(tenancyLetterTexts.doc, [...docs]))
   await db.delete(tenancyLetterAdjustments).where(inArray(tenancyLetterAdjustments.doc, [...docs]))
+  await db.delete(tenancyLetterTakenSteps).where(inArray(tenancyLetterTakenSteps.doc, [...docs]))
 }
 
 // Der Satz der Vorschau je entfallendem Schlüssel.
@@ -142,6 +142,7 @@ export async function dropOpenTenancyLetters(db: Executor, tenancyId: string): P
   const docs = new Set([
     ...(await db.select({ doc: tenancyLetterTexts.doc }).from(tenancyLetterTexts).where(eq(tenancyLetterTexts.tenancyId, tenancyId))).map((r) => r.doc),
     ...(await db.select({ doc: tenancyLetterAdjustments.doc }).from(tenancyLetterAdjustments).where(eq(tenancyLetterAdjustments.tenancyId, tenancyId))).map((r) => r.doc),
+    ...(await db.select({ doc: tenancyLetterTakenSteps.doc }).from(tenancyLetterTakenSteps).where(eq(tenancyLetterTakenSteps.tenancyId, tenancyId))).map((r) => r.doc),
   ])
   if (docs.size === 0) return
   const closed = new Set([
@@ -152,4 +153,5 @@ export async function dropOpenTenancyLetters(db: Executor, tenancyId: string): P
   if (open.length === 0) return
   await db.delete(tenancyLetterTexts).where(and(eq(tenancyLetterTexts.tenancyId, tenancyId), inArray(tenancyLetterTexts.doc, open)))
   await db.delete(tenancyLetterAdjustments).where(and(eq(tenancyLetterAdjustments.tenancyId, tenancyId), inArray(tenancyLetterAdjustments.doc, open)))
+  await db.delete(tenancyLetterTakenSteps).where(and(eq(tenancyLetterTakenSteps.tenancyId, tenancyId), inArray(tenancyLetterTakenSteps.doc, open)))
 }

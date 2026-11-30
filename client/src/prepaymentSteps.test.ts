@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { PrepaymentStepItem, PrepaymentStepPlan } from './types'
-import { overdueText, sentMonthLines, stepQuestion, stepRows, stepStatus } from './prepaymentSteps'
+import { overdueText, sentMonthLines, stepQuestion, stepRows, stepStatus, takenConflictNotice } from './prepaymentSteps'
 import type { Statement, StatementLetter } from './types'
 
 const plain = (s: string | null): string => (s ?? '').replace(/ /g, ' ')
@@ -89,4 +89,13 @@ test('#712: zwei Staffeln, die zweite auch für Wasser/Abwasser: Zeilen, Stand u
   const lines = (stepQuestion(plan([two]), ['t1']) ?? []).map(plain)
   expect(lines.some((l) => l.startsWith('Erika: Ab Mai 2026 steht in der Staffel der Vorauszahlung für Heizung, Warmwasser und Wasser/Abwasser schon 180,00 € ab September 2026.'))).toBe(true)
   expect(lines.some((l) => l.startsWith('Erika: Nach dem abgerechneten Zeitraum steht schon 175,00 € ab Februar 2026 (Vorauszahlung für Heizung, Warmwasser und Wasser/Abwasser).'))).toBe(true)
+})
+
+// #762, Durchsicht M1: der Satz für „Zu prüfen“ nennt beide Beträge, beide Monate und den Weg.
+test('#762 M1: Hinweis zur abweichenden übernommenen Vorauszahlung', () => {
+  const base = { tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', takenFrom: '2026-05', takenCents: 5000, newCents: 6000, newFrom: '2026-10', stageGone: false }
+  const n = takenConflictNotice(base)
+  expect(n.title).toBe('Vorauszahlung weicht von der übernommenen ab (Erika, EG)')
+  expect(n.text.replace(/[  ]/g, ' ')).toBe('Für Erika ergibt die Abrechnung jetzt 60,00 €, in die Staffel übernommen sind 50,00 € ab Mai 2026. Der Brief kündigt deshalb 60,00 € ab Oktober 2026 an, nicht rückwirkend ab Mai 2026. Passen Sie die Stufe in den Stammdaten beim Mietverhältnis an, oder wählen Sie über „Anschreiben bearbeiten“ Betrag und Monat.')
+  expect(takenConflictNotice({ ...base, newCents: 5000, stageGone: true }).text).toMatch(/^Für Erika wurde die angekündigte Vorauszahlung .* steht dort aber nicht mehr so\./)
 })

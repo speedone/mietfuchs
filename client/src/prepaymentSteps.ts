@@ -1,6 +1,6 @@
 // „In die Staffel übernehmen“ (#317), ohne DOM prüfbar: was die Karte je Mieter zeigt und was vor dem Übernehmen zu
 // fragen ist. Den Plan rechnet der Server (server/src/prepaymentSteps.ts); hier werden nur Sätze daraus.
-import type { PrepaymentStepItem, PrepaymentStepPlan, Statement, StatementLetter } from './types'
+import type { PrepaymentStepItem, PrepaymentStepPlan, Statement, StatementLetter, TakenConflict } from './types'
 import { fmtEuro } from './api'
 import { monthLabel } from './monthText'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
@@ -94,4 +94,18 @@ export function sentMonthLines(letters: Readonly<Record<string, StatementLetter>
     if (from < addMonths(sent, 2)) return [`${st.tenantName}: Das Schreiben nennt ${monthLabel(from)}; der Versand liegt später als die Vorgabe von Mietfuchs (übernächster Monat nach dem Versand wäre ${monthLabel(addMonths(sent, 2))}). ${way}`]
     return []
   })
+}
+
+// #762, Durchsicht M1: Das Anschreiben kündigt heute etwas anderes an als die schon übernommene Stufe dieser Abrechnung (oder sie
+// steht nicht mehr in der Staffel). Dann nennt der Brief nicht den Monat der Übernahme, sondern einen neuen; ein Satz für
+// „Zu prüfen“ mit beiden Beträgen und dem Weg.
+export function takenConflictNotice(c: TakenConflict): { title: string; text: string } {
+  const taken = `${fmtEuro(c.takenCents)} ab ${monthLabel(c.takenFrom)}`
+  const head = c.stageGone
+    ? `Für ${c.tenantName} wurde die angekündigte Vorauszahlung (${taken}) in die Staffel übernommen, steht dort aber nicht mehr so.`
+    : `Für ${c.tenantName} ergibt die Abrechnung jetzt ${fmtEuro(c.newCents)}, in die Staffel übernommen sind ${taken}.`
+  return {
+    title: `Vorauszahlung weicht von der übernommenen ab (${c.tenantName}, ${c.unitName})`,
+    text: `${head} Der Brief kündigt deshalb ${fmtEuro(c.newCents)} ab ${monthLabel(c.newFrom)} an, nicht rückwirkend ab ${monthLabel(c.takenFrom)}. Passen Sie die Stufe in den Stammdaten beim Mietverhältnis an, oder wählen Sie über „Anschreiben bearbeiten“ Betrag und Monat.`,
+  }
 }

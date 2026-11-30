@@ -1604,6 +1604,26 @@ export type Settlement = {
   // die Berechnung kennt es nicht; mit dem Abschluss friert es im Stand ein. Optional, weil eine vorher
   // abgeschlossene Abrechnung es nicht kennt (dann setzt die Route es aus den Vorgaben von Mietfuchs).
   letters?: Record<string, StatementLetter>
+  // #762, Durchsicht M1: nur bei einer offenen Abrechnung, nur Anzeige (friert nie ein). Je Mietverhältnis, dessen Anschreiben
+  // heute etwas anderes ankündigt als die schon in die Staffel übernommene Stufe dieser Abrechnung, oder deren Stufe nicht mehr
+  // in der Staffel steht; der Brief nennt dann nicht den Monat der Übernahme (sonst wäre die Erhöhung rückwirkend).
+  takenConflicts?: TakenConflict[]
+}
+
+// Was „In die Staffel übernehmen“ für ein Mietverhältnis und eine Abrechnung übernommen hat (#762): Monat und Betrag, bei zwei
+// Staffeln der Teil für Heizung. Getrennt von der Wahl des Nutzers (`LetterAdjustment`).
+export type TakenStep = { from: string; cents: number; heatingCents: number | null }
+export type TakenConflict = {
+  tenancyId: string
+  tenantName: string
+  unitName: string
+  takenFrom: string
+  takenCents: number
+  // Was das Anschreiben heute ankündigt (Betrag und, aus dem heutigen Tag, Monat)
+  newCents: number
+  newFrom: string
+  // Die übernommene Stufe steht in diesem Monat nicht mehr so in der Staffel
+  stageGone: boolean
 }
 
 // ---------- Anschreiben zur Abrechnung (#415) ----------
