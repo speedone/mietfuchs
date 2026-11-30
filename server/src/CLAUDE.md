@@ -1590,7 +1590,7 @@ Hinweise: `allocation.not-agreed` (nur Info), `allocation.other-unanswered` (fä
   nicht (`coveredDays`); ein Hauptzähler, der nicht den ganzen Zeitraum deckt, wird nicht zur Basis,
   sondern ergibt eine Warnung. Mit Teilnehmern gilt der Hauptzähler nie. `noConnection` je Zählertyp
   (#117, `unit_no_connection`): der Einheit fehlt dann kein Zähler. **Sind alle bewohnten Einheiten gemessen**, geht die
-  Differenz zum Hauptzähler ohne Angabe im Verhältnis der Wohnungszähler an die Wohnungen; das sagt `meter.main-rest-spread`
+  Differenz zum Hauptzähler ohne Angabe im Verhältnis der Wohnungszähler an die Wohnungen; das sagt `meter.main-rest-shared`
   (hint, mit Mengen, #761; ab 20 % weiter `meter.main-gap`), bis eine Verteilung des Rests gewählt ist; auch „wie bisher“
   lässt sich ausdrücklich wählen (Haken „So gewollt“, gespeichert als `standard` ohne Zwischenzähler, Zahl für Zahl gleich;
   über 20 % meldet dann wie bei jeder gewählten Verteilung `meter.rest-high`). Die Antwort heißt

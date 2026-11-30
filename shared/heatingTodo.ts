@@ -184,7 +184,7 @@ export const HEATING_TODO_CODES: Readonly<Record<string, TodoCodeRule>> = {
   'meter.sub-exceeds-main': COLD,
   'meter.main-partial': COLD,
   'meter.main-gap': COLD,
-  'meter.main-rest-spread': COLD,
+  'meter.main-rest-shared': COLD,
   'meter.unit-partial': COLD,
   'meter.rest-mixed': COLD,
   'meter.rest-unavailable': COLD,

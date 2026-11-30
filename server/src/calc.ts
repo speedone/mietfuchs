@@ -360,7 +360,7 @@ const noticeKinds = {
   'meter.main-gap': { level: 'hint', title: 'Wohnungszähler erfassen wenig vom Hauptzähler', terms: ['mainMeter'] },
   // #761: Ohne Angabe zum Verbrauch ohne eigenen Zähler geht die Differenz zum Hauptzähler im Verhältnis der Wohnungszähler
   // an die Wohnungen; vorher ohne Hinweis (unter der Schwelle von `meter.main-gap`).
-  'meter.main-rest-spread': { level: 'hint', title: 'Differenz zum Hauptzähler auf die Wohnungen verteilt', terms: ['mainMeter', 'meterRest'] },
+  'meter.main-rest-shared': { level: 'hint', title: 'Differenz zum Hauptzähler auf die Wohnungen verteilt', terms: ['mainMeter', 'meterRest'] },
   'meter.unit-partial': { level: 'warning', title: 'Zähler deckt nicht die ganze Zeit ab', terms: ['mainMeter', 'meterReading'] },
   // Bezugszähler und verteilter Rest (#98): `error`, wo die Position nicht verteilt wird, weil sich der Rest nicht ohne
   // Schaden für eine der Seiten bilden oder zuordnen lässt; `warning` bei einer Messdifferenz über der Schwelle.
@@ -3685,8 +3685,8 @@ type ConsumptionByTypeEntry = {
   mainBelowUnits: { main: number, units: number } | null
   mainGap: { main: number, units: number } | null
   // #761: Alle bewohnten Einheiten gemessen, der Hauptzähler deckt den Zeitraum und zeigt mehr: Die Differenz geht ohne
-  // Angabe im Verhältnis der Wohnungszähler an die Wohnungen (`meter.main-rest-spread`).
-  mainSpread: { main: number, units: number } | null
+  // Angabe im Verhältnis der Wohnungszähler an die Wohnungen (`meter.main-rest-shared`).
+  mainShared: { main: number, units: number } | null
   // Bewohnte Einheiten, deren Zähler nur einen Teil ihrer Zeit abdecken (Befund der Durchsicht).
   partial: { unit: SnapshotUnit, covered: number, needed: number }[]
   // Die gemeinsame Einheit der Zähler samt Hauptzähler (#342): womit der Verbrauch eines Zählers malzunehmen
@@ -4279,7 +4279,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       let mainPartial: ConsumptionByTypeEntry['mainPartial'] = null
       let mainBelowUnits: ConsumptionByTypeEntry['mainBelowUnits'] = null
       let mainGap: ConsumptionByTypeEntry['mainGap'] = null
-      let mainSpread: ConsumptionByTypeEntry['mainSpread'] = null
+      let mainShared: ConsumptionByTypeEntry['mainShared'] = null
       let mainSelfByDays = false
       let mainRest: number | null = null
       if (mainOfType.length > 0 && unmetered.length > 0) {
@@ -4333,11 +4333,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       } else if (mainOfType.length > 0 && !mainShort && main - basis > 1e-7) {
         // #761: darunter die gewöhnliche Messdifferenz; sie geht still an die Wohnungen, gesagt wird es jetzt. Die Grenze
         // schließt nur den Rest der Gleitkommarechnung aus (wie `NEGATIVE_NOISE` weiter unten).
-        mainSpread = { main, units: basis }
+        mainShared = { main, units: basis }
       }
       byType[type] = {
         meters, basis, perUnit, selfConsumption, outsidePhased, mainSelfByDays, unmetered, limited: only !== null,
-        hasMain: mainOfType.length > 0, main: mainBasis, mainRest, mainPartial, mainBelowUnits, mainGap, mainSpread, partial,
+        hasMain: mainOfType.length > 0, main: mainBasis, mainRest, mainPartial, mainBelowUnits, mainGap, mainShared, partial,
         scaleOf, unitProblem: scale.problem, unit: scale.problem ? '' : scale.unit,
       }
     }
@@ -7270,11 +7270,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         if (data.mainGap) {
           warn('meter.main-gap', `„${item.description}“: die Wohnungszähler erfassen zusammen nur ${fmtMeter(data.mainGap.units)} von ${fmtMeter(data.mainGap.main)} des Hauptzählers. Gehört der Rest zu einer Wohnung, die nicht angelegt ist (etwa Ihrer eigenen), legen Sie sie unter Stammdaten an; dann gilt für sie der Rest des Hauptzählers. Verteilt wird nach den Wohnungszählern; die Differenz tragen damit die Wohnungen im Verhältnis ihrer Zähler mit.`, itemSubject(item))
         }
-        if (data.mainSpread) {
-          const diff = data.mainSpread.main - data.mainSpread.units
-          warn('meter.main-rest-spread',
-            `„${item.description}“: Der Hauptzähler zeigt ${fmtMeter(data.mainSpread.main)}, die Wohnungszähler zusammen ${fmtMeter(data.mainSpread.units)}. ` +
-              `Die Differenz von ${fmtMeter(Math.round(diff * 1000) / 1000)} (${fmtNum(Math.round((diff / data.mainSpread.main) * 1000) / 10)} %) verteilt Mietfuchs ohne andere Angabe im Verhältnis der Wohnungszähler; die Wohnungen tragen sie also mit. ` +
+        if (data.mainShared) {
+          const diff = data.mainShared.main - data.mainShared.units
+          warn('meter.main-rest-shared',
+            `„${item.description}“: Der Hauptzähler zeigt ${fmtMeter(data.mainShared.main)}, die Wohnungszähler zusammen ${fmtMeter(data.mainShared.units)}. ` +
+              `Die Differenz von ${fmtMeter(Math.round(diff * 1000) / 1000)} (${fmtNum(Math.round((diff / data.mainShared.main) * 1000) / 10)} %) verteilt Mietfuchs ohne andere Angabe im Verhältnis der Wohnungszähler; die Wohnungen tragen sie also mit. ` +
               'Soll sie anders verteilt werden, wählen Sie bei der Position unter „Verbrauch ohne eigenen Zähler“ einen Schlüssel; ist es so gewollt, setzen Sie dort bei „wie bisher: nach den Wohnungszählern“ den Haken „So gewollt“. Mit einer Wahl entfällt dieser Hinweis, die Beträge bleiben.',
             itemSubject(item))
         }

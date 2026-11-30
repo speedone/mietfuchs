@@ -1256,7 +1256,7 @@ export const meterRestChoiceOf = (form: Pick<ItemForm, 'meterRest'>): MeterRestC
   form.meterRest === null || form.meterRest.key === 'standard' ? 'off' : form.meterRest.key
 
 // #761 (Durchsicht): „wie bisher“ ausdrücklich gewählt. Ohne Angabe nennt die Abrechnung die Differenz zum Hauptzähler
-// (`meter.main-rest-spread`); wer es so will, setzt den Haken „So gewollt“, gespeichert als Schlüssel `standard` ohne
+// (`meter.main-rest-shared`); wer es so will, setzt den Haken „So gewollt“, gespeichert als Schlüssel `standard` ohne
 // Zwischenzähler. Der rechnet Zahl für Zahl wie ohne Angabe (Invariante in calc.test.ts), nur der Hinweis entfällt.
 export const explicitStandard = (form: Pick<ItemForm, 'meterRest'>): boolean =>
   form.meterRest !== null && form.meterRest.key === 'standard' && form.meterRest.subMeters.length === 0 && form.meterRest.referenceMeterId === null && form.meterRest.unitIds === null
