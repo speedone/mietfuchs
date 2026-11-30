@@ -104,18 +104,20 @@ export function sameErrors(confirmed: readonly Notice[], asked: readonly Notice[
 
 // #763: Ein Guthaben im Brief, obwohl Vorauszahlungen des Zeitraums laut Mietkonto nicht gezahlt sind. Die Abrechnung
 // rechnet dann die Vorauszahlung laut Vertrag an (Hinweis `prepayment.arrears` der Berechnung), und der Satz im
-// Anschreiben sagt, das Guthaben werde erstattet oder mit der nächsten Mietzahlung verrechnet. Vor dem Druck einer
-// offenen Abrechnung fragt die Seite deshalb je gewähltem Mieter mit Guthaben und diesem Hinweis nach; die Rückfrage
-// nennt nur, was in Mietfuchs steht, und führt zum Hinweis bzw. ins Mietkonto. Was der Brief in dieser Lage rechtlich
-// sagen soll (Aufrechnung, Abrechnung nach Soll), entscheidet Mietfuchs nicht (offen, Entwurf in
+// Anschreiben sagt, das Guthaben werde erstattet oder mit der nächsten Mietzahlung verrechnet. Die Seite fragt deshalb je
+// Mieter mit Guthaben und diesem Hinweis nach: **beim Abschließen** (`when: 'close'`, vor dem Einfrieren, Durchsicht M2) und
+// **vor dem Druck**, offen wie abgeschlossen, solange kein Versanddatum gesetzt ist (`sent`). Die Rückfrage nennt nur, was
+// in Mietfuchs steht, und führt zum Hinweis bzw. ins Mietkonto. Was der Brief in dieser Lage rechtlich sagen soll
+// (Aufrechnung, Abrechnung nach Soll), entscheidet Mietfuchs nicht (offen, Entwurf in
 // docs/superpowers/specs/2026-10-30-mietkonto-uebertrag-design.md, Abschnitt „Offene Posten aus der Abrechnung“).
 export function creditArrearsQuestion(
   notices: readonly Notice[],
   statements: readonly { tenancyId: string; tenantName: string; balanceCents: number }[],
-  closed: boolean,
+  sent: boolean,
   scope: 'all' | string,
+  when: 'print' | 'close' = 'print',
 ): ErrorsQuestion | null {
-  if (closed) return null
+  if (sent) return null
   const chosen = statements.filter((st) => (scope === 'all' || st.tenancyId === scope) && st.balanceCents > 0)
   const hits = notices.filter((n) => n.code === 'prepayment.arrears' && n.subject?.kind === 'rentLedger' && chosen.some((st) => st.tenancyId === n.subject?.id))
   if (hits.length === 0) return null
@@ -125,9 +127,11 @@ export function creditArrearsQuestion(
     title: names.length === 1 ? 'Guthaben trotz offener Vorauszahlungen' : `${names.length} Guthaben trotz offener Vorauszahlungen`,
     message: `Bei ${who} ergibt die Abrechnung ein Guthaben, obwohl Vorauszahlungen dieses Zeitraums laut Mietkonto nicht gezahlt sind (siehe unten). ` +
       'Das Anschreiben sagt dann, das Guthaben werde erstattet oder mit der nächsten Mietzahlung verrechnet. ' +
-      'Prüfen Sie vor dem Versand die angerechneten Vorauszahlungen und den Satz zum Guthaben im Anschreiben dieses Mieters.',
-    cancelLabel: 'Nicht drucken',
-    confirmLabel: 'Trotzdem drucken',
+      (when === 'close'
+        ? 'Prüfen Sie vor dem Abschließen die angerechneten Vorauszahlungen und den Satz zum Guthaben im Anschreiben dieses Mieters; danach ändern Sie beides nur noch nach dem Wiederöffnen.'
+        : 'Prüfen Sie vor dem Versand die angerechneten Vorauszahlungen und den Satz zum Guthaben im Anschreiben dieses Mieters.'),
+    cancelLabel: when === 'close' ? 'Nicht abschließen' : 'Nicht drucken',
+    confirmLabel: when === 'close' ? 'Trotzdem abschließen' : 'Trotzdem drucken',
     errors: hits,
   }
 }
