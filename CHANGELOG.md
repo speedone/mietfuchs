@@ -99,6 +99,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietverhältnis), steht danach unter „Offene Umsätze“ als gelber Vorschlag statt „ohne Vorschlag“, auch ohne gemerkten
   Zahler. Eine abgelehnte CSV-Datei nennt den Weg über camt oder MT940 aus dem Online-Banking oder die Erfassung von Hand
   im Mietkonto ([#763](https://github.com/speedone/mietfuchs/issues/763)).
+- Stammdaten und Cockpit: Wird bei einem Mietverhältnis eine Pauschale gewählt, aber keine eingetragen, fragt das Formular
+  jetzt vor dem Speichern nach; wird ein Teil weiter abgerechnet, sagt die Rückfrage, dass die bisherige Vorauszahlung
+  ganz auf diesen Teil angerechnet wird. Hat ein Haus nur Pauschal- oder Inklusivmieter, zeigt das Cockpit oben „keine
+  Abrechnung nötig“ statt „Entwurf“ und „Frist in … Tagen“, wie die Zeile darunter
+  ([#761](https://github.com/speedone/mietfuchs/issues/761)).
 - Stammdaten: Beim Mieterwechsel fragt Mietfuchs jetzt wie auf der Seite Zähler nach, bevor eine Zwischenablesung unter
   dem letzten Stand (oder über dem folgenden, oder mit einem Datum in der Zukunft) gespeichert wird. Bisher ging sie ohne
   Rückfrage durch, und erst die Abrechnung meldete negativen Verbrauch

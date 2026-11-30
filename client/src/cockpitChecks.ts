@@ -113,6 +113,12 @@ export function landlordCheck(
   return { level: 'gruen', hint: true, detail: `${who} · ${where} · ${landlord.iban.trim() === '' ? 'keine IBAN eingetragen' : 'IBAN eingetragen'}` }
 }
 
+// Nur Pauschale oder Inklusivmiete (#93): Niemand bekommt eine Abrechnung, also gibt es auch keine Frist. Eine Stelle für
+// die Zeile „Abgeschlossen & versendet“ und die Marken im Kopf (#761: oben stand „Frist in … Tagen“ und „Entwurf“, unten
+// „Keine Abrechnung nötig“).
+export const nothingToSettle = (s: { statements: readonly unknown[]; notSettled?: readonly { usageConflict?: unknown }[] }): boolean =>
+  s.statements.length === 0 && (s.notSettled ?? []).length > 0 && (s.notSettled ?? []).every((n) => !n.usageConflict)
+
 // Unterzeile unter der Überschrift des Cockpits. Beim Erststart (#180) steht dort keine
 // Checkliste, sondern zwei Knöpfe zum Anfangen; eine Zahl offener Punkte, die nirgends
 // aufgezählt sind, sagte einem Vermieter ohne Vorkenntnisse nichts. Die Zeile nennt deshalb den
