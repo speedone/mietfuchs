@@ -1,11 +1,11 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AssessmentView, CostItem, CostKey, ExternalMeasure, HeatingPlant, Meter, MeterType, Reading, Settlement, Settings, SplitPreviewPart, Tenancy, Unit, UploadEntry } from '../types'
+import type { AssessmentView, CostItem, CostKey, ExternalMeasure, HeatingPlant, Meter, MeterType, Settlement, Settings, SplitPreviewPart, Tenancy, Unit, UploadEntry } from '../types'
 import HeatingPeriodSelect from '../components/HeatingPeriodSelect'
 import { chosenHeatingPeriod, heatingItemPeriods, heatingTaxYear, itemsOfPeriod, RUNNING_PERIOD_NOTE } from '../heatingSettlementView'
 import { localToday } from '../periodForm'
 import { plantOptions } from '../heatingForm'
 import { filedUnderSettlement } from '../costPeriods'
-import { calendarPeriod, periodContext, periodLabel, periodOfKey, spansTwoYears } from '../../../shared/period.ts'
+import { periodLabel, periodOfKey, spansTwoYears } from '../../../shared/period.ts'
 import { CATEGORIES, KEY_LABELS, METER_TYPE_LABELS, isNotAllocable, usageOf } from '../types'
 import { billingEnergy } from '../../../shared/heatDelivery.ts'
 import {
@@ -111,9 +111,8 @@ import Term from '../components/Term'
 import { useToast, useConfirm } from '../components/feedback'
 import Table from '../components/Table'
 import { candidateText } from '../triage'
-import { countOf } from '../../../shared/wording.ts'
 import { loadOpenAssessments } from '../assessment'
-import { RECEIPT_ACCEPT, SKIPPED_FILES } from '../belegeView'
+import { RECEIPT_ACCEPT } from '../belegeView'
 import { focusOpener, useFocusTarget, useNewTarget, type FocusProps } from '../focus'
 import { NoticeBox } from '../components/Notice'
 import Card from '../components/Card'
@@ -127,7 +126,6 @@ import { compareName } from '../../../shared/compareName.ts'
 import { receiptHref } from '../eInvoiceView'
 
 // `tenancies` für die Einzelbeträge je Mietverhältnis (#94); ohne sie gibt es dort nur keine Felder.
-// `onOpenReceipt`, `onOpenAiSettings`: Auswege eines gespeicherten, nicht ausgewerteten Belegs (#487)
 type Props = {
   units: Unit[]; settings: Settings | null; tenancies?: Tenancy[]
   // Von Hand erfassen aus dem Beleg (#490 PR 3): `receiptStart` öffnet das Formular „Neue Kostenposition“ mit dem Beleg,

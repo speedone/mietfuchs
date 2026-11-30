@@ -106,24 +106,13 @@ export const isOpenEntry = (entry: QueueEntry): boolean =>
 export const waitingLabel = (entry: Pick<QueueEntry, 'file' | 'storing'>): string =>
   (entry.file ? 'gespeichert, wartet …' : entry.storing ? 'wird gespeichert …' : 'wartet auf das Speichern …')
 // Der Satz an einem abgebrochenen oder gescheiterten Eintrag, dessen Beleg in der Ablage liegt: Verloren ist nur die
-// Auswertung. **Wo er liegt, sagt der Bestand der Seite** (`storedPlaces`), nicht die Erinnerung der Schlange: Ist der
+// Auswertung. **Wo er liegt, sagt der Bestand der Seite** (`StoredPlaces`, im Eingang aus „Ohne Position“ und den Zählerfotos des
+// Ordners), nicht die Erinnerung der Schlange: Ist der
 // Beleg inzwischen gelöscht, zugeordnet, gebucht oder neu ausgewertet (dann steht er unter „Zu prüfen“), gibt es
 // keinen Satz; ein vom Server schon als Zählerfoto erkanntes Bild steht im Ordner unter „Zählerfotos“.
 export const STORED_NOTE = 'Der Beleg ist gespeichert und steht auf der Seite Belege im Eingang unter „Ohne Position“.'
 export const STORED_PHOTO_NOTE = 'Das Foto ist gespeichert und steht auf der Seite Belege im Ordner unter „Zählerfotos“.'
 export type StoredPlaces = { free: ReadonlySet<string>; photos: ReadonlySet<string> }
-type StoredUpload = { file: string; kind?: string; bookedItemIds?: readonly string[]; assessment?: { open?: boolean } | null }
-// `linked`: die Belege, auf die eine Kostenposition zeigt (`invoiceFile`)
-export function storedPlaces(uploads: readonly StoredUpload[], linked: ReadonlySet<string>): StoredPlaces {
-  const free = new Set<string>()
-  const photos = new Set<string>()
-  for (const u of uploads) {
-    if (linked.has(u.file) || (u.bookedItemIds?.length ?? 0) > 0) continue
-    if (u.kind === 'meterPhoto') photos.add(u.file)
-    else if (!u.assessment?.open) free.add(u.file)
-  }
-  return { free, photos }
-}
 export function storedNote(entry: Pick<QueueEntry, 'status' | 'file'>, places: StoredPlaces): string {
   if ((entry.status !== 'abgebrochen' && entry.status !== 'fehler') || !entry.file) return ''
   return places.photos.has(entry.file) ? STORED_PHOTO_NOTE : places.free.has(entry.file) ? STORED_NOTE : ''
