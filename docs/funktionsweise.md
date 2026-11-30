@@ -104,7 +104,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Vermieter, und aus den Vorauszahlungen entstünde ein scheinbares Guthaben. Solange die Abrechnung offen ist, steht
    das Ergebnis je Mieter dann als „unvollständig“ da, das Anschreiben nennt statt Guthaben oder Nachzahlung und
    neuer Vorauszahlung einen vorläufigen Stand, und Drucken wie Abschließen fragen vorher und nennen den Betrag, der
-   nicht verteilt ist.
+   nicht verteilt ist. Beide Rückfragen und ein Hinweis unter „Zu prüfen“ nennen dazu die Abrechnungsfrist mit Datum:
+   Was bis dahin nicht abgerechnet ist, lässt sich danach in der Regel nicht mehr nachfordern (§ 556 Abs. 3 BGB, BGH
+   VIII ZR 190/06), außer die Verspätung ist nicht zu vertreten.
    Vor dem Versand wird die Abrechnung **abgeschlossen** und damit eingefroren; ändert sich danach
    etwas, zeigt Mietfuchs die Abweichung je Mieter, und frühere Abschlüsse bleiben im Verlauf. Ist sie
    an die Mieter gegangen, hältst du das mit „Als versendet markieren“ und dem Datum des Versands fest;

@@ -15,7 +15,7 @@
 //   Servers zu denselben Fehlern ohne zweiten Dialog beantwortet (`sameErrors`).
 import { blockingErrors } from '../../shared/notices.ts'
 import type { Notice, PropertyKind } from './types'
-import { undistributedSentence, type Undistributed } from './undistributed'
+import { undistributedDeadlineSentence, undistributedSentence, type Undistributed } from './undistributed'
 import { andList } from '../../shared/wording.ts'
 
 export type ErrorsQuestion = { title: string; message: string; cancelLabel: string; confirmLabel: string; errors: Notice[] }
@@ -32,12 +32,18 @@ export function showsDraftMark(notices: readonly Notice[], closed: boolean): boo
   return !closed && blockingErrors(notices).length > 0
 }
 
+// Rechtliche Ergänzung (#762): das Fristende und was danach gilt, an beide Rückfragen angehängt.
+const deadlineOf = (u: Undistributed): string => {
+  const sentence = undistributedDeadlineSentence(u)
+  return sentence ? ` ${sentence}` : ''
+}
+
 // #760: `undistributed` sind die Kosten, die diese Fehler aus der Verteilung nehmen (undistributed.ts); die Rückfrage nennt
 // den Betrag und dass der Brief dann keinen Saldo nennt (letterView.ts, `letterParagraphs`).
 export function printQuestion(notices: readonly Notice[], closed: boolean, undistributed: Undistributed | null = null): ErrorsQuestion | null {
   const errors = blockingErrors(notices)
   if (closed || errors.length === 0) return null
-  const lost = undistributed ? ` ${undistributedSentence(undistributed)} Das Anschreiben nennt deshalb kein Guthaben und keine Nachzahlung, sondern einen vorläufigen Stand.` : ''
+  const lost = undistributed ? ` ${undistributedSentence(undistributed)} Das Anschreiben nennt deshalb kein Guthaben und keine Nachzahlung, sondern einen vorläufigen Stand.${deadlineOf(undistributed)}` : ''
   return {
     title: titleOf(errors.length),
     message: `${INTRO}${lost} Der Ausdruck trägt dann den Vermerk „Entwurf, nicht versenden“. Beheben Sie die Angaben besser, bevor Sie die Abrechnung verschicken.`,
@@ -101,7 +107,7 @@ export function closeErrorsQuestion(title: string, notices: readonly Notice[], q
   const errors = blockingErrors(notices)
   if (errors.length === 0) return null
   const warnings = closeWarnings(notices, groups)
-  const lost = undistributed ? ` ${undistributedSentence(undistributed)} Nach dem Abschluss nennt das Anschreiben das Ergebnis ohne diese Kosten als Guthaben oder Nachzahlung, und auch ein Vorschlag für die neue Vorauszahlung rechnet ohne sie.` : ''
+  const lost = undistributed ? ` ${undistributedSentence(undistributed)} Nach dem Abschluss nennt das Anschreiben das Ergebnis ohne diese Kosten als Guthaben oder Nachzahlung, und auch ein Vorschlag für die neue Vorauszahlung rechnet ohne sie.${deadlineOf(undistributed)}` : ''
   return {
     title,
     message: `${question} Die Abrechnung enthält außerdem ${countText(errors.length)}. ${INTRO}${lost}${warnings ? ` ${warnings}` : ''} Abgeschlossen wird dieser Stand so eingefroren, wie er ist; spätere Änderungen an Kosten oder Stammdaten ändern ihn nicht mehr. Sie lässt sich wieder öffnen. Beheben Sie die Angaben besser vorher. ${SENT_AFTER_CLOSE}`,

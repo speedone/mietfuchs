@@ -8,6 +8,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Abrechnung mit Kosten, die noch nicht verteilt sind (vorläufiger Stand): „Zu prüfen“ und die Rückfragen vor Drucken und
+  Abschließen nennen jetzt die Abrechnungsfrist mit Datum. Die Abrechnung muss den Mietern bis dahin zugehen (§ 556 Abs. 3
+  Satz 2 BGB); was bis dahin nicht abgerechnet ist, lässt sich danach in der Regel nicht mehr nachfordern, außer die
+  Verspätung ist nicht zu vertreten ([#762](https://github.com/speedone/mietfuchs/issues/762)).
 - Mietkonto: Nachzahlungen und Guthaben aus abgeschlossenen Abrechnungen als offener Posten
   ([#763](https://github.com/speedone/mietfuchs/issues/763)). Die Karte „Nachzahlungen und Guthaben aus Abrechnungen“
   nennt je Mieter das Ergebnis, was dazu als „Abrechnung“ gebucht ist, und den Stand offen oder beglichen, auch für

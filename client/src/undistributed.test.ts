@@ -43,3 +43,27 @@ test('Nicht verteilt: mehr als drei Positionen werden gezählt', () => {
   many.undistributed = [...(many.undistributed ?? []), item('a', 'A', 100), item('b', 'B', 100)]
   expect(undistributedSentence(undistributedOf(many) ?? expect.fail('nichts erkannt'))).toContain('(„Heizöl“, „Wartung“, „Ablesung“ und 2 weitere)')
 })
+
+// Rechtliche Ergänzung (#762): Der vorläufige Stand nennt die Abrechnungsfrist mit Datum und was nach ihr gilt, belegt und
+// nur so weit, wie die Fundstellen tragen (kein Wort dazu, ob fehlende eigene Angaben „zu vertreten“ sind).
+test('Nicht verteilt: Satz zur Abrechnungsfrist mit dem Fristende, belegt', async () => {
+  const { undistributedDeadlineSentence } = await import('./undistributed')
+  const u = undistributedOf({ ...blocked(), deadline: '2026-12-31' }) ?? expect.fail('nichts erkannt')
+  expect(u.deadline).toBe('2026-12-31')
+  expect(plain(undistributedDeadlineSentence(u) ?? '')).toBe(
+    'Die Abrechnung muss den Mietern bis zum 31.12.2026 zugehen (§ 556 Abs. 3 Satz 2 BGB). ' +
+    'Was bis dahin nicht abgerechnet ist, können Sie danach in der Regel nicht mehr nachfordern, denn eine spätere Berichtigung darf das Ergebnis der rechtzeitig zugegangenen Abrechnung nicht übersteigen (BGH, Urteil vom 12.12.2007, VIII ZR 190/06, Rn. 13). ' +
+    'Ausgenommen ist eine Verspätung, die Sie nicht zu vertreten haben (§ 556 Abs. 3 Satz 3 BGB); dann fordern Sie in der Regel binnen drei Monaten nach Wegfall des Hindernisses nach (BGH, Urteil vom 05.07.2006, VIII ZR 220/05, Rn. 19).')
+  // Ohne Frist (älterer Stand, Testattrappe) kein Satz.
+  expect(undistributedDeadlineSentence(undistributedOf(blocked()) ?? expect.fail('nichts erkannt'))).toBeNull()
+})
+
+// Rechtliche Ergänzung (#762): „Zu prüfen“ nennt beim vorläufigen Stand die Frist als eigenen Hinweis der Seite.
+test('Nicht verteilt: Hinweis der Seite mit Betrag und Fristende', async () => {
+  const { undistributedDeadlineNotice } = await import('./undistributed')
+  const u = undistributedOf({ ...blocked(), deadline: '2026-12-31' }) ?? expect.fail('nichts erkannt')
+  const n = undistributedDeadlineNotice(u) ?? expect.fail('kein Hinweis')
+  expect([n.code, n.level, n.title]).toEqual(['page.undistributed-deadline', 'warning', 'Abrechnungsfrist und nicht verteilte Kosten'])
+  expect(plain(n.text)).toMatch(/^Kosten von 3\.720,00 € \(„Heizöl“, „Wartung“, „Ablesung“\) sind noch nicht auf die Mieter verteilt\. Die Abrechnung muss den Mietern bis zum 31\.12\.2026 zugehen/)
+  expect(undistributedDeadlineNotice(undistributedOf(blocked()) ?? expect.fail('nichts erkannt'))).toBeNull()
+})
