@@ -344,6 +344,10 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   kündigt an“ schweigt (`announcedAdjustment`).
   Abgeschlossen gilt das nicht (der Vermieter hat bestätigt, und was zugestellt wurde, druckt wie zugestellt); die
   Rückfrage zum Abschließen sagt deshalb, dass das Anschreiben danach das Ergebnis ohne diese Kosten nennt.
+  **Abrechnungsfrist dazu** (#762, `undistributedDeadlineSentence`/`undistributedDeadlineNotice`): Beide Rückfragen und der
+  Hinweis der Seite `page.undistributed-deadline` (Warnung, einmal je Abrechnung, nur offen) nennen das Fristende
+  (`Settlement.deadline`) mit § 556 Abs. 3 Satz 2 und 3 BGB, VIII ZR 190/06 Rn. 13 und VIII ZR 220/05 Rn. 19; bewusst
+  nicht, ob fehlende eigene Angaben „zu vertreten“ sind, und nichts dazu, ob ein Schreiben ohne Ergebnis als Abrechnung gilt.
 - **Umzug ins Programmfenster** (#517, [pages/Umzug.tsx](src/pages/Umzug.tsx), Logik in [relocation.ts](src/relocation.ts)):
   Nur mit der Brücke des Fensters (`inWindow`, auch aus dem Store) fragt App.tsx einmal `GET /api/relocation`; bis zur
   Antwort bleibt der Platz der Seite leer. Mit `offered` (leerer Bestand, noch nichts entschieden) steht auf jeder Seite
