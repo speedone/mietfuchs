@@ -36,7 +36,7 @@ import PrintDrawer, { type PrintScope } from '../components/PrintDrawer'
 import { ADJUSTMENT_NOTE, alreadyAppliesNote, announcedAdjustment, checkList, endsBeforeNote, checkZones, hintSummary, neighbors, prepaymentBasisNote, tenantResult, tenantRows, carryParts } from '../settlementOverview'
 import { settlementTotals } from '../../../shared/settlementTotals.ts'
 import CarryNote, { NoteText } from '../components/CarryNote'
-import { undistributedOf } from '../undistributed'
+import { undistributedDeadlineNotice, undistributedOf } from '../undistributed'
 import PageHeader from '../components/PageHeader'
 import EmptyState from '../components/EmptyState'
 import { emptySettlement, startStep } from '../emptyStock'
@@ -804,6 +804,10 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     // #762, Durchsicht M1: Der Brief kündigt etwas anderes an als die schon übernommene Stufe; er nennt dann einen neuen Monat.
     const conflict = data?.closed ? undefined : data?.takenConflicts?.find((c) => c.tenancyId === v.st.tenancyId)
     if (conflict) out.push({ code: 'page.taken-step', level: 'warning', ...takenConflictNotice(conflict), subject: { kind: 'tenancy', id: v.st.tenancyId } })
+    // Rechtliche Ergänzung (#762): Beim vorläufigen Stand die Abrechnungsfrist, für alle betroffenen Mieter derselbe Text
+    // (die ganze Abrechnung, `uniqueChecks` nennt ihn einmal).
+    const deadlineNotice = v.undistributed && data ? undistributedDeadlineNotice(undistributedOf(data) ?? v.undistributed) : null
+    if (deadlineNotice) out.push(deadlineNotice)
     // #691, Durchsicht: Ein eigener Text zum Guthaben in Vorlage oder Objekt gilt nach dem Auszug nicht; ruhig genannt,
     // solange die Abrechnung offen ist (danach ist der Text eingefroren).
     if (!data?.closed && v.letter?.ended && v.st.balanceCents > 0

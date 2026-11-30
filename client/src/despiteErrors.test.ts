@@ -86,3 +86,15 @@ test('#762 K4: die Zahl der Warnungen zählt wie „Zu prüfen“ (gleiche Hinwe
   expect(closeWarnings([w('Anschrift fehlt'), w('Anschrift fehlt'), w('Absender fehlt')], 2)).toMatch(/^Offen sind außerdem 2 Warnungen: „Anschrift fehlt“ und „Absender fehlt“/)
   expect(closeWarnings([w('Anschrift fehlt'), w('Anschrift fehlt')], 1)).toMatch(/^Offen ist außerdem eine Warnung/)
 })
+
+// Rechtliche Ergänzung (#762): Beide Rückfragen zum vorläufigen Stand nennen die Abrechnungsfrist mit Datum.
+test('Rückfragen vor Druck und Abschluss nennen bei nicht verteilten Kosten das Fristende (#762)', () => {
+  const u = { cents: 372000, items: ['Heizöl'], errors: [FEHLER], deadline: '2026-12-31' }
+  const plain = (s: string | undefined) => (s ?? '').replace(/[  ]/g, ' ')
+  for (const message of [printQuestion([FEHLER], false, u)?.message, closeErrorsQuestion('Abrechnung 2025 abschließen?', [FEHLER], completenessQuestion('2025', 'mfh'), u)?.message]) {
+    expect(plain(message)).toContain('Die Abrechnung muss den Mietern bis zum 31.12.2026 zugehen (§ 556 Abs. 3 Satz 2 BGB).')
+    expect(plain(message)).toContain('VIII ZR 190/06, Rn. 13')
+  }
+  // Ohne Frist bleibt der Text wie bisher.
+  expect(printQuestion([FEHLER], false, { ...u, deadline: null })?.message).not.toContain('zugehen')
+})
