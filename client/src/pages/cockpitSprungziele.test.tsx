@@ -364,3 +364,16 @@ test('#762: versendet: Übernahme der Vorauszahlung als nächster Schritt mit Sp
   expect(await screen.findByRole('button', { name: `→ Weiter mit ${YEAR + 1}` }, SLOW)).toBeTruthy()
   expect(document.body.textContent).toMatch(/nichts mehr zu tun/)
 })
+
+test('Nächster Schritt: eine Warnung der Berechnung (Geld landet anders) geht vor „Belege nachreichen“, ein Hinweis nicht (#765 Punkt 8)', async () => {
+  const warning: Notice = { code: 'amounts.missing', level: 'warning', title: 'Einzelbetrag fehlt', text: 'Für Mieter t1 fehlt der Einzelbetrag.', subject: { kind: 'costItem', id: 'k1' } }
+  const navigate = page({ units: [unit('u1')], tenancies: [tenancy('t1', 'u1')], items: [item('k1', { invoiceFile: undefined })], settlement: { notices: [warning], warnings: [warning.text] } })
+  expect(await screen.findByText('Belege vollständig', { selector: '.check-title' }, SLOW)).toBeTruthy()
+  expect(document.body.textContent).toContain('Belege nachreichen')
+  fireEvent.click(await screen.findByRole('button', { name: /Nächster Schritt: Abrechnung ansehen/ }, SLOW))
+  expect(navigate).toHaveBeenCalledWith('abrechnung', { kind: 'section', section: 'checks' })
+  cleanup()
+  const hint: Notice = { ...warning, code: 'external.amount-mismatch', level: 'hint', title: 'Betrag passt nicht zum Anteil' }
+  page({ units: [unit('u1')], tenancies: [tenancy('t1', 'u1')], items: [item('k1', { invoiceFile: undefined })], settlement: { notices: [hint], warnings: [hint.text] } })
+  expect(await screen.findByRole('button', { name: /Nächster Schritt: Belege nachreichen/ }, SLOW)).toBeTruthy()
+})

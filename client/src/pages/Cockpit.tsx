@@ -24,7 +24,8 @@ import { ClosedStandNote } from '../components/ClosedStandNote'
 import { useProperty, withProperty } from '../property'
 import { consentPending, desktopHintVisible } from '../update'
 import { calibrationDetail, heatingWithoutConsumption, incompleteDetail, overdueMeters, reportedMeters, selfHeatingReadings, slackDetail, type MeterConsumption } from '../meterCheck'
-import { attentionDetail, attentionLevel, attentionLines } from '../notices'
+import { INFORMATIONAL } from '../../../shared/notices.ts'
+import { attentionDetail, attentionLevel, attentionLines, noticesOf } from '../notices'
 import { missingAreaCheck, zeroAreaUnits } from '../unitForm'
 import { DesktopHint, UpdateConsent } from '../components/Update'
 import PageHeader from '../components/PageHeader'
@@ -390,7 +391,10 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
       const frozen = settlement.closed ? { hint: true as const } : {}
       // #765: nur Hinweise stehen auf der Seite Abrechnung in der Karte „Hinweise“, Fehler und Warnungen unter „Zu prüfen“.
       const onlyHints = !(settlement.notices ?? []).some((n) => n.level === 'error' || n.level === 'warning')
-      list.push({ title: 'Hinweise der Berechnung', level: attentionLevel(settlement), tab: 'abrechnung', focus: onlyHints ? HINTS_TARGET : CHECKS_TARGET, cta: 'Abrechnung ansehen', ...frozen,
+      // #765 Punkt 8: Eine Warnung heißt, Geld landet vermutlich anders als gewollt; offen ändert ihr Beheben eine Zahl der
+      // Abrechnung und geht im nächsten Schritt vor „Belege nachreichen“. Ein Hinweis (prüfen ohne sicheren Fehler) nicht.
+      const numbers = !settlement.closed && attentionLevel(settlement) === 'gelb' && noticesOf(settlement).some((n) => n.level === 'warning' && !INFORMATIONAL.has(n.code)) ? { changesNumbers: true as const } : {}
+      list.push({ title: 'Hinweise der Berechnung', level: attentionLevel(settlement), tab: 'abrechnung', focus: onlyHints ? HINTS_TARGET : CHECKS_TARGET, cta: 'Abrechnung ansehen', ...frozen, ...numbers,
         detail: lines.length > 0 ? '' : attentionDetail(settlement), lines })
     }
 
