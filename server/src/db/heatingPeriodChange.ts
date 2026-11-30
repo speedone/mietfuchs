@@ -123,6 +123,10 @@ const RECORDED_WORDS: Record<Recorded, string> = {
   share: 'der Anteil nach Verbrauch', hotWater: 'Angaben zum Warmwasser', stock: 'der Vorrat', co2: 'CO₂-Angaben',
   estimates: 'Schätzungen nach § 9a', serviceValues: 'Werte eines Ablesedienstes', info: 'Pflichtangaben, Ausnahmen oder Vereinbarungen',
 }
+const RECORDED_CARDS: Record<Recorded, readonly string[]> = {
+  share: [], hotWater: ['Warmwasser'], stock: ['Vorrat'], co2: ['CO₂-Kosten'], estimates: ['Schätzung (§ 9a)'],
+  serviceValues: ['Werte des Ablesedienstes'], info: ['Angaben zur Abrechnung (§ 6a)', 'Ausnahmen und Vereinbarungen'],
+}
 // Der Weg über „Niemand“ entfernt nur, was die Einrichtung der eigenen Heizkostenabrechnung eingetragen hat (Anteil,
 // `updateHeatingPlant`); er steht deshalb nur bei einer Anlage mit eigener Abrechnung und erfasstem Anteil. Alles andere
 // entfernt der Vermieter auf der Seite Heizkosten.
@@ -136,8 +140,10 @@ function recordedRefusal(label: string, recorded: readonly Recorded[], self: boo
     ? ' Der Anteil nach Verbrauch stammt aus der eigenen Heizkostenabrechnung; so geht es: Öffnen Sie in der Karte „Heizung“ das Fenster „Heizung ändern“, wählen Sie bei der Frage, wer die Heizkostenabrechnung erstellt, „Niemand“ und speichern Sie. ' +
       'Ändern Sie dann den Zeitraum mit „Zeitraum der Heizung ändern“ und richten Sie die eigene Heizkostenabrechnung danach neu ein.'
     : ''
+  // Durchsicht K4: wo auf der Seite Heizkosten, mit den Namen der Karten.
+  const cards = [...new Set(rest.flatMap((r) => RECORDED_CARDS[r]))].map((c) => `„${c}“`)
   const remove = rest.length > 0 || recorded.length === 0
-    ? ` Entfernen Sie ${rest.length > 0 ? andList(rest.map((r) => RECORDED_WORDS[r])) : 'diese Angaben'} zuerst auf der Seite Heizkosten bei dieser Heizperiode und tragen Sie sie nach dem Wechsel in der neuen Heizperiode wieder ein.`
+    ? ` Entfernen Sie ${rest.length > 0 ? andList(rest.map((r) => RECORDED_WORDS[r])) : 'diese Angaben'} zuerst auf der Seite Heizkosten bei dieser Heizperiode${cards.length > 0 ? ` (${cards.length === 1 ? 'Karte' : 'Karten'} ${andList(cards)})` : ''} und tragen Sie sie nach dem Wechsel in der neuen Heizperiode wieder ein.`
     : ''
   return `${head}${nobody}${remove}`
 }

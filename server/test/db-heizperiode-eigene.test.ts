@@ -75,7 +75,7 @@ test('#761: Zeitraum der Heizung beim Messdienst mit CO₂-Angaben: die Sperre n
     })
     const blocked = (await preview(opened)).blocked
     assert.equal(blocked.length, 1)
-    assert.match(blocked[0], /^Für die Heizperiode 2025 ist erfasst: CO₂-Angaben\. Den Zeitraum einer Heizperiode mit solchen Angaben ändert Mietfuchs nicht\. Entfernen Sie CO₂-Angaben zuerst auf der Seite Heizkosten/)
+    assert.match(blocked[0], /^Für die Heizperiode 2025 ist erfasst: CO₂-Angaben\. Den Zeitraum einer Heizperiode mit solchen Angaben ändert Mietfuchs nicht\. Entfernen Sie CO₂-Angaben zuerst auf der Seite Heizkosten bei dieser Heizperiode \(Karte „CO₂-Kosten“\)/)
     assert.doesNotMatch(blocked[0], /Niemand|eigenen Heizkostenabrechnung/)
   })
 })
@@ -102,5 +102,17 @@ test('Zurück auf „Niemand“: eine eigene Angabe zum Warmwasser bleibt, und d
     const [row] = await opened.read((db) => db.select().from(heatingPeriods).where(eq(heatingPeriods.plantId, 'hp')))
     assert.deepEqual([row?.dhwMethod, row?.dhwVolumeM3, row?.heatConsumptionPct], ['volumeFormula', 120, null])
     assert.equal((await preview(opened)).blocked.length, 1)
+  })
+})
+
+// Durchsicht K4: Eigene Abrechnung ohne Anteil (zurück auf „Niemand“), eine eigene Angabe zum Warmwasser bleibt. Der Satz nennt
+// die Karte auf der Seite Heizkosten statt nur die Seite, und keinen Weg über „Niemand“.
+test('#761 K4: eigene Abrechnung ohne Anteil, Warmwasser erfasst: der Satz nennt die Karte „Warmwasser“', async () => {
+  await withDatabase(async (opened) => {
+    await haus(opened)
+    await opened.write((db) => setUpSelf(db, 'hp', SETUP, TODAY, newId))
+    await opened.write((db) => db.update(heatingPeriods).set({ heatConsumptionPct: null, waterConsumptionPct: null, insulationRule: null, above70Agreed: null, dhwMethod: 'volumeFormula', dhwVolumeM3: 120, dhwTempC: 60 }).where(eq(heatingPeriods.plantId, 'hp')))
+    const [text] = (await preview(opened)).blocked
+    assert.equal(text, 'Für die Heizperiode 2025 ist erfasst: Angaben zum Warmwasser. Den Zeitraum einer Heizperiode mit solchen Angaben ändert Mietfuchs nicht. Entfernen Sie Angaben zum Warmwasser zuerst auf der Seite Heizkosten bei dieser Heizperiode (Karte „Warmwasser“) und tragen Sie sie nach dem Wechsel in der neuen Heizperiode wieder ein.')
   })
 })
