@@ -2,10 +2,11 @@
 // Ergebnis der abgeschlossenen Abrechnung als offener Posten im Mietkonto (#763): die Karte mit Stand, auch für den
 // ausgezogenen Mieter, „Zahlung erfassen“ mit dem offenen Rest und die Zahlungserinnerung.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { periodKey } from '../../../shared/period.ts'
 import type { RentLedger, SettlementClaims, Tenancy, Unit } from '../types'
-import { PeriodProvider } from '../period'
+import { PeriodProvider, useSwitchCalendarYear } from '../period'
+import { holdingFetch, type Held } from '../testing/heldFetch'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import Mietkonto from './Mietkonto'
@@ -121,4 +122,34 @@ test('#763 K3: ohne IBAN warnt das Fenster der Erinnerung und nennt den Weg; der
   await waitFor(() => expect(plain(preview.textContent)).toContain('Offen sind damit noch 200,00 €.'))
   expect(plain(preview.textContent)).not.toContain('auf das Konto')
   expect(screen.getByText(/IBAN für Nachzahlungen/)).toBeTruthy()
+})
+
+// #758 mit #763: Wechselt das Kalenderjahr, während das neue Mietkonto lädt, zeigt die Karte weiter die Posten des GELADENEN
+// Jahres und ist nicht bedienbar; „Zahlung erfassen“, „Zahlung vom … ansehen …“ und „Zahlungserinnerung …“ sind gesperrt.
+test('#763/#758: solange das gewählte Jahr lädt, ist die Karte der Abrechnungen nicht bedienbar', async () => {
+  const base = globalThis.fetch as (url: string, init?: RequestInit) => Promise<Response>
+  const held: Held[] = []
+  const pay = { id: 'p1', tenancyId: 't0', date: `${YEAR}-03-10`, amountCents: 10000, kind: 'settlement', designatedSettlement: `objekt:objekt-1|${YEAR - 1}-01` }
+  vi.stubGlobal('fetch', holdingFetch(async (url, init) => {
+    if ((url.split('?')[0] ?? url) === '/api/payments' && (init?.method ?? 'GET') === 'GET') return new Response(JSON.stringify([pay]), { status: 200, headers: { 'content-type': 'application/json' } })
+    return base(url, init)
+  }, (path) => path === `/api/rentledger/${YEAR - 2}`, held))
+  function Back() {
+    const switchYear = useSwitchCalendarYear()
+    return <button type="button" onClick={() => void switchYear(YEAR - 2)}>Jahr zurück</button>
+  }
+  render(<PeriodProvider><PropertyProvider><UIProvider><Back /><Mietkonto /></UIProvider></PropertyProvider></PeriodProvider>)
+  const table = await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
+  const buttons = () => [/Zahlung erfassen/, /Zahlung vom .* ansehen/, /Zahlungserinnerung/].map((name) => within(table).getByRole('button', { name }) as HTMLButtonElement)
+  await waitFor(() => expect(buttons().every((b) => !b.disabled)).toBe(true))
+  fireEvent.click(screen.getByRole('button', { name: 'Jahr zurück' }))
+  await waitFor(() => expect(held).toHaveLength(1))
+  // Die Karte bleibt mit den Posten des gezeigten Jahres stehen, aber gesperrt
+  expect(table.closest('[inert]')).toBeTruthy()
+  expect(buttons().every((b) => b.disabled)).toBe(true)
+  fireEvent.click(buttons()[0] as HTMLButtonElement)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  // Im Jahr davor gibt es den Posten noch nicht: Nach der Antwort ist die Karte weg
+  await act(async () => { held[0]?.release({ ...LEDGER, year: YEAR - 2 }) })
+  await waitFor(() => expect(screen.queryByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })).toBeNull())
 })

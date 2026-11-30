@@ -108,6 +108,10 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
   // Die Anlagen sagen, in welchem Zeitraum eine Heizposition abgerechnet wird (E48, E32).
   const [plants, setPlants] = useState<HeatingPlant[]>([])
 
+  // #763: je Mieter, ob die Nachzahlung beglichen bzw. das Guthaben erstattet ist (die eine Stelle des Servers); gezeigt nur
+  // nach dem Abschluss, bei einem Fehler nichts.
+  const [claims, setClaims] = useState<SettlementClaims | null>(null)
+
   // `fetchAll` wirft bei einem Fehler (useLoad, #758); `load` nach einer Änderung zeigt ihn als Satz über der Seite.
   const fetchAll = useCallback((signal: AbortSignal) => {
     return Promise.all([
@@ -115,8 +119,9 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
       api<CostItem[]>(withProperty('/api/costItems', propertyId), { signal }),
       api<Meter[]>(withProperty('/api/meters', propertyId), { signal }),
       api<Consumption[]>(withProperty(`/api/consumption/${param}`, propertyId), { signal }),
+      api<SettlementClaims>(withProperty('/api/settlement-claims', propertyId), { signal }).then((c) => (c && Array.isArray(c.claims) ? c : null), () => null),
     ])
-      .then(([s, c, m, k]) => { if (signal.aborted) return; setSettlement(s); setCostItems(c); setMeters(m); setConsumption(k); setError('') })
+      .then(([s, c, m, k, cl]) => { if (signal.aborted) return; setSettlement(s); setCostItems(c); setMeters(m); setConsumption(k); setClaims(cl); setError('') })
   }, [param, propertyId])
   const { state: loadState, retry, reload: refetch } = useLoad(fetchAll)
   const load = useCallback(() => refetch().catch((e: unknown) => setError(loadErrorText(e))), [refetch])
@@ -148,18 +153,6 @@ export default function Cockpit({ units, tenancies, settings, updateStatus, upda
     api<{ count: number }>('/api/bank/open-count').then((r) => setBankOpen(typeof r?.count === 'number' ? r.count : 0)).catch(() => setBankOpen(0))
   }, [])
   const bankLine = bankOpenText(bankOpen)
-  // #763: nach dem Abschluss je Mieter, ob die Nachzahlung beglichen bzw. das Guthaben erstattet ist (die eine Stelle des
-  // Servers); vorher und bei einem Fehler nichts.
-  const [claims, setClaims] = useState<SettlementClaims | null>(null)
-  const closedAt = settlement?.closed ? `${settlement.closed.closedAt}` : null
-  useEffect(() => {
-    let current = true
-    if (closedAt === null) { setClaims(null); return }
-    api<SettlementClaims>(withProperty('/api/settlement-claims', propertyId))
-      .then((c) => { if (current) setClaims(c && Array.isArray(c.claims) ? c : null) })
-      .catch(() => { if (current) setClaims(null) })
-    return () => { current = false }
-  }, [propertyId, closedAt, key])
   useEffect(() => {
     api<UploadEntry[]>('/api/uploads').then((list) => { setUploadFiles(new Set(list.map((u) => u.file))); setBookedFiles(filesByItem(list)) }, () => setUploadFiles(null))
   }, [param, propertyId])

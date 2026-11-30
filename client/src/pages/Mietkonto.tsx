@@ -763,9 +763,11 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
 
       {/* #763: Nachzahlung und Guthaben jeder abgeschlossenen Abrechnung mit Stand, auch für ausgezogene Mieter. Ohne
           Posten im Jahr fehlt die Karte. */}
-      {(() => {
-        const shown = claims ? claimsForYear(claims.claims, year, new Date().getFullYear()) : []
-        const loose = claims ? unassignedForYear(claims.unassigned, year) : []
+      {/* Jahr und Posten aus den GELADENEN Daten (#758): Solange das gewählte Jahr noch lädt, zeigt die Karte das Jahr des
+          gezeigten Mietkontos und ist wie alles im Gate nicht bedienbar; die Knöpfe fragen zusätzlich `fits`. */}
+      {ledger && (() => {
+        const shown = claims ? claimsForYear(claims.claims, ledger.year, new Date().getFullYear()) : []
+        const loose = claims ? unassignedForYear(claims.unassigned, ledger.year) : []
         if (shown.length === 0 && loose.length === 0) return null
         return (
           <Card title="Nachzahlungen und Guthaben aus Abrechnungen" data-jump="settlementClaims">
@@ -789,7 +791,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                           const pay = payments.find((x) => x.id === cp.paymentId)
                           return pay ? (
                             <div key={cp.paymentId}>
-                              <button type="button" className="btn small ghost" onClick={() => { editErrors.clear(); setEdit({ payment: pay, form: paymentToForm(pay) }) }}>
+                              <button type="button" className="btn small ghost" disabled={!fits} onClick={() => { editErrors.clear(); setEdit({ payment: pay, form: paymentToForm(pay) }) }}>
                                 {`Zahlung vom ${fmtDate(cp.date)} ansehen …`}<span className="sr-only">{` (${c.tenantName}, ${c.label})`}</span>
                               </button>
                             </div>
@@ -800,8 +802,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                       <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
                       <td data-label={form || remindable(c) ? 'Aktionen' : undefined}>
                         <div className="flex gap-2 flex-wrap">
-                          {form && <button type="button" className="btn small secondary" onClick={() => { formErrors.clear(); setForm(form) }}>Zahlung erfassen<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
-                          {remindable(c) && <button type="button" className="btn small secondary" onClick={() => setReminder(c)}>Zahlungserinnerung …<span className="sr-only">{` an ${c.tenantName}`}</span></button>}
+                          {form && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); setForm(form) }}>Zahlung erfassen<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
+                          {remindable(c) && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => setReminder(c)}>Zahlungserinnerung …<span className="sr-only">{` an ${c.tenantName}`}</span></button>}
                         </div>
                       </td>
                     </tr>
