@@ -295,6 +295,9 @@ zeigt sie live). Rechtswerte in [shared/law/co2kostaufg.ts](../shared/law/co2kos
   - Die KI-Auslesung der Messdienstabrechnung kennt weder Haken noch „liegt bei“. Tests:
     calc-messdienst-sammelbetrag.test.ts (mit Invariante und den Befunden der Durchsicht),
     api-messdienst-sammelbetrag.test.ts, client/src/sammelbetrag.test.tsx.
+- **Was dem Ausweis fehlt** (§ 7 Abs. 3 CO2KostAufG), steht einmal in `co2StatementGaps` (shared/co2Probe.ts): Der Hinweis
+  `co2.incomplete` (`ausweisGaps`) und der Kasten der Karte „CO₂-Kosten“ (`co2FormGaps`) nennen dieselben Lücken (#761;
+  vorher nannte die Karte nur Ausstoß und Fläche).
 - **Kürzungen** je Mieter auf seine gedruckten Zeilen im Topf, nie summiert: 3 % nach § 7 Abs. 4
   CO2KostAufG (`co2.missing`, `co2.service-unsplit`, `co2.incomplete`, `co2.sum-check`,
   `co2.fuel-unknown`, `co2.missing-first-year`), 15 % bei Warmwasser nach Formel

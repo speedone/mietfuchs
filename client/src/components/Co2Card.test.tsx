@@ -94,11 +94,20 @@ test('Rückfrage zur Probe: Endet die Probe mit einem Punkt, folgt kein zweiter'
 })
 
 test('B21: Ohne Ausstoß insgesamt und Fläche sagt die Karte, dass sie für den Ausweis nötig sind', () => {
-  render(<Co2Card view={view(shown)} tenancies={TENANCIES} unitsCount={1} onSaved={() => {}} />)
-  expect(screen.getByText(/Für den Ausweis in der Abrechnung mindestens nötig: der CO₂-Ausstoß insgesamt \(kg\) und die Wohnfläche/)).toBeTruthy()
+  render(<Co2Card view={view({ ...shown, serviceKgPerM2: 30, serviceLandlordPermille: 300, serviceTotalCents: 10000 })} tenancies={TENANCIES} unitsCount={1} onSaved={() => {}} />)
+  expect(screen.getByText(/Für den Ausweis in der Abrechnung fehlen noch der CO₂-Ausstoß insgesamt \(kg\) und die Wohnfläche/)).toBeTruthy()
   cleanup()
-  render(<Co2Card view={view({ ...shown, serviceEmissionsKg: 3000, serviceAreaM2: 100 })} tenancies={TENANCIES} unitsCount={1} onSaved={() => {}} />)
-  expect(screen.queryByText(/Für den Ausweis in der Abrechnung mindestens nötig/)).toBeNull()
+  render(<Co2Card view={view({ ...shown, serviceEmissionsKg: 3000, serviceAreaM2: 100, serviceLandlordPermille: 300, serviceTotalCents: 10000 })} tenancies={TENANCIES} unitsCount={1} onSaved={() => {}} />)
+  expect(screen.queryByText(/Für den Ausweis in der Abrechnung fehlen noch/)).toBeNull()
+})
+
+// #761: Mit Ausstoß und Fläche verschwand der Kasten, die Abrechnung warnte danach trotzdem (`co2.incomplete`) wegen Anteil
+// des Vermieters und CO₂-Kosten insgesamt, mit 3 % Kürzung. Jetzt nennt die Karte dieselben Lücken wie die Abrechnung.
+test('#761: Mit Ausstoß und Fläche, aber ohne Anteil und CO₂-Kosten nennt die Karte beides', () => {
+  render(<Co2Card view={view({ ...shown, serviceEmissionsKg: 3000, serviceAreaM2: 100, serviceLandlordPermille: null, serviceTotalCents: null })} tenancies={TENANCIES} unitsCount={1} onSaved={() => {}} />)
+  const box = screen.getByText(/Für den Ausweis in der Abrechnung fehlen noch/).textContent ?? ''
+  expect(box).toMatch(/der Anteil des Vermieters in Prozent und die CO₂-Kosten insgesamt/)
+  expect(box).not.toMatch(/Ausstoß/)
 })
 
 test('B22: Das Feld für die eigene Wohnung gibt es nur mit selbst bewohnter Wohnung', () => {
