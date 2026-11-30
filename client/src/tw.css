@@ -718,14 +718,15 @@
   &:hover {
     border-color: transparent;
   }
+  /* Gesperrt: gedämpfte Farbe statt Deckkraft, damit der Grund darunter lesbar bleibt (Kontrast AA) */
   &[aria-disabled='true'] {
-    opacity: 0.6;
+    color: var(--muted);
     cursor: not-allowed;
   }
   &[aria-disabled='true']:hover {
     background: transparent;
     border-color: transparent;
-    color: inherit;
+    color: var(--muted);
   }
 }
 @utility menu-danger {

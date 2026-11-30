@@ -68,6 +68,8 @@ test('der Satz sagt, was mit einer hierher gezogenen Datei geschieht, und siezt'
 test('abgelehnter Wechsel: ein Satz statt stillen Verwerfens', () => {
   expect(INBOX_DROP_REFUSED).toMatch(/nicht abgelegt/)
   expect(INBOX_DROP_REFUSED).toMatch(/erneut/)
+  // Der Satz steht auch nach „Beleg auswählen …“ da: Er nennt deshalb kein Ziehen
+  expect(INBOX_DROP_REFUSED).not.toMatch(/zieh/i)
 })
 
 test('nur ein Ziehen mit Dateien zählt, kein gezogener Text', () => {

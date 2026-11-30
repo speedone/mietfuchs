@@ -51,8 +51,9 @@ export function inboxReferral(c: InboxCounts, canDrag: boolean): { text: string;
   return { text, status: `${head}${c.busy > 0 ? `, davon ${c.busy} in der Auswertung` : ''}.` }
 }
 
-// Steht beim Ziehen auf die Seite Kosten ein Formular offen und wird der Wechsel abgelehnt, bleiben die Dateien liegen.
-export const INBOX_DROP_REFUSED = 'Die Belege sind nicht abgelegt. Speichern oder schließen Sie zuerst das offene Formular und ziehen Sie sie dann erneut auf die Seite.'
+// Steht beim Ziehen auf die Seite Kosten oder bei „Beleg auswählen …“ ein Formular offen und wird der Wechsel abgelehnt,
+// bleiben die Dateien liegen. Der Satz gilt für beide Wege, deshalb „ablegen“ und nicht „ziehen“.
+export const INBOX_DROP_REFUSED = 'Die Belege sind nicht abgelegt. Speichern oder schließen Sie zuerst das offene Formular und legen Sie sie dann erneut ab.'
 
 // Nur ein Ziehen mit Dateien führt in den Eingang; gezogener Text oder ein Link nicht.
 export const dragCarriesFiles = (dt: { types: readonly string[] | DOMStringList } | null | undefined): boolean =>
