@@ -240,7 +240,7 @@ test('#761: Zwischenablesung unter dem letzten Stand: dieselbe Rückfrage wie au
   const bisher = [{ id: 'r1', meterId: 'm1', date: '2024-12-31', value: 500 }]
   const q = tenantChangeReadingQuestion([{ meterId: 'm1', value: 450 }], '2025-06-30', zaehler, bisher, '2025-07-02')
   expect(q?.title).toBe('Zwischenablesung trotzdem speichern?')
-  expect(q?.message).toBe('„KW EG“: Der Stand 450 m³ liegt unter dem vorigen Stand 500 m³ vom 31.12.2024; der Verbrauch dazwischen wäre negativ. Wurde der Zähler getauscht, haken Sie „Zählerwechsel“ an.')
+  expect(q?.message).toBe('„KW EG“: Der Stand 450 m³ liegt unter dem vorigen Stand 500 m³ vom 31.12.2024; der Verbrauch dazwischen wäre negativ. Wurde der Zähler getauscht, erfassen Sie den Wechsel auf der Seite „Zähler & Stände“ als Ablesung mit dem Haken „Zählerwechsel“; hier lassen Sie das Feld dann leer.')
   // Passt der Stand, fragt nichts; ein eigenes Ablesedatum zählt statt des Auszugs.
   expect(tenantChangeReadingQuestion([{ meterId: 'm1', value: 520 }], '2025-06-30', zaehler, bisher, '2025-07-02')).toBeNull()
   expect(tenantChangeReadingQuestion([{ meterId: 'm1', value: 520, date: '2025-07-05' }], '2025-06-30', zaehler, bisher, '2025-07-02')?.message).toMatch(/Das Datum 05\.07\.2025 liegt in der Zukunft/)

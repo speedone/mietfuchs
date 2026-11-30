@@ -168,7 +168,9 @@ export type ReadingQuestion = { title: string; message: string; confirmLabel: st
 export function readingQuestion(
   candidate: { meterId: string; date: string; value: number; replacement: boolean; oldEndValue?: number | null },
   readings: readonly Reading[],
-  opts: { today: string; unit?: string; editingId?: string; meterType?: MeterType },
+  // `elsewhere` (#761): gefragt außerhalb der Seite Zähler (Mieterwechsel); der Rat nennt dann die Seite, auf der Haken und
+  // Stichtagswert stehen, statt eines Bedienelements, das es im Fenster nicht gibt.
+  opts: { today: string; unit?: string; editingId?: string; meterType?: MeterType; elsewhere?: boolean },
 ): ReadingQuestion | null {
   const text = (n: number) => `${n.toLocaleString('de-DE', { maximumFractionDigits: 20 })}${opts.unit ? ` ${opts.unit}` : ''}`
   const hca = opts.meterType === 'hkv'
@@ -185,9 +187,13 @@ export function readingQuestion(
         lines.push(`Der Endstand des alten Zählers ${text(candidate.oldEndValue)} liegt unter ${before}${negative}`)
       }
     } else if (candidate.value < previous.value) {
-      lines.push(`Der Stand ${text(candidate.value)} liegt unter ${before}${negative} ${hca
-        ? 'Hat der Heizkostenverteiler am Stichtag auf null gesetzt, tragen Sie den Wert davor unter den Ablesungen bei „Stichtagswert laut Anzeige“ ein und klicken Sie auf „Stichtagswert speichern“.'
-        : 'Wurde der Zähler getauscht, haken Sie „Zählerwechsel“ an.'}`)
+      lines.push(`Der Stand ${text(candidate.value)} liegt unter ${before}${negative} ${opts.elsewhere
+        ? hca
+          ? 'Hat der Heizkostenverteiler am Stichtag auf null gesetzt, tragen Sie den Wert davor auf der Seite „Zähler & Stände“ unter den Ablesungen bei „Stichtagswert laut Anzeige“ ein; hier lassen Sie das Feld dann leer.'
+          : 'Wurde der Zähler getauscht, erfassen Sie den Wechsel auf der Seite „Zähler & Stände“ als Ablesung mit dem Haken „Zählerwechsel“; hier lassen Sie das Feld dann leer.'
+        : hca
+          ? 'Hat der Heizkostenverteiler am Stichtag auf null gesetzt, tragen Sie den Wert davor unter den Ablesungen bei „Stichtagswert laut Anzeige“ ein und klicken Sie auf „Stichtagswert speichern“.'
+          : 'Wurde der Zähler getauscht, haken Sie „Zählerwechsel“ an.'}`)
     }
   }
   if (next) {

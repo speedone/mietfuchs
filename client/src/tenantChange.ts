@@ -284,7 +284,7 @@ export function tenantChangeReadingQuestion(
 ): ReadingQuestion | null {
   const lines = readings.flatMap((r) => {
     const meter = meters.find((m) => m.id === r.meterId)
-    const q = readingQuestion({ meterId: r.meterId, date: r.date ?? endDate, value: r.value, replacement: false }, existing, { today, unit: meter?.unit, meterType: meter?.type })
+    const q = readingQuestion({ meterId: r.meterId, date: r.date ?? endDate, value: r.value, replacement: false }, existing, { today, unit: meter?.unit, meterType: meter?.type, elsewhere: true })
     return q ? [`„${meter?.name || 'Zähler'}“: ${q.message}`] : []
   })
   if (lines.length === 0) return null
