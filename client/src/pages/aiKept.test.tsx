@@ -18,10 +18,13 @@ let sent: FormData[]
 let answer: () => Record<string, unknown>
 // Die Belege der Ablage: Nach einem Scheitern liegt der Beleg dort (GET /api/uploads)
 let stored: string[]
+// Hält die Ablage leer, bis der Test sie freigibt (der Beleg steht dann noch nicht unter „Ohne Position“)
+let hideStored: boolean
 
 beforeEach(() => {
   sent = []
   stored = []
+  hideStored = false
   answer = () => ({ error: SERVER_TEXT, file: 'srv-foto.jpg', reason: 'unreachable', kept: true, provider: 'ollama' })
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     // Der Beleg ist gespeichert, bevor er ausgewertet wird; unter diesem Namen nennt ihn auch die Fehlerantwort
@@ -35,7 +38,7 @@ beforeEach(() => {
     }
     const upload = (file: string) => ({ file, size: 4, mtime: '2026-01-01T00:00:00.000Z', originalName: 'foto.jpg', mimeType: 'image/jpeg',
       uploadedAt: '2026-01-01T00:00:00.000Z', sha256: file, propertyId: null, year: null, invoiceDate: null, kind: 'receipt' })
-    const data = method !== 'GET' ? { ok: true } : url === '/api/uploads' ? stored.map(upload) : []
+    const data = method !== 'GET' ? { ok: true } : url === '/api/uploads' ? (hideStored ? [] : stored.map(upload)) : []
     return Promise.resolve(new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } }))
   })
 })
@@ -137,4 +140,28 @@ test('Eingang: bei einem Zählerfoto führt „Von Hand erfassen“ zur Ablesung
   await upload(container)
   fireEvent.click(await screen.findByRole('button', { name: 'Von Hand erfassen' }))
   expect(onOpenMeters).toHaveBeenCalled()
+})
+
+// Nacharbeit #765: Der Weg lief vorher nur über die Ablage der Seite Kosten. Steht der gespeicherte Beleg noch nicht unter
+// „Ohne Position“, trägt sein Eintrag „Aus der Liste nehmen“; danach sagt eine Zeile, wo er liegt, und „Beleg zeigen“
+// führt zu seiner Karte, sobald sie da ist.
+test('Eingang: „Aus der Liste nehmen“ lässt den Beleg liegen, „Beleg zeigen“ führt zu seiner Karte', async () => {
+  hideStored = true
+  const { container } = render(
+    <PeriodProvider>
+      <PropertyProvider>
+        <Belege view="eingang" units={UNITS} settings={null} onNavigate={() => {}} renderThumb={() => Promise.resolve('')} />
+      </PropertyProvider>
+    </PeriodProvider>,
+  )
+  await upload(container)
+  const takeOff = await screen.findByRole('button', { name: 'Aus der Liste nehmen (foto.jpg)' })
+  // Die Seite lädt ihren Bestand mit dem neuen Zustand des Eintrags neu; dann steht der Beleg unter „Ohne Position“
+  hideStored = false
+  fireEvent.click(takeOff)
+  const status = (await screen.findByText(/liegt weiter auf der Seite Belege/)).closest('[role="status"]')
+  expect(status?.textContent).toContain('„foto.jpg“ liegt weiter auf der Seite Belege.')
+  fireEvent.click(await screen.findByRole('button', { name: 'Beleg zeigen' }))
+  const cardEl = container.querySelector('li.receipt-card[data-file="srv-foto.jpg"]') ?? expect.fail('keine Karte')
+  await waitFor(() => expect(cardEl.contains(document.activeElement)).toBe(true))
 })
