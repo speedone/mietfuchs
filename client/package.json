@@ -21,8 +21,8 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@tailwindcss/oxide": "^4.3.3",
-    "@tailwindcss/vite": "^4.3.3",
+    "@tailwindcss/oxide": "^4.3.5",
+    "@tailwindcss/vite": "^4.3.5",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",
