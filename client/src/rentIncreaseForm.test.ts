@@ -46,6 +46,9 @@ describe('Mieterhöhung: fehlende Angaben sind keine Ablehnung (#793)', () => {
   it('beide Angaben fehlen: „nicht angegeben“ passt zu beiden Feldern (Bedienprüfung B7)', () => {
     expect(tenancyGap(tenancy({ rentKind: null, rentIncreaseExcluded: null }))?.text).toMatch(/nicht angegeben/)
     expect(tenancyGap(tenancy({ rentKind: null, rentIncreaseExcluded: null }))?.text).not.toMatch(/beantwortet/)
+    // Nachprüfung K-c: auch wenn nur die Antwort zum Ausschluss fehlt, wie die Auswahl „Nicht angegeben“.
+    expect(tenancyGap(tenancy({ rentIncreaseExcluded: null }))?.text).toMatch(/nicht angegeben/)
+    expect(tenancyGap(tenancy({ rentIncreaseExcluded: null }))?.text).not.toMatch(/beantwortet/)
   })
   it('schließt der Vertrag Erhöhungen aus, führt der Sprung an diese Antwort, falls sie versehentlich gewählt ist (B5)', () => {
     const excluded = tenancyGap(tenancy({ rentIncreaseExcluded: true }))

@@ -211,4 +211,9 @@ test('Vergleichswohnungen: eine Zeile unter den Wohnungen sagt, welcher Wert als
   expect(comparablesSourceLine({ comparison: '', comparisonAuto: '' }, flatsOf('10,20', '', '11'))).toMatch(/Sobald alle drei/)
   expect(comparablesSourceLine({ comparison: '10,50', comparisonAuto: '' }, flatsOf('10,20', '', '11'))).toMatch(/Ihre eigene Eingabe von 10,50\s€/)
   expect(comparablesSourceLine({ comparison: '9,80', comparisonAuto: '9,80' }, { ...letter, justification: 'survey' })).toBeNull()
+  // Nachprüfung K-a: Ein selbst gesetzter Wert, der (für einen Durchgang) nicht mehr der niedrigste ist, ist nicht „leer“.
+  const stale = comparablesSourceLine({ comparison: '9,80', comparisonAuto: '9,80' }, flatsOf('10,20', '9,90', '11'))
+  expect(stale).not.toMatch(/leer/)
+  expect(stale).toMatch(/9,80\s€.*niedrigste.*9,90\s€/)
+  expect(comparablesSourceLine({ comparison: '', comparisonAuto: '9,80' }, letter)).toMatch(/ist leer/)
 })

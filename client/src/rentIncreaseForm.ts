@@ -66,7 +66,7 @@ export function tenancyGap(t: Pick<Tenancy, 'rentKind' | 'rentIncreaseExcluded'>
   }
   if (noKind) return { field: 'rentKind', title: 'Art der Miete fehlt', text: `Am Mietverhältnis ist die „Art der Miete“ nicht angegeben. ${where}` }
   if (noAnswer) {
-    return { field: 'exclusion', title: 'Angabe zum Ausschluss fehlt', text: 'Am Mietverhältnis ist die Frage „Schließt der Vertrag Mieterhöhungen aus?“ nicht beantwortet. Ohne die Antwort rechnet Mietfuchs keine Mieterhöhung; Sie tragen sie im Mietverhältnis unter „Weitere Angaben“ ein.' }
+    return { field: 'exclusion', title: 'Angabe zum Ausschluss fehlt', text: 'Am Mietverhältnis ist die Frage „Schließt der Vertrag Mieterhöhungen aus?“ nicht angegeben. Ohne die Antwort rechnet Mietfuchs keine Mieterhöhung; Sie tragen sie im Mietverhältnis unter „Weitere Angaben“ ein.' }
   }
   // Ein Ausschluss sperrt („Nicht möglich“); ist „Ja“ versehentlich gewählt, führt derselbe Sprung an die Antwort (Bedienprüfung B5).
   if (t.rentIncreaseExcluded === true) {

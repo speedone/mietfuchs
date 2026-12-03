@@ -217,7 +217,9 @@ export function comparablesSourceLine(v: { comparison: string; comparisonAuto: s
   }
   if (lowest === null) return typed === '' ? pending : `Als Vergleichsmiete je m² stehen ${shown(typed)} €. ${pending}`
   if (typed === centsText(lowest)) return `Als Vergleichsmiete je m² übernommen: ${centsText(lowest)} € (die niedrigste der drei).`
-  return `Die Vergleichsmiete je m² ist leer; die niedrigste der drei Wohnungen liegt bei ${centsText(lowest)} €.`
+  if (typed === '') return `Die Vergleichsmiete je m² ist leer; die niedrigste der drei Wohnungen liegt bei ${centsText(lowest)} €.`
+  // Selbst gesetzt, aber (bis der Effekt folgt) nicht mehr der niedrigste Wert: Nachprüfung K-a.
+  return `Als Vergleichsmiete je m² stehen ${shown(typed)} €; die niedrigste der drei Wohnungen liegt bei ${centsText(lowest)} €.`
 }
 // Ob das Feld gerade den Wert aus den Vergleichswohnungen trägt (für den Hinweis am Feld).
 export function comparisonFromComparables(v: { comparison: string; comparisonAuto: string }, letter: RentLetterValue): boolean {
