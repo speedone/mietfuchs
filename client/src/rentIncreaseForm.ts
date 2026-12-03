@@ -62,11 +62,15 @@ export function tenancyGap(t: Pick<Tenancy, 'rentKind' | 'rentIncreaseExcluded'>
   const noAnswer = t.rentIncreaseExcluded == null
   const where = 'Ohne sie rechnet Mietfuchs keine Mieterhöhung; Sie tragen sie im Mietverhältnis unter „Weitere Angaben“ ein.'
   if (noKind && noAnswer) {
-    return { field: 'rentKind', title: 'Angaben zum Mietvertrag fehlen', text: `Am Mietverhältnis sind die „Art der Miete“ und die Frage „Schließt der Vertrag Mieterhöhungen aus?“ nicht beantwortet. ${where}` }
+    return { field: 'rentKind', title: 'Angaben zum Mietvertrag fehlen', text: `Am Mietverhältnis sind die „Art der Miete“ und die Frage „Schließt der Vertrag Mieterhöhungen aus?“ nicht angegeben. ${where}` }
   }
   if (noKind) return { field: 'rentKind', title: 'Art der Miete fehlt', text: `Am Mietverhältnis ist die „Art der Miete“ nicht angegeben. ${where}` }
   if (noAnswer) {
     return { field: 'exclusion', title: 'Angabe zum Ausschluss fehlt', text: 'Am Mietverhältnis ist die Frage „Schließt der Vertrag Mieterhöhungen aus?“ nicht beantwortet. Ohne die Antwort rechnet Mietfuchs keine Mieterhöhung; Sie tragen sie im Mietverhältnis unter „Weitere Angaben“ ein.' }
+  }
+  // Ein Ausschluss sperrt („Nicht möglich“); ist „Ja“ versehentlich gewählt, führt derselbe Sprung an die Antwort (Bedienprüfung B5).
+  if (t.rentIncreaseExcluded === true) {
+    return { field: 'exclusion', title: 'Der Vertrag schließt Mieterhöhungen aus', text: 'Am Mietverhältnis ist bei „Schließt der Vertrag Mieterhöhungen aus?“ „Ja“ angegeben; dann ist eine Mieterhöhung nicht möglich (§ 557 Abs. 3 BGB). Stimmt das nicht, ändern Sie die Antwort im Mietverhältnis unter „Weitere Angaben“.' }
   }
   return null
 }
@@ -90,10 +94,21 @@ const areaText = (m2: number): string => m2.toLocaleString('de-DE', { maximumFra
 
 // Vorgaben beim Öffnen: Art nach der Art der Miete, Kappungsgrenze vom Objekt, Fläche der Wohnung; Zugang und Monat leer
 // (die Rechnung nimmt heute und den frühestmöglichen Monat).
+const startKind = (t: Pick<Tenancy, 'rentKind'>): RentIncreaseKind => (t.rentKind === 'index' ? 'index' : 'comparison')
+
+// Eingaben, die über „Hier beheben → Mietverhältnis“ mitgegangen sind, beim Wiederöffnen (Durchsicht S2): Steht die Art
+// der Erhöhung noch auf der Vorgabe von damals (`startKind`), folgt sie der Art der Miete, die jetzt gespeichert ist;
+// eigens gewählt bleibt sie.
+export function keptValue(kept: { value: RentIncreaseValue; startKind: RentIncreaseKind }, t: Pick<Tenancy, 'rentKind'>): RentIncreaseValue {
+  if (kept.value.kind !== kept.startKind) return kept.value
+  const kind = startKind(t)
+  return kind === kept.value.kind ? kept.value : { ...kept.value, kind }
+}
+
 export function rentIncreaseStart(t: Pick<Tenancy, 'rentKind'>, unit: Pick<Unit, 'areaM2'> | undefined, property: Pick<Property, 'rentCapReduced'> | null | undefined): RentIncreaseValue {
   const capOf = property?.rentCapReduced
   return {
-    kind: t.rentKind === 'index' ? 'index' : 'comparison',
+    kind: startKind(t),
     receivedOn: '', effectiveFrom: '',
     allStepsEntered: false, residential: false, noThirdPartyFunds: false,
     rentCap: capOf === true ? 'yes' : capOf === false ? 'no' : 'unknown',

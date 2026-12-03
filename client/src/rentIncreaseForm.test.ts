@@ -1,7 +1,7 @@
 // Formularlogik des Seitenfensters „Mieterhöhung“ (#191, PR 2): Vorgaben, Rumpf der Rechnung, Meldungen, Zustand als Wort.
 import { describe, expect, it } from 'vitest'
 import type { Property, Tenancy, Unit } from './types'
-import { RENT_INCREASE_STATE_BADGES, RENT_INCREASE_STATE_LABELS, rentCapOptions, tenancyGap, rentIncreaseKindOptions, rentIncreaseRequest, rentIncreaseStart, type RentIncreaseValue } from './rentIncreaseForm'
+import { RENT_INCREASE_STATE_BADGES, RENT_INCREASE_STATE_LABELS, rentCapOptions, tenancyGap, keptValue, rentIncreaseKindOptions, rentIncreaseRequest, rentIncreaseStart, type RentIncreaseValue } from './rentIncreaseForm'
 
 const tenancy = (over: Partial<Tenancy> = {}): Tenancy => ({
   id: 't1', unitId: 'u1', tenantName: 'Becker', persons: 1, personHistory: [], start: '2020-01-01', end: null, prepayments: [], prepaymentOverrides: {},
@@ -42,6 +42,28 @@ describe('Mieterhöhung: fehlende Angaben sind keine Ablehnung (#793)', () => {
     expect(exclusion?.field).toBe('exclusion')
     expect(exclusion?.text).toMatch(/„Schließt der Vertrag Mieterhöhungen aus\?“/)
     expect(exclusion?.text).not.toMatch(/Art der Miete/)
+  })
+  it('beide Angaben fehlen: „nicht angegeben“ passt zu beiden Feldern (Bedienprüfung B7)', () => {
+    expect(tenancyGap(tenancy({ rentKind: null, rentIncreaseExcluded: null }))?.text).toMatch(/nicht angegeben/)
+    expect(tenancyGap(tenancy({ rentKind: null, rentIncreaseExcluded: null }))?.text).not.toMatch(/beantwortet/)
+  })
+  it('schließt der Vertrag Erhöhungen aus, führt der Sprung an diese Antwort, falls sie versehentlich gewählt ist (B5)', () => {
+    const excluded = tenancyGap(tenancy({ rentIncreaseExcluded: true }))
+    expect(excluded?.field).toBe('exclusion')
+    expect(excluded?.title).toMatch(/schließt Mieterhöhungen aus/)
+    expect(excluded?.text).toMatch(/Stimmt das nicht/)
+    // Fehlt zugleich die Art der Miete, geht der Sprung zuerst dorthin.
+    expect(tenancyGap(tenancy({ rentIncreaseExcluded: true, rentKind: null }))?.field).toBe('rentKind')
+  })
+  it('zurück aus dem Mietverhältnis: Die Art der Erhöhung folgt der neuen Art der Miete, außer sie war eigens gewählt (S2)', () => {
+    const before = rentIncreaseStart(tenancy({ rentKind: null }), unit, property)
+    const kept = { value: { ...before, comparison: '9,50' }, startKind: before.kind }
+    expect(keptValue(kept, tenancy({ rentKind: 'index' }))).toMatchObject({ kind: 'index', comparison: '9,50' })
+    expect(keptValue(kept, tenancy({ rentKind: 'free' })).kind).toBe('comparison')
+    // Eigens gewählt: bleibt.
+    expect(keptValue({ ...kept, value: { ...kept.value, kind: 'index' } }, tenancy({ rentKind: 'free' })).kind).toBe('index')
+    const fromIndex = { value: { ...before, kind: 'index' as const }, startKind: 'index' as const }
+    expect(keptValue(fromIndex, tenancy({ rentKind: 'free' })).kind).toBe('comparison')
   })
   it('der Zustand des Fensters merkt sich, welche Vergleichsmiete das Formular selbst gesetzt hat', () => {
     expect(rentIncreaseStart(tenancy(), unit, property).comparisonAuto).toBe('')

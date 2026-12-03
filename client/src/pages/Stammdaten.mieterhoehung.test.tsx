@@ -172,6 +172,28 @@ test('Mieterhöhung: „Hier beheben“ behält die Eingaben; nach dem Speichern
   expect((within(fresh).getByLabelText(/Vergleichsmiete/) as HTMLInputElement).value).toBe('')
 })
 
+test('Mieterhöhung: wird im Mietverhältnis „Indexmiete“ gespeichert, steht das Fenster danach auf der Indexmiete, die Eingaben bleiben (Durchsicht S2)', async () => {
+  increases = []
+  const { rentKind: _none, ...noKind } = BEFORE
+  let server: Tenancy = noKind
+  render(<Page first={noKind} server={() => server} reloaded={() => {}} />)
+  await chooseAction(await screen.findByRole('button', { name: /^Mehr/ }, SLOW), 'Mieterhöhung')
+  const drawer = await screen.findByRole('dialog', undefined, SLOW)
+  expect((within(drawer).getByLabelText('Art der Erhöhung') as HTMLSelectElement).value).toBe('comparison')
+  fireEvent.change(within(drawer).getByLabelText('Zugang beim Mieter'), { target: { value: '2026-12-10' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Hier beheben → Mietverhältnis' }))
+  const form = (await screen.findByRole('heading', { name: 'Mietverhältnis bearbeiten' }, SLOW)).closest('dialog') ?? document.body
+  fireEvent.change(within(form).getByRole('combobox', { name: 'Art der Miete' }), { target: { value: 'index' } })
+  server = { ...noKind, rentKind: 'index' }
+  fireEvent.click(within(form).getByRole('button', { name: /^Speichern$/ }))
+  await vi.waitFor(() => expect(sent.find((x) => x.method === 'PUT')?.body).toMatchObject({ rentKind: 'index' }), SLOW)
+  const back = (await screen.findByRole('heading', { name: /^Mieterhöhung/ }, SLOW)).closest('dialog') ?? document.body
+  const kind = within(back).getByLabelText('Art der Erhöhung') as HTMLSelectElement
+  expect(kind.value).toBe('index')
+  expect(kind.selectedOptions[0]?.textContent).toBe('Indexmiete anpassen (§ 557b BGB)')
+  expect((within(back).getByLabelText('Zugang beim Mieter') as HTMLInputElement).value).toBe('2026-12-10')
+})
+
 test('Mieterhöhung: fehlt nur die Antwort zum Ausschluss, öffnet „Hier beheben“ das Mietverhältnis an dieser Frage (#793)', async () => {
   increases = []
   const { rentIncreaseExcluded: _none, ...noAnswer } = BEFORE

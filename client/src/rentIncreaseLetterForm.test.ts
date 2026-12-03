@@ -3,7 +3,7 @@
 // Vergleichswohnungen, Antworten je Stand.
 import { expect, test } from 'vitest'
 import type { RentIncreaseBasis, RentIncreasePlan } from './types'
-import { COMPARABLES_RENT_HINT, comparisonFromComparables, draftUnavailable, followComparables, followPlanRange, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue } from './rentIncreaseLetterForm'
+import { COMPARABLES_RENT_HINT, comparablesSourceLine, comparisonFromComparables, draftUnavailable, followComparables, followPlanRange, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue } from './rentIncreaseLetterForm'
 
 const start = rentLetterStart({ tenantName: 'Erika Mustermann' })
 const ready: RentLetterValue = {
@@ -144,6 +144,9 @@ test('Schreiben: bei der Vergleichsmiete auch mit fehlenden Angaben sichtbar, an
   expect(letterInputsShown({ ...PLAN_BASE, state: 'notYet', newCents: null }, 'comparison')).toBe(false)
   expect(letterInputsShown(null, 'comparison')).toBe(false)
   expect(draftUnavailable(incomplete)).toMatch(/Angaben fehlen/)
+  // Bedienprüfung B3: kein Versprechen, dass danach angelegt wird; die Angaben des Schreibens prüft erst der Klick.
+  expect(draftUnavailable(incomplete)).not.toMatch(/Angelegt wird/)
+  expect(draftUnavailable(incomplete)).toMatch(/beim Klick/)
   expect(draftUnavailable({ ...PLAN_BASE, newCents: 60000 })).toBeNull()
   expect(draftUnavailable({ ...PLAN_BASE, state: 'notYet', newCents: 60000 })).toBeNull()
   // Ohne neue Miete und bei einer Sperre ebenfalls nicht, auch wenn das Fenster dann gar keinen Knopf zeigt.
@@ -180,4 +183,32 @@ test('Vergleichswohnungen: die niedrigste Miete je m² wird die Vergleichsmiete,
   // Größere Beträge in der Schreibweise, die die Rechnung liest.
   expect(followComparables(empty, flats('1.234,50', '1.300', '1.250')).comparison).toBe('1.234,50')
   expect(COMPARABLES_RENT_HINT).toMatch(/niedrigste/)
+})
+
+const flatsOf = (...perM2: string[]): RentLetterValue => ({
+  ...start, justification: 'comparables',
+  comparables: perM2.map((p) => ({ address: 'Ahornweg 3', location: 'EG', area: '60', perM2: p })),
+})
+
+test('Vergleichswohnungen: anderes Begründungsmittel nimmt den übernommenen Wert zurück, nur Änderungen der Wohnungen zählen (Durchsicht S3, K1)', () => {
+  const letter = flatsOf('10,20', '9,80', '11')
+  const taken = { comparison: '9,80', comparisonAuto: '9,80' }
+  // Weg von den Vergleichswohnungen: Der selbst gesetzte Wert geht, eine eigene Eingabe bleibt.
+  expect(followComparables(taken, { ...letter, justification: 'survey' }, letter)).toEqual({ comparison: '', comparisonAuto: '' })
+  const own = { comparison: '10,50', comparisonAuto: '9,80' }
+  expect(followComparables(own, { ...letter, justification: 'survey' }, letter)).toBe(own)
+  // Bewusst geleert: Eine andere Eingabe des Schreibens füllt es nicht wieder.
+  const cleared = { comparison: '', comparisonAuto: '9,80' }
+  expect(followComparables(cleared, { ...letter, recipientName: 'Max Muster' }, letter)).toBe(cleared)
+  // Eine Änderung der Wohnungen schon.
+  expect(followComparables(cleared, flatsOf('10,20', '9,90', '11'), letter)).toEqual({ comparison: '9,90', comparisonAuto: '9,90' })
+})
+
+test('Vergleichswohnungen: eine Zeile unter den Wohnungen sagt, welcher Wert als Vergleichsmiete gilt (Bedienprüfung B1)', () => {
+  const letter = flatsOf('10,20', '9,80', '11')
+  expect(comparablesSourceLine({ comparison: '9,80', comparisonAuto: '9,80' }, letter)).toMatch(/^Als Vergleichsmiete je m² übernommen: 9,80\s€ \(die niedrigste der drei\)\.$/)
+  expect(comparablesSourceLine({ comparison: '10,50', comparisonAuto: '9,80' }, letter)).toMatch(/Ihre eigene Eingabe von 10,50\s€.*niedrigste.*9,80\s€/)
+  expect(comparablesSourceLine({ comparison: '', comparisonAuto: '' }, flatsOf('10,20', '', '11'))).toMatch(/Sobald alle drei/)
+  expect(comparablesSourceLine({ comparison: '10,50', comparisonAuto: '' }, flatsOf('10,20', '', '11'))).toMatch(/Ihre eigene Eingabe von 10,50\s€/)
+  expect(comparablesSourceLine({ comparison: '9,80', comparisonAuto: '9,80' }, { ...letter, justification: 'survey' })).toBeNull()
 })

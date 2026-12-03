@@ -875,9 +875,13 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   vorbelegt. `RentIncreasePlanView` steht auf der Musterseite. PR 3: Ist der Plan nicht gesperrt, folgen die Eingaben des
   Schreibens (`letterInputsShown`; bei der Vergleichsmiete auch bei „Angaben fehlen“, sichtbar nach der letzten Rechnung,
   damit sie beim Neurechnen stehen bleiben; der Knopf zum Anlegen ist bis „Möglich“/„Noch nicht möglich“ gesperrt und nennt
-  den Grund, `draftUnavailable`). Drei Vergleichswohnungen setzen die Vergleichsmiete auf die niedrigste Miete je m²
-  (`followComparables`, `comparisonAuto` im Zustand): nur solange das Feld leer ist oder den selbst gesetzten Wert trägt,
-  mit Hinweis am Feld; eine eigene Eingabe bleibt. Die Eingaben des Schreibens (`value` des Fensters umfasst sie; Meldungen am Feld über den
+  den Grund, `draftUnavailable`; „rechnet neu“ nur, solange eine Anfrage unterwegs ist, `pending`, sonst verweist er auf
+  den Satz unter „Rechnung“, und die Warnungen des Schreibens gehen nie nach einem überholten Plan). Drei
+  Vergleichswohnungen (Pflichtfelder) setzen die Vergleichsmiete auf die niedrigste Miete je m² (`followComparables`,
+  `comparisonAuto` im Zustand): nur solange das Feld leer ist oder den selbst gesetzten Wert trägt, nur bei einer Änderung
+  der Wohnungen oder des Begründungsmittels (ein geleertes Feld bleibt leer), mit Hinweis am Feld und einer Zeile unter den
+  Wohnungen (`comparablesSourceLine`); eine eigene Eingabe bleibt, ein anderes Begründungsmittel nimmt den gesetzten Wert
+  zurück. Die Eingaben des Schreibens (`value` des Fensters umfasst sie; Meldungen am Feld über den
   Pfad im Rumpf, etwa `survey.name`, dieselbe Prüfung wie der Server) und „Schreiben als Entwurf anlegen“ mit der Marke des
   Plans; darunter die Verlangen des Mietverhältnisses mit „Schreiben ansehen“ (Aufklapper), „Drucken“, „Als versendet
   speichern …“ und den Antworten, jede mit Rückfrage (`sendQuestion`, `decisionQuestion`; zur Zustimmung der Satz „Schweigen
@@ -899,6 +903,8 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   beheben → Mietverhältnis“ (`onEditTenancy`) das Formular an der ersten fehlenden (`rentJumpField`, `data-autofocus` am
   Auswahlfeld) **ohne Rückfrage** (#793): Die Seite hält die Eingaben im Speicher (`rentIncreaseKept`) und öffnet das
   Fenster nach Speichern oder Abbrechen des Mietverhältnisses mit ihnen wieder (`initial`); sie gelten dann als ungespeichert.
+  Stand die Art der Erhöhung noch auf der Vorgabe, folgt sie der neu gespeicherten Art der Miete (`keptValue`,
+  `startKind`). Derselbe Sprung steht bei „Ja“ auf die Frage nach dem Ausschluss (Sperre, „Stimmt das nicht, …“).
   `onChanged` wartet das Fenster ab, bevor es die Aktion meldet (solange `busy`). Der Druck setzt
   ohne Briefpapier `pageNumbers` (nur Chromium, nur beim Verlangen nach § 558 mit seiner Zustimmungserklärung; die
   Indexerklärung druckte sonst „Seite 1 von 1“); den Fußvermerk der Abrechnung hat das Schreiben nicht. **Mit Briefpapier**

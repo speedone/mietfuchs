@@ -13,8 +13,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   sich das Begründungsmittel schon wählen, solange Angaben fehlen; angelegt wird das Schreiben weiterhin erst, wenn die
   Rechnung „Möglich“ oder „Noch nicht möglich“ sagt, und der gesperrte Knopf nennt den Grund. Mit drei
   Vergleichswohnungen übernimmt Mietfuchs deren niedrigste Miete je m² als Vergleichsmiete; eine eigene Eingabe bleibt
-  stehen. „Hier beheben → Mietverhältnis“ behält die Eingaben im Fenster, führt auch zur Frage nach dem Ausschluss von
-  Mieterhöhungen und öffnet das Fenster nach dem Speichern oder Abbrechen wieder
+  stehen, und eine Zeile unter den Wohnungen sagt, welcher Wert gilt. „Hier beheben → Mietverhältnis“ behält die Eingaben
+  im Fenster, führt auch zur Frage nach dem Ausschluss von Mieterhöhungen (auch wenn dort versehentlich „Ja“ steht) und
+  öffnet das Fenster nach dem Speichern oder Abbrechen wieder, bei neu eingetragener Indexmiete auf der Indexmiete
   ([#793](https://github.com/speedone/mietfuchs/issues/793)).
 
 ## [0.20.0] – 2026-11-30
