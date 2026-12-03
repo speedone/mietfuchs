@@ -370,8 +370,10 @@ export type RentIncreaseRequest = {
   toIndex?: RentIndexValue | null
 }
 // `possible`: zum geplanten Zugang möglich; `notYet`: erst später (frühester Zugang und Wirksamwerden stehen dabei);
-// `blocked`: nicht möglich, weil eine Angabe fehlt oder das Gesetz die Erhöhung ausschließt (die Gründe sagen, was).
-export type RentIncreaseState = 'possible' | 'notYet' | 'blocked'
+// `incomplete`: es fehlt nur eine Angabe (`needs`), sonst spricht nichts dagegen (#793); `blocked`: nicht möglich, weil das
+// Gesetz oder der Bestand die Erhöhung ausschließt (die Gründe sagen, was). Eine Sperre geht fehlenden Angaben vor. Ein
+// Schreiben entsteht nur aus `possible` oder `notYet`.
+export type RentIncreaseState = 'possible' | 'notYet' | 'incomplete' | 'blocked'
 // Was der Vermieter noch angeben muss, damit gerechnet werden kann; die Oberfläche hebt das Feld hervor.
 export type RentIncreaseNeed =
   | 'baseRents' | 'rentKind' | 'exclusion' | 'allStepsEntered' | 'residential' | 'thirdPartyFunds' | 'rentAtCapDate'
@@ -398,7 +400,7 @@ export type RentIncreasePlan = {
   kind: RentIncreaseKind
   state: RentIncreaseState
   reasons: string[] // ganze Sätze mit Norm
-  refusals: string[] // die Sätze aus `reasons`, die `blocked` oder `notYet` begründen
+  refusals: string[] // die Sätze aus `reasons`, die `blocked`, `incomplete` oder `notYet` begründen
   warnings: string[]
   needs: RentIncreaseNeed[]
   currentCents: number | null // die bisherige Miete laut Staffel

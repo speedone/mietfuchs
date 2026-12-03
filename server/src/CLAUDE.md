@@ -1069,8 +1069,8 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
 - **Rechnung** ([rentIncrease.ts](rentIncrease.ts), rein wie prepaymentSteps.ts): `planRentIncrease` für `comparison`
   (§ 558) und `index` (§ 557b), `staggeredOverview` (§ 557a), `nextRentEvents` für das Cockpit (PR 4: nächste Stufe mit Miete davor,
   Art und `last`, frühester Zugang auch bei offener Frage zum Ausschluss, Wirksamwerden bei Zugang ab heute). Zustand `possible`,
-  `notYet` (Zugang oder Monat zu früh) oder `blocked` (Angabe fehlt, `needs`, oder Gesetz schließt aus), Gründe als ganze
-  Sätze mit Norm. **Bezugstag** tagesgenau: letzte zählende Stufe (Erster ihres Monats), frühestens `Tenancy.start`;
+  `notYet` (Zugang oder Monat zu früh), `incomplete` (nur eine Angabe fehlt, `needs`; #793) oder `blocked` (Gesetz oder
+  Bestand schließt aus; geht fehlenden Angaben vor), Gründe als ganze Sätze mit Norm. **Bezugstag** tagesgenau: letzte zählende Stufe (Erster ihres Monats), frühestens `Tenancy.start`;
   `modernization` zählt nicht, die erste Stufe immer. Warte- und Sperrfrist getrennt (`dayAfterMonths`, §§ 187 Abs. 2, 188
   Abs. 2, 3), frühester Zugang so, dass die Miete nach § 558b nicht vor dem Ende der Wartefrist geschuldet ist, **nie am
   Monatsersten**; Vorgabe des Zugangs ist heute. Kappungsgrenze aus der Miete am Stichtag bzw. bei Mietbeginn (nur wenn
@@ -1090,8 +1090,8 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   Muster #317: **Marke** des gesehenen Stands (Plan samt Kennungen und Stand der Verlangen bzw. Zeile samt Kaltmiete-Staffel,
   `planToken`/`increaseToken`; die Plan-Route liefert sie mit), sonst 409 mit dem neuen Plan bzw. `increase`; Lesen und
   Schreiben in einem `writeData`, eine Transaktion, Stufe über `patchTenancyIn`, `RentIncreaseError` mit Satz. **Höchstens
-  ein offenes Verlangen** je Mietverhältnis (Entwurf oder versandtes nach § 558). Entwurf nur aus einem Plan, der nicht
-  `blocked` ist (zu früh geht, der Zugang kommt beim Versand). **Ohne Namen des Vermieters entsteht der Entwurf trotzdem**
+  ein offenes Verlangen** je Mietverhältnis (Entwurf oder versandtes nach § 558). Entwurf nur aus einem Plan `possible` oder
+  `notYet` (zu früh geht, der Zugang kommt beim Versand; `draftProblem` prüft eine Liste der erlaubten Zustände, #793). **Ohne Namen des Vermieters entsteht der Entwurf trotzdem**
   (`rentSenderWarning` in shared/rentIncreaseLetter.ts): § 558a Abs. 1 und § 557b Abs. 3 BGB verlangen Textform, § 126b
   BGB dafür die Nennung des Erklärenden; setzt der Vermieter Namen und Unterschrift von Hand auf den Ausdruck, ist er
   genannt, und Mietfuchs sieht das nicht. Deshalb wie bei „Absender fehlt“ der Abrechnung eine Warnung der Oberfläche
@@ -1114,7 +1114,7 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   shared/rentIncreaseLetter.ts für Server und Oberfläche (qualifizierter Mietspiegel Pflichtfrage, „weiß nicht“ sperrt;
   drei Vergleichswohnungen mit Anschrift und Lage; alle Vermieter und Mieter bestätigt). Register:
   `bgb.rent-survey-update-years` (§ 558d Abs. 2, nur Warnung zum Alter eines Mietspiegels). `refusals` im Plan: die Sätze,
-  die `blocked`/`notYet` begründen (Ablehnung beim Versand). Verlauf: je Route ein Satz, die Antwort mit eigenem
+  die `blocked`/`incomplete`/`notYet` begründen (Ablehnung beim Versand). Verlauf: je Route ein Satz, die Antwort mit eigenem
   (`retitleCurrentGroup`). Tests: api-mieterhoehung-schreiben.test.ts (auch Rücksprung und Backup), rent-increase-letter.test.ts.
 
 ## Kontoauszug (#188)

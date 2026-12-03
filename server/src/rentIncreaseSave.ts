@@ -65,10 +65,12 @@ export type BasisInput = {
   settings: Pick<Settings, 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact'>
 }
 
-// Ein Plan, aus dem sich ein Schreiben machen lässt: nicht gesperrt (zu früh ist erlaubt, der Zugang kommt beim Versand),
+// Ein Plan, aus dem sich ein Schreiben machen lässt: möglich oder zu früh (der Zugang kommt beim Versand), nie gesperrt
+// und nie mit fehlenden Angaben (#793; als Liste der erlaubten Zustände, damit ein neuer Zustand nicht still durchgeht),
 // mit bisheriger und neuer Miete und Monat. Sonst der Satz der Ablehnung.
+const DRAFTABLE: readonly RentIncreasePlan['state'][] = ['possible', 'notYet']
 export function draftProblem(plan: RentIncreasePlan): string | null {
-  if (plan.state === 'blocked' || plan.newCents === null || plan.currentCents === null || plan.effectiveFrom === null) {
+  if (!DRAFTABLE.includes(plan.state) || plan.newCents === null || plan.currentCents === null || plan.effectiveFrom === null) {
     return `Aus dieser Rechnung lässt sich kein Schreiben machen. ${plan.refusals[0] ?? 'Bitte ergänzen Sie die Angaben der Rechnung.'}`
   }
   return null

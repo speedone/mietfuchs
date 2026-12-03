@@ -4,11 +4,11 @@
 // Mietverhältnisses mit „Schreiben ansehen“, „Drucken“, „Als versendet speichern“ und der Antwort des Mieters, jeweils mit
 // Rückfrage (server/src/rentIncreaseSave.ts schreibt). Die Formularlogik steht in rentIncreaseForm.ts und
 // rentIncreaseLetterForm.ts, der Text des Schreibens in rentIncreaseLetter.ts; hier wird nur gerendert.
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Property, RentIncreaseDecision, RentIncreasePlan, RentIncreasePlanView as PlanWithToken, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import type { Property, RentIncreaseDecision, RentIncreaseKind, RentIncreasePlan, RentIncreasePlanView as PlanWithToken, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { localToday } from '../periodForm'
-import { DECISION_LABELS, EXTRA_PARAGRAPH_HINT, PAPER_BROWSER_NOTE, PARTIES_HINT, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, decisionQuestion, followPlanRange, justificationOptions, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, UNDO_INTRO, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
+import { COMPARABLES_RENT_HINT, DECISION_LABELS, EXTRA_PARAGRAPH_HINT, PAPER_BROWSER_NOTE, PARTIES_HINT, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, comparablesSourceLine, comparisonFromComparables, decisionQuestion, draftUnavailable, followComparables, followPlanRange, justificationOptions, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, UNDO_INTRO, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
 import { SENDER_MISSING_DRAFT, SENDER_ON_PAPER_ONLY, rentIncreaseBasisProblem, rentSenderWarning } from '../../../shared/rentIncreaseLetter.ts'
 import { asLetterDesigns, browserLinesNote, canPagePaper, logoPrintNote, pageEdges, printDesign, type LogoSpace } from '../letterDesignView'
 import { withProperty } from '../property'
@@ -20,7 +20,7 @@ import DisclosureButton from './DisclosureButton'
 import { useConfirm, useToast } from './feedback'
 import { useSaving } from '../useSaving'
 import { monthLabel } from '../monthText'
-import { RENT_CAP_HINT, RENT_INCREASE_STATE_LABELS, rentCapOptions, rentIncreaseKindOptions, rentIncreaseRequest, rentIncreaseStart, type RentIncreaseValue } from '../rentIncreaseForm'
+import { RENT_CAP_HINT, RENT_INCREASE_STATE_BADGES, RENT_INCREASE_STATE_LABELS, rentCapOptions, rentIncreaseKindOptions, rentIncreaseRequest, rentIncreaseStart, keptValue, tenancyGap, type RentIncreaseValue, type RentTenancyField } from '../rentIncreaseForm'
 import { CURRENT_INDEX_BASE, RENT_KIND_LABELS } from '../rentKindForm'
 import Drawer from './Drawer'
 import Field from './Field'
@@ -32,9 +32,17 @@ import { todayIso } from '../readingSheet'
 
 // Wartezeit nach der letzten Eingabe, bevor neu gerechnet wird.
 const PLAN_DELAY_MS = 250
-const STATE_BADGE = { possible: 'green', notYet: 'amber', blocked: 'red' } as const
+// Der Grund am gesperrten Knopf, solange die geänderten Eingaben neu gerechnet werden.
+const RECALCULATING = 'Mietfuchs rechnet die geänderten Angaben neu …'
+// Keine Rechnung zu den Eingaben und keine unterwegs: eine Eingabe ist unlesbar oder die Anfrage scheiterte (Durchsicht S1).
+const NOT_CALCULATED = 'Mit den geänderten Angaben gibt es noch keine Rechnung; den Grund nennt der Satz unter „Rechnung“.'
 
-export default function RentIncreaseDrawer({ tenancy, unit, property, settings = null, onClose, onChanged, onEditTenancy }: {
+// Die Eingaben des Fensters, mitgenommen beim Sprung „Hier beheben → Mietverhältnis“ (#793): Die Seite hält sie im
+// Speicher und öffnet das Fenster danach damit wieder; gespeichert wird nichts.
+// `startKind`: die Vorgabe der Art beim Öffnen; beim Wiederöffnen folgt eine unveränderte Art der neuen Art der Miete (`keptValue`).
+export type RentIncreaseKept = { value: RentIncreaseValue; letter: RentLetterValue; startKind: RentIncreaseKind }
+
+export default function RentIncreaseDrawer({ tenancy, unit, property, settings = null, onClose, onChanged, onEditTenancy, initial }: {
   tenancy: Tenancy
   unit: Unit | undefined
   property: Property | null | undefined
@@ -45,18 +53,25 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
   // Sonst zeigte das Formular des Mietverhältnisses die alte Staffel, und Speichern scheiterte an der Marke (409). Das
   // Fenster wartet das Neuladen ab, bevor es die Aktion als erledigt zeigt.
   onChanged?: () => void | Promise<void>
-  // Fehlt die „Art der Miete“: das Mietverhältnis an diesem Feld öffnen (die Seite schließt dazu dieses Fenster).
-  onEditTenancy?: () => void
+  // Fehlt die „Art der Miete“ oder die Antwort zum Ausschluss: das Mietverhältnis an diesem Feld öffnen (die Seite schließt
+  // dazu dieses Fenster, ohne zu fragen, und hält die Eingaben; #793).
+  onEditTenancy?: (kept: RentIncreaseKept, field: RentTenancyField) => void
+  // Die beim Sprung mitgenommenen Eingaben, zurück aus dem Mietverhältnis (#793). Sie gelten als ungespeichert.
+  initial?: RentIncreaseKept | null
 }) {
-  const [value, setValue] = useState<RentIncreaseValue>(() => rentIncreaseStart(tenancy, unit, property))
-  const [letter, setLetter] = useState<RentLetterValue>(() => rentLetterStart(tenancy, { low: value.rangeLow, high: value.rangeHigh }))
+  // Der Stand eines frischen Fensters; mit mitgenommenen Eingaben weicht der gezeigte davon ab, und „Schließen“ fragt.
+  const [opened] = useState<RentIncreaseKept>(() => {
+    const start = rentIncreaseStart(tenancy, unit, property)
+    return { value: start, letter: rentLetterStart(tenancy, { low: start.rangeLow, high: start.rangeHigh }), startKind: start.kind }
+  })
+  const [value, setValue] = useState<RentIncreaseValue>(() => (initial ? keptValue(initial, tenancy) : opened.value))
+  const [letter, setLetter] = useState<RentLetterValue>(() => initial?.letter ?? opened.letter)
   const landlord = settings ? effectiveLandlord(property ?? null, settings) : null
-  // Der Stand beim Öffnen und der zuletzt als Entwurf gespeicherte: Eingaben, aus denen ein Schreiben angelegt ist, sind
-  // gespeichert, und „Schließen“ fragt dann nicht „Änderungen verwerfen?“. Erst eine Eingabe danach gilt wieder als
-  // ungespeichert (client/CLAUDE.md, „Seitenfenster“).
-  const [opened] = useState(() => ({ value, letter }))
-  const [saved, setSaved] = useState<{ value: RentIncreaseValue; letter: RentLetterValue } | null>(null)
-  const edited = { value, letter }
+  // Der Stand beim Öffnen (`opened`) und der zuletzt als Entwurf gespeicherte: Eingaben, aus denen ein Schreiben angelegt
+  // ist, sind gespeichert, und „Schließen“ fragt dann nicht „Änderungen verwerfen?“. Erst eine Eingabe danach gilt wieder
+  // als ungespeichert (client/CLAUDE.md, „Seitenfenster“).
+  const [saved, setSaved] = useState<RentIncreaseKept | null>(null)
+  const edited: RentIncreaseKept = { value, letter, startKind: opened.startKind }
   const shown = saved !== null && sameDraft(edited, saved) ? opened : edited
   // Ohne Namen des Vermieters warnt das Fenster, außer ein Briefpapier trägt den Absender (shared/rentIncreaseLetter.ts;
   // keine Sperre, der Name kann von Hand auf den Ausdruck kommen). Bis zur Antwort gilt das Briefpapier als vorhanden,
@@ -86,7 +101,11 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
   const noSender = nameless ? rentSenderWarning(landlord.landlordName, paper ?? true) : null
   const senderMissing = noSender !== null
   const [plan, setPlan] = useState<PlanWithToken | null>(null)
+  // Die zuletzt erhaltene Rechnung, auch während neu gerechnet wird: Nach ihr stehen die Eingaben des Schreibens da (#793).
+  const [lastPlan, setLastPlan] = useState<PlanWithToken | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  // Ob eine Rechnung unterwegs ist (Durchsicht S1): Nur dann sagt der gesperrte Knopf „rechnet neu“.
+  const [pending, setPending] = useState(true)
   // Was der letzte Plan sagte und über das Neurechnen hinweg gilt: der Tag des Servers (Durchsicht S4) und der Tag der
   // Miete am Stichtag (Durchsicht K1).
   const [serverToday, setServerToday] = useState<string | null>(null)
@@ -107,6 +126,15 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
     setLetter((old) => followPlanRange(old, before, key === 'rangeLow' ? { ...before, low: text } : { ...before, high: text }))
     set(key, text)
   }
+  // Drei Vergleichswohnungen setzen die Vergleichsmiete der Rechnung, solange sie nicht von Hand geändert ist (#793,
+  // `followComparables`); ohne Änderung bleibt der Zustand derselbe und die Rechnung läuft nicht neu.
+  // Gezählt wird nur eine Änderung der Wohnungen oder des Begründungsmittels (Durchsicht K1, `before`).
+  const letterBefore = useRef(letter)
+  useEffect(() => {
+    const before = letterBefore.current
+    letterBefore.current = letter
+    setValue((v) => followComparables(v, letter, before))
+  }, [letter])
 
   const loadIncreases = useCallback(() => {
     api<RentIncreaseView[]>(withProperty(`/api/tenancies/${tenancy.id}/rent-increases`, propertyId)).then(setIncreases).catch((e: unknown) => toast(errorText(e), 'error'))
@@ -126,18 +154,26 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
     const built = rentIncreaseRequest(value, { stepBase })
     if ('problems' in built) {
       setNote(built.problems.map((p) => p.text).join(' '))
+      setPending(false)
       return
     }
     setNote(null)
+    setPending(true)
     const timer = setTimeout(() => {
       api<PlanWithToken>(withProperty(`/api/tenancies/${tenancy.id}/rent-increase/plan`, propertyId), { method: 'POST', body: JSON.stringify(built.body) })
         .then((p) => {
           if (n !== seq.current) return
+          setPending(false)
           setPlan(p)
+          setLastPlan(p)
           setServerToday(p.today)
           if (p.capBaseDay) setCapDay(p.capBaseDay)
         })
-        .catch((e: unknown) => { if (n === seq.current) errors.set(errorText(e), { focus: false }) })
+        .catch((e: unknown) => {
+          if (n !== seq.current) return
+          setPending(false)
+          errors.set(errorText(e), { focus: false })
+        })
     }, PLAN_DELAY_MS)
     return () => clearTimeout(timer)
     // `errors` ändert sich mit jeder Meldung; neu gerechnet wird nur bei geänderten Eingaben.
@@ -145,14 +181,15 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
 
   // Ein Schreiben als Entwurf: Rechnung mit der Marke des gezeigten Plans, Eingaben des Schreibens geprüft wie auf dem Server.
   async function createDraft() {
-    const built = rentIncreaseRequest(value)
+    // Derselbe Rumpf wie in der Rechnung, auch mit dem Basisjahr der Stufe (Durchsicht K2).
+    const built = rentIncreaseRequest(value, { stepBase })
     const checked = rentLetterInput(letter, value.kind, senderMissing)
     if ('problems' in built || 'problems' in checked) {
       errors.report([...('problems' in built ? built.problems : []), ...('problems' in checked ? checked.problems : [])])
       return
     }
-    if (!plan) return
-    const creating = { value, letter }
+    if (!plan || draftUnavailable(plan) !== null) return
+    const creating: RentIncreaseKept = { value, letter, startKind: opened.startKind }
     try {
       await api<RentIncreaseView>(withProperty(`/api/tenancies/${tenancy.id}/rent-increases`, propertyId), { method: 'POST', body: JSON.stringify({ request: built.body, letter: checked.body, token: plan.token }) })
       toast('Schreiben als Entwurf angelegt.')
@@ -205,12 +242,9 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
     // „Schließen“ fragt.
     if (await act(withProperty(`/api/rent-increases/${x.id}`, propertyId), { method: 'DELETE', body: JSON.stringify({ token: x.token }) }, 'Entwurf gelöscht.')) setSaved(null)
   }
-  // „Hier beheben“ zur Art der Miete verlässt das Fenster: mit Eingaben fragen wie jedes Schließen (Drawer.tsx).
-  async function editTenancy() {
-    if (!onEditTenancy) return
-    if (!sameDraft(shown, opened) && !(await confirm({ title: 'Änderungen verwerfen?', message: 'Ihre Eingaben in diesem Fenster sind noch nicht gespeichert und gehen beim Schließen verloren.', confirmLabel: 'Verwerfen', cancelLabel: 'Abbrechen', danger: true }))) return
-    onEditTenancy()
-  }
+  // „Hier beheben“ zu den Angaben am Mietverhältnis verlässt das Fenster, ohne zu fragen: Die Eingaben gehen mit, und die
+  // Seite öffnet das Fenster danach mit ihnen wieder (#793).
+  const gap = tenancyGap(tenancy)
 
   const comparison = value.kind === 'comparison'
   return (
@@ -221,9 +255,9 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
         {current && <> · bisher {fmtEuro(current.monthlyCents)} ab {monthLabel(current.from)}</>}.
         {' '}Gespeichert wird erst ein Schreiben, als Entwurf.
       </p>
-      {!tenancy.rentKind && (
-        <NoticeBox level="hint" title="Art der Miete fehlt" fix={onEditTenancy ? { label: 'Hier beheben → Mietverhältnis', onClick: () => void editTenancy() } : null}>
-          Am Mietverhältnis ist die „Art der Miete“ nicht angegeben. Ohne sie rechnet Mietfuchs keine Mieterhöhung; Sie tragen sie im Mietverhältnis unter „Weitere Angaben“ ein.
+      {gap && (
+        <NoticeBox level="hint" title={gap.title} fix={onEditTenancy ? { label: 'Hier beheben → Mietverhältnis', onClick: () => onEditTenancy({ value, letter, startKind: opened.startKind }, gap.field) } : null}>
+          {gap.text}
         </NoticeBox>
       )}
       {/* Durchsicht K7: Ein offener Entwurf unterdrückt die Erinnerung in „Demnächst fällig“ (upcomingDeadlines.ts). */}
@@ -265,7 +299,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
 
       {comparison ? (
         <div className="field-grid">
-          <Field label={<><Term id="comparisonRent">Vergleichsmiete</Term> je m² €</>} {...errors.field('comparison')}>
+          <Field label={<><Term id="comparisonRent">Vergleichsmiete</Term> je m² €</>} hint={comparisonFromComparables(value, letter) ? COMPARABLES_RENT_HINT : undefined} {...errors.field('comparison')}>
             <input value={value.comparison} inputMode="decimal" placeholder="z. B. 8,50" onChange={(e) => set('comparison', e.target.value)} />
           </Field>
           <Field label="Spanne von €/m²" {...errors.field('rangeLow')}>
@@ -324,12 +358,17 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
       <section aria-label="Rechnung" aria-live="polite" className="grid gap-2">
         <h3>Rechnung</h3>
         {note && <p className="muted">{note}</p>}
-        {!note && !plan && <p className="muted">Mietfuchs rechnet …</p>}
+        {!note && !plan && <p className="muted">{pending ? 'Mietfuchs rechnet …' : 'Die Rechnung ist nicht gelungen; den Grund nennt die Meldung des Fensters.'}</p>}
         {plan && <RentIncreasePlanView plan={plan} />}
       </section>
 
-      {plan && plan.state !== 'blocked' && plan.newCents !== null && (
-        <LetterInputs kind={value.kind} letter={letter} setL={setL} setLetter={setLetter} errors={errors} plan={plan}
+      {/* #793: bei der Vergleichsmiete schon, solange nur Angaben fehlen; angelegt wird erst aus „Möglich“ oder „Noch nicht möglich“. */}
+      {/* Sichtbar nach der letzten Rechnung, damit die Eingaben beim Neurechnen stehen bleiben und den Fokus behalten (eine
+          Vergleichswohnung ändert die Vergleichsmiete und damit die Rechnung); angelegt wird nur aus der aktuellen. */}
+      {lastPlan && lastPlan.kind === value.kind && letterInputsShown(lastPlan, value.kind) && (
+        <LetterInputs kind={value.kind} letter={letter} setL={setL} setLetter={setLetter} errors={errors}
+          plan={plan ?? (pending ? lastPlan : null)} sourceLine={comparablesSourceLine(value, letter)}
+          unavailable={plan ? draftUnavailable(plan) : pending ? RECALCULATING : NOT_CALCULATED}
           noSender={noSender} paperOnly={nameless && paper === true}
           busy={saving.busy} onCreate={() => void saving.run(createDraft)} />
       )}
@@ -360,7 +399,7 @@ export function RentIncreasePlanView({ plan }: { plan: RentIncreasePlan }) {
   return (
     <>
       <p className="m-0">
-        <span className={`badge ${STATE_BADGE[plan.state]}`} data-rent-increase-state={plan.state}>{RENT_INCREASE_STATE_LABELS[plan.state]}</span>
+        <span className={`badge ${RENT_INCREASE_STATE_BADGES[plan.state]}`} data-rent-increase-state={plan.state}>{RENT_INCREASE_STATE_LABELS[plan.state]}</span>
         {plan.newCents !== null && plan.currentCents !== null && <> {fmtEuro(plan.currentCents)} → <strong>{fmtEuro(plan.newCents)}</strong></>}
       </p>
       <dl className="grid gap-1">
@@ -406,13 +445,19 @@ export function RentIncreasePlanView({ plan }: { plan: RentIncreasePlan }) {
 
 // Die Eingaben für das Schreiben (PR 3): Begründungsmittel mit seinen Angaben, die Frage nach dem qualifizierten
 // Mietspiegel (§ 558a Abs. 3 BGB), Empfänger mit den Bestätigungen zu Vermietern und Mietern, Zusatzabsatz.
-function LetterInputs({ kind, letter, setL, setLetter, errors, plan, noSender, paperOnly, busy, onCreate }: {
+function LetterInputs({ kind, letter, setL, setLetter, errors, plan, sourceLine, unavailable, noSender, paperOnly, busy, onCreate }: {
   kind: RentIncreasePlan['kind']
   letter: RentLetterValue
   setL: <K extends keyof RentLetterValue>(key: K, v: RentLetterValue[K]) => void
   setLetter: (f: (old: RentLetterValue) => RentLetterValue) => void
   errors: ReturnType<typeof useFormError<string>>
-  plan: RentIncreasePlan
+  // Die Rechnung, nach der die Warnungen des Schreibens gehen: während des Neurechnens die letzte, ohne Rechnung keine
+  // (keine Warnung aus einem überholten Stand, Durchsicht S1).
+  plan: RentIncreasePlan | null
+  // Welcher Wert als Vergleichsmiete gilt, unter den Vergleichswohnungen (`comparablesSourceLine`).
+  sourceLine: string | null
+  // Warum „Schreiben als Entwurf anlegen“ gesperrt ist (`draftUnavailable`, oder es wird neu gerechnet), sonst `null`.
+  unavailable: string | null
   // Die Warnung, wenn kein Vermieter eingetragen ist und kein Briefpapier ihn tragen kann; dann lässt sich der Briefkopf
   // nicht bestätigen (das Häkchen ist gesperrt und nicht verlangt). `paperOnly`: kein Name, aber Briefpapier.
   noSender: string | null
@@ -421,7 +466,8 @@ function LetterInputs({ kind, letter, setL, setLetter, errors, plan, noSender, p
   onCreate: () => void
 }) {
   const checked = rentLetterInput(letter, kind, noSender !== null)
-  const warnings = 'body' in checked ? rentLetterWarnings(checked.body, plan, localToday()) : []
+  const warnings = 'body' in checked && plan ? rentLetterWarnings(checked.body, plan, localToday()) : []
+  const reasonId = useId()
   const survey = (at: 'survey' | 'qualified', s: RentSurveyValue, title: string) => {
     const setS = (k: keyof RentSurveyValue, v: string) => setLetter((old) => ({ ...old, [at]: { ...old[at], [k]: v } }))
     return (
@@ -484,14 +530,16 @@ function LetterInputs({ kind, letter, setL, setLetter, errors, plan, noSender, p
               <fieldset key={i} className="grid gap-2" {...(i === 0 ? errors.field('comparables') : {})}>
                 <legend>Vergleichswohnung {i + 1}</legend>
                 <div className="field-grid">
-                  <Field label="Anschrift" width="l" {...errors.field(`comparables.${i}.address`)}><input value={c.address} onChange={(e) => setC('address', e.target.value)} /></Field>
-                  <Field label="Geschoss, Lage" width="m" {...errors.field(`comparables.${i}.location`)}><input value={c.location} placeholder="2. OG links" onChange={(e) => setC('location', e.target.value)} /></Field>
-                  <Field label="Fläche m²" {...errors.field(`comparables.${i}.areaM2`)}><input value={c.area} inputMode="decimal" onChange={(e) => setC('area', e.target.value)} /></Field>
-                  <Field label="Miete je m² €" {...errors.field(`comparables.${i}.centsPerM2`)}><input value={c.perM2} inputMode="decimal" onChange={(e) => setC('perM2', e.target.value)} /></Field>
+                  <Field label="Anschrift" width="l" required {...errors.field(`comparables.${i}.address`)}><input value={c.address} onChange={(e) => setC('address', e.target.value)} /></Field>
+                  <Field label="Geschoss, Lage" width="m" required {...errors.field(`comparables.${i}.location`)}><input value={c.location} placeholder="2. OG links" onChange={(e) => setC('location', e.target.value)} /></Field>
+                  <Field label="Fläche m²" required {...errors.field(`comparables.${i}.areaM2`)}><input value={c.area} inputMode="decimal" onChange={(e) => setC('area', e.target.value)} /></Field>
+                  <Field label="Miete je m² €" required {...errors.field(`comparables.${i}.centsPerM2`)}><input value={c.perM2} inputMode="decimal" onChange={(e) => setC('perM2', e.target.value)} /></Field>
                 </div>
               </fieldset>
             )
           })}
+          {/* Bedienprüfung B1: welcher Wert als Vergleichsmiete in die Rechnung geht */}
+          {sourceLine && <p className="muted m-0">{sourceLine}</p>}
         </>
       )}
       <Field label="Empfänger" width="l" hint={PARTIES_HINT} {...errors.field('recipientName')}>
@@ -517,8 +565,10 @@ function LetterInputs({ kind, letter, setL, setLetter, errors, plan, noSender, p
         <textarea rows={3} value={letter.extraParagraph} onChange={(e) => setL('extraParagraph', e.target.value)} />
       </Field>
       {warnings.map((w, i) => <NoticeBox key={i} level="warning">{w}</NoticeBox>)}
-      <div className="flex gap-2">
-        <button type="button" className="btn secondary" disabled={busy} onClick={onCreate}>Schreiben als Entwurf anlegen</button>
+      {/* Ein gesperrter Knopf nennt seinen Grund (#346, Schritt 10, M14); solange Angaben fehlen (#793). */}
+      <div className="flex gap-2 flex-wrap items-center">
+        <button type="button" className="btn secondary" disabled={busy || unavailable !== null} aria-describedby={unavailable !== null ? reasonId : undefined} onClick={onCreate}>Schreiben als Entwurf anlegen</button>
+        {unavailable !== null && <span id={reasonId} className="muted">{unavailable}</span>}
       </div>
     </section>
   )

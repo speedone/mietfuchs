@@ -126,10 +126,84 @@ test('Mieterhöhung: fehlt die Art der Miete, öffnet „Hier beheben“ das Mie
   expect(document.activeElement).toBe(field)
   // #765: Das Feld steht unter „Weitere Angaben“; der Sprung klappt sie auf.
   expect(field.closest('details')?.open).toBe(true)
-  // Ein gewöhnliches Öffnen danach beginnt wieder im ersten Feld.
+  // #793: Abbrechen führt zurück ins Fenster „Mieterhöhung“; schließt man es, beginnt ein gewöhnliches Öffnen danach wieder
+  // im ersten Feld.
   fireEvent.click(within(form).getByRole('button', { name: 'Abbrechen' }))
+  await screen.findByRole('heading', { name: /^Mieterhöhung/ }, SLOW)
+  fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Schließen' })[0] ?? document.body)
   await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW)
   fireEvent.click(screen.getByRole('button', { name: 'Mietverhältnis bearbeiten' }))
   const again = await screen.findByRole('dialog', undefined, SLOW)
   expect(document.activeElement).not.toBe(within(again).getByRole('combobox', { name: 'Art der Miete' }))
+})
+
+test('Mieterhöhung: „Hier beheben“ behält die Eingaben; nach dem Speichern des Mietverhältnisses steht das Fenster mit ihnen wieder da (#793)', async () => {
+  increases = []
+  const { rentKind: _none, ...noKind } = BEFORE
+  let server: Tenancy = noKind
+  render(<Page first={noKind} server={() => server} reloaded={() => {}} />)
+  await chooseAction(await screen.findByRole('button', { name: /^Mehr/ }, SLOW), 'Mieterhöhung')
+  const drawer = await screen.findByRole('dialog', undefined, SLOW)
+  fireEvent.change(within(drawer).getByLabelText(/Vergleichsmiete/), { target: { value: '9,50' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Hier beheben → Mietverhältnis' }))
+  // Keine Rückfrage „Änderungen verwerfen?“: Die Eingaben gehen mit.
+  const heading = await screen.findByRole('heading', { name: 'Mietverhältnis bearbeiten' }, SLOW)
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  const form = heading.closest('dialog') ?? document.body
+  const kind = within(form).getByRole('combobox', { name: 'Art der Miete' }) as HTMLSelectElement
+  fireEvent.change(kind, { target: { value: 'free' } })
+  expect(kind.value).toBe('free')
+  server = { ...noKind, rentKind: 'free' }
+  fireEvent.click(within(form).getByRole('button', { name: /^Speichern$/ }))
+  await vi.waitFor(() => expect(sent.some((x) => x.method === 'PUT' && x.url.startsWith('/api/tenancies/t1'))).toBe(true), SLOW)
+  expect(sent.find((x) => x.method === 'PUT')?.body).toMatchObject({ rentKind: 'free' })
+  // Zurück im Fenster „Mieterhöhung“ mit der Eingabe, und die Art der Miete fehlt nicht mehr.
+  const back = (await screen.findByRole('heading', { name: /^Mieterhöhung/ }, SLOW)).closest('dialog') ?? document.body
+  expect((within(back).getByLabelText(/Vergleichsmiete/) as HTMLInputElement).value).toBe('9,50')
+  expect(within(back).queryByText('Art der Miete fehlt')).toBeNull()
+  // Die Eingaben gelten als ungespeichert: Schließen fragt.
+  fireEvent.click(within(back).getAllByRole('button', { name: 'Schließen' })[0] ?? back)
+  expect((await screen.findByRole('alertdialog', undefined, SLOW)).textContent).toMatch(/Änderungen verwerfen/)
+  fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }))
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW)
+  // Ein neues Öffnen beginnt leer.
+  await chooseAction(screen.getByRole('button', { name: /^Mehr/ }), 'Mieterhöhung')
+  const fresh = await screen.findByRole('dialog', undefined, SLOW)
+  expect((within(fresh).getByLabelText(/Vergleichsmiete/) as HTMLInputElement).value).toBe('')
+})
+
+test('Mieterhöhung: wird im Mietverhältnis „Indexmiete“ gespeichert, steht das Fenster danach auf der Indexmiete, die Eingaben bleiben (Durchsicht S2)', async () => {
+  increases = []
+  const { rentKind: _none, ...noKind } = BEFORE
+  let server: Tenancy = noKind
+  render(<Page first={noKind} server={() => server} reloaded={() => {}} />)
+  await chooseAction(await screen.findByRole('button', { name: /^Mehr/ }, SLOW), 'Mieterhöhung')
+  const drawer = await screen.findByRole('dialog', undefined, SLOW)
+  expect((within(drawer).getByLabelText('Art der Erhöhung') as HTMLSelectElement).value).toBe('comparison')
+  fireEvent.change(within(drawer).getByLabelText('Zugang beim Mieter'), { target: { value: '2026-12-10' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Hier beheben → Mietverhältnis' }))
+  const form = (await screen.findByRole('heading', { name: 'Mietverhältnis bearbeiten' }, SLOW)).closest('dialog') ?? document.body
+  fireEvent.change(within(form).getByRole('combobox', { name: 'Art der Miete' }), { target: { value: 'index' } })
+  server = { ...noKind, rentKind: 'index' }
+  fireEvent.click(within(form).getByRole('button', { name: /^Speichern$/ }))
+  await vi.waitFor(() => expect(sent.find((x) => x.method === 'PUT')?.body).toMatchObject({ rentKind: 'index' }), SLOW)
+  const back = (await screen.findByRole('heading', { name: /^Mieterhöhung/ }, SLOW)).closest('dialog') ?? document.body
+  const kind = within(back).getByLabelText('Art der Erhöhung') as HTMLSelectElement
+  expect(kind.value).toBe('index')
+  expect(kind.selectedOptions[0]?.textContent).toBe('Indexmiete anpassen (§ 557b BGB)')
+  expect((within(back).getByLabelText('Zugang beim Mieter') as HTMLInputElement).value).toBe('2026-12-10')
+})
+
+test('Mieterhöhung: fehlt nur die Antwort zum Ausschluss, öffnet „Hier beheben“ das Mietverhältnis an dieser Frage (#793)', async () => {
+  increases = []
+  const { rentIncreaseExcluded: _none, ...noAnswer } = BEFORE
+  render(<Page first={noAnswer} server={() => noAnswer} reloaded={() => {}} />)
+  await chooseAction(await screen.findByRole('button', { name: /^Mehr/ }, SLOW), 'Mieterhöhung')
+  const drawer = await screen.findByRole('dialog', undefined, SLOW)
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Hier beheben → Mietverhältnis' }))
+  const heading = await screen.findByRole('heading', { name: 'Mietverhältnis bearbeiten' }, SLOW)
+  const form = heading.closest('dialog') ?? document.body
+  const field = within(form).getByRole('combobox', { name: 'Schließt der Vertrag Mieterhöhungen aus?' })
+  await vi.waitFor(() => expect(document.activeElement).toBe(field), SLOW)
+  expect(field.closest('details')?.open).toBe(true)
 })

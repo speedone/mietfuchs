@@ -143,7 +143,8 @@ export default function Drawer({ open, title, subtitle, onClose, value, changedF
     // Feld rollt in die Mitte des Körpers; sonst stand es bei 1280 px ganz unten über dem Fuß (Durchsicht). jsdom kennt
     // scrollIntoView nicht.
     const focusFirst = () => {
-      const jumped = bodyRef.current?.querySelector<HTMLElement>('[data-autofocus] input, [data-autofocus] select, [data-autofocus] textarea')
+      // Auch das Feld selbst kann es tragen (#793: „Hier beheben“ an der ersten fehlenden von zwei Fragen nebeneinander).
+      const jumped = bodyRef.current?.querySelector<HTMLElement>('[data-autofocus] input, [data-autofocus] select, [data-autofocus] textarea, input[data-autofocus], select[data-autofocus], textarea[data-autofocus]')
       if (!jumped) {
         bodyRef.current?.querySelector<HTMLElement>('input, select, textarea')?.focus()
         return

@@ -149,6 +149,83 @@ export function rentLetterWarnings(letter: RentIncreaseLetterInput, plan: RentIn
   return out
 }
 
+// ---------- Eingaben des Schreibens neben der Rechnung (#793) ----------
+
+// Ob die Eingaben des Schreibens zu sehen sind: mit einer neuen Miete, solange nichts sperrt, und bei der Vergleichsmiete
+// schon, solange nur Angaben fehlen. Dann lässt sich das Begründungsmittel zuerst wählen, und drei Vergleichswohnungen
+// können die Vergleichsmiete liefern (`followComparables`). Eine Sperre zeigt sie nie.
+export function letterInputsShown(plan: RentIncreasePlan | null, kind: RentIncreaseKind): boolean {
+  if (!plan) return false
+  if (plan.state === 'incomplete') return kind === 'comparison'
+  return (plan.state === 'possible' || plan.state === 'notYet') && plan.newCents !== null
+}
+// Warum „Schreiben als Entwurf anlegen“ gesperrt ist, oder `null`: Angelegt wird nur aus „Möglich“ oder „Noch nicht
+// möglich“ mit neuer Miete, wie der Server es verlangt (`draftProblem` in server/src/rentIncreaseSave.ts).
+export function draftUnavailable(plan: RentIncreasePlan): string | null {
+  if ((plan.state === 'possible' || plan.state === 'notYet') && plan.newCents !== null) return null
+  // Kein Versprechen, dass danach angelegt wird (Bedienprüfung B3): Die Angaben des Schreibens prüft erst der Klick.
+  if (plan.state === 'incomplete') return 'Der Knopf wird frei, sobald die Rechnung oben keine „Angaben fehlen“ mehr nennt. Die Angaben des Schreibens prüft Mietfuchs beim Klick.'
+  return 'Aus dieser Rechnung lässt sich kein Schreiben anlegen; die Gründe stehen oben unter „Rechnung“.'
+}
+
+// Die Vergleichsmiete aus den drei Vergleichswohnungen: die niedrigste Miete je m², erst wenn alle drei eine lesbare Miete
+// über 0 haben. Die niedrigste ist der sichere Wert; über ihr warnt das Schreiben (`rentLetterWarnings`).
+function lowestComparableCents(letter: RentLetterValue): number | null {
+  if (letter.justification !== 'comparables' || letter.comparables.length !== RENT_COMPARABLES) return null
+  const cents = letter.comparables.map((c) => (c.perM2.trim() === '' ? null : parseEuro(c.perM2)))
+  if (cents.some((c) => c === null || c <= 0)) return null
+  return Math.min(...cents.map((c) => c ?? 0))
+}
+// Als Text in der Schreibweise des Felds (die Rechnung liest ihn mit `parseEuro`).
+const centsText = (cents: number): string => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+export const COMPARABLES_RENT_HINT = 'Übernommen aus den drei Vergleichswohnungen: die niedrigste Miete je m². Bis zu ihr ist die Erhöhung sicher begründet; eine eigene Eingabe bleibt stehen.'
+
+// Setzt die Vergleichsmiete der Rechnung aus den Vergleichswohnungen, solange das Feld leer ist oder den Wert trägt, den
+// das Formular selbst gesetzt hat (`comparisonAuto`). Eine eigene Eingabe bleibt, auch wenn sich die Wohnungen ändern.
+// `before` ist das Schreiben vor der Änderung: Nur eine Änderung der Wohnungen oder des Begründungsmittels zählt, damit ein
+// bewusst geleertes Feld nicht bei jeder anderen Eingabe wieder gefüllt wird (Durchsicht K1). Ein anderes
+// Begründungsmittel nimmt den selbst gesetzten Wert zurück (Durchsicht S3). Ohne Änderung derselbe Zustand, damit die
+// Rechnung nicht neu läuft.
+export function followComparables<V extends { comparison: string; comparisonAuto: string }>(v: V, letter: RentLetterValue, before?: RentLetterValue): V {
+  if (before && before.justification === letter.justification && before.comparables === letter.comparables) return v
+  if (letter.justification !== 'comparables') {
+    if (v.comparisonAuto === '') return v
+    const own = v.comparison.trim() !== '' && v.comparison !== v.comparisonAuto
+    return own ? v : { ...v, comparison: '', comparisonAuto: '' }
+  }
+  const lowest = lowestComparableCents(letter)
+  if (lowest === null) return v
+  const own = v.comparison.trim() !== '' && v.comparison !== v.comparisonAuto
+  if (own) return v
+  const text = centsText(lowest)
+  if (v.comparison === text && v.comparisonAuto === text) return v
+  return { ...v, comparison: text, comparisonAuto: text }
+}
+// Die Zeile unter den Vergleichswohnungen: welcher Wert als Vergleichsmiete je m² in die Rechnung geht (Bedienprüfung B1).
+export function comparablesSourceLine(v: { comparison: string; comparisonAuto: string }, letter: RentLetterValue): string | null {
+  if (letter.justification !== 'comparables') return null
+  const lowest = lowestComparableCents(letter)
+  const typed = v.comparison.trim()
+  const shown = (text: string): string => {
+    const cents = parseEuro(text)
+    return cents === null ? text : centsText(cents)
+  }
+  const pending = 'Sobald alle drei Wohnungen eine Miete je m² haben, übernimmt Mietfuchs die niedrigste als Vergleichsmiete je m².'
+  if (typed !== '' && v.comparison !== v.comparisonAuto) {
+    const own = `Als Vergleichsmiete je m² gilt Ihre eigene Eingabe von ${shown(typed)} €`
+    return lowest === null ? `${own}.` : `${own}; die niedrigste der drei Wohnungen liegt bei ${centsText(lowest)} €.`
+  }
+  if (lowest === null) return typed === '' ? pending : `Als Vergleichsmiete je m² stehen ${shown(typed)} €. ${pending}`
+  if (typed === centsText(lowest)) return `Als Vergleichsmiete je m² übernommen: ${centsText(lowest)} € (die niedrigste der drei).`
+  if (typed === '') return `Die Vergleichsmiete je m² ist leer; die niedrigste der drei Wohnungen liegt bei ${centsText(lowest)} €.`
+  // Selbst gesetzt, aber (bis der Effekt folgt) nicht mehr der niedrigste Wert: Nachprüfung K-a.
+  return `Als Vergleichsmiete je m² stehen ${shown(typed)} €; die niedrigste der drei Wohnungen liegt bei ${centsText(lowest)} €.`
+}
+// Ob das Feld gerade den Wert aus den Vergleichswohnungen trägt (für den Hinweis am Feld).
+export function comparisonFromComparables(v: { comparison: string; comparisonAuto: string }, letter: RentLetterValue): boolean {
+  return letter.justification === 'comparables' && v.comparisonAuto !== '' && v.comparison === v.comparisonAuto
+}
+
 // ---------- Verlangen und Erklärungen (Liste im Seitenfenster) ----------
 
 // Ein Entwurf, dessen Rechnung „noch nicht möglich“ sagt (Durchsicht S1): Das Schreiben darf erst ab dem frühesten Zugang
