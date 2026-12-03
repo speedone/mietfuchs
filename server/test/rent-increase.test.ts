@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import type { Property, RentEntry, RentIncreasePlan, RentIncreaseRequest, Tenancy, Unit } from '../../shared/types.ts'
 import { nextRentEvents, planRentIncrease, rentIncreaseRequestOf, type RentIncreaseInput } from '../src/rentIncrease.ts'
 import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
+import { draftProblem } from '../src/rentIncreaseSave.ts'
 
 type TenancyPart = RentIncreaseInput['tenancy']
 
@@ -162,7 +163,7 @@ test('Mieterhöhung: eine Modernisierung im Monat des Stichtags steckt in der Au
 test('Mieterhöhung: Staffel beginnt nach dem Stichtag, Mietverhältnis früher → gesperrt bis zur Miete am Stichtag (M3)', () => {
   const t = tenancyOf({ start: '2015-01-01', baseRents: [{ from: '2025-01', monthlyCents: 50000 }] })
   const p = plan(comparison({ receivedOn: '2026-11-20' }), t)
-  assert.equal(p.state, 'blocked')
+  assert.equal(p.state, 'incomplete')
   assert.ok(p.needs.includes('rentAtCapDate'))
   assert.ok(said(p, /01\.02\.2024/), 'der Satz nennt den Stichtag')
   assert.equal(p.maxCents, null, 'kein Betrag ohne Ausgangsmiete')
@@ -180,7 +181,7 @@ test('Mieterhöhung: die Miete am Stichtag trägt ihren Tag; ändert sich der St
   assert.equal(fits.state, 'possible', fits.reasons.join(' '))
   assert.equal(fits.cap?.limitCents, 57600)
   const moved = plan(comparison({ receivedOn: '2026-11-20', effectiveFrom: '2027-05', rentAtCapDateCents: 48000, rentAtCapDateOn: '2024-02-01', rentCap: 'no' }), t)
-  assert.equal(moved.state, 'blocked')
+  assert.equal(moved.state, 'incomplete')
   assert.equal(moved.capBaseDay, '2024-05-01')
   assert.ok(moved.needs.includes('rentAtCapDate'))
   assert.equal(moved.cap, null, 'nicht mit der Miete eines anderen Tages gerechnet')
@@ -194,7 +195,7 @@ test('Mieterhöhung: jüngeres Mietverhältnis, Staffel im Monat des Mietbeginns
   assert.equal(p.cap?.baseCents, 50000)
   const late = tenancyOf({ start: '2024-06-10', baseRents: [{ from: '2024-08', monthlyCents: 50000 }] })
   const q = plan(comparison({ receivedOn: '2026-11-20' }), late)
-  assert.equal(q.state, 'blocked')
+  assert.equal(q.state, 'incomplete')
   assert.ok(q.needs.includes('rentAtCapDate'))
   assert.ok(said(q, /Mietbeginn/))
 })
@@ -226,7 +227,7 @@ test('Mieterhöhung: über dem Oberwert der Spanne eine Warnung (R7)', () => {
 test('Mieterhöhung: Inklusivmiete, Höchstbetrag = Vergleichsmiete × Fläche + Betriebskostenanteil (S1, R8)', () => {
   const t = tenancyOf({ costModel: 'inclusive' })
   const missing = plan(comparison({ receivedOn: '2026-11-20' }), t)
-  assert.equal(missing.state, 'blocked')
+  assert.equal(missing.state, 'incomplete')
   assert.ok(missing.needs.includes('operatingCosts'))
   const p = plan(comparison({ receivedOn: '2026-11-20', comparisonCentsPerM2: 800, operatingCostsCents: 9000, rentCap: 'no' }), t)
   assert.equal(p.comparison?.limitCents, 48000 + 9000)
@@ -239,9 +240,9 @@ test('Mieterhöhung: Inklusivmiete, Höchstbetrag = Vergleichsmiete × Fläche +
 
 // ---------- Sperren ----------
 
-test('Mieterhöhung: ohne Mietart, Ausschluss-Antwort und Bestätigungen gesperrt (R13, R14, M2)', () => {
+test('Mieterhöhung: ohne Mietart, Ausschluss-Antwort und Bestätigungen fehlen Angaben, ein Ausschluss sperrt (R13, R14, M2, #793)', () => {
   const noKind = plan(comparison({ receivedOn: '2026-11-20' }), tenancyOf({ rentKind: null }))
-  assert.equal(noKind.state, 'blocked')
+  assert.equal(noKind.state, 'incomplete')
   assert.ok(noKind.needs.includes('rentKind'))
   const noAnswer = plan(comparison({ receivedOn: '2026-11-20' }), tenancyOf({ rentIncreaseExcluded: undefined }))
   assert.ok(noAnswer.needs.includes('exclusion'))
@@ -255,6 +256,37 @@ test('Mieterhöhung: ohne Mietart, Ausschluss-Antwort und Bestätigungen gesperr
   const garage = planRentIncrease({ today: '2026-11-20', tenancy: tenancyOf(), unit: { areaM2: 0 }, property, request: comparison({ receivedOn: '2026-11-20' }) })
   assert.equal(garage.state, 'blocked')
   assert.ok(said(garage, /Wohnfläche/))
+})
+
+test('Mieterhöhung: fehlt nur eine Angabe, heißt der Zustand „incomplete“; eine Sperre des Gesetzes geht vor (#793)', () => {
+  // Nur Angaben fehlen: keine Ablehnung, sondern „Angaben fehlen“.
+  const noKind = plan(comparison({ receivedOn: '2026-11-20' }), tenancyOf({ rentKind: null, rentIncreaseExcluded: null }))
+  assert.equal(noKind.state, 'incomplete', noKind.reasons.join(' '))
+  assert.deepEqual([...noKind.needs].sort(), ['exclusion', 'rentKind'])
+  const unconfirmed = plan({ kind: 'comparison', receivedOn: '2026-11-20' })
+  assert.equal(unconfirmed.state, 'incomplete')
+  assert.ok(unconfirmed.needs.includes('comparisonRent'))
+  const noIndex = plan({ kind: 'index', ...confirmed, receivedOn: '2026-11-20' }, indexTenancy([{ from: '2015-01', monthlyCents: 68500, index: { month: '2014-12', value: 94.2, base: 2020 } }]))
+  assert.equal(noIndex.state, 'incomplete', noIndex.reasons.join(' '))
+  // Eine Sperre geht vor, auch wenn zugleich Angaben fehlen.
+  const excluded = plan({ kind: 'comparison', receivedOn: '2026-11-20' }, tenancyOf({ rentIncreaseExcluded: true }))
+  assert.ok(excluded.needs.length > 0)
+  assert.equal(excluded.state, 'blocked')
+  const indexKind = plan({ kind: 'comparison', receivedOn: '2026-11-20' }, tenancyOf({ rentKind: 'index' }))
+  assert.equal(indexKind.state, 'blocked')
+  const garage = planRentIncrease({ today: '2026-11-20', tenancy: tenancyOf({ rentKind: null }), unit: { areaM2: 0 }, property, request: comparison({ receivedOn: '2026-11-20' }) })
+  assert.equal(garage.state, 'blocked')
+})
+
+test('Mieterhöhung: Ein Schreiben entsteht nur aus „possible“ oder „notYet“, nie aus „incomplete“ oder „blocked“ (#793)', () => {
+  const ready = plan(comparison({ receivedOn: '2026-11-20', rentCap: 'no' }))
+  assert.equal(ready.state, 'possible', ready.reasons.join(' '))
+  assert.equal(draftProblem(ready), null)
+  assert.equal(draftProblem({ ...ready, state: 'notYet' }), null)
+  // Mit allen Zahlen, aber einer fehlenden Angabe: trotzdem kein Schreiben.
+  for (const state of ['incomplete', 'blocked'] as const) {
+    assert.match(draftProblem({ ...ready, state, refusals: ['Bitte bestätigen Sie etwas.'] }) ?? '', /kein Schreiben.*Bitte bestätigen Sie etwas\./, state)
+  }
 })
 
 test('Mieterhöhung: Indexmiete schließt § 558 aus, Vergleichsmiete schließt eine Indexerklärung aus (R3)', () => {
@@ -314,7 +346,7 @@ test('Mieterhöhung: BGH VIII ZR 291/16, 685 € × 106,1 / 94,2 = 771,53 € (a
 test('Mieterhöhung: Indexwerte einer anderen Basis sperren, beide Werte aus der aktuellen Reihe (M5)', () => {
   const t = indexTenancy([{ from: '2015-01', monthlyCents: 68500, index: { month: '2014-12', value: 106.6, base: 2015 } }])
   const p = plan({ kind: 'index', ...confirmed, receivedOn: '2026-11-20', toIndex: { month: '2026-10', value: 123.4, base: 2020 } }, t)
-  assert.equal(p.state, 'blocked')
+  assert.equal(p.state, 'incomplete')
   assert.ok(said(p, /Dezember 2014/) && said(p, /Basis 2020/), p.reasons.join(' '))
   assert.equal(p.newCents, null)
   const reread = plan({ kind: 'index', ...confirmed, receivedOn: '2026-11-20', fromIndex: { month: '2014-12', value: 94.2, base: 2020 }, toIndex: { month: '2026-10', value: 106.1, base: 2020 } }, t)

@@ -155,7 +155,7 @@ type Draft = {
   blocked: boolean
   notYet: boolean
 }
-// Sätze, die `blocked` oder `notYet` begründen, stehen zusätzlich in `refusals` (PR 3: die Ablehnung beim Versand nennt sie).
+// Sätze, die `blocked`, `incomplete` oder `notYet` begründen, stehen zusätzlich in `refusals` (PR 3: die Ablehnung beim Versand nennt sie).
 const need = (d: Draft, what: RentIncreaseNeed, sentence: string): void => {
   d.needs.add(what)
   d.plan.reasons.push(sentence)
@@ -199,8 +199,10 @@ function emptyPlan(input: RentIncreaseInput, receivedOn: string): RentIncreasePl
   }
 }
 
+// Eine Sperre geht vor; fehlt nur eine Angabe, heißt es „Angaben fehlen“ statt „Nicht möglich“ (#793).
 function finish(d: Draft, log: LawLog): RentIncreasePlan {
-  return { ...d.plan, needs: [...d.needs], state: d.blocked || d.needs.size > 0 ? 'blocked' : d.notYet ? 'notYet' : 'possible', legalValues: [...log.values] }
+  const state = d.blocked ? 'blocked' : d.needs.size > 0 ? 'incomplete' : d.notYet ? 'notYet' : 'possible'
+  return { ...d.plan, needs: [...d.needs], state, legalValues: [...log.values] }
 }
 
 // Eine Stufe ab dem Monat des Wirksamwerdens oder danach: Die Erhöhung läge vor einer schon vereinbarten Änderung.

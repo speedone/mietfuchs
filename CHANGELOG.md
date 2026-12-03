@@ -6,6 +6,17 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Mieterhöhung: Fehlt nur eine Angabe, steht unter „Rechnung“ jetzt „Angaben fehlen“ statt eines roten „Nicht möglich“;
+  rot bleibt es nur, wenn Gesetz oder Vertrag die Erhöhung ausschließen. Bei einer Erhöhung bis zur Vergleichsmiete lässt
+  sich das Begründungsmittel schon wählen, solange Angaben fehlen; angelegt wird das Schreiben weiterhin erst, wenn die
+  Rechnung „Möglich“ oder „Noch nicht möglich“ sagt, und der gesperrte Knopf nennt den Grund. Mit drei
+  Vergleichswohnungen übernimmt Mietfuchs deren niedrigste Miete je m² als Vergleichsmiete; eine eigene Eingabe bleibt
+  stehen. „Hier beheben → Mietverhältnis“ behält die Eingaben im Fenster, führt auch zur Frage nach dem Ausschluss von
+  Mieterhöhungen und öffnet das Fenster nach dem Speichern oder Abbrechen wieder
+  ([#793](https://github.com/speedone/mietfuchs/issues/793)).
+
 ## [0.20.0] – 2026-11-30
 
 ### Hinzugefügt

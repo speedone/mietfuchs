@@ -870,9 +870,14 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
 - **Seitenfenster Mieterhöhung** (#191, [RentIncreaseDrawer.tsx](src/components/RentIncreaseDrawer.tsx), Logik in
   [rentIncreaseForm.ts](src/rentIncreaseForm.ts) und [rentIncreaseLetterForm.ts](src/rentIncreaseLetterForm.ts)):
   `cancelLabel="Schließen"`, keine `actions`; die Rechnung folgt `value` nach 250 ms mit Folgenummer, ein unlesbares Feld
-  steht als Satz an der Stelle der Rechnung. Der Zustand steht als Wort („Möglich“, „Noch nicht möglich“, „Nicht möglich“),
-  die Kappungsgrenzen-Verordnung ist vom Objekt vorbelegt. `RentIncreasePlanView` steht auf der Musterseite. PR 3: Ist der
-  Plan nicht gesperrt, folgen die Eingaben des Schreibens (`value` des Fensters umfasst sie; Meldungen am Feld über den
+  steht als Satz an der Stelle der Rechnung. Der Zustand steht als Wort („Möglich“, „Noch nicht möglich“, „Angaben fehlen“,
+  „Nicht möglich“; rot nur der letzte, `RENT_INCREASE_STATE_BADGES`, #793), die Kappungsgrenzen-Verordnung ist vom Objekt
+  vorbelegt. `RentIncreasePlanView` steht auf der Musterseite. PR 3: Ist der Plan nicht gesperrt, folgen die Eingaben des
+  Schreibens (`letterInputsShown`; bei der Vergleichsmiete auch bei „Angaben fehlen“, sichtbar nach der letzten Rechnung,
+  damit sie beim Neurechnen stehen bleiben; der Knopf zum Anlegen ist bis „Möglich“/„Noch nicht möglich“ gesperrt und nennt
+  den Grund, `draftUnavailable`). Drei Vergleichswohnungen setzen die Vergleichsmiete auf die niedrigste Miete je m²
+  (`followComparables`, `comparisonAuto` im Zustand): nur solange das Feld leer ist oder den selbst gesetzten Wert trägt,
+  mit Hinweis am Feld; eine eigene Eingabe bleibt. Die Eingaben des Schreibens (`value` des Fensters umfasst sie; Meldungen am Feld über den
   Pfad im Rumpf, etwa `survey.name`, dieselbe Prüfung wie der Server) und „Schreiben als Entwurf anlegen“ mit der Marke des
   Plans; darunter die Verlangen des Mietverhältnisses mit „Schreiben ansehen“ (Aufklapper), „Drucken“, „Als versendet
   speichern …“ und den Antworten, jede mit Rückfrage (`sendQuestion`, `decisionQuestion`; zur Zustimmung der Satz „Schweigen
@@ -890,8 +895,10 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   der Rückfrage vor „Als versendet speichern …“ (`sendQuestion` mit `SENDER_MISSING_SEND`); kein Text behauptet, die Form
   fehle. Das Häkchen zum Briefkopf ist dann gesperrt, geht als „nein“ an den Server und ist nicht verlangt; das Briefpapier erfragt das Fenster
   beim Öffnen (`GET /api/letter-design`), mit Briefpapier bleibt es bei der Warnung `SENDER_ON_PAPER_ONLY`, ein Entwurf ohne
-  Namen trägt `SENDER_MISSING_DRAFT`. Fehlt die Art der Miete, öffnet „Hier beheben → Mietverhältnis“ (`onEditTenancy`)
-  das Formular am Feld (`rentKindJump`, `data-autofocus`); mit Eingaben fragt der Knopf vorher wie jedes Schließen.
+  Namen trägt `SENDER_MISSING_DRAFT`. Fehlt die Art der Miete oder die Antwort zum Ausschluss (`tenancyGap`), öffnet „Hier
+  beheben → Mietverhältnis“ (`onEditTenancy`) das Formular an der ersten fehlenden (`rentJumpField`, `data-autofocus` am
+  Auswahlfeld) **ohne Rückfrage** (#793): Die Seite hält die Eingaben im Speicher (`rentIncreaseKept`) und öffnet das
+  Fenster nach Speichern oder Abbrechen des Mietverhältnisses mit ihnen wieder (`initial`); sie gelten dann als ungespeichert.
   `onChanged` wartet das Fenster ab, bevor es die Aktion meldet (solange `busy`). Der Druck setzt
   ohne Briefpapier `pageNumbers` (nur Chromium, nur beim Verlangen nach § 558 mit seiner Zustimmungserklärung; die
   Indexerklärung druckte sonst „Seite 1 von 1“); den Fußvermerk der Abrechnung hat das Schreiben nicht. **Mit Briefpapier**

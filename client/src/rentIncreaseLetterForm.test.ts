@@ -3,7 +3,7 @@
 // Vergleichswohnungen, Antworten je Stand.
 import { expect, test } from 'vitest'
 import type { RentIncreaseBasis, RentIncreasePlan } from './types'
-import { followPlanRange, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue } from './rentIncreaseLetterForm'
+import { COMPARABLES_RENT_HINT, comparisonFromComparables, draftUnavailable, followComparables, followPlanRange, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue } from './rentIncreaseLetterForm'
 
 const start = rentLetterStart({ tenantName: 'Erika Mustermann' })
 const ready: RentLetterValue = {
@@ -131,4 +131,53 @@ test('Rechtsakt heißt „Verlangen zurückziehen …“, der Stand „Zurückge
   expect(RENT_INCREASE_STATUS_LABELS.withdrawn).toBe('Zurückgezogen')
   const q = decisionQuestion({ kind: 'comparison', toCents: 60000, effectiveFrom: '2027-02' }, 'withdrawn', null)
   expect([q.title, q.confirmLabel]).toEqual(['Verlangen zurückziehen?', 'Zurückziehen'])
+})
+
+// ---------- #793: Schreiben schon bei fehlenden Angaben, Vergleichsmiete aus den Vergleichswohnungen ----------
+
+test('Schreiben: bei der Vergleichsmiete auch mit fehlenden Angaben sichtbar, angelegt wird es nur aus „Möglich“ oder „Noch nicht möglich“ (#793)', () => {
+  const incomplete: RentIncreasePlan = { ...PLAN_BASE, state: 'incomplete', needs: ['comparisonRent'] }
+  expect(letterInputsShown(incomplete, 'comparison')).toBe(true)
+  expect(letterInputsShown(incomplete, 'index')).toBe(false)
+  expect(letterInputsShown({ ...PLAN_BASE, state: 'blocked' }, 'comparison')).toBe(false)
+  expect(letterInputsShown({ ...PLAN_BASE, newCents: 60000 }, 'comparison')).toBe(true)
+  expect(letterInputsShown({ ...PLAN_BASE, state: 'notYet', newCents: null }, 'comparison')).toBe(false)
+  expect(letterInputsShown(null, 'comparison')).toBe(false)
+  expect(draftUnavailable(incomplete)).toMatch(/Angaben fehlen/)
+  expect(draftUnavailable({ ...PLAN_BASE, newCents: 60000 })).toBeNull()
+  expect(draftUnavailable({ ...PLAN_BASE, state: 'notYet', newCents: 60000 })).toBeNull()
+  // Ohne neue Miete und bei einer Sperre ebenfalls nicht, auch wenn das Fenster dann gar keinen Knopf zeigt.
+  expect(draftUnavailable({ ...PLAN_BASE, newCents: null })).not.toBeNull()
+  expect(draftUnavailable({ ...PLAN_BASE, state: 'blocked', newCents: 60000 })).not.toBeNull()
+})
+
+test('Vergleichswohnungen: die niedrigste Miete je m² wird die Vergleichsmiete, eine eigene Eingabe bleibt (#793)', () => {
+  const flats = (...perM2: string[]): RentLetterValue => ({
+    ...start, justification: 'comparables',
+    comparables: perM2.map((p) => ({ address: 'Ahornweg 3', location: 'EG', area: '60', perM2: p })),
+  })
+  const empty = { comparison: '', comparisonAuto: '' }
+  // Erst wenn alle drei eine Miete je m² haben.
+  expect(followComparables(empty, flats('10,20', '', '9,80'))).toBe(empty)
+  expect(followComparables(empty, flats('10,20', 'zehn', '9,80'))).toBe(empty)
+  expect(followComparables(empty, flats('10,20', '0', '9,80'))).toBe(empty)
+  const taken = followComparables(empty, flats('10,20', '9,80', '11'))
+  expect(taken).toEqual({ comparison: '9,80', comparisonAuto: '9,80' })
+  expect(comparisonFromComparables(taken, flats('10,20', '9,80', '11'))).toBe(true)
+  // Was das Formular gesetzt hat, folgt den Vergleichswohnungen.
+  expect(followComparables(taken, flats('10,20', '10,05', '11'))).toEqual({ comparison: '10,05', comparisonAuto: '10,05' })
+  // Unverändert: derselbe Zustand, damit nicht neu gerechnet wird.
+  expect(followComparables(taken, flats('10,20', '9,80', '11'))).toBe(taken)
+  // Eine eigene Eingabe bleibt, auch wenn sich die Vergleichswohnungen ändern; dann warnt das Schreiben.
+  const own = { ...taken, comparison: '10,50' }
+  expect(followComparables(own, flats('10,20', '10,05', '11'))).toBe(own)
+  expect(comparisonFromComparables(own, flats('10,20', '10,05', '11'))).toBe(false)
+  const typedFirst = { comparison: '9,00', comparisonAuto: '' }
+  expect(followComparables(typedFirst, flats('10,20', '9,80', '11'))).toBe(typedFirst)
+  // Ein anderes Begründungsmittel übernimmt nichts.
+  expect(followComparables(empty, { ...flats('10,20', '9,80', '11'), justification: 'survey' })).toBe(empty)
+  expect(comparisonFromComparables(taken, { ...flats('10,20', '9,80', '11'), justification: 'survey' })).toBe(false)
+  // Größere Beträge in der Schreibweise, die die Rechnung liest.
+  expect(followComparables(empty, flats('1.234,50', '1.300', '1.250')).comparison).toBe('1.234,50')
+  expect(COMPARABLES_RENT_HINT).toMatch(/niedrigste/)
 })

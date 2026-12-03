@@ -28,7 +28,8 @@ import { gapConsequence } from '../heatingSelfView'
 import PeriodCard from '../components/PeriodCard'
 import Card from '../components/Card'
 import DepositDrawer from '../components/DepositDrawer'
-import RentIncreaseDrawer from '../components/RentIncreaseDrawer'
+import RentIncreaseDrawer, { type RentIncreaseKept } from '../components/RentIncreaseDrawer'
+import type { RentTenancyField } from '../rentIncreaseForm'
 import { depositState } from '../../../shared/deposit.ts'
 import { depositStatusLabel } from '../depositForm'
 import { CURRENT_INDEX_BASE, defaultRentReason, EMPTY_RENT_EXTRA, EXCLUSION_HINT, exclusionOf, exclusionOptions, RENT_KIND_HINT, rentKindBody, rentKindOptions, rentReasonOptions, rentRowExtraOf, staggeredGapNote, withRentDetails, type ExclusionChoice, type RentKindChoice, type RentRow } from '../rentKindForm'
@@ -230,15 +231,27 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   const [depositFor, setDepositFor] = useState<string | null>(null)
   // Mieterhöhung (#191): das Seitenfenster mit der Rechnung je Mietverhältnis.
   const [rentIncreaseFor, setRentIncreaseFor] = useState<string | null>(null)
-  // „Hier beheben“ im Fenster „Mieterhöhung“, wenn die Art der Miete fehlt: Das Formular des Mietverhältnisses beginnt
-  // dann am Feld „Art der Miete“ (`data-autofocus`, Drawer.tsx). Gilt nur für dieses eine Öffnen.
-  const [rentKindJump, setRentKindJump] = useState(false)
+  // „Hier beheben“ im Fenster „Mieterhöhung“, wenn die Art der Miete oder die Antwort zum Ausschluss fehlt: Das Formular
+  // des Mietverhältnisses beginnt dann an der ersten fehlenden (`data-autofocus`, Drawer.tsx). Gilt nur für dieses eine Öffnen.
+  const [rentJumpField, setRentJumpField] = useState<RentTenancyField | null>(null)
+  // Die Eingaben des Fensters „Mieterhöhung“ über den Sprung hinweg (#793), nur im Speicher: Nach Speichern oder Abbrechen
+  // des Mietverhältnisses öffnet das Fenster wieder mit ihnen; schließt es, sind sie weg.
+  const [rentIncreaseKept, setRentIncreaseKept] = useState<{ tenancyId: string; kept: RentIncreaseKept } | null>(null)
+  const backToRentIncrease = (savedId: string | null) => {
+    if (!rentIncreaseKept) return
+    // Gespeichert wurde ein anderes Mietverhältnis: nicht zurück, die Eingaben gehören zu diesem.
+    if (savedId !== null && savedId !== rentIncreaseKept.tenancyId) {
+      setRentIncreaseKept(null)
+      return
+    }
+    setRentIncreaseFor(rentIncreaseKept.tenancyId)
+  }
   const tenFormOpen = tenForm !== null
   // #765: Welche Staffeln unter der Frage nach den Nebenkosten stehen; die Vorauszahlung mit einer leeren Zeile, wenn keine
   // gespeichert ist (vorher stand dann nur „+ Erhöhung ab Monat …“).
   const groups = tenForm ? amountGroups(tenForm) : null
   const preRows = tenForm && tenForm.prepayments.length > 0 ? tenForm.prepayments : [{ from: '', amount: '' }]
-  useEffect(() => { if (!tenFormOpen) setRentKindJump(false) }, [tenFormOpen])
+  useEffect(() => { if (!tenFormOpen) setRentJumpField(null) }, [tenFormOpen])
   // Für die Aufstellung zum Auszug: letzte Abrechnung und Ausstehendes je Mietverhältnis.
   const [depositInfo, setDepositInfo] = useState<DepositStatementInfo[]>([])
   useEffect(() => {
@@ -556,9 +569,12 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     }
     const name = tenForm.tenantName.trim()
     savedRef.current = tenForm.id ?? null
+    const savedId = tenForm.id ?? ''
     setTenForm(null)
     await reload()
     toast(editing ? `Mietverhältnis „${name}“ gespeichert.` : `Mietverhältnis „${name}“ angelegt.`)
+    // Kam das Formular aus „Hier beheben“ der Mieterhöhung, geht es mit dem neuen Stand dorthin zurück (#793).
+    backToRentIncrease(savedId)
   }
 
   async function deleteTenancy(t: Tenancy) {
@@ -859,7 +875,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
           open
           title={tenForm.id ? 'Mietverhältnis bearbeiten' : 'Neues Mietverhältnis'}
           subtitle={tenForm.id ? tenForm.tenantName : undefined}
-          onClose={() => { tenErrors.clear(); setTenForm(null) }}
+          onClose={() => { tenErrors.clear(); setTenForm(null); backToRentIncrease(null) }}
           onSubmit={() => void saving.run(saveTenancy)}
           busy={saving.busy}
           width={480}
@@ -1094,7 +1110,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
             })()}
 
             {/* Aufgeklappt, wenn die gespeicherte IBAN vermutlich falsch ist (#279): Der Hinweis steht darin. */}
-            <details className="extra-details" style={{ width: '100%' }} open={storedIbanInvalid(tenancies.find((t) => t.id === tenForm.id)?.iban) || rentKindJump || undefined}>
+            <details className="extra-details" style={{ width: '100%' }} open={storedIbanInvalid(tenancies.find((t) => t.id === tenForm.id)?.iban) || rentJumpField !== null || undefined}>
               <summary>Weitere Angaben - Kontakt, Kaution, Vertrag, Mieterhöhung (optional)</summary>
               <div className="row">
                 <Field label="E-Mail">
@@ -1124,14 +1140,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                 />
                 {/* #191: Art der Miete und Ausschluss von Erhöhungen; gerechnet wird damit nur bei einer Mieterhöhung (#765:
                     deshalb hier beim Vertrag und nicht vor der Kaltmiete). */}
-                <div className="field-grid basis-full" data-autofocus={rentKindJump || undefined}>
+                <div className="field-grid basis-full">
                   <Field label="Art der Miete" hint={RENT_KIND_HINT}>
-                    <select aria-label="Art der Miete" value={tenForm.rentKind} onChange={(e) => setTenForm({ ...tenForm, rentKind: rentKindOptions().find((o) => o.value === e.target.value)?.value ?? '' })}>
+                    <select aria-label="Art der Miete" data-autofocus={rentJumpField === 'rentKind' || undefined} value={tenForm.rentKind} onChange={(e) => setTenForm({ ...tenForm, rentKind: rentKindOptions().find((o) => o.value === e.target.value)?.value ?? '' })}>
                       {rentKindOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
                   </Field>
                   <Field label="Schließt der Vertrag Mieterhöhungen aus?" hint={EXCLUSION_HINT}>
-                    <select aria-label="Schließt der Vertrag Mieterhöhungen aus?" value={tenForm.rentIncreaseExcluded} onChange={(e) => setTenForm({ ...tenForm, rentIncreaseExcluded: exclusionOptions().find((o) => o.value === e.target.value)?.value ?? '' })}>
+                    <select aria-label="Schließt der Vertrag Mieterhöhungen aus?" data-autofocus={rentJumpField === 'exclusion' || undefined} value={tenForm.rentIncreaseExcluded} onChange={(e) => setTenForm({ ...tenForm, rentIncreaseExcluded: exclusionOptions().find((o) => o.value === e.target.value)?.value ?? '' })}>
                       {exclusionOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
                   </Field>
@@ -1321,11 +1337,19 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
 
       {rentIncreaseTenancy && (
         <RentIncreaseDrawer key={rentIncreaseTenancy.id} tenancy={rentIncreaseTenancy} unit={units.find((u) => u.id === rentIncreaseTenancy.unitId)}
-          property={property} settings={settings} onClose={() => setRentIncreaseFor(null)}
+          property={property} settings={settings} onClose={() => { setRentIncreaseFor(null); setRentIncreaseKept(null) }}
           // Zustimmung, Versand einer Indexanpassung und Rücknahme ändern die Kaltmiete-Staffel: neu laden, sonst zeigte
           // das Formular den alten Stand und scheiterte beim Speichern an der Marke (409).
           onChanged={reload}
-          onEditTenancy={() => { setRentIncreaseFor(null); tenErrors.clear(); setRentKindJump(true); setTenForm(tenancyToForm(rentIncreaseTenancy)) }} />
+          // #793: Die Eingaben gehen mit, ohne Rückfrage; zurück kommen sie nach Speichern oder Abbrechen des Mietverhältnisses.
+          initial={rentIncreaseKept?.tenancyId === rentIncreaseTenancy.id ? rentIncreaseKept.kept : null}
+          onEditTenancy={(kept, field) => {
+            setRentIncreaseKept({ tenancyId: rentIncreaseTenancy.id, kept })
+            setRentIncreaseFor(null)
+            tenErrors.clear()
+            setRentJumpField(field)
+            setTenForm(tenancyToForm(rentIncreaseTenancy))
+          }} />
       )}
 
       {wizardFor && (

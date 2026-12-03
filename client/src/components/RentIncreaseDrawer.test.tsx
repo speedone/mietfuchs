@@ -160,7 +160,7 @@ test('Mieterhöhung: „bisher“ ist die heute geltende Stufe, nicht eine künf
 })
 
 test('Mieterhöhung: das Feld „Miete am …“ nennt den Stichtag und schickt ihn mit (Durchsicht K1)', async () => {
-  reply = (body) => ({ ...PLAN, state: 'blocked', needs: ['rentAtCapDate'], capBaseDay: body.effectiveFrom === '2027-05' ? '2024-05-01' : '2024-02-01' })
+  reply = (body) => ({ ...PLAN, state: 'incomplete', needs: ['rentAtCapDate'], capBaseDay: body.effectiveFrom === '2027-05' ? '2024-05-01' : '2024-02-01' })
   open()
   const field = await screen.findByLabelText('Miete am 01.02.2024 €')
   fireEvent.change(field, { target: { value: '480' } })
@@ -394,28 +394,115 @@ test('Mieterhöhung: nach Versand und Antwort meldet das Fenster der Seite, dass
   await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
 })
 
-test('Mieterhöhung: fehlt die Art der Miete, führt „Hier beheben“ ins Mietverhältnis', async () => {
+test('Mieterhöhung: fehlt die Art der Miete, führt „Hier beheben“ ins Mietverhältnis und nimmt die Eingaben mit, ohne zu fragen (#793)', async () => {
   const onEditTenancy = vi.fn()
   const { rentKind: _none, ...noKind } = TENANCY
   render(<UIProvider><RentIncreaseDrawer tenancy={noKind} unit={UNIT} property={PROPERTY} onClose={() => {}} onEditTenancy={onEditTenancy} /></UIProvider>)
   expect(screen.getByText('Art der Miete fehlt')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText(/Vergleichsmiete/), { target: { value: '9,50' } })
   fireEvent.click(screen.getByRole('button', { name: 'Hier beheben → Mietverhältnis' }))
   await waitFor(() => expect(onEditTenancy).toHaveBeenCalledTimes(1))
   expect(screen.queryByRole('alertdialog')).toBeNull()
-  // Mit Eingaben fragt der Knopf wie jedes Schließen; „Abbrechen“ bleibt im Fenster.
-  fireEvent.change(screen.getByLabelText(/Vergleichsmiete/), { target: { value: '9,50' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Hier beheben → Mietverhältnis' }))
-  const dialog = await screen.findByRole('alertdialog')
-  expect(dialog.textContent).toMatch(/Änderungen verwerfen/)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
-  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(onEditTenancy).toHaveBeenCalledTimes(1)
-  fireEvent.click(screen.getByRole('button', { name: 'Hier beheben → Mietverhältnis' }))
-  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Verwerfen' }))
-  await waitFor(() => expect(onEditTenancy).toHaveBeenCalledTimes(2))
+  const [kept, field] = onEditTenancy.mock.calls[0] ?? []
+  expect(field).toBe('rentKind')
+  expect(kept).toMatchObject({ value: { comparison: '9,50' }, letter: { recipientName: 'Erika Mustermann' } })
   cleanup()
   open()
   expect(screen.queryByText('Art der Miete fehlt')).toBeNull()
+})
+
+test('Mieterhöhung: fehlt nur die Antwort zum Ausschluss, führt „Hier beheben“ an diese Frage (#793)', async () => {
+  const onEditTenancy = vi.fn()
+  const { rentIncreaseExcluded: _none, ...noAnswer } = TENANCY
+  render(<UIProvider><RentIncreaseDrawer tenancy={noAnswer} unit={UNIT} property={PROPERTY} onClose={() => {}} onEditTenancy={onEditTenancy} /></UIProvider>)
+  expect(screen.getByText('Angabe zum Ausschluss fehlt')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Hier beheben → Mietverhältnis' }))
+  await waitFor(() => expect(onEditTenancy).toHaveBeenCalledTimes(1))
+  expect(onEditTenancy.mock.calls[0]?.[1]).toBe('exclusion')
+})
+
+test('Mieterhöhung: zurück aus dem Mietverhältnis stehen die mitgenommenen Eingaben wieder da und gelten als ungespeichert (#793)', async () => {
+  reply = () => ({ ...PLAN, state: 'incomplete', needs: ['rentKind', 'comparisonRent'] })
+  // Die Seite reicht beim erneuten Öffnen hinein, was das Fenster beim Sprung übergab.
+  let kept: unknown = null
+  const { rentKind: _none, ...noKind } = TENANCY
+  const second = render(<UIProvider><RentIncreaseDrawer tenancy={noKind} unit={UNIT} property={PROPERTY} onClose={() => {}} onEditTenancy={(k) => { kept = k }} /></UIProvider>)
+  fireEvent.change(screen.getByLabelText(/Vergleichsmiete/), { target: { value: '9,50' } })
+  fireEvent.change(await screen.findByLabelText('Begründungsmittel'), { target: { value: 'expert' } })
+  fireEvent.change(screen.getByLabelText(/Sachverständiger/), { target: { value: 'Dipl.-Ing. Muster' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Hier beheben → Mietverhältnis' }))
+  await waitFor(() => expect(kept).not.toBeNull())
+  second.unmount()
+  const onClose = vi.fn()
+  render(<UIProvider><RentIncreaseDrawer tenancy={TENANCY} unit={UNIT} property={PROPERTY} onClose={onClose} initial={kept as never} /></UIProvider>)
+  expect((screen.getByLabelText(/Vergleichsmiete/) as HTMLInputElement).value).toBe('9,50')
+  const justification = await screen.findByLabelText('Begründungsmittel') as HTMLSelectElement
+  expect(justification.value).toBe('expert')
+  expect(justification.selectedOptions[0]?.textContent).toBe('Gutachten eines Sachverständigen')
+  expect((screen.getByLabelText(/Sachverständiger/) as HTMLInputElement).value).toBe('Dipl.-Ing. Muster')
+  // Ungespeichert: Schließen fragt.
+  fireEvent.click(screen.getAllByRole('button', { name: 'Schließen' })[0] ?? missing())
+  expect((await screen.findByRole('alertdialog')).textContent).toMatch(/Änderungen verwerfen/)
+  expect(onClose).not.toHaveBeenCalled()
+})
+
+test('Mieterhöhung: fehlen nur Angaben, steht „Angaben fehlen“ statt „Nicht möglich“, und das Schreiben lässt sich schon vorbereiten (#793)', async () => {
+  reply = () => ({ ...PLAN, state: 'incomplete', needs: ['comparisonRent'], reasons: ['Bitte geben Sie die ortsübliche Vergleichsmiete je m² ein.'], effectiveFrom: '2027-02' })
+  open()
+  const badge = await screen.findByText('Angaben fehlen')
+  expect(badge.getAttribute('data-rent-increase-state')).toBe('incomplete')
+  expect(badge.className).not.toMatch(/\bred\b/)
+  expect(screen.queryByText('Nicht möglich')).toBeNull()
+  // Das Begründungsmittel ist schon wählbar, der Knopf aber gesperrt und nennt den Grund.
+  const justification = await screen.findByLabelText('Begründungsmittel') as HTMLSelectElement
+  expect(justification.value).toBe('survey')
+  const create = screen.getByRole('button', { name: 'Schreiben als Entwurf anlegen' }) as HTMLButtonElement
+  expect(create.disabled).toBe(true)
+  const reason = document.getElementById(create.getAttribute('aria-describedby') ?? '')
+  expect(reason?.textContent).toMatch(/Angaben fehlen/)
+  // Eine Sperre zeigt kein Schreiben.
+  cleanup()
+  reply = () => ({ ...PLAN, state: 'blocked', reasons: ['Der Vertrag schließt Mieterhöhungen aus (§ 557 Abs. 3 BGB).'] })
+  open()
+  const blocked = await screen.findByText('Nicht möglich')
+  expect(blocked.className).toMatch(/\bred\b/)
+  expect(screen.queryByLabelText('Begründungsmittel')).toBeNull()
+  // Bei der Indexmiete gibt es kein Begründungsmittel; fehlen Angaben, bleibt das Schreiben weg.
+  cleanup()
+  reply = () => ({ ...PLAN, kind: 'index', state: 'incomplete', needs: ['toIndex'] })
+  open({ ...TENANCY, rentKind: 'index' })
+  await screen.findByText('Angaben fehlen')
+  expect(screen.queryByRole('button', { name: 'Schreiben als Entwurf anlegen' })).toBeNull()
+})
+
+test('Mieterhöhung: drei Vergleichswohnungen liefern die Vergleichsmiete, die niedrigste; eine eigene Eingabe bleibt (#793)', async () => {
+  reply = () => ({ ...PLAN, state: 'incomplete', needs: ['comparisonRent'] })
+  open()
+  const justification = await screen.findByLabelText('Begründungsmittel') as HTMLSelectElement
+  fireEvent.change(justification, { target: { value: 'comparables' } })
+  expect(justification.value).toBe('comparables')
+  const perM2 = screen.getAllByLabelText('Miete je m² €')
+  expect(perM2).toHaveLength(3)
+  fireEvent.change(perM2[0] ?? missing(), { target: { value: '10,20' } })
+  fireEvent.change(perM2[1] ?? missing(), { target: { value: '9,80' } })
+  const comparison = screen.getByLabelText(/Vergleichsmiete/) as HTMLInputElement
+  expect(comparison.value).toBe('')
+  fireEvent.change(perM2[2] ?? missing(), { target: { value: '11' } })
+  await waitFor(() => expect(comparison.value).toBe('9,80'))
+  expect(screen.getByText(/Übernommen aus den drei Vergleichswohnungen/)).toBeTruthy()
+  await waitFor(() => expect(plans().at(-1)?.body).toMatchObject({ comparisonCentsPerM2: 980 }))
+  // Ändert sich eine Wohnung, folgt der gesetzte Wert.
+  fireEvent.change(perM2[1] ?? missing(), { target: { value: '10,05' } })
+  await waitFor(() => expect(comparison.value).toBe('10,05'))
+  // Beim Neurechnen bleiben die Felder des Schreibens dieselben (kein Fokusverlust beim Tippen).
+  await waitFor(() => expect(plans().at(-1)?.body).toMatchObject({ comparisonCentsPerM2: 1005 }))
+  expect(screen.getAllByLabelText('Miete je m² €')[1]).toBe(perM2[1])
+  // Von Hand geändert: bleibt, auch wenn sich die Wohnungen ändern; der Hinweis geht.
+  fireEvent.change(comparison, { target: { value: '10,50' } })
+  fireEvent.change(perM2[1] ?? missing(), { target: { value: '9,90' } })
+  await waitFor(() => expect(plans().at(-1)?.body).toMatchObject({ comparisonCentsPerM2: 1050 }))
+  expect(comparison.value).toBe('10,50')
+  expect(screen.queryByText(/Übernommen aus den drei Vergleichswohnungen/)).toBeNull()
 })
 
 test('Mieterhöhung: „Versand ungeschehen machen …“ fragt und sendet an die Route mit der Marke (#764)', async () => {

@@ -23,6 +23,9 @@ export type RentIncreaseValue = {
   rentAtCapDate: string
   rentAtCapDateOn: string // der Tag, den das Feld beim Eingeben nannte (Durchsicht K1); leer, solange keiner bekannt ist
   comparison: string
+  // Die Vergleichsmiete, die das Formular selbst aus den drei Vergleichswohnungen eingesetzt hat (#793); leer, wenn keine.
+  // Gleicht `comparison` ihr, folgt das Feld den Vergleichswohnungen, sonst bleibt die eigene Eingabe.
+  comparisonAuto: string
   rangeLow: string
   rangeHigh: string
   area: string
@@ -35,12 +38,37 @@ export type RentIncreaseValue = {
   toValue: string
   toBase: string
 }
-export type RentIncreaseField = Exclude<keyof RentIncreaseValue, 'kind' | 'allStepsEntered' | 'residential' | 'noThirdPartyFunds' | 'rentCap' | 'rentAtCapDateOn'>
+export type RentIncreaseField = Exclude<keyof RentIncreaseValue, 'kind' | 'allStepsEntered' | 'residential' | 'noThirdPartyFunds' | 'rentCap' | 'rentAtCapDateOn' | 'comparisonAuto'>
 
 export const RENT_INCREASE_STATE_LABELS: Record<RentIncreaseState, string> = {
   possible: 'Möglich',
   notYet: 'Noch nicht möglich',
+  incomplete: 'Angaben fehlen',
   blocked: 'Nicht möglich',
+}
+// Rot nur, wenn das Gesetz oder der Bestand die Erhöhung ausschließt; fehlende Angaben sind keine Ablehnung (#793).
+export const RENT_INCREASE_STATE_BADGES: Record<RentIncreaseState, 'green' | 'amber' | 'red'> = {
+  possible: 'green',
+  notYet: 'amber',
+  incomplete: 'amber',
+  blocked: 'red',
+}
+
+// Was am Mietverhältnis fehlt, damit Mietfuchs rechnet: Art der Miete und die Antwort zum Ausschluss (§ 557 Abs. 3 BGB).
+// `field` ist das Feld, an dem „Hier beheben → Mietverhältnis“ das Formular öffnet: das erste fehlende (#793).
+export type RentTenancyField = 'rentKind' | 'exclusion'
+export function tenancyGap(t: Pick<Tenancy, 'rentKind' | 'rentIncreaseExcluded'>): { field: RentTenancyField; title: string; text: string } | null {
+  const noKind = t.rentKind == null
+  const noAnswer = t.rentIncreaseExcluded == null
+  const where = 'Ohne sie rechnet Mietfuchs keine Mieterhöhung; Sie tragen sie im Mietverhältnis unter „Weitere Angaben“ ein.'
+  if (noKind && noAnswer) {
+    return { field: 'rentKind', title: 'Angaben zum Mietvertrag fehlen', text: `Am Mietverhältnis sind die „Art der Miete“ und die Frage „Schließt der Vertrag Mieterhöhungen aus?“ nicht beantwortet. ${where}` }
+  }
+  if (noKind) return { field: 'rentKind', title: 'Art der Miete fehlt', text: `Am Mietverhältnis ist die „Art der Miete“ nicht angegeben. ${where}` }
+  if (noAnswer) {
+    return { field: 'exclusion', title: 'Angabe zum Ausschluss fehlt', text: 'Am Mietverhältnis ist die Frage „Schließt der Vertrag Mieterhöhungen aus?“ nicht beantwortet. Ohne die Antwort rechnet Mietfuchs keine Mieterhöhung; Sie tragen sie im Mietverhältnis unter „Weitere Angaben“ ein.' }
+  }
+  return null
 }
 
 export function rentIncreaseKindOptions(): { value: RentIncreaseKind; label: string }[] {
@@ -69,7 +97,7 @@ export function rentIncreaseStart(t: Pick<Tenancy, 'rentKind'>, unit: Pick<Unit,
     receivedOn: '', effectiveFrom: '',
     allStepsEntered: false, residential: false, noThirdPartyFunds: false,
     rentCap: capOf === true ? 'yes' : capOf === false ? 'no' : 'unknown',
-    rentAtCapDate: '', rentAtCapDateOn: '', comparison: '', rangeLow: '', rangeHigh: '',
+    rentAtCapDate: '', rentAtCapDateOn: '', comparison: '', comparisonAuto: '', rangeLow: '', rangeHigh: '',
     area: unit && unit.areaM2 > 0 ? areaText(unit.areaM2) : '',
     operatingCosts: '', requested: '',
     fromMonth: '', fromValue: '', fromBase: '', toMonth: '', toValue: '', toBase: '',
