@@ -1,0 +1,154 @@
+// Auszug des Mietkontos und Zahlungserinnerung als Brief (#696), ohne DOM: Der Text setzt nur ein, was der Server
+// gerechnet hat (`RentStatementView`, `SettlementClaim`). Die Summe der Erinnerung ist die des Servers, nie eine eigene;
+// der feste Text nennt keine Rechtsfolge.
+import { expect, test } from 'vitest'
+import { periodKey } from '../../shared/period.ts'
+import { reminderQrReason, rentReminderLetter, rentStatementLetter } from './rentLetter'
+import type { RentLedgerRow, RentStatement, RentStatementView, SettlementClaim } from './types'
+
+const flat = (s: string) => s.replace(/ | /g, ' ')
+const LANDLORD = { landlordName: 'Petra Vermieterin', landlordAddress: 'Gartenweg 3, 54321 Beispielstadt', landlordContact: 'Tel. 0123 456789', iban: 'DE02120300000000202051' }
+const PROPERTY = { name: 'Haus Birke', address: 'Lindenweg 12, 12345 Musterstadt' }
+const TENANCY = { tenantName: 'Erika Mustermann', correspondenceAddress: 'Neue Straße 5, 99999 Anderswo', letterSalutation: 'Sehr geehrte Frau Mustermann' }
+
+const row = (over: Partial<RentLedgerRow> = {}): RentLedgerRow => ({
+  tenancyId: 't', tenantName: 'Erika Mustermann', unitName: 'EG links', months: [],
+  sollYearCents: 720000, baseRentYearCents: 600000, prepaymentYearCents: 120000, flatRateYearCents: 0, paidYearCents: 80000, settlementYearCents: 0,
+  balanceCents: -640000, dueSollCents: 180000, arrearsCents: 160000, notDemandableCents: 0, notDemandable: [], openMonths: 3,
+  openingBalanceCents: -60000, closingBalanceCents: -700000, ...over,
+})
+const statement = (over: Partial<RentStatement> = {}): RentStatement => ({
+  year: 2026, asOf: '2026-03-20', tenancyId: 't', tenantName: 'Erika Mustermann', unitName: 'EG links', row: row(),
+  months: [
+    { month: '2026-01', sollCents: 60000, paidCents: 20000, openCents: 40000, status: 'partial', dueOn: '2026-01-05', payments: [{ date: '2026-01-05', cents: 30000 }, { date: '2026-01-20', cents: -10000 }] },
+    { month: '2026-02', sollCents: 60000, paidCents: 60000, openCents: 0, status: 'paid', dueOn: '2026-02-04', payments: [{ date: '2026-02-03', cents: 60000 }] },
+    { month: '2026-03', sollCents: 60000, paidCents: 0, openCents: 60000, status: 'open', dueOn: '2026-03-04', payments: [] },
+    { month: '2026-04', sollCents: 60000, paidCents: 0, openCents: 60000, status: 'notDue', dueOn: '2026-04-07', payments: [] },
+    { month: '2026-05', sollCents: 0, paidCents: 0, openCents: 0, status: 'paid', payments: [] },
+  ],
+  open: [], openTotalCents: 160000, ...over,
+})
+const VIEW: RentStatementView = {
+  statement: statement(),
+  reminder: { asOf: '2026-03-20', totalCents: 160000, open: [{ month: '2025-12', dueOn: '2025-12-03', openCents: 60000 }, { month: '2026-01', dueOn: '2026-01-05', openCents: 40000 }, { month: '2026-03', openCents: 60000 }] },
+}
+const base = { tenancy: TENANCY, property: PROPERTY, landlord: LANDLORD, today: '2026-03-20' }
+const reminder = (over: Partial<Parameters<typeof rentReminderLetter>[0]> = {}) => rentReminderLetter({ ...base, view: VIEW, payBy: '2026-04-03', extra: '', qr: false, ...over })
+const claim = (over: Partial<SettlementClaim> = {}): SettlementClaim => ({
+  key: 'k', designation: 'objekt:h|2025-01', tenancyId: 't', tenantName: 'Erika Mustermann', unitName: 'EG links', tenancyEnd: null,
+  label: 'Abrechnung 2025', source: { kind: 'property', propertyId: 'h', period: periodKey('2025-01') }, periodTo: '2025-12-31',
+  sentAt: '2026-02-20', closedOn: '2026-02-18', dueCents: 30000, openCents: 20000,
+  payments: [{ paymentId: 'p', date: '2026-03-10', cents: 10000 }], ...over,
+})
+
+test('Erinnerung: Kopf wie die übrigen Briefe, Betreff mit Wohnung und Objekt', () => {
+  const v = reminder()
+  expect(v.head.sender).toBe('Petra Vermieterin')
+  expect(v.head.recipient).toEqual(['Erika Mustermann', 'Neue Straße 5', '99999 Anderswo'])
+  expect(v.head.info.at(-1)).toEqual({ label: null, value: 'Beispielstadt, 20.03.2026' })
+  expect(v.subject).toBe('Zahlungserinnerung: Miete\nEG links, Lindenweg 12, 12345 Musterstadt')
+  expect(v.salutation).toBe('Sehr geehrte Frau Mustermann,')
+  expect(v.signature).toBe('Petra Vermieterin')
+})
+
+test('Erinnerung: offene Monate mit Fälligkeit und Betrag, die Summe ist die des Servers', () => {
+  const v = reminder()
+  expect(v.rows.map((r) => [r.month, r.due, flat(r.open)])).toEqual([
+    ['Dezember 2025', '03.12.2025', '600,00 €'], ['Januar 2026', '05.01.2026', '400,00 €'], ['März 2026', '', '600,00 €'],
+  ])
+  expect(flat(v.total)).toBe('1.600,00 €')
+  // Nie nachgerechnet: Eine Summe des Servers, die nicht zu den Zeilen passte, stünde so da (und fiele dort im Test auf).
+  const odd = reminder({ view: { ...VIEW, reminder: { ...VIEW.reminder, totalCents: 123456 } } })
+  expect(flat(odd.total)).toBe('1.234,56 €')
+  expect(flat(odd.payment)).toContain('1.234,56 €')
+  expect(flat(v.intro)).toBe('im Mietkonto für die Wohnung EG links, Lindenweg 12, 12345 Musterstadt sind mit Stand vom 20.03.2026 die folgenden Beträge aus fälligen Monaten noch offen:')
+})
+
+test('Erinnerung: Bitte um Zahlung bis zum gewählten Tag auf das Konto mit IBAN und Verwendungszweck; ohne IBAN kein Konto', () => {
+  expect(flat(reminder().payment)).toBe('Bitte überweisen Sie den offenen Betrag von 1.600,00 € bis zum 03.04.2026 auf das Konto mit der IBAN DE02 1203 0000 0000 2020 51 (Petra Vermieterin). Geben Sie als Verwendungszweck bitte „Miete, EG links“ an.')
+  const none = reminder({ landlord: { ...LANDLORD, iban: '' } })
+  expect(flat(none.payment)).toBe('Bitte zahlen Sie den offenen Betrag von 1.600,00 € bis zum 03.04.2026. Geben Sie dabei bitte „Miete, EG links“ an.')
+})
+
+test('Erinnerung: keine Rechtsfolge im festen Text', () => {
+  // Auch mit freiem Zusatz: Der Text des Nutzers bleibt, wie er ist, und färbt den festen Teil nicht.
+  for (const extra of ['', 'Sie sind in Verzug; nach § 286 BGB fallen Zinsen an.']) {
+    const v = reminder({ extra, qr: true })
+    const fixed = [v.subject, v.salutation, v.intro, ...v.rows.flatMap((r) => [r.month, r.due, r.open]), v.total, v.payment, v.closing, v.greeting].join(' ')
+    expect(fixed).not.toMatch(/Verzug|Zins|Kündig|Frist|Mahn|Gebühr|§|spätestens|innerhalb|rechtlich|gerichtlich|Anwalt|Kosten/i)
+    expect(v.extra).toEqual(extra === '' ? [] : [extra])
+  }
+})
+
+test('Erinnerung: der freie Zusatz steht als eigene Absätze, leer entfällt er', () => {
+  expect(reminder({ extra: '  ' }).extra).toEqual([])
+  expect(reminder({ extra: 'Erster Absatz.\n\n\nZweiter\nAbsatz. ' }).extra).toEqual(['Erster Absatz.', 'Zweiter\nAbsatz.'])
+})
+
+test('Erinnerung: QR-Code nur auf Wunsch und mit Vermieter und IBAN aus dem EWR, über den Betrag des Servers und den Zweck aus dem Text', () => {
+  expect(reminder().qr).toBeNull()
+  const v = reminder({ qr: true })
+  expect(v.qr?.amountCents).toBe(160000)
+  expect(v.qr?.iban).toBe('DE02120300000000202051')
+  expect(v.qr?.payload.split('\n')[7]).toBe('EUR1600.00')
+  expect(v.qr?.purpose).toBe('Miete, EG links')
+  expect(reminder({ landlord: { ...LANDLORD, iban: '' }, qr: true }).qr).toBeNull()
+  expect(reminderQrReason(LANDLORD)).toBeNull()
+  expect(reminderQrReason({ ...LANDLORD, iban: 'CH9300762011623852957' })).toContain('IBAN aus dem EWR')
+})
+
+test('Auszug: je Monat Soll, Zahlungen mit Datum und offener Betrag; Monate ohne Soll fehlen; noch nicht fällig mit *', () => {
+  const v = rentStatementLetter({ ...base, view: VIEW, claims: [] })
+  expect(v.subject).toBe('Mietkonto 2026: Auszug\nEG links, Lindenweg 12, 12345 Musterstadt')
+  expect(v.rows.map((r) => [r.month, flat(r.soll), r.payments.map(flat), flat(r.open)])).toEqual([
+    ['Januar', '600,00 €', ['05.01.2026: 300,00 €', '20.01.2026: -100,00 €'], '400,00 €'],
+    ['Februar', '600,00 €', ['03.02.2026: 600,00 €'], '0,00 €'],
+    ['März', '600,00 €', [], '600,00 €'],
+    ['April', '600,00 €', [], '600,00 € *'],
+  ])
+  expect(v.notDueNote).toBe('* zählt am 20.03.2026 noch nicht als Rückstand')
+})
+
+test('Auszug im laufenden Jahr: Summen aus der Zeile des Mietkontos, am Ende der Rückstand zum Stand des Drucks', () => {
+  const v = rentStatementLetter({ ...base, view: VIEW, claims: [] })
+  expect(v.summary.map((l) => [l.label, flat(l.value)])).toEqual([
+    ['Übertrag aus 2025', 'Rückstand 600,00 €'],
+    ['Soll 2026', '7.200,00 €'],
+    ['Miete eingegangen 2026', '800,00 €'],
+    ['Rückstand aus fälligen Monaten, Stand 20.03.2026', '1.600,00 €'],
+  ])
+  expect(flat(v.intro)).toContain('mit dem Stand vom 20.03.2026')
+  // Nicht mehr einzeln einforderbare Vorauszahlungen stehen als eigene Zeile, im Wortlaut des Mietkontos.
+  const via = rentStatementLetter({ ...base, view: { ...VIEW, statement: statement({ row: row({ notDemandableCents: 30000 }) }) }, claims: [] })
+  expect(via.summary.at(-1)).toEqual({ label: 'Vorauszahlungen, nicht mehr einzeln einforderbar (über die Abrechnung)', value: '300,00 €' })
+})
+
+test('Auszug eines vergangenen Jahres: Stand 31.12. wie im Mietkonto, ein später bezahlter Monat nennt den Tag', () => {
+  const past = rentStatementLetter({ ...base, today: '2026-11-21', claims: [], view: { ...VIEW, statement: statement({
+    year: 2025, asOf: '2026-11-21', row: row({ openingBalanceCents: 0, closingBalanceCents: -60000, arrearsCents: 60000,
+      months: [{ month: 12, baseRentCents: 50000, prepaymentCents: 10000, flatRateCents: 0, sollCents: 60000, paidCents: 0, status: 'open', openPrepaymentCents: 10000, openRentCents: 50000, paidLaterOn: '2026-01-10' }] }),
+    months: [{ month: '2025-12', sollCents: 60000, paidCents: 0, openCents: 60000, status: 'open', dueOn: '2025-12-03', payments: [] }],
+  }) } })
+  expect(past.rows.map((r) => [r.month, r.payments.map(flat), flat(r.open)])).toEqual([['Dezember', ['bezahlt am 10.01.2026'], '600,00 €']])
+  expect(past.summary.map((l) => [l.label, flat(l.value)])).toEqual([
+    ['Soll 2025', '7.200,00 €'], ['Miete eingegangen 2025', '800,00 €'], ['Stand 31.12.2025', 'Rückstand 600,00 €'], ['davon Rückstand', '600,00 €'],
+  ])
+  expect(flat(past.intro)).toContain('mit dem Stand zum 31.12.2025')
+  expect(flat(past.intro)).toContain('Spätere Zahlungen nennt die Spalte „Zahlungen“ mit ihrem Tag.')
+})
+
+test('Auszug: ein nicht erfasster Monat steht als solcher da, ohne Betrag als offen', () => {
+  const v = rentStatementLetter({ ...base, claims: [], view: { ...VIEW, statement: statement({ months: [{ month: '2026-01', sollCents: 60000, paidCents: 0, openCents: 0, status: 'notRecorded', payments: [] }] }) } })
+  expect(v.rows[0]?.open).toBe('nicht erfasst')
+  expect(v.notDueNote).toBeNull()
+})
+
+test('Auszug: Nachzahlungen und Guthaben aus Abrechnungen des Mieters stehen getrennt, mit den Zahlen des Servers', () => {
+  const v = rentStatementLetter({ ...base, view: VIEW, claims: [claim(), claim({ key: 'g', label: 'Abrechnung Heizkosten 2024/2025', dueCents: -5000, openCents: 0, payments: [{ paymentId: 'q', date: '2026-02-01', cents: -5000 }] })] })
+  expect(v.claims.map((c) => [c.label, flat(c.result), c.paid === null ? null : flat(c.paid), flat(c.state)])).toEqual([
+    ['Abrechnung 2025', 'Nachzahlung 300,00 €', 'gezahlt 100,00 € (10.03.2026)', '200,00 € offen'],
+    ['Abrechnung Heizkosten 2024/2025', 'Guthaben 50,00 €', 'erstattet oder verrechnet 50,00 € (01.02.2026)', 'erstattet'],
+  ])
+  // Fremde Posten stehen nie im Brief an diesen Mieter.
+  expect(rentStatementLetter({ ...base, view: VIEW, claims: [claim({ tenancyId: 'andere' })] }).claims).toEqual([])
+})

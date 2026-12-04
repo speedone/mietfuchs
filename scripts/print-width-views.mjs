@@ -33,7 +33,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 /** @typedef {ReturnType<typeof import('./demo-stock.mjs').client>} Api */
 /** @typedef {Record<string, string>} Ids */
 /** @typedef {typeof import('./demo-stock.mjs')} Stock */
-/** @typedef {{ name: string, label: string, setup?: (api: Api, ids: Ids, stock: Stock) => Promise<void>, open: (page: Page, ids: Ids) => Promise<void> }} PrintView */
+// `together`: Textstücke, die in der PDF auf derselben Seite stehen müssen (print-width-check.mjs).
+/** @typedef {{ name: string, label: string, together?: string[], setup?: (api: Api, ids: Ids, stock: Stock) => Promise<void>, open: (page: Page, ids: Ids) => Promise<void> }} PrintView */
 
 // Ein Wort ohne Trennstelle, wie es als Beschreibung oder Firmenname vorkommt (auch in print-width-check.mjs)
 export const LONG_WORD = 'Wartungsvertragsverlängerungsvereinbarungsnachtragsrechnungsposition'
@@ -313,6 +314,71 @@ export const PRINT_VIEWS = [
       await clickButton(deposit, 'Aufstellung drucken', 'Knopf „Aufstellung drucken“')
       await untilPrinted(page, 'Kaution')
       await attached(page.locator('.deposit-print .letter'), 'Brief der Kaution im Dokument')
+    },
+  },
+  {
+    name: 'mietkonto-auszug',
+    label: 'Mietkonto, Auszug eines Mietverhältnisses als Brief',
+    // Der Auszug des gewählten Jahres für Anna Becker (#696): je Monat Soll, Zahlungen mit Datum und offener Betrag. Der
+    // Bestand bleibt, wie er ist; die Zahlen holt das Druckfenster vom Server.
+    async open(page, ids) {
+      await chooseProperty(page, ids.haus, 'Lindenweg 12')
+      await navigate(page, 'Mietkonto')
+      const card = await shown(page.locator('section.card', { has: page.locator('h2', { hasText: 'Anna Becker' }) }), 'Karte „Anna Becker“')
+      await clickButton(card, 'Auszug oder Zahlungserinnerung drucken', 'Knopf „Auszug oder Zahlungserinnerung drucken …“')
+      const window = await drawer(page, 'Mietkonto von Anna Becker drucken')
+      await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Auszug des Mietkontos')
+      await attached(page.locator('.rent-letter-print .letter'), 'Brief des Mietkontos im Dokument')
+    },
+  },
+  {
+    name: 'mietkonto-auszug-laufend',
+    label: 'Mietkonto, voller Auszug des laufenden Jahres (Summen, Gruß und Unterschrift zusammen)',
+    // Der längste Auszug (#696, Durchsicht): das laufende Jahr mit zwölf Monaten, im Beispielbestand ohne erfasste
+    // Zahlung, also mit allen Summenzeilen (Soll, Miete eingegangen, Rückstand aus fälligen Monaten).
+    // Summen, Gruß und Unterschrift stehen auf derselben Seite (`together`): Gruß und Unterschrift standen sonst allein
+    // auf Seite 2.
+    together: ['Miete eingegangen', 'Rückstand aus fälligen Monaten', 'Mit freundlichen Grüßen'],
+    async open(page, ids) {
+      await chooseProperty(page, ids.haus, 'Lindenweg 12')
+      const year = await shown(page.locator('nav.sidebar').getByLabel('Abrechnungsjahr'), 'Umschalter „Abrechnungsjahr“ in der Seitenleiste')
+      // Das laufende Jahr (der Beispielbestand rechnet das Vorjahr ab, demo-stock.mjs).
+      await year.selectOption(String(new Date().getFullYear()))
+      await answerQuestion(page)
+      await page.waitForLoadState('networkidle')
+      await navigate(page, 'Mietkonto')
+      const card = await shown(page.locator('section.card', { has: page.locator('h2', { hasText: 'Anna Becker' }) }), 'Karte „Anna Becker“')
+      await clickButton(card, 'Auszug oder Zahlungserinnerung drucken', 'Knopf „Auszug oder Zahlungserinnerung drucken …“')
+      const window = await drawer(page, 'Mietkonto von Anna Becker drucken')
+      await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Auszug des Mietkontos')
+      await attached(page.locator('.rent-letter-print .letter'), 'Brief des Mietkontos im Dokument')
+    },
+  },
+  {
+    name: 'mietkonto-erinnerung',
+    label: 'Mietkonto, Zahlungserinnerung über mehrere Seiten',
+    // Die Zahlungserinnerung für Anna Becker (#696): Im Beispielbestand sind die Mieten des laufenden Jahres nicht
+    // erfasst, offen sind also dessen fällige Monate. Der freie Zusatz trägt das lange Wort (Fließtext aus einer
+    // Eingabe) und so viele Absätze, dass der Brief sicher über mehr als eine Seite läuft (für die Ränder je Seite
+    // mit Briefpapier, Fall `mietkonto-erinnerung-briefpapier`). Der QR-Code wird mitgedruckt, wenn er möglich ist.
+    async open(page, ids) {
+      await chooseProperty(page, ids.haus, 'Lindenweg 12')
+      await navigate(page, 'Mietkonto')
+      const card = await shown(page.locator('section.card', { has: page.locator('h2', { hasText: 'Anna Becker' }) }), 'Karte „Anna Becker“')
+      await clickButton(card, 'Auszug oder Zahlungserinnerung drucken', 'Knopf „Auszug oder Zahlungserinnerung drucken …“')
+      const window = await drawer(page, 'Mietkonto von Anna Becker drucken')
+      await window.getByLabel('Was drucken?').selectOption('reminder')
+      // Erst wenn Mietkonto und Einstellungen geladen sind, ist der Schalter des QR-Codes entschieden.
+      await shown(window.getByText(/Offen aus fälligen Monaten:/), 'Summe der Erinnerung im Fenster')
+      const extra = [`Zusatz ${LONG_WORD}${LONG_WORD} aus dem Druckfenster.`, ...Array.from({ length: 30 }, (_, i) => `Absatz ${i + 1}: Bei Fragen zum Mietkonto melden Sie sich bitte.`)].join('\n\n')
+      await window.getByLabel('Zusätzlicher Absatz').fill(extra)
+      const qr = window.getByLabel(/QR-Code zum Bezahlen mitdrucken/)
+      if (await qr.isEnabled()) await qr.check()
+      await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Zahlungserinnerung')
+      await attached(page.locator('.rent-letter-print .letter'), 'Brief der Zahlungserinnerung im Dokument')
     },
   },
   {

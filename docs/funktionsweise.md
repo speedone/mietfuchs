@@ -141,7 +141,15 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Gehen die Mieten pünktlich und in voller Höhe ein, erfasst „Monate als bezahlt erfassen …“ alle offenen, schon fälligen Monate bis
    zu einem gewählten Monat in einem Schritt, auch rückwirkend: je Monat eine Zahlung über den offenen Rest, für diesen
    Monat und am Fälligkeitstag, nach einer Vorschau. Ein Klick auf einen offenen Monat belegt die einzelne Zahlung
-   ebenso vor.
+   ebenso vor. „Auszug oder Zahlungserinnerung drucken …“ an der Karte eines Mieters druckt einen Brief nur an ihn,
+   mit Absender, Logo und Briefpapier wie die Abrechnung: den **Auszug** des Jahres (je Monat Soll, angerechnete
+   Zahlungen mit Datum und offener Betrag, darunter Nachzahlungen und Guthaben aus Abrechnungen) oder eine
+   **Zahlungserinnerung** mit den offenen Monaten, ihrer Fälligkeit, der Summe, deiner Bankverbindung, einem Tag, bis
+   zu dem gezahlt werden soll, und auf Wunsch dem QR-Code zum Bezahlen. Die Zahlen sind die des Mietkontos: im laufenden
+   Jahr am Tag des Drucks, für ein vergangenes Jahr zum 31.12. wie auf der Seite (ein später bezahlter Monat nennt den
+   Tag). Gespeichert wird nichts. Die Erinnerung bittet sachlich um Zahlung, mit einem freien Absatz von dir; sie nennt
+   keine Folgen (Verzug, Zinsen, Kündigung), denn ob ein Mieter in Verzug ist, prüft Mietfuchs nicht. Mahnstufen und
+   einen Versand gibt es nicht.
    Eine erfasste Zahlung berichtigen Sie mit ✎: Datum, Betrag, Notiz, Art und Monat laut Verwendungszweck lassen sich ändern, das Mietverhältnis nicht
    (falsch zugeordnet heißt löschen und neu anlegen). Ist die Zahlung einem Kontoumsatz zugeordnet, gelten Datum und
    Betrag der Bank; sie ändern sich erst, wenn Sie auf der Seite Kontoauszug die Zuordnung mit „Lösen …“ aufheben. Eine

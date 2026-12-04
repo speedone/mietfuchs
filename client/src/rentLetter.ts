@@ -1,0 +1,171 @@
+// Auszug des Mietkontos und Zahlungserinnerung zur Miete als Brief (#696), ohne DOM (rentLetter.test.ts). Gezeichnet in
+// components/RentLetter.tsx, mit dem Briefkopf des Anschreibens wie die Aufstellung der Kaution (depositLetter.ts) und
+// die Zahlungserinnerung zur Nachzahlung (settlementReminder.ts, #763), deren Wortlaut dieser Brief folgt.
+//
+// **Keine Rechnung.** Jede Zahl kommt vom Server: Monate, Zahlungen, Rückstand und Zeile aus `RentStatementView`
+// (`rentStatement` in calc.ts, dieselbe Tilgung und derselbe Rückstand wie das Mietkonto), Nachzahlungen und Guthaben aus
+// `SettlementClaim` (settlementClaims.ts, beschrieben über `claimView`). Hier wird nur formatiert. Auch die Summe der
+// Erinnerung ist die des Servers (`reminder.totalCents`), nie die Summe der Zeilen.
+//
+// **Stand.** Im laufenden Jahr zeigt der Auszug den Stand vom Tag des Drucks; ein vergangenes Jahr steht wie die Ansicht
+// des Mietkontos zum 31.12. (Stand und Rückstand aus `closingLines`), ein später bezahlter Monat nennt den Tag der Deckung
+// (`paidLaterOn`). So steht im Brief nichts, was die Seite anders zeigt, und es gibt keine zweite Regel für den Status.
+//
+// **Fester Text, nichts gespeichert, keine Bausteine in der Datenbank.** Die Erinnerung nennt, was offen ist, und bittet
+// um Zahlung bis zu einem Tag, den der Vermieter wählt. Sie nennt keine Norm, keine Frist des Gesetzes und keine Folge
+// (kein Verzug, keine Zinsen, keine Kündigung, keine Mahnstufe, keine Gebühr): Ob und wann Verzug eintritt (§ 286 BGB), ist
+// nicht geprüft und steht deshalb nicht im Brief. „ich“ oder „wir“ vermeidet der Text, denn ob mehrere vermieten, weiß hier
+// niemand. Der freie Zusatz kommt aus dem Druckfenster und wird nicht gespeichert.
+import type { EffectiveLandlord } from '../../shared/landlord.ts'
+import { recipientLines, returnLine } from '../../shared/landlord.ts'
+import { formatIban, normalizeIban } from '../../shared/iban.ts'
+import { epcBlocked, epcPayload, epcText } from '../../shared/epcQr.ts'
+import { salutationOf } from '../../shared/letter.ts'
+import { fmtDate, fmtEuro } from './api'
+import { carryText, closingLines, paidLaterText } from './ledgerView'
+import { infoRows, type LabeledRow } from './letterView'
+import { MONTH_NAMES, monthLabel } from './monthText'
+import type { PaymentQrData } from './paymentQr'
+import { claimView } from './settlementClaimsView'
+import type { Property, RentStatementView, SettlementClaim, Tenancy } from './types'
+
+type Head = { sender: string; senderAddress: string; returnLine: string; recipient: string[]; info: LabeledRow[] }
+type Frame = { head: Head; salutation: string; greeting: string; signature: string }
+type Input = {
+  tenancy: Pick<Tenancy, 'tenantName' | 'correspondenceAddress' | 'letterSalutation'>
+  property: Pick<Property, 'name' | 'address'> | null
+  landlord: Pick<EffectiveLandlord, 'landlordName' | 'landlordAddress' | 'landlordContact' | 'iban'>
+  view: RentStatementView
+  today: string
+}
+
+export type RentStatementLetter = Frame & {
+  subject: string
+  intro: string
+  rows: { month: string; soll: string; payments: string[]; open: string }[]
+  // Erklärt das „*“ der Spalte „Offen“, nur wenn ein Monat es trägt.
+  notDueNote: string | null
+  summary: { label: string; value: string }[]
+  // Nachzahlungen und Guthaben aus Abrechnungen dieses Mieters, gesondert vom Soll der Monate.
+  claims: { label: string; result: string; paid: string | null; state: string }[]
+}
+export type RentReminderLetter = Frame & {
+  subject: string
+  intro: string
+  rows: { month: string; due: string; open: string }[]
+  total: string
+  payment: string
+  qr: PaymentQrData | null
+  extra: string[]
+  closing: string
+}
+
+function frameOf(i: Pick<Input, 'tenancy' | 'property' | 'landlord' | 'today'>): Frame {
+  const name = i.landlord.landlordName.trim()
+  const back = returnLine(i.landlord, i.property)
+  return {
+    head: {
+      sender: name,
+      senderAddress: i.landlord.landlordAddress,
+      returnLine: back,
+      recipient: recipientLines(i.tenancy.tenantName, i.tenancy, i.property),
+      info: infoRows({ name, returnLine: back, address: i.landlord.landlordAddress, contact: i.landlord.landlordContact }, fmtDate(i.today)),
+    },
+    salutation: salutationOf(i.tenancy.tenantName, i.tenancy.letterSalutation),
+    greeting: 'Mit freundlichen Grüßen',
+    signature: name,
+  }
+}
+const whereOf = (unitName: string, property: Input['property']): string =>
+  [unitName.trim(), (property?.address ?? '').trim() || (property?.name ?? '').trim()].filter((x) => x !== '' && x !== '-').join(', ')
+
+// Der Stand eines Saldos in Worten (positiv vorausbezahlt, negativ Rückstand), wie im Übertrag des Mietkontos.
+const balanceText = (cents: number): string => (cents === 0 ? 'ausgeglichen' : cents < 0 ? `Rückstand ${fmtEuro(-cents)}` : `vorausbezahlt ${fmtEuro(cents)}`)
+
+// Ein Jahr vor dem Jahr des Stichtags ist abgeschlossen: Die Ansicht des Mietkontos zeigt es zum 31.12.
+export const isPastYear = (year: number, asOf: string): boolean => year < Number(asOf.slice(0, 4))
+
+export function rentStatementLetter(i: Input & { claims: readonly SettlementClaim[] }): RentStatementLetter {
+  const s = i.view.statement
+  const where = whereOf(s.unitName, i.property)
+  const asOf = s.asOf ?? i.today
+  const past = isPastYear(s.year, asOf)
+  const monthsOfRow = s.row?.months ?? []
+  const rows = s.months.filter((mo) => mo.sollCents !== 0).map((mo) => {
+    const later = past ? paidLaterText(monthsOfRow.find((r) => r.month === Number(mo.month.slice(5, 7))) ?? {}) : null
+    return {
+      month: MONTH_NAMES[Number(mo.month.slice(5, 7)) - 1] ?? mo.month,
+      soll: fmtEuro(mo.sollCents),
+      payments: [...mo.payments.map((p) => `${fmtDate(p.date)}: ${fmtEuro(p.cents)}`), ...(later ? [later] : [])],
+      open: mo.status === 'notRecorded' ? 'nicht erfasst' : `${fmtEuro(mo.openCents)}${mo.status === 'notDue' && mo.openCents > 0 ? ' *' : ''}`,
+    }
+  })
+  const summary: RentStatementLetter['summary'] = []
+  const r = s.row
+  if (r) {
+    if (carryText(r, s.year)) summary.push({ label: `Übertrag aus ${s.year - 1}`, value: balanceText(r.openingBalanceCents) })
+    summary.push({ label: `Soll ${s.year}`, value: fmtEuro(r.sollYearCents) })
+    summary.push({ label: `Miete eingegangen ${s.year}`, value: fmtEuro(r.paidYearCents) })
+    if (past) {
+      // Wie das Zeilenende im Mietkonto: Stand 31.12., davon Rückstand, davon nicht mehr einzeln einforderbar.
+      for (const line of closingLines(r, s.year)) {
+        summary.push({ label: line.label, value: line.label.startsWith('Stand ') ? balanceText(line.cents) : fmtEuro(line.cents) })
+      }
+    } else {
+      // Im laufenden Jahr nicht der Stand zum 31.12.: Er enthielte das Soll kommender Monate.
+      summary.push({ label: `Rückstand aus fälligen Monaten, Stand ${fmtDate(asOf)}`, value: fmtEuro(r.arrearsCents) })
+      if (r.notDemandableCents > 0) summary.push({ label: 'Vorauszahlungen, nicht mehr einzeln einforderbar (über die Abrechnung)', value: fmtEuro(r.notDemandableCents) })
+    }
+  }
+  const intro = past
+    ? `nachstehend finden Sie den Auszug Ihres Mietkontos für das Jahr ${s.year} mit dem Stand zum 31.12.${s.year}: je Monat die vereinbarte Zahlung (Soll), die bis dahin darauf angerechneten Zahlungen und was zum Jahresende offen war. Spätere Zahlungen nennt die Spalte „Zahlungen“ mit ihrem Tag.`
+    : `nachstehend finden Sie den Auszug Ihres Mietkontos für das Jahr ${s.year} mit dem Stand vom ${fmtDate(asOf)}: je Monat die vereinbarte Zahlung (Soll), die bis dahin darauf angerechneten Zahlungen und was offen ist.`
+  return {
+    ...frameOf(i),
+    subject: `Mietkonto ${s.year}: Auszug${where ? `\n${where}` : ''}`,
+    intro,
+    rows,
+    notDueNote: s.months.some((mo) => mo.sollCents !== 0 && mo.status === 'notDue' && mo.openCents > 0) ? `* zählt am ${fmtDate(asOf)} noch nicht als Rückstand` : null,
+    summary,
+    claims: i.claims.filter((c) => c.tenancyId === s.tenancyId).map((c) => {
+      const v = claimView(c)
+      return { label: c.label, result: v.result, paid: v.paid, state: v.badge.text }
+    }),
+  }
+}
+
+export function rentReminderLetter(i: Input & { payBy: string; extra: string; qr: boolean }): RentReminderLetter {
+  const r = i.view.reminder
+  const s = i.view.statement
+  const where = whereOf(s.unitName, i.property)
+  const total = fmtEuro(r.totalCents)
+  const name = i.landlord.landlordName.trim()
+  const iban = normalizeIban(i.landlord.iban)
+  // Derselbe Zweck im Satz und im QR-Code: Der Code nennt nie etwas anderes als der Text daneben.
+  const purpose = s.unitName.trim() !== '' && s.unitName !== '-' ? `Miete, ${s.unitName.trim()}` : 'Miete'
+  return {
+    ...frameOf(i),
+    subject: `Zahlungserinnerung: Miete${where ? `\n${where}` : ''}`,
+    intro: `im Mietkonto${where ? ` für die Wohnung ${where}` : ''} sind mit Stand vom ${fmtDate(r.asOf)} die folgenden Beträge aus fälligen Monaten noch offen:`,
+    rows: r.open.map((o) => ({ month: monthLabel(o.month), due: o.dueOn ? fmtDate(o.dueOn) : '', open: fmtEuro(o.openCents) })),
+    total,
+    // Ohne IBAN keine Überweisung „auf das Konto“, nur die Bitte um Zahlung (wie settlementReminder.ts).
+    payment: iban !== ''
+      ? `Bitte überweisen Sie den offenen Betrag von ${total} bis zum ${fmtDate(i.payBy)} auf das Konto mit der IBAN ${formatIban(iban)}${name ? ` (${name})` : ''}. Geben Sie als Verwendungszweck bitte „${purpose}“ an.`
+      : `Bitte zahlen Sie den offenen Betrag von ${total} bis zum ${fmtDate(i.payBy)}. Geben Sie dabei bitte „${purpose}“ an.`,
+    qr: i.qr ? reminderQr(i.landlord, r.totalCents, purpose) : null,
+    extra: i.extra.split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p !== ''),
+    closing: 'Haben Sie den Betrag in den letzten Tagen schon gezahlt, ist dieses Schreiben damit erledigt. Fehlt hier eine Zahlung, geben Sie bitte kurz Bescheid.',
+  }
+}
+
+// Der Zahlungs-QR-Code (#624, shared/epcQr.ts): Empfänger und IBAN des Vermieters, der Betrag ist die Summe des Servers.
+function reminderQr(landlord: Pick<EffectiveLandlord, 'landlordName' | 'iban'>, amountCents: number, purpose: string): PaymentQrData | null {
+  const payload = epcPayload({ name: landlord.landlordName, iban: landlord.iban, amountCents, purpose: epcText(purpose) })
+  if (payload === null) return null
+  // Neben dem Code steht, was im Code steht (gekürzt und bereinigt), wie in paymentQr.ts.
+  const lines = payload.split('\n')
+  return { payload, name: lines[5] ?? landlord.landlordName, iban: lines[6] ?? landlord.iban, amountCents, purpose: lines[10] ?? '' }
+}
+// Warum der Schalter nichts bewirken kann, für das Druckfenster.
+export const reminderQrReason = (landlord: Pick<EffectiveLandlord, 'landlordName' | 'iban'>): string | null => epcBlocked(landlord)

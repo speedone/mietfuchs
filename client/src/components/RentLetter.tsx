@@ -1,0 +1,158 @@
+// Auszug des Mietkontos und Zahlungserinnerung zur Miete im Druck (#696): je ein Brief mit dem Briefkopf des Anschreibens
+// (`LetterHead`, letter.css), Logo und Briefpapier des Objekts wie die Aufstellung der Kaution und die Zahlungserinnerung
+// zur Nachzahlung (SettlementReminder.tsx). Text und Zahlen kommen aus rentLetter.ts (die Zahlen vom Server, hier wird
+// nichts gerechnet). Das Blatt hängt am Ende von body und erscheint nur im Druck (`print-rent-letter`, letter.css);
+// gespeichert wird nichts.
+import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
+import { PAPER_PAGE_CSS, paperVars, type PrintedDesign } from '../letterDesignView'
+import { startPrint } from '../printJob'
+import type { RentReminderLetter, RentStatementLetter } from '../rentLetter'
+import { softBreak } from '../softBreak'
+import { LetterHead, PrintPages } from './Letter'
+import PaymentQr from './PaymentQr'
+import { useLetterDesign } from './RentIncreaseLetter'
+import Table from './Table'
+
+export type RentLetterView = { kind: 'statement'; letter: RentStatementLetter } | { kind: 'reminder'; letter: RentReminderLetter }
+
+function StatementBody({ letter: v }: { letter: RentStatementLetter }) {
+  return (
+    <>
+      <p>{v.intro}</p>
+      <div className="rent-letter-table">
+        <Table aria-label="Mietkonto je Monat">
+          <thead>
+            <tr><th>Monat</th><th className="num">Soll</th><th>Zahlungen</th><th className="num">Offen</th></tr>
+          </thead>
+          <tbody>
+            {v.rows.map((r) => (
+              <tr key={r.month}>
+                <td>{r.month}</td>
+                <td className="num">{r.soll}</td>
+                <td>{r.payments.length === 0 ? 'keine' : r.payments.map((p) => <div key={p}>{p}</div>)}</td>
+                <td className="num">{r.open}</td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </div>
+      {v.notDueNote && <p className="rent-letter-note">{v.notDueNote}</p>}
+      {v.claims.length > 0 && (
+        <div className="rent-letter-table">
+          <Table aria-label="Nachzahlungen und Guthaben aus Abrechnungen">
+            <thead>
+              <tr><th>Abrechnung</th><th>Ergebnis</th><th>Stand</th></tr>
+            </thead>
+            <tbody>
+              {v.claims.map((c) => (
+                <tr key={c.label}>
+                  <td>{softBreak(c.label)}</td>
+                  <td>{c.result}{c.paid && <div>{c.paid}</div>}</td>
+                  <td>{c.state}</td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </div>
+      )}
+    </>
+  )
+}
+// Die Summen des Auszugs; sie stehen im Schlussblock bei Gruß und Unterschrift (`rent-letter-close`).
+function StatementSummary({ letter: v }: { letter: RentStatementLetter }) {
+  if (v.summary.length === 0) return null
+  return (
+    <div className="rent-letter-table">
+      <Table aria-label="Summen des Mietkontos">
+        <tbody>
+          {v.summary.map((l) => <tr key={l.label}><td>{l.label}</td><td className="num">{l.value}</td></tr>)}
+        </tbody>
+      </Table>
+    </div>
+  )
+}
+
+function ReminderBody({ letter: v }: { letter: RentReminderLetter }) {
+  return (
+    <>
+      <p>{v.intro}</p>
+      <div className="rent-letter-table">
+        <Table aria-label="Offene Monate">
+          <thead>
+            <tr><th>Monat</th><th>Fällig am</th><th className="num">Offen</th></tr>
+          </thead>
+          <tbody>
+            {v.rows.map((r) => <tr key={r.month}><td>{r.month}</td><td>{r.due}</td><td className="num">{r.open}</td></tr>)}
+            <tr className="rent-letter-total"><td><strong>Summe</strong></td><td></td><td className="num"><strong>{v.total}</strong></td></tr>
+          </tbody>
+        </Table>
+      </div>
+      <p>{v.payment}</p>
+      {v.qr && <PaymentQr data={v.qr} />}
+      {v.extra.map((p, k) => <p key={k}>{softBreak(p)}</p>)}
+    </>
+  )
+}
+
+// Betreff bis Unterschrift; dieselbe Fassung zeigt das Druckfenster als Vorschau.
+export function RentLetterBody({ view }: { view: RentLetterView }) {
+  const v = view.letter
+  return (
+    <>
+      <p className="letter-subject">{v.subject}</p>
+      <p>{v.salutation}</p>
+      {view.kind === 'statement' ? <StatementBody letter={view.letter} /> : <ReminderBody letter={view.letter} />}
+      {/* Der Schluss bleibt im Druck zusammen (letter.css): Passt er nicht mehr auf die Seite, wechselt er als Ganzes,
+          beim Auszug also die Summen samt Gruß und Unterschrift; nie stehen Gruß oder Unterschrift allein. */}
+      <div className="rent-letter-close">
+        {view.kind === 'statement' ? <StatementSummary letter={view.letter} /> : <p>{view.letter.closing}</p>}
+        <p className="letter-greeting">{v.greeting}</p>
+        <p className="letter-signature">{v.signature}</p>
+      </div>
+    </>
+  )
+}
+
+export function RentLetterSheet({ view, design = null }: { view: RentLetterView; design?: PrintedDesign | null }) {
+  // Mit Briefpapier druckt die Seite ohne Seitenrand, und ein Auszug mit vielen Zahlungen läuft über mehr als eine
+  // Seite: Die Ränder hält dann je Druckseite der Rahmen der Hülle `PrintPages` (`letter-paged`, letter.css), derselbe
+  // Weg wie bei der Aufstellung der Kaution. Ohne Briefpapier bleibt der Aufbau ohne Hülle.
+  const paged = !!design?.paper
+  const v = view.letter
+  const letter = (
+    <section className={paged ? 'letter letter-paged' : 'letter'} aria-label={`Schreiben an ${v.head.recipient[0] ?? ''}`}>
+      <LetterHead {...v.head} foldMarks={false} logo={design?.logo ?? null} paper={design?.paper ?? null} />
+      <div className="letter-body"><RentLetterBody view={view} /></div>
+    </section>
+  )
+  return paged ? <PrintPages footnote={null} paper follow={design?.follow ?? null}>{letter}</PrintPages> : letter
+}
+
+// Druckt den Brief, sobald Logo und Briefpapier geladen sind, wie die Zahlungserinnerung zur Nachzahlung: über
+// `startPrint` (Dateiname aus `title`), danach `onDone`.
+export function RentLetterPrint({ title, view, propertyId, onDone }: { title: string; view: RentLetterView; propertyId: string | null | undefined; onDone: () => void }) {
+  const design = useLetterDesign(propertyId)
+  useEffect(() => {
+    if (!design.ready) return
+    document.body.classList.add('print-rent-letter')
+    const job = startPrint({
+      title,
+      onDone: () => {
+        document.body.classList.remove('print-rent-letter')
+        onDone()
+      },
+    })
+    return () => {
+      job.cancel()
+      document.body.classList.remove('print-rent-letter')
+    }
+  }, [design.ready])
+  return createPortal(
+    <div className={design.paper ? 'rent-letter-print paper-print' : 'rent-letter-print'} style={design.margins ? paperVars(design.margins) : undefined}>
+      {design.paper && <style>{PAPER_PAGE_CSS}</style>}
+      <RentLetterSheet view={view} design={design} />
+    </div>,
+    document.body,
+  )
+}

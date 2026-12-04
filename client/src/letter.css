@@ -348,3 +348,22 @@
   body.print-reminder .reminder-print { display: block; }
   .reminder-letter-table { margin: 0 0 4.2mm; }
 }
+
+/* Auszug des Mietkontos und Zahlungserinnerung zur Miete (#696, RentLetter.tsx): ein Brief wie die Erinnerung zur
+   Nachzahlung. Das Blatt hängt am Ende von body und erscheint nur im Druck; beim Drucken bleibt die Oberfläche samt
+   Seitenfenster weg. Die Tabellen stehen als Block zwischen den Absätzen. */
+.rent-letter-print { display: none; }
+.rent-letter-table { margin: 0 0 var(--space-3); }
+.rent-letter-note { margin: 0 0 var(--space-3); }
+@media print {
+  body.print-rent-letter > #root { display: none !important; }
+  body.print-rent-letter .rent-letter-print { display: block; }
+  .rent-letter-table, .rent-letter-note { margin: 0 0 4.2mm; }
+  /* Zwölf Monate und die Summen sollen mit dem Briefkopf möglichst auf eine Seite: flachere Zeilen als am Bildschirm. */
+  .rent-letter-table :is(th, td) { padding-block: 0.9mm; }
+  /* Der Schluss (beim Auszug die Summen, dann Gruß und Unterschrift) wird nicht getrennt: Passt er nicht mehr auf die
+     Seite, wechselt er als Ganzes, und Gruß oder Unterschrift stehen nie allein auf der Folgeseite. */
+  .rent-letter-close { break-inside: avoid; page-break-inside: avoid; }
+  /* Die Summe bleibt bei der letzten Zeile: Allein auf der Folgeseite stünde sie unter einem wiederholten Tabellenkopf. */
+  .rent-letter-total { break-before: avoid; page-break-before: avoid; }
+}
