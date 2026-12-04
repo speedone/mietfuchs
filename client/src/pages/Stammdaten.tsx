@@ -1622,11 +1622,11 @@ function TenantChangeDrawer({ tenancy, unit, plants, onClose, onDone }: {
       </section>
 
       <NoticeBox level="hint">
-        Beim Speichern passiert: Mietverhältnis „{tenancy.tenantName}“ endet am {ISO_DAY.test(endDate) ? fmtDate(endDate) : '-'}
+        Beim Speichern passiert: Mietverhältnis „{tenancy.tenantName}“ endet am {ISO_DAY.test(endDate) ? fmtDate(endDate) : 'Auszugsdatum (noch nicht eingetragen)'}
         {readCount > 0 && <> · {readCount} Zwischenablesung{readCount > 1 ? 'en werden' : ' wird'} gespeichert</>}
         {vacancy
           ? ' · die Wohnung bleibt ohne Mieter (Leerstandskosten trägt der Vermieter).'
-          : newTenant.name.trim() ? <> · neues Mietverhältnis „{newTenant.name}“ ab {newTenant.start ? fmtDate(newTenant.start) : '-'}.</> : ' · neues Mietverhältnis wird angelegt.'}
+          : newTenant.name.trim() ? <> · neues Mietverhältnis „{newTenant.name}“ ab {ISO_DAY.test(newTenant.start) ? fmtDate(newTenant.start) : 'dem Einzug (noch nicht eingetragen)'}.</> : ' · neues Mietverhältnis wird angelegt.'}
         {!vacancy && successorHeatingNote(tenancy) && <> {successorHeatingNote(tenancy)}</>}
       </NoticeBox>
     </Drawer>

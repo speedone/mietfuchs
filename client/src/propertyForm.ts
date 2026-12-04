@@ -365,8 +365,14 @@ export function propertySummary(p: Property, settings?: LandlordSettings | null)
 // #761: Was das Objekt aus den Einstellungen erbt, im Wortlaut am Feld („Leer: aus den Einstellungen „Hauptstr. 1, 12345
 // Ort““). Ohne geladene Einstellungen nichts.
 type LandlordSettings = Pick<Settings, 'landlordName' | 'iban' | 'landlordAddress' | 'landlordContact'>
-export function inheritedFieldHint(field: InheritedField, formValue: string, settings: LandlordSettings | null | undefined): string | undefined {
+// #791: Der Name des Vermieters erbt genauso (leer = der aus den Einstellungen), steht aber nicht unter `InheritedField`,
+// weil er die Rückfrage `inheritQuestion` auslöst und nicht selbst übernommen wird.
+export function inheritedFieldHint(field: InheritedField | 'landlordName', formValue: string, settings: LandlordSettings | null | undefined): string | undefined {
   if (!settings || formValue.trim() !== '') return undefined
+  if (field === 'landlordName') {
+    const name = (settings.landlordName ?? '').trim()
+    return name ? `Leer: aus den Einstellungen „${name}“.` : undefined
+  }
   const hit = inheritedFromSettings({ landlordAddress: null, landlordContact: null, iban: null }, settings).find((x) => x.field === field)
   return hit ? `Leer: aus den Einstellungen „${hit.value}“.` : undefined
 }

@@ -228,6 +228,26 @@ test('Mieterwechsel: die Vorschau „Beim Speichern passiert“ ist ein Hinweis,
   expect(preview?.classList.contains('hint')).toBe(true)
 })
 
+// #791: Ohne Auszugsdatum stand „endet am - ·“; die Vorschau sagt stattdessen, dass das Datum noch fehlt.
+test('Mieterwechsel: die Vorschau ohne Datum zeigt keinen Strich', async () => {
+  render(
+    <PeriodProvider>
+      <PropertyProvider>
+        <UIProvider><Stammdaten units={UNITS} tenancies={TENANCIES} settings={null} reload={async () => {}} /></UIProvider>
+      </PropertyProvider>
+    </PeriodProvider>,
+  )
+  const box = await openChange()
+  fireEvent.change(within(box).getByLabelText(/^Mieter$/i), { target: { value: 'Schmidt' } })
+  const preview = within(box).getByText(/Beim Speichern passiert/)
+  expect(preview.textContent).not.toMatch(/ -( |$|\.)/)
+  expect(preview.textContent).toMatch(/endet am Auszugsdatum \(noch nicht eingetragen\)/)
+  expect(preview.textContent).toMatch(/„Schmidt“ ab dem Einzug \(noch nicht eingetragen\)\./)
+  fireEvent.change(within(box).getByLabelText(/Auszugsdatum/i), { target: { value: '2025-06-30' } })
+  expect(preview.textContent).toMatch(/endet am 30\.06\.2025/)
+  expect(preview.textContent).toMatch(/„Schmidt“ ab 01\.07\.2025\./)
+})
+
 // #229: Das Fenster fragt nach neuer Anschrift, E-Mail und Telefon des ausziehenden Mieters, alles freiwillig. Bewusst
 // geändert gegenüber BODY_SCHMIDT: Mit Angaben kommt `contact` dazu, ohne bleibt der Rumpf, wie er war (Test oben).
 test('Mieterwechsel: neue Anschrift und E-Mail des bisherigen Mieters gehen in derselben Anfrage mit', async () => {

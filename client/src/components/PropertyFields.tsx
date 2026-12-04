@@ -99,7 +99,7 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
         </label>
         {form.own && (
           <div className="field-grid">
-            <Field label="Vermieter" width="l">
+            <Field label="Vermieter" width="l" hint={inheritedFieldHint('landlordName', form.landlordName, settings)}>
               <input value={form.landlordName} onChange={(e) => setForm({ ...form, landlordName: e.target.value })} />
             </Field>
             <IbanInput label="IBAN" value={form.iban} stored={storedIban} onChange={(iban) => setForm({ ...form, iban })} hint={inheritedFieldHint('iban', form.iban, settings)} {...errors.field('iban')} />
