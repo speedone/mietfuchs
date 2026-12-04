@@ -34,6 +34,7 @@ import { depositState } from '../../../shared/deposit.ts'
 import { depositStatusLabel } from '../depositForm'
 import { CURRENT_INDEX_BASE, defaultRentReason, EMPTY_RENT_EXTRA, EXCLUSION_HINT, exclusionOf, exclusionOptions, RENT_KIND_HINT, rentKindBody, rentKindOptions, rentReasonOptions, rentRowExtraOf, staggeredGapNote, withRentDetails, type ExclusionChoice, type RentKindChoice, type RentRow } from '../rentKindForm'
 import PageHeader from '../components/PageHeader'
+import TenancyImportDrawer from '../components/TenancyImportDrawer'
 import { ActionMenu } from '../components/ActionMenu'
 import { rentIncreaseOpen, tenancyActions } from '../tenancyActions'
 import { emptyUnitsText } from '../propertyView'
@@ -343,6 +344,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   // Der Fokus vorher auf den Knopf der Karte, wie oben auf das ✎ der Wohnung
   const newUnitButton = useRef<HTMLButtonElement>(null)
   const newTenancyButton = useRef<HTMLButtonElement>(null)
+  // „Mietverhältnisse einlesen“ (#695): das Seitenfenster mit der Vorschau des Servers.
+  const [importingTenancies, setImportingTenancies] = useState(false)
   // Sprung aus dem Cockpit (#228): das Seitenfenster der Kaution öffnen, sobald das Mietverhältnis geladen ist.
   useEffect(() => {
     if (focus?.kind !== 'deposit' || !tenancies.some((t) => t.id === focus.tenancyId)) return
@@ -825,6 +828,15 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
       </Card>
 
       {/* Heizung PR 4: optional, nach den Wohnungen, weil Schritt 4 nach ihnen fragt. */}
+      {importingTenancies && (
+        <TenancyImportDrawer propertyId={propertyId} onClose={() => setImportingTenancies(false)}
+          onDone={(message) => {
+            setImportingTenancies(false)
+            toast(message)
+            reload().catch(() => { /* die Mitteilung steht, die Seite zeigt den Ladefehler */ })
+          }} />
+      )}
+
       <HeatingCard units={units} tenancies={tenancies} focus={focus} onFocusDone={onFocusDone} onChanged={afterHeatingOrPeriodChange} />
 
       <Card
@@ -834,6 +846,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
           <span className="flex flex-wrap items-center justify-end gap-2">
             {/* Ein gesperrter Knopf nennt seinen Grund (#346, Schritt 10, M14). */}
             {units.length === 0 && <span id="tenancy-needs-unit" className="muted">Legen Sie zuerst eine Wohnung an.</span>}
+            <button
+              className="btn secondary"
+              onClick={() => setImportingTenancies(true)}
+              disabled={units.length === 0}
+              aria-describedby={units.length === 0 ? 'tenancy-needs-unit' : undefined}
+            >
+              Mietverhältnisse einlesen
+            </button>
             <button
               ref={newTenancyButton}
               className="btn secondary"

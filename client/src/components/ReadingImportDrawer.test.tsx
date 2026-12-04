@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+// Seitenfenster „Zählerstände einlesen“ (#695): Vorschau je Zeile, Zählerwahl und Bestätigung planen neu, „Einlesen“
+// schickt Datei, Antworten und Marke; 409 zeigt die neue Vorschau. Der Server ist nachgebaut.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { UIProvider } from './feedback'
+import type { ReadingImportDecisions, ReadingImportPreview, ReadingImportRow } from '../types'
+import ReadingImportDrawer from './ReadingImportDrawer'
+
+const row = (line: number, status: ReadingImportRow['status'], over: Partial<ReadingImportRow> = {}): ReadingImportRow =>
+  ({ line, meterText: 'Nr. KW-100', dateText: '31.12.2025', valueText: '120', status, ...over })
+const METERS = [{ id: 'm1', label: 'Kaltwasser (EG links, Nr. KW-100)', unit: 'm³' }, { id: 'm2', label: 'Hauptzähler (Haus)', unit: 'm³' }]
+const CHOICE = { key: '|wasseruhr|', text: 'Wasseruhr', reason: 'Einen Zähler „Wasseruhr“ gibt es in diesem Objekt nicht.', candidates: ['m1', 'm2'], lines: [2] }
+
+// Der nachgebaute Plan: Zeile 2 braucht den Zähler, Zeile 3 eine Bestätigung, Zeile 4 ist glatt, Zeile 5 abgelehnt.
+function planFor(d: ReadingImportDecisions): ReadingImportPreview {
+  const chosen = d.meters[CHOICE.key]
+  const first: ReadingImportRow = chosen === undefined ? row(2, 'choose', { meterText: 'Wasseruhr', choiceKey: CHOICE.key })
+    : chosen === '' ? row(2, 'skipped', { meterText: 'Wasseruhr' }) : row(2, 'new', { meterText: 'Wasseruhr', meterId: chosen })
+  const confirmed = d.confirmed.includes(3)
+  const rows = [
+    first,
+    row(3, 'question', { meterId: 'm1', value: 90, valueText: '90', message: 'Der Stand 90 m³ liegt unter dem vorigen Stand 100 m³ vom 31.12.2024; der Verbrauch dazwischen wäre negativ.', confirmed }),
+    row(4, 'new', { meterId: 'm1', value: 1234.5, valueText: '1.234,5', dateText: '31.03.2026' }),
+    row(5, 'rejected', { dateText: '31.02.2025', message: 'Zeile 5: Das Datum „31.02.2025“ gibt es nicht.' }),
+  ]
+  const write = rows.filter((r) => r.status === 'new' || (r.status === 'question' && r.confirmed)).length
+  const open = rows.filter((r) => r.status === 'choose').length
+  return {
+    rows, choices: [CHOICE], meters: METERS,
+    summary: { total: 4, write, unconfirmed: confirmed ? 0 : 1, open, ambiguous: 0, skipped: rows.filter((r) => r.status === 'skipped').length, duplicates: 0, rejected: 1 },
+    ready: open === 0 && write > 0, token: `marke:${JSON.stringify(d)}`,
+  }
+}
+
+type Sent = { url: string; fields: Record<string, string> }
+let sent: Sent[]
+let importReply: (fields: Record<string, string>) => Response
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+beforeEach(() => {
+  sent = []
+  importReply = () => json({ ok: true, written: 3, sentence: '3 Zählerstände aus einer Tabelle eingelesen.' })
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const fields = init?.body instanceof FormData
+      ? Object.fromEntries([...init.body.entries()].map(([k, v]) => [k, typeof v === 'string' ? v : `Datei ${(v as File).name}`]))
+      : {}
+    sent.push({ url, fields })
+    if (url.startsWith('/api/import/readings/plan')) return json(planFor(JSON.parse(fields.decisions ?? '{"meters":{},"confirmed":[]}') as ReadingImportDecisions))
+    if (url.startsWith('/api/import/readings')) return importReply(fields)
+    return json({ ok: true })
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+function open(onDone = vi.fn(), onClose = vi.fn()) {
+  render(<UIProvider><ReadingImportDrawer propertyId="objekt-1" onClose={onClose} onDone={onDone} /></UIProvider>)
+  return { onDone, onClose }
+}
+const chooseFile = () => {
+  const input = screen.getByLabelText('CSV-Datei mit Zählerständen')
+  fireEvent.change(input, { target: { files: [new File(['Zähler;Datum;Stand\n'], 'staende.csv', { type: 'text/csv' })] } })
+}
+const lineOf = (line: number): HTMLElement => {
+  const el = document.querySelector<HTMLElement>(`tr[data-line="${line}"]`)
+  if (!el) throw new Error(`Zeile ${line} fehlt`)
+  return el
+}
+
+test('Ohne Datei: Vorlage zum Herunterladen, „Einlesen“ gesperrt, nichts gefragt', () => {
+  open()
+  expect(screen.getByRole('link', { name: 'Vorlage herunterladen (CSV)' }).getAttribute('href')).toBe('/api/import/readings/template')
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Einlesen' }).disabled).toBe(true)
+  expect(sent).toEqual([])
+})
+
+test('Vorschau je Zeile mit Kennzeichen und Grund; die Zählerwahl plant neu und zeigt den gewählten Wert', async () => {
+  open()
+  chooseFile()
+  await screen.findByText(/1 Zählerstand wird eingelesen \(von 4 Zeilen\); 1 Zeile wird abgelehnt\. Gespeichert wird erst mit „Einlesen“\./)
+  expect(sent[0]?.url).toBe('/api/import/readings/plan?property=objekt-1')
+  expect(sent[0]?.fields.table).toBe('Datei staende.csv')
+  expect(within(lineOf(2)).getByText('Zähler wählen')).toBeTruthy()
+  expect(within(lineOf(3)).getByText('Rückfrage')).toBeTruthy()
+  expect(within(lineOf(3)).getByText(/liegt unter dem vorigen Stand 100 m³/)).toBeTruthy()
+  expect(within(lineOf(4)).getByText('wird eingelesen')).toBeTruthy()
+  expect(within(lineOf(4)).getByText('Kaltwasser (EG links, Nr. KW-100)')).toBeTruthy()
+  // Was die Datei nannte, steht immer dabei, und der Stand ist der gelesene Wert mit Einheit.
+  expect(within(lineOf(4)).getByText('Datei: Nr. KW-100')).toBeTruthy()
+  expect(within(lineOf(4)).getByText('1234,5 m³ (Datei: 1.234,5)')).toBeTruthy()
+  expect(within(lineOf(3)).getByText('90 m³')).toBeTruthy()
+  expect(within(lineOf(5)).getByText('abgelehnt')).toBeTruthy()
+  expect(within(lineOf(5)).getByText('Zeile 5: Das Datum „31.02.2025“ gibt es nicht.')).toBeTruthy()
+  // Solange der Zähler fehlt, ist „Einlesen“ gesperrt und sagt warum.
+  const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Einlesen' })
+  expect(submit.disabled).toBe(true)
+  expect(document.getElementById(submit.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/Bitte wählen Sie zuerst oben den Zähler für 1 Zeile\./)
+
+  const select = screen.getByLabelText<HTMLSelectElement>(/Welcher Zähler ist „Wasseruhr“\?/)
+  expect([...select.options].map((o) => o.textContent)).toEqual(['Bitte wählen', 'Kaltwasser (EG links, Nr. KW-100)', 'Hauptzähler (Haus)', 'Nicht einlesen'])
+  expect(select.value).toBe('')
+  fireEvent.change(select, { target: { value: 'm2' } })
+  await waitFor(() => expect(within(lineOf(2)).getByText('wird eingelesen')).toBeTruthy())
+  // Der angezeigte Wert des Auswahlfelds ist der, der geschickt wurde.
+  expect(screen.getByLabelText<HTMLSelectElement>(/Welcher Zähler ist „Wasseruhr“\?/).value).toBe('m2')
+  expect(JSON.parse(sent.at(-1)?.fields.decisions ?? '')).toEqual({ meters: { [CHOICE.key]: 'm2' }, confirmed: [] })
+  expect(within(lineOf(2)).getByText('Hauptzähler (Haus)')).toBeTruthy()
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Einlesen' }).disabled).toBe(false)
+  expect(screen.getByText(/1 Zeile mit Rückfrage wird nur eingelesen, wenn Sie „Trotzdem einlesen“ anhaken\./)).toBeTruthy()
+})
+
+test('„Nicht einlesen“ und „Trotzdem einlesen“ gehen als Antworten mit; „Einlesen“ schickt Marke und Antworten und meldet den Rückweg', async () => {
+  const { onDone } = open()
+  chooseFile()
+  const select = await screen.findByLabelText<HTMLSelectElement>(/Welcher Zähler ist „Wasseruhr“\?/)
+  fireEvent.change(select, { target: { value: '__skip' } })
+  await waitFor(() => expect(within(lineOf(2)).getByText('nicht einlesen')).toBeTruthy())
+  fireEvent.click(within(lineOf(3)).getByLabelText(/Trotzdem einlesen/))
+  await screen.findByText(/2 Zählerstände werden eingelesen/)
+  const decisions = { meters: { [CHOICE.key]: '' }, confirmed: [3] }
+  fireEvent.click(screen.getByRole('button', { name: 'Einlesen' }))
+  await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+  const last = sent.at(-1)
+  expect(last?.url).toBe('/api/import/readings?property=objekt-1')
+  expect(JSON.parse(last?.fields.decisions ?? '')).toEqual(decisions)
+  expect(last?.fields.token).toBe(`marke:${JSON.stringify(decisions)}`)
+  expect(onDone).toHaveBeenCalledWith('3 Zählerstände eingelesen. Unter „Verlauf“ nehmen Sie das Einlesen mit „Rückgängig …“ in einem Schritt zurück.')
+})
+
+test('409 beim Einlesen: Die neue Vorschau steht da, mit dem Satz des Servers, und nichts gilt als eingelesen', async () => {
+  const { onDone } = open()
+  chooseFile()
+  fireEvent.change(await screen.findByLabelText(/Welcher Zähler ist „Wasseruhr“\?/), { target: { value: 'm1' } })
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Einlesen' }).disabled).toBe(false))
+  const fresh = planFor({ meters: { [CHOICE.key]: 'm1' }, confirmed: [] })
+  fresh.rows[2] = row(4, 'duplicate', { meterId: 'm1', message: 'Dieser Stand ist schon erfasst.' })
+  importReply = () => json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: { ...fresh, token: 'neu' } }, 409)
+  fireEvent.click(screen.getByRole('button', { name: 'Einlesen' }))
+  await screen.findByText('Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.')
+  expect(within(lineOf(4)).getByText('schon erfasst')).toBeTruthy()
+  expect(onDone).not.toHaveBeenCalled()
+})
+
+test('Eine Ablehnung der Datei steht als Fehler da, ohne Vorschau', async () => {
+  vi.stubGlobal('fetch', async () => json({ error: 'Der Tabelle fehlt die Spalte „Datum“.' }, 400))
+  open()
+  chooseFile()
+  await screen.findByText('Der Tabelle fehlt die Spalte „Datum“.')
+  expect(screen.queryByRole('table')).toBeNull()
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Einlesen' }).disabled).toBe(true)
+})
+
+test('Mehrdeutiger Stand: Die Vorschau fragt nach der Schreibweise, zeigt danach den gelesenen Wert, und die Wahl geht mit', async () => {
+  const question = { example: '123.456', german: 123456, technical: 123.456, lines: [2], conflict: false }
+  const planned = (d: ReadingImportDecisions): ReadingImportPreview => {
+    const value = d.numbers === 'german' ? 123456 : d.numbers === 'technical' ? 123.456 : undefined
+    const rows = [value === undefined
+      ? row(2, 'ambiguous', { valueText: '123.456', message: 'Zeile 2: Der Stand „123.456“ ist mehrdeutig: 123,456 oder 123456? Bitte wählen Sie oben, wie die Datei Zahlen schreibt.' })
+      : row(2, 'new', { meterId: 'm1', valueText: '123.456', value })]
+    return {
+      rows, choices: [], meters: METERS, numberQuestion: question,
+      summary: { total: 1, write: value === undefined ? 0 : 1, unconfirmed: 0, open: 0, ambiguous: value === undefined ? 1 : 0, skipped: 0, duplicates: 0, rejected: 0 },
+      ready: value !== undefined, token: `marke:${d.numbers ?? ''}`,
+    }
+  }
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const fields = init?.body instanceof FormData
+      ? Object.fromEntries([...init.body.entries()].map(([k, v]) => [k, typeof v === 'string' ? v : `Datei ${(v as File).name}`]))
+      : {}
+    sent.push({ url, fields })
+    if (url.startsWith('/api/import/readings/plan')) return json(planned(JSON.parse(fields.decisions ?? '{}') as ReadingImportDecisions))
+    return json({ ok: true, written: 1 })
+  })
+  const { onDone } = open()
+  chooseFile()
+  const select = await screen.findByLabelText<HTMLSelectElement>(/Wie schreibt die Datei Zahlen\? „123\.456“ bedeutet:/)
+  expect([...select.options].map((o) => o.textContent)).toEqual(['Bitte wählen', '123,456 (Punkt vor den Nachkommastellen)', '123456 (Punkt trennt Tausender)'])
+  expect(select.value).toBe('')
+  expect(within(lineOf(2)).getByText('Schreibweise wählen')).toBeTruthy()
+  // Ungelesen steht der Text der Datei da, kein gelesener Wert.
+  expect(within(lineOf(2)).getByText('123.456')).toBeTruthy()
+  const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Einlesen' })
+  expect(submit.disabled).toBe(true)
+  expect(document.getElementById(submit.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/Bitte wählen Sie zuerst oben, wie die Datei Zahlen schreibt/)
+
+  fireEvent.change(select, { target: { value: 'technical' } })
+  await waitFor(() => expect(within(lineOf(2)).getByText('123,456 m³ (Datei: 123.456)')).toBeTruthy())
+  expect(screen.getByLabelText<HTMLSelectElement>(/Wie schreibt die Datei Zahlen/).value).toBe('technical')
+  expect(JSON.parse(sent.at(-1)?.fields.decisions ?? '')).toEqual({ meters: {}, confirmed: [], numbers: 'technical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Einlesen' }))
+  await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+  expect(JSON.parse(sent.at(-1)?.fields.decisions ?? '')).toEqual({ meters: {}, confirmed: [], numbers: 'technical' })
+  expect(sent.at(-1)?.fields.token).toBe('marke:technical')
+})

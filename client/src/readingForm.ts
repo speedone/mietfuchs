@@ -4,8 +4,7 @@ import { parseQuantity } from './costForm'
 import type { Problem } from './formProblems'
 import { parseYearText } from './yearText'
 import type { Meter, MeterType, Reading } from './types'
-import { isCutoffReading } from './hcaForm'
-import { fmtDate } from './api'
+import { latestReading, readingQuestionLines } from '../../shared/readingQuestion.ts'
 import { asksCalibration } from './meterForm'
 import type { StaleFields } from './staleRecord'
 
@@ -93,8 +92,7 @@ export const PREFILLED_DATE_HINT = 'Vorbelegt ist das heutige Datum. Für die Ab
 
 // Die jüngste Ablesung einer Liste; am selben Tag die letzte der Liste, wie die Berechnung nach dem Sortieren die
 // spätere als Vorgänger des nächsten Segments nimmt. Eine Stelle für den Anhalt unter dem Feld und die Rückfrage.
-export const latestReading = <R extends Pick<Reading, 'date'>>(readings: readonly R[]): R | null =>
-  readings.reduce<R | null>((a, r) => (a === null || r.date >= a.date ? r : a), null)
+export { latestReading }
 
 // Ein Stand als Text fürs Feld: deutsches Komma, ohne Tausenderpunkt, keine Stelle geht verloren.
 const quantityText = (n: number): string => n.toLocaleString('de-DE', { useGrouping: false, maximumFractionDigits: 20 })
@@ -172,41 +170,8 @@ export function readingQuestion(
   // Stichtagswert stehen, statt eines Bedienelements, das es im Fenster nicht gibt.
   opts: { today: string; unit?: string; editingId?: string; meterType?: MeterType; elsewhere?: boolean },
 ): ReadingQuestion | null {
-  const text = (n: number) => `${n.toLocaleString('de-DE', { maximumFractionDigits: 20 })}${opts.unit ? ` ${opts.unit}` : ''}`
-  const hca = opts.meterType === 'hkv'
-  const negative = '; der Verbrauch dazwischen wäre negativ.'
-  const others = readings.filter((r) => r.meterId === candidate.meterId && r.id !== opts.editingId)
-  const previous = latestReading(others.filter((r) => r.date < candidate.date))
-  const next = others.filter((r) => r.date > candidate.date).reduce<Reading | null>((a, r) => (a === null || r.date < a.date ? r : a), null)
-  const lines: string[] = []
-  if (candidate.date > opts.today) lines.push(`Das Datum ${fmtDate(candidate.date)} liegt in der Zukunft.`)
-  if (previous) {
-    const before = `dem vorigen Stand ${text(previous.value)} vom ${fmtDate(previous.date)}`
-    if (candidate.replacement) {
-      if (candidate.oldEndValue != null && candidate.oldEndValue < previous.value) {
-        lines.push(`Der Endstand des alten Zählers ${text(candidate.oldEndValue)} liegt unter ${before}${negative}`)
-      }
-    } else if (candidate.value < previous.value) {
-      lines.push(`Der Stand ${text(candidate.value)} liegt unter ${before}${negative} ${opts.elsewhere
-        ? hca
-          ? 'Hat der Heizkostenverteiler am Stichtag auf null gesetzt, tragen Sie den Wert davor auf der Seite „Zähler & Stände“ unter den Ablesungen bei „Stichtagswert laut Anzeige“ ein; hier lassen Sie das Feld dann leer.'
-          : 'Wurde der Zähler getauscht, erfassen Sie den Wechsel auf der Seite „Zähler & Stände“ als Ablesung mit dem Haken „Zählerwechsel“; hier lassen Sie das Feld dann leer.'
-        : hca
-          ? 'Hat der Heizkostenverteiler am Stichtag auf null gesetzt, tragen Sie den Wert davor unter den Ablesungen bei „Stichtagswert laut Anzeige“ ein und klicken Sie auf „Stichtagswert speichern“.'
-          : 'Wurde der Zähler getauscht, haken Sie „Zählerwechsel“ an.'}`)
-    }
-  }
-  if (next) {
-    if (next.replacement === true) {
-      if (next.oldEndValue != null && next.oldEndValue < candidate.value) {
-        lines.push(isCutoffReading(opts.meterType ?? 'sonstig', next)
-          ? `Der Stand ${text(candidate.value)} liegt über dem Stichtagswert ${text(next.oldEndValue)} vom ${fmtDate(next.date)}${negative}`
-          : `Der Stand ${text(candidate.value)} liegt über dem Endstand des alten Zählers ${text(next.oldEndValue)} beim Zählerwechsel am ${fmtDate(next.date)}${negative}`)
-      }
-    } else if (next.value < candidate.value) {
-      lines.push(`Der Stand ${text(candidate.value)} liegt über dem folgenden Stand ${text(next.value)} vom ${fmtDate(next.date)}${negative}`)
-    }
-  }
+  // Die Sätze stehen in shared/readingQuestion.ts, weil das Einlesen aus einer Tabelle (#695) dieselben stellt.
+  const lines = readingQuestionLines(candidate, readings, opts)
   if (lines.length === 0) return null
   const editing = opts.editingId !== undefined
   return { title: editing ? 'Ablesung trotzdem speichern?' : 'Ablesung trotzdem anlegen?', message: lines.join(' '), confirmLabel: editing ? 'Trotzdem speichern' : 'Trotzdem anlegen' }

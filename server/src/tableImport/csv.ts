@@ -1,0 +1,104 @@
+// Eine Tabelle als CSV lesen (#695): rein, Datei hinein, Kopfzeile und Zeilen heraus. Bewusst nur CSV, denn dafür
+// braucht es keine weitere Abhängigkeit; jedes Tabellenprogramm speichert es. Gelesen wird, was diese Programme
+// wirklich schreiben: Trennzeichen Semikolon (deutsche Einstellung), Komma oder Tabulator, Anführungszeichen um Zellen
+// mit Trennzeichen oder Umbruch (verdoppelt als Zeichen), Zeilenenden von Windows, ein Byte-Order-Mark am Anfang.
+// Die Kodierung errät derselbe Baustein wie beim Kontoauszug (`decodeText` in bank/read.ts): gültiges UTF-8 gilt,
+// sonst Windows-1252, wie es deutsche Tabellenprogramme lange geschrieben haben; dazu UTF-16 mit Marke („Unicode-Text“).
+
+import { decodeText } from '../bank/read.ts'
+
+// Zehn Jahre Monatsstände von 40 Zählern sind 4.800 Zeilen und rund 200 KB.
+export const MAX_TABLE_BYTES = 2 * 1024 * 1024
+export const MAX_TABLE_ROWS = 5000
+
+// `line`: die Zeile, wie das Tabellenprogramm sie zählt (die Kopfzeile ist 1), damit eine Ablehnung sie nennen kann.
+export type CsvRow = { line: number; cells: string[] }
+export type CsvTable = { header: string[]; rows: CsvRow[] }
+export type CsvRead = { table: CsvTable } | { problem: string }
+
+const NOT_CSV = 'Die Datei ist keine CSV-Datei. Speichern Sie die Tabelle in Ihrem Tabellenprogramm über „Speichern unter“ als CSV und wählen Sie diese Datei.'
+
+function textOf(data: Buffer): string | null {
+  if (data.length >= 2 && data[0] === 0xff && data[1] === 0xfe) return new TextDecoder('utf-16le').decode(data.subarray(2))
+  if (data.length >= 2 && data[0] === 0xfe && data[1] === 0xff) return new TextDecoder('utf-16be').decode(data.subarray(2))
+  // Ein Nullbyte steht in keiner Textdatei; so beginnt auch jede Arbeitsmappe (ein ZIP-Archiv).
+  if (data.includes(0)) return null
+  return decodeText(data).replace(/^﻿/, '')
+}
+
+// Das Trennzeichen, das in der Kopfzeile außerhalb von Anführungszeichen am häufigsten steht; bei Gleichstand das
+// Semikolon. Ein Komma in „1234,5“ entscheidet so nichts, solange die Kopfzeile Semikolons trägt.
+function delimiterOf(text: string): string {
+  const counts = new Map<string, number>([[';', 0], [',', 0], ['\t', 0]])
+  let quoted = false
+  for (const ch of text) {
+    if (ch === '"') quoted = !quoted
+    else if (!quoted && (ch === '\n' || ch === '\r')) break
+    else if (!quoted && counts.has(ch)) counts.set(ch, (counts.get(ch) ?? 0) + 1)
+  }
+  let best = ';'
+  for (const [ch, n] of counts) if (n > (counts.get(best) ?? 0)) best = ch
+  return best
+}
+
+// Alle Datensätze. Ein Anführungszeichen öffnet eine Zelle nur an ihrem Anfang; mitten im Text ist es ein Zeichen
+// (`Zähler 3/4"`), wie die Tabellenprogramme es lesen.
+function recordsOf(text: string, delimiter: string): string[][] {
+  const records: string[][] = []
+  let record: string[] = []
+  let cell = ''
+  let quoted = false
+  let wasQuoted = false
+  const endCell = () => {
+    record.push(wasQuoted ? cell : cell.trim())
+    cell = ''
+    wasQuoted = false
+  }
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (quoted) {
+      if (ch !== '"') cell += ch
+      else if (text[i + 1] === '"') { cell += '"'; i++ }
+      else quoted = false
+    } else if (ch === '"' && cell.trim() === '' && !wasQuoted) {
+      cell = ''
+      quoted = true
+      wasQuoted = true
+    } else if (ch === delimiter) endCell()
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++
+      endCell()
+      records.push(record)
+      record = []
+    } else if (!wasQuoted || ch?.trim() !== '') cell += ch
+  }
+  if (cell !== '' || wasQuoted || record.length > 0) {
+    endCell()
+    records.push(record)
+  }
+  return records.map((r) => r.map((c) => c.trim()))
+}
+
+export function readCsv(data: Buffer): CsvRead {
+  if (data.length > MAX_TABLE_BYTES) return { problem: `Die Datei ist zu groß für eine Tabelle; höchstens ${MAX_TABLE_BYTES / 1024 / 1024} MB sind möglich. Bitte teilen Sie die Tabelle auf, zum Beispiel je Jahr.` }
+  const text = textOf(data)
+  if (text === null) return { problem: NOT_CSV }
+  // Eine Zeile „sep=;“ am Anfang nennt dem Tabellenprogramm das Trennzeichen; es zeigt sie nicht und zählt sie nicht.
+  const sep = /^sep=(.)\r?\n?/i.exec(text)
+  const body = sep ? text.slice(sep[0].length) : text
+  const records = recordsOf(body, sep?.[1] ?? delimiterOf(body))
+  // Leere Zeilen zählen mit (das Tabellenprogramm zählt sie auch), tragen aber nichts.
+  const filled = records.map((cells, i) => ({ line: i + 1, cells })).filter((r) => r.cells.some((c) => c !== ''))
+  const [head, ...rows] = filled
+  if (!head) return { problem: 'Die Datei ist leer.' }
+  if (rows.length > MAX_TABLE_ROWS) return { problem: `Die Tabelle hat mehr als ${MAX_TABLE_ROWS.toLocaleString('de-DE')} Zeilen. Bitte teilen Sie sie auf, zum Beispiel je Jahr.` }
+  return { table: { header: head.cells, rows } }
+}
+
+// Eine Zelle für die Vorlage: in Anführungszeichen, wenn sie Trennzeichen, Anführungszeichen oder Umbruch trägt.
+const csvCell = (v: string): string => (/[";\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
+
+// Eine Vorlage zum Herunterladen: Semikolon und Byte-Order-Mark, damit ein deutsches Tabellenprogramm sie beim
+// Doppelklick in Spalten und mit Umlauten öffnet; Zeilenenden von Windows.
+export const csvTemplate = (rows: readonly (readonly string[])[]): string =>
+  `﻿${rows.map((r) => r.map(csvCell).join(';')).join('\r\n')}\r\n`

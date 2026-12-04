@@ -14,7 +14,13 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Vermieter) und die Mietverhältnisse. Eine Garage oder ein Stellplatz bekommt 0 m² und wird an
    0 Personen vermietet. Personenzahl, Vorauszahlung, Kaltmiete und Pauschale werden als
    **Staffel** geführt („ab X gilt Y“): Geburt, Auszug einzelner Personen oder
-   Vorauszahlungs-Erhöhungen brauchen kein neues Mietverhältnis. Je Mietverhältnis lässt sich das
+   Vorauszahlungs-Erhöhungen brauchen kein neues Mietverhältnis. Führst du deine Mieter in einer
+   Tabelle, liest „Mietverhältnisse einlesen“ sie aus einer CSV-Datei ein (Spalten Wohnung, Mieter,
+   Einzug, Auszug, Personen, Kaltmiete, Vorauszahlung, Gilt ab; eine Vorlage gibt es im Fenster): Eine
+   Änderung der Miete oder der Personen ist eine weitere Zeile desselben Mietverhältnisses mit dem Tag in
+   „Gilt ab“. Die Vorschau zeigt je Mietverhältnis, was angelegt wird; eine unbekannte Wohnung wählst du
+   aus, eine Überschneidung bestätigst du, ein schon erfasstes wird nie geändert, und im Verlauf nimmst
+   du das Einlesen in einem Schritt zurück. Je Mietverhältnis lässt sich das
    **Nebenkostenmodell** wählen: Abrechnung, Pauschale oder Inklusivmiete, getrennt für kalte
    Betriebskosten und Heizung. Das Formular fragt danach über der Kaltmiete („Wie zahlt der Mieter die
    Nebenkosten?“) und zeigt darunter den passenden Betrag. Neben dem Vertragsdatum steht die **Fälligkeit der Miete**: „Wie
@@ -70,6 +76,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Wohnung misst das ganze Haus (Hauptzähler) oder einen Teil davon, etwa den Allgemeinstrom oder den
    Garten. Einen Stand, den du nicht ablesen konntest, kennzeichnest du als „geschätzt“ mit Begründung;
    gerechnet wird mit ihm wie mit einem abgelesenen, und die Abrechnung nennt die Schätzung beim Mieter.
+   Führst du die Stände in einer Tabelle, liest „Zählerstände einlesen“ sie aus einer CSV-Datei ein
+   (Spalten Zählernummer, Zähler, Wohnung, Datum, Stand; eine Vorlage gibt es im Fenster): Eine Vorschau
+   zeigt je Zeile, was geschieht, schon erfasste Stände werden übersprungen, Zeilen in einem
+   abgeschlossenen Zeitraum abgelehnt, und im Verlauf nimmst du das Einlesen in einem Schritt zurück.
 5. **Heizkosten** (sobald eine Heizanlage angelegt ist): Rechnungen des Versorgers als Lieferungen,
    bei Öl, Flüssiggas, Pellets, Holz und Kohle mit Vorrat; die eigene Heizkostenabrechnung nach
    §§ 7 bis 9 HeizkostenV (Grund- und Verbrauchskosten, Warmwasseranteil gemessen oder nach
@@ -227,7 +237,7 @@ Hausgeldabrechnung, mehrere Objekte, Garage oder Stellplatz, Pauschale oder Inkl
 fertige Abrechnung eines Messdienstes, CO₂-Kosten aufteilen, Heizkosten selbst abrechnen,
 Brennstoff mit Tank oder Lager, Kesseltausch und mehrere Heizungen, den Abrechnungszeitraum Mai
 bis April, den Mieterwechsel mit Leerstand, die Kaution vom Eingang bis zum Auszug, den Kontoauszug
-mit dem Zuordnen der Mieteingänge, die Anmeldung mit Passwort im Netz und das
+mit dem Zuordnen der Mieteingänge, das Einlesen von Zählerständen aus einer Tabelle, die Anmeldung mit Passwort im Netz und das
 Programmfenster, das sich mit einem Mietfuchs im Heimnetz verbindet. Jede nennt, ob sie auf
 dich zutrifft, die Schritte mit einem Knopf zur passenden Seite, ein nachgerechnetes Beispiel, die
 Rechtslage und was Mietfuchs noch nicht kann. Dazu kommt ein Lexikon der Fachbegriffe.

@@ -1175,6 +1175,23 @@ export const GLOSSARY = {
     needed: 'Wenn Sie nach Verbrauch abrechnen. Ablesen am besten immer zum 31.12. Konnten Sie einen Stand nicht ablesen und haben ihn geschätzt, haken Sie bei der Ablesung „Stand geschätzt (nicht abgelesen)“ an und tragen die Begründung ein; Mietfuchs rechnet mit dem Stand wie mit einem abgelesenen und nennt die Schätzung beim Verbrauch des Mieters. Ob die Kosten auf abgelesenen Werten oder einer Schätzung beruhen, ist für die formelle Ordnungsmäßigkeit der Abrechnung ohne Bedeutung; ob die Schätzung inhaltlich stimmt, ist eine andere Frage. Bei Wärme und Warmwasser darf nur bei Geräteausfall oder aus anderen zwingenden Gründen geschätzt werden.',
     norm: '§ 9a HeizkostenV; BGH, Urteil vom 12.11.2014, VIII ZR 112/14',
   },
+  // #695: Zählerstände aus einer CSV-Datei. Keine Rechtsaussage; das Beispiel rechnet guides.test.ts mit dem Plan nach.
+  readingImport: {
+    topic: 'meters',
+    title: 'Zählerstände einlesen',
+    short: 'Statt jeden Stand einzeln einzutippen, lesen Sie eine Tabelle als CSV-Datei ein: je Zeile der Zähler (Zählernummer, sonst Name und Wohnung), das Datum und der Stand. Vor dem Speichern zeigt eine Vorschau je Zeile, was geschieht; schon erfasste Stände werden übersprungen, und das Einlesen lässt sich im Verlauf in einem Schritt zurücknehmen.',
+    example: 'Eine Tabelle mit 4 Zeilen, der Zähler steht am 31.12.2024 bei 100 m³: 142,5 am 31.12.2025 wird eingelesen, dieselbe Zeile noch einmal übersprungen, 90 am 30.06.2025 ist eine Rückfrage (unter dem vorigen Stand), und ein unbekannter Zähler wartet auf Ihre Auswahl.',
+    needed: 'Wenn Sie Stände mehrerer Jahre oder vieler Zähler nachtragen oder sie ohnehin in einer Tabelle führen. Für eine einzelne Ablesung ist das Fenster der Ablesung auf der Seite Zähler der kürzere Weg. Einen Zählerwechsel erfassen Sie immer dort, denn er braucht den Endstand des alten Zählers.',
+  },
+  // #695, zweite Stufe: Mietverhältnisse aus einer CSV-Datei. Keine Rechtsaussage; das Beispiel rechnet guides.test.ts
+  // mit dem Plan nach.
+  tenancyImport: {
+    topic: 'tenants',
+    title: 'Mietverhältnisse einlesen',
+    short: 'Statt jedes Mietverhältnis einzeln anzulegen, lesen Sie eine Tabelle als CSV-Datei ein: je Zeile Wohnung, Mieter, Einzug, Personen, Kaltmiete und Vorauszahlung. Eine Änderung steht in einer weiteren Zeile mit dem Tag in Gilt ab. Vor dem Speichern zeigt eine Vorschau, was angelegt wird; im Verlauf nehmen Sie das Einlesen in einem Schritt zurück.',
+    example: 'Zwei Zeilen für Familie Müller mit Einzug am 01.03.2024: 180,00 € Vorauszahlung, dann 200,00 € ab 01.01.2025. Daraus wird 1 Mietverhältnis mit einer Staffel der Vorauszahlung: 180,00 € ab 03.2024 und 200,00 € ab 01.2025.',
+    needed: 'Wenn Sie viele Mieter oder frühere Jahre aus einer Tabelle übernehmen. Für einen einzelnen Mieter ist „+ Mietverhältnis anlegen“ der kürzere Weg, und ein erfasstes Mietverhältnis ändern Sie immer im Formular.',
+  },
   // #342: Einheit des Zählers; die Faktoren stehen in shared/meterUnits.ts.
   meterUnit: {
     topic: 'meters',

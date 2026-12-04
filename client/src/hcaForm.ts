@@ -89,7 +89,7 @@ export function cutoffReadingBody(meterId: string, f: CutoffForm): { body: { met
   return { body: { meterId, date: f.date, value: 0, replacement: true, oldEndValue: value } }
 }
 // Ist eine Ablesung ein Stichtagswert (Rücksetzen auf 0 mit dem Wert davor)?
-export const isCutoffReading = (type: MeterType, r: { replacement?: boolean; value: number }): boolean => type === 'hkv' && r.replacement === true && r.value === 0
+export { isCutoffReading } from '../../shared/readingQuestion.ts'
 
 // Werte des Ablesedienstes (Entwurf 5.6).
 export type ServiceRowForm = { unitId: string; from: string; to: string; heat: string; heatUnit: ServiceHeatUnit; water: string }

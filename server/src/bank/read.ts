@@ -39,7 +39,7 @@ const MAX_ZIP_DEPTH = 8
 
 // MT940 kommt ohne Angabe der Kodierung. Ist die Datei gültiges UTF-8, gilt das; sonst ist sie
 // fast immer ISO-8859-1 bzw. Windows-1252, wie es deutsche Banken lange geschrieben haben.
-function decodeText(data: Buffer): string {
+export function decodeText(data: Buffer): string {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(data)
   } catch {

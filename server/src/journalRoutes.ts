@@ -79,6 +79,10 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/bank/links': s('Umsätze aus dem Kontoauszug gebucht', 'bank_transaction_links'),
   'DELETE /api/bank/links/:id': s('Zuordnung gelöst', 'bank_transaction_links'),
   'PUT /api/bank/transactions/:id': s('Umsatz zurückgeholt', 'bank_transactions'),
+  // #695: Der Satz nennt danach die Zahl („24 Zählerstände aus einer Tabelle eingelesen“, `retitleCurrentGroup`); die
+  // Vorschau (…/plan) liest nur.
+  'POST /api/import/readings': s('Zählerstände aus einer Tabelle eingelesen', 'readings'),
+  'POST /api/import/tenancies': s('Mietverhältnisse aus einer Tabelle eingelesen', 'tenancies'),
   'POST /api/co2-refunds': s('CO₂-Erstattung angelegt'),
   'PUT /api/co2-refunds/:id': s('CO₂-Erstattung geändert'),
   'DELETE /api/co2-refunds/:id': s('CO₂-Erstattung gelöscht'),
@@ -133,6 +137,9 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   // #188: Vorschau eines Kontoauszugs; schreibt nichts.
   'POST /api/bank/import/plan',
   'POST /api/bank/links/plan',
+  // #695: Vorschau einer Tabelle mit Zählerständen; schreibt nichts.
+  'POST /api/import/readings/plan',
+  'POST /api/import/tenancies/plan',
   'POST /api/heating-plants/:id/period/preview',
   'POST /api/heating-plants/:id/separate/preview',
   'POST /api/properties/:id/period/preview',
