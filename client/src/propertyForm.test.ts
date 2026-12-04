@@ -292,6 +292,10 @@ describe('#761: geerbte Angaben des Vermieters', () => {
   test('Feld und Karte nennen den geerbten Wert im Wortlaut', () => {
     expect(inheritedFieldHint('landlordAddress', '', settings)).toBe('Leer: aus den Einstellungen „Hauptstr. 1, 12345 Ort“.')
     expect(inheritedFieldHint('landlordAddress', 'Am Hang 3', settings)).toBeUndefined()
+    // #791: auch am Feld „Vermieter“, wie an Anschrift, Kontakt und IBAN
+    expect(inheritedFieldHint('landlordName', '', settings)).toBe('Leer: aus den Einstellungen „Erika Muster“.')
+    expect(inheritedFieldHint('landlordName', 'Max Muster', settings)).toBeUndefined()
+    expect(inheritedFieldHint('landlordName', '', { ...settings, landlordName: '' })).toBeUndefined()
     const p = { id: 'o', name: 'X', kind: 'mfh' as const, address: '', landlordName: 'Erika und Max Muster', iban: null, paymentDeadlineDays: null, landlordAddress: null, landlordContact: null }
     const rows = Object.fromEntries(propertySummary(p, settings).map((r) => [r.label, r.value]))
     expect([rows['Anschrift des Vermieters'], rows.Kontakt, rows.IBAN]).toEqual(['aus den Einstellungen: Hauptstr. 1, 12345 Ort', 'aus den Einstellungen: Tel. 1', 'aus den Einstellungen: DE02 1203 0000 0000 2020 51'])

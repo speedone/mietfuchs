@@ -23,7 +23,9 @@
   .tenant-overview-print th:nth-child(3), .tenant-overview-print th:nth-child(4) { width: 14%; }
   .tenant-overview-print th:nth-child(5) { width: 17%; }
   .tenant-overview-print th:nth-child(6) { width: 23%; }
-  .tenant-overview-print td.num { overflow-wrap: anywhere; }
+  /* #791: Die Spalten sind fest (table-layout: fixed), ein langes Wort verschiebt hier keine Spalte; ohne Umbruch ragte ein
+     langer Objektname in „Zwischensumme …“ in die nächste Spalte. */
+  .tenant-overview-print td.num, .tenant-overview-print td:first-child { overflow-wrap: anywhere; }
   .tenant-overview-print th, .tenant-overview-print td { border: 1px solid var(--text); padding: 1mm 1.5mm; text-align: left; vertical-align: top; }
   .tenant-overview-print th.num, .tenant-overview-print td.num { text-align: right; }
   .tenant-overview-print th { font-weight: var(--weight-strong); background: none; color: var(--text); }

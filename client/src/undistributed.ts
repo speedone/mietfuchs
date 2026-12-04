@@ -50,11 +50,12 @@ export function undistributedDeadlineSentence(u: Pick<Undistributed, 'deadline'>
 }
 
 // Der Hinweis der Seite Abrechnung dazu (`pageChecks`), solange die Abrechnung offen ist; einmal je Abrechnung.
+export const UNDISTRIBUTED_DEADLINE_CODE = 'page.undistributed-deadline'
 export function undistributedDeadlineNotice(u: Undistributed): Notice | null {
   const sentence = undistributedDeadlineSentence(u)
   if (!sentence) return null
   return {
-    code: 'page.undistributed-deadline',
+    code: UNDISTRIBUTED_DEADLINE_CODE,
     level: 'warning',
     title: 'Abrechnungsfrist und nicht verteilte Kosten',
     text: `Kosten von ${fmtEuro(u.cents)}${undistributedItems(u)} sind noch nicht auf die Mieter verteilt. ${sentence}`,

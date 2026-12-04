@@ -76,7 +76,7 @@ import {
 } from './db/heatingSettlements.ts'
 import {
   changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit,
-  findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementHistory, updateEntity, updateProperty,
+  findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, settlementHistory, updateEntity, updateProperty,
   TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, type CollectionName,
 } from './db/repository.ts'
 import { recordMark } from '../../shared/recordMark.ts'
@@ -1477,7 +1477,17 @@ async function linkPlanOf(db: Database, req: Request): Promise<LinkPlanned> {
   const parsed = parseLinkDecisions(bodyObject(req).decisions)
   if ('error' in parsed) throw new RouteProblem(400, parsed.error)
   const { ctx, views } = await readBankState(db, await bankLedgerOf(db))
-  const plan = planBankLinks(parsed.decisions, views.filter((v) => v.openCents !== 0).map((v) => ({ tx: v, openCents: v.openCents })), ctx)
+  // #791: Bestimmungen für eine Abrechnung schon in der Vorschau gegen den Bestand prüfen, je Mietverhältnis und Schlüssel einmal.
+  const designations = new Map<string, string | null>()
+  for (const d of parsed.decisions) {
+    if (!('parts' in d)) continue
+    for (const p of d.parts) {
+      const key = p.target.type === 'newPayment' ? p.target.designatedSettlement : undefined
+      if (key !== undefined && !designations.has(`${p.tenancyId}\n${key}`)) designations.set(`${p.tenancyId}\n${key}`, await settlementDesignationProblem(db, p.tenancyId, key))
+    }
+  }
+  const plan = planBankLinks(parsed.decisions, views.filter((v) => v.openCents !== 0).map((v) => ({ tx: v, openCents: v.openCents })), ctx,
+    (tenancyId, key) => designations.get(`${tenancyId}\n${key}`) ?? null)
   return { plan, decisions: parsed.decisions, token: linkToken(plan, parsed.decisions) }
 }
 const linkPreview = ({ plan, token }: LinkPlanned) => ({ problems: plan.problems, sentence: plan.sentence, token })
@@ -1529,7 +1539,9 @@ app.get('/api/deposit-entries/statements', async (req, res) => {
       ...ledger.rows.map((r): [string, number] => [r.tenancyId, Math.max(0, -r.closingBalanceCents)]),
       ...ledger.carriedOnly.map((c): [string, number] => [c.tenancyId, c.openCents + c.notDemandableCents]),
     ])
-    return depositStatements(db, await propertyOf(db, req), today(), openRent)
+    // #791: der offene Rest der letzten Abrechnung aus den offenen Posten (#763), im Vorzeichen des Saldos (Guthaben positiv)
+    const openClaims = new Map(claimsOfStock(await readStock(db)).open.map((o): [string, number] => [o.key, -o.openCents]))
+    return depositStatements(db, await propertyOf(db, req), today(), openRent, openClaims)
   }))
 })
 app.post('/api/deposit-entries', async (req, res) => {

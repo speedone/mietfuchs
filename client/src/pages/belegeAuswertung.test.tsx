@@ -158,3 +158,12 @@ test('Jahr der Buchung: als Text mit „Jahr ändern“, das Feld auf Wunsch; mi
   expect(screen.getByRole('button', { name: 'Speichern (Jahr der Buchung)' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Jahr ändern' })).toBeNull()
 })
+
+// #791: Im Kopf des Eingangs standen drei Ampelpunkte mit Zahl ohne Beschriftung; die Zahl trägt jetzt ihr Wort, die Punkte
+// sind nur Schmuck.
+test('Ampelzählung im Kopf: jede Zahl mit ihrem Wort, die Punkte für Vorleser ausgeblendet', async () => {
+  await evaluated()
+  const line = await screen.findByText(/erkannt/, { selector: 'div' }, SLOW)
+  expect(line.textContent?.replace(/\s+/g, ' ')).toMatch(/^1 Vorschlag erkannt: \d+ grün · \d+ gelb · \d+ rot$/)
+  expect([...line.querySelectorAll('.ampel')].every((d) => d.getAttribute('aria-hidden') === 'true')).toBe(true)
+})

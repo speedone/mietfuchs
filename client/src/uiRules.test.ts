@@ -1356,3 +1356,19 @@ test('verdeckt: Druck nur ein Satz', () => {
   expect(twCss).toMatch(/@media print\s*\{[^}]*html\.access-covered body > \*[^}]*display: none !important/)
   expect(twCss).toMatch(/html\.access-covered body::before\s*\{[^}]*content: "Mietfuchs ist abgemeldet/)
 })
+
+// #791: Mitteilungen standen unten links über „Hilfe & Begriffe“ und „Design“ der Seitenleiste. Am Rechner beginnen sie
+// rechts neben ihr (dieselbe Breite `--sidebar-w`); nachgemessen in Chromium: links bei 250 px statt 20 px.
+test('Mitteilungen stehen am Rechner neben der Seitenleiste, nicht darüber', () => {
+  const rule = (selector: string) => css.slice(css.indexOf(`\n${selector} {`), css.indexOf('}', css.indexOf(`\n${selector} {`)))
+  expect(rule('.sidebar')).toMatch(/width: var\(--sidebar-w\)/)
+  expect(rule('.toast-wrap')).toMatch(/left: calc\(var\(--sidebar-w\) \+ var\(--space-5\)\)/)
+})
+
+// #791: Die Sammelmeldung im Fuß eines Seitenfensters belegte am Handy bis zu 40 % der Höhe. Dort höchstens ein Viertel
+// (nachgemessen in Chromium, „Neues Mietverhältnis“ ohne Angaben bei 375 × 667: 167 statt 225 px).
+test('die Sammelmeldung im Seitenfenster belegt am Handy höchstens ein Viertel der Höhe', () => {
+  const cap = twCss.slice(twCss.indexOf('@utility summary-cap {'), twCss.indexOf('\n}', twCss.indexOf('@utility summary-cap {')))
+  expect(cap).toMatch(/max-height: 40dvh;/)
+  expect(cap).toMatch(/@media screen and \(max-width: 899px\) \{\s*max-height: 25dvh;/)
+})

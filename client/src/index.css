@@ -72,6 +72,7 @@
   --field-s: 8.5rem; --field-m: 13rem; --field-l: 21rem; --field-hint: 15rem; /* Breitenstufen der Felder (#346 Schritt 7b, tw.css); in rem, denn `ch` fiel in Firefox um ein Viertel schmaler aus */
   /* Am Handy (< 900 px, #346 Schritt 9): Höhe des Kopfs und der unteren Leiste ohne Sicherheitsrand */
   --head-h: 56px; --bar-h: 52px;
+  --sidebar-w: 230px; /* Breite der Seitenleiste; Mitteilungen stehen rechts daneben, nicht über „Hilfe & Begriffe“ (#791) */
   /* Ein Fokusrahmen für alles: 2 px Kartenfarbe, dann 2 px Akzent */
   --focus-ring: 0 0 0 2px var(--card), 0 0 0 4px var(--accent);
   --page-max: 1120px;
@@ -144,7 +145,7 @@ body {
    Beenden) auf langen Seiten erst nach langem Scrollen im Bild. Bei kleiner Fensterhöhe scrollt
    sie selbst; die eigene Scrollleiste ist schmal, damit sie die Leiste nicht zerschneidet. */
 .sidebar {
-  width: 230px; flex-shrink: 0; background: var(--sidebar); color: var(--sidebar-text);
+  width: var(--sidebar-w); flex-shrink: 0; background: var(--sidebar); color: var(--sidebar-text);
   border-right: 1px solid var(--line); padding: max(var(--space-5), env(safe-area-inset-top)) var(--space-3) var(--space-5) max(var(--space-3), env(safe-area-inset-left));
   display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; height: 100vh; overflow-y: auto;
   scrollbar-width: thin; scrollbar-color: var(--control-border) transparent;
@@ -520,7 +521,7 @@ dialog.drawer {
 .field-group .field-add { margin-top: 10px; }
 
 /* ---------- Toasts ---------- */
-.toast-wrap { inset: auto; margin: 0; padding: 0; border: none; background: none; overflow: visible; color: inherit; position: fixed; left: max(var(--space-5), env(safe-area-inset-left)); bottom: max(var(--space-5), env(safe-area-inset-bottom)); z-index: 60; display: flex; flex-direction: column; gap: var(--space-2); }
+.toast-wrap { inset: auto; margin: 0; padding: 0; border: none; background: none; overflow: visible; color: inherit; position: fixed; left: calc(var(--sidebar-w) + var(--space-5)); bottom: max(var(--space-5), env(safe-area-inset-bottom)); z-index: 60; display: flex; flex-direction: column; gap: var(--space-2); }
 .toast { display: flex; align-items: center; gap: 9px; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: var(--radius-m); padding: 10px var(--space-4) 10px 13px; font-size: var(--text-m); box-shadow: var(--shadow-2); animation: toast-in 0.2s ease; max-width: 360px; }
 .toast .toast-ic { font-size: var(--text-m); }
 .toast.ok { border-left-color: var(--green); }

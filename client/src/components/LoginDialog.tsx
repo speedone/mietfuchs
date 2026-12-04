@@ -136,7 +136,7 @@ export function SessionWarning({ remainingMs, onStay, onClose }: { remainingMs: 
     }
   }, [])
   return (
-    <dialog ref={ref} role="alertdialog" aria-labelledby={titleId} aria-describedby={textId} className="confirm no-print"
+    <dialog ref={ref} role="alertdialog" aria-labelledby={titleId} aria-describedby={textId} className="confirm no-print" data-session-warning=""
       onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); onClose() } }}>
       <div className="dialog">
         <h2 id={titleId}>Ihre Anmeldung endet gleich</h2>

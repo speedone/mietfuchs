@@ -12,6 +12,26 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   gedeckt“) steht jetzt in voller Breite der Karte unter den Angaben des Zählers und in normaler Schrift; bisher stand
   er fett in einer schmalen Spalte neben den Knöpfen und brach nach zwei, drei Wörtern um.
 
+- Kleinere Befunde aus der Abnahme zu 0.20.0, keiner ändert eine Zahl der Abrechnung ([#791](https://github.com/speedone/mietfuchs/issues/791)):
+  - Kontoauszug: „+ weiterer Teil“ trägt den Rest; stand im ersten Teil der volle Betrag, folgt der neue Teil dem Rest,
+    sobald Sie den ersten kürzen, statt bei 0,00 zu bleiben. Eine Zahlung für eine Abrechnung, die nicht (mehr)
+    abgeschlossen ist oder in der der Mieter kein Ergebnis hat, nennt schon die Vorschau als Problem, nicht erst das
+    Buchen.
+  - Kaution, Aufstellung zum Auszug: Die Zeile zur letzten Abrechnung nennt jetzt auch, was davon noch offen ist
+    („davon offen …“, „erledigt“), nicht nur das Ergebnis.
+  - Anmeldung: „Schließen“ in der Vorwarnung „Ihre Anmeldung endet gleich“ verlängerte die Sitzung wie „Angemeldet
+    bleiben“, und die Vorwarnung kam bis zum Ende immer wieder. Jetzt kommt sie einmal, und nur „Angemeldet bleiben“
+    verlängert.
+  - Abschließen beim vorläufigen Stand: Die Rückfrage nennt die Abrechnungsfrist einmal, nicht danach noch einmal als
+    offene Warnung.
+  - Druck „Ergebnis je Mieter“: Die Spaltenüberschrift „Vorauszahlungen“ und ein langer Objektname bleiben in ihrer
+    Spalte.
+  - Mitteilungen stehen am Rechner rechts neben der Seitenleiste, nicht mehr über „Hilfe & Begriffe“ und „Design“. Die
+    Fehlerliste in einem Seitenfenster belegt am Handy höchstens ein Viertel der Höhe.
+  - Belege: Die Zählung im Kopf des Eingangs nennt „grün“, „gelb“ und „rot“ in Worten. Am Feld „Vermieter“ eines
+    abweichenden Vermieters steht, welcher Name leer aus den Einstellungen gilt. Der Mieterwechsel zeigt ohne Datum nicht
+    mehr „endet am -“.
+
 ### Hinzugefügt
 
 - Mietkonto: Auszug und Zahlungserinnerung je Mieter als Brief ([#696](https://github.com/speedone/mietfuchs/issues/696)).

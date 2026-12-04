@@ -3,7 +3,7 @@
 // Seite (Auswahl bleibt nach einer 409). Geld rechnet nur der Server; hier steht nur der Rest der Teile zur Anzeige.
 import { fmtDate, fmtEuro, parseEuro } from '../api'
 import { formatIban } from '../../../shared/iban.ts'
-import { ambiguousTenancies, BANK_MONTH_HINT, isUntouched, noSuggestionText, removePart, rowProblem, SET_ASIDE_OPTIONS, suggestedMonth, suggestionText, targetOptionsFor, type BankRow, type RowPart, type RowTarget } from '../bankView'
+import { addPart, ambiguousTenancies, BANK_MONTH_HINT, changePart, isUntouched, noSuggestionText, removePart, rowProblem, SET_ASIDE_OPTIONS, suggestedMonth, suggestionText, targetOptionsFor, type BankRow, type RowPart, type RowTarget } from '../bankView'
 import type { BankSetAside } from '../types'
 import type { TenancyOption } from './BankImportDrawer'
 import { FieldMessage } from './Field'
@@ -99,13 +99,7 @@ export default function BankOpenTable({ rows, tenancies, problems, busy, onChang
         {rows.map((row) => {
           const { tx } = row
           const s = tx.suggestion
-          const setPart = (i: number, patch: Partial<RowPart>) => onChange(tx.id, { ...row, parts: row.parts.map((p, k) => {
-            if (k !== i) return p
-            const next = { ...p, ...patch }
-            if (next.amountText === undefined) delete next.amountText
-            if (next.month === undefined) delete next.month
-            return next
-          }) })
+          const setPart = (i: number, patch: Partial<RowPart>) => onChange(tx.id, changePart(row, i, patch))
           const rest = tx.openCents - row.parts.reduce((a, p) => a + p.amountCents, 0)
           const reason = rowProblem(row)
           const problem = problems[tx.id]
@@ -151,7 +145,7 @@ export default function BankOpenTable({ rows, tenancies, problems, busy, onChang
                     : fields
                 })}
                 {row.setAside === null && (
-                  <button type="button" className="btn ghost" onClick={() => onChange(tx.id, { ...row, parts: [...row.parts, { key: `${tx.id}:${++partSeq}`, tenancyId: null, target: null, amountCents: rest }] })}>+ weiterer Teil</button>
+                  <button type="button" className="btn ghost" onClick={() => onChange(tx.id, addPart(row, `${tx.id}:${++partSeq}`))}>+ weiterer Teil</button>
                 )}
                 {row.parts.length > 1 && rest !== 0 && <p className="muted">{`Rest ${fmtEuro(rest)} bleibt offen.`}</p>}
                 <label className="field">

@@ -37,14 +37,19 @@ export function depositSettlement(
   const holdCents = Math.min(tenancy.depositHoldCents ?? 0, balanceCents)
   const hold = holdCents > 0 ? { cents: holdCents, note: tenancy.depositHoldNote ?? '' } : null
   const last = info?.last
-  const saldo = (b: number): string => (b > 0 ? `Guthaben ${fmtEuro(b)}` : b < 0 ? `Nachzahlung ${fmtEuro(-b)}` : 'ausgeglichen')
+  // #791: mit dem offenen Rest aus den offenen Posten (#763), nicht nur dem Ergebnis
+  const saldo = ({ balanceCents: b, openCents: open }: { balanceCents: number; openCents: number }): string => {
+    if (b === 0) return 'ausgeglichen'
+    const result = b > 0 ? `Guthaben ${fmtEuro(b)}` : `Nachzahlung ${fmtEuro(-b)}`
+    return `${result}, ${open === 0 ? 'erledigt' : open === b ? 'noch offen' : `davon offen ${fmtEuro(Math.abs(open))}`}`
+  }
   return {
     rows,
     balanceCents,
     hold,
     payoutCents: balanceCents - holdCents,
-    lastStatement: last ? `Nebenkostenabrechnung ${last.label}: ${saldo(last.balanceCents)}` : null,
-    lastHeatingStatement: info?.lastHeating ? `Heizkostenabrechnung ${info.lastHeating.label}: ${saldo(info.lastHeating.balanceCents)}` : null,
+    lastStatement: last ? `Nebenkostenabrechnung ${last.label}: ${saldo(last)}` : null,
+    lastHeatingStatement: info?.lastHeating ? `Heizkostenabrechnung ${info.lastHeating.label}: ${saldo(info.lastHeating)}` : null,
     pending: (info?.pending ?? []).map((label) => `Abrechnung für ${label} ist noch nicht abgeschlossen`),
   }
 }

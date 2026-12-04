@@ -936,20 +936,28 @@ async function guardSettlementDesignation(db: Executor, before: Payment | null, 
   if (d === undefined || d === null) return
   if (after.kind !== 'settlement') throw new PaymentError('Eine Miete gilt Monaten, nicht einer Abrechnung. Entfernen Sie „Für Abrechnung“ oder stellen Sie die Art auf „Nachzahlung oder Guthaben aus der Abrechnung“.')
   if (before !== null && before.designatedSettlement === d && before.tenancyId === after.tenancyId && before.kind === after.kind) return
+  const problem = await settlementDesignationProblem(db, after.tenancyId, d)
+  if (problem !== null) throw new PaymentError(problem)
+}
+
+// Ob es die bestimmte Abrechnung für dieses Mietverhältnis gibt (abgeschlossen, mit Ergebnis), als Satz oder null. Auch die
+// Vorschau im Kontoauszug fragt so (#791), damit eine Bestimmung nicht erst beim Buchen scheitert.
+export async function settlementDesignationProblem(db: Executor, tenancyId: string, d: string): Promise<string | null> {
   const [kind, rest] = [d.slice(0, d.indexOf(':')), d.slice(d.indexOf(':') + 1)]
   const [owner, periodText] = rest.split('|')
   const period = parsePeriodKey(periodText ?? '')
-  const [t] = await db.select({ propertyId: units.propertyId }).from(tenancies).innerJoin(units, eq(units.id, tenancies.unitId)).where(eq(tenancies.id, after.tenancyId))
-  if (!t || owner === undefined || period === null) return
+  const [t] = await db.select({ propertyId: units.propertyId }).from(tenancies).innerJoin(units, eq(units.id, tenancies.unitId)).where(eq(tenancies.id, tenancyId))
+  if (!t || owner === undefined || period === null) return null
   const [row] = kind === 'objekt'
     ? owner === t.propertyId ? await db.select({ settlement: closedSettlements.settlement }).from(closedSettlements).where(and(eq(closedSettlements.propertyId, owner), eq(closedSettlements.period, period))) : []
     : await db.select({ settlement: closedHeatingSettlements.settlement }).from(closedHeatingSettlements).innerJoin(heatingPlants, eq(heatingPlants.id, closedHeatingSettlements.plantId))
         .where(and(eq(closedHeatingSettlements.plantId, owner), eq(closedHeatingSettlements.period, period), eq(heatingPlants.propertyId, t.propertyId)))
-  if (!row) throw new PaymentError('Diese Abrechnung ist nicht (mehr) abgeschlossen. Eine Zahlung lässt sich nur einer abgeschlossenen Abrechnung des Mietverhältnisses zuordnen; wählen Sie bei „Für Abrechnung“ eine andere oder keine.')
+  if (!row) return 'Diese Abrechnung ist nicht (mehr) abgeschlossen. Eine Zahlung lässt sich nur einer abgeschlossenen Abrechnung des Mietverhältnisses zuordnen; wählen Sie bei „Für Abrechnung“ eine andere oder keine.'
   // Nachprüfung (a): Ohne Ergebnis des Mietverhältnisses in dieser Abrechnung gäbe es keinen Posten, die Zahlung wäre sofort
   // veraltet. Gelesen über den Leser des Stands (settlementClaims.ts, openFrozen).
-  const own = balancesIn(row.settlement, kind === 'anlage').get(after.tenancyId) ?? 0
-  if (own === 0) throw new PaymentError('Das Mietverhältnis hat in dieser Abrechnung kein Ergebnis (weder Nachzahlung noch Guthaben); eine Zahlung lässt sich ihr deshalb nicht zuordnen. Wählen Sie bei „Für Abrechnung“ eine andere oder keine.')
+  const own = balancesIn(row.settlement, kind === 'anlage').get(tenancyId) ?? 0
+  if (own === 0) return 'Das Mietverhältnis hat in dieser Abrechnung kein Ergebnis (weder Nachzahlung noch Guthaben); eine Zahlung lässt sich ihr deshalb nicht zuordnen. Wählen Sie bei „Für Abrechnung“ eine andere oder keine.'
+  return null
 }
 
 // Eine Zahlung mit einer Angabe, die es nicht gibt (#280). Die Meldung ist für den Nutzer

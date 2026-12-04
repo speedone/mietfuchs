@@ -12,7 +12,7 @@ const ENTRIES: DepositEntry[] = [
   { id: 'a', tenancyId: 't', date: '2022-01-05', kind: 'received', amountCents: 240000 },
   { id: 'b', tenancyId: 't', date: '2025-12-31', kind: 'interest', amountCents: 1234, note: 'Zinsen 2022 bis 2025' },
 ]
-const INFO: DepositStatementInfo = { tenancyId: 't', last: { label: '2024', balanceCents: -18000 }, lastHeating: null, pending: ['2025'], openRentCents: 0 }
+const INFO: DepositStatementInfo = { tenancyId: 't', last: { label: '2024', balanceCents: -18000, openCents: -18000 }, lastHeating: null, pending: ['2025'], openRentCents: 0 }
 const TODAY = '2026-01-15'
 
 test('bleibt auszuzahlen ist Stand minus Einbehalt', () => {
@@ -43,12 +43,25 @@ test('Zeilen in der Reihenfolge Eingänge, Erträge, Verrechnungen, Rückzahlung
 
 test('letzte Abrechnung und ausstehende Zeiträume als Orientierung', () => {
   const s = depositSettlement(TENANCY, ENTRIES, INFO, TODAY)
-  expect(s?.lastStatement?.replace(/ /g, ' ')).toBe('Nebenkostenabrechnung 2024: Nachzahlung 180,00 €')
+  expect(s?.lastStatement?.replace(/ /g, ' ')).toBe('Nebenkostenabrechnung 2024: Nachzahlung 180,00 €, noch offen')
   expect(s?.pending).toEqual(['Abrechnung für 2025 ist noch nicht abgeschlossen'])
-  const credit = depositSettlement(TENANCY, ENTRIES, { ...INFO, last: { label: '2024', balanceCents: 9500 }, pending: [] }, TODAY)
-  expect(credit?.lastStatement?.replace(/ /g, ' ')).toBe('Nebenkostenabrechnung 2024: Guthaben 95,00 €')
+  const credit = depositSettlement(TENANCY, ENTRIES, { ...INFO, last: { label: '2024', balanceCents: 9500, openCents: 9500 }, pending: [] }, TODAY)
+  expect(credit?.lastStatement?.replace(/ /g, ' ')).toBe('Nebenkostenabrechnung 2024: Guthaben 95,00 €, noch offen')
   expect(credit?.pending).toEqual([])
   expect(depositSettlement(TENANCY, ENTRIES, undefined, TODAY)?.lastStatement).toBeNull()
+})
+
+// #791: Die Zeile nannte das volle Ergebnis, auch wenn ein Teil schon bezahlt war; jetzt mit dem offenen Rest (#763).
+test('letzte Abrechnung: offener Rest, erledigt oder ausgeglichen', () => {
+  const line = (last: DepositStatementInfo['last'], lastHeating: DepositStatementInfo['lastHeating'] = null) => {
+    const s = depositSettlement(TENANCY, ENTRIES, { ...INFO, last, lastHeating }, TODAY)
+    return [s?.lastStatement, s?.lastHeatingStatement].map((x) => x?.replace(/\u00a0/g, ' ') ?? null)
+  }
+  expect(line({ label: '2024', balanceCents: -18000, openCents: -8000 })[0]).toBe('Nebenkostenabrechnung 2024: Nachzahlung 180,00 €, davon offen 80,00 €')
+  expect(line({ label: '2024', balanceCents: -18000, openCents: 0 })[0]).toBe('Nebenkostenabrechnung 2024: Nachzahlung 180,00 €, erledigt')
+  expect(line({ label: '2024', balanceCents: 9500, openCents: 0 })[0]).toBe('Nebenkostenabrechnung 2024: Guthaben 95,00 €, erledigt')
+  expect(line({ label: '2024', balanceCents: 0, openCents: 0 })[0]).toBe('Nebenkostenabrechnung 2024: ausgeglichen')
+  expect(line(null, { label: '2024/2025', balanceCents: 4000, openCents: 1500 })[1]).toBe('Heizkostenabrechnung 2024/2025: Guthaben 40,00 €, davon offen 15,00 €')
 })
 
 test('keine Aufstellung vor dem Auszug, ohne Mietende oder ohne Buchung', () => {
@@ -98,8 +111,8 @@ test('Hinweis der Steuer: einbehalten für Schaden oder Sonstiges im Jahr, nicht
 
 // Nachzügler: Die getrennte Heizkostenabrechnung einer Anlage (Weg d) steht als eigene Zeile unter der Orientierung.
 test('letzte Heizkostenabrechnung einer Anlage als eigene Zeile', () => {
-  const s = depositSettlement(TENANCY, ENTRIES, { ...INFO, lastHeating: { label: '2024/2025', balanceCents: 4200 }, pending: ['2025', 'Heizkosten 2025/2026'] }, TODAY)
-  expect(s?.lastHeatingStatement?.replace(/\u00a0/g, ' ')).toBe('Heizkostenabrechnung 2024/2025: Guthaben 42,00 €')
+  const s = depositSettlement(TENANCY, ENTRIES, { ...INFO, lastHeating: { label: '2024/2025', balanceCents: 4200, openCents: 4200 }, pending: ['2025', 'Heizkosten 2025/2026'] }, TODAY)
+  expect(s?.lastHeatingStatement?.replace(/\u00a0/g, ' ')).toBe('Heizkostenabrechnung 2024/2025: Guthaben 42,00 €, noch offen')
   expect(s?.pending).toEqual(['Abrechnung für 2025 ist noch nicht abgeschlossen', 'Abrechnung für Heizkosten 2025/2026 ist noch nicht abgeschlossen'])
   expect(depositSettlement(TENANCY, ENTRIES, INFO, TODAY)?.lastHeatingStatement).toBeNull()
 })

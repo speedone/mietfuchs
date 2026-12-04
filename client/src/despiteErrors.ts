@@ -15,7 +15,7 @@
 //   Servers zu denselben Fehlern ohne zweiten Dialog beantwortet (`sameErrors`).
 import { blockingErrors } from '../../shared/notices.ts'
 import type { Notice, PropertyKind } from './types'
-import { undistributedDeadlineSentence, undistributedSentence, type Undistributed } from './undistributed'
+import { UNDISTRIBUTED_DEADLINE_CODE, undistributedDeadlineSentence, undistributedSentence, type Undistributed } from './undistributed'
 import { andList } from '../../shared/wording.ts'
 
 export type ErrorsQuestion = { title: string; message: string; cancelLabel: string; confirmLabel: string; errors: Notice[] }
@@ -106,7 +106,11 @@ export function closeMessage(label: string, kind: PropertyKind | undefined, heat
 export function closeErrorsQuestion(title: string, notices: readonly Notice[], question: string, undistributed: Undistributed | null = null, groups?: number): ErrorsQuestion | null {
   const errors = blockingErrors(notices)
   if (errors.length === 0) return null
-  const warnings = closeWarnings(notices, groups)
+  // #791: Steht der Fristsatz schon im Text, zählt die Warnung mit demselben Satz nicht noch einmal (sie ist eine Gruppe).
+  const saysDeadline = undistributed !== null && deadlineOf(undistributed) !== ''
+  const listed = saysDeadline ? notices.filter((n) => n.code !== UNDISTRIBUTED_DEADLINE_CODE) : notices
+  const dropped = listed.length < notices.length
+  const warnings = closeWarnings(listed, groups === undefined || !dropped ? groups : groups - 1)
   const lost = undistributed ? ` ${undistributedSentence(undistributed)} Nach dem Abschluss nennt das Anschreiben das Ergebnis ohne diese Kosten als Guthaben oder Nachzahlung, und auch ein Vorschlag für die neue Vorauszahlung rechnet ohne sie.${deadlineOf(undistributed)}` : ''
   return {
     title,

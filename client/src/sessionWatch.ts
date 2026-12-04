@@ -36,6 +36,9 @@ export function watchSession(start: { endsInMs: number, idleMs: number }, handle
   let lastCheck = -Infinity
   let warnTimer: ReturnType<typeof setTimeout> | undefined
   let endTimer: ReturnType<typeof setTimeout> | undefined
+  // Solange die Vorwarnung den Server fragt (#791): Dessen Antwort plant den Zeitgeber neu, darf aber `beforeEnd` nicht
+  // gleich wieder auslösen, sonst fragte die Seite bis zum Ende in einer Schleife.
+  let warning = false
   const visible = (): boolean => document.visibilityState !== 'hidden'
 
   const unwarn = (): void => {
@@ -48,7 +51,9 @@ export function watchSession(start: { endsInMs: number, idleMs: number }, handle
     clearTimeout(endTimer)
     if (stopped) return
     const left = deadline - Date.now()
-    warnTimer = setTimeout(() => void beforeEnd(), Math.max(0, left - leadOf(idleMs)))
+    const until = left - leadOf(idleMs)
+    // Liegt der Zeitpunkt der Vorwarnung schon hinter uns, nur dann gleich, wenn sie noch nicht kam und nicht gerade fragt
+    if (until > 0 || (!warned && !warning)) warnTimer = setTimeout(() => void beforeEnd(), Math.max(0, until))
     endTimer = setTimeout(() => void check(), Math.max(0, left) + 250)
   }
   const update = (session: { endsInMs: number, idleMs: number }): void => {
@@ -89,13 +94,20 @@ export function watchSession(start: { endsInMs: number, idleMs: number }, handle
     if (stopped) return
     // Wer seit der letzten Meldung gearbeitet hat, bekommt keine Warnung; die Arbeit verlängert
     if (lastInput > lastPing) return void ping()
-    await check()
-    if (stopped || deadline - Date.now() > leadOf(idleMs) || !visible()) return
+    warning = true
+    try {
+      await check()
+    } finally {
+      warning = false
+    }
+    if (stopped || warned || deadline - Date.now() > leadOf(idleMs) || !visible()) return
     warned = true
     handlers.onWarn(Math.max(0, deadline - Date.now()))
   }
   const onInput = (e: Event): void => {
-    if (!visible()) return
+    // „Schließen“ und Esc in der Vorwarnung sind keine Arbeit (#791): Sonst wirkte „Schließen“ wie „Angemeldet bleiben“,
+    // und die Anmeldung kam eine ganze Stufe später. „Angemeldet bleiben“ meldet sich selbst (`stayIn`).
+    if (!visible() || (e.target instanceof Element && e.target.closest('[data-session-warning]') !== null)) return
     lastInput = Date.now()
     if (lastInput - lastPing >= gapOf(idleMs)) void ping()
   }

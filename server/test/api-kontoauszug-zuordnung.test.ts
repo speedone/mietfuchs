@@ -849,3 +849,23 @@ test('#763 K1: 100 € bei offenen 180 € Nachzahlung und bezahlter Miete: Vors
   assert.equal(tx?.suggestion?.target.type === 'newPayment' && tx.suggestion.target.kind, 'settlement')
   assert.match(tx?.suggestion?.reason ?? '', /^Teilzahlung auf die offene Nachzahlung aus der Abrechnung 2025/)
 }))
+
+// #791: Eine Bestimmung für eine Abrechnung, die es nicht gibt, wurde in der Vorschau nur auf ihre Form geprüft. Die
+// Vorschau nennt sie jetzt als Problem des Umsatzes, mit dem Satz, den auch das Buchen gibt.
+test('#791: eine Bestimmung für eine nicht abgeschlossene Abrechnung ist schon in der Vorschau ein Problem', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
+  const t = await tenancy(s)
+  await payRent(s, t.id, '2025-01', '2026-04')
+  await importEntries(s, [{ date: '2026-03-10', cents: 30000 }])
+  const tx = (await transactions(s))[0] ?? assert.fail('Umsatz fehlt')
+  const decisions = [{ transactionId: tx.id, parts: [{ tenancyId: t.id, amountCents: 30000, target: { type: 'newPayment', kind: 'settlement', designatedSettlement: 'objekt:objekt-1|2024-01' } }] }]
+  const preview = await planLinks(s, decisions)
+  assert.deepEqual(preview.problems.map((p) => p.transactionId), [tx.id])
+  assert.match(preview.problems[0]?.message ?? '', /nicht \(mehr\) abgeschlossen/)
+  assert.equal((await bookRaw(s, decisions, preview.token)).status, 400)
+  assert.deepEqual(await payments(s).then((ps) => ps.filter((p) => p.kind === 'settlement')), [])
+  // Eine bestehende Abrechnung ohne Ergebnis für das Mietverhältnis ebenso.
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 210000, key: 'area' }) })
+  assert.equal((await json(s, 'POST', '/api/settlement/2025-01/close', {})).status, 201)
+  const ok = await planLinks(s, [{ ...decisions[0], parts: [{ ...decisions[0]?.parts[0], target: SETTLEMENT_TARGET }] }])
+  assert.deepEqual(ok.problems, [])
+}))

@@ -170,7 +170,7 @@ test('im Seitenfenster steht die Sammelmeldung im festen Fuß über den Knöpfen
   const foot = save.closest('footer')
   expect(foot?.className).toContain('drawer-foot')
   expect(summary?.parentElement).toBe(foot)
-  // vor den Knöpfen, über die volle Breite, höchstens 40 % der Fensterhöhe
+  // vor den Knöpfen, über die volle Breite, höchstens 40 % der Fensterhöhe (am Handy 25 %, uiRules.test.ts)
   expect(foot?.firstElementChild).toBe(summary)
   expect(summary?.className).toContain('basis-full')
   expect(summary?.className).toContain('summary-cap')

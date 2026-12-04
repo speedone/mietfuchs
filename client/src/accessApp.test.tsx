@@ -227,6 +227,23 @@ test('Vorwarnung kurz vor dem Ende, angesagt, „Angemeldet bleiben“ verlänge
   expect(screen.queryByRole('dialog', { name: LOGIN })).toBeNull()
 })
 
+// #791: „Schließen“ verlängert nicht (der Klick darauf ist keine Arbeit), und die Vorwarnung kommt danach nicht wieder.
+test('#791: „Schließen“ in der Vorwarnung meldet keine Aktivität, die Vorwarnung bleibt weg', async () => {
+  auth = withSession(800, 6_000)
+  activityAnswer = () => json({ endsInMs: 6_000 })
+  render(<App />)
+  const warning = await screen.findByRole('alertdialog', { name: 'Ihre Anmeldung endet gleich' })
+  // länger als der Abstand der Aktivitätsmeldung (ein Sechstel von 6 s), sonst fiele der Klick ohnehin nicht ins Gewicht
+  await new Promise((r) => setTimeout(r, 1_100))
+  const close = within(warning).getByRole('button', { name: 'Schließen' })
+  fireEvent.pointerDown(close)
+  fireEvent.click(close)
+  await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Ihre Anmeldung endet gleich' })).toBeNull())
+  await new Promise((r) => setTimeout(r, 300))
+  expect(screen.queryByRole('alertdialog', { name: 'Ihre Anmeldung endet gleich' })).toBeNull()
+  expect(activities().length).toBe(0)
+})
+
 test('Tippen verlängert sparsam, ohne Vorwarnung', async () => {
   auth = withSession(1_200, 1_200)
   activityAnswer = () => json({ endsInMs: 1_200 })

@@ -471,11 +471,12 @@ export type DepositForm = 'account' | 'pledged' | 'guarantee' | 'other'
 // Anlage (Weg d, docs/heizung.md), und die Zeiträume, in denen es wohnte und die noch nicht abgeschlossen sind, je als
 // Bezeichnung des Zeitraums (getrennte Heizperioden als „Heizkosten …“). `openRentCents`: was laut Mietkonto des laufenden
 // Jahres bis zu seinem Ende geschuldet ist, auch noch nicht Fälliges (Endsaldo als Schuld), für die Warnung vor einer
-// Verrechnung mit Miete darüber hinaus.
+// Verrechnung mit Miete darüber hinaus. `openCents` (#791): was davon laut offenen Posten (#763) noch offen ist, im
+// Vorzeichen von `balanceCents`; 0, wenn bezahlt bzw. ausgezahlt.
 export type DepositStatementInfo = {
   tenancyId: string
-  last: { label: string; balanceCents: number } | null
-  lastHeating: { label: string; balanceCents: number } | null
+  last: { label: string; balanceCents: number; openCents: number } | null
+  lastHeating: { label: string; balanceCents: number; openCents: number } | null
   pending: string[]
   openRentCents: number
 }
