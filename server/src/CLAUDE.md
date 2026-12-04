@@ -1320,12 +1320,11 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
   Formular): Rückfrage, angelegt nur mit `confirmed`. **Angelegt wird nur Neues**: gibt es Wohnung, Mieter und Einzug
   schon, ist es bei gleichem Auszug, gleichen Personen und Staffeln `duplicate`, sonst abgelehnt mit dem Unterschied; ein
   erfasstes Mietverhältnis ändert das Einlesen nie. **Abgeschlossen**: berührt die Spanne Einzug bis Auszug einen
-  abgeschlossenen Zeitraum der Betriebskostenabrechnung des Objekts, abgelehnt. Der Rumpf ist der des Formulars (`persons`
+  abgeschlossenen Zeitraum der Betriebskostenabrechnung des Objekts oder eine abgeschlossene getrennte Heizkostenabrechnung (Weg d) einer Anlage, die die Wohnung versorgt, abgelehnt; ebenso ein Stand eines Heizkostenverteilers oder Wärmezählers (der versorgten Wohnung oder der Anlage) in einer solchen Heizperiode ([tableImport/heatingClosed.ts](tableImport/heatingClosed.ts); strenger als das Formular, das dort nur den Versorgungszähler sperrt, wie beim Abschluss der Betriebskosten). Der Rumpf ist der des Formulars (`persons`
   = letzte Stufe); Kaution, Kontakt, IBAN, Art der Miete, Pauschalen und Heizstaffeln kommen nie aus der Tabelle.
   Schreiben über `insertTenancies` (eine Transaktion, Verlauf „N Mietverhältnisse aus einer Tabelle eingelesen“). Tests:
   tenancy-import.test.ts, api-tabelle-mietverhaeltnisse.test.ts. **Offen** (#695): Wohnungen mit Fläche und Zahlungen
-  einlesen; Formate der Tabellenprogramme außer CSV (keine zusätzliche Abhängigkeit); eine abgeschlossene getrennte
-  Heizkostenabrechnung prüft die Sperre nicht eigens (ein neues Mietverhältnis ändert ihren eingefrorenen Stand nicht).
+  einlesen; Formate der Tabellenprogramme außer CSV (keine zusätzliche Abhängigkeit).
 
 ## Der Schnappschuss (#55)
 

@@ -22,7 +22,7 @@ const STOCK: TenancyImportStock = {
   units: [{ id: 'u1', name: 'EG links' }, { id: 'u2', name: 'OG rechts' }, { id: 'u3', name: 'OG rechts ' }],
   tenancies: [],
 }
-const CHECKS: TenancyImportChecks = { closedAt: () => null, refusal: async () => null }
+const CHECKS: TenancyImportChecks = { closedAt: () => null, heatingClosedAt: () => null, refusal: async () => null }
 const plan = (csv: string, stock: TenancyImportStock = STOCK, decisions: TenancyImportDecisions = NO_TENANCY_DECISIONS, checks: TenancyImportChecks = CHECKS) =>
   planTenancyImport(tableOf(csv), stock, decisions, checks)
 const only = (entries: readonly TenancyImportEntry[]): TenancyImportEntry => {
@@ -257,4 +257,11 @@ test('Eine abgelehnte Zeile ohne Wohnung, ohne Mieter oder mit unlesbarem Einzug
   // Ein anderer Mieter oder eine andere Wohnung bleibt unberührt.
   const other = await plan(`${HEAD}${first}OG rechts;;;;;;200,00;01.01.2025\n;Schmidt;;;;;200,00;01.01.2025\n`)
   assert.deepEqual(other.entries.map((e) => [e.lines, e.status]), [[[2], 'new'], [[3], 'rejected'], [[4], 'rejected']])
+})
+
+test('Abgeschlossene Heizkostenabrechnung (Weg d): ein Mietverhältnis einer versorgten Wohnung darin wird nicht angelegt', async () => {
+  const checks: TenancyImportChecks = { ...CHECKS, heatingClosedAt: (unitId, span) => (unitId === 'u1' && span.start <= '2025-04-30' ? '2024/2025' : null) }
+  const p = await plan(`${HEAD}EG links;A;01.03.2025;;1;500;100;\nEG links;B;01.06.2025;;1;500;100;\nOG rechts;C;01.03.2025;;1;500;100;\n`, { ...STOCK, units: STOCK.units.slice(0, 2) }, NO_TENANCY_DECISIONS, checks)
+  assert.deepEqual(p.entries.map((e) => [e.lines, e.status]), [[[2], 'rejected'], [[3], 'new'], [[4], 'new']])
+  assert.equal(p.entries[0]?.message, 'Zeile 2: Das Mietverhältnis bestünde in der abgeschlossenen Heizkostenabrechnung 2024/2025; daran ändert das Einlesen nichts. Öffnen Sie die Heizkostenabrechnung wieder, wenn es dorthin gehört.')
 })

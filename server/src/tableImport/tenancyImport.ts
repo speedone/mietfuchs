@@ -118,6 +118,8 @@ export type TenancyImportStock = {
 export type TenancyImportChecks = {
   // Die Bezeichnung des ersten abgeschlossenen Zeitraums, den das Mietverhältnis berührt, sonst `null`.
   closedAt: (span: { start: string; end: string | null }) => string | null
+  // Ebenso die Heizperiode einer abgeschlossenen getrennten Heizkostenabrechnung einer Anlage, die die Wohnung versorgt.
+  heatingClosedAt: (unitId: string, span: { start: string; end: string | null }) => string | null
   // Was der Wächter beim Speichern ablehnte (db/repository.ts, `tenancyRefusal`), als Satz; sonst `null`.
   refusal: (body: TenancyWrite) => Promise<string | null>
 }
@@ -371,6 +373,11 @@ export async function planTenancyImport(
     const closed = checks.closedAt({ start: w.start, end: w.end })
     if (closed !== null) {
       reject(`Das Mietverhältnis bestünde im abgeschlossenen Zeitraum ${closed}; daran ändert das Einlesen nichts. Öffnen Sie die Abrechnung wieder, wenn es dorthin gehört.`)
+      continue
+    }
+    const heatingClosed = checks.heatingClosedAt(w.unitId, { start: w.start, end: w.end })
+    if (heatingClosed !== null) {
+      reject(`Das Mietverhältnis bestünde in der abgeschlossenen Heizkostenabrechnung ${heatingClosed}; daran ändert das Einlesen nichts. Öffnen Sie die Heizkostenabrechnung wieder, wenn es dorthin gehört.`)
       continue
     }
     const refused = await checks.refusal(w)

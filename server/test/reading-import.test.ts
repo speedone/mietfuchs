@@ -93,7 +93,7 @@ const STOCK: ReadingImportStock = {
   ],
   readings: [reading('m1', '2024-12-31', 100), reading('m2', '2024-12-31', 50)],
 }
-const CHECKS: ReadingImportChecks = { today: '2026-01-15', closedAt: () => null, refusal: async () => null }
+const CHECKS: ReadingImportChecks = { today: '2026-01-15', closedAt: () => null, heatingClosedAt: () => null, refusal: async () => null }
 const plan = (csv: string, decisions: ReadingImportDecisions = NO_DECISIONS, checks: Partial<ReadingImportChecks> = {}, stock = STOCK) =>
   planReadingImport(tableOf(csv), stock, decisions, { ...CHECKS, ...checks })
 const HEAD = 'Zählernummer;Zähler;Wohnung;Datum;Stand\n'
@@ -354,6 +354,14 @@ test('CSV: Ein nicht geschlossenes Anführungszeichen lehnt die Datei mit der Ze
     /^In Zeile 2 öffnet ein Anführungszeichen eine Zelle, die bis zum Ende der Datei nicht geschlossen wird\./)
   // Die Zeile sep= zählt nicht mit, eine mehrzeilige Zelle davor ist ein Datensatz.
   assert.match(problem('sep=;\nZähler;Datum;Stand\n"a\nb";31.12.2025;1\nx;"31.12.2025;2\n'), /^In Zeile 3 /)
+})
+
+test('Abgeschlossene Heizkostenabrechnung (Weg d): der Stand eines Geräts darin abgelehnt, auch nach der Wahl des Zählers', async () => {
+  const checks = { heatingClosedAt: (meterId: string, day: string) => (meterId === 'm4' && day <= '2025-04-30' ? '2024/2025' : null) }
+  const p = await plan(`${HEAD};Heizkörper Küche;EG links;30.04.2025;300\n;Heizkörper Küche;EG links;31.05.2025;320\nKW-100;;;30.04.2025;110\n`, NO_DECISIONS, checks)
+  assert.deepEqual(p.rows.map((r) => r.status), ['rejected', 'new', 'new'])
+  assert.equal(p.rows[0]?.message, 'Zeile 2: Der 30.04.2025 liegt in der abgeschlossenen Heizkostenabrechnung 2024/2025; daran ändert das Einlesen nichts. Öffnen Sie die Heizkostenabrechnung wieder, wenn der Stand dorthin gehört.')
+  assert.deepEqual(p.writes.map((w) => w.value), [320, 110])
 })
 
 test('Schreibweise: Ein negativer Wert beweist nichts über die Schreibweise der Spalte', async () => {

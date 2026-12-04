@@ -31,7 +31,7 @@ import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
 import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview } from '../../shared/types.ts'
+import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer } from './closeQuestion.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
 import { rentComparablesOf } from './rentComparables.ts'
@@ -96,6 +96,7 @@ import { looksLikeBankFile, MAX_ZIP_TOTAL_BYTES, readBankFile } from './bank/rea
 import { suggestForQuestion } from './bank/importSuggest.ts'
 import { csvTemplate, MAX_TABLE_BYTES, readCsv } from './tableImport/csv.ts'
 import { planReadingImport, READING_TEMPLATE, readingDecisionsOf, readingImportTitle, readingImportToken, readingTableProblem, type ReadingImportPlan } from './tableImport/readingImport.ts'
+import { closedHeatingPeriods, heatingClosedForReading, heatingClosedForTenancy } from './tableImport/heatingClosed.ts'
 import { planTenancyImport, TENANCY_TEMPLATE, tenancyDecisionsOf, tenancyImportTitle, tenancyImportToken, tenancyTableProblem, type TenancyImportPlan } from './tableImport/tenancyImport.ts'
 import { upcomingDeadlines } from './upcomingDeadlines.ts'
 import { backupStatus, createBackupMark } from './backupMark.ts'
@@ -1352,6 +1353,12 @@ app.post('/api/bank/import', bankUpload.single('statement'), inRequest, async (r
 const tableUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_TABLE_BYTES, files: 1 }, defParamCharset: 'utf8' })
 const TABLE_TOO_BIG = `Die Datei ist zu groß für eine Tabelle; höchstens ${MAX_TABLE_BYTES / 1024 / 1024} MB sind möglich. Bitte teilen Sie die Tabelle auf, zum Beispiel je Jahr.`
 type ReadingTablePlan = { plan: ReadingImportPlan, token: string }
+// Die Anlagen des Objekts und ihre abgeschlossenen getrennten Heizkostenabrechnungen (Weg d) für beide Einlesen.
+function closedHeatingOf(stock: Awaited<ReturnType<typeof readStock>>, propertyId: string, rules: PeriodRules) {
+  const plants = stock.heatingPlants.filter((p) => p.propertyId === propertyId)
+  const ids = new Set(plants.map((p) => p.id))
+  return { plants, periods: closedHeatingPeriods(plants, stock.closedHeatingSettlements.filter((c) => ids.has(c.plantId)), rules) }
+}
 async function readingTablePlanOf(db: Database, req: Request): Promise<ReadingTablePlan> {
   const file = req.file
   if (!file) throw new RouteProblem(400, 'Bitte wählen Sie eine CSV-Datei mit Zählerständen.')
@@ -1366,11 +1373,17 @@ async function readingTablePlanOf(db: Database, req: Request): Promise<ReadingTa
   const scoped = narrowToProperty(stock, propertyId)
   const rules = rulesOf(stock.properties.find((p) => p.id === propertyId))
   const closed = new Set(scoped.closedSettlements.map((c) => c.period))
+  const heating = closedHeatingOf(stock, propertyId, rules)
+  const meterById = new Map(scoped.meters.map((m) => [m.id, m]))
   const plan = await planReadingImport(read.table, scoped, decisions, {
     today: today(),
     closedAt: (day) => {
       const period = periodContaining(rules, day)
       return closed.has(period.key) ? periodLabel(period) : null
+    },
+    heatingClosedAt: (meterId, day) => {
+      const meter = meterById.get(meterId)
+      return meter ? heatingClosedForReading(meter, day, heating.periods, heating.plants, scoped.units) : null
     },
     refusal: (reading) => readingRefusal(db, reading),
   })
@@ -1419,11 +1432,13 @@ async function tenancyTablePlanOf(db: Database, req: Request): Promise<TenancyTa
     const period = periodOfKey(rules, c.period)
     return period ? [period] : []
   }).sort((a, b) => compareText(a.from, b.from))
+  const heating = closedHeatingOf(stock, propertyId, rules)
   const plan = await planTenancyImport(read.table, { units: scoped.units, tenancies: scoped.tenancies }, decisions, {
     closedAt: (span) => {
       const hit = closed.find((p) => compareText(span.start, p.to) <= 0 && (span.end === null || compareText(span.end, p.from) >= 0))
       return hit ? periodLabel(hit) : null
     },
+    heatingClosedAt: (unitId, span) => heatingClosedForTenancy(unitId, span, heating.periods, heating.plants, scoped.units),
     refusal: (body) => tenancyRefusal(db, body),
   })
   return { plan, token: tenancyImportToken(plan, decisions) }

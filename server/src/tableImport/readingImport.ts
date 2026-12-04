@@ -97,6 +97,9 @@ export type ReadingImportChecks = {
   today: string
   // Die Bezeichnung des abgeschlossenen Zeitraums, in den der Tag fällt, sonst `null`.
   closedAt: (day: string) => string | null
+  // Die Heizperiode einer abgeschlossenen getrennten Heizkostenabrechnung, in der der Stand dieses Zählers an diesem Tag
+  // zählt (tableImport/heatingClosed.ts), sonst `null`.
+  heatingClosedAt: (meterId: string, day: string) => string | null
   // Was der Wächter beim Speichern ablehnte (db/repository.ts, `readingRefusal`), als Satz; sonst `null`.
   refusal: (reading: { meterId: string; date: string; value: number }) => Promise<string | null>
 }
@@ -238,6 +241,11 @@ export async function planReadingImport(
     if ('skipped' in meter) { rows.push({ ...base, date, value, status: 'skipped' }); continue }
     if ('choiceKey' in meter) { rows.push({ ...base, date, value, status: 'choose', choiceKey: meter.choiceKey }); continue }
     const meterId = meter.meterId
+    const heatingClosed = checks.heatingClosedAt(meterId, date)
+    if (heatingClosed !== null) {
+      reject(`Der ${germanDate(date)} liegt in der abgeschlossenen Heizkostenabrechnung ${heatingClosed}; daran ändert das Einlesen nichts. Öffnen Sie die Heizkostenabrechnung wieder, wenn der Stand dorthin gehört.`)
+      continue
+    }
     const at = `${meterId}|${date}`
     const stored = stockAt.get(at) ?? []
     const known: Partial<ReadingImportRow> = { meterId, date, value }

@@ -174,3 +174,43 @@ test('Datei: keine Datei, fehlende Spalte, unlesbare Antworten: je ein Satz', as
     await sentence(await fetch(`${s.base}/api/import/tenancies/plan`, { method: 'POST', body: formOf(`${HEAD}EG;A;01.01.2025;;1;;;\r\n`, { decisions: '{' }) }), /nicht lesbar/)
   } finally { s.stop() }
 })
+
+test('Abgeschlossene getrennte Heizkostenabrechnung (Weg d): Stand eines Heizkostenverteilers und Mietverhältnis darin abgelehnt', async () => {
+  const s = await startServer()
+  try {
+    const eg = await s.api<Unit>('/api/units', jsonPost({ name: 'EG links', areaM2: 60, participates: true }))
+    const json = async <T>(res: Response): Promise<T> => {
+      assert.ok(res.ok, `${res.status} ${await res.clone().text()}`)
+      return await res.json() as T
+    }
+    const send = (method: string, url: string, body: unknown) => fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    const { plant } = await json<{ plant: { id: string } }>(await send('POST', '/api/heating-plants', { energy: 'gas', method: 'service' }))
+    const rules = { startMonth: 5, changes: [] }
+    const periodToken = (await json<{ token: string }>(await send('POST', `/api/heating-plants/${plant.id}/period/preview`, { rules }))).token
+    await json(await send('PUT', `/api/heating-plants/${plant.id}/period`, { rules, answers: { understood: true, token: periodToken } }))
+    const separate = { separate: true, month: '2025-05' }
+    const preview = await json<{ token: string }>(await send('POST', `/api/heating-plants/${plant.id}/separate/preview`, separate))
+    await json(await send('PUT', `/api/heating-plants/${plant.id}/separate`, { ...separate, answers: { understood: true, steps: {}, token: preview.token } }))
+    await s.api('/api/costItems', jsonPost({ period: '2025-05', category: 'Heizung und Warmwasser', description: 'Messdienst', amountCents: 150000, key: 'area', heatingPlantId: plant.id, taxYear: 2026 }))
+    const url = `/api/heating-settlement/${plant.id}/2025-05/close`
+    let closed = await send('POST', url, {})
+    if (closed.status === 409) closed = await send('POST', url, { despiteErrors: (await jsonOf<{ errorToken?: string }>(closed)).errorToken })
+    assert.equal(closed.status, 201, await closed.clone().text())
+
+    // Mietverhältnisse: eines in der abgeschlossenen Heizperiode 2025/2026, eines danach.
+    const p = await planOf(s, `${HEAD}EG links;A;01.03.2026;;1;;;\r\nEG links;B;01.05.2026;;1;;;\r\n`)
+    assert.deepEqual(p.entries.map((e) => e.status), ['rejected', 'new'])
+    assert.match(p.entries[0]?.message ?? '', /^Zeile 2: Das Mietverhältnis bestünde in der abgeschlossenen Heizkostenabrechnung .*2025.*2026/)
+
+    // Zählerstände: der Heizkostenverteiler am Ende der Heizperiode abgelehnt, danach und Kaltwasser nicht.
+    await s.api('/api/meters', jsonPost({ name: 'HKV Küche', unitId: eg.id, type: 'hkv', unit: '', hcaScale: 'unit', meterNumber: 'H-1' }))
+    await s.api('/api/meters', jsonPost({ name: 'Kaltwasser', unitId: eg.id, type: 'kaltwasser', unit: 'm³', meterNumber: 'K-1' }))
+    const fd = new FormData()
+    fd.append('table', new Blob(['Zählernummer;Datum;Stand\r\nH-1;30.04.2026;300\r\nH-1;31.05.2026;320\r\nK-1;30.04.2026;10\r\n'], { type: 'text/csv' }), 'z.csv')
+    const res = await fetch(`${s.base}/api/import/readings/plan`, { method: 'POST', body: fd })
+    assert.equal(res.status, 200, await res.clone().text())
+    const readings = await jsonOf<{ rows: { status: string; message?: string }[] }>(res)
+    assert.deepEqual(readings.rows.map((r) => r.status), ['rejected', 'new', 'new'])
+    assert.match(readings.rows[0]?.message ?? '', /^Zeile 2: Der 30\.04\.2026 liegt in der abgeschlossenen Heizkostenabrechnung/)
+  } finally { s.stop() }
+})
