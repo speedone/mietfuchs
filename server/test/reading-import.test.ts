@@ -345,6 +345,17 @@ test('Negativer mehrdeutiger Stand („-1.234“, „−1,234“) behält sein V
   }
 })
 
+test('CSV: Ein nicht geschlossenes Anführungszeichen lehnt die Datei mit der Zeile ab, statt den Rest zu verschlucken', () => {
+  const problem = (text: string): string => {
+    const read = readCsv(Buffer.from(text, 'utf8'))
+    return 'problem' in read ? read.problem : assert.fail(`gelesen: ${JSON.stringify(read.table.rows)}`)
+  }
+  assert.match(problem('Zählernummer;Zähler;Datum;Stand\n111;"Kaltwasser;31.12.2023;10\n111;Kaltwasser;31.12.2024;20\n'),
+    /^In Zeile 2 öffnet ein Anführungszeichen eine Zelle, die bis zum Ende der Datei nicht geschlossen wird\./)
+  // Die Zeile sep= zählt nicht mit, eine mehrzeilige Zelle davor ist ein Datensatz.
+  assert.match(problem('sep=;\nZähler;Datum;Stand\n"a\nb";31.12.2025;1\nx;"31.12.2025;2\n'), /^In Zeile 3 /)
+})
+
 test('Schreibweise: Ein negativer Wert beweist nichts über die Schreibweise der Spalte', async () => {
   // „-98.5“ ist abgelehnt; die Frage zu „123.456“ bleibt offen, statt still technisch gelesen zu werden.
   const p = await plan(`${HEAD}KW-100;;;31.07.2025;123.456\nKW-200;;;31.07.2025;-98.5\n`)

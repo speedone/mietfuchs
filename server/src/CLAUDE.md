@@ -1269,7 +1269,7 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
 
 - **Lesen** ([tableImport/csv.ts](tableImport/csv.ts), rein): Trennzeichen aus der Kopfzeile (Semikolon, Komma,
   Tabulator; eine Zeile `sep=;` davor nennt es und zählt nicht mit), Anführungszeichen, BOM, CRLF; die Kodierung errät `decodeText` aus bank/read.ts (UTF-8, sonst
-  Windows-1252), dazu UTF-16 mit Marke. Nur CSV, keine weitere Abhängigkeit. `line` zählt wie das Tabellenprogramm.
+  Windows-1252), dazu UTF-16 mit Marke. Nur CSV, keine weitere Abhängigkeit. `line` zählt wie das Tabellenprogramm. Ein Anführungszeichen, das bis zum Ende offen bleibt, lehnt die Datei mit seiner Zeile ab (sonst wäre der Rest still eine Zelle).
 - **Planen** ([tableImport/readingImport.ts](tableImport/readingImport.ts), `planReadingImport`): je Zeile `new`,
   `question`, `choose`, `skipped`, `duplicate` oder `rejected` (Typen in shared/types.ts). **Zähler nie geraten**: genau
   ein Treffer über die Zählernummer (`numberKey`: ohne Groß und Klein und ohne Leerraum, „x1“ trifft „X 1“; führende

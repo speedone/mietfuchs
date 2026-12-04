@@ -42,13 +42,15 @@ function delimiterOf(text: string): string {
 }
 
 // Alle Datensätze. Ein Anführungszeichen öffnet eine Zelle nur an ihrem Anfang; mitten im Text ist es ein Zeichen
-// (`Zähler 3/4"`), wie die Tabellenprogramme es lesen.
-function recordsOf(text: string, delimiter: string): string[][] {
+// (`Zähler 3/4"`), wie die Tabellenprogramme es lesen. Bleibt eine Zelle bis zum Ende offen, wäre der Rest der Datei
+// still ihr Inhalt; dann nennt `openAt` den Datensatz, in dem sie beginnt (Durchsicht #695).
+function recordsOf(text: string, delimiter: string): { records: string[][] } | { openAt: number } {
   const records: string[][] = []
   let record: string[] = []
   let cell = ''
   let quoted = false
   let wasQuoted = false
+  let openedIn = 0
   const endCell = () => {
     record.push(wasQuoted ? cell : cell.trim())
     cell = ''
@@ -62,6 +64,7 @@ function recordsOf(text: string, delimiter: string): string[][] {
       else quoted = false
     } else if (ch === '"' && cell.trim() === '' && !wasQuoted) {
       cell = ''
+      openedIn = records.length
       quoted = true
       wasQuoted = true
     } else if (ch === delimiter) endCell()
@@ -72,11 +75,12 @@ function recordsOf(text: string, delimiter: string): string[][] {
       record = []
     } else if (!wasQuoted || ch?.trim() !== '') cell += ch
   }
+  if (quoted) return { openAt: openedIn }
   if (cell !== '' || wasQuoted || record.length > 0) {
     endCell()
     records.push(record)
   }
-  return records.map((r) => r.map((c) => c.trim()))
+  return { records: records.map((r) => r.map((c) => c.trim())) }
 }
 
 export function readCsv(data: Buffer): CsvRead {
@@ -86,7 +90,11 @@ export function readCsv(data: Buffer): CsvRead {
   // Eine Zeile „sep=;“ am Anfang nennt dem Tabellenprogramm das Trennzeichen; es zeigt sie nicht und zählt sie nicht.
   const sep = /^sep=(.)\r?\n?/i.exec(text)
   const body = sep ? text.slice(sep[0].length) : text
-  const records = recordsOf(body, sep?.[1] ?? delimiterOf(body))
+  const read = recordsOf(body, sep?.[1] ?? delimiterOf(body))
+  if ('openAt' in read) {
+    return { problem: `In Zeile ${read.openAt + 1} öffnet ein Anführungszeichen eine Zelle, die bis zum Ende der Datei nicht geschlossen wird. Bitte schließen Sie es oder entfernen Sie es und laden Sie die Datei erneut.` }
+  }
+  const records = read.records
   // Leere Zeilen zählen mit (das Tabellenprogramm zählt sie auch), tragen aber nichts.
   const filled = records.map((cells, i) => ({ line: i + 1, cells })).filter((r) => r.cells.some((c) => c !== ''))
   const [head, ...rows] = filled
