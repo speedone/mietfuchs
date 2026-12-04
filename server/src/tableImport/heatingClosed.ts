@@ -1,6 +1,6 @@
 // Einlesen aus einer Tabelle (#695, Durchsicht 2, S4): Was eine abgeschlossene getrennte Heizkostenabrechnung (Weg d)
 // sperrt. Das Einlesen ändert nichts in einem abgeschlossenen Zeitraum, weder der Betriebskosten (index.ts, `closedAt`)
-// noch der Heizkosten: Ein Stand eines Heizkostenverteilers oder Wärmezählers darin oder ein Mietverhältnis einer
+// noch der Heizkosten: Ein Stand eines Heizkostenverteilers, Wärme- oder Warmwasserzählers oder eines Zählers der Anlage darin oder ein Mietverhältnis einer
 // versorgten Wohnung verschöbe die Verteilung, die der Abschluss eingefroren hat. Strenger als das Formular, das dort
 // nur den Versorgungszähler sperrt (`guardSupplyReading`), wie beim Abschluss der Betriebskosten: Eine Tabelle über
 // Jahre trifft einen abgeschlossenen Zeitraum leicht, ohne dass es jemand bemerkt. Rein, ohne Datenbank.
@@ -28,14 +28,19 @@ const plantsServing = (unitId: string, plants: readonly Plant[], units: readonly
   return new Set(unit ? plants.filter((p) => servesUnit(p, unit)).map((p) => p.id) : [])
 }
 
-// Ein Stand eines Heizkostenverteilers oder Wärmezählers (einer versorgten Wohnung oder der Anlage selbst) an einem Tag
+// Ein Stand eines Zählers der Heizkostenabrechnung (einer versorgten Wohnung oder der Anlage selbst) an einem Tag
 // einer abgeschlossenen Heizperiode, Ränder eingeschlossen: die Bezeichnung der Heizperiode, sonst `null`.
 export function heatingClosedForReading(
   meter: Pick<Meter, 'type' | 'unitId'> & { heatingPlantId?: string | null }, day: string,
   periods: readonly ClosedHeatingPeriod[], plants: readonly Plant[], units: readonly ServedUnit[],
 ): string | null {
-  if (meter.type !== 'hkv' && meter.type !== 'waerme') return null
-  const ids = meter.unitId === null ? new Set<string>() : plantsServing(meter.unitId, plants, units)
+  // In die Heizkostenabrechnung fließen die Zähler je Wohnung, die Wärme oder Warmwasser erfassen (wie `HEAT_CAPTURE`
+  // in shared/heating.ts: Heizkostenverteiler, Wärme-, Warmwasserzähler; calc.ts, Töpfe `heating` und `water`), und
+  // jeder Zähler der Anlage selbst (Versorgung, Wärme fürs Warmwasser, Wärme gesamt), gleich welcher Art.
+  // Die Warmwassermenge der Formel ist eine Angabe der Abrechnung, kein Zähler.
+  const ids = meter.type === 'hkv' || meter.type === 'waerme' || meter.type === 'warmwasser'
+    ? (meter.unitId === null ? new Set<string>() : plantsServing(meter.unitId, plants, units))
+    : new Set<string>()
   if (meter.heatingPlantId) ids.add(meter.heatingPlantId)
   return periods.find((p) => ids.has(p.plantId) && p.from <= day && day <= p.to)?.label ?? null
 }
