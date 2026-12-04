@@ -925,6 +925,27 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Gedruckt über `startPrint` (Dateiname „Kaution {Mieter}“). Vorschau und Mitteilung beim Einlesen
   eines Kontoauszugs bauen `importPreviewText`/`importDoneText` (bankView.ts) aus `summary`, nie aus dem Satz des
   Servers: eingelesen, nichts gebucht, weiter unter „Offene Umsätze“.
+- **Auszug des Mietkontos und Zahlungserinnerung zur Miete als Brief** (#696, [RentLetterDrawer.tsx](src/components/RentLetterDrawer.tsx),
+  [RentLetter.tsx](src/components/RentLetter.tsx), Text in [rentLetter.ts](src/rentLetter.ts)): „Auszug oder
+  Zahlungserinnerung drucken …“ in der Kopfzeile jeder Karte des Mietkontos (auch zugeklappt, `no-print`) und
+  „Zahlungserinnerung drucken …“ unter „Offene Salden früherer Mietverhältnisse“ öffnen ein Druckfenster (Primärknopf
+  „Drucken“, Ausnahme in S16) für **ein** Mietverhältnis. Es holt `RentStatementView` vom Server (server/src/CLAUDE.md,
+  Mietkonto) und das Briefpapier; Absender (`effectiveLandlord`), Vorgabe des QR-Codes (`printPaymentQr`) und die Posten
+  aus `GET /api/settlement-claims` (`claimsForYear`) reicht die Seite herein. Es **rechnet nichts**: Auch die Summe der
+  Erinnerung ist `reminder.totalCents`, die Posten beschreibt `claimView`. Ein vergangenes Jahr steht wie die Seite zum
+  31.12. (`closingLines`, später bezahlt mit `paidLaterText`, Teile nach dem 31.12. aus `laterPayments` mit Zusatz „nach dem
+  31.12.“, eine Zahlung mit `fromDeposit` „aus der Kaution“; ein Monat mit nicht mehr einzeln einforderbarer Vorauszahlung
+  trägt in „Offen“ „**“ mit Fußnote), das laufende endet mit dem Rückstand zum Stand des Drucks.
+  Gedruckt nach dem Muster der Erinnerung zur Nachzahlung (`LetterHead`, `useLetterDesign`, `PrintPages` mit
+  `letter-paged`, Blatt am Ende von body, `print-rent-letter` in letter.css, `startPrint`), mit Vorschau im Fenster.
+  **Fester Text ohne Rechtsfolge** (kein Verzug, keine Zinsen, keine Kündigung, keine Mahnstufe; ein Test in
+  rentLetter.test.ts hält die Wörter fern), kein „ich/wir“; „Bitte zahlen bis“ mit `defaultPayBy`/`payByProblem` und der
+  Wortlaut der Bitte folgen settlementReminder.ts, der freie Zusatz wird nicht gespeichert. Ohne IBAN nennt der Brief kein
+  Konto und das Fenster meldet „Bankverbindung fehlt“; der QR-Code (`PaymentQr`, Zweck wie im Satz) ist ein Häkchen nur für
+  diesen Druck, gesperrt mit Grund ohne Vermieter oder IBAN aus dem EWR. Eine offene Nachzahlung steht nicht in der
+  Erinnerung zur Miete; das Fenster nennt den Weg. Ein gesperrtes „Drucken“ nennt seinen Grund (nichts offen; kein
+  Mietverhältnis im Jahr). Druckbreite: Fälle `mietkonto-auszug`, `mietkonto-auszug-laufend`, `mietkonto-erinnerung` und
+  die beiden mit Briefpapier. Tests: rentLetter.test.ts, RentLetterDrawer.test.tsx, mietkontoDrucken.test.tsx.
 - **Gespeichert wird über `useSaving`** ([useSaving.ts](src/useSaving.ts)): `run(save)` lässt einen
   zweiten Aufruf fallen, `busy` sperrt im Drawer alle Wege zum Schließen und Strg+S.
 - **Ein Formular, das einen Datensatz ganz schickt, schickt den Stand mit, den es zeigt** ([staleRecord.ts](src/staleRecord.ts),

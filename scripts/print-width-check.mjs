@@ -71,7 +71,10 @@ let pdfjs = null
  * `logoTop`: Rand oben in mm bei Logo auf Briefpapier; dann steht auf jeder Seite mit Logo dieses zwischen dem Rand und
  * dem Informationsblock, und es gibt mindestens eine solche Seite. `noLogo`: Ein Logo ist hochgeladen, der Rand oben
  * lässt ihm aber keinen Platz (45 mm); dann steht auf keiner Seite ein Bild außer dem Briefpapier, auch kein Fleck.
- * @typedef {{ name: string, label: string, property: string, paper?: boolean, letters?: boolean, footer?: boolean, band?: { top: number, bottom: number }, logoTop?: number, noLogo?: boolean,
+ * `together`: Textstücke, die in der PDF auf derselben Seite stehen müssen (Auszug des Mietkontos: Summen, Gruß und
+ * Unterschrift; allein auf der Folgeseite stünden sonst nur Gruß und Unterschrift). `single`: `band` ohne die Erwartung
+ * mehrerer Seiten.
+ * @typedef {{ name: string, label: string, property: string, paper?: boolean, letters?: boolean, footer?: boolean, band?: { top: number, bottom: number }, logoTop?: number, noLogo?: boolean, together?: string[], single?: boolean,
  *   before?: (api: any, ids: any) => Promise<void>, after?: (api: any, ids: any) => Promise<void>,
  *   open: (page: any, ids: any) => Promise<void>, brake?: boolean }} PrintCase
  */
@@ -404,6 +407,45 @@ function depositPaperCases(views, images, base) {
   }]
 }
 
+// Die Zahlungserinnerung des Mietkontos mit Logo und Briefpapier (#696; bei 45 mm Rand oben druckt das Logo nicht, `noLogo`): derselbe Weg wie die Ansicht
+// `mietkonto-erinnerung`, deren freier Zusatz den Brief über mehr als eine Seite laufen lässt; auf jeder Seite steht
+// aller Text zwischen den Rändern des Briefpapiers (dieselben Ränder wie beim Brief der Kaution).
+/** @param {any[]} views @returns {PrintCase[]} */
+function rentLetterPaperCases(views, images, base) {
+  const view = views.find((v) => v.name === 'mietkonto-erinnerung')
+  if (!view) throw new Error('Ansicht „mietkonto-erinnerung“ fehlt in print-width-views.mjs')
+  const statement = views.find((v) => v.name === 'mietkonto-auszug-laufend')
+  if (!statement) throw new Error('Ansicht „mietkonto-auszug-laufend“ fehlt in print-width-views.mjs')
+  const margins = { top: 45, right: 20, bottom: 30, left: 25 }
+  return [{
+    name: 'mietkonto-erinnerung-briefpapier', label: 'Mietkonto, Zahlungserinnerung mit Logo und Briefpapier über mehrere Seiten (Ränder je Seite)', property: 'haus', paper: true, band: { top: margins.top, bottom: margins.bottom }, noLogo: true,
+    before: async () => {
+      await putDesign(base, { logo: 'new', paper: 'new', paperNextFile: 'keep', paperNext: 'same', margins }, images)
+    },
+    after: async () => {
+      await putDesign(base, { logo: 'remove', paper: 'remove', paperNextFile: 'keep', paperNext: 'none', margins })
+    },
+    open: async (page, ids) => {
+      await view.open(page, ids)
+      await page.waitForFunction(() => [.../** @type {any} */ (globalThis).document.images].every((img) => img.complete))
+    },
+  }, {
+    // Der volle Auszug des laufenden Jahres mit Briefpapier: weniger Platz je Seite, der Schluss bleibt trotzdem zusammen.
+    name: 'mietkonto-auszug-briefpapier', label: 'Mietkonto, voller Auszug des laufenden Jahres mit Logo und Briefpapier (Schluss zusammen, Ränder je Seite)', property: 'haus', paper: true,
+    band: { top: margins.top, bottom: margins.bottom }, single: true, together: statement.together, noLogo: true,
+    before: async () => {
+      await putDesign(base, { logo: 'new', paper: 'new', paperNextFile: 'keep', paperNext: 'same', margins }, images)
+    },
+    after: async () => {
+      await putDesign(base, { logo: 'remove', paper: 'remove', paperNextFile: 'keep', paperNext: 'none', margins })
+    },
+    open: async (page, ids) => {
+      await statement.open(page, ids)
+      await page.waitForFunction(() => [.../** @type {any} */ (globalThis).document.images].every((img) => img.complete))
+    },
+  }]
+}
+
 /** @param {PrintCase} c @param {string} engine */
 const tagOf = (c, engine) => (engines.length > 1 ? `${c.label} [${engine}]` : c.label)
 
@@ -436,9 +478,10 @@ async function main() {
     /** @type {PrintCase[]} */
     const cases = [
       ...settlementCases(images, demo.base),
-      ...views.map((v) => ({ name: v.name, label: v.label, property: v.property ?? 'haus', open: v.open })),
+      ...views.map((v) => ({ name: v.name, label: v.label, property: v.property ?? 'haus', open: v.open, together: v.together })),
       ...rentIncreasePaperCases(views, images, demo.base),
       ...depositPaperCases(views, images, demo.base),
+      ...rentLetterPaperCases(views, images, demo.base),
     ].filter((c) => !only || only.includes(c.name))
     if (cases.length === 0) throw new Error('Kein Fall gewählt')
 
@@ -546,6 +589,12 @@ async function main() {
                 else if (footer.y < FOOTER_MIN_MM) findings.push(`${tag}: Seite ${i + 1} (Anschreiben): Fußzeile bei ${footer.y.toFixed(1)} mm statt unten (ab ${FOOTER_MIN_MM} mm), der Druck ist verkleinert`)
               })
               if (c.letters && letters === 0) findings.push(`${tag}: kein Anschreiben im Druck, die Prüfung von Betreff und Fußzeile lief ins Leere`)
+              if (c.together) {
+                const where = c.together.map((t) => pages.findIndex((p) => p.text.includes(t)))
+                const missing = c.together.filter((_, i) => (where[i] ?? -1) < 0)
+                if (missing.length > 0) findings.push(`${tag}: im Druck fehlt „${missing.join('“, „')}“; ob der Schluss zusammensteht, ist nicht prüfbar`)
+                else if (new Set(where).size > 1) findings.push(`${tag}: ${c.together.map((t, i) => `„${t}“ auf Seite ${(where[i] ?? 0) + 1}`).join(', ')}; sie gehören auf dieselbe Seite`)
+              }
               if (c.paper) {
                 // Briefpapier ist jedes Bild über die ganze Blattbreite; es liegt auf jeder Seite genau auf dem Blatt
                 let sheets = 0
@@ -570,7 +619,7 @@ async function main() {
               }
               const band = c.band
               if (band) {
-                if (pages.length < 2) findings.push(`${tag}: nur ${pages.length} Seite, die Prüfung der Ränder je Seite lief ins Leere`)
+                if (pages.length < 2 && !c.single) findings.push(`${tag}: nur ${pages.length} Seite, die Prüfung der Ränder je Seite lief ins Leere`)
                 pages.forEach((p, i) => {
                   const ys = p.items.map((it) => it.y)
                   if (ys.length === 0) return findings.push(`${tag}: Seite ${i + 1} ohne Text`)

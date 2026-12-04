@@ -12,6 +12,18 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   gedeckt“) steht jetzt in voller Breite der Karte unter den Angaben des Zählers und in normaler Schrift; bisher stand
   er fett in einer schmalen Spalte neben den Knöpfen und brach nach zwei, drei Wörtern um.
 
+### Hinzugefügt
+
+- Mietkonto: Auszug und Zahlungserinnerung je Mieter als Brief ([#696](https://github.com/speedone/mietfuchs/issues/696)).
+  „Auszug oder Zahlungserinnerung drucken …“ an der Karte eines Mieters (auch zugeklappt) und „Zahlungserinnerung drucken
+  …“ unter „Offene Salden früherer Mietverhältnisse“ drucken einen Brief nur an diesen Mieter, mit Absender, Anschrift,
+  Logo und Briefpapier wie Abrechnung und Kaution. Der Auszug nennt je Monat Soll, angerechnete Zahlungen mit Datum und
+  den offenen Betrag, dazu Übertrag, Soll und Eingänge des Jahres, den Rückstand und gesondert Nachzahlungen und Guthaben
+  aus Abrechnungen; ein vergangenes Jahr steht wie im Mietkonto zum 31.12. Die Zahlungserinnerung nennt die offenen
+  Monate mit Fälligkeit und Betrag, die Summe, die Bankverbindung und auf Wunsch den Zahlungs-QR-Code, bittet um Zahlung
+  bis zu einem gewählten Tag und nimmt einen freien Absatz auf; Kosten, Zinsen oder Folgen nennt sie nicht. Fehlt die
+  IBAN, sagt es das Fenster. Gespeichert wird nichts.
+
 ## [0.20.1] – 2026-12-04
 
 ### Geändert

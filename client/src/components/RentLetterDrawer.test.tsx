@@ -1,0 +1,185 @@
+// @vitest-environment jsdom
+// Druckfenster des Mietkontos (#696): Auszug oder Zahlungserinnerung für ein Mietverhältnis. Die Zahlen kommen vom
+// Server; die Summe im Brief ist die des Mietkontos. Fehlende Bankverbindung wird gemeldet (wie #666), ohne offenen
+// Betrag gibt es nichts zu erinnern, und der Brief mit Briefpapier steht im Rahmen mit den Rändern je Seite.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { periodKey } from '../../../shared/period.ts'
+import type { EffectiveLandlord } from '../../../shared/landlord.ts'
+import type { RentLedgerRow, RentStatementView, SettlementClaim } from '../types'
+import { defaultPayBy } from '../settlementReminder'
+import { localToday } from '../periodForm'
+import { UIProvider } from './feedback'
+import RentLetterDrawer from './RentLetterDrawer'
+import { RentLetterSheet } from './RentLetter'
+import { rentReminderLetter } from '../rentLetter'
+
+const flat = (s: string | null | undefined) => (s ?? '').replace(/ | /g, ' ')
+const YEAR = Number(localToday().slice(0, 4))
+const ROW: RentLedgerRow = {
+  tenancyId: 't1', tenantName: 'Erika Mustermann', unitName: 'EG links', months: [],
+  sollYearCents: 720000, baseRentYearCents: 600000, prepaymentYearCents: 120000, flatRateYearCents: 0, paidYearCents: 60000, settlementYearCents: 0,
+  balanceCents: -660000, dueSollCents: 180000, arrearsCents: 123456, notDemandableCents: 0, notDemandable: [], openMonths: 2,
+  openingBalanceCents: 0, closingBalanceCents: -660000,
+}
+const view = (totalCents = 123456): RentStatementView => ({
+  statement: {
+    year: YEAR, asOf: localToday(), tenancyId: 't1', tenantName: 'Erika Mustermann', unitName: 'EG links', row: ROW,
+    months: [{ month: `${YEAR}-01`, sollCents: 60000, paidCents: 60000, openCents: 0, status: 'paid', dueOn: `${YEAR}-01-05`, payments: [{ date: `${YEAR}-01-03`, cents: 60000, paymentId: 'p1' }], laterPayments: [] }],
+    open: [], openTotalCents: totalCents,
+  },
+  reminder: { asOf: localToday(), totalCents, open: totalCents > 0 ? [{ month: `${YEAR}-02`, dueOn: `${YEAR}-02-04`, openCents: 60000 }, { month: `${YEAR}-03`, dueOn: `${YEAR}-03-04`, openCents: 63456 }] : [] },
+})
+const TENANCY = { id: 't1', tenantName: 'Erika Mustermann', end: null }
+const PROPERTY = { id: 'objekt-1', name: 'Haus Birke', address: 'Lindenweg 12, 12345 Musterstadt' }
+const LANDLORD: EffectiveLandlord = { landlordName: 'Petra Vermieterin', iban: 'DE02120300000000202051', paymentDeadlineDays: 30, landlordAddress: 'Gartenweg 3, 54321 Beispielstadt', landlordContact: '' }
+const CLAIM: SettlementClaim = {
+  key: 'k', designation: 'objekt:h|2025-01', tenancyId: 't1', tenantName: 'Erika Mustermann', unitName: 'EG links', tenancyEnd: null,
+  label: 'Abrechnung 2025', source: { kind: 'property', propertyId: 'h', period: periodKey('2025-01') }, periodTo: '2025-12-31',
+  sentAt: '2026-02-20', closedOn: '2026-02-18', dueCents: 30000, openCents: 20000, payments: [{ paymentId: 'p', date: '2026-03-10', cents: 10000 }],
+}
+let statement: RentStatementView
+let asked: string[]
+
+beforeEach(() => {
+  statement = view()
+  asked = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    asked.push(`${init?.method ?? 'GET'} ${url}`)
+    const path = url.split('?')[0] ?? url
+    const body = path.startsWith('/api/rentledger/') ? statement : path === '/api/letter-design' ? { global: { logo: null, paper: null }, own: null } : {}
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+  vi.stubGlobal('print', () => {})
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  document.body.classList.remove('print-rent-letter')
+})
+
+type Tenancy = { id: string; tenantName: string; end: string | null; correspondenceAddress?: string }
+const open = (start: 'statement' | 'reminder' = 'reminder', tenancy: Tenancy = TENANCY, over: { landlord?: EffectiveLandlord; claims?: SettlementClaim[] } = {}) =>
+  render(<UIProvider><RentLetterDrawer tenancy={tenancy} year={YEAR} property={PROPERTY} landlord={over.landlord ?? LANDLORD} qrDefault={false} claims={over.claims ?? []} start={start} onClose={() => {}} /></UIProvider>)
+const sheet = () => document.querySelector('.rent-letter-print') ?? expect.fail('kein Blatt im Dokument')
+const ready = async () => {
+  const dialog = await screen.findByRole('dialog')
+  await within(dialog).findByText(/Vorschau/)
+  return dialog
+}
+
+test('Erinnerung: Das Fenster fragt das Mietkonto dieses Mietverhältnisses, die Summe im Brief ist die des Servers, die Vorschau zeigt den Brief', async () => {
+  open()
+  const dialog = await screen.findByRole('dialog')
+  expect(flat((await within(dialog).findByText(/Offen aus fälligen Monaten:/)).textContent)).toContain('1.234,56 € in 2 Monaten, Stand heute über alle Jahre')
+  expect(asked).toContain(`GET /api/rentledger/${YEAR}/statement/t1?property=objekt-1`)
+  const preview = within(dialog).getByRole('region', { name: 'Vorschau' })
+  expect(flat(preview.textContent)).toContain('Summe1.234,56 €')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Drucken' }))
+  const text = flat(sheet().textContent)
+  expect(text).toContain('Zahlungserinnerung: Miete')
+  expect(text).toContain(`Februar ${YEAR}04.02.${YEAR}600,00 €`)
+  expect(text).toContain('Summe1.234,56 €')
+  const payBy = defaultPayBy(localToday()).split('-').reverse().join('.')
+  expect(text).toContain(`Bitte überweisen Sie den offenen Betrag von 1.234,56 € bis zum ${payBy} auf das Konto mit der IBAN DE02 1203 0000 0000 2020 51 (Petra Vermieterin).`)
+  expect(document.body.classList.contains('print-rent-letter')).toBe(true)
+  // Nur gelesen: nichts wird gespeichert.
+  expect(asked.every((a) => a.startsWith('GET '))).toBe(true)
+})
+
+test('Erinnerung: ein Tag „Bitte zahlen bis“ nicht nach heute wird gemeldet und nicht gedruckt', async () => {
+  open()
+  const dialog = await ready()
+  fireEvent.change(within(dialog).getByLabelText(/Bitte zahlen bis/), { target: { value: localToday() } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Drucken' }))
+  expect(document.querySelector('.rent-letter-print')).toBeNull()
+  expect(within(dialog).getAllByText(/Der Tag muss nach heute liegen/).length).toBeGreaterThan(0)
+})
+
+test('Erinnerung: der freie Zusatz steht im Brief, der QR-Code nur mit Häkchen', async () => {
+  open()
+  const dialog = await ready()
+  fireEvent.change(within(dialog).getByLabelText(/Zusätzlicher Absatz/), { target: { value: 'Bei Fragen melden Sie sich gern.' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Drucken' }))
+  expect(sheet().textContent).toContain('Bei Fragen melden Sie sich gern.')
+  expect(sheet().querySelector('.payment-qr')).toBeNull()
+  cleanup()
+  open()
+  const again = await ready()
+  fireEvent.click(within(again).getByLabelText(/QR-Code zum Bezahlen mitdrucken/))
+  fireEvent.click(within(again).getByRole('button', { name: 'Drucken' }))
+  expect(flat(sheet().querySelector('.payment-qr')?.textContent)).toContain('1.234,56 €')
+})
+
+test('Erinnerung ohne IBAN: Hinweis „Bankverbindung fehlt“, der QR-Schalter ist gesperrt und nennt den Grund, gedruckt wird ohne Konto', async () => {
+  open('reminder', TENANCY, { landlord: { ...LANDLORD, iban: '' } })
+  const dialog = await ready()
+  expect(within(dialog).getByText('Bankverbindung fehlt')).toBeTruthy()
+  const qr = within(dialog).getByLabelText(/QR-Code zum Bezahlen mitdrucken/)
+  expect(qr).toHaveProperty('disabled', true)
+  expect(document.getElementById(qr.getAttribute('aria-describedby') ?? '')?.textContent).toContain('IBAN aus dem EWR')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Drucken' }))
+  expect(flat(sheet().textContent)).toMatch(/Bitte zahlen Sie den offenen Betrag von 1\.234,56 € bis zum [\d.]+\. Geben Sie dabei bitte „Miete, EG links“ an\./)
+})
+
+test('Erinnerung: eine offene Nachzahlung aus der Abrechnung steht nicht darin, das Fenster nennt den Weg', async () => {
+  open('reminder', TENANCY, { claims: [CLAIM] })
+  const dialog = await ready()
+  expect(flat(within(dialog).getByText(/Nachzahlung aus der Abrechnung 2025/).textContent)).toContain('„Zahlungserinnerung …“')
+})
+
+test('nichts offen: „Drucken“ der Erinnerung ist gesperrt und sagt warum; der Auszug druckt mit den Posten aus Abrechnungen', async () => {
+  statement = view(0)
+  open('reminder', TENANCY, { claims: [CLAIM] })
+  const dialog = await screen.findByRole('dialog')
+  expect(await within(dialog).findByText('Aus fälligen Monaten ist nichts offen; es gibt nichts zu erinnern.')).toBeTruthy()
+  expect(within(dialog).getByRole('button', { name: 'Drucken' })).toHaveProperty('disabled', true)
+  fireEvent.change(within(dialog).getByLabelText('Was drucken?'), { target: { value: 'statement' } })
+  expect(within(dialog).getByLabelText('Was drucken?')).toHaveProperty('value', 'statement')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Drucken' }))
+  const text = flat(sheet().textContent)
+  expect(text).toContain(`Mietkonto ${YEAR}: Auszug`)
+  expect(text).toContain(`Januar600,00 €03.01.${YEAR}: 600,00 €0,00 €`)
+  expect(text).toContain(`Soll ${YEAR}7.200,00 €`)
+  expect(text).toContain('Abrechnung 2025Nachzahlung 300,00 €gezahlt 100,00 € (10.03.2026)200,00 € offen')
+})
+
+test('Auszug ohne Mietverhältnis im Jahr (Ausgezogene): gesperrt mit Grund', async () => {
+  statement = { ...view(), statement: { ...view().statement, row: null, months: [] } }
+  open('statement')
+  const dialog = await screen.findByRole('dialog')
+  expect(await within(dialog).findByText(new RegExp(`Im Jahr ${YEAR} bestand dieses Mietverhältnis nicht`))).toBeTruthy()
+  expect(within(dialog).getByRole('button', { name: 'Drucken' })).toHaveProperty('disabled', true)
+})
+
+test('Ausgezogen ohne Anschrift für den Schriftverkehr: Das Fenster sagt, dass der Brief an die alte Wohnung ginge; mit Anschrift nicht', async () => {
+  open('reminder', { ...TENANCY, end: '2025-06-30' })
+  const dialog = await ready()
+  expect(within(dialog).getByText('Anschrift nach dem Auszug fehlt')).toBeTruthy()
+  cleanup()
+  open('reminder', { ...TENANCY, end: '2025-06-30', correspondenceAddress: 'Neue Straße 5, 99999 Anderswo' })
+  const moved = await ready()
+  expect(within(moved).queryByText('Anschrift nach dem Auszug fehlt')).toBeNull()
+})
+
+const LETTER = () => rentReminderLetter({
+  tenancy: TENANCY, property: PROPERTY, view: view(), today: '2026-03-20', payBy: '2026-04-03', extra: '', qr: false,
+  landlord: { landlordName: 'Petra Vermieterin', landlordAddress: '', landlordContact: '', iban: '' },
+})
+
+test('Summen, Gruß und Unterschrift stehen in einem Block, der im Druck nicht getrennt wird', () => {
+  const { container } = render(<RentLetterSheet view={{ kind: 'reminder', letter: LETTER() }} />)
+  const close = container.querySelector('.rent-letter-close') ?? expect.fail('kein Schlussblock')
+  expect(close.querySelector('.letter-greeting')).not.toBeNull()
+  expect(close.querySelector('.letter-signature')).not.toBeNull()
+})
+
+test('mit Briefpapier steht der Brief im Rahmen mit den Rändern je Seite, ohne bleibt er ohne Hülle', () => {
+  const design = { logo: null, paper: 'data:image/png;base64,AAAA', follow: 'data:image/png;base64,BBBB', margins: { top: 45, right: 20, bottom: 30, left: 25 }, ready: true, failed: [] }
+  const paged = render(<RentLetterSheet view={{ kind: 'reminder', letter: LETTER() }} design={design} />)
+  expect(paged.container.querySelector('.print-pages-frame thead img.paper-follow')?.getAttribute('src')).toBe(design.follow)
+  expect(paged.container.querySelector('.print-pages-frame tbody section.letter.letter-paged')).not.toBeNull()
+  cleanup()
+  const plain = render(<RentLetterSheet view={{ kind: 'reminder', letter: LETTER() }} design={{ logo: null, paper: null, follow: null, margins: null, ready: true, failed: [] }} />)
+  expect(plain.container.querySelector('.print-pages-frame, .print-pages, .letter-paged')).toBeNull()
+})

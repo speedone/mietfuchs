@@ -702,6 +702,43 @@ export type RentLedger = {
   }
 }
 
+// Auszug des Mietkontos und Zahlungserinnerung für ein Mietverhältnis (#696, `rentStatement` in server/src/calc.ts).
+// Alle Zahlen kommen aus dem Mietkonto; die Oberfläche rechnet nichts nach und setzt nur den Text darum.
+export type RentStatementPayment = { date: string; cents: number; paymentId: string; fromDeposit?: true }
+export type RentStatementMonth = {
+  month: string // 'JJJJ-MM'
+  sollCents: number
+  paidCents: number // getilgt laut Mietkonto (Teile mit Datum bis zum 31.12. des Jahres)
+  openCents: number // Soll − getilgt, nie unter 0; ein nicht erfasster Monat 0
+  status: RentMonthStatus
+  dueOn?: string
+  // Die Teile der Tilgung für diesen Monat je Zahlung mit ihrem Tag bis zum 31.12. des Jahres; eine Rücknahme
+  // (Rücklastschrift) negativ. `fromDeposit` setzt die Route an eine Zahlung aus einer Verrechnung der Kaution (#228).
+  payments: RentStatementPayment[]
+  // Teile derselben Tilgung aus Zahlungen nach dem 31.12. (Durchsicht S1): nur Auskunft, nicht in `paidCents`/`openCents`.
+  laterPayments: RentStatementPayment[]
+}
+export type RentStatementOpenMonth = { month: string; dueOn?: string; openCents: number }
+export type RentStatement = {
+  year: number
+  asOf?: string
+  tenancyId: string
+  tenantName: string
+  unitName: string
+  // Die Zeile des Mietkontos, unverändert; `null` ohne Tag des Mietverhältnisses im Jahr.
+  row: RentLedgerRow | null
+  months: RentStatementMonth[]
+  // Die Summanden von `arrearsCents` (bzw. `openCents` eines Ausgezogenen) je Monat, über alle Jahre, aufsteigend.
+  open: RentStatementOpenMonth[]
+  openTotalCents: number
+}
+// Antwort von `GET /api/rentledger/:year/statement/:tenancyId`: der Auszug des Jahres und, für die Zahlungserinnerung,
+// die offenen Monate aus der Ansicht des laufenden Jahres (nur sie zählt jede Zahlung bis heute).
+export type RentStatementView = {
+  statement: RentStatement
+  reminder: { asOf: string; open: RentStatementOpenMonth[]; totalCents: number }
+}
+
 // „Offene Monate als bezahlt erfassen“ (#608, server/src/markPaid.ts): je offenem Monat bis `through` eine Mietzahlung
 // über den offenen Rest, für den Monat laut Verwendungszweck, am Fälligkeitstag. Die Vorschau trägt eine Marke; angelegt
 // wird nur mit ihr.

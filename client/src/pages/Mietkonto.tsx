@@ -37,6 +37,7 @@ import { claimPaymentForm, claimsForYear, claimView, offsetHints, unassignedForY
 import { remindable } from '../settlementReminder'
 import { localToday } from '../periodForm'
 import SettlementReminderDrawer from '../components/SettlementReminder'
+import RentLetterDrawer from '../components/RentLetterDrawer'
 import { effectiveLandlord } from '../landlord'
 import { affectedText, createdText, emptyPlanText, MARK_PAID_EXPLAIN, markPaidBlocked as markPaidBlockedReason, markPaidRequest, markPaidStart, markPaidTenancyOptions, unresolvedText, type MarkPaidField, type MarkPaidValue } from '../markPaidForm'
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
@@ -63,6 +64,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   const [claims, setClaims] = useState<SettlementClaims | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
   const [reminder, setReminder] = useState<SettlementClaim | null>(null)
+  // Auszug des Mietkontos oder Zahlungserinnerung zur Miete für ein Mietverhältnis drucken (#696); die Zahlen holt das Fenster.
+  const [letterFor, setLetterFor] = useState<{ tenancyId: string; start: 'statement' | 'reminder' } | null>(null)
   const [form, setForm] = useState<PaymentForm | null>(null)
   const [error, setError] = useState('')
   const formErrors = useFormError<PaymentField>()
@@ -669,6 +672,10 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               <DisclosureButton open={!folded} controls={bodyId} className="btn small ghost"
                 closedLabel="Monate und Beträge" openLabel="Monate und Beträge schließen"
                 onToggle={() => setFold((st) => ({ ...st, [r.tenancyId]: folded ? 'open' : 'closed' }))} />
+              {/* #696: nur dieser eine Mieter, als Brief; die Seite selbst druckt alle hintereinander. */}
+              <button type="button" className="btn small secondary" onClick={() => setLetterFor({ tenancyId: r.tenancyId, start: 'statement' })}>
+                Auszug oder Zahlungserinnerung drucken …<span className="sr-only">{`, ${r.tenantName}`}</span>
+              </button>
             </div>
             <div id={bodyId} className={folded ? 'hidden print:block' : undefined}>
             {noRent ? (
@@ -819,11 +826,28 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           {(ledger.carriedOnly ?? []).map((r) => (
             <div key={r.tenancyId}>
               <p>{carriedText(r)} <span className="muted">· {r.unitName}</span></p>
+              {r.openCents > 0 && (
+                <div className="no-print">
+                  <button type="button" className="btn small secondary" onClick={() => setLetterFor({ tenancyId: r.tenancyId, start: 'reminder' })}>
+                    Zahlungserinnerung drucken …<span className="sr-only">{`, ${r.tenantName}`}</span>
+                  </button>
+                </div>
+              )}
               {notDemandableNotes(r.notDemandable ?? []).map((n) => <NoticeBox key={n.text} level={n.level} action={n.text} />)}
             </div>
           ))}
         </Card>
       )}
+
+      {letterFor && ledger && (() => {
+        const t = tenancies.find((x) => x.id === letterFor.tenancyId)
+        return t ? (
+          <RentLetterDrawer key={`${letterFor.tenancyId}-${letterFor.start}`} tenancy={t} year={ledger.year} property={property ?? null} start={letterFor.start}
+            claims={claims ? claimsForYear(claims.claims, ledger.year, Number(localToday().slice(0, 4))) : []} qrDefault={settings?.printPaymentQr === true}
+            landlord={effectiveLandlord(property ?? null, settings ?? { landlordName: '', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' })}
+            onClose={() => setLetterFor(null)} />
+        ) : null
+      })()}
 
       {reminder && (() => {
         const t = tenancies.find((x) => x.id === reminder.tenancyId)

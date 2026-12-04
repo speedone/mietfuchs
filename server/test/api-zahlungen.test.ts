@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
 import { applyMigrations, connect, loadMigrations } from '../src/db/client.ts'
-import type { MarkPaidPayment, MarkPaidPlan, Payment, RentLedger, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
+import type { MarkPaidPayment, MarkPaidPlan, Payment, Property, RentLedger, RentStatementView, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
 import { errorFrom, jsonOf, restore, startServer, withEnv, type Server } from '../testing/api.ts'
 import { journalOf, revert } from '../testing/revert.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
@@ -286,5 +286,74 @@ test('Monate als bezahlt erfassen (Durchsicht M1): die Vorschau für 2025 nennt,
     assert.equal(res.status, 200)
     const after = await s.api<RentLedger>('/api/rentledger/2026')
     assert.deepEqual(after.rows.map((r) => [r.tenantName, r.arrearsCents]), plan.othersAffected.map((x) => [x.tenantName, x.afterCents]), 'die Vorschau nannte die Beträge danach')
+  })
+})
+
+// Auszug des Mietkontos und Zahlungserinnerung (#696): die Zahlen der Route sind die des Mietkontos; die Erinnerung
+// kommt immer aus der Ansicht des laufenden Jahres, auch wenn ein vergangenes Jahr gezeigt wird; nichts wird gespeichert.
+test('Mietkonto-Auszug: Zeile wie im Mietkonto, Erinnerung aus dem laufenden Jahr, auch für Ausgezogene, 404 ohne Mietverhältnis', async () => {
+  await withEnv({ NKA_TEST_TODAY: '2026-03-20' }, async (s) => {
+    const post = <T>(route: string, body: unknown) => s.api<T>(route, { method: 'POST', body: JSON.stringify(body) })
+    const eg = await post<Unit>('/api/units', { name: 'EG', areaM2: 80, participates: true })
+    const og = await post<Unit>('/api/units', { name: 'OG', areaM2: 60, participates: true })
+    const tenancy = (unitId: string, tenantName: string, end: string | null) => post<Tenancy>('/api/tenancies', {
+      unitId, tenantName, persons: 1, start: '2025-01-01', end,
+      prepayments: [{ from: '2025-01', monthlyCents: 10000 }], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 50000 }],
+    })
+    const a = await tenancy(eg.id, 'A', null)
+    const gone = await tenancy(og.id, 'Ausgezogen', '2025-10-31')
+    // A zahlt 2025 bis November, im Januar 2026 den Dezember nach; Januar bis März 2026 fehlen.
+    for (let m = 1; m <= 11; m++) await post('/api/payments', { tenancyId: a.id, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: 60000 })
+    await post('/api/payments', { tenancyId: a.id, date: '2026-01-10', amountCents: 60000, designatedMonth: '2025-12' })
+    for (let m = 1; m <= 8; m++) await post('/api/payments', { tenancyId: gone.id, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: 60000 })
+    const journalBefore = (await journalOf(s)).length
+
+    const ledger2025 = await s.api<RentLedger>('/api/rentledger/2025')
+    const ledger2026 = await s.api<RentLedger>('/api/rentledger/2026')
+    const old = await s.api<RentStatementView>(`/api/rentledger/2025/statement/${a.id}`)
+    assert.deepEqual(old.statement.row, ledger2025.rows.find((r) => r.tenancyId === a.id))
+    // Zum 31.12.2025 war der Dezember offen; heute ist er bezahlt, offen sind Januar bis März 2026.
+    assert.deepEqual(old.statement.open.map((o) => o.month), ['2025-12'])
+    // Der Auszug eines vergangenen Jahres steht wie die Ansicht zum 31.12.: Der Dezember bleibt dort offen, ohne die
+    // Zahlung von 2026; der Tag der späteren Deckung kommt aus der Zeile (`paidLaterOn`), der Brief nennt ihn.
+    assert.equal(old.statement.months[11]?.openCents, 60000)
+    assert.deepEqual(old.statement.months[11]?.payments, [])
+    assert.equal(old.statement.row?.months[11]?.paidLaterOn, '2026-01-10')
+    assert.deepEqual(old.reminder.open.map((o) => [o.month, o.openCents]), [['2026-01', 60000], ['2026-02', 60000], ['2026-03', 60000]])
+    assert.equal(old.reminder.totalCents, ledger2026.rows.find((r) => r.tenancyId === a.id)?.arrearsCents)
+    assert.equal(old.reminder.asOf, '2026-03-20')
+    assert.ok(old.reminder.open.every((o) => typeof o.dueOn === 'string'))
+
+    const left = await s.api<RentStatementView>(`/api/rentledger/2026/statement/${gone.id}`)
+    assert.equal(left.statement.row, null)
+    assert.equal(left.reminder.totalCents, ledger2026.carriedOnly.find((r) => r.tenancyId === gone.id)?.openCents)
+    assert.equal(left.reminder.totalCents, 120000)
+    assert.deepEqual(left.reminder.open.map((o) => o.month), ['2025-09', '2025-10'])
+
+    const missing = await fetch(`${s.base}/api/rentledger/2026/statement/fremd`)
+    assert.equal(missing.status, 404)
+    assert.match((await jsonOf<{ error: string }>(missing)).error, /Mietverhältnis gibt es in diesem Objekt nicht/)
+    assert.equal((await journalOf(s)).length, journalBefore, 'der Auszug schreibt nichts in den Verlauf')
+  })
+})
+
+// Durchsicht S2: Der Auszug gilt nur dem gewählten Objekt. Ein Mietverhältnis eines anderen Objekts gibt die Route mit
+// dessen Kennung nicht heraus (404, kein Name, keine Zahl); mit seinem eigenen Objekt schon.
+test('Mietkonto-Auszug: Mietverhältnis eines anderen Objekts mit ?property= ergibt 404 und liefert nichts aus', async () => {
+  await withEnv({ NKA_TEST_TODAY: '2026-03-20' }, async (s) => {
+    const post = <T>(route: string, body: unknown) => s.api<T>(route, { method: 'POST', body: JSON.stringify(body) })
+    const [haus] = await s.api<Property[]>('/api/properties')
+    if (!haus) return assert.fail('kein Objekt')
+    const zwei = await post<Property>('/api/properties', { name: 'Haus Zwei', kind: 'mehrfamilienhaus', address: '' })
+    const unit = await post<Unit>(`/api/units?property=${zwei.id}`, { name: 'EG', areaM2: 80, participates: true })
+    const fremd = await post<Tenancy>(`/api/tenancies?property=${zwei.id}`, {
+      unitId: unit.id, tenantName: 'Mieterin Zwei', persons: 1, start: '2025-01-01', end: null,
+      prepayments: [{ from: '2025-01', monthlyCents: 10000 }], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 50000 }],
+    })
+    const own = await s.api<RentStatementView>(`/api/rentledger/2026/statement/${fremd.id}?property=${zwei.id}`)
+    assert.equal(own.statement.tenantName, 'Mieterin Zwei')
+    const res = await fetch(`${s.base}/api/rentledger/2026/statement/${fremd.id}?property=${haus.id}`)
+    assert.equal(res.status, 404)
+    assert.doesNotMatch(await res.text(), /Mieterin Zwei|50000|60000|statement|reminder/)
   })
 })
