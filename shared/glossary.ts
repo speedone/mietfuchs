@@ -492,6 +492,7 @@ export const GLOSSARY = {
     more: [
       `Der Mieter muss die Angaben nachprüfen können: beim Mietspiegel Name, Stand und Feld, bei Vergleichswohnungen Anschrift, Geschoss und Lage, Fläche und Miete je m².`,
       `Ein Gutachten liegt dem Schreiben bei, ein allgemein zugänglicher Mietspiegel muss es nicht.`,
+      `Das Gesetz verlangt bei Vergleichswohnungen die Entgelte einzelner vergleichbarer Wohnungen und lässt die Benennung von drei genügen; Wohnungen aus Ihrem eigenen Bestand schließt es nicht aus. Mietfuchs bietet Ihre übrigen vermieteten Wohnungen mit der Kaltmiete des laufenden Monats zur Auswahl an. Ob eine davon nach Art, Größe, Ausstattung, Beschaffenheit und Lage vergleichbar ist, entscheiden Sie.`,
     ],
     example: `Drei Vergleichswohnungen mit 10,20, 10,10 und 10,50 € je m²: Verlangen Sie für Ihre Wohnung höchstens 10,10 € je m², liegt die Miete bei keiner der drei darunter.`,
     exampleMore: [

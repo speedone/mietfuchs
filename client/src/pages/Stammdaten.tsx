@@ -35,7 +35,7 @@ import { depositStatusLabel } from '../depositForm'
 import { CURRENT_INDEX_BASE, defaultRentReason, EMPTY_RENT_EXTRA, EXCLUSION_HINT, exclusionOf, exclusionOptions, RENT_KIND_HINT, rentKindBody, rentKindOptions, rentReasonOptions, rentRowExtraOf, staggeredGapNote, withRentDetails, type ExclusionChoice, type RentKindChoice, type RentRow } from '../rentKindForm'
 import PageHeader from '../components/PageHeader'
 import { ActionMenu } from '../components/ActionMenu'
-import { tenancyActions } from '../tenancyActions'
+import { rentIncreaseOpen, tenancyActions } from '../tenancyActions'
 import { emptyUnitsText } from '../propertyView'
 import Term from '../components/Term'
 import { useToast, useConfirm } from '../components/feedback'
@@ -682,6 +682,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
             <span className="nowrap">{fmtEuro(p.monthlyCents)}</span>
           </div>
         ))}
+        {/* #793: Die Mieterhöhung steht bei der Miete, nicht nur im Menü „Mehr“; dieselbe Regel wie dort (tenancyActions.ts). */}
+        {(t.baseRents?.length ?? 0) > 0 && rentIncreaseOpen(t, todayIso()) && (
+          <div className="cell-sub no-print">
+            <button type="button" className="btn ghost small" onClick={() => setRentIncreaseFor(t.id)}>
+              Mieterhöhung{' '}<span className="sr-only">für {t.tenantName}</span>
+            </button>
+          </div>
+        )}
       </td>
       <td className="num" data-label="Vorauszahlung je Monat">
         {prepaymentColumn(t).length === 0 && '-'}

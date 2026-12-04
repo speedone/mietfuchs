@@ -881,7 +881,12 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   `comparisonAuto` im Zustand): nur solange das Feld leer ist oder den selbst gesetzten Wert trägt, nur bei einer Änderung
   der Wohnungen oder des Begründungsmittels (ein geleertes Feld bleibt leer), mit Hinweis am Feld und einer Zeile unter den
   Wohnungen (`comparablesSourceLine`); eine eigene Eingabe bleibt, ein anderes Begründungsmittel nimmt den gesetzten Wert
-  zurück. Die Eingaben des Schreibens (`value` des Fensters umfasst sie; Meldungen am Feld über den
+  zurück. Je Vergleichswohnung „Aus Ihrem Bestand“ (#793, `comparableUnitOptions`/`takeComparable`, geladen beim ersten
+  Wählen des Begründungsmittels): übernimmt Anschrift, Lage, Fläche und Miete je m² in die Felder, danach frei änderbar;
+  eine in einer anderen Vergleichswohnung gewählte steht nicht zur Wahl, die gespeicherte immer (auch nicht mehr angeboten).
+  `unitId` geht nicht an den Server. Ohne weitere vermietete Wohnung steht ein Satz statt der Auswahl. Das Fenster öffnet
+  außer über „Mehr“ und „Demnächst fällig“ ein Knopf unter der Kaltmiete der Stammdaten (`rentIncreaseOpen`, dieselbe
+  Regel wie im Menü). Die Eingaben des Schreibens (`value` des Fensters umfasst sie; Meldungen am Feld über den
   Pfad im Rumpf, etwa `survey.name`, dieselbe Prüfung wie der Server) und „Schreiben als Entwurf anlegen“ mit der Marke des
   Plans; darunter die Verlangen des Mietverhältnisses mit „Schreiben ansehen“ (Aufklapper), „Drucken“, „Als versendet
   speichern …“ und den Antworten, jede mit Rückfrage (`sendQuestion`, `decisionQuestion`; zur Zustimmung der Satz „Schweigen

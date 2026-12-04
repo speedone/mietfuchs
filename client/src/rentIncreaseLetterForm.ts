@@ -2,7 +2,7 @@
 // Hier stehen der Zustand als Texte, Vorgaben, Auswahllisten, das Lesen der Beträge und Monate und die Hinweise, die nichts
 // sperren. Geprüft wird mit derselben Funktion wie auf dem Server (shared/rentIncreaseLetter.ts); ihre Sätze stehen am Feld,
 // dessen Schlüssel der Pfad im Rumpf ist („survey.name“, „comparables.1.address“).
-import type { RentIncrease, RentIncreaseBasis, RentIncreaseDecision, RentIncreaseKind, RentIncreaseLetterInput, RentIncreasePlan, RentIncreaseStatus, RentJustification, RentQualifiedSurveyAnswer, Tenancy } from './types'
+import type { RentComparableCandidate, RentIncrease, RentIncreaseBasis, RentIncreaseDecision, RentIncreaseKind, RentIncreaseLetterInput, RentIncreasePlan, RentIncreaseStatus, RentJustification, RentQualifiedSurveyAnswer, Tenancy } from './types'
 import type { Checked, Problem } from './formProblems'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import { parseNumberDe } from './numbers'
@@ -10,7 +10,9 @@ import { monthLabel, parseMonthText } from './monthText'
 import { RENT_COMPARABLES, SENDER_MISSING_SEND, rentIncreaseLetterOf, surveyStale } from '../../shared/rentIncreaseLetter.ts'
 
 export type RentSurveyValue = { name: string; asOf: string; field: string; low: string; high: string; availableAt: string }
-export type RentComparableValue = { address: string; location: string; area: string; perM2: string }
+// `unitId`: die Wohnung des eigenen Bestands, aus der die Angaben übernommen sind (#793), '' heißt von Hand eingegeben.
+// Nur für die Auswahl im Fenster; an den Server geht sie nicht, das Schreiben nennt Anschrift, Lage, Fläche und Miete.
+export type RentComparableValue = { unitId: string; address: string; location: string; area: string; perM2: string }
 export type RentLetterValue = {
   justification: RentJustification
   survey: RentSurveyValue
@@ -36,7 +38,7 @@ export function rentLetterStart(t: Pick<Tenancy, 'tenantName'>, range: RentRange
   return {
     justification: 'survey', survey: emptySurvey(range), qualifiedSurvey: '', qualified: emptySurvey(range),
     expertName: '', expertDate: '', databaseName: '', databaseDate: '',
-    comparables: Array.from({ length: RENT_COMPARABLES }, () => ({ address: '', location: '', area: '', perM2: '' })),
+    comparables: Array.from({ length: RENT_COMPARABLES }, () => ({ unitId: '', address: '', location: '', area: '', perM2: '' })),
     recipientName: t.tenantName, severalLandlords: false, allLandlordsNamed: false, allTenantsNamed: false, extraParagraph: '',
   }
 }
@@ -221,6 +223,34 @@ export function comparablesSourceLine(v: { comparison: string; comparisonAuto: s
   // Selbst gesetzt, aber (bis der Effekt folgt) nicht mehr der niedrigste Wert: Nachprüfung K-a.
   return `Als Vergleichsmiete je m² stehen ${shown(typed)} €; die niedrigste der drei Wohnungen liegt bei ${centsText(lowest)} €.`
 }
+// ---------- Vergleichswohnungen aus dem eigenen Bestand (#793) ----------
+
+// Was das Gesetz sagt und was der Vermieter entscheidet; nur, was im Wortlaut steht (§ 558a Abs. 2 Nr. 4, § 558 Abs. 2 BGB).
+export const COMPARABLES_STOCK_HINT = 'Zur Auswahl stehen Ihre übrigen vermieteten Wohnungen mit der Kaltmiete dieses Monats. Das Gesetz verlangt die Entgelte einzelner vergleichbarer Wohnungen und lässt die Benennung von drei genügen (§ 558a Abs. 2 Nr. 4 BGB); Wohnungen Ihres eigenen Bestands schließt es nicht aus. Ob eine Wohnung nach Art, Größe, Ausstattung, Beschaffenheit und Lage vergleichbar ist, entscheiden Sie (§ 558 Abs. 2 BGB). Prüfen Sie die übernommenen Angaben: Mit Anschrift, Geschoss und Lage soll der Mieter die Wohnung finden können.'
+export const COMPARABLE_HAND = 'Von Hand eingeben'
+const GONE_LABEL = 'Wohnung aus Ihrem Bestand (nicht mehr in der Auswahl)'
+
+const areaText = (m2: number): string => m2.toLocaleString('de-DE', { maximumFractionDigits: 2 })
+// Die Auswahl „Aus Ihrem Bestand“ einer Vergleichswohnung: „Von Hand eingeben“, dann die angebotenen Wohnungen ohne die
+// in den anderen Vergleichswohnungen gewählten. Der gespeicherte Wert steht immer darin, auch solange die Liste lädt oder
+// wenn die Wohnung nicht mehr angeboten wird; sonst zeigte der Browser „Von Hand eingeben“, und gespeichert wäre anderes.
+export function comparableUnitOptions(offer: readonly RentComparableCandidate[] | null, values: readonly RentComparableValue[], index: number): { value: string; label: string }[] {
+  const own = values[index]?.unitId ?? ''
+  const taken = new Set(values.filter((_, i) => i !== index).map((v) => v.unitId).filter((id) => id !== ''))
+  const list = offer ?? []
+  const out = [{ value: '', label: COMPARABLE_HAND }]
+  if (own !== '' && !list.some((c) => c.unitId === own)) out.push({ value: own, label: GONE_LABEL })
+  for (const c of list) {
+    if (taken.has(c.unitId) && c.unitId !== own) continue
+    out.push({ value: c.unitId, label: `${c.unitName} (${c.sameProperty ? 'dieses Objekt' : c.propertyName}): ${areaText(c.areaM2)} m², ${fmtEuro(c.centsPerM2)} je m²` })
+  }
+  return out
+}
+// Die Angaben einer Wohnung des Bestands in der Schreibweise der Felder; danach lassen sie sich ändern.
+export function takeComparable(c: RentComparableCandidate): RentComparableValue {
+  return { unitId: c.unitId, address: c.address, location: c.location, area: areaText(c.areaM2), perM2: centsText(c.centsPerM2) }
+}
+
 // Ob das Feld gerade den Wert aus den Vergleichswohnungen trägt (für den Hinweis am Feld).
 export function comparisonFromComparables(v: { comparison: string; comparisonAuto: string }, letter: RentLetterValue): boolean {
   return letter.justification === 'comparables' && v.comparisonAuto !== '' && v.comparison === v.comparisonAuto

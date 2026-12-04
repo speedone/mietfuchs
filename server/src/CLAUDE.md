@@ -1082,6 +1082,14 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   Satz): rechnet über `readStock` mit `today()`, nur lesend (`readData`, kein Satz im Verlauf). Den Betriebskostenanteil
   einer Inklusivmiete schlägt sie nicht vor: Die Abrechnung führt den Inklusivanteil nur je Position und Objekt, nicht je
   Mietverhältnis. Tests: rent-increase.test.ts (Beispiele, Sperren, Invarianten), api-mieterhoehung.test.ts.
+- **Vergleichswohnungen aus dem Bestand** (#793, [rentComparables.ts](rentComparables.ts)):
+  `GET /api/tenancies/:id/rent-increase/comparables`, nur lesend, über alle Objekte (§ 558a Abs. 2 Nr. 4 BGB schließt den
+  eigenen Bestand nicht aus). Angeboten wird je Wohnung das heute laufende Mietverhältnis (spätester Beginn) mit der
+  Kaltmiete des laufenden Monats, nie die Wohnung des Mieters, Zimmer nur zu Zimmern, Wohnungen nur zu Wohnungen;
+  `centsPerM2` abgerundet. Inklusivmiete, fehlende Wohnfläche oder fehlende Kaltmiete stehen mit Grund unter `skipped`.
+  Sortiert: dasselbe Objekt zuerst, dann nach Abstand der Fläche, dann `compareName`. Ob eine Wohnung vergleichbar ist
+  (§ 558 Abs. 2 BGB), entscheidet der Vermieter; der Server prüft es nicht. Tests: rent-comparables.test.ts,
+  api-mieterhoehung.test.ts.
 
 - **Speichern** ([rentIncreaseSave.ts](rentIncreaseSave.ts), Zeilen in [db/rentIncreases.ts](db/rentIncreases.ts), PR 3):
   `POST /api/tenancies/:id/rent-increases` legt einen Entwurf an (Rumpf `request`, `letter`, `token`), `POST

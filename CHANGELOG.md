@@ -37,6 +37,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   im Fenster, führt auch zur Frage nach dem Ausschluss von Mieterhöhungen (auch wenn dort versehentlich „Ja“ steht) und
   öffnet das Fenster nach dem Speichern oder Abbrechen wieder, bei neu eingetragener Indexmiete auf der Indexmiete
   ([#793](https://github.com/speedone/mietfuchs/issues/793)).
+- Mieterhöhung mit Vergleichswohnungen: Je Vergleichswohnung lässt sich unter „Aus Ihrem Bestand“ eine Ihrer übrigen
+  vermieteten Wohnungen wählen, auch aus anderen Objekten. Mietfuchs übernimmt Anschrift, Geschoss und Lage, Fläche und
+  die Kaltmiete je m² des laufenden Monats; jede Angabe lässt sich danach ändern, und ob die Wohnung vergleichbar ist,
+  entscheiden Sie. Wohnungen mit Inklusivmiete, ohne Wohnfläche oder ohne Kaltmiete stehen mit Grund darunter. Das
+  Fenster „Mieterhöhung“ öffnet sich jetzt auch mit einem Knopf unter der Kaltmiete des Mietverhältnisses, nicht nur
+  über „Mehr“ ([#793](https://github.com/speedone/mietfuchs/issues/793)).
 
 ### Behoben
 

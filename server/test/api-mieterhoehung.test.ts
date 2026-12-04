@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Property, RentEntry, RentIncreasePlan, Tenancy, Unit } from '../../shared/types.ts'
+import type { Property, RentComparableOffer, RentEntry, RentIncreasePlan, Tenancy, Unit } from '../../shared/types.ts'
 import { errorFrom, restore, startServer, startServerIn, type Server } from '../testing/api.ts'
 import { journalOf, revert } from '../testing/revert.ts'
 import { tenancyStamp } from '../../shared/tenancyStamp.ts'
@@ -44,6 +44,34 @@ test('Mieterhöhung, Daten: über die Routen anlegen, lesen, Teilrumpf lässt st
     const plain = await post<Tenancy>(s, '/api/tenancies', { ...BASE, unitId: u.id, tenantName: 'Ohne', persons: 1, start: '2023-01-01', end: '2023-12-31', baseRents: [{ from: '2023-01', monthlyCents: 50000 }] })
     assert.equal('rentKind' in plain, false)
     assert.deepEqual(plain.baseRents, [{ from: '2023-01', monthlyCents: 50000 }])
+  } finally {
+    s.stop()
+  }
+})
+
+test('Mieterhöhung, Vergleichswohnungen aus dem Bestand (#793): über alle Objekte, nur lesend, 404', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  const s = await startServerIn(dataDir, { NKA_TEST_TODAY: '2026-11-20' })
+  try {
+    const a = await post<Property>(s, '/api/properties', { name: 'Haus A', kind: 'mfh', address: 'Gartenweg 1\n12345 Musterstadt' })
+    const b = await post<Property>(s, '/api/properties', { name: 'Haus B', kind: 'mfh', address: 'Am Markt 3, 12345 Musterstadt' })
+    const own = await post<Unit>(s, `/api/units?property=${a.id}`, { name: 'EG links', areaM2: 60, participates: true, floor: 'EG' })
+    const near = await post<Unit>(s, `/api/units?property=${a.id}`, { name: 'OG rechts', areaM2: 64, participates: true, floor: '1. OG' })
+    const far = await post<Unit>(s, `/api/units?property=${b.id}`, { name: 'Wohnung 2', areaM2: 61.5, participates: true })
+    const rented = (unitId: string, property: string, cents: number) =>
+      post<Tenancy>(s, `/api/tenancies?property=${property}`, { ...BASE, unitId, tenantName: 'Mieter', persons: 1, start: '2021-01-01', baseRents: [{ from: '2021-01', monthlyCents: cents }] })
+    const t = await rented(own.id, a.id, 50000)
+    await rented(near.id, a.id, 70400)
+    await rented(far.id, b.id, 73800)
+    const journalBefore = (await journalOf(s)).length
+    const offer = await s.api<RentComparableOffer>(`/api/tenancies/${t.id}/rent-increase/comparables?property=${a.id}`)
+    assert.deepEqual(offer.candidates.map((c) => [c.unitId, c.address, c.location, c.centsPerM2, c.sameProperty]), [
+      [near.id, 'Gartenweg 1, 12345 Musterstadt', '1. OG, OG rechts', 1100, true],
+      [far.id, 'Am Markt 3, 12345 Musterstadt', 'Wohnung 2', 1200, false],
+    ])
+    assert.deepEqual(offer.skipped, [])
+    assert.equal((await journalOf(s)).length, journalBefore, 'nichts geschrieben')
+    assert.equal((await fetch(`${s.base}/api/tenancies/gibtsnicht/rent-increase/comparables`)).status, 404)
   } finally {
     s.stop()
   }

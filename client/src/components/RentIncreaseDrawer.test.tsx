@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import RentIncreaseDrawer from './RentIncreaseDrawer'
 import { UIProvider } from './feedback'
-import type { Property, RentIncreaseBasis, RentIncreasePlan, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
+import type { Property, RentComparableCandidate, RentComparableOffer, RentIncreaseBasis, RentIncreasePlan, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
 
 const TENANCY: Tenancy = {
   id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', persons: 1, personHistory: [], start: '2020-01-01', end: null,
@@ -25,8 +25,15 @@ let reply: (body: Record<string, unknown>) => RentIncreasePlan
 let increases: RentIncreaseView[]
 // Ob die Gestaltung ein Briefpapier nennt (GET /api/letter-design).
 let paper: boolean
+// Die Wohnungen des eigenen Bestands (GET …/rent-increase/comparables, #793).
+let comparables: RentComparableOffer
+const candidate = (unitId: string, over: Partial<RentComparableCandidate> = {}): RentComparableCandidate => ({
+  unitId, propertyName: 'Haus', sameProperty: true, unitName: `Wohnung ${unitId}`, address: 'Gartenweg 1, 12345 Musterstadt',
+  location: `1. OG, Wohnung ${unitId}`, areaM2: 61.5, monthlyCents: 73800, centsPerM2: 1200, rentSince: '2022-03', ...over,
+})
 beforeEach(() => {
   sent = []
+  comparables = { candidates: [], skipped: [] }
   increases = []
   paper = false
   // Ein Browser, der Ränder je Druckseite kann (Chromium, Firefox); jsdom kennt die Eigenschaft nicht.
@@ -41,6 +48,7 @@ beforeEach(() => {
     const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json' } })
     if (url.endsWith('/rent-increases') && method === 'GET') return json(increases)
     if (url.endsWith('/rent-increase/plan')) return json({ ...reply(body), token: 'marke-1' })
+    if (url.endsWith('/rent-increase/comparables')) return json(comparables)
     if (url.startsWith('/api/letter-design')) return json({ installation: { logo: null, paper: paper ? { file: 'paper-0123456789abcdef.pdf', type: 'pdf' } : null, paperNext: 'same', paperNextFile: null, margins: { top: 45, right: 20, bottom: 30, left: 25 } }, property: null })
     return json({ ok: true })
   })
@@ -580,6 +588,47 @@ test('Mieterhöhung, Vergleichswohnungen: Pflichtfelder, eine Zeile zum übernom
   await waitFor(() => expect(comparison.value).toBe('9,90'))
   fireEvent.change(screen.getByLabelText('Begründungsmittel'), { target: { value: 'survey' } })
   await waitFor(() => expect(comparison.value).toBe(''))
+})
+
+test('Mieterhöhung, Vergleichswohnungen aus dem Bestand: die Auswahl zeigt den gewählten Wert, übernimmt die Angaben, eine gewählte fehlt in den anderen (#793)', async () => {
+  reply = () => ({ ...PLAN, state: 'incomplete', needs: ['comparisonRent'] })
+  comparables = {
+    candidates: [candidate('a'), candidate('b', { sameProperty: false, propertyName: 'Haus B', centsPerM2: 1050, areaM2: 70 })],
+    skipped: [{ unitId: 'c', label: 'Haus, Wohnung c', reason: 'Inklusivmiete: Die Miete enthält Betriebskosten, die Nettokaltmiete je m² geht daraus nicht hervor.' }],
+  }
+  open()
+  fireEvent.change(await screen.findByLabelText('Begründungsmittel'), { target: { value: 'comparables' } })
+  await waitFor(() => expect(screen.getAllByLabelText('Aus Ihrem Bestand')).toHaveLength(3))
+  const pick = () => screen.getAllByLabelText('Aus Ihrem Bestand') as HTMLSelectElement[]
+  expect(pick()[0]?.value).toBe('')
+  expect(pick()[0]?.selectedOptions[0]?.textContent).toBe('Von Hand eingeben')
+  expect(screen.getByText(/lässt die Benennung von drei genügen \(§ 558a Abs\. 2 Nr\. 4 BGB\)/)).toBeTruthy()
+  expect(screen.getByText(/Haus, Wohnung c: Inklusivmiete/)).toBeTruthy()
+  fireEvent.change(pick()[0] ?? missing(), { target: { value: 'a' } })
+  expect(pick()[0]?.value).toBe('a')
+  expect(pick()[0]?.selectedOptions[0]?.textContent).toMatch(/^Wohnung a \(dieses Objekt\)/)
+  expect((screen.getAllByLabelText(/^Anschrift/)[0] as HTMLInputElement).value).toBe('Gartenweg 1, 12345 Musterstadt')
+  expect((screen.getAllByLabelText(/^Geschoss, Lage/)[0] as HTMLInputElement).value).toBe('1. OG, Wohnung a')
+  expect((screen.getAllByLabelText(/^Fläche m²/)[0] as HTMLInputElement).value).toBe('61,5')
+  expect((screen.getAllByLabelText(/^Miete je m² €/)[0] as HTMLInputElement).value).toBe('12,00')
+  // In den übrigen Vergleichswohnungen steht die gewählte nicht mehr zur Wahl.
+  expect([...(pick()[1]?.options ?? [])].map((o) => o.value)).toEqual(['', 'b'])
+  // Eine Angabe von Hand geändert: die Wahl bleibt, wie sie angezeigt wird.
+  fireEvent.change(screen.getAllByLabelText(/^Geschoss, Lage/)[0] ?? missing(), { target: { value: '1. OG links' } })
+  expect(pick()[0]?.value).toBe('a')
+  // Zurück auf „Von Hand eingeben“: die Angaben bleiben stehen, die Wohnung wird wieder angeboten.
+  fireEvent.change(pick()[0] ?? missing(), { target: { value: '' } })
+  expect(pick()[0]?.value).toBe('')
+  expect((screen.getAllByLabelText(/^Geschoss, Lage/)[0] as HTMLInputElement).value).toBe('1. OG links')
+  expect([...(pick()[1]?.options ?? [])].map((o) => o.value)).toEqual(['', 'a', 'b'])
+})
+
+test('Mieterhöhung, Vergleichswohnungen: ohne weitere vermietete Wohnung keine Auswahl, sondern ein Satz (#793)', async () => {
+  reply = () => ({ ...PLAN, state: 'incomplete', needs: ['comparisonRent'] })
+  open()
+  fireEvent.change(await screen.findByLabelText('Begründungsmittel'), { target: { value: 'comparables' } })
+  expect(await screen.findByText(/keine weitere vermietete Wohnung/)).toBeTruthy()
+  expect(screen.queryByLabelText('Aus Ihrem Bestand')).toBeNull()
 })
 
 test('Mieterhöhung: schließt der Vertrag Erhöhungen aus, führt „Hier beheben“ an diese Antwort (Bedienprüfung B5)', async () => {

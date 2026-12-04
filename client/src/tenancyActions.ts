@@ -7,6 +7,10 @@ import type { MenuItem } from './components/ActionMenu'
 
 export type TenancyActionId = 'change' | 'deposit' | 'rentIncrease' | 'delete'
 
+// Ob eine Mieterhöhung noch geht (Durchsicht K5): auch bei gekündigtem Mietverhältnis, nur nach dem Auszug nicht mehr.
+// Dieselbe Regel für den Eintrag im Menü und den Knopf unter der Kaltmiete (#793).
+export const rentIncreaseOpen = (t: Pick<Tenancy, 'end'>, today: string): boolean => !(t.end !== null && t.end < today)
+
 export function tenancyActions(t: Pick<Tenancy, 'end'>, today: string): MenuItem<TenancyActionId>[] {
   return [
     // Nur ein laufendes Mietverhältnis hat einen Mieterwechsel; ein beendetes hat seinen Auszug schon.
@@ -21,7 +25,7 @@ export function tenancyActions(t: Pick<Tenancy, 'end'>, today: string): MenuItem
     {
       id: 'rentIncrease',
       label: 'Mieterhöhung',
-      reason: t.end !== null && t.end < today ? 'Nach dem Auszug ist keine Mieterhöhung mehr möglich.' : null,
+      reason: !rentIncreaseOpen(t, today) ? 'Nach dem Auszug ist keine Mieterhöhung mehr möglich.' : null,
     },
     { id: 'delete', label: 'Mietverhältnis löschen …', reason: null, danger: true },
   ]

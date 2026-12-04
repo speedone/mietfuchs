@@ -194,6 +194,19 @@ test('Mieterhöhung: wird im Mietverhältnis „Indexmiete“ gespeichert, steht
   expect((within(back).getByLabelText('Zugang beim Mieter') as HTMLInputElement).value).toBe('2026-12-10')
 })
 
+test('Mieterhöhung: unter der Kaltmiete steht ein eigener Knopf, nicht nur im Menü „Mehr“; nach dem Auszug nicht (#793)', async () => {
+  increases = []
+  const { unmount } = render(<Page first={BEFORE} server={() => BEFORE} reloaded={() => {}} />)
+  const cell = (await screen.findByText('500,00 €', undefined, SLOW)).closest('td') ?? document.body
+  fireEvent.click(within(cell).getByRole('button', { name: 'Mieterhöhung für Erika Mustermann' }))
+  expect(await screen.findByRole('heading', { name: /^Mieterhöhung/ }, SLOW)).toBeTruthy()
+  unmount()
+  const ended = { ...BEFORE, end: '2021-12-31' }
+  render(<Page first={ended} server={() => ended} reloaded={() => {}} />)
+  await screen.findByText('500,00 €', undefined, SLOW)
+  expect(screen.queryByRole('button', { name: 'Mieterhöhung für Erika Mustermann' })).toBeNull()
+})
+
 test('Mieterhöhung: fehlt nur die Antwort zum Ausschluss, öffnet „Hier beheben“ das Mietverhältnis an dieser Frage (#793)', async () => {
   increases = []
   const { rentIncreaseExcluded: _none, ...noAnswer } = BEFORE

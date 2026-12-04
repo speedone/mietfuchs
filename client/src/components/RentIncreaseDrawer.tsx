@@ -5,10 +5,10 @@
 // Rückfrage (server/src/rentIncreaseSave.ts schreibt). Die Formularlogik steht in rentIncreaseForm.ts und
 // rentIncreaseLetterForm.ts, der Text des Schreibens in rentIncreaseLetter.ts; hier wird nur gerendert.
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import type { Property, RentIncreaseDecision, RentIncreaseKind, RentIncreasePlan, RentIncreasePlanView as PlanWithToken, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
+import type { Property, RentComparableOffer, RentIncreaseDecision, RentIncreaseKind, RentIncreasePlan, RentIncreasePlanView as PlanWithToken, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { localToday } from '../periodForm'
-import { COMPARABLES_RENT_HINT, DECISION_LABELS, EXTRA_PARAGRAPH_HINT, PAPER_BROWSER_NOTE, PARTIES_HINT, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, comparablesSourceLine, comparisonFromComparables, decisionQuestion, draftUnavailable, followComparables, followPlanRange, justificationOptions, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, UNDO_INTRO, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
+import { COMPARABLES_RENT_HINT, COMPARABLES_STOCK_HINT, comparableUnitOptions, takeComparable, DECISION_LABELS, EXTRA_PARAGRAPH_HINT, PAPER_BROWSER_NOTE, PARTIES_HINT, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, comparablesSourceLine, comparisonFromComparables, decisionQuestion, draftUnavailable, followComparables, followPlanRange, justificationOptions, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, UNDO_INTRO, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
 import { SENDER_MISSING_DRAFT, SENDER_ON_PAPER_ONLY, rentIncreaseBasisProblem, rentSenderWarning } from '../../../shared/rentIncreaseLetter.ts'
 import { asLetterDesigns, browserLinesNote, canPagePaper, logoPrintNote, pageEdges, printDesign, type LogoSpace } from '../letterDesignView'
 import { withProperty } from '../property'
@@ -135,6 +135,20 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
     letterBefore.current = letter
     setValue((v) => followComparables(v, letter, before))
   }, [letter])
+
+  // Vergleichswohnungen aus dem eigenen Bestand (#793): geladen, sobald das Begründungsmittel sie verlangt, einmal je Fenster.
+  // Scheitert es, bleibt die Eingabe von Hand, und ein Satz sagt es.
+  const wantsComparables = letter.justification === 'comparables'
+  const [stockOffer, setStockOffer] = useState<RentComparableOffer | null>(null)
+  const [stockError, setStockError] = useState<string | null>(null)
+  const stockAsked = useRef(false)
+  useEffect(() => {
+    if (!wantsComparables || stockAsked.current) return
+    stockAsked.current = true
+    api<RentComparableOffer>(withProperty(`/api/tenancies/${tenancy.id}/rent-increase/comparables`, propertyId))
+      .then(setStockOffer)
+      .catch((e: unknown) => setStockError(errorText(e)))
+  }, [wantsComparables, tenancy.id, propertyId])
 
   const loadIncreases = useCallback(() => {
     api<RentIncreaseView[]>(withProperty(`/api/tenancies/${tenancy.id}/rent-increases`, propertyId)).then(setIncreases).catch((e: unknown) => toast(errorText(e), 'error'))
@@ -368,6 +382,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
       {lastPlan && lastPlan.kind === value.kind && letterInputsShown(lastPlan, value.kind) && (
         <LetterInputs kind={value.kind} letter={letter} setL={setL} setLetter={setLetter} errors={errors}
           plan={plan ?? (pending ? lastPlan : null)} sourceLine={comparablesSourceLine(value, letter)}
+          stockOffer={stockOffer} stockError={stockError}
           unavailable={plan ? draftUnavailable(plan) : pending ? RECALCULATING : NOT_CALCULATED}
           noSender={noSender} paperOnly={nameless && paper === true}
           busy={saving.busy} onCreate={() => void saving.run(createDraft)} />
@@ -445,7 +460,7 @@ export function RentIncreasePlanView({ plan }: { plan: RentIncreasePlan }) {
 
 // Die Eingaben für das Schreiben (PR 3): Begründungsmittel mit seinen Angaben, die Frage nach dem qualifizierten
 // Mietspiegel (§ 558a Abs. 3 BGB), Empfänger mit den Bestätigungen zu Vermietern und Mietern, Zusatzabsatz.
-function LetterInputs({ kind, letter, setL, setLetter, errors, plan, sourceLine, unavailable, noSender, paperOnly, busy, onCreate }: {
+function LetterInputs({ kind, letter, setL, setLetter, errors, plan, sourceLine, stockOffer, stockError, unavailable, noSender, paperOnly, busy, onCreate }: {
   kind: RentIncreasePlan['kind']
   letter: RentLetterValue
   setL: <K extends keyof RentLetterValue>(key: K, v: RentLetterValue[K]) => void
@@ -456,6 +471,9 @@ function LetterInputs({ kind, letter, setL, setLetter, errors, plan, sourceLine,
   plan: RentIncreasePlan | null
   // Welcher Wert als Vergleichsmiete gilt, unter den Vergleichswohnungen (`comparablesSourceLine`).
   sourceLine: string | null
+  // Die Wohnungen des eigenen Bestands zur Auswahl (#793); `null`, solange sie laden oder wenn das Laden scheiterte.
+  stockOffer: RentComparableOffer | null
+  stockError: string | null
   // Warum „Schreiben als Entwurf anlegen“ gesperrt ist (`draftUnavailable`, oder es wird neu gerechnet), sonst `null`.
   unavailable: string | null
   // Die Warnung, wenn kein Vermieter eingetragen ist und kein Briefpapier ihn tragen kann; dann lässt sich der Briefkopf
@@ -524,11 +542,42 @@ function LetterInputs({ kind, letter, setL, setLetter, errors, plan, sourceLine,
               <Field label="Datum der Auskunft" {...errors.field('database.date')}><input type="date" value={letter.databaseDate} onChange={(e) => setL('databaseDate', e.target.value)} /></Field>
             </div>
           )}
+          {/* #793: Wohnungen des eigenen Bestands zur Auswahl, übernommen in die Felder; geändert wird danach von Hand. */}
+          {letter.justification === 'comparables' && (
+            <>
+              {stockError && <p className="muted m-0">{`Ihre Wohnungen ließen sich nicht laden. Tragen Sie die Vergleichswohnungen von Hand ein. (${stockError})`}</p>}
+              {stockOffer && stockOffer.candidates.length > 0 && <p className="muted m-0">{COMPARABLES_STOCK_HINT}</p>}
+              {stockOffer && stockOffer.candidates.length === 0 && <p className="muted m-0">In Ihrem Bestand gibt es keine weitere vermietete Wohnung mit Wohnfläche und Kaltmiete für diesen Monat. Tragen Sie die Vergleichswohnungen von Hand ein.</p>}
+              {stockOffer && stockOffer.skipped.length > 0 && (
+                <div className="muted">
+                  <p className="m-0">Nicht zur Auswahl:</p>
+                  <ul className="m-0">{stockOffer.skipped.map((s) => <li key={s.unitId}>{s.label}: {s.reason}</li>)}</ul>
+                </div>
+              )}
+            </>
+          )}
           {letter.justification === 'comparables' && letter.comparables.map((c, i) => {
             const setC = (k: keyof typeof c, v: string) => setLetter((old) => ({ ...old, comparables: old.comparables.map((x, j) => (j === i ? { ...x, [k]: v } : x)) }))
+            const options = comparableUnitOptions(stockOffer?.candidates ?? null, letter.comparables, i)
+            const choose = (unitId: string) => {
+              const found = stockOffer?.candidates.find((x) => x.unitId === unitId)
+              setLetter((old) => ({ ...old, comparables: old.comparables.map((x, j) => (j !== i ? x : found ? takeComparable(found) : { ...x, unitId: '' })) }))
+            }
             return (
               <fieldset key={i} className="grid gap-2" {...(i === 0 ? errors.field('comparables') : {})}>
                 <legend>Vergleichswohnung {i + 1}</legend>
+                {options.length > 1 && (
+                  <div className="field-grid">
+                    <Field label="Aus Ihrem Bestand" width="l">
+                      <select value={c.unitId} onChange={(e) => {
+                        const picked = options.find((o) => o.value === e.target.value)
+                        if (picked) choose(picked.value)
+                      }}>
+                        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      </select>
+                    </Field>
+                  </div>
+                )}
                 <div className="field-grid">
                   <Field label="Anschrift" width="l" required {...errors.field(`comparables.${i}.address`)}><input value={c.address} onChange={(e) => setC('address', e.target.value)} /></Field>
                   <Field label="Geschoss, Lage" width="m" required {...errors.field(`comparables.${i}.location`)}><input value={c.location} placeholder="2. OG links" onChange={(e) => setC('location', e.target.value)} /></Field>
