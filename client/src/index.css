@@ -782,10 +782,11 @@ td.reading-panel { background: var(--bg); }
      Bildschirm (`@media not print` oben), hier wird nur der Grund weiß. */
   :root { --bg: #ffffff; }
   body { background: var(--card); font-size: var(--text-s); }
-  /* Eine Überschrift bleibt bei ihrem Inhalt, kleine Blöcke werden nicht geteilt. Karten dürfen
-     umbrechen: Eine Abrechnung ist oft länger als eine Seite und würde sonst abgeschnitten. */
-  h1, h2, h3, h4, .statement-head { break-after: avoid; page-break-after: avoid; }
-  :is(.kpi, .notice, .hint, .info, .error, .warn, .ok, .stack.tight, tr) { break-inside: avoid; page-break-inside: avoid; }
+  /* Eine Überschrift bleibt bei ihrem Inhalt, kleine Blöcke werden nicht geteilt (#791: `keep-with-next` für
+     Titel, die keine Überschrift sind, `keep-together` für kurze Blöcke). Karten dürfen umbrechen:
+     Eine Abrechnung ist oft länger als eine Seite und würde sonst abgeschnitten. */
+  h1, h2, h3, h4, .statement-head, .keep-with-next { break-after: avoid; page-break-after: avoid; }
+  :is(.kpi, .notice, .hint, .info, .error, .warn, .ok, .stack.tight, tr, .keep-together) { break-inside: avoid; page-break-inside: avoid; }
   .sidebar, .no-print { display: none !important; }
   /* Im Druck kein Scrollbereich: Er schnitte ab, was nicht auf die Seite passt, und Chromium
      bricht einen solchen Bereich nicht sauber über Seitengrenzen um. */

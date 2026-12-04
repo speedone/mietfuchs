@@ -448,3 +448,15 @@ test('#721: fehlt ein Stand der Heizperiode, meldet die Berechnung es an der Anl
   assert.deepEqual(fehler[0]?.subject, { kind: 'heatingDevices', id: offen.plantId })
   assert.match(fehler[0]?.text ?? '', /^Heizanlage[^.]*, Heizperiode 2025: Für „[^“]+“ \(A\) fehlt ein Stand zum 31\.12\.2025\. /)
 })
+
+// #791 (Abnahme 0.20.0): Die Spalte „Verteilbasis“ des Anschreibens nannte den Anteil nach Heizkostenverordnung mit
+// sechs Nachkommastellen („Heizung 39,483611 %“). Gedruckt wird er wie der Anteil nach Verbrauch mit höchstens zwei;
+// der Rechenweg behält den genauen Wert, damit der Betrag nachzurechnen bleibt, und gerechnet wird unverändert.
+test('#791: Verteilbasis nach Heizkostenverordnung mit höchstens zwei Nachkommastellen, der Rechenweg genau', () => {
+  const rows = computeSettlement(selfSnapshot()).statements.flatMap((st) => st.rows)
+  const self = rows.filter((r) => r.basisText?.startsWith('nach Heizkostenverordnung, '))
+  assert.ok(self.length > 0, 'Beispiel A hat keine Zeile nach Heizkostenverordnung')
+  for (const r of self) assert.match(r.basisText ?? '', /^nach Heizkostenverordnung, [A-Za-z ]+ \d+(,\d{1,2})? %/, `zu viele Stellen: ${r.basisText}`)
+  const exact = self.flatMap((r) => r.steps ?? []).filter((x) => x.label === 'Ihr Anteil nach Heizkostenverordnung')
+  assert.ok(exact.some((x) => /,\d{3,} %$/.test(x.value)), 'der Rechenweg nennt den Anteil nicht mehr genau')
+})

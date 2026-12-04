@@ -80,6 +80,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Antwort nach dem Update bitte noch einmal ein. Das Feld „Jahreszahl auf dem Zähler“ nimmt jetzt auch die Schreibweise
   „M20“ an, wie sie auf dem Zähler steht, auch am Handy, und sagt, dass es nur den Vorschlag für „Geeicht bis Ende (Jahr)“
   liefert ([#804](https://github.com/speedone/mietfuchs/issues/804)).
+- Druck: Im Anschreiben zur Heizkostenabrechnung bleibt der Satz „Informationen zum Energiesparen …“ bei seiner Liste,
+  und in der Steuer stehen „Zu verteilender Erhaltungsaufwand“ und „In … begonnen“ nicht mehr allein am Seitenende. Die
+  Verteilbasis nach Heizkostenverordnung nennt den Anteil mit höchstens zwei Nachkommastellen („Heizung 39,48 %“ statt
+  „39,483611 %“); den genauen Anteil zeigt der Rechenweg, kein Betrag ändert sich, und abgeschlossene Abrechnungen
+  drucken wie zugestellt. Auf der Seite Kontoauszug ist die Spalte „Ampel“ der offenen Umsätze nicht mehr so schmal,
+  dass ihr Text über viele Zeilen läuft ([#791](https://github.com/speedone/mietfuchs/issues/791)).
 
 ### Sicherheit
 

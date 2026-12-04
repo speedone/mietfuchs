@@ -93,7 +93,8 @@ export default function BankOpenTable({ rows, tenancies, problems, busy, onChang
   return (
     <Table className="stacked" aria-label="Offene Umsätze">
       <thead>
-        <tr><th><Term id="bankSuggestion">Ampel</Term></th><th>Datum</th><th className="num">Betrag</th><th>Gegenseite und Zweck</th><th>Zuordnung</th></tr>
+        {/* #791: Mindestbreite, sonst nahm „Zuordnung“ mit ihren Feldern den Platz und der Grund lief über viele Zeilen. */}
+        <tr><th className="min-w-48"><Term id="bankSuggestion">Ampel</Term></th><th>Datum</th><th className="num">Betrag</th><th>Gegenseite und Zweck</th><th>Zuordnung</th></tr>
       </thead>
       <tbody>
         {rows.map((row) => {

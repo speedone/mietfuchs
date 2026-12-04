@@ -5762,8 +5762,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const heat: MeterType = sp.capture === 'hca' ? 'hkv' : 'waerme'
     return target === 'heating' ? [heat] : target === 'water' ? ['warmwasser'] : [heat, 'warmwasser']
   }
+  // #791: In der Spalte „Verteilbasis“ höchstens zwei Stellen wie beim Anteil nach Verbrauch; den genauen Anteil nennt
+  // der Rechenweg („Ihr Anteil nach Heizkostenverordnung“). Nur Text: gerechnet wird mit dem ungerundeten Gewicht.
   const selfBasisText = (sp: SelfPlantPlan, key: string, target: HeatingTarget): string =>
-    `nach Heizkostenverordnung, ${TARGET_TEXT[target]} ${fmtPercent((sp.weights?.get(key)?.[target] ?? 0) * 100)} %`
+    `nach Heizkostenverordnung, ${TARGET_TEXT[target]} ${fmtNum((sp.weights?.get(key)?.[target] ?? 0) * 100)} %`
   // Die Kosten eines Topfs: jede Position der Anlage nach ihrem Ziel, „Heizung und Warmwasser“ nach dem
   // Warmwasseranteil geteilt (Entwurf 8.3, 8.5). Ohne α (kein verbundenes Warmwasser) gibt es kein
   // Ziel „beides“.

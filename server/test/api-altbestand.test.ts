@@ -53,7 +53,9 @@ const KNOWN: Record<string, { path: RegExp, why: string }[]> = {
   '0.18.1': [
     { path: /\/settlement\.legalBasis\.rules\[code=heating-consumption\]\.norm: /, why: 'die Norm der Regel zum Verbrauchsanteil nennt zusätzlich § 10 HeizkostenV (Hinweis „ganz nach Zählern“, rechtsgeschäftliche Bestimmung); nur die Fundstelle einer offenen Abrechnung, keine Zahl ändert sich' },
   ],
-  '0.19.0+heizung': [],
+  '0.19.0+heizung': [
+    { path: /\.rows\[costItemId=[^\]]+\]\.basisText: "nach Heizkostenverordnung, [A-Za-z ]+ \d+,\d{3,} %" wurde "nach Heizkostenverordnung, [A-Za-z ]+ \d+(,\d{1,2})? %"$/, why: '#791: die Verteilbasis nach Heizkostenverordnung mit höchstens zwei statt sechs Nachkommastellen; nur Anzeige einer offenen Abrechnung, der genaue Anteil steht im Rechenweg, kein Betrag ändert sich' },
+  ],
 }
 // Was mit jeder Version wandern darf, ohne dass sich am Bestand etwas ändert. **Nur an einer offenen Abrechnung**: Eine
 // abgeschlossene ist eingefroren, an ihr wandert nichts.

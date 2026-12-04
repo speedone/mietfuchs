@@ -836,6 +836,15 @@ test('Verteilung: Spalte „verteilt“, je Zeile Betrag = privat + verteilt + a
   expect(schritt?.querySelector('[role="button"]')?.textContent).toMatch(/Verteilung nach § 82b EStDV/)
 })
 
+// #791 (Abnahme 0.20.0): „Zu verteilender Erhaltungsaufwand“ und „In … begonnen“ standen im Druck allein am Seitenende.
+// Überschrift und Titel des Abschnitts bleiben bei der Tabelle (`keep-with-next`, index.css).
+test('#791: Überschrift und Abschnittstitel der Verteilung bleiben im Druck bei ihrer Tabelle', async () => {
+  await zeige(VERTEILT())
+  const title = screen.getByText(`In ${JAHR} begonnen`)
+  expect(title.classList.contains('keep-with-next')).toBe(true)
+  expect(title.nextElementSibling?.querySelector('table') ?? title.nextElementSibling?.closest('table')).toBeTruthy()
+})
+
 test('Ohne Verteilung: keine Spalte „verteilt“ und kein Block', async () => {
   await zeige(MIXED())
   expect(screen.queryByRole('columnheader', { name: 'verteilt' })).toBeNull()
