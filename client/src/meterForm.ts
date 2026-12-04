@@ -344,7 +344,7 @@ const ASK_SOURCE = 'Tragen Sie das Jahr ein, das der Messdienst oder der Eichsch
 // Der Vorschlag „geeicht bis“ aus der Jahreszahl auf dem Zähler (Eichmarke: das Jahr, in dem die Frist beginnt,
 // Anlage 8 MessEV; Kennzeichnung „M22“: das Jahr der Anbringung, als Jahr des Inverkehrbringens vermutet). Das Ende
 // rechnet shared/calibration.ts; alle Zahlen und Daten kommen aus dem Register.
-export const MARKED_YEAR_UNREADABLE = 'Bitte nennen Sie die Jahreszahl wie auf dem Zähler: vierstellig (etwa 2022) oder als „M22“.'
+export const MARKED_YEAR_UNREADABLE = 'Bitte nennen Sie die Jahreszahl wie auf dem Zähler: vierstellig oder als „M“ mit den letzten beiden Ziffern des Jahres (etwa „M22“).'
 // Die Jahreszahl auf dem Zähler: vierstellig wie auf der Eichmarke oder wie in der Metrologie-Kennzeichnung nach der
 // Messgeräterichtlinie, ein „M“ mit den letzten beiden Ziffern des Jahres (#804: „M20“ ergab vorher keinen Vorschlag,
 // obwohl die Beschriftung „M22“ als Beispiel nennt). Eine bloße zweistellige Zahl bleibt unlesbar.
