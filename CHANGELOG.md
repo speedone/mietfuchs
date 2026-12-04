@@ -6,6 +6,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Zähler & Stände am Handy: Ein Hinweis am Zähler (etwa „Ablesung geschätzt“ oder „Zeitraum nicht durch Ablesungen
+  gedeckt“) steht jetzt in voller Breite der Karte unter den Angaben des Zählers und in normaler Schrift; bisher stand
+  er fett in einer schmalen Spalte neben den Knöpfen und brach nach zwei, drei Wörtern um.
+
 ## [0.20.1] – 2026-12-04
 
 ### Geändert

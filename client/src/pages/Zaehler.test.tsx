@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Leere Felder der Ablesung (#149): Sie wurden als 0 gespeichert. Beim Zählerwechsel entfiel so die
 // Warnung „Endstand fehlt“ (#83), und ein falsches Segment verschob Geld zwischen Mietern.
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, assert, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Meter, Reading, Unit } from '../types'
 import { PeriodProvider } from '../period'
@@ -271,6 +271,36 @@ test('Geschätzte Ablesung: Stufe aus der Meldung, ein Hinweis und kein Fehler',
   expect(box?.textContent).toContain('Hinweis')
   expect(box?.textContent).not.toContain('Fehler')
   expect(box?.className).not.toMatch(/error/)
+})
+
+// Sichtprüfung des Browserlaufs (seit 0.20.0): Am Handy wird jede Zeile der Tabelle eine Karte, die erste Zelle der fette
+// Titel links neben den Knöpfen (index.css, `table.stacked`). Der Hinweis stand in dieser Zelle und damit fett in einer
+// halben Spalte, Umbruch nach zwei, drei Wörtern. Er steht deshalb in einer eigenen Zeile direkt unter der des Zählers,
+// am Handy in voller Breite der Karte, am Rechner wie bisher unter dem Namen.
+test('Hinweise am Zähler stehen in eigener Zeile unter der Zeile mit Namen und Knöpfen, nicht in deren erster Zelle', async () => {
+  const notice = { code: 'meter.reading-estimated', level: 'hint', title: 'Ablesung geschätzt', text: 'Zähler „Wasser EG“: Der Stand vom 31.12.2025 ist geschätzt.', subject: { kind: 'meter', id: 'm1' } }
+  vi.stubGlobal('fetch', async (url: string) => {
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+    const path = url.split('?')[0] ?? ''
+    if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'A', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }])
+    if (path === '/api/meters') return json(METERS)
+    if (path === '/api/costItems') return json([waterCost])
+    if (path.startsWith('/api/consumption')) return json([{ ...gapRow, warnings: [notice.text], notices: [notice] }])
+    return json([])
+  })
+  renderPage()
+  const hint = (await screen.findByText(notice.text, undefined, { timeout: 5000 })).closest('.notice-item')
+  const gap = (await screen.findByText('Ohne Ablesung vom 17.12.2025 bis 31.12.2025.')).closest('.notice-item')
+  const meterRow = screen.getByRole('button', { name: /Ablesungen \(0\)/ }).closest('tr')
+  if (!hint || !gap || !meterRow) return assert.fail('Hinweise oder Zeile des Zählers fehlen')
+  for (const box of [hint, gap]) {
+    const row = box.closest('tr')
+    expect(row).not.toBe(meterRow)
+    expect(row?.classList.contains('row-notices')).toBe(true)
+    expect(meterRow.nextElementSibling).toBe(row)
+  }
+  // Name und Nummer bleiben im Titel der Karte.
+  expect(meterRow.cells[0]?.textContent).toBe('Wasser EG')
 })
 
 // #693: Das Cockpit meldet rot, dass der Zeitraum nicht durch Ablesungen gedeckt ist; die Seite Zähler zeigte für

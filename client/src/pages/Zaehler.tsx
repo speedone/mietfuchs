@@ -599,6 +599,7 @@ function FragmentRow(props: {
   const { meter: m, focused, cons, gap, open, readings, unitName, consumptionLabel, onToggle, onEdit, onDelete, onNewReading, onEditReading, onDeleteReading, onSaved } = props
   const digits = readingDigits(readings)
   const panelId = useId()
+  const hasNotices = (cons?.warnings.length ?? 0) > 0 || !!gap
   return (
     <>
       <tr className={focused ? 'focus-target' : undefined}>
@@ -607,15 +608,6 @@ function FragmentRow(props: {
           {m.meterNumber && <div className="muted">Nr. {m.meterNumber}</div>}
           {hcaSummary(m) && <div className="muted">{hcaSummary(m)}</div>}
           {m.calibratedUntil != null && <div className="muted">geeicht bis Ende {m.calibratedUntil}</div>}
-          {/* Die Stufe kommt aus der Meldung des Servers (Browserprüfung 0.16.0, M1): Eichfrist Warnung, Schätzung Hinweis. */}
-          {/* Über den Baustein Notice (Durchsicht K3, S26): Stufe als Zeichen und Wort; ein Fehler steht ganz offen. */}
-          {cons?.warnings.map((w, i) => {
-            const n = cons.notices?.[i]
-            return <CalcNotice key={i} notice={{ code: n?.code ?? 'legacy', level: n?.level ?? 'error', title: n?.title ?? '', text: w }} />
-          })}
-          {/* #693: derselbe Satz und dieselbe Stufe wie die Cockpit-Zeile „Zählerstände“ (rot, also Fehler, notices.ts) und
-              nur an den Zählern, die sie meldet (meterCheck.ts), mit dem Weg zur neuen Ablesung. */}
-          {gap && <NoticeBox level="error" title="Zeitraum nicht durch Ablesungen gedeckt" action={gap} fix={{ label: '+ Ablesung anlegen', onClick: onNewReading }} />}
         </td>
         <td data-label="Zuordnung">{unitName}</td>
         <td data-label="Sparte">{METER_TYPE_LABELS[m.type] ?? m.type}</td>
@@ -632,6 +624,25 @@ function FragmentRow(props: {
           <button className="icon-btn danger" title="Löschen" aria-label="Zähler löschen" onClick={onDelete}>🗑</button>
         </td>
       </tr>
+      {/* Hinweise in eigener Zeile (Sichtprüfung Browserlauf, seit 0.20.0): Am Handy ist die erste Zelle der fette Titel
+          der Karte links neben den Knöpfen (index.css, `table.stacked`); ein Hinweis darin stand fett in einer halben
+          Spalte. In `tr.row-notices` steht er am Handy in voller Breite der Karte, am Rechner wie bisher unter dem Namen. */}
+      {hasNotices && (
+        <tr className={focused ? 'row-notices focus-target' : 'row-notices'}>
+          <td>
+            {/* Die Stufe kommt aus der Meldung des Servers (Browserprüfung 0.16.0, M1): Eichfrist Warnung, Schätzung Hinweis. */}
+            {/* Über den Baustein Notice (Durchsicht K3, S26): Stufe als Zeichen und Wort; ein Fehler steht ganz offen. */}
+            {cons?.warnings.map((w, i) => {
+              const n = cons.notices?.[i]
+              return <CalcNotice key={i} notice={{ code: n?.code ?? 'legacy', level: n?.level ?? 'error', title: n?.title ?? '', text: w }} />
+            })}
+            {/* #693: derselbe Satz und dieselbe Stufe wie die Cockpit-Zeile „Zählerstände“ (rot, also Fehler, notices.ts) und
+                nur an den Zählern, die sie meldet (meterCheck.ts), mit dem Weg zur neuen Ablesung. */}
+            {gap && <NoticeBox level="error" title="Zeitraum nicht durch Ablesungen gedeckt" action={gap} fix={{ label: '+ Ablesung anlegen', onClick: onNewReading }} />}
+          </td>
+          <td colSpan={4}></td>
+        </tr>
+      )}
       {open && (
         <tr id={panelId}>
           <td colSpan={5} className="stack reading-panel">
