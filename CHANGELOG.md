@@ -23,6 +23,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Monate mit Fälligkeit und Betrag, die Summe, die Bankverbindung und auf Wunsch den Zahlungs-QR-Code, bittet um Zahlung
   bis zu einem gewählten Tag und nimmt einen freien Absatz auf; Kosten, Zinsen oder Folgen nennt sie nicht. Fehlt die
   IBAN, sagt es das Fenster. Gespeichert wird nichts.
+### Geändert
+
+- Mieterhöhung mit Vergleichswohnungen: Je Vergleichswohnung lässt sich unter „Aus Ihrem Bestand“ eine Ihrer übrigen
+  vermieteten Wohnungen wählen, auch aus anderen Objekten. Mietfuchs übernimmt Anschrift, Geschoss und Lage, Fläche und
+  die Kaltmiete je m² des laufenden Monats; jede Angabe lässt sich danach ändern, und ob die Wohnung vergleichbar ist,
+  entscheiden Sie. Wohnungen mit Inklusivmiete, ohne Wohnfläche oder ohne Kaltmiete stehen mit Grund darunter. Das
+  Fenster „Mieterhöhung“ öffnet sich jetzt auch mit einem Knopf unter der Kaltmiete des Mietverhältnisses, nicht nur
+  über „Mehr“ ([#793](https://github.com/speedone/mietfuchs/issues/793)).
 
 ## [0.20.1] – 2026-12-04
 
@@ -37,12 +45,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   im Fenster, führt auch zur Frage nach dem Ausschluss von Mieterhöhungen (auch wenn dort versehentlich „Ja“ steht) und
   öffnet das Fenster nach dem Speichern oder Abbrechen wieder, bei neu eingetragener Indexmiete auf der Indexmiete
   ([#793](https://github.com/speedone/mietfuchs/issues/793)).
-- Mieterhöhung mit Vergleichswohnungen: Je Vergleichswohnung lässt sich unter „Aus Ihrem Bestand“ eine Ihrer übrigen
-  vermieteten Wohnungen wählen, auch aus anderen Objekten. Mietfuchs übernimmt Anschrift, Geschoss und Lage, Fläche und
-  die Kaltmiete je m² des laufenden Monats; jede Angabe lässt sich danach ändern, und ob die Wohnung vergleichbar ist,
-  entscheiden Sie. Wohnungen mit Inklusivmiete, ohne Wohnfläche oder ohne Kaltmiete stehen mit Grund darunter. Das
-  Fenster „Mieterhöhung“ öffnet sich jetzt auch mit einem Knopf unter der Kaltmiete des Mietverhältnisses, nicht nur
-  über „Mehr“ ([#793](https://github.com/speedone/mietfuchs/issues/793)).
 
 ### Behoben
 
