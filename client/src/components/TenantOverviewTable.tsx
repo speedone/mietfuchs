@@ -5,6 +5,9 @@ import { softBreak } from '../softBreak'
 import { NO_VALUE, type OverviewView, type PartView, type RowView, type SplitSumsView } from '../tenantOverviewView'
 
 const COLUMNS = 6
+// #791: Im Druck ist die Spalte schmaler als das Wort, und eine Tabelle mit fester Spaltenbreite ließ es in die nächste
+// Spalte ragen. Eine weiche Trennstelle (U+00AD) erlaubt „Voraus-/zahlungen“, sonst steht das Wort unverändert.
+const PREPAYMENTS_HEAD = 'Voraus\u00adzahlungen'
 
 function Row({ r }: { r: RowView }) {
   if (!r.settled) {
@@ -43,14 +46,14 @@ function Part({ p, grouped }: { p: PartView; grouped: boolean }) {
         <Table className="stacked print-compact" aria-label={`Ergebnis je Mieter, ${p.propertyName}`}>
           <thead>
             <tr>
-              <th scope="col">Mieter und Wohnung</th><th scope="col">Zeitraum</th><th scope="col" className="num">Kosten</th><th scope="col" className="num">Vorauszahlungen</th>
+              <th scope="col">Mieter und Wohnung</th><th scope="col">Zeitraum</th><th scope="col" className="num">Kosten</th><th scope="col" className="num">{PREPAYMENTS_HEAD}</th>
               <th scope="col" className="num">Ergebnis</th><th scope="col">Vorauszahlung je Monat</th>
             </tr>
           </thead>
           <tbody>
             {p.rows.map((r) => <Row key={r.key} r={r} />)}
             <tr className="subtotal">
-              <td>{grouped ? `Zwischensumme ${p.propertyName}` : 'Summe'} ({p.sums.count} {p.sums.count === 1 ? 'Abrechnung' : 'Abrechnungen'})</td>
+              <td>{softBreak(grouped ? `Zwischensumme ${p.propertyName}` : 'Summe')} ({p.sums.count} {p.sums.count === 1 ? 'Abrechnung' : 'Abrechnungen'})</td>
               <td data-label="" />
               <td className="num" data-label="Kosten">{p.sums.costs}</td>
               <td className="num" data-label="Vorauszahlungen">{p.sums.prepayments}</td>

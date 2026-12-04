@@ -682,6 +682,14 @@ export function overflowingElements(limit) {
     if ([...el.children].some((c) => outside(reach(c)))) continue
     found.push({ tag: el.tagName.toLowerCase(), cls: String(el.className), right: Math.round(/** @type {any} */ (x).right), text: (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) })
   }
+  // #791: Eine Tabelle mit fester Spaltenbreite wird nicht breiter, ihr Inhalt ragt dann über die Spalte in die nächste
+  // (Kopfzelle „Vorauszahlungen“ in „Ergebnis je Mieter“). Jede gedruckte Zelle, deren Inhalt breiter ist als sie selbst.
+  for (const el of document.querySelectorAll('body th, body td')) {
+    const style = win.getComputedStyle(el)
+    if (style.display === 'none' || style.visibility === 'hidden' || style.overflowX !== 'visible') continue
+    if (el.getBoundingClientRect().width === 0 || el.scrollWidth <= el.clientWidth + 1) continue
+    found.push({ tag: el.tagName.toLowerCase(), cls: `${String(el.className)} (ragt aus der Zelle)`.trim(), right: Math.round(el.getBoundingClientRect().left + el.scrollWidth), text: (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) })
+  }
   return { documentWidth: document.documentElement.scrollWidth, found }
 }
 
