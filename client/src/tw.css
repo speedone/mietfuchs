@@ -187,9 +187,14 @@
   gap: --spacing(4) --spacing(5);
   align-items: flex-end;
 }
+/* Die Sammelmeldung im Fuß eines Seitenfensters: begrenzt und scrollbar. Am Handy (< 900 px, wie index.css) ein Viertel
+   der Höhe (#791: mit 40 % blieb neben Kopf und Knöpfen am kleinen Telefon kaum ein Drittel für das Formular). */
 @utility summary-cap {
   max-height: 40dvh;
   overflow-y: auto;
+  @media screen and (max-width: 899px) {
+    max-height: 25dvh;
+  }
 }
 
 /* Auswahl von Objekt und Zeitraum (components/Switcher.tsx, #346 Schritt 8, UI-Durchsicht N1): beide gleich, mit
