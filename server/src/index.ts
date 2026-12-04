@@ -34,6 +34,7 @@ import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, 
 import type { TakenConflict, BillingPeriod, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer } from './closeQuestion.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
+import { rentComparablesOf } from './rentComparables.ts'
 import { buildBasis, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, undoOf as undoRentIncrease, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
 import { deleteRentIncrease, insertRentIncrease, readRentIncrease, readRentIncreases, readRentIncreasesOf, replaceRentIncrease } from './db/rentIncreases.ts'
 import { rentIncreaseBasisProblem, rentIncreaseLetterOf, rentSenderWarning } from '../../shared/rentIncreaseLetter.ts'
@@ -2398,6 +2399,20 @@ app.post('/api/tenancies/:id/rent-increase/plan', async (req: Request, res: Resp
   })
   if (!plan) return res.status(404).json({ error: NO_TENANCY })
   res.json(plan)
+})
+
+// Vergleichswohnungen aus dem eigenen Bestand (#793): die übrigen vermieteten Wohnungen aller Objekte mit der Kaltmiete des
+// laufenden Monats (rentComparables.ts), zur Auswahl im Fenster. Nur lesend, über den gemerkten Bestand.
+app.get('/api/tenancies/:id/rent-increase/comparables', async (req, res) => {
+  const offer = await readData(async (db) => {
+    const stock = await readStock(db)
+    const units: readonly Unit[] = stock.units
+    const tenancies: readonly Tenancy[] = stock.tenancies
+    const properties: readonly Property[] = stock.properties
+    return rentComparablesOf({ today: today(), tenancyId: String(req.params.id), units, tenancies, properties })
+  })
+  if (!offer) return res.status(404).json({ error: NO_TENANCY })
+  res.json(offer)
 })
 
 // Mieterhöhung (#191, PR 3): Entwurf, Versand, Antwort, Löschen; Regeln in rentIncreaseSave.ts, Zeilen in

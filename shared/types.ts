@@ -270,6 +270,24 @@ export type RentSurveyInfo = {
 }
 // Eine Vergleichswohnung (Gegenprüfung M7): auffindbar mit Anschrift und Geschoss bzw. Lage im Haus.
 export type RentComparable = { address: string; location: string; areaM2: number; centsPerM2: number }
+// Eine Wohnung des eigenen Bestands, die das Fenster „Mieterhöhung“ als Vergleichswohnung anbietet (#793,
+// `GET /api/tenancies/:id/rent-increase/comparables`, server/src/rentComparables.ts): Anschrift des Objekts, als Lage
+// das Geschoss oder ohne Geschoss der Name der Wohnung, Wohnfläche und die Kaltmiete des laufenden Monats, je m² auf den Cent abgerundet, mit dem
+// Monat ihrer Stufe. Ob sie vergleichbar ist, entscheidet der Vermieter; übernommen wird sie als `RentComparable`.
+export type RentComparableCandidate = {
+  unitId: string
+  propertyName: string
+  sameProperty: boolean // im Objekt der Wohnung, deren Miete steigen soll
+  unitName: string
+  address: string
+  location: string
+  areaM2: number
+  centsPerM2: number
+  rentSince: string // 'JJJJ-MM', Monat der geltenden Stufe; an der Auswahl „seit MM.JJJJ“ (§ 558 Abs. 2: letzte sechs Jahre)
+}
+// Eine vermietete Wohnung, die nicht angeboten wird, mit dem Grund als Satz (Inklusivmiete, keine Fläche, keine Kaltmiete).
+export type RentComparableSkipped = { unitId: string; label: string; reason: string }
+export type RentComparableOffer = { candidates: RentComparableCandidate[]; skipped: RentComparableSkipped[] }
 // Ein Gutachten (liegt bei) oder eine Auskunft aus einer Mietdatenbank: von wem bzw. welche, vom welchem Tag ('JJJJ-MM-TT').
 export type RentSource = { name: string; date: string }
 export type RentQualifiedSurveyAnswer = 'yes' | 'no' | 'unknown'

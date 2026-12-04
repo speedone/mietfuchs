@@ -492,13 +492,14 @@ export const GLOSSARY = {
     more: [
       `Der Mieter muss die Angaben nachprüfen können: beim Mietspiegel Name, Stand und Feld, bei Vergleichswohnungen Anschrift, Geschoss und Lage, Fläche und Miete je m².`,
       `Ein Gutachten liegt dem Schreiben bei, ein allgemein zugänglicher Mietspiegel muss es nicht.`,
+      `Zur Begründung kann nach § 558a Abs. 2 Nr. 4 BGB Bezug genommen werden: „entsprechende Entgelte für einzelne vergleichbare Wohnungen; hierbei genügt die Benennung von drei Wohnungen“; Wohnungen aus Ihrem eigenen Bestand schließt der Wortlaut nicht aus. Maßstab ist Wohnraum vergleichbarer Art, Größe, Ausstattung, Beschaffenheit und Lage einschließlich der energetischen Ausstattung und Beschaffenheit in der Gemeinde oder einer vergleichbaren Gemeinde; ausgenommen ist Wohnraum, bei dem die Miethöhe durch Gesetz oder im Zusammenhang mit einer Förderzusage festgelegt worden ist (§ 558 Abs. 2 BGB). Mietfuchs bietet Ihre übrigen vermieteten Wohnungen mit der Kaltmiete des laufenden Monats zur Auswahl an; Gewerbe und preisgebundenen Wohnraum erkennt es nicht. Ob eine Wohnung vergleichbar ist, entscheiden Sie. Nennen Sie im Schreiben keine Namen von Mietern.`,
     ],
     example: `Drei Vergleichswohnungen mit 10,20, 10,10 und 10,50 € je m²: Verlangen Sie für Ihre Wohnung höchstens 10,10 € je m², liegt die Miete bei keiner der drei darunter.`,
     exampleMore: [
       `Ausführlich: Drei Vergleichswohnungen: Ahornweg 3, 1. OG links, 58 m², 10,20 € je m²; Ahornweg 5, EG rechts, 62 m², 10,10 € je m²; Birkenstraße 8, 2. OG Mitte, 60 m², 10,50 € je m².`,
       `Verlangen Sie für Ihre Wohnung höchstens 10,10 € je m², liegt die Miete bei keiner der drei darunter.`,
     ],
-    norm: '§ 558a Abs. 1, 2 BGB; BGH, Urteil vom 12.12.2007, VIII ZR 11/07 (Feld des Mietspiegels, Beifügen)',
+    norm: '§ 558 Abs. 2, § 558a Abs. 1, 2 BGB; BGH, Urteil vom 12.12.2007, VIII ZR 11/07 (Feld des Mietspiegels, Beifügen)',
     needed: 'Bei jedem Mieterhöhungsverlangen bis zur Vergleichsmiete. Im Seitenfenster „Mieterhöhung“ wählen Sie das Begründungsmittel und geben seine Angaben ein; das Schreiben nennt sie.',
   },
   qualifiedRentSurvey: {
