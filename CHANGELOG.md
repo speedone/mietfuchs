@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+## [0.20.1] – 2026-12-04
+
 ### Geändert
 
 - Mieterhöhung: Fehlt nur eine Angabe, steht unter „Rechnung“ jetzt „Angaben fehlen“ statt eines roten „Nicht möglich“;
@@ -31,6 +33,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Antwort nach dem Update bitte noch einmal ein. Das Feld „Jahreszahl auf dem Zähler“ nimmt jetzt auch die Schreibweise
   „M20“ an, wie sie auf dem Zähler steht, auch am Handy, und sagt, dass es nur den Vorschlag für „Geeicht bis Ende (Jahr)“
   liefert ([#804](https://github.com/speedone/mietfuchs/issues/804)).
+
+### Sicherheit
+
+- Abhängigkeit des Servers mit Sicherheitskorrektur angehoben: fast-xml-parser 5.12.1 (Einlesen von E-Rechnungen und
+  Kontoauszügen; eine präparierte XML-Datei konnte den Server lange beschäftigen).
 
 ## [0.20.0] – 2026-11-30
 
@@ -4615,7 +4622,8 @@ Verteilung nach Wohnfläche, Personenzahl, Wohneinheiten, Verbrauch oder Direktz
 druckfertige Abrechnung je Mieter, Mietkonto, Steuerübersicht für die Anlage V, optionale
 KI-Belegauswertung gegen eine lokale Ollama-Instanz, Backup und Wiederherstellung.
 
-[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.20.0...HEAD
+[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.20.1...HEAD
+[0.20.1]: https://github.com/speedone/mietfuchs/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/speedone/mietfuchs/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/speedone/mietfuchs/compare/v0.18.1...v0.19.0
 [0.18.1]: https://github.com/speedone/mietfuchs/compare/v0.18.0...v0.18.1
