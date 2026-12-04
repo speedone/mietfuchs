@@ -348,12 +348,18 @@ export const MARKED_YEAR_UNREADABLE = 'Bitte nennen Sie die Jahreszahl wie auf d
 // Die Jahreszahl auf dem Zähler: vierstellig wie auf der Eichmarke oder wie in der Metrologie-Kennzeichnung nach der
 // Messgeräterichtlinie, ein „M“ mit den letzten beiden Ziffern des Jahres (#804: „M20“ ergab vorher keinen Vorschlag,
 // obwohl die Beschriftung „M22“ als Beispiel nennt). Eine bloße zweistellige Zahl bleibt unlesbar.
-export function markedYearOf(text: string): number | null {
+// Ein „M“-Jahr nach dem laufenden steht auf keinem Zähler (Durchsicht K2: „M99“ ergab sonst einen Vorschlag für 2105).
+export function markedYearOf(text: string, thisYear: number = new Date().getUTCFullYear()): number | null {
   const t = text.trim()
   if (/^[1-9]\d{3}$/.test(t)) return Number(t)
   const m = /^m\s*(\d{2})$/i.exec(t)
-  return m?.[1] === undefined ? null : 2000 + Number(m[1])
+  if (m?.[1] === undefined) return null
+  const year = 2000 + Number(m[1])
+  return year > thisYear ? null : year
 }
+// Die Jahreszahl ist nur eine Hilfe für den Vorschlag (Durchsicht zu #804, Soll 1): Wer sie einträgt und speichert, ohne
+// den Vorschlag zu übernehmen, fand sie beim nächsten Öffnen nicht wieder.
+export const MARKED_YEAR_HINT = 'Nur eine Hilfe: Mietfuchs schlägt daraus das Jahr vor. Gespeichert wird „Geeicht bis Ende (Jahr)“, also erst nach „Übernehmen“ oder eigener Eingabe dort.'
 export function calibrationSuggestion(type: MeterType, markedYear: string): { year: number; text: string } | { reason: string } {
   const year = markedYearOf(markedYear)
   if (year === null) return { reason: MARKED_YEAR_UNREADABLE }

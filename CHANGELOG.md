@@ -21,9 +21,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 ### Behoben
 
 - Zähler einer Wohnung (Wärme, Warmwasser, Heizkostenverteiler): Die Antwort auf „Aus der Ferne ablesbar?“ wurde nicht
-  gespeichert und stand beim nächsten Öffnen wieder auf „Weiß ich nicht“. Das Feld „Jahreszahl auf dem Zähler“ nimmt
-  jetzt auch die Schreibweise „M20“ an, wie sie auf dem Zähler steht
-  ([#804](https://github.com/speedone/mietfuchs/issues/804)).
+  gespeichert und stand beim nächsten Öffnen wieder auf „Weiß ich nicht“. Wer dort schon geantwortet hatte, trägt die
+  Antwort nach dem Update bitte noch einmal ein. Das Feld „Jahreszahl auf dem Zähler“ nimmt jetzt auch die Schreibweise
+  „M20“ an, wie sie auf dem Zähler steht, auch am Handy, und sagt, dass es nur den Vorschlag für „Geeicht bis Ende (Jahr)“
+  liefert ([#804](https://github.com/speedone/mietfuchs/issues/804)).
 
 ## [0.20.0] – 2026-11-30
 

@@ -125,6 +125,11 @@ test('Zähler der Heizanlage: nur ohne Wohnung und mit Anlage; Fernablesbarkeit 
   expect(meterBody({ ...emptyMeterForm(), name: 'Küche', unitId: 'eg', remote: 'yes' }, 'hp1')).toMatchObject({ body: { unitId: 'eg', heatingPlantId: null, remoteReadable: null } })
   const hkv = { ...emptyMeterForm(), name: 'HKV Bad', unitId: 'eg', type: 'hkv' as const, unit: 'Einheiten', remote: 'yes' as const, hca: { scale: 'product' as const, factor: '' } }
   expect(meterBody(hkv, 'hp1')).toMatchObject({ body: { remoteReadable: true, heatingPlantId: null } })
+  // #804: So ruft die Seite es auf. Ein Zähler einer Wohnung gehört keiner Anlage (`plantId` null), die Antwort geht
+  // trotzdem mit, sobald das Objekt eine Anlage hat; ohne Anlage fehlt sie weiter.
+  expect(meterBody({ ...hkv, remote: 'no' }, null, true)).toMatchObject({ body: { remoteReadable: false, heatingPlantId: null } })
+  const ohne = meterBody({ ...hkv, remote: 'no' }, null, false)
+  expect('body' in ohne && Object.hasOwn(ohne.body, 'remoteReadable')).toBe(false)
   expect(meterBody({ ...hkv, unitId: '' }, 'hp1')).toMatchObject({ error: expect.stringMatching(/Heizkörper/) })
   expect(meterBody({ ...hkv, name: ' ' }, 'hp1')).toMatchObject({ error: 'Bitte einen Namen für den Zähler angeben.' })
 })
@@ -262,6 +267,9 @@ describe('Eichfrist (Heizung PR 21, #98)', () => {
     expect(markedYearOf('2019')).toBe(2019)
     expect(markedYearOf('M2020')).toBeNull()
     expect(markedYearOf('20')).toBeNull()
+    // Durchsicht K2: ein Jahr nach dem laufenden steht auf keinem Zähler.
+    expect(markedYearOf('M99', 2026)).toBeNull()
+    expect(markedYearOf('M26', 2026)).toBe(2026)
     expect(calibrationSuggestion('kaltwasser', 'M22')).toEqual(calibrationSuggestion('kaltwasser', '2022'))
   })
 })

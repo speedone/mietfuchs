@@ -10,6 +10,7 @@ import { UIProvider } from '../components/feedback'
 import { PeriodSelect } from '../components/PeriodSelect'
 import Zaehler from './Zaehler'
 import { todayIso } from '../readingSheet'
+import { MARKED_YEAR_HINT } from '../meterForm'
 
 const UNITS: Unit[] = [{ id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 80, participates: true }]
 let METERS: Meter[] = [{ id: 'm1', propertyId: 'objekt-1', name: 'Wasser EG', unitId: 'u1', type: 'kaltwasser', unit: 'm³' }]
@@ -769,4 +770,14 @@ test('#804: „M20“ aus der Metrologie-Kennzeichnung ergibt einen Vorschlag f�
   fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Kaltwasser Haus' } })
   fireEvent.change(screen.getByLabelText(/^Jahreszahl auf dem Zähler/), { target: { value: 'M20' } })
   expect(screen.getByText(/Vorschlag: geeicht bis Ende \d{4} \(Jahreszahl auf dem Zähler 2020/)).toBeTruthy()
+})
+
+// Durchsicht zu #804 (Soll 1, 2): Die Jahreszahl ist nur eine Hilfe für den Vorschlag; das Feld sagt es, bevor jemand
+// speichert, und es lässt am Handy Buchstaben zu („M“), statt die Zifferntastatur zu öffnen.
+test('#804: die Jahreszahl auf dem Zähler sagt, dass nur „Geeicht bis Ende“ gespeichert wird, und nimmt Buchstaben an', async () => {
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: /Zähler anlegen/ }, { timeout: 5000 }))
+  const marked = screen.getByLabelText(/^Jahreszahl auf dem Zähler/) as HTMLInputElement
+  expect(marked.getAttribute('inputmode')).toBeNull()
+  expect(screen.getByText(MARKED_YEAR_HINT)).toBeTruthy()
 })
