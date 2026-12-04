@@ -1031,7 +1031,7 @@ function SpreadBlockView({ report }: { report: TaxReport }) {
       <h4><Term id="spread82b">Zu verteilender Erhaltungsaufwand</Term></h4>
       {b.sections.map((sec) => (
         <Fragment key={sec.key}>
-          <p className="font-strong">{sec.title}</p>
+          <p className="font-strong keep-with-next">{sec.title}</p>
           <Table className="stacked" aria-label={`Zu verteilender Erhaltungsaufwand: ${sec.title}`}>
             <thead>
               <tr>

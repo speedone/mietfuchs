@@ -11,6 +11,13 @@ const n = (v: number, digits = 2): string => v.toLocaleString('de-DE', { maximum
 
 // `tenancyId`: der Mieter, dessen Block gedruckt wird; für ihn im ersten Jahr gibt es keinen Vorjahresvergleich (Runde 3, N2-K1).
 export function infoLines(info: HeatingInfoStatement, tenancyId?: string): string[] {
+  const p = infoParts(info, tenancyId)
+  return [...p.before, ...p.contacts, ...p.after]
+}
+
+// #791: dieselben Sätze in drei Teilen; der Satz „Informationen zum Energiesparen …:“ und seine Liste (`contacts`) stehen
+// im Druck zusammen (HeatingInfoBlock), sonst stand er am Seitenende und die Liste auf der nächsten Seite.
+export function infoParts(info: HeatingInfoStatement, tenancyId?: string): { before: string[]; contacts: string[]; after: string[] } {
   const lines: string[] = []
   if (info.heatExempt) lines.push('Die Heizung ist nach § 11 HeizkostenV von der Verbrauchserfassung ausgenommen; die folgenden Angaben betreffen das Warmwasser.')
   if (info.scope === 'full') {
@@ -35,10 +42,12 @@ export function infoLines(info: HeatingInfoStatement, tenancyId?: string): strin
       lines.push(`Vergleich mit einem Durchschnittsnutzer${prevText}: liegt der Abrechnung bei (${info.comparisonSource})`)
     }
   }
-  lines.push(`Informationen zum Energiesparen, zu Vergleichsprofilen und zu energiebetriebenen Geräten (Stand ${germanDate(info.contactsChecked)}):`)
-  for (const c of info.contacts) lines.push(`${c.name}, ${c.url} – ${c.what}`)
-  if (info.dispute.kind === 'text') lines.push(`Streitbeilegung: ${info.dispute.text}`)
-  return lines
+  const contacts = [
+    `Informationen zum Energiesparen, zu Vergleichsprofilen und zu energiebetriebenen Geräten (Stand ${germanDate(info.contactsChecked)}):`,
+    ...info.contacts.map((c) => `${c.name}, ${c.url} – ${c.what}`),
+  ]
+  const after = info.dispute.kind === 'text' ? [`Streitbeilegung: ${info.dispute.text}`] : []
+  return { before: lines, contacts, after }
 }
 
 export type Comparison = { lines: string[]; bars: { label: string; unit: string; now: number; prev: number }[] }

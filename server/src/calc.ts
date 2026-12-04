@@ -3656,6 +3656,13 @@ function fmtCents(cents: number): string {
 }
 
 // Für calc-zahlenformat.test.ts: die Formate gegen den früheren Aufruf
+// #791: der Anteil nach Heizkostenverordnung in der Spalte „Verteilbasis“ (in Prozent), höchstens zwei Stellen. Ein Anteil
+// über 0, der gerundet 0 ergäbe, heißt „unter 0,01“: „0 %“ läse sich wie „trägt nichts“.
+export function basisSharePercent(percent: number): string {
+  const text = fmtNum(percent)
+  return percent > 0 && text === '0' ? 'unter 0,01' : text
+}
+
 export const STEP_FORMATS = { fmtNum, fmtPercent, fmtExactEuro, fmtCents, fmtMeter, fmtKg, fmtPermille, fmtQuantity, fmtPlain }
 
 // Die Abzugszeile nach § 7 Abs. 5 CO2KostAufG (Heizung PR 18).
@@ -5762,8 +5769,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const heat: MeterType = sp.capture === 'hca' ? 'hkv' : 'waerme'
     return target === 'heating' ? [heat] : target === 'water' ? ['warmwasser'] : [heat, 'warmwasser']
   }
+  // #791: In der Spalte „Verteilbasis“ höchstens zwei Stellen wie beim Anteil nach Verbrauch; den genauen Anteil nennt
+  // der Rechenweg („Ihr Anteil nach Heizkostenverordnung“). Nur Text: gerechnet wird mit dem ungerundeten Gewicht.
   const selfBasisText = (sp: SelfPlantPlan, key: string, target: HeatingTarget): string =>
-    `nach Heizkostenverordnung, ${TARGET_TEXT[target]} ${fmtPercent((sp.weights?.get(key)?.[target] ?? 0) * 100)} %`
+    `nach Heizkostenverordnung, ${TARGET_TEXT[target]} ${basisSharePercent((sp.weights?.get(key)?.[target] ?? 0) * 100)} %`
   // Die Kosten eines Topfs: jede Position der Anlage nach ihrem Ziel, „Heizung und Warmwasser“ nach dem
   // Warmwasseranteil geteilt (Entwurf 8.3, 8.5). Ohne α (kein verbundenes Warmwasser) gibt es kein
   // Ziel „beides“.

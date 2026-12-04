@@ -151,6 +151,17 @@ test('Einlesen: 409 zeigt die neue Vorschau mit Satz; Abbrechen verwirft alles',
   expect(within(again).queryByText(/1 Umsatz wird eingelesen/)).toBeNull()
 })
 
+// #791 (Abnahme 0.20.0): Bei breitem Fenster nahm die Spalte „Zuordnung“ mit ihren Feldern den Platz, und der Grund in
+// der Spalte „Ampel“ lief über viele Zeilen. Die Spalte hat eine Mindestbreite (jsdom misst nicht, geprüft wird die Angabe).
+test('#791: Offene Umsätze: die Spalte „Ampel“ hat eine Mindestbreite', async () => {
+  accounts = [account()]
+  open = [tx('x1', 85000)]
+  renderPage()
+  const table = await screen.findByRole('table', { name: 'Offene Umsätze' })
+  const head = within(table).getByRole('columnheader', { name: /Ampel/ })
+  expect(head.className).toMatch(/(^|\s)min-w-\d+(\s|$)/)
+})
+
 test('Offene Umsätze: Zeile mit Ampel und Grund als Text, „Alle grünen übernehmen (n)“ fragt einmal und bucht genau die grünen', async () => {
   accounts = [account()]
   open = [tx('x1', 85000), tx('x2', 30000, { suggestion: { tenancyId: 't1', target: { type: 'newPayment', kind: 'rent' }, light: 'yellow', reason: 'Betrag weicht vom Soll ab (850,00 €)' } })]

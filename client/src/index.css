@@ -643,8 +643,8 @@ td.actions { white-space: nowrap; text-align: right; }
    Vorher entstand Abstand nur zufällig über `.row { gap }` oder den Standardrand von <p>, und
    alles andere klebte Kante an Kante. Abstände gehören hierher, nicht als style={{ marginTop }}
    in die Seiten. */
-:is(.card, .drawer-body, .panel, .preview, .field-group, .stack, details, fieldset, .co2-block, .notice-item, .notice, .error, .warn, .hint, .info, .ok) > * { margin-block: 0; }
-:is(.card, .drawer-body, .panel, .preview, .field-group, .stack, details, fieldset, .co2-block, .notice-item, .notice, .error, .warn, .hint, .info, .ok) > * + * { margin-top: 12px; }
+:is(.card, .drawer-body, .panel, .preview, .field-group, .stack, details, fieldset, .co2-block, .keep-together, .notice-item, .notice, .error, .warn, .hint, .info, .ok) > * { margin-block: 0; }
+:is(.card, .drawer-body, .panel, .preview, .field-group, .stack, details, fieldset, .co2-block, .keep-together, .notice-item, .notice, .error, .warn, .hint, .info, .ok) > * + * { margin-top: 12px; }
 /* Ein Hilfetext gehört zum Feld darüber und rückt an es heran */
 :is(.card, .drawer-body, .panel, .preview, .field-group, .stack, details, fieldset) > :is(label.field, fieldset, .row, .checks) + small.muted { margin-top: 4px; }
 :is(.card, .drawer-body, .panel, .preview, .field-group, .stack, details, fieldset, label.field) > small.muted { display: block; font-size: var(--text-s); line-height: 1.45; }
@@ -782,10 +782,11 @@ td.reading-panel { background: var(--bg); }
      Bildschirm (`@media not print` oben), hier wird nur der Grund weiß. */
   :root { --bg: #ffffff; }
   body { background: var(--card); font-size: var(--text-s); }
-  /* Eine Überschrift bleibt bei ihrem Inhalt, kleine Blöcke werden nicht geteilt. Karten dürfen
-     umbrechen: Eine Abrechnung ist oft länger als eine Seite und würde sonst abgeschnitten. */
-  h1, h2, h3, h4, .statement-head { break-after: avoid; page-break-after: avoid; }
-  :is(.kpi, .notice, .hint, .info, .error, .warn, .ok, .stack.tight, tr) { break-inside: avoid; page-break-inside: avoid; }
+  /* Eine Überschrift bleibt bei ihrem Inhalt, kleine Blöcke werden nicht geteilt (#791: `keep-with-next` für
+     Titel, die keine Überschrift sind, `keep-together` für kurze Blöcke). Karten dürfen umbrechen:
+     Eine Abrechnung ist oft länger als eine Seite und würde sonst abgeschnitten. */
+  h1, h2, h3, h4, .statement-head, .keep-with-next { break-after: avoid; page-break-after: avoid; }
+  :is(.kpi, .notice, .hint, .info, .error, .warn, .ok, .stack.tight, tr, .keep-together) { break-inside: avoid; page-break-inside: avoid; }
   .sidebar, .no-print { display: none !important; }
   /* Im Druck kein Scrollbereich: Er schnitte ab, was nicht auf die Seite passt, und Chromium
      bricht einen solchen Bereich nicht sauber über Seitengrenzen um. */

@@ -24,3 +24,16 @@ test('Mieter im ersten Jahr: nur der Vergleich mit dem Durchschnittsnutzer liegt
   render(<HeatingInfoBlock info={info} tenancyId="A" plantName="" />)
   expect(screen.getByText('Vergleich mit einem Durchschnittsnutzer und mit dem vorhergehenden Abrechnungszeitraum: liegt der Abrechnung bei (Ablesedienst, Anlage 2)')).toBeTruthy()
 })
+
+// #791 (Abnahme 0.20.0): Im Druck stand „Informationen zum Energiesparen …:“ am Seitenende und seine Liste auf der
+// nächsten Seite. Satz und Liste stehen zusammen in einem Block, den der Druck nicht teilt (`keep-together`, index.css).
+test('#791: der Satz zu den Informationen zum Energiesparen bleibt im Druck bei seiner Liste', () => {
+  const contacts = [
+    { name: 'Verbraucherzentrale', url: 'https://example.org/vz', what: 'Energieberatung' },
+    { name: 'Energieagentur', url: 'https://example.org/ea', what: 'Vergleichsprofile' },
+  ]
+  render(<HeatingInfoBlock info={{ ...info, contacts }} tenancyId="A" plantName="" />)
+  const group = screen.getByText(/^Informationen zum Energiesparen/).closest('.keep-together') ?? expect.fail('der Satz steht in keinem Block, der zusammen bleibt')
+  for (const c of contacts) expect(group.contains(screen.getByText(new RegExp(`^${c.name}, `)))).toBe(true)
+  expect(group.contains(screen.getByText(/^Steuern, Abgaben/))).toBe(false)
+})
