@@ -104,9 +104,10 @@ export function planBankLinks(
       else if (part.target.type === 'newPayment') {
         const month = part.target.designatedMonth
         const designatedSettlement = part.target.designatedSettlement
+        const designated = designatedSettlement === undefined ? null : designationProblem(part.tenancyId, designatedSettlement)
         if (month !== undefined && part.target.kind !== 'rent') fail('Eine Zahlung aus der Abrechnung gilt dem Saldo, nicht einem Monat. Entfernen Sie den Monat laut Verwendungszweck oder stellen Sie die Art auf Miete.')
         else if (designatedSettlement !== undefined && part.target.kind !== 'settlement') fail('Eine Miete gilt Monaten, nicht einer Abrechnung. Stellen Sie die Art auf „Nachzahlung oder Guthaben aus der Abrechnung“.')
-        else if (designatedSettlement !== undefined && designationProblem(part.tenancyId, designatedSettlement) !== null) fail(designationProblem(part.tenancyId, designatedSettlement) ?? '')
+        else if (designated !== null) fail(designated)
         else if (month !== undefined && (month < tenancy.start.slice(0, 7) || (tenancy.end !== null && month > tenancy.end.slice(0, 7)))) {
           const span = tenancy.end === null ? `seit ${germanDate(tenancy.start)}` : `von ${germanDate(tenancy.start)} bis ${germanDate(tenancy.end)}`
           fail(`Der Monat laut Verwendungszweck liegt außerhalb des Mietverhältnisses. Das Mietverhältnis besteht ${span}.`)

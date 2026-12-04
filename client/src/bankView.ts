@@ -135,6 +135,9 @@ export function rowProblem(row: BankRow): string | null {
   if (row.parts.some((p) => p.amountText !== undefined)) return 'Bitte prüfen Sie den Betrag eines Teils.'
   if (row.parts.some((p) => p.tenancyId === null || linkTargetOf(p) === null)) return 'Bitte wählen Sie Mietverhältnis und Art.'
   if (row.parts.some((p) => p.amountCents === 0)) return 'Ein Teil über 0 € lässt sich nicht buchen.'
+  // Durchsicht #791: Das Betragsfeld zeigt den Betrag ohne Vorzeichen; ein Teil gegen die Richtung des Umsatzes fiele dort
+  // nicht auf und scheiterte erst am Server.
+  if (row.parts.some((p) => Math.sign(p.amountCents) !== Math.sign(row.tx.openCents))) return 'Ein Teil hat ein anderes Vorzeichen als der Umsatz. Bitte prüfen Sie die Beträge.'
   // Ein Text im Monatsfeld, der kein Monat ist, bucht nie still ohne Monat (#693).
   if (row.parts.some((p) => p.target === 'rent' && parseMonthText(p.month ?? '').kind === 'invalid')) return 'Bitte prüfen Sie den Monat laut Verwendungszweck.'
   return null
@@ -156,10 +159,22 @@ export function removePart(row: BankRow, index: number): BankRow {
     const { amountText: _drop, ...rest } = only
     return { ...row, parts: [{ ...rest, amountCents: row.tx.openCents }] }
   }
-  return { ...row, parts }
+  return { ...row, parts: withFollowerRest(row, parts) }
 }
 
-const restOf = (row: BankRow, parts: readonly RowPart[]): number => row.tx.openCents - parts.reduce((a, p) => a + p.amountCents, 0)
+// Der Rest für einen Folgeteil; nie gegen die Richtung des Umsatzes (Durchsicht #791: Teil 1 über dem Umsatz ergab sonst
+// −150,00, angezeigt als „150,00“), dann 0.
+const restOf = (row: BankRow, parts: readonly RowPart[]): number => {
+  const rest = row.tx.openCents - parts.reduce((a, p) => a + p.amountCents, 0)
+  return Math.sign(rest) === Math.sign(row.tx.openCents) ? rest : 0
+}
+// Ein unberührter Folgeteil bekommt den Rest der übrigen Teile.
+function withFollowerRest(row: BankRow, parts: RowPart[]): RowPart[] {
+  const follower = parts.findIndex((p) => p.followsRest)
+  if (follower < 0) return parts
+  const others = parts.filter((_, k) => k !== follower)
+  return parts.map((p, k) => (k === follower ? { ...p, amountCents: restOf(row, others) } : p))
+}
 
 // „+ weiterer Teil“ (#791): Der neue Teil trägt den Rest und folgt ihm, solange sein eigener Betrag unberührt ist. Sonst
 // stand bei einem ersten Teil über den vollen Betrag ein zweiter mit 0,00, der auch nach dem Kürzen des ersten so blieb.
@@ -179,11 +194,7 @@ export function changePart(row: BankRow, index: number, patch: Partial<RowPart>)
     if (ownAmount || next.followsRest === undefined) delete next.followsRest
     return next
   })
-  if (!('amountCents' in patch)) return { ...row, parts }
-  const follower = parts.findIndex((p, k) => k !== index && p.followsRest)
-  if (follower < 0) return { ...row, parts }
-  const others = parts.filter((_, k) => k !== follower)
-  return { ...row, parts: parts.map((p, k) => (k === follower ? { ...p, amountCents: restOf(row, others) } : p)) }
+  return { ...row, parts: 'amountCents' in patch ? withFollowerRest(row, parts) : parts }
 }
 
 // Ob eine Zeile noch genau so steht, wie der Server sie vorschlägt.

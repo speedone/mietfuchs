@@ -184,6 +184,26 @@ describe('Durchsicht Teil 3', () => {
     const two = addPart(initialRow(tx('a', -30000)), 'a:1')
     expect(changePart(two, 0, { amountCents: -10000 }).parts.map((p) => p.amountCents)).toEqual([-10000, -20000])
   })
+  // Durchsicht #791, SOLL 1: Teil 1 über den Umsatz hinaus ergab einen Folgeteil mit umgekehrtem Vorzeichen (−150,00),
+  // angezeigt als „150,00“; erst der Server lehnte ab.
+  test('der Folgeteil wird nie negativ, und ein Teil gegen das Vorzeichen des Umsatzes ist nicht buchbar', () => {
+    const two = addPart(initialRow(tx('a', 85000, green)), 'a:1')
+    const over = changePart(two, 0, { amountCents: 100000 })
+    expect(over.parts.map((p) => p.amountCents)).toEqual([100000, 0])
+    const pay = changePart(two, 0, { amountCents: -10000 })
+    expect(rowProblem({ ...pay, parts: pay.parts.map((p) => ({ ...p, tenancyId: 't1', target: 'rent' as const })) })).toBe('Ein Teil hat ein anderes Vorzeichen als der Umsatz. Bitte prüfen Sie die Beträge.')
+    const out = addPart(initialRow(tx('b', -30000)), 'b:1')
+    expect(changePart(out, 0, { amountCents: -40000 }).parts.map((p) => p.amountCents)).toEqual([-40000, 0])
+  })
+  test('entfernt bei drei Teilen ein anderer Teil, rechnet der unberührte Folgeteil neu', () => {
+    const three = addPart(changePart(addPart(initialRow(tx('a', 85000, green)), 'a:1'), 0, { amountCents: 50000 }), 'a:2')
+    const set = changePart(three, 1, { amountCents: 20000 })
+    expect(set.parts.map((p) => p.amountCents)).toEqual([50000, 20000, 15000])
+    expect(removePart(set, 1).parts.map((p) => p.amountCents)).toEqual([50000, 35000])
+    // Ein von Hand gesetzter Betrag bleibt.
+    const own = changePart(set, 2, { amountCents: 10000 })
+    expect(removePart(addPart(own, 'a:3'), 0).parts.map((p) => p.amountCents)).toEqual([20000, 10000, 55000])
+  })
   test('W2: ein unlesbarer Betrag macht die Zeile unbuchbar', () => {
     const row: BankRow = { tx: tx('a', 85000), selected: true, setAside: null, parts: [
       { key: 'a:0', tenancyId: 't1', target: 'rent', amountCents: 60000, amountText: '60,0x' }, { key: 'a:1', tenancyId: 't2', target: 'rent', amountCents: 25000 },

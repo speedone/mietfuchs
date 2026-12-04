@@ -433,6 +433,10 @@ test('#791: Auskunft zur Aufstellung nennt den offenen Rest der letzten Abrechnu
     await post(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-01-10', amountCents: paid, kind: 'settlement' })
     const [after] = await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')
     assert.deepEqual(after?.last, { label: '2025', balanceCents: balance, openCents: balance + paid })
+    // Durchsicht: der Rest bezahlt bzw. ausgezahlt, dann ist nichts mehr offen
+    await post(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-01-12', amountCents: -(balance + paid), kind: 'settlement' })
+    const [done] = await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')
+    assert.deepEqual(done?.last, { label: '2025', balanceCents: balance, openCents: 0 })
   })
 })
 
@@ -548,6 +552,12 @@ test('Auskunft zur Aufstellung: getrennte Heizkostenabrechnung je Anlage, abgesc
     assert.deepEqual(closed?.pending, ['2025', '2026', 'Heizkosten 2026/2027'])
     const statement = live.statements.find((st) => st.tenancyId === tenancy.id) ?? assert.fail('keine Abrechnung des Mieters')
     assert.deepEqual(closed?.lastHeating, { label: '2025/2026', balanceCents: statement.balanceCents, openCents: statement.balanceCents })
+    // Durchsicht #791: eine Zahlung auf diese Heizkostenabrechnung (Schlüssel `anlage:`) mindert den offenen Rest
+    assert.notEqual(statement.balanceCents, 0)
+    const paid = -Math.sign(statement.balanceCents) * 1000
+    await post(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-07-10', amountCents: paid, kind: 'settlement', designatedSettlement: `anlage:${plant.id}|2025-05` })
+    const [part] = await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')
+    assert.deepEqual(part?.lastHeating, { label: '2025/2026', balanceCents: statement.balanceCents, openCents: statement.balanceCents + paid })
   })
 })
 
