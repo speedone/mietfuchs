@@ -1356,3 +1356,11 @@ test('verdeckt: Druck nur ein Satz', () => {
   expect(twCss).toMatch(/@media print\s*\{[^}]*html\.access-covered body > \*[^}]*display: none !important/)
   expect(twCss).toMatch(/html\.access-covered body::before\s*\{[^}]*content: "Mietfuchs ist abgemeldet/)
 })
+
+// #791: Mitteilungen standen unten links über „Hilfe & Begriffe“ und „Design“ der Seitenleiste. Am Rechner beginnen sie
+// rechts neben ihr (dieselbe Breite `--sidebar-w`); nachgemessen in Chromium: links bei 250 px statt 20 px.
+test('Mitteilungen stehen am Rechner neben der Seitenleiste, nicht darüber', () => {
+  const rule = (selector: string) => css.slice(css.indexOf(`\n${selector} {`), css.indexOf('}', css.indexOf(`\n${selector} {`)))
+  expect(rule('.sidebar')).toMatch(/width: var\(--sidebar-w\)/)
+  expect(rule('.toast-wrap')).toMatch(/left: calc\(var\(--sidebar-w\) \+ var\(--space-5\)\)/)
+})
