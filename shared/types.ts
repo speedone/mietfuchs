@@ -2754,8 +2754,6 @@ export type HeatingPlant = {
   heatGeneration: HeatGeneration | null
   // Wärmepumpe: mehr als die Hälfte der Wärme des Gebäudes (Heizung PR 11, § 11 Abs. 1 Nr. 3 Buchst. a a. F.).
   heatPumpMajority: HeatPumpMajority | null
-  // Bauart der Heizkostenverteiler (Heizung PR 12, Entwurf 5.3), nur zur Beschreibung im Ausweis.
-  hcaModel: string | null
   // Wie der Betriebsstrom erfasst ist (#266); `null` heißt keine Angabe. Ausgewertet nur, wo Mietfuchs danach fragt
   // (`asksOperatingPowerHandling` in shared/operatingPower.ts); eine Anlage ohne Frage behält den Wert unbeachtet.
   operatingPowerHandling: OperatingPowerHandling | null

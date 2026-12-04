@@ -1,0 +1,1 @@
+ALTER TABLE `heating_plants` DROP COLUMN `hca_model`;

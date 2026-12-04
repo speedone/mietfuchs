@@ -1198,7 +1198,8 @@ test('Heizung PR 12: Skala und Faktor nur am Heizkostenverteiler, Faktor über 0
     assert.ok(rejects(connection, "UPDATE meters SET hca_scale = 'product' WHERE id = 'k1'"), 'Skala am Wasserzähler')
     assert.ok(rejects(connection, "UPDATE meters SET type = 'waerme' WHERE id = 'h1'"), 'Sparte wechselt, Faktor bleibt')
     connection.exec("INSERT INTO heating_plants (id, property_id, energy) VALUES ('hp', 'objekt-1', 'gas')")
-    assert.deepEqual(connection.rows('SELECT hca_model FROM heating_plants')[0], [null])
+    // #792: Die Bauart der Heizkostenverteiler (`hca_model`) las nichts und fragte keine Oberfläche ab; die Spalte ist entfallen.
+    assert.deepEqual(connection.rows("SELECT name FROM pragma_table_info('heating_plants') WHERE name = 'hca_model'"), [])
     connection.exec("INSERT INTO heating_periods (id, plant_id, period) VALUES ('h2025', 'hp', '2025-01')")
     const insert = (from: string, to: string, heat: number, water: string) =>
       rejects(connection, `INSERT INTO heating_service_values (heating_period_id, unit_id, "from", "to", heat_value, water_value) VALUES ('h2025', 'a', '${from}', '${to}', ${heat}, ${water})`)

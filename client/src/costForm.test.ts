@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { settleSelfKey } from './costForm'
+import { settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo } from './costForm'
 import { OPERATING_PART_LABEL, OPERATING_POWER_KEPT } from '../../shared/operatingPower.ts'
 import { HEATING_PART_OPTIONS, deductionTaxYear, generalChoices, withGeneralChoice, deductionChoiceOf, deductionChoices, itemToForm as itemToFormOf, OPERATING_POWER_OPTIONS, showsDeductionLink, showsOperatingPower, withDeductionChoice, withOperatingPower, buildCostItemBody as buildBody } from './costForm'
 import type { CostItem as CostItemOf } from './types'
@@ -1769,6 +1769,29 @@ describe('Vorschlag, dessen Grundlage nach der Wahl der Kostenart ankommt', () =
 // Teilnehmer, das einzige passende Ziel), nimmt es beim Zurückwechseln selbst zurück. Was von Hand gewählt ist, bleibt.
 describe('#690: Schlüssel und Ziel beim Wechsel der Heizperiode', () => {
   const frei = { ...EMPTY_ITEM_FORM, category: 'Heizung und Warmwasser', key: 'area' as const, participants: ['a', 'b'], heatingTarget: '' as const }
+  // #792 (wackelnder Test „#690 mit #724“ in Kosten.test.tsx): „Auf Heizung und Warmwasser umstellen“ merkte den
+  // freien Schlüssel sofort im Speicher. Lief danach noch ein Effekt des vorigen Stands (altes Formular, freie Schlüssel),
+  // leerte `settleSelfKey` den Speicher, und der Wechsel in „läuft noch“ ließ „nach Heizkostenverordnung“ stehen. Unter
+  // Last nachgestellt (Antworten verzögert): 6 von 10 Läufen rot. Gemerkt wird jetzt für das umgestellte Formular und erst
+  // übernommen, wenn der Effekt dieses Formular sieht.
+  test('#792: ein Lauf mit dem Formular vor dem Umstellen verliert den gemerkten Schlüssel nicht', () => {
+    const vorher = { ...EMPTY_ITEM_FORM, category: 'Schornsteinfeger', key: 'area' as const }
+    const umgestellt = toCentralHeating(vorher)
+    let pending: PendingSelfKey | null = { form: umgestellt, key: { key: vorher.key, participants: vorher.participants } }
+    let memo: SelfKeyMemo | null = null
+    // Der verspätete Effekt des alten Stands: anderes Formular, also bleibt das Gemerkte liegen.
+    let taken = takePendingSelfKey(vorher, memo, pending)
+    expect(taken.pending).toBe(pending)
+    memo = settleSelfKey(vorher, false, [], taken.memo).memo
+    // Der Effekt des umgestellten Formulars übernimmt es.
+    taken = takePendingSelfKey(umgestellt, memo, taken.pending)
+    pending = taken.pending
+    expect(pending).toBeNull()
+    const hin = settleSelfKey(umgestellt, true, ['heating'], taken.memo)
+    // Wechsel in eine Heizperiode ohne eigene Abrechnung: der freie Schlüssel von vorher kommt zurück.
+    const zurueck = settleSelfKey(hin.form, false, ['', 'heating'], hin.memo)
+    expect(zurueck.form.key).toBe('area')
+  })
   test('hin erzwungen, zurück wiederhergestellt: Schlüssel, Teilnehmer und Ziel', () => {
     const hin = settleSelfKey(frei, true, ['heating'], null)
     expect(hin.form).toMatchObject({ key: 'heatingSystem', participants: null, heatingTarget: 'heating' })

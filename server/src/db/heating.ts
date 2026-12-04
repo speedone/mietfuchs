@@ -165,11 +165,6 @@ function mergeHeatingPlant(current: HeatingPlant, body: unknown): HeatingPlant {
     // Wärme liefert. Leer heißt keine Antwort; ein unbekannter Wert ist ein Fehler mit Satz, kein stilles Löschen.
     heatGeneration: merged(body, 'heatGeneration', current.heatGeneration, (v) => answerOf(HEAT_GENERATIONS, v, 'Ob die Heizung die Wärme allein erzeugt')),
     heatPumpMajority: merged(body, 'heatPumpMajority', current.heatPumpMajority, (v) => answerOf(HEAT_PUMP_MAJORITIES, v, 'Ob die Wärmepumpe mehr als die Hälfte der Wärme liefert')),
-    // Bauart der Heizkostenverteiler (Heizung PR 12), nur zur Beschreibung; leer heißt keine Angabe.
-    hcaModel: merged(body, 'hcaModel', current.hcaModel ?? null, (v) => {
-      const text = asNullableFilled(v)
-      return text === null ? null : text.trim() === '' ? null : text.trim()
-    }),
     // Wie der Betriebsstrom erfasst ist (#266): an jeder Anlage angenommen (E4), ausgewertet nur, wo Mietfuchs
     // danach fragt; so geht beim Umschalten auf den Messdienst und zurück nichts still verloren.
     operatingPowerHandling: merged(body, 'operatingPowerHandling', current.operatingPowerHandling ?? null, (v) => answerOf(OPERATING_POWER_HANDLINGS, v, 'Wie der Betriebsstrom dieser Heizung erfasst ist')),
@@ -211,7 +206,7 @@ const emptyHeatingPlant = (id: string, propertyId: string): HeatingPlant => ({
   capturedOnOct2024: null, warmRentAverageCents: null, changeSplit: 'degreeDays', periodStartMonth: null,
   periodChanges: [], separateSpans: [], units: null, newDevicesInstall: null,
   nonResidential: false, restriction: 'none', districtEtsNew: false, secondPrepaymentCoversWater: false, endsOn: null, replacesPlantId: null, buildingWith: null, takesOverStock: null,
-  hotWater: 'combined', capture: null, areaBasisHeat: 'area', heatPumpInstalledOn: null, heatGeneration: null, heatPumpMajority: null, hcaModel: null, operatingPowerHandling: null, selfSpans: [],
+  hotWater: 'combined', capture: null, areaBasisHeat: 'area', heatPumpInstalledOn: null, heatGeneration: null, heatPumpMajority: null, operatingPowerHandling: null, selfSpans: [],
   contracting: false, heatDeliverySince: null, previousSupply: null, switchAnnouncedOn: null,
   gmodg43InstalledOn: null, emergencyInstall: null, emergencyPriorDuty: null, newBuildingFirstUse: null, buildingApplicationBefore20260513: null,
 })
@@ -501,7 +496,7 @@ export const plantRow = (p: HeatingPlant) => ({
   secondPrepaymentCoversWater: p.secondPrepaymentCoversWater,
   endsOn: p.endsOn, replacesPlantId: p.replacesPlantId, buildingWith: p.buildingWith, takesOverStock: p.takesOverStock,
   hotWater: p.hotWater, capture: p.capture, areaBasisHeat: p.areaBasisHeat, heatPumpInstalledOn: p.heatPumpInstalledOn,
-  heatGeneration: p.heatGeneration, heatPumpMajority: p.heatPumpMajority, hcaModel: p.hcaModel ?? null,
+  heatGeneration: p.heatGeneration, heatPumpMajority: p.heatPumpMajority,
   operatingPowerHandling: p.operatingPowerHandling ?? null,
   contracting: p.contracting, heatDeliverySince: p.heatDeliverySince, previousSupply: p.previousSupply, switchAnnouncedOn: p.switchAnnouncedOn,
   gmodg43InstalledOn: p.gmodg43InstalledOn ?? null, emergencyInstall: p.emergencyInstall ?? null, emergencyPriorDuty: p.emergencyPriorDuty ?? null,

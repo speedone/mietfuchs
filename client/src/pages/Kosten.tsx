@@ -77,7 +77,7 @@ import {
   formPartOf,
   type CostField,
   COST_STALE_FIELDS,
- settleSelfKey, type SelfKeyMemo } from '../costForm'
+ settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo } from '../costForm'
 import { notAgreedText, openWhy, untickedChoices, withParticipant } from '../contractAgreement'
 import ContractAgreementFields, { WhyQuestion } from '../components/ContractAgreementFields'
 import CostPeriodFields from '../components/CostPeriodFields'
@@ -216,18 +216,21 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   // Was das Formular selbst an Schlüssel und Ziel gesetzt hat, je geöffnetem Formular (#690): Wechselt die Heizperiode
   // zurück in eine mit freien Schlüsseln, nimmt `settleSelfKey` es wieder zurück.
   const selfKeyMemo = useRef<SelfKeyMemo | null>(null)
+  // #792: der Schlüssel vor dem Umstellen, bis der Effekt das umgestellte Formular sieht (`takePendingSelfKey`).
+  const pendingSelfKey = useRef<PendingSelfKey | null>(null)
   const convertToHeating = () => {
     if (!form) return
     setDroppedNotAgreed(form.notAgreed)
     // #690 mit #724: Auch den Schlüssel nach Heizkostenverordnung setzt hier das Formular. Gilt die eigene Abrechnung in
     // einer danach gewählten Heizperiode nicht (etwa „läuft noch“ nach dem Zurückschalten), geht der freie Schlüssel von
     // vorher zurück, statt dass der Server die Position ablehnt.
-    selfKeyMemo.current = { ...selfKeyMemo.current, key: { key: form.key, participants: form.participants } }
     const candidates = chimneySweepPlants(plants, period, chimneyKeyOf)
     const [only, ...more] = candidates
     if (plantChoices.length > 0 && only && more.length === 0) setHeatingPlantId(only.id)
     setHeatingPeriod('')
-    setForm(keepMeterRest(form, keepSpread(keepPaidOnYear(form, toCentralHeating(form), period))))
+    const converted = keepMeterRest(form, keepSpread(keepPaidOnYear(form, toCentralHeating(form), period)))
+    pendingSelfKey.current = { form: converted, key: { key: form.key, participants: form.participants } }
+    setForm(converted)
   }
   const heatingOption = form?.category === HEATING_CATEGORY ? chosenHeatingPeriod(ownPlant, heatingPeriod) : undefined
   // #690: Ob sie selbst abrechnet, entscheidet der Zeitraum der Position, wie beim Server (`guardHeatingSystem`), nicht
@@ -243,12 +246,14 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   // Der Speicher gilt dem Formular, in dem gesetzt wurde: Öffnet sich eine andere Position, ohne dass das Fenster
   // dazwischen schließt („Stattdessen … bearbeiten“), beginnt er leer (Integrationsdurchsicht #690, K2). Vor dem
   // Effekt darunter, damit dieser schon mit dem leeren Speicher läuft.
-  useEffect(() => { selfKeyMemo.current = null }, [form?.id])
+  useEffect(() => { selfKeyMemo.current = null; pendingSelfKey.current = null }, [form?.id])
   useEffect(() => {
-    if (!form) { selfKeyMemo.current = null; return }
+    if (!form) { selfKeyMemo.current = null; pendingSelfKey.current = null; return }
     // Gespeichert wird, was zu sehen ist: Bei eigener Abrechnung steht der Schlüssel fest, und eine einzige
     // passende Wahl füllt ein leeres Ziel.
-    const settled = settleSelfKey(form, selfPlant, targetChoices.map((o) => o.value), selfKeyMemo.current)
+    const taken = takePendingSelfKey(form, selfKeyMemo.current, pendingSelfKey.current)
+    pendingSelfKey.current = taken.pending
+    const settled = settleSelfKey(form, selfPlant, targetChoices.map((o) => o.value), taken.memo)
     selfKeyMemo.current = settled.memo
     if (settled.form !== form) setForm(settled.form)
   }, [form, selfPlant, targetChoices])

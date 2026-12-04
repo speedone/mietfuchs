@@ -35,7 +35,7 @@ const BACKLOG: readonly string[] = [
   'exemption', 'exemption_billing_agreed', 'exemption_scope', 'external_measure', 'external_total',
   'external_total_cents', 'file', 'fixed_cents', 'from_month', 'from_period', 'fuel_delivery_id', 'fuel_grade',
   'gas_basis', 'gmodg43_installed_on', 'grid_fee_cents', 'group_id', 'half_split_from', 'half_split_notice_on',
-  'hca_model', 'hca_scale', 'heat_consumption_pct', 'heat_delivery_since', 'heat_generation',
+  'hca_scale', 'heat_consumption_pct', 'heat_delivery_since', 'heat_generation',
   'heat_pump_installed_on', 'heat_pump_majority', 'heat_unit', 'heat_value', 'heated_area_m2', 'heating_period_id',
   'heating_role', 'heating_target', 'heating_value', 'hot_water', 'house_name', 'idx', 'in_contract',
   'info_comparison_source', 'info_contacts_confirmed', 'info_district_ghg', 'info_district_pef',
@@ -62,7 +62,7 @@ const BACKLOG: readonly string[] = [
   'update_dismissed', 'uploaded_at', 'usage', 'used_by_service', 'valid_from', 'value_json', 'value_unit',
   'volume_m3', 'warm_rent_average_2022_2024', 'water_consumption_pct', 'water_value',
 ]
-const BACKLOG_SIZE = 233
+const BACKLOG_SIZE = 232
 
 describe('Verlauf: jede Spalte hat eine Beschriftung (#281)', () => {
   test('der Wächter sieht das Schema', () => {

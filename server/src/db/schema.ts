@@ -631,8 +631,6 @@ export const heatingPlants = sqliteTable(
     // Wärmepumpe: Liefert sie mehr als die Hälfte der Wärme des Gebäudes? (§ 11 Abs. 1 Nr. 3 Buchst. a
     // HeizkostenV in der Fassung bis 30.09.2024, Heizung PR 11); NULL heißt: nicht beantwortet.
     heatPumpMajority: text('heat_pump_majority', { enum: HEAT_PUMP_MAJORITIES }),
-    // Bauart der Heizkostenverteiler (Heizung PR 12, Entwurf 5.3), nur zur Beschreibung im Ausweis.
-    hcaModel: text('hca_model'),
     // Wie der Betriebsstrom erfasst ist (#266); NULL heißt keine Angabe, der Hinweis verhält sich dann wie zuvor.
     // Die Bedingung kommt im zweiten Schritt (README der Migrationen).
     operatingPowerHandling: text('operating_power_handling', { enum: OPERATING_POWER_HANDLINGS }),
