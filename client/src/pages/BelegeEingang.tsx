@@ -828,7 +828,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
           <div className="row center">
             <div className="grow" />
             <div className="muted align-right">
-              {countOf(totalRecognized, 'Vorschlag', 'Vorschläge')} erkannt · <span className="ampel gruen" /> {tally.gruen} · <span className="ampel gelb" /> {tally.gelb} · <span className="ampel rot" /> {tally.rot}
+              {/* #791: Die Zahl trägt ihr Wort, der Punkt ist nur Schmuck. */}
+              {countOf(totalRecognized, 'Vorschlag', 'Vorschläge')} erkannt: <span className="ampel gruen" aria-hidden="true" /> {tally.gruen} grün · <span className="ampel gelb" aria-hidden="true" /> {tally.gelb} gelb · <span className="ampel rot" aria-hidden="true" /> {tally.rot} rot
             </div>
           </div>
         )}
