@@ -59,6 +59,18 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   entscheiden Sie. Wohnungen mit Inklusivmiete, ohne Wohnfläche oder ohne Kaltmiete stehen mit Grund darunter. Das
   Fenster „Mieterhöhung“ öffnet sich jetzt auch mit einem Knopf unter der Kaltmiete des Mietverhältnisses, nicht nur
   über „Mehr“ ([#793](https://github.com/speedone/mietfuchs/issues/793)).
+### Entfernt
+
+- Die nie abgefragte Angabe zur Bauart der Heizkostenverteiler an der Heizanlage ist entfallen (Migration 0113). Keine
+  Berechnung und kein Ausdruck las sie, keine Seite fragte danach; die Liste der Heizanlagen und das Backup lieferten
+  sie bisher mit. Ein gespeicherter Wert steht noch in der automatischen Kopie vor der Migration
+  im Datenordner (`mietfuchs.sqlite.vor-…`) ([#792](https://github.com/speedone/mietfuchs/issues/792)).
+
+### Behoben
+
+- Kosten: Beim Umstellen einer Position auf die Heizung ging der gewählte Umlageschlüssel gelegentlich verloren, wenn
+  die Seite noch mit dem vorigen Stand beschäftigt war; er bleibt jetzt erhalten
+  ([#792](https://github.com/speedone/mietfuchs/issues/792)).
 
 ## [0.20.1] – 2026-12-04
 
@@ -74,13 +86,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   öffnet das Fenster nach dem Speichern oder Abbrechen wieder, bei neu eingetragener Indexmiete auf der Indexmiete
   ([#793](https://github.com/speedone/mietfuchs/issues/793)).
 
-### Entfernt
-
-- Die nie abgefragte Angabe zur Bauart der Heizkostenverteiler an der Heizanlage ist entfallen (Migration 0113). Keine
-  Berechnung und kein Ausdruck las sie, keine Seite fragte danach; die Liste der Heizanlagen und das Backup lieferten
-  sie bisher mit. Ein gespeicherter Wert steht noch in der automatischen Kopie vor der Migration
-  im Datenordner (`mietfuchs.sqlite.vor-…`) ([#792](https://github.com/speedone/mietfuchs/issues/792)).
-
 ### Behoben
 
 - Belege, „Auswertung prüfen“: Eine Rechnung über Kaltwasser oder eine andere Verbrauchsposition lässt sich jetzt direkt
@@ -89,9 +94,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   sobald Wohnungen des Objekts Zähler haben. „Alle grünen übernehmen“ lässt einen Beleg mit einer geänderten grünen Zeile
   aus, denn es bucht den Vorschlag und nicht die Änderung; gebucht wird er mit „Vorschau“ und „Buchen“
   ([#795](https://github.com/speedone/mietfuchs/issues/795)).
-- Kosten: Beim Umstellen einer Position auf die Heizung ging der gewählte Umlageschlüssel gelegentlich verloren, wenn
-  die Seite noch mit dem vorigen Stand beschäftigt war; er bleibt jetzt erhalten
-  ([#792](https://github.com/speedone/mietfuchs/issues/792)).
 - Zähler einer Wohnung (Wärme, Warmwasser, Heizkostenverteiler): Die Antwort auf „Aus der Ferne ablesbar?“ wurde nicht
   gespeichert und stand beim nächsten Öffnen wieder auf „Weiß ich nicht“. Wer dort schon geantwortet hatte, trägt die
   Antwort nach dem Update bitte noch einmal ein. Das Feld „Jahreszahl auf dem Zähler“ nimmt jetzt auch die Schreibweise
