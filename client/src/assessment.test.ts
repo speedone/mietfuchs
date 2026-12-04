@@ -1,7 +1,7 @@
 // Die Entscheidungen der Komponente „Auswertung prüfen“ (Belegbuchung, #170), ohne DOM.
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 import type { AssessmentLine, AssessmentView, BookingPreview, LineCandidate, LineSuggestion } from './types'
-import { bookDecisions, openBadgeClass, categoryOptions, decisionsOf, greenDecisions, initialRow, initialRows, isAssessment, isGreen, isPreview, linkChoices, fromSameReceipt, ampelNote, combinableLines, combineStart, combineSummary, combineFirst, combineRest, combineLabor, openCredits, sameReceiptTargets, linkAllRows, type CombineDraft, noteGroups, reasonChips, yearOptions, previewLines, shownRow, withConfirmed, type RowDraft } from './assessment'
+import { editedGreenLines, bookDecisions, openBadgeClass, categoryOptions, decisionsOf, greenDecisions, initialRow, initialRows, isAssessment, isGreen, isPreview, linkChoices, fromSameReceipt, ampelNote, combinableLines, combineStart, combineSummary, combineFirst, combineRest, combineLabor, openCredits, sameReceiptTargets, linkAllRows, type CombineDraft, noteGroups, reasonChips, yearOptions, previewLines, shownRow, withConfirmed, type RowDraft } from './assessment'
 import { CATEGORIES } from './types'
 import { calendarPeriod, periodKey } from '../../shared/period.ts'
 
@@ -302,4 +302,21 @@ it('openBadgeClass: rot vor gelb vor grün, nur offene Zeilen zählen', () => {
   expect(openBadgeClass({ lines: [line('open', 'gruen'), line('open', 'gelb')] })).toBe('badge amber')
   expect(openBadgeClass({ lines: [line('open', 'gelb'), line('open', 'rot')] })).toBe('badge red')
   expect(openBadgeClass({ lines: [line('created', 'rot'), line('open', 'gruen')] })).toBe('badge green')
+})
+
+// Durchsicht zu #795, S2: „Alle grünen übernehmen“ bucht den Vorschlag des Servers. Wer eine grüne Zeile geändert hat
+// (Schlüssel „nach Verbrauch“, Betrag, verworfen), dessen Eingabe gölte dort nicht; die Auswertung wird zurückgehalten.
+describe('grüne Zeilen mit Änderung in der Tabelle (#795)', () => {
+  it('unverändert zählt nichts, geänderter Schlüssel, Betrag oder Aktion zählt', () => {
+    const v = view([line(0), line(1, { suggestion: suggestion({ level: 'gelb' }) })])
+    const rows = initialRows(v)
+    expect(editedGreenLines(v, rows)).toEqual([])
+    const row = rows[0] ?? assert.fail('keine Zeile')
+    expect(editedGreenLines(v, { ...rows, 0: { ...row, key: 'meter', allocation: { key: 'meter', meterType: 'kaltwasser', directUnitId: null, customShares: null, participantUnitIds: null, externalBasis: null } } })).toEqual([0])
+    expect(editedGreenLines(v, { ...rows, 0: { ...row, amount: '650,00' } })).toEqual([0])
+    expect(editedGreenLines(v, { ...rows, 0: { ...row, action: 'dismiss' } })).toEqual([0])
+    // Eine gelbe Zeile bucht „Alle grünen“ ohnehin nicht.
+    const yellow = rows[1] ?? assert.fail('keine Zeile')
+    expect(editedGreenLines(v, { ...rows, 1: { ...yellow, key: 'area' } })).toEqual([])
+  })
 })

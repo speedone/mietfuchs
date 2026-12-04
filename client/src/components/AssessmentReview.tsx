@@ -4,10 +4,10 @@
 // Position springt zu ihr (#490). Die Entscheidungslogik steht in client/src/assessment.ts.
 import { smokeDetectorHint } from '../costForm'
 import { useEffect, useRef, useState } from 'react'
-import type { AssessmentView, BookingPreview, Unit } from '../types'
+import type { AssessmentView, BookingPreview, MeterType, Unit } from '../types'
 import { errorText, fmtEuro } from '../api'
 import {
-  ampelNote, bookDecisions, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, type RowAction, type RowDraft,
+  ampelNote, bookDecisions, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, type RowAction, type RowDraft,
 } from '../assessment'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import AiKeyCell from './AiKeyCell'
@@ -28,10 +28,12 @@ type Props = {
   units: Unit[]
   // Woraus der Schlüssel einer geänderten Kostenart vorgeschlagen wird (#141)
   keyContext?: KeyContext
+  // Zählertypen der Wohnungen des Objekts der Auswertung (#795); ohne sie kein „nach Verbrauch“ in der Zeile.
+  meterTypes?: readonly MeterType[]
   onChange: (next: AssessmentView) => void
   onOpenItem?: (costItemId: string) => void
-  // Ob das Jahr der Buchung einen ungespeicherten Entwurf hat (Durchsicht zu #309, MUSS 1): „Alle grünen
-  // übernehmen“ im Eingang bucht eine solche Auswertung nicht.
+  // Ob das Jahr der Buchung einen ungespeicherten Entwurf hat (Durchsicht zu #309, MUSS 1) oder eine grüne Zeile vom
+  // Vorschlag abweicht (Durchsicht zu #795, S2): „Alle grünen übernehmen“ im Eingang bucht eine solche Auswertung nicht.
   onYearDraft?: (assessmentId: string, dirty: boolean) => void
   // #762: Bucht die Auswertung in einen abgeschlossenen Zeitraum, sagt es ein Hinweis mit Sprung zur Abrechnung dieses
   // Zeitraums (wechselt vorher dorthin).
@@ -41,7 +43,7 @@ type Props = {
 const ACTIONS: readonly string[] = ['', 'create', 'dismiss', 'release']
 const isAction = (v: string): v is RowAction => ACTIONS.includes(v) || v.startsWith('link:')
 
-export default function AssessmentReview({ assessment: a, units, keyContext, onChange, onOpenItem, onYearDraft, onOpenSettlement }: Props) {
+export default function AssessmentReview({ assessment: a, units, keyContext, meterTypes, onChange, onOpenItem, onYearDraft, onOpenSettlement }: Props) {
   const confirm = useConfirm()
   const [rows, setRows] = useState<Record<number, RowDraft>>(() => initialRows(a))
   const [preview, setPreview] = useState<BookingPreview | null>(null)
@@ -154,10 +156,11 @@ export default function AssessmentReview({ assessment: a, units, keyContext, onC
   const year = useDraft(a.year, { scope: a.id, isValid: (y) => years.includes(y) })
   const reportYear = useRef(onYearDraft)
   reportYear.current = onYearDraft
+  const greenEdited = editedGreenLines(a, rows).length > 0
   useEffect(() => {
-    reportYear.current?.(a.id, year.dirty)
+    reportYear.current?.(a.id, year.dirty || greenEdited)
     return () => reportYear.current?.(a.id, false)
-  }, [a.id, year.dirty])
+  }, [a.id, year.dirty, greenEdited])
   // Als Text mit „Jahr ändern“, solange es zum gewählten Jahr passt (Nutzerrückmeldung zu #490: am Handy kostete das Feld
   // je Auswertung eine Zeile). Offen, sobald es abweicht, ein Entwurf besteht oder jemand ändern will.
   const pageYear = useOptionalPeriod()?.year ?? null
@@ -343,7 +346,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, onC
                       {categoryOptions(row.category).map((c) => <option key={c}>{c}</option>)}
                     </select>
                   </td>
-                  <td data-label="Umlageschlüssel"><AiKeyCell position={row} units={units} onChange={(p) => patch(line.idx, p)} /></td>
+                  <td data-label="Umlageschlüssel"><AiKeyCell position={row} units={units} meterTypes={meterTypes} onChange={(p) => patch(line.idx, p)} /></td>
                   <td className="num" data-label="§35a-Lohn €"><input aria-label="§35a-Lohn €" value={row.labor35a} onChange={(e) => patch(line.idx, { labor35a: e.target.value })} className="input-num" placeholder="-" /></td>
                 </tr>
               </tbody>

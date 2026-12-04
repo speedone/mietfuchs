@@ -166,6 +166,10 @@ describe('KI-Übernahme mit gemerktem Schlüssel', () => {
 test('KI-Zeile: die Auswahl führt den gespeicherten Schlüssel, damit angezeigt wird, was gespeichert wird', () => {
   expect(aiKeyOptions('persons')).toEqual(['area', 'persons', 'units'])
   expect(aiKeyOptions('external')).toEqual(['area', 'persons', 'units', 'external'])
+  // #795: Mit Zählern an den Wohnungen gehört „nach Verbrauch“ zur Auswahl, ohne nicht (der Server lehnte ihn ab).
+  expect(aiKeyOptions('persons', ['kaltwasser'])).toEqual(['area', 'persons', 'units', 'meter'])
+  expect(aiKeyOptions('meter', ['kaltwasser'])).toEqual(['area', 'persons', 'units', 'meter'])
+  expect(aiKeyOptions('meter')).toEqual(['area', 'persons', 'units', 'meter'])
 })
 
 test('Durchsicht: Teilnehmer des Vorjahres, die heute alle Wohnungen sind, lösen keinen Hinweis aus', () => {

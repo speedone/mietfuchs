@@ -589,9 +589,11 @@ export function keyChangeNotice(form: ItemForm, units: Unit[], ctx: KeyContext):
 
 // Die Auswahl der Zeile: die drei einfachen Schlüssel und der gespeicherte, damit angezeigt wird,
 // was gespeichert wird (Kosten.test.tsx).
-export function aiKeyOptions(stored: CostKey): CostKey[] {
-  const simple: CostKey[] = ['area', 'persons', 'units']
-  return simple.includes(stored) ? simple : [...simple, stored]
+// #795: „nach Verbrauch (Zähler)“ steht dabei, sobald die Wohnungen Zähler haben, nach denen sich verteilen lässt
+// (`costMeterTypes`); die Zeile fragt dann den Zählertyp. Vorher musste man falsch buchen und in der Position ändern.
+export function aiKeyOptions(stored: CostKey, meterTypes: readonly MeterType[] = []): CostKey[] {
+  const offered: CostKey[] = ['area', 'persons', 'units', ...(meterTypes.length > 0 ? ['meter' as const] : [])]
+  return offered.includes(stored) ? offered : [...offered, stored]
 }
 
 // Bei nicht umlagefähigen Kostenarten gibt es nichts zu verteilen (#142): Die Berechnung trägt sie
