@@ -49,10 +49,13 @@ const noteOf = (tx: Pick<BankEntry, 'purpose'>): { note?: string } => {
   return note === '' ? {} : { note }
 }
 
+// `designationProblem` (#791): ob es die bestimmte Abrechnung für das Mietverhältnis gibt, als Satz (vorab aus dem Bestand
+// gelesen, `settlementDesignationProblem` in repository.ts). Fehlt die Auskunft, prüft erst das Buchen.
 export function planBankLinks(
   decisions: readonly LinkDecision[],
   open: readonly { tx: BankTransaction; openCents: number }[],
   ctx: MatchContext,
+  designationProblem: (tenancyId: string, designation: string) => string | null = () => null,
 ): LinkPlan {
   const writes: LinkWrite = { payments: [], depositEntries: [], existing: [], existingDeposits: [], setAside: [] }
   // Der Stand der Kaution mit allem, was dieser Lauf schon bucht (Durchsicht I4): Eine Rückzahlung über den Stand ist ein
@@ -103,6 +106,7 @@ export function planBankLinks(
         const designatedSettlement = part.target.designatedSettlement
         if (month !== undefined && part.target.kind !== 'rent') fail('Eine Zahlung aus der Abrechnung gilt dem Saldo, nicht einem Monat. Entfernen Sie den Monat laut Verwendungszweck oder stellen Sie die Art auf Miete.')
         else if (designatedSettlement !== undefined && part.target.kind !== 'settlement') fail('Eine Miete gilt Monaten, nicht einer Abrechnung. Stellen Sie die Art auf „Nachzahlung oder Guthaben aus der Abrechnung“.')
+        else if (designatedSettlement !== undefined && designationProblem(part.tenancyId, designatedSettlement) !== null) fail(designationProblem(part.tenancyId, designatedSettlement) ?? '')
         else if (month !== undefined && (month < tenancy.start.slice(0, 7) || (tenancy.end !== null && month > tenancy.end.slice(0, 7)))) {
           const span = tenancy.end === null ? `seit ${germanDate(tenancy.start)}` : `von ${germanDate(tenancy.start)} bis ${germanDate(tenancy.end)}`
           fail(`Der Monat laut Verwendungszweck liegt außerhalb des Mietverhältnisses. Das Mietverhältnis besteht ${span}.`)
@@ -193,7 +197,8 @@ const PAYMENT_KIND_SET: ReadonlySet<string> = new Set<PaymentKind>(['rent', 'set
 function targetOf(raw: unknown): LinkTarget | null {
   if (!isObject(raw)) return null
   if (raw.type === 'newPayment' && typeof raw.kind === 'string' && PAYMENT_KIND_SET.has(raw.kind)) {
-    // #763: die bestimmte Abrechnung, nur in der Form des Schlüssels; ob es sie gibt, prüft das Repository beim Schreiben.
+    // #763: die bestimmte Abrechnung, hier nur in der Form des Schlüssels; ob es sie gibt, prüft `designationProblem` in der
+    // Vorschau (#791) und das Repository beim Schreiben.
     const settlement = raw.designatedSettlement
     if (settlement !== undefined && (typeof settlement !== 'string' || !DESIGNATED_SETTLEMENT.test(settlement))) return null
     const designated = typeof settlement === 'string' ? { designatedSettlement: settlement } : {}

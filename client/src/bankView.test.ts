@@ -1,7 +1,7 @@
 // Logik der Seite „Kontoauszug“ (#188, Teil 3): Vorauswahl aus dem Vorschlag, Entscheidungen, grüne Zeilen, Sätze.
 import { describe, expect, test } from 'vitest'
 import {
-  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, noSuggestionText, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
+  accountLabelProblem, accountRemoveBlock, ambiguousTenancies, BANK_TARGET_OPTIONS, coverageText, noSuggestionText, importDoneText, importPreviewText, decisionsOf, greenRows, initialRow, isUntouched, questionProblems, removePart, rowProblem, addPart, changePart, SET_ASIDE_OPTIONS, targetOptionsFor, untouchedGreen, suggestionText,
   type BankRow,
 } from './bankView'
 import type { BankAccountInfo, BankSuggestion, BankTransactionView } from './types'
@@ -163,6 +163,26 @@ describe('Durchsicht Teil 3', () => {
     ] }
     expect(removePart(row, 1).parts).toEqual([{ key: 'a:0', tenancyId: 't1', target: 'rent', amountCents: 85000 }])
     expect(removePart(row, 0).parts).toEqual([{ key: 'a:1', tenancyId: 't2', target: 'rent', amountCents: 85000 }])
+  })
+  // #791: „+ weiterer Teil“ bei vollem erstem Teil ergab Teil 2 mit 0,00, der auch nach dem Kürzen von Teil 1 so blieb.
+  test('ein neuer Teil folgt dem Rest, bis er selbst einen Betrag bekommt', () => {
+    const start = initialRow(tx('a', 85000, green))
+    const two = addPart(start, 'a:1')
+    expect(two.parts.map((p) => p.amountCents)).toEqual([85000, 0])
+    const cut = changePart(two, 0, { amountCents: 60000 })
+    expect(cut.parts.map((p) => p.amountCents)).toEqual([60000, 25000])
+    const own = changePart(cut, 1, { amountCents: 20000 })
+    expect(changePart(own, 0, { amountCents: 50000 }).parts.map((p) => p.amountCents)).toEqual([50000, 20000])
+    // Ein Teil mit Rest wird mit dem vollen Rest angelegt.
+    expect(addPart(cut, 'a:2').parts.map((p) => p.amountCents)).toEqual([60000, 25000, 0])
+    expect(addPart(own, 'a:2').parts.map((p) => p.amountCents)).toEqual([60000, 20000, 5000])
+    // Ein unlesbarer Text im Folgeteil beendet das Folgen ebenso.
+    const typed = changePart(cut, 1, { amountText: '2x' })
+    expect(changePart(typed, 0, { amountCents: 40000 }).parts.map((p) => p.amountCents)).toEqual([40000, 25000])
+  })
+  test('ein Folgeteil bei einer Auszahlung trägt das Vorzeichen des Umsatzes', () => {
+    const two = addPart(initialRow(tx('a', -30000)), 'a:1')
+    expect(changePart(two, 0, { amountCents: -10000 }).parts.map((p) => p.amountCents)).toEqual([-10000, -20000])
   })
   test('W2: ein unlesbarer Betrag macht die Zeile unbuchbar', () => {
     const row: BankRow = { tx: tx('a', 85000), selected: true, setAside: null, parts: [

@@ -594,3 +594,15 @@ test('#769 Durchsicht K1/K2: jeder Teil einer Aufteilung steht für sich; nach e
   expect(ampel.textContent).toContain('geändert')
   expect(ampel.textContent).toContain(`Der Vorschlag war: ${reason}`)
 })
+
+test('#791: „+ weiterer Teil“ bei vollem ersten Teil; nach dem Kürzen trägt der zweite den Rest', async () => {
+  accounts = [account()]
+  open = [tx('x1', 85000)]
+  renderPage()
+  const table = await screen.findByRole('table', { name: 'Offene Umsätze' })
+  const row = table.querySelector('tr[data-transaction="x1"]') as HTMLElement
+  fireEvent.click(within(row).getByRole('button', { name: '+ weiterer Teil' }))
+  fireEvent.change(within(row).getByLabelText('Betrag Teil 1'), { target: { value: '600,00' } })
+  expect((within(row).getByLabelText('Betrag Teil 2') as HTMLInputElement).value).toBe('250,00')
+  expect(within(row).queryByText(/bleibt offen/)).toBeNull()
+})

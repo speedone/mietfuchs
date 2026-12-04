@@ -15,7 +15,8 @@ export type RowTarget = 'rent' | 'settlement' | 'depositReceived' | 'depositRefu
 // Text, solange er kein Monat ist); fehlt ohne Monat. Vorbelegt nur aus dem Vorschlag des Servers.
 // `settlement` (#763): die Abrechnung, für die der Vorschlag die Zahlung bestimmt (`designatedSettlement`); geht nur bei Art
 // „Abrechnung“ mit, gesehen und geändert wird sie danach im Fenster der Zahlung im Mietkonto.
-export type RowPart = { key: string; tenancyId: string | null; target: RowTarget | null; refId?: string; amountCents: number; amountText?: string; month?: string; settlement?: string }
+// `followsRest` (#791): ein mit „+ weiterer Teil“ angelegter Teil trägt den Rest, bis sein eigener Betrag geändert wird.
+export type RowPart = { key: string; tenancyId: string | null; target: RowTarget | null; refId?: string; amountCents: number; amountText?: string; month?: string; settlement?: string; followsRest?: true }
 export type BankRow = { tx: BankTransactionView; parts: RowPart[]; selected: boolean; setAside: BankSetAside | null }
 
 export const BANK_TARGET_OPTIONS: readonly { value: RowTarget; label: string }[] = [
@@ -156,6 +157,33 @@ export function removePart(row: BankRow, index: number): BankRow {
     return { ...row, parts: [{ ...rest, amountCents: row.tx.openCents }] }
   }
   return { ...row, parts }
+}
+
+const restOf = (row: BankRow, parts: readonly RowPart[]): number => row.tx.openCents - parts.reduce((a, p) => a + p.amountCents, 0)
+
+// „+ weiterer Teil“ (#791): Der neue Teil trägt den Rest und folgt ihm, solange sein eigener Betrag unberührt ist. Sonst
+// stand bei einem ersten Teil über den vollen Betrag ein zweiter mit 0,00, der auch nach dem Kürzen des ersten so blieb.
+export function addPart(row: BankRow, key: string): BankRow {
+  return { ...row, parts: [...row.parts, { key, tenancyId: null, target: null, amountCents: restOf(row, row.parts), followsRest: true }] }
+}
+
+// Einen Teil ändern. Wer den Betrag eines Teils anfasst, beendet dessen Folgen; ändert sich der Betrag eines anderen
+// Teils, bekommt ein folgender Teil den neuen Rest.
+export function changePart(row: BankRow, index: number, patch: Partial<RowPart>): BankRow {
+  const ownAmount = 'amountCents' in patch || 'amountText' in patch
+  const parts = row.parts.map((p, k) => {
+    if (k !== index) return p
+    const next = { ...p, ...patch }
+    if (next.amountText === undefined) delete next.amountText
+    if (next.month === undefined) delete next.month
+    if (ownAmount || next.followsRest === undefined) delete next.followsRest
+    return next
+  })
+  if (!('amountCents' in patch)) return { ...row, parts }
+  const follower = parts.findIndex((p, k) => k !== index && p.followsRest)
+  if (follower < 0) return { ...row, parts }
+  const others = parts.filter((_, k) => k !== follower)
+  return { ...row, parts: parts.map((p, k) => (k === follower ? { ...p, amountCents: restOf(row, others) } : p)) }
 }
 
 // Ob eine Zeile noch genau so steht, wie der Server sie vorschlägt.
