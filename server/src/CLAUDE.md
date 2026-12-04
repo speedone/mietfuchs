@@ -1882,6 +1882,19 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   je Rumpf Verschmelzung und `guardPayment` wie POST /api/payments) und ein Eintrag im Verlauf, dessen Satz die Zahl
   nennt (`retitleCurrentGroup`). 400: `through` nicht im Jahr oder nach dem laufenden Monat (`today()`), keine oder fremde
   Mietverhältnisse. Invariante in invariant-mietkonto.test.ts.
+- **Auszug und Zahlungserinnerung je Mietverhältnis** (#696, `rentStatement` in calc.ts, `RentStatementView` in
+  shared/types.ts): `GET /api/rentledger/:year/statement/:tenancyId` liefert, nur lesend und mit demselben Schnappschuss
+  und denselben Optionen wie die Ansicht, die **unveränderte Zeile** des Mietkontos (`row`, `null` ohne Tag im Jahr), je
+  Monat Soll, Getilgtes, Offenes und die Teile der Tilgung je Zahlungstag (`slices` aus `tenancyAccount`, bis zum 31.12.),
+  dazu die offenen Monate: die Summanden von `arrearsCents` je Monat (`arrearsByMonth`, an derselben Stelle gezählt wie
+  die Summe) mit Fälligkeitstag, also mahnfähiger Rückstand fälliger Monate über alle Jahre ohne die nicht mehr einzeln
+  einforderbaren Vorauszahlungen; für ein Mietverhältnis ohne Zeile nach der Regel von `carriedOnly`. Der Auszug eines
+  vergangenen Jahres steht **wie die Ansicht zum 31.12.**; eine spätere Deckung nennt nur `paidLaterOn` der Zeile (keine
+  zweite Regel für Status und Offenes). `reminder` kommt **immer aus der Ansicht des laufenden Jahres** (`today()`),
+  denn nur sie zählt jede Zahlung bis heute. Unbekanntes Mietverhältnis: 404. Die Oberfläche (client/src/rentLetter.ts)
+  formatiert nur; keine zweite Rechnung. Nichts wird gespeichert. Nachzahlungen aus der Abrechnung stehen nicht darin;
+  der Auszug nimmt sie aus `GET /api/settlement-claims`. Invarianten: invariant-mietkonto-auszug.test.ts, Route:
+  api-zahlungen.test.ts.
 - **Monat laut Verwendungszweck**: nur an `rent` und nur für einen Monat des Mietverhältnisses (400 in `guardPayment`,
   repository.ts); fällt er später heraus (Beginn oder Ende geändert), bleibt er stehen, wirkt wie keine Bestimmung und
   steht in `designatedOutside`. Die KI setzt ihn nie, der Kontoauszug nur als bestätigte Entscheidung des Vermieters (#693,

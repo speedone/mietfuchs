@@ -23,7 +23,7 @@ import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAss
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
 import { compareWithFrozen } from './settlementDiff.ts'
-import { computeSettlement, consumptionOverview, rentLedger, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions } from './calc.ts'
+import { computeSettlement, consumptionOverview, rentLedger, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
 import { ledgerStatementsFor } from './ledgerStatements.ts'
@@ -31,7 +31,7 @@ import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
 import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { TakenConflict, BillingPeriod, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, Property } from '../../shared/types.ts'
+import type { TakenConflict, BillingPeriod, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer } from './closeQuestion.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
 import { buildBasis, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, undoOf as undoRentIncrease, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
@@ -2764,6 +2764,23 @@ app.get('/api/rentledger/:year', async (req, res) => {
     // könnte nach einer Änderung über eine andere Verbindung ein anderer sein).
     const { snapshot, options, stock, property } = await ledgerInputOf(db, req, year)
     return onStock(stock, `ledger:${property}:${year}:${options.asOf}`, () => rentLedger(snapshot, options))
+  }))
+})
+
+// Auszug des Mietkontos und Zahlungserinnerung für ein Mietverhältnis (#696): nur lesend, aus demselben Schnappschuss und
+// denselben Optionen wie die Ansicht. Die Erinnerung nimmt die offenen Monate immer aus der Ansicht des laufenden Jahres:
+// Nur sie zählt jede Zahlung bis heute (ein vergangenes Jahr steht zum 31.12.). Gespeichert wird nichts.
+app.get('/api/rentledger/:year/statement/:tenancyId', async (req, res) => {
+  const year = ledgerYearOf(req)
+  const tenancyId = String(req.params.tenancyId)
+  res.json(await readData(async (db): Promise<RentStatementView> => {
+    const view = await ledgerInputOf(db, req, year)
+    const statement = rentStatement(view.snapshot, tenancyId, view.options)
+    if (statement === null) throw new RouteProblem(404, 'Dieses Mietverhältnis gibt es in diesem Objekt nicht (mehr). Bitte laden Sie die Seite neu.')
+    const currentYear = Number(view.options.asOf.slice(0, 4))
+    const now = currentYear === year ? view : await ledgerInputOf(db, req, currentYear)
+    const current = currentYear === year ? statement : rentStatement(now.snapshot, tenancyId, now.options)
+    return { statement, reminder: { asOf: view.options.asOf, open: current?.open ?? [], totalCents: current?.openTotalCents ?? 0 } }
   }))
 })
 

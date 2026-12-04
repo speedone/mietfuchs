@@ -33,6 +33,8 @@ import type {
   RentLedger,
   RentLedgerRow,
   RentMonth,
+  RentStatement,
+  RentStatementMonth,
   Settlement,
   SettlementRow,
   Statement,
@@ -1334,6 +1336,10 @@ type TenancyAccount = {
   notDemandableCents: number
   notDemandable: NotDemandable[]
   notDemandableByMonth: Map<string, number>
+  // Der Rückstand je Monat (#696): dieselben Summanden wie `arrearsCents`, für die Zahlungserinnerung.
+  arrearsByMonth: Map<string, number>
+  // Die Teile der Tilgung, für die Zahlungen mit Datum im Auszug (#696).
+  slices: readonly AllocationSlice[]
 }
 
 // Das Konto eines Mietverhältnisses zum Stand einer Spanne (#281): Teile aus `allocateRentPayments` über **alle**
@@ -1404,12 +1410,18 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
   let notDemandableCents = 0
   const byStatement = new Map<LedgerStatement, number>()
   const notDemandableByMonth = new Map<string, number>()
+  const arrearsByMonth = new Map<string, number>()
+  // Jeder Summand des Rückstands geht durch diese eine Stelle, damit die Monate der Erinnerung nie anders summieren.
+  const addArrears = (m: string, cents: number): void => {
+    arrearsCents += cents
+    arrearsByMonth.set(m, (arrearsByMonth.get(m) ?? 0) + cents)
+  }
   for (const m of months) {
     if (compareText(m, spanLast) > 0) break
     if (!monthIsArrears(contract, m, due)) continue
     const c = coverage.get(m)
     if (!c) continue
-    for (const comp of B_COMPONENTS) arrearsCents += openOf(c, comp)
+    for (const comp of B_COMPONENTS) addArrears(m, openOf(c, comp))
     for (const comp of A_COMPONENTS) {
       const open = openOf(c, comp)
       if (open <= 0) continue
@@ -1419,7 +1431,7 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
         byStatement.set(s, (byStatement.get(s) ?? 0) + open)
         notDemandableByMonth.set(m, (notDemandableByMonth.get(m) ?? 0) + open)
       } else {
-        arrearsCents += open
+        addArrears(m, open)
       }
     }
   }
@@ -1437,6 +1449,8 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
     notDemandableCents,
     notDemandable,
     notDemandableByMonth,
+    arrearsByMonth,
+    slices,
   }
 }
 
@@ -1648,6 +1662,61 @@ export function rentLedger(snapshot: Snapshot, options: LedgerOptions = {}): Ren
       openCents: rows.reduce((a, r) => a + r.arrearsCents, 0) + carriedOnly.reduce((a, r) => a + r.openCents, 0),
       notDemandableCents: rows.reduce((a, r) => a + r.notDemandableCents, 0) + carriedOnly.reduce((a, r) => a + r.notDemandableCents, 0),
     },
+  }
+}
+
+// Auszug des Mietkontos und Zahlungserinnerung für **ein** Mietverhältnis (#696). Keine eigene Rechnung: `row` ist die
+// Zeile aus `ledgerRows`, die offenen Monate sind die Summanden von `arrearsCents` aus `tenancyAccount` (mahnfähiger
+// Rückstand fälliger Monate über alle Jahre, ohne die nicht mehr einzeln einforderbaren Vorauszahlungen), die Zahlungen
+// je Monat die Teile derselben Tilgung mit Datum bis zum Jahresende. Ein Mietverhältnis ohne Tag im Jahr hat keine
+// Zeile; seine offenen Monate stehen trotzdem da, nach derselben Regel wie `carriedOnly`. `null`: Das Mietverhältnis
+// gibt es im Schnappschuss nicht. Invarianten in invariant-mietkonto-auszug.test.ts.
+export function rentStatement(snapshot: Snapshot, tenancyId: string, options: LedgerOptions = {}): RentStatement | null {
+  const t = snapshot.tenancies.find((x) => x.id === tenancyId)
+  if (!t) return null
+  const span = calendarYearPeriod(snapshot.year)
+  const due = dueContextOf(snapshot, options)
+  const row = ledgerRows(snapshot, span, options).find((r) => r.tenancyId === t.id) ?? null
+  const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year)
+  // Ohne Zeile ein Konto nur wie in `carriedOnly`: vor dem Jahr beendet und geführt.
+  const kept = row !== null || (t.end !== null && compareText(t.end, span.from) < 0 && compareText(tracked.start, t.end) <= 0)
+  const account = kept ? tenancyAccount(tracked, t, snapshot.payments.filter((p) => p.tenancyId === t.id), span, options, due) : null
+  const open = account === null ? [] : [...account.arrearsByMonth]
+    .filter(([, cents]) => cents > 0)
+    .sort(([a], [b]) => compareText(a, b))
+    .map(([month, openCents]) => {
+      const dueOn = dueOfMonth(t, month, due)?.dueOn
+      return { month, ...(dueOn ? { dueOn } : {}), openCents }
+    })
+  const months = (row?.months ?? []).map((mo): RentStatementMonth => {
+    const month = `${snapshot.year}-${String(mo.month).padStart(2, '0')}`
+    const byDay = new Map<string, number>()
+    if (mo.status !== 'notRecorded') {
+      for (const s of account?.slices ?? []) {
+        if (s.month !== month || s.component === 'unallocated' || compareText(s.paidOn, span.to) > 0) continue
+        byDay.set(s.paidOn, (byDay.get(s.paidOn) ?? 0) + s.cents)
+      }
+    }
+    return {
+      month,
+      sollCents: mo.sollCents,
+      paidCents: mo.paidCents,
+      openCents: mo.status === 'notRecorded' ? 0 : Math.max(0, mo.sollCents - mo.paidCents),
+      status: mo.status,
+      ...(mo.dueOn ? { dueOn: mo.dueOn } : {}),
+      payments: [...byDay].filter(([, cents]) => cents !== 0).sort(([a], [b]) => compareText(a, b)).map(([date, cents]) => ({ date, cents })),
+    }
+  })
+  return {
+    year: snapshot.year,
+    ...(options.asOf !== undefined ? { asOf: options.asOf } : {}),
+    tenancyId: t.id,
+    tenantName: t.tenantName,
+    unitName: snapshot.units.find((u) => u.id === t.unitId)?.name ?? '-',
+    row,
+    months,
+    open,
+    openTotalCents: account?.arrearsCents ?? 0,
   }
 }
 
