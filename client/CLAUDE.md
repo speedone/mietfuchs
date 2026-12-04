@@ -212,7 +212,10 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   sichtbarem Fenster melden sich mit `POST /api/auth/activity`, höchstens alle `gapOf(idleMs)` (zwei Minuten, bei kurzen
   Testzeiten ein Sechstel). `leadOf(idleMs)` vor dem Ende: Wer seit der letzten Meldung getippt oder geklickt hat, wird
   gemeldet statt gewarnt; sonst nach einer Frage an den Server (ein anderer Tab kann verlängert haben) die Vorwarnung
-  `SessionWarning` (LoginDialog.tsx, `alertdialog`, „Angemeldet bleiben“, „Schließen“), nur bei sichtbarem Fenster.
+  `SessionWarning` (LoginDialog.tsx, `alertdialog`, „Angemeldet bleiben“, „Schließen“), nur bei sichtbarem Fenster,
+  einmal je Ende (#791: die Antwort des Servers löste sie sonst in einer Schleife neu aus). Eingaben in der Vorwarnung
+  (`data-session-warning`) zählen nicht als Arbeit: „Schließen“ verlängert nicht, nur „Angemeldet bleiben“ (`stayIn`).
+  Tests: sessionWatch.test.ts (nachgebauter Server mit falscher Uhr), accessApp.test.tsx.
   **Mehrere Tabs**: `broadcastAccess`/`onAccessBroadcast` (access.ts, `BroadcastChannel` „mietfuchs-anmeldung“, nur
   `signedIn`/`signedOut`, nie eine Kennung); wer es hört, fragt den Server. Gesendet nach Anmelden, Einrichten, „Abmelden“
   und bemerktem Ablauf. **„Automatisch abmelden nach“** in der Karte „Anmeldung“ (`IdleSetting` in AccessCard.tsx, nur bei
