@@ -80,6 +80,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Erinnerung ans Backup einmal. „Cockpit öffnen“ und die Knöpfe der Fristen wechseln in das Objekt und sagen es. Wer ein
   Objekt hat, sieht nichts davon ([#700](https://github.com/speedone/mietfuchs/issues/700)).
 
+## [0.20.1] – 2026-12-04
+
 ### Geändert
 
 - Mieterhöhung: Fehlt nur eine Angabe, steht unter „Rechnung“ jetzt „Angaben fehlen“ statt eines roten „Nicht möglich“;
