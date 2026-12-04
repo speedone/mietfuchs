@@ -32,6 +32,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
     abweichenden Vermieters steht, welcher Name leer aus den Einstellungen gilt. Der Mieterwechsel zeigt ohne Datum nicht
     mehr „endet am -“.
 
+- Druck: Im Anschreiben zur Heizkostenabrechnung bleibt der Satz „Informationen zum Energiesparen …“ bei seiner Liste,
+  und in der Steuer stehen „Zu verteilender Erhaltungsaufwand“ und „In … begonnen“ nicht mehr allein am Seitenende. Die
+  Verteilbasis nach Heizkostenverordnung nennt den Anteil mit höchstens zwei Nachkommastellen („Heizung 39,48 %“ statt
+  „39,483611 %“, ein winziger Anteil „unter 0,01 %“ statt „0 %“); den genauen Anteil zeigt der Rechenweg, kein Betrag
+  ändert sich, und abgeschlossene Abrechnungen drucken wie zugestellt. Auf der Seite Kontoauszug ist die Spalte „Ampel“
+  der offenen Umsätze nicht mehr so schmal, dass ihr Text über viele Zeilen läuft ([#791](https://github.com/speedone/mietfuchs/issues/791)).
+
 ### Hinzugefügt
 
 - Mietkonto: Auszug und Zahlungserinnerung je Mieter als Brief ([#696](https://github.com/speedone/mietfuchs/issues/696)).
@@ -52,12 +59,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   entscheiden Sie. Wohnungen mit Inklusivmiete, ohne Wohnfläche oder ohne Kaltmiete stehen mit Grund darunter. Das
   Fenster „Mieterhöhung“ öffnet sich jetzt auch mit einem Knopf unter der Kaltmiete des Mietverhältnisses, nicht nur
   über „Mehr“ ([#793](https://github.com/speedone/mietfuchs/issues/793)).
-- Druck: Im Anschreiben zur Heizkostenabrechnung bleibt der Satz „Informationen zum Energiesparen …“ bei seiner Liste,
-  und in der Steuer stehen „Zu verteilender Erhaltungsaufwand“ und „In … begonnen“ nicht mehr allein am Seitenende. Die
-  Verteilbasis nach Heizkostenverordnung nennt den Anteil mit höchstens zwei Nachkommastellen („Heizung 39,48 %“ statt
-  „39,483611 %“, ein winziger Anteil „unter 0,01 %“ statt „0 %“); den genauen Anteil zeigt der Rechenweg, kein Betrag
-  ändert sich, und abgeschlossene Abrechnungen drucken wie zugestellt. Auf der Seite Kontoauszug ist die Spalte „Ampel“
-  der offenen Umsätze nicht mehr so schmal, dass ihr Text über viele Zeilen läuft ([#791](https://github.com/speedone/mietfuchs/issues/791)).
 
 ## [0.20.1] – 2026-12-04
 
