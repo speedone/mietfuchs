@@ -364,6 +364,22 @@ test('Abgeschlossene Heizkostenabrechnung (Weg d): der Stand eines Geräts darin
   assert.deepEqual(p.writes.map((w) => w.value), [320, 110])
 })
 
+test('Zählerwechsel am selben Tag: abgelehnt mit dem Wechsel statt „anderer Stand (0)“; seine Stände sind schon erfasst', async () => {
+  const stock: ReadingImportStock = { ...STOCK, readings: [reading('m1', '2024-12-31', 100), reading('m1', '2025-06-30', 0, { replacement: true, oldEndValue: 130 })] }
+  const p = await plan(`${HEAD}KW-100;;;30.06.2025;135\nKW-100;;;30.06.2025;130\nKW-100;;;30.06.2025;0\n`, NO_DECISIONS, {}, stock)
+  assert.deepEqual(p.rows.map((r) => r.status), ['rejected', 'duplicate', 'duplicate'])
+  assert.equal(p.rows[0]?.message, 'Zeile 2: Am 30.06.2025 ist für diesen Zähler ein Zählerwechsel erfasst (Endstand des alten Zählers 130, Anfangsstand des neuen 0). Einen weiteren Stand an diesem Tag liest die Tabelle nicht ein; prüfen Sie den Wechsel auf der Seite „Zähler & Stände“.')
+  assert.equal(p.rows[1]?.message, 'Dieser Stand steht schon im Zählerwechsel vom 30.06.2025.')
+  assert.deepEqual(p.writes, [])
+})
+
+test('Antwort zur Wahl des Zählers gilt nur mit einem Zähler aus der Auswahl', async () => {
+  const csv = `${HEAD};Kaltwasser;;31.12.2025;120\n`
+  const key = (await plan(csv)).choices[0]?.key ?? assert.fail('keine Wahl')
+  assert.equal((await plan(csv, { meters: { [key]: 'm3' }, confirmed: [] })).rows[0]?.status, 'choose', 'm3 steht nicht zur Wahl')
+  assert.equal((await plan(csv, { meters: { [key]: 'm2' }, confirmed: [] })).rows[0]?.status, 'new')
+})
+
 test('Schreibweise: Ein negativer Wert beweist nichts über die Schreibweise der Spalte', async () => {
   // „-98.5“ ist abgelehnt; die Frage zu „123.456“ bleibt offen, statt still technisch gelesen zu werden.
   const p = await plan(`${HEAD}KW-100;;;31.07.2025;123.456\nKW-200;;;31.07.2025;-98.5\n`)

@@ -1290,7 +1290,7 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
   Antwort `decisions.numbers` liest sie. Das Formular der Handeingabe bleibt bei #105.
   Datum deutsch oder ISO (`parseDay`, kein zweistelliges Jahr, eine Uhrzeit außer Mitternacht wird abgelehnt). **Doppelte** (gleicher Zähler, Tag, Stand im Bestand oder
   weiter oben in der Datei) werden übersprungen; derselbe Tag mit anderem Stand wird abgelehnt (zwei Ablesungen am
-  selben Tag verteilt die Berechnung nicht, #69). **Rückfrage** aus `readingQuestionLines`
+  selben Tag verteilt die Berechnung nicht, #69). Am Tag eines erfassten Zählerwechsels gelten dessen beide Stände als erfasst, ein anderer wird mit dem Wechsel abgelehnt. Eine Antwort zur Wahl gilt nur mit einem Zähler aus `candidates`. **Rückfrage** aus `readingQuestionLines`
   (shared/readingQuestion.ts, dieselbe Funktion wie im Fenster der Ablesung, #663), gegen den Bestand und die übrigen
   Zeilen der Datei; eingelesen nur mit Bestätigung (`confirmed`). **Abgelehnt** mit „Zeile N: Grund“: unlesbar, Datum in
   einem abgeschlossenen Zeitraum des Objekts (`closedAt`), und was der Wächter beim Speichern ablehnte

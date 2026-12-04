@@ -175,17 +175,23 @@ export async function planReadingImport(
     const key = [numberKey(number), loose(name), loose(unit)].join('|')
     const text = [number === '' ? '' : `Nr. ${number}`, name, unit].filter((p) => p !== '').join(' · ')
     const known = choices.get(key)
+    const candidates = known?.candidates ?? (matches.length > 0 ? matches : stock.meters).map((m) => m.id)
     if (known) known.lines.push(line)
-    else choices.set(key, { key, text, reason, candidates: (matches.length > 0 ? matches : stock.meters).map((m) => m.id), lines: [line] })
+    else choices.set(key, { key, text, reason, candidates, lines: [line] })
     const answer = decisions.meters[key]
     if (answer === '') return { skipped: true }
-    if (answer !== undefined && meterById.has(answer)) return { meterId: answer }
+    // Nur ein Zähler aus der Auswahl (Durchsicht 2, K6): Eine Antwort von außerhalb hat niemand so gesehen.
+    if (answer !== undefined && candidates.includes(answer)) return { meterId: answer }
     return { choiceKey: key }
   }
 
   // Schritt 2: je Zeile lesen und prüfen. Vorhandene Stände je Zähler und Tag, dazu die schon angenommenen Zeilen.
   const stockAt = new Map<string, number[]>()
   for (const r of stock.readings) stockAt.set(`${r.meterId}|${r.date}`, [...(stockAt.get(`${r.meterId}|${r.date}`) ?? []), r.value])
+  // Ein Zählerwechsel an einem Tag trägt zwei Stände, den Endstand des alten und den Anfangsstand des neuen Zählers
+  // (Durchsicht 2, K5); ein dritter kommt nicht aus der Tabelle.
+  const replacementAt = new Map<string, { oldEnd: number | null; start: number }>()
+  for (const r of stock.readings) if (r.replacement === true) replacementAt.set(`${r.meterId}|${r.date}`, { oldEnd: r.oldEndValue ?? null, start: r.value })
   const fileAt = new Map<string, { line: number; value: number }>()
   const mismatches = new Map<number, string>()
   const rows: ReadingImportRow[] = []
@@ -249,6 +255,16 @@ export async function planReadingImport(
     const at = `${meterId}|${date}`
     const stored = stockAt.get(at) ?? []
     const known: Partial<ReadingImportRow> = { meterId, date, value }
+    const replacement = replacementAt.get(at)
+    if (replacement) {
+      if (value === replacement.start || value === replacement.oldEnd) {
+        rows.push({ ...base, ...known, status: 'duplicate', message: `Dieser Stand steht schon im Zählerwechsel vom ${germanDate(date)}.` })
+        continue
+      }
+      const old = replacement.oldEnd === null ? '' : `Endstand des alten Zählers ${numberText(replacement.oldEnd)}, `
+      reject(`Am ${germanDate(date)} ist für diesen Zähler ein Zählerwechsel erfasst (${old}Anfangsstand des neuen ${numberText(replacement.start)}). Einen weiteren Stand an diesem Tag liest die Tabelle nicht ein; prüfen Sie den Wechsel auf der Seite „Zähler & Stände“.`, known)
+      continue
+    }
     if (stored.includes(value)) {
       rows.push({ ...base, ...known, status: 'duplicate', message: 'Dieser Stand ist schon erfasst.' })
       continue
