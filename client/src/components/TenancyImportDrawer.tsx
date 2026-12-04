@@ -103,7 +103,7 @@ export default function TenancyImportDrawer({ propertyId, onClose, onDone }: {
       <p>
         Lesen Sie Mietverhältnisse aus einer CSV-Datei ein, etwa aus Ihrer bisherigen Mieterliste. Jede Zeile nennt Wohnung,
         Mieter und Einzug, dazu Auszug, Personen, Kaltmiete und Vorauszahlung. Ändert sich ein Betrag oder die Personenzahl,
-        steht dasselbe Mietverhältnis in einer weiteren Zeile mit „Gilt ab“. Sie sehen zuerst, was angelegt wird.
+        steht dasselbe Mietverhältnis in einer weiteren Zeile, deren Spalte „Gilt ab“ den Tag nennt. Sie sehen zuerst, was angelegt wird.
       </p>
       <p>
         <a href="/api/import/tenancies/template" download>Vorlage herunterladen (CSV)</a>
