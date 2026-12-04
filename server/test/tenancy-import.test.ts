@@ -135,8 +135,11 @@ test('Widersprüche zwischen Zeilen desselben Mietverhältnisses werden abgelehn
 
 test('Eine Zeile ohne Einzug gehört zum einzigen Mietverhältnis desselben Mieters in derselben Wohnung, sonst Ablehnung', async () => {
   const two = await plan(`${HEAD}EG links;A;01.01.2020;31.12.2021;1;;;\nEG links;A;01.01.2024;;1;;;\nEG links;A;;;2;;;01.06.2024\n`)
-  assert.deepEqual(two.entries.map((e) => [e.lines, e.status]), [[[2], 'new'], [[3], 'new'], [[4], 'rejected']])
+  // Die Zeile könnte zu beiden gehören; angelegt wird keines ohne sie (Durchsicht 2, M2).
+  assert.deepEqual(two.entries.map((e) => [e.lines, e.status]), [[[2], 'rejected'], [[3], 'rejected'], [[4], 'rejected']])
   assert.match(two.entries[2]?.message ?? '', /^Zeile 4: Der Einzug fehlt, und „A“ hat in „EG links“ mehrere Mietverhältnisse in der Tabelle/)
+  assert.match(two.entries[0]?.message ?? '', /Zeile 4 könnte zu diesem Mietverhältnis gehören und ist abgelehnt/)
+  assert.deepEqual(two.writes, [])
   const none = only((await plan(`${HEAD}EG links;A;;;2;;;\n`)).entries)
   assert.match(none.message ?? '', /^Zeile 2: Der Einzug fehlt\./)
 })
@@ -233,4 +236,25 @@ test('Antworten des Browsers: nur in erwarteter Gestalt', () => {
   assert.equal(tenancyDecisionsOf('{'), null)
   assert.equal(tenancyDecisionsOf('{"units":{"a":1}}'), null)
   assert.equal(tenancyDecisionsOf('{"confirmed":["2"]}'), null)
+})
+
+// ---------- Durchsicht 2 ----------
+
+test('Eine abgelehnte Zeile ohne Wohnung, ohne Mieter oder mit unlesbarem Einzug nimmt das Mietverhältnis mit, zu dem sie gehören könnte', async () => {
+  const first = 'EG links;Müller;01.03.2024;;2;650,00;180,00;\n'
+  const cases: [string, string, RegExp][] = [
+    ['ohne Wohnung', ';Müller;;;;;200,00;01.01.2025\n', /^Zeile 3: Die Wohnung fehlt\./],
+    ['ohne Mieter', 'EG links;;;;;;200,00;01.01.2025\n', /^Zeile 3: Der Name des Mieters fehlt\./],
+    ['Einzug vertippt', 'EG links;Müller;31.02.2024;;;;200,00;01.01.2025\n', /^Zeile 3: Der Einzug: /],
+  ]
+  for (const [what, stray, own] of cases) {
+    const p = await plan(`${HEAD}${first}${stray}`)
+    assert.deepEqual(p.entries.map((e) => [e.lines, e.status]), [[[2], 'rejected'], [[3], 'rejected']], what)
+    assert.match(p.entries[0]?.message ?? '', /Zeile 3 könnte zu diesem Mietverhältnis gehören und ist abgelehnt/, what)
+    assert.match(p.entries[1]?.message ?? '', own, what)
+    assert.deepEqual([p.writes, p.ready], [[], false], what)
+  }
+  // Ein anderer Mieter oder eine andere Wohnung bleibt unberührt.
+  const other = await plan(`${HEAD}${first}OG rechts;;;;;;200,00;01.01.2025\n;Schmidt;;;;;200,00;01.01.2025\n`)
+  assert.deepEqual(other.entries.map((e) => [e.lines, e.status]), [[[2], 'new'], [[3], 'rejected'], [[4], 'rejected']])
 })

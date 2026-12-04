@@ -155,6 +155,16 @@ function scheduleOf<T>(
   return [...byAt.entries()].map(([at, v]) => ({ at, value: v.value })).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
 }
 
+// Könnte die abgelehnte Zeile zu diesem Mietverhältnis gehören? Jede Angabe, die sie nennt (Wohnung, Mieter, lesbarer
+// Einzug), muss passen; was fehlt oder unlesbar ist, schließt nichts aus.
+function mayBelong(row: Row, group: Group): boolean {
+  if (row.unit !== '' && loose(row.unit) !== loose(group.unit)) return false
+  if (row.name !== '' && loose(row.name) !== loose(group.name)) return false
+  if (row.start === '') return true
+  const parsed = parseDay(row.start)
+  return 'problem' in parsed || parsed.day === group.start
+}
+
 const sameSchedule = (a: readonly PrepaymentEntry[], b: readonly PrepaymentEntry[]): boolean => {
   const sorted = (x: readonly PrepaymentEntry[]) => x.map((e) => `${e.from}=${e.monthlyCents}`).sort().join('|')
   return sorted(a) === sorted(b)
@@ -176,8 +186,13 @@ export async function planTenancyImport(
   const unitName = new Map(stock.units.map((u) => [u.id, u.name]))
   const confirmed = new Set(decisions.confirmed)
   const entries: TenancyImportEntry[] = []
-  const rejectRow = (r: Pick<Row, 'line' | 'unit' | 'name' | 'start'>, reason: string) =>
+  // Eine abgelehnte Zeile, die zu einem Mietverhältnis der Datei gehören könnte, nimmt es mit (Durchsicht 2, M2):
+  // Fehlte sie still, stünde eine Staffel ohne ihre Stufe da. Welche es sein könnten, entscheidet erst Schritt 2.
+  const strays: Row[] = []
+  const rejectRow = (r: Row, reason: string) => {
     entries.push({ lines: [r.line], unitText: r.unit, tenantName: r.name, startText: r.start, status: 'rejected', message: `Zeile ${r.line}: ${reason}` })
+    strays.push(r)
+  }
 
   // Schritt 1: Zeilen lesen und zu Mietverhältnissen gruppieren. Erst die Zeilen mit Einzug, dann die ohne.
   const groups = new Map<string, Group>()
@@ -222,6 +237,9 @@ export async function planTenancyImport(
     const problems: string[] = []
     const at = (line: number, text: string) => problems.push(`Zeile ${line}: ${text}`)
     const start = group.start
+    for (const stray of strays) {
+      if (mayBelong(stray, group)) problems.push(`Zeile ${stray.line} könnte zu diesem Mietverhältnis gehören und ist abgelehnt; bitte berichtigen Sie sie, dann wird es angelegt.`)
+    }
     // Auszug: in irgendeiner Zeile, in jeder gleich.
     let end: string | null = null
     let endLine = 0

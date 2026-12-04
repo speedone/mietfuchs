@@ -1315,7 +1315,7 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
   Pflicht (ganze Zahl ab 0), Auszug vor Einzug, Kalendertag, Stufe vor dem Einzug oder nach dem Auszug, Kaltmiete und
   Vorauszahlung nur ab einem Monatsersten (der Einzug selbst darf mitten im Monat liegen, die erste Stufe gilt dann ab
   seinem Monat), dazu `tenancyRefusal` (db/repository.ts: Verschmelzung und `guardTenancy` ohne Schreiben, etwa die
-  Wohnung mit Zimmern). **Eine abgelehnte Zeile nimmt ihr Mietverhältnis mit**, auch eine mit zu vielen Zellen.
+  Wohnung mit Zimmern). **Eine abgelehnte Zeile nimmt ihr Mietverhältnis mit**, auch eine mit zu vielen Zellen; eine ohne Wohnung, ohne Mieter, mit unlesbarem oder ohne eindeutigen Einzug jedes, zu dem sie nach ihren übrigen Angaben gehören könnte (`mayBelong`), mit Satz, der sie nennt.
   **Überschneidung** mit einem Mietverhältnis derselben Wohnung, im Bestand oder in der Datei (`overlapsOf`, wie das
   Formular): Rückfrage, angelegt nur mit `confirmed`. **Angelegt wird nur Neues**: gibt es Wohnung, Mieter und Einzug
   schon, ist es bei gleichem Auszug, gleichen Personen und Staffeln `duplicate`, sonst abgelehnt mit dem Unterschied; ein
