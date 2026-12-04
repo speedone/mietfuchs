@@ -3,7 +3,7 @@
 // Steuer bleiben unberührt.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CostItem, DepositEntry, DepositStatementInfo, HeatingPlant, PaymentListItem, RentLedger, Settlement, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
+import type { CostItem, DepositEntry, DepositStatementInfo, HeatingPlant, PaymentListItem, RentLedger, RentStatementView, Settlement, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
 import { errorFrom, startServer, withEnv, type Server } from '../testing/api.ts'
 import { journalOf, newest, revert } from '../testing/revert.ts'
 
@@ -596,6 +596,24 @@ test('Steuer: eine gebundene Zahlung steht nicht unter „Ist das die Kaution?�
     // Eine gewöhnliche Mietzahlung in Höhe der Kaution steht weiter dort.
     await post(s, '/api/payments', { tenancyId: tenancy.id, date: '2025-01-06', amountCents: 240000 })
     assert.equal((await s.api<TaxReport>('/api/taxreport/2025')).income.received?.possibleDeposits.length, 1)
+  } finally {
+    s.stop()
+  }
+})
+
+// Durchsicht zu #696: Der Auszug 2025 nennt die Verrechnung vom 10.02.2026 auf den Dezember als Zahlung nach dem 31.12.
+// und kennzeichnet sie als Zahlung aus der Kaution (Vermerk des Servers, gelesen aus dem Verweis der Buchung).
+test('Mietkonto-Auszug: Verrechnung aus der Kaution nach dem 31.12. steht beim Monat mit Tag und Vermerk', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await withArrears(s)
+    const entry = await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-02-10', kind: 'applied', purpose: 'rent', amountCents: 95000 })
+    const view = await s.api<RentStatementView>(`/api/rentledger/2025/statement/${tenancy.id}`)
+    const december = view.statement.months[11] ?? assert.fail('kein Dezember')
+    assert.deepEqual(december.payments, [])
+    assert.deepEqual(december.laterPayments, [{ date: '2026-02-10', cents: 95000, paymentId: entry.paymentId, fromDeposit: true }])
+    const november = view.statement.months[10] ?? assert.fail('kein November')
+    assert.equal(november.payments[0]?.fromDeposit, undefined)
   } finally {
     s.stop()
   }

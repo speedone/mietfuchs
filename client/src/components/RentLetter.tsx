@@ -30,7 +30,7 @@ function StatementBody({ letter: v }: { letter: RentStatementLetter }) {
               <tr key={r.month}>
                 <td>{r.month}</td>
                 <td className="num">{r.soll}</td>
-                <td>{r.payments.length === 0 ? 'keine' : r.payments.map((p) => <div key={p}>{p}</div>)}</td>
+                <td>{r.payments.length === 0 ? 'keine' : r.payments.map((p, k) => <div key={k}>{p}</div>)}</td>
                 <td className="num">{r.open}</td>
               </tr>
             ))}
@@ -38,6 +38,7 @@ function StatementBody({ letter: v }: { letter: RentStatementLetter }) {
         </Table>
       </div>
       {v.notDueNote && <p className="rent-letter-note">{v.notDueNote}</p>}
+      {v.notDemandableNote && <p className="rent-letter-note">{v.notDemandableNote}</p>}
       {v.claims.length > 0 && (
         <div className="rent-letter-table">
           <Table aria-label="Nachzahlungen und Guthaben aus Abrechnungen">
@@ -46,7 +47,7 @@ function StatementBody({ letter: v }: { letter: RentStatementLetter }) {
             </thead>
             <tbody>
               {v.claims.map((c) => (
-                <tr key={c.label}>
+                <tr key={c.key}>
                   <td>{softBreak(c.label)}</td>
                   <td>{c.result}{c.paid && <div>{c.paid}</div>}</td>
                   <td>{c.state}</td>

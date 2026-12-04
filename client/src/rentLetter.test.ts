@@ -20,11 +20,11 @@ const row = (over: Partial<RentLedgerRow> = {}): RentLedgerRow => ({
 const statement = (over: Partial<RentStatement> = {}): RentStatement => ({
   year: 2026, asOf: '2026-03-20', tenancyId: 't', tenantName: 'Erika Mustermann', unitName: 'EG links', row: row(),
   months: [
-    { month: '2026-01', sollCents: 60000, paidCents: 20000, openCents: 40000, status: 'partial', dueOn: '2026-01-05', payments: [{ date: '2026-01-05', cents: 30000 }, { date: '2026-01-20', cents: -10000 }] },
-    { month: '2026-02', sollCents: 60000, paidCents: 60000, openCents: 0, status: 'paid', dueOn: '2026-02-04', payments: [{ date: '2026-02-03', cents: 60000 }] },
-    { month: '2026-03', sollCents: 60000, paidCents: 0, openCents: 60000, status: 'open', dueOn: '2026-03-04', payments: [] },
-    { month: '2026-04', sollCents: 60000, paidCents: 0, openCents: 60000, status: 'notDue', dueOn: '2026-04-07', payments: [] },
-    { month: '2026-05', sollCents: 0, paidCents: 0, openCents: 0, status: 'paid', payments: [] },
+    { month: '2026-01', sollCents: 60000, paidCents: 20000, openCents: 40000, status: 'partial', dueOn: '2026-01-05', payments: [{ date: '2026-01-05', cents: 30000, paymentId: 'z1' }, { date: '2026-01-20', cents: -10000, paymentId: 'z2' }], laterPayments: [] },
+    { month: '2026-02', sollCents: 60000, paidCents: 60000, openCents: 0, status: 'paid', dueOn: '2026-02-04', payments: [{ date: '2026-02-03', cents: 60000, paymentId: 'z3' }], laterPayments: [] },
+    { month: '2026-03', sollCents: 60000, paidCents: 0, openCents: 60000, status: 'open', dueOn: '2026-03-04', payments: [], laterPayments: [] },
+    { month: '2026-04', sollCents: 60000, paidCents: 0, openCents: 60000, status: 'notDue', dueOn: '2026-04-07', payments: [], laterPayments: [] },
+    { month: '2026-05', sollCents: 0, paidCents: 0, openCents: 0, status: 'paid', payments: [], laterPayments: [] },
   ],
   open: [], openTotalCents: 160000, ...over,
 })
@@ -61,7 +61,7 @@ test('Erinnerung: offene Monate mit Fälligkeit und Betrag, die Summe ist die de
   const odd = reminder({ view: { ...VIEW, reminder: { ...VIEW.reminder, totalCents: 123456 } } })
   expect(flat(odd.total)).toBe('1.234,56 €')
   expect(flat(odd.payment)).toContain('1.234,56 €')
-  expect(flat(v.intro)).toBe('im Mietkonto für die Wohnung EG links, Lindenweg 12, 12345 Musterstadt sind mit Stand vom 20.03.2026 die folgenden Beträge aus fälligen Monaten noch offen:')
+  expect(flat(v.intro)).toBe('im Mietkonto für EG links, Lindenweg 12, 12345 Musterstadt sind mit Stand vom 20.03.2026 die folgenden Beträge aus fälligen Monaten noch offen:')
 })
 
 test('Erinnerung: Bitte um Zahlung bis zum gewählten Tag auf das Konto mit IBAN und Verwendungszweck; ohne IBAN kein Konto', () => {
@@ -127,18 +127,46 @@ test('Auszug eines vergangenen Jahres: Stand 31.12. wie im Mietkonto, ein späte
   const past = rentStatementLetter({ ...base, today: '2026-11-21', claims: [], view: { ...VIEW, statement: statement({
     year: 2025, asOf: '2026-11-21', row: row({ openingBalanceCents: 0, closingBalanceCents: -60000, arrearsCents: 60000,
       months: [{ month: 12, baseRentCents: 50000, prepaymentCents: 10000, flatRateCents: 0, sollCents: 60000, paidCents: 0, status: 'open', openPrepaymentCents: 10000, openRentCents: 50000, paidLaterOn: '2026-01-10' }] }),
-    months: [{ month: '2025-12', sollCents: 60000, paidCents: 0, openCents: 60000, status: 'open', dueOn: '2025-12-03', payments: [] }],
+    months: [{ month: '2025-12', sollCents: 60000, paidCents: 0, openCents: 60000, status: 'open', dueOn: '2025-12-03', payments: [], laterPayments: [] }],
   }) } })
   expect(past.rows.map((r) => [r.month, r.payments.map(flat), flat(r.open)])).toEqual([['Dezember', ['bezahlt am 10.01.2026'], '600,00 €']])
   expect(past.summary.map((l) => [l.label, flat(l.value)])).toEqual([
     ['Soll 2025', '7.200,00 €'], ['Miete eingegangen 2025', '800,00 €'], ['Stand 31.12.2025', 'Rückstand 600,00 €'], ['davon Rückstand', '600,00 €'],
   ])
   expect(flat(past.intro)).toContain('mit dem Stand zum 31.12.2025')
-  expect(flat(past.intro)).toContain('Spätere Zahlungen nennt die Spalte „Zahlungen“ mit ihrem Tag.')
+  expect(flat(past.intro)).toContain('Zahlungen nach dem 31.12. auf Monate des Jahres nennt die Spalte „Zahlungen“ mit ihrem Tag und dem Zusatz „nach dem 31.12.“; am Stand zum Jahresende ändern sie nichts.')
+})
+
+// Durchsicht S1: Dezember 2025 offen, 300 € am 10.01.2026. Der Teil nach dem 31.12. steht mit Tag beim Monat, wie ihn
+// der Server aus derselben Tilgung liefert; der Stand zum 31.12. bleibt. Eine Verrechnung aus der Kaution sagt es.
+test('Auszug eines vergangenen Jahres: Teilzahlung nach dem 31.12. mit Tag und Zusatz, Zahlung aus der Kaution mit Vermerk', () => {
+  const past = rentStatementLetter({ ...base, today: '2026-11-21', claims: [], view: { ...VIEW, statement: statement({
+    year: 2025, asOf: '2026-11-21', row: row({ months: [{ month: 12, baseRentCents: 50000, prepaymentCents: 10000, flatRateCents: 0, sollCents: 60000, paidCents: 0, status: 'open', openPrepaymentCents: 10000, openRentCents: 50000 }] }),
+    months: [
+      { month: '2025-11', sollCents: 60000, paidCents: 60000, openCents: 0, status: 'paid', payments: [{ date: '2025-11-03', cents: 60000, paymentId: 'k', fromDeposit: true }], laterPayments: [] },
+      { month: '2025-12', sollCents: 60000, paidCents: 0, openCents: 60000, status: 'open', payments: [], laterPayments: [{ date: '2026-01-10', cents: 30000, paymentId: 'spaet' }] },
+    ],
+  }) } })
+  expect(past.rows.map((r) => [r.month, r.payments.map(flat), flat(r.open)])).toEqual([
+    ['November', ['03.11.2025: 600,00 € (aus der Kaution)'], '0,00 €'],
+    ['Dezember', ['10.01.2026: 300,00 € (nach dem 31.12.)'], '600,00 €'],
+  ])
+})
+
+// Kann-Befund der Durchsicht: Ein Monat mit nicht mehr einzeln einforderbarer Vorauszahlung trägt in „Offen“ ein
+// Zeichen mit Fußnote, damit die Summe der Monate zum Rückstand passt.
+test('Auszug: Monat mit nicht mehr einzeln einforderbarer Vorauszahlung trägt „**“ mit Fußnote', () => {
+  const v = rentStatementLetter({ ...base, claims: [], view: { ...VIEW, statement: statement({
+    row: row({ notDemandableCents: 10000, months: [{ month: 1, baseRentCents: 50000, prepaymentCents: 10000, flatRateCents: 0, sollCents: 60000, paidCents: 0, status: 'open', openPrepaymentCents: 10000, openRentCents: 50000, notDemandableCents: 10000 }] }),
+    months: [{ month: '2026-01', sollCents: 60000, paidCents: 0, openCents: 60000, status: 'open', payments: [], laterPayments: [] }],
+  }) } })
+  expect(flat(v.rows[0]?.open ?? '')).toBe('600,00 € **')
+  expect(v.notDemandableNote).toBe('** darin Vorauszahlung, die nicht mehr einzeln einforderbar ist (über die Abrechnung); sie zählt nicht zum Rückstand')
+  expect(rentStatementLetter({ ...base, view: VIEW, claims: [] }).notDemandableNote).toBeNull()
 })
 
 test('Auszug: ein nicht erfasster Monat steht als solcher da, ohne Betrag als offen', () => {
-  const v = rentStatementLetter({ ...base, claims: [], view: { ...VIEW, statement: statement({ months: [{ month: '2026-01', sollCents: 60000, paidCents: 0, openCents: 0, status: 'notRecorded', payments: [] }] }) } })
+  const v = rentStatementLetter({ ...base, claims: [], view: { ...VIEW, statement: statement({ months: [{ month: '2026-01', sollCents: 60000, paidCents: 0, openCents: 0, status: 'notRecorded', payments: [], laterPayments: [] }] }) } })
   expect(v.rows[0]?.open).toBe('nicht erfasst')
   expect(v.notDueNote).toBeNull()
 })

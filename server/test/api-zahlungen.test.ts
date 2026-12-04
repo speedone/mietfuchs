@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
 import { applyMigrations, connect, loadMigrations } from '../src/db/client.ts'
-import type { MarkPaidPayment, MarkPaidPlan, Payment, RentLedger, RentStatementView, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
+import type { MarkPaidPayment, MarkPaidPlan, Payment, Property, RentLedger, RentStatementView, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
 import { errorFrom, jsonOf, restore, startServer, withEnv, type Server } from '../testing/api.ts'
 import { journalOf, revert } from '../testing/revert.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
@@ -334,5 +334,26 @@ test('Mietkonto-Auszug: Zeile wie im Mietkonto, Erinnerung aus dem laufenden Jah
     assert.equal(missing.status, 404)
     assert.match((await jsonOf<{ error: string }>(missing)).error, /Mietverhältnis gibt es in diesem Objekt nicht/)
     assert.equal((await journalOf(s)).length, journalBefore, 'der Auszug schreibt nichts in den Verlauf')
+  })
+})
+
+// Durchsicht S2: Der Auszug gilt nur dem gewählten Objekt. Ein Mietverhältnis eines anderen Objekts gibt die Route mit
+// dessen Kennung nicht heraus (404, kein Name, keine Zahl); mit seinem eigenen Objekt schon.
+test('Mietkonto-Auszug: Mietverhältnis eines anderen Objekts mit ?property= ergibt 404 und liefert nichts aus', async () => {
+  await withEnv({ NKA_TEST_TODAY: '2026-03-20' }, async (s) => {
+    const post = <T>(route: string, body: unknown) => s.api<T>(route, { method: 'POST', body: JSON.stringify(body) })
+    const [haus] = await s.api<Property[]>('/api/properties')
+    if (!haus) return assert.fail('kein Objekt')
+    const zwei = await post<Property>('/api/properties', { name: 'Haus Zwei', kind: 'mehrfamilienhaus', address: '' })
+    const unit = await post<Unit>(`/api/units?property=${zwei.id}`, { name: 'EG', areaM2: 80, participates: true })
+    const fremd = await post<Tenancy>(`/api/tenancies?property=${zwei.id}`, {
+      unitId: unit.id, tenantName: 'Mieterin Zwei', persons: 1, start: '2025-01-01', end: null,
+      prepayments: [{ from: '2025-01', monthlyCents: 10000 }], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 50000 }],
+    })
+    const own = await s.api<RentStatementView>(`/api/rentledger/2026/statement/${fremd.id}?property=${zwei.id}`)
+    assert.equal(own.statement.tenantName, 'Mieterin Zwei')
+    const res = await fetch(`${s.base}/api/rentledger/2026/statement/${fremd.id}?property=${haus.id}`)
+    assert.equal(res.status, 404)
+    assert.doesNotMatch(await res.text(), /Mieterin Zwei|50000|60000|statement|reminder/)
   })
 })

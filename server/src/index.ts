@@ -2780,7 +2780,12 @@ app.get('/api/rentledger/:year/statement/:tenancyId', async (req, res) => {
     const currentYear = Number(view.options.asOf.slice(0, 4))
     const now = currentYear === year ? view : await ledgerInputOf(db, req, currentYear)
     const current = currentYear === year ? statement : rentStatement(now.snapshot, tenancyId, now.options)
-    return { statement, reminder: { asOf: view.options.asOf, open: current?.open ?? [], totalCents: current?.openTotalCents ?? 0 } }
+    // Zahlungen aus einer Verrechnung der Kaution tragen `fromDeposit` wie in der Liste der Zahlungen (gelesen aus dem
+    // Verweis der Buchung; Berechnung und Schnappschuss sehen es nicht), damit der Auszug „aus der Kaution“ sagt.
+    const bound = new Set((await readDepositEntries(db)).flatMap((e) => (e.paymentId ? [e.paymentId] : [])))
+    const mark = <P extends { paymentId: string }>(p: P): P & { fromDeposit?: true } => (bound.has(p.paymentId) ? { ...p, fromDeposit: true as const } : p)
+    const marked = { ...statement, months: statement.months.map((mo) => ({ ...mo, payments: mo.payments.map(mark), laterPayments: mo.laterPayments.map(mark) })) }
+    return { statement: marked, reminder: { asOf: view.options.asOf, open: current?.open ?? [], totalCents: current?.openTotalCents ?? 0 } }
   }))
 })
 

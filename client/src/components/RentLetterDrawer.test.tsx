@@ -25,7 +25,7 @@ const ROW: RentLedgerRow = {
 const view = (totalCents = 123456): RentStatementView => ({
   statement: {
     year: YEAR, asOf: localToday(), tenancyId: 't1', tenantName: 'Erika Mustermann', unitName: 'EG links', row: ROW,
-    months: [{ month: `${YEAR}-01`, sollCents: 60000, paidCents: 60000, openCents: 0, status: 'paid', dueOn: `${YEAR}-01-05`, payments: [{ date: `${YEAR}-01-03`, cents: 60000 }] }],
+    months: [{ month: `${YEAR}-01`, sollCents: 60000, paidCents: 60000, openCents: 0, status: 'paid', dueOn: `${YEAR}-01-05`, payments: [{ date: `${YEAR}-01-03`, cents: 60000, paymentId: 'p1' }], laterPayments: [] }],
     open: [], openTotalCents: totalCents,
   },
   reminder: { asOf: localToday(), totalCents, open: totalCents > 0 ? [{ month: `${YEAR}-02`, dueOn: `${YEAR}-02-04`, openCents: 60000 }, { month: `${YEAR}-03`, dueOn: `${YEAR}-03-04`, openCents: 63456 }] : [] },

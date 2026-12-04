@@ -704,6 +704,7 @@ export type RentLedger = {
 
 // Auszug des Mietkontos und Zahlungserinnerung für ein Mietverhältnis (#696, `rentStatement` in server/src/calc.ts).
 // Alle Zahlen kommen aus dem Mietkonto; die Oberfläche rechnet nichts nach und setzt nur den Text darum.
+export type RentStatementPayment = { date: string; cents: number; paymentId: string; fromDeposit?: true }
 export type RentStatementMonth = {
   month: string // 'JJJJ-MM'
   sollCents: number
@@ -711,8 +712,11 @@ export type RentStatementMonth = {
   openCents: number // Soll − getilgt, nie unter 0; ein nicht erfasster Monat 0
   status: RentMonthStatus
   dueOn?: string
-  // Die Teile der Tilgung für diesen Monat je Zahlungstag; eine Rücknahme (Rücklastschrift) negativ.
-  payments: { date: string; cents: number }[]
+  // Die Teile der Tilgung für diesen Monat je Zahlung mit ihrem Tag bis zum 31.12. des Jahres; eine Rücknahme
+  // (Rücklastschrift) negativ. `fromDeposit` setzt die Route an eine Zahlung aus einer Verrechnung der Kaution (#228).
+  payments: RentStatementPayment[]
+  // Teile derselben Tilgung aus Zahlungen nach dem 31.12. (Durchsicht S1): nur Auskunft, nicht in `paidCents`/`openCents`.
+  laterPayments: RentStatementPayment[]
 }
 export type RentStatementOpenMonth = { month: string; dueOn?: string; openCents: number }
 export type RentStatement = {

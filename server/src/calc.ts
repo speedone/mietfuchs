@@ -1671,6 +1671,10 @@ export function rentLedger(snapshot: Snapshot, options: LedgerOptions = {}): Ren
 // je Monat die Teile derselben Tilgung mit Datum bis zum Jahresende. Ein Mietverhältnis ohne Tag im Jahr hat keine
 // Zeile; seine offenen Monate stehen trotzdem da, nach derselben Regel wie `carriedOnly`. `null`: Das Mietverhältnis
 // gibt es im Schnappschuss nicht. Invarianten in invariant-mietkonto-auszug.test.ts.
+type StatementPayment = RentStatementMonth['payments'][number]
+const listed = (byPayment: ReadonlyMap<string, StatementPayment>): StatementPayment[] =>
+  [...byPayment.values()].filter((p) => p.cents !== 0).sort((a, b) => compareText(a.date, b.date) || compareText(a.paymentId, b.paymentId))
+
 export function rentStatement(snapshot: Snapshot, tenancyId: string, options: LedgerOptions = {}): RentStatement | null {
   const t = snapshot.tenancies.find((x) => x.id === tenancyId)
   if (!t) return null
@@ -1690,11 +1694,17 @@ export function rentStatement(snapshot: Snapshot, tenancyId: string, options: Le
     })
   const months = (row?.months ?? []).map((mo): RentStatementMonth => {
     const month = `${snapshot.year}-${String(mo.month).padStart(2, '0')}`
-    const byDay = new Map<string, number>()
+    // Je Zahlung (eine Zahlung hat einen Tag), getrennt nach Tag bis zum 31.12. und danach: Teile nach dem Jahresende
+    // tilgen denselben Monat in derselben Tilgung (`allocateRentPayments` über alle Zahlungen), zählen aber nicht zum
+    // Stand der Ansicht zum 31.12. (Durchsicht S1).
+    const within = new Map<string, StatementPayment>()
+    const after = new Map<string, StatementPayment>()
     if (mo.status !== 'notRecorded') {
       for (const s of account?.slices ?? []) {
-        if (s.month !== month || s.component === 'unallocated' || compareText(s.paidOn, span.to) > 0) continue
-        byDay.set(s.paidOn, (byDay.get(s.paidOn) ?? 0) + s.cents)
+        if (s.month !== month || s.component === 'unallocated') continue
+        const into = compareText(s.paidOn, span.to) > 0 ? after : within
+        const known = into.get(s.paymentId)
+        into.set(s.paymentId, { date: s.paidOn, cents: (known?.cents ?? 0) + s.cents, paymentId: s.paymentId })
       }
     }
     return {
@@ -1704,7 +1714,8 @@ export function rentStatement(snapshot: Snapshot, tenancyId: string, options: Le
       openCents: mo.status === 'notRecorded' ? 0 : Math.max(0, mo.sollCents - mo.paidCents),
       status: mo.status,
       ...(mo.dueOn ? { dueOn: mo.dueOn } : {}),
-      payments: [...byDay].filter(([, cents]) => cents !== 0).sort(([a], [b]) => compareText(a, b)).map(([date, cents]) => ({ date, cents })),
+      payments: listed(within),
+      laterPayments: listed(after),
     }
   })
   return {

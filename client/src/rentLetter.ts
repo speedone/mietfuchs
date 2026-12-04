@@ -27,7 +27,7 @@ import { infoRows, type LabeledRow } from './letterView'
 import { MONTH_NAMES, monthLabel } from './monthText'
 import type { PaymentQrData } from './paymentQr'
 import { claimView } from './settlementClaimsView'
-import type { Property, RentStatementView, SettlementClaim, Tenancy } from './types'
+import type { Property, RentStatementPayment, RentStatementView, SettlementClaim, Tenancy } from './types'
 
 type Head = { sender: string; senderAddress: string; returnLine: string; recipient: string[]; info: LabeledRow[] }
 type Frame = { head: Head; salutation: string; greeting: string; signature: string }
@@ -45,9 +45,11 @@ export type RentStatementLetter = Frame & {
   rows: { month: string; soll: string; payments: string[]; open: string }[]
   // Erklärt das „*“ der Spalte „Offen“, nur wenn ein Monat es trägt.
   notDueNote: string | null
+  // Erklärt das „**“ der Spalte „Offen“ (Monat mit nicht mehr einzeln einforderbarer Vorauszahlung), nur wenn ein Monat es trägt.
+  notDemandableNote: string | null
   summary: { label: string; value: string }[]
   // Nachzahlungen und Guthaben aus Abrechnungen dieses Mieters, gesondert vom Soll der Monate.
-  claims: { label: string; result: string; paid: string | null; state: string }[]
+  claims: { key: string; label: string; result: string; paid: string | null; state: string }[]
 }
 export type RentReminderLetter = Frame & {
   subject: string
@@ -82,6 +84,10 @@ const whereOf = (unitName: string, property: Input['property']): string =>
 // Der Stand eines Saldos in Worten (positiv vorausbezahlt, negativ Rückstand), wie im Übertrag des Mietkontos.
 const balanceText = (cents: number): string => (cents === 0 ? 'ausgeglichen' : cents < 0 ? `Rückstand ${fmtEuro(-cents)}` : `vorausbezahlt ${fmtEuro(cents)}`)
 
+// Eine Zahlung je Zeile mit Tag; eine Verrechnung aus der Kaution (#228) sagt es, ebenso ein Teil nach dem 31.12.
+const paymentText = (p: RentStatementPayment, after = false): string =>
+  `${fmtDate(p.date)}: ${fmtEuro(p.cents)}${p.fromDeposit ? ' (aus der Kaution)' : ''}${after ? ' (nach dem 31.12.)' : ''}`
+
 // Ein Jahr vor dem Jahr des Stichtags ist abgeschlossen: Die Ansicht des Mietkontos zeigt es zum 31.12.
 export const isPastYear = (year: number, asOf: string): boolean => year < Number(asOf.slice(0, 4))
 
@@ -91,13 +97,19 @@ export function rentStatementLetter(i: Input & { claims: readonly SettlementClai
   const asOf = s.asOf ?? i.today
   const past = isPastYear(s.year, asOf)
   const monthsOfRow = s.row?.months ?? []
-  const rows = s.months.filter((mo) => mo.sollCents !== 0).map((mo) => {
-    const later = past ? paidLaterText(monthsOfRow.find((r) => r.month === Number(mo.month.slice(5, 7))) ?? {}) : null
+  const rowMonthOf = (month: string) => monthsOfRow.find((r) => r.month === Number(month.slice(5, 7)))
+  // Nicht mehr einzeln einforderbare Vorauszahlung des Monats laut Zeile des Mietkontos (Abrechnungsreife, E5).
+  const notDemandable = (month: string): boolean => (rowMonthOf(month)?.notDemandableCents ?? 0) > 0
+  const shown = s.months.filter((mo) => mo.sollCents !== 0)
+  const rows = shown.map((mo) => {
+    const later = past ? paidLaterText(rowMonthOf(mo.month) ?? {}) : null
+    const mark = mo.status === 'notDue' && mo.openCents > 0 ? ' *' : mo.openCents > 0 && notDemandable(mo.month) ? ' **' : ''
     return {
       month: MONTH_NAMES[Number(mo.month.slice(5, 7)) - 1] ?? mo.month,
       soll: fmtEuro(mo.sollCents),
-      payments: [...mo.payments.map((p) => `${fmtDate(p.date)}: ${fmtEuro(p.cents)}`), ...(later ? [later] : [])],
-      open: mo.status === 'notRecorded' ? 'nicht erfasst' : `${fmtEuro(mo.openCents)}${mo.status === 'notDue' && mo.openCents > 0 ? ' *' : ''}`,
+      // Teile nach dem 31.12. nur bei einem vergangenen Jahr; im laufenden Jahr liefert der Server keine.
+      payments: [...mo.payments.map((p) => paymentText(p)), ...(past ? mo.laterPayments.map((p) => paymentText(p, true)) : []), ...(later ? [later] : [])],
+      open: mo.status === 'notRecorded' ? 'nicht erfasst' : `${fmtEuro(mo.openCents)}${mark}`,
     }
   })
   const summary: RentStatementLetter['summary'] = []
@@ -118,7 +130,7 @@ export function rentStatementLetter(i: Input & { claims: readonly SettlementClai
     }
   }
   const intro = past
-    ? `nachstehend finden Sie den Auszug Ihres Mietkontos für das Jahr ${s.year} mit dem Stand zum 31.12.${s.year}: je Monat die vereinbarte Zahlung (Soll), die bis dahin darauf angerechneten Zahlungen und was zum Jahresende offen war. Spätere Zahlungen nennt die Spalte „Zahlungen“ mit ihrem Tag.`
+    ? `nachstehend finden Sie den Auszug Ihres Mietkontos für das Jahr ${s.year} mit dem Stand zum 31.12.${s.year}: je Monat die vereinbarte Zahlung (Soll), die bis dahin darauf angerechneten Zahlungen und was zum Jahresende offen war. Zahlungen nach dem 31.12. auf Monate des Jahres nennt die Spalte „Zahlungen“ mit ihrem Tag und dem Zusatz „nach dem 31.12.“; am Stand zum Jahresende ändern sie nichts.`
     : `nachstehend finden Sie den Auszug Ihres Mietkontos für das Jahr ${s.year} mit dem Stand vom ${fmtDate(asOf)}: je Monat die vereinbarte Zahlung (Soll), die bis dahin darauf angerechneten Zahlungen und was offen ist.`
   return {
     ...frameOf(i),
@@ -126,10 +138,13 @@ export function rentStatementLetter(i: Input & { claims: readonly SettlementClai
     intro,
     rows,
     notDueNote: s.months.some((mo) => mo.sollCents !== 0 && mo.status === 'notDue' && mo.openCents > 0) ? `* zählt am ${fmtDate(asOf)} noch nicht als Rückstand` : null,
+    notDemandableNote: shown.some((mo) => mo.openCents > 0 && mo.status !== 'notDue' && mo.status !== 'notRecorded' && notDemandable(mo.month))
+      ? '** darin Vorauszahlung, die nicht mehr einzeln einforderbar ist (über die Abrechnung); sie zählt nicht zum Rückstand'
+      : null,
     summary,
     claims: i.claims.filter((c) => c.tenancyId === s.tenancyId).map((c) => {
       const v = claimView(c)
-      return { label: c.label, result: v.result, paid: v.paid, state: v.badge.text }
+      return { key: c.key, label: c.label, result: v.result, paid: v.paid, state: v.badge.text }
     }),
   }
 }
@@ -146,7 +161,8 @@ export function rentReminderLetter(i: Input & { payBy: string; extra: string; qr
   return {
     ...frameOf(i),
     subject: `Zahlungserinnerung: Miete${where ? `\n${where}` : ''}`,
-    intro: `im Mietkonto${where ? ` für die Wohnung ${where}` : ''} sind mit Stand vom ${fmtDate(r.asOf)} die folgenden Beträge aus fälligen Monaten noch offen:`,
+    // „für“ ohne „die Wohnung“: Eine Einheit kann auch Garage, Stellplatz oder Gewerbe sein, eine Art gibt es nicht.
+    intro: `im Mietkonto${where ? ` für ${where}` : ''} sind mit Stand vom ${fmtDate(r.asOf)} die folgenden Beträge aus fälligen Monaten noch offen:`,
     rows: r.open.map((o) => ({ month: monthLabel(o.month), due: o.dueOn ? fmtDate(o.dueOn) : '', open: fmtEuro(o.openCents) })),
     total,
     // Ohne IBAN keine Überweisung „auf das Konto“, nur die Bitte um Zahlung (wie settlementReminder.ts).

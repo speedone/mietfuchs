@@ -98,10 +98,57 @@ test('Beispiel: zwei offene Monate über den Jahreswechsel mit Fälligkeit, eine
   assert.equal(statement.openTotalCents, 220000)
   assert.equal(statement.open[0]?.dueOn, '2025-12-03')
   const january = statement.months[0] ?? assert.fail('Januar fehlt')
-  assert.deepEqual(january.payments, [{ date: '2026-01-05', cents: 20000 }])
+  assert.deepEqual(january.payments, [{ date: '2026-01-05', cents: 20000, paymentId: 'teil' }])
+  assert.deepEqual(january.laterPayments, [])
   assert.equal(january.openCents, 40000)
   assert.equal(statement.tenantName, 'Mieter')
   assert.equal(statement.unitName, 'EG')
+})
+
+// Durchsicht S1: Im Auszug eines vergangenen Jahres steht eine Teilzahlung nach dem 31.12. auf einen Monat des Jahres
+// gesondert mit ihrem Tag, aus derselben Tilgung; der Stand zum 31.12. bleibt, wie das Mietkonto ihn zeigt.
+test('Beispiel: Dezember 2025 offen, 300 € am 10.01.2026; der Auszug 2025 nennt die Teilzahlung nach dem 31.12.', () => {
+  const tenancy = rentTenancy({ start: '2025-01-01', baseRents: [{ from: '2025-01', monthlyCents: 50000 }], prepayments: [{ from: '2025-01', monthlyCents: 10000 }] })
+  const payments: SnapshotPayment[] = [
+    ...monthsBetween('2025-01', '2025-11').map((m, k) => ({ ...rentPayment(`p${k}`, `${m}-03`, 60000), tenancyId: 't' })),
+    { ...rentPayment('spaet', '2026-01-10', 30000, { designatedMonth: '2025-12' }), tenancyId: 't' },
+  ]
+  const statement = rentStatement(snapshotOf(sourceOf(tenancy, payments), 2025), 't', { asOf: '2026-11-21' }) ?? assert.fail('keine Auskunft')
+  const december = statement.months[11] ?? assert.fail('Dezember fehlt')
+  assert.equal(december.openCents, 60000)
+  assert.deepEqual(december.payments, [])
+  assert.deepEqual(december.laterPayments, [{ date: '2026-01-10', cents: 30000, paymentId: 'spaet' }])
+  assert.equal(statement.row?.months[11]?.paidLaterOn, undefined, 'nur teilweise gedeckt, also kein Tag der Deckung')
+})
+
+// Durchsicht S2 (#334): Fälligkeit und Rückstand der Erinnerung hängen an Land und Prüfstand der Feiertage wie das
+// Mietkonto. Über jeden Tag im Frühjahr 2026 (Karfreitag, Ostermontag in NRW), geprüft und ungeprüft: Summe und Monate der
+// Erinnerung sind die der Zeile, jeder Fälligkeitstag der des Monats im Mietkonto; und der Prüfstand ändert an
+// mindestens einem Tag den Rückstand (sonst prüfte der Fall nichts).
+test('Feiertage: Fälligkeit und Rückstand der Erinnerung folgen Land und Prüfstand wie das Mietkonto', () => {
+  const tenancy = rentTenancy({ start: '2026-01-01', baseRents: [{ from: '2026-01', monthlyCents: 50000 }], prepayments: [{ from: '2026-01', monthlyCents: 10000 }] })
+  const payments: SnapshotPayment[] = [{ ...rentPayment('jan', '2026-01-05', 60000), tenancyId: 't' }]
+  const snapshot = { ...snapshotOf(sourceOf(tenancy, payments), 2026), property: { kind: 'mfh' as const, cableBuiltBeforeDec2021: null, state: 'NW' as const } }
+  let differs = 0
+  for (let day = 1; day <= 30; day++) {
+    const asOf = `2026-04-${String(day).padStart(2, '0')}`
+    const totals: number[] = []
+    for (const checked of [true, false]) {
+      const options = { asOf, holidaysChecked: () => checked }
+      const at = `${asOf}, Feiertage ${checked ? 'geprüft' : 'ungeprüft'}`
+      const row = rentLedger(snapshot, options).rows.find((r) => r.tenancyId === 't') ?? assert.fail(`${at}: keine Zeile`)
+      const statement = rentStatement(snapshot, 't', options) ?? assert.fail(`${at}: keine Auskunft`)
+      assert.equal(statement.openTotalCents, row.arrearsCents, `${at}: Summe`)
+      for (const o of statement.open) {
+        const mo = row.months.find((m) => m.month === Number(o.month.slice(5, 7))) ?? assert.fail(`${at}: Monat ${o.month} fehlt`)
+        assert.equal(o.dueOn, mo.dueOn, `${at}: Fälligkeit ${o.month}`)
+        assert.notEqual(mo.status, 'notDue', `${at}: ${o.month} ist noch kein Rückstand`)
+      }
+      totals.push(statement.openTotalCents)
+    }
+    if (totals[0] !== totals[1]) differs++
+  }
+  assert.ok(differs > 0, 'der Prüfstand der Feiertage ändert an keinem Tag den Rückstand')
 })
 
 test('Unbekanntes Mietverhältnis: keine Auskunft', () => {

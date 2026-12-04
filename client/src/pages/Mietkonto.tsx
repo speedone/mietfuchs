@@ -843,7 +843,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         const t = tenancies.find((x) => x.id === letterFor.tenancyId)
         return t ? (
           <RentLetterDrawer key={`${letterFor.tenancyId}-${letterFor.start}`} tenancy={t} year={ledger.year} property={property ?? null} start={letterFor.start}
-            claims={claims ? claimsForYear(claims.claims, ledger.year, new Date().getFullYear()) : []} qrDefault={settings?.printPaymentQr === true}
+            claims={claims ? claimsForYear(claims.claims, ledger.year, Number(localToday().slice(0, 4))) : []} qrDefault={settings?.printPaymentQr === true}
             landlord={effectiveLandlord(property ?? null, settings ?? { landlordName: '', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' })}
             onClose={() => setLetterFor(null)} />
         ) : null

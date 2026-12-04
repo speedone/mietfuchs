@@ -933,7 +933,9 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Mietkonto) und das Briefpapier; Absender (`effectiveLandlord`), Vorgabe des QR-Codes (`printPaymentQr`) und die Posten
   aus `GET /api/settlement-claims` (`claimsForYear`) reicht die Seite herein. Es **rechnet nichts**: Auch die Summe der
   Erinnerung ist `reminder.totalCents`, die Posten beschreibt `claimView`. Ein vergangenes Jahr steht wie die Seite zum
-  31.12. (`closingLines`, später bezahlt mit `paidLaterText`), das laufende endet mit dem Rückstand zum Stand des Drucks.
+  31.12. (`closingLines`, später bezahlt mit `paidLaterText`, Teile nach dem 31.12. aus `laterPayments` mit Zusatz „nach dem
+  31.12.“, eine Zahlung mit `fromDeposit` „aus der Kaution“; ein Monat mit nicht mehr einzeln einforderbarer Vorauszahlung
+  trägt in „Offen“ „**“ mit Fußnote), das laufende endet mit dem Rückstand zum Stand des Drucks.
   Gedruckt nach dem Muster der Erinnerung zur Nachzahlung (`LetterHead`, `useLetterDesign`, `PrintPages` mit
   `letter-paged`, Blatt am Ende von body, `print-rent-letter` in letter.css, `startPrint`), mit Vorschau im Fenster.
   **Fester Text ohne Rechtsfolge** (kein Verzug, keine Zinsen, keine Kündigung, keine Mahnstufe; ein Test in
