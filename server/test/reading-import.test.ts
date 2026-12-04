@@ -330,3 +330,23 @@ test('Datum mit Uhrzeit außer Mitternacht bleibt abgelehnt', () => {
   assert.ok('problem' in parseDay('31.12.2025 14:30'))
   assert.ok('problem' in parseDay('2025-12-31T14:30:00'))
 })
+
+// ---------- Durchsicht 2 ----------
+
+test('Negativer mehrdeutiger Stand („-1.234“, „−1,234“) behält sein Vorzeichen und wird abgelehnt, auch mit Antwort', async () => {
+  const csv = `${HEAD}KW-100;;;31.07.2025;-1.234\nKW-200;;;31.07.2025;−1,234\nKW-100;;;31.08.2025;130\n`
+  for (const decisions of [NO_DECISIONS, { ...NO_DECISIONS, numbers: 'german' as const }, { ...NO_DECISIONS, numbers: 'technical' as const }]) {
+    const p = await plan(csv, decisions)
+    assert.deepEqual(p.rows.map((r) => r.status), ['rejected', 'rejected', 'new'], JSON.stringify(decisions))
+    assert.match(p.rows[0]?.message ?? '', /^Zeile 2: „-1\.234“ ist kein Zählerstand/)
+    assert.match(p.rows[1]?.message ?? '', /^Zeile 3: „−1,234“ ist kein Zählerstand/)
+    assert.equal(p.numberQuestion, undefined, 'ein negativer Wert fragt nicht nach der Schreibweise')
+    assert.deepEqual(p.writes.map((w) => w.value), [130])
+  }
+})
+
+test('Schreibweise: Ein negativer Wert beweist nichts über die Schreibweise der Spalte', async () => {
+  // „-98.5“ ist abgelehnt; die Frage zu „123.456“ bleibt offen, statt still technisch gelesen zu werden.
+  const p = await plan(`${HEAD}KW-100;;;31.07.2025;123.456\nKW-200;;;31.07.2025;-98.5\n`)
+  assert.deepEqual(p.rows.map((r) => r.status), ['ambiguous', 'rejected'])
+})

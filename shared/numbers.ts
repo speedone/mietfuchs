@@ -34,16 +34,19 @@ export const ambiguousComma = (raw: string): boolean => /^-?\d{1,3},\d{3}$/.test
 // Wie eine Tabelle Zahlen schreibt: deutsch (Komma für Nachkommastellen, Punkt für Tausender) oder technisch (umgekehrt).
 export type NumberStyle = 'german' | 'technical'
 
-const compact = (raw: string): string => raw.trim().replace(/\s/g, '').replace(/−/g, '-').replace(/^-/, '')
+// Ohne Leerraum, das typografische Minus als „-“. Das Vorzeichen bleibt: „-1.234“ ist -1234 oder -1,234, nie 1234
+// (Durchsicht #695). Wer einen negativen Wert nicht annimmt, lehnt ihn selbst ab.
+const compact = (raw: string): string => raw.trim().replace(/\s/g, '').replace(/−/g, '-')
 
 // Ist die Zahl ohne Kenntnis der Schreibweise auf zwei Arten lesbar? Genau ein Punkt oder genau ein Komma vor genau
 // drei Ziffern, davor ein bis drei Ziffern ohne führende Null („0,456“ kann kein Tausender sein).
 export function ambiguousNumber(raw: string): boolean {
   const t = compact(raw)
-  return !t.startsWith('0') && (ambiguousThousands(t) || ambiguousComma(t))
+  return !t.replace(/^-/, '').startsWith('0') && (ambiguousThousands(t) || ambiguousComma(t))
 }
 
-// Was eine Zahl über die Schreibweise ihrer Tabelle beweist; `null`, wenn nichts (ganze Zahl, mehrdeutig, unlesbar).
+// Was eine Zahl über die Schreibweise ihrer Tabelle beweist; `null`, wenn nichts (ganze Zahl, mehrdeutig, unlesbar,
+// negativ: ein Wert, der ohnehin abgelehnt wird, entscheidet nicht über die übrigen).
 // „98.5“ und „0.456“ beweisen den Dezimalpunkt, „98,5“, „1.234,5“ und „1.234.567“ die deutsche Schreibweise.
 export function numberStyleEvidence(raw: string): NumberStyle | null {
   const t = compact(raw)

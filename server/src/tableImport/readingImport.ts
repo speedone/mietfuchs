@@ -211,7 +211,9 @@ export async function planReadingImport(
     const date = parsed.day
     if (base.valueText === '') { reject('Der Zählerstand fehlt.'); continue }
     let value: number | null
-    if (ambiguousNumber(base.valueText)) {
+    // Ein negativer Stand ist in jeder Schreibweise abgelehnt; nach ihr zu fragen hieße, ihn annehmbar zu machen.
+    const negative = /^\s*[-−]/.test(base.valueText)
+    if (!negative && ambiguousNumber(base.valueText)) {
       const german = parseAmbiguousNumber(base.valueText, 'german')
       const technical = parseAmbiguousNumber(base.valueText, 'technical')
       if (proven === null) {
