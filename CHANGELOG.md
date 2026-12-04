@@ -76,8 +76,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Entfernt
 
-- Die nie abgefragte Angabe zur Bauart der Heizkostenverteiler an der Heizanlage ist entfallen (Migration 0113); keine
-  Berechnung, kein Ausdruck und kein Export las sie ([#792](https://github.com/speedone/mietfuchs/issues/792)).
+- Die nie abgefragte Angabe zur Bauart der Heizkostenverteiler an der Heizanlage ist entfallen (Migration 0113). Keine
+  Berechnung und kein Ausdruck las sie, keine Seite fragte danach; die Liste der Heizanlagen und das Backup lieferten
+  sie bisher mit. Ein gespeicherter Wert steht noch in der automatischen Kopie vor der Migration
+  im Datenordner (`mietfuchs.sqlite.vor-…`) ([#792](https://github.com/speedone/mietfuchs/issues/792)).
 
 ### Behoben
 
