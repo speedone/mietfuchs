@@ -12,7 +12,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   gedeckt“) steht jetzt in voller Breite der Karte unter den Angaben des Zählers und in normaler Schrift; bisher stand
   er fett in einer schmalen Spalte neben den Knöpfen und brach nach zwei, drei Wörtern um.
 
-## [0.20.1] – 2026-12-04
 ### Hinzugefügt
 
 - Mietkonto: Auszug und Zahlungserinnerung je Mieter als Brief ([#696](https://github.com/speedone/mietfuchs/issues/696)).
