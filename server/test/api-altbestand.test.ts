@@ -46,7 +46,8 @@ const ROUTES = [['settlement', 'settlement'], ['consumption', 'consumption'], ['
 
 // Was sich seit einer Version bewusst geändert hat: Pfade (als regulärer Ausdruck über `Objekt/Route/Pfad`) mit Grund.
 // Ein Eintrag nimmt den Pfad aus dem Vergleich; er gehört zu einer im CHANGELOG genannten Änderung.
-const KNOWN: Record<string, { path: RegExp, why: string }[]> = {
+// `holds` prüft eine Zeile, die `path` trifft, zusätzlich in der Sache (etwa: ist der neue Wert die Rundung des alten).
+const KNOWN: Record<string, { path: RegExp, why: string, holds?: (line: string) => boolean }[]> = {
   '0.13.1': [
     { path: /\/settlement\.legalBasis\.rules\[code=heating-consumption\]\.norm: /, why: 'die Norm der Regel zum Verbrauchsanteil nennt zusätzlich § 10 HeizkostenV (Hinweis „ganz nach Zählern“, rechtsgeschäftliche Bestimmung); nur die Fundstelle einer offenen Abrechnung, keine Zahl ändert sich' },
   ],
@@ -54,7 +55,7 @@ const KNOWN: Record<string, { path: RegExp, why: string }[]> = {
     { path: /\/settlement\.legalBasis\.rules\[code=heating-consumption\]\.norm: /, why: 'die Norm der Regel zum Verbrauchsanteil nennt zusätzlich § 10 HeizkostenV (Hinweis „ganz nach Zählern“, rechtsgeschäftliche Bestimmung); nur die Fundstelle einer offenen Abrechnung, keine Zahl ändert sich' },
   ],
   '0.19.0+heizung': [
-    { path: /\.rows\[costItemId=[^\]]+\]\.basisText: "nach Heizkostenverordnung, [A-Za-z ]+ \d+,\d{3,} %" wurde "nach Heizkostenverordnung, [A-Za-z ]+ \d+(,\d{1,2})? %"$/, why: '#791: die Verteilbasis nach Heizkostenverordnung mit höchstens zwei statt sechs Nachkommastellen; nur Anzeige einer offenen Abrechnung, der genaue Anteil steht im Rechenweg, kein Betrag ändert sich' },
+    { path: /^\/api\/settlement\/2025\?property=objekt-1\.statements\[tenancyId=[^\]]+\]\.rows\[costItemId=[^\]]+\]\.basisText: "nach Heizkostenverordnung, /, holds: (line) => basisRounded(line), why: '#791: die Verteilbasis nach Heizkostenverordnung mit höchstens zwei statt sechs Nachkommastellen; nur Anzeige einer offenen Abrechnung, der genaue Anteil steht im Rechenweg, kein Betrag ändert sich' },
   ],
 }
 // Was mit jeder Version wandern darf, ohne dass sich am Bestand etwas ändert. **Nur an einer offenen Abrechnung**: Eine
@@ -63,6 +64,19 @@ const MOVING_WHILE_OPEN: { path: RegExp, why: string }[] = [
   { path: /\/settlement\.legalBasis\.asOf: /, why: 'der Stand des Rechtsregisters einer offenen Abrechnung; er wandert mit jeder Durchsicht der Rechtslage (#110)' },
   { path: /^\/api\/settlement\/[^ ]*\.legalBasis\.asOf: /, why: 'dasselbe an einem weiteren Abruf eines zweiten Bestands (#759)' },
 ]
+
+// #791: „… {Ziel} {alt} %“ wurde „… {Ziel} {neu} %“ mit demselben Ziel, und `neu` ist `alt` auf zwei Stellen gerundet
+// (Schreibweise wie `fmtNum` in calc.ts), ein Anteil über 0 und unter 0,005 % heute „unter 0,01“. Gerundet wird hier der
+// damals auf sechs Stellen gerundete Wert; eine Doppelrundung genau an der Grenze bliebe ein Befund.
+function basisRounded(line: string): boolean {
+  const m = /basisText: "nach Heizkostenverordnung, ([^"]+?) (\d+(?:,\d+)?) %" wurde "nach Heizkostenverordnung, ([^"]+?) ((?:unter )?\d+(?:,\d+)?) %"$/.exec(line)
+  if (!m) return false
+  const [, oldTarget, oldShare, nowTarget, nowShare] = m
+  if (oldTarget !== nowTarget || oldShare === undefined) return false
+  const old = Number(oldShare.replace(',', '.'))
+  const expected = old > 0 && old < 0.005 ? 'unter 0,01' : new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(old)
+  return nowShare === expected
+}
 
 const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 
@@ -152,6 +166,19 @@ test('der Vergleich „alt in neu“: Hinweise dürfen dazukommen, Geldzeilen ni
   assert.deepEqual(missing(twice, { notices: [{ code: 'a', text: 'zwei' }, { code: 'a', text: 'eins' }] }, 'x', none()).lines, [])
 })
 
+// #791: Der Eintrag zur Verteilbasis nach Heizkostenverordnung trägt nur, wenn der Text von heute dasselbe Ziel nennt und
+// der Anteil die Rundung des damaligen auf zwei Stellen ist (unter 0,005 % „unter 0,01 %“), nicht bloß irgendeine Zahl.
+test('#791: die Verteilbasis von heute ist die Rundung der damaligen, mit demselben Ziel', () => {
+  const line = (old: string, now: string) => `/api/settlement/2025?property=objekt-1.rows[costItemId=c1].basisText: "nach Heizkostenverordnung, ${old} %" wurde "nach Heizkostenverordnung, ${now} %"`
+  assert.equal(basisRounded(line('Heizung 39,483611', 'Heizung 39,48')), true)
+  assert.equal(basisRounded(line('Heizung und Warmwasser 12,5', 'Heizung und Warmwasser 12,5')), true)
+  assert.equal(basisRounded(line('Warmwasser 0,004', 'Warmwasser unter 0,01')), true)
+  assert.equal(basisRounded(line('Heizung 39,483611', 'Heizung 39,49')), false, 'falsch gerundet')
+  assert.equal(basisRounded(line('Heizung 39,483611', 'Warmwasser 39,48')), false, 'anderes Ziel')
+  assert.equal(basisRounded(line('Heizung 39,483611', 'Heizung 39')), false, 'zu grob')
+  assert.equal(basisRounded(line('Heizung 0,004', 'Heizung 0')), false, 'ein Anteil über 0 zeigt nie 0 %')
+})
+
 const versions = fs.existsSync(DIR) ? fs.readdirSync(DIR, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort() : []
 
 test('es gibt mindestens den Bestand aus 0.13.1, den #447 verlangt', () => {
@@ -211,12 +238,13 @@ for (const version of versions) {
       // Neue Hinweise der Berechnung an einem alten Bestand sind erlaubt und stehen im Protokoll.
       for (const line of added) t.diagnostic(`neuer Hinweis: ${line}`)
       const known = KNOWN[version] ?? []
-      const open = found.filter((line) => !known.some((k) => k.path.test(line)))
+      const covers = (k: typeof known[number], line: string) => k.path.test(line) && (k.holds?.(line) ?? true)
+      const open = found.filter((line) => !known.some((k) => covers(k, line)))
       assert.deepEqual(open.slice(0, 40), [],
         `Der Server von heute liest oder rechnet den Bestand aus ${version} anders als ${version} selbst (${open.length} Stellen). ` +
         'Die Fixture wird nicht erneuert: Sie ist der Bestand, den es draußen gibt. Entweder ist das ein Fehler, oder die Änderung ist gewollt und im CHANGELOG genannt; ' +
         'dann bekommt sie einen Eintrag mit Grund in KNOWN in diesem Test, so eng wie möglich (ein Feld, nicht eine ganze Liste).')
-      for (const k of known) assert.ok(found.some((line) => k.path.test(line)), `KNOWN ${k.path} (${k.why}) trifft nichts mehr und kann weg`)
+      for (const k of known) assert.ok(found.some((line) => covers(k, line)), `KNOWN ${k.path} (${k.why}) trifft nichts mehr und kann weg`)
 
       // Der eingefrorene Stand der abgeschlossenen Abrechnung liegt **ganz und wortgleich** in der Datenbank, wie die
       // Version ihn schrieb: jedes Feld, auch Hinweise, Anschreiben und der Stand des Rechts. Hier gilt keine Ausnahme,

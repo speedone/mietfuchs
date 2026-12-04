@@ -15,7 +15,7 @@ import { createHeatingPlant, updateHeatingPlant } from '../src/db/heating.ts'
 import { saveInterimGap, setUpSelf } from '../src/db/heatingSelf.ts'
 import { createDelivery } from '../src/db/fuel.ts'
 import { snapshotFor, type Snapshot } from '../src/snapshot.ts'
-import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
+import { basisSharePercent, computeSettlement, type ComputedSettlement } from '../src/calc.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { CALENDAR_RULES, periodKey, periodOfKey } from '../../shared/period.ts'
 import { selfReadings, selfSnapshot } from '../testing/selfHeating.ts'
@@ -459,4 +459,14 @@ test('#791: Verteilbasis nach Heizkostenverordnung mit höchstens zwei Nachkomma
   for (const r of self) assert.match(r.basisText ?? '', /^nach Heizkostenverordnung, [A-Za-z ]+ \d+(,\d{1,2})? %/, `zu viele Stellen: ${r.basisText}`)
   const exact = self.flatMap((r) => r.steps ?? []).filter((x) => x.label === 'Ihr Anteil nach Heizkostenverordnung')
   assert.ok(exact.some((x) => /,\d{3,} %$/.test(x.value)), 'der Rechenweg nennt den Anteil nicht mehr genau')
+})
+
+// #791, Durchsicht: Ein Anteil über 0, der auf zwei Stellen 0 ergäbe, steht nicht als „0 %“ da (das läse sich wie „trägt
+// nichts“), sondern als „unter 0,01 %“; ein Anteil von genau 0 bleibt „0 %“.
+test('#791: ein winziger Anteil nach Heizkostenverordnung heißt „unter 0,01 %“, nie „0 %“', () => {
+  assert.equal(basisSharePercent(39.483611), '39,48')
+  assert.equal(basisSharePercent(12.5), '12,5')
+  assert.equal(basisSharePercent(0.004), 'unter 0,01')
+  assert.equal(basisSharePercent(0.005), '0,01')
+  assert.equal(basisSharePercent(0), '0')
 })

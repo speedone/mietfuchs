@@ -42,6 +42,14 @@ test('#791: keep-with-next und keep-together verhindern im Druck einen Umbruch',
   expect(printBlocks).toMatch(/\.keep-together[^{]*\{[^}]*break-inside: avoid/)
 })
 
+// #791, Durchsicht: Ohne Preflight hätten die Absätze in `keep-together` die Ränder des Browsers; die Hülle setzt sie
+// wie ein Block (`> *` ohne Rand, `> * + *` 12 px), damit die Abstände im Heizkostenblock gleich bleiben.
+test('#791: Absätze in keep-together stehen mit denselben Abständen wie im Block', () => {
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  expect(plain).toMatch(/:is\([^)]*\.keep-together[^)]*\) > \* \{ margin-block: 0; \}/)
+  expect(plain).toMatch(/:is\([^)]*\.keep-together[^)]*\) > \* \+ \* \{ margin-top: 12px; \}/)
+})
+
 // Das Ableseformular (#320) druckt allein sich: Oberfläche und offene Seitenfenster (der Mieterwechsel druckt aus einem
 // offenen Fenster) fallen weg, das Blatt erscheint nur im Druck.
 test('das Ableseformular blendet im Druck #root und dialog aus und zeigt nur sich', () => {

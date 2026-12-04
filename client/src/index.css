@@ -643,8 +643,8 @@ td.actions { white-space: nowrap; text-align: right; }
    Vorher entstand Abstand nur zufällig über `.row { gap }` oder den Standardrand von <p>, und
    alles andere klebte Kante an Kante. Abstände gehören hierher, nicht als style={{ marginTop }}
    in die Seiten. */
-:is(.card, .drawer-body, .panel, .preview, .field-group, .stack, details, fieldset, .co2-block, .notice-item, .notice, .error, .warn, .hint, .info, .ok) > * { margin-block: 0; }
-:is(.card, .drawer-body, .panel, .preview, .field-group, .stack, details, fieldset, .co2-block, .notice-item, .notice, .error, .warn, .hint, .info, .ok) > * + * { margin-top: 12px; }
+:is(.card, .drawer-body, .panel, .preview, .field-group, .stack, details, fieldset, .co2-block, .keep-together, .notice-item, .notice, .error, .warn, .hint, .info, .ok) > * { margin-block: 0; }
+:is(.card, .drawer-body, .panel, .preview, .field-group, .stack, details, fieldset, .co2-block, .keep-together, .notice-item, .notice, .error, .warn, .hint, .info, .ok) > * + * { margin-top: 12px; }
 /* Ein Hilfetext gehört zum Feld darüber und rückt an es heran */
 :is(.card, .drawer-body, .panel, .preview, .field-group, .stack, details, fieldset) > :is(label.field, fieldset, .row, .checks) + small.muted { margin-top: 4px; }
 :is(.card, .drawer-body, .panel, .preview, .field-group, .stack, details, fieldset, label.field) > small.muted { display: block; font-size: var(--text-s); line-height: 1.45; }
