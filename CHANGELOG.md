@@ -89,6 +89,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Vorauszahlung oder Personenzahl steht als weitere Zeile mit „Gilt ab“
   ([#695](https://github.com/speedone/mietfuchs/issues/695)).
 
+## [0.20.1] – 2026-12-04
+
 ### Geändert
 
 - Mieterhöhung: Fehlt nur eine Angabe, steht unter „Rechnung“ jetzt „Angaben fehlen“ statt eines roten „Nicht möglich“;
