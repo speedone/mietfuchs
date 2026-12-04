@@ -2,6 +2,7 @@
 import { expect, test } from 'vitest'
 import type { Notice } from './types'
 import { closeErrorsQuestion, closeMessage, closeWarnings, completenessQuestion, exportQuestion, printQuestion } from './despiteErrors'
+import { undistributedDeadlineNotice } from './undistributed'
 
 const FEHLER: Notice = { code: 'tenancy.overlap', level: 'error', title: 'Mietverhältnisse überschneiden sich', text: 'EG: zugleich.', subject: { kind: 'tenancy', id: 't1' } }
 
@@ -97,4 +98,20 @@ test('Rückfragen vor Druck und Abschluss nennen bei nicht verteilten Kosten das
   }
   // Ohne Frist bleibt der Text wie bisher.
   expect(printQuestion([FEHLER], false, { ...u, deadline: null })?.message).not.toContain('zugehen')
+})
+
+// #791: Beim vorläufigen Stand nannte die Rückfrage zum Abschließen den Fristsatz und danach noch einmal den Titel der
+// Warnung, die denselben Satz trägt („Abrechnungsfrist und nicht verteilte Kosten“). Die Warnung zählt dann nicht mit.
+test('#791: der Fristsatz steht beim Abschließen einmal, nicht noch als Titel der Warnung', () => {
+  const u = { cents: 372000, items: ['Heizöl'], errors: [FEHLER], deadline: '2026-12-31' }
+  const frist = undistributedDeadlineNotice(u) ?? expect.fail('keine Warnung zur Frist')
+  const absender: Notice = { code: 'x.warn', level: 'warning', title: 'Absender fehlt', text: 'Absender fehlt.' }
+  const only = closeErrorsQuestion('Abrechnung 2025 abschließen?', [FEHLER, frist], completenessQuestion('2025', 'mfh'), u, 1)?.message ?? ''
+  expect(only).toContain('zugehen (§ 556 Abs. 3 Satz 2 BGB)')
+  expect(only).not.toContain('Abrechnungsfrist und nicht verteilte Kosten')
+  expect(only).not.toContain('Offen ist außerdem')
+  const both = closeErrorsQuestion('Abrechnung 2025 abschließen?', [FEHLER, frist, absender], completenessQuestion('2025', 'mfh'), u, 2)?.message ?? ''
+  expect(both).toContain('Offen ist außerdem eine Warnung: „Absender fehlt“.')
+  // Ohne Frist im Satz bleibt die Warnung in der Aufzählung.
+  expect(closeErrorsQuestion('Abrechnung 2025 abschließen?', [FEHLER, frist], completenessQuestion('2025', 'mfh'), null, 1)?.message).toContain('„Abrechnungsfrist und nicht verteilte Kosten“')
 })
