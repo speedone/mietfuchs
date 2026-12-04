@@ -156,7 +156,7 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
                   <div className="muted cell-sub">{r.periodKind}</div>
                 </td>
                 {r.error !== null ? (
-                  <td colSpan={3} className="text-red">{r.error}</td>
+                  <td colSpan={3} data-label="Stand" className="text-red">{r.error}</td>
                 ) : (
                   <>
                     <td data-label="Stand"><span className={r.stateBadge}>{r.stateText}</span></td>

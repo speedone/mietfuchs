@@ -143,8 +143,25 @@ test('Objekt: Listen, Fristen und Abschluss je Objekt aus dem gemerkten Bestand,
     assert.deepEqual(await ids(`/api/units?property=${b.id}`), [b1.id], 'das andere Objekt bleibt, wie es war')
 
     // Fristen: die Abrechnung des Vorjahres nur im Objekt, in dem sie abgeschlossen ist, und gleich nach dem Abschluss
-    await post('/api/tenancies?property=objekt-1', { unitId: a1.id, tenantName: 'Erika', persons: 1, start: '2024-01-01', end: null, prepayments: [] })
+    const erika = await post<Tenancy>('/api/tenancies?property=objekt-1', { unitId: a1.id, tenantName: 'Erika', persons: 1, start: '2024-01-01', end: null, prepayments: [] })
+    // Ausgezogen vor „heute“: Mit einer Kaution erinnert „Demnächst fällig“ an ihre Abrechnung.
+    const max = await post<Tenancy>('/api/tenancies?property=objekt-1', { unitId: a2.id, tenantName: 'Max', persons: 1, start: '2024-01-01', end: '2026-10-31', prepayments: [] })
     await post('/api/costItems?property=objekt-1', { year: 2025, category: 'Grundsteuer', description: 'A', amountCents: 10000, key: 'area' })
+
+    // Anschreiben: Der Text der Vorlage ist kein Teil des Bestands, die Abrechnung nennt ihn trotzdem gleich neu.
+    const letterOf = async () => JSON.stringify((await s.api<Settlement>('/api/settlement/2025?property=objekt-1')).letters?.[erika.id] ?? null)
+    await letterOf()
+    assert.doesNotMatch(await letterOf(), /Gruß aus der Probe/)
+    await s.api('/api/letter-texts', { method: 'PUT', body: JSON.stringify({ texts: { greeting: 'Gruß aus der Probe' } }) })
+    assert.match(await letterOf(), /Gruß aus der Probe/, 'der geänderte Text steht gleich im Anschreiben')
+
+    // Kaution: Nach der Buchung steht die Erinnerung gleich in „Demnächst fällig“.
+    const depositsOf = async () => (await s.api<UpcomingDeadlines>('/api/upcoming?property=objekt-1')).items.filter((i) => i.kind === 'deposit')
+    await depositsOf()
+    assert.deepEqual(await depositsOf(), [])
+    await post('/api/deposit-entries?property=objekt-1', { tenancyId: max.id, date: '2024-01-01', kind: 'received', amountCents: 150000 })
+    assert.deepEqual((await depositsOf()).map((i) => i.kind === 'deposit' && i.tenancyId), [max.id], 'die gebuchte Kaution steht gleich da')
+
     const closedOf = async (property: string) => (await s.api<{ closed: unknown }>(`/api/settlement/2025?property=${property}`)).closed
     assert.equal(await closedOf('objekt-1'), null)
     await post('/api/settlement/2025/close?property=objekt-1', {})
@@ -154,6 +171,11 @@ test('Objekt: Listen, Fristen und Abschluss je Objekt aus dem gemerkten Bestand,
       .filter((i) => i.kind === 'settlement' && i.period === '2025-01')
     assert.deepEqual((await settlementItems('objekt-1')).map((i) => i.kind === 'settlement' && i.closed), [true])
     assert.deepEqual(await settlementItems(b.id), [])
+
+    // Wieder öffnen: Abrechnung und Fristen sagen gleich wieder „offen“.
+    assert.equal((await fetch(`${s.base}/api/settlement/2025/close?property=objekt-1`, { method: 'DELETE' })).status, 200)
+    assert.equal(await closedOf('objekt-1'), null, 'nach dem Wiederöffnen nicht mehr abgeschlossen')
+    assert.deepEqual((await settlementItems('objekt-1')).map((i) => i.kind === 'settlement' && i.closed), [false])
   })
 })
 
