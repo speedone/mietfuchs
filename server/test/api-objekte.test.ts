@@ -14,10 +14,10 @@ import type { JournalGroupView } from '../src/db/journal.ts'
 import { tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
 import { newest, revert } from '../testing/revert.ts'
 import type {
-  CostItem, DepositEntry, FuelDelivery, HeatingPlant, Meter, Payment, Property, Reading, Settlement, TaxReport, Tenancy, Unit, UnitDependents,
+  CostItem, DepositEntry, FuelDelivery, HeatingPlant, Meter, Payment, Property, Reading, Settlement, TaxReport, Tenancy, Unit, UnitDependents, UpcomingDeadlines,
 } from '../../shared/types.ts'
 import {
-  type ClientSettings, type Server, archive, databaseOfV080, errorFrom, jsonOf, restore, startServer, wechsel, withProperties,
+  type ClientSettings, type Server, archive, databaseOfV080, errorFrom, jsonOf, restore, startServer, wechsel, withEnv, withProperties,
 } from '../testing/api.ts'
 
 // ---------- Was mit einer Wohnung gelöscht wird (#142) ----------
@@ -119,6 +119,41 @@ test('Objekt: zwei Objekte rechnen und schließen getrennt ab, auch im selben Ja
     for (const route of ['consumption', 'rentledger', 'taxreport']) {
       assert.equal((await fetch(`${s.base}/api/${route}/2025?property=${b.id}`)).status, 200, route)
     }
+  })
+})
+
+// Die Übersicht „Alle Objekte“ im Cockpit (#700) fragt je Objekt Listen, Fristen und Abrechnung; der Server nimmt sie aus
+// dem gemerkten Bestand und merkt die Eingrenzung je Objekt (#651). Nach einem Schreiben gilt der neue Stand, und kein
+// Objekt sieht etwas vom anderen.
+test('Objekt: Listen, Fristen und Abschluss je Objekt aus dem gemerkten Bestand, nach dem Schreiben neu (#700)', async () => {
+  // Ein fester Tag: Die Abrechnungsfrist 2025 (31.12.2026) liegt in den 90 Tagen von „Demnächst fällig“.
+  await withEnv({ NKA_TEST_TODAY: '2026-11-20' }, async (s) => {
+    const post = <T>(route: string, body: unknown) => s.api<T>(route, { method: 'POST', body: JSON.stringify(body) })
+    const b = await post<Property>('/api/properties', { name: 'Gartenweg 3', kind: 'etw' })
+    const ids = async (route: string) => (await s.api<{ id: string }[]>(route)).map((x) => x.id)
+    const a1 = await post<Unit>('/api/units?property=objekt-1', { name: 'A-EG', areaM2: 50, participates: true })
+    const b1 = await post<Unit>(`/api/units?property=${b.id}`, { name: 'B-EG', areaM2: 50, participates: true })
+    // Zweimal gefragt: Die zweite Antwort kommt aus dem gemerkten Bestand und ist dieselbe.
+    for (let i = 0; i < 2; i++) {
+      assert.deepEqual(await ids('/api/units?property=objekt-1'), [a1.id])
+      assert.deepEqual(await ids(`/api/units?property=${b.id}`), [b1.id])
+    }
+    const a2 = await post<Unit>('/api/units?property=objekt-1', { name: 'A-OG', areaM2: 40, participates: true })
+    assert.deepEqual(await ids('/api/units?property=objekt-1'), [a1.id, a2.id], 'nach dem Schreiben die neue Liste')
+    assert.deepEqual(await ids(`/api/units?property=${b.id}`), [b1.id], 'das andere Objekt bleibt, wie es war')
+
+    // Fristen: die Abrechnung des Vorjahres nur im Objekt, in dem sie abgeschlossen ist, und gleich nach dem Abschluss
+    await post('/api/tenancies?property=objekt-1', { unitId: a1.id, tenantName: 'Erika', persons: 1, start: '2024-01-01', end: null, prepayments: [] })
+    await post('/api/costItems?property=objekt-1', { year: 2025, category: 'Grundsteuer', description: 'A', amountCents: 10000, key: 'area' })
+    const closedOf = async (property: string) => (await s.api<{ closed: unknown }>(`/api/settlement/2025?property=${property}`)).closed
+    assert.equal(await closedOf('objekt-1'), null)
+    await post('/api/settlement/2025/close?property=objekt-1', {})
+    assert.notEqual(await closedOf('objekt-1'), null, 'der Abschluss steht sofort im Bestand')
+    assert.equal(await closedOf(b.id), null, 'im anderen Objekt ist nichts abgeschlossen')
+    const settlementItems = async (property: string) => (await s.api<UpcomingDeadlines>(`/api/upcoming?property=${property}`)).items
+      .filter((i) => i.kind === 'settlement' && i.period === '2025-01')
+    assert.deepEqual((await settlementItems('objekt-1')).map((i) => i.kind === 'settlement' && i.closed), [true])
+    assert.deepEqual(await settlementItems(b.id), [])
   })
 })
 
