@@ -741,3 +741,32 @@ test('„Ablesungen (N)“ ist ein Aufklapper: Pfeil, aria-expanded, aria-contro
   fireEvent.click(knopf)
   expect(screen.getByRole('button', { name: 'Ablesungen (0)' })).toBe(knopf)
 })
+
+// #804: An einem Wärmezähler einer Wohnung ließ sich „Aus der Ferne ablesbar?“ wählen, gespeichert wurde die Antwort nie:
+// Die Seite gab dem Rumpf nur die Anlage des Zählers (bei einer Wohnung keine), und ohne sie fehlte die Antwort im Rumpf.
+test('#804: Wärmezähler einer Wohnung, „Aus der Ferne ablesbar?“ auf „Nein“: die Antwort geht mit', async () => {
+  METERS = [{ id: 'w1', propertyId: 'objekt-1', name: 'Wärme EG', unitId: 'u1', type: 'waerme', unit: 'kWh' }]
+  plants = [{ id: 'p1', propertyId: 'objekt-1', name: '', energy: 'gas', method: 'self', periodStartMonth: null, periodChanges: [], separateSpans: [], units: null }]
+  try {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Zähler bearbeiten' }, { timeout: 5000 }))
+    const remote = (await screen.findByRole('combobox', { name: /Aus der Ferne ablesbar/ })) as HTMLSelectElement
+    expect(remote.value).toBe('')
+    fireEvent.change(remote, { target: { value: 'no' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toMatchObject({ unitId: 'u1', type: 'waerme', remoteReadable: false })
+  } finally {
+    METERS = [{ id: 'm1', propertyId: 'objekt-1', name: 'Wasser EG', unitId: 'u1', type: 'kaltwasser', unit: 'm³' }]
+    plants = []
+  }
+})
+
+// #804 (Nachtrag): Die Beschriftung nennt „M22“ als Beispiel, das Feld nahm aber nur vierstellige Jahre an.
+test('#804: „M20“ aus der Metrologie-Kennzeichnung ergibt einen Vorschlag für das Jahr 2020', async () => {
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: /Zähler anlegen/ }, { timeout: 5000 }))
+  fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Kaltwasser Haus' } })
+  fireEvent.change(screen.getByLabelText(/^Jahreszahl auf dem Zähler/), { target: { value: 'M20' } })
+  expect(screen.getByText(/Vorschlag: geeicht bis Ende \d{4} \(Jahreszahl auf dem Zähler 2020/)).toBeTruthy()
+})

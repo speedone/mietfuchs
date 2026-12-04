@@ -148,7 +148,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement }:
     // Die Heizanlage des Zählers (Heizung PR 9): bei einer die des Objekts, ab zwei die gewählte.
     // Alle Angaben auf einmal (#346, Schritt 3): die Anlage und der übrige Rumpf.
     const plant = meterPlantId(meterForm, plants)
-    const result = meterBody(meterForm, 'error' in plant ? null : plant.plantId)
+    const result = meterBody(meterForm, 'error' in plant ? null : plant.plantId, plants.length > 0)
     if ('error' in plant || 'error' in result) {
       meterErrors.report([...('error' in plant ? plant.problems : []), ...('error' in result ? result.problems : [])])
       return

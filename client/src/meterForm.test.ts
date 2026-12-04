@@ -2,7 +2,7 @@
 // Einheit geändert hat, zeigte „m³“.
 import { describe, expect, test } from 'vitest'
 import { hcaFieldsBody } from './hcaForm'
-import { SCALE_MISSING_WITH_FACTOR, FREE_UNIT_PLACEHOLDER, HEATING_ROLE_HELP, asksCalibration, asksRemote, asksScope, calibrationSuggestion, defaultMeterUnit, emptyMeterForm, heatingRoleLabel, heatingRoleOptions, houseLabel, meterBody, meterDeleteMessage, meterPlantId, meterScaleHint, scaleRequired, meterToForm, meterTypeChoices, meterTypeHint, meterTypeOptionLabel, meterUnitChoices, meterUnitHint, meterUnitOptions, oldEndText, readingDigits, readingText, withMeterType } from './meterForm'
+import { MARKED_YEAR_UNREADABLE, markedYearOf, SCALE_MISSING_WITH_FACTOR, FREE_UNIT_PLACEHOLDER, HEATING_ROLE_HELP, asksCalibration, asksRemote, asksScope, calibrationSuggestion, defaultMeterUnit, emptyMeterForm, heatingRoleLabel, heatingRoleOptions, houseLabel, meterBody, meterDeleteMessage, meterPlantId, meterScaleHint, scaleRequired, meterToForm, meterTypeChoices, meterTypeHint, meterTypeOptionLabel, meterUnitChoices, meterUnitHint, meterUnitOptions, oldEndText, readingDigits, readingText, withMeterType } from './meterForm'
 
 test('Vorgabe der Einheit je Sparte: Wasser m³, Wärme und Strom kWh, Sonstiges leer', () => {
   expect(defaultMeterUnit('kaltwasser')).toBe('m³')
@@ -255,7 +255,14 @@ describe('Eichfrist (Heizung PR 21, #98)', () => {
     const strom = calibrationSuggestion('strom', '2024')
     expect('reason' in strom && strom.reason).toMatch(/hängt von der Bauart ab/)
     expect('reason' in calibrationSuggestion('sonstig', '2024')).toBe(true)
-    expect(calibrationSuggestion('waerme', '22')).toEqual({ reason: 'Bitte nennen Sie die Jahreszahl vierstellig, wie auf dem Zähler.' })
+    expect(calibrationSuggestion('waerme', '22')).toEqual({ reason: MARKED_YEAR_UNREADABLE })
+    // #804: die Metrologie-Kennzeichnung „M20“, auch klein und mit Leerzeichen, gilt als 2020.
+    expect(markedYearOf('M20')).toBe(2020)
+    expect(markedYearOf(' m 22 ')).toBe(2022)
+    expect(markedYearOf('2019')).toBe(2019)
+    expect(markedYearOf('M2020')).toBeNull()
+    expect(markedYearOf('20')).toBeNull()
+    expect(calibrationSuggestion('kaltwasser', 'M22')).toEqual(calibrationSuggestion('kaltwasser', '2022'))
   })
 })
 
