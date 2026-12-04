@@ -1086,7 +1086,11 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   `GET /api/tenancies/:id/rent-increase/comparables`, nur lesend, über alle Objekte (§ 558a Abs. 2 Nr. 4 BGB schließt den
   eigenen Bestand nicht aus). Angeboten wird je Wohnung das heute laufende Mietverhältnis (spätester Beginn) mit der
   Kaltmiete des laufenden Monats, nie die Wohnung des Mieters, Zimmer nur zu Zimmern, Wohnungen nur zu Wohnungen;
-  `centsPerM2` abgerundet. Inklusivmiete, fehlende Wohnfläche oder fehlende Kaltmiete stehen mit Grund unter `skipped`.
+  `centsPerM2` abgerundet, `rentSince` der Monat der Stufe. Lage ist nur das Geschoss, ohne Geschoss der Name der Wohnung
+  (der freie Name kann einen Mieter nennen). Keine Wohnungen und weder angeboten noch genannt: Objekte der Art `sonstiges`
+  und Einheiten ohne Fläche, vermietet ohne Personen (wie `isGarageLike`). Gewerbe und preisgebundenen Wohnraum kennt das
+  Modell nicht; das sagt der Hinweis im Fenster. Inklusivmiete (`costModel` oder `heatingModel`), fehlende Wohnfläche oder
+  fehlende Kaltmiete stehen mit Grund unter `skipped`.
   Sortiert: dasselbe Objekt zuerst, dann nach Abstand der Fläche, dann `compareName`. Ob eine Wohnung vergleichbar ist
   (§ 558 Abs. 2 BGB), entscheidet der Vermieter; der Server prüft es nicht. Tests: rent-comparables.test.ts,
   api-mieterhoehung.test.ts.

@@ -225,11 +225,14 @@ export function comparablesSourceLine(v: { comparison: string; comparisonAuto: s
 }
 // ---------- Vergleichswohnungen aus dem eigenen Bestand (#793) ----------
 
-// Was das Gesetz sagt und was der Vermieter entscheidet; nur, was im Wortlaut steht (§ 558a Abs. 2 Nr. 4, § 558 Abs. 2 BGB).
-export const COMPARABLES_STOCK_HINT = 'Zur Auswahl stehen Ihre übrigen vermieteten Wohnungen mit der Kaltmiete dieses Monats. Das Gesetz verlangt die Entgelte einzelner vergleichbarer Wohnungen und lässt die Benennung von drei genügen (§ 558a Abs. 2 Nr. 4 BGB); Wohnungen Ihres eigenen Bestands schließt es nicht aus. Ob eine Wohnung nach Art, Größe, Ausstattung, Beschaffenheit und Lage vergleichbar ist, entscheiden Sie (§ 558 Abs. 2 BGB). Prüfen Sie die übernommenen Angaben: Mit Anschrift, Geschoss und Lage soll der Mieter die Wohnung finden können.'
+// Was das Gesetz sagt und was der Vermieter entscheidet; nur, was im Wortlaut steht (§ 558a Abs. 2 Nr. 4, § 558 Abs. 2
+// Satz 1 und 2 BGB, gelesen am 04.12.2026 auf gesetze-im-internet.de). Gewerbe und preisgebundenen Wohnraum kennt Mietfuchs
+// nicht; deshalb nennt der Satz beides (Durchsicht S1 bis S3).
+export const COMPARABLES_STOCK_HINT = 'Zur Auswahl stehen Ihre übrigen vermieteten Wohnungen mit der Kaltmiete dieses Monats. Zur Begründung kann Bezug genommen werden auf „entsprechende Entgelte für einzelne vergleichbare Wohnungen; hierbei genügt die Benennung von drei Wohnungen“ (§ 558a Abs. 2 Nr. 4 BGB); Wohnungen Ihres eigenen Bestands schließt der Wortlaut nicht aus. Maßstab ist Wohnraum vergleichbarer Art, Größe, Ausstattung, Beschaffenheit und Lage einschließlich der energetischen Ausstattung und Beschaffenheit in der Gemeinde oder einer vergleichbaren Gemeinde (§ 558 Abs. 2 Satz 1 BGB); ob eine Wohnung das ist, entscheiden Sie. Ausgenommen ist Wohnraum, bei dem die Miethöhe durch Gesetz oder im Zusammenhang mit einer Förderzusage festgelegt worden ist (§ 558 Abs. 2 Satz 2 BGB); solchen Wohnraum und Gewerbe erkennt Mietfuchs nicht, wählen Sie ihn nicht. Prüfen Sie die übernommenen Angaben: Anschrift, Geschoss und Lage sollen dem Mieter die Wohnung zeigen, ohne Namen von Mietern.'
 export const COMPARABLE_HAND = 'Von Hand eingeben'
 const GONE_LABEL = 'Wohnung aus Ihrem Bestand (nicht mehr in der Auswahl)'
 
+const sinceText = (month: string): string => `${month.slice(5, 7)}.${month.slice(0, 4)}`
 const areaText = (m2: number): string => m2.toLocaleString('de-DE', { maximumFractionDigits: 2 })
 // Die Auswahl „Aus Ihrem Bestand“ einer Vergleichswohnung: „Von Hand eingeben“, dann die angebotenen Wohnungen ohne die
 // in den anderen Vergleichswohnungen gewählten. Der gespeicherte Wert steht immer darin, auch solange die Liste lädt oder
@@ -242,7 +245,9 @@ export function comparableUnitOptions(offer: readonly RentComparableCandidate[] 
   if (own !== '' && !list.some((c) => c.unitId === own)) out.push({ value: own, label: GONE_LABEL })
   for (const c of list) {
     if (taken.has(c.unitId) && c.unitId !== own) continue
-    out.push({ value: c.unitId, label: `${c.unitName} (${c.sameProperty ? 'dieses Objekt' : c.propertyName}): ${areaText(c.areaM2)} m², ${fmtEuro(c.centsPerM2)} je m²` })
+    // Der Ort steht dabei (Gemeinde, § 558 Abs. 2 BGB), und seit wann die Miete gilt (letzte sechs Jahre); Durchsicht S2, S5.
+    const where = [c.sameProperty ? 'dieses Objekt' : c.propertyName, c.address === '' ? 'ohne Anschrift' : c.address].filter((x) => x !== '').join(', ')
+    out.push({ value: c.unitId, label: `${c.unitName} (${where}): ${areaText(c.areaM2)} m², ${fmtEuro(c.centsPerM2)} je m² seit ${sinceText(c.rentSince)}` })
   }
   return out
 }

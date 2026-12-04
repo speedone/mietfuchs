@@ -7,6 +7,10 @@
 // - die Wohnung des Mieters selbst nie;
 // - nur Wohnungen mit einem laufenden Mietverhältnis (heute zwischen Beginn und Ende);
 // - ein Zimmer (#573, `parentUnitId`) vergleicht mit Zimmern, eine Wohnung mit Wohnungen;
+// - keine Wohnung und deshalb weder angeboten noch genannt (Durchsicht S4): Einheiten eines Objekts der Art „Sonstiges“
+//   (etwa ein Garagenhof) und Einheiten ohne Fläche, die ohne Bewohner vermietet sind (Garage, Stellplatz; dieselbe
+//   Erkennung wie `isGarageLike` in calc.ts). Gewerbe und preisgebundenen Wohnraum kennt das Modell nicht; das sagt der
+//   Hinweis im Fenster;
 // - mit Grund weggelassen: Inklusivmiete (die Kaltmiete enthält Betriebskosten, die Nettokaltmiete je m² ist unbekannt;
 //   eine Pauschale ist eine eigene Staffel und stört nicht), keine Wohnfläche, keine Kaltmiete im laufenden Monat.
 // Sortiert: zuerst das Objekt der Wohnung, dann nach dem Abstand der Fläche, dann nach Namen. Die Reihenfolge ist ein
@@ -18,9 +22,9 @@ import { compareText } from './apportion.ts'
 export type RentComparablesInput = {
   today: string // 'JJJJ-MM-TT'
   tenancyId: string
-  properties: readonly Pick<Property, 'id' | 'name' | 'address'>[]
+  properties: readonly Pick<Property, 'id' | 'name' | 'kind' | 'address'>[]
   units: readonly Pick<Unit, 'id' | 'propertyId' | 'name' | 'areaM2' | 'floor' | 'parentUnitId'>[]
-  tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'start' | 'end' | 'baseRents' | 'costModel' | 'heatingModel'>[]
+  tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'start' | 'end' | 'persons' | 'baseRents' | 'costModel' | 'heatingModel'>[]
 }
 
 // Mehrzeilige Anschrift des Objekts als eine Zeile, wie sie im Schreiben steht.
@@ -43,6 +47,7 @@ export function rentComparablesOf(input: RentComparablesInput): RentComparableOf
     const t = input.tenancies.filter((x) => x.unitId === u.id && running(x)).sort((a, b) => compareText(a.start, b.start)).at(-1)
     if (!t) continue
     const property = input.properties.find((p) => p.id === u.propertyId)
+    if (property?.kind === 'sonstiges' || (hundredths(u.areaM2) <= 0 && t.persons === 0)) continue
     const propertyName = property?.name ?? ''
     const label = propertyName === '' ? u.name : `${propertyName}, ${u.name}`
     const skip = (reason: string) => skipped.push({ unitId: u.id, label, reason })
@@ -65,9 +70,10 @@ export function rentComparablesOf(input: RentComparablesInput): RentComparableOf
       sameProperty: u.propertyId === ownUnit.propertyId,
       unitName: u.name,
       address: oneLine(property?.address ?? ''),
-      location: [u.floor?.trim() ?? '', u.name.trim()].filter((s) => s !== '').join(', '),
+      // Mit Geschoss nur das Geschoss (Durchsicht S3): Der freie Name der Wohnung kann den Namen eines Mieters tragen
+      // („Wohnung Müller“) und wiederholte sonst das Geschoss („1. OG, OG rechts“). Ohne Geschoss bleibt nur der Name.
+      location: u.floor?.trim() || u.name.trim(),
       areaM2: u.areaM2,
-      monthlyCents: step.monthlyCents,
       centsPerM2: Math.floor((step.monthlyCents * 100) / hundredths(u.areaM2)),
       rentSince: step.from,
     })

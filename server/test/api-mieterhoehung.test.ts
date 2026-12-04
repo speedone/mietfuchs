@@ -58,18 +58,21 @@ test('Mieterhöhung, Vergleichswohnungen aus dem Bestand (#793): über alle Obje
     const own = await post<Unit>(s, `/api/units?property=${a.id}`, { name: 'EG links', areaM2: 60, participates: true, floor: 'EG' })
     const near = await post<Unit>(s, `/api/units?property=${a.id}`, { name: 'OG rechts', areaM2: 64, participates: true, floor: '1. OG' })
     const far = await post<Unit>(s, `/api/units?property=${b.id}`, { name: 'Wohnung 2', areaM2: 61.5, participates: true })
-    const rented = (unitId: string, property: string, cents: number) =>
-      post<Tenancy>(s, `/api/tenancies?property=${property}`, { ...BASE, unitId, tenantName: 'Mieter', persons: 1, start: '2021-01-01', baseRents: [{ from: '2021-01', monthlyCents: cents }] })
+    const inclusive = await post<Unit>(s, `/api/units?property=${b.id}`, { name: 'Wohnung 3', areaM2: 55, participates: true })
+    const rented = (unitId: string, property: string, cents: number, over: Partial<Tenancy> = {}) =>
+      post<Tenancy>(s, `/api/tenancies?property=${property}`, { ...BASE, unitId, tenantName: 'Mieter', persons: 1, start: '2021-01-01', baseRents: [{ from: '2021-01', monthlyCents: cents }], ...over })
     const t = await rented(own.id, a.id, 50000)
     await rented(near.id, a.id, 70400)
     await rented(far.id, b.id, 73800)
+    await rented(inclusive.id, b.id, 80000, { costModel: 'inclusive' })
     const journalBefore = (await journalOf(s)).length
     const offer = await s.api<RentComparableOffer>(`/api/tenancies/${t.id}/rent-increase/comparables?property=${a.id}`)
     assert.deepEqual(offer.candidates.map((c) => [c.unitId, c.address, c.location, c.centsPerM2, c.sameProperty]), [
-      [near.id, 'Gartenweg 1, 12345 Musterstadt', '1. OG, OG rechts', 1100, true],
+      [near.id, 'Gartenweg 1, 12345 Musterstadt', '1. OG', 1100, true],
       [far.id, 'Am Markt 3, 12345 Musterstadt', 'Wohnung 2', 1200, false],
     ])
-    assert.deepEqual(offer.skipped, [])
+    assert.deepEqual(offer.skipped.map((x) => [x.unitId, x.label]), [[inclusive.id, 'Haus B, Wohnung 3']])
+    assert.match(offer.skipped[0]?.reason ?? '', /^Inklusivmiete/)
     assert.equal((await journalOf(s)).length, journalBefore, 'nichts geschrieben')
     assert.equal((await fetch(`${s.base}/api/tenancies/gibtsnicht/rent-increase/comparables`)).status, 404)
   } finally {

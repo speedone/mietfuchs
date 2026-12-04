@@ -6,10 +6,10 @@ import type { Property, Tenancy, Unit } from '../../shared/types.ts'
 import { rentComparablesOf, type RentComparablesInput } from '../src/rentComparables.ts'
 
 const TODAY = '2026-12-04'
-const property = (id: string, over: Partial<Property> = {}): RentComparablesInput['properties'][number] => ({ id, name: `Haus ${id}`, address: `Gartenweg ${id}\n12345 Musterstadt`, ...over })
+const property = (id: string, over: Partial<Property> = {}): RentComparablesInput['properties'][number] => ({ id, name: `Haus ${id}`, kind: 'mfh', address: `Gartenweg ${id}\n12345 Musterstadt`, ...over })
 const unit = (id: string, propertyId: string, areaM2: number, over: Partial<Unit> = {}): RentComparablesInput['units'][number] => ({ id, propertyId, name: `Wohnung ${id}`, areaM2, ...over })
 const tenancy = (id: string, unitId: string, over: Partial<Tenancy> = {}): RentComparablesInput['tenancies'][number] => ({
-  id, unitId, start: '2021-01-01', end: null, baseRents: [{ from: '2021-01', monthlyCents: 60000 }], ...over,
+  id, unitId, start: '2021-01-01', end: null, persons: 1, baseRents: [{ from: '2021-01', monthlyCents: 60000 }], ...over,
 })
 
 function offer(over: Partial<RentComparablesInput> = {}) {
@@ -38,8 +38,9 @@ test('Vergleichswohnungen aus dem Bestand: andere vermietete Wohnungen mit Ansch
   if (!first) return assert.fail('keine Wohnung angeboten')
   assert.deepEqual(first, {
     unitId: 'u1', propertyName: 'Haus a', sameProperty: true, unitName: 'Wohnung u1',
-    address: 'Gartenweg a, 12345 Musterstadt', location: '1. OG links, Wohnung u1',
-    areaM2: 64, monthlyCents: 70400, centsPerM2: 1100, rentSince: '2024-05',
+    // Mit Geschoss nur das Geschoss: Der freie Name der Wohnung kann den Namen eines Mieters tragen (Durchsicht S3).
+    address: 'Gartenweg a, 12345 Musterstadt', location: '1. OG links',
+    areaM2: 64, centsPerM2: 1100, rentSince: '2024-05',
   })
   const other = candidates.find((c) => c.unitId === 'u2')
   if (!other) return assert.fail('Wohnung im anderen Haus fehlt')
@@ -58,19 +59,19 @@ test('Vergleichswohnungen aus dem Bestand: je m² auf den Cent abgerundet', () =
 
 test('Vergleichswohnungen aus dem Bestand: ohne laufendes Mietverhältnis nicht angeboten, mit Inklusivmiete, ohne Fläche oder ohne Kaltmiete mit Grund weggelassen', () => {
   const out = offer({
-    units: [unit('u0', 'a', 60), unit('leer', 'a', 60), unit('aus', 'a', 60), unit('inkl', 'a', 60), unit('garage', 'a', 0), unit('ohne', 'a', 60), unit('spaet', 'a', 60), unit('ok', 'a', 60)],
+    units: [unit('u0', 'a', 60), unit('leer', 'a', 60), unit('aus', 'a', 60), unit('inkl', 'a', 60), unit('flaeche', 'a', 0), unit('ohne', 'a', 60), unit('spaet', 'a', 60), unit('ok', 'a', 60)],
     tenancies: [
       tenancy('own', 'u0'),
       tenancy('t-aus', 'aus', { end: '2026-06-30' }),
       tenancy('t-inkl', 'inkl', { heatingModel: 'inclusive' }),
-      tenancy('t-garage', 'garage'),
+      tenancy('t-flaeche', 'flaeche'),
       tenancy('t-ohne', 'ohne', { baseRents: [] }),
       tenancy('t-spaet', 'spaet', { baseRents: [{ from: '2027-01', monthlyCents: 50000 }] }),
       tenancy('t-ok', 'ok'),
     ],
   })
   assert.deepEqual(out.candidates.map((c) => c.unitId), ['ok'])
-  assert.deepEqual(out.skipped.map((s) => s.unitId), ['inkl', 'garage', 'ohne', 'spaet'])
+  assert.deepEqual(out.skipped.map((s) => s.unitId), ['inkl', 'flaeche', 'ohne', 'spaet'])
   assert.match(out.skipped[0]?.reason ?? '', /Inklusivmiete/)
   assert.match(out.skipped[1]?.reason ?? '', /Wohnfläche/)
   assert.match(out.skipped[2]?.reason ?? '', /Kaltmiete/)
@@ -85,4 +86,43 @@ test('Vergleichswohnungen aus dem Bestand: ein Zimmer vergleicht mit Zimmern, ei
 
 test('Vergleichswohnungen aus dem Bestand: ein unbekanntes Mietverhältnis ergibt nichts', () => {
   assert.equal(rentComparablesOf({ today: TODAY, tenancyId: 'fehlt', properties: [], units: [], tenancies: [] }), null)
+})
+
+test('Vergleichswohnungen aus dem Bestand: Inklusivmiete schon allein über die Betriebskosten, eine Pauschale bleibt angeboten', () => {
+  const out = offer({
+    units: [unit('u0', 'a', 60), unit('inkl', 'a', 60), unit('pausch', 'a', 60)],
+    tenancies: [tenancy('own', 'u0'), tenancy('t-inkl', 'inkl', { costModel: 'inclusive' }), tenancy('t-pausch', 'pausch', { costModel: 'flatRate', heatingModel: 'flatRate' })],
+  })
+  assert.deepEqual(out.candidates.map((c) => c.unitId), ['pausch'])
+  assert.deepEqual(out.skipped.map((s) => s.unitId), ['inkl'])
+})
+
+test('Vergleichswohnungen aus dem Bestand: Wechsel am selben Tag nimmt das neue Mietverhältnis, ein Auszug heute läuft noch', () => {
+  const wechsel = offer({
+    units: [unit('u0', 'a', 60), unit('w', 'a', 50)],
+    tenancies: [
+      tenancy('own', 'u0'),
+      tenancy('alt', 'w', { end: TODAY, baseRents: [{ from: '2021-01', monthlyCents: 40000 }] }),
+      tenancy('neu', 'w', { start: TODAY, baseRents: [{ from: '2026-12', monthlyCents: 55000 }] }),
+    ],
+  })
+  assert.deepEqual(wechsel.candidates.map((c) => [c.unitId, c.centsPerM2]), [['w', 1100]])
+  const auszug = offer({ units: [unit('u0', 'a', 60), unit('w', 'a', 50)], tenancies: [tenancy('own', 'u0'), tenancy('alt', 'w', { end: TODAY })] })
+  assert.deepEqual(auszug.candidates.map((c) => c.unitId), ['w'])
+})
+
+test('Vergleichswohnungen aus dem Bestand: ein Objekt ohne Anschrift ergibt eine leere Anschrift, ohne Geschoss steht der Name als Lage', () => {
+  const out = offer({ properties: [property('a', { address: '' })], units: [unit('u0', 'a', 60), unit('w', 'a', 50, { floor: '  ' })], tenancies: [tenancy('own', 'u0'), tenancy('tw', 'w')] })
+  assert.equal(out.candidates[0]?.address, '')
+  assert.equal(out.candidates[0]?.location, 'Wohnung w')
+})
+
+test('Vergleichswohnungen aus dem Bestand: Garage, Stellplatz und Objekte der Art „Sonstiges“ sind keine Wohnungen, weder angeboten noch genannt (Durchsicht S4)', () => {
+  const out = offer({
+    properties: [property('a'), property('hof', { kind: 'sonstiges' })],
+    units: [unit('u0', 'a', 60), unit('garage', 'a', 0), unit('box', 'hof', 18), unit('w', 'a', 50)],
+    tenancies: [tenancy('own', 'u0'), tenancy('tg', 'garage', { persons: 0 }), tenancy('tb', 'box'), tenancy('tw', 'w')],
+  })
+  assert.deepEqual(out.candidates.map((c) => c.unitId), ['w'])
+  assert.deepEqual(out.skipped, [])
 })

@@ -884,6 +884,8 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   zurück. Je Vergleichswohnung „Aus Ihrem Bestand“ (#793, `comparableUnitOptions`/`takeComparable`, geladen beim ersten
   Wählen des Begründungsmittels): übernimmt Anschrift, Lage, Fläche und Miete je m² in die Felder, danach frei änderbar;
   eine in einer anderen Vergleichswohnung gewählte steht nicht zur Wahl, die gespeicherte immer (auch nicht mehr angeboten).
+  Jede Option nennt Objekt, Anschrift (Gemeinde, § 558 Abs. 2 BGB) und „seit MM.JJJJ“; der Hinweis `COMPARABLES_STOCK_HINT`
+  folgt dem Wortlaut von § 558a Abs. 2 Nr. 4 und § 558 Abs. 2 Satz 1 und 2 BGB (Lexikon `rentJustification` gleichlautend).
   `unitId` geht nicht an den Server. Ohne weitere vermietete Wohnung steht ein Satz statt der Auswahl. Das Fenster öffnet
   außer über „Mehr“ und „Demnächst fällig“ ein Knopf unter der Kaltmiete der Stammdaten (`rentIncreaseOpen`, dieselbe
   Regel wie im Menü). Die Eingaben des Schreibens (`value` des Fensters umfasst sie; Meldungen am Feld über den
