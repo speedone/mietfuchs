@@ -606,7 +606,7 @@ test('Mieterhöhung, Vergleichswohnungen aus dem Bestand: die Auswahl zeigt den 
   const pick = () => screen.getAllByLabelText('Aus Ihrem Bestand') as HTMLSelectElement[]
   expect(pick()[0]?.value).toBe('')
   expect(pick()[0]?.selectedOptions[0]?.textContent).toBe('Von Hand eingeben')
-  expect(screen.getByText(/hierbei genügt die Benennung von drei Wohnungen“ \(§ 558a Abs\. 2 Nr\. 4 BGB\)/)).toBeTruthy()
+  expect(screen.getByText(/nach § 558a Abs\. 2 Nr\. 4 BGB Bezug genommen werden: „entsprechende Entgelte .*hierbei genügt die Benennung von drei Wohnungen“/)).toBeTruthy()
   expect(screen.getByText(/Haus, Wohnung c: Inklusivmiete/)).toBeTruthy()
   fireEvent.change(pick()[0] ?? missing(), { target: { value: 'a' } })
   expect(pick()[0]?.value).toBe('a')
