@@ -852,3 +852,30 @@ test('E-Rechnung: abgelehnt und von der KI ausgewertet, die Prüfung nennt den G
   expect(screen.getByText(/Abschlags- und Teilrechnungen übernimmt Mietfuchs nicht als Kosten\./)).toBeTruthy()
   expect(document.body.textContent).not.toMatch(/Aus der E-Rechnung\s*übernommen/)
 })
+
+// #795: Eine Rechnung über Kaltwasser ließ sich in „Auswertung prüfen“ nicht „nach Verbrauch“ verteilen; die Auswahl
+// bot nur Wohnfläche, Personen und Wohneinheiten. Mit Zählern an den Wohnungen steht der Schlüssel jetzt in der Zeile,
+// samt Zählertyp, und die Entscheidung trägt beides.
+test('#795: „nach Verbrauch (Zähler)“ in der Zeile, mit Zählertyp, geht so in die Vorschau', async () => {
+  const sent: { planned: { decisions: { fields?: LineFields }[] } | null } = { planned: null }
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/plan')) sent.planned = JSON.parse(String(init?.body))
+    return new Response(JSON.stringify({ error: 'nicht nachgebaut' }), { status: 500, headers: { 'content-type': 'application/json' } })
+  })
+  render(<UIProvider><AssessmentReview assessment={crafted({ description: 'Wasser', category: 'Wasser/Abwasser', key: 'persons' })} units={UNITS} meterTypes={['kaltwasser']} onChange={() => {}} /></UIProvider>)
+  fireEvent.change(screen.getByRole('combobox', { name: 'Was geschieht mit „Hausmeister“?' }), { target: { value: 'create' } })
+  const key = screen.getByRole('combobox', { name: 'Umlageschlüssel' })
+  fireEvent.change(key, { target: { value: 'meter' } })
+  expect(key).toHaveProperty('value', 'meter')
+  // Nur ein Zählertyp an den Wohnungen: vorgewählt, im Zustand, nicht nur in der Anzeige.
+  expect(screen.getByRole('combobox', { name: 'Zählertyp' })).toHaveProperty('value', 'kaltwasser')
+  fireEvent.click(screen.getByRole('button', { name: 'Vorschau' }))
+  await waitFor(() => expect(sent.planned).not.toBeNull())
+  expect(sent.planned?.decisions[0]?.fields).toMatchObject({ key: 'meter', allocation: { key: 'meter', meterType: 'kaltwasser' } })
+})
+
+test('#795: ohne Zähler an den Wohnungen bleibt „nach Verbrauch“ aus der Zeile weg', () => {
+  render(<UIProvider><AssessmentReview assessment={crafted({ category: 'Wasser/Abwasser', key: 'persons' })} units={UNITS} onChange={() => {}} /></UIProvider>)
+  const options = within(screen.getByRole('combobox', { name: 'Umlageschlüssel' })).getAllByRole('option').map((o) => o.getAttribute('value'))
+  expect(options).not.toContain('meter')
+})

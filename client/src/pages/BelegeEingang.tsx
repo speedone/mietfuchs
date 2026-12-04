@@ -14,7 +14,7 @@ import LoadGate from '../components/LoadGate'
 import { api, errorText, fmtEuro, loadErrorText } from '../api'
 import { appFetch } from '../access'
 import { aiSummary } from '../aiForm'
-import { type KeyContext } from '../costForm'
+import { costMeterTypes, type KeyContext } from '../costForm'
 import { keepDraft } from '../useDraft'
 import { bookDecisions, greenDecisions, loadOpenAssessments, openBadgeClass, planDecisions } from '../assessment'
 import { assessmentOf, belongsTo, isBusy, storedNote, useEvaluationQueue, waitingLabel, type QueueEntry, type QueueTarget, type StoredPlaces } from '../evaluationQueue'
@@ -803,7 +803,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
               src={receiptHref(v.file)} title={`Beleg ${v.originalName}`} sandbox={/\.(pdf|xml)$/i.test(v.file) ? undefined : ''} />
           )}
           <div className="min-w-0 flex-1">
-            <AssessmentReview assessment={v} units={units} keyContext={keyCtx(v)}
+            <AssessmentReview assessment={v} units={units} keyContext={keyCtx(v)} meterTypes={v.propertyId === propertyId ? costMeterTypes(meters) : []}
               onChange={(next) => { upsert(next); keepInQueue(next); void reloadAll() }}
               onOpenItem={openItemById} onYearDraft={onYearDraft}
               onOpenSettlement={(pid, periodKey) => void switchTo(pid, periodKey).then((ok) => { if (ok) onNavigate('abrechnung') })} />

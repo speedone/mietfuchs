@@ -781,3 +781,24 @@ test('Belegbuchung: das Rechnungsdatum am Beleg zieht in die Auswertung mit, gel
     assert.equal((await s.api<AssessmentView>(`/api/assessments/${a.id}`)).invoiceDate, '2025-04-04')
   }, { invoices: RECHNUNGEN })
 })
+
+// #795: „nach Verbrauch (Zähler)“ aus der Zeile von „Auswertung prüfen“. Die Seite schickt den Schlüssel mit dem
+// Zählertyp als gemerkte Verteilung; angelegt wird eine Position nach Verbrauch dieses Typs, ohne Umweg über das Formular.
+test('Belegbuchung: eine Zeile nach Verbrauch mit Zählertyp legt die Position so an', async () => {
+  await withOllama(async (s) => {
+    const a = assessmentOf(await evaluate(s, 'WASSER', { propertyId: 'objekt-1' }))
+    const line = a.lines[0] ?? assert.fail('keine Zeile')
+    const fields: LineFields = {
+      ...(line.suggestion?.fields ?? assert.fail('kein Vorschlag')),
+      key: 'meter',
+      allocation: { key: 'meter', meterType: 'kaltwasser', directUnitId: null, customShares: null, participantUnitIds: null, externalBasis: null },
+    }
+    const decisions: LineDecision[] = [{ idx: line.idx, action: 'create', fields }]
+    const preview = await jsonOf<BookingPreview>(await postJson(s, `/api/assessments/${a.id}/plan`, { decisions }))
+    assert.equal((await postJson(s, `/api/assessments/${a.id}/book`, { decisions, token: preview.token })).status, 200)
+    const booked = await s.api<AssessmentView>(`/api/assessments/${a.id}`)
+    const id = booked.lines.find((l) => l.idx === line.idx)?.costItemId ?? assert.fail('die Zeile ist nicht gebucht')
+    const item = (await s.api<CostItem[]>('/api/costItems?property=objekt-1')).find((c) => c.id === id) ?? assert.fail('die Position fehlt')
+    assert.deepEqual([item.key, item.meterType], ['meter', 'kaltwasser'])
+  }, { invoices: RECHNUNGEN })
+})
