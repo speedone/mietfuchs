@@ -23,6 +23,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Monate mit Fälligkeit und Betrag, die Summe, die Bankverbindung und auf Wunsch den Zahlungs-QR-Code, bittet um Zahlung
   bis zu einem gewählten Tag und nimmt einen freien Absatz auf; Kosten, Zinsen oder Folgen nennt sie nicht. Fehlt die
   IBAN, sagt es das Fenster. Gespeichert wird nichts.
+
 ### Geändert
 
 - Mieterhöhung mit Vergleichswohnungen: Je Vergleichswohnung lässt sich unter „Aus Ihrem Bestand“ eine Ihrer übrigen
