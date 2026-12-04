@@ -417,6 +417,25 @@ test('Auskunft zur Aufstellung: letzte abgeschlossene Abrechnung des Mieters und
   })
 })
 
+// #791: Die Orientierungszeile nannte das volle Ergebnis der letzten Abrechnung, auch wenn ein Teil schon bezahlt war. Die
+// Auskunft trägt den offenen Rest aus den offenen Posten (#763, settlementClaims.ts), im Vorzeichen des Ergebnisses.
+test('#791: Auskunft zur Aufstellung nennt den offenen Rest der letzten Abrechnung', async () => {
+  await withEnv({ NKA_TEST_TODAY: '2026-01-15' }, async (s) => {
+    const { tenancy } = await stock(s)
+    await s.api(`/api/tenancies/${tenancy.id}`, { method: 'PUT', body: JSON.stringify({ end: '2025-06-30' }) })
+    await post(s, '/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 60000, key: 'area' })
+    assert.equal((await send(s, 'POST', '/api/settlement/2025-01/close', {})).status, 201)
+    const [closed] = await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')
+    const balance = closed?.last?.balanceCents ?? assert.fail('keine letzte Abrechnung')
+    assert.notEqual(balance, 0)
+    assert.equal(closed?.last?.openCents, balance)
+    const paid = -Math.sign(balance) * 1000
+    await post(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-01-10', amountCents: paid, kind: 'settlement' })
+    const [after] = await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')
+    assert.deepEqual(after?.last, { label: '2025', balanceCents: balance, openCents: balance + paid })
+  })
+})
+
 // Durchsicht W1: Ein langes Mietverhältnis, erst seit Kurzem mit Mietfuchs abgerechnet. „Steht noch aus“ nennt nur
 // Zeiträume, deren Abrechnungsfrist (§ 556 Abs. 3 Satz 2 BGB) noch läuft; für ältere ist eine Nachforderung ausgeschlossen.
 test('Auskunft zur Aufstellung: ausstehend nur, solange die Abrechnungsfrist läuft', async () => {
@@ -528,7 +547,7 @@ test('Auskunft zur Aufstellung: getrennte Heizkostenabrechnung je Anlage, abgesc
     const [closed] = await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')
     assert.deepEqual(closed?.pending, ['2025', '2026', 'Heizkosten 2026/2027'])
     const statement = live.statements.find((st) => st.tenancyId === tenancy.id) ?? assert.fail('keine Abrechnung des Mieters')
-    assert.deepEqual(closed?.lastHeating, { label: '2025/2026', balanceCents: statement.balanceCents })
+    assert.deepEqual(closed?.lastHeating, { label: '2025/2026', balanceCents: statement.balanceCents, openCents: statement.balanceCents })
   })
 })
 

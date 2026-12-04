@@ -1539,7 +1539,9 @@ app.get('/api/deposit-entries/statements', async (req, res) => {
       ...ledger.rows.map((r): [string, number] => [r.tenancyId, Math.max(0, -r.closingBalanceCents)]),
       ...ledger.carriedOnly.map((c): [string, number] => [c.tenancyId, c.openCents + c.notDemandableCents]),
     ])
-    return depositStatements(db, await propertyOf(db, req), today(), openRent)
+    // #791: der offene Rest der letzten Abrechnung aus den offenen Posten (#763), im Vorzeichen des Saldos (Guthaben positiv)
+    const openClaims = new Map(claimsOfStock(await readStock(db)).open.map((o): [string, number] => [o.key, -o.openCents]))
+    return depositStatements(db, await propertyOf(db, req), today(), openRent, openClaims)
   }))
 })
 app.post('/api/deposit-entries', async (req, res) => {

@@ -230,8 +230,10 @@ export async function removeDepositEntry(db: Executor, id: string): Promise<bool
 // Getrennt abgerechnete Heizperioden einer Anlage (Weg d, docs/heizung.md) haben eigene Abrechnung, Frist und Abschluss;
 // sie stehen als „Heizkosten …“ unter dem Ausstehenden und mit ihrem Saldo in `lastHeating`, wenn die Anlage die Wohnung
 // versorgt und der Mieter die Heizung abgerechnet bekommt. `openRent`: was laut Mietkonto heute offen ist, je
-// Mietverhältnis (index.ts rechnet es mit dem Mietkonto des laufenden Jahres).
-export async function depositStatements(db: Executor, propertyId: string, today: string, openRent: ReadonlyMap<string, number> = new Map()): Promise<DepositStatementInfo[]> {
+// Mietverhältnis (index.ts rechnet es mit dem Mietkonto des laufenden Jahres). `openClaims` (#791): der offene Rest je
+// Posten der offenen Posten (`claimsOfStock`, Schlüssel `objekt:<Objekt>|<Zeitraum>|<Mietverhältnis>` bzw. `anlage:…`), im
+// Vorzeichen des Saldos; fehlt ein Posten, gilt der volle Saldo als offen.
+export async function depositStatements(db: Executor, propertyId: string, today: string, openRent: ReadonlyMap<string, number> = new Map(), openClaims: ReadonlyMap<string, number> = new Map()): Promise<DepositStatementInfo[]> {
   const rules = await rulesForProperty(db, propertyId)
   const closed = (await readClosedSettlements(db)).filter((c) => c.propertyId === propertyId)
   const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === propertyId)
@@ -261,7 +263,7 @@ export async function depositStatements(db: Executor, propertyId: string, today:
         continue
       }
       const balance = balanceOf(frozen.settlement, t.id)
-      if (balance !== null) last = { label: periodLabel(p), balanceCents: balance }
+      if (balance !== null) last = { label: periodLabel(p), balanceCents: balance, openCents: openClaims.get(`objekt:${propertyId}|${p.key}|${t.id}`) ?? balance }
     }
     let lastHeating: DepositStatementInfo['lastHeating'] = null
     let lastHeatingTo = ''
@@ -278,7 +280,7 @@ export async function depositStatements(db: Executor, propertyId: string, today:
         }
         const balance = balanceOf(frozen.settlement, t.id)
         if (balance !== null && h.to > lastHeatingTo) {
-          lastHeating = { label: periodLabel(h), balanceCents: balance }
+          lastHeating = { label: periodLabel(h), balanceCents: balance, openCents: openClaims.get(`anlage:${plant.id}|${h.key}|${t.id}`) ?? balance }
           lastHeatingTo = h.to
         }
       }

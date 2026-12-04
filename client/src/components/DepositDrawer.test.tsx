@@ -173,7 +173,7 @@ const MOVED_ENTRIES: DepositEntry[] = [
   { id: 'a', tenancyId: 't', date: '2022-01-05', kind: 'received', amountCents: 240000 },
   { id: 'b', tenancyId: 't', date: '2025-12-31', kind: 'interest', amountCents: 1234 },
 ]
-const INFO: DepositStatementInfo = { tenancyId: 't', last: { label: '2024', balanceCents: -18000 }, lastHeating: null, pending: ['2025'], openRentCents: 0 }
+const INFO: DepositStatementInfo = { tenancyId: 't', last: { label: '2024', balanceCents: -18000, openCents: -18000 }, lastHeating: null, pending: ['2025'], openRentCents: 0 }
 
 const LETTER = {
   unit: { name: 'EG links' },
@@ -444,7 +444,7 @@ test('beim Ändern einer Verrechnung mit Miete zählt ihr bisheriger Betrag zum 
 })
 
 test('Heizkostenabrechnung einer Anlage steht in der Aufstellung', () => {
-  render(<UIProvider><DepositDrawer tenancy={MOVED} entries={MOVED_ENTRIES} info={{ ...INFO, lastHeating: { label: '2024/2025', balanceCents: -5000 } }} onChanged={vi.fn()} onClose={vi.fn()} /></UIProvider>)
+  render(<UIProvider><DepositDrawer tenancy={MOVED} entries={MOVED_ENTRIES} info={{ ...INFO, lastHeating: { label: '2024/2025', balanceCents: -5000, openCents: -5000 } }} onChanged={vi.fn()} onClose={vi.fn()} /></UIProvider>)
   const section = screen.getByRole('region', { name: 'Aufstellung zum Auszug' })
   expect(flat(section)).toContain('Heizkostenabrechnung 2024/2025: Nachzahlung 50,00 €')
 })
