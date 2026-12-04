@@ -275,8 +275,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   // Übernahme, damit nie mehr angeboten wird, als gebucht würde.
   const readingReady = (entry: QueueEntry): boolean =>
     isReading(entry) && !!readingOf(entry)?.checked && readingScores.get(entry.id)?.level === 'gruen'
-  // Auswertungen, deren Jahr der Buchung einen ungespeicherten Entwurf hat (Durchsicht zu #309, MUSS 1). Ihre Karte
-  // zeigt ein anderes Jahr, als gebucht würde; „Alle grünen übernehmen“ lässt sie deshalb aus, bis das Jahr
+  // Auswertungen, deren Jahr der Buchung einen ungespeicherten Entwurf hat (Durchsicht zu #309, MUSS 1) oder deren grüne
+  // Zeile geändert ist (Durchsicht zu #795, S2). Ihre Karte zeigt etwas anderes, als gebucht würde; „Alle grünen übernehmen“ lässt sie deshalb aus, bis das Jahr
   // gespeichert oder verworfen ist. Gesperrt wird nicht der ganze Knopf, damit die übrigen Belege weiterlaufen.
   const [yearDrafts, setYearDrafts] = useState<ReadonlySet<string>>(new Set())
   const onYearDraft = useCallback((id: string, dirty: boolean) => setYearDrafts((s) => {
@@ -803,7 +803,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
               src={receiptHref(v.file)} title={`Beleg ${v.originalName}`} sandbox={/\.(pdf|xml)$/i.test(v.file) ? undefined : ''} />
           )}
           <div className="min-w-0 flex-1">
-            <AssessmentReview assessment={v} units={units} keyContext={keyCtx(v)} meterTypes={v.propertyId === propertyId ? costMeterTypes(meters) : []}
+            <AssessmentReview assessment={v} units={units} keyContext={keyCtx(v)} meterTypes={v.propertyId === propertyId && meterData === 'ok' ? costMeterTypes(meters) : []}
               onChange={(next) => { upsert(next); keepInQueue(next); void reloadAll() }}
               onOpenItem={openItemById} onYearDraft={onYearDraft}
               onOpenSettlement={(pid, periodKey) => void switchTo(pid, periodKey).then((ok) => { if (ok) onNavigate('abrechnung') })} />
@@ -885,7 +885,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
         {(greenReady > 0 || heldBack > 0) && (
           <div className="sticky-bar">
             {greenReady > 0 && <><strong>{greenReady}</strong> {plural(greenReady, 'grüner Vorschlag', 'grüne Vorschläge')} bereit.</>}
-            {heldBack > 0 && <span className="muted"> {heldBack === 1 ? '1 Beleg mit ungespeichertem Jahr bleibt außen vor.' : `${heldBack} Belege mit ungespeichertem Jahr bleiben außen vor.`}</span>}
+            {heldBack > 0 && <span className="muted"> {heldBack === 1 ? '1 Beleg mit ungespeichertem Jahr oder geänderter Zeile bleibt außen vor; buchen Sie ihn mit „Vorschau“ und „Buchen“.' : `${heldBack} Belege mit ungespeichertem Jahr oder geänderter Zeile bleiben außen vor; buchen Sie sie mit „Vorschau“ und „Buchen“.`}</span>}
             <div className="grow" />
             {greenReady > 0 && <button className="btn" disabled={adopting} onClick={() => void adoptAllGreen()}>✓ Alle grünen übernehmen</button>}
           </div>

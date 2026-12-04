@@ -1,6 +1,6 @@
 // Die Zelle „Umlageschlüssel“ einer ausgewerteten Position („Auswertung prüfen“, #141, #170).
 // Die Auswahl zeigt den gemerkten Schlüssel als Eintrag, auch wenn er nicht unter den angebotenen
-// einfachen steht: Angezeigt wird, was gespeichert wird. Bei „laut Gemeinschaftsabrechnung“ steht
+// steht: Angezeigt wird, was gespeichert wird. Bei „laut Gemeinschaftsabrechnung“ steht
 // darunter das Feld für die Kosten der Gemeinschaft im Jahr.
 import type { CostKey, MeterType, Unit } from '../types'
 import { KEY_LABELS, METER_TYPE_LABELS, isNotAllocable } from '../types'
@@ -38,7 +38,11 @@ export default function AiKeyCell({ position: p, units, meterTypes = [], onChang
         {aiKeyOptions(p.key, meterTypes).map((k) => <option key={k} value={k}>{KEY_LABELS[k]}</option>)}
       </select>
       {p.key === 'meter' && (
-        <select aria-label="Zählertyp" value={a?.meterType ?? ''} onChange={(e) => onChange({ allocation: meterAllocation(e.target.value === '' ? null : e.target.value as MeterType) })}>
+        <select aria-label="Zählertyp" value={a?.meterType ?? ''} onChange={(e) => {
+          const meterType = e.target.value === '' ? null : e.target.value as MeterType
+          // Nur der Zählertyp wechselt; gemerkte Teilnehmer bleiben (Durchsicht zu #795, S1).
+          onChange({ allocation: a ? { ...a, meterType } : meterAllocation(meterType) })
+        }}>
           {!a?.meterType && <option value="">Zählertyp wählen</option>}
           {meterTypeOptions([...meterTypes], a?.meterType ?? '').map((t) => <option key={t} value={t}>{METER_TYPE_LABELS[t]}</option>)}
         </select>

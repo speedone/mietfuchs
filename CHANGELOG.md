@@ -23,7 +23,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Belege, „Auswertung prüfen“: Eine Rechnung über Kaltwasser oder eine andere Verbrauchsposition lässt sich jetzt direkt
   in der Zeile „nach Verbrauch (Zähler)“ verteilen, mit Auswahl des Zählertyps; bisher boten die Zeilen nur Wohnfläche,
   Personen und Wohneinheiten, und man musste nach dem Buchen in der Position umstellen. Angeboten wird der Schlüssel,
-  sobald Wohnungen des Objekts Zähler haben ([#795](https://github.com/speedone/mietfuchs/issues/795)).
+  sobald Wohnungen des Objekts Zähler haben. „Alle grünen übernehmen“ lässt einen Beleg mit einer geänderten grünen Zeile
+  aus, denn es bucht den Vorschlag und nicht die Änderung; gebucht wird er mit „Vorschau“ und „Buchen“
+  ([#795](https://github.com/speedone/mietfuchs/issues/795)).
 - Zähler einer Wohnung (Wärme, Warmwasser, Heizkostenverteiler): Die Antwort auf „Aus der Ferne ablesbar?“ wurde nicht
   gespeichert und stand beim nächsten Öffnen wieder auf „Weiß ich nicht“. Wer dort schon geantwortet hatte, trägt die
   Antwort nach dem Update bitte noch einmal ein. Das Feld „Jahreszahl auf dem Zähler“ nimmt jetzt auch die Schreibweise

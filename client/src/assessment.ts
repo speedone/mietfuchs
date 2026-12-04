@@ -60,7 +60,8 @@ export function fieldsOf(row: RowDraft): LineFields {
     amountCents: cents(row.amount),
     labor35aCents: cents(row.labor35a),
     key: row.key,
-    // Wer den Schlüssel wechselt, verlässt den gemerkten (AiKeyCell setzt ihn dann auf null).
+    // Wer den Schlüssel wechselt, verlässt den gemerkten (AiKeyCell setzt ihn dann auf null, bei „nach Verbrauch“ auf
+    // einen neuen mit Zählertyp).
     allocation: row.allocation && row.allocation.key === row.key ? row.allocation : null,
     externalTotalCents: cents(row.externalTotalAmount),
   }
@@ -186,6 +187,19 @@ export const isGreen = (l: AssessmentLine): boolean =>
 // „Vorschau“ und „Buchen“.
 export function greenDecisions(view: AssessmentView): LineDecision[] {
   return view.lines.flatMap((l): LineDecision[] => (isGreen(l) && l.suggestion ? [{ idx: l.idx, action: 'create', fields: l.suggestion.fields }] : []))
+}
+
+// Grüne Zeilen, deren Eingaben vom Vorschlag abweichen (Durchsicht zu #795, S2): „Alle grünen übernehmen“ bucht den
+// Vorschlag des Servers, eine geänderte Zeile (Schlüssel, Betrag, verworfen …) also nicht so, wie sie dasteht. Der Eingang
+// hält eine solche Auswertung zurück wie eine mit ungespeichertem Jahr; gebucht wird sie mit „Vorschau“ und „Buchen“.
+export function editedGreenLines(view: AssessmentView, rows: Record<number, RowDraft>): number[] {
+  return view.lines.flatMap((l) => {
+    const row = rows[l.idx]
+    if (!row || !isGreen(l) || !l.suggestion) return []
+    const fresh = initialRow(l)
+    const same = row.action === fresh.action && JSON.stringify(fieldsOf(row)) === JSON.stringify(fieldsOf(fresh))
+    return same ? [] : [l.idx]
+  })
 }
 
 // Die Kostenarten zur Wahl, samt der gespeicherten, auch wenn es sie in der Liste nicht (mehr)

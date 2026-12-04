@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AssessmentView, BookingPreview, MeterType, Unit } from '../types'
 import { errorText, fmtEuro } from '../api'
 import {
-  ampelNote, bookDecisions, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, type RowAction, type RowDraft,
+  ampelNote, bookDecisions, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, type RowAction, type RowDraft,
 } from '../assessment'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import AiKeyCell from './AiKeyCell'
@@ -32,8 +32,8 @@ type Props = {
   meterTypes?: readonly MeterType[]
   onChange: (next: AssessmentView) => void
   onOpenItem?: (costItemId: string) => void
-  // Ob das Jahr der Buchung einen ungespeicherten Entwurf hat (Durchsicht zu #309, MUSS 1): „Alle grünen
-  // übernehmen“ im Eingang bucht eine solche Auswertung nicht.
+  // Ob das Jahr der Buchung einen ungespeicherten Entwurf hat (Durchsicht zu #309, MUSS 1) oder eine grüne Zeile vom
+  // Vorschlag abweicht (Durchsicht zu #795, S2): „Alle grünen übernehmen“ im Eingang bucht eine solche Auswertung nicht.
   onYearDraft?: (assessmentId: string, dirty: boolean) => void
   // #762: Bucht die Auswertung in einen abgeschlossenen Zeitraum, sagt es ein Hinweis mit Sprung zur Abrechnung dieses
   // Zeitraums (wechselt vorher dorthin).
@@ -156,10 +156,11 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
   const year = useDraft(a.year, { scope: a.id, isValid: (y) => years.includes(y) })
   const reportYear = useRef(onYearDraft)
   reportYear.current = onYearDraft
+  const greenEdited = editedGreenLines(a, rows).length > 0
   useEffect(() => {
-    reportYear.current?.(a.id, year.dirty)
+    reportYear.current?.(a.id, year.dirty || greenEdited)
     return () => reportYear.current?.(a.id, false)
-  }, [a.id, year.dirty])
+  }, [a.id, year.dirty, greenEdited])
   // Als Text mit „Jahr ändern“, solange es zum gewählten Jahr passt (Nutzerrückmeldung zu #490: am Handy kostete das Feld
   // je Auswertung eine Zeile). Offen, sobald es abweicht, ein Entwurf besteht oder jemand ändern will.
   const pageYear = useOptionalPeriod()?.year ?? null

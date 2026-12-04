@@ -559,7 +559,7 @@ test('#309: „Alle grünen übernehmen“ bucht keine Auswertung mit ungespeich
   fireEvent.change(yearBox(), { target: { value: String(YEAR - 1) } })
   // Der Beleg zählt nicht mehr als bereit; die Leiste sagt, warum, auch beim einzigen Beleg (Nachprüfung A1).
   await waitFor(() => expect(screen.queryByRole('button', { name: /Alle grünen übernehmen/ })).toBeNull(), SLOW)
-  expect(screen.getByText(/1 Beleg mit ungespeichertem Jahr bleibt außen vor/)).toBeTruthy()
+  expect(screen.getByText(/1 Beleg mit ungespeichertem Jahr oder geänderter Zeile bleibt außen vor/)).toBeTruthy()
   expect(fake.items).toEqual([])
   // Mit „Speichern“ ist das Jahr fest, und die Zeile wird wie auf main nicht mehr grün angeboten,
   // oder eben im gespeicherten Jahr; verworfen kommt das Angebot zurück.
@@ -579,7 +579,7 @@ test('#309: mit einem zweiten Beleg ohne Entwurf bucht „Alle grünen“ nur di
     return found
   }, SLOW)
   fireEvent.change(karten[0] ?? assert.fail('Karte fehlt'), { target: { value: String(YEAR - 1) } })
-  expect(await screen.findByText(/1 Beleg mit ungespeichertem Jahr bleibt außen vor/, {}, SLOW)).toBeTruthy()
+  expect(await screen.findByText(/1 Beleg mit ungespeichertem Jahr oder geänderter Zeile bleibt außen vor/, {}, SLOW)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: /Alle grünen übernehmen/ }))
   await waitFor(() => expect(fake.items).toHaveLength(1), SLOW)
   // Die Übernahme läuft der Reihe nach; auch danach bleibt es bei einer Position.
@@ -878,4 +878,24 @@ test('#795: ohne Zähler an den Wohnungen bleibt „nach Verbrauch“ aus der Ze
   render(<UIProvider><AssessmentReview assessment={crafted({ category: 'Wasser/Abwasser', key: 'persons' })} units={UNITS} onChange={() => {}} /></UIProvider>)
   const options = within(screen.getByRole('combobox', { name: 'Umlageschlüssel' })).getAllByRole('option').map((o) => o.getAttribute('value'))
   expect(options).not.toContain('meter')
+})
+
+// Durchsicht zu #795, S1: Wer nur den Zählertyp wechselt, behält die gemerkten Teilnehmer des Vorjahres; sonst verteilte
+// die Zeile still über alle Wohnungen.
+test('#795: ein anderer Zählertyp lässt die gemerkten Teilnehmer stehen', () => {
+  const allocation = { key: 'meter' as const, meterType: 'kaltwasser' as const, directUnitId: null, customShares: null, participantUnitIds: ['u1'], externalBasis: null }
+  const current = crafted({ description: 'Wasser', category: 'Wasser/Abwasser', key: 'meter', allocation })
+  render(<UIProvider><AssessmentReview assessment={current} units={UNITS} meterTypes={['kaltwasser', 'warmwasser']} onChange={() => {}} /></UIProvider>)
+  fireEvent.change(screen.getByRole('combobox', { name: 'Zählertyp' }), { target: { value: 'warmwasser' } })
+  expect(screen.getByText(/nur EG/)).toBeTruthy()
+})
+
+// Durchsicht zu #795, S2: Die Karte meldet eine geänderte grüne Zeile wie ein ungespeichertes Jahr.
+test('#795: eine geänderte grüne Zeile hält die Auswertung aus „Alle grünen übernehmen“ zurück', () => {
+  const reports: boolean[] = []
+  render(<UIProvider><AssessmentReview assessment={crafted({ description: 'Wasser', category: 'Wasser/Abwasser', key: 'persons' }, { level: 'gruen', preselected: true })} units={UNITS} meterTypes={['kaltwasser']}
+    onChange={() => {}} onYearDraft={(_id, dirty) => reports.push(dirty)} /></UIProvider>)
+  expect(reports.at(-1)).toBe(false)
+  fireEvent.change(screen.getByRole('combobox', { name: 'Umlageschlüssel' }), { target: { value: 'meter' } })
+  expect(reports.at(-1)).toBe(true)
 })
