@@ -25,6 +25,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   bis zu einem gewählten Tag und nimmt einen freien Absatz auf; Kosten, Zinsen oder Folgen nennt sie nicht. Fehlt die
   IBAN, sagt es das Fenster. Gespeichert wird nichts.
 
+## [0.20.1] – 2026-12-04
+
 ### Geändert
 
 - Mieterhöhung: Fehlt nur eine Angabe, steht unter „Rechnung“ jetzt „Angaben fehlen“ statt eines roten „Nicht möglich“;
