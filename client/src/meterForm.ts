@@ -255,14 +255,16 @@ export function meterPlantId(form: Pick<MeterForm, 'unitId' | 'heatingRole' | 'h
   return plants.length === 0 ? { plantId: null } : failed([{ text: 'Bitte wählen Sie die Heizanlage, zu der der Zähler gehört.', field: 'heatingPlantId', short: 'Heizanlage fehlt' }])
 }
 
-export function meterBody(form: MeterForm, plantId: string | null): { body: MeterBody } | MeterError {
+// `hasPlant`: ob das Objekt eine Heizanlage hat. Nicht dasselbe wie `plantId`: Ein Zähler einer Wohnung gehört keiner
+// Anlage (`plantId` null), fragt aber nach § 5 HeizkostenV, sobald es eine gibt (#804: die Antwort ging sonst nie mit).
+export function meterBody(form: MeterForm, plantId: string | null, hasPlant: boolean = plantId !== null): { body: MeterBody } | MeterError {
   const problems: Problem<MeterField>[] = []
   if (!form.name.trim()) problems.push({ text: 'Bitte einen Namen für den Zähler angeben.', field: 'name', short: 'Name fehlt' })
   if (form.type === 'hkv' && !form.unitId) {
     problems.push({ text: 'Ein Heizkostenverteiler sitzt an einem Heizkörper einer Wohnung. Bitte wählen Sie die Wohnung.', field: 'unitId', short: 'Wohnung fehlt' })
   }
   const role = form.heatingRole !== '' && heatingRoleOptions(form, plantId !== null).includes(form.heatingRole) ? form.heatingRole : null
-  const asks = asksRemote({ ...form, heatingRole: role ?? '' }, plantId !== null)
+  const asks = asksRemote({ ...form, heatingRole: role ?? '' }, hasPlant)
   const number = form.meterNumber.trim()
   const hca = hcaFieldsBody(form.type, form.hca)
   if ('error' in hca) problems.push({ text: hca.error })
@@ -302,7 +304,7 @@ export function meterBody(form: MeterForm, plantId: string | null): { body: Mete
       // Heizkostenverteiler sind nicht eichpflichtig (Entwurf 3.12): nie ein Eichjahr.
       calibratedUntil: asksCalibration(form) && until.kind === 'year' ? until.year : null,
       scope: asksScope({ ...form, heatingRole: role ?? '' }) && form.scope === 'common' ? 'common' : null,
-      ...(plantId === null ? {} : {
+      ...(!hasPlant ? {} : {
         remoteReadable: asks && form.remote !== '' ? form.remote === 'yes' : null,
       }),
       // Das Einbaudatum steht bei jedem Zähler im Formular (Systemprüfung): Ab ihm verlangt die Ampel „Zählerstände“
@@ -342,10 +344,25 @@ const ASK_SOURCE = 'Tragen Sie das Jahr ein, das der Messdienst oder der Eichsch
 // Der Vorschlag „geeicht bis“ aus der Jahreszahl auf dem Zähler (Eichmarke: das Jahr, in dem die Frist beginnt,
 // Anlage 8 MessEV; Kennzeichnung „M22“: das Jahr der Anbringung, als Jahr des Inverkehrbringens vermutet). Das Ende
 // rechnet shared/calibration.ts; alle Zahlen und Daten kommen aus dem Register.
+export const MARKED_YEAR_UNREADABLE = 'Bitte nennen Sie die Jahreszahl wie auf dem Zähler: vierstellig oder als „M“ mit den letzten beiden Ziffern des Jahres (etwa „M22“).'
+// Die Jahreszahl auf dem Zähler: vierstellig wie auf der Eichmarke oder wie in der Metrologie-Kennzeichnung nach der
+// Messgeräterichtlinie, ein „M“ mit den letzten beiden Ziffern des Jahres (#804: „M20“ ergab vorher keinen Vorschlag,
+// obwohl die Beschriftung „M22“ als Beispiel nennt). Eine bloße zweistellige Zahl bleibt unlesbar.
+// Ein „M“-Jahr nach dem laufenden steht auf keinem Zähler (Durchsicht K2: „M99“ ergab sonst einen Vorschlag für 2105).
+export function markedYearOf(text: string, thisYear: number = new Date().getUTCFullYear()): number | null {
+  const t = text.trim()
+  if (/^[1-9]\d{3}$/.test(t)) return Number(t)
+  const m = /^m\s*(\d{2})$/i.exec(t)
+  if (m?.[1] === undefined) return null
+  const year = 2000 + Number(m[1])
+  return year > thisYear ? null : year
+}
+// Die Jahreszahl ist nur eine Hilfe für den Vorschlag (Durchsicht zu #804, Soll 1): Wer sie einträgt und speichert, ohne
+// den Vorschlag zu übernehmen, fand sie beim nächsten Öffnen nicht wieder.
+export const MARKED_YEAR_HINT = 'Nur eine Hilfe: Mietfuchs schlägt daraus das Jahr vor. Gespeichert wird „Geeicht bis Ende (Jahr)“, also erst nach „Übernehmen“ oder eigener Eingabe dort.'
 export function calibrationSuggestion(type: MeterType, markedYear: string): { year: number; text: string } | { reason: string } {
-  const text = markedYear.trim()
-  if (!/^[1-9]\d{3}$/.test(text)) return { reason: 'Bitte nennen Sie die Jahreszahl vierstellig, wie auf dem Zähler.' }
-  const year = Number(text)
+  const year = markedYearOf(markedYear)
+  if (year === null) return { reason: MARKED_YEAR_UNREADABLE }
   const end = calibrationEnd(type, year)
   if (end.kind === 'notInRegister') {
     return { reason: `Für diese Sparte schlägt Mietfuchs kein Jahr vor, denn ihre Eichfrist hängt von der Bauart ab. ${ASK_SOURCE.replace('der Messdienst', 'der Versorger, der Messdienst')}` }
