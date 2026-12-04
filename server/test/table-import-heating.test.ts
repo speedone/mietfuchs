@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { closedHeatingPeriods, heatingClosedForReading, heatingClosedForTenancy } from '../src/tableImport/heatingClosed.ts'
-import type { PeriodKey } from '../../shared/types.ts'
+import { periodKey } from '../../shared/period.ts'
 
 const calendar = { startMonth: 1, changes: [] }
 const units = [
@@ -17,9 +17,9 @@ const plants = [
   { id: 'B', periodStartMonth: null, periodChanges: [], units: null },
 ]
 const closed = [
-  { plantId: 'A', period: '2024-05' as PeriodKey },
-  { plantId: 'B', period: '2023-01' as PeriodKey },
-  { plantId: 'weg', period: '2024-01' as PeriodKey },
+  { plantId: 'A', period: periodKey('2024-05') },
+  { plantId: 'B', period: periodKey('2023-01') },
+  { plantId: 'weg', period: periodKey('2024-01') },
 ]
 const periods = closedHeatingPeriods(plants, closed, calendar)
 

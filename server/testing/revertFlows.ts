@@ -50,7 +50,24 @@ const send = async (s: Server, method: string, url: string, body?: unknown): Pro
 const json = async <T>(res: Response): Promise<T | null> => (res.ok ? ((await res.json()) as T) : null)
 const get = async <T>(s: Server, url: string, fallback: T): Promise<T> => (await json<T>(await send(s, 'GET', url))) ?? fallback
 
-const RENT_ANSWERS = ['agreed', 'partial', 'withdrawn', 'refused'] as const
+// Einlesen aus einer Tabelle (#695): Vorschau, dann mit ihrer Marke einlesen. Scheitert die Vorschau oder ist sie nicht
+// bereit, scheitert der Lauf mit Ansage, statt dass die Routen still nichts mehr üben.
+let tableTurn = 0
+async function importTable(s: Server, kind: 'readings' | 'tenancies', csv: string): Promise<void> {
+  const form = (fields: Record<string, string>): FormData => {
+    const fd = new FormData()
+    fd.append('table', new Blob([csv], { type: 'text/csv' }), 'tabelle.csv')
+    for (const [k, v] of Object.entries(fields)) fd.append(k, v)
+    return fd
+  }
+  const planned = await fetch(`${s.base}/api/import/${kind}/plan${Q}`, { method: 'POST', body: form({}) })
+  const plan = await json<{ ready: boolean, token: string }>(planned)
+  if (!plan?.ready) throw new Error(`Tabelle einlesen (${kind}): Vorschau nicht bereit: ${JSON.stringify(plan)}`)
+  const done = await fetch(`${s.base}/api/import/${kind}${Q}`, { method: 'POST', body: form({ token: plan.token }) })
+  if (!done.ok) throw new Error(`Tabelle einlesen (${kind}): HTTP ${done.status}: ${await done.text()}`)
+}
+
+const RENT_ANSWERS =['agreed', 'partial', 'withdrawn', 'refused'] as const
 let rentAnswerTurn = 0
 // Ein Entwurf einer Mieterhöhung am ersten laufenden Mietverhältnis (Schritte oben), oder `null`. Ohne `ctx.rng` (siehe oben).
 async function rentIncreaseDraft(ctx: Ctx): Promise<(Row & { token: string; createdOn: string }) | null> {
@@ -313,7 +330,16 @@ export const STEPS: readonly Step[] = [
       await send(ctx.s, 'POST', `/api/heating-plants/${p.id}/deliveries`, { label: `Lieferung ${word(ctx.rng)}`, invoiceFrom: '2025-07-01', invoiceTo: '2025-12-31', emissionsKg: int(ctx.rng, 1000, 6000), ...oil })
     },
   },
-  { name: 'Lieferung ändern', routes: ['PUT /api/fuel-deliveries/:id'], run: async (ctx) => { const d = pick(ctx.rng, ctx.deliveries); if (d) await send(ctx.s, 'PUT', `/api/fuel-deliveries/${d.id}`, { label: `Lieferung ${word(ctx.rng)}` }) } },
+  // Ohne Lieferung legt der Schritt eine an der laufenden Anlage an: Sonst hinge die Abdeckung der Route daran, ob die
+  // Zufallsfolge zuvor eine Lieferung stehen lässt (gefunden bei #695, als zwei neue Schritte die Folge verschoben).
+  {
+    name: 'Lieferung ändern', routes: ['POST /api/heating-plants/:id/deliveries', 'PUT /api/fuel-deliveries/:id'],
+    run: async (ctx) => {
+      const p = livePlant(ctx)
+      const d = pick(ctx.rng, ctx.deliveries) ?? (p ? await json<Row>(await send(ctx.s, 'POST', `/api/heating-plants/${p.id}/deliveries`, { label: 'Lieferung Nachtrag', invoiceFrom: '2025-07-01', invoiceTo: '2025-12-31', emissionsKg: 2000, ...(p.energy === 'oil' ? { deliveredAt: '2025-03-15', quantity: 1500, quantityUnit: 'l' } : {}) })) : null)
+      if (d) await send(ctx.s, 'PUT', `/api/fuel-deliveries/${d.id}`, { label: `Lieferung ${word(ctx.rng)}` })
+    },
+  },
   { name: 'Lieferung löschen', routes: ['DELETE /api/fuel-deliveries/:id'], run: async (ctx) => { const d = pick(ctx.rng, ctx.deliveries); if (d) await send(ctx.s, 'DELETE', `/api/fuel-deliveries/${d.id}`) } },
   {
     name: 'Brennstoffvorrat speichern', routes: ['PUT /api/heating-plants/:id/periods/:period/stock'],
@@ -463,6 +489,25 @@ export const STEPS: readonly Step[] = [
       const done = await json<Tx[]>(await send(ctx.s, 'GET', '/api/bank/transactions?state=done')) ?? []
       const link = pick(ctx.rng, done.flatMap((d) => d.links))
       if (link && ctx.rng() < 0.5) await send(ctx.s, 'DELETE', `/api/bank/links/${link.id}${link.created && ctx.rng() < 0.5 ? '?payment=delete' : ''}`)
+    },
+  },
+  // ---------- Einlesen aus einer Tabelle (#695) ----------
+  // Ohne `ctx.rng`: Zähler bzw. Wohnung mit eigener Kennung legt der Schritt selbst an, damit die Zeile eindeutig trifft
+  // und weder Wahl noch Rückfrage entsteht. 2026 liegt in keinem Zeitraum, den die Schritte abschließen.
+  {
+    name: 'Zählerstände aus einer Tabelle einlesen', routes: ['POST /api/meters', 'POST /api/import/readings'],
+    run: async ({ s }) => {
+      const n = ++tableTurn
+      const meter = await json<Row>(await send(s, 'POST', '/api/meters', { propertyId: P, name: `Tabelle ${n}`, meterNumber: `TAB-${n}`, unitId: null, type: 'kaltwasser', unit: 'm³' }))
+      if (meter) await importTable(s, 'readings', `Zählernummer;Datum;Stand\r\nTAB-${n};15.01.2026;${n}\r\n`)
+    },
+  },
+  {
+    name: 'Mietverhältnisse aus einer Tabelle einlesen', routes: ['POST /api/units', 'POST /api/import/tenancies'],
+    run: async ({ s }) => {
+      const n = ++tableTurn
+      const unit = await json<Row>(await send(s, 'POST', '/api/units', { propertyId: P, name: `Tabelle ${n}`, areaM2: 40, participates: true, selfUsed: false }))
+      if (unit) await importTable(s, 'tenancies', `Wohnung;Mieter;Einzug;Auszug;Personen;Kaltmiete;Vorauszahlung;Gilt ab\r\nTabelle ${n};Mieter Tabelle ${n};01.01.2026;;1;500;100;\r\n`)
     },
   },
   // ---------- Belege ----------
