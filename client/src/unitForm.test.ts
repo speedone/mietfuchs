@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { calendarPeriod, periodKey } from '../../shared/period.ts'
 import type { CostItem, HeatingPlant, MeterType, Tenancy, Unit } from './types'
 import { usageOf } from './types'
-import { EMPTY_UNIT_FORM, buildUnitBody, connectionSummary, connectionTypes, flatIdsWithRooms, parentUnitOptions, roomCountOf, setConnected, unitDeleteBlocked, unitDeleteMessage, unitMoveLock, unitMoveQuestion, unitPropertyOptions, unitToForm, waterConnectionAsked, zeroAreaUnits, missingAreaCheck, type UnitForm } from './unitForm'
+import { EMPTY_UNIT_FORM, buildUnitBody, connectionSummary, connectionTypes, flatIdsWithRooms, parentUnitOptions, roomCountOf, setConnected, unitDeleteBlocked, unitDeleteMessage, unitMoveLock, unitMoveQuestion, unitPropertyOptions, unitToForm, waterConnectionAsked, zeroAreaUnits, missingAreaCheck, unitKindOptions, areaLabelOf, personsAsked, type UnitForm } from './unitForm'
 
 const form = (patch: Partial<UnitForm> = {}): UnitForm => ({
   ...EMPTY_UNIT_FORM, name: 'EG', areaM2: '80', ...patch,
@@ -469,5 +469,57 @@ describe('Objekt einer Wohnung (#180)', () => {
     expect(q?.message).toMatch(/abgeschlossene Abrechnung/)
     expect(unitMoveQuestion({ name: 'EG', from: 'objekt-1', to: 'objekt-2', tenancies: 1 }, props)?.message).toMatch(/ihr Mietverhältnis samt/)
     expect(unitMoveQuestion({ name: 'EG', from: 'objekt-1', to: 'objekt-2', tenancies: 0 }, props)?.message).not.toMatch(/Mietverhältnis/)
+  })
+})
+
+// ---------- Art der Einheit (#316, #697; Umsatzsteuer Stufe 1, Plan S1-1.2) ----------
+
+describe('Art der Einheit', () => {
+  test('ohne Wahl ist das Feld leer und der Rumpf trägt null', () => {
+    const u: Unit = { id: 'u1', propertyId: 'p', name: 'Garage 1', areaM2: 0, participates: true }
+    expect(unitToForm(u).kind).toBe('')
+    expect(body(form()).kind).toBeNull()
+    expect(body(form()).kindChanges).toEqual([])
+  })
+
+  test('gewählt: ins Formular und zurück, Staffel nach Datum', () => {
+    const u: Unit = { id: 'u1', propertyId: 'p', name: 'EG', areaM2: 90, participates: true, kind: 'gewerbe', kindChanges: [{ from: '2027-01-01', kind: 'wohnung' }] }
+    const f = unitToForm(u)
+    expect(f.kind).toBe('gewerbe')
+    expect(f.kindChanges).toEqual([{ from: '2027-01-01', kind: 'wohnung' }])
+    const b = body({ ...f, kindChanges: [{ from: '2028-01-01', kind: 'lager' }, ...f.kindChanges] })
+    expect(b.kind).toBe('gewerbe')
+    expect(b.kindChanges).toEqual([{ from: '2027-01-01', kind: 'wohnung' }, { from: '2028-01-01', kind: 'lager' }])
+  })
+
+  test('ein Zimmer erbt die Art der Wohnung und schickt keine eigene', () => {
+    const b = body(form({ parentUnitId: 'w', kind: 'gewerbe', kindChanges: [{ from: '2027-01-01', kind: 'wohnung' }] }))
+    expect(b.kind).toBeNull()
+    expect(b.kindChanges).toEqual([])
+  })
+
+  test('Umbau ohne Tag, doppelt oder ohne Änderung meldet sich an der Zeile', () => {
+    const r = buildUnitBody(form({ kind: 'gewerbe', kindChanges: [{ from: '', kind: 'wohnung' }] }))
+    expect('problems' in r && r.problems.map((p) => [p.field, p.short])).toEqual([['kindChange.0', 'Datum fehlt']])
+    const same = buildUnitBody(form({ kind: 'gewerbe', kindChanges: [{ from: '2027-01-01', kind: 'gewerbe' }] }))
+    expect('problems' in same && same.problems.map((p) => [p.field, p.short])).toEqual([['kindChange.0', 'Keine Änderung']])
+    const twice = buildUnitBody(form({ kind: 'gewerbe', kindChanges: [{ from: '2027-01-01', kind: 'wohnung' }, { from: '2027-01-01', kind: 'lager' }] }))
+    expect('problems' in twice && twice.problems.map((p) => [p.field, p.short])).toEqual([['kindChange.1', 'Tag doppelt']])
+  })
+
+  test('die Auswahl bietet „nicht gewählt“ und die vier Arten', () => {
+    expect(unitKindOptions().map((o) => [o.value, o.label])).toEqual([
+      ['', 'nicht gewählt'], ['wohnung', 'Wohnung'], ['gewerbe', 'Gewerbe (Laden, Praxis, Büro)'], ['stellplatz', 'Stellplatz oder Garage'], ['lager', 'Lager oder Keller'],
+    ])
+  })
+
+  test('bei Gewerbe heißt die Fläche Nutzfläche, Personen entfallen', () => {
+    expect(areaLabelOf('gewerbe')).toBe('Nutzfläche (m²)')
+    expect(areaLabelOf('')).toBe('Wohnfläche (m²)')
+    expect(areaLabelOf('wohnung')).toBe('Wohnfläche (m²)')
+    expect(personsAsked('gewerbe')).toBe(false)
+    expect(personsAsked('')).toBe(true)
+    expect(body(form({ kind: 'gewerbe', usage: 'eigen', selfPersons: '2' })).selfPersons).toBeNull()
+    expect(body(form({ usage: 'eigen', selfPersons: '2' })).selfPersons).toBe(2)
   })
 })

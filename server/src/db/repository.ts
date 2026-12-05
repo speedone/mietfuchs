@@ -45,8 +45,9 @@ import { selfActive, selfFromOf } from '../heating.ts'
 import { captureOf, coversPeriod, hotWaterOf } from '../hca.ts'
 import { and, count, desc, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
-import type { BillingPeriod, CaretakerTaskSpan, CostItem, EquipmentKind, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UsageChange, RentChangeReason, RentIndexValue, RentKind } from '../../../shared/types.ts'
+import type { BillingPeriod, CaretakerTaskSpan, CostItem, EquipmentKind, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UnitKind, UnitKindChange, UsageChange, RentChangeReason, RentIndexValue, RentKind } from '../../../shared/types.ts'
 import { usageChangesOf } from '../../../shared/unitUsage.ts'
+import { isUnitKind, kindChangesOf } from '../../../shared/unitKind.ts'
 import { hasKnownUnits, unitKey, unitLabel, unitProblem } from '../../../shared/meterUnits.ts'
 import { CALENDAR_RULES, calendarPeriod, paymentYear, formatDayRange, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodMonths, periodOfKey, periodsBetween, rulesOf, spansTwoYears, startYearOf } from '../../../shared/period.ts'
 import { heatingPeriodsEndingIn, isObjectPeriod, plantRules, plantSpan, servesUnit, spanOf } from '../../../shared/heatingPeriod.ts'
@@ -87,7 +88,7 @@ import {
   aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, costItemDevice, costItemKeyAgreed, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
-  readings, rentIncreases, settings, tenancies, unitLocalRents, unitNoConnection, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads, damages,
+  readings, rentIncreases, settings, tenancies, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads, damages,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
 import { RENT_DATA_TEXTS, RENT_DUE_TEXTS } from './errors.ts'
@@ -622,6 +623,30 @@ function readUsageChanges(v: unknown): UsageChange[] | undefined {
   return changes
 }
 
+// Art der Einheit (#316): bekannt oder nicht gewählt. Ein unbekannter Wert ist eine 400 mit Satz und wird nicht still
+// gelöscht: Sonst fiele eine gewählte Art ohne Nachricht auf „nicht gewählt“ zurück.
+const UNIT_KIND_TEXT = 'Die Art der Einheit ist Wohnung, Gewerbe, Stellplatz oder Lager, oder sie bleibt offen. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.'
+function readUnitKind(v: unknown): UnitKind | undefined {
+  if (v === null || v === undefined || v === '') return undefined
+  if (!isUnitKind(v)) throw new HeatingError(400, UNIT_KIND_TEXT)
+  return v
+}
+// Die Staffel der Art (#316) wie die Nutzungswechsel: Einträge mit Tag und bekannter Art, danach `kindChangesOf`
+// (gültige Tage, am selben Tag der letzte, nach Datum). Fällt jeder Eintrag weg, ist das eine 400; `null` leert.
+const KIND_CHANGES_TEXT = 'Die Wechsel der Art brauchen je Zeile einen Tag (JJJJ-MM-TT) und eine Art (Wohnung, Gewerbe, Stellplatz oder Lager). Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.'
+function readKindChanges(v: unknown): UnitKindChange[] | undefined {
+  if (v === null) return undefined
+  if (!Array.isArray(v)) throw new HeatingError(400, KIND_CHANGES_TEXT)
+  const raw = v.flatMap((x): UnitKindChange[] => {
+    if (typeof x !== 'object' || x === null) return []
+    const r = x as Record<string, unknown>
+    return typeof r.from === 'string' && isUnitKind(r.kind) ? [{ from: r.from, kind: r.kind }] : []
+  })
+  const changes = kindChangesOf({ kindChanges: raw })
+  if (v.length > 0 && changes.length === 0) throw new HeatingError(400, KIND_CHANGES_TEXT)
+  return changes
+}
+
 function mergeUnit(current: Unit, body: unknown): Unit {
   return {
     id: current.id,
@@ -638,6 +663,8 @@ function mergeUnit(current: Unit, body: unknown): Unit {
     // Nutzungswechsel (#259): gültige Tage und bekannte Nutzungen, am selben Tag der letzte, nach Datum
     // (`usageChangesOf`, dieselbe Regel wie beim Rechnen). Krumm wird geradegerückt, nicht abgelehnt.
     usageChanges: merged(body, 'usageChanges', current.usageChanges, readUsageChanges),
+    kind: merged(body, 'kind', current.kind ?? undefined, readUnitKind),
+    kindChanges: merged(body, 'kindChanges', current.kindChanges, readKindChanges),
     rooms: merged(body, 'rooms', current.rooms, asOptionalNumber),
     // Die Wohnung, in der die Einheit als Zimmer liegt (#573); `null` oder leer löst die Verknüpfung.
     parentUnitId: merged(body, 'parentUnitId', current.parentUnitId, (v) => (typeof v === 'string' && v !== '' ? v : undefined)),
@@ -3243,7 +3270,7 @@ const orNull = <T>(value: T | undefined): T | null => value ?? null
 const unitRow = (u: Unit) => ({
   id: u.id, propertyId: u.propertyId, name: u.name, areaM2: u.areaM2, participates: u.participates,
   selfUsed: orNull(u.selfUsed), selfPersons: orNull(u.selfPersons), mea: orNull(u.mea), rooms: orNull(u.rooms),
-  floor: orNull(u.floor), notes: orNull(u.notes), parentUnitId: orNull(u.parentUnitId),
+  floor: orNull(u.floor), notes: orNull(u.notes), parentUnitId: orNull(u.parentUnitId), kind: orNull(u.kind),
 })
 const tenancyRow = (t: Tenancy) => ({
   id: t.id, unitId: t.unitId, tenantName: t.tenantName, persons: t.persons, start: t.start, end: t.end,
@@ -3437,6 +3464,9 @@ async function writeUnitChildren(db: Executor, u: Unit): Promise<void> {
   await db.delete(unitUsageChanges).where(eq(unitUsageChanges.unitId, u.id))
   const changes = u.usageChanges ?? []
   if (changes.length > 0) await db.insert(unitUsageChanges).values(changes.map((c) => ({ unitId: u.id, from: c.from, usage: c.usage })))
+  await db.delete(unitKindChanges).where(eq(unitKindChanges.unitId, u.id))
+  const kinds = u.kindChanges ?? []
+  if (kinds.length > 0) await db.insert(unitKindChanges).values(kinds.map((c) => ({ unitId: u.id, from: c.from, kind: c.kind })))
 }
 
 const unitCollection: Collection<Unit> = {

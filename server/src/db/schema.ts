@@ -14,6 +14,7 @@ import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex
 import type {
   ArchiveReason,
   CaretakerTask,
+  UnitKind,
   UnitUsage,
   BrowserId,
   AgreedOtherwise,
@@ -128,6 +129,8 @@ export const HEATING_MODELS = exactly<HeatingModel>()([...COST_MODELS, 'selfSupp
 export const SELF_SUPPLY_KINDS = exactly<SelfSupplyKind>()(['perUnit', 'central'] as const)
 // Die Nutzung einer Einheit ab einem Tag (#259).
 export const UNIT_USAGES = exactly<UnitUsage>()(['vermietet', 'eigen', 'ausgenommen'] as const)
+// Die Art einer Einheit (#316, #697; shared/unitKind.ts); `NULL` heißt nicht gewählt.
+export const UNIT_KINDS = exactly<UnitKind>()(['wohnung', 'gewerbe', 'stellplatz', 'lager'] as const)
 export const METER_TYPES = exactly<MeterType>()(['kaltwasser', 'warmwasser', 'strom', 'waerme', 'hkv', 'sonstig'] as const)
 export const HEATING_PARTS = exactly<HeatingPart>()(['fuel', 'operating', 'metering'] as const)
 // Betriebsstrom der Heizung (Heizung PR 15, #212): an Heizkosten `included`, am Allgemeinstrom `deduction`.
@@ -332,6 +335,9 @@ export const units = sqliteTable(
     // Die Wohnung, in der die Einheit als Zimmer liegt (#573); NULL heißt keine. `RESTRICT`: Eine Wohnung mit Zimmern wird
     // nicht still gelöscht (das Repository sagt vorher mit einem Satz, 409). Fremdschlüssel und Bedingung im zweiten Schritt.
     parentUnitId: text('parent_unit_id').references((): AnySQLiteColumn => units.id, { onDelete: 'restrict' }),
+    // Art der Einheit (#316, #697), erste Stufe der Staffel `unit_kind_changes`; `NULL` heißt nicht gewählt und rechnet
+    // wie bisher (Vermutung „garagenähnlich“ in calc.ts). Keine Datenanweisung: Kein Schritt setzt eine Art.
+    kind: text('kind', { enum: UNIT_KINDS }),
   },
   (t) => [
     // Eine negative Wohnfläche verkleinerte die Verteilbasis und triebe damit die Mieteranteile
@@ -344,6 +350,8 @@ export const units = sqliteTable(
     notNegative('units_mea_not_negative', 'mea'),
     // Ein Zimmer liegt nie in sich selbst (#573); die übrigen Regeln (Objekt, Ebene, Mietverhältnis) kennt nur das Repository.
     check('units_parent_valid', sql.raw('"parent_unit_id" IS NULL OR "parent_unit_id" <> "id"')),
+    // Art der Einheit (#316): nur bekannte Werte oder nicht gewählt. Eigener Schritt nach der Spalte (Neubau, #94).
+    check('units_kind_known', sql.raw(`"kind" IS NULL OR "kind" IN (${UNIT_KINDS.map((k) => `'${k}'`).join(', ')})`)),
   ],
 )
 
@@ -1780,6 +1788,26 @@ export const unitUsageChanges = sqliteTable(
     primaryKey({ columns: [t.unitId, t.from] }),
     oneOf('unit_usage_changes_usage_known', 'usage', UNIT_USAGES),
     check('unit_usage_changes_from_valid', sql.raw(`"from" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`)),
+  ],
+)
+
+// Umbau einer Einheit (#316, #697): ab `from` ('JJJJ-MM-TT') gilt die Art `kind`. Die erste Stufe ist `units.kind`, wie
+// bei den Nutzungswechseln; ohne Zeile bleibt die Art, was sie war. Gelesen wird nur über shared/unitKind.ts. Eine gelöschte
+// Einheit nimmt ihre Wechsel mit.
+export const unitKindChanges = sqliteTable(
+  'unit_kind_changes',
+  {
+    unitId: text('unit_id')
+      .notNull()
+      .references(() => units.id, { onDelete: 'cascade' }),
+    from: text('from').notNull(),
+    kind: text('kind', { enum: UNIT_KINDS }).notNull(),
+  },
+  (t) => [
+    // Zwei Wechsel am selben Tag: Welcher gilt, entschiede sonst der Zufall.
+    primaryKey({ columns: [t.unitId, t.from] }),
+    oneOf('unit_kind_changes_kind_known', 'kind', UNIT_KINDS),
+    check('unit_kind_changes_from_valid', sql.raw(`"from" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`)),
   ],
 )
 

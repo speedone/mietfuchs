@@ -109,6 +109,7 @@ import type { TermId } from '../../shared/glossary.ts'
 import { allocationOf, comparablePrevious, sameAllocation, sameMeterRest, sameUnits } from '../../shared/allocation.ts'
 import { invoicesOf, possibleDuplicates, receiptedSources, separateService } from '../../shared/duplicates.ts'
 import { commonPeriod, tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
+import { garageLike, kindAt } from '../../shared/unitKind.ts'
 import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageFlags, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
 import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, RentDueInfo, RentDueRule, TaxSpread, UndistributedItem, UnitUsage } from '../../shared/types.ts'
 import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../../shared/deviceKey.ts'
@@ -4265,7 +4266,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // lässt sich eine Garage von einer Wohnung mit vergessener Fläche nicht unterscheiden, und im
   // zweiten Fall wanderte der Anteil des Leerstands still zu den Mietern. Eine leere Garage warnt
   // dann eben; das ist der billigere Irrtum.
-  const isGarageLike = (u: SnapshotUnit): boolean => {
+  // **Mit gewählter Art entscheidet nur sie** (#316, shared/unitKind.ts): Stellplatz und Lager sind garagenähnlich, Wohnung
+  // und Gewerbe nicht; ohne Wahl (`null`) gilt die Vermutung unten unverändert. Maßgeblich ist die Art am Ende des
+  // Zeitraums (ein Zimmer fragt seine Wohnung).
+  const isGarageLike = (u: SnapshotUnit): boolean => garageLike(kindAt(u, yTo, snapshot.rooms?.flatOf.get(u.id)), presumedGarageLike(u))
+  const presumedGarageLike = (u: SnapshotUnit): boolean => {
     if (u.areaM2 > 0) return false
     // Mit Wechsel im Zeitraum (#259): eigene Personen ausdrücklich 0 und die vermietete Zeit ohne Personen.
     if (usageIn(u).phased) {

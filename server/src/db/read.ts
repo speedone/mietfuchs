@@ -31,7 +31,7 @@ import { isEquipmentKind } from '../../../shared/equipment.ts'
 import type { Executor } from './client.ts'
 import { deepFreeze, stockMarkOf } from './stockCache.ts'
 import {
-  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemContract, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitNoConnection, unitUsageChanges, meters, payments,
+  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemContract, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, meters, payments,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, tenancyCaretakerTasks, tenancyCaretakerFees, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
   interimReadingGaps, heatingEstimates, heatingMonthlyInfo,
 } from './schema.ts'
@@ -183,6 +183,9 @@ export async function readUnits(db: Executor): Promise<Unit[]> {
   // Die Nutzungswechsel (#259), nach Datum; nur, wenn es welche gibt, wie bei den Anschlüssen.
   const usageRows = await db.select().from(unitUsageChanges).orderBy(unitUsageChanges.from)
   const usageChanges = groupBy(usageRows, (r) => r.unitId, (r) => ({ from: r.from, usage: r.usage }))
+  // Die Wechsel der Art (#316), nach Datum; nur, wenn es welche gibt.
+  const kindRows = await db.select().from(unitKindChanges).orderBy(unitKindChanges.from)
+  const kindChanges = groupBy(kindRows, (r) => r.unitId, (r) => ({ from: r.from, kind: r.kind }))
   return rows.map((u) => ({
     id: u.id,
     propertyId: u.propertyId,
@@ -198,6 +201,9 @@ export async function readUnits(db: Executor): Promise<Unit[]> {
     ...(noConnection.has(u.id) ? { noConnection: noConnection.get(u.id) } : {}),
     ...(localRents.has(u.id) ? { localRents: localRents.get(u.id) } : {}),
     ...(usageChanges.has(u.id) ? { usageChanges: usageChanges.get(u.id) } : {}),
+    // Art der Einheit (#316): nur mit Wert, wie `mea`; ohne Wahl fehlt das Feld, und der Bestand liest sich wie vorher.
+    ...(u.kind === null ? {} : { kind: u.kind }),
+    ...(kindChanges.has(u.id) ? { kindChanges: kindChanges.get(u.id) } : {}),
     rooms: orUndefined(u.rooms),
     // Nur mit Wert (#573): Die db.json kennt keine Zimmer.
     ...(u.parentUnitId === null ? {} : { parentUnitId: u.parentUnitId }),

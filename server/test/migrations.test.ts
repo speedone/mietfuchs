@@ -304,6 +304,9 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0123_sammelerledigung': 'cf2a33f86a57515f3c8ede079c8d63e1d419cb27f99cf5c982edae5475dc6551',
   '0124_unterlagen': '32973961af291ec969366f51eaa5c1c62c4d7e0b6417c0f91b0ae3334eaaff21',
   '0125_unterlagen_bedingungen': 'd0747bf93ff09f306bfdc662c2c278692d97cc911611f933b0f06e24b150bdc6',
+  // Umsatzsteuer Stufe 1 (#316, Sammelzweig feat/umsatzsteuer-1): Art der Einheit. Vor dem Merge nach main neu erzeugt (Plan S1-10).
+  '0126_einheit_art': '16c4129a0d2028f862e4bbc12a07c0efebdfad320550327f3454a6c3c9a13d59',
+  '0127_einheit_art_bedingungen': '493a0ee7013511f4abd244b4684444f13c6ae0f9e112ee0b5e0a19e3ffff6513',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

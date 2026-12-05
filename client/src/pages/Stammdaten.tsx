@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CaretakerTask, CostItem, CostModel, HeatingModel, SelfSupplyKind, DepositEntry, DepositForm, DepositStatementInfo, DepositStatus, HeatingPlant, InterimGapStatus, Meter, MeterType, PaymentListItem, Reading, Settings, Tenancy, Unit, UnitDependents, UnitUsage } from '../types'
+import type { CaretakerTask, CostItem, CostModel, HeatingModel, SelfSupplyKind, DepositEntry, DepositForm, DepositStatementInfo, DepositStatus, HeatingPlant, InterimGapStatus, Meter, MeterType, PaymentListItem, Reading, Settings, Tenancy, Unit, UnitDependents, UnitKind, UnitUsage } from '../types'
 import { servesUnit } from '../../../shared/heatingPeriod.ts'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, METER_TYPE_LABELS, UNIT_USAGE_LABELS, usageOf } from '../types'
 import { everRented } from '../../../shared/unitUsage.ts'
 import { CARETAKER_TASKS } from '../../../shared/caretaker.ts'
-import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, usesSelf, connectionSummary, connectionTypes, setConnected, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, type UnitField, type UnitForm } from '../unitForm'
+import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, kindChangeField, unitKindOptions, areaLabelOf, personsAsked, usesSelf, connectionSummary, connectionTypes, setConnected, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, type UnitField, type UnitForm } from '../unitForm'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
 import { PARKING_HINTS, PARKING_OPTIONS, parkingBody, parkingFormOf, type ParkingForm } from '../parkingForm'
@@ -107,7 +107,7 @@ type TenancyForm = ParkingForm & {
 
 const EMPTY_UNIT: UnitForm = EMPTY_UNIT_FORM
 // Was die Meldung „inzwischen an anderer Stelle geändert“ an der Wohnung beim Namen nennt (staleRecord.ts).
-const UNIT_STALE_FIELDS: StaleFields = { name: 'Name', areaM2: 'Wohnfläche', rooms: 'Zimmer', floor: 'Etage', propertyId: 'Objekt' }
+const UNIT_STALE_FIELDS: StaleFields = { name: 'Name', areaM2: 'Wohnfläche', rooms: 'Zimmer', floor: 'Etage', propertyId: 'Objekt', kind: 'Art der Einheit' }
 
 // Form der Sicherheit (#228) als Auswahl: jeder Wert, den das Formular halten kann, steht in der Liste.
 const DEPOSIT_FORM_OPTIONS: readonly { value: DepositForm | ''; label: string }[] = [
@@ -1359,7 +1359,15 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
             <Field label="Name" required {...unitErrors.field('name')}>
               <input value={unitForm.name} onChange={(e) => setUnitForm({ ...unitForm, name: e.target.value })} placeholder="z. B. OG links" />
             </Field>
-            <Field label="Wohnfläche (m²)" required hint="0 für Garage, Stellplatz oder Lager; sie zählt dann beim Flächenschlüssel nicht mit." {...unitErrors.field('areaM2')}>
+            {/* Art der Einheit (#316, #697): ohne Voreinstellung, auch bei neuen Einheiten; ein Zimmer hat die Art seiner Wohnung. */}
+            {unitForm.parentUnitId === '' && (
+              <Field label="Was ist diese Einheit?" hint="Ohne Angabe rechnet Mietfuchs wie bisher. Bei Gewerbe, Stellplatz und Lager gelten Regeln für Wohnraum wie Mieterhöhung und Kautionsgrenze nicht.">
+                <select value={unitForm.kind} onChange={(e) => setUnitForm({ ...unitForm, kind: e.target.value as UnitKind | '' })}>
+                  {unitKindOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </Field>
+            )}
+            <Field label={areaLabelOf(unitForm.parentUnitId === '' ? unitForm.kind : '')} required hint="0 für Garage, Stellplatz oder Lager; sie zählt dann beim Flächenschlüssel nicht mit." {...unitErrors.field('areaM2')}>
               <input value={unitForm.areaM2} inputMode="decimal" onChange={(e) => setUnitForm({ ...unitForm, areaM2: e.target.value })} placeholder="z. B. 85,5" />
             </Field>
             <Field label="Zimmer" {...unitErrors.field('rooms')}>
@@ -1431,12 +1439,33 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
               <small className="muted">Ziehen Sie ein oder vermieten Sie die Wohnung zum ersten Mal, tragen Sie den Tag hier ein. Die Nutzung oben gilt bis zum ersten Wechsel; ein Mietverhältnis zählt nur in der vermieteten Zeit.</small>
               <button className="btn small secondary field-add" onClick={() => setUnitForm({ ...unitForm, usageChanges: [...unitForm.usageChanges, { from: '', usage: unitForm.usage === 'vermietet' ? 'eigen' : 'vermietet' }] })}>+ Wechsel ab Datum …</button>
             </div>
-            {usesSelf(unitForm) && (
+            {usesSelf(unitForm) && personsAsked(unitForm.parentUnitId === '' ? unitForm.kind : '') && (
               <Field label="Personen im eigenen Haushalt" hint="Nur für den Personenschlüssel; ohne Angabe bleibt die eigene Wohnung dort unberücksichtigt." {...unitErrors.field('selfPersons')}>
                 <input inputMode="numeric" value={unitForm.selfPersons} onChange={(e) => setUnitForm({ ...unitForm, selfPersons: e.target.value })} placeholder="z. B. 2" />
               </Field>
             )}
             </>)}
+            {/* Umbau (#316): die Art als Staffel ab Tag; die Art oben gilt bis zum ersten Wechsel. Nicht am Zimmer. */}
+            {unitForm.parentUnitId === '' && (unitForm.kind !== '' || unitForm.kindChanges.length > 0) && (
+              <div className="field-group">
+                <div className="field-group-label">Umbau</div>
+                {unitForm.kindChanges.map((c, i) => (
+                  <div className="staffel-row" key={i}>
+                    <Field label="Neue Art ab" required {...unitErrors.field(kindChangeField(i))}>
+                      <input type="date" value={c.from} onChange={(e) => setUnitForm({ ...unitForm, kindChanges: unitForm.kindChanges.map((x, k) => (k === i ? { ...x, from: e.target.value } : x)) })} />
+                    </Field>
+                    <Field label="Art">
+                      <select value={c.kind} onChange={(e) => setUnitForm({ ...unitForm, kindChanges: unitForm.kindChanges.map((x, k) => (k === i ? { ...x, kind: e.target.value as UnitKind } : x)) })}>
+                        {unitKindOptions().filter((o) => o.value !== '').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      </select>
+                    </Field>
+                    <button className="icon-btn danger" title="Zeile entfernen" aria-label="Zeile entfernen" onClick={() => { unitErrors.clear(); setUnitForm({ ...unitForm, kindChanges: unitForm.kindChanges.filter((_, k) => k !== i) }) }}>🗑</button>
+                  </div>
+                ))}
+                <small className="muted">Bauen Sie die Einheit um, etwa einen Laden zur Wohnung, tragen Sie den Tag hier ein. Die Art oben gilt bis zum ersten Wechsel.</small>
+                <button className="btn small secondary field-add" onClick={() => setUnitForm({ ...unitForm, kindChanges: [...unitForm.kindChanges, { from: '', kind: unitForm.kind === 'wohnung' ? 'gewerbe' : 'wohnung' }] })}>+ Umbau ab Datum …</button>
+              </div>
+            )}
             <Field label="Notiz">
               <input value={unitForm.notes} onChange={(e) => setUnitForm({ ...unitForm, notes: e.target.value })} placeholder="z. B. Balkon, Stellplatz Nr. 2" />
             </Field>

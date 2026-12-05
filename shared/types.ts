@@ -118,6 +118,11 @@ export type Unit = {
   noConnection?: MeterType[]
   // Nutzungswechsel nach Datum (#259); ohne Einträge gilt die Angabe oben für immer.
   usageChanges?: UsageChange[]
+  // Art der Einheit (#316, #697; shared/unitKind.ts): fehlend oder `null` heißt nicht gewählt, dann gilt die Vermutung
+  // von #135 wie bisher. Keine Voreinstellung, auch nicht bei neuen Einheiten. `kindChanges` ist die Staffel „ab Tag“
+  // (Umbau); die Art oben gilt bis zum ersten Eintrag. Ein Zimmer (#573) hat die Art seiner Wohnung.
+  kind?: UnitKind | null
+  kindChanges?: UnitKindChange[]
   // Erweiterte Stammdaten (optional, ohne Einfluss auf die Berechnung)
   rooms?: number // Zimmerzahl
   // Die Wohnung, in der diese Einheit als Zimmer liegt (#573); fehlend oder null: keine. Eine Einheit, auf die
