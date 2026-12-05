@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 import yazl from 'yazl'
 import { openZip, ZipRefusal, type ZipItem, type ZipLimits, type ZipReader } from './zipRead.ts'
 import { BACKUP_TEMP_PREFIX, cleanBackupTempDirs, cleanRestoreLeftovers, diskFullMessage, exchangeName, freeBytes, moveIntoPlace, restoreSpaceNeeded, restoreUploadPath, stagedCopyName } from './restoreFiles.ts'
-import type { AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadEntry, UploadLinks } from '../../shared/types.ts'
+import type { AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadEntry, UploadLinks, UpcomingDeadlines } from '../../shared/types.ts'
 import { detectedYear, linesFromExtraction } from './assessment.ts'
 import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
 import { followInvoiceDate, forgetAssessment, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
@@ -101,7 +101,8 @@ import { csvTemplate, MAX_TABLE_BYTES, readCsv } from './tableImport/csv.ts'
 import { planReadingImport, READING_TEMPLATE, readingDecisionsOf, readingImportTitle, readingImportToken, readingTableProblem, type ReadingImportPlan } from './tableImport/readingImport.ts'
 import { closedHeatingPeriods, heatingClosedForReading, heatingClosedForTenancy } from './tableImport/heatingClosed.ts'
 import { planTenancyImport, TENANCY_TEMPLATE, tenancyDecisionsOf, tenancyImportTitle, tenancyImportToken, tenancyTableProblem, type TenancyImportPlan } from './tableImport/tenancyImport.ts'
-import { upcomingDeadlines } from './upcomingDeadlines.ts'
+import { UPCOMING_HORIZON_DAYS, upcomingDeadlines } from './upcomingDeadlines.ts'
+import { CALENDAR_HORIZON_DAYS, calendarText, type CalendarEntry } from './calendar.ts'
 import { backupStatus, createBackupMark } from './backupMark.ts'
 import { writable } from './paths.ts'
 import { planTaxDocuments } from './taxDocuments.ts'
@@ -2174,43 +2175,73 @@ function computeHeating(stock: Stock, plant: HeatingPlant, period: BillingPeriod
 // „Demnächst fällig“ im Cockpit (#190): Fristen und Erinnerungen des Objekts aus den Daten (upcomingDeadlines.ts).
 // Mieterhöhung (#191, PR 4): dazu Wohnungen, Land des Objekts und die Verlangen seiner Mietverhältnisse.
 app.get('/api/upcoming', async (req, res) => {
-  res.json(await readData(async (db) => {
-    const propertyId = await propertyOf(db, req)
-    // Aus dem gemerkten Bestand (#651, #700): Die Übersicht über alle Objekte fragt je Objekt, und jede Sammlung einzeln zu
-    // lesen (alle Ablesungen, alle eingefrorenen Abrechnungen samt JSON) kostete je Anfrage ein Vielfaches der Rechnung.
-    // Frisch gelesen werden nur Kautionen und Verlangen, die nicht im Bestand stehen.
-    const stock = await readStock(db)
-    // Der Bestand trägt die vollständigen Datensätze; sein Typ nennt für die Berechnung nur deren Ausschnitt.
-    const allUnits: readonly Unit[] = stock.units
-    const allTenancies: readonly Tenancy[] = stock.tenancies
-    const allMeters: readonly Meter[] = stock.meters
-    const allCostItems: readonly CostItem[] = stock.costItems
-    const allClosed: readonly StoredClosedSettlement[] = stock.closedSettlements
-    const units = allUnits.filter((u) => u.propertyId === propertyId)
-    const unitIds = new Set(units.map((u) => u.id))
-    const tenancies = allTenancies.filter((t) => unitIds.has(t.unitId))
-    // Ohne lesbaren Einzug ein Satz mit dem Mietverhältnis statt eines Fehlers mitten im Rechnen (snapshot.ts).
-    requireTenancyStarts(tenancies, units)
-    const meters = allMeters.filter((m) => m.propertyId === propertyId)
-    const meterIds = new Set(meters.map((m) => m.id))
-    const costItems = allCostItems.filter((c) => c.propertyId === propertyId)
-    return upcomingDeadlines({
-      rules: await rulesForProperty(db, propertyId),
-      tenancies,
-      units,
-      state: stock.properties.find((p) => p.id === propertyId)?.state ?? null,
-      rentIncreases: await readRentIncreasesOf(db, tenancies.map((t) => t.id)),
-      costPeriods: new Set(costItems.map((c) => c.period)),
-      costItems,
-      closed: allClosed.filter((c) => c.propertyId === propertyId).map((c) => ({ period: c.period, sentAt: c.sentAt })),
-      meters,
-      readings: stock.readings.filter((r) => meterIds.has(r.meterId)),
-      deposits: await listDepositEntries(db, propertyId),
-      // Prüfungen und eigene Termine (#801, PR 4): Ausstattung, Einstellungen und Termine frisch, sie stehen nicht im Bestand.
-      duties: await dutiesOfProperty(db, stock, propertyId, units, meters),
-      reminders: await listReminders(db, propertyId),
-    }, today())
-  }))
+  res.json(await readData(async (db) => upcomingOf(db, await readStock(db), await propertyOf(db, req), UPCOMING_HORIZON_DAYS)))
+})
+
+// Der Eingang von `upcomingDeadlines` für ein Objekt, aus dem gemerkten Bestand (#651, #700): Die Übersicht über alle
+// Objekte fragt je Objekt, und jede Sammlung einzeln zu lesen (alle Ablesungen, alle eingefrorenen Abrechnungen samt JSON)
+// kostete je Anfrage ein Vielfaches der Rechnung. Frisch gelesen werden nur Kautionen und Verlangen, die nicht im Bestand
+// stehen. Die Kalenderdatei (#801, PR 8) fragt dieselbe Funktion je Objekt mit längerem Fenster (Entwurf 9.1).
+async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizonDays: number): Promise<UpcomingDeadlines> {
+  // Der Bestand trägt die vollständigen Datensätze; sein Typ nennt für die Berechnung nur deren Ausschnitt.
+  const allUnits: readonly Unit[] = stock.units
+  const allTenancies: readonly Tenancy[] = stock.tenancies
+  const allMeters: readonly Meter[] = stock.meters
+  const allCostItems: readonly CostItem[] = stock.costItems
+  const allClosed: readonly StoredClosedSettlement[] = stock.closedSettlements
+  const units = allUnits.filter((u) => u.propertyId === propertyId)
+  const unitIds = new Set(units.map((u) => u.id))
+  const tenancies = allTenancies.filter((t) => unitIds.has(t.unitId))
+  // Ohne lesbaren Einzug ein Satz mit dem Mietverhältnis statt eines Fehlers mitten im Rechnen (snapshot.ts).
+  requireTenancyStarts(tenancies, units)
+  const meters = allMeters.filter((m) => m.propertyId === propertyId)
+  const meterIds = new Set(meters.map((m) => m.id))
+  const costItems = allCostItems.filter((c) => c.propertyId === propertyId)
+  return upcomingDeadlines({
+    rules: await rulesForProperty(db, propertyId),
+    tenancies,
+    units,
+    state: stock.properties.find((p) => p.id === propertyId)?.state ?? null,
+    rentIncreases: await readRentIncreasesOf(db, tenancies.map((t) => t.id)),
+    costPeriods: new Set(costItems.map((c) => c.period)),
+    costItems,
+    closed: allClosed.filter((c) => c.propertyId === propertyId).map((c) => ({ period: c.period, sentAt: c.sentAt })),
+    meters,
+    readings: stock.readings.filter((r) => meterIds.has(r.meterId)),
+    deposits: await listDepositEntries(db, propertyId),
+    // Prüfungen und eigene Termine (#801, PR 4): Ausstattung, Einstellungen und Termine frisch, sie stehen nicht im Bestand.
+    duties: await dutiesOfProperty(db, stock, propertyId, units, meters),
+    reminders: await listReminders(db, propertyId),
+  }, today(), horizonDays)
+}
+
+// Kalenderdatei (#801, PR 8, Entwurf 9.3, calendar.ts): „Demnächst fällig“ aller Objekte oder eines (`?property=`) mit
+// einem Fenster von zwei Jahren. Ab Werk ohne Namen; `names=1` nimmt Mieter und Notizen in die Beschreibung auf.
+async function calendarEntriesOf(db: Database, propertyIds: readonly string[] | null): Promise<CalendarEntry[]> {
+  const stock = await readStock(db)
+  const properties = await listProperties(db)
+  const chosen = propertyIds === null ? properties : properties.filter((p) => propertyIds.includes(p.id))
+  const entries: CalendarEntry[] = []
+  for (const property of chosen) {
+    const { items } = await upcomingOf(db, stock, property.id, CALENDAR_HORIZON_DAYS)
+    for (const item of items) entries.push({ item, propertyId: property.id, propertyName: property.name || 'Ohne Namen' })
+  }
+  return entries
+}
+const sendCalendar = (res: Response, text: string): void => {
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8')
+  res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.send(text)
+}
+app.get('/api/calendar.ics', async (req, res) => {
+  const names = req.query.names === '1'
+  const entries = await readData(async (db) => {
+    const wanted: unknown = req.query.property
+    return calendarEntriesOf(db, typeof wanted === 'string' && wanted !== '' ? [await propertyOf(db, req)] : null)
+  })
+  res.setHeader('Content-Disposition', 'attachment; filename="mietfuchs-termine.ics"')
+  sendCalendar(res, calendarText(entries, { stamp: new Date(), names }))
 })
 
 app.get('/api/heating-settlements', async (req, res) => {

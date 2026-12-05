@@ -20,6 +20,9 @@ import type { UpcomingDeadline } from '../../shared/types.ts'
 import { dayAfter } from '../../shared/law/register.ts'
 import { calendarUid } from './upcomingDeadlines.ts'
 
+// Fenster der Datei: zwei Jahre ab heute (Entwurf 9.1); das Cockpit zeigt 90 Tage.
+export const CALENDAR_HORIZON_DAYS = 730
+
 export type CalendarEntry = { item: UpcomingDeadline; propertyId: string; propertyName: string }
 export type CalendarOptions = { stamp: Date; names: boolean }
 
