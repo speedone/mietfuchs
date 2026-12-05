@@ -194,7 +194,8 @@ export default function Muster() {
       </Card>
 
       {/* Reiter „Prüfungen“ der Seite „Ausstattung & Wartung“ (#801, PR 4): Pflicht, Empfehlung, Gemeinschaft */}
-      {dutyGroups(DUTY_SAMPLE, '2026-10-21').map((g) => <DutyGroupCard key={g.key} group={g} onSet={() => toast('Einstellen geöffnet.')} />)}
+      {dutyGroups(DUTY_SAMPLE, '2026-10-21').map((g) => <DutyGroupCard key={g.key} group={g} onSet={() => toast('Einstellen geöffnet.')}
+        onWork={() => toast('Arbeit eintragen geöffnet.')} onDocument={() => toast('Dokument ablegen geöffnet.')} />)}
 
       <Card title="Seitenfenster" aside={<button className="btn secondary" onClick={() => { setDrawerForm({ name: '' }); setOpen(true) }}>+ Muster anlegen</button>}>
         <p className="muted">„+ … anlegen“ öffnet ein Seitenfenster; Esc mit Eingabe fragt nach.</p>

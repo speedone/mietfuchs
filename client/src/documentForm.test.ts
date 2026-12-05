@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 import type { StoredDocument } from '../../shared/types.ts'
 import {
   DOCUMENT_KIND_OPTIONS, documentDeleteQuestion, documentEditBody, documentFormBody, editKindOptions, emptyDocumentForm, formFromDocument, formerTenancyIds, invoiceHint, lockText, sortedDocuments,
-  subjectBody, subjectOf, subjectOptions, subjectsWith, taxReceiptsPath, withFile, withKind,
+  equipmentSubjectOptions, subjectBody, subjectOf, subjectOptions, subjectsWith, taxReceiptsPath, withFile, withKind,
 } from './documentForm'
 
 const doc = (patch: Partial<StoredDocument>): StoredDocument => ({
@@ -152,5 +152,14 @@ describe('Bearbeiten', () => {
     expect(editKindOptions('mietvertrag').some((o) => o.value === 'notiz')).toBe(false)
     expect(editKindOptions('mietvertrag').some((o) => o.value === 'mietvertrag')).toBe(true)
     expect(editKindOptions('notiz')).toEqual([{ value: 'notiz', label: 'Notiz' }])
+  })
+})
+
+describe('Bezug Gerät (#801, PR 5)', () => {
+  test('eingebaute Geräte mit Ort; ein ausgebautes nur, wenn gewählt', () => {
+    const units = [{ id: 'u1', name: 'EG' }]
+    const eqs = [{ id: 'e1', label: 'Therme', unitId: 'u1', removedOn: null }, { id: 'e2', label: 'Aufzug', unitId: null, removedOn: '2024-01-01' }]
+    expect(equipmentSubjectOptions(units, eqs)).toEqual([{ value: 'e:e1', label: 'Therme (Wohnung EG)' }])
+    expect(equipmentSubjectOptions(units, eqs, 'e:e2').map((o) => o.label)).toEqual(['Therme (Wohnung EG)', 'Aufzug (Ganzes Haus)'])
   })
 })

@@ -39,6 +39,7 @@ beforeEach(() => {
     if (url.startsWith('/api/custom-reminders')) return json(reminders[0], method === 'POST' ? 201 : 200)
     if (url.includes('/duties/')) return json({ setting: null })
     if (url.startsWith('/api/meters')) return json([])
+    if (url.startsWith('/api/works') || url.startsWith('/api/costItems')) return json([])
     return json(equipment)
   })
 })

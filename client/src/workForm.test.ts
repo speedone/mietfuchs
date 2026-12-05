@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest'
+import type { CostItem, CostsByUnit, Equipment, WorkEntry } from '../../shared/types.ts'
+import {
+  costsChartOf, placeOfWork, workBody, workCostChoices, workDeleteQuestion, workDutyOptions, workFormOf, workPlaceOptions, workRows,
+} from './workForm'
+
+const work = (patch: Partial<WorkEntry> = {}): WorkEntry => ({
+  id: 'w1', propertyId: 'p1', unitId: null, equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-03-04',
+  contractor: null, byCommunity: false, description: null, note: null, costItemIds: [], ...patch,
+})
+type Eq = Pick<Equipment, 'id' | 'label' | 'unitId' | 'removedOn' | 'kind'>
+const eq = (patch: Partial<Eq> = {}): Eq => ({ id: 'e1', label: 'Gastherme', unitId: 'u1', removedOn: null, kind: 'heating', ...patch })
+const units = [{ id: 'u1', name: 'EG' }, { id: 'u2', name: 'OG' }]
+
+describe('Arbeit: Formular', () => {
+  it('ein neues Formular übernimmt die Zeile, an der „Arbeit eintragen“ gewählt wurde', () => {
+    expect(workFormOf(null, '2026-12-05', { place: 'equipment:e1', dutyKey: 'heating.maintenance' })).toMatchObject({
+      kind: 'inspection', doneOn: '2026-12-05', place: 'equipment:e1', dutyKey: 'heating.maintenance',
+    })
+    expect(workFormOf(null, '2026-12-05').kind).toBe('')
+  })
+
+  it('eine gespeicherte Arbeit ergibt ihr Formular und daraus denselben Rumpf', () => {
+    const w = work({ equipmentId: 'e1', unitId: 'u1', kind: 'maintenance', dutyKey: 'heating.maintenance', contractor: 'Firma', costItemIds: ['c1'] })
+    const form = workFormOf(w, '2026-12-05')
+    expect(form.place).toBe('equipment:e1')
+    const checked = workBody(form, '2026-12-05')
+    expect(checked).toEqual({ body: {
+      kind: 'maintenance', doneOn: '2026-03-04', unitId: null, equipmentId: 'e1', dutyKey: 'heating.maintenance', contractor: 'Firma',
+      byCommunity: false, description: null, note: null, costItemIds: ['c1'],
+    } })
+  })
+
+  it('meldet fehlende Art, ein Datum in der Zukunft und zu lange Texte je mit Feld', () => {
+    const form = { ...workFormOf(null, '2026-12-05'), doneOn: '2026-12-06', contractor: 'x'.repeat(121) }
+    const checked = workBody(form, '2026-12-05')
+    expect('problems' in checked && checked.problems.map((p) => p.field)).toEqual(['kind', 'doneOn', 'contractor'])
+  })
+
+  it('eine Pflicht geht nur bei Prüfung oder Wartung an einem Gerät mit', () => {
+    const form = { ...workFormOf(null, '2026-12-05', { place: 'equipment:e1', dutyKey: 'heating.maintenance' }), kind: 'repair' as const }
+    const checked = workBody(form, '2026-12-05')
+    expect('body' in checked && checked.body.dutyKey).toBeNull()
+  })
+
+  it('der Ort: Haus, Wohnung, Gerät', () => {
+    expect(placeOfWork(work())).toBe('')
+    expect(placeOfWork(work({ unitId: 'u2' }))).toBe('unit:u2')
+    expect(placeOfWork(work({ unitId: 'u2', equipmentId: 'e1' }))).toBe('equipment:e1')
+  })
+})
+
+describe('Arbeit: Auswahlfelder enthalten den gespeicherten Wert', () => {
+  it('Wo: ein ausgebautes Gerät nur, wenn die Arbeit es nennt; ein unbekannter Wert bleibt sichtbar', () => {
+    const removed = eq({ id: 'e2', label: 'Alte Therme', removedOn: '2025-01-01' })
+    expect(workPlaceOptions(units, [eq(), removed], '').map((o) => o.value)).toEqual(['', 'unit:u1', 'unit:u2', 'equipment:e1'])
+    expect(workPlaceOptions(units, [eq(), removed], 'equipment:e2').map((o) => o.value)).toContain('equipment:e2')
+    expect(workPlaceOptions(units, [], 'equipment:gone').at(-1)).toEqual({ value: 'equipment:gone', label: 'Nicht mehr vorhanden' })
+    expect(workPlaceOptions(units, [eq()], '')[3]?.label).toBe('Gastherme (EG)')
+  })
+
+  it('Prüfpflicht: nur die Pflichten des Geräts, nur bei Prüfung oder Wartung, die gespeicherte immer', () => {
+    expect(workDutyOptions([eq()], { place: 'unit:u1', kind: 'inspection', dutyKey: '' })).toBeNull()
+    expect(workDutyOptions([eq()], { place: 'equipment:e1', kind: 'repair', dutyKey: '' })).toBeNull()
+    const options = workDutyOptions([eq()], { place: 'equipment:e1', kind: 'maintenance', dutyKey: '' })
+    expect(options?.[0]).toEqual({ value: '', label: 'Keine' })
+    expect(options?.map((o) => o.value)).toContain('heating.maintenance')
+    const kept = workDutyOptions([eq({ kind: 'other' })], { place: 'equipment:e1', kind: 'repair', dutyKey: 'heating.maintenance' })
+    expect(kept?.map((o) => o.value)).toContain('heating.maintenance')
+  })
+})
+
+describe('Arbeit: Kosten verknüpfen', () => {
+  const cost = (id: string, period: string, extra: Partial<CostItem> = {}) =>
+    ({ id, period, category: 'Nicht umlagefähig', description: `Rechnung ${id}`, amountCents: 12345, vendor: 'Firma', ...extra }) as Pick<CostItem, 'id' | 'period' | 'category' | 'description' | 'amountCents' | 'vendor'>
+  it('nennt Positionen im Jahr der Arbeit und daneben, dazu jede schon verknüpfte; neueste zuerst', () => {
+    const items = [cost('a', '2026-01'), cost('b', '2020-01'), cost('c', '2027-01'), cost('d', '2023-01')]
+    const choices = workCostChoices(items, '2026-03-04', ['b'])
+    expect(choices.map((c) => c.id)).toEqual(['c', 'a', 'b'])
+    expect(choices.find((c) => c.id === 'b')?.linked).toBe(true)
+    expect(choices[0]?.label).toContain('123,45')
+  })
+})
+
+describe('Arbeit: Liste', () => {
+  it('Zeilen jüngste zuerst, Ort in Worten, Summe der verknüpften Kosten', () => {
+    const list = [work({ id: 'a', equipmentId: 'e1', unitId: 'u1', costItemIds: ['c1', 'c2'], dutyKey: 'heating.maintenance', contractor: 'Firma' }), work({ id: 'b', doneOn: '2025-02-01' })]
+    const rows = workRows([...list].reverse(), units, [eq()], [{ id: 'c1', amountCents: 100 }, { id: 'c2', amountCents: 250 }])
+    expect(rows.map((r) => r.work.id)).toEqual(['a', 'b'])
+    expect(rows[0]).toMatchObject({ where: 'Gastherme, Wohnung EG', costCents: 350, costCount: 2, kind: 'Reparatur' })
+    expect(rows[0]?.what).toContain('von Firma')
+    expect(rows[1]?.where).toBe('Ganzes Haus')
+  })
+
+  it('die Rückfrage zum Löschen sagt, was bleibt', () => {
+    expect(workDeleteQuestion({ costItemIds: ['c1'], dutyKey: 'x' })).toContain('Kostenpositionen bleiben')
+    expect(workDeleteQuestion({ costItemIds: [], dutyKey: null })).not.toContain('Kostenpositionen')
+  })
+})
+
+describe('Kosten je Wohnung: Grafik aus denselben Zahlen wie die Tabelle', () => {
+  it('zwei Reihen je Zeile', () => {
+    const report: CostsByUnit = { year: 2026, totalCents: 600, rows: [
+      { unitId: 'u1', name: 'EG', runningCents: 100, maintenanceCents: 200, fromWorksCents: 0, totalCents: 300, items: [] },
+      { unitId: null, name: 'Ganzes Haus', runningCents: 300, maintenanceCents: 0, fromWorksCents: 0, totalCents: 300, items: [] },
+    ] }
+    const chart = costsChartOf(report)
+    expect(chart.categories).toEqual(['EG', 'Ganzes Haus'])
+    expect(chart.series.map((s) => s.values)).toEqual([[100, 300], [200, 0]])
+  })
+})

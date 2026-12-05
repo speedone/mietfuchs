@@ -163,7 +163,7 @@ export function formerTenancyIds(tenancies: readonly Pick<Tenancy, 'id' | 'end'>
 export const documentFileUrl = (id: string): string => `/api/documents/${encodeURIComponent(id)}/file`
 
 // Der Bezug eines neuen Dokuments als Auswahl: `p` das Objekt, `u:<Wohnung>`, `t:<Mietverhältnis>`, dazu `e:<Gerät>` und
-// `w:<Arbeit>` (#801, PR 5; angeboten von der Seite Ausstattung & Wartung, `equipmentSubject`, `workSubject`). Den Bezug in Worten
+// `w:<Arbeit>` (#801, PR 5; angeboten von der Seite Ausstattung & Wartung, `equipmentSubjectOptions`). Den Bezug in Worten
 // (ohne Mieternamen) setzt der Server; hier sieht der Vermieter den Namen, damit er wählen kann.
 export type SubjectOption = { value: string; label: string }
 
@@ -181,6 +181,18 @@ export function subjectOptions(
       label: `${t.tenantName} (${unitName.get(t.unitId) ?? '-'}), ${t.end ? `${fmtDate(t.start)} bis ${fmtDate(t.end)}` : `seit ${fmtDate(t.start)}`}`,
     })),
   ]
+}
+
+// Die Geräte als Bezug (#801, PR 5): eingebaute, ein ausgebautes nur, wenn es gewählt ist; mit der Wohnung in Klammern.
+export function equipmentSubjectOptions(
+  units: readonly Pick<Unit, 'id' | 'name'>[],
+  equipment: readonly { id: string; label: string; unitId: string | null; removedOn?: string | null }[],
+  chosen = '',
+): SubjectOption[] {
+  const unitName = new Map(units.map((u) => [u.id, u.name]))
+  return equipment
+    .filter((e) => !e.removedOn || chosen === `e:${e.id}`)
+    .map((e) => ({ value: `e:${e.id}`, label: `${e.label} (${e.unitId ? `Wohnung ${unitName.get(e.unitId) ?? '-'}` : 'Ganzes Haus'})` }))
 }
 
 // Die Felder des Bezugs im Rumpf.
