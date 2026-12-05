@@ -114,6 +114,15 @@ test('#829: Steuer: der Stellplatz zählt in Zeile 15/18 und steht als „davon�
   assert.equal(ohne.income.received?.byTenancy.some((t) => 'parkingCents' in t), false)
 })
 
+test('#829: Verbilligte Vermietung (§ 21 Abs. 2 EStG): der eigene Posten zählt zum Entgelt wie eine Kaltmiete mit Stellplatz', () => {
+  const units: SnapshotSource['units'] = [
+    { id: 'a', name: 'EG', areaM2: 60, participates: true, localRents: [{ from: '2025-01', monthlyCents: 150000, source: 'Mietspiegel', sourceDate: '2024-04-01' }] },
+    { id: 'b', name: 'OG', areaM2: 40, participates: true },
+  ]
+  const entgeltOf = (t: SnapshotTenancy): number => taxReport(snapshotOf(source({ units, tenancies: [t] }), 2025)).cheapRent?.units[0]?.tenancies[0]?.entgeltCents ?? assert.fail('keine Prüfung')
+  assert.equal(entgeltOf(withParking()) - entgeltOf(tenancy()), 6 * 5000 + 6 * 5500)
+})
+
 test('#829 Invariante: zufällige Bestände, Stellplatz als eigener Posten', () => {
   const rnd = makeRng(829)
   for (let n = 0; n < 150; n++) {

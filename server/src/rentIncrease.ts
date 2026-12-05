@@ -31,7 +31,7 @@ import { addMonths, monthBounds, monthName } from '../../shared/monthlyInfo.ts'
 import { compareText } from './apportion.ts'
 import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
 
-export type RentIncreaseTenancy = Pick<Tenancy, 'id' | 'start' | 'end' | 'baseRents' | 'rentKind' | 'rentIncreaseExcluded' | 'costModel' | 'heatingModel'>
+export type RentIncreaseTenancy = Pick<Tenancy, 'id' | 'start' | 'end' | 'baseRents' | 'rentKind' | 'rentIncreaseExcluded' | 'costModel' | 'heatingModel' | 'parking' | 'parkingRents'>
 export type RentIncreaseInput = {
   today: string
   tenancy: RentIncreaseTenancy
@@ -97,6 +97,39 @@ export function referenceDay(t: Pick<Tenancy, 'start'>, sorted: readonly RentEnt
     if (i === 0 || reasonOf(r) !== 'modernization') ref = later(ref, later(firstOf(r.from), t.start))
   })
   return ref
+}
+
+// ---------- Stellplatz am Mietverhältnis (#829) ----------
+// Wohnung und Stellplatz in einem Vertrag sind ein Mietverhältnis über Wohnraum; eine getrennt ausgewiesene
+// Stellplatzmiete legt nur die Kalkulation offen, und die §§ 558 ff. BGB gelten auch für sie (BGH, Beschluss vom
+// 22.10.2024, VIII ZR 249/23, Rn. 24 bis 26). Mietfuchs rechnet die Erhöhung der Kaltmiete der Wohnung und lässt den
+// eigenen Posten unverändert. Damit das Ganze die Grenzen hält, gleich wie das Gericht die Vergleichsmiete bestimmt (Rn.
+// 43 lässt das offen), zählt eine Änderung der Stellplatzmiete wie eine der Kaltmiete: Sie ist Bezugstag der Fristen,
+// und ihre Erhöhung seit dem Stichtag geht von der Kappungsgrenze ab.
+const PARKING_BGH = 'BGH, Beschluss vom 22.10.2024, VIII ZR 249/23'
+const parkingSchedule = (t: RentIncreaseTenancy): { from: string; monthlyCents: number }[] =>
+  t.parking === 'separate' ? [...(t.parkingRents ?? [])].sort((a, b) => compareText(a.from, b.from)) : []
+const parkingAt = (sorted: readonly { from: string; monthlyCents: number }[], month: string): number =>
+  sorted.filter((r) => compareText(r.from, month) <= 0).at(-1)?.monthlyCents ?? 0
+// Der Bezugstag samt Stellplatz: jede spätere Stufe seiner Staffel, deren Betrag sich ändert, zählt wie eine Stufe der
+// Kaltmiete (die erste ist der Anfang).
+function countingReferenceDay(t: RentIncreaseTenancy, sorted: readonly RentEntry[]): string {
+  let ref = referenceDay(t, sorted)
+  const parking = parkingSchedule(t)
+  parking.forEach((r, i) => {
+    const before = parking[i - 1]
+    if (before && before.monthlyCents !== r.monthlyCents) ref = later(ref, later(firstOf(r.from), t.start))
+  })
+  return ref
+}
+function parkingNote(d: Draft, t: RentIncreaseTenancy, effective: string): void {
+  if (t.parking === 'included') {
+    if (d.plan.kind === 'comparison') d.plan.reasons.push(`Die Kaltmiete schließt den Stellplatz ein. Vergleichen Sie deshalb mit der Miete einer Wohnung mit Stellplatz; ob die Vergleichsmiete für den Stellplatz getrennt zu bestimmen ist, hat der BGH offengelassen (${PARKING_BGH}, Rn. 43).`)
+  } else if (t.parking === 'separate') {
+    const cents = parkingAt(parkingSchedule(t), addMonths(effective, -1))
+    const counts = d.plan.kind === 'comparison' ? 'bei den Fristen und der Kappungsgrenze' : 'bei der Frist'
+    d.plan.reasons.push(`Der Stellplatz ist ein eigener Posten von ${euro(cents)} im Monat. Er ist nicht in der Kaltmiete und bleibt unverändert. Wohnung und Stellplatz sind ein Mietverhältnis, auch für die Mieterhöhung (${PARKING_BGH}, Rn. 24 bis 26); deshalb zählt eine Änderung der Stellplatzmiete ${counts} mit.`)
+  }
 }
 
 // Frühester Zugang und frühestes Wirksamwerden nach § 558 Abs. 1 BGB (R1, R2), getrennt gerechnet: Wirksamwerden am ersten
@@ -247,7 +280,7 @@ function planComparison(d: Draft, input: RentIncreaseInput, log: LawLog): void {
   const natural = addMonths(monthOf(receipt), consent.effectiveMonth)
   const waitMonths = law(bgbRentIncreaseWaitMonths, { date: firstOf(natural) }, log)
   const lockMonths = law(bgbRentIncreaseLockMonths, { date: receipt }, log)
-  const ref = referenceDay(t, sorted)
+  const ref = countingReferenceDay(t, sorted)
   const timing = comparisonTiming(ref, waitMonths, lockMonths, consent.effectiveMonth)
   const effective = q.effectiveFrom ?? (compareText(natural, timing.earliestEffective) >= 0 ? natural : timing.earliestEffective)
   p.currentSince = ref
@@ -270,6 +303,7 @@ function planComparison(d: Draft, input: RentIncreaseInput, log: LawLog): void {
   else if (compareText(effective, timing.earliestEffective) < 0) wait(d, `Ab ${monthName(effective)} ist die Miete noch keine ${waitMonths} Monate unverändert; frühestens wirksam wird eine Erhöhung ab ${monthName(timing.earliestEffective)}.`)
   laterStep(d, sorted, effective)
   endsBefore(d, t, effective)
+  parkingNote(d, t, effective)
 
   const current = rentAt(sorted, addMonths(effective, -1)) ?? sorted[0]
   if (!current) return
@@ -347,7 +381,14 @@ function capOf(d: Draft, input: RentIncreaseInput, sorted: readonly RentEntry[],
     const before = sorted[i - 1]
     if (i > 0 && before && reasonOf(r) === 'modernization' && compareText(r.from, baseMonth) > 0 && compareText(r.from, effective) < 0) modernizationCents += Math.max(0, r.monthlyCents - before.monthlyCents)
   })
-  const limitCents = rounded(BigInt(baseCents) * BigInt(100 + percent), 100n, rounding) + modernizationCents
+  // Stellplatz als eigener Posten (#829): seine Erhöhung seit dem Tag der Ausgangsmiete geht ab, damit Kaltmiete und
+  // Stellplatz zusammen nicht mehr steigen, als die Kappungsgrenze erlaubt. Beginnt seine Staffel erst danach, zählt ihr
+  // erster Betrag als Ausgang.
+  const parking = parkingSchedule(t)
+  const firstParking = parking[0]
+  const parkingBase = firstParking === undefined ? 0 : compareText(firstParking.from, baseMonth) <= 0 ? parkingAt(parking, baseMonth) : firstParking.monthlyCents
+  const parkingIncreaseCents = Math.max(0, parkingAt(parking, addMonths(effective, -1)) - parkingBase)
+  const limitCents = rounded(BigInt(baseCents) * BigInt(100 + percent), 100n, rounding) + modernizationCents - parkingIncreaseCents
   if (tooLarge(d, limitCents)) return null
   const p = d.plan
   p.reasons.push(`Kappungsgrenze (${bgbRentCap.norm}): Innerhalb von ${v.years} Jahren darf die Miete höchstens ${percent} % steigen, Erhöhungen wegen Modernisierung ausgenommen. Ausgangsmiete ist die am ${germanDate(baseDay)} vereinbarte Miete von ${euro(baseCents)}${baseDay === capDate ? ', drei Jahre vor dem Wirksamwerden' : ', die Miete bei Mietbeginn'}${baseSource === 'entered' ? ' (von Ihnen eingegeben)' : ''}.`)
@@ -356,6 +397,7 @@ function capOf(d: Draft, input: RentIncreaseInput, sorted: readonly RentEntry[],
   p.steps.push({ label: `Ausgangsmiete am ${germanDate(baseDay)}`, value: `${euro(baseCents)}${baseSource === 'entered' ? ' (eingegeben)' : ''}` })
   p.steps.push({ label: `Zuzüglich ${percent} %`, value: euro(rounded(BigInt(baseCents) * BigInt(100 + percent), 100n, rounding)) })
   if (modernizationCents > 0) p.steps.push({ label: 'Modernisierung danach', value: `+ ${euro(modernizationCents)}` })
+  if (parkingIncreaseCents > 0) p.steps.push({ label: 'Erhöhung des Stellplatzes danach', value: `- ${euro(parkingIncreaseCents)}` })
   p.steps.push({ label: 'Kappungsgrenze', value: euro(limitCents) })
   return { capDate, baseDay, baseCents, baseSource, percent, reduced, modernizationCents, limitCents }
 }
@@ -443,7 +485,7 @@ function planIndex(d: Draft, input: RentIncreaseInput, log: LawLog): void {
 
   const receipt = p.receivedOn
   const v = law(bgbIndexRent, { date: receipt }, log)
-  const ref = referenceDay(t, sorted)
+  const ref = countingReferenceDay(t, sorted)
   const timing = indexTiming(ref, v)
   const natural = addMonths(monthOf(receipt), v.effectiveMonthOffset)
   const effective = q.effectiveFrom ?? (compareText(natural, timing.earliestEffective) >= 0 ? natural : timing.earliestEffective)
@@ -456,6 +498,7 @@ function planIndex(d: Draft, input: RentIncreaseInput, log: LawLog): void {
   if (compareText(effective, natural) < 0) wait(d, `Bei Zugang am ${germanDate(receipt)} ist die geänderte Miete frühestens ab ${monthName(natural)} zu zahlen (§ 557b Abs. 3 Satz 3 BGB).`)
   laterStep(d, sorted, effective)
   endsBefore(d, t, effective)
+  parkingNote(d, t, effective)
 
   const current = rentAt(sorted, addMonths(effective, -1)) ?? sorted[0]
   if (!current) return
@@ -537,7 +580,7 @@ export function nextRentEvents(input: { today: string; tenancy: RentIncreaseTena
     : null
   let earliest: RentEvents['earliest'] = null
   if (t.rentKind != null && t.rentIncreaseExcluded !== true && sorted.length > 0) {
-    const ref = referenceDay(t, sorted)
+    const ref = countingReferenceDay(t, sorted)
     const fromToday = notOnFirst(today)
     if (t.rentKind === 'index') {
       const v = valueAt(bgbIndexRent, today)

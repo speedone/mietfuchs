@@ -126,3 +126,17 @@ test('Vergleichswohnungen aus dem Bestand: Garage, Stellplatz und Objekte der Ar
   assert.deepEqual(out.candidates.map((c) => c.unitId), ['w'])
   assert.deepEqual(out.skipped, [])
 })
+
+test('#829 Vergleichswohnungen: Kaltmiete mit Stellplatz wird mit Grund weggelassen, ein eigener Posten stört nicht', () => {
+  const { candidates, skipped } = offer({
+    tenancies: [
+      tenancy('own', 'u0'),
+      tenancy('t1', 'u1', { parking: 'included' }),
+      tenancy('t2', 'u2', { parking: 'separate', parkingRents: [{ from: '2022-03', monthlyCents: 5000 }] }),
+      tenancy('t3', 'u3'),
+    ],
+  })
+  assert.deepEqual(candidates.map((c) => c.unitId), ['u3', 'u2'])
+  assert.equal(candidates.find((c) => c.unitId === 'u2')?.centsPerM2, 975, 'ohne den eigenen Posten')
+  assert.match(skipped.find((s) => s.unitId === 'u1')?.reason ?? '', /Stellplatz/)
+})

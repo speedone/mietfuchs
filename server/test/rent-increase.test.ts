@@ -662,3 +662,50 @@ test('Mieterhöhung: Eingabe eines Betrags über der Obergrenze oder außerhalb 
   const ok = rentIncreaseRequestOf({ kind: 'comparison', requestedCents: AMOUNT_MAX_CENTS })
   assert.ok(!('error' in ok))
 })
+
+// ---------- Stellplatz am Mietverhältnis (#829) ----------
+// Wohnung und Stellplatz in einem Vertrag sind ein Mietverhältnis über Wohnraum; die getrennt ausgewiesene Stellplatzmiete
+// legt nur die Kalkulation offen, und die §§ 558 ff. BGB gelten auch für sie (BGH, Beschluss vom 22.10.2024, VIII ZR
+// 249/23, Rn. 24 bis 26). Mietfuchs rechnet die Erhöhung der Kaltmiete der Wohnung und lässt den Stellplatz unverändert;
+// damit das Ganze die Grenzen des § 558 BGB hält, zählt eine Änderung der Stellplatzmiete bei Wartefrist und
+// Kappungsgrenze mit.
+
+test('#829 Mieterhöhung: eigener Posten bleibt unverändert und wird genannt; ohne Änderung rechnet alles wie ohne Stellplatz', () => {
+  const ohne = plan(comparison({ receivedOn: '2026-11-20' }))
+  const mit = plan(comparison({ receivedOn: '2026-11-20' }), tenancyOf({ parking: 'separate', parkingRents: [{ from: '2020-01', monthlyCents: 5000 }] }))
+  assert.equal(mit.state, 'possible', mit.reasons.join(' '))
+  assert.equal(mit.maxCents, ohne.maxCents)
+  assert.equal(mit.effectiveFrom, ohne.effectiveFrom)
+  assert.ok(said(mit, /Stellplatz.*50,00 €.*unverändert.*VIII ZR 249\/23/), mit.reasons.join(' '))
+  assert.equal(said(ohne, /Stellplatz/), false)
+})
+
+test('#829 Mieterhöhung: eine Erhöhung des Stellplatzes setzt die Wartefrist neu und zählt gegen die Kappungsgrenze', () => {
+  // Kaltmiete seit 2020 bei 500 €; der Stellplatz stieg zum 01.03.2026 von 50 € auf 60 €.
+  const t = tenancyOf({ parking: 'separate', parkingRents: [{ from: '2020-01', monthlyCents: 5000 }, { from: '2026-03', monthlyCents: 6000 }] })
+  const früh = plan(comparison({ receivedOn: '2026-11-20' }), t)
+  assert.equal(früh.state, 'notYet', früh.reasons.join(' '))
+  assert.equal(früh.currentSince, '2026-03-01')
+  // Ein Jahr danach: Kappungsgrenze 500 € × 1,2 = 600 €, abzüglich der 10 € des Stellplatzes seit dem Stichtag.
+  const später = plan(comparison({ receivedOn: '2027-03-02', comparisonCentsPerM2: 2000 }), t, '2027-03-02')
+  assert.equal(später.state, 'possible', später.reasons.join(' '))
+  assert.equal(später.cap?.limitCents, 60000 - 1000)
+  assert.equal(später.maxCents, 59000)
+  assert.ok(später.steps.some((s) => /Stellplatz/.test(s.label)), JSON.stringify(später.steps))
+})
+
+test('#829 Mieterhöhung: mit der Wohnung vermietet nennt Mietfuchs, dass die Kaltmiete den Stellplatz einschließt', () => {
+  const p = plan(comparison({ receivedOn: '2026-11-20' }), tenancyOf({ parking: 'included' }))
+  assert.equal(p.state, 'possible')
+  assert.equal(p.maxCents, plan(comparison({ receivedOn: '2026-11-20' })).maxCents)
+  assert.ok(said(p, /Kaltmiete schließt den Stellplatz ein.*Rn\. 43/), p.reasons.join(' '))
+})
+
+test('#829 Mieterhöhung: auch die Indexmiete rechnet die Jahresfrist ab der letzten Änderung des Stellplatzes', () => {
+  const t = tenancyOf({ rentKind: 'index', parking: 'separate', parkingRents: [{ from: '2020-01', monthlyCents: 5000 }, { from: '2026-06', monthlyCents: 5500 }] })
+  const ohne = tenancyOf({ rentKind: 'index' })
+  const events = nextRentEvents({ today: '2026-11-20', tenancy: t, state: 'BY', increases: [] })
+  const eventsOhne = nextRentEvents({ today: '2026-11-20', tenancy: ohne, state: 'BY', increases: [] })
+  assert.ok((events.earliest?.receivedOn ?? '') > '2027-06-01', JSON.stringify(events.earliest))
+  assert.ok((eventsOhne.earliest?.receivedOn ?? '') < '2027-06-01')
+})
