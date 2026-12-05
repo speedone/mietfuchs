@@ -136,6 +136,30 @@ test('Rechtszahlen: keine Zahl einer Rechtsregel im Code der Berechnung', () => 
   assert.equal(open.length, 0, `Rechtszahl im Code, bitte aus shared/law/ nehmen:\n${report(open)}`)
 })
 
+// Prüfpflichten (#801, Entwurf 2026-12-04-wartung-design.md, 3.7): Katalog und Rechnung lesen jeden Abstand aus dem
+// Register. Strenger als oben: im Code von shared/maintenance/ keine Zahl außer 0 und 1, gleich welche; Monate,
+// Jahre, Wochen und Stichtage kommen aus shared/law/maintenance.ts, die Umrechnung aus register.ts.
+const MAINTENANCE_DIR = 'shared/maintenance'
+const ANY_NUMBER = /(?<![\w.])(?!0(?![\w.]))(?!1(?![\w.]))\d+(?:\.\d+)?(?![\w.])/g
+const maintenanceNumbers = (file: string, source: string): Finding[] =>
+  scan(source, false).code.split('\n').flatMap((text, i) => [...text.matchAll(ANY_NUMBER)].map((m) => ({ file, line: i + 1, match: `${m[0]} in ${text.trim()}` })))
+
+test('Prüfpflichten: keine Zahl im Code von shared/maintenance/, jeder Abstand aus dem Register', () => {
+  const files = sourceFiles(MAINTENANCE_DIR)
+  assert.ok(files.includes('shared/maintenance/duties.ts') && files.includes('shared/maintenance/catalog.ts'), files.join(', '))
+  const open = files.flatMap((f) => maintenanceNumbers(f, fs.readFileSync(path.join(ROOT, f), 'utf8')))
+  assert.equal(open.length, 0, `Zahl im Code der Prüfpflichten, bitte aus shared/law/maintenance.ts nehmen:\n${report(open)}`)
+  const dates = findings(files, DATE_PATTERNS)
+  assert.equal(dates.length, 0, `Datum als Literal in den Prüfpflichten:\n${report(dates)}`)
+})
+
+test('Prüfpflichten-Wächter: eine Frist im Code fällt auf, 0, 1, Bezeichner und Texte nicht (Mutationsprobe)', () => {
+  for (const line of ['const next = shiftMonths(from, 36)', 'const half = main / 2', 'if (litres > 1000) return', 'const kw = 4.5']) {
+    assert.equal(maintenanceNumbers('probe.ts', `${line}\n`).length, 1, line)
+  }
+  assert.deepEqual(maintenanceNumbers('probe.ts', "const a = xs[0] ?? xs[wgk - 1]\nconst storageOver400l = 'nach 12 Monaten'\n// alle 36 Monate\nconst r = /\\d{4}/\n"), [])
+})
+
 test('Rechtszahlen: jede erlaubte Stelle gibt es noch, und jede hat einen Grund', () => {
   const all = [...findings(percentFiles(), PERCENT_PATTERNS), ...findings(ENGINE_FILES, DATE_PATTERNS), ...findings(CLIENT_LAW_FILES, CLIENT_LAW_PATTERNS), ...codeFindings()]
   for (const a of ALLOWED) {

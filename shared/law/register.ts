@@ -106,6 +106,25 @@ export function shiftMonths(iso: string, months: number): string {
 // § 186 BGB erstreckt das auf Fristen in Gesetzen.
 export const eventPeriodEnd = (eventIso: string, months: number): string => shiftMonths(eventIso, months)
 
+// Dasselbe in Jahren und in Tagen bzw. Wochen (Prüfpflichten, #801): Die Umrechnung steht hier, weil
+// shared/maintenance/ keine Zahl einer Frist im Code tragen darf (law-literals.test.ts).
+export const shiftYears = (iso: string, years: number): string => shiftMonths(iso, years * 12)
+export const shiftDays = (iso: string, days: number): string => shiftDay(iso, days)
+export const shiftWeeks = (iso: string, weeks: number): string => shiftDay(iso, weeks * 7)
+// Der letzte Tag des Monats, in dem `iso` liegt (AwSV Anl. 5 Fn. 5: bis zum Ende des Fälligkeitsmonats).
+export const monthEnd = (iso: string): string => dayBefore(shiftMonths(`${iso.slice(0, 7)}-01`, 1))
+// Der 31.12. des Jahres `year` („einmal in jedem n-ten Kalenderjahr“: fällig bis Jahresende).
+export const yearEnd = (year: number): string => `${String(year).padStart(4, '0')}-12-31`
+// Ein ungenaues Datum ('JJJJ', 'JJJJ-MM', 'JJJJ-MM-TT') als Tag: das Jahr als 01.01., der Monat als dessen Erster
+// (Entwurf 2026-12-04-wartung-design.md, 4.1). Anderes: null.
+export function partialDayStart(value: string | null | undefined): string | null {
+  if (!value) return null
+  const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(value)
+  if (!m) return null
+  return `${m[1]}-${m[2] ?? '01'}-${m[3] ?? '01'}`
+}
+export const yearOf = (iso: string): number => Number(iso.slice(0, 4))
+
 // ---------- Abfrage ----------
 
 const contains = (v: { validFrom?: string; validTo?: string }, date: string): boolean =>
