@@ -23,7 +23,7 @@ const work: WorkEntry = {
 }
 const costItems = [{ id: 'c1', propertyId: 'p1', period: '2026-01', category: 'Nicht umlagefähig', description: 'Glaserei', amountCents: 42000, key: 'area', vendor: 'Glaserei' }] as CostItem[]
 
-const photo = { id: 'd1', kind: 'foto', date: '2026-11-03', title: 'Foto der Balkontür', damageId: 's1' }
+const photo = { id: 'd1', kind: 'foto', date: '2026-11-03', title: 'Foto der Balkontür', damageId: 's1', file: '0123456789abcdef-tuer.jpg' }
 
 let sent: { url: string; method: string; body: unknown }[]
 beforeEach(() => {
@@ -161,9 +161,23 @@ test('Fenster des Schadens nennt seine Arbeiten und Dokumente (Durchsicht K5, En
   fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
   const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
   const list = await within(drawer).findByRole('list', { name: 'Zu diesem Schaden' })
-  await waitFor(() => expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-    'Arbeit: Reparatur am 20.11.2026, Glaserei',
-    'Dokument: Foto der Balkontür, 03.11.2026',
-  ]))
+  expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Arbeit: Reparatur am 20.11.2026, Glaserei'])
+  // Praxisrunde B: die Dokumente als Links zum Öffnen
+  const docs = await within(drawer).findByRole('list', { name: 'Abgelegte Dokumente' })
+  expect(within(docs).getByRole('link', { name: 'Foto der Balkontür' }).getAttribute('href')).toBe('/api/documents/d1/file')
   expect(sent.some((x) => x.method === 'GET' && x.url.startsWith('/api/documents') && x.url.includes('damage=s1'))).toBe(true)
+  // Eine Arbeit des Schadens öffnet sich aus dem Fenster (dort „Rechnung erfassen“)
+  fireEvent.click(within(list).getByRole('button', { name: 'Arbeit: Reparatur am 20.11.2026, Glaserei' }))
+  expect(await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })).toBeTruthy()
+})
+
+test('„+ Arbeit anlegen“ im Fenster des Schadens: Schaden, Ort und Reparatur vorbelegt', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  const table = await openTab()
+  fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
+  fireEvent.click(await within(drawer).findByRole('button', { name: '+ Arbeit anlegen' }))
+  const work = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
+  expect((within(work).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('repair')
+  expect((within(work).getByLabelText(/^Zum Schaden/) as HTMLSelectElement).value).toBe('s1')
 })

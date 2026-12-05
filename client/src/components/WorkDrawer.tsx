@@ -4,7 +4,8 @@
 // Kosten oder Beleg im Eingang) und hier nur verknüpft. Logik in workForm.ts. Beim Bearbeiten holt das Fenster die
 // Arbeit frisch und schickt den gezeigten Stand als `ifUnchanged` mit (Muster ReminderDrawer).
 import { useState } from 'react'
-import { api, errorText } from '../api'
+import { api, errorText, fmtDate } from '../api'
+import { documentKindFor } from '../documentForm'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
 import type { CostItem, Damage, Equipment, Unit, WorkEntry } from '../../../shared/types.ts'
@@ -15,6 +16,7 @@ import {
   workPlaceOptions, type WorkField, type WorkPreset,
 } from '../workForm'
 import { isWorkKind } from '../../../shared/works.ts'
+import AttachedDocuments from './AttachedDocuments'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
@@ -159,6 +161,10 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
         <Field label="Notiz" {...errors.field('note')}>
           <textarea rows={3} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
         </Field>
+        {work && (
+          <AttachedDocuments propertyId={propertyId} subject={`w:${work.id}`} subjectLabel={`${workKindLabel(work.kind)} vom ${fmtDate(work.doneOn)}`}
+            kind={documentKindFor(`w:${work.id}`, { works: [work] })} date={work.doneOn} today={today} />
+        )}
         {!creating && (
           <div className="flex gap-2">
             <button type="button" className="btn ghost danger-ghost ml-auto" disabled={saving.busy} onClick={() => void saving.run(remove)}>Arbeit löschen …</button>

@@ -312,7 +312,9 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       {editing?.kind === 'damage' && (
         <DamageDrawer key={editing.damage?.id ?? 'new'} propertyId={propertyId} damage={editing.damage} units={ownUnits} equipment={all}
           tenancies={ownTenancies} works={editing.damage ? works.filter((w) => w.damageId === editing.damage?.id) : []} today={today}
-          onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} onDeposit={onNavigate ? toDeposit : undefined} />
+          onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} onDeposit={onNavigate ? toDeposit : undefined}
+          onOpenWork={(id) => { const work = works.find((w) => w.id === id); if (work) setEditing({ kind: 'work', work }) }}
+          onNewWork={editing.damage ? () => { if (editing.damage) workForDamage(editing.damage) } : undefined} />
       )}
       {editing?.kind === 'document' && (
         <DocumentDrawer propertyId={propertyId} subjects={documentSubjects(editing.subject)} subject={editing.subject} today={today}

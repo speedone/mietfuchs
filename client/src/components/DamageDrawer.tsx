@@ -4,25 +4,27 @@
 // Versicherung als Gutschrift bei den Kosten. Ursache „durch den Mieter“ mit Mietverhältnis zeigt den Weg zur Kaution
 // (Entwurf 8.4), verrechnet wird dort. Logik in damageForm.ts. Beim Bearbeiten holt das Fenster den Schaden frisch und
 // schickt den gezeigten Stand als `ifUnchanged` mit (Muster WorkDrawer).
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api, errorText } from '../api'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
-import type { Damage, Equipment, StoredDocument, Tenancy, Unit, WorkEntry } from '../../../shared/types.ts'
+import type { Damage, Equipment, Tenancy, Unit, WorkEntry } from '../../../shared/types.ts'
 import { isDamageCause, isDamageInsurance, isDamageStatus } from '../../../shared/damages.ts'
 import { useSaving } from '../useSaving'
 import {
   DAMAGE_CAUSE_OPTIONS, DAMAGE_INSURANCE_OPTIONS, DAMAGE_MONEY_HINT, DAMAGE_STALE_FIELDS, DAMAGE_STATUS_OPTIONS, DEPOSIT_DAMAGE_TEXT,
-  damageBody, damageDeleteQuestion, damageFormOf, damageRecordLines, damageTenancyOptions, depositJumpOf, insuranceHint, unitOfPlace, withDamagePlace,
+  clipLabel, damageBody, damageDeleteQuestion, damageFormOf, damageRecordLines, damageTenancyOptions, depositJumpOf, insuranceHint, unitOfPlace, withDamagePlace,
   withDamageStatus, type DamageField,
 } from '../damageForm'
 import { workPlaceOptions } from '../workForm'
+import AttachedDocuments from './AttachedDocuments'
+import { CardHeader } from './Card'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field from './Field'
 
-export default function DamageDrawer({ propertyId, damage, place, units, equipment, tenancies, works, today, onSaved, onClose, onStale, onDeposit }: {
+export default function DamageDrawer({ propertyId, damage, place, units, equipment, tenancies, works, today, onSaved, onClose, onStale, onDeposit, onOpenWork, onNewWork }: {
   propertyId: string | null
   damage: Damage | null
   // Vorbelegter Ort beim Anlegen aus einer Zeile (`unit:…`, `equipment:…`)
@@ -38,6 +40,9 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
   onStale?: () => void
   // Sprung ins Fenster „Kaution“ des Mietverhältnisses
   onDeposit?: (tenancyId: string) => void
+  // Eine Arbeit des Schadens öffnen bzw. eine neue zu ihm anlegen (dort „Rechnung erfassen“); ohne nur die Liste
+  onOpenWork?: (workId: string) => void
+  onNewWork?: () => void
 }) {
   const [form, setForm] = useState(() => damageFormOf(damage, today, place, equipment, tenancies))
   const seen = useSeenRecord(damage?.id, damage ? [damage] : [], {
@@ -53,18 +58,7 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
   const tenancyChoices = damageTenancyOptions(tenancies, units, unitOfPlace(form.place, equipment), form.tenancyId)
   const deposit = depositJumpOf(form)
   const insurance = insuranceHint(form)
-  // Die Dokumente am Schaden holt das Fenster selbst (die Seite lädt keine Dokumente); ein Fehler lässt die Liste leer.
-  const [documents, setDocuments] = useState<readonly StoredDocument[]>([])
-  const damageId = damage?.id
-  useEffect(() => {
-    if (!damageId) return
-    const controller = new AbortController()
-    api<StoredDocument[]>(withProperty(`/api/documents?damage=${encodeURIComponent(damageId)}`, propertyId), { signal: controller.signal })
-      .then((list) => { if (Array.isArray(list)) setDocuments(list) })
-      .catch(() => {})
-    return () => controller.abort()
-  }, [damageId, propertyId])
-  const records = damageRecordLines(works, documents)
+  const records = damageRecordLines(works, [])
   const path = damage ? `/api/damages/${encodeURIComponent(damage.id)}` : '/api/damages'
 
   async function submit() {
@@ -164,10 +158,28 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
           )}
         </div>
         <p className="muted m-0">{DAMAGE_MONEY_HINT}</p>
-        {records.length > 0 && (
-          <ul aria-label="Zu diesem Schaden" className="m-0">
-            {records.map((r) => <li key={r.key}>{r.text}</li>)}
-          </ul>
+        {damage && (
+          <section aria-label="Arbeiten" className="field-group">
+            <CardHeader level={3} title={`Arbeiten (${works.length})`}
+              aside={onNewWork && <button type="button" className="btn small secondary" onClick={onNewWork}>+ Arbeit anlegen</button>} />
+            {records.length === 0
+              ? <p className="muted m-0">Noch keine Arbeit. Die Rechnung des Handwerkers erfassen Sie über die Arbeit.</p>
+              : (
+                <ul aria-label="Zu diesem Schaden" className="m-0">
+                  {records.map((r) => (
+                    <li key={r.key}>
+                      {onOpenWork
+                        ? <button type="button" className="btn small ghost" onClick={() => onOpenWork(r.key.slice(2))}>{r.text}</button>
+                        : r.text}
+                    </li>
+                  ))}
+                </ul>
+              )}
+          </section>
+        )}
+        {damage && (
+          <AttachedDocuments propertyId={propertyId} subject={`d:${damage.id}`} subjectLabel={`Schaden: ${clipLabel(damage.title, 21)}`} kind="foto"
+            date={damage.noticedOn} today={today} />
         )}
         {!creating && (
           <div className="flex gap-2">
