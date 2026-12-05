@@ -11,6 +11,7 @@ import { calendarPeriod } from '../../shared/period.ts'
 import { type Server, besideServer, errorFrom, inDatabase, jsonOf, restore, startServer, startServerIn } from '../testing/api.ts'
 import { FROZEN_FORMAT, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../src/frozenStand.ts'
 import { APP_VERSION } from '../src/version.ts'
+import { journalOf, previewOf, revertRaw } from '../testing/revert.ts'
 
 type Question = { error: string; errorNotices?: Notice[]; errorToken?: string; fuelGaps?: FuelGapQuestion[] }
 
@@ -616,3 +617,73 @@ for (const choice of ['paid', 'agreed'] as const) {
     }
   })
 }
+
+// #790, Durchsicht: der Vermerk der Wahl („Gezahlte ansetzen“) steht in `prepayment_paid_choices`, je Mietverhältnis und Zeitraum.
+const paidChoicesOf = async (dataDir: string): Promise<unknown[][]> => {
+  const c = await besideServer(dataDir)
+  try {
+    return c.rows('SELECT tenancy_id, period, amount_cents FROM prepayment_paid_choices')
+  } finally {
+    c.close()
+  }
+}
+
+test('Abschließen bei Rückstand (#790): der Vermerk der Wahl geht durch Backup und Einspielen mit; Wiederöffnen danach nimmt die Korrektur zurück', async () => {
+  const s = await arrearsServer()
+  const target = await arrearsServer()
+  try {
+    const tenancy = await prepaymentInArrears(s)
+    await closeWith(s, () => ({ [tenancy.id]: 'paid' }))
+    assert.equal((await paidChoicesOf(s.dataDir)).length, 1)
+    const zip = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+    const r = await restore(target, zip)
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+    assert.equal((await paidChoicesOf(target.dataDir)).length, 1, 'der Vermerk ist im frischen Ordner angekommen')
+    assert.deepEqual(await overridesOf(target, tenancy.id), { 2025: 110000 })
+    assert.ok((await sender(target)('/api/settlement/2025/close', 'DELETE')).ok)
+    assert.deepEqual(await overridesOf(target, tenancy.id), {}, 'die Korrektur aus dem Abschluss ist weg')
+    assert.equal((await paidChoicesOf(target.dataDir)).length, 0, 'und mit ihr der Vermerk')
+  } finally {
+    s.stop()
+    target.stop()
+  }
+})
+
+test('Abschließen bei Rückstand (#790): Mietverhältnis oder Wohnung löschen nimmt den Vermerk der Wahl mit (Kaskade)', async () => {
+  for (const what of ['tenancies', 'units'] as const) {
+    const s = await arrearsServer()
+    try {
+      const tenancy = await prepaymentInArrears(s)
+      await closeWith(s, () => ({ [tenancy.id]: 'paid' }))
+      assert.equal((await paidChoicesOf(s.dataDir)).length, 1)
+      const id = what === 'tenancies' ? tenancy.id : tenancy.unitId
+      const del = await sender(s)(`/api/${what}/${id}`, 'DELETE')
+      assert.ok(del.ok || del.status === 400 || del.status === 409, `${what}: ${del.status}`)
+      if (del.ok) assert.equal((await paidChoicesOf(s.dataDir)).length, 0, `${what}: kein Vermerk ohne Mietverhältnis`)
+      else assert.fail(`${what}: Löschen abgelehnt (${del.status}), die Kaskade ist nicht geprüft`)
+    } finally {
+      s.stop()
+    }
+  }
+})
+
+test('Abschließen bei Rückstand (#790): ein Rücksprung über Abschluss oder Wiederöffnen hinweg wird abgelehnt und lässt den Bestand', async () => {
+  const s = await arrearsServer()
+  try {
+    const tenancy = await prepaymentInArrears(s)
+    const before = (await journalOf(s))[0] ?? assert.fail('Verlauf leer')
+    await closeWith(s, () => ({ [tenancy.id]: 'paid' }))
+    const refused = await previewOf(s, before.id)
+    assert.ok(refused.refusals.length > 0, 'über den Abschluss hinweg')
+    assert.equal((await revertRaw(s, before.id, 'including', refused.token)).ok, false)
+    assert.deepEqual(await overridesOf(s, tenancy.id), { 2025: 110000 })
+    assert.equal((await paidChoicesOf(s.dataDir)).length, 1)
+    assert.ok((await sender(s)('/api/settlement/2025/close', 'DELETE')).ok)
+    const afterReopen = await previewOf(s, before.id)
+    assert.ok(afterReopen.refusals.length > 0, 'über das Wiederöffnen hinweg')
+    assert.equal((await revertRaw(s, before.id, 'including', afterReopen.token)).ok, false)
+    assert.deepEqual(await overridesOf(s, tenancy.id), {})
+  } finally {
+    s.stop()
+  }
+})

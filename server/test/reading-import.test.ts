@@ -6,6 +6,12 @@ import {
   NO_DECISIONS, parseDay, planReadingImport, READING_TEMPLATE, readingDecisionsOf, readingImportToken, readingTableProblem,
   type ReadingImportChecks, type ReadingImportStock,
 } from '../src/tableImport/readingImport.ts'
+import { openFreshDatabase } from '../testing/freshDatabase.ts'
+import { createEntity, insertReadings } from '../src/db/repository.ts'
+import { readStock } from '../src/db/read.ts'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import type { Meter, Reading, ReadingImportDecisions } from '../../shared/types.ts'
 
 const tableOf = (text: string | Buffer): CsvTable => {
@@ -384,4 +390,19 @@ test('Schreibweise: Ein negativer Wert beweist nichts über die Schreibweise der
   // „-98.5“ ist abgelehnt; die Frage zu „123.456“ bleibt offen, statt still technisch gelesen zu werden.
   const p = await plan(`${HEAD}KW-100;;;31.07.2025;123.456\nKW-200;;;31.07.2025;-98.5\n`)
   assert.deepEqual(p.rows.map((r) => r.status), ['ambiguous', 'rejected'])
+})
+
+// ---------- Schreiben ----------
+
+test('Einlesen: scheitert die zweite Zeile (unbekannter Zähler) beim Schreiben, bleibt keine Ablesung gespeichert', async () => {
+  const opened = await openFreshDatabase(fs.mkdtempSync(path.join(os.tmpdir(), 'mf-reading-tx-')))
+  try {
+    const propertyId = (await opened.read((db) => readStock(db))).properties[0]?.id ?? assert.fail('kein Objekt')
+    await opened.write((db) => createEntity(db, 'meters', 'm1', { propertyId, name: 'K1', type: 'kaltwasser', unitId: null }))
+    let n = 0
+    await assert.rejects(opened.write((db) => insertReadings(db, [{ meterId: 'm1', date: '2025-01-01', value: 1 }, { meterId: 'gibtsnicht', date: '2025-02-01', value: 2 }], () => `r${n++}`, 'Einlesen')))
+    assert.equal((await opened.read((db) => readStock(db))).readings.length, 0, 'ganz oder gar nicht')
+  } finally {
+    opened.close()
+  }
 })
