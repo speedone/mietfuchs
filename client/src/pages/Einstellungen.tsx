@@ -394,7 +394,6 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
       {/* Die Anmeldung (#528): nur, wenn Mietfuchs im Netz erreichbar ist, ein Passwort hat oder im Übergang steht */}
       <AccessCard jump={jumpAt('access')} />
 
-
       {/* Am Ende wie der Abschnitt „Info“ einer Windows-App: Version und Updates, dann Urheber und Lizenz. Wer aus dem
           Microsoft Store installiert, sieht README und LICENSE nie; die AGPL sieht Urheber, fehlende Gewähr und den Weg
           zur Lizenz in einer Oberfläche vor („Appropriate Legal Notices“). */}

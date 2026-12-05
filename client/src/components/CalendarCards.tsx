@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react'
 import { api, errorText, readableMessage } from '../api'
 import { appFetch, useAccess } from '../access'
 import { calendarFileHref, feedAddress, feedReachText, FEED_SECRET_TEXT, FILE_SHARE_TEXT, isLoopbackOrigin, skippedText } from '../calendarView'
+import { CALENDAR_OVERDUE_TEXT } from '../../../shared/calendarTexts.ts'
 import { copyText } from '../copyText'
 import { useLoad } from '../useLoad'
 import Card from './Card'
@@ -54,7 +55,7 @@ export function CalendarFileCard({ propertyId, propertyName, multipleProperties 
       <p className="muted">
         Alle <Term id="calendarFeed">Termine</Term> aus „Demnächst fällig“ der nächsten zwei Jahre als Datei für Ihr Kalenderprogramm: Fristen, Prüfungen und
         eigene Termine, je als ganztägiger Termin. Die Datei ist ein Stand von heute; laufend aktuell bleibt der Kalender mit dem
-        Abo in den Einstellungen.
+        Abo in den Einstellungen. {CALENDAR_OVERDUE_TEXT}
       </p>
       {multipleProperties && (
         <div className="row">
@@ -158,14 +159,14 @@ export function CalendarFeedCard() {
     else toast('Kopieren ging nicht. Bitte markieren Sie die Adresse und kopieren Sie sie von Hand.', 'error')
   }
 
-  const reach = feedReachText({ reachable: info?.reachable ?? 'local', window: info?.window ?? false, loopback: isLoopbackOrigin(origin) })
+  const reach = feedReachText({ reachable: info?.reachable ?? 'local', window: info?.window ?? false, loopback: isLoopbackOrigin(origin), secure: origin.startsWith('https:') })
   return (
     <Card title="Termine im Kalender abonnieren">
       <LoadGate state={state} retry={retry} what="das Kalender-Abo">
         <p className="muted">
           Mit einer <Term id="calendarFeed">Abo-Adresse</Term> holt sich Ihr Kalenderprogramm die Termine aus „Demnächst fällig“ selbst und bleibt aktuell.
         </p>
-        <p className="muted">{FEED_SECRET_TEXT}</p>
+        <p className="muted">{FEED_SECRET_TEXT} {CALENDAR_OVERDUE_TEXT}</p>
         <p className="muted">{reach}</p>
         {!enabled && (
           <button type="button" className="btn secondary" disabled={busy} onClick={() => void create(false)}>Abo einschalten</button>
