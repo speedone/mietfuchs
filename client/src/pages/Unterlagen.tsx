@@ -162,7 +162,8 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
     const form = new FormData()
     form.append('file', file)
     try {
-      await api(`/api/documents/${encodeURIComponent(e.id)}/attach-pdf`, { method: 'POST', body: form })
+      // Mit dem Objekt des Eintrags, damit der Server es prüft wie beim Ändern (requireInProperty)
+      await api(withProperty(`/api/documents/${encodeURIComponent(e.id)}/attach-pdf`, docById.get(e.id)?.propertyId), { method: 'POST', body: form })
       toast(`Die PDF liegt jetzt bei „${e.title}“.`)
       await reload()
     } catch (err) {

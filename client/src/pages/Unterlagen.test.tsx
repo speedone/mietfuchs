@@ -216,7 +216,7 @@ test('Eintrag „von Mietfuchs“: „Druckansicht“ führt zur Abrechnung, „
   fireEvent.click(within(row).getByRole('button', { name: 'Druckansicht: Nebenkostenabrechnung 2025' }))
   expect(opened).toHaveBeenCalledWith({ tab: 'abrechnung', propertyId: 'p1', period: null, focus: null })
   fireEvent.change(within(row).getByLabelText('PDF dazulegen … an Nebenkostenabrechnung 2025'), { target: { files: [new File(['%PDF'], 'NK 2025.pdf', { type: 'application/pdf' })] } })
-  await vi.waitFor(() => expect(sent.find((s) => s.url === '/api/documents/gen/attach-pdf')?.method).toBe('POST'))
+  await vi.waitFor(() => expect(sent.find((s) => s.url === '/api/documents/gen/attach-pdf?property=p1')?.method).toBe('POST'))
   // Ein gewöhnliches Dokument hat beides nicht
   const brief = (await screen.findByRole('link', { name: 'Brief' })).closest('tr') ?? expect.fail('keine Zeile')
   expect(within(brief).queryByRole('button', { name: /Druckansicht/ })).toBeNull()

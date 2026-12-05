@@ -1293,7 +1293,7 @@ components/TenancyFileDrawer.tsx (Akte).
     nicht. Vorschau, Druck, Versanddatum nachtragen und Wiederöffnen legen nichts an, ein neuer Abschluss eine neue Fassung. Eine
     Kautionsabrechnung hat keinen solchen Schritt und erzeugt nichts. `GET /api/documents/:id/file` sagt ohne PDF in einem
     Satz, dass die Druckansicht ihn zeigt; `POST /api/documents/:id/attach-pdf` (Formular `file`, nur PDF, nur an einen
-    Eintrag ohne Datei, sonst 409) legt die gedruckte Fassung dazu. Test: api-erzeugte-unterlagen.test.ts.
+    Eintrag ohne Datei, sonst 409; mit `?property=` geprüft wie PUT, die Vorschaltung `RECORD_ROUTES` deckt die Adresse ab) legt die gedruckte Fassung dazu. Test: api-erzeugte-unterlagen.test.ts.
   - **Objekte archivieren** (PR 3, Entwurf 15, shared/archive.ts, [db/archive.ts](db/archive.ts)): `PUT
     /api/properties/:id/archive` (PUT statt PATCH, weil Verlauf und Wächter nur POST, PUT und DELETE kennen) mit
     `archivedOn`, `reason`, `saleContractOn` (nur bei „verkauft“), `archivedOn: null` stellt wieder her und leert alle
