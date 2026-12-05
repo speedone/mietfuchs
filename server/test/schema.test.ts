@@ -16,7 +16,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { AiSettings, AiSlot, Co2Refund, Co2Statement, DegreeDayValue, FrozenFuelCarry, FuelDelivery, FuelDeliveryPart, Co2TenantRelief, CostItem, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingPlantUnit, HeatingPrepaymentOverride, InterimGap, MonthlyInfoRow, SelfSpanRange, SeparateSpan, PeriodKey, PeriodRules, Meter, MeterRest, MeterRestTarget, Payment, PersonEntry, PrepaymentEntry, Reading, RentEntry, RentIncrease, RentIndexValue, StoredDocument, Equipment, EquipmentDutySetting, CustomReminder, Settings, Tenancy, Unit, UsageChange, ExternalBasis, UploadInfo, StoredAssessment, StoredAssessmentLine } from '../../shared/types.ts'
+import type { AiSettings, AiSlot, Co2Refund, Co2Statement, DegreeDayValue, FrozenFuelCarry, FuelDelivery, FuelDeliveryPart, Co2TenantRelief, CostItem, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingPlantUnit, HeatingPrepaymentOverride, InterimGap, MonthlyInfoRow, SelfSpanRange, SeparateSpan, PeriodKey, PeriodRules, Meter, MeterRest, MeterRestTarget, Payment, PersonEntry, PrepaymentEntry, Reading, RentEntry, RentIncrease, RentIndexValue, StoredDocument, Equipment, EquipmentDutySetting, CustomReminder, Work, Settings, Tenancy, Unit, UsageChange, ExternalBasis, UploadInfo, StoredAssessment, StoredAssessmentLine } from '../../shared/types.ts'
 import type { ClosedSettlement } from '../src/store.ts'
 import { applyMigrations, connect, loadMigrations } from '../src/db/client.ts'
 import * as schema from '../src/db/schema.ts'
@@ -102,6 +102,8 @@ type _Equipment = Assert<Matches<typeof schema.equipment.$inferSelect, Omit<Equi
 // Prüfungen und eigene Termine (#801, PR 4): eine Spalte je Feld.
 type _DutySettings = Assert<Matches<typeof schema.equipmentDutySettings.$inferSelect, EquipmentDutySetting>>
 type _Reminders = Assert<Matches<typeof schema.customReminders.$inferSelect, CustomReminder>>
+// Arbeiten (#801, PR 5): eine Spalte je Feld; die Verknüpfung mit Kostenpositionen ist eine eigene Tabelle.
+type _Works = Assert<Matches<typeof schema.works.$inferSelect, Work>>
 
 // `prepaymentOverrides` ist im Modell `Record<string, number>`, Zeitraum auf Betrag (#208). In der
 // Tabelle sind daraus zwei Spalten geworden; geprüft wird, dass der Schlüssel ein Zeitraumschlüssel
@@ -384,6 +386,8 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'unit_usage_changes',
       'units',
       'uploads',
+      'work_cost_items',
+      'works',
     ])
   } finally {
     cleanup()

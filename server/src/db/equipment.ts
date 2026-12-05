@@ -10,6 +10,7 @@ import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 import { requireUnchanged } from './repository.ts'
 import { equipment, heatingPlants, properties, tenancies, units } from './schema.ts'
+import { detachDocuments } from './works.ts'
 import {
   answersOf, dayBefore, endOf, startOf, EQUIPMENT_LABEL_MAX, EQUIPMENT_NOTE_MAX, EQUIPMENT_QUANTITY_MAX, EQUIPMENT_TEXT_MAX,
   CONDITION_LABELS, isEquipmentKind, isFullDay, isPartialDate, OWNERSHIP_LABELS, RESPONSIBLE_LABELS,
@@ -256,6 +257,8 @@ async function requireNoOverlap(db: Executor, id: string, values: Values): Promi
 export async function removeEquipment(db: Executor, id: string): Promise<boolean> {
   const current = await readEquipment(db, id)
   if (!current) return false
+  // #801, PR 5: Dokumente des Geräts bleiben an Wohnung bzw. Objekt (Verweis ohne Fremdschlüssel, Schritt 0120).
+  await detachDocuments(db, [id], [])
   await db.delete(equipment).where(eq(equipment.id, id))
   return true
 }

@@ -8,7 +8,7 @@ import {
 } from './documentForm'
 
 const doc = (patch: Partial<StoredDocument>): StoredDocument => ({
-  id: 'd1', propertyId: 'p1', unitId: null, tenancyId: 't1', subjectLabel: 'Mietverhältnis Wohnung EG, ab 01.03.2021', kind: 'mietvertrag',
+  id: 'd1', propertyId: 'p1', unitId: null, tenancyId: 't1', equipmentId: null, workId: null, subjectLabel: 'Mietverhältnis Wohnung EG, ab 01.03.2021', kind: 'mietvertrag',
   date: '2021-02-15', title: 'Mietvertrag', file: '0123456789abcdef-v.pdf', originalName: 'v.pdf', mimeType: 'application/pdf', sizeBytes: 10, sha256: 'x',
   text: null, issuedInvoiceNumber: null, lockedUntil: null, lockRule: null, retainUntil: null, retainRule: null, inTaxZip: true, createdAt: '2025-01-01T00:00:00Z',
   ...patch,
@@ -120,6 +120,8 @@ describe('Bearbeiten', () => {
     expect(subjectOf(d)).toBe('t:t1')
     expect(subjectOf(doc({ tenancyId: null, unitId: 'u1' }))).toBe('u:u1')
     expect(subjectOf(doc({ tenancyId: null, unitId: null }))).toBe('p')
+    expect(subjectOf(doc({ tenancyId: null, unitId: 'u1', equipmentId: 'e1' }))).toBe('e:e1')
+    expect(subjectOf(doc({ tenancyId: null, unitId: 'u1', equipmentId: 'e1', workId: 'w1' }))).toBe('w:w1')
   })
 
   test('fehlt der gespeicherte Bezug in der Auswahl (ehemaliger Mieter, gelöschte Wohnung), steht er mit seinem Bezug in Worten darin', () => {
@@ -129,9 +131,13 @@ describe('Bearbeiten', () => {
   })
 
   test('der Bezug im Rumpf nennt beide Felder, damit „Objekt“ den bisherigen löst', () => {
-    expect(subjectBody('p')).toEqual({ unitId: null, tenancyId: null })
-    expect(subjectBody('u:u1')).toEqual({ unitId: 'u1', tenancyId: null })
-    expect(subjectBody('t:t1')).toEqual({ unitId: null, tenancyId: 't1' })
+    const none = { unitId: null, tenancyId: null, equipmentId: null, workId: null }
+    expect(subjectBody('p')).toEqual(none)
+    expect(subjectBody('u:u1')).toEqual({ ...none, unitId: 'u1' })
+    expect(subjectBody('t:t1')).toEqual({ ...none, tenancyId: 't1' })
+    // Gerät und Arbeit (#801, PR 5): Die Wohnung setzt der Server aus ihnen.
+    expect(subjectBody('e:e1')).toEqual({ ...none, equipmentId: 'e1' })
+    expect(subjectBody('w:w1')).toEqual({ ...none, workId: 'w1' })
   })
 
   test('der Rumpf beim Ändern: Haken als Wahrheitswert, leere Aufbewahrung als null, ein Titel ist Pflicht', () => {

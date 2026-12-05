@@ -12,7 +12,7 @@ import type { StoredDocument } from '../../../shared/types.ts'
 import type { Tenancy } from '../types'
 
 const doc = (patch: Partial<StoredDocument>): StoredDocument => ({
-  id: 'd1', propertyId: 'p1', unitId: 'u1', tenancyId: 'alt', subjectLabel: 'Mietverhältnis Wohnung EG, ab 01.01.2015 bis 31.12.2020', kind: 'versicherung',
+  id: 'd1', propertyId: 'p1', unitId: 'u1', tenancyId: 'alt', equipmentId: null, workId: null, subjectLabel: 'Mietverhältnis Wohnung EG, ab 01.01.2015 bis 31.12.2020', kind: 'versicherung',
   date: '2025-01-10', title: 'Police', file: '0123456789abcdef-p.pdf', originalName: 'p.pdf', mimeType: 'application/pdf', sizeBytes: 10, sha256: 'x',
   text: null, issuedInvoiceNumber: null, lockedUntil: null, lockRule: null, retainUntil: '2030-12-31', retainRule: 'user', inTaxZip: false, createdAt: '2025-01-10T00:00:00Z',
   ...patch,
@@ -65,7 +65,7 @@ test('Speichern schickt die Angaben mit dem gesehenen Stand; ein inzwischen geä
   const put = sent.find((r) => r.method === 'PUT')
   expect(put?.url).toBe('/api/documents/d1?property=p1')
   expect(put?.body).toEqual({
-    kind: 'versicherung', date: '2025-01-10', title: 'Police', inTaxZip: true, retainUntil: '2030-12-31', unitId: 'u1', tenancyId: null, ifUnchanged: seen,
+    kind: 'versicherung', date: '2025-01-10', title: 'Police', inTaxZip: true, retainUntil: '2030-12-31', unitId: 'u1', tenancyId: null, equipmentId: null, workId: null, ifUnchanged: seen,
   })
   expect(await screen.findByText(/Inzwischen geändert: Titel\. Ihre Eingabe bleibt stehen/)).toBeTruthy()
 })

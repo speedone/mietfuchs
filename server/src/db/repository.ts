@@ -35,6 +35,7 @@
 import { countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
 import { countRemindersOf, countRemindersOfUnit, reminderViolations } from './customReminders.ts'
 import { countEquipmentOf, countEquipmentOfUnit, countHouseEquipmentOfTenancies, equipmentViolations } from './equipment.ts'
+import { countWorksOf, countWorksOfUnit, detachDocumentsOfUnit, workViolations } from './works.ts'
 import type { StorableSettlement } from '../frozenStand.ts'
 import { beforeBeginText } from './selfLine.ts'
 import { selfActive, selfFromOf } from '../heating.ts'
@@ -2523,6 +2524,8 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
   if ((await countEquipmentOfUnit(db, after.id)) > 0) haengt.push('Teile der Ausstattung')
   // #801, PR 4: Eigene Termine der Wohnung gehören zum bisherigen Objekt (im neuen erschienen sie bei dessen Terminen).
   if ((await countRemindersOfUnit(db, after.id)) > 0) haengt.push('eigene Termine')
+  // #801, PR 5: Arbeiten der Wohnung verweisen auf Kostenpositionen und Geräte des bisherigen Objekts.
+  if ((await countWorksOfUnit(db, after.id)) > 0) haengt.push('erledigte Arbeiten')
   const ihreMietverhaeltnisse = await db.select({ id: tenancies.id, tenantName: tenancies.tenantName, start: tenancies.start, end: tenancies.end })
     .from(tenancies).where(eq(tenancies.unitId, after.id))
   const tenancyIds = ihreMietverhaeltnisse.map((t) => t.id)
@@ -2795,6 +2798,8 @@ export async function crossPropertyViolations(db: Executor): Promise<string[]> {
   befunde.push(...(await equipmentViolations(db)))
   // #801, PR 4: ein eigener Termin mit Wohnung oder Gerät eines anderen Objekts.
   befunde.push(...(await reminderViolations(db)))
+  // #801, PR 5: eine Arbeit mit Wohnung, Gerät oder Kostenposition eines anderen Objekts.
+  befunde.push(...(await workViolations(db)))
   // Heizung PR 5: eine Heizkorrektur auf die Anlage eines anderen Objekts.
   const anlagen = new Map((await db.select({ id: heatingPlants.id, propertyId: heatingPlants.propertyId }).from(heatingPlants)).map((p) => [p.id, p.propertyId]))
   const heiz = await db
@@ -3074,6 +3079,7 @@ export async function unitDependents(db: Executor, unitId: string): Promise<Unit
     documents: await countDocumentsOfUnit(db, unitId),
     equipment: await countEquipmentOfUnit(db, unitId),
     reminders: await countRemindersOfUnit(db, unitId),
+    works: await countWorksOfUnit(db, unitId),
   }
 }
 
@@ -3102,6 +3108,7 @@ export async function propertyContents(db: Executor, id: string): Promise<Proper
     [await countDocumentsOf(db, id), 'Dokument', 'Dokumente'],
     [await countEquipmentOf(db, id), 'Teil der Ausstattung', 'Teile der Ausstattung'],
     [await countRemindersOf(db, id), 'eigener Termin', 'eigene Termine'],
+    [await countWorksOf(db, id), 'erledigte Arbeit', 'erledigte Arbeiten'],
   ] as const
   const receipts = (await db.select({ n: count() }).from(uploads).where(and(eq(uploads.propertyId, id), eq(uploads.kind, 'receipt'))))[0]?.n ?? 0
   return { exists: true, last: alle.length === 1, inUse: teile.filter(([n]) => n > 0).map(([n, eins, viele]) => `${n} ${n === 1 ? eins : viele}`), receipts }
@@ -3372,6 +3379,8 @@ const unitCollection: Collection<Unit> = {
       if (used !== null) throw new HeatingError(409, used)
     }
     await dropUnitFromMeterRest(db, id)
+    // #801, PR 5: Dokumente an Geräten und Arbeiten der Wohnung bleiben am Objekt (Verweis ohne Fremdschlüssel).
+    await detachDocumentsOfUnit(db, id)
     await db.delete(units).where(eq(units.id, id))
   },
 }

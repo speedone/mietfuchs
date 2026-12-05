@@ -60,6 +60,7 @@ import type {
   HeatingMethod,
   EquipmentCondition,
   EquipmentOwnership,
+  WorkKind,
   EquipmentResponsible,
   HeatingPart,
   OperatingPower,
@@ -2781,9 +2782,18 @@ export const documents = sqliteTable(
     retainRule: text('retain_rule'),
     inTaxZip: integer('in_tax_zip', { mode: 'boolean' }).notNull(),
     createdAt: text('created_at').notNull(),
+    // #801, PR 5 (Schritt 0120): Gerät und Arbeit. **Bewusst ohne Fremdschlüssel**: drizzle-kit setzt bei
+    // `ALTER TABLE … ADD` kein `ON DELETE`, ein Verweis hinderte dann das Löschen des Geräts (wie bei den Antworten des
+    // Kontoauszugs, Schritt 0110). Das Repository leert beide beim Löschen von Gerät, Arbeit und Wohnung
+    // (`detachDocuments` in db/works.ts); ein Verweis ins Leere (Rücksprung) zeigt nirgends hin, `subject_label` nennt
+    // den Bezug weiter.
+    equipmentId: text('equipment_id'),
+    workId: text('work_id'),
   },
   (t) => [
     index('documents_property_idx').on(t.propertyId),
+    index('documents_equipment_idx').on(t.equipmentId),
+    index('documents_work_idx').on(t.workId),
     index('documents_tenancy_idx').on(t.tenancyId),
     index('documents_unit_idx').on(t.unitId),
     oneOf('documents_kind_known', 'kind', DOCUMENT_KINDS),
@@ -2917,5 +2927,58 @@ export const customReminders = sqliteTable(
     // Für alle Objekte heißt ohne Wohnung und Gerät; erledigt nur ohne Wiederholung (sonst rückt der Termin weiter).
     check('custom_reminders_scope_valid', sql.raw(`"property_id" IS NOT NULL OR ("unit_id" IS NULL AND "equipment_id" IS NULL)`)),
     check('custom_reminders_done_valid', sql.raw(`"done_on" IS NULL OR "repeat_months" IS NULL`)),
+  ],
+)
+
+// ---------- Erledigte Arbeiten (#801, PR 5) ----------
+
+export const WORK_KIND_VALUES = exactly<WorkKind>()(['inspection', 'maintenance', 'repair', 'renewal', 'installation', 'other'] as const)
+
+// Eine erledigte Arbeit (Entwurf 6.1) am Objekt, an einer Wohnung oder an einem Gerät. **Kein Betrag** (6.2, E4): Geld
+// steht an den Kostenpositionen, die Arbeit verweist über `work_cost_items`. Das Objekt sperrt (gezählt in
+// `propertyContents`), die Wohnung kaskadiert wie jedes Kind einer Wohnung, ein gelöschtes Gerät lässt die Arbeit am
+// Objekt bzw. an der Wohnung stehen (der Verlauf der Arbeiten bleibt). `duty_key` nur bei Prüfung und Wartung; ob er zum
+// Gerät passt, prüft db/works.ts, denn nach dem Löschen des Geräts bleibt er als Angabe stehen.
+export const works = sqliteTable(
+  'works',
+  {
+    id: text('id').primaryKey().notNull(),
+    propertyId: propertyRef(),
+    unitId: text('unit_id').references(() => units.id, { onDelete: 'cascade' }),
+    equipmentId: text('equipment_id').references(() => equipment.id, { onDelete: 'set null' }),
+    dutyKey: text('duty_key'),
+    kind: text('kind', { enum: WORK_KIND_VALUES }).notNull(),
+    doneOn: text('done_on').notNull(),
+    contractor: text('contractor'),
+    byCommunity: integer('by_community', { mode: 'boolean' }).notNull(),
+    description: text('description'),
+    note: text('note'),
+  },
+  (t) => [
+    index('works_property_idx').on(t.propertyId),
+    index('works_unit_idx').on(t.unitId),
+    index('works_equipment_idx').on(t.equipmentId),
+    oneOf('works_kind_known', 'kind', WORK_KIND_VALUES),
+    check('works_done_on_valid', sql.raw(`"done_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`)),
+    check('works_duty_valid', sql.raw(`"duty_key" IS NULL OR ("kind" IN ('inspection', 'maintenance') AND length("duty_key") BETWEEN 1 AND 80)`)),
+    check('works_contractor_valid', sql.raw(`"contractor" IS NULL OR length(trim("contractor")) BETWEEN 1 AND 120`)),
+    check('works_by_community_known', sql.raw(`"by_community" IN (0, 1)`)),
+    check('works_description_valid', sql.raw(`"description" IS NULL OR length("description") <= 500`)),
+    check('works_note_valid', sql.raw(`"note" IS NULL OR length("note") <= 2000`)),
+  ],
+)
+
+// Welche Kostenpositionen zu einer Arbeit gehören (Entwurf 6.2): nur der Verweis, beide Seiten `CASCADE` auf die
+// Verbindung, nie auf die andere Seite. Eine Position kann zu mehreren Arbeiten gehören (eine Rechnung über zwei
+// Wartungen), eine Arbeit zu mehreren Positionen (Wartung und Reparatur auf einer Rechnung).
+export const workCostItems = sqliteTable(
+  'work_cost_items',
+  {
+    workId: text('work_id').notNull().references(() => works.id, { onDelete: 'cascade' }),
+    costItemId: text('cost_item_id').notNull().references(() => costItems.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workId, t.costItemId] }),
+    index('work_cost_items_cost_item_idx').on(t.costItemId),
   ],
 )

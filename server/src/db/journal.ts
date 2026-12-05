@@ -550,6 +550,7 @@ const LABEL: Record<string, (row: Image) => string | null> = {
   documents: (r) => text(r.title),
   equipment: (r) => text(r.label),
   custom_reminders: (r) => text(r.title),
+  works: (r) => text(r.description) ?? text(r.done_on),
 }
 
 // Eine aufgeteilte Rechnung (#455) hat keine eigene Bezeichnung: Sie heißt wie einer ihrer Teile, gesucht zuerst in der
@@ -642,7 +643,7 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   co2_statements: 'heating', co2_tenant_reliefs: 'heating', co2_refunds: 'heating', heating_monthly_info: 'heating',
   uploads: 'receipts', assessments: 'receipts', assessment_lines: 'receipts',
   documents: 'documents',
-  equipment: 'equipment', equipment_duty_settings: 'equipment',
+  equipment: 'equipment', equipment_duty_settings: 'equipment', works: 'equipment', work_cost_items: 'equipment',
   custom_reminders: 'reminders',
   closed_settlements: 'settlements', closed_settlement_history: 'settlements', closed_heating_settlements: 'settlements',
   closed_heating_settlement_history: 'settlements', letter_texts: 'settlements', property_letter_texts: 'settlements',

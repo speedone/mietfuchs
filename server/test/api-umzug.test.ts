@@ -407,11 +407,13 @@ test('Vermerk: ein umgezogener Ordner öffnet nur lesend, Schreibrouten sagen wa
 // dort zu Recht nicht läuft. Gezeigt wird jetzt eine Kopie außerhalb des Ordners; der Ordner selbst bleibt, wie er ist,
 // auch eine Datenbank wird darin nicht migriert.
 // Der letzte Schritt der Kette (Index im Journal) und wie seine Wirkung zurückgenommen wird; siehe den Test darunter.
-const LAST_STEP_INDEX = 119
-// Der letzte Schritt (0119, Prüfungen und Termine, #801) legt `custom_reminders` samt Indizes und
-// `equipment_duty_settings` an; erneut angewandt scheiterte er an den schon vorhandenen Tabellen, deshalb gehen sie hier
-// wieder weg.
-const undoLastStep = (db: { exec: (sql: string) => void }): void => { db.exec('DROP TABLE custom_reminders; DROP TABLE equipment_duty_settings') }
+const LAST_STEP_INDEX = 120
+// Der letzte Schritt (0120, Arbeiten, #801) legt `works` und `work_cost_items` samt Indizes an und gibt `documents` die
+// Spalten `equipment_id` und `work_id` mit je einem Index; erneut angewandt scheiterte er an allem davon, deshalb geht
+// es hier wieder weg.
+const undoLastStep = (db: { exec: (sql: string) => void }): void => {
+  db.exec('DROP TABLE work_cost_items; DROP TABLE works; DROP INDEX documents_equipment_idx; DROP INDEX documents_work_idx; ALTER TABLE documents DROP COLUMN equipment_id; ALTER TABLE documents DROP COLUMN work_id')
+}
 
 test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner etwas ändert', async () => {
   for (const kind of ['json', 'database'] as const) {
@@ -420,7 +422,7 @@ test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner e
     if (kind === 'database') {
       // Eine Datenbank aus einer früheren Fassung: Der letzte Schritt der Kette fehlt noch, Marke und Wirkung. Fügt ein
       // neuer letzter Schritt eine Spalte an, scheiterte er sonst an der schon vorhandenen; seine Wirkung nimmt
-      // `undoLastStep` zurück (heute 0119_pruefungen: die beiden neuen Tabellen).
+      // `undoLastStep` zurück (heute 0120_arbeiten: die neuen Tabellen und die Spalten an `documents`).
       const { DatabaseSync } = await import('node:sqlite')
       const db = new DatabaseSync(path.join(old.data, 'mietfuchs.sqlite'))
       const last = db.prepare('SELECT max(id) AS id FROM __drizzle_migrations').get()

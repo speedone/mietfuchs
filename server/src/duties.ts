@@ -20,6 +20,22 @@ export type DutyListInput = {
   equipment: readonly Equipment[]
   settings: readonly EquipmentDutySetting[]
   meters: readonly Pick<Meter, 'id' | 'name' | 'type' | 'unitId' | 'calibratedUntil'>[]
+  // Erledigte Prüfungen und Wartungen aus den Arbeiten (#801, PR 5, Entwurf 6.4), die jüngste je Gerät und Pflicht.
+  worksDone?: readonly WorkDone[]
+}
+
+export type WorkDone = { equipmentId: string; dutyKey: string; doneOn: string }
+
+// Erledigt laut Einstellung und laut Arbeit: der spätere Tag. Fälligkeitsmonat und Optimierungsbedarf kennt nur die
+// Einstellung; sie gelten weiter, solange sie zum selben oder späteren Tag gehören, sonst fallen sie weg (sie
+// beschrieben die frühere Prüfung). Am selben Tag gilt die Einstellung samt ihren Angaben.
+export function mergeDone(fromSettings: Readonly<Record<string, DutyDone>>, fromWorks: readonly Pick<WorkDone, 'dutyKey' | 'doneOn'>[]): Record<string, DutyDone> {
+  const out: Record<string, DutyDone> = { ...fromSettings }
+  for (const w of fromWorks) {
+    const own = out[w.dutyKey]
+    if (!own || w.doneOn > own.on) out[w.dutyKey] = { on: w.doneOn }
+  }
+  return out
 }
 
 const NORMS = new Map(LAW_PARAMS.map((p) => [p.id, p.norm]))
@@ -46,8 +62,9 @@ export function propertyDuties(input: DutyListInput): DutyListItem[] {
   const rows: DutyListItem[] = []
   for (const eq of input.equipment) {
     const own = input.settings.filter((s) => s.equipmentId === eq.id)
-    const { done, settings } = dutyInputsOf(own)
-    for (const d of dutiesOf(eq, { property: input.property, unitCount, done, settings })) {
+    const inputs = dutyInputsOf(own)
+    const done = mergeDone(inputs.done, (input.worksDone ?? []).filter((w) => w.equipmentId === eq.id))
+    for (const d of dutiesOf(eq, { property: input.property, unitCount, done, settings: inputs.settings })) {
       rows.push({
         ...d,
         equipmentLabel: eq.label,
