@@ -1894,7 +1894,8 @@ und wahlweise bis Monat, shared/caretaker.ts; Tabelle `tenancy_caretaker_tasks`)
   `landlordRecipients`). Jede Zeile ist ihr exakter Wert ab- oder aufgerundet, keine wechselt das
   Vorzeichen, exakt 0 bekommt nie einen Cent. Gleichstand: erst der Vermieter, dann die Kennung per
   `compareText`. Gutschriften spiegelbildlich. Der Eigenanteil ist genau die Zeile `selfUse`.
-- **§35a-Lohn wird innerhalb der Kostenanteile verteilt** (`distributeLaborCents`): je Zeile nie
+- **§35a-Lohn wird innerhalb der Kostenanteile verteilt** (`distributeLaborCents`, allgemein `distributeWithinShares`,
+  das auch die enthaltene Umsatzsteuer verteilt, #316; Gutschriften spiegelbildlich): je Zeile nie
   über dem Kostenanteil, zusammen genau L. Nicht Lohn und Rest getrennt verteilen (zwei Rundungen
   weichen bis fast 2 Cent ab). Zufallstest über `onAllocation`.
 - **Umlageschlüssel** (`item.key`): `area`, `persons` (personentagesgenau), `units`, `meter`

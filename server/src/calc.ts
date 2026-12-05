@@ -3662,7 +3662,24 @@ export function distributeCents(totalCents: number, recipients: Recipient[]): nu
 // zwei ganzjährige Mietverhältnisse, Garten 1.000 € mit 800 € Lohn: drei Mieter je 400 €, zusammen
 // 1.200 € Lohn. Ebenfalls an der Messung und an widerspruchsfreien Daten (exakte Werte zusammen
 // genau A) hängt, dass jeder Lohnanteil höchstens um einen Cent von seinem exakten Wert abweicht.
-export function distributeLaborCents(laborCents: number, totalCents: number, recipients: Recipient[], shares: number[]): { cents: number[], exact: number[] } {
+//
+// **Allgemein ein Teilbetrag innerhalb der Anteile** (#316): Dasselbe Verfahren verteilt die
+// Umsatzsteuer, die eine Position enthält (Spezifikation 6.1 Nr. 2). Anders als der Lohnanteil kommt
+// sie auch an einer Gutschrift vor; dann wird das Spiegelbild gerechnet (Teilbetrag, Gesamtbetrag,
+// exakte Werte und Anteile mit umgekehrtem Vorzeichen) und das Ergebnis zurückgedreht. Für einen
+// Gesamtbetrag ab 0 ist es der bisherige Rumpf des Lohnanteils, Cent für Cent.
+export function distributeWithinShares(partCents: number, totalCents: number, recipients: Recipient[], shares: number[]): { cents: number[], exact: number[] } {
+  if (totalCents < 0) {
+    const mirrored = withinShares(-partCents, -totalCents, recipients.map((r) => ({ ...r, raw: -r.raw })), shares.map((s) => -s))
+    return { cents: mirrored.cents.map((c) => -c || 0), exact: mirrored.exact.map((e) => -e || 0) }
+  }
+  return withinShares(partCents, totalCents, recipients, shares)
+}
+
+// Der §35a-Lohnanteil ist ein solcher Teilbetrag; der Name bleibt für den bestehenden Aufrufer.
+export const distributeLaborCents = distributeWithinShares
+
+function withinShares(laborCents: number, totalCents: number, recipients: Recipient[], shares: number[]): { cents: number[], exact: number[] } {
   const exact = recipients.map((r) => {
     const e = cleanRaw(r.raw)
     return laborCents === totalCents ? e : cleanRaw((e * laborCents) / totalCents)

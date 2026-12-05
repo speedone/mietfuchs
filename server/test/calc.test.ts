@@ -7,6 +7,8 @@ import {
   compareText,
   distributeCents,
   distributeLaborCents,
+  distributeWithinShares,
+  cleanRaw,
   computeSettlement,
   computePrepaymentCents,
   consumptionInPeriod,
@@ -24,7 +26,7 @@ import {
   taxReport,
   validLabor35aCents,
 } from '../src/calc.ts'
-import type { AllocationTrace, ComputedSettlement } from '../src/calc.ts'
+import type { AllocationTrace, ComputedSettlement, Recipient } from '../src/calc.ts'
 import { snapshotFor, snapshotFromDb, snapshotOf, type PropertyScopedSource, type SnapshotEquipment, type SnapshotSource } from '../src/snapshot.ts'
 import type { ClosedSettlement, Db } from '../src/store.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
@@ -959,6 +961,83 @@ test('§35a: tragen die Mieter die Rechnung ganz, ergibt ihr Lohnanteil genau de
   }
   const s = computeSettlement(snapshotFromDb(db, 2025))
   assert.deepEqual(s.statements.map((x) => [x.tenancyId, x.total35aCents]), [['t1', 6667], ['t2', 6667], ['t3', 6666]])
+})
+
+// ---------- Teilbetrag innerhalb der Anteile (#316) ----------
+//
+// `distributeWithinShares` verallgemeinert den Lohnanteil: Die Steuer, die eine Position enthält, wird
+// innerhalb der schon verteilten Anteile mitverteilt, nach demselben Restcent-Verfahren.
+
+const c3Recipients = (sign: 1 | -1): Recipient[] => [
+  { key: 'laden', landlord: false, raw: sign * 13333.2 },
+  { key: 'w1', landlord: false, raw: sign * 10666.56 },
+  { key: 'w2', landlord: false, raw: sign * 9333.24 },
+]
+const round4 = (x: number) => Math.round(x * 10000) / 10000
+
+test('Steuer innerhalb der Anteile: Restcent an den Laden (Fall C3)', () => {
+  // Allgemeinstrom 333,33 € brutto, darin 53,22 €, nach Fläche 100/80/70 m².
+  const r = c3Recipients(1)
+  const shares = distributeCents(33333, r)
+  assert.deepEqual(shares, [13333, 10667, 9333])
+  const d = distributeWithinShares(5322, 33333, r, shares)
+  assert.deepEqual(d.cents, [2129, 1703, 1490])
+  assert.deepEqual(d.exact.map(round4), [2128.8, 1703.04, 1490.16])
+})
+
+test('Steuer innerhalb der Anteile: Gutschrift spiegelbildlich', () => {
+  const r = c3Recipients(-1)
+  const shares = distributeCents(-33333, r)
+  assert.deepEqual(shares, [-13333, -10667, -9333])
+  const d = distributeWithinShares(-5322, -33333, r, shares)
+  assert.deepEqual(d.cents, [-2129, -1703, -1490])
+  assert.deepEqual(d.exact.map(round4), [-2128.8, -1703.04, -1490.16])
+})
+
+// Der Rumpf von `distributeLaborCents` vor #316, unverändert als Maßstab: Für positive Beträge muss
+// die neue Funktion genau dasselbe ergeben, sonst verschöbe sich ein bescheinigter Lohnanteil.
+function laborBefore316(laborCents: number, totalCents: number, recipients: Recipient[], shares: number[]): { cents: number[], exact: number[] } {
+  const exact = recipients.map((r) => {
+    const e = cleanRaw(r.raw)
+    return laborCents === totalCents ? e : cleanRaw((e * laborCents) / totalCents)
+  })
+  const caps = shares.map((s) => Math.max(0, s))
+  const cents = exact.map((l, k) => (l > 0 ? Math.min(Math.floor(l), caps[k]) : 0))
+  let rest = laborCents - cents.reduce((a, b) => a + b, 0)
+  const frac = (v: number[], k: number) => v[k] - Math.floor(v[k])
+  const values = exact.map((l) => Math.max(0, l))
+  const order = values.map((_, k) => k).filter((k) => values[k] !== 0).sort((i, j) => {
+    const d = frac(values, j) - frac(values, i)
+    if (Math.abs(d) > 1e-9) return d
+    if (recipients[i].landlord !== recipients[j].landlord) return recipients[i].landlord ? -1 : 1
+    return compareText(recipients[i].key, recipients[j].key)
+  })
+  for (const k of order) {
+    if (rest <= 0) break
+    if (cents[k] < Math.min(Math.ceil(exact[k]), caps[k])) { cents[k]++; rest-- }
+  }
+  for (const k of order) {
+    if (rest <= 0) break
+    const give = Math.min(caps[k] - cents[k], rest)
+    if (give > 0) { cents[k] += give; rest -= give }
+  }
+  return { cents, exact }
+}
+
+test('Steuer innerhalb der Anteile: gleich wie der Lohnanteil für positive Beträge', () => {
+  const rnd = makeRng(316)
+  for (let n = 0; n < 2000; n++) {
+    const total = 1 + Math.floor(rnd() * 500000)
+    const part = rnd() < 0.1 ? total : Math.floor(rnd() * (total + 1))
+    const count = 1 + Math.floor(rnd() * 6)
+    const weights = Array.from({ length: count }, () => (rnd() < 0.1 ? 0 : 1 + Math.floor(rnd() * 200)))
+    if (!weights.some((w) => w > 0)) weights[0] = 1
+    const sum = weights.reduce((a, b) => a + b, 0)
+    const recipients: Recipient[] = weights.map((w, k) => ({ key: `r${k}`, landlord: k === count - 1 && rnd() < 0.5, raw: (total * w) / sum }))
+    const shares = distributeCents(total, recipients)
+    assert.deepEqual(distributeWithinShares(part, total, recipients, shares), laborBefore316(part, total, recipients, shares), `Fall ${n}`)
+  }
+  assert.equal(distributeLaborCents, distributeWithinShares)
 })
 
 test('§35a: ungültiger Lohnanteil (negativ oder über dem Rechnungsbetrag) wird nicht bescheinigt, sondern gemeldet', () => {
