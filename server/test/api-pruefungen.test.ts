@@ -193,6 +193,22 @@ test('Prüfungen: Termin laut Bescheid nach der gesetzlichen Frist abgelehnt, be
   })
 })
 
+// Durchsicht K5: Zwei Tabs drücken „Erledigt“ auf denselben Termin; der zweite rückt ihn nicht ein zweites Mal weiter.
+test('Eigene Termine: Erledigt mit dem gesehenen Stand, der zweite Tab wird abgelehnt', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const seen = await post<CustomReminder>(s, '/api/custom-reminders', { title: 'Heizöl prüfen', dueOn: '2026-12-31', repeatMonths: 1 })
+    const first = await send(s, 'POST', `/api/custom-reminders/${seen.id}/done`, { ifUnchanged: seen })
+    assert.equal(first.status, 200)
+    assert.equal((await first.json() as CustomReminder).dueOn, '2027-01-31')
+    const second = await send(s, 'POST', `/api/custom-reminders/${seen.id}/done`, { ifUnchanged: seen })
+    assert.equal(second.status, 409)
+    const body = await second.json() as { error: string, stale?: boolean }
+    assert.equal(body.stale, true)
+    assert.match(body.error, /Der Termin wurde inzwischen geändert/)
+    assert.equal((await reminders(s)).find((r) => r.id === seen.id)?.dueOn, '2027-01-31')
+  })
+})
+
 test('Demnächst fällig: Pflicht und eigener Termin, ohne Information und ohne Erledigtes', async () => {
   await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
     const unit = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })

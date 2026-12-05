@@ -143,10 +143,12 @@ export async function removeReminder(db: Executor, id: string): Promise<boolean>
   return true
 }
 
-// „Erledigt“ am Tag `on` (Vorgabe heute, nicht in der Zukunft).
+// „Erledigt“ am Tag `on` (Vorgabe heute, nicht in der Zukunft). Mit `ifUnchanged` nur auf dem gesehenen Stand: Ein
+// zweiter Tab rückt einen Termin sonst ein zweites Mal weiter (Durchsicht K5).
 export async function completeReminder(db: Executor, id: string, body: Body, today: string): Promise<CustomReminder | null> {
   const current = await readReminder(db, id)
   if (!current) return null
+  requireUnchanged('Der Termin', current, null, body)
   const on = body.on === undefined || body.on === null || body.on === '' ? today : dueOf(body.on)
   if (on > today) throw new ReminderError(400, 'Der Tag des Erledigens liegt in der Zukunft. Bitte tragen Sie den Tag ein, an dem es erledigt wurde.')
   if (current.repeatMonths === null) {

@@ -86,3 +86,13 @@ test('Prüfung einstellen: ohne gespeicherte Einstellung der leere Stand, frisch
   await waitFor(() => expect(sent.some((x) => x.method === 'PUT')).toBe(true))
   expect(sent.find((x) => x.method === 'PUT')?.body?.ifUnchanged).toEqual(setting)
 })
+
+// Durchsicht K5: „Erledigt“ schickt den gesehenen Stand mit; der Server lehnt einen zweiten Tab ab.
+test('Eigener Termin: Erledigt schickt den gesehenen Stand mit', async () => {
+  renderReminder(REMINDER)
+  const drawer = await screen.findByRole('dialog')
+  await waitFor(() => expect(sent.some((x) => x.method === 'GET')).toBe(true))
+  fireEvent.click(within(drawer).getByRole('button', { name: /^Erledigt/ }))
+  await waitFor(() => expect(sent.some((x) => x.url.includes('/done'))).toBe(true))
+  expect(sent.find((x) => x.url.includes('/done'))?.body).toMatchObject({ ifUnchanged: { id: 'r1', dueOn: '2027-01-31' } })
+})

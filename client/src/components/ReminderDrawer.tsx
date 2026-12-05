@@ -62,11 +62,13 @@ export default function ReminderDrawer({ propertyId, reminder, units, equipment,
   async function done() {
     if (!reminder) return
     try {
-      const next = await api<CustomReminder>(withProperty(`${path}/done`, propertyId), { method: 'POST', body: JSON.stringify({}) })
+      // Mit dem gesehenen Stand, sonst rückte ein zweiter Tab den Termin ein zweites Mal weiter (Durchsicht K5).
+      const next = await api<CustomReminder>(withProperty(`${path}/done`, propertyId), { method: 'POST', body: JSON.stringify(ifUnchanged(seen.current)) })
       toast(next.doneOn ? `„${reminder.title}“ erledigt.` : `„${reminder.title}“ erledigt, nächster Termin am ${next.dueOn.split('-').reverse().join('.')}.`)
       onSaved()
     } catch (e) {
-      errors.show(errorText(e))
+      errors.show(staleText(e, seen.current, REMINDER_STALE_FIELDS) ?? errorText(e))
+      if (isStale(e)) onStale?.()
     }
   }
 
