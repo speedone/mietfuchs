@@ -122,6 +122,28 @@ test('Eigene Termine: anlegen, ändern, erledigen mit und ohne Wiederholung, fü
   })
 })
 
+// Durchsicht M1, M2: Das Fenster schickt immer den ganzen Rumpf samt `dueOn`. Ein unveränderter Tag setzt den Ankertag
+// nicht neu und öffnet einen erledigten Termin nicht wieder.
+test('Eigene Termine: Bearbeiten mit dem ganzen Rumpf des Fensters behält Ankertag und Erledigt', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const monthly = await post<CustomReminder>(s, '/api/custom-reminders', { title: 'Monatlich', dueOn: '2026-10-31', repeatMonths: 1 })
+    const a = await post<CustomReminder>(s, `/api/custom-reminders/${monthly.id}/done`, { on: '2026-11-01' })
+    assert.equal(a.dueOn, '2026-11-30')
+    const edited = await put<CustomReminder>(s, `/api/custom-reminders/${monthly.id}`, { title: 'Monatlich', dueOn: a.dueOn, repeatMonths: 1, note: 'neu', unitId: null, equipmentId: null })
+    assert.equal(edited.anchorDay, 31)
+    assert.equal((await post<CustomReminder>(s, `/api/custom-reminders/${monthly.id}/done`, {})).dueOn, '2026-12-31')
+
+    const once = await post<CustomReminder>(s, '/api/custom-reminders', { title: 'Einmal', dueOn: '2026-11-20' })
+    await post(s, `/api/custom-reminders/${once.id}/done`, {})
+    const noted = await put<CustomReminder>(s, `/api/custom-reminders/${once.id}`, { title: 'Einmal', dueOn: '2026-11-20', repeatMonths: null, note: 'Rechnung abgeheftet', unitId: null, equipmentId: null })
+    assert.equal(noted.doneOn, TODAY)
+    assert.ok(!(await s.api<UpcomingDeadlines>('/api/upcoming')).items.some((i) => i.id === `custom:${once.id}`), 'erledigt bleibt erledigt')
+    // Ein neuer Tag oder eine neue Wiederholung öffnen ihn weiter.
+    const repeated = await put<CustomReminder>(s, `/api/custom-reminders/${once.id}`, { title: 'Einmal', dueOn: '2026-11-20', repeatMonths: 12, note: null, unitId: null, equipmentId: null })
+    assert.equal(repeated.doneOn, null)
+  })
+})
+
 test('Demnächst fällig: Pflicht und eigener Termin, ohne Information und ohne Erledigtes', async () => {
   await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
     const unit = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })

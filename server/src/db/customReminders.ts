@@ -5,7 +5,7 @@
 // „Erledigt“ (`completeReminder`): Mit Wiederholung rückt der Termin um sie weiter, bis er nach dem Tag des Erledigens
 // liegt (ein überfälliger Jahrestermin springt nicht in die Vergangenheit), auf den Tag des ersten Termins bzw. den
 // Monatsletzten (`nextReminderDue`). Ohne Wiederholung bekommt er `done_on` und verschwindet aus „Demnächst fällig“.
-// Ein neuer Termin von Hand setzt den Tag des Ankers neu.
+// Ein anderer Termin von Hand setzt den Tag des Ankers neu; derselbe Tag im Rumpf ändert nichts.
 import { eq, isNull, or, sql } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 import { customReminders, equipment, properties, units } from './schema.ts'
@@ -111,11 +111,13 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
     equipmentId,
     title: given(body, 'title') || !current ? titleOf(body.title) : current.title,
     dueOn,
-    anchorDay: current && !given(body, 'dueOn') ? current.anchorDay : anchorDayOf(dueOn),
+    // Das Fenster schickt den Tag immer mit; nur ein anderer Tag setzt den Anker neu (Durchsicht M1).
+    anchorDay: current && dueOn === current.dueOn ? current.anchorDay : anchorDayOf(dueOn),
     repeatMonths,
     note: given(body, 'note') ? noteOf(body.note) : current?.note ?? null,
-    // Wer einem erledigten Termin eine Wiederholung oder einen neuen Tag gibt, öffnet ihn wieder.
-    doneOn: current && current.doneOn !== null && !given(body, 'dueOn') && repeatMonths === null ? current.doneOn : null,
+    // Wer einem erledigten Termin eine Wiederholung oder einen anderen Tag gibt, öffnet ihn wieder; Titel oder Notiz
+    // allein nicht (Durchsicht M2).
+    doneOn: current && current.doneOn !== null && dueOn === current.dueOn && repeatMonths === null ? current.doneOn : null,
   }
 }
 
