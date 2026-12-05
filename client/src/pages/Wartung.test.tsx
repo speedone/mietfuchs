@@ -18,7 +18,10 @@ const eq = (patch: Partial<Equipment> & Pick<Equipment, 'id'>): Equipment => ({ 
 let sent: { url: string; method: string; body: unknown }[]
 let listed: Equipment[]
 let meters: Meter[]
+// Antwort auf POST …/renew: 409, wenn inzwischen jemand anders erneuert hat (Durchsicht K3).
+let renewStatus: number
 beforeEach(() => {
+  renewStatus = 201
   sent = []
   listed = [
     eq({ id: 'old', kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 3, installedOn: '2016', removedOn: '2025-02-28' }),
@@ -30,6 +33,9 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     sent.push({ url, method, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null })
+    if (url.includes('/renew') && renewStatus === 409) {
+      return new Response(JSON.stringify({ error: 'Diese Ausstattung ist schon ausgebaut oder erneuert.' }), { status: 409, headers: { 'content-type': 'application/json' } })
+    }
     const answer = url.startsWith('/api/meters') ? meters : method === 'GET' ? listed : url.includes('smoke-alarms') ? [] : listed[0]
     return new Response(JSON.stringify(answer), { status: method === 'POST' ? 201 : 200, headers: { 'content-type': 'application/json' } })
   })
@@ -98,4 +104,24 @@ test('Datums- und Mengenfelder mit Punkt öffnen keine reine Zifferntastatur', a
   fireEvent.click(screen.getByRole('button', { name: '+ Rauchwarnmelder für alle Wohnungen anlegen' }))
   const smoke = await screen.findByRole('dialog', { name: 'Rauchwarnmelder für alle Wohnungen anlegen' })
   expect((within(smoke).getByLabelText(/^Eingebaut seit/) as HTMLInputElement).inputMode).not.toBe('numeric')
+})
+
+// Durchsicht K7 und K3: Erneuern belegt das Eigentum mit „gekauft“ vor und sagt warum; eine 409 lädt die Liste neu.
+test('Erneuern: Eigentum vorbelegt mit gekauft, bei 409 neu geladen', async () => {
+  renewStatus = 409
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  const row = (await screen.findByText('Einbauküche')).closest('tr')
+  if (!row) throw new Error('keine Zeile')
+  fireEvent.click(within(row).getByRole('button', { name: /Mehr/ }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: /Erneuern/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Einbauküche erneuern' })
+  const ownership = within(drawer).getByLabelText(/^Eigentum/) as HTMLSelectElement
+  expect(ownership.value).toBe('owned')
+  expect(ownership.selectedOptions[0]?.value).toBe('owned')
+  expect(within(drawer).getByText(/denn ein neues Gerät bauen meist Sie ein/)).toBeTruthy()
+  const before = sent.filter((x) => x.method === 'GET' && x.url.startsWith('/api/equipment')).length
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await vi.waitFor(() => expect(sent.some((x) => x.url.includes('/renew'))).toBe(true))
+  expect(sent.find((x) => x.url.includes('/renew'))?.body).toMatchObject({ ownership: 'owned' })
+  await vi.waitFor(() => expect(sent.filter((x) => x.method === 'GET' && x.url.startsWith('/api/equipment')).length).toBeGreaterThan(before))
 })

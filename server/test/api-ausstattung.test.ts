@@ -134,6 +134,11 @@ test('Ausstattung: Erneuern beendet die alte Zeile am Vortag und verweist von de
     assert.equal(res.renewed.unitId, unit.id)
     await refused(await send(s, 'POST', `/api/equipment/${old.id}/renew`, { installedOn: '2026-01-01' }), 409, /ausgebaut|erneuert/)
     await refused(await send(s, 'POST', `/api/equipment/${res.renewed.id}/renew`, { installedOn: '2024-01-01' }), 400, /nach/)
+    // Durchsicht K7: Das Fenster schickt das Eigentum des neuen Geräts; Angaben zum Mieter fallen dann weg.
+    const tenantBuilt = await post<Equipment>(s, '/api/equipment', { unitId: unit.id, kind: 'kitchen', quantity: 1, installedOn: '2018', ownership: 'tenant', tenantReimbursed: false })
+    const owned = await post<{ old: Equipment, renewed: Equipment }>(s, `/api/equipment/${tenantBuilt.id}/renew`, { installedOn: '2025-06-01', ownership: 'owned' })
+    assert.equal(owned.renewed.ownership, 'owned')
+    assert.equal(owned.renewed.tenantReimbursed, null)
     const [entry] = await journalOf(s, '?limit=1')
     assert.match(entry.title, /erneuert/)
   } finally {

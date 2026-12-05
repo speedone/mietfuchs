@@ -1,9 +1,10 @@
 // „Erneuern“ eines Geräts (#801, Entwurf 10.2): Tag des Einbaus (ganzer Tag, denn die bisherige Zeile endet am Tag davor),
-// Anzahl, Hersteller und Modell des neuen Geräts. Eigentum, Zuständigkeit, Heizanlage und Antworten übernimmt der Server.
-// Gespeichert über `POST /api/equipment/:id/renew`.
+// Anzahl, Hersteller, Modell und Eigentum des neuen Geräts (vorbelegt „gekauft“, Durchsicht K7). Zuständigkeit, Heizanlage
+// und Antworten übernimmt der Server. Gespeichert über `POST /api/equipment/:id/renew`; bei 409 (inzwischen erneuert oder
+// ausgebaut) lädt die Seite die Liste neu (`onStale`, Durchsicht K3), das Fenster bleibt mit der Meldung offen.
 import { useState } from 'react'
-import { api, errorText } from '../api'
-import { partialDateLabel, renewBody, renewFormOf, type RenewField } from '../equipmentForm'
+import { ApiError, api, errorText } from '../api'
+import { OWNERSHIP_OPTIONS, RENEW_OWNERSHIP_NOTE, partialDateLabel, renewBody, renewFormOf, type RenewField } from '../equipmentForm'
 import { withProperty } from '../property'
 import type { Equipment } from '../../../shared/types.ts'
 import { useSaving } from '../useSaving'
@@ -12,12 +13,13 @@ import { useFormError } from './ErrorSummary'
 import { useToast } from './feedback'
 import Field from './Field'
 
-export default function RenewEquipmentDrawer({ propertyId, eq, today, onSaved, onClose }: {
+export default function RenewEquipmentDrawer({ propertyId, eq, today, onSaved, onClose, onStale }: {
   propertyId: string | null
   eq: Equipment
   today: string
   onSaved: () => void
   onClose: () => void
+  onStale?: () => void
 }) {
   const [form, setForm] = useState(() => renewFormOf(eq, today))
   const errors = useFormError<RenewField>()
@@ -36,6 +38,7 @@ export default function RenewEquipmentDrawer({ propertyId, eq, today, onSaved, o
       onSaved()
     } catch (e) {
       errors.show(errorText(e))
+      if (e instanceof ApiError && e.status === 409) onStale?.()
     }
   }
 
@@ -52,6 +55,14 @@ export default function RenewEquipmentDrawer({ propertyId, eq, today, onSaved, o
         </Field>
         <Field label="Anzahl" required width="s" {...errors.field('quantity')}>
           <input inputMode="numeric" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} />
+        </Field>
+        <Field label="Eigentum" hint={RENEW_OWNERSHIP_NOTE}>
+          <select value={form.ownership} onChange={(e) => {
+            const found = OWNERSHIP_OPTIONS.find((o) => o.value === e.target.value)
+            if (found) setForm({ ...form, ownership: found.value })
+          }}>
+            {OWNERSHIP_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
         </Field>
         <div className="field-grid">
           <Field label="Hersteller" width="m">

@@ -119,15 +119,22 @@ describe('Erneuern', () => {
   const old = eq({ id: 'e1', kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 3, installedOn: '2016' })
 
   it('verlangt einen Tag nach dem Einbau des bisherigen Geräts', () => {
-    expect(renewFormOf(old, '2026-12-05')).toEqual({ installedOn: '2026-12-05', quantity: '3', manufacturer: '', model: '' })
-    const early = renewBody({ installedOn: '2016-06-01', quantity: '3', manufacturer: '', model: '' }, old)
+    const base = { quantity: '3', manufacturer: '', model: '', ownership: 'owned' as const }
+    const early = renewBody({ ...base, installedOn: '2016-06-01' }, old)
     if (!('problems' in early)) return expect.fail('Erwartet war eine Meldung')
     expect(early.problems[0].field).toBe('installedOn')
-    const year = renewBody({ installedOn: '2026', quantity: '3', manufacturer: '', model: '' }, old)
+    const year = renewBody({ ...base, installedOn: '2026' }, old)
     expect('problems' in year).toBe(true)
-    const ok = renewBody({ installedOn: '2026-12-05', quantity: '4', manufacturer: ' Hekatron ', model: '' }, old)
+    const ok = renewBody({ ...base, installedOn: '2026-12-05', quantity: '4', manufacturer: ' Hekatron ' }, old)
     if (!('body' in ok)) return expect.fail('Erwartet war ein Rumpf')
-    expect(ok.body).toEqual({ installedOn: '2026-12-05', quantity: 4, manufacturer: 'Hekatron', model: null })
+    expect(ok.body).toEqual({ installedOn: '2026-12-05', quantity: 4, manufacturer: 'Hekatron', model: null, ownership: 'owned' })
+  })
+
+  // Durchsicht K7: Ein neues Gerät baut meist der Vermieter ein; das Eigentum des alten (gemietet, vom Mieter) geht
+  // nicht still mit.
+  it('belegt das Eigentum mit „vom Vermieter gekauft“ vor, nicht mit dem des alten Geräts', () => {
+    const rented = { ...old, ownership: 'rented' as const }
+    expect(renewFormOf(rented, '2026-12-05')).toEqual({ installedOn: '2026-12-05', quantity: '3', manufacturer: '', model: '', ownership: 'owned' })
   })
 })
 

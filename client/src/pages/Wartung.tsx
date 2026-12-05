@@ -182,7 +182,7 @@ export default function Wartung({ units, tenancies, plants }: {
           eq={editing.eq} removeOn={editing.removeOn} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
       )}
       {editing?.kind === 'renew' && (
-        <RenewEquipmentDrawer key={editing.eq.id} propertyId={propertyId} eq={editing.eq} today={today} onClose={() => setEditing(null)} onSaved={done} />
+        <RenewEquipmentDrawer key={editing.eq.id} propertyId={propertyId} eq={editing.eq} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
       )}
       {editing?.kind === 'smoke' && (
         <SmokeAlarmsDrawer propertyId={propertyId} state={property?.state} units={ownUnits} today={today} onClose={() => setEditing(null)} onSaved={done} />

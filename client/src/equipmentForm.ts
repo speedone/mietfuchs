@@ -222,12 +222,15 @@ export function tenantOptions(tenancies: readonly Tenancy[], unitId: string | nu
 
 // ---------- Erneuern ----------
 
-export type RenewForm = { installedOn: string; quantity: string; manufacturer: string; model: string }
+export type RenewForm = { installedOn: string; quantity: string; manufacturer: string; model: string; ownership: EquipmentOwnership | '' }
 export type RenewField = 'installedOn' | 'quantity'
 
-export const renewFormOf = (eq: Equipment, today: string): RenewForm => ({ installedOn: today, quantity: String(eq.quantity), manufacturer: '', model: '' })
+// Das Eigentum steht auf „gekauft“: Ein neues Gerät baut meist der Vermieter ein (Durchsicht K7, der Satz im Fenster sagt es).
+export const renewFormOf = (eq: Equipment, today: string): RenewForm => ({ installedOn: today, quantity: String(eq.quantity), manufacturer: '', model: '', ownership: 'owned' })
 
-export function renewBody(form: RenewForm, eq: Equipment): Checked<{ installedOn: string; quantity: number; manufacturer: string | null; model: string | null }, RenewField> {
+export const RENEW_OWNERSHIP_NOTE = 'Das Eigentum steht auf „Gekauft (Eigentum des Vermieters)“, denn ein neues Gerät bauen meist Sie ein. Ist es gemietet oder hat der Mieter es eingebaut, wählen Sie das hier.'
+
+export function renewBody(form: RenewForm, eq: Equipment): Checked<{ installedOn: string; quantity: number; manufacturer: string | null; model: string | null; ownership: EquipmentOwnership | null }, RenewField> {
   const problems: Problem<RenewField>[] = []
   if (!isFullDay(form.installedOn)) problems.push({ field: 'installedOn', short: 'Tag fehlt', text: `${eq.label}: Geben Sie den Tag ein, an dem das neue Gerät eingebaut wurde.` })
   else if (eq.installedOn && form.installedOn <= endOf(eq.installedOn)) {
@@ -238,7 +241,7 @@ export function renewBody(form: RenewForm, eq: Equipment): Checked<{ installedOn
     problems.push({ field: 'quantity', short: 'Anzahl ungültig', text: `${eq.label}: Die Anzahl ist eine ganze Zahl von 1 bis ${EQUIPMENT_QUANTITY_MAX}.` })
   }
   if (problems.length > 0) return { problems }
-  return { body: { installedOn: form.installedOn, quantity, manufacturer: textOrNull(form.manufacturer), model: textOrNull(form.model) } }
+  return { body: { installedOn: form.installedOn, quantity, manufacturer: textOrNull(form.manufacturer), model: textOrNull(form.model), ownership: form.ownership === '' ? null : form.ownership } }
 }
 
 // ---------- Rauchwarnmelder für alle Wohnungen ----------
