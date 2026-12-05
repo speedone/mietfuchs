@@ -55,6 +55,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   bis zu einem gewählten Tag und nimmt einen freien Absatz auf; Kosten, Zinsen oder Folgen nennt sie nicht. Fehlt die
   IBAN, sagt es das Fenster. Gespeichert wird nichts.
 
+- Cockpit über alle Objekte: Ab dem zweiten Objekt steht im Cockpit das Feld „Objekt“ mit „Nur gewähltes Objekt“ und
+  „Alle Objekte“. Die Übersicht zeigt je Objekt seinen eigenen Zeitraum, den Stand der Abrechnung, die offenen Punkte der
+  Checkliste und die nächste Frist; darunter „Demnächst fällig“ über alle Objekte, jede Zeile mit ihrem Objekt, und die
+  Erinnerung ans Backup einmal. „Cockpit öffnen“ und die Knöpfe der Fristen wechseln in das Objekt und sagen es. Wer ein
+  Objekt hat, sieht nichts davon ([#700](https://github.com/speedone/mietfuchs/issues/700)).
+
 ### Geändert
 
 - Mieterhöhung mit Vergleichswohnungen: Je Vergleichswohnung lässt sich unter „Aus Ihrem Bestand“ eine Ihrer übrigen
@@ -70,15 +76,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Berechnung und kein Ausdruck las sie, keine Seite fragte danach; die Liste der Heizanlagen und das Backup lieferten
   sie bisher mit. Ein gespeicherter Wert steht noch in der automatischen Kopie vor der Migration
   im Datenordner (`mietfuchs.sqlite.vor-…`) ([#792](https://github.com/speedone/mietfuchs/issues/792)).
-
-## [0.20.1] – 2026-12-04
-### Hinzugefügt
-
-- Cockpit über alle Objekte: Ab dem zweiten Objekt steht im Cockpit das Feld „Objekt“ mit „Nur gewähltes Objekt“ und
-  „Alle Objekte“. Die Übersicht zeigt je Objekt seinen eigenen Zeitraum, den Stand der Abrechnung, die offenen Punkte der
-  Checkliste und die nächste Frist; darunter „Demnächst fällig“ über alle Objekte, jede Zeile mit ihrem Objekt, und die
-  Erinnerung ans Backup einmal. „Cockpit öffnen“ und die Knöpfe der Fristen wechseln in das Objekt und sagen es. Wer ein
-  Objekt hat, sieht nichts davon ([#700](https://github.com/speedone/mietfuchs/issues/700)).
 
 ## [0.20.1] – 2026-12-04
 
