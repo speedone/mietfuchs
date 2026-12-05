@@ -27,6 +27,7 @@ import { fileNumberDigits } from './propertyForm'
 import { LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
 import { estgAcquisitionRelated, yearsWord } from '../../shared/law/estg.ts'
 import { acquisitionWindow, yearTouchesWindow, type AcquisitionDates } from '../../shared/acquisition.ts'
+import { SUBSTANCE_DAMAGE_CONDITION, TENANT_USE_NOT_CULPABLE } from '../../shared/damages.ts'
 import { isSpreadItem } from './taxSpread'
 
 export type Basis = 'soll' | 'ist'
@@ -730,7 +731,7 @@ export function acquisitionSumText(sum: AcquisitionSum): string {
     parts.push(`Das ist mehr als ${sum.warnPercent} % der Grenze. Prüfen Sie bitte vor weiteren Arbeiten bis ${fmtDate(sum.until)}, ob sie die Grenze überschreiten.`)
   }
   if (sum.exemptCents > 0) {
-    parts.push(`Davon ${fmtEuro(sum.exemptCents)} für Schäden durch Dritte, den Mieter oder Zufall: Sie zählen nicht mit, wenn Sie nachweisen können, dass der Schaden erst nach dem Kauf entstand. Mietfuchs kennt den Nachweis nicht und zieht den Betrag nicht ab.`)
+    parts.push(`Davon ${fmtEuro(sum.exemptCents)} für Schäden durch Dritte, den Mieter oder Zufall: Sie zählen nicht mit, wenn Sie nachweisen können, dass der Schaden ${SUBSTANCE_DAMAGE_CONDITION}. ${TENANT_USE_NOT_CULPABLE} Mietfuchs kennt den Nachweis nicht und zieht den Betrag nicht ab.`)
   }
   if (sum.installationCents > 0) {
     parts.push(`Davon ${fmtEuro(sum.installationCents)} für Arbeiten der Art „Einbau“: Was das Gebäude erweitert, ist ohnehin Herstellungsaufwand und gehört nicht in diese Summe; das erkennt Mietfuchs nicht.`)
@@ -744,6 +745,6 @@ export const acquisitionSumLevel = (sum: AcquisitionSum): NoticeLevel => (sum.le
 // Der Satz „mehr“ des Hinweises, mit den Fundstellen (K6).
 export const ACQUISITION_RELATED_MORE = `${estgAcquisitionRelated.norm}, für Werbungskosten nach § 9 Abs. 5 Satz 2 EStG; BMF-Schreiben vom 26.01.2026, IV C 1 - S 2253/00082/001/064, Rn. 54, 62 und 63. Mit zählen Entnahmen aus der Erhaltungsrücklage (BFH, Urteil vom 14.01.2025, IX R 19/24); nicht mit zählen Erweiterungen und Erhaltungsarbeiten, die jährlich üblicherweise anfallen.`
 // Dasselbe mit der Summe (#801, PR 7): dazu Rn. 60, 61, 67 und 68.
-export const ACQUISITION_SUM_MORE = `${estgAcquisitionRelated.norm}, für Werbungskosten nach § 9 Abs. 5 Satz 2 EStG; BMF-Schreiben vom 26.01.2026, IV C 1 - S 2253/00082/001/064, Rn. 54 und 60 bis 68. Mit zählen Entnahmen aus der Erhaltungsrücklage (BFH, Urteil vom 14.01.2025, IX R 19/24); nicht mit zählen Erweiterungen, Erhaltungsarbeiten, die jährlich üblicherweise anfallen (Rn. 60), und die Beseitigung eines Substanzschadens, der nachweislich nach dem Kauf durch einen Dritten oder zufällig entstand (Rn. 61). Erstattungen Dritter mindern die Summe (Rn. 67).`
+export const ACQUISITION_SUM_MORE = `${estgAcquisitionRelated.norm}, für Werbungskosten nach § 9 Abs. 5 Satz 2 EStG; BMF-Schreiben vom 26.01.2026, IV C 1 - S 2253/00082/001/064, Rn. 54 und 60 bis 68. Mit zählen Entnahmen aus der Erhaltungsrücklage (BFH, Urteil vom 14.01.2025, IX R 19/24); nicht mit zählen Erweiterungen, Erhaltungsarbeiten, die jährlich üblicherweise anfallen (Rn. 60), und die Beseitigung eines Substanzschadens, der nachweislich ${SUBSTANCE_DAMAGE_CONDITION} (Rn. 61); ${TENANT_USE_NOT_CULPABLE} Erstattungen Dritter mindern die Summe (Rn. 67).`
 // Die Überschrift des Hinweises.
 export const ACQUISITION_RELATED_TITLE = `die ${ACQUISITION_LIMITS.percent}-%-Grenze prüfen`

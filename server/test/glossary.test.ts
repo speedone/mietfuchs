@@ -915,7 +915,11 @@ test('Schaden (#801, PR 7): kein Betrag am Schaden, Kaution und Versicherung üb
   assert.match(all, /Kosten stehen nicht am Schaden/)
   assert.match(all, /Gutschrift/)
   assert.match(all, /Zur Kaution/)
-  assert.match(all, /nachweislich/)
+  assert.match(all, /nachweis/)
+  // Rn. 61 vollständig (Durchsicht S2).
+  assert.match(all, /beim Kauf weder vorhanden noch angelegt/)
+  assert.match(all, /schuldhafte Handeln eines Dritten oder zufällig/)
+  assert.match(all, /vertragsgemäßen Gebrauch des Mieters ist kein schuldhaftes Handeln/)
   assert.match(all, /zieht ihn aber nicht ab/)
   assert.match(all, /Auslegung/)
 })

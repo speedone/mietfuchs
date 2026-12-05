@@ -37,6 +37,12 @@ export const DAMAGE_STATUS_LABELS: Readonly<Record<DamageStatus, string>> = {
 // Auslegung (Entwurf 8.3), deshalb nennt der Hinweis den Betrag nur „wenn nachweisbar“ und mindert die Summe nie.
 export const DAMAGE_CAUSES_EXEMPT_IF_PROVEN: readonly DamageCause[] = ['tenant', 'thirdParty', 'chance']
 
+// Rn. 61 im Wortlaut der Oberfläche, eine Stelle für Hinweis der Steuer, „Mehr dazu“ und Lexikon (Durchsicht S2): Der
+// Schaden war beim Kauf weder vorhanden noch angelegt und entstand erst danach schuldhaft durch einen Dritten oder
+// zufällig. Für die Ursache „durch den Mieter“: gewöhnliche Abnutzung ist nicht schuldhaft (§ 538 BGB).
+export const SUBSTANCE_DAMAGE_CONDITION = 'beim Kauf weder vorhanden noch angelegt war und erst danach durch das schuldhafte Handeln eines Dritten oder zufällig entstand'
+export const TENANT_USE_NOT_CULPABLE = 'Abnutzung durch den vertragsgemäßen Gebrauch des Mieters ist kein schuldhaftes Handeln.'
+
 export const DAMAGE_TITLE_MAX = 120
 export const DAMAGE_DESCRIPTION_MAX = 2000
 export const DAMAGE_REPORTED_BY_MAX = 120

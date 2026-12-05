@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'vitest'
 import type { AcquisitionSum, TaxExpenseItem, TaxReport } from './types'
-import { costModelLineTexts, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, paidWithoutSettlementCents, prepaymentNote, settlementBalanceCents, settlementLine, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, movedInLines, movedInText, movedOutLines, unstatedText, headerRows, acquisitionRelated, acquisitionRelatedText, acquisitionSumText, acquisitionSumLevel, ACQUISITION_RELATED_MORE, type TaxHeaderProperty } from './taxView'
+import { costModelLineTexts, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, paidWithoutSettlementCents, prepaymentNote, settlementBalanceCents, settlementLine, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, movedInLines, movedInText, movedOutLines, unstatedText, headerRows, acquisitionRelated, acquisitionRelatedText, acquisitionSumText, acquisitionSumLevel, ACQUISITION_RELATED_MORE, ACQUISITION_SUM_MORE, type TaxHeaderProperty } from './taxView'
 import { fmtEuro } from './api'
 import { periodKey } from '../../shared/period.ts'
 
@@ -717,6 +717,12 @@ describe('Summe zur 15-%-Grenze (#801, PR 7)', () => {
     expect(t).toContain(fmtEuro(250_000))
     expect(t).toMatch(/wenn Sie nachweisen/)
     expect(t).toMatch(/zieht .* nicht ab/)
+    // Rn. 61 vollständig (Durchsicht S2): weder vorhanden noch angelegt, schuldhaft oder zufällig, Mieter nur schuldhaft.
+    for (const x of [t, ACQUISITION_SUM_MORE]) {
+      expect(x).toMatch(/beim Kauf weder vorhanden noch angelegt/)
+      expect(x).toMatch(/schuldhafte Handeln eines Dritten oder zufällig/)
+      expect(x).toMatch(/vertragsgemäßen Gebrauch des Mieters ist kein schuldhaftes Handeln/)
+    }
     expect(t).toContain(fmtEuro(400_000))
     expect(t).toMatch(/Einbau/)
   })

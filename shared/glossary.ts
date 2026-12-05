@@ -26,6 +26,7 @@ import { bioCapFrom, gmodgHeating43 } from './law/gmodg.ts'
 import { estgAcquisitionRelated, estgCheapRent, estgShortPeriodDays, yearsWord } from './law/estg.ts'
 import { ustgSmallBusiness } from './law/ustg.ts'
 import { betrsichvElevatorMain, din14676Inspection } from './law/maintenance.ts'
+import { SUBSTANCE_DAMAGE_CONDITION, TENANT_USE_NOT_CULPABLE } from './damages.ts'
 
 // Hälftige Teilung nach § 5a (Heizung PR 18): Stichtage, Grenze beim Biobrennstoff, Zweifamilienhaus und § 43 GModG.
 const HALF = valueAt(co2HalfSplit, halfSplitBioFirstDay())
@@ -457,7 +458,7 @@ export const GLOSSARY = {
     example: 'Am 02.11.2026 meldet die Mieterin eine gesprungene Scheibe der Balkontür. Die Arbeit der Glaserei vom 20.11.2026 gehört zum Schaden, ihre Rechnung über 420,00 € ist verknüpft. Ergebnis: Der Schaden zeigt Kosten von 420,00 €.',
     needed: 'Wenn Sie festhalten wollen, was wann beschädigt war und was die Beseitigung gekostet hat. Für die Abrechnung brauchen Sie es nicht.',
     more: [
-      { heading: 'Steuer nach dem Kauf', text: `Haben Sie das Gebäude in den letzten ${ACQ_YEARS} Jahren gekauft, zählt die Beseitigung eines Substanzschadens nicht zu den anschaffungsnahen Herstellungskosten, wenn er nachweislich erst nach dem Kauf durch einen Dritten oder zufällig entstand (BMF-Schreiben vom 26.01.2026, Rn. 61). Mietfuchs nennt den Betrag dieser Schäden in der Steuerübersicht, zieht ihn aber nicht ab; ob ein Schaden des Mieters dazu zählt, ist Auslegung.` },
+      { heading: 'Steuer nach dem Kauf', text: `Haben Sie das Gebäude in den letzten ${ACQ_YEARS} Jahren gekauft, zählt die Beseitigung eines Substanzschadens nicht zu den anschaffungsnahen Herstellungskosten, wenn Sie nachweisen, dass er ${SUBSTANCE_DAMAGE_CONDITION} (BMF-Schreiben vom 26.01.2026, Rn. 61). ${TENANT_USE_NOT_CULPABLE} Mietfuchs nennt den Betrag dieser Schäden in der Steuerübersicht, zieht ihn aber nicht ab; ob ein Schaden des Mieters dazu zählt, ist Auslegung.` },
       { heading: 'Versicherung', text: 'Eine Erstattung mindert die Summe zur Grenze (Rn. 67) und die Werbungskosten, wenn Sie sie als Gutschrift auf der Seite Kosten erfassen und mit der Arbeit zum Schaden verknüpfen.' },
     ],
   },
