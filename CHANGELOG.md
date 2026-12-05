@@ -23,6 +23,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Kappungsgrenze mit, weil Wohnung und Stellplatz in einem Vertrag ein Mietverhältnis sind (BGH, Beschluss vom
   22.10.2024, VIII ZR 249/23); die Kappungsgrenze gilt für beide zusammen. Das Schreiben nennt den Stellplatz als
   unverändert, und zur Höchstgrenze der Kaution zählt er zur Monatsmiete. Ohne Angabe rechnet alles wie bisher.
+- Mieter mit Hauswarttätigkeiten ([#830](https://github.com/speedone/mietfuchs/issues/830)): Am Mietverhältnis lässt
+  sich unter „Hauswarttätigkeiten des Mieters“ eintragen, was der Mieter selbst erledigt (Treppenhaus und Flure, Gehweg
+  und Winterdienst, Gartenpflege), ab welchem Monat und wahlweise bis wann. Positionen, die bei den Kosten als „vom
+  Mieter als Hauswart erledigt“ markiert sind, trägt er für diese Tage nicht, sein Anteil bleibt beim Vermieter, nicht
+  bei den übrigen Mietern; die Markierung kommt beim Übernehmen aus dem Vorjahr mit. Eine mit der Miete verrechnete
+  Vergütung je Monat zählt im Mietkonto bis heute als bezahlte Miete, höchstens bis zur Miete des Monats, in der
+  Steuerübersicht als Einnahme, und der Kontoauszug erwartet die Miete abzüglich der Vergütung; ein Hinweis der
+  Abrechnung erinnert, sie als Kostenposition „Hauswart“ zu erfassen. Ohne Angabe ändert sich nichts.
 
 ## [0.21.0] – 2026-12-05
 

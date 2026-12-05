@@ -381,3 +381,17 @@ test('Aus dem Vorjahr übernehmen: Bezugszähler und Rest kommen mit (#98)', () 
   expect(carryOverForm(row).meterRest).toEqual(rest)
   expect(carryOverBody(withCarryAmount(row, '480,00'), UNITS, 2026)).toMatchObject({ body: { key: 'meter', meterType: 'kaltwasser', meterRest: rest } })
 })
+
+// #830, Durchsicht M2: Die Markierung „vom Mieter als Hauswart erledigt“ gehört zur Rechnung und kommt mit.
+describe('Vom Mieter als Hauswart erledigt', () => {
+  test('die Markierung kommt mit, eine Position ohne sie bleibt ohne', () => {
+    const rows = carryOverRows([
+      item({ period: calendarPeriod(2025), category: 'Gartenpflege', description: 'Garten 2025', doneByCaretaker: true }),
+      item({ period: calendarPeriod(2025), category: 'Gartenpflege', description: 'Baumschnitt Firma' }),
+    ], 2026)
+    const garten = withCarryAmount(rowOf(rows, 'Garten 2025'), '100,00')
+    expect(carryOverBody(garten, UNITS, 2026)).toMatchObject({ body: { doneByCaretaker: true } })
+    const baum = withCarryAmount(rowOf(rows, 'Baumschnitt Firma'), '300,00')
+    expect(carryOverBody(baum, UNITS, 2026)).toMatchObject({ body: { doneByCaretaker: false } })
+  })
+})

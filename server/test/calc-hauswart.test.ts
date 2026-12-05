@@ -1,0 +1,335 @@
+// Mieter mit Hauswarttätigkeiten (#830). Übernimmt ein Mieter Treppenhausreinigung, Winterdienst oder Gartenpflege
+// selbst (`caretakerTasks`, je Art ab und bis), trägt er eine als vom Mieter erledigt markierte Position dieser Art für
+// die Tage der Tätigkeit nicht; sein Anteil geht an den Vermieter, nie an die übrigen Mieter (wie „nicht vereinbart“, #258). Eine Vergütung je Monat (`caretakerFees`) ist mit der Miete verrechnet: Das
+// Mietkonto führt sie als Tilgung, die Steuer als Zufluss, und die Abrechnung erinnert daran, sie als Kosten für den
+// Hauswart zu erfassen (§ 2 Nr. 14 BetrKV). Jede Zahl ist von Hand nachgerechnet.
+
+import { calendarPeriod } from '../../shared/period.ts'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { computeSettlement, rentLedger, rentStatement, taxReport, type ComputedSettlement } from '../src/calc.ts'
+import { GLOSSARY } from '../../shared/glossary.ts'
+import { exampled } from '../testing/glossaryText.ts'
+import { snapshotOf, type SnapshotCostItem, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
+import type { CaretakerTask, CaretakerTaskSpan, LandlordPart, Notice } from '../../shared/types.ts'
+
+const tenancy = (id: string, unitId: string, over: Partial<SnapshotTenancy> = {}): SnapshotTenancy => ({
+  id, unitId, tenantName: `Mieter ${id}`, persons: 1, personHistory: [{ from: '2025-01-01', persons: 1 }], start: '2025-01-01', end: null,
+  prepayments: [], prepaymentOverrides: {}, baseRents: [], ...over,
+})
+const span = (task: CaretakerTask, from = '2025-01', until?: string): CaretakerTaskSpan => ({ task, from, ...(until === undefined ? {} : { until }) })
+const unit = (id: string, over: Partial<SnapshotUnit> = {}): SnapshotUnit => ({ id, name: id, areaM2: 50, participates: true, ...over })
+const item = (over: Partial<SnapshotCostItem> = {}): SnapshotCostItem => ({
+  id: 'k', period: calendarPeriod(2025), category: 'Gartenpflege', description: 'Gartenpflege', amountCents: 100000, key: 'area', doneByCaretaker: true, ...over,
+})
+const source = (s: Partial<SnapshotSource>): SnapshotSource => ({
+  units: [unit('u1'), unit('u2')], tenancies: [tenancy('t1', 'u1'), tenancy('t2', 'u2')], costItems: [item()],
+  meters: [], readings: [], payments: [], closedSettlements: [], ...s,
+})
+const settle = (s: Partial<SnapshotSource>): ComputedSettlement => computeSettlement(snapshotOf(source(s), 2025))
+const shareOf = (s: ComputedSettlement, tenancyId: string, itemId = 'k'): number => {
+  const st = s.statements.find((x) => x.tenancyId === tenancyId) ?? assert.fail(`keine Abrechnung für ${tenancyId}`)
+  return st.rows.filter((r) => r.costItemId === itemId).reduce((a, r) => a + r.shareCents, 0)
+}
+const partsOf = (s: ComputedSettlement, itemId = 'k'): LandlordPart[] => {
+  const row = s.landlord.rows.find((r) => r.costItemId === itemId) ?? assert.fail(`keine Zeile des Vermieteranteils für ${itemId}`)
+  return row.landlordParts ?? assert.fail(`Zeile ${itemId} ohne Zerlegung`)
+}
+const noticesOf = (s: ComputedSettlement, code: string): Notice[] => s.notices.filter((n) => n.code === code)
+const only = (list: Notice[]): Notice => {
+  assert.equal(list.length, 1, `erwartet genau einen Hinweis, gefunden ${list.length}`)
+  return list[0] ?? assert.fail('kein Hinweis')
+}
+
+test('ohne Hauswarttätigkeit: wie bisher, kein Hinweis', () => {
+  const s = settle({})
+  assert.equal(shareOf(s, 't1'), 50000)
+  assert.equal(shareOf(s, 't2'), 50000)
+  assert.equal(noticesOf(s, 'caretaker.exempt').length, 0)
+  assert.equal(noticesOf(s, 'caretaker.fee').length, 0)
+})
+
+test('Gartenpflege selbst übernommen: der Anteil von t1 geht an den Vermieter, t2 trägt unverändert die Hälfte', () => {
+  const s = settle({ tenancies: [tenancy('t1', 'u1', { caretakerTasks: [span('Gartenpflege')] }), tenancy('t2', 'u2')] })
+  assert.equal(shareOf(s, 't1'), 0)
+  assert.equal(shareOf(s, 't2'), 50000)
+  assert.deepEqual(partsOf(s), [{ reason: 'notAgreed', cents: 50000 }])
+  const n = only(noticesOf(s, 'caretaker.exempt'))
+  assert.equal(n.level, 'hint')
+  assert.deepEqual(n.subject, { kind: 'tenancy', id: 't1' })
+  assert.match(n.text, /Mieter t1 \(u1\)/)
+  assert.match(n.text, /„Gartenpflege“ \(500,00\s€\)/)
+  assert.match(n.text, /nicht die übrigen Mieter/)
+  // Der Hinweis zu nicht vereinbarten Kosten bleibt dem Eintrag an der Position vorbehalten.
+  assert.equal(noticesOf(s, 'allocation.not-agreed').length, 0)
+})
+
+test('Hauswarttätigkeit wirkt nur auf ihre Kostenart', () => {
+  const s = settle({
+    tenancies: [tenancy('t1', 'u1', { caretakerTasks: [span('Straßenreinigung')] }), tenancy('t2', 'u2')],
+    costItems: [item(), item({ id: 'w', category: 'Straßenreinigung', description: 'Winterdienst', amountCents: 20000 })],
+  })
+  assert.equal(shareOf(s, 't1'), 50000)
+  assert.equal(shareOf(s, 't1', 'w'), 0)
+  assert.equal(shareOf(s, 't2', 'w'), 10000)
+})
+
+test('Hauswarttätigkeit und Eintrag an der Position: ein Anteil, kein doppelter Abzug', () => {
+  const s = settle({
+    tenancies: [tenancy('t1', 'u1', { caretakerTasks: [span('Gartenpflege')] }), tenancy('t2', 'u2')],
+    costItems: [item({ notAgreedTenancyIds: ['t1'] })],
+  })
+  assert.equal(shareOf(s, 't1'), 0)
+  assert.equal(shareOf(s, 't2'), 50000)
+  assert.deepEqual(partsOf(s), [{ reason: 'notAgreed', cents: 50000 }])
+  // Steht er an der Position, nennt ihn der Hinweis zur Position; zweimal derselbe Betrag wäre verwirrend.
+  assert.equal(noticesOf(s, 'allocation.not-agreed').length, 1)
+  assert.equal(noticesOf(s, 'caretaker.exempt').length, 0)
+})
+
+test('Durchsicht M2: ohne Markierung an der Position trägt der Mieter wie jeder andere (Gebührenbescheid der Gemeinde)', () => {
+  const s = settle({
+    tenancies: [tenancy('t1', 'u1', { caretakerTasks: [span('Straßenreinigung')] }), tenancy('t2', 'u2')],
+    costItems: [item({ id: 'g', category: 'Straßenreinigung', description: 'Gemeindegebühr Straßenreinigung', amountCents: 20000, doneByCaretaker: undefined })],
+  })
+  assert.equal(shareOf(s, 't1', 'g'), 10000)
+  assert.equal(shareOf(s, 't2', 'g'), 10000)
+  assert.equal(noticesOf(s, 'caretaker.exempt').length, 0)
+})
+
+test('Durchsicht M2: markiert trägt der Vermieter den Anteil, nicht die übrigen Mieter', () => {
+  const s = settle({
+    tenancies: [tenancy('t1', 'u1', { caretakerTasks: [span('Straßenreinigung')] }), tenancy('t2', 'u2')],
+    costItems: [item({ id: 'g', category: 'Straßenreinigung', description: 'Winterdienst Material', amountCents: 20000 })],
+  })
+  assert.equal(shareOf(s, 't1', 'g'), 0)
+  assert.equal(shareOf(s, 't2', 'g'), 10000)
+  assert.deepEqual(partsOf(s, 'g'), [{ reason: 'notAgreed', cents: 10000 }])
+})
+
+test('Durchsicht M2: eine Firma für die Glasreinigung, nicht markiert, trifft die Treppenhausreinigung des Mieters nicht', () => {
+  const s = settle({
+    tenancies: [tenancy('t1', 'u1', { caretakerTasks: [span('Gebäudereinigung')] }), tenancy('t2', 'u2')],
+    costItems: [item({ id: 'f', category: 'Gebäudereinigung', description: 'Glasreinigung Firma', amountCents: 30000, doneByCaretaker: undefined })],
+  })
+  assert.equal(shareOf(s, 't1', 'f'), 15000)
+  assert.equal(shareOf(s, 't2', 'f'), 15000)
+})
+
+test('Durchsicht M3: Tätigkeit erst ab Juli: t1 trägt die Tage bis Juni, den Rest der Vermieter', () => {
+  // 01.01. bis 30.06.2025 sind 181 von 365 Tagen; t1 rechnerisch 500,00 €, davon 184/365 selbst erledigt:
+  // 500 × 184/365 = 252,05 € trägt der Vermieter, t1 trägt 247,95 €.
+  const s = settle({ tenancies: [tenancy('t1', 'u1', { caretakerTasks: [span('Gartenpflege', '2025-07')] }), tenancy('t2', 'u2')] })
+  assert.equal(shareOf(s, 't1'), 24795)
+  assert.equal(shareOf(s, 't2'), 50000)
+  assert.deepEqual(partsOf(s), [{ reason: 'notAgreed', cents: 25205 }])
+  const st = s.statements.find((x) => x.tenancyId === 't1') ?? assert.fail('keine Abrechnung für t1')
+  const row = st.rows.find((r) => r.costItemId === 'k') ?? assert.fail('keine Zeile')
+  assert.ok(row.steps?.some((x) => x.label === 'abzüglich Hauswarttätigkeit' && /184 von 365 Tagen/.test(x.value)), JSON.stringify(row.steps))
+  assert.match(only(noticesOf(s, 'caretaker.exempt')).text, /für 184 von 365 Tagen, 252,05\s€/)
+})
+
+test('Durchsicht M3: Tätigkeit bis März, dann nicht mehr: nur Januar bis März beim Vermieter', () => {
+  // 90 von 365 Tagen: 500 × 90/365 = 123,29 €.
+  const s = settle({ tenancies: [tenancy('t1', 'u1', { caretakerTasks: [span('Gartenpflege', '2024-05', '2025-03')] }), tenancy('t2', 'u2')] })
+  assert.equal(shareOf(s, 't1'), 50000 - 12329)
+  assert.deepEqual(partsOf(s), [{ reason: 'notAgreed', cents: 12329 }])
+})
+
+test('Durchsicht M3: Tätigkeit ganz außerhalb des Zeitraums: keine Wirkung', () => {
+  const s = settle({ tenancies: [tenancy('t1', 'u1', { caretakerTasks: [span('Gartenpflege', '2026-01')] }), tenancy('t2', 'u2')] })
+  assert.equal(shareOf(s, 't1'), 50000)
+  assert.equal(noticesOf(s, 'caretaker.exempt').length, 0)
+})
+
+test('Vergütung ohne Position „Hauswart“: Hinweis mit Jahresbetrag, Fundstellen und dem Rat, sie zu erfassen', () => {
+  const s = settle({ tenancies: [tenancy('t1', 'u1', { caretakerFees: [{ from: '2025-01', monthlyCents: 5000 }] }), tenancy('t2', 'u2')] })
+  const n = only(noticesOf(s, 'caretaker.fee'))
+  assert.equal(n.level, 'hint')
+  assert.deepEqual(n.subject, { kind: 'tenancy', id: 't1' })
+  assert.match(n.text, /600,00\s€/)
+  assert.match(n.text, /§ 2 Nr\. 14 BetrKV/)
+  assert.match(n.text, /VIII ZR 27\/07/)
+  assert.match(n.text, /keine Position der Kostenart „Hauswart“/)
+  // Die Vergütung selbst verteilt die Abrechnung nicht: Nur erfasste Kosten werden umgelegt.
+  assert.equal(s.totalCostsCents, 100000)
+})
+
+test('Vergütung mit Position „Hauswart“: kein Rat zum Erfassen; bei selbst erledigter Kostenart der Satz zu § 2 Nr. 14 Halbsatz 2', () => {
+  const s = settle({
+    tenancies: [tenancy('t1', 'u1', { caretakerFees: [{ from: '2025-07', monthlyCents: 5000 }], caretakerTasks: [span('Gartenpflege')] }), tenancy('t2', 'u2')],
+    costItems: [item(), item({ id: 'h', category: 'Hauswart', description: 'Hauswart Mieter t1', amountCents: 30000 })],
+  })
+  const n = only(noticesOf(s, 'caretaker.fee'))
+  assert.match(n.text, /300,00\s€/)
+  assert.doesNotMatch(n.text, /keine Position/)
+  assert.match(n.text, /Nummern 2 bis 10 und 16/)
+})
+
+test('Vergütung im angebrochenen Monat anteilig, nur in der Zeit des Mietverhältnisses', () => {
+  // Einzug 16.07.2025: Juli 16/31 von 50,00 € = 25,81 €, dazu August bis Dezember 250,00 €.
+  const s = settle({ tenancies: [tenancy('t1', 'u1', { start: '2025-07-16', caretakerFees: [{ from: '2025-07', monthlyCents: 5000 }] }), tenancy('t2', 'u2')] })
+  assert.match(only(noticesOf(s, 'caretaker.fee')).text, /275,81\s€/)
+})
+
+test('Durchsicht S1: Vergütung über der Miete: verrechnet wird höchstens die Miete, der Rest getrennt ausgezahlt', () => {
+  const s = settle({ tenancies: [tenancy('t1', 'u1', { baseRents: [{ from: '2025-01', monthlyCents: 50000 }], caretakerFees: [{ from: '2025-01', monthlyCents: 60000 }] }), tenancy('t2', 'u2')] })
+  const n = only(noticesOf(s, 'caretaker.fee'))
+  assert.match(n.text, /7\.200,00\s€/)
+  assert.match(n.text, /verrechnet werden 6\.000,00\s€/)
+  assert.match(n.text, /übrigen 1\.200,00\s€ werden getrennt ausgezahlt/)
+})
+
+// ---------- Mietkonto und Steuer ----------
+
+const rentPayments = (tenancyId: string, cents: number, months = 12) =>
+  Array.from({ length: months }, (_, k) => ({ id: `${tenancyId}-${k}`, tenancyId, date: `2025-${String(k + 1).padStart(2, '0')}-03`, amountCents: cents, kind: 'rent' as const }))
+
+test('Mietkonto: die verrechnete Vergütung tilgt die Miete; wer Miete minus Vergütung zahlt, hat keinen Rückstand', () => {
+  const rents = [{ from: '2025-01', monthlyCents: 50000 }]
+  const mit = rentLedger(snapshotOf(source({
+    tenancies: [tenancy('t1', 'u1', { baseRents: rents, caretakerFees: [{ from: '2025-01', monthlyCents: 5000 }] }), tenancy('t2', 'u2', { baseRents: rents })],
+    payments: [...rentPayments('t1', 45000), ...rentPayments('t2', 50000)],
+  }), 2025), { asOf: '2026-01-31' })
+  const row = mit.rows.find((r) => r.tenancyId === 't1') ?? assert.fail('keine Zeile für t1')
+  assert.equal(row.arrearsCents, 0)
+  assert.ok(row.months.every((m) => m.status === 'paid'), JSON.stringify(row.months.map((m) => m.status)))
+  assert.equal(row.paidYearCents, 600000)
+  assert.equal(row.caretakerOffsetCents, 60000)
+  const other = mit.rows.find((r) => r.tenancyId === 't2') ?? assert.fail('keine Zeile für t2')
+  assert.equal(other.caretakerOffsetCents, undefined)
+  // Gegenprobe ohne Vergütung: dieselben Zahlungen lassen je Monat 50,00 € offen.
+  const ohne = rentLedger(snapshotOf(source({
+    tenancies: [tenancy('t1', 'u1', { baseRents: rents }), tenancy('t2', 'u2', { baseRents: rents })],
+    payments: [...rentPayments('t1', 45000), ...rentPayments('t2', 50000)],
+  }), 2025), { asOf: '2026-01-31' })
+  assert.equal(ohne.rows.find((r) => r.tenancyId === 't1')?.arrearsCents, 60000)
+})
+
+test('Mietkonto: Ohne erfasste Mietzahlung im Objekt verrechnet nichts; die Zeilen sind dieselben wie ohne Vergütung', () => {
+  // Ohne Mietzahlung zählt das angezeigte Jahr für sich (#281); eine Verrechnung allein beginnt keine Erfassung, sonst
+  // stünde für den anderen Mieter plötzlich ein anderes Konto da.
+  const rents = [{ from: '2025-01', monthlyCents: 50000 }]
+  const ledgerWith = (fees: boolean) => rentLedger(snapshotOf(source({
+    tenancies: [tenancy('t1', 'u1', { baseRents: rents, ...(fees ? { caretakerFees: [{ from: '2025-01', monthlyCents: 5000 }] } : {}) }), tenancy('t2', 'u2', { baseRents: rents })],
+    payments: [],
+  }), 2025), { asOf: '2026-01-31' })
+  assert.deepEqual(ledgerWith(true), ledgerWith(false))
+})
+
+test('Mietkonto: Die Verrechnung beginnt die Erfassung nicht; der andere Mieter behält sein Konto', () => {
+  // Die erste erfasste Zahlung des Objekts ist die von t2 am 03.03.2025; ab März führt das Konto beide.
+  const rents = [{ from: '2025-01', monthlyCents: 50000 }]
+  const l = rentLedger(snapshotOf(source({
+    tenancies: [tenancy('t1', 'u1', { baseRents: rents, caretakerFees: [{ from: '2025-01', monthlyCents: 5000 }] }), tenancy('t2', 'u2', { baseRents: rents })],
+    payments: rentPayments('t2', 50000).slice(2),
+  }), 2025), { asOf: '2026-01-31' })
+  const row = l.rows.find((r) => r.tenancyId === 't1') ?? assert.fail('keine Zeile für t1')
+  assert.equal(row.ledgerStart, '2025-03-01')
+  // März bis Dezember je 450,00 € offen; Januar und Februar sind nicht erfasst.
+  assert.equal(row.arrearsCents, 450000)
+  assert.equal(row.caretakerOffsetCents, 50000)
+})
+
+test('Mietkonto: vor dem Beginn der Erfassung verrechnet nichts', () => {
+  // Die erste erfasste Zahlung des Objekts ist vom 03.07.2025; Januar bis Juni sind nicht erfasst und bleiben es.
+  const rents = [{ from: '2025-01', monthlyCents: 50000 }]
+  const l = rentLedger(snapshotOf(source({
+    tenancies: [tenancy('t1', 'u1', { baseRents: rents, caretakerFees: [{ from: '2025-01', monthlyCents: 5000 }] }), tenancy('t2', 'u2', { baseRents: rents })],
+    payments: rentPayments('t1', 45000).slice(6),
+  }), 2025), { asOf: '2026-01-31' })
+  const row = l.rows.find((r) => r.tenancyId === 't1') ?? assert.fail('keine Zeile für t1')
+  assert.deepEqual(row.months.map((m) => m.status), [...Array(6).fill('notRecorded'), ...Array(6).fill('paid')])
+  assert.equal(row.arrearsCents, 0)
+  assert.equal(row.closingBalanceCents, 0)
+})
+
+test('Steuer: die verrechnete Vergütung ist zugeflossene Miete; die Vergütung selbst nur über eine Kostenposition', () => {
+  const rents = [{ from: '2025-01', monthlyCents: 50000 }]
+  const r = taxReport(snapshotOf(source({
+    tenancies: [tenancy('t1', 'u1', { baseRents: rents, caretakerFees: [{ from: '2025-01', monthlyCents: 5000 }] }), tenancy('t2', 'u2', { baseRents: rents })],
+    costItems: [item({ id: 'h', category: 'Hauswart', description: 'Hauswart Mieter t1', amountCents: 60000 })],
+    payments: [...rentPayments('t1', 45000), ...rentPayments('t2', 50000)],
+  }), 2025))
+  assert.equal(r.income.paidCents, 1200000)
+  assert.equal(r.income.received?.totalCents, 1200000)
+  assert.equal(r.income.received?.rentCents, 1200000)
+  assert.equal(r.income.tenanciesWithoutPayment, 0)
+  assert.equal(r.expenses.totalCents, 60000)
+})
+
+test('Auszug: die Verrechnung steht als eigener Teil mit Kennzeichen, die Überweisung ohne', () => {
+  const rents = [{ from: '2025-01', monthlyCents: 50000 }]
+  const st = rentStatement(snapshotOf(source({
+    tenancies: [tenancy('t1', 'u1', { baseRents: rents, caretakerFees: [{ from: '2025-01', monthlyCents: 5000 }] }), tenancy('t2', 'u2', { baseRents: rents })],
+    payments: rentPayments('t1', 45000),
+  }), 2025), 't1', { asOf: '2026-01-31' }) ?? assert.fail('kein Auszug')
+  const jan = st.months[0] ?? assert.fail('kein Januar')
+  assert.deepEqual(jan.payments.map((p) => [p.date, p.cents, p.caretakerOffset ?? false]), [['2025-01-01', 5000, true], ['2025-01-03', 45000, false]])
+})
+
+test('Durchsicht S1: im Mietkonto verrechnet höchstens die Miete des Monats', () => {
+  const rents = [{ from: '2025-01', monthlyCents: 50000 }]
+  const l = rentLedger(snapshotOf(source({
+    tenancies: [tenancy('t1', 'u1', { baseRents: rents, caretakerFees: [{ from: '2025-01', monthlyCents: 60000 }] }), tenancy('t2', 'u2', { baseRents: rents })],
+    payments: rentPayments('t2', 50000),
+  }), 2025), { asOf: '2026-01-31' })
+  const row = l.rows.find((r) => r.tenancyId === 't1') ?? assert.fail('keine Zeile für t1')
+  assert.equal(row.caretakerOffsetCents, 600000)
+  assert.equal(row.paidYearCents, 600000)
+  assert.equal(row.arrearsCents, 0)
+  assert.equal(row.closingBalanceCents, 0)
+})
+
+// Durchsicht M1: Stichtag 15.06.2026 im laufenden Jahr. Die Verrechnung zählt bis Juni, nicht bis Dezember.
+const runningYear = () => {
+  const rents = [{ from: '2026-01', monthlyCents: 50000 }]
+  const pay = (tenancyId: string, cents: number) => Array.from({ length: 6 }, (_, k) => ({ id: `${tenancyId}-${k}`, tenancyId, date: `2026-${String(k + 1).padStart(2, '0')}-03`, amountCents: cents, kind: 'rent' as const }))
+  return snapshotOf(source({
+    tenancies: [tenancy('t1', 'u1', { baseRents: rents, caretakerFees: [{ from: '2026-01', monthlyCents: 5000 }] }), tenancy('t2', 'u2', { baseRents: rents })],
+    costItems: [],
+    payments: [...pay('t1', 45000), ...pay('t2', 50000)],
+  }), 2026)
+}
+
+test('Durchsicht M1: Mietkonto und Auszug zum 15.06.2026 ohne Verrechnung nach dem Stichtag', () => {
+  const l = rentLedger(runningYear(), { asOf: '2026-06-15' })
+  const row = l.rows.find((r) => r.tenancyId === 't1') ?? assert.fail('keine Zeile für t1')
+  assert.equal(row.paidYearCents, 300000)
+  assert.equal(row.caretakerOffsetCents, 30000)
+  const st = rentStatement(runningYear(), 't1', { asOf: '2026-06-15' }) ?? assert.fail('kein Auszug')
+  const later = st.months.flatMap((m) => m.payments).filter((p) => p.date > '2026-06-15')
+  assert.deepEqual(later, [])
+})
+
+test('Durchsicht M1: Steuer 2026 zum 15.06.2026 zählt 3.000 € von t1, nicht 3.300 €', () => {
+  const r = taxReport(runningYear(), undefined, { asOf: '2026-06-15' })
+  assert.equal(r.income.received?.rentCents, 600000)
+  assert.equal(r.income.paidCents, 600000)
+})
+
+// Gegenprüfung von M1: Der Endsaldo zum 31.12. führt das Soll bis Dezember, also auch die Verrechnung bis Dezember. Miete
+// 500 €, Vergütung 100 €, Auszug 31.12.2026, Überweisungen von 400 € bis Oktober, Stichtag 15.10.2026: Soll 6.000 €,
+// überwiesen 4.000 €, verrechnet 1.200 €, Endsaldo -800 € (nicht -1.000 €, die zu viel gegen die Kaution liefen).
+// Status, Gezahlt und Rückstand zählen die Verrechnung weiter nur bis zum Stichtag.
+test('Gegenprüfung M1: Endsaldo zum 31.12. mit der Verrechnung bis Dezember, Gezahlt nur bis zum Stichtag', () => {
+  const rents = [{ from: '2026-01', monthlyCents: 50000 }]
+  const pay = Array.from({ length: 10 }, (_, k) => ({ id: `p${k}`, tenancyId: 't1', date: `2026-${String(k + 1).padStart(2, '0')}-03`, amountCents: 40000, kind: 'rent' as const }))
+  const snap = () => snapshotOf(source({
+    tenancies: [tenancy('t1', 'u1', { start: '2026-01-01', end: '2026-12-31', baseRents: rents, caretakerFees: [{ from: '2026-01', monthlyCents: 10000 }] })],
+    units: [unit('u1')], costItems: [], payments: pay,
+  }), 2026)
+  const row = rentLedger(snap(), { asOf: '2026-10-15' }).rows.find((r) => r.tenancyId === 't1') ?? assert.fail('keine Zeile für t1')
+  assert.equal(row.closingBalanceCents, -80000)
+  assert.equal(row.paidYearCents, 500000)
+  assert.equal(row.caretakerOffsetCents, 100000)
+  const st = rentStatement(snap(), 't1', { asOf: '2026-10-15' }) ?? assert.fail('kein Auszug')
+  assert.equal(st.row?.closingBalanceCents, -80000)
+})
+
+test('Lexikon: das Beispiel rechnet wie die Abrechnung', () => {
+  assert.match(exampled(GLOSSARY.caretakerTenant), /1\.000 € × 50\/100 = 500 €, und die übrigen 500 € tragen Sie/)
+  assert.match(exampled(GLOSSARY.caretakerTenant), /600 € im Jahr/)
+  assert.match(GLOSSARY.caretakerTenant.norm ?? '', /VIII ZR 27\/07/)
+  assert.match(GLOSSARY.caretakerTenant.norm ?? '', /VIII ZR 41\/12/)
+})

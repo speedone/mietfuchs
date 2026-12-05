@@ -27,7 +27,9 @@ import {
 import type { AllocationTrace, ComputedSettlement } from '../src/calc.ts'
 import { snapshotFor, snapshotFromDb, snapshotOf, type PropertyScopedSource, type SnapshotSource } from '../src/snapshot.ts'
 import type { ClosedSettlement, Db } from '../src/store.ts'
-import type { CostKey, CostModel, MeterRest, MeterRestTarget, MeterType, Payment, Reading, Settings, TaxExpenseGroup, TaxReport, Tenancy, UnitUsage } from '../../shared/types.ts'
+import { caretakerDays } from '../../shared/caretaker.ts'
+import { overlapDays as rangeOverlapDays } from '../../shared/monthRate.ts'
+import type { CaretakerTaskSpan, CostKey, CostModel, MeterRest, MeterRestTarget, MeterType, Payment, Reading, Settings, TaxExpenseGroup, TaxReport, Tenancy, UnitUsage } from '../../shared/types.ts'
 // Die Tests bauen eine db.json; deren Wohnungen, Zähler und Kosten tragen kein Objekt (#92).
 import type { LegacyCostItem as CostItem, LegacyCostKey, LegacyMeter as Meter, LegacyMeterType, LegacyUnit as Unit } from '../src/store.ts'
 import { assertControlSums, assertLandlordParts } from '../testing/landlordParts.ts'
@@ -2092,6 +2094,81 @@ test('Invariante: nicht vereinbart ändert die Summe der übrigen Mieter nicht, 
     assertLandlordParts(b, db.tenancies.length, `Fall ${i}\n${JSON.stringify(db)}`)
   }
   assert.ok(seen >= 20, `nur ${seen} Positionen mit einem verschobenen Anteil`)
+})
+
+// #830: Hauswarttätigkeiten über zufällige Bestände. Wer die Arbeit einer markierten Position die ganze Zeit selbst
+// erledigt, trägt sie nicht, für einen Teil der Tage weniger; die übrigen Mieter tragen genau so viel wie ohne ihn; Mieteranteile und Vermieteranteil ergeben weiter die Gesamtkosten.
+// Die verrechnete Vergütung tilgt nur: Gezahlt steigt genau um sie, der Rückstand sinkt oder bleibt.
+test('Invariante: Hauswarttätigkeit verschiebt nur zum Vermieter, die Verrechnung mindert nie das Gezahlte (#830)', () => {
+  const rnd = makeRng(830)
+  const side = makeRng(8300)
+  const tasks = ['Gartenpflege', 'Gebäudereinigung', 'Straßenreinigung'] as const
+  let moved = 0
+  let partial = 0
+  let offset = 0
+  for (let i = 0; i < 600; i++) {
+    const without = randomDb(rnd)
+    if (without.tenancies.length === 0) continue
+    const db: Db = {
+      ...without,
+      costItems: without.costItems.map((c) => (side() < 0.7 ? { ...c, doneByCaretaker: true as const } : c)),
+      tenancies: without.tenancies.map((t) => side() < 0.5 ? t : {
+        ...t,
+        // Ab einem Monat zwischen 01.2024 und 12.2025, manchmal mit Ende: ganz, teilweise oder gar nicht im Zeitraum.
+        caretakerTasks: tasks.filter(() => side() < 0.6).map((task): CaretakerTaskSpan => {
+          const from = `${2024 + Math.floor(side() * 2)}-${String(1 + Math.floor(side() * 12)).padStart(2, '0')}`
+          const until = side() < 0.3 ? `2025-${String(1 + Math.floor(side() * 12)).padStart(2, '0')}` : undefined
+          return { task, from, ...(until !== undefined && until >= from ? { until } : {}) }
+        }),
+        ...(side() < 0.6 ? { caretakerFees: [{ from: t.start.slice(0, 7), monthlyCents: 1 + Math.floor(side() * 20000) }] } : {}),
+      }),
+    }
+    const context = `Fall ${i}\n${JSON.stringify(db)}`
+    const a = computeSettlement(snapshotFromDb(without, 2025))
+    const b = computeSettlement(snapshotFromDb(db, 2025))
+    const tenantsCents = b.statements.reduce((x, st) => x + st.totalShareCents, 0)
+    assert.equal(tenantsCents + b.landlord.totalCents, b.totalCostsCents, `Summe: ${context}`)
+    assert.equal(b.totalCostsCents, a.totalCostsCents, `Gesamtkosten: ${context}`)
+    for (const item of db.costItems) {
+      const { tenants, landlord } = rowsOfItem(b, item.id)
+      assert.equal(tenants.reduce((x, r) => x + r.shareCents, 0) + landlord, item.amountCents, `Position ${item.id}: ${context}`)
+      // Die Tage der Tätigkeit in der Zeit des Mietverhältnisses im Jahr; ganz oder teilweise.
+      const daysOf = (t: Tenancy) => {
+        const from = t.start > '2025-01-01' ? t.start : '2025-01-01'
+        const to = t.end === null || t.end > '2025-12-31' ? '2025-12-31' : t.end
+        return from > to ? { days: 0, of: 0 } : { days: caretakerDays(t.caretakerTasks, item.category, from, to), of: rangeOverlapDays(from, to, from, to) }
+      }
+      const doing = new Set(item.doneByCaretaker !== true ? [] : db.tenancies.filter((t) => daysOf(t).days > 0 && !(item.notAgreedTenancyIds ?? []).includes(t.id)).map((t) => t.id))
+      const whole = new Set([...doing].filter((id) => { const t = db.tenancies.find((x) => x.id === id); return t !== undefined && daysOf(t).days >= daysOf(t).of }))
+      if (doing.size === 0 || item.category === 'Heizung und Warmwasser' || isNotAllocable(item.category)) continue
+      const sum = (s: ComputedSettlement, keep: (id: string) => boolean) =>
+        s.statements.filter((st) => keep(st.tenancyId)).flatMap((st) => st.rows.filter((r) => r.costItemId === item.id)).reduce((x, r) => x + r.shareCents, 0)
+      // Der Anteil geht an den Vermieter, mit den übrigen Anteilen dorthin, die er schon trägt (etwa „nicht vereinbart“), und
+      // für einen Teil der Tage geteilt in zwei mit eigenem Rest. Das Restcent-Verfahren kann deshalb einen Cent anders
+      // vergeben, nie mehr.
+      const others = sum(b, (id) => !doing.has(id)) - sum(a, (id) => !doing.has(id))
+      assert.ok(Math.abs(others) <= 1, `übrige Mieter ${others}, ${item.id}: ${context}`)
+      assert.equal(sum(b, (id) => whole.has(id)), 0, `Hauswart trägt etwas, ${item.id}: ${context}`)
+      for (const id of doing) {
+        assert.ok(Math.abs(sum(b, (x) => x === id)) <= Math.abs(sum(a, (x) => x === id)) + 1, `Hauswart trägt mehr, ${item.id}, ${id}: ${context}`)
+      }
+      if (sum(a, (id) => doing.has(id)) !== 0) moved++
+      if ([...doing].some((id) => !whole.has(id))) partial++
+    }
+    assertLandlordParts(b, db.tenancies.length, context)
+    const la = rentLedger(snapshotFromDb(without, 2025), { asOf: '2026-01-31' })
+    const lb = rentLedger(snapshotFromDb(db, 2025), { asOf: '2026-01-31' })
+    for (const row of lb.rows) {
+      const before = la.rows.find((r) => r.tenancyId === row.tenancyId) ?? assert.fail(`Zeile ${row.tenancyId} fehlt: ${context}`)
+      assert.equal(row.paidYearCents, before.paidYearCents + (row.caretakerOffsetCents ?? 0), `gezahlt ${row.tenancyId}: ${context}`)
+      assert.ok(row.arrearsCents <= before.arrearsCents, `Rückstand steigt ${row.tenancyId}: ${context}`)
+      assert.ok((row.caretakerOffsetCents ?? 0) >= 0, `negative Verrechnung ${row.tenancyId}: ${context}`)
+      if ((row.caretakerOffsetCents ?? 0) > 0) offset++
+    }
+  }
+  assert.ok(moved >= 10, `nur ${moved} Positionen mit verschobenem Anteil`)
+  assert.ok(partial >= 10, `nur ${partial} Positionen mit einem Teil der Tage`)
+  assert.ok(offset >= 20, `nur ${offset} Zeilen mit Verrechnung`)
 })
 
 test('Invariante: Mieteranteile + Vermieteranteil ergeben die Gesamtkosten, je Position und insgesamt', () => {

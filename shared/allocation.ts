@@ -12,7 +12,7 @@ import type { PeriodContext } from './period.ts'
 
 // Der Zeitraum ist optional: `allocationOf` braucht ihn nicht, nur die Suche nach dem Vorzeitraum.
 export type AllocatedItem = Pick<CostItem, 'category' | 'key' | 'description'> &
-  Partial<Pick<CostItem, 'period' | 'meterType' | 'directUnitId' | 'customShares' | 'participantUnitIds' | 'externalBasis' | 'notAgreedTenancyIds' | 'meterRest'>>
+  Partial<Pick<CostItem, 'period' | 'meterType' | 'directUnitId' | 'customShares' | 'participantUnitIds' | 'externalBasis' | 'notAgreedTenancyIds' | 'doneByCaretaker' | 'meterRest'>>
 
 // Der Schlüssel einer Position mit genau den Angaben, die zu ihm gehören. Ein Zählertyp, der an
 // einer Flächenposition stehengeblieben ist, gehört nicht dazu. Die Kosten der Gemeinschaft
@@ -30,6 +30,8 @@ export type Allocation = {
   // den „Schlüssel“. Der Abzug beim Betriebsstrom ist dagegen ein Ausschnitt seiner Stromrechnung und muss auch
   // hier übereinstimmen (`heating.operating-power-key`).
   notAgreedTenancyIds?: string[] | null
+  // Vom Mieter als Hauswart erledigt (#830), wie die Vereinbarung nur mit `contract` und nur, wenn gesetzt.
+  doneByCaretaker?: true
   // Bezugszähler und verteilter Rest (#98), nur nach Verbrauch und nur, wenn angegeben: Wer den Allgemeinverbrauch
   // bekommt, gehört zum Schlüssel (Durchsicht, M3), und der Abzug beim Betriebsstrom muss ihn mit seiner Stromrechnung
   // teilen. Ohne Angabe fehlt das Feld, so bleibt der Vergleich aller übrigen Positionen, wie er war.
@@ -60,6 +62,7 @@ export function allocationOf(item: AllocatedItem, basisUnitIds?: readonly string
     participantUnitIds,
     externalBasis: k === 'external' && item.externalBasis ? { measure: item.externalBasis.measure, total: item.externalBasis.total } : null,
     ...(contract ? { notAgreedTenancyIds: item.notAgreedTenancyIds && item.notAgreedTenancyIds.length > 0 ? item.notAgreedTenancyIds : null } : {}),
+    ...(contract && item.doneByCaretaker === true ? { doneByCaretaker: true as const } : {}),
     ...(k === 'meter' && item.meterRest ? { meterRest: item.meterRest } : {}),
   }
 }
@@ -98,6 +101,7 @@ export function sameAllocation(a: Allocation, b: Allocation): boolean {
     sameUnits(a.participantUnitIds, b.participantUnitIds) &&
     (a.externalBasis?.measure ?? null) === (b.externalBasis?.measure ?? null) &&
     sameUnits(a.notAgreedTenancyIds ?? null, b.notAgreedTenancyIds ?? null) &&
+    (a.doneByCaretaker ?? false) === (b.doneByCaretaker ?? false) &&
     sameMeterRest(a.meterRest ?? null, b.meterRest ?? null)
 }
 

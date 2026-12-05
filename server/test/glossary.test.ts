@@ -857,7 +857,7 @@ test('Lexikon: `exampleMore` ist eine Liste nichtleerer Absätze, und das Beispi
 // dass jemand ihn für diesen Eintrag ausgesucht hat. Dazu mindestens eine Zahl im Beispiel (bankPayer nennt nur einen Betrag).
 const EXAMPLE_RESULT = new Map<string, RegExp>([
   ['cheapRent', /22,22 %/], ['garageVat', /steuerpflichtiger Umsatz/], ['tenantPaidCosts', /3\.000 € Einnahmen/], ['vacancy', /133,33 €/],
-  ['roomOfFlat', /37,5 m²/], ['notAgreedCosts', /500 € trägt der Vermieter/], ['consentPeriod', /Klage bis/],
+  ['roomOfFlat', /37,5 m²/], ['notAgreedCosts', /500 € trägt der Vermieter/], ['caretakerTenant', /500 € tragen Sie/], ['consentPeriod', /Klage bis/],
   ['rentJustification', /bei keiner der drei darunter/], ['qualifiedRentSurvey', /nennt Gutachten und Mietspiegel samt Feld und Spanne/],
   ['bankImport', /nur den Eingang einzeln/], ['bankPayer', /grün vor/], ['rentalAccount', /als „Sonstiges“ beiseite/],
   ['bankSuggestion', /gelb mit dem Grund/], ['bankSetAside', /und buchen/], ['rentDue', /spätestens am Montag/],

@@ -20,6 +20,7 @@ import { CREDIT_WITH_AMOUNTS, NEGATIVE_AMOUNT, costItemBody, euro, type CostItem
 import { etwByStatement, lastExternalBasis, type KeyContext } from '../../shared/assessment.ts'
 import { calendarContext, calendarPeriod, calendarYearPeriod, spansTwoYears } from '../../shared/period.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
+import { caretakerDays, isCaretakerTask } from '../../shared/caretaker.ts'
 import { allowsIncludesWater, COMBINED_LINE_RISK, INCLUDES_WATER_LABEL, waterTwiceText } from '../../shared/includesWater.ts'
 import { WATER_CATEGORY } from '../../shared/heatingModel.ts'
 import { enclosedWay } from '../../shared/co2Probe.ts'
@@ -102,6 +103,9 @@ export type ItemForm = {
   // Sammelbetrag des Messdienstes (#704): Die Einzelbeträge enthalten auch Kaltwasser und Abwasser. Gesendet wird die
   // Angabe nur, wo `showsIncludesWater` gilt; sonst `false`, das eine gespeicherte entfernt.
   includesWater: boolean
+  // Vom Mieter als Hauswart erledigt (#830, Durchsicht M2): nur an dieser Position trägt ein Mieter mit passender
+  // Hauswarttätigkeit nicht mit. Gesendet bei den Kostenarten der Tätigkeiten, sonst `false`.
+  doneByCaretaker: boolean
   // Der ganze Stand des Formulars einer neuen Position direkt nach dem Vorschlag (`proposal`), für die späte Vorbelegung
   // (`withLateContext`); `null` bei einer bestehenden Position, nach einer Wahl des Schlüssels und bei übernommenen
   // Angaben. Wird nicht gesendet und zählt nicht als Änderung im Seitenfenster (`withoutProposed`).
@@ -170,6 +174,7 @@ export const EMPTY_ITEM_FORM: ItemForm = {
   roomSplit: 'area',
   proposed: null,
   includesWater: false,
+  doneByCaretaker: false,
 }
 
 // Formular aus einer gespeicherten Position füllen
@@ -226,6 +231,7 @@ export function itemToForm(i: CostItem): ItemForm {
     roomSplit: i.roomSplit === 'persons' ? 'persons' : 'area',
     proposed: null,
     includesWater: i.includesWater === true,
+    doneByCaretaker: i.doneByCaretaker === true,
   }
 }
 
@@ -789,6 +795,9 @@ export function toCentralHeating(form: ItemForm): ItemForm {
 // Vorgabe und keine Wahl; dann gilt der Vorschlag wie bei einer neuen.
 // Mit `ctx` (#141) gilt für eine neue Position der Schlüssel derselben Kostenart im Vorjahr.
 export function withCategory(form: ItemForm, category: string, units: Unit[], meters: Meter[], ctx?: KeyContext): ItemForm {
+  // #830: „vom Mieter als Hauswart erledigt“ gilt der Arbeit dieser Kostenart; bei jedem Wechsel neu zu entscheiden,
+  // auch zwischen zwei Tätigkeiten (Gartenpflege zu Gebäudereinigung).
+  if (category !== form.category && form.doneByCaretaker) form = { ...form, doneByCaretaker: false }
   const suggest = !form.id || (isNotAllocable(form.category) && !isNotAllocable(category))
   // Wer zu „Nicht umlagefähig“ wechselt, nimmt keine Zuordnung der vorigen Kostenart mit: Dort
   // hieße sie „betrifft (für die Steuer)“, und ein alter Teilnehmer oder eine alte Direktzuordnung
@@ -863,7 +872,7 @@ function draftOf(form: ItemForm, units: Unit[], tenancies: Tenancy[] | undefined
 // Belegbuchung und KI-Auswertung nie vorbelegen.
 // Dazu Bezugszähler und Rest (#98): die Angabe, wo das Formular sie zeigt (`showsMeterRest`), sonst `null`, das eine
 // gespeicherte entfernt.
-export type FormBody = CostItemBody & { spreadYears: SpreadYears | null; meterRest: MeterRest | null; roomSplit: RoomSplit | null; includesWater: boolean }
+export type FormBody = CostItemBody & { spreadYears: SpreadYears | null; meterRest: MeterRest | null; roomSplit: RoomSplit | null; includesWater: boolean; doneByCaretaker: boolean }
 export function buildCostItemBody(form: ItemForm, units: Unit[], period: number | BillingPeriod, tenancies?: Tenancy[], plantEnergy?: HeatingEnergy): { error: string } | { body: FormBody } | { error: string, problems: Problem<'participants' | 'meterRest'>[] } {
   // Eine Jahreszahl ist das Kalenderjahr (Tests, Kalenderobjekt); sonst der gewählte Zeitraum (#208).
   const p = typeof period === 'number' ? calendarYearPeriod(period) : period
@@ -877,8 +886,34 @@ export function buildCostItemBody(form: ItemForm, units: Unit[], period: number 
   if (rest.length > 0) return { error: rest.map((x) => x.text).join(' '), problems: rest }
   const result = costItemBody(draftOf(form, units, tenancies, p), units, p.key)
   return 'body' in result
-    ? { body: { ...withSpread(withContractAgreement(withOperatingPower(result.body, form, plantEnergy), form, units, tenancies, p), form), meterRest: showsMeterRest(form) ? form.meterRest : null, roomSplit: form.key === 'meter' && form.roomSplit === 'persons' ? 'persons' : null, includesWater: showsIncludesWater(form) && form.includesWater } }
+    ? { body: { ...withSpread(withContractAgreement(withOperatingPower(result.body, form, plantEnergy), form, units, tenancies, p), form), meterRest: showsMeterRest(form) ? form.meterRest : null, roomSplit: form.key === 'meter' && form.roomSplit === 'persons' ? 'persons' : null, includesWater: showsIncludesWater(form) && form.includesWater, doneByCaretaker: isCaretakerTask(form.category) && form.doneByCaretaker } }
     : result
+}
+
+// ---------- Vom Mieter als Hauswart erledigt (#830, Durchsicht M2) ----------
+
+// Die Mietverhältnisse des Objekts, die die Arbeit dieser Kostenart im Zeitraum selbst erledigen (mindestens einen Tag).
+// Nur dann steht der Haken an der Position; ist er schon gesetzt, bleibt er sichtbar, damit er sich abwählen lässt.
+export function caretakerTenancies(form: Pick<ItemForm, 'category'>, units: readonly Pick<Unit, 'id' | 'name'>[], tenancies: readonly Tenancy[] | undefined, period: Pick<BillingPeriod, 'from' | 'to'>): { tenancyId: string, label: string }[] {
+  if (!tenancies || !isCaretakerTask(form.category)) return []
+  return tenancies.flatMap((t) => {
+    const unit = units.find((u) => u.id === t.unitId)
+    if (!unit) return []
+    const from = t.start > period.from ? t.start : period.from
+    const to = t.end === null || t.end > period.to ? period.to : t.end
+    return from <= to && caretakerDays(t.caretakerTasks, form.category, from, to) > 0 ? [{ tenancyId: t.id, label: `${t.tenantName} (${unit.name})` }] : []
+  })
+}
+export const DONE_BY_CARETAKER_LABEL = 'Vom Mieter als Hauswart erledigt'
+export const showsDoneByCaretaker = (form: Pick<ItemForm, 'category' | 'doneByCaretaker'>, found: readonly unknown[]): boolean =>
+  isCaretakerTask(form.category) && (found.length > 0 || form.doneByCaretaker)
+// Der Satz unter dem Haken: wer die Position nicht trägt, und dass nur die eigene Arbeit des Mieters gemeint ist.
+export function doneByCaretakerHint(form: Pick<ItemForm, 'doneByCaretaker'>, found: readonly { label: string }[]): string {
+  if (found.length === 0) return 'Kein Mieter des Objekts erledigt diese Arbeit im Zeitraum selbst; der Haken wirkt nicht.'
+  const names = found.map((f) => f.label).join(', ')
+  return form.doneByCaretaker
+    ? `${names} ${found.length === 1 ? 'trägt' : 'tragen'} diese Position für die Zeit der Hauswarttätigkeit nicht; diesen Anteil tragen Sie, nicht die übrigen Mieter.`
+    : `Setzen Sie den Haken nur, wenn die Rechnung die Arbeit betrifft, die ${names} selbst erledigt. Gebühren der Gemeinde, Material oder eine Firma für andere Arbeiten trägt der Mieter wie jeder andere.`
 }
 
 // ---------- Verteilung nach § 82b EStDV (#262 PR 3, Entwurf E-9) ----------

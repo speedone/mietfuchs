@@ -89,9 +89,10 @@ const whereOf = (unitName: string, property: Input['property']): string =>
 // Der Stand eines Saldos in Worten (positiv vorausbezahlt, negativ Rückstand), wie im Übertrag des Mietkontos.
 const balanceText = (cents: number): string => (cents === 0 ? 'ausgeglichen' : cents < 0 ? `Rückstand ${fmtEuro(-cents)}` : `vorausbezahlt ${fmtEuro(cents)}`)
 
-// Eine Zahlung je Zeile mit Tag; eine Verrechnung aus der Kaution (#228) sagt es, ebenso ein Teil nach dem 31.12.
+// Eine Zahlung je Zeile mit Tag; eine Verrechnung aus der Kaution (#228) oder mit der Vergütung für Hauswarttätigkeiten
+// (#830) sagt es, ebenso ein Teil nach dem 31.12.
 const paymentText = (p: RentStatementPayment, after = false): string =>
-  `${fmtDate(p.date)}: ${fmtEuro(p.cents)}${p.fromDeposit ? ' (aus der Kaution)' : ''}${after ? ' (nach dem 31.12.)' : ''}`
+  `${fmtDate(p.date)}: ${fmtEuro(p.cents)}${p.fromDeposit ? ' (aus der Kaution)' : ''}${p.caretakerOffset ? ' (verrechnet mit der Vergütung für Hauswarttätigkeiten)' : ''}${after ? ' (nach dem 31.12.)' : ''}`
 
 // Ein Jahr vor dem Jahr des Stichtags ist abgeschlossen: Die Ansicht des Mietkontos zeigt es zum 31.12.
 export const isPastYear = (year: number, asOf: string): boolean => year < Number(asOf.slice(0, 4))

@@ -869,3 +869,19 @@ test('#791: eine Bestimmung für eine nicht abgeschlossene Abrechnung ist schon 
   const ok = await planLinks(s, [{ ...decisions[0], parts: [{ ...decisions[0]?.parts[0], target: SETTLEMENT_TARGET }] }])
   assert.deepEqual(ok.problems, [])
 }))
+
+// #830, Durchsicht S2: Mit der Vergütung für Hauswarttätigkeiten verrechnet überweist der Mieter nur den Rest. Der Vorschlag
+// am Betrag vergleicht deshalb mit dem Soll abzüglich der Verrechnung des Monats: 850 € Soll, 50 € verrechnet, 800 € kommen.
+test('Zuordnen: bei zwei Mietverhältnissen mit derselben IBAN trifft der Betrag das Soll abzüglich der Hauswartvergütung', () => withServer(async (s) => {
+  const eg = await tenancy(s, 'EG', TENANT, { caretakerFees: [{ from: '2025-01', monthlyCents: 5000 }] })
+  await tenancy(s, 'OG', TENANT, { baseRents: [{ from: '2025-01', monthlyCents: 75000 }] })
+  // Eine erfasste Zahlung beginnt die Erfassung; erst ab dann verrechnet das Mietkonto die Vergütung.
+  await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: eg.id, date: '2025-05-05', amountCents: 12345, kind: 'rent' }) })
+  const file = fixture('kontoauszug-juni.xml').toString('utf8')
+    .replace('<Amt Ccy="EUR">850.00</Amt>', '<Amt Ccy="EUR">800.00</Amt>')
+    .replace('<Amt Ccy="EUR">2650.01</Amt>', '<Amt Ccy="EUR">2600.01</Amt>')
+  await importFile(s, Buffer.from(file, 'utf8'), 'juni.xml')
+  const tx = (await transactions(s)).find((t) => t.bookingDate === '2025-06-02') ?? assert.fail('kein Umsatz vom 02.06.')
+  assert.equal(tx.openCents, 80000)
+  assert.equal(tx.suggestion?.tenancyId, eg.id, JSON.stringify(tx.suggestion))
+}))

@@ -75,6 +75,8 @@ import { gmodgHeating43 } from '../../shared/law/gmodg.ts'
 // rangeOverlapDays: Überlappung zweier Zeiträume in Tagen, eine Stelle mit der Monatsregel.
 import { compareText, largestRemainder } from './apportion.ts'
 import { monthShare, monthSoll, overlapDays as rangeOverlapDays, rateAtMonth, rateInMonth, type MonthlySchedule, type SollComponent } from '../../shared/monthRate.ts'
+import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth } from './caretaker.ts'
+import { caretakerDays } from '../../shared/caretaker.ts'
 import { allocateRentPayments, ledgerStartOf, ledgerTenancy, monthCoverage, recordingStart, openingBalance, type AllocationSlice, type MonthCoverage } from './rentAllocation.ts'
 import { estgShortPeriodDays } from '../../shared/law/estg.ts'
 import { applicableRanges, blendedPermille, halfAmounts, halfSplitStatus, intersect as intersectRange, termsFromDeliveries, termsFromPieces, termsWeight, tightMarketIn, twoFamilyOf, type HalfDelivery, type HalfSplitStatus, type HalfSplitTerm, type Piece, type TwoFamily } from './halfSplit.ts'
@@ -587,6 +589,10 @@ const noticeKinds = {
   // ihr Anteil bleibt beim Vermieter; bei „Sonstige Betriebskosten“ fehlt die Antwort, ob der Vertrag sie benennt.
   'allocation.not-agreed': { level: 'hint', title: 'Im Mietvertrag nicht vereinbart', terms: ['notAgreedCosts', 'allocable'] },
   'allocation.other-unanswered': { level: 'hint', title: 'Sonstige Betriebskosten im Mietvertrag benannt?', terms: ['namedOtherCosts', 'notAgreedCosts'] },
+  // #830: Auskünfte, keine Fehler. Der Mieter erledigt eine Arbeit selbst und trägt ihre Kosten nicht; eine verrechnete
+  // Vergütung ist als Kosten für den Hauswart zu erfassen.
+  'caretaker.exempt': { level: 'hint', title: 'Hauswarttätigkeit des Mieters', terms: ['caretakerTenant', 'notAgreedCosts'] },
+  'caretaker.fee': { level: 'hint', title: 'Vergütung für Hauswarttätigkeiten', terms: ['caretakerTenant'] },
   // #141: ein Hinweis und kein Fehler, denn eine vereinbarte Änderung ist zulässig.
   'key.changed-from-previous-year': { level: 'hint', title: 'Umlageschlüssel anders als im Vorjahr', terms: ['keyChange', 'allocationKey'] },
   // Dieselbe Rechnung zweimal erfasst? (Zusammenspiel #141 und #170, shared/duplicates.ts) Ein
@@ -1326,6 +1332,12 @@ const B_COMPONENTS: readonly SollComponent[] = ['baseRent', 'flatRate', 'parking
 const LEDGER_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 const maxText = (a: string, b: string): string => (compareText(a, b) >= 0 ? a : b)
 const minText = (a: string, b: string): string => (compareText(a, b) <= 0 ? a : b)
+// #830, Durchsicht M1: die Verrechnung der Hauswartvergütung nur bis zum Stichtag (`caretakerOffsetsAsOf`). Ohne
+// Verrechnung nach dem Stichtag dasselbe Objekt, damit gemerkte Werte am Schnappschuss gelten.
+function asOfSource<S extends { payments: SnapshotPayment[] }>(source: S, asOf: string | undefined): S {
+  const payments = caretakerOffsetsAsOf(source.payments, asOf)
+  return payments === source.payments ? source : { ...source, payments }
+}
 const nextMonthOf = (month: string): string => {
   const k = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7))
   return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`
@@ -1352,7 +1364,11 @@ type TenancyAccount = {
 // nur, was das Mietkonto daraus liest: Rückstand fälliger Monate, Abrechnungsreife und Anfangs- und Endsaldo.
 // `t` ist das geführte Mietverhältnis (`ledgerTenancy`), `contract` das vereinbarte: Für die Abrechnungsreife gelten Monate
 // vor der Erfassung als so gezahlt, wie die Abrechnung sie anrechnet (Durchsicht, Befund 3).
-function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: readonly SnapshotPayment[], span: Pick<BillingPeriod, 'from' | 'to'>, options: LedgerOptions, due: DueContext): TenancyAccount {
+// `balanceOwn` (#830, Gegenprüfung von M1): die Zahlungen für Anfangs- und Endsaldo, mit der Verrechnung der
+// Hauswartvergütung bis Dezember. Der Saldo führt das Soll bis zum Ende der Spanne; ohne die Verrechnung derselben Monate
+// stünde zum 31.12. eine Schuld, die es nicht gibt (sie ginge etwa in die Kautionsaufstellung). Status, Gezahlt und
+// Rückstand lesen `own`, nur bis zum Stichtag.
+function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: readonly SnapshotPayment[], span: Pick<BillingPeriod, 'from' | 'to'>, options: LedgerOptions, due: DueContext, balanceOwn: readonly SnapshotPayment[] = own): TenancyAccount {
   const slices = allocateRentPayments(t, own)
   const spanMonths = periodMonths(span)
   const spanLast = spanMonths.at(-1) ?? span.to.slice(0, 7)
@@ -1447,8 +1463,8 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
   })
   return {
     coverage,
-    openingBalanceCents: openingBalance(t, own, span.from),
-    closingBalanceCents: openingBalance(t, own, dayAfter(span.to)),
+    openingBalanceCents: openingBalance(t, balanceOwn, span.from),
+    closingBalanceCents: openingBalance(t, balanceOwn, dayAfter(span.to)),
     arrearsCents,
     notDemandableCents,
     notDemandable,
@@ -1479,6 +1495,8 @@ export function ledgerRows(
   span: Pick<BillingPeriod, 'from' | 'to'>,
   options: LedgerOptions = {},
 ): RentLedgerRow[] {
+  const whole = source
+  source = asOfSource(source, options.asOf)
   const months = periodMonths(span)
   const due = dueContextOf(source, options)
   const unitById = new Map(source.units.map((u) => [u.id, u]))
@@ -1494,7 +1512,7 @@ export function ledgerRows(
       const startOf = ledgerStartOf(t, source.payments, year)
       const tracked = startOf.start === t.start ? t : { ...t, start: startOf.start }
       const recorded = recordingStart(source.payments, year)
-      const account = tenancyAccount(tracked, t, own, span, options, due)
+      const account = tenancyAccount(tracked, t, own, span, options, due, whole.payments.filter((p) => p.tenancyId === t.id))
       // Die Heizstaffel (Heizung PR 5, Entwurf 3.11): im Soll neben der übrigen Vorauszahlung. Die
       // Felder dazu stehen nur in Zeilen mit Heizstaffel, damit sich ohne sie nichts ändert.
       const withHeating = Array.isArray(t.heatingPrepayments) && t.heatingPrepayments.length > 0
@@ -1550,6 +1568,8 @@ export function ledgerRows(
       // ausgezahltes Guthaben ist keine Rücklastschrift; sie stehen gesondert in `settlementYearCents`.
       const inSpan = own.filter((p) => p.date >= span.from && p.date <= span.to)
       const paidYearCents = inSpan.filter(isRentPayment).reduce((a, p) => a + p.amountCents, 0)
+      // #830: davon die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten (caretaker.ts), zur Auskunft.
+      const caretakerOffsetCents = inSpan.filter((p) => p.caretakerOffset === true).reduce((a, p) => a + p.amountCents, 0)
       const settlementYearCents = inSpan.filter((p) => !isRentPayment(p)).reduce((a, p) => a + p.amountCents, 0)
       const sollYearCents = rowMonths.reduce((a, mo) => a + mo.sollCents, 0)
       const dueSollCents = rowMonths.filter((_, k) => arrearsMonths.has(k)).reduce((a, mo) => a + mo.sollCents, 0)
@@ -1592,6 +1612,7 @@ export function ledgerRows(
         ...(recorded.fromPayment && tracked.start !== t.start ? { ledgerStart: tracked.start } : {}),
         // Dauerauftrag zum Monatsende (rentAllocation.ts, `recordingStart`): Die erste Zahlung gilt für den Folgemonat.
         ...(recorded.fromPayment && tracked.start !== t.start && startOf.paidOn !== undefined ? { ledgerStartPaidOn: startOf.paidOn } : {}),
+        ...(caretakerOffsetCents !== 0 ? { caretakerOffsetCents } : {}),
       }
     })
     // Eine Liste, die ein Mensch liest: deutsche Sortierung, fest eingestellt (siehe compareName).
@@ -1612,8 +1633,10 @@ function dueContextOf(source: Partial<Pick<Snapshot, 'property'>>, options: Ledg
 // Ein Monat ist bis zum spätesten erwarteten Eingang „noch nicht fällig“ und kein Rückstand (#334, `monthIsArrears`).
 // Das Soll bleibt dasselbe, die Steuerübersicht hängt nicht daran. `statements` (E5) nur aus der Route.
 export function rentLedger(snapshot: Snapshot, options: LedgerOptions = {}): RentLedger {
+  const whole = snapshot
+  snapshot = asOfSource(snapshot, options.asOf)
   const span = calendarYearPeriod(snapshot.year)
-  const rows = ledgerRows(snapshot, span, options)
+  const rows = ledgerRows(whole, span, options)
   // Nachzahlung und Guthaben kommen meist im Folgejahr, oft nach dem Auszug (#280). Ein
   // Mietverhältnis ohne Tag im Jahr hat keine Zeile; seine Zahlungen aus der Abrechnung stehen
   // dann hier, sonst fehlten sie im Mietkonto ganz. Eigene Liste statt Zeile: Eine Zeile ohne Soll
@@ -1645,7 +1668,7 @@ export function rentLedger(snapshot: Snapshot, options: LedgerOptions = {}): Ren
       const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year)
       // Endete das Mietverhältnis vor dem Beginn der Erfassung im Objekt, gibt es kein geführtes Konto, also keinen Übertrag.
       if (compareText(tracked.start, end) > 0) return []
-      const account = tenancyAccount(tracked, t, own, span, options, dueContextOf(snapshot, options))
+      const account = tenancyAccount(tracked, t, own, span, options, dueContextOf(snapshot, options), whole.payments.filter((p) => p.tenancyId === t.id))
       if (account.arrearsCents <= 0 && account.notDemandableCents <= 0) return []
       return [{
         tenancyId: t.id,
@@ -1685,15 +1708,17 @@ const listed = (byPayment: ReadonlyMap<string, StatementPayment>): StatementPaym
   [...byPayment.values()].filter((p) => p.cents !== 0).sort((a, b) => compareText(a.date, b.date) || compareText(a.paymentId, b.paymentId))
 
 export function rentStatement(snapshot: Snapshot, tenancyId: string, options: LedgerOptions = {}): RentStatement | null {
+  const whole = snapshot
+  snapshot = asOfSource(snapshot, options.asOf)
   const t = snapshot.tenancies.find((x) => x.id === tenancyId)
   if (!t) return null
   const span = calendarYearPeriod(snapshot.year)
   const due = dueContextOf(snapshot, options)
-  const row = ledgerRows(snapshot, span, options).find((r) => r.tenancyId === t.id) ?? null
+  const row = ledgerRows(whole, span, options).find((r) => r.tenancyId === t.id) ?? null
   const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year)
   // Ohne Zeile ein Konto nur wie in `carriedOnly`: vor dem Jahr beendet und geführt.
   const kept = row !== null || (t.end !== null && compareText(t.end, span.from) < 0 && compareText(tracked.start, t.end) <= 0)
-  const account = kept ? tenancyAccount(tracked, t, snapshot.payments.filter((p) => p.tenancyId === t.id), span, options, due) : null
+  const account = kept ? tenancyAccount(tracked, t, snapshot.payments.filter((p) => p.tenancyId === t.id), span, options, due, whole.payments.filter((p) => p.tenancyId === t.id)) : null
   const open = account === null ? [] : [...account.arrearsByMonth]
     .filter(([, cents]) => cents > 0)
     .sort(([a], [b]) => compareText(a, b))
@@ -1713,7 +1738,8 @@ export function rentStatement(snapshot: Snapshot, tenancyId: string, options: Le
         if (s.month !== month || s.component === 'unallocated') continue
         const into = compareText(s.paidOn, span.to) > 0 ? after : within
         const known = into.get(s.paymentId)
-        into.set(s.paymentId, { date: s.paidOn, cents: (known?.cents ?? 0) + s.cents, paymentId: s.paymentId })
+        // #830: eine Verrechnung der Vergütung für Hauswarttätigkeiten sagt es, damit Auszug und Erinnerung sie benennen.
+        into.set(s.paymentId, { date: s.paidOn, cents: (known?.cents ?? 0) + s.cents, paymentId: s.paymentId, ...(s.paymentId.startsWith(CARETAKER_OFFSET_PREFIX) ? { caretakerOffset: true as const } : {}) })
       }
     }
     return {
@@ -1881,7 +1907,7 @@ const shiftIsoDay = (iso: string, days: number): string => {
 // (Abs. 2) und die Anteile aus Vorjahren (`carriedRates`). Ohne sie rechnet die Übersicht nur die Verteilungen, die in
 // diesem Jahr beginnen (E-6).
 // `holidaysChecked` nur für Tests (#334): ersetzt `holidaysCheckedOn` bei der Zehn-Tage-Regel mit festem Tag.
-export type TaxReportOptions = { linkable?: readonly SnapshotCostItem[]; foreignQuota?: ForeignHeatQuota; received?: boolean; restYear?: number | null; carriedRates?: readonly CarriedRate[]; holidaysChecked?: (date: string) => boolean }
+export type TaxReportOptions = { asOf?: string; linkable?: readonly SnapshotCostItem[]; foreignQuota?: ForeignHeatQuota; received?: boolean; restYear?: number | null; carriedRates?: readonly CarriedRate[]; holidaysChecked?: (date: string) => boolean }
 
 // Ein Anteil einer Verteilung aus dem Jahr ihres Abflusses (#262 PR 2, E-6): die Zeile der Position in der Übersicht
 // jenes Jahres (`from`, mit `spread`), die Position selbst (Schlüssel und Einheiten für die Kürzung bei verbilligter
@@ -2148,6 +2174,7 @@ const nextMonthKey = (month: string): string => {
 }
 
 export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], options: TaxReportOptions = {}): TaxReport {
+  snapshot = asOfSource(snapshot, options.asOf)
   const year = snapshot.year
   // Die Steuerübersicht rechnet im Kalenderjahr (§ 11 EStG, #208). Ohne Teile: der Schnappschuss
   // eines Kalenderjahres. Mit Teilen: die Abrechnungen, die das Jahr berühren; `snapshot` liefert
@@ -2945,7 +2972,7 @@ export function taxPartsFor(source: Parameters<typeof snapshotFor>[0], propertyI
 // `parts`: die Teile aus `taxPartsFor`, wenn der Aufrufer sie ohnehin braucht (das Steuer-ZIP wählt mit denselben
 // Teilen aus, Durchsicht von #255 PR 1, K5); sonst rechnet sie die Funktion selbst.
 // `carried: false` (#262, E-6): ohne die Anteile aus Vorjahren, für den Rückgriff auf das Jahr des Abflusses.
-export function taxReportFor(source: Parameters<typeof snapshotFor>[0], propertyId: string, year: number, parts: readonly TaxPart[] = taxPartsFor(source, propertyId, year), options: Pick<TaxReportOptions, 'received' | 'holidaysChecked'> & { carried?: false } = {}): TaxReport {
+export function taxReportFor(source: Parameters<typeof snapshotFor>[0], propertyId: string, year: number, parts: readonly TaxPart[] = taxPartsFor(source, propertyId, year), options: Pick<TaxReportOptions, 'received' | 'holidaysChecked' | 'asOf'> & { carried?: false } = {}): TaxReport {
   const calendar = snapshotFor(source, propertyId, calendarYearPeriod(year))
   // Durchsicht M1 zu #268: Ein Abzug kann auf eine Heizposition in einem anderen Steuerjahr zeigen; der Schnappschuss
   // kennt nur die Positionen seines Zeitraums. Deshalb bekommt die Übersicht alle Positionen des Objekts für Verweise.
@@ -3924,6 +3951,28 @@ function contractTenancyIds(item: SnapshotCostItem, list: 'notAgreedTenancyIds' 
   return new Set(ids)
 }
 
+// Hauswarttätigkeiten (#830): je Mietverhältnis, das die Arbeit dieser Position selbst erledigt, an wie vielen seiner
+// Tage im Zeitraum (`days` von `of`). **Nur an einer Position, die als vom Mieter erledigt markiert ist** (Durchsicht M2):
+// Die Kostenart umfasst mehr als die Tätigkeit (Gebühren der Gemeinde, Glasreinigung, Baumschnitt einer Firma), und nach
+// § 1 Abs. 1 BetrKV entfallen nur Kosten, die durch die Eigenleistung nicht anfallen. **Nur für die Tage der Tätigkeit**
+// (Durchsicht M3, `caretakerTasks` mit ab und bis), nach Tagen wie Leerstand und Teilmonat. Wer an der Position schon
+// als nicht vereinbart steht, fehlt hier; dort gilt der Eintrag der Position.
+type CaretakerPart = { days: number, of: number }
+const NO_CARETAKERS: ReadonlyMap<string, CaretakerPart> = new Map()
+function caretakerParts(item: SnapshotCostItem, tenancies: readonly SnapshotTenancy[], contractIds: ReadonlySet<string>, from: string, to: string): ReadonlyMap<string, CaretakerPart> {
+  if (item.doneByCaretaker !== true || item.category === HEATING_CATEGORY || isNotAllocable(item.category) || item.id.startsWith('fuel:') || item.id.startsWith('stock:')) return NO_CARETAKERS
+  const parts = new Map<string, CaretakerPart>()
+  for (const t of tenancies) {
+    if (contractIds.has(t.id) || (t.caretakerTasks ?? []).length === 0) continue
+    const a = maxText(t.start, from)
+    const b = t.end === null ? to : minText(t.end, to)
+    const of = rangeOverlapDays(a, b, a, b)
+    const days = of > 0 ? caretakerDays(t.caretakerTasks, item.category, a, b) : 0
+    if (days > 0) parts.set(t.id, { days, of })
+  }
+  return parts.size === 0 ? NO_CARETAKERS : parts
+}
+
 // Welches Modell für eine Kostenposition gilt: das für Heizung bei der Heizkostenart, sonst das
 // für die kalten Kosten. Ohne Angabe die Abrechnung.
 const modelFor = (t: SnapshotTenancy, item: SnapshotCostItem): CostModel =>
@@ -4011,6 +4060,7 @@ export function plantStockOf(
 }
 
 export function computeSettlement(snapshot: Snapshot, options: SettlementOptions = {}): ComputedSettlement {
+  snapshot = asOfSource(snapshot, options.asOf)
   // Der Abrechnungszeitraum (#208). Grenzen, Tage und Monate kommen von hier; `year` ist das
   // Kalenderjahr des Beginns und steht nur noch im Ergebnis und an den Kabelzeilen (siehe dort).
   const period = snapshot.period
@@ -6377,6 +6427,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // #258: je Mietverhältnis die Positionen, die es laut Mietvertrag nicht trägt, mit Betrag (Hinweis nach der Schleife).
   // `settled`: Wenigstens eine dieser Positionen rechnet das Mietverhältnis ab (weder Pauschale noch Inklusivmiete).
   const notAgreedByTenancy = new Map<string, { t: TenancyWithUnit, items: string[], settled: boolean }>()
+  // #830: dasselbe für Mieter, die die Arbeit als Hauswarttätigkeit selbst erledigen (eigener Hinweis `caretaker.exempt`).
+  const caretakerByTenancy = new Map<string, { t: TenancyWithUnit, items: string[], settled: boolean }>()
   for (const item of [...items, ...fuelSynthetic]) {
     const b = basisOf(item)
     const itemErrors = new Set<string>()
@@ -6392,8 +6444,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const contractSource = (item.operatingPower === 'deduction' && item.operatingPowerGeneralId
       ? items.find((g) => g.id === item.operatingPowerGeneralId)
       : undefined) ?? item
-    const notAgreed = contractTenancyIds(contractSource, 'notAgreedTenancyIds')
-    const bookable = (t: SnapshotTenancy) => statements.has(t.id) && !notAgreed.has(t.id) && modelFor(t, item) === 'settlement'
+    const contractIds = contractTenancyIds(contractSource, 'notAgreedTenancyIds')
+    // #830: Wer die Arbeit dieser Kostenart als Hauswarttätigkeit selbst erledigt, trägt sie wie „nicht vereinbart“; sein
+    // Anteil geht an den Vermieter, nie an die übrigen Mieter. Steht er auch an der Position, gilt der Eintrag dort.
+    const caretakers = caretakerParts(contractSource, tenancies, contractIds, yFrom, yTo)
+    // Die ganze Zeit selbst erledigt: wie nicht vereinbart, ohne Zeile. Nur einen Teil der Tage: Die Zeile bleibt, der
+    // Anteil dieser Tage geht an den Vermieter (`caretakerCut` unten).
+    const caretakerWhole = [...caretakers].filter(([, p]) => p.days >= p.of).map(([id]) => id)
+    const notAgreed = caretakerWhole.length === 0 ? contractIds : new Set([...contractIds, ...caretakerWhole])
+    const bookable =(t: SnapshotTenancy) => statements.has(t.id) && !notAgreed.has(t.id) && modelFor(t, item) === 'settlement'
     if (!carry) totalCostsCents += item.amountCents
     // Anders als im Vorjahr (#141)? Nur ein Hinweis, verteilt wird wie erfasst.
     const keyChange = carry ? null : keyChangeText(item, snapshot.comparableCostItems ?? snapshot.previousCostItems ?? [], at, basisUnitIds)
@@ -7556,16 +7615,24 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         unitSubject([unit]))
     }
     const booked = targets.map((x) => bookable(x.t))
+    // #830, Durchsicht M3: der Teil der Tage, an denen der Mieter die Arbeit selbst erledigt hat, geht an den Vermieter.
+    const caretakerCut = targets.map((x, i) => {
+      const p = booked[i] ? caretakers.get(x.t.id) : undefined
+      return p ? (x.raw * p.days) / p.of : 0
+    })
     // Pauschale und Inklusivmiete bei der eigenen Heizkostenabrechnung (Entwurf 6.3): Den Betrag nach der
     // Verordnung nennt `heating.flat-rate`.
     if (item.key === 'heatingSystem') targets.forEach((x, i) => { if (!booked[i] && statements.has(x.t.id)) selfFlat.set(x.t.id, (selfFlat.get(x.t.id) ?? 0) + x.raw) })
-    const tenantLines: Recipient[] = targets.flatMap((x, i) => (booked[i] ? [{ key: String(x.t.id), landlord: false, raw: x.raw }] : []))
+    const tenantLines: Recipient[] = targets.flatMap((x, i) => (booked[i] ? [{ key: String(x.t.id), landlord: false, raw: x.raw - (caretakerCut[i] ?? 0) }] : []))
     const recipients: Recipient[] = [
       ...tenantLines,
       ...landlordRecipients(item, {
         selfRaw,
         co2ShareRaw,
-        notBooked: targets.flatMap((x, i) => booked[i] ? [] : [{ reason: !statements.has(x.t.id) ? 'outsideUnit' : notAgreed.has(x.t.id) ? 'notAgreed' : modelFor(x.t, item), raw: x.raw }]),
+        notBooked: [
+          ...targets.flatMap((x, i): { reason: LandlordReason | CostModel, raw: number }[] => booked[i] ? [] : [{ reason: !statements.has(x.t.id) ? 'outsideUnit' : notAgreed.has(x.t.id) ? 'notAgreed' : modelFor(x.t, item), raw: x.raw }]),
+          ...caretakerCut.flatMap((raw) => (raw !== 0 ? [{ reason: 'notAgreed' as const, raw }] : [])),
+        ],
         outsideRaw,
         customUnassignedRaw,
         mainRestRaw,
@@ -7602,13 +7669,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     // #258: der Anteil jedes nicht vereinbarten Mietverhältnisses für den Hinweis. Die Zeile `notAgreed` des
     // Vermieters wird nach den exakten Anteilen auf sie aufgeteilt, damit die Beträge zusammen genau die Zeile ergeben.
-    if (notAgreed.size > 0) {
+    if (notAgreed.size > 0 || caretakers.size > 0) {
       const k = recipients.findIndex((r) => r.key === 'notAgreed')
       const raws = new Map<string, { t: TenancyWithUnit, raw: number }>()
       targets.forEach((x, i) => {
-        if (booked[i] || !statements.has(x.t.id) || !notAgreed.has(x.t.id)) return
+        const cut = caretakerCut[i] ?? 0
+        if (booked[i] && cut === 0) return
+        if (!booked[i] && (!statements.has(x.t.id) || !notAgreed.has(x.t.id))) return
         const e = raws.get(x.t.id) ?? { t: x.t, raw: 0 }
-        e.raw += x.raw
+        e.raw += booked[i] ? cut : x.raw
         raws.set(x.t.id, e)
       })
       const list = [...raws.values()]
@@ -7617,10 +7686,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       list.forEach((e, j) => {
         const c = (split[j] ?? 0) * sign
         if (c === 0) return
-        const entry = notAgreedByTenancy.get(e.t.id) ?? { t: e.t, items: [], settled: false }
-        entry.items.push(`„${item.description}“ (${fmtCents(c)})`)
+        const part = caretakers.get(e.t.id)
+        const byTenancy = part ? caretakerByTenancy : notAgreedByTenancy
+        const entry = byTenancy.get(e.t.id) ?? { t: e.t, items: [], settled: false }
+        entry.items.push(part && part.days < part.of ? `„${item.description}“ (für ${part.days} von ${part.of} Tagen, ${fmtCents(c)})` : `„${item.description}“ (${fmtCents(c)})`)
         entry.settled ||= modelFor(e.t, item) === 'settlement'
-        notAgreedByTenancy.set(e.t.id, entry)
+        byTenancy.set(e.t.id, entry)
       })
     }
     // #258, Entwurf Entscheidung 5: „Sonstige Betriebskosten“ trägt ein Mieter nur, wenn sein Vertrag sie benennt.
@@ -7755,9 +7826,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           steps.push({ label: 'Rechnung', value: `${fmtCents(item.amountCents)} × ${fmtPercent((x.raw / item.amountCents) * 100)} % = ${fmtExactEuro(x.raw)}` })
         }
       }
-      const exact = cleanRaw(x.raw)
+      // #830, Durchsicht M3: die Tage, an denen der Mieter die Arbeit selbst erledigt hat, trägt der Vermieter.
+      const cut = caretakerCut[i] ?? 0
+      const part = caretakers.get(x.t.id)
+      if (cut !== 0 && part) {
+        steps.push({ label: 'abzüglich Hauswarttätigkeit', value: `${part.days} von ${part.of} Tagen selbst erledigt: ${fmtExactEuro(x.raw)} × ${part.days}/${part.of} = ${fmtExactEuro(cut)} trägt der Vermieter`, term: 'caretakerTenant' })
+      }
+      const exact = cleanRaw(x.raw - cut)
       steps.push(share !== roundHalfAway(exact)
-        ? { label: 'Ergebnis, auf Cent gerundet', value: `${fmtCents(share)} (Restcent-Verfahren: rechnerisch ${fmtExactEuro(x.raw)}; damit die Anteile zusammen genau den Rechnungsbetrag ergeben, weicht dieser Anteil um einen Cent von der gewöhnlichen Rundung ab)`, term: 'largestRemainder' }
+        ? { label: 'Ergebnis, auf Cent gerundet', value: `${fmtCents(share)} (Restcent-Verfahren: rechnerisch ${fmtExactEuro(x.raw - cut)}; damit die Anteile zusammen genau den Rechnungsbetrag ergeben, weicht dieser Anteil um einen Cent von der gewöhnlichen Rundung ab)`, term: 'largestRemainder' }
         : { label: 'Ergebnis, auf Cent gerundet', value: fmtCents(share) })
       // Wie beim Kostenanteil: Weicht der Lohnanteil von der Rundung seines rechnerischen Werts ab,
       // steht der Grund dabei, auch wenn er dadurch 0 wird (M3 der Durchsicht von #201); sonst fehlte
@@ -7907,6 +7984,47 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       `${who} trägt laut Mietvertrag ${list.length === 1 ? 'die Position' : 'die Positionen'} ${andList(list)} nicht; ${list.length === 1 ? 'diesen Anteil' : 'diese Anteile'} trägt der Vermieter (§ 556 Abs. 1 BGB), nicht die übrigen Mieter. ` +
         (settled ? `In der Abrechnung von ${who} ${list.length === 1 ? 'fehlt sie' : 'fehlen sie'}. ` : '') +
         'Dass der Anteil nicht auf die übrigen Mieter übergeht, ist eine Auslegung von Mietfuchs nach dem Grundsatz zum Leerstand (BGH VIII ZR 159/05).',
+      { kind: 'tenancy', id: t.id })
+  }
+  // #830: Hauswarttätigkeiten. Die Arbeit des Mieters selbst kostet nichts, und nur angefallene Kosten sind umlagefähig
+  // (§ 556 Abs. 1 Satz 2 BGB, § 1 Abs. 1 Satz 1 BetrKV); fiktive Kosten erlaubt § 1 Abs. 1 Satz 2 BetrKV nur für Sach- und
+  // Arbeitsleistungen des Eigentümers. Dass der Mieter die Kosten dieser Art dafür nicht trägt, ist seine Vereinbarung mit
+  // dem Vermieter; die übrigen Mieter berührt sie nicht (Auslegung wie bei „nicht vereinbart“).
+  for (const { t, items: list, settled } of [...caretakerByTenancy.values()].sort((a, b) => compareText(a.t.id, b.t.id))) {
+    const who = `${t.tenantName} (${t.unit.name})`
+    warn('caretaker.exempt',
+      `${who} erledigt die Arbeit als Hauswarttätigkeit selbst und trägt deshalb ${list.length === 1 ? 'die als vom Mieter erledigt markierte Position' : 'die als vom Mieter erledigt markierten Positionen'} ${andList(list)} nicht; ${list.length === 1 ? 'diesen Anteil' : 'diese Anteile'} trägt der Vermieter, nicht die übrigen Mieter. ` +
+        (settled ? `In der Abrechnung von ${who} ${list.length === 1 ? 'fehlt sie' : 'fehlen sie'}. ` : '') +
+        'Die Arbeit des Mieters selbst ist kein Betrag, der umgelegt werden darf (§ 1 Abs. 1 BetrKV); umgelegt wird nur, was tatsächlich angefallen ist. ' +
+        'Ist die Position gar nicht seine Arbeit (etwa ein Gebührenbescheid oder eine Firma), nehmen Sie an der Position den Haken „vom Mieter als Hauswart erledigt“ heraus; stimmt der Zeitraum der Tätigkeit nicht, ändern Sie ihn beim Mietverhältnis.',
+      { kind: 'tenancy', id: t.id })
+  }
+  // #830: die mit der Miete verrechnete Vergütung im Zeitraum. Umgelegt wird sie nur als erfasste Position.
+  const hauswartItems = items.filter((c) => c.category === 'Hauswart' && !fuelCarryOf.has(c.id))
+  for (const t of [...tenancies].sort((a, b) => compareText(a.id, b.id))) {
+    const fees = t.caretakerFees ?? []
+    if (fees.length === 0) continue
+    const parts = periodMonths(period).map((m) => caretakerFeeInMonth(t, m))
+    const offsetCents = parts.reduce((a, x) => a + x.offsetCents, 0)
+    const excessCents = parts.reduce((a, x) => a + x.excessCents, 0)
+    const feeCents = offsetCents + excessCents
+    if (feeCents <= 0) continue
+    const who = `${t.tenantName} (${t.unit.name})`
+    const ownCategories = new Set<string>((t.caretakerTasks ?? []).map((x) => x.task))
+    const doubled = items.some((c) => ownCategories.has(c.category) && !fuelCarryOf.has(c.id))
+    warn('caretaker.fee',
+      `${who} erhält für Hauswarttätigkeiten im Abrechnungszeitraum ${fmtCents(feeCents)}` +
+        (excessCents > 0
+          ? `; mit der Miete verrechnet werden ${fmtCents(offsetCents)}, denn verrechnet wird höchstens die Miete eines Monats. Die übrigen ${fmtCents(excessCents)} werden getrennt ausgezahlt. `
+          : ', mit der Miete verrechnet. ') +
+        'Diese Vergütung sind Kosten für den Hauswart und umlagefähig (§ 2 Nr. 14 BetrKV), soweit sie nicht auf Instandhaltung, Instandsetzung, Erneuerung, Schönheitsreparaturen oder Hausverwaltung entfällt; diesen Teil erfassen Sie gesondert als „Nicht umlagefähig“ und legen offen, wie Sie ihn ermittelt haben (BGH VIII ZR 27/07). ' +
+        (hauswartItems.length === 0
+          ? 'In diesem Zeitraum steht keine Position der Kostenart „Hauswart“: Erfassen Sie die Vergütung als Kostenposition, sonst wird sie weder umgelegt noch in der Steuerübersicht als Ausgabe gezählt. '
+          : '') +
+        (doubled
+          ? 'Soweit der Hauswart Arbeiten erledigt, dürfen Kosten für Arbeitsleistungen nach den Nummern 2 bis 10 und 16 nicht zusätzlich angesetzt werden (§ 2 Nr. 14 BetrKV); prüfen Sie die Positionen der Arbeiten, die er übernimmt. '
+          : '') +
+        'Ist die Tätigkeit ein Arbeitsverhältnis, etwa ein Minijob, kommen Anmeldung und Abgaben hinzu; das prüft Mietfuchs nicht.',
       { kind: 'tenancy', id: t.id })
   }
 
@@ -10982,7 +11100,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // wurde, stehen nur dann in den Rechtswerten der Abrechnung, wenn der Hinweis erscheint.
   // Nur Mietzahlungen (#280): Wer allein Nachzahlungen und Guthaben aus der Abrechnung bucht, führt
   // das Mietkonto nicht, und dann stünde für jedes Mietverhältnis die ganze Miete als Rückstand da.
-  const ledgerInUse = snapshot.payments.some((p) => isRentPayment(p) && p.date >= yFrom && p.date <= yTo)
+  // Eine Verrechnung der Vergütung für Hauswarttätigkeiten (#830) ist keine erfasste Zahlung.
+  const ledgerInUse = snapshot.payments.some((p) => isRentPayment(p) && p.caretakerOffset !== true && p.date >= yFrom && p.date <= yTo)
   // Ohne Stichtag alle Monate.
   const anyDue = options.asOf === undefined || periodMonths(period).some((m) => compareText(`${m}-01`, options.asOf ?? '') < 0)
   // #790: Dieselben Mieter mit beiden Beträgen, für die Wahl beim Abschließen (closeQuestion.ts) und die Seite.

@@ -38,7 +38,7 @@ import { selfActive, selfFromOf } from '../heating.ts'
 import { captureOf, coversPeriod, hotWaterOf } from '../hca.ts'
 import { and, count, desc, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
-import type { BillingPeriod, CostItem, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UsageChange, RentChangeReason, RentIndexValue, RentKind } from '../../../shared/types.ts'
+import type { BillingPeriod, CaretakerTaskSpan, CostItem, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UsageChange, RentChangeReason, RentIndexValue, RentKind } from '../../../shared/types.ts'
 import { usageChangesOf } from '../../../shared/unitUsage.ts'
 import { hasKnownUnits, unitKey, unitLabel, unitProblem } from '../../../shared/meterUnits.ts'
 import { CALENDAR_RULES, calendarPeriod, paymentYear, formatDayRange, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodMonths, periodOfKey, periodsBetween, rulesOf, spansTwoYears, startYearOf } from '../../../shared/period.ts'
@@ -47,6 +47,7 @@ import { HEATING_CATEGORY } from '../../../shared/heating.ts'
 import { allowsIncludesWater } from '../../../shared/includesWater.ts'
 import { isNotAllocable, isReserveCategory, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY } from '../../../shared/categories.ts'
 import { isFederalState } from '../../../shared/states.ts'
+import { isCaretakerTask, overlappingCaretakerSpans } from '../../../shared/caretaker.ts'
 import { euro as operatingPowerEuro, GENERAL_POWER_CATEGORY, POWER_GENERATED } from '../../../shared/operatingPower.ts'
 import { billingEnergy } from '../../../shared/heatDelivery.ts'
 import { targetProblem } from '../heating.ts'
@@ -75,7 +76,7 @@ import {
 import {
   aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
-  flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
+  flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
   readings, rentIncreases, settings, tenancies, unitLocalRents, unitNoConnection, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
@@ -494,6 +495,45 @@ function readLocalRents(value: unknown): LocalRentEntry[] | undefined {
   return kept.length > 0 ? kept : undefined
 }
 
+// Hauswarttätigkeiten (#830): je Eintrag Art, ab Monat und wahlweise bis Monat (Durchsicht M3, ohne Zeitraum wirkte eine
+// Tätigkeit rückwirkend). Ganz ersetzt; leer oder `null` entfernt alle. Unbekanntes, ein Ende vor dem Beginn und zwei
+// sich überschneidende Einträge derselben Art sind eine 400 mit Satz.
+function readCaretakerTasks(value: unknown): CaretakerTaskSpan[] | undefined {
+  if (value === null) return undefined
+  if (!Array.isArray(value)) throw new LocalRentError('Die Hauswarttätigkeiten werden als Liste erwartet.')
+  const spans = value.map((row): CaretakerTaskSpan => {
+    const task = raw(row, 'task')
+    const from = raw(row, 'from')
+    const until = raw(row, 'until')
+    if (!isCaretakerTask(task)) throw new LocalRentError('Hauswarttätigkeit: Wählen Sie Treppenhaus, Winterdienst oder Gartenpflege.')
+    if (typeof from !== 'string' || !MONTH_KEY.test(from)) throw new LocalRentError('Hauswarttätigkeit: Geben Sie den Monat an, ab dem der Mieter die Arbeit erledigt, etwa 01.2025.')
+    if (until !== undefined && until !== null && (typeof until !== 'string' || !MONTH_KEY.test(until) || until < from)) {
+      throw new LocalRentError('Hauswarttätigkeit: Der Monat „bis“ fehlt in der richtigen Form oder liegt vor dem Monat „ab“.')
+    }
+    return { task, from, ...(typeof until === 'string' ? { until } : {}) }
+  })
+  const twice = overlappingCaretakerSpans(spans)
+  if (twice) throw new LocalRentError(`Hauswarttätigkeit: Zwei Einträge „${twice.task}“ überschneiden sich. Beenden Sie den früheren vor dem Beginn des späteren.`)
+  const kept = [...spans].sort((a, b) => compareText(a.task, b.task) || compareText(a.from, b.from))
+  return kept.length > 0 ? kept : undefined
+}
+
+// Die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten je Monat (#830), wie die direkt gezahlten Kosten ganz
+// ersetzt; `null` entfernt.
+function readCaretakerFees(value: unknown): PrepaymentEntry[] | undefined {
+  if (value === null) return undefined
+  if (!Array.isArray(value)) throw new LocalRentError('Die Vergütung für Hauswarttätigkeiten wird als Liste von Einträgen erwartet.')
+  const entries = value.map((row): PrepaymentEntry => {
+    const from = raw(row, 'from')
+    const monthlyCents = raw(row, 'monthlyCents')
+    if (typeof from !== 'string' || !MONTH_KEY.test(from)) throw new LocalRentError('Vergütung für Hauswarttätigkeiten: Geben Sie den Monat an, ab dem der Betrag gilt, etwa 01.2025.')
+    if (typeof monthlyCents !== 'number' || !Number.isInteger(monthlyCents) || monthlyCents < 0) throw new LocalRentError('Vergütung für Hauswarttätigkeiten: Geben Sie den Betrag im Monat ein, 0 € oder mehr.')
+    return { from, monthlyCents }
+  })
+  const kept = lastPerFrom(entries).sort((a, b) => compareText(a.from, b.from))
+  return kept.length > 0 ? kept : undefined
+}
+
 function readDirectCharges(value: unknown): PrepaymentEntry[] | undefined {
   if (value === null) return undefined
   if (!Array.isArray(value)) throw new LocalRentError('Die direkt gezahlten Kosten werden als Liste von Einträgen erwartet.')
@@ -640,6 +680,9 @@ function mergeTenancy(current: Tenancy, body: unknown): Tenancy {
     directCharges: merged(body, 'directCharges', current.directCharges, readDirectCharges),
     // Stellplatz am Mietverhältnis (#829).
     ...parkingOf(current, body),
+    // #830: Hauswarttätigkeiten und ihre verrechnete Vergütung, je ganz ersetzt; `null` oder leer entfernt.
+    caretakerTasks: merged(body, 'caretakerTasks', current.caretakerTasks, readCaretakerTasks),
+    caretakerFees: merged(body, 'caretakerFees', current.caretakerFees, readCaretakerFees),
     // Heizstaffel und Heizkorrekturen (Heizung PR 5): wie die Pauschale ganz ersetzt.
     heatingPrepayments: merged(body, 'heatingPrepayments', current.heatingPrepayments, (v) => (v === null ? undefined : readSchedule<PrepaymentEntry>(v, moneyEntry))),
     heatingPrepaymentOverrides: merged(body, 'heatingPrepaymentOverrides', current.heatingPrepaymentOverrides, readHeatingOverrides),
@@ -723,6 +766,11 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
   // Schlüssel, fällt die Angabe weg (geradegerückt statt abgelehnt, wie beim Betriebsstrom: ein alter Tab schickt das
   // Feld nicht mit, und der Haken wäre an der neuen Position ohne Bedeutung).
   const includesWater = allowsIncludesWater({ category, key }) && merged(body, 'includesWater', current.includesWater, (v) => v === true) === true
+  // #830, Durchsicht M2: vom Mieter als Hauswart erledigt, nur bei den Kostenarten der Hauswarttätigkeiten. Bei jedem
+  // Wechsel der Kostenart fällt die Angabe weg, auch zwischen zwei Tätigkeiten, außer der Rumpf nennt sie ausdrücklich
+  // (geradegerückt statt abgelehnt: ein alter Tab schickt das Feld nicht mit).
+  const caretakerKept = category === current.category ? current.doneByCaretaker : undefined
+  const doneByCaretaker = isCaretakerTask(category) && merged(body, 'doneByCaretaker', caretakerKept, (v) => (v === true ? true : undefined)) === true
   return {
     id: current.id,
     propertyId: mergedProperty(body, current.propertyId),
@@ -745,6 +793,7 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
     ...(selfAmounts === undefined ? {} : { selfAmounts }),
     ...(notAgreed === undefined ? {} : { notAgreedTenancyIds: notAgreed }),
     ...(named === undefined ? {} : { namedTenancyIds: named }),
+    ...(doneByCaretaker ? { doneByCaretaker: true as const } : {}),
     ...(meterRest === undefined ? {} : { meterRest }),
     ...roomSplitField(roomSplitOf(key, has(body, 'roomSplit') ? raw(body, 'roomSplit') : current.roomSplit)),
     labor35aCents: merged(body, 'labor35aCents', current.labor35aCents, asOptionalNumber),
@@ -3142,6 +3191,12 @@ async function writeTenancyChildren(db: Executor, t: Tenancy): Promise<void> {
     const stellplatz = t.parking === 'separate' ? byFrom(t.parkingRents ?? []) : []
     if (stellplatz.length > 0) await db.insert(parkingRents).values(stellplatz.map((e) => ({ tenancyId: t.id, from: e.from, monthlyCents: e.monthlyCents })))
   }
+  await db.delete(tenancyCaretakerTasks).where(eq(tenancyCaretakerTasks.tenancyId, t.id))
+  const taten = [...(t.caretakerTasks ?? [])].sort((a, b) => compareText(a.task, b.task) || compareText(a.from, b.from))
+  if (taten.length > 0) await db.insert(tenancyCaretakerTasks).values(taten.map((x) => ({ tenancyId: t.id, task: x.task, from: x.from, until: x.until ?? null })))
+  await db.delete(tenancyCaretakerFees).where(eq(tenancyCaretakerFees.tenancyId, t.id))
+  const verguetung = byFrom(t.caretakerFees ?? [])
+  if (verguetung.length > 0) await db.insert(tenancyCaretakerFees).values(verguetung.map((e) => ({ tenancyId: t.id, from: e.from, monthlyCents: e.monthlyCents })))
   await db.delete(flatRates).where(eq(flatRates.tenancyId, t.id))
   const pauschalen = byFrom(t.flatRates ?? [])
   if (pauschalen.length > 0) {
@@ -3210,6 +3265,8 @@ async function writeCostItemShares(db: Executor, c: CostItem): Promise<void> {
     ...(c.namedTenancyIds ?? []).map((tenancyId) => ({ costItemId: c.id, tenancyId, inContract: true })),
   ]
   if (vertrag.length > 0) await db.insert(costItemContract).values(vertrag)
+  await db.delete(costItemCaretaker).where(eq(costItemCaretaker.costItemId, c.id))
+  if (c.doneByCaretaker === true) await db.insert(costItemCaretaker).values({ costItemId: c.id })
 }
 
 // ---------- Ein Deskriptor je Sammlung ----------

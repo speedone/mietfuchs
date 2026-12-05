@@ -77,7 +77,7 @@ import {
   formPartOf,
   type CostField,
   COST_STALE_FIELDS,
- settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo } from '../costForm'
+ settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo, caretakerTenancies, showsDoneByCaretaker, doneByCaretakerHint, DONE_BY_CARETAKER_LABEL } from '../costForm'
 import { notAgreedText, openWhy, untickedChoices, withParticipant } from '../contractAgreement'
 import ContractAgreementFields, { WhyQuestion } from '../components/ContractAgreementFields'
 import CostPeriodFields from '../components/CostPeriodFields'
@@ -1296,6 +1296,20 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
             <Field label={<>davon <Term id="labor35a">§35a-Lohn</Term> €</>} hint="Lohn- und Arbeitskosten nach § 35a EStG; der Mieter kann sie steuerlich absetzen." {...formErrors.field('labor35a')}>
               <input value={form.labor35a} inputMode="decimal" onChange={(e) => setForm({ ...form, labor35a: e.target.value })} />
             </Field>
+            {/* #830, Durchsicht M2: nur an der Rechnung für die Arbeit, die ein Mieter selbst erledigt, trägt er nicht mit. */}
+            {(() => {
+              const found = caretakerTenancies(form, units, tenancies, period)
+              if (!showsDoneByCaretaker(form, found)) return null
+              return (
+                <div className="field">
+                  <label className="checkline">
+                    <input type="checkbox" checked={form.doneByCaretaker} onChange={(e) => setForm({ ...form, doneByCaretaker: e.target.checked })} />
+                    <span>{DONE_BY_CARETAKER_LABEL} (<Term id="caretakerTenant">Mieter mit Hauswarttätigkeiten</Term>)</span>
+                  </label>
+                  <div className="muted">{doneByCaretakerHint(form, found)}</div>
+                </div>
+              )
+            })()}
             {/* Betriebsstrom (Heizung PR 15): sichtbar ohne Aufklappen, wer ihn braucht. */}
             <OperatingPowerFields form={form} items={items} periodKey={key} plantEnergy={plantOfForm ? billingEnergy(plantOfForm) : undefined} service={serviceReceivesOperatingPower(plants, period)} onChange={setForm} />
             <details className="extra-details" open={!!(selfPlant || form.serviceFrom || form.serviceTo || form.taxYear || form.paidOn || form.heatingPart !== '' || showTaxYear || form.spreadYears !== '' || droppedSpreadText(storedItem, form))}>
