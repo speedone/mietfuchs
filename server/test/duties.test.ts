@@ -96,6 +96,12 @@ test('§ 60a: ohne Fernkontrolle alle fünf Jahre wieder, mit Fernkontrolle nich
 })
 
 // Durchsicht S6: Ob Luft-Luft, ist eine Frage; ohne Antwort nie „fällig“ (Entwurf 3.1, 4.3).
+test('§ 60c: Luft-Luft-Wärmepumpe ohne hydraulischen Abgleich (kein Wasser als Wärmeträger)', () => {
+  assert.equal(duty(of('heatPump', { buildingUnits6Plus: true, airToAir: true }), 'heatPump.hydraulicBalance').applies, 'no')
+  assert.equal(duty(of('heatPump', { buildingUnits6Plus: true }), 'heatPump.hydraulicBalance').applies, 'unknown')
+  assert.equal(duty(of('heatPump', { buildingUnits6Plus: true, airToAir: false }), 'heatPump.hydraulicBalance').applies, 'yes')
+})
+
 test('§ 60a: ohne Antwort zu Luft-Luft trifft die Prüfung nur vielleicht zu', () => {
   assert.equal(duty(of('heatPump', { buildingUnits6Plus: true }, { installedOn: '2024-03-01' }), 'heatPump.check').applies, 'unknown')
 })
@@ -138,7 +144,17 @@ test('1. BImSchV: Gas-Brennwert ohne wiederkehrende Messung, ohne Antwort unbeka
   const oil = duty(of('heating', { fuel: 'oil', nominalKw4Plus: true, condensing: true }, { installedOn: '2020-05-01' }, { done }), 'heating.measurement')
   assert.equal(oil.applies, 'yes')
   assert.equal(oil.nextDue, '2028-12-31')
-  assert.equal(duty(of('heating', { fuel: 'gas', nominalKw4Plus: true, condensing: true }, { installedOn: '2026-11-20' }), 'heating.firstMeasurement').applies, 'no')
+})
+
+// Nachprüfung A: § 14 Abs. 2 nennt auch § 6 Abs. 1 (NOx-Bescheinigung, ohne Untergrenze der Leistung); § 14 Abs. 3
+// Nr. 4 nimmt Brennwertgeräte nur hinsichtlich § 10 aus. Die Erstfeststellung bleibt also, auch unter 4 kW.
+test('1. BImSchV: Erstfeststellung auch beim Gas-Brennwertgerät und unter 4 kW', () => {
+  const d = duty(of('heating', { fuel: 'gas', nominalKw4Plus: true, condensing: true }, { installedOn: '2026-11-20' }), 'heating.firstMeasurement')
+  assert.equal(d.applies, 'yes')
+  assert.equal(d.nextDue, '2026-12-18')
+  assert.equal(duty(of('gasHeater', { nominalKw4Plus: false }, { installedOn: '2026-11-20' }), 'heating.firstMeasurement').applies, 'yes')
+  assert.equal(duty(of('heating', { fuel: 'oil', nominalKw4Plus: false }, { installedOn: '2026-11-20' }), 'heating.firstMeasurement').applies, 'yes')
+  assert.equal(duty(of('heating', {}, { installedOn: '2026-11-20' }), 'heating.firstMeasurement').applies, 'unknown')
 })
 
 test('Fernwärme und Strom: keine Messung, kein Kehren, keine Feuerstättenschau', () => {
@@ -267,6 +283,10 @@ test('§ 31 TrinkwV: erste Untersuchung binnen zwölf Monaten nach Inbetriebnahm
   assert.equal(duty(of('drinkingWater', { storageOver400l: true }, {}, { unitCount: 3 }), 'drinkingWater.legionella').applies, 'unknown')
   // Durchsicht S3: Bei der vermieteten Eigentumswohnung sagt die Zahl der Wohnungen im Objekt nichts über das Gebäude.
   assert.equal(duty(of('drinkingWater', answers, {}, { property: { kind: 'etw', state: null }, unitCount: 1 }), 'drinkingWater.legionella').applies, 'unknown')
+  // Nachprüfung, Kann: die Frage nach dem Gebäude (§ 31 Abs. 1 Nr. 3 TrinkwV: kein Ein- oder Zweifamilienhaus).
+  assert.equal(duty(of('drinkingWater', { ...answers, buildingUnits3Plus: true }, {}, { property: { kind: 'etw', state: null }, unitCount: 1 }), 'drinkingWater.legionella').applies, 'yes')
+  assert.equal(duty(of('drinkingWater', { ...answers, buildingUnits3Plus: false }, {}, { property: { kind: 'etw', state: null }, unitCount: 1 }), 'drinkingWater.legionella').applies, 'no')
+  assert.ok(kindSpec('drinkingWater').questions.includes('buildingUnits3Plus'))
   assert.equal(duty(of('drinkingWater', { storageOver400l: false, pipeOver3l: false, showers: true }, {}, { unitCount: 3 }), 'drinkingWater.legionella').applies, 'no')
 })
 
@@ -283,8 +303,20 @@ test('BetrSichV: Hauptprüfung höchstens zwei Jahre ab dem Fälligkeitsmonat, Z
   assert.equal(interim.latestDue, '2027-05-31')
   // Früher geprüft: die Frist beginnt mit dem Monat der Prüfung.
   assert.equal(duty(of('elevator', {}, {}, { done: { 'elevator.main': { on: '2026-01-20', dueMonth: '2026-03' } } }), 'elevator.main').nextDue, '2028-01-31')
-  // Ohne bekannten Fälligkeitsmonat zählt der Monat der Prüfung.
-  assert.equal(duty(of('elevator', {}, {}, { done: { 'elevator.main': { on: '2026-04-10' } } }), 'elevator.main').nextDue, '2028-04-30')
+  // Nachprüfung C: Ohne Fälligkeitsmonat wird er aus dem Einbau fortgeschrieben (03/2024 + 24 = 03/2026).
+  const chained = duty(of('elevator', {}, { installedOn: '2024-03-15' }, { done: { 'elevator.main': { on: '2026-05-10' } } }), 'elevator.main')
+  assert.equal(chained.nextDue, '2028-03-31')
+  assert.doesNotMatch(chained.note ?? '', /Prüfbuch/)
+  // Früh im fortgeschriebenen Takt: ab dem Monat der Prüfung.
+  assert.equal(duty(of('elevator', {}, { installedOn: '2024-03-15' }, { done: { 'elevator.main': { on: '2025-11-10' } } }), 'elevator.main').nextDue, '2027-11-30')
+  // Mehr als zwei Monate nach dem fortgeschriebenen Termin: vorsichtig ab diesem, mit Satz.
+  const vague = duty(of('elevator', {}, { installedOn: '2024-03-15' }, { done: { 'elevator.main': { on: '2026-08-10' } } }), 'elevator.main')
+  assert.equal(vague.nextDue, '2028-03-31')
+  assert.match(vague.note ?? '', /Fälligkeitsmonat aus dem Prüfbuch/)
+  // Ohne Einbau und Fälligkeitsmonat: zwei Monate früher gerechnet, mit Satz.
+  const unknown = duty(of('elevator', {}, {}, { done: { 'elevator.main': { on: '2026-04-10' } } }), 'elevator.main')
+  assert.equal(unknown.nextDue, '2028-02-29')
+  assert.match(unknown.note ?? '', /Fälligkeitsmonat aus dem Prüfbuch/)
   assert.equal(duty(of('elevator', { mainIntervalMonths: 12 }, {}, { done: late }), 'elevator.main').nextDue, '2027-03-31')
   assert.equal(duty(of('elevator', { mainIntervalMonths: 12 }, {}, { done: late }), 'elevator.interim').nextDue, '2026-09-30')
   // Ungerade Frist: die Mitte abgerundet, also eher früher.
@@ -293,6 +325,11 @@ test('BetrSichV: Hauptprüfung höchstens zwei Jahre ab dem Fälligkeitsmonat, Z
   assert.equal(duty(of('elevator', { mainIntervalMonths: 36 }, {}, { done: late }), 'elevator.main').nextDue, '2028-03-31')
   // Nach der Zwischenprüfung kommt die nächste Hauptprüfung
   assert.equal(duty(of('elevator', {}, {}, { done: { ...late, 'elevator.interim': { on: '2027-04-01' } } }), 'elevator.interim').nextDue, null)
+  // Nachprüfung B: Zwischenprüfung erledigt, noch keine Hauptprüfung: nicht erneut fällig.
+  const first = duty(of('elevator', {}, { installedOn: '2025-01-15' }, { done: { 'elevator.interim': { on: '2026-01-10' } } }), 'elevator.interim')
+  assert.equal(first.nextDue, null)
+  // § 14 Abs. 5 Satz 5 als Hinweis
+  assert.match(main.note ?? '', /außer Betrieb/)
 })
 
 test('AwSV: Stufe aus Volumen und WGK 2, Prüfung bis zum Ende des Fälligkeitsmonats', () => {

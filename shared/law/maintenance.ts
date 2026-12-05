@@ -126,22 +126,25 @@ export const bimschvMeasurementSolid: LawParam<{ readonly minKw: number; readonl
   }],
   describe: (v) => `ab ${v.minKw} kW, keine Einzelraumfeuerung: ${nth(v.every)} Kalenderjahr`,
 }
-// § 14 Abs. 2 1. BImSchV: Feuerungsanlage, ab dem 22.03.2010 errichtet oder wesentlich geändert, binnen vier
-// Wochen nach der Inbetriebnahme messen lassen. Die Schwelle von 4 kW folgt aus §§ 7 bis 10 (wie § 15 Abs. 3).
-// § 14 Abs. 3 Nr. 4 nimmt Brennwertgeräte hinsichtlich § 10 auch hier aus; für Gas bleibt damit keine Anforderung
-// der §§ 7 bis 10 (siehe oben, `condensingGasExempt`).
-export type FirstMeasurement = { readonly builtFrom: string; readonly weeks: number; readonly minKw: number; readonly condensingGasExempt: boolean }
-export const bimschvFirstMeasurement: LawParam<FirstMeasurement, 'eventDate'> = {
+// § 14 Abs. 2 1. BImSchV: Feuerungsanlage, ab dem 22.03.2010 errichtet oder wesentlich geändert, für die in § 3
+// Abs. 3, § 4 Abs. 1, 3 bis 7, § 5, § 6 Abs. 1 oder 2 oder §§ 7 bis 10 Anforderungen festgelegt sind, binnen vier
+// Wochen nach der Inbetriebnahme feststellen lassen. Eine Leistungsgrenze gibt es dafür nicht: § 6 Abs. 1 (Öl- und
+// Gasfeuerung mit Wasser als Wärmeträger unter 1 MW, NOx-Bescheinigung) und § 4 Abs. 1 (feste Brennstoffe) gelten ohne
+// Untergrenze. § 14 Abs. 3 Nr. 4 nimmt Brennwertgeräte nur „hinsichtlich der Anforderungen des § 10“ aus, die
+// Feststellung zu § 6 bleibt also. Ausgenommen sind nach Abs. 3 Nr. 1 und 2 Einzelraumfeuerungen für flüssige
+// Brennstoffe und reine Warmwasserbereiter bis 11 kW; die Heizungen des Katalogs sind keines von beiden.
+// Am 05.12.2026 gelesen: §§ 3 bis 6, 14 1. BImSchV.
+export const bimschvFirstMeasurement: LawParam<{ readonly builtFrom: string; readonly weeks: number }, 'eventDate'> = {
   id: 'bimschv.first-measurement',
   title: 'Erstmessung der neuen Feuerungsanlage',
-  norm: '§ 14 Abs. 2 und 3 1. BImSchV',
+  norm: '§ 14 Abs. 2 1. BImSchV',
   timing: 'eventDate',
   versions: [{
-    value: { builtFrom: '2010-03-22', weeks: 4, minKw: 4, condensingGasExempt: true },
-    source: { rank: 'law', cite: '§ 14 Abs. 2, Abs. 3 Nr. 4 1. BImSchV', url: 'https://www.gesetze-im-internet.de/bimschv_1_2010/__14.html', retrieved: REREAD, checked: 'checked' },
+    value: { builtFrom: '2010-03-22', weeks: 4 },
+    source: { rank: 'law', cite: '§ 14 Abs. 2 und 3 mit § 4 Abs. 1, § 6 Abs. 1 1. BImSchV', url: 'https://www.gesetze-im-internet.de/bimschv_1_2010/__14.html', retrieved: REREAD, checked: 'checked' },
     enacted: '1. BImSchV vom 26.01.2010 (BGBl. I S. 38)',
   }],
-  describe: (v) => `binnen ${v.weeks} Wochen nach der Inbetriebnahme, bei Anlagen ab dem ${germanDate(v.builtFrom)}${v.condensingGasExempt ? '; Gas-Brennwertgeräte nicht' : ''}`,
+  describe: (v) => `binnen ${v.weeks} Wochen nach der Inbetriebnahme, bei Anlagen ab dem ${germanDate(v.builtFrom)}, auch Brennwertgeräte`,
 }
 
 // KÜO Anlage 1: Überprüfungen je Kalenderjahr. Gas (Nr. 3): raumluftabhängig einmal im Kalenderjahr (3.1),

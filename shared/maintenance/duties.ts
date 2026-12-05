@@ -111,7 +111,7 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
   // Fernwärme und Strom: keine Feuerung, also weder Messung noch Kehren noch Feuerstättenschau.
   const noFiring = fuel === 'district' || fuel === 'electric'
   const NO_FIRING = 'Keine Feuerung (Fernwärme oder Strom).'
-  const CONDENSING_GAS = 'Gas-Brennwertgerät: keine Messung (§ 15 Abs. 4 Nr. 1, § 14 Abs. 3 Nr. 4 1. BImSchV).'
+  const CONDENSING_GAS = 'Gas-Brennwertgerät: keine wiederkehrende Messung (§ 15 Abs. 4 Nr. 1, § 14 Abs. 3 Nr. 4 1. BImSchV).'
   // Ist es ein Gas-Brennwertgerät? 'yes' heißt: von der Messung ausgenommen.
   const condensingGas: DutyApplies = fuel !== 'gas' ? 'no' : tri(answers.condensing)
   const none = (rank: DutyRank, applies: DutyApplies, note: string | null = null): Calc =>
@@ -181,10 +181,10 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
         if (lastDone(key)) return none('due', 'no', ONCE_DONE)
         if (installed === null) return none('due', 'unknown')
         const v = value(bimschvFirstMeasurement, installed)
-        if (v.condensingGasExempt && condensingGas === 'yes') return none('due', 'no', CONDENSING_GAS)
         if (installedLast !== null && installedLast < v.builtFrom) return none('due', 'no')
-        const vague: DutyApplies = installed < v.builtFrom ? 'unknown' : 'yes'
-        const applies = all(tri(answers.nominalKw4Plus), vague, v.condensingGasExempt && condensingGas === 'unknown' ? 'unknown' : 'yes')
+        // Ohne Leistungsgrenze und auch beim Brennwertgerät (§ 14 Abs. 2 mit § 6 Abs. 1, § 4 Abs. 1); offen nur, ob
+        // überhaupt eine Feuerung.
+        const applies = all(fuel === null ? 'unknown' : 'yes', installed < v.builtFrom ? 'unknown' : 'yes')
         return { ...none('due', applies), nextDue: shiftWeeks(installed < v.builtFrom ? v.builtFrom : installed, v.weeks), latestDue: null }
       }
       case 'heating.chimney':
@@ -236,7 +236,10 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
       case 'heating.hydraulicBalance':
       case 'heatPump.hydraulicBalance': {
         if (lastDone(key)) return none('info', 'no', ONCE_DONE)
-        return none('info', unitsAtLeast(value(gmodgHydraulicBalance, installed).minUnits))
+        // § 60c GEG gilt für Heizungen mit Wasser als Wärmeträger; eine Luft-Luft-Wärmepumpe hat keins.
+        if (key === 'heatPump.hydraulicBalance' && answers.airToAir === true) return none('info', 'no')
+        const water: DutyApplies = key === 'heatPump.hydraulicBalance' && answers.airToAir !== false ? 'unknown' : 'yes'
+        return none('info', all(unitsAtLeast(value(gmodgHydraulicBalance, installed).minUnits), water))
       }
       case 'heatPump.check': {
         if (answers.airToAir === true) return none('due', 'no')
@@ -256,7 +259,8 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
         const v = value(trinkwvLegionella, base('drinkingWater.legionella'))
         const kind = ctx.property.kind
         // Bei der Eigentumswohnung sagt das Objekt nichts über das Gebäude: Rückfrage (Entwurf 4.3).
-        const house: DutyApplies = kind === 'efh' || kind === 'zfh' ? 'no'
+        const house: DutyApplies = answers.buildingUnits3Plus !== undefined && answers.buildingUnits3Plus !== null ? tri(answers.buildingUnits3Plus)
+          : kind === 'efh' || kind === 'zfh' ? 'no'
           : unitsKnown ? tri((ctx.unitCount ?? 0) > v.maxUnitsExempt) : kind === 'mfh' ? 'yes' : 'unknown'
         const applies = all(any(tri(answers.storageOver400l), tri(answers.pipeOver3l)), tri(answers.showers), house)
         if (key === 'drinkingWater.records') return none('info', applies, trinkwvRecordRetention.describe(value(trinkwvRecordRetention, lastDone('drinkingWater.legionella'))))
@@ -268,22 +272,39 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
       case 'elevator.main':
       case 'elevator.interim': {
         // § 14 Abs. 5 BetrSichV: Die Frist beginnt mit dem Fälligkeitsmonat der letzten Hauptprüfung, bei früherer
-        // Prüfung mit deren Monat; ohne bekannten Fälligkeitsmonat mit dem Monat der Prüfung, ohne Prüfung mit dem Einbau.
+        // Prüfung mit deren Monat. Ohne eingetragenen Fälligkeitsmonat wird er aus dem Einbau fortgeschrieben; ergibt
+        // er sich nicht eindeutig, wird vorsichtig gerechnet und nach dem Prüfbuch gefragt.
         const mainDone = ctx.done['elevator.main']
         const doneMonth = mainDone ? monthStart(mainDone.on) : null
-        const dueMonth = mainDone?.dueMonth ? partialDayStart(mainDone.dueMonth) : null
-        const start = doneMonth !== null ? (dueMonth !== null && doneMonth >= dueMonth ? dueMonth : doneMonth) : installed === null ? null : monthStart(installed)
-        const v = value(betrsichvElevatorMain, start)
+        const installMonth = installed === null ? null : monthStart(installed)
+        const v = value(betrsichvElevatorMain, doneMonth ?? installMonth)
         const chosen = answers.mainIntervalMonths
         const main = interval('elevator.main', chosen && chosen < v.maxMonths ? chosen : v.maxMonths, 'due')
+        const ASK = 'Fälligkeitsmonat aus dem Prüfbuch eintragen; bis dahin vorsichtig gerechnet.'
+        let start: string | null = installMonth
+        let note: string | null = 'War der Aufzug zum Fälligkeitstermin außer Betrieb, beginnt die Frist mit der Prüfung (§ 14 Abs. 5 Satz 5 BetrSichV).'
+        if (doneMonth !== null) {
+          let dueMonth = mainDone?.dueMonth ? partialDayStart(mainDone.dueMonth) : null
+          if (dueMonth === null && installMonth !== null) {
+            // der letzte fortgeschriebene Termin bis zum Monat der Prüfung
+            let next = shiftMonths(installMonth, main)
+            let last: string | null = null
+            while (next <= doneMonth) { last = next; next = shiftMonths(next, main) }
+            if (last === null || doneMonth <= shiftMonths(last, v.graceMonths)) dueMonth = last ?? next
+            else { dueMonth = last; note = ASK }
+          }
+          if (dueMonth === null) { start = shiftMonths(doneMonth, -v.graceMonths); note = ASK }
+          else start = doneMonth >= dueMonth ? dueMonth : doneMonth
+        }
         const due = (months: number): Calc => ({
           rank: 'due', applies: 'yes', intervalMonths: months, calendarYears: false,
           nextDue: start === null ? null : monthEnd(shiftMonths(start, months)),
-          latestDue: start === null ? null : monthEnd(shiftMonths(start, months + v.graceMonths)), note: null,
+          latestDue: start === null ? null : monthEnd(shiftMonths(start, months + v.graceMonths)), note,
         })
         if (key === 'elevator.main') return due(main)
         const interim = lastDone('elevator.interim')
-        if (interim !== null && mainDone && interim >= mainDone.on) return none('due', 'yes', 'Als Nächstes ist die Hauptprüfung fällig.')
+        const since = mainDone?.on ?? installed
+        if (interim !== null && since !== null && interim >= since) return none('due', 'yes', 'Als Nächstes ist die Hauptprüfung fällig.')
         // Die Mitte einer ungeraden Frist auf den früheren Monat (Auslegung).
         return due(Math.floor(main * value(betrsichvElevatorInterim, start).fractionOfMain))
       }

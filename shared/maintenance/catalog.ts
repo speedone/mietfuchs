@@ -97,7 +97,7 @@ export const EQUIPMENT_KINDS: readonly KindSpec[] = [
   kind('flooring', 'Bodenbelag', 'Bodenbeläge', 'unit'),
   kind('heatPump', 'Wärmepumpe', 'Wärmepumpen', 'both', ['heatPump.check', 'heatPump.optimization', 'heatPump.maintenance', 'heatPump.hydraulicBalance'], ['buildingUnits6Plus', 'remoteMonitored', 'airToAir']),
   kind('stove', 'Kaminofen', 'Kaminöfen', 'unit', ['stove.chimney', 'stove.inspection']),
-  kind('drinkingWater', 'Trinkwasseranlage', 'Trinkwasseranlagen', 'property', ['drinkingWater.legionella', 'drinkingWater.records'], ['storageOver400l', 'pipeOver3l', 'showers']),
+  kind('drinkingWater', 'Trinkwasseranlage', 'Trinkwasseranlagen', 'property', ['drinkingWater.legionella', 'drinkingWater.records'], ['storageOver400l', 'pipeOver3l', 'showers', 'buildingUnits3Plus']),
   kind('elevator', 'Aufzug', 'Aufzüge', 'property', ['elevator.main', 'elevator.interim'], ['mainIntervalMonths']),
   kind('oilTank', 'Heizöltank', 'Heizöltanks', 'property', ['oilTank.inspection'], ['litres', 'underground', 'protectedArea']),
   kind('gasPipe', 'Gasleitung', 'Gasleitungen', 'property', ['gasPipe.visual', 'gasPipe.usability']),

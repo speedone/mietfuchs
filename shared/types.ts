@@ -1628,6 +1628,8 @@ export type EquipmentAnswers = {
   selfCalibrating?: boolean | null
   condensingOverpressureOrSealed?: boolean | null
   buildingUnits6Plus?: boolean | null
+  // Gebäude mit mehr als zwei Wohnungen, also kein Ein- oder Zweifamilienhaus (§ 31 Abs. 1 Nr. 3 TrinkwV)
+  buildingUnits3Plus?: boolean | null
   remoteMonitored?: boolean | null
   airToAir?: boolean | null
   gmodgExempt?: boolean | null

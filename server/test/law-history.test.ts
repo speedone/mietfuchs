@@ -184,7 +184,7 @@ const SHIPPED: readonly string[] = [
   'betrsichv.elevator-interim|||{"fractionOfMain":0.5}',
   'bimschv.measurement-oil-gas|||{"minKw":4,"youngYears":12,"youngEvery":3,"oldEvery":2,"selfCalibratingEvery":5,"condensingGasExempt":true}',
   'bimschv.measurement-solid|||{"minKw":4,"every":2}',
-  'bimschv.first-measurement|||{"builtFrom":"2010-03-22","weeks":4,"minKw":4,"condensingGasExempt":true}',
+  'bimschv.first-measurement|||{"builtFrom":"2010-03-22","weeks":4}',
   'kuo.intervals|||{"gas":1,"gasSealed":2,"gasSelfCalibrating":3,"oil":1,"oilSealed":2,"oilSelfCalibrating":3}',
   'schfhwg.inspection|||{"minYears":3,"maxYears":5}',
   'gmodg.heat-pump-check|||{"installedAfter":"2023-12-31","minUnits":6,"firstMonths":24,"repeatMonths":60}',
