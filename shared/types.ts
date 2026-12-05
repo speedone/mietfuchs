@@ -361,6 +361,15 @@ export type RentIncreaseDecision = 'agreed' | 'partial' | 'refused' | 'withdrawn
 // heute, nie am Monatsersten; Wirksamwerden frühestmöglich; Kappungsgrenzen-Verordnung wie am Objekt; Fläche der Wohnung;
 // verlangt wird der Höchstbetrag). Geld in Cent, Vergleichsmiete und Spanne in Cent je m².
 export type RentCapAnswer = 'yes' | 'no' | 'unknown'
+// Ein Merkmal der Wohnung, das bei der Vergleichsmiete einen Zu- oder Abschlag rechtfertigt (#831; § 558 Abs. 2 Satz 1 BGB:
+// Art, Größe, Ausstattung, Beschaffenheit, Lage, energetische Ausstattung und Beschaffenheit), etwa aus der Orientierungshilfe
+// eines Mietspiegels. `amount` ist ganzzahlig mit Vorzeichen (Zuschlag positiv, Abschlag negativ): bei `percent` in Hundertstel
+// Prozent des Ausgangswerts (250 = 2,5 %), bei `perM2` in Cent je m². `byTenant`: vom Mieter auf eigene Kosten geschaffen,
+// bleibt außer Betracht (BGH, Urteil vom 07.07.2010, VIII ZR 315/09; Register `bgb.tenant-fixtures-excluded`).
+export type RentFeatureKind = 'percent' | 'perM2'
+export type RentFeature = { label: string; kind: RentFeatureKind; amount: number; byTenant: boolean }
+// Ein Merkmal in der Herleitung: seine Wirkung in Cent je m² (zugunsten des Mieters gerundet), `null` wenn außer Betracht.
+export type RentFeatureEffect = RentFeature & { centsPerM2: number | null }
 export type RentIncreaseRequest = {
   kind: RentIncreaseKind
   receivedOn?: string | null // geplanter Zugang beim Mieter, 'JJJJ-MM-TT'
@@ -383,6 +392,9 @@ export type RentIncreaseRequest = {
   areaM2?: number | null
   operatingCostsCents?: number | null
   requestedCents?: number | null
+  // Merkmale der Wohnung mit Zu- oder Abschlag auf `comparisonCentsPerM2` als Ausgangswert (#831); fehlend oder leer
+  // heißt: keine, gerechnet wie bisher.
+  features?: RentFeature[] | null
   // Nur Indexmiete: Ausgangsindex (ohne Angabe der Wert an der Stufe der bisherigen Miete) und neuer Index.
   fromIndex?: RentIndexValue | null
   toIndex?: RentIndexValue | null
@@ -411,7 +423,13 @@ export type RentCapDerivation = {
   modernizationCents: number
   limitCents: number
 }
-export type RentComparisonDerivation = { centsPerM2: number; areaM2: number; rentCents: number; operatingCostsCents: number | null; limitCents: number }
+// `centsPerM2` ist die Vergleichsmiete je m², mit der gerechnet wird; nur mit Merkmalen (#831) stehen der Ausgangswert und
+// die Merkmale dabei, sonst fehlen beide Felder (der Plan ohne Merkmale bleibt, wie er war).
+export type RentComparisonDerivation = {
+  centsPerM2: number; areaM2: number; rentCents: number; operatingCostsCents: number | null; limitCents: number
+  baseCentsPerM2?: number
+  features?: RentFeatureEffect[]
+}
 // Übersicht einer Staffelmiete (§ 557a BGB): die Stufen mit Art, die nächste und die letzte, Hinweise.
 export type RentStaggeredOverview = { steps: { from: string; cents: number; reason: RentChangeReason }[]; nextFrom: string | null; lastFrom: string | null; notes: string[] }
 export type RentIncreasePlan = {

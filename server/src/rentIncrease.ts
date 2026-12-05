@@ -19,11 +19,11 @@
 //   `agreement` (zählt).
 import type {
   FederalState, Property, RentCapAnswer, RentCapDerivation, RentChangeReason, RentComparisonDerivation, RentEntry,
-  RentEvents, RentIncrease, RentIncreaseConsent, RentIncreaseNeed, RentIncreasePlan, RentIncreaseRequest, RentIndexValue,
+  RentEvents, RentFeature, RentFeatureEffect, RentIncrease, RentIncreaseConsent, RentIncreaseNeed, RentIncreasePlan, RentIncreaseRequest, RentIndexValue,
   RentStaggeredOverview, Tenancy, Unit,
 } from '../../shared/types.ts'
 import { createLawLog, dayAfter, eventPeriodEnd, germanDate, law, shiftMonths, valueAt, type LawLog } from '../../shared/law/register.ts'
-import { bgbIndexRent, bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbStaggeredRent } from '../../shared/law/bgb-betrkv.ts'
+import { bgbIndexRent, bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbStaggeredRent, bgbTenantFixturesExcluded } from '../../shared/law/bgb-betrkv.ts'
 import { practiceRentIncreaseRounding, practiceVpiSeries } from '../../shared/law/practice.ts'
 import { deadlineOnWorkday } from '../../shared/deadlines.ts'
 import { FIRST_YEAR } from '../../shared/holidays.ts'
@@ -278,7 +278,7 @@ function planComparison(d: Draft, input: RentIncreaseInput, log: LawLog): void {
 
   const rounding = law(practiceRentIncreaseRounding, { date: firstOf(effective) }, log)
   const cap = capOf(d, input, sorted, effective, log, rounding)
-  const cmp = comparisonOf(d, input, rounding)
+  const cmp = comparisonOf(d, input, rounding, log)
   if (!cap || !cmp) return
   p.cap = cap
   p.comparison = cmp
@@ -361,7 +361,7 @@ function capOf(d: Draft, input: RentIncreaseInput, sorted: readonly RentEntry[],
 }
 
 // Vergleichsmiete × tatsächliche Fläche (R5), bei Inklusivmiete zuzüglich des enthaltenen Betriebskostenanteils (S1, R8).
-function comparisonOf(d: Draft, input: RentIncreaseInput, rounding: 'floor-cent'): RentComparisonDerivation | null {
+function comparisonOf(d: Draft, input: RentIncreaseInput, rounding: 'floor-cent', log: LawLog): RentComparisonDerivation | null {
   const { tenancy: t, request: q, unit } = input
   const p = d.plan
   const inclusive = t.costModel === 'inclusive' || t.heatingModel === 'inclusive'
@@ -379,19 +379,58 @@ function comparisonOf(d: Draft, input: RentIncreaseInput, rounding: 'floor-cent'
     missing = true
   }
   if (missing || q.comparisonCentsPerM2 == null || !(areaM2 > 0)) return null
+  const adjusted = featuresOf(d, input, q.comparisonCentsPerM2, rounding, log)
+  if (adjusted === null) return null
+  const centsPerM2 = adjusted.centsPerM2
   const area = fraction(areaM2)
-  const rentCents = rounded(BigInt(q.comparisonCentsPerM2) * area.num, area.den, rounding)
+  const rentCents = rounded(BigInt(centsPerM2) * area.num, area.den, rounding)
   const operatingCostsCents = inclusive ? (q.operatingCostsCents ?? 0) : null
   const limitCents = rentCents + (operatingCostsCents ?? 0)
   if (tooLarge(d, rentCents, limitCents)) return null
-  p.steps.push({ label: 'Vergleichsmiete × Fläche', value: `${euro(q.comparisonCentsPerM2)} je m² × ${areaText(areaM2)} = ${euro(rentCents)}` })
+  p.steps.push({ label: 'Vergleichsmiete × Fläche', value: `${euro(centsPerM2)} je m² × ${areaText(areaM2)} = ${euro(rentCents)}` })
   if (operatingCostsCents !== null) {
     p.steps.push({ label: 'Enthaltene Betriebskosten', value: `+ ${euro(operatingCostsCents)}` })
     p.warnings.push('Bei einer Inklusivmiete muss das Schreiben den enthaltenen Betriebskostenanteil nennen und die Miete der um ihn erhöhten Vergleichsmiete gegenüberstellen (BGH, Urteil vom 16.12.2020, VIII ZR 108/20, Rn. 16 f.).')
   }
-  p.reasons.push(`Höchstens verlangen können Sie die ortsübliche Vergleichsmiete für die tatsächliche Fläche (§ 558 Abs. 1 BGB): ${euro(q.comparisonCentsPerM2)} je m² × ${areaText(areaM2)} = ${euro(rentCents)}${operatingCostsCents !== null ? `, bei Inklusivmiete zuzüglich ${euro(operatingCostsCents)} Betriebskosten` : ''}, und nicht mehr als die Kappungsgrenze.`)
-  return { centsPerM2: q.comparisonCentsPerM2, areaM2, rentCents, operatingCostsCents, limitCents }
+  p.reasons.push(`Höchstens verlangen können Sie die ortsübliche Vergleichsmiete für die tatsächliche Fläche (§ 558 Abs. 1 BGB): ${euro(centsPerM2)} je m² × ${areaText(areaM2)} = ${euro(rentCents)}${operatingCostsCents !== null ? `, bei Inklusivmiete zuzüglich ${euro(operatingCostsCents)} Betriebskosten` : ''}, und nicht mehr als die Kappungsgrenze.`)
+  return { centsPerM2, areaM2, rentCents, operatingCostsCents, limitCents, ...adjusted.derivation }
 }
+
+// Zu- und Abschläge für Merkmale der Wohnung (#831) auf den eingegebenen Ausgangswert je m²: Prozent vom Ausgangswert,
+// je Merkmal auf den Cent abgerundet (ein Zuschlag also ab, ein Abschlag auf, beides zugunsten des Mieters, wie die neue Miete
+// nach `practice.rent-increase-rounding`), oder Cent je m². Ein Merkmal, das der Mieter auf eigene Kosten geschaffen hat,
+// bleibt außer Betracht (`bgb.tenant-fixtures-excluded`). Ohne Merkmale bleibt alles wie vorher: kein Schritt, kein Satz,
+// kein Registerwert, keine Felder an der Herleitung.
+function featuresOf(d: Draft, input: RentIncreaseInput, base: number, rounding: 'floor-cent', log: LawLog): { centsPerM2: number; derivation: { baseCentsPerM2?: number; features?: RentFeatureEffect[] } } | null {
+  const list = input.request.features ?? []
+  if (list.length === 0) return { centsPerM2: base, derivation: {} }
+  const p = d.plan
+  const effects: RentFeatureEffect[] = list.map((f) => ({
+    ...f,
+    centsPerM2: f.byTenant ? null : f.kind === 'percent' ? rounded(BigInt(base) * BigInt(f.amount), 10000n, rounding) : f.amount,
+  }))
+  const centsPerM2 = base + effects.reduce((sum, f) => sum + (f.centsPerM2 ?? 0), 0)
+  p.steps.push({ label: 'Ausgangswert je m²', value: euro(base) })
+  for (const f of effects) {
+    if (f.centsPerM2 === null) p.steps.push({ label: `„${f.label}“`, value: 'vom Mieter geschaffen, bleibt außer Betracht' })
+    else p.steps.push({ label: `${f.amount > 0 ? 'Zuschlag' : 'Abschlag'} „${f.label}“`, value: `${f.kind === 'percent' ? `${featurePercent(f.amount)} = ` : ''}${signedEuro(f.centsPerM2)} je m²` })
+  }
+  p.steps.push({ label: 'Vergleichsmiete je m²', value: euro(centsPerM2) })
+  if (effects.some((f) => f.centsPerM2 !== null)) {
+    p.reasons.push(`Die Vergleichsmiete je m² ergibt sich aus dem Ausgangswert von ${euro(base)} und den Zu- und Abschlägen für die Merkmale der Wohnung (Art, Größe, Ausstattung, Beschaffenheit und Lage einschließlich der energetischen Ausstattung und Beschaffenheit, § 558 Abs. 2 Satz 1 BGB): ${euro(centsPerM2)} je m². Prozentangaben beziehen sich auf den Ausgangswert und sind zugunsten des Mieters auf den Cent gerundet.`)
+  }
+  const own = effects.filter((f) => f.centsPerM2 === null)
+  if (own.length > 0 && law(bgbTenantFixturesExcluded, { date: p.receivedOn }, log)) {
+    p.reasons.push(`Was der Mieter auf eigene Kosten geschaffen hat, bleibt bei der Vergleichsmiete außer Betracht, außer der Vermieter hat ihm die Kosten erstattet oder es ist ausdrücklich etwas anderes vereinbart (${bgbTenantFixturesExcluded.norm}): ${own.map((f) => `„${f.label}“`).join(', ')}.`)
+  }
+  if (centsPerM2 <= 0) {
+    need(d, 'comparisonRent', `Mit den Zu- und Abschlägen ergibt sich keine Vergleichsmiete über 0 € je m² (${euro(centsPerM2)}). Bitte prüfen Sie den Ausgangswert und die Merkmale.`)
+    return null
+  }
+  return { centsPerM2, derivation: { baseCentsPerM2: base, features: effects } }
+}
+const featurePercent = (hundredths: number): string => `${hundredths > 0 ? '+' : '−'} ${(Math.abs(hundredths) / 100).toLocaleString('de-DE', { maximumFractionDigits: 2 })} %`
+const signedEuro = (cents: number): string => `${cents >= 0 ? '+' : '−'} ${euro(Math.abs(cents))}`
 
 // ---------- Indexmiete (§ 557b BGB) ----------
 
@@ -532,6 +571,30 @@ const isCents = (x: unknown): x is number => typeof x === 'number' && Number.isS
 const AREA_MAX = 10000
 const BASE_YEARS = { min: 1950, max: 2100 }
 
+// Merkmale mit Zu- oder Abschlag (#831), geprüft; ein Satz für die 400 oder die Liste (Bezeichnung ohne Leerraum am Rand).
+export const FEATURES_MAX = 20
+export const FEATURE_LABEL_MAX = 120
+export const FEATURE_PERCENT_MAX = 10000 // Hundertstel Prozent, also 100 %
+function featureListOf(v: unknown, kind: RentIncreaseRequest['kind']): RentFeature[] | string {
+  if (v === null) return []
+  if (!Array.isArray(v)) return 'Die Merkmale der Wohnung sind eine Liste.'
+  if (v.length === 0) return []
+  if (kind !== 'comparison') return 'Zu- und Abschläge für Merkmale gibt es nur bei der Erhöhung bis zur Vergleichsmiete.'
+  if (v.length > FEATURES_MAX) return `Höchstens ${FEATURES_MAX} Merkmale.`
+  const out: RentFeature[] = []
+  for (const x of v as unknown[]) {
+    const f = (typeof x === 'object' && x !== null ? x : {}) as Partial<Record<keyof RentFeature, unknown>>
+    const label = typeof f.label === 'string' ? f.label.trim() : ''
+    if (label === '' || label.length > FEATURE_LABEL_MAX) return `Jedes Merkmal braucht eine Bezeichnung mit höchstens ${FEATURE_LABEL_MAX} Zeichen.`
+    if (f.kind !== 'percent' && f.kind !== 'perM2') return `Der Zu- oder Abschlag für „${label}“ ist in Prozent oder in Euro je m² anzugeben.`
+    const max = f.kind === 'percent' ? FEATURE_PERCENT_MAX : AMOUNT_MAX_CENTS
+    if (typeof f.amount !== 'number' || !Number.isSafeInteger(f.amount) || f.amount === 0 || Math.abs(f.amount) > max) return `Der Zu- oder Abschlag für „${label}“ ist ein Betrag ungleich 0${f.kind === 'percent' ? ' bis 100 %' : ''}.`
+    if (typeof f.byTenant !== 'boolean') return `Ob der Mieter „${label}“ selbst geschaffen hat, ist ja oder nein.`
+    out.push({ label, kind: f.kind, amount: f.amount, byTenant: f.byTenant })
+  }
+  return out
+}
+
 // Der Rumpf von POST /api/tenancies/:id/rent-increase/plan, geprüft: entweder die Eingaben oder ein Satz für die 400.
 // Fehlende Angaben sind erlaubt (die Rechnung sagt, was fehlt); falsche Arten nicht.
 export function rentIncreaseRequestOf(body: Record<string, unknown>): RentIncreaseRequest | { error: string } {
@@ -564,6 +627,9 @@ export function rentIncreaseRequestOf(body: Record<string, unknown>): RentIncrea
     if (v !== null) out[key] = v
   }
   if (out.rangeLowCentsPerM2 != null && out.rangeHighCentsPerM2 != null && out.rangeLowCentsPerM2 > out.rangeHighCentsPerM2) return { error: 'Der Unterwert der Spanne liegt über dem Oberwert.' }
+  const features = featureListOf(optional('features'), kind)
+  if (typeof features === 'string') return { error: features }
+  if (features.length > 0) out.features = features
   const area = optional('areaM2')
   if (area !== null && !(typeof area === 'number' && Number.isFinite(area) && area > 0 && area <= AREA_MAX)) return { error: 'Die Fläche ist eine Zahl über 0.' }
   if (area !== null) out.areaM2 = area

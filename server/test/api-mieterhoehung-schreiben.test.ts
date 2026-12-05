@@ -99,6 +99,35 @@ test('Mieterhöhung, Schreiben: Entwurf anlegen mit Marke, eingefrorener Grundla
   }
 })
 
+test('Mieterhöhung, Merkmale (#831): Zu- und Abschläge über Plan, Entwurf und Versand, vom Mieter Geschaffenes außer Betracht', async () => {
+  const c = await setup()
+  try {
+    const request: RentIncreaseRequest = { ...COMPARISON, features: [
+      { label: 'Einfachverglasung', kind: 'percent', amount: -500, byTenant: false },
+      { label: 'Bad vom Mieter modernisiert', kind: 'percent', amount: 1000, byTenant: true },
+    ] }
+    const plan = await c.plan(request)
+    assert.equal(plan.state, 'possible', plan.reasons.join(' '))
+    assert.equal(plan.comparison?.centsPerM2, 950, '10,00 € − 5 %, das Bad zählt nicht')
+    assert.equal(plan.maxCents, 57000)
+    const res = await c.create(request)
+    assert.equal(res.status, 201, await res.clone().text())
+    const draft = await jsonOf<RentIncreaseView>(res)
+    assert.equal(draft.toCents, 57000)
+    assert.deepEqual(draft.basis.request.features, request.features, 'die Merkmale frieren mit ein')
+    assert.deepEqual(draft.basis.plan.comparison?.features?.map((f) => f.centsPerM2), [-50, null])
+    const shipped = await c.sent(draft)
+    assert.equal(shipped.status, 200, await shipped.clone().text())
+    const after = await c.one()
+    assert.equal(after.basis.sentPlan?.newCents, 57000, 'der Versand rechnet mit denselben Merkmalen')
+    const bad = await send(c.s, 'POST', `/api/tenancies/${c.t.id}/rent-increase/plan`, { ...COMPARISON, features: [{ label: '', kind: 'percent', amount: 5, byTenant: false }] })
+    assert.equal(bad.status, 400)
+    assert.match(await errorFrom(bad), /Bezeichnung/)
+  } finally {
+    c.s.stop()
+  }
+})
+
 test('Mieterhöhung, Schreiben: Eingaben des Schreibens werden geprüft, 400 mit ganzem Satz', async () => {
   // Mit Namen des Vermieters: Nur dann ist die Bestätigung zum Briefkopf Pflicht (ohne Namen ließe sie sich nicht geben).
   const c = await setup(undefined, {}, 'Max Vermieter')

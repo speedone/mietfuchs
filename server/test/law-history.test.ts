@@ -176,6 +176,7 @@ const SHIPPED: readonly string[] = [
   'practice.rent-increase-rounding|||"floor-cent"',
   'practice.vpi-series|||{"table":"61111-0002","base":2020}',
   'bgb.rent-survey-update-years|||2',
+  'bgb.tenant-fixtures-excluded|||true',
 ]
 
 const current = (): string[] =>

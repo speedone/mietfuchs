@@ -331,3 +331,24 @@ export const bgbRentSurveyUpdateYears: LawParam<number, 'eventDate'> = {
   versions: [{ value: 2, source: bgbRentIncreaseSource('§ 558d Abs. 2 Satz 1 BGB', '558d'), enacted: '§ 558d BGB' }],
   describe: (v) => `Anpassung an die Marktentwicklung im Abstand von ${v} Jahren`,
 }
+
+// Vom Mieter geschaffene Ausstattung bei der Vergleichsmiete (#831). „Eine vom Mieter auf eigene Kosten geschaffene
+// Ausstattung der Mietsache“ bleibt bei der Ermittlung der ortsüblichen Vergleichsmiete „grundsätzlich auf Dauer
+// unberücksichtigt“; anders nur, wenn der Vermieter die Kosten erstattet hat oder die Parteien eine konkrete anderweitige
+// Vereinbarung getroffen haben; eine Pflicht des Mieters zum Einbau im Mietvertrag genügt nicht (BGH, Urteil vom 07.07.2010,
+// VIII ZR 315/09, Leitsatz, gelesen in der Wiedergabe des Berliner Mietervereins; die amtliche Fassung war am 05.12.2026 nicht
+// abrufbar, deshalb `adopted`). Die Merkmale nennt § 558 Abs. 2 Satz 1 BGB (Wortlaut am 05.12.2026 gelesen). Mietfuchs lässt ein
+// Merkmal, das der Vermieter als „vom Mieter selbst geschaffen“ markiert, außer Betracht; ob eine Ausnahme vorliegt,
+// entscheidet er mit der Markierung. `eventDate`: der Tag des Zugangs.
+export const bgbTenantFixturesExcluded: LawParam<boolean, 'eventDate'> = {
+  id: 'bgb.tenant-fixtures-excluded',
+  title: 'Vom Mieter geschaffene Ausstattung bei der Vergleichsmiete',
+  norm: 'BGH, Urteil vom 07.07.2010, VIII ZR 315/09',
+  timing: 'eventDate',
+  versions: [{
+    value: true,
+    source: { rank: 'court', cite: 'BGH, Urteil vom 07.07.2010, VIII ZR 315/09, Leitsatz (Wiedergabe des Berliner Mietervereins, nicht amtlich); § 558 Abs. 2 Satz 1 BGB', url: 'https://www.berliner-mieterverein.de/recht/bgh/bgh1043/', retrieved: '2026-12-05', checked: 'adopted' },
+    enacted: 'Rechtsprechung des VIII. Zivilsenats seit 07.07.2010',
+  }],
+  describe: (v) => (v ? 'vom Mieter auf eigene Kosten geschaffene Ausstattung bleibt außer Betracht' : 'vom Mieter geschaffene Ausstattung zählt mit'),
+}
