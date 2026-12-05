@@ -1,6 +1,6 @@
 import type { PropertyKind, Settings } from '../types'
 import { PROPERTY_KIND_LABELS } from '../types'
-import { inheritedFieldHint, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, rentExtraOpen, CABLE_LABELS, GROUND_TAX_FILE_NUMBER_MAX, showsSpreadRest, TAX_HEADER_FIELDS, TAX_HEADER_LABELS, type CableAnswer, type PropertyField, type PropertyForm, type SpreadRestItem } from '../propertyForm'
+import { ACQUISITION_COST_LABEL, ACQUISITION_WARN_LABEL, inheritedFieldHint, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, rentExtraOpen, CABLE_LABELS, GROUND_TAX_FILE_NUMBER_MAX, showsSpreadRest, TAX_HEADER_FIELDS, TAX_HEADER_LABELS, type CableAnswer, type PropertyField, type PropertyForm, type SpreadRestItem } from '../propertyForm'
 import SpreadRestField from './SpreadRestField'
 import Term from './Term'
 import TightMarketField from './TightMarketField'
@@ -9,6 +9,7 @@ import FederalStateField from './FederalStateField'
 import IbanInput from './IbanInput'
 import Field from './Field'
 import type { FormErrors } from './ErrorSummary'
+import { ACQUISITION_WARN_PERCENT_DEFAULT } from '../../../shared/acquisition.ts'
 import { LAW_AS_OF, valueAt } from '../../../shared/law/register.ts'
 import { estgAcquisitionRelated, yearsWord } from '../../../shared/law/estg.ts'
 import type { PropertyPart } from '../focus'
@@ -66,7 +67,7 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
         </div>
       </details>
       {/* #96 PR 2 (Entwurf B3): Kopf der Anlage V, zugeklappt, solange nichts eingetragen ist. */}
-      <details className="extra-details" open={part === 'tax' || TAX_HEADER_FIELDS.some((f) => form.taxSaved[f] !== '') || form.spreadRestSaved !== ''} data-autofocus={part === 'tax' || undefined}>
+      <details className="extra-details" open={part === 'tax' || TAX_HEADER_FIELDS.some((f) => form.taxSaved[f] !== '') || form.spreadRestSaved !== '' || form.acquisitionCostSaved !== ''} data-autofocus={part === 'tax' || undefined}>
         <summary>Für die Steuer (Anlage V)</summary>
         <p className="muted">
           Alles freiwillig; die Steuerübersicht zeigt es im Kopf der Anlage V. Liegen die Gebäude dieses Objekts auf
@@ -83,6 +84,16 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
               <input type="date" value={form[f]} onChange={(e) => setForm({ ...form, [f]: e.target.value })} />
             </Field>
           ))}
+        </div>
+        {/* #801 PR 7 (Entwurf 8.3): Mit den Anschaffungskosten rechnet die Steuerübersicht die Summe zur 15-%-Grenze. */}
+        <div className="field-grid">
+          <Field label={ACQUISITION_COST_LABEL} width="s" {...errors.field('acquisitionCost')}
+            hint={<>Ohne Grund und Boden, ohne Umsatzsteuer. Dann rechnet die Steuerübersicht die Summe für <Term id="acquisitionRelatedCosts">anschaffungsnahe Herstellungskosten</Term>.</>}>
+            <input inputMode="decimal" value={form.acquisitionCost} onChange={(e) => setForm({ ...form, acquisitionCost: e.target.value })} />
+          </Field>
+          <Field label={ACQUISITION_WARN_LABEL} width="s" hint={`Leer heißt ${ACQUISITION_WARN_PERCENT_DEFAULT} %.`} {...errors.field('acquisitionWarn')}>
+            <input inputMode="numeric" value={form.acquisitionWarn} placeholder={String(ACQUISITION_WARN_PERCENT_DEFAULT)} onChange={(e) => setForm({ ...form, acquisitionWarn: e.target.value })} />
+          </Field>
         </div>
         {/* #262 PR 4 (E-7): nur mit einer verteilten Position oder einem gespeicherten Jahr. */}
         {showsRest && <SpreadRestField value={form.spreadRestYear} saved={form.spreadRestSaved} items={spreadItems} onChange={(spreadRestYear) => setForm({ ...form, spreadRestYear })} />}

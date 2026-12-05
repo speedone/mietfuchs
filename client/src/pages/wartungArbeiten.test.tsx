@@ -45,6 +45,7 @@ beforeEach(() => {
     if (url.startsWith('/api/meters')) return json([])
     if (url.startsWith('/api/costs-by-unit')) return json(report)
     if (url.startsWith('/api/costItems')) return json(costItems)
+    if (url.startsWith('/api/damages')) return json([])
     if (url.startsWith('/api/works') && method === 'GET') return json([work])
     if (url.startsWith('/api/works')) return json(work, method === 'POST' ? 201 : 200)
     return json(equipment)

@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+// Reiter „Schäden“ der Seite „Ausstattung & Wartung“ (#801, PR 7): Liste mit Kosten aus den Arbeiten, das Fenster zeigt
+// den gespeicherten Stand in jedem Auswahlfeld und schickt ihn mit, „Arbeit eintragen“ belegt Schaden und Ort vor, der
+// Sprung zur Kaution bei Ursache „durch den Mieter“, und „Dokument ablegen“ hängt am Schaden.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { UIProvider } from '../components/feedback'
+import type { CostItem, Damage, Equipment, WorkEntry } from '../../../shared/types.ts'
+import type { Tenancy, Unit } from '../types'
+import { chooseAction } from '../testing/actionMenu'
+import Wartung from './Wartung'
+
+const units = [{ id: 'u1', propertyId: 'p1', name: 'EG', areaM2: 60, participates: true }] as Unit[]
+const tenancies = [{ id: 't1', unitId: 'u1', tenantName: 'Erika Muster', start: '2024-01-01', end: null }] as Tenancy[]
+const equipment: Equipment[] = [{ id: 'th', propertyId: 'p1', unitId: 'u1', kind: 'heating', label: 'Gastherme', quantity: 1 }]
+const damage: Damage = {
+  id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: 't1', noticedOn: '2026-11-02', reportedBy: 'Erika Muster',
+  title: 'Balkontür beschädigt', description: null, cause: 'tenant', insurance: 'claimed', status: 'commissioned', doneOn: null,
+}
+const work: WorkEntry = {
+  id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-11-20',
+  contractor: 'Glaserei', byCommunity: false, description: 'Glas getauscht', note: null, damageId: 's1', costItemIds: ['c1'],
+}
+const costItems = [{ id: 'c1', propertyId: 'p1', period: '2026-01', category: 'Nicht umlagefähig', description: 'Glaserei', amountCents: 42000, key: 'area', vendor: 'Glaserei' }] as CostItem[]
+
+let sent: { url: string; method: string; body: unknown }[]
+beforeEach(() => {
+  sent = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    sent.push({ url, method, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null })
+    const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
+    if (url.startsWith('/api/duties')) return json({ today: '2026-12-05', items: [] })
+    if (url.startsWith('/api/custom-reminders') || url.startsWith('/api/meters')) return json([])
+    if (url.startsWith('/api/costItems')) return json(costItems)
+    if (url.startsWith('/api/damages') && method === 'GET') return json([damage])
+    if (url.startsWith('/api/damages')) return json(damage, method === 'POST' ? 201 : 200)
+    if (url.startsWith('/api/works') && method === 'GET') return json([work])
+    if (url.startsWith('/api/works')) return json(work, 201)
+    if (url.startsWith('/api/documents')) return json({ id: 'd1' }, 201)
+    return json(equipment)
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const openTab = async () => {
+  fireEvent.click(await screen.findByRole('tab', { name: 'Schäden' }))
+  return screen.findByRole('table', { name: 'Schäden' })
+}
+
+test('Liste mit Kosten der Arbeiten; Bearbeiten zeigt den gespeicherten Stand und schickt ihn mit', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  const table = await openTab()
+  expect(within(table).getByText('Balkontür beschädigt')).toBeTruthy()
+  expect(within(table).getByText('420,00 €')).toBeTruthy()
+  expect(within(table).getByText('beauftragt')).toBeTruthy()
+  fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
+  for (const s of within(drawer).getAllByRole('combobox') as HTMLSelectElement[]) expect(s.selectedOptions[0]?.value).toBe(s.value)
+  expect((within(drawer).getByLabelText(/^Mietverhältnis/) as HTMLSelectElement).value).toBe('t1')
+  expect((within(drawer).getByLabelText(/^Ursache/) as HTMLSelectElement).value).toBe('tenant')
+  fireEvent.change(within(drawer).getByLabelText(/^Beschreibung/), { target: { value: 'Scheibe gesprungen' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(sent.some((s) => s.method === 'PUT' && s.url.startsWith('/api/damages/s1'))).toBe(true))
+  expect(sent.find((s) => s.method === 'PUT')?.body).toMatchObject({ description: 'Scheibe gesprungen', tenancyId: 't1', ifUnchanged: { id: 's1' } })
+})
+
+test('Ursache „durch den Mieter“ mit Mietverhältnis: Satz und Sprung zur Kaution', async () => {
+  const onNavigate = vi.fn()
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} onNavigate={onNavigate} /></UIProvider>)
+  const table = await openTab()
+  fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
+  expect(within(drawer).getByText(/für die Steuer eine Einnahme/)).toBeTruthy()
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Zur Kaution' }))
+  expect(onNavigate).toHaveBeenCalledWith('stammdaten', { kind: 'deposit', tenancyId: 't1' })
+})
+
+test('„Arbeit eintragen“ am Schaden: Schaden, Ort und Reparatur vorbelegt', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  await openTab()
+  await chooseAction(screen.getByRole('button', { name: /Mehr.*Balkontür beschädigt/ }), 'Arbeit eintragen')
+  const drawer = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
+  expect((within(drawer).getByLabelText(/^Zum Schaden/) as HTMLSelectElement).value).toBe('s1')
+  expect((within(drawer).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('repair')
+  expect((within(drawer).getByLabelText(/^Wo/) as HTMLSelectElement).value).toBe('unit:u1')
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(sent.some((s) => s.method === 'POST' && s.url.startsWith('/api/works'))).toBe(true))
+  expect(sent.find((s) => s.method === 'POST')?.body).toMatchObject({ damageId: 's1', unitId: 'u1', kind: 'repair' })
+})
+
+test('„Dokument ablegen“ am Schaden: Bezug ist der Schaden', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  await openTab()
+  await chooseAction(screen.getByRole('button', { name: /Mehr.*Balkontür beschädigt/ }), 'Dokument ablegen')
+  const drawer = await screen.findByRole('dialog')
+  const subject = within(drawer).getByLabelText(/^Bezug/) as HTMLSelectElement
+  expect(subject.value).toBe('d:s1')
+  expect(subject.selectedOptions[0]?.textContent).toBe('Schaden: Balkontür beschädigt, 02.11.2026')
+})
