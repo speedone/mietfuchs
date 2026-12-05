@@ -181,3 +181,17 @@ test('Zusammenfassung im Reiter: eine Zeile je Pflicht, Art und Termin, die Wohn
   const split = dutyGroups([...six.slice(0, 2), item({ id: 'x', equipmentId: 'x', unitName: 'DG', nextDue: '2027-02-01' })], today)
   expect(split[0]?.bundles.map((b) => b.rows.length)).toEqual([2, 1])
 })
+
+// Durchsicht S3: In „Trifft das zu?“ fehlte der Termin im Schlüssel; zwei Gasthermen mit verschiedenen Terminen standen
+// als eine Zeile mit dem Termin der ersten da. Der Termin trennt in jeder Gruppe, die ihn zeigt.
+test('Zusammenfassung: verschiedene Termine bleiben getrennt, auch in „Trifft das zu?“', () => {
+  const gas = (id: string, nextDue: string) => item({
+    id: `${id}:heating.measurement`, equipmentId: id, dutyKey: 'heating.measurement', title: 'Abgasmessung', kindLabel: 'Gastherme', equipmentLabel: 'Gastherme',
+    applies: 'unknown', lastDoneOn: null, nextDue, unitId: id, unitName: id,
+  })
+  const [group] = dutyGroups([gas('g1', '2027-03-01'), gas('g2', '2028-05-01')], today)
+  expect(group?.key).toBe('unknown')
+  expect(group?.bundles.map((b) => b.rows.length)).toEqual([1, 1])
+  // Gleicher Termin: eine Zeile.
+  expect(dutyGroups([gas('g1', '2027-03-01'), gas('g2', '2027-03-01')], today)[0]?.bundles.map((b) => b.rows.length)).toEqual([2])
+})

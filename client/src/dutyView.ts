@@ -165,10 +165,12 @@ export function dutyGroups(items: readonly DutyListItem[], today: string): DutyG
   }).filter((g) => g.rows.length > 0)
 }
 
-// Zusammenfassen: Pflicht, Art und Termin gleich (in Gruppen ohne Termin nur Pflicht und Art). Die Eichfrist und
-// Einzelgeräte bleiben je eine Zeile. Reihenfolge: die des ersten Eintrags.
+// Zusammenfassen: Pflicht, Art und Termin gleich. Nur unter „Datum der letzten Prüfung fehlt“ zählt der Termin nicht, denn
+// dort ist er aus dem Einbau gerechnet und steht nicht da. In jeder anderen Gruppe trennt ein gesetzter Termin (Durchsicht
+// S3: in „Trifft das zu?“ stand sonst der Termin des ersten Geräts für alle). Die Eichfrist und Einzelgeräte bleiben je
+// eine Zeile. Reihenfolge: die des ersten Eintrags.
 function dutyBundles(rows: readonly DutyRow[], group: DutyGroupKey): DutyBundle[] {
-  const dated = group === 'overdue' || group === 'soon' || group === 'advice' || group === 'later' || group === 'community' || group === 'tenant'
+  const dated = group !== 'missingDate'
   const keyOf = (r: DutyRow) => (r.item.meterId ? r.id : [r.item.dutyKey, r.item.kindLabel, dated ? r.item.nextDue ?? '' : '', r.level, r.item.lastDoneOn ?? ''].join('|'))
   const bundles = new Map<string, DutyRow[]>()
   for (const r of rows) bundles.set(keyOf(r), [...(bundles.get(keyOf(r)) ?? []), r])
