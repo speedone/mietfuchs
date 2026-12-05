@@ -80,3 +80,9 @@ test('S3: der entgeltliche Anteil wird abgeschnitten, nicht gerundet', () => {
   expect(percentText(0.499999)).toBe('49,99 %')
   expect(percentText(0.66)).toBe('66 %')
 })
+
+test('#829 Quote: ein Stellplatz als eigener Posten steht in der Aufstellung des Entgelts', () => {
+  const text = verdictText(t({ parkingRentCents: 60000, entgeltCents: 300000 }), law).replace(/\u00a0/g, ' ')
+  expect(text).toMatch(/Entgelt 3\.000,00 € \(Kaltmiete 2\.400,00 €, Stellplatz 600,00 €, /)
+  expect(verdictText(t({}), law)).not.toMatch(/Stellplatz/)
+})

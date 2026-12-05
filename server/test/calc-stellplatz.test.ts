@@ -121,6 +121,12 @@ test('#829: Verbilligte Vermietung (§ 21 Abs. 2 EStG): der eigene Posten zählt
   ]
   const entgeltOf = (t: SnapshotTenancy): number => taxReport(snapshotOf(source({ units, tenancies: [t] }), 2025)).cheapRent?.units[0]?.tenancies[0]?.entgeltCents ?? assert.fail('keine Prüfung')
   assert.equal(entgeltOf(withParking()) - entgeltOf(tenancy()), 6 * 5000 + 6 * 5500)
+  // Die Aufstellung nennt den Stellplatz, damit ihre Teile das Entgelt ergeben; ohne Stellplatz fehlt das Feld.
+  const rowOf = (t: SnapshotTenancy) => taxReport(snapshotOf(source({ units, tenancies: [t] }), 2025)).cheapRent?.units[0]?.tenancies[0] ?? assert.fail('keine Prüfung')
+  const mit = rowOf(withParking())
+  assert.equal(mit.parkingRentCents, 6 * 5000 + 6 * 5500)
+  assert.equal(mit.baseRentCents + (mit.parkingRentCents ?? 0) + mit.chargesCents + mit.directChargesCents, mit.entgeltCents)
+  assert.equal('parkingRentCents' in rowOf(tenancy()), false)
 })
 
 test('#829 Invariante: zufällige Bestände, Stellplatz als eigener Posten', () => {

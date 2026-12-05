@@ -2387,7 +2387,9 @@ export type CheapRentTenancy = {
   chargesSource: 'settlement' | 'soll'
   // Vom Mieter unmittelbar an Dritte gezahlte umlagefähige Kosten im Jahr (`Tenancy.directCharges`), 0 ohne Eintrag.
   directChargesCents: number
-  entgeltCents: number // Kaltmiete + Umlagen + direkt an Dritte gezahlte Kosten
+  // Stellplatz als eigener Posten (#829) im Jahr (Soll); nur wenn das Mietverhältnis eine Staffel dafür hat.
+  parkingRentCents?: number
+  entgeltCents: number // Kaltmiete + Stellplatz + Umlagen + direkt an Dritte gezahlte Kosten
   comparisonCents: number // ortsübliche Warmmiete für dieselben Monate, im angebrochenen Monat nach Tagen
   quotePercent: number | null // auf zwei Stellen; null bei `incomplete`
   verdict: CheapRentVerdict

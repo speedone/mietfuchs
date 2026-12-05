@@ -142,7 +142,8 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
         splits.push({ tenancyId: t.id, tenantName: t.tenantName, rate, days })
       }
       tenancies.push({
-        tenancyId: t.id, tenantName: t.tenantName, days, baseRentCents: row.baseRentYearCents, chargesCents, chargesSource,
+        tenancyId: t.id, tenantName: t.tenantName, days, baseRentCents: row.baseRentYearCents,
+        ...(row.parkingRentYearCents !== undefined ? { parkingRentCents: row.parkingRentYearCents } : {}), chargesCents, chargesSource,
         directChargesCents, entgeltCents, comparisonCents, quotePercent: quote === null ? null : floor2(quote), verdict, missingMonths,
       })
     }
