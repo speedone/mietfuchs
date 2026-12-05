@@ -31,7 +31,7 @@ import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
 import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property } from '../../shared/types.ts'
+import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer } from './closeQuestion.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
 import { rentComparablesOf } from './rentComparables.ts'
@@ -75,7 +75,7 @@ import {
   closeHeatingSettlement, findClosedHeatingSettlement, heatingSettlementHistory, reopenHeatingSettlement, separateHeatingSettlements, separateHeatingSettlementsOf, setHeatingSentAt,
 } from './db/heatingSettlements.ts'
 import {
-  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit,
+  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
   findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, settlementHistory, updateEntity, updateProperty,
   TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, type CollectionName,
 } from './db/repository.ts'
@@ -94,6 +94,10 @@ import { linkToken, parseLinkDecisions, planBankLinks, type LinkDecision, type L
 import { decisionsOf, importToken, planBankImport, type ImportDecision, type ImportPlan } from './bank/importPlan.ts'
 import { looksLikeBankFile, MAX_ZIP_TOTAL_BYTES, readBankFile } from './bank/read.ts'
 import { suggestForQuestion } from './bank/importSuggest.ts'
+import { csvTemplate, MAX_TABLE_BYTES, readCsv } from './tableImport/csv.ts'
+import { planReadingImport, READING_TEMPLATE, readingDecisionsOf, readingImportTitle, readingImportToken, readingTableProblem, type ReadingImportPlan } from './tableImport/readingImport.ts'
+import { closedHeatingPeriods, heatingClosedForReading, heatingClosedForTenancy } from './tableImport/heatingClosed.ts'
+import { planTenancyImport, TENANCY_TEMPLATE, tenancyDecisionsOf, tenancyImportTitle, tenancyImportToken, tenancyTableProblem, type TenancyImportPlan } from './tableImport/tenancyImport.ts'
 import { upcomingDeadlines } from './upcomingDeadlines.ts'
 import { backupStatus, createBackupMark } from './backupMark.ts'
 import { writable } from './paths.ts'
@@ -1342,6 +1346,126 @@ app.post('/api/bank/import', bankUpload.single('statement'), inRequest, async (r
   if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: bankPreview(result.stale) })
   res.json({ ok: true, sentence: result.done.plan.sentence })
 })
+// ---------- Einlesen aus einer Tabelle (#695) ----------
+// Zählerstände aus einer CSV-Datei, in zwei Schritten wie der Kontoauszug: Die Vorschau plant und schreibt nichts, das
+// Einlesen plant in der Schreibschlange neu und schreibt nur, wenn die Marke noch stimmt. Das Objekt kommt aus
+// `?property=`, nie aus einer Spalte. Die Datei bleibt im Arbeitsspeicher. Regeln in tableImport/readingImport.ts.
+const tableUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_TABLE_BYTES, files: 1 }, defParamCharset: 'utf8' })
+const TABLE_TOO_BIG = `Die Datei ist zu groß für eine Tabelle; höchstens ${MAX_TABLE_BYTES / 1024 / 1024} MB sind möglich. Bitte teilen Sie die Tabelle auf, zum Beispiel je Jahr.`
+type ReadingTablePlan = { plan: ReadingImportPlan, token: string }
+// Die Anlagen des Objekts und ihre abgeschlossenen getrennten Heizkostenabrechnungen (Weg d) für beide Einlesen.
+function closedHeatingOf(stock: Awaited<ReturnType<typeof readStock>>, propertyId: string, rules: PeriodRules) {
+  const plants = stock.heatingPlants.filter((p) => p.propertyId === propertyId)
+  const ids = new Set(plants.map((p) => p.id))
+  return { plants, periods: closedHeatingPeriods(plants, stock.closedHeatingSettlements.filter((c) => ids.has(c.plantId)), rules) }
+}
+async function readingTablePlanOf(db: Database, req: Request): Promise<ReadingTablePlan> {
+  const file = req.file
+  if (!file) throw new RouteProblem(400, 'Bitte wählen Sie eine CSV-Datei mit Zählerständen.')
+  const decisions = readingDecisionsOf(bodyObject(req).decisions)
+  if (!decisions) throw new RouteProblem(400, 'Die Antworten auf die Rückfragen sind nicht lesbar. Bitte laden Sie die Seite neu.')
+  const read = readCsv(file.buffer)
+  if ('problem' in read) throw new RouteProblem(400, read.problem)
+  const problem = readingTableProblem(read.table)
+  if (problem !== null) throw new RouteProblem(400, problem)
+  const propertyId = await propertyOf(db, req)
+  const stock = await readStock(db)
+  const scoped = narrowToProperty(stock, propertyId)
+  const rules = rulesOf(stock.properties.find((p) => p.id === propertyId))
+  const closed = new Set(scoped.closedSettlements.map((c) => c.period))
+  const heating = closedHeatingOf(stock, propertyId, rules)
+  const meterById = new Map(scoped.meters.map((m) => [m.id, m]))
+  const plan = await planReadingImport(read.table, scoped, decisions, {
+    today: today(),
+    closedAt: (day) => {
+      const period = periodContaining(rules, day)
+      return closed.has(period.key) ? periodLabel(period) : null
+    },
+    heatingClosedAt: (meterId, day) => {
+      const meter = meterById.get(meterId)
+      return meter ? heatingClosedForReading(meter, day, heating.periods, heating.plants, scoped.units) : null
+    },
+    refusal: (reading) => readingRefusal(db, reading),
+  })
+  return { plan, token: readingImportToken(plan, decisions) }
+}
+const readingTablePreview = ({ plan, token }: ReadingTablePlan): ReadingImportPreview =>
+  ({ rows: plan.rows, choices: plan.choices, meters: plan.meters, ...(plan.numberQuestion ? { numberQuestion: plan.numberQuestion } : {}), summary: plan.summary, ready: plan.ready, token })
+app.get('/api/import/readings/template', (_req, res) => {
+  res.set('Content-Disposition', 'attachment; filename="zaehlerstaende-vorlage.csv"')
+  res.type('text/csv; charset=utf-8').send(csvTemplate(READING_TEMPLATE))
+})
+app.post('/api/import/readings/plan', tableUpload.single('table'), inRequest, async (req, res) => {
+  res.json(await readData(async (db) => readingTablePreview(await readingTablePlanOf(db, req))))
+})
+app.post('/api/import/readings', tableUpload.single('table'), inRequest, async (req, res) => {
+  const token: unknown = bodyObject(req).token
+  if (typeof token !== 'string' || token === '') throw new RouteProblem(400, 'Eingelesen wird nur, was die Vorschau gezeigt hat. Bitte zeigen Sie zuerst die Vorschau an.')
+  const result = await writeData(async (db): Promise<{ stale: ReadingTablePlan } | { done: number }> => {
+    const planned = await readingTablePlanOf(db, req)
+    if (planned.token !== token) return { stale: planned }
+    if (!planned.plan.ready) throw new RouteProblem(400, 'In dieser Tabelle ist nichts einzulesen, oder eine Rückfrage der Vorschau ist noch nicht beantwortet.')
+    await insertReadings(db, planned.plan.writes, newId, readingImportTitle(planned.plan.writes.length))
+    return { done: planned.plan.writes.length }
+  })
+  if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: readingTablePreview(result.stale) })
+  res.json({ ok: true, sentence: `${readingImportTitle(result.done)}.`, written: result.done })
+})
+
+// Mietverhältnisse aus einer CSV-Datei (#695, zweite Stufe), derselbe Ablauf. Regeln in tableImport/tenancyImport.ts.
+type TenancyTablePlan = { plan: TenancyImportPlan, token: string }
+async function tenancyTablePlanOf(db: Database, req: Request): Promise<TenancyTablePlan> {
+  const file = req.file
+  if (!file) throw new RouteProblem(400, 'Bitte wählen Sie eine CSV-Datei mit Mietverhältnissen.')
+  const decisions = tenancyDecisionsOf(bodyObject(req).decisions)
+  if (!decisions) throw new RouteProblem(400, 'Die Antworten auf die Rückfragen sind nicht lesbar. Bitte laden Sie die Seite neu.')
+  const read = readCsv(file.buffer)
+  if ('problem' in read) throw new RouteProblem(400, read.problem)
+  const problem = tenancyTableProblem(read.table)
+  if (problem !== null) throw new RouteProblem(400, problem)
+  const propertyId = await propertyOf(db, req)
+  const stock = await readStock(db)
+  const scoped = narrowToProperty(stock, propertyId)
+  const rules = rulesOf(stock.properties.find((p) => p.id === propertyId))
+  // Abgeschlossene Zeiträume des Objekts; ein Mietverhältnis, das einen davon berührt, wird nicht angelegt.
+  const closed = scoped.closedSettlements.flatMap((c) => {
+    const period = periodOfKey(rules, c.period)
+    return period ? [period] : []
+  }).sort((a, b) => compareText(a.from, b.from))
+  const heating = closedHeatingOf(stock, propertyId, rules)
+  const plan = await planTenancyImport(read.table, { units: scoped.units, tenancies: scoped.tenancies }, decisions, {
+    closedAt: (span) => {
+      const hit = closed.find((p) => compareText(span.start, p.to) <= 0 && (span.end === null || compareText(span.end, p.from) >= 0))
+      return hit ? periodLabel(hit) : null
+    },
+    heatingClosedAt: (unitId, span) => heatingClosedForTenancy(unitId, span, heating.periods, heating.plants, scoped.units),
+    refusal: (body) => tenancyRefusal(db, body),
+  })
+  return { plan, token: tenancyImportToken(plan, decisions) }
+}
+const tenancyTablePreview = ({ plan, token }: TenancyTablePlan): TenancyImportPreview =>
+  ({ entries: plan.entries, choices: plan.choices, units: plan.units, rows: plan.rows, summary: plan.summary, ready: plan.ready, token })
+app.get('/api/import/tenancies/template', (_req, res) => {
+  res.set('Content-Disposition', 'attachment; filename="mietverhaeltnisse-vorlage.csv"')
+  res.type('text/csv; charset=utf-8').send(csvTemplate(TENANCY_TEMPLATE))
+})
+app.post('/api/import/tenancies/plan', tableUpload.single('table'), inRequest, async (req, res) => {
+  res.json(await readData(async (db) => tenancyTablePreview(await tenancyTablePlanOf(db, req))))
+})
+app.post('/api/import/tenancies', tableUpload.single('table'), inRequest, async (req, res) => {
+  const token: unknown = bodyObject(req).token
+  if (typeof token !== 'string' || token === '') throw new RouteProblem(400, 'Eingelesen wird nur, was die Vorschau gezeigt hat. Bitte zeigen Sie zuerst die Vorschau an.')
+  const result = await writeData(async (db): Promise<{ stale: TenancyTablePlan } | { done: number }> => {
+    const planned = await tenancyTablePlanOf(db, req)
+    if (planned.token !== token) return { stale: planned }
+    if (!planned.plan.ready) throw new RouteProblem(400, 'In dieser Tabelle ist nichts einzulesen, oder eine Rückfrage der Vorschau ist noch nicht beantwortet.')
+    await insertTenancies(db, planned.plan.writes, newId, tenancyImportTitle(planned.plan.writes.length))
+    return { done: planned.plan.writes.length }
+  })
+  if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: tenancyTablePreview(result.stale) })
+  res.json({ ok: true, sentence: `${tenancyImportTitle(result.done)}.`, written: result.done })
+})
+
 app.get('/api/bank/accounts', async (_req, res) => {
   res.json(await readData((db) => readBankAccounts(db)))
 })
@@ -5741,6 +5865,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (full) return res.status(507).json({ error: full })
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/bank/')) return res.status(413).json({ error: BANK_TOO_BIG })
+    if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/import/')) return res.status(413).json({ error: TABLE_TOO_BIG })
     const limit = req.path === '/restore' ? RESTORE_MAX_BYTES : req.path.includes('letter-design') ? LETTER_DESIGN_LIMITS.paper : UPLOAD_MAX_BYTES
     const message =
       err.code === 'LIMIT_FILE_SIZE' ? `Die Datei ist größer als ${limit >= 1024 ** 3 ? `${limit / 1024 ** 3} GB` : `${limit / 1024 / 1024} MB`}.`

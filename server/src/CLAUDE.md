@@ -1260,6 +1260,72 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   über den Umsatz heben, die Art wechseln (außer Eingang und Ertrag) oder umhängen; „Ist das die Kaution?“ hängt die
   Zuordnung mit um. Lösen (`DELETE /api/bank/links/:id`) löscht das Ziel nur, wenn es aus dem Umsatz entstand.
 
+## Einlesen aus einer Tabelle (#695)
+
+Erste Stufe: **Zählerstände** aus einer CSV-Datei, zweite: **Mietverhältnisse** (unten). Ablauf wie beim Kontoauszug: `POST /api/import/readings/plan`
+(Trockenlauf, `DRY_RUN_ROUTES`) und `POST /api/import/readings` (neu geplant in der Schreibschlange, Marke, 409 mit neuer
+Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antworten als JSON im Feld `decisions`,
+`GET /api/import/readings/template` liefert die Vorlage. Das Objekt kommt aus `?property=`, nie aus einer Spalte.
+
+- **Lesen** ([tableImport/csv.ts](tableImport/csv.ts), rein): Trennzeichen aus der Kopfzeile (Semikolon, Komma,
+  Tabulator; eine Zeile `sep=;` davor nennt es und zählt nicht mit), Anführungszeichen, BOM, CRLF; die Kodierung errät `decodeText` aus bank/read.ts (UTF-8, sonst
+  Windows-1252), dazu UTF-16 mit Marke. Nur CSV, keine weitere Abhängigkeit. `line` zählt wie das Tabellenprogramm. Ein Anführungszeichen, das bis zum Ende offen bleibt, lehnt die Datei mit seiner Zeile ab (sonst wäre der Rest still eine Zelle).
+- **Planen** ([tableImport/readingImport.ts](tableImport/readingImport.ts), `planReadingImport`): je Zeile `new`,
+  `question`, `choose`, `skipped`, `duplicate` oder `rejected` (Typen in shared/types.ts). **Zähler nie geraten**: genau
+  ein Treffer über die Zählernummer (`numberKey`: ohne Groß und Klein und ohne Leerraum, „x1“ trifft „X 1“; führende
+  Nullen, Bindestriche und jedes andere Zeichen zählen), ohne Nummer über Name und Wohnung (`loose`: dieselben Wörter;
+  „Haus“ für den Zähler ohne Wohnung); sonst eine
+  Wahl je Zähler der Tabelle (`choices`, Kandidaten sind die passenden, ohne Treffer alle des Objekts), auch bei einer
+  Nummer, die der Bestand nicht kennt. **Trifft die Nummer, widersprechen aber Name oder Wohnung der Zeile** dem
+  gefundenen Zähler (`sameWords`: kein Widerspruch, wenn eine Angabe nur einen Teil der anderen nennt), ist die Zeile
+  eine Rückfrage mit beiden Angaben. **Spalten**: erkannt am Namen, eine Einheit in Klammern dahinter zählt nicht
+  („Stand (m³)“); passen zwei Spalten auf dieselbe Angabe („Wert“ und „Stand“), wird die Datei mit beiden Namen
+  abgelehnt; steht die Kopfzeile nicht in der ersten Zeile, sagt es die Meldung. **Eine Zeile mit mehr gefüllten Zellen
+  als die Kopfzeile wird abgelehnt** (ein Komma im Stand einer mit Komma getrennten Datei ergäbe sonst still 1234 statt
+  1234,5). Zahl über `parseNumberDe` (shared/numbers.ts, derselbe Leser wie die Formulare), **außer bei mehrdeutiger
+  Schreibweise** (`ambiguousNumber`: genau ein Punkt oder Komma vor genau drei Ziffern, „123.456“, „1,234“; aufgebaut
+  auf `ambiguousThousands` der Formulare): Die wird nie still gelesen. Beweisen die eindeutigen Werte der Spalte genau
+  eine Schreibweise (`numberStyleEvidence`: „98.5“ den Dezimalpunkt, „98,5“ oder „1.234,5“ die deutsche), gilt sie;
+  sonst ist die Zeile `ambiguous`, die Vorschau trägt `numberQuestion` (Beispiel, beide Lesarten, Zeilen), und erst die
+  Antwort `decisions.numbers` liest sie. Das Formular der Handeingabe bleibt bei #105.
+  Datum deutsch oder ISO (`parseDay`, kein zweistelliges Jahr, eine Uhrzeit außer Mitternacht wird abgelehnt). **Doppelte** (gleicher Zähler, Tag, Stand im Bestand oder
+  weiter oben in der Datei) werden übersprungen; derselbe Tag mit anderem Stand wird abgelehnt (zwei Ablesungen am
+  selben Tag verteilt die Berechnung nicht, #69). Am Tag eines erfassten Zählerwechsels gelten dessen beide Stände als erfasst, ein anderer wird mit dem Wechsel abgelehnt. Eine Antwort zur Wahl gilt nur mit einem Zähler aus `candidates`. **Rückfrage** aus `readingQuestionLines`
+  (shared/readingQuestion.ts, dieselbe Funktion wie im Fenster der Ablesung, #663), gegen den Bestand und die übrigen
+  Zeilen der Datei; eingelesen nur mit Bestätigung (`confirmed`). **Abgelehnt** mit „Zeile N: Grund“: unlesbar, Datum in
+  einem abgeschlossenen Zeitraum des Objekts (`closedAt`), und was der Wächter beim Speichern ablehnte
+  (`readingRefusal` in db/repository.ts, etwa der Versorgungszähler in einer abgeschlossenen Heizperiode). Ein
+  Zählerwechsel, eine Schätzung und ein Hinweis kommen nie aus der Tabelle. `ready` erst, wenn jede Wahl (Zähler, Schreibweise) beantwortet ist
+  und etwas zu schreiben bleibt.
+- **Schreiben** (`insertReadings` in db/repository.ts): alle Zeilen in einer Transaktion über `insertEntityIn`, ein
+  Eintrag im Verlauf mit der Zahl („24 Zählerstände aus einer Tabelle eingelesen“, `retitleCurrentGroup`); „Rückgängig“
+  nimmt genau sie zurück. Tests: reading-import.test.ts (jede Regel), api-tabelle-einlesen.test.ts (Routen, Objekt,
+  Abschluss, Zufallstest Einlesen und Rückgängig zeilengleich).
+- **Mietverhältnisse** (zweite Stufe, [tableImport/tenancyImport.ts](tableImport/tenancyImport.ts), `planTenancyImport`):
+  derselbe Ablauf unter `/api/import/tenancies` (`…/plan`, `…/template`). Gemeinsame Bausteine (Spaltennamen, `loose`,
+  `parseDay`) in [tableImport/tableText.ts](tableImport/tableText.ts). **Zeilen mit derselben Wohnung, demselben Mieter
+  (beide `loose`) und demselben Einzug sind ein Mietverhältnis**; jede nennt, was ab „Gilt ab“ gilt (leer: ab Einzug,
+  ein Monat wie `01.2025` ab dem Ersten), eine leere Zelle ändert nichts; eine Zeile ohne Einzug gehört zum einzigen
+  Mietverhältnis dieses Mieters in dieser Wohnung der Datei, sonst abgelehnt. Befund je Mietverhältnis (`entries`, Schlüssel
+  der Antworten ist die erste Zeile): `new`, `question`, `choose`, `skipped`, `duplicate`, `rejected`. **Nie raten**: die
+  Wohnung nur bei genau einem gleichen Namen im Objekt, sonst eine Wahl je Wohnung der Tabelle (`choices`, ohne Treffer alle
+  Wohnungen; eine Antwort mit einer Wohnung eines anderen Objekts gilt nicht). Widersprüche zwischen Zeilen (anderer Auszug,
+  anderer Betrag oder andere Personen ab demselben Monat bzw. Tag) und ein Betrag mit mehr als zwei Nachkommastellen
+  („1,200“; `parseEuroCell` über `parseNumberDe`) werden abgelehnt. **Prüfungen wie im Formular**: Personen zum Einzug
+  Pflicht (ganze Zahl ab 0), Auszug vor Einzug, Kalendertag, Stufe vor dem Einzug oder nach dem Auszug, Kaltmiete und
+  Vorauszahlung nur ab einem Monatsersten (der Einzug selbst darf mitten im Monat liegen, die erste Stufe gilt dann ab
+  seinem Monat), dazu `tenancyRefusal` (db/repository.ts: Verschmelzung und `guardTenancy` ohne Schreiben, etwa die
+  Wohnung mit Zimmern). **Eine abgelehnte Zeile nimmt ihr Mietverhältnis mit**, auch eine mit zu vielen Zellen; eine ohne Wohnung, ohne Mieter, mit unlesbarem oder ohne eindeutigen Einzug jedes, zu dem sie nach ihren übrigen Angaben gehören könnte (`mayBelong`), mit Satz, der sie nennt.
+  **Überschneidung** mit einem Mietverhältnis derselben Wohnung, im Bestand oder in der Datei (`overlapsOf`, wie das
+  Formular): Rückfrage, angelegt nur mit `confirmed`. **Angelegt wird nur Neues**: gibt es Wohnung, Mieter und Einzug
+  schon, ist es bei gleichem Auszug, gleichen Personen und Staffeln `duplicate`, sonst abgelehnt mit dem Unterschied; ein
+  erfasstes Mietverhältnis ändert das Einlesen nie. **Abgeschlossen**: berührt die Spanne Einzug bis Auszug einen
+  abgeschlossenen Zeitraum der Betriebskostenabrechnung des Objekts oder eine abgeschlossene getrennte Heizkostenabrechnung (Weg d) einer Anlage, die die Wohnung versorgt, abgelehnt; ebenso ein Stand eines Heizkostenverteilers, Wärme- oder Warmwasserzählers der versorgten Wohnung oder jedes Zählers der Anlage (Versorgung, Wärme fürs Warmwasser, Wärme gesamt) in einer solchen Heizperiode ([tableImport/heatingClosed.ts](tableImport/heatingClosed.ts); strenger als das Formular, das dort nur den Versorgungszähler sperrt, wie beim Abschluss der Betriebskosten). Der Rumpf ist der des Formulars (`persons`
+  = letzte Stufe); Kaution, Kontakt, IBAN, Art der Miete, Pauschalen und Heizstaffeln kommen nie aus der Tabelle.
+  Schreiben über `insertTenancies` (eine Transaktion, Verlauf „N Mietverhältnisse aus einer Tabelle eingelesen“). Tests:
+  tenancy-import.test.ts, api-tabelle-mietverhaeltnisse.test.ts. **Offen** (#695): Wohnungen mit Fläche und Zahlungen
+  einlesen; Formate der Tabellenprogramme außer CSV (keine zusätzliche Abhängigkeit).
+
 ## Der Schnappschuss (#55)
 
 [snapshot.ts](snapshot.ts): Die Berechnung liest den Speicher nicht selbst, sie bekommt einen

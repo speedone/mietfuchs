@@ -61,6 +61,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Erinnerung ans Backup einmal. „Cockpit öffnen“ und die Knöpfe der Fristen wechseln in das Objekt und sagen es. Wer ein
   Objekt hat, sieht nichts davon ([#700](https://github.com/speedone/mietfuchs/issues/700)).
 
+- Zählerstände und Mietverhältnisse aus einer Tabelle einlesen: „Zählerstände einlesen“ auf der Seite Zähler und
+  „Mietverhältnisse einlesen“ in den Stammdaten lesen eine CSV-Datei aus dem Tabellenprogramm ein (Semikolon oder Komma,
+  deutsche und technische Schreibweise von Zahlen und Daten; eine Vorlage gibt es im Fenster). Vor dem Speichern zeigt
+  eine Vorschau je Zeile bzw. Mietverhältnis, was geschieht, mit Zeile und Grund bei jeder Ablehnung; einen Zähler oder
+  eine Wohnung, die Mietfuchs nicht eindeutig kennt, wählen Sie aus. Schon Erfasstes wird übersprungen, abgeschlossene
+  Zeiträume bleiben unberührt, und im Verlauf nehmen Sie das Einlesen in einem Schritt zurück. Eine Änderung von Miete,
+  Vorauszahlung oder Personenzahl steht als weitere Zeile mit „Gilt ab“
+  ([#695](https://github.com/speedone/mietfuchs/issues/695)).
+
 ### Geändert
 
 - Mieterhöhung mit Vergleichswohnungen: Je Vergleichswohnung lässt sich unter „Aus Ihrem Bestand“ eine Ihrer übrigen

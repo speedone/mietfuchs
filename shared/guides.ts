@@ -97,8 +97,8 @@ const GUIDE_DATA = {
       { page: 'einstellungen', text: 'Beginnen Sie mit sich selbst: Tragen Sie in der Karte „Vermieter & Zahlung“ unter „Name des Vermieters“ Ihren Namen ein, dazu die „IBAN für Nachzahlungen“ und die „Anschrift des Vermieters“, und klicken Sie auf „Speichern“. Der Name steht als Absender und Unterschrift im Anschreiben, das Konto nennt es bei einer Nachzahlung.' },
       { page: 'stammdaten', text: 'Klicken Sie in der Karte „Objekt“ auf „Bearbeiten“, tragen Sie Bezeichnung und Adresse des Hauses ein und klicken Sie auf „Speichern“.' },
       { page: 'stammdaten', text: 'Legen Sie mit „+ Wohnung anlegen“ jede Wohnung des Hauses mit ihrer Wohnfläche an, auch eine, in der Sie selbst wohnen („Eigennutzung - Anteil trägt der Vermieter“). Tragen Sie bei dieser Wohnung auch „Personen im eigenen Haushalt“ ein, sonst tragen die Mieter bei Kosten nach Personenzahl Ihren Anteil mit.' },
-      { page: 'stammdaten', text: 'Legen Sie je Mieter mit „+ Mietverhältnis anlegen“ ein Mietverhältnis an: Wohnung, Name, „Einzug“, Personenzahl, die monatliche Vorauszahlung auf die Nebenkosten, wie sie im Mietvertrag steht, und unter „Kaltmiete je Monat“ die Kaltmiete. Die Abrechnung rechnet die Vorauszahlung laut Vertrag an; die Kaltmiete braucht sie nicht, wohl aber das Mietkonto für das Soll jedes Monats und die Steuerübersicht, die damit die Mieteinnahmen auf Miete und Umlagen aufteilt.' },
-      { page: 'zaehler', text: 'Haben die Wohnungen Wasserzähler, legen Sie sie jetzt an, noch vor den Kosten: mit „+ Zähler anlegen“ je Wohnung einen Zähler, dann mit „+ Ablesung anlegen“ den Stand zu Jahresbeginn (31.12. des Vorjahres) und zum Jahresende (31.12.). Erst mit Wohnungszählern steht bei den Kosten der Schlüssel „nach Verbrauch (Zähler)“ zur Wahl. Ohne Zähler überspringen Sie diesen Schritt.' },
+      { page: 'stammdaten', text: 'Legen Sie je Mieter mit „+ Mietverhältnis anlegen“ ein Mietverhältnis an: Wohnung, Name, „Einzug“, Personenzahl, die monatliche Vorauszahlung auf die Nebenkosten, wie sie im Mietvertrag steht, und unter „Kaltmiete je Monat“ die Kaltmiete. Die Abrechnung rechnet die Vorauszahlung laut Vertrag an; die Kaltmiete braucht sie nicht, wohl aber das Mietkonto für das Soll jedes Monats und die Steuerübersicht, die damit die Mieteinnahmen auf Miete und Umlagen aufteilt. Führen Sie Ihre Mieter bisher in einer Tabelle, liest „Mietverhältnisse einlesen“ sie aus einer CSV-Datei ein.' },
+      { page: 'zaehler', text: 'Haben die Wohnungen Wasserzähler, legen Sie sie jetzt an, noch vor den Kosten: mit „+ Zähler anlegen“ je Wohnung einen Zähler, dann mit „+ Ablesung anlegen“ den Stand zu Jahresbeginn (31.12. des Vorjahres) und zum Jahresende (31.12.). Erst mit Wohnungszählern steht bei den Kosten der Schlüssel „nach Verbrauch (Zähler)“ zur Wahl. Führen Sie die Stände bisher in einer Tabelle, liest „Zählerstände einlesen“ sie aus einer CSV-Datei ein. Ohne Zähler überspringen Sie diesen Schritt.' },
       { page: 'kosten', text: 'Erfassen Sie jede Rechnung des Jahres mit „+ Kostenposition anlegen“: Kostenart, Betrag und Umlageschlüssel. Das geht von Hand und ohne Datei; den Schlüssel schlägt Mietfuchs je Kostenart vor. Haben Sie Rechnungen als PDF oder Foto, können Sie sie stattdessen auf der Seite Belege im Eingang ablegen.' },
       { page: 'mietkonto', text: 'Tragen Sie im Mietkonto ein, was jeder Mieter gezahlt hat: einzeln mit „+ Zahlung anlegen“ oder, wenn pünktlich gezahlt wurde, mit „Monate als bezahlt erfassen …“. Die Steuerübersicht zählt als Einnahmen nur, was im Mietkonto als gezahlt steht. Die Abrechnung bleibt bei der Vorauszahlung laut Vertrag und meldet unter „Zu prüfen“ einen Rückstand, sobald Sie Zahlungen erfassen. Brauchen Sie nur die Abrechnung, überspringen Sie diesen Schritt; nötig ist er für die Steuerübersicht und um zu sehen, wer im Rückstand ist.' },
       { page: 'abrechnung', text: 'Auf der Seite Abrechnung stehen unter „Zu prüfen“ Fehler und Warnungen, die übrigen Hinweise unter der Übersicht in der Karte „Hinweise“; „Hier beheben →“ führt zum betroffenen Eintrag. Mit „Ansehen“ öffnen Sie die Abrechnung eines Mieters, „Rechenweg zeigen“ erklärt jede Zeile.' },
@@ -636,6 +636,70 @@ const GUIDE_DATA = {
       { text: 'Umsätze als CSV-Datei oder direkt bei der Bank abrufen kann Mietfuchs nicht; es liest nur Dateien im Format camt oder MT940.' },
     ],
     terms: ['bankImport', 'bankFormats', 'mixedAccount', 'rentalAccount', 'bankPayer', 'bankSuggestion', 'bankSetAside', 'bankCoverage', 'rentDue', 'paymentOrder', 'deposit'],
+  },
+  // #695: Zählerstände aus einer Tabelle (CSV) einlesen. Keine Rechtsaussage.
+  readingImport: {
+    group: 'year',
+    title: 'Zählerstände aus einer Tabelle einlesen',
+    applies: 'Sie führen Ihre Zählerstände bisher in einer Tabelle, oder Ihr Ablesedienst schickt sie als Datei, und Sie möchten sie nicht einzeln abtippen: mehrere Jahre, viele Zähler oder die Monatsstände eines Jahres.',
+    steps: [
+      { page: 'zaehler', text: 'Die Zähler selbst legen Sie vorher mit „+ Zähler anlegen“ an, am besten mit ihrer Zählernummer. Eingelesen werden nur Stände zu Zählern, die es im gewählten Objekt gibt; bei mehreren Objekten wählen Sie zuerst in der Seitenleiste das Objekt.' },
+      { page: 'zaehler', text: 'Klicken Sie auf „Zählerstände einlesen“ und laden Sie mit „Vorlage herunterladen (CSV)“ die Vorlage. Sie hat die Spalten Zählernummer, Zähler, Wohnung, Datum und Stand und eine Beispielzeile. Füllen Sie sie im Tabellenprogramm, oder benennen Sie die Spalten Ihrer eigenen Tabelle so und speichern Sie sie als CSV. Je Zeile genügt die Zählernummer; ohne Nummer nennen Sie Name und Wohnung des Zählers.' },
+      { page: 'zaehler', text: 'Wählen Sie die Datei. Das Fenster zeigt je Zeile, was geschieht: „wird eingelesen“, „schon erfasst“, „Rückfrage“ oder „abgelehnt“ mit Zeile und Grund. Gespeichert ist bis dahin nichts.' },
+      { page: 'zaehler', text: 'Kennt Mietfuchs einen Zähler der Tabelle nicht eindeutig, wählen Sie ihn im Feld darüber aus oder nehmen ihn mit „Nicht einlesen“ heraus; die Wahl gilt für alle Zeilen dieses Zählers. Eine Zeile mit Rückfrage, etwa ein Stand unter dem vorigen oder eine Zählernummer, zu der die Datei einen anderen Namen nennt, wird nur eingelesen, wenn Sie „Trotzdem einlesen“ anhaken.' },
+      { page: 'zaehler', text: 'Mit „Einlesen“ werden die Stände gespeichert und stehen danach unter den Ablesungen ihres Zählers. Unter „Verlauf“ steht das Einlesen als ein Eintrag; „Rückgängig …“ nimmt es in einem Schritt zurück.' },
+    ],
+    result: [
+      'Zahlen und Daten liest Mietfuchs in deutscher und technischer Schreibweise: 1.234,5 und 1234.5 sind derselbe Stand, 31.12.2025 und 2025-12-31 derselbe Tag. Trennzeichen (Semikolon oder Komma) und Zeichensatz erkennt es selbst.',
+      'Ein Stand, der mit demselben Zähler, Tag und Wert schon erfasst ist, wird übersprungen; dieselbe Datei zweimal einzulesen ändert nichts. Nennt die Tabelle für einen Tag einen anderen Stand als den erfassten, wird die Zeile abgelehnt und der erfasste bleibt.',
+      'Eine Zeile mit einem Datum in einem abgeschlossenen Abrechnungszeitraum wird abgelehnt; eine abgeschlossene Abrechnung ändert sich durch das Einlesen nie.',
+      'Geprüft wird wie im Fenster der Ablesung: Ein Stand unter dem vorigen oder über dem folgenden und ein Datum in der Zukunft sind Rückfragen, kein Verbot.',
+    ],
+    example: 'Der Kaltwasserzähler mit der Nummer 4711 steht am 31.12.2024 bei 100 m³. Ihre Tabelle hat 4 Zeilen: für die Nummer 4711 den Stand 142,5 am 31.12.2025, dieselbe Zeile ein zweites Mal, den Stand 90 am 30.06.2025 und für einen Zähler „Wasseruhr Keller“ den Stand 12. Die Vorschau zeigt: 1 Zeile wird eingelesen, 1 Zeile ist schon in der Tabelle und wird übersprungen, 1 Zeile hat eine Rückfrage, weil 90 m³ unter dem vorigen Stand 100 m³ liegt, und für 1 Zeile wählen Sie den Zähler aus, weil es „Wasseruhr Keller“ nicht gibt.',
+    caveats: [
+      { text: 'Prüfen Sie die Vorschau, bevor Sie einlesen: An den Ständen hängt bei einer Umlage nach Verbrauch, wie viel jeder Mieter zahlt. Eine Rückfrage ist meist ein Tippfehler in der Tabelle.' },
+      { text: 'Das Datum ist der Tag der Ablesung. Für den Stand zum Jahresende tragen Sie den wirklichen Ablesetag ein, nicht den Tag, an dem Sie die Tabelle füllen.' },
+      { text: 'Ein Stand wie 123.456 oder 1,234 lässt sich auf zwei Arten lesen: mit Nachkommastellen oder als Tausender. Zeigen die übrigen Stände der Spalte nicht, wie die Datei Zahlen schreibt, fragt die Vorschau danach und liest bis zu Ihrer Antwort nichts ein. In der Spalte Stand steht immer der Wert, den Mietfuchs gelesen hat; vergleichen Sie ihn mit Ihrer Tabelle.' },
+      { text: 'Speichert Ihr Tabellenprogramm mit Komma als Trennzeichen, zerfällt ein Stand wie 1234,5 ohne Anführungszeichen in zwei Zellen. Solche Zeilen lehnt die Vorschau ab; speichern Sie mit Semikolon.' },
+    ],
+    gaps: [
+      { text: 'Einen Zählerwechsel liest Mietfuchs nicht aus der Tabelle: Er braucht den Endstand des alten Zählers. Erfassen Sie ihn mit „+ Ablesung anlegen“ und dem Haken „Zählerwechsel“.' },
+      { text: 'Zähler und Wohnungen legt das Einlesen nicht an, und es liest nur CSV, nicht das eigene Dateiformat eines Tabellenprogramms. Mietverhältnisse liest „Mietverhältnisse einlesen“ auf der Seite Stammdaten ein.', issue: 695 },
+      { text: 'Geschätzte Stände und Hinweise zu einer Ablesung tragen Sie nach dem Einlesen an der Ablesung nach.' },
+    ],
+    terms: ['readingImport', 'meterReading'],
+  },
+  // #695, zweite Stufe: Mietverhältnisse aus einer Tabelle (CSV) einlesen. Keine Rechtsaussage; das Beispiel rechnet
+  // guides.test.ts mit dem Plan nach.
+  tenancyImport: {
+    group: 'year',
+    title: 'Mietverhältnisse aus einer Tabelle einlesen',
+    applies: 'Sie führen Ihre Mieter bisher in einer Tabelle und möchten sie beim Umstieg auf Mietfuchs nicht einzeln abtippen: mehrere Wohnungen, frühere Mieter oder Mieten, die sich über die Jahre geändert haben.',
+    steps: [
+      { page: 'stammdaten', text: 'Die Wohnungen legen Sie vorher mit „+ Wohnung anlegen“ an. Eingelesen werden nur Mietverhältnisse in Wohnungen des gewählten Objekts; bei mehreren Objekten wählen Sie zuerst in der Seitenleiste das Objekt.' },
+      { page: 'stammdaten', text: 'Klicken Sie in der Karte „Mietverhältnisse“ auf „Mietverhältnisse einlesen“ und laden Sie mit „Vorlage herunterladen (CSV)“ die Vorlage. Sie hat die Spalten Wohnung, Mieter, Einzug, Auszug, Personen, Kaltmiete, Vorauszahlung und Gilt ab und zwei Beispielzeilen. Füllen Sie sie im Tabellenprogramm, oder benennen Sie die Spalten Ihrer eigenen Tabelle so und speichern Sie sie als CSV.' },
+      { page: 'stammdaten', text: 'Je Mietverhältnis genügt eine Zeile mit Wohnung, Mieter, Einzug und Personenzahl. Hat sich die Kaltmiete, die Vorauszahlung oder die Personenzahl geändert, schreiben Sie eine weitere Zeile mit derselben Wohnung, demselben Mieter und demselben Einzug, nur mit der neuen Angabe und dem Tag in Gilt ab. Eine leere Zelle ändert nichts.' },
+      { page: 'stammdaten', text: 'Wählen Sie die Datei. Das Fenster zeigt je Mietverhältnis, was geschieht: „wird angelegt“, „schon erfasst“, „Rückfrage“ oder „abgelehnt“ mit Zeile und Grund, dazu die gelesenen Beträge. Gespeichert ist bis dahin nichts.' },
+      { page: 'stammdaten', text: 'Kennt Mietfuchs eine Wohnung der Tabelle nicht eindeutig, wählen Sie sie im Feld darüber aus oder nehmen sie mit „Nicht einlesen“ heraus. Überschneidet sich ein Mietverhältnis mit einem anderen in derselben Wohnung, wird es nur angelegt, wenn Sie „Trotzdem anlegen“ anhaken.' },
+      { page: 'stammdaten', text: 'Mit „Einlesen“ werden die Mietverhältnisse angelegt und stehen danach in der Karte „Mietverhältnisse“. Unter „Verlauf“ steht das Einlesen als ein Eintrag; „Rückgängig …“ nimmt es in einem Schritt zurück.' },
+    ],
+    result: [
+      'Ein eingelesenes Mietverhältnis ist ein gewöhnliches: Abrechnung, Mietkonto und Steuer rechnen mit ihm wie mit einem von Hand angelegten. Weitere Angaben wie Kaution, Anschrift oder IBAN tragen Sie danach im Formular nach.',
+      'Beträge und Daten liest Mietfuchs in deutscher und technischer Schreibweise: 650,00 und 650.00 sind derselbe Betrag, 01.03.2024 und 2024-03-01 derselbe Tag; Gilt ab darf auch nur den Monat nennen, etwa 01.2025.',
+      'Ein Mietverhältnis, das es mit Wohnung, Mieter und Einzug schon genau so gibt, wird übersprungen; dieselbe Datei zweimal einzulesen ändert nichts. Weicht die Tabelle von einem erfassten ab, wird es abgelehnt; geändert wird ein erfasstes Mietverhältnis nur im Formular.',
+      'Geprüft wird wie im Formular: Ein Auszug vor dem Einzug, ein Tag, den es nicht gibt, und eine fehlende Personenzahl werden abgelehnt. Ein Mietverhältnis, das in einem abgeschlossenen Abrechnungszeitraum bestünde, wird abgelehnt; eine abgeschlossene Abrechnung ändert sich durch das Einlesen nie.',
+    ],
+    example: 'Ihre Tabelle hat 4 Zeilen. Zwei nennen Familie Müller in der Wohnung EG links mit Einzug am 01.03.2024: die erste 2 Personen, 650,00 € Kaltmiete und 180,00 € Vorauszahlung, die zweite 200,00 € Vorauszahlung ab 01.01.2025. Die dritte nennt eine Wohnung Dachgeschoss, die es nicht gibt, die vierte einen Auszug am 31.12.2023 bei Einzug am 01.03.2024. Die Vorschau zeigt 3 Mietverhältnisse: 1 wird angelegt, mit 180,00 € Vorauszahlung und ab 01.2025 200,00 €; für 1 wählen Sie die Wohnung; 1 wird abgelehnt, weil der Auszug vor dem Einzug liegt.',
+    caveats: [
+      { text: 'Prüfen Sie die Vorschau, bevor Sie einlesen: Die Vorauszahlung rechnet die Abrechnung an, und die Kaltmiete ist das Soll im Mietkonto. Eine Ablehnung ist meist ein Tippfehler in der Tabelle.' },
+      { text: 'Kaltmiete und Vorauszahlung gelten ab einem Monatsersten. Schreiben Sie in Gilt ab den Ersten des Monats oder nur den Monat; ein anderer Tag wird abgelehnt. Die Personenzahl gilt ab dem Tag, den Gilt ab nennt.' },
+      { text: 'Speichert Ihr Tabellenprogramm mit Komma als Trennzeichen, zerfällt ein Betrag wie 650,50 ohne Anführungszeichen in zwei Zellen. Solche Zeilen lehnt die Vorschau ab, und mit ihnen ihr ganzes Mietverhältnis; speichern Sie mit Semikolon.' },
+    ],
+    gaps: [
+      { text: 'Wohnungen und Zahlungen legt das Einlesen nicht an, und es liest nur CSV, nicht das eigene Dateiformat eines Tabellenprogramms.', issue: 695 },
+      { text: 'Kaution, Kontakt, IBAN, Art der Miete und Pauschalen kommen nicht aus der Tabelle; Sie tragen sie nach dem Einlesen im Formular des Mietverhältnisses nach.' },
+    ],
+    terms: ['tenancyImport', 'readingImport'],
   },
   // Heizung PR 7 (#97, Durchsicht von #233): eine Versorgerrechnung über die Heizperiode hinaus.
   supplierInvoice: {

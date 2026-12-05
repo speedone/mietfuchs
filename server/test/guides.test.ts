@@ -22,6 +22,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readCsv } from '../src/tableImport/csv.ts'
+import { NO_DECISIONS, planReadingImport, READING_COLUMNS } from '../src/tableImport/readingImport.ts'
+import { NO_TENANCY_DECISIONS, planTenancyImport, TENANCY_COLUMNS } from '../src/tableImport/tenancyImport.ts'
 import { GLOSSARY } from '../../shared/glossary.ts'
 import { GUIDES, GUIDE_PAGES, type GuideId } from '../../shared/guides.ts'
 import { computeSettlement, taxReport } from '../src/calc.ts'
@@ -62,7 +65,7 @@ const CLOSED_ISSUES: readonly number[] = [97, 99, 210, 218]
 // ---------- Aufbau ----------
 
 test('Anleitungen: die Vermietungsarten aus #164 und der Abrechnungszeitraum (#208), jede mit allen fünf Abschnitten', () => {
-  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'rentIncrease', 'bankStatement', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup'])
+  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup'])
   const titles = ids.map((id) => GUIDES[id].title)
   assert.equal(new Set(titles).size, titles.length, 'doppelter Titel')
   for (const id of ids) {
@@ -724,6 +727,39 @@ const checks: Record<GuideId, () => void | Promise<void>> = {
     assert.equal(code.split('-').length, 3)
     inOrder(GUIDES.pairing.example, [`${CODE_LENGTH} Zeichen`, `${PAIRING_MINUTES} Minuten`, String(DEFAULT_PORTS[0]), `${MAX_DEVICES} Programmfenster`], 'pairing')
     inOrder(GLOSSARY.pairingCode.example, [`${PAIRING_MINUTES} Minuten`, String(DEFAULT_PORTS[0])], 'pairingCode')
+  },
+  // #695: das Beispiel mit dem Plan des Einlesens nachgerechnet: eine Zeile neu, eine doppelt, eine Rückfrage, eine Wahl.
+  readingImport: async () => {
+    const read = readCsv(Buffer.from('Zählernummer;Zähler;Wohnung;Datum;Stand\n4711;;;31.12.2025;142,5\n4711;;;31.12.2025;142,5\n4711;;;30.06.2025;90\n;Wasseruhr Keller;;31.12.2025;12\n'))
+    if ('problem' in read) assert.fail(read.problem)
+    const plan = await planReadingImport(read.table, {
+      units: [{ id: 'u', name: 'EG' }],
+      meters: [{ id: 'm', name: 'Kaltwasser', unitId: 'u', type: 'kaltwasser', unit: 'm³', meterNumber: '4711' }],
+      readings: [{ meterId: 'm', date: '2024-12-31', value: 100 }],
+    }, NO_DECISIONS, { today: '2026-01-15', closedAt: () => null, heatingClosedAt: () => null, refusal: async () => null })
+    assert.deepEqual(plan.rows.map((r) => r.status), ['new', 'duplicate', 'question', 'choose'])
+    assert.match(plan.rows[2]?.message ?? '', /Der Stand 90 m³ liegt unter dem vorigen Stand 100 m³/)
+    const s = plan.summary
+    inOrder(GUIDES.readingImport.example, ['4711', '100 m³', `${s.total} Zeilen`, '142,5', '90', `${s.write} Zeile wird eingelesen`, `${s.duplicates} Zeile ist schon`, `${s.unconfirmed} Zeile hat eine Rückfrage`, '90 m³', '100 m³', `${s.open} Zeile wählen Sie den Zähler`], 'readingImport')
+    inOrder(GLOSSARY.readingImport.example, [`${s.total} Zeilen`, '100 m³', '142,5', '90'], 'readingImport (Lexikon)')
+    assert.match(GUIDES.readingImport.steps.map((x) => x.text).join(' '), new RegExp(READING_COLUMNS.join(', ').replace(', Stand', ' und Stand')))
+  },
+  // #695, zweite Stufe: das Beispiel mit dem Plan nachgerechnet: zwei Zeilen ein Mietverhältnis mit Staffel, eine
+  // unbekannte Wohnung, ein Auszug vor dem Einzug.
+  tenancyImport: async () => {
+    const read = readCsv(Buffer.from('Wohnung;Mieter;Einzug;Auszug;Personen;Kaltmiete;Vorauszahlung;Gilt ab\n' +
+      'EG links;Familie Müller;01.03.2024;;2;650,00;180,00;\nEG links;Familie Müller;01.03.2024;;;;200,00;01.01.2025\n' +
+      'Dachgeschoss;Herr Lang;01.05.2024;;1;;;\nEG links;Frau Kurz;01.03.2024;31.12.2023;1;;;\n'))
+    if ('problem' in read) assert.fail(read.problem)
+    const plan = await planTenancyImport(read.table, { units: [{ id: 'u', name: 'EG links' }], tenancies: [] }, NO_TENANCY_DECISIONS, { closedAt: () => null, heatingClosedAt: () => null, refusal: async () => null })
+    assert.deepEqual(plan.entries.map((e) => e.status), ['new', 'choose', 'rejected'])
+    assert.match(plan.entries[2]?.message ?? '', /Auszug \(31\.12\.2023\) liegt vor dem Einzug/)
+    assert.deepEqual(plan.writes[0]?.prepayments, [{ from: '2024-03', monthlyCents: 18000 }, { from: '2025-01', monthlyCents: 20000 }])
+    const s = plan.summary
+    inOrder(GUIDES.tenancyImport.example, [`${plan.rows} Zeilen`, '01.03.2024', '2 Personen', '650,00 €', '180,00 €', '200,00 €', '01.01.2025', '31.12.2023', '01.03.2024',
+      `${s.total} Mietverhältnisse`, `${s.write} wird angelegt`, '180,00 €', '01.2025', '200,00 €', `für ${s.open} wählen Sie die Wohnung`, `${s.rejected} wird abgelehnt`], 'tenancyImport')
+    inOrder(GLOSSARY.tenancyImport.example, ['01.03.2024', '180,00 €', '200,00 €', '01.01.2025', '1 Mietverhältnis', '180,00 € ab 03.2024', '200,00 € ab 01.2025'], 'tenancyImport (Lexikon)')
+    assert.match(GUIDES.tenancyImport.steps.map((x) => x.text).join(' '), new RegExp(TENANCY_COLUMNS.join(', ').replace(', Gilt ab', ' und Gilt ab')))
   },
   // Datensicherung: Spanne der Erinnerung (backupMark.ts), Takt und Zahl der Vorversionen (priorVersions.ts) und die
   // Aufbewahrung des Verlaufs (journal.ts); dazu, dass genau an der Grenze noch nicht erinnert wird.

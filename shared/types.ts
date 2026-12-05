@@ -4118,3 +4118,90 @@ export type BankImportPreview = {
 export type BankLinkPart = { tenancyId: string; amountCents: number; target: BankLinkTarget }
 export type BankLinkDecision = { transactionId: string; parts: BankLinkPart[] } | { transactionId: string; setAside: BankSetAside }
 export type BankLinkPreview = { problems: { transactionId: string; message: string }[]; sentence: string; token: string }
+
+// ---------- Einlesen aus einer Tabelle (#695) ----------
+// Zählerstände aus einer CSV-Datei: Die Vorschau nennt je Zeile, was geschähe. `new` wird eingelesen; `question`
+// trägt die Rückfrage der Ablesung (#663) und wird nur mit Bestätigung eingelesen (`confirmed`); `choose` wartet auf
+// die Wahl des Zählers (`choiceKey`); `ambiguous` trägt einen Stand, der sich auf zwei Arten lesen lässt („123.456“),
+// und wartet auf die Schreibweise der Datei (`numberQuestion`); `skipped` ist vom Vermieter ausgenommen; `duplicate` steht schon im Bestand
+// oder weiter oben in der Datei; `rejected` nennt Zeile und Grund in einem Satz.
+export type ReadingImportStatus = 'new' | 'question' | 'choose' | 'ambiguous' | 'skipped' | 'duplicate' | 'rejected'
+export type ReadingImportRow = {
+  line: number
+  // Wie die Zeile den Zähler nennt (Nummer, Name, Wohnung, was davon dasteht), Datum und Stand wie in der Datei.
+  meterText: string
+  dateText: string
+  valueText: string
+  status: ReadingImportStatus
+  meterId?: string
+  date?: string
+  value?: number
+  message?: string
+  choiceKey?: string
+  confirmed?: boolean
+}
+// Ein Zähler der Tabelle, den der Bestand nicht eindeutig kennt: `candidates` sind die Zähler zur Wahl (mehrere
+// passende, sonst alle des Objekts), `lines` die Zeilen, die daran hängen.
+export type ReadingImportChoice = { key: string; text: string; reason: string; candidates: string[]; lines: number[] }
+export type ReadingImportSummary = { total: number; write: number; unconfirmed: number; open: number; ambiguous: number; skipped: number; duplicates: number; rejected: number }
+// Stände, die sich deutsch (Komma für Nachkommastellen) oder technisch (Punkt) lesen lassen, ohne dass die übrigen
+// Werte der Spalte es entscheiden: ein Beispiel mit beiden Lesarten und die betroffenen Zeilen. `conflict`: Die Spalte
+// trägt eindeutige Werte beider Schreibweisen.
+export type ReadingImportNumberQuestion = { example: string; german: number; technical: number; lines: number[]; conflict: boolean }
+export type ReadingImportPreview = {
+  rows: ReadingImportRow[]
+  choices: ReadingImportChoice[]
+  // `unit`: die Einheit des Zählers, für den gelesenen Stand in der Vorschau.
+  meters: { id: string; label: string; unit: string }[]
+  numberQuestion?: ReadingImportNumberQuestion
+  summary: ReadingImportSummary
+  ready: boolean
+  token: string
+}
+// Die Antworten: je Zähler der Tabelle (`ReadingImportChoice.key`) die Kennung des gewählten Zählers oder leer für
+// „nicht einlesen“, die Zeilen, deren Rückfrage bestätigt ist, und die Schreibweise mehrdeutiger Stände.
+export type ReadingImportDecisions = { meters: Record<string, string>; confirmed: number[]; numbers?: 'german' | 'technical' }
+
+// Mietverhältnisse aus einer CSV-Datei (#695, zweite Stufe). Zeilen mit derselben Wohnung, demselben Mieter und demselben
+// Einzug sind ein Mietverhältnis; jede Zeile nennt, was ab „Gilt ab“ gilt (ohne Angabe ab Einzug). Die Vorschau nennt je
+// Mietverhältnis, was angelegt würde: `new` wird angelegt; `question` überschneidet sich mit einem anderen derselben
+// Wohnung und wird nur mit Bestätigung angelegt (`confirmed`, Schlüssel ist die erste Zeile); `choose` wartet auf die
+// Wahl der Wohnung (`choiceKey`); `skipped` ist vom Vermieter ausgenommen; `duplicate` gibt es schon genau so;
+// `rejected` nennt Zeile und Grund in ganzen Sätzen.
+export type TenancyImportStatus = 'new' | 'question' | 'choose' | 'skipped' | 'duplicate' | 'rejected'
+export type TenancyImportEntry = {
+  // Die Zeilen der Datei, die zu diesem Mietverhältnis gehören; die erste ist seine Kennung in den Antworten.
+  lines: number[]
+  // Wie die Datei Wohnung, Mieter und Einzug nennt.
+  unitText: string
+  tenantName: string
+  startText: string
+  status: TenancyImportStatus
+  message?: string
+  choiceKey?: string
+  confirmed?: boolean
+  // Was gelesen wurde (fehlt, wo die Zeilen es nicht hergeben).
+  unitId?: string
+  start?: string
+  end?: string | null
+  personHistory?: PersonEntry[]
+  baseRents?: PrepaymentEntry[]
+  prepayments?: PrepaymentEntry[]
+}
+export type TenancyImportSummary = { total: number; write: number; unconfirmed: number; open: number; skipped: number; duplicates: number; rejected: number }
+// Eine Wohnung der Tabelle, die der Bestand nicht eindeutig kennt: `candidates` sind die Wohnungen des Objekts zur Wahl,
+// `lines` die Zeilen, die daran hängen.
+export type TableImportChoice = { key: string; text: string; reason: string; candidates: string[]; lines: number[] }
+export type TenancyImportPreview = {
+  entries: TenancyImportEntry[]
+  choices: TableImportChoice[]
+  units: { id: string; label: string }[]
+  // Zahl der Zeilen der Datei ohne Kopfzeile.
+  rows: number
+  summary: TenancyImportSummary
+  ready: boolean
+  token: string
+}
+// Die Antworten: je Wohnung der Tabelle die Kennung der gewählten Wohnung oder leer für „nicht einlesen“, und die
+// Mietverhältnisse (erste Zeile), deren Rückfrage bestätigt ist.
+export type TenancyImportDecisions = { units: Record<string, string>; confirmed: number[] }

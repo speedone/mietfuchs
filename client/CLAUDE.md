@@ -149,6 +149,24 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Steht ein Monat im Feld, sagt ein Satz darunter die Wirkung (`BANK_MONTH_HINT`: Tilgung und Steuerübersicht). Konten in [BankAccountsCard.tsx](src/components/BankAccountsCard.tsx), gemerkte Zahler mit „Entfernen …“ in [BankPayersCard.tsx](src/components/BankPayersCard.tsx). Trägt eine Rückfrage `suggestion`, belegt das Fenster die Antwort vor (nur ohne eigene Antwort) und nennt den Grund am Feld „Mietverhältnis“. **Nichts
   davon geht in den Browserspeicher**: Rückfragen der Vorschau nennen private Umsätze. Der Eingang der Belege setzt an
   die Ablehnung eines Auszugs (`isBankFileError`) den Knopf „Zur Seite Kontoauszug“.
+- **Zählerstände einlesen** (#695, [ReadingImportDrawer.tsx](src/components/ReadingImportDrawer.tsx), Logik in
+  [readingImportView.ts](src/readingImportView.ts)): „Zählerstände einlesen“ im Seitenkopf der Seite Zähler öffnet ein
+  Seitenfenster nach dem Muster des Kontoauszugs (Primärknopf „Einlesen“, Ausnahme in S16): Vorlage als Link mit
+  `download`, Dateifeld, dann die Vorschau des Servers je Zeile (Kennzeichen mit Wort aus `STATUS_BADGE`, Grund
+  darunter). Jede Antwort plant neu (Folgenummer), 409 zeigt die neue Vorschau. Ein nicht eindeutiger Zähler ist ein
+  Auswahlfeld je Zähler der Tabelle (Kandidaten des Servers, dazu „Nicht einlesen“), eine Rückfrage ein Häkchen
+  „Trotzdem einlesen“ an der Zeile, ein mehrdeutiger Stand („123.456“) ein Auswahlfeld mit beiden Lesarten für die ganze
+  Datei (`numberOptions`); nichts davon speichert. Die Spalte „Stand“ zeigt den **gelesenen** Wert deutsch mit Einheit und,
+  wenn er vom Text der Datei abweicht, beides (`standText`: „123,456 m³ (Datei: 123.456)“); die Spalte „Zähler“ nennt
+  unter dem gefundenen Zähler immer, was die Datei schrieb. Welche Zeile was wird, entscheidet nur der Server. Von den
+  Zeilen ohne Befund zeigt die Tabelle die ersten 200 (`shownRows`), jede mit Befund immer. Die Mitteilung danach nennt
+  den Rückweg über den Verlauf. Das Objekt ist das gewählte (`withProperty`).
+- **Mietverhältnisse einlesen** (#695, [TenancyImportDrawer.tsx](src/components/TenancyImportDrawer.tsx), Logik in
+  [tenancyImportView.ts](src/tenancyImportView.ts)): „Mietverhältnisse einlesen“ in der Karte „Mietverhältnisse“ der
+  Stammdaten (neben „+ Mietverhältnis anlegen“, ohne Wohnung gesperrt mit demselben Grund) öffnet ein Seitenfenster nach
+  demselben Muster: je Mietverhältnis eine Zeile (Zeilen der Datei, Wohnung, Mieter, gelesene Angaben aus `entryDetails`,
+  Kennzeichen aus `TENANCY_STATUS_BADGE`), eine Wahl je unbekannter Wohnung (dazu „Nicht einlesen“), „Trotzdem anlegen“
+  bei einer Überschneidung. Danach lädt die Seite den Bestand der App neu.
 - **Von Hand erfassen aus dem Beleg** (#490 PR 3, #487 Teil 2, Logik in [receiptForm.ts](src/receiptForm.ts)): „Von Hand
   erfassen“ steht an jedem Beleg unter „Ohne Position“ (nicht neben „Weiter prüfen“; ohne KI als Primärknopf, gesperrt
   bei ungespeichertem Objekt oder Jahr) und an `KeptReceipt` im Eingang; Zählerfoto (Seite Zähler) und

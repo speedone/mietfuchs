@@ -564,6 +564,8 @@ const DRAWER_VERB_EXCEPTIONS = new Map<string, { verb: string | readonly string[
   ['./components/BankImportDrawer.tsx', { verb: 'Einlesen', why: 'das Fenster liest einen Kontoauszug ein (#188); angelegt wird dabei nichts von Hand' }],
   ['./components/RentLetterDrawer.tsx', { verb: 'Drucken', why: 'das Fenster druckt den Auszug des Mietkontos oder die Zahlungserinnerung zur Miete (#696); gespeichert wird nichts' }],
   ['./components/SettlementReminder.tsx', { verb: 'Drucken', why: 'das Fenster druckt die Zahlungserinnerung zu einer offenen Nachzahlung (#763); gespeichert wird nichts' }],
+  ['./components/ReadingImportDrawer.tsx', { verb: 'Einlesen', why: 'das Fenster liest Zählerstände aus einer Tabelle ein (#695), wie der Kontoauszug; angelegt wird dabei nichts von Hand' }],
+  ['./components/TenancyImportDrawer.tsx', { verb: 'Einlesen', why: 'das Fenster liest Mietverhältnisse aus einer Tabelle ein (#695), wie die Zählerstände; „Anlegen“ hieße, es entstehe eines von Hand' }],
   ['./components/PrintDrawer.tsx', { verb: 'Drucken', why: 'das Fenster druckt die Abrechnung; die Druckeinstellungen speichert ihr eigenes „Speichern“ am Entwurf' }],
 ])
 // Primärknöpfe im Seitenfenster, die ihren Text aus einem Ausdruck nehmen, mit Grund.

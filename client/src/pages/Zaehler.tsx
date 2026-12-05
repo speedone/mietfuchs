@@ -16,6 +16,7 @@ import { useProperty, withProperty } from '../property'
 import Drawer from '../components/Drawer'
 import DisclosureButton from '../components/DisclosureButton'
 import ReadingSheetDrawer from '../components/ReadingSheetDrawer'
+import ReadingImportDrawer from '../components/ReadingImportDrawer'
 import { SheetPrinter } from '../components/ReadingSheet'
 import { todayIso, type ReadingSheet } from '../readingSheet'
 import { CalcNotice, NoticeBox } from '../components/Notice'
@@ -100,6 +101,8 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement }:
   const estimateHelpId = useId()
   // Ableseformular (#320): Auswahl im Seitenfenster, danach das Blatt zum Drucken.
   const [sheetChoice, setSheetChoice] = useState(false)
+  // Zählerstände aus einer Tabelle einlesen (#695): ein eigenes Seitenfenster mit Vorschau.
+  const [importing, setImporting] = useState(false)
   const [sheet, setSheet] = useState<ReadingSheet | null>(null)
   const closeSheet = useCallback(() => setSheet(null), [])
   const readingError = useFormError<ReadingField>()
@@ -281,6 +284,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement }:
         // Die Seitenaktion steht im Seitenkopf wie „+ Kostenposition anlegen“ (#346 Schritt 7b); vorher unten in der Karte.
         actions={<>
           <button className="btn secondary" onClick={() => setSheetChoice(true)}>Ableseformular drucken</button>
+          <button className="btn secondary" onClick={() => setImporting(true)}>Zählerstände einlesen</button>
           <button className="btn" onClick={() => { meterErrors.clear(); setMarkedYear(''); setMeterForm(emptyMeterForm()) }}>+ Zähler anlegen</button>
         </>}
       />
@@ -339,6 +343,14 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement }:
       </Card>
       </LoadGate>
 
+      {importing && (
+        <ReadingImportDrawer propertyId={propertyId} onClose={() => setImporting(false)}
+          onDone={(message) => {
+            setImporting(false)
+            toast(message)
+            void load()
+          }} />
+      )}
       {sheetChoice && (
         <ReadingSheetDrawer
           meters={meters}

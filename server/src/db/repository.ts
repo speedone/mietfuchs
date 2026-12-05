@@ -1443,6 +1443,53 @@ export async function insertPayments(db: Database, bodies: readonly unknown[], n
   return ids
 }
 
+// Zählerstände aus einer Tabelle (#695): alle in einer Transaktion, ganz oder gar nicht, je Rumpf dieselbe
+// Verschmelzung und derselbe Wächter wie POST /api/readings. Ein Eintrag im Verlauf mit der Zahl im Satz; „Rückgängig“
+// nimmt genau diese Ablesungen wieder heraus.
+export async function insertReadings(db: Database, bodies: readonly unknown[], newId: () => string, title: string): Promise<string[]> {
+  const ids = bodies.map(() => newId())
+  await db.transaction(async (tx) => {
+    for (const [i, body] of bodies.entries()) await insertEntityIn(tx, 'readings', ids[i] ?? newId(), body)
+    if (bodies.length > 0) await retitleCurrentGroup(tx, title)
+  })
+  return ids
+}
+
+// Was der Wächter beim Anlegen dieser Ablesung ablehnte, als Satz, ohne zu schreiben; `null`, wenn er sie annähme. Für
+// die Vorschau des Einlesens aus einer Tabelle (#695): Sie zeigt die Ablehnung je Zeile, bevor etwas gespeichert wird.
+export async function readingRefusal(db: Executor, body: unknown): Promise<string | null> {
+  try {
+    await guardReading(db, null, mergeReading(emptyReading(''), body))
+    return null
+  } catch (err) {
+    if (err instanceof HeatingError) return err.message
+    throw err
+  }
+}
+
+// Mietverhältnisse aus einer Tabelle (#695, zweite Stufe): wie `insertReadings`, je Rumpf dieselbe Verschmelzung und
+// derselbe Wächter wie POST /api/tenancies.
+export async function insertTenancies(db: Database, bodies: readonly unknown[], newId: () => string, title: string): Promise<string[]> {
+  const ids = bodies.map(() => newId())
+  await db.transaction(async (tx) => {
+    for (const [i, body] of bodies.entries()) await insertEntityIn(tx, 'tenancies', ids[i] ?? newId(), body)
+    if (bodies.length > 0) await retitleCurrentGroup(tx, title)
+  })
+  return ids
+}
+
+// Was der Wächter beim Anlegen dieses Mietverhältnisses ablehnte, als Satz, ohne zu schreiben; `null`, wenn er es
+// annähme. Abgefangen werden nur die Ablehnungen mit Satz (400); alles andere ist ein Fehler und kracht.
+export async function tenancyRefusal(db: Executor, body: unknown): Promise<string | null> {
+  try {
+    await guardTenancy(db, null, mergeTenancy(emptyTenancy(''), body), body)
+    return null
+  } catch (err) {
+    if (err instanceof HeatingError || err instanceof RentDataError || err instanceof DepositHoldError) return err.message
+    throw err
+  }
+}
+
 // Das Formular eines Mietverhältnisses kennt einen älteren Stand als den gespeicherten
 // (Laienprobe B1, shared/tenancyStamp.ts). Gespeichert wird dann nichts: Das Formular schickt alle
 // Staffeln, und ein Ersetzen mit dem alten Stand löschte, was ein anderer Weg inzwischen geschrieben
