@@ -50,7 +50,8 @@ export type RentStatementLetter = Frame & {
   notDemandableNote: string | null
   summary: { label: string; value: string }[]
   // Nachzahlungen und Guthaben aus Abrechnungen dieses Mieters, gesondert vom Soll der Monate.
-  claims: { key: string; label: string; result: string; paid: string | null; state: string }[]
+  // `notes` (Integrationsdurchsicht 0.21 K1): nachgezahlte Vorauszahlungen und ihr Ausgleich mit dem Rückstand (#790).
+  claims: { key: string; label: string; result: string; paid: string | null; notes: string[]; state: string }[]
 }
 export type RentReminderLetter = Frame & {
   subject: string
@@ -148,7 +149,13 @@ export function rentStatementLetter(i: Input & { claims: readonly SettlementClai
     summary,
     claims: i.claims.filter((c) => c.tenancyId === s.tenancyId).map((c) => {
       const v = claimView(c)
-      return { key: c.key, label: c.label, result: v.result, paid: v.paid, state: v.badge.text }
+      // Die Zahl des Servers in der Anrede des Briefs; der Satz zum Ausgleich ist der des Mietkontos (`claimView`).
+      const later = c.laterPrepaymentCents ?? 0
+      const notes = [
+        ...(later > 0 ? [`Gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet: ${fmtEuro(later)}; sie stehen Ihnen zu`] : []),
+        ...(v.offset ? [v.offset] : []),
+      ]
+      return { key: c.key, label: c.label, result: v.result, paid: v.paid, notes, state: v.badge.text }
     }),
   }
 }

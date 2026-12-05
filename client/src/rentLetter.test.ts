@@ -196,6 +196,13 @@ test('Auszug: Nachzahlungen und Guthaben aus Abrechnungen des Mieters stehen get
     ['Abrechnung 2025', 'Nachzahlung 300,00 €', 'gezahlt 100,00 € (10.03.2026)', '200,00 € offen'],
     ['Abrechnung Heizkosten 2024/2025', 'Guthaben 50,00 €', 'erstattet oder verrechnet 50,00 € (01.02.2026)', 'erstattet'],
   ])
+  // Integrationsdurchsicht 0.21 K1: nachgezahlte Vorauszahlungen (#790) und ihr Ausgleich mit dem Rückstand stehen beim Posten.
+  const later = rentStatementLetter({ ...base, view: VIEW, claims: [claim({ dueCents: 35000, laterPrepaymentCents: 15000, openCents: -15000, rentArrearsOffsetCents: 15000, payments: [{ paymentId: 'p', date: '2026-02-25', cents: 35000 }] })] })
+  expect(later.claims.map((c) => c.notes.map(flat))).toEqual([[
+    'Gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet: 150,00 €; sie stehen Ihnen zu',
+    'Der Betrag gleicht sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.',
+  ]])
+  expect(v.claims.map((c) => c.notes)).toEqual([[], []])
   // Fremde Posten stehen nie im Brief an diesen Mieter.
   expect(rentStatementLetter({ ...base, view: VIEW, claims: [claim({ tenancyId: 'andere' })] }).claims).toEqual([])
 })

@@ -49,7 +49,7 @@ function StatementBody({ letter: v }: { letter: RentStatementLetter }) {
               {v.claims.map((c) => (
                 <tr key={c.key}>
                   <td>{softBreak(c.label)}</td>
-                  <td>{c.result}{c.paid && <div>{c.paid}</div>}</td>
+                  <td>{c.result}{c.paid && <div>{c.paid}</div>}{c.notes.map((n) => <div key={n}>{n}</div>)}</td>
                   <td>{c.state}</td>
                 </tr>
               ))}
