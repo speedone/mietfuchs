@@ -32,7 +32,7 @@ test('Ausstattung: anlegen, lesen, Voreinstellungen und Prüfungen beim Anlegen'
   try {
     const { unit } = await stock(s)
     const bath = await post<Equipment>(s, '/api/equipment', { unitId: unit.id, kind: 'bathroom', label: '', quantity: 1, installedOn: '2019' })
-    assert.equal(bath.label, 'Bad', 'ohne Bezeichnung die der Art')
+    assert.equal(bath.label, 'Bad/Sanitär', 'ohne Bezeichnung die der Art')
     assert.equal(bath.installedOn, '2019')
     assert.equal(bath.unitId, unit.id)
     assert.ok(bath.propertyId)

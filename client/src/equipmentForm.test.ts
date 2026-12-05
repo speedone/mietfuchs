@@ -131,13 +131,13 @@ describe('Formular eines Geräts', () => {
   })
 
   it('zeigt ein gespeichertes Gerät so, wie es gespeichert ist, und schickt es unverändert zurück', () => {
-    const saved = eq({ id: 'e1', kind: 'stove', label: 'Kaminofen', quantity: 2, installedOn: '2018-03', ownership: 'tenant', tenantTenancyId: 't1', tenantReimbursed: true, note: 'im Wohnzimmer' })
+    const saved = eq({ id: 'e1', kind: 'stove', label: 'Feuerstätte/Ofen', quantity: 2, installedOn: '2018-03', ownership: 'tenant', tenantTenancyId: 't1', tenantReimbursed: true, note: 'im Wohnzimmer' })
     const form = formFromEquipment(saved)
     expect(form.label).toBe('')
     expect(form.installedOn).toBe('03.2018')
     const r = equipmentFormBody(form)
     if (!('body' in r)) return expect.fail('Erwartet war ein Rumpf')
-    expect(r.body).toMatchObject({ kind: 'stove', label: 'Kaminofen', quantity: 2, installedOn: '2018-03', tenantTenancyId: 't1', tenantReimbursed: true, note: 'im Wohnzimmer' })
+    expect(r.body).toMatchObject({ kind: 'stove', label: 'Feuerstätte/Ofen', quantity: 2, installedOn: '2018-03', tenantTenancyId: 't1', tenantReimbursed: true, note: 'im Wohnzimmer' })
   })
 })
 

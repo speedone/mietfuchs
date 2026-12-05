@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import type { Equipment, EquipmentAnswers, EquipmentKind } from '../../shared/types.ts'
 import { dutiesOf, type Duty, type DutyContext } from '../../shared/maintenance/duties.ts'
 import { DUTY_SPECS, EQUIPMENT_KINDS, kindSpec } from '../../shared/maintenance/catalog.ts'
+import { deviceDative } from '../../shared/deviceKey.ts'
 import { LAW_PARAMS } from '../../shared/law/params.ts'
 
 const equipment = (kind: EquipmentKind, extra: Partial<Equipment> = {}): Equipment => ({
@@ -450,4 +451,21 @@ test('wiederkehrende Prüfung ohne eingetragenes letztes Datum: `lastDoneMissing
   assert.equal(duty(of('smokeAlarm', {}, { installedOn: '2017' }), 'smokeAlarm.law').lastDoneMissing, false)
   // Ein Termin laut Bescheid ist ein Datum, kein fehlendes.
   assert.equal(duty(of('smokeAlarm', {}, { installedOn: '2017' }, { settings: { 'smokeAlarm.inspection': { dueOverride: '2027-01-31' } } }), 'smokeAlarm.inspection').lastDoneMissing, false)
+})
+
+// Praxisrunde A: „Bad/Sanitär“, „Küche“ und „Feuerstätte/Ofen“ als Arten; keine neuen Pflichten, die Feuerstätte nur mit
+// Kehren und Feuerstättenschau aus dem Register.
+test('Arten Bad/Sanitär, Küche, Feuerstätte/Ofen ohne neue Pflichten', () => {
+  assert.equal(kindSpec('bathroom').label, 'Bad/Sanitär')
+  assert.equal(kindSpec('kitchen').label, 'Küche')
+  assert.equal(kindSpec('stove').label, 'Feuerstätte/Ofen')
+  assert.deepEqual(kindSpec('bathroom').duties, [])
+  assert.deepEqual(kindSpec('kitchen').duties, [])
+  assert.deepEqual(kindSpec('stove').duties, ['stove.chimney', 'stove.inspection'])
+  for (const k of ['bathroom', 'kitchen', 'stove'] as const) assert.ok(kindSpec(k).label.length <= 30)
+})
+
+test('Dativ der neuen Beschriftungen bleibt richtig', () => {
+  assert.equal(deviceDative('stove'), 'Feuerstätten/Öfen')
+  assert.equal(deviceDative('bathroom'), 'Bädern')
 })
