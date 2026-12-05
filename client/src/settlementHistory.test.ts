@@ -84,3 +84,22 @@ test('Frühere Abschlüsse: Gesamtkosten wie die Kachel, ohne Zeilen des Vermiet
   const ohne = historyView([{ ...at, settlement: { totalCostsCents: 342000, statements: [] } }])
   expect(plain(JSON.stringify(ohne))).toContain('Rechnungen 3.420,00 €')
 })
+
+describe('#316 Durchsicht S2: Frist bei einer Abrechnung nur für Gewerbe', () => {
+  const heute = new Date(Date.UTC(2027, 1, 10))
+  test('abgelaufen ist nur ein Anhalt, kein Fehler und kein „ausgeschlossen“', () => {
+    const v = deadlineView('2025', '2026-12-31', null, [], heute, '2025-12-31', true)
+    expect(v.level).toBe('notice')
+    expect(v.text).toMatch(/Anhalt/)
+    expect(v.text).toMatch(/XII ZR 22\/07/)
+    expect(v.text).not.toMatch(/556|ausgeschlossen/)
+  })
+  test('versendet: kein Urteil über eine Frist nach § 556', () => {
+    const v = deadlineView('2025', '2026-12-31', '2027-01-20', [], heute, '2025-12-31', true)
+    expect(v.level).toBe('ok')
+    expect(v.text).not.toMatch(/556|überschritten/)
+  })
+  test('ohne Angabe wie heute', () => {
+    expect(deadlineView('2025', '2026-12-31', null, [], heute, '2025-12-31').text).toMatch(/ausgeschlossen/)
+  })
+})

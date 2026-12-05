@@ -114,3 +114,10 @@ test('M2: Anschreiben nach der Art am Ende: Umbau zum Gewerbe nach Ihrem Vertrag
   assert.match(letterOf(withShop({ kind: 'wohnung', kindChanges: [{ from: '2025-07-01', kind: 'gewerbe' }] })), /nach Ihrem Vertrag/)
   assert.match(letterOf(withShop({ kind: 'gewerbe', kindChanges: [{ from: '2025-07-01', kind: 'wohnung' }] })), /§ 560 Abs\. 4 BGB/)
 })
+
+test('S2: Abrechnung nur für Gewerbe trägt nonResidential, gemischt nicht', () => {
+  assert.equal(settle().nonResidential, undefined)
+  const source = caseC({ option: false })
+  const only = computeSettlement(snapshotOf({ ...source, tenancies: source.tenancies.filter((t) => t.id === 't-laden') }, VAT_CASE_YEAR))
+  assert.equal(only.nonResidential, true)
+})

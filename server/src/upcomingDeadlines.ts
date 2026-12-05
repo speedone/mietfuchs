@@ -113,8 +113,7 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
       if (due.length === 0) continue
       // E19 (#316): Rechnet der Zeitraum nur Einheiten ab, die als Gewerbe, Stellplatz oder Lager gewählt sind, gilt § 556
       // Abs. 3 BGB nicht; der Eintrag nennt dann die angemessene Frist der Rechtsprechung (upcomingView.ts).
-      // Je Mietverhältnis die Art an seinem letzten Tag im Zeitraum (Durchsicht M2): Ein Mieter der Wohnung behält die Frist.
-      const nonResidential = due.every((t) => isNonResidential(kindOfUnit(input.units, t.unitId, t.end !== null && compareText(t.end, p.to) < 0 ? t.end : p.to)))
+      const nonResidential = allNonResidential(input.units, due, p.to)
       const closed = input.closed.find((c) => c.period === p.key)
       if (closed?.sentAt) continue
       const deadline = settlementDeadline(p)
@@ -133,7 +132,9 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
     if (!p) continue
     const end = objectionDeadline(c.sentAt)
     if (compareText(end, today) < 0 || compareText(end, until) > 0) continue
-    items.push({ kind: 'objection', id: `objection:${c.period}`, date: end, period: c.period, label: periodLabel(p), sentAt: c.sentAt })
+    const inPeriod = input.tenancies.filter((t) => compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
+    const nonResidential = inPeriod.length > 0 && allNonResidential(input.units, inPeriod, p.to)
+    items.push({ kind: 'objection', id: `objection:${c.period}`, date: end, period: c.period, label: periodLabel(p), sentAt: c.sentAt, ...(nonResidential ? { nonResidential: true } : {}) })
   }
 
   // Kaution nach Auszug
@@ -165,6 +166,10 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
 }
 
 const monthOf = (day: string): string => day.slice(0, 7)
+// Je Mietverhältnis die Art an seinem letzten Tag im Zeitraum (Durchsicht M2): Ein Mieter der Wohnung behält die Frist.
+function allNonResidential(units: readonly UpcomingUnit[], tenancies: readonly Pick<Tenancy, 'unitId' | 'end'>[], to: string): boolean {
+  return tenancies.every((t) => isNonResidential(kindOfUnit(units, t.unitId, t.end !== null && compareText(t.end, to) < 0 ? t.end : to)))
+}
 // Die Art einer Einheit am Tag, ein Zimmer nach seiner Wohnung (shared/unitKind.ts); ohne Einheit nicht gewählt.
 function kindOfUnit(units: readonly UpcomingUnit[], unitId: string, day: string): UnitKind | null {
   const u = units.find((x) => x.id === unitId)

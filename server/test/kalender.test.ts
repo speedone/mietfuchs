@@ -219,3 +219,11 @@ test('Kalender: Abrechnung nur für Gewerbe (#316, E19) heißt Anhalt, nennt das
   assert.match(description, /XII ZR 22\/07/)
   assert.doesNotMatch(description, /556/)
 })
+
+test('Kalender: Einwendungen bei Gewerbe (#316, Durchsicht S2) ohne § 556', () => {
+  const item: UpcomingDeadline = { kind: 'objection', id: 'objection:2025-01', date: '2027-01-31', period: periodKey('2025-01'), label: '2025', sentAt: '2026-01-15', nonResidential: true }
+  const [event] = eventsOf(calendarText([entry(item)], { stamp: STAMP, names: false }))
+  if (!event) return assert.fail('kein Ereignis')
+  assert.doesNotMatch(field(event, 'DESCRIPTION') ?? '', /556/)
+  assert.match(field(event, 'SUMMARY') ?? '', /Anhalt/)
+})

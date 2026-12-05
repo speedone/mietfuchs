@@ -250,3 +250,11 @@ test('Abrechnungsfrist Gewerbe (Durchsicht M2): Art am letzten eigenen Tag des M
   const reverse = [{ ...units[0], kind: 'wohnung' as const, kindChanges: [{ from: '2025-07-01', kind: 'gewerbe' as const }] }]
   assert.equal(kinds(upcomingDeadlines(input({ units: reverse, tenancies: [tenancy({ end: '2025-06-30' })] }), '2026-11-20').items, 'settlement').some((i) => 'nonResidential' in i), false)
 })
+
+test('Einwendungsfrist Gewerbe (Durchsicht S2): Zeitraum nur mit Gewerbe trägt nonResidential', () => {
+  const closed = [{ period: key('2025-01'), sentAt: '2026-01-15' }]
+  const shop = input({ closed, units: [{ id: 'u1', name: 'Laden', areaM2: 100, kind: 'gewerbe' }] })
+  assert.deepEqual(kinds(upcomingDeadlines(shop, '2026-11-20').items, 'objection').map((i) => 'nonResidential' in i), [true])
+  const flat = input({ closed, units: [{ id: 'u1', name: 'EG', areaM2: 100 }] })
+  assert.deepEqual(kinds(upcomingDeadlines(flat, '2026-11-20').items, 'objection').map((i) => 'nonResidential' in i), [false])
+})

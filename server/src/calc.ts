@@ -109,7 +109,7 @@ import type { TermId } from '../../shared/glossary.ts'
 import { allocationOf, comparablePrevious, sameAllocation, sameMeterRest, sameUnits } from '../../shared/allocation.ts'
 import { invoicesOf, possibleDuplicates, receiptedSources, separateService } from '../../shared/duplicates.ts'
 import { commonPeriod, tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
-import { daysOfKind, garageLike, kindAt } from '../../shared/unitKind.ts'
+import { daysOfKind, garageLike, isNonResidential, kindAt } from '../../shared/unitKind.ts'
 import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageFlags, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
 import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, RentDueInfo, RentDueRule, TaxSpread, UndistributedItem, UnitKind, UnitUsage } from '../../shared/types.ts'
 import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../../shared/deviceKey.ts'
@@ -11856,6 +11856,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // sie aus seinen eigenen Daten nachzubauen (#135). Alle Mietverhältnisse zählen, auch die mit
     // Inklusivmiete oder Pauschale, die in `statements` fehlen.
     garageLikeUnitIds: periodUnits.filter((u) => (u.participates || u.selfUsed) && isGarageLike(u)).map((u) => u.id),
+    // #316 (Durchsicht S2): alle Mietverhältnisse der Abrechnung an ihrem letzten Tag im Zeitraum Gewerbe, Stellplatz oder
+    // Lager; dann nennt die Seite die Frist als Anhalt (BGH XII ZR 22/07). Sonst fehlt das Feld.
+    ...(statements.size > 0 && [...statements.values()].every((st) => isNonResidential(st.unitKind ?? null)) ? { nonResidential: true as const } : {}),
     // Je Heizanlage und Heizperiode, was der Druckblock braucht (Heizung PR 6, Entwurf 9.5); ohne
     // Heizanlage fehlt das Feld, und eine Abrechnung ohne Anlage bleibt wortgleich.
     ...(heatingStatements.length > 0 ? { heating: heatingStatements } : {}),

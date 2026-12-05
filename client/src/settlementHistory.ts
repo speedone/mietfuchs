@@ -5,6 +5,7 @@
 
 import { fmtDate, fmtEuro } from './api'
 import { sentAtRefusal } from './sentAtStep'
+import { COMMERCIAL_SETTLEMENT_RULE } from './upcomingView'
 import { settlementTotals } from '../../shared/settlementTotals.ts'
 import type { SettlementRow } from './types'
 
@@ -58,13 +59,20 @@ export type DeadlineView = { level: 'ok' | 'notice' | 'error', text: string }
 
 // `periodTo` (#337): Ein gespeichertes Versanddatum nach heute oder vor dem Ende des Zeitraums (aus der Zeit vor der
 // Prüfung) ist kein tatsächlicher Versand; dann sagt die Zeile das, statt die Frist „gewahrt“ zu nennen.
-export function deadlineView(label: string, deadline: string, sentAt: string | null, history: HistoryEntry[], today: Date, periodTo?: string): DeadlineView {
+// `nonResidential` (#316, Durchsicht S2): Die Abrechnung betrifft nur Gewerbe, Stellplatz oder Lager; § 556 Abs. 3 BGB gilt
+// nicht, das Datum ist ein Anhalt (BGH XII ZR 22/07). Dann nie „abgelaufen“ als Fehler und nie „ausgeschlossen“.
+export function deadlineView(label: string, deadline: string, sentAt: string | null, history: HistoryEntry[], today: Date, periodTo?: string, nonResidential = false): DeadlineView {
   const end = deadline
   const endText = fmtDate(deadline)
   const daysLeft = Math.ceil((Date.parse(`${deadline}T00:00:00Z`) - today.getTime()) / 86400000)
   const refusal = sentAt && periodTo ? sentAtRefusal(sentAt, periodTo, dayOf(today)) : null
   if (sentAt && refusal) {
     return { level: 'notice', text: `Als Versanddatum der Abrechnung ${label} ist der ${fmtDate(sentAt)} eingetragen. ${refusal}` }
+  }
+  if (nonResidential) {
+    const sent = sentAt ?? history.map((h) => h.sentAt).filter((d): d is string => typeof d === 'string' && d !== '').sort()[0]
+    if (sent) return { level: 'ok', text: `Abrechnung ${label} am ${fmtDate(sent)} versendet.` }
+    return { level: daysLeft < 90 ? 'notice' : 'ok', text: `Abrechnung ${label} nur für Gewerbe, Anhalt: ${endText}. ${COMMERCIAL_SETTLEMENT_RULE}` }
   }
   if (sentAt) {
     return { level: 'ok', text: `Abrechnung ${label} am ${fmtDate(sentAt)} versendet - die Frist nach § 556 BGB (${endText}) ist ${sentAt <= end ? 'gewahrt' : 'überschritten'}.` }

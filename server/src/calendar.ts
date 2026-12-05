@@ -84,6 +84,12 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
         personal: [],
       }
     case 'objection':
+      // #316 (Durchsicht S2): nur Gewerbe, Stellplatz oder Lager.
+      if (item.nonResidential) return {
+        title: `Einwendungen der Mieter, Abrechnung ${item.label} (Anhalt)`,
+        details: ['Die Einwendungsfrist für Wohnraum gilt hier nicht (§ 578 BGB); was Ihr Vertrag sagt, geht vor.'],
+        personal: [],
+      }
       return {
         title: `Einwendungsfrist der Mieter endet etwa, Abrechnung ${item.label}`,
         details: ['Gerechnet ab dem Versanddatum bis zum Monatsende (§ 556 Abs. 3 Satz 5 BGB). Geht die Abrechnung später zu, endet die Frist später.'],

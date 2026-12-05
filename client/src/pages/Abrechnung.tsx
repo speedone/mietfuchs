@@ -701,7 +701,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     return () => { alive = false }
   }, [plannedKey])
   const missingDesign = [...new Set([...(designs?.missing ?? []), ...design.failed])]
-  const deadlineInfo = data ? deadlineView(data.period.label, data.deadline, data.closed?.sentAt ?? null, history, new Date(), data.period.to) : null
+  const deadlineInfo = data ? deadlineView(data.period.label, data.deadline, data.closed?.sentAt ?? null, history, new Date(), data.period.to, data.nonResidential === true) : null
 
   // Alles, was eine Mieterabrechnung zum Drucken braucht, einmal je Mieter: für die Abrechnung selbst, für das Fenster
   // „Drucken“ (was vor dem Druck zu prüfen ist) und für „Zu prüfen“.

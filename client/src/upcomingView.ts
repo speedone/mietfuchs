@@ -81,6 +81,13 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
       })
     }
     case 'objection':
+      // #316 (Durchsicht S2): Nur Gewerbe, Stellplatz oder Lager: § 556 Abs. 3 BGB gilt nicht.
+      if (item.nonResidential) return row('info', {
+        title: `Einwendungen der Mieter, Abrechnung ${item.label}`,
+        when: `Anhalt: ${date} (${dueText(item.date, today)})`,
+        detail: `Versendet am ${fmtDate(item.sentAt)}. Die Einwendungsfrist für Wohnraum gilt hier nicht; § 578 BGB verweist für Gewerbe nicht auf sie. Was Ihr Vertrag zu Einwendungen sagt, geht vor; halten Sie die Belege bereit.`,
+        action: { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
+      })
       return row('info', {
         title: `Einwendungsfrist der Mieter, Abrechnung ${item.label}`,
         when: `bis etwa ${date} (${dueText(item.date, today)})`,

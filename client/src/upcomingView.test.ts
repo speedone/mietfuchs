@@ -287,3 +287,11 @@ test('Abrechnungsfrist Gewerbe (#316, E19): angemessene Frist mit Urteil, nie ab
   const [open] = upcomingRows(list({ ...item, date: '2026-12-31' }))
   expect(open?.level).toBe('open')
 })
+
+test('Einwendungsfrist Gewerbe (#316, Durchsicht S2): ohne § 556 und ohne „ausgeschlossen“', () => {
+  const [row] = upcomingRows(list({ kind: 'objection', id: 'objection:2025-01', date: '2027-01-31', period: calendarPeriod(2025), label: '2025', sentAt: '2026-01-15', nonResidential: true }))
+  expect(row?.level).toBe('info')
+  expect(row?.detail).toMatch(/§ 578 BGB/)
+  expect(row?.detail).toMatch(/Vertrag/)
+  expect(row?.detail).not.toMatch(/556|ausgeschlossen/)
+})

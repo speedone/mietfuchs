@@ -581,7 +581,8 @@ export type UpcomingDeadline =
   // § 556 Abs. 3 BGB nicht, und das Datum ist nur ein Anhalt (angemessene Frist, BGH XII ZR 22/07). Sonst fehlt das Feld.
   | { kind: 'settlement'; id: string; date: string; period: PeriodKey; label: string; closed: boolean; nonResidential?: true }
   // Einwendungsfrist des Mieters (§ 556 Abs. 3 Satz 5 BGB), gerechnet ab dem Versanddatum statt ab dem Zugang.
-  | { kind: 'objection'; id: string; date: string; period: PeriodKey; label: string; sentAt: string }
+  // `nonResidential` (#316, Durchsicht S2): wie bei der Abrechnungsfrist; § 556 Abs. 3 Satz 5 BGB gilt dann nicht.
+  | { kind: 'objection'; id: string; date: string; period: PeriodKey; label: string; sentAt: string; nonResidential?: true }
   // Kaution nach Auszug, solange laut den Buchungen noch Geld beim Vermieter liegt; `date` ist das Mietende.
   | { kind: 'deposit'; id: string; date: string; tenancyId: string; tenantName: string; balanceCents: number }
   // Ende der Eichfrist eines Zählers (§ 34 Abs. 2 MessEV), der 31.12. des eingetragenen Jahres.
@@ -1996,6 +1997,9 @@ export type Settlement = {
   // #135). Der Server entscheidet das (isGarageLike in calc.ts), das Cockpit übernimmt es.
   // Optional, weil eine vorher abgeschlossene Abrechnung das Feld nicht kennt.
   garageLikeUnitIds?: string[]
+  // #316 (Durchsicht S2): alle Mietverhältnisse sind an ihrem letzten Tag im Zeitraum Gewerbe, Stellplatz oder Lager; § 556
+  // Abs. 3 BGB gilt nicht, die Frist ist ein Anhalt (BGH XII ZR 22/07). Sonst fehlt das Feld.
+  nonResidential?: true
   // Je Heizanlage und Heizperiode dieser Abrechnung, was der Druckblock braucht (Heizung PR 6,
   // Entwurf 5.7, 9.5). Optional, weil eine vorher abgeschlossene Abrechnung es nicht kennt und eine
   // Abrechnung ohne Heizanlage es nicht hat.
