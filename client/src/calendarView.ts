@@ -41,3 +41,11 @@ export function feedReachText({ reachable, window, loopback }: { reachable: 'loc
     : ''
   return `Mietfuchs ist in Ihrem Heimnetz erreichbar. Ein Kalenderprogramm auf einem Gerät im selben Netz kann die Adresse abonnieren, außerhalb des Heimnetzes nicht. ${here}${running}`
 }
+
+// Ein Objekt, dessen Termine sich nicht berechnen ließen, fehlt in der Datei (Durchsicht M1); das Cockpit nennt den Grund.
+export function skippedText(names: readonly string[]): string {
+  const list = names.map((n) => `„${n}“`).join(', ')
+  return names.length === 1
+    ? `${list} fehlt in der Datei: Seine Termine lassen sich gerade nicht berechnen. Den Grund nennt das Cockpit des Objekts.`
+    : `${list} fehlen in der Datei: Ihre Termine lassen sich gerade nicht berechnen. Den Grund nennt das Cockpit des jeweiligen Objekts.`
+}

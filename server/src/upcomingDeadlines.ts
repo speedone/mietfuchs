@@ -92,6 +92,9 @@ const addDays = (date: string, days: number): string => {
 // `horizonDays`: Länge des Fensters, im Cockpit 90 Tage, für die Kalenderdatei länger (Entwurf 9.1: eine Funktion).
 export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDays: number = UPCOMING_HORIZON_DAYS): UpcomingDeadlines {
   const until = addDays(today, horizonDays)
+  // Die Kalenderdatei (längeres Fenster als das Cockpit) nimmt auch, was das Cockpit erst später oder nur überfällig
+  // nennt (Durchsicht M2, S1): die Frist des laufenden Zeitraums, die Eichfrist im ganzen Fenster, die Gemeinschaft.
+  const calendar = horizonDays > UPCOMING_HORIZON_DAYS
   const items: UpcomingDeadline[] = []
 
   // Abrechnungsfrist
@@ -99,7 +102,8 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
   const lookback = shiftMonths(today, -SETTLEMENT_LOOKBACK_MONTHS)
   if (first !== null && compareText(first, today) < 0) {
     for (const p of periodsBetween(input.rules, first, today)) {
-      if (compareText(p.to, today) >= 0) continue
+      // Der laufende Zeitraum nur im Kalender (Entwurf 9.3); im Cockpit läge seine Frist ohnehin hinter dem Fenster.
+      if (compareText(p.to, today) >= 0 && !calendar) continue
       const heatingCost = hasHeatingCost(input.costItems, p)
       // Die Regel der Berechnung (`getsSettlement`) mit dem Anlass im Restfall „Mieter heizt selbst“ (#756)
       const needed = input.tenancies.some((t) => mayGetSettlementIn(t, p, heatingCost) && compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))

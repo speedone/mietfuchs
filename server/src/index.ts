@@ -2217,16 +2217,27 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
 
 // Kalenderdatei (#801, PR 8, Entwurf 9.3, calendar.ts): „Demnächst fällig“ aller Objekte oder eines (`?property=`) mit
 // einem Fenster von zwei Jahren. Ab Werk ohne Namen; `names=1` nimmt Mieter und Notizen in die Beschreibung auf.
-async function calendarEntriesOf(db: Database, propertyIds: readonly string[] | null): Promise<CalendarEntry[]> {
+// Ein Objekt, das sich nicht rechnen lässt (Durchsicht M1, etwa ein Mietverhältnis ohne Einzug), fällt heraus und steht
+// in `skipped`; die übrigen bleiben. Der Satz des Fehlers geht nicht weiter, er kann einen Mieter nennen.
+type CalendarEntries = { entries: CalendarEntry[]; skipped: string[] }
+async function calendarEntriesOf(db: Database, propertyIds: readonly string[] | null): Promise<CalendarEntries> {
   const stock = await readStock(db)
   const properties = await listProperties(db)
   const chosen = propertyIds === null ? properties : properties.filter((p) => propertyIds.includes(p.id))
   const entries: CalendarEntry[] = []
+  const skipped: string[] = []
   for (const property of chosen) {
-    const { items } = await upcomingOf(db, stock, property.id, CALENDAR_HORIZON_DAYS)
-    for (const item of items) entries.push({ item, propertyId: property.id, propertyName: property.name || 'Ohne Namen' })
+    const name = property.name || 'Ohne Namen'
+    let items: UpcomingDeadlines['items']
+    try {
+      items = (await upcomingOf(db, stock, property.id, CALENDAR_HORIZON_DAYS)).items
+    } catch {
+      skipped.push(name)
+      continue
+    }
+    for (const item of items) entries.push({ item, propertyId: property.id, propertyName: name })
   }
-  return entries
+  return { entries, skipped }
 }
 const sendCalendar = (res: Response, text: string): void => {
   res.setHeader('Content-Type', 'text/calendar; charset=utf-8')
@@ -2253,21 +2264,35 @@ app.delete('/api/calendar-feed', (_req, res) => {
 // Antwort und kein Protokoll nennt den Pfad. Keine Bremse wie bei der Anmeldung: 256 Bit errät niemand, und die Prüfung
 // kostet einen SHA-256, kein scrypt.
 const NO_FEED = 'Diese Kalenderadresse gibt es nicht (mehr).'
+const FEED_FAILED = 'Die Termine ließen sich gerade nicht lesen.'
 app.get('/api/calendar/:file', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
   const file = req.params.file
   const secret = typeof file === 'string' && file.endsWith('.ics') ? file.slice(0, -4) : ''
   if (!calendarFeedMatches(secret)) return void res.status(404).json({ error: NO_FEED })
-  const entries = await readData((db) => calendarEntriesOf(db, null))
-  sendCalendar(res, calendarText(entries, { stamp: new Date(), names: false }))
+  // Nie der Satz eines Fehlers: Die Adresse ist ohne Anmeldung erreichbar.
+  let found: CalendarEntries
+  try {
+    found = await readData((db) => calendarEntriesOf(db, null))
+  } catch {
+    return void res.status(500).json({ error: FEED_FAILED })
+  }
+  sendCalendar(res, calendarText(found.entries, { stamp: new Date(), names: false }))
 })
 app.get('/api/calendar.ics', async (req, res) => {
   const names = req.query.names === '1'
-  const entries = await readData(async (db) => {
+  const { entries, skipped, single } = await readData(async (db) => {
     const wanted: unknown = req.query.property
-    return calendarEntriesOf(db, typeof wanted === 'string' && wanted !== '' ? [await propertyOf(db, req)] : null)
+    const single = typeof wanted === 'string' && wanted !== ''
+    return { ...(await calendarEntriesOf(db, single ? [await propertyOf(db, req)] : null)), single }
   })
+  // Ein einzelnes gewähltes Objekt, das sich nicht rechnen lässt: ein Satz statt einer leeren Datei.
+  if (single && skipped.length > 0) {
+    return void res.status(409).json({ error: `Die Termine von „${skipped[0]}“ lassen sich gerade nicht berechnen. Das Cockpit des Objekts nennt den Grund.` })
+  }
   res.setHeader('Content-Disposition', 'attachment; filename="mietfuchs-termine.ics"')
+  // Welche Objekte fehlen, für den Satz in der Oberfläche (JSON, kodiert für die Kopfzeile)
+  if (skipped.length > 0) res.setHeader('X-Mietfuchs-Skipped', encodeURIComponent(JSON.stringify(skipped)))
   sendCalendar(res, calendarText(entries, { stamp: new Date(), names }))
 })
 

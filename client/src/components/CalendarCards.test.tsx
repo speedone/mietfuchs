@@ -55,12 +55,38 @@ test('eingeschaltet ohne Adresse: erneuern und ausschalten nur nach Rückfrage',
   expect(await screen.findByRole('button', { name: 'Abo einschalten' })).toBeTruthy()
 })
 
-test('Datei: ab Werk alle Objekte ohne Namen, die Wahl ändert nur den Link', () => {
-  render(<UIProvider><CalendarFileCard propertyId="p1" multipleProperties /></UIProvider>)
-  const link = () => screen.getByRole('link', { name: 'Kalenderdatei herunterladen' }).getAttribute('href')
-  expect(link()).toBe('/api/calendar.ics')
+// Die Datei wird geholt, nicht über einen Link gespeichert (Durchsicht M1): Sonst landete eine Ablehnung als .ics.
+function stubDownload(answer: { status: number; body: string; headers?: Record<string, string> }) {
+  const urls: string[] = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    urls.push(url)
+    return new Response(answer.body, { status: answer.status, headers: { 'content-type': answer.status === 200 ? 'text/calendar' : 'application/json', ...answer.headers } })
+  })
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
+  return urls
+}
+
+test('Datei: ab Werk alle Objekte ohne Namen, die Wahl ändert nur die Anfrage; „Nur …“ nennt das Objekt', async () => {
+  const urls = stubDownload({ status: 200, body: 'BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n' })
+  render(<UIProvider><CalendarFileCard propertyId="p1" propertyName="Lindenstraße 5" multipleProperties /></UIProvider>)
+  fireEvent.click(screen.getByRole('button', { name: 'Kalenderdatei herunterladen' }))
+  await waitFor(() => expect(urls).toEqual(['/api/calendar.ics']))
+  expect(screen.getByRole('option', { name: 'Nur „Lindenstraße 5“' })).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Welche Objekte?'), { target: { value: 'property' } })
   fireEvent.click(screen.getByLabelText('Namen der Mieter und Notizen aufnehmen'))
-  expect(link()).toBe('/api/calendar.ics?property=p1&names=1')
+  fireEvent.click(screen.getByRole('button', { name: 'Kalenderdatei herunterladen' }))
+  await waitFor(() => expect(urls.at(-1)).toBe('/api/calendar.ics?property=p1&names=1'))
   expect(screen.getByText(/kann die Datei an einen Dienst im Internet weitergeben/)).toBeTruthy()
+})
+
+test('Datei: eine Ablehnung steht als Satz da, ein ausgelassenes Objekt wird genannt', async () => {
+  stubDownload({ status: 409, body: JSON.stringify({ error: 'Die Termine von „Kaputtweg 1“ lassen sich gerade nicht berechnen.' }) })
+  render(<UIProvider><CalendarFileCard propertyId="p1" propertyName="Kaputtweg 1" multipleProperties={false} /></UIProvider>)
+  fireEvent.click(screen.getByRole('button', { name: 'Kalenderdatei herunterladen' }))
+  expect((await screen.findAllByText(/lassen sich gerade nicht berechnen/)).length).toBeGreaterThan(0)
+  cleanup()
+  stubDownload({ status: 200, body: 'BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n', headers: { 'x-mietfuchs-skipped': encodeURIComponent(JSON.stringify(['Kaputtweg 1'])) } })
+  render(<UIProvider><CalendarFileCard propertyId="p1" propertyName="Heilweg 2" multipleProperties /></UIProvider>)
+  fireEvent.click(screen.getByRole('button', { name: 'Kalenderdatei herunterladen' }))
+  expect((await screen.findAllByText(/„Kaputtweg 1“ fehlt in der Datei/)).length).toBeGreaterThan(0)
 })

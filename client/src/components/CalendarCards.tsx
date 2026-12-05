@@ -1,9 +1,9 @@
 // Kalender (#801, PR 8, Entwurf 2026-12-04-wartung-design.md, 9.3 und 9.4): die Datei zum Herunterladen (Reiter
 // „Prüfungen“ der Seite „Ausstattung & Wartung“) und die Abo-Adresse (Einstellungen). Sätze und Adressen in calendarView.ts.
 import { useCallback, useState } from 'react'
-import { api, errorText } from '../api'
-import { useAccess } from '../access'
-import { calendarFileHref, feedAddress, feedReachText, FEED_SECRET_TEXT, FILE_SHARE_TEXT, isLoopbackOrigin } from '../calendarView'
+import { api, errorText, readableMessage } from '../api'
+import { appFetch, useAccess } from '../access'
+import { calendarFileHref, feedAddress, feedReachText, FEED_SECRET_TEXT, FILE_SHARE_TEXT, isLoopbackOrigin, skippedText } from '../calendarView'
 import { copyText } from '../copyText'
 import { useLoad } from '../useLoad'
 import Card from './Card'
@@ -12,11 +12,43 @@ import LoadGate from './LoadGate'
 import Term from './Term'
 import { useConfirm, useToast } from './feedback'
 
-// Die Datei: ab Werk alle Objekte und ohne Namen. Gewählt wird nur für diesen Download, gespeichert wird nichts.
-export function CalendarFileCard({ propertyId, multipleProperties }: { propertyId: string | null; multipleProperties: boolean }) {
+// Die Datei: ab Werk alle Objekte und ohne Namen. Gewählt wird nur für diesen Download, gespeichert wird nichts. Geholt
+// über `appFetch` und erst dann gespeichert (Durchsicht M1): Ein Link mit `download` legte eine Ablehnung als .ics ab.
+export function CalendarFileCard({ propertyId, propertyName, multipleProperties }: { propertyId: string | null; propertyName: string; multipleProperties: boolean }) {
+  const toast = useToast()
   const [scope, setScope] = useState<'all' | 'property'>('all')
   const [names, setNames] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [skipped, setSkipped] = useState<string[]>([])
   const href = calendarFileHref(scope === 'property' && multipleProperties ? propertyId : null, names)
+
+  async function download() {
+    if (busy) return
+    setBusy(true)
+    try {
+      const res = await appFetch(href)
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null
+        throw new Error(readableMessage(body?.error, res.status))
+      }
+      const left = skippedOf(res.headers.get('x-mietfuchs-skipped'))
+      setSkipped(left)
+      const url = URL.createObjectURL(await res.blob())
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'mietfuchs-termine.ics'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 10000)
+      if (left.length > 0) toast(skippedText(left), 'error')
+    } catch (e) {
+      toast(errorText(e), 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <Card title="Termine im Kalender">
       <p className="muted">
@@ -29,7 +61,7 @@ export function CalendarFileCard({ propertyId, multipleProperties }: { propertyI
           <Field label="Welche Objekte?" width="m">
             <select value={scope} onChange={(e) => setScope(e.target.value === 'property' ? 'property' : 'all')}>
               <option value="all">Alle Objekte</option>
-              <option value="property">Nur dieses Objekt</option>
+              <option value="property">Nur „{propertyName || 'Ohne Namen'}“</option>
             </select>
           </Field>
         </div>
@@ -39,9 +71,20 @@ export function CalendarFileCard({ propertyId, multipleProperties }: { propertyI
         Namen der Mieter und Notizen aufnehmen
       </label>
       <p className="muted">{FILE_SHARE_TEXT}{names ? ' Mit diesem Häkchen stehen Namen und Notizen in der Beschreibung der Termine.' : ''}</p>
-      <a className="btn secondary" href={href} download="mietfuchs-termine.ics">Kalenderdatei herunterladen</a>
+      {skipped.length > 0 && <p className="muted">{skippedText(skipped)}</p>}
+      <button type="button" className="btn secondary" disabled={busy} onClick={() => void download()}>Kalenderdatei herunterladen</button>
     </Card>
   )
+}
+
+const skippedOf = (header: string | null): string[] => {
+  if (!header) return []
+  try {
+    const list: unknown = JSON.parse(decodeURIComponent(header))
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
 }
 
 type Feed = { enabled: boolean; path?: string }

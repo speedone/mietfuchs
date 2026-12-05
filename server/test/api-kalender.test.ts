@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { Property, Tenancy, Unit } from '../../shared/types.ts'
-import { rawRequest, signIn, startServerIn, withEnv, type Server } from '../testing/api.ts'
+import { besideServer, rawRequest, signIn, startServerIn, withEnv, type Server } from '../testing/api.ts'
 
 const post = <T>(s: Server, url: string, body: unknown) => s.api<T>(url, { method: 'POST', body: JSON.stringify(body) })
 const unfold = (text: string): string => text.replace(/\r\n /g, '')
@@ -159,5 +159,62 @@ test('Abo: Backup und Wiederherstellen ändern das Geheimnis nicht', async () =>
     assert.equal(restored.status, 200, await restored.clone().text())
     assert.equal((await fetch(`${s.base}${address}`)).status, 200)
     assert.deepEqual(await s.api('/api/calendar-feed'), { enabled: true })
+  })
+})
+
+// Durchsicht M1: Ein Objekt, das sich nicht rechnen lässt (Mietverhältnis ohne Einzug), fällt aus Abo und Datei heraus;
+// die übrigen bleiben. Das Abo nennt nie den Satz des Fehlers (er trägt den Namen des Mieters).
+test('Kalender: ein Objekt mit Fehler fällt heraus, das Abo nennt keinen Namen, die Datei nennt das Objekt im Kopf', async () => {
+  await withEnv({ NKA_TEST_TODAY: '2026-12-05' }, async (s) => {
+    const [first] = await s.api<Property[]>('/api/properties')
+    const broken = first ?? assert.fail('Objekt fehlt')
+    await s.api(`/api/properties/${broken.id}`, { method: 'PUT', body: JSON.stringify({ name: 'Kaputtweg 1' }) })
+    const fine = await post<Property>(s, '/api/properties', { name: 'Heilweg 2' })
+    await post(s, `/api/custom-reminders?property=${fine.id}`, { title: 'Termin im heilen Objekt', dueOn: '2027-01-10', repeatMonths: null })
+    const unit = await post<Unit>(s, `/api/units?property=${broken.id}`, { propertyId: broken.id, name: 'EG', areaM2: 80, participates: true })
+    const tenancy = await post<Tenancy>(s, `/api/tenancies?property=${broken.id}`, {
+      unitId: unit.id, tenantName: 'Erika Geheim', persons: 1, start: '2022-01-01', end: null,
+      prepayments: [{ from: '2022-01', monthlyCents: 15000 }], prepaymentOverrides: {}, baseRents: [{ from: '2022-01', monthlyCents: 80000, reason: 'agreement' }],
+    })
+    const address = (await post<Feed>(s, '/api/calendar-feed', {})).path ?? assert.fail('keine Adresse')
+    const c = await besideServer(s.dataDir)
+    c.exec(`UPDATE tenancies SET start = '' WHERE id = '${tenancy.id}'`)
+    c.close()
+
+    const feed = await fetch(`${s.base}${address}`)
+    assert.equal(feed.status, 200)
+    const text = unfold(await feed.text())
+    assert.ok(text.includes('Heilweg 2: Termin im heilen Objekt'), text)
+    assert.equal(text.includes('Geheim'), false)
+    assert.equal(text.includes('Kaputtweg'), false)
+
+    const file = await fetch(`${s.base}/api/calendar.ics`)
+    assert.equal(file.status, 200)
+    assert.ok(unfold(await file.text()).includes('Termin im heilen Objekt'))
+    assert.deepEqual(JSON.parse(decodeURIComponent(file.headers.get('x-mietfuchs-skipped') ?? '')), ['Kaputtweg 1'])
+    // Nur das kaputte Objekt gewählt: ein Satz ohne Datei
+    const only = await fetch(`${s.base}/api/calendar.ics?property=${broken.id}`)
+    assert.equal(only.status, 409)
+    assert.match(((await only.json()) as { error: string }).error, /Kaputtweg 1/)
+  })
+})
+
+// Durchsicht M2 (Entwurf 9.3): die Abrechnungsfrist des laufenden Zeitraums steht im Kalender, im Cockpit (90 Tage) nicht.
+test('Kalender: Abrechnungsfrist des laufenden Zeitraums im Kalender, nicht im Cockpit', async () => {
+  await withEnv({ NKA_TEST_TODAY: '2026-12-05' }, async (s) => {
+    const [first] = await s.api<Property[]>('/api/properties')
+    const p = first ?? assert.fail('Objekt fehlt')
+    const unit = await post<Unit>(s, `/api/units?property=${p.id}`, { propertyId: p.id, name: 'EG', areaM2: 80, participates: true })
+    await post<Tenancy>(s, `/api/tenancies?property=${p.id}`, {
+      unitId: unit.id, tenantName: 'Erika Muster', persons: 1, start: '2022-01-01', end: null, rentKind: 'free',
+      prepayments: [{ from: '2022-01', monthlyCents: 15000 }], prepaymentOverrides: {}, baseRents: [{ from: '2022-01', monthlyCents: 80000, reason: 'agreement' }],
+    })
+    const cockpit = await s.api<{ items: { id: string }[] }>(`/api/upcoming?property=${p.id}`)
+    assert.equal(cockpit.items.some((i) => i.id === 'settlement:2026-01'), false)
+    const text = unfold(await (await fetch(`${s.base}/api/calendar.ics`)).text())
+    assert.ok(text.includes(':settlement:2026-01:2027-12-31@mietfuchs'), text)
+    assert.ok(text.includes('Abrechnung 2026 versenden (Frist)'))
+    // Der Zeitraum danach endet zu spät für das Fenster von zwei Jahren
+    assert.equal(text.includes('settlement:2027-01'), false)
   })
 })

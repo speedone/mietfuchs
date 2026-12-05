@@ -15,7 +15,7 @@ import ReminderDrawer from '../components/ReminderDrawer'
 import Table from '../components/Table'
 import Term from '../components/Term'
 import { DUTY_LEVEL_TEXT, dutyGroups, reminderRows, type DutyGroup, type DutyLevel } from '../dutyView'
-import { withProperty } from '../property'
+import { useOptionalProperty, withProperty } from '../property'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import type { CustomReminder, Equipment, Unit } from '../../../shared/types.ts'
 import { useLoad } from '../useLoad'
@@ -42,6 +42,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   const [reminders, setReminders] = useState<CustomReminder[] | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
   const [notice, setNotice] = useState('')
+  const propertyName = useOptionalProperty()?.properties.find((p) => p.id === propertyId)?.name ?? ''
 
   const fetchAll = useCallback(async (signal: AbortSignal) => {
     // `stamp` steht nur in den Abhängigkeiten: nach einer Änderung der Ausstattung neu laden
@@ -121,7 +122,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
               </Table>
             )}
         </Card>
-        <CalendarFileCard propertyId={propertyId} multipleProperties={multipleProperties} />
+        <CalendarFileCard propertyId={propertyId} propertyName={propertyName} multipleProperties={multipleProperties} />
       </LoadGate>
       {editing?.kind === 'duty' && (
         <DutySettingsDrawer key={editing.item.id} propertyId={propertyId} item={editing.item} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
