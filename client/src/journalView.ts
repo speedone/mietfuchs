@@ -202,7 +202,7 @@ const FIELD_LABELS: Record<string, string> = {
   parent_folder_id: 'Übergeordneter Ordner',
   serial: 'Belegnummer',
   permanent: 'Gilt dauerhaft',
-  valid_until: 'Gültig bis',
+  valid_until: 'Gilt bis',
   generated_ref: 'Von Mietfuchs erstellt',
   archived_on: 'Archiviert am',
   archive_reason: 'Grund des Archivierens',

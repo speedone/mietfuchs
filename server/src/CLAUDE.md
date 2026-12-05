@@ -1257,7 +1257,7 @@ components/TenancyFileDrawer.tsx (Akte).
   - **Gilt dauerhaft** (`permanent`, `validUntil`, 6): vorbelegt nach Art (`defaultPermanent`), `validIn` sagt, ob ein
     Dokument in einem Jahr gilt. `POST` und `PUT /api/documents` nehmen beide (PR 2; `permanentOf`, `validUntilOf`):
     „Gilt bis“ nur an einem dauerhaften Dokument und nicht vor seinem Datum (400), ohne „dauerhaft“ wird es geleert.
-    Beide sind auch unter der Sperre änderbar und stehen im Verlauf („Gilt dauerhaft“, „Gültig bis“).
+    Beide sind auch unter der Sperre änderbar und stehen im Verlauf („Gilt dauerhaft“, „Gilt bis“).
   - **Eigene Ordner** (5.1, db/folders.ts): `GET/POST /api/document-folders`, `PUT/DELETE /api/document-folders/:id`,
     `PUT /api/documents/:id/place`, `PUT /api/uploads/:file/place` (Beleg in einen Ordner des Objekts seiner Position,
     die Position ändert sich nie). Ein Ordner liegt an genau einem Platz, ein Unterordner an dem seines Ordners, ein

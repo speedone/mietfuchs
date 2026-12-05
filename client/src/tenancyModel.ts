@@ -304,6 +304,8 @@ export type TenancyDeleteFacts = {
   costItemLinks: number
   bankLinks: number
   rentIncreases: number | null
+  // Der Satz zu den Dokumenten (`documentsOnDelete(…).keep`, #802); steht wie beim Löschen der Wohnung vor `DELETE_UNDO`
+  documents?: string
 }
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 export function tenancyDeleteMessage(facts: TenancyDeleteFacts): string {
@@ -336,7 +338,7 @@ export function tenancyDeleteMessage(facts: TenancyDeleteFacts): string {
   const closed = facts.closed === null
     ? ` Steht das Mietverhältnis in einer abgeschlossenen Abrechnung, bleibt sie, wie sie ist, ${reopened}`
     : facts.closed.length > 0 ? ` Das Mietverhältnis steht in einer abgeschlossenen Abrechnung (zuletzt ${andList([...facts.closed])}); sie bleibt, wie sie ist, ${reopened}` : ''
-  return `${head}${ledger}${open}${closed} Ist der Mieter nur ausgezogen, löschen Sie nicht: Tragen Sie beim Mietverhältnis den Auszug ein, dann bleibt alles erhalten. ${DELETE_UNDO}`
+  return `${head}${ledger}${open}${closed} Ist der Mieter nur ausgezogen, löschen Sie nicht: Tragen Sie beim Mietverhältnis den Auszug ein, dann bleibt alles erhalten.${facts.documents ? ` ${facts.documents}` : ''} ${DELETE_UNDO}`
 }
 
 // Wie viele Angaben an Kostenpositionen ein Mietverhältnis nennen: je Position ein Einzelbetrag, „nicht vereinbart“,

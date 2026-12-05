@@ -1,5 +1,6 @@
 // Nebenkostenmodell am Mietverhältnis (#93), die Seite der Oberfläche.
 import { describe, expect, test } from 'vitest'
+import { DELETE_UNDO } from './unitForm'
 import { parseMonthText } from './monthText'
 import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, buildPersonHistory, buildSchedule, costModelBadge, costModelBody, defaultTenancyUnitId, notSettledText, overlapQuestion, parsePersons, partialMonthNote, prepaymentColumn, scheduleField, scheduleMonthText, showsFlatRates, startsSchedule, EMPTY_RENT_DUE, legalRentDue, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, documentsOnDelete, tenancyDeleteMessage, tenancyRequired } from './tenancyModel'
 import type { Tenancy, Unit } from './types'
@@ -465,6 +466,13 @@ describe('Dokumente beim Löschen', () => {
     expect(choice?.keep).toBe('3 Dokumente bleiben erhalten, zusammen im Ordner „Mietverhältnis ab … (gelöscht)“ unter der Wohnung.')
     expect(choice?.deleteLabel).toBe('Dokumente mitlöschen …')
     expect(choice?.deleteMessage).toBe('Gelöscht werden das Mietverhältnis und 2 seiner Dokumente; ihre Dateien liegen danach zwölf Monate im Papierkorb. 1 Dokument bleibt, weil es aufzubewahren oder gesperrt ist, im Ordner „Mietverhältnis ab … (gelöscht)“.')
+  })
+  // Durchsicht S7: wie beim Löschen der Wohnung (unitForm.ts) steht der Satz zu den Dokumenten vor „Rückgängig …“
+  test('der Satz zu den Dokumenten steht in der Rückfrage vor dem Hinweis auf „Rückgängig“', () => {
+    const keep = '3 Dokumente bleiben erhalten, zusammen im Ordner „Mietverhältnis ab … (gelöscht)“ unter der Wohnung.'
+    const message = tenancyDeleteMessage({ ...facts, documents: keep })
+    expect(message.endsWith(`${keep} ${DELETE_UNDO}`)).toBe(true)
+    expect(message.split(keep)).toHaveLength(2)
   })
   test('ist alles aufzubewahren, gibt es kein Mitlöschen', () => {
     const choice = documentsOnDelete('unit', { documents: 1, documentsKeptAnyway: 1 })
