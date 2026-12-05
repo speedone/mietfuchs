@@ -8,9 +8,14 @@
 //
 // Dokumente verweisen ohne Fremdschlüssel auf Gerät und Arbeit (Schritt 0120, schema.ts); `detachDocuments` leert den
 // Verweis, wenn Gerät, Arbeit oder Wohnung wegfallen.
+//
+// **Sammelerledigung** (Praxisrunde A, Schritt 0123): Eine Prüfung oder Wartung am Haus erledigt ihre Pflicht für jedes
+// Gerät in `dutyEquipmentIds` (Tabelle `work_equipment`); die Wartungsfirma prüft alle Rauchwarnmelder an einem Tag. Ein
+// einziges Gerät steht weiter in `equipmentId`. Die Arbeit steht an der Wohnung, wenn alle Geräte in derselben hängen,
+// sonst am Haus.
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import type { Executor } from './client.ts'
-import { costItems, damages, documents, equipment, properties, units, workCostItems, works } from './schema.ts'
+import { costItems, damages, documents, equipment, properties, units, workCostItems, workEquipment, works } from './schema.ts'
 import { isFullDay } from '../../../shared/equipment.ts'
 import { kindSpec } from '../../../shared/maintenance/catalog.ts'
 import type { WorkDone } from '../duties.ts'
@@ -43,27 +48,41 @@ async function linksOf(db: Executor, ids: readonly string[]): Promise<Map<string
   return out
 }
 
+async function equipmentLinksOf(db: Executor, ids: readonly string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>()
+  if (ids.length === 0) return out
+  const rows = await db.select({ workId: workEquipment.workId, equipmentId: workEquipment.equipmentId }).from(workEquipment)
+    .where(inArray(workEquipment.workId, [...ids])).orderBy(sql`rowid`)
+  for (const r of rows) out.set(r.workId, [...(out.get(r.workId) ?? []), r.equipmentId])
+  return out
+}
+
 export async function readWork(db: Executor, id: string): Promise<WorkEntry | null> {
   const [row] = await db.select().from(works).where(eq(works.id, id))
   if (!row) return null
-  return { ...toWork(row), costItemIds: (await linksOf(db, [id])).get(id) ?? [] }
+  return { ...toWork(row), costItemIds: (await linksOf(db, [id])).get(id) ?? [], dutyEquipmentIds: (await equipmentLinksOf(db, [id])).get(id) ?? [] }
 }
 
 // Die Arbeiten eines Objekts, neueste zuerst (bei gleichem Tag die zuletzt angelegte).
 export async function listWorks(db: Executor, propertyId: string): Promise<WorkEntry[]> {
   const rows = await db.select().from(works).where(eq(works.propertyId, propertyId)).orderBy(sql`"done_on" DESC, rowid DESC`)
   const links = await linksOf(db, rows.map((r) => r.id))
-  return rows.map((r) => ({ ...toWork(r), costItemIds: links.get(r.id) ?? [] }))
+  const devices = await equipmentLinksOf(db, rows.map((r) => r.id))
+  return rows.map((r) => ({ ...toWork(r), costItemIds: links.get(r.id) ?? [], dutyEquipmentIds: devices.get(r.id) ?? [] }))
 }
 
 // Die jüngste erledigte Prüfung oder Wartung je Gerät und Pflicht (Entwurf 6.4), für `propertyDuties` neben der Angabe
-// aus den Einstellungen: Es gilt der spätere Tag (`mergeDone` in duties.ts).
+// aus den Einstellungen: Es gilt der spätere Tag (`mergeDone` in duties.ts). Eine Sammelerledigung zählt für jedes ihrer
+// Geräte.
 export async function workDoneOf(db: Executor, equipmentIds: readonly string[]): Promise<WorkDone[]> {
   if (equipmentIds.length === 0) return []
-  const rows = await db.select({ equipmentId: works.equipmentId, dutyKey: works.dutyKey, doneOn: works.doneOn }).from(works)
+  const single = await db.select({ equipmentId: works.equipmentId, dutyKey: works.dutyKey, doneOn: works.doneOn }).from(works)
     .where(and(inArray(works.equipmentId, [...equipmentIds]), isNotNull(works.dutyKey)))
+  const many = await db.select({ equipmentId: workEquipment.equipmentId, dutyKey: works.dutyKey, doneOn: works.doneOn }).from(workEquipment)
+    .innerJoin(works, eq(workEquipment.workId, works.id))
+    .where(and(inArray(workEquipment.equipmentId, [...equipmentIds]), isNotNull(works.dutyKey)))
   const latest = new Map<string, WorkDone>()
-  for (const r of rows) {
+  for (const r of [...single, ...many]) {
     if (r.equipmentId === null || r.dutyKey === null) continue
     const key = `${r.equipmentId}:${r.dutyKey}`
     const seen = latest.get(key)
@@ -95,9 +114,9 @@ function boolOf(value: unknown): boolean {
   if (typeof value !== 'boolean') throw new WorkError(400, '„Durch die Gemeinschaft“ ist ja oder nein.')
   return value
 }
-function idsOf(value: unknown): string[] {
+function idsOf(value: unknown, what = 'Die Kostenpositionen'): string[] {
   if (value === null || value === undefined) return []
-  if (!Array.isArray(value) || value.some((x) => typeof x !== 'string' || x === '')) throw new WorkError(400, 'Die Kostenpositionen sind keine Liste von Kennungen.')
+  if (!Array.isArray(value) || value.some((x) => typeof x !== 'string' || x === '')) throw new WorkError(400, `${what} sind keine Liste von Kennungen.`)
   return [...new Set(value as string[])]
 }
 
@@ -117,7 +136,19 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
   const kind = kindValue
 
   let unitId = given(body, 'unitId') ? optionalId(body.unitId) : current?.unitId ?? null
-  const equipmentId = given(body, 'equipmentId') ? optionalId(body.equipmentId) : current?.equipmentId ?? null
+  // Sammelerledigung: Eine neue Liste der Geräte ersetzt ein einzelnes Gerät, das der Rumpf nicht nennt; beides zugleich
+  // ist ein Widerspruch. Ein einziges Gerät der Liste wird zur Arbeit an diesem Gerät, wie bisher.
+  let dutyEquipmentIds = given(body, 'dutyEquipmentIds') ? idsOf(body.dutyEquipmentIds, 'Die Geräte') : current?.dutyEquipmentIds ?? []
+  const listGiven = given(body, 'dutyEquipmentIds') && dutyEquipmentIds.length > 0
+  if (listGiven && given(body, 'equipmentId') && optionalId(body.equipmentId) !== null) {
+    throw new WorkError(400, 'Die Arbeit gilt entweder für ein Gerät oder für mehrere. Bitte laden Sie die Seite neu.')
+  }
+  let equipmentId = listGiven ? null : given(body, 'equipmentId') ? optionalId(body.equipmentId) : current?.equipmentId ?? null
+  if (equipmentId !== null) dutyEquipmentIds = []
+  if (dutyEquipmentIds.length === 1) {
+    equipmentId = dutyEquipmentIds[0] ?? null
+    dutyEquipmentIds = []
+  }
   let equipmentKind: string | null = null
   if (equipmentId !== null) {
     const [e] = await db.select({ propertyId: equipment.propertyId, unitId: equipment.unitId, kind: equipment.kind }).from(equipment).where(eq(equipment.id, equipmentId))
@@ -136,7 +167,21 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
   // Gerät und nennt der Rumpf keine Pflicht, fällt sie weg statt eine falsche stehen zu lassen.
   let dutyKey = given(body, 'dutyKey') ? optionalId(body.dutyKey) : current?.dutyKey ?? null
   if (!given(body, 'dutyKey') && current && (kind !== current.kind || equipmentId !== current.equipmentId) && (!mayFulfilDuty(kind) || equipmentId !== current.equipmentId)) dutyKey = null
-  if (dutyKey !== null) {
+  // Ohne Pflicht keine Liste: Fällt die Pflicht weg, gehen die Geräte mit, außer der Rumpf nennt sie (dann 400).
+  if (dutyKey === null && !listGiven) dutyEquipmentIds = []
+  if (dutyEquipmentIds.length > 0) {
+    if (dutyKey === null) throw new WorkError(400, 'Mehrere Geräte gehören zu einer Prüfpflicht. Bitte wählen Sie die Prüfung, die die Arbeit erledigt.')
+    if (!mayFulfilDuty(kind)) throw new WorkError(400, 'Eine Prüfpflicht erledigt nur eine Prüfung oder Wartung. Bitte wählen Sie diese Art oder lassen Sie die Prüfung leer.')
+    const found = await db.select({ id: equipment.id, propertyId: equipment.propertyId, unitId: equipment.unitId, kind: equipment.kind }).from(equipment)
+      .where(inArray(equipment.id, dutyEquipmentIds))
+    if (found.length !== dutyEquipmentIds.length || found.some((e) => e.propertyId !== propertyId)) {
+      throw new WorkError(400, 'Eines der Geräte gibt es in diesem Objekt nicht (mehr). Bitte laden Sie die Seite neu.')
+    }
+    const key = dutyKey
+    if (found.some((e) => !(kindSpec(e.kind).duties as readonly string[]).includes(key))) throw new WorkError(400, 'Diese Prüfung gibt es für diese Ausstattung nicht. Bitte wählen Sie nur Geräte dieser Art.')
+    const unitsOf = new Set(found.map((e) => e.unitId))
+    unitId = unitsOf.size === 1 ? [...unitsOf][0] ?? null : null
+  } else if (dutyKey !== null) {
     if (!mayFulfilDuty(kind)) throw new WorkError(400, 'Eine Prüfpflicht erledigt nur eine Prüfung oder Wartung. Bitte wählen Sie diese Art oder lassen Sie die Prüfung leer.')
     if (equipmentKind === null) throw new WorkError(400, 'Eine Prüfpflicht gehört zu einem Gerät. Bitte wählen Sie das Gerät.')
     if (!(kindSpec(equipmentKind).duties as readonly string[]).includes(dutyKey)) throw new WorkError(400, 'Diese Prüfung gibt es für diese Ausstattung nicht. Bitte laden Sie die Seite neu.')
@@ -170,6 +215,7 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
     description: given(body, 'description') ? textOf(body.description, WORK_DESCRIPTION_MAX, 'Die Beschreibung') : current?.description ?? null,
     note: given(body, 'note') ? textOf(body.note, WORK_NOTE_MAX, 'Die Notiz') : current?.note ?? null,
     costItemIds,
+    dutyEquipmentIds,
   }
 }
 
@@ -180,12 +226,20 @@ async function writeLinks(db: Executor, workId: string, before: readonly string[
   if (added.length > 0) await db.insert(workCostItems).values(added.map((costItemId) => ({ workId, costItemId })))
 }
 
+async function writeEquipmentLinks(db: Executor, workId: string, before: readonly string[], after: readonly string[]): Promise<void> {
+  const gone = before.filter((id) => !after.includes(id))
+  const added = after.filter((id) => !before.includes(id))
+  if (gone.length > 0) await db.delete(workEquipment).where(and(eq(workEquipment.workId, workId), inArray(workEquipment.equipmentId, gone)))
+  if (added.length > 0) await db.insert(workEquipment).values(added.map((equipmentId) => ({ workId, equipmentId })))
+}
+
 // ---------- Schreiben ----------
 
 export async function insertWork(db: Executor, id: string, wantedProperty: string | null, body: Body, today: string): Promise<WorkEntry> {
-  const { costItemIds, ...values } = await prepare(db, wantedProperty, body, null, today)
+  const { costItemIds, dutyEquipmentIds, ...values } = await prepare(db, wantedProperty, body, null, today)
   await db.insert(works).values({ id, ...values })
   await writeLinks(db, id, [], costItemIds)
+  await writeEquipmentLinks(db, id, [], dutyEquipmentIds)
   return readWork(db, id) as Promise<WorkEntry>
 }
 
@@ -195,9 +249,10 @@ export async function updateWork(db: Executor, id: string, body: Body, today: st
   if (!current) return null
   const next = await prepare(db, null, body, current, today)
   requireUnchanged('Die Arbeit', current, { id, ...next }, body)
-  const { costItemIds, ...values } = next
+  const { costItemIds, dutyEquipmentIds, ...values } = next
   await db.update(works).set(values).where(eq(works.id, id))
   await writeLinks(db, id, current.costItemIds, costItemIds)
+  await writeEquipmentLinks(db, id, current.dutyEquipmentIds, dutyEquipmentIds)
   // Anderes Gerät, andere Wohnung oder ein anderer Tag: Die Dokumente der Arbeit ziehen mit (Bezug in Worten nennt ihn).
   if (values.equipmentId !== current.equipmentId || values.unitId !== current.unitId || values.kind !== current.kind || values.doneOn !== current.doneOn) {
     await followSubjects(db, [], [id])
@@ -217,10 +272,18 @@ export async function removeWork(db: Executor, id: string): Promise<boolean> {
 
 // Ein Gerät hängt in eine andere Wohnung um (#801, PR 5): Seine Arbeiten und die Dokumente an Gerät und Arbeiten
 // ziehen mit. Sonst nähme das Löschen der alten Wohnung die Arbeiten mit (CASCADE), und das der neuen nicht.
+// Eine Sammelerledigung mit diesem Gerät steht danach an der gemeinsamen Wohnung ihrer Geräte, sonst am Haus.
 export async function followEquipment(db: Executor, equipmentId: string, unitId: string | null): Promise<void> {
   await db.update(works).set({ unitId }).where(eq(works.equipmentId, equipmentId))
   const workIds = (await db.select({ id: works.id }).from(works).where(eq(works.equipmentId, equipmentId))).map((r) => r.id)
-  await followSubjects(db, [equipmentId], workIds)
+  const shared = (await db.select({ workId: workEquipment.workId }).from(workEquipment).where(eq(workEquipment.equipmentId, equipmentId))).map((r) => r.workId)
+  for (const workId of shared) {
+    const placed = await db.select({ unitId: equipment.unitId }).from(workEquipment).innerJoin(equipment, eq(workEquipment.equipmentId, equipment.id))
+      .where(eq(workEquipment.workId, workId))
+    const unitsOf = new Set(placed.map((p) => p.unitId))
+    await db.update(works).set({ unitId: unitsOf.size === 1 ? [...unitsOf][0] ?? null : null }).where(eq(works.id, workId))
+  }
+  await followSubjects(db, [equipmentId], [...workIds, ...shared])
 }
 
 // Dokumente, die auf ein wegfallendes Gerät oder die Arbeiten einer wegfallenden Wohnung zeigen, verlieren den Verweis
@@ -275,6 +338,11 @@ export async function workViolations(db: Executor): Promise<string[]> {
     .innerJoin(works, eq(workCostItems.workId, works.id)).innerJoin(costItems, eq(workCostItems.costItemId, costItems.id))
   for (const l of links) {
     if (l.workProperty !== l.itemProperty) out.push(`Die Arbeit vom ${day(l.doneOn)} verweist auf eine Kostenposition eines anderen Objekts.`)
+  }
+  const devices = await db.select({ doneOn: works.doneOn, workProperty: works.propertyId, equipmentProperty: equipment.propertyId }).from(workEquipment)
+    .innerJoin(works, eq(workEquipment.workId, works.id)).innerJoin(equipment, eq(workEquipment.equipmentId, equipment.id))
+  for (const d of devices) {
+    if (d.workProperty !== d.equipmentProperty) out.push(`Die Arbeit vom ${day(d.doneOn)} gilt für ein Gerät eines anderen Objekts.`)
   }
   return out
 }

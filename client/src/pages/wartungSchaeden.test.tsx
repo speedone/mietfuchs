@@ -19,7 +19,7 @@ const damage: Damage = {
 }
 const work: WorkEntry = {
   id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-11-20',
-  contractor: 'Glaserei', byCommunity: false, description: 'Glas getauscht', note: null, damageId: 's1', costItemIds: ['c1'],
+  contractor: 'Glaserei', byCommunity: false, description: 'Glas getauscht', note: null, damageId: 's1', costItemIds: ['c1'], dutyEquipmentIds: [],
 }
 const costItems = [{ id: 'c1', propertyId: 'p1', period: '2026-01', category: 'Nicht umlagefähig', description: 'Glaserei', amountCents: 42000, key: 'area', vendor: 'Glaserei' }] as CostItem[]
 

@@ -7,7 +7,7 @@ import { DUTY_SPECS, type DutyKey } from '../../shared/maintenance/catalog.ts'
 
 const work = (patch: Partial<WorkEntry> = {}): WorkEntry => ({
   id: 'w1', propertyId: 'p1', unitId: null, equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-03-04',
-  contractor: null, byCommunity: false, description: null, note: null, damageId: null, costItemIds: [], ...patch,
+  contractor: null, byCommunity: false, description: null, note: null, damageId: null, costItemIds: [], dutyEquipmentIds: [], ...patch,
 })
 type Eq = Pick<Equipment, 'id' | 'label' | 'unitId' | 'removedOn' | 'kind'>
 const eq = (patch: Partial<Eq> = {}): Eq => ({ id: 'e1', label: 'Gastherme', unitId: 'u1', removedOn: null, kind: 'heating', ...patch })

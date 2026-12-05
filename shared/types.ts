@@ -1793,8 +1793,10 @@ export type Work = {
   // Repository leert den Verweis, wenn der Schaden wegfällt.
   damageId: string | null
 }
-// Die Arbeit, wie die Routen sie liefern: mit den Kennungen der verknüpften Kostenpositionen.
-export type WorkEntry = Work & { costItemIds: string[] }
+// Die Arbeit, wie die Routen sie liefern: mit den Kennungen der verknüpften Kostenpositionen und, bei einer Prüfung
+// oder Wartung für mehrere Geräte (Sammelerledigung, Tabelle `work_equipment`), den Geräten, für die sie `dutyKey`
+// erledigt; dann ist `equipmentId` null. Ein einzelnes Gerät steht wie bisher in `equipmentId`, die Liste ist leer.
+export type WorkEntry = Work & { costItemIds: string[], dutyEquipmentIds: string[] }
 
 // Ein Schaden (#801, PR 7, Entwurf 8.1): am Haus, an einer Wohnung oder an einem Gerät (das Gerät bestimmt die Wohnung),
 // wahlweise mit dem betroffenen bzw. verursachenden Mietverhältnis. **Kein Betrag und keine Erstattung am Schaden**

@@ -862,6 +862,13 @@
       "when": 1796485811979,
       "tag": "0122_schaeden",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "6",
+      "when": 1796491236880,
+      "tag": "0123_sammelerledigung",
+      "breakpoints": true
     }
   ]
 }

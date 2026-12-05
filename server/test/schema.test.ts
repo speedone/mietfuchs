@@ -393,6 +393,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'units',
       'uploads',
       'work_cost_items',
+      'work_equipment',
       'works',
     ])
   } finally {
