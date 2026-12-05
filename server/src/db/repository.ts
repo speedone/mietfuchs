@@ -75,7 +75,7 @@ import {
 import {
   aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
-  flatRates, tenancyDirectCharges, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, PROPERTY_KINDS,
+  flatRates, tenancyDirectCharges, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
   readings, rentIncreases, settings, tenancies, unitLocalRents, unitNoConnection, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
@@ -1071,6 +1071,36 @@ const HKV_KEY =
 
 async function plantOf(db: Executor, plantId: string): Promise<{ propertyId: string; supply: HeatingPlant['supply']; name: string } | undefined> {
   return (await db.select({ propertyId: heatingPlants.propertyId, supply: heatingPlants.supply, name: heatingPlants.name }).from(heatingPlants).where(eq(heatingPlants.id, plantId)))[0]
+}
+
+// #790: Beim Abschließen mit der Wahl „gezahlte Vorauszahlungen ansetzen“ die Jahreskorrektur des Zeitraums auf das
+// Gezahlte setzen, in der Transaktion des Abschlusses (closeQuestion.ts). Dieselbe Zeile wie „✎ anpassen“.
+export async function setPaidPrepayments(db: Executor, period: PeriodKey, rows: readonly { tenancyId: string; amountCents: number }[]): Promise<void> {
+  for (const r of rows) {
+    await db.insert(prepaymentOverrides).values({ tenancyId: r.tenancyId, period, amountCents: r.amountCents })
+      .onConflictDoUpdate({ target: [prepaymentOverrides.tenancyId, prepaymentOverrides.period], set: { amountCents: r.amountCents } })
+    // Durchsicht M1: festhalten, dass Mietfuchs diese Korrektur beim Abschließen eingetragen hat, damit Wiederöffnen sie
+    // zurücknimmt (`dropPaidChoices`).
+    await db.insert(prepaymentPaidChoices).values({ tenancyId: r.tenancyId, period, amountCents: r.amountCents })
+      .onConflictDoUpdate({ target: [prepaymentPaidChoices.tenancyId, prepaymentPaidChoices.period], set: { amountCents: r.amountCents } })
+  }
+}
+
+// #790, Durchsicht M1: Beim Wiederöffnen gehört die Korrektur aus „Gezahlte ansetzen“ nicht mehr zu einem Abschluss. Sie
+// fällt weg, wenn sie noch den Betrag von damals trägt; danach gilt wieder das Mietkonto von jetzt, und ein neuer Abschluss
+// fragt bei einem verbliebenen Rückstand erneut. Hat der Vermieter sie seitdem geändert, ist sie seine Angabe und bleibt.
+// Die Vermerke des Zeitraums gehen in jedem Fall weg.
+async function dropPaidChoices(tx: Executor, propertyId: string, period: PeriodKey): Promise<void> {
+  const marks = await tx.select({ tenancyId: prepaymentPaidChoices.tenancyId, amountCents: prepaymentPaidChoices.amountCents })
+    .from(prepaymentPaidChoices)
+    .innerJoin(tenancies, eq(tenancies.id, prepaymentPaidChoices.tenancyId))
+    .innerJoin(units, eq(units.id, tenancies.unitId))
+    .where(and(eq(units.propertyId, propertyId), eq(prepaymentPaidChoices.period, period)))
+  for (const m of marks) {
+    await tx.delete(prepaymentOverrides).where(and(
+      eq(prepaymentOverrides.tenancyId, m.tenancyId), eq(prepaymentOverrides.period, period), eq(prepaymentOverrides.amountCents, m.amountCents)))
+    await tx.delete(prepaymentPaidChoices).where(and(eq(prepaymentPaidChoices.tenancyId, m.tenancyId), eq(prepaymentPaidChoices.period, period)))
+  }
 }
 
 // Hängt die Wohnung an der Anlage (Heizung PR 9)? Mit Liste, wenn sie darin steht; ohne Liste jede
@@ -3887,6 +3917,7 @@ export async function reopenSettlement(
       reopenedAt: new Date().toISOString(), settlement: eintrag.settlement,
     })
     await tx.delete(closedSettlements).where(closedOf(propertyId, period))
+    await dropPaidChoices(tx, propertyId, period)
     await alsoInTransaction(tx, eintrag.settlement)
   })
   return true

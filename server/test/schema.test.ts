@@ -345,6 +345,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'period_changes',
       'person_history',
       'prepayment_overrides',
+      'prepayment_paid_choices',
       'prepayments',
       'properties',
       'property_letter_designs',

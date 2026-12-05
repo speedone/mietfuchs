@@ -470,7 +470,12 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
     const payout = settlementMatch(null)
     if (payout?.type === 'settlement' && !(t.end !== null && tx.bookingDate > t.end && balance === -tx.amountCents)) {
       takes(payout.settlement.key)
-      return yellow({ type: 'newPayment', kind: 'settlement', designatedSettlement: designationOf(payout.settlement) }, `Betrag wie das offene Guthaben aus der ${payout.settlement.label}`)
+      // #790, vierte Durchsicht S2: Ohne eigenes Ergebnis (nur nachgezahlte Vorauszahlungen) nimmt `guardPayment` keine
+      // Bestimmung an; die Zahlung tilgt dann ohne sie (wie `claimPaymentForm` im Client).
+      const s = payout.settlement
+      const later = (s.laterPrepaymentCents ?? 0) > 0
+      return yellow({ type: 'newPayment', kind: 'settlement', ...(s.dueCents !== 0 ? { designatedSettlement: designationOf(s) } : {}) },
+        later ? `Betrag wie der offene Betrag zugunsten des Mieters aus der ${s.label} (darin nachgezahlte Vorauszahlungen)` : `Betrag wie das offene Guthaben aus der ${s.label}`)
     }
     if (t.end !== null && tx.bookingDate > t.end && balance > 0) return yellow({ type: 'deposit', kind: 'refunded' }, 'Auszahlung nach dem Auszug, die Kaution liegt noch bei Ihnen')
     // Nennt der Zweck die Kaution, ist der Ausgang kein Guthaben der Abrechnung (Systemprüfung): auch ohne Buchung, wenn nur
@@ -509,7 +514,8 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
   // Eine Teilzahlung reserviert nichts: Der Rest bleibt offen, ein weiterer Umsatz kann ihn begleichen.
   if (owed && owed.type !== 'partial') takes(owed.settlement.key)
   if (owed?.type === 'settlement') {
-    return yellow({ type: 'newPayment', kind: 'settlement', designatedSettlement: designationOf(owed.settlement) }, `Betrag wie die offene Nachzahlung aus der ${owed.settlement.label}; das Mietkonto ist sonst ausgeglichen`)
+    return yellow({ type: 'newPayment', kind: 'settlement', designatedSettlement: designationOf(owed.settlement) },
+      `Betrag wie die ${owed.asLetter ? 'Nachzahlung laut der' : 'offene Nachzahlung aus der'} ${owed.settlement.label}; das Mietkonto ist sonst ausgeglichen`)
   }
   if (owed?.type === 'partial') {
     const s = owed.settlement
@@ -518,9 +524,10 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
   }
   if (owed?.type === 'split') {
     const settlementTarget: LinkTarget = { type: 'newPayment', kind: 'settlement', designatedSettlement: designationOf(owed.settlement) }
+    const cents = owed.asLetter ? owed.settlement.dueCents : owed.settlement.openCents
     return {
-      ...yellow(settlementTarget, `Betrag wie Monatsmiete (${euro(owed.rentCents)}) und offene Nachzahlung aus der ${owed.settlement.label} (${euro(owed.settlement.openCents)}); das Mietkonto ist sonst ausgeglichen`),
-      parts: [{ amountCents: owed.rentCents, target: { type: 'newPayment', kind: 'rent' } }, { amountCents: owed.settlement.openCents, target: settlementTarget }],
+      ...yellow(settlementTarget, `Betrag wie Monatsmiete (${euro(owed.rentCents)}) und ${owed.asLetter ? 'Nachzahlung laut der' : 'offene Nachzahlung aus der'} ${owed.settlement.label} (${euro(cents)}); das Mietkonto ist sonst ausgeglichen`),
+      parts: [{ amountCents: owed.rentCents, target: { type: 'newPayment', kind: 'rent' } }, { amountCents: cents, target: settlementTarget }],
     }
   }
   // Regel 6: der Monat laut Verwendungszweck, nur bei genau der Miete dieses Monats, nur im Mietverhältnis und nur, wenn

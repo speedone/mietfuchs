@@ -58,7 +58,9 @@ export function reminderView(i: {
   const name = landlord.landlordName.trim()
   const where = [c.unitName.trim(), (property?.address ?? '').trim() || (property?.name ?? '').trim()].filter((x) => x !== '').join(', ')
   const back = returnLine(landlord, property)
-  const paidCents = c.dueCents - c.openCents
+  // Verbucht sind nur die Zahlungen; nachgezahlte Vorauszahlungen (#790) stehen für sich.
+  const paidCents = c.payments.reduce((a, p) => a + p.cents, 0)
+  const later = c.laterPrepaymentCents ?? 0
   const iban = normalizeIban(landlord.iban)
   const sent = c.sentAt ? `, versandt am ${fmtDate(c.sentAt)},` : ''
   const paid = c.payments.length === 0
@@ -76,7 +78,7 @@ export function reminderView(i: {
     subject: `Zahlungserinnerung: Nachzahlung aus der ${c.label}${where ? `\n${where}` : ''}`,
     salutation: salutationOf(t.tenantName, t.letterSalutation),
     paragraphs: [
-      `aus der ${c.label}${where ? ` für ${where}` : ''}${sent} ergab sich für Sie eine Nachzahlung von ${fmtEuro(c.dueCents)}. ${paid} Offen sind damit noch ${fmtEuro(c.openCents)}.`,
+      `aus der ${c.label}${where ? ` für ${where}` : ''}${sent} ergab sich für Sie eine Nachzahlung von ${fmtEuro(c.dueCents)}.${later > 0 ? ` Davon sind ${fmtEuro(later)} durch Vorauszahlungen gedeckt, die Sie gezahlt haben und die die Abrechnung nicht anrechnet.` : ''} ${paid} Offen sind damit noch ${fmtEuro(c.openCents)}.`,
       // Ohne IBAN keine Überweisung „auf das Konto“ (K3), nur die Bitte um Zahlung; der Verwendungszweck gilt dann für jeden Weg.
       iban !== ''
         ? `Bitte überweisen Sie den offenen Betrag bis zum ${fmtDate(i.payBy)}${account}. Geben Sie als Verwendungszweck bitte „${c.label}, ${c.unitName}“ an.`
@@ -85,6 +87,7 @@ export function reminderView(i: {
     ],
     rows: [
       { label: `Nachzahlung aus der ${c.label}`, cents: c.dueCents },
+      ...(later > 0 ? [{ label: 'Gezahlte Vorauszahlungen, nicht angerechnet', cents: -later }] : []),
       ...c.payments.map((p) => ({ label: `Zahlung vom ${fmtDate(p.date)}`, cents: -p.cents })),
     ],
     openCents: c.openCents,

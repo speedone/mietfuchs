@@ -15,39 +15,24 @@
 import { periodLabel, periodMonths, periodsBetween, rulesOf, settlementDeadline } from '../../shared/period.ts'
 import { plantRules, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
 import type { PeriodKey } from '../../shared/types.ts'
-import { openFrozen } from './frozenStand.ts'
+import { creditedByTenancy } from './absorbedPrepayments.ts'
 import { compareText } from './apportion.ts'
 import type { LedgerStatement } from './calc.ts'
 import { wayOf, type Snapshot } from './snapshot.ts'
 
 export type ClosedForLedger = { period: PeriodKey; sentAt: string | null; settlement: unknown }
 
-// Die Anrechnung je Mietverhältnis aus einem Archivstück. Ein Archivstück ist ungetypt (eine frühere Version hat es
-// geschrieben); gelesen wird nur, was eine Zahl ist. `heating`: nur die Mieterabrechnungen der Heizkostenabrechnung,
-// sonst nur die übrigen.
-export function creditedByTenancy(settlement: unknown, heating: boolean): Map<string, number> {
-  const out = new Map<string, number>()
-  const stand = openFrozen(settlement)
-  if (stand === null) return out
-  const statements: unknown = Reflect.get(stand, 'statements')
-  if (!Array.isArray(statements)) return out
-  for (const st of statements) {
-    if (st === null || typeof st !== 'object') continue
-    const id: unknown = Reflect.get(st, 'tenancyId')
-    const cents: unknown = Reflect.get(st, 'prepaymentCents')
-    const isHeating = Reflect.get(st, 'scope') === 'heating'
-    if (typeof id !== 'string' || typeof cents !== 'number' || isHeating !== heating) continue
-    out.set(id, (out.get(id) ?? 0) + cents)
-  }
-  return out
-}
+// Die Anrechnung je Mietverhältnis aus einem Archivstück: steht in absorbedPrepayments.ts (ohne Kreis mit snapshot.ts).
+export { creditedByTenancy }
 
-// Alle Abrechnungen, die Monate ab dem ersten Mietbeginn des Objekts bis `until` anrechnen.
+// Alle Abrechnungen, die Monate ab dem ersten Mietbeginn des Objekts bis `until` anrechnen. `propertyId` nur für die nicht
+// angerechneten gezahlten Vorauszahlungen (#790): Dann trägt jede abgeschlossene Abrechnung `owner`.
 export function ledgerStatementsFor(
   snapshot: Pick<Snapshot, 'tenancies' | 'units' | 'heatingPlants' | 'objectRules' | 'property'>,
   closed: readonly ClosedForLedger[],
   closedHeating: readonly (ClosedForLedger & { plantId: string })[],
   until: string,
+  propertyId?: string,
 ): LedgerStatement[] {
   const first = snapshot.tenancies.map((t) => t.start).reduce<string | null>((a, b) => (a === null || compareText(b, a) < 0 ? b : a), null)
   if (first === null || compareText(first, until) > 0) return []
@@ -77,6 +62,7 @@ export function ledgerStatementsFor(
       sentAt: c?.sentAt ?? null,
       credited: c ? creditedByTenancy(c.settlement, false) : null,
       covers: (tenancyId, month, component) => component === 'prepayment' || (separateOf(tenancyId, month)?.period ?? null) === null,
+      ...(c !== undefined && propertyId !== undefined ? { owner: `objekt:${propertyId}|${p.key}` } : {}),
     })
   }
   for (const { plant, way } of plants) {
@@ -91,6 +77,7 @@ export function ledgerStatementsFor(
         closed: c !== undefined,
         sentAt: c?.sentAt ?? null,
         credited: c ? creditedByTenancy(c.settlement, true) : null,
+        ...(c !== undefined && propertyId !== undefined ? { owner: `anlage:${plant.id}|${h.key}` } : {}),
         covers: (tenancyId, month, component) => {
           if (component !== 'heatingPrepayment') return false
           const owner = separateOf(tenancyId, month)

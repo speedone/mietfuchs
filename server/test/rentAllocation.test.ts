@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { allocateRentPayments, monthCoverage, openingBalance, type AllocationSlice, type MonthCoverage, type RentComponent } from '../src/rentAllocation.ts'
+import { allocateRentPayments, ledgerTenancy, monthCoverage, openingBalance, type AllocationSlice, type MonthCoverage, type RentComponent } from '../src/rentAllocation.ts'
 import { monthSoll } from '../../shared/monthRate.ts'
 import { rentPayment, rentTenancy, monthsBetween } from '../testing/rentStock.ts'
 
@@ -309,6 +309,37 @@ test('openingBalance: Rückstand aus dem Dezember und Vorauszahlung vom 28.12., 
   assert.equal(openingBalance(t, [], '2024-06-01'), 0)
 })
 
+// #790, Durchsicht von e91a2ef6 M1: Die Zahlung vom 03.12.2024 fehlte beim Abschluss am 02.01.2025 und wird danach ohne
+// Monat nachgetragen. Sie hat am 03.12. getilgt (§ 366 BGB), der Abschluss macht das nicht rückgängig: Zahlungen bis zum Tag
+// des Abschlusses tilgen wie ohne die Angabe, nur spätere ohne Monat halten sich an die Anrechnung. Ebenso bei einer
+// Korrektur von Hand unter dem Gezahlten.
+test('Tilgung: eine vor dem Abschluss geleistete, danach erfasste Zahlung tilgt wie ohne Abschluss (#790)', () => {
+  const t = rentTenancy({ start: '2024-01-01', baseRents: [{ from: '2024-01', monthlyCents: 50000 }], prepayments: [{ from: '2024-01', monthlyCents: 10000 }] })
+  const all = monthly(monthsBetween('2024-01', '2025-03'), 60000)
+  const without = allocateRentPayments(t, all)
+  for (const credited of [110000, 100000]) {
+    const absorbed = { creditedCents: credited, after: '2025-01-02', parts: monthsBetween('2024-01', '2024-12').map((month) => ({ month, component: 'prepayment' as const, sollCents: 10000 })) }
+    const slices = allocateRentPayments({ ...t, absorbedPrepayments: [absorbed] }, all)
+    assert.equal(sumOf(slices, 'prepayment', (s) => s.month === '2024-12'), 10000, `angerechnet ${credited}: Dezember getilgt`)
+    assert.deepEqual(slices.map(short), without.map(short), `angerechnet ${credited}: alles wie ohne Abschluss`)
+  }
+})
+
+// #790, Durchsicht von e91a2ef6 M2: Vertrag seit 2020, das Mietkonto beginnt im Juli 2024 (erste erfasste Zahlung),
+// November und Dezember offen. Die Abrechnung 2024 mit „Gezahlte ansetzen“ rechnet 1.000 € an: Soll Januar bis Juni aus
+// dem Vertrag (600 €, gilt als gezahlt) und Juli bis Oktober (400 €). Für die Zahlung vom Januar 2025 ohne Monat bleibt
+// nichts; sie tilgt den Januar.
+test('Tilgung: Monate vor Beginn des Mietkontos zehren die Anrechnung mit ihrem Soll aus dem Vertrag auf (#790)', () => {
+  const contract = rentTenancy({ start: '2020-01-01', baseRents: [{ from: '2020-01', monthlyCents: 50000 }], prepayments: [{ from: '2020-01', monthlyCents: 10000 }] })
+  const pays = [...monthly(monthsBetween('2024-07', '2024-10'), 60000), rentPayment('j', '2025-01-03', 60000)]
+  const tracked = ledgerTenancy(contract, pays, 2025)
+  assert.equal(tracked.start.slice(0, 7), '2024-07', 'Vorbedingung: Konto ab Juli 2024')
+  const absorbed = { creditedCents: 100000, after: '2025-01-02', parts: monthsBetween('2024-01', '2024-12').map((month) => ({ month, component: 'prepayment' as const, sollCents: 10000 })) }
+  const slices = allocateRentPayments({ ...tracked, absorbedPrepayments: [absorbed] }, pays)
+  assert.equal(sumOf(slices, 'prepayment', (s) => s.month === '2024-11' || s.month === '2024-12'), 0)
+  assert.equal(sumOf(slices, 'prepayment', (s) => s.month === '2025-01'), 10000)
+})
+
 test('Wächter: rentAllocation.ts importiert nichts aus calc.ts, auch nicht über Umwege (kein ESM-Zyklus, #312 E3)', () => {
   // calc.ts importiert die Tilgung (#281); ein Import zurück ergäbe einen Zyklus, in dem eine der beiden Dateien beim
   // Laden noch nicht ausgewertet ist. Geprüft wird jeder relative Import ab rentAllocation.ts, nicht nur die Datei.
@@ -338,4 +369,31 @@ test('Tilgung: ein zurückgenommener Teil trägt das Datum der zurückgenommenen
   const back = slices.filter((s) => s.paymentId === 'rl')
   assert.deepEqual(back.map((s) => [s.month, s.component, s.cents, s.reversesPaidOn]), [['2026-01', 'baseRent', -60000, '2025-12-15'], ['2026-01', 'prepayment', -20000, '2025-12-15']])
   assert.ok(slices.filter((s) => s.cents > 0).every((s) => s.reversesPaidOn === undefined))
+})
+
+// #790, abschließende Durchsicht S1: Eine abgeschlossene Abrechnung rechnet für 2025 nur 2.000 € von 2.400 € an
+// (November und Dezember offen). Ohne Bestimmung tilgen spätere Zahlungen diese Teile nicht mehr, sie stecken in der
+// Nachzahlung; eine Zahlung mit Monat schon. Die Zahlungen, mit denen die Abrechnung rechnete, bleiben, wie sie waren.
+test('Tilgung: Vorauszahlungen im Saldo einer Abrechnung tilgt nur eine Zahlung mit Monat (#790)', () => {
+  const months2025 = monthsBetween('2025-01', '2025-12')
+  const absorbed = { creditedCents: 200000, after: '2026-01-02', parts: months2025.map((month) => ({ month, component: 'prepayment' as const, sollCents: 20000 })) }
+  const t = { ...standard(), absorbedPrepayments: [absorbed] }
+  const paid = monthly(monthsBetween('2025-01', '2025-10'), 80000)
+  const later = [rentPayment('q1', '2026-01-03', 80000), rentPayment('q2', '2026-01-25', 140000)]
+  const slices = allocateRentPayments(t, [...paid, ...later])
+  const without = allocateRentPayments(standard(), [...paid, ...later])
+  assert.deepEqual(slices.filter((s) => s.paidOn < '2026').map(short), without.filter((s) => s.paidOn < '2026').map(short), 'bis zum Abschluss unverändert')
+  assert.equal(sumOf(slices, 'prepayment', (s) => s.month === '2025-11' || s.month === '2025-12'), 0, 'November und Dezember tilgt keine Miete ohne Monat')
+  assert.equal(sumOf(slices, 'baseRent', (s) => s.month === '2025-11' || s.month === '2025-12'), 120000, 'die Kaltmiete schon')
+  assert.equal(sumOf(slices, 'prepayment', (s) => s.month === '2026-01'), 20000)
+  // Mit Monat tilgt die Zahlung die Vorauszahlung des Monats, wie bestimmt.
+  const designated = allocateRentPayments(t, [...paid, { ...rentPayment('d', '2026-02-03', 20000), designatedMonth: '2025-11' }])
+  assert.equal(sumOf(designated, 'prepayment', (s) => s.month === '2025-11'), 20000)
+  // Ohne andere Forderung (ausgezogen) tilgt der Rest sie doch, statt ohne Forderung zu bleiben (Schritt 3b).
+  const ended = { ...standard({ end: '2025-12-31' }), absorbedPrepayments: [absorbed] }
+  const after = allocateRentPayments(ended, [...paid, rentPayment('r', '2026-03-05', 160000)])
+  assert.equal(sumOf(after, 'prepayment', (s) => s.month === '2025-11' || s.month === '2025-12'), 40000)
+  assert.equal(sumOf(after, 'unallocated'), 0)
+  // Ohne Angabe tilgt alles wie bisher.
+  assert.deepEqual(allocateRentPayments({ ...standard(), absorbedPrepayments: [] }, [...paid, ...later]).map(short), without.map(short))
 })

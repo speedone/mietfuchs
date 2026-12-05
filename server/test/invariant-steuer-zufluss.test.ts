@@ -39,7 +39,7 @@ function withClosed(source: TaxSource, objects: readonly string[], seed: number)
   const closed = objects.flatMap((pid) => [2024, 2025, 2026].filter(() => rnd() < 0.5).flatMap((y) => {
     try {
       const st: unknown = JSON.parse(JSON.stringify(computeSettlement(snapshotFor(source, pid, calendarYearPeriod(y)))))
-      return [{ period: calendarYearPeriod(y).key, propertyId: pid, sentAt: null, ...frozenSettlementOf(st), settlement: st }]
+      return [{ period: calendarYearPeriod(y).key, propertyId: pid, closedAt: `${y + 1}-01-15T12:00:00.000Z`, sentAt: null, ...frozenSettlementOf(st), settlement: st }]
     } catch {
       return []
     }

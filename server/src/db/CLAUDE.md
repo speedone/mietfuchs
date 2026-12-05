@@ -224,6 +224,12 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   CASCADE mit dem Mietverhältnis; eine neue Tabelle mit Bedingungen in einem Schritt (keine Spalte an einer bestehenden).
   Getrennt von `tenancy_letter_adjustments`, damit das Festhalten die Wahl des Nutzers nicht einfriert. Entfällt mit den
   übrigen Zeilen eines Schlüssels (`dropLetterDocs`, `dropOpenTenancyLetters`). Keine Datenanweisung.
+- **Gezahlte Vorauszahlung beim Abschluss** (#790, Schritt 0113, `prepayment_paid_choices`): je Mietverhältnis und
+  Zeitraum der Betrag, den „Gezahlte ansetzen“ als Jahreskorrektur eingetragen hat, CASCADE mit dem Mietverhältnis; eine
+  neue Tabelle mit Bedingungen in einem Schritt. Besteht nur, solange der Zeitraum abgeschlossen ist: Wiederöffnen nimmt
+  die Korrektur bei gleichem Betrag und den Vermerk weg (server/src/CLAUDE.md, Mietkonto). Wandert mit Backup und
+  Vorversion; der eingefrorene Eingang und der Validator kennen sie nicht (die db.json kennt keine Wahl). Keine
+  Datenanweisung; eine vor dem Schritt mit „Gezahlte ansetzen“ eingetragene Korrektur bleibt beim Wiederöffnen stehen.
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt

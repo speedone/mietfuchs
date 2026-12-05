@@ -64,3 +64,72 @@ test('#763 K5: Guthaben und Nachzahlung desselben Mieters offen: ein Satz, wie d
   expect(offsetHints([back, credit]).map(plain)).toEqual(['Bei Jonas Hartmann sind eine Nachzahlung von 300,00 € (Abrechnung Heizkosten 2024/2025) und ein Guthaben von 120,00 € (Abrechnung 2025) offen. Zahlt Jonas Hartmann nur die Differenz von 180,00 €, erfassen Sie zwei Zahlungen der Art „Abrechnung“: 300,00 € für die Abrechnung Heizkosten 2024/2025 und -120,00 € für die Abrechnung 2025.'])
   expect(offsetHints([back])).toEqual([])
 })
+
+test('#790: nicht angerechnete gezahlte Vorauszahlungen erhöhen das Guthaben, ohne als Erstattung zu gelten', () => {
+  const v = plain(claimView(claim({ dueCents: -10000, laterPrepaymentCents: 10000, openCents: -20000 })))
+  expect(v).toEqual({
+    kind: 'credit', result: 'Guthaben 100,00 €', paid: null,
+    later: 'Gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet: 100,00 €; sie stehen dem Mieter zu',
+    badge: { text: '200,00 € zu erstatten', tone: 'neutral' }, meta: 'Abrechnung 2025, versandt am 20.02.2026',
+  })
+  // Eine Nachzahlung von 50 € und 100 € nachgezahlte Vorauszahlungen: 50 € zu erstatten.
+  const turned = plain(claimView(claim({ dueCents: 5000, laterPrepaymentCents: 10000, openCents: -5000 })))
+  expect([turned.kind, turned.result, turned.paid, turned.badge.text]).toEqual(['credit', 'Nachzahlung 50,00 €', null, '50,00 € zu erstatten'])
+  expect(claimView(claim({ dueCents: -12000, openCents: -12000 })).later).toBeUndefined()
+})
+
+test('#790 dritte Durchsicht: Nachzahlung voll gezahlt, Vorauszahlung nachgezahlt: der Vermieter zahlt 100 € aus', () => {
+  const a = claim({ dueCents: 30000, laterPrepaymentCents: 10000, openCents: -10000, payments: [{ paymentId: 'x', date: '2026-03-10', cents: 30000 }] })
+  const v = plain(claimView(a))
+  expect([v.result, v.paid, v.later, v.badge]).toEqual(['Nachzahlung 300,00 €', 'gezahlt 300,00 € (10.03.2026)',
+    'Gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet: 100,00 €; sie stehen dem Mieter zu', { text: '100,00 € zu erstatten', tone: 'neutral' }])
+  expect(claimPaymentForm(a, '2026-12-04')).toMatchObject({ amount: '-100,00', kind: 'settlement', designatedSettlement: 'objekt:h|2025-01' })
+  // Teilweise gezahlt: 150 € von 200 €.
+  const b = plain(claimView(claim({ dueCents: 30000, laterPrepaymentCents: 10000, openCents: 5000, payments: [{ paymentId: 'x', date: '2026-03-10', cents: 15000 }] })))
+  expect([v.kind, b.paid, b.badge.text]).toEqual(['backPayment', 'gezahlt 150,00 € (10.03.2026)', '50,00 € offen'])
+  // Gezahlt und ausgezahlt, je mit Richtung.
+  const both = plain(claimView(claim({ dueCents: 30000, laterPrepaymentCents: 10000, openCents: 0, payments: [{ paymentId: 'x', date: '2026-03-10', cents: 30000 }, { paymentId: 'y', date: '2026-04-01', cents: -10000 }] })))
+  expect([both.paid, both.badge]).toEqual(['gezahlt 300,00 € (10.03.2026), erstattet oder verrechnet 100,00 € (01.04.2026)', { text: 'beglichen', tone: 'green' }])
+})
+
+test('#790 dritte Durchsicht S3: Ergebnis 0 und nachgezahlte Vorauszahlungen: die Auszahlung lässt sich buchen, ohne Bestimmung', () => {
+  const zero = claim({ dueCents: 0, laterPrepaymentCents: 10000, openCents: -10000 })
+  expect(claimPaymentForm(zero, '2026-12-04')).toMatchObject({ amount: '-100,00', kind: 'settlement', designatedSettlement: '' })
+})
+
+test('#790 vierte Durchsicht S3: mit Rückstand im Mietkonto ist nichts auszuzahlen, nur der Rest darüber', () => {
+  const full = claim({ dueCents: 20000, laterPrepaymentCents: 10000, openCents: -10000, rentArrearsOffsetCents: 10000, payments: [{ paymentId: 'x', date: '2026-02-25', cents: 20000 }] })
+  const v = plain(claimView(full))
+  expect([v.offset, v.badge]).toEqual(['Der Betrag gleicht sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.', { text: 'gleicht Rückstand aus', tone: 'neutral' }])
+  expect(claimPaymentForm(full, '2026-12-04')).toBeNull()
+  const part = claim({ dueCents: 20000, laterPrepaymentCents: 10000, openCents: -10000, rentArrearsOffsetCents: 4000 })
+  const p = plain(claimView(part))
+  expect([p.offset, p.badge.text]).toEqual(['40,00 € davon gleichen sich mit dem Rückstand im Mietkonto aus; auszuzahlen bleiben 60,00 €, solange der Rückstand besteht.', '60,00 € zu erstatten'])
+  expect(claimPaymentForm(part, '2026-12-04')).toMatchObject({ amount: '-60,00' })
+  expect(claimView(claim({ dueCents: -12000, openCents: -12000 })).offset).toBeUndefined()
+})
+
+test('#790 vierte Durchsicht KANN: Ergebnis 0 mit nachgezahlten Vorauszahlungen heißt „Ergebnis ausgeglichen“', () => {
+  expect(claimView(claim({ dueCents: 0, laterPrepaymentCents: 10000, openCents: -10000 })).result).toBe('Ergebnis ausgeglichen')
+})
+
+test('#790 fünfte Durchsicht S2: der Satz zur Differenz nennt nur, was auszuzahlen bleibt', async () => {
+  const { offsetHints } = await import('./settlementClaimsView')
+  const back = claim({ key: 'anlage:p|2024-10|t1', label: 'Abrechnung Heizkosten 2024/2025', openCents: 30000 })
+  // Ganz mit dem Rückstand ausgeglichen: kein Guthaben mehr, also kein Satz zur Differenz.
+  const evened = claim({ dueCents: 20000, laterPrepaymentCents: 10000, openCents: -10000, rentArrearsOffsetCents: 10000 })
+  expect(offsetHints([back, evened])).toEqual([])
+  // Teilweise ausgeglichen: Guthaben und Buchung über den Rest (60 €), wie „Zahlung erfassen“ ihn vorbelegt.
+  const part = claim({ dueCents: 20000, laterPrepaymentCents: 10000, openCents: -10000, rentArrearsOffsetCents: 4000 })
+  expect(offsetHints([back, part]).map(plain)).toEqual(['Bei Jonas Hartmann sind eine Nachzahlung von 300,00 € (Abrechnung Heizkosten 2024/2025) und ein Guthaben von 60,00 € (Abrechnung 2025) offen. Zahlt Jonas Hartmann nur die Differenz von 240,00 €, erfassen Sie zwei Zahlungen der Art „Abrechnung“: 300,00 € für die Abrechnung Heizkosten 2024/2025 und -60,00 € für die Abrechnung 2025.'])
+})
+
+test('#790 achte Durchsicht: Ausgleich mit dem Rückstand ist Anzeige, Hinweis im Mietkonto des laufenden Jahres', async () => {
+  const { arrearsOffsetNote } = await import('./settlementClaimsView')
+  const evened = claim({ dueCents: 20000, laterPrepaymentCents: 10000, openCents: -10000, rentArrearsOffsetCents: 10000 })
+  expect(plain(arrearsOffsetNote([evened], 't1', 2026, 2026) ?? '')).toBe('100,00 € des Rückstands gleichen sich mit nachgezahlten Vorauszahlungen aus der Abrechnung 2025 aus. Mahnen Sie diesen Teil nicht an und zahlen Sie ihn nicht aus.')
+  expect(arrearsOffsetNote([evened], 't2', 2026, 2026)).toBeNull()
+  // Sechste Durchsicht K3: nur am Rückstand von heute, nicht in der Ansicht eines vergangenen Jahres.
+  expect(arrearsOffsetNote([evened], 't1', 2025, 2026)).toBeNull()
+  expect(arrearsOffsetNote([claim({ dueCents: -12000, openCents: -12000 })], 't1', 2026, 2026)).toBeNull()
+})

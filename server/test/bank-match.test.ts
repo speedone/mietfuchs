@@ -681,3 +681,39 @@ test('#763: beim Einlesen beantwortet ergibt einen gelben Vorschlag statt „ohn
   assert.equal(gone.suggestion, null)
   assert.equal(gone.noSuggestion?.reason, 'unknownIban')
 })
+
+// #790, vierte Durchsicht S1/S2: nachgezahlte Vorauszahlungen (`laterPrepaymentCents`) am Posten.
+test('#790 S1: ohne bisherige Zahlung ist auch der Betrag laut Brief eine Nachzahlung; danach nur der genaue Rest', () => {
+  const fresh = [{ dueCents: 30000, laterPrepaymentCents: 10000, openCents: 20000 }]
+  assert.deepEqual(suggest(tx('2026-04-10', 30000), settled(fresh)), { tenancyId: 't1', target: { type: 'newPayment', kind: 'settlement', designatedSettlement: 'h|2025-01' }, light: 'yellow', reason: 'Betrag wie die Nachzahlung laut der Abrechnung 2025; das Mietkonto ist sonst ausgeglichen' })
+  assert.match(suggest(tx('2026-04-10', 20000), settled(fresh))?.reason ?? '', /offene Nachzahlung aus der Abrechnung 2025/)
+  // Mehr nachgezahlt als die Nachzahlung: Der Brief nennt sie trotzdem.
+  assert.equal((suggest(tx('2026-04-10', 5000), settled([{ dueCents: 5000, laterPrepaymentCents: 10000, openCents: -5000 }]))?.target as { kind?: string }).kind, 'settlement')
+  // Nach einer Teilzahlung zählt nur der Rest.
+  assert.deepEqual(suggest(tx('2026-04-10', 30000), settled([{ dueCents: 30000, laterPrepaymentCents: 10000, openCents: 5000, payments: [{ paymentId: 'x', date: '2026-03-10', cents: 15000 }] } as Partial<OpenSettlement>]))?.target, RENT)
+})
+
+test('#790 S2: Auszahlung nachgezahlter Vorauszahlungen ohne eigenes Ergebnis wird ohne Bestimmung vorgeschlagen', () => {
+  const zero = suggest(tx('2026-04-01', -10000), settled([{ dueCents: 0, laterPrepaymentCents: 10000, openCents: -10000 }], null))
+  assert.deepEqual(zero, { tenancyId: 't1', target: { type: 'newPayment', kind: 'settlement' }, light: 'yellow', reason: 'Betrag wie der offene Betrag zugunsten des Mieters aus der Abrechnung 2025 (darin nachgezahlte Vorauszahlungen)' })
+  const credit = suggest(tx('2026-04-01', -15000), settled([{ dueCents: -5000, laterPrepaymentCents: 10000, openCents: -15000 }], null))
+  assert.deepEqual(credit?.target, { type: 'newPayment', kind: 'settlement', designatedSettlement: 'h|2025-01' })
+  assert.equal(credit?.reason, 'Betrag wie der offene Betrag zugunsten des Mieters aus der Abrechnung 2025 (darin nachgezahlte Vorauszahlungen)')
+})
+
+// #790, nach der vierten Durchsicht: Was sich mit dem Rückstand im Mietkonto ausgleicht (`rentArrearsOffsetCents`), ist
+// keine Auszahlung; vorgeschlagen wird nur der Rest.
+test('#790: Auszahlung nur des Rests, der sich nicht mit dem Rückstand im Mietkonto ausgleicht', () => {
+  const GENERIC = 'Auszahlung an den Mieter, etwa ein Guthaben aus der Abrechnung'
+  const full = [{ dueCents: 0, laterPrepaymentCents: 10000, openCents: -10000, rentArrearsOffsetCents: 10000 }]
+  assert.equal(suggest(tx('2026-04-01', -10000), settled(full, null))?.reason, GENERIC, 'ganz ausgeglichen: kein Vorschlag aus der Abrechnung')
+  const part = [{ dueCents: -5000, laterPrepaymentCents: 10000, openCents: -15000, rentArrearsOffsetCents: 4000 }]
+  assert.deepEqual(suggest(tx('2026-04-01', -11000), settled(part, null))?.target, { type: 'newPayment', kind: 'settlement', designatedSettlement: 'h|2025-01' })
+  assert.equal(suggest(tx('2026-04-01', -15000), settled(part, null))?.reason, GENERIC, 'der volle Betrag ist nicht auszuzahlen')
+})
+
+test('#790 fünfte Durchsicht S1: ein Guthaben ohne Nachgezahltes wird bei Rückstand im Mietkonto weiter voll erkannt', async () => {
+  const { withArrearsOffsets } = await import('../src/settlementClaims.ts')
+  const open = withArrearsOffsets([{ ...balance(), dueCents: -20000, openCents: -20000 }], new Map([['t1', 5000]]))
+  assert.deepEqual(suggest(tx('2026-03-10', -20000), settled(open, null))?.target, { type: 'newPayment', kind: 'settlement', designatedSettlement: 'h|2025-01' })
+})

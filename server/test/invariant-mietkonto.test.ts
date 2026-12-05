@@ -156,7 +156,9 @@ test('Monat laut Verwendungszweck ändert Abrechnung und Steuer nicht (X9 g)', (
     const items = [{ id: 'g', period: calendarPeriod(year), category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 73056, key: 'area' as const }]
     const a = snapshotOf({ ...sourceOf(stock.tenancy, withMonth), costItems: items }, year)
     const b = snapshotOf({ ...sourceOf(stock.tenancy, without), costItems: items }, year)
-    const strip = (s: ReturnType<typeof computeSettlement>) => ({ ...s, notices: [], warnings: [] })
+    // `prepaymentArrears` (#790) trägt die Beträge des Hinweises `prepayment.arrears` für die Wahl beim Abschließen; wie der
+    // Hinweis folgt er der Tilgung nach § 366 BGB, die der Monat laut Verwendungszweck verschiebt. Die Abrechnung nicht.
+    const strip = (s: ReturnType<typeof computeSettlement>) => ({ ...s, notices: [], warnings: [], prepaymentArrears: (s.prepaymentArrears ?? []).map((x) => x.tenancyId) })
     assert.deepEqual(strip(computeSettlement(a)), strip(computeSettlement(b)), `Startwert ${seed}: Abrechnung`)
     // Die Steuer bis auf die Aufteilung des Zugeflossenen (#312 PR 2): Der Monat laut Verwendungszweck verschiebt Teile
     // zwischen den Zeilen 15/18, 20 und 25 (§ 366 Abs. 1 BGB), die Summe bleibt.

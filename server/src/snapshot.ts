@@ -24,6 +24,8 @@ import { isStockEnergy } from '../../shared/fuelStock.ts'
 import { asBilledPlant } from '../../shared/heatDelivery.ts'
 import { dayAfter, germanDate } from '../../shared/law/register.ts'
 import { openFrozen } from './frozenStand.ts'
+import { absorbedPrepaymentsOf } from './absorbedPrepayments.ts'
+import type { AbsorbedPrepayment } from './rentAllocation.ts'
 import { isFuelMarked, isStockFuelItem, readFrozenStock, settledByDefault, stockKeysOf, stockTemplateOfLine, type PreviousFuel, type StockPeriodInput } from './fuelStock.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { roomView, type RoomView } from '../../shared/rooms.ts'
@@ -82,6 +84,9 @@ export type SnapshotTenancy = Pick<
   // seine Mietverhältnisse ohne dieses Feld zusammen, der Übersetzer schweigt dazu, und ein
   // Bestand, der nie durch die Migration gelaufen ist, steht plötzlich ohne Vorauszahlung da.
   prepaymentMonthlyCents?: number
+  // #790: offene Vorauszahlungen im Saldo einer abgeschlossenen Abrechnung; nur `snapshotFor` und `heatingSnapshotFor`
+  // setzen es (absorbedPrepayments.ts).
+  absorbedPrepayments?: readonly AbsorbedPrepayment[]
 }
 
 // Gelesen werden Kennung, Zeitraum, Kostenart, Beschreibung, Betrag, Schlüssel samt seiner Angaben
@@ -280,6 +285,13 @@ export type SnapshotClosedSettlement = {
   stockOpenings?: Record<string, StockValue> | null
 }
 export type FrozenItemSelfUse = { selfCents: number, noBasis: boolean }
+
+// Ein Abschluss im Bestand (db/read.ts `StoredClosedSettlement`): der Auszug, sein Zeitraum und wann abgeschlossen wurde
+// (`closedAt`, ISO-Zeitpunkt, Spalte NOT NULL). Den Tag liest `absorbedPrepaymentsOf` als Stichtag (#790, Durchsicht
+// von 0e56d579, S1); der Auszug `SnapshotClosedSettlement` selbst trägt ihn nicht, denn ein Schnappschuss eines
+// Zeitraums braucht ihn nicht.
+export type SnapshotClosedArchive = SnapshotClosedSettlement & { period: PeriodKey; closedAt: string }
+export type SnapshotClosedHeatingArchive = SnapshotClosedArchive & { plantId: string }
 
 // Die Eigenanteile je Position aus den Zeilen des Vermieteranteils. Fehlt einer Zeile die
 // Zerlegung, ist das Archivstück älter als #142, und dann gibt es keine Auskunft je Position:
@@ -624,7 +636,7 @@ type FuelSource = {
   fuelDeliveries?: SnapshotFuelDelivery[]
   fuelCarryFrozen?: FrozenFuelCarry[]
   degreeDayValues?: (DegreeDayValue & { propertyId: string })[]
-  closedHeatingSettlements?: (SnapshotClosedSettlement & { plantId: string; period: PeriodKey })[]
+  closedHeatingSettlements?: SnapshotClosedHeatingArchive[]
 }
 
 // Die Lieferungen der Anlagen eines Objekts (Heizung PR 7): alle, mit den Positionen, die auf sie
@@ -698,9 +710,9 @@ export type SnapshotSource = {
   readings: SnapshotReading[]
   payments: SnapshotPayment[]
   // Alle Jahre, jedes eingedampft auf das, was die Berechnung daraus liest.
-  closedSettlements: (SnapshotClosedSettlement & { period: PeriodKey })[]
+  closedSettlements: SnapshotClosedArchive[]
   // Die abgeschlossenen Heizkostenabrechnungen nach Weg d (Heizung PR 5); fehlt die Angabe, gibt es keine.
-  closedHeatingSettlements?: (SnapshotClosedSettlement & { plantId: string; period: PeriodKey })[]
+  closedHeatingSettlements?: SnapshotClosedHeatingArchive[]
 }
 
 // Ein Bestand, dessen Wurzeln ihr Objekt tragen (#92). db/read.ts `Stock` erfüllt ihn.
@@ -715,10 +727,27 @@ export type ScopedSource<
   M extends SnapshotMeter & { propertyId: string } = SnapshotMeter & { propertyId: string },
   R extends SnapshotReading = SnapshotReading,
   P extends SnapshotPayment = SnapshotPayment,
-  X extends SnapshotClosedSettlement & { period: PeriodKey, propertyId: string } = SnapshotClosedSettlement & { period: PeriodKey, propertyId: string },
+  X extends SnapshotClosedArchive & { propertyId: string } = SnapshotClosedArchive & { propertyId: string },
 > = { units: U[], tenancies: T[], costItems: C[], meters: M[], readings: R[], payments: P[], closedSettlements: X[] }
 
 export type PropertyScopedSource = ScopedSource
+
+// #790 (abschließende Durchsicht S1): An jedes Mietverhältnis die offenen Vorauszahlungen, die eine abgeschlossene
+// Abrechnung des Objekts oder einer seiner Anlagen in ihren Saldo genommen hat. Ohne solche bleibt es unverändert.
+function withAbsorbed<T extends SnapshotTenancy>(
+  tenancies: T[],
+  units: readonly SnapshotUnit[],
+  plants: readonly SnapshotHeatingPlant[],
+  rules: PeriodRules,
+  closed: readonly { period: PeriodKey; closedAt: string }[],
+  closedHeating: readonly { plantId: string; period: PeriodKey; closedAt: string }[],
+): T[] {
+  const absorbed = absorbedPrepaymentsOf({ tenancies, units, plants: plants.map((p) => ({ ...wayOf(p), id: p.id, units: p.units })), rules, closed, closedHeating })
+  return absorbed.size === 0 ? tenancies : tenancies.map((t) => {
+    const own = absorbed.get(t.id)
+    return own ? { ...t, absorbedPrepayments: own } : t
+  })
+}
 
 // Grenzt einen Bestand auf ein Objekt ein, und das **nur hier**.
 //
@@ -738,7 +767,7 @@ export function narrowToProperty<
   M extends SnapshotMeter & { propertyId: string },
   R extends SnapshotReading,
   P extends SnapshotPayment,
-  X extends SnapshotClosedSettlement & { period: PeriodKey, propertyId: string },
+  X extends SnapshotClosedArchive & { propertyId: string },
 >(source: ScopedSource<U, T, C, M, R, P, X>, propertyId: string): ScopedSource<U, T, C, M, R, P, X> {
   const units = source.units.filter((u) => u.propertyId === propertyId)
   const unitIds = new Set(units.map((u) => u.id))
@@ -771,7 +800,7 @@ export type SnapshotStockChain = { plantId: string; period: PeriodKey; chain: St
 export type StockChainSource = {
   costItems: readonly Pick<SnapshotCostItem, 'amountCents' | 'fuelDeliveryId' | 'category' | 'heatingPlantId' | 'heatingPart' | 'key' | 'period' | 'description'>[]
   closedSettlements: readonly (SnapshotClosedSettlement & { period: PeriodKey })[]
-  closedHeatingSettlements?: readonly (SnapshotClosedSettlement & { plantId: string; period: PeriodKey })[]
+  closedHeatingSettlements?: readonly SnapshotClosedHeatingArchive[]
   heatingPeriodRows?: readonly SnapshotHeatingPeriodRow[]
   fuelDeliveries?: readonly SnapshotFuelDelivery[]
 }
@@ -1061,7 +1090,7 @@ export function snapshotFor(
     co2Statements?: Co2Statement[]
     heatingPeriodRows?: SnapshotHeatingPeriodRow[]
     // Die abgeschlossenen Heizkostenabrechnungen (Heizung PR 5), für `heatingSnapshotFor`.
-    closedHeatingSettlements?: (SnapshotClosedSettlement & { plantId: string; period: PeriodKey })[]
+    closedHeatingSettlements?: SnapshotClosedHeatingArchive[]
     // Antworten zu fehlenden Zwischenablesungen (Heizung PR 10).
     interimGaps?: InterimGap[]
     // Werte der Ablesedienste (Heizung PR 12).
@@ -1087,7 +1116,11 @@ export function snapshotFor(
     (p) => (hasOwnRhythm(wayOf(p)) ? heatingPeriodsEndingIn(plantRules(wayOf(p), objectRules), period).map((h) => String(h.key)) : [String(period.key)]))
   const own = plants.filter((p) => (p.periodStartMonth ?? null) !== null)
   const ownIds = new Set(own.map((p) => p.id))
-  const general = { ...narrowed, costItems: narrowed.costItems.filter((c) => !(c.heatingPlantId && ownIds.has(c.heatingPlantId))) }
+  const general = {
+    ...narrowed,
+    costItems: narrowed.costItems.filter((c) => !(c.heatingPlantId && ownIds.has(c.heatingPlantId))),
+    tenancies: withAbsorbed(narrowed.tenancies, narrowed.units, plants, objectRules, narrowed.closedSettlements, (source.closedHeatingSettlements ?? []).filter((c) => plants.some((p) => p.id === c.plantId))),
+  }
   const heatingParts = own.flatMap((plant) => {
     const way = wayOf(plant)
     const rules = plantRules(way, objectRules)
@@ -1175,7 +1208,10 @@ export function heatingSnapshotFor(source: Parameters<typeof snapshotFor>[0], pr
     fuelDeliveries: source.fuelDeliveries,
   }, plant, objectRules, [h])
   return {
-    ...snapshotOfPeriod({ ...narrowed, costItems: mine, closedSettlements: [] }, h, previousPeriod(rules, h)),
+    ...snapshotOfPeriod({
+      ...narrowed, costItems: mine, closedSettlements: [],
+      tenancies: withAbsorbed(narrowed.tenancies, narrowed.units, plants, objectRules, narrowed.closedSettlements, (source.closedHeatingSettlements ?? []).filter((c) => plants.some((p) => p.id === c.plantId))),
+    }, h, previousPeriod(rules, h)),
     propertyId,
     property: found ? { kind: found.kind, cableBuiltBeforeDec2021: found.cableBuiltBeforeDec2021 ?? null, tightMarket: found.tightMarket ?? null, tightMarketFrom: found.tightMarketFrom ?? null, tightMarketTo: found.tightMarketTo ?? null, state: found.state ?? null } : null,
     heatingPlants: plants,
@@ -1302,6 +1338,7 @@ export function snapshotFromDb(db: Db, year: number): Snapshot {
       // Kein `?? []` um die Sammlung selbst: Ist sie `null`, soll es krachen, und `map` tut das.
       closedSettlements: db.closedSettlements.map((c) => ({
         period: calendarPeriod(c.year),
+        closedAt: c.closedAt,
         ...frozenSettlementOf(c.settlement),
       })),
     },

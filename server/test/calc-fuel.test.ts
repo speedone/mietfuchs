@@ -43,7 +43,7 @@ const mieter = (id: string, unitId: string) => ({
   prepayments: [], prepaymentOverrides: {}, baseRents: [],
 })
 const abgeschlossen = (key: string, over: Record<string, unknown> = {}) => ({
-  period: periodKey(key), propertyId: 'objekt-1', selfUsedShareCents: 0, prepaymentCents: 0, prepaymentOverridden: false, ...over,
+  period: periodKey(key), propertyId: 'objekt-1', closedAt: '2026-01-15T10:00:00.000Z', selfUsedShareCents: 0, prepaymentCents: 0, prepaymentOverridden: false, ...over,
 })
 
 function quelle(over: Partial<Quelle> = {}): Quelle {

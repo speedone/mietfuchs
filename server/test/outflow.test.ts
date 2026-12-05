@@ -225,7 +225,7 @@ test('Invariante: ohne Zahlungsdatum je Steuerjahr dieselbe Steuerübersicht und
       const s = outcome(() => computeSettlement(snapshotFor(g.source, pid, P)))
       if (!s.ok) return []
       const st: unknown = JSON.parse(JSON.stringify(s.value))
-      return [{ period: P.key, propertyId: pid, sentAt: null, ...frozenSettlementOf(st), settlement: st }]
+      return [{ period: P.key, propertyId: pid, closedAt: `${P.to}T12:00:00.000Z`, sentAt: null, ...frozenSettlementOf(st), settlement: st }]
     }))
     const variants: [string, TaxSource][] = [['offen', g.source]]
     if (closed.length > 0) variants.push([`abgeschlossen ${closed.map((c) => `${c.propertyId}:${c.period}`).join('+')}`, { ...g.source, closedSettlements: closed } as TaxSource])

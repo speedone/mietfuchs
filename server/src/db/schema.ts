@@ -536,6 +536,26 @@ export const prepaymentOverrides = sqliteTable(
   ],
 )
 
+// #790, Durchsicht M1: Welche Jahreskorrektur Mietfuchs beim Abschließen mit „Gezahlte ansetzen“ selbst eingetragen hat,
+// mit dem Betrag von damals. Sie gehört zum Abschluss: Wiederöffnen nimmt sie zurück, wenn sie noch so dasteht (sonst hat
+// der Vermieter sie seitdem von Hand geändert, und sie bleibt). Eine eigene Tabelle und keine Spalte an der Korrektur,
+// weil das Speichern eines Mietverhältnisses alle Korrekturen neu schreibt.
+export const prepaymentPaidChoices = sqliteTable(
+  'prepayment_paid_choices',
+  {
+    tenancyId: text('tenancy_id')
+      .notNull()
+      .references(() => tenancies.id, { onDelete: 'cascade' }),
+    period: text('period').$type<PeriodKey>().notNull(),
+    amountCents: integer('amount_cents').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenancyId, t.period] }),
+    periodKeyCheck('prepayment_paid_choices_period_valid', 'period'),
+    notNegative('prepayment_paid_choices_amount_not_negative', 'amount_cents'),
+  ],
+)
+
 // ---------- Heizanlage (Heizung PR 4, Entwurf 5.3) ----------
 
 export const HEATING_ENERGIES = exactly<HeatingEnergy>()(['gas', 'oil', 'lpg', 'pellets', 'wood', 'districtHeating', 'heatPump', 'electric', 'coal', 'other'] as const)

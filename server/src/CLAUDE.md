@@ -805,7 +805,9 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   `adjustment.beforeCents` und `heatingBeforeCents` ab, sie friert mit dem Abschluss ein (additiv, Format 1); ein Abschluss ohne sie
   zeigt kein „bisher“ und keine Änderung (`beforeMissing`), die Übersicht liest nie den Text des Briefs zurück. Was an einem Objekt
   nicht zu lesen ist (unlesbarer oder neuerer Stand, Fehler der Rechnung), ist ein Satz in `problems` seines Teils, die übrigen
-  Objekte erscheinen; kein Rat zum Wiederöffnen. Weicht ein Abschluss von der heutigen Rechnung ab, sagt es `deviation`. **Ende vor der neuen Vorauszahlung** (#762,
+  Objekte erscheinen; kein Rat zum Wiederöffnen. Weicht ein Abschluss von der heutigen Rechnung ab, sagt es `deviation`.
+  `openBalanceCents` und `openOffsetCents` (#790, abschließende Durchsicht K1) kommen aus `claimsOfStock` mit
+  `withArrearsOffsets`, demselben Ausgleich gegen den Rückstand wie in `/api/settlement-claims`. **Ende vor der neuen Vorauszahlung** (#762,
 Nachtrag Punkt 4, `endNote` der Zeile, `tenancyEndsOf` in index.ts): Offen nennt die Zeile den Grund, wenn das Anschreiben eine
 gewählte Anpassung weglässt, weil das Mietverhältnis vor ihrem Monat endet (`endsBefore`, Satz `endsBeforeText` wie die Tabelle
 der Seite Abrechnung); abgeschlossen nur „Mietverhältnis endet laut Stammdaten am …“ als Tatsache, ohne Aussage über den Brief,
@@ -1991,6 +1993,72 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   Abschnitt „Kontoauszug“, Zuordnen).
 - **Hinweis `prepayment.arrears`** (E6): Betrag = offene Vorauszahlungen der fälligen Monate des Zeitraums, die diese
   Abrechnung anrechnet, getilgt durch alle Mietzahlungen bis zum Stichtag; ist nur Kaltmiete offen, kein Hinweis.
+- **Wahl beim Abschließen** (#790): Dieselben Mieter stehen mit beiden Beträgen in `Settlement.prepaymentArrears`
+  (`agreedCents`, `paidCents`, `openCents`; fehlt ohne sie, Golden-Tests unverändert). `POST /api/settlement/:period/close`
+  antwortet dann mit 409, `prepaymentArrears` und `prepaymentToken` (SHA-256 über Mietverhältnis und beide Beträge,
+  closeQuestion.ts), bis `prepaymentChoice: { token, choices: { <Mietverhältnis>: 'paid' | 'agreed' } }` zu genau dieser
+  Liste passt; eine falsche Gestalt ist 400. `paid` setzt in **derselben Transaktion** die Jahreskorrektur des Zeitraums
+  auf das Gezahlte (`setPaidPrepayments`, dieselbe Zeile wie „✎ anpassen“), danach wird neu gerechnet, geprüft und
+  eingefroren: Es gibt keinen Abschluss ohne die Korrektur und keine Korrektur aus einer abgebrochenen Rückfrage, und
+  Anschreiben, Übersicht, offene Posten, Steuer und `deviation` lesen dieselbe Zahl (api-abschluss.test.ts). `agreed`
+  schließt wie bisher ab; nach dem Versand führt das Mietkonto die Differenz als `creditedAsPaid`, bei `paid` als
+  `inStatement`; in beiden Fällen nie in `arrearsCents` (Invariante dort). Nur die Abrechnung des Objekts fragt; die
+  getrennte Heizkostenabrechnung (Weg d) kennt den Hinweis nicht. **Gezahlt** ist, was laut Mietkonto bis zum Stichtag
+  eingegangen ist, über alle Monate des Zeitraums; ein noch nicht fälliger, unbezahlter Monat zählt nicht (Abschluss vor
+  dem Ende des Zeitraums). **Wiederöffnen** (Durchsicht M1): `setPaidPrepayments` merkt jede so eingetragene Korrektur mit
+  Betrag in `prepayment_paid_choices` (Schritt 0113); `reopenSettlement` löscht sie, wenn sie noch diesen Betrag trägt
+  (sonst hat der Vermieter sie geändert, sie bleibt), und die Vermerke des Zeitraums. Keine Spalte an der Korrektur, weil
+  `writeTenancyChildren` alle Korrekturen neu schreibt; kein neuer Leser des eingefrorenen Stands. Unabhängig davon nennt
+  `prepayment.override-below-paid` (warning) eine Jahreskorrektur unter dem laut Mietkonto Gezahlten mit beiden Beträgen
+  (auch von Hand eingetragen); gerechnet wird weiter mit der Korrektur. Die Oberfläche fragt je Mieter
+  (client/src/prepaymentChoice.ts), die Rückfrage „Guthaben trotz offener Vorauszahlungen“ (#763) nur noch vor dem Druck
+  und nicht für Mieter, für die beim Abschluss gewählt wurde (`decidedArrears`). **Danach gezahlt** (zweite Durchsicht
+  M1, [laterPrepayments.ts](laterPrepayments.ts)): Rechnet eine abgeschlossene Abrechnung weniger Vorauszahlungen an, als
+  laut Mietkonto für ihren Zeitraum bis heute gezahlt sind (meist ging der Rest nach dem Abschluss ein, auch mit Monat
+  laut Verwendungszweck), steht der Unterschied dem Mieter zu: Der offene Posten trägt ihn als `laterPrepaymentCents`
+  und mindert seinen Rest (Regel 3 in settlementClaims.ts), `dueCents` bleibt der zugestellte Saldo. Zahlungen des Mieters
+  tilgen dabei nur die Nachzahlung, Auszahlungen nur Guthaben und Nachgezahltes (zwei Seiten je Posten, dritte Durchsicht
+  M1); der Rest darf das Vorzeichen wechseln: Zahlt der Mieter die ganze Nachzahlung, schuldet der Vermieter das
+  Nachgezahlte, und nichts landet in `unassigned`. Ein Posten mit Ergebnis 0 nimmt keine Bestimmung an (`guardPayment`);
+  die Zeile im Mietkonto bucht seine Auszahlung deshalb ohne (`claimPaymentForm`). Die Tilgung im
+  Mietkonto bleibt unberührt (der Monat ist getilgt, `inStatement`), also nichts doppelt und nichts verloren
+  (invariant-vorauszahlung-gezahlt.test.ts: Zahlungen + offener Posten + Rückstand + `creditedAsPaid` = Kaltmiete +
+  Kostenanteil). Rechnet die Abrechnung die vereinbarten an, bleibt es 0. **Monate vor der Erfassung sind kein Geld**
+  (vierte Durchsicht M1): nachgezahlt = in erfassten Monaten gezahlt − (angerechnet − Soll der Monate davor, nie unter 0);
+  so setzt auch „Gezahlte ansetzen“ sie an, und eine Abrechnung, die vor dem Beginn des Mietkontos abgeschlossen wurde,
+  bekommt kein erfundenes Guthaben. Gerechnet an `today()` in index.ts
+  (`ledgerFactsOfStock`, daraus `laterPrepaymentsOfStock`) für Mietkonto, Übersicht und Kontoauszug, für Abrechnungen des Objekts und getrennte Heizkostenabrechnungen (`owner` an `LedgerStatement`).
+  **Vorauszahlungen im Saldo der Abrechnung** (abschließende Durchsicht S1, [absorbedPrepayments.ts](absorbedPrepayments.ts)):
+  Rechnet eine abgeschlossene Abrechnung je Mietverhältnis weniger an als vereinbart, fordert ihr Brief den Rest mit der
+  Nachzahlung. Eine Zahlung **ohne Monat**, geleistet **nach dem Tag des Abschlusses** (Tag von `closedAt`; `sentAt` fehlt
+  oft und lässt sich ändern), füllt diese Monatsteile deshalb nur bis zur Anrechnung (`AbsorbedPrepayment` in
+  rentAllocation.ts) und tilgt darüber hinaus die nächste offene Schuld; sonst stünde nach „Gezahlte ansetzen“ und Zahlung
+  des Briefs jeden Monat derselbe Rückstand im Mietkonto. Eine Zahlung bis zum Tag des Abschlusses tilgt wie ohne die
+  Angabe, auch wenn sie erst danach erfasst wird, und zählt dann als nachgezahlt; ebenso eine Zahlung mit Monat. Monate
+  vor Beginn des Mietkontos zehren die Anrechnung mit ihrem Soll aus dem Vertrag auf (`sollCents`). Eine getrennte
+  Heizkostenabrechnung gilt für die Wohnungen, die ihre eigene Anlage versorgt (Kesseltausch). Wiederöffnen und erneutes
+  Abschließen setzen den Stichtag neu; Zahlungen zwischen altem und neuem Abschluss werden so verteilt, als wäre erst am
+  neuen Tag abgeschlossen worden. Ein Abschluss ohne lesbaren Tag, der weniger angerechnet hat als vereinbart, ist eine
+  409 mit Satz (`ClosedAtUnreadable`), kein stilles Weglassen der Regel. `snapshotFor` und
+  `heatingSnapshotFor` setzen die Angabe an jedes Mietverhältnis, so lesen Mietkonto, Steuer, Abrechnung,
+  `laterPrepayments` und Kontoauszug dieselbe Tilgung; Wiederöffnen nimmt sie weg.
+  **Ausgleich mit dem Rückstand** (vierte Durchsicht S3): Tilgt eine Miete mit Monat danach eine alte, nachgezahlte
+  Vorauszahlung, steht derselbe Betrag als Rückstand im Mietkonto. Im selben Durchgang liefert `ledgerFactsOfStock` den
+  mahnfähigen Rückstand heute je Mietverhältnis; `settlementClaimsView` trägt an Posten mit Betrag zugunsten des Mieters
+  `rentArrearsOffsetCents` (höchstens bis zum Rückstand und **höchstens bis zum Nachgezahlten**, je Mietverhältnis einmal,
+  jüngste Abrechnung zuerst; die eine Stelle ist `withArrearsOffsets`). Ein Guthaben ohne Nachgezahltes gleicht sich nie
+  von selbst aus: Das wäre eine Aufrechnung, die eine Erklärung braucht (§ 388 BGB). Den Rückstand rechnen Ausgleich und
+  Kontoauszug an einer Stelle (`currentArrearsOf`, Abrechnungen bis zum 31.12. wie die Seite Mietkonto). Mietkonto und
+  Cockpit verlangen dafür keine Auszahlung, `claimPaymentForm` und `offsetHints` nehmen nur den Rest, und der Kontoauszug
+  (`bankLedgerOf`, `matchSettlement`) schlägt nur den Rest als Auszahlung vor. **Der Ausgleich ist Anzeige** (achte Durchsicht):
+  Gebucht wird er nicht; das Verrechnen als Buchung (verknüpfte Buchungen, eigenes Feld, Kontoauszug) folgt mit der
+  Aufrechnung als eigenes Vorhaben. Der Zustand „offen −X, Ausgleich X“ bleibt stehen; zahlt der Vermieter dennoch aus,
+  sinkt das offene Guthaben und mit ihm der Ausgleich. Die Abschlüsse liest `ledgerStatementsOfYear`, dieselbe Stelle wie
+  Mietkonto, Rückstand und Kontoauszug (siebte Durchsicht S1). Am Rückstand im Mietkonto des
+  laufenden Jahres sagt `arrearsOffsetNote`, dass dieser Teil weder zu mahnen noch auszuzahlen ist; eine Zahlungserinnerung zur Miete gibt
+  es nicht (nur die zum Posten, und ein Posten mit Ausgleich ist ein Guthaben). **Kontoauszug** (S1, S2): Ohne
+  Zahlung zum Posten ist auch die Nachzahlung laut Brief (`dueCents`) ein genauer Betrag (`byLetter` in
+  bank/settlementMatch.ts); die Auszahlung eines Postens mit Ergebnis 0 wird ohne Bestimmung vorgeschlagen.
 - **Offene Posten aus der Abrechnung** (#763, [settlementClaims.ts](settlementClaims.ts), rein, **die eine Stelle**):
   je Mietverhältnis und aktuellem Abschluss (Objekt und Weg d) Nachzahlung oder Guthaben, die angerechneten Zahlungen der
   Art „Abrechnung“ (nach dem Ende des Zeitraums, in ihrer Richtung, die älteste Abrechnung zuerst) und der offene Rest;

@@ -587,8 +587,15 @@ export type SettlementClaim = {
   sentAt: string | null
   closedOn: string
   dueCents: number
+  // #790: gezahlte Vorauszahlungen des Zeitraums, die die Abrechnung nicht anrechnet (angesetzt war das damals Gezahlte,
+  // der Rest ging danach ein). Sie stehen dem Mieter zu und mindern den offenen Rest; fehlt ohne sie.
+  laterPrepaymentCents?: number
   openCents: number
   payments: { paymentId: string; date: string; cents: number }[]
+  // #790, vierte Durchsicht S3: Teil eines Betrags zugunsten des Mieters (`openCents` < 0), der sich mit dem heutigen
+  // Rückstand im Mietkonto desselben Mietverhältnisses ausgleicht (höchstens dessen Höhe, je Mietverhältnis einmal
+  // verteilt, die jüngste Abrechnung zuerst). Auszuzahlen ist nur der Rest. Fehlt ohne Rückstand oder ohne Guthaben.
+  rentArrearsOffsetCents?: number
 }
 
 // Teile von Zahlungen der Art „Abrechnung“, die keiner abgeschlossenen Abrechnung zuzuordnen sind (die Abrechnung ist
@@ -1607,6 +1614,12 @@ export type LegalBasis = { asOf: string; rules: AppliedRule[]; values?: AppliedV
 
 export type SuggestionScaling = 'none' | 'days' | 'mixed'
 
+// #790: Vereinbarte (`agreedCents`, angerechnet ohne Jahreskorrektur) und gezahlte Vorauszahlungen eines Mieters im
+// Zeitraum; `openCents` = vereinbart − gezahlt, nach der Tilgung des Mietkontos (§ 366 BGB). Die Wahl beim Abschließen:
+// `paid` setzt die Jahreskorrektur auf `paidCents`, `agreed` lässt die Abrechnung bei `agreedCents`.
+export type PrepaymentArrear = { tenancyId: string; tenantName: string; unitName: string; agreedCents: number; paidCents: number; openCents: number }
+export type PrepaymentChoice = 'paid' | 'agreed'
+
 export type Settlement = {
   // Kalenderjahr, in dem der Abrechnungszeitraum beginnt (#208); bei einem Kalenderobjekt das
   // Abrechnungsjahr wie bisher.
@@ -1637,6 +1650,10 @@ export type Settlement = {
   // die Codes der Fehler, die Mietverhältnisse, die sie beteiligt hätte). Reine Anzeige der offenen Abrechnung; fehlt
   // ohne solchen Fehler und in jedem älteren Stand.
   undistributed?: UndistributedItem[]
+  // #790: Mieter, deren Vorauszahlungen dieses Zeitraums laut Mietkonto nicht ganz gezahlt sind, ohne Jahreskorrektur
+  // (dieselbe Bedingung wie der Hinweis `prepayment.arrears`). Das Abschließen verlangt je Mieter eine Wahl zwischen
+  // `paidCents` und `agreedCents`. Fehlt ohne solchen Mieter und in jedem älteren Stand.
+  prepaymentArrears?: PrepaymentArrear[]
   // die Texte der Hinweise, für ältere Tabs und für Abrechnungen, die vor #112 abgeschlossen wurden
   warnings: string[]
   // Optional, weil eine vor #112 abgeschlossene Abrechnung beide Felder nicht kennt.

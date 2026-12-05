@@ -64,3 +64,15 @@ test('#763: nach dem Auszug ohne Anschrift für den Schriftverkehr warnt das Fen
   expect(formerAddressText({ tenantName: 'Jonas Hartmann', end: '2025-06-30', correspondenceAddress: 'Neue Straße 1\n12345 Musterstadt' }, 'EG rechts', '2026-05-15')).toBeNull()
   expect(formerAddressText({ tenantName: 'Anna Becker', end: null }, 'EG links', '2026-05-15')).toBeNull()
 })
+
+test('#790 dritte Durchsicht S1: nachgezahlte Vorauszahlungen stehen als eigene Zeile, verbucht sind nur die Zahlungen', () => {
+  const v = view({ dueCents: 30000, laterPrepaymentCents: 10000, openCents: 5000, payments: [{ paymentId: 'p', date: '2026-03-10', cents: 15000 }] })
+  expect(plain(v.paragraphs[0] ?? '')).toBe('aus der Abrechnung 2025 für EG rechts, Lindenweg 12, 12345 Musterstadt, versandt am 20.02.2026, ergab sich für Sie eine Nachzahlung von 300,00 €. ' +
+    'Davon sind 100,00 € durch Vorauszahlungen gedeckt, die Sie gezahlt haben und die die Abrechnung nicht anrechnet. Bis zum 15.05.2026 sind dazu 150,00 € verbucht. Offen sind damit noch 50,00 €.')
+  expect(v.rows).toEqual([
+    { label: 'Nachzahlung aus der Abrechnung 2025', cents: 30000 },
+    { label: 'Gezahlte Vorauszahlungen, nicht angerechnet', cents: -10000 },
+    { label: 'Zahlung vom 10.03.2026', cents: -15000 },
+  ])
+  expect(v.openCents).toBe(5000)
+})

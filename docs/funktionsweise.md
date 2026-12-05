@@ -147,7 +147,14 @@ Kurzfassung steht im [README](../README.md#funktionen).
    seit …“. Die Feiertage stehen je Land mit Fundstelle im Rechtsregister; die Gesetze von Bremen und Hamburg sind
    nicht amtlich abrufbar, ihre Listen sind deshalb mit einer amtlichen Übersicht und zwei unabhängigen Feiertagslisten
    abgeglichen. Zeigt das Mietkonto einen
-   Rückstand, weist die Abrechnung darauf hin, denn maßgeblich ist, was tatsächlich gezahlt wurde.
+   Rückstand, weist die Abrechnung darauf hin, denn maßgeblich ist, was tatsächlich gezahlt wurde (BGH VIII ZR 240/10,
+   Rn. 16). Sind Vorauszahlungen des abgerechneten Zeitraums offen und ist keine gezahlte Summe eingetragen, fragt das
+   Abschließen je Mieter, ob die Abrechnung die gezahlten oder die vereinbarten Vorauszahlungen ansetzt, mit beiden
+   Beträgen, ob Guthaben oder Nachzahlung. „Gezahlte ansetzen“ trägt die gezahlte Summe im selben Schritt wie den
+   Abschluss ein (wie „✎ anpassen“), der offene Betrag steckt dann im Ergebnis. Wer bei den vereinbarten bleibt, dem fehlt
+   die Differenz in der Abrechnung: Nach Abrechnungsreife lassen sich rückständige Vorauszahlungen nicht mehr einzeln
+   verlangen, nur noch der Saldo (BGH VIII ZR 258/09, Rn. 22); das Mietkonto führt sie nach dem Versand als nicht mehr
+   einzeln zu fordern. In beiden Fällen fordert Mietfuchs den Betrag nie doppelt.
    Gehen die Mieten pünktlich und in voller Höhe ein, erfasst „Monate als bezahlt erfassen …“ alle offenen, schon fälligen Monate bis
    zu einem gewählten Monat in einem Schritt, auch rückwirkend: je Monat eine Zahlung über den offenen Rest, für diesen
    Monat und am Fälligkeitstag, nach einer Vorschau. Ein Klick auf einen offenen Monat belegt die einzelne Zahlung

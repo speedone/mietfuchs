@@ -517,15 +517,27 @@ test('Geraderücken: der feste Monatsbetrag neben einer leeren Staffel bewegt da
   // und die liest wie das Mietkonto nur `prepayments`. Vorher hat t2 dort keine Vorauszahlung, also auch keine offene;
   // nachher nennt der Hinweis sie, wie es zur angerechneten Vorauszahlung der Abrechnung passt.
   const arrearsTexts = new Set(vorher.settlement.notices.concat(nachher.settlement.notices).filter((n) => n.code === 'prepayment.arrears').map((n) => n.text))
-  const ohneHinweis = (s: typeof vorher.settlement) => ({
-    ...s,
-    notices: s.notices.filter((n) => n.code !== 'prepayment.arrears'),
-    warnings: s.warnings.filter((w) => !arrearsTexts.has(w)),
-  })
+  // Ebenso `prepaymentArrears` (#790): dieselben Mieter mit beiden Beträgen, aus derselben Rechnung wie der Hinweis.
+  const ohneHinweis = (s: typeof vorher.settlement) => {
+    const { prepaymentArrears: _arrears, ...rest } = s
+    return {
+      ...rest,
+      notices: s.notices.filter((n) => n.code !== 'prepayment.arrears'),
+      warnings: s.warnings.filter((w) => !arrearsTexts.has(w)),
+    }
+  }
   assert.deepEqual(ohneHinweis(nachher.settlement), ohneHinweis(vorher.settlement), 'Abrechnung')
   const arrearsOf = (s: typeof vorher.settlement) => s.notices.filter((n) => n.code === 'prepayment.arrears' && n.subject?.id === 't2')
   assert.equal(arrearsOf(vorher.settlement).length, 0, 'vorher: keine Vorauszahlung im Mietkonto, also keine offene')
   assert.equal(arrearsOf(nachher.settlement).length, 1, 'nachher: die nicht gezahlte Vorauszahlung steht im Hinweis')
+  // Dieselbe Lage in der Liste für die Wahl beim Abschließen: vorher fehlt t2, nachher vereinbart die zwölf Monate zu
+  // 120 €, laut Mietkonto davon 240 € gezahlt (dieselbe Zahlung deckt bei höherem Soll weniger), 1.200 € offen. Die
+  // übrigen Mieter bleiben, wie sie waren.
+  const arrearOf = (s: typeof vorher.settlement, id: string) => (s.prepaymentArrears ?? []).find((a) => a.tenancyId === id)
+  assert.equal(arrearOf(vorher.settlement, 't2'), undefined, 'vorher: t2 nicht in der Liste')
+  const t2 = arrearOf(nachher.settlement, 't2') ?? assert.fail('nachher: t2 fehlt in prepaymentArrears')
+  assert.deepEqual([t2.agreedCents, t2.paidCents, t2.openCents], [jahr, 24000, 120000])
+  assert.deepEqual((nachher.settlement.prepaymentArrears ?? []).filter((a) => a.tenancyId !== 't2'), vorher.settlement.prepaymentArrears ?? [])
   assert.deepEqual(nachher.consumption, vorher.consumption, 'Verbrauch')
 
   // Das Mietkonto bewegt sich, und zwar um genau die Vorauszahlung.

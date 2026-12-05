@@ -5,7 +5,7 @@
 // Die Lücken von vor dem Wächter stehen in `BACKLOG`; die Liste darf nur kürzer werden. Wer eine neue Spalte anlegt,
 // gibt ihr eine Beschriftung (#96 PR 2 und #262 PR 1 erweitern den Wächter um ihre Spalten).
 import { describe, expect, test } from 'vitest'
-import { fieldLabel, formatValue } from './journalView'
+import { fieldLabel, formatValue, tableLabel } from './journalView'
 
 // Gelesen mit node:fs wie in uiRules.test.ts.
 const fsModule = 'node:fs'
@@ -175,4 +175,8 @@ describe('Monate und Zeiträume in den Einzelheiten (#764)', () => {
     expect(formatValue('from', '2026-09-01', 'base_rents')).toBe('01.09.2026')
     expect(formatValue('period', '2025-01', 'closed_settlements')).toBe('ab Januar 2025')
   })
+})
+
+test('#790: der Vermerk zu „Gezahlte ansetzen“ hat einen Namen im Verlauf', () => {
+  expect(tableLabel('prepayment_paid_choices')).toBe('Gezahlte Vorauszahlung beim Abschluss')
 })

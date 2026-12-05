@@ -375,10 +375,10 @@ test('Vermerk: ein umgezogener Ordner öffnet nur lesend, Schreibrouten sagen wa
 // dort zu Recht nicht läuft. Gezeigt wird jetzt eine Kopie außerhalb des Ordners; der Ordner selbst bleibt, wie er ist,
 // auch eine Datenbank wird darin nicht migriert.
 // Der letzte Schritt der Kette (Index im Journal) und wie seine Wirkung zurückgenommen wird; siehe den Test darunter.
-const LAST_STEP_INDEX = 113
-// Der letzte Schritt (0113, Bauart der Heizkostenverteiler entfernt, #792) nimmt `heating_plants.hca_model` weg; erneut
-// angewandt scheiterte er an der fehlenden Spalte, deshalb kommt sie hier wieder hinzu.
-const undoLastStep = (db: { exec: (sql: string) => void }): void => { db.exec('ALTER TABLE heating_plants ADD COLUMN hca_model text') }
+const LAST_STEP_INDEX = 114
+// Der letzte Schritt (0114, die angesetzte gezahlte Vorauszahlung, #790) legt `prepayment_paid_choices` an; erneut
+// angewandt scheiterte er an der vorhandenen Tabelle, deshalb fällt sie hier wieder weg.
+const undoLastStep = (db: { exec: (sql: string) => void }): void => { db.exec('DROP TABLE prepayment_paid_choices') }
 
 test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner etwas ändert', async () => {
   for (const kind of ['json', 'database'] as const) {
@@ -387,7 +387,7 @@ test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner e
     if (kind === 'database') {
       // Eine Datenbank aus einer früheren Fassung: Der letzte Schritt der Kette fehlt noch, Marke und Wirkung. Fügt ein
       // neuer letzter Schritt eine Spalte an, scheiterte er sonst an der schon vorhandenen; seine Wirkung nimmt
-      // `undoLastStep` zurück (heute 0113_hkv_bauart_entfernt: die entfernte Spalte).
+      // `undoLastStep` zurück (heute 0114_gezahlte_vorauszahlung: die neue Tabelle).
       const { DatabaseSync } = await import('node:sqlite')
       const db = new DatabaseSync(path.join(old.data, 'mietfuchs.sqlite'))
       const last = db.prepare('SELECT max(id) AS id FROM __drizzle_migrations').get()
