@@ -214,3 +214,36 @@ test('Abgeschlossene getrennte Heizkostenabrechnung (Weg d): Stand eines Heizkos
     assert.match(readings.rows[0]?.message ?? '', /^Zeile 2: Der 30\.04\.2026 liegt in der abgeschlossenen Heizkostenabrechnung/)
   } finally { s.stop() }
 })
+
+// Integrationsdurchsicht 0.21 K4: Rechnet die Anlage der Wohnung die Heizkosten getrennt ab, führt das Mietverhältnis
+// eine eigene Heizvorauszahlung. Die Tabelle kennt nur eine Vorauszahlung; sie wird als NK-Vorauszahlung angelegt, und die
+// Vorschau sagt, wo die Heizvorauszahlung nachzutragen ist. Ohne Vorauszahlung in der Tabelle kein Hinweis.
+test('Getrennte Heizkostenabrechnung: die Vorschau sagt, dass die Vorauszahlung als NK-Vorauszahlung angelegt wird', async () => {
+  const s = await startServer()
+  try {
+    await s.api<Unit>('/api/units', jsonPost({ name: 'EG links', areaM2: 60, participates: true }))
+    await s.api<Unit>('/api/units', jsonPost({ name: 'OG', areaM2: 60, participates: true }))
+    // Durchsicht K-b: C zog aus, bevor die getrennte Abrechnung (ab 05.2025) begann; für ihn kein Hinweis.
+    const csv = `${HEAD}EG links;A;01.06.2025;;1;600;150;\r\nOG;B;01.06.2025;;1;600;;\r\nOG;C;01.01.2024;31.03.2025;1;600;150;\r\n`
+    const before = await planOf(s, csv)
+    assert.deepEqual(before.entries.map((e) => e.note), [undefined, undefined, undefined], 'ohne Anlage kein Hinweis')
+    const json = async <T>(res: Response): Promise<T> => {
+      assert.ok(res.ok, `${res.status} ${await res.clone().text()}`)
+      return await res.json() as T
+    }
+    const send = (method: string, url: string, body: unknown) => fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    const { plant } = await json<{ plant: { id: string } }>(await send('POST', '/api/heating-plants', { energy: 'gas', method: 'service', name: 'Gaskessel' }))
+    const rules = { startMonth: 5, changes: [] }
+    const periodToken = (await json<{ token: string }>(await send('POST', `/api/heating-plants/${plant.id}/period/preview`, { rules }))).token
+    await json(await send('PUT', `/api/heating-plants/${plant.id}/period`, { rules, answers: { understood: true, token: periodToken } }))
+    const separate = { separate: true, month: '2025-05' }
+    const preview = await json<{ token: string }>(await send('POST', `/api/heating-plants/${plant.id}/separate/preview`, separate))
+    await json(await send('PUT', `/api/heating-plants/${plant.id}/separate`, { ...separate, answers: { understood: true, steps: {}, token: preview.token } }))
+    const p = await planOf(s, csv)
+    assert.deepEqual(p.entries.map((e) => e.status), ['new', 'new', 'new'])
+    assert.match(p.entries[0]?.note ?? '', /^Die Heizkosten dieser Wohnung rechnet die Heizanlage „[^“]+“ mit eigener Heizvorauszahlung ab\. Die Vorauszahlung der Tabelle wird als NK-Vorauszahlung angelegt\./)
+    assert.match(p.entries[0]?.note ?? '', /Stammdaten unter „Mietverhältnisse“ in der Staffel „Heizvorauszahlung je Monat“/)
+    assert.equal(p.entries[1]?.note, undefined, 'ohne Vorauszahlung in der Tabelle kein Hinweis')
+    assert.equal(p.entries[2]?.note, undefined, 'Auszug vor Beginn der getrennten Abrechnung: kein Hinweis')
+  } finally { s.stop() }
+})

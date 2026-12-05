@@ -64,6 +64,26 @@ test('letzte Abrechnung: offener Rest, erledigt oder ausgeglichen', () => {
   expect(line(null, { label: '2024/2025', balanceCents: 4000, openCents: 1500 })[1]).toBe('Heizkostenabrechnung 2024/2025: Guthaben 40,00 €, davon offen 15,00 €')
 })
 
+// Integrationsdurchsicht 0.21 S2: Nach dem Abschluss gezahlte Vorauszahlungen (#790) stehen dem Mieter zu. Hat er die
+// Nachzahlung bezahlt, schuldet der Vermieter den Rest; die Zeile sagt, wer wem schuldet, statt „davon offen“.
+test('letzte Abrechnung: der offene Rest wechselt das Vorzeichen', () => {
+  const line = (last: DepositStatementInfo['last']) => depositSettlement(TENANCY, ENTRIES, { ...INFO, last }, TODAY)?.lastStatement?.replace(/\u00a0/g, ' ') ?? null
+  expect(line({ label: '2025', balanceCents: -35000, openCents: 15000 })).toBe('Nebenkostenabrechnung 2025: Nachzahlung 350,00 €, bezahlt; jetzt schulden Sie dem Mieter 150,00 €')
+  expect(line({ label: '2025', balanceCents: 9500, openCents: -2000 })).toBe('Nebenkostenabrechnung 2025: Guthaben 95,00 €, ausgezahlt; jetzt schuldet der Mieter Ihnen 20,00 €')
+  expect(line({ label: '2025', balanceCents: 0, openCents: 15000 })).toBe('Nebenkostenabrechnung 2025: ausgeglichen; jetzt schulden Sie dem Mieter 150,00 €')
+})
+
+// Durchsicht S-b: Mit nachgezahlten Vorauszahlungen ist der offene Rest kein Teil des Ergebnisses; „davon offen“ läse
+// sich wie eine Zahlung. K-d: Was sich mit dem Rückstand im Mietkonto ausgleicht, sagt die Zeile wie Mietkonto und Cockpit.
+test('letzte Abrechnung: nachgezahlte Vorauszahlungen und Ausgleich mit dem Rückstand', () => {
+  const line = (last: DepositStatementInfo['last']) => depositSettlement(TENANCY, ENTRIES, { ...INFO, last }, TODAY)?.lastStatement?.replace(/\u00a0/g, ' ') ?? null
+  expect(line({ label: '2025', balanceCents: 20000, openCents: 35000, laterCents: 15000 })).toBe('Nebenkostenabrechnung 2025: Guthaben 200,00 €, offen 350,00 € (mit nachgezahlten Vorauszahlungen)')
+  expect(line({ label: '2025', balanceCents: 20000, openCents: 35000 })).toBe('Nebenkostenabrechnung 2025: Guthaben 200,00 €, offen 350,00 € (mit nachgezahlten Vorauszahlungen)')
+  expect(line({ label: '2025', balanceCents: -35000, openCents: -20000, laterCents: 15000 })).toBe('Nebenkostenabrechnung 2025: Nachzahlung 350,00 €, offen 200,00 € (mit nachgezahlten Vorauszahlungen)')
+  expect(line({ label: '2025', balanceCents: -35000, openCents: 15000, laterCents: 15000, offsetCents: 15000 })).toBe('Nebenkostenabrechnung 2025: Nachzahlung 350,00 €, bezahlt; jetzt schulden Sie dem Mieter 150,00 €; das gleicht sich mit dem Rückstand im Mietkonto aus')
+  expect(line({ label: '2025', balanceCents: 20000, openCents: 35000, laterCents: 15000, offsetCents: 10000 })).toBe('Nebenkostenabrechnung 2025: Guthaben 200,00 €, offen 350,00 € (mit nachgezahlten Vorauszahlungen); davon gleichen sich 100,00 € mit dem Rückstand im Mietkonto aus')
+})
+
 test('keine Aufstellung vor dem Auszug, ohne Mietende oder ohne Buchung', () => {
   expect(depositSettlement({ ...TENANCY, end: '2026-01-16' }, ENTRIES, INFO, TODAY)).toBeNull()
   expect(depositSettlement({ ...TENANCY, end: null }, ENTRIES, INFO, TODAY)).toBeNull()

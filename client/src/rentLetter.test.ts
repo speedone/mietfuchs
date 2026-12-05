@@ -97,6 +97,29 @@ test('Erinnerung: QR-Code nur auf Wunsch und mit Vermieter und IBAN aus dem EWR,
   expect(reminderQrReason({ ...LANDLORD, iban: 'CH9300762011623852957' })).toContain('IBAN aus dem EWR')
 })
 
+// Integrationsdurchsicht 0.21 S1: Ein Teil des Rückstands gleicht sich mit nachgezahlten Vorauszahlungen aus einer
+// Abrechnung aus (#790). Das Mietkonto sagt „Mahnen Sie diesen Teil nicht an“; die Erinnerung nennt die offenen Monate
+// wie bisher, fordert und kodiert aber nur den Rest, beide Zahlen vom Server.
+test('Erinnerung: der Ausgleich mit nachgezahlten Vorauszahlungen wird verrechnet und nicht gefordert, auch nicht im QR-Code', () => {
+  const view: RentStatementView = { ...VIEW, reminder: { ...VIEW.reminder, arrearsOffset: { cents: 15000, labels: ['Abrechnung 2025'], remainingCents: 145000, creditCents: 15000 } } }
+  const v = reminder({ view, qr: true })
+  expect(flat(v.total)).toBe('1.600,00 €')
+  expect(v.offset && [flat(v.offset.label), flat(v.offset.value), flat(v.offset.remaining)]).toEqual(['Verrechnet mit nachgezahlten Vorauszahlungen aus der Abrechnung 2025', '-150,00 €', '1.450,00 €'])
+  // Durchsicht S-c: Die Erinnerung erklärt die Verrechnung offen (§ 388 BGB), ohne „ich“ oder „wir“ wie die übrigen Briefe.
+  expect(flat(v.offset?.note ?? '')).toBe('Ihr Guthaben aus der Abrechnung 2025 von 150,00 € (Vorauszahlungen, die Sie nachgezahlt haben) wird mit diesem Rückstand verrechnet; zu zahlen bleiben 1.450,00 €.')
+  expect(flat(v.payment)).toBe('Bitte überweisen Sie den offenen Betrag von 1.450,00 € bis zum 03.04.2026 auf das Konto mit der IBAN DE02 1203 0000 0000 2020 51 (Petra Vermieterin). Geben Sie als Verwendungszweck bitte „Miete, EG links“ an.')
+  expect(v.qr?.amountCents).toBe(145000)
+  // Keine Rechtsfolge im Satz zur Verrechnung.
+  expect([v.offset?.label, v.offset?.note].join(' ')).not.toMatch(/Verzug|Zins|Kündig|Frist|Mahn|Gebühr|§|\bich\b|\bwir\b/i)
+  // Durchsicht S-a: Ist das Guthaben größer als der Ausgleich, nennt der Brief das ganze Guthaben und den Rest.
+  const more = reminder({ view: { ...view, reminder: { ...view.reminder, arrearsOffset: { cents: 15000, labels: ['Abrechnung 2025'], remainingCents: 145000, creditCents: 35000 } } } })
+  expect(flat(more.offset?.note ?? '')).toBe('Ihr Guthaben aus der Abrechnung 2025 beträgt 350,00 €. Davon werden 150,00 € (Vorauszahlungen, die Sie nachgezahlt haben) mit diesem Rückstand verrechnet; zu zahlen bleiben 1.450,00 €. Die übrigen 200,00 € stehen Ihnen außerdem zu.')
+  // Zwei Abrechnungen in einem Satz; ohne Ausgleich keine Zeile.
+  const two = reminder({ view: { ...view, reminder: { ...view.reminder, arrearsOffset: { cents: 20000, labels: ['Abrechnung 2025', 'Heizkostenabrechnung 2024/2025'], remainingCents: 140000, creditCents: 20000 } } } })
+  expect(flat(two.offset?.label ?? '')).toBe('Verrechnet mit nachgezahlten Vorauszahlungen aus der Abrechnung 2025 und der Heizkostenabrechnung 2024/2025')
+  expect(reminder().offset).toBeNull()
+})
+
 test('Auszug: je Monat Soll, Zahlungen mit Datum und offener Betrag; Monate ohne Soll fehlen; noch nicht fällig mit *', () => {
   const v = rentStatementLetter({ ...base, view: VIEW, claims: [] })
   expect(v.subject).toBe('Mietkonto 2026: Auszug\nEG links, Lindenweg 12, 12345 Musterstadt')
@@ -177,6 +200,20 @@ test('Auszug: Nachzahlungen und Guthaben aus Abrechnungen des Mieters stehen get
     ['Abrechnung 2025', 'Nachzahlung 300,00 €', 'gezahlt 100,00 € (10.03.2026)', '200,00 € offen'],
     ['Abrechnung Heizkosten 2024/2025', 'Guthaben 50,00 €', 'erstattet oder verrechnet 50,00 € (01.02.2026)', 'erstattet'],
   ])
+  // Integrationsdurchsicht 0.21 K1: nachgezahlte Vorauszahlungen (#790) und ihr Ausgleich mit dem Rückstand stehen beim Posten.
+  const later = rentStatementLetter({ ...base, view: VIEW, claims: [claim({ dueCents: 35000, laterPrepaymentCents: 15000, openCents: -15000, rentArrearsOffsetCents: 15000, payments: [{ paymentId: 'p', date: '2026-02-25', cents: 35000 }] })] })
+  expect(later.claims.map((c) => c.notes.map(flat))).toEqual([[
+    'Gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet: 150,00 €; sie stehen Ihnen zu',
+    'Der Betrag gleicht sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.',
+  ]])
+  expect(v.claims.map((c) => c.notes)).toEqual([[], []])
+  // Durchsicht K-a: Ein erstatteter Posten steht dem Mieter nicht mehr zu; ein Vorjahresauszug zum 31.12. nennt den Ausgleich
+  // von heute nicht.
+  const refunded = claim({ dueCents: 35000, laterPrepaymentCents: 15000, openCents: 0, payments: [{ paymentId: 'p', date: '2026-02-25', cents: 35000 }, { paymentId: 'q', date: '2026-03-01', cents: -15000 }] })
+  expect(rentStatementLetter({ ...base, view: VIEW, claims: [refunded] }).claims.map((c) => c.notes.map(flat))).toEqual([['Gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet: 150,00 €']])
+  const pastView: RentStatementView = { ...VIEW, statement: statement({ year: 2025, asOf: '2026-03-20' }) }
+  const past = rentStatementLetter({ ...base, view: pastView, claims: [claim({ dueCents: 35000, laterPrepaymentCents: 15000, openCents: -15000, rentArrearsOffsetCents: 15000 })] })
+  expect(past.claims.map((c) => c.notes.map(flat))).toEqual([['Gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet: 150,00 €; sie stehen Ihnen zu']])
   // Fremde Posten stehen nie im Brief an diesen Mieter.
   expect(rentStatementLetter({ ...base, view: VIEW, claims: [claim({ tenancyId: 'andere' })] }).claims).toEqual([])
 })

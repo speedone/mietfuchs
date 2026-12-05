@@ -18,7 +18,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
     abgeschlossen ist oder in der der Mieter kein Ergebnis hat, nennt schon die Vorschau als Problem, nicht erst das
     Buchen.
   - Kaution, Aufstellung zum Auszug: Die Zeile zur letzten Abrechnung nennt jetzt auch, was davon noch offen ist
-    („davon offen …“, „erledigt“), nicht nur das Ergebnis.
+    („davon offen …“, „erledigt“, nach dem Abschluss nachgezahlter Vorauszahlungen auch, wer wem noch schuldet), nicht
+    nur das Ergebnis.
   - Anmeldung: „Schließen“ in der Vorwarnung „Ihre Anmeldung endet gleich“ verlängerte die Sitzung wie „Angemeldet
     bleiben“, und die Vorwarnung kam bis zum Ende immer wieder. Jetzt kommt sie einmal, und nur „Angemeldet bleiben“
     verlängert.
@@ -51,7 +52,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Logo und Briefpapier wie Abrechnung und Kaution. Der Auszug nennt je Monat Soll, angerechnete Zahlungen mit Datum und
   den offenen Betrag, dazu Übertrag, Soll und Eingänge des Jahres, den Rückstand und gesondert Nachzahlungen und Guthaben
   aus Abrechnungen; ein vergangenes Jahr steht wie im Mietkonto zum 31.12. Die Zahlungserinnerung nennt die offenen
-  Monate mit Fälligkeit und Betrag, die Summe, die Bankverbindung und auf Wunsch den Zahlungs-QR-Code, bittet um Zahlung
+  Monate mit Fälligkeit und Betrag, die Summe (ein Guthaben aus nachgezahlten Vorauszahlungen einer Abrechnung verrechnet
+  sie ausdrücklich und fordert nur den Rest), die Bankverbindung und auf Wunsch den Zahlungs-QR-Code, bittet um Zahlung
   bis zu einem gewählten Tag und nimmt einen freien Absatz auf; Kosten, Zinsen oder Folgen nennt sie nicht. Fehlt die
   IBAN, sagt es das Fenster. Gespeichert wird nichts.
 
@@ -67,7 +69,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   eine Vorschau je Zeile bzw. Mietverhältnis, was geschieht, mit Zeile und Grund bei jeder Ablehnung; einen Zähler oder
   eine Wohnung, die Mietfuchs nicht eindeutig kennt, wählen Sie aus. Schon Erfasstes wird übersprungen, abgeschlossene
   Zeiträume bleiben unberührt, und im Verlauf nehmen Sie das Einlesen in einem Schritt zurück. Eine Änderung von Miete,
-  Vorauszahlung oder Personenzahl steht als weitere Zeile mit „Gilt ab“
+  Vorauszahlung oder Personenzahl steht als weitere Zeile mit „Gilt ab“; rechnet die Heizanlage der Wohnung die Heizkosten
+  getrennt ab, sagt die Vorschau, wo die Heizvorauszahlung nachzutragen ist
   ([#695](https://github.com/speedone/mietfuchs/issues/695)).
 
 ### Geändert

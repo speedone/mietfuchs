@@ -4,7 +4,7 @@
 // Kostenformular und die Heizstaffel im Mietverhältnis. Ohne DOM prüfbar.
 import { fmtDate } from './api'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
-import { hasOwnRhythm, heatingPeriodsEndingIn, plantRules, runningHeatingPeriod, servesUnit } from '../../shared/heatingPeriod.ts'
+import { hasOwnRhythm, heatingPeriodsEndingIn, plantRules, runningHeatingPeriod, separateHeatingPlant, servesUnit } from '../../shared/heatingPeriod.ts'
 import { formatDayRange, paymentYear, periodLabel } from '../../shared/period.ts'
 import { taxYearOptions } from './costForm'
 import { sentAtRefusal } from './sentAtStep'
@@ -150,15 +150,9 @@ export function separateHeatingFor(unit: Pick<Unit, 'id' | 'noConnection'>, plan
   return separateHeatingPlant(unit, plants) !== null
 }
 
-// Die Anlage, die die Heizkosten der Wohnung getrennt abrechnet, für den Satz am Mietverhältnis.
-export function separateHeatingPlant(unit: Pick<Unit, 'id' | 'noConnection'>, plants: readonly HeatingPlant[]): HeatingPlant | null {
-  // Nach einem Kesseltausch die laufende Anlage: An ihr steht, was die zweite Vorauszahlung deckt, und die Abrechnung
-  // liest es dort (`coversWater` in calc.ts). Die erste der Liste wäre die stillgelegte (Nachprüfung von #712).
-  const serving = plants.filter((p) => servesUnit(p, unit))
-  const plant = serving.find((p) => (p.endsOn ?? null) === null) ?? serving[0]
-  if (!plant) return null
-  return plant.separateSpans.some((s) => s.until === null) || (!hasOwnRhythm(plant) && plant.separateSettlement === true) ? plant : null
-}
+// Die Anlage, die die Heizkosten der Wohnung getrennt abrechnet, für den Satz am Mietverhältnis; seit der
+// Integrationsdurchsicht 0.21 (K4) in shared/heatingPeriod.ts, denn auch das Einlesen aus einer Tabelle fragt sie.
+export { separateHeatingPlant }
 
 // Das Jahr der Zahlung einer Heizposition unter ihrer Heizperiode (Entwurf 3.10, Durchsicht von #231):
 // Reicht die Heizperiode über zwei Kalenderjahre, ist es Pflicht; vorbelegt nach `paymentYear`. Liegt sie in

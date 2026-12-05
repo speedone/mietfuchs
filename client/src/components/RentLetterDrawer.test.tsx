@@ -128,6 +128,30 @@ test('Erinnerung: eine offene Nachzahlung aus der Abrechnung steht nicht darin, 
   expect(flat(within(dialog).getByText(/Nachzahlung aus der Abrechnung 2025/).textContent)).toContain('„Zahlungserinnerung …“')
 })
 
+// Integrationsdurchsicht 0.21 S1: Gleicht sich ein Teil des Rückstands mit nachgezahlten Vorauszahlungen aus (#790),
+// fordert der Brief nur den Rest; gleicht sich alles aus, gibt es nichts zu erinnern.
+test('Erinnerung mit Ausgleich: Fenster, Vorschau und Druck fordern den Rest, ganz ausgeglichen ist „Drucken“ gesperrt', async () => {
+  statement = { ...view(), reminder: { ...view().reminder, arrearsOffset: { cents: 23456, labels: ['Abrechnung 2025'], remainingCents: 100000, creditCents: 23456 } } }
+  open()
+  const dialog = await ready()
+  expect(flat(within(dialog).getByText(/Offen aus fälligen Monaten:/).textContent)).toContain('davon gleichen sich 234,56 € mit nachgezahlten Vorauszahlungen aus der Abrechnung 2025 aus; gefordert werden 1.000,00 €')
+  // Durchsicht S-c: Der Vermieter erfährt vor dem Druck, dass das Schreiben verrechnet.
+  expect(within(dialog).getByText('Mit diesem Schreiben verrechnen Sie 234,56 € des Guthabens mit dem Rückstand. Zahlen Sie diesen Betrag danach nicht zusätzlich aus.')).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Drucken' }))
+  const text = flat(sheet().textContent)
+  expect(text).toContain('Summe1.234,56 €')
+  expect(text).toContain('Verrechnet mit nachgezahlten Vorauszahlungen aus der Abrechnung 2025-234,56 €')
+  expect(text).toContain('Zu zahlen1.000,00 €')
+  expect(text).toContain('Ihr Guthaben aus der Abrechnung 2025 von 234,56 €')
+  expect(text).toContain('Bitte überweisen Sie den offenen Betrag von 1.000,00 €')
+  cleanup()
+  statement = { ...view(), reminder: { ...view().reminder, arrearsOffset: { cents: 123456, labels: ['Abrechnung 2025'], remainingCents: 0, creditCents: 123456 } } }
+  open()
+  const all = await screen.findByRole('dialog')
+  expect(await within(all).findByText('Der Rückstand gleicht sich ganz mit nachgezahlten Vorauszahlungen aus der Abrechnung 2025 aus; es gibt nichts zu erinnern.')).toBeTruthy()
+  expect(within(all).getByRole('button', { name: 'Drucken' })).toHaveProperty('disabled', true)
+})
+
 test('nichts offen: „Drucken“ der Erinnerung ist gesperrt und sagt warum; der Auszug druckt mit den Posten aus Abrechnungen', async () => {
   statement = view(0)
   open('reminder', TENANCY, { claims: [CLAIM] })

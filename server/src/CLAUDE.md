@@ -1027,9 +1027,11 @@ Cockpit und Hinweis der Steuer.
 - **Der Einbehalt beim Auszug ist keine Buchung**: `tenancies.deposit_hold_cents`/`deposit_hold_note` (Betrag nur mit
   Grund, `DepositHoldError`). Die Aufstellung zum Auszug (client/src/depositSettlement.ts) zieht ihn vom Stand ab,
   höchstens bis 0. `GET /api/deposit-entries/statements` liefert je Mietverhältnis die letzte abgeschlossene Abrechnung
-  (aus dem eingefrorenen Stand) und die Zeiträume seiner Wohnzeit ohne Abschluss, deren Frist noch läuft; getrennt
+  (aus dem eingefrorenen Stand) mit dem offenen Rest aus den offenen Posten (`openCents`, #791, mit `withLaterPrepayments`
+  wie Mietkonto und Cockpit, also auch mit gewechseltem Vorzeichen) und die Zeiträume seiner Wohnzeit ohne Abschluss, deren Frist noch läuft; getrennt
   abgerechnete Heizperioden einer Anlage, die die Wohnung versorgt (Weg d), als `lastHeating` und „Heizkosten …“.
-  Dazu `openRentCents` aus dem Mietkonto des laufenden Jahres (Endsaldo zum 31.12. als Schuld, auch noch nicht Fälliges): Das
+  Dazu `openRentCents` aus dem Mietkonto des laufenden Jahres (Endsaldo zum 31.12. als Schuld, auch noch nicht Fälliges,
+  ohne offene Vorauszahlungen, die eine erteilte Abrechnung schon im Saldo führt, `inStatement`): Das
   Seitenfenster fragt nach, bevor eine Verrechnung mit Miete darüber hinausgeht.
 - **Gedruckt ist die Aufstellung ein Brief** (client/src/depositLetter.ts, components/DepositLetter.tsx): `LetterHead`
   mit Absender (`effectiveLandlord`), Anschrift (`recipientLines`), Ort und Datum, Betreff mit Wohnung und Objekt, die
@@ -1324,6 +1326,10 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
   erfasstes Mietverhältnis ändert das Einlesen nie. **Abgeschlossen**: berührt die Spanne Einzug bis Auszug einen
   abgeschlossenen Zeitraum der Betriebskostenabrechnung des Objekts oder eine abgeschlossene getrennte Heizkostenabrechnung (Weg d) einer Anlage, die die Wohnung versorgt, abgelehnt; ebenso ein Stand eines Heizkostenverteilers, Wärme- oder Warmwasserzählers der versorgten Wohnung oder jedes Zählers der Anlage (Versorgung, Wärme fürs Warmwasser, Wärme gesamt) in einer solchen Heizperiode ([tableImport/heatingClosed.ts](tableImport/heatingClosed.ts); strenger als das Formular, das dort nur den Versorgungszähler sperrt, wie beim Abschluss der Betriebskosten). Der Rumpf ist der des Formulars (`persons`
   = letzte Stufe); Kaution, Kontakt, IBAN, Art der Miete, Pauschalen und Heizstaffeln kommen nie aus der Tabelle.
+  Rechnet die Anlage der Wohnung die Heizkosten mit eigener Heizvorauszahlung ab (`separateHeatingPlant` in
+  shared/heatingPeriod.ts, dieselbe Regel wie das Formular), trägt ein Mietverhältnis mit Vorauszahlung den Hinweis
+  `note` (sperrt nichts; bei Weg d nur, wenn das Mietverhältnis die offene Spanne berührt): Die Vorauszahlung wird als NK-Vorauszahlung angelegt, die Heizvorauszahlung ist von Hand in
+  der Staffel nachzutragen (Integrationsdurchsicht 0.21 K4).
   Schreiben über `insertTenancies` (eine Transaktion, Verlauf „N Mietverhältnisse aus einer Tabelle eingelesen“). Tests:
   tenancy-import.test.ts, api-tabelle-mietverhaeltnisse.test.ts. **Offen** (#695): Wohnungen mit Fläche und Zahlungen
   einlesen; Formate der Tabellenprogramme außer CSV (keine zusätzliche Abhängigkeit).
@@ -1983,7 +1989,7 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   einforderbaren Vorauszahlungen; für ein Mietverhältnis ohne Zeile nach der Regel von `carriedOnly`. Der Auszug eines
   vergangenen Jahres steht **wie die Ansicht zum 31.12.**; eine spätere Deckung nennt `paidLaterOn` der Zeile, spätere Teile
   `laterPayments` aus derselben Tilgung (keine zweite Regel für Status und Offenes). `reminder` kommt **immer aus der Ansicht des laufenden Jahres** (`today()`),
-  denn nur sie zählt jede Zahlung bis heute. Unbekanntes Mietverhältnis: 404. Die Oberfläche (client/src/rentLetter.ts)
+  denn nur sie zählt jede Zahlung bis heute; mit `arrearsOffset`, wenn sich ein Teil mit nachgezahlten Vorauszahlungen ausgleicht (#790, unten). Unbekanntes Mietverhältnis: 404. Die Oberfläche (client/src/rentLetter.ts)
   formatiert nur; keine zweite Rechnung. Nichts wird gespeichert. Nachzahlungen aus der Abrechnung stehen nicht darin;
   der Auszug nimmt sie aus `GET /api/settlement-claims`. Invarianten: invariant-mietkonto-auszug.test.ts (auch Feiertage), Route:
   api-zahlungen.test.ts (auch anderes Objekt: 404), Kaution: api-kaution.test.ts.
@@ -2055,8 +2061,18 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   Aufrechnung als eigenes Vorhaben. Der Zustand „offen −X, Ausgleich X“ bleibt stehen; zahlt der Vermieter dennoch aus,
   sinkt das offene Guthaben und mit ihm der Ausgleich. Die Abschlüsse liest `ledgerStatementsOfYear`, dieselbe Stelle wie
   Mietkonto, Rückstand und Kontoauszug (siebte Durchsicht S1). Am Rückstand im Mietkonto des
-  laufenden Jahres sagt `arrearsOffsetNote`, dass dieser Teil weder zu mahnen noch auszuzahlen ist; eine Zahlungserinnerung zur Miete gibt
-  es nicht (nur die zum Posten, und ein Posten mit Ausgleich ist ein Guthaben). **Kontoauszug** (S1, S2): Ohne
+  laufenden Jahres sagt `arrearsOffsetNote`, dass dieser Teil weder zu mahnen noch auszuzahlen ist. Die Zahlungserinnerung
+  zur Miete (#696) **erklärt die Verrechnung** (Integrationsdurchsicht 0.21 S1, Durchsicht S-c: weniger zu fordern, weil
+  ein Guthaben gegenübersteht, ist objektiv eine Aufrechnung, §§ 133, 157, 388 BGB; also offen statt verdeckt):
+  `reminder.arrearsOffset` der Route `/api/rentledger/:year/statement/:tenancyId` trägt die Summe der Ausgleiche der
+  Posten des Mieters (aus `claimsViewOf`, derselben Stelle wie `GET /api/settlement-claims`, höchstens bis `totalCents`),
+  ihre Bezeichnungen, den Rest und das ganze offene Guthaben dieser Posten (`creditCents`, S-a). Der Brief nennt die offenen
+  Monate und ihre Summe wie bisher, darunter „Verrechnet mit nachgezahlten Vorauszahlungen …“ und „Zu zahlen“, und einen
+  Satz, dass das Guthaben mit dem Rückstand verrechnet wird (ein größeres Guthaben mit dem Rest, der dem Mieter außerdem
+  zusteht); Bitte um Zahlung und QR-Code nennen nur den Rest. Das Fenster sagt dem Vermieter, den verrechneten Betrag danach
+  nicht zusätzlich auszuzahlen. Das Mietkonto bucht die Verrechnung nicht; dort bleibt der Ausgleich Anzeige, solange der
+  Rückstand besteht. Ganz ausgeglichen gibt es nichts zu erinnern. Die Erinnerung zum Posten gibt es für
+  einen Posten mit Ausgleich nicht, denn er ist ein Guthaben. **Kontoauszug** (S1, S2): Ohne
   Zahlung zum Posten ist auch die Nachzahlung laut Brief (`dueCents`) ein genauer Betrag (`byLetter` in
   bank/settlementMatch.ts); die Auszahlung eines Postens mit Ergebnis 0 wird ohne Bestimmung vorgeschlagen.
 - **Offene Posten aus der Abrechnung** (#763, [settlementClaims.ts](settlementClaims.ts), rein, **die eine Stelle**):

@@ -44,7 +44,7 @@ import { effectiveLandlord } from '../../shared/landlord.ts'
 import { frozenStepLetters, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type AnnouncedBefore, type StepInput } from './prepaymentSteps.ts'
 import { blockingErrors } from '../../shared/notices.ts'
 import { sentAtProblem, sentAtProblemText } from '../../shared/sentAt.ts'
-import { heatingChoices, plantRules, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
+import { hasOwnRhythm, heatingChoices, plantRules, separateHeatingPlant, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { extractFromFile, classifyDocType, extractMeterReading, toExtraction, type AskProgressEvent, type AskStats } from './extract.ts'
 import { isEInvoiceDocument, readEInvoice, viewEInvoice, type EInvoiceResult } from './eInvoice/index.ts'
 import { normalizeAmounts } from './invoiceAmounts.ts'
@@ -104,7 +104,7 @@ import { planTenancyImport, TENANCY_TEMPLATE, tenancyDecisionsOf, tenancyImportT
 import { upcomingDeadlines } from './upcomingDeadlines.ts'
 import { backupStatus, createBackupMark } from './backupMark.ts'
 import { writable } from './paths.ts'
-import { createDepositEntry, DepositError, depositStatements, listDepositEntries, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
+import { createDepositEntry, DepositError, depositStatements, listDepositEntries, type OpenClaimInfo, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
 import { heatingPeriodViews, removeCo2Statement, saveCo2Statement, saveDhwTemperature, saveHotWater } from './db/co2.ts'
 import { saveServiceValues } from './db/serviceValues.ts'
 import { removeEstimate, saveEstimate } from './db/heatingEstimates.ts'
@@ -1442,6 +1442,15 @@ async function tenancyTablePlanOf(db: Database, req: Request): Promise<TenancyTa
       return hit ? periodLabel(hit) : null
     },
     heatingClosedAt: (unitId, span) => heatingClosedForTenancy(unitId, span, heating.periods, heating.plants, scoped.units),
+    separateHeatingAt: (unitId, span) => {
+      const unit = scoped.units.find((u) => u.id === unitId)
+      const plant = unit ? separateHeatingPlant(unit, heating.plants) : null
+      if (!plant) return null
+      // Mit eigener Heizperiode (Weg d) erst ab dem Beginn der offenen Spanne; bei H = P gilt die Aufteilung durchgehend.
+      const open = plant.separateSpans.find((sp) => sp.until === null)
+      if (hasOwnRhythm(plant) && open && span.end !== null && compareText(span.end.slice(0, 7), open.from) < 0) return null
+      return plant.name
+    },
     refusal: (body) => tenancyRefusal(db, body),
   })
   return { plan, token: tenancyImportToken(plan, decisions) }
@@ -1717,15 +1726,28 @@ app.get('/api/deposit-entries/statements', async (req, res) => {
     // Was laut Mietkonto des laufenden Jahres geschuldet ist, auch Monate, die heute noch nicht fällig sind (Durchsicht
     // W1: Wer im November den November abwohnen lässt, überzahlt nicht): der Endsaldo zum 31.12., als Schuld. Ausgezogene
     // aus Vorjahren stehen unter `carriedOnly`.
-    const { snapshot, options } = await ledgerInputOf(db, req, Number(today().slice(0, 4)))
+    const { snapshot, options, stock, property } = await ledgerInputOf(db, req, Number(today().slice(0, 4)))
     const ledger = rentLedger(snapshot, options)
+    // Ohne die offenen Vorauszahlungen, die eine erteilte Abrechnung schon im Saldo führt (`inStatement`, etwa nach
+    // „gezahlte ansetzen“, #790): Sie stecken in der Nachzahlung, nicht in der Miete (Integrationsdurchsicht 0.21 K2).
+    const inStatement = (list: readonly NotDemandable[]): number => list.reduce((a, n) => a + (n.reason === 'inStatement' ? n.cents : 0), 0)
     const openRent = new Map<string, number>([
-      ...ledger.rows.map((r): [string, number] => [r.tenancyId, Math.max(0, -r.closingBalanceCents)]),
-      ...ledger.carriedOnly.map((c): [string, number] => [c.tenancyId, c.openCents + c.notDemandableCents]),
+      ...ledger.rows.map((r): [string, number] => [r.tenancyId, Math.max(0, -r.closingBalanceCents - inStatement(r.notDemandable))]),
+      ...ledger.carriedOnly.map((c): [string, number] => [c.tenancyId, Math.max(0, c.openCents + c.notDemandableCents - inStatement(c.notDemandable))]),
     ])
-    // #791: der offene Rest der letzten Abrechnung aus den offenen Posten (#763), im Vorzeichen des Saldos (Guthaben positiv)
-    const openClaims = new Map(claimsOfStock(await readStock(db)).open.map((o): [string, number] => [o.key, -o.openCents]))
-    return depositStatements(db, await propertyOf(db, req), today(), openRent, openClaims)
+    // #791: der offene Rest der letzten Abrechnung aus den offenen Posten (#763), im Vorzeichen des Saldos (Guthaben positiv),
+    // mit den nach dem Abschluss gezahlten Vorauszahlungen wie Mietkonto, Cockpit und Kontoauszug (#790, Integrationsdurchsicht
+    // 0.21 S2). Der Rest kann das Vorzeichen des Saldos wechseln: Nachzahlung bezahlt, der Vermieter schuldet das Nachgezahlte.
+    // Dazu das Nachgezahlte und der Ausgleich mit dem Rückstand im Mietkonto wie dort (Durchsicht S-b, K-d); der Bestand
+    // ist derselbe wie der des Mietkontos (K-c).
+    const asOf = options.asOf
+    const open = withArrearsOffsets(claimsOfStock(withLaterPrepayments(stock, asOf)).open, ledgerFactsOfStock(stock, asOf).arrears)
+    const openClaims = new Map(open.map((o): [string, OpenClaimInfo] => [o.key, {
+      openCents: -o.openCents,
+      ...(o.laterPrepaymentCents ? { laterCents: o.laterPrepaymentCents } : {}),
+      ...(o.rentArrearsOffsetCents ? { offsetCents: o.rentArrearsOffsetCents } : {}),
+    }]))
+    return depositStatements(db, property, asOf, openRent, openClaims)
   }))
 })
 app.post('/api/deposit-entries', async (req, res) => {
@@ -3044,9 +3066,24 @@ app.get('/api/rentledger/:year/statement/:tenancyId', async (req, res) => {
     const bound = new Set((await readDepositEntries(db)).flatMap((e) => (e.paymentId ? [e.paymentId] : [])))
     const mark = <P extends { paymentId: string }>(p: P): P & { fromDeposit?: true } => (bound.has(p.paymentId) ? { ...p, fromDeposit: true as const } : p)
     const marked = { ...statement, months: statement.months.map((mo) => ({ ...mo, payments: mo.payments.map(mark), laterPayments: mo.laterPayments.map(mark) })) }
-    return { statement: marked, reminder: { asOf: view.options.asOf, open: current?.open ?? [], totalCents: current?.openTotalCents ?? 0 } }
+    const totalCents = current?.openTotalCents ?? 0
+    // Integrationsdurchsicht 0.21 S1: Was sich mit nachgezahlten Vorauszahlungen aus Abrechnungen ausgleicht (#790,
+    // `rentArrearsOffsetCents`), verrechnet die Erinnerung und fordert es nicht (Durchsicht S-c). Aus denselben
+    // offenen Posten wie `GET /api/settlement-claims` (derselbe Schlüssel im Gedächtnis des Bestands).
+    const asOf = now.options.asOf
+    const claims = claimsViewOf(now.stock, now.property, asOf)
+    const offsets = claims.claims.filter((c) => c.tenancyId === tenancyId && (c.rentArrearsOffsetCents ?? 0) > 0)
+    const offsetCents = Math.min(totalCents, offsets.reduce((a, c) => a + (c.rentArrearsOffsetCents ?? 0), 0))
+    const creditCents = offsets.reduce((a, c) => a + Math.max(0, -c.openCents), 0)
+    const arrearsOffset = offsetCents > 0 ? { cents: offsetCents, labels: offsets.map((c) => c.label), remainingCents: totalCents - offsetCents, creditCents: Math.max(creditCents, offsetCents) } : null
+    return { statement: marked, reminder: { asOf: view.options.asOf, open: current?.open ?? [], totalCents, ...(arrearsOffset ? { arrearsOffset } : {}) } }
   }))
 })
+
+// Die offenen Posten eines Objekts am Tag `asOf`, eine Stelle für die Route und die Zahlungserinnerung zur Miete.
+// Der Tag gehört in den Schlüssel: Die nicht angerechneten gezahlten Vorauszahlungen zählen bis heute (#790).
+const claimsViewOf = (stock: Stock, property: string, asOf: string): SettlementClaims =>
+  onStock(stock, `claims:${property}:${asOf}`, (): SettlementClaims => settlementClaimsView({ ...withLaterPrepayments(stock, asOf), rentArrears: ledgerFactsOfStock(stock, asOf).arrears }, property))
 
 // Ergebnis der abgeschlossenen Abrechnungen als offener Posten (#763): je Mietverhältnis des Objekts Nachzahlung oder
 // Guthaben, angerechnete Zahlungen und offener Rest, aus der einen Stelle (settlementClaims.ts). Auch ausgezogene
@@ -3054,10 +3091,7 @@ app.get('/api/rentledger/:year/statement/:tenancyId', async (req, res) => {
 app.get('/api/settlement-claims', async (req, res) => {
   res.json(await readData(async (db) => {
     const stock = await readStock(db)
-    const property = await propertyOf(db, req)
-    // Der Tag gehört in den Schlüssel: Die nicht angerechneten gezahlten Vorauszahlungen zählen bis heute (#790).
-    const asOf = today()
-    return onStock(stock, `claims:${property}:${asOf}`, (): SettlementClaims => settlementClaimsView({ ...withLaterPrepayments(stock, asOf), rentArrears: ledgerFactsOfStock(stock, asOf).arrears }, property))
+    return claimsViewOf(stock, await propertyOf(db, req), today())
   }))
 })
 

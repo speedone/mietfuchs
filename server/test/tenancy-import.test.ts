@@ -22,7 +22,7 @@ const STOCK: TenancyImportStock = {
   units: [{ id: 'u1', name: 'EG links' }, { id: 'u2', name: 'OG rechts' }, { id: 'u3', name: 'OG rechts ' }],
   tenancies: [],
 }
-const CHECKS: TenancyImportChecks = { closedAt: () => null, heatingClosedAt: () => null, refusal: async () => null }
+const CHECKS: TenancyImportChecks = { closedAt: () => null, heatingClosedAt: () => null, separateHeatingAt: () => null, refusal: async () => null }
 const plan = (csv: string, stock: TenancyImportStock = STOCK, decisions: TenancyImportDecisions = NO_TENANCY_DECISIONS, checks: TenancyImportChecks = CHECKS) =>
   planTenancyImport(tableOf(csv), stock, decisions, checks)
 const only = (entries: readonly TenancyImportEntry[]): TenancyImportEntry => {

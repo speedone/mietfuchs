@@ -144,6 +144,7 @@ export default function TenancyImportDrawer({ propertyId, onClose, onDone }: {
                     <td data-label="Ergebnis">
                       <span className={TENANCY_STATUS_BADGE[e.status].className}>{TENANCY_STATUS_BADGE[e.status].text}</span>
                       {e.message && <><br /><span className="muted">{e.message}</span></>}
+                      {e.note && <><br /><span className="muted">{e.note}</span></>}
                       {e.status === 'question' && (
                         <><br /><label><input type="checkbox" checked={confirmed.includes(first)} onChange={(ev) => {
                           setStale(null)

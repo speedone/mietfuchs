@@ -751,7 +751,7 @@ const checks: Record<GuideId, () => void | Promise<void>> = {
       'EG links;Familie Müller;01.03.2024;;2;650,00;180,00;\nEG links;Familie Müller;01.03.2024;;;;200,00;01.01.2025\n' +
       'Dachgeschoss;Herr Lang;01.05.2024;;1;;;\nEG links;Frau Kurz;01.03.2024;31.12.2023;1;;;\n'))
     if ('problem' in read) assert.fail(read.problem)
-    const plan = await planTenancyImport(read.table, { units: [{ id: 'u', name: 'EG links' }], tenancies: [] }, NO_TENANCY_DECISIONS, { closedAt: () => null, heatingClosedAt: () => null, refusal: async () => null })
+    const plan = await planTenancyImport(read.table, { units: [{ id: 'u', name: 'EG links' }], tenancies: [] }, NO_TENANCY_DECISIONS, { closedAt: () => null, heatingClosedAt: () => null, separateHeatingAt: () => null, refusal: async () => null })
     assert.deepEqual(plan.entries.map((e) => e.status), ['new', 'choose', 'rejected'])
     assert.match(plan.entries[2]?.message ?? '', /Auszug \(31\.12\.2023\) liegt vor dem Einzug/)
     assert.deepEqual(plan.writes[0]?.prepayments, [{ from: '2024-03', monthlyCents: 18000 }, { from: '2025-01', monthlyCents: 20000 }])

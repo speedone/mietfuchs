@@ -77,12 +77,16 @@ export default function RentLetterDrawer({ tenancy, year, property, landlord, qr
   const former = formerAddressText(tenancy, unitName, today)
   const openClaim = ownClaims.find(remindable)
   const linesNote = browserLinesNote(pageEdges())
+  const offset = view?.reminder.arrearsOffset
+  const offsetSources = offset ? offset.labels.map((l) => `der ${l}`).join(' und ') : ''
   // Was den Druck verhindert, steht als Satz am Knopf.
   const blocked = error !== '' ? 'Das Mietkonto ließ sich nicht laden.'
     : view === null ? 'Das Mietkonto wird geladen …'
       : choice.kind === 'statement' && view.statement.row === null ? `Im Jahr ${year} bestand dieses Mietverhältnis nicht; einen Auszug gibt es nur für Jahre mit Mietverhältnis.`
         : choice.kind === 'reminder' && view.reminder.totalCents <= 0 ? 'Aus fälligen Monaten ist nichts offen; es gibt nichts zu erinnern.'
-          : null
+          // Integrationsdurchsicht 0.21 S1: ganz ausgeglichen mit nachgezahlten Vorauszahlungen (#790)
+          : choice.kind === 'reminder' && offset && offset.remainingCents <= 0 ? `Der Rückstand gleicht sich ganz mit nachgezahlten Vorauszahlungen aus ${offsetSources} aus; es gibt nichts zu erinnern.`
+            : null
   function print() {
     if (blocked !== null || letter === null) return
     if (choice.kind === 'reminder' && problem !== null) {
@@ -113,7 +117,7 @@ export default function RentLetterDrawer({ tenancy, year, property, landlord, qr
       ) : (
         <>
           {view && view.reminder.totalCents > 0 && (
-            <p className="m-0">Offen aus fälligen Monaten: <strong>{fmtEuro(view.reminder.totalCents)}</strong> in {view.reminder.open.length === 1 ? 'einem Monat' : `${view.reminder.open.length} Monaten`}, Stand heute über alle Jahre.</p>
+            <p className="m-0">Offen aus fälligen Monaten: <strong>{fmtEuro(view.reminder.totalCents)}</strong> in {view.reminder.open.length === 1 ? 'einem Monat' : `${view.reminder.open.length} Monaten`}, Stand heute über alle Jahre{offset ? `; davon gleichen sich ${fmtEuro(offset.cents)} mit nachgezahlten Vorauszahlungen aus ${offsetSources} aus; gefordert werden ${fmtEuro(offset.remainingCents)}.` : '.'}</p>
           )}
           <Field label="Bitte zahlen bis" required hint="Ein Tag Ihrer Wahl; vorgeschlagen sind zwei Wochen ab heute." {...errors.field('payBy')}>
             <input type="date" value={choice.payBy} onChange={(e) => setChoice({ ...choice, payBy: e.target.value })} />
@@ -127,6 +131,7 @@ export default function RentLetterDrawer({ tenancy, year, property, landlord, qr
               onChange={(e) => setChoice({ ...choice, qr: e.target.checked })} />
             <span>QR-Code zum Bezahlen mitdrucken{qrReason !== null && <span id="rent-letter-qr-reason" className="muted"> {qrReason}</span>}</span>
           </label>
+          {offset && offset.remainingCents > 0 && <p className="m-0">{`Mit diesem Schreiben verrechnen Sie ${fmtEuro(offset.cents)} des Guthabens mit dem Rückstand. Zahlen Sie diesen Betrag danach nicht zusätzlich aus.`}</p>}
           {landlord.iban.trim() === '' && <NoticeBox level="warning" title={IBAN_MISSING_TITLE} action={REMINDER_IBAN_MISSING} />}
           {openClaim && <p className="muted m-0">{`Die offene Nachzahlung aus der ${openClaim.label} steht nicht in diesem Brief; dafür gibt es „Zahlungserinnerung …“ in der Karte „Nachzahlungen und Guthaben aus Abrechnungen“.`}</p>}
         </>
