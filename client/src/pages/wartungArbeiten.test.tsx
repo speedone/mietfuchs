@@ -25,7 +25,7 @@ const work: WorkEntry = {
 const costItems = [{ id: 'c1', propertyId: 'p1', period: '2026-01', category: 'Heizung und Warmwasser', description: 'Wartung Therme', amountCents: 18900, key: 'area', vendor: 'Heizung Huber' }] as CostItem[]
 const report: CostsByUnit = { year: 2026, totalCents: 48900, rows: [
   { unitId: 'u1', name: 'EG', runningCents: 18900, maintenanceCents: 0, fromWorksCents: 18900, totalCents: 18900, items: [
-    { costItemId: 'c1', category: 'Heizung und Warmwasser', description: 'Wartung Therme', vendor: 'Heizung Huber', invoiceFile: null, amountCents: 18900, maintenance: false,
+    { costItemId: 'c1', category: 'Heizung und Warmwasser', description: 'Wartung Therme', vendor: 'Heizung Huber', invoiceFile: '7_Wartung Therme.pdf', amountCents: 18900, maintenance: false,
       works: [{ id: 'w1', doneOn: '2026-03-04', kind: 'maintenance', contractor: 'Heizung Huber' }] },
   ] },
   { unitId: null, name: 'Ganzes Haus', runningCents: 0, maintenanceCents: 30000, fromWorksCents: 0, totalCents: 30000, items: [
@@ -155,6 +155,11 @@ test('Reiter „Kosten je Wohnung“: Grafik mit Tabelle derselben Zahlen, Posit
   expect(within(table).getAllByText('300,00 €').length).toBeGreaterThan(0)
   expect(screen.getByText(/davon aus eingetragenen Arbeiten 189,00 €/)).toBeTruthy()
   expect(screen.getByRole('table', { name: 'Positionen: EG' }).textContent).toContain('Wartung am 04.03.2026')
+  const positions = screen.getByRole('table', { name: 'Positionen: EG' })
+  expect(within(positions).getByRole('columnheader', { name: 'Rechnungssteller' })).toBeTruthy()
+  expect(within(positions).getByText('Heizung Huber')).toBeTruthy()
+  expect(within(positions).getByRole('link', { name: 'Beleg zu Wartung Therme' }).getAttribute('href')).toBe('/uploads/7_Wartung%20Therme.pdf')
+  expect(within(screen.getByRole('table', { name: 'Positionen: Ganzes Haus' })).queryByRole('link')).toBeNull()
   const csv = screen.getByRole('link', { name: 'Als CSV exportieren' })
   expect(csv.getAttribute('href')).toMatch(/^\/api\/costs-by-unit\?year=\d{4}&format=csv/)
 })

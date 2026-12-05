@@ -1,7 +1,7 @@
 // Reiter „Kosten je Wohnung“ der Seite „Ausstattung & Wartung“ (#801, PR 5, Entwurf 6.5, E11, E19, E29): je Wohnung und
 // „Ganzes Haus“ die im Kalenderjahr abgeflossenen Kosten, getrennt nach Betriebskosten und Erhaltung, davon aus Arbeiten.
 // Die Zahlen rechnet allein der Server (`GET /api/costs-by-unit`, aus dem Bericht der Steuer); die Seite zeigt sie als
-// Grafik mit Tabelle (Baustein Chart), nennt die Positionen je Einheit und bietet die CSV-Datei an.
+// Grafik mit Tabelle (Baustein Chart), nennt die Positionen je Einheit mit Rechnungssteller und Beleg und bietet die CSV-Datei an.
 import { useCallback, useState } from 'react'
 import { api, fmtDate, fmtEuro } from '../api'
 import Card from '../components/Card'
@@ -52,14 +52,21 @@ export default function WartungKosten({ propertyId, stamp }: { propertyId: strin
                     <summary>{`Positionen: ${row.name} (${fmtEuro(row.totalCents)})`}</summary>
                     <Table aria-label={`Positionen: ${row.name}`} className="stacked">
                       <thead>
-                        <tr><th>Position</th><th>Kostenart</th><th>Arbeit</th><th className="num">Betrag</th></tr>
+                        <tr><th>Position</th><th>Rechnungssteller</th><th>Kostenart</th><th>Arbeit</th><th>Beleg</th><th className="num">Betrag</th></tr>
                       </thead>
                       <tbody>
                         {row.items.map((item) => (
                           <tr key={item.costItemId}>
-                            <td data-label="Position">{item.description}{item.vendor && <span className="muted">{` · ${item.vendor}`}</span>}</td>
+                            <td data-label="Position">{item.description}</td>
+                            <td data-label="Rechnungssteller">{item.vendor ?? '-'}</td>
                             <td data-label="Kostenart">{item.category}</td>
                             <td data-label="Arbeit">{item.works.map((w) => `${workKindLabel(w.kind)} am ${fmtDate(w.doneOn)}`).join(', ') || '-'}</td>
+                            <td data-label="Beleg">
+                              {item.invoiceFile
+                                ? <a href={`/uploads/${encodeURIComponent(item.invoiceFile)}`} target="_blank" rel="noopener noreferrer"
+                                  aria-label={`Beleg zu ${item.description}`}>Öffnen</a>
+                                : '-'}
+                            </td>
                             <td data-label="Betrag" className="num">{fmtEuro(item.amountCents)}</td>
                           </tr>
                         ))}
