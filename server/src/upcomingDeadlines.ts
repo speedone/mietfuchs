@@ -197,6 +197,13 @@ function rentItems(input: UpcomingInput, today: string, until: string, items: Up
   }
 }
 
+// Kennung eines Eintrags in der Kalenderdatei (#801, Entwurf E13): Art, Bezug und Tag. Mit dem Tag, damit ein
+// weitergerückter Termin ein neues Ereignis ist und das erledigte im Kalender stehen bleibt; ohne ihn überschriebe
+// der Kalender das alte. Die Kennung `id` des Eintrags ist schon `art:bezug`.
+export function calendarUid(item: UpcomingDeadline): string {
+  return `${item.id}:${item.date}@mietfuchs`
+}
+
 // Bei Pflichten der Gemeinschaft (vermietete Eigentumswohnung) erinnert Mietfuchs erst, wenn so lange nach dem Termin
 // kein Nachweis vorliegt (Entwurf 5.4); eine Vorgabe der Praxis, kein Rechtswert.
 export const COMMUNITY_PROOF_MONTHS = 3

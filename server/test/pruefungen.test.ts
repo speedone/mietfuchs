@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { propertyDuties, type DutyListInput } from '../src/duties.ts'
-import { upcomingDeadlines, type UpcomingInput } from '../src/upcomingDeadlines.ts'
+import { calendarUid, upcomingDeadlines, type UpcomingInput } from '../src/upcomingDeadlines.ts'
 import { nextReminderDue } from '../../shared/reminders.ts'
 import { CALENDAR_RULES } from '../../shared/period.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
@@ -170,4 +170,12 @@ test('Weiterrücken: um die Wiederholung, am Monatsende gekürzt, danach zurück
   assert.equal(nextReminderDue('2024-02-29', 29, 12), '2025-02-28')
   assert.equal(nextReminderDue('2025-02-28', 29, 12), '2026-02-28')
   assert.equal(nextReminderDue('2026-12-15', 15, 6), '2027-06-15')
+})
+
+test('Kalender: UID aus Art, Bezug und Tag (Entwurf E13); ein weitergerückter Termin ist ein neues Ereignis', () => {
+  const a: UpcomingDeadline = { kind: 'custom', id: 'custom:r1', date: '2027-01-31', reminderId: 'r1', title: 'Dachrinne', unitName: null, repeatMonths: 12, allProperties: false, note: null }
+  assert.equal(calendarUid(a), 'custom:r1:2027-01-31@mietfuchs')
+  assert.notEqual(calendarUid({ ...a, date: '2028-01-31' }), calendarUid(a))
+  // Derselbe Termin bleibt dieselbe UID, gleich wie oft gerechnet
+  assert.equal(calendarUid({ ...a }), calendarUid(a))
 })

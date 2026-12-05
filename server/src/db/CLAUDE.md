@@ -244,6 +244,10 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Art als JSON). Die Ortsregel je Art und das Teildatum prüft die Route mit
   shared/equipment.ts. Wandert mit Backup und Vorversion, steht in Journal und Rücksprung; der eingefrorene Eingang, der
   Validator und der Umstieg kennen sie nicht (die db.json kennt keine Ausstattung).
+- **Prüfungen und Termine** (#801, Schritt 0119): `equipment_duty_settings` (Schlüssel Gerät und Pflicht, CASCADE mit dem
+  Gerät; nur Abweichungen, die Pflichten selbst rechnet `dutiesOf`) und `custom_reminders` (Objekt RESTRICT, leer heißt
+  „für alle Objekte“; Wohnung CASCADE, Gerät SET NULL). Wandern mit Backup und Vorversion, stehen in Journal und
+  Rücksprung; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht.
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt

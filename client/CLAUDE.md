@@ -141,7 +141,17 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   erst mit „Ausgebaute zeigen“, unter jeder Wohnung ihre Zähler nur zur Ansicht. Anlegen und Bearbeiten im
   EquipmentDrawer (Feld „Wo“ wechselt zwischen Haus und Wohnung, `kindForPlace` hält die Art gültig), „Erneuern“ im
   RenewEquipmentDrawer, „Ausbauen“ öffnet den Bearbeiten-Drawer mit vorbelegtem „Ausgebaut am“. Alle Auswahlfelder
-  speisen sich aus Optionen, die den gespeicherten Wert enthalten (Wartung.test.tsx prüft es).
+  speisen sich aus Optionen, die den gespeicherten Wert enthalten (Wartung.test.tsx prüft es). **Reiter „Prüfungen“**
+  (PR 4, [pages/WartungPruefungen.tsx](src/pages/WartungPruefungen.tsx), Gruppen und Texte in [dutyView.ts](src/dutyView.ts),
+  Formulare in [dutyForm.ts](src/dutyForm.ts)): Reiter nach dem Muster der Seite Belege, beide eingehängt. Pflichten in
+  Gruppen (überfällig, die nächsten 90 Tage, später, ohne Termin, offene Frage, Gemeinschaft, Information, ausgeschaltet),
+  gelb oder rot nur mit Grund (Frist oder spätester Tag einer Empfehlung), Grundlage je Zeile mit Fundstelle, eine Empfehlung
+  ausdrücklich „keine gesetzliche Pflicht“. „Einstellen“ öffnet DutySettingsDrawer (schickt die ganze Zeile, letzte
+  Prüfung nicht vorbelegt), „+ Termin anlegen“ und ✎ den ReminderDrawer („Für alle Objekte“ nur beim Anlegen und ab zwei
+  Objekten). Ein Sprung aus „Demnächst fällig“ (`JumpTarget` `duty`/`reminder`) wechselt in den Reiter und öffnet den
+  Eintrag; ändert sich die Ausstattung, lädt der Reiter neu (`stamp`). In der Übersicht über alle Objekte steht ein Termin
+  für alle Objekte einmal („Alle Objekte“) und öffnet sich im gewählten Objekt. Tests: dutyView.test.ts, dutyForm.test.ts,
+  pages/wartungPruefungen.test.tsx.
 - **Seite „Kontoauszug“** (#188, [pages/Kontoauszug.tsx](src/pages/Kontoauszug.tsx), Logik in [bankView.ts](src/bankView.ts)):
   unabhängig vom gewählten Objekt (`context="none"`), denn ein Konto empfängt Mieten mehrerer Häuser; die
   Mietverhältnisse aller Objekte liefert `GET /api/bank/tenancies`. Einlesen im Seitenfenster

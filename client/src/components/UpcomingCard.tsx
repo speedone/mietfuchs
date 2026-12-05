@@ -18,7 +18,7 @@ function Rows({ scope, until, lines }: { scope: string; until: string; lines: Li
   return (
     <Card title="Demnächst fällig">
       <p className="muted">
-        {scope}: Abgelaufenes und was bis zum {fmtDate(until)} endet, Eichfristen ein Jahr vorher.
+        {scope}: Abgelaufenes und was bis zum {fmtDate(until)} endet, Eichfristen ein Jahr vorher, dazu Prüfungen und eigene Termine.
         Gerechnet aus Ihren Angaben; mehr unter <Term id="settlementDeadline">Abrechnungsfrist</Term> und <Term id="objectionDeadline">Einwendungsfrist</Term>.
       </p>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
@@ -51,9 +51,12 @@ export default function UpcomingCard({ list, onAction }: { list: UpcomingDeadlin
 // Über alle Objekte: Der Knopf einer Zeile aus einem anderen Objekt wechselt dorthin und sagt es.
 export function AllUpcomingCard({ upcoming, currentId, onAction }: { upcoming: OverviewUpcoming | null; currentId: string | undefined; onAction: (row: OverviewUpcomingRow) => void }) {
   if (!upcoming || upcoming.rows.length === 0) return null
-  const note = (row: OverviewUpcomingRow): ReactNode => (row.propertyId === currentId ? undefined : <> · wechselt zu „{row.propertyName}“</>)
+  // Ein Termin für alle Objekte (#801, PR 4) steht in jedem Objekt; er öffnet sich im gewählten, ohne Wechsel.
+  const forAll = (row: OverviewUpcomingRow): boolean => row.key.startsWith('all:')
+  const target = (row: OverviewUpcomingRow): OverviewUpcomingRow => (forAll(row) && currentId ? { ...row, propertyId: currentId } : row)
+  const note = (row: OverviewUpcomingRow): ReactNode => (target(row).propertyId === currentId ? undefined : <> · wechselt zu „{row.propertyName}“</>)
   return (
     <Rows scope="Für alle Objekte" until={upcoming.until}
-      lines={upcoming.rows.map((row) => ({ key: row.key, row, propertyName: row.propertyName, note: note(row), onClick: () => onAction(row) }))} />
+      lines={upcoming.rows.map((row) => ({ key: row.key, row, propertyName: row.propertyName, note: note(row), onClick: () => onAction(target(row)) }))} />
   )
 }

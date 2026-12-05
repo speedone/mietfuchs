@@ -687,6 +687,13 @@ von der Route (NKA_TEST_TODAY wirkt).
   `consentEndOnWorkday`, auch `date` und im Eintrag für die Anzeige), `suit` (bis `suitEnd`), `lapsed`; gerechnet aus `receivedOn`, nicht aus `basis`. Die Route
   liest dazu Wohnungen, `state` des Objekts und `readRentIncreasesOf` (eine Abfrage); nicht gemerkt (`onStock`), denn
   Kautionen und Verlangen liegen außerhalb des Bestands. Tests: fristen-mieterhoehung.test.ts.
+- **Prüfungen und eigene Termine** (#801, PR 4): `duty` nur, was zutrifft (nie „Trifft das zu?“), einen Termin hat, nicht
+  beim Mieter liegt und keine bloße Information ist; überfällig ohne Fenster nach hinten. Liegt die Pflicht bei der
+  Gemeinschaft, erinnert der Eintrag erst `COMMUNITY_PROOF_MONTHS` (3, Praxis) nach dem Termin an den Nachweis. Die
+  Eichfrist bleibt `calibration` und kommt nicht doppelt (E14). `custom` je nicht erledigtem Termin des Objekts und für
+  alle Objekte (`allProperties`), überfällig oder im Fenster. `horizonDays` verlängert das Fenster für die Kalenderdatei
+  (eine Funktion, Entwurf 9.1); deren UID ist `calendarUid` (Art, Bezug und Tag, E13: ein weitergerückter Termin ist ein
+  neues Ereignis).
 - **Über alle Objekte** (#700): Die Übersicht des Cockpits (client/CLAUDE.md, „Cockpit über alle Objekte“) hat keine
   eigene Route; sie fragt je Objekt die Routen seines Cockpits (Abrechnung und Verbrauch nur für seinen Zeitraum,
   Listen, Heizung, offene Posten, diese Route). Damit das bei vielen Objekten trägt, nimmt diese Route Wohnungen,
@@ -1058,8 +1065,8 @@ Cockpit und Hinweis der Steuer.
 
 ## Ausstattung (#801)
 
-Entwurf: Abschnitt 10 von docs/superpowers/specs/2026-12-04-wartung-design.md (PR 3; Prüfungen, Termine und erledigte
-Arbeiten folgen). Regeln, die Server und Oberfläche teilen (Arten, Ort je Art, Fragen je Art, Teildatum), in
+Entwurf: Abschnitte 5, 9 und 10 von docs/superpowers/specs/2026-12-04-wartung-design.md (PR 3 Ausstattung, PR 4 Prüfungen
+und Termine; erledigte Arbeiten folgen). Regeln, die Server und Oberfläche teilen (Arten, Ort je Art, Fragen je Art, Teildatum), in
 [shared/equipment.ts](../../shared/equipment.ts); Zeilen und Prüfungen in [db/equipment.ts](db/equipment.ts); Oberfläche
 client/src/equipmentForm.ts, pages/Wartung.tsx, components/EquipmentDrawer.tsx, RenewEquipmentDrawer.tsx,
 SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
@@ -1075,6 +1082,20 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   Wohnung mit Ausstattung lässt sich nicht in ein anderes Objekt verschieben (Wächter im Repository).
 - **Mieterhöhung**: kein eigener Weg. Vom Mieter Eingebautes ohne Erstattung schlägt das Fenster als Merkmal mit
   `byTenant` vor (`RentIncreaseRequest.features`, Register `bgb.tenant-fixtures-excluded`, BGH VIII ZR 52/18).
+- **Prüfungen** (PR 4, Entwurf 5, 9.1, 9.2; [duties.ts](duties.ts), [db/dutySettings.ts](db/dutySettings.ts),
+  [db/customReminders.ts](db/customReminders.ts), shared/dutySettings.ts, shared/reminders.ts): `GET /api/duties?property=`
+  rechnet je Gerät `dutiesOf` (shared/maintenance) mit Wohnung, Bezeichnung und Fundstelle (`DutyListItem`), dazu je Zähler
+  mit Eichjahr die Eichfrist (`meterDutyId`, nur gerechnet, nie gespeichert, Entwurf E14; gepflegt auf der Seite Zähler).
+  **Gespeichert wird nur die Abweichung** je Gerät und Pflicht (`equipment_duty_settings`, Schritt 0119, E3, E18, E25):
+  letzte Prüfung, eigener Abstand, Termin laut Bescheid, Grund für „fällt nicht an“, beim Aufzug der Fälligkeitsmonat
+  (`DUTY_KEYS_WITH_DUE_MONTH`, § 14 Abs. 5 BetrSichV), bei der Heizungsprüfung der Optimierungsbedarf (legt die Folgepflicht
+  an). `PUT /api/equipment/:id/duties/:dutyKey` ersetzt die ganze Zeile (ohne jede Angabe fällt sie weg); den eigenen
+  Abstand prüft die Route an `dutiesOf` selbst: frei bei einer Empfehlung, bei einer gesetzlichen Frist nur kürzer (400),
+  sonst keiner. **Eigene Termine** (`custom_reminders`): Objekt, Wohnung oder Gerät, oder ohne Objekt für alle
+  (`allProperties` nur beim Anlegen, ein Wechsel wird abgelehnt), Wiederholung in Monaten auf den Ankertag
+  (`nextReminderDue`: ein kürzerer Monat nimmt seinen letzten Tag, danach zurück zum Ankertag); `POST …/:id/done` rückt
+  weiter oder schließt einen einmaligen Termin. Routen `GET/POST /api/custom-reminders`, `PUT/DELETE …/:id`. Journal,
+  Rücksprung und Backup kennen beide Tabellen. Tests: api-pruefungen.test.ts, pruefungen.test.ts.
 
 ## Dokumente (#802, #192)
 

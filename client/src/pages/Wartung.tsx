@@ -1,8 +1,9 @@
 // Seite „Ausstattung & Wartung“ (#801, Entwurf 10.2): was in Haus und Wohnungen eingebaut ist, je Bereich eine Karte
 // („Ganzes Haus“, dann jede Wohnung), mit „Seit“, Eigentum, Zustand und dem Verlauf erneuerter Geräte. Ausgebaute stehen
-// erst auf Wunsch da. Unter jeder Wohnung die Zähler zur Ansicht (sie werden auf der Seite Zähler gepflegt). Prüfungen und
-// Termine kommen mit PR 4. Logik in equipmentForm.ts.
-import { useCallback, useState } from 'react'
+// erst auf Wunsch da. Unter jeder Wohnung die Zähler zur Ansicht (sie werden auf der Seite Zähler gepflegt). Logik in
+// equipmentForm.ts. Der Reiter „Prüfungen“ (PR 4, WartungPruefungen.tsx) zeigt Prüfpflichten und eigene Termine; beide
+// Reiter bleiben eingehängt (Muster der Seite Belege), ein Sprung aus „Demnächst fällig“ wechselt in „Prüfungen“.
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { api, errorText } from '../api'
 import { ActionMenu } from '../components/ActionMenu'
 import Card from '../components/Card'
@@ -25,6 +26,12 @@ import type { Equipment, HeatingPlant, Meter } from '../../../shared/types.ts'
 import { METER_TYPE_LABELS, type Tenancy, type Unit } from '../types'
 import { useLoad } from '../useLoad'
 import { useSaving } from '../useSaving'
+import type { JumpTarget } from '../focus'
+import WartungPruefungen, { type WartungFocus } from './WartungPruefungen'
+
+type View = 'ausstattung' | 'pruefungen'
+const VIEWS: readonly View[] = ['ausstattung', 'pruefungen']
+const VIEW_LABELS: Readonly<Record<View, string>> = { ausstattung: 'Ausstattung', pruefungen: 'Prüfungen' }
 
 type Editing =
   | { kind: 'new'; unitId: string | null }
@@ -34,12 +41,37 @@ type Editing =
 
 type RowAction = 'renew' | 'remove' | 'delete'
 
-export default function Wartung({ units, tenancies, plants }: {
+export default function Wartung({ units, tenancies, plants, focus, onFocusDone }: {
   units: Unit[] | null
   tenancies: Tenancy[] | null
   plants?: readonly HeatingPlant[]
+  focus?: JumpTarget | null
+  onFocusDone?: () => void
 }) {
-  const property = useOptionalProperty()?.property ?? null
+  const propertyCtx = useOptionalProperty()
+  const property = propertyCtx?.property ?? null
+  const multipleProperties = (propertyCtx?.properties.length ?? 0) > 1
+  const [view, setView] = useState<View>('ausstattung')
+  const [stamp, setStamp] = useState(0)
+  const [jump, setJump] = useState<WartungFocus | null>(null)
+  // Sprung aus „Demnächst fällig“: in den Reiter „Prüfungen“, dort öffnet die Liste den Eintrag.
+  useEffect(() => {
+    if (!focus || (focus.kind !== 'duty' && focus.kind !== 'reminder') || !('id' in focus)) return
+    setView('pruefungen')
+    setJump({ kind: focus.kind, id: focus.id })
+    onFocusDone?.()
+  }, [focus, onFocusDone])
+  const jumpDone = useCallback(() => setJump(null), [])
+  const tabs = useRef<Record<View, HTMLButtonElement | null>>({ ausstattung: null, pruefungen: null })
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return
+    e.preventDefault()
+    const at = VIEWS.indexOf(view)
+    const next = e.key === 'Home' ? VIEWS[0] : e.key === 'End' ? VIEWS[VIEWS.length - 1] : VIEWS[(at + (e.key === 'ArrowRight' ? 1 : VIEWS.length - 1)) % VIEWS.length]
+    if (!next) return
+    setView(next)
+    tabs.current[next]?.focus()
+  }
   const propertyId = property?.id ?? null
   const [all, setAll] = useState<Equipment[]>([])
   const [meters, setMeters] = useState<Meter[]>([])
@@ -69,7 +101,7 @@ export default function Wartung({ units, tenancies, plants }: {
   const ownTenancies = (tenancies ?? []).filter((t) => unitIds.has(t.unitId))
   const areas = equipmentAreas(all, ownUnits, today, withRemoved)
   const hidden = removedCount(all, today)
-  const done = () => { setEditing(null); void reload() }
+  const done = () => { setEditing(null); setStamp((n) => n + 1); void reload() }
 
   async function remove(eq: Equipment) {
     const ok = await confirm({ title: `„${eq.label}“ löschen?`, message: equipmentDeleteQuestion(eq), confirmLabel: 'Löschen', danger: true })
@@ -77,6 +109,7 @@ export default function Wartung({ units, tenancies, plants }: {
     try {
       await api(withProperty(`/api/equipment/${encodeURIComponent(eq.id)}`, propertyId), { method: 'DELETE' })
       toast(`„${eq.label}“ gelöscht.`)
+      setStamp((n) => n + 1)
       void reload()
     } catch (e) {
       toast(errorText(e), 'error')
@@ -105,13 +138,27 @@ export default function Wartung({ units, tenancies, plants }: {
   return (
     <>
       <PageHeader title="Ausstattung & Wartung" context="property"
-        subtitle="Was in Haus und Wohnungen eingebaut ist, seit wann, wem es gehört und wer es erneuert hat."
-        actions={(
+        subtitle="Was in Haus und Wohnungen eingebaut ist, seit wann, wem es gehört, und welche Prüfungen anstehen."
+        actions={view === 'ausstattung' && (
           <>
             <button className="btn" onClick={() => add(null)}>+ Gerät anlegen</button>
             {dwellings.length > 0 && <button className="btn secondary" onClick={() => setEditing({ kind: 'smoke' })}>+ Rauchwarnmelder für alle Wohnungen anlegen</button>}
           </>
         )} />
+      <div role="tablist" aria-label="Ansicht von Ausstattung und Wartung" className="flex gap-1 border-b border-line mb-4 no-print" onKeyDown={onKey}>
+        {VIEWS.map((v) => (
+          <button key={v} ref={(el) => { tabs.current[v] = el }} type="button" role="tab" id={`wartung-tab-${v}`} aria-controls={`wartung-${v}`}
+            aria-selected={view === v} tabIndex={view === v ? 0 : -1} onClick={() => setView(v)}
+            className="min-h-9 px-4 py-2 -mb-px cursor-pointer border-0 border-b-2 border-solid border-transparent bg-transparent text-m text-muted font-medium hover:text-text aria-selected:border-accent aria-selected:text-text aria-selected:font-strong">
+            {VIEW_LABELS[v]}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="wartung-pruefungen" aria-labelledby="wartung-tab-pruefungen" hidden={view !== 'pruefungen'} tabIndex={0}>
+        <WartungPruefungen propertyId={propertyId} units={ownUnits} equipment={all} multipleProperties={multipleProperties}
+          stamp={stamp} focus={jump} onFocusDone={jumpDone} />
+      </div>
+      <div role="tabpanel" id="wartung-ausstattung" aria-labelledby="wartung-tab-ausstattung" hidden={view !== 'ausstattung'} tabIndex={0}>
       <LoadGate state={state} retry={retry} what="die Ausstattung">
         {all.length === 0 && meters.length === 0
           ? (
@@ -175,6 +222,7 @@ export default function Wartung({ units, tenancies, plants }: {
             </>
           )}
       </LoadGate>
+      </div>
       {editing?.kind === 'new' && (
         <EquipmentDrawer propertyId={propertyId} propertyKind={property?.kind ?? null} units={ownUnits} tenancies={ownTenancies} plants={plants ?? []}
           unitId={editing.unitId} onClose={() => setEditing(null)} onSaved={done} />

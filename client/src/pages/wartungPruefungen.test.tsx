@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+// Reiter „Prüfungen“ der Seite „Ausstattung & Wartung“ (#801, PR 4): Reiter mit Pfeiltasten, Pflichten in Gruppen mit
+// Grundlage, „Einstellen“ schickt die ganze Zeile, eigene Termine anlegen und erledigen, ein Sprung aus „Demnächst
+// fällig“ öffnet Prüfung bzw. Termin. Die Auswahlfelder zeigen den gespeicherten Wert.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { UIProvider } from '../components/feedback'
+import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
+import type { CustomReminder, Equipment } from '../../../shared/types.ts'
+import type { Unit } from '../types'
+import { press } from '../testing/keys'
+import Wartung from './Wartung'
+
+const units = [{ id: 'u1', propertyId: 'p1', name: 'EG', areaM2: 60, participates: true }] as Unit[]
+const duty = (over: Partial<DutyListItem>): DutyListItem => ({
+  id: 'lift:elevator.main', equipmentId: 'lift', dutyKey: 'elevator.main', title: 'Hauptprüfung des Aufzugs', rank: 'due', lawParam: 'x',
+  applies: 'yes', intervalMonths: 24, calendarYears: false, lastDoneOn: '2025-01-15', nextDue: '2026-12-31', latestDue: null, responsible: 'landlord',
+  costCategory: null, note: null, equipmentLabel: 'Aufzug', kindLabel: 'Aufzug', unitId: null, unitName: null, meterId: null,
+  norm: 'BetrSichV Anhang 2 Abschnitt 2 Nr. 4.1', setting: { equipmentId: 'lift', dutyKey: 'elevator.main', lastDoneOn: '2025-01-15', lastDueMonth: '2025-01' }, ...over,
+})
+
+let sent: { url: string; method: string; body: unknown }[]
+let reminders: CustomReminder[]
+beforeEach(() => {
+  sent = []
+  reminders = [{ id: 'r1', propertyId: 'p1', unitId: null, equipmentId: null, title: 'Dachrinne reinigen', dueOn: '2027-01-31', anchorDay: 31, repeatMonths: 18, note: null, doneOn: null }]
+  const items = [
+    duty({}),
+    duty({ id: 'sm:smokeAlarm.inspection', equipmentId: 'sm', dutyKey: 'smokeAlarm.inspection', title: 'Inspektion und Wartung der Rauchwarnmelder', rank: 'recommended', norm: 'DIN 14676-1', nextDue: '2027-06-01', latestDue: '2027-09-01', equipmentLabel: 'Rauchwarnmelder', unitName: 'EG', setting: null }),
+  ]
+  const equipment: Equipment[] = [{ id: 'lift', propertyId: 'p1', unitId: null, kind: 'elevator', label: 'Aufzug', quantity: 1 }]
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    sent.push({ url, method, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null })
+    const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
+    if (url.startsWith('/api/duties')) return json({ today: '2026-12-05', items })
+    if (url.startsWith('/api/custom-reminders') && method === 'GET') return json(reminders)
+    if (url.includes('/done')) return json({ ...reminders[0], dueOn: '2028-07-31' })
+    if (url.startsWith('/api/custom-reminders')) return json(reminders[0], method === 'POST' ? 201 : 200)
+    if (url.includes('/duties/')) return json({ setting: null })
+    if (url.startsWith('/api/meters')) return json([])
+    return json(equipment)
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+test('Reiter mit Pfeiltasten; Pflichten in Gruppen mit Grundlage, die Empfehlung ausdrücklich ohne Pflicht', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  const first = await screen.findByRole('tab', { name: 'Ausstattung' })
+  expect(first.getAttribute('aria-selected')).toBe('true')
+  first.focus()
+  press('ArrowRight')
+  const tab = screen.getByRole('tab', { name: 'Prüfungen' })
+  expect(tab.getAttribute('aria-selected')).toBe('true')
+  const soon = await screen.findByRole('table', { name: 'Prüfungen: In den nächsten 90 Tagen' })
+  expect(within(soon).getByText('Gesetzlich vorgeschrieben (BetrSichV Anhang 2 Abschnitt 2 Nr. 4.1).')).toBeTruthy()
+  expect(within(soon).getByText('offen')).toBeTruthy()
+  const later = screen.getByRole('table', { name: 'Prüfungen: Später' })
+  expect(within(later).getByText('Empfohlen (DIN 14676-1), keine gesetzliche Pflicht.')).toBeTruthy()
+  expect(within(later).queryByText('offen')).toBeNull()
+})
+
+test('Einstellen zeigt die gespeicherten Werte und schickt die ganze Zeile', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Prüfungen' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Einstellen: Hauptprüfung des Aufzugs, Aufzug' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Hauptprüfung des Aufzugs einstellen' })
+  expect((within(drawer).getByLabelText(/^Zuletzt erledigt am/) as HTMLInputElement).value).toBe('2025-01-15')
+  fireEvent.change(within(drawer).getByLabelText(/^Eigener Abstand/), { target: { value: '12' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(sent.some((s) => s.method === 'PUT')).toBe(true))
+  const put = sent.find((s) => s.method === 'PUT')
+  expect(put?.url).toMatch(/^\/api\/equipment\/lift\/duties\/elevator\.main/)
+  expect(put?.body).toEqual({ lastDoneOn: '2025-01-15', intervalMonths: 12, dueOverride: null, disabledReason: null, lastDueMonth: '2025-01', optimizationNeeded: null })
+})
+
+test('eigener Termin: Wiederholung zeigt den gespeicherten Abstand, Erledigt rückt weiter, Anlegen schickt den Ort', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Prüfungen' }))
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Dachrinne reinigen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Dachrinne reinigen bearbeiten' })
+  expect((within(drawer).getByLabelText(/^Wiederholung/) as HTMLSelectElement).value).toBe('18')
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Erledigt' }))
+  await waitFor(() => expect(sent.some((s) => s.url.startsWith('/api/custom-reminders/r1/done'))).toBe(true))
+  expect(await screen.findByText(/nächster Termin am 31\.07\.2028/)).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '+ Termin anlegen' }))
+  const create = await screen.findByRole('dialog', { name: 'Termin anlegen' })
+  fireEvent.change(within(create).getByLabelText(/^Titel/), { target: { value: 'Aufzug Notruf testen' } })
+  fireEvent.change(within(create).getByLabelText(/^Am/), { target: { value: '2027-02-01' } })
+  fireEvent.change(within(create).getByLabelText(/^Wozu/), { target: { value: 'equipment:lift' } })
+  fireEvent.click(within(create).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(sent.some((s) => s.method === 'POST' && !s.url.includes('/done'))).toBe(true))
+  const post = sent.find((s) => s.method === 'POST' && !s.url.includes('/done'))
+  expect(post?.body).toEqual({ title: 'Aufzug Notruf testen', dueOn: '2027-02-01', repeatMonths: null, note: null, unitId: null, equipmentId: 'lift', allProperties: false })
+})
+
+test('Sprung aus „Demnächst fällig“ wechselt in „Prüfungen“ und öffnet Prüfung bzw. Termin', async () => {
+  const done = vi.fn()
+  const { rerender } = render(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'duty', id: 'lift:elevator.main' }} onFocusDone={done} /></UIProvider>)
+  expect(await screen.findByRole('dialog', { name: 'Hauptprüfung des Aufzugs einstellen' })).toBeTruthy()
+  expect(screen.getByRole('tab', { name: 'Prüfungen' }).getAttribute('aria-selected')).toBe('true')
+  expect(done).toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+  rerender(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'reminder', id: 'r1' }} onFocusDone={done} /></UIProvider>)
+  expect(await screen.findByRole('dialog', { name: 'Dachrinne reinigen bearbeiten' })).toBeTruthy()
+})

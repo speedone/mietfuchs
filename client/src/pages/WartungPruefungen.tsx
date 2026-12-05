@@ -1,0 +1,157 @@
+// Reiter „Prüfungen“ der Seite „Ausstattung & Wartung“ (#801, PR 4, Entwurf 5.3, 9.2): die Prüfpflichten des Objekts in
+// Gruppen (überfällig, die nächsten 90 Tage, später, ohne Termin, offene Frage, Gemeinschaft, Information, ausgeschaltet),
+// je mit Rechtsgrundlage, und die eigenen Termine. „Einstellen“ öffnet DutySettingsDrawer, ein Termin ReminderDrawer.
+// Ein Sprung aus „Demnächst fällig“ (`focus`) öffnet die Prüfung bzw. den Termin. Gruppen und Texte in dutyView.ts.
+import { useCallback, useEffect, useState } from 'react'
+import { api } from '../api'
+import Card from '../components/Card'
+import DutySettingsDrawer from '../components/DutySettingsDrawer'
+import EmptyState from '../components/EmptyState'
+import LoadGate from '../components/LoadGate'
+import ReminderDrawer from '../components/ReminderDrawer'
+import Table from '../components/Table'
+import Term from '../components/Term'
+import { DUTY_LEVEL_TEXT, dutyGroups, reminderRows, type DutyGroup, type DutyLevel } from '../dutyView'
+import { withProperty } from '../property'
+import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
+import type { CustomReminder, Equipment, Unit } from '../../../shared/types.ts'
+import { useLoad } from '../useLoad'
+
+const BADGE: Record<DutyLevel, string> = { overdue: 'badge red', open: 'badge', info: 'badge gray', neutral: '' }
+
+type Editing = { kind: 'duty'; item: DutyListItem } | { kind: 'reminder'; reminder: CustomReminder | null }
+export type WartungFocus = { kind: 'duty' | 'reminder'; id: string }
+
+export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone }: {
+  propertyId: string | null
+  units: readonly Unit[]
+  equipment: readonly Equipment[]
+  multipleProperties: boolean
+  // ändert sich, wenn sich die Ausstattung geändert hat; dann rechnet der Server die Pflichten neu
+  stamp: number
+  focus: WartungFocus | null
+  onFocusDone: () => void
+}) {
+  const [duties, setDuties] = useState<{ today: string; items: DutyListItem[] } | null>(null)
+  const [reminders, setReminders] = useState<CustomReminder[] | null>(null)
+  const [editing, setEditing] = useState<Editing | null>(null)
+
+  const fetchAll = useCallback(async (signal: AbortSignal) => {
+    // `stamp` steht nur in den Abhängigkeiten: nach einer Änderung der Ausstattung neu laden
+    const [d, r] = await Promise.all([
+      api<{ today: string; items: DutyListItem[] }>(withProperty('/api/duties', propertyId), { signal }),
+      api<CustomReminder[]>(withProperty('/api/custom-reminders', propertyId), { signal }),
+    ])
+    if (signal.aborted) return
+    setDuties(d)
+    setReminders(r)
+  }, [propertyId, stamp])
+  const { state, retry, reload } = useLoad(fetchAll)
+
+  // Sprung aus „Demnächst fällig“: öffnen, sobald die Daten da sind.
+  useEffect(() => {
+    if (!focus || !duties || !reminders) return
+    if (focus.kind === 'duty') {
+      const item = duties.items.find((i) => i.id === focus.id)
+      if (item?.equipmentId) setEditing({ kind: 'duty', item })
+    } else {
+      const reminder = reminders.find((r) => r.id === focus.id)
+      if (reminder) setEditing({ kind: 'reminder', reminder })
+    }
+    onFocusDone()
+  }, [focus, duties, reminders, onFocusDone])
+
+  const today = duties?.today ?? ''
+  const groups = duties ? dutyGroups(duties.items, today) : []
+  const places = {
+    units: new Map(units.map((u) => [u.id, u.name])),
+    equipment: new Map(equipment.map((e) => [e.id, e.label])),
+  }
+  const rows = reminders && duties ? reminderRows(reminders, today, places) : []
+  const done = () => { setEditing(null); void reload() }
+
+  return (
+    <>
+      <LoadGate state={state} retry={retry} what="die Prüfungen">
+        <p className="muted">
+          Welche <Term id="inspectionDuty">Prüfpflichten</Term> gelten, rechnet Mietfuchs aus der Ausstattung und dem Land des Objekts.
+          Gesetzliche Pflichten nennen ihre Fundstelle, Empfehlungen sagen, dass sie keine Pflicht sind.
+        </p>
+        {groups.length === 0
+          ? <EmptyState>Noch keine Prüfungen. Sie ergeben sich aus der Ausstattung, etwa Rauchwarnmeldern, Heizung oder Aufzug.</EmptyState>
+          : groups.map((g) => <DutyGroupCard key={g.key} group={g} onSet={(item) => setEditing({ kind: 'duty', item })} />)}
+        <Card title="Eigene Termine"
+          aside={<button type="button" className="btn small secondary" onClick={() => setEditing({ kind: 'reminder', reminder: null })}>+ Termin anlegen</button>}>
+          {rows.length === 0
+            ? <p className="muted m-0">Noch keine eigenen Termine. Sie erscheinen in „Demnächst fällig“ im Cockpit.</p>
+            : (
+              <Table aria-label="Eigene Termine" className="stacked">
+                <thead>
+                  <tr><th>Termin</th><th>Wann</th><th>Wiederholung und Ort</th><th><span className="sr-only">Aktionen</span></th></tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id} data-reminder={r.id} className={r.done ? 'muted' : undefined}>
+                      <td data-label="Termin">
+                        {r.level !== 'neutral' && <><span className={BADGE[r.level]}>{DUTY_LEVEL_TEXT[r.level]}</span>{' '}</>}
+                        {r.title}
+                        {r.reminder.note && <p className="muted m-0">{r.reminder.note}</p>}
+                      </td>
+                      <td data-label="Wann">{r.when}</td>
+                      <td data-label="Wiederholung und Ort">{r.detail}</td>
+                      <td>
+                        <button type="button" className="btn small secondary" onClick={() => setEditing({ kind: 'reminder', reminder: r.reminder })}>
+                          ✎ Bearbeiten<span className="sr-only">{`: ${r.title}`}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+        </Card>
+      </LoadGate>
+      {editing?.kind === 'duty' && (
+        <DutySettingsDrawer key={editing.item.id} propertyId={propertyId} item={editing.item} today={today} onClose={() => setEditing(null)} onSaved={done} />
+      )}
+      {editing?.kind === 'reminder' && (
+        <ReminderDrawer key={editing.reminder?.id ?? 'new'} propertyId={propertyId} reminder={editing.reminder} units={units}
+          equipment={equipment} multipleProperties={multipleProperties} onClose={() => setEditing(null)} onSaved={done} />
+      )}
+    </>
+  )
+}
+
+// Eine Gruppe der Prüfungen als Karte mit Tabelle; auch auf der Musterseite.
+export function DutyGroupCard({ group: g, onSet }: { group: DutyGroup; onSet: (item: DutyListItem) => void }) {
+  return (
+    <Card title={g.title}>
+      <Table aria-label={`Prüfungen: ${g.title}`} className="stacked">
+        <thead>
+          <tr><th>Prüfung</th><th>Wo</th><th>Termin</th><th>Grundlage</th><th><span className="sr-only">Aktionen</span></th></tr>
+        </thead>
+        <tbody>
+          {g.rows.map((r) => (
+            <tr key={r.id} data-duty={r.id}>
+              <td data-label="Prüfung">
+                {r.level !== 'neutral' && <><span className={BADGE[r.level]}>{DUTY_LEVEL_TEXT[r.level]}</span>{' '}</>}
+                {r.title}
+                {r.note && <p className="muted m-0">{r.note}</p>}
+              </td>
+              <td data-label="Wo">{r.where}</td>
+              <td data-label="Termin">{r.when}</td>
+              <td data-label="Grundlage">{r.basis}</td>
+              <td>
+                {r.settable && (
+                  <button type="button" className="btn small secondary" onClick={() => onSet(r.item)}>
+                    Einstellen<span className="sr-only">{`: ${r.title}, ${r.where}`}</span>
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+    </Card>
+  )
+}

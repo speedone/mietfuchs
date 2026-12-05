@@ -38,6 +38,9 @@ import UpcomingCard, { AllUpcomingCard } from '../components/UpcomingCard'
 import CockpitViewField from '../components/CockpitViewField'
 import { upcomingRows } from '../upcomingView'
 import { RentIncreasePlanView } from '../components/RentIncreaseDrawer'
+import { dutyGroups } from '../dutyView'
+import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
+import { DutyGroupCard } from './WartungPruefungen'
 import { calendarPeriod } from '../../../shared/period.ts'
 import type { EInvoiceView as EInvoiceViewData } from '../types'
 
@@ -101,6 +104,18 @@ const ARREARS_SAMPLE: Notice[] = [['r1', 'Anna Becker (EG links)', '374,80 €']
   code: 'prepayment.arrears', level: 'warning', title: 'Rückstand im Mietkonto', subject: { kind: 'rentLedger', id },
   text: `Im Mietkonto 2025 von ${who} sind ${open} offen. Fehlt nur eine Buchung, tragen Sie die Zahlung im Mietkonto nach.`,
 }))
+
+const dutySample = (over: Partial<DutyListItem>): DutyListItem => ({
+  id: 'lift:elevator.main', equipmentId: 'lift', dutyKey: 'elevator.main', title: 'Hauptprüfung des Aufzugs', rank: 'due', lawParam: 'betrsichv.elevator-main',
+  applies: 'yes', intervalMonths: 24, calendarYears: false, lastDoneOn: '2024-11-15', nextDue: '2026-11-30', latestDue: null, responsible: 'landlord',
+  costCategory: null, note: null, equipmentLabel: 'Aufzug', kindLabel: 'Aufzug', unitId: null, unitName: null, meterId: null,
+  norm: 'BetrSichV Anhang 2 Abschnitt 2 Nr. 4.1', setting: null, ...over,
+})
+const DUTY_SAMPLE: DutyListItem[] = [
+  dutySample({}),
+  dutySample({ id: 'sm:smokeAlarm.inspection', equipmentId: 'sm', dutyKey: 'smokeAlarm.inspection', title: 'Inspektion und Wartung der Rauchwarnmelder', rank: 'recommended', norm: 'DIN 14676-1', lastDoneOn: '2025-12-01', nextDue: '2026-12-01', latestDue: '2027-03-01', equipmentLabel: 'Rauchwarnmelder', unitName: 'EG links' }),
+  dutySample({ id: 'h:heating.check', equipmentId: 'h', dutyKey: 'heating.check', title: 'Heizungsprüfung', responsible: 'community', nextDue: '2027-05-01', equipmentLabel: 'Heizung', norm: '§ 60a GModG' }),
+]
 
 export default function Muster() {
   const toast = useToast()
@@ -176,6 +191,9 @@ export default function Muster() {
         </div>
         <ErrorSummary errors={errors} />
       </Card>
+
+      {/* Reiter „Prüfungen“ der Seite „Ausstattung & Wartung“ (#801, PR 4): Pflicht, Empfehlung, Gemeinschaft */}
+      {dutyGroups(DUTY_SAMPLE, '2026-10-21').map((g) => <DutyGroupCard key={g.key} group={g} onSet={() => toast('Einstellen geöffnet.')} />)}
 
       <Card title="Seitenfenster" aside={<button className="btn secondary" onClick={() => { setDrawerForm({ name: '' }); setOpen(true) }}>+ Muster anlegen</button>}>
         <p className="muted">„+ … anlegen“ öffnet ein Seitenfenster; Esc mit Eingabe fragt nach.</p>

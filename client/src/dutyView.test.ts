@@ -1,0 +1,84 @@
+// Reiter „Prüfungen“ (#801, PR 4): Gruppen, Stufen und Texte der Pflichten und eigenen Termine. Keine gelbe Zeile ohne
+// Grund; eine Empfehlung sagt, dass sie keine gesetzliche Pflicht ist.
+import { expect, test } from 'vitest'
+import { dutyGroups, dutyRow, reminderRows } from './dutyView'
+import type { DutyListItem } from '../../shared/maintenance/duties.ts'
+import type { CustomReminder } from '../../shared/types.ts'
+
+const today = '2026-12-05'
+const item = (over: Partial<DutyListItem> = {}): DutyListItem => ({
+  id: 'e1:smokeAlarm.law', equipmentId: 'e1', dutyKey: 'smokeAlarm.law', title: 'Betriebsbereitschaft der Rauchwarnmelder', rank: 'due',
+  lawParam: 'x', applies: 'yes', intervalMonths: 12, calendarYears: false, lastDoneOn: '2026-01-10', nextDue: '2027-01-10', latestDue: null,
+  responsible: 'landlord', costCategory: null, note: null, equipmentLabel: 'Rauchwarnmelder', kindLabel: 'Rauchwarnmelder', unitId: 'u1',
+  unitName: 'EG', meterId: null, norm: '§ 47 Abs. 4 LBO', setting: null, ...over,
+})
+
+test('gesetzliche Pflicht: offen im Fenster, abgelaufen danach, später neutral', () => {
+  const soon = dutyRow(item(), today)
+  expect(soon.group).toBe('soon')
+  expect(soon.level).toBe('open')
+  expect(soon.basis).toBe('Gesetzlich vorgeschrieben (§ 47 Abs. 4 LBO).')
+  expect(soon.when).toBe('fällig am 10.01.2027, jährlich, zuletzt 10.01.2026')
+  expect(soon.where).toBe('Rauchwarnmelder, EG')
+  const late = dutyRow(item({ nextDue: '2026-11-01' }), today)
+  expect([late.group, late.level, late.when.startsWith('seit 01.11.2026 fällig')]).toEqual(['overdue', 'overdue', true])
+  const later = dutyRow(item({ nextDue: '2028-01-10', intervalMonths: 24 }), today)
+  expect([later.group, later.level]).toEqual(['later', 'neutral'])
+  expect(later.when).toContain('alle 2 Jahre')
+})
+
+test('Empfehlung: zur Information mit ausdrücklichem Satz, erst nach dem spätesten Tag offen, nie rot', () => {
+  const rec = dutyRow(item({ rank: 'recommended', norm: 'DIN 14676-1', nextDue: '2026-12-20', latestDue: '2027-03-20' }), today)
+  expect(rec.basis).toBe('Empfohlen (DIN 14676-1), keine gesetzliche Pflicht.')
+  expect(rec.level).toBe('info')
+  expect(rec.when).toContain('spätestens bis 20.03.2027')
+  const over = dutyRow(item({ rank: 'recommended', nextDue: '2026-08-01', latestDue: '2026-11-01' }), today)
+  expect([over.group, over.level]).toEqual(['overdue', 'open'])
+  // vor dem spätesten Tag nicht überfällig
+  const grace = dutyRow(item({ rank: 'recommended', nextDue: '2026-11-01', latestDue: '2027-02-01' }), today)
+  expect(grace.group).toBe('soon')
+})
+
+test('Information, offene Frage, Gemeinschaft und ausgeschaltet stehen ohne Farbe in eigenen Gruppen', () => {
+  const groups = dutyGroups([
+    item({ id: 'a', rank: 'info', title: 'Info', norm: null }),
+    item({ id: 'b', applies: 'unknown' }),
+    item({ id: 'c', responsible: 'community' }),
+    item({ id: 'd', applies: 'no', note: 'Kein Aufzug mehr', nextDue: null }),
+    item({ id: 'e', nextDue: null, lastDoneOn: null }),
+    item({ id: 'f' }),
+  ], today)
+  expect(groups.map((g) => g.key)).toEqual(['soon', 'noDate', 'unknown', 'community', 'info', 'off'])
+  expect(groups.map((g) => g.title)).toEqual(['In den nächsten 90 Tagen', 'Ohne Termin', 'Trifft das zu?', 'Durch die Gemeinschaft', 'Zur Information', 'Ausgeschaltet oder trifft nicht zu'])
+  for (const g of groups.slice(1)) expect(g.rows.every((r) => r.level === 'neutral')).toBe(true)
+  expect(groups.find((g) => g.key === 'community')?.rows[0]?.note).toMatch(/Nachweis bei der Verwaltung/)
+  expect(groups.find((g) => g.key === 'noDate')?.rows[0]?.note).toMatch(/Tragen Sie die letzte Prüfung ein/)
+  expect(groups.find((g) => g.key === 'off')?.rows[0]?.note).toBe('Kein Aufzug mehr')
+})
+
+test('Eichfrist eines Zählers: steht da, lässt sich aber nur am Zähler pflegen', () => {
+  const row = dutyRow(item({ id: 'meter:m1:calibration', equipmentId: null, meterId: 'm1' }), today)
+  expect(row.settable).toBe(false)
+  expect(row.note).toMatch(/Seite Zähler/)
+})
+
+const reminder = (over: Partial<CustomReminder>): CustomReminder => ({
+  id: 'r', propertyId: 'p1', unitId: null, equipmentId: null, title: 'Dachrinne', dueOn: '2026-12-20', anchorDay: 20, repeatMonths: 12, note: null, doneOn: null, ...over,
+})
+
+test('eigene Termine: offene nach Termin, erledigte danach, Ort und Wiederholung in Worten', () => {
+  const places = { units: new Map([['u1', 'EG']]), equipment: new Map([['e1', 'Heizung']]) }
+  const rows = reminderRows([
+    reminder({ id: 'done', repeatMonths: null, doneOn: '2026-11-01', dueOn: '2026-10-30' }),
+    reminder({ id: 'later', dueOn: '2027-06-01', repeatMonths: 1, unitId: 'u1' }),
+    reminder({ id: 'late', dueOn: '2026-11-30', repeatMonths: null, equipmentId: 'e1', unitId: null }),
+    reminder({ id: 'all', propertyId: null, dueOn: '2026-12-20' }),
+  ], today, places)
+  expect(rows.map((r) => r.id)).toEqual(['late', 'all', 'later', 'done'])
+  expect(rows.map((r) => r.level)).toEqual(['overdue', 'open', 'neutral', 'neutral'])
+  expect(rows[0]?.when).toBe('seit 30.11.2026 fällig')
+  expect(rows[0]?.detail).toBe('einmalig, Heizung')
+  expect(rows[1]?.detail).toBe('jährlich, für alle Objekte')
+  expect(rows[2]?.detail).toBe('jeden Monat, EG')
+  expect(rows[3]?.when).toBe('erledigt am 01.11.2026')
+})

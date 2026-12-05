@@ -16,7 +16,17 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Wohnungen anlegen“ nimmt die Anzahl je Wohnung in einem Schritt auf und nennt, was das Landesrecht des Objekts verlangt.
   Unter jeder Wohnung stehen ihre Zähler zur Ansicht. Im Fenster „Mieterhöhung“ steht die Ausstattung der Wohnung; vom
   Mieter Eingebautes ohne Erstattung lässt sich als Merkmal eintragen, das bei der Vergleichsmiete außer Betracht bleibt.
-  Verlauf, Rückgängig und Backup nehmen die Ausstattung mit. Prüfungen und Termine folgen.
+  Verlauf, Rückgängig und Backup nehmen die Ausstattung mit.
+- Prüfungen und eigene Termine ([#801](https://github.com/speedone/mietfuchs/issues/801)): Die Seite „Ausstattung &
+  Wartung“ hat den Reiter „Prüfungen“. Aus der Ausstattung und dem Land des Objekts nennt Mietfuchs die anstehenden
+  Prüfungen, etwa Wartung der Rauchwarnmelder, Heizungsprüfung oder Hauptprüfung des Aufzugs, geordnet nach überfällig,
+  den nächsten 90 Tagen und später, je mit Rechtsgrundlage; eine Empfehlung sagt ausdrücklich, dass sie keine
+  gesetzliche Pflicht ist. Mit „Einstellen“ tragen Sie die letzte Prüfung, einen eigenen Abstand (bei einer gesetzlichen
+  Frist nur kürzer), einen Termin laut Bescheid oder Prüfbuch und beim Aufzug den Fälligkeitsmonat ein oder schalten eine
+  Prüfung mit Grund aus. Eigene Termine („+ Termin anlegen“) gelten für das Objekt, eine Wohnung, ein Gerät oder alle
+  Objekte, auf Wunsch wiederkehrend; „Erledigt“ rückt sie weiter. Prüfungen und Termine stehen in „Demnächst fällig“
+  im Cockpit, auch über alle Objekte (ein Termin für alle Objekte dort nur einmal), und springen an ihren Eintrag. Die
+  Eichfrist eines Zählers steht wie bisher als Eichfrist dort, nicht doppelt.
 - Mieterhöhung: Zu- und Abschläge für Merkmale der Wohnung
   ([#831](https://github.com/speedone/mietfuchs/issues/831)). Im Fenster „Mieterhöhung“ tragen Sie unter der
   Vergleichsmiete je Merkmal einen Zu- oder Abschlag in Prozent oder in Euro je m² ein; die Rechnung leitet daraus die

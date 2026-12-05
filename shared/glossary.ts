@@ -25,6 +25,7 @@ import { co2CutMissing, co2DistrictEtsNew, co2EbevFactors, co2FirstPeriodStart, 
 import { bioCapFrom, gmodgHeating43 } from './law/gmodg.ts'
 import { estgAcquisitionRelated, estgCheapRent, estgShortPeriodDays, yearsWord } from './law/estg.ts'
 import { ustgSmallBusiness } from './law/ustg.ts'
+import { betrsichvElevatorMain, din14676Inspection } from './law/maintenance.ts'
 
 // Hälftige Teilung nach § 5a (Heizung PR 18): Stichtage, Grenze beim Biobrennstoff, Zweifamilienhaus und § 43 GModG.
 const HALF = valueAt(co2HalfSplit, halfSplitBioFirstDay())
@@ -151,6 +152,9 @@ export type Term = {
 
 // Die Gradtagstabelle kommt aus dem Register (Entwurf 10.3: „Die Zahlen kommen aus dem Register“).
 const DEGREE_DAYS = onlyVersion(hkvDegreeDays).value
+// Prüfpflichten (#801, PR 4): die Zahlen kommen aus dem Register.
+const SMOKE_INSPECTION = onlyVersion(din14676Inspection).value
+const ELEVATOR_MAIN = onlyVersion(betrsichvElevatorMain).value
 const winterPermille = ['01', '02', '03', '04'].reduce((a, m) => a + (DEGREE_DAYS.months[m] ?? 0), 0)
 const deEuro = (cents: number): string => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -379,7 +383,7 @@ export const GLOSSARY = {
       'Welche Melder in welcher Wohnung hängen, seit wann und ob sie gekauft oder gemietet sind, tragen Sie auf der Seite „Ausstattung & Wartung“ ein; „+ Rauchwarnmelder für alle Wohnungen anlegen“ nimmt die Anzahl je Wohnung in einem Schritt auf und nennt, was das Landesrecht Ihres Objekts verlangt.',
     ],
   },
-  // #801 (Entwurf 2026-12-04-wartung-design.md, 10.2): die Seite „Ausstattung & Wartung“. Prüfpflichten folgen mit PR 4.
+  // #801 (Entwurf 2026-12-04-wartung-design.md, 10.2): die Seite „Ausstattung & Wartung“; Prüfpflichten unter `inspectionDuty`.
   equipment: {
     topic: 'operation',
     title: 'Ausstattung',
@@ -388,6 +392,35 @@ export const GLOSSARY = {
     needed: 'Wenn Sie den Überblick über Geräte und ihr Alter behalten wollen. Für die Abrechnung brauchen Sie es nicht; Kosten erfassen Sie weiter auf der Seite Kosten.',
     more: [
       { heading: 'Vom Mieter eingebaut', text: 'Hat der Mieter etwas auf eigene Kosten eingebaut und Sie haben es ihm nicht erstattet, bleibt es bei einer Mieterhöhung auf die Vergleichsmiete außer Betracht (BGH, Urteil vom 24.10.2018, VIII ZR 52/18). Das Fenster „Mieterhöhung“ zeigt die Ausstattung der Wohnung und trägt solche Geräte auf Wunsch als Merkmal ein, das nicht zählt.' },
+    ],
+  },
+  // #801, PR 4 (Entwurf 2026-12-04-wartung-design.md, 5.3, 9.2): Reiter „Prüfungen“ der Seite „Ausstattung & Wartung“.
+  inspectionDuty: {
+    topic: 'operation',
+    title: 'Prüfpflicht',
+    short: 'Eine Prüfung, die für ein Gerät ansteht, etwa die Wartung der Rauchwarnmelder. Mietfuchs rechnet sie aus Ausstattung und Land des Objekts. Gesetzliche Pflichten nennen ihre Fundstelle, Empfehlungen sagen, dass sie keine Pflicht sind.',
+    points: [
+      'Rot heißt abgelaufen, gelb fällig in den nächsten 90 Tagen.',
+      'Eine Empfehlung bleibt zur Information, bis ihr spätester Tag vorbei ist.',
+    ],
+    example: `Rauchwarnmelder zuletzt am 10.01.2026 gewartet: Empfohlen ist der nächste Termin nach ${SMOKE_INSPECTION.months} Monaten, also am 10.01.2027, spätestens nach ${SMOKE_INSPECTION.months + SMOKE_INSPECTION.graceMonths} Monaten am 10.04.2027.`,
+    norm: `${din14676Inspection.norm}; ${betrsichvElevatorMain.norm}`,
+    needed: 'Wenn Sie wissen wollen, welche Prüfungen für Ihre Geräte anstehen. Tragen Sie unter „Prüfungen“ mit „Einstellen“ den Tag der letzten Prüfung ein; daraus rechnet Mietfuchs den nächsten Termin.',
+    more: [
+      { heading: 'Eigener Abstand', text: 'Bei einer Empfehlung können Sie einen eigenen Abstand wählen, bei einer gesetzlichen Frist nur einen kürzeren. Steht der Termin in einem Bescheid, etwa dem Feuerstättenbescheid, tragen Sie ihn als „Termin laut Bescheid oder Prüfbuch“ ein; er geht dem errechneten vor.' },
+      { heading: 'Aufzug', text: `Die Hauptprüfung des Aufzugs rechnet von Monat und Jahr der letzten Fälligkeit aus, höchstens ${ELEVATOR_MAIN.maxMonths} Monate; fristgerecht ist sie bis ${ELEVATOR_MAIN.graceMonths} Monate danach. Tragen Sie deshalb den Fälligkeitsmonat laut Prüfbuch mit ein.` },
+      { heading: 'Fällt nicht an', text: 'Trifft eine Prüfung nicht zu, etwa weil der Mieter die Wartung laut Vertrag übernimmt, schalten Sie sie mit Grund aus. Sie steht dann mit dem Grund unter „Ausgeschaltet oder trifft nicht zu“.' },
+      { heading: 'Gemeinschaft der Eigentümer', text: 'Gehört ein Gerät zum Gemeinschaftseigentum, beauftragt die Gemeinschaft die Prüfung. Mietfuchs nennt die Frist, damit Sie den Nachweis bei der Verwaltung anfordern können.' },
+    ],
+  },
+  customReminder: {
+    topic: 'operation',
+    title: 'Eigener Termin',
+    short: 'Ein Termin, den Sie selbst anlegen, etwa „Dachrinne reinigen“ oder „Heizöl bestellen“, am Objekt, an einer Wohnung, an einem Gerät oder für alle Objekte. Er steht in „Demnächst fällig“, sobald er näher als 90 Tage ist.',
+    example: 'Dachrinne reinigen am 31.01.2027, jährlich. Nach „Erledigt“ steht der nächste Termin am 31.01.2028; ein einmaliger Termin gilt danach als erledigt.',
+    needed: 'Wenn Sie an etwas erinnert werden wollen, das Mietfuchs nicht selbst kennt. Ein Termin für alle Objekte lässt sich später nicht einem einzelnen zuordnen; legen Sie ihn dann neu an.',
+    more: [
+      'Wiederkehrende Termine rücken auf denselben Tag im Monat weiter. Hat ein Monat den Tag nicht, gilt sein letzter, und danach kehrt der Termin zum ursprünglichen Tag zurück: 31.01., 28.02., 31.03.',
     ],
   },
   namedOtherCosts: {
