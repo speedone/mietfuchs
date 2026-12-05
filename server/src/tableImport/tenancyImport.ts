@@ -121,8 +121,9 @@ export type TenancyImportChecks = {
   // Ebenso die Heizperiode einer abgeschlossenen getrennten Heizkostenabrechnung einer Anlage, die die Wohnung versorgt.
   heatingClosedAt: (unitId: string, span: { start: string; end: string | null }) => string | null
   // Der Name der Anlage, die die Heizkosten der Wohnung mit eigener Heizvorauszahlung abrechnet (`separateHeatingPlant`
-  // in shared/heatingPeriod.ts), sonst `null`; nur für den Hinweis (Integrationsdurchsicht 0.21 K4).
-  separateHeatingAt: (unitId: string) => string | null
+  // in shared/heatingPeriod.ts) und deren getrennte Abrechnung die Spanne des Mietverhältnisses berührt, sonst `null`;
+  // nur für den Hinweis (Integrationsdurchsicht 0.21 K4, Durchsicht K-b).
+  separateHeatingAt: (unitId: string, span: { start: string; end: string | null }) => string | null
   // Was der Wächter beim Speichern ablehnte (db/repository.ts, `tenancyRefusal`), als Satz; sonst `null`.
   refusal: (body: TenancyWrite) => Promise<string | null>
 }
@@ -407,7 +408,7 @@ export async function planTenancyImport(
   for (const r of read) {
     const w = r.write
     if (!w || !(r.entry.status === 'new' || r.entry.status === 'question') || !w.prepayments.some((p) => p.monthlyCents > 0)) continue
-    const plant = checks.separateHeatingAt(w.unitId)
+    const plant = checks.separateHeatingAt(w.unitId, { start: w.start, end: w.end })
     if (plant === null) continue
     r.entry.note = `Die Heizkosten dieser Wohnung rechnet die Heizanlage „${plant}“ mit eigener Heizvorauszahlung ab. Die Vorauszahlung der Tabelle wird als NK-Vorauszahlung angelegt. Ist die Heizvorauszahlung darin enthalten, tragen Sie sie nach dem Einlesen in den Stammdaten unter „Mietverhältnisse“ in der Staffel „Heizvorauszahlung je Monat“ ein und senken Sie die NK-Vorauszahlung um denselben Betrag.`
   }
