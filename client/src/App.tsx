@@ -49,6 +49,7 @@ import Hilfe from './pages/Hilfe'
 import { keepIfEqual, type HelpStock } from './helpSuggestions'
 import Verlauf from './pages/Verlauf'
 import Dokumente from './pages/Dokumente'
+import Wartung from './pages/Wartung'
 import Steuer from './pages/Steuer'
 import Einstellungen from './pages/Einstellungen'
 import { navFor, splitTarget, tabLabel, type BelegeView, type NavTarget, type Tab } from './nav'
@@ -672,6 +673,7 @@ function Shell() {
           focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'steuer' && <Steuer settings={settings} units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'verlauf' && <Verlauf onReverted={reload} />}
+        {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} plants={heatingPlants} />}
         {tab === 'dokumente' && <Dokumente units={units} tenancies={tenancies} onOpenInbox={() => void navigate('belege:eingang')} />}
         {tab === 'einstellungen' && settings && (
           <Einstellungen settings={settings} reload={reload} update={update} focus={focus} onFocusDone={clearFocus} onNavigate={(t) => void navigate(t)} onOpenRelocation={() => { setRelocationManual(true); window.scrollTo(0, 0) }} />

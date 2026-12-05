@@ -8,6 +8,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Ausstattung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Neue Seite „Ausstattung & Wartung“ unter
+  „Einrichten“. Je Bereich (ganzes Haus, jede Wohnung) steht, was eingebaut ist: Art, Anzahl, „Eingebaut seit“ (ein Jahr
+  genügt), Hersteller, Modell, Zustand, Eigentum (gekauft, gemietet, vom Mieter eingebaut), Zuständigkeit und bei Heizung,
+  Therme und Wärmepumpe die Heizanlage. „Erneuern“ legt das neue Gerät an und hält das alte als ausgebaut fest, die Zeile
+  nennt den Verlauf („seit 2016, erneuert 01.03.2025“); Ausgebautes steht erst auf Wunsch da. „+ Rauchwarnmelder für alle
+  Wohnungen anlegen“ nimmt die Anzahl je Wohnung in einem Schritt auf und nennt, was das Landesrecht des Objekts verlangt.
+  Unter jeder Wohnung stehen ihre Zähler zur Ansicht. Im Fenster „Mieterhöhung“ steht die Ausstattung der Wohnung; vom
+  Mieter Eingebautes ohne Erstattung lässt sich als Merkmal eintragen, das bei der Vergleichsmiete außer Betracht bleibt.
+  Verlauf, Rückgängig und Backup nehmen die Ausstattung mit. Prüfungen und Termine folgen.
 - Mieterhöhung: Zu- und Abschläge für Merkmale der Wohnung
   ([#831](https://github.com/speedone/mietfuchs/issues/831)). Im Fenster „Mieterhöhung“ tragen Sie unter der
   Vergleichsmiete je Merkmal einen Zu- oder Abschlag in Prozent oder in Euro je m² ein; die Rechnung leitet daraus die

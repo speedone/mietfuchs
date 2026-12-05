@@ -136,6 +136,12 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   `dialog`, damit das Feld „Beleg“ des Formulars sie selbst nimmt) geht über `onDropToInbox` an App.tsx (`dropToInbox`):
   Wechsel in den Eingang, dort `incoming` (je `seq` einmal), abgelegt wie über die Ablage, nachdem die KI gefragt ist
   (`drop(files, fresh)`). Lehnt der Wechsel ab (offenes Formular), sagt es `INBOX_DROP_REFUSED` als Mitteilung.
+- **Seite „Ausstattung & Wartung“** (#801, [pages/Wartung.tsx](src/pages/Wartung.tsx), Logik in
+  [equipmentForm.ts](src/equipmentForm.ts)): je Bereich (ganzes Haus, jede Wohnung) eine Karte mit Tabelle, Ausgebautes
+  erst mit „Ausgebaute zeigen“, unter jeder Wohnung ihre Zähler nur zur Ansicht. Anlegen und Bearbeiten im
+  EquipmentDrawer (Feld „Wo“ wechselt zwischen Haus und Wohnung, `kindForPlace` hält die Art gültig), „Erneuern“ im
+  RenewEquipmentDrawer, „Ausbauen“ öffnet den Bearbeiten-Drawer mit vorbelegtem „Ausgebaut am“. Alle Auswahlfelder
+  speisen sich aus Optionen, die den gespeicherten Wert enthalten (Wartung.test.tsx prüft es).
 - **Seite „Kontoauszug“** (#188, [pages/Kontoauszug.tsx](src/pages/Kontoauszug.tsx), Logik in [bankView.ts](src/bankView.ts)):
   unabhängig vom gewählten Objekt (`context="none"`), denn ein Konto empfängt Mieten mehrerer Häuser; die
   Mietverhältnisse aller Objekte liefert `GET /api/bank/tenancies`. Einlesen im Seitenfenster

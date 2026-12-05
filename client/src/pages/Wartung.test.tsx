@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+// Seite „Ausstattung & Wartung“ (#801, Entwurf 10.2): Karten je Bereich, Ausgebaute erst auf Wunsch, Zähler zur Ansicht,
+// das Fenster zeigt die gespeicherten Werte in seinen Auswahlfeldern, Rauchwarnmelder für alle Wohnungen.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { UIProvider } from '../components/feedback'
+import type { Equipment, Meter } from '../../../shared/types.ts'
+import type { Tenancy, Unit } from '../types'
+import Wartung from './Wartung'
+
+const units = [
+  { id: 'u1', propertyId: 'p1', name: 'EG', areaM2: 60, participates: true },
+  { id: 'u2', propertyId: 'p1', name: 'OG', areaM2: 55, participates: true },
+] as Unit[]
+const tenancies = [{ id: 't1', unitId: 'u1', tenantName: 'Neu', start: '2021-01-01', end: null }] as Tenancy[]
+const eq = (patch: Partial<Equipment> & Pick<Equipment, 'id'>): Equipment => ({ propertyId: 'p1', unitId: 'u1', kind: 'kitchen', label: 'Küche', quantity: 1, ...patch })
+
+let sent: { url: string; method: string; body: unknown }[]
+let listed: Equipment[]
+let meters: Meter[]
+beforeEach(() => {
+  sent = []
+  listed = [
+    eq({ id: 'old', kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 3, installedOn: '2016', removedOn: '2025-02-28' }),
+    eq({ id: 'new', kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 3, installedOn: '2025-03-01', replacesId: 'old' }),
+    eq({ id: 'kitchen', label: 'Einbauküche', installedOn: '2019', ownership: 'tenant', tenantTenancyId: 't1', tenantReimbursed: false, condition: 'fair' }),
+    eq({ id: 'lift', unitId: null, kind: 'elevator', label: 'Aufzug' }),
+  ]
+  meters = [{ id: 'm1', propertyId: 'p1', unitId: 'u1', name: 'Kaltwasser Küche', type: 'kaltwasser', unit: 'm³', meterNumber: '123' } as Meter]
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    sent.push({ url, method, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null })
+    const answer = url.startsWith('/api/meters') ? meters : method === 'GET' ? listed : url.includes('smoke-alarms') ? [] : listed[0]
+    return new Response(JSON.stringify(answer), { status: method === 'POST' ? 201 : 200, headers: { 'content-type': 'application/json' } })
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+test('je Bereich eine Karte, Ausgebaute erst auf Wunsch, der Verlauf erneuerter Geräte und die Zähler der Wohnung', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  const eg = await screen.findByRole('table', { name: 'Ausstattung: EG (60 m²)' })
+  expect(screen.getByRole('table', { name: 'Ausstattung: Ganzes Haus' })).toBeTruthy()
+  expect(within(eg).getAllByText('Rauchwarnmelder')).toHaveLength(2)
+  expect(within(eg).getByText('seit 2016, erneuert 01.03.2025')).toBeTruthy()
+  expect(within(eg).getByText('Vom Mieter eingebaut')).toBeTruthy()
+  expect(within(eg).queryByText('ausgebaut 28.02.2025')).toBeNull()
+  fireEvent.click(screen.getByLabelText('Ausgebaute zeigen (1)'))
+  expect(within(eg).getByText('ausgebaut 28.02.2025')).toBeTruthy()
+  expect(screen.getByText(/Kaltwasser Küche \(Kaltwasser, Nr\. 123\)/)).toBeTruthy()
+  expect(screen.getByText('Noch nichts eingetragen.')).toBeTruthy()
+})
+
+test('das Fenster zeigt in jedem Auswahlfeld den gespeicherten Wert und schickt den gesehenen Stand mit', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Einbauküche' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Einbauküche bearbeiten' })
+  const select = (name: RegExp) => within(drawer).getByLabelText(name) as HTMLSelectElement
+  expect(select(/^Wo/).value).toBe('u1')
+  expect(select(/^Art/).value).toBe('kitchen')
+  expect(select(/^Zustand/).value).toBe('fair')
+  expect(select(/^Eigentum/).value).toBe('tenant')
+  expect(select(/^Eingebaut von/).value).toBe('t1')
+  expect(select(/erstattet/).value).toBe('no')
+  for (const s of within(drawer).getAllByRole('combobox') as HTMLSelectElement[]) {
+    expect(s.selectedOptions[0]?.value).toBe(s.value)
+  }
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await vi.waitFor(() => expect(sent.some((s) => s.method === 'PUT')).toBe(true))
+  const put = sent.find((s) => s.method === 'PUT')
+  expect(put?.url).toBe('/api/equipment/kitchen')
+  expect(put?.body).toMatchObject({ kind: 'kitchen', label: 'Einbauküche', installedOn: '2019', unitId: 'u1', ifUnchanged: { id: 'kitchen' } })
+})
+
+test('Rauchwarnmelder für alle Wohnungen: eine Anzahl je Wohnung, leer heißt keine', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  await screen.findByRole('table', { name: 'Ausstattung: Ganzes Haus' })
+  fireEvent.click(screen.getByRole('button', { name: '+ Rauchwarnmelder für alle Wohnungen anlegen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Rauchwarnmelder für alle Wohnungen anlegen' })
+  fireEvent.change(within(drawer).getByLabelText('OG'), { target: { value: '2' } })
+  fireEvent.change(within(drawer).getByLabelText(/^Eingebaut seit/), { target: { value: '2017' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  await vi.waitFor(() => expect(sent.some((s) => s.url.startsWith('/api/equipment/smoke-alarms'))).toBe(true))
+  expect(sent.find((s) => s.url.startsWith('/api/equipment/smoke-alarms'))?.body).toEqual({ installedOn: '2017', ownership: null, units: [{ unitId: 'u2', quantity: 2 }] })
+})

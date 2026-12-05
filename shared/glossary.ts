@@ -375,6 +375,20 @@ export const GLOSSARY = {
     example: 'Die Rechnung nennt 13,66 € Miete und 8,02 € Wartung je Wohnung. Die Wartung über 8,02 € erfassen Sie als „Sonstige Betriebskosten“, die Miete über 13,66 € als eigene Position „Nicht umlagefähig“; sie bleibt bei Ihnen und zählt in der Steuerübersicht weiter als Ausgabe.',
     norm: '§ 2 Nr. 17 BetrKV; BGH, Urteil vom 11.05.2022, VIII ZR 379/20 (Miete); BGH, Urteil vom 05.10.2022, VIII ZR 117/21 (Wartung)',
     needed: 'Wenn Sie Rauchwarnmelder gemietet haben oder warten lassen und die Kosten umlegen wollen. Nennt die Beschreibung einer umgelegten Position die Miete, weist die Abrechnung darauf hin und nennt den Betrag. Nennt die Rechnung nur einen Gesamtbetrag für Miete und Wartung, fragen Sie den Anbieter nach dem Anteil der Miete.',
+    more: [
+      'Welche Melder in welcher Wohnung hängen, seit wann und ob sie gekauft oder gemietet sind, tragen Sie auf der Seite „Ausstattung & Wartung“ ein; „+ Rauchwarnmelder für alle Wohnungen anlegen“ nimmt die Anzahl je Wohnung in einem Schritt auf und nennt, was das Landesrecht Ihres Objekts verlangt.',
+    ],
+  },
+  // #801 (Entwurf 2026-12-04-wartung-design.md, 10.2): die Seite „Ausstattung & Wartung“. Prüfpflichten folgen mit PR 4.
+  equipment: {
+    topic: 'operation',
+    title: 'Ausstattung',
+    short: 'Was in Haus und Wohnungen eingebaut ist, etwa Rauchwarnmelder, Heizung, Küche oder Aufzug, mit Anzahl und dem Jahr des Einbaus. Ein Jahr genügt; „Erneuern“ hält fest, was ersetzt wurde, und der Verlauf eines Geräts bleibt sichtbar.',
+    example: 'Drei Rauchwarnmelder seit 2016 in der Wohnung EG werden am 01.03.2025 erneuert. Die Zeile zeigt danach „seit 2016, erneuert 01.03.2025“; die alten Melder gelten als ausgebaut am 28.02.2025.',
+    needed: 'Wenn Sie den Überblick über Geräte und ihr Alter behalten wollen. Für die Abrechnung brauchen Sie es nicht; Kosten erfassen Sie weiter auf der Seite Kosten.',
+    more: [
+      { heading: 'Vom Mieter eingebaut', text: 'Hat der Mieter etwas auf eigene Kosten eingebaut und Sie haben es ihm nicht erstattet, bleibt es bei einer Mieterhöhung auf die Vergleichsmiete außer Betracht (BGH, Urteil vom 24.10.2018, VIII ZR 52/18). Das Fenster „Mieterhöhung“ zeigt die Ausstattung der Wohnung und trägt solche Geräte auf Wunsch als Merkmal ein, das nicht zählt.' },
+    ],
   },
   namedOtherCosts: {
     topic: 'costs',

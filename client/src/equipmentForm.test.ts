@@ -1,0 +1,185 @@
+import { describe, expect, it } from 'vitest'
+import type { Equipment, RentFeature, Unit } from '../../shared/types.ts'
+import {
+  CONDITION_OPTIONS, OWNERSHIP_OPTIONS, answerOptions, emptyEquipmentForm, emptySmokeAlarmsForm, equipmentAreas, equipmentFormBody,
+  equipmentKindOptions, formFromEquipment, historyOf, parsePartialDate, partialDateLabel, removedCount, renewBody, renewFormOf,
+  responsibleOptions, smokeAlarmsBody, tenantFixtureFeatures, withKind,
+} from './equipmentForm'
+
+const eq = (over: Partial<Equipment> & Pick<Equipment, 'id'>): Equipment => ({
+  propertyId: 'p1', unitId: 'u1', kind: 'kitchen', label: 'Küche', quantity: 1, ...over,
+})
+const unit = (id: string, name: string, areaM2 = 50): Unit => ({ id, propertyId: 'p1', name, areaM2, participates: true })
+
+describe('Auswahlfelder der Ausstattung', () => {
+  it('bietet an der Wohnung nur Arten für Wohnungen, die gespeicherte Art aber immer', () => {
+    const atUnit = equipmentKindOptions('unit').map((o) => o.value)
+    expect(atUnit).toContain('kitchen')
+    expect(atUnit).not.toContain('elevator')
+    expect(equipmentKindOptions('unit', 'elevator').map((o) => o.value)).toContain('elevator')
+    expect(equipmentKindOptions('property').map((o) => o.value)).not.toContain('kitchen')
+  })
+
+  it('enthält für jede gespeicherte Angabe eine Option', () => {
+    for (const v of ['owned', 'rented', 'tenant', '']) expect(OWNERSHIP_OPTIONS.some((o) => o.value === v)).toBe(true)
+    for (const v of ['good', 'fair', 'poor', '']) expect(CONDITION_OPTIONS.some((o) => o.value === v)).toBe(true)
+    const yesNo = answerOptions('showers')
+    expect(yesNo?.map((o) => o.value)).toEqual(['', 'yes', 'no'])
+    expect(answerOptions('litres')).toBeNull()
+    expect(answerOptions('fuel')?.some((o) => o.value === 'oil')).toBe(true)
+  })
+
+  it('nennt in der Voreinstellung der Zuständigkeit, wer es dann ist', () => {
+    expect(responsibleOptions({ ownership: '' }, 'u1', 'mfh')[0].label).toBe('Voreinstellung (Vermieter)')
+    expect(responsibleOptions({ ownership: 'tenant' }, 'u1', 'mfh')[0].label).toBe('Voreinstellung (Mieter)')
+    expect(responsibleOptions({ ownership: '' }, null, 'etw')[0].label).toBe('Voreinstellung (Eigentümergemeinschaft)')
+  })
+})
+
+describe('„Eingebaut seit“', () => {
+  it('liest Jahr, Monat und Tag deutsch und technisch', () => {
+    expect(parsePartialDate('2018')).toBe('2018')
+    expect(parsePartialDate('3.2018')).toBe('2018-03')
+    expect(parsePartialDate('15.03.2018')).toBe('2018-03-15')
+    expect(parsePartialDate('2018-03')).toBe('2018-03')
+    expect(parsePartialDate(' 2018-03-15 ')).toBe('2018-03-15')
+    expect(parsePartialDate('31.02.2018')).toBeNull()
+    expect(parsePartialDate('18')).toBeNull()
+    expect(parsePartialDate('März')).toBeNull()
+  })
+
+  it('zeigt die gespeicherte Form deutsch', () => {
+    expect(partialDateLabel('2018')).toBe('2018')
+    expect(partialDateLabel('2018-03')).toBe('03.2018')
+    expect(partialDateLabel('2018-03-15')).toBe('15.03.2018')
+    expect(partialDateLabel(null)).toBe('')
+  })
+})
+
+describe('Formular eines Geräts', () => {
+  it('schickt die Bezeichnung der Art, wenn keine eigene eingetragen ist, und Geleertes als null', () => {
+    const r = equipmentFormBody({ ...emptyEquipmentForm('unit', 'kitchen'), installedOn: '2018' })
+    if (!('body' in r)) return expect.fail(`Erwartet war ein Rumpf, gemeldet: ${r.problems.map((p) => p.text).join(' ')}`)
+    expect(r.body).toMatchObject({ kind: 'kitchen', label: 'Küche', quantity: 1, installedOn: '2018', removedOn: null, ownership: null, manufacturer: null, answers: {} })
+  })
+
+  it('meldet Anzahl, Datum und Ausbau vor dem Einbau je mit Feld', () => {
+    const r = equipmentFormBody({ ...emptyEquipmentForm('unit', 'kitchen'), quantity: '0', installedOn: '2020', removedOn: '2019' })
+    if (!('problems' in r)) return expect.fail('Erwartet waren Meldungen')
+    expect(r.problems.map((p) => p.field)).toEqual(['quantity', 'removedOn'])
+    const bad = equipmentFormBody({ ...emptyEquipmentForm('unit', 'kitchen'), installedOn: 'irgendwann' })
+    if (!('problems' in bad)) return expect.fail('Erwartet war eine Meldung')
+    expect(bad.problems[0].field).toBe('installedOn')
+  })
+
+  it('schickt die Angaben zum Mieter nur bei „Vom Mieter eingebaut“', () => {
+    const base = { ...emptyEquipmentForm('unit', 'kitchen'), tenantTenancyId: 't1', tenantReimbursed: 'no' as const }
+    const owned = equipmentFormBody({ ...base, ownership: 'owned' })
+    const tenant = equipmentFormBody({ ...base, ownership: 'tenant' })
+    if (!('body' in owned) || !('body' in tenant)) return expect.fail('Erwartet waren Rümpfe')
+    expect([owned.body.tenantTenancyId, owned.body.tenantReimbursed]).toEqual([null, null])
+    expect([tenant.body.tenantTenancyId, tenant.body.tenantReimbursed]).toEqual(['t1', false])
+  })
+
+  it('wandelt Antworten in ihre Art und lässt „Weiß ich nicht“ weg', () => {
+    const form = { ...emptyEquipmentForm('property', 'oilTank'), answers: { litres: '5.000', underground: 'yes', protectedArea: '' } }
+    const r = equipmentFormBody(form)
+    if (!('body' in r)) return expect.fail('Erwartet war ein Rumpf')
+    expect(r.body.answers).toEqual({ litres: 5000, underground: true })
+  })
+
+  it('behält beim Wechsel der Art nur die Antworten, die die neue Art fragt', () => {
+    const heating = { ...emptyEquipmentForm('unit', 'heating'), heatingPlantId: 'h1', answers: { fuel: 'gas', buildingUnits6Plus: 'yes' } }
+    const pump = withKind(heating, 'heatPump')
+    expect(pump.answers).toEqual({ buildingUnits6Plus: 'yes' })
+    expect(pump.heatingPlantId).toBe('h1')
+    expect(withKind(heating, 'kitchen').heatingPlantId).toBe('')
+    expect(withKind(heating, 'gasHeater').heatingPlantId).toBe('h1')
+  })
+
+  it('zeigt ein gespeichertes Gerät so, wie es gespeichert ist, und schickt es unverändert zurück', () => {
+    const saved = eq({ id: 'e1', kind: 'stove', label: 'Kaminofen', quantity: 2, installedOn: '2018-03', ownership: 'tenant', tenantTenancyId: 't1', tenantReimbursed: true, note: 'im Wohnzimmer' })
+    const form = formFromEquipment(saved)
+    expect(form.label).toBe('')
+    expect(form.installedOn).toBe('03.2018')
+    const r = equipmentFormBody(form)
+    if (!('body' in r)) return expect.fail('Erwartet war ein Rumpf')
+    expect(r.body).toMatchObject({ kind: 'stove', label: 'Kaminofen', quantity: 2, installedOn: '2018-03', tenantTenancyId: 't1', tenantReimbursed: true, note: 'im Wohnzimmer' })
+  })
+})
+
+describe('Erneuern', () => {
+  const old = eq({ id: 'e1', kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 3, installedOn: '2016' })
+
+  it('verlangt einen Tag nach dem Einbau des bisherigen Geräts', () => {
+    expect(renewFormOf(old, '2026-12-05')).toEqual({ installedOn: '2026-12-05', quantity: '3', manufacturer: '', model: '' })
+    const early = renewBody({ installedOn: '2016-06-01', quantity: '3', manufacturer: '', model: '' }, old)
+    if (!('problems' in early)) return expect.fail('Erwartet war eine Meldung')
+    expect(early.problems[0].field).toBe('installedOn')
+    const year = renewBody({ installedOn: '2026', quantity: '3', manufacturer: '', model: '' }, old)
+    expect('problems' in year).toBe(true)
+    const ok = renewBody({ installedOn: '2026-12-05', quantity: '4', manufacturer: ' Hekatron ', model: '' }, old)
+    if (!('body' in ok)) return expect.fail('Erwartet war ein Rumpf')
+    expect(ok.body).toEqual({ installedOn: '2026-12-05', quantity: 4, manufacturer: 'Hekatron', model: null })
+  })
+})
+
+describe('Rauchwarnmelder für alle Wohnungen', () => {
+  const units = [unit('u1', 'EG'), unit('u2', 'OG')]
+
+  it('legt nur Wohnungen mit Anzahl an und verlangt mindestens eine', () => {
+    const r = smokeAlarmsBody({ ...emptySmokeAlarmsForm(), counts: { u1: '3', u2: '' }, installedOn: '2017' }, units)
+    if (!('body' in r)) return expect.fail('Erwartet war ein Rumpf')
+    expect(r.body).toEqual({ installedOn: '2017', ownership: null, units: [{ unitId: 'u1', quantity: 3 }] })
+    const none = smokeAlarmsBody(emptySmokeAlarmsForm(), units)
+    if (!('problems' in none)) return expect.fail('Erwartet war eine Meldung')
+    expect(none.problems[0].field).toBe('counts')
+    const bad = smokeAlarmsBody({ ...emptySmokeAlarmsForm(), counts: { u2: 'drei' } }, units)
+    if (!('problems' in bad)) return expect.fail('Erwartet war eine Meldung')
+    expect(bad.problems[0].text).toContain('„OG“')
+  })
+})
+
+describe('Die Seite', () => {
+  const units = [unit('u1', 'EG', 62.5), unit('u2', 'OG')]
+  const first = eq({ id: 'a', kind: 'smokeAlarm', label: 'Rauchwarnmelder', installedOn: '2016', removedOn: '2025-02-28' })
+  const second = eq({ id: 'b', kind: 'smokeAlarm', label: 'Rauchwarnmelder', installedOn: '2025-03-01', replacesId: 'a' })
+  const house = eq({ id: 'c', unitId: null, kind: 'elevator', label: 'Aufzug' })
+
+  it('beschreibt den Verlauf über die erneuerten Geräte', () => {
+    expect(historyOf(second, [first, second])).toBe('seit 2016, erneuert 01.03.2025')
+    expect(historyOf(first, [first, second])).toBeNull()
+  })
+
+  it('ordnet nach Haus und Wohnungen und blendet Ausgebaute nur auf Wunsch ein', () => {
+    const areas = equipmentAreas([first, second, house], units, '2026-12-05', false)
+    expect(areas.map((a) => a.title)).toEqual(['Ganzes Haus', 'EG (62,5 m²)', 'OG (50 m²)'])
+    expect(areas[0].rows.map((r) => r.eq.id)).toEqual(['c'])
+    expect(areas[1].rows.map((r) => r.eq.id)).toEqual(['b'])
+    expect(equipmentAreas([first, second, house], units, '2026-12-05', true)[1].rows.map((r) => r.eq.id)).toEqual(['a', 'b'])
+    expect(removedCount([first, second, house], '2026-12-05')).toBe(1)
+  })
+})
+
+describe('Ausstattung in der Mieterhöhung', () => {
+  const kitchen = eq({ id: 'k', label: 'Einbauküche', ownership: 'tenant', tenantTenancyId: 't1' })
+  const floor = eq({ id: 'f', kind: 'flooring', label: 'Parkett', ownership: 'tenant' })
+  const paid = eq({ id: 'p', kind: 'bathroom', label: 'Bad', ownership: 'tenant', tenantReimbursed: true })
+  const other = eq({ id: 'o', kind: 'stove', label: 'Kaminofen', ownership: 'tenant', tenantTenancyId: 't0' })
+  const own = eq({ id: 'w', kind: 'windows', label: 'Fenster', ownership: 'owned' })
+  const gone = eq({ id: 'g', kind: 'doors', label: 'Türen', ownership: 'tenant', removedOn: '2024' })
+  const all = [kitchen, floor, paid, other, own, gone]
+
+  it('schlägt nur nicht erstattete Einbauten dieses Mieters als Merkmal vor, das nicht zählt', () => {
+    const got = tenantFixtureFeatures(all, 'u1', 't1', [], '2027-01-01')
+    expect(got).toEqual<RentFeature[]>([
+      { label: 'Einbauküche', kind: 'percent', amount: 0, byTenant: true },
+      { label: 'Parkett', kind: 'percent', amount: 0, byTenant: true },
+    ])
+  })
+
+  it('lässt Merkmale aus, die schon in der Liste stehen', () => {
+    const existing: RentFeature[] = [{ label: 'einbauküche', kind: 'percent', amount: 0, byTenant: true }]
+    expect(tenantFixtureFeatures(all, 'u1', 't1', existing, '2027-01-01').map((f) => f.label)).toEqual(['Parkett'])
+  })
+})
