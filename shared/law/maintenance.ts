@@ -422,7 +422,7 @@ export const practiceGasPipeCheck: LawParam<{ readonly visualMonths: number; rea
 // Über die Umlage entscheidet das nicht (BGH VIII ZR 117/21 Rn. 49). Wortlaute in
 // mietfuchs-recherche/wartung/rauchmelder-laender.md und rauchmelder-be-hb-hh-rp-amtlich.md.
 export type SmokeAlarmLaw = { readonly norm: string; readonly rooms: string; readonly operation: string | null }
-const smokeAlarm = (code: FederalState, value: SmokeAlarmLaw, cite: string, url: string, checked: 'checked' | 'unchecked', enacted: string, retrieved = READ): LawParam<SmokeAlarmLaw, 'eventDate'> => ({
+const smokeAlarm = (code: FederalState, value: SmokeAlarmLaw, cite: string, url: string, checked: 'checked' | 'adopted', enacted: string, retrieved = READ): LawParam<SmokeAlarmLaw, 'eventDate'> => ({
   id: `lbo.smoke-alarm.${code}`,
   title: 'Rauchwarnmelder nach der Landesbauordnung',
   norm: value.norm,
@@ -454,8 +454,9 @@ export const lboSmokeAlarmNW: LawParam<SmokeAlarmLaw, 'eventDate'> = smokeAlarm(
 // streicht die Frist in Satz 3, in Kraft 01.08.2015; die übrigen Änderungsgesetze bis Nr. 42/2026 berühren Abs. 7
 // nicht (GVBl. 2025 S. 549 fügt Abs. 8 bis 10 an). Satz 1 und 2 stammen aus dem Gesetz vom 22.12.2003 (GVBl. 2003
 // S. 396), das online nicht vorliegt; ihr Wortlaut ist nur aus dem Landesrecht-Portal und der Synopse des
-// Ministeriums gelesen. Deshalb `unchecked` und Release-Sperre (Entwurf 17, Frage 1).
-export const lboSmokeAlarmRP: LawParam<SmokeAlarmLaw, 'eventDate'> = smokeAlarm('RP', { norm: '§ 44 Abs. 7 LBauO', rooms: STANDARD_ROOMS, operation: null }, '§ 44 Abs. 7 LBauO; Satz 3 amtlich (GVBl. 2007 S. 105, GVBl. 2015 S. 77), Satz 1 und 2 nur nichtamtlich (Landesrecht-Portal, Synopse des Ministeriums 2021)', 'https://landesrecht.rlp.de/bsrp/document/jlr-NNLRP00005B3ENN00000000143', 'unchecked', 'LBauO vom 24.11.1998, Abs. 7 i. d. F. G v. 15.06.2015 (GVBl. S. 77), in Kraft 01.08.2015', REREAD)
+// Ministeriums gelesen. Deshalb `adopted`: geprüft, nur nicht am amtlichen Text; so ausgeliefert, ohne eigenen Hinweis
+// (Entscheidung des Nutzers vom 05.12.2026, Entwurf 17, Frage 1).
+export const lboSmokeAlarmRP: LawParam<SmokeAlarmLaw, 'eventDate'> = smokeAlarm('RP', { norm: '§ 44 Abs. 7 LBauO', rooms: STANDARD_ROOMS, operation: null }, '§ 44 Abs. 7 LBauO; Satz 3 amtlich (GVBl. 2007 S. 105, GVBl. 2015 S. 77), Satz 1 und 2 nur nichtamtlich (Landesrecht-Portal, Synopse des Ministeriums 2021)', 'https://landesrecht.rlp.de/bsrp/document/jlr-NNLRP00005B3ENN00000000143', 'adopted', 'LBauO vom 24.11.1998, Abs. 7 i. d. F. G v. 15.06.2015 (GVBl. S. 77), in Kraft 01.08.2015', REREAD)
 export const lboSmokeAlarmSL: LawParam<SmokeAlarmLaw, 'eventDate'> = smokeAlarm('SL', { norm: '§ 46 Abs. 4 LBO', rooms: STANDARD_ROOMS, operation: OCCUPANT_UNLESS_OWNER }, '§ 46 Abs. 4 LBO', 'https://recht.saarland.de/bssl/document/jlr-NNLSL00009DF9NN00000000171', 'checked', 'LBO vom 18.02.2004, Fassung vom 19.02.2025')
 export const lboSmokeAlarmSN: LawParam<SmokeAlarmLaw, 'eventDate'> = smokeAlarm('SN', { norm: '§ 47 Abs. 4 SächsBO', rooms: 'Aufenthaltsräume, in denen bestimmungsgemäß Personen schlafen, und Flure, die zu diesen Räumen führen', operation: OCCUPANT_UNLESS_OWNER }, '§ 47 Abs. 4 SächsBO', 'https://revosax.sachsen.de/vorschrift/16260-SaechsBO', 'checked', 'SächsBO i. d. F. vom 11.05.2016, zuletzt geändert durch Art. 1 G v. 01.03.2024 (SächsGVBl. S. 169)')
 export const lboSmokeAlarmST: LawParam<SmokeAlarmLaw, 'eventDate'> = smokeAlarm('ST', { norm: '§ 47 Abs. 4 BauO LSA', rooms: 'Schlafräume und Kinderzimmer sowie Flure, über die Rettungswege aus Aufenthaltsräumen führen; auf Verlangen mit optischen Signalen für gehörlose Menschen', operation: null }, '§ 47 Abs. 4 BauO LSA', 'https://www.landesrecht.sachsen-anhalt.de/bsst/document/jlr-NNLST000040E3NN00000000100', 'checked', 'BauO LSA i. d. F. vom 10.09.2013, Fassung vom 14.01.2026')

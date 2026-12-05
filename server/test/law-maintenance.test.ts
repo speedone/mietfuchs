@@ -28,7 +28,7 @@ test('Prüfpflichten: Gesetz, Norm und Praxis haben den Rang aus dem Entwurf', (
   for (const id of ['practice.heating-service-months', 'practice.backflow-service', 'practice.playground-inspection', 'practice.extinguisher-service', 'practice.gas-pipe-check']) assert.equal(rank(id), 'practice', id)
 })
 
-test('Rauchwarnmelder: alle 16 Länder; Bremen amtlich gelesen, Rheinland-Pfalz nicht vollständig', () => {
+test('Rauchwarnmelder: alle 16 Länder; Bremen amtlich gelesen, Rheinland-Pfalz geprüft, aber nicht vollständig amtlich', () => {
   for (const code of STATE_CODES) {
     const p = maintenance.SMOKE_ALARM_BY_STATE[code]
     assert.equal(p.id, `lbo.smoke-alarm.${code}`)
@@ -39,10 +39,11 @@ test('Rauchwarnmelder: alle 16 Länder; Bremen amtlich gelesen, Rheinland-Pfalz 
   assert.equal(checked('HB'), 'checked')
   assert.equal(checked('BE'), 'checked')
   assert.equal(checked('HH'), 'checked')
-  // Sätze 1 und 2 von § 44 Abs. 7 LBauO stammen aus GVBl. 2003 S. 396, das online nicht vorliegt (Entwurf 17, Frage 1).
-  assert.equal(checked('RP'), 'unchecked')
+  // Sätze 1 und 2 von § 44 Abs. 7 LBauO stammen aus GVBl. 2003 S. 396, das online nicht vorliegt; gelesen im
+  // Landesrecht-Portal und in der Synopse des Ministeriums, ausgeliefert ohne Hinweis (Entwurf 17, Frage 1).
+  assert.equal(checked('RP'), 'adopted')
   const unchecked = params.filter((p) => p.versions.some((v) => v.source.checked === 'unchecked')).map((p) => p.id)
-  assert.deepEqual(unchecked, ['lbo.smoke-alarm.RP'])
+  assert.deepEqual(unchecked, [])
 })
 
 test('Rauchwarnmelder: Berlin und Brandenburg alle Aufenthaltsräume außer Küchen, der Satz ohne Land nennt das', () => {
