@@ -8,7 +8,7 @@
 import { and, eq, isNull, ne, or } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 import { isCalendarDay, requireUnchanged } from './repository.ts'
-import { documents, equipment, properties, tenancies, units, works } from './schema.ts'
+import { damages, documents, equipment, properties, tenancies, units, works } from './schema.ts'
 import { WORK_KIND_LABELS } from '../../../shared/works.ts'
 import { DOCUMENT_NOTE_MAX, DOCUMENT_TITLE_MAX, inTaxZipByDefault, isDocumentKind, isLocked, isRetained, OFFERED_DOCUMENT_KINDS } from '../../../shared/documents.ts'
 import { germanDate } from '../../../shared/law/register.ts'
@@ -55,7 +55,7 @@ export async function allDocuments(db: Executor): Promise<StoredDocument[]> {
 
 // ---------- Bezug ----------
 
-type Subject = { propertyId: string, unitId: string | null, tenancyId: string | null, equipmentId: string | null, workId: string | null, subjectLabel: string }
+type Subject = { propertyId: string, unitId: string | null, tenancyId: string | null, equipmentId: string | null, workId: string | null, damageId: string | null, subjectLabel: string }
 
 const unitLabel = (name: string): string => `Wohnung ${name.trim() || 'ohne Namen'}`
 
@@ -65,7 +65,23 @@ const unitLabel = (name: string): string => `Wohnung ${name.trim() || 'ohne Name
 //
 // Gerät und Arbeit (#801, PR 5, Entwurf 6.3): Die Arbeit bestimmt ihr Gerät und ihre Wohnung, das Gerät seine Wohnung
 // (am Haus keine). Ein Mietverhältnis gehört nicht dazu; wer beides nennt, bekommt eine 400.
-export async function resolveSubject(db: Executor, wantedProperty: string | null, unitId: string | null, tenancyId: string | null, equipmentId: string | null = null, workId: string | null = null): Promise<Subject> {
+//
+// Schaden (#801, PR 7): Der Schaden bestimmt Wohnung und Objekt; zusammen mit Mietverhältnis, Gerät oder Arbeit 400
+// (ein Dokument hat einen Bezug). Der Bezug in Worten nennt den Titel des Schadens.
+export async function resolveSubject(db: Executor, wantedProperty: string | null, unitId: string | null, tenancyId: string | null, equipmentId: string | null = null, workId: string | null = null, damageId: string | null = null): Promise<Subject> {
+  if (damageId !== null) {
+    if (tenancyId !== null || equipmentId !== null || workId !== null) throw new DocumentError(400, 'Ein Dokument hängt an einem Schaden oder an einem anderen Bezug, nicht an beidem. Bitte wählen Sie den Bezug neu.')
+    const [d] = await db.select({ propertyId: damages.propertyId, unitId: damages.unitId, title: damages.title }).from(damages).where(eq(damages.id, damageId))
+    if (!d) throw new DocumentError(404, 'Diesen Schaden gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+    if (unitId !== null && unitId !== d.unitId) throw new DocumentError(400, 'Schaden und Wohnung passen nicht zusammen. Bitte wählen Sie den Bezug neu.')
+    if (wantedProperty !== null && wantedProperty !== d.propertyId) throw new DocumentError(409, 'Dieser Schaden gehört zu einem anderen Objekt. Geändert wurde nichts.')
+    let unitPart = ''
+    if (d.unitId !== null) {
+      const [u] = await db.select({ name: units.name }).from(units).where(eq(units.id, d.unitId))
+      unitPart = u ? `, ${unitLabel(u.name)}` : ''
+    }
+    return { propertyId: d.propertyId, unitId: d.unitId, tenancyId: null, equipmentId: null, workId: null, damageId, subjectLabel: `Schaden ${d.title.trim()}${unitPart}` }
+  }
   if (workId !== null || equipmentId !== null) {
     if (tenancyId !== null) throw new DocumentError(400, 'Ein Dokument hängt an einem Gerät oder an einem Mietverhältnis, nicht an beidem. Bitte wählen Sie den Bezug neu.')
     let eqId = equipmentId
@@ -100,7 +116,7 @@ export async function resolveSubject(db: Executor, wantedProperty: string | null
       unitPart = u ? `, ${unitLabel(u.name)}` : ''
     }
     const label = [workLabel, eqLabel].filter((x): x is string => x !== null).join(', ')
-    return { propertyId, unitId: eqUnit, tenancyId: null, equipmentId: eqId, workId, subjectLabel: `${workLabel ? 'Arbeit' : 'Ausstattung'} ${label}${unitPart}` }
+    return { propertyId, unitId: eqUnit, tenancyId: null, equipmentId: eqId, workId, damageId: null, subjectLabel: `${workLabel ? 'Arbeit' : 'Ausstattung'} ${label}${unitPart}` }
   }
   if (tenancyId !== null) {
     const [t] = await db.select({ unitId: tenancies.unitId, start: tenancies.start, end: tenancies.end, unitName: units.name, propertyId: units.propertyId })
@@ -109,18 +125,18 @@ export async function resolveSubject(db: Executor, wantedProperty: string | null
     if (unitId !== null && unitId !== t.unitId) throw new DocumentError(400, 'Mietverhältnis und Wohnung passen nicht zusammen. Bitte wählen Sie den Bezug neu.')
     if (wantedProperty !== null && wantedProperty !== t.propertyId) throw new DocumentError(409, 'Dieses Mietverhältnis gehört zu einem anderen Objekt. Geändert wurde nichts.')
     const label = `Mietverhältnis ${unitLabel(t.unitName)}${t.start ? `, ab ${germanDate(t.start)}` : ''}${t.end ? ` bis ${germanDate(t.end)}` : ''}`
-    return { propertyId: t.propertyId, unitId: t.unitId, tenancyId, equipmentId: null, workId: null, subjectLabel: label }
+    return { propertyId: t.propertyId, unitId: t.unitId, tenancyId, equipmentId: null, workId: null, damageId: null, subjectLabel: label }
   }
   if (unitId !== null) {
     const [u] = await db.select({ name: units.name, propertyId: units.propertyId }).from(units).where(eq(units.id, unitId))
     if (!u) throw new DocumentError(404, 'Diese Wohnung gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
     if (wantedProperty !== null && wantedProperty !== u.propertyId) throw new DocumentError(409, 'Diese Wohnung gehört zu einem anderen Objekt. Geändert wurde nichts.')
-    return { propertyId: u.propertyId, unitId, tenancyId: null, equipmentId: null, workId: null, subjectLabel: unitLabel(u.name) }
+    return { propertyId: u.propertyId, unitId, tenancyId: null, equipmentId: null, workId: null, damageId: null, subjectLabel: unitLabel(u.name) }
   }
   if (wantedProperty === null) throw new DocumentError(400, 'Zu welchem Objekt gehört das Dokument? Bitte wählen Sie ein Objekt.')
   const [p] = await db.select({ name: properties.name }).from(properties).where(eq(properties.id, wantedProperty))
   if (!p) throw new DocumentError(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
-  return { propertyId: wantedProperty, unitId: null, tenancyId: null, equipmentId: null, workId: null, subjectLabel: `Objekt ${p.name.trim() || 'ohne Namen'}` }
+  return { propertyId: wantedProperty, unitId: null, tenancyId: null, equipmentId: null, workId: null, damageId: null, subjectLabel: `Objekt ${p.name.trim() || 'ohne Namen'}` }
 }
 
 // ---------- Prüfen ----------
@@ -173,7 +189,7 @@ export async function prepareDocument(db: Executor, wantedProperty: string | nul
   const kind = kindOf(body.kind)
   if (kind === 'notiz' && hasFile) throw new DocumentError(400, 'Eine Notiz hat keine Datei. Wählen Sie eine andere Art oder lassen Sie die Datei weg.')
   if (kind !== 'notiz' && !hasFile) throw new DocumentError(400, 'Es fehlt die Datei. Bitte wählen Sie sie über „Datei“ aus.')
-  const subject = await resolveSubject(db, wantedProperty, optionalId(body.unitId), optionalId(body.tenancyId), optionalId(body.equipmentId), optionalId(body.workId))
+  const subject = await resolveSubject(db, wantedProperty, optionalId(body.unitId), optionalId(body.tenancyId), optionalId(body.equipmentId), optionalId(body.workId), optionalId(body.damageId))
   const rawTitle = typeof body.title === 'string' ? body.title.trim() : ''
   return {
     kind,
@@ -201,6 +217,7 @@ export async function insertDocument(db: Executor, id: string, prepared: Awaited
     tenancyId: prepared.subject.tenancyId,
     equipmentId: prepared.subject.equipmentId,
     workId: prepared.subject.workId,
+    damageId: prepared.subject.damageId,
     subjectLabel: prepared.subject.subjectLabel,
     kind: prepared.kind,
     date: prepared.date,
@@ -240,10 +257,10 @@ export async function updateDocument(db: Executor, id: string, wantedProperty: s
   if (current.lockedUntil !== null && isLocked(current, today) && (kind !== current.kind || date !== current.date || title !== current.title || text !== current.text)) {
     throw new DocumentError(409, lockedSentence(current.lockedUntil))
   }
-  const subjectGiven = ['unitId', 'tenancyId', 'equipmentId', 'workId'].some((k) => fieldOf(body, k).given)
+  const subjectGiven = ['unitId', 'tenancyId', 'equipmentId', 'workId', 'damageId'].some((k) => fieldOf(body, k).given)
   // Nennt der Rumpf nur einen Teil des Bezugs, gilt der Rest wie gespeichert nicht weiter: Der Bezug wird ganz neu gewählt.
   const subject: Subject | null = subjectGiven
-    ? await resolveSubject(db, wantedProperty ?? current.propertyId, optionalId(body.unitId), optionalId(body.tenancyId), optionalId(body.equipmentId), optionalId(body.workId))
+    ? await resolveSubject(db, wantedProperty ?? current.propertyId, optionalId(body.unitId), optionalId(body.tenancyId), optionalId(body.equipmentId), optionalId(body.workId), optionalId(body.damageId))
     : null
   if (subject && current.propertyId !== null && subject.propertyId !== current.propertyId) {
     throw new DocumentError(409, 'Ein Dokument wechselt nicht in ein anderes Objekt. Legen Sie es dort bitte neu ab.')
@@ -256,7 +273,7 @@ export async function updateDocument(db: Executor, id: string, wantedProperty: s
     date,
     title,
     text,
-    ...(subject ? { propertyId: subject.propertyId, unitId: subject.unitId, tenancyId: subject.tenancyId, equipmentId: subject.equipmentId, workId: subject.workId, subjectLabel: subject.subjectLabel } : {}),
+    ...(subject ? { propertyId: subject.propertyId, unitId: subject.unitId, tenancyId: subject.tenancyId, equipmentId: subject.equipmentId, workId: subject.workId, damageId: subject.damageId, subjectLabel: subject.subjectLabel } : {}),
     inTaxZip: fieldOf(body, 'inTaxZip').given ? taxZipOf(body.inTaxZip, kind) : current.inTaxZip,
     retainUntil,
     retainRule: retainUntil === null ? null : retainField.given ? 'user' : current.retainRule,
@@ -308,6 +325,16 @@ export async function followSubjects(db: Executor, equipmentIds: readonly string
   }
 }
 
+// Ein Schaden wechselt Wohnung oder Titel (#801, PR 7): Die Dokumente daran bekommen Wohnung und Bezug in Worten neu.
+export async function followDamageDocuments(db: Executor, damageIds: readonly string[]): Promise<void> {
+  if (damageIds.length === 0) return
+  const rows = await db.select({ id: documents.id, damageId: documents.damageId }).from(documents).where(or(...damageIds.map((d) => eq(documents.damageId, d))))
+  for (const r of rows) {
+    const subject = await resolveSubject(db, null, null, null, null, null, r.damageId)
+    await db.update(documents).set({ propertyId: subject.propertyId, unitId: subject.unitId, subjectLabel: subject.subjectLabel }).where(eq(documents.id, r.id))
+  }
+}
+
 // Dokumente der Wohnung, deren Gerät oder Arbeit nicht (mehr) in ihr ist (ein Stand von vor dem Mitziehen, `followSubjects`).
 // Sie blieben beim Verschieben der Wohnung am Gerät bzw. an der Arbeit des bisherigen Objekts hängen.
 export async function countDocumentsAttachedElsewhere(db: Executor, unitId: string): Promise<number> {
@@ -315,7 +342,9 @@ export async function countDocumentsAttachedElsewhere(db: Executor, unitId: stri
     .where(and(eq(documents.unitId, unitId), or(isNull(equipment.unitId), ne(equipment.unitId, unitId))))
   const viaWork = await db.select({ id: documents.id }).from(documents).innerJoin(works, eq(documents.workId, works.id))
     .where(and(eq(documents.unitId, unitId), or(isNull(works.unitId), ne(works.unitId, unitId))))
-  return new Set([...viaEquipment, ...viaWork].map((r) => r.id)).size
+  const viaDamage = await db.select({ id: documents.id }).from(documents).innerJoin(damages, eq(documents.damageId, damages.id))
+    .where(and(eq(documents.unitId, unitId), or(isNull(damages.unitId), ne(damages.unitId, unitId))))
+  return new Set([...viaEquipment, ...viaWork, ...viaDamage].map((r) => r.id)).size
 }
 
 // Dokumente, deren Wohnung oder Mietverhältnis zu einem anderen Objekt gehört als das Dokument (Sicherheitsnetz des
@@ -329,8 +358,11 @@ export async function documentViolations(db: Executor): Promise<string[]> {
     .where(or(isNull(documents.propertyId), ne(documents.propertyId, equipment.propertyId)))
   const viaWork = await db.select({ title: documents.title }).from(documents).innerJoin(works, eq(documents.workId, works.id))
     .where(or(isNull(documents.propertyId), ne(documents.propertyId, works.propertyId)))
+  const viaDamage = await db.select({ title: documents.title }).from(documents).innerJoin(damages, eq(documents.damageId, damages.id))
+    .where(or(isNull(documents.propertyId), ne(documents.propertyId, damages.propertyId)))
   return [
     ...viaEquipment.map((d) => `Das Dokument „${d.title}“ hängt an einer Ausstattung eines anderen Objekts.`),
+    ...viaDamage.map((d) => `Das Dokument „${d.title}“ hängt an einem Schaden eines anderen Objekts.`),
     ...viaWork.map((d) => `Das Dokument „${d.title}“ hängt an einer Arbeit eines anderen Objekts.`),
     ...viaUnit.map((d) => `Das Dokument „${d.title}“ hängt an einer Wohnung eines anderen Objekts.`),
     ...viaTenancy.map((d) => `Das Dokument „${d.title}“ hängt an einem Mietverhältnis eines anderen Objekts.`),

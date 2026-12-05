@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'vitest'
-import type { TaxExpenseItem, TaxReport } from './types'
-import { costModelLineTexts, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, paidWithoutSettlementCents, prepaymentNote, settlementBalanceCents, settlementLine, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, movedInLines, movedInText, movedOutLines, unstatedText, headerRows, acquisitionRelated, acquisitionRelatedText, ACQUISITION_RELATED_MORE, type TaxHeaderProperty } from './taxView'
+import type { AcquisitionSum, TaxExpenseItem, TaxReport } from './types'
+import { costModelLineTexts, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, paidWithoutSettlementCents, prepaymentNote, settlementBalanceCents, settlementLine, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, movedInLines, movedInText, movedOutLines, unstatedText, headerRows, acquisitionRelated, acquisitionRelatedText, acquisitionSumText, acquisitionSumLevel, ACQUISITION_RELATED_MORE, ACQUISITION_SUM_MORE, type TaxHeaderProperty } from './taxView'
 import { fmtEuro } from './api'
 import { periodKey } from '../../shared/period.ts'
 
@@ -590,6 +590,14 @@ describe('Kopf der Anlage V (#96 PR 2)', () => {
     expect(taxHints(mit(2025), 'ist', 'mfh', { ownershipTransferOn: '2023-07-01' })).toContain('acquisitionRelated')
   })
 
+  test('Übergang vor 2004: Frist und Grenze aus dem Rechtsstand von heute, kein Absturz (Durchsicht M1)', () => {
+    // Das Register kennt § 6 Abs. 1 Nr. 1a EStG ab 01.01.2004; der Hinweis liest die Werte mit LAW_AS_OF.
+    expect(() => acquisitionRelated(mit(2001), { ownershipTransferOn: '1999-05-01' })).not.toThrow()
+    expect(acquisitionRelated(mit(2001), { ownershipTransferOn: '1999-05-01' })).toMatchObject({ until: '2002-05-01' })
+    expect(() => taxHints(mit(2025), 'ist', 'mfh', { ownershipTransferOn: '1999-05-01' })).not.toThrow()
+    expect(() => acquisitionRelated(mit(2003), { purchaseContractOn: '2001-03-01' })).not.toThrow()
+  })
+
   test('auch im Kalenderjahr nach dem Fristende: später bezahlte Arbeiten zählen mit (S1, BMF 26.01.2026 Rn. 63)', () => {
     expect(acquisitionRelated(mit(2026), { ownershipTransferOn: '2022-07-01' })).toMatchObject({ until: '2025-07-01' })
     expect(acquisitionRelated(mit(2027), { ownershipTransferOn: '2022-07-01' })).toBeNull()
@@ -657,5 +665,70 @@ describe('Hinweise zu Inklusivmiete und Pauschale: Zeilen nur aus anlageVLines (
     expect(t.inclusiveTitle).toBe('Anlage V: Nebenkosten nicht gesondert vereinbart.')
     expect(t.inclusiveAction).toMatch(/in den Zeilen 20 und 21 einzutragen/)
     expect(t.flatRateTitle).toBe('Zeile 20 der Anlage V.')
+  })
+})
+
+describe('Summe zur 15-%-Grenze (#801, PR 7)', () => {
+  const sum = (over: Partial<AcquisitionSum> = {}): AcquisitionSum => ({
+    from: '2024-03-01', until: '2027-03-01', basis: 'transfer', buildingCostCents: 30_000_000, limitCents: 4_500_000, warnPercent: 80,
+    totalCents: 1_200_000, exemptCents: 0, installationCents: 0, items: 3, level: 'below', ...over,
+  })
+  test('unter der Grenze: Summe, Grenze und Anteil, brutto und Verwaltung als Satz, kein Nachweis ohne Schaden', () => {
+    const t = acquisitionSumText(sum())
+    expect(t).toContain(fmtEuro(1_200_000))
+    expect(t).toContain(fmtEuro(4_500_000))
+    expect(t).toContain('27 %')
+    expect(t).toContain(fmtEuro(30_000_000))
+    expect(t).toContain('bis 01.03.2027')
+    expect(t).toMatch(/mit Umsatzsteuer/)
+    expect(t).toMatch(/Verwaltung/)
+    expect(t).not.toMatch(/nachweis/i)
+    // Durchsicht K1 (Rn. 63) und K2 (Rn. 58, 59): was Mietfuchs vereinfacht, steht als Satz da.
+    expect(t).toMatch(/Leistungszeitraum über das Fristende reicht, zählt ganz mit/)
+    expect(t).toMatch(/Gebäudeteile mit unterschiedlicher Nutzung und einen teilweise entgeltlichen Erwerb rechnet Mietfuchs nicht getrennt/)
+    // Durchsicht S5: die Verknüpfung mit der Arbeit ist die Bedingung, damit eine späte Erstattung mit deren Tag zählt.
+    expect(t).toMatch(/Erstattung.*mit der Arbeit verknüpft.*zählt sie mit deren Tag, auch wenn sie erst nach dem Fristende kommt; ohne Verknüpfung nach ihrem eigenen Datum/)
+    expect(acquisitionSumLevel(sum())).toBe('hint')
+  })
+  test('ab der Warnschwelle und darüber: eigene Sätze, über der Grenze mit § 175 AO', () => {
+    expect(acquisitionSumText(sum({ totalCents: 3_800_000, level: 'warn' }))).toMatch(/80 % der Grenze/)
+    expect(acquisitionSumLevel(sum({ level: 'warn' }))).toBe('warning')
+    const over = acquisitionSumText(sum({ totalCents: 5_400_000, level: 'over' }))
+    expect(over).toMatch(/über der Grenze/)
+    expect(over).toMatch(/Abschreibung/)
+    expect(over).toMatch(/§ 175 Abs\. 1 Satz 1 Nr\. 2 AO/)
+    expect(acquisitionSumLevel(sum({ level: 'over' }))).toBe('warning')
+  })
+  test('brutto gezählt, die Grenze gilt netto: sicher erst über der Grenze mal 1,19, dazwischen „bitte prüfen“ (Durchsicht S1, K6)', () => {
+    // Grenze 45.000 €, mal 1,19 sind 53.550 €.
+    const between = acquisitionSumText(sum({ totalCents: 5_000_000, level: 'over' }))
+    expect(between).toMatch(/mit Umsatzsteuer über der Grenze; ob die Grenze ohne Umsatzsteuer überschritten ist, prüfen Sie bitte/)
+    expect(between).not.toMatch(/voraussichtlich/)
+    expect(between).not.toMatch(/Damit liegen die Arbeiten/)
+    expect(acquisitionSumLevel(sum({ totalCents: 5_000_000, level: 'over' }))).toBe('warning')
+    expect(acquisitionSumText(sum({ totalCents: 5_355_000, level: 'over' }))).toMatch(/prüfen Sie bitte/)
+    const clear = acquisitionSumText(sum({ totalCents: 5_355_001, level: 'over' }))
+    expect(clear).toMatch(/Damit liegen die Arbeiten voraussichtlich über der Grenze/)
+    expect(clear).not.toMatch(/ob die Grenze ohne Umsatzsteuer/)
+    // Rn. 68: geändert werden muss, in beide Richtungen.
+    for (const t of [between, clear]) {
+      expect(t).toMatch(/müssen .* nach § 175 Abs\. 1 Satz 1 Nr\. 2 AO geändert werden/)
+      expect(t).toMatch(/auch umgekehrt/)
+      expect(t).not.toMatch(/kann das Finanzamt/)
+    }
+  })
+  test('Schäden durch Dritte oder Zufall: nur genannt, „wenn nachweisbar“, nie abgezogen; Einbau als Satz', () => {
+    const t = acquisitionSumText(sum({ exemptCents: 250_000, installationCents: 400_000 }))
+    expect(t).toContain(fmtEuro(250_000))
+    expect(t).toMatch(/wenn Sie nachweisen/)
+    expect(t).toMatch(/zieht .* nicht ab/)
+    // Rn. 61 vollständig (Durchsicht S2): weder vorhanden noch angelegt, schuldhaft oder zufällig, Mieter nur schuldhaft.
+    for (const x of [t, ACQUISITION_SUM_MORE]) {
+      expect(x).toMatch(/beim Kauf weder vorhanden noch angelegt/)
+      expect(x).toMatch(/schuldhafte Handeln eines Dritten oder zufällig/)
+      expect(x).toMatch(/vertragsgemäßen Gebrauch des Mieters ist kein schuldhaftes Handeln/)
+    }
+    expect(t).toContain(fmtEuro(400_000))
+    expect(t).toMatch(/Einbau/)
   })
 })

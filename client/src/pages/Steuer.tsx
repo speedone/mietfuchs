@@ -23,7 +23,7 @@ import { OVERVIEW_NOTE, overviewMore, overviewView, showsOverview } from '../tax
 import { effectiveLandlord, letterhead } from '../landlord'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
-import { costModelLineTexts, acquisitionRelated, acquisitionRelatedText, ACQUISITION_RELATED_MORE, ACQUISITION_RELATED_TITLE, headerRows, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, prepaymentNote, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, type Basis, movedInLines, movedInText, movedOutLabels, movedOutLines, unstatedText, type ShiftLine } from '../taxView'
+import { costModelLineTexts, acquisitionRelated, acquisitionRelatedText, acquisitionSumLevel, acquisitionSumText, ACQUISITION_RELATED_MORE, ACQUISITION_RELATED_TITLE, ACQUISITION_SUM_MORE, headerRows, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, prepaymentNote, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, type Basis, movedInLines, movedInText, movedOutLabels, movedOutLines, unstatedText, type ShiftLine } from '../taxView'
 import { StepList } from '../components/CalcSteps'
 import DisclosureButton from '../components/DisclosureButton'
 import Term from '../components/Term'
@@ -454,12 +454,13 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
             )}
 
             {/* #96 PR 2 (A4.4, Durchsicht X6): anschaffungsnahe Herstellungskosten, auch im Druck. */}
+            {/* #801 PR 7: Mit Anschaffungskosten am Objekt nennt er die Summe; ohne bleibt er, wie er war. */}
             {hints.includes('acquisitionRelated') && acquisition && (
               <NoticeBox
-                level="hint"
+                level={data.acquisitionSum ? acquisitionSumLevel(data.acquisitionSum) : 'hint'}
                 title={<><Term id="acquisitionRelatedCosts">Anschaffungsnahe Herstellungskosten</Term>: {ACQUISITION_RELATED_TITLE}</>}
-                action={acquisitionRelatedText(acquisition)}
-                more={ACQUISITION_RELATED_MORE}
+                action={data.acquisitionSum ? acquisitionSumText(data.acquisitionSum) : acquisitionRelatedText(acquisition)}
+                more={data.acquisitionSum ? ACQUISITION_SUM_MORE : ACQUISITION_RELATED_MORE}
               />
             )}
             {/* #257: Auch im Druck, denn der Steuerberater braucht Quote und Vergleichsmiete; je Wohnung alle Urteile, auch

@@ -82,6 +82,13 @@ export type Property = {
   // nein (20 %), `null` oder fehlend unbekannt; die Rechnung nimmt dann sicher 15 % (Entwurf R12). Getrennt von
   // `tightMarket`, denn das ist eine andere Verordnung. Mietkonto, Abrechnung und Steuer lesen es nie.
   rentCapReduced?: boolean | null
+  // Für den Hinweis zu anschaffungsnahen Herstellungskosten (#261, #801 PR 7, Entwurf 8.3, 10.7), beide freiwillig;
+  // `null` oder fehlend heißt nicht eingetragen, dann bleibt der Hinweis der Steuerübersicht wie bisher ohne Summe.
+  // Die Anschaffungskosten des **Gebäudes** ohne Grund und Boden und ohne Umsatzsteuer, in Cent; dazu der Anteil der
+  // Grenze in Prozent, ab dem gewarnt wird (fehlend: `ACQUISITION_WARN_PERCENT_DEFAULT`, 80). Abrechnung, Mietkonto und
+  // die Zahlen der Steuer lesen beides nie.
+  buildingAcquisitionCostCents?: number | null
+  acquisitionWarnPercent?: number | null
 }
 
 export type Unit = {
@@ -1782,9 +1789,58 @@ export type Work = {
   byCommunity: boolean
   description: string | null
   note: string | null
+  // Der Schaden, zu dem die Arbeit gehört (#801, PR 7, Entwurf 8.1); ohne Fremdschlüssel (Schritt 0122), das
+  // Repository leert den Verweis, wenn der Schaden wegfällt.
+  damageId: string | null
 }
 // Die Arbeit, wie die Routen sie liefern: mit den Kennungen der verknüpften Kostenpositionen.
 export type WorkEntry = Work & { costItemIds: string[] }
+
+// Ein Schaden (#801, PR 7, Entwurf 8.1): am Haus, an einer Wohnung oder an einem Gerät (das Gerät bestimmt die Wohnung),
+// wahlweise mit dem betroffenen bzw. verursachenden Mietverhältnis. **Kein Betrag und keine Erstattung am Schaden**
+// (E4, E30): Kosten sind die Positionen seiner Arbeiten (`Work.damageId`), eine Erstattung der Versicherung eine
+// Gutschrift auf demselben Weg. `reportedBy` ist ein freier Text (wer ihn gemeldet hat); eine Meldung durch den Mieter
+// selbst gibt es nicht. `cause` mit Voreinstellung `unknown`; `insurance` `null` heißt nicht angegeben.
+export type DamageCause = 'wear' | 'tenant' | 'thirdParty' | 'chance' | 'unknown'
+export type DamageInsurance = 'none' | 'claimed' | 'paid' | 'refused'
+export type DamageStatus = 'open' | 'commissioned' | 'done'
+export type Damage = {
+  id: string
+  propertyId: string
+  unitId: string | null
+  equipmentId: string | null
+  tenancyId: string | null
+  noticedOn: string
+  reportedBy: string | null
+  title: string
+  description: string | null
+  cause: DamageCause
+  insurance: DamageInsurance | null
+  status: DamageStatus
+  doneOn: string | null
+}
+
+// Die Summe für die 15-%-Grenze nach § 6 Abs. 1 Nr. 1a EStG (#261, #801 PR 7, Entwurf 8.3), gerechnet vom Server
+// (server/src/taxAcquisition.ts), nur mit Anschaffungskosten des Gebäudes und Eigentumsübergang bzw. Kaufvertrag am
+// Objekt und nur in den Steuerjahren, die der Hinweis betrifft. Summiert wird nach Leistung, nicht nach Zahlung, in
+// Cent und brutto (`totalCents`, mit Gutschriften); `exemptCents` ist der Teil aus Schäden durch Dritte, den Mieter oder
+// Zufall, der nur bei Nachweis ausgenommen ist (BMF-Schreiben vom 26.01.2026, Rn. 61). `level`: `over` über der
+// Grenze, `warn` ab `warnPercent` der Grenze, sonst `below`.
+export type AcquisitionSum = {
+  from: string
+  until: string
+  basis: 'transfer' | 'contract'
+  buildingCostCents: number
+  limitCents: number
+  warnPercent: number
+  totalCents: number
+  exemptCents: number
+  // Davon an Arbeiten der Art „Einbau“: kann Herstellungsaufwand sein (Erweiterung, § 255 Abs. 2 Satz 1 HGB), das
+  // erkennt Mietfuchs nicht.
+  installationCents: number
+  items: number
+  level: 'below' | 'warn' | 'over'
+}
 
 // Kosten je Wohnung (#801, PR 5, Entwurf 6.5, E11): je Wohnung bzw. „Ganzes Haus“ (`unitId` null) die im Steuerjahr
 // abgeflossenen Beträge aus der Steuerübersicht, getrennt nach Betriebskosten und Erhaltung („Nicht umlagefähig“,
@@ -2467,6 +2523,9 @@ export type TaxReport = {
   // Negativer Allgemeinstrom ohne Kennzeichnung neben einer zentralen Anlage ohne Messdienst (#268). Nur, wenn es
   // welche gibt.
   unmarkedPowerCredits?: { costItemId: string; description: string; amountCents: number }[]
+  // Die Summe zur 15-%-Grenze (#261, #801 PR 7), nur aus der Route `/api/taxreport/:year` und nur mit eingetragenen
+  // Anschaffungskosten des Gebäudes; die Berechnung der Steuer setzt sie nie.
+  acquisitionSum?: AcquisitionSum
 }
 
 // Gesamtsicht über alle Objekte (#96 PR 3, Entwurf 2026-10-30-steuer-objekt-ruecklage-design.md, Teil C): summiert die
@@ -2609,6 +2668,9 @@ export type StoredDocument = {
   // Dokument bleibt an Wohnung bzw. Objekt, `subjectLabel` nennt den Bezug weiter.
   equipmentId: string | null
   workId: string | null
+  // Der Schaden, an dem das Dokument hängt (#801, PR 7): Foto, Gutachten, Schreiben der Versicherung. Ohne Fremdschlüssel
+  // wie Gerät und Arbeit (Schritt 0122); das Repository leert ihn, wenn der Schaden wegfällt.
+  damageId: string | null
 }
 
 // Was ein Beleg mit der Belegbuchung (#170) zu tun hat: an welchen Positionen er über gebuchte
@@ -2646,6 +2708,8 @@ export type UnitDependents = {
   reminders: number
   // Erledigte Arbeiten an der Wohnung (#801, PR 5); sie fallen mit der Wohnung weg, ihre Kostenpositionen bleiben.
   works: number
+  // Schäden an der Wohnung (#801, PR 7); sie fallen mit der Wohnung weg, ihre Arbeiten bleiben ohne Verweis.
+  damages: number
 }
 
 // Was die Oberfläche aus einer KI-Belegauswertung bekommt: das Ergebnis, nicht die rohe Antwort

@@ -44,6 +44,19 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   vorsieht; ohne Vereinbarung gilt die Wohnfläche, und die Abrechnung nennt je Mieter den Betrag, den er kürzen kann.
   Nicht bei Heizkosten, nicht umlagefähigen Kosten und Einzelbeträgen; vom Mieter eingebaute Geräte und Geräte am Haus
   zählen nicht. Die Miete gemieteter Rauchwarnmelder ist nicht umlagefähig, darauf weist die Abrechnung hin.
+- Schäden ([#801](https://github.com/speedone/mietfuchs/issues/801)): Die Seite „Ausstattung & Wartung“ hat den Reiter
+  „Schäden“. Ein Schaden am Haus, an einer Wohnung oder an einem Gerät hält fest, wann er bemerkt und von wem er
+  gemeldet wurde, Ursache, Versicherung und Stand bis erledigt. Einen Betrag hat er nicht: Arbeiten gehören zu einem
+  Schaden („Arbeit eintragen“ am Schaden oder „Zum Schaden“ im Fenster „Arbeit“), und die Liste zeigt die Summe ihrer
+  Kostenpositionen. Fotos und Meldungen hängen mit „Dokument ablegen“ am Schaden. Hat der Mieter den Schaden
+  verursacht, führt „Zur Kaution“ in die Kaution des Mietverhältnisses; eine Erstattung der Versicherung erfassen Sie
+  als Gutschrift auf der Seite Kosten.
+- Anschaffungsnahe Herstellungskosten mit Summe ([#801](https://github.com/speedone/mietfuchs/issues/801)): Tragen Sie
+  beim Objekt unter „Für die Steuer (Anlage V)“ die Anschaffungskosten des Gebäudes ein, nennt der Hinweis der
+  Steuerübersicht in den drei Jahren nach dem Eigentumsübergang die Summe der Erhaltungsaufwendungen nach dem Tag der
+  Leistung, die Grenze von 15 % und den Anteil daran; ab 80 % der Grenze (einstellbar) und darüber wird er zur Warnung.
+  Kosten von Schäden durch Dritte, den Mieter oder Zufall nennt er gesondert, weil sie nur bei Nachweis nicht
+  mitzählen, und zieht sie nicht ab. Ohne Anschaffungskosten bleibt die Steuerübersicht, wie sie war.
 - Mieterhöhung: Zu- und Abschläge für Merkmale der Wohnung
   ([#831](https://github.com/speedone/mietfuchs/issues/831)). Im Fenster „Mieterhöhung“ tragen Sie unter der
   Vergleichsmiete je Merkmal einen Zu- oder Abschlag in Prozent oder in Euro je m² ein; die Rechnung leitet daraus die

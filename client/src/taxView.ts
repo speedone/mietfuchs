@@ -18,7 +18,7 @@
 // der Seite, etwa der Kasten zur gemischten Nutzung: Dort entscheidet der Server mit
 // `selfOccupiedExists`, die Seite zeigt ihn nur an.
 
-import type { Property, PropertyKind, TaxExpenseItem, TaxMovedOut, TaxOutflow, TaxReport } from './types'
+import type { AcquisitionSum, NoticeLevel, Property, PropertyKind, TaxExpenseItem, TaxMovedOut, TaxOutflow, TaxReport } from './types'
 import { andList } from '../../shared/wording.ts'
 import { fmtDate, fmtEuro } from './api'
 import { anlageVLines } from './anlageV'
@@ -26,6 +26,8 @@ import { RESERVE_WITHDRAWAL_CATEGORY } from '../../shared/categories.ts'
 import { fileNumberDigits } from './propertyForm'
 import { LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
 import { estgAcquisitionRelated, yearsWord } from '../../shared/law/estg.ts'
+import { acquisitionWindow, yearTouchesWindow, type AcquisitionDates } from '../../shared/acquisition.ts'
+import { SUBSTANCE_DAMAGE_CONDITION, TENANT_USE_NOT_CULPABLE } from '../../shared/damages.ts'
 import { isSpreadItem } from './taxSpread'
 
 export type Basis = 'soll' | 'ist'
@@ -657,7 +659,7 @@ export function headerRows(report: Pick<TaxReport, 'costModels'>, property: TaxH
 
 // ---------- Anschaffungsnahe Herstellungskosten (#96 PR 2, A4.4; gemeinsam mit #262, Durchsicht X6) ----------
 
-export type AcquisitionDates = Partial<Pick<Property, 'ownershipTransferOn' | 'purchaseContractOn'>>
+export type { AcquisitionDates }
 // `unknown` (#262 PR 3, Durchsicht X6): kein Datum am Objekt, aber in diesem Jahr beginnt eine Verteilung nach § 82b EStDV.
 export type AcquisitionRelated = { from: string; until: string; basis: 'transfer' | 'contract' } | { basis: 'unknown' }
 
@@ -673,13 +675,6 @@ const ACQUISITION_YEARS = ACQUISITION_LIMITS.years
 // Die Gruppen der Steuerübersicht mit Erhaltung (`ANLAGE_V_GROUP` in server/src/calc.ts).
 const MAINTENANCE_GROUPS: readonly string[] = [MAINTENANCE_GROUP, 'Verwaltung & Instandhaltung']
 
-function sameDayYearsLater(from: string, years: number): string {
-  const [y = 0, m = 1, d = 1] = from.split('-').map(Number)
-  const day = new Date(Date.UTC(y + years, m - 1, d))
-  // Ein 29.02.: Date.UTC rollt auf den 01.03.; dann der letzte Tag des Februars.
-  const end = day.getUTCMonth() !== m - 1 ? new Date(Date.UTC(y + years, m, 0)) : day
-  return end.toISOString().slice(0, 10)
-}
 
 // Der Hinweis gilt, wenn das Steuerjahr die drei Jahre oder das Kalenderjahr danach berührt und es abziehbare Positionen
 // der Gruppen „Erhaltungsaufwand“ oder „Verwaltung & Instandhaltung“ gibt. Das Jahr danach, weil Mietfuchs nach Zahlung
@@ -689,15 +684,14 @@ function sameDayYearsLater(from: string, years: number): string {
 // Übergang danach, und eine Frist ab dem Kaufvertrag endete zu früh. Dann rechnet der Hinweis großzügig ein Jahr länger
 // (vier Jahre ab dem Kaufvertrag) und bittet um den Übergang. Ohne Datum `null`, außer in diesem Jahr beginnt eine
 // Verteilung nach § 82b EStDV mit abziehbarem Teil (#262 PR 3): Dann fragt der Hinweis nach dem Datum.
-export function acquisitionRelated(report: Pick<TaxReport, 'year' | 'expenses'>, dates: AcquisitionDates | null): AcquisitionRelated | null {
-  const transfer = dates?.ownershipTransferOn ?? null
-  const contract = dates?.purchaseContractOn ?? null
-  const from = transfer ?? contract
-  if (from === null) return (report.expenses.spread?.started ?? []).some((x) => x.baseCents > 0) ? { basis: 'unknown' } : null
-  const until = sameDayYearsLater(from, transfer !== null ? ACQUISITION_YEARS : ACQUISITION_YEARS + 1)
-  if (report.year < Number(from.slice(0, 4)) || report.year > Number(until.slice(0, 4)) + 1) return null
-  if (!report.expenses.items.some((x) => MAINTENANCE_GROUPS.includes(x.group) && x.deductibleCents !== 0)) return null
-  return { from, until, basis: transfer !== null ? 'transfer' : 'contract' }
+export function acquisitionRelated(report: Pick<TaxReport, 'year' | 'expenses' | 'acquisitionSum'>, dates: AcquisitionDates | null): AcquisitionRelated | null {
+  const w = acquisitionWindow(dates)
+  if (w === null) return (report.expenses.spread?.started ?? []).some((x) => x.baseCents > 0) ? { basis: 'unknown' } : null
+  if (!yearTouchesWindow(report.year, w)) return null
+  // Mit Summe (#801, PR 7) gilt der Hinweis auch ohne abziehbare Position in diesem Jahr, sobald die Summe etwas zählt.
+  const counted = (report.acquisitionSum?.items ?? 0) > 0
+  if (!counted && !report.expenses.items.some((x) => MAINTENANCE_GROUPS.includes(x.group) && x.deductibleCents !== 0)) return null
+  return w
 }
 
 const ACQUISITION_RULE = `sind Instandsetzung und Modernisierung Herstellungskosten, wenn sie ohne Umsatzsteuer zusammen mehr als ${ACQUISITION_LIMITS.percent} % der Anschaffungskosten des Gebäudes ausmachen; dann wirken sie nur über die Abschreibung.`
@@ -714,7 +708,44 @@ export function acquisitionRelatedText(info: AcquisitionRelated): string {
   return `${ACQUISITION_SPAN} der Anschaffung ${ACQUISITION_RULE} Die Frist läuft ab dem Übergang von Besitz, Nutzen und Lasten; eingetragen ist nur der Kaufvertrag vom ${fmtDate(info.from)}. Mietfuchs rechnet deshalb großzügig bis ${fmtDate(info.until)}, ein Jahr länger als ab dem Kaufvertrag; tragen Sie bitte den Eigentumsübergang ein. Arbeiten, die bis zum Ende der Frist ausgeführt wurden, zählen mit, auch wenn sie später bezahlt sind. ${ACQUISITION_UNKNOWN}`
 }
 
+// Mit Anschaffungskosten am Objekt (#801, PR 7, Entwurf 8.3) rechnet der Server die Summe (`acquisitionSum`,
+// server/src/taxAcquisition.ts); der Hinweis nennt sie statt des Satzes, dass Mietfuchs sie nicht kennt. Ohne Angabe am
+// Objekt bleibt der Text, wie er war. Fundstellen: BMF-Schreiben vom 26.01.2026, Rn. 54 (ohne Umsatzsteuer), 60
+// (laufende Wartung), 61 (Schaden durch Dritte oder Zufall, nur nachweislich), 63 (bis zum Fristende erbracht; was
+// darüber reicht, zählt ganz, K1), 58 und 59 (Gebäudeteile, teilentgeltlicher Erwerb: nicht getrennt, K2), 67
+// (Erstattungen mindern), 68 (Änderung nach § 175 Abs. 1 Satz 1 Nr. 2 AO).
+export function acquisitionSumText(sum: AcquisitionSum): string {
+  const share = sum.limitCents > 0 ? Math.round((sum.totalCents / sum.limitCents) * 100) : 0
+  const parts = [
+    `Gezählt bis ${fmtDate(sum.until)}: ${fmtEuro(sum.totalCents)} aus ${sum.items === 1 ? 'einer Position' : `${sum.items} Positionen`}, das sind ${share} % der Grenze von ${fmtEuro(sum.limitCents)} (${ACQUISITION_LIMITS.percent} % von ${fmtEuro(sum.buildingCostCents)} Anschaffungskosten des Gebäudes).`,
+  ]
+  if (sum.level === 'over') {
+    // Gezählt ist brutto, die Grenze gilt ohne Umsatzsteuer (Rn. 54): sicher darüber erst, wenn auch die Summe ohne den
+    // vollen Satz von 19 % über ihr läge; dazwischen kann es netto darunter bleiben (Durchsicht S1). Rn. 68: Bescheide
+    // früherer Jahre werden in beide Richtungen geändert (K6).
+    const clearlyOver = sum.totalCents * 10_000 > sum.buildingCostCents * ACQUISITION_LIMITS.percent * 119
+    parts.push(clearlyOver
+      ? `Damit liegen die Arbeiten voraussichtlich über der Grenze: Sie sind dann Herstellungskosten und wirken nur über die Abschreibung.`
+      : `Damit liegt die Summe mit Umsatzsteuer über der Grenze; ob die Grenze ohne Umsatzsteuer überschritten ist, prüfen Sie bitte anhand der Rechnungen. Wird sie überschritten, sind die Arbeiten Herstellungskosten und wirken nur über die Abschreibung.`)
+    parts.push(`Bereits ergangene Bescheide früherer Jahre müssen dann nach § 175 Abs. 1 Satz 1 Nr. 2 AO geändert werden; das gilt auch umgekehrt, wenn die Grenze am Ende doch nicht überschritten ist. Sprechen Sie bitte mit Ihrem Steuerberater.`)
+  } else if (sum.level === 'warn') {
+    parts.push(`Das ist mehr als ${sum.warnPercent} % der Grenze. Prüfen Sie bitte vor weiteren Arbeiten bis ${fmtDate(sum.until)}, ob sie die Grenze überschreiten.`)
+  }
+  if (sum.exemptCents > 0) {
+    parts.push(`Davon ${fmtEuro(sum.exemptCents)} für Schäden durch Dritte, den Mieter oder Zufall: Sie zählen nicht mit, wenn Sie nachweisen können, dass der Schaden ${SUBSTANCE_DAMAGE_CONDITION}. ${TENANT_USE_NOT_CULPABLE} Mietfuchs kennt den Nachweis nicht und zieht den Betrag nicht ab.`)
+  }
+  if (sum.installationCents > 0) {
+    parts.push(`Davon ${fmtEuro(sum.installationCents)} für Arbeiten der Art „Einbau“: Was das Gebäude erweitert, ist ohnehin Herstellungsaufwand und gehört nicht in diese Summe; das erkennt Mietfuchs nicht.`)
+  }
+  parts.push(`Gezählt wird mit Umsatzsteuer, wie erfasst; die Grenze gilt ohne, die Summe ist also eher zu hoch. Mit zählen alle Positionen „Nicht umlagefähig“ und „Entnahme Erhaltungsrücklage“, auch Kosten der Verwaltung, die nicht dazugehören; nicht mit zählen Positionen, die nur an Prüfungen und Wartungen hängen. Eine Position, deren Leistungszeitraum über das Fristende reicht, zählt ganz mit; auch dann ist die Summe eher zu hoch. Gebäudeteile mit unterschiedlicher Nutzung und einen teilweise entgeltlichen Erwerb rechnet Mietfuchs nicht getrennt. Eine Erstattung, etwa der Versicherung, mindert die Summe als Gutschrift: Ist sie mit der Arbeit verknüpft, zählt sie mit deren Tag, auch wenn sie erst nach dem Fristende kommt; ohne Verknüpfung nach ihrem eigenen Datum.`)
+  return parts.join(' ')
+}
+// Über der Grenze und ab der Warnschwelle eine Warnung, sonst ein Hinweis.
+export const acquisitionSumLevel = (sum: AcquisitionSum): NoticeLevel => (sum.level === 'below' ? 'hint' : 'warning')
+
 // Der Satz „mehr“ des Hinweises, mit den Fundstellen (K6).
 export const ACQUISITION_RELATED_MORE = `${estgAcquisitionRelated.norm}, für Werbungskosten nach § 9 Abs. 5 Satz 2 EStG; BMF-Schreiben vom 26.01.2026, IV C 1 - S 2253/00082/001/064, Rn. 54, 62 und 63. Mit zählen Entnahmen aus der Erhaltungsrücklage (BFH, Urteil vom 14.01.2025, IX R 19/24); nicht mit zählen Erweiterungen und Erhaltungsarbeiten, die jährlich üblicherweise anfallen.`
+// Dasselbe mit der Summe (#801, PR 7): dazu Rn. 60, 61, 67 und 68.
+export const ACQUISITION_SUM_MORE = `${estgAcquisitionRelated.norm}, für Werbungskosten nach § 9 Abs. 5 Satz 2 EStG; BMF-Schreiben vom 26.01.2026, IV C 1 - S 2253/00082/001/064, Rn. 54 und 60 bis 68. Mit zählen Entnahmen aus der Erhaltungsrücklage (BFH, Urteil vom 14.01.2025, IX R 19/24); nicht mit zählen Erweiterungen, Erhaltungsarbeiten, die jährlich üblicherweise anfallen (Rn. 60), und die Beseitigung eines Substanzschadens, der nachweislich ${SUBSTANCE_DAMAGE_CONDITION} (Rn. 61); ${TENANT_USE_NOT_CULPABLE} Erstattungen Dritter mindern die Summe (Rn. 67).`
 // Die Überschrift des Hinweises.
 export const ACQUISITION_RELATED_TITLE = `die ${ACQUISITION_LIMITS.percent}-%-Grenze prüfen`

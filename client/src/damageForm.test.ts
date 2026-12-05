@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest'
+import type { Damage } from '../../shared/types.ts'
+import {
+  DAMAGE_CAUSE_OPTIONS, DAMAGE_INSURANCE_OPTIONS, DAMAGE_STATUS_OPTIONS, damageBody, damageDeleteQuestion, damageFormOf, damageRows,
+  DEPOSIT_DAMAGE_TEXT, INSURANCE_REFUND_TEXT, damageRecordLines, damageTenancyOptions, depositJumpOf, insuranceHint, withDamagePlace, withDamageStatus, workDamageOptions,
+} from './damageForm'
+import { DEPOSIT_PURPOSE_LABELS } from './depositForm'
+import { damageSubjectOptions } from './documentForm'
+
+const damage = (patch: Partial<Damage> = {}): Damage => ({
+  id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-02', reportedBy: 'Mieterin',
+  title: 'Balkontür beschädigt', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, ...patch,
+})
+const today = '2026-12-05'
+
+describe('Schaden: Formular', () => {
+  it('ein gespeicherter Schaden ergibt sein Formular und daraus denselben Rumpf', () => {
+    const d = damage({ tenancyId: 't1', cause: 'tenant', insurance: 'claimed', status: 'done', doneOn: '2026-11-20', description: 'Glas' })
+    const checked = damageBody(damageFormOf(d, today), today)
+    expect(checked).toEqual({ body: {
+      title: 'Balkontür beschädigt', noticedOn: '2026-11-02', reportedBy: 'Mieterin', unitId: 'u1', equipmentId: null, tenancyId: 't1',
+      description: 'Glas', cause: 'tenant', insurance: 'claimed', status: 'done', doneOn: '2026-11-20',
+    } })
+  })
+
+  it('neu: heute, offen, Ursache unbekannt, Ort vorbelegt', () => {
+    const form = damageFormOf(null, today, 'equipment:e1')
+    expect(form).toMatchObject({ noticedOn: today, status: 'open', cause: 'unknown', insurance: '', place: 'equipment:e1' })
+  })
+
+  it('meldet fehlenden Titel, Tag in der Zukunft und „erledigt“ vor dem Schaden je mit Feld', () => {
+    const form = { ...damageFormOf(null, today), noticedOn: '2026-12-06', status: 'done' as const, doneOn: '2026-12-01' }
+    const checked = damageBody(form, today)
+    expect('problems' in checked && checked.problems.map((p) => p.field)).toEqual(['title', 'noticedOn', 'doneOn'])
+    const early = damageBody({ ...form, title: 'x', noticedOn: '2026-12-02' }, today)
+    expect('problems' in early && early.problems.map((p) => p.field)).toEqual(['doneOn'])
+  })
+
+  it('ein anderer Stand nimmt „erledigt am“ mit, „erledigt“ schlägt heute vor', () => {
+    const done = withDamageStatus(damageFormOf(null, today), 'done', today)
+    expect(done.doneOn).toBe(today)
+    expect(withDamageStatus(done, 'open', today).doneOn).toBe('')
+  })
+
+  it('ein anderer Ort lässt ein Mietverhältnis einer anderen Wohnung fallen', () => {
+    const tenancies = [{ id: 't1', unitId: 'u1' }, { id: 't2', unitId: 'u2' }]
+    const equipment = [{ id: 'e1', unitId: 'u1' }]
+    const form = { ...damageFormOf(null, today, 'unit:u1'), tenancyId: 't1' }
+    expect(withDamagePlace(form, 'equipment:e1', equipment, tenancies).tenancyId).toBe('t1')
+    expect(withDamagePlace(form, 'unit:u2', equipment, tenancies).tenancyId).toBe('')
+    // Am Haus darf jedes Mietverhältnis Verursacher sein (Durchsicht S3).
+    expect(withDamagePlace(form, '', equipment, tenancies).tenancyId).toBe('t1')
+  })
+})
+
+describe('Schaden: Auswahlfelder', () => {
+  it('jede Beschriftung höchstens 30 Zeichen', () => {
+    for (const o of [...DAMAGE_CAUSE_OPTIONS, ...DAMAGE_STATUS_OPTIONS, ...DAMAGE_INSURANCE_OPTIONS]) expect(o.label.length).toBeLessThanOrEqual(30)
+  })
+
+  it('Mietverhältnisse der Wohnung, das gespeicherte immer', () => {
+    const tenancies = [
+      { id: 't1', unitId: 'u1', tenantName: 'Alt', start: '2020-01-01', end: '2024-12-31' },
+      { id: 't2', unitId: 'u1', tenantName: 'Neu', start: '2025-01-01', end: null },
+      { id: 't3', unitId: 'u2', tenantName: 'Andere', start: '2025-01-01', end: null },
+    ]
+    const units = [{ id: 'u1', name: 'EG' }, { id: 'u2', name: 'OG' }]
+    expect(damageTenancyOptions(tenancies, units, 'u1', '').map((o) => o.value)).toEqual(['', 't2', 't1'])
+    expect(damageTenancyOptions(tenancies, units, 'u1', 't3').map((o) => o.value)).toEqual(['', 't2', 't3', 't1'])
+    expect(damageTenancyOptions(tenancies, units, 'u1', 'weg').at(-1)).toEqual({ value: 'weg', label: 'Nicht mehr vorhanden' })
+  })
+
+  it('lange Titel und Namen gekürzt, damit das Auswahlfeld nichts abschneidet (Durchsicht K4)', () => {
+    const long = damage({ title: 'Wasserschaden in der Küche nach Rohrbruch im Obergeschoss' })
+    for (const o of workDamageOptions([long], '')) expect(o.label.length).toBeLessThanOrEqual(30)
+    expect(workDamageOptions([long], '')[1]?.label).toBe('Wasserschaden in…, 02.11.2026')
+    for (const o of damageSubjectOptions([long])) expect(o.label.length).toBeLessThanOrEqual(30)
+    expect(damageSubjectOptions([damage()])[0]?.label).toBe('Schaden: Balkontür beschädigt')
+    const tenancies = [
+      { id: 't1', unitId: 'u1', tenantName: 'Maximiliane Musterfrau-Beispielhausen', start: '2020-01-01', end: '2024-12-31' },
+      { id: 't2', unitId: 'u1', tenantName: 'Erika Muster', start: '2025-01-01', end: null },
+    ]
+    const units = [{ id: 'u1', name: 'Dachgeschoss links' }]
+    const labels = damageTenancyOptions(tenancies, units, 'u1', '').map((o) => o.label)
+    for (const l of labels) expect(l.length).toBeLessThanOrEqual(32)
+    expect(labels).toEqual(['Keines', 'Erika Must… (Dachges…)', 'Maximilian… (Dachges…), bis 2024'])
+  })
+
+  it('„Zum Schaden“ der Arbeit: offene, der gespeicherte auch erledigt', () => {
+    const list = [damage(), damage({ id: 's2', status: 'done', title: 'Alt' })]
+    expect(workDamageOptions(list, '').map((o) => o.value)).toEqual(['', 's1'])
+    expect(workDamageOptions(list, 's2').map((o) => o.value)).toEqual(['', 's1', 's2'])
+  })
+})
+
+describe('Schaden: Arbeiten und Dokumente im Fenster (Durchsicht K5)', () => {
+  it('Arbeiten nach Tag, dann Dokumente nach Datum, jeweils das jüngste zuerst', () => {
+    const works = [
+      { id: 'w1', kind: 'repair' as const, doneOn: '2026-11-20', contractor: 'Glaserei' },
+      { id: 'w2', kind: 'inspection' as const, doneOn: '2026-12-01', contractor: null },
+    ]
+    const documents = [{ id: 'd1', title: 'Foto', date: '2026-11-03' }, { id: 'd2', title: 'Gutachten', date: '2026-11-10' }]
+    expect(damageRecordLines(works, documents)).toEqual([
+      { key: 'w:w2', text: 'Arbeit: Prüfung am 01.12.2026' },
+      { key: 'w:w1', text: 'Arbeit: Reparatur am 20.11.2026, Glaserei' },
+      { key: 'd:d2', text: 'Dokument: Gutachten, 10.11.2026' },
+      { key: 'd:d1', text: 'Dokument: Foto, 03.11.2026' },
+    ])
+    expect(damageRecordLines([], [])).toEqual([])
+  })
+})
+
+describe('Schaden: Kaution und Versicherung', () => {
+  it('Sprung zur Kaution nur bei Ursache Mieter mit Mietverhältnis', () => {
+    expect(depositJumpOf({ cause: 'tenant', tenancyId: 't1' })).toBe('t1')
+    expect(depositJumpOf({ cause: 'tenant', tenancyId: '' })).toBeNull()
+    expect(depositJumpOf({ cause: 'wear', tenancyId: 't1' })).toBeNull()
+  })
+
+  it('erstattet: der Weg über die Gutschrift', () => {
+    expect(insuranceHint({ insurance: 'paid' })).toMatch(/Gutschrift/)
+    expect(insuranceHint({ insurance: 'claimed' })).toBeNull()
+  })
+  it('Wege mit den Worten der Seiten: Zweck „Schaden“ der Kaution, Gutschrift in „Nicht umlagefähig“ (Durchsicht S4)', () => {
+    expect(DEPOSIT_DAMAGE_TEXT).toContain(`als Verrechnung mit dem Zweck „${DEPOSIT_PURPOSE_LABELS.damage}“`)
+    expect(DEPOSIT_DAMAGE_TEXT).not.toMatch(/verrechnet: Schaden/)
+    expect(INSURANCE_REFUND_TEXT).toMatch(/Kostenart „Nicht umlagefähig“/)
+    expect(INSURANCE_REFUND_TEXT).toMatch(/mit der Arbeit/)
+    expect(INSURANCE_REFUND_TEXT).toMatch(/Nebenkostenabrechnung bleibt unberührt/)
+    expect(INSURANCE_REFUND_TEXT).toMatch(/in der Steuer mindert sie/)
+    expect(INSURANCE_REFUND_TEXT).not.toMatch(/Abrechnung und Steuer/)
+  })
+})
+
+describe('Schaden: Liste', () => {
+  it('offene zuerst, Kosten aus den Positionen seiner Arbeiten, jede Position einmal', () => {
+    const list = [damage({ id: 's1', status: 'done', doneOn: '2026-11-10' }), damage({ id: 's2', noticedOn: '2026-10-01', unitId: null })]
+    const works = [{ damageId: 's1', costItemIds: ['c1', 'c2'] }, { damageId: 's1', costItemIds: ['c2'] }, { damageId: null, costItemIds: ['c3'] }]
+    const costs = [{ id: 'c1', amountCents: 10_000 }, { id: 'c2', amountCents: -2_500 }, { id: 'c3', amountCents: 999 }]
+    const rows = damageRows(list, [{ id: 'u1', name: 'EG' }], [], works, costs)
+    expect(rows.map((r) => r.damage.id)).toEqual(['s2', 's1'])
+    expect(rows[0]).toMatchObject({ where: 'Ganzes Haus', status: 'offen', works: 0, costCount: 0 })
+    expect(rows[1]).toMatchObject({ where: 'Wohnung EG', status: 'erledigt am 10.11.2026', works: 2, costCents: 7_500, costCount: 2 })
+  })
+
+  it('die Löschfrage nennt die Arbeiten', () => {
+    expect(damageDeleteQuestion(0)).not.toMatch(/Arbeit/)
+    expect(damageDeleteQuestion(2)).toMatch(/Die 2 Arbeiten dazu bleiben/)
+  })
+})

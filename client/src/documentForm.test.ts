@@ -8,7 +8,7 @@ import {
 } from './documentForm'
 
 const doc = (patch: Partial<StoredDocument>): StoredDocument => ({
-  id: 'd1', propertyId: 'p1', unitId: null, tenancyId: 't1', equipmentId: null, workId: null, subjectLabel: 'Mietverhältnis Wohnung EG, ab 01.03.2021', kind: 'mietvertrag',
+  id: 'd1', propertyId: 'p1', unitId: null, tenancyId: 't1', equipmentId: null, workId: null, damageId: null, subjectLabel: 'Mietverhältnis Wohnung EG, ab 01.03.2021', kind: 'mietvertrag',
   date: '2021-02-15', title: 'Mietvertrag', file: '0123456789abcdef-v.pdf', originalName: 'v.pdf', mimeType: 'application/pdf', sizeBytes: 10, sha256: 'x',
   text: null, issuedInvoiceNumber: null, lockedUntil: null, lockRule: null, retainUntil: null, retainRule: null, inTaxZip: true, createdAt: '2025-01-01T00:00:00Z',
   ...patch,
@@ -131,13 +131,15 @@ describe('Bearbeiten', () => {
   })
 
   test('der Bezug im Rumpf nennt beide Felder, damit „Objekt“ den bisherigen löst', () => {
-    const none = { unitId: null, tenancyId: null, equipmentId: null, workId: null }
+    const none = { unitId: null, tenancyId: null, equipmentId: null, workId: null, damageId: null }
     expect(subjectBody('p')).toEqual(none)
     expect(subjectBody('u:u1')).toEqual({ ...none, unitId: 'u1' })
     expect(subjectBody('t:t1')).toEqual({ ...none, tenancyId: 't1' })
     // Gerät und Arbeit (#801, PR 5): Die Wohnung setzt der Server aus ihnen.
     expect(subjectBody('e:e1')).toEqual({ ...none, equipmentId: 'e1' })
     expect(subjectBody('w:w1')).toEqual({ ...none, workId: 'w1' })
+    // Schaden (#801, PR 7)
+    expect(subjectBody('d:s1')).toEqual({ ...none, damageId: 's1' })
   })
 
   test('der Rumpf beim Ändern: Haken als Wahrheitswert, leere Aufbewahrung als null, ein Titel ist Pflicht', () => {

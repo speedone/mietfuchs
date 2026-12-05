@@ -26,6 +26,7 @@ import { bioCapFrom, gmodgHeating43 } from './law/gmodg.ts'
 import { estgAcquisitionRelated, estgCheapRent, estgShortPeriodDays, yearsWord } from './law/estg.ts'
 import { ustgSmallBusiness } from './law/ustg.ts'
 import { betrsichvElevatorMain, din14676Inspection } from './law/maintenance.ts'
+import { SUBSTANCE_DAMAGE_CONDITION, TENANT_USE_NOT_CULPABLE } from './damages.ts'
 
 // Hälftige Teilung nach § 5a (Heizung PR 18): Stichtage, Grenze beim Biobrennstoff, Zweifamilienhaus und § 43 GModG.
 const HALF = valueAt(co2HalfSplit, halfSplitBioFirstDay())
@@ -443,6 +444,23 @@ export const GLOSSARY = {
     ],
     example: 'Wartung der Gastherme in Wohnung EG am 04.03.2026, die Rechnung über 189,00 € als Kostenposition verknüpft. Die Wartung gilt als erledigt, und die 189,00 € stehen in „Kosten je Wohnung“ bei EG.',
     needed: 'Wenn Sie festhalten wollen, was wann an Haus und Geräten gemacht wurde. Für die Abrechnung brauchen Sie es nicht.',
+  },
+  // #801, PR 7 (Entwurf 2026-12-04-wartung-design.md, 8): Reiter „Schäden“. Kein Betrag am Schaden (E4, E30).
+  damage: {
+    topic: 'operation',
+    title: 'Schaden',
+    short: 'Ein Schaden an Haus, Wohnung oder Gerät: wann bemerkt, wer ihn gemeldet hat, Ursache und Stand bis erledigt. Kosten stehen nicht am Schaden, sondern an den Arbeiten, die ihn beseitigen, und deren Kostenpositionen.',
+    points: [
+      'Fotos und Meldungen hängen Sie mit „Dokument ablegen“ an.',
+      'Verursacht ihn der Mieter, führt „Zur Kaution“ in die Kaution.',
+      'Eine Erstattung der Versicherung erfassen Sie als Gutschrift.',
+    ],
+    example: 'Am 02.11.2026 meldet die Mieterin eine gesprungene Scheibe der Balkontür. Die Arbeit der Glaserei vom 20.11.2026 gehört zum Schaden, ihre Rechnung über 420,00 € ist verknüpft. Ergebnis: Der Schaden zeigt Kosten von 420,00 €.',
+    needed: 'Wenn Sie festhalten wollen, was wann beschädigt war und was die Beseitigung gekostet hat. Für die Abrechnung brauchen Sie es nicht.',
+    more: [
+      { heading: 'Steuer nach dem Kauf', text: `Haben Sie das Gebäude in den letzten ${ACQ_YEARS} Jahren gekauft, zählt die Beseitigung eines Substanzschadens nicht zu den anschaffungsnahen Herstellungskosten, wenn Sie nachweisen, dass er ${SUBSTANCE_DAMAGE_CONDITION} (BMF-Schreiben vom 26.01.2026, Rn. 61). ${TENANT_USE_NOT_CULPABLE} Mietfuchs nennt den Betrag dieser Schäden in der Steuerübersicht, zieht ihn aber nicht ab; ob ein Schaden des Mieters dazu zählt, ist Auslegung.` },
+      { heading: 'Versicherung', text: 'Eine Erstattung mindert die Summe zur Grenze (Rn. 67) und die Werbungskosten, wenn Sie sie als Gutschrift auf der Seite Kosten erfassen und mit der Arbeit zum Schaden verknüpfen.' },
+    ],
   },
   costsByUnit: {
     topic: 'operation',
@@ -1477,8 +1495,8 @@ export const GLOSSARY = {
       `Werden in den ${ACQ_YEARS} Jahren nach dem Übergang Bad und Fenster für zusammen 34.000 € ohne Umsatzsteuer erneuert, liegen die Aufwendungen über der Grenze: Alle 34.000 € gehören zu den Herstellungskosten, nicht nur die ${acqDe(34000 - 216000 * ACQ.percent / 100)} € darüber.`,
       `Wären es 32.000 €, blieben sie unter der Grenze und sofort abziehbar, obwohl sie mehr sind als ${ACQ.percent} % des Kaufpreises für das Gebäude allein (${acqDe(200000 * ACQ.percent / 100)} €).`,
     ],
-    norm: '§ 6 Abs. 1 Nr. 1a EStG; § 9 Abs. 5 Satz 2 EStG; BMF-Schreiben vom 26.01.2026, IV C 1 - S 2253/00082/001/064, Rn. 54, 62 und 63; BFH, Urteil vom 14.01.2025, IX R 19/24',
-    needed: `Nur wenn Sie das Gebäude oder die Wohnung in den letzten ${ACQ_YEARS} Jahren gekauft haben. Die Frist läuft taggenau ab dem Übergang von Besitz, Nutzen und Lasten laut Kaufvertrag, nicht ab dem Tag des Kaufvertrags; tragen Sie das Datum in den Stammdaten beim Objekt unter „Für die Steuer (Anlage V)“ als Eigentumsübergang ein. Zum Ende der Frist müssen die Arbeiten weder abgeschlossen noch bezahlt sein: Was bis dahin ausgeführt wurde, zählt mit, auch wenn die Rechnung später kommt. Mietfuchs kennt die Anschaffungskosten nicht und rechnet die Grenze deshalb nicht; die Steuerübersicht weist in diesen Jahren und im Jahr nach dem Ende der Frist darauf hin. Mit zählen auch Ihr Anteil an Entnahmen aus der Erhaltungsrücklage und auf mehrere Jahre verteilter Erhaltungsaufwand; nicht mit zählen Erweiterungen und Erhaltungsarbeiten, die jährlich üblicherweise anfallen. Prüfen Sie die Grenze bitte mit Ihrem Steuerberater.`,
+    norm: '§ 6 Abs. 1 Nr. 1a EStG; § 9 Abs. 5 Satz 2 EStG; BMF-Schreiben vom 26.01.2026, IV C 1 - S 2253/00082/001/064, Rn. 54 und 60 bis 68; BFH, Urteil vom 14.01.2025, IX R 19/24',
+    needed: `Nur wenn Sie das Gebäude oder die Wohnung in den letzten ${ACQ_YEARS} Jahren gekauft haben. Die Frist läuft taggenau ab dem Übergang von Besitz, Nutzen und Lasten laut Kaufvertrag, nicht ab dem Tag des Kaufvertrags; tragen Sie das Datum in den Stammdaten beim Objekt unter „Für die Steuer (Anlage V)“ als Eigentumsübergang ein. Zum Ende der Frist müssen die Arbeiten weder abgeschlossen noch bezahlt sein: Was bis dahin ausgeführt wurde, zählt mit, auch wenn die Rechnung später kommt. Tragen Sie dort auch die Anschaffungskosten des Gebäudes ein, rechnet die Steuerübersicht die Summe nach dem Tag der Leistung und warnt ab einem Anteil der Grenze (Vorgabe 80 %); ohne die Anschaffungskosten rechnet Mietfuchs die Grenze nicht und weist in diesen Jahren und im Jahr nach dem Ende der Frist nur darauf hin. Mit zählen auch Ihr Anteil an Entnahmen aus der Erhaltungsrücklage und auf mehrere Jahre verteilter Erhaltungsaufwand; nicht mit zählen Erweiterungen und Erhaltungsarbeiten, die jährlich üblicherweise anfallen. Prüfen Sie die Grenze bitte mit Ihrem Steuerberater.`,
   },
   // #262 PR 3 (Entwurf 2026-10-30-erhaltungsaufwand-verteilen-design.md, E-13; Durchsicht K8, K9): § 82b EStDV am Wortlaut gelesen
   // (gesetze-im-internet.de). Wahl im Jahr der Zahlung und kein Übertrag eines Anteils in ein anderes Jahr: H 21.1 EStH

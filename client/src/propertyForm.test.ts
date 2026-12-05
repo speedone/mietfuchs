@@ -6,7 +6,7 @@ import { EMPTY_PROPERTY_FORM, inheritedFieldHint, inheritQuestion, fileNumberDig
 
 const form = (over: Partial<PropertyForm>): PropertyForm => ({
   name: 'Haus', address: 'Weg 1', kind: 'mfh', own: false, landlordName: '', iban: '', paymentDeadlineDays: '', landlordAddress: '', landlordContact: '', cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt',
-  groundTaxFileNumber: '', purchaseContractOn: '', ownershipTransferOn: '', buildingApplicationOn: '', completedOn: '', taxSaved: EMPTY_PROPERTY_FORM.taxSaved, spreadRestYear: '', spreadRestSaved: '', ...over,
+  groundTaxFileNumber: '', purchaseContractOn: '', ownershipTransferOn: '', buildingApplicationOn: '', completedOn: '', taxSaved: EMPTY_PROPERTY_FORM.taxSaved, spreadRestYear: '', spreadRestSaved: '', acquisitionCost: '', acquisitionCostSaved: '', acquisitionWarn: '', acquisitionWarnSaved: '', ...over,
 })
 
 test('ohne Haken gilt für alle drei die Vorgabe', () => {
@@ -299,5 +299,28 @@ describe('#761: geerbte Angaben des Vermieters', () => {
     const p = { id: 'o', name: 'X', kind: 'mfh' as const, address: '', landlordName: 'Erika und Max Muster', iban: null, paymentDeadlineDays: null, landlordAddress: null, landlordContact: null }
     const rows = Object.fromEntries(propertySummary(p, settings).map((r) => [r.label, r.value]))
     expect([rows['Anschrift des Vermieters'], rows.Kontakt, rows.IBAN]).toEqual(['aus den Einstellungen: Hauptstr. 1, 12345 Ort', 'aus den Einstellungen: Tel. 1', 'aus den Einstellungen: DE02 1203 0000 0000 2020 51'])
+  })
+})
+
+describe('Anschaffungskosten des Gebäudes (#801, PR 7)', () => {
+  test('ohne Eingabe nichts im Rumpf, damit ein Speichern ohne Eingabe nichts Neues schickt', () => {
+    const body = propertyBody(form({}))
+    expect(body).not.toHaveProperty('buildingAcquisitionCostCents')
+    expect(body).not.toHaveProperty('acquisitionWarnPercent')
+  })
+  test('ein Betrag in Cent, leer entfernt, „Warnen ab“ ganze Prozent', () => {
+    expect(propertyBody(form({ acquisitionCost: '320.000', acquisitionWarn: '90' }))).toMatchObject({ buildingAcquisitionCostCents: 32_000_000, acquisitionWarnPercent: 90 })
+    expect(propertyBody(form({ acquisitionCost: '', acquisitionCostSaved: '320.000,00' }))).toMatchObject({ buildingAcquisitionCostCents: null })
+  })
+  test('kein Betrag oder kein Prozentsatz: Meldung am Feld', () => {
+    const r = propertyBody(form({ acquisitionCost: 'viel', acquisitionWarn: '120' }))
+    expect('problems' in r && r.problems.map((p) => p.field)).toEqual(['acquisitionCost', 'acquisitionWarn'])
+  })
+  test('der gespeicherte Stand steht im Formular und geht unverändert nicht mit', () => {
+    const f = propertyToForm({ name: 'H', address: '', kind: 'mfh', landlordName: null, iban: null, paymentDeadlineDays: null, buildingAcquisitionCostCents: 32_000_000, acquisitionWarnPercent: 75 } as Property)
+    expect(f.acquisitionCost).toBe(f.acquisitionCostSaved)
+    expect(propertyBody(form({ acquisitionCost: f.acquisitionCost, acquisitionCostSaved: f.acquisitionCostSaved }))).not.toHaveProperty('buildingAcquisitionCostCents')
+    expect(propertyBody(form({ acquisitionCost: f.acquisitionCost }))).toMatchObject({ buildingAcquisitionCostCents: 32_000_000 })
+    expect(f.acquisitionWarn).toBe('75')
   })
 })

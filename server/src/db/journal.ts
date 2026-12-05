@@ -104,7 +104,9 @@ export function journalSchema(connection: Pick<Connection, 'rows'>): JournalSche
 // Verweise ohne Fremdschlüssel, die der Verlauf trotzdem mit Namen zeigt und dem Objekt zuordnet (#801, PR 5, Schritt
 // 0120: `documents.equipment_id` und `work_id`; das Repository leert sie selbst).
 const UNCONSTRAINED_PARENTS: Record<string, { table: string, column: string, to: string }[]> = {
-  documents: [{ table: 'equipment', column: 'equipment_id', to: 'id' }, { table: 'works', column: 'work_id', to: 'id' }],
+  documents: [{ table: 'equipment', column: 'equipment_id', to: 'id' }, { table: 'works', column: 'work_id', to: 'id' }, { table: 'damages', column: 'damage_id', to: 'id' }],
+  // #801, PR 7 (Schritt 0122): der Schaden einer Arbeit.
+  works: [{ table: 'damages', column: 'damage_id', to: 'id' }],
 }
 
 // Ein Wert für `json_object`. Ein BLOB lässt sich dort nicht ablegen („JSON cannot hold BLOB values“),
@@ -562,6 +564,7 @@ const LABEL: Record<string, (row: Image) => string | null> = {
   custom_reminders: (r) => text(r.title),
   // Ohne Beschreibung die Art und der Tag, deutsch wie überall in der Oberfläche
   works: (r) => text(r.description) ?? workDayLabel(r.kind, r.done_on),
+  damages: (r) => text(r.title),
 }
 
 // Eine aufgeteilte Rechnung (#455) hat keine eigene Bezeichnung: Sie heißt wie einer ihrer Teile, gesucht zuerst in der
@@ -659,7 +662,7 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   co2_statements: 'heating', co2_tenant_reliefs: 'heating', co2_refunds: 'heating', heating_monthly_info: 'heating',
   uploads: 'receipts', assessments: 'receipts', assessment_lines: 'receipts',
   documents: 'documents',
-  equipment: 'equipment', equipment_duty_settings: 'equipment', works: 'equipment', work_cost_items: 'equipment',
+  equipment: 'equipment', equipment_duty_settings: 'equipment', works: 'equipment', work_cost_items: 'equipment', damages: 'equipment',
   custom_reminders: 'reminders',
   closed_settlements: 'settlements', closed_settlement_history: 'settlements', closed_heating_settlements: 'settlements',
   closed_heating_settlement_history: 'settlements', letter_texts: 'settlements', property_letter_texts: 'settlements',

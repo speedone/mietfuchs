@@ -23,6 +23,8 @@ export type WorkForm = {
   byCommunity: boolean
   description: string
   note: string
+  // Kennung des Schadens, zu dem die Arbeit gehört (#801, PR 7), '' keiner
+  damageId: string
   costItemIds: string[]
 }
 export type WorkBody = {
@@ -35,6 +37,7 @@ export type WorkBody = {
   byCommunity: boolean
   description: string | null
   note: string | null
+  damageId: string | null
   costItemIds: string[]
 }
 type Option = { value: string; label: string }
@@ -43,11 +46,11 @@ export const WORK_KIND_OPTIONS: readonly Option[] = WORK_KINDS.map((k) => ({ val
 export const workKindLabel = (kind: WorkKind): string => WORK_KIND_LABELS[kind] ?? kind
 
 // Vorbelegt aus der Zeile, an der „Arbeit eintragen“ gewählt wurde: Gerät (und Pflicht), Wohnung oder Haus.
-export type WorkPreset = { place?: string; dutyKey?: string; kind?: WorkKind }
+export type WorkPreset = { place?: string; dutyKey?: string; kind?: WorkKind; damageId?: string }
 export function workFormOf(work: WorkEntry | null, today: string, preset: WorkPreset = {}): WorkForm {
   if (!work) {
     const kind: WorkKind | '' = preset.kind ?? (preset.dutyKey ? 'inspection' : '')
-    return { kind, doneOn: today, place: preset.place ?? '', dutyKey: preset.dutyKey ?? '', contractor: '', byCommunity: false, description: '', note: '', costItemIds: [] }
+    return { kind, doneOn: today, place: preset.place ?? '', dutyKey: preset.dutyKey ?? '', contractor: '', byCommunity: false, description: '', note: '', damageId: preset.damageId ?? '', costItemIds: [] }
   }
   return {
     kind: work.kind,
@@ -58,6 +61,7 @@ export function workFormOf(work: WorkEntry | null, today: string, preset: WorkPr
     byCommunity: work.byCommunity,
     description: work.description ?? '',
     note: work.note ?? '',
+    damageId: work.damageId ?? '',
     costItemIds: [...work.costItemIds],
   }
 }
@@ -166,6 +170,7 @@ export function workBody(form: WorkForm, today: string): Checked<WorkBody, WorkF
       byCommunity: form.byCommunity,
       description,
       note,
+      damageId: form.damageId === '' ? null : form.damageId,
       costItemIds: [...form.costItemIds],
     },
   }
@@ -173,7 +178,7 @@ export function workBody(form: WorkForm, today: string): Checked<WorkBody, WorkF
 
 export const WORK_STALE_FIELDS = {
   kind: 'Art', doneOn: 'Am', unitId: 'Wo', equipmentId: 'Wo', dutyKey: 'Erledigt die Prüfung', contractor: 'Ausgeführt von',
-  byCommunity: 'Durch die Gemeinschaft', description: 'Was wurde gemacht', note: 'Notiz', costItemIds: 'Kosten',
+  byCommunity: 'Durch die Gemeinschaft', description: 'Was wurde gemacht', note: 'Notiz', damageId: 'Zum Schaden', costItemIds: 'Kosten',
 } as const
 
 // ---------- Liste ----------

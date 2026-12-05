@@ -7,7 +7,7 @@ import { DUTY_SPECS, type DutyKey } from '../../shared/maintenance/catalog.ts'
 
 const work = (patch: Partial<WorkEntry> = {}): WorkEntry => ({
   id: 'w1', propertyId: 'p1', unitId: null, equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-03-04',
-  contractor: null, byCommunity: false, description: null, note: null, costItemIds: [], ...patch,
+  contractor: null, byCommunity: false, description: null, note: null, damageId: null, costItemIds: [], ...patch,
 })
 type Eq = Pick<Equipment, 'id' | 'label' | 'unitId' | 'removedOn' | 'kind'>
 const eq = (patch: Partial<Eq> = {}): Eq => ({ id: 'e1', label: 'Gastherme', unitId: 'u1', removedOn: null, kind: 'heating', ...patch })
@@ -46,7 +46,7 @@ describe('Arbeit: Formular', () => {
     const checked = workBody(form, '2026-12-05')
     expect(checked).toEqual({ body: {
       kind: 'maintenance', doneOn: '2026-03-04', unitId: null, equipmentId: 'e1', dutyKey: 'heating.maintenance', contractor: 'Firma',
-      byCommunity: false, description: null, note: null, costItemIds: ['c1'],
+      byCommunity: false, description: null, note: null, damageId: null, costItemIds: ['c1'],
     } })
   })
 

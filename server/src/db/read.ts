@@ -160,6 +160,9 @@ export async function readProperties(db: Executor): Promise<Property[]> {
     spreadRestYear: p.spreadRestYear,
     // Kappungsgrenzen-Verordnung (#191): nur mit Angabe, damit ein Objekt ohne sich liest wie vorher.
     ...(p.rentCapReduced !== null ? { rentCapReduced: p.rentCapReduced } : {}),
+    // Hinweis zur 15-%-Grenze (#801, PR 7): nur mit Angabe, damit ein Objekt ohne sich liest wie vorher.
+    ...(p.buildingAcquisitionCostCents !== null ? { buildingAcquisitionCostCents: p.buildingAcquisitionCostCents } : {}),
+    ...(p.acquisitionWarnPercent !== null ? { acquisitionWarnPercent: p.acquisitionWarnPercent } : {}),
     // Der Rhythmus (#208). Immer mitgeliefert, damit niemand ihn erraten muss.
     periodRules: { startMonth: p.periodStartMonth, changes: changes.get(p.id) ?? [] },
   }))
