@@ -17,7 +17,7 @@ import type { Executor } from './client.ts'
 import { readEquipment } from './equipment.ts'
 import { equipmentDutySettings, properties, units } from './schema.ts'
 import { isFullDay } from '../../../shared/equipment.ts'
-import { DUTY_INTERVAL_MAX, DUTY_KEYS_WITH_DUE_MONTH, DUTY_KEYS_WITH_OPTIMIZATION, DUTY_REASON_MAX } from '../../../shared/dutySettings.ts'
+import { DUTY_INTERVAL_MAX, DUTY_KEYS_WITH_DUE_MONTH, DUTY_KEYS_WITH_OPTIMIZATION, DUTY_REASON_MAX, OWN_INTERVAL_REFUSED } from '../../../shared/dutySettings.ts'
 import { kindSpec, type DutyKey } from '../../../shared/maintenance/catalog.ts'
 import { dutiesOf } from '../../../shared/maintenance/duties.ts'
 import type { EquipmentDutySetting } from '../../../shared/types.ts'
@@ -146,6 +146,9 @@ export async function saveDutySetting(db: Executor, equipmentId: string, dutyKey
 
 // Gilt der eigene Abstand? Gerechnet mit `dutiesOf` selbst, damit Fenster, Liste und Prüfung dieselbe Regel haben.
 async function requireIntervalApplies(db: Executor, eq0: NonNullable<Awaited<ReturnType<typeof readEquipment>>>, key: DutyKey, setting: EquipmentDutySetting, today: string): Promise<void> {
+  // Folgt der Termin nicht aus einem Abstand, sagt die Ablehnung den wahren Grund (Durchsicht S3).
+  const refused = OWN_INTERVAL_REFUSED[key]
+  if (refused) throw new DutySettingError(400, refused)
   const [property] = await db.select({ kind: properties.kind, state: properties.state }).from(properties).where(eq(properties.id, eq0.propertyId))
   const unitRows = await db.select({ id: units.id, name: units.name, parentUnitId: units.parentUnitId }).from(units).where(eq(units.propertyId, eq0.propertyId))
   const inputs = dutyInputsOf([setting])

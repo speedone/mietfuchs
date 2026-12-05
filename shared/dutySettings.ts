@@ -11,5 +11,12 @@ export const DUTY_REASON_MAX = 200
 export const DUTY_KEYS_WITH_DUE_MONTH: readonly DutyKey[] = ['elevator.main']
 export const DUTY_KEYS_WITH_OPTIMIZATION: readonly DutyKey[] = ['heating.check', 'heatPump.check']
 
+// Pflichten, deren Termin nicht aus einem eigenen Abstand folgt, mit dem Grund (Fenster ohne Feld, Server lehnt mit dem
+// Satz ab). Die Zwischenprüfung des Aufzugs liegt in der Mitte der Frist der Hauptprüfung (BetrSichV Anhang 2 Abschnitt 2
+// Nr. 4.3, Register `betrsichv.elevator-interim`; Durchsicht S3).
+export const OWN_INTERVAL_REFUSED: Readonly<Partial<Record<DutyKey, string>>> = {
+  'elevator.interim': 'Die Zwischenprüfung liegt in der Mitte der Frist der Hauptprüfung (BetrSichV Anhang 2 Abschnitt 2 Nr. 4.3). Einen eigenen Abstand stellen Sie bitte bei der Hauptprüfung ein.',
+}
+
 // Die Kennung der Pflicht eines Zählers (Eichfrist, Entwurf E14: gelesen aus `meters`, keine Einstellung).
 export const meterDutyId = (meterId: string): string => `meter:${meterId}:calibration`

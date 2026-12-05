@@ -3,7 +3,7 @@
 // shared/reminders.ts). Ob ein eigener Abstand gilt (bei gesetzlicher Frist nur kürzer), entscheidet der Server mit
 // `dutiesOf`; das Fenster sagt die Regel vorher.
 import type { Checked, Problem } from './formProblems'
-import { DUTY_INTERVAL_MAX, DUTY_KEYS_WITH_DUE_MONTH, DUTY_KEYS_WITH_OPTIMIZATION, DUTY_REASON_MAX } from '../../shared/dutySettings.ts'
+import { DUTY_INTERVAL_MAX, DUTY_KEYS_WITH_DUE_MONTH, DUTY_KEYS_WITH_OPTIMIZATION, DUTY_REASON_MAX, OWN_INTERVAL_REFUSED } from '../../shared/dutySettings.ts'
 import { isFullDay } from '../../shared/equipment.ts'
 import type { DutyKey } from '../../shared/maintenance/catalog.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
@@ -37,8 +37,9 @@ export const asksOptimization = (item: Pick<DutyListItem, 'dutyKey'>): boolean =
 
 // Ein eigener Abstand nur, wo `dutiesOf` ihn rechnet: bei einer Empfehlung und einer Pflicht ohne festen Abstand frei
 // (dort ist der Abstand eine Herstellerangabe, die Angabe am Gerät geht vor, Durchsicht S2), bei einer gesetzlichen Frist
-// nur kürzer; eine Information hat keinen.
-export function intervalRule(item: Pick<DutyListItem, 'rank' | 'intervalMonths' | 'setting'>): 'free' | 'shorter' | null {
+// nur kürzer; eine Information und eine Pflicht aus `OWN_INTERVAL_REFUSED` haben keinen.
+export function intervalRule(item: Pick<DutyListItem, 'dutyKey' | 'rank' | 'intervalMonths' | 'setting'>): 'free' | 'shorter' | null {
+  if (Object.hasOwn(OWN_INTERVAL_REFUSED, item.dutyKey)) return null
   if (item.rank === 'recommended' || item.rank === 'dutyNoInterval') return 'free'
   if (item.rank === 'due' && (item.intervalMonths !== null || item.setting?.intervalMonths != null)) return 'shorter'
   return null
@@ -50,7 +51,7 @@ export const INTERVAL_HINTS = {
 } as const
 
 // Der Satz am Feld „Eigener Abstand“; `null` ohne Feld.
-export function intervalHint(item: Pick<DutyListItem, 'rank' | 'intervalMonths' | 'setting'>): string | null {
+export function intervalHint(item: Pick<DutyListItem, 'dutyKey' | 'rank' | 'intervalMonths' | 'setting'>): string | null {
   const rule = intervalRule(item)
   if (rule === null) return null
   if (item.rank === 'dutyNoInterval') return 'Leer lassen für den üblichen Abstand. Nennt der Hersteller für dieses Gerät einen kürzeren, tragen Sie ihn hier ein.'

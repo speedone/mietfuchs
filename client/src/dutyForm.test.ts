@@ -72,3 +72,10 @@ test('Termin: Rumpf mit Ort, für alle Objekte nur beim Anlegen und dann ohne Or
   const bad = reminderBody({ ...reminderFormOf(null), repeatMonths: '200' }, true)
   expect('problems' in bad && bad.problems.map((p) => p.field)).toEqual(['title', 'dueOn', 'repeatMonths'])
 })
+
+// Durchsicht S3: Die Zwischenprüfung des Aufzugs liegt in der Mitte der Frist der Hauptprüfung; ein eigener Abstand dort
+// wirkte nicht. Kein Feld; der eigene Abstand gehört zur Hauptprüfung.
+test('eigener Abstand: kein Feld bei der Zwischenprüfung des Aufzugs', () => {
+  expect(intervalRule(item({ id: 'e1:elevator.interim', dutyKey: 'elevator.interim', intervalMonths: 12 }))).toBeNull()
+  expect(intervalHint(item({ id: 'e1:elevator.interim', dutyKey: 'elevator.interim', intervalMonths: 12 }))).toBeNull()
+})

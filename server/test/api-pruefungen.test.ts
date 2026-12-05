@@ -161,6 +161,14 @@ test('Prüfungen: zwei Fenster, eine Einstellung; der zweite Stand wird abgelehn
   })
 })
 
+// Durchsicht S3: Ein eigener Abstand bei der Zwischenprüfung wirkt nicht; die Ablehnung nennt den wahren Grund.
+test('Prüfungen: Zwischenprüfung des Aufzugs ohne eigenen Abstand, mit Grund', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const lift = await post<Equipment>(s, '/api/equipment', { unitId: null, kind: 'elevator', quantity: 1, installedOn: '2020-05-01' })
+    await refused(await send(s, 'PUT', `/api/equipment/${lift.id}/duties/elevator.interim`, { intervalMonths: 6 }), 400, /Mitte der Frist der Hauptprüfung.*bei der Hauptprüfung ein/)
+  })
+})
+
 test('Demnächst fällig: Pflicht und eigener Termin, ohne Information und ohne Erledigtes', async () => {
   await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
     const unit = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })
