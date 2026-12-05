@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { api, errorText, fmtDate } from '../api'
 import { sameDraft } from '../draft'
 import { documentKindFor } from '../documentForm'
-import { withProperty } from '../property'
+import { useOptionalProperty, withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
 import type { CostItem, Damage, Equipment, Unit, WorkEntry } from '../../../shared/types.ts'
 import { workDamageOptions } from '../damageForm'
@@ -54,7 +54,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   const toast = useToast()
   const confirm = useConfirm()
   const creating = work === null
-  const places = workPlaceOptions(units, equipment, form.place)
+  const places = workPlaceOptions(units, equipment, form.place, useOptionalProperty()?.property?.kind)
   const duties = workDutyOptions(equipment, form)
   const targets = workDutyTargets(units, equipment, form)
   const damageChoices = damages.length > 0 || form.damageId !== '' ? workDamageOptions(damages, form.damageId) : null

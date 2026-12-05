@@ -62,7 +62,7 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
   const spec = kindSpec(form.kind)
   const unitOrNull = unitId === HOUSE ? null : unitId
   const kinds = equipmentKindOptions(place, eq?.kind)
-  const places = placeOptions(units, eq ? eq.unitId : null)
+  const places = placeOptions(units, eq ? eq.unitId : null, propertyKind)
   const ownPlants = plants.filter((p) => propertyId === null || p.propertyId === propertyId)
   const plantOptions = [{ value: '', label: 'Keine' }, ...ownPlants.map((p) => ({ value: p.id, label: p.name }))]
   if (form.heatingPlantId !== '' && !plantOptions.some((o) => o.value === form.heatingPlantId)) plantOptions.push({ value: form.heatingPlantId, label: 'Andere Anlage' })

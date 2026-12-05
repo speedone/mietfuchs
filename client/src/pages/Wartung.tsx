@@ -134,7 +134,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const dwellings = smokeAlarmUnits(ownUnits, tenancies ?? [])
   const unitIds = new Set(ownUnits.map((u) => u.id))
   const ownTenancies = (tenancies ?? []).filter((t) => unitIds.has(t.unitId))
-  const areas = equipmentAreas(all, ownUnits, today, withRemoved)
+  const areas = equipmentAreas(all, ownUnits, today, withRemoved, property?.kind)
   const hidden = removedCount(all, today)
   const done = () => { setEditing(null); setStamp((n) => n + 1); void reload() }
   // Zurück aus „Rechnung erfassen“ (Praxisrunde B): das Fenster der Arbeit bzw. des Schadens wieder öffnen, sobald frisch geladen

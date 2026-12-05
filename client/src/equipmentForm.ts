@@ -54,10 +54,12 @@ export function answerOptions(question: keyof EquipmentAnswers, stock?: { unitCo
   return null
 }
 
-// Der Ort: das ganze Haus oder eine Wohnung des Objekts; der gespeicherte steht immer darin.
+// Der Ort: das ganze Haus oder eine Wohnung des Objekts; der gespeicherte steht immer darin. Bei einer
+// Eigentumswohnung ist „das Haus“ das Gemeinschaftseigentum (Praxisrunde A).
 export const HOUSE = ''
-export function placeOptions(units: readonly Unit[], current: string | null): readonly Option<string>[] {
-  const options = [{ value: HOUSE, label: 'Ganzes Haus' }, ...units.map((u) => ({ value: u.id, label: u.name }))]
+export const houseLabel = (propertyKind?: PropertyKind | null): string => propertyKind === 'etw' ? 'Gemeinschaftseigentum' : 'Ganzes Haus'
+export function placeOptions(units: readonly Unit[], current: string | null, propertyKind?: PropertyKind | null): readonly Option<string>[] {
+  const options = [{ value: HOUSE, label: houseLabel(propertyKind) }, ...units.map((u) => ({ value: u.id, label: u.name }))]
   return current === null || options.some((o) => o.value === current) ? options : [...options, { value: current, label: 'Andere Wohnung' }]
 }
 
@@ -314,11 +316,11 @@ export function historyOf(eq: Equipment, all: readonly Equipment[]): string | nu
 
 // Je Bereich eine Karte (Entwurf 10.2): „Ganzes Haus“, dann jede Wohnung in der Reihenfolge der Liste. Ausgebaute und
 // ersetzte Geräte nur mit `withRemoved`.
-export function equipmentAreas(all: readonly Equipment[], units: readonly Unit[], today: string, withRemoved: boolean): EquipmentArea[] {
+export function equipmentAreas(all: readonly Equipment[], units: readonly Unit[], today: string, withRemoved: boolean, propertyKind?: PropertyKind | null): EquipmentArea[] {
   const shown = all.filter((e) => withRemoved || !isRemoved(e, today))
   const rowsOf = (unitId: string | null) => shown.filter((e) => e.unitId === unitId).map((eq) => ({ eq, history: historyOf(eq, all) }))
   return [
-    { key: 'house', title: 'Ganzes Haus', unitId: null, rows: rowsOf(null) },
+    { key: 'house', title: houseLabel(propertyKind), unitId: null, rows: rowsOf(null) },
     ...units.map((u) => ({ key: u.id, title: u.areaM2 ? `${u.name} (${String(u.areaM2).replace('.', ',')} m²)` : u.name, unitId: u.id, rows: rowsOf(u.id) })),
   ]
 }

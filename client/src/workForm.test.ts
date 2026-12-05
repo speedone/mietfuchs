@@ -77,6 +77,7 @@ describe('Arbeit: Auswahlfelder enthalten den gespeicherten Wert', () => {
     expect(workPlaceOptions(units, [eq(), removed], 'equipment:e2').map((o) => o.value)).toContain('equipment:e2')
     expect(workPlaceOptions(units, [], 'equipment:gone').at(-1)).toEqual({ value: 'equipment:gone', label: 'Nicht mehr vorhanden' })
     expect(workPlaceOptions(units, [eq()], '')[3]?.label).toBe('Gastherme (EG)')
+    expect(workPlaceOptions(units, [], '', 'etw')[0]?.label).toBe('Gemeinschaftseigentum')
   })
 
   it('Prüfpflicht: nur die Pflichten des Geräts, nur bei Prüfung oder Wartung, die gespeicherte immer', () => {

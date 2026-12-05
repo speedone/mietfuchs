@@ -15,7 +15,8 @@ import { isFullDay } from '../../shared/equipment.ts'
 import { isNotAllocable } from '../../shared/categories.ts'
 import { DUTY_SPECS, kindSpec, type DutyKey } from '../../shared/maintenance/catalog.ts'
 import { mayFulfilDuty, WORK_CONTRACTOR_MAX, WORK_DESCRIPTION_MAX, WORK_KIND_LABELS, WORK_KINDS, WORK_NOTE_MAX, isWorkKind } from '../../shared/works.ts'
-import type { CostItem, CostsByUnit, Equipment, Unit, WorkEntry, WorkKind } from '../../shared/types.ts'
+import type { CostItem, CostsByUnit, Equipment, PropertyKind, Unit, WorkEntry, WorkKind } from '../../shared/types.ts'
+import { houseLabel } from './equipmentForm'
 
 export type WorkField = 'kind' | 'doneOn' | 'contractor' | 'description' | 'note' | 'dutyEquipmentIds'
 export type WorkForm = {
@@ -103,11 +104,11 @@ export function workPresetForDuties(items: readonly { equipmentId: string | null
 }
 
 // Ganzes Haus, alle Geräte einer Art, die Wohnungen, die eingebauten Geräte; ein ausgebautes nur, wenn die Arbeit es nennt.
-export function workPlaceOptions(units: readonly Pick<Unit, 'id' | 'name'>[], equipment: readonly Pick<Equipment, 'id' | 'label' | 'unitId' | 'removedOn' | 'kind'>[], current: string): Option[] {
+export function workPlaceOptions(units: readonly Pick<Unit, 'id' | 'name'>[], equipment: readonly Pick<Equipment, 'id' | 'label' | 'unitId' | 'removedOn' | 'kind'>[], current: string, propertyKind?: PropertyKind | null): Option[] {
   const kinds = groupKinds(equipment)
   if (current.startsWith('kind:') && !kinds.includes(current.slice('kind:'.length))) kinds.push(current.slice('kind:'.length))
   const options: Option[] = [
-    { value: '', label: 'Ganzes Haus' },
+    { value: '', label: houseLabel(propertyKind) },
     ...kinds.map((k) => ({ value: `kind:${k}`, label: `Alle ${kindSpec(k).plural} (${equipment.filter((e) => e.kind === k && isActive(e)).length})` })),
     ...units.map((u) => ({ value: `unit:${u.id}`, label: `Wohnung ${u.name}` })),
     ...equipment.filter((e) => !e.removedOn || current === `equipment:${e.id}`).map((e) => {

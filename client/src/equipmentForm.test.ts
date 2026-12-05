@@ -4,6 +4,7 @@ import {
   CONDITION_OPTIONS, OWNERSHIP_OPTIONS, answerOptions, emptyEquipmentForm, emptySmokeAlarmsForm, equipmentAreas, equipmentFormBody,
   equipmentKindOptions, formFromEquipment, smokeAlarmUnits, historyOf, parsePartialDate, partialDateLabel, removedCount, renewBody, renewFormOf,
   asksLastDone, responsibleOptions, smokeAlarmsBody, tenantFixtureFeatures, withKind,
+  placeOptions,
 } from './equipmentForm'
 
 const eq = (over: Partial<Equipment> & Pick<Equipment, 'id'>): Equipment => ({
@@ -214,6 +215,10 @@ describe('Die Seite', () => {
     expect(areas[1].rows.map((r) => r.eq.id)).toEqual(['b'])
     expect(equipmentAreas([first, second, house], units, '2026-12-05', true)[1].rows.map((r) => r.eq.id)).toEqual(['a', 'b'])
     expect(removedCount([first, second, house], '2026-12-05')).toBe(1)
+    // Praxisrunde A: Bei einer Eigentumswohnung heißt der Ort „Gemeinschaftseigentum“.
+    expect(equipmentAreas([house], units, '2026-12-05', false, 'etw')[0].title).toBe('Gemeinschaftseigentum')
+    expect(placeOptions(units, null, 'etw')[0].label).toBe('Gemeinschaftseigentum')
+    expect(placeOptions(units, null, 'mfh')[0].label).toBe('Ganzes Haus')
   })
 })
 
