@@ -48,7 +48,10 @@ test('Kalenderdatei: alle Objekte oder eines, ganztägig, ohne Namen und Beträg
     assert.ok(titles.includes('SUMMARY:Gartenweg 3: Abrechnung 2025 versenden (Frist)'))
     assert.ok(titles.includes('SUMMARY:Gartenweg 3: Neue Stufe der Staffelmiete\\, EG'))
     assert.equal(titles.filter((t) => t.includes('Versicherung prüfen')).length, 1)
-    for (const word of ['Erika', 'Mustermann', 'Krause', '840', '800', '€']) assert.equal(unfold(all).includes(word), false, word)
+    // Nur Textfelder: DTSTAMP und UID tragen Uhrzeit und Kennungen, „800“ stand dort um 18:00:08 (CI rot)
+    const texts = unfold(all).split('\r\n').filter((l) => /^(SUMMARY|DESCRIPTION|LOCATION)[:;]/.test(l)).join('\n')
+    assert.ok(texts.length > 0)
+    for (const word of ['Erika', 'Mustermann', 'Krause', '840', '800', '€']) assert.equal(texts.includes(word), false, word)
 
     const named = await (await fetch(`${s.base}/api/calendar.ics?names=1`)).text()
     assert.ok(unfold(named).includes('Mieter: Erika Mustermann'))
