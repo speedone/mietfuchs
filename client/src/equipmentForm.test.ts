@@ -32,7 +32,7 @@ describe('Auswahlfelder der Ausstattung', () => {
   it('nennt in der Voreinstellung der Zuständigkeit, wer es dann ist', () => {
     expect(responsibleOptions({ ownership: '' }, 'u1', 'mfh')[0].label).toBe('Vermieter (Vorgabe)')
     expect(responsibleOptions({ ownership: 'tenant' }, 'u1', 'mfh')[0].label).toBe('Mieter (Vorgabe)')
-    expect(responsibleOptions({ ownership: '' }, null, 'etw')[0].label).toBe('Eigentümergemeinschaft (Vorgabe)')
+    expect(responsibleOptions({ ownership: '' }, null, 'etw')[0].label).toBe('Gemeinschaft (Vorgabe)')
   })
 })
 
