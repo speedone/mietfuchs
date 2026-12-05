@@ -1062,7 +1062,8 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
                       />
                     )}
                     {r.newTenants.map((n) => {
-                      const ask = n.ask === 'named' ? 'im Vertrag ausdrücklich genannt?' : 'Trägt sie diese Kosten laut Vertrag?'
+                      const ask = n.ask === 'named' ? 'im Vertrag ausdrücklich genannt?'
+                        : n.ask === 'keyAgreed' ? 'Sieht der Mietvertrag die Verteilung nach Anzahl der Geräte vor?' : 'Trägt sie diese Kosten laut Vertrag?'
                       const name = `${n.unitId}-${n.tenancyId}-${r.source.id}`
                       const set = (answer: boolean) => updateCarry(i, { newTenants: r.newTenants.map((x) => (x === n ? { ...x, answer } : x)) })
                       return (
