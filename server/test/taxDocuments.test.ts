@@ -59,3 +59,30 @@ test('Steuer-ZIP: Ein Vertrag zu einem Mietverhältnis ohne lesbaren Beginn zäh
   assert.deepEqual(planTaxDocuments(docs, spans, 'p1', 2025).files, [])
   assert.deepEqual(planTaxDocuments(docs, spans, 'p1', 2019).files.map((f) => f.zipPath), ['Verträge/2019-04-01 Mietvertrag.pdf'])
 })
+
+// Festhalte-Test vor dem Umbau auf `00 Dauerunterlagen` (#802, Plan Task 5 Schritt 1): welche Dateien je Jahr ins
+// Steuer-ZIP kommen. Der Umbau ändert die Pfade, nicht die Menge; einzige gewollte Ausnahme ist die Versicherung, die
+// nach Entwurf 6 dauerhaft gilt (Prüfung dazu unten).
+const PINNED_STOCK = [
+  doc('mv', { kind: 'mietvertrag', tenancyId: 't2', date: '2018-12-01', permanent: true }),
+  doc('na', { kind: 'nachtrag', tenancyId: 't2', date: '2021-06-01', permanent: true }),
+  doc('ku', { kind: 'kuendigung', tenancyId: 't2', date: '2023-09-30', permanent: true }),
+  doc('sp', { kind: 'stellplatzvertrag', date: '2020-04-01', permanent: true }),
+  doc('fo', { kind: 'foto', date: '2021-08-01' }),
+  doc('vs', { kind: 'versicherung', date: '2020-01-15', permanent: true }),
+]
+const PINNED_FILES: Record<number, string[]> = {
+  2019: ['mv', 'na', 'ku'],
+  2020: ['mv', 'na', 'ku', 'sp', 'vs'],
+  2021: ['mv', 'na', 'ku', 'fo'],
+  2022: ['mv', 'na', 'ku'],
+  2023: ['mv', 'na', 'ku'],
+  2024: [],
+}
+const filesOf = (plan: { files: { file: string }[] }): string[] => plan.files.map((f) => f.file.replace(/0*-.*$/, '')).sort()
+
+test('Steuer-ZIP: Menge der Dateien je Jahr 2019 bis 2024 (festgehalten vor dem Umbau)', () => {
+  for (const [year, expected] of Object.entries(PINNED_FILES)) {
+    assert.deepEqual(filesOf(planTaxDocuments(PINNED_STOCK, tenancies, 'p1', Number(year))), [...expected].sort(), year)
+  }
+})
