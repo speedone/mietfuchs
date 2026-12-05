@@ -120,9 +120,30 @@ test('Kalenderdatei: Faltung nach 75 Oktetten, Fortsetzung mit Leerzeichen, nie 
   for (const raw of calendarText([entry(long)], { stamp: STAMP, names: true }).split('\r\n')) assert.ok(Buffer.byteLength(raw, 'utf8') <= 75, raw)
 })
 
-test('Kalenderdatei: ohne Einträge ein gültiger leerer Kalender', () => {
+// Durchsicht K1: Streng nach RFC 5545 (3.6) braucht ein Kalender mindestens eine Komponente; ohne Termin steht bewusst
+// nur der Rahmen da, statt eines erfundenen Platzhalters im Kalender des Nutzers.
+test('Kalenderdatei: ohne Einträge nur der Rahmen, ohne Platzhalter-Termin', () => {
   const lines = linesOf(calendarText([], { stamp: STAMP, names: false }))
   assert.equal(lines[0], 'BEGIN:VCALENDAR')
   assert.equal(lines.at(-1), 'END:VCALENDAR')
   assert.equal(lines.includes('BEGIN:VEVENT'), false)
+})
+
+// Durchsicht K2: Ein Kalender übernimmt eine geänderte Fassung derselben UID nur mit höherer SEQUENCE. Sie wächst mit dem
+// Zeitpunkt der Datei (Minuten seit 2026), nie mit dem Inhalt: ein Hash wäre nicht monoton.
+test('Kalenderdatei: SEQUENCE wächst mit dem Zeitpunkt der Datei, gleich bei gleichem Zeitpunkt', () => {
+  const sequence = (stamp: Date): number => Number(field(eventsOf(calendarText([entry(custom)], { stamp, names: false }))[0] ?? [], 'SEQUENCE')?.slice('SEQUENCE:'.length))
+  const first = sequence(STAMP)
+  assert.ok(Number.isInteger(first) && first > 0, String(first))
+  assert.equal(sequence(new Date(STAMP.getTime() + 30_000)), first, 'in derselben Minute gleich')
+  assert.ok(sequence(new Date(STAMP.getTime() + 60 * 60_000)) > first)
+  assert.ok(sequence(new Date('2100-01-01T00:00:00Z')) < 2 ** 31, 'passt in eine 32-Bit-Zahl')
+  assert.equal(sequence(new Date('2020-01-01T00:00:00Z')), 0, 'eine falsche Uhr gibt keine negative Zahl')
+})
+
+// Durchsicht K3: UID ist TEXT (RFC 5545, 3.8.4.7) und wird maskiert wie jeder Text.
+test('Kalenderdatei: UID maskiert Komma, Semikolon und Backslash', () => {
+  const odd: UpcomingDeadline = { ...custom, id: 'custom:a,b;c\\d', reminderId: 'a,b;c\\d' }
+  const [event] = eventsOf(calendarText([entry(odd)], { stamp: STAMP, names: false }))
+  assert.equal(field(event ?? [], 'UID'), 'UID:p1:custom:a\\,b\\;c\\\\d:2027-03-31@mietfuchs')
 })

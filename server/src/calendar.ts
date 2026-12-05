@@ -59,6 +59,11 @@ export function foldLine(line: string): string {
 }
 
 const dateValue = (day: string): string => day.replaceAll('-', '')
+// SEQUENCE (RFC 5545, 3.8.7.4; Durchsicht K2): Ein Kalender übernimmt eine geänderte Fassung derselben UID nur mit
+// höherer Zahl. Gezählt in Minuten seit 2026 nach dem Zeitpunkt der Datei, also bei jeder neuen Datei höher, auch ohne
+// Änderung; ein Hash des Inhalts wäre nicht monoton. Passt bis über das Jahr 4000 in eine 32-Bit-Zahl, nie negativ.
+const SEQUENCE_EPOCH = Date.UTC(2026, 0, 1)
+const sequenceOf = (at: Date): number => Math.max(0, Math.floor((at.getTime() - SEQUENCE_EPOCH) / 60_000))
 const stampValue = (at: Date): string => `${at.toISOString().slice(0, 19).replace(/[-:]/g, '')}Z`
 
 // Titel und Text eines Eintrags. Wohnung und Gerät gehören zum Titel, der Mieter nie.
@@ -135,6 +140,8 @@ const allProperties = (item: UpcomingDeadline): boolean => item.kind === 'custom
 
 // Die ganze Datei. Ein Termin für alle Objekte steht einmal da, auch wenn er in jedem Objekt vorkommt.
 export function calendarText(entries: readonly CalendarEntry[], { stamp, names }: CalendarOptions): string {
+  // Ohne Einträge nur der Rahmen: Streng nach RFC 5545 (3.6) fehlt dann eine Komponente, aber ein erfundener
+  // Platzhalter stünde im Kalender des Nutzers (Durchsicht K1).
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -149,6 +156,7 @@ export function calendarText(entries: readonly CalendarEntry[], { stamp, names }
   ]
   const seen = new Set<string>()
   const at = stampValue(stamp)
+  const sequence = sequenceOf(stamp)
   for (const { item, propertyId, propertyName } of entries) {
     const wording = wordingOf(item)
     if (!wording) continue
@@ -159,11 +167,12 @@ export function calendarText(entries: readonly CalendarEntry[], { stamp, names }
     const description = [...wording.details, ...(names ? wording.personal : [])].join('\n')
     lines.push(
       'BEGIN:VEVENT',
-      `UID:${uid}`,
+      // UID ist TEXT (3.8.4.7) und wird maskiert wie jeder Text (Durchsicht K3)
+      `UID:${escapeText(uid)}`,
       `DTSTAMP:${at}`,
       `DTSTART;VALUE=DATE:${dateValue(item.date)}`,
       `DTEND;VALUE=DATE:${dateValue(dayAfter(item.date))}`,
-      'SEQUENCE:0',
+      `SEQUENCE:${sequence}`,
       'TRANSP:TRANSPARENT',
       `SUMMARY:${escapeText(`${scope}: ${wording.title}`)}`,
       `DESCRIPTION:${escapeText(description)}`,
