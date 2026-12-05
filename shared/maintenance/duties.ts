@@ -120,7 +120,15 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
   // Liegt ein Stichtag in dem Zeitraum, den ein ungenaues Einbaudatum meint, ist offen, auf welcher Seite der Einbau liegt.
   const straddles = (lastBefore: string): boolean => installed !== null && installedLast !== null && installed <= lastBefore && installedLast > lastBefore
   const VAGUE = 'Einbaudatum genauer angeben; bis dahin gilt die frühere Frist.'
-  const lastDone = (key: DutyKey): string | null => ctx.done[key]?.on ?? null
+  // Ob der Termin einer Pflicht aus einer eingetragenen Prüfung folgt, auch einer anderen (die Zwischenprüfung des Aufzugs
+  // aus der Hauptprüfung): Nur ohne jede solche ist das Datum der letzten Prüfung „fehlt“ (Durchsicht M2).
+  let fromRecord = false
+  const recorded = (key: DutyKey): DutyDone | undefined => {
+    const d = ctx.done[key]
+    if (d) fromRecord = true
+    return d
+  }
+  const lastDone = (key: DutyKey): string | null => recorded(key)?.on ?? null
   const base = (key: DutyKey): string | null => lastDone(key) ?? installed
   // Eigener Abstand: bei einer Empfehlung frei, bei einer gesetzlichen Frist nur kürzer (Entwurf 5.2).
   const interval = (key: DutyKey, registered: number, rank: DutyRank): number => {
@@ -252,7 +260,7 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
       }
       case 'heating.optimization':
       case 'heatPump.optimization': {
-        const check = ctx.done[key === 'heatPump.optimization' ? 'heatPump.check' : 'heating.check']
+        const check = recorded(key === 'heatPump.optimization' ? 'heatPump.check' : 'heating.check')
         if (!check || check.optimizationNeeded !== true) return none('due', 'no')
         const own = lastDone(key)
         if (own !== null && own >= check.on) return none('due', 'no', 'Optimierung erledigt.')
@@ -299,7 +307,7 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
         // § 14 Abs. 5 BetrSichV: Die Frist beginnt mit dem Fälligkeitsmonat der letzten Hauptprüfung, bei früherer
         // Prüfung mit deren Monat. Ohne eingetragenen Fälligkeitsmonat wird er aus dem Einbau fortgeschrieben; ergibt
         // er sich nicht eindeutig, wird vorsichtig gerechnet und nach dem Prüfbuch gefragt.
-        const mainDone = ctx.done['elevator.main']
+        const mainDone = recorded('elevator.main')
         const doneMonth = mainDone ? monthStart(mainDone.on) : null
         const installMonth = installed === null ? null : monthStart(installed)
         const v = value(betrsichvElevatorMain, doneMonth ?? installMonth)
@@ -369,7 +377,9 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
 
   return kindSpec(eq.kind).duties.map((key) => {
     const spec = DUTY_SPECS[key]
+    fromRecord = false
     const c = compute(key)
+    const recordBased = fromRecord
     const setting = ctx.settings[key]
     const disabled = setting?.disabled?.trim()
     const override = setting?.dueOverride ?? null
@@ -392,7 +402,7 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
       responsible,
       costCategory: spec.costCategory,
       note: disabled ? disabled : c.note,
-      lastDoneMissing: applies !== 'no' && override === null && lastDone(key) === null && nextDue !== null && (c.intervalMonths !== null || c.calendarYears),
+      lastDoneMissing: applies !== 'no' && override === null && !recordBased && nextDue !== null && (c.intervalMonths !== null || c.calendarYears),
     }
   })
 }

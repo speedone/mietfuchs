@@ -469,3 +469,13 @@ test('Dativ der neuen Beschriftungen bleibt richtig', () => {
   assert.equal(deviceDative('stove'), 'Feuerstätten/Öfen')
   assert.equal(deviceDative('bathroom'), 'Bädern')
 })
+
+// Durchsicht M2: Ein Termin, der aus einer anderen eingetragenen Prüfung folgt, ist nicht „ohne Datum“. Die Zwischenprüfung
+// des Aufzugs rechnet von der Hauptprüfung; ist sie überfällig, steht sie nicht ruhig unter „Datum fehlt“.
+test('Aufzug: Zwischenprüfung aus der eingetragenen Hauptprüfung ist nicht lastDoneMissing', () => {
+  const d = duty(of('elevator', {}, { installedOn: '2010' }, { done: { 'elevator.main': { on: '2025-06-15' } }, today: '2026-12-05' }), 'elevator.interim')
+  assert.equal(d.lastDoneMissing, false)
+  assert.ok(d.nextDue !== null && d.nextDue < '2026-12-05', `Termin ${d.nextDue} sollte vorbei sein`)
+  // Ohne jede eingetragene Prüfung bleibt es „Datum fehlt“.
+  assert.equal(duty(of('elevator', {}, { installedOn: '2010' }, { today: '2026-12-05' }), 'elevator.interim').lastDoneMissing, true)
+})
