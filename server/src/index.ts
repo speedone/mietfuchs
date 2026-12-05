@@ -3402,7 +3402,7 @@ const stepSaveRoute = async (req: Request, res: Response) => {
 // Mieterhöhung (#191, PR 2): rechnen, nur lesend. Die Eingaben stehen im Rumpf; gerechnet wird über den gemerkten Bestand
 // (readStock) mit dem Tag des Servers. Geschrieben wird nichts, deshalb kein Satz im Verlauf (readData, nicht writeData).
 // PR 3: Die Antwort trägt die Marke (`planToken`), die das Anlegen eines Entwurfs mitschickt.
-async function rentIncreaseContextOf(db: Executor, tenancyId: string): Promise<{ tenancy: Tenancy; unit: Unit; property: Property | null } | null> {
+async function rentIncreaseContextOf(db: Executor, tenancyId: string): Promise<{ tenancy: Tenancy; unit: Unit; parent?: Unit; property: Property | null } | null> {
   const stock = await readStock(db)
   // Die Listen des Bestands mit vollem Typ (`Stock` schneidet sie mit denen des Schnappschusses).
   const tenancies: readonly Tenancy[] = stock.tenancies
@@ -3411,7 +3411,9 @@ async function rentIncreaseContextOf(db: Executor, tenancyId: string): Promise<{
   const tenancy = tenancies.find((t) => t.id === tenancyId)
   const unit = tenancy ? units.find((u) => u.id === tenancy.unitId) : undefined
   if (!tenancy || !unit) return null
-  return { tenancy, unit, property: properties.find((p) => p.id === unit.propertyId) ?? null }
+  // #316: Ein Zimmer hat die Art seiner Wohnung (`kindAt`).
+  const parent = unit.parentUnitId ? units.find((u) => u.id === unit.parentUnitId) : undefined
+  return { tenancy, unit, ...(parent ? { parent } : {}), property: properties.find((p) => p.id === unit.propertyId) ?? null }
 }
 const NO_TENANCY = 'Dieses Mietverhältnis gibt es nicht (mehr). Bitte laden Sie die Seite neu.'
 const NO_RENT_INCREASE = 'Diese Mieterhöhung gibt es nicht (mehr). Bitte laden Sie die Seite neu.'

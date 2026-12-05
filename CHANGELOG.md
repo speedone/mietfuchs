@@ -16,6 +16,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Monat oder ein Jahr ohne Platzhalter ist eine Warnung am Feld. Fest bleibt, was das Verlangen trägt; das Fenster sagt
   warum. Ein angelegtes Schreiben behält
   seine Texte. Ohne eigene Texte bleibt das Schreiben wortgleich.
+- Art der Einheit ([#316](https://github.com/speedone/mietfuchs/issues/316),
+  [#697](https://github.com/speedone/mietfuchs/issues/697)): An jeder Einheit lässt sich angeben, ob sie Wohnung, Gewerbe
+  (Laden, Praxis, Büro), Stellplatz oder Garage oder Lager oder Keller ist, bei einem Umbau ab einem Tag. Ohne Angabe
+  bleibt alles wie bisher. Für Gewerbe, Stellplatz und Lager gelten die Regeln für Wohnraum nicht: Die Mieterhöhung sagt
+  „Gilt nicht für diese Einheit“, die Kaution hat keine Grenze von drei Monatsmieten, das Anschreiben passt die
+  Vorauszahlung „nach Ihrem Vertrag“ an, und „Demnächst fällig“ nennt bei einer Abrechnung nur für Gewerbe das Datum als
+  Anhalt statt als Frist. Gewerbe bekommt keine Bescheinigung nach § 35a EStG. Bei Gewerbe heißt die Fläche Nutzfläche.
+  Die neue Kostenart „Sonstige, nur Gewerbe laut Vertrag“ verteilt Kosten, die nur der Gewerbemietvertrag umlegt, etwa
+  die Verwaltung, nur auf Gewerbeeinheiten; bei einem Umbau im Zeitraum trägt der Mieter sie nur für die Tage als Gewerbe.
 - Umsatzsteuer beim Gewerbe, erste Texte ([#316](https://github.com/speedone/mietfuchs/issues/316),
   [#697](https://github.com/speedone/mietfuchs/issues/697)): Das Lexikon erklärt unter „E-Rechnung für die Abrechnung
   2026 an Mieter mit Option“, dass eine ab 01.01.2027 ausgestellte Abrechnung 2026 an einen Gewerbemieter mit Option eine

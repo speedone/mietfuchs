@@ -1,7 +1,8 @@
-import type { CaretakerTask, CaretakerTaskSpan, CostItem, CostModel, HeatingModel, NotSettled, ParkingMode, RentDueRule, SelfSupplyKind, Tenancy, Unit } from './types'
+import type { CaretakerTask, CaretakerTaskSpan, CostItem, CostModel, HeatingModel, NotSettled, ParkingMode, RentDueRule, SelfSupplyKind, Tenancy, Unit, UnitKind } from './types'
 import { effectiveRentDue } from '../../shared/rentDue.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import { usageAt } from '../../shared/unitUsage.ts'
+import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
 import { overlapsOf } from '../../shared/tenancyOverlap.ts'
 import { andList } from '../../shared/wording.ts'
 import type { Problem } from './formProblems'
@@ -430,6 +431,13 @@ export function rentDueBody(form: RentDueForm, stored: Pick<Tenancy, 'rentDue' |
 // unwirksam, und Mietfuchs kennt den Vertrag nicht. Die Grenze rechnet `depositLimit` (shared/deposit.ts) aus den
 // Angaben des Formulars; was sich nicht lesen lässt, ergibt keinen Hinweis (die Prüfung der Staffel meldet es selbst).
 // „drei“ und „Dreifache“ stehen im Wortlaut von § 551 Abs. 1 BGB; die Zahl zum Rechnen kommt aus dem Register.
+// Die Art der Einheit eines Mietverhältnisses am Einzug (#316), ein Zimmer nach seiner Wohnung; ohne lesbaren Einzug heute.
+export function unitKindAtStart(units: readonly (Pick<Unit, 'id'> & KindUnit)[], unitId: string, start: string, today: string): UnitKind | null {
+  const u = units.find((x) => x.id === unitId)
+  if (!u) return null
+  return kindAt(u, /^\d{4}-\d{2}-\d{2}$/.test(start) ? start : today, u.parentUnitId ? units.find((x) => x.id === u.parentUnitId) : undefined)
+}
+export const DEPOSIT_NOT_RESIDENTIAL = 'Die Grenze von drei Monatsmieten gilt nur für Wohnraum (§ 551, § 578 BGB).'
 export function depositLimitHint(form: {
   deposit: string
   start: string
@@ -439,8 +447,11 @@ export function depositLimitHint(form: {
   // Stellplatz (#829): als eigener Posten zählt seine Miete am Beginn mit (depositLimit).
   parking?: ParkingMode | ''
   parkingRents?: readonly { from: string; amount: string }[]
-}): string | null {
+}, kind: UnitKind | null = null): string | null {
   const depositCents = parseEuro(form.deposit)
+  // E26 (#316): Die Art der Einheit am Einzug, gewählt als Gewerbe, Stellplatz oder Lager: Die Grenze gilt nicht; § 578
+  // BGB verweist nicht auf § 551 BGB. Ohne gewählte Art wie bisher.
+  if (isNonResidential(kind)) return form.deposit.trim() === '' || depositCents === null ? null : DEPOSIT_NOT_RESIDENTIAL
   if (form.deposit.trim() === '' || depositCents === null || !/^\d{4}-\d{2}-\d{2}$/.test(form.start)) return null
   const scheduleOf = (rows: readonly { from: string; amount: string }[]): { from: string; monthlyCents: number }[] => {
     const out: { from: string; monthlyCents: number }[] = []

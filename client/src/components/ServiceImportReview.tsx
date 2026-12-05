@@ -14,6 +14,7 @@ import {
 } from '../serviceImport'
 import { spansTwoYears } from '../../../shared/period.ts'
 import { HEATING_CATEGORY } from '../../../shared/heating.ts'
+import { GEWERBE_ONLY_CATEGORY } from '../../../shared/categories.ts'
 import { CATEGORIES, type HeatingPeriodView, type ServiceStatementExtraction } from '../types'
 import { ErrorSummary, useFormError } from './ErrorSummary'
 import { NoticeBox } from './Notice'
@@ -159,7 +160,7 @@ export default function ServiceImportReview({ x, file, ctx, view, co2 = true, on
                 Kostenart
                 <select aria-label={`Kostenart „${title}“`} value={d.category} onChange={(e) => setDraft(i, { category: [...CATEGORIES].find((c) => c === e.target.value) ?? '' })}>
                   <option value="">Bitte wählen …</option>
-                  {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  {CATEGORIES.filter((c) => c !== GEWERBE_ONLY_CATEGORY || c === d.category).map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </label>
               <label className="field">

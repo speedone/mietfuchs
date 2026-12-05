@@ -3,6 +3,7 @@
 // auseinander, schlüge die KI eine Kostenart vor, die die Oberfläche nicht kennt, oder eine
 // Kostenart landete in der Steuerübersicht unter „Sonstige Werbungskosten“, ohne dass es jemand
 // bemerkt. Dieser Test hält sie zusammen; aufgefallen ist die Lücke beim Hinzufügen von
+import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_HINT } from '../../shared/categories.ts'
 // „Heizung und Warmwasser“ (#93).
 
 import { test } from 'node:test'
@@ -15,7 +16,9 @@ import { GENERAL_POWER_CATEGORY } from '../../shared/operatingPower.ts'
 const sorted = (list: Iterable<string>) => [...list].sort()
 
 test('die Kostenarten sind in Oberfläche, KI-Schema und Anlage V dieselben', () => {
-  assert.deepEqual(sorted(EXTRACT_CATEGORIES), sorted(CATEGORIES), 'KI-Schema')
+  // #316: „nur Gewerbe laut Vertrag“ wählt nur der Vermieter; ein Beleg sagt nicht, was der Vertrag umlegt, und die KI soll
+  // eine Verwaltungsrechnung weiter als nicht umlagefähig lesen.
+  assert.deepEqual(sorted(EXTRACT_CATEGORIES), sorted(CATEGORIES.filter((c) => c !== GEWERBE_ONLY_CATEGORY)), 'KI-Schema')
   assert.deepEqual(sorted(Object.keys(ANLAGE_V_GROUP)), sorted(CATEGORIES), 'Anlage V')
 })
 
@@ -74,4 +77,13 @@ test('die Entnahme aus der Erhaltungsrücklage ist eine eigene Kostenart, in all
 
 test('Betriebsstrom: die Kostenart des Abzugs steht in der Liste der Kostenarten (Heizung PR 15)', () => {
   assert.ok(CATEGORIES.some((c) => c === GENERAL_POWER_CATEGORY))
+})
+
+test('#316 Kostenart „Sonstige, nur Gewerbe laut Vertrag“: in der Liste, umlagefähig, Hilfe nennt Vertrag und Verwaltung', () => {
+  assert.ok(CATEGORIES.includes(GEWERBE_ONLY_CATEGORY))
+  assert.equal(isNotAllocable(GEWERBE_ONLY_CATEGORY), false)
+  assert.match(GEWERBE_ONLY_HINT, /nach Ihrem Vertrag/)
+  assert.match(GEWERBE_ONLY_HINT, /Verwaltung/)
+  assert.match(GEWERBE_ONLY_HINT, /§ 578 BGB/)
+  assert.match(GEWERBE_ONLY_HINT, /BGH XII ZR 22\/07 Rn\. 16/)
 })

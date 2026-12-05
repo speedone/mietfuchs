@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import { DELETE_UNDO } from './unitForm'
 import { parseMonthText } from './monthText'
-import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, buildPersonHistory, buildSchedule, costModelBadge, costModelBody, defaultTenancyUnitId, notSettledText, overlapQuestion, parsePersons, partialMonthNote, prepaymentColumn, scheduleField, scheduleMonthText, showsFlatRates, startsSchedule, EMPTY_RENT_DUE, legalRentDue, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, documentsOnDelete, tenancyDeleteMessage, tenancyRequired } from './tenancyModel'
+import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, unitKindAtStart, buildPersonHistory, buildSchedule, costModelBadge, costModelBody, defaultTenancyUnitId, notSettledText, overlapQuestion, parsePersons, partialMonthNote, prepaymentColumn, scheduleField, scheduleMonthText, showsFlatRates, startsSchedule, EMPTY_RENT_DUE, legalRentDue, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, documentsOnDelete, tenancyDeleteMessage, tenancyRequired } from './tenancyModel'
 import type { Tenancy, Unit } from './types'
 
 test('die Staffel der Pauschale erscheint nur bei einer Pauschale', () => {
@@ -484,4 +484,27 @@ describe('Dokumente beim Löschen', () => {
     expect(choice?.keep).toBe('1 Dokument bleibt erhalten, im Ordner „<Wohnung> (gelöscht)“ unter Haus allgemein.')
     expect(choice?.deleteLabel).toBeNull()
   })
+})
+
+test('#316 E26 Kaution bei Gewerbe, Stellplatz oder Lager: keine Grenze, nur der Satz mit Fundstelle', () => {
+  const form = { deposit: '5.000,00', start: '2025-03-01', baseRents: [{ from: '', amount: '800,00' }], costModel: 'settlement' as const, heatingModel: 'settlement' as const }
+  const text = 'Die Grenze von drei Monatsmieten gilt nur für Wohnraum (§ 551, § 578 BGB).'
+  expect(depositLimitHint(form, 'gewerbe')).toBe(text)
+  expect(depositLimitHint({ ...form, deposit: '100,00' }, 'stellplatz')).toBe(text)
+  expect(depositLimitHint({ ...form, deposit: '' }, 'lager')).toBeNull()
+  // Art nicht gewählt oder Wohnung: wie heute.
+  expect(depositLimitHint(form, null)).toMatch(/§ 551 Abs\. 1 BGB erlaubt höchstens das Dreifache/)
+  expect(depositLimitHint(form, 'wohnung')).toMatch(/§ 551 Abs\. 1 BGB erlaubt höchstens das Dreifache/)
+})
+
+test('#316 Art am Einzug: Umbau zählt ab Tag, ein Zimmer fragt die Wohnung', () => {
+  const units = [
+    { id: 'l', name: 'Laden', areaM2: 100, participates: true, kind: 'gewerbe' as const, kindChanges: [{ from: '2026-01-01', kind: 'wohnung' as const }] },
+    { id: 'z', name: 'Zimmer', areaM2: 20, participates: true, parentUnitId: 'l' },
+  ]
+  expect(unitKindAtStart(units, 'l', '2025-03-01', '2026-12-05')).toBe('gewerbe')
+  expect(unitKindAtStart(units, 'l', '2026-03-01', '2026-12-05')).toBe('wohnung')
+  expect(unitKindAtStart(units, 'z', '2025-03-01', '2026-12-05')).toBe('gewerbe')
+  expect(unitKindAtStart(units, 'z', '', '2026-12-05')).toBe('wohnung')
+  expect(unitKindAtStart(units, 'x', '2025-03-01', '2026-12-05')).toBeNull()
 })

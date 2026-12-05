@@ -287,3 +287,22 @@ test('Prüfungen ohne Datum: eine Sammelzeile zur Information, Sprung in die Gru
   expect(row?.done).toBeUndefined()
   expect(row?.when).not.toMatch(/\d{2}\.\d{2}\.\d{4}/)
 })
+
+test('Abrechnungsfrist Gewerbe (#316, E19): angemessene Frist mit Urteil, nie abgelaufen, ohne § 556', () => {
+  const item = { kind: 'settlement', id: 'settlement:2024-01', date: '2025-12-31', period: calendarPeriod(2024), label: '2024', closed: false, nonResidential: true } as const
+  const [row] = upcomingRows(list(item))
+  expect(row?.level).toBe('info')
+  expect(row?.when).toBe('Anhalt: 31.12.2025 (seit 324 Tagen)')
+  expect(row?.detail).toBe('Noch nicht abgeschlossen. Abrechnung in angemessener Frist, in der Regel bis zwölf Monate nach Ende des Zeitraums, sofern Ihr Vertrag nichts anderes sagt; danach kann der Mieter die Vorauszahlungen einbehalten, Nachforderungen bleiben möglich (BGH XII ZR 22/07).')
+  expect(row?.detail).not.toMatch(/556|Ausschlussfrist/)
+  const [open] = upcomingRows(list({ ...item, date: '2026-12-31' }))
+  expect(open?.level).toBe('open')
+})
+
+test('Einwendungsfrist Gewerbe (#316, Durchsicht S2): ohne § 556 und ohne „ausgeschlossen“', () => {
+  const [row] = upcomingRows(list({ kind: 'objection', id: 'objection:2025-01', date: '2027-01-31', period: calendarPeriod(2025), label: '2025', sentAt: '2026-01-15', nonResidential: true }))
+  expect(row?.level).toBe('info')
+  expect(row?.detail).toMatch(/§ 578 BGB/)
+  expect(row?.detail).toMatch(/Vertrag/)
+  expect(row?.detail).not.toMatch(/556|ausgeschlossen/)
+})

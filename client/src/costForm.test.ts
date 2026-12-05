@@ -3,6 +3,9 @@ import { caretakerTenancies, doneByCaretakerHint, showsDoneByCaretaker } from '.
 import type { Tenancy } from './types'
 import { settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo } from './costForm'
 import { OPERATING_PART_LABEL, OPERATING_POWER_KEPT } from '../../shared/operatingPower.ts'
+import { categoryChoices } from './costForm'
+import { CATEGORIES } from './types'
+import { GEWERBE_ONLY_CATEGORY } from '../../shared/categories.ts'
 import { HEATING_PART_OPTIONS, deductionTaxYear, generalChoices, withGeneralChoice, deductionChoiceOf, deductionChoices, itemToForm as itemToFormOf, OPERATING_POWER_OPTIONS, showsDeductionLink, showsOperatingPower, withDeductionChoice, withOperatingPower, buildCostItemBody as buildBody } from './costForm'
 import type { CostItem as CostItemOf } from './types'
 import { calendarPeriod, calendarYearPeriod, periodKey } from '../../shared/period.ts'
@@ -1864,4 +1867,22 @@ describe('Vom Mieter als Hauswart erledigt', () => {
     expect(buildCostItemBody(form, units, 2025, [])).toMatchObject({ body: { doneByCaretaker: true } })
     expect(buildBody({ ...form, category: 'Grundsteuer' }, units, 2025, [])).toMatchObject({ body: { doneByCaretaker: false } })
   })
+})
+
+test('#316 Kostenart „nur Gewerbe laut Vertrag“: nur mit einer Gewerbeeinheit oder als gespeicherter Wert in der Auswahl', () => {
+  const flat = { id: 'w', name: 'W', areaM2: 60, participates: true }
+  const shop = { ...flat, id: 'l', kind: 'gewerbe' as const }
+  const later = { ...flat, id: 'u', kindChanges: [{ from: '2027-01-01', kind: 'gewerbe' as const }] }
+  expect(categoryChoices([flat], 'Grundsteuer')).not.toContain(GEWERBE_ONLY_CATEGORY)
+  expect(categoryChoices([flat], 'Grundsteuer')).toEqual(CATEGORIES.filter((c) => c !== GEWERBE_ONLY_CATEGORY))
+  expect(categoryChoices([flat, shop], 'Grundsteuer')).toContain(GEWERBE_ONLY_CATEGORY)
+  expect(categoryChoices([later], '')).toContain(GEWERBE_ONLY_CATEGORY)
+  expect(categoryChoices([flat], GEWERBE_ONLY_CATEGORY)).toContain(GEWERBE_ONLY_CATEGORY)
+})
+
+test('#316 Durchsicht M1: „nur Gewerbe laut Vertrag“ bietet nur Fläche, Einheiten, Personen, direkt und Anteile an', () => {
+  expect(costKeyOptions(['strom'], 'area', false, [], GEWERBE_ONLY_CATEGORY)).toEqual(['area', 'persons', 'units', 'direct', 'custom'])
+  // Ein schon gespeicherter anderer Schlüssel bleibt sichtbar (angezeigt = gespeichert); der Server lehnt ihn ab.
+  expect(costKeyOptions(['strom'], 'meter', false, [], GEWERBE_ONLY_CATEGORY)).toContain('meter')
+  expect(costKeyOptions(['strom'], 'area', false, [])).toContain('meter')
 })

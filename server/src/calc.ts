@@ -109,14 +109,15 @@ import type { TermId } from '../../shared/glossary.ts'
 import { allocationOf, comparablePrevious, sameAllocation, sameMeterRest, sameUnits } from '../../shared/allocation.ts'
 import { invoicesOf, possibleDuplicates, receiptedSources, separateService } from '../../shared/duplicates.ts'
 import { commonPeriod, tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
+import { daysOfKind, garageLike, isNonResidential, kindAt } from '../../shared/unitKind.ts'
 import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageFlags, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
-import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, RentDueInfo, RentDueRule, TaxSpread, UndistributedItem, UnitUsage } from '../../shared/types.ts'
+import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, RentDueInfo, RentDueRule, TaxSpread, UndistributedItem, UnitKind, UnitUsage } from '../../shared/types.ts'
 import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../../shared/deviceKey.ts'
 import { effectiveRentDue, FIRST_YEAR, holidaysCheckedOn, monthDue, rentDueOn, type MonthDue } from '../../shared/rentDue.ts'
 import { knownUnit, metersByUnitText, unitLabel, unitScale, type UnitScale } from '../../shared/meterUnits.ts'
 import { CALENDAR_RULES, calendarYearPeriod, contextOf, formatDayRange, periodContaining, periodDays, periodLabel, periodMonths, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, settlementPeriod, spansTwoYears, startYearOf, type PeriodContext } from '../../shared/period.ts'
 import { allowsPaidOn, paidOnSpan, paidOnYear, statedOutflowYear } from '../../shared/paidOn.ts'
-import { RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY } from '../../shared/categories.ts'
+import { GEWERBE_ONLY_CATEGORY, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY } from '../../shared/categories.ts'
 import { generatorEnergy, noCo2Supplier } from '../../shared/heatDelivery.ts'
 import { lineRoot, unitBasisValue, monthSpanText, plantRules, plantSpan, recommendedDeadline, requestMonth, sameBuilding, sameFuelLine, sameLine, sameSpan, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { heatingSnapshotFor, selfAt, snapshotFor, wayOf } from './snapshot.ts'
@@ -348,6 +349,10 @@ const noticeKinds = {
   'tv-signal.ended': { level: 'warning', title: 'Kabelfernsehen nicht mehr umlagefähig', rule: 'tv-signal', terms: ['cableTv', 'notAllocable'] },
   'tv-signal.new-system': { level: 'warning', title: 'Kabelfernsehen bei neuer Anlage nie umlagefähig', rule: 'tv-signal', terms: ['cableTv', 'notAllocable'] },
   'item.no-basis': { level: 'warning', title: 'Position geht ganz an den Vermieter', terms: ['distributionBasis'] },
+  // #316 (Durchsicht M2): Umbau im Zeitraum bei einer Position „nur Gewerbe laut Vertrag“; eine Auskunft, nichts ist falsch.
+  'gewerbe.only-kind-changed': { level: 'hint', title: 'Position nur für Gewerbe bei einem Umbau im Zeitraum', terms: ['distributionBasis'] },
+  // #316 (E26): eine Position „nur Gewerbe laut Vertrag“ ohne gewählte Gewerbeeinheit unter den Beteiligten.
+  'gewerbe.only-no-unit': { level: 'warning', title: 'Position nur für Gewerbe, aber kein Gewerbe beteiligt', terms: ['distributionBasis'] },
   'external.value-missing': { level: 'warning', title: 'Miteigentumsanteil oder Wohnfläche fehlt', terms: ['mea', 'homeownersStatement'] },
   'external.amount-mismatch': { level: 'hint', title: 'Betrag passt nicht zum Anteil', terms: ['homeownersStatement', 'mea'] },
   'amounts.exceed': { level: 'error', title: 'Einzelbeträge über dem Rechnungsbetrag', terms: ['individualAmounts'] },
@@ -1819,6 +1824,8 @@ export const ANLAGE_V_GROUP: Record<string, string | null> = {
   'Heizung und Warmwasser': 'Laufende Betriebskosten',
   'Sach- und Haftpflichtversicherung': 'Versicherungen',
   'Sonstige Betriebskosten': 'Sonstige Werbungskosten',
+  // #316: umgelegt nur bei Gewerbe laut Vertrag, steuerlich wie die übrigen sonstigen Kosten
+  'Sonstige, nur Gewerbe laut Vertrag': 'Sonstige Werbungskosten',
   'Nicht umlagefähig': 'Verwaltung & Instandhaltung',
   // #143: Die Zuführung zur Erhaltungsrücklage ist erst Werbungskosten, wenn und soweit die
   // Gemeinschaft sie für Erhaltungsmaßnahmen verausgabt (BFH, Urteil vom 14.01.2025, IX R 19/24).
@@ -3965,6 +3972,7 @@ function landlordRecipients(
     { key: 'flatRate', landlord: true, raw: sum('flatRate') },
     { key: 'inclusive', landlord: true, raw: sum('inclusive') },
     { key: 'notAgreed', landlord: true, raw: sum('notAgreed') },
+    ...(sum('notCommercial') !== 0 ? [{ key: 'notCommercial', landlord: true, raw: sum('notCommercial') }] : []),
     { key: 'outsideUnit', landlord: true, raw: sum('outsideUnit') + outside },
     { key: 'customRest', landlord: true, raw: custom },
     { key: 'mainMeterRest', landlord: true, raw: mainRest },
@@ -4265,7 +4273,35 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // lässt sich eine Garage von einer Wohnung mit vergessener Fläche nicht unterscheiden, und im
   // zweiten Fall wanderte der Anteil des Leerstands still zu den Mietern. Eine leere Garage warnt
   // dann eben; das ist der billigere Irrtum.
-  const isGarageLike = (u: SnapshotUnit): boolean => {
+  // **Mit gewählter Art entscheidet nur sie** (#316, shared/unitKind.ts): Stellplatz und Lager sind garagenähnlich, Wohnung
+  // und Gewerbe nicht; ohne Wahl (`null`) gilt die Vermutung unten unverändert. Maßgeblich ist die Art am Ende des
+  // Zeitraums (ein Zimmer fragt seine Wohnung).
+  // Die gewählte Art am Ende des Zeitraums, für die Statements (nur mit Wahl, sonst bleibt das Feld weg).
+  // #316: Die Art einer Einheit (ein Zimmer nach seiner Wohnung) und der letzte eigene Tag eines Mietverhältnisses im
+  // Zeitraum. Statement und Frist fragen die Art an diesem Tag (Durchsicht M2): Wer vor dem Umbau auszieht, behält seine Art.
+  const kindOn = (u: SnapshotUnit, day: string): UnitKind | null => kindAt(u, day, snapshot.rooms?.flatOf.get(u.id))
+  const lastDayIn = (t: Pick<SnapshotTenancy, 'end'>): string => (t.end !== null && compareText(t.end, yTo) < 0 ? t.end : yTo)
+  const firstDayIn = (t: Pick<SnapshotTenancy, 'start'>): string => (compareText(t.start, yFrom) > 0 ? t.start : yFrom)
+  const unitKindOf = (u: SnapshotUnit, t: Pick<SnapshotTenancy, 'end'>): { unitKind?: UnitKind } => {
+    const kind = kindOn(u, lastDayIn(t))
+    return kind === null ? {} : { unitKind: kind }
+  }
+  const gewerbeDays = (u: SnapshotUnit, from: string, to: string): number => daysOfKind(u, 'gewerbe', from, to, snapshot.rooms?.flatOf.get(u.id))
+  const everGewerbe = (u: SnapshotUnit): boolean => gewerbeDays(u, yFrom, yTo) > 0
+  // #316 (E26): „Sonstige, nur Gewerbe laut Vertrag“ geht nur an Einheiten, die im Zeitraum Gewerbe sind: Teilnehmer und
+  // vereinbarte Anteile werden darauf beschränkt; eine Direktzuordnung an eine andere Einheit trägt der Vermieter
+  // (`gewerbe.only-no-unit`, in der Verteilung). Wechselt die Art im Zeitraum, trägt der Mieter nur die Tage als Gewerbe
+  // (`kindCut` in der Verteilung, Hinweis `gewerbe.only-kind-changed`).
+  const gewerbeOnly = (c: SnapshotCostItem): SnapshotCostItem => {
+    if (c.category !== GEWERBE_ONLY_CATEGORY) return c
+    const ids = snapshot.units.filter((u) => (!c.participantUnitIds || c.participantUnitIds.includes(u.id)) && everGewerbe(u)).map((u) => u.id)
+    const shares = c.customShares ? Object.fromEntries(Object.entries(c.customShares).filter(([id]) => { const u = snapshot.units.find((x) => x.id === id); return u !== undefined && everGewerbe(u) })) : c.customShares
+    return { ...c, participantUnitIds: ids, ...(shares !== undefined ? { customShares: shares } : {}) }
+  }
+  // Die Position, wie sie erfasst ist, für den Vergleich mit dem Vorjahr (Durchsicht S1).
+  const recordedItem = new Map(snapshot.costItems.map((c) => [c.id, c]))
+  const isGarageLike = (u: SnapshotUnit): boolean => garageLike(kindAt(u, yTo, snapshot.rooms?.flatOf.get(u.id)), presumedGarageLike(u), u.areaM2)
+  const presumedGarageLike = (u: SnapshotUnit): boolean => {
     if (u.areaM2 > 0) return false
     // Mit Wechsel im Zeitraum (#259): eigene Personen ausdrücklich 0 und die vermietete Zeit ohne Personen.
     if (usageIn(u).phased) {
@@ -4730,6 +4766,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       tenantName: t.tenantName,
       unitId: t.unitId,
       unitName: t.unit.name,
+      ...unitKindOf(t.unit, t),
       persons: personsAt(t, to.toISOString().slice(0, 10)),
       personDays: personDaysInPeriod(t, yFrom, yTo),
       days: t.days,
@@ -4824,7 +4861,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // weil er das Einzige ist, was eine falsch eingegrenzte Ablage noch auffängt. Ohne ihn
   // rechnete ein Repository, das zu viel liefert, die Kosten mehrerer Jahre in eine Abrechnung,
   // und das fiele niemandem auf, weil jede Zeile für sich stimmig aussieht. Nicht entfernen.
-  const items = snapshot.costItems.filter((c) => c.period === period.key)
+  const items = snapshot.costItems.filter((c) => c.period === period.key).map(gewerbeOnly)
   // CO₂ beim Messdienst (Heizung PR 6): je Anlage und Heizperiode der Topf, und beim Vorwegabzug die
   // Zerlegung des Vermieterrests in der Position, in der L steckt. Vor der Verteilung, denn
   // `landlordRecipients` braucht sie.
@@ -6492,7 +6529,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const bookable =(t: SnapshotTenancy) => statements.has(t.id) && !notAgreed.has(t.id) && modelFor(t, item) === 'settlement'
     if (!carry) totalCostsCents += item.amountCents
     // Anders als im Vorjahr (#141)? Nur ein Hinweis, verteilt wird wie erfasst.
-    const keyChange = carry ? null : keyChangeText(item, snapshot.comparableCostItems ?? snapshot.previousCostItems ?? [], at, basisUnitIds)
+    const keyChange = carry ? null : keyChangeText(recordedItem.get(item.id) ?? item, snapshot.comparableCostItems ?? snapshot.previousCostItems ?? [], at, basisUnitIds)
     if (keyChange) warn('key.changed-from-previous-year', keyChange, itemSubject(item))
     // Kosten der Zwischenablesung (BGH VIII ZR 19/07, Entwurf 10.1, Abweichung 19). Nicht an den
     // Übertragszeilen der Lieferungen und des Vorrats.
@@ -7011,6 +7048,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const withParticipants = ['area', 'units', 'persons', 'meter', 'external', 'amounts', 'devices'].includes(item.key)
     if (isNotAllocable(item.category)) {
       // keine Verteilung
+    } else if (item.category === GEWERBE_ONLY_CATEGORY && (
+      (withParticipants && item.participantUnitIds?.length === 0) ||
+      (item.key === 'direct' && !snapshot.units.some((u) => u.id === item.directUnitId && everGewerbe(u))) ||
+      (item.key === 'custom' && !Object.values(item.customShares ?? {}).some((p) => Number(p) > 0)))) {
+      forced = 'noBasis'
+      warn('gewerbe.only-no-unit', `„${item.description}“: Keine beteiligte Einheit ist im Zeitraum als Gewerbe gewählt. Kosten, die nur Ihr Gewerbemietvertrag umlegt, tragen Wohnungen nicht; der Betrag geht an den Vermieter.`, itemSubject(item))
     } else if (withParticipants && item.participantUnitIds && item.participantUnitIds.length === 0) {
       noBasis('keine Wohnung nimmt teil')
     } else if (item.key === 'area' || item.key === 'units' || item.key === 'persons') {
@@ -7839,6 +7882,20 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         unitSubject([unit]))
     }
     const booked = targets.map((x) => bookable(x.t))
+    // #316 (Durchsicht M2): „nur Gewerbe laut Vertrag“ trägt ein Mieter nur für die Tage, an denen seine Einheit Gewerbe ist;
+    // den Rest trägt der Vermieter (`notCommercial`).
+    const kindCut = targets.map((x, i) => {
+      if (item.category !== GEWERBE_ONLY_CATEGORY || forced === 'noBasis' || !booked[i]) return 0
+      const from = firstDayIn(x.t)
+      const to = lastDayIn(x.t)
+      const total = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000) + 1
+      const days = gewerbeDays(x.t.unit, from, to)
+      return total > 0 && days < total ? (x.raw * (total - days)) / total : 0
+    })
+    const kindChanged = targets.flatMap((x, i) => ((kindCut[i] ?? 0) !== 0 ? [x.t] : []))
+    if (kindChanged.length > 0) {
+      warn('gewerbe.only-kind-changed', `„${item.description}“: ${andList(kindChanged.map((t) => t.unit.name))} ${kindChanged.length === 1 ? 'ist' : 'sind'} nicht im ganzen Zeitraum als Gewerbe gewählt. Kosten, die nur Ihr Gewerbemietvertrag umlegt, trägt der Mieter nur für die Tage als Gewerbe; den Rest tragen Sie.`, itemSubject(item))
+    }
     // #830, Durchsicht M3: der Teil der Tage, an denen der Mieter die Arbeit selbst erledigt hat, geht an den Vermieter.
     const caretakerCut = targets.map((x, i) => {
       const p = booked[i] ? caretakers.get(x.t.id) : undefined
@@ -7847,7 +7904,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Pauschale und Inklusivmiete bei der eigenen Heizkostenabrechnung (Entwurf 6.3): Den Betrag nach der
     // Verordnung nennt `heating.flat-rate`.
     if (item.key === 'heatingSystem') targets.forEach((x, i) => { if (!booked[i] && statements.has(x.t.id)) selfFlat.set(x.t.id, (selfFlat.get(x.t.id) ?? 0) + x.raw) })
-    const tenantLines: Recipient[] = targets.flatMap((x, i) => (booked[i] ? [{ key: String(x.t.id), landlord: false, raw: x.raw - (caretakerCut[i] ?? 0) }] : []))
+    const tenantLines: Recipient[] = targets.flatMap((x, i) => (booked[i] ? [{ key: String(x.t.id), landlord: false, raw: x.raw - (caretakerCut[i] ?? 0) - (kindCut[i] ?? 0) }] : []))
     const recipients: Recipient[] = [
       ...tenantLines,
       ...landlordRecipients(item, {
@@ -7856,6 +7913,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         notBooked: [
           ...targets.flatMap((x, i): { reason: LandlordReason | CostModel, raw: number }[] => booked[i] ? [] : [{ reason: !statements.has(x.t.id) ? 'outsideUnit' : notAgreed.has(x.t.id) ? 'notAgreed' : modelFor(x.t, item), raw: x.raw }]),
           ...caretakerCut.flatMap((raw) => (raw !== 0 ? [{ reason: 'notAgreed' as const, raw }] : [])),
+          ...kindCut.flatMap((raw) => (raw !== 0 ? [{ reason: 'notCommercial' as const, raw }] : [])),
         ],
         outsideRaw,
         customUnassignedRaw,
@@ -8065,9 +8123,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (cut !== 0 && part) {
         steps.push({ label: 'abzüglich Hauswarttätigkeit', value: `${part.days} von ${part.of} Tagen selbst erledigt: ${fmtExactEuro(x.raw)} × ${part.days}/${part.of} = ${fmtExactEuro(cut)} trägt der Vermieter`, term: 'caretakerTenant' })
       }
-      const exact = cleanRaw(x.raw - cut)
+      // #316 (Durchsicht M2): bei „nur Gewerbe laut Vertrag“ nur die Tage als Gewerbe.
+      const notCommercial = kindCut[i] ?? 0
+      if (notCommercial !== 0) {
+        steps.push({ label: 'abzüglich Tage ohne Gewerbe', value: `${fmtExactEuro(notCommercial)} trägt der Vermieter (die Einheit ist nicht im ganzen Zeitraum Gewerbe)` })
+      }
+      const exact = cleanRaw(x.raw - cut - notCommercial)
       steps.push(share !== roundHalfAway(exact)
-        ? { label: 'Ergebnis, auf Cent gerundet', value: `${fmtCents(share)} (Restcent-Verfahren: rechnerisch ${fmtExactEuro(x.raw - cut)}; damit die Anteile zusammen genau den Rechnungsbetrag ergeben, weicht dieser Anteil um einen Cent von der gewöhnlichen Rundung ab)`, term: 'largestRemainder' }
+        ? { label: 'Ergebnis, auf Cent gerundet', value: `${fmtCents(share)} (Restcent-Verfahren: rechnerisch ${fmtExactEuro(x.raw - cut - notCommercial)}; damit die Anteile zusammen genau den Rechnungsbetrag ergeben, weicht dieser Anteil um einen Cent von der gewöhnlichen Rundung ab)`, term: 'largestRemainder' }
         : { label: 'Ergebnis, auf Cent gerundet', value: fmtCents(share) })
       // Wie beim Kostenanteil: Weicht der Lohnanteil von der Rundung seines rechnerischen Werts ab,
       // steht der Grund dabei, auch wenn er dadurch 0 wird (M3 der Durchsicht von #201); sonst fehlte
@@ -11793,6 +11856,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // sie aus seinen eigenen Daten nachzubauen (#135). Alle Mietverhältnisse zählen, auch die mit
     // Inklusivmiete oder Pauschale, die in `statements` fehlen.
     garageLikeUnitIds: periodUnits.filter((u) => (u.participates || u.selfUsed) && isGarageLike(u)).map((u) => u.id),
+    // #316 (Durchsicht S2): alle Mietverhältnisse der Abrechnung an ihrem letzten Tag im Zeitraum Gewerbe, Stellplatz oder
+    // Lager; dann nennt die Seite die Frist als Anhalt (BGH XII ZR 22/07). Sonst fehlt das Feld.
+    ...(statements.size > 0 && [...statements.values()].every((st) => isNonResidential(st.unitKind ?? null)) ? { nonResidential: true as const } : {}),
     // Je Heizanlage und Heizperiode, was der Druckblock braucht (Heizung PR 6, Entwurf 9.5); ohne
     // Heizanlage fehlt das Feld, und eine Abrechnung ohne Anlage bleibt wortgleich.
     ...(heatingStatements.length > 0 ? { heating: heatingStatements } : {}),
