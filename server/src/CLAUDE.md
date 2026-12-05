@@ -1869,8 +1869,9 @@ und wahlweise bis Monat, shared/caretaker.ts; Tabelle `tenancy_caretaker_tasks`)
   `parkingRent`, Klasse B der Tilgung wie Kaltmiete und Pauschale. Mietkonto: `parkingRentCents`/`parkingRentYearCents`
   nur in Zeilen mit Staffel, im Soll und in `openRentCents`. Steuer: zählt zu `rentCents` (Zeile 15/18), dazu
   `parkingCents` und `parkingRentSollCents` (in `baseRentSollCents` enthalten), nur wenn es ihn gibt; Zeile 26 (Garagen)
-  trennt Mietfuchs nicht ab. Verbilligte Vermietung: im Entgelt. Die Abrechnung liest keines der Felder (Invariante in
-  calc-stellplatz.test.ts). Mieterhöhung: `countingReferenceDay` zählt jede Änderung der Stellplatzstaffel als Bezugstag,
+  trennt Mietfuchs nicht ab. Verbilligte Vermietung: im Entgelt. Die Verteilung der Abrechnung liest keines der Felder (Invariante in
+  calc-stellplatz.test.ts); nur der Hinweis `caretaker.fee` nimmt den Stellplatz in die Obergrenze der Verrechnung
+  (`caretakerFeeInMonth`) und nennt deshalb mit ihm weniger als getrennt ausgezahlt, Anteile und Beträge bleiben gleich. Mieterhöhung: `countingReferenceDay` zählt jede Änderung der Stellplatzstaffel als Bezugstag,
   `capOf` rechnet die Kappungsgrenze auf Kaltmiete plus Stellplatz am Stichtag und zieht den Stellplatz im Monat vor dem
   Wirksamwerden ab (BGH VIII ZR 249/23 Rn. 42, 44: Grenze über die Nettokaltmiete von Wohnung und Stellplatz zusammen;
   Rn. 43 lässt nur die Methode der Vergleichsmiete offen). Vergleichswohnungen mit `included` werden

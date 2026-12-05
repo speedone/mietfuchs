@@ -14,7 +14,8 @@ import type { RentEntry, Tenancy } from './types.ts'
 // wenn der gespeicherte Stand eine andere ergibt. Sie steht hier und nicht im Server, weil Browser
 // und Server sie aus demselben Mietverhältnis gleich bilden müssen; eine Spalte für eine Fassung
 // bräuchte eine Migration, die Marke nicht. Erfasst sind genau die Felder, die das Formular ganz
-// ersetzt und die ein anderer Weg ändern kann.
+// ersetzt und die ein anderer Weg ändern kann, dazu die Hauswarttätigkeiten (#830), nur wenn gesetzt, damit
+// bestehende Marken gleich bleiben.
 type StampSource = Pick<Tenancy, 'start' | 'end' | 'prepayments' | 'heatingPrepayments' | 'flatRates' | 'baseRents' | 'personHistory' | 'rentKind' | 'rentIncreaseExcluded' | 'caretakerTasks' | 'caretakerFees'>
 
 const schedule = (rows: readonly { from: string; monthlyCents: number }[] | undefined): string[] =>
