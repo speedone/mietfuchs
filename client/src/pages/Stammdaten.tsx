@@ -1101,7 +1101,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
             )}
 
             <div className="field-group">
-              <div className="field-group-label">Stellplatz</div>
+              <div className="field-group-label"><Term id="parkingSpace">Stellplatz</Term></div>
               <Field label="Stellplatz oder Garage" hint={tenForm.parking === '' ? 'Nur für einen Stellplatz, den derselbe Mieter mit der Wohnung mietet. Eine Garage mit eigenem Vertrag ist eine eigene Einheit.' : PARKING_HINTS[tenForm.parking]}>
                 <select value={tenForm.parking} onChange={(e) => setTenForm({ ...tenForm, parking: PARKING_OPTIONS.find((o) => o.value === e.target.value)?.value ?? '' })}>
                   {PARKING_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}

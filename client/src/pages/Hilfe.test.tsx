@@ -182,15 +182,15 @@ test('„Zu {Seite} →“ meldet Anleitung und Schritt, damit die App den Faden
   fireEvent.click(tile(GUIDES.garage.title))
   const guide = document.getElementById('anleitung-garage') ?? expect.fail('Anleitung fehlt')
   fireEvent.click(within(guide).getByRole('button', { name: 'Zu Kosten →' }))
-  expect(onFollow).toHaveBeenCalledWith('garage', 3)
+  expect(onFollow).toHaveBeenCalledWith('garage', 4)
 })
 
 test('„Zurück zur Anleitung“: die App öffnet die Anleitung, der Fokus steht auf dem Schritt', async () => {
   const done = vi.fn()
-  render(<Hilfe onFollow={() => {}} openGuide={{ id: 'garage', step: 3, seq: 1 }} onOpenGuideDone={done} />)
+  render(<Hilfe onFollow={() => {}} openGuide={{ id: 'garage', step: 4, seq: 1 }} onOpenGuideDone={done} />)
   await screen.findByRole('heading', { name: GUIDES.garage.title, level: 1 })
   const steps = screen.getByRole('list', { name: 'So legen Sie es an' })
-  await waitFor(() => expect(document.activeElement).toBe(within(steps).getAllByRole('listitem')[3]))
+  await waitFor(() => expect(document.activeElement).toBe(within(steps).getAllByRole('listitem')[4]))
   expect(done).toHaveBeenCalledTimes(1)
   // „Hilfe & Begriffe“ im Pfad führt zur Startansicht, auf die Kachel der Anleitung
   fireEvent.click(within(screen.getByRole('navigation', { name: 'Pfad' })).getByRole('button', { name: 'Hilfe & Begriffe' }))
@@ -201,15 +201,15 @@ test('die Suche zeigt beim Tippen Anleitungen und Begriffe getrennt, mit Zahl, m
   render(<Hilfe onFollow={() => {}} />)
   type('garage')
   const guides = screen.getByRole('group', { name: 'Anleitungen 2' })
-  const terms = screen.getByRole('group', { name: 'Begriffe 2' })
+  const terms = screen.getByRole('group', { name: 'Begriffe 3' })
   expect(optionTitles(guides)).toEqual([GUIDES.garage.title, GUIDES.properties.title])
-  expect(optionTitles(terms)).toEqual([GLOSSARY.garageVat.title, GLOSSARY.noConnection.title])
+  expect(optionTitles(terms)).toEqual([GLOSSARY.garageVat.title, GLOSSARY.noConnection.title, GLOSSARY.parkingSpace.title])
   // Die Fundstelle ist markiert, auch im Ausschnitt; das Thema steht beim Begriff
   const marks = [...guides.querySelectorAll('mark')].map((m) => m.textContent)
   expect(marks.length).toBeGreaterThanOrEqual(2)
   expect(new Set(marks)).toEqual(new Set(['Garage']))
   expect(within(terms).getAllByRole('option')[0]?.textContent).toMatch(/^Steuer/)
-  expect(screen.getByRole('status').textContent).toBe('2 Anleitungen und 2 Begriffe gefunden.')
+  expect(screen.getByRole('status').textContent).toBe('2 Anleitungen und 3 Begriffe gefunden.')
   // Während der Suche keine Kacheln und keine „Häufig gesucht“
   expect(screen.queryByRole('heading', { name: 'Ihr Objekt' })).toBeNull()
   expect(screen.queryByText('Häufig gesucht:')).toBeNull()
@@ -242,7 +242,8 @@ test('Pfeiltasten wählen über beide Gruppen, Enter öffnet den Treffer', async
   fireEvent.keyDown(box, { key: 'ArrowDown' })
   for (let i = 0; i < 3; i++) fireEvent.keyDown(box, { key: 'ArrowUp' })
   // Über den Anfang hinaus geht es unten weiter
-  expect(selected()?.textContent).toContain(GLOSSARY.noConnection.title)
+  expect(selected()?.textContent).toContain(GLOSSARY.parkingSpace.title)
+  fireEvent.keyDown(box, { key: 'ArrowUp' })
   fireEvent.keyDown(box, { key: 'ArrowUp' })
   fireEvent.keyDown(box, { key: 'Enter' })
   // Ein Begriff öffnet das Lexikon auf ihm, mit Fokus auf seiner Überschrift

@@ -52,7 +52,7 @@ describe('Suche über Anleitungen und Begriffe', () => {
   test('getrennt nach Anleitungen und Begriffen, Titelanfang vor Titel vor Text', () => {
     const r = searchHelp('garage')
     expect(r.guides.map((g) => g.id)).toEqual(['garage', 'properties'])
-    expect(r.terms.map((t) => t.id)).toEqual(['garageVat', 'noConnection'])
+    expect(r.terms.map((t) => t.id)).toEqual(['garageVat', 'noConnection', 'parkingSpace'])
     const vat = r.terms[0] ?? expect.fail('Begriff fehlt')
     expect(vat.topic).toBe('tax')
     expect(hits(vat.title)).toEqual(['Garage'])
