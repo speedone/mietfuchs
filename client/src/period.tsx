@@ -28,6 +28,13 @@ function useChoice(): Choice {
   return c
 }
 
+// Die Wahl selbst, für die Übersicht über alle Objekte (#700): Jedes Objekt bekommt daraus seinen eigenen Zeitraum nach
+// seinen Regeln, denselben, in dem sein Cockpit nach dem Wechsel steht.
+export function usePeriodChoice(): PeriodChoice {
+  const { anchor, calendarYear } = useChoice()
+  return useMemo(() => ({ anchor, calendarYear }), [anchor, calendarYear])
+}
+
 // Der gewählte Zeitraum mit allem, was die Seiten daraus brauchen. Außerhalb des PropertyProvider
 // (Tests einzelner Teile) gilt das Kalenderjahr.
 export function usePeriod(): PeriodView {

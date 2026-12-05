@@ -687,6 +687,16 @@ von der Route (NKA_TEST_TODAY wirkt).
   `consentEndOnWorkday`, auch `date` und im Eintrag für die Anzeige), `suit` (bis `suitEnd`), `lapsed`; gerechnet aus `receivedOn`, nicht aus `basis`. Die Route
   liest dazu Wohnungen, `state` des Objekts und `readRentIncreasesOf` (eine Abfrage); nicht gemerkt (`onStock`), denn
   Kautionen und Verlangen liegen außerhalb des Bestands. Tests: fristen-mieterhoehung.test.ts.
+- **Über alle Objekte** (#700): Die Übersicht des Cockpits (client/CLAUDE.md, „Cockpit über alle Objekte“) hat keine
+  eigene Route; sie fragt je Objekt die Routen seines Cockpits (Abrechnung und Verbrauch nur für seinen Zeitraum,
+  Listen, Heizung, offene Posten, diese Route). Damit das bei vielen Objekten trägt, nimmt diese Route Wohnungen,
+  Mietverhältnisse, Zähler, Ablesungen, Kostenpositionen und Abschlüsse aus dem gemerkten Bestand (`readStock`) statt
+  jede Sammlung einzeln zu lesen; frisch gelesen werden nur Kautionen und Verlangen. Ebenso nimmt
+  `GET /api/settlement/:period` den Abschluss und die Sammlungen fürs Anschreiben aus dem Bestand (`findClosedSettlement`
+  läse jede eingefrorene Abrechnung der Installation), und die Sammelrouten merken ihre Eingrenzung je Bestand und
+  Objekt (`onStock`, Schlüssel `scoped:<Objekt>`). Jedes Objekt bleibt für sich eingegrenzt (`narrowToProperty`).
+  Gemessen mit 20 Objekten zu je 10 Wohnungen und vier Jahren (201 Abrufe zugleich): warm rund 0,35 bis 0,45 s statt
+  2,2 s, nach einem Schreiben 0,6 bis 1,0 s statt 2,9 bis 3,4 s. Test: api-objekte.test.ts („aus dem gemerkten Bestand“).
 - Sortiert nach `date`, Art, Kennung (`compareText`); Kennungen `art:bezug`, stabil. Tests: fristen-cockpit.test.ts
   (Regeln), api-fristen.test.ts (Route), client upcomingView.test.ts und cockpitSprungziele.test.tsx.
 

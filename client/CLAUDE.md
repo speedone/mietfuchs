@@ -469,6 +469,33 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   unterstellt, Schweigen sei Zustimmung, und keiner rät zur Klage. Die Zustimmungsfrist zeigt das nach § 193 BGB
   verschobene Ende (`consentEndOnWorkday`) mit dem Satz, dass die Verlängerung nicht geklärt ist. Ein offener Entwurf
   steht im Seitenfenster als Hinweis, denn solange erinnert das Cockpit nicht.
+- **Cockpit über alle Objekte** (#700, [pages/CockpitOverview.tsx](src/pages/CockpitOverview.tsx), Logik in
+  [propertyOverview.ts](src/propertyOverview.ts), Ansicht in [cockpitView.ts](src/cockpitView.ts)): **Wer ein Objekt
+  hat, merkt nichts**; ab dem zweiten steht oben im Cockpit das Feld „Objekt“ mit „Nur gewähltes Objekt / Alle Objekte“
+  ([CockpitViewField.tsx](src/components/CockpitViewField.tsx), wie der Filter im Verlauf; kein eigener Punkt der
+  Navigation, das Objekt selbst wählt weiter nur die Seitenleiste). Die Wahl hält App.tsx (`useCockpitView`, über dem
+  Fragment-Schlüssel) und merkt sie je Browser (`mietfuchs.cockpit.view`); ohne gemerkte Wahl beginnt Mietfuchs im
+  Cockpit des gewählten Objekts (Browserlauf, Bildschirmfotos und Druckprüfungen wählen das Objekt über localStorage und
+  erwarten dessen Cockpit). Ein Objektwechsel (Zeile der Übersicht, Seitenleiste) zeigt das Cockpit des Objekts, ohne
+  die gemerkte Wahl zu ändern. „Alle Objekte“: Karte „Stand je Objekt“ (Tabelle `stacked`: Zeitraum, Stand, offene
+  Punkte mit Titeln, nächste Frist, „Cockpit öffnen“), „Demnächst fällig“ über alle (`AllUpcomingCard`, jede Zeile mit
+  dem Namen des Objekts; der Knopf einer Zeile aus einem anderen Objekt sagt „· wechselt zu „…““, wechselt mit
+  `useSwitchTo` in Objekt und Zeitraum und springt dann; eine Mitteilung nennt den Wechsel), die Frage zu Updates und
+  die Erinnerung ans Backup je einmal. **Keine zweite Regel**: Die Zeilen der Checkliste rechnet
+  [cockpitChecklist.ts](src/cockpitChecklist.ts) (`cockpitChecklist`, rein, „heute“ kommt herein) für das Cockpit des
+  Objekts und für die Übersicht; ein Sprung mit Zeitraum ist eine Angabe an der Zeile (`period`), keine Funktion. Die
+  Übersicht lädt je Objekt dieselben Routen wie sein Cockpit, nur für den Zeitraum, in dem es nach dem Wechsel stünde
+  (`periodView` mit der Wahl aus `usePeriodChoice` und den Regeln des Objekts, also bei abweichendem Abrechnungszeitraum
+  dessen eigener), alle Objekte parallel und über `useLoad`/`LoadGate` („Lade den Stand aller Objekte …“); dazu wie im
+  Cockpit die offenen Posten (`/api/settlement-claims`) und nach dem Versand mit Anschreiben der Plan der Übernahme,
+  damit „Nach dem Abschluss“ dieselben offenen Punkte zählt. Jedes Objekt rechnet für sich, als wäre es allein (die Routen
+  grenzen mit `narrowToProperty` ein, die offenen Posten filtert `openClaimsOf` nach Objekt). Der Server merkt Abrechnung,
+  Verbrauch und die Eingrenzung je Bestand (#651, server/src/CLAUDE.md „Über alle Objekte“). „Nächste Frist“
+  ist der früheste Eintrag aus „Demnächst fällig“ des Objekts, der eine Frist ist (ohne Kaution und bloße Information),
+  dazu die Frist des gezeigten Zeitraums als derselbe Eintrag, wenn der Server sie noch nicht nennt (er nennt sie erst
+  90 Tage vorher) und die Checkliste den Versand als offen führt. Stand in den Worten des Cockpits (Entwurf,
+  abgeschlossen, versendet; „noch nichts erfasst“ ohne Checkliste). Ein Objekt, dessen Stand sich nicht laden lässt,
+  steht mit dem Satz des Servers in seiner Zeile. Tests: propertyOverview.test.ts, pages/cockpitAlleObjekte.test.tsx.
 - **Sprungziele** (#554, [focus.ts](src/focus.ts), Ziele je Knopf in [jumpTargets.ts](src/jumpTargets.ts)): `navigate(tab,
   focus)` nimmt ein `JumpTarget`, nicht nur einen Eintrag des Servers (`NoticeSubject`, bleibt in shared/types.ts).
   `new` öffnet das Formular des eigenen Knopfs der Seite (`useNewTarget`, den Fokus ins erste Feld setzt das

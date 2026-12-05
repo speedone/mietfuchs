@@ -31,7 +31,7 @@ import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
 import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { TakenConflict, BillingPeriod, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property } from '../../shared/types.ts'
+import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer } from './closeQuestion.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
 import { rentComparablesOf } from './rentComparables.ts'
@@ -929,7 +929,9 @@ for (const coll of COLLECTIONS) {
     res.json(await readData(async (db) => {
       const propertyId = await propertyOf(db, req)
       const stock = await readStock(db)
-      const scoped = narrowToProperty(stock, propertyId)
+      // Je Bestand und Objekt gemerkt (#651, #700): Die Übersicht über alle Objekte fragt mehrere Listen je Objekt, und jede
+      // Eingrenzung ginge sonst durch alle Ablesungen und Zahlungen der Installation.
+      const scoped = onStock(stock, `scoped:${propertyId}`, () => narrowToProperty(stock, propertyId))
       // Zahlungen aus einer Verrechnung der Kaution (#228) tragen `fromDeposit`, damit das Mietkonto sie sperrt. Gelesen
       // aus dem Verweis der Buchung, keine Spalte; Berechnung und Schnappschuss sehen es nicht.
       if (coll === 'payments') {
@@ -1695,25 +1697,35 @@ function computeHeating(stock: Stock, plant: HeatingPlant, period: BillingPeriod
 app.get('/api/upcoming', async (req, res) => {
   res.json(await readData(async (db) => {
     const propertyId = await propertyOf(db, req)
-    const units = (await readUnits(db)).filter((u) => u.propertyId === propertyId)
+    // Aus dem gemerkten Bestand (#651, #700): Die Übersicht über alle Objekte fragt je Objekt, und jede Sammlung einzeln zu
+    // lesen (alle Ablesungen, alle eingefrorenen Abrechnungen samt JSON) kostete je Anfrage ein Vielfaches der Rechnung.
+    // Frisch gelesen werden nur Kautionen und Verlangen, die nicht im Bestand stehen.
+    const stock = await readStock(db)
+    // Der Bestand trägt die vollständigen Datensätze; sein Typ nennt für die Berechnung nur deren Ausschnitt.
+    const allUnits: readonly Unit[] = stock.units
+    const allTenancies: readonly Tenancy[] = stock.tenancies
+    const allMeters: readonly Meter[] = stock.meters
+    const allCostItems: readonly CostItem[] = stock.costItems
+    const allClosed: readonly StoredClosedSettlement[] = stock.closedSettlements
+    const units = allUnits.filter((u) => u.propertyId === propertyId)
     const unitIds = new Set(units.map((u) => u.id))
-    const tenancies = (await readTenancies(db)).filter((t) => unitIds.has(t.unitId))
+    const tenancies = allTenancies.filter((t) => unitIds.has(t.unitId))
     // Ohne lesbaren Einzug ein Satz mit dem Mietverhältnis statt eines Fehlers mitten im Rechnen (snapshot.ts).
     requireTenancyStarts(tenancies, units)
-    const meters = (await readMeters(db)).filter((m) => m.propertyId === propertyId)
+    const meters = allMeters.filter((m) => m.propertyId === propertyId)
     const meterIds = new Set(meters.map((m) => m.id))
-    const costItems = (await readCostItems(db)).filter((c) => c.propertyId === propertyId)
+    const costItems = allCostItems.filter((c) => c.propertyId === propertyId)
     return upcomingDeadlines({
       rules: await rulesForProperty(db, propertyId),
       tenancies,
       units,
-      state: (await readProperties(db)).find((p) => p.id === propertyId)?.state ?? null,
+      state: stock.properties.find((p) => p.id === propertyId)?.state ?? null,
       rentIncreases: await readRentIncreasesOf(db, tenancies.map((t) => t.id)),
       costPeriods: new Set(costItems.map((c) => c.period)),
       costItems,
-      closed: (await readClosedSettlements(db)).filter((c) => c.propertyId === propertyId).map((c) => ({ period: c.period, sentAt: c.sentAt })),
+      closed: allClosed.filter((c) => c.propertyId === propertyId).map((c) => ({ period: c.period, sentAt: c.sentAt })),
       meters,
-      readings: (await readReadings(db)).filter((r) => meterIds.has(r.meterId)),
+      readings: stock.readings.filter((r) => meterIds.has(r.meterId)),
       deposits: await listDepositEntries(db, propertyId),
     }, today())
   }))
@@ -1833,7 +1845,11 @@ app.get('/api/settlement/:period', async (req, res) => {
   const { closed, stock, property, period } = await readData(async (db) => {
     const property = await propertyOf(db, req)
     const period = await periodOf(db, req, property)
-    return { property, period, closed: await findClosedSettlement(db, property, period.key), stock: await readStock(db) }
+    // Der Abschluss aus dem gemerkten Bestand (#651, #700): `findClosedSettlement` läse je Anfrage jede eingefrorene
+    // Abrechnung der Installation samt JSON.
+    const stock = await readStock(db)
+    const allClosed: readonly StoredClosedSettlement[] = stock.closedSettlements
+    return { property, period, closed: allClosed.find((c) => c.propertyId === property && c.period === period.key), stock }
   })
   // Zeitraum und Frist (#208) stehen in jeder Antwort, auch bei einer vorher abgeschlossenen
   // Abrechnung, die sie noch nicht kennt: Die Oberfläche rechnet die Frist nicht mehr selbst.
@@ -1854,7 +1870,8 @@ app.get('/api/settlement/:period', async (req, res) => {
   }
   const computed = settlementOf(stock, property, period)
   const takenConflicts: TakenConflict[] = []
-  const letters = await readData((db) => openLetters(db, computed, { propertyId: property, period: period.key }, undefined, takenConflicts))
+  // Mietverhältnisse, Wohnungen und Positionen fürs Anschreiben aus demselben Bestand (#651, #700)
+  const letters = await readData((db) => openLetters(db, computed, { propertyId: property, period: period.key }, stock, takenConflicts))
   res.json({ ...computed, closed: null, letters, takenConflicts })
 })
 

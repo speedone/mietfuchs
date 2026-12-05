@@ -1,0 +1,118 @@
+// Übersicht über alle Objekte im Cockpit (#700): je Objekt eine Zeile und „Demnächst fällig“ über alle. Ohne DOM
+// prüfbar (propertyOverview.test.ts). **Keine eigene Regel**: Die offenen Punkte sind die der Checkliste des Objekts
+// (cockpitChecklist.ts), die Fristen die Einträge des Servers mit den Texten aus upcomingView.ts. Hier steht nur, wie
+// beides je Objekt zu einer Zeile wird.
+import type { Property, Settings, Settlement, UpcomingDeadline, UpcomingDeadlines } from './types'
+import type { PeriodView } from './periodForm'
+import { checklistSummary, cockpitChecklist, isFreshPeriod, yearItemsOf, type ChecklistInput } from './cockpitChecklist'
+import { SENT_CHECK } from './cockpitChecks'
+import { sentAtRefusal } from './sentAtStep'
+import { upcomingRows, type UpcomingRow } from './upcomingView'
+
+// Was die Übersicht je Objekt lädt: dieselben Antworten wie das Cockpit des Objekts, für seinen eigenen Zeitraum.
+export type PropertyData = Pick<ChecklistInput, 'units' | 'tenancies' | 'costItems' | 'meters' | 'consumption' | 'heatingList' | 'plants' | 'steps' | 'claims'> & {
+  settlement: Settlement
+  // `null`, wenn der Abruf scheiterte; dann fehlen nur die Fristen dieses Objekts
+  upcoming: UpcomingDeadlines | null
+}
+// Der Bestand eines Objekts oder der Satz, warum er sich nicht lesen ließ
+export type PropertyLoad = { property: Property; view: PeriodView; data: PropertyData | null; error: string | null }
+// Was für alle Objekte gleich ist
+export type OverviewShared = Pick<ChecklistInput, 'uploadFiles' | 'bookedFiles' | 'today' | 'nowMs'> & { settings: Settings | null }
+
+// `fresh`: im Zeitraum ist nichts erfasst (das Cockpit zeigt dann den ersten Schritt statt der Checkliste).
+export type OverviewState = 'fresh' | 'draft' | 'closed' | 'sent'
+const STATE_TEXT: Record<OverviewState, string> = { fresh: 'noch nichts erfasst', draft: 'Entwurf', closed: 'abgeschlossen', sent: 'versendet' }
+
+export type OverviewRow = {
+  propertyId: string
+  name: string
+  // „Abrechnungsjahr“ oder „Abrechnungszeitraum“, und der Zeitraum des Objekts selbst
+  periodKind: string
+  periodLabel: string
+  state: OverviewState | null
+  stateText: string
+  // Ein Versanddatum, das zu prüfen ist, steht neutral statt grün (#337), wie im Cockpit des Objekts.
+  stateBadge: string
+  // Zahl und Titel der offenen Punkte der Checkliste; `null` ohne Checkliste (nichts erfasst, nicht lesbar)
+  open: number | null
+  openTitles: string[]
+  // Die nächste Frist mit Datum, in den Worten von „Demnächst fällig“
+  next: Pick<UpcomingRow, 'level' | 'levelText' | 'title' | 'when'> | null
+  error: string | null
+}
+
+export const nameOf = (property: Pick<Property, 'name'>): string => property.name || 'Ohne Namen'
+
+// Die Einträge, die eine Frist mit Datum sind: Die Kaution hat keine (ihr Tag ist der Auszug), und was nur zur
+// Kenntnis dasteht, ist nichts, was der Vermieter versäumen kann.
+const isDeadline = (row: UpcomingRow, item: UpcomingDeadline): boolean => item.kind !== 'deposit' && row.level !== 'info'
+
+export function overviewRow(load: PropertyLoad, shared: OverviewShared): OverviewRow {
+  const { property, view, data } = load
+  const base = { propertyId: property.id, name: nameOf(property), periodKind: view.switcherLabel, periodLabel: view.label }
+  if (!data) return { ...base, state: null, stateText: 'nicht lesbar', stateBadge: 'badge red', open: null, openTitles: [], next: null, error: load.error ?? 'Der Stand ließ sich nicht laden.' }
+  const { settlement, upcoming } = data
+  const today = upcoming?.today ?? shared.today
+  const fresh = isFreshPeriod(settlement, yearItemsOf({ costItems: data.costItems, view, plants: data.plants }).length)
+  const checks = cockpitChecklist({ ...data, ...shared, property, view })
+  const { openTitles } = checklistSummary(checks)
+  const sentAt = settlement.closed?.sentAt ?? null
+  const state: OverviewState = fresh ? 'fresh' : sentAt ? 'sent' : settlement.closed ? 'closed' : 'draft'
+  const stateBadge = state === 'sent'
+    ? (sentAt && sentAtRefusal(sentAt, settlement.period.to, shared.today) ? 'badge' : 'badge green')
+    : state === 'closed' ? 'badge' : 'badge gray'
+
+  // Die Frist des Zeitraums der Zeile, wenn der Server sie nicht ohnehin nennt (er nennt sie erst 90 Tage vorher):
+  // derselbe Eintrag wie in „Demnächst fällig“, mit der Frist der Abrechnung. Nur solange die Checkliste den Versand
+  // als offen führt; ohne Abrechnung (nur Pauschalen) und im leeren Zeitraum gibt es keine Frist zu nennen.
+  const items: UpcomingDeadline[] = [...(upcoming?.items ?? [])]
+  const sendOpen = checks.some((c) => c.title === SENT_CHECK && c.level !== 'gruen')
+  if (!fresh && !sentAt && sendOpen && settlement.deadline && !items.some((i) => i.kind === 'settlement' && i.period === view.key)) {
+    items.push({ kind: 'settlement', id: `settlement:${view.key}`, date: settlement.deadline, period: view.key, label: view.label, closed: !!settlement.closed })
+  }
+  const rows = upcomingRows({ today, until: upcoming?.until ?? today, items })
+  const next = items
+    .map((item, i) => ({ item, row: rows[i] }))
+    .filter((x): x is { item: UpcomingDeadline; row: UpcomingRow } => x.row !== undefined && isDeadline(x.row, x.item))
+    .sort((a, b) => (a.item.date < b.item.date ? -1 : a.item.date > b.item.date ? 1 : 0))[0]?.row ?? null
+
+  return {
+    ...base, state, stateText: STATE_TEXT[state], stateBadge,
+    open: fresh ? null : openTitles.length, openTitles: fresh ? [] : openTitles,
+    next: next && { level: next.level, levelText: next.levelText, title: next.title, when: next.when },
+    error: null,
+  }
+}
+
+// „Demnächst fällig“ über alle Objekte: die Einträge jedes Objekts, nach Tag geordnet (wie der Server je Objekt: Tag,
+// Art, Kennung; bei Gleichstand in der Reihenfolge der Objekte), jede Zeile mit ihrem Objekt.
+export type OverviewUpcomingRow = UpcomingRow & { key: string; propertyId: string; propertyName: string }
+export type OverviewUpcoming = { today: string; until: string; rows: OverviewUpcomingRow[] }
+
+export function upcomingOfAll(loads: readonly PropertyLoad[]): OverviewUpcoming | null {
+  const lists = loads.flatMap((l) => (l.data?.upcoming ? [{ property: l.property, list: l.data.upcoming }] : []))
+  const [first] = lists
+  if (!first) return null
+  const all = lists.flatMap(({ property, list }, order) => {
+    const rows = upcomingRows(list)
+    return list.items.flatMap((item, i) => {
+      const row = rows[i]
+      return row ? [{ item, order, row: { ...row, key: `${property.id}:${row.id}`, propertyId: property.id, propertyName: nameOf(property) } }] : []
+    })
+  })
+  const text = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+  all.sort((a, b) => text(a.item.date, b.item.date) || text(a.item.kind, b.item.kind) || a.order - b.order || text(a.item.id, b.item.id))
+  return { today: first.list.today, until: first.list.until, rows: all.map((x) => x.row) }
+}
+
+// Die Zeile unter der Überschrift: wie viele Objekte offene Punkte oder eine abgelaufene Frist haben.
+export function overviewSubtitle(rows: readonly OverviewRow[], loading: boolean): string {
+  if (loading) return 'Lade den Stand aller Objekte …'
+  const overdue = rows.filter((r) => r.next?.level === 'overdue').length
+  const open = rows.filter((r) => (r.open ?? 0) > 0).length
+  const objects = (n: number): string => (n === 1 ? '1 Objekt' : `${n} Objekten`)
+  if (overdue > 0) return `Bei ${objects(overdue)} ist eine Frist abgelaufen.`
+  if (open > 0) return `Bei ${objects(open)} sind noch Punkte offen.`
+  return 'Bei keinem Objekt ist etwas offen.'
+}
