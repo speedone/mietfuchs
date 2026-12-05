@@ -39,7 +39,7 @@ const BACKLOG: readonly string[] = [
   'heat_pump_installed_on', 'heat_pump_majority', 'heat_unit', 'heat_value', 'heated_area_m2', 'heating_period_id',
   'heating_role', 'heating_target', 'heating_value', 'hot_water', 'house_name', 'idx', 'in_contract',
   'info_comparison_source', 'info_contacts_confirmed', 'info_district_ghg', 'info_district_pef',
-  'info_reference_kwh_per_m2', 'info_reference_source', 'info_taxes_text', 'installed_on', 'insulation_rule',
+  'info_reference_kwh_per_m2', 'info_reference_source', 'info_taxes_text', 'insulation_rule',
   'interim_for', 'invoice_from', 'invoice_to', 'labor_from_total', 'landlord_address', 'landlord_contact',
   'letter_salutation', 'logo_file', 'margin_bottom', 'margin_left', 'margin_right', 'margin_top', 'method',
   'mime_type', 'mode', 'month', 'monthly_info_elsewhere', 'new_building_first_use', 'new_devices_install',
@@ -49,7 +49,7 @@ const BACKLOG: readonly string[] = [
   'operating_power_item_id', 'operating_power_reported', 'own_appliances', 'paid_out_on', 'paper_file', 'paper_next',
   'paper_next_file', 'param_id', 'part', 'participants_limited', 'period_start_month', 'previous_supply',
   'print_adjust_suggestion', 'print_attachments', 'print_fold_marks', 'print_footer', 'print_letter', 'provisional',
-  'quantity', 'quantity_unit', 'rating_factor', 'reason', 'reassessed', 'reference_kwh_per_m2', 'reference_source',
+  'quantity_unit', 'rating_factor', 'reason', 'reassessed', 'reference_kwh_per_m2', 'reference_source',
   'remote_readable', 'replaces_plant_id', 'request_id', 'requested_period', 'requested_year', 'restriction',
   'reverted_by', 'route', 'row_key', 'schema_steps', 'self_supply_kind', 'sent_on', 'separate_settlement',
   'service_area_m2', 'service_cost_item_id', 'service_emissions_kg', 'service_fuel_gross_cents',
@@ -62,7 +62,7 @@ const BACKLOG: readonly string[] = [
   'update_dismissed', 'uploaded_at', 'usage', 'used_by_service', 'valid_from', 'value_json', 'value_unit',
   'volume_m3', 'warm_rent_average_2022_2024', 'water_consumption_pct', 'water_value',
 ]
-const BACKLOG_SIZE = 232
+const BACKLOG_SIZE = 230
 
 describe('Verlauf: jede Spalte hat eine Beschriftung (#281)', () => {
   test('der Wächter sieht das Schema', () => {
@@ -179,4 +179,20 @@ describe('Monate und Zeiträume in den Einzelheiten (#764)', () => {
 
 test('#790: der Vermerk zu „Gezahlte ansetzen“ hat einen Namen im Verlauf', () => {
   expect(tableLabel('prepayment_paid_choices')).toBe('Gezahlte Vorauszahlung beim Abschluss')
+})
+
+// Durchsicht S4 (#801): Die Ausstattung steht im Verlauf mit den Wörtern der Seite „Ausstattung & Wartung“.
+test('Verlauf der Ausstattung: Felder und Werte wie im Fenster', () => {
+  expect(fieldLabel('installed_on', 'equipment')).toBe('Eingebaut seit')
+  expect(fieldLabel('quantity', 'equipment')).toBe('Anzahl')
+  expect(fieldLabel('installed_on')).toBe('Eingebaut am')
+  expect(fieldLabel('quantity')).toBe('Menge')
+  expect(formatValue('kind', 'smokeAlarm', 'equipment')).toBe('Rauchwarnmelder')
+  expect(formatValue('ownership', 'tenant', 'equipment')).toBe('Vom Mieter eingebaut')
+  expect(formatValue('responsible', 'community', 'equipment')).toBe('Eigentümergemeinschaft')
+  expect(formatValue('condition', 'poor', 'equipment')).toBe('Erneuerungsbedürftig')
+  expect(formatValue('tenant_reimbursed', 1, 'equipment')).toBe('ja')
+  expect(formatValue('tenant_reimbursed', 0, 'equipment')).toBe('nein')
+  expect(formatValue('installed_on', '2016', 'equipment')).toBe('2016')
+  expect(formatValue('quantity', 3, 'equipment')).toBe('3')
 })
