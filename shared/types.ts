@@ -455,7 +455,9 @@ export type RentIncreaseRequest = {
 // `incomplete`: es fehlt nur eine Angabe (`needs`), sonst spricht nichts dagegen (#793); `blocked`: nicht möglich, weil das
 // Gesetz oder der Bestand die Erhöhung ausschließt (die Gründe sagen, was). Eine Sperre geht fehlenden Angaben vor. Ein
 // Schreiben entsteht nur aus `possible` oder `notYet`.
-export type RentIncreaseState = 'possible' | 'notYet' | 'incomplete' | 'blocked'
+// `notApplicable` (#316, E26): Die Einheit ist als Gewerbe, Stellplatz oder Lager gewählt; die Vorschriften über die
+// Mieterhöhung von Wohnraum gelten nicht, eine Erhöhung richtet sich nach dem Vertrag.
+export type RentIncreaseState = 'possible' | 'notYet' | 'incomplete' | 'blocked' | 'notApplicable'
 // Was der Vermieter noch angeben muss, damit gerechnet werden kann; die Oberfläche hebt das Feld hervor.
 export type RentIncreaseNeed =
   | 'baseRents' | 'rentKind' | 'exclusion' | 'allStepsEntered' | 'residential' | 'thirdPartyFunds' | 'rentAtCapDate'
@@ -575,7 +577,9 @@ export type DepositEntry = {
 export type UpcomingDeadline =
   // Abrechnungsfrist (§ 556 Abs. 3 Satz 2 BGB) eines Zeitraums ohne Versanddatum; `closed`: abgeschlossen, aber nicht
   // als versendet markiert.
-  | { kind: 'settlement'; id: string; date: string; period: PeriodKey; label: string; closed: boolean }
+  // `nonResidential` (#316, E19): alle abzurechnenden Einheiten sind als Gewerbe, Stellplatz oder Lager gewählt; dann gilt
+  // § 556 Abs. 3 BGB nicht, und das Datum ist nur ein Anhalt (angemessene Frist, BGH XII ZR 22/07). Sonst fehlt das Feld.
+  | { kind: 'settlement'; id: string; date: string; period: PeriodKey; label: string; closed: boolean; nonResidential?: true }
   // Einwendungsfrist des Mieters (§ 556 Abs. 3 Satz 5 BGB), gerechnet ab dem Versanddatum statt ab dem Zugang.
   | { kind: 'objection'; id: string; date: string; period: PeriodKey; label: string; sentAt: string }
   // Kaution nach Auszug, solange laut den Buchungen noch Geld beim Vermieter liegt; `date` ist das Mietende.
@@ -1598,6 +1602,9 @@ export type Statement = {
   unitId: string
   tenantName: string
   unitName: string
+  // Art der Einheit am Ende des Zeitraums (#316, shared/unitKind.ts), nur wenn gewählt: Gewerbe, Stellplatz und Lager
+  // bekommen kein Anschreiben nach § 560 BGB und Gewerbe keine Bescheinigung nach § 35a EStG. Ohne Wahl fehlt das Feld.
+  unitKind?: UnitKind
   persons: number
   days: number
   // Personentage des Zeitraums: die Rechengrundlage des Personenschlüssels. `basisText` der

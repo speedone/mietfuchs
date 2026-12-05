@@ -175,3 +175,24 @@ test('Mieterhöhung, Rechnung: Plan über die Route, nur lesend, 404 und 400 mit
     s.stop()
   }
 })
+
+test('Mieterhöhung, Art der Einheit (#316, E26): Gewerbe gilt nicht, ein Zimmer fragt die Wohnung, ohne Wahl wie heute', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  const s = await startServerIn(dataDir, { NKA_TEST_TODAY: '2026-11-20' })
+  try {
+    const request = { kind: 'comparison', allStepsEntered: true, residential: true, noThirdPartyFunds: true, receivedOn: '2026-11-20', comparisonCentsPerM2: 900 }
+    const tenancyIn = async (u: Unit) => post<Tenancy>(s, '/api/tenancies', { ...BASE, unitId: u.id, tenantName: u.name, persons: 1, start: '2020-01-01', rentKind: 'free', rentIncreaseExcluded: false, baseRents: [{ from: '2020-01', monthlyCents: 50000 }] })
+    const planOf = async (t: Tenancy) => post<RentIncreasePlan>(s, `/api/tenancies/${t.id}/rent-increase/plan`, request)
+    const shop = await post<Unit>(s, '/api/units', { name: 'Laden', areaM2: 100, participates: true, kind: 'gewerbe' })
+    const notChosen = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 60, participates: true })
+    const office = await post<Unit>(s, '/api/units', { name: 'Büro', areaM2: 80, participates: true, kind: 'gewerbe' })
+    const room = await post<Unit>(s, '/api/units', { name: 'Zimmer 1', areaM2: 20, participates: true, parentUnitId: office.id })
+    const shopPlan = await planOf(await tenancyIn(shop))
+    assert.equal(shopPlan.state, 'notApplicable')
+    assert.match(shopPlan.reasons.join(' '), /§ 578 BGB/)
+    assert.equal((await planOf(await tenancyIn(room))).state, 'notApplicable')
+    assert.equal((await planOf(await tenancyIn(notChosen))).state, 'possible')
+  } finally {
+    s.stop()
+  }
+})

@@ -457,6 +457,20 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
   ein anderes Objekt verschoben“. Geprüft in db-wohnung-verschieben.test.ts und api-objekte.test.ts. Bekannte Grenze: eine
   leere oder selbstgenutzte Wohnung zählt auch in abgeschlossenen Zeiträumen der Objekte zur Fläche; deren
   eingefrorener Stand bleibt, die Abweichung zeigt `deviation` (wie beim Anlegen einer Wohnung).
+- **Art der Einheit** (#316, #697, Umsatzsteuer Stufe 1, [shared/unitKind.ts](../../shared/unitKind.ts)): `kind`
+  (`wohnung`, `gewerbe`, `stellplatz`, `lager`) an der Einheit als erste Stufe, Umbau als Staffel ab Tag in
+  `unit_kind_changes` (am selben Tag der letzte, ungültige fallen weg). **Keine Voreinstellung**, auch nicht beim Anlegen:
+  `null` heißt nicht gewählt, und dann rechnet alles wie vorher (Vermutung „garagenähnlich“ aus #135, `outsideHeating`,
+  Wohnraumnormen). Gefragt wird nur über `kindAt(unit, tag, wohnung)`; ein Zimmer hat die Art seiner Wohnung.
+  `isNonResidential` (Gewerbe, Stellplatz, Lager) schaltet die Wohnraumnormen ab (E26): Mieterhöhung `notApplicable`
+  (rentIncrease.ts, kein Eintrag „Mieterhöhung möglich“ in „Demnächst fällig“), kein Hinweis zur Kautionsgrenze, im
+  Anschreiben „nach Ihrem Vertrag“ statt § 560 Abs. 4 BGB (shared/letter.ts, auch in eigenen Texten mit der Fundstelle),
+  bei Gewerbe keine Bescheinigung nach § 35a EStG, und ein Zeitraum nur mit solchen Einheiten trägt in „Demnächst fällig“
+  `nonResidential`: das Datum ist ein Anhalt (BGH XII ZR 22/07), nie „abgelaufen“ (E19). `Statement.unitKind` trägt die
+  Art am Ende des Zeitraums, nur wenn gewählt. Die Kostenart „Sonstige, nur Gewerbe laut Vertrag“
+  (`GEWERBE_ONLY_CATEGORY`) verteilt calc.ts nur auf Beteiligte, die am Ende des Zeitraums Gewerbe sind; ohne solche trägt
+  der Vermieter sie (`gewerbe.only-no-unit`). Sie steht nur in der Auswahl, wenn eine Einheit Gewerbe ist, und nie im
+  KI-Schema. Wächter: vat-neutral.test.ts (ein Bestand ohne Umsatzsteuer rechnet wie `main`) und vat-golden.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still

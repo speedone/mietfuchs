@@ -111,13 +111,13 @@ import { invoicesOf, possibleDuplicates, receiptedSources, separateService } fro
 import { commonPeriod, tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
 import { garageLike, kindAt } from '../../shared/unitKind.ts'
 import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageFlags, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
-import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, RentDueInfo, RentDueRule, TaxSpread, UndistributedItem, UnitUsage } from '../../shared/types.ts'
+import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, RentDueInfo, RentDueRule, TaxSpread, UndistributedItem, UnitKind, UnitUsage } from '../../shared/types.ts'
 import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../../shared/deviceKey.ts'
 import { effectiveRentDue, FIRST_YEAR, holidaysCheckedOn, monthDue, rentDueOn, type MonthDue } from '../../shared/rentDue.ts'
 import { knownUnit, metersByUnitText, unitLabel, unitScale, type UnitScale } from '../../shared/meterUnits.ts'
 import { CALENDAR_RULES, calendarYearPeriod, contextOf, formatDayRange, periodContaining, periodDays, periodLabel, periodMonths, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, settlementPeriod, spansTwoYears, startYearOf, type PeriodContext } from '../../shared/period.ts'
 import { allowsPaidOn, paidOnSpan, paidOnYear, statedOutflowYear } from '../../shared/paidOn.ts'
-import { RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY } from '../../shared/categories.ts'
+import { GEWERBE_ONLY_CATEGORY, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY } from '../../shared/categories.ts'
 import { generatorEnergy, noCo2Supplier } from '../../shared/heatDelivery.ts'
 import { lineRoot, unitBasisValue, monthSpanText, plantRules, plantSpan, recommendedDeadline, requestMonth, sameBuilding, sameFuelLine, sameLine, sameSpan, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { heatingSnapshotFor, selfAt, snapshotFor, wayOf } from './snapshot.ts'
@@ -349,6 +349,8 @@ const noticeKinds = {
   'tv-signal.ended': { level: 'warning', title: 'Kabelfernsehen nicht mehr umlagefähig', rule: 'tv-signal', terms: ['cableTv', 'notAllocable'] },
   'tv-signal.new-system': { level: 'warning', title: 'Kabelfernsehen bei neuer Anlage nie umlagefähig', rule: 'tv-signal', terms: ['cableTv', 'notAllocable'] },
   'item.no-basis': { level: 'warning', title: 'Position geht ganz an den Vermieter', terms: ['distributionBasis'] },
+  // #316 (E26): eine Position „nur Gewerbe laut Vertrag“ ohne gewählte Gewerbeeinheit unter den Beteiligten.
+  'gewerbe.only-no-unit': { level: 'warning', title: 'Position nur für Gewerbe, aber kein Gewerbe beteiligt', terms: ['distributionBasis'] },
   'external.value-missing': { level: 'warning', title: 'Miteigentumsanteil oder Wohnfläche fehlt', terms: ['mea', 'homeownersStatement'] },
   'external.amount-mismatch': { level: 'hint', title: 'Betrag passt nicht zum Anteil', terms: ['homeownersStatement', 'mea'] },
   'amounts.exceed': { level: 'error', title: 'Einzelbeträge über dem Rechnungsbetrag', terms: ['individualAmounts'] },
@@ -1820,6 +1822,8 @@ export const ANLAGE_V_GROUP: Record<string, string | null> = {
   'Heizung und Warmwasser': 'Laufende Betriebskosten',
   'Sach- und Haftpflichtversicherung': 'Versicherungen',
   'Sonstige Betriebskosten': 'Sonstige Werbungskosten',
+  // #316: umgelegt nur bei Gewerbe laut Vertrag, steuerlich wie die übrigen sonstigen Kosten
+  'Sonstige, nur Gewerbe laut Vertrag': 'Sonstige Werbungskosten',
   'Nicht umlagefähig': 'Verwaltung & Instandhaltung',
   // #143: Die Zuführung zur Erhaltungsrücklage ist erst Werbungskosten, wenn und soweit die
   // Gemeinschaft sie für Erhaltungsmaßnahmen verausgabt (BFH, Urteil vom 14.01.2025, IX R 19/24).
@@ -4269,6 +4273,18 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // **Mit gewählter Art entscheidet nur sie** (#316, shared/unitKind.ts): Stellplatz und Lager sind garagenähnlich, Wohnung
   // und Gewerbe nicht; ohne Wahl (`null`) gilt die Vermutung unten unverändert. Maßgeblich ist die Art am Ende des
   // Zeitraums (ein Zimmer fragt seine Wohnung).
+  // Die gewählte Art am Ende des Zeitraums, für die Statements (nur mit Wahl, sonst bleibt das Feld weg).
+  const unitKindOf = (u: SnapshotUnit): { unitKind?: UnitKind } => {
+    const kind = kindAt(u, yTo, snapshot.rooms?.flatOf.get(u.id))
+    return kind === null ? {} : { unitKind: kind }
+  }
+  // #316 (E26): „Sonstige, nur Gewerbe laut Vertrag“ geht nur an die Beteiligten, die am Ende des Zeitraums als Gewerbe
+  // gewählt sind. Ist keine darunter, bleibt die Liste leer, und die Position geht an den Vermieter (`gewerbe.only-no-unit`).
+  const gewerbeOnly = (c: SnapshotCostItem): SnapshotCostItem => {
+    if (c.category !== GEWERBE_ONLY_CATEGORY) return c
+    const ids = snapshot.units.filter((u) => (!c.participantUnitIds || c.participantUnitIds.includes(u.id)) && kindAt(u, yTo, snapshot.rooms?.flatOf.get(u.id)) === 'gewerbe').map((u) => u.id)
+    return { ...c, participantUnitIds: ids }
+  }
   const isGarageLike = (u: SnapshotUnit): boolean => garageLike(kindAt(u, yTo, snapshot.rooms?.flatOf.get(u.id)), presumedGarageLike(u))
   const presumedGarageLike = (u: SnapshotUnit): boolean => {
     if (u.areaM2 > 0) return false
@@ -4735,6 +4751,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       tenantName: t.tenantName,
       unitId: t.unitId,
       unitName: t.unit.name,
+      ...unitKindOf(t.unit),
       persons: personsAt(t, to.toISOString().slice(0, 10)),
       personDays: personDaysInPeriod(t, yFrom, yTo),
       days: t.days,
@@ -4829,7 +4846,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // weil er das Einzige ist, was eine falsch eingegrenzte Ablage noch auffängt. Ohne ihn
   // rechnete ein Repository, das zu viel liefert, die Kosten mehrerer Jahre in eine Abrechnung,
   // und das fiele niemandem auf, weil jede Zeile für sich stimmig aussieht. Nicht entfernen.
-  const items = snapshot.costItems.filter((c) => c.period === period.key)
+  const items = snapshot.costItems.filter((c) => c.period === period.key).map(gewerbeOnly)
   // CO₂ beim Messdienst (Heizung PR 6): je Anlage und Heizperiode der Topf, und beim Vorwegabzug die
   // Zerlegung des Vermieterrests in der Position, in der L steckt. Vor der Verteilung, denn
   // `landlordRecipients` braucht sie.
@@ -7017,7 +7034,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (isNotAllocable(item.category)) {
       // keine Verteilung
     } else if (withParticipants && item.participantUnitIds && item.participantUnitIds.length === 0) {
-      noBasis('keine Wohnung nimmt teil')
+      if (item.category === GEWERBE_ONLY_CATEGORY) {
+        forced = 'noBasis'
+        warn('gewerbe.only-no-unit', `„${item.description}“: Keine beteiligte Einheit ist als Gewerbe gewählt. Kosten, die nur Ihr Gewerbemietvertrag umlegt, tragen Wohnungen nicht; der Betrag geht an den Vermieter.`, itemSubject(item))
+      } else noBasis('keine Wohnung nimmt teil')
     } else if (item.key === 'area' || item.key === 'units' || item.key === 'persons') {
       const r = keyRaws(item.key, item.amountCents, b)
       if ('noBasis' in r) noBasis(r.noBasis)

@@ -95,3 +95,13 @@ test('Art Stellplatz ist garagenähnlich, auch mit Fläche', () => {
   })
   assert.deepEqual(s.garageLikeUnitIds, ['stellplatz'])
 })
+
+test('Art: Statement trägt die gewählte Art am Ende des Zeitraums, ohne Wahl fehlt das Feld', () => {
+  const s = settle({
+    units: [unit('laden', 100, { kind: 'wohnung', kindChanges: [{ from: '2025-07-01', kind: 'gewerbe' }] }), unit('eg', 80)],
+    tenancies: [tenancy('tl', 'laden', 0), tenancy('te', 'eg', 2)],
+    costItems: [item('flaeche', 'area')],
+  })
+  assert.equal(s.statements.find((st) => st.tenancyId === 'tl')?.unitKind, 'gewerbe')
+  assert.equal('unitKind' in (s.statements.find((st) => st.tenancyId === 'te') ?? assert.fail('Statement fehlt')), false)
+})

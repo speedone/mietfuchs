@@ -21,6 +21,8 @@ export const CATEGORIES = [
   'Kabel/Antenne',
   'Heizung und Warmwasser',
   'Sonstige Betriebskosten',
+  // #316 (E26): nur an Gewerbe, weil der Vertrag es so vereinbart (Spezifikation 5.4)
+  'Sonstige, nur Gewerbe laut Vertrag',
   'Nicht umlagefähig',
   // #143: nicht umlagefähig und steuerlich erst bei Verwendung abziehbar
   'Zuführung Erhaltungsrücklage',
@@ -29,6 +31,11 @@ export const CATEGORIES = [
   'Entnahme Erhaltungsrücklage',
 ]
 
+// Kosten, die ein Gewerbemietvertrag zusätzlich umlegt, etwa Verwaltung (für Wohnraum nach § 1 Abs. 2 Nr. 1 BetrKV keine
+// Betriebskosten). Verteilt nur auf die Einheiten unter den Beteiligten, die am Ende des Zeitraums als Gewerbe gewählt
+// sind; ist keine darunter, trägt der Vermieter sie (calc.ts, `gewerbe.only-no-unit`).
+export const GEWERBE_ONLY_CATEGORY = 'Sonstige, nur Gewerbe laut Vertrag'
+export const GEWERBE_ONLY_HINT = 'Nur für Gewerbe: Welche Kosten Sie umlegen dürfen, etwa die Verwaltung, richtet sich nach Ihrem Vertrag; die Regeln für Wohnraum gelten dafür nicht (§ 578 BGB). Mietfuchs verteilt die Position nur auf Einheiten, die als Gewerbe gewählt sind; Wohnungen tragen nichts davon.'
 export const RESERVE_CONTRIBUTION_CATEGORY = 'Zuführung Erhaltungsrücklage'
 export const RESERVE_WITHDRAWAL_CATEGORY = 'Entnahme Erhaltungsrücklage'
 // Die beiden Kostenarten der Erhaltungsrücklage (#143, #96): An keiner gibt es ein Zahlungsdatum (`allowsPaidOn` in

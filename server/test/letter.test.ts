@@ -691,3 +691,16 @@ test('#762 M1: Invariante: angekündigt heißt bisher ≠ neu, und Brief, Übers
   }
   assert.ok(announced > 500, `zu wenige angekündigte Fälle: ${announced}`)
 })
+
+// ---------- #316, E26: Anpassung bei Gewerbe ----------
+
+test('#316: Anpassung bei Gewerbe nach Ihrem Vertrag statt § 560 Abs. 4 BGB, Wohnung und ohne Wahl wie heute', () => {
+  const tenancy = { id: 't1', end: null, prepayments: [{ from: '2024-01', monthlyCents: 4000 }], correspondenceAddress: '' }
+  const base = { settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 }, property: house, tenancies: [tenancy], installation: {}, propertyTexts: {}, own: {}, asOf: '2026-11-01' }
+  const withKind = (unitKind?: 'gewerbe' | 'wohnung') => ({ ...oneStatement, statements: oneStatement.statements.map((x) => ({ ...x, suggestedMonthlyCents: 5000, ...(unitKind ? { unitKind } : {}) })) })
+  const shop = lettersOf(withKind('gewerbe'), base).t1?.texts.adjustSuggestion ?? assert.fail('kein Anschreiben')
+  assert.match(shop, /nach Ihrem Vertrag ab Januar 2027/)
+  assert.doesNotMatch(shop, /§ 560/)
+  assert.match(lettersOf(withKind('wohnung'), base).t1?.texts.adjustSuggestion ?? '', /gemäß § 560 Abs\. 4 BGB/)
+  assert.match(lettersOf(withKind(), base).t1?.texts.adjustSuggestion ?? '', /gemäß § 560 Abs\. 4 BGB/)
+})

@@ -24,13 +24,13 @@ describe('Mieterhöhung: Vorgaben', () => {
   it('Auswahllisten enthalten jeden möglichen Wert', () => {
     expect(rentCapOptions().map((o) => o.value)).toEqual(['yes', 'no', 'unknown'])
     expect(rentIncreaseKindOptions().map((o) => o.value)).toEqual(['comparison', 'index'])
-    expect(RENT_INCREASE_STATE_LABELS).toEqual({ possible: 'Möglich', notYet: 'Noch nicht möglich', incomplete: 'Angaben fehlen', blocked: 'Nicht möglich' })
+    expect(RENT_INCREASE_STATE_LABELS).toEqual({ possible: 'Möglich', notYet: 'Noch nicht möglich', incomplete: 'Angaben fehlen', blocked: 'Nicht möglich', notApplicable: 'Gilt nicht für diese Einheit' })
   })
 })
 
 describe('Mieterhöhung: fehlende Angaben sind keine Ablehnung (#793)', () => {
   it('„Angaben fehlen“ steht nicht rot da, nur „Nicht möglich“', () => {
-    expect(RENT_INCREASE_STATE_BADGES).toEqual({ possible: 'green', notYet: 'amber', incomplete: 'amber', blocked: 'red' })
+    expect(RENT_INCREASE_STATE_BADGES).toEqual({ possible: 'green', notYet: 'amber', incomplete: 'amber', blocked: 'red', notApplicable: 'amber' })
   })
   it('die Angaben am Mietverhältnis: was fehlt und welches Feld der Sprung zuerst nimmt', () => {
     expect(tenancyGap(tenancy())).toBeNull()

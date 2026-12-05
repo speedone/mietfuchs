@@ -234,8 +234,11 @@ describe('Zeilenentwurf', () => {
   })
 
   it('Kostenart: eine Kostenart, die es in der Liste nicht gibt, steht trotzdem zur Wahl', () => {
-    expect(categoryOptions('Grundsteuer')).toEqual(CATEGORIES)
-    expect(categoryOptions('Hauswart (alt)')).toEqual([...CATEGORIES, 'Hauswart (alt)'])
+    // #316: „nur Gewerbe laut Vertrag“ nur, wenn gespeichert
+    const listed = CATEGORIES.filter((c) => c !== 'Sonstige, nur Gewerbe laut Vertrag')
+    expect(categoryOptions('Grundsteuer')).toEqual(listed)
+    expect(categoryOptions('Hauswart (alt)')).toEqual([...listed, 'Hauswart (alt)'])
+    expect(categoryOptions('Sonstige, nur Gewerbe laut Vertrag')).toEqual(CATEGORIES)
   })
 
   it('bestätigte Rückfrage und „Alle grünen“', () => {

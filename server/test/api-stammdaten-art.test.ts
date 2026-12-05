@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Unit } from '../../shared/types.ts'
+import type { Settlement, Tenancy, Unit } from '../../shared/types.ts'
 import { errorFrom, restore, startServer, type Server } from '../testing/api.ts'
 import { journalOf, revert } from '../testing/revert.ts'
 import { finishChain, migrateUpTo } from '../testing/migrateUpTo.ts'
@@ -101,4 +101,19 @@ test('Art: ein Bestand aus der Zeit vor der Spalte liest sich ohne Art', async (
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('Art: die Abrechnung über die Route trägt sie am Statement, ohne Wahl fehlt sie', async () => {
+  const s = await startServer()
+  try {
+    const shop = await unit(s, 'Laden', { areaM2: 100, kind: 'gewerbe' })
+    const flat = await unit(s, 'EG', { areaM2: 60 })
+    const tenancy = (u: Unit) => s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({ unitId: u.id, tenantName: u.name, persons: 1, personHistory: [], start: '2025-01-01', end: null, prepayments: [], prepaymentOverrides: {} }) })
+    const ts = await tenancy(shop)
+    const tf = await tenancy(flat)
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 16000, key: 'area' }) })
+    const settlement = await s.api<Settlement>('/api/settlement/2025-01')
+    assert.equal(settlement.statements.find((st) => st.tenancyId === ts.id)?.unitKind, 'gewerbe')
+    assert.equal('unitKind' in (settlement.statements.find((st) => st.tenancyId === tf.id) ?? assert.fail('Statement fehlt')), false)
+  } finally { s.stop() }
 })

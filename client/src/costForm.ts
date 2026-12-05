@@ -4,6 +4,7 @@
 import { smokeDetectorKind, smokeDetectorText } from '../../shared/smokeDetector.ts'
 import type { BillingPeriod, CostItem, CostKey, EquipmentKind, SelfSpanRange, SpreadYears, ExternalMeasure, HeatingEnergy, HeatingPart, HeatingTarget, HotWater, Meter, MeterRest, MeterRestKey, MeterRestTarget, MeterType, PeriodKey, PropertyKind, SplitPreviewPart, Tenancy, Unit } from './types'
 import { CATEGORIES, KEY_LABELS, METER_TYPE_LABELS, defaultKeyFor, isNotAllocable } from './types'
+import { GEWERBE_ONLY_CATEGORY } from '../../shared/categories.ts'
 import { STANDARD_ONLY, standardMisplaced } from '../../shared/meterRest.ts'
 import { BROAD_CATEGORIES, PARTICIPANT_KEYS as SHARED_PARTICIPANT_KEYS, allocationOf, comparablePrevious, previousAllocation, sameAllocation, type Allocation } from '../../shared/allocation.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
@@ -1615,4 +1616,11 @@ export function namedRecipients(form: Pick<ItemForm, 'directUnitId' | 'participa
     ...(form.meterRest?.unitIds ?? []),
     ...groups,
   ])]
+}
+
+// Die Kostenarten der Auswahl (#316): „Sonstige, nur Gewerbe laut Vertrag“ nur, wenn eine Einheit irgendwann als Gewerbe
+// gewählt ist, oder wenn die Position sie schon trägt (angezeigt = gespeichert). Wer nur Wohnungen vermietet, sieht sie nicht.
+export function categoryChoices(units: readonly (Pick<Unit, 'id'> & Partial<Pick<Unit, 'kind' | 'kindChanges'>>)[], stored: string): string[] {
+  const gewerbe = units.some((u) => u.kind === 'gewerbe' || (u.kindChanges ?? []).some((c) => c.kind === 'gewerbe'))
+  return CATEGORIES.filter((c) => c !== GEWERBE_ONLY_CATEGORY || gewerbe || stored === c)
 }

@@ -44,6 +44,8 @@ export function dueText(date: string, today: string): string {
   return days === -1 ? 'seit 1 Tag' : `seit ${-days} Tagen`
 }
 
+export const COMMERCIAL_SETTLEMENT_RULE = 'Abrechnung in angemessener Frist, in der Regel bis zwölf Monate nach Ende des Zeitraums, sofern Ihr Vertrag nichts anderes sagt; danach kann der Mieter die Vorauszahlungen einbehalten, Nachforderungen bleiben möglich (BGH XII ZR 22/07).'
+
 function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
   const date = fmtDate(item.date)
   const overdue = item.date < today
@@ -54,6 +56,18 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
       const state = item.closed
         ? 'Abgeschlossen, aber nicht als versendet markiert. Ist sie verschickt, tragen Sie das Versanddatum ein.'
         : 'Noch nicht abgeschlossen.'
+      // E19 (#316): Nur Gewerbe, Stellplatz oder Lager: § 556 Abs. 3 BGB gilt nicht. Das Datum ist ein Anhalt, keine
+      // Ausschlussfrist; deshalb nie „abgelaufen“ (BGH, Urteil vom 27.01.2010, XII ZR 22/07).
+      if (item.nonResidential) {
+        return row(overdue ? 'info' : 'open', {
+          title: `Abrechnung ${item.label} versenden`,
+          when: `Anhalt: ${date} (${dueText(item.date, today)})`,
+          detail: `${state} ${COMMERCIAL_SETTLEMENT_RULE}`,
+          action: item.closed
+            ? { label: 'Versanddatum eintragen', tab: 'abrechnung', focus: SENT_AT_TARGET, period: item.period }
+            : { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
+        })
+      }
       const rule = overdue
         ? 'Nach Ablauf der Frist können Sie eine Nachzahlung nur verlangen, wenn Sie die Verspätung nicht zu vertreten haben (§ 556 Abs. 3 Satz 3 BGB); ein Guthaben der Mieter bleibt fällig.'
         : `Die Abrechnung muss den Mietern bis zum ${date} zugehen (§ 556 Abs. 3 Satz 2 BGB); es zählt der Zugang, nicht das Absenden.`
