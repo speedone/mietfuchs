@@ -22,5 +22,10 @@ export const OWN_INTERVAL_REFUSED: Readonly<Partial<Record<DutyKey, string>>> = 
   'elevator.interim': 'Die Zwischenprüfung liegt in der Mitte der Frist der Hauptprüfung (BetrSichV Anhang 2 Abschnitt 2 Nr. 4.3). Einen eigenen Abstand stellen Sie bitte bei der Hauptprüfung ein.',
 }
 
+// Pflichten, deren Termin der Feuerstättenbescheid festlegt (Kehren und Überprüfen: Register `kuo.intervals`, § 14a
+// SchfHwG; Feuerstättenschau: `schfhwg.inspection`, § 14 Abs. 1 SchfHwG). Dort darf der Termin laut Bescheid nach dem
+// errechneten liegen; bei jeder anderen gesetzlichen Frist nicht (Durchsicht S4).
+export const DUTY_KEYS_DATED_BY_NOTICE: readonly DutyKey[] = ['heating.chimney', 'stove.chimney', 'heating.inspection', 'stove.inspection']
+
 // Die Kennung der Pflicht eines Zählers (Eichfrist, Entwurf E14: gelesen aus `meters`, keine Einstellung).
 export const meterDutyId = (meterId: string): string => `meter:${meterId}:calibration`

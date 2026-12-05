@@ -180,6 +180,19 @@ test('Prüfungen: Kehren ohne eigenen Abstand, Abgasmessung kürzer als die Fris
   })
 })
 
+// Durchsicht S4: Ein Termin laut Bescheid oder Prüfbuch verlängert keine gesetzliche Frist; ausgenommen, was der
+// Feuerstättenbescheid festlegt (Kehren, Feuerstättenschau).
+test('Prüfungen: Termin laut Bescheid nach der gesetzlichen Frist abgelehnt, beim Kehren nicht', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const lift = await post<Equipment>(s, '/api/equipment', { unitId: null, kind: 'elevator', quantity: 1, installedOn: '2020-05-01' })
+    const url = `/api/equipment/${lift.id}/duties/elevator.main`
+    await refused(await send(s, 'PUT', url, { lastDoneOn: '2026-05-01', dueOverride: '2035-01-01' }), 400, /nach der gesetzlichen Frist \(spätestens \d\d\.\d\d\.\d{4}\)/)
+    assert.equal((await send(s, 'PUT', url, { lastDoneOn: '2026-05-01', dueOverride: '2027-01-31' })).status, 200)
+    const heating = await post<Equipment>(s, '/api/equipment', { unitId: null, kind: 'heating', quantity: 1, installedOn: '2010-05-01', answers: { fuel: 'oil', nominalKw4Plus: true } })
+    assert.equal((await send(s, 'PUT', `/api/equipment/${heating.id}/duties/heating.chimney`, { lastDoneOn: '2026-03-01', dueOverride: '2035-01-01' })).status, 200)
+  })
+})
+
 test('Demnächst fällig: Pflicht und eigener Termin, ohne Information und ohne Erledigtes', async () => {
   await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
     const unit = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })

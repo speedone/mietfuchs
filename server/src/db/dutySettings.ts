@@ -17,9 +17,9 @@ import type { Executor } from './client.ts'
 import { readEquipment } from './equipment.ts'
 import { equipmentDutySettings, properties, units } from './schema.ts'
 import { isFullDay } from '../../../shared/equipment.ts'
-import { DUTY_INTERVAL_MAX, DUTY_KEYS_WITH_DUE_MONTH, DUTY_KEYS_WITH_OPTIMIZATION, DUTY_REASON_MAX, OWN_INTERVAL_REFUSED } from '../../../shared/dutySettings.ts'
+import { DUTY_INTERVAL_MAX, DUTY_KEYS_WITH_DUE_MONTH, DUTY_KEYS_WITH_OPTIMIZATION, DUTY_KEYS_DATED_BY_NOTICE, DUTY_REASON_MAX, OWN_INTERVAL_REFUSED } from '../../../shared/dutySettings.ts'
 import { kindSpec, type DutyKey } from '../../../shared/maintenance/catalog.ts'
-import { dutiesOf } from '../../../shared/maintenance/duties.ts'
+import { dutiesOf, type Duty } from '../../../shared/maintenance/duties.ts'
 import type { EquipmentDutySetting } from '../../../shared/types.ts'
 import { dutyInputsOf, isDutyKey, unitCountOf } from '../duties.ts'
 import { requireUnchanged } from './repository.ts'
@@ -120,6 +120,7 @@ export async function saveDutySetting(db: Executor, equipmentId: string, dutyKey
     throw new DutySettingError(400, 'Fälligkeitsmonat und Optimierungsbedarf gehören zu einer Prüfung. Bitte tragen Sie den Tag der letzten Prüfung ein.')
   }
   if (setting.intervalMonths !== null && setting.intervalMonths !== undefined) await requireIntervalApplies(db, eq0, key, setting, today)
+  if (setting.dueOverride) await requireOverrideWithinLaw(db, eq0, key, setting)
 
   const where = and(eq(equipmentDutySettings.equipmentId, equipmentId), eq(equipmentDutySettings.dutyKey, key))
   const current = await readDutySetting(db, equipmentId, key)
@@ -144,19 +145,39 @@ export async function saveDutySetting(db: Executor, equipmentId: string, dutyKey
   return { setting: await readDutySetting(db, equipmentId, key) }
 }
 
-// Gilt der eigene Abstand? Gerechnet mit `dutiesOf` selbst, damit Fenster, Liste und Prüfung dieselbe Regel haben.
-async function requireIntervalApplies(db: Executor, eq0: NonNullable<Awaited<ReturnType<typeof readEquipment>>>, key: DutyKey, setting: EquipmentDutySetting, today: string): Promise<void> {
-  // Folgt der Termin nicht aus einem Abstand, sagt die Ablehnung den wahren Grund (Durchsicht S3).
-  const refused = OWN_INTERVAL_REFUSED[key]
-  if (refused) throw new DutySettingError(400, refused)
+type StoredEquipment = NonNullable<Awaited<ReturnType<typeof readEquipment>>>
+
+// Die Pflicht, wie `dutiesOf` sie mit dieser Einstellung rechnet (`assumeDone`: Bezugstag, wenn keiner bekannt ist).
+async function dutyWith(db: Executor, eq0: StoredEquipment, key: DutyKey, setting: EquipmentDutySetting, assumeDone: string | null): Promise<Duty | undefined> {
   const [property] = await db.select({ kind: properties.kind, state: properties.state }).from(properties).where(eq(properties.id, eq0.propertyId))
   const unitRows = await db.select({ id: units.id, name: units.name, parentUnitId: units.parentUnitId }).from(units).where(eq(units.propertyId, eq0.propertyId))
   const inputs = dutyInputsOf([setting])
-  // Ohne Bezugstag rechnet `dutiesOf` keinen Termin; zur Probe gilt heute.
-  const done = inputs.done[key] || eq0.installedOn ? inputs.done : { ...inputs.done, [key]: { on: today } }
+  const done = inputs.done[key] || eq0.installedOn || assumeDone === null ? inputs.done : { ...inputs.done, [key]: { on: assumeDone } }
   const ctx = { property: { kind: property?.kind ?? 'mfh', state: property?.state ?? null }, unitCount: unitCountOf(unitRows), done, settings: inputs.settings }
+  return dutiesOf(eq0, ctx).find((d) => d.dutyKey === key)
+}
+
+const dayDe = (iso: string): string => iso.split('-').reverse().join('.')
+
+// Ein Termin laut Bescheid oder Prüfbuch verlängert keine gesetzliche Frist (Durchsicht S4): später als der errechnete
+// späteste Tag nur, wo der Feuerstättenbescheid den Termin festlegt. Ohne Bezugstag gibt es nichts zu vergleichen.
+async function requireOverrideWithinLaw(db: Executor, eq0: StoredEquipment, key: DutyKey, setting: EquipmentDutySetting): Promise<void> {
+  if (DUTY_KEYS_DATED_BY_NOTICE.includes(key) || !setting.dueOverride) return
+  const duty = await dutyWith(db, eq0, key, { ...setting, dueOverride: null, disabledReason: null }, null)
+  if (!duty || duty.rank !== 'due' || duty.applies === 'no') return
+  const limit = duty.latestDue ?? duty.nextDue
+  if (limit === null || setting.dueOverride <= limit) return
+  throw new DutySettingError(400, `Der Termin laut Bescheid oder Prüfbuch liegt nach der gesetzlichen Frist (spätestens ${dayDe(limit)}). Ein eigener Termin verlängert sie nicht; tragen Sie bitte einen Termin bis dahin ein oder lassen Sie das Feld leer.`)
+}
+
+// Gilt der eigene Abstand? Gerechnet mit `dutiesOf` selbst, damit Fenster, Liste und Prüfung dieselbe Regel haben.
+async function requireIntervalApplies(db: Executor, eq0: StoredEquipment, key: DutyKey, setting: EquipmentDutySetting, today: string): Promise<void> {
+  // Folgt der Termin nicht aus einem Abstand, sagt die Ablehnung den wahren Grund (Durchsicht S3).
+  const refused = OWN_INTERVAL_REFUSED[key]
+  if (refused) throw new DutySettingError(400, refused)
+  // Ohne Bezugstag rechnet `dutiesOf` keinen Termin; zur Probe gilt heute.
   const own = setting.intervalMonths
-  const duty = dutiesOf(eq0, ctx).find((d) => d.dutyKey === key)
+  const duty = await dutyWith(db, eq0, key, setting, today)
   if (duty && duty.intervalMonths === own) return
   throw new DutySettingError(400, duty?.rank === 'due'
     ? 'Ein eigener Abstand ist bei einer gesetzlichen Frist nur kürzer als die Frist möglich.'

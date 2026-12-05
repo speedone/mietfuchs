@@ -10,6 +10,7 @@ import {
 } from '../dutyForm'
 import { dutyBasis } from '../dutyView'
 import { withProperty } from '../property'
+import { DUTY_KEYS_DATED_BY_NOTICE } from '../../../shared/dutySettings.ts'
 import { isStale, staleText, useSeenRecord, type StaleFields } from '../staleRecord'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import { useSaving } from '../useSaving'
@@ -85,7 +86,7 @@ export default function DutySettingsDrawer({ propertyId, item, today, onSaved, o
           </Field>
         )}
         <Field label="Termin laut Bescheid oder Prüfbuch" width="s" {...errors.field('dueOverride')}
-          hint="Steht der nächste Termin in einem Bescheid, etwa dem Feuerstättenbescheid, geht er dem errechneten vor.">
+          hint={`Steht der nächste Termin in einem Bescheid, etwa dem Feuerstättenbescheid, geht er dem errechneten vor.${item.rank === 'due' && !DUTY_KEYS_DATED_BY_NOTICE.some((k) => k === item.dutyKey) ? ' Später als die gesetzliche Frist geht er nicht.' : ''}`}>
           <input type="date" value={form.dueOverride} onChange={(e) => setForm({ ...form, dueOverride: e.target.value })} />
         </Field>
         {asksDueMonth(item) && (
