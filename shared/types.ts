@@ -347,7 +347,8 @@ export type RentIncreaseBasis = {
   premises: { propertyName: string; address: string; unitName: string; areaM2: number }
   inclusive: boolean // die Kaltmiete enthält Betriebskosten (`costModel` oder `heatingModel` `inclusive`)
   // Monatliche Vorauszahlungen bzw. Pauschale im Monat des Wirksamwerdens; das Schreiben nennt sie als unverändert.
-  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number }
+  // Stellplatz als eigener Posten (#829): seine Miete im Monat des Wirksamwerdens; fehlt ohne eigenen Posten.
+  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; parkingCents?: number; parkingLabel?: string }
   // Die Rechnung zum tatsächlichen Zugang, eingefroren beim Versand (vorher `null`). Sie nennt dieselben Zahlen und Fristen
   // wie `plan`, sonst lehnt der Versand ab (rentIncreaseSave.ts); nur Zugang und Tag der Rechnung weichen ab.
   sentPlan: RentIncreasePlan | null

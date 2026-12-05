@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import type { Property, RentEntry, RentIncreasePlan, RentIncreaseRequest, Tenancy, Unit } from '../../shared/types.ts'
 import { nextRentEvents, planRentIncrease, rentIncreaseRequestOf, type RentIncreaseInput } from '../src/rentIncrease.ts'
 import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
-import { draftProblem } from '../src/rentIncreaseSave.ts'
+import { buildBasis, draftProblem } from '../src/rentIncreaseSave.ts'
 
 type TenancyPart = RentIncreaseInput['tenancy']
 
@@ -717,4 +717,23 @@ test('#829 Mieterhöhung: auch die Indexmiete rechnet die Jahresfrist ab der let
   const eventsOhne = nextRentEvents({ today: '2026-11-20', tenancy: ohne, state: 'BY', increases: [] })
   assert.ok((events.earliest?.receivedOn ?? '') > '2027-06-01', JSON.stringify(events.earliest))
   assert.ok((eventsOhne.earliest?.receivedOn ?? '') < '2027-06-01')
+})
+
+test('#829 Mieterhöhung: das Schreiben hält die Stellplatzmiete im Monat des Wirksamwerdens fest, nur beim eigenen Posten', () => {
+  const part = tenancyOf({ parking: 'separate', parkingRents: [{ from: '2020-01', monthlyCents: 5500 }] })
+  const full: Tenancy = { ...part, parkingLabel: 'Garage 3', unitId: 'w', tenantName: 'Becker', persons: 1, personHistory: [], prepayments: [], prepaymentOverrides: {} }
+  const p = plan(comparison({ receivedOn: '2026-11-20' }), part)
+  assert.equal(p.effectiveFrom, '2027-02')
+  const letter = {
+    justification: 'expert' as const, survey: null, expert: { name: 'Muster', date: '2026-10-01' }, database: null, comparables: [],
+    qualifiedSurvey: 'no' as const, qualified: null, recipientName: 'Becker', severalLandlords: false, allLandlordsNamed: true, allTenantsNamed: true, extraParagraph: '',
+  }
+  const fullProperty: Property = { id: 'o', name: 'Haus', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null, rentCapReduced: false, state: 'BY', tightMarket: null }
+  const settings = { landlordName: 'Vera', iban: '', paymentDeadlineDays: 14, landlordAddress: '', landlordContact: '' }
+  const input = { today: '2026-11-20', request: comparison({ receivedOn: '2026-11-20' }), plan: p, letter, unit: { name: 'EG', areaM2: 60 }, property: fullProperty, settings }
+  const mit = buildBasis({ ...input, tenancy: full })
+  assert.equal(mit.prepayments.parkingCents, 5500)
+  assert.equal(mit.prepayments.parkingLabel, 'Garage 3')
+  const enthalten = buildBasis({ ...input, tenancy: { ...full, parking: 'included' } })
+  assert.equal('parkingCents' in enthalten.prepayments, false)
 })

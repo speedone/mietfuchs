@@ -95,7 +95,10 @@ export function buildBasis(i: BasisInput): RentIncreaseBasis {
     salutation: salutationOf(i.letter.recipientName, t.letterSalutation),
     premises: { propertyName: property?.name ?? '', address: (property?.address ?? '').trim(), unitName: i.unit.name, areaM2: i.unit.areaM2 },
     inclusive: t.costModel === 'inclusive' || t.heatingModel === 'inclusive',
-    prepayments: { operatingCents: rateAtMonth(t.prepayments, month), heatingCents: rateAtMonth(t.heatingPrepayments ?? [], month), flatRateCents: rateAtMonth(t.flatRates ?? [], month) },
+    prepayments: {
+      operatingCents: rateAtMonth(t.prepayments, month), heatingCents: rateAtMonth(t.heatingPrepayments ?? [], month), flatRateCents: rateAtMonth(t.flatRates ?? [], month),
+      ...(t.parking === 'separate' ? { parkingCents: rateAtMonth(t.parkingRents ?? [], month), ...(t.parkingLabel ? { parkingLabel: t.parkingLabel } : {}) } : {}),
+    },
     sentPlan: null,
   }
 }

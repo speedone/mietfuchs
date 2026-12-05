@@ -168,6 +168,11 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
     }
     paragraphs.push(`Die neue Miete von ${fmtEuro(next)} ist ab dem ${firstOf(effective)} zu zahlen.`)
   }
+  // Stellplatz als eigener Posten (#829): Er bleibt, wie er ist; genannt wird, was Wohnung und Stellplatz zusammen kosten.
+  if (pre.parkingCents !== undefined) {
+    const label = pre.parkingLabel ? ` (${pre.parkingLabel})` : ''
+    paragraphs.push(`Die Miete für den Stellplatz${label} von ${fmtEuro(pre.parkingCents)} im Monat bleibt unverändert. ${b.inclusive ? 'Miete' : 'Nettokaltmiete'} und Stellplatz zusammen ${next < current ? 'sinken' : 'steigen'} von ${fmtEuro(current + pre.parkingCents)} auf ${fmtEuro(next + pre.parkingCents)} im Monat.`)
+  }
   if (prepaymentText) paragraphs.push(prepaymentText)
   if (b.letter.extraParagraph !== '') paragraphs.push(b.letter.extraParagraph)
 
