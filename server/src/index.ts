@@ -52,7 +52,7 @@ import { extractFuelInvoice, extractServiceStatement } from './extractHeating.ts
 import { listOllamaModels, findOllama, defaultCandidates, pullOllamaModel } from './ai/ollama.ts'
 import { createRecommendations } from './ai/recommendations.ts'
 import { listOpenAiModels } from './ai/openai.ts'
-import { checkKeyEnvironment, setKey, deleteKey, keyInfo } from './secrets.ts'
+import { calendarFeedEnabled, calendarFeedMatches, checkKeyEnvironment, deleteKey, keyInfo, removeCalendarFeed, renewCalendarFeed, setKey } from './secrets.ts'
 import {
   SLOTS, aiFromEnv, applyAiChanges, effectiveAi, fixedFields, isExternalUrl, migrateAi,
   type MigratedSettings,
@@ -2234,6 +2234,33 @@ const sendCalendar = (res: Response, text: string): void => {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.send(text)
 }
+// Abo-Adresse (#801, PR 8, Entwurf 9.4): verwaltet nur mit Sitzung, das Geheimnis in secrets.json. `POST` legt ein neues
+// an (ein vorhandenes gilt danach nicht mehr) und nennt die Adresse genau einmal; danach steht sie nirgends mehr.
+app.get('/api/calendar-feed', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ enabled: calendarFeedEnabled() })
+})
+app.post('/api/calendar-feed', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ enabled: true, path: `/api/calendar/${renewCalendarFeed()}.ics` })
+})
+app.delete('/api/calendar-feed', (_req, res) => {
+  removeCalendarFeed()
+  res.json({ enabled: false })
+})
+// Die Adresse selbst, von der Anmeldung ausgenommen (access.ts, `CALENDAR_FEED_PATH`): nur lesend, immer ohne Namen und
+// Notizen, über alle Objekte. Ohne gültiges Geheimnis 404 wie eine unbekannte Adresse, mit einem festen Satz: Keine
+// Antwort und kein Protokoll nennt den Pfad. Keine Bremse wie bei der Anmeldung: 256 Bit errät niemand, und die Prüfung
+// kostet einen SHA-256, kein scrypt.
+const NO_FEED = 'Diese Kalenderadresse gibt es nicht (mehr).'
+app.get('/api/calendar/:file', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store')
+  const file = req.params.file
+  const secret = typeof file === 'string' && file.endsWith('.ics') ? file.slice(0, -4) : ''
+  if (!calendarFeedMatches(secret)) return void res.status(404).json({ error: NO_FEED })
+  const entries = await readData((db) => calendarEntriesOf(db, null))
+  sendCalendar(res, calendarText(entries, { stamp: new Date(), names: false }))
+})
 app.get('/api/calendar.ics', async (req, res) => {
   const names = req.query.names === '1'
   const entries = await readData(async (db) => {

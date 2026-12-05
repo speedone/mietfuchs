@@ -734,6 +734,13 @@ function originRefusal(req: GateRequest): string | null {
   return null
 }
 
+// Abo-Adresse des Kalenders (#801, PR 8, Entwurf 9.4): Ein Kalenderprogramm kann sich nicht anmelden; geschützt ist die
+// Adresse durch ihr Geheimnis (secrets.ts, `calendarFeedMatches` in der Route). Frei nur GET und HEAD auf genau diesen
+// rohen Pfad, unverändert: klein, ohne Kodierung, ohne doppelte oder End-Schrägstriche, ohne weitere Abschnitte. Kein
+// Vergleich mit dem Anfang des Pfads und keiner nach `normalPath`, sonst gäbe die Ausnahme mehr frei als diese Route.
+export const CALENDAR_FEED_PATH = /^\/api\/calendar\/[0-9a-f]{64}\.ics$/
+const isCalendarFeed = (method: string, rawPath: string): boolean => (method === 'GET' || method === 'HEAD') && CALENDAR_FEED_PATH.test(rawPath)
+
 // Die Entscheidung je Anfrage, ohne Server (eingesetzt in index.ts nach der Host-Prüfung und vor dem Lesen des Rumpfs)
 export function gate(state: AccessState, req: GateRequest): GateDecision {
   const method = req.method.toUpperCase()
@@ -754,6 +761,8 @@ export function gate(state: AccessState, req: GateRequest): GateDecision {
     if (method === 'GET' || method === 'HEAD') return { pass: true, noStore: false, shortHealth: false }
   } else if (FREE[key]?.includes(method)) {
     return { pass: true, noStore: true, shortHealth: key === '/healthz' && !here && !req.signedIn }
+  } else if (isCalendarFeed(method, req.path)) {
+    return { pass: true, noStore: true, shortHealth: false }
   }
   // Beenden vom Rechner selbst: das Fenster aus dem Hauptprozess, der Umzug bei einer alten Fassung, ein Server mit einem
   // Fensterschlüssel, den niemand mehr kennt. Mehr erlaubt die Ausnahme nicht.

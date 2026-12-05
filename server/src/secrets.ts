@@ -11,6 +11,7 @@
 //   Compose-Secrets unter /run/secrets/. Die Endung _FILE folgt der Konvention offizieller
 //   Docker-Images wie postgres und mysql, ebenso, dass nicht beide zugleich gesetzt sein dürfen.
 // Gelesen wird die Umgebung einmal beim Start (`checkKeyEnvironment`).
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { AiKeyInfo, AiSlotName } from '../../shared/types.ts'
@@ -163,4 +164,47 @@ export function keyInfo(): Record<AiSlotName, AiKeyInfo> {
 function infoFor(slot: AiSlotName): AiKeyInfo {
   const key = getKey(slot)
   return { set: Boolean(key), hint: hintFor(key), fromEnv: envVariableFor(slot) }
+}
+
+// ---------- Abo-Adresse des Kalenders (#801, PR 8, Entwurf 9.4) ----------
+//
+// Das Geheimnis der Adresse `/api/calendar/<Geheimnis>.ics` steht hier, nicht in der Datenbank: nicht im Backup, nicht im
+// Journal, nicht in einer Vorversion. So holt kein Rücksprung, kein Wiederherstellen und keine Vorversion eine ungültig
+// gemachte Adresse zurück, und ein weitergegebenes Backup verrät sie nicht. Nicht in zugang.json: Die Datei gehört der
+// Anmeldung, ihre unbekannten Felder gehen beim Zurückschreiben verloren, und ein Zurücksetzen des Passworts soll das Abo
+// nicht abschalten. Der Umzug ins Programmfenster nimmt secrets.json mit (index.ts), das Abo also auch.
+//
+// Gespeichert ist nur der SHA-256 (hex) des Geheimnisses; das Geheimnis selbst sieht nur die Antwort auf das Erzeugen.
+// 32 Zufallsbytes aus node:crypto (256 Bit) als 64 Zeichen hex, klein: Die Vorschaltung der Anmeldung vergleicht Pfade
+// klein geschrieben, und hex bleibt dabei, wie es ist.
+const FEED_KEY = 'calendarFeed'
+export const CALENDAR_SECRET = /^[0-9a-f]{64}$/
+
+const sha256 = (text: string): Buffer => createHash('sha256').update(text, 'utf8').digest()
+function storedFeedHash(): Buffer | null {
+  const entry = read()[FEED_KEY]
+  const hash = typeof entry === 'object' && entry !== null ? (entry as Record<string, unknown>).sha256 : null
+  return typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash) ? Buffer.from(hash, 'hex') : null
+}
+
+export const calendarFeedEnabled = (): boolean => storedFeedHash() !== null
+
+// Legt ein neues Geheimnis an (ein vorhandenes gilt danach nicht mehr) und gibt es einmal zurück.
+export function renewCalendarFeed(): string {
+  const secret = randomBytes(32).toString('hex')
+  write({ ...read(), [FEED_KEY]: { sha256: sha256(secret).toString('hex'), createdAt: new Date().toISOString() } })
+  return secret
+}
+
+export function removeCalendarFeed(): void {
+  const { [FEED_KEY]: _removed, ...rest } = read()
+  write(rest)
+}
+
+// Zeitkonstant: verglichen werden immer zwei SHA-256 gleicher Länge, auch ohne eingeschaltetes Abo.
+export function calendarFeedMatches(secret: string): boolean {
+  const stored = storedFeedHash()
+  const given = sha256(secret)
+  const same = timingSafeEqual(given, stored ?? Buffer.alloc(32))
+  return stored !== null && same && CALENDAR_SECRET.test(secret)
 }
