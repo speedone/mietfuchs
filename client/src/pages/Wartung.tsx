@@ -12,6 +12,7 @@ import { api, errorText } from '../api'
 import DamageDrawer from '../components/DamageDrawer'
 import DocumentDrawer from '../components/DocumentDrawer'
 import WorkDrawer from '../components/WorkDrawer'
+import { contextDateOf } from '../documentBatch'
 import { damageSubjectOptions, documentKindFor, equipmentSubjectOptions, subjectOptions, workSubjectOptions } from '../documentForm'
 import { ActionMenu } from '../components/ActionMenu'
 import Card from '../components/Card'
@@ -315,7 +316,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       )}
       {editing?.kind === 'document' && (
         <DocumentDrawer propertyId={propertyId} subjects={documentSubjects(editing.subject)} subject={editing.subject} today={today}
-          kind={documentKindFor(editing.subject, { works, duty: editing.duty })}
+          kind={documentKindFor(editing.subject, { works, duty: editing.duty })} date={contextDateOf(editing.subject, { works, damages })}
           onClose={() => setEditing(null)} onSaved={() => setEditing(null)} />
       )}
       {editing?.kind === 'smoke' && (

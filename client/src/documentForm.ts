@@ -25,6 +25,10 @@ export type DocumentFormState = {
   inTaxZipTouched: boolean
   // „Aufbewahren bis“ (weiche Aufbewahrung, Entwurf 11.3): leer heißt ohne; Löschen fragt bis dahin nach.
   retainUntil: string
+  // Ein selbst gesetztes Datum bleibt; sonst folgt es dem Kontext bzw. dem Dateinamen (documentBatch.ts).
+  dateTouched?: boolean
+  // Der Tag der Arbeit bzw. „bemerkt am“ des Schadens, an dem abgelegt wird; er geht dem Dateinamen vor.
+  contextDate?: string | null
 }
 
 // Jeder Wert, den das Formular halten kann, steht in der Liste (client/CLAUDE.md, Selects).
@@ -35,8 +39,11 @@ export const documentKindLabel = (kind: DocumentKind): string => DOCUMENT_KIND_L
 
 // Ohne Art leer: Mietfuchs rät keine Art, die nicht aus dem Ort oder der Datei folgt (Praxisprüfung zu #802: vorher stand
 // immer „Mietvertrag“ mit Haken fürs Steuer-ZIP, auch am Schaden, und ein Foto landete unter „Verträge“).
-export function emptyDocumentForm(today: string, kind: DocumentKind | '' = ''): DocumentFormState {
-  return { kind, kindTouched: false, date: today, title: '', titleTouched: false, text: '', inTaxZip: kind !== '' && inTaxZipByDefault(kind), inTaxZipTouched: false, retainUntil: '' }
+export function emptyDocumentForm(today: string, kind: DocumentKind | '' = '', contextDate: string | null = null): DocumentFormState {
+  return {
+    kind, kindTouched: false, date: contextDate ?? today, dateTouched: false, contextDate, title: '', titleTouched: false, text: '',
+    inTaxZip: kind !== '' && inTaxZipByDefault(kind), inTaxZipTouched: false, retainUntil: '',
+  }
 }
 
 // Beim Ablegen: eine leere Wahl vorne, solange keine Art gewählt ist (wie das Feld „Ziel“; der angezeigte Wert ist der

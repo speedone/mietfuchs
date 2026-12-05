@@ -106,3 +106,31 @@ test('Akte: das Fenster „Dokument ablegen“ zeigt das Mietverhältnis als Bez
   fireEvent.click(within(inner).getByRole('button', { name: 'Abbrechen' }))
   expect(await screen.findByRole('alertdialog', { name: 'Änderungen verwerfen?' })).toBeTruthy()
 })
+
+test('Mehrere Dateien: je Datei ein Dokument mit Datum des Schadens; eine gescheiterte bleibt ausgewählt, die übrigen sind abgelegt', async () => {
+  let n = 0
+  answer = (_url, method) => {
+    if (method !== 'POST') return json([])
+    n += 1
+    return n === 2 ? json({ error: 'Die Datei ist größer als 25 MB.' }, 413) : json(doc({ id: `neu${n}` }), 201)
+  }
+  const saved = vi.fn()
+  const partly = vi.fn()
+  render(<UIProvider><DocumentDrawer propertyId="p1" subjects={[...subjects, { value: 'd:s1', label: 'Schaden: Wasserfleck' }]} subject="d:s1" kind="foto" date="2026-06-10"
+    today="2026-12-05" onSaved={saved} onPartlySaved={partly} onClose={() => {}} /></UIProvider>)
+  expect((screen.getByLabelText(/^Datum/) as HTMLInputElement).value).toBe('2026-06-10')
+  const photos = ['Bad.jpg', 'Decke.jpg', 'Flur.jpg'].map((name) => new File(['x'], name, { type: 'image/jpeg' }))
+  fireEvent.change(screen.getByLabelText('Datei'), { target: { files: photos } })
+  expect(within(screen.getByRole('list', { name: 'Ausgewählte Dateien' })).getAllByRole('listitem')).toHaveLength(3)
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(partly).toHaveBeenCalled())
+  const posts = sent.filter((r) => r.method === 'POST').map((r) => r.body as FormData)
+  expect(posts.map((f) => [f.get('kind'), f.get('date'), f.get('title'), f.get('damageId'), (f.get('file') as File).name])).toEqual([
+    ['foto', '2026-06-10', 'Bad', 's1', 'Bad.jpg'],
+    ['foto', '2026-06-10', 'Decke', 's1', 'Decke.jpg'],
+    ['foto', '2026-06-10', 'Flur', 's1', 'Flur.jpg'],
+  ])
+  expect((await screen.findAllByText(/2 von 3 Dateien abgelegt\. Nicht abgelegt: „Decke\.jpg“ \(Die Datei ist größer als 25 MB\.\)/)).length).toBeGreaterThan(0)
+  expect(within(screen.getByRole('list', { name: 'Ausgewählte Dateien' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Decke.jpg'])
+  expect(saved).not.toHaveBeenCalled()
+})
