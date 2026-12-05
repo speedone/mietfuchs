@@ -229,7 +229,7 @@ test('Steuer: Soll der Vorauszahlungen im Mietkonto und Ansatz der Abrechnung st
 // Durchsicht #311, K3: Vor #311 abgeschlossen, bleibt der Ansatz eingefroren, das Soll ist heute
 // anteilig. Die Steuerübersicht sagt deshalb, dass der Ansatz aus einer abgeschlossenen Abrechnung stammt.
 test('Steuer bei abgeschlossener Abrechnung: Ansatz eingefroren, Soll anteilig, und das Kennzeichen dafür', () => {
-  const closed = { period: periodKey('2025-01'), selfUsedShareCents: 0, prepaymentCents: 135000 + 180000, prepaymentOverridden: false }
+  const closed = { period: periodKey('2025-01'), closedAt: '2026-01-15T10:00:00.000Z', selfUsedShareCents: 0, prepaymentCents: 135000 + 180000, prepaymentOverridden: false }
   const r = taxReport(snapshotOf(source([einzug], { closedSettlements: [closed] }), 2025))
   assert.equal(r.income.prepaymentSettlementCents, 135000 + 180000)
   assert.equal(r.income.prepaymentSollCents, 143226 + 180000)

@@ -220,3 +220,9 @@ test('#763: „Für Abrechnung“ geht nur an einer Zahlung der Art Abrechnung m
   const opts = settlementDesignationOptions(claims, 't1', 'objekt:h|2023-01').map((o) => [o.value, o.label.replace(/ /g, ' ')])
   expect(opts).toEqual([['', NO_SETTLEMENT_DESIGNATION], ['objekt:h|2024-01', 'Abrechnung 2024 (offen 100,00 €)'], ['objekt:h|2025-01', 'Abrechnung 2025 (beglichen)'], ['objekt:h|2023-01', 'eine Abrechnung, die nicht mehr abgeschlossen ist']])
 })
+
+test('#790 dritte Durchsicht S3: ein Posten ohne eigenes Ergebnis steht nicht in „Für Abrechnung“', async () => {
+  const { settlementDesignationOptions } = await import('./paymentForm')
+  const claims = [{ tenancyId: 't1', designation: 'objekt:h|2025-01', label: 'Abrechnung 2025', openCents: -10000, dueCents: 0 }]
+  expect(settlementDesignationOptions(claims, 't1', '').map((o) => o.value)).toEqual([''])
+})

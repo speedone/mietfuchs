@@ -3,7 +3,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Payment, SettlementClaims, Tenancy, Unit } from '../../shared/types.ts'
-import { withEnv, type Server } from '../testing/api.ts'
+import type { SettlementOverview } from '../../shared/tenantOverview.ts'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { besideServer, startServerIn, waitForExit, withEnv, type Server } from '../testing/api.ts'
 
 const json = (s: Server, method: string, url: string, body?: unknown) =>
   fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
@@ -98,3 +102,110 @@ test('#763: Für Abrechnung lehnt eine Abrechnung ab, in der das Mietverhältnis
   assert.equal(res.status, 400)
   assert.match(((await res.json()) as { error: string }).error, /kein Ergebnis/)
 }))
+
+// #790: Nachgezahlte Vorauszahlung und Rückstand im Mietkonto gleichen sich aus. Achte Durchsicht: Der Ausgleich ist Anzeige,
+// gebucht wird nichts (das Verrechnen als Buchung folgt mit der Aufrechnung). Der Zustand „offen −X, Ausgleich X“ bleibt
+// stehen, und es gibt keine Route, die ihn bucht.
+test('#790: Ausgleich der nachgezahlten Vorauszahlung mit dem Rückstand im Mietkonto ist Anzeige', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  // Gezahlt sind Januar bis November 2025 (je 850 €, davon 150 € Vorauszahlung); angesetzt sind die gezahlten 1.650 €.
+  const a = await tenancy(s, 'EG', { prepaymentOverrides: { '2025-01': 165000 } })
+  const rent = (date: string, month?: string) => s.api<Payment>('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: a.id, date, amountCents: 85000, ...(month ? { designatedMonth: month } : {}) }) })
+  for (let m = 1; m <= 11; m++) await rent(`2025-${String(m).padStart(2, '0')}-03`, `2025-${String(m).padStart(2, '0')}`)
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 200000, key: 'area' }) })
+  await close(s, '2026-02-20')
+  await rent('2026-01-03', '2026-01')
+  await rent('2026-02-03', '2026-02')
+  await pay(s, a.id, '2026-02-25', 35000)
+  // Die Miete vom März bestimmt der Mieter für den Dezember 2025: 150 € Vorauszahlung nachgezahlt, der März offen. Ohne
+  // Monat tilgte sie die Vorauszahlung im Saldo der Abrechnung nicht mehr (abschließende Durchsicht S1).
+  await rent('2026-03-03', '2025-12')
+  await rent('2026-04-03', '2026-04')
+  await rent('2026-05-04', '2026-05')
+  const before = (await claims(s)).claims[0] ?? assert.fail('Posten fehlt')
+  assert.deepEqual([before.openCents, before.laterPrepaymentCents, before.rentArrearsOffsetCents], [-15000, 15000, 15000])
+  const arrears = async () => (await s.api<{ rows: { tenancyId: string; arrearsCents: number }[] }>('/api/rentledger/2026')).rows.find((r) => r.tenancyId === a.id)?.arrearsCents
+  assert.equal(await arrears(), 85000)
+  const again = (await claims(s)).claims[0] ?? assert.fail('Posten fehlt')
+  assert.deepEqual([again.openCents, again.rentArrearsOffsetCents], [-15000, 15000], 'stabil')
+  // Abschließende Durchsicht K1: Das Ergebnis je Mieter nennt denselben Ausgleich wie Mietkonto und offene Posten.
+  const overview = await s.api<SettlementOverview>('/api/settlement-overview?scope=property&period=2025')
+  const shown = overview.parts[0]?.rows.find((r) => r.settled && r.tenancyId === a.id)
+  assert.deepEqual(shown?.settled ? [shown.openBalanceCents, shown.openOffsetCents] : [], [15000, 15000])
+  assert.equal((await json(s, 'POST', '/api/settlement-claims/offset', { key: before.key, cents: 15000 })).status, 404, 'keine Buchung des Ausgleichs')
+  assert.equal((await s.api<Payment[]>('/api/payments')).length, 17)
+}))
+
+// #790, siebte Durchsicht M2, achte Durchsicht: Das Guthaben laut Brief ausgezahlt, danach tilgt eine Miete mit dem Monat
+// Dezember 2025 die alte Vorauszahlung (ohne Monat nicht mehr, abschließende Durchsicht S1). Offen bleibt genau das Nachgezahlte (15000), und der Rückstand ist um dieselbe Miete höher; der
+// Ausgleich ist nach der Formel min(Rückstand, offenes Guthaben, Nachgezahltes) = 15000. Die Auszahlung des Briefguthabens
+// mindert ihn nicht, weil sie das Nachgezahlte nicht berührt.
+test('#790 siebte Durchsicht M2: eine Auszahlung des Briefguthabens mindert den Ausgleich nicht', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const a = await tenancy(s, 'EG', { prepaymentOverrides: { '2025-01': 165000 } })
+  const rent = (date: string, month?: string, cents = 85000, kind?: string) => s.api<Payment>('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: a.id, date, amountCents: cents, ...(kind ? { kind } : {}), ...(month ? { designatedMonth: month } : {}) }) })
+  for (let m = 1; m <= 11; m++) await rent(`2025-${String(m).padStart(2, '0')}-03`, `2025-${String(m).padStart(2, '0')}`)
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 150000, key: 'area' }) })
+  await close(s, '2026-02-20')
+  const due = (await claims(s)).claims[0]?.dueCents ?? assert.fail('Posten fehlt')
+  assert.ok(due < 0, 'Guthaben laut Brief')
+  await rent('2026-01-03', '2026-01'); await rent('2026-02-03', '2026-02')
+  await rent('2026-02-25', undefined, due, 'settlement')
+  await rent('2026-03-03', '2025-12')
+  await rent('2026-04-03', '2026-04'); await rent('2026-05-04', '2026-05')
+  const c = (await claims(s)).claims[0] ?? assert.fail('Posten fehlt')
+  assert.deepEqual([c.openCents, c.laterPrepaymentCents, c.rentArrearsOffsetCents], [-15000, 15000, 15000])
+}))
+
+// #790, abschließende Durchsicht S1: der häufigste Ablauf. Vorauszahlung 100 € im Monat, November und Dezember 2025 gar
+// nicht gezahlt; abgeschlossen mit „Gezahlte ansetzen“ (1.000 statt 1.200 €), der Brief verlangt die 200 € mit. Der Mieter
+// zahlt den Briefbetrag als „Abrechnung“, danach die offene Kaltmiete und jede Miete ohne Monat. Die offenen
+// Vorauszahlungen stecken in der Nachzahlung des Briefs; eine spätere Zahlung ohne Monat tilgt sie nicht noch einmal.
+// Sonst stünden dauerhaft 200 € Rückstand im Mietkonto und ein Ausgleich am Posten.
+test('#790: nach „Gezahlte ansetzen“ tilgt eine Miete ohne Monat nicht die Vorauszahlung im Brief', async () => {
+  // Abgeschlossen am 02.01.2026, gezahlt wird danach: ein zweiter Start auf demselben Ordner mit späterem Tag.
+  const first = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: '2026-01-02' })
+  let tenancyId = ''
+  let due = 0
+  try {
+    const a = await tenancy(first, 'EG', { prepayments: [{ from: '2025-01', monthlyCents: 10000 }] })
+    tenancyId = a.id
+    for (let m = 1; m <= 10; m++) await first.api<Payment>('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: 80000 }) })
+    await first.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 120000, key: 'area' }) })
+    const asked = await json(first, 'POST', '/api/settlement/2025-01/close', {})
+    assert.equal(asked.status, 409, await asked.clone().text())
+    const token = ((await asked.json()) as { prepaymentToken?: string }).prepaymentToken ?? assert.fail('keine Rückfrage zu den Vorauszahlungen')
+    const closed = await json(first, 'POST', '/api/settlement/2025-01/close', { prepaymentChoice: { token, choices: { [tenancyId]: 'paid' } } })
+    assert.equal(closed.status, 201, await closed.clone().text())
+    assert.equal((await json(first, 'PUT', '/api/settlement/2025-01/close', { sentAt: '2026-01-02' })).status, 200)
+    due = (await claims(first)).claims[0]?.dueCents ?? assert.fail('Posten fehlt')
+    assert.equal(due, 20000, 'Kosten 1.200 €, angesetzt 1.000 € von 1.200 €: Nachzahlung 200 €')
+  } catch (e) {
+    first.stop()
+    throw e
+  }
+  first.child.kill()
+  await waitForExit(first.child)
+  // Abgeschlossen am 02.01.2026: `closedAt` setzt der Server nach der Uhr des Rechners, nicht nach NKA_TEST_TODAY. Maßgeblich
+  // ist dieser Tag (absorbedPrepayments.ts); die Zahlungen danach sind die, die sich an die Anrechnung halten.
+  const beside = await besideServer(first.dataDir)
+  beside.exec("UPDATE closed_settlements SET closed_at = '2026-01-02T10:00:00.000Z'")
+  beside.close()
+  const s = await startServerIn(first.dataDir, { NKA_TEST_TODAY: '2026-05-15' })
+  try {
+    const rent = (date: string, cents = 80000) => s.api<Payment>('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId, date, amountCents: cents }) })
+    await pay(s, tenancyId, '2026-01-20', due)
+    await rent('2026-01-03')
+    await rent('2026-01-25', 140000)
+    for (let m = 2; m <= 5; m++) await rent(`2026-0${m}-03`)
+    const c = (await claims(s)).claims[0] ?? assert.fail('Posten fehlt')
+    assert.deepEqual([c.openCents, c.laterPrepaymentCents, c.rentArrearsOffsetCents], [0, undefined, undefined])
+    const ledger = await s.api<{ rows: { tenancyId: string; arrearsCents: number }[] }>('/api/rentledger/2026')
+    assert.equal(ledger.rows.find((r) => r.tenancyId === tenancyId)?.arrearsCents, 0, 'kein Rückstand')
+    // Wieder geöffnet, gehören die Vorauszahlungen keiner abgeschlossenen Abrechnung mehr an: Die Miete ohne Monat tilgt
+    // sie wieder (§ 366 Abs. 2 BGB), und die 200 € fehlen wie vor dem Abschluss im Mietkonto.
+    assert.equal((await json(s, 'DELETE', '/api/settlement/2025-01/close')).status, 200)
+    const reopened = await s.api<{ rows: { tenancyId: string; arrearsCents: number }[] }>('/api/rentledger/2026')
+    assert.equal(reopened.rows.find((r) => r.tenancyId === tenancyId)?.arrearsCents, 20000, 'die Tilgung wie ohne Abschluss')
+  } finally {
+    s.stop()
+  }
+})

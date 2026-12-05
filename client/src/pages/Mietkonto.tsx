@@ -33,7 +33,7 @@ import { NoticeBox } from '../components/Notice'
 import Card from '../components/Card'
 import DisclosureButton from '../components/DisclosureButton'
 import { arrearsList, foldKey, foldSummary, isFolded, needsAttention, readFold, toggleAll, writeFold, type FoldState } from '../ledgerFold'
-import { claimPaymentForm, claimsForYear, claimView, offsetHints, unassignedForYear, unassignedText } from '../settlementClaimsView'
+import { arrearsOffsetNote, claimPaymentForm, claimsForYear, claimView, offsetHints, unassignedForYear, unassignedText } from '../settlementClaimsView'
 import { remindable } from '../settlementReminder'
 import { localToday } from '../periodForm'
 import SettlementReminderDrawer from '../components/SettlementReminder'
@@ -576,7 +576,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                   return (
                     <tr key={c.key}>
                       <td data-label="Mietverhältnis">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
-                      <td data-label="Abrechnung">{v.meta}{v.paid && <><br /><span className="muted">{v.paid}</span></>}
+                      <td data-label="Abrechnung">{v.meta}{v.later && <><br /><span className="muted">{v.later}</span></>}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{v.offset && <><br /><span className="muted">{v.offset}</span></>}
                         {/* K2 der Durchsicht: Jede Zahlung zum Posten öffnet ihr Fenster, auch wenn sie in einem anderen Jahr steht. */}
                         {c.payments.map((cp) => {
                           const pay = payments.find((x) => x.id === cp.paymentId)
@@ -799,6 +799,12 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                   </tbody>
                 </Table>
                 {notes.map((n) => <NoticeBox key={n.text} level={n.level} action={n.text} />)}
+                {/* #790, fünfte Durchsicht S3: Ein Teil des Rückstands ist die nachgezahlte Vorauszahlung, die die Abrechnung
+                    zurückgibt; ihn zu mahnen, verlangte dasselbe Geld zweimal. */}
+                {r.arrearsCents > 0 && claims && (() => {
+                  const note = arrearsOffsetNote(claims.claims, r.tenancyId, ledger.year, new Date().getFullYear())
+                  return note ? <NoticeBox level="hint" action={note} /> : null
+                })()}
                 {(r.designatedOutside?.length ?? 0) > 0 && (
                   <NoticeBox level="hint" action={`Bei ${r.designatedOutside?.length === 1 ? 'einer Zahlung' : `${r.designatedOutside?.length} Zahlungen`} liegt der Monat laut Verwendungszweck außerhalb des Mietverhältnisses oder vor dem Beginn des Mietkontos; Mietfuchs verteilt sie deshalb nach der gesetzlichen Reihenfolge. Prüfen Sie Beginn und Ende des Mietverhältnisses oder den Monat an der Zahlung.`} />
                 )}

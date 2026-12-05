@@ -72,6 +72,7 @@ const TABLE_LABELS: Record<string, string> = {
   flat_rates: 'Pauschale',
   heating_prepayments: 'Vorauszahlung Heizung',
   prepayment_overrides: 'Jahreskorrektur der Vorauszahlung',
+  prepayment_paid_choices: 'Gezahlte Vorauszahlung beim Abschluss',
   cost_item_shares: 'Vereinbarter Anteil',
   cost_item_participants: 'Beteiligte Wohnung',
   cost_item_amounts: 'Einzelbetrag',

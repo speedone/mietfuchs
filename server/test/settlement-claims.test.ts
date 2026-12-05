@@ -242,3 +242,130 @@ test(`#763 M1 Invarianten mit Bestimmung (${RUNS} Bestände, Startwert 3661): ge
     assert.equal(total({ open, unassigned, stale }), total(plain), `Lauf ${run}: Summe unverändert`)
   }
 })
+
+// ---------- Später gezahlte Vorauszahlungen (#790, Regel 3, dritte Durchsicht M1) ----------
+
+test('#790 M1: Nachzahlung voll gezahlt und die Vorauszahlung nachgezahlt: der Vermieter schuldet sie, nichts bleibt unzugeordnet', () => {
+  const b = balance({ dueCents: 30000, laterPrepaymentCents: 10000 })
+  for (const designation of [undefined, designationOf(b)]) {
+    const p: Payment = { ...pay('n', '2026-03-10', 30000), ...(designation ? { designatedSettlement: designation } : {}) }
+    const { open, unassigned } = settlementLedgerOf([b], [p])
+    assert.deepEqual(open.map((o) => [o.openCents, o.payments.map((x) => x.cents)]), [[-10000, [30000]]], designation ?? 'ohne Bestimmung')
+    assert.deepEqual(unassigned, [])
+  }
+  // Nur das Richtige gezahlt (200 €): beglichen.
+  assert.deepEqual(settlementLedgerOf([b], [pay('n', '2026-03-10', 20000)]).open.map((o) => o.openCents), [0])
+  // Nichts gezahlt: 200 € offen.
+  assert.deepEqual(settlementLedgerOf([b], []).open.map((o) => o.openCents), [20000])
+  // Guthaben 100 € und 100 € nachgezahlt: 200 € ausgezahlt heißt beglichen, ohne Rest.
+  const credit = balance({ dueCents: -10000, laterPrepaymentCents: 10000 })
+  const paidOut = settlementLedgerOf([credit], [pay('a', '2026-04-01', -20000)])
+  assert.deepEqual([paidOut.open.map((o) => o.openCents), paidOut.unassigned], [[0], []])
+  // Ergebnis 0 und 100 € nachgezahlt: die Auszahlung von 100 € gehört zum Posten.
+  const zero = settlementLedgerOf([balance({ dueCents: 0, laterPrepaymentCents: 10000 })], [pay('a', '2026-04-01', -10000)])
+  assert.deepEqual([zero.open.map((o) => o.openCents), zero.unassigned], [[0], []])
+})
+
+test(`#790 M1 Invarianten (${RUNS} Bestände, Startwert 790): offen = Ergebnis − nachgezahlt − Zahlungen, jede Zahlung genau einmal, nie über das Geschuldete`, () => {
+  const r = random(790)
+  for (let run = 0; run < RUNS; run++) {
+    const { balances: plain, payments } = world(r)
+    const balances = plain.map((b) => (r() < 0.5 ? { ...b, laterPrepaymentCents: 1 + Math.floor(r() * 40000) } : b))
+    const { open, unassigned } = settlementLedgerOf(balances, payments)
+    for (const o of open) {
+      const later = o.laterPrepaymentCents ?? 0
+      const toLandlord = o.payments.filter((x) => x.cents > 0).reduce((a, x) => a + x.cents, 0)
+      const toTenant = -o.payments.filter((x) => x.cents < 0).reduce((a, x) => a + x.cents, 0)
+      assert.equal(o.openCents, o.dueCents - later - toLandlord + toTenant, `Lauf ${run}: offen = Ergebnis − nachgezahlt − Zahlungen`)
+      assert.ok(toLandlord <= Math.max(0, o.dueCents), `Lauf ${run}: der Mieter zahlt nie mehr als die Nachzahlung`)
+      assert.ok(toTenant <= later + Math.max(0, -o.dueCents), `Lauf ${run}: der Vermieter zahlt nie mehr als Guthaben und Nachgezahltes`)
+    }
+    for (const p of payments.filter((x) => x.kind === 'settlement')) {
+      const used = open.flatMap((o) => o.payments).filter((x) => x.paymentId === p.id).reduce((a, x) => a + x.cents, 0)
+      const rest = unassigned.filter((u) => u.paymentId === p.id).reduce((a, u) => a + u.cents, 0)
+      assert.equal(used + rest, p.amountCents, `Lauf ${run}: Zahlung ${p.id} zählt genau einmal`)
+    }
+    // Vierte Durchsicht: Bleibt von einer Zahlung ohne Bestimmung etwas übrig, ist die Seite ihrer Richtung bei jedem Posten
+    // ihres Mietverhältnisses, dessen Zeitraum vorher endete, ausgeschöpft (sonst hätte sie ihn tilgen müssen).
+    const side = (o: (typeof open)[number], sign: number) => {
+      const sum = Math.abs(o.payments.filter((x) => Math.sign(x.cents) === sign).reduce((a, x) => a + x.cents, 0))
+      return sign > 0 ? Math.max(0, o.dueCents) - sum : Math.max(0, -o.dueCents) + (o.laterPrepaymentCents ?? 0) - sum
+    }
+    for (const u of unassigned.filter((x) => x.designatedSettlement === undefined)) {
+      for (const o of open.filter((x) => x.tenancyId === u.tenancyId && x.periodTo < u.date)) {
+        assert.equal(side(o, Math.sign(u.cents)), 0, `Lauf ${run}: ${u.paymentId} übrig, obwohl ${o.key} noch Platz hat`)
+      }
+    }
+  }
+})
+
+// #790, vierte Durchsicht S3: Nach „Gezahlte ansetzen“ und gezahlter Nachzahlung tilgt eine Miete ohne Monat zuerst die
+// alte Vorauszahlung; dann steht ein Rückstand im Mietkonto neben dem Betrag zugunsten des Mieters. Beides gleicht sich
+// aus, bis zur Höhe des Rückstands, je Mietverhältnis nur einmal (die jüngste Abrechnung zuerst).
+test('#790 S3: Betrag zugunsten des Mieters und Rückstand im Mietkonto gleichen sich aus, bis zur Höhe des Rückstands', () => {
+  const house: Pick<Property, 'id' | 'periodRules'> = { id: 'h', periodRules: { startMonth: 1, changes: [] } }
+  const stand = (cents: number) => ({ statements: [{ tenancyId: 't1', balanceCents: cents }] })
+  const base = {
+    properties: [house], heatingPlants: [], closedHeatingSettlements: [],
+    closedSettlements: [
+      { propertyId: 'h', period: periodKey('2025-01'), closedAt: '2026-02-10T08:00:00.000Z', sentAt: '2026-02-15', settlement: stand(-20000) },
+      { propertyId: 'h', period: periodKey('2024-01'), closedAt: '2025-02-10T08:00:00.000Z', sentAt: '2025-02-15', settlement: stand(3000) },
+    ],
+    payments: [pay('s', '2026-02-25', 20000)],
+    laterPrepayments: new Map([['objekt:h|2025-01|t1', 10000]]),
+    tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Jonas Hartmann', end: null }],
+    units: [{ id: 'u1', name: 'EG', propertyId: 'h' }],
+  }
+  const offsets = (arrears: number | null) => settlementClaimsView({ ...base, ...(arrears === null ? {} : { rentArrears: new Map([['t1', arrears]]) }) }, 'h')
+    .claims.map((c) => [c.label, c.openCents, c.rentArrearsOffsetCents])
+  // Fünfte Durchsicht S1: nur Nachgezahltes gleicht sich aus; das Guthaben 2024 bleibt auszuzahlen (§ 388 BGB: eine
+  // Aufrechnung braucht eine Erklärung, die Mietfuchs nicht unterstellt).
+  assert.deepEqual(offsets(60000), [['Abrechnung 2025', -10000, 10000], ['Abrechnung 2024', -3000, undefined]])
+  assert.deepEqual(offsets(4000), [['Abrechnung 2025', -10000, 4000], ['Abrechnung 2024', -3000, undefined]], 'nur bis zur Höhe des Rückstands')
+  assert.deepEqual(offsets(0), [['Abrechnung 2025', -10000, undefined], ['Abrechnung 2024', -3000, undefined]])
+  assert.deepEqual(offsets(null), [['Abrechnung 2025', -10000, undefined], ['Abrechnung 2024', -3000, undefined]])
+})
+
+// Dieselbe Verteilung des Rückstands für den Kontoauszug (`withArrearsOffsets`): je Mietverhältnis einmal, jüngste zuerst.
+test('#790: withArrearsOffsets verteilt den Rückstand wie die Posten, nur auf Beträge zugunsten des Mieters', async () => {
+  const { withArrearsOffsets } = await import('../src/settlementClaims.ts')
+  const open = [
+    { ...balance({ key: 'a', periodTo: '2024-12-31' }), openCents: -3000 },
+    { ...balance({ key: 'b', laterPrepaymentCents: 6000 }), openCents: -10000 },
+    { ...balance({ key: 'c', tenancyId: 't2' }), openCents: 5000 },
+  ]
+  const got = withArrearsOffsets(open, new Map([['t1', 12000], ['t2', 9000]]))
+  // Fünfte Durchsicht S1: höchstens das Nachgezahlte; „a“ ist ein Guthaben ohne Nachgezahltes und bleibt wie es ist.
+  assert.deepEqual(got.map((o) => [o.key, o.rentArrearsOffsetCents]), [['a', undefined], ['b', 6000], ['c', undefined]])
+  assert.deepEqual(withArrearsOffsets(open, new Map()).map((o) => o.rentArrearsOffsetCents), [undefined, undefined, undefined])
+})
+
+// Fünfte Durchsicht S1, Rückschritt gegen main: Ein Guthaben ohne nachgezahlte Vorauszahlungen und ein späterer Rückstand
+// der Miete bleiben getrennt; der Posten verlangt die volle Auszahlung, wie vorher.
+test('#790 fünfte Durchsicht S1: Guthaben ohne Nachgezahltes und Rückstand im Mietkonto gleichen sich nicht von selbst aus', () => {
+  const house: Pick<Property, 'id' | 'periodRules'> = { id: 'h', periodRules: { startMonth: 1, changes: [] } }
+  const view = settlementClaimsView({
+    properties: [house], heatingPlants: [], closedHeatingSettlements: [],
+    closedSettlements: [{ propertyId: 'h', period: periodKey('2025-01'), closedAt: '2026-02-10T08:00:00.000Z', sentAt: '2026-02-15', settlement: { statements: [{ tenancyId: 't1', balanceCents: 20000 }] } }],
+    payments: [], laterPrepayments: new Map(), rentArrears: new Map([['t1', 5000]]),
+    tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'A', end: null }], units: [{ id: 'u1', name: 'EG', propertyId: 'h' }],
+  }, 'h')
+  assert.deepEqual(view.claims.map((c) => [c.openCents, c.rentArrearsOffsetCents]), [[-20000, undefined]])
+})
+
+// Achte Durchsicht: Der Ausgleich ist Anzeige. Ohne Buchung bleibt „offen −X, Ausgleich X“ stehen; eine Auszahlung von
+// Hand mindert den Ausgleich erst, wenn das offene Guthaben unter das Nachgezahlte sinkt (keine Schleife).
+test('#790 achte Durchsicht: Ausgleich als Anzeige, Auszahlung von Hand mindert ihn über das offene Guthaben', () => {
+  const house: Pick<Property, 'id' | 'periodRules'> = { id: 'h', periodRules: { startMonth: 1, changes: [] } }
+  const view = (payments: { id: string; tenancyId: string; date: string; amountCents: number; kind: 'settlement'; designatedSettlement?: string }[]) => settlementClaimsView({
+    properties: [house], heatingPlants: [], closedHeatingSettlements: [],
+    closedSettlements: [{ propertyId: 'h', period: periodKey('2025-01'), closedAt: '2026-02-10T08:00:00.000Z', sentAt: '2026-02-15', settlement: { statements: [{ tenancyId: 't1', balanceCents: 44000 }] } }],
+    payments, laterPrepayments: new Map([['objekt:h|2025-01|t1', 4000]]), rentArrears: new Map([['t1', 100000]]),
+    tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'A', end: null }], units: [{ id: 'u1', name: 'EG', propertyId: 'h' }],
+  }, 'h').claims.map((c) => [c.openCents, c.rentArrearsOffsetCents])
+  assert.deepEqual(view([]), [[-48000, 4000]])
+  const payout = (cents: number) => view([{ id: 'v', tenancyId: 't1', date: '2026-05-15', amountCents: -cents, kind: 'settlement', designatedSettlement: 'objekt:h|2025-01' }])
+  assert.deepEqual(payout(4000), [[-44000, 4000]], 'das Briefguthaben ausgezahlt: das Nachgezahlte bleibt offen')
+  assert.deepEqual(payout(46000), [[-2000, 2000]])
+  assert.deepEqual(payout(48000), [[0, undefined]])
+})

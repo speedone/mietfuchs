@@ -153,3 +153,13 @@ test('#763/#758: solange das gewählte Jahr lädt, ist die Karte der Abrechnunge
   await act(async () => { held[0]?.release({ ...LEDGER, year: YEAR - 2 }) })
   await waitFor(() => expect(screen.queryByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })).toBeNull())
 })
+
+test('#790 achte Durchsicht: Ausgleich ist Anzeige, kein Knopf zum Verrechnen und keine Auszahlung', async () => {
+  const base = CLAIMS.claims[0] ?? expect.fail('Posten fehlt')
+  claims = { ...CLAIMS, claims: [{ ...base, dueCents: 20000, openCents: -10000, laterPrepaymentCents: 10000, rentArrearsOffsetCents: 10000 }] }
+  shell()
+  const table = await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
+  expect(within(table).queryByRole('button', { name: /verrechnen/i })).toBeNull()
+  expect(within(table).queryByRole('button', { name: /Zahlung erfassen/ })).toBeNull()
+  expect(plain(table.textContent)).toContain('gleicht Rückstand aus')
+})

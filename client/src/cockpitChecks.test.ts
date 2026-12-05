@@ -288,3 +288,16 @@ test('#762: offene Posten aus den Posten des Servers', () => {
   expect(got.map((c) => [c.label, c.kind, c.openCents, c.unassignedCents])).toEqual([['Abrechnung 2025', 'operating', 5000, 3000], ['Heizkosten 2024/2025', 'heating', 0, 3000]])
   expect(openClaimsOf(null, 'p1', { key: '2025-01', from: '2025-01-01', to: '2025-12-31' })).toEqual([])
 })
+
+test('#790 dritte Durchsicht S2: nachgezahlte Vorauszahlungen sind kein „mehr gebucht“, sondern noch auszuzahlen', () => {
+  const paidAll = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ dueCents: 30000, laterCents: 10000, openCents: -10000 })] })
+  expect(paidAll[0]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toBe('Anna Becker (Abrechnung 2025): nachgezahlte Vorauszahlungen 100,00 € noch nicht ausgezahlt. Erfassen Sie sie im Mietkonto als Zahlung der Art „Abrechnung“, sobald sie fließen.')
+  const credit = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ dueCents: -5000, laterCents: 10000, openCents: -15000 })] })
+  expect(credit[0]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toBe('Anna Becker (Abrechnung 2025): Guthaben und nachgezahlte Vorauszahlungen 150,00 € noch nicht ausgezahlt. Erfassen Sie sie im Mietkonto als Zahlung der Art „Abrechnung“, sobald sie fließen.')
+})
+
+test('#790 vierte Durchsicht S3: was sich mit dem Rückstand im Mietkonto ausgleicht, ist nicht „noch nicht ausgezahlt“', () => {
+  const text = (c: OpenClaim) => afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [c] })[0]?.detail.replace(/[  ]/g, ' ')
+  expect(text(claim({ dueCents: 20000, laterCents: 10000, openCents: -10000, offsetCents: 10000 }))).toBe('Anna Becker (Abrechnung 2025): nachgezahlte Vorauszahlungen 100,00 € gleichen sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.')
+  expect(text(claim({ dueCents: 20000, laterCents: 10000, openCents: -10000, offsetCents: 4000 }))).toBe('Anna Becker (Abrechnung 2025): nachgezahlte Vorauszahlungen 60,00 € noch nicht ausgezahlt. Erfassen Sie sie im Mietkonto als Zahlung der Art „Abrechnung“, sobald sie fließen. Anna Becker (Abrechnung 2025): nachgezahlte Vorauszahlungen 40,00 € gleichen sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.')
+})

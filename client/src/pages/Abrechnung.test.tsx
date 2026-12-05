@@ -1285,22 +1285,44 @@ test('Reiterwechsel Heizkosten → Betriebskosten: die späte Antwort der Heizko
   expect(document.body.textContent).not.toContain(`30.04.${YEAR + 1}`.replace(`${YEAR + 1}`, `${YEAR + 1}`) + ' zugehen')
 })
 
-// #763, Durchsicht M2: Die Rückfrage „Guthaben trotz offener Vorauszahlungen“ kommt auch beim Abschließen, vor dem Einfrieren;
-// „Nicht abschließen“ sendet nichts.
-test('#763 M2: Abschließen fragt bei Guthaben trotz offener Vorauszahlungen; „Nicht abschließen“ friert nicht ein', async () => {
-  settlement.statements = [{ ...STATEMENT, tenancyId: 't1', tenantName: 'Meier', unitName: 'EG', balanceCents: 12000 }]
-  settlement.notices = [{ code: 'prepayment.arrears', level: 'warning', title: 'Rückstand im Mietkonto', text: sample('prepayment.arrears'), subject: { kind: 'rentLedger', id: 't1' } }]
-  const bodies: unknown[] = []
-  stubClose(bodies)
-  showWithNav(() => {})
-  fireEvent.click(await screen.findByRole('button', { name: `🔒 Abrechnung ${YEAR} abschließen` }, SLOW))
-  // #762: Die erste Rückfrage nennt die Warnung schon zusammengefasst („Trotzdem abschließen“), danach fragt #763 genauer.
-  const first = await screen.findByRole('alertdialog', undefined, SLOW)
-  expect(first.textContent).toContain('„Rückstand im Mietkonto“')
-  fireEvent.click(within(first).getByRole('button', { name: 'Trotzdem abschließen' }))
-  const dialog = await screen.findByRole('alertdialog', { name: 'Guthaben trotz offener Vorauszahlungen' }, SLOW)
-  expect(dialog.textContent).toContain('Bei Meier ergibt die Abrechnung ein Guthaben')
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Nicht abschließen' }))
-  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), SLOW)
-  expect(bodies).toEqual([])
-})
+// #790: Beim Abschließen fragt nicht mehr „Guthaben trotz offener Vorauszahlungen“ (#763), sondern der Server verlangt je
+// Mieter die Wahl zwischen gezahlten und vereinbarten Vorauszahlungen; die Seite zeigt beide Beträge und schickt die Wahl
+// mit der Marke. „Nicht abschließen“ sendet nichts weiter.
+function stubArrearsClose(bodies: unknown[]) {
+  const before = globalThis.fetch
+  const arrear = { tenancyId: 't1', tenantName: 'Meier', unitName: 'EG', agreedCents: 120000, paidCents: 110000, openCents: 10000 }
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const path = url.split('?')[0] ?? url
+    if (path === `/api/settlement/${YEAR}/close` && init?.method === 'POST') {
+      const body: unknown = JSON.parse(String(init.body))
+      bodies.push(body)
+      if (typeof body === 'object' && body !== null && 'prepaymentChoice' in body) return new Response(JSON.stringify({ ok: true }), { status: 201, headers: { 'content-type': 'application/json' } })
+      return new Response(JSON.stringify({ error: 'Vorauszahlungen nicht ganz gezahlt.', prepaymentArrears: [arrear], prepaymentToken: 'vz-1' }), { status: 409, headers: { 'content-type': 'application/json' } })
+    }
+    return before(url, init)
+  })
+}
+for (const [button, choice] of [['Bei vereinbarten bleiben', 'agreed'], ['Gezahlte ansetzen', 'paid'], ['Nicht abschließen', null]] as const) {
+  test(`#790: Abschließen bei Rückstand der Vorauszahlungen, „${button}“`, async () => {
+    settlement.statements = [{ ...STATEMENT, tenancyId: 't1', tenantName: 'Meier', unitName: 'EG', balanceCents: 12000 }]
+    settlement.notices = [{ code: 'prepayment.arrears', level: 'warning', title: 'Rückstand im Mietkonto', text: sample('prepayment.arrears'), subject: { kind: 'rentLedger', id: 't1' } }]
+    const bodies: unknown[] = []
+    stubArrearsClose(bodies)
+    showWithNav(() => {})
+    fireEvent.click(await screen.findByRole('button', { name: `🔒 Abrechnung ${YEAR} abschließen` }, SLOW))
+    const first = await screen.findByRole('alertdialog', undefined, SLOW)
+    expect(first.textContent).toContain('„Rückstand im Mietkonto“')
+    fireEvent.click(within(first).getByRole('button', { name: 'Trotzdem abschließen' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Vorauszahlungen von Meier nicht ganz gezahlt' }, SLOW)
+    expect(dialog.textContent?.replace(/[  ]/g, ' ')).toContain('vereinbart 1.200,00 €, gezahlt 1.100,00 €, offen 100,00 €')
+    expect(screen.queryByRole('alertdialog', { name: 'Guthaben trotz offener Vorauszahlungen' })).toBeNull()
+    fireEvent.click(within(dialog).getByRole('button', { name: new RegExp(`^${button}`) }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), SLOW)
+    if (choice === null) {
+      expect(bodies).toEqual([{}])
+      return
+    }
+    await waitFor(() => expect(bodies).toHaveLength(2), SLOW)
+    expect(bodies[1]).toEqual({ prepaymentChoice: { token: 'vz-1', choices: { t1: choice } } })
+  })
+}

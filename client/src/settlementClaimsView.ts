@@ -31,30 +31,59 @@ export type ClaimView = {
   result: string
   // „gezahlt 100,00 € (10.03.2026)“, „erstattet …“; leer ohne Zahlung
   paid: string | null
+  // #790: gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet (stehen dem Mieter zu); fehlt ohne sie
+  later?: string
+  // #790, vierte Durchsicht S3: was sich mit dem Rückstand im Mietkonto ausgleicht (`rentArrearsOffsetCents`); fehlt ohne
+  offset?: string
   // Abzeichen: offen (rot) oder beglichen (grün)
   badge: { text: string; tone: 'red' | 'green' | 'neutral' }
   // „versandt am …“ bzw. „abgeschlossen am …, ohne Versanddatum“, dazu „ausgezogen am …“
   meta: string
 }
 
-const datesOf = (c: SettlementClaim) => c.payments.map((p) => fmtDate(p.date)).join(', ')
+// Gezahlt (Mieter an Vermieter) und erstattet (Vermieter an Mieter) je für sich, aus den angerechneten Teilen: Seit #790
+// (dritte Durchsicht M1) kann ein Posten beides haben, und der Rest wechselt das Vorzeichen.
+const paidLine = (c: SettlementClaim): string | null => {
+  const part = (sign: number, word: string): string | null => {
+    const list = c.payments.filter((p) => Math.sign(p.cents) === sign)
+    const cents = Math.abs(list.reduce((a, p) => a + p.cents, 0))
+    return cents === 0 ? null : `${word} ${fmtEuro(cents)} (${list.map((p) => fmtDate(p.date)).join(', ')})`
+  }
+  const parts = [part(1, 'gezahlt'), part(-1, 'erstattet oder verrechnet')].filter((x): x is string => x !== null)
+  return parts.length === 0 ? null : parts.join(', ')
+}
+
+// #790, vierte Durchsicht S3: Eine Miete ohne Monat tilgt zuerst die älteste offene Forderung, auch eine nachgezahlte
+// Vorauszahlung, die die Abrechnung nicht anrechnet; dann steht derselbe Betrag im Mietkonto als Rückstand.
+export const offsetText = (offset: number, payout: number): string => payout === 0
+  ? 'Der Betrag gleicht sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.'
+  : `${fmtEuro(offset)} davon gleichen sich mit dem Rückstand im Mietkonto aus; auszuzahlen bleiben ${fmtEuro(payout)}, solange der Rückstand besteht.`
 
 export function claimView(c: SettlementClaim): ClaimView {
-  const credit = c.dueCents < 0
-  const paidCents = Math.abs(c.dueCents - c.openCents)
+  // #790: Was die Abrechnung an gezahlten Vorauszahlungen nicht anrechnet, gehört zum Posten, nicht zu den Zahlungen.
+  const later = c.laterPrepaymentCents ?? 0
+  const credit = c.dueCents - later < 0
   const open = Math.abs(c.openCents)
-  const paid = paidCents === 0 ? null : `${credit ? 'erstattet oder verrechnet' : 'gezahlt'} ${fmtEuro(paidCents)} (${datesOf(c)})`
+  const offset = c.rentArrearsOffsetCents ?? 0
+  // Zu erstatten ist nur, was sich nicht mit dem Rückstand im Mietkonto ausgleicht (S3).
+  const payout = c.openCents < 0 ? open - offset : 0
+  const paid = paidLine(c)
+  // Das Abzeichen folgt dem Rest, nicht dem Ergebnis: Hat der Mieter die ganze Nachzahlung gezahlt und die Vorauszahlung
+  // dazu, schuldet der Vermieter den Rest.
   const badge: ClaimView['badge'] = open === 0
     ? { text: credit ? 'erstattet' : 'beglichen', tone: 'green' }
-    : credit
-      ? { text: `${fmtEuro(open)} zu erstatten`, tone: 'neutral' }
+    : c.openCents < 0
+      ? payout === 0 ? { text: 'gleicht Rückstand aus', tone: 'neutral' } : { text: `${fmtEuro(payout)} zu erstatten`, tone: 'neutral' }
       : { text: `${fmtEuro(open)} offen`, tone: 'red' }
   const sent = c.sentAt ? `versandt am ${fmtDate(c.sentAt)}` : `abgeschlossen am ${fmtDate(c.closedOn)}, ohne Versanddatum`
   const ended = c.tenancyEnd !== null && c.tenancyEnd < issuedOn(c) ? `, ausgezogen am ${fmtDate(c.tenancyEnd)}` : ''
   return {
     kind: credit ? 'credit' : 'backPayment',
-    result: `${credit ? 'Guthaben' : 'Nachzahlung'} ${fmtEuro(Math.abs(c.dueCents))}`,
+    // Ergebnis 0 mit nachgezahlten Vorauszahlungen: Der Posten besteht nur aus ihnen; „Nachzahlung 0,00 €“ läse sich falsch.
+    result: c.dueCents === 0 && later > 0 ? 'Ergebnis ausgeglichen' : `${c.dueCents < 0 ? 'Guthaben' : 'Nachzahlung'} ${fmtEuro(Math.abs(c.dueCents))}`,
     paid,
+    ...(later > 0 ? { later: `Gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet: ${fmtEuro(later)}; sie stehen dem Mieter zu` } : {}),
+    ...(offset > 0 ? { offset: offsetText(offset, payout) } : {}),
     badge,
     meta: `${c.label}, ${sent}${ended}`,
   }
@@ -70,16 +99,19 @@ const dayAfter = (iso: string): string => {
 }
 
 export function claimPaymentForm(c: SettlementClaim, date: string): PaymentForm | null {
-  if (c.openCents === 0) return null
+  // Was sich mit dem Rückstand im Mietkonto ausgleicht, wird nicht ausgezahlt (#790, vierte Durchsicht S3).
+  const cents = payoutCents(c)
+  if (cents === 0) return null
   return {
     tenancyId: c.tenancyId,
     date: date > c.periodTo ? date : dayAfter(c.periodTo),
-    amount: (c.openCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    amount: (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
     note: c.label,
     kind: 'settlement',
     designatedMonth: '',
-    // § 366 Abs. 1 BGB: Wer in der Zeile dieser Abrechnung erfasst, meint diese (#763, Durchsicht M1).
-    designatedSettlement: c.designation,
+    // § 366 Abs. 1 BGB: Wer in der Zeile dieser Abrechnung erfasst, meint diese (#763, Durchsicht M1). Ohne eigenes Ergebnis
+    // (nur nachgezahlte Vorauszahlungen, #790) nimmt der Server keine Bestimmung an; dann tilgt die Zahlung ohne sie.
+    designatedSettlement: c.dueCents !== 0 ? c.designation : '',
   }
 }
 
@@ -108,16 +140,36 @@ export function cockpitClaimText(claims: SettlementClaims | null, period: Period
 // K5 der Durchsicht (#763): Hat ein Mieter zugleich ein Guthaben und eine Nachzahlung offen (etwa Betriebskosten und
 // getrennte Heizkosten) und zahlt er nur die Differenz, sind es zwei Zahlungen der Art „Abrechnung“, je für ihre
 // Abrechnung. Je Mieter ein Satz mit den Beträgen aus den Posten; ohne beides keiner.
+// #790, fünfte Durchsicht S2: Beim Guthaben zählt nur, was auszuzahlen bleibt (`payoutCents`), wie in Abzeichen und
+// „Zahlung erfassen“; was sich mit dem Rückstand im Mietkonto ausgleicht, steht nicht noch einmal zur Verrechnung.
+const payoutCents = (c: SettlementClaim): number => (c.openCents < 0 ? c.openCents + (c.rentArrearsOffsetCents ?? 0) : c.openCents)
 export function offsetHints(claims: readonly SettlementClaim[]): string[] {
-  const byTenancy = new Map<string, SettlementClaim[]>()
-  for (const c of claims) if (c.openCents !== 0) byTenancy.set(c.tenancyId, [...(byTenancy.get(c.tenancyId) ?? []), c])
+  const byTenancy = new Map<string, { claim: SettlementClaim; cents: number }[]>()
+  for (const c of claims) {
+    const cents = payoutCents(c)
+    if (cents !== 0) byTenancy.set(c.tenancyId, [...(byTenancy.get(c.tenancyId) ?? []), { claim: c, cents }])
+  }
   return [...byTenancy.values()].flatMap((list) => {
-    const back = list.find((c) => c.openCents > 0)
-    const credit = list.find((c) => c.openCents < 0)
+    const back = list.find((x) => x.cents > 0)
+    const credit = list.find((x) => x.cents < 0)
     if (!back || !credit) return []
-    const diff = back.openCents + credit.openCents
-    const pays = diff > 0 ? `Zahlt ${back.tenantName} nur die Differenz von ${fmtEuro(diff)}` : `Erstatten Sie nur die Differenz von ${fmtEuro(-diff)}`
-    return [`Bei ${back.tenantName} sind eine Nachzahlung von ${fmtEuro(back.openCents)} (${back.label}) und ein Guthaben von ${fmtEuro(-credit.openCents)} (${credit.label}) offen. ` +
-      `${pays}, erfassen Sie zwei Zahlungen der Art „Abrechnung“: ${fmtEuro(back.openCents)} für die ${back.label} und ${fmtEuro(credit.openCents)} für die ${credit.label}.`]
+    const name = back.claim.tenantName
+    const diff = back.cents + credit.cents
+    const pays = diff > 0 ? `Zahlt ${name} nur die Differenz von ${fmtEuro(diff)}` : `Erstatten Sie nur die Differenz von ${fmtEuro(-diff)}`
+    return [`Bei ${name} sind eine Nachzahlung von ${fmtEuro(back.cents)} (${back.claim.label}) und ein Guthaben von ${fmtEuro(-credit.cents)} (${credit.claim.label}) offen. ` +
+      `${pays}, erfassen Sie zwei Zahlungen der Art „Abrechnung“: ${fmtEuro(back.cents)} für die ${back.claim.label} und ${fmtEuro(credit.cents)} für die ${credit.claim.label}.`]
   })
+}
+
+// Im Mietkonto am Rückstand: Ein Teil davon ist die nachgezahlte Vorauszahlung, die die Abrechnung dem Mieter
+// zurückgibt. Ihn zu mahnen, verlangte dasselbe Geld zweimal. `null`, wenn nichts davon den Mieter betrifft, und in der
+// Ansicht eines anderen Jahres als des laufenden (sechste Durchsicht K3): Der Ausgleich gilt dem Rückstand von heute.
+// Der Ausgleich ist Anzeige (achte Durchsicht); das Verrechnen als Buchung folgt mit der Aufrechnung.
+export function arrearsOffsetNote(claims: readonly SettlementClaim[], tenancyId: string, year: number, currentYear: number): string | null {
+  if (year !== currentYear) return null
+  const own = claims.filter((c) => c.tenancyId === tenancyId && (c.rentArrearsOffsetCents ?? 0) > 0)
+  if (own.length === 0) return null
+  const cents = own.reduce((a, c) => a + (c.rentArrearsOffsetCents ?? 0), 0)
+  const labels = own.map((c) => `der ${c.label}`).join(' und ')
+  return `${fmtEuro(cents)} des Rückstands gleichen sich mit nachgezahlten Vorauszahlungen aus ${labels} aus. Mahnen Sie diesen Teil nicht an und zahlen Sie ihn nicht aus.`
 }

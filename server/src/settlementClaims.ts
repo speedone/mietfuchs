@@ -18,6 +18,11 @@
 //    mindert nur Beträge ihrer Richtung: Eine Nachzahlung des Mieters kein Guthaben, eine Auszahlung keine Nachzahlung.
 //    Was keiner Abrechnung zuzuordnen ist (eine Abrechnung von vor Mietfuchs, eine wieder geöffnete, ein zu viel
 //    gezahlter Betrag), bleibt als Rest der Zahlung in `unassigned`; er zählt nirgends ein zweites Mal.
+// 3. (#790) Rechnet die Abrechnung weniger Vorauszahlungen an, als laut Mietkonto für ihren Zeitraum gezahlt sind (meist
+//    das damals Gezahlte, und der Rest ging danach ein), steht der Unterschied dem Mieter zu (`laterPrepaymentCents`,
+//    laterPrepayments.ts) und mindert den offenen Rest; `dueCents` bleibt der zugestellte Saldo. Zahlungen des Mieters
+//    tilgen die Nachzahlung, Auszahlungen Guthaben und Nachgezahltes; der Rest darf das Vorzeichen wechseln (zahlt der
+//    Mieter die ganze Nachzahlung, schuldet der Vermieter das Nachgezahlte).
 
 import { plantRules, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { periodLabel, periodOfKey, rulesOf } from '../../shared/period.ts'
@@ -41,6 +46,8 @@ export type ClosedBalance = {
   closedOn: string
   // Gegenteil von `balanceCents` der Mieterabrechnung: positiv schuldet der Mieter.
   dueCents: number
+  // Regel 3: gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet (positiv, sonst fehlend).
+  laterPrepaymentCents?: number
 }
 
 // Woher der Abschluss stammt: Abrechnung des Objekts oder getrennte Heizkostenabrechnung einer Anlage (Weg d).
@@ -49,7 +56,37 @@ export type SourcedBalance = ClosedBalance & { source: SettlementClaimSource }
 // Ein Teil einer Zahlung der Art „Abrechnung“, angerechnet auf diese Abrechnung (Betrag mit dem Vorzeichen der Zahlung).
 export type ClaimPayment = { paymentId: string; date: string; cents: number }
 
-export type OpenSettlement = ClosedBalance & { openCents: number }
+// `rentArrearsOffsetCents` (#790, nach der vierten Durchsicht): Teil eines Betrags zugunsten des Mieters, der sich mit dem
+// Rückstand im Mietkonto ausgleicht (`withArrearsOffsets`); fehlt ohne.
+export type OpenSettlement = ClosedBalance & { openCents: number; rentArrearsOffsetCents?: number }
+
+// #790, vierte Durchsicht S3: Tilgt eine Miete ohne Monat eine alte, nachgezahlte Vorauszahlung, steht derselbe Betrag als
+// Rückstand im Mietkonto und als Betrag zugunsten des Mieters am Posten. Auszuzahlen ist dann nichts, solange der Rückstand
+// besteht; ausgeglichen wird höchstens bis zu seiner Höhe, je Mietverhältnis einmal, die jüngste Abrechnung zuerst (wie die
+// Liste von `settlementClaimsView`). Die eine Stelle für Posten (Mietkonto, Cockpit) und Kontoauszug. Reihenfolge bleibt.
+// **Nur das Nachgezahlte** (fünfte Durchsicht S1): Ein Guthaben aus der Abrechnung gegen einen Rückstand der Miete zu
+// verrechnen, wäre eine Aufrechnung, die eine Erklärung braucht (§ 388 BGB); die unterstellt Mietfuchs nicht. Ausgeglichen
+// wird also höchstens `laterPrepaymentCents`: dieselbe Vorauszahlung, die die Miete ohne Monat schon getilgt hat.
+// Der Ausgleich ist Anzeige (achte Durchsicht): Gebucht wird er nicht; das Verrechnen als Buchung folgt mit der Aufrechnung.
+// Zahlt der Vermieter das Guthaben dennoch aus, sinkt das offene Guthaben und mit ihm der Ausgleich.
+export function withArrearsOffsets<O extends { key: string; tenancyId: string; periodTo: string; openCents: number; laterPrepaymentCents?: number }>(
+  open: readonly O[], arrears: ReadonlyMap<string, number>,
+): (O & { rentArrearsOffsetCents?: number })[] {
+  const left = new Map(arrears)
+  const offsets = new Map<string, number>()
+  const order = [...open].sort((a, b) => compareText(b.periodTo, a.periodTo) || compareText(a.key, b.key))
+  for (const o of order) {
+    const rest = left.get(o.tenancyId) ?? 0
+    const offset = Math.min(rest, Math.max(0, -o.openCents), Math.max(0, o.laterPrepaymentCents ?? 0))
+    if (offset <= 0) continue
+    offsets.set(o.key, offset)
+    left.set(o.tenancyId, rest - offset)
+  }
+  return open.map((o) => {
+    const offset = offsets.get(o.key)
+    return offset === undefined ? o : { ...o, rentArrearsOffsetCents: offset }
+  })
+}
 
 type ClosedArchive = { period: PeriodKey; closedAt: string; sentAt: string | null; settlement: unknown }
 
@@ -78,15 +115,22 @@ export function closedBalancesOf(input: {
   heatingPlants: readonly Pick<HeatingPlant, 'id' | 'propertyId' | 'periodStartMonth' | 'periodChanges' | 'separateSpans'>[]
   closed: readonly (ClosedArchive & { propertyId: string })[]
   closedHeating: readonly (ClosedArchive & { plantId: string })[]
+  // Regel 3, je Schlüssel des Postens.
+  laterPrepayments?: ReadonlyMap<string, number>
 }): SourcedBalance[] {
   const out: SourcedBalance[] = []
   const rulesOfProperty = (id: string) => rulesOf(input.properties.find((p) => p.id === id))
   const add = (owner: string, c: ClosedArchive, p: BillingPeriod, source: SettlementClaimSource) => {
     const heating = source.kind === 'heating'
     for (const [tenancyId, cents] of balancesIn(c.settlement, heating)) {
-      if (cents === 0) continue
+      const key = `${owner}|${c.period}|${tenancyId}`
+      const later = input.laterPrepayments?.get(key) ?? 0
+      if (cents === 0 && later <= 0) continue
       const label = heating ? `Abrechnung Heizkosten ${periodLabel(p)}` : `Abrechnung ${periodLabel(p)}`
-      out.push({ key: `${owner}|${c.period}|${tenancyId}`, tenancyId, label, periodTo: p.to, sentAt: c.sentAt, closedOn: c.closedAt.slice(0, 10), dueCents: -cents, source })
+      out.push({
+        key, tenancyId, label, periodTo: p.to, sentAt: c.sentAt, closedOn: c.closedAt.slice(0, 10), dueCents: -cents, source,
+        ...(later > 0 ? { laterPrepaymentCents: later } : {}),
+      })
     }
   }
   for (const c of input.closed) {
@@ -124,7 +168,13 @@ export function settlementLedgerOf<B extends ClosedBalance>(balances: readonly B
   unassigned: UnassignedPart[]
   stale: { paymentId: string; designatedSettlement: string }[]
 } {
-  const open = balances.map((b) => ({ ...b, openCents: b.dueCents, payments: [] as ClaimPayment[] }))
+  // Je Posten zwei Seiten (#790, dritte Durchsicht M1): was der Mieter noch zahlen kann (die Nachzahlung) und was der
+  // Vermieter noch auszahlen kann (das Guthaben und die nachgezahlten Vorauszahlungen, Regel 3). Eine Zahlung des Mieters
+  // tilgt nur die erste, eine Auszahlung nur die zweite; offen ist der Unterschied. So wechselt der Rest das Vorzeichen,
+  // wenn der Mieter die ganze Nachzahlung zahlt und die Vorauszahlung dazu (der Vermieter schuldet sie dann), und ohne
+  // Regel 3 bleibt alles wie vorher.
+  const open = balances.map((b) => ({ ...b, openCents: b.dueCents - (b.laterPrepaymentCents ?? 0), payments: [] as ClaimPayment[] }))
+  const room = new Map(open.map((o) => [o, { byTenant: Math.max(0, o.dueCents), toTenant: Math.max(0, -o.dueCents) + (o.laterPrepaymentCents ?? 0) }]))
   const oldestFirst = [...open].sort((a, b) => compareText(a.periodTo, b.periodTo) || compareText(a.key, b.key))
   const byKey = new Map(open.map((o) => [o.key, o]))
   const settlementPayments = payments.filter((p) => p.kind === 'settlement' && p.amountCents !== 0)
@@ -132,8 +182,12 @@ export function settlementLedgerOf<B extends ClosedBalance>(balances: readonly B
   const unassigned: UnassignedPart[] = []
   const stale: { paymentId: string; designatedSettlement: string }[] = []
   const take = (o: (typeof open)[number], p: SettlementPayment, sign: number, rest: number): number => {
-    const cents = Math.min(rest, Math.abs(o.openCents))
+    const r = room.get(o)
+    if (r === undefined) return rest
+    const cents = Math.min(rest, sign > 0 ? r.byTenant : r.toTenant)
     if (cents === 0) return rest
+    if (sign > 0) r.byTenant -= cents
+    else r.toTenant -= cents
     o.openCents -= sign * cents
     o.payments.push({ paymentId: p.id, date: p.date, cents: sign * cents })
     return rest - cents
@@ -145,7 +199,7 @@ export function settlementLedgerOf<B extends ClosedBalance>(balances: readonly B
     const o = byKey.get(`${d}|${p.tenancyId}`)
     if (o === undefined) { stale.push({ paymentId: p.id, designatedSettlement: d }); undesignated.push(p); continue }
     const sign = Math.sign(p.amountCents)
-    const rest = Math.sign(o.openCents) === sign ? take(o, p, sign, Math.abs(p.amountCents)) : Math.abs(p.amountCents)
+    const rest = take(o, p, sign, Math.abs(p.amountCents))
     if (rest > 0) unassigned.push({ paymentId: p.id, tenancyId: p.tenancyId, date: p.date, cents: sign * rest, designatedSettlement: d })
   }
   for (const p of undesignated) {
@@ -153,7 +207,7 @@ export function settlementLedgerOf<B extends ClosedBalance>(balances: readonly B
     let rest = Math.abs(p.amountCents)
     for (const o of oldestFirst) {
       if (rest === 0) break
-      if (o.tenancyId !== p.tenancyId || compareText(o.periodTo, p.date) >= 0 || Math.sign(o.openCents) !== sign) continue
+      if (o.tenancyId !== p.tenancyId || compareText(o.periodTo, p.date) >= 0) continue
       rest = take(o, p, sign, rest)
     }
     if (rest > 0) unassigned.push({ paymentId: p.id, tenancyId: p.tenancyId, date: p.date, cents: sign * rest })
@@ -174,12 +228,15 @@ export function claimsOfStock(stock: {
   closedSettlements: readonly (ClosedArchive & { propertyId: string })[]
   closedHeatingSettlements: readonly (ClosedArchive & { plantId: string })[]
   payments: readonly SettlementPayment[]
+  // Regel 3 (index.ts, `laterPrepaymentsOfStock`); ohne die Angabe keine.
+  laterPrepayments?: ReadonlyMap<string, number>
 }) {
   return settlementLedgerOf(closedBalancesOf({
     properties: stock.properties,
     heatingPlants: stock.heatingPlants,
     closed: stock.closedSettlements,
     closedHeating: stock.closedHeatingSettlements,
+    ...(stock.laterPrepayments ? { laterPrepayments: stock.laterPrepayments } : {}),
   }), stock.payments)
 }
 
@@ -189,6 +246,8 @@ export function claimsOfStock(stock: {
 export function settlementClaimsView(stock: Parameters<typeof claimsOfStock>[0] & {
   tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'end'>[]
   units: readonly Pick<Unit, 'id' | 'name' | 'propertyId'>[]
+  // #790, vierte Durchsicht S3: mahnfähiger Rückstand heute je Mietverhältnis (index.ts, `rentArrearsOfStock`)
+  rentArrears?: ReadonlyMap<string, number>
 }, propertyId: string): SettlementClaims {
   const unitOf = new Map(stock.units.map((u) => [u.id, u]))
   const tenancyOf = new Map(stock.tenancies.map((t) => [t.id, t]))
@@ -201,9 +260,16 @@ export function settlementClaimsView(stock: Parameters<typeof claimsOfStock>[0] 
     const n = names(o.tenancyId)
     return {
       key: o.key, designation: designationOf(o), tenancyId: o.tenancyId, tenantName: n.tenantName, unitName: n.unitName, tenancyEnd: n.tenancyEnd, label: o.label,
-      source: o.source, periodTo: o.periodTo, sentAt: o.sentAt, closedOn: o.closedOn, dueCents: o.dueCents, openCents: o.openCents, payments: o.payments,
+      source: o.source, periodTo: o.periodTo, sentAt: o.sentAt, closedOn: o.closedOn, dueCents: o.dueCents,
+      ...(o.laterPrepaymentCents !== undefined ? { laterPrepaymentCents: o.laterPrepaymentCents } : {}), openCents: o.openCents, payments: o.payments,
     }
   }).sort((a, b) => compareText(b.periodTo, a.periodTo) || compareText(a.unitName, b.unitName) || compareText(a.tenantName, b.tenantName) || compareText(a.key, b.key))
+  // #790, vierte Durchsicht S3: der Ausgleich mit dem Rückstand im Mietkonto (`withArrearsOffsets`).
+  const offset = new Map(withArrearsOffsets(claims, stock.rentArrears ?? new Map()).flatMap((c) => c.rentArrearsOffsetCents ? [[c.key, c.rentArrearsOffsetCents] as const] : []))
+  for (const c of claims) {
+    const cents = offset.get(c.key)
+    if (cents !== undefined) c.rentArrearsOffsetCents = cents
+  }
   const rest: UnassignedSettlementPayment[] = unassigned.flatMap((u) => {
     const n = names(u.tenancyId)
     return n.propertyId === propertyId ? [{ paymentId: u.paymentId, tenancyId: u.tenancyId, tenantName: n.tenantName, unitName: n.unitName, date: u.date, cents: u.cents, ...(u.designatedSettlement ? { designatedSettlement: u.designatedSettlement } : {}) }] : []

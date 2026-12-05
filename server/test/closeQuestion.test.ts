@@ -2,9 +2,9 @@
 // Fehler, und ein Fehler, der erst mit der Schätzung entsteht.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { closeWithQuestions, errorToken, type CloseSteps } from '../src/closeQuestion.ts'
+import { closeWithQuestions, errorToken, prepaymentToken, type CloseSteps, type PrepaymentAnswer } from '../src/closeQuestion.ts'
 import { periodKey } from '../../shared/period.ts'
-import type { FuelGapQuestion, Notice } from '../../shared/types.ts'
+import type { FuelGapQuestion, Notice, PrepaymentArrear } from '../../shared/types.ts'
 
 type Stand = { gaps: FuelGapQuestion[]; notices: Notice[] }
 const luecke: FuelGapQuestion = { plantId: 'hp', plantName: 'Gas', period: periodKey('2025-01'), from: '2025-07-01', to: '2025-12-31', amountCents: 1000, deadline: '2026-12-31' }
@@ -82,4 +82,83 @@ test('Marke vor der Schätzung: Gilt nach der Schätzung ein anderer Satz Fehler
   const zweite = await b.run('estimate', erste?.errorToken ?? assert.fail('keine Marke'))
   assert.deepEqual(zweite, { errorNotices: [overlap, stale], errorToken: errorToken([overlap, stale]) })
   assert.equal(await b.run('estimate', errorToken([stale, overlap])), null)
+})
+
+// ---------- #790: Wahl bei Rückstand der Vorauszahlung (Durchsicht S4) ----------
+
+type ArrearsStand = { arrears: PrepaymentArrear[]; notices: Notice[] }
+const anna: PrepaymentArrear = { tenancyId: 'ta', tenantName: 'Anna', unitName: 'EG', agreedCents: 120000, paidCents: 110000, openCents: 10000 }
+const bert: PrepaymentArrear = { tenancyId: 'tb', tenantName: 'Bert', unitName: 'OG', agreedCents: 60000, paidCents: 50000, openCents: 10000 }
+
+// Ein Bestand im Speicher mit Rückstand. `setPaid` trägt die Korrektur ein (dann ist der Rückstand des Mieters weg);
+// `nachGezahlt` sind die Hinweise danach. Die Transaktion rollt auch die Korrekturen zurück.
+function rueckstand(arrears: PrepaymentArrear[], vorher: Notice[], nachGezahlt: Notice[]) {
+  const log: string[] = []
+  let gesetzt: string[] = []
+  const stand = (): ArrearsStand => ({
+    arrears: arrears.filter((a) => !gesetzt.includes(a.tenancyId)),
+    notices: gesetzt.length > 0 ? nachGezahlt : vorher,
+  })
+  const steps: CloseSteps<null, ArrearsStand> = {
+    compute: async () => stand(),
+    gapsOf: () => [],
+    noticesOf: (s) => s.notices,
+    estimate: async () => {},
+    close: async () => { log.push('abschließen') },
+    arrearsOf: (s) => s.arrears,
+    setPaid: async (_tx, paid) => { gesetzt = [...gesetzt, ...paid.map((a) => a.tenancyId)]; log.push(`gezahlt ${paid.map((a) => a.tenantName).join(',')}`) },
+  }
+  const transaction = async <T>(fn: (tx: null) => Promise<T>): Promise<T> => {
+    const vorherGesetzt = gesetzt
+    try {
+      return await fn(null)
+    } catch (e) {
+      gesetzt = vorherGesetzt
+      log.push('zurück')
+      throw e
+    }
+  }
+  return {
+    log,
+    gesetzt: () => gesetzt,
+    run: (prepayment: PrepaymentAnswer | null, confirmed: string | null = null) => closeWithQuestions(transaction, null, confirmed, steps, prepayment),
+  }
+}
+
+test('#790: Rückstand ohne Wahl fragt mit Liste und Marke; eine fremde Marke oder eine fehlende Wahl fragt neu', async () => {
+  const b = rueckstand([anna, bert], [], [])
+  const q = await b.run(null)
+  assert.deepEqual(q, { prepaymentArrears: [anna, bert], prepaymentToken: prepaymentToken([anna, bert]) })
+  assert.deepEqual(await b.run({ token: 'fremd', choices: { ta: 'paid', tb: 'paid' } }), q)
+  assert.deepEqual(await b.run({ token: prepaymentToken([anna, bert]), choices: { ta: 'paid' } }), q, 'Bert fehlt')
+  assert.deepEqual(b.gesetzt(), [])
+  assert.ok(!b.log.includes('abschließen'))
+})
+
+test('#790: gemischte Wahl setzt nur die gezahlten, rechnet neu und schließt ab; „vereinbarte“ ruft setPaid nicht', async () => {
+  const b = rueckstand([anna, bert], [], [])
+  assert.equal(await b.run({ token: prepaymentToken([anna, bert]), choices: { ta: 'paid', tb: 'agreed' } }), null)
+  assert.deepEqual(b.log, ['gezahlt Anna', 'abschließen'])
+  const c = rueckstand([anna], [], [])
+  assert.equal(await c.run({ token: prepaymentToken([anna]), choices: { ta: 'agreed' } }), null)
+  assert.deepEqual(c.log, ['abschließen'])
+  assert.deepEqual(c.gesetzt(), [])
+})
+
+test('#790: ein Fehler erst nach „Gezahlte ansetzen“ wird vorgelegt, die Korrektur rollt zurück; mit seiner Marke gelingt der Abschluss', async () => {
+  const b = rueckstand([anna], [], [overlap])
+  const antwort = { token: prepaymentToken([anna]), choices: { ta: 'paid' as const } }
+  assert.deepEqual(await b.run(antwort), { errorNotices: [overlap], errorToken: errorToken([overlap]) })
+  assert.deepEqual(b.gesetzt(), [], 'nichts bleibt stehen')
+  assert.deepEqual(b.log, ['gezahlt Anna', 'zurück'])
+  assert.equal(await b.run(antwort, errorToken([overlap])), null)
+  assert.deepEqual(b.gesetzt(), ['ta'])
+  assert.equal(b.log.at(-1), 'abschließen')
+})
+
+test('#790: Rückstand und Fehler in einer Rückfrage', async () => {
+  const b = rueckstand([anna], [overlap], [overlap])
+  assert.deepEqual(await b.run(null), {
+    errorNotices: [overlap], errorToken: errorToken([overlap]), prepaymentArrears: [anna], prepaymentToken: prepaymentToken([anna]),
+  })
 })

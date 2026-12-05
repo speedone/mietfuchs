@@ -2,7 +2,7 @@
 // `error` nur nach Bestätigung (#319), für die Abrechnung des Objekts und die Heizkostenabrechnung.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CostItem, FuelDelivery, FuelGapQuestion, HeatingPlant, Notice, Settlement, Unit } from '../../shared/types.ts'
+import type { CostItem, FuelDelivery, FuelGapQuestion, HeatingPlant, Notice, PrepaymentArrear, RentLedger, Settlement, SettlementClaims, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -352,3 +352,267 @@ test('Formatkennung (#759, K2): mit einem Stand aus einem neueren Format gehen B
     s.stop()
   }
 })
+
+// ---------- #790: gezahlte statt vereinbarte Vorauszahlungen beim Abschluss ----------
+
+type ArrearsQuestion = Question & { prepaymentArrears?: PrepaymentArrear[]; prepaymentToken?: string }
+
+// Ein Mieter, 500 € kalt + 100 € Vorauszahlung, ausgezogen am 31.12.2025. Januar bis November je 600 € gezahlt,
+// Dezember nichts: Offen sind 100 € Vorauszahlung und 500 € Kaltmiete. Kosten 1.000 €, vereinbart 1.200 €, gezahlt 1.100 €.
+async function prepaymentInArrears(s: Server): Promise<Tenancy> {
+  const unit = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'EG', areaM2: 60, participates: true }) })
+  const tenancy = await s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({
+    unitId: unit.id, tenantName: 'Erika', persons: 1, start: '2024-01-01', end: '2025-12-31',
+    prepayments: [{ from: '2024-01', monthlyCents: 10000 }], prepaymentOverrides: {}, baseRents: [{ from: '2024-01', monthlyCents: 50000 }],
+  }) })
+  for (let m = 1; m <= 11; m++) {
+    await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: tenancy.id, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: 60000 }) })
+  }
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 100000, key: 'area' }) })
+  return tenancy
+}
+
+const arrearsServer = () => startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: '2026-03-10' })
+
+test('Abschließen bei Rückstand (#790): ohne Wahl 409 mit beiden Beträgen und Marke, nichts eingefroren', async () => {
+  const s = await arrearsServer()
+  try {
+    const send = sender(s)
+    const tenancy = await prepaymentInArrears(s)
+    const live = await s.api<Settlement>('/api/settlement/2025')
+    assert.deepEqual(live.prepaymentArrears, [{ tenancyId: tenancy.id, tenantName: 'Erika', unitName: 'EG', agreedCents: 120000, paidCents: 110000, openCents: 10000 }])
+    const asked = await send('/api/settlement/2025/close', 'POST', {})
+    assert.equal(asked.status, 409)
+    const body = await jsonOf<ArrearsQuestion>(asked)
+    assert.deepEqual(body.prepaymentArrears, live.prepaymentArrears)
+    assert.ok(body.prepaymentToken)
+    assert.match(body.error, /Erika/)
+    assert.match(body.error, /VIII ZR 240\/10/)
+    assert.equal((await s.api<Settlement>('/api/settlement/2025')).closed, null, 'nichts eingefroren')
+    // Eine fremde Marke oder eine fehlende Wahl schließt nicht ab; eine Wahl, die es nicht gibt, ist 400.
+    assert.equal((await send('/api/settlement/2025/close', 'POST', { prepaymentChoice: { token: 'x', choices: { [tenancy.id]: 'paid' } } })).status, 409)
+    assert.equal((await send('/api/settlement/2025/close', 'POST', { prepaymentChoice: { token: body.prepaymentToken, choices: {} } })).status, 409)
+    assert.equal((await send('/api/settlement/2025/close', 'POST', { prepaymentChoice: { token: body.prepaymentToken, choices: { [tenancy.id]: 'soll' } } })).status, 400)
+    assert.equal((await send('/api/settlement/2025/close', 'POST', { prepaymentChoice: 'paid' })).status, 400)
+    assert.equal((await s.api<Settlement>('/api/settlement/2025')).closed, null)
+  } finally {
+    s.stop()
+  }
+})
+
+// Invariante: Nach dem Versand wird der Rückstand der Vorauszahlung nie neben dem Saldo der Abrechnung gefordert, bei
+// beiden Wahlen. Gefordert wird insgesamt Saldo der Abrechnung + Kaltmiete Dezember, die 100 € höchstens einmal.
+for (const choice of ['paid', 'agreed'] as const) {
+  test(`Abschließen bei Rückstand (#790): Wahl „${choice}“ friert dieselbe Zahl ein, die Mietkonto, offene Posten und Steuer lesen`, async () => {
+    const s = await arrearsServer()
+    try {
+      const send = sender(s)
+      const tenancy = await prepaymentInArrears(s)
+      const body = await jsonOf<ArrearsQuestion>(await send('/api/settlement/2025/close', 'POST', {}))
+      const closed = await send('/api/settlement/2025/close', 'POST', { prepaymentChoice: { token: body.prepaymentToken, choices: { [tenancy.id]: choice } } })
+      assert.equal(closed.status, 201, await closed.clone().text())
+      const credited = choice === 'paid' ? 110000 : 120000
+      const frozen = await s.api<Settlement>('/api/settlement/2025')
+      const st = frozen.statements[0] ?? assert.fail('keine Abrechnung')
+      assert.equal(st.prepaymentCents, credited)
+      assert.equal(st.prepaymentOverridden, choice === 'paid')
+      assert.equal(st.balanceCents, credited - 100000)
+      assert.deepEqual(frozen.deviation?.deviations ?? [], [], 'die heutige Rechnung ergibt dasselbe')
+      // Abschließende Durchsicht S2: Der Hinweis zum Rückstand wird mit eingefroren; er spricht danach nicht von einem
+      // Abschließen, das noch kommt.
+      for (const n of (frozen.notices ?? []).filter((x) => x.code === 'prepayment.arrears')) assert.doesNotMatch(n.text, /Spätestens das Abschließen/)
+      const stored =(await s.api<Tenancy[]>('/api/tenancies')).find((t) => t.id === tenancy.id) ?? assert.fail('Mietverhältnis fehlt')
+      assert.deepEqual(stored.prepaymentOverrides, choice === 'paid' ? { 2025: 110000 } : {}, 'die Liste nennt die Korrektur eines Kalenderobjekts nach Jahreszahl')
+      assert.equal((await send('/api/settlement/2025/close', 'PUT', { sentAt: '2026-03-01' })).status, 200)
+      const ledger = await s.api<RentLedger>('/api/rentledger/2026')
+      assert.equal(ledger.totals.openCents, 50000, 'mahnfähig bleibt nur die Kaltmiete Dezember')
+      assert.equal(ledger.totals.notDemandableCents, 10000)
+      assert.deepEqual(ledger.carriedOnly[0]?.notDemandable.map((n) => n.reason), [choice === 'paid' ? 'inStatement' : 'creditedAsPaid'])
+      const claims = await s.api<SettlementClaims>('/api/settlement-claims')
+      assert.deepEqual(claims.claims.map((c) => c.dueCents), [-(credited - 100000)], 'offener Posten = Saldo der eingefrorenen Abrechnung')
+      // Gefordert insgesamt: Saldo (Nachzahlung positiv) + mahnfähiger Rückstand; die 100 € höchstens einmal.
+      const demanded = (claims.claims[0]?.dueCents ?? 0) + ledger.totals.openCents
+      assert.equal(demanded, choice === 'paid' ? 100000 - 110000 + 50000 : 100000 - 120000 + 50000)
+      const tax = await s.api<TaxReport>('/api/taxreport/2025')
+      assert.equal(tax.income.prepaymentSettlementCents, credited, 'die Steuer liest die angerechnete Vorauszahlung aus dem Stand')
+    } finally {
+      s.stop()
+    }
+  })
+}
+
+test('Abschließen bei Rückstand (#790): mit Jahreskorrektur keine Rückfrage', async () => {
+  const s = await arrearsServer()
+  try {
+    const send = sender(s)
+    const tenancy = await prepaymentInArrears(s)
+    await s.api(`/api/tenancies/${tenancy.id}`, { method: 'PUT', body: JSON.stringify({ prepaymentOverrides: { [calendarPeriod(2025)]: 115000 } }) })
+    const live = await s.api<Settlement>('/api/settlement/2025')
+    assert.equal(live.prepaymentArrears, undefined)
+    assert.equal((await send('/api/settlement/2025/close', 'POST', {})).status, 201)
+  } finally {
+    s.stop()
+  }
+})
+
+// #790, Durchsicht M1: Die Korrektur aus „Gezahlte ansetzen“ gehört zum Abschluss. Wiederöffnen nimmt sie zurück; danach
+// gilt wieder das Mietkonto von jetzt, und erneutes Abschließen fragt nur, wenn noch etwas offen ist.
+const closeWith = async (s: Server, choices: (q: ArrearsQuestion) => Record<string, 'paid' | 'agreed'>): Promise<void> => {
+  const send = sender(s)
+  const q = await jsonOf<ArrearsQuestion>(await send('/api/settlement/2025/close', 'POST', {}))
+  const r = await send('/api/settlement/2025/close', 'POST', { prepaymentChoice: { token: q.prepaymentToken, choices: choices(q) } })
+  assert.equal(r.status, 201, await r.clone().text())
+}
+const overridesOf = async (s: Server, id: string): Promise<Record<string, number>> =>
+  ((await s.api<Tenancy[]>('/api/tenancies')).find((t) => t.id === id) ?? assert.fail('Mietverhältnis fehlt')).prepaymentOverrides
+
+test('Abschließen bei Rückstand (#790, M1): Wiederöffnen nach „Gezahlte ansetzen“ nimmt die Korrektur zurück; nachgezahlt gilt das Gezahlte', async () => {
+  const s = await arrearsServer()
+  try {
+    const send = sender(s)
+    const tenancy = await prepaymentInArrears(s)
+    await closeWith(s, () => ({ [tenancy.id]: 'paid' }))
+    assert.deepEqual(await overridesOf(s, tenancy.id), { 2025: 110000 })
+    assert.ok((await send('/api/settlement/2025/close', 'DELETE')).ok)
+    assert.deepEqual(await overridesOf(s, tenancy.id), {}, 'die Korrektur aus dem Abschluss ist weg')
+    // Der Dezember wird nachgezahlt: kein Rückstand, keine Rückfrage, angerechnet 1.200 €, Guthaben 200 €.
+    await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: tenancy.id, date: '2026-03-05', amountCents: 60000 }) })
+    const live = await s.api<Settlement>('/api/settlement/2025')
+    assert.equal(live.prepaymentArrears, undefined)
+    assert.equal((await send('/api/settlement/2025/close', 'POST', {})).status, 201)
+    const st = (await s.api<Settlement>('/api/settlement/2025')).statements[0] ?? assert.fail('keine Abrechnung')
+    assert.deepEqual([st.prepaymentCents, st.balanceCents, st.prepaymentOverridden], [120000, 20000, false])
+  } finally {
+    s.stop()
+  }
+})
+
+test('Abschließen bei Rückstand (#790, M1): Wiederöffnen ohne neue Zahlung fragt beim nächsten Abschluss wieder', async () => {
+  const s = await arrearsServer()
+  try {
+    const send = sender(s)
+    const tenancy = await prepaymentInArrears(s)
+    await closeWith(s, () => ({ [tenancy.id]: 'paid' }))
+    assert.ok((await send('/api/settlement/2025/close', 'DELETE')).ok)
+    const asked = await send('/api/settlement/2025/close', 'POST', {})
+    assert.equal(asked.status, 409)
+    assert.deepEqual((await jsonOf<ArrearsQuestion>(asked)).prepaymentArrears?.map((a) => [a.agreedCents, a.paidCents]), [[120000, 110000]])
+  } finally {
+    s.stop()
+  }
+})
+
+test('Abschließen bei Rückstand (#790, M1): eine danach von Hand geänderte Korrektur bleibt beim Wiederöffnen, mit Hinweis unter dem Gezahlten', async () => {
+  const s = await arrearsServer()
+  try {
+    const send = sender(s)
+    const tenancy = await prepaymentInArrears(s)
+    await closeWith(s, () => ({ [tenancy.id]: 'paid' }))
+    await s.api(`/api/tenancies/${tenancy.id}`, { method: 'PUT', body: JSON.stringify({ prepaymentOverrides: { [calendarPeriod(2025)]: 105000 } }) })
+    assert.ok((await send('/api/settlement/2025/close', 'DELETE')).ok)
+    assert.deepEqual(await overridesOf(s, tenancy.id), { 2025: 105000 }, 'von Hand eingetragen: bleibt')
+    const live = await s.api<Settlement>('/api/settlement/2025')
+    const below = (live.notices ?? []).filter((n) => n.code === 'prepayment.override-below-paid')
+    assert.equal(below.length, 1)
+    assert.match(below[0]?.text ?? '', /1\.050,00 €.*1\.100,00 €/s)
+  } finally {
+    s.stop()
+  }
+})
+
+// Durchsicht S4, Probe 2: zwei Mieter, gemischte Wahl, einer mit Heizvorauszahlung ohne Heizanlage (sie gehört dann in
+// dieselbe Abrechnung und damit in die Korrektur).
+test('Abschließen bei Rückstand (#790): gemischte Wahl, Heizstaffel ohne Anlage', async () => {
+  const s = await arrearsServer()
+  try {
+    const send = sender(s)
+    const make = async (name: string, heating: boolean): Promise<Tenancy> => {
+      const unit = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: `W-${name}`, areaM2: 60, participates: true }) })
+      const t = await s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({
+        unitId: unit.id, tenantName: name, persons: 1, start: '2024-01-01', end: '2025-12-31',
+        prepayments: [{ from: '2024-01', monthlyCents: 10000 }], ...(heating ? { heatingPrepayments: [{ from: '2024-01', monthlyCents: 5000 }] } : {}),
+        prepaymentOverrides: {}, baseRents: [{ from: '2024-01', monthlyCents: 50000 }],
+      }) })
+      for (let m = 1; m <= 11; m++) {
+        await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: heating ? 65000 : 60000 }) })
+      }
+      return t
+    }
+    const anna = await make('Anna', true)
+    const bert = await make('Bert', false)
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 100000, key: 'area' }) })
+    const live = await s.api<Settlement>('/api/settlement/2025')
+    assert.deepEqual(live.prepaymentArrears?.map((a) => [a.tenantName, a.agreedCents, a.paidCents, a.openCents]).sort(), [['Anna', 180000, 165000, 15000], ['Bert', 120000, 110000, 10000]])
+    await closeWith(s, () => ({ [anna.id]: 'paid', [bert.id]: 'agreed' }))
+    const frozen = await s.api<Settlement>('/api/settlement/2025')
+    const row = (id: string) => frozen.statements.find((x) => x.tenancyId === id) ?? assert.fail('Abrechnung fehlt')
+    assert.deepEqual([row(anna.id).prepaymentCents, row(anna.id).prepaymentOverridden, row(anna.id).balanceCents], [165000, true, 115000])
+    assert.deepEqual([row(bert.id).prepaymentCents, row(bert.id).prepaymentOverridden, row(bert.id).balanceCents], [120000, false, 70000])
+    assert.deepEqual(await overridesOf(s, bert.id), {})
+    assert.equal((await send('/api/settlement/2025/close', 'PUT', { sentAt: '2026-03-01' })).status, 200)
+    const ledger = await s.api<RentLedger>('/api/rentledger/2026')
+    assert.deepEqual(ledger.carriedOnly.map((c) => [c.tenantName, c.openCents, c.notDemandable.map((n) => [n.reason, n.cents])]).sort(),
+      [['Anna', 50000, [['inStatement', 15000]]], ['Bert', 50000, [['creditedAsPaid', 10000]]]])
+  } finally {
+    s.stop()
+  }
+})
+
+// Durchsicht S4: Mieterwechsel in der Wohnung. Gefragt wird nur der ausgezogene Mieter mit Rückstand; die Korrektur gilt
+// nur seinem Mietverhältnis, der Nachmieter rechnet wie vorher.
+test('Abschließen bei Rückstand (#790): Mieterwechsel, nur der Vormieter mit Rückstand wird gefragt', async () => {
+  const s = await arrearsServer()
+  try {
+    const unit = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'EG', areaM2: 60, participates: true }) })
+    const tenancyOf = (name: string, start: string, end: string) => s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({
+      unitId: unit.id, tenantName: name, persons: 1, start, end,
+      prepayments: [{ from: start.slice(0, 7), monthlyCents: 10000 }], prepaymentOverrides: {}, baseRents: [{ from: start.slice(0, 7), monthlyCents: 50000 }],
+    }) })
+    const before = await tenancyOf('Vormieter', '2024-01-01', '2025-06-30')
+    const after = await tenancyOf('Nachmieter', '2025-07-01', '2026-12-31')
+    // Vormieter: Januar bis Mai gezahlt, Juni fehlt; Nachmieter: Juli 2025 bis März 2026 gezahlt.
+    for (let m = 1; m <= 5; m++) await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: before.id, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: 60000 }) })
+    for (const month of ['2025-07', '2025-08', '2025-09', '2025-10', '2025-11', '2025-12', '2026-01', '2026-02', '2026-03']) {
+      await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: after.id, date: `${month}-03`, amountCents: 60000 }) })
+    }
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 100000, key: 'area' }) })
+    const live = await s.api<Settlement>('/api/settlement/2025')
+    assert.deepEqual(live.prepaymentArrears?.map((a) => [a.tenancyId, a.agreedCents, a.paidCents]), [[before.id, 60000, 50000]])
+    await closeWith(s, () => ({ [before.id]: 'paid' }))
+    assert.deepEqual(await overridesOf(s, before.id), { 2025: 50000 })
+    assert.deepEqual(await overridesOf(s, after.id), {})
+    const frozen = await s.api<Settlement>('/api/settlement/2025')
+    assert.deepEqual(frozen.statements.map((x) => [x.tenancyId, x.prepaymentCents]).sort(), [[before.id, 50000], [after.id, 60000]].sort())
+  } finally {
+    s.stop()
+  }
+})
+
+// #790, zweite Durchsicht M1 (P6): Nach „Gezahlte ansetzen“ und Versand zahlt der Mieter den Dezember nach. Die 100 €
+// Vorauszahlung Dezember stecken schon im kleineren Guthaben der Abrechnung; die Zahlung darf sie nicht ein zweites Mal
+// tilgen, sie steht ihm zu: Das Guthaben wächst um 100 € auf 200 €. Bei „Vereinbarte ansetzen“ rechnete die Abrechnung
+// die 100 € schon an; dort bleibt es bei 200 €. Insgesamt gezahlt 7.200 €, geschuldet 6.000 € Kaltmiete + 1.000 € Kosten.
+for (const choice of ['paid', 'agreed'] as const) {
+  test(`Abschließen bei Rückstand (#790, P6): Wahl „${choice}“, Dezember nach dem Versand nachgezahlt, nichts doppelt angerechnet`, async () => {
+    const s = await arrearsServer()
+    try {
+      const send = sender(s)
+      const tenancy = await prepaymentInArrears(s)
+      await closeWith(s, () => ({ [tenancy.id]: choice }))
+      assert.equal((await send('/api/settlement/2025/close', 'PUT', { sentAt: '2026-03-01' })).status, 200)
+      await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: tenancy.id, date: '2026-03-05', amountCents: 60000 }) })
+      const claims = await s.api<SettlementClaims>('/api/settlement-claims')
+      const claim = claims.claims[0] ?? assert.fail('kein offener Posten')
+      assert.equal(claim.dueCents, choice === 'paid' ? -10000 : -20000, 'der Saldo der Abrechnung bleibt, wie zugestellt')
+      assert.equal(claim.openCents, -20000, 'offen: 200 € Guthaben')
+      assert.equal(claim.laterPrepaymentCents, choice === 'paid' ? 10000 : undefined)
+      const ledger = await s.api<RentLedger>('/api/rentledger/2026')
+      assert.equal(ledger.totals.openCents, 0)
+      // Gezahlt + offen (Guthaben negativ) = geschuldet: 7.200 € − 200 € = 6.000 € Kaltmiete + 1.000 € Kosten.
+      const paid = 11 * 60000 + 60000
+      assert.equal(paid + claim.openCents + ledger.totals.openCents, 12 * 50000 + 100000)
+    } finally {
+      s.stop()
+    }
+  })
+}

@@ -273,7 +273,8 @@ export function settlementDesignationOptions(
   tenancyId: string,
   selected: string,
 ): { value: string; label: string }[] {
-  const own = claims.filter((c) => c.tenancyId === tenancyId).map((c) => ({
+  // Ein Posten ohne eigenes Ergebnis (nur nachgezahlte Vorauszahlungen, #790) lässt sich nicht bestimmen (der Server lehnt ab).
+  const own = claims.filter((c) => c.tenancyId === tenancyId && c.dueCents !== 0).map((c) => ({
     value: c.designation,
     label: `${c.label} (${c.openCents === 0 ? (c.dueCents < 0 ? 'erstattet' : 'beglichen') : `offen ${fmtEuro(Math.abs(c.openCents))}`})`,
   }))

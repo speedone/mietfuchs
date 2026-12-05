@@ -62,10 +62,11 @@ test('#763: Guthaben trotz offener Vorauszahlungen fragt vor dem Druck bis zum V
   expect(q?.errors.map((n) => n.subject?.id)).toEqual(['t1'])
   expect(creditArrearsQuestion([arrears('t2')], statements, false, 'all')).toBeNull()
   expect(creditArrearsQuestion([arrears('t1')], statements, true, 'all')).toBeNull()
-  // Durchsicht M2: beim Abschließen dieselbe Frage mit eigenem Wortlaut
-  const close = creditArrearsQuestion([arrears('t1')], statements, false, 'all', 'close')
-  expect([close?.cancelLabel, close?.confirmLabel]).toEqual(['Nicht abschließen', 'Trotzdem abschließen'])
-  expect(close?.message).toMatch(/vor dem Abschließen/)
+  // #790: Wer beim Abschließen zwischen gezahlten und vereinbarten Vorauszahlungen gewählt hat, wird vor dem Druck nicht noch einmal gefragt.
+  expect(creditArrearsQuestion([arrears('t1')], statements, false, 'all', ['t1'])).toBeNull()
+  const { decidedArrears } = await import('./despiteErrors')
+  expect(decidedArrears({ prepaymentArrears: [{ tenancyId: 't1', tenantName: 'Anna Becker', unitName: 'EG', agreedCents: 1, paidCents: 0, openCents: 1 }] })).toEqual(['t1'])
+  expect(decidedArrears({})).toEqual([])
   expect(creditArrearsQuestion([arrears('t1')], statements, false, 't2')).toBeNull()
   expect(creditArrearsQuestion([], statements, false, 'all')).toBeNull()
 })

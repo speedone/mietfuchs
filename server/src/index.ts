@@ -23,16 +23,18 @@ import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAss
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
 import { compareWithFrozen } from './settlementDiff.ts'
-import { computeSettlement, consumptionOverview, rentLedger, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions } from './calc.ts'
+import { computeSettlement, consumptionOverview, rentLedger, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
 import { ledgerStatementsFor } from './ledgerStatements.ts'
+import { ClosedAtUnreadable } from './absorbedPrepayments.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
 import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules } from '../../shared/types.ts'
-import { closeWithQuestions, type CloseQuestion, type FuelAnswer } from './closeQuestion.ts'
+import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
+import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
+import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
 import { rentComparablesOf } from './rentComparables.ts'
 import { buildBasis, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, undoOf as undoRentIncrease, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
@@ -76,7 +78,7 @@ import {
 } from './db/heatingSettlements.ts'
 import {
   changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
-  findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, settlementHistory, updateEntity, updateProperty,
+  findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
   TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, type CollectionName,
 } from './db/repository.ts'
 import { recordMark } from '../../shared/recordMark.ts'
@@ -87,7 +89,8 @@ import { monthlyInfoView, saveMonthlyInfoRow } from './db/monthlyInfo.ts'
 import { createRefund, listRefunds, removeRefund, updateRefund } from './db/co2Refunds.ts'
 import type { MatchContext } from './bank/match.ts'
 import type { OpenSettlement, RentAccount } from './bank/settlementMatch.ts'
-import { claimsOfStock, settlementClaimsView } from './settlementClaims.ts'
+import { claimsOfStock, settlementClaimsView, withArrearsOffsets } from './settlementClaims.ts'
+import { laterPrepayments } from './laterPrepayments.ts'
 import { designationChangesNothing } from './bank/monthEffect.ts'
 import { applyBankImport, applyBankLinks, BankError, readBankAccounts, readBankState, readBankStock, readTenancyPayers, removeBankAccount, removeBankImport, removeBankLink, removeTenancyPayer, setTransactionAside, updateBankAccount } from './db/bank.ts'
 import { linkToken, parseLinkDecisions, planBankLinks, type LinkDecision, type LinkPlan } from './bank/linkPlan.ts'
@@ -1490,6 +1493,65 @@ app.delete('/api/bank/imports/:id', async (req, res) => {
   res.json({ ok: true })
 })
 
+// #790, zweite Durchsicht M1: gezahlte Vorauszahlungen, die eine abgeschlossene Abrechnung nicht anrechnet, je Posten
+// (laterPrepayments.ts). Gerechnet zum Tag `asOf`, mit derselben Tilgung und denselben Abrechnungen wie das Mietkonto. Ein
+// Objekt, das sich nicht rechnen lässt (Einzug ohne Tag, `requireTenancyStarts`, oder ein anderer Fehler seiner Rechnung),
+// trägt nichts bei und hält die übrigen nicht auf; sein Mietkonto und seine Abrechnung sagen es dem Vermieter. Je Bestand
+// und Tag gemerkt (`onStock`), denn Mietkonto, Übersicht und Kontoauszug fragen es jeweils.
+// Vierte Durchsicht S3: im selben Durchgang der mahnfähige Rückstand heute je Mietverhältnis (`arrears`, wie das Mietkonto
+// des laufenden Jahres mit Übertrag), damit der Posten sagen kann, was sich damit ausgleicht.
+type LedgerFacts = { later: ReadonlyMap<string, number>; arrears: ReadonlyMap<string, number> }
+// Der Rückstand heute je Mietverhältnis aus dem Mietkonto des laufenden Jahres, gerechnet wie die Seite Mietkonto
+// (`ledgerInputOf`: Abrechnungen bis zum 31.12. des Jahres). Die eine Stelle für den Kontoauszug und den Ausgleich mit
+// nachgezahlten Vorauszahlungen (#790, fünfte Durchsicht KANN): Beide lesen denselben Betrag.
+function currentArrearsOf(ledger: ReturnType<typeof rentLedger>): Map<string, Omit<RentAccount, 'month'>> {
+  const uncertainOf = (list: readonly NotDemandable[]) => list.some((n) => n.reason === 'creditedAsPaid')
+  const out = new Map<string, Omit<RentAccount, 'month'>>()
+  for (const row of ledger.rows) out.set(row.tenancyId, { arrearsCents: row.arrearsCents, uncertain: uncertainOf(row.notDemandable) })
+  for (const c of ledger.carriedOnly) out.set(c.tenancyId, { arrearsCents: c.openCents, uncertain: uncertainOf(c.notDemandable) })
+  return out
+}
+// Die abgeschlossenen Abrechnungen eines Objekts, wie das Mietkonto eines Kalenderjahrs sie liest (`ledgerInputOf`: bis
+// zum 31.12. des Jahres). Rückstand und Kontoauszug nehmen dieselben (#790, siebte Durchsicht S1); nur das Nachgezahlte
+// sieht bis zum Ende des Folgejahrs (`computeLedgerFacts`).
+function ledgerStatementsOfYear(stock: Stock, snapshot: Snapshot, propertyId: string, span: Pick<BillingPeriod, 'to'>): LedgerStatement[] {
+  const plantIds = new Set((snapshot.heatingPlants ?? []).map((p) => p.id))
+  const closedOfStock: readonly StoredClosedSettlement[] = stock.closedSettlements
+  const closedHeatingOfStock: readonly StoredClosedHeatingSettlement[] = stock.closedHeatingSettlements
+  return ledgerStatementsFor(snapshot, closedOfStock.filter((c) => c.propertyId === propertyId), closedHeatingOfStock.filter((c) => plantIds.has(c.plantId)), span.to)
+}
+function ledgerFactsOfStock(stock: Stock, asOf: string): LedgerFacts {
+  return onStock(stock, `ledgerFacts:${asOf}`, () => computeLedgerFacts(stock, asOf))
+}
+const laterPrepaymentsOfStock = (stock: Stock, asOf: string): ReadonlyMap<string, number> => ledgerFactsOfStock(stock, asOf).later
+function computeLedgerFacts(stock: Stock, asOf: string): LedgerFacts {
+  const out = new Map<string, number>()
+  const arrears = new Map<string, number>()
+  const closedOfStock: readonly StoredClosedSettlement[] = stock.closedSettlements
+  const closedHeatingOfStock: readonly StoredClosedHeatingSettlement[] = stock.closedHeatingSettlements
+  if (closedOfStock.length === 0 && closedHeatingOfStock.length === 0) return { later: out, arrears }
+  const year = Number(asOf.slice(0, 4))
+  for (const property of stock.properties) {
+    try {
+      const span = calendarYearPeriod(year)
+      const snapshot = snapshotFor(stock, property.id, span)
+      const plantIds = new Set((snapshot.heatingPlants ?? []).map((p) => p.id))
+      const closed = closedOfStock.filter((c) => c.propertyId === property.id)
+      const closedHeating = closedHeatingOfStock.filter((c) => plantIds.has(c.plantId))
+      // Bis zum Ende des Folgejahrs, damit auch ein vor seinem Ende abgeschlossener Zeitraum dabei ist.
+      const statements = ledgerStatementsFor(snapshot, closed, closedHeating, `${year + 1}-12-31`, property.id)
+      for (const [key, cents] of laterPrepayments(snapshot, statements, asOf)) out.set(key, cents)
+      // Der Rückstand dagegen wie im Mietkonto und im Kontoauszug (`currentArrearsOf`).
+      const ledger = rentLedger(snapshot, { asOf, statements: ledgerStatementsOfYear(stock, snapshot, property.id, span) })
+      for (const [tenancyId, a] of currentArrearsOf(ledger)) if (a.arrearsCents > 0) arrears.set(tenancyId, a.arrearsCents)
+    } catch (e) {
+      if (!(e instanceof TenancyStartMissing)) console.error(`Nachgezahlte Vorauszahlungen für Objekt ${property.id} nicht berechnet: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+  return { later: out, arrears }
+}
+const withLaterPrepayments = (stock: Stock, asOf: string) => ({ ...stock, laterPrepayments: laterPrepaymentsOfStock(stock, asOf) })
+
 // Zuordnen und Buchen (#188, Teil 2). Das Monats-Soll für den Vorschlag kommt aus dem Mietkonto jedes Objekts und jedes
 // Jahres, in dem ein Umsatz liegt; neu gerechnet wird es nie.
 // Für den Vorschlag am Betrag (#308) dazu aus demselben Mietkonto (mit den Abrechnungen für die Abrechnungsreife, wie die
@@ -1513,17 +1575,13 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
   const soll = new Map<string, number>()
   const months = new Map<string, NonNullable<RentAccount['month']>>()
   const arrears = new Map<string, Omit<RentAccount, 'month'>>()
-  // Ausdrücklich als Abschlüsse der Datenbank gelesen, wie in `ledgerInputOf`.
-  const closedOfStock: readonly StoredClosedSettlement[] = stock.closedSettlements
-  const closedHeatingOfStock: readonly StoredClosedHeatingSettlement[] = stock.closedHeatingSettlements
-  const uncertainOf = (list: readonly NotDemandable[]) => list.some((n) => n.reason === 'creditedAsPaid')
+  // Die Abschlüsse liest `ledgerStatementsOfYear`, wie in `ledgerInputOf`.
   for (const property of stock.properties) {
     for (const year of years) {
       const span = calendarYearPeriod(year)
       const snapshot = snapshotFor(stock, property.id, span)
       for (const t of snapshot.tenancies) if (!allocationOf.has(t.id)) allocationOf.set(t.id, { tenancy: t, payments: snapshot.payments })
-      const plantIds = new Set((snapshot.heatingPlants ?? []).map((p) => p.id))
-      const statements = sollOnly ? [] : ledgerStatementsFor(snapshot, closedOfStock.filter((c) => c.propertyId === property.id), closedHeatingOfStock.filter((c) => plantIds.has(c.plantId)), span.to)
+      const statements = sollOnly ? [] : ledgerStatementsOfYear(stock, snapshot, property.id, span)
       const ledger = rentLedger(snapshot, sollOnly ? { asOf } : { asOf, statements })
       for (const row of ledger.rows) {
         for (const m of row.months) {
@@ -1532,10 +1590,9 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
           // Vor dem Beginn der Erfassung weiß das Mietkonto über den Monat nichts.
           if (m.status !== 'notRecorded') months.set(key, { sollCents: m.sollCents, paidCents: m.paidCents, overdue: m.status === 'open' })
         }
-        if (year === currentYear) arrears.set(row.tenancyId, { arrearsCents: row.arrearsCents, uncertain: uncertainOf(row.notDemandable) })
       }
       if (year !== currentYear) continue
-      for (const c of ledger.carriedOnly) arrears.set(c.tenancyId, { arrearsCents: c.openCents, uncertain: uncertainOf(c.notDemandable) })
+      for (const [tenancyId, a] of currentArrearsOf(ledger)) arrears.set(tenancyId, a)
       // Ohne Zeile und ohne Übertrag ist ausgeglichen nur, wer vor dem Jahr auszog und dessen Konto geführt war (wie die
       // Bedingung von `carriedOnly` in calc.ts). Endete es vor dem Beginn der Erfassung oder beginnt es erst später, weiß
       // das Mietkonto nichts: unbekannt, also kein Vorschlag (Durchsicht PR #654, 4).
@@ -1547,7 +1604,8 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
   }
   if (sollOnly) return { monthlySollCents: (tenancyId, month) => soll.get(`${tenancyId}|${month}`) ?? null }
   // Die eine Stelle für „offen aus der Abrechnung“ (settlementClaims.ts, #763), dieselbe wie Mietkonto und Cockpit.
-  const { open } = claimsOfStock(stock)
+  // Mit dem Ausgleich gegen den Rückstand im Mietkonto (#790): Dieser Teil ist keine Auszahlung.
+  const open = withArrearsOffsets(claimsOfStock(withLaterPrepayments(stock, asOf)).open, ledgerFactsOfStock(stock, asOf).arrears)
   const openByTenancy = new Map<string, OpenSettlement[]>()
   for (const o of open) openByTenancy.set(o.tenancyId, [...(openByTenancy.get(o.tenancyId) ?? []), o])
   return {
@@ -2084,11 +2142,14 @@ app.get('/api/settlement-overview', async (req, res) => {
     }
     const parts: OverviewPart[] = []
     // #763: was aus einem Abschluss noch offen ist, aus der einen Stelle (settlementClaims.ts), je Schlüssel des Postens.
-    const openOf = new Map(claimsOfStock(stock).open.map((o) => [o.key, o.openCents]))
+    // Mit dem Ausgleich gegen den Rückstand im Mietkonto wie in /api/settlement-claims (#790, abschließende Durchsicht K1).
+    const openOf = new Map(withArrearsOffsets(claimsOfStock(withLaterPrepayments(stock, day)).open, ledgerFactsOfStock(stock, day).arrears).map((o) => [o.key, o]))
     const withOpen = <R extends OverviewRow>(rows: R[], owner: string, key: string): R[] => rows.map((r) => {
       if (!r.settled) return r
       const open = openOf.get(`${owner}|${key}|${r.tenancyId}`)
-      return open === undefined ? r : { ...r, openBalanceCents: -open }
+      if (open === undefined) return r
+      const offset = open.rentArrearsOffsetCents ?? 0
+      return { ...r, openBalanceCents: -open.openCents, ...(offset > 0 ? { openOffsetCents: offset } : {}) }
     })
     for (const { property, period } of targets) {
       const who = { id: property.id, name: property.name }
@@ -2769,6 +2830,23 @@ const despiteErrorsOf = (req: Request): string | null | false => {
   if (value === undefined || value === null) return null
   return typeof value === 'string' ? value : false
 }
+// #790: die Wahl bei Rückstand der Vorauszahlungen, `{ token, choices: { <Mietverhältnis>: 'paid' | 'agreed' } }`.
+// Fehlt sie, fragt der Server nach; eine falsche Gestalt oder eine unbekannte Wahl ist 400.
+const PREPAYMENT_CHOICE_INVALID = 'Die Wahl zu den Vorauszahlungen nennt die Prüfmarke aus der Rückfrage und je Mieter „paid“ oder „agreed“.'
+const prepaymentAnswerOf = (req: Request): PrepaymentAnswer | null | false => {
+  const value: unknown = bodyObject(req).prepaymentChoice
+  if (value === undefined || value === null) return null
+  if (typeof value !== 'object' || Array.isArray(value)) return false
+  const token: unknown = Reflect.get(value, 'token')
+  const choices: unknown = Reflect.get(value, 'choices')
+  if (typeof token !== 'string' || typeof choices !== 'object' || choices === null || Array.isArray(choices)) return false
+  const result: PrepaymentAnswer = { token, choices: {} }
+  for (const [id, choice] of Object.entries(choices)) {
+    if (choice !== 'paid' && choice !== 'agreed') return false
+    result.choices[id] = choice
+  }
+  return result
+}
 const fuelAnswerOf = (req: Request): FuelAnswer | null | false => {
   const value: unknown = bodyObject(req).fuelEstimates
   if (value === undefined || value === null) return null
@@ -2784,8 +2862,14 @@ function closeWithFuel(
   despiteErrors: string | null,
   compute: (tx: Executor) => Promise<ComputedSettlement>,
   close: (tx: Executor, settlement: ComputedSettlement) => Promise<void>,
+  // #790: nur beim Abschluss der Abrechnung des Objekts; die Heizkostenabrechnung (Weg d) kennt den Hinweis nicht.
+  prepayment?: { answer: PrepaymentAnswer | null; period: PeriodKey },
 ): Promise<CloseQuestion | null> {
   return closeWithQuestions((fn) => db.transaction(fn), answer, despiteErrors, {
+    ...(prepayment ? {
+      arrearsOf: (s: ComputedSettlement) => s.prepaymentArrears ?? [],
+      setPaid: (tx: Executor, paid: readonly PrepaymentArrear[]) => setPaidPrepayments(tx, prepayment.period, paid.map((a) => ({ tenancyId: a.tenancyId, amountCents: a.paidCents }))),
+    } : {}),
     compute,
     gapsOf: fuelGapQuestions,
     noticesOf: (s) => s.notices,
@@ -2794,7 +2878,7 @@ function closeWithFuel(
       await close(tx, s)
       await freezeFuelCarries(tx, s)
     },
-  })
+  }, prepayment?.answer ?? null)
 }
 
 // Die Rückfrage beim Abschließen als Antwort (409): `fuelGaps` nur bei einer Lücke ohne Antwort, sonst
@@ -2807,8 +2891,18 @@ function closeQuestionBody(q: CloseQuestion): { error: string } & CloseQuestion 
     `Die Abrechnung enthält ${errors.length === 1 ? 'einen Fehler' : `${errors.length} Fehler`}: ${titles}. ` +
     'Beheben Sie die Angaben über „Hier beheben →“ auf der Seite Abrechnung, oder schließen Sie mit „Trotzdem abschließen“ ab. ' +
     'Erscheint diese Wahl nicht, laden Sie die Seite neu.'
-  const text = [q.fuelGaps ? FUEL_GAPS_TEXT : '', errorText].filter((t) => t !== '').join(' ')
+  const text = [q.fuelGaps ? FUEL_GAPS_TEXT : '', errorText, prepaymentQuestionText(q.prepaymentArrears ?? [])].filter((t) => t !== '').join(' ')
   return { error: text, ...q }
+}
+
+// #790: Der Satz der Rückfrage für einen Tab, der `prepaymentArrears` nicht kennt; die Oberfläche zeigt die Wahl selbst
+// (client/src/prepaymentChoice.ts) mit denselben Fundstellen.
+function prepaymentQuestionText(list: readonly PrepaymentArrear[]): string {
+  if (list.length === 0) return ''
+  const who = list.map((a) => `${a.tenantName} (${a.unitName}): vereinbart ${euro(a.agreedCents)}, gezahlt ${euro(a.paidCents)}`).join('; ')
+  return `Vorauszahlungen dieses Zeitraums sind laut Mietkonto nicht ganz gezahlt: ${who}. ` +
+    'In der Abrechnung sind die tatsächlich geleisteten Vorauszahlungen anzusetzen (BGH VIII ZR 240/10, Rn. 16). ' +
+    'Wählen Sie je Mieter beim Abschließen, ob die gezahlten oder die vereinbarten Vorauszahlungen angesetzt werden. Erscheint diese Wahl nicht, laden Sie die Seite neu.'
 }
 
 // Abrechnung abschließen: aktuellen Berechnungsstand einfrieren. Spätere Änderungen an
@@ -2821,6 +2915,8 @@ app.post('/api/settlement/:period/close', async (req, res) => {
   if (answer === false) return res.status(400).json({ error: FUEL_ANSWER_INVALID })
   const despiteErrors = despiteErrorsOf(req)
   if (despiteErrors === false) return res.status(400).json({ error: DESPITE_ERRORS_INVALID })
+  const prepaymentAnswer = prepaymentAnswerOf(req)
+  if (prepaymentAnswer === false) return res.status(400).json({ error: PREPAYMENT_CHOICE_INVALID })
   // Rechnen und Einfrieren im selben Vorgang: Käme dazwischen eine Änderung an einer
   // Kostenposition durch, fröre Mietfuchs einen Stand ein, den es so nie gegeben hat.
   const ergebnis = await writeData(async (db) => {
@@ -2840,6 +2936,8 @@ app.post('/api/settlement/:period/close', async (req, res) => {
         // Mit Format und Programmversion (#759, frozenStand.ts); `stampFrozen` verlangt die Felder, die spätere Jahre lesen.
         settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }) }, APP_VERSION),
       }),
+      // #790: Wahl A setzt die Jahreskorrektur im selben Vorgang wie der Abschluss; nie eine ohne den anderen.
+      { answer: prepaymentAnswer, period: period.key },
     )
     return { schonDa: false, label, question }
   })
@@ -2907,16 +3005,9 @@ async function ledgerInputOf(db: Database, req: Request, year: number): Promise<
   const property = await propertyOf(db, req)
   const span = calendarYearPeriod(year)
   const snapshot = snapshotFor(stock, property, span)
-  const plantIds = new Set((snapshot.heatingPlants ?? []).map((p) => p.id))
-  // Ausdrücklich als Abschlüsse der Datenbank gelesen (der Bestand führt sie zugleich als Quelle des Schnappschusses).
-  const closedOfStock: readonly StoredClosedSettlement[] = stock.closedSettlements
-  const closedHeatingOfStock: readonly StoredClosedHeatingSettlement[] = stock.closedHeatingSettlements
-  const statements = ledgerStatementsFor(
-    snapshot,
-    closedOfStock.filter((c) => c.propertyId === property),
-    closedHeatingOfStock.filter((c) => plantIds.has(c.plantId)),
-    span.to,
-  )
+  // Ausdrücklich als Abschlüsse der Datenbank gelesen (der Bestand führt sie zugleich als Quelle des Schnappschusses),
+  // dieselbe Stelle wie Rückstand und Ausgleich (`ledgerStatementsOfYear`).
+  const statements = ledgerStatementsOfYear(stock, snapshot, property, span)
   return { snapshot, options: { asOf: today(), statements }, stock, property }
 }
 const ledgerYearOf = (req: Request): number => {
@@ -2964,7 +3055,9 @@ app.get('/api/settlement-claims', async (req, res) => {
   res.json(await readData(async (db) => {
     const stock = await readStock(db)
     const property = await propertyOf(db, req)
-    return onStock(stock, `claims:${property}`, (): SettlementClaims => settlementClaimsView(stock, property))
+    // Der Tag gehört in den Schlüssel: Die nicht angerechneten gezahlten Vorauszahlungen zählen bis heute (#790).
+    const asOf = today()
+    return onStock(stock, `claims:${property}:${asOf}`, (): SettlementClaims => settlementClaimsView({ ...withLaterPrepayments(stock, asOf), rentArrears: ledgerFactsOfStock(stock, asOf).arrears }, property))
   }))
 })
 
@@ -5888,7 +5981,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   // Oberfläche sagen kann, was sich geändert hat.
   if (err instanceof StaleRecordError) return res.status(409).json({ error: err.message, stale: true, current: err.current })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
-  if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof NewerFrozenFormat) {
+  if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {
     return res.status(err.status).json({ error: err.message })
   }
   // **Fehler der Datenbank bekommen ihre eigene Meldung** (db/errors.ts). Ohne diese Zeile käme

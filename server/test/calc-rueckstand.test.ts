@@ -46,7 +46,7 @@ test('Rückstand im Mietkonto ohne Jahreskorrektur: Hinweis mit offenem Betrag, 
   assert.equal(n.text,
     'Von den Vorauszahlungen 2025 von Mieter (EG) sind 80,00 € nicht gezahlt. Zahlungen werden nach § 366 BGB zuerst auf die Vorauszahlungen angerechnet, die ältesten zuerst. ' +
     'Die Abrechnung rechnet die Vorauszahlung laut Vertrag an (800,00 €); maßgeblich ist, was tatsächlich gezahlt wurde. ' +
-    'Fehlt nur eine Buchung, tragen Sie die Zahlung im Mietkonto nach. Sonst tragen Sie bei „abzüglich geleisteter Vorauszahlungen“ mit „✎ anpassen“ 720,00 € ein.')
+    'Fehlt nur eine Buchung, tragen Sie die Zahlung im Mietkonto nach. Sonst tragen Sie bei „abzüglich geleisteter Vorauszahlungen“ mit „✎ anpassen“ 720,00 € ein. Ob die Abrechnung die gezahlten oder die vereinbarten Vorauszahlungen ansetzt, wird beim Abschließen festgelegt.')
   assert.ok(n.terms?.includes('prepayment'))
   // Nicht umgerechnet: angerechnet bleibt die Staffel.
   const st = s.statements.find((x) => x.tenancyId === 't')
@@ -124,7 +124,7 @@ test('Zwei Monate offen, dann eine Teilzahlung: offen ist, was die älteste Vora
   if (!n) return assert.fail('kein Hinweis')
   // Offen: Vorauszahlung November 60 € und Dezember 80 €.
   assert.match(n.text, /sind 140,00 € nicht gezahlt/)
-  assert.match(n.text, /„✎ anpassen“ 660,00 € ein\.$/)
+  assert.match(n.text, /„✎ anpassen“ 660,00 € ein\. Ob die Abrechnung die gezahlten oder die vereinbarten Vorauszahlungen ansetzt, wird beim Abschließen festgelegt\./)
 })
 
 // Laufendes Jahr (#133, Durchsicht): Das Mietkonto führt das Soll für alle zwölf Monate, auch für
@@ -153,4 +153,45 @@ test('Laufendes Jahr, ein fälliger Monat fehlt: Hinweis mit genau diesem Betrag
 test('Stichtag nach dem Abrechnungsjahr: das ganze Jahr zählt', () => {
   const s = settle({ payments: paidMarchToNovember() }, '2026-02-01')
   assert.equal(arrears(s).length, 1)
+})
+
+// #790, Durchsicht S2: Abgeschlossen vor Ende des Zeitraums. Gezahlt ist nur, was tatsächlich eingegangen ist; ein noch
+// nicht fälliger, unbezahlter Monat zählt nicht als gezahlt (BGH VIII ZR 240/10, Rn. 16: die geleisteten Vorauszahlungen).
+test('#790 S2: Vor Ende des Zeitraums zählen nur eingegangene Vorauszahlungen als gezahlt', () => {
+  // März bis August gezahlt, Stichtag 20.10.2025: September und Oktober fällig und offen, November und Dezember noch nicht.
+  const s = settle({ payments: paidMarchTo(8) }, '2025-10-20')
+  assert.deepEqual((s.prepaymentArrears ?? []).map((x) => [x.agreedCents, x.paidCents, x.openCents]), [[80000, 48000, 32000]])
+  const [n] = arrears(s)
+  if (!n) return assert.fail('kein Hinweis')
+  // Der Hinweis nennt weiter den fälligen offenen Betrag; eintragen ließe sich das tatsächlich Gezahlte.
+  assert.match(n.text, /sind 160,00 € nicht gezahlt/)
+  assert.match(n.text, /„✎ anpassen“ 480,00 € ein\./)
+  // Nach Ende des Zeitraums bleibt alles wie bisher: gezahlt = vereinbart minus offen.
+  const after = settle({ payments: paidMarchToNovember() })
+  assert.deepEqual((after.prepaymentArrears ?? []).map((x) => [x.agreedCents, x.paidCents, x.openCents]), [[80000, 72000, 8000]])
+})
+
+// #790, Durchsicht M1: Eine Jahreskorrektur unter dem, was laut Mietkonto gezahlt ist (etwa nach einer nachgetragenen
+// Zahlung), nimmt dem Mieter Geleistetes. Ein Hinweis nennt beide Beträge; gerechnet wird weiter mit der Korrektur.
+test('#790 M1: Jahreskorrektur unter dem laut Mietkonto Gezahlten: Warnung mit beiden Beträgen', () => {
+  const december = { id: pid(), tenancyId: 't', date: '2026-01-05', amountCents: 53000 }
+  const s = settle({ tenancies: [tenancy({ prepaymentOverrides: { '2025-01': 72000 } })], payments: [...paidMarchToNovember(), december] }, '2026-02-01')
+  const below = s.notices.filter((n) => n.code === 'prepayment.override-below-paid')
+  assert.equal(below.length, 1, s.notices.map((n) => n.code).join(', '))
+  const [n] = below
+  if (!n) return assert.fail('kein Hinweis')
+  assert.equal(n.level, 'warning')
+  assert.deepEqual(n.subject, { kind: 'rentLedger', id: 't' })
+  assert.match(n.text, /720,00 €/)
+  assert.match(n.text, /800,00 €/)
+  assert.ok(n.terms?.includes('prepayment'))
+  assert.equal(s.statements.find((x) => x.tenancyId === 't')?.prepaymentCents, 72000)
+  // Gleich oder darüber: kein Hinweis (darüber ist eine Entscheidung des Vermieters, etwa eine Zahlung außerhalb).
+  for (const cents of [80000, 90000]) {
+    const ok = settle({ tenancies: [tenancy({ prepaymentOverrides: { '2025-01': cents } })], payments: [...paidMarchToNovember(), december] }, '2026-02-01')
+    assert.equal(ok.notices.filter((x) => x.code === 'prepayment.override-below-paid').length, 0)
+  }
+  // Ohne geführtes Mietkonto: kein Hinweis.
+  const noLedger = settle({ tenancies: [tenancy({ prepaymentOverrides: { '2025-01': 10000 } })] })
+  assert.equal(noLedger.notices.filter((x) => x.code === 'prepayment.override-below-paid').length, 0)
 })

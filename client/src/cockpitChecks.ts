@@ -237,8 +237,14 @@ export type OpenClaim = {
   label: string
   // Ergebnis laut Abschluss: positiv schuldet der Mieter (Nachzahlung), negativ ist ein Guthaben auszuzahlen
   dueCents: number
-  // Was davon nach den gebuchten Zahlungen „Abrechnung“ offen ist, im selben Vorzeichen; ein anderes Vorzeichen heißt zu viel
+  // Was davon nach den gebuchten Zahlungen „Abrechnung“ offen ist, im selben Vorzeichen; ein anderes Vorzeichen heißt zu viel,
+  // außer mit nachgezahlten Vorauszahlungen (#790): Dann schuldet der Vermieter den Rest
   openCents: number
+  // #790: gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet (`SettlementClaim.laterPrepaymentCents`)
+  laterCents?: number
+  // #790, vierte Durchsicht S3: Teil des Betrags zugunsten des Mieters, der sich mit dem Rückstand im Mietkonto ausgleicht
+  // (`SettlementClaim.rentArrearsOffsetCents`); auszuzahlen ist nur der Rest
+  offsetCents?: number
   // Zahlungen „Abrechnung“ des Mietverhältnisses, die keiner abgeschlossenen Abrechnung zugeordnet sind (Betrag ohne Vorzeichen)
   unassignedCents: number
 }
@@ -275,12 +281,23 @@ export function afterCloseChecks(i: {
 function claimsCheck(claims: readonly OpenClaim[]): AfterCloseCheck | null {
   if (claims.length === 0) return null
   const who = (c: OpenClaim) => `${c.tenantName} (${c.label})`
-  const open = claims.filter((c) => c.openCents !== 0 && Math.sign(c.openCents) === Math.sign(c.dueCents))
-  const over = claims.filter((c) => c.openCents !== 0 && Math.sign(c.openCents) !== Math.sign(c.dueCents))
+  // Mit nachgezahlten Vorauszahlungen (#790) darf der Rest das Vorzeichen wechseln; der Server rechnet nie mehr an, als der
+  // Posten in seiner Richtung trägt, „zu viel“ gibt es dann nicht.
+  const flips = (c: OpenClaim) => (c.laterCents ?? 0) > 0
+  const offsetOf = (c: OpenClaim) => (c.openCents < 0 ? c.offsetCents ?? 0 : 0)
+  // Offen ist, was noch zu zahlen bzw. auszuzahlen ist; was sich mit dem Rückstand ausgleicht, steht für sich (S3).
+  const rest = (c: OpenClaim) => c.openCents + offsetOf(c)
+  const open = claims.filter((c) => rest(c) !== 0 && (flips(c) || Math.sign(c.openCents) === Math.sign(c.dueCents)))
+  const offset = claims.filter((c) => offsetOf(c) > 0)
+  const over = claims.filter((c) => c.openCents !== 0 && !flips(c) && Math.sign(c.openCents) !== Math.sign(c.dueCents))
+  const owedText = (c: OpenClaim) => !flips(c) ? 'Guthaben' : c.dueCents < 0 ? 'Guthaben und nachgezahlte Vorauszahlungen' : 'nachgezahlte Vorauszahlungen'
   const unassigned = [...new Map(claims.filter((c) => c.unassignedCents > 0).map((c) => [c.tenancyId, c])).values()]
   const parts: string[] = []
   if (open.length > 0) {
-    parts.push(`${open.map((c) => `${who(c)}: ${c.openCents > 0 ? `Nachzahlung ${fmtEuro(c.openCents)} noch nicht gebucht` : `Guthaben ${fmtEuro(-c.openCents)} noch nicht ausgezahlt`}`).join('; ')}. Erfassen Sie sie im Mietkonto als Zahlung der Art „Abrechnung“, sobald sie fließen.`)
+    parts.push(`${open.map((c) => `${who(c)}: ${c.openCents > 0 ? `Nachzahlung ${fmtEuro(c.openCents)} noch nicht gebucht` : `${owedText(c)} ${fmtEuro(-rest(c))} noch nicht ausgezahlt`}`).join('; ')}. Erfassen Sie sie im Mietkonto als Zahlung der Art „Abrechnung“, sobald sie fließen.`)
+  }
+  if (offset.length > 0) {
+    parts.push(`${offset.map((c) => `${who(c)}: ${owedText(c)} ${fmtEuro(offsetOf(c))}`).join('; ')} gleichen sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.`)
   }
   if (over.length > 0) {
     parts.push(`${over.map((c) => `${who(c)}: ${fmtEuro(Math.abs(c.openCents))} mehr ${c.dueCents > 0 ? 'gebucht, als die Nachzahlung beträgt' : 'ausgezahlt, als das Guthaben beträgt'}`).join('; ')}. Prüfen Sie die Zahlungen im Mietkonto.`)
@@ -310,5 +327,7 @@ export function openClaimsOf(
   return here.map((c) => ({
     tenancyId: c.tenancyId, tenantName: c.tenantName, kind: c.source.kind === 'heating' ? 'heating' : 'operating', label: c.label,
     dueCents: c.dueCents, openCents: c.openCents, unassignedCents: loose.get(c.tenancyId) ?? 0,
+    ...(c.laterPrepaymentCents ? { laterCents: c.laterPrepaymentCents } : {}),
+    ...(c.rentArrearsOffsetCents ? { offsetCents: c.rentArrearsOffsetCents } : {}),
   }))
 }

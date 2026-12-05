@@ -283,6 +283,9 @@ const VEROEFFENTLICHT: Record<string, string> = {
   // erst mit dem Release unveränderlich.
   '0112_uebernommene_stufe': '1fec6d3c4a5524981bdf73f855de5845764ce91159cc8c838fe5e7ec92af5a91',
   '0113_hkv_bauart_entfernt': '7222f8bcdccf4340c5fa0ff80ec86576e3d97accef9ec7c801ff19b06a61723d',
+  // #790: welche Jahreskorrektur „Gezahlte ansetzen“ eingetragen hat (`prepayment_paid_choices`). Eingetragen vor dem
+  // Merge; wird erst mit dem Release unveränderlich.
+  '0114_gezahlte_vorauszahlung': '8460f22380756b5314cdec8b35fe2645f288740ac26a41138251ee0a8a74d155',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

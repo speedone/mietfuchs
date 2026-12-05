@@ -441,7 +441,7 @@ test('Integration: Abrechnung je Mieter, Abschluss und Steuer über alle Heizung
     const closedSettlements = frozen.map((key) => {
       const P = periodOf(g, key)
       const st: unknown = JSON.parse(JSON.stringify(must(settled.get(key), `keine Abrechnung ${key}`)))
-      return { period: P.key, propertyId: 'objekt-1', sentAt: null, ...frozenSettlementOf(st), settlement: st }
+      return { period: P.key, propertyId: 'objekt-1', closedAt: `${P.to}T12:00:00.000Z`, sentAt: null, ...frozenSettlementOf(st), settlement: st }
     })
     const g2: Gen = { ...g, source: { ...g.source, closedSettlements } }
     const tag = `${where} [abgeschlossen ${frozen.join('+')}]`

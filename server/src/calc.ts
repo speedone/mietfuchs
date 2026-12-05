@@ -108,7 +108,7 @@ import { allocationOf, comparablePrevious, sameAllocation, sameMeterRest, sameUn
 import { invoicesOf, possibleDuplicates, receiptedSources, separateService } from '../../shared/duplicates.ts'
 import { commonPeriod, tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
 import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageFlags, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
-import type { FederalState, MeterRest, MeterRestKey, MeterRestTarget, RentDueInfo, RentDueRule, TaxSpread, UndistributedItem, UnitUsage } from '../../shared/types.ts'
+import type { FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, RentDueInfo, RentDueRule, TaxSpread, UndistributedItem, UnitUsage } from '../../shared/types.ts'
 import { effectiveRentDue, FIRST_YEAR, holidaysCheckedOn, monthDue, rentDueOn, type MonthDue } from '../../shared/rentDue.ts'
 import { knownUnit, metersByUnitText, unitLabel, unitScale, type UnitScale } from '../../shared/meterUnits.ts'
 import { CALENDAR_RULES, calendarYearPeriod, contextOf, formatDayRange, periodContaining, periodDays, periodLabel, periodMonths, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, settlementPeriod, spansTwoYears, startYearOf, type PeriodContext } from '../../shared/period.ts'
@@ -579,6 +579,7 @@ const noticeKinds = {
   'law.value-overridden': { level: 'hint', title: 'Selbst eingetragener Rechtswert', terms: ['legalBasis'] },
   'model.prepayment-unsettled': { level: 'warning', title: 'Vorauszahlung ohne Abrechnung', terms: ['prepayment', 'flatRate'] },
   'prepayment.arrears': { level: 'warning', title: 'Rückstand im Mietkonto', terms: ['prepayment', 'paymentOrder'] },
+  'prepayment.override-below-paid': { level: 'warning', title: 'Angepasste Vorauszahlung unter dem Gezahlten', terms: ['prepayment', 'paymentOrder'] },
   // #311: ein Hinweis, denn nichts ist falsch erfasst; die Monatsregel ist eine Auslegung und der
   // Vermieter prüft sie am tatsächlich Gezahlten (INFORMATIONAL, färbt die Ampel nicht).
   'prepayment.partial-month': { level: 'hint', title: 'Vorauszahlung im angebrochenen Monat', terms: ['prepayment', 'partialMonth'] },
@@ -1287,6 +1288,9 @@ export type LedgerStatement = {
   sentAt: string | null
   credited: ReadonlyMap<string, number> | null
   covers: (tenancyId: string, month: string, component: PrepaymentComponent) => boolean
+  // Nur für die nicht angerechneten gezahlten Vorauszahlungen (#790, laterPrepayments.ts): der Schlüssel des Postens ohne
+  // Mietverhältnis (`objekt:<Objekt>|<Zeitraum>` bzw. `anlage:<Anlage>|<Heizperiode>`).
+  owner?: string
 }
 // `holidaysChecked` nur für Tests (#334): ersetzt `holidaysCheckedOn`, damit beide Fälle des Prüfstands der Feiertage
 // prüfbar sind; die Routen setzen es nie.
@@ -10968,20 +10972,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const ledgerInUse = snapshot.payments.some((p) => isRentPayment(p) && p.date >= yFrom && p.date <= yTo)
   // Ohne Stichtag alle Monate.
   const anyDue = options.asOf === undefined || periodMonths(period).some((m) => compareText(`${m}-01`, options.asOf ?? '') < 0)
+  // #790: Dieselben Mieter mit beiden Beträgen, für die Wahl beim Abschließen (closeQuestion.ts) und die Seite.
+  const prepaymentArrears: PrepaymentArrear[] = []
   if (scope === 'all' && ledgerInUse && anyDue) {
     for (const st of statements.values()) {
-      if (st.prepaymentOverridden || st.prepaymentCents <= 0) continue
+      if (!st.prepaymentOverridden && st.prepaymentCents <= 0) continue
       const t = partTenancies.find((x) => x.id === st.tenancyId)
       if (!t) continue
-      const dueLog = createLawLog()
-      const dueCtx: DueContext = {
-        ...(options.asOf !== undefined ? { asOf: options.asOf } : {}),
-        state: snapshot.property?.state ?? null,
-        ...(options.holidaysChecked !== undefined ? { holidaysChecked: options.holidaysChecked } : {}),
-        log: dueLog,
-      }
-      const dueInPeriod = periodMonths(period).filter((m) => options.asOf === undefined || monthIsArrears(t, m, dueCtx))
-      if (dueInPeriod.length === 0) continue
       const plant = plants.find((p) => servesUnit(p, t.unit))
       const way = plant ? wayOf(plant) : null
       const heatingHere = (m: string): boolean => way === null || separateOwner(way, objectRules, m) === null
@@ -10991,6 +10988,34 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const slices = allocateRentPayments(tracked, own)
       // Ohne Stichtag (Tests, Regression) zählen alle erfassten Zahlungen: bis zur jüngsten, mindestens bis zum Ende.
       const until = options.asOf ?? own.reduce((a, p) => maxText(a, p.date), period.to)
+      // #790, Durchsicht S2: Über alle Monate des Zeitraums, fällig oder nicht. Gezahlt ist, was eingegangen ist; ein noch
+      // nicht fälliger, unbezahlter Monat ist nicht gezahlt (BGH VIII ZR 240/10, Rn. 16).
+      const whole = monthCoverage(tracked, slices, periodMonths(period), until)
+      if (st.prepaymentOverridden) {
+        // #790, Durchsicht M1: Eine Jahreskorrektur unter dem laut Mietkonto Gezahlten (eine Zahlung kam nach dem Eintragen
+        // dazu, oder die Korrektur stammt aus einem früheren Abschluss) nimmt dem Mieter Geleistetes. Gerechnet wird weiter mit
+        // der Korrektur, denn sie ist die Angabe des Vermieters; der Hinweis nennt beide Beträge. Monate vor der ersten
+        // erfassten Zahlung zählen nicht als gezahlt (das Mietkonto führt sie nicht), im Zweifel also kein Hinweis.
+        const paidInLedger = whole.reduce((a, c) => a + c.paid.prepayment + (heatingHere(c.month) ? c.paid.heatingPrepayment : 0), 0)
+        if (st.prepaymentCents < paidInLedger) {
+          warn('prepayment.override-below-paid',
+            `Bei ${st.tenantName} (${st.unitName}) ist als gezahlte Vorauszahlung ${label} ${fmtCents(st.prepaymentCents)} eingetragen, ` +
+              `laut Mietkonto sind ${fmtCents(paidInLedger)} gezahlt. Die Abrechnung rechnet mit dem eingetragenen Betrag. ` +
+              'Anzusetzen sind die tatsächlich geleisteten Vorauszahlungen (BGH VIII ZR 240/10, Rn. 16). ' +
+              `Tragen Sie bei „abzüglich geleisteter Vorauszahlungen“ mit „✎ anpassen“ ${fmtCents(paidInLedger)} ein, oder nehmen Sie die Anpassung zurück.`,
+            { kind: 'rentLedger', id: st.tenancyId })
+        }
+        continue
+      }
+      const dueLog = createLawLog()
+      const dueCtx: DueContext = {
+        ...(options.asOf !== undefined ? { asOf: options.asOf } : {}),
+        state: snapshot.property?.state ?? null,
+        ...(options.holidaysChecked !== undefined ? { holidaysChecked: options.holidaysChecked } : {}),
+        log: dueLog,
+      }
+      const dueInPeriod = periodMonths(period).filter((m) => options.asOf === undefined || monthIsArrears(t, m, dueCtx))
+      if (dueInPeriod.length === 0) continue
       const openCents = monthCoverage(tracked, slices, dueInPeriod, until).reduce((a, c) =>
         a + c.soll.prepayment - c.paid.prepayment + (heatingHere(c.month) ? c.soll.heatingPrepayment - c.paid.heatingPrepayment : 0), 0)
       if (openCents <= 0) continue
@@ -10998,6 +11023,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       // damit protokolliert werden nur die Monate um den Stichtag (ältere sind ohne Rechnung fällig); ein Hinweis allein
       // aus älteren Monaten nennt deshalb keine Fristregel (bewusst so, Durchsicht K4).
       for (const v of dueLog.values) if (!lawLog.values.some((a) => a.id === v.id && a.validFrom === v.validFrom)) lawLog.values.push(v)
+      const unpaidCents = whole.reduce((a, c) =>
+        a + c.soll.prepayment - c.paid.prepayment + (heatingHere(c.month) ? c.soll.heatingPrepayment - c.paid.heatingPrepayment : 0), 0)
+      const paidCents = Math.max(0, st.prepaymentCents - unpaidCents)
+      prepaymentArrears.push({ tenancyId: st.tenancyId, tenantName: st.tenantName, unitName: st.unitName, agreedCents: st.prepaymentCents, paidCents, openCents: st.prepaymentCents - paidCents })
       warn('prepayment.arrears',
         // Die Sätze ohne Betrag stehen für sich: Bei mehreren Mietern fasst „Zu prüfen“ sie zu einem Kasten zusammen
         // (client/src/noticeGroups.ts), und ein Satz mit Betrag bleibt beim Mieter.
@@ -11005,7 +11034,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           'Zahlungen werden nach § 366 BGB zuerst auf die Vorauszahlungen angerechnet, die ältesten zuerst. ' +
           `Die Abrechnung rechnet die Vorauszahlung laut Vertrag an (${fmtCents(st.prepaymentCents)}); maßgeblich ist, was tatsächlich gezahlt wurde. ` +
           'Fehlt nur eine Buchung, tragen Sie die Zahlung im Mietkonto nach. ' +
-          `Sonst tragen Sie bei „abzüglich geleisteter Vorauszahlungen“ mit „✎ anpassen“ ${fmtCents(Math.max(0, st.prepaymentCents - openCents))} ein.`,
+          `Sonst tragen Sie bei „abzüglich geleisteter Vorauszahlungen“ mit „✎ anpassen“ ${fmtCents(paidCents)} ein. ` +
+          // #790: Das Abschließen verlangt die Wahl (closeQuestion.ts). Zeitlos gesagt, denn der Hinweis wird mit
+          // eingefroren und steht dann in der abgeschlossenen Abrechnung (abschließende Durchsicht S2).
+          'Ob die Abrechnung die gezahlten oder die vereinbarten Vorauszahlungen ansetzt, wird beim Abschließen festgelegt.',
         { kind: 'rentLedger', id: st.tenancyId })
     }
   }
@@ -11409,6 +11441,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     totalCostsCents,
     // #760 (Durchsicht A6): nur, wenn ein Fehler Kosten aus der Verteilung nimmt; reine Anzeige der offenen Abrechnung.
     ...undistributedOf(landlordRows, undistributedByError),
+    // #790: nur mit Rückstand bei Vorauszahlungen ohne Jahreskorrektur; sonst bleibt die Abrechnung wortgleich.
+    ...(prepaymentArrears.length > 0 ? { prepaymentArrears } : {}),
     notices,
     warnings: notices.map((n) => n.text),
     // Der Rechtsstand (#112): Datum des Rechtsregisters, die Regeln des Jahres und die Rechtswerte,

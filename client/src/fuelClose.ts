@@ -7,7 +7,7 @@
 // in `errorNotices`; beides wird ein Dialog. Ohne DOM prüfbar; die Seite reicht `api` und die Rückfrage herein.
 import { ApiError, fmtDate, fmtEuro } from './api'
 import { formatDayRange } from '../../shared/period.ts'
-import type { FuelGapQuestion, Notice } from './types'
+import type { FuelGapQuestion, Notice, PrepaymentArrear, PrepaymentChoice } from './types'
 
 export type FuelQuestion = { title: string; message: string; confirmLabel: string; alternativeLabel: string; cancelLabel: string }
 export type FuelAnswer = 'estimate' | 'none' | 'wait'
@@ -49,6 +49,19 @@ export function errorNoticesOf(e: unknown): Notice[] | null {
 // Die Prüfmarke der Rückfrage (#319): „Trotzdem abschließen“ bestätigt genau diesen Stand.
 const errorTokenOf = (e: unknown): string | null =>
   e instanceof ApiError && typeof e.data.errorToken === 'string' ? e.data.errorToken : null
+
+// #790: Mieter mit Rückstand bei den Vorauszahlungen und die Marke dazu, `null` bei jeder anderen Ablehnung.
+const isArrear = (a: unknown): a is PrepaymentArrear =>
+  a !== null && typeof a === 'object' &&
+  'tenancyId' in a && typeof a.tenancyId === 'string' && 'tenantName' in a && typeof a.tenantName === 'string' &&
+  'unitName' in a && typeof a.unitName === 'string' && 'agreedCents' in a && typeof a.agreedCents === 'number' &&
+  'paidCents' in a && typeof a.paidCents === 'number' && 'openCents' in a && typeof a.openCents === 'number'
+function prepaymentAskOf(e: unknown): { list: PrepaymentArrear[]; token: string } | null {
+  if (!(e instanceof ApiError) || e.status !== 409 || !Array.isArray(e.data.prepaymentArrears) || typeof e.data.prepaymentToken !== 'string') return null
+  const raw: unknown[] = e.data.prepaymentArrears
+  const list = raw.filter(isArrear)
+  return list.length > 0 ? { list, token: e.data.prepaymentToken } : null
+}
 
 const listOf = (gaps: readonly FuelGapQuestion[]): string =>
   gaps.map((g) => `${g.plantName || 'Heizanlage'}: ${formatDayRange(g.from, g.to)} (${fmtEuro(g.amountCents)})`).join('; ')
@@ -110,11 +123,13 @@ export function closeQuestion(gaps: readonly FuelGapQuestion[] | null, errors: r
 // `true`, wenn abgeschlossen ist; `false` beim Abwarten. Fragt der Server nach der Antwort erneut, weil
 // erst die Schätzung einen Fehler hervorbringt oder inzwischen ein anderer dasteht, wird erneut gefragt;
 // die Antwort zur Lücke bleibt dabei stehen. Nach drei Rückfragen, und bei jeder anderen Ablehnung, geht
-// sie unverändert an den Aufrufer.
+// sie unverändert an den Aufrufer. #790: Fragt der Server nach der Wahl bei den Vorauszahlungen, kommt `choose` zuerst (je
+// Mieter, siehe prepaymentChoice.ts); `null` heißt nicht abschließen. Ohne `choose` geht diese Rückfrage an den Aufrufer.
 const MAX_QUESTIONS = 3
 export async function closeWithQuestions(
   post: (body: Record<string, unknown>) => Promise<unknown>,
   ask: (q: CloseQuestion) => Promise<CloseAnswer>,
+  choose?: (list: PrepaymentArrear[]) => Promise<Record<string, PrepaymentChoice> | null>,
 ): Promise<boolean> {
   let body: Record<string, unknown> = {}
   for (let asked = 0; ; asked++) {
@@ -125,14 +140,23 @@ export async function closeWithQuestions(
       const gaps = fuelGapsOf(e)
       const errors = errorNoticesOf(e)
       const token = errorTokenOf(e)
-      if (gaps === null && (errors === null || token === null)) throw e
+      const prepayment = choose ? prepaymentAskOf(e) : null
+      const others = gaps !== null || (errors !== null && token !== null)
+      if (!others && prepayment === null) throw e
       if (asked >= MAX_QUESTIONS) throw e
-      const q = closeQuestion(gaps, errors === null || token === null ? [] : errors, gaps === null && body.fuelEstimates === 'estimate')
-      const answer = await ask(q)
-      if (answer === 'wait') return false
       const next: Record<string, unknown> = { ...body }
-      if (q.fuel) next.fuelEstimates = answer === 'none' ? 'none' : 'estimate'
-      if (q.errors.length > 0 && token !== null) next.despiteErrors = token
+      if (prepayment !== null && choose) {
+        const choices = await choose(prepayment.list)
+        if (choices === null) return false
+        next.prepaymentChoice = { token: prepayment.token, choices }
+      }
+      if (others) {
+        const q = closeQuestion(gaps, errors === null || token === null ? [] : errors, gaps === null && body.fuelEstimates === 'estimate')
+        const answer = await ask(q)
+        if (answer === 'wait') return false
+        if (q.fuel) next.fuelEstimates = answer === 'none' ? 'none' : 'estimate'
+        if (q.errors.length > 0 && token !== null) next.despiteErrors = token
+      }
       body = next
     }
   }

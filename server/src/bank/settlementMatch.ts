@@ -25,9 +25,11 @@ export type RentAccount = {
   month: { sollCents: number; paidCents: number; overdue: boolean } | null
 }
 
+// `asLetter` (#790, vierte Durchsicht S1): Der Betrag ist die Nachzahlung laut Brief (`dueCents`), nicht der um nachgezahlte
+// Vorauszahlungen geminderte Rest; der Mieter zahlt meist, was im Brief steht.
 export type SettlementMatch =
-  | { type: 'settlement'; settlement: OpenSettlement }
-  | { type: 'split'; rentCents: number; settlement: OpenSettlement }
+  | { type: 'settlement'; settlement: OpenSettlement; asLetter?: true }
+  | { type: 'split'; rentCents: number; settlement: OpenSettlement; asLetter?: true }
   // K1 der Durchsicht (#763): weniger als offen, Mietkonto des Monats ausgeglichen. `settlement` nur, wenn die Abrechnung
   // eindeutig ist (eine offene oder der Zweck nennt genau eine); sonst `null`, und die Zahlung folgt § 366 Abs. 2 BGB.
   | { type: 'partial'; settlement: OpenSettlement | null }
@@ -38,6 +40,14 @@ export type SettlementMatch =
 const eligible = (o: OpenSettlement, bookingDate: string): boolean =>
   compareText(o.periodTo, bookingDate) < 0 && compareText(o.sentAt ?? o.closedOn, bookingDate) <= 0
 
+// #790, vierte Durchsicht S1: Mit nachgezahlten Vorauszahlungen und noch ohne Zahlung zum Posten (der Rest ist genau das
+// Ergebnis minus Nachgezahltes) ist auch die Nachzahlung laut Brief ein genauer Betrag. Gebucht tilgt sie die Nachzahlung
+// ganz, und der Posten zeigt danach das Nachgezahlte als Betrag zugunsten des Mieters (settlementClaims.ts).
+const byLetter = (o: OpenSettlement): boolean => {
+  const later = o.laterPrepaymentCents ?? 0
+  return later > 0 && o.dueCents > 0 && o.openCents === o.dueCents - later
+}
+
 // Regel 3 und 4. `sollCents`: Monats-Soll des Buchungsmonats laut Mietkonto. Ein Betrag gleich dem Soll bleibt Miete, wie
 // bisher (dann ist die Miete der wahrscheinlichere Grund, und die grüne Zuordnung ändert sich nicht).
 export function matchSettlement(
@@ -46,24 +56,30 @@ export function matchSettlement(
   account: RentAccount | null,
   sollCents: number | null,
 ): SettlementMatch | null {
-  const candidates = open.filter((o) => o.openCents !== 0 && eligible(o, tx.bookingDate))
+  const candidates = open.filter((o) => (o.openCents !== 0 || byLetter(o)) && eligible(o, tx.bookingDate))
   if (tx.amountCents < 0) {
-    const hits = candidates.filter((o) => o.openCents === tx.amountCents)
+    // Auszuzahlen ist nur, was sich nicht mit dem Rückstand im Mietkonto ausgleicht (#790, `rentArrearsOffsetCents`).
+    const hits = candidates.filter((o) => o.openCents < 0 && o.openCents + (o.rentArrearsOffsetCents ?? 0) === tx.amountCents)
     return hits.length === 1 && hits[0] ? { type: 'settlement', settlement: hits[0] } : null
   }
   if (tx.amountCents <= 0 || account === null || account.uncertain || sollCents === tx.amountCents) return null
   const owed = candidates.filter((o) => o.openCents > 0)
-  const exact = owed.filter((o) => o.openCents === tx.amountCents)
+  // Je Posten die Beträge, die als ganze Nachzahlung gelten: der offene Rest, dazu die laut Brief (S1).
+  const amounts = (o: OpenSettlement): { cents: number; asLetter: boolean }[] =>
+    [...(o.openCents > 0 ? [{ cents: o.openCents, asLetter: false }] : []), ...(byLetter(o) ? [{ cents: o.dueCents, asLetter: true }] : [])]
+  const hits = (extra: number) => candidates.flatMap((o) => amounts(o).filter((a) => a.cents + extra === tx.amountCents).map((a) => ({ o, asLetter: a.asLetter })))
+  const exact = hits(0)
   const month = account.month
   // Miete + Nachzahlung: Die Miete des Buchungsmonats ist noch ganz offen, und außer ihr ist nichts im Rückstand.
   const splitPossible = month !== null && sollCents !== null && sollCents > 0 && month.sollCents === sollCents && month.paidCents === 0
-  const split = splitPossible ? owed.filter((o) => o.openCents + sollCents === tx.amountCents) : []
+  const split = splitPossible ? hits(sollCents) : []
   if (exact.length === 0 && split.length === 0) return partialMatch(tx, owed, account, sollCents)
   if (exact.length + split.length !== 1) return null
-  if (exact[0]) return account.arrearsCents === 0 ? { type: 'settlement', settlement: exact[0] } : null
+  const letter = (h: { asLetter: boolean }) => (h.asLetter ? { asLetter: true as const } : {})
+  if (exact[0]) return account.arrearsCents === 0 ? { type: 'settlement', settlement: exact[0].o, ...letter(exact[0]) } : null
   const s = split[0]
   if (!s || month === null || sollCents === null) return null
-  return account.arrearsCents === (month.overdue ? sollCents : 0) ? { type: 'split', rentCents: sollCents, settlement: s } : null
+  return account.arrearsCents === (month.overdue ? sollCents : 0) ? { type: 'split', rentCents: sollCents, settlement: s.o, ...letter(s) } : null
 }
 
 // K1 der Durchsicht (#763): Eine Teilzahlung auf eine offene Nachzahlung. Nur, wenn die Miete des Buchungsmonats ganz

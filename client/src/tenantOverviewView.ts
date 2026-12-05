@@ -7,6 +7,7 @@ import { monthName } from '../../shared/monthlyInfo.ts'
 import type { OverviewPart, OverviewRow, OverviewSettledRow, OverviewSplitSums, OverviewState, SettlementOverview } from '../../shared/tenantOverview.ts'
 import { UNDISTRIBUTED_NOTE } from '../../shared/tenantOverview.ts'
 import { endsBeforeText, resultText } from './settlementOverview'
+import { offsetText } from './settlementClaimsView'
 
 export const NO_VALUE = '-'
 
@@ -76,6 +77,11 @@ function settledView(r: OverviewSettledRow, key: string): RowView {
   if (r.beforeMissing) notes.push('bisherige Vorauszahlung in diesem älteren Abschluss nicht gespeichert')
   // #763: Stand des Postens aus der einen Stelle des Servers, nur abgeschlossen
   if (r.openBalanceCents !== undefined) notes.push(openNote(r.balanceCents, r.openBalanceCents))
+  // #790 (abschließende Durchsicht K1): der Ausgleich mit dem Rückstand im Mietkonto, mit den Worten der offenen Posten
+  if (r.openBalanceCents !== undefined && (r.openOffsetCents ?? 0) > 0) {
+    const offset = r.openOffsetCents ?? 0
+    notes.push(offsetText(offset, Math.max(0, r.openBalanceCents - offset)))
+  }
   // Bei zwei Staffeln beide Teile: der Teil der Heizung vorher und neu
   if (r.heatingNewCents !== null && r.heatingLabel !== null) {
     notes.push(`davon ${r.heatingLabel} ${r.heatingBeforeCents === null ? '' : `${fmtEuro(r.heatingBeforeCents)} bisher, `}${fmtEuro(r.heatingNewCents)} neu`)

@@ -44,8 +44,8 @@ const source: PropertyScopedSource = {
     { id: pid(), tenancyId: 'b-t', date: '2025-01-05', amountCents: 2000 },
   ],
   closedSettlements: [
-    { propertyId: 'A', period: calendarPeriod(2024), selfUsedShareCents: 1, prepaymentCents: 10, prepaymentOverridden: false },
-    { propertyId: 'B', period: calendarPeriod(2024), selfUsedShareCents: 2, prepaymentCents: 20, prepaymentOverridden: true },
+    { propertyId: 'A', period: calendarPeriod(2024), closedAt: '2025-01-15T10:00:00.000Z', selfUsedShareCents: 1, prepaymentCents: 10, prepaymentOverridden: false },
+    { propertyId: 'B', period: calendarPeriod(2024), closedAt: '2025-01-15T10:00:00.000Z', selfUsedShareCents: 2, prepaymentCents: 20, prepaymentOverridden: true },
   ],
 }
 

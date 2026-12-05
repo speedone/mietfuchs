@@ -99,6 +99,25 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   im Fenster, führt auch zur Frage nach dem Ausschluss von Mieterhöhungen (auch wenn dort versehentlich „Ja“ steht) und
   öffnet das Fenster nach dem Speichern oder Abbrechen wieder, bei neu eingetragener Indexmiete auf der Indexmiete
   ([#793](https://github.com/speedone/mietfuchs/issues/793)).
+- Abrechnung bei Rückstand: Führen Sie das Mietkonto und sind Vorauszahlungen des abgerechneten Zeitraums nicht ganz
+  gezahlt, fragt das Abschließen jetzt je Mieter, ob die Abrechnung die gezahlten oder die vereinbarten Vorauszahlungen
+  ansetzt, mit beiden Beträgen, bei Guthaben wie bei Nachzahlung. Maßgeblich sind die tatsächlich geleisteten (BGH VIII
+  ZR 240/10); „Gezahlte ansetzen“ trägt die gezahlte Summe im selben Schritt wie den Abschluss ein, und Abrechnung,
+  Anschreiben, Mietkonto, offene Posten und Steuer zeigen danach dieselbe Zahl. Wer bei den vereinbarten bleibt, sieht
+  vorher, dass die Differenz in der Abrechnung fehlt und nach Abrechnungsreife nicht mehr einzeln verlangt werden kann
+  (BGH VIII ZR 258/09). Ohne Mietkonto, ohne Rückstand oder mit eingetragener gezahlter Summe ändert sich nichts. Die
+  frühere Rückfrage „Guthaben trotz offener Vorauszahlungen“ beim Abschließen geht darin auf. Wiederöffnen nimmt die so
+  eingetragene Summe zurück, solange sie unverändert ist; liegt eine eingetragene gezahlte Summe unter dem, was laut
+  Mietkonto gezahlt ist, nennt die Abrechnung beide Beträge. Zahlt der Mieter eine so nicht angerechnete Vorauszahlung
+  später nach, mindert sie den offenen Posten der Abrechnung (mehr Guthaben bzw. weniger Nachzahlung; wer die ganze
+  Nachzahlung schon gezahlt hat, bekommt sie erstattet), statt im Mietkonto zu verschwinden. Steht zugleich ein Rückstand
+  im Mietkonto, sagt der Posten, dass sich beides ausgleicht, statt eine Auszahlung zu verlangen, und das Mietkonto
+  weist am Rückstand darauf hin, diesen Teil weder anzumahnen noch auszuzahlen; das Verrechnen als Buchung folgt später.
+  Ein Guthaben ohne nachgezahlte Vorauszahlungen bleibt auszuzahlen, auch bei einem Rückstand. Hat eine abgeschlossene
+  Abrechnung weniger als die vereinbarten Vorauszahlungen angesetzt, füllt eine spätere Mietzahlung ohne Monat diese
+  Monate nicht mehr auf, sondern tilgt die laufende Miete; der Rest steckt in der Nachzahlung des Briefs, und im
+  Mietkonto bleibt kein Rückstand stehen, der keiner ist. Zahlungen bis zum Tag des Abschlusses und Zahlungen mit Monat
+  zählen wie bisher ([#790](https://github.com/speedone/mietfuchs/issues/790)).
 
 ### Behoben
 

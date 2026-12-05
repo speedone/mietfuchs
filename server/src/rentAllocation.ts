@@ -87,6 +87,28 @@ export type AllocationTenancy = {
   prepayments?: readonly MonthlySchedule[]
   flatRates?: readonly MonthlySchedule[]
   heatingPrepayments?: readonly MonthlySchedule[]
+  // #790: offene Vorauszahlungen, die eine abgeschlossene Abrechnung in ihren Saldo genommen hat (`absorbedPrepaymentsOf` in
+  // absorbedPrepayments.ts, gesetzt in `snapshotFor`). Fehlt es, tilgt alles wie bisher.
+  absorbedPrepayments?: readonly AbsorbedPrepayment[]
+}
+
+// #790, abschließende Durchsicht S1: Rechnet eine abgeschlossene Abrechnung weniger Vorauszahlungen an als vereinbart
+// („Gezahlte ansetzen“, die Jahreskorrektur), steckt der offene Rest in ihrem Saldo und wird mit ihr gefordert; einen
+// gesonderten Anspruch auf diese Monatsteile gibt es ab dem Abschluss nicht mehr. Eine Zahlung **ohne Bestimmung**, die
+// **nach dem Tag des Abschlusses** (`after`) geleistet ist, tilgt die Teile (`parts`) deshalb nur bis zu dem, was die
+// Abrechnung angerechnet hat (`creditedCents`, abzüglich dessen, was schon auf die Teile getilgt ist), und darüber hinaus
+// die nächste offene Schuld (§ 366 Abs. 2 BGB unter den Forderungen, die es noch gibt); erst was danach ohne Forderung
+// bliebe, tilgt sie doch (Schritt 3b) und zählt als nachgezahlt.
+// Eine Zahlung bis einschließlich zum Tag des Abschlusses hat getilgt, als die Forderung noch bestand, auch wenn sie erst
+// danach erfasst wird (Durchsicht von e91a2ef6, M1): Sie tilgt wie ohne die Angabe, und was sie über die Anrechnung hinaus
+// auf die Teile getilgt hat (Korrektur von Hand unter dem Gezahlten), zählt als nachgezahlt. Eine Zahlung mit Monat bleibt,
+// wie sie ist (§ 366 Abs. 1 BGB) und zählt ebenso als nachgezahlt (laterPrepayments.ts). Wiederöffnen nimmt die Angabe weg
+// (`absorbedPrepaymentsOf`). `sollCents`: das Soll des Teils laut Vertrag; Monate vor dem Beginn des Mietkontos zehren mit
+// ihm die Anrechnung zuerst auf (das Konto kennt sie nicht, sie gelten als gezahlt).
+export type AbsorbedPrepayment = {
+  parts: readonly { month: string; component: 'prepayment' | 'heatingPrepayment'; sollCents: number }[]
+  creditedCents: number
+  after: string
 }
 
 // Nur bei offenem Ende reicht eine Vorauszahlung höchstens so viele Monate über den Monat der Zahlung hinaus (Entwurf E2,
@@ -208,6 +230,24 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     return a
   }
   const openOf = (k: number, c: SollComponent): number => sollOf(k)[c] - allocatedOf(k)[c]
+  // Je Monat und Bestandteil die Abrechnung, die ihn in ihren Saldo genommen hat; je Abrechnung, was ohne Bestimmung noch
+  // tilgen darf.
+  // Monate vor dem Beginn des Kontos (`ledgerTenancy`) gelten als bezahlt und zehren die Anrechnung zuerst auf, mit ihrem
+  // Soll aus dem Vertrag (`sollCents`): `t` beginnt hier schon mit dem Konto und kennt für sie kein Soll.
+  const groups = (t.absorbedPrepayments ?? []).map((g) => {
+    const keys = g.parts.map((x) => [monthIndex(x.month), x.component] as const)
+    const before = g.parts.reduce((sum, x) => (monthIndex(x.month) < first ? sum + Math.max(0, x.sollCents) : sum), 0)
+    return { keys: keys.filter(([k]) => k >= first), creditedCents: g.creditedCents - before, after: g.after }
+  })
+  const groupOf = new Map<string, (typeof groups)[number]>()
+  for (const g of groups) for (const [k, c] of g.keys) if (!groupOf.has(`${k}|${c}`)) groupOf.set(`${k}|${c}`, g)
+  // Alle diese Teile, ältester Monat zuerst, Vorauszahlung vor Heizvorauszahlung (für Schritt 3b).
+  const absorbedKeys = [...new Map(groups.flatMap((g) => g.keys).map(([k, c]) => [`${k}|${c}`, [k, c] as const])).values()]
+    .sort((a, b) => a[0] - b[0] || CLASS_A.indexOf(a[1]) - CLASS_A.indexOf(b[1]))
+  const budgetOf = (k: number, c: SollComponent): number => {
+    const g = groupOf.get(`${k}|${c}`)
+    return g === undefined ? Infinity : Math.max(0, g.creditedCents - g.keys.reduce((sum, [m, x]) => sum + allocatedOf(m)[x], 0))
+  }
 
   const out: AllocationSlice[] = []
   // Der Stapel der Zuordnungen für Rücknahmen (zuletzt zuerst): je Zahlung, Monat und Klasse ein Eintrag mit seinen
@@ -224,10 +264,18 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     else out.push({ paymentId: p.id, paidOn: p.date, month, component, cents, ...(reversesPaidOn !== undefined ? { reversesPaidOn } : {}) })
   }
 
-  // Tilgt aus `rest` die offenen Teile einer Klasse in einem Monat, verhältnismäßig; gibt den Rest zurück.
-  const payClass = (p: AllocationPayment, k: number, comps: readonly SollComponent[], rest: number): number => {
+  // Tilgt aus `rest` die offenen Teile einer Klasse in einem Monat, verhältnismäßig; gibt den Rest zurück. Ohne Bestimmung
+  // (`designated` falsch) und nach dem Tag des Abschlusses höchstens, was die Abrechnung noch angerechnet hat (`budgetOf`).
+  const payClass = (p: AllocationPayment, k: number, comps: readonly SollComponent[], rest: number, designated = false): number => {
     if (rest <= 0) return rest
-    const opens = comps.map((c) => openOf(k, c))
+    const opens: number[] = []
+    for (const c of comps) {
+      // Teilen sich zwei Bestandteile eines Monats eine Abrechnung, mindert der erste das, was dem zweiten bleibt.
+      const g = groupOf.get(`${k}|${c}`)
+      const free = designated || g === undefined || compareText(p.date, g.after) <= 0
+      const used = opens.reduce((sum, o, i) => (g !== undefined && groupOf.get(`${k}|${comps[i]}`) === g ? sum + o : sum), 0)
+      opens.push(free ? openOf(k, c) : Math.max(0, Math.min(openOf(k, c), budgetOf(k, c) - used)))
+    }
     const open = opens.reduce((a, b) => a + b, 0)
     if (open <= 0) return rest
     const take = Math.min(rest, open)
@@ -245,8 +293,8 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     const designated = p.designatedMonth
     if (designated && /^\d{4}-(0[1-9]|1[0-2])$/.test(designated) && monthShare(t, designated).days > 0) {
       const k = monthIndex(designated)
-      rest = payClass(p, k, CLASS_A, rest)
-      rest = payClass(p, k, CLASS_B, rest)
+      rest = payClass(p, k, CLASS_A, rest, true)
+      rest = payClass(p, k, CLASS_B, rest, true)
     }
     // 2. Fällige Monate: zuerst alle offenen A-Teile, ältester zuerst, dann alle B-Teile (Rn. 57).
     const dueLast = last === null ? paidMonth : Math.min(paidMonth, last)
@@ -258,6 +306,13 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     for (let k = Math.max(first, paidMonth + 1); k <= futureLast && rest > 0; k++) {
       rest = payClass(p, k, CLASS_A, rest)
       rest = payClass(p, k, CLASS_B, rest)
+    }
+    // 3b. Bleibt danach etwas, tilgt es die Vorauszahlungen im Saldo einer Abrechnung doch, älteste zuerst: Sie sind die
+    //    einzige Forderung, die es noch gibt (sonst stünde Geld des Mieters ohne Forderung da). Was so gezahlt ist, zählt
+    //    als nachgezahlt und steht ihm am Posten der Abrechnung zu (#790, P6: Auszug zum Jahresende, Dezember nachgezahlt).
+    for (const [k, c] of absorbedKeys) {
+      if (rest <= 0) break
+      rest = payClass(p, k, [c], rest, true)
     }
     // 4. Ohne Forderung.
     if (rest > 0) {

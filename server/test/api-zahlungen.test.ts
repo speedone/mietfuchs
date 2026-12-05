@@ -150,8 +150,13 @@ test('Mietkonto über die Route: eine versandte Abrechnung macht die nicht gezah
     const open = await s.api<RentLedger>('/api/rentledger/2025')
     assert.deepEqual(open.carriedOnly.map((r) => [r.openCents, r.notDemandableCents]), [[80000, 0]], 'ohne erteilte Abrechnung: alles einforderbar (Frist bis 31.12.2025)')
 
-    // Abgeschlossen und am 01.03.2025 versandt, ohne Jahreskorrektur: Sie rechnet das Soll an.
-    const closed = await fetch(`${s.base}/api/settlement/2024/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sentAt: '2025-03-01' }) })
+    // Abgeschlossen und am 01.03.2025 versandt, ohne Jahreskorrektur: Sie rechnet das Soll an. Seit #790 nur mit der
+    // ausdrücklichen Wahl „bei den vereinbarten bleiben“.
+    const close = (body: unknown) => fetch(`${s.base}/api/settlement/2024/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    const asked = await close({ sentAt: '2025-03-01' })
+    assert.equal(asked.status, 409)
+    const { prepaymentToken } = await jsonOf<{ prepaymentToken: string }>(asked)
+    const closed = await close({ sentAt: '2025-03-01', prepaymentChoice: { token: prepaymentToken, choices: { [t.id]: 'agreed' } } })
     assert.equal(closed.status, 201, JSON.stringify(await jsonOf(closed)))
     const l = await s.api<RentLedger>('/api/rentledger/2025')
     assert.deepEqual(l.carriedOnly, [{

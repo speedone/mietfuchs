@@ -56,7 +56,8 @@ import { showsStock, stockBlock } from '../stockView'
 import FuelBlock from '../components/FuelBlock'
 import { fuelBlock } from '../fuelView'
 import { closeWithQuestions } from '../fuelClose'
-import { closeErrorsQuestion, closeMessage, closeWarnings, creditArrearsQuestion, completenessQuestion, DRAFT_MARK, exportQuestion, printQuestion, sameErrors, showsDraftMark, type ErrorsQuestion } from '../despiteErrors'
+import { choosePrepayments } from '../prepaymentChoice'
+import { closeErrorsQuestion, closeMessage, closeWarnings, creditArrearsQuestion, completenessQuestion, decidedArrears, DRAFT_MARK, exportQuestion, printQuestion, sameErrors, showsDraftMark, type ErrorsQuestion } from '../despiteErrors'
 import { co2Block } from '../co2View'
 import { categoryLabelOf } from '../../../shared/includesWater.ts'
 import { calendarPeriod } from '../../../shared/period.ts'
@@ -395,7 +396,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     if (q && !(await askDespiteErrors(q))) return false
     // #763: Guthaben im Brief trotz offener Vorauszahlungen der gewählten Mieter
     // Auch abgeschlossen, solange kein Versanddatum gesetzt ist (Durchsicht M2).
-    const credit = data ? creditArrearsQuestion(noticesOf(data), data.statements, !!data.closed?.sentAt, scope) : null
+    // #790: Nach einem Abschluss mit der Wahl zu den Vorauszahlungen ist für diese Mieter entschieden (`decided`).
+    const credit = data ? creditArrearsQuestion(noticesOf(data), data.statements, !!data.closed?.sentAt, scope, data.closed ? decidedArrears(data) : []) : null
     if (credit && !(await askDespiteErrors(credit))) return false
     // #317, Durchsicht S1: Der Monat der Anpassung im eingefrorenen Anschreiben gegen den Tag des Versands.
     return data?.closed && data.letters ? askSentMonth(data.closed.sentAt ?? localToday(), 'Trotzdem drucken') : true
@@ -433,9 +435,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
       ...(warned ? { cancelLabel: 'Nicht abschließen', defaultChoice: 'cancel' as const } : {}),
     })
     if (!ok) return
-    // #763, Durchsicht M2: vor dem Einfrieren, an derselben Stelle wie die Rückfragen zum Abschließen.
-    const credit = data ? creditArrearsQuestion(noticesOf(data), data.statements, false, 'all', 'close') : null
-    if (credit && !(await askDespiteErrors(credit))) return
+    // #790: Die frühere Rückfrage „Guthaben trotz offener Vorauszahlungen“ beim Abschließen (#763) geht in der Wahl je
+    // Mieter auf, die der Server verlangt (gezahlte oder vereinbarte Vorauszahlungen, bei Guthaben und Nachzahlung).
     const confirmed = withErrors?.errors ?? []
     // Bei einer Lücke ohne Rechnung fragt der Server nach (Heizung PR 7, Entwurf 8.2), ebenso bei Fehlern
     // der Abrechnung (#319); beides steht dann in einem Dialog. Vorgabe ist, nicht abzuschließen.
@@ -462,6 +463,14 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             resolve(ok ? (q.fuel ? 'estimate' : 'despite') : without ? 'none' : 'wait')
           })
         }),
+        // #790: je Mieter mit Rückstand bei den Vorauszahlungen; Vorgabe ist, nicht abzuschließen.
+        (list) => choosePrepayments(list, closeLabel, (q) => new Promise((resolve) => {
+          let agreed = false
+          void confirm({
+            title: q.title, message: q.message, confirmLabel: q.confirmLabel, cancelLabel: q.cancelLabel, defaultChoice: 'cancel',
+            alternativeLabel: q.alternativeLabel, onAlternative: () => { agreed = true },
+          }).then((ok) => resolve(ok ? 'paid' : agreed ? 'agreed' : null))
+        })),
       )
     }))) return
     if (!closed) return
