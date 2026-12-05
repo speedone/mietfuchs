@@ -71,6 +71,7 @@ const ALLOWED: readonly Allowed[] = [
   { file: 'server/src/rentIncrease.ts', match: '16.12.2020', reason: 'Datum einer Entscheidung im Zitat (BGH VIII ZR 108/20, Teilinklusivmiete, #191), kein Rechtswert' },
   { file: 'server/src/rentIncrease.ts', match: '26.05.2021', reason: 'Datum einer Entscheidung im Zitat (BGH VIII ZR 42/20, Indexwerte aus der aktuellen Reihe, #191), kein Rechtswert' },
   { file: 'server/src/rentIncrease.ts', match: '22.11.2017', reason: 'Datum einer Entscheidung im Zitat (BGH VIII ZR 291/16, Indexmiete im Verhältnis, #191), kein Rechtswert' },
+  { file: 'server/src/rentIncrease.ts', match: '22.10.2024', reason: 'Datum einer Entscheidung im Zitat (BGH VIII ZR 249/23, Wohnung und Stellplatz ein Mietverhältnis, #829), kein Rechtswert' },
   { file: 'shared/holidays.ts', match: 'const a = year % 19', reason: 'Osterformel (Meeus/Jones/Butcher): 19 ist der Mondzyklus, keine Rechtszahl' },
   { file: 'shared/holidays.ts', match: 'const f = Math.floor((b + 8) / 25)', reason: 'Osterformel (Meeus/Jones/Butcher), keine Rechtszahl' },
   { file: 'shared/holidays.ts', match: 'const h = (19 * a + b - d - g + 15) % 30', reason: 'Osterformel (Meeus/Jones/Butcher), keine Rechtszahl' },
