@@ -1,7 +1,7 @@
 // „Demnächst fällig“ im Cockpit (#190): Texte, Stufe und Sprungziel je Eintrag, ohne DOM.
 import { expect, test } from 'vitest'
 import type { UpcomingDeadline, UpcomingDeadlines } from './types'
-import { dueText, upcomingRows } from './upcomingView'
+import { dueText, upcomingIntro, upcomingRows } from './upcomingView'
 import { calendarPeriod } from '../../shared/period.ts'
 
 const TODAY = '2026-11-20'
@@ -223,4 +223,12 @@ test('Pflicht ohne festen Abstand: eigener Satz, zur Information, nach dem Termi
   const [late] = upcomingRows(list(duty({ rank: 'dutyNoInterval', norm: '§ 60 Abs. 1 GModG', date: '2026-11-01' })))
   expect(late?.level).toBe('open')
   expect(late?.when).toBe('seit 01.11.2026 empfohlen')
+})
+
+// Durchsicht K3: Wer keine Ausstattung und keinen eigenen Termin hat, liest nichts von Prüfungen.
+test('Satz der Karte: Prüfungen und eigene Termine nur, wenn welche dastehen', () => {
+  const plain = 'Abgelaufenes und was bis zum 18.02.2027 endet, Eichfristen ein Jahr vorher.'
+  expect(upcomingIntro([{ id: 'calibration:m1' }], '2027-02-18')).toBe(plain)
+  expect(upcomingIntro([{ id: 'duty:e1:smokeAlarm.inspection' }], '2027-02-18')).toBe('Abgelaufenes und was bis zum 18.02.2027 endet, Eichfristen ein Jahr vorher, dazu Prüfungen und eigene Termine.')
+  expect(upcomingIntro([{ id: 'custom:r1' }], '2027-02-18')).toMatch(/dazu Prüfungen und eigene Termine\.$/)
 })

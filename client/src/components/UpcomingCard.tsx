@@ -3,9 +3,8 @@
 // upcomingView.ts; ohne Einträge fehlt die Karte. In der Übersicht über alle Objekte (#700) dieselbe Karte mit den
 // Einträgen aller Objekte, jede Zeile mit ihrem Objekt (propertyOverview.ts).
 import type { ReactNode } from 'react'
-import { fmtDate } from '../api'
 import type { UpcomingDeadlines } from '../types'
-import { upcomingRows, type UpcomingAction, type UpcomingLevel, type UpcomingRow } from '../upcomingView'
+import { upcomingIntro, upcomingRows, type UpcomingAction, type UpcomingLevel, type UpcomingRow } from '../upcomingView'
 import type { OverviewUpcoming, OverviewUpcomingRow } from '../propertyOverview'
 import Card from './Card'
 import Term from './Term'
@@ -18,7 +17,7 @@ function Rows({ scope, until, lines }: { scope: string; until: string; lines: Li
   return (
     <Card title="Demnächst fällig">
       <p className="muted">
-        {scope}: Abgelaufenes und was bis zum {fmtDate(until)} endet, Eichfristen ein Jahr vorher, dazu Prüfungen und eigene Termine.
+        {scope}: {upcomingIntro(lines.map((l) => l.row), until)}
         Gerechnet aus Ihren Angaben; mehr unter <Term id="settlementDeadline">Abrechnungsfrist</Term> und <Term id="objectionDeadline">Einwendungsfrist</Term>.
       </p>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">

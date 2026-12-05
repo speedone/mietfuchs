@@ -191,3 +191,10 @@ const rentIncreaseAction = (label: string, tenancyId: string): UpcomingAction =>
 export function upcomingRows(list: UpcomingDeadlines): UpcomingRow[] {
   return list.items.map((item) => rowOf(item, list.today))
 }
+
+// Der erste Satz der Karte „Demnächst fällig“: Prüfungen und eigene Termine nennt er nur, wenn welche dastehen
+// (Durchsicht K3); wer keine Ausstattung erfasst hat, liest den Satz von vorher.
+export function upcomingIntro(rows: readonly Pick<UpcomingRow, 'id'>[], until: string): string {
+  const maintenance = rows.some((r) => r.id.startsWith('duty:') || r.id.startsWith('custom:'))
+  return `Abgelaufenes und was bis zum ${fmtDate(until)} endet, Eichfristen ein Jahr vorher${maintenance ? ', dazu Prüfungen und eigene Termine' : ''}.`
+}
