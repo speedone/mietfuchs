@@ -202,12 +202,13 @@ PR 2 schließen: Lexikon, Anleitung „Unterlagen ablegen und an den Steuerberat
 **Files:**
 - Create: `shared/archive.ts`, `client/src/archiveForm.ts`, `client/src/components/ArchiveDialog.tsx`
 - Modify: Objektauswahl (`client/src/property.tsx` bzw. Auswahlkomponente), Stammdaten-Menü „Mehr“, Cockpit (alle Objekte), `upcomingDeadlines.ts`, Kalender, Hinweise, Eingang (Objektwahl), Steuer-Gesamtsicht, Route `PATCH /api/properties/:id/archive`
-- Modify: `shared/law/` (§ 566, § 566a BGB, § 23 EStG mit Fundstellen; Abrechnung laufende Periode nur mit belegter BGH-Fundstelle, sonst kein Satz)
+- Modify: `shared/law/` nach [Rechtsgrundlagen](../specs/2026-12-05-archivieren-rechtsgrundlagen.md) Abschnitt 6 (§ 23 EStG 10 Jahre, § 82b Abs. 2 EStDV, § 548 BGB 6 Monate, §§ 195/199 BGB 3 Jahre, §§ 169/170 AO); Sätze zu § 566/§ 566a BGB und VIII ZR 168/03, VIII ZR 219/06 Rn. 13 mit Fundstelle im Lexikon
 - Test: `server/test/archive-invariant.test.ts` (neu, Zufallsbestand mit festem Startwert), `server/test/api-archivieren.test.ts`, `client/src/archiveForm.test.ts`, `client/src/pages/archivieren.test.tsx`
 
 **Interfaces:**
 - Produces:
-  - `PATCH /api/properties/:id/archive { archivedOn: string | null; reason?: ArchiveReason; spreadRestYear?: number }` (`null` = wiederherstellen)
+  - `PATCH /api/properties/:id/archive { archivedOn: string | null; reason?: ArchiveReason; saleContractOn?: string | null }` (`null` = wiederherstellen; `spreadRestYear` nur als Vorschlag in der Rückfrage, gesetzt über das Objektformular)
+  - `privateSaleHint(p): { acquiredOn, soldOn, soldOnIsContract } | null` in `shared/archive.ts`: Anschaffung `purchaseContractOn ?? ownershipTransferOn`, Veräußerung `saleContractOn ?? archivedOn`, Hinweis bei < 10 Jahren
   - `archiveOpenItems(input): ArchiveOpenItem[]` in `shared/archive.ts` — offene Abrechnungen abgelaufener Perioden (mit Frist), Kaution je laufendem Mietverhältnis, Belege im Eingang ohne Position, offene Posten Mietkonto
   - `endsWithTransfer(dueOn: string, archivedOn: string | null): boolean` — Erinnerungen/Pflichten mit Fälligkeit > Übergang entfallen
   - Objektauswahl: Kästchen „Archivierte anzeigen“ (gespeichert), archivierte grau; Banner „Archiviert seit … · Wiederherstellen“.
@@ -218,6 +219,8 @@ PR 2 schließen: Lexikon, Anleitung „Unterlagen ablegen und an den Steuerberat
   - Prüfpflicht fällig 01.03.2027 entfällt, überfällige vom 01.05.2026 bleibt als offener Punkt; Kalender ohne Termin nach Übergang.
   - `archiveOpenItems`: Abrechnung 2025 ohne Abschluss → Eintrag mit Frist; Kaution laufendes Mietverhältnis → Eintrag.
   - Client: Objektauswahl ohne archivierte, mit Kästchen grau; Eingang-Auswahl führt sie unter „Archiviert“; Cockpit eine Zeile „(archiviert): 3 Dinge offen“, ohne offene Punkte keine Zeile.
+  - `privateSaleHint`: Kaufvertrag 01.03.2018, Verkauf (Kaufvertrag) 15.02.2028 → Hinweis; 02.03.2028 → keiner; ohne `saleContractOn` misst `archivedOn` und der Satz nennt den Kaufvertrag als maßgeblich; Grund „selbst genutzt“ → keiner.
+  - Kein Text nennt `archivedOn` als Wechsel des Vermieters (Wächter auf die Texte der Rückfrage: kein „neuer Vermieter ab“).
   - Rückfrage Löschen eines Objekts mit Dokumenten bietet zuerst „Archivieren“, dann „Alles als ZIP herunterladen“, dann „mitlöschen“ (ohne Gesperrtes und Aufzubewahrendes).
 - [ ] **Step 2-5:** FAIL → umsetzen → PASS → Commit „Objekte archivieren: aus dem Alltag, nicht aus Steuer und Fristen (Refs #802)“.
 
