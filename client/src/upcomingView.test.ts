@@ -210,3 +210,14 @@ test('Eigener Termin: offen oder abgelaufen, mit Wiederholung und Notiz, Sprung 
   expect(late?.title).toBe('Dachrinne reinigen (EG)')
   expect(late?.detail).toBe('Eigener Termin für alle Objekte.')
 })
+
+// Durchsicht M3: Pflicht ohne festen Abstand (Wartung der Heizung, § 60 Abs. 1 GModG): Termin aus der Empfehlung, nie rot.
+test('Pflicht ohne festen Abstand: eigener Satz, zur Information, nach dem Termin offen', () => {
+  const [row] = upcomingRows(list(duty({ rank: 'dutyNoInterval', norm: '§ 60 Abs. 1 GModG' })))
+  expect(row?.level).toBe('info')
+  expect(row?.when).toBe('empfohlen am 10.12.2026 (in 20 Tagen)')
+  expect(row?.detail).toMatch(/^Wartung gesetzlich verlangt \(§ 60 Abs\. 1 GModG\), ohne festen Abstand; der Termin folgt einer Empfehlung, keine gesetzliche Frist\./)
+  const [late] = upcomingRows(list(duty({ rank: 'dutyNoInterval', norm: '§ 60 Abs. 1 GModG', date: '2026-11-01' })))
+  expect(late?.level).toBe('open')
+  expect(late?.when).toBe('seit 01.11.2026 empfohlen')
+})

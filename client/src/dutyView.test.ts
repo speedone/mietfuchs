@@ -82,3 +82,16 @@ test('eigene Termine: offene nach Termin, erledigte danach, Ort und Wiederholung
   expect(rows[2]?.detail).toBe('jeden Monat, EG')
   expect(rows[3]?.when).toBe('erledigt am 01.11.2026')
 })
+
+// Durchsicht M3: Die Wartung der Heizung verlangt das Gesetz ohne Abstand (§ 60 Abs. 1 GModG); der Termin kommt aus der
+// Empfehlung. Kein „Gesetzlich vorgeschrieben … fällig am“, nie rot.
+test('Pflicht ohne festen Abstand: eigener Satz, Termin als Empfehlung, höchstens offen', () => {
+  const noInterval = { rank: 'dutyNoInterval' as const, norm: '§ 60 Abs. 1 GModG' }
+  const soon = dutyRow(item({ ...noInterval, nextDue: '2026-12-20' }), today)
+  expect(soon.basis).toBe('Wartung gesetzlich verlangt (§ 60 Abs. 1 GModG), ohne festen Abstand; der Termin folgt einer Empfehlung, keine gesetzliche Frist.')
+  expect(soon.when.startsWith('empfohlen am 20.12.2026')).toBe(true)
+  expect(soon.level).toBe('info')
+  const late = dutyRow(item({ ...noInterval, nextDue: '2026-11-01' }), today)
+  expect(late.level).toBe('open')
+  expect(late.when.startsWith('seit 01.11.2026 empfohlen')).toBe(true)
+})

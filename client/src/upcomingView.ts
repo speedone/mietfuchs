@@ -146,13 +146,18 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
     case 'duty': {
       const where = item.unitName ? ` (${item.unitName})` : ''
       // Eine Empfehlung ist Information, bis ihr spätester Tag verstrichen ist (Entwurf 5.3); keine gelbe Zeile ohne Grund.
+      // Eine Pflicht ohne festen Abstand (§ 60 Abs. 1 GModG) hat einen empfohlenen Termin, nie rot (Durchsicht M3).
       const level: UpcomingLevel = item.rank === 'recommended'
         ? (item.latest !== null && item.latest < today ? 'open' : 'info')
+        : item.rank === 'dutyNoInterval' ? (overdue ? 'open' : 'info')
         : overdue ? 'overdue' : 'open'
       const norm = item.norm ? ` (${item.norm})` : ''
       const basis = item.rank === 'recommended'
         ? `Empfohlen${norm}, keine gesetzliche Pflicht.${item.latest ? ` Spätestens bis ${fmtDate(item.latest)}.` : ''}`
-        : `Gesetzlich vorgeschrieben${norm}.`
+        : item.rank === 'dutyNoInterval'
+          ? `Wartung gesetzlich verlangt${norm}, ohne festen Abstand; der Termin folgt einer Empfehlung, keine gesetzliche Frist.`
+          : `Gesetzlich vorgeschrieben${norm}.`
+      const word = item.rank === 'dutyNoInterval' ? 'empfohlen' : 'fällig'
       const done = item.byCommunity
         ? ' Die Prüfung beauftragt die Gemeinschaft der Eigentümer; fordern Sie den Nachweis bei der Verwaltung an.'
         : ' Ist sie erledigt, tragen Sie den Tag unter „Prüfungen“ ein; der nächste Termin rechnet sich daraus.'
@@ -160,7 +165,7 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         title: `${item.title}, ${item.equipmentLabel}${where}`,
         when: item.byCommunity
           ? `Nachweis bis ${date} (${dueText(item.date, today)})`
-          : overdue ? `seit ${date} fällig` : `fällig am ${date} (${dueText(item.date, today)})`,
+          : overdue ? `seit ${date} ${word}` : `${word} am ${date} (${dueText(item.date, today)})`,
         detail: `${basis}${done}`,
         action: { label: 'Prüfung öffnen', tab: 'wartung', focus: { kind: 'duty', id: item.dutyId } },
       })

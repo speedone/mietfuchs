@@ -52,7 +52,9 @@ export function dutyBasis(item: Pick<DutyListItem, 'rank' | 'norm'>): string {
   const norm = item.norm ? ` (${item.norm})` : ''
   switch (item.rank) {
     case 'due': return `Gesetzlich vorgeschrieben${norm}.`
-    case 'dutyNoInterval': return `Gesetzlich vorgeschrieben${norm}, ohne festen Abstand; der Abstand ist eine Empfehlung.`
+    // Das Gesetz verlangt die Wartung, nennt aber keinen Abstand (§ 60 Abs. 1 GModG); der Termin ist eine Empfehlung
+    // (Durchsicht M3).
+    case 'dutyNoInterval': return `Wartung gesetzlich verlangt${norm}, ohne festen Abstand; der Termin folgt einer Empfehlung, keine gesetzliche Frist.`
     case 'recommended': return `Empfohlen${norm}, keine gesetzliche Pflicht.`
     case 'info': return `Zur Information${norm}.`
   }
@@ -79,11 +81,14 @@ function groupOf(item: DutyListItem, today: string): DutyGroupKey {
   return item.nextDue <= addDays(today, DUTY_SOON_DAYS) ? 'soon' : 'later'
 }
 
+// Nur eine gesetzliche Frist wird rot; eine Empfehlung und eine Pflicht ohne festen Abstand höchstens offen.
+const advisory = (item: DutyListItem): boolean => item.rank === 'recommended' || item.rank === 'dutyNoInterval'
+
 function levelOf(item: DutyListItem, group: DutyGroupKey): DutyLevel {
   if (group === 'off' || group === 'info' || group === 'noDate' || group === 'unknown' || group === 'later') return 'neutral'
-  if (group === 'overdue') return item.rank === 'recommended' ? 'open' : 'overdue'
+  if (group === 'overdue') return advisory(item) ? 'open' : 'overdue'
   if (group === 'community') return 'neutral'
-  return item.rank === 'recommended' ? 'info' : 'open'
+  return advisory(item) ? 'info' : 'open'
 }
 
 function whenOf(item: DutyListItem, group: DutyGroupKey, today: string): string {
@@ -93,7 +98,8 @@ function whenOf(item: DutyListItem, group: DutyGroupKey, today: string): string 
   if (group === 'off') return item.lastDoneOn ? last : ''
   if (item.nextDue) {
     const due = fmtDate(item.nextDue)
-    parts.push(item.nextDue < today ? `seit ${due} fällig` : `fällig am ${due}`)
+    const word = item.rank === 'dutyNoInterval' ? 'empfohlen' : 'fällig'
+    parts.push(item.nextDue < today ? `seit ${due} ${word}` : `${word} am ${due}`)
     if (item.rank === 'recommended' && item.latestDue && item.latestDue !== item.nextDue) parts.push(`spätestens bis ${fmtDate(item.latestDue)}`)
   }
   if (every) parts.push(every)
