@@ -2916,10 +2916,10 @@ export const documentFolders = sqliteTable(
     index('document_folders_parent_idx').on(t.parentFolderId),
     index('document_folders_property_idx').on(t.propertyId),
     check('document_folders_name_valid', sql.raw(`length(trim("name")) BETWEEN 1 AND 120`)),
-    check('document_folders_not_own_parent', sql.raw(`"parent_folder_id" IS NULL OR "parent_folder_id" <> "id"`)),
+    check('document_folders_parent_valid', sql.raw(`"parent_folder_id" IS NULL OR "parent_folder_id" <> "id"`)),
     // Höchstens ein Anker außer dem Objekt, und keiner ohne Objekt.
-    check('document_folders_one_anchor', sql.raw(`("unit_id" IS NOT NULL) + ("tenancy_id" IS NOT NULL) + ("equipment_id" IS NOT NULL) + ("damage_id" IS NOT NULL) + ("work_id" IS NOT NULL) <= 1`)),
-    check('document_folders_anchor_in_property', sql.raw(`"property_id" IS NOT NULL OR ("unit_id" IS NULL AND "tenancy_id" IS NULL AND "equipment_id" IS NULL AND "damage_id" IS NULL AND "work_id" IS NULL)`)),
+    check('document_folders_anchor_valid', sql.raw(`("unit_id" IS NOT NULL) + ("tenancy_id" IS NOT NULL) + ("equipment_id" IS NOT NULL) + ("damage_id" IS NOT NULL) + ("work_id" IS NOT NULL) <= 1`)),
+    check('document_folders_property_valid', sql.raw(`"property_id" IS NOT NULL OR ("unit_id" IS NULL AND "tenancy_id" IS NULL AND "equipment_id" IS NULL AND "damage_id" IS NULL AND "work_id" IS NULL)`)),
   ],
 )
 
@@ -2933,7 +2933,7 @@ export const serialCounter = sqliteTable(
     next: integer('next').notNull(),
   },
   () => [
-    check('serial_counter_single_row', sql.raw('"id" = 1')),
+    check('serial_counter_id_valid', sql.raw('"id" = 1')),
     check('serial_counter_next_positive', sql.raw('"next" > 0')),
   ],
 )

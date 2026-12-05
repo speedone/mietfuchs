@@ -4274,16 +4274,16 @@
           "name": "document_folders_name_valid",
           "value": "length(trim(\"name\")) BETWEEN 1 AND 120"
         },
-        "document_folders_not_own_parent": {
-          "name": "document_folders_not_own_parent",
+        "document_folders_parent_valid": {
+          "name": "document_folders_parent_valid",
           "value": "\"parent_folder_id\" IS NULL OR \"parent_folder_id\" <> \"id\""
         },
-        "document_folders_one_anchor": {
-          "name": "document_folders_one_anchor",
+        "document_folders_anchor_valid": {
+          "name": "document_folders_anchor_valid",
           "value": "(\"unit_id\" IS NOT NULL) + (\"tenancy_id\" IS NOT NULL) + (\"equipment_id\" IS NOT NULL) + (\"damage_id\" IS NOT NULL) + (\"work_id\" IS NOT NULL) <= 1"
         },
-        "document_folders_anchor_in_property": {
-          "name": "document_folders_anchor_in_property",
+        "document_folders_property_valid": {
+          "name": "document_folders_property_valid",
           "value": "\"property_id\" IS NOT NULL OR (\"unit_id\" IS NULL AND \"tenancy_id\" IS NULL AND \"equipment_id\" IS NULL AND \"damage_id\" IS NULL AND \"work_id\" IS NULL)"
         }
       }
@@ -8890,8 +8890,8 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {
-        "serial_counter_single_row": {
-          "name": "serial_counter_single_row",
+        "serial_counter_id_valid": {
+          "name": "serial_counter_id_valid",
           "value": "\"id\" = 1"
         },
         "serial_counter_next_positive": {
