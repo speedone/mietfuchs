@@ -163,7 +163,9 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
       const word = item.rank === 'dutyNoInterval' ? 'empfohlen' : 'fällig'
       const done = item.byCommunity
         ? ' Die Prüfung beauftragt die Gemeinschaft der Eigentümer; fordern Sie den Nachweis bei der Verwaltung an. Mietfuchs erinnert drei Monate nach dem Termin an den Nachweis der Gemeinschaft.'
-        : ' Ist sie erledigt, tragen Sie es mit „Erledigt eintragen“ ein; der nächste Termin rechnet sich daraus.'
+        : !dutyDoneByWork(item.dutyId)
+          ? ' Sind die Geräte ersetzt, wählen Sie unter „Ausstattung & Wartung“ an der Zeile „Erneuern“.'
+          : ' Ist sie erledigt, tragen Sie es mit „Erledigt eintragen“ ein; der nächste Termin rechnet sich daraus.'
       return row(level, {
         title: `${item.title}, ${item.equipmentLabel}${where}`,
         when: item.byCommunity

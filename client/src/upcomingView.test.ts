@@ -259,6 +259,8 @@ test('Austausch der Rauchwarnmelder: kein „Erledigt eintragen“', () => {
   const repl = duty({ id: 'duty:e1:smokeAlarm.replacement', dutyId: 'e1:smokeAlarm.replacement', title: 'Austausch der Rauchwarnmelder', rank: 'recommended' })
   const [row] = upcomingRows(list(repl))
   expect(row?.done).toBeUndefined()
+  expect(row?.detail).toMatch(/„Erneuern“/)
+  expect(row?.detail).not.toMatch(/Erledigt eintragen/)
   const two = [repl, duty({ id: 'duty:e2:smokeAlarm.replacement', dutyId: 'e2:smokeAlarm.replacement', equipmentId: 'e2', unitName: 'OG', title: 'Austausch der Rauchwarnmelder', rank: 'recommended' })]
   expect(upcomingRows(list(...two))[0]?.done).toBeUndefined()
 })
