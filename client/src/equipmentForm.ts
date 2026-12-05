@@ -34,7 +34,7 @@ export const CONDITION_OPTIONS: readonly Option<EquipmentCondition | ''>[] = [{ 
 // Die Zuständigkeit: leer ist die Voreinstellung, deren Ergebnis die Auswahl nennt.
 export function responsibleOptions(form: Pick<EquipmentFormState, 'ownership'>, unitId: string | null, propertyKind: PropertyKind | null | undefined): readonly Option<EquipmentResponsible | ''>[] {
   const fallback = effectiveResponsible({ responsible: null, ownership: form.ownership === '' ? null : form.ownership, unitId }, propertyKind)
-  return [{ value: '', label: `Voreinstellung (${RESPONSIBLE_LABELS[fallback]})` }, ...optionsOf(RESPONSIBLE_LABELS)]
+  return [{ value: '', label: `${RESPONSIBLE_LABELS[fallback]} (Vorgabe)` }, ...optionsOf(RESPONSIBLE_LABELS)]
 }
 
 // Die Antwort auf eine Frage als Auswahl; leer heißt „Weiß ich nicht“ (Entwurf 4.3). Zahlen sind ein Eingabefeld.
