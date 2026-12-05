@@ -1171,7 +1171,15 @@ test('#697, #316: Anleitung „Haus mit Laden, Praxis oder Büro“ nennt § 578
   for (const unread of ['VIII ZR 78/05', 'VIII ZR 251/05', 'C-332/14']) assert.ok(!JSON.stringify(g).includes(unread), unread)
   const vat = g.caveats.find((c) => /Umsatzsteuer/.test(c.text)) ?? assert.fail('kein Hinweis zur Umsatzsteuer')
   assert.match(vat.text, /Mietfuchs stellt keine Rechnung mit Umsatzsteuer aus/)
-  assert.match(vat.text, /Mietfuchs rechnet mit Ihren Angaben und ersetzt keine Steuerberatung\./)
-  assert.match(vat.text, /ab 01\.01\.2027 eine E-Rechnung/)
+  assert.match(vat.text, /Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung\./)
+  assert.match(vat.text, /wird die Abrechnung 2026 ab 01\.01\.2027 ausgestellt, muss sie eine E-Rechnung sein/)
+  // Durchsicht S5: die Voraussetzung der Option mit Norm
+  assert.match(vat.text, /ausschließlich für Umsätze nutzt, die den Vorsteuerabzug nicht ausschließen \(§ 9 Abs\. 2 UStG\)/)
+  // Durchsicht S2: Frist beim Gewerbe nach XII ZR 22/07 mit Folge
+  const commercial = g.caveats.find((c) => /§ 578 BGB/.test(c.text)) ?? assert.fail('kein Hinweis zu § 578 BGB')
+  assert.match(commercial.text, /in der Regel bis zwölf Monate nach Ende des Abrechnungszeitraums, sofern Ihr Vertrag nichts anderes sagt; danach muss der Mieter keine weiteren Vorauszahlungen leisten, eine spätere Nachforderung bleibt aber möglich/)
+  assert.equal(commercial.norm, '§ 578 Abs. 1 und 2 BGB; BGH XII ZR 22/07 vom 27.01.2010, Leitsätze 1 und 2, Rn. 38, 39')
+  // Durchsicht S6: der Druck ist keine Rechnung mit Umsatzsteuer
+  assert.ok(g.result.some((r) => r.includes('ist dieser Druck keine Rechnung mit Umsatzsteuer; die stellen Sie gesondert aus (siehe „E-Rechnung für die Abrechnung 2026 an Mieter mit Option“)')))
   assert.deepEqual(g.gaps.map((x) => x.issue), [697, 697, 316])
 })
