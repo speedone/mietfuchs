@@ -252,3 +252,13 @@ test('Prüfpflichten gleicher Art und gleichen Tages: eine Zeile mit der Zahl de
   // Gemeinschaft: kein „Erledigt eintragen“, die Prüfung beauftragt sie.
   expect(upcomingRows(list(duty({ byCommunity: true, date: '2026-11-01' })))[0]?.done).toBeUndefined()
 })
+
+// Praxisrunde A, Browserprüfung: Den Austausch erledigt „Erneuern“ am Gerät, keine Prüfung. „Erledigt eintragen“ hätte eine
+// Prüfung angelegt, die den Austausch verschwinden lässt, ohne dass die Melder erneuert sind.
+test('Austausch der Rauchwarnmelder: kein „Erledigt eintragen“', () => {
+  const repl = duty({ id: 'duty:e1:smokeAlarm.replacement', dutyId: 'e1:smokeAlarm.replacement', title: 'Austausch der Rauchwarnmelder', rank: 'recommended' })
+  const [row] = upcomingRows(list(repl))
+  expect(row?.done).toBeUndefined()
+  const two = [repl, duty({ id: 'duty:e2:smokeAlarm.replacement', dutyId: 'e2:smokeAlarm.replacement', equipmentId: 'e2', unitName: 'OG', title: 'Austausch der Rauchwarnmelder', rank: 'recommended' })]
+  expect(upcomingRows(list(...two))[0]?.done).toBeUndefined()
+})

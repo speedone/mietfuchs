@@ -17,6 +17,7 @@ import type { NavTarget } from './nav'
 import type { PeriodKey, UpcomingDeadline, UpcomingDeadlines } from './types'
 import { SENT_AT_TARGET } from './jumpTargets'
 import { dutyLevelAt } from './dutyView'
+import { dutyDoneByWork } from '../../shared/works.ts'
 
 // `overdue`: die Frist ist abgelaufen; `open`: zu erledigen; `info`: nur zur Kenntnis (Einwendungsfrist der Mieter,
 // Staffelstufe, mögliche Mieterhöhung, verstrichene Klagefrist).
@@ -170,7 +171,7 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
           : overdue ? `seit ${date} ${word}` : `${word} am ${date} (${dueText(item.date, today)})`,
         detail: `${basis}${done}`,
         action: { label: 'Prüfung öffnen', tab: 'wartung', focus: { kind: 'duty', id: item.dutyId } },
-        ...(item.byCommunity ? {} : { done: doneAction([item.dutyId]) }),
+        ...(item.byCommunity || !dutyDoneByWork(item.dutyId) ? {} : { done: doneAction([item.dutyId]) }),
       })
     }
     case 'custom': {
@@ -212,7 +213,7 @@ export function upcomingRows(list: UpcomingDeadlines): UpcomingRow[] {
       id: `bundle:${item.id}`,
       title: `${item.title}, ${item.equipmentLabel}: ${count}`,
       action: { label: 'Prüfungen öffnen', tab: 'wartung', focus: { kind: 'duties' } },
-      ...(item.byCommunity ? {} : { done: doneAction(group.map((d) => d.dutyId)) }),
+      ...(item.byCommunity || !dutyDoneByWork(item.dutyId) ? {} : { done: doneAction(group.map((d) => d.dutyId)) }),
     })
   }
   return rows

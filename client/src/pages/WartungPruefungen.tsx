@@ -19,6 +19,7 @@ import { DUTY_LEVEL_TEXT, dutyGroups, reminderRows, type DutyGroup, type DutyLev
 import { useOptionalProperty, withProperty } from '../property'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import type { CustomReminder, Equipment, Unit } from '../../../shared/types.ts'
+import { dutyDoneByWork } from '../../../shared/works.ts'
 import { useLoad } from '../useLoad'
 
 const BADGE: Record<DutyLevel, string> = { overdue: 'badge red', open: 'badge', info: 'badge gray', neutral: '' }
@@ -164,8 +165,9 @@ export function DutyGroupCard({ group: g, onSet, onWork, onDocument, onDone }: {
     ...(onWork ? [{ id: 'work' as DutyAction, label: 'Arbeit eintragen', reason: null }] : []),
     ...(onDocument ? [{ id: 'document' as DutyAction, label: 'Dokument ablegen', reason: null }] : []),
   ]
-  // Erledigt eintragen nur, wo eine Arbeit die Pflicht erledigen kann: am Gerät, nicht ausgeschaltet.
-  const doneable = (rows: readonly DutyRow[]) => onDone !== undefined && g.key !== 'off' && rows.every((r) => r.settable)
+  // Erledigt eintragen nur, wo eine Arbeit die Pflicht erledigen kann: am Gerät, nicht ausgeschaltet, kein Austausch
+  // (den erledigt „Erneuern“, `dutyDoneByWork`).
+  const doneable = (rows: readonly DutyRow[]) => onDone !== undefined && g.key !== 'off' && rows.every((r) => r.settable && dutyDoneByWork(r.item.dutyKey))
   const actions = (r: DutyRow) => (
     <>
       {doneable([r]) && (

@@ -144,6 +144,9 @@ describe('Arbeit: Sammelerledigung für mehrere Geräte', () => {
     expect(workPresetForDuties([one], all)).toEqual({ place: 'equipment:a1', dutyKey: 'smokeAlarm.inspection', kind: 'maintenance' })
     expect(workPresetForDuties([one, two], all)).toEqual({ place: 'kind:smokeAlarm', dutyKey: 'smokeAlarm.inspection', kind: 'maintenance', dutyEquipmentIds: ['a1', 'a2'] })
     expect(workPresetForDuties([{ equipmentId: 'e1', dutyKey: 'heating.measurement', title: 'Abgasmessung' }], all).kind).toBe('inspection')
+    // Aus dem Cockpit kommt der Sprung, bevor die Seite die Ausstattung geladen hat: die Art aus der Zeile selbst.
+    const early = [{ ...one, kindLabel: 'Rauchwarnmelder' }, { ...two, kindLabel: 'Rauchwarnmelder' }]
+    expect(workPresetForDuties(early, []).place).toBe('kind:smokeAlarm')
   })
 
   it('in der Liste steht die Arbeit an der Art mit der Zahl der Geräte', () => {

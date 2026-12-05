@@ -161,7 +161,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   (`upcomingRows`, Kennung `bundle:…`, Sprung `{ kind: 'duties' }`). **„✓ Erledigt eintragen“** an jeder Zeile und jedem
   Eintrag im Cockpit (`UpcomingRow.done`, `{ kind: 'dutyDone', ids }`) öffnet die Arbeit vorbelegt
   (`workPresetForDuties`: Art Prüfung bzw. Wartung, Pflicht, heute, ein Gerät als Ort, mehrere als „Alle …“ mit
-  „Erledigt die Prüfung für:“); nicht im ausgeschalteten Teil und nicht an Zählern. Ein Sprung aus „Demnächst fällig“
+  „Erledigt die Prüfung für:“, die Art notfalls aus `kindLabel`, denn der Sprung aus dem Cockpit kommt vor dem Laden der Ausstattung); nicht im ausgeschalteten Teil, nicht an Zählern und nicht beim Austausch, den „Erneuern“ erledigt (`dutyDoneByWork`, shared/works.ts). Ein Sprung aus „Demnächst fällig“
   (`JumpTarget` `duty`/`reminder`) wechselt in den Reiter und öffnet den Eintrag; ändert sich die Ausstattung, lädt der Reiter neu (`stamp`). In der Übersicht über alle Objekte steht ein Termin
   für alle Objekte einmal („Alle Objekte“) und öffnet sich im gewählten Objekt. Tests: dutyView.test.ts, dutyForm.test.ts,
   pages/wartungPruefungen.test.tsx.

@@ -13,7 +13,7 @@ import type { Checked, Problem } from './formProblems'
 import type { ChartSeries } from './components/Chart'
 import { isFullDay } from '../../shared/equipment.ts'
 import { isNotAllocable } from '../../shared/categories.ts'
-import { DUTY_SPECS, kindSpec, type DutyKey } from '../../shared/maintenance/catalog.ts'
+import { DUTY_SPECS, EQUIPMENT_KINDS, kindSpec, type DutyKey } from '../../shared/maintenance/catalog.ts'
 import { mayFulfilDuty, WORK_CONTRACTOR_MAX, WORK_DESCRIPTION_MAX, WORK_KIND_LABELS, WORK_KINDS, WORK_NOTE_MAX, isWorkKind } from '../../shared/works.ts'
 import type { CostItem, CostsByUnit, Equipment, PropertyKind, Unit, WorkEntry, WorkKind } from '../../shared/types.ts'
 import { houseLabel } from './equipmentForm'
@@ -93,13 +93,14 @@ const isActive = (e: Pick<Equipment, 'removedOn'>) => !e.removedOn
 
 // „Erledigt eintragen“ an einer Prüfung oder einer zusammengefassten Zeile (Praxisrunde A): ein Gerät ergibt die Arbeit
 // an diesem Gerät, mehrere die Arbeit an „Alle …“ mit genau diesen Geräten. Wartung, wenn die Pflicht so heißt, sonst Prüfung.
-export function workPresetForDuties(items: readonly { equipmentId: string | null; dutyKey: string; title: string }[], equipment: readonly Pick<Equipment, 'id' | 'kind'>[]): WorkPreset {
+export function workPresetForDuties(items: readonly { equipmentId: string | null; dutyKey: string; title: string; kindLabel?: string }[], equipment: readonly Pick<Equipment, 'id' | 'kind'>[]): WorkPreset {
   const ids = items.map((i) => i.equipmentId).filter((id): id is string => id !== null)
   const first = items[0]
   const kind: WorkKind = first && /Wartung/.test(first.title) ? 'maintenance' : 'inspection'
   const dutyKey = first?.dutyKey ?? ''
   if (ids.length <= 1) return { place: ids[0] ? `equipment:${ids[0]}` : '', dutyKey, kind }
-  const eqKind = equipment.find((e) => e.id === ids[0])?.kind ?? 'unknown'
+  // Die Art aus der Ausstattung, sonst aus der Zeile: Ein Sprung aus dem Cockpit kann vor dem Laden der Ausstattung kommen.
+  const eqKind = equipment.find((e) => e.id === ids[0])?.kind ?? EQUIPMENT_KINDS.find((k) => k.label === first?.kindLabel)?.kind ?? 'unknown'
   return { place: `kind:${eqKind}`, dutyKey, kind, dutyEquipmentIds: ids }
 }
 
