@@ -461,3 +461,25 @@ test('Dokumente: Scheitert das Öffnen nach dem Einspielen, übernimmt der näch
     second.stop()
   }
 })
+
+test('Dokumente: Ein Backup ohne das Gerät lässt das gesperrte Dokument ohne Verweis auf Gerät und Arbeit (#801)', async () => {
+  const s = await startServer()
+  try {
+    const unit = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 50, participates: true })
+    const backup = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+    const alarm = await post<{ id: string }>(s, '/api/equipment', { unitId: unit.id, kind: 'smokeAlarm', quantity: 1 })
+    const work = await post<{ id: string }>(s, '/api/works', { equipmentId: alarm.id, kind: 'repair', doneOn: '2025-01-01' })
+    const doc = await (await upload(s, { kind: 'sonstiges', date: '2025-01-01', workId: work.id, title: 'Rechnung' }, [PDF, 'r.pdf'])).json() as StoredDocument
+    assert.equal(doc.equipmentId, alarm.id)
+    await lock(s, doc.id)
+    const r = await restore(s, backup)
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+    const [kept] = await list(s)
+    assert.equal(kept?.id, doc.id)
+    assert.equal(kept.equipmentId, null, 'das Gerät gibt es im eingespielten Stand nicht')
+    assert.equal(kept.workId, null, 'die Arbeit gibt es im eingespielten Stand nicht')
+    assert.equal(kept.unitId, unit.id)
+  } finally {
+    s.stop()
+  }
+})
