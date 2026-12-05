@@ -3032,10 +3032,11 @@ function randomRoundingSnapshot(rnd: Rng, i: number) {
     const day = `2025-${String(1 + Math.floor(dev() * 12)).padStart(2, '0')}-${String(1 + Math.floor(dev() * 28)).padStart(2, '0')}`
     equipment.push({ id: `g${equipment.length}`, unitId: u.id, kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 1 + Math.floor(dev() * 5), installedOn: dev() < 0.3 ? day : '2019', removedOn: dev() < 0.15 ? day : null, ownership: dev() < 0.1 ? 'tenant' : dev() < 0.2 ? 'rented' : null, responsible: null })
   }
-  for (const c of snapshot.costItems) {
-    if (isNotAllocable(c.category) || c.category === 'Heizung und Warmwasser' || c.key === 'amounts' || dev() >= 0.25) continue
-    c.key = 'devices'
-    c.deviceKind = 'smokeAlarm'
+  // Zusätzliche Positionen statt umgeschriebener (Durchsicht K4): Die übrigen Schlüssel behalten ihre Fälle.
+  const extra = Math.floor(dev() * 3)
+  for (let k = 0; k < extra; k++) {
+    const cents = (1 + Math.floor(dev() * 200000)) * (dev() < 0.1 ? -1 : 1)
+    snapshot.costItems.push({ id: `geraete${k}`, period: snapshot.period.key, category: 'Sonstige Betriebskosten', description: `Wartung Melder ${k}`, amountCents: cents, key: 'devices', deviceKind: 'smokeAlarm' })
   }
   return equipment.length > 0 ? { ...snapshot, equipment } : snapshot
 }

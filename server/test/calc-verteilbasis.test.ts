@@ -302,12 +302,13 @@ function randomSource(rnd: Rng): WithDevices {
       })
     }
   }
-  for (const c of costItems) {
-    if (c.key === 'amounts' || c.category === 'Heizung und Warmwasser' || dev() >= 0.3) continue
-    c.key = 'devices'
-    c.deviceKind = 'smokeAlarm'
-    c.externalBasis = undefined
+  // Zusätzliche Positionen statt umgeschriebener (Durchsicht K4): Die übrigen Schlüssel behalten ihre Fälle.
+  const extra = Math.floor(dev() * 3)
+  for (let k = 0; k < extra; k++) {
+    const c = item({ id: `geraete${k}`, category: 'Sonstige Betriebskosten', amountCents: (1 + Math.floor(dev() * 200000)) * (dev() < 0.1 ? -1 : 1), key: 'devices', deviceKind: 'smokeAlarm' })
+    if (dev() < 0.3) c.participantUnitIds = units.filter(() => dev() < 0.6).map((u) => u.id)
     if (dev() < 0.5) c.keyAgreedTenancyIds = tenancies.filter(() => dev() < 0.5).map((t) => t.id)
+    costItems.push(c)
   }
   return { ...source({ units, tenancies, costItems }), ...(equipment.length > 0 ? { equipment } : {}) }
 }
