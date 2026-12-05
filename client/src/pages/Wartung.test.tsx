@@ -140,3 +140,17 @@ test('Rauchwarnmelder für alle Wohnungen: ohne Zimmer und Garage', async () => 
   expect(within(drawer).queryByLabelText('Zimmer 1')).toBeNull()
   expect(within(drawer).queryByLabelText('Garage')).toBeNull()
 })
+
+// Durchsicht K4: Beim Öffnen holt das Fenster den Datensatz frisch (client/CLAUDE.md, staleRecord.ts); hat ein anderes
+// Fenster inzwischen gespeichert, zeigt es den Stand von jetzt und schickt ihn als gesehen mit.
+test('Bearbeiten holt den Datensatz beim Öffnen frisch', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  await screen.findByRole('button', { name: '✎ Bearbeiten: Einbauküche' })
+  listed = listed.map((e) => (e.id === 'kitchen' ? { ...e, label: 'Küche aus dem anderen Fenster' } : e))
+  fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten: Einbauküche' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Einbauküche bearbeiten' })
+  await vi.waitFor(() => expect((within(drawer).getByLabelText(/^Bezeichnung/) as HTMLInputElement).value).toBe('Küche aus dem anderen Fenster'))
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await vi.waitFor(() => expect(sent.some((x) => x.method === 'PUT')).toBe(true))
+  expect(sent.find((x) => x.method === 'PUT')?.body).toMatchObject({ ifUnchanged: { label: 'Küche aus dem anderen Fenster' } })
+})

@@ -2,15 +2,15 @@
 // genügt)“ offen, alles Weitere zugeklappt unter „Weitere Angaben“ (Bezeichnung, Hersteller, Modell, Zustand, Eigentum
 // mit den Angaben zum Mieter, Zuständigkeit, Heizanlage, Notiz, „Ausgebaut am“ und die Fragen der Art mit „Weiß ich
 // nicht“). Logik in equipmentForm.ts. Anlegen über `POST /api/equipment`, mit `eq` Bearbeiten über `PUT` mit dem Stand
-// beim Öffnen (`ifUnchanged`).
-import { useRef, useState } from 'react'
+// beim Öffnen (`ifUnchanged`); beim Öffnen holt es den Datensatz frisch (`useSeenRecord`, Durchsicht K4).
+import { useState } from 'react'
 import { api, errorText } from '../api'
 import {
   CONDITION_OPTIONS, EQUIPMENT_STALE_FIELDS, HOUSE, OWNERSHIP_OPTIONS, answerOptions, emptyEquipmentForm, equipmentFormBody, equipmentKindOptions,
   formFromEquipment, kindForPlace, placeOptions, responsibleOptions, takesHeatingPlant, tenantOptions, withKind, type EquipmentField, type EquipmentFormState,
 } from '../equipmentForm'
 import { withProperty } from '../property'
-import { ifUnchanged, isStale, staleText } from '../staleRecord'
+import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
 import { EQUIPMENT_QUESTIONS } from '../../../shared/equipment.ts'
 import { kindSpec } from '../../../shared/maintenance/catalog.ts'
 import type { Equipment, HeatingPlant, PropertyKind, Tenancy, Unit } from '../../../shared/types.ts'
@@ -45,7 +45,16 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
   const start = eq ? formFromEquipment(eq) : emptyEquipmentForm(place)
   const [form, setForm] = useState<EquipmentFormState>(() => (removeOn ? { ...start, removedOn: removeOn } : start))
   const [extrasOpen, setExtrasOpen] = useState(() => removeOn !== undefined || hasExtras(form))
-  const seen = useRef(eq)
+  // Der Stand beim Öffnen, frisch geholt: Weicht er von der Liste ab und hat der Nutzer noch nichts getan, zeigt das
+  // Fenster ihn (client/CLAUDE.md, „Ein Formular, das einen Datensatz ganz schickt …“).
+  const seen = useSeenRecord(eq?.id, eq ? [eq] : [], {
+    load: () => api<Equipment[]>(withProperty('/api/equipment', propertyId)),
+    adopt: (now) => {
+      const next = formFromEquipment(now)
+      setUnitId(now.unitId ?? HOUSE)
+      setForm(removeOn ? { ...next, removedOn: removeOn } : next)
+    },
+  })
   const errors = useFormError<EquipmentField>()
   const saving = useSaving()
   const toast = useToast()
