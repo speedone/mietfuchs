@@ -26,6 +26,7 @@ function planFor(d: TenancyImportDecisions): TenancyImportPreview {
       personHistory: [{ from: '2024-03-01', persons: 2 }], baseRents: [{ from: '2024-03', monthlyCents: 65000 }],
       prepayments: [{ from: '2024-03', monthlyCents: 18000 }, { from: '2025-01', monthlyCents: 20000 }],
       message: 'Dieses Mietverhältnis überschneidet sich in derselben Wohnung mit „Vormieter“ vom 01.03.2024 bis 31.03.2024.',
+      note: 'Die Heizkosten dieser Wohnung rechnet die Heizanlage „Gaskessel“ mit eigener Heizvorauszahlung ab.',
     }),
     entry([5], 'rejected', { message: 'Zeile 5: Die Personenzahl zum Einzug fehlt.' }),
   ]
@@ -89,6 +90,8 @@ test('Vorschau, Wohnungswahl und Bestätigung planen neu; „Einlesen“ schickt
   expect(sent[0]?.url).toBe('/api/import/tenancies/plan?property=objekt-1')
   expect(within(lineOf(5)).getByText('abgelehnt')).toBeTruthy()
   expect(within(lineOf(3)).getByText('Vorauszahlung 180,00 €, 200,00 € ab 01.2025')).toBeTruthy()
+  // Integrationsdurchsicht 0.21 K4: der Hinweis zur Heizvorauszahlung steht beim Mietverhältnis, er sperrt nichts.
+  expect(within(lineOf(3)).getByText(/mit eigener Heizvorauszahlung ab/)).toBeTruthy()
   expect(einlesen().disabled).toBe(true)
 
   const select = screen.getByLabelText<HTMLSelectElement>(/Welche Wohnung ist „Dachgeschoss“/)

@@ -4201,6 +4201,9 @@ export type TenancyImportEntry = {
   startText: string
   status: TenancyImportStatus
   message?: string
+  // Ein Hinweis, der nichts sperrt (Integrationsdurchsicht 0.21 K4): Die Anlage der Wohnung rechnet die Heizkosten mit
+  // eigener Heizvorauszahlung ab, die Vorauszahlung der Tabelle wird aber als NK-Vorauszahlung angelegt.
+  note?: string
   choiceKey?: string
   confirmed?: boolean
   // Was gelesen wurde (fehlt, wo die Zeilen es nicht hergeben).

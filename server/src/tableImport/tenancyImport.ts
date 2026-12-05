@@ -120,6 +120,9 @@ export type TenancyImportChecks = {
   closedAt: (span: { start: string; end: string | null }) => string | null
   // Ebenso die Heizperiode einer abgeschlossenen getrennten Heizkostenabrechnung einer Anlage, die die Wohnung versorgt.
   heatingClosedAt: (unitId: string, span: { start: string; end: string | null }) => string | null
+  // Der Name der Anlage, die die Heizkosten der Wohnung mit eigener Heizvorauszahlung abrechnet (`separateHeatingPlant`
+  // in shared/heatingPeriod.ts), sonst `null`; nur für den Hinweis (Integrationsdurchsicht 0.21 K4).
+  separateHeatingAt: (unitId: string) => string | null
   // Was der Wächter beim Speichern ablehnte (db/repository.ts, `tenancyRefusal`), als Satz; sonst `null`.
   refusal: (body: TenancyWrite) => Promise<string | null>
 }
@@ -397,6 +400,16 @@ export async function planTenancyImport(
     r.entry.status = 'question'
     r.entry.message = `Dieses Mietverhältnis überschneidet sich in derselben Wohnung mit ${parts.join(' und ')}. Für diese Zeit trügen beide Mieter die Nebenkosten der Wohnung voll, und die Abrechnung meldet es als Fehler. Ist ein Datum vertippt, berichtigen Sie bitte die Tabelle.`
     r.entry.confirmed = confirmed.has(r.entry.lines[0] ?? 0)
+  }
+
+  // Hinweis, kein Befund: Die Tabelle kennt nur eine Vorauszahlung. Rechnet die Anlage der Wohnung die Heizkosten mit
+  // eigener Heizvorauszahlung ab, steckt sie meist darin; das Formular fragt sie eigens ab, das Einlesen nicht.
+  for (const r of read) {
+    const w = r.write
+    if (!w || !(r.entry.status === 'new' || r.entry.status === 'question') || !w.prepayments.some((p) => p.monthlyCents > 0)) continue
+    const plant = checks.separateHeatingAt(w.unitId)
+    if (plant === null) continue
+    r.entry.note = `Die Heizkosten dieser Wohnung rechnet die Heizanlage „${plant}“ mit eigener Heizvorauszahlung ab. Die Vorauszahlung der Tabelle wird als NK-Vorauszahlung angelegt. Ist die Heizvorauszahlung darin enthalten, tragen Sie sie nach dem Einlesen in den Stammdaten unter „Mietverhältnisse“ in der Staffel „Heizvorauszahlung je Monat“ ein und senken Sie die NK-Vorauszahlung um denselben Betrag.`
   }
 
   for (const r of read) entries.push(r.entry)

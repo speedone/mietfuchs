@@ -1326,6 +1326,10 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
   erfasstes Mietverhältnis ändert das Einlesen nie. **Abgeschlossen**: berührt die Spanne Einzug bis Auszug einen
   abgeschlossenen Zeitraum der Betriebskostenabrechnung des Objekts oder eine abgeschlossene getrennte Heizkostenabrechnung (Weg d) einer Anlage, die die Wohnung versorgt, abgelehnt; ebenso ein Stand eines Heizkostenverteilers, Wärme- oder Warmwasserzählers der versorgten Wohnung oder jedes Zählers der Anlage (Versorgung, Wärme fürs Warmwasser, Wärme gesamt) in einer solchen Heizperiode ([tableImport/heatingClosed.ts](tableImport/heatingClosed.ts); strenger als das Formular, das dort nur den Versorgungszähler sperrt, wie beim Abschluss der Betriebskosten). Der Rumpf ist der des Formulars (`persons`
   = letzte Stufe); Kaution, Kontakt, IBAN, Art der Miete, Pauschalen und Heizstaffeln kommen nie aus der Tabelle.
+  Rechnet die Anlage der Wohnung die Heizkosten mit eigener Heizvorauszahlung ab (`separateHeatingPlant` in
+  shared/heatingPeriod.ts, dieselbe Regel wie das Formular), trägt ein Mietverhältnis mit Vorauszahlung den Hinweis
+  `note` (sperrt nichts): Die Vorauszahlung wird als NK-Vorauszahlung angelegt, die Heizvorauszahlung ist von Hand in
+  der Staffel nachzutragen (Integrationsdurchsicht 0.21 K4).
   Schreiben über `insertTenancies` (eine Transaktion, Verlauf „N Mietverhältnisse aus einer Tabelle eingelesen“). Tests:
   tenancy-import.test.ts, api-tabelle-mietverhaeltnisse.test.ts. **Offen** (#695): Wohnungen mit Fläche und Zahlungen
   einlesen; Formate der Tabellenprogramme außer CSV (keine zusätzliche Abhängigkeit).

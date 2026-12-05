@@ -135,6 +135,20 @@ export function servesUnit(plant: { units: readonly { unitId: string }[] | null 
   return plant.units.some((u) => u.unitId === unit.id || (flat !== null && u.unitId === flat))
 }
 
+// Die Anlage, die die Heizkosten der Wohnung getrennt abrechnet (offene Spanne nach Weg d oder H = P mit getrennter
+// Vorauszahlung): Dann führt das Mietverhältnis eine eigene Heizvorauszahlung. Für den Satz am Mietverhältnis (Oberfläche)
+// und den Hinweis beim Einlesen aus einer Tabelle (server/src/tableImport/tenancyImport.ts).
+export function separateHeatingPlant<P extends Pick<HeatingPlant, 'units' | 'separateSpans' | 'separateSettlement' | 'periodStartMonth'> & { endsOn?: string | null }>(
+  unit: Pick<Unit, 'id' | 'noConnection'> & { parentUnitId?: string | null }, plants: readonly P[],
+): P | null {
+  // Nach einem Kesseltausch die laufende Anlage: An ihr steht, was die zweite Vorauszahlung deckt, und die Abrechnung
+  // liest es dort (`coversWater` in calc.ts). Die erste der Liste wäre die stillgelegte (Nachprüfung von #712).
+  const serving = plants.filter((p) => servesUnit(p, unit))
+  const plant = serving.find((p) => (p.endsOn ?? null) === null) ?? serving[0]
+  if (!plant) return null
+  return plant.separateSpans.some((s) => s.until === null) || (!hasOwnRhythm(plant) && plant.separateSettlement === true) ? plant : null
+}
+
 // Kesseltausch (Heizung PR 9): Zwei Anlagen hängen zusammen, wenn die eine die andere ersetzt, auch über
 // mehrere Täusche hinweg (A → A2 → A3, Durchsicht von #238, C1). Sie dürfen dieselben Wohnungen versorgen,
 // denn sie heizen nacheinander.

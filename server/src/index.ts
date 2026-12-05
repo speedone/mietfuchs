@@ -44,7 +44,7 @@ import { effectiveLandlord } from '../../shared/landlord.ts'
 import { frozenStepLetters, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type AnnouncedBefore, type StepInput } from './prepaymentSteps.ts'
 import { blockingErrors } from '../../shared/notices.ts'
 import { sentAtProblem, sentAtProblemText } from '../../shared/sentAt.ts'
-import { heatingChoices, plantRules, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
+import { heatingChoices, plantRules, separateHeatingPlant, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { extractFromFile, classifyDocType, extractMeterReading, toExtraction, type AskProgressEvent, type AskStats } from './extract.ts'
 import { isEInvoiceDocument, readEInvoice, viewEInvoice, type EInvoiceResult } from './eInvoice/index.ts'
 import { normalizeAmounts } from './invoiceAmounts.ts'
@@ -1442,6 +1442,10 @@ async function tenancyTablePlanOf(db: Database, req: Request): Promise<TenancyTa
       return hit ? periodLabel(hit) : null
     },
     heatingClosedAt: (unitId, span) => heatingClosedForTenancy(unitId, span, heating.periods, heating.plants, scoped.units),
+    separateHeatingAt: (unitId) => {
+      const unit = scoped.units.find((u) => u.id === unitId)
+      return unit ? separateHeatingPlant(unit, heating.plants)?.name ?? null : null
+    },
     refusal: (body) => tenancyRefusal(db, body),
   })
   return { plan, token: tenancyImportToken(plan, decisions) }
