@@ -79,3 +79,12 @@ test('eigener Abstand: kein Feld bei der Zwischenprüfung des Aufzugs', () => {
   expect(intervalRule(item({ id: 'e1:elevator.interim', dutyKey: 'elevator.interim', intervalMonths: 12 }))).toBeNull()
   expect(intervalHint(item({ id: 'e1:elevator.interim', dutyKey: 'elevator.interim', intervalMonths: 12 }))).toBeNull()
 })
+
+// Durchsicht K4: Den Termin des Kehrens legt der Feuerstättenbescheid fest (kuo.intervals, § 14a SchfHwG): kein Feld, der
+// Server lehnt ab. Die Abgasmessung ist eine gesetzliche Frist in Kalenderjahren (§ 15 1. BImSchV): kürzer geht.
+test('eigener Abstand: kein Feld beim Kehren, nur kürzer bei der Abgasmessung in Kalenderjahren', () => {
+  const calendarYears = { rank: 'due' as const, intervalMonths: null, calendarYears: true }
+  expect(intervalRule(item({ ...calendarYears, dutyKey: 'heating.chimney' }))).toBeNull()
+  expect(intervalRule(item({ ...calendarYears, dutyKey: 'stove.chimney' }))).toBeNull()
+  expect(intervalRule(item({ ...calendarYears, dutyKey: 'heating.measurement' }))).toBe('shorter')
+})

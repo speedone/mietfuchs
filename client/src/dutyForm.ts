@@ -38,10 +38,11 @@ export const asksOptimization = (item: Pick<DutyListItem, 'dutyKey'>): boolean =
 // Ein eigener Abstand nur, wo `dutiesOf` ihn rechnet: bei einer Empfehlung und einer Pflicht ohne festen Abstand frei
 // (dort ist der Abstand eine Herstellerangabe, die Angabe am Gerät geht vor, Durchsicht S2), bei einer gesetzlichen Frist
 // nur kürzer; eine Information und eine Pflicht aus `OWN_INTERVAL_REFUSED` haben keinen.
-export function intervalRule(item: Pick<DutyListItem, 'dutyKey' | 'rank' | 'intervalMonths' | 'setting'>): 'free' | 'shorter' | null {
+export function intervalRule(item: Pick<DutyListItem, 'dutyKey' | 'rank' | 'intervalMonths' | 'calendarYears' | 'setting'>): 'free' | 'shorter' | null {
   if (Object.hasOwn(OWN_INTERVAL_REFUSED, item.dutyKey)) return null
   if (item.rank === 'recommended' || item.rank === 'dutyNoInterval') return 'free'
-  if (item.rank === 'due' && (item.intervalMonths !== null || item.setting?.intervalMonths != null)) return 'shorter'
+  // Auch eine Frist in Kalenderjahren nimmt einen kürzeren Abstand (Abgasmessung, Durchsicht K4).
+  if (item.rank === 'due' && (item.intervalMonths !== null || item.calendarYears || item.setting?.intervalMonths != null)) return 'shorter'
   return null
 }
 
@@ -51,7 +52,7 @@ export const INTERVAL_HINTS = {
 } as const
 
 // Der Satz am Feld „Eigener Abstand“; `null` ohne Feld.
-export function intervalHint(item: Pick<DutyListItem, 'dutyKey' | 'rank' | 'intervalMonths' | 'setting'>): string | null {
+export function intervalHint(item: Pick<DutyListItem, 'dutyKey' | 'rank' | 'intervalMonths' | 'calendarYears' | 'setting'>): string | null {
   const rule = intervalRule(item)
   if (rule === null) return null
   if (item.rank === 'dutyNoInterval') return 'Leer lassen für den üblichen Abstand. Nennt der Hersteller für dieses Gerät einen kürzeren, tragen Sie ihn hier ein.'

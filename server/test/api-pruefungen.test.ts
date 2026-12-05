@@ -169,6 +169,17 @@ test('Prüfungen: Zwischenprüfung des Aufzugs ohne eigenen Abstand, mit Grund',
   })
 })
 
+// Durchsicht K4: Fenster und Server einig. Kehren: der Bescheid entscheidet, kein eigener Abstand. Abgasmessung: kürzer geht.
+test('Prüfungen: Kehren ohne eigenen Abstand, Abgasmessung kürzer als die Frist in Kalenderjahren', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const heating = await post<Equipment>(s, '/api/equipment', { unitId: null, kind: 'heating', quantity: 1, installedOn: '2010-05-01', answers: { fuel: 'oil', nominalKw4Plus: true } })
+    await refused(await send(s, 'PUT', `/api/equipment/${heating.id}/duties/heating.chimney`, { lastDoneOn: '2026-03-01', intervalMonths: 6 }), 400, /Feuerstättenbescheid.*Termin laut Bescheid oder Prüfbuch/)
+    assert.equal((await send(s, 'PUT', `/api/equipment/${heating.id}/duties/heating.measurement`, { lastDoneOn: '2026-03-01', intervalMonths: 6 })).status, 200)
+    const measurement = (await duties(s)).find((d) => d.equipmentId === heating.id && d.dutyKey === 'heating.measurement')
+    assert.equal(measurement?.nextDue, '2026-09-01')
+  })
+})
+
 test('Demnächst fällig: Pflicht und eigener Termin, ohne Information und ohne Erledigtes', async () => {
   await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
     const unit = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })
