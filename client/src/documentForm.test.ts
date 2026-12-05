@@ -94,9 +94,13 @@ describe('Vorbelegte Art', () => {
     expect(newDocumentKindOptions('foto').some((o) => o.value === '')).toBe(false)
   })
 
-  test('ein Bild wird Foto, solange die Art nicht selbst gewählt ist; der Haken folgt der Art', () => {
+  test('ein Bild wird Foto, solange die Art leer ist; eine vom Ort vorbelegte Art bleibt (Handyfoto des Vertrags)', () => {
     const contract = emptyDocumentForm('2026-06-15', 'mietvertrag')
-    const image = withFile(contract, 'Balkon.JPG', 'image/jpeg')
+    const photographed = withFile(contract, 'Vertrag.jpg', 'image/jpeg')
+    expect(photographed.kind).toBe('mietvertrag')
+    expect(photographed.inTaxZip).toBe(true)
+    expect(withFile(emptyDocumentForm('2026-06-15', 'pruefnachweis'), 'Protokoll.jpg', 'image/jpeg').kind).toBe('pruefnachweis')
+    const image = withFile(emptyDocumentForm('2026-06-15'), 'Balkon.JPG', 'image/jpeg')
     expect(image.kind).toBe('foto')
     expect(image.inTaxZip).toBe(false)
     expect(withFile(emptyDocumentForm('2026-06-15'), 'Keller.heic', '').kind).toBe('foto')

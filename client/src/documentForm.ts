@@ -68,10 +68,11 @@ export const isImageFile = (name: string, type: string): boolean => type.startsW
 export const titleFromFileName = (name: string): string =>
   name.normalize('NFC').replace(/\.[^.]{1,10}$/, '').replace(/_+/g, ' ').trim().slice(0, DOCUMENT_TITLE_MAX)
 
-// Ein Bild wird ein Foto, solange die Art nicht selbst gewählt ist; der Haken folgt der Art.
+// Ein Bild wird ein Foto, solange die Art leer ist; der Haken folgt der Art. Eine Art, die der Ort vorbelegt
+// (Mietvertrag in der Akte, Prüfnachweis an der Prüfung), bleibt: Das Handyfoto des Papiervertrags ist ein Mietvertrag.
 export function withFile(form: DocumentFormState, fileName: string, type = ''): DocumentFormState {
   const titled = form.titleTouched ? form : { ...form, title: titleFromFileName(fileName) }
-  if (form.kindTouched || form.kind === 'notiz' || !isImageFile(fileName, type)) return titled
+  if (form.kindTouched || form.kind !== '' || !isImageFile(fileName, type)) return titled
   return { ...titled, kind: 'foto', inTaxZip: form.inTaxZipTouched ? form.inTaxZip : inTaxZipByDefault('foto') }
 }
 
