@@ -134,6 +134,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   gelten) und „Nach Art“ gelten über alle Objekte und lassen sich als ZIP herunterladen. Am Dokument lassen sich „Gilt
   dauerhaft“ und „Gilt bis“ einstellen. Beim Löschen eines Mietverhältnisses oder einer Wohnung fragen die Stammdaten,
   ob die Dokumente bleiben oder mitgehen. Neue Anleitung: „Unterlagen ablegen und an den Steuerberater geben“.
+- Sicht „Kann weg“ in den Unterlagen ([#802](https://github.com/speedone/mietfuchs/issues/802)): Ordner früherer Mieter
+  erscheinen dort, sobald die Fristen abgelaufen sind, die Mietfuchs kennt (Rückgabe, Verjährung nach der letzten
+  Abrechnung und der Kaution, Festsetzungsfrist der Steuer), nie mit offenem Posten, offener Kaution, Sperre oder einer
+  Abrechnung ohne Versanddatum. Die Sicht listet nur; „Ordner als ZIP herunterladen“ und „Löschen …“ mit Rückfrage je
+  Ordner. Mietfuchs löscht nichts von selbst.
 - Objekte archivieren ([#802](https://github.com/speedone/mietfuchs/issues/802)): Ein verkauftes, übertragenes oder
   selbst bezogenes Objekt lässt sich in der Karte „Objekt“ mit „Archivieren …“ aus dem Alltag nehmen: Übergang von
   Nutzen und Lasten, Grund und beim Verkauf freiwillig der Tag des Kaufvertrags. Das Fenster nennt vorher, was offen

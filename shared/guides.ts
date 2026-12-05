@@ -962,6 +962,7 @@ const GUIDE_DATA = {
     caveats: [
       { text: 'Wer Unternehmer im Sinne des Umsatzsteuergesetzes ist, bewahrt Rechnungen acht Jahre nach Ende des Rechnungsjahres auf; ob das für Sie gilt, klären Sie mit Ihrer Steuerberatung. Mietfuchs löscht nichts von selbst.', norm: '§ 14b Abs. 1 UStG' },
       { text: 'Beim Löschen einer Wohnung oder eines Mietverhältnisses bleiben dessen Dokumente, wenn Sie nichts anderes wählen, in einem Ordner „(gelöscht)“ erhalten.' },
+      { text: 'Unter der Ansicht „Kann weg“ stehen Ordner früherer Mieter, deren Fristen abgelaufen sind, die Mietfuchs kennt. Ob Sie die Unterlagen noch brauchen, entscheiden Sie; gelöscht wird nur mit „Löschen …“ und Rückfrage.', norm: 'Art. 17 DSGVO' },
     ],
     gaps: [
       { text: 'Dokumente lassen sich im Baum nicht mit der Maus zwischen Ordnern ziehen; nehmen Sie „Verschieben nach …“.' },

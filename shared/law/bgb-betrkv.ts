@@ -356,3 +356,34 @@ export const bgbTenantFixturesExcluded: LawParam<boolean, 'eventDate'> = {
   }],
   describe: (v) => (v ? 'vom Mieter auf eigene Kosten geschaffene Ausstattung bleibt außer Betracht' : 'vom Mieter geschaffene Ausstattung zählt mit'),
 }
+
+// **Sicht „Kann weg“** (#802, Rechtsgrundlagen 2026-12-05 Abschnitte 5 und 6, Wortlaut am 05.12.2026 gelesen). Regelmäßige
+// Verjährung drei Jahre (§ 195 BGB), Beginn mit Schluss des Jahres der Entstehung (§ 199 Abs. 1 BGB); Nachforderung und
+// Guthaben aus der Abrechnung entstehen mit Zugang. `eventDate`: der Tag, an dem der Anspruch entsteht.
+export const bgbRegularLimitationYears: LawParam<number, 'eventDate'> = {
+  id: 'bgb.regular-limitation-years',
+  title: 'Regelmäßige Verjährung',
+  norm: '§§ 195, 199 Abs. 1 BGB',
+  timing: 'eventDate',
+  versions: [{
+    value: 3,
+    source: { rank: 'law', cite: '§ 195 BGB; Beginn § 199 Abs. 1 BGB', url: 'https://www.gesetze-im-internet.de/bgb/__195.html', retrieved: '2026-12-05', checked: 'checked' },
+    enacted: '§ 195 BGB',
+  }],
+  describe: (v) => `${v} Jahre ab Schluss des Jahres der Entstehung`,
+}
+
+// Ersatzansprüche des Vermieters nach Rückgabe und Ansprüche des Mieters auf Aufwendungsersatz oder Wegnahme verjähren in
+// sechs Monaten (§ 548 Abs. 1 Satz 1 und 2, Abs. 2 BGB, gelesen am 05.12.2026). `eventDate`: Rückgabe bzw. Ende.
+export const bgbReturnClaimsMonths: LawParam<number, 'eventDate'> = {
+  id: 'bgb.return-claims-months',
+  title: 'Verjährung der Ansprüche nach Rückgabe',
+  norm: '§ 548 BGB',
+  timing: 'eventDate',
+  versions: [{
+    value: 6,
+    source: { rank: 'law', cite: '§ 548 Abs. 1 Satz 1 und 2, Abs. 2 BGB', url: 'https://www.gesetze-im-internet.de/bgb/__548.html', retrieved: '2026-12-05', checked: 'checked' },
+    enacted: '§ 548 BGB',
+  }],
+  describe: (v) => `${v} Monate ab Rückgabe`,
+}

@@ -228,6 +228,11 @@ const SHIPPED: readonly string[] = [
   // Objekte archivieren (#802): Hinweis zu § 23 EStG
   'estg.private-sale-years|||10',
   'practice.private-sale-margin-months|||12',
+  // Sicht „Kann weg“ (#802)
+  'bgb.regular-limitation-years|||3',
+  'bgb.return-claims-months|||6',
+  'ao.assessment-years|||4',
+  'ao.assessment-start-latest-years|||3',
 ]
 
 const current = (): string[] =>

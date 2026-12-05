@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { api, ApiError, errorText, fmtDate, fmtEuro } from '../api'
 import { buildArchiveTree, type ArchiveEntry, type ArchiveInput, type ArchiveNode } from '../../../shared/archiveTree.ts'
 import { formatSerial } from '../../../shared/documents.ts'
+import { DISCARD_CAVEAT, DISCARD_INTRO } from '../../../shared/discard.ts'
 import type { CostItem, StoredDocument } from '../../../shared/types.ts'
 import ArchiveTree from '../components/ArchiveTree'
 import Card from '../components/Card'
@@ -135,6 +136,26 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
     }
   }
 
+  // Sicht „Kann weg“ (#802, 5.1a): löscht nach Rückfrage die Dokumente des Ordners eines früheren Mieters, nie eines mit
+  // Sperre (der Server lehnt es ohnehin ab); die Fristen dahinter rechnet der Server (shared/discard.ts).
+  async function discardFolder(d: Discardable) {
+    const docs = (input?.documents ?? []).filter((x) => x.tenancyId === d.tenancyId && !(x.lockedUntil && x.lockedUntil >= today))
+    const ok = await confirm({
+      title: `Unterlagen von ${d.tenantName} löschen?`,
+      message: `${docs.length === 1 ? '1 Dokument' : `${docs.length} Dokumente`} im Ordner „${d.tenantName}“ (${d.unitName}, ${d.propertyName}) werden gelöscht und liegen danach zwölf Monate im Papierkorb. ${DISCARD_CAVEAT}`,
+      confirmLabel: 'Löschen',
+      danger: true,
+    })
+    if (!ok) return
+    try {
+      for (const doc of docs) await api(withProperty(`/api/documents/${encodeURIComponent(doc.id)}?confirm=1`, doc.propertyId), { method: 'DELETE' })
+      toast('Unterlagen gelöscht.')
+    } catch (err) {
+      toast(errorText(err), 'error')
+    }
+    await reload()
+  }
+
   // „PDF dazulegen“ an einen Eintrag „von Mietfuchs“: Die gedruckte Fassung als Datei, Nummer und Platz bleiben.
   async function attachPdf(e: ArchiveEntry, file: File) {
     const form = new FormData()
@@ -208,6 +229,8 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
                   ? <HitList hits={hits} onShow={show} />
                   : state.view === 'category'
                     ? null
+                  : state.view === 'discard'
+                    ? <DiscardPanel documents={input?.documents ?? []} busy={saving.busy} onDelete={(d) => void saving.run(() => discardFolder(d))} />
                   : state.view === 'year' || state.view === 'kind'
                     ? <ViewPanel tree={tree} input={input} state={state} set={set} onShow={show} />
                     : node
@@ -585,5 +608,48 @@ function MoveDrawer({ entry, targets, onClose, onMoved }: {
           )}
       </div>
     </Drawer>
+  )
+}
+
+// Sicht „Kann weg“ (#802, Entwurf 5.1a): Ordner früherer Mieter, deren Fristen abgelaufen sind (`GET /api/archive/discardable`).
+// Listet nur; „Ordner als ZIP herunterladen“ und „Löschen …“ je Ordner. Mietfuchs löscht nichts von selbst.
+type Discardable = { tenancyId: string; propertyId: string; propertyName: string; unitName: string; tenantName: string; end: string; from: string; documents: number }
+function DiscardPanel({ documents, busy, onDelete }: { documents: readonly StoredDocument[]; busy: boolean; onDelete: (d: Discardable) => void }) {
+  const [list, setList] = useState<Discardable[] | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const count = documents.length
+  useEffect(() => {
+    let alive = true
+    api<Discardable[]>('/api/archive/discardable').then((l) => { if (alive) setList(Array.isArray(l) ? l : []) }, (e) => { if (alive) setFailed(errorText(e)) })
+    return () => { alive = false }
+  }, [count])
+  return (
+    <Card title="Kann weg" level={3}>
+      <p className="m-0">{DISCARD_INTRO}</p>
+      {failed && <p className="m-0 text-red">{failed}</p>}
+      {!failed && list === null && <p className="muted m-0">Wird geprüft …</p>}
+      {list !== null && list.length === 0 && <p className="muted m-0">Kein Ordner eines früheren Mieters, dessen Fristen abgelaufen sind. Ordner mit offenem Posten, Sperre, offener Kaution oder einer Abrechnung ohne Versanddatum erscheinen hier nie.</p>}
+      {list !== null && list.length > 0 && (
+        <Table className="stacked" aria-label="Kann weg">
+          <thead>
+            <tr><th>Mietverhältnis</th><th>Ausgezogen</th><th>Fristen abgelaufen seit</th><th className="num">Dokumente</th><th><span className="sr-only">Aktion</span></th></tr>
+          </thead>
+          <tbody>
+            {list.map((d) => (
+              <tr key={d.tenancyId}>
+                <td data-label="Mietverhältnis">{d.tenantName}<div className="muted cell-sub">{d.unitName} · {d.propertyName}</div></td>
+                <td data-label="Ausgezogen">{fmtDate(d.end)}</td>
+                <td data-label="Fristen abgelaufen seit">{fmtDate(d.from)}</td>
+                <td data-label="Dokumente" className="num">{d.documents}</td>
+                <td className="actions no-print">
+                  <a className="btn small secondary" href={zipHref({ node: `tenancy:${d.tenancyId}` })} download>Ordner als ZIP herunterladen{' '}<span className="sr-only">{d.tenantName}</span></a>
+                  {d.documents > 0 && <button type="button" className="btn small ghost danger-ghost" disabled={busy} onClick={() => onDelete(d)}>Löschen …{' '}<span className="sr-only">{d.tenantName}</span></button>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </Card>
   )
 }

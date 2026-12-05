@@ -68,6 +68,7 @@ import { connect, loadMigrations, type Database, type Executor } from './db/clie
 import { databaseProblem } from './db/errors.ts'
 import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
 import { archiveOpenItems } from '../../shared/archive.ts'
+import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositState } from '../../shared/deposit.ts'
 import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
@@ -2123,6 +2124,55 @@ async function archiveInputOf(db: Database): Promise<ArchiveInput> {
 // Die Seite Unterlagen (#802, Entwurf 5) baut daraus den Baum, sucht und filtert selbst; installationsweit, nur lesend.
 app.get('/api/archive', async (_req, res) => {
   res.json(await readData((db) => archiveInputOf(db)))
+})
+// Sicht „Kann weg“ (#802, Entwurf 5.1a, shared/discard.ts): je beendetem Mietverhältnis der Tag, ab dem sein Ordner angeboten
+// wird, nur lesend. Abgerechnete Perioden sind die mit Kosten oder Abschluss, die das Mietverhältnis berühren; eine davon
+// ohne Versanddatum oder noch laufend sperrt. Getrennte Heizkostenabrechnungen (Weg d) zählen hier nicht.
+app.get('/api/archive/discardable', async (_req, res) => {
+  res.json(await readData(async (db) => {
+    const day = today()
+    const stock = await readStock(db)
+    const properties = await listProperties(db)
+    const documents = await allDocuments(db)
+    const units = stock.units as readonly Unit[]
+    const out: { tenancyId: string, propertyId: string, propertyName: string, unitName: string, tenantName: string, end: string, from: string, documents: number }[] = []
+    for (const property of properties) {
+      const unitById = new Map(units.filter((u) => u.propertyId === property.id).map((u) => [u.id, u]))
+      const ended = (stock.tenancies as readonly Tenancy[]).filter((t) => unitById.has(t.unitId) && t.end !== null && t.end < day)
+      if (ended.length === 0) continue
+      const rules = await rulesForProperty(db, property.id)
+      const costPeriods = new Set((stock.costItems as readonly CostItem[]).filter((c) => c.propertyId === property.id).map((c) => c.period))
+      const closed = (stock.closedSettlements as readonly StoredClosedSettlement[]).filter((c) => c.propertyId === property.id)
+      const entries = await listDepositEntries(db, property.id)
+      const claims = claimsViewOf(stock, property.id, day).claims
+      const arrears = ledgerFactsOfStock(stock, day).arrears
+      for (const t of ended) {
+        const end = t.end as string
+        const sent = periodsBetween(rules, t.start, end)
+          .filter((p) => costPeriods.has(p.key) || closed.some((c) => c.period === p.key))
+          .map((p) => (p.to >= day ? null : closed.find((c) => c.period === p.key)?.sentAt ?? null))
+        const own = entries.filter((e) => e.tenancyId === t.id)
+        const balance = depositState(t, own).balanceCents
+        const outs = own.filter((e) => e.kind === 'applied' || e.kind === 'refunded').map((e) => e.date).sort()
+        const held = own.length === 0 && (t.depositStatus === 'erhalten' || t.depositStatus === 'teilweise')
+        const deposit = own.length === 0 && !held ? null : { settledOn: held || balance > 0 ? null : outs.at(-1) ?? null }
+        const paid = stock.payments.filter((p) => p.tenancyId === t.id).map((p) => p.date).sort()
+        const docs = documents.filter((d) => d.tenancyId === t.id)
+        const from = mayBeDiscardedFrom({
+          end,
+          settlementsSentAt: sent,
+          deposit,
+          openClaims: claims.filter((c) => c.tenancyId === t.id && c.openCents !== 0).length + ((arrears.get(t.id) ?? 0) > 0 ? 1 : 0),
+          lastIncomeOn: paid.at(-1) ?? null,
+          lockedUntil: docs.flatMap((d) => (d.lockedUntil ? [d.lockedUntil] : [])),
+          transferred: !!property.archivedOn && end >= property.archivedOn,
+        }, day)
+        if (from === null || from > day) continue
+        out.push({ tenancyId: t.id, propertyId: property.id, propertyName: property.name, unitName: unitById.get(t.unitId)?.name ?? '', tenantName: t.tenantName, end, from, documents: docs.length })
+      }
+    }
+    return out
+  }))
 })
 app.get('/api/archive/zip', async (req, res) => {
   const node = typeof req.query.node === 'string' && req.query.node !== '' ? req.query.node : null

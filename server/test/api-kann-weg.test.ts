@@ -1,0 +1,55 @@
+// Integrationstests: Sicht „Kann weg“ (#802, Entwurf 5.1a, shared/discard.ts). `GET /api/archive/discardable` nennt je
+// beendetem Mietverhältnis den Tag, ab dem sein Ordner angeboten wird, nur wenn er erreicht ist; löscht nichts. Jeder Server
+// mit NKA_DATA_DIR auf einem Wegwerf-Ordner (startServerIn setzt CI, NKA_UPDATE_URL und NKA_HOST).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import type { Tenancy, Unit } from '../../shared/types.ts'
+import { type Server, startServerIn } from '../testing/api.ts'
+
+type Discardable = { tenancyId: string; from: string; end: string; documents: number }
+const post = <T>(s: Server, url: string, body: unknown) => s.api<T>(url, { method: 'POST', body: JSON.stringify(body) })
+
+async function setup(today: string, sent2021: string | null): Promise<{ s: Server, gone: Tenancy }> {
+  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: today })
+  const eg = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 60, participates: true })
+  const og = await post<Unit>(s, '/api/units', { name: 'OG', areaM2: 60, participates: true })
+  const gone = await post<Tenancy>(s, '/api/tenancies', { unitId: eg.id, tenantName: 'Schulz', persons: 1, start: '2020-01-01', end: '2021-03-31', prepayments: [], prepaymentOverrides: {} })
+  await post(s, '/api/tenancies', { unitId: og.id, tenantName: 'Weber', persons: 1, start: '2020-01-01', end: null, prepayments: [{ from: '2020-01', monthlyCents: 4000 }], prepaymentOverrides: {} })
+  for (const y of [2020, 2021]) await post(s, '/api/costItems', { period: `${y}-01`, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 60000, key: 'area' })
+  assert.equal((await fetch(`${s.base}/api/settlement/2020/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sentAt: '2021-05-01' }) })).status, 201)
+  assert.equal((await fetch(`${s.base}/api/settlement/2021/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sent2021 ? { sentAt: sent2021 } : {}) })).status, 201)
+  // Nachzahlungen bezahlt (2022 eingegangen): kein offener Posten, letzte Einnahme 2022
+  const claims = await s.api<{ claims: { tenancyId: string; openCents: number }[] }>('/api/settlement-claims')
+  for (const c of claims.claims.filter((x) => x.tenancyId === gone.id && x.openCents > 0)) {
+    await post(s, '/api/payments', { tenancyId: gone.id, date: '2022-05-20', amountCents: c.openCents, kind: 'settlement' })
+  }
+  return { s, gone }
+}
+
+test('Kann weg: Auszug 31.03.2021, letzte Abrechnung zugegangen 10.05.2022: Nachzahlung 2022 gezahlt: ab 01.01.2030 (Steuerjahr 2022 + 7), vorher nicht; der laufende Mieter nie', async () => {
+  const { s, gone } = await setup('2030-01-02', '2022-05-10')
+  try {
+    const list = await s.api<Discardable[]>('/api/archive/discardable')
+    assert.deepEqual(list.map((d) => [d.tenancyId, d.from, d.end]), [[gone.id, '2030-01-01', '2021-03-31']])
+  } finally {
+    s.stop()
+  }
+  const early = await setup('2029-12-30', '2022-05-10')
+  try {
+    assert.deepEqual(await early.s.api<Discardable[]>('/api/archive/discardable'), [])
+  } finally {
+    early.s.stop()
+  }
+})
+
+test('Kann weg: eine Abrechnung ohne Versanddatum sperrt', async () => {
+  const { s } = await setup('2031-01-02', null)
+  try {
+    assert.deepEqual(await s.api<Discardable[]>('/api/archive/discardable'), [])
+  } finally {
+    s.stop()
+  }
+})

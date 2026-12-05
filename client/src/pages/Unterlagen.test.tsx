@@ -221,3 +221,34 @@ test('Eintrag „von Mietfuchs“: „Druckansicht“ führt zur Abrechnung, „
   const brief = (await screen.findByRole('link', { name: 'Brief' })).closest('tr') ?? expect.fail('keine Zeile')
   expect(within(brief).queryByRole('button', { name: /Druckansicht/ })).toBeNull()
 })
+
+test('Sicht „Kann weg“ (#802, 5.1a): listet nur, ZIP je Ordner, „Löschen …“ fragt mit den Grenzen und löscht nur Dokumente ohne Sperre', async () => {
+  const gone = (): ArchiveInput => ({
+    ...input(),
+    tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2019-03-01', end: '2021-03-31' } as unknown as Tenancy],
+    documents: [doc({ id: 'vertrag', title: 'Mietvertrag', folderId: null }), doc({ id: 'notiz', title: 'Notiz', folderId: null, file: null })],
+  })
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    sent.push({ url, method, body: null })
+    const answer = url === '/api/archive' ? gone()
+      : url === '/api/archive/discardable' ? [{ tenancyId: 't1', propertyId: 'p1', propertyName: 'Musterstr. 5', unitName: 'EG links', tenantName: 'Schulz', end: '2021-03-31', from: '2030-01-01', documents: 2 }]
+        : { ok: true }
+    return new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+  page()
+  fireEvent.change(await screen.findByLabelText('Ansicht'), { target: { value: 'discard' } })
+  const table = await screen.findByRole('table', { name: 'Kann weg' })
+  expect(screen.getByText(/Mietfuchs löscht nichts von selbst/)).toBeTruthy()
+  const row = within(table).getAllByRole('row')[1] ?? expect.fail('keine Zeile')
+  expect(row.textContent).toMatch(/Schulz/)
+  expect(row.textContent).toMatch(/31\.03\.2021/)
+  expect(row.textContent).toMatch(/01\.01\.2030/)
+  expect(within(row).getByRole('link', { name: /Ordner als ZIP herunterladen/ }).getAttribute('href')).toBe('/api/archive/zip?node=tenancy%3At1')
+  expect(sent.some((s) => s.method === 'DELETE')).toBe(false)
+  fireEvent.click(within(row).getByRole('button', { name: /Löschen …/ }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog.textContent).toMatch(/§ 147a AO/)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
+  await vi.waitFor(() => expect(sent.filter((s) => s.method === 'DELETE').map((s) => s.url)).toEqual(['/api/documents/vertrag?confirm=1&property=p1', '/api/documents/notiz?confirm=1&property=p1']))
+})

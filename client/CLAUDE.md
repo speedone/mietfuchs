@@ -172,6 +172,9 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Einträge „von Mietfuchs“ ohne PDF (`generatedTarget` in documentForm.ts) tragen „Druckansicht“ (App.tsx: Abrechnung des
   Objekts mit dem Zeitraum der Seitenleiste, bzw. Stammdaten mit Fokus `rentIncrease`) und „PDF dazulegen …“
   (`POST /api/documents/:id/attach-pdf`); mit PDF sind sie ein Link wie jedes Dokument.
+  Sicht „Kann weg“ (`view: 'discard'`, `DiscardPanel`): lädt `GET /api/archive/discardable`, listet nur, je Ordner „Ordner
+  als ZIP herunterladen“ (`zipHref` mit `tenancy:<id>`) und „Löschen …“ (Rückfrage mit `DISCARD_CAVEAT`, löscht die
+  Dokumente ohne Sperre einzeln mit `?confirm=1`). Sätze aus shared/discard.ts.
 - **Objekte archivieren** (#802, Entwurf 15, [archiveForm.ts](src/archiveForm.ts), [ArchiveDrawer.tsx](src/components/ArchiveDrawer.tsx)):
   „Archivieren …“ in der Karte „Objekt“ (es gibt dort kein Menü „Mehr“; neben „Objekt löschen …“, auch beim einzigen
   Objekt), Fenster mit Übergang, Grund, Kaufvertrag nur bei „verkauft“, darunter `archiveQuestion`, `privateSaleHint` und
