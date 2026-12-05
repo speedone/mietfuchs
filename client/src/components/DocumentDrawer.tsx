@@ -12,7 +12,7 @@ import {
   DOCUMENT_STALE_FIELDS, documentEditBody, documentFormBody, editKindOptions, emptyDocumentForm, formFromDocument, invoiceHint, lockText,
   newDocumentKindOptions, subjectBody, subjectFields, subjectOf, subjectsWith, withKind, type DocumentField, type SubjectOption,
 } from '../documentForm'
-import { batchOutcomeText, documentBatch, mixedKindHint, withFiles } from '../documentBatch'
+import { batchOutcomeText, documentBatch, mixedKindHint, withFiles, type BatchEntry } from '../documentBatch'
 import { localToday } from '../periodForm'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText } from '../staleRecord'
@@ -51,6 +51,9 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
   const subjects = doc ? subjectsWith(offered, doc) : offered
   const lock = doc ? lockText(doc, today) : null
   const [files, setFiles] = useState<File[]>([])
+  // Nach einem Teilfehler die Rümpfe der gescheiterten Dateien, unverändert für den erneuten Versuch (Durchsicht S6):
+  // neu gebaut aus einer einzelnen Datei verlören sie Art und Datum, die sie im Stapel hatten. Neu gewählte Dateien heben sie auf.
+  const [retry, setRetry] = useState<BatchEntry[] | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const errors = useFormError<DocumentField>()
   const saving = useSaving()
@@ -60,6 +63,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
   const mixed = mixedKindHint(files)
   const choose = (chosen: File[]) => {
     if (chosen.length === 0) return
+    setRetry(null)
     setFiles(chosen)
     setForm(withFiles(form, chosen, today))
   }
@@ -105,14 +109,14 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
       }
       return
     }
-    const batch = documentBatch(form, files, today)
+    const batch = retry && retry.length === files.length ? { bodies: retry } : documentBatch(form, files, today)
     if ('problems' in batch) {
       errors.report(batch.problems)
       return
     }
     // Der Reihe nach: Der Server nimmt je Aufruf eine Datei. Ein Fehler hält die übrigen nicht auf.
     let last: StoredDocument | null = null
-    const failed: { file: File; error: string }[] = []
+    const failed: { file: File; entry: BatchEntry; error: string }[] = []
     for (const [i, entry] of batch.bodies.entries()) {
       const chosen = files[i]
       if (!chosen) continue
@@ -122,7 +126,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
       try {
         last = await api<StoredDocument>(withProperty('/api/documents', propertyId), { method: 'POST', body: data })
       } catch (e) {
-        failed.push({ file: chosen, error: errorText(e) })
+        failed.push({ file: chosen, entry, error: errorText(e) })
       }
     }
     const savedCount = batch.bodies.length - failed.length
@@ -133,6 +137,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
       return
     }
     setFiles(failed.map((f) => f.file))
+    setRetry(failed.map((f) => f.entry))
     errors.show(text)
     if (savedCount > 0) onPartlySaved?.()
   }
@@ -160,7 +165,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
             </Field>
             {files.length > 0 && (
               <ul aria-label="Ausgewählte Dateien" className="m-0">
-                {files.map((f) => <li key={`${f.name}:${f.size}`}>{f.name}</li>)}
+                {files.map((f, i) => <li key={`${i}:${f.name}`}>{f.name}</li>)}
               </ul>
             )}
           </div>

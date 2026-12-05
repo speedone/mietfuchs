@@ -134,3 +134,40 @@ test('Mehrere Dateien: je Datei ein Dokument mit Datum des Schadens; eine gesche
   expect(within(screen.getByRole('list', { name: 'Ausgewählte Dateien' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Decke.jpg'])
   expect(saved).not.toHaveBeenCalled()
 })
+
+test('Durchsicht S6: der erneute Versuch schickt die gescheiterte Datei mit Art und Datum des ersten Versuchs', async () => {
+  let n = 0
+  answer = (_url, method) => {
+    if (method !== 'POST') return json([])
+    n += 1
+    return n === 2 ? json({ error: 'Kurz nicht erreichbar.' }, 503) : json(doc({ id: `neu${n}` }), 201)
+  }
+  const partly = vi.fn()
+  const saved = vi.fn()
+  render(<UIProvider><DocumentDrawer propertyId="p1" subjects={subjects} subject="u:u1" kind="angebot"
+    today="2026-12-05" onSaved={saved} onPartlySaved={partly} onClose={() => {}} /></UIProvider>)
+  const chosen = [new File(['x'], 'Angebot Maler.pdf', { type: 'application/pdf' }), new File(['x'], '2026-03-14_Riss.jpg', { type: 'image/jpeg' })]
+  fireEvent.change(screen.getByLabelText('Datei'), { target: { files: chosen } })
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(partly).toHaveBeenCalled())
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(saved).toHaveBeenCalled())
+  const posts = sent.filter((r) => r.method === 'POST').map((r) => r.body as FormData)
+  expect(posts.map((f) => [(f.get('file') as File).name, f.get('kind'), f.get('title')])).toEqual([
+    ['Angebot Maler.pdf', 'angebot', 'Angebot Maler'],
+    ['2026-03-14_Riss.jpg', 'foto', '2026-03-14 Riss'],
+    ['2026-03-14_Riss.jpg', 'foto', '2026-03-14 Riss'],
+  ])
+  // Das Datum aus dem Dateinamen gilt beim ersten wie beim erneuten Versuch
+  expect(posts.slice(1).map((f) => f.get('date'))).toEqual(['2026-03-14', '2026-03-14'])
+})
+
+test('Dieselbe Datei zweimal gewählt: die Liste hat eindeutige Schlüssel und zeigt beide', () => {
+  const warn = vi.spyOn(console, 'error').mockImplementation(() => {})
+  render(<UIProvider><DocumentDrawer propertyId="p1" subjects={subjects} subject="p" today="2026-12-05" onSaved={() => {}} onClose={() => {}} /></UIProvider>)
+  const same = new File(['x'], 'Bad.jpg', { type: 'image/jpeg' })
+  fireEvent.change(screen.getByLabelText('Datei'), { target: { files: [same, same] } })
+  expect(within(screen.getByRole('list', { name: 'Ausgewählte Dateien' })).getAllByRole('listitem')).toHaveLength(2)
+  expect(warn.mock.calls.some((c) => String(c[0]).includes('same key'))).toBe(false)
+  warn.mockRestore()
+})
