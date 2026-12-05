@@ -7,7 +7,7 @@ import type { CostItem, Property } from '../types'
 import { api, errorText } from '../api'
 import { withProperty } from '../property'
 import { archiveQuestion, privateSaleHint, type ArchiveOpenItem } from '../../../shared/archive.ts'
-import { ARCHIVE_REASON_OPTIONS, archiveBody, archiveFormProblems, emptyArchiveForm, spreadOpenAfter, type ArchiveField, type ArchiveForm } from '../archiveForm'
+import { ARCHIVE_REASON_OPTIONS, archiveBody, archiveCheckUrl, archiveFormProblems, emptyArchiveForm, spreadOpenAfter, type ArchiveField, type ArchiveForm } from '../archiveForm'
 import Drawer from './Drawer'
 import Field from './Field'
 import { useFormError } from './ErrorSummary'
@@ -22,10 +22,16 @@ export default function ArchiveDrawer({ property, onClose, onArchived }: { prope
 
   useEffect(() => {
     let alive = true
-    api<{ items: ArchiveOpenItem[] }>(`/api/properties/${property.id}/archive-check`).then((r) => { if (alive) setOpen(r.items) }, () => { if (alive) setOpen([]) })
     api<CostItem[]>(withProperty('/api/costItems', property.id)).then((r) => { if (alive) setItems(r) }, () => {})
     return () => { alive = false }
   }, [property.id])
+  // Was offen bleibt, gemessen am eingegebenen Übergang (Durchsicht: nicht an heute)
+  const checkUrl = archiveCheckUrl(property.id, form.archivedOn)
+  useEffect(() => {
+    let alive = true
+    api<{ items: ArchiveOpenItem[] }>(checkUrl).then((r) => { if (alive) setOpen(r.items) }, () => { if (alive) setOpen([]) })
+    return () => { alive = false }
+  }, [checkUrl])
 
   const question = form.archivedOn && form.reason
     ? archiveQuestion({ archivedOn: form.archivedOn, archiveReason: form.reason, spreadOpen: spreadOpenAfter(items, form.archivedOn) })

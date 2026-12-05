@@ -83,7 +83,7 @@ import {
 import {
   changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
   findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
-  TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, type CollectionName,
+  TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, isCalendarDay, type CollectionName,
 } from './db/repository.ts'
 import { recordMark } from '../../shared/recordMark.ts'
 import { MeterRestError } from './db/meterRest.ts'
@@ -1126,12 +1126,17 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
     if (!property) return null
     const stock = await readStock(db)
     const day = today()
-    const asOf = property.archivedOn ?? day
+    // Gemessen wird am Übergang: gespeichert, sonst der im Fenster eingegebene (`?archivedOn=`, vor dem Archivieren),
+    // sonst heute.
+    const asked = typeof req.query.archivedOn === 'string' && isCalendarDay(req.query.archivedOn) ? req.query.archivedOn : null
+    const asOf = property.archivedOn ?? asked ?? day
     const upcoming = await upcomingOf(db, stock, propertyId, CALENDAR_HORIZON_DAYS)
-    // Abgelaufen: Ende des Zeitraums vor heute (die Frist liegt `bgb.deadline-months` danach)
+    // Sache des Veräußerers sind nur Zeiträume, die beim Wechsel abgelaufen sind (BGH VIII ZR 168/03, Leitsatz):
+    // Ende bis zum Übergang (`archivedOn` ist der letzte Tag des Veräußerers, wie bei `endsWithTransfer`) und vor heute.
+    // Den laufenden Zeitraum regelt der Kaufvertrag; das sagt die Rückfrage (`archiveQuestion`), nicht diese Liste.
     const rules = await rulesForProperty(db, propertyId)
     const ended = (key: PeriodKey) => periodOfKey(rules, key)?.to ?? day
-    const openSettlements = upcoming.items.flatMap((i) => (i.kind === 'settlement' && ended(i.period) < day ? [{ label: i.label, deadline: i.date }] : []))
+    const openSettlements = upcoming.items.flatMap((i) => (i.kind === 'settlement' && ended(i.period) < day && ended(i.period) <= asOf ? [{ label: i.label, deadline: i.date }] : []))
     const unitIds = new Set((stock.units as readonly Unit[]).filter((u) => u.propertyId === propertyId).map((u) => u.id))
     const tenancies = (stock.tenancies as readonly Tenancy[]).filter((t) => unitIds.has(t.unitId) && (t.end === null || t.end >= asOf))
     const entries = await listDepositEntries(db, propertyId)

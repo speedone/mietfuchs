@@ -17,8 +17,8 @@ const send = (s: Server, method: string, url: string, body?: unknown) =>
   fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 const post = <T>(s: Server, url: string, body: unknown) => s.api<T>(url, { method: 'POST', body: JSON.stringify(body) })
 
-async function setup(): Promise<{ s: Server, p: Property, other: Property, t: Tenancy }> {
-  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: TODAY })
+async function setup(today: string = TODAY): Promise<{ s: Server, p: Property, other: Property, t: Tenancy }> {
+  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: today })
   const [p] = await s.api<Property[]>('/api/properties')
   if (!p) return assert.fail('kein Objekt')
   await s.api(`/api/properties/${p.id}`, { method: 'PUT', body: JSON.stringify({ purchaseContractOn: '2018-03-01' }) })
@@ -97,6 +97,28 @@ test('Archiviert 30.06.2026, Erstattung 2027 gezahlt: Steuer 2027 und Gesamtsich
     const row = overview.rows.find((r) => r.propertyId === p.id)
     assert.ok(row, 'Objekt fehlt in der Gesamtsicht 2027')
     assert.equal(row.archivedOn, '2026-06-30')
+  } finally {
+    s.stop()
+  }
+})
+
+test('Archiviert 30.06.2026, heute 2028: Prüfung nennt nur den beim Übergang abgelaufenen Zeitraum, keine Frist für 2027 (VIII ZR 168/03)', async () => {
+  const { s, p } = await setup('2028-10-15')
+  try {
+    for (const period of ['2026-01', '2027-01']) {
+      await post(s, `/api/costItems?property=${p.id}`, { period, category: 'Grundsteuer', description: `Grundsteuer ${period}`, amountCents: 60000, key: 'area' })
+    }
+    const settlementsOf = (check: { items: ArchiveOpenItem[] }) => check.items.filter((i) => i.kind === 'settlement').map((i) => /Abrechnung (\S+)/.exec(i.text)?.[1])
+    // Vor dem Archivieren: die Prüfung rechnet mit dem eingegebenen Übergang, nicht mit heute
+    const ahead = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2026-06-30`)
+    assert.deepEqual(settlementsOf(ahead), ['2025'])
+    await send(s, 'PUT', `/api/properties/${p.id}/archive`, { archivedOn: '2026-06-30', reason: 'verkauft' })
+    const check = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check`)
+    assert.deepEqual(settlementsOf(check), ['2025'])
+    const upcoming = await s.api<UpcomingDeadlines>(`/api/upcoming?property=${p.id}`)
+    const ids = upcoming.items.map((i) => i.id)
+    assert.ok(!ids.includes('settlement:2027-01'), ids.join(', '))
+    assert.doesNotMatch(await (await fetch(`${s.base}/api/calendar.ics?property=${p.id}`)).text(), /Abrechnung 2027/)
   } finally {
     s.stop()
   }

@@ -1,11 +1,16 @@
 // Objekte archivieren (#802, Entwurf 15): Formular, Rumpf, Auswahllisten und Banner ohne Oberfläche.
 import { describe, expect, it } from 'vitest'
 import type { CostItem, Property } from './types'
-import { archiveBody, archiveCockpitLine, archiveFormProblems, archivedBanner, emptyArchiveForm, propertyGroups, spreadOpenAfter } from './archiveForm'
+import { archiveBody, archiveCheckUrl, archiveCockpitLine, archiveFormProblems, archivedBanner, emptyArchiveForm, propertyGroups, spreadOpenAfter } from './archiveForm'
 
 const p = (id: string, name: string, archivedOn?: string): Property => ({ id, name, kind: 'mfh', address: '', ...(archivedOn ? { archivedOn, archiveReason: 'verkauft' as const } : {}) }) as Property
 
 describe('archiveForm', () => {
+  it('fragt die Prüfung mit dem eingegebenen Übergang, ohne gültigen Tag ohne Angabe', () => {
+    expect(archiveCheckUrl('o1', '2026-06-30')).toBe('/api/properties/o1/archive-check?archivedOn=2026-06-30')
+    expect(archiveCheckUrl('o1', '')).toBe('/api/properties/o1/archive-check')
+    expect(archiveCheckUrl('o1', '2026-6')).toBe('/api/properties/o1/archive-check')
+  })
   it('verlangt Übergang und Grund, Kaufvertrag nur beim Verkauf und nicht nach dem Übergang', () => {
     expect(archiveFormProblems(emptyArchiveForm())).toEqual({ archivedOn: expect.stringMatching(/Übergang/), reason: expect.stringMatching(/Grund/) })
     expect(archiveFormProblems({ archivedOn: '2026-06-30', reason: 'verkauft', saleContractOn: '2026-07-01' })).toEqual({ saleContractOn: expect.stringMatching(/vor dem Übergang|nach dem Übergang/) })

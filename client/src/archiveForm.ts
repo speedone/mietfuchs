@@ -10,6 +10,11 @@ export type ArchiveField = 'archivedOn' | 'reason' | 'saleContractOn'
 
 export const emptyArchiveForm = (): ArchiveForm => ({ archivedOn: '', reason: '', saleContractOn: '' })
 
+// Die Prüfung im Fenster rechnet mit dem eingegebenen Übergang (abgelaufen ist, was bis dahin endete), solange keiner
+// eingegeben ist, mit heute.
+export const archiveCheckUrl = (propertyId: string, archivedOn: string): string =>
+  `/api/properties/${encodeURIComponent(propertyId)}/archive-check${/^\d{4}-\d{2}-\d{2}$/.test(archivedOn) ? `?archivedOn=${archivedOn}` : ''}`
+
 export const ARCHIVE_REASON_OPTIONS: readonly { value: ArchiveReason; label: string }[] =
   (Object.keys(ARCHIVE_REASON_LABELS) as ArchiveReason[]).map((value) => ({ value, label: ARCHIVE_REASON_LABELS[value] }))
 

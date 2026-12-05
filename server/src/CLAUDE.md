@@ -1295,12 +1295,14 @@ components/TenancyFileDrawer.tsx (Akte).
   - **Objekte archivieren** (PR 3, Entwurf 15, shared/archive.ts, [db/archive.ts](db/archive.ts)): `PUT
     /api/properties/:id/archive` (PUT statt PATCH, weil Verlauf und Wächter nur POST, PUT und DELETE kennen) mit
     `archivedOn`, `reason`, `saleContractOn` (nur bei „verkauft“), `archivedOn: null` stellt wieder her und leert alle
-    drei; `PUT /api/properties/:id` ändert sie nie. `GET /api/properties/:id/archive-check` (nur lesend): abgelaufene
-    Zeiträume ohne versandte Abrechnung (aus `upcomingOf`), Kaution je am Übergang laufendem Mietverhältnis, Belege ohne
+    drei; `PUT /api/properties/:id` ändert sie nie. `GET /api/properties/:id/archive-check` (nur lesend): Zeiträume
+    ohne versandte Abrechnung, die bis zum Übergang endeten (BGH VIII ZR 168/03; `archivedOn` ist der letzte Tag des
+    Veräußerers; vor dem Archivieren `?archivedOn=` aus dem Fenster, sonst heute; aus `upcomingOf`), Kaution je am Übergang laufendem Mietverhältnis, Belege ohne
     Position, offene Posten. **Harte Regel**: Abrechnung, Mietkonto, Steuer, Schnappschuss und Steuer-ZIP lesen die
     Spalten nie (archive-invariant.test.ts, 50 Bestände und Wächter am Quelltext); `upcomingDeadlines` lässt `duty`,
     `dutiesMissingDate`, `custom`, `calibration`, `rentStep`, `rentIncrease` nach dem Übergang weg (`endsWithTransfer`,
-    auch in der Kalenderdatei), Fristen der Abrechnung, Einwendung, Kaution und Zustimmung bleiben. Die Gesamtsicht der
+    auch in der Kalenderdatei), Fristen der Abrechnung, Einwendung, Kaution und Zustimmung bleiben, die Abrechnungsfrist nur für Zeiträume,
+    die bis zum Übergang beginnen. Die Gesamtsicht der
     Steuer trägt `archivedOn` an der Zeile. `archivedOn` ist der Übergang von Nutzen und Lasten, nie der Wechsel des
     Vermieters (Grundbuch, § 566 Abs. 1, § 873 Abs. 1 BGB). Register `estg.private-sale-years`,
     `practice.private-sale-margin-months`. Tests: archive.test.ts, api-archivieren.test.ts.

@@ -113,6 +113,8 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
     for (const p of periodsBetween(input.rules, first, today)) {
       // Der laufende Zeitraum nur im Kalender (Entwurf 9.3); im Cockpit läge seine Frist ohnehin hinter dem Fenster.
       if (compareText(p.to, today) >= 0 && !calendar) continue
+      // Archiviert: Ein Zeitraum, der erst nach dem Übergang beginnt, ist nicht mehr Sache dieses Vermieters
+      if (endsWithTransfer(p.from, input.archivedOn)) continue
       const heatingCost = hasHeatingCost(input.costItems, p)
       // Die Regel der Berechnung (`getsSettlement`) mit dem Anlass im Restfall „Mieter heizt selbst“ (#756)
       const needed = input.tenancies.some((t) => mayGetSettlementIn(t, p, heatingCost) && compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
