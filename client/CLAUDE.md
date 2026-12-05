@@ -153,6 +153,18 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Eintrag; ändert sich die Ausstattung, lädt der Reiter neu (`stamp`). In der Übersicht über alle Objekte steht ein Termin
   für alle Objekte einmal („Alle Objekte“) und öffnet sich im gewählten Objekt. Tests: dutyView.test.ts, dutyForm.test.ts,
   pages/wartungPruefungen.test.tsx.
+  **Reiter „Arbeiten“ und „Kosten je Wohnung“** (PR 5, [WartungArbeiten.tsx](src/pages/WartungArbeiten.tsx),
+  [WartungKosten.tsx](src/pages/WartungKosten.tsx), Logik in [workForm.ts](src/workForm.ts)): Arbeiten und
+  Kostenpositionen lädt die Seite mit der Ausstattung; das Fenster „Arbeit“ ([WorkDrawer.tsx](src/components/WorkDrawer.tsx),
+  frisch geholt, `ifUnchanged`) hält die Seite für alle Wege: „+ Arbeit anlegen“, ✎ in der Liste, „Arbeit eintragen“ im
+  Menü „Mehr“ jeder Gerätezeile (Ort vorbelegt) und jeder Prüfung (`DutyGroupCard` mit `onWork`/`onDocument`; Gerät,
+  Pflicht und Art „Prüfung“ vorbelegt). **Kein Betrag im Fenster**: Es verknüpft Kostenpositionen des Objekts um das Jahr
+  der Arbeit (`workCostChoices`) und sagt, dass der Betrag auf der Seite Kosten oder über den Beleg entsteht. „Dokument
+  ablegen“ öffnet DocumentDrawer mit dem Gerät als Bezug (`equipmentSubjectOptions`, Wert `e:<Gerät>`). „Kosten je
+  Wohnung“ lädt `GET /api/costs-by-unit` für das Kalenderjahr (`CalendarYearSelect`, Ausnahme in S18 wie Mietkonto und
+  Steuer), zeigt `Chart` gestapelt (Betriebskosten, Erhaltung) mit seiner Tabelle, die Positionen je Einheit unter
+  `<details>` und „Als CSV exportieren“; gerechnet wird nichts. Eine Jahresauswahl in der Liste der Arbeiten gibt es
+  nicht (S18). Tests: workForm.test.ts, pages/wartungArbeiten.test.tsx.
 - **Seite „Kontoauszug“** (#188, [pages/Kontoauszug.tsx](src/pages/Kontoauszug.tsx), Logik in [bankView.ts](src/bankView.ts)):
   unabhängig vom gewählten Objekt (`context="none"`), denn ein Konto empfängt Mieten mehrerer Häuser; die
   Mietverhältnisse aller Objekte liefert `GET /api/bank/tenancies`. Einlesen im Seitenfenster

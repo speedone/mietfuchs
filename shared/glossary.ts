@@ -413,6 +413,25 @@ export const GLOSSARY = {
       { heading: 'Gemeinschaft der Eigentümer', text: 'Gehört ein Gerät zum Gemeinschaftseigentum, beauftragt die Gemeinschaft die Prüfung. Mietfuchs nennt die Frist, damit Sie den Nachweis bei der Verwaltung anfordern können.' },
     ],
   },
+  // #801, PR 5 (Entwurf 2026-12-04-wartung-design.md, 6): Reiter „Arbeiten“ und „Kosten je Wohnung“.
+  work: {
+    topic: 'operation',
+    title: 'Erledigte Arbeit',
+    short: 'Eine Prüfung, Wartung, Reparatur oder Erneuerung, die erledigt ist: Tag, Ort, Ausführender und die Rechnung als verknüpfte Kostenposition. Der Betrag steht nur an der Kostenposition, so zählt er einmal.',
+    points: [
+      'Erledigt eine Prüfung oder Wartung eine Prüfpflicht, gilt ihr Tag als letzte Prüfung.',
+      'Verknüpfte Kosten erscheinen in „Kosten je Wohnung“ als „aus Arbeiten“.',
+    ],
+    example: 'Wartung der Gastherme in Wohnung EG am 04.03.2026, die Rechnung über 189,00 € als Kostenposition verknüpft. Die Wartung gilt als erledigt, und die 189,00 € stehen in „Kosten je Wohnung“ bei EG.',
+    needed: 'Wenn Sie festhalten wollen, was wann an Haus und Geräten gemacht wurde. Für die Abrechnung brauchen Sie es nicht.',
+  },
+  costsByUnit: {
+    topic: 'operation',
+    title: 'Kosten je Wohnung',
+    short: 'Was im Kalenderjahr bezahlt wurde, je Wohnung und für das ganze Haus, getrennt nach Betriebskosten und Erhaltung. Einer Wohnung zugeordnet ist nur, was allein sie betrifft; nichts wird nach Fläche verteilt.',
+    example: 'Dachreparatur 3.000 € und Grundsteuer 600 € betreffen das ganze Haus, eine Spüle für 450 € ist nicht umlagefähig und direkt OG zugeordnet. Ergebnis: OG 450 € Erhaltung, ganzes Haus 600 € Betriebskosten und 3.000 € Erhaltung.',
+    needed: 'Wenn Sie sehen wollen, welche Wohnung wie viel kostet, etwa vor einer Modernisierung oder einem Verkauf.',
+  },
   customReminder: {
     topic: 'operation',
     title: 'Eigener Termin',

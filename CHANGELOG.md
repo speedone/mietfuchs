@@ -27,6 +27,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Objekte, auf Wunsch wiederkehrend; „Erledigt“ rückt sie weiter. Prüfungen und Termine stehen in „Demnächst fällig“
   im Cockpit, auch über alle Objekte (ein Termin für alle Objekte dort nur einmal), und springen an ihren Eintrag. Die
   Eichfrist eines Zählers steht wie bisher als Eichfrist dort, nicht doppelt.
+- Erledigte Arbeiten und Kosten je Wohnung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Die Seite
+  „Ausstattung & Wartung“ hat die Reiter „Arbeiten“ und „Kosten je Wohnung“. Eine Arbeit (Prüfung, Wartung, Reparatur,
+  Erneuerung, Einbau) hält Tag, Ort, Ausführenden und Notiz fest und verknüpft die Rechnung als bestehende
+  Kostenposition; einen Betrag hat sie nicht, so zählt jeder Euro einmal. Erledigt eine Prüfung oder Wartung eine
+  Prüfpflicht, gilt ihr Tag als letzte Prüfung. An jedem Gerät und jeder Prüfung stehen im Menü „Mehr“ „Arbeit
+  eintragen“ und „Dokument ablegen“; Dokumente können jetzt an einem Gerät oder einer Arbeit hängen. „Kosten je Wohnung“
+  zeigt je Wohnung und für das ganze Haus, was im Kalenderjahr bezahlt wurde, getrennt nach Betriebskosten und Erhaltung,
+  als Grafik mit Tabelle und als CSV-Datei (neues Exportformat, Form in docs/daten-backup.md). Zugeordnet wird einer
+  Wohnung nur, was allein sie betrifft; nichts wird nach Fläche verteilt.
 - Mieterhöhung: Zu- und Abschläge für Merkmale der Wohnung
   ([#831](https://github.com/speedone/mietfuchs/issues/831)). Im Fenster „Mieterhöhung“ tragen Sie unter der
   Vergleichsmiete je Merkmal einen Zu- oder Abschlag in Prozent oder in Euro je m² ein; die Rechnung leitet daraus die

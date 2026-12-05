@@ -5,7 +5,7 @@
 //   die eingecheckte Datei fixtures/export/abrechnung-v<version>.json. Der Bestand ist Beispiel A der eigenen
 //   Heizkostenabrechnung (server/testing/selfHeating.ts), weil er jeden Teil der Form füllt (Positionen, Sonderzeilen,
 //   Heizungsblöcke).
-// - **CSV-Export der Abrechnung**, **die Übersicht „Ergebnis je Mieter“ (#773)** und **die beiden CSV-Dateien des Steuer-ZIP**: die Kopfzeile jeder Datei wortgleich,
+// - **CSV-Export der Abrechnung**, **die Übersicht „Ergebnis je Mieter“ (#773)**, **„Kosten je Wohnung“ (#801)** und **die beiden CSV-Dateien des Steuer-ZIP**: die Kopfzeile jeder Datei wortgleich,
 //   in jeder ihrer Spielarten.
 //
 // **Die Regel für das JSON** (dieselbe wie in der Doku): Vorhandene Felder behalten Namen, Art und Bedeutung; neue
@@ -32,6 +32,7 @@ import { CSV_ABRECHNUNG, CSV_ANPASSUNG, CSV_STAND, CSV_UMFASST, OVERVIEW_CSV_HEA
 import { OVERVIEW_REASON_CODES } from '../../shared/tenantOverview.ts'
 import { selfSnapshot } from '../testing/selfHeating.ts'
 import { CONTRACTS_FOLDER, OTHER_DOCUMENTS_FOLDER, planTaxDocuments } from '../src/taxDocuments.ts'
+import { COSTS_BY_UNIT_HEADER, costsByUnitCsv } from '../src/costsByUnit.ts'
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'export')
 const REGENERATE = 'GOLDEN=diff node --test test/export-zusage.test.ts (im Ordner server/)'
@@ -167,6 +168,13 @@ test('CSV „Ergebnis je Mieter“ (#773): Kopfzeile wortgleich, neue Spalten nu
   assert.equal(OVERVIEW_CSV_HEADER.join(';'), OVERVIEW_HEAD, CHANGED)
 })
 
+const COSTS_BY_UNIT_HEAD = 'Einheit;Betriebskosten (EUR);Erhaltung und Reparatur (EUR);davon aus Arbeiten (EUR);Summe (EUR)'
+const costsByUnitFile = (): string => costsByUnitCsv({ year: 2025, totalCents: 0, rows: [] })
+test('CSV „Kosten je Wohnung“ (#801): Kopfzeile wortgleich, neue Spalten nur am Ende', () => {
+  assert.equal(firstLine(costsByUnitFile()), COSTS_BY_UNIT_HEAD, CHANGED)
+  assert.equal(COSTS_BY_UNIT_HEADER, COSTS_BY_UNIT_HEAD, CHANGED)
+})
+
 // Die Spalten mit festen Werten: Wer sie liest, filtert danach. Ein Wert ändert sich in 1.x nicht (docs/daten-backup.md).
 test('CSV „Ergebnis je Mieter“ (#773): die festen Werte der Spalten Abrechnung, Stand, Anpassung und Vorauszahlung umfasst', () => {
   assert.deepEqual(Object.values(CSV_ABRECHNUNG), ['Betriebskosten', 'Heizkosten'], CHANGED)
@@ -213,7 +221,7 @@ test('Steuer-ZIP, Dokumente.csv: Kopfzeile wortgleich, Ordner „Verträge“ un
 })
 
 test('alle CSV-Exporte: Byte-Order-Mark, Semikolon, Zeilenende CRLF', () => {
-  for (const [name, csv] of [['Abrechnung', settlementExportCsv(settlement)], ['Übersicht.csv', planTaxArchive([], new Map()).overviewCsv], ['Einnahmen.csv', incomeCsv(noIncome)], ['Ergebnis je Mieter', overviewCsv(overviewOf('all', 2025, []))], ['Dokumente.csv', documentsCsv()]] as const) {
+  for (const [name, csv] of [['Abrechnung', settlementExportCsv(settlement)], ['Übersicht.csv', planTaxArchive([], new Map()).overviewCsv], ['Einnahmen.csv', incomeCsv(noIncome)], ['Ergebnis je Mieter', overviewCsv(overviewOf('all', 2025, []))], ['Dokumente.csv', documentsCsv()], ['Kosten je Wohnung', costsByUnitFile()]] as const) {
     assert.ok(csv.startsWith('﻿'), `${name}: Byte-Order-Mark`)
     assert.ok(csv.endsWith('\r\n') && !csv.replace(/\r\n/g, '').includes('\n'), `${name}: Zeilenende CRLF`)
     assert.ok(firstLine(csv).includes(';'), `${name}: Semikolon`)
@@ -232,6 +240,7 @@ test('docs/daten-backup.md nennt die Fassung des JSON-Exports, sein Beispiel, se
   need(`\`${firstLine(incomeCsv(noIncome))}\``)
   need(`\`${OVERVIEW_CSV_HEADER.join(';')}\``)
   need(`\`${firstLine(documentsCsv())}\``)
+  need(`\`${COSTS_BY_UNIT_HEADER}\``)
   need(`\`${CONTRACTS_FOLDER}/\``)
   need(`\`${OTHER_DOCUMENTS_FOLDER}/\``)
   for (const column of ['Gesamtkosten bzw. Anteil an\nder Gemeinschaft', 'unentgeltlich § 21 Abs. 2 EStG (EUR)', 'verteilt § 82b EStDV (EUR)']) need(`\`${column}\``)
