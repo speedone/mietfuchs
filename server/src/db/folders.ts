@@ -142,7 +142,11 @@ export async function createFolder(db: Executor, id: string, body: Record<string
 }
 
 // Umbenennen und Verschieben (`parentFolderId`, ganz oben an einem Platz mit `parentFolderId: null` und `anchor`).
+// In einem Vorgang (Durchsicht Daten D5): Scheitert ein Schritt, bleibt alles, wie es war.
 export async function updateFolder(db: Executor, id: string, body: Record<string, unknown>, confirm: boolean): Promise<DocumentFolder | null> {
+  return db.transaction((tx) => updateFolderIn(tx, id, body, confirm))
+}
+async function updateFolderIn(db: Executor, id: string, body: Record<string, unknown>, confirm: boolean): Promise<DocumentFolder | null> {
   const current = await readFolder(db, id)
   if (!current) return null
   const next: DocumentFolder = { ...current }
@@ -182,7 +186,8 @@ async function moveContents(db: Executor, subtree: string[], from: FolderAnchor,
 }
 
 // Löschen: Inhalt und Unterordner eine Ebene hoch, der Platz bleibt.
-export async function removeFolder(db: Executor, id: string): Promise<boolean> {
+export async function removeFolder(outer: Executor, id: string): Promise<boolean> {
+  return outer.transaction(async (db) => {
   const current = await readFolder(db, id)
   if (!current) return false
   await db.update(documentFolders).set({ parentFolderId: current.parentFolderId }).where(eq(documentFolders.parentFolderId, id))
@@ -190,6 +195,7 @@ export async function removeFolder(db: Executor, id: string): Promise<boolean> {
   await db.update(uploads).set({ folderId: current.parentFolderId }).where(eq(uploads.folderId, id))
   await db.delete(documentFolders).where(eq(documentFolders.id, id))
   return true
+  })
 }
 
 // ---------- Dokumente und Belege verschieben ----------
@@ -363,50 +369,66 @@ export async function reconcileFolders(db: Executor): Promise<void> {
     await db.run(sql`UPDATE uploads SET folder_id = NULL WHERE folder_id IS NOT NULL`)
     return
   }
-  const exists = async (ref: Exclude<FolderAnchorKey, 'propertyId'>, id: string) => (await ownerOf(db, ref, id)) !== undefined
   const byId = new Map(all.map((f) => [f.id, f]))
   const fixed = new Map<string, FolderAnchor>()
-  // Verwaiste Plätze
-  for (const f of all) {
-    const ref = REF_KEYS.find((k) => f[k] !== null)
-    if (ref === undefined || await exists(ref, f[ref] as string)) continue
-    const [inside] = await db.select({ unitId: documents.unitId }).from(documents).where(and(eq(documents.folderId, f.id), sql`${documents.unitId} IS NOT NULL`))
-    const unit = inside?.unitId && ref !== 'unitId' && await exists('unitId', inside.unitId) ? inside.unitId : null
-    fixed.set(f.id, { ...NONE, propertyId: f.propertyId, unitId: unit })
+  // Verwaiste Plätze in einer Abfrage (Durchsicht Daten D4); nur für sie wird weiter gefragt.
+  const orphans = (await db.all<[string]>(sql`SELECT f.id FROM document_folders f WHERE
+       (f.unit_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM units x WHERE x.id = f.unit_id))
+    OR (f.tenancy_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tenancies x WHERE x.id = f.tenancy_id))
+    OR (f.equipment_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM equipment x WHERE x.id = f.equipment_id))
+    OR (f.damage_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM damages x WHERE x.id = f.damage_id))
+    OR (f.work_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM works x WHERE x.id = f.work_id))`)).map((r) => String(r[0]))
+  if (orphans.length > 0) {
+    const children = new Map<string, string[]>()
+    for (const f of all) if (f.parentFolderId !== null) children.set(f.parentFolderId, [...(children.get(f.parentFolderId) ?? []), f.id])
+    for (const id of orphans) {
+      const f = byId.get(id) as DocumentFolder
+      // Die Wohnung aus dem ganzen Ordnerbaum darunter (Durchsicht Daten D2): Dokumente können nur in Unterordnern liegen.
+      const subtree = [id]
+      for (let i = 0; i < subtree.length; i++) subtree.push(...(children.get(subtree[i] as string) ?? []).filter((c) => !subtree.includes(c)))
+      const [inside] = f.unitId !== null ? [] : await db.all<[string]>(sql`SELECT d.unit_id FROM documents d JOIN units u ON u.id = d.unit_id
+        WHERE d.folder_id IN (${sql.join(subtree.map((x) => sql`${x}`), sql`, `)}) ORDER BY d.date, d.id LIMIT 1`)
+      fixed.set(id, { ...NONE, propertyId: f.propertyId, unitId: inside ? String(inside[0]) : null })
+    }
   }
   // Unterordner am Platz ihres Ordners, von oben nach unten; ein Kreis (nur aus einem verdorbenen Stand) wird oben.
+  // Die Tiefe einmal je Ordner (D4).
   const anchorNow = (f: DocumentFolder): FolderAnchor => fixed.get(f.id) ?? anchorOf(f)
-  const reparent = new Map<string, null>()
-  const depth = (f: DocumentFolder): number => {
+  const reparent = new Set<string>()
+  const depth = new Map<string, number>()
+  for (const f of all) {
     const seen = new Set<string>()
     let n = 0
     for (let cur = f.parentFolderId; cur !== null; cur = byId.get(cur)?.parentFolderId ?? null) {
-      if (seen.has(cur) || !byId.has(cur)) { reparent.set(f.id, null); return n }
+      if (seen.has(cur) || !byId.has(cur)) { reparent.add(f.id); break }
       seen.add(cur)
       n++
     }
-    return n
+    depth.set(f.id, n)
   }
-  for (const f of [...all].sort((a, b) => depth(a) - depth(b))) {
+  for (const f of [...all].sort((a, b) => (depth.get(a.id) ?? 0) - (depth.get(b.id) ?? 0))) {
     if (reparent.has(f.id) || f.parentFolderId === null) continue
     const parent = byId.get(f.parentFolderId)
     if (!parent) continue
     const want = anchorNow(parent)
     if (anchorKey(want) !== anchorKey(anchorNow(f))) fixed.set(f.id, want)
   }
-  for (const [id] of reparent) await db.update(documentFolders).set({ parentFolderId: null }).where(eq(documentFolders.id, id))
+  for (const id of reparent) await db.update(documentFolders).set({ parentFolderId: null }).where(eq(documentFolders.id, id))
   for (const [id, a] of fixed) await db.update(documentFolders).set(a).where(eq(documentFolders.id, id))
-  // Dokumente und Belege
-  const finalAnchor = new Map(all.map((f) => [f.id, anchorKey(fixed.get(f.id) ?? anchorOf(f))]))
-  const placed = await db.select().from(documents).where(sql`${documents.folderId} IS NOT NULL`)
-  const loose = placed.filter((d) => finalAnchor.get(d.folderId as string) !== anchorKey(bindingOf(d))).map((d) => d.id)
-  if (loose.length > 0) await db.update(documents).set({ folderId: null }).where(inArray(documents.id, loose))
-  const files = await db.select({ file: uploads.file, folderId: uploads.folderId }).from(uploads).where(sql`${uploads.folderId} IS NOT NULL`)
-  for (const u of files) {
-    const folder = byId.get(u.folderId as string)
-    const owner = folder ? (fixed.get(folder.id) ?? folder).propertyId : null
-    if (owner === null || !(await propertiesOfUpload(db, u.file)).has(owner)) await db.update(uploads).set({ folderId: null }).where(eq(uploads.file, u.file))
-  }
+  // Dokumente, deren Bezug nicht zum Ordner passt, und Belege ohne Position im Objekt des Ordners: je eine Anweisung.
+  // Der Bezug wie `bindingOf`: nur der vorderste Verweis zählt (Schaden, Gerät, Arbeit, Mietverhältnis, Wohnung).
+  await db.run(sql`UPDATE documents SET folder_id = NULL WHERE folder_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM document_folders f WHERE f.id = documents.folder_id
+      AND f.property_id IS documents.property_id
+      AND f.damage_id IS documents.damage_id
+      AND f.equipment_id IS (CASE WHEN documents.damage_id IS NULL THEN documents.equipment_id END)
+      AND f.work_id IS (CASE WHEN documents.damage_id IS NULL AND documents.equipment_id IS NULL THEN documents.work_id END)
+      AND f.tenancy_id IS (CASE WHEN documents.damage_id IS NULL AND documents.equipment_id IS NULL AND documents.work_id IS NULL THEN documents.tenancy_id END)
+      AND f.unit_id IS (CASE WHEN documents.damage_id IS NULL AND documents.equipment_id IS NULL AND documents.work_id IS NULL AND documents.tenancy_id IS NULL THEN documents.unit_id END))`)
+  await db.run(sql`UPDATE uploads SET folder_id = NULL WHERE folder_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM document_folders f WHERE f.id = uploads.folder_id AND f.property_id IN (
+      SELECT c.property_id FROM cost_items c WHERE c.invoice_file = uploads.file
+      UNION SELECT c.property_id FROM assessments a JOIN assessment_lines l ON l.assessment_id = a.id JOIN cost_items c ON c.id = l.cost_item_id WHERE a.file = uploads.file))`)
 }
 
 // Für Wiederherstellen und Rücksprung (`crossPropertyViolations`): was `reconcileFolders` nicht stillschweigend heilen

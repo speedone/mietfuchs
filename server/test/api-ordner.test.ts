@@ -199,3 +199,23 @@ test('Beleg in einen eigenen Ordner: nur mit Position und nur im Objekt der Posi
     s.stop()
   }
 })
+
+// Durchsicht Daten D2: Fällt der Platz eines Ordners weg (Gerät gelöscht), bleibt der Ordnerbaum an der Wohnung, auch
+// wenn die Dokumente nur in einem Unterordner liegen.
+test('Gerät löschen: „Melder“ mit Unterordner „Wartung“ bleibt an der Wohnung, das Dokument in seinem Unterordner', async () => {
+  const s = await startServer()
+  try {
+    const { unit } = await stock(s)
+    const melder = await ok<{ id: string }>(send(s, 'POST', '/api/equipment', { unitId: unit.id, kind: 'bathroom', label: 'Bad', quantity: 1, installedOn: '2019' }), 201)
+    const top = await ok<DocumentFolder>(send(s, 'POST', '/api/document-folders', { name: 'Melder', anchor: { equipmentId: melder.id } }), 201)
+    const sub = await ok<DocumentFolder>(send(s, 'POST', '/api/document-folders', { name: 'Wartung', parentFolderId: top.id }), 201)
+    const doc = await documentAt(s, { equipmentId: melder.id })
+    await ok(send(s, 'PUT', `/api/documents/${doc.id}/place`, { folderId: sub.id }))
+    await ok(send(s, 'DELETE', `/api/equipment/${melder.id}`))
+    assert.equal((await docById(s, doc.id))?.folderId, sub.id)
+    const after = await folders(s)
+    assert.deepEqual(after.map((f) => [f.name, f.unitId, f.equipmentId]).sort(), [['Melder', unit.id, null], ['Wartung', unit.id, null]])
+  } finally {
+    s.stop()
+  }
+})
