@@ -69,19 +69,20 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Eine neue Position bekommt den Schlüssel, den dieselbe Kostenart im Vorjahr hatte, und weicht
    sie davon ab, weisen Formular und Abrechnung darauf hin. Eine Reparatur („Nicht umlagefähig“)
    lässt sich für die Steuer einer Einheit zuordnen.
-3. **Belege**: eine Seite mit zwei Ansichten. Im **Eingang** legst du neue Belege ab, auch den
+3. **Belege** und **Unterlagen**: Auf der Seite Belege, dem **Eingang**, legst du neue Belege ab, auch den
    ganzen Stapel mit Rechnungen und Zählerfotos gemischt. Mit KI wertet Mietfuchs jeden aus (die
    Auswertung läuft weiter, wenn du die Seite wechselst), ohne KI oder mit „Nur ablegen“ speichert er
    sie nur. **E-Rechnungen** (XRechnung als XML-Datei, ZUGFeRD oder Factur-X im PDF) liest Mietfuchs
    auch ohne KI, Betrag, Datum und Positionen kommen direkt aus der Rechnung; eine XML-Datei zeigt er
    geöffnet lesbar an und druckt sie in Belegkopien und Belegmappe mit. Einen Kontoauszug der Bank weist der
    Eingang ab und führt zur Seite Kontoauszug. Darunter steht, was zu prüfen ist, und unter „Ohne Position“ jeder gespeicherte Beleg,
-   den du einer Position zuordnest oder per KI auswerten lässt. Der **Ordner** zeigt alle Belege je
+   den du einer Position zuordnest oder per KI auswerten lässt. Die Seite „Unterlagen“ zeigt in der Ansicht
+   **„Nach Kostenart“** alle Belege je
    Objekt und Jahr, mit einem Register je Kostenart, Vorschaubild, Betrag und den Positionen, an
    denen ein Beleg hängt; seine Suche durchsucht alle Objekte und Jahre. Die **Belegabdeckung**
    zeigt, welcher Anteil der Kosten belegt ist, und an jeder Position ohne Beleg lässt sich einer
    nachreichen. Denselben Beleg erkennt Mietfuchs am Inhalt, auch unter anderem Namen. Zum
-   Jahresende packt der Ordner die **Belegmappe für
+   Jahresende packt diese Ansicht die **Belegmappe für
    Mieter** (eine PDF mit Deckblatt „Position → Beleg, Seite“ für die Belegeinsicht nach § 556
    Abs. 4 BGB; Belege mit Daten anderer Mieter nur auf ausdrückliche Wahl) und die **Belege für die
    Steuer** (ein ZIP nach den Gruppen der Anlage V, mit einer Übersicht als CSV).
@@ -371,9 +372,9 @@ Kesseltausch.
 | --- | --- |
 | [![Abrechnung](screenshots/abrechnung.png)](screenshots/abrechnung.png) | [![Mietkonto](screenshots/mietkonto.png)](screenshots/mietkonto.png) |
 
-| Belege: der Ordner | Auswertung prüfen im Eingang: verknüpfen statt doppelt erfassen |
+| Unterlagen: nach Kostenart | Auswertung prüfen im Eingang: verknüpfen statt doppelt erfassen |
 | --- | --- |
-| [![Belege: Ordner](screenshots/belegordner.png)](screenshots/belegordner.png) | [![Auswertung prüfen](screenshots/auswertung-pruefen.png)](screenshots/auswertung-pruefen.png) |
+| [![Unterlagen: nach Kostenart](screenshots/belegordner.png)](screenshots/belegordner.png) | [![Auswertung prüfen](screenshots/auswertung-pruefen.png)](screenshots/auswertung-pruefen.png) |
 
 | Kosten | Kostenvergleich |
 | --- | --- |

@@ -115,7 +115,7 @@ function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings,
         switched.current = target
         const dest = properties.find((p) => p.id === (there.propertyId ?? property?.id))
         if (!dest) {
-          setNotice(`„${receiptName(card.upload)}“ gehört zu einem Objekt, das es nicht mehr gibt. Ordnen Sie ihn im Ordner über die Suche einem Objekt zu.`)
+          setNotice(`„${receiptName(card.upload)}“ gehört zu einem Objekt, das es nicht mehr gibt. Ordnen Sie ihn auf der Seite „Unterlagen“, Ansicht „Nach Kostenart“, über die Suche einem Objekt zu.`)
           focusDone()
           return
         }

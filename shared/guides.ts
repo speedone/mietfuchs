@@ -186,7 +186,7 @@ const GUIDE_DATA = {
     result: [
       'Jede Rechnung wird centgenau verteilt; den Rechenweg jeder Zeile zeigt auf der Seite Abrechnung die Vorschau eines Mieters („Ansehen“) mit „Rechenweg zeigen“.',
       'Eine neue Position bekommt den Umlageschlüssel, den dieselbe Kostenart im Vorjahr hatte. Weicht sie davon ab, weisen Formular und Abrechnung darauf hin. Eine Rechnung, die schon als Position erfasst ist, legt die KI-Auswertung nicht still ein zweites Mal an, sondern bietet an, den Beleg mit der Position zu verknüpfen.',
-      'Für die Belegeinsicht Ihrer Mieter erstellt der Ordner auf der Seite Belege die „Belegmappe für Mieter“ als PDF.',
+      'Für die Belegeinsicht Ihrer Mieter erstellt die Seite „Unterlagen“ in der Ansicht „Nach Kostenart“ die „Belegmappe für Mieter“ als PDF.',
       'Was nicht auf Mieter entfällt, steht in der Karte „Kontrolle“ unter „Vermieteranteil (nicht umgelegt)“ mit seinem Grund, etwa Eigennutzung, Leerstand oder nicht umlagefähig.',
       'Werden Heizkosten nur nach Fläche verteilt, nennt die Abrechnung je Mieter den Betrag, um den er nach der Heizkostenverordnung kürzen darf.',
       'Wohnen Sie selbst im Haus, teilt die Steuerübersicht die Werbungskosten in privat und abziehbar, wie bei der Einliegerwohnung.',
@@ -257,7 +257,7 @@ const GUIDE_DATA = {
     result: [
       'Jedes Objekt hat eigene Wohnungen, Zähler, Kosten und Abrechnungen, und jede Berechnung sieht nur ihr Objekt.',
       'Ein Zähler, eine Direktzuordnung oder ein Einzelbetrag kann nicht auf eine Wohnung eines anderen Objekts zeigen; Mietfuchs lehnt das beim Speichern ab.',
-      'Der Ordner auf der Seite Belege zeigt die Belege des gewählten Objekts; mit „Belege aller Objekte zeigen“ sehen Sie alle zusammen, und die Suche durchsucht immer alle Objekte. Ein Beleg aus dem Eingang wird nur innerhalb eines Objekts gebucht. Das Backup umfasst alle Objekte gemeinsam.',
+      'Die Seite „Unterlagen“ zeigt in der Ansicht „Nach Kostenart“ die Belege des gewählten Objekts; mit „Belege aller Objekte zeigen“ sehen Sie alle zusammen, und die Suche durchsucht immer alle Objekte. Ein Beleg aus dem Eingang wird nur innerhalb eines Objekts gebucht. Das Backup umfasst alle Objekte gemeinsam.',
       'Gelöscht werden kann nur ein leeres Objekt, und nie das letzte.',
     ],
     example: 'Eine Gebäudeversicherung über 1.500 € gilt für zwei Häuser mit 300 und 200 m² Wohnfläche. Sie teilen sie vorab selbst nach Fläche auf und erfassen 900 € im ersten und 600 € im zweiten Objekt; dort wird jeder Teil auf die Wohnungen verteilt.',

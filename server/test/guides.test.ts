@@ -145,10 +145,19 @@ test('Anleitungen: offene Lücken verweisen auf ihr offenes Issue, darunter die 
   for (const id of ids) assert.doesNotMatch(JSON.stringify(GUIDES[id]), /Belegarchiv/, `${id} nennt das Belegarchiv`)
 })
 
+// #802: Den Ordner der Seite Belege gibt es nicht mehr, er ist die Ansicht „Nach Kostenart“ der Unterlagen.
+test('Anleitungen und Lexikon nennen keinen Ordner der Seite Belege mehr', () => {
+  const old = /Ordner (?:auf|der) (?:der )?Seite Belege|Seite Belege(?:,)? (?:im|Ansicht) „?Ordner/
+  assert.doesNotMatch('Die Seite „Unterlagen“, Ansicht „Nach Kostenart“', old)
+  assert.match('der Ordner auf der Seite Belege', old)
+  for (const id of ids) assert.doesNotMatch(JSON.stringify(GUIDES[id]), old, id)
+  for (const [id, term] of Object.entries(GLOSSARY)) assert.doesNotMatch(JSON.stringify(term), old, id)
+})
+
 test('Anleitungen: Belege, Vorjahr und Steuer-ZIP stehen dort, wo man sie braucht', () => {
   const text = (id: GuideId) => JSON.stringify(GUIDES[id])
-  // Mehrere Objekte: Der Ordner der Seite Belege (#490) zeigt das gewählte Objekt und lässt sich umschalten.
-  assert.match(text('properties'), /Ordner auf der Seite Belege/)
+  // Mehrere Objekte: Der Ordner der Belege (#490, seit #802 Unterlagen „Nach Kostenart“) zeigt das gewählte Objekt.
+  assert.match(text('properties'), /Seite „Unterlagen“ zeigt in der Ansicht „Nach Kostenart“/)
   assert.match(text('properties'), /„Belege aller Objekte zeigen“/)
   // Die Seiten Schnellerfassung und Belegordner gibt es seit #490 nicht mehr.
   for (const id of ids) assert.doesNotMatch(text(id), /Schnellerfassung|Belegordner|Posteingang/, `${id} nennt eine alte Seite`)

@@ -577,8 +577,8 @@ async function checkCombination(browser, base, combo, AxeBuilder, navLabels, pas
   const checkPages = async (pageLabels, pass) => {
     for (const label of pageLabels) {
       const base = slug(label)
-      // Die Ansicht „Ordner“ der Belege misst der Lauf nur von der Seite Belege aus
-      if (!wanted(base, pass?.id ?? null) && !(base === 'belege' && wanted('belege-ordner', pass?.id ?? null))) continue
+      // Die Ansicht „Nach Kostenart“ der Unterlagen (#802, vorher Ordner der Belege) misst der Lauf nur von dort aus
+      if (!wanted(base, pass?.id ?? null) && !(base === 'unterlagen' && wanted('unterlagen-kostenart', pass?.id ?? null))) continue
       const id = pass ? `${base}@${pass.id}` : base
       current = id
       try {
@@ -595,13 +595,14 @@ async function checkCombination(browser, base, combo, AxeBuilder, navLabels, pas
         if (context !== null && !context.startsWith(pass.name)) add(id, 'Objekt', `Die Seite zeigt nicht „${pass.name}“, sondern „${context}“.`)
       }
       for (const text of await unmetExpectations(page, pass?.expect[base] ?? [])) add(id, 'Erwartung', text)
-      // Die Seite Belege (#490) hat zwei Ansichten; die zweite wird ebenso gemessen, als eigene Seite „belege-ordner“
-      if (base === 'belege') {
-        await page.locator('main [role="tab"]').filter({ hasText: 'Ordner' }).click()
+      // Der Ordner der Belege steht seit #802 in den Unterlagen, Ansicht „Nach Kostenart“; gemessen als eigene Seite
+      // „unterlagen-kostenart“, danach zurück zur Ansicht „Ordner“
+      if (base === 'unterlagen') {
+        await page.locator('main').getByLabel('Ansicht').selectOption('category')
         await settle(page)
         await page.evaluate(() => /** @type {any} */ (globalThis).scrollTo(0, 0))
-        await measure(pass ? `belege-ordner@${pass.id}` : 'belege-ordner')
-        await page.locator('main [role="tab"]').filter({ hasText: 'Eingang' }).click()
+        await measure(pass ? `unterlagen-kostenart@${pass.id}` : 'unterlagen-kostenart')
+        await page.locator('main').getByLabel('Ansicht').selectOption('tree')
         await settle(page)
       }
     }
@@ -757,7 +758,7 @@ async function checkCombination(browser, base, combo, AxeBuilder, navLabels, pas
   // Die weiteren Objekte des Laufs (#584, browser-check-stock.mjs): WG, geschätzte Ablesung, Bezugszähler, abgeschlossen
   // und versendet. Gewählt wird das Objekt wie von der Oberfläche gemerkt (localStorage, property.tsx), dann neu geladen.
   for (const pass of passes) {
-    if (PAGES !== null && !labels.some((l) => wanted(slug(l), pass.id)) && !wanted('belege-ordner', pass.id)) continue
+    if (PAGES !== null && !labels.some((l) => wanted(slug(l), pass.id)) && !wanted('unterlagen-kostenart', pass.id)) continue
     current = `objekt@${pass.id}`
     try {
       await page.evaluate((id) => /** @type {any} */ (globalThis).localStorage.setItem('mietfuchs.property', id), pass.property)
@@ -941,11 +942,11 @@ async function probeMonth(page, view, snap) {
   await discardDrawer(page, drawer)
 }
 
-// Ordner der Seite Belege, Position ohne Beleg (N7 aus #341): Wer in „Aus dem Eingang …“ einen Beleg wählt, bekommt
+// Ordner der Belege (seit #802 Unterlagen, Ansicht „Nach Kostenart“), Position ohne Beleg (N7 aus #341): Wer in „Aus dem Eingang …“ einen Beleg wählt, bekommt
 // „Speichern“ und „Verwerfen“ dazu; „Beleg nachreichen“ bleibt dabei, wo er war. Danach wird verworfen.
 async function probeAttach(page, view, snap) {
-  await go(page, view, 'Belege')
-  await page.locator('main [role="tab"]').filter({ hasText: 'Ordner' }).click()
+  await go(page, view, 'Unterlagen')
+  await page.locator('main').getByLabel('Ansicht').selectOption('category')
   await settle(page)
   const picker = page.locator('main select[aria-label^="Vorhandenen Beleg für"]:visible').first()
   if (!(await picker.count())) fail('Beleg zuordnen: Im Beispielbestand gibt es keine Position ohne Beleg mit Belegen im Eingang.')
@@ -1258,10 +1259,10 @@ async function main() {
         const [pageId, passId, ...rest] = id.split('@')
         const pass = passes.find((p) => p.id === passId)
         // In einem weiteren Objekt gibt es nur die Seiten seiner Navigation; Musterseite, Faden und Lexikon nur einmal
-        const passPages = pass ? [...navFor(pass.heating).flatMap((g) => g.items.map((i) => slug(i.label))), 'belege-ordner'] : []
+        const passPages = pass ? [...navFor(pass.heating).flatMap((g) => g.items.map((i) => slug(i.label))), 'unterlagen-kostenart'] : []
         if (rest.length > 0 || (passId !== undefined && !pass)) findings.push({ engine: 'alle', view: '–', theme: '–', page: id, kind: 'Aufruf', text: `--pages nennt „${id}“, der Lauf hat kein solches Objekt (möglich: ${passes.map((p) => p.id).join(', ')}).` })
         else if (pass && !passPages.includes(pageId)) findings.push({ engine: 'alle', view: '–', theme: '–', page: id, kind: 'Aufruf', text: `--pages nennt „${id}“, im Objekt „${pass.name}“ gibt es diese Seite nicht (möglich: ${passPages.join(', ')}).` })
-        else if (!pass && pageId !== 'muster' && pageId !== 'faden' && pageId !== 'lexikon' && pageId !== 'belege-ordner' && !ACCESS_PAGES.includes(pageId) && !(navLabels ?? []).some((l) => slug(l) === pageId)) findings.push({ engine: 'alle', view: '–', theme: '–', page: id, kind: 'Aufruf', text: `--pages nennt „${id}“, die Navigation hat keine solche Seite (möglich: ${(navLabels ?? expected).map(slug).join(', ')}).` })
+        else if (!pass && pageId !== 'muster' && pageId !== 'faden' && pageId !== 'lexikon' && pageId !== 'unterlagen-kostenart' && !ACCESS_PAGES.includes(pageId) && !(navLabels ?? []).some((l) => slug(l) === pageId)) findings.push({ engine: 'alle', view: '–', theme: '–', page: id, kind: 'Aufruf', text: `--pages nennt „${id}“, die Navigation hat keine solche Seite (möglich: ${(navLabels ?? expected).map(slug).join(', ')}).` })
       }
     }
     if (checkedPages === 0 && (PAGES === null || PAGES.length > 0)) {

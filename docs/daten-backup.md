@@ -218,11 +218,11 @@ alles Übrige (auch Grundsteuer und Versicherung). `davon aus Arbeiten` zählt P
 Arbeit verknüpft sind. Eine Zeile je Wohnung, dann `Ganzes Haus`, zuletzt `Summe <Jahr>`. Die Datei heißt
 `Kosten je Wohnung <Jahr>.csv`. Neue Spalten kommen nur am Ende dazu.
 
-### Belege für die Steuer (Seiten Steuer und Belege, ZIP)
+### Belege für die Steuer (Seiten Steuer und Unterlagen, ZIP)
 
-Du lädst es auf der Seite Steuer mit „Belege für die Steuer (ZIP)“ neben „Drucken / PDF“ oder im Ordner der Seite
-Belege, jeweils für das gewählte Jahr und Objekt. Auf der Seite Steuer entscheidet der Haken „Verträge und Dokumente
-mitnehmen“ (vorgegeben an), ob die Dokumente dabei sind; der Knopf im Ordner der Seite Belege nimmt sie immer mit.
+Du lädst es auf der Seite Steuer mit „Belege für die Steuer (ZIP)“ neben „Drucken / PDF“ oder auf der Seite
+„Unterlagen“ in der Ansicht „Nach Kostenart“, jeweils für das gewählte Jahr und Objekt. Auf der Seite Steuer entscheidet der Haken „Verträge und Dokumente
+mitnehmen“ (vorgegeben an), ob die Dokumente dabei sind; der Knopf in den Unterlagen nimmt sie immer mit.
 
 Das ZIP enthält die Belege in einem Ordner je Gruppe der Anlage V und zwei CSV-Dateien. **Ihre Form
 kann sich mit Ankündigung im Changelog ändern**, etwa wenn ein neuer Vordruck der Anlage V eine weitere

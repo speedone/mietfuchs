@@ -113,9 +113,9 @@ async function shoot(browser, base) {
   await go('Stammdaten')
   await save('stammdaten')
 
-  // Seite Belege, Ansicht Ordner (#490): Belegabdeckung, Mappen und die Register je Kostenart
-  await go('Belege')
-  await page.getByRole('tab', { name: 'Ordner' }).click()
+  // Unterlagen, Ansicht „Nach Kostenart“ (#802, vorher Ordner der Seite Belege): Belegabdeckung, Mappen und die Register
+  await go('Unterlagen')
+  await page.locator('main').getByLabel('Ansicht').selectOption('category')
   await tall(1500)
   await page.waitForFunction(() => {
     // Im Browser ausgeführt; scripts/tsconfig.json kennt die Typen des DOM nicht

@@ -565,7 +565,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
       card.scrollIntoView?.({ block: 'center' })
       ;(card.querySelector<HTMLElement>('a') ?? card).focus()
       setHighlighted(`f:${focusFile}`)
-    } else setError('Dieser Beleg steht nicht mehr im Eingang; vielleicht hängt er inzwischen an einer Position (Ordner).')
+    } else setError('Dieser Beleg steht nicht mehr im Eingang; vielleicht hängt er inzwischen an einer Position (Seite „Unterlagen“, Ansicht „Nach Kostenart“).')
     onFocusDone?.()
   })
 
@@ -948,7 +948,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
       )}
 
       {empty && stock.loadedOnce && (
-        <div className="card"><div className="empty">Alles erledigt. Neue Belege legen Sie oben ab; erfasste finden Sie im Ordner.</div></div>
+        <div className="card"><div className="empty">Alles erledigt. Neue Belege legen Sie oben ab; erfasste finden Sie auf der Seite „Unterlagen“, Ansicht „Nach Kostenart“.</div></div>
       )}
       </LoadGate>
 
