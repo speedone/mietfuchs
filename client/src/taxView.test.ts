@@ -590,6 +590,14 @@ describe('Kopf der Anlage V (#96 PR 2)', () => {
     expect(taxHints(mit(2025), 'ist', 'mfh', { ownershipTransferOn: '2023-07-01' })).toContain('acquisitionRelated')
   })
 
+  test('Übergang vor 2004: Frist und Grenze aus dem Rechtsstand von heute, kein Absturz (Durchsicht M1)', () => {
+    // Das Register kennt § 6 Abs. 1 Nr. 1a EStG ab 01.01.2004; der Hinweis liest die Werte mit LAW_AS_OF.
+    expect(() => acquisitionRelated(mit(2001), { ownershipTransferOn: '1999-05-01' })).not.toThrow()
+    expect(acquisitionRelated(mit(2001), { ownershipTransferOn: '1999-05-01' })).toMatchObject({ until: '2002-05-01' })
+    expect(() => taxHints(mit(2025), 'ist', 'mfh', { ownershipTransferOn: '1999-05-01' })).not.toThrow()
+    expect(() => acquisitionRelated(mit(2003), { purchaseContractOn: '2001-03-01' })).not.toThrow()
+  })
+
   test('auch im Kalenderjahr nach dem Fristende: später bezahlte Arbeiten zählen mit (S1, BMF 26.01.2026 Rn. 63)', () => {
     expect(acquisitionRelated(mit(2026), { ownershipTransferOn: '2022-07-01' })).toMatchObject({ until: '2025-07-01' })
     expect(acquisitionRelated(mit(2027), { ownershipTransferOn: '2022-07-01' })).toBeNull()

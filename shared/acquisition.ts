@@ -9,7 +9,7 @@
 // 28.02.). Wo die Auslegung einen Tag früher enden ließe, nimmt der Hinweis das spätere Ende: Er soll nicht zu früh schweigen.
 // Ist nur der Kaufvertrag eingetragen, liegt der Übergang danach; dann ein Jahr länger (großzügig).
 import { estgAcquisitionRelated } from './law/estg.ts'
-import { valueAt } from './law/register.ts'
+import { LAW_AS_OF, valueAt } from './law/register.ts'
 import type { Property } from './types.ts'
 
 // Ab welchem Anteil der Grenze gewarnt wird, wenn am Objekt nichts eingetragen ist (Entwurf 8.3, Voreinstellung 80).
@@ -27,13 +27,15 @@ export function sameDayYearsLater(from: string, years: number): string {
 }
 
 // Der Zeitraum nach dem Eigentumsübergang, sonst nach dem Kaufvertrag (ein Jahr länger); ohne beides `null`. Die Jahre
-// aus dem Register zum Tag der Anschaffung (`timing: 'eventDate'`).
+// aus dem Register mit dem Rechtsstand von heute (`LAW_AS_OF`), wie die Texte: Das Register kennt die Norm erst ab
+// 01.01.2004 (`timing: 'eventDate'` meint den Beginn der Baumaßnahme), ein früherer Übergang darf den Hinweis nicht
+// abbrechen (Durchsicht M1).
 export function acquisitionWindow(dates: AcquisitionDates | null): AcquisitionWindow | null {
   const transfer = dates?.ownershipTransferOn ?? null
   const contract = dates?.purchaseContractOn ?? null
   const from = transfer ?? contract
   if (from === null) return null
-  const years = valueAt(estgAcquisitionRelated, from).years
+  const years = valueAt(estgAcquisitionRelated, LAW_AS_OF).years
   return { from, until: sameDayYearsLater(from, transfer !== null ? years : years + 1), basis: transfer !== null ? 'transfer' : 'contract' }
 }
 

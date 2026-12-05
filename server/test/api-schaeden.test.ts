@@ -234,3 +234,16 @@ test('Steuer: ohne Anschaffungskosten bleibt der Bericht gleich; mit ihnen die S
     assert.deepEqual(await s.api<TaxReport>('/api/taxreport/2025'), without, 'geleert wieder wie vorher')
   })
 })
+
+test('Steuer: Übergang vor 2004 mit Anschaffungskosten bricht den Bericht nicht (Durchsicht M1)', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const [first] = await s.api<Property[]>('/api/properties')
+    if (!first) return assert.fail('kein Objekt')
+    await put(s, `/api/properties/${first.id}`, { ownershipTransferOn: '1999-05-01', buildingAcquisitionCostCents: 1_500_000 })
+    const res = await send(s, 'GET', '/api/taxreport/2025')
+    assert.equal(res.status, 200, await res.clone().text())
+    assert.equal(((await res.json()) as TaxReport).acquisitionSum, undefined, '2025 liegt weit nach der Frist')
+    const early = await send(s, 'GET', '/api/taxreport/2000')
+    assert.equal(early.status, 200, await early.clone().text())
+  })
+})

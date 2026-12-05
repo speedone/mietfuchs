@@ -22,7 +22,7 @@ import type { AcquisitionSum, CostItem, Damage, Property, WorkEntry } from '../.
 import { acquisitionWindow, ACQUISITION_WARN_PERCENT_DEFAULT, yearTouchesWindow } from '../../shared/acquisition.ts'
 import { DAMAGE_CAUSES_EXEMPT_IF_PROVEN } from '../../shared/damages.ts'
 import { estgAcquisitionRelated } from '../../shared/law/estg.ts'
-import { valueAt } from '../../shared/law/register.ts'
+import { LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
 import { periodOfKey, rulesOf } from '../../shared/period.ts'
 import { MAINTENANCE_CATEGORIES } from '../../shared/works.ts'
 
@@ -53,7 +53,8 @@ export function acquisitionRelatedSum(input: AcquisitionInput): AcquisitionSum |
   const cost = input.property.buildingAcquisitionCostCents ?? null
   const w = acquisitionWindow(input.property)
   if (cost === null || cost <= 0 || w === null || !yearTouchesWindow(input.year, w)) return null
-  const percent = valueAt(estgAcquisitionRelated, w.from).percent
+  // Rechtsstand von heute wie die Frist (shared/acquisition.ts): vor 2004 kennt das Register keinen Wert.
+  const percent = valueAt(estgAcquisitionRelated, LAW_AS_OF).percent
   const warnPercent = input.property.acquisitionWarnPercent ?? ACQUISITION_WARN_PERCENT_DEFAULT
   const rules = rulesOf(input.property)
   const exemptDamages = new Set(input.damages.filter((d) => DAMAGE_CAUSES_EXEMPT_IF_PROVEN.includes(d.cause)).map((d) => d.id))
