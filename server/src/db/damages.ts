@@ -77,8 +77,10 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
   const title = given(body, 'title') || !current ? textOf(body.title, DAMAGE_TITLE_MAX, 'Der Titel') : current.title
   if (title === null) throw new DamageError(400, 'Bitte geben Sie dem Schaden einen Titel, etwa „Balkontür beschädigt“.')
 
-  // Der Ort: Ein Gerät bestimmt die Wohnung, ein Mietverhältnis ebenso, wenn keine genannt ist. Wechselt der Ort, ohne
-  // dass der Rumpf das Mietverhältnis nennt, fällt es weg, statt auf eine andere Wohnung zu zeigen.
+  // Der Ort: Ein Gerät bestimmt die Wohnung. Ein Mietverhältnis bestimmt sie nicht (Durchsicht S3): Am Haus oder an einem
+  // Gerät des Hauses darf jedes Mietverhältnis des Objekts als Verursacher stehen (Haustür, Treppenhaus), der Ort bleibt
+  // das Haus, so wie das Fenster ihn zeigt. An einer Wohnung nur eines dieser Wohnung; wechselt sie, ohne dass der Rumpf
+  // das Mietverhältnis nennt, fällt es weg, statt auf eine andere Wohnung zu zeigen.
   let unitId = given(body, 'unitId') ? optionalId(body.unitId) : current?.unitId ?? null
   const equipmentId = given(body, 'equipmentId') ? optionalId(body.equipmentId) : current?.equipmentId ?? null
   let tenancyId = given(body, 'tenancyId') ? optionalId(body.tenancyId) : current?.tenancyId ?? null
@@ -91,8 +93,7 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
   if (tenancyId !== null) {
     const [t] = await db.select({ unitId: tenancies.unitId, propertyId: units.propertyId }).from(tenancies).innerJoin(units, eq(tenancies.unitId, units.id)).where(eq(tenancies.id, tenancyId))
     if (!t || t.propertyId !== propertyId) throw new DamageError(400, 'Dieses Mietverhältnis gibt es in diesem Objekt nicht (mehr). Bitte laden Sie die Seite neu.')
-    if (unitId === null && equipmentId === null && (given(body, 'tenancyId') || !current)) unitId = t.unitId
-    if (unitId !== t.unitId) {
+    if (unitId !== null && unitId !== t.unitId) {
       if (given(body, 'tenancyId')) throw new DamageError(400, 'Das Mietverhältnis gehört zu einer anderen Wohnung. Bitte wählen Sie ein Mietverhältnis der Wohnung des Schadens.')
       tenancyId = null
     }

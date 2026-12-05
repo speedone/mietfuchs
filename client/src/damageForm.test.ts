@@ -46,7 +46,8 @@ describe('Schaden: Formular', () => {
     const form = { ...damageFormOf(null, today, 'unit:u1'), tenancyId: 't1' }
     expect(withDamagePlace(form, 'equipment:e1', equipment, tenancies).tenancyId).toBe('t1')
     expect(withDamagePlace(form, 'unit:u2', equipment, tenancies).tenancyId).toBe('')
-    expect(withDamagePlace(form, '', equipment, tenancies).tenancyId).toBe('')
+    // Am Haus darf jedes Mietverhältnis Verursacher sein (Durchsicht S3).
+    expect(withDamagePlace(form, '', equipment, tenancies).tenancyId).toBe('t1')
   })
 })
 

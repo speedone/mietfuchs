@@ -86,8 +86,19 @@ test('Schäden: Ort aus Gerät und Mietverhältnis, nichts über Objektgrenzen',
     const boiler = await post<Equipment>(s, `/api/equipment?property=${first.id}`, { unitId: og.id, kind: 'smokeAlarm', quantity: 1 })
     const url = `/api/damages?property=${first.id}`
 
-    const viaTenancy = await post<Damage>(s, url, { tenancyId: tenancy.id, title: 'Wasserschaden', noticedOn: '2026-10-01', cause: 'tenant' })
-    assert.equal(viaTenancy.unitId, eg.id, 'das Mietverhältnis bestimmt die Wohnung')
+    // Durchsicht S3: Ein Mietverhältnis als Verursacher verlegt den Schaden nicht in seine Wohnung (Haustür, Treppenhaus).
+    const viaTenancy = await post<Damage>(s, url, { tenancyId: tenancy.id, title: 'Haustür beschädigt', noticedOn: '2026-10-01', cause: 'tenant' })
+    assert.equal(viaTenancy.unitId, null, 'der Ort bleibt das Haus')
+    assert.equal(viaTenancy.tenancyId, tenancy.id)
+    const door = await post<Equipment>(s, `/api/equipment?property=${first.id}`, { unitId: null, kind: 'other', label: 'Haustür', quantity: 1 })
+    const viaHouseDevice = await post<Damage>(s, url, { equipmentId: door.id, tenancyId: tenancy.id, title: 'Schloss verbogen', noticedOn: '2026-10-01', cause: 'tenant' })
+    assert.equal(viaHouseDevice.unitId, null, 'ein Gerät am Haus bleibt am Haus')
+    assert.equal(viaHouseDevice.tenancyId, tenancy.id)
+    const changed = await put<Damage>(s, `/api/damages/${viaTenancy.id}?property=${first.id}`, { title: 'Haustür beschädigt (2)' })
+    assert.equal(changed.unitId, null, 'ein Teilrumpf verlegt ihn nicht')
+    assert.equal(changed.tenancyId, tenancy.id)
+    // An einer Wohnung bleibt nur ein Mietverhältnis dieser Wohnung.
+    await refused(await send(s, 'PUT', `/api/damages/${viaTenancy.id}?property=${first.id}`, { unitId: og.id, tenancyId: tenancy.id }), 400, /anderen Wohnung/)
     const viaDevice = await post<Damage>(s, url, { equipmentId: boiler.id, title: 'Melder defekt', noticedOn: '2026-10-01' })
     assert.equal(viaDevice.unitId, og.id, 'das Gerät bestimmt die Wohnung')
     await refused(await send(s, 'POST', url, { unitId: og.id, tenancyId: tenancy.id, title: 'x', noticedOn: '2026-10-01' }), 400, /anderen Wohnung/)
@@ -163,9 +174,10 @@ test('Schäden: Wohnung löschen nimmt sie mit, leert Verweise; verschieben gesp
     await refused(await send(s, 'PUT', `/api/units/${eg.id}?property=${first.id}`, { propertyId: other.id }), 400, /Schäden/)
     // Ein Schaden im Haus nennt das Mietverhältnis der OG als Verursacher: Die OG wechselt ebenso nicht.
     const byTenant = await post<Damage>(s, `/api/damages?property=${first.id}`, { title: 'Treppenhaus verkratzt', noticedOn: '2026-09-01', tenancyId: tenancyOg.id, unitId: og.id })
-    await put(s, `/api/damages/${byTenant.id}`, { unitId: null })
-    assert.equal((await s.api<Damage[]>(`/api/damages?property=${first.id}`)).find((d) => d.id === byTenant.id)?.tenancyId, null, 'ein anderer Ort nimmt das Mietverhältnis mit')
-    await put(s, `/api/damages/${byTenant.id}`, { tenancyId: tenancyOg.id, unitId: og.id })
+    await put(s, `/api/damages/${byTenant.id}`, { unitId: eg.id })
+    assert.equal((await s.api<Damage[]>(`/api/damages?property=${first.id}`)).find((d) => d.id === byTenant.id)?.tenancyId, null, 'eine andere Wohnung nimmt das Mietverhältnis mit')
+    await put(s, `/api/damages/${byTenant.id}`, { tenancyId: tenancyOg.id, unitId: null })
+    assert.equal((await s.api<Damage[]>(`/api/damages?property=${first.id}`)).find((d) => d.id === byTenant.id)?.unitId, null, 'am Haus mit dem Mietverhältnis der OG')
     await refused(await send(s, 'PUT', `/api/units/${og.id}?property=${first.id}`, { propertyId: other.id }), 400, /Schäden/)
 
     const removal = await s.api<{ blocked: string | null }>(`/api/properties/${first.id}/removal`)

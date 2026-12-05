@@ -1149,7 +1149,8 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   „Erhaltung und Reparatur“ sind `MAINTENANCE_CATEGORIES`, alles andere Betriebskosten (auch Grundsteuer und
   Versicherung). Invariante über zufällige Bestände: costs-by-unit.test.ts.
 - **Schäden** (PR 7, Entwurf 8; [db/damages.ts](db/damages.ts), shared/damages.ts, Tabelle in db/CLAUDE.md): am Haus, an
-  einer Wohnung oder an einem Gerät (das Gerät bestimmt die Wohnung), wahlweise mit Mietverhältnis der Wohnung; bemerkt
+  einer Wohnung oder an einem Gerät (das Gerät bestimmt die Wohnung), wahlweise mit Mietverhältnis als Verursacher (an
+  einer Wohnung nur eines ihrer, am Haus und an Geräten des Hauses jedes des Objekts; es verlegt den Ort nie); bemerkt
   am (Pflicht, nicht in der Zukunft), gemeldet von, Titel, Beschreibung, Ursache (`unknown` als Vorgabe, `wear`, `tenant`,
   `thirdParty`, `chance`), Versicherung (leer oder `none`, `claimed`, `paid`, `refused`), Stand (`open`,
   `commissioned`, `done` mit Tag). Routen `GET/POST /api/damages`, `PUT/DELETE /api/damages/:id` (PUT mit

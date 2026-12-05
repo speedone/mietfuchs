@@ -101,3 +101,33 @@ test('„Dokument ablegen“ am Schaden: Bezug ist der Schaden', async () => {
   expect(subject.value).toBe('d:s1')
   expect(subject.selectedOptions[0]?.textContent).toBe('Schaden: Balkontür beschädigt, 02.11.2026')
 })
+
+test('Schaden am Haus mit Mietverhältnis als Verursacher: Wo bleibt „Haus“, gespeichert wird, was zu sehen ist (Durchsicht S3)', async () => {
+  const house: Damage = { ...damage, unitId: null, title: 'Haustür beschädigt' }
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    sent.push({ url, method, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null })
+    const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
+    if (url.startsWith('/api/duties')) return json({ today: '2026-12-05', items: [] })
+    if (url.startsWith('/api/custom-reminders') || url.startsWith('/api/meters') || url.startsWith('/api/works')) return json([])
+    if (url.startsWith('/api/costItems')) return json(costItems)
+    if (url.startsWith('/api/damages') && method === 'GET') return json([house])
+    if (url.startsWith('/api/damages')) return json(house)
+    return json(equipment)
+  })
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  const table = await openTab()
+  fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Haustür beschädigt/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
+  for (const s of within(drawer).getAllByRole('combobox') as HTMLSelectElement[]) expect(s.selectedOptions[0]?.value).toBe(s.value)
+  const where = within(drawer).getByLabelText(/^Wo/) as HTMLSelectElement
+  expect(where.value).toBe('')
+  expect((within(drawer).getByLabelText(/^Mietverhältnis/) as HTMLSelectElement).value).toBe('t1')
+  // Über die Wohnung und zurück ans Haus: das Mietverhältnis der Wohnung bleibt stehen.
+  fireEvent.change(where, { target: { value: 'unit:u1' } })
+  fireEvent.change(where, { target: { value: '' } })
+  expect((within(drawer).getByLabelText(/^Mietverhältnis/) as HTMLSelectElement).value).toBe('t1')
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(sent.some((x) => x.method === 'PUT' && x.url.startsWith('/api/damages/s1'))).toBe(true))
+  expect(sent.find((x) => x.method === 'PUT')?.body).toMatchObject({ unitId: null, equipmentId: null, tenancyId: 't1' })
+})

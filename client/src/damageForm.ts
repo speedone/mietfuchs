@@ -97,11 +97,12 @@ export function damageTenancyOptions(
   return options
 }
 
-// Ein anderer Ort nimmt ein Mietverhältnis einer anderen Wohnung mit (der Server täte es auch).
+// Ein anderer Ort nimmt ein Mietverhältnis einer anderen Wohnung mit (der Server täte es auch); am Haus bleibt es stehen,
+// dort darf jedes Mietverhältnis des Objekts Verursacher sein (Durchsicht S3).
 export function withDamagePlace(form: DamageForm, place: string, equipment: readonly Pick<Equipment, 'id' | 'unitId'>[], tenancies: readonly Pick<Tenancy, 'id' | 'unitId'>[]): DamageForm {
   const unit = unitOfPlace(place, equipment)
   const tenancy = tenancies.find((t) => t.id === form.tenancyId)
-  const keeps = form.tenancyId === '' || (tenancy !== undefined && (unit === null ? false : tenancy.unitId === unit))
+  const keeps = form.tenancyId === '' || (tenancy !== undefined && (unit === null || tenancy.unitId === unit))
   return { ...form, place, tenancyId: keeps ? form.tenancyId : '' }
 }
 // Ein anderer Stand als „erledigt“ nimmt den Tag mit; „erledigt“ schlägt heute vor.
