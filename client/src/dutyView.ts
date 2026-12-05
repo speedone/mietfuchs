@@ -16,20 +16,21 @@ import { addDays } from '../../shared/holidays.ts'
 // Wie das Fenster von „Demnächst fällig“ (UPCOMING_HORIZON_DAYS in server/src/upcomingDeadlines.ts).
 export const DUTY_SOON_DAYS = 90
 
-export type DutyGroupKey = 'overdue' | 'soon' | 'later' | 'noDate' | 'unknown' | 'community' | 'info' | 'off'
+export type DutyGroupKey = 'overdue' | 'soon' | 'later' | 'noDate' | 'unknown' | 'community' | 'tenant' | 'info' | 'off'
 export type DutyLevel = 'overdue' | 'open' | 'info' | 'neutral'
 
 export const DUTY_GROUP_TITLES: Readonly<Record<DutyGroupKey, string>> = {
   overdue: 'Überfällig',
-  soon: `In den nächsten ${DUTY_SOON_DAYS} Tagen`,
+  soon: `Jetzt oder in den nächsten ${DUTY_SOON_DAYS} Tagen`,
   later: 'Später',
   noDate: 'Ohne Termin',
   unknown: 'Trifft das zu?',
   community: 'Durch die Gemeinschaft',
+  tenant: 'Durch den Mieter',
   info: 'Zur Information',
   off: 'Ausgeschaltet oder trifft nicht zu',
 }
-const ORDER: readonly DutyGroupKey[] = ['overdue', 'soon', 'later', 'noDate', 'unknown', 'community', 'info', 'off']
+const ORDER: readonly DutyGroupKey[] = ['overdue', 'soon', 'later', 'noDate', 'unknown', 'community', 'tenant', 'info', 'off']
 
 export const DUTY_LEVEL_TEXT: Readonly<Record<DutyLevel, string>> = { overdue: 'abgelaufen', open: 'offen', info: 'zur Information', neutral: '' }
 
@@ -67,28 +68,38 @@ const interval = (item: DutyListItem): string => {
   return item.calendarYears ? `${text} (bis Jahresende)` : text
 }
 
-// Der Tag, an dem eine Pflicht als abgelaufen gilt: bei einer Empfehlung der späteste, sonst der nächste Termin.
-const deadlineOf = (item: DutyListItem): string | null => (item.rank === 'recommended' ? item.latestDue ?? item.nextDue : item.nextDue)
+/**
+ * **Die eine Regel für die Farbe einer Pflicht des Vermieters mit Termin** (Durchsicht S6), für den Reiter und für
+ * „Demnächst fällig“ (upcomingView.ts): Eine gesetzliche Frist ist im Fenster offen, danach abgelaufen. Eine Pflicht ohne
+ * festen Abstand (Termin aus einer Empfehlung) ist im Fenster zur Information, danach offen, nie rot (M3). Eine Empfehlung
+ * ist zur Information und erst nach ihrem spätesten Tag offen; ohne spätesten Tag nie. Später als das Fenster: neutral.
+ */
+export function dutyLevelAt(d: { rank: 'due' | 'dutyNoInterval' | 'recommended'; nextDue: string; latestDue: string | null }, today: string): DutyLevel {
+  const soon = d.nextDue <= addDays(today, DUTY_SOON_DAYS)
+  const past = d.nextDue < today
+  switch (d.rank) {
+    case 'due': return past ? 'overdue' : soon ? 'open' : 'neutral'
+    case 'dutyNoInterval': return past ? 'open' : soon ? 'info' : 'neutral'
+    case 'recommended': return d.latestDue !== null && d.latestDue < today ? 'open' : soon ? 'info' : 'neutral'
+  }
+}
 
 function groupOf(item: DutyListItem, today: string): DutyGroupKey {
   if (item.applies === 'no') return 'off'
   if (item.rank === 'info') return 'info'
   if (item.applies === 'unknown') return 'unknown'
   if (item.responsible === 'community') return 'community'
-  const deadline = deadlineOf(item)
-  if (item.nextDue === null || deadline === null) return 'noDate'
-  if (deadline < today) return 'overdue'
-  return item.nextDue <= addDays(today, DUTY_SOON_DAYS) ? 'soon' : 'later'
+  // Beim Mieter (etwa die Wartung der Gastherme laut Vertrag): eigene Gruppe, nie farbig (Durchsicht S6).
+  if (item.responsible === 'tenant') return 'tenant'
+  if (item.nextDue === null) return 'noDate'
+  const level = dutyLevelAt({ rank: item.rank, nextDue: item.nextDue, latestDue: item.latestDue }, today)
+  if (level === 'overdue' || (level === 'open' && item.nextDue < today)) return 'overdue'
+  return level === 'neutral' ? 'later' : 'soon'
 }
 
-// Nur eine gesetzliche Frist wird rot; eine Empfehlung und eine Pflicht ohne festen Abstand höchstens offen.
-const advisory = (item: DutyListItem): boolean => item.rank === 'recommended' || item.rank === 'dutyNoInterval'
-
-function levelOf(item: DutyListItem, group: DutyGroupKey): DutyLevel {
-  if (group === 'off' || group === 'info' || group === 'noDate' || group === 'unknown' || group === 'later') return 'neutral'
-  if (group === 'overdue') return advisory(item) ? 'open' : 'overdue'
-  if (group === 'community') return 'neutral'
-  return advisory(item) ? 'info' : 'open'
+function levelOf(item: DutyListItem, group: DutyGroupKey, today: string): DutyLevel {
+  if ((group !== 'overdue' && group !== 'soon') || item.rank === 'info' || item.nextDue === null) return 'neutral'
+  return dutyLevelAt({ rank: item.rank, nextDue: item.nextDue, latestDue: item.latestDue }, today)
 }
 
 function whenOf(item: DutyListItem, group: DutyGroupKey, today: string): string {
@@ -112,6 +123,7 @@ export function dutyRow(item: DutyListItem, today: string): DutyRow & { group: D
   const where = [item.equipmentLabel, item.unitName].filter(Boolean).join(', ')
   const notes = [
     group === 'community' ? `Zuständig: ${RESPONSIBLE_LABELS.community}. Fordern Sie den Nachweis bei der Verwaltung an.` : null,
+    group === 'tenant' ? `Zuständig: ${RESPONSIBLE_LABELS.tenant}.` : null,
     group === 'noDate' && item.applies === 'yes' && !item.lastDoneOn ? 'Tragen Sie die letzte Prüfung ein, dann rechnet Mietfuchs den nächsten Termin.' : null,
     item.meterId ? 'Die Eichfrist pflegen Sie am Zähler auf der Seite Zähler.' : null,
     item.note,
@@ -123,7 +135,7 @@ export function dutyRow(item: DutyListItem, today: string): DutyRow & { group: D
     basis: dutyBasis(item),
     when: whenOf(item, group, today),
     note: notes.length ? notes.join(' ') : null,
-    level: levelOf(item, group),
+    level: levelOf(item, group, today),
     settable: item.equipmentId !== null,
     item,
     group,

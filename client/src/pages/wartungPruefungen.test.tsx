@@ -55,7 +55,7 @@ test('Reiter mit Pfeiltasten; Pflichten in Gruppen mit Grundlage, die Empfehlung
   press('ArrowRight')
   const tab = screen.getByRole('tab', { name: 'Prüfungen' })
   expect(tab.getAttribute('aria-selected')).toBe('true')
-  const soon = await screen.findByRole('table', { name: 'Prüfungen: In den nächsten 90 Tagen' })
+  const soon = await screen.findByRole('table', { name: 'Prüfungen: Jetzt oder in den nächsten 90 Tagen' })
   expect(within(soon).getByText('Gesetzlich vorgeschrieben (BetrSichV Anhang 2 Abschnitt 2 Nr. 4.1).')).toBeTruthy()
   expect(within(soon).getByText('offen')).toBeTruthy()
   const later = screen.getByRole('table', { name: 'Prüfungen: Später' })

@@ -16,6 +16,7 @@ import type { JumpTarget } from './focus'
 import type { NavTarget } from './nav'
 import type { PeriodKey, UpcomingDeadline, UpcomingDeadlines } from './types'
 import { SENT_AT_TARGET } from './jumpTargets'
+import { dutyLevelAt } from './dutyView'
 
 // `overdue`: die Frist ist abgelaufen; `open`: zu erledigen; `info`: nur zur Kenntnis (Einwendungsfrist der Mieter,
 // Staffelstufe, mögliche Mieterhöhung, verstrichene Klagefrist).
@@ -147,12 +148,10 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
       const where = item.unitName ? ` (${item.unitName})` : ''
       // Eine Empfehlung ist Information, bis ihr spätester Tag verstrichen ist (Entwurf 5.3); keine gelbe Zeile ohne Grund.
       // Eine Pflicht ohne festen Abstand (§ 60 Abs. 1 GModG) hat einen empfohlenen Termin, nie rot (Durchsicht M3).
-      // Pflicht der Gemeinschaft: erst drei Monate nach dem Termin, zur Information (Durchsicht S5).
-      const level: UpcomingLevel = item.byCommunity ? 'info'
-        : item.rank === 'recommended'
-        ? (item.latest !== null && item.latest < today ? 'open' : 'info')
-        : item.rank === 'dutyNoInterval' ? (overdue ? 'open' : 'info')
-        : overdue ? 'overdue' : 'open'
+      // Pflicht der Gemeinschaft: erst drei Monate nach dem Termin, zur Information (Durchsicht S5). Sonst dieselbe Regel
+      // wie im Reiter (`dutyLevelAt`, Durchsicht S6); „neutral“ gibt es hier nicht.
+      const shared = dutyLevelAt({ rank: item.rank, nextDue: item.date, latestDue: item.latest }, today)
+      const level: UpcomingLevel = item.byCommunity || shared === 'neutral' ? 'info' : shared
       const norm = item.norm ? ` (${item.norm})` : ''
       const basis = item.rank === 'recommended'
         ? `Empfohlen${norm}, keine gesetzliche Pflicht.${item.latest ? ` Spätestens bis ${fmtDate(item.latest)}.` : ''}`

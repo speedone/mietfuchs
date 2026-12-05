@@ -2,6 +2,7 @@
 // Grund; eine Empfehlung sagt, dass sie keine gesetzliche Pflicht ist.
 import { expect, test } from 'vitest'
 import { dutyGroups, dutyRow, reminderRows } from './dutyView'
+import { upcomingRows } from './upcomingView'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import type { CustomReminder } from '../../shared/types.ts'
 
@@ -49,7 +50,7 @@ test('Information, offene Frage, Gemeinschaft und ausgeschaltet stehen ohne Farb
     item({ id: 'f' }),
   ], today)
   expect(groups.map((g) => g.key)).toEqual(['soon', 'noDate', 'unknown', 'community', 'info', 'off'])
-  expect(groups.map((g) => g.title)).toEqual(['In den nächsten 90 Tagen', 'Ohne Termin', 'Trifft das zu?', 'Durch die Gemeinschaft', 'Zur Information', 'Ausgeschaltet oder trifft nicht zu'])
+  expect(groups.map((g) => g.title)).toEqual(['Jetzt oder in den nächsten 90 Tagen', 'Ohne Termin', 'Trifft das zu?', 'Durch die Gemeinschaft', 'Zur Information', 'Ausgeschaltet oder trifft nicht zu'])
   for (const g of groups.slice(1)) expect(g.rows.every((r) => r.level === 'neutral')).toBe(true)
   expect(groups.find((g) => g.key === 'community')?.rows[0]?.note).toMatch(/Nachweis bei der Verwaltung/)
   expect(groups.find((g) => g.key === 'noDate')?.rows[0]?.note).toMatch(/Tragen Sie die letzte Prüfung ein/)
@@ -94,4 +95,42 @@ test('Pflicht ohne festen Abstand: eigener Satz, Termin als Empfehlung, höchste
   const late = dutyRow(item({ ...noInterval, nextDue: '2026-11-01' }), today)
   expect(late.level).toBe('open')
   expect(late.when.startsWith('seit 01.11.2026 empfohlen')).toBe(true)
+})
+
+// Durchsicht S6: Reiter und Cockpit färben nach derselben Regel. Je Pflicht dieselbe Stufe auf beiden Seiten (im Cockpit
+// gibt es kein „neutral“, dort heißt es „zur Information“).
+test('Reiter und „Demnächst fällig“ färben dieselbe Pflicht gleich', () => {
+  const cases: Partial<DutyListItem>[] = [
+    { rank: 'due', nextDue: '2026-11-01' },
+    { rank: 'due', nextDue: '2026-12-20' },
+    { rank: 'dutyNoInterval', nextDue: '2026-11-01' },
+    { rank: 'dutyNoInterval', nextDue: '2026-12-20' },
+    { rank: 'recommended', nextDue: '2026-08-01', latestDue: '2026-11-01' },
+    { rank: 'recommended', nextDue: '2026-11-01', latestDue: '2027-02-01' },
+    { rank: 'recommended', nextDue: '2026-11-01', latestDue: null },
+    { rank: 'recommended', nextDue: '2026-12-20', latestDue: null },
+  ]
+  for (const c of cases) {
+    const tab = dutyRow(item(c), today)
+    const nextDue = c.nextDue ?? ''
+    const [cockpit] = upcomingRows({ today, until: '2027-03-05', items: [{
+      kind: 'duty', id: 'duty:x', date: nextDue, dutyId: 'x', equipmentId: 'e1', equipmentLabel: 'Gerät', unitName: null, title: 'Pflicht',
+      rank: c.rank === 'dutyNoInterval' || c.rank === 'recommended' ? c.rank : 'due', latest: c.latestDue ?? null, byCommunity: false, norm: null,
+    }] })
+    const tabLevel = tab.level === 'neutral' ? 'info' : tab.level
+    expect([JSON.stringify(c), tabLevel]).toEqual([JSON.stringify(c), cockpit?.level])
+  }
+})
+
+test('Empfehlung ohne spätesten Tag: nie „Überfällig“ und nie offen', () => {
+  const row = dutyRow(item({ rank: 'recommended', nextDue: '2026-11-01', latestDue: null }), today)
+  expect(row.group).not.toBe('overdue')
+  expect(row.level).toBe('info')
+})
+
+test('Pflicht beim Mieter: eigene Gruppe, nie rot', () => {
+  const groups = dutyGroups([item({ id: 't', responsible: 'tenant', nextDue: '2026-11-01' })], today)
+  expect(groups.map((g) => [g.key, g.title])).toEqual([['tenant', 'Durch den Mieter']])
+  expect(groups[0]?.rows[0]?.level).toBe('neutral')
+  expect(groups[0]?.rows[0]?.note).toMatch(/Zuständig: Mieter/)
 })
