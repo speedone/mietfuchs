@@ -74,7 +74,7 @@ test('Einstellen zeigt die gespeicherten Werte und schickt die ganze Zeile', asy
   await waitFor(() => expect(sent.some((s) => s.method === 'PUT')).toBe(true))
   const put = sent.find((s) => s.method === 'PUT')
   expect(put?.url).toMatch(/^\/api\/equipment\/lift\/duties\/elevator\.main/)
-  expect(put?.body).toEqual({ lastDoneOn: '2025-01-15', intervalMonths: 12, dueOverride: null, disabledReason: null, lastDueMonth: '2025-01', optimizationNeeded: null })
+  expect(put?.body).toEqual({ lastDoneOn: '2025-01-15', intervalMonths: 12, dueOverride: null, disabledReason: null, lastDueMonth: '2025-01', optimizationNeeded: null, ifUnchanged: { equipmentId: 'lift', dutyKey: 'elevator.main', lastDoneOn: '2025-01-15', lastDueMonth: '2025-01' } })
 })
 
 test('eigener Termin: Wiederholung zeigt den gespeicherten Abstand, Erledigt rückt weiter, Anlegen schickt den Ort', async () => {

@@ -1,12 +1,14 @@
 // Eigener Termin (#801, PR 4, Entwurf 9.2): Titel, Tag, Wiederholung, Ort (Objekt, Wohnung oder Gerät) und Notiz; „für
 // alle Objekte“ nur beim Anlegen (der Server lehnt einen Wechsel ab). Beim Bearbeiten steht „Erledigt“ neben
 // „Speichern“ und „Termin löschen …“ im Körper (S12b); „Erledigt“ rückt einen wiederkehrenden Termin weiter, einen einmaligen schließt es. Logik in dutyForm.ts.
+// Beim Öffnen holt es den Termin frisch und schickt den gezeigten Stand als `ifUnchanged` mit (Durchsicht S1).
 import { useState } from 'react'
 import { api, errorText } from '../api'
 import {
   REMINDER_ALL_HINT, reminderBody, reminderFormOf, reminderPlaceOptions, repeatOptions, type ReminderField,
 } from '../dutyForm'
 import { withProperty } from '../property'
+import { ifUnchanged, isStale, staleText, useSeenRecord, type StaleFields } from '../staleRecord'
 import type { CustomReminder, Equipment, Unit } from '../../../shared/types.ts'
 import { useSaving } from '../useSaving'
 import Drawer from './Drawer'
@@ -14,7 +16,9 @@ import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field from './Field'
 
-export default function ReminderDrawer({ propertyId, reminder, units, equipment, multipleProperties, onSaved, onClose }: {
+const REMINDER_STALE_FIELDS: StaleFields = { title: 'Titel', dueOn: 'Am', repeatMonths: 'Wiederholung', note: 'Notiz', unitId: 'Wozu', equipmentId: 'Wozu', doneOn: 'Erledigt' }
+
+export default function ReminderDrawer({ propertyId, reminder, units, equipment, multipleProperties, onSaved, onClose, onStale }: {
   propertyId: string | null
   reminder: CustomReminder | null
   units: readonly Unit[]
@@ -22,8 +26,14 @@ export default function ReminderDrawer({ propertyId, reminder, units, equipment,
   multipleProperties: boolean
   onSaved: () => void
   onClose: () => void
+  // Nach einer Ablehnung, weil ein anderes Fenster gespeichert hat: Die Seite lädt ihre Liste neu.
+  onStale?: () => void
 }) {
   const [form, setForm] = useState(() => reminderFormOf(reminder))
+  const seen = useSeenRecord(reminder?.id, reminder ? [reminder] : [], {
+    load: () => api<CustomReminder[]>(withProperty('/api/custom-reminders', propertyId)),
+    adopt: (now) => setForm(reminderFormOf(now)),
+  })
   const errors = useFormError<ReminderField>()
   const saving = useSaving()
   const toast = useToast()
@@ -40,11 +50,12 @@ export default function ReminderDrawer({ propertyId, reminder, units, equipment,
       return
     }
     try {
-      await api(withProperty(path, propertyId), { method: creating ? 'POST' : 'PUT', body: JSON.stringify(result.body) })
+      await api(withProperty(path, propertyId), { method: creating ? 'POST' : 'PUT', body: JSON.stringify(creating ? result.body : { ...result.body, ...ifUnchanged(seen.current) }) })
       toast(creating ? `Termin „${result.body.title}“ angelegt.` : `Termin „${result.body.title}“ gespeichert.`)
       onSaved()
     } catch (e) {
-      errors.show(errorText(e))
+      errors.show(staleText(e, seen.current, REMINDER_STALE_FIELDS) ?? errorText(e))
+      if (isStale(e)) onStale?.()
     }
   }
 

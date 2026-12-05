@@ -1,7 +1,8 @@
 // „Prüfung einstellen“ (#801, PR 4, Entwurf 5.2): letzte Prüfung, eigener Abstand (nur wo `dutiesOf` ihn rechnet), Termin
 // laut Bescheid, abschalten mit Grund, Fälligkeitsmonat laut Prüfbuch (Aufzug) und Optimierungsbedarf (§ 60a, § 60b
 // GModG). `PUT /api/equipment/:id/duties/:dutyKey` ersetzt die ganze Zeile; ohne jede Angabe fällt sie weg. Logik in
-// dutyForm.ts.
+// dutyForm.ts. Beim Öffnen holt es die Pflicht frisch und schickt die gezeigte Einstellung als `ifUnchanged` mit, ohne
+// gespeicherte Einstellung den leeren Stand (Durchsicht S1).
 import { useState } from 'react'
 import { api, errorText } from '../api'
 import {
@@ -9,6 +10,7 @@ import {
 } from '../dutyForm'
 import { dutyBasis } from '../dutyView'
 import { withProperty } from '../property'
+import { isStale, staleText, useSeenRecord, type StaleFields } from '../staleRecord'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import { useSaving } from '../useSaving'
 import Drawer from './Drawer'
@@ -23,14 +25,25 @@ const OPTIMIZATION_OPTIONS = [
   { value: 'yes', label: 'Ja' },
 ] as const
 
-export default function DutySettingsDrawer({ propertyId, item, today, onSaved, onClose }: {
+const DUTY_STALE_FIELDS: StaleFields = {
+  lastDoneOn: 'Zuletzt erledigt am', intervalMonths: 'Eigener Abstand', dueOverride: 'Termin laut Bescheid oder Prüfbuch',
+  lastDueMonth: 'Fälligkeitsmonat laut Prüfbuch', optimizationNeeded: 'Optimierungsbedarf', disabledReason: 'Grund',
+}
+
+export default function DutySettingsDrawer({ propertyId, item, today, onSaved, onClose, onStale }: {
   propertyId: string | null
   item: DutyListItem
   today: string
   onSaved: () => void
   onClose: () => void
+  // Nach einer Ablehnung, weil ein anderes Fenster gespeichert hat: Die Seite lädt ihre Liste neu.
+  onStale?: () => void
 }) {
   const [form, setForm] = useState(() => dutySettingsFormOf(item))
+  const seen = useSeenRecord(item.id, [item], {
+    load: async () => (await api<{ items: DutyListItem[] }>(withProperty('/api/duties', propertyId))).items,
+    adopt: (now) => setForm(dutySettingsFormOf(now)),
+  })
   const errors = useFormError<DutySettingsField>()
   const saving = useSaving()
   const toast = useToast()
@@ -44,11 +57,14 @@ export default function DutySettingsDrawer({ propertyId, item, today, onSaved, o
     }
     if (!item.equipmentId) return
     try {
-      await api(withProperty(`/api/equipment/${encodeURIComponent(item.equipmentId)}/duties/${encodeURIComponent(item.dutyKey)}`, propertyId), { method: 'PUT', body: JSON.stringify(result.body) })
+      await api(withProperty(`/api/equipment/${encodeURIComponent(item.equipmentId)}/duties/${encodeURIComponent(item.dutyKey)}`, propertyId), { method: 'PUT', body: JSON.stringify({ ...result.body, ifUnchanged: seen.current?.setting ?? {} }) })
       toast(`„${item.title}“ gespeichert.`)
       onSaved()
     } catch (e) {
-      errors.show(errorText(e))
+      // Der Server nennt nur die Angaben, ohne Gerät und Pflicht.
+      const { equipmentId: _e, dutyKey: _k, ...shown } = seen.current?.setting ?? { equipmentId: '', dutyKey: '' }
+      errors.show(staleText(e, shown, DUTY_STALE_FIELDS) ?? errorText(e))
+      if (isStale(e)) onStale?.()
     }
   }
 

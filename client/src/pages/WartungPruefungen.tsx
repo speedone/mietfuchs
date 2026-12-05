@@ -112,11 +112,11 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
         </Card>
       </LoadGate>
       {editing?.kind === 'duty' && (
-        <DutySettingsDrawer key={editing.item.id} propertyId={propertyId} item={editing.item} today={today} onClose={() => setEditing(null)} onSaved={done} />
+        <DutySettingsDrawer key={editing.item.id} propertyId={propertyId} item={editing.item} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
       )}
       {editing?.kind === 'reminder' && (
         <ReminderDrawer key={editing.reminder?.id ?? 'new'} propertyId={propertyId} reminder={editing.reminder} units={units}
-          equipment={equipment} multipleProperties={multipleProperties} onClose={() => setEditing(null)} onSaved={done} />
+          equipment={equipment} multipleProperties={multipleProperties} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
       )}
     </>
   )

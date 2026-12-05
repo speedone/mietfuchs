@@ -10,6 +10,8 @@
 //   nach § 60a und § 60b GModG, beide nur mit letzter Prüfung.
 //
 // `PUT` ersetzt die ganze Zeile (das Fenster „Einstellen“ schickt alle Angaben); ohne jede Angabe wird sie gelöscht.
+// Mit `ifUnchanged` (der Stand, den das Fenster gezeigt hat) lehnt es ab, wenn ein anderes Fenster inzwischen gespeichert
+// hat (Durchsicht S1); verglichen werden nur die Angaben, ohne Zeile gilt der Stand als leer (`settingState`).
 import { and, eq } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 import { readEquipment } from './equipment.ts'
@@ -20,6 +22,7 @@ import { kindSpec, type DutyKey } from '../../../shared/maintenance/catalog.ts'
 import { dutiesOf } from '../../../shared/maintenance/duties.ts'
 import type { EquipmentDutySetting } from '../../../shared/types.ts'
 import { dutyInputsOf, isDutyKey, unitCountOf } from '../duties.ts'
+import { requireUnchanged } from './repository.ts'
 
 export class DutySettingError extends Error {
   status: 400 | 404
@@ -76,6 +79,18 @@ function boolOf(value: unknown): boolean | null {
   return value
 }
 
+// Die Angaben einer Einstellung, ohne Zeile leer; so vergleicht `requireUnchanged` gesehenen und gespeicherten Stand.
+const SETTING_FIELDS = ['intervalMonths', 'dueOverride', 'disabledReason', 'lastDoneOn', 'lastDueMonth', 'optimizationNeeded'] as const
+function settingState(s: unknown): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  if (s === null || typeof s !== 'object') return out
+  for (const key of SETTING_FIELDS) {
+    const value = (s as Record<string, unknown>)[key]
+    if (value !== null && value !== undefined) out[key] = value
+  }
+  return out
+}
+
 const isEmpty = (s: EquipmentDutySetting): boolean =>
   s.intervalMonths == null && s.dueOverride == null && s.disabledReason == null && s.lastDoneOn == null && s.lastDueMonth == null && s.optimizationNeeded == null
 
@@ -107,6 +122,10 @@ export async function saveDutySetting(db: Executor, equipmentId: string, dutyKey
   if (setting.intervalMonths !== null && setting.intervalMonths !== undefined) await requireIntervalApplies(db, eq0, key, setting, today)
 
   const where = and(eq(equipmentDutySettings.equipmentId, equipmentId), eq(equipmentDutySettings.dutyKey, key))
+  const current = await readDutySetting(db, equipmentId, key)
+  if (Object.hasOwn(body, 'ifUnchanged')) {
+    requireUnchanged('Die Einstellung dieser Prüfung', settingState(current), settingState(setting), { ifUnchanged: settingState(body.ifUnchanged) })
+  }
   if (isEmpty(setting)) {
     await db.delete(equipmentDutySettings).where(where)
     return { setting: null }
@@ -116,7 +135,6 @@ export async function saveDutySetting(db: Executor, equipmentId: string, dutyKey
     intervalMonths: setting.intervalMonths ?? null, dueOverride: setting.dueOverride ?? null, disabledReason: setting.disabledReason ?? null,
     lastDoneOn: setting.lastDoneOn ?? null, lastDueMonth: setting.lastDueMonth ?? null, optimizationNeeded: setting.optimizationNeeded ?? null,
   }
-  const current = await readDutySetting(db, equipmentId, key)
   if (current) {
     const { equipmentId: _e, dutyKey: _k, ...rest } = row
     await db.update(equipmentDutySettings).set(rest).where(where)

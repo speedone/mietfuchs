@@ -144,6 +144,23 @@ test('Eigene Termine: Bearbeiten mit dem ganzen Rumpf des Fensters behält Anker
   })
 })
 
+// Durchsicht S1: Die Einstellung einer Prüfung nimmt den gesehenen Stand (`ifUnchanged`); ohne Zeile gilt er als leer.
+test('Prüfungen: zwei Fenster, eine Einstellung; der zweite Stand wird abgelehnt', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const lift = await post<Equipment>(s, '/api/equipment', { unitId: null, kind: 'elevator', quantity: 1, installedOn: '2020-05-01' })
+    const url = `/api/equipment/${lift.id}/duties/elevator.main`
+    const first = await put<{ setting: Record<string, unknown> }>(s, url, { lastDoneOn: '2026-05-01', ifUnchanged: {} })
+    assert.equal(first.setting.lastDoneOn, '2026-05-01')
+    const res = await send(s, 'PUT', url, { lastDoneOn: '2026-04-01', ifUnchanged: {} })
+    assert.equal(res.status, 409, await res.clone().text())
+    const body = await res.json() as { stale?: boolean, error: string }
+    assert.equal(body.stale, true)
+    assert.match(body.error, /inzwischen geändert/)
+    assert.equal((await duties(s)).find((d) => d.equipmentId === lift.id && d.dutyKey === 'elevator.main')?.setting?.lastDoneOn, '2026-05-01')
+    assert.equal((await send(s, 'PUT', url, { lastDoneOn: '2026-04-01', ifUnchanged: first.setting })).status, 200)
+  })
+})
+
 test('Demnächst fällig: Pflicht und eigener Termin, ohne Information und ohne Erledigtes', async () => {
   await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
     const unit = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })
