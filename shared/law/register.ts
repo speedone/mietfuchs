@@ -180,9 +180,28 @@ export function createLawLog(overrides: readonly LawOverride[] = []): LawLog {
   return { values: [], overrides }
 }
 
-function record<T extends LawValue>(log: LawLog, param: LawParam<T>, version: Version<T>): void {
-  // Dieselbe Fassung zweimal abgefragt ist ein Eintrag, nicht zwei.
-  if (log.values.some((a) => a.id === param.id && a.validFrom === version.validFrom)) return
+// Werte, die früher nur der Prüfung dienten (`checkOnly`) und jetzt auch gerechnet werden (#316, Durchsicht von S1-3, S1):
+// Ihr Eintrag trägt das Kennzeichen `checkOnly` immer, `true` aus einer Prüfung (`law(…, { check: true })`), sonst `false`.
+// So meint ein eingefrorener Eintrag ohne Kennzeichen einen Stand aus der Zeit, als der Wert nur geprüft wurde
+// (settlementDiff.ts liest ihn dann als Prüfwert).
+export const FORMERLY_CHECK_ONLY: readonly string[] = ['ustg.standard-rate']
+
+// Ob ein eingefrorener Eintrag nur der Prüfung diente: das Kennzeichen am Eintrag, sonst die Art des Parameters,
+// bei einem früher nur geprüften Wert also `true`.
+export function frozenCheckOnly(entry: { id: string; checkOnly?: unknown }, param: { checkOnly?: true } | undefined): boolean {
+  if (typeof entry.checkOnly === 'boolean') return entry.checkOnly
+  return param?.checkOnly === true || FORMERLY_CHECK_ONLY.includes(entry.id)
+}
+
+function record<T extends LawValue>(log: LawLog, param: LawParam<T>, version: Version<T>, check: boolean): void {
+  // Dieselbe Fassung zweimal abgefragt ist ein Eintrag, nicht zwei. Einmal gerechnet ist gerechnet: Fragt eine Stelle nur
+  // prüfend und eine andere rechnend, verliert der Eintrag das Kennzeichen.
+  const seen = log.values.find((a) => a.id === param.id && a.validFrom === version.validFrom)
+  if (seen) {
+    if (!check && seen.checkOnly === true) seen.checkOnly = false
+    return
+  }
+  const flag = FORMERLY_CHECK_ONLY.includes(param.id) ? { checkOnly: check } : check ? { checkOnly: true } : {}
   log.values.push({
     id: param.id,
     title: param.title,
@@ -192,6 +211,7 @@ function record<T extends LawValue>(log: LawLog, param: LawParam<T>, version: Ve
     text: param.describe(version.value),
     ...(version.validFrom !== undefined ? { validFrom: version.validFrom } : {}),
     ...(version.validTo !== undefined ? { validTo: version.validTo } : {}),
+    ...flag,
   })
 }
 
@@ -219,27 +239,32 @@ export function versionsIn<T extends LawValue>(param: LawParam<T>, range: Period
 // Die Frage, die eine Stelle stellen darf, hängt an der Zeitregel des Parameters; der Übersetzer
 // prüft so, dass niemand einen Wert nach dem Beginn des Zeitraums fragt, der nach einem Ereignis
 // gilt.
-export function law<T extends LawValue>(param: LawParam<T, 'periodStart'>, ctx: { period: Period }, log: LawLog): T
-export function law<T extends LawValue>(param: LawParam<T, 'eventDate'>, ctx: { date: string }, log: LawLog): T
-export function law<T extends LawValue>(param: LawParam<T, 'deliveryYear'>, ctx: { year: number }, log: LawLog): T
-export function law<T extends LawValue>(param: LawParam<T, 'overlap'>, ctx: { period: Period }, log: LawLog): OverlapAnswer<T>
-export function law<T extends LawValue>(param: LawParam<T, 'incurred'>, ctx: { period: Period; weights: (range: Period) => number }, log: LawLog): IncurredSegment<T>[]
+// `opts.check`: Die Stelle prüft mit dem Wert nur (Plausibilität) und rechnet nicht damit; der Eintrag im Protokoll sagt es
+// (`checkOnly`, Durchsicht von S1-3).
+export type LawAsk = { check?: true }
+export function law<T extends LawValue>(param: LawParam<T, 'periodStart'>, ctx: { period: Period }, log: LawLog, opts?: LawAsk): T
+export function law<T extends LawValue>(param: LawParam<T, 'eventDate'>, ctx: { date: string }, log: LawLog, opts?: LawAsk): T
+export function law<T extends LawValue>(param: LawParam<T, 'deliveryYear'>, ctx: { year: number }, log: LawLog, opts?: LawAsk): T
+export function law<T extends LawValue>(param: LawParam<T, 'overlap'>, ctx: { period: Period }, log: LawLog, opts?: LawAsk): OverlapAnswer<T>
+export function law<T extends LawValue>(param: LawParam<T, 'incurred'>, ctx: { period: Period; weights: (range: Period) => number }, log: LawLog, opts?: LawAsk): IncurredSegment<T>[]
 export function law<T extends LawValue>(
   param: LawParam<T, Timing>,
   ctx: { period: Period } | { date: string } | { year: number } | { period: Period; weights: (range: Period) => number },
   log: LawLog,
+  opts: LawAsk = {},
 ): T | OverlapAnswer<T> | IncurredSegment<T>[] {
+  const check = opts.check === true
   // Ein Wert, den der Vermieter eintragen darf, geht über lawOverridable (Abweichung 1 des Plans zu
   // Heizung PR 17): Hier würde ein `null` sonst still durchgereicht und der Eintrag übersehen.
   if (param.overridable) throw new Error(`Rechtswert „${param.id}“ ist überschreibbar; bitte lawOverridable nehmen`)
   if (param.timing === 'incurred') {
     if (!('weights' in ctx)) throw new Error(`Rechtswert „${param.id}“ gilt nach Anfall; bitte mit Gewichten fragen`)
-    return incurred(param, ctx.period, ctx.weights, log)
+    return incurred(param, ctx.period, ctx.weights, log, check)
   }
-  if (param.timing === 'overlap' && 'period' in ctx) return overlap(param, ctx.period, log)
+  if (param.timing === 'overlap' && 'period' in ctx) return overlap(param, ctx.period, log, check)
   const date = 'period' in ctx ? ctx.period.from : 'year' in ctx ? yearStart(ctx.year) : ctx.date
   const version = versionAt(param, date)
-  record(log, param, version)
+  record(log, param, version, check)
   return version.value
 }
 
@@ -247,7 +272,7 @@ export function law<T extends LawValue>(
 // seinem Gewicht. Die Gewichte misst der Aufrufer (`weights`) und `law()` normiert sie auf die Summe 1. Misst
 // er nirgends etwas, gelten die Tage, damit kein Teil verschwindet. Protokolliert wird jede Fassung mit
 // Gewicht; eine ohne Gewicht ist im Zeitraum nicht angewandt (wie `none` bei `overlap`).
-function incurred<T extends LawValue>(param: LawParam<T>, period: Period, weights: (range: Period) => number, log: LawLog): IncurredSegment<T>[] {
+function incurred<T extends LawValue>(param: LawParam<T>, period: Period, weights: (range: Period) => number, log: LawLog, check: boolean): IncurredSegment<T>[] {
   const parts = versionsIn(param, period)
   const measured = parts.map((p) => Math.max(0, weights({ from: p.from, to: p.to })))
   const byDays = measured.reduce((a, w) => a + w, 0) <= 0
@@ -255,7 +280,7 @@ function incurred<T extends LawValue>(param: LawParam<T>, period: Period, weight
   const total = w.reduce((a, x) => a + x, 0)
   return parts.map((p, i) => {
     const weight = total > 0 ? (w[i] ?? 0) / total : 0
-    if (weight > 0) record(log, param, versionAt(param, p.from))
+    if (weight > 0) record(log, param, versionAt(param, p.from), check)
     return { from: p.from, to: p.to, value: p.value, weight }
   })
 }
@@ -271,7 +296,7 @@ export function lawOverridable(param: LawParam<number | null, 'deliveryYear' | '
   const date = 'year' in ctx ? yearStart(ctx.year) : ctx.date
   const version = versionAt(param, date)
   if (version.value !== null) {
-    record(log, param, version)
+    record(log, param, version, false)
     return version.value
   }
   const from = yearStart(Number(date.slice(0, 4)))
@@ -293,7 +318,7 @@ export function lawOverridable(param: LawParam<number | null, 'deliveryYear' | '
 // sonst etwa die Fernablesbarkeit ab 2027 in einer Abrechnung 2023 (Durchsicht von #221, I1).
 // Braucht eine Stelle die Fassung trotzdem für ihren Text, trägt sie sie mit `recordVersionAt`
 // ausdrücklich ein; die Anzeige nennt dann die Gültigkeit mit.
-function overlap<T extends LawValue>(param: LawParam<T>, period: Period, log: LawLog): OverlapAnswer<T> {
+function overlap<T extends LawValue>(param: LawParam<T>, period: Period, log: LawLog, check: boolean): OverlapAnswer<T> {
   const touching = param.versions.filter((v) => (v.validFrom === undefined || v.validFrom <= period.to) && (v.validTo === undefined || v.validTo >= period.from))
   const answer = (v: Version<T>, coverage: Coverage): OverlapAnswer<T> => ({
     coverage,
@@ -303,7 +328,7 @@ function overlap<T extends LawValue>(param: LawParam<T>, period: Period, log: La
   })
   const first = touching[0]
   if (first) {
-    for (const v of touching) record(log, param, v)
+    for (const v of touching) record(log, param, v, check)
     const full = touching.length === 1 && contains(first, period.from) && contains(first, period.to)
     return answer(touching.find((v) => contains(v, period.from)) ?? first, full ? 'full' : 'partial')
   }
@@ -319,5 +344,5 @@ function overlap<T extends LawValue>(param: LawParam<T>, period: Period, log: La
 // 01.07.2024 nicht mehr umlagefähig“). So steht in der Abrechnung, worauf sich der Text stützt,
 // und die Anzeige nennt mit der Gültigkeit, dass es nicht das Recht des Jahres ist.
 export function recordVersionAt<T extends LawValue>(param: LawParam<T>, date: string, log: LawLog): void {
-  record(log, param, versionAt(param, date))
+  record(log, param, versionAt(param, date), false)
 }
