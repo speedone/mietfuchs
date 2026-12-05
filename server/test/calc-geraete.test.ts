@@ -112,6 +112,27 @@ test('Geräte (Durchsicht M1): drei Melder mehr in B ab Juli verschieben die Ant
   assert.deepEqual(parts(s), [])
 })
 
+test('Geräte (Lücke): ein Abschnitt der Basis ohne Geräte geht mit eigenem Grund an den Vermieter, mit Hinweis und Betrag', () => {
+  // C gehört ab 01.07. nicht mehr zur Abrechnungseinheit: zwei Abschnitte der Basis. Melder gibt es erst ab Juli in A und B;
+  // der erste Abschnitt (181 Tage) hat keine Gerätetage. Sein Teil, 60 € × 181/365 = 29,75 €, trägt kein Mieter.
+  const s = settle(haus({
+    units: [U('a'), U('b'), U('c', { usageChanges: [{ from: '2025-07-01', usage: 'ausgenommen' }] })],
+    devices: [{ unitId: 'a', quantity: 3, installedOn: '2025-07' }, { unitId: 'b', quantity: 1, installedOn: '2025-07' }],
+  }))
+  assert.equal(share(s, 'ta') + share(s, 'tb'), 3025)
+  assert.equal(share(s, 'tc'), 0)
+  assert.deepEqual(parts(s), [{ reason: 'noDevices', cents: 2975 }])
+  const n = (s.notices ?? []).find((x) => x.code === 'devices.gap') ?? assert.fail('kein Hinweis')
+  assert.equal(n.level, 'warning')
+  assert.match(n.text, /01\.01\.–30\.06\.2025/)
+  assert.match(n.text, /29,75 €/)
+  assert.ok(!codes(s).includes('devices.none'))
+  // Ohne Wechsel der Basis trägt eine Zeit ohne Geräte nichts (Durchsicht M1): kein Grund, kein Hinweis.
+  const plain = settle(haus({ devices: [{ unitId: 'a', quantity: 3, installedOn: '2025-07' }, { unitId: 'b', quantity: 3, installedOn: '2025-07' }] }))
+  assert.deepEqual(parts(plain), [])
+  assert.ok(!codes(plain).includes('devices.gap'))
+})
+
 test('Geräte: ein Wechsel im Jahr mit nur der Jahreszahl rechnet ab dem 01.01. und fragt nach dem Tag', () => {
   const s = settle(haus({ devices: [{ unitId: 'a', quantity: 3, removedOn: '2024' }, { unitId: 'a', quantity: 4, installedOn: '2025' }, { unitId: 'b', quantity: 4 }, { unitId: 'c', quantity: 5 }] }))
   assert.equal(share(s, 'ta'), 1846) // 60 € × 4/13

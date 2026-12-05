@@ -1554,10 +1554,12 @@ export type SettlementRow = {
 //   `rounding`      Rundungsrest (nur in Abrechnungen, die vor #202 abgeschlossen wurden)
 //   `noWaterConnection` eigene Heizkostenabrechnung: der Teil Warmwasser, wenn keine versorgte Wohnung einen Anschluss
 //                   an das Warmwasser hat (#690); er geht an niemanden
+//   `noDevices`     Schlüssel nach Geräten (#801): der Teil eines Abschnitts gleicher Basis, in dem keine Wohnung der Basis
+//                   Geräte der Art hat, während andere Abschnitte welche haben (Hinweis `devices.gap`)
 export type LandlordReason =
   | 'notAllocable' | 'noBasis' | 'selfUse' | 'vacancy' | 'flatRate' | 'inclusive'
   | 'outsideUnit' | 'amountsRest' | 'customRest' | 'mainMeterRest' | 'co2Share'
-  | 'fuelCarry' | 'fuelClosedPeriod' | 'fuelEstimateDiff' | 'stockRemaining' | 'gmodgShare' | 'co2Refund' | 'notAgreed' | 'rounding' | 'noWaterConnection'
+  | 'fuelCarry' | 'fuelClosedPeriod' | 'fuelEstimateDiff' | 'stockRemaining' | 'gmodgShare' | 'co2Refund' | 'notAgreed' | 'rounding' | 'noWaterConnection' | 'noDevices'
 export type LandlordPart = { reason: LandlordReason; cents: number }
 export type UndistributedItem = { costItemId: string; description: string; cents: number; codes: string[]; tenancyIds: string[] }
 

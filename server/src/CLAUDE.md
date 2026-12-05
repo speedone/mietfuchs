@@ -1108,7 +1108,8 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   (`segmentsOf`) und aus jeder Änderung der Zahl; das Gewicht einer Einheit sind ihre Gerätetage (Zahl am ersten Tag des
   Abschnitts mal seine Tage), der Nenner die Gerätetage aller Einheiten im Abschnitt gleicher Basis (`pools` in
   `segmented`, ohne Nutzungswechsel der ganze Zeitraum). Eine Zeit ohne Geräte trägt nichts und ist kein Leerstand
-  (Durchsicht M1); Leerstand sind die Gerätetage leerer Wohnungen, Eigennutzung `selfUse`, Zimmer nur mit dem Anteil der
+  (Durchsicht M1); hat ein ganzer Abschnitt gleicher Basis keine Gerätetage, während andere welche haben, geht sein Teil
+  mit eigenem Grund `noDevices` an den Vermieter (`gaps` aus `segmented`), mit Warnung `devices.gap` (Zeitraum, Betrag); Leerstand sind die Gerätetage leerer Wohnungen, Eigennutzung `selfUse`, Zimmer nur mit dem Anteil der
   Wohnung. Rechenweg und `basisText`: „3 von 12 Rauchwarnmeldern [Zeitraum] (1.095 von 4.380 Gerätetagen)“, Bezeichnung
   `keyLabelOf` („Anzahl der Geräte (Rauchwarnmelder)“). **Hinweise**: `devices.none` (Fehler, keine Geräte der Art in der
   Basis, Position bleibt beim Vermieter), `devices.date-imprecise` (nur ein Jahr als Datum im Zeitraum, oder Ausbau und Einbau in derselben Wohnung im selben Monat nur mit Monat, K1),

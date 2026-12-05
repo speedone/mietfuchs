@@ -29,6 +29,8 @@ const LABELS: Record<LandlordReason, string> = {
   rounding: 'Rundungsrest',
   // #690: Keine versorgte Wohnung hat einen Anschluss an das Warmwasser.
   noWaterConnection: 'Warmwasser ohne angeschlossene Wohnung',
+  // #801: Schlüssel nach Geräten, ein Abschnitt der Basis ohne Geräte (Hinweis `devices.gap`).
+  noDevices: 'keine Geräte in diesem Zeitraum',
 }
 
 // Die Beschriftung eines einzelnen Grundes; ein unbekannter (aus einer späteren Fassung) steht als Code da.

@@ -617,6 +617,8 @@ const noticeKinds = {
   'devices.none': { level: 'error', title: 'Keine Geräte für den Schlüssel eingetragen', terms: ['deviceKey', 'equipment'] },
   'devices.common': { level: 'hint', title: 'Geräte im Gemeinschaftsbereich zählen nicht', terms: ['deviceKey'] },
   'devices.date-imprecise': { level: 'hint', title: 'Einbau oder Ausbau ohne Tag', terms: ['deviceKey', 'equipment'] },
+  // Ein Abschnitt gleicher Basis ohne Geräte, während andere welche haben: sein Teil geht an den Vermieter (`noDevices`).
+  'devices.gap': { level: 'warning', title: 'Zeitraum ohne Geräte', terms: ['deviceKey', 'equipment'] },
   // Abrechnungszeitraum (#208, Entwurf 3.4, 3.6, 10.1)
   'period.short': { level: 'hint', title: 'Rumpfzeitraum', terms: ['shortPeriod', 'billingPeriod'] },
   'period.item-outside': { level: 'warning', title: 'Leistungszeitraum außerhalb des Abrechnungszeitraums', terms: ['accrualPrinciple', 'billingPeriod'] },
@@ -3915,7 +3917,7 @@ export const isNotAllocable = (category: string): boolean => NOT_ALLOCABLE_CATEG
 // Grund `co2Share` direkt hinter dem Eigenanteil; er gilt nur für die eine Position, in der L steckt.
 function landlordRecipients(
   item: SnapshotCostItem,
-  p: { selfRaw: number, co2ShareRaw: number | null, notBooked: { reason: LandlordReason | CostModel, raw: number }[], outsideRaw: number, customUnassignedRaw: number, mainRestRaw: number, bookedRaw: number, noWaterRaw?: number },
+  p: { selfRaw: number, co2ShareRaw: number | null, notBooked: { reason: LandlordReason | CostModel, raw: number }[], outsideRaw: number, customUnassignedRaw: number, mainRestRaw: number, bookedRaw: number, noWaterRaw?: number, noDevicesRaw?: number },
 ): Recipient[] {
   const sign = item.amountCents < 0 ? -1 : 1
   const sum = (reason: string) => p.notBooked.filter((x) => x.reason === reason).reduce((a, x) => a + x.raw, 0)
@@ -3937,6 +3939,7 @@ function landlordRecipients(
   const custom = take(p.customUnassignedRaw)
   const mainRest = take(p.mainRestRaw)
   const noWater = take(p.noWaterRaw ?? 0)
+  const noDevices = take(p.noDevicesRaw ?? 0)
   let rest = cleanRaw(left * sign)
   if (rest * sign < 0 && rest * sign > -0.5) rest = 0
   return [
@@ -3949,6 +3952,7 @@ function landlordRecipients(
     { key: 'customRest', landlord: true, raw: custom },
     { key: 'mainMeterRest', landlord: true, raw: mainRest },
     ...(noWater !== 0 ? [{ key: 'noWaterConnection', landlord: true, raw: noWater }] : []),
+    ...(noDevices !== 0 ? [{ key: 'noDevices', landlord: true, raw: noDevices }] : []),
     { key: item.key === 'amounts' ? 'amountsRest' : 'vacancy', landlord: true, raw: rest },
   ]
 }
@@ -6530,6 +6534,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     let mainRestRaw = 0
     // #690: der Teil Warmwasser einer Heizposition, wenn keine versorgte Wohnung angeschlossen ist.
     let noWaterRaw = 0
+    // Schlüssel nach Geräten (#801): Abschnitte gleicher Basis ohne Gerätetage (`gaps` aus `segmented`), Grund `noDevices`.
+    let deviceGaps: { from: string, to: string, raw: number }[] = []
     // Der abziehbare CO₂-Anteil beim Vorwegabzug (Heizung PR 6); `null` bei jeder anderen Position.
     let co2ShareRaw: number | null = null
     const noBasis = (reason: string) => {
@@ -6605,7 +6611,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // `pools` (#801, Durchsicht M1): Ohne sie bekommt jeder Abschnitt den Teil des Betrags nach seinen Tagen und teilt ihn
     // nach seinen Gewichten; ein Abschnitt ohne Gewicht bliebe beim Vermieter. Mit ihnen bekommt jeder Topf (beim Schlüssel
     // nach Geräten die Abschnitte gleicher Basis, `segmentsOf`) seinen Teil nach Tagen, und darin zählt jeder Abschnitt nach
-    // Gewicht mal Tagen (Gerätetage): Eine Zeit ohne Geräte trägt nichts, statt Leerstand zu werden.
+    // Gewicht mal Tagen (Gerätetage): Eine Zeit ohne Geräte trägt nichts, statt Leerstand zu werden. Ein Topf ganz ohne
+    // Gewicht verteilt nichts; sein Teil steht in `gaps` (der Aufrufer bucht ihn mit eigenem Grund).
     const segmented = (segs: Period[], units: SnapshotUnit[], weight: (u: SnapshotUnit, seg: Period, extra: boolean) => number, byDegree: boolean, amountRaw: number, partTenancies: TenancyWithUnit[],
       fill?: (members: SnapshotUnit[]) => SnapshotUnit[], pools?: Period[]) => {
       const days = (r: Period) => rangeOverlapDays(r.from, r.to, r.from, r.to)
@@ -6626,11 +6633,18 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       }
       const poolOf = (seg: Period) => pools?.find((p) => p.from <= seg.from && seg.to <= p.to)
       const poolWeight = new Map<Period, number>()
+      const gaps: { from: string, to: string, raw: number }[] = []
       if (pools) {
+        const occupied = new Set<Period>()
         for (const seg of segs) {
           const p = poolOf(seg)
-          if (p) poolWeight.set(p, (poolWeight.get(p) ?? 0) + Math.max(0, segTotal(seg).total) * measure(seg))
+          if (!p) continue
+          const { members, total } = segTotal(seg)
+          poolWeight.set(p, (poolWeight.get(p) ?? 0) + Math.max(0, total) * measure(seg))
+          if (members.length > 0) occupied.add(p)
         }
+        // Nur ein Topf mit Einheiten in der Basis ist eine Lücke; ohne Einheit bleibt sein Teil Leerstand wie bei jedem Schlüssel.
+        for (const p of pools) if (occupied.has(p) && !((poolWeight.get(p) ?? 0) > 0) && measure(p) > 0) gaps.push({ from: p.from, to: p.to, raw: amountRaw * (measure(p) / full) })
       }
       for (const seg of segs) {
         const { members, extra, total } = segTotal(seg)
@@ -6658,7 +6672,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           self += amount * (weight(u, seg, false) / total) * (selfMeasure / segMeasure)
         }
       }
-      return { tenants, self, outside }
+      return { tenants, self, outside, gaps }
     }
     const partsText = (parts: { from: string, to: string, w: number, total: number }[], unitText: string) =>
       parts.map((x) => `${fmtNum(x.w)} von ${fmtNum(Math.round(x.total * 100) / 100)} ${unitText} ${formatDayRange(x.from, x.to)}`).join('; ')
@@ -6759,14 +6773,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // (`segmentsOf`, ohne Wechsel der ganze Zeitraum) bekommt seinen Teil nach Tagen, darin trägt eine Einheit ihre
     // Gerätetage durch die Gerätetage aller Einheiten (`pools` in `segmented`). Eine Zeit, in der noch keine oder keine
     // Geräte mehr eingebaut sind, trägt so nichts und wird nicht Leerstand; Leerstand sind nur die Gerätetage leerer
-    // Wohnungen, Eigennutzung ist Eigenanteil. Gleiche Gerätezahl in allen Einheiten ergibt so genau den Schlüssel
+    // Wohnungen, Eigennutzung ist Eigenanteil. Ein Abschnitt gleicher Basis ganz ohne Gerätetage geht als `gaps` zurück
+    // (Grund `noDevices`, Hinweis `devices.gap`). Gleiche Gerätezahl in allen Einheiten ergibt so genau den Schlüssel
     // „Einheiten“ (Invariante in calc-geraete.test.ts). Zählen nur Geräte an einer Wohnung, nicht vom Mieter eingebaut oder
     // betreut (`countsForDeviceKey`). Geräte der Wohnung mit Zimmern gehen nach dem Verhältnis der Zimmerflächen auf die
     // Zimmer (`unitWeight`, wie `roomShares`), Geräte eines Zimmers zählen dort; ein Zimmer außerhalb der Basis trägt seinen
     // Teil der Geräte der Wohnung beim Vermieter. `none`: keine Gerätetage in der Basis.
     const deviceRows = (kind: EquipmentKind) => (snapshot.equipment ?? []).filter((e) => e.kind === kind && countsForDeviceKey(e)).map((e) => ({ e, ...deviceSpan(e) }))
     const deviceRaws = (kind: EquipmentKind, amountRaw: number, basis: typeof fullBasis):
-      { targets: { t: TenancyWithUnit; raw: number; basisText: string }[]; selfRaw: number; outsideRooms: { unit: SnapshotUnit; raw: number }[] } | { none: true } => {
+      { targets: { t: TenancyWithUnit; raw: number; basisText: string }[]; selfRaw: number; outsideRooms: { unit: SnapshotUnit; raw: number }[]; gaps: { from: string, to: string, raw: number }[] } | { none: true } => {
       const rows = deviceRows(kind)
       const countOn = (unitId: string, day: string): number =>
         rows.reduce((a, r) => a + (r.e.unitId === unitId && (r.from === null || r.from <= day) && (r.to === null || day <= r.to) ? r.e.quantity : 0), 0)
@@ -6812,12 +6827,22 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         }).join('; ')
         targets.push({ t, raw: e.raw, basisText })
       }
-      return { targets, selfRaw: r.self, outsideRooms: [...r.outside.values()] }
+      return { targets, selfRaw: r.self, outsideRooms: [...r.outside.values()], gaps: r.gaps }
     }
     // Die Hinweise des Schlüssels nach Geräten (#801, Entwurf 7.3), nach der Verteilung (`shareOf` sind die gerundeten
     // Anteile der Ziele). Verteilt wird immer wie gewählt.
-    const devicesNotices = (kind: EquipmentKind, booked: boolean[], shareOf: (i: number) => number) => {
+    const devicesNotices = (kind: EquipmentKind, booked: boolean[], shareOf: (i: number) => number, gapCents: number) => {
       const rows = deviceRows(kind)
+      // Ein Abschnitt gleicher Basis ohne Gerätetage (`deviceGaps`, Grund `noDevices`): Sein Teil trägt kein Mieter. Das ist
+      // richtig, wenn es dort wirklich keine Geräte gab; fehlt nur der Eintrag, steht der Betrag zu Unrecht beim Vermieter.
+      if (deviceGaps.length > 0 && gapCents !== 0) {
+        const ranges = deviceGaps.map((g) => formatDayRange(g.from, g.to))
+        const when = ranges.length === 1 ? ranges[0] : `${ranges.slice(0, -1).join(', ')} und ${ranges[ranges.length - 1]}`
+        warn('devices.gap',
+          `„${item.description}“: Im Zeitraum ${when} sind in den Wohnungen, die dann zur Abrechnung gehören, keine ${devicePlural(kind)} eingetragen, die zählen. ` +
+            `Den Teil dieser Zeit, ${fmtCents(gapCents)}, trägt der Vermieter. Gab es dort Geräte, tragen Sie sie unter Ausstattung & Wartung mit Einbaudatum ein.`,
+          itemSubject(item))
+      }
       const inPeriod = (r: { from: string | null; to: string | null }) => (r.from === null || r.from <= yTo) && (r.to === null || r.to >= yFrom)
       // Geräte am Haus (E7, Auslegung): zählen nicht, ihre Wartung verteilt sich mit.
       const common = (snapshot.equipment ?? []).filter((e) => e.kind === kind && e.unitId === null && inPeriod(deviceSpan(e)))
@@ -6991,6 +7016,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         targets.push(...r.targets)
         selfRaw = r.selfRaw
         for (const x of r.outsideRooms) toRoomOutside(x.unit, x.raw)
+        deviceGaps = r.gaps
       }
     } else if (item.key === 'external') {
       // Laut Gemeinschaftsabrechnung (#94). Der Betrag ist der eigene Anteil, also das, was der
@@ -7818,6 +7844,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         customUnassignedRaw,
         mainRestRaw,
         noWaterRaw,
+        noDevicesRaw: deviceGaps.reduce((a, g) => a + g.raw, 0),
         bookedRaw: tenantLines.reduce((a, l) => a + l.raw, 0),
       }),
     ]
@@ -7911,7 +7938,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         warn(detector === 'rent' ? 'cost.smoke-detector-rent' : 'cost.smoke-detector-unclear', `„${item.description}“: ${smokeDetectorText(detector ?? 'unclear', fmtCents(tenantCents))}`, itemSubject(item))
       }
     }
-    if (item.key === 'devices' && item.deviceKind && !carry && !isNotAllocable(item.category)) devicesNotices(item.deviceKind, booked, shareOf)
+    if (item.key === 'devices' && item.deviceKind && !carry && !isNotAllocable(item.category)) devicesNotices(item.deviceKind, booked, shareOf, (() => { const k = recipients.findIndex((r) => r.key === 'noDevices'); return k < 0 ? 0 : cents[k] ?? 0 })())
     // §35a-Lohnanteil, mitverteilt in denselben Zeilen (siehe `distributeLaborCents`): Wer 55/365
     // der Rechnung trägt, trägt 55/365 des Lohnanteils (#180), ab- oder aufgerundet, nie mehr als
     // seinen Kostenanteil, und alle Zeilen zusammen, die des Vermieters eingeschlossen, genau den
