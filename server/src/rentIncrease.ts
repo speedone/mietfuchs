@@ -126,9 +126,15 @@ function parkingNote(d: Draft, t: RentIncreaseTenancy, effective: string): void 
   if (t.parking === 'included') {
     if (d.plan.kind === 'comparison') d.plan.reasons.push(`Die Kaltmiete schließt den Stellplatz ein. Vergleichen Sie deshalb mit der Miete einer Wohnung mit Stellplatz; ob die Vergleichsmiete für den Stellplatz getrennt zu bestimmen ist, hat der BGH offengelassen (${PARKING_BGH}, Rn. 43).`)
   } else if (t.parking === 'separate') {
-    const cents = parkingAt(parkingSchedule(t), addMonths(effective, -1))
+    const schedule = parkingSchedule(t)
+    const month = addMonths(effective, -1)
+    const first = schedule[0]
+    // Beginnt die Staffel erst später (K3), nennt der Satz ihren ersten Betrag mit Beginn statt 0,00 €.
+    const amount = first !== undefined && compareText(first.from, month) > 0
+      ? `von ${euro(first.monthlyCents)} im Monat ab dem ${germanDate(firstOf(first.from))}`
+      : `von ${euro(parkingAt(schedule, month))} im Monat`
     const counts = d.plan.kind === 'comparison' ? 'bei den Fristen und der Kappungsgrenze' : 'bei der Frist'
-    d.plan.reasons.push(`Der Stellplatz ist ein eigener Posten von ${euro(cents)} im Monat. Er ist nicht in der Kaltmiete und bleibt unverändert. Wohnung und Stellplatz sind ein Mietverhältnis, auch für die Mieterhöhung (${PARKING_BGH}, Rn. 24 bis 26); deshalb zählt eine Änderung der Stellplatzmiete ${counts} mit.`)
+    d.plan.reasons.push(`Der Stellplatz ist ein eigener Posten ${amount}. Er ist nicht in der Kaltmiete und bleibt unverändert. Wohnung und Stellplatz sind ein Mietverhältnis, auch für die Mieterhöhung (${PARKING_BGH}, Rn. 24 bis 26); deshalb zählt eine Änderung der Stellplatzmiete ${counts} mit.`)
   }
 }
 

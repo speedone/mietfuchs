@@ -737,3 +737,10 @@ test('#829 Mieterhöhung: das Schreiben hält die Stellplatzmiete im Monat des W
   const enthalten = buildBasis({ ...input, tenancy: { ...full, parking: 'included' } })
   assert.equal('parkingCents' in enthalten.prepayments, false)
 })
+
+test('#829 Mieterhöhung: beginnt die Stellplatzmiete erst nach dem Wirksamwerden, nennt der Satz sie mit ihrem Beginn, nicht 0,00 €', () => {
+  const p = plan(comparison({ receivedOn: '2026-11-20' }), tenancyOf({ parking: 'separate', parkingRents: [{ from: '2027-06', monthlyCents: 5000 }] }))
+  assert.equal(p.effectiveFrom, '2027-02')
+  assert.equal(said(p, /Stellplatz[^.]* 0,00 €/), false, p.reasons.join(' '))
+  assert.ok(said(p, /Stellplatz.*50,00 €.*01\.06\.2027/), p.reasons.join(' '))
+})

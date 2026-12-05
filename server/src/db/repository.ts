@@ -546,6 +546,10 @@ function parkingOf(current: Tenancy, body: unknown): Pick<Tenancy, 'parking' | '
   if (parking === undefined) return {}
   const parkingLabel = merged(body, 'parkingLabel', current.parkingLabel, parkingLabelOf)
   const parkingRents = parking === 'separate' ? merged(body, 'parkingRents', current.parkingRents, readParkingRents) : undefined
+  // Ein eigener Posten ohne Staffel stünde ohne Miete im Mietkonto; das Formular verlangt den Betrag ebenso (parkingBody).
+  if (parking === 'separate' && (parkingRents ?? []).length === 0) {
+    throw new LocalRentError('Stellplatz: Ein eigener Posten braucht die Miete des Stellplatzes je Monat. Geben Sie sie ein oder wählen Sie „mit der Wohnung“.')
+  }
   return { parking, ...(parkingLabel !== undefined ? { parkingLabel } : {}), ...(parkingRents !== undefined ? { parkingRents } : {}) }
 }
 

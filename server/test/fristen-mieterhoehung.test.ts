@@ -163,6 +163,13 @@ test('Erhöhung möglich: im Fenster ab dem frühesten Zugang, sonst nicht (Verg
   assert.deepEqual(of(input({ tenancies: [index('2026-02-18')] }), 'rentIncrease'), [])
 })
 
+test('#829 Erhöhung möglich: eine Änderung der Stellplatzmiete verschiebt den frühesten Zugang auch im Cockpit', () => {
+  // Kaltmiete seit 2020; der Stellplatz stieg zum 01.06.2026, also Zugang frühestens ein Jahr danach.
+  const t = tenancy({ parking: 'separate', parkingRents: [{ from: '2020-01', monthlyCents: 5000 }, { from: '2026-06', monthlyCents: 5500 }] })
+  const items = of(input({ tenancies: [t] }), 'rentIncrease')
+  assert.ok(items.every((i) => i.date >= '2027-06-01'), JSON.stringify(items))
+})
+
 test('Erhöhung möglich: ohne Art der Miete kein Eintrag; offene Frage zum Ausschluss wird genannt, Ausschluss sperrt', () => {
   assert.deepEqual(of(input({ tenancies: [tenancy({ rentKind: null })] }), 'rentIncrease'), [])
   assert.deepEqual(of(input({ tenancies: [tenancy({ rentKind: undefined })] }), 'rentIncrease'), [])

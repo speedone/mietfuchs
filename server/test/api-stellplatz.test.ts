@@ -45,6 +45,8 @@ test('#829 Stellplatz: speichern, lesen, Teilrumpf, Art wechseln, entfernen, Abl
       [{ parkingRents: [{ from: '2025-13', monthlyCents: 1 }] }, /^Miete des Stellplatzes: /],
       [{ parkingRents: [{ from: '2025-01', monthlyCents: -1 }] }, /^Miete des Stellplatzes: /],
       [{ parkingLabel: 'x'.repeat(101) }, /zu lang/],
+      // Ein eigener Posten ohne Staffel stünde ohne Miete im Mietkonto (K5).
+      [{ parkingRents: [] }, /^Stellplatz: .*\.$/],
     ]
     for (const [bad, pattern] of refused) {
       const res = await fetch(`${s.base}/api/tenancies/${t.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(bad) })
