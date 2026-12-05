@@ -1254,7 +1254,8 @@ components/TenancyFileDrawer.tsx (Akte).
   - **Belegnummer** (`serial`, 7.1): je Installation fortlaufend für Dokumente und verknüpfte Belege (`nextSerial`,
     `numberLinkedUploads`, db/serials.ts), nie neu vergeben, auch nicht nach Rücksprung; `formatSerial` vierstellig.
   - **Gilt dauerhaft** (`permanent`, `validUntil`, 6): vorbelegt nach Art (`defaultPermanent`), `validIn` sagt, ob ein
-    Dokument in einem Jahr gilt; die Route nimmt die beiden Felder noch nicht an (PR 2).
+    Dokument in einem Jahr gilt; die Route nimmt die beiden Felder noch nicht an (PR 2). PR 1 und PR 2 erscheinen
+    gemeinsam in 0.22; deshalb beschreiben Doku und Lexikon das Einstellen schon jetzt.
   - **Eigene Ordner** (5.1, db/folders.ts): `GET/POST /api/document-folders`, `PUT/DELETE /api/document-folders/:id`,
     `PUT /api/documents/:id/place`, `PUT /api/uploads/:file/place` (Beleg in einen Ordner des Objekts seiner Position,
     die Position ändert sich nie). Ein Ordner liegt an genau einem Platz, ein Unterordner an dem seines Ordners, ein

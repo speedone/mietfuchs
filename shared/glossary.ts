@@ -1946,7 +1946,7 @@ export const GLOSSARY = {
       { heading: 'Schloss an einem Dokument', text: 'Ein Dokument mit Schloss ist „mindestens bis“ zum genannten Tag aufzubewahren. Es lässt sich bis dahin weder löschen noch ändern, auch ein Rücksprung im Verlauf oder ein eingespieltes Backup nimmt es nicht weg; nur sein Bezug lässt sich ändern. Der Tag ist eine Mindestfrist: Wer nach § 147 AO aufbewahren muss, für den läuft die Frist nicht ab, solange die Unterlagen für Steuern von Bedeutung sind, deren Festsetzungsfrist noch nicht abgelaufen ist (§ 147 Abs. 3 Satz 5 AO); dann bewahren Sie länger auf. In dieser Fassung setzt Mietfuchs selbst noch kein Schloss.' },
       { heading: 'Steuer-ZIP', text: '„Belege für die Steuer“ nimmt mit dem Haken „Verträge und Dokumente mitnehmen“ im Ordner „00 Dauerunterlagen“ alles mit, was im Jahr gilt (die Verträge der Mietverhältnisse des Jahres, Kaufvertrag, Darlehen, Versicherung), dazu die übrigen Dokumente des Jahres, die Sie dafür vorgesehen haben, nach Art und eine Liste „Dokumente.csv“.' },
     ],
-    example: 'Sie legen den Mietvertrag von Frau Berger vom 15.02.2021 in ihrer Akte ab. Er steht danach in jedem Steuer-ZIP der Jahre, in denen das Mietverhältnis besteht, im Ordner „Verträge“.',
+    example: 'Sie legen den Mietvertrag von Frau Berger vom 15.02.2021 in ihrer Akte ab. Er steht danach in jedem Steuer-ZIP der Jahre, in denen das Mietverhältnis besteht, im Ordner „00 Dauerunterlagen“.',
     needed: 'Nein, die Abrechnung geht auch ohne. Hilfreich ist die Ablage, wenn Sie Verträge, Übergabeprotokolle oder Absprachen an einer Stelle und mit im Backup haben wollen.',
   },
 } satisfies Record<string, Term>
