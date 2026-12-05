@@ -408,14 +408,15 @@ export async function documentViolations(db: Executor): Promise<string[]> {
 
 // Einträge „von Mietfuchs“ (#802, Entwurf 14.2): Was Mietfuchs erzeugt, steht beim Mietverhältnis als Dokument ohne Datei,
 // mit Nummer; „Öffnen“ zeigt die Druckansicht aus dem gespeicherten Stand. Je ausdrücklichem Schritt eine Fassung
-// (`generated_ref` = Art, Kennung des Schritts, Zeitpunkt); derselbe Schritt ein zweites Mal legt nichts an. Vorschau und
-// Druck rufen das nie. Ins Steuer-ZIP kommt der Eintrag immer (als Zeile im Inhaltsverzeichnis, mit PDF auch als Datei).
-export type GeneratedRef = { kind: 'abrechnung' | 'schreiben', refId: string, at: string, tenancyId: string, date: string, title: string }
+// (`generated_ref` = Art, Kennung des Schritts, Zeitpunkt, dazu nach `#` wohin die Druckansicht führt: `nk=<Zeitraum>` bzw.
+// `heizung=<Anlage>|<Heizperiode>|<Zeitraum, in dem sie endet>`; ältere Einträge ohne Zusatz zeigen den Zeitraum der
+// Seitenleiste). Jeder Schritt hat eine neue Kennung (Abschluss, Versand eines Verlangens), eine Sperre gegen doppelte
+// Einträge braucht es deshalb nicht: Jede neue Fassung bekommt einen Eintrag. Vorschau und Druck rufen das nie. Ins
+// Steuer-ZIP kommt der Eintrag immer (als Zeile im Inhaltsverzeichnis, mit PDF auch als Datei).
+export type GeneratedRef = { kind: 'abrechnung' | 'schreiben', refId: string, at: string, tenancyId: string, date: string, title: string, target?: string }
 
-export async function fileGenerated(db: Executor, ref: GeneratedRef): Promise<StoredDocument | null> {
-  const generatedRef = `${ref.kind}:${ref.refId}:${ref.at}`
-  const [existing] = await db.select({ id: documents.id }).from(documents).where(eq(documents.generatedRef, generatedRef))
-  if (existing) return null
+export async function fileGenerated(db: Executor, ref: GeneratedRef): Promise<StoredDocument> {
+  const generatedRef = `${ref.kind}:${ref.refId}:${ref.at}${ref.target ? `#${ref.target}` : ''}`
   const subject = await resolveSubject(db, null, null, ref.tenancyId)
   const prepared = {
     kind: ref.kind, subject, date: ref.date, title: ref.title.slice(0, DOCUMENT_TITLE_MAX), text: null, inTaxZip: true,

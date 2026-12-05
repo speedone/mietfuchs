@@ -234,13 +234,28 @@ export function formerTenancyIds(tenancies: readonly Pick<Tenancy, 'id' | 'end'>
 export const documentFileUrl = (id: string): string => `/api/documents/${encodeURIComponent(id)}/file`
 
 // Ein Eintrag „von Mietfuchs“ ohne PDF (#802, Entwurf 14.2) öffnet die Druckansicht aus dem gespeicherten Stand: eine
-// Abrechnung die Seite Abrechnung des Objekts (Zeitraum aus der Seitenleiste), ein Schreiben zur Mieterhöhung das Fenster
-// „Mieterhöhung“ des Mietverhältnisses mit seinen Verlangen. Mit PDF öffnet der Link die Datei, dann `null`.
-export type GeneratedTarget = { tab: 'abrechnung' | 'stammdaten'; propertyId: string | null; focus: { kind: 'rentIncrease'; tenancyId: string } | null }
+// Abrechnung die Seite Abrechnung des Objekts in ihrem Zeitraum (Zusatz `#nk=<Zeitraum>` im Bezug), bei Weg d die
+// Heizkostenabrechnung der Anlage im Zeitraum, in dem die Heizperiode endet (`#heizung=<Anlage>|<Heizperiode>|<Zeitraum>`,
+// db/documents.ts); ein älterer Eintrag ohne Zusatz den Zeitraum der Seitenleiste. Ein Schreiben zur Mieterhöhung öffnet
+// das Fenster „Mieterhöhung“ des Mietverhältnisses mit seinen Verlangen. Mit PDF öffnet der Link die Datei, dann `null`.
+export type GeneratedTarget = {
+  tab: 'abrechnung' | 'stammdaten'
+  propertyId: string | null
+  period: string | null
+  focus: { kind: 'rentIncrease'; tenancyId: string } | { kind: 'heatingSettlement'; id: string } | null
+}
+const KEY = /^\d{4}-\d{2}$/
 export function generatedTarget(d: Pick<StoredDocument, 'generatedRef' | 'file' | 'tenancyId' | 'propertyId' | 'kind'>): GeneratedTarget | null {
   if (d.generatedRef === null || d.file !== null) return null
-  if (d.generatedRef.startsWith('schreiben:') && d.tenancyId !== null) return { tab: 'stammdaten', propertyId: d.propertyId, focus: { kind: 'rentIncrease', tenancyId: d.tenancyId } }
-  return { tab: 'abrechnung', propertyId: d.propertyId, focus: null }
+  if (d.generatedRef.startsWith('schreiben:') && d.tenancyId !== null) return { tab: 'stammdaten', propertyId: d.propertyId, period: null, focus: { kind: 'rentIncrease', tenancyId: d.tenancyId } }
+  const target = d.generatedRef.split('#')[1] ?? ''
+  const nk = /^nk=(.+)$/.exec(target)?.[1]
+  if (nk && KEY.test(nk)) return { tab: 'abrechnung', propertyId: d.propertyId, period: nk, focus: null }
+  const [plant, heatingPeriod, period] = (/^heizung=(.+)$/.exec(target)?.[1] ?? '').split('|')
+  if (plant && heatingPeriod && period && KEY.test(heatingPeriod) && KEY.test(period)) {
+    return { tab: 'abrechnung', propertyId: d.propertyId, period, focus: { kind: 'heatingSettlement', id: `${plant}|${heatingPeriod}` } }
+  }
+  return { tab: 'abrechnung', propertyId: d.propertyId, period: null, focus: null }
 }
 
 // Der Bezug eines neuen Dokuments als Auswahl: `p` das Objekt, `u:<Wohnung>`, `t:<Mietverhältnis>`, dazu `e:<Gerät>` und

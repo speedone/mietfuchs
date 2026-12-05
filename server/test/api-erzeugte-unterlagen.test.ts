@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
-import type { StoredDocument, Tenancy, Unit } from '../../shared/types.ts'
+import type { HeatingPlant, StoredDocument, Tenancy, Unit } from '../../shared/types.ts'
 import { type Server, errorFrom, startServerIn } from '../testing/api.ts'
 
 const TODAY = '2026-03-10'
@@ -17,8 +17,8 @@ const send = (s: Server, method: string, url: string, body?: unknown) =>
   fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 const post = <T>(s: Server, url: string, body: unknown) => s.api<T>(url, { method: 'POST', body: JSON.stringify(body) })
 
-async function setup(): Promise<{ s: Server, tenancies: Tenancy[] }> {
-  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: TODAY })
+async function setup(today: string = TODAY): Promise<{ s: Server, tenancies: Tenancy[] }> {
+  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: today })
   const tenancies: Tenancy[] = []
   for (const [name, tenant] of [['EG', 'Schulz'], ['OG', 'Weber']] as const) {
     const unit = await post<Unit>(s, '/api/units', { name, areaM2: 60, participates: true })
@@ -115,6 +115,43 @@ test('Steuer-ZIP: ein Eintrag „von Mietfuchs“ steht im Inhaltsverzeichnis, a
     // Ein Dokument, das nicht von Mietfuchs ist, nimmt keine PDF dazu
     const note = await post<StoredDocument>(s, '/api/documents', { kind: 'notiz', date: TODAY, text: 'Anruf', tenancyId: tenancies[0]?.id })
     assert.equal((await fetch(`${s.base}/api/documents/${note.id}/attach-pdf`, { method: 'POST', body: form('n.pdf', '%PDF-1.4\n', 'application/pdf') })).status, 409)
+  } finally {
+    s.stop()
+  }
+})
+
+test('Der Bezug nennt den Zeitraum, bei Weg d Anlage, Heizperiode und den Zeitraum, in dem sie endet (Durchsicht)', async () => {
+  const { s, tenancies } = await setup('2026-07-15')
+  try {
+    const json = async <T>(res: Response): Promise<T> => {
+      assert.ok(res.ok, `${res.status} ${await res.clone().text()}`)
+      return await res.json() as T
+    }
+    const { plant } = await json<{ plant: HeatingPlant }>(await send(s, 'POST', '/api/heating-plants', { energy: 'gas', method: 'service' }))
+    const token = async (url: string, body: unknown) => (await json<{ token: string }>(await send(s, 'POST', url, body))).token
+    const rules = { startMonth: 5, changes: [] }
+    await json(await send(s, 'PUT', `/api/heating-plants/${plant.id}/period`, { rules, answers: { understood: true, token: await token(`/api/heating-plants/${plant.id}/period/preview`, { rules }) } }))
+    const separate = { separate: true, month: '2025-05' }
+    const preview = await json<{ token: string; steps: { tenancyId: string; rows: { from: string }[] }[] }>(await send(s, 'POST', `/api/heating-plants/${plant.id}/separate/preview`, separate))
+    const steps = Object.fromEntries(preview.steps.map((st) => [st.tenancyId, Object.fromEntries(st.rows.map((r) => [r.from, 1000]))]))
+    await json(await send(s, 'PUT', `/api/heating-plants/${plant.id}/separate`, { ...separate, answers: { understood: true, steps, token: preview.token } }))
+    await json(await send(s, 'POST', '/api/costItems', { period: '2025-05', category: 'Heizung und Warmwasser', description: 'Messdienst', amountCents: 150000, key: 'area', heatingPlantId: plant.id, taxYear: 2026 }))
+    const url = `/api/heating-settlement/${plant.id}/2025-05`
+    const asked = await send(s, 'POST', `${url}/close`, {})
+    if (asked.status === 409) {
+      const q = await asked.json() as { errorToken?: string }
+      assert.equal((await send(s, 'POST', `${url}/close`, { despiteErrors: q.errorToken })).status, 201)
+    } else assert.equal(asked.status, 201, await asked.clone().text())
+    const heating = (await generated(s, tenancies[0]?.id ?? '')).find((d) => /^Heizkostenabrechnung/.test(d.title))
+    assert.ok(heating, 'kein Eintrag der Heizkostenabrechnung')
+    assert.ok(heating.generatedRef?.endsWith(`#heizung=${plant.id}|2025-05|2026-01`), heating.generatedRef ?? '')
+    const closing = await send(s, 'POST', '/api/settlement/2025/close', { sentAt: '2026-03-02' })
+    if (closing.status === 409) {
+      const q = await closing.json() as { errorToken?: string }
+      assert.equal((await send(s, 'POST', '/api/settlement/2025/close', { sentAt: '2026-03-02', despiteErrors: q.errorToken })).status, 201)
+    } else assert.equal(closing.status, 201, await closing.clone().text())
+    const nk = (await generated(s, tenancies[0]?.id ?? '')).find((d) => /^Nebenkostenabrechnung/.test(d.title))
+    assert.match(nk?.generatedRef ?? '', /#nk=2025-01$/)
   } finally {
     s.stop()
   }

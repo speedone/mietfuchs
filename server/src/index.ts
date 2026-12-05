@@ -2634,9 +2634,10 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
 
 // Einträge „von Mietfuchs“ zu einem Abschluss (#802, Entwurf 14.2): je Mieter der Abrechnung einer, datiert auf den Versand,
 // sonst den Tag des Abschlusses. Ein erneuter Abschluss nach dem Wiederöffnen ist eine neue Fassung (neue Kennung).
-async function fileGeneratedSettlements(tx: Executor, what: string, label: string, closedId: string, closedAt: string, sentAt: string | null, statements: readonly { tenancyId: string }[]): Promise<void> {
+// `target`: wohin die Druckansicht führt (Zeitraum, bei Weg d Anlage und Heizperiode, db/documents.ts).
+async function fileGeneratedSettlements(tx: Executor, what: string, label: string, target: string, closedId: string, closedAt: string, sentAt: string | null, statements: readonly { tenancyId: string }[]): Promise<void> {
   for (const st of statements) {
-    await fileGenerated(tx, { kind: 'abrechnung', refId: `${closedId}:${st.tenancyId}`, at: closedAt, tenancyId: st.tenancyId, date: sentAt ?? today(), title: `${what} ${label}` })
+    await fileGenerated(tx, { kind: 'abrechnung', refId: `${closedId}:${st.tenancyId}`, at: closedAt, tenancyId: st.tenancyId, date: sentAt ?? today(), title: `${what} ${label}`, target })
   }
 }
 
@@ -2666,7 +2667,9 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
           // Mit Format und Programmversion (#759, frozenStand.ts).
           settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }) }, APP_VERSION),
         })
-        await fileGeneratedSettlements(tx, 'Heizkostenabrechnung', label, closedId, closedAt, sentAt, settlement.statements)
+        // Die Seite Abrechnung zeigt die Heizkostenabrechnung im Zeitraum, in dem die Heizperiode endet
+        const ending = periodContaining(await rulesForProperty(tx, target.plant.propertyId), target.period.to).key
+        await fileGeneratedSettlements(tx, 'Heizkostenabrechnung', label, `heizung=${target.plant.id}|${target.period.key}|${ending}`, closedId, closedAt, sentAt, settlement.statements)
       },
     )
     return { schonDa: false, label, question }
@@ -3652,7 +3655,7 @@ app.post('/api/settlement/:period/close', async (req, res) => {
           settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }) }, APP_VERSION),
         })
         // Je Mieter ein Eintrag „von Mietfuchs“ (#802, Entwurf 14.2), im selben Vorgang wie der Abschluss.
-        await fileGeneratedSettlements(tx, 'Nebenkostenabrechnung', label, closedId, closedAt, sentAt, settlement.statements)
+        await fileGeneratedSettlements(tx, 'Nebenkostenabrechnung', label, `nk=${period.key}`, closedId, closedAt, sentAt, settlement.statements)
       },
       // #790: Wahl A setzt die Jahreskorrektur im selben Vorgang wie der Abschluss; nie eine ohne den anderen.
       { answer: prepaymentAnswer, period: period.key },

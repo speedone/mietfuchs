@@ -214,7 +214,7 @@ test('Eintrag „von Mietfuchs“: „Druckansicht“ führt zur Abrechnung, „
   expect(within(row).getByText(/von Mietfuchs/)).toBeTruthy()
   expect(within(row).queryByRole('link')).toBeNull()
   fireEvent.click(within(row).getByRole('button', { name: 'Druckansicht: Nebenkostenabrechnung 2025' }))
-  expect(opened).toHaveBeenCalledWith({ tab: 'abrechnung', propertyId: 'p1', focus: null })
+  expect(opened).toHaveBeenCalledWith({ tab: 'abrechnung', propertyId: 'p1', period: null, focus: null })
   fireEvent.change(within(row).getByLabelText('PDF dazulegen … an Nebenkostenabrechnung 2025'), { target: { files: [new File(['%PDF'], 'NK 2025.pdf', { type: 'application/pdf' })] } })
   await vi.waitFor(() => expect(sent.find((s) => s.url === '/api/documents/gen/attach-pdf')?.method).toBe('POST'))
   // Ein gewöhnliches Dokument hat beides nicht

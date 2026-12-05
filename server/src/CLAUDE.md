@@ -1287,8 +1287,10 @@ components/TenancyFileDrawer.tsx (Akte).
     `abrechnung` „Nebenkostenabrechnung <Zeitraum>“ bzw. „Heizkostenabrechnung …“ an, datiert auf den Versand, sonst heute;
     das Vermerken einer Mieterhöhung als versendet eines der Art `schreiben` („Mieterhöhungsverlangen ab MM/JJJJ“, bei
     Indexmiete „Mieterhöhung (Indexmiete) …“). Ohne Datei, mit Nummer, immer im Steuer-ZIP (als Zeile in `Dokumente.csv`,
-    als Datei erst mit PDF), `generated_ref` = Art, Kennung des Schritts, Zeitpunkt; derselbe Schritt legt keinen zweiten an,
-    Vorschau, Druck, Versanddatum nachtragen und Wiederöffnen nichts, ein neuer Abschluss eine neue Fassung. Eine
+    als Datei erst mit PDF), `generated_ref` = Art, Kennung des Schritts, Zeitpunkt, nach `#` das Ziel der Druckansicht
+    (`nk=<Zeitraum>`, bei Weg d `heizung=<Anlage>|<Heizperiode>|<Zeitraum, in dem sie endet>`; ältere ohne Zusatz zeigen
+    den Zeitraum der Seitenleiste); jeder Schritt hat eine neue Kennung, eine Sperre gegen doppelte Einträge gibt es
+    nicht. Vorschau, Druck, Versanddatum nachtragen und Wiederöffnen legen nichts an, ein neuer Abschluss eine neue Fassung. Eine
     Kautionsabrechnung hat keinen solchen Schritt und erzeugt nichts. `GET /api/documents/:id/file` sagt ohne PDF in einem
     Satz, dass die Druckansicht ihn zeigt; `POST /api/documents/:id/attach-pdf` (Formular `file`, nur PDF, nur an einen
     Eintrag ohne Datei, sonst 409) legt die gedruckte Fassung dazu. Test: api-erzeugte-unterlagen.test.ts.

@@ -243,10 +243,22 @@ describe('Einträge „von Mietfuchs“ (#802, Entwurf 14.2)', () => {
   test('„Druckansicht“ führt zur Abrechnung bzw. zum Fenster der Mieterhöhung; eine eigene Datei oder ein Dokument nicht', async () => {
     const { generatedTarget } = await import('./documentForm')
     const base = { generatedRef: 'abrechnung:c1:t1:2026-03-10T10:00:00.000Z', file: null, tenancyId: 't1', propertyId: 'p1', kind: 'abrechnung' } as const
-    expect(generatedTarget(base)).toEqual({ tab: 'abrechnung', propertyId: 'p1', focus: null })
+    // ohne Zeitraum im Bezug (vor der Durchsicht angelegt): wie bisher der Zeitraum der Seitenleiste
+    expect(generatedTarget(base)).toEqual({ tab: 'abrechnung', propertyId: 'p1', period: null, focus: null })
     expect(generatedTarget({ ...base, kind: 'schreiben', generatedRef: 'schreiben:r1:2026-03-10T10:00:00.000Z' }))
-      .toEqual({ tab: 'stammdaten', propertyId: 'p1', focus: { kind: 'rentIncrease', tenancyId: 't1' } })
+      .toEqual({ tab: 'stammdaten', propertyId: 'p1', period: null, focus: { kind: 'rentIncrease', tenancyId: 't1' } })
     expect(generatedTarget({ ...base, file: 'abc.pdf' })).toBeNull()
     expect(generatedTarget({ ...base, generatedRef: null })).toBeNull()
+  })
+  test('der Eintrag führt in seinen eigenen Zeitraum, Weg d zur Heizkostenabrechnung der Anlage (Durchsicht)', async () => {
+    const { generatedTarget } = await import('./documentForm')
+    const base = { file: null, tenancyId: 't1', propertyId: 'p1', kind: 'abrechnung' } as const
+    expect(generatedTarget({ ...base, generatedRef: 'abrechnung:c1:t1:2026-03-10T10:00:00.000Z#nk=2024-07' }))
+      .toEqual({ tab: 'abrechnung', propertyId: 'p1', period: '2024-07', focus: null })
+    expect(generatedTarget({ ...base, generatedRef: 'abrechnung:c2:t1:2026-03-10T10:00:00.000Z#heizung=a1|2024-10|2025-01' }))
+      .toEqual({ tab: 'abrechnung', propertyId: 'p1', period: '2025-01', focus: { kind: 'heatingSettlement', id: 'a1|2024-10' } })
+    // ein unbekannter Zusatz wie ohne
+    expect(generatedTarget({ ...base, generatedRef: 'abrechnung:c1:t1:2026-03-10T10:00:00.000Z#xyz' }))
+      .toEqual({ tab: 'abrechnung', propertyId: 'p1', period: null, focus: null })
   })
 })

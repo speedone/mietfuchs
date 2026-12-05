@@ -169,8 +169,9 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Objekte, das Jahr trennt Dauerunterlagen, die im Jahr gelten (`validIn`). Beim Löschen von Mietverhältnis und Wohnung
   fragen die Stammdaten „Löschen, Dokumente behalten“ oder „Dokumente mitlöschen …“ (`documentsOnDelete` in
   tenancyModel.ts, zweite Rückfrage, `?documents=delete`). Tests: unterlagenView.test.ts, pages/Unterlagen.test.tsx.
-  Einträge „von Mietfuchs“ ohne PDF (`generatedTarget` in documentForm.ts) tragen „Druckansicht“ (App.tsx: Abrechnung des
-  Objekts mit dem Zeitraum der Seitenleiste, bzw. Stammdaten mit Fokus `rentIncrease`) und „PDF dazulegen …“
+  Einträge „von Mietfuchs“ ohne PDF (`generatedTarget` in documentForm.ts) tragen „Druckansicht“ (App.tsx `openGenerated`:
+  Abrechnung des Objekts im Zeitraum des Eintrags, bei Weg d mit Fokus `heatingSettlement`, ältere Einträge ohne Zeitraum
+  im Zeitraum der Seitenleiste; bzw. Stammdaten mit Fokus `rentIncrease`) und „PDF dazulegen …“
   (`POST /api/documents/:id/attach-pdf`); mit PDF sind sie ein Link wie jedes Dokument.
   Sicht „Kann weg“ (`view: 'discard'`, `DiscardPanel`): lädt `GET /api/archive/discardable`, listet nur, je Ordner „Ordner
   als ZIP herunterladen“ (`zipHref` mit `tenancy:<id>`) und „Löschen …“ (Rückfrage mit `DISCARD_CAVEAT`, löscht die

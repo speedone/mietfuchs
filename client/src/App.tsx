@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CostItem, HeatingPlant, Settings, Tenancy, Unit } from './types'
 import type { JumpTarget } from './focus'
+import type { GeneratedTarget } from './documentForm'
 import { ACCESS_TARGET, AI_SETTINGS_TARGET, NEW_UNIT_TARGET, UPDATE_GUIDE_TARGET } from './jumpTargets'
 import { api, errorText } from './api'
 import { AccessContext, announceDemand, announceSignedIn, broadcastAccess, loadAccess, onAccessBroadcast, onAccessDemand, onOffline, onSignedInAgain, useAccess, type AccessInfo } from './access'
@@ -381,6 +382,15 @@ function Shell() {
     }
     await goViaProperty(item.propertyId, 'kosten', target)
   }
+  // „Druckansicht“ eines Eintrags „von Mietfuchs“ (#802): in Objekt und Zeitraum des Eintrags (Durchsicht), ohne Zeitraum
+  // wie bisher der gewählte; der Wechsel fragt wie sonst nach.
+  const openGenerated = async (g: GeneratedTarget) => {
+    if (g.period !== null && (g.period !== periodKeyNow || (g.propertyId !== null && g.propertyId !== property?.id))) {
+      if (await switchTo(g.propertyId ?? undefined, g.period)) setTab(g.tab, g.focus)
+      return
+    }
+    await goViaProperty(g.propertyId, g.tab, g.focus)
+  }
   // „Von Hand erfassen“ an einem gespeicherten Beleg (#490 PR 3, #487 Teil 2): auf die Seite Kosten, in Objekt und Zeitraum
   // des Belegs (ein Beleg ohne Zuordnung bleibt im gewählten), und dort das Formular „Neue Kostenposition“ mit dem Beleg.
   // Wechselt dabei das Objekt oder der Zeitraum, hat dessen Rückfrage schon gefragt; sonst fragt der Seitenwechsel.
@@ -712,7 +722,7 @@ function Shell() {
           onInvoice={(start) => void openWorkInvoice(start)} />}
         {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('eingang')} onOpenItem={(item) => void openCostItem(item)}
           categoryJump={categoryJump} onCategoryJumpDone={categoryJumpDone} onOpenPack={(id) => void openTenantPack(id)}
-          onOpenGenerated={(g) => void goViaProperty(g.propertyId, g.tab, g.focus)}
+          onOpenGenerated={(g) => void openGenerated(g)}
           categoryView={(
             <Belege view="ordner" units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenItem={(item) => void openCostItem(item)}
               focusFile={receiptFocus} onOpenReceipt={openReceipt} onElsewhere={(_, file) => toReceiptElsewhere('eingang', file)}
