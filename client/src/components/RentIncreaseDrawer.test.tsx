@@ -701,7 +701,11 @@ test('Mieterhöhung, Merkmale (#831): Auswahlfelder zeigen den gewählten Wert, 
   fireEvent.click(screen.getByRole('button', { name: '+ weiteres Merkmal' }))
   fireEvent.change(row(1).getByLabelText('Merkmal 2'), { target: { value: 'Bad vom Mieter' } })
   fireEvent.change(row(1).getByLabelText('Wert'), { target: { value: '10' } })
+  // Durchsicht K3: Bezeichnung und Wert sind Pflicht, der Wert nicht, wenn der Mieter das Merkmal geschaffen hat.
+  expect((row(1).getByLabelText('Merkmal 2') as HTMLInputElement).required).toBe(true)
+  expect((row(1).getByLabelText('Wert') as HTMLInputElement).required).toBe(true)
   fireEvent.click(row(1).getByLabelText(/Vom Mieter auf eigene Kosten geschaffen/))
+  expect((row(1).getByLabelText('Wert') as HTMLInputElement).required).toBe(false)
   await waitFor(() => expect(plans().at(-1)?.body.features).toEqual([
     { label: 'Einfachverglasung', kind: 'perM2', amount: -30, byTenant: false },
     { label: 'Bad vom Mieter', kind: 'percent', amount: 1000, byTenant: true },

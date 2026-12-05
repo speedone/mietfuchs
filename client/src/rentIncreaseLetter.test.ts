@@ -139,7 +139,7 @@ test('Merkmale (#831): Herleitung der Vergleichsmiete mit Zu- und Abschlägen, v
   const v = rentIncreaseLetterView(withFeatures([lowered, balcony, own], 970))
   const at = v.paragraphs.findIndex((p) => p.includes('mit Zu- und Abschlägen'))
   const derivation = (v.paragraphs[at] ?? '').replace(/ /g, ' ')
-  expect(derivation).toBe('Die ortsübliche Vergleichsmiete von 9,70 € je m² ergibt sich aus dem Ausgangswert von 10,00 € je m² mit Zu- und Abschlägen für Merkmale der Wohnung (§ 558 Abs. 2 BGB): Abschlag für „Einfachverglasung“ 5 %, also − 0,50 € je m²; Zuschlag für „Balkon“ + 0,20 € je m². Außer Betracht bleibt, was Sie auf eigene Kosten geschaffen haben: „Bad vom Mieter modernisiert“.')
+  expect(derivation).toBe('Die ortsübliche Vergleichsmiete von 9,70 € je m² ergibt sich aus dem Ausgangswert von 10,00 € je m² mit Zu- und Abschlägen für Merkmale der Wohnung (§ 558 Abs. 2 BGB): Abschlag für „Einfachverglasung“ 5 %, also − 0,50 € je m²; Zuschlag für „Balkon“ + 0,20 € je m². Zu- und Abschläge in Prozent sind zu Ihren Gunsten auf den Cent gerundet. Außer Betracht bleibt, was Sie auf eigene Kosten geschaffen haben: „Bad vom Mieter modernisiert“.')
   expect(derivation).not.toMatch(/\b(ich|wir|uns|mir)\b/i)
   // Die Tabelle der Vergleichswohnungen steht weiter hinter dem Absatz der Begründung, die Herleitung danach.
   expect(v.paragraphs[v.comparables?.after ?? -1]?.replace(/ /g, ' ')).toMatch(/drei vergleichbare Wohnungen.*Danach beträgt der Ausgangswert der ortsüblichen Vergleichsmiete 10,00 € je m²\./)
@@ -147,7 +147,15 @@ test('Merkmale (#831): Herleitung der Vergleichsmiete mit Zu- und Abschlägen, v
   expect(text(survey)).toMatch(/Der Ausgangswert der ortsüblichen Vergleichsmiete von 10,00 € je m² ergibt sich aus dem qualifizierten Mietspiegel/)
   expect(at).toBe((v.comparables?.after ?? 0) + 1)
   // Nur vom Mieter Geschaffenes: kein Zu- oder Abschlag, nur der Satz dazu.
-  expect(text(withFeatures([own], 1000))).toMatch(/Die ortsübliche Vergleichsmiete von 10,00 € je m² gilt für die Wohnung ohne das, was Sie auf eigene Kosten geschaffen haben: „Bad vom Mieter modernisiert“\./)
+  // Durchsicht S2: Der Satz behauptet nicht, der Wert gelte für die Wohnung ohne die Ausstattung; das prüft Mietfuchs nicht.
+  expect(text(withFeatures([own], 1000))).toMatch(/Bei der ortsüblichen Vergleichsmiete von 10,00 € je m² bleibt außer Betracht, was Sie auf eigene Kosten geschaffen haben: „Bad vom Mieter modernisiert“\./)
+  expect(text(withFeatures([own], 1000))).not.toMatch(/gilt für die Wohnung ohne/)
+  // Nur Euro je m²: kein Satz zur Rundung (Durchsicht K1).
+  expect(text(withFeatures([balcony], 1020))).not.toMatch(/gerundet/)
+  // Gutachten und Mietdatenbank nennen die Vergleichsmiete der Wohnung selbst (Durchsicht S1): kein „ergibt sich aus“ für den Ausgangswert.
+  const expert: RentIncreaseBasis = { ...withFeatures([balcony], 1020), letter: { ...BASIS.letter, justification: 'expert', comparables: [], expert: { name: 'Dr. Muster', date: '2026-10-01' } } }
+  expect(text(expert)).toMatch(/Das Gutachten des öffentlich bestellten und vereidigten Sachverständigen Dr\. Muster vom 01\.10\.2026 nennt für die Wohnung eine ortsübliche Vergleichsmiete von 10,00 € je m²; davon gehen die Zu- und Abschläge unten aus\./)
+  expect(text(expert)).not.toMatch(/Ausgangswert der ortsüblichen Vergleichsmiete von 10,00 € je m² ergibt sich aus dem Gutachten/)
   // Ohne Merkmale kein Absatz dazu.
   expect(text(BASIS)).not.toMatch(/Ausgangswert|eigene Kosten/)
 })

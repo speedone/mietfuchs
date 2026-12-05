@@ -1,7 +1,7 @@
 // Formularlogik des Seitenfensters „Mieterhöhung“ (#191, PR 2): Vorgaben, Rumpf der Rechnung, Meldungen, Zustand als Wort.
 import { describe, expect, it } from 'vitest'
 import type { Property, Tenancy, Unit } from './types'
-import { RENT_INCREASE_STATE_BADGES, RENT_INCREASE_STATE_LABELS, emptyFeature, featureDirectionOptions, featureKindOptions, rentCapOptions, tenancyGap, keptValue, rentIncreaseKindOptions, rentIncreaseRequest, rentIncreaseStart, type RentIncreaseValue } from './rentIncreaseForm'
+import { FEATURES_HINT, RENT_INCREASE_STATE_BADGES, RENT_INCREASE_STATE_LABELS, emptyFeature, featureDirectionOptions, featureKindOptions, rentCapOptions, tenancyGap, keptValue, rentIncreaseKindOptions, rentIncreaseRequest, rentIncreaseStart, type RentIncreaseValue } from './rentIncreaseForm'
 
 const tenancy = (over: Partial<Tenancy> = {}): Tenancy => ({
   id: 't1', unitId: 'u1', tenantName: 'Becker', persons: 1, personHistory: [], start: '2020-01-01', end: null, prepayments: [], prepaymentOverrides: {},
@@ -152,6 +152,17 @@ describe('Mieterhöhung: Merkmale mit Zu- und Abschlag (#831)', () => {
   it('nur bei der Vergleichsmiete; bei der Indexmiete bleiben die Merkmale im Fenster, gehen aber nicht mit', () => {
     const r = rentIncreaseRequest(start({ kind: 'index', features: [{ ...emptyFeature(), label: 'Balkon', amount: '5' }] }))
     expect('problems' in r || 'features' in r.body).toBe(false)
+  })
+  it('vom Mieter geschaffen: der Wert darf fehlen und geht als 0 mit (Durchsicht S3)', () => {
+    const r = rentIncreaseRequest(start({ features: [{ ...emptyFeature(), label: 'Bad', amount: '', byTenant: true }] }))
+    if (!('body' in r)) throw new Error(JSON.stringify(r.problems))
+    expect(r.body.features).toEqual([{ label: 'Bad', kind: 'percent', amount: 0, byTenant: true }])
+    const typed = rentIncreaseRequest(start({ features: [{ ...emptyFeature(), label: 'Bad', amount: 'viel', byTenant: true }] }))
+    expect('problems' in typed && typed.problems.map((p) => p.field)).toEqual(['features.0.amount'])
+  })
+  it('der Hinweis sagt, dass auch der Ausgangswert die Wohnung ohne die Ausstattung des Mieters betrifft (Durchsicht S2)', () => {
+    expect(FEATURES_HINT).toMatch(/Ausgangswert[^.]*ohne/)
+    expect(FEATURES_HINT).toMatch(/prüft Mietfuchs nicht/)
   })
   it('Auswahllisten enthalten jeden möglichen Wert', () => {
     expect(featureDirectionOptions().map((o) => o.value)).toEqual(['surcharge', 'deduction'])

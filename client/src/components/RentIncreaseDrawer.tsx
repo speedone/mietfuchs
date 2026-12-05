@@ -360,7 +360,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
             return (
               <div key={i} className="field-grid" data-feature={i}>
                 <Field label={`Merkmal ${i + 1}`} {...errors.field(`features.${i}.label`)}>
-                  <input value={f.label} placeholder="z. B. Balkon" onChange={(e) => setF({ label: e.target.value })} />
+                  <input value={f.label} required placeholder="z. B. Balkon" onChange={(e) => setF({ label: e.target.value })} />
                 </Field>
                 <Field label="Zu- oder Abschlag">
                   <select value={f.direction} onChange={(e) => {
@@ -371,7 +371,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
                   </select>
                 </Field>
                 <Field label="Wert" {...errors.field(`features.${i}.amount`)}>
-                  <input value={f.amount} inputMode="decimal" placeholder={f.kind === 'percent' ? 'z. B. 5' : 'z. B. 0,30'} onChange={(e) => setF({ amount: e.target.value })} />
+                  <input value={f.amount} required={!f.byTenant} inputMode="decimal" placeholder={f.kind === 'percent' ? 'z. B. 5' : 'z. B. 0,30'} onChange={(e) => setF({ amount: e.target.value })} />
                 </Field>
                 <Field label="Einheit">
                   <select value={f.kind} onChange={(e) => {

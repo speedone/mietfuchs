@@ -156,7 +156,9 @@ function featuresOf(list: RentFeatureValue[], problems: Problem<RentIncreaseFiel
     const label = f.label.trim()
     if (label === '') at('label', 'Bezeichnung fehlt', 'Nennen Sie das Merkmal, etwa „Balkon“ oder „Einfachverglasung“.')
     let amount: number | null = null
-    if (f.amount.trim() === '') at('amount', 'Wert fehlt', f.kind === 'percent' ? 'Geben Sie den Zu- oder Abschlag in Prozent ein, etwa „5“.' : 'Geben Sie den Zu- oder Abschlag in Euro je m² ein, etwa „0,30“.')
+    // Was der Mieter selbst geschaffen hat, zählt nicht: Der Wert darf fehlen und geht als 0 mit (Durchsicht S3).
+    if (f.amount.trim() === '' && f.byTenant) amount = 0
+    else if (f.amount.trim() === '') at('amount', 'Wert fehlt', f.kind === 'percent' ? 'Geben Sie den Zu- oder Abschlag in Prozent ein, etwa „5“.' : 'Geben Sie den Zu- oder Abschlag in Euro je m² ein, etwa „0,30“.')
     else if (f.kind === 'percent') {
       const n = parseNumberDe(f.amount)
       const hundredths = n === null ? 0 : Math.round(n * 100)
@@ -257,4 +259,4 @@ export const NEED_FIELDS: Partial<Record<RentIncreaseNeed, RentIncreaseField>> =
   rentAtCapDate: 'rentAtCapDate', comparisonRent: 'comparison', operatingCosts: 'operatingCosts', fromIndex: 'fromValue', toIndex: 'toValue',
 }
 
-export const FEATURES_HINT = 'Weicht die Wohnung von den Wohnungen ab, aus denen die Vergleichsmiete stammt, tragen Sie oben den Ausgangswert ein und hier je Merkmal einen Zu- oder Abschlag. Was der Mieter auf eigene Kosten geschaffen hat, bleibt außer Betracht; das Schreiben nennt es.'
+export const FEATURES_HINT = 'Weicht die Wohnung von den Wohnungen ab, aus denen die Vergleichsmiete stammt, tragen Sie oben den Ausgangswert ein und hier je Merkmal einen Zu- oder Abschlag. Was der Mieter auf eigene Kosten geschaffen hat, bleibt außer Betracht, außer Sie haben ihm die Kosten erstattet; das Schreiben nennt es. Auch der Ausgangswert, etwa die Einordnung im Mietspiegel, muss die Wohnung ohne diese Ausstattung beschreiben; das prüft Mietfuchs nicht.'

@@ -60,9 +60,12 @@ export function featureParagraph(cmp: RentComparisonDerivation): string | null {
   const counted = features.flatMap((f) => (f.centsPerM2 === null ? [] : [{ ...f, centsPerM2: f.centsPerM2 }]))
   const own = features.filter((f) => f.centsPerM2 === null).map((f) => `„${f.label}“`).join(', ')
   const parts = counted.map((f) => `${f.amount > 0 ? 'Zuschlag' : 'Abschlag'} für „${f.label}“ ${f.kind === 'percent' ? `${percentText(f.amount)}, also ` : ''}${signedPerM2(f.centsPerM2)}`)
-  if (parts.length === 0) return `Die ortsübliche Vergleichsmiete von ${fmtEuro(cmp.centsPerM2)} je m² gilt für die Wohnung ohne das, was Sie auf eigene Kosten geschaffen haben: ${own}.`
+  // Durchsicht S2: nur, was Mietfuchs weiß; ob der Ausgangswert die Wohnung ohne diese Ausstattung trifft, prüft er nicht.
+  if (parts.length === 0) return `Bei der ortsüblichen Vergleichsmiete von ${fmtEuro(cmp.centsPerM2)} je m² bleibt außer Betracht, was Sie auf eigene Kosten geschaffen haben: ${own}.`
   const ownText = own !== '' ? ` Außer Betracht bleibt, was Sie auf eigene Kosten geschaffen haben: ${own}.` : ''
-  return `Die ortsübliche Vergleichsmiete von ${fmtEuro(cmp.centsPerM2)} je m² ergibt sich aus dem Ausgangswert von ${fmtEuro(cmp.baseCentsPerM2)} je m² mit Zu- und Abschlägen für Merkmale der Wohnung (§ 558 Abs. 2 BGB): ${parts.join('; ')}.${ownText}`
+  // Durchsicht K1: Prozente sind je Merkmal zugunsten des Mieters auf den Cent gerundet (practice.rent-increase-rounding).
+  const roundingText = counted.some((f) => f.kind === 'percent') ? ' Zu- und Abschläge in Prozent sind zu Ihren Gunsten auf den Cent gerundet.' : ''
+  return `Die ortsübliche Vergleichsmiete von ${fmtEuro(cmp.centsPerM2)} je m² ergibt sich aus dem Ausgangswert von ${fmtEuro(cmp.baseCentsPerM2)} je m² mit Zu- und Abschlägen für Merkmale der Wohnung (§ 558 Abs. 2 BGB): ${parts.join('; ')}.${roundingText}${ownText}`
 }
 
 export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetterView {
@@ -112,9 +115,16 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
     if (l.justification === 'survey' && l.survey) {
       paragraphs.push(`${what} von ${rate} je m² ergibt sich aus dem ${surveyLines(l.survey, l.qualifiedSurvey === 'yes')}`)
     } else if (l.justification === 'expert' && l.expert) {
-      paragraphs.push(`${what} von ${rate} je m² ergibt sich aus dem Gutachten des öffentlich bestellten und vereidigten Sachverständigen ${l.expert.name} vom ${fmtDate(l.expert.date)}. Das Gutachten liegt diesem Schreiben bei.`)
+      // Gutachten und Mietdatenbank nennen die Vergleichsmiete der Wohnung selbst (Durchsicht S1): Mit Merkmalen sagt der
+      // Brief nur, welchen Wert sie nennen und dass die Zu- und Abschläge davon ausgehen; den Hinweis gibt rentLetterWarnings.
+      const source = `dem Gutachten des öffentlich bestellten und vereidigten Sachverständigen ${l.expert.name} vom ${fmtDate(l.expert.date)}`
+      paragraphs.push(based
+        ? `Das Gutachten des öffentlich bestellten und vereidigten Sachverständigen ${l.expert.name} vom ${fmtDate(l.expert.date)} nennt für die Wohnung eine ortsübliche Vergleichsmiete von ${rate} je m²; davon gehen die Zu- und Abschläge unten aus. Das Gutachten liegt diesem Schreiben bei.`
+        : `${what} von ${rate} je m² ergibt sich aus ${source}. Das Gutachten liegt diesem Schreiben bei.`)
     } else if (l.justification === 'database' && l.database) {
-      paragraphs.push(`${what} von ${rate} je m² ergibt sich aus der Auskunft der Mietdatenbank „${l.database.name}“ vom ${fmtDate(l.database.date)}.`)
+      paragraphs.push(based
+        ? `Die Auskunft der Mietdatenbank „${l.database.name}“ vom ${fmtDate(l.database.date)} nennt für die Wohnung eine ortsübliche Vergleichsmiete von ${rate} je m²; davon gehen die Zu- und Abschläge unten aus.`
+        : `${what} von ${rate} je m² ergibt sich aus der Auskunft der Mietdatenbank „${l.database.name}“ vom ${fmtDate(l.database.date)}.`)
     } else if (l.justification === 'comparables') {
       paragraphs.push(`Zur Begründung ${we ? 'nennen wir' : 'nenne ich'} drei vergleichbare Wohnungen und die Nettokaltmiete, die dort je m² gezahlt wird. Danach beträgt ${based ? 'der Ausgangswert der ortsüblichen Vergleichsmiete' : 'die ortsübliche Vergleichsmiete'} ${rate} je m².`)
       comparables = { after: paragraphs.length - 1, rows: l.comparables.map((c) => ({ address: c.address, location: c.location, area: area(c.areaM2), perM2: fmtEuro(c.centsPerM2) })) }

@@ -586,9 +586,12 @@ function featureListOf(v: unknown, kind: RentIncreaseRequest['kind']): RentFeatu
     const f = (typeof x === 'object' && x !== null ? x : {}) as Partial<Record<keyof RentFeature, unknown>>
     const label = typeof f.label === 'string' ? f.label.trim() : ''
     if (label === '' || label.length > FEATURE_LABEL_MAX) return `Jedes Merkmal braucht eine Bezeichnung mit höchstens ${FEATURE_LABEL_MAX} Zeichen.`
+    // Die Bezeichnung steht im Schreiben in einer Zeile: keine Steuerzeichen, Zeilen- oder Absatztrenner (Durchsicht K4).
+    if (/[\p{Cc}\u2028\u2029]/u.test(label)) return `Die Bezeichnung „${label.replace(/[\p{Cc}\u2028\u2029]/gu, ' ')}“ enthält einen Zeilenumbruch oder ein Steuerzeichen.`
     if (f.kind !== 'percent' && f.kind !== 'perM2') return `Der Zu- oder Abschlag für „${label}“ ist in Prozent oder in Euro je m² anzugeben.`
     const max = f.kind === 'percent' ? FEATURE_PERCENT_MAX : AMOUNT_MAX_CENTS
-    if (typeof f.amount !== 'number' || !Number.isSafeInteger(f.amount) || f.amount === 0 || Math.abs(f.amount) > max) return `Der Zu- oder Abschlag für „${label}“ ist ein Betrag ungleich 0${f.kind === 'percent' ? ' bis 100 %' : ''}.`
+    // Was der Mieter selbst geschaffen hat, zählt nicht; sein Betrag darf fehlen (0, Durchsicht S3).
+    if (typeof f.amount !== 'number' || !Number.isSafeInteger(f.amount) || (f.amount === 0 && f.byTenant !== true) || Math.abs(f.amount) > max) return `Der Zu- oder Abschlag für „${label}“ ist ein Betrag ungleich 0${f.kind === 'percent' ? ' bis 100 %' : ''}.`
     if (typeof f.byTenant !== 'boolean') return `Ob der Mieter „${label}“ selbst geschaffen hat, ist ja oder nein.`
     out.push({ label, kind: f.kind, amount: f.amount, byTenant: f.byTenant })
   }

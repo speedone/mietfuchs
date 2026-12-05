@@ -119,3 +119,13 @@ test('Merkmale: der Rumpf wird geprüft', () => {
   for (const features of bad) assert.ok('error' in rentIncreaseRequestOf({ kind: 'comparison', features }), JSON.stringify(features).slice(0, 60))
   assert.ok('error' in rentIncreaseRequestOf({ kind: 'index', features: [{ label: 'Balkon', kind: 'perM2', amount: 20, byTenant: false }] }), 'nur bei der Vergleichsmiete')
 })
+
+test('Merkmale: vom Mieter geschaffen braucht keinen Betrag, Steuerzeichen in der Bezeichnung nicht (Durchsicht S3, K4)', () => {
+  const own = rentIncreaseRequestOf({ kind: 'comparison', features: [{ label: 'Bad', kind: 'percent', amount: 0, byTenant: true }] })
+  assert.ok(!('error' in own), JSON.stringify(own))
+  const p = plan(comparison({ features: [feature('Bad', 'percent', 0, true)] }))
+  assert.equal(p.comparison?.centsPerM2, 900)
+  for (const label of ['Bad\nKüche', 'Bad\u0007', 'Bad\tneu', 'Bad\u2028neu']) {
+    assert.ok('error' in rentIncreaseRequestOf({ kind: 'comparison', features: [{ label, kind: 'perM2', amount: 20, byTenant: false }] }), JSON.stringify(label))
+  }
+})
