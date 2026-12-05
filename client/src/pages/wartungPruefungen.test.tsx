@@ -27,6 +27,8 @@ beforeEach(() => {
   const items = [
     duty({}),
     duty({ id: 'sm:smokeAlarm.inspection', equipmentId: 'sm', dutyKey: 'smokeAlarm.inspection', title: 'Inspektion und Wartung der Rauchwarnmelder', rank: 'recommended', norm: 'DIN 14676-1', nextDue: '2027-06-01', latestDue: '2027-09-01', equipmentLabel: 'Rauchwarnmelder', unitName: 'EG', setting: null }),
+    // Ohne Datum der letzten Prüfung, Termin aus dem Einbau vorbei (Gruppe „Datum der letzten Prüfung fehlt“).
+    duty({ id: 'gas:heating.measurement', equipmentId: 'gas', dutyKey: 'heating.measurement', title: 'Abgasmessung', lastDoneOn: null, nextDue: '2020-06-01', lastDoneMissing: true, equipmentLabel: 'Gastherme', kindLabel: 'Gastherme', unitId: 'u1', unitName: 'EG', setting: null }),
   ]
   const equipment: Equipment[] = [{ id: 'lift', propertyId: 'p1', unitId: null, kind: 'elevator', label: 'Aufzug', quantity: 1 }]
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -136,4 +138,13 @@ test('„Erledigt eintragen“ aus dem Cockpit wechselt in „Prüfungen“ und 
   const drawer = await screen.findByRole('dialog')
   expect((within(drawer).getByLabelText(/^Erledigt die Prüfung/) as HTMLSelectElement).value).toBe('elevator.main')
   expect(screen.getByRole('tab', { name: 'Prüfungen' }).getAttribute('aria-selected')).toBe('true')
+})
+
+// Durchsicht S1: Die Sammelzeile des Cockpits springt zur Gruppe „Datum der letzten Prüfung fehlt“.
+test('Sprung aus der Sammelzeile „ohne Datum“ zur Gruppe im Reiter „Prüfungen“', async () => {
+  const done = vi.fn()
+  render(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'duties', group: 'missingDate' }} onFocusDone={done} /></UIProvider>)
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Datum der letzten Prüfung fehlt'))
+  expect(screen.getByRole('tab', { name: 'Prüfungen' }).getAttribute('aria-selected')).toBe('true')
+  expect(done).toHaveBeenCalled()
 })

@@ -85,7 +85,8 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     if (!focus || (focus.kind !== 'duty' && focus.kind !== 'reminder' && focus.kind !== 'duties' && focus.kind !== 'dutyDone')) return
     setView('pruefungen')
     if (focus.kind === 'dutyDone') setJump({ kind: 'done', ids: focus.ids })
-    else if (focus.kind !== 'duties') setJump({ kind: focus.kind, id: focus.id })
+    else if (focus.kind === 'duties') { if (focus.group) setJump({ kind: 'group', key: focus.group }) }
+    else setJump({ kind: focus.kind, id: focus.id })
     onFocusDone?.()
   }, [focus, onFocusDone])
   const jumpDone = useCallback(() => setJump(null), [])

@@ -138,7 +138,7 @@ export function dutyRow(item: DutyListItem, today: string): DutyRow & { group: D
     group === 'community' ? `Zuständig: ${RESPONSIBLE_LABELS.community}. Fordern Sie den Nachweis bei der Verwaltung an.` : null,
     group === 'tenant' ? `Zuständig: ${RESPONSIBLE_LABELS.tenant}.` : null,
     group === 'noDate' && item.applies === 'yes' && !item.lastDoneOn ? 'Tragen Sie die letzte Prüfung ein, dann rechnet Mietfuchs den nächsten Termin.' : null,
-    group === 'missingDate' ? 'Wann wurde zuletzt geprüft? Tragen Sie es mit „Erledigt eintragen“ ein, dann rechnet Mietfuchs den nächsten Termin. Bis dahin mahnt das Cockpit nicht.' : null,
+    group === 'missingDate' ? 'Wann wurde zuletzt geprüft? Tragen Sie es mit „Erledigt eintragen“ ein, dann rechnet Mietfuchs den nächsten Termin. Bis dahin nennt das Cockpit nur die Zahl der gesetzlichen Prüfungen ohne Datum.' : null,
     item.meterId ? 'Die Eichfrist pflegen Sie am Zähler auf der Seite Zähler.' : null,
     item.note,
   ].filter((s): s is string => !!s)

@@ -264,3 +264,15 @@ test('Austausch der Rauchwarnmelder: kein „Erledigt eintragen“', () => {
   const two = [repl, duty({ id: 'duty:e2:smokeAlarm.replacement', dutyId: 'e2:smokeAlarm.replacement', equipmentId: 'e2', unitName: 'OG', title: 'Austausch der Rauchwarnmelder', rank: 'recommended' })]
   expect(upcomingRows(list(...two))[0]?.done).toBeUndefined()
 })
+
+// Durchsicht S1: Gesetzliche Prüfungen ohne Datum der letzten Prüfung stehen als eine Zeile da, zur Information, mit
+// Sprung in die Gruppe „Datum der letzten Prüfung fehlt“; kein „Erledigt eintragen“, keine behauptete Frist.
+test('Prüfungen ohne Datum: eine Sammelzeile zur Information, Sprung in die Gruppe', () => {
+  const [one] = upcomingRows(list({ kind: 'dutiesMissingDate', id: 'dutiesMissingDate', date: TODAY, count: 1 }))
+  expect(one?.title).toBe('1 gesetzliche Prüfung ohne Datum der letzten Prüfung')
+  const [row] = upcomingRows(list({ kind: 'dutiesMissingDate', id: 'dutiesMissingDate', date: TODAY, count: 3 }))
+  expect(row).toMatchObject({ level: 'info', title: '3 gesetzliche Prüfungen ohne Datum der letzten Prüfung' })
+  expect(row?.action).toEqual({ label: 'Prüfungen öffnen', tab: 'wartung', focus: { kind: 'duties', group: 'missingDate' } })
+  expect(row?.done).toBeUndefined()
+  expect(row?.when).not.toMatch(/\d{2}\.\d{2}\.\d{4}/)
+})

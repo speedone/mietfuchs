@@ -35,7 +35,8 @@ export type JumpTarget =
   | { kind: 'damage'; id: string }
   // Praxisrunde A: der Reiter „Prüfungen“ ohne einen Eintrag (zusammengefasste Zeile), und „Erledigt eintragen“ für eine
   // oder mehrere Prüfungen (Kennungen `Gerät:Pflicht`), das die Arbeit vorbelegt öffnet.
-  | { kind: 'duties' }
+  // `group`: zur Gruppe „Datum der letzten Prüfung fehlt“ (Sammelzeile des Cockpits, Durchsicht S1).
+  | { kind: 'duties'; group?: 'missingDate' }
   | { kind: 'dutyDone'; ids: string[] }
 
 // Ein Eintrag des Servers, kein Ziel der Oberfläche

@@ -152,7 +152,8 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   (PR 4, [pages/WartungPruefungen.tsx](src/pages/WartungPruefungen.tsx), Gruppen und Texte in [dutyView.ts](src/dutyView.ts),
   Formulare in [dutyForm.ts](src/dutyForm.ts)): Reiter nach dem Muster der Seite Belege, beide eingehängt. Pflichten in
   Gruppen (überfällig, jetzt oder die nächsten 90 Tage, empfohlen in den nächsten 90 Tagen, später, ohne Termin, „Datum der
-  letzten Prüfung fehlt“ (`lastDoneMissing`, ruhig), offene Frage, Gemeinschaft (auch offene Fragen an deren Pflichten),
+  letzten Prüfung fehlt“ (`lastDoneMissing`, ruhig; das Cockpit springt mit `{ kind: 'duties', group: 'missingDate' }`
+  zu ihrer Überschrift, `data-duty-group`), offene Frage, Gemeinschaft (auch offene Fragen an deren Pflichten),
   Mieter, Information, ausgeschaltet; zuerst nach Zuständigkeit), gelb oder rot nur mit Grund; die Farbe rechnet für Reiter und Cockpit eine Regel (`dutyLevelAt`: rot nur
   eine gesetzliche Frist, eine Empfehlung erst nach ihrem spätesten Tag gelb, ohne ihn nie), Grundlage je Zeile mit Fundstelle, eine Empfehlung
   ausdrücklich „keine gesetzliche Pflicht“. „Einstellen“ öffnet DutySettingsDrawer (schickt die ganze Zeile, letzte

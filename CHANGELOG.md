@@ -26,7 +26,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   den nächsten 90 Tagen und später, je mit Rechtsgrundlage; eine Empfehlung sagt ausdrücklich, dass sie keine
   gesetzliche Pflicht ist. Gleiche Prüfungen mehrerer Wohnungen stehen in einer Zeile („Rauchwarnmelder: 6 Wohnungen“,
   aufklappbar), im Reiter wie in „Demnächst fällig“. Ist der Tag der letzten Prüfung unbekannt, steht sie ruhig unter
-  „Datum der letzten Prüfung fehlt“ statt „überfällig seit 2012“, und das Cockpit mahnt nicht; eine Erstmessung nach
+  „Datum der letzten Prüfung fehlt“ statt „überfällig seit 2012“, und das Cockpit nennt nur die Zahl der gesetzlichen
+  Prüfungen ohne Datum in einer Zeile; eine Erstmessung nach
   einem Einbau vor mehr als einem Jahr gilt als vermutlich erledigt (Auslegung von Mietfuchs). Pflichten am
   Gemeinschaftseigentum stehen unter „Durch die Gemeinschaft“. Jede Zeile und jeder Eintrag im Cockpit hat „Erledigt
   eintragen“, das die Arbeit vorbelegt öffnet. Mit „Einstellen“ tragen Sie die letzte Prüfung, einen eigenen Abstand (bei einer gesetzlichen

@@ -224,10 +224,15 @@ export const COMMUNITY_PROOF_MONTHS = 3
 // Im Kalender steht die Pflicht der Gemeinschaft schon vorher an ihrem Tag (Termin + 3 Monate), sofern er im Fenster liegt
 // (Durchsicht S1): Ein Kalender zeigt Künftiges, das Cockpit nur, was jetzt zu tun ist.
 function dutyItems(duties: readonly DutyListItem[], today: string, until: string, calendar: boolean, items: UpcomingDeadline[]): void {
+  let missing = 0
   for (const d of duties) {
     if (d.equipmentId === null || d.applies !== 'yes' || d.nextDue === null || d.rank === 'info' || d.responsible === 'tenant') continue
-    // Kein Datum der letzten Prüfung und der Termin vom Einbau vorbei: keine Mahnung, die Liste fragt nach dem Datum.
-    if (d.lastDoneMissing && compareText(d.nextDue, today) < 0) continue
+    // Kein Datum der letzten Prüfung und der Termin vom Einbau vorbei: keine Mahnung je Gerät, die Liste fragt nach dem
+    // Datum. Gesetzliche Pflichten (nicht die der Gemeinschaft) zählt eine Sammelzeile (Durchsicht S1), Empfehlungen nicht.
+    if (d.lastDoneMissing && compareText(d.nextDue, today) < 0) {
+      if (d.rank === 'due' && d.responsible !== 'community') missing++
+      continue
+    }
     const byCommunity = d.responsible === 'community'
     const date = byCommunity ? shiftMonths(d.nextDue, COMMUNITY_PROOF_MONTHS) : d.nextDue
     if (byCommunity && !calendar ? compareText(date, today) >= 0 : compareText(date, until) > 0) continue
@@ -236,6 +241,8 @@ function dutyItems(duties: readonly DutyListItem[], today: string, until: string
       title: d.title, rank: d.rank, latest: d.latestDue, byCommunity, norm: d.norm,
     })
   }
+  // Die Sammelzeile hat keinen Termin (`date` ist heute) und ist deshalb kein Ereignis der Kalenderdatei.
+  if (missing > 0 && !calendar) items.push({ kind: 'dutiesMissingDate', id: 'dutiesMissingDate', date: today, count: missing })
 }
 
 // Eigene Termine (Entwurf 9.2): solange nicht erledigt, überfällig oder im Fenster.

@@ -176,6 +176,16 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         ...(item.byCommunity || !dutyDoneByWork(item.dutyId) ? {} : { done: doneAction([item.dutyId]) }),
       })
     }
+    case 'dutiesMissingDate': {
+      // Durchsicht S1: kein Termin und keine Frist, nur die Bitte um das Datum; die Zeile verschwindet mit dem letzten.
+      const n = item.count === 1 ? '1 gesetzliche Prüfung' : `${item.count} gesetzliche Prüfungen`
+      return row('info', {
+        title: `${n} ohne Datum der letzten Prüfung`,
+        when: 'Datum fehlt',
+        detail: 'Mietfuchs kennt den Tag der letzten Prüfung nicht und nennt deshalb keinen Termin. Tragen Sie ihn im Reiter „Prüfungen“ mit „Erledigt eintragen“ ein, dann rechnet Mietfuchs den nächsten Termin und erinnert daran.',
+        action: { label: 'Prüfungen öffnen', tab: 'wartung', focus: { kind: 'duties', group: 'missingDate' } },
+      })
+    }
     case 'custom': {
       const repeat = item.repeatMonths ? `, wiederholt sich ${item.repeatMonths === 1 ? 'jeden Monat' : `alle ${item.repeatMonths} Monate`}` : ''
       const scope = item.allProperties ? ' für alle Objekte' : ''
@@ -224,6 +234,6 @@ export function upcomingRows(list: UpcomingDeadlines): UpcomingRow[] {
 // Der erste Satz der Karte „Demnächst fällig“: Prüfungen und eigene Termine nennt er nur, wenn welche dastehen
 // (Durchsicht K3); wer keine Ausstattung erfasst hat, liest den Satz von vorher.
 export function upcomingIntro(rows: readonly Pick<UpcomingRow, 'id'>[], until: string): string {
-  const maintenance = rows.some((r) => r.id.startsWith('duty:') || r.id.startsWith('bundle:') || r.id.startsWith('custom:'))
+  const maintenance = rows.some((r) => r.id.startsWith('duty:') || r.id.startsWith('bundle:') || r.id.startsWith('custom:') || r.id === 'dutiesMissingDate')
   return `Abgelaufenes und was bis zum ${fmtDate(until)} endet, Eichfristen ein Jahr vorher${maintenance ? ', dazu Prüfungen und eigene Termine' : ''}.`
 }

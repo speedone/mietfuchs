@@ -243,3 +243,25 @@ test('Eigene Termine: Verweis auf eine Wohnung eines anderen Objekts meldet cros
     fs.rmSync(dataDir, { recursive: true, force: true })
   }
 })
+
+// Durchsicht S1: Gesetzliche Pflichten ohne Datum der letzten Prüfung fielen ganz aus „Demnächst fällig“. Statt einer
+// Mahnung je Gerät eine Sammelzeile je Objekt mit der Zahl; Empfehlungen ohne Datum bleiben weg.
+test('Demnächst fällig: gesetzliche Prüfungen ohne Datum als eine Sammelzeile, Empfehlungen nicht', () => {
+  const lift = eq({ id: 'l1', kind: 'elevator', unitId: null, label: 'Aufzug', installedOn: '2010' })
+  const alarms = eq({ id: 's1', installedOn: '2017' })
+  const byTenant = eq({ id: 'l2', kind: 'elevator', unitId: null, label: 'Aufzug 2', installedOn: '2010', responsible: 'tenant' })
+  const duties = propertyDuties(listInput({ equipment: [lift, alarms, byTenant] }))
+  const items = upcomingDeadlines(upcoming({ duties }), '2026-12-05').items
+  const summary = only(items, 'dutiesMissingDate')
+  assert.equal(summary.length, 1)
+  const [s] = summary
+  if (s?.kind !== 'dutiesMissingDate') return assert.fail('Sammelzeile fehlt')
+  assert.equal(s.count, 2, 'Haupt- und Zwischenprüfung des Aufzugs; Rauchwarnmelder (Empfehlung) und Mieter nicht')
+  assert.equal(s.date, '2026-12-05')
+  assert.equal(only(items, 'duty').some((i) => i.kind === 'duty' && i.dutyId.startsWith('l1:')), false, 'keine Mahnung je Gerät')
+  // Ist das Datum eingetragen, entfällt die Sammelzeile.
+  const known = propertyDuties(listInput({ equipment: [lift], settings: [
+    { equipmentId: 'l1', dutyKey: 'elevator.main', lastDoneOn: '2025-06-15' }, { equipmentId: 'l1', dutyKey: 'elevator.interim', lastDoneOn: '2026-06-15' },
+  ] }))
+  assert.equal(only(upcomingDeadlines(upcoming({ duties: known }), '2026-12-05').items, 'dutiesMissingDate').length, 0)
+})

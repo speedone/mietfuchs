@@ -692,8 +692,10 @@ von der Route (NKA_TEST_TODAY wirkt).
 - **Prüfungen und eigene Termine** (#801, PR 4): `duty` nur, was zutrifft (nie „Trifft das zu?“), einen Termin hat, nicht
   beim Mieter liegt und keine bloße Information ist; überfällig ohne Fenster nach hinten. Liegt die Pflicht bei der
   Gemeinschaft, erinnert der Eintrag erst `COMMUNITY_PROOF_MONTHS` (3, Praxis) nach dem Termin an den Nachweis. Ohne Tag
-  der letzten Prüfung (`lastDoneMissing`) und mit einem Termin vor heute kein Eintrag (Praxisrunde A: keine rote Wand nach
-  dem Anlegen; der Reiter fragt unter „Datum der letzten Prüfung fehlt“ danach). Die
+  der letzten Prüfung (`lastDoneMissing`) und mit einem Termin vor heute kein Eintrag je Gerät (Praxisrunde A: keine rote Wand
+  nach dem Anlegen; der Reiter fragt unter „Datum der letzten Prüfung fehlt“ danach); gesetzliche Pflichten (`rank` `due`,
+  nicht Gemeinschaft) zählt eine Sammelzeile `dutiesMissingDate` je Objekt (Durchsicht S1, `date` heute, kein Ereignis für
+  eine Kalenderdatei), Empfehlungen nicht. Die
   Eichfrist bleibt `calibration` und kommt nicht doppelt (E14). `custom` je nicht erledigtem Termin des Objekts und für
   alle Objekte (`allProperties`), überfällig oder im Fenster. `horizonDays` verlängert das Fenster für die Kalenderdatei
   (eine Funktion, Entwurf 9.1); deren UID ist `calendarUid` (Art, Bezug und Tag, E13: ein weitergerückter Termin ist ein
@@ -1116,7 +1118,8 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
 - **Prüfungen** (PR 4, Entwurf 5, 9.1, 9.2; [duties.ts](duties.ts), [db/dutySettings.ts](db/dutySettings.ts),
   [db/customReminders.ts](db/customReminders.ts), shared/dutySettings.ts, shared/reminders.ts): `GET /api/duties?property=`
   rechnet je Gerät `dutiesOf` (shared/maintenance) mit Wohnung, Bezeichnung und Fundstelle (`DutyListItem`, mit
-  `lastDoneMissing`, wenn kein Tag der letzten Prüfung bekannt ist; `today` geht hinein: eine Erstmessung nach einem
+  `lastDoneMissing`, wenn der Termin aus keiner eingetragenen Prüfung folgt, auch keiner anderen wie der Hauptprüfung
+  bei der Zwischenprüfung des Aufzugs; `today` geht hinein: eine Erstmessung nach einem
   Einbau vor mehr als `FIRST_PROBABLY_DONE` gilt als vermutlich erledigt, Auslegung, denn das Register kennt für sie
   keine Rechtsfolge), dazu je Zähler
   mit Eichjahr die Eichfrist (`meterDutyId`, nur gerechnet, nie gespeichert, Entwurf E14; gepflegt auf der Seite Zähler).

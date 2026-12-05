@@ -15,7 +15,7 @@ import LoadGate from '../components/LoadGate'
 import ReminderDrawer from '../components/ReminderDrawer'
 import Table from '../components/Table'
 import Term from '../components/Term'
-import { DUTY_LEVEL_TEXT, dutyGroups, reminderRows, type DutyGroup, type DutyLevel, type DutyRow } from '../dutyView'
+import { DUTY_LEVEL_TEXT, dutyGroups, reminderRows, type DutyGroup, type DutyGroupKey, type DutyLevel, type DutyRow } from '../dutyView'
 import { useOptionalProperty, withProperty } from '../property'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import type { CustomReminder, Equipment, Unit } from '../../../shared/types.ts'
@@ -25,7 +25,7 @@ import { useLoad } from '../useLoad'
 const BADGE: Record<DutyLevel, string> = { overdue: 'badge red', open: 'badge', info: 'badge gray', neutral: '' }
 
 type Editing = { kind: 'duty'; item: DutyListItem } | { kind: 'reminder'; reminder: CustomReminder | null }
-export type WartungFocus = { kind: 'duty' | 'reminder'; id: string } | { kind: 'done'; ids: string[] }
+export type WartungFocus = { kind: 'duty' | 'reminder'; id: string } | { kind: 'done'; ids: string[] } | { kind: 'group'; key: DutyGroupKey }
 
 export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone }: {
   propertyId: string | null
@@ -64,7 +64,15 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   // wie bei den Belegen (Durchsicht K6).
   useEffect(() => {
     if (!focus || !duties || !reminders) return
-    if (focus.kind === 'done') {
+    if (focus.kind === 'group') {
+      // Sammelzeile des Cockpits (Durchsicht S1): zur Überschrift der Gruppe; gibt es sie nicht mehr, bleibt der Reiter oben.
+      const heading = document.querySelector<HTMLElement>(`[data-duty-group="${focus.key}"] h2, [data-duty-group="${focus.key}"] h3`)
+      if (heading) {
+        heading.setAttribute('tabindex', '-1')
+        heading.scrollIntoView?.({ block: 'start' })
+        heading.focus()
+      }
+    } else if (focus.kind === 'done') {
       // „Erledigt eintragen“ aus dem Cockpit: die Arbeit für die Prüfungen, die es noch gibt.
       const items = duties.items.filter((i) => i.equipmentId !== null && focus.ids.includes(i.id))
       if (items.length > 0) onDone?.(items)
@@ -191,7 +199,7 @@ export function DutyGroupCard({ group: g, onSet, onWork, onDocument, onDone }: {
   )
   const badge = (level: DutyLevel) => level !== 'neutral' && <><span className={BADGE[level]}>{DUTY_LEVEL_TEXT[level]}</span>{' '}</>
   return (
-    <Card title={g.title}>
+    <Card title={g.title} data-duty-group={g.key}>
       <Table aria-label={`Prüfungen: ${g.title}`} className="stacked">
         <thead>
           <tr><th>Prüfung</th><th>Wo</th><th>Termin</th><th>Grundlage</th><th><span className="sr-only">Aktionen</span></th></tr>

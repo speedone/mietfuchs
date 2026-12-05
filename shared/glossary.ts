@@ -432,7 +432,7 @@ export const GLOSSARY = {
       { heading: 'Aufzug', text: `Die Hauptprüfung des Aufzugs rechnet von Monat und Jahr der letzten Fälligkeit aus, höchstens ${ELEVATOR_MAIN.maxMonths} Monate; fristgerecht ist sie bis ${ELEVATOR_MAIN.graceMonths} Monate danach. Tragen Sie deshalb den Fälligkeitsmonat laut Prüfbuch mit ein.` },
       { heading: 'Fällt nicht an', text: 'Trifft eine Prüfung nicht zu, etwa weil der Mieter die Wartung laut Vertrag übernimmt, schalten Sie sie mit Grund aus. Sie steht dann mit dem Grund unter „Ausgeschaltet oder trifft nicht zu“.' },
       { heading: 'Gemeinschaft der Eigentümer', text: 'Gehört ein Gerät zum Gemeinschaftseigentum, beauftragt die Gemeinschaft die Prüfung. Mietfuchs nennt die Frist, damit Sie den Nachweis bei der Verwaltung anfordern können.' },
-      { heading: 'Tag der letzten Prüfung unbekannt', text: 'Kennen Sie ihn nicht, steht die Prüfung unter „Datum der letzten Prüfung fehlt“ und nicht als überfällig; das Cockpit mahnt dann nicht. Einen bekannten Tag ohne eingetragene Arbeit tragen Sie mit „Einstellen“ ein.' },
+      { heading: 'Tag der letzten Prüfung unbekannt', text: 'Kennen Sie ihn nicht, steht die Prüfung unter „Datum der letzten Prüfung fehlt“ und nicht als überfällig; das Cockpit nennt dann nur die Zahl der gesetzlichen Prüfungen ohne Datum in einer Zeile. Einen bekannten Tag ohne eingetragene Arbeit tragen Sie mit „Einstellen“ ein.' },
     ],
   },
   // #801, PR 5 (Entwurf 2026-12-04-wartung-design.md, 6): Reiter „Arbeiten“ und „Kosten je Wohnung“.
