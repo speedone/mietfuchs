@@ -486,7 +486,8 @@ export function buildCaretakerTasks(rows: readonly CaretakerTaskRow[], start: st
 // gelöscht würde; was gesperrt oder aufzubewahren ist, bleibt auch dann (`documentsKeptAnyway`). Ohne Dokumente `null`.
 export function documentsOnDelete(what: 'tenancy' | 'unit', counts: { documents: number; documentsKeptAnyway: number }): { keep: string; deleteLabel: string | null; deleteMessage: string } | null {
   const { documents, documentsKeptAnyway: kept } = counts
-  if (documents <= 0) return null
+  // Ohne Zahl (eine Antwort ohne das Feld) keine Wahl: `undefined <= 0` wäre falsch und fragte nach Dokumenten.
+  if (!(documents > 0)) return null
   const folder = what === 'tenancy' ? '„Mietverhältnis ab … (gelöscht)“' : '„<Wohnung> (gelöscht)“'
   const where = what === 'tenancy' ? 'unter der Wohnung' : 'unter Haus allgemein'
   const keep = documents === 1

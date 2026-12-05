@@ -461,6 +461,9 @@ describe('Dokumente beim Löschen', () => {
   test('ohne Dokumente keine Wahl', () => {
     expect(documentsOnDelete('tenancy', { documents: 0, documentsKeptAnyway: 0 })).toBeNull()
   })
+  test('ohne Zahl der Dokumente (ältere Antwort) keine Wahl und kein „Dokumente behalten“', () => {
+    expect(documentsOnDelete('unit', {} as { documents: number; documentsKeptAnyway: number })).toBeNull()
+  })
   test('Voreinstellung behalten, mitlöschen nennt, was trotzdem bleibt', () => {
     const choice = documentsOnDelete('tenancy', { documents: 3, documentsKeptAnyway: 1 })
     expect(choice?.keep).toBe('3 Dokumente bleiben erhalten, zusammen im Ordner „Mietverhältnis ab … (gelöscht)“ unter der Wohnung.')
