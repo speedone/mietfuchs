@@ -10,11 +10,12 @@
 
 import type { AppliedValue, LawValueChange, SettlementComparison, SettlementDeviation } from '../../shared/types.ts'
 import { LAW_PARAMS } from '../../shared/law/params.ts'
+import { frozenCheckOnly } from '../../shared/law/register.ts'
 import { openFrozen } from './frozenStand.ts'
 
 type Saldo = { tenancyId: string, tenantName: string, unitName: string, balanceCents: number }
 type Current = { statements: Saldo[], legalBasis?: { values?: readonly AppliedValue[] } }
-type FrozenValue = { id: string, title: string, text: string, value: unknown, validFrom: string | undefined }
+type FrozenValue = { id: string, title: string, text: string, value: unknown, validFrom: string | undefined, checkOnly: boolean | undefined }
 
 // Die eingefrorenen Rechtswerte (Heizung PR 1). Fehlt das Feld, wurde vor 0.11.0 abgeschlossen;
 // dann gibt es nichts zu vergleichen. Ein Eintrag, der sich nicht lesen lässt, fällt weg, statt
@@ -32,8 +33,9 @@ function readValues(raw: unknown): FrozenValue[] {
     const title = Reflect.get(v, 'title')
     const text = Reflect.get(v, 'text')
     const validFrom = Reflect.get(v, 'validFrom')
+    const checkOnly = Reflect.get(v, 'checkOnly')
     return typeof id === 'string' && typeof title === 'string' && typeof text === 'string'
-      ? [{ id, title, text, value: Reflect.get(v, 'value'), validFrom: typeof validFrom === 'string' ? validFrom : undefined }]
+      ? [{ id, title, text, value: Reflect.get(v, 'value'), validFrom: typeof validFrom === 'string' ? validFrom : undefined, checkOnly: typeof checkOnly === 'boolean' ? checkOnly : undefined }]
       : []
   })
 }
@@ -47,7 +49,8 @@ function valueChanges(frozen: FrozenValue[], current: readonly AppliedValue[]): 
   return frozen.flatMap((f) => {
     const now = current.find((c) => c.id === f.id && c.validFrom === f.validFrom)
     if (!now || JSON.stringify(now.value) === JSON.stringify(f.value)) return []
-    const checkOnly = LAW_PARAMS.find((p) => p.id === f.id)?.checkOnly === true
+    // Am eingefrorenen Eintrag, sonst nach der Art des Parameters (ein alter Stand des Regelsatzes: Prüfwert).
+    const checkOnly = frozenCheckOnly(f, LAW_PARAMS.find((p) => p.id === f.id))
     return [{ id: f.id, title: f.title, frozenText: f.text, currentText: now.text, ...(checkOnly ? { checkOnly: true as const } : {}) }]
   })
 }

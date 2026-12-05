@@ -225,6 +225,11 @@ const SHIPPED: readonly string[] = [
   'ustg.e-invoice-tolerance|||"2027-06-30"',
   'ustg.invoice-due-months|||6',
   'ustg.advance-return-day|||10',
+  // 0.22 (#316, Stufe 1): ermäßigter Satz und Grenze der Kleinbetragsrechnung
+  'ustg.reduced-rate|2007-01-01|2020-06-30|7',
+  'ustg.reduced-rate|2020-07-01|2020-12-31|5',
+  'ustg.reduced-rate|2021-01-01||7',
+  'ustdv.small-invoice-limit|2017-01-01||250',
 ]
 
 const current = (): string[] =>

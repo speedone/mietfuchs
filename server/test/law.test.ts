@@ -12,7 +12,8 @@ import * as rulesModule from '../../shared/law/rules.ts'
 import { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineMonths, bgbDeadlineOnWorkday, bgbDepositMaxMonths, bgbHeatDeliverySwitch, bgbMaxPeriodMonths, bgbObjectionMonths, bgbRentDueAtStart, bgbRentDueSaturday, bgbRentDueWorkday, bgbTransferExecutionDays } from '../../shared/law/bgb-betrkv.ts'
 import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvDhwAreaFormula, hkvDhwFactors, hkvDhwVolumeFormula, hkvEstimateThreshold, hkvExemptions, hkvGenerationPower, hkvHeatingValues, hkvHeatPumpCapture, hkvInfoDistrict, hkvMonthlyInfo, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit, hkvRenewableExemption, hkvSettlementInfo } from '../../shared/law/heizkostenv.ts'
 import { practiceBankClosedDays, practiceObjectionEndOfMonth, practiceCreditBookingDays, practiceEvaporatorWindow, practiceMeterRestHigh, practiceReadingOffWarning, practiceVacancyPersons } from '../../shared/law/practice.ts'
-import { ustgAdvanceReturnDay, ustgEInvoiceTolerance, ustgEInvoiceTransition, ustgGasHeatNetworkRate, ustgInvoiceDueMonths, ustgInvoiceRetentionYears, ustgSmallBusiness, ustgStandardRate } from '../../shared/law/ustg.ts'
+import { ustgAdvanceReturnDay, ustgEInvoiceTolerance, ustgEInvoiceTransition, ustgGasHeatNetworkRate, ustgInvoiceDueMonths, ustgInvoiceRetentionYears, ustgReducedRate, ustgSmallBusiness, ustgSmallInvoiceLimit, ustgStandardRate } from '../../shared/law/ustg.ts'
+import { NEVER_OVERRIDABLE } from '../src/db/lawOverrides.ts'
 import { co2ApplicableFrom, co2CostsBefore, co2EbevFactors, co2Price, co2PriceEts, co2CostsCountedFrom, co2CostsExcludedUntil, co2CutMissing, co2DistrictEtsNew, co2FirstPeriodStart, co2NonResidential, co2Restriction, co2RoundingDecimals, co2StageTable } from '../../shared/law/co2kostaufg.ts'
 import { bgbIndexRent, bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbRentSurveyUpdateYears, bgbStaggeredRent, bgbTenantFixturesExcluded } from '../../shared/law/bgb-betrkv.ts'
 import { practiceRentIncreaseRounding, practiceVpiSeries } from '../../shared/law/practice.ts'
@@ -185,7 +186,7 @@ test('Register: jede Konstante vom Typ LawParam in shared/law/ steht in LAW_PARA
     .flatMap((f) => [...fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/^export const (\w+): LawParam</gm)].map((m) => m[1]))
   assert.ok(declared.length >= 7, `nur ${declared.length} Parameter gefunden`)
   const listed = new Set<unknown>(LAW_PARAMS)
-  const modules = { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineMonths, bgbHeatDeliverySwitch, bgbMaxPeriodMonths, co2ApplicableFrom, co2CostsBefore, co2CutMissing, co2DistrictEtsNew, co2EbevFactors, co2HalfSplit, co2HalfSplitEmergency, co2HalfSplitNewBuildings, co2HalfSplitTwoFamily, co2NonResidential, co2Price, co2SelfSupply, co2PriceEts, co2Restriction, co2RoundingDecimals, co2StageTable, gmodgHeating43, hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvDhwAreaFormula, hkvDhwFactors, hkvDhwVolumeFormula, hkvEstimateThreshold, hkvExemptions, hkvGenerationPower, hkvHeatingValues, hkvHeatPumpCapture, hkvInfoDistrict, hkvMonthlyInfo, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit, hkvRenewableExemption, hkvSettlementInfo, practiceEvaporatorWindow, practiceMeterRestHigh, practiceReadingOffWarning, practiceVacancyPersons, ustgGasHeatNetworkRate, ustgStandardRate, messevCalibrationYears, holidayNewYear, holidayGoodFriday, holidayEasterMonday, holidayLabourDay, holidayAscension, holidayWhitMonday, holidayChristmas, holidayBoxingDay, holidayEpiphany, holidayWomensDay, holidayEasterSunday, holidayWhitSunday, holidayLiberationDay, holidayCorpusChristi, holidayUprising1953, holidayAugsburgPeace, holidayAssumption, holidayChildrensDay, holidayUnityDay, holidayReformation, holidayAllSaints, holidayRepentance, bgbRentDueWorkday, bgbRentDueSaturday, bgbRentDueAtStart, bgbDeadlineOnWorkday, estgCheapRent, estgAcquisitionRelated, estgShortPeriodDays, ustgSmallBusiness, bgbTransferExecutionDays, practiceCreditBookingDays, practiceBankClosedDays, bgbDepositMaxMonths, bgbObjectionMonths, practiceObjectionEndOfMonth, bgbRentIncreaseWaitMonths, bgbRentIncreaseLockMonths, bgbRentCap, bgbRentIncreaseConsent, bgbIndexRent, bgbStaggeredRent, practiceRentIncreaseRounding, practiceVpiSeries, bgbRentSurveyUpdateYears, ...maintenanceModule, bgbTenantFixturesExcluded, ustgInvoiceRetentionYears, ustgEInvoiceTransition, ustgEInvoiceTolerance, ustgInvoiceDueMonths, ustgAdvanceReturnDay }
+  const modules = { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineMonths, bgbHeatDeliverySwitch, bgbMaxPeriodMonths, co2ApplicableFrom, co2CostsBefore, co2CutMissing, co2DistrictEtsNew, co2EbevFactors, co2HalfSplit, co2HalfSplitEmergency, co2HalfSplitNewBuildings, co2HalfSplitTwoFamily, co2NonResidential, co2Price, co2SelfSupply, co2PriceEts, co2Restriction, co2RoundingDecimals, co2StageTable, gmodgHeating43, hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvDhwAreaFormula, hkvDhwFactors, hkvDhwVolumeFormula, hkvEstimateThreshold, hkvExemptions, hkvGenerationPower, hkvHeatingValues, hkvHeatPumpCapture, hkvInfoDistrict, hkvMonthlyInfo, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit, hkvRenewableExemption, hkvSettlementInfo, practiceEvaporatorWindow, practiceMeterRestHigh, practiceReadingOffWarning, practiceVacancyPersons, ustgGasHeatNetworkRate, ustgStandardRate, messevCalibrationYears, holidayNewYear, holidayGoodFriday, holidayEasterMonday, holidayLabourDay, holidayAscension, holidayWhitMonday, holidayChristmas, holidayBoxingDay, holidayEpiphany, holidayWomensDay, holidayEasterSunday, holidayWhitSunday, holidayLiberationDay, holidayCorpusChristi, holidayUprising1953, holidayAugsburgPeace, holidayAssumption, holidayChildrensDay, holidayUnityDay, holidayReformation, holidayAllSaints, holidayRepentance, bgbRentDueWorkday, bgbRentDueSaturday, bgbRentDueAtStart, bgbDeadlineOnWorkday, estgCheapRent, estgAcquisitionRelated, estgShortPeriodDays, ustgSmallBusiness, bgbTransferExecutionDays, practiceCreditBookingDays, practiceBankClosedDays, bgbDepositMaxMonths, bgbObjectionMonths, practiceObjectionEndOfMonth, bgbRentIncreaseWaitMonths, bgbRentIncreaseLockMonths, bgbRentCap, bgbRentIncreaseConsent, bgbIndexRent, bgbStaggeredRent, practiceRentIncreaseRounding, practiceVpiSeries, bgbRentSurveyUpdateYears, ...maintenanceModule, bgbTenantFixturesExcluded, ustgInvoiceRetentionYears, ustgEInvoiceTransition, ustgEInvoiceTolerance, ustgInvoiceDueMonths, ustgAdvanceReturnDay, ustgReducedRate, ustgSmallInvoiceLimit }
   for (const name of declared) {
     assert.ok(name && Object.hasOwn(modules, name), `${name} fehlt in diesem Test`)
     assert.ok(listed.has(Reflect.get(modules, name)), `${name} fehlt in LAW_PARAMS`)
@@ -222,6 +223,50 @@ test('Stichtag: die Werte ohne Zeitgrenze gelten 2020 wie 2030', () => {
     assert.equal(law(hkvCutRemoteReading, year(y), log), 3)
     assert.equal(law(practiceVacancyPersons, year(y), log), 1)
   }
+})
+
+test('Stichtag ustg.reduced-rate: 5 % nur vom 01.07. bis 31.12.2020 (§ 28 Abs. 2 a. F.), sonst 7 % (§ 12 Abs. 2)', () => {
+  assert.equal(valueAt(ustgReducedRate, '2020-06-30'), 7)
+  assert.equal(valueAt(ustgReducedRate, '2020-08-01'), 5)
+  assert.equal(valueAt(ustgReducedRate, '2020-12-31'), 5)
+  assert.equal(valueAt(ustgReducedRate, '2021-01-01'), 7)
+  assert.equal(valueAt(ustgReducedRate, '2026-12-05'), 7)
+  assert.equal(coversDate(ustgReducedRate, '2006-12-31'), false)
+})
+
+// #316 (Plan S1-3.1): Mit den Sätzen rechnet Mietfuchs jetzt Steuer, nicht nur eine Plausibilität. Eine geänderte Fassung
+// heißt deshalb an einer abgeschlossenen Abrechnung „Rechtswert geändert“, nicht „Prüfwert geändert“.
+test('Steuersätze: gerechnet, nicht nur geprüft, und nie vom Vermieter überschreibbar', () => {
+  assert.equal(ustgStandardRate.checkOnly, undefined)
+  assert.equal(ustgReducedRate.checkOnly, undefined)
+  assert.deepEqual([...NEVER_OVERRIDABLE].sort(), ['ustg.reduced-rate', 'ustg.standard-rate'])
+  for (const id of NEVER_OVERRIDABLE) {
+    const p = LAW_PARAMS.find((x) => x.id === id) ?? assert.fail(`${id} fehlt in LAW_PARAMS`)
+    assert.equal(p.overridable, undefined, id)
+  }
+})
+
+// Durchsicht von S1-3 (S1): Ob mit einem Wert gerechnet oder nur geprüft wurde, hält das Protokoll je Eintrag fest. Beim
+// Regelsatz, der früher nur der Prüfung diente, steht das Kennzeichen immer da, damit ein fehlendes einen alten Stand meint.
+test('Protokoll: nur geprüft (check) oder gerechnet; gerechnet gewinnt', () => {
+  const geprüft = createLawLog()
+  law(ustgStandardRate, { date: '2026-03-01' }, geprüft, { check: true })
+  assert.equal(geprüft.values[0]?.checkOnly, true)
+  const gerechnet = createLawLog()
+  law(ustgStandardRate, { date: '2026-03-01' }, gerechnet)
+  assert.equal(gerechnet.values[0]?.checkOnly, false)
+  law(ustgStandardRate, { date: '2026-03-01' }, geprüft)
+  assert.equal(geprüft.values.length, 1)
+  assert.equal(geprüft.values[0]?.checkOnly, false, 'einmal gerechnet ist gerechnet')
+  law(ustgStandardRate, { date: '2026-03-01' }, geprüft, { check: true })
+  assert.equal(geprüft.values[0]?.checkOnly, false)
+  const anderer = createLawLog()
+  law(bgbObjectionMonths, { date: '2026-01-01' }, anderer)
+  assert.equal(Object.hasOwn(anderer.values[0] ?? {}, 'checkOnly'), false, 'ohne Prüfung und ohne Vorgeschichte kein Feld')
+})
+
+test('Kleinbetragsrechnung: Gesamtbetrag bis 250 € (§ 33 Satz 1 UStDV)', () => {
+  assert.equal(valueAt(ustgSmallInvoiceLimit, '2027-03-15'), 250)
 })
 
 test('Stichtag ustg.standard-rate: 16 % nur vom 01.07. bis 31.12.2020', () => {

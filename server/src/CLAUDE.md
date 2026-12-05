@@ -492,6 +492,31 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     vor dem PR, der den Leser ändert**: `suggestWithSettlement`, `compareWithFrozen`, die Übersichts-CSV, die
     Forderungen, der Bestand des Praxislaufs und die Mieterhöhung. Goldens der Umsatzsteuer: vat-golden.test.ts
     (server/testing/vatCases.ts).
+  - **Regeln der Umsatzsteuer in shared/** (#316, S1-3, noch ohne Aufrufer in der Abrechnung): Sätze im Register
+    (`ustg.standard-rate` rechnet jetzt und ist kein `checkOnly` mehr, `ustg.reduced-rate`, `ustdv.small-invoice-limit`;
+    beide Sätze in `NEVER_OVERRIDABLE`, server/src/db/lawOverrides.ts). Soll mit Steuer je Bestandteil
+    (`monthSollWithVat`, `vatOfRate` in shared/monthRate.ts: erst die Rate nach Tagen, dann die Steuer; ohne Behandlung ist
+    `monthSoll` unverändert). In shared/vat.ts: `vatInPaid` (Steuer im Gezahlten kumulativ, auch für den Saldo
+    `settlement:<Zeitraum>`), `monthWeights`, `splitCharge` (Teilung nach 6.1 Nr. 3 und 3a: steuerpflichtig brutto
+    gerundet, steuerfrei als Rest, Vorsteuer begrenzt, Netto je Satz mit `largestRemainder`, ohne Zuschlag
+    herausgerechnet), `chargeOf` (alter Stand ohne `charge`), `eInvoiceDue`. Rechnungsnummer und Kurzzeichen in
+    shared/invoiceNumber.ts. `compareText` und `largestRemainder` stehen dafür in shared/apportion.ts;
+    server/src/apportion.ts reicht sie weiter.
+    - **`byRate` je Satz und Art**: Ein Eintrag je Satz und `included` (Steuer herausgerechnet, Zuschlag nicht
+      vereinbart) bzw. zuzüglich, jeder einmal gerundet; wechselt ein Jahr bei gleichem Satz die Art, stehen zwei
+      Einträge da. Gutschriften teilen spiegelbildlich (Restcent über `|Betrag|`).
+    - **Saldo und Vorauszahlungen (Plan E22)**: `charge.balance` bleibt der zivilrechtliche Saldo,
+      `balance.grossCents = balanceCents = prepaymentCents − costsCents` (I4a, Soll wie bisher). Abgesetzt nach § 14 Abs. 5
+      Satz 2 UStG wird nur das Vereinnahmte: `charge.prepayment` (Steuer aus `vatInPaid`), das offene Soll in
+      `prepayment.openGrossCents`/`openVatCents`, `prepayment.grossCents + openGrossCents = prepaymentCents` (I4b). Die
+      Rechnung fordert `costsCents − prepayment.grossCents` (`invoicePayableCents`). Prüfen mit `chargeInvariantProblems`.
+    - **Nur geprüft am Rechtswert**: `law(…, { check: true })` kennzeichnet den Eintrag (`AppliedValue.checkOnly`);
+      settlementDiff liest es am eingefrorenen Wert (`frozenCheckOnly`). Der Regelsatz trägt es immer
+      (`FORMERLY_CHECK_ONLY`), ein alter Stand ohne Kennzeichen gilt als Prüfwert. Wer mit dem Satz Steuer rechnet (ab
+      S1-6), fragt ohne `check`.
+    - `eInvoiceDue` fragt auch, ob der Empfänger Unternehmer ist (Option immer, Stellplatz nach Frage 4).
+      `TenancyVatStep.amountsBasis: 'gross'` macht aus „zuzüglich“ „enthalten“ (E21); `PrepaymentInvoicedStep.scope`
+      (E27) ist angelegt, noch ohne Leser.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still
