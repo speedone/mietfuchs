@@ -173,3 +173,14 @@ test('Gerät anlegen: Fragen offen, Zahl der Wohnungen vorbelegt, letzte Prüfun
   const responsible = within(drawer).getByLabelText(/^Zuständig/) as HTMLSelectElement
   expect([...responsible.options].filter((o) => o.textContent?.startsWith('Vermieter')).length).toBe(1)
 })
+
+// Praxisrunde A: Ohne Wohnungen sagt die Seite, was zuerst kommt, und führt dorthin.
+test('ohne Wohnungen: „Legen Sie zuerst Wohnungen an“ mit Knopf in die Stammdaten', async () => {
+  listed = []
+  meters = []
+  const navigate = vi.fn()
+  render(<UIProvider><Wartung units={[]} tenancies={[]} onNavigate={navigate} /></UIProvider>)
+  expect(await screen.findByText(/Legen Sie zuerst Wohnungen an/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Wohnung anlegen' }))
+  expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'new', what: 'unit' })
+})

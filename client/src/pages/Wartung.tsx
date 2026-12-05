@@ -39,6 +39,7 @@ import { useSaving } from '../useSaving'
 import { flushSync } from 'react-dom'
 import type { JumpTarget } from '../focus'
 import { workInvoiceStart, type WorkInvoiceStart } from '../workInvoice'
+import { NEW_UNIT_TARGET } from '../jumpTargets'
 import type { Tab } from '../nav'
 import { placeOfDamage } from '../damageForm'
 import { workPresetForDuties, type WorkPreset } from '../workForm'
@@ -253,7 +254,15 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       </div>
       <div role="tabpanel" id="wartung-ausstattung" aria-labelledby="wartung-tab-ausstattung" hidden={view !== 'ausstattung'} tabIndex={0}>
       <LoadGate state={state} retry={retry} what="die Ausstattung">
-        {all.length === 0 && meters.length === 0
+        {all.length === 0 && meters.length === 0 && units !== null && ownUnits.length === 0
+          ? (
+            // Praxisrunde A: Ohne Wohnungen kommt zuerst die Wohnung; Geräte am Haus gehen trotzdem.
+            <EmptyState action={onNavigate ? { label: 'Wohnung anlegen', onClick: () => onNavigate('stammdaten', NEW_UNIT_TARGET) } : null}
+              secondary={{ label: '+ Gerät anlegen', onClick: () => add(null) }}>
+              Legen Sie zuerst Wohnungen an. Danach erfassen Sie hier, was in Haus und Wohnungen eingebaut ist, und Mietfuchs nennt die Prüfungen.
+            </EmptyState>
+          )
+          : all.length === 0 && meters.length === 0
           ? (
             <EmptyState action={{ label: '+ Gerät anlegen', onClick: () => add(null) }}
               secondary={dwellings.length > 0 ? { label: '+ Rauchwarnmelder für alle Wohnungen anlegen', onClick: () => setEditing({ kind: 'smoke' }) } : null}>
