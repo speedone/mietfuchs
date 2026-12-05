@@ -195,8 +195,15 @@ test('„Rechnung erfassen“ im Fenster der Arbeit: unverändert sofort, geänd
   await waitFor(() => expect(onInvoice).toHaveBeenCalledTimes(1))
   expect(onInvoice.mock.calls[0]?.[0]).toMatchObject({ workId: 'w1', damageId: 's1', damageTitle: 'Balkontür beschädigt', refund: false, kind: 'repair' })
   expect(sent.some((x) => x.method === 'PUT' && x.url.startsWith('/api/works'))).toBe(false)
-  fireEvent.change(within(box).getByLabelText(/^Ausgeführt von/), { target: { value: 'Glaserei Neu' } })
-  fireEvent.click(within(box).getByRole('button', { name: 'Speichern und Rechnung erfassen' }))
+  // Browserprüfung: Die Fenster schließen vor dem Sprung, sonst fragt der Seitenwechsel „Offene Eingaben verwerfen?“, und
+  // ein noch offenes „Arbeit eintragen“ legte die eben gespeicherte Arbeit beim nächsten Klick doppelt an.
+  expect(screen.queryByRole('dialog', { name: 'Arbeit bearbeiten' })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Schaden bearbeiten' })).toBeNull()
+  fireEvent.click(within(await openTab()).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
+  fireEvent.click(within(await within(await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })).findByRole('list', { name: 'Zu diesem Schaden' })).getByRole('button', { name: /Arbeit: Reparatur/ }))
+  const box2 = await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })
+  fireEvent.change(within(box2).getByLabelText(/^Ausgeführt von/), { target: { value: 'Glaserei Neu' } })
+  fireEvent.click(within(box2).getByRole('button', { name: 'Speichern und Rechnung erfassen' }))
   await waitFor(() => expect(onInvoice).toHaveBeenCalledTimes(2))
   expect(sent.find((x) => x.method === 'PUT' && x.url.startsWith('/api/works/w1'))?.body).toMatchObject({ contractor: 'Glaserei Neu', ifUnchanged: { id: 'w1' } })
 })

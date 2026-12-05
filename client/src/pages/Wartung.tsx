@@ -36,6 +36,7 @@ import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import { METER_TYPE_LABELS, type Tenancy, type Unit } from '../types'
 import { useLoad } from '../useLoad'
 import { useSaving } from '../useSaving'
+import { flushSync } from 'react-dom'
 import type { JumpTarget } from '../focus'
 import { workInvoiceStart, type WorkInvoiceStart } from '../workInvoice'
 import type { Tab } from '../nav'
@@ -326,7 +327,12 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       {editing?.kind === 'work' && (
         <WorkDrawer key={editing.work?.id ?? 'new'} propertyId={propertyId} work={editing.work} preset={editing.preset} units={ownUnits} equipment={all}
           costItems={costItems} damages={damages} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()}
-          onInvoice={onInvoice ? (work, refund) => onInvoice(workInvoiceStart(work, damages.find((d) => d.id === work.damageId) ?? null, refund)) : undefined} />
+          onInvoice={onInvoice ? (work, refund) => {
+            // Erst schließen (gespeichert ist schon), sonst fragte der Sprung „Offene Eingaben verwerfen?“ (Browserprüfung)
+            flushSync(() => setEditing(null))
+            void reload()
+            onInvoice(workInvoiceStart(work, damages.find((d) => d.id === work.damageId) ?? null, refund))
+          } : undefined} />
       )}
       {editing?.kind === 'damage' && (
         <DamageDrawer key={editing.damage?.id ?? 'new'} propertyId={propertyId} damage={editing.damage} units={ownUnits} equipment={all}
