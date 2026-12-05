@@ -21,7 +21,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Umlagen (als „davon Stellplätze“) und geht nie in die Nebenkostenabrechnung ein. Die Mieterhöhung rechnet die
   Kaltmiete der Wohnung und lässt ihn unverändert; eine Erhöhung des Stellplatzes zählt bei Wartefrist und
   Kappungsgrenze mit, weil Wohnung und Stellplatz in einem Vertrag ein Mietverhältnis sind (BGH, Beschluss vom
-  22.10.2024, VIII ZR 249/23). Ohne Angabe rechnet alles wie bisher.
+  22.10.2024, VIII ZR 249/23); die Kappungsgrenze gilt für beide zusammen. Das Schreiben nennt den Stellplatz als
+  unverändert, und zur Höchstgrenze der Kaution zählt er zur Monatsmiete. Ohne Angabe rechnet alles wie bisher.
 
 ## [0.21.0] – 2026-12-05
 
