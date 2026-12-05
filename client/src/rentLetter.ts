@@ -5,7 +5,8 @@
 // **Keine Rechnung.** Jede Zahl kommt vom Server: Monate, Zahlungen, Rückstand und Zeile aus `RentStatementView`
 // (`rentStatement` in calc.ts, dieselbe Tilgung und derselbe Rückstand wie das Mietkonto), Nachzahlungen und Guthaben aus
 // `SettlementClaim` (settlementClaims.ts, beschrieben über `claimView`). Hier wird nur formatiert. Auch die Summe der
-// Erinnerung ist die des Servers (`reminder.totalCents`), nie die Summe der Zeilen.
+// Erinnerung ist die des Servers (`reminder.totalCents`), nie die Summe der Zeilen; gefordert wird nach einem Ausgleich mit
+// nachgezahlten Vorauszahlungen (#790) der Rest des Servers (`reminder.arrearsOffset.remainingCents`).
 //
 // **Stand.** Im laufenden Jahr zeigt der Auszug den Stand vom Tag des Drucks; ein vergangenes Jahr steht wie die Ansicht
 // des Mietkontos zum 31.12. (Stand und Rückstand aus `closingLines`), ein später bezahlter Monat nennt den Tag der Deckung
@@ -56,6 +57,9 @@ export type RentReminderLetter = Frame & {
   intro: string
   rows: { month: string; due: string; open: string }[]
   total: string
+  // Integrationsdurchsicht 0.21 S1: der Teil der Summe, der sich mit nachgezahlten Vorauszahlungen aus Abrechnungen
+  // ausgleicht (#790), als Zeile unter der Summe, mit dem Rest und einem Satz dazu; `null` ohne Ausgleich.
+  offset: { label: string; value: string; remaining: string; note: string } | null
   payment: string
   qr: PaymentQrData | null
   extra: string[]
@@ -153,7 +157,12 @@ export function rentReminderLetter(i: Input & { payBy: string; extra: string; qr
   const r = i.view.reminder
   const s = i.view.statement
   const where = whereOf(s.unitName, i.property)
-  const total = fmtEuro(r.totalCents)
+  // Gefordert wird, was nach dem Ausgleich bleibt (Rest vom Server): Der Ausgleich ist Anzeige, keine Aufrechnung (§ 388
+  // BGB); das Mietkonto sagt dem Vermieter, diesen Teil weder zu mahnen noch auszuzahlen (`arrearsOffsetNote`).
+  const ao = r.arrearsOffset
+  const payCents = ao ? ao.remainingCents : r.totalCents
+  const total = fmtEuro(payCents)
+  const sources = ao ? ao.labels.map((l) => `der ${l}`).join(' und ') : ''
   const name = i.landlord.landlordName.trim()
   const iban = normalizeIban(i.landlord.iban)
   // Derselbe Zweck im Satz und im QR-Code: Der Code nennt nie etwas anderes als der Text daneben.
@@ -164,12 +173,18 @@ export function rentReminderLetter(i: Input & { payBy: string; extra: string; qr
     // „für“ ohne „die Wohnung“: Eine Einheit kann auch Garage, Stellplatz oder Gewerbe sein, eine Art gibt es nicht.
     intro: `im Mietkonto${where ? ` für ${where}` : ''} sind mit Stand vom ${fmtDate(r.asOf)} die folgenden Beträge aus fälligen Monaten noch offen:`,
     rows: r.open.map((o) => ({ month: monthLabel(o.month), due: o.dueOn ? fmtDate(o.dueOn) : '', open: fmtEuro(o.openCents) })),
-    total,
+    total: fmtEuro(r.totalCents),
+    offset: ao ? {
+      label: `Ihr Guthaben aus ${sources}`,
+      value: fmtEuro(-ao.cents),
+      remaining: total,
+      note: `Aus ${sources} stehen Ihnen ${fmtEuro(ao.cents)} zu: Vorauszahlungen, die Sie nachgezahlt haben und die die Abrechnung nicht anrechnet. Sie werden Ihnen nicht ausgezahlt; um diesen Betrag fordert dieses Schreiben weniger.`,
+    } : null,
     // Ohne IBAN keine Überweisung „auf das Konto“, nur die Bitte um Zahlung (wie settlementReminder.ts).
     payment: iban !== ''
       ? `Bitte überweisen Sie den offenen Betrag von ${total} bis zum ${fmtDate(i.payBy)} auf das Konto mit der IBAN ${formatIban(iban)}${name ? ` (${name})` : ''}. Geben Sie als Verwendungszweck bitte „${purpose}“ an.`
       : `Bitte zahlen Sie den offenen Betrag von ${total} bis zum ${fmtDate(i.payBy)}. Geben Sie dabei bitte „${purpose}“ an.`,
-    qr: i.qr ? reminderQr(i.landlord, r.totalCents, purpose) : null,
+    qr: i.qr ? reminderQr(i.landlord, payCents, purpose) : null,
     extra: i.extra.split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p !== ''),
     closing: 'Haben Sie den Betrag in den letzten Tagen schon gezahlt, ist dieses Schreiben damit erledigt. Fehlt hier eine Zahlung, geben Sie bitte kurz Bescheid.',
   }

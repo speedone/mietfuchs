@@ -97,6 +97,25 @@ test('Erinnerung: QR-Code nur auf Wunsch und mit Vermieter und IBAN aus dem EWR,
   expect(reminderQrReason({ ...LANDLORD, iban: 'CH9300762011623852957' })).toContain('IBAN aus dem EWR')
 })
 
+// Integrationsdurchsicht 0.21 S1: Ein Teil des Rückstands gleicht sich mit nachgezahlten Vorauszahlungen aus einer
+// Abrechnung aus (#790). Das Mietkonto sagt „Mahnen Sie diesen Teil nicht an“; die Erinnerung nennt die offenen Monate
+// wie bisher, fordert und kodiert aber nur den Rest, beide Zahlen vom Server.
+test('Erinnerung: der Ausgleich mit nachgezahlten Vorauszahlungen wird nicht gefordert, auch nicht im QR-Code', () => {
+  const view: RentStatementView = { ...VIEW, reminder: { ...VIEW.reminder, arrearsOffset: { cents: 15000, labels: ['Abrechnung 2025'], remainingCents: 145000 } } }
+  const v = reminder({ view, qr: true })
+  expect(flat(v.total)).toBe('1.600,00 €')
+  expect(v.offset && [flat(v.offset.label), flat(v.offset.value), flat(v.offset.remaining)]).toEqual(['Ihr Guthaben aus der Abrechnung 2025', '-150,00 €', '1.450,00 €'])
+  expect(flat(v.offset?.note ?? '')).toBe('Aus der Abrechnung 2025 stehen Ihnen 150,00 € zu: Vorauszahlungen, die Sie nachgezahlt haben und die die Abrechnung nicht anrechnet. Sie werden Ihnen nicht ausgezahlt; um diesen Betrag fordert dieses Schreiben weniger.')
+  expect(flat(v.payment)).toBe('Bitte überweisen Sie den offenen Betrag von 1.450,00 € bis zum 03.04.2026 auf das Konto mit der IBAN DE02 1203 0000 0000 2020 51 (Petra Vermieterin). Geben Sie als Verwendungszweck bitte „Miete, EG links“ an.')
+  expect(v.qr?.amountCents).toBe(145000)
+  // Keine Rechtsfolge, auch nicht im Satz zum Ausgleich.
+  expect([v.offset?.label, v.offset?.note].join(' ')).not.toMatch(/Verzug|Zins|Kündig|Frist|Mahn|Gebühr|§|aufgerechnet|Aufrechnung/i)
+  // Zwei Abrechnungen in einem Satz; ohne Ausgleich keine Zeile.
+  const two = reminder({ view: { ...view, reminder: { ...view.reminder, arrearsOffset: { cents: 20000, labels: ['Abrechnung 2025', 'Heizkostenabrechnung 2024/2025'], remainingCents: 140000 } } } })
+  expect(flat(two.offset?.label ?? '')).toBe('Ihr Guthaben aus der Abrechnung 2025 und der Heizkostenabrechnung 2024/2025')
+  expect(reminder().offset).toBeNull()
+})
+
 test('Auszug: je Monat Soll, Zahlungen mit Datum und offener Betrag; Monate ohne Soll fehlen; noch nicht fällig mit *', () => {
   const v = rentStatementLetter({ ...base, view: VIEW, claims: [] })
   expect(v.subject).toBe('Mietkonto 2026: Auszug\nEG links, Lindenweg 12, 12345 Musterstadt')

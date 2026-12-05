@@ -3049,9 +3049,23 @@ app.get('/api/rentledger/:year/statement/:tenancyId', async (req, res) => {
     const bound = new Set((await readDepositEntries(db)).flatMap((e) => (e.paymentId ? [e.paymentId] : [])))
     const mark = <P extends { paymentId: string }>(p: P): P & { fromDeposit?: true } => (bound.has(p.paymentId) ? { ...p, fromDeposit: true as const } : p)
     const marked = { ...statement, months: statement.months.map((mo) => ({ ...mo, payments: mo.payments.map(mark), laterPayments: mo.laterPayments.map(mark) })) }
-    return { statement: marked, reminder: { asOf: view.options.asOf, open: current?.open ?? [], totalCents: current?.openTotalCents ?? 0 } }
+    const totalCents = current?.openTotalCents ?? 0
+    // Integrationsdurchsicht 0.21 S1: Was sich mit nachgezahlten Vorauszahlungen aus Abrechnungen ausgleicht (#790,
+    // `rentArrearsOffsetCents`), fordert die Erinnerung nicht, wie `arrearsOffsetNote` im Mietkonto sagt. Aus denselben
+    // offenen Posten wie `GET /api/settlement-claims` (derselbe Schlüssel im Gedächtnis des Bestands).
+    const asOf = now.options.asOf
+    const claims = claimsViewOf(now.stock, now.property, asOf)
+    const offsets = claims.claims.filter((c) => c.tenancyId === tenancyId && (c.rentArrearsOffsetCents ?? 0) > 0)
+    const offsetCents = Math.min(totalCents, offsets.reduce((a, c) => a + (c.rentArrearsOffsetCents ?? 0), 0))
+    const arrearsOffset = offsetCents > 0 ? { cents: offsetCents, labels: offsets.map((c) => c.label), remainingCents: totalCents - offsetCents } : null
+    return { statement: marked, reminder: { asOf: view.options.asOf, open: current?.open ?? [], totalCents, ...(arrearsOffset ? { arrearsOffset } : {}) } }
   }))
 })
+
+// Die offenen Posten eines Objekts am Tag `asOf`, eine Stelle für die Route und die Zahlungserinnerung zur Miete.
+// Der Tag gehört in den Schlüssel: Die nicht angerechneten gezahlten Vorauszahlungen zählen bis heute (#790).
+const claimsViewOf = (stock: Stock, property: string, asOf: string): SettlementClaims =>
+  onStock(stock, `claims:${property}:${asOf}`, (): SettlementClaims => settlementClaimsView({ ...withLaterPrepayments(stock, asOf), rentArrears: ledgerFactsOfStock(stock, asOf).arrears }, property))
 
 // Ergebnis der abgeschlossenen Abrechnungen als offener Posten (#763): je Mietverhältnis des Objekts Nachzahlung oder
 // Guthaben, angerechnete Zahlungen und offener Rest, aus der einen Stelle (settlementClaims.ts). Auch ausgezogene
@@ -3059,10 +3073,7 @@ app.get('/api/rentledger/:year/statement/:tenancyId', async (req, res) => {
 app.get('/api/settlement-claims', async (req, res) => {
   res.json(await readData(async (db) => {
     const stock = await readStock(db)
-    const property = await propertyOf(db, req)
-    // Der Tag gehört in den Schlüssel: Die nicht angerechneten gezahlten Vorauszahlungen zählen bis heute (#790).
-    const asOf = today()
-    return onStock(stock, `claims:${property}:${asOf}`, (): SettlementClaims => settlementClaimsView({ ...withLaterPrepayments(stock, asOf), rentArrears: ledgerFactsOfStock(stock, asOf).arrears }, property))
+    return claimsViewOf(stock, await propertyOf(db, req), today())
   }))
 })
 

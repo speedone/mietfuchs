@@ -86,9 +86,12 @@ function ReminderBody({ letter: v }: { letter: RentReminderLetter }) {
           <tbody>
             {v.rows.map((r) => <tr key={r.month}><td>{r.month}</td><td>{r.due}</td><td className="num">{r.open}</td></tr>)}
             <tr className="rent-letter-total"><td><strong>Summe</strong></td><td></td><td className="num"><strong>{v.total}</strong></td></tr>
+            {v.offset && <tr><td colSpan={2}>{v.offset.label}</td><td className="num">{v.offset.value}</td></tr>}
+            {v.offset && <tr className="rent-letter-total"><td><strong>Zu zahlen</strong></td><td></td><td className="num"><strong>{v.offset.remaining}</strong></td></tr>}
           </tbody>
         </Table>
       </div>
+      {v.offset && <p>{v.offset.note}</p>}
       <p>{v.payment}</p>
       {v.qr && <PaymentQr data={v.qr} />}
       {v.extra.map((p, k) => <p key={k}>{softBreak(p)}</p>)}

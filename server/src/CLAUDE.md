@@ -1985,7 +1985,7 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   einforderbaren Vorauszahlungen; für ein Mietverhältnis ohne Zeile nach der Regel von `carriedOnly`. Der Auszug eines
   vergangenen Jahres steht **wie die Ansicht zum 31.12.**; eine spätere Deckung nennt `paidLaterOn` der Zeile, spätere Teile
   `laterPayments` aus derselben Tilgung (keine zweite Regel für Status und Offenes). `reminder` kommt **immer aus der Ansicht des laufenden Jahres** (`today()`),
-  denn nur sie zählt jede Zahlung bis heute. Unbekanntes Mietverhältnis: 404. Die Oberfläche (client/src/rentLetter.ts)
+  denn nur sie zählt jede Zahlung bis heute; mit `arrearsOffset`, wenn sich ein Teil mit nachgezahlten Vorauszahlungen ausgleicht (#790, unten). Unbekanntes Mietverhältnis: 404. Die Oberfläche (client/src/rentLetter.ts)
   formatiert nur; keine zweite Rechnung. Nichts wird gespeichert. Nachzahlungen aus der Abrechnung stehen nicht darin;
   der Auszug nimmt sie aus `GET /api/settlement-claims`. Invarianten: invariant-mietkonto-auszug.test.ts (auch Feiertage), Route:
   api-zahlungen.test.ts (auch anderes Objekt: 404), Kaution: api-kaution.test.ts.
@@ -2057,8 +2057,13 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   Aufrechnung als eigenes Vorhaben. Der Zustand „offen −X, Ausgleich X“ bleibt stehen; zahlt der Vermieter dennoch aus,
   sinkt das offene Guthaben und mit ihm der Ausgleich. Die Abschlüsse liest `ledgerStatementsOfYear`, dieselbe Stelle wie
   Mietkonto, Rückstand und Kontoauszug (siebte Durchsicht S1). Am Rückstand im Mietkonto des
-  laufenden Jahres sagt `arrearsOffsetNote`, dass dieser Teil weder zu mahnen noch auszuzahlen ist; eine Zahlungserinnerung zur Miete gibt
-  es nicht (nur die zum Posten, und ein Posten mit Ausgleich ist ein Guthaben). **Kontoauszug** (S1, S2): Ohne
+  laufenden Jahres sagt `arrearsOffsetNote`, dass dieser Teil weder zu mahnen noch auszuzahlen ist. Die Zahlungserinnerung
+  zur Miete (#696) fordert ihn deshalb nicht (Integrationsdurchsicht 0.21 S1): `reminder.arrearsOffset` der Route
+  `/api/rentledger/:year/statement/:tenancyId` trägt die Summe der Ausgleiche der Posten des Mieters (aus `claimsViewOf`,
+  derselben Stelle wie `GET /api/settlement-claims`, höchstens bis `totalCents`), ihre Bezeichnungen und den Rest; der
+  Brief nennt die offenen Monate und ihre Summe wie bisher, darunter das Guthaben und „Zu zahlen“, und Bitte um Zahlung
+  und QR-Code nennen nur den Rest. Ganz ausgeglichen gibt es nichts zu erinnern. Die Erinnerung zum Posten gibt es für
+  einen Posten mit Ausgleich nicht, denn er ist ein Guthaben. **Kontoauszug** (S1, S2): Ohne
   Zahlung zum Posten ist auch die Nachzahlung laut Brief (`dueCents`) ein genauer Betrag (`byLetter` in
   bank/settlementMatch.ts); die Auszahlung eines Postens mit Ergebnis 0 wird ohne Bestimmung vorgeschlagen.
 - **Offene Posten aus der Abrechnung** (#763, [settlementClaims.ts](settlementClaims.ts), rein, **die eine Stelle**):
