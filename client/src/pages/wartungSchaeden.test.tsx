@@ -99,7 +99,7 @@ test('„Dokument ablegen“ am Schaden: Bezug ist der Schaden', async () => {
   const drawer = await screen.findByRole('dialog')
   const subject = within(drawer).getByLabelText(/^Bezug/) as HTMLSelectElement
   expect(subject.value).toBe('d:s1')
-  expect(subject.selectedOptions[0]?.textContent).toBe('Schaden: Balkontür beschädigt, 02.11.2026')
+  expect(subject.selectedOptions[0]?.textContent).toBe('Schaden: Balkontür beschädigt')
 })
 
 test('Schaden am Haus mit Mietverhältnis als Verursacher: Wo bleibt „Haus“, gespeichert wird, was zu sehen ist (Durchsicht S3)', async () => {

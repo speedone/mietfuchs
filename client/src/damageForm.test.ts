@@ -5,6 +5,7 @@ import {
   DEPOSIT_DAMAGE_TEXT, INSURANCE_REFUND_TEXT, damageTenancyOptions, depositJumpOf, insuranceHint, withDamagePlace, withDamageStatus, workDamageOptions,
 } from './damageForm'
 import { DEPOSIT_PURPOSE_LABELS } from './depositForm'
+import { damageSubjectOptions } from './documentForm'
 
 const damage = (patch: Partial<Damage> = {}): Damage => ({
   id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-02', reportedBy: 'Mieterin',
@@ -67,6 +68,22 @@ describe('Schaden: Auswahlfelder', () => {
     expect(damageTenancyOptions(tenancies, units, 'u1', '').map((o) => o.value)).toEqual(['', 't2', 't1'])
     expect(damageTenancyOptions(tenancies, units, 'u1', 't3').map((o) => o.value)).toEqual(['', 't2', 't3', 't1'])
     expect(damageTenancyOptions(tenancies, units, 'u1', 'weg').at(-1)).toEqual({ value: 'weg', label: 'Nicht mehr vorhanden' })
+  })
+
+  it('lange Titel und Namen gekürzt, damit das Auswahlfeld nichts abschneidet (Durchsicht K4)', () => {
+    const long = damage({ title: 'Wasserschaden in der Küche nach Rohrbruch im Obergeschoss' })
+    for (const o of workDamageOptions([long], '')) expect(o.label.length).toBeLessThanOrEqual(30)
+    expect(workDamageOptions([long], '')[1]?.label).toBe('Wasserschaden in…, 02.11.2026')
+    for (const o of damageSubjectOptions([long])) expect(o.label.length).toBeLessThanOrEqual(30)
+    expect(damageSubjectOptions([damage()])[0]?.label).toBe('Schaden: Balkontür beschädigt')
+    const tenancies = [
+      { id: 't1', unitId: 'u1', tenantName: 'Maximiliane Musterfrau-Beispielhausen', start: '2020-01-01', end: '2024-12-31' },
+      { id: 't2', unitId: 'u1', tenantName: 'Erika Muster', start: '2025-01-01', end: null },
+    ]
+    const units = [{ id: 'u1', name: 'Dachgeschoss links' }]
+    const labels = damageTenancyOptions(tenancies, units, 'u1', '').map((o) => o.label)
+    for (const l of labels) expect(l.length).toBeLessThanOrEqual(32)
+    expect(labels).toEqual(['Keines', 'Erika Must… (Dachges…)', 'Maximilian… (Dachges…), bis 2024'])
   })
 
   it('„Zum Schaden“ der Arbeit: offene, der gespeicherte auch erledigt', () => {

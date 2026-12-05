@@ -80,6 +80,10 @@ export function unitOfPlace(place: string, equipment: readonly Pick<Equipment, '
 
 // Mietverhältnisse zur Auswahl „Betroffenes bzw. verursachendes Mietverhältnis“: die der Wohnung des Orts (am Haus alle
 // des Objekts), das gespeicherte immer. Neueste zuerst.
+// Auswahlfelder schneiden lange Einträge ab (client/CLAUDE.md, Felder): Titel und Namen gekürzt mit „…“, damit ein
+// Eintrag bei etwa 30 Zeichen bleibt (Durchsicht K4).
+export const clipLabel = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`)
+
 export function damageTenancyOptions(
   tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end'>[],
   units: readonly Pick<Unit, 'id' | 'name'>[],
@@ -91,7 +95,7 @@ export function damageTenancyOptions(
     .filter((t) => unitId === null || t.unitId === unitId || t.id === current)
     .slice()
     .sort((a, b) => (a.start === b.start ? (a.id < b.id ? -1 : 1) : a.start < b.start ? 1 : -1))
-    .map((t) => ({ value: t.id, label: `${t.tenantName} (${unitName.get(t.unitId) ?? '-'})${t.end ? ` bis ${fmtDate(t.end)}` : ''}` }))
+    .map((t) => ({ value: t.id, label: `${clipLabel(t.tenantName, 11)} (${clipLabel(unitName.get(t.unitId) ?? '-', 8)})${t.end ? `, bis ${t.end.slice(0, 4)}` : ''}` }))
   const options: Option[] = [{ value: '', label: 'Keines' }, ...offered]
   if (current !== '' && !options.some((o) => o.value === current)) options.push({ value: current, label: 'Nicht mehr vorhanden' })
   return options
@@ -206,7 +210,7 @@ export function workDamageOptions(damages: readonly Pick<Damage, 'id' | 'title' 
     { value: '', label: 'Keinem' },
     ...damages
       .filter((d) => d.status !== 'done' || d.id === current)
-      .map((d) => ({ value: d.id, label: `${d.title}, ${fmtDate(d.noticedOn)}` })),
+      .map((d) => ({ value: d.id, label: `${clipLabel(d.title, 18)}, ${fmtDate(d.noticedOn)}` })),
   ]
   if (current !== '' && !options.some((o) => o.value === current)) options.push({ value: current, label: 'Nicht mehr vorhanden' })
   return options

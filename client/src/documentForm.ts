@@ -5,6 +5,7 @@ import { DOCUMENT_KIND_LABELS, DOCUMENT_NOTE_MAX, DOCUMENT_TITLE_MAX, OFFERED_DO
 import type { Damage, DocumentKind, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
 import { fmtDate } from './api'
+import { clipLabel } from './damageForm'
 import type { Checked, Problem } from './formProblems'
 
 export type DocumentField = 'file' | 'date' | 'title' | 'text' | 'retainUntil'
@@ -219,7 +220,7 @@ export function damageSubjectOptions(damages: readonly Pick<Damage, 'id' | 'titl
   return damages
     .slice()
     .sort((a, b) => (a.noticedOn === b.noticedOn ? (a.id < b.id ? -1 : 1) : a.noticedOn < b.noticedOn ? 1 : -1))
-    .map((d) => ({ value: `d:${d.id}`, label: `Schaden: ${d.title}, ${fmtDate(d.noticedOn)}` }))
+    .map((d) => ({ value: `d:${d.id}`, label: `Schaden: ${clipLabel(d.title, 21)}` }))
 }
 
 // Die Felder des Bezugs im Rumpf.
