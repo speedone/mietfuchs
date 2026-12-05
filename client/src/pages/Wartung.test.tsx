@@ -85,3 +85,17 @@ test('Rauchwarnmelder für alle Wohnungen: eine Anzahl je Wohnung, leer heißt k
   await vi.waitFor(() => expect(sent.some((s) => s.url.startsWith('/api/equipment/smoke-alarms'))).toBe(true))
   expect(sent.find((s) => s.url.startsWith('/api/equipment/smoke-alarms'))?.body).toEqual({ installedOn: '2017', ownership: null, units: [{ unitId: 'u2', quantity: 2 }] })
 })
+
+// Durchsicht S3: Felder, die einen Punkt brauchen (Datum 03.2018, Zahl 5.000), bekommen keine Zifferntastatur ohne Punkt.
+test('Datums- und Mengenfelder mit Punkt öffnen keine reine Zifferntastatur', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Einbauküche' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Einbauküche bearbeiten' })
+  for (const name of [/^Eingebaut seit/, /^Ausgebaut am/]) {
+    expect((within(drawer).getByLabelText(name) as HTMLInputElement).inputMode).not.toBe('numeric')
+  }
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Abbrechen' }))
+  fireEvent.click(screen.getByRole('button', { name: '+ Rauchwarnmelder für alle Wohnungen anlegen' }))
+  const smoke = await screen.findByRole('dialog', { name: 'Rauchwarnmelder für alle Wohnungen anlegen' })
+  expect((within(smoke).getByLabelText(/^Eingebaut seit/) as HTMLInputElement).inputMode).not.toBe('numeric')
+})

@@ -54,7 +54,7 @@ export default function SmokeAlarmsDrawer({ propertyId, state, units, today, onS
           </Field>
         ))}
         <Field label="Eingebaut seit (Jahr genügt)" width="s" {...errors.field('installedOn')} hint="Etwa 2018, 03.2018 oder 15.03.2018. Leer heißt unbekannt.">
-          <input inputMode="numeric" value={form.installedOn} onChange={(e) => setForm({ ...form, installedOn: e.target.value })} />
+          <input value={form.installedOn} onChange={(e) => setForm({ ...form, installedOn: e.target.value })} />
         </Field>
         <Field label="Eigentum">
           <select value={form.ownership} onChange={(e) => {

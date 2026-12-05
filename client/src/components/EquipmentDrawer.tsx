@@ -108,7 +108,7 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
           <input inputMode="numeric" value={form.quantity} onChange={(e) => set({ quantity: e.target.value })} />
         </Field>
         <Field label="Eingebaut seit (Jahr genügt)" width="s" {...errors.field('installedOn')} hint="Etwa 2018, 03.2018 oder 15.03.2018. Leer heißt unbekannt.">
-          <input inputMode="numeric" value={form.installedOn} onChange={(e) => set({ installedOn: e.target.value })} />
+          <input value={form.installedOn} onChange={(e) => set({ installedOn: e.target.value })} />
         </Field>
         <details open={extrasOpen} onToggle={(e) => setExtrasOpen(e.currentTarget.open)}>
           <summary>Weitere Angaben</summary>
@@ -180,7 +180,7 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
               const value = form.answers[q] ?? ''
               const setAnswer = (v: string) => set({ answers: { ...form.answers, [q]: v } })
               return (
-                <Field key={q} label={EQUIPMENT_QUESTIONS[q].text} {...(options ? {} : errors.field('answers'))} hint={options ? undefined : 'Leer heißt „Weiß ich nicht“.'}>
+                <Field key={q} label={EQUIPMENT_QUESTIONS[q].text} {...(options ? {} : { width: 's' as const, ...errors.field('answers') })} hint={options ? undefined : 'Leer heißt „Weiß ich nicht“.'}>
                   {options
                     ? (
                       <select value={value} onChange={(e) => {
@@ -190,12 +190,12 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
                         {(options.some((o) => o.value === value) ? options : [...options, { value, label: value }]).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                       </select>
                     )
-                    : <input inputMode="numeric" value={value} onChange={(e) => setAnswer(e.target.value)} />}
+                    : <input inputMode="decimal" value={value} onChange={(e) => setAnswer(e.target.value)} />}
                 </Field>
               )
             })}
             <Field label="Ausgebaut am" width="s" {...errors.field('removedOn')} hint="Jahr, Monat oder Tag. Ein ausgebautes Gerät bleibt im Verlauf und steht unter „Ausgebaute zeigen“.">
-              <input inputMode="numeric" value={form.removedOn} onChange={(e) => set({ removedOn: e.target.value })} />
+              <input value={form.removedOn} onChange={(e) => set({ removedOn: e.target.value })} />
             </Field>
             <Field label="Notiz" {...errors.field('note')}>
               <textarea rows={3} value={form.note} onChange={(e) => set({ note: e.target.value })} />
