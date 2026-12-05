@@ -1242,10 +1242,37 @@ components/TenancyFileDrawer.tsx (Akte).
   setzt sie über `retentionLock`.
 - **Wohnung verschieben** nimmt ihre Dokumente und die ihrer Mietverhältnisse mit (`moveDocumentsWithUnit`);
   `crossPropertyViolations` prüft `documentViolations`. Ein Objekt mit Dokumenten lässt sich nicht löschen
-  (`propertyContents`); eine gelöschte Wohnung lässt sie am Objekt stehen (`unitDependents.documents`).
-- **Steuer-ZIP** (`planTaxDocuments`): Ordner „Verträge“ (Vertragsarten jedes Mietverhältnisses, das im Jahr besteht),
-  „Weitere Dokumente“ (übrige mit `in_tax_zip` und Datum im Jahr) und `Dokumente.csv`; `documents=0` lässt alles weg.
-  Ordnernamen und Spalten sind vor 1.0 festgelegt (#447).
+  (`propertyContents`); eine gelöschte Wohnung legt sie in einen Ordner „(gelöscht)“ (unten, „Unterlagen“).
+- **Steuer-ZIP** (`planTaxDocuments`): `00 Dauerunterlagen` (mit „gilt dauerhaft“ und `validIn` im Jahr: Vertragsarten
+  jedes Mietverhältnisses, das im Jahr besteht, übrige dauerhafte ab Datum bis „gültig bis“), übrige mit Datum im Jahr
+  nach Art (`kindFolder`: Bescheide, Rechnungen, Abrechnungen, Verträge, Fotos und Nachweise, Weitere Dokumente),
+  Dokumente ohne Objekt in jedem Objekt unter `Ohne Objekt/`, und `Dokumente.csv` (mit Nummer und Dauerunterlage);
+  `documents=0` lässt alles weg. Namen nach Entwurf 7.2 (`exportFileName`). Ordnernamen und Spalten sind vor 1.0
+  festgelegt (#447).
+- **Unterlagen** (#802, Entwurf docs/superpowers/specs/2026-12-05-archiv-und-wartung-ui-design.md, PR 1):
+  - **Belegnummer** (`serial`, 7.1): je Installation fortlaufend für Dokumente und verknüpfte Belege (`nextSerial`,
+    `numberLinkedUploads`, db/serials.ts), nie neu vergeben, auch nicht nach Rücksprung; `formatSerial` vierstellig.
+  - **Gilt dauerhaft** (`permanent`, `validUntil`, 6): vorbelegt nach Art (`defaultPermanent`), `validIn` sagt, ob ein
+    Dokument in einem Jahr gilt; die Route nimmt die beiden Felder noch nicht an (PR 2).
+  - **Eigene Ordner** (5.1, db/folders.ts): `GET/POST /api/document-folders`, `PUT/DELETE /api/document-folders/:id`,
+    `PUT /api/documents/:id/place`, `PUT /api/uploads/:file/place` (Beleg in einen Ordner des Objekts seiner Position,
+    die Position ändert sich nie). Ein Ordner liegt an genau einem Platz, ein Unterordner an dem seines Ordners, ein
+    Dokument darin hat dessen Bezug (`bindingOf`). Ändert ein Verschieben den Bezug, 409 mit `subjectChange: { from, to }`,
+    mit `?confirm=1` ausgeführt; an Gerät, Schaden oder Arbeit gebundene Dokumente nur in Ordner desselben Platzes (400).
+    Löschen eines Ordners schiebt Inhalt und Unterordner eine Ebene hoch. `reconcileFolders` nach jedem Schreibvorgang
+    (open.ts) heilt, was andere Wege ändern; `folderViolations` prüft beim Wiederherstellen.
+  - **Löschen von Mietverhältnis und Wohnung** (5.1a): `DELETE /api/tenancies/:id` und `/api/units/:id` nehmen
+    `documents: 'keep' | 'delete'` (Rumpf oder Adresse, Voreinstellung `keep`). `keep`: eigener Ordner
+    „Mietverhältnis ab TT.MM.JJJJ (gelöscht)“ an der Wohnung bzw. „<Wohnung> (gelöscht)“ unter Haus allgemein mit den
+    Ordnern der Mietverhältnisse darin; `delete` löscht nur Dokumente ohne Sperre und ohne laufende Aufbewahrung, ihre
+    Dateien gehen in den Papierkorb. Im selben Vorgang wie das Löschen (`removeEntity` mit `before`), der Rücksprung
+    stellt alles her. `GET /api/tenancies/:id/dependents` und `unitDependents` nennen `documentsKeptAnyway`.
+  - **Baum** (shared/archiveTree.ts, `buildArchiveTree`): abgeleitet, nie gespeichert (5.1, 5.1a, 5.2, 14.6, 15).
+  - **ZIP** ([archiveZip.ts](archiveZip.ts)): `GET /api/archive/zip?node=<Knoten>` (Ordner des Baums als Ordner) oder
+    `?view=year:JJJJ|kind:<Art>|category:<Kostenart>` (nach Art gegliedert), mit `00 Inhaltsverzeichnis.csv`
+    (`inventoryRows`); das Inhaltsverzeichnis als PDF folgt (pdf-lib ist nur im Client installiert).
+  - Tests: api-ordner.test.ts, api-unterlagen-zip.test.ts, archiveTree.test.ts, exportNames.test.ts,
+    documents-rules.test.ts, unterlagen-migration.test.ts, taxDocuments.test.ts.
 - **Vorbelegte Art beim Ablegen** (`documentKindFor`, `withFile` in client/src/documentForm.ts): am Schaden „Foto“, an
   einer Prüfung oder an einer Arbeit „Prüfung“/„Wartung“ „Prüfnachweis“, in der Akte „Mietvertrag“ nur, solange keiner
   abgelegt ist; ein Bild wird „Foto“, solange die Art nicht selbst gewählt ist. Sonst bleibt die Art leer und ist Pflicht;

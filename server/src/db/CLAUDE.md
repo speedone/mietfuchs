@@ -278,6 +278,23 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   `workDoneOf` zählt beide Wege, `workViolations` prüft das Objekt der Geräte, `followEquipment` setzt die Wohnung der
   Arbeit neu (gemeinsame Wohnung der Geräte, sonst das Haus). Journal (Bereich `equipment`), Rücksprung, Backup und
   Vorversion kennen die Tabelle; der eingefrorene Eingang, der Validator und der Umstieg nicht. Keine Datenanweisung.
+- **Unterlagen** (#802, Schritte 0124 und 0125, [folders.ts](folders.ts), [serials.ts](serials.ts)): 0124 legt
+  `document_folders` an (eigene Ordner; Objekt RESTRICT und leer für einen Ordner ganz oben, `parent_folder_id` CASCADE,
+  Wohnung, Mietverhältnis, Gerät, Schaden und Arbeit **ohne Fremdschlüssel**, CHECK: Name 1 bis 120 Zeichen, nicht der
+  eigene Elternordner, höchstens ein Platz, kein Platz ohne Objekt) und `serial_counter` (eine Zeile, die nächste
+  Belegnummer), dazu `folder_id` und `serial` an `documents` und `uploads`, `permanent`, `valid_until`, `generated_ref`
+  an `documents`, `archived_on`, `archive_reason`, `sale_contract_on` am Objekt (ohne CHECK, geprüft im Repository) und
+  eindeutige Indizes auf `serial`. Datenanweisung `numberDocuments` (dataSteps/0124_unterlagen.ts, eingefroren):
+  Nummern nach Zeitpunkt des Anlegens für alle Dokumente und die verknüpften Belege, `permanent` für die fünf Arten, die
+  es vor 0125 gab. 0125 baut `documents` neu für die neuen Arten (Kaufvertrag, Grundbuch, Teilungserklärung, Darlehen,
+  Energieausweis, Bescheid, Abrechnung) und die Bedingungen der neuen Spalten (`documents_note_valid` erlaubt eine Datei
+  ohne Text bei jeder Art außer Notiz und eine Zeile ohne Datei nur als Notiz oder mit `generated_ref`). **Der Zähler steht
+  nicht im Journal** (`NOT_JOURNALED`, auch nicht in `dumpStock`): Ein Rücksprung setzt ihn nie zurück, eine vergebene
+  Nummer kommt nicht wieder. Neue Nummern vergibt `nextSerial` (Höchstes aus Zähler, Dokumenten und Belegen),
+  verknüpfte Belege nummeriert `numberLinkedUploads` nach jedem Schreibvorgang (open.ts), ebenso hält
+  `reconcileFolders` Ordner und Plätze zusammen. `serialViolations` und `folderViolations` laufen in
+  `crossPropertyViolations`. Journal (Bereich `documents`), Rücksprung, Backup und Vorversion kennen die Tabelle; der
+  eingefrorene Eingang, der Validator und der Umstieg nicht.
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt

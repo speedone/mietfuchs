@@ -114,9 +114,19 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   unter `dokumente/`, kommen ins Backup und mit beim Umzug ins Programmfenster; gelöschte liegen zwölf
   Monate im Papierkorb, der Verlauf nimmt Ablegen, Ändern und Löschen zurück. Dokumente ehemaliger Mieter sind auf der
   Seite ausgeblendet, bis Sie sie zeigen lassen. „Belege für die Steuer“ nimmt mit dem Haken „Verträge und Dokumente
-  mitnehmen“ die Verträge der Mietverhältnisse des Jahres (Ordner „Verträge“), die dafür vorgesehenen übrigen Dokumente
-  (Ordner „Weitere Dokumente“) und eine Liste `Dokumente.csv` mit. Ein Dokument ist nie ein Beleg der Kosten; heißt eine
+  mitnehmen“ alles, was im Jahr gilt (Ordner „00 Dauerunterlagen“: Verträge der Mietverhältnisse des Jahres, Kaufvertrag,
+  Darlehen, Versicherung), die dafür vorgesehenen übrigen Dokumente des Jahres nach Art (Bescheide, Rechnungen,
+  Weitere Dokumente) und eine Liste `Dokumente.csv` mit. Ein Dokument ist nie ein Beleg der Kosten; heißt eine
   Datei wie eine Rechnung, verweist das Fenster auf den Eingang. Neu im Lexikon: „Dokumente und Aufbewahrung“.
+- Unterlagen, Grundlagen ([#802](https://github.com/speedone/mietfuchs/issues/802)): Jedes Dokument und jeder Beleg an
+  einer Kostenposition bekommt eine fortlaufende Belegnummer (`0142`), die sich nie ändert; vorhandene werden nach dem
+  Tag des Ablegens nummeriert. Neue Arten: Kaufvertrag, Grundbuchauszug, Teilungserklärung, Darlehensvertrag,
+  Energieausweis, Bescheid. Verträge, Versicherung, Kaufvertrag und Ähnliches gelten dauerhaft und kommen in jedes Jahr,
+  in dem sie gelten. Eigene Ordner an Objekt, Wohnung, Mietverhältnis, Gerät, Schaden oder ganz oben; verschiebt man
+  etwas so, dass es zu einem anderen Mietverhältnis gehört, fragt Mietfuchs nach. Wer ein Mietverhältnis oder eine
+  Wohnung löscht, verliert die Unterlagen nicht: Sie bleiben zusammen in einem Ordner „(gelöscht)“; auf Wunsch gehen sie
+  mit, außer was gesperrt oder aufzubewahren ist. Jeder Ordner lässt sich mit Inhaltsverzeichnis als ZIP herunterladen,
+  die Dateien darin heißen nach Datum, Art, Bezug, Titel, Betrag und Nummer. Die Oberfläche dazu folgt.
 - Dokumente, Arbeiten und Schäden im Alltag ([#801](https://github.com/speedone/mietfuchs/issues/801),
   [#802](https://github.com/speedone/mietfuchs/issues/802)): Mehrere Dateien lassen sich auf einmal ablegen, je Datei ein
   Dokument mit gemeinsamer Art und gemeinsamem Bezug; Bilder werden Fotos. Scheitert eine Datei, sind die übrigen
