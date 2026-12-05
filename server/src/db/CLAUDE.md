@@ -239,8 +239,9 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   fehlt das Feld, die Golden-Stände bleiben), geschrieben in `writeTenancyChildren` bzw. beim Speichern der Position
   (ganz ersetzt). Wandern mit Backup und Vorversion; der eingefrorene Eingang, der Validator und der Umstieg kennen sie
   nicht (die db.json kennt keine Hauswarttätigkeit). Keine Datenanweisung.
-- **Ausstattung** (#801, Schritt 0118): `equipment` (Objekt CASCADE, Wohnung wahlweise, `replacesId` auf das ersetzte
-  Gerät, Antworten der Fragen je Art als JSON). Die Ortsregel je Art und das Teildatum prüft die Route mit
+- **Ausstattung** (#801, Schritt 0118): `equipment` (Objekt RESTRICT wie jede Wurzel, ein Objekt mit Ausstattung lässt
+  sich nicht löschen; Wohnung wahlweise, CASCADE mit ihr; `replacesId` auf das ersetzte Gerät, Antworten der Fragen je
+  Art als JSON). Die Ortsregel je Art und das Teildatum prüft die Route mit
   shared/equipment.ts. Wandert mit Backup und Vorversion, steht in Journal und Rücksprung; der eingefrorene Eingang, der
   Validator und der Umstieg kennen sie nicht (die db.json kennt keine Ausstattung).
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
