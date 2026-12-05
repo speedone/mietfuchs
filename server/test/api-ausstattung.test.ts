@@ -141,6 +141,25 @@ test('Ausstattung: Erneuern beendet die alte Zeile am Vortag und verweist von de
   }
 })
 
+// Durchsicht S1 (Entwurf 4.1): In einer `replacesId`-Kette überlappen alte und neue Zeile nie, sonst zählen Geräte doppelt.
+test('Ausstattung: Ändern lehnt eine Überlappung in der Kette des Erneuerns ab', async () => {
+  const s = await startServer()
+  try {
+    const { unit } = await stock(s)
+    const old = await post<Equipment>(s, '/api/equipment', { unitId: unit.id, kind: 'smokeAlarm', quantity: 3, installedOn: '2015' })
+    const { renewed } = await post<{ old: Equipment, renewed: Equipment }>(s, `/api/equipment/${old.id}/renew`, { installedOn: '2025-03-01' })
+    await refused(await send(s, 'PUT', `/api/equipment/${old.id}`, { removedOn: null }), 400, /überschneid/)
+    await refused(await send(s, 'PUT', `/api/equipment/${old.id}`, { removedOn: '2025' }), 400, /überschneid/)
+    await refused(await send(s, 'PUT', `/api/equipment/${renewed.id}`, { installedOn: '2025-02-01' }), 400, /überschneid/)
+    await refused(await send(s, 'PUT', `/api/equipment/${renewed.id}`, { installedOn: null }), 400, /überschneid/)
+    // Ohne Überlappung bleibt beides frei: früher ausgebaut, später eingebaut.
+    assert.equal((await s.api<Equipment>(`/api/equipment/${old.id}`, { method: 'PUT', body: JSON.stringify({ removedOn: '2025-01' }) })).removedOn, '2025-01')
+    assert.equal((await s.api<Equipment>(`/api/equipment/${renewed.id}`, { method: 'PUT', body: JSON.stringify({ installedOn: '2025-04' }) })).installedOn, '2025-04')
+  } finally {
+    s.stop()
+  }
+})
+
 test('Ausstattung: Rauchwarnmelder für alle Wohnungen in einem Schritt', async () => {
   const s = await startServer()
   try {

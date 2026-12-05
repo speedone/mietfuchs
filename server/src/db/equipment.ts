@@ -11,7 +11,7 @@ import type { Executor } from './client.ts'
 import { requireUnchanged } from './repository.ts'
 import { equipment, heatingPlants, properties, tenancies, units } from './schema.ts'
 import {
-  answersOf, dayBefore, EQUIPMENT_LABEL_MAX, EQUIPMENT_NOTE_MAX, EQUIPMENT_QUANTITY_MAX, EQUIPMENT_TEXT_MAX,
+  answersOf, dayBefore, endOf, startOf, EQUIPMENT_LABEL_MAX, EQUIPMENT_NOTE_MAX, EQUIPMENT_QUANTITY_MAX, EQUIPMENT_TEXT_MAX,
   CONDITION_LABELS, isEquipmentKind, isFullDay, isPartialDate, OWNERSHIP_LABELS, RESPONSIBLE_LABELS,
 } from '../../../shared/equipment.ts'
 import { kindSpec } from '../../../shared/maintenance/catalog.ts'
@@ -98,8 +98,6 @@ function optionalBool(value: unknown, what: string): boolean | null {
 const optionalId = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null)
 
 // Anfang und Ende eines Jahres, Monats oder Tages, für den Vergleich von „Eingebaut seit“ und „Ausgebaut am“.
-const startOf = (d: string): string => (d.length === 4 ? `${d}-01-01` : d.length === 7 ? `${d}-01` : d)
-const endOf = (d: string): string => (d.length === 4 ? `${d}-12-31` : d.length === 7 ? `${d}-31` : d)
 
 const HEATING_KINDS: readonly EquipmentKind[] = ['heating', 'gasHeater', 'heatPump']
 
@@ -233,9 +231,26 @@ export async function updateEquipment(db: Executor, id: string, body: Body): Pro
   const values = await prepare(db, null, body, current)
   const next = toEquipment(rowOf(id, values) as Row)
   requireUnchanged('Die Ausstattung', current, next, body)
+  await requireNoOverlap(db, id, values)
   const { id: _id, ...row } = rowOf(id, values)
   await db.update(equipment).set(row).where(eq(equipment.id, id))
   return readEquipment(db, id)
+}
+
+// Eine Kette des Erneuerns überlappt nie (Entwurf 4.1, Durchsicht S1): Die abgelöste Zeile endet vor dem Einbau der
+// neuen, sonst zählen ihre Geräte doppelt. Ein Ausbau zählt bis zum Letzten, ein Einbau ab dem Ersten; fehlt eines der
+// beiden, lässt sich die Überlappung nicht ausschließen.
+const OVERLAP = 'Die abgelöste und die neue Ausstattung überschneiden sich: Die alte muss vor dem Einbau der neuen ausgebaut sein. Bitte prüfen Sie „Ausgebaut am“ der alten und „Eingebaut seit“ der neuen Zeile.'
+const overlaps = (removedOn: string | null | undefined, installedOn: string | null | undefined): boolean =>
+  !removedOn || !installedOn || endOf(removedOn) >= startOf(installedOn)
+
+async function requireNoOverlap(db: Executor, id: string, values: Values): Promise<void> {
+  if (values.replacesId) {
+    const before = await readEquipment(db, values.replacesId)
+    if (before && overlaps(before.removedOn, values.installedOn)) throw new EquipmentError(400, OVERLAP)
+  }
+  const [after] = await db.select({ installedOn: equipment.installedOn }).from(equipment).where(eq(equipment.replacesId, id))
+  if (after && overlaps(values.removedOn, after.installedOn)) throw new EquipmentError(400, OVERLAP)
 }
 
 export async function removeEquipment(db: Executor, id: string): Promise<boolean> {

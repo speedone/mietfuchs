@@ -95,6 +95,12 @@ export function isPartialDate(value: unknown): value is string {
 }
 export const isFullDay = (value: string | null | undefined): value is string => typeof value === 'string' && value.length === 10 && isPartialDate(value)
 
+// Erster und letzter Tag eines Teildatums (Entwurf 4.1: ein Einbau zählt ab dem Ersten, ein Ausbau bis zum Letzten). Server
+// und Oberfläche vergleichen damit gleich (Durchsicht S2). Der letzte Tag eines Monats ist hier immer der 31., denn
+// verglichen wird nur als Text.
+export const startOf = (d: string): string => (d.length === 4 ? `${d}-01-01` : d.length === 7 ? `${d}-01` : d)
+export const endOf = (d: string): string => (d.length === 4 ? `${d}-12-31` : d.length === 7 ? `${d}-31` : d)
+
 // Der Tag davor ('JJJJ-MM-TT'), für „Erneuern“: Die alte Zeile endet am Tag vor dem Einbau der neuen.
 export function dayBefore(day: string): string {
   const d = new Date(`${day}T00:00:00Z`)
@@ -106,8 +112,7 @@ export function dayBefore(day: string): string {
 export function isRemoved(eq: Pick<Equipment, 'removedOn'>, today: string): boolean {
   const r = eq.removedOn
   if (!r) return false
-  const end = r.length === 4 ? `${r}-12-31` : r.length === 7 ? `${r}-31` : r
-  return end < today
+  return endOf(r) < today
 }
 
 // Die Antworten prüfen (Entwurf 4.3): nur Fragen, die die Art stellt, und nur Werte ihrer Art. `null` heißt
