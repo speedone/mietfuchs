@@ -315,7 +315,8 @@ export const awsvHeatingOilWgk: LawParam<number, 'eventDate'> = {
 
 // ---------- Empfehlungen (keine gesetzliche Frist) ----------
 
-// Rauchwarnmelder nach DIN 14676-1 (Normtext nicht eingesehen). DIN-Presseinformation vom 16.11.2018: Wartung
+// Rauchwarnmelder nach DIN 14676-1 (Normtext nicht eingesehen; der Vermerk steht hier und in `enacted`, nicht in der
+// angezeigten Fundstelle). DIN-Presseinformation vom 16.11.2018: Wartung
 // mit der „Vorgabe von zwölf Monaten“, Bauweisen A (ohne Ferninspektion), B (Teil-), C (komplette
 // Ferninspektion). Fachbeitrag eines Herstellers zur DIN 14676-1:2018-12 (BundesBauBlatt 7-8/2020): Bauweise A
 // „alle 12 (+3) Monate vor Ort“; B Raucheintritt und Warnsignal „mindestens alle 30 Monate“ vor Ort; Austausch
@@ -324,7 +325,7 @@ export type SmokeAlarmInspection = { readonly months: number; readonly graceMont
 export const din14676Inspection: LawParam<SmokeAlarmInspection, 'eventDate'> = {
   id: 'din14676.inspection',
   title: 'Inspektion und Wartung der Rauchwarnmelder',
-  norm: 'DIN 14676-1 (Empfehlung, keine gesetzliche Frist; Normtext nicht eingesehen)',
+  norm: 'DIN 14676-1 (Empfehlung, keine gesetzliche Frist)',
   timing: 'eventDate',
   versions: [{
     value: { months: 12, graceMonths: 3, remoteOnSiteMonths: 30 },
@@ -336,7 +337,7 @@ export const din14676Inspection: LawParam<SmokeAlarmInspection, 'eventDate'> = {
 export const din14676Replacement: LawParam<{ readonly years: number; readonly graceMonths: number }, 'eventDate'> = {
   id: 'din14676.replacement',
   title: 'Austausch der Rauchwarnmelder',
-  norm: 'DIN 14676-1 (Empfehlung, keine gesetzliche Frist; Normtext nicht eingesehen)',
+  norm: 'DIN 14676-1 (Empfehlung, keine gesetzliche Frist)',
   timing: 'eventDate',
   versions: [{
     value: { years: 10, graceMonths: 6 },
@@ -365,7 +366,7 @@ export const practiceHeatingServiceMonths: LawParam<number, 'eventDate'> = {
 export const practiceBackflowService: LawParam<{ readonly months: number; readonly operateMonths: number }, 'eventDate'> = {
   id: 'practice.backflow-service',
   title: 'Wartung der Rückstausicherung',
-  norm: 'DIN EN 13564, DIN 1986 über Kundeninformation eines Abwasserbetriebs (keine gesetzliche Frist)',
+  norm: 'DIN EN 13564, DIN 1986 (keine gesetzliche Frist)',
   timing: 'eventDate',
   versions: [{
     value: { months: 6, operateMonths: 1 },
@@ -374,11 +375,12 @@ export const practiceBackflowService: LawParam<{ readonly months: number; readon
   }],
   describe: (v) => `Wartung ${months(v.months)} durch Sachkundige, der Betreiber betätigt den Notverschluss ${v.operateMonths === 1 ? 'monatlich' : months(v.operateMonths)}`,
 }
-// Spielplatz (DIN EN 1176-7): „jährliche Hauptinspektion“ (Fachbuch Facility Management, Abschnitt 7.7.1.3).
+// Spielplatz (DIN EN 1176-7, Normtext nicht eingesehen, über eine Sekundärquelle): „jährliche Hauptinspektion“ (Fachbuch
+// Facility Management, Abschnitt 7.7.1.3).
 export const practicePlaygroundInspection: LawParam<number, 'eventDate'> = {
   id: 'practice.playground-inspection',
   title: 'Hauptinspektion des Spielplatzes',
-  norm: 'DIN EN 1176-7 über Sekundärquelle (keine gesetzliche Frist)',
+  norm: 'DIN EN 1176-7 (keine gesetzliche Frist)',
   timing: 'eventDate',
   versions: [{
     value: 12,
@@ -387,11 +389,11 @@ export const practicePlaygroundInspection: LawParam<number, 'eventDate'> = {
   }],
   describe: (v) => months(v),
 }
-// Tragbare Feuerlöscher (DIN 14406-4, ASR A2.2 Nr. 7.4.2): „alle zwei Jahre durch einen Fachkundigen zu warten“.
+// Tragbare Feuerlöscher (DIN 14406-4, ASR A2.2 Nr. 7.4.2; Normtext nicht eingesehen, über eine Sekundärquelle): „alle zwei Jahre durch einen Fachkundigen zu warten“.
 export const practiceExtinguisherService: LawParam<number, 'eventDate'> = {
   id: 'practice.extinguisher-service',
   title: 'Prüfung der Feuerlöscher',
-  norm: 'DIN 14406-4 über Sekundärquelle (keine gesetzliche Frist im Wohngebäude)',
+  norm: 'DIN 14406-4 (keine gesetzliche Frist im Wohngebäude)',
   timing: 'eventDate',
   versions: [{
     value: 24,
@@ -405,7 +407,7 @@ export const practiceExtinguisherService: LawParam<number, 'eventDate'> = {
 export const practiceGasPipeCheck: LawParam<{ readonly visualMonths: number; readonly usabilityYears: number }, 'eventDate'> = {
   id: 'practice.gas-pipe-check',
   title: 'Prüfung der Gasleitung',
-  norm: 'DVGW-TRGI 2018 über Merkblatt eines Netzbetreibers (keine gesetzliche Frist)',
+  norm: 'DVGW-TRGI 2018 (keine gesetzliche Frist)',
   timing: 'eventDate',
   versions: [{
     value: { visualMonths: 12, usabilityYears: 12 },

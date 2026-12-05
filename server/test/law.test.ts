@@ -814,3 +814,20 @@ test('Laufzeit einer Überweisung: drei Geschäftstage bis zur Bank des Empfäng
   // Fassung 1 von bgb.rent-due-at-start nennt die mittelbaren Belege für § 551 a. F.
   assert.match(versionAt(bgbRentDueAtStart, '2001-08-31').source.cite, /VIII ZR 291\/09 vom 13\.07\.2010, Rn\. 17.*VIII ZR 107\/12 vom 10\.10\.2012, Rn\. 14/)
 })
+
+// Praxisprüfung zu #801: Die Fundstelle (`norm`) steht in der Oberfläche (Grundlage einer Prüfpflicht, Rechtswerte,
+// Gründe der Mieterhöhung). Ein Vermerk der Recherche („Normtext nicht eingesehen“, „über Sekundärquelle“) gehört in den
+// Kommentar oder in `source`/`enacted` der Fassung, nicht in den angezeigten Text. Geprüft werden die Fundstelle jedes
+// Parameters und eine `norm` im Wert (Rauchwarnmelder je Land).
+const RESEARCH_NOTE = /nicht eingesehen|nicht gelesen|nicht abrufbar|ungeprüft|ungeklärt|\bTODO\b|\bFIXME\b|\bXXX\b|Sekundärquelle|\büber (?:eine[mnrs]? )?(?:Kundeninformation|Merkblatt|Fachbeitrag|Fachbuch)\b|laut (?:der )?genannten Quelle|⟨/i
+test('Fundstellen: kein Vermerk der Recherche im angezeigten Text', () => {
+  const found: string[] = []
+  for (const p of LAW_PARAMS) {
+    if (RESEARCH_NOTE.test(p.norm)) found.push(`${p.id}: ${p.norm}`)
+    for (const v of p.versions) {
+      const norm = typeof v.value === 'object' && v.value !== null && 'norm' in v.value ? v.value.norm : undefined
+      if (typeof norm === 'string' && RESEARCH_NOTE.test(norm)) found.push(`${p.id} (Wert): ${norm}`)
+    }
+  }
+  assert.deepEqual(found, [])
+})
