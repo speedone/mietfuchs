@@ -230,7 +230,7 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   die Korrektur bei gleichem Betrag und den Vermerk weg (server/src/CLAUDE.md, Mietkonto). Wandert mit Backup und
   Vorversion; der eingefrorene Eingang und der Validator kennen sie nicht (die db.json kennt keine Wahl). Keine
   Datenanweisung; eine vor dem Schritt mit „Gezahlte ansetzen“ eingetragene Korrektur bleibt beim Wiederöffnen stehen.
-- **Hauswarttätigkeiten des Mieters** (#830, Schritt 0115): `tenancy_caretaker_tasks` (Schlüssel Mietverhältnis, Art
+- **Hauswarttätigkeiten des Mieters** (#830, Schritt 0116): `tenancy_caretaker_tasks` (Schlüssel Mietverhältnis, Art
   und ab-Monat, `until` wahlweise und nie vor `from`, Bedingung auf die drei Arten von `CARETAKER_TASKS`; dass sich zwei
   Einträge derselben Art nicht überschneiden, prüft die Route), `tenancy_caretaker_fees` (Staffel wie
   `tenancy_direct_charges`), beide CASCADE mit dem Mietverhältnis, und `cost_item_caretaker` (eine Zeile je als „vom

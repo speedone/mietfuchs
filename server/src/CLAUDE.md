@@ -1650,7 +1650,7 @@ Hinweise: `allocation.not-agreed` (nur Info), `allocation.other-unanswered` (fä
 Am Mietverhältnis `caretakerTasks` (je Eintrag Art `Gebäudereinigung`, `Straßenreinigung` oder `Gartenpflege`, ab
 und wahlweise bis Monat, shared/caretaker.ts; Tabelle `tenancy_caretaker_tasks`), an der Kostenposition
 `doneByCaretaker` (`cost_item_caretaker`) und am Mietverhältnis `caretakerFees` (Staffel je Monat wie die direkt gezahlten Kosten,
-`tenancy_caretaker_fees`, Schritt 0115). Ohne Angabe rechnet alles wie vorher (Golden-Tests unverändert).
+`tenancy_caretaker_fees`, Schritt 0116). Ohne Angabe rechnet alles wie vorher (Golden-Tests unverändert).
 
 - **Rechtslage, gelesen am 05.12.2026** (gesetze-im-internet.de, BGH-Leitsätze): Umlegbar sind nur Kosten, die dem
   Eigentümer laufend **entstehen** (§ 556 Abs. 1 BGB, § 1 Abs. 1 Satz 1 BetrKV). Fiktive Kosten nach § 1 Abs. 1 Satz 2
@@ -1681,8 +1681,8 @@ und wahlweise bis Monat, shared/caretaker.ts; Tabelle `tenancy_caretaker_tasks`)
   prüft Mietfuchs nicht, nur als Satz.
 - **Mietkonto** ([caretaker.ts](caretaker.ts)): Die Vergütung ist eine **gedachte Mietzahlung** im Schnappschuss
   (`withCaretakerOffsets` in `snapshotOfPeriod`, Kennung `hauswart:<Mietverhältnis>:<JJJJ-MM>`, `caretakerOffset: true`,
-  Monat bestimmt, Tag der Erste bzw. der Einzug; **höchstens das Soll des Monats**, Durchsicht S1, `caretakerFeeInMonth`,
-  ohne Kaltmiete und Pauschale wie angegeben), damit Mietkonto, Auszug, Erinnerung, Steuer und Abrechnungsreife
+  Monat bestimmt, Tag der Erste bzw. der Einzug; **höchstens das Soll des Monats** samt Stellplatz als eigenem Posten (#829),
+  Durchsicht S1, `caretakerFeeInMonth`, ohne Kaltmiete, Pauschale und Stellplatzmiete wie angegeben), damit Mietkonto, Auszug, Erinnerung, Steuer und Abrechnungsreife
   dieselbe Tilgung lesen. Erst ab dem Beginn der Erfassung (`ledgerStartOf` über die erfassten Zahlungen); ohne erfasste
   Mietzahlung im Objekt gibt es keine, und sie zählt nie für den Beginn der Erfassung (`isRecordedRent`) und nie für
   `ledgerInUse`. `RentLedgerRow.caretakerOffsetCents`, `RentStatementPayment.caretakerOffset` (Auszug: „verrechnet mit

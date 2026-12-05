@@ -27,22 +27,23 @@ const nextMonth = (month: string): string => {
 }
 
 // Die Vergütung eines Monats, geteilt in den Teil, der mit der Miete verrechnet wird, und den Rest (Durchsicht S1).
-// **Verrechnet wird höchstens das Soll des Monats** (Kaltmiete, Vorauszahlungen und Pauschale laut Staffel, wie das
-// Mietkonto es führt): Darüber gibt es keine Miete, gegen die verrechnet werden könnte; der Rest wird getrennt
-// ausgezahlt, und der Hinweis `caretaker.fee` sagt es.
-type FeeTenancy = Pick<SnapshotTenancy, 'start' | 'end' | 'caretakerFees' | 'baseRents' | 'prepayments' | 'flatRates' | 'heatingPrepayments'>
+// **Verrechnet wird höchstens das Soll des Monats** (Kaltmiete, Vorauszahlungen, Pauschale und ein Stellplatz als eigener
+// Posten, #829, laut Staffel, wie das Mietkonto es führt): Darüber gibt es keine Miete, gegen die verrechnet werden
+// könnte; der Rest wird getrennt ausgezahlt, und der Hinweis `caretaker.fee` sagt es.
+type FeeTenancy = Pick<SnapshotTenancy, 'start' | 'end' | 'caretakerFees' | 'baseRents' | 'prepayments' | 'flatRates' | 'heatingPrepayments' | 'parking' | 'parkingRents'>
 export function caretakerFeeInMonth(t: FeeTenancy, month: string): { offsetCents: number, excessCents: number } {
   const fee = Math.max(0, rateInMonth(t.caretakerFees ?? [], t, month))
   if (fee === 0) return { offsetCents: 0, excessCents: 0 }
-  // Ohne Kaltmiete und Pauschale beim Mietverhältnis gibt es keine Miete, an der zu messen wäre: dann wie angegeben.
-  if ((t.baseRents ?? []).length === 0 && (t.flatRates ?? []).length === 0) return { offsetCents: fee, excessCents: 0 }
+  // Ohne Kaltmiete, Pauschale und eigene Stellplatzmiete gibt es keine Miete, an der zu messen wäre: dann wie angegeben.
+  const parkingRents = t.parking === 'separate' ? (t.parkingRents ?? []) : []
+  if ((t.baseRents ?? []).length === 0 && (t.flatRates ?? []).length === 0 && parkingRents.length === 0) return { offsetCents: fee, excessCents: 0 }
   const s = monthSoll(t, month)
-  const soll = Math.max(0, s.baseRent + s.prepayment + s.heatingPrepayment + s.flatRate)
+  const soll = Math.max(0, s.baseRent + s.prepayment + s.heatingPrepayment + s.flatRate + s.parkingRent)
   const offsetCents = Math.min(fee, soll)
   return { offsetCents, excessCents: fee - offsetCents }
 }
 
-export function caretakerOffsets(t: Pick<SnapshotTenancy, 'id' | 'start' | 'end' | 'caretakerFees' | 'contractDate' | 'rentDue' | 'rentDueDay' | 'baseRents' | 'prepayments' | 'flatRates' | 'heatingPrepayments'>, objectPayments: readonly SnapshotPayment[], untilMonth: string): SnapshotPayment[] {
+export function caretakerOffsets(t: Pick<SnapshotTenancy, 'id' | 'start' | 'end' | 'caretakerFees' | 'contractDate' | 'rentDue' | 'rentDueDay' | 'baseRents' | 'prepayments' | 'flatRates' | 'heatingPrepayments' | 'parking' | 'parkingRents'>, objectPayments: readonly SnapshotPayment[], untilMonth: string): SnapshotPayment[] {
   const fees = t.caretakerFees ?? []
   if (fees.length === 0) return []
   const recorded = objectPayments.filter((p) => !p.caretakerOffset)

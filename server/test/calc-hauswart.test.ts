@@ -281,6 +281,19 @@ test('Durchsicht S1: im Mietkonto verrechnet höchstens die Miete des Monats', (
   assert.equal(row.closingBalanceCents, 0)
 })
 
+// #829 und #830 zusammen: Der Stellplatz als eigener Posten gehört zum Soll des Monats; die Obergrenze zählt ihn mit.
+test('Stellplatz als eigener Posten: Miete 500 €, Stellplatz 50 €, Vergütung 520 € verrechnet 520 € je Monat', () => {
+  const rents = [{ from: '2025-01', monthlyCents: 50000 }]
+  const t1 = tenancy('t1', 'u1', { baseRents: rents, parking: 'separate', parkingRents: [{ from: '2025-01', monthlyCents: 5000 }], caretakerFees: [{ from: '2025-01', monthlyCents: 52000 }] })
+  const l = rentLedger(snapshotOf(source({ tenancies: [t1, tenancy('t2', 'u2', { baseRents: rents })], payments: rentPayments('t2', 50000) }), 2025), { asOf: '2026-01-31' })
+  const row = l.rows.find((r) => r.tenancyId === 't1') ?? assert.fail('keine Zeile für t1')
+  assert.equal(row.caretakerOffsetCents, 12 * 52000)
+  // Offen bleiben je Monat 30 €: 550 € Soll, 520 € verrechnet.
+  assert.equal(row.closingBalanceCents, -12 * 3000)
+  const n = only(noticesOf(settle({ tenancies: [t1, tenancy('t2', 'u2')] }), 'caretaker.fee'))
+  assert.doesNotMatch(n.text, /getrennt ausgezahlt/)
+})
+
 // Durchsicht M1: Stichtag 15.06.2026 im laufenden Jahr. Die Verrechnung zählt bis Juni, nicht bis Dezember.
 const runningYear = () => {
   const rents = [{ from: '2026-01', monthlyCents: 50000 }]
