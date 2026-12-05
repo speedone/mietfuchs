@@ -3,7 +3,7 @@
 // Steuer bleiben unberührt.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CostItem, DepositEntry, DepositStatementInfo, HeatingPlant, PaymentListItem, RentLedger, RentStatementView, Settlement, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
+import type { CostItem, DepositEntry, DepositStatementInfo, HeatingPlant, PaymentListItem, RentLedger, RentStatementView, Settlement, SettlementClaims, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
 import { errorFrom, startServer, withEnv, type Server } from '../testing/api.ts'
 import { journalOf, newest, revert } from '../testing/revert.ts'
 
@@ -439,6 +439,54 @@ test('#791: Auskunft zur Aufstellung nennt den offenen Rest der letzten Abrechnu
     assert.deepEqual(done?.last, { label: '2025', balanceCents: balance, openCents: 0 })
   })
 })
+
+// Integrationsdurchsicht 0.21 S2: Die Auskunft las die offenen Posten ohne die nach dem Abschluss gezahlten
+// Vorauszahlungen (#790, `withLaterPrepayments`). Angesetzt sind die damals gezahlten 1.650 €, die Dezember-Vorauszahlung
+// geht im März mit Monat ein: Der Mieter hat die Nachzahlung von 350 € gezahlt, der Vermieter schuldet die nachgezahlten
+// 150 €. Die Aufstellung sagte „Nachzahlung 350,00 €, erledigt“.
+test('#791/#790: Auskunft zur Aufstellung nennt den offenen Rest wie die offenen Posten, auch nach dem Abschluss Nachgezahltes', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const unit = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })
+  const t = await post<Tenancy>(s, '/api/tenancies', { unitId: unit.id, tenantName: 'Mieter EG', persons: 1, start: '2025-01-01', end: '2026-04-30', depositCents: 210000,
+    prepayments: [{ from: '2025-01', monthlyCents: 15000 }], prepaymentOverrides: { '2025-01': 165000 }, baseRents: [{ from: '2025-01', monthlyCents: 70000 }] })
+  const rent = (date: string, month: string) => post(s, '/api/payments', { tenancyId: t.id, date, amountCents: 85000, designatedMonth: month })
+  for (let m = 1; m <= 11; m++) await rent(`2025-${String(m).padStart(2, '0')}-03`, `2025-${String(m).padStart(2, '0')}`)
+  await post(s, '/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 200000, key: 'area' })
+  assert.equal((await send(s, 'POST', '/api/settlement/2025-01/close', {})).status, 201)
+  assert.equal((await send(s, 'PUT', '/api/settlement/2025-01/close', { sentAt: '2026-02-20' })).status, 200)
+  await rent('2026-01-03', '2026-01')
+  await rent('2026-02-03', '2026-02')
+  await post(s, '/api/payments', { tenancyId: t.id, date: '2026-02-25', amountCents: 35000, kind: 'settlement' })
+  await rent('2026-03-03', '2025-12')
+  await rent('2026-04-03', '2026-04')
+  await post(s, '/api/deposit-entries', { tenancyId: t.id, kind: 'received', date: '2025-01-02', amountCents: 210000 })
+  const claim = (await s.api<SettlementClaims>('/api/settlement-claims')).claims.find((c) => c.tenancyId === t.id) ?? assert.fail('Posten fehlt')
+  assert.deepEqual([claim.dueCents, claim.openCents, claim.laterPrepaymentCents], [35000, -15000, 15000])
+  const [info] = await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')
+  // Im Vorzeichen des Saldos (Guthaben positiv): der Vermieter schuldet 150 €.
+  assert.deepEqual(info?.last, { label: '2025', balanceCents: -35000, openCents: -claim.openCents })
+}))
+
+// Integrationsdurchsicht 0.21 K2: November und Dezember 2025 unbezahlt (je 700 € Kaltmiete und 150 € Vorauszahlung),
+// abgeschlossen mit der Wahl aus #790. Bei „gezahlte ansetzen“ stecken die offenen Vorauszahlungen schon in der
+// Nachzahlung (`inStatement`); zur Miete gehört nur die Kaltmiete. Bei „vereinbarte ansetzen“ fehlen sie in der Abrechnung
+// (`creditedAsPaid`) und bleiben offene Miete.
+for (const [choice, openRent] of [['paid', 140000], ['agreed', 170000]] as const) {
+  test(`#790/#228: offene Miete für die Warnung beim Verrechnen nach der Wahl „${choice}“`, () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+    const unit = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })
+    const t = await post<Tenancy>(s, '/api/tenancies', { unitId: unit.id, tenantName: 'Mieter EG', persons: 1, start: '2025-01-01', end: '2025-12-31', depositCents: 210000,
+      prepayments: [{ from: '2025-01', monthlyCents: 15000 }], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 70000 }] })
+    for (let m = 1; m <= 10; m++) await post(s, '/api/payments', { tenancyId: t.id, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: 85000 })
+    await post(s, '/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 200000, key: 'area' })
+    await post(s, '/api/deposit-entries', { tenancyId: t.id, kind: 'received', date: '2025-01-02', amountCents: 210000 })
+    const asked = await send(s, 'POST', '/api/settlement/2025-01/close', {})
+    assert.equal(asked.status, 409, await asked.clone().text())
+    const token = ((await asked.json()) as { prepaymentToken?: string }).prepaymentToken ?? assert.fail('keine Rückfrage')
+    assert.equal((await send(s, 'POST', '/api/settlement/2025-01/close', { prepaymentChoice: { token, choices: { [t.id]: choice } } })).status, 201)
+    assert.equal((await send(s, 'PUT', '/api/settlement/2025-01/close', { sentAt: '2026-02-20' })).status, 200)
+    const [info] = await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')
+    assert.equal(info?.openRentCents, openRent)
+  }))
+}
 
 // Durchsicht W1: Ein langes Mietverhältnis, erst seit Kurzem mit Mietfuchs abgerechnet. „Steht noch aus“ nennt nur
 // Zeiträume, deren Abrechnungsfrist (§ 556 Abs. 3 Satz 2 BGB) noch läuft; für ältere ist eine Nachforderung ausgeschlossen.

@@ -1719,12 +1719,17 @@ app.get('/api/deposit-entries/statements', async (req, res) => {
     // aus Vorjahren stehen unter `carriedOnly`.
     const { snapshot, options } = await ledgerInputOf(db, req, Number(today().slice(0, 4)))
     const ledger = rentLedger(snapshot, options)
+    // Ohne die offenen Vorauszahlungen, die eine erteilte Abrechnung schon im Saldo führt (`inStatement`, etwa nach
+    // „gezahlte ansetzen“, #790): Sie stecken in der Nachzahlung, nicht in der Miete (Integrationsdurchsicht 0.21 K2).
+    const inStatement = (list: readonly NotDemandable[]): number => list.reduce((a, n) => a + (n.reason === 'inStatement' ? n.cents : 0), 0)
     const openRent = new Map<string, number>([
-      ...ledger.rows.map((r): [string, number] => [r.tenancyId, Math.max(0, -r.closingBalanceCents)]),
-      ...ledger.carriedOnly.map((c): [string, number] => [c.tenancyId, c.openCents + c.notDemandableCents]),
+      ...ledger.rows.map((r): [string, number] => [r.tenancyId, Math.max(0, -r.closingBalanceCents - inStatement(r.notDemandable))]),
+      ...ledger.carriedOnly.map((c): [string, number] => [c.tenancyId, Math.max(0, c.openCents + c.notDemandableCents - inStatement(c.notDemandable))]),
     ])
-    // #791: der offene Rest der letzten Abrechnung aus den offenen Posten (#763), im Vorzeichen des Saldos (Guthaben positiv)
-    const openClaims = new Map(claimsOfStock(await readStock(db)).open.map((o): [string, number] => [o.key, -o.openCents]))
+    // #791: der offene Rest der letzten Abrechnung aus den offenen Posten (#763), im Vorzeichen des Saldos (Guthaben positiv),
+    // mit den nach dem Abschluss gezahlten Vorauszahlungen wie Mietkonto, Cockpit und Kontoauszug (#790, Integrationsdurchsicht
+    // 0.21 S2). Der Rest kann das Vorzeichen des Saldos wechseln: Nachzahlung bezahlt, der Vermieter schuldet das Nachgezahlte.
+    const openClaims = new Map(claimsOfStock(withLaterPrepayments(await readStock(db), today())).open.map((o): [string, number] => [o.key, -o.openCents]))
     return depositStatements(db, await propertyOf(db, req), today(), openRent, openClaims)
   }))
 })

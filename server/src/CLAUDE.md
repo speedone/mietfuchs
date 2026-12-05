@@ -1027,9 +1027,11 @@ Cockpit und Hinweis der Steuer.
 - **Der Einbehalt beim Auszug ist keine Buchung**: `tenancies.deposit_hold_cents`/`deposit_hold_note` (Betrag nur mit
   Grund, `DepositHoldError`). Die Aufstellung zum Auszug (client/src/depositSettlement.ts) zieht ihn vom Stand ab,
   höchstens bis 0. `GET /api/deposit-entries/statements` liefert je Mietverhältnis die letzte abgeschlossene Abrechnung
-  (aus dem eingefrorenen Stand) und die Zeiträume seiner Wohnzeit ohne Abschluss, deren Frist noch läuft; getrennt
+  (aus dem eingefrorenen Stand) mit dem offenen Rest aus den offenen Posten (`openCents`, #791, mit `withLaterPrepayments`
+  wie Mietkonto und Cockpit, also auch mit gewechseltem Vorzeichen) und die Zeiträume seiner Wohnzeit ohne Abschluss, deren Frist noch läuft; getrennt
   abgerechnete Heizperioden einer Anlage, die die Wohnung versorgt (Weg d), als `lastHeating` und „Heizkosten …“.
-  Dazu `openRentCents` aus dem Mietkonto des laufenden Jahres (Endsaldo zum 31.12. als Schuld, auch noch nicht Fälliges): Das
+  Dazu `openRentCents` aus dem Mietkonto des laufenden Jahres (Endsaldo zum 31.12. als Schuld, auch noch nicht Fälliges,
+  ohne offene Vorauszahlungen, die eine erteilte Abrechnung schon im Saldo führt, `inStatement`): Das
   Seitenfenster fragt nach, bevor eine Verrechnung mit Miete darüber hinausgeht.
 - **Gedruckt ist die Aufstellung ein Brief** (client/src/depositLetter.ts, components/DepositLetter.tsx): `LetterHead`
   mit Absender (`effectiveLandlord`), Anschrift (`recipientLines`), Ort und Datum, Betreff mit Wohnung und Objekt, die

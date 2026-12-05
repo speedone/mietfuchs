@@ -470,9 +470,12 @@ export type DepositForm = 'account' | 'pledged' | 'guarantee' | 'other'
 // des Mietverhältnisses mit ihrem Saldo (über 0 Guthaben), ebenso die jüngste getrennte Heizkostenabrechnung einer
 // Anlage (Weg d, docs/heizung.md), und die Zeiträume, in denen es wohnte und die noch nicht abgeschlossen sind, je als
 // Bezeichnung des Zeitraums (getrennte Heizperioden als „Heizkosten …“). `openRentCents`: was laut Mietkonto des laufenden
-// Jahres bis zu seinem Ende geschuldet ist, auch noch nicht Fälliges (Endsaldo als Schuld), für die Warnung vor einer
+// Jahres bis zu seinem Ende geschuldet ist, auch noch nicht Fälliges (Endsaldo als Schuld, ohne die offenen
+// Vorauszahlungen, die eine erteilte Abrechnung schon im Saldo führt, Grund `inStatement`), für die Warnung vor einer
 // Verrechnung mit Miete darüber hinaus. `openCents` (#791): was davon laut offenen Posten (#763) noch offen ist, im
-// Vorzeichen von `balanceCents`; 0, wenn bezahlt bzw. ausgezahlt.
+// Vorzeichen von `balanceCents` (über 0 schuldet der Vermieter); 0, wenn bezahlt bzw. ausgezahlt. Mit den nach dem
+// Abschluss gezahlten Vorauszahlungen (#790) kann es das Vorzeichen wechseln: Nachzahlung bezahlt, der Vermieter schuldet
+// das Nachgezahlte.
 export type DepositStatementInfo = {
   tenancyId: string
   last: { label: string; balanceCents: number; openCents: number } | null

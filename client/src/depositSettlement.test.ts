@@ -64,6 +64,15 @@ test('letzte Abrechnung: offener Rest, erledigt oder ausgeglichen', () => {
   expect(line(null, { label: '2024/2025', balanceCents: 4000, openCents: 1500 })[1]).toBe('Heizkostenabrechnung 2024/2025: Guthaben 40,00 €, davon offen 15,00 €')
 })
 
+// Integrationsdurchsicht 0.21 S2: Nach dem Abschluss gezahlte Vorauszahlungen (#790) stehen dem Mieter zu. Hat er die
+// Nachzahlung bezahlt, schuldet der Vermieter den Rest; die Zeile sagt, wer wem schuldet, statt „davon offen“.
+test('letzte Abrechnung: der offene Rest wechselt das Vorzeichen', () => {
+  const line = (last: DepositStatementInfo['last']) => depositSettlement(TENANCY, ENTRIES, { ...INFO, last }, TODAY)?.lastStatement?.replace(/\u00a0/g, ' ') ?? null
+  expect(line({ label: '2025', balanceCents: -35000, openCents: 15000 })).toBe('Nebenkostenabrechnung 2025: Nachzahlung 350,00 €, bezahlt; jetzt schulden Sie dem Mieter 150,00 €')
+  expect(line({ label: '2025', balanceCents: 9500, openCents: -2000 })).toBe('Nebenkostenabrechnung 2025: Guthaben 95,00 €, ausgezahlt; jetzt schuldet der Mieter Ihnen 20,00 €')
+  expect(line({ label: '2025', balanceCents: 0, openCents: 15000 })).toBe('Nebenkostenabrechnung 2025: ausgeglichen; jetzt schulden Sie dem Mieter 150,00 €')
+})
+
 test('keine Aufstellung vor dem Auszug, ohne Mietende oder ohne Buchung', () => {
   expect(depositSettlement({ ...TENANCY, end: '2026-01-16' }, ENTRIES, INFO, TODAY)).toBeNull()
   expect(depositSettlement({ ...TENANCY, end: null }, ENTRIES, INFO, TODAY)).toBeNull()
