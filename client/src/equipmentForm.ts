@@ -4,7 +4,7 @@
 // shared/equipment.ts und shared/maintenance/catalog.ts; der Server prüft alles noch einmal.
 import {
   CONDITION_LABELS, EQUIPMENT_LABEL_MAX, EQUIPMENT_NOTE_MAX, EQUIPMENT_QUANTITY_MAX, EQUIPMENT_QUESTIONS, EQUIPMENT_TEXT_MAX,
-  FUEL_LABELS, OWNERSHIP_LABELS, RESPONSIBLE_LABELS, SMOKE_ALARM_MODE_LABELS, effectiveResponsible, endOf, isFullDay, isPartialDate, isRemoved, startOf,
+  FUEL_LABELS, OWNERSHIP_LABELS, RESPONSIBLE_LABELS, SMOKE_ALARM_MODE_LABELS, UNIT_COUNT_ANSWERS, effectiveResponsible, endOf, isFullDay, isPartialDate, isRemoved, startOf,
 } from '../../shared/equipment.ts'
 import { EQUIPMENT_KINDS, kindSpec } from '../../shared/maintenance/catalog.ts'
 import type {
@@ -31,15 +31,22 @@ const optionsOf = <T extends string>(labels: Readonly<Record<T, string>>): Optio
 export const OWNERSHIP_OPTIONS: readonly Option<EquipmentOwnership | ''>[] = [{ value: '', label: 'Nicht angegeben' }, ...optionsOf(OWNERSHIP_LABELS)]
 export const CONDITION_OPTIONS: readonly Option<EquipmentCondition | ''>[] = [{ value: '', label: 'Nicht angegeben' }, ...optionsOf(CONDITION_LABELS)]
 
-// Die Zuständigkeit: leer ist die Voreinstellung, deren Ergebnis die Auswahl nennt.
-export function responsibleOptions(form: Pick<EquipmentFormState, 'ownership'>, unitId: string | null, propertyKind: PropertyKind | null | undefined): readonly Option<EquipmentResponsible | ''>[] {
+// Die Zuständigkeit: leer ist die Voreinstellung, deren Ergebnis die Auswahl nennt. Dieselbe Angabe steht nicht noch
+// einmal ausdrücklich da (Praxisrunde A: „Vermieter (Vorgabe)“ neben „Vermieter“), außer sie ist so gespeichert.
+export function responsibleOptions(form: Pick<EquipmentFormState, 'ownership'> & Partial<Pick<EquipmentFormState, 'responsible'>>, unitId: string | null, propertyKind: PropertyKind | null | undefined): readonly Option<EquipmentResponsible | ''>[] {
   const fallback = effectiveResponsible({ responsible: null, ownership: form.ownership === '' ? null : form.ownership, unitId }, propertyKind)
-  return [{ value: '', label: `${fallback === 'community' ? 'Gemeinschaft' : RESPONSIBLE_LABELS[fallback]} (Vorgabe)` }, ...optionsOf(RESPONSIBLE_LABELS)]
+  const rest = optionsOf(RESPONSIBLE_LABELS).filter((o) => o.value !== fallback || form.responsible === fallback)
+  return [{ value: '', label: `${fallback === 'community' ? 'Gemeinschaft' : RESPONSIBLE_LABELS[fallback]} (Vorgabe)` }, ...rest]
 }
 
-// Die Antwort auf eine Frage als Auswahl; leer heißt „Weiß ich nicht“ (Entwurf 4.3). Zahlen sind ein Eingabefeld.
-export function answerOptions(question: keyof EquipmentAnswers): readonly Option<string>[] | null {
-  const unknown = { value: '', label: 'Weiß ich nicht' }
+// Die Antwort auf eine Frage als Auswahl; leer heißt „Weiß ich nicht“ (Entwurf 4.3). Zahlen sind ein Eingabefeld. Geben
+// die angelegten Wohnungen die Antwort (`UNIT_COUNT_ANSWERS`), nennt der leere Eintrag sie („Ja, laut 6 Wohnungen“).
+export function answerOptions(question: keyof EquipmentAnswers, stock?: { unitCount: number; propertyKind: PropertyKind | null | undefined }): readonly Option<string>[] | null {
+  const derive = question === 'buildingUnits6Plus' || question === 'buildingUnits3Plus' ? UNIT_COUNT_ANSWERS[question] : undefined
+  const derived = derive && stock && stock.propertyKind !== 'etw' && stock.unitCount > 0
+    ? `${derive(stock.unitCount) ? 'Ja' : 'Nein'}, laut ${stock.unitCount} ${stock.unitCount === 1 ? 'Wohnung' : 'Wohnungen'}`
+    : null
+  const unknown = { value: '', label: derived ?? 'Weiß ich nicht' }
   const spec = EQUIPMENT_QUESTIONS[question]
   if (spec.type === 'yesNo') return [unknown, { value: 'yes', label: 'Ja' }, { value: 'no', label: 'Nein' }]
   if (spec.type === 'fuel') return [unknown, ...optionsOf(FUEL_LABELS)]

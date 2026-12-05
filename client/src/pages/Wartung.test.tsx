@@ -157,3 +157,19 @@ test('Bearbeiten holt den Datensatz beim Öffnen frisch', async () => {
   await vi.waitFor(() => expect(sent.some((x) => x.method === 'PUT')).toBe(true))
   expect(sent.find((x) => x.method === 'PUT')?.body).toMatchObject({ ifUnchanged: { label: 'Küche aus dem anderen Fenster' } })
 })
+
+// Praxisrunde A: Die Fragen, die über Pflichten entscheiden, stehen offen da; die Zahl der Wohnungen beantwortet
+// Mietfuchs selbst (überschreibbar); beim Anlegen fragt das Fenster nach der letzten Prüfung.
+test('Gerät anlegen: Fragen offen, Zahl der Wohnungen vorbelegt, letzte Prüfung gefragt', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  await screen.findByRole('table', { name: 'Ausstattung: Ganzes Haus' })
+  fireEvent.click(screen.getByRole('button', { name: '+ Gerät anlegen' }))
+  const drawer = await screen.findByRole('dialog')
+  fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'heating' } })
+  const units6 = within(drawer).getByLabelText(/mindestens \d+ Wohnungen/) as HTMLSelectElement
+  expect(units6.closest('details')).toBeNull()
+  expect(units6.selectedOptions[0]?.textContent).toBe('Nein, laut 2 Wohnungen')
+  expect(within(drawer).getByLabelText(/^Wann zuletzt geprüft bzw\. gewartet\?/)).toBeTruthy()
+  const responsible = within(drawer).getByLabelText(/^Zuständig/) as HTMLSelectElement
+  expect([...responsible.options].filter((o) => o.textContent?.startsWith('Vermieter')).length).toBe(1)
+})

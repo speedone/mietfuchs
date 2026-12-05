@@ -5,6 +5,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { ActionMenu } from '../components/ActionMenu'
+import DisclosureButton from '../components/DisclosureButton'
 import Card from '../components/Card'
 import { CalendarFileCard } from '../components/CalendarCards'
 import DutySettingsDrawer from '../components/DutySettingsDrawer'
@@ -209,16 +210,16 @@ export function DutyGroupCard({ group: g, onSet, onWork, onDocument, onDone }: {
             }
             const shown = open.has(b.id)
             const unitsWord = b.where.endsWith('Wohnungen') ? 'Wohnungen' : 'Geräte'
+            const domId = `duty-bundle-${g.key}-${b.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`
             return (
               <Fragment key={b.id}>
                 <tr data-duty-bundle={b.id}>
-                  <td data-label="Prüfung">{badge(b.level)}{b.title}{b.note && <p className="muted m-0">{b.note}</p>}</td>
+                  <td data-label="Prüfung">{badge(b.level)}<span id={`${domId}-title`}>{b.title}<span className="sr-only">{`, ${b.where}`}</span></span>{b.note && <p className="muted m-0">{b.note}</p>}</td>
                   <td data-label="Wo">
                     {b.where}
                     <br />
-                    <button type="button" className="btn small ghost" aria-expanded={shown} onClick={() => toggle(b.id)}>
-                      {shown ? `${unitsWord} ausblenden` : `${unitsWord} zeigen`}<span className="sr-only">{`: ${b.title}`}</span>
-                    </button>
+                    <DisclosureButton open={shown} onToggle={() => toggle(b.id)} className="btn small ghost" describedBy={`${domId}-title`}
+                      closedLabel={`${unitsWord} zeigen`} openLabel={`${unitsWord} ausblenden`} />
                   </td>
                   <td data-label="Termin">{b.when}</td>
                   <td data-label="Grundlage">{b.basis}</td>
@@ -231,7 +232,7 @@ export function DutyGroupCard({ group: g, onSet, onWork, onDocument, onDone }: {
                   </td>
                 </tr>
                 {shown && b.rows.map((r) => (
-                  <tr key={r.id} data-duty={r.id} className="sub-row">
+                  <tr key={r.id} data-duty={r.id}>
                     <td data-label="Prüfung"><span className="muted">↳ </span>{r.item.unitName ?? r.item.equipmentLabel}</td>
                     <td data-label="Wo">{r.where}</td>
                     <td data-label="Termin">{r.when === b.when ? '' : r.when}</td>

@@ -54,6 +54,14 @@ const LEGIONELLA = latest(trinkwvLegionella)
 const MIN_KW = latest(bimschvMeasurementOilGas).minKw
 const MIN_UNITS = latest(gmodgHeatingCheck).minUnits
 
+// Fragen, deren Antwort die angelegten Wohnungen geben (Praxisrunde A): Das Formular belegt „Weiß ich nicht“ mit der
+// Antwort aus der Zahl der Wohnungen vor (überschreibbar), wie `dutiesOf` ohne Antwort rechnet. Nicht bei einer
+// Eigentumswohnung (die Wohnungen des Gebäudes stehen nicht im Objekt).
+export const UNIT_COUNT_ANSWERS: Readonly<Partial<Record<'buildingUnits6Plus' | 'buildingUnits3Plus', (units: number) => boolean>>> = {
+  buildingUnits6Plus: (units) => units >= MIN_UNITS,
+  buildingUnits3Plus: (units) => units > LEGIONELLA.maxUnitsExempt,
+}
+
 export type QuestionType = 'yesNo' | 'fuel' | 'mode' | 'count'
 export type QuestionSpec = { readonly text: string; readonly type: QuestionType; readonly max?: number }
 export const EQUIPMENT_QUESTIONS: Readonly<Record<keyof EquipmentAnswers, QuestionSpec>> = {

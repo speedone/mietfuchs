@@ -34,6 +34,22 @@ describe('Auswahlfelder der Ausstattung', () => {
     expect(responsibleOptions({ ownership: 'tenant' }, 'u1', 'mfh')[0].label).toBe('Mieter (Vorgabe)')
     expect(responsibleOptions({ ownership: '' }, null, 'etw')[0].label).toBe('Gemeinschaft (Vorgabe)')
   })
+
+  // Praxisrunde A: „Vermieter (Vorgabe)“ und „Vermieter“ standen beide da. Die Vorgabe steht nur einmal, außer sie ist
+  // ausdrücklich gespeichert (dann zeigt die Auswahl den gespeicherten Wert).
+  it('nennt die Vorgabe nicht ein zweites Mal', () => {
+    const labels = responsibleOptions({ ownership: '', responsible: '' }, 'u1', 'mfh').map((o) => o.label)
+    expect(labels.filter((l) => l.startsWith('Vermieter'))).toEqual(['Vermieter (Vorgabe)'])
+    expect(responsibleOptions({ ownership: '', responsible: 'landlord' }, 'u1', 'mfh').some((o) => o.value === 'landlord')).toBe(true)
+  })
+
+  // Praxisrunde A: Fragen, deren Antwort die angelegten Wohnungen geben, sind vorbelegt (überschreibbar).
+  it('beantwortet die Zahl der Wohnungen aus den angelegten Wohnungen', () => {
+    expect(answerOptions('buildingUnits6Plus', { unitCount: 6, propertyKind: 'mfh' })?.[0]?.label).toBe('Ja, laut 6 Wohnungen')
+    expect(answerOptions('buildingUnits3Plus', { unitCount: 2, propertyKind: 'mfh' })?.[0]?.label).toBe('Nein, laut 2 Wohnungen')
+    expect(answerOptions('buildingUnits6Plus', { unitCount: 1, propertyKind: 'etw' })?.[0]?.label).toBe('Weiß ich nicht')
+    expect(answerOptions('showers', { unitCount: 6, propertyKind: 'mfh' })?.[0]?.label).toBe('Weiß ich nicht')
+  })
 })
 
 describe('„Eingebaut seit“', () => {

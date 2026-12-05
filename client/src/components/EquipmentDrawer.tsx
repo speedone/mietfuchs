@@ -21,7 +21,7 @@ import Field from './Field'
 
 const hasExtras = (f: EquipmentFormState): boolean =>
   f.label !== '' || f.manufacturer !== '' || f.model !== '' || f.condition !== '' || f.ownership !== '' || f.responsible !== ''
-  || f.heatingPlantId !== '' || f.note !== '' || f.removedOn !== '' || Object.values(f.answers).some((v) => v !== '')
+  || f.heatingPlantId !== '' || f.note !== '' || f.removedOn !== ''
 
 export default function EquipmentDrawer({ propertyId, propertyKind, units, tenancies, plants, eq, unitId: initialUnit = null, removeOn, onSaved, onClose, onStale }: {
   propertyId: string | null
@@ -54,6 +54,8 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
       setForm(removeOn ? { ...next, removedOn: removeOn } : next)
     },
   })
+  // Die Zahl der Wohnungen beantwortet Fragen wie „mindestens 6 Wohnungen?“ vor (Praxisrunde A); Zimmer zählen nicht.
+  const stock = { unitCount: units.filter((u) => !u.parentUnitId).length, propertyKind }
   const errors = useFormError<EquipmentField>()
   const saving = useSaving()
   const toast = useToast()
@@ -69,7 +71,7 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
     const result = equipmentFormBody(form)
     if ('problems' in result) {
       errors.report(result.problems)
-      if (result.problems.some((p) => p.field !== 'quantity' && p.field !== 'installedOn' && p.field !== 'kind')) setExtrasOpen(true)
+      if (result.problems.some((p) => p.field !== 'quantity' && p.field !== 'installedOn' && p.field !== 'kind' && p.field !== 'answers')) setExtrasOpen(true)
       return
     }
     const body = { ...result.body, unitId: unitOrNull }
@@ -122,6 +124,30 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
           <Field label="Wann zuletzt geprüft bzw. gewartet?" width="s" hint="Leer heißt: weiß ich nicht. Dann steht die Prüfung unter „Datum der letzten Prüfung fehlt“, nicht als überfällig.">
             <input type="date" value={form.lastDoneOn} onChange={(e) => set({ lastDoneOn: e.target.value })} />
           </Field>
+        )}
+        {spec.questions.length > 0 && (
+          <fieldset className="field-group">
+            <legend>Angaben, die über Prüfungen entscheiden</legend>
+        {spec.questions.map((q) => {
+          const options = answerOptions(q, stock)
+          const value = form.answers[q] ?? ''
+          const setAnswer = (v: string) => set({ answers: { ...form.answers, [q]: v } })
+          return (
+            <Field key={q} label={EQUIPMENT_QUESTIONS[q].text} {...(options ? {} : { width: 's' as const, ...errors.field('answers') })} hint={options ? undefined : 'Leer heißt „Weiß ich nicht“.'}>
+              {options
+                ? (
+                  <select value={value} onChange={(e) => {
+                    const v = options.find((o) => o.value === e.target.value)?.value
+                    if (v !== undefined) setAnswer(v)
+                  }}>
+                    {(options.some((o) => o.value === value) ? options : [...options, { value, label: value }]).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                )
+                : <input inputMode="decimal" value={value} onChange={(e) => setAnswer(e.target.value)} />}
+            </Field>
+          )
+        })}
+          </fieldset>
         )}
         <details open={extrasOpen} onToggle={(e) => setExtrasOpen(e.currentTarget.open)}>
           <summary>Weitere Angaben</summary>
@@ -188,25 +214,6 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
                 </select>
               </Field>
             )}
-            {spec.questions.map((q) => {
-              const options = answerOptions(q)
-              const value = form.answers[q] ?? ''
-              const setAnswer = (v: string) => set({ answers: { ...form.answers, [q]: v } })
-              return (
-                <Field key={q} label={EQUIPMENT_QUESTIONS[q].text} {...(options ? {} : { width: 's' as const, ...errors.field('answers') })} hint={options ? undefined : 'Leer heißt „Weiß ich nicht“.'}>
-                  {options
-                    ? (
-                      <select value={value} onChange={(e) => {
-                        const v = options.find((o) => o.value === e.target.value)?.value
-                        if (v !== undefined) setAnswer(v)
-                      }}>
-                        {(options.some((o) => o.value === value) ? options : [...options, { value, label: value }]).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                      </select>
-                    )
-                    : <input inputMode="decimal" value={value} onChange={(e) => setAnswer(e.target.value)} />}
-                </Field>
-              )
-            })}
             <Field label="Ausgebaut am" width="s" {...errors.field('removedOn')} hint="Jahr, Monat oder Tag. Ein ausgebautes Gerät bleibt im Verlauf und steht unter „Ausgebaute zeigen“.">
               <input value={form.removedOn} onChange={(e) => set({ removedOn: e.target.value })} />
             </Field>
