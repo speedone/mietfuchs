@@ -3,7 +3,7 @@
 // `role="img"` mit Namen und darunter immer die Tabelle derselben Zahlen.
 import { afterEach, describe, expect, test } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
-import Chart, { barHeight, chartDomain, chartTicks, fitLabel } from './Chart'
+import Chart, { barHeight, chartDomain, chartTicks, fitLabel, labelStride, plotLeft } from './Chart'
 import { fmtEuro } from '../api'
 
 afterEach(cleanup)
@@ -25,6 +25,23 @@ describe('Helfer', () => {
   test('Balkenhöhe proportional zum Betrag', () => {
     const ticks = chartTicks(0, 10000)
     expect(barHeight(ticks, 10000)).toBeCloseTo(2 * barHeight(ticks, 5000), 6)
+  })
+  test('kleine Höchstwerte ergeben keine doppelten Teilstriche (ganze Cent)', () => {
+    for (const max of [1, 2, 3, 5, 7]) {
+      const ticks = chartTicks(0, max)
+      expect(new Set(ticks).size).toBe(ticks.length)
+      expect(ticks.every((t) => Number.isInteger(t))).toBe(true)
+      expect(ticks[ticks.length - 1]).toBeGreaterThanOrEqual(max)
+    }
+  })
+  test('viele Spalten: nur jede n-te Beschriftung, keine überlappt', () => {
+    expect(labelStride(3, ['EG', 'OG', 'DG'])).toBe(1)
+    const many = Array.from({ length: 40 }, (_, i) => `Wohnung ${i + 1}`)
+    const stride = labelStride(many.length, many)
+    expect(stride).toBeGreaterThan(1)
+  })
+  test('der linke Rand richtet sich nach der längsten Achsenbeschriftung', () => {
+    expect(plotLeft(['0,00 €', '1,00 €'])).toBeLessThan(plotLeft(['0,00 €', '1.000.000,00 €']))
   })
   test('lange Beschriftung wird gekürzt', () => {
     expect(fitLabel('Erdgeschoss links mit Garten', 40)).toMatch(/…$/)
@@ -66,6 +83,16 @@ describe('Zeichnung', () => {
     expect(container.querySelectorAll('g[data-series="summe"] circle')).toHaveLength(3)
     const table = screen.getByRole('table', { name: 'Verlauf' })
     for (const v of [100000, 120000, 90000]) expect(table.textContent).toContain(fmtEuro(v))
+  })
+
+  test('bei vielen Spalten stehen weniger Beschriftungen als Spalten, die Tabelle nennt alle', () => {
+    const cats = Array.from({ length: 40 }, (_, i) => `Wohnung ${i + 1}`)
+    const { container } = render(<Chart kind="grouped" title="Viele" categories={cats}
+      series={[{ key: 'k', label: 'K', values: cats.map(() => 100) }]} />)
+    const labels = container.querySelectorAll('text[data-category]')
+    expect(labels.length).toBeLessThan(cats.length)
+    expect(labels.length).toBeGreaterThan(1)
+    expect(screen.getByRole('table', { name: 'Viele' }).textContent).toContain('Wohnung 40')
   })
 
   test('ein negativer Wert zeichnet nach unten von der Nulllinie, ohne negative Höhe', () => {

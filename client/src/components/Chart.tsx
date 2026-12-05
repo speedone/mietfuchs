@@ -23,9 +23,23 @@ export const colorOf = (index: number): string => CHART_COLORS[index % CHART_COL
 // Maße im Koordinatensystem des SVG; die Grafik skaliert über `viewBox` auf jede Breite.
 export const CHART_WIDTH = 480
 export const CHART_HEIGHT = 240
-const PAD = { top: 12, right: 8, bottom: 28, left: 88 }
+const PAD = { top: 12, right: 8, bottom: 28 }
 export const PLOT_HEIGHT = CHART_HEIGHT - PAD.top - PAD.bottom
-const PLOT_WIDTH = CHART_WIDTH - PAD.left - PAD.right
+const CHAR_WIDTH = 6.5 // etwa je Zeichen bei Schriftgröße 11
+
+// Der linke Rand nach der längsten Beschriftung der Achse (Abstand 6 zum Teilstrich und etwas Luft), mindestens 40.
+export const plotLeft = (tickLabels: readonly string[]): number =>
+  Math.max(40, Math.ceil(Math.max(0, ...tickLabels.map((l) => l.length)) * CHAR_WIDTH + 12))
+
+// Jede wievielte Spalte beschriftet wird: so selten, dass jede gezeigte Beschriftung mindestens acht Zeichen (bzw. ihre
+// ganze Länge, wenn kürzer) Platz hat und keine in die nächste läuft. Die Tabelle darunter nennt immer alle.
+export function labelStride(count: number, labels: readonly string[], plotWidth = CHART_WIDTH - 88 - PAD.right): number {
+  if (count <= 1) return 1
+  const slot = plotWidth / count
+  const longest = Math.max(1, ...labels.map((l) => l.length))
+  const needed = Math.min(longest, 8) * CHAR_WIDTH + 6
+  return Math.max(1, Math.ceil(needed / slot))
+}
 
 const value = (s: ChartSeries, i: number): number => s.values[i] ?? 0
 
@@ -37,11 +51,15 @@ export function chartTicks(min: number, max: number, count = 4): number[] {
   if (lo === 0 && hi === 0) hi = 100
   const raw = (hi - lo) / count
   const magnitude = 10 ** Math.floor(Math.log10(raw))
-  const step = ([1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s >= raw) ?? 10 * magnitude)
+  // Nie unter einem Cent: sonst ergäben gerundete Teilstriche bei kleinen Beträgen dieselbe Zahl mehrmals.
+  const step = Math.max(1, [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s >= raw) ?? 10 * magnitude)
   const first = Math.floor(lo / step) * step
   const last = Math.ceil(hi / step) * step
   const out: number[] = []
-  for (let t = first; t <= last + step / 2; t += step) out.push(Math.round(t))
+  for (let t = first; t <= last + step / 2; t += step) {
+    const tick = Math.round(t)
+    if (out[out.length - 1] !== tick) out.push(tick)
+  }
   return out
 }
 
@@ -81,19 +99,19 @@ export const barHeight = (ticks: readonly number[], cents: number): number => {
 
 // Beschriftung kürzen statt überlaufen: etwa 6,5 Einheiten je Zeichen bei Schriftgröße 11.
 export const fitLabel = (label: string, width: number): string => {
-  const chars = Math.max(1, Math.floor(width / 6.5))
+  const chars = Math.max(1, Math.floor(width / CHAR_WIDTH))
   return label.length <= chars ? label : `${label.slice(0, Math.max(1, chars - 1))}…`
 }
 
 type Rect = { key: string; series: number; category: number; x: number; y: number; w: number; h: number; cents: number }
 
-function bars(kind: 'grouped' | 'stacked', categories: number, series: readonly ChartSeries[], ticks: readonly number[]): Rect[] {
+function bars(kind: 'grouped' | 'stacked', categories: number, series: readonly ChartSeries[], ticks: readonly number[], left0: number): Rect[] {
   const y = scaleY(ticks)
-  const slot = PLOT_WIDTH / Math.max(1, categories)
+  const slot = (CHART_WIDTH - left0 - PAD.right) / Math.max(1, categories)
   const inner = slot * 0.7
   const out: Rect[] = []
   for (let i = 0; i < categories; i++) {
-    const left = PAD.left + slot * i + (slot - inner) / 2
+    const left = left0 + slot * i + (slot - inner) / 2
     if (kind === 'grouped') {
       const w = inner / Math.max(1, series.length)
       series.forEach((s, k) => {
@@ -120,8 +138,11 @@ export default function Chart({ kind, title, categories, series, format = fmtEur
   const { min, max } = chartDomain(kind, categories.length, series)
   const ticks = chartTicks(min, max)
   const y = scaleY(ticks)
-  const slot = PLOT_WIDTH / Math.max(1, categories.length)
-  const centerX = (i: number) => PAD.left + slot * i + slot / 2
+  const left = plotLeft(ticks.map(format))
+  const plotWidth = CHART_WIDTH - left - PAD.right
+  const slot = plotWidth / Math.max(1, categories.length)
+  const stride = labelStride(categories.length, categories, plotWidth)
+  const centerX = (i: number) => left + slot * i + slot / 2
   const sums = categories.map((_, i) => series.reduce((a, s) => a + value(s, i), 0))
   const summary = `${kind === 'line' ? 'Linien' : 'Balken'} für ${series.map((s) => s.label).join(', ')} über ${categories.length} ${categories.length === 1 ? 'Eintrag' : 'Einträge'}; die Zahlen stehen in der Tabelle darunter.`
 
@@ -134,11 +155,11 @@ export default function Chart({ kind, title, categories, series, format = fmtEur
         <g shapeRendering="crispEdges">
           {ticks.map((t) => (
             <g key={t}>
-              <line x1={PAD.left} x2={CHART_WIDTH - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeWidth={1} />
-              <text data-tick={t} x={PAD.left - 6} y={y(t)} dy="0.32em" textAnchor="end" fill="var(--muted)">{format(t)}</text>
+              <line x1={left} x2={CHART_WIDTH - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeWidth={1} />
+              <text data-tick={t} x={left - 6} y={y(t)} dy="0.32em" textAnchor="end" fill="var(--muted)">{format(t)}</text>
             </g>
           ))}
-          <line x1={PAD.left} x2={CHART_WIDTH - PAD.right} y1={y(0)} y2={y(0)} stroke="var(--text)" strokeWidth={1} />
+          <line x1={left} x2={CHART_WIDTH - PAD.right} y1={y(0)} y2={y(0)} stroke="var(--text)" strokeWidth={1} />
         </g>
         {kind === 'line'
           ? series.map((s, k) => {
@@ -157,17 +178,17 @@ export default function Chart({ kind, title, categories, series, format = fmtEur
           })
           : (
             <g shapeRendering="crispEdges">
-              {bars(kind, categories.length, series, ticks).map((r) => (
+              {bars(kind, categories.length, series, ticks, left).map((r) => (
                 <rect key={r.key} data-series={series[r.series]?.key} x={r.x} y={r.y} width={r.w} height={r.h} fill={colorOf(r.series)}>
                   <title>{`${series[r.series]?.label ?? ''}, ${categories[r.category] ?? ''}: ${format(r.cents)}`}</title>
                 </rect>
               ))}
             </g>
           )}
-        {categories.map((c, i) => (
-          <text key={i} x={centerX(i)} y={CHART_HEIGHT - PAD.bottom + 16} textAnchor="middle" fill="var(--text)">
-            {fitLabel(c, slot)}
-            {fitLabel(c, slot) !== c && <title>{c}</title>}
+        {categories.map((c, i) => i % stride === 0 && (
+          <text key={i} data-category={i} x={centerX(i)} y={CHART_HEIGHT - PAD.bottom + 16} textAnchor="middle" fill="var(--text)">
+            {fitLabel(c, slot * stride)}
+            {fitLabel(c, slot * stride) !== c && <title>{c}</title>}
           </text>
         ))}
       </svg>
