@@ -155,7 +155,7 @@ test('Rechnung aus der Arbeit (Praxisrunde B): Position aus der Vorbelegung ange
     const item = await send<CostItem>('POST', '/api/costItems', bodyOf(buildCostItemBody(form, units, PERIOD, tenancies)))
     expect(item).toMatchObject({ category: 'Nicht umlagefähig', amountCents: refund ? -30000 : 120000 })
     const fresh = (await s.api<WorkEntry[]>('/api/works')).find((w) => w.id === work.id) ?? expect.unreachable('Arbeit fehlt')
-    const link = invoiceLinkBody(fresh, item.id) ?? expect.unreachable('schon verknüpft')
+    const link = invoiceLinkBody(fresh, [item.id]) ?? expect.unreachable('schon verknüpft')
     await send('PUT', `/api/works/${work.id}`, link)
   }
   const linked = (await s.api<WorkEntry[]>('/api/works')).find((w) => w.id === work.id)

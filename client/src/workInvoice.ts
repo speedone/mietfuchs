@@ -72,8 +72,10 @@ export function invoicePeriod(rules: PeriodRules, doneOn: string): { key: string
 export const invoicePeriodNote = (fromLabel: string, toLabel: string): string | null =>
   fromLabel === toLabel ? null : `Das Abrechnungsjahr ist jetzt ${toLabel}, das Jahr der Arbeit; vorher war ${fromLabel} gewählt.`
 
-// Teilrumpf für `PUT /api/works/:id`: die Positionen der Arbeit samt der neuen, mit dem frisch gelesenen Stand.
-export function invoiceLinkBody(work: WorkEntry, costItemId: string): { costItemIds: string[]; ifUnchanged: WorkEntry } | null {
-  if (work.costItemIds.includes(costItemId)) return null
-  return { costItemIds: [...work.costItemIds, costItemId], ifUnchanged: work }
+// Teilrumpf für `PUT /api/works/:id`: die Positionen der Arbeit samt den neuen (eine aufgeteilte Rechnung bringt mehrere
+// Teile, Durchsicht S1), mit dem frisch gelesenen Stand; nichts Neues, kein Rumpf.
+export function invoiceLinkBody(work: WorkEntry, costItemIds: readonly string[]): { costItemIds: string[]; ifUnchanged: WorkEntry } | null {
+  const added = [...new Set(costItemIds)].filter((id) => !work.costItemIds.includes(id))
+  if (added.length === 0) return null
+  return { costItemIds: [...work.costItemIds, ...added], ifUnchanged: work }
 }

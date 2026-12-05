@@ -4,7 +4,7 @@
 // die bestehende Route an und verknüpft danach über `PUT /api/works/:id` mit dem frisch gelesenen Stand der Arbeit.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { Unit } from '../types'
+import type { CostItem, Unit } from '../types'
 import type { WorkEntry } from '../../../shared/types.ts'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
@@ -23,10 +23,12 @@ const work: WorkEntry = {
 }
 let sent: { url: string; method: string; body: Record<string, unknown> }[]
 let worksFail: boolean
+let existing: CostItem[]
 
 beforeEach(() => {
   sent = []
   worksFail = false
+  existing = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -34,12 +36,21 @@ beforeEach(() => {
     if (method !== 'GET') {
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
       sent.push({ url, method, body })
+      if (path === '/api/costItems/split/preview') {
+        return json({ parts: [
+          { period: `${YEAR}-01`, label: String(YEAR), days: 184, amountCents: 60000, labor35aCents: null, description: 'Leitung', needsTaxYear: false, closed: false, startYear: YEAR, endYear: YEAR },
+          { period: `${YEAR + 1}-01`, label: String(YEAR + 1), days: 181, amountCents: 64000, labor35aCents: null, description: 'Leitung', needsTaxYear: false, closed: false, startYear: YEAR + 1, endYear: YEAR + 1 },
+        ] })
+      }
+      if (method === 'POST' && path === '/api/costItems/split') return json([{ ...body, id: 'teil-1' }, { ...body, id: 'teil-2' }], 201)
       if (method === 'POST' && path === '/api/costItems') return json({ ...body, id: 'neu-1', propertyId: 'objekt-1' }, 201)
+      if (method === 'PUT' && path.startsWith('/api/costItems/')) return json({ ...existing[0], ...body })
       if (method === 'PUT' && path.startsWith('/api/works/')) return worksFail ? json({ error: 'Inzwischen geändert.', stale: true }, 409) : json(work)
       return json({ ok: true })
     }
     if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'Haus', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }])
     if (path === '/api/works') return json([work])
+    if (path === '/api/costItems') return json(existing)
     return json([])
   })
 })
@@ -79,7 +90,7 @@ test('Rechnung einer Reparatur: vorbelegt und sichtbar, angelegt über /api/cost
   fireEvent.change(within(box).getByLabelText(/^Betrag/i), { target: { value: '1.200,00' } })
   fireEvent.click(within(box).getByRole('button', { name: /^Anlegen$/ }))
   await waitFor(() => expect(sent.some((r) => r.method === 'PUT' && r.url.startsWith('/api/works/w1'))).toBe(true))
-  expect(sent.find((r) => r.method === 'POST')?.body).toMatchObject({ category: 'Nicht umlagefähig', amountCents: 120000, vendor: 'Sanitär Klein', description: 'Reparatur: Leitung im Bad' })
+  expect(sent.find((r) => r.method === 'POST')?.body).toMatchObject({ category: 'Nicht umlagefähig', amountCents: 120000, vendor: 'Sanitär Klein', description: 'Reparatur: Leitung im Bad', key: 'direct', directUnitId: 'u1' })
   expect(sent.find((r) => r.method === 'PUT')?.body).toMatchObject({ costItemIds: ['alt', 'neu-1'], ifUnchanged: { id: 'w1' } })
   const back = await screen.findByRole('button', { name: 'Zurück zum Schaden' })
   expect(back.closest('[role="status"]')?.textContent).toContain('ist angelegt und mit der Arbeit verknüpft.')
@@ -99,4 +110,32 @@ test('Erstattung der Versicherung: Gutschrift nicht umlagefähig; scheitert das 
   const status = await screen.findByText(/ist angelegt, aber nicht mit der Arbeit verknüpft/)
   expect(status.textContent).toContain('im Fenster der Arbeit unter „Kosten“')
   expect(sent.find((r) => r.method === 'POST')?.body).toMatchObject({ amountCents: -30000, description: 'Erstattung der Versicherung: Wasserfleck an der Decke Bad' })
+})
+
+test('Durchsicht S1: über zwei Zeiträume aufgeteilt, hängen beide Teile an der Arbeit (ein PUT mit beiden Kennungen)', async () => {
+  renderPage()
+  const box = await screen.findByRole('dialog', { name: 'Neue Kostenposition' })
+  fireEvent.change(within(box).getByLabelText(/^Betrag/i), { target: { value: '1.240,00' } })
+  fireEvent.change(within(box).getByLabelText(/Leistungszeitraum/), { target: { value: `${YEAR}-07-01` } })
+  fireEvent.change(within(box).getByLabelText(/^bis$/), { target: { value: `${YEAR + 1}-06-30` } })
+  fireEvent.click(within(box).getByRole('button', { name: /^Anlegen$/ }))
+  fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Rechnung aufteilen?' })).getByRole('button', { name: 'Aufteilen und speichern' }))
+  await waitFor(() => expect(sent.some((r) => r.method === 'PUT' && r.url.startsWith('/api/works/w1'))).toBe(true))
+  const puts = sent.filter((r) => r.method === 'PUT' && r.url.startsWith('/api/works/'))
+  expect(puts).toHaveLength(1)
+  expect(puts[0]?.body).toMatchObject({ costItemIds: ['alt', 'teil-1', 'teil-2'], ifUnchanged: { id: 'w1' } })
+})
+
+test('Durchsicht S2: „Stattdessen … bearbeiten“ aus der Arbeit verknüpft die vorhandene Position beim Speichern', async () => {
+  existing = [{ id: 'da', propertyId: 'objekt-1', period: `${YEAR}-01`, category: 'Nicht umlagefähig', description: 'Reparatur: Leitung im Bad', vendor: 'Sanitär Klein', amountCents: 120000, key: 'direct', directUnitId: 'u1' } as CostItem]
+  renderPage()
+  const box = await screen.findByRole('dialog', { name: 'Neue Kostenposition' })
+  fireEvent.change(within(box).getByLabelText(/^Betrag/i), { target: { value: '1.200,00' } })
+  fireEvent.click(within(box).getByRole('button', { name: /^Anlegen$/ }))
+  fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Dieselbe Rechnung?' })).getByRole('button', { name: /Stattdessen/ }))
+  const edit = await screen.findByRole('dialog', { name: 'Kostenposition bearbeiten' })
+  fireEvent.click(within(edit).getByRole('button', { name: /^Speichern$/ }))
+  await waitFor(() => expect(sent.some((r) => r.method === 'PUT' && r.url.startsWith('/api/works/w1'))).toBe(true))
+  expect(sent.find((r) => r.method === 'PUT' && r.url.startsWith('/api/works/'))?.body).toMatchObject({ costItemIds: ['alt', 'da'] })
+  expect((await screen.findByRole('button', { name: 'Zurück zum Schaden' })).closest('[role="status"]')?.textContent).toContain('ist gespeichert und mit der Arbeit verknüpft.')
 })

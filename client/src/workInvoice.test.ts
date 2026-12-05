@@ -49,7 +49,9 @@ describe('Abrechnungsjahr', () => {
 describe('Verknüpfen', () => {
   it('hängt die neue Position an, mit dem gesehenen Stand der Arbeit; doppelt nie', () => {
     const w = work({ costItemIds: ['alt'] })
-    expect(invoiceLinkBody(w, 'neu')).toEqual({ costItemIds: ['alt', 'neu'], ifUnchanged: w })
-    expect(invoiceLinkBody(w, 'alt')).toBeNull()
+    expect(invoiceLinkBody(w, ['neu'])).toEqual({ costItemIds: ['alt', 'neu'], ifUnchanged: w })
+    expect(invoiceLinkBody(w, ['alt'])).toBeNull()
+    // Durchsicht S1: die Teile einer aufgeteilten Rechnung in einem Rumpf
+    expect(invoiceLinkBody(w, ['alt', 'teil-1', 'teil-2', 'teil-1'])).toEqual({ costItemIds: ['alt', 'teil-1', 'teil-2'], ifUnchanged: w })
   })
 })

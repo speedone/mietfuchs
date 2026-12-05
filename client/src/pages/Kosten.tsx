@@ -791,18 +791,23 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
             confirmPaidOn = true
           }
         }
+        // Die Kennungen der Teile, für die Verknüpfung mit einer Arbeit (Durchsicht S1)
+        const partIds: string[] = []
         try {
-          const done = await sendConfirmed((b) => api(withProperty(editing ? `/api/costItems/${form.id}/split` : '/api/costItems/split', propertyId), { method: editing ? 'PUT' : 'POST', body: b }), bodyOf())
+          const done = await sendConfirmed(async (b) => {
+            const saved: unknown = await api(withProperty(editing ? `/api/costItems/${form.id}/split` : '/api/costItems/split', propertyId), { method: editing ? 'PUT' : 'POST', body: b })
+            if (Array.isArray(saved)) for (const part of saved as unknown[]) if (typeof part === 'object' && part !== null && 'id' in part && typeof part.id === 'string') partIds.push(part.id)
+          }, bodyOf())
           if (!done) return
         } catch (e) {
           refused(e)
           return
         }
         const desc = form.description.trim()
-        await afterSaved(form, editing, null)
+        const noted = await afterSaved(form, editing, null, partIds)
         setForm(null)
         await load()
-        toast(`„${desc}“ auf ${parts.length} Abrechnungszeiträume aufgeteilt.`)
+        if (!noted) toast(`„${desc}“ auf ${parts.length} Abrechnungszeiträume aufgeteilt.`)
         return
       }
     }
@@ -851,7 +856,9 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   // Nach dem Speichern einer Position mit Beleg (#490 PR 3): das Rechnungsdatum am Beleg, wenn es sich geändert hat (ein
   // Vorschlag aus dem Beleg, der stehen blieb, ebenso). Eine neue Position nimmt den Beleg aus der Warteschlange
   // („Gespeichert, nicht ausgewertet“ ist erledigt); aus dem Beleg geöffnet, sagt die Seite danach, dass er gebucht ist.
-  async function afterSaved(saved: ItemForm, editing: boolean, createdId: string | null): Promise<boolean> {
+  // Aus einer Arbeit geöffnet (Praxisrunde B), hängen danach die neue Position, die Teile einer aufgeteilten (`partIds`) oder
+  // die stattdessen bearbeitete vorhandene Position (Durchsicht S2) an der Arbeit.
+  async function afterSaved(saved: ItemForm, editing: boolean, createdId: string | null, partIds: readonly string[] = []): Promise<boolean> {
     const file = saved.invoiceFile
     if (file && dateDraft?.file === file && dateDraft.value !== dateDraft.stored && !(editing && dateDraft.suggested)) {
       try {
@@ -862,8 +869,9 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
       }
     }
     if (!editing && file) forgetFile(file)
-    if (!editing && fromWork && createdId) {
-      setBookedNote({ text: await linkToWork(fromWork, createdId, saved.description.trim()), itemId: createdId, work: fromWork })
+    const workIds = partIds.length > 0 ? [...partIds] : createdId ? [createdId] : editing && saved.id ? [saved.id] : []
+    if (fromWork && workIds.length > 0) {
+      setBookedNote({ text: await linkToWork(fromWork, workIds, saved.description.trim(), editing ? 'gespeichert' : 'angelegt'), itemId: workIds[0] ?? null, work: fromWork })
       return true
     }
     if (!editing && file && fromReceipt === file) {
@@ -874,15 +882,15 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   }
 
   // Die neue Position an die Arbeit hängen: Arbeit frisch holen, Teilrumpf mit ihrem Stand (kein neuer Geldweg).
-  async function linkToWork(start: WorkInvoiceStart, itemId: string, desc: string): Promise<string> {
+  async function linkToWork(start: WorkInvoiceStart, itemIds: readonly string[], desc: string, done: string): Promise<string> {
     try {
       const work = (await api<WorkEntry[]>(withProperty('/api/works', propertyId))).find((w) => w.id === start.workId)
-      if (!work) return `„${desc}“ ist angelegt. Die Arbeit gibt es nicht mehr; die Position steht ohne Verknüpfung.`
-      const body = invoiceLinkBody(work, itemId)
+      if (!work) return `„${desc}“ ist ${done}. Die Arbeit gibt es nicht mehr; die Position steht ohne Verknüpfung.`
+      const body = invoiceLinkBody(work, itemIds)
       if (body) await api(withProperty(`/api/works/${encodeURIComponent(work.id)}`, propertyId), { method: 'PUT', body: JSON.stringify(body) })
-      return `„${desc}“ ist angelegt und mit der Arbeit verknüpft.`
+      return `„${desc}“ ist ${done} und mit der Arbeit verknüpft.`
     } catch (e) {
-      return `„${desc}“ ist angelegt, aber nicht mit der Arbeit verknüpft (${errorText(e)}). Haken Sie sie im Fenster der Arbeit unter „Kosten“ an.`
+      return `„${desc}“ ist ${done}, aber nicht mit der Arbeit verknüpft (${errorText(e)}). Haken Sie sie im Fenster der Arbeit unter „Kosten“ an.`
     }
   }
 
