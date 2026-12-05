@@ -2,19 +2,22 @@
 // Reparaturen und Erneuerungen, die jüngste zuerst, mit Ort, Ausführendem und der Summe der verknüpften Kosten. Laden
 // und Seitenfenster hält Wartung.tsx (die Gerätezeilen öffnen dasselbe Fenster); hier steht nur die Liste.
 import { fmtEuro } from '../api'
+import { ActionMenu } from '../components/ActionMenu'
 import Card from '../components/Card'
 import EmptyState from '../components/EmptyState'
 import Table from '../components/Table'
 import type { CostItem, Equipment, Unit, WorkEntry } from '../../../shared/types.ts'
 import { workRows } from '../workForm'
 
-export default function WartungArbeiten({ works, units, equipment, costItems, onNew, onEdit }: {
+export default function WartungArbeiten({ works, units, equipment, costItems, onNew, onEdit, onDocument }: {
   works: readonly WorkEntry[]
   units: readonly Pick<Unit, 'id' | 'name'>[]
   equipment: readonly Pick<Equipment, 'id' | 'label'>[]
-  costItems: readonly Pick<CostItem, 'id' | 'amountCents'>[]
+  costItems: readonly Pick<CostItem, 'id' | 'amountCents' | 'vendor'>[]
   onNew: () => void
   onEdit: (work: WorkEntry) => void
+  // „Dokument ablegen“ mit der Arbeit als Bezug (Prüfprotokoll, Rechnung, Foto)
+  onDocument: (work: WorkEntry) => void
 }) {
   const rows = workRows(works, units, equipment, costItems)
   if (works.length === 0) {
@@ -43,6 +46,9 @@ export default function WartungArbeiten({ works, units, equipment, costItems, on
                 <button type="button" className="btn small secondary" onClick={() => onEdit(r.work)}>
                   ✎ Bearbeiten<span className="sr-only">{`: ${r.kind} am ${r.date}`}</span>
                 </button>
+                {' '}
+                <ActionMenu context={`${r.kind} am ${r.date}`} items={[{ id: 'document', label: 'Dokument ablegen', reason: null }]}
+                  onSelect={() => onDocument(r.work)} />
               </td>
             </tr>
           ))}

@@ -2,7 +2,8 @@
 // Das Fenster (components/DocumentDrawer.tsx) und die Listen rendern nur. Arten, Grenzen und Regeln stehen in
 // shared/documents.ts, Sperre und Aufbewahrung prüft der Server noch einmal.
 import { DOCUMENT_KIND_LABELS, DOCUMENT_NOTE_MAX, DOCUMENT_TITLE_MAX, OFFERED_DOCUMENT_KINDS, inTaxZipByDefault, isLocked, isRetained, looksLikeInvoice } from '../../shared/documents.ts'
-import type { DocumentKind, StoredDocument, Tenancy, Unit } from '../../shared/types.ts'
+import type { DocumentKind, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
+import { WORK_KIND_LABELS } from '../../shared/works.ts'
 import { fmtDate } from './api'
 import type { Checked, Problem } from './formProblems'
 
@@ -193,6 +194,24 @@ export function equipmentSubjectOptions(
   return equipment
     .filter((e) => !e.removedOn || chosen === `e:${e.id}`)
     .map((e) => ({ value: `e:${e.id}`, label: `${e.label} (${e.unitId ? `Wohnung ${unitName.get(e.unitId) ?? '-'}` : 'Ganzes Haus'})` }))
+}
+
+// Die Arbeiten als Bezug (#801, PR 5), die jüngste zuerst: Art, Tag und Ort („Wartung vom 04.03.2026, Gastherme“).
+export function workSubjectOptions(
+  units: readonly Pick<Unit, 'id' | 'name'>[],
+  equipment: readonly { id: string; label: string }[],
+  works: readonly Pick<WorkEntry, 'id' | 'kind' | 'doneOn' | 'unitId' | 'equipmentId'>[],
+): SubjectOption[] {
+  const unitName = new Map(units.map((u) => [u.id, u.name]))
+  const eqLabel = new Map(equipment.map((e) => [e.id, e.label]))
+  return works
+    .slice()
+    .sort((a, b) => (a.doneOn === b.doneOn ? (a.id < b.id ? -1 : 1) : a.doneOn < b.doneOn ? 1 : -1))
+    .map((w) => {
+      const where = w.equipmentId ? eqLabel.get(w.equipmentId) ?? 'Gerät'
+        : w.unitId ? `Wohnung ${unitName.get(w.unitId) ?? '-'}` : 'Ganzes Haus'
+      return { value: `w:${w.id}`, label: `${WORK_KIND_LABELS[w.kind]} vom ${fmtDate(w.doneOn)}, ${where}` }
+    })
 }
 
 // Die Felder des Bezugs im Rumpf.

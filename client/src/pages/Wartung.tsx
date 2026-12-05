@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { api, errorText } from '../api'
 import DocumentDrawer from '../components/DocumentDrawer'
 import WorkDrawer from '../components/WorkDrawer'
-import { equipmentSubjectOptions, subjectOptions } from '../documentForm'
+import { equipmentSubjectOptions, subjectOptions, workSubjectOptions } from '../documentForm'
 import { ActionMenu } from '../components/ActionMenu'
 import Card from '../components/Card'
 import EmptyState from '../components/EmptyState'
@@ -166,6 +166,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone }
   const documentSubjects = (chosen: string) => [
     ...subjectOptions(property?.name ?? '', ownUnits, ownTenancies),
     ...equipmentSubjectOptions(ownUnits, all, chosen),
+    ...workSubjectOptions(ownUnits, all, works),
   ]
 
   return (
@@ -194,7 +195,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone }
       <div role="tabpanel" id="wartung-arbeiten" aria-labelledby="wartung-tab-arbeiten" hidden={view !== 'arbeiten'} tabIndex={0}>
         <LoadGate state={state} retry={retry} what="die Arbeiten">
           <WartungArbeiten works={works} units={ownUnits} equipment={all} costItems={costItems} onNew={addWork}
-            onEdit={(work) => setEditing({ kind: 'work', work })} />
+            onEdit={(work) => setEditing({ kind: 'work', work })} onDocument={(work) => setEditing({ kind: 'document', subject: `w:${work.id}` })} />
         </LoadGate>
       </div>
       <div role="tabpanel" id="wartung-kosten" aria-labelledby="wartung-tab-kosten" hidden={view !== 'kosten'} tabIndex={0}>
