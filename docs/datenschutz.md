@@ -158,9 +158,10 @@ zugestimmt haben:
    Auftragsverarbeitung mit dem Anbieter. Es gelten die Bedingungen des gewählten Anbieters. Ohne
    diese Einstellung verlassen Belege Ihren Rechner nicht; mit Ollama oder LM Studio auf Ihrem
    eigenen Rechner ebenfalls nicht. Dateien, die der Eingang am Namen als Vertrag, Protokoll, Schreiben oder
-   Nachweis erkennt, und solche, die Sie mit „Ist keine Rechnung“ markieren, schickt Mietfuchs an keinen Dienst,
-   auch nicht an einen auf Ihrem Rechner. Ein Bild ohne Hinweis im Namen wertet der Eingang wie bisher aus, denn es
-   kann ein Zählerfoto sein; ein Foto, das nicht hinausgehen soll, legen Sie mit „Nur ablegen, ohne Auswertung“ ab.
+   Nachweis erkennt, schickt Mietfuchs an keinen Dienst, auch nicht an einen auf Ihrem Rechner. Ein PDF oder Bild
+   ohne solchen Hinweis im Namen wertet der Eingang wie bisher aus (ein Bild kann ein Zählerfoto sein). „Ist keine
+   Rechnung“ an einem Beleg verhindert nur, dass er danach noch einmal ausgewertet wird. Eine Datei, die nicht
+   hinausgehen soll, legen Sie mit „Nur ablegen, ohne Auswertung“ ab.
 3. **Links, die Sie anklicken**, etwa zu dieser Erklärung oder zur Anleitung, öffnen Ihren Browser.
    Dann gelten die Bedingungen der jeweiligen Seite.
 
