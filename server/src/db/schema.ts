@@ -58,6 +58,9 @@ import type {
   HeatPumpMajority,
   HeatingEnergy,
   HeatingMethod,
+  EquipmentCondition,
+  EquipmentOwnership,
+  EquipmentResponsible,
   HeatingPart,
   OperatingPower,
   OperatingPowerHandling,
@@ -2795,5 +2798,61 @@ export const documents = sqliteTable(
     // Sperre und Aufbewahrung je mit ihrer Regel
     check('documents_lock_valid', sql.raw(`("locked_until" IS NULL) = ("lock_rule" IS NULL)`)),
     check('documents_retain_valid', sql.raw(`("retain_until" IS NULL) = ("retain_rule" IS NULL)`)),
+  ],
+)
+
+// ---------- Ausstattung (#801, PR 3) ----------
+
+export const EQUIPMENT_OWNERSHIPS = exactly<EquipmentOwnership>()(['owned', 'rented', 'tenant'] as const)
+export const EQUIPMENT_RESPONSIBLES = exactly<EquipmentResponsible>()(['landlord', 'community', 'tenant'] as const)
+export const EQUIPMENT_CONDITIONS = exactly<EquipmentCondition>()(['good', 'fair', 'poor'] as const)
+
+// Ein Jahr, ein Monat oder ein Tag: 'JJJJ', 'JJJJ-MM' oder 'JJJJ-MM-TT' (Entwurf 4.1, „Jahr genügt“).
+const yearMonthOrDay = (name: string, column: string) =>
+  check(name, sql.raw(`"${column}" IS NULL OR "${column}" GLOB '[0-9][0-9][0-9][0-9]' OR "${column}" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' OR "${column}" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`))
+
+// Ein Gerät oder Bauteil am Objekt (`unit_id` NULL: Haus bzw. Gemeinschaftsbereich) oder an einer Wohnung. Die Art
+// hat **keine** Bedingung (Entwurf E2): Der Katalog wächst, und eine Datenbank aus einer späteren Fassung soll sich
+// öffnen lassen; das Repository nimmt nur bekannte Arten an und liest unbekannte als „Sonstiges“. `answers` ist JSON
+// (Fragen des Katalogs, geprüft im Repository). Die Wohnung kaskadiert, das Objekt sperrt; Mietverhältnis, Vorgänger
+// und Heizanlage werden beim Löschen leer.
+export const equipment = sqliteTable(
+  'equipment',
+  {
+    id: text('id').primaryKey().notNull(),
+    propertyId: propertyRef(),
+    unitId: text('unit_id').references(() => units.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    label: text('label').notNull(),
+    quantity: integer('quantity').notNull(),
+    manufacturer: text('manufacturer'),
+    model: text('model'),
+    installedOn: text('installed_on'),
+    removedOn: text('removed_on'),
+    replacesId: text('replaces_id').references((): AnySQLiteColumn => equipment.id, { onDelete: 'set null' }),
+    ownership: text('ownership', { enum: EQUIPMENT_OWNERSHIPS }),
+    tenantTenancyId: text('tenant_tenancy_id').references(() => tenancies.id, { onDelete: 'set null' }),
+    tenantReimbursed: integer('tenant_reimbursed', { mode: 'boolean' }),
+    responsible: text('responsible', { enum: EQUIPMENT_RESPONSIBLES }),
+    condition: text('condition', { enum: EQUIPMENT_CONDITIONS }),
+    heatingPlantId: text('heating_plant_id').references(() => heatingPlants.id, { onDelete: 'set null' }),
+    answers: text('answers'),
+    note: text('note'),
+  },
+  (t) => [
+    index('equipment_property_idx').on(t.propertyId),
+    index('equipment_unit_idx').on(t.unitId),
+    check('equipment_label_valid', sql.raw(`length(trim("label")) BETWEEN 1 AND 120`)),
+    check('equipment_quantity_valid', sql.raw(`typeof("quantity") = 'integer' AND "quantity" BETWEEN 1 AND 999`)),
+    yearMonthOrDay('equipment_installed_on_valid', 'installed_on'),
+    yearMonthOrDay('equipment_removed_on_valid', 'removed_on'),
+    check('equipment_replaces_valid', sql.raw(`"replaces_id" IS NULL OR "replaces_id" <> "id"`)),
+    oneOf('equipment_ownership_known', 'ownership', EQUIPMENT_OWNERSHIPS),
+    oneOf('equipment_responsible_known', 'responsible', EQUIPMENT_RESPONSIBLES),
+    oneOf('equipment_condition_known', 'condition', EQUIPMENT_CONDITIONS),
+    check('equipment_tenant_reimbursed_known', sql.raw(`"tenant_reimbursed" IS NULL OR "tenant_reimbursed" IN (0, 1)`)),
+    // Angaben zum Mieter nur bei „vom Mieter eingebaut“
+    check('equipment_tenant_valid', sql.raw(`"ownership" IS 'tenant' OR ("tenant_tenancy_id" IS NULL AND "tenant_reimbursed" IS NULL)`)),
+    check('equipment_answers_is_json', sql.raw(`"answers" IS NULL OR (json_valid("answers") AND json_type("answers") = 'object')`)),
   ],
 )

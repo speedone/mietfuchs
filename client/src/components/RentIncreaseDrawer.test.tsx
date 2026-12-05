@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import RentIncreaseDrawer from './RentIncreaseDrawer'
 import { UIProvider } from './feedback'
+import type { Equipment } from '../../../shared/types.ts'
 import type { Property, RentComparableCandidate, RentComparableOffer, RentIncreaseBasis, RentIncreasePlan, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
 
 const TENANCY: Tenancy = {
@@ -28,6 +29,8 @@ let paper: boolean
 // Die Wohnungen des eigenen Bestands (GET …/rent-increase/comparables, #793).
 let comparables: RentComparableOffer
 let comparablesFail: boolean
+// Die Ausstattung des Objekts (GET /api/equipment, #801).
+let equipment: Equipment[]
 const candidate = (unitId: string, over: Partial<RentComparableCandidate> = {}): RentComparableCandidate => ({
   unitId, propertyName: 'Haus', sameProperty: true, unitName: `Wohnung ${unitId}`, address: 'Gartenweg 1, 12345 Musterstadt',
   location: '1. OG', areaM2: 61.5, centsPerM2: 1200, rentSince: '2022-03', ...over,
@@ -36,6 +39,7 @@ beforeEach(() => {
   sent = []
   comparables = { candidates: [], skipped: [] }
   comparablesFail = false
+  equipment = []
   increases = []
   paper = false
   // Ein Browser, der Ränder je Druckseite kann (Chromium, Firefox); jsdom kennt die Eigenschaft nicht.
@@ -53,6 +57,7 @@ beforeEach(() => {
     if (url.endsWith('/rent-increase/comparables')) {
       return comparablesFail ? new Response(JSON.stringify({ error: 'Die Datenbank ist gerade gesperrt.' }), { status: 500, headers: { 'content-type': 'application/json' } }) : json(comparables)
     }
+    if (url === '/api/equipment') return json(equipment)
     if (url.startsWith('/api/letter-design')) return json({ installation: { logo: null, paper: paper ? { file: 'paper-0123456789abcdef.pdf', type: 'pdf' } : null, paperNext: 'same', paperNextFile: null, margins: { top: 45, right: 20, bottom: 30, left: 25 } }, property: null })
     return json({ ok: true })
   })
@@ -713,4 +718,24 @@ test('Mieterhöhung, Merkmale (#831): Auswahlfelder zeigen den gewählten Wert, 
   fireEvent.click(row(1).getByRole('button', { name: /Merkmal entfernen/ }))
   fireEvent.click(row(0).getByRole('button', { name: /Merkmal entfernen/ }))
   await waitFor(() => expect('features' in (plans().at(-1)?.body ?? {})).toBe(false))
+})
+
+// #801 (Entwurf 10.6, mit BGH VIII ZR 52/18): Die Ausstattung der Wohnung steht eingeklappt im Fenster; vom Mieter
+// Eingebautes ohne Erstattung lässt sich als Merkmal „vom Mieter geschaffen“ eintragen, Erstattetes nicht.
+test('Mieterhöhung: vom Mieter Eingebautes wird als Merkmal eingetragen, das nicht zählt', async () => {
+  equipment = [
+    { id: 'k', propertyId: 'p1', unitId: 'u1', kind: 'kitchen', label: 'Einbauküche', quantity: 1, ownership: 'tenant', tenantTenancyId: 't1' },
+    { id: 'b', propertyId: 'p1', unitId: 'u1', kind: 'bathroom', label: 'Bad', quantity: 1, ownership: 'tenant', tenantReimbursed: true },
+    { id: 'o', propertyId: 'p1', unitId: 'u2', kind: 'flooring', label: 'Parkett', quantity: 1, ownership: 'tenant' },
+  ]
+  open()
+  const summary = await screen.findByText('Ausstattung der Wohnung (2)')
+  const section = summary.closest('details') ?? missing()
+  expect(within(section).getByText('Einbauküche, vom Mieter eingebaut')).toBeTruthy()
+  expect(within(section).getByText('Bad, vom Mieter eingebaut, Kosten erstattet')).toBeTruthy()
+  expect(within(section).getByText(/VIII ZR 52\/18/)).toBeTruthy()
+  fireEvent.click(within(section).getByRole('button', { name: 'Vom Mieter Eingebautes als Merkmal eintragen (1)' }))
+  expect((screen.getByLabelText('Merkmal 1') as HTMLInputElement).value).toBe('Einbauküche')
+  expect(within(section).queryByRole('button', { name: /als Merkmal eintragen/ })).toBeNull()
+  await waitFor(() => expect(plans().some((p) => JSON.stringify(p.body.features) === JSON.stringify([{ label: 'Einbauküche', kind: 'percent', amount: 0, byTenant: true }]))).toBe(true))
 })

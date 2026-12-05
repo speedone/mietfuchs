@@ -1056,6 +1056,26 @@ Cockpit und Hinweis der Steuer.
   Lexikon „Einbehalt“, kein Vorschlag und keine Frist für den Einbehalt, und die mit der Kaution verrechnete
   Nachzahlung steht in der Zeile der Abrechnung.
 
+## Ausstattung (#801)
+
+Entwurf: Abschnitt 10 von docs/superpowers/specs/2026-12-04-wartung-design.md (PR 3; Prüfungen, Termine und erledigte
+Arbeiten folgen). Regeln, die Server und Oberfläche teilen (Arten, Ort je Art, Fragen je Art, Teildatum), in
+[shared/equipment.ts](../../shared/equipment.ts); Zeilen und Prüfungen in [db/equipment.ts](db/equipment.ts); Oberfläche
+client/src/equipmentForm.ts, pages/Wartung.tsx, components/EquipmentDrawer.tsx, RenewEquipmentDrawer.tsx,
+SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
+
+- **Tabelle `equipment`** (Schritt 0118), je Gerät Objekt und wahlweise Wohnung: Arten mit Ort `unit` verlangen eine
+  Wohnung, Arten mit Ort `property` lehnen sie ab. `installedOn` ist ein Teildatum (`JJJJ`, `JJJJ-MM` oder Tag).
+  `ownership` (gekauft, gemietet, vom Mieter) mit `tenantTenancyId` und `tenantReimbursed` nur bei `tenant`.
+- **Routen**: `GET/POST /api/equipment`, `PUT/DELETE /api/equipment/:id` (PUT mit `ifUnchanged`, darf die Wohnung
+  wechseln), `POST /api/equipment/:id/renew` (legt das neue Gerät mit `replacesId` an, setzt beim alten `removedOn` auf
+  den Vortag; 409, wenn schon ausgebaut oder ersetzt), `POST /api/equipment/smoke-alarms` (eine Zeile je Wohnung mit
+  Anzahl, in einem Schritt).
+- **Verlauf, Rückgängig, Backup**: Journal und Rücksprung kennen die Tabelle; sie wandert mit Backup und Vorversion. Eine
+  Wohnung mit Ausstattung lässt sich nicht in ein anderes Objekt verschieben (Wächter im Repository).
+- **Mieterhöhung**: kein eigener Weg. Vom Mieter Eingebautes ohne Erstattung schlägt das Fenster als Merkmal mit
+  `byTenant` vor (`RentIncreaseRequest.features`, Register `bgb.tenant-fixtures-excluded`, BGH VIII ZR 52/18).
+
 ## Dokumente (#802, #192)
 
 Entwurf: Abschnitt 11 von docs/superpowers/specs/2026-12-04-wartung-design.md. Regeln, die Server und Oberfläche teilen

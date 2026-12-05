@@ -33,6 +33,7 @@
 // nächste, der eine Spalte hinzufügt.
 
 import { countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
+import { countEquipmentOf, countEquipmentOfUnit, countHouseEquipmentOfTenancies, equipmentViolations } from './equipment.ts'
 import type { StorableSettlement } from '../frozenStand.ts'
 import { beforeBeginText } from './selfLine.ts'
 import { selfActive, selfFromOf } from '../heating.ts'
@@ -2517,6 +2518,8 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
   // Objekts; im neuen gälten sie still für dessen Anlage.
   const luecken = await db.select({ n: count() }).from(interimReadingGaps).where(eq(interimReadingGaps.unitId, after.id))
   if ((luecken[0]?.n ?? 0) > 0) haengt.push('Antworten zu fehlenden Zwischenablesungen')
+  // #801: Die Ausstattung kann auf eine Heizanlage des bisherigen Objekts zeigen und gehört zu dessen Pflichten.
+  if ((await countEquipmentOfUnit(db, after.id)) > 0) haengt.push('Teile der Ausstattung')
   const ihreMietverhaeltnisse = await db.select({ id: tenancies.id, tenantName: tenancies.tenantName, start: tenancies.start, end: tenancies.end })
     .from(tenancies).where(eq(tenancies.unitId, after.id))
   const tenancyIds = ihreMietverhaeltnisse.map((t) => t.id)
@@ -2525,6 +2528,7 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
     if ((co2[0]?.n ?? 0) > 0) haengt.push('CO₂-Beträge „vom Vermieter übernommen“ ihrer Mietverhältnisse')
     const heiz = await db.select({ n: count() }).from(heatingPrepaymentOverrides).where(inArray(heatingPrepaymentOverrides.tenancyId, tenancyIds))
     if ((heiz[0]?.n ?? 0) > 0) haengt.push('Korrekturen der Heizvorauszahlung ihrer Mietverhältnisse')
+    if ((await countHouseEquipmentOfTenancies(db, tenancyIds)) > 0) haengt.push('Ausstattung am Haus, die ein Mieter der Wohnung eingebaut hat')
     const erstattung = await db.select({ n: count() }).from(co2Refunds).where(and(inArray(co2Refunds.tenancyId, tenancyIds), isNotNull(co2Refunds.settlePeriod)))
     if ((erstattung[0]?.n ?? 0) > 0) haengt.push('in einer Abrechnung verrechnete CO₂-Erstattungen ihrer Mietverhältnisse')
   }
@@ -2784,6 +2788,8 @@ export async function crossPropertyViolations(db: Executor): Promise<string[]> {
   for (const c of quelle) befunde.push(`Die Kostenposition „${c.description}“ gehört zu einer aufgeteilten Rechnung eines anderen Objekts.`)
   // #802: Ein Dokument gehört zum Objekt seiner Wohnung bzw. seines Mietverhältnisses.
   befunde.push(...(await documentViolations(db)))
+  // #801: Ausstattung mit Wohnung, Mietverhältnis oder Heizanlage eines anderen Objekts.
+  befunde.push(...(await equipmentViolations(db)))
   // Heizung PR 5: eine Heizkorrektur auf die Anlage eines anderen Objekts.
   const anlagen = new Map((await db.select({ id: heatingPlants.id, propertyId: heatingPlants.propertyId }).from(heatingPlants)).map((p) => [p.id, p.propertyId]))
   const heiz = await db
@@ -3061,6 +3067,7 @@ export async function unitDependents(db: Executor, unitId: string): Promise<Unit
     fuelDeliveries: await n(db.select({ n: count() }).from(fuelDeliveries).where(eq(fuelDeliveries.unitId, unitId))),
     rooms: await roomCount(db, unitId),
     documents: await countDocumentsOfUnit(db, unitId),
+    equipment: await countEquipmentOfUnit(db, unitId),
   }
 }
 
@@ -3087,6 +3094,7 @@ export async function propertyContents(db: Executor, id: string): Promise<Proper
     [await zahl(closedSettlements), 'abgeschlossene Abrechnung', 'abgeschlossene Abrechnungen'],
     [await zahl(closedSettlementHistory), 'früherer Abschluss', 'frühere Abschlüsse'],
     [await countDocumentsOf(db, id), 'Dokument', 'Dokumente'],
+    [await countEquipmentOf(db, id), 'Teil der Ausstattung', 'Teile der Ausstattung'],
   ] as const
   const receipts = (await db.select({ n: count() }).from(uploads).where(and(eq(uploads.propertyId, id), eq(uploads.kind, 'receipt'))))[0]?.n ?? 0
   return { exists: true, last: alle.length === 1, inUse: teile.filter(([n]) => n > 0).map(([n, eins, viele]) => `${n} ${n === 1 ? eins : viele}`), receipts }

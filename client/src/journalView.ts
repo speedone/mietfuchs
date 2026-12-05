@@ -11,6 +11,8 @@ import { DEPOSIT_KIND_LABELS, DEPOSIT_PURPOSE_LABELS } from './depositForm'
 import { indexValueText, RENT_KIND_LABELS, RENT_REASON_LABELS } from './rentKindForm'
 import { STATES } from '../../shared/states.ts'
 import { BROWSER_LABELS } from '../../shared/browsers.ts'
+import { CONDITION_LABELS, OWNERSHIP_LABELS, RESPONSIBLE_LABELS } from '../../shared/equipment.ts'
+import { EQUIPMENT_KINDS } from '../../shared/maintenance/catalog.ts'
 
 export type JournalGroup = {
   // Die jüngste Gruppe des Eintrags; schrieb eine Anfrage in mehrere Gruppen, ist `firstId` die älteste (#318, Schritt 4).
@@ -116,10 +118,25 @@ const TABLE_LABELS: Record<string, string> = {
   tenancy_letter_adjustments: 'Anpassung im Anschreiben',
   period_changes: 'Wechsel des Abrechnungszeitraums',
   degree_day_values: 'Gradtagzahl',
+  equipment: 'Ausstattung',
 }
 
 // Die Beschriftungen der Felder, wie sie in den Formularen stehen.
 const FIELD_LABELS: Record<string, string> = {
+  // Ausstattung (#801), wie im Seitenfenster
+  manufacturer: 'Hersteller',
+  // Einbau eines Zählers; an der Ausstattung „Eingebaut seit“ (TABLE_FIELD_LABELS).
+  installed_on: 'Eingebaut am',
+  // Menge einer Brennstofflieferung; an der Ausstattung „Anzahl“.
+  quantity: 'Menge',
+  removed_on: 'Ausgebaut am',
+  replaces_id: 'Ersetzt',
+  ownership: 'Eigentum',
+  tenant_tenancy_id: 'Eingebaut von (Mietverhältnis)',
+  tenant_reimbursed: 'Vom Vermieter erstattet',
+  responsible: 'Zuständig für Prüfung und Wartung',
+  condition: 'Zustand',
+  answers: 'Antworten zu Prüfpflichten',
   // Dokumentenablage (#802)
   subject_label: 'Bezug',
   title: 'Titel',
@@ -333,6 +350,13 @@ const ENUM_LABELS: Record<string, Record<string, string>> = {
 }
 // Spalten, deren Aufzählung je Tabelle verschieden ist.
 const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> = {
+  // #801: Art, Eigentum, Zuständigkeit und Zustand wie im Fenster „Ausstattung“.
+  equipment: {
+    kind: Object.fromEntries(EQUIPMENT_KINDS.map((k) => [k.kind, k.label])),
+    ownership: asLabels(OWNERSHIP_LABELS),
+    responsible: asLabels(RESPONSIBLE_LABELS),
+    condition: asLabels(CONDITION_LABELS),
+  },
   payments: { kind: asLabels(PAYMENT_KIND_LABELS) },
   deposit_entries: { kind: asLabels(DEPOSIT_KIND_LABELS) },
   base_rents: { reason: asLabels(RENT_REASON_LABELS) },
@@ -355,7 +379,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   },
 }
 
-const BOOLEAN_COLUMNS = new Set(['includes_water', 'labor_guessed', 'participates', 'self_used', 'replacement', 'vision', 'participants_limited', 'units_limited', 'estimated', 'unit_ids_all', 'behind_all', 'relative', 'first_rent_at_start', 'reversal', 'created', 'rent_increase_excluded', 'rent_cap_reduced', 'second_prepayment_covers_water'])
+const BOOLEAN_COLUMNS = new Set(['includes_water', 'labor_guessed', 'participates', 'self_used', 'replacement', 'vision', 'participants_limited', 'units_limited', 'estimated', 'unit_ids_all', 'behind_all', 'relative', 'first_rent_at_start', 'reversal', 'created', 'rent_increase_excluded', 'rent_cap_reduced', 'second_prepayment_covers_water', 'tenant_reimbursed'])
 
 export const tableLabel = (table: string): string => TABLE_LABELS[table] ?? table
 // Spalten, die je Tabelle etwas anderes bedeuten: `source` ist an der Auswertung die Herkunft (KI oder E-Rechnung, #189),
@@ -365,6 +389,7 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   bank_transactions: { purpose: 'Verwendungszweck' },
   base_rents: { reason: 'Art der Stufe' },
   rent_increases: { status: 'Stand', kind: 'Art' },
+  equipment: { installed_on: 'Eingebaut seit', quantity: 'Anzahl' },
 }
 export const fieldLabel = (column: string, table?: string): string => (table ? TABLE_FIELD_LABELS[table]?.[column] : undefined) ?? FIELD_LABELS[column] ?? column
 

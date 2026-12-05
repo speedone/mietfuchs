@@ -8,7 +8,7 @@ import type { GuidePage, GuideView } from '../../shared/guides.ts'
 export type Tab =
   | 'cockpit' | 'zaehler' | 'kosten' | 'mietkonto' | 'kontoauszug'
   | 'heizkosten' | 'abrechnung' | 'uebersicht' | 'steuer'
-  | 'stammdaten' | 'dokumente' | 'belege' | 'einstellungen' | 'verlauf' | 'hilfe'
+  | 'stammdaten' | 'wartung' | 'dokumente' | 'belege' | 'einstellungen' | 'verlauf' | 'hilfe'
 
 // `short` ist die Beschriftung in der unteren Leiste am Handy (#346, Schritt 9), wo fünf Einträge
 // nebeneinander stehen; fehlt sie, gilt `label`.
@@ -43,6 +43,8 @@ export const NAV: { section?: string; items: NavItem[] }[] = [
     section: 'Einrichten',
     items: [
       { id: 'stammdaten', label: 'Stammdaten', icon: '🏠' },
+      // Ausstattung und, ab PR 4, Prüfungen und Termine (#801).
+      { id: 'wartung', label: 'Ausstattung & Wartung', icon: '🔧' },
       // Die Dokumentenablage (#802): Verträge, Protokolle, Schreiben, Notizen; kein zweiter Belegeingang.
       { id: 'dokumente', label: 'Dokumente', icon: '🗂️' },
       { id: 'einstellungen', label: 'Einstellungen', icon: '⚙️' },

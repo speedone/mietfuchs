@@ -23,6 +23,7 @@ import { monthLabel } from '../monthText'
 import { FEATURES_HINT, emptyFeature, featureDirectionOptions, featureKindOptions, type RentFeatureValue, RENT_CAP_HINT, RENT_INCREASE_STATE_BADGES, RENT_INCREASE_STATE_LABELS, rentCapOptions, rentIncreaseKindOptions, rentIncreaseRequest, rentIncreaseStart, keptValue, tenancyGap, type RentIncreaseValue, type RentTenancyField } from '../rentIncreaseForm'
 import { CURRENT_INDEX_BASE, RENT_KIND_LABELS } from '../rentKindForm'
 import Drawer from './Drawer'
+import RentEquipmentSection from './RentEquipmentSection'
 import Field from './Field'
 import MonthField from './MonthField'
 import Term from './Term'
@@ -394,6 +395,11 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
           <div>
             <button type="button" className="btn secondary" onClick={() => set('features', [...value.features, emptyFeature()])}>+ weiteres Merkmal</button>
           </div>
+          {unit && (
+            <RentEquipmentSection propertyId={propertyId} unitId={unit.id} tenancyId={tenancy.id} features={value.features}
+              day={/^\d{4}-\d{2}$/.test(value.effectiveFrom) ? `${value.effectiveFrom}-01` : localToday()}
+              onAdd={(added) => set('features', [...value.features.filter((f) => f.label.trim() !== '' || f.amount.trim() !== ''), ...added])} />
+          )}
         </fieldset>
       )}
       {comparison ? null : (

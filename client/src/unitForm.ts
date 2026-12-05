@@ -247,6 +247,8 @@ export function unitDeleteMessage(deps: UnitDependents | null, more?: { depositE
     ...count(deps.readings, 'Ablesung', 'Ablesungen'),
     ...count(deps.payments, 'Zahlung', 'Zahlungen'),
     ...count(more?.depositEntries ?? 0, 'Kautionsbuchung', 'Kautionsbuchungen'),
+    // #801: Die Ausstattung fällt mit der Wohnung (Fremdschlüssel CASCADE).
+    ...count(deps.equipment ?? 0, 'Teil der Ausstattung', 'Teile der Ausstattung'),
     ...count(deps.costItemLinks, 'Angabe an einer Kostenposition', 'Angaben an Kostenpositionen').map((t) => `${t} (vereinbarte Anteile, Teilnahmen, Einzelbeträge)`),
   ]
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]

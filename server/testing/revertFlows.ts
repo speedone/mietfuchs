@@ -70,6 +70,7 @@ async function importTable(s: Server, kind: 'readings' | 'tenancies', csv: strin
 const RENT_ANSWERS =['agreed', 'partial', 'withdrawn', 'refused'] as const
 let rentAnswerTurn = 0
 let documentTurn = 0
+let equipmentTurn = 0
 // Ein Entwurf einer Mieterhöhung am ersten laufenden Mietverhältnis (Schritte oben), oder `null`. Ohne `ctx.rng` (siehe oben).
 async function rentIncreaseDraft(ctx: Ctx): Promise<(Row & { token: string; createdOn: string }) | null> {
   const t = ctx.tenancies.find((x) => x.end == null && typeof x.start === 'string')
@@ -401,6 +402,26 @@ export const STEPS: readonly Step[] = [
       if (!created) return
       await send(ctx.s, 'PUT', `/api/documents/${created.id}`, { text: 'Fenster getauscht' })
       if (documentTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/documents/${created.id}`)
+    },
+  },
+  // Ausstattung (#801): Rauchwarnmelder für eine Wohnung, ändern, erneuern, eine Küche anlegen und löschen. Wie die
+  // Dokumente ohne Zug aus `ctx.rng` und nur im festen Teil (`fixedOnly`).
+  {
+    name: 'Ausstattung anlegen, ändern, erneuern, löschen',
+    routes: ['POST /api/equipment/smoke-alarms', 'POST /api/equipment', 'PUT /api/equipment/:id', 'POST /api/equipment/:id/renew', 'DELETE /api/equipment/:id'],
+    fixedOnly: true,
+    run: async (ctx) => {
+      const u = ctx.units[0]
+      if (!u) return
+      equipmentTurn += 1
+      const smoke = await json<Row[]>(await send(ctx.s, 'POST', `/api/equipment/smoke-alarms?property=${String(u.propertyId)}`, { installedOn: '2015', units: [{ unitId: u.id, quantity: 2 }] }))
+      const first = smoke?.[0]
+      if (first) {
+        await send(ctx.s, 'PUT', `/api/equipment/${first.id}`, { manufacturer: `Hersteller ${equipmentTurn}` })
+        await send(ctx.s, 'POST', `/api/equipment/${first.id}/renew`, { installedOn: '2025-03-01', quantity: 3 })
+      }
+      const kitchen = await json<Row>(await send(ctx.s, 'POST', '/api/equipment', { unitId: u.id, kind: 'kitchen', condition: 'good' }))
+      if (kitchen && equipmentTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/equipment/${kitchen.id}`)
     },
   },
   {

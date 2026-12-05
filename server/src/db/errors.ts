@@ -326,6 +326,12 @@ const OWN_CHECK_MESSAGES: Readonly<Record<string, string>> = {
   co2_refunds_paid_out_valid: 'Der Tag der Auszahlung ist kein Datum in der Form JJJJ-MM-TT. Bitte wählen Sie ihn im Kalender.',
   co2_refunds_billed_from_valid: 'Der Beginn des Zeitraums des Lieferanten ist kein Datum in der Form JJJJ-MM-TT. Bitte wählen Sie ihn im Kalender.',
   co2_refunds_billed_to_valid: 'Das Ende des Zeitraums des Lieferanten ist kein Datum in der Form JJJJ-MM-TT. Bitte wählen Sie es im Kalender.',
+  equipment_label_valid: 'Die Bezeichnung der Ausstattung fehlt oder ist länger als 120 Zeichen.',
+  equipment_quantity_valid: 'Die Anzahl muss eine ganze Zahl von 1 bis 999 sein.',
+  equipment_installed_on_valid: 'Für „Eingebaut seit“ ist ein Jahr (JJJJ), ein Monat (JJJJ-MM) oder ein Tag (JJJJ-MM-TT) zulässig.',
+  equipment_removed_on_valid: 'Für „Ausgebaut am“ ist ein Jahr (JJJJ), ein Monat (JJJJ-MM) oder ein Tag (JJJJ-MM-TT) zulässig.',
+  equipment_replaces_valid: 'Eine Ausstattung kann sich nicht selbst ersetzen.',
+  equipment_tenant_valid: 'Angaben zum Mieter gibt es nur bei Ausstattung, die der Mieter eingebaut hat.',
   co2_refunds_half_split_valid: 'Der Tag, ab dem § 5a CO2KostAufG gilt, ist kein Datum in der Form JJJJ-MM-TT. Bitte wählen Sie ihn im Kalender.',
 }
 
