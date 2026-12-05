@@ -224,7 +224,7 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   CASCADE mit dem Mietverhältnis; eine neue Tabelle mit Bedingungen in einem Schritt (keine Spalte an einer bestehenden).
   Getrennt von `tenancy_letter_adjustments`, damit das Festhalten die Wahl des Nutzers nicht einfriert. Entfällt mit den
   übrigen Zeilen eines Schlüssels (`dropLetterDocs`, `dropOpenTenancyLetters`). Keine Datenanweisung.
-- **Gezahlte Vorauszahlung beim Abschluss** (#790, Schritt 0113, `prepayment_paid_choices`): je Mietverhältnis und
+- **Gezahlte Vorauszahlung beim Abschluss** (#790, Schritt 0114, `prepayment_paid_choices`): je Mietverhältnis und
   Zeitraum der Betrag, den „Gezahlte ansetzen“ als Jahreskorrektur eingetragen hat, CASCADE mit dem Mietverhältnis; eine
   neue Tabelle mit Bedingungen in einem Schritt. Besteht nur, solange der Zeitraum abgeschlossen ist: Wiederöffnen nimmt
   die Korrektur bei gleichem Betrag und den Vermerk weg (server/src/CLAUDE.md, Mietkonto). Wandert mit Backup und
