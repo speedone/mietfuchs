@@ -52,7 +52,7 @@ import { extractFuelInvoice, extractServiceStatement } from './extractHeating.ts
 import { listOllamaModels, findOllama, defaultCandidates, pullOllamaModel } from './ai/ollama.ts'
 import { createRecommendations } from './ai/recommendations.ts'
 import { listOpenAiModels } from './ai/openai.ts'
-import { calendarFeedEnabled, calendarFeedMatches, checkKeyEnvironment, deleteKey, keyInfo, removeCalendarFeed, renewCalendarFeed, setKey } from './secrets.ts'
+import { calendarFeedEnabled, calendarFeedMatches, checkKeyEnvironment, deleteKey, forgetSecretsCache, keyInfo, removeCalendarFeed, renewCalendarFeed, setKey } from './secrets.ts'
 import {
   SLOTS, aiFromEnv, applyAiChanges, effectiveAi, fixedFields, isExternalUrl, migrateAi,
   type MigratedSettings,
@@ -5937,6 +5937,7 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
   if (mode === 'first' && fs.existsSync(secrets) && !fs.existsSync(path.join(DATA_DIR, 'secrets.json'))) {
     try {
       fs.copyFileSync(secrets, path.join(DATA_DIR, 'secrets.json'))
+      forgetSecretsCache()
     } catch (err) {
       notes.push(`Die gespeicherten Schlüssel für KI-Dienste ließen sich nicht mitnehmen (${messageOf(err)}); tragen Sie sie bitte in den Einstellungen neu ein.`)
     }

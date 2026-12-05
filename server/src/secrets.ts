@@ -54,6 +54,13 @@ function read(): StoredSecrets {
   return cache
 }
 
+// Vergisst den gelesenen Stand: nach einem Kopieren der Datei an allen Wegen vorbei (Umzug, index.ts), sonst gälte bis
+// zum Neustart der Stand von vorher (Sicherheitsdurchsicht K1 zu #801, PR 8).
+export function forgetSecretsCache(): void {
+  cache = null
+  unreadable = false
+}
+
 function write(data: StoredSecrets): void {
   if (unreadable) {
     throw Object.assign(new Error('Die Datei mit den Schlüsseln lässt sich gerade nicht lesen. Bitte später erneut versuchen.'), { status: 503 })
