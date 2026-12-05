@@ -108,3 +108,14 @@ test('Sprung aus „Demnächst fällig“ wechselt in „Prüfungen“ und öffn
   rerender(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'reminder', id: 'r1' }} onFocusDone={done} /></UIProvider>)
   expect(await screen.findByRole('dialog', { name: 'Dachrinne reinigen bearbeiten' })).toBeTruthy()
 })
+
+// Durchsicht K6: Gibt es das Ziel nicht mehr (erledigt, gelöscht, Gerät ausgebaut), sagt die Seite es wie bei den Belegen.
+test('Sprung aus „Demnächst fällig“ zu einem Eintrag, den es nicht mehr gibt, steht als Meldung da', async () => {
+  const done = vi.fn()
+  const { rerender } = render(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'reminder', id: 'weg' }} onFocusDone={done} /></UIProvider>)
+  expect(await screen.findByText('Diesen Termin gibt es nicht mehr. Wurde er gelöscht, holt ihn der Verlauf zurück.')).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(done).toHaveBeenCalled()
+  rerender(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'duty', id: 'lift:weg' }} onFocusDone={done} /></UIProvider>)
+  expect(await screen.findByText('Diese Prüfung gibt es nicht mehr, etwa weil das Gerät ausgebaut ist oder die Prüfung nicht mehr zutrifft.')).toBeTruthy()
+})

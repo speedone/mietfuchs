@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import Card from '../components/Card'
 import DutySettingsDrawer from '../components/DutySettingsDrawer'
+import { NoticeBox } from '../components/Notice'
 import EmptyState from '../components/EmptyState'
 import LoadGate from '../components/LoadGate'
 import ReminderDrawer from '../components/ReminderDrawer'
@@ -35,6 +36,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   const [duties, setDuties] = useState<{ today: string; items: DutyListItem[] } | null>(null)
   const [reminders, setReminders] = useState<CustomReminder[] | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
+  const [notice, setNotice] = useState('')
 
   const fetchAll = useCallback(async (signal: AbortSignal) => {
     // `stamp` steht nur in den Abhängigkeiten: nach einer Änderung der Ausstattung neu laden
@@ -48,15 +50,18 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   }, [propertyId, stamp])
   const { state, retry, reload } = useLoad(fetchAll)
 
-  // Sprung aus „Demnächst fällig“: öffnen, sobald die Daten da sind.
+  // Sprung aus „Demnächst fällig“: öffnen, sobald die Daten da sind. Gibt es das Ziel nicht mehr, sagt es eine Meldung
+  // wie bei den Belegen (Durchsicht K6).
   useEffect(() => {
     if (!focus || !duties || !reminders) return
     if (focus.kind === 'duty') {
       const item = duties.items.find((i) => i.id === focus.id)
       if (item?.equipmentId) setEditing({ kind: 'duty', item })
+      setNotice(item?.equipmentId ? '' : 'Diese Prüfung gibt es nicht mehr, etwa weil das Gerät ausgebaut ist oder die Prüfung nicht mehr zutrifft.')
     } else {
       const reminder = reminders.find((r) => r.id === focus.id)
       if (reminder) setEditing({ kind: 'reminder', reminder })
+      setNotice(reminder ? '' : 'Diesen Termin gibt es nicht mehr. Wurde er gelöscht, holt ihn der Verlauf zurück.')
     }
     onFocusDone()
   }, [focus, duties, reminders, onFocusDone])
@@ -73,6 +78,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   return (
     <>
       <LoadGate state={state} retry={retry} what="die Prüfungen">
+        {notice && <NoticeBox level="error" action={notice} />}
         <p className="muted">
           Welche <Term id="inspectionDuty">Prüfpflichten</Term> gelten, rechnet Mietfuchs aus der Ausstattung und dem Land des Objekts.
           Gesetzliche Pflichten nennen ihre Fundstelle, Empfehlungen sagen, dass sie keine Pflicht sind.
