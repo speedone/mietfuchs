@@ -42,7 +42,8 @@ import { depositsAfterMoveOut } from '../../shared/deposit.ts'
 import { hasHeatingCost, mayGetSettlementIn } from '../../shared/heatingModel.ts'
 import { dayAfter, shiftMonths } from '../../shared/law/register.ts'
 import { objectionDeadline, periodLabel, periodOfKey, periodsBetween, settlementDeadline } from '../../shared/period.ts'
-import type { CostItem, DepositEntry, FederalState, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, Unit, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import type { DutyListItem } from '../../shared/maintenance/duties.ts'
+import type { CostItem, CustomReminder, DepositEntry, FederalState, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, Unit, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
 import { isOpen } from './rentIncreaseSave.ts'
@@ -75,6 +76,10 @@ export type UpcomingInput = {
   units: readonly UpcomingUnit[]
   state: FederalState | null
   rentIncreases: readonly UpcomingRentIncrease[]
+  // Prüfungen der Ausstattung des Objekts (#801, PR 4, `propertyDuties` in duties.ts) und eigene Termine des Objekts
+  // samt denen für alle Objekte; ohne Angabe keine.
+  duties?: readonly DutyListItem[]
+  reminders?: readonly CustomReminder[]
 }
 
 
@@ -84,8 +89,9 @@ const addDays = (date: string, days: number): string => {
   return d
 }
 
-export function upcomingDeadlines(input: UpcomingInput, today: string): UpcomingDeadlines {
-  const until = addDays(today, UPCOMING_HORIZON_DAYS)
+// `horizonDays`: Länge des Fensters, im Cockpit 90 Tage, für die Kalenderdatei länger (Entwurf 9.1: eine Funktion).
+export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDays: number = UPCOMING_HORIZON_DAYS): UpcomingDeadlines {
+  const until = addDays(today, horizonDays)
   const items: UpcomingDeadline[] = []
 
   // Abrechnungsfrist
@@ -139,6 +145,8 @@ export function upcomingDeadlines(input: UpcomingInput, today: string): Upcoming
   }
 
   rentItems(input, today, until, items)
+  dutyItems(input.duties ?? [], until, items)
+  reminderItems(input, until, items)
 
   items.sort((a, b) => compareText(a.date, b.date) || compareText(a.kind, b.kind) || compareText(a.id, b.id))
   return { today, until, items }
@@ -186,5 +194,35 @@ function rentItems(input: UpcomingInput, today: string, until: string, items: Up
         receivedOn: x.receivedOn, consentEnd: o.consentEnd, consentEndOnWorkday: o.consentEndOnWorkday, suitEnd: o.suitEnd,
       })
     }
+  }
+}
+
+// Bei Pflichten der Gemeinschaft (vermietete Eigentumswohnung) erinnert Mietfuchs erst, wenn so lange nach dem Termin
+// kein Nachweis vorliegt (Entwurf 5.4); eine Vorgabe der Praxis, kein Rechtswert.
+export const COMMUNITY_PROOF_MONTHS = 3
+
+// Prüfungen (#801, PR 4, Entwurf 9.1): nur, was zutrifft (nie „Trifft das zu?“), einen Termin hat und nicht beim Mieter
+// liegt; keine bloße Information (Feuerstättenschau, Landesrecht der Rauchwarnmelder). Die Eichfrist eines Zählers steht
+// schon als `calibration` da (Entwurf E14) und kommt hier nicht noch einmal. Überfälliges ohne Fenster nach hinten:
+// Eine Pflicht erledigt sich nicht von selbst.
+function dutyItems(duties: readonly DutyListItem[], until: string, items: UpcomingDeadline[]): void {
+  for (const d of duties) {
+    if (d.equipmentId === null || d.applies !== 'yes' || d.nextDue === null || d.rank === 'info' || d.responsible === 'tenant') continue
+    const byCommunity = d.responsible === 'community'
+    const date = byCommunity ? shiftMonths(d.nextDue, COMMUNITY_PROOF_MONTHS) : d.nextDue
+    if (compareText(date, until) > 0) continue
+    items.push({
+      kind: 'duty', id: `duty:${d.id}`, date, dutyId: d.id, equipmentId: d.equipmentId, equipmentLabel: d.equipmentLabel, unitName: d.unitName,
+      title: d.title, rank: d.rank, latest: d.latestDue, byCommunity, norm: d.norm,
+    })
+  }
+}
+
+// Eigene Termine (Entwurf 9.2): solange nicht erledigt, überfällig oder im Fenster.
+function reminderItems(input: UpcomingInput, until: string, items: UpcomingDeadline[]): void {
+  for (const r of input.reminders ?? []) {
+    if (r.doneOn !== null || compareText(r.dueOn, until) > 0) continue
+    const unitName = r.unitId === null ? null : input.units.find((u) => u.id === r.unitId)?.name ?? null
+    items.push({ kind: 'custom', id: `custom:${r.id}`, date: r.dueOn, reminderId: r.id, title: r.title, unitName, repeatMonths: r.repeatMonths, allProperties: r.propertyId === null, note: r.note })
   }
 }

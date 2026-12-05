@@ -143,6 +143,38 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         action,
       })
     }
+    case 'duty': {
+      const where = item.unitName ? ` (${item.unitName})` : ''
+      // Eine Empfehlung ist Information, bis ihr spätester Tag verstrichen ist (Entwurf 5.3); keine gelbe Zeile ohne Grund.
+      const level: UpcomingLevel = item.rank === 'recommended'
+        ? (item.latest !== null && item.latest < today ? 'open' : 'info')
+        : overdue ? 'overdue' : 'open'
+      const norm = item.norm ? ` (${item.norm})` : ''
+      const basis = item.rank === 'recommended'
+        ? `Empfohlen${norm}, keine gesetzliche Pflicht.${item.latest ? ` Spätestens bis ${fmtDate(item.latest)}.` : ''}`
+        : `Gesetzlich vorgeschrieben${norm}.`
+      const done = item.byCommunity
+        ? ' Die Prüfung beauftragt die Gemeinschaft der Eigentümer; fordern Sie den Nachweis bei der Verwaltung an.'
+        : ' Ist sie erledigt, tragen Sie den Tag unter „Prüfungen“ ein; der nächste Termin rechnet sich daraus.'
+      return row(level, {
+        title: `${item.title}, ${item.equipmentLabel}${where}`,
+        when: item.byCommunity
+          ? `Nachweis bis ${date} (${dueText(item.date, today)})`
+          : overdue ? `seit ${date} fällig` : `fällig am ${date} (${dueText(item.date, today)})`,
+        detail: `${basis}${done}`,
+        action: { label: 'Prüfung öffnen', tab: 'wartung', focus: { kind: 'duty', id: item.dutyId } },
+      })
+    }
+    case 'custom': {
+      const repeat = item.repeatMonths ? `, wiederholt sich ${item.repeatMonths === 1 ? 'jeden Monat' : `alle ${item.repeatMonths} Monate`}` : ''
+      const scope = item.allProperties ? ' für alle Objekte' : ''
+      return row(overdue ? 'overdue' : 'open', {
+        title: `${item.title}${item.unitName ? ` (${item.unitName})` : ''}`,
+        when: overdue ? `seit ${date}` : `am ${date} (${dueText(item.date, today)})`,
+        detail: `Eigener Termin${scope}${repeat}.${item.note ? ` ${item.note}` : ''}`,
+        action: { label: 'Termin öffnen', tab: 'wartung', focus: { kind: 'reminder', id: item.reminderId } },
+      })
+    }
   }
 }
 

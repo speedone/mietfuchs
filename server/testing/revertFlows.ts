@@ -71,6 +71,7 @@ const RENT_ANSWERS =['agreed', 'partial', 'withdrawn', 'refused'] as const
 let rentAnswerTurn = 0
 let documentTurn = 0
 let equipmentTurn = 0
+let reminderTurn = 0
 // Ein Entwurf einer Mieterhöhung am ersten laufenden Mietverhältnis (Schritte oben), oder `null`. Ohne `ctx.rng` (siehe oben).
 async function rentIncreaseDraft(ctx: Ctx): Promise<(Row & { token: string; createdOn: string }) | null> {
   const t = ctx.tenancies.find((x) => x.end == null && typeof x.start === 'string')
@@ -422,6 +423,33 @@ export const STEPS: readonly Step[] = [
       }
       const kitchen = await json<Row>(await send(ctx.s, 'POST', '/api/equipment', { unitId: u.id, kind: 'kitchen', condition: 'good' }))
       if (kitchen && equipmentTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/equipment/${kitchen.id}`)
+    },
+  },
+  // Prüfungen und eigene Termine (#801, PR 4): Einstellung einer Pflicht setzen und leeren, ein Termin der Wohnung und
+  // einer für alle Objekte, ändern, erledigen, löschen. Wie die Ausstattung nur im festen Teil.
+  {
+    name: 'Prüfung einstellen, eigene Termine anlegen, ändern, erledigen, löschen',
+    routes: ['PUT /api/equipment/:id/duties/:dutyKey', 'POST /api/custom-reminders', 'PUT /api/custom-reminders/:id', 'POST /api/custom-reminders/:id/done', 'DELETE /api/custom-reminders/:id'],
+    fixedOnly: true,
+    run: async (ctx) => {
+      const u = ctx.units[0]
+      if (!u) return
+      reminderTurn += 1
+      const alarm = await json<Row>(await send(ctx.s, 'POST', '/api/equipment', { unitId: u.id, kind: 'smokeAlarm', quantity: 1, installedOn: '2020' }))
+      if (alarm) {
+        await send(ctx.s, 'PUT', `/api/equipment/${alarm.id}/duties/smokeAlarm.inspection`, { lastDoneOn: '2024-01-15' })
+        if (reminderTurn % 2 === 0) await send(ctx.s, 'PUT', `/api/equipment/${alarm.id}/duties/smokeAlarm.inspection`, {})
+      }
+      const own = await json<Row>(await send(ctx.s, 'POST', `/api/custom-reminders?property=${String(u.propertyId)}`, { title: `Termin ${reminderTurn}`, dueOn: '2024-03-31', unitId: u.id }))
+      const all = await json<Row>(await send(ctx.s, 'POST', '/api/custom-reminders', { title: 'Für alle', dueOn: '2024-01-31', repeatMonths: 1, allProperties: true }))
+      if (own) {
+        await send(ctx.s, 'PUT', `/api/custom-reminders/${own.id}`, { note: 'Notiz' })
+        await send(ctx.s, 'POST', `/api/custom-reminders/${own.id}/done`, {})
+      }
+      if (all) {
+        await send(ctx.s, 'POST', `/api/custom-reminders/${all.id}/done`, {})
+        if (reminderTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/custom-reminders/${all.id}`)
+      }
     },
   },
   {

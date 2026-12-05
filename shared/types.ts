@@ -576,6 +576,14 @@ export type UpcomingDeadline =
   // ist abgelaufen und die Klagefrist läuft (`suit`, `date` deren Ende), oder beide sind verstrichen (`lapsed`).
   // Während sie läuft, ist `date` das nach § 193 BGB verschobene Ende `consentEndOnWorkday`.
   | { kind: 'rentConsent'; id: string; date: string; tenancyId: string; unitName: string; tenantName: string; increaseId: string; stage: 'running' | 'suit' | 'lapsed'; receivedOn: string; consentEnd: string; consentEndOnWorkday: string; suitEnd: string }
+  // Prüfpflicht eines Geräts (#801, PR 4, Entwurf 9.1), gerechnet mit `dutiesOf`: nur Pflichten, die zutreffen, mit
+  // Termin, nicht ausgeschaltet und nicht beim Mieter. `date` ist der Termin; bei „durch die Gemeinschaft“
+  // (`byCommunity`, vermietete Eigentumswohnung) drei Monate danach, denn erinnert wird erst an den fehlenden Nachweis
+  // (Entwurf 5.4). `latest`: spätester Termin einer Empfehlung. `norm`: Fundstelle aus dem Register.
+  | { kind: 'duty'; id: string; date: string; dutyId: string; equipmentId: string; equipmentLabel: string; unitName: string | null; title: string; rank: 'due' | 'dutyNoInterval' | 'recommended'; latest: string | null; byCommunity: boolean; norm: string | null }
+  // Eigener Termin (#801, PR 4, Entwurf 9.2), solange nicht erledigt; `allProperties`: gilt für alle Objekte und steht
+  // in der Übersicht über alle Objekte nur einmal.
+  | { kind: 'custom'; id: string; date: string; reminderId: string; title: string; unitName: string | null; repeatMonths: number | null; allProperties: boolean; note: string | null }
 export type UpcomingDeadlineKind = UpcomingDeadline['kind']
 // `today` ist der Tag des Servers (NKA_TEST_TODAY in Tests), `until` das Ende des Fensters für Abrechnungs- und
 // Einwendungsfrist; die Oberfläche rechnet „in N Tagen“ gegen `today`, damit Server und Anzeige denselben Tag meinen.
@@ -1710,6 +1718,40 @@ export type Equipment = {
   note?: string | null
 }
 
+// Abweichung je Prüfpflicht eines Geräts (#801, PR 4, Entwurf 5.2, `equipment_duty_settings`; Entwurf E3: Pflichten
+// werden berechnet, gespeichert ist nur, was der Vermieter abweichend angibt). Ohne Zeile gilt der Katalog.
+// `intervalMonths`: eigener Abstand (Empfehlung frei, gesetzliche Frist nur kürzer); `dueOverride`: Fristende etwa aus
+// dem Feuerstättenbescheid; `disabledReason`: „trifft nicht zu“ mit Grund; `lastDoneOn`: letzte Prüfung (bis die
+// erledigten Arbeiten kommen, die einzige Angabe dazu); `lastDueMonth` ('JJJJ-MM'): Fälligkeitsmonat dieser Prüfung laut
+// Prüfbuch (Aufzug, § 14 Abs. 5 BetrSichV); `optimizationNeeded`: die Prüfung nach § 60a oder § 60b GModG hat
+// Optimierungsbedarf festgestellt (Entwurf E18).
+export type EquipmentDutySetting = {
+  equipmentId: string
+  dutyKey: string
+  intervalMonths?: number | null
+  dueOverride?: string | null
+  disabledReason?: string | null
+  lastDoneOn?: string | null
+  lastDueMonth?: string | null
+  optimizationNeeded?: boolean | null
+}
+
+// Ein eigener Termin (#801, PR 4, Entwurf 9.2, `custom_reminders`): am Objekt, an einer Wohnung oder einem Gerät, oder
+// für alle Objekte (`propertyId` null, dann ohne Wohnung und Gerät). `repeatMonths` (1 bis 120) lässt „Erledigt“ den
+// Termin weiterrücken, auf den Tag `anchorDay` bzw. den Monatsletzten; ohne Wiederholung setzt „Erledigt“ `doneOn`.
+export type CustomReminder = {
+  id: string
+  propertyId: string | null
+  unitId: string | null
+  equipmentId: string | null
+  title: string
+  dueOn: string
+  anchorDay: number
+  repeatMonths: number | null
+  note: string | null
+  doneOn: string | null
+}
+
 // Ein Wert aus dem Rechtsregister (shared/law/), wie ihn JSON speichern kann.
 export type LawValue = number | string | boolean | null | readonly LawValue[] | { readonly [key: string]: LawValue }
 // Ein Rechtswert, mit dem eine Abrechnung gerechnet hat (Heizung PR 1, Entwurf 4.4). `text` ist
@@ -2531,6 +2573,8 @@ export type UnitDependents = {
   documents: number
   // Ausstattung der Wohnung (#801); sie fällt mit der Wohnung weg.
   equipment: number
+  // Eigene Termine an der Wohnung (#801, PR 4); sie fallen mit der Wohnung weg.
+  reminders: number
 }
 
 // Was die Oberfläche aus einer KI-Belegauswertung bekommt: das Ergebnis, nicht die rohe Antwort

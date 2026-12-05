@@ -834,6 +834,13 @@
       "when": 1796469623607,
       "tag": "0118_ausstattung",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "6",
+      "when": 1796473573186,
+      "tag": "0119_pruefungen",
+      "breakpoints": true
     }
   ]
 }

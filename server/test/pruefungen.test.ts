@@ -1,0 +1,173 @@
+// Prüfungen und Termine (#801, PR 4, Entwurf 2026-12-04-wartung-design.md, 5, 9.1, 9.2): die Liste der Pflichten eines
+// Objekts (`propertyDuties`), „Demnächst fällig“ mit Prüfungen und eigenen Terminen, und das Weiterrücken eines
+// wiederkehrenden Termins. Jedes „heute“ ist hineingereicht.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { propertyDuties, type DutyListInput } from '../src/duties.ts'
+import { upcomingDeadlines, type UpcomingInput } from '../src/upcomingDeadlines.ts'
+import { nextReminderDue } from '../../shared/reminders.ts'
+import { CALENDAR_RULES } from '../../shared/period.ts'
+import type { DutyListItem } from '../../shared/maintenance/duties.ts'
+import type { CustomReminder, Equipment, EquipmentDutySetting, UpcomingDeadline } from '../../shared/types.ts'
+
+const eq = (over: Partial<Equipment> = {}): Equipment => ({ id: 'e1', propertyId: 'p1', unitId: 'u1', kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 3, installedOn: '2020-03-01', ...over })
+const listInput = (over: Partial<DutyListInput> = {}): DutyListInput => ({
+  property: { kind: 'mfh', state: null },
+  units: [{ id: 'u1', name: 'EG links', parentUnitId: null }, { id: 'u2', name: 'OG', parentUnitId: null }],
+  equipment: [], settings: [], meters: [], ...over,
+})
+const find = (list: readonly DutyListItem[], id: string): DutyListItem => list.find((d) => d.id === id) ?? assert.fail(`${id} fehlt: ${list.map((d) => d.id).join(', ')}`)
+const reminder = (over: Partial<CustomReminder> = {}): CustomReminder => ({
+  id: 'r1', propertyId: 'p1', unitId: null, equipmentId: null, title: 'Dachrinne reinigen', dueOn: '2026-12-20', anchorDay: 20, repeatMonths: null, note: null, doneOn: null, ...over,
+})
+const upcoming = (over: Partial<UpcomingInput> = {}): UpcomingInput => ({
+  rules: CALENDAR_RULES, tenancies: [], costPeriods: new Set(), costItems: [], closed: [], meters: [], readings: [], deposits: [], units: [], state: null, rentIncreases: [], ...over,
+})
+const only = (items: readonly UpcomingDeadline[], kind: UpcomingDeadline['kind']) => items.filter((i) => i.kind === kind)
+
+// ---------- Liste der Pflichten ----------
+
+test('Liste: je Gerät seine Pflichten mit Wohnung, Bezeichnung und Fundstelle; Zähler mit Eichjahr als Eichfrist', () => {
+  const list = propertyDuties(listInput({
+    equipment: [eq()],
+    meters: [{ id: 'm1', name: 'Kaltwasser EG', type: 'kaltwasser', unitId: 'u1', calibratedUntil: 2027 }, { id: 'm2', name: 'Strom', type: 'strom', unitId: null, calibratedUntil: null }],
+  }))
+  const inspection = find(list, 'e1:smokeAlarm.inspection')
+  assert.equal(inspection.unitName, 'EG links')
+  assert.equal(inspection.equipmentLabel, 'Rauchwarnmelder')
+  assert.equal(inspection.rank, 'recommended')
+  assert.match(inspection.norm ?? '', /DIN 14676-1/)
+  assert.equal(inspection.nextDue, '2021-03-01')
+  const meter = find(list, 'meter:m1:calibration')
+  assert.equal(meter.rank, 'due')
+  assert.equal(meter.nextDue, '2027-12-31')
+  assert.equal(meter.meterId, 'm1')
+  assert.equal(meter.equipmentId, null)
+  assert.match(meter.norm ?? '', /MessEV/)
+  // Ein Zähler ohne Eichjahr steht nicht da (keine Zeile ohne Anlass).
+  assert.equal(list.some((d) => d.meterId === 'm2'), false)
+})
+
+test('Liste: ohne Ausstattung und ohne Eichjahr leer', () => {
+  assert.deepEqual(propertyDuties(listInput()), [])
+})
+
+test('Liste: die Einstellung trägt letzte Prüfung, Abstand und „trifft nicht zu“ in die Rechnung', () => {
+  const settings: EquipmentDutySetting[] = [
+    { equipmentId: 'e1', dutyKey: 'smokeAlarm.inspection', lastDoneOn: '2026-02-10', intervalMonths: 6 },
+    { equipmentId: 'e1', dutyKey: 'smokeAlarm.replacement', disabledReason: 'Macht der Messdienst' },
+  ]
+  const list = propertyDuties(listInput({ equipment: [eq()], settings }))
+  const inspection = find(list, 'e1:smokeAlarm.inspection')
+  assert.equal(inspection.lastDoneOn, '2026-02-10')
+  assert.equal(inspection.nextDue, '2026-08-10')
+  assert.deepEqual(inspection.setting, settings[0])
+  const replacement = find(list, 'e1:smokeAlarm.replacement')
+  assert.equal(replacement.applies, 'no')
+  assert.equal(replacement.note, 'Macht der Messdienst')
+})
+
+test('Liste: Optimierungsbedarf aus der Heizungsprüfung legt die Folgepflicht an (Entwurf E18), ohne Bedarf keine', () => {
+  const heating = eq({ id: 'h1', kind: 'heating', unitId: null, label: 'Heizung', quantity: 1, installedOn: '2005', answers: { fuel: 'gas', buildingUnits6Plus: true } })
+  const without = propertyDuties(listInput({ equipment: [heating], settings: [{ equipmentId: 'h1', dutyKey: 'heating.check', lastDoneOn: '2026-05-04' }] }))
+  assert.equal(find(without, 'h1:heating.optimization').applies, 'no')
+  const withNeed = propertyDuties(listInput({ equipment: [heating], settings: [{ equipmentId: 'h1', dutyKey: 'heating.check', lastDoneOn: '2026-05-04', optimizationNeeded: true }] }))
+  const follow = find(withNeed, 'h1:heating.optimization')
+  assert.equal(follow.applies, 'yes')
+  assert.equal(follow.nextDue, '2027-05-04')
+})
+
+test('Liste: Zahl der Wohnungen ohne Zimmer (Entwurf 4.3)', () => {
+  const water = eq({ id: 'w1', kind: 'drinkingWater', unitId: null, label: 'Trinkwasser', answers: { storageOver400l: true, showers: true } })
+  const units = [{ id: 'u1', name: 'A', parentUnitId: null }, { id: 'u2', name: 'B', parentUnitId: null }, { id: 'z1', name: 'Zimmer', parentUnitId: 'u1' }]
+  assert.equal(find(propertyDuties(listInput({ equipment: [water], units })), 'w1:drinkingWater.legionella').applies, 'no')
+  const three = [...units, { id: 'u3', name: 'C', parentUnitId: null }]
+  assert.equal(find(propertyDuties(listInput({ equipment: [water], units: three })), 'w1:drinkingWater.legionella').applies, 'yes')
+})
+
+// ---------- „Demnächst fällig“ ----------
+
+const smoke = (over: Partial<Equipment> = {}) => propertyDuties(listInput({ equipment: [eq(over)] }))
+
+test('Demnächst fällig: ohne Ausstattung und Termine nichts Neues', () => {
+  const list = upcomingDeadlines(upcoming(), '2026-12-05')
+  assert.deepEqual(list.items, [])
+})
+
+test('Demnächst fällig: fällige Prüfung im Fenster und überfällig; „Trifft das zu?“, Information und Mieter nie', () => {
+  const tank = eq({ id: 't1', kind: 'oilTank', unitId: null, label: 'Tank', installedOn: '2021-12-20', answers: { litres: 5000, underground: true, protectedArea: false } })
+  const unknownTank = eq({ id: 't2', kind: 'oilTank', unitId: null, label: 'Tank 2', installedOn: '2021-12-20' })
+  const byTenant = eq({ id: 's2', ownership: 'tenant', installedOn: '2016-01-01' })
+  const duties = propertyDuties(listInput({ equipment: [tank, unknownTank, byTenant] }))
+  const items = only(upcomingDeadlines(upcoming({ duties }), '2026-12-05').items, 'duty')
+  const ids = items.map((i) => (i.kind === 'duty' ? i.dutyId : ''))
+  assert.ok(ids.includes('t1:oilTank.inspection'), ids.join(', '))
+  assert.equal(ids.some((id) => id.startsWith('t2:')), false)
+  assert.equal(ids.some((id) => id.startsWith('s2:')), false)
+  assert.equal(ids.some((id) => id.endsWith('smokeAlarm.law')), false)
+  const t = items.find((i) => i.kind === 'duty' && i.dutyId === 't1:oilTank.inspection')
+  if (t?.kind !== 'duty') return assert.fail('Tank fehlt')
+  assert.equal(t.date, '2026-12-31')
+  assert.equal(t.rank, 'due')
+  assert.equal(t.id, 'duty:t1:oilTank.inspection')
+  assert.match(t.norm ?? '', /AwSV/)
+})
+
+test('Demnächst fällig: Prüfung außerhalb des Fensters nicht, mit `horizonDays` schon (eine Funktion für Cockpit und Kalender)', () => {
+  const duties = smoke({ installedOn: '2026-06-01' })
+  assert.equal(only(upcomingDeadlines(upcoming({ duties }), '2026-12-05').items, 'duty').length, 0)
+  const far = upcomingDeadlines(upcoming({ duties }), '2026-12-05', 730)
+  assert.ok(only(far.items, 'duty').some((i) => i.kind === 'duty' && i.dutyId === 'e1:smokeAlarm.inspection' && i.date === '2027-06-01' && i.latest === '2027-09-01'))
+  assert.equal(far.until, '2028-12-04')
+})
+
+test('Demnächst fällig: Eichfrist bleibt Art `calibration`, nicht doppelt als Prüfung (E14)', () => {
+  const duties = propertyDuties(listInput({ meters: [{ id: 'm1', name: 'Kaltwasser', type: 'kaltwasser', unitId: null, calibratedUntil: 2026 }] }))
+  const list = upcomingDeadlines(upcoming({ duties, meters: [{ id: 'm1', name: 'Kaltwasser', type: 'kaltwasser', calibratedUntil: 2026 }] }), '2026-12-05')
+  assert.equal(only(list.items, 'calibration').length, 1)
+  assert.equal(only(list.items, 'duty').length, 0)
+})
+
+test('Demnächst fällig: Gemeinschaft erinnert drei Monate nach dem Termin an den Nachweis (Entwurf 5.4)', () => {
+  const duties = propertyDuties(listInput({ property: { kind: 'etw', state: null }, equipment: [eq({ unitId: null, installedOn: '2025-10-01' })] }))
+  const before = only(upcomingDeadlines(upcoming({ duties }), '2026-08-01').items, 'duty')
+  assert.equal(before.length, 0)
+  const after = only(upcomingDeadlines(upcoming({ duties }), '2026-12-05').items, 'duty')
+  const d = after.find((i) => i.kind === 'duty' && i.dutyId === 'e1:smokeAlarm.inspection')
+  if (d?.kind !== 'duty') return assert.fail('Pflicht der Gemeinschaft fehlt')
+  assert.equal(d.byCommunity, true)
+  assert.equal(d.date, '2027-01-01')
+})
+
+test('Demnächst fällig: ausgeschaltete Pflicht und Termin aus dem Bescheid', () => {
+  const heating = eq({ id: 'h1', kind: 'heating', unitId: null, label: 'Heizung', installedOn: '2015-05-01', answers: { fuel: 'oil' } })
+  const off = propertyDuties(listInput({ equipment: [heating], settings: [{ equipmentId: 'h1', dutyKey: 'heating.chimney', disabledReason: 'Macht der Mieter' }] }))
+  assert.equal(only(upcomingDeadlines(upcoming({ duties: off }), '2026-12-05').items, 'duty').some((i) => i.kind === 'duty' && i.dutyId === 'h1:heating.chimney'), false)
+  const notice = propertyDuties(listInput({ equipment: [heating], settings: [{ equipmentId: 'h1', dutyKey: 'heating.chimney', dueOverride: '2027-01-31' }] }))
+  const d = only(upcomingDeadlines(upcoming({ duties: notice }), '2026-12-05').items, 'duty').find((i) => i.kind === 'duty' && i.dutyId === 'h1:heating.chimney')
+  assert.equal(d?.date, '2027-01-31')
+})
+
+test('Demnächst fällig: eigener Termin im Fenster, überfällig, erledigt nicht, für alle Objekte gekennzeichnet', () => {
+  const reminders = [
+    reminder(),
+    reminder({ id: 'r2', dueOn: '2026-10-01', anchorDay: 1, title: 'Hecke' }),
+    reminder({ id: 'r3', dueOn: '2027-06-01', anchorDay: 1 }),
+    reminder({ id: 'r4', doneOn: '2026-11-30' }),
+    reminder({ id: 'r5', propertyId: null, repeatMonths: 12 }),
+  ]
+  const items = only(upcomingDeadlines(upcoming({ reminders, units: [{ id: 'u1', name: 'EG', areaM2: 50 }] }), '2026-12-05').items, 'custom')
+  assert.deepEqual(items.map((i) => i.id).sort(), ['custom:r1', 'custom:r2', 'custom:r5'])
+  const all = items.find((i) => i.id === 'custom:r5')
+  assert.ok(all?.kind === 'custom' && all.allProperties && all.repeatMonths === 12)
+})
+
+// ---------- Wiederkehrende Termine ----------
+
+test('Weiterrücken: um die Wiederholung, am Monatsende gekürzt, danach zurück zum Tag (§ 188 Abs. 3 BGB)', () => {
+  assert.equal(nextReminderDue('2026-01-31', 31, 1), '2026-02-28')
+  assert.equal(nextReminderDue('2026-02-28', 31, 1), '2026-03-31')
+  assert.equal(nextReminderDue('2024-02-29', 29, 12), '2025-02-28')
+  assert.equal(nextReminderDue('2025-02-28', 29, 12), '2026-02-28')
+  assert.equal(nextReminderDue('2026-12-15', 15, 6), '2027-06-15')
+})

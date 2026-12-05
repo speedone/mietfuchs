@@ -2856,3 +2856,66 @@ export const equipment = sqliteTable(
     check('equipment_answers_is_json', sql.raw(`"answers" IS NULL OR (json_valid("answers") AND json_type("answers") = 'object')`)),
   ],
 )
+
+// ---------- Prüfungen und eigene Termine (#801, PR 4) ----------
+
+// Abweichung je Prüfpflicht eines Geräts (Entwurf 5.2, E3): Ohne Zeile gilt der Katalog (shared/maintenance/), die
+// Pflichten selbst werden nie gespeichert. `duty_key` ohne Bedingung wie die Art des Geräts (Entwurf E2: der Katalog
+// wächst); ob er zur Art passt und ob der Abstand gilt, prüft db/dutySettings.ts mit `dutiesOf`. Fällt mit dem Gerät.
+export const equipmentDutySettings = sqliteTable(
+  'equipment_duty_settings',
+  {
+    equipmentId: text('equipment_id').notNull().references(() => equipment.id, { onDelete: 'cascade' }),
+    dutyKey: text('duty_key').notNull(),
+    intervalMonths: integer('interval_months'),
+    dueOverride: text('due_override'),
+    disabledReason: text('disabled_reason'),
+    lastDoneOn: text('last_done_on'),
+    lastDueMonth: text('last_due_month'),
+    optimizationNeeded: integer('optimization_needed', { mode: 'boolean' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.equipmentId, t.dutyKey] }),
+    check('equipment_duty_settings_key_valid', sql.raw(`length("duty_key") BETWEEN 1 AND 80`)),
+    check('equipment_duty_settings_interval_valid', sql.raw(`"interval_months" IS NULL OR (typeof("interval_months") = 'integer' AND "interval_months" BETWEEN 1 AND 240)`)),
+    isoDate('equipment_duty_settings_due_override_valid', 'due_override'),
+    isoDate('equipment_duty_settings_last_done_on_valid', 'last_done_on'),
+    check('equipment_duty_settings_reason_valid', sql.raw(`"disabled_reason" IS NULL OR length(trim("disabled_reason")) BETWEEN 1 AND 200`)),
+    check('equipment_duty_settings_due_month_valid', sql.raw(`"last_due_month" IS NULL OR ("last_due_month" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND CAST(substr("last_due_month", 6, 2) AS INTEGER) BETWEEN 1 AND 12)`)),
+    check('equipment_duty_settings_optimization_known', sql.raw(`"optimization_needed" IS NULL OR "optimization_needed" IN (0, 1)`)),
+  ],
+)
+
+// Ein eigener Termin (Entwurf 9.2): am Objekt, an einer Wohnung oder einem Gerät, oder für alle Objekte
+// (`property_id` NULL, dann ohne Wohnung und Gerät). Das Objekt sperrt (gezählt in `propertyContents`), die Wohnung
+// kaskadiert, ein gelöschtes Gerät lässt den Termin am Objekt stehen. `anchor_day`: Tag des ersten Termins, auf den
+// ein wiederkehrender Termin nach einem kurzen Monat zurückkehrt.
+export const customReminders = sqliteTable(
+  'custom_reminders',
+  {
+    id: text('id').primaryKey().notNull(),
+    propertyId: text('property_id').references(() => properties.id, { onDelete: 'restrict' }),
+    unitId: text('unit_id').references(() => units.id, { onDelete: 'cascade' }),
+    equipmentId: text('equipment_id').references(() => equipment.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    dueOn: text('due_on').notNull(),
+    anchorDay: integer('anchor_day').notNull(),
+    repeatMonths: integer('repeat_months'),
+    note: text('note'),
+    doneOn: text('done_on'),
+  },
+  (t) => [
+    index('custom_reminders_property_idx').on(t.propertyId),
+    index('custom_reminders_unit_idx').on(t.unitId),
+    index('custom_reminders_equipment_idx').on(t.equipmentId),
+    check('custom_reminders_title_valid', sql.raw(`length(trim("title")) BETWEEN 1 AND 120`)),
+    check('custom_reminders_due_on_valid', sql.raw(`"due_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`)),
+    check('custom_reminders_anchor_day_valid', sql.raw(`typeof("anchor_day") = 'integer' AND "anchor_day" BETWEEN 1 AND 31`)),
+    check('custom_reminders_repeat_valid', sql.raw(`"repeat_months" IS NULL OR (typeof("repeat_months") = 'integer' AND "repeat_months" BETWEEN 1 AND 120)`)),
+    check('custom_reminders_note_valid', sql.raw(`"note" IS NULL OR length("note") <= 2000`)),
+    isoDate('custom_reminders_done_on_valid', 'done_on'),
+    // Für alle Objekte heißt ohne Wohnung und Gerät; erledigt nur ohne Wiederholung (sonst rückt der Termin weiter).
+    check('custom_reminders_scope_valid', sql.raw(`"property_id" IS NOT NULL OR ("unit_id" IS NULL AND "equipment_id" IS NULL)`)),
+    check('custom_reminders_done_valid', sql.raw(`"done_on" IS NULL OR "repeat_months" IS NULL`)),
+  ],
+)

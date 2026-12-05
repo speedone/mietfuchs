@@ -1,6 +1,6 @@
 // Prüfpflichten der Ausstattung (#801, Entwurf 2026-12-04-wartung-design.md, 5.1): reine Funktionen in UTC, ohne
 // Uhr. Jede Frist kommt aus dem Register (shared/law/maintenance.ts); im Code hier steht keine Zahl außer 0 und 1
-// (law-literals.test.ts). Aufrufer ab PR 4 (Prüfungen und Termine).
+// (law-literals.test.ts). Aufrufer: server/src/duties.ts (Liste „Prüfungen“ und „Demnächst fällig“, PR 4).
 //
 // - **Bezugstag**: die letzte erledigte Arbeit zu dieser Pflicht, sonst der Einbau, sonst unbekannt; ohne Bezugstag
 //   kein Termin.
@@ -12,7 +12,7 @@
 // - **Fehlt eine Antwort**, trifft die Pflicht „vielleicht“ zu (`applies: 'unknown'`), nie „fällig“.
 // - „fällig“ (`due`) und „Pflicht ohne Abstand“ nur mit einer Quelle vom Rang Gesetz (duties.test.ts).
 import { effectiveResponsible } from '../equipment.ts'
-import type { Equipment, EquipmentResponsible, FederalState, PropertyKind } from '../types.ts'
+import type { Equipment, EquipmentDutySetting, EquipmentResponsible, FederalState, PropertyKind } from '../types.ts'
 import { dayAfter, LAW_AS_OF, monthEnd, monthStart, partialDayEnd, partialDayStart, shiftMonths, shiftWeeks, shiftYears, valueAt, yearEnd, yearOf, type LawParam } from '../law/register.ts'
 import type { LawValue } from '../types.ts'
 import {
@@ -49,6 +49,19 @@ export type Duty = {
   costCategory: string | null
   // Satz zur Pflicht (einmalig erledigt, laut Feuerstättenbescheid prüfen, Land der Bauordnung …)
   note: string | null
+}
+
+// Eine Zeile der Liste „Prüfungen“ (PR 4, GET /api/duties, server/src/duties.ts): die Pflicht mit dem, was die Zeile
+// nennt. Bei der Eichfrist eines Zählers (Entwurf E14) ist `equipmentId` null und `meterId` gesetzt; sie hat keine
+// Einstellung. `setting`: die gespeicherte Abweichung, wie sie das Fenster „Einstellen“ zeigt.
+export type DutyListItem = Duty & {
+  equipmentLabel: string
+  kindLabel: string
+  unitId: string | null
+  unitName: string | null
+  meterId: string | null
+  norm: string | null
+  setting: EquipmentDutySetting | null
 }
 
 // Die jüngste erledigte Arbeit zu einer Pflicht. `optimizationNeeded`: Die Prüfung nach § 60a oder § 60b GModG hat

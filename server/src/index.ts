@@ -106,6 +106,10 @@ import { backupStatus, createBackupMark } from './backupMark.ts'
 import { writable } from './paths.ts'
 import { planTaxDocuments } from './taxDocuments.ts'
 import { clearLockedPending, keepLocked, keepLockedPending, keptLockedNote, type LockedRow, lockedRows, readLockedPending } from './retention.ts'
+import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
+import { DutySettingError, listDutySettings, saveDutySetting } from './db/dutySettings.ts'
+import { byNextDue, propertyDuties } from './duties.ts'
+import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_EQUIPMENT, removeEquipment, renewEquipment, updateEquipment } from './db/equipment.ts'
 import { allDocuments, DocumentError, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, updateDocument } from './db/documents.ts'
 import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
@@ -863,6 +867,8 @@ async function propertyOfRecord(db: Database, kind: CollectionName | OwnedKind, 
     rentIncreases: viaTenancy('rent_increases'),
     documents: sql`SELECT property_id FROM documents WHERE id = ${id}`,
     equipment: sql`SELECT property_id FROM equipment WHERE id = ${id}`,
+    // Ein Termin für alle Objekte hat keins (NULL) und gehört so zu jedem.
+    customReminders: sql`SELECT property_id FROM custom_reminders WHERE id = ${id}`,
   }[kind]
   const row = await db.get<[string | null]>(query)
   return row?.[0] ?? null
@@ -907,7 +913,7 @@ const isCollection = (x: CollectionName | OwnedKind): x is CollectionName => (CO
 // `?property=`); Briefe je Mietverhältnis (`letterTarget` prüft das Objekt schon).
 // Geprüft wird in einem eigenen Lesevorgang vor dem Schreiben; dass zwischen beiden ein Datensatz das Objekt wechselt
 // (nur eine Wohnung kann das, mit ihr ihre Mietverhältnisse), ist hingenommen.
-type OwnedKind = 'heatingPlants' | 'fuelDeliveries' | 'co2Refunds' | 'depositEntries' | 'rentIncreases' | 'documents' | 'equipment'
+type OwnedKind = 'heatingPlants' | 'fuelDeliveries' | 'co2Refunds' | 'depositEntries' | 'rentIncreases' | 'documents' | 'equipment' | 'customReminders'
 const OWNED_ELSEWHERE: Record<OwnedKind, string> = {
   heatingPlants: 'Diese Heizanlage',
   fuelDeliveries: 'Diese Lieferung',
@@ -916,6 +922,7 @@ const OWNED_ELSEWHERE: Record<OwnedKind, string> = {
   rentIncreases: 'Diese Mieterhöhung',
   documents: 'Dieses Dokument',
   equipment: 'Diese Ausstattung',
+  customReminders: 'Dieser Termin',
 }
 // Die längere Adresse zuerst: `/api/deposit-entries/from-payment/:id` nennt eine Zahlung, nicht eine Buchung.
 const RECORD_ROUTES: [string, CollectionName | OwnedKind][] = [
@@ -928,6 +935,7 @@ const RECORD_ROUTES: [string, CollectionName | OwnedKind][] = [
   ['/api/rent-increases/:id', 'rentIncreases'],
   ['/api/documents/:id', 'documents'],
   ['/api/equipment/:id', 'equipment'],
+  ['/api/custom-reminders/:id', 'customReminders'],
   ['/api/tenancies/:id', 'tenancies'],
   ['/api/units/:id', 'units'],
 ]
@@ -1909,6 +1917,57 @@ app.delete('/api/equipment/:id', async (req, res) => {
   if (!removed) return res.status(404).json({ error: NO_EQUIPMENT })
   res.json({ ok: true })
 })
+
+// ---------- Prüfungen und eigene Termine (#801, PR 4) ----------
+// Die Pflichten rechnet `propertyDuties` (duties.ts) aus Ausstattung, Einstellungen und Zählern; gespeichert ist nur die
+// Abweichung (db/dutySettings.ts). „Demnächst fällig“ nimmt dieselbe Liste.
+async function dutiesOfProperty(db: Database, stock: Stock, propertyId: string, units: readonly Unit[], meters: readonly Meter[]): Promise<DutyListItem[]> {
+  const property = stock.properties.find((p) => p.id === propertyId)
+  const equipmentRows = await listEquipment(db, propertyId)
+  const settings = await listDutySettings(db, equipmentRows.map((e) => e.id))
+  return propertyDuties({ property: { kind: property?.kind ?? 'mfh', state: property?.state ?? null }, units, equipment: equipmentRows, settings, meters })
+}
+app.get('/api/duties', async (req, res) => {
+  res.json(await readData(async (db) => {
+    const propertyId = await propertyOf(db, req)
+    const stock = await readStock(db)
+    // Der Bestand trägt die vollständigen Datensätze; sein Typ nennt für die Berechnung nur deren Ausschnitt.
+    const allUnits: readonly Unit[] = stock.units
+    const allMeters: readonly Meter[] = stock.meters
+    const units = allUnits.filter((u) => u.propertyId === propertyId)
+    const meters = allMeters.filter((m) => m.propertyId === propertyId)
+    return { today: today(), items: (await dutiesOfProperty(db, stock, propertyId, units, meters)).sort(byNextDue) }
+  }))
+})
+// Die ganze Einstellung einer Pflicht; ohne jede Angabe wird sie gelöscht (`setting: null`).
+app.put('/api/equipment/:id/duties/:dutyKey', async (req, res) => {
+  const result = await writeData((db) => saveDutySetting(db, req.params.id, req.params.dutyKey, bodyObject(req), today()))
+  if (!result) return res.status(404).json({ error: NO_EQUIPMENT })
+  res.json(result)
+})
+// Termine des Objekts samt denen für alle Objekte.
+app.get('/api/custom-reminders', async (req, res) => {
+  res.json(await readData(async (db) => listReminders(db, await propertyOf(db, req))))
+})
+app.post('/api/custom-reminders', async (req, res) => {
+  const body = bodyObject(req)
+  res.status(201).json(await writeData(async (db) => insertReminder(db, newId(), body.allProperties === true ? null : await propertyOf(db, req, true), body)))
+})
+app.put('/api/custom-reminders/:id', async (req, res) => {
+  const updated = await writeData((db) => updateReminder(db, req.params.id, bodyObject(req)))
+  if (!updated) return res.status(404).json({ error: NO_REMINDER })
+  res.json(updated)
+})
+app.post('/api/custom-reminders/:id/done', async (req, res) => {
+  const done = await writeData((db) => completeReminder(db, req.params.id, bodyObject(req), today()))
+  if (!done) return res.status(404).json({ error: NO_REMINDER })
+  res.json(done)
+})
+app.delete('/api/custom-reminders/:id', async (req, res) => {
+  const removed = await writeData((db) => removeReminder(db, req.params.id))
+  if (!removed) return res.status(404).json({ error: NO_REMINDER })
+  res.json({ ok: true })
+})
 // Ausgeliefert nur, was eine Zeile nennt; PDF und Bilder im Browser, alles andere als Download, immer mit `nosniff` und
 // der Sperre für Skripte wie bei Belegen (#517).
 app.get('/api/documents/:id/file', async (req, res) => {
@@ -2088,6 +2147,9 @@ app.get('/api/upcoming', async (req, res) => {
       meters,
       readings: stock.readings.filter((r) => meterIds.has(r.meterId)),
       deposits: await listDepositEntries(db, propertyId),
+      // Prüfungen und eigene Termine (#801, PR 4): Ausstattung, Einstellungen und Termine frisch, sie stehen nicht im Bestand.
+      duties: await dutiesOfProperty(db, stock, propertyId, units, meters),
+      reminders: await listReminders(db, propertyId),
     }, today())
   }))
 })
@@ -6260,7 +6322,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof StaleRecordError) return res.status(409).json({ error: err.message, stale: true, current: err.current })
   // Dokumentenablage (#802): Löschen in der weichen Aufbewahrung fragt nach (`retained`).
   if (err instanceof DocumentError) return res.status(err.status).json({ error: err.message, ...(err.retained ? { retained: true } : {}) })
-  if (err instanceof EquipmentError) return res.status(err.status).json({ error: err.message })
+  if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError) return res.status(err.status).json({ error: err.message })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
   if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {
     return res.status(err.status).json({ error: err.message })

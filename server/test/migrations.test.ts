@@ -297,6 +297,7 @@ const VEROEFFENTLICHT: Record<string, string> = {
   // erst mit dem Release unveränderlich.
   '0117_dokumente': '7dd174e2b4f2d491d3da5b019620b1c0203b8a165309406f331ce5ffc68499df',
   '0118_ausstattung': '50824fc3c2db48828beea4a718513f2986f787baf7782a6f7538f9282cbf9b98',
+  '0119_pruefungen': '5a2da3b379f6748475fa9a1d242002d0ad313b5026c318958448dbf66d6fe162',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {
