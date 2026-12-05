@@ -827,6 +827,13 @@
       "when": 1796459751551,
       "tag": "0117_dokumente",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "6",
+      "when": 1796469623607,
+      "tag": "0118_ausstattung",
+      "breakpoints": true
     }
   ]
 }

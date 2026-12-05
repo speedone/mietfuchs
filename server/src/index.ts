@@ -106,6 +106,7 @@ import { backupStatus, createBackupMark } from './backupMark.ts'
 import { writable } from './paths.ts'
 import { planTaxDocuments } from './taxDocuments.ts'
 import { clearLockedPending, keepLocked, keepLockedPending, keptLockedNote, type LockedRow, lockedRows, readLockedPending } from './retention.ts'
+import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_EQUIPMENT, removeEquipment, renewEquipment, updateEquipment } from './db/equipment.ts'
 import { allDocuments, DocumentError, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, updateDocument } from './db/documents.ts'
 import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
 import { createDepositEntry, DepositError, depositStatements, listDepositEntries, type OpenClaimInfo, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
@@ -861,6 +862,7 @@ async function propertyOfRecord(db: Database, kind: CollectionName | OwnedKind, 
     co2Refunds: viaTenancy('co2_refunds'),
     rentIncreases: viaTenancy('rent_increases'),
     documents: sql`SELECT property_id FROM documents WHERE id = ${id}`,
+    equipment: sql`SELECT property_id FROM equipment WHERE id = ${id}`,
   }[kind]
   const row = await db.get<[string | null]>(query)
   return row?.[0] ?? null
@@ -905,7 +907,7 @@ const isCollection = (x: CollectionName | OwnedKind): x is CollectionName => (CO
 // `?property=`); Briefe je Mietverhältnis (`letterTarget` prüft das Objekt schon).
 // Geprüft wird in einem eigenen Lesevorgang vor dem Schreiben; dass zwischen beiden ein Datensatz das Objekt wechselt
 // (nur eine Wohnung kann das, mit ihr ihre Mietverhältnisse), ist hingenommen.
-type OwnedKind = 'heatingPlants' | 'fuelDeliveries' | 'co2Refunds' | 'depositEntries' | 'rentIncreases' | 'documents'
+type OwnedKind = 'heatingPlants' | 'fuelDeliveries' | 'co2Refunds' | 'depositEntries' | 'rentIncreases' | 'documents' | 'equipment'
 const OWNED_ELSEWHERE: Record<OwnedKind, string> = {
   heatingPlants: 'Diese Heizanlage',
   fuelDeliveries: 'Diese Lieferung',
@@ -913,6 +915,7 @@ const OWNED_ELSEWHERE: Record<OwnedKind, string> = {
   depositEntries: 'Diese Kautionsbuchung',
   rentIncreases: 'Diese Mieterhöhung',
   documents: 'Dieses Dokument',
+  equipment: 'Diese Ausstattung',
 }
 // Die längere Adresse zuerst: `/api/deposit-entries/from-payment/:id` nennt eine Zahlung, nicht eine Buchung.
 const RECORD_ROUTES: [string, CollectionName | OwnedKind][] = [
@@ -924,6 +927,7 @@ const RECORD_ROUTES: [string, CollectionName | OwnedKind][] = [
   ['/api/deposit-entries/:id', 'depositEntries'],
   ['/api/rent-increases/:id', 'rentIncreases'],
   ['/api/documents/:id', 'documents'],
+  ['/api/equipment/:id', 'equipment'],
   ['/api/tenancies/:id', 'tenancies'],
   ['/api/units/:id', 'units'],
 ]
@@ -1870,6 +1874,39 @@ app.delete('/api/documents/:id', async (req, res) => {
       console.error(`Das Dokument ${removed.file} ließ sich nicht in den Papierkorb legen: ${messageOf(err)}`)
     }
   }
+  res.json({ ok: true })
+})
+// ---------- Ausstattung (#801, PR 3) ----------
+// Regeln in db/equipment.ts; `PUT` ergänzt nach Anwesenheit des Schlüssels, `ifUnchanged` wie überall.
+app.get('/api/equipment', async (req, res) => {
+  res.json(await readData(async (db) => listEquipment(db, await propertyOf(db, req))))
+})
+app.post('/api/equipment', async (req, res) => {
+  const body = bodyObject(req)
+  res.status(201).json(await writeData(async (db) => {
+    // An einer Wohnung ergibt sich das Objekt aus ihr; nennt die Anfrage eines, muss es passen.
+    const named = (typeof req.query.property === 'string' && req.query.property !== '') || (typeof body.propertyId === 'string' && body.propertyId !== '')
+    const atUnit = typeof body.unitId === 'string' && body.unitId !== ''
+    return insertEquipment(db, newId(), atUnit && !named ? null : await propertyOf(db, req, true), body)
+  }))
+})
+// Rauchwarnmelder für alle Wohnungen in einem Schritt (Entwurf 10.2).
+app.post('/api/equipment/smoke-alarms', async (req, res) => {
+  res.status(201).json(await writeData(async (db) => insertSmokeAlarms(db, await propertyOf(db, req, true), bodyObject(req), newId)))
+})
+app.put('/api/equipment/:id', async (req, res) => {
+  const updated = await writeData((db) => updateEquipment(db, req.params.id, bodyObject(req)))
+  if (!updated) return res.status(404).json({ error: NO_EQUIPMENT })
+  res.json(updated)
+})
+app.post('/api/equipment/:id/renew', async (req, res) => {
+  const result = await writeData((db) => renewEquipment(db, req.params.id, newId(), bodyObject(req)))
+  if (!result) return res.status(404).json({ error: NO_EQUIPMENT })
+  res.status(201).json(result)
+})
+app.delete('/api/equipment/:id', async (req, res) => {
+  const removed = await writeData((db) => removeEquipment(db, req.params.id))
+  if (!removed) return res.status(404).json({ error: NO_EQUIPMENT })
   res.json({ ok: true })
 })
 // Ausgeliefert nur, was eine Zeile nennt; PDF und Bilder im Browser, alles andere als Download, immer mit `nosniff` und
@@ -6223,6 +6260,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof StaleRecordError) return res.status(409).json({ error: err.message, stale: true, current: err.current })
   // Dokumentenablage (#802): Löschen in der weichen Aufbewahrung fragt nach (`retained`).
   if (err instanceof DocumentError) return res.status(err.status).json({ error: err.message, ...(err.retained ? { retained: true } : {}) })
+  if (err instanceof EquipmentError) return res.status(err.status).json({ error: err.message })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
   if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {
     return res.status(err.status).json({ error: err.message })

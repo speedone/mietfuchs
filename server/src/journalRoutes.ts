@@ -66,6 +66,11 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/documents': s('Dokument abgelegt', 'documents'),
   'PUT /api/documents/:id': s('Dokument geändert', 'documents'),
   'DELETE /api/documents/:id': s('Dokument gelöscht', 'documents'),
+  'POST /api/equipment': s('Ausstattung angelegt', 'equipment'),
+  'POST /api/equipment/smoke-alarms': s('Rauchwarnmelder für die Wohnungen angelegt'),
+  'PUT /api/equipment/:id': s('Ausstattung geändert', 'equipment'),
+  'POST /api/equipment/:id/renew': s('Ausstattung erneuert', 'equipment'),
+  'DELETE /api/equipment/:id': s('Ausstattung gelöscht', 'equipment'),
   // Mieterhöhung (#191, PR 3); die Antwort setzt ihren Satz selbst (Zustimmung, Ablehnung, Rücknahme).
   'POST /api/tenancies/:id/rent-increases': s('Mieterhöhung als Entwurf angelegt', 'rent_increases'),
   'POST /api/rent-increases/:id/send': s('Mieterhöhung als versendet gespeichert', 'rent_increases'),

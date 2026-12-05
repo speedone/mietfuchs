@@ -116,10 +116,21 @@ const TABLE_LABELS: Record<string, string> = {
   tenancy_letter_adjustments: 'Anpassung im Anschreiben',
   period_changes: 'Wechsel des Abrechnungszeitraums',
   degree_day_values: 'Gradtagzahl',
+  equipment: 'Ausstattung',
 }
 
 // Die Beschriftungen der Felder, wie sie in den Formularen stehen.
 const FIELD_LABELS: Record<string, string> = {
+  // Ausstattung (#801), wie im Seitenfenster
+  manufacturer: 'Hersteller',
+  removed_on: 'Ausgebaut am',
+  replaces_id: 'Ersetzt',
+  ownership: 'Eigentum',
+  tenant_tenancy_id: 'Eingebaut von (Mietverhältnis)',
+  tenant_reimbursed: 'Vom Vermieter erstattet',
+  responsible: 'Zuständig für Prüfung und Wartung',
+  condition: 'Zustand',
+  answers: 'Antworten zu Prüfpflichten',
   // Dokumentenablage (#802)
   subject_label: 'Bezug',
   title: 'Titel',

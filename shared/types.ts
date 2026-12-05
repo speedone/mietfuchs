@@ -397,7 +397,7 @@ export type RentCapAnswer = 'yes' | 'no' | 'unknown'
 // Art, Größe, Ausstattung, Beschaffenheit, Lage, energetische Ausstattung und Beschaffenheit), etwa aus der Orientierungshilfe
 // eines Mietspiegels. `amount` ist ganzzahlig mit Vorzeichen (Zuschlag positiv, Abschlag negativ): bei `percent` in Hundertstel
 // Prozent des Ausgangswerts (250 = 2,5 %), bei `perM2` in Cent je m². `byTenant`: vom Mieter auf eigene Kosten geschaffen,
-// bleibt außer Betracht (BGH, Urteil vom 07.07.2010, VIII ZR 315/09; Register `bgb.tenant-fixtures-excluded`).
+// bleibt außer Betracht (BGH, Urteil vom 24.10.2018, VIII ZR 52/18, Rn. 16 und 21 bis 23; Register `bgb.tenant-fixtures-excluded`).
 export type RentFeatureKind = 'percent' | 'perM2'
 export type RentFeature = { label: string; kind: RentFeatureKind; amount: number; byTenant: boolean }
 // Ein Merkmal in der Herleitung: seine Wirkung in Cent je m² (zugunsten des Mieters gerundet), `null` wenn außer Betracht.
@@ -1639,9 +1639,9 @@ export type Notice = {
 // Eine Regel, wie sie in einer Abrechnung als Rechtsstand steht: ohne Kurzfassung, denn die
 // gehört zur Erklärung und nicht zum Archivstück.
 export type AppliedRule = { code: string; title: string; norm: string; validFrom?: string; validTo?: string }
-// Ausstattung eines Objekts oder einer Wohnung (#801, Entwurf 2026-12-04-wartung-design.md, 4.1). Bis PR 3
-// nur Typen: Die Prüfpflichten (shared/maintenance/duties.ts) rechnen schon damit, gespeichert wird noch
-// nichts. Unbekannte Arten liest das Repository als `other` (Entwurf 4.2).
+// Ausstattung eines Objekts oder einer Wohnung (#801, Entwurf 2026-12-04-wartung-design.md, 4.1), Tabelle
+// `equipment` (Schritt 0118, server/src/db/equipment.ts), Regeln für beide Seiten in shared/equipment.ts. Unbekannte
+// Arten liest das Repository als `other` (Entwurf 4.2).
 export type EquipmentKind = 'smokeAlarm' | 'heating' | 'gasHeater' | 'heatPump' | 'stove' | 'hotWater' | 'drinkingWater'
   | 'elevator' | 'oilTank' | 'backflow' | 'liftingStation' | 'playground' | 'extinguisher' | 'lightning' | 'electrical'
   | 'gasPipe' | 'garageVentilation' | 'gutter' | 'tree' | 'bathroom' | 'windows' | 'doors' | 'kitchen' | 'flooring'
@@ -2529,6 +2529,8 @@ export type UnitDependents = {
   rooms: number
   // Dokumente an der Wohnung und ihren Mietverhältnissen (#802); sie bleiben am Objekt, ohne Wohnung.
   documents: number
+  // Ausstattung der Wohnung (#801); sie fällt mit der Wohnung weg.
+  equipment: number
 }
 
 // Was die Oberfläche aus einer KI-Belegauswertung bekommt: das Ergebnis, nicht die rohe Antwort

@@ -17,6 +17,7 @@ export const JOURNAL_KIND_LABELS: Record<JournalKind, string> = {
   heating: 'Heizung',
   receipts: 'Belege',
   documents: 'Dokumente',
+  equipment: 'Ausstattung',
   settlements: 'Abrechnung und Anschreiben',
   settings: 'Objekt und Einstellungen',
 }

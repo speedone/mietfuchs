@@ -1,6 +1,6 @@
 // Prüfpflichten der Ausstattung (#801, Entwurf 2026-12-04-wartung-design.md, 5.1): reine Funktionen in UTC, ohne
 // Uhr. Jede Frist kommt aus dem Register (shared/law/maintenance.ts); im Code hier steht keine Zahl außer 0 und 1
-// (law-literals.test.ts). Bis PR 3 ohne Aufrufer.
+// (law-literals.test.ts). Aufrufer ab PR 4 (Prüfungen und Termine).
 //
 // - **Bezugstag**: die letzte erledigte Arbeit zu dieser Pflicht, sonst der Einbau, sonst unbekannt; ohne Bezugstag
 //   kein Termin.
@@ -11,6 +11,7 @@
 // - **Ausgebaut**: keine Pflicht mehr.
 // - **Fehlt eine Antwort**, trifft die Pflicht „vielleicht“ zu (`applies: 'unknown'`), nie „fällig“.
 // - „fällig“ (`due`) und „Pflicht ohne Abstand“ nur mit einer Quelle vom Rang Gesetz (duties.test.ts).
+import { effectiveResponsible } from '../equipment.ts'
 import type { Equipment, EquipmentResponsible, FederalState, PropertyKind } from '../types.ts'
 import { dayAfter, LAW_AS_OF, monthEnd, monthStart, partialDayEnd, partialDayStart, shiftMonths, shiftWeeks, shiftYears, valueAt, yearEnd, yearOf, type LawParam } from '../law/register.ts'
 import type { LawValue } from '../types.ts'
@@ -340,8 +341,7 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
     }
   }
 
-  const responsible: EquipmentResponsible = eq.responsible
-    ?? (eq.ownership === 'tenant' ? 'tenant' : ctx.property.kind === 'etw' && eq.unitId === null ? 'community' : 'landlord')
+  const responsible: EquipmentResponsible = effectiveResponsible(eq, ctx.property.kind)
 
   return kindSpec(eq.kind).duties.map((key) => {
     const spec = DUTY_SPECS[key]

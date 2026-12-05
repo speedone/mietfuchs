@@ -296,6 +296,7 @@ const VEROEFFENTLICHT: Record<string, string> = {
   // #802: die Dokumentenablage (`documents`). Nach #829 und #830 als 0117 neu erzeugt; eingetragen vor dem Merge, wird
   // erst mit dem Release unveränderlich.
   '0117_dokumente': '7dd174e2b4f2d491d3da5b019620b1c0203b8a165309406f331ce5ffc68499df',
+  '0118_ausstattung': '50824fc3c2db48828beea4a718513f2986f787baf7782a6f7538f9282cbf9b98',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {
