@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { ActionMenu } from '../components/ActionMenu'
 import Card from '../components/Card'
+import { CalendarFileCard } from '../components/CalendarCards'
 import DutySettingsDrawer from '../components/DutySettingsDrawer'
 import { NoticeBox } from '../components/Notice'
 import EmptyState from '../components/EmptyState'
@@ -120,6 +121,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
               </Table>
             )}
         </Card>
+        <CalendarFileCard propertyId={propertyId} multipleProperties={multipleProperties} />
       </LoadGate>
       {editing?.kind === 'duty' && (
         <DutySettingsDrawer key={editing.item.id} propertyId={propertyId} item={editing.item} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />

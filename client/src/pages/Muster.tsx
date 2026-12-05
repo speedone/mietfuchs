@@ -44,6 +44,7 @@ import { dutyGroups } from '../dutyView'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import { DutyGroupCard } from './WartungPruefungen'
 import WartungSchaeden from './WartungSchaeden'
+import { CalendarFileCard } from '../components/CalendarCards'
 import { calendarPeriod } from '../../../shared/period.ts'
 import type { EInvoiceView as EInvoiceViewData } from '../types'
 
@@ -206,6 +207,8 @@ export default function Muster() {
       {/* Reiter „Prüfungen“ der Seite „Ausstattung & Wartung“ (#801, PR 4): Pflicht, Empfehlung, Gemeinschaft */}
       {dutyGroups(DUTY_SAMPLE, '2026-10-21').map((g) => <DutyGroupCard key={g.key} group={g} onSet={() => toast('Einstellen geöffnet.')}
         onWork={() => toast('Arbeit eintragen geöffnet.')} onDocument={() => toast('Dokument ablegen geöffnet.')} />)}
+      {/* Kalenderdatei (#801, PR 8): ab Werk alle Objekte, ohne Namen */}
+      <CalendarFileCard propertyId="p1" multipleProperties />
       {/* Reiter „Schäden“ (#801, PR 7): offene zuerst, Kosten aus den verknüpften Arbeiten */}
       <WartungSchaeden damages={DAMAGE_SAMPLE} units={[{ id: 'u1', name: 'EG links' }]} equipment={[{ id: 'sm', label: 'Rauchwarnmelder' }]}
         works={[{ damageId: 's1', costItemIds: ['c1'] }]} costItems={[{ id: 'c1', amountCents: 42000 }]}

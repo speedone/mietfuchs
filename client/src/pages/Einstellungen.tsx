@@ -21,6 +21,7 @@ import LetterTemplateCard from '../components/LetterTemplateCard'
 import LetterDesignCard from '../components/LetterDesignCard'
 import NetworkCard from '../components/NetworkCard'
 import AccessCard from '../components/AccessCard'
+import { CalendarFeedCard } from '../components/CalendarCards'
 import { networkBridge } from '../desktopNetwork'
 import { remoteBridge } from '../desktopRemote'
 import RemoteCard from '../components/RemoteCard'
@@ -381,6 +382,9 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
         <a href="#" onClick={(e) => { e.preventDefault(); onNavigate?.('verlauf') }}>im Verlauf</a>.
       </p>
 
+      {/* Abo-Adresse des Kalenders (#801, PR 8) */}
+      <CalendarFeedCard />
+
       {/* Womit sich Mietfuchs beim Start öffnet (#735): nur, wo Mietfuchs selbst einen Browser öffnet (`settings.browsers`) */}
       <BrowserCard settings={settings} reload={reload} />
 
@@ -389,6 +393,7 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
 
       {/* Die Anmeldung (#528): nur, wenn Mietfuchs im Netz erreichbar ist, ein Passwort hat oder im Übergang steht */}
       <AccessCard jump={jumpAt('access')} />
+
 
       {/* Am Ende wie der Abschnitt „Info“ einer Windows-App: Version und Updates, dann Urheber und Lizenz. Wer aus dem
           Microsoft Store installiert, sieht README und LICENSE nie; die AGPL sieht Urheber, fehlende Gewähr und den Weg
