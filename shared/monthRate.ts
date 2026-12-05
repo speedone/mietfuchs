@@ -1,3 +1,5 @@
+import type { MonthVat } from './types.ts'
+
 // Die Staffel einer Kaltmiete oder Vorauszahlung: ab dem Monat `from` ('JJJJ-MM') gilt `monthlyCents`.
 export type MonthlySchedule = { from: string, monthlyCents: number }
 
@@ -105,13 +107,15 @@ export type MonthSoll = Record<SollComponent, number>
 // sonst calc.ts (ESM-Zyklus). Eine fehlende Staffel ist 0 (eine Heizstaffel fehlt meist). Die Staffel des Stellplatzes
 // (#829) zählt nur beim eigenen Posten (`parking: 'separate'`): Ist er mit der Wohnung vermietet, steckt er in der
 // Kaltmiete, und eine übrig gebliebene Staffel (Teilrumpf, Backup) zählte ihn doppelt.
-export function monthSoll(
-  t: {
-    start: string, end: string | null, baseRents?: readonly MonthlySchedule[], prepayments?: readonly MonthlySchedule[], flatRates?: readonly MonthlySchedule[],
-    heatingPrepayments?: readonly MonthlySchedule[], parking?: 'included' | 'separate' | null, parkingRents?: readonly MonthlySchedule[],
-  },
-  month: string,
-): MonthSoll {
+export type SollTenancy = {
+  start: string, end: string | null, baseRents?: readonly MonthlySchedule[], prepayments?: readonly MonthlySchedule[], flatRates?: readonly MonthlySchedule[],
+  heatingPrepayments?: readonly MonthlySchedule[], parking?: 'included' | 'separate' | null, parkingRents?: readonly MonthlySchedule[],
+}
+
+// Mit der Behandlung des Monats (`vat`, aus `vatTreatmentAt` in shared/vat.ts) ist das Ergebnis brutto, also bei `onTop:
+// 'yes'` mit der Steuer darauf (#316); ohne sie wie bisher. Die Steuer darin liefert `monthSollWithVat`.
+export function monthSoll(t: SollTenancy, month: string, vat?: MonthVat | null): MonthSoll {
+  if (vat) return monthSollWithVat(t, month, vat).gross
   const rate = (schedule: readonly MonthlySchedule[] | undefined): number => rateInMonth(Array.isArray(schedule) ? schedule : [], t, month)
   return {
     prepayment: rate(t.prepayments),
@@ -120,4 +124,42 @@ export function monthSoll(
     flatRate: rate(t.flatRates),
     parkingRent: t.parking === 'separate' ? rate(t.parkingRents) : 0,
   }
+}
+
+// Kaufmännisch gerundet, für Gutschriften spiegelbildlich (wie `rateInMonth`): −0,5 Cent wird −1 und nicht 0.
+const roundCents = (x: number): number => Math.sign(x) * Math.round(Math.abs(x))
+
+// Die Steuer auf eine Rate (#316, Spezifikation 5.4, Plan S1-3.1), in Cent. Steuerfrei: brutto = Rate, Steuer 0. Bei
+// `onTop: 'yes'` (Vertrag „zuzüglich Umsatzsteuer“) kommt die Steuer hinzu: round(Rate × Satz / 100). Sonst steckt sie in
+// der Rate und wird herausgerechnet: round(Rate × Satz / (100 + Satz)) (UStAE 10.1 Abs. 3 Satz 4; ohne Vereinbarung kommt
+// keine Steuer hinzu, BGH XII ZR 29/24 Leitsatz 1, Plan E21). Der Satz kommt aus der Behandlung, nicht von hier. Bei
+// einer Teiloption (`share` < 1, Stufe 2) trägt nur der steuerpflichtige Teil round(Rate × share) Steuer.
+export function vatOfRate(rateCents: number, v: MonthVat): { grossCents: number; vatCents: number } {
+  if (!v.taxable || v.rate === 0 || rateCents === 0) return { grossCents: rateCents, vatCents: 0 }
+  const taxablePart = v.share >= 1 ? rateCents : roundCents(rateCents * v.share)
+  if (v.onTop === 'yes') {
+    const vatCents = roundCents((taxablePart * v.rate) / 100)
+    return { grossCents: rateCents + vatCents, vatCents }
+  }
+  return { grossCents: rateCents, vatCents: roundCents((taxablePart * v.rate) / (100 + v.rate)) }
+}
+
+export type MonthSollVat = { gross: MonthSoll; vat: MonthSoll }
+
+// Das Soll eines Monats je Bestandteil brutto und die Steuer darin (#316, 5.4). Zuerst die Rate nach der Monatsregel
+// (`rateInMonth`, im angebrochenen Monat nach Tagen), dann die Steuer darauf, je Bestandteil gerundet. Ohne Behandlung
+// (`null`) ist `gross` genau `monthSoll(t, month)` und jede Steuer 0. Alle fünf Bestandteile tragen dieselbe
+// Behandlung: Nebenkosten teilen das Schicksal der Miete (Plan E15).
+export function monthSollWithVat(t: SollTenancy, month: string, vat: MonthVat | null): MonthSollVat {
+  const base = monthSoll(t, month)
+  const gross = { ...base }
+  const tax: MonthSoll = { prepayment: 0, heatingPrepayment: 0, baseRent: 0, flatRate: 0, parkingRent: 0 }
+  if (vat) {
+    for (const k of Object.keys(base) as SollComponent[]) {
+      const r = vatOfRate(base[k], vat)
+      gross[k] = r.grossCents
+      tax[k] = r.vatCents
+    }
+  }
+  return { gross, vat: tax }
 }

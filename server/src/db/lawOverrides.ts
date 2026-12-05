@@ -14,7 +14,11 @@ export class LawOverrideError extends Error {
   status = 400
 }
 
-const overridable = (): LawParam<LawValue, Timing>[] => LAW_PARAMS.filter((p) => p.overridable !== undefined)
+// Werte, mit denen Mietfuchs Steuer rechnet (#316, Plan S1-3.1): Ein Steuersatz kommt nur mit einem Release, nie aus
+// einem Eintrag des Vermieters, auch wenn jemand ihm später versehentlich `overridable` gäbe (law.test.ts prüft beides).
+export const NEVER_OVERRIDABLE: readonly string[] = ['ustg.standard-rate', 'ustg.reduced-rate']
+
+const overridable = (): LawParam<LawValue, Timing>[] => LAW_PARAMS.filter((p) => p.overridable !== undefined && !NEVER_OVERRIDABLE.includes(p.id))
 
 export async function readLawOverrides(db: Executor): Promise<LawOverride[]> {
   const rows = await db.select().from(lawOverrides).orderBy(lawOverrides.paramId, lawOverrides.validFrom)
