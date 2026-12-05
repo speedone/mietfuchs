@@ -14,7 +14,7 @@ import { costItems, documents, equipment, properties, units, workCostItems, work
 import { isFullDay } from '../../../shared/equipment.ts'
 import { kindSpec } from '../../../shared/maintenance/catalog.ts'
 import type { WorkDone } from '../duties.ts'
-import { isWorkKind, mayFulfilDuty, WORK_CONTRACTOR_MAX, WORK_DESCRIPTION_MAX, WORK_NOTE_MAX } from '../../../shared/works.ts'
+import { isWorkKind, mayFulfilDuty, WORK_KIND_LABELS, WORK_CONTRACTOR_MAX, WORK_DESCRIPTION_MAX, WORK_NOTE_MAX } from '../../../shared/works.ts'
 import type { Work, WorkEntry } from '../../../shared/types.ts'
 import { requireUnchanged } from './repository.ts'
 
@@ -220,6 +220,16 @@ export async function detachDocumentsOfUnit(db: Executor, unitId: string): Promi
 export async function countWorksOf(db: Executor, propertyId: string): Promise<number> {
   return (await db.select({ id: works.id }).from(works).where(eq(works.propertyId, propertyId))).length
 }
+// Die Arbeiten, mit denen eine Kostenposition verknüpft ist, als Satzteil („der Arbeit vom 01.12.2026 (Reparatur)“),
+// für die Ablehnung, wenn die Position das Objekt wechseln soll; leer ohne Verknüpfung.
+export async function worksOfCostItemText(db: Executor, costItemId: string): Promise<string> {
+  const rows = await db.select({ doneOn: works.doneOn, kind: works.kind }).from(workCostItems)
+    .innerJoin(works, eq(workCostItems.workId, works.id)).where(eq(workCostItems.costItemId, costItemId)).orderBy(works.doneOn)
+  const one = (r: { doneOn: string, kind: string }) => `vom ${r.doneOn.split('-').reverse().join('.')} (${isWorkKind(r.kind) ? WORK_KIND_LABELS[r.kind] : r.kind})`
+  if (rows.length === 0) return ''
+  return `${rows.length === 1 ? 'der Arbeit' : 'den Arbeiten'} ${rows.map(one).join(', ')}`
+}
+
 export async function countWorksOfUnit(db: Executor, unitId: string): Promise<number> {
   return (await db.select({ id: works.id }).from(works).where(eq(works.unitId, unitId))).length
 }

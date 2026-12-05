@@ -35,7 +35,7 @@
 import { countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
 import { countRemindersOf, countRemindersOfUnit, reminderViolations } from './customReminders.ts'
 import { countEquipmentOf, countEquipmentOfUnit, countHouseEquipmentOfTenancies, equipmentViolations } from './equipment.ts'
-import { countWorksOf, countWorksOfUnit, detachDocumentsOfUnit, workViolations } from './works.ts'
+import { countWorksOf, countWorksOfUnit, detachDocumentsOfUnit, workViolations, worksOfCostItemText } from './works.ts'
 import type { StorableSettlement } from '../frozenStand.ts'
 import { beforeBeginText } from './selfLine.ts'
 import { selfActive, selfFromOf } from '../heating.ts'
@@ -2132,6 +2132,11 @@ async function guardCostItem(db: Executor, before: CostItem | null, after: CostI
   if (before?.sourceId && after.propertyId !== before.propertyId) {
     throw new CrossPropertyError(`„${after.description}“ ist Teil einer aufgeteilten Rechnung; die Teile gehören zusammen und können nicht in ein anderes Objekt wechseln. Erfassen Sie die Rechnung im anderen Objekt neu.`)
   }
+  // #801, PR 5: Eine mit einer Arbeit verknüpfte Position gehört zum Objekt der Arbeit.
+  if (before && after.propertyId !== before.propertyId) {
+    const linked = await worksOfCostItemText(db, before.id)
+    if (linked !== '') throw new CrossPropertyError(`„${after.description}“ ist mit ${linked} verknüpft und kann deshalb nicht in ein anderes Objekt wechseln. Nehmen Sie die Position dort erst aus der Arbeit heraus.`)
+  }
   requireSourcePartStays(before, after, options)
   // Der Zeitraum (#208) muss zum Objekt gehören, bei einer Heizposition mit eigener Heizperiode zur
   // Anlage (Heizung PR 5). `year` ohne `period` schickt nur ein alter Tab.
@@ -3403,7 +3408,14 @@ const tenancyCollection: Collection<Tenancy> = {
 
 const costItemCollection: Collection<CostItem> = {
   guard: guardCostItem,
-  afterReplace: syncSourceSpread,
+  afterReplace: async (db, before, after) => {
+    await syncSourceSpread(db, before, after)
+    // Netz unter dem Wächter beim Objektwechsel wie bei der Wohnung (#180): Was `guardCostItem` nicht kennt, rollt die
+    // Transaktion zurück, statt einen Bestand zu hinterlassen, den das eigene Backup nicht mehr einspielt.
+    if (before.propertyId === after.propertyId) return
+    const [befund] = await crossPropertyViolations(db)
+    if (befund !== undefined) throw new CrossPropertyError(`„${after.description}“ kann nicht in ein anderes Objekt wechseln: ${befund} Gespeichert wurde nichts.`)
+  },
   read: readCostItems,
   empty: emptyCostItem,
   merge: mergeCostItem,

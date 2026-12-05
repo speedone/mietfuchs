@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { CostItem, CostsByUnit, Equipment, Property, StoredDocument, TaxReport, Unit, UnitDependents, WorkEntry } from '../../shared/types.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
-import { type Server, errorFrom, withEnv } from '../testing/api.ts'
+import { type Server, errorFrom, restore, withEnv } from '../testing/api.ts'
 import { journalOf } from '../testing/revert.ts'
 
 const TODAY = '2026-12-05'
@@ -89,6 +89,12 @@ test('Arbeiten: Regeln (Zukunft, Pflicht nur bei Prüfung und Wartung am Gerät,
     assert.deepEqual(work.costItemIds, [own.id])
     assert.equal(work.byCommunity, true)
     assert.equal((await s.api<CostItem[]>(`/api/costItems?property=${first.id}`)).length, items)
+    // Eine verknüpfte Position wechselt nicht das Objekt: sonst verwiese die Arbeit über die Grenze, und das eigene
+    // Backup spielte sich nicht mehr ein.
+    await refused(await send(s, 'PUT', `/api/costItems/${own.id}?property=${first.id}`, { ...own, key: 'area', directUnitId: null, propertyId: other.id }), 400, /Arbeit vom 01\.12\.2026/)
+    assert.equal((await s.api<CostItem[]>(`/api/costItems?property=${first.id}`)).find((c) => c.id === own.id)?.propertyId, first.id)
+    const backup = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+    assert.equal((await restore(s, backup)).status, 200, 'das eigene Backup spielt sich ein')
     // Gelöschte Position: die Verknüpfung fällt mit (CASCADE), die Arbeit bleibt.
     assert.equal((await send(s, 'DELETE', `/api/costItems/${own.id}?property=${first.id}`)).status, 200)
     assert.deepEqual((await s.api<WorkEntry[]>(url))[0]?.costItemIds, [])
