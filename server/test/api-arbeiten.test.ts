@@ -144,6 +144,37 @@ test('Arbeiten: Dokumente an Gerät und Arbeit; Löschen lässt sie am Objekt; W
   })
 })
 
+test('Arbeiten: Gerät in eine andere Wohnung, Arbeit an anderen Ort: Arbeiten und Dokumente ziehen mit', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const eg = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })
+    const og = await post<Unit>(s, '/api/units', { name: 'OG', areaM2: 80, participates: true })
+    const alarm = await post<Equipment>(s, '/api/equipment', { unitId: eg.id, kind: 'smokeAlarm', quantity: 1 })
+    const work = await post<WorkEntry>(s, '/api/works', { equipmentId: alarm.id, kind: 'inspection', dutyKey: 'smokeAlarm.inspection', doneOn: '2026-06-01' })
+    const atWork = await post<StoredDocument>(s, '/api/documents', { kind: 'notiz', date: '2026-06-01', text: 'Protokoll', workId: work.id })
+    const atAlarm = await post<StoredDocument>(s, '/api/documents', { kind: 'notiz', date: '2026-06-01', text: 'Anleitung', equipmentId: alarm.id })
+    const doc = async (id: string) => (await s.api<StoredDocument[]>('/api/documents')).find((d) => d.id === id) ?? assert.fail('Dokument fehlt')
+
+    await put(s, `/api/equipment/${alarm.id}`, { unitId: og.id })
+    assert.equal((await s.api<WorkEntry[]>('/api/works'))[0]?.unitId, og.id, 'die Arbeit folgt ihrem Gerät')
+    for (const id of [atWork.id, atAlarm.id]) {
+      const d = await doc(id)
+      assert.equal(d.unitId, og.id)
+      assert.match(d.subjectLabel, /Wohnung OG$/)
+    }
+    // Die alte Wohnung löschen nimmt die Arbeit nicht mehr mit.
+    assert.equal((await send(s, 'DELETE', `/api/units/${eg.id}`)).status, 200)
+    assert.equal((await s.api<WorkEntry[]>('/api/works')).length, 1)
+
+    // Die Arbeit wechselt an das ganze Haus: ihr Dokument folgt, das Dokument am Gerät bleibt dort.
+    await put(s, `/api/works/${work.id}`, { equipmentId: null, unitId: null, dutyKey: null })
+    const moved = await doc(atWork.id)
+    assert.equal(moved.equipmentId, null)
+    assert.equal(moved.unitId, null)
+    assert.match(moved.subjectLabel, /^Arbeit Prüfung vom 01\.06\.2026$/)
+    assert.equal((await doc(atAlarm.id)).equipmentId, alarm.id)
+  })
+})
+
 test('Kosten je Wohnung: Zuordnung je Einheit, Erhaltung getrennt, davon aus Arbeiten; Summe gleich Steuerbericht; CSV', async () => {
   await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
     const eg = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })

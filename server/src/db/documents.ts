@@ -295,6 +295,19 @@ export async function moveDocumentsWithUnit(db: Executor, unitId: string, proper
   await db.update(documents).set({ propertyId }).where(or(eq(documents.unitId, unitId), ...tenancyIds.map((t) => eq(documents.tenancyId, t))))
 }
 
+// Ein Gerät wechselt die Wohnung oder eine Arbeit Gerät bzw. Ort (#801, PR 5): Die Dokumente daran ziehen mit, Wohnung
+// und Bezug in Worten werden neu bestimmt. Ein Dokument an einer Arbeit folgt der Arbeit, eines nur am Gerät dem Gerät.
+export async function followSubjects(db: Executor, equipmentIds: readonly string[], workIds: readonly string[]): Promise<void> {
+  if (equipmentIds.length === 0 && workIds.length === 0) return
+  const rows = await db.select({ id: documents.id, equipmentId: documents.equipmentId, workId: documents.workId }).from(documents)
+    .where(or(...equipmentIds.map((e) => eq(documents.equipmentId, e)), ...workIds.map((w) => eq(documents.workId, w))))
+  for (const r of rows) {
+    const subject = await resolveSubject(db, null, null, null, r.workId === null ? r.equipmentId : null, r.workId)
+    await db.update(documents).set({ propertyId: subject.propertyId, unitId: subject.unitId, equipmentId: subject.equipmentId, subjectLabel: subject.subjectLabel })
+      .where(eq(documents.id, r.id))
+  }
+}
+
 // Dokumente, deren Wohnung oder Mietverhältnis zu einem anderen Objekt gehört als das Dokument (Sicherheitsnetz des
 // Rücksprungs und des Einspielens, `crossPropertyViolations`).
 export async function documentViolations(db: Executor): Promise<string[]> {

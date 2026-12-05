@@ -17,6 +17,7 @@ import type { WorkDone } from '../duties.ts'
 import { isWorkKind, mayFulfilDuty, WORK_KIND_LABELS, WORK_CONTRACTOR_MAX, WORK_DESCRIPTION_MAX, WORK_NOTE_MAX } from '../../../shared/works.ts'
 import type { Work, WorkEntry } from '../../../shared/types.ts'
 import { requireUnchanged } from './repository.ts'
+import { followSubjects } from './documents.ts'
 
 export class WorkError extends Error {
   status: 400 | 404
@@ -188,6 +189,10 @@ export async function updateWork(db: Executor, id: string, body: Body, today: st
   const { costItemIds, ...values } = next
   await db.update(works).set(values).where(eq(works.id, id))
   await writeLinks(db, id, current.costItemIds, costItemIds)
+  // Anderes Gerät, andere Wohnung oder ein anderer Tag: Die Dokumente der Arbeit ziehen mit (Bezug in Worten nennt ihn).
+  if (values.equipmentId !== current.equipmentId || values.unitId !== current.unitId || values.kind !== current.kind || values.doneOn !== current.doneOn) {
+    await followSubjects(db, [], [id])
+  }
   return readWork(db, id)
 }
 
@@ -199,6 +204,14 @@ export async function removeWork(db: Executor, id: string): Promise<boolean> {
   await db.update(documents).set({ workId: null }).where(eq(documents.workId, id))
   await db.delete(works).where(eq(works.id, id))
   return true
+}
+
+// Ein Gerät hängt in eine andere Wohnung um (#801, PR 5): Seine Arbeiten und die Dokumente an Gerät und Arbeiten
+// ziehen mit. Sonst nähme das Löschen der alten Wohnung die Arbeiten mit (CASCADE), und das der neuen nicht.
+export async function followEquipment(db: Executor, equipmentId: string, unitId: string | null): Promise<void> {
+  await db.update(works).set({ unitId }).where(eq(works.equipmentId, equipmentId))
+  const workIds = (await db.select({ id: works.id }).from(works).where(eq(works.equipmentId, equipmentId))).map((r) => r.id)
+  await followSubjects(db, [equipmentId], workIds)
 }
 
 // Dokumente, die auf ein wegfallendes Gerät oder die Arbeiten einer wegfallenden Wohnung zeigen, verlieren den Verweis

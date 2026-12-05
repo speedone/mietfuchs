@@ -10,7 +10,7 @@ import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 import { requireUnchanged } from './repository.ts'
 import { equipment, heatingPlants, properties, tenancies, units } from './schema.ts'
-import { detachDocuments } from './works.ts'
+import { detachDocuments, followEquipment } from './works.ts'
 import {
   answersOf, dayBefore, endOf, startOf, EQUIPMENT_LABEL_MAX, EQUIPMENT_NOTE_MAX, EQUIPMENT_QUANTITY_MAX, EQUIPMENT_TEXT_MAX,
   CONDITION_LABELS, isEquipmentKind, isFullDay, isPartialDate, OWNERSHIP_LABELS, RESPONSIBLE_LABELS,
@@ -235,6 +235,7 @@ export async function updateEquipment(db: Executor, id: string, body: Body): Pro
   await requireNoOverlap(db, id, values)
   const { id: _id, ...row } = rowOf(id, values)
   await db.update(equipment).set(row).where(eq(equipment.id, id))
+  if (row.unitId !== current.unitId) await followEquipment(db, id, row.unitId ?? null)
   return readEquipment(db, id)
 }
 
