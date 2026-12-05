@@ -19,7 +19,7 @@
 
 import { isSpreadYears } from '../../../shared/spread.ts'
 import { asc, eq, sql } from 'drizzle-orm'
-import type { AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, Payment, PeriodKey, Property, Reading, RentEntry, Settings, Tenancy, Unit } from '../../../shared/types.ts'
+import type { AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, Settings, Tenancy, Unit } from '../../../shared/types.ts'
 import { readLawOverrides } from './lawOverrides.ts'
 import { asBrowserId } from '../browser.ts'
 import { periodKey } from '../../../shared/period.ts'
@@ -30,7 +30,7 @@ import type { Executor } from './client.ts'
 import { deepFreeze, stockMarkOf } from './stockCache.ts'
 import {
   aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemContract, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitNoConnection, unitUsageChanges, meters, payments,
-  flatRates, tenancyDirectCharges, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
+  flatRates, tenancyDirectCharges, tenancyParking, parkingRents, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
   interimReadingGaps, heatingEstimates, heatingMonthlyInfo,
 } from './schema.ts'
 
@@ -194,6 +194,17 @@ export async function readUnits(db: Executor): Promise<Unit[]> {
   }))
 }
 
+// Stellplatz am Mietverhältnis (#829): ohne Zeile kein Feld, damit ein Mietverhältnis ohne Stellplatz gelesen wird wie
+// vorher; die Staffel nur beim eigenen Posten (eine übrig gebliebene Zeile zählt nicht, `monthSoll`).
+function parkingOfRow(row: { mode: ParkingMode; label: string | null } | undefined, schedule: Tenancy['parkingRents']): Pick<Tenancy, 'parking' | 'parkingLabel' | 'parkingRents'> {
+  if (row === undefined) return {}
+  return {
+    parking: row.mode,
+    ...(row.label !== null ? { parkingLabel: row.label } : {}),
+    ...(row.mode === 'separate' && schedule !== undefined ? { parkingRents: schedule } : {}),
+  }
+}
+
 // Ein Mietverhältnis liegt über fünf Tabellen: sich selbst und die drei Staffeln, dazu die
 // Jahreskorrektur. Deshalb liest dieser Leser mehr als einen Tisch, und deshalb ist er der
 // einzige, bei dem das so ist.
@@ -210,6 +221,9 @@ export async function readTenancies(db: Executor): Promise<Tenancy[]> {
   const flat = groupBy(flatRateRows, (r) => r.tenancyId, (r) => ({ from: r.from, monthlyCents: r.monthlyCents }))
   // Direkt an Dritte gezahlte Kosten (#257), nach Monat; nur mit Einträgen.
   const direct = groupBy(await db.select().from(tenancyDirectCharges).orderBy(asc(tenancyDirectCharges.tenancyId), asc(tenancyDirectCharges.from)), (r) => r.tenancyId, (r) => ({ from: r.from, monthlyCents: r.monthlyCents }))
+  // Stellplatz am Mietverhältnis (#829): Art und Bezeichnung je Mietverhältnis, die Staffel nach Monat; nur mit Zeilen.
+  const parkingRows = new Map((await db.select().from(tenancyParking)).map((r) => [r.tenancyId, r]))
+  const parkingSchedule = groupBy(await db.select().from(parkingRents).orderBy(asc(parkingRents.tenancyId), asc(parkingRents.from)), (r) => r.tenancyId, (r) => ({ from: r.from, monthlyCents: r.monthlyCents }))
   // Art und Indexwert der Stufe (#191) nur mit Angabe: Eine Staffel ohne liest sich wie vor den Spalten.
   const rents = groupBy(baseRentRows, (r) => r.tenancyId, (r): RentEntry => ({
     from: r.from,
@@ -243,6 +257,7 @@ export async function readTenancies(db: Executor): Promise<Tenancy[]> {
     // Nur mit Einträgen, wie die übrigen Angaben aus #93: Die db.json kennt das Feld nicht.
     ...(flat.has(t.id) ? { flatRates: flat.get(t.id) } : {}),
     ...(direct.has(t.id) ? { directCharges: direct.get(t.id) } : {}),
+    ...parkingOfRow(parkingRows.get(t.id), parkingSchedule.get(t.id)),
     ...(heizstaffel.has(t.id) ? { heatingPrepayments: heizstaffel.get(t.id) ?? [] } : {}),
     ...(heizkorrekturen.has(t.id) ? { heatingPrepaymentOverrides: heizkorrekturen.get(t.id) ?? [] } : {}),
     prepaymentOverrides: Object.fromEntries(overrides.get(t.id) ?? []),

@@ -1322,7 +1322,7 @@ function dueOfMonth(t: SnapshotTenancy, month: string, ctx: DueContext): MonthDu
 }
 
 const A_COMPONENTS: readonly PrepaymentComponent[] = ['prepayment', 'heatingPrepayment']
-const B_COMPONENTS: readonly SollComponent[] = ['baseRent', 'flatRate']
+const B_COMPONENTS: readonly SollComponent[] = ['baseRent', 'flatRate', 'parkingRent']
 const LEDGER_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 const maxText = (a: string, b: string): string => (compareText(a, b) >= 0 ? a : b)
 const minText = (a: string, b: string): string => (compareText(a, b) <= 0 ? a : b)
@@ -1498,6 +1498,8 @@ export function ledgerRows(
       // Die Heizstaffel (Heizung PR 5, Entwurf 3.11): im Soll neben der übrigen Vorauszahlung. Die
       // Felder dazu stehen nur in Zeilen mit Heizstaffel, damit sich ohne sie nichts ändert.
       const withHeating = Array.isArray(t.heatingPrepayments) && t.heatingPrepayments.length > 0
+      // Der Stellplatz als eigener Posten (#829), wie die Heizstaffel nur in Zeilen, die ihn haben.
+      const withParking = t.parking === 'separate' && Array.isArray(t.parkingRents) && t.parkingRents.length > 0
       const arrearsMonths = new Set<number>()
       const rowMonths = months.map((mm, k): RentMonth => {
         // Dieselbe Monatsregel wie die Abrechnung (#311): im angebrochenen Monat anteilig. Das Soll je
@@ -1508,13 +1510,14 @@ export function ledgerRows(
         const prepaymentCents = soll.prepayment
         const flatRateCents = soll.flatRate
         const heatingPrepaymentCents = withHeating ? soll.heatingPrepayment : 0
+        const parkingRentCents = soll.parkingRent
         const c = account.coverage.get(mm)
-        const paid = c ? c.paid.prepayment + c.paid.heatingPrepayment + c.paid.baseRent + c.paid.flatRate : 0
+        const paid = c ? c.paid.prepayment + c.paid.heatingPrepayment + c.paid.baseRent + c.paid.flatRate + c.paid.parkingRent : 0
         const covered = c?.covered ?? true
         // Vor dem Beginn der Erfassung (`ledgerStart`), aber im Mietverhältnis: nicht erfasst, weder bezahlt noch offen.
         const notRecorded = share.days > 0 && compareText(mm, tracked.start.slice(0, 7)) < 0
         const notDemandable = account.notDemandableByMonth.get(mm) ?? 0
-        const sollCents = baseRentCents + prepaymentCents + heatingPrepaymentCents + flatRateCents
+        const sollCents = baseRentCents + prepaymentCents + heatingPrepaymentCents + flatRateCents + parkingRentCents
         // Fälligkeit nur als Auskunft am Monat mit Soll und Erfassung (#334); ob er Rückstand ist, sagt `monthIsArrears`.
         const shown = !notRecorded && sollCents > 0 ? dueOfMonth(t, mm, due) : null
         const arrears = shown !== null ? shown.arrears : monthIsArrears(t, mm, due)
@@ -1529,11 +1532,12 @@ export function ledgerRows(
           prepaymentCents,
           ...(withHeating ? { heatingPrepaymentCents } : {}),
           flatRateCents,
+          ...(withParking ? { parkingRentCents } : {}),
           sollCents,
           paidCents: notRecorded ? 0 : paid,
           status: notRecorded ? 'notRecorded' : covered ? 'paid' : !arrears ? 'notDue' : paid > 0 ? 'partial' : 'open',
           openPrepaymentCents: c ? c.soll.prepayment - c.paid.prepayment + c.soll.heatingPrepayment - c.paid.heatingPrepayment : 0,
-          openRentCents: c ? c.soll.baseRent - c.paid.baseRent + c.soll.flatRate - c.paid.flatRate : 0,
+          openRentCents: c ? c.soll.baseRent - c.paid.baseRent + c.soll.flatRate - c.paid.flatRate + c.soll.parkingRent - c.paid.parkingRent : 0,
           ...(c?.paidLaterOn ? { paidLaterOn: c.paidLaterOn } : {}),
           ...(notDemandable > 0 ? { notDemandableCents: notDemandable } : {}),
           ...(shown?.dueOn ? { dueOn: shown.dueOn } : {}),
@@ -1573,6 +1577,7 @@ export function ledgerRows(
         prepaymentYearCents: rowMonths.reduce((a, mo) => a + mo.prepaymentCents, 0),
         flatRateYearCents: rowMonths.reduce((a, mo) => a + mo.flatRateCents, 0),
         ...(withHeating ? { heatingPrepaymentYearCents: rowMonths.reduce((a, mo) => a + (mo.heatingPrepaymentCents ?? 0), 0) } : {}),
+        ...(withParking ? { parkingRentYearCents: rowMonths.reduce((a, mo) => a + (mo.parkingRentCents ?? 0), 0) } : {}),
         paidYearCents,
         settlementYearCents,
         balanceCents: paidYearCents - sollYearCents,
@@ -2052,7 +2057,10 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
         if (s.component === 'flatRate') row.flatRateCents += s.cents
       } else {
         row.rentCents += s.cents
-        if (isInclusive) row.inclusiveRentCents += s.cents
+        // Der Stellplatz als eigener Posten (#829) gehört zur Miete ohne Umlagen (Zeile 15/18, wie eine Kaltmiete, die ihn
+        // einschließt); er steht als „davon“ daneben. Zeile 26 (Garagen) trennt Mietfuchs nicht ab (#312, E4).
+        if (s.component === 'parkingRent') row.parkingCents = (row.parkingCents ?? 0) + s.cents
+        else if (isInclusive) row.inclusiveRentCents += s.cents
       }
       // Altvertrag (§ 551 a. F.): Die Januarmiete war Ende Januar fällig, die Regel greift nicht; nur beziffert.
       if (forward && atEnd) out.turnOfYear.forwardOldLeaseCents += s.cents
@@ -2083,6 +2091,7 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
     out.allocationsCents += b.allocationsCents
     out.formerYearsCents += b.formerYearsCents
     out.flatRateCents += b.flatRateCents
+    if (b.parkingCents !== undefined) out.parkingCents = (out.parkingCents ?? 0) + b.parkingCents
     if (b.relative) {
       out.relatives.rentCents += b.rentCents
       out.relatives.allocationsCents += b.allocationsCents
@@ -2125,7 +2134,7 @@ function possibleDepositsOf(t: SnapshotTenancy, own: readonly SnapshotPayment[],
   const startMonth = t.start.slice(0, 7)
   const fullMonth = t.start.slice(8, 10) === '01' ? startMonth : nextMonthKey(startMonth)
   const soll = monthSoll(t, fullMonth)
-  if (soll.baseRent + soll.prepayment + soll.heatingPrepayment + soll.flatRate === deposit) return []
+  if (soll.baseRent + soll.prepayment + soll.heatingPrepayment + soll.flatRate + soll.parkingRent === deposit) return []
   const from = shiftIsoDay(t.start, -DEPOSIT_WINDOW_DAYS)
   const to = shiftIsoDay(t.start, DEPOSIT_WINDOW_DAYS)
   return own
@@ -2150,7 +2159,10 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   const given: readonly TaxPart[] = parts ?? [{ snapshot, items: snapshot.costItems.filter((c) => c.period === snapshot.period.key) }]
   const used = given.filter((p) => !p.carryOnly)
   const ledger = rentLedger(snapshot)
-  const baseRentSollCents = ledger.rows.reduce((a, r) => a + r.baseRentYearCents, 0)
+  // Der Stellplatz als eigener Posten (#829) gehört zur Miete ohne Umlagen wie eine Kaltmiete, die ihn einschließt.
+  const parkingRentSollCents = ledger.rows.reduce((a, r) => a + (r.parkingRentYearCents ?? 0), 0)
+  const withParkingRows = ledger.rows.some((r) => r.parkingRentYearCents !== undefined)
+  const baseRentSollCents = ledger.rows.reduce((a, r) => a + r.baseRentYearCents + (r.parkingRentYearCents ?? 0), 0)
   // Das Soll der Vorauszahlungen, beide Staffeln (Heizung PR 5): Die Heizvorauszahlung ist ein Teil davon.
   const prepaymentSollCents = ledger.rows.reduce((a, r) => a + r.prepaymentYearCents + (r.heatingPrepaymentYearCents ?? 0), 0)
   // Die Pauschale (#93) gehört zum Soll wie Kaltmiete und Vorauszahlung und bekommt ihre eigene
@@ -2240,7 +2252,7 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
       const t = tenancyById.get(r.tenancyId)
       if (t === undefined || !relativeForHousing(t, calendar.from, calendar.to)) return
       const m = models[i]
-      received.relatives.sollRentCents += r.baseRentYearCents
+      received.relatives.sollRentCents += r.baseRentYearCents + (r.parkingRentYearCents ?? 0)
       if (m && isInclusiveModel(m)) received.relatives.sollInclusiveRentCents += r.baseRentYearCents
       received.relatives.sollAllocationsCents += r.prepaymentYearCents + (r.heatingPrepaymentYearCents ?? 0) + r.flatRateYearCents
       received.relatives.sollFlatRateCents += r.flatRateYearCents
@@ -2705,6 +2717,7 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
       inclusiveRentSollCents,
       prepaymentSollCents,
       flatRateSollCents,
+      ...(withParkingRows ? { parkingRentSollCents } : {}),
       prepaymentSettlementCents,
       prepaymentOverridden,
       ...(same !== undefined && frozen ? { prepaymentSettlementClosed: true as const } : {}),

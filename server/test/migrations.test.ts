@@ -286,6 +286,9 @@ const VEROEFFENTLICHT: Record<string, string> = {
   // #790: welche Jahreskorrektur „Gezahlte ansetzen“ eingetragen hat (`prepayment_paid_choices`). Eingetragen vor dem
   // Merge; wird erst mit dem Release unveränderlich.
   '0114_gezahlte_vorauszahlung': '8460f22380756b5314cdec8b35fe2645f288740ac26a41138251ee0a8a74d155',
+  // #829: der Stellplatz am Mietverhältnis (`tenancy_parking`, `parking_rents`). Eingetragen vor dem Merge; wird erst mit
+  // dem Release unveränderlich.
+  '0115_stellplatz': '979eead0b4e260571d29848cd240e6a4a22331b5e0b052b2f44943e0136912b4',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

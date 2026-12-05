@@ -806,6 +806,13 @@
       "when": 1796429453129,
       "tag": "0114_gezahlte_vorauszahlung",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "6",
+      "when": 1796445704798,
+      "tag": "0115_stellplatz",
+      "breakpoints": true
     }
   ]
 }

@@ -37,13 +37,14 @@ test('monthSoll: je Monat dieselben Bestandteile wie das Mietkonto (ledgerRows)'
           heatingPrepayment: mo.heatingPrepaymentCents ?? 0,
           baseRent: mo.baseRentCents,
           flatRate: mo.flatRateCents,
+          parkingRent: mo.parkingRentCents ?? 0,
         }, `Startwert ${seed}, ${m}`)
       }
     }
   }
 })
 
-const COMPONENTS: readonly SollComponent[] = ['prepayment', 'heatingPrepayment', 'baseRent', 'flatRate']
+const COMPONENTS: readonly SollComponent[] = ['prepayment', 'heatingPrepayment', 'baseRent', 'flatRate', 'parkingRent']
 const sollTotal = (t: SnapshotTenancy, m: string): number => COMPONENTS.reduce((a, c) => a + monthSoll(t, m)[c], 0)
 const isRent = (p: AllocationPayment): boolean => (p.kind ?? 'rent') === 'rent'
 const lastMonthOf = (t: SnapshotTenancy, payments: readonly AllocationPayment[]): string =>

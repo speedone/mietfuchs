@@ -83,7 +83,7 @@ type _UnitUsageChanges = Assert<Matches<Omit<typeof schema.unitUsageChanges.$inf
 // weitere hinzufügt, muss diese Zeile anfassen und stolpert über die Entscheidung. Die fünfte ist
 // die Pauschale (#93).
 // Heizstaffel und Heizkorrektur (Heizung PR 5) stehen ebenfalls in eigenen Tabellen.
-type TenancyColumns = Omit<Tenancy, 'personHistory' | 'prepayments' | 'baseRents' | 'prepaymentOverrides' | 'flatRates' | 'heatingPrepayments' | 'heatingPrepaymentOverrides' | 'directCharges'>
+type TenancyColumns = Omit<Tenancy, 'personHistory' | 'prepayments' | 'baseRents' | 'prepaymentOverrides' | 'flatRates' | 'heatingPrepayments' | 'heatingPrepaymentOverrides' | 'directCharges' | 'parking' | 'parkingLabel' | 'parkingRents'>
 type _Tenancies = Assert<Matches<typeof schema.tenancies.$inferSelect, TenancyColumns>>
 
 type _PersonHistory = Assert<Matches<Omit<typeof schema.personHistory.$inferSelect, 'tenancyId'>, PersonEntry>>
@@ -341,6 +341,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'letter_design',
       'letter_texts',
       'meters',
+      'parking_rents',
       'payments',
       'period_changes',
       'person_history',
@@ -359,6 +360,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'tenancy_letter_adjustments',
       'tenancy_letter_taken_steps',
       'tenancy_letter_texts',
+      'tenancy_parking',
       'tenancy_payers',
       'unit_local_rents',
       'unit_no_connection',
