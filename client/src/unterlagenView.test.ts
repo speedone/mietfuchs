@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+// Die Logik der Seite Unterlagen (#802, Entwurf 5.3, 5.4): Suche, Pfad, Tastatur des Baums, Sichten, Ablegen und
+// Verschieben, gemerkter Zustand.
+import { beforeEach, expect, test } from 'vitest'
+import { buildArchiveTree, type ArchiveInput } from '../../shared/archiveTree.ts'
+import type { DocumentFolder, Property, StoredDocument, Tenancy, Unit, UploadInfo } from '../../shared/types.ts'
+import {
+  canHoldFolders, documentPlaceBody, moveTargets, nodePath, readUnterlagenState, searchArchive, sortEntries, treeKey, treeRows, viewEntries,
+  writeUnterlagenState, yearsOf, zipHref, EMPTY_UNTERLAGEN_STATE,
+} from './unterlagenView'
+
+const TODAY = '2026-12-05'
+const property = { id: 'p1', name: 'Musterstr. 5', kind: 'mehrfamilienhaus', archivedOn: null } as unknown as Property
+const units = [{ id: 'u1', propertyId: 'p1', name: 'EG links', parentUnitId: null }] as unknown as Unit[]
+const tenancies = [{ id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2021-03-01', end: null }] as unknown as Tenancy[]
+const folder: DocumentFolder = { id: 'f1', parentFolderId: null, propertyId: 'p1', unitId: null, tenancyId: 't1', equipmentId: null, damageId: null, workId: null, name: 'Streit Nebenkosten 2025', createdAt: '2025-01-01T00:00:00Z' }
+const doc = (patch: Partial<StoredDocument>): StoredDocument => ({
+  id: 'd1', propertyId: 'p1', unitId: null, tenancyId: null, equipmentId: null, workId: null, damageId: null, subjectLabel: 'Objekt', kind: 'sonstiges',
+  date: '2025-01-10', title: 'Brief', file: 'x-brief.pdf', originalName: 'brief_original.pdf', mimeType: 'application/pdf', sizeBytes: 10, sha256: 'x',
+  text: null, issuedInvoiceNumber: null, lockedUntil: null, lockRule: null, retainUntil: null, retainRule: null, inTaxZip: false, createdAt: '2025-01-10T00:00:00Z',
+  folderId: null, serial: 7, permanent: false, validUntil: null, generatedRef: null,
+  ...patch,
+})
+const upload = { file: 'rechnung.pdf', originalName: 'Stadtwerke.pdf', kind: 'receipt', serial: 142, invoiceDate: '2025-01-14', uploadedAt: '2025-01-15T00:00:00Z', folderId: null } as unknown as UploadInfo
+const input = (): ArchiveInput => ({
+  properties: [property], units, tenancies, equipment: [], damages: [], works: [], folders: [folder],
+  documents: [
+    doc({ id: 'brief', tenancyId: 't1', unitId: 'u1', folderId: 'f1' }),
+    doc({ id: 'vertrag', tenancyId: 't1', unitId: 'u1', kind: 'mietvertrag', title: 'Mietvertrag', date: '2021-02-15', serial: 3, permanent: true, originalName: 'vertrag.pdf' }),
+    doc({ id: 'ausweis', kind: 'energieausweis', title: 'Energieausweis', date: '2022-05-01', serial: 4, permanent: true, validUntil: '2032-05-01', originalName: 'ausweis.pdf' }),
+  ],
+  uploads: [upload],
+  costItems: [{ id: 'c1', propertyId: 'p1', category: 'Wasser', description: 'Wasser 2025', vendor: 'Stadtwerke', amountCents: 41230, invoiceFile: 'rechnung.pdf', directUnitId: null, participantUnitIds: null, tenancyAmounts: null, customShares: null, paidOn: null }] as unknown as ArchiveInput['costItems'],
+  uploadLinks: {},
+})
+const tree = () => buildArchiveTree(input(), { today: TODAY })
+
+beforeEach(() => sessionStorage.clear())
+
+test('Suche nach Belegnummer mit und ohne Nullen und nach Betrag findet die Rechnung mit ihrem Platz', () => {
+  for (const q of ['142', '0142', '412,30']) {
+    const hits = searchArchive(tree(), q)
+    expect(hits.map((h) => h.entry.id), q).toEqual(['rechnung.pdf'])
+    expect(hits[0]?.path).toEqual(['Musterstr. 5', 'Haus allgemein'])
+    expect(hits[0]?.nodeId).toBe('common:p1')
+  }
+})
+
+test('Suche über Titel, Art, Bezug (Mieter) und Originalnamen; jedes Wort muss vorkommen', () => {
+  expect(searchArchive(tree(), 'schulz brief').map((h) => h.entry.id)).toEqual(['brief'])
+  expect(searchArchive(tree(), 'Mietvertrag').map((h) => h.entry.id)).toEqual(['vertrag'])
+  expect(searchArchive(tree(), 'brief_original').map((h) => h.entry.id)).toEqual(['brief'])
+  expect(searchArchive(tree(), 'energieausweis').map((h) => h.entry.id)).toEqual(['ausweis'])
+  expect(searchArchive(tree(), '   ')).toEqual([])
+})
+
+test('Pfad eines eigenen Ordners für die Pfadzeile', () => {
+  expect(nodePath(tree(), 'folder:f1').map((n) => n.label)).toEqual(['Musterstr. 5', 'EG links', 'Schulz (seit 2021)', 'Streit Nebenkosten 2025'])
+  expect(nodePath(tree(), 'gibtsnicht')).toEqual([])
+})
+
+test('Tastatur nach dem W3C-Muster: rechts klappt auf, dann ins erste Kind; links zum Elternknoten; Pos1/Ende', () => {
+  const t = tree()
+  let rows = treeRows(t, new Set())
+  expect(rows.map((r) => r.id)).toEqual(['property:p1', 'archived'])
+  expect(treeKey('ArrowRight', 'property:p1', rows, new Set())).toEqual({ expand: 'property:p1' })
+  const open = new Set(['property:p1'])
+  rows = treeRows(t, open)
+  expect(rows.map((r) => r.id).slice(0, 3)).toEqual(['property:p1', 'common:p1', 'unit:u1'])
+  expect(rows[1]?.level).toBe(2)
+  expect(treeKey('ArrowRight', 'property:p1', rows, open)).toEqual({ focus: 'common:p1' })
+  expect(treeKey('ArrowLeft', 'unit:u1', rows, open)).toEqual({ focus: 'property:p1' })
+  expect(treeKey('ArrowLeft', 'property:p1', rows, open)).toEqual({ collapse: 'property:p1' })
+  expect(treeKey('ArrowDown', 'property:p1', rows, open)).toEqual({ focus: 'common:p1' })
+  expect(treeKey('ArrowUp', 'common:p1', rows, open)).toEqual({ focus: 'property:p1' })
+  expect(treeKey('Home', 'unit:u1', rows, open)).toEqual({ focus: 'property:p1' })
+  expect(treeKey('End', 'property:p1', rows, open)).toEqual({ focus: 'archived' })
+  expect(treeKey('Enter', 'unit:u1', rows, open)).toEqual({ select: 'unit:u1' })
+  expect(treeKey('x', 'unit:u1', rows, open)).toBeNull()
+})
+
+test('Sicht nach Jahr: Dauerunterlagen, die im Jahr gelten, getrennt von den Unterlagen des Jahres', () => {
+  const y2025 = viewEntries(tree(), input(), { view: 'year', year: '2025', kind: '' })
+  expect(y2025.permanent.map((h) => h.entry.id)).toEqual(['ausweis', 'vertrag'])
+  expect(y2025.entries.map((h) => h.entry.id)).toEqual(['rechnung.pdf', 'brief'])
+  const y2033 = viewEntries(tree(), input(), { view: 'year', year: '2033', kind: '' })
+  expect(y2033.permanent.map((h) => h.entry.id)).toEqual(['vertrag'])
+  expect(yearsOf(tree())).toEqual(['2025', '2022', '2021'])
+})
+
+test('Sicht nach Art', () => {
+  expect(viewEntries(tree(), input(), { view: 'kind', year: '', kind: 'mietvertrag' }).entries.map((h) => h.entry.id)).toEqual(['vertrag'])
+  expect(viewEntries(tree(), input(), { view: 'kind', year: '', kind: 'rechnung' }).entries.map((h) => h.entry.id)).toEqual(['rechnung.pdf'])
+})
+
+test('Sortieren nach Datum (neueste zuerst), Titel und Art', () => {
+  const entries = tree()[0]?.children.find((c) => c.id === 'unit:u1')?.children[0]?.entries ?? []
+  const all = [...entries, { ...entries[0], id: 'z', title: 'Aaa', date: '2020-01-01', kind: 'foto' as const }] as typeof entries
+  expect(sortEntries(all, 'date').map((e) => e.id)).toEqual(['vertrag', 'z'])
+  expect(sortEntries(all, 'title').map((e) => e.title)).toEqual(['Aaa', 'Mietvertrag'])
+  expect(sortEntries(all, 'kind').map((e) => e.kind)).toEqual(['foto', 'mietvertrag'])
+})
+
+test('Ablegen: der Platz eines Knotens wird zum Rumpf, ein eigener Ordner mit `folderId`', () => {
+  const t = tree()
+  const at = (id: string) => nodePath(t, id).at(-1) ?? expect.fail(id)
+  expect(documentPlaceBody(at('folder:f1'))).toEqual({ propertyId: 'p1', fields: { tenancyId: 't1', folderId: 'f1' } })
+  expect(documentPlaceBody(at('unit:u1'))).toEqual({ propertyId: 'p1', fields: { unitId: 'u1' } })
+  expect(documentPlaceBody(at('common:p1'))).toEqual({ propertyId: 'p1', fields: {} })
+  expect(canHoldFolders(at('unit:u1'))).toBe(true)
+  expect(canHoldFolders(at('property:p1'))).toBe(false)
+  expect(canHoldFolders(at('archived'))).toBe(false)
+})
+
+test('Verschieben nach …: ein Beleg nur in eigene Ordner seines Objekts oder zurück an seinen Platz', () => {
+  const t = tree()
+  const receipt = searchArchive(t, '0142')[0]?.entry ?? expect.fail('kein Beleg')
+  expect(moveTargets(t, receipt, 'p1').map((o) => o.id)).toEqual(['folder:f1'])
+  const letter = searchArchive(t, 'brief')[0]?.entry ?? expect.fail('kein Brief')
+  const ids = moveTargets(t, letter, 'p1').map((o) => o.id)
+  expect(ids).toContain('unit:u1')
+  expect(ids).toContain('tenancy:t1')
+  expect(ids).not.toContain('folder:f1')
+})
+
+test('ZIP-Adressen und gemerkter Zustand', () => {
+  expect(zipHref({ node: 'tenancy:t1' })).toBe('/api/archive/zip?node=tenancy%3At1')
+  expect(zipHref({ view: 'year:2025' })).toBe('/api/archive/zip?view=year%3A2025')
+  expect(readUnterlagenState()).toEqual(EMPTY_UNTERLAGEN_STATE)
+  writeUnterlagenState({ ...EMPTY_UNTERLAGEN_STATE, selected: 'unit:u1', expanded: ['property:p1'], query: 'x', view: 'year', year: '2025' })
+  expect(readUnterlagenState()).toMatchObject({ selected: 'unit:u1', expanded: ['property:p1'], query: 'x', view: 'year', year: '2025' })
+  sessionStorage.setItem('mietfuchs.unterlagen', '{"view":"quatsch","expanded":"nein"}')
+  expect(readUnterlagenState()).toEqual(EMPTY_UNTERLAGEN_STATE)
+})

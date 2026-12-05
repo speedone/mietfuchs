@@ -1936,7 +1936,7 @@ export const GLOSSARY = {
   documentArchive: {
     topic: 'operation',
     title: 'Dokumente und Aufbewahrung',
-    short: 'Auf der Seite „Dokumente“ und in der Akte eines Mietverhältnisses legen Sie Verträge, Protokolle, Schreiben und Notizen ab. Sie kommen ins Backup und sind nie Belege der Kosten. Mietfuchs löscht nichts von selbst.',
+    short: 'Auf der Seite „Unterlagen“ und in der Akte eines Mietverhältnisses legen Sie Verträge, Protokolle, Schreiben und Notizen ab, geordnet nach Objekt, Wohnung und Mietverhältnis. Sie kommen ins Backup und sind nie Belege der Kosten. Mietfuchs löscht nichts von selbst.',
     points: [
       'Dokumente enthalten Angaben über Mieter; löschen Sie, was Sie nicht mehr aufbewahren müssen.',
       'Backups, Sicherungen und der Papierkorb (zwölf Monate) enthalten Gelöschtes weiter.',
@@ -1945,6 +1945,7 @@ export const GLOSSARY = {
       { heading: 'Wie lange aufbewahren', text: 'Wer Unternehmer im Sinne des Umsatzsteuergesetzes ist, bewahrt erhaltene und ausgestellte Rechnungen acht Jahre nach Ende des Rechnungsjahres auf (§ 14b Abs. 1 UStG); wer es nicht ist, bewahrt Rechnungen über steuerpflichtige Arbeiten am Grundstück zwei Jahre auf (Satz 5). Ob das für Sie gilt und ob Unterlagen länger gebraucht werden, solange ein Steuerbescheid noch geändert werden kann, klären Sie mit Ihrer Steuerberatung. Mietfuchs löscht nichts von selbst.' },
       { heading: 'Schloss an einem Dokument', text: 'Ein Dokument mit Schloss ist „mindestens bis“ zum genannten Tag aufzubewahren. Es lässt sich bis dahin weder löschen noch ändern, auch ein Rücksprung im Verlauf oder ein eingespieltes Backup nimmt es nicht weg; nur sein Bezug lässt sich ändern. Der Tag ist eine Mindestfrist: Wer nach § 147 AO aufbewahren muss, für den läuft die Frist nicht ab, solange die Unterlagen für Steuern von Bedeutung sind, deren Festsetzungsfrist noch nicht abgelaufen ist (§ 147 Abs. 3 Satz 5 AO); dann bewahren Sie länger auf. In dieser Fassung setzt Mietfuchs selbst noch kein Schloss.' },
       { heading: 'Steuer-ZIP', text: '„Belege für die Steuer“ nimmt mit dem Haken „Verträge und Dokumente mitnehmen“ im Ordner „00 Dauerunterlagen“ alles mit, was im Jahr gilt (die Verträge der Mietverhältnisse des Jahres, Kaufvertrag, Darlehen, Versicherung), dazu die übrigen Dokumente des Jahres, die Sie dafür vorgesehen haben, nach Art und eine Liste „Dokumente.csv“.' },
+      { heading: 'Eigene Ordner und ZIP', text: 'Unter jedem Platz des Baums legen Sie eigene Ordner an. Jeder Ordner, die Sicht „Nach Jahr“ und die Sicht „Nach Art“ lassen sich „Als ZIP“ herunterladen; ein Dokument mit „Gilt dauerhaft“ steht in jedem Jahr, in dem es gilt, bei den Dauerunterlagen.' },
     ],
     example: 'Sie legen den Mietvertrag von Frau Berger vom 15.02.2021 in ihrer Akte ab. Er steht danach in jedem Steuer-ZIP der Jahre, in denen das Mietverhältnis besteht, im Ordner „00 Dauerunterlagen“.',
     needed: 'Nein, die Abrechnung geht auch ohne. Hilfreich ist die Ablage, wenn Sie Verträge, Übergabeprotokolle oder Absprachen an einer Stelle und mit im Backup haben wollen.',

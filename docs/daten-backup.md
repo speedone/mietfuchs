@@ -1,7 +1,7 @@
 # Daten & Backup
 
 Alles liegt in einem Datenordner (`mietfuchs.sqlite`, hochgeladene Belege in `uploads/`, Logo
-und Briefpapier für den Druck in `briefpapier/`, abgelegte Dokumente (Seite „Dokumente“, Akte eines
+und Briefpapier für den Druck in `briefpapier/`, abgelegte Dokumente (Seite „Unterlagen“, Akte eines
 Mietverhältnisses) in `dokumente/`; Angaben zu den Belegen und gespeicherte
 KI-Auswertungen stehen in der Datenbank und kommen mit ins Backup).
 Der Verlauf der Änderungen (Seite „Verlauf“) kommt nur mit, wenn du beim Backup „Verlauf der
@@ -228,7 +228,7 @@ Das ZIP enthält die Belege in einem Ordner je Gruppe der Anlage V und zwei CSV-
 kann sich mit Ankündigung im Changelog ändern**, etwa wenn ein neuer Vordruck der Anlage V eine weitere
 Spalte verlangt; eine Fassungsnummer tragen sie nicht.
 
-Mit Dokumenten (Seite „Dokumente“) kommen Ordner nach Art und eine dritte CSV-Datei dazu, nur für Dokumente mit dem
+Mit Dokumenten (Seite „Unterlagen“) kommen Ordner nach Art und eine dritte CSV-Datei dazu, nur für Dokumente mit dem
 Haken „In „Belege für die Steuer“ mitnehmen“, des gewählten Objekts und aus eigenen Ordnern ohne Objekt (dort jeweils im
 Unterordner `Ohne Objekt/`). Dokumente ohne Objekt gehören dem Vermieter aus den Einstellungen: Ein Objekt mit eigenem,
 abweichendem Vermieter (etwa einer Erbengemeinschaft) bekommt sie nicht. Die Ordner:

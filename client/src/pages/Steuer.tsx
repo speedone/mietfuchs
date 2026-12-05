@@ -135,7 +135,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
             </label>
           )}
         </div>
-        {!empty && <p className="muted text-s">Das ZIP enthält alle Belege des Jahres nach den Gruppen der Anlage V, auch die nicht umlagefähigen, mit einer Übersicht; mit dem Haken dazu die Verträge der Mietverhältnisse des Jahres und Dokumente, die Sie dafür vorgesehen haben (Seite „Dokumente“).</p>}
+        {!empty && <p className="muted text-s">Das ZIP enthält alle Belege des Jahres nach den Gruppen der Anlage V, auch die nicht umlagefähigen, mit einer Übersicht; mit dem Haken dazu die Verträge der Mietverhältnisse des Jahres und Dokumente, die Sie dafür vorgesehen haben (Seite „Unterlagen“).</p>}
       </div>
 
       <LoadGate state={loadState} retry={retry} what="die Steuerübersicht">

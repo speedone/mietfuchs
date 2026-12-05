@@ -48,7 +48,7 @@ import Abrechnung from './pages/Abrechnung'
 import Hilfe from './pages/Hilfe'
 import { keepIfEqual, type HelpStock } from './helpSuggestions'
 import Verlauf from './pages/Verlauf'
-import Dokumente from './pages/Dokumente'
+import Unterlagen from './pages/Unterlagen'
 import Wartung from './pages/Wartung'
 import Steuer from './pages/Steuer'
 import Einstellungen from './pages/Einstellungen'
@@ -696,7 +696,7 @@ function Shell() {
         {tab === 'verlauf' && <Verlauf onReverted={reload} />}
         {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onInvoice={(start) => void openWorkInvoice(start)} />}
-        {tab === 'dokumente' && <Dokumente units={units} tenancies={tenancies} onOpenInbox={() => void navigate('belege:eingang')} />}
+        {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('belege:eingang')} onOpenItem={(item) => void openCostItem(item)} />}
         {tab === 'einstellungen' && settings && (
           <Einstellungen settings={settings} reload={reload} update={update} focus={focus} onFocusDone={clearFocus} onNavigate={(t) => void navigate(t)} onOpenRelocation={() => { setRelocationManual(true); window.scrollTo(0, 0) }} />
         )}

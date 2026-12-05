@@ -1896,7 +1896,13 @@ app.post('/api/documents', documentUpload.single('file'), inRequest, async (req,
   let created: StoredDocument
   try {
     created = await writeData(async (db) => {
-      const prepared = await prepareDocument(db, await documentPropertyOf(db, req, body), body, file !== null)
+      // In einen eigenen Ordner (Seite Unterlagen, Entwurf 5.3): Der Ordner bestimmt den Platz; einer ganz oben gehört zu
+      // keinem Objekt, das Dokument entsteht dann am ersten und wandert im selben Vorgang hinein.
+      const folderId = typeof body.folderId === 'string' && body.folderId !== '' ? body.folderId : null
+      const folder = folderId === null ? null : (await readFolders(db)).find((f) => f.id === folderId)
+      if (folder === undefined) throw new RouteProblem(404, NO_FOLDER)
+      const wanted = folder === null ? await documentPropertyOf(db, req, body) : folder.propertyId ?? (await listProperties(db))[0]?.id ?? null
+      const prepared = await prepareDocument(db, wanted, body, file !== null)
       const target = file ? documentPath(DATA_DIR, file.file) : null
       if (file && upload) {
         if (!target) throw new RouteProblem(400, DOCUMENT_SCRIPT_REFUSAL)
@@ -1904,7 +1910,8 @@ app.post('/api/documents', documentUpload.single('file'), inRequest, async (req,
         fs.writeFileSync(target, upload.buffer, { flag: 'wx' })
         written = target
       }
-      return insertDocument(db, id, prepared, file, new Date().toISOString())
+      const inserted = await insertDocument(db, id, prepared, file, new Date().toISOString())
+      return folder === null ? inserted : (await placeDocument(db, id, { folderId: folder.id }, true)) ?? inserted
     })
   } catch (err) {
     if (written !== null) fs.rmSync(written, { force: true })
@@ -1969,23 +1976,28 @@ app.put('/api/uploads/:file/place', async (req, res) => {
 })
 // ZIP der Unterlagen (#802, Entwurf 5.3, 5.4, 7.2; archiveZip.ts): `?node=` ein Knoten des Baums (shared/archiveTree.ts),
 // `?view=year:JJJJ|kind:<Art>|category:<Kostenart>` eine Sicht über alle Objekte. Installationsweit, nur lesend.
+// Was der Baum der Unterlagen braucht (shared/archiveTree.ts), über alle Objekte: für die Seite und das ZIP derselbe Stand.
+async function archiveInputOf(db: Database): Promise<ArchiveInput> {
+  const properties = await listProperties(db)
+  const whole = await readStock(db)
+  const perProperty = async <T>(list: (db: Executor, propertyId: string) => Promise<T[]>): Promise<T[]> => (await Promise.all(properties.map((p) => list(db, p.id)))).flat()
+  const links = await uploadLinks(db)
+  return {
+    properties, units: whole.units, tenancies: whole.tenancies, costItems: whole.costItems,
+    equipment: await perProperty(listEquipment), damages: await perProperty(listDamages), works: await perProperty(listWorks),
+    folders: await readFolders(db), documents: await allDocuments(db), uploads: describeFolder(UPLOAD_DIR, await uploadRows(db)),
+    uploadLinks: Object.fromEntries([...links].map(([file, l]) => [file, l.bookedItemIds])),
+  }
+}
+// Die Seite Unterlagen (#802, Entwurf 5) baut daraus den Baum, sucht und filtert selbst; installationsweit, nur lesend.
+app.get('/api/archive', async (_req, res) => {
+  res.json(await readData((db) => archiveInputOf(db)))
+})
 app.get('/api/archive/zip', async (req, res) => {
   const node = typeof req.query.node === 'string' && req.query.node !== '' ? req.query.node : null
   const view = node === null ? viewOf(req.query.view) : null
   if (node === null && view === null) return res.status(400).json({ error: 'Bitte wählen Sie einen Ordner oder eine Sicht.' })
-  const plan = await readData(async (db) => {
-    const properties = await listProperties(db)
-    const whole = await readStock(db)
-    const perProperty = async <T>(list: (db: Executor, propertyId: string) => Promise<T[]>): Promise<T[]> => (await Promise.all(properties.map((p) => list(db, p.id)))).flat()
-    const links = await uploadLinks(db)
-    const input: ArchiveInput = {
-      properties, units: whole.units, tenancies: whole.tenancies, costItems: whole.costItems,
-      equipment: await perProperty(listEquipment), damages: await perProperty(listDamages), works: await perProperty(listWorks),
-      folders: await readFolders(db), documents: await allDocuments(db), uploads: describeFolder(UPLOAD_DIR, await uploadRows(db)),
-      uploadLinks: Object.fromEntries([...links].map(([file, l]) => [file, l.bookedItemIds])),
-    }
-    return planArchiveZip(input, today(), node !== null ? { node } : { view: view as ArchiveView })
-  })
+  const plan = await readData(async (db) => planArchiveZip(await archiveInputOf(db), today(), node !== null ? { node } : { view: view as ArchiveView }))
   if (!plan) return res.status(404).json({ error: 'Diesen Ordner gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
   const out = createZip()
   for (const { zipPath, source, file } of plan.files) {

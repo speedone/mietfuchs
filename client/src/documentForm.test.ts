@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 import type { StoredDocument } from '../../shared/types.ts'
 import {
   DOCUMENT_KIND_OPTIONS, documentDeleteQuestion, documentKindFor, newDocumentKindOptions, documentEditBody, documentFormBody, editKindOptions, emptyDocumentForm, formFromDocument, formerTenancyIds, invoiceHint, lockText, sortedDocuments,
-  equipmentSubjectOptions, subjectBody, subjectOf, subjectOptions, subjectsWith, taxReceiptsPath, withFile, withKind,
+  equipmentSubjectOptions, subjectBody, subjectOf, subjectOptions, subjectsWith, taxReceiptsPath, withFile, withKind, withPermanent,
 } from './documentForm'
 
 const doc = (patch: Partial<StoredDocument>): StoredDocument => ({
@@ -165,7 +165,7 @@ describe('Bezug und Steuer-ZIP', () => {
 describe('Bearbeiten', () => {
   test('das Formular zeigt den gespeicherten Stand, der Bezug die gespeicherte Wahl', () => {
     const d = doc({ title: 'Mietvertrag', retainUntil: '2031-12-31', inTaxZip: false })
-    expect(formFromDocument(d)).toEqual({ kind: 'mietvertrag', kindTouched: true, date: '2021-02-15', title: 'Mietvertrag', titleTouched: true, text: '', inTaxZip: false, inTaxZipTouched: true, retainUntil: '2031-12-31' })
+    expect(formFromDocument(d)).toEqual({ kind: 'mietvertrag', kindTouched: true, date: '2021-02-15', title: 'Mietvertrag', titleTouched: true, text: '', inTaxZip: false, inTaxZipTouched: true, retainUntil: '2031-12-31', permanent: false, permanentTouched: true, validUntil: '' })
     expect(subjectOf(d)).toBe('t:t1')
     expect(subjectOf(doc({ tenancyId: null, unitId: 'u1' }))).toBe('u:u1')
     expect(subjectOf(doc({ tenancyId: null, unitId: null }))).toBe('p')
@@ -193,10 +193,10 @@ describe('Bearbeiten', () => {
 
   test('der Rumpf beim Ändern: Haken als Wahrheitswert, leere Aufbewahrung als null, ein Titel ist Pflicht', () => {
     const form = formFromDocument(doc({}))
-    expect(documentEditBody({ ...form, retainUntil: '' })).toEqual({ body: { kind: 'mietvertrag', date: '2021-02-15', title: 'Mietvertrag', inTaxZip: true, retainUntil: null } })
+    expect(documentEditBody({ ...form, retainUntil: '' })).toEqual({ body: { kind: 'mietvertrag', date: '2021-02-15', title: 'Mietvertrag', inTaxZip: true, retainUntil: null, permanent: false, validUntil: null } })
     expect(documentEditBody({ ...form, title: ' ' })).toEqual({ problems: [{ field: 'title', short: 'Titel fehlt', text: 'Dokument: Geben Sie dem Dokument einen Titel.' }] })
     const note = formFromDocument(doc({ kind: 'notiz', file: null, text: 'Fenster zieht', title: 'Notiz' }))
-    expect(documentEditBody(note)).toEqual({ body: { kind: 'notiz', date: '2021-02-15', title: 'Notiz', inTaxZip: true, retainUntil: null, text: 'Fenster zieht' } })
+    expect(documentEditBody(note)).toEqual({ body: { kind: 'notiz', date: '2021-02-15', title: 'Notiz', inTaxZip: true, retainUntil: null, permanent: false, validUntil: null, text: 'Fenster zieht' } })
   })
 
   test('eine Datei wird keine Notiz und eine Notiz keine Datei: die Auswahl beim Ändern', () => {
@@ -212,5 +212,29 @@ describe('Bezug Gerät (#801, PR 5)', () => {
     const eqs = [{ id: 'e1', label: 'Therme', unitId: 'u1', removedOn: null }, { id: 'e2', label: 'Aufzug', unitId: null, removedOn: '2024-01-01' }]
     expect(equipmentSubjectOptions(units, eqs)).toEqual([{ value: 'e:e1', label: 'Therme (Wohnung EG)' }])
     expect(equipmentSubjectOptions(units, eqs, 'e:e2').map((o) => o.label)).toEqual(['Therme (Wohnung EG)', 'Aufzug (Ganzes Haus)'])
+  })
+})
+
+// Unterlagen PR 2 (Entwurf 6): „Gilt dauerhaft“ folgt der Art, bis er selbst gesetzt ist; „Gilt bis“ nur dauerhaft.
+describe('Gilt dauerhaft', () => {
+  test('folgt der Art, ein selbst gesetzter Haken bleibt, ohne ihn kein Ende', () => {
+    const form = withKind(emptyDocumentForm('2026-06-15'), 'mietvertrag')
+    expect(form.permanent).toBe(true)
+    expect(withKind(form, 'foto').permanent).toBe(false)
+    const chosen = withPermanent({ ...form, validUntil: '2030-01-01' }, false)
+    expect([chosen.permanent, chosen.validUntil]).toEqual([false, ''])
+    expect(withKind(chosen, 'versicherung').permanent).toBe(false)
+  })
+  test('der Rumpf nennt den Haken nur, wenn er selbst gesetzt ist, das Ende nur dauerhaft', () => {
+    const form = withKind(emptyDocumentForm('2026-06-15'), 'energieausweis')
+    expect(documentFormBody(form, true)).toEqual({ body: { kind: 'energieausweis', date: '2026-06-15', title: '', inTaxZip: 'false' } })
+    expect(documentFormBody({ ...withPermanent(form, true), validUntil: '2036-06-15' }, true)).toEqual({ body: { kind: 'energieausweis', date: '2026-06-15', title: '', inTaxZip: 'false', permanent: 'true', validUntil: '2036-06-15' } })
+  })
+  test('„Gilt bis“ vor dem Datum, ohne „dauerhaft“ oder kein Datum ist ein Fehler am Feld', () => {
+    const form = withKind(emptyDocumentForm('2026-06-15'), 'energieausweis')
+    const fields = (f: typeof form) => ('problems' in documentFormBody(f, true) ? (documentFormBody(f, true) as { problems: { field: string; short: string }[] }).problems.map((p) => p.short) : [])
+    expect(fields({ ...form, validUntil: '2020-01-01' })).toEqual(['Vor dem Datum'])
+    expect(fields({ ...form, permanent: false, validUntil: '2030-01-01' })).toEqual(['Nur dauerhaft'])
+    expect(fields({ ...form, validUntil: '1.1.2030' })).toEqual(['Datum ungültig'])
   })
 })

@@ -136,6 +136,19 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   `dialog`, damit das Feld „Beleg“ des Formulars sie selbst nimmt) geht über `onDropToInbox` an App.tsx (`dropToInbox`):
   Wechsel in den Eingang, dort `incoming` (je `seq` einmal), abgelegt wie über die Ablage, nachdem die KI gefragt ist
   (`drop(files, fresh)`). Lehnt der Wechsel ab (offenes Formular), sagt es `INBOX_DROP_REFUSED` als Mitteilung.
+- **Seite „Unterlagen“** (#802, [pages/Unterlagen.tsx](src/pages/Unterlagen.tsx), Logik in [unterlagenView.ts](src/unterlagenView.ts),
+  Baum [ArchiveTree.tsx](src/components/ArchiveTree.tsx); ersetzt die Seite „Dokumente“, `splitTarget('dokumente')` leitet
+  weiter): lädt `GET /api/archive` über alle Objekte (`context="none"`) und baut den Baum mit `buildArchiveTree`
+  (shared/archiveTree.ts). Links der Baum nach dem W3C-Muster treeview (eigener Bau, React Aria ist nicht installiert:
+  kein Ziehen von Dokumenten zwischen Ordnern, dafür „Verschieben nach …“; Dateien lassen sich auf jeden Platz ziehen, der
+  Ablage annimmt), darüber Suche und Ansicht (Ordner, Nach Jahr, Nach Art, Nach Kostenart). Rechts Pfadzeile, „Als ZIP“
+  (`zipHref`), „+ Unterordner anlegen“ im Kartenkopf, „Notiz schreiben“, „Dateien ablegen“ (DocumentDrawer mit `place`
+  und `files`: Rumpf aus `documentPlaceBody`, ein eigener Ordner mit `folderId`), die Liste `stacked` mit Nummer, Schloss
+  statt „Löschen“ und „Verschieben nach …“ (409 `subjectChange` fragt, dann `?confirm=1`). Ansicht, Auswahl, Aufgeklapptes,
+  Suche und Sortierung je Sitzung (`mietfuchs.unterlagen`). Die Sichten „Nach Jahr“ und „Nach Art“ stehen quer über alle
+  Objekte, das Jahr trennt Dauerunterlagen, die im Jahr gelten (`validIn`). Beim Löschen von Mietverhältnis und Wohnung
+  fragen die Stammdaten „Löschen, Dokumente behalten“ oder „Dokumente mitlöschen …“ (`documentsOnDelete` in
+  tenancyModel.ts, zweite Rückfrage, `?documents=delete`). Tests: unterlagenView.test.ts, pages/Unterlagen.test.tsx.
 - **Seite „Ausstattung & Wartung“** (#801, [pages/Wartung.tsx](src/pages/Wartung.tsx), Logik in
   [equipmentForm.ts](src/equipmentForm.ts)): je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“,
   `houseLabel`, jede Wohnung) eine Karte mit Tabelle; ohne Wohnungen ein Leerzustand mit „Wohnung anlegen“, Ausgebautes

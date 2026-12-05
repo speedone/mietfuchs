@@ -1,5 +1,5 @@
 // Suche und Filter der Ablage (Praxisrunde B zu #802) als reine Regel, ohne Seitenaufbau (documentFilter.test.ts): Der
-// Aufbau der Seite „Dokumente“ wird neu besprochen, die Regel passt in jeden. Gesucht wird über Titel, Art in Worten, Bezug
+// Aufbau der Seite „Unterlagen“ wird neu besprochen, die Regel passt in jeden. Gesucht wird über Titel, Art in Worten, Bezug
 // in Worten, Dateinamen und den Text einer Notiz; jedes Wort der Suche muss vorkommen. Die Wohnung umfasst die Dokumente
 // ihrer Mietverhältnisse (wie `GET /api/documents?unit=`).
 import type { DocumentKind, StoredDocument } from '../../shared/types.ts'

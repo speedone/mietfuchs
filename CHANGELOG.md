@@ -126,7 +126,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   etwas so, dass es zu einem anderen Mietverhältnis gehört, fragt Mietfuchs nach. Wer ein Mietverhältnis oder eine
   Wohnung löscht, verliert die Unterlagen nicht: Sie bleiben zusammen in einem Ordner „(gelöscht)“; auf Wunsch gehen sie
   mit, außer was gesperrt oder aufzubewahren ist. Jeder Ordner lässt sich mit Inhaltsverzeichnis als ZIP herunterladen,
-  die Dateien darin heißen nach Datum, Art, Bezug, Titel, Betrag und Nummer. Die Oberfläche dazu folgt.
+  die Dateien darin heißen nach Datum, Art, Bezug, Titel, Betrag und Nummer.
+- Seite „Unterlagen“ ([#802](https://github.com/speedone/mietfuchs/issues/802)): Die Seite „Dokumente“ heißt jetzt
+  „Unterlagen“ und zeigt links einen Baum je Objekt mit Haus allgemein, Wohnungen, Mietverhältnissen, Ausstattung, Schäden,
+  Arbeiten und eigenen Ordnern, rechts den Inhalt mit Pfad, Belegnummer und „Als ZIP“. Dateien lassen sich in jeden Ordner
+  ziehen; die Suche findet auch Belegnummer und Betrag; die Ansichten „Nach Jahr“ (mit den Dauerunterlagen, die im Jahr
+  gelten) und „Nach Art“ gelten über alle Objekte und lassen sich als ZIP herunterladen. Am Dokument lassen sich „Gilt
+  dauerhaft“ und „Gilt bis“ einstellen. Beim Löschen eines Mietverhältnisses oder einer Wohnung fragen die Stammdaten,
+  ob die Dokumente bleiben oder mitgehen. Neue Anleitung: „Unterlagen ablegen und an den Steuerberater geben“.
 - Dokumente, Arbeiten und Schäden im Alltag ([#801](https://github.com/speedone/mietfuchs/issues/801),
   [#802](https://github.com/speedone/mietfuchs/issues/802)): Mehrere Dateien lassen sich auf einmal ablegen, je Datei ein
   Dokument mit gemeinsamer Art und gemeinsamem Bezug; Bilder werden Fotos. Scheitert eine Datei, sind die übrigen

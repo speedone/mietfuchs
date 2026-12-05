@@ -1,4 +1,4 @@
-// Die Liste abgelegter Dokumente (#802, Entwurf 10.5), auf der Seite „Dokumente“ und in der Akte eines Mietverhältnisses.
+// Die Liste abgelegter Dokumente (#802, Entwurf 10.5), in der Akte eines Mietverhältnisses.
 // Ein gesperrtes Dokument trägt ein Schloss mit Satz und kein „Löschen“; Löschen fragt immer, bei einer Aufbewahrung mit
 // ihrem Datum, und schickt dann `confirm=1`. „Bearbeiten“ öffnet das Seitenfenster des Dokuments (Durchsicht S5).
 import { useState } from 'react'

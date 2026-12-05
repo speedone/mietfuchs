@@ -182,24 +182,44 @@ function taxZipOf(value: unknown, kind: DocumentKind): boolean {
   throw new DocumentError(400, '„Ins Steuer-ZIP“ ist ja oder nein.')
 }
 
+function permanentOf(value: unknown, kind: DocumentKind): boolean {
+  if (value === undefined || value === null || value === '') return defaultPermanent(kind)
+  if (typeof value === 'boolean') return value
+  if (value === 'true' || value === '1') return true
+  if (value === 'false' || value === '0') return false
+  throw new DocumentError(400, '„Gilt dauerhaft“ ist ja oder nein.')
+}
+// „Gilt bis“ (Entwurf 6): nur an einem dauerhaften Dokument und nicht vor seinem Datum.
+function validUntilOf(value: unknown, permanent: boolean, date: string): string | null {
+  if (value === null || value === undefined || value === '') return null
+  if (typeof value !== 'string' || !isCalendarDay(value)) throw new DocumentError(400, '„Gilt bis“ ist kein Datum. Bitte wählen Sie es im Kalender oder lassen Sie das Feld leer.')
+  if (!permanent) throw new DocumentError(400, '„Gilt bis“ gibt es nur an einem Dokument, das dauerhaft gilt. Setzen Sie „Gilt dauerhaft“ oder lassen Sie das Feld leer.')
+  if (value < date) throw new DocumentError(400, '„Gilt bis“ liegt vor dem Datum des Dokuments. Bitte prüfen Sie beide Angaben.')
+  return value
+}
+
 // Die Datei eines neuen Dokuments, wie die Route sie geschrieben hat.
 export type DocumentFile = { file: string, originalName: string, mimeType: string, sizeBytes: number, sha256: string }
 
 // Prüft den Rumpf eines neuen Dokuments ohne zu schreiben; `file` ist `null` bei einer Notiz.
-export async function prepareDocument(db: Executor, wantedProperty: string | null, body: Record<string, unknown>, hasFile: boolean): Promise<{ kind: DocumentKind, subject: Subject, date: string, title: string | null, text: string | null, inTaxZip: boolean, retainUntil: string | null }> {
+export async function prepareDocument(db: Executor, wantedProperty: string | null, body: Record<string, unknown>, hasFile: boolean): Promise<{ kind: DocumentKind, subject: Subject, date: string, title: string | null, text: string | null, inTaxZip: boolean, retainUntil: string | null, permanent: boolean, validUntil: string | null }> {
   const kind = kindOf(body.kind)
   if (kind === 'notiz' && hasFile) throw new DocumentError(400, 'Eine Notiz hat keine Datei. Wählen Sie eine andere Art oder lassen Sie die Datei weg.')
   if (kind !== 'notiz' && !hasFile) throw new DocumentError(400, 'Es fehlt die Datei. Bitte wählen Sie sie über „Datei“ aus.')
   const subject = await resolveSubject(db, wantedProperty, optionalId(body.unitId), optionalId(body.tenancyId), optionalId(body.equipmentId), optionalId(body.workId), optionalId(body.damageId))
   const rawTitle = typeof body.title === 'string' ? body.title.trim() : ''
+  const date = dateOf(body.date)
+  const permanent = permanentOf(body.permanent, kind)
   return {
     kind,
     subject,
-    date: dateOf(body.date),
+    date,
     title: rawTitle === '' ? null : titleOf(rawTitle),
     text: kind === 'notiz' ? noteOf(body.text) : null,
     inTaxZip: taxZipOf(body.inTaxZip, kind),
     retainUntil: retainOf(body.retainUntil),
+    permanent,
+    validUntil: validUntilOf(body.validUntil, permanent, date),
   }
 }
 
@@ -237,17 +257,17 @@ export async function insertDocument(db: Executor, id: string, prepared: Awaited
     inTaxZip: prepared.inTaxZip,
     createdAt,
     folderId: null,
-    // Belegnummer und „gilt dauerhaft“ (#802, Entwurf 6, 7.1): die Nummer beim Ablegen, dauerhaft nach der Art.
+    // Belegnummer und „gilt dauerhaft“ (#802, Entwurf 6, 7.1): die Nummer beim Ablegen, dauerhaft nach Wahl, sonst nach der Art.
     serial: await nextSerial(db),
-    permanent: defaultPermanent(prepared.kind),
-    validUntil: null,
+    permanent: prepared.permanent,
+    validUntil: prepared.validUntil,
     generatedRef: null,
   }
   await db.insert(documents).values(row)
   return row
 }
 
-// Ändern: Art, Datum, Titel, Text, Bezug, Steuer-ZIP und Aufbewahrung. Die Datei wechselt nicht (löschen und neu
+// Ändern: Art, Datum, Titel, Text, Bezug, Steuer-ZIP, Aufbewahrung und „gilt dauerhaft“ samt Ende. Die Datei wechselt nicht (löschen und neu
 // ablegen). Zwischen Notiz und Datei wechselt die Art nicht. Unter Sperre nur der Bezug und der Haken fürs Steuer-ZIP.
 // Trägt der Rumpf `ifUnchanged` (Entwurf 12.2), muss das Dokument dem gesehenen Stand gleichen (`requireUnchanged`).
 export async function updateDocument(db: Executor, id: string, wantedProperty: string | null, body: Record<string, unknown>, today: string): Promise<StoredDocument | null> {
@@ -274,6 +294,13 @@ export async function updateDocument(db: Executor, id: string, wantedProperty: s
   }
   const retainField = fieldOf(body, 'retainUntil')
   const retainUntil = retainField.given ? retainOf(retainField.value) : current.retainUntil
+  // „Gilt dauerhaft“ und „gilt bis“ ordnen nur ein wie der Haken fürs Steuer-ZIP, auch unter Sperre. Nicht mehr dauerhaft
+  // nimmt das Ende mit, wenn der Rumpf keines nennt.
+  const permanentField = fieldOf(body, 'permanent')
+  const permanent = permanentField.given ? permanentOf(permanentField.value, kind) : current.permanent
+  const validField = fieldOf(body, 'validUntil')
+  const validUntil = validField.given ? validUntilOf(validField.value, permanent, date)
+    : permanent ? validUntilOf(current.validUntil, permanent, date) : null
   const next: StoredDocument = {
     ...current,
     kind,
@@ -284,6 +311,8 @@ export async function updateDocument(db: Executor, id: string, wantedProperty: s
     inTaxZip: fieldOf(body, 'inTaxZip').given ? taxZipOf(body.inTaxZip, kind) : current.inTaxZip,
     retainUntil,
     retainRule: retainUntil === null ? null : retainField.given ? 'user' : current.retainRule,
+    permanent,
+    validUntil,
   }
   requireUnchanged('Das Dokument', current, next, body)
   const { id: _id, ...values } = next

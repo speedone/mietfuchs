@@ -1220,7 +1220,7 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
 Entwurf: Abschnitt 11 von docs/superpowers/specs/2026-12-04-wartung-design.md. Regeln, die Server und Oberfläche teilen
 (Arten, Grenzen, Sperre, Beschriftungen), in [shared/documents.ts](../../shared/documents.ts); Dateien in
 [documents.ts](documents.ts), Zeilen in [db/documents.ts](db/documents.ts), Sperre in [retention.ts](retention.ts),
-Steuer-ZIP in [taxDocuments.ts](taxDocuments.ts); Oberfläche client/src/documentForm.ts, pages/Dokumente.tsx,
+Steuer-ZIP in [taxDocuments.ts](taxDocuments.ts); Oberfläche client/src/documentForm.ts, pages/Unterlagen.tsx,
 components/TenancyFileDrawer.tsx (Akte).
 
 - **Tabelle `documents`** (Schritt 0117), Bezug Objekt, Wohnung oder Mietverhältnis mit dem Bezug in Worten
@@ -1255,8 +1255,9 @@ components/TenancyFileDrawer.tsx (Akte).
   - **Belegnummer** (`serial`, 7.1): je Installation fortlaufend für Dokumente und verknüpfte Belege (`nextSerial`,
     `numberLinkedUploads`, db/serials.ts), nie neu vergeben, auch nicht nach Rücksprung; `formatSerial` vierstellig.
   - **Gilt dauerhaft** (`permanent`, `validUntil`, 6): vorbelegt nach Art (`defaultPermanent`), `validIn` sagt, ob ein
-    Dokument in einem Jahr gilt; die Route nimmt die beiden Felder noch nicht an (PR 2). PR 1 und PR 2 erscheinen
-    gemeinsam in 0.22; deshalb beschreiben Doku und Lexikon das Einstellen schon jetzt.
+    Dokument in einem Jahr gilt. `POST` und `PUT /api/documents` nehmen beide (PR 2; `permanentOf`, `validUntilOf`):
+    „Gilt bis“ nur an einem dauerhaften Dokument und nicht vor seinem Datum (400), ohne „dauerhaft“ wird es geleert.
+    Beide sind auch unter der Sperre änderbar und stehen im Verlauf („Gilt dauerhaft“, „Gültig bis“).
   - **Eigene Ordner** (5.1, db/folders.ts): `GET/POST /api/document-folders`, `PUT/DELETE /api/document-folders/:id`,
     `PUT /api/documents/:id/place`, `PUT /api/uploads/:file/place` (Beleg in einen Ordner des Objekts seiner Position,
     die Position ändert sich nie). Ein Ordner liegt an genau einem Platz, ein Unterordner an dem seines Ordners, ein
@@ -1271,6 +1272,10 @@ components/TenancyFileDrawer.tsx (Akte).
     Dateien gehen in den Papierkorb. Im selben Vorgang wie das Löschen (`removeEntity` mit `before`), der Rücksprung
     stellt alles her. `GET /api/tenancies/:id/dependents` und `unitDependents` nennen `documentsKeptAnyway`.
   - **Baum** (shared/archiveTree.ts, `buildArchiveTree`): abgeleitet, nie gespeichert (5.1, 5.1a, 5.2, 14.6, 15).
+    `GET /api/archive` liefert seine Angaben über alle Objekte in einem Abruf (`archiveInputOf`, dieselben wie das ZIP);
+    die Seite „Unterlagen“ baut daraus den Baum. `POST /api/documents` nimmt `folderId` (Ordner bestimmt Objekt und
+    Platz, ein Ordner ganz oben das erste Objekt; unbekannt 404). `PUT /api/documents/:id/place` ohne Ordner mit
+    `equipmentId`/`damageId`/`workId` holt ein gebundenes Dokument an seinen Platz zurück.
   - **ZIP** ([archiveZip.ts](archiveZip.ts)): `GET /api/archive/zip?node=<Knoten>` (Ordner des Baums als Ordner) oder
     `?view=year:JJJJ|kind:<Art>|category:<Kostenart>` (nach Art gegliedert), mit `00 Inhaltsverzeichnis.csv`
     (`inventoryRows`); das Inhaltsverzeichnis als PDF folgt (pdf-lib ist nur im Client installiert).

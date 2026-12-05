@@ -66,7 +66,7 @@ test('Speichern schickt die Angaben mit dem gesehenen Stand; ein inzwischen geä
   const put = sent.find((r) => r.method === 'PUT')
   expect(put?.url).toBe('/api/documents/d1?property=p1')
   expect(put?.body).toEqual({
-    kind: 'versicherung', date: '2025-01-10', title: 'Police', inTaxZip: true, retainUntil: '2030-12-31', unitId: 'u1', tenancyId: null, equipmentId: null, workId: null, damageId: null, ifUnchanged: seen,
+    kind: 'versicherung', date: '2025-01-10', title: 'Police', inTaxZip: true, retainUntil: '2030-12-31', permanent: false, validUntil: null, unitId: 'u1', tenancyId: null, equipmentId: null, workId: null, damageId: null, ifUnchanged: seen,
   })
   expect(await screen.findByText(/Inzwischen geändert: Titel\. Ihre Eingabe bleibt stehen/)).toBeTruthy()
 })

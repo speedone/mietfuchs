@@ -55,6 +55,7 @@ import { fingerprintOf, type BankEntry } from '../src/bank/statement.ts'
 import { planBankImport } from '../src/bank/importPlan.ts'
 import { SAME_PAYMENT_DAYS, suggest, type MatchContext } from '../src/bank/match.ts'
 import { exampled, visible } from '../testing/glossaryText.ts'
+import { formatSerial } from '../../shared/documents.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const ids = Object.keys(GUIDES) as GuideId[]
@@ -68,7 +69,7 @@ const CLOSED_ISSUES: readonly number[] = [97, 99, 210, 218]
 // ---------- Aufbau ----------
 
 test('Anleitungen: die Vermietungsarten aus #164 und der Abrechnungszeitraum (#208), jede mit allen fünf Abschnitten', () => {
-  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'mixedUseHouse', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup', 'smokeAlarms'])
+  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'mixedUseHouse', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup', 'smokeAlarms', 'archive'])
   const titles = ids.map((id) => GUIDES[id].title)
   assert.equal(new Set(titles).size, titles.length, 'doppelter Titel')
   for (const id of ids) {
@@ -829,6 +830,11 @@ const checks: Record<GuideId, () => void | Promise<void>> = {
     inOrder(GUIDES.smokeAlarms.example, ['2 Meldern', '15.01.2026', `${insp.months} Monaten`, germanDate(d.nextDue ?? ''), `${insp.months + insp.graceMonths} Monaten`,
       germanDate(d.latestDue ?? ''), '75,00 €', '2 von 12', eur(share(r, 'ta', 'w')), `${repl.years} Jahren`], 'smokeAlarms')
     assert.deepEqual(units.map((u) => share(r, `t${u}`, 'w')), Array(6).fill(1250))
+  },
+  // Unterlagen (#802): die Belegnummer wird vierstellig geschrieben, die Suche findet sie mit und ohne Nullen
+  // (client/src/unterlagenView.test.ts); Betrag deutsch geschrieben.
+  archive: () => {
+    inOrder(GUIDES.archive.example, ['412,30 €', `Belegnummer ${formatSerial(142)}`, 'nach 142', '412,30', '15.02.2021', 'ab 2021'], 'archive')
   },
 }
 

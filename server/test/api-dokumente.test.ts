@@ -516,3 +516,66 @@ test('Belegnummer: fortlaufend beim Ablegen, nie zweimal vergeben, Belege erst m
     s.stop()
   }
 })
+
+// Unterlagen PR 2 (#802, Entwurf 6): „Gilt dauerhaft“ mit optionalem Ende nimmt die Route an; ohne Angabe nach der Art.
+test('Gilt dauerhaft: vorbelegt nach Art, einstellbar beim Ablegen und Ändern, „gilt bis“ nur dauerhaft und nicht vor dem Datum', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await stock(s)
+    const plain = await (await upload(s, { kind: 'foto', date: '2025-01-10' }, [PDF, 'foto.pdf'])).json() as StoredDocument
+    assert.deepEqual([plain.permanent, plain.validUntil], [false, null], 'ein Foto gilt ohne Angabe nicht dauerhaft')
+    const contract = await (await upload(s, { kind: 'mietvertrag', date: '2021-02-15', tenancyId: tenancy.id }, [PDF, 'v.pdf'])).json() as StoredDocument
+    assert.equal(contract.permanent, true, 'ein Mietvertrag gilt ohne Angabe dauerhaft')
+
+    const res = await upload(s, { kind: 'sonstiges', date: '2022-05-01', permanent: 'true', validUntil: '2032-05-01' }, [PDF, 'ausweis.pdf'])
+    assert.equal(res.status, 201, await res.clone().text())
+    const chosen = await res.json() as StoredDocument
+    assert.deepEqual([chosen.permanent, chosen.validUntil], [true, '2032-05-01'])
+    const off = await (await upload(s, { kind: 'versicherung', date: '2022-05-01', permanent: 'false' }, [PDF, 'police.pdf'])).json() as StoredDocument
+    assert.equal(off.permanent, false, 'die eigene Wahl geht der Art vor')
+
+    const refused = async (fields: Record<string, string>, pattern: RegExp) => {
+      const r = await upload(s, { kind: 'sonstiges', date: '2022-05-01', ...fields }, [PDF, 'x.pdf'])
+      assert.equal(r.status, 400)
+      assert.match((await r.json() as { error: string }).error, pattern)
+    }
+    await refused({ permanent: 'false', validUntil: '2030-01-01' }, /„Gilt bis“ gibt es nur.*dauerhaft/)
+    await refused({ permanent: 'true', validUntil: '2021-01-01' }, /vor dem Datum/)
+    await refused({ permanent: 'true', validUntil: 'morgen' }, /kein Datum/)
+    await refused({ permanent: 'vielleicht' }, /ja oder nein/)
+
+    const changed = await s.api<StoredDocument>(`/api/documents/${chosen.id}`, { method: 'PUT', body: JSON.stringify({ validUntil: null }) })
+    assert.deepEqual([changed.permanent, changed.validUntil], [true, null])
+    const ended = await s.api<StoredDocument>(`/api/documents/${chosen.id}`, { method: 'PUT', body: JSON.stringify({ permanent: false }) })
+    assert.deepEqual([ended.permanent, ended.validUntil], [false, null], 'nicht mehr dauerhaft nimmt das Ende mit')
+    const again = await send(s, 'PUT', `/api/documents/${chosen.id}`, { validUntil: '2030-01-01' })
+    assert.equal(again.status, 400, 'ein Ende ohne „gilt dauerhaft“ wird abgelehnt')
+    const journal = await journalOf(s)
+    assert.ok(journal.some((e) => e.description === 'Dokument geändert'), 'das Ändern steht im Verlauf')
+  } finally {
+    s.stop()
+  }
+})
+
+// Ablegen in einen eigenen Ordner (Seite Unterlagen, Entwurf 5.3): `folderId` legt in genau diesen Ordner, auch ganz oben.
+test('Ablegen in einen Ordner: der Ordner bestimmt den Platz, auch ein Ordner ohne Objekt', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await stock(s)
+    const folder = await (await send(s, 'POST', '/api/document-folders', { name: 'Streit 2025', anchor: { tenancyId: tenancy.id } })).json() as { id: string }
+    const res = await upload(s, { kind: 'sonstiges', date: '2025-02-01', tenancyId: tenancy.id, folderId: folder.id }, [PDF, 'brief.pdf'])
+    assert.equal(res.status, 201, await res.clone().text())
+    const doc = await res.json() as StoredDocument
+    assert.deepEqual([doc.folderId, doc.tenancyId], [folder.id, tenancy.id])
+
+    const top = await (await send(s, 'POST', '/api/document-folders', { name: 'Finanzierung', anchor: {} })).json() as { id: string }
+    assert.equal((await send(s, 'POST', '/api/properties', { name: 'Zweites Haus', kind: 'mehrfamilienhaus', address: '' })).status, 201)
+    const loan = await upload(s, { kind: 'darlehen', date: '2020-01-01', folderId: top.id }, [PDF, 'darlehen.pdf'])
+    assert.equal(loan.status, 201, await loan.clone().text())
+    const placed = await loan.json() as StoredDocument
+    assert.deepEqual([placed.folderId, placed.propertyId], [top.id, null], 'ganz oben gehört es zu keinem Objekt')
+    assert.equal((await upload(s, { kind: 'sonstiges', date: '2025-02-01', folderId: 'gibtsnicht' }, [PDF, 'x.pdf'])).status, 404)
+  } finally {
+    s.stop()
+  }
+})

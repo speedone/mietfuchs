@@ -407,7 +407,7 @@ test('S11: Seitentitel beginnt mit dem Namen in der Navigation', () => {
   const fileOf: Record<string, string> = {
     cockpit: 'Cockpit', zaehler: 'Zaehler', kosten: 'Kosten', belege: 'Belege',
     mietkonto: 'Mietkonto', kontoauszug: 'Kontoauszug', heizkosten: 'Heizkosten', abrechnung: 'Abrechnung', uebersicht: 'Uebersicht', steuer: 'Steuer',
-    stammdaten: 'Stammdaten', wartung: 'Wartung', dokumente: 'Dokumente', einstellungen: 'Einstellungen', verlauf: 'Verlauf', hilfe: 'Hilfe',
+    stammdaten: 'Stammdaten', wartung: 'Wartung', unterlagen: 'Unterlagen', einstellungen: 'Einstellungen', verlauf: 'Verlauf', hilfe: 'Hilfe',
   }
   const wrong = NAV.flatMap((g) => g.items).flatMap((item) => {
     const src = sources[`./pages/${fileOf[item.id] ?? '?'}.tsx`] ?? ''
@@ -568,6 +568,7 @@ const DRAWER_VERB_EXCEPTIONS = new Map<string, { verb: string | readonly string[
   ['./components/SettlementReminder.tsx', { verb: 'Drucken', why: 'das Fenster druckt die Zahlungserinnerung zu einer offenen Nachzahlung (#763); gespeichert wird nichts' }],
   ['./components/ReadingImportDrawer.tsx', { verb: 'Einlesen', why: 'das Fenster liest Zählerstände aus einer Tabelle ein (#695), wie der Kontoauszug; angelegt wird dabei nichts von Hand' }],
   ['./components/TenancyImportDrawer.tsx', { verb: 'Einlesen', why: 'das Fenster liest Mietverhältnisse aus einer Tabelle ein (#695), wie die Zählerstände; „Anlegen“ hieße, es entstehe eines von Hand' }],
+  ['./pages/Unterlagen.tsx', { verb: 'Verschieben', why: 'das Fenster „Verschieben nach …“ (#802) legt nichts an und bearbeitet nichts, es ändert den Platz eines Dokuments oder Belegs' }],
   ['./components/PrintDrawer.tsx', { verb: 'Drucken', why: 'das Fenster druckt die Abrechnung; die Druckeinstellungen speichert ihr eigenes „Speichern“ am Entwurf' }],
 ])
 // Primärknöpfe im Seitenfenster, die ihren Text aus einem Ausdruck nehmen, mit Grund.
@@ -817,6 +818,7 @@ const S18_EXCEPTIONS: Array<[file: string, label: string, reason: string]> = [
   ['./components/AssessmentReview.tsx', 'Jahr der Buchung', 'In welches Jahr eine Auswertung bucht, eine Eigenschaft des Belegs, kein Filter (Spezifikation Abschnitt 2)'],
   ['./components/TaxYearSelect.tsx', 'aria-label={label}', 'Jahr der Zahlung (Steuer) einer Kostenposition'],
   ['./components/CostPeriodFields.tsx', 'value={form.taxYear}', 'Jahr der Zahlung (Steuer) einer Kostenposition im Formular'],
+  ['./pages/Unterlagen.tsx', 'value={year}', 'Sicht „Nach Jahr“ der Unterlagen (#802): Jahr des Dokuments als Filter des Archivs über alle Objekte, kein Abrechnungszeitraum'],
   ['./components/SpreadRestField.tsx', 'SPREAD_REST_NONE', 'Jahr des vorzeitigen Endes nach § 82b Abs. 2 EStDV, eine Angabe am Objekt (#262 PR 4), kein Filter'],
 ]
 const periodSelects = (src: string): string[] => [...src.matchAll(/<select\b[\s\S]*?<\/select>/g)].map((m) => m[0]).filter((s) => PERIOD_OR_PROPERTY.test(s))
@@ -1248,6 +1250,7 @@ const DISCLOSURE_OWNERS = new Map<string, { count: number, why: string }>([
   ['./components/popover.tsx', { count: 2, why: 'Popover (Begriffe, Menüs) öffnen eine Ebene über der Seite und klappen nichts in ihr auf' }],
   ['./components/MobileNav.tsx', { count: 3, why: 'Menüblatt am Handy, ein <dialog> und kein Aufklapper' }],
   ['./pages/Hilfe.tsx', { count: 1, why: 'Suchfeld als combobox (#488): aria-expanded sagt, ob die Trefferliste offen ist' }],
+  ['./components/ArchiveTree.tsx', { count: 1, why: 'Baum der Unterlagen (#802) nach dem W3C-Muster treeview: aria-expanded gehört an den treeitem; den Pfeil zeichnet .disclosure' }],
 ])
 // Ohne Kommentare: Dort darf vom Pfeil die Rede sein.
 const withoutJsxComments = (src: string) => src.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '')

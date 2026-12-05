@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { NAV, navFor, pageLabel } from './nav'
+import { NAV, navFor, pageLabel, splitTarget } from './nav'
 
 test('Die Seite Heizkosten erscheint erst mit einer Heizanlage (Heizung PR 6, Entwurf 11.4)', () => {
   const ids = (hasPlant: boolean) => navFor(hasPlant).flatMap((g) => g.items.map((i) => i.id))
@@ -7,4 +7,14 @@ test('Die Seite Heizkosten erscheint erst mit einer Heizanlage (Heizung PR 6, En
   expect(ids(true)).toContain('heizkosten')
   expect(ids(false)).toEqual(NAV.flatMap((g) => g.items.map((i) => i.id)).filter((id) => id !== 'heizkosten'))
   expect(pageLabel('heizkosten')).toBe('Heizkosten')
+})
+
+// Unterlagen (#802, Entwurf 2026-12-05 Abschnitt 4): Die Seite „Dokumente“ heißt „Unterlagen“ und steht zwischen
+// Stammdaten und Ausstattung & Wartung; ein alter Sprung `dokumente` landet dort.
+test('Unterlagen statt Dokumente, ein alter Sprung leitet weiter', () => {
+  const einrichten = NAV.find((g) => g.section === 'Einrichten')?.items.map((i) => i.id) ?? []
+  expect(einrichten.slice(0, 3)).toEqual(['stammdaten', 'unterlagen', 'wartung'])
+  expect(pageLabel('stammdaten')).toBe('Stammdaten')
+  expect(splitTarget('dokumente')).toEqual({ tab: 'unterlagen', view: null })
+  expect(splitTarget('unterlagen')).toEqual({ tab: 'unterlagen', view: null })
 })

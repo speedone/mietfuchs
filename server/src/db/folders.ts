@@ -211,7 +211,8 @@ export async function placeDocument(db: Executor, id: string, body: Record<strin
     if (!folder) throw new FolderError(404, NO_FOLDER)
     target = anchorOf(folder)
   } else {
-    target = await anchorFromBody(db, { propertyId: body.propertyId, unitId: body.unitId, tenancyId: body.tenancyId })
+    // Auch Gerät, Schaden und Arbeit: Ein gebundenes Dokument kehrt aus einem eigenen Ordner an seinen Platz zurück.
+    target = await anchorFromBody(db, { propertyId: body.propertyId, unitId: body.unitId, tenancyId: body.tenancyId, equipmentId: body.equipmentId, damageId: body.damageId, workId: body.workId })
     if (target.propertyId === null) throw new FolderError(400, 'Ganz oben liegt ein Dokument nur in einem eigenen Ordner. Bitte wählen Sie einen Ordner.')
   }
   const from = bindingOf(doc)
