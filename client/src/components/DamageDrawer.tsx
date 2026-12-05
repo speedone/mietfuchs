@@ -39,7 +39,7 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
   // Sprung ins Fenster „Kaution“ des Mietverhältnisses
   onDeposit?: (tenancyId: string) => void
 }) {
-  const [form, setForm] = useState(() => damageFormOf(damage, today, place))
+  const [form, setForm] = useState(() => damageFormOf(damage, today, place, equipment, tenancies))
   const seen = useSeenRecord(damage?.id, damage ? [damage] : [], {
     load: () => api<Damage[]>(withProperty('/api/damages', propertyId)),
     adopt: (now) => setForm(damageFormOf(now, today)),

@@ -53,9 +53,10 @@ export const DAMAGE_INSURANCE_OPTIONS: readonly Option[] = [
 export const placeOfDamage = (d: Pick<Damage, 'unitId' | 'equipmentId'>): string =>
   d.equipmentId ? `equipment:${d.equipmentId}` : d.unitId ? `unit:${d.unitId}` : ''
 
-export function damageFormOf(damage: Damage | null, today: string, place = ''): DamageForm {
+export function damageFormOf(damage: Damage | null, today: string, place = '', equipment: readonly Pick<Equipment, 'id' | 'unitId'>[] = [], tenancies: readonly PlaceTenancy[] = []): DamageForm {
   if (!damage) {
-    return { title: '', noticedOn: today, reportedBy: '', place, tenancyId: '', description: '', cause: 'unknown', insurance: '', status: 'open', doneOn: '' }
+    const blank: DamageForm = { title: '', noticedOn: today, reportedBy: '', place: '', tenancyId: '', description: '', cause: 'unknown', insurance: '', status: 'open', doneOn: '' }
+    return place === '' ? blank : withDamagePlace(blank, place, equipment, tenancies)
   }
   return {
     title: damage.title,
@@ -83,7 +84,31 @@ export function unitOfPlace(place: string, equipment: readonly Pick<Equipment, '
 // des Objekts), das gespeicherte immer. Neueste zuerst.
 // Auswahlfelder schneiden lange Einträge ab (client/CLAUDE.md, Felder): Titel und Namen gekürzt mit „…“, damit ein
 // Eintrag bei etwa 30 Zeichen bleibt (Durchsicht K4).
-export const clipLabel = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`)
+// Gekürzt wird an einer Wortgrenze (Praxisprüfung #802: „Frau Schulz (1. OG l…)“ las sich wie ein Fehler); nur ein
+// einzelnes langes Wort wird notfalls mittendrin gekürzt.
+export function clipLabel(text: string, max: number): string {
+  if (text.length <= max) return text
+  const head = text.slice(0, max - 1)
+  const space = head.lastIndexOf(' ')
+  return `${(space >= max / 2 ? head.slice(0, space) : head).trimEnd()}…`
+}
+
+// Eine Wahl „Mietverhältnis“: der Name, an einer Wohnung ohne sie (sie steht schon unter „Wo“), am Haus mit der Wohnung
+// kurz dahinter; ein beendetes mit „bis JJJJ“. Rund 30 Zeichen, der Name geht vor (Praxisprüfung #802).
+const LABEL_MAX = 30
+function tenancyChoiceLabel(t: Pick<Tenancy, 'tenantName' | 'end'>, unit: string | null): string {
+  const until = t.end ? `, bis ${t.end.slice(0, 4)}` : ''
+  if (unit === null) return `${clipLabel(t.tenantName, LABEL_MAX - until.length)}${until}`
+  const name = clipLabel(t.tenantName, 20)
+  return `${name} (${clipLabel(unit, Math.max(6, LABEL_MAX - name.length - 3 - until.length))})${until}`
+}
+
+// Das einzige Mietverhältnis der Wohnung am Tag „bemerkt am“, sonst keines (dann wählt der Vermieter selbst).
+export function soleTenancyOf(tenancies: readonly (Pick<Tenancy, 'id' | 'unitId'> & Partial<Pick<Tenancy, 'start' | 'end'>>)[], unitId: string | null, day: string): string {
+  if (unitId === null) return ''
+  const living = tenancies.filter((t) => t.unitId === unitId && t.start !== undefined && t.start <= day && (t.end == null || t.end >= day))
+  return living.length === 1 ? living[0]?.id ?? '' : ''
+}
 
 export function damageTenancyOptions(
   tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end'>[],
@@ -96,7 +121,7 @@ export function damageTenancyOptions(
     .filter((t) => unitId === null || t.unitId === unitId || t.id === current)
     .slice()
     .sort((a, b) => (a.start === b.start ? (a.id < b.id ? -1 : 1) : a.start < b.start ? 1 : -1))
-    .map((t) => ({ value: t.id, label: `${clipLabel(t.tenantName, 11)} (${clipLabel(unitName.get(t.unitId) ?? '-', 8)})${t.end ? `, bis ${t.end.slice(0, 4)}` : ''}` }))
+    .map((t) => ({ value: t.id, label: tenancyChoiceLabel(t, unitId === null ? unitName.get(t.unitId) ?? '-' : null) }))
   const options: Option[] = [{ value: '', label: 'Keines' }, ...offered]
   if (current !== '' && !options.some((o) => o.value === current)) options.push({ value: current, label: 'Nicht mehr vorhanden' })
   return options
@@ -104,11 +129,14 @@ export function damageTenancyOptions(
 
 // Ein anderer Ort nimmt ein Mietverhältnis einer anderen Wohnung mit (der Server täte es auch); am Haus bleibt es stehen,
 // dort darf jedes Mietverhältnis des Objekts Verursacher sein (Durchsicht S3).
-export function withDamagePlace(form: DamageForm, place: string, equipment: readonly Pick<Equipment, 'id' | 'unitId'>[], tenancies: readonly Pick<Tenancy, 'id' | 'unitId'>[]): DamageForm {
+// Ohne gewähltes Mietverhältnis wird der einzige Mieter der Wohnung vorgewählt (Praxisprüfung #802).
+type PlaceTenancy = Pick<Tenancy, 'id' | 'unitId'> & Partial<Pick<Tenancy, 'start' | 'end'>>
+export function withDamagePlace(form: DamageForm, place: string, equipment: readonly Pick<Equipment, 'id' | 'unitId'>[], tenancies: readonly PlaceTenancy[]): DamageForm {
   const unit = unitOfPlace(place, equipment)
   const tenancy = tenancies.find((t) => t.id === form.tenancyId)
   const keeps = form.tenancyId === '' || (tenancy !== undefined && (unit === null || tenancy.unitId === unit))
-  return { ...form, place, tenancyId: keeps ? form.tenancyId : '' }
+  const tenancyId = keeps ? form.tenancyId : ''
+  return { ...form, place, tenancyId: tenancyId !== '' ? tenancyId : soleTenancyOf(tenancies, unit, form.noticedOn) }
 }
 // Ein anderer Stand als „erledigt“ nimmt den Tag mit; „erledigt“ schlägt heute vor.
 export const withDamageStatus = (form: DamageForm, status: DamageStatus, today: string): DamageForm =>
