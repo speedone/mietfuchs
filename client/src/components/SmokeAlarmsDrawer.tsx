@@ -56,6 +56,9 @@ export default function SmokeAlarmsDrawer({ propertyId, state, units, today, onS
         <Field label="Eingebaut seit (Jahr genügt)" width="s" {...errors.field('installedOn')} hint="Etwa 2018, 03.2018 oder 15.03.2018. Leer heißt unbekannt.">
           <input value={form.installedOn} onChange={(e) => setForm({ ...form, installedOn: e.target.value })} />
         </Field>
+        <Field label="Wann zuletzt geprüft bzw. gewartet?" width="s" hint="Gilt für alle Melder. Leer heißt: weiß ich nicht. Dann steht die Prüfung unter „Datum der letzten Prüfung fehlt“, nicht als überfällig.">
+          <input type="date" value={form.lastDoneOn} onChange={(e) => setForm({ ...form, lastDoneOn: e.target.value })} />
+        </Field>
         <Field label="Eigentum">
           <select value={form.ownership} onChange={(e) => {
             const v = OWNERSHIP_OPTIONS.find((o) => o.value === e.target.value)?.value

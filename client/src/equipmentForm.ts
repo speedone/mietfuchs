@@ -100,14 +100,20 @@ export type EquipmentFormState = {
   note: string
   // Je Frage die Eingabe als Text; leer heißt „Weiß ich nicht“.
   answers: Partial<Record<keyof EquipmentAnswers, string>>
+  // Nur beim Anlegen (Praxisrunde A): letzte Prüfung bzw. Wartung als Tag (JJJJ-MM-TT), leer heißt „weiß ich nicht“.
+  lastDoneOn: string
 }
 
 export function emptyEquipmentForm(place: 'unit' | 'property', kind?: EquipmentKind): EquipmentFormState {
   return {
     kind: kind ?? equipmentKindOptions(place)[0].value, label: '', quantity: '1', installedOn: '', removedOn: '', manufacturer: '', model: '',
-    condition: '', ownership: '', tenantTenancyId: '', tenantReimbursed: '', responsible: '', heatingPlantId: '', note: '', answers: {},
+    condition: '', ownership: '', tenantTenancyId: '', tenantReimbursed: '', responsible: '', heatingPlantId: '', note: '', answers: {}, lastDoneOn: '',
   }
 }
+
+// Die Frage „Wann zuletzt geprüft bzw. gewartet?“ nur bei Arten mit einer Prüfpflicht (Praxisrunde A). Der Server trägt
+// den Tag bei jeder Pflicht mit Abstand ein (recordLastDone in server/src/db/dutySettings.ts).
+export const asksLastDone = (kind: EquipmentKind): boolean => kindSpec(kind).duties.length > 0
 
 const answerText = (v: unknown): string => (v === true ? 'yes' : v === false ? 'no' : v === null || v === undefined ? '' : String(v))
 
@@ -119,7 +125,7 @@ export function formFromEquipment(eq: Equipment): EquipmentFormState {
     installedOn: partialDateLabel(eq.installedOn), removedOn: partialDateLabel(eq.removedOn),
     manufacturer: eq.manufacturer ?? '', model: eq.model ?? '', condition: eq.condition ?? '', ownership: eq.ownership ?? '',
     tenantTenancyId: eq.tenantTenancyId ?? '', tenantReimbursed: eq.tenantReimbursed === true ? 'yes' : eq.tenantReimbursed === false ? 'no' : '',
-    responsible: eq.responsible ?? '', heatingPlantId: eq.heatingPlantId ?? '', note: eq.note ?? '', answers,
+    responsible: eq.responsible ?? '', heatingPlantId: eq.heatingPlantId ?? '', note: eq.note ?? '', answers, lastDoneOn: '',
   }
 }
 
@@ -149,6 +155,8 @@ export type EquipmentBody = {
   heatingPlantId: string | null
   note: string | null
   answers: EquipmentAnswers
+  // Nur beim Anlegen gelesen; `PUT` übergeht es.
+  lastDoneOn: string | null
 }
 
 const textOrNull = (s: string): string | null => (s.trim() === '' ? null : s.trim())
@@ -202,6 +210,7 @@ export function equipmentFormBody(form: EquipmentFormState): Checked<EquipmentBo
       responsible: form.responsible === '' ? null : form.responsible,
       heatingPlantId: takesHeatingPlant(form.kind) && form.heatingPlantId !== '' ? form.heatingPlantId : null,
       note: textOrNull(form.note), answers: answers as EquipmentAnswers,
+      lastDoneOn: asksLastDone(form.kind) && form.lastDoneOn !== '' ? form.lastDoneOn : null,
     },
   }
 }
@@ -246,7 +255,7 @@ export function renewBody(form: RenewForm, eq: Equipment): Checked<{ installedOn
 
 // ---------- Rauchwarnmelder für alle Wohnungen ----------
 
-export type SmokeAlarmsForm = { counts: Record<string, string>; installedOn: string; ownership: EquipmentOwnership | '' }
+export type SmokeAlarmsForm = { counts: Record<string, string>; installedOn: string; ownership: EquipmentOwnership | ''; lastDoneOn: string }
 export type SmokeAlarmsField = 'counts' | 'installedOn'
 
 // Die Wohnungen für „Rauchwarnmelder für alle Wohnungen“ (Durchsicht K5): keine Zimmer einer Wohnung (die Melder hängen
@@ -258,9 +267,9 @@ export function smokeAlarmUnits(units: readonly Unit[], tenancies: readonly Tena
   return units.filter((u) => !u.parentUnitId && (u.areaM2 > 0 || inhabited(u)))
 }
 
-export const emptySmokeAlarmsForm = (): SmokeAlarmsForm => ({ counts: {}, installedOn: '', ownership: '' })
+export const emptySmokeAlarmsForm = (): SmokeAlarmsForm => ({ counts: {}, installedOn: '', ownership: '', lastDoneOn: '' })
 
-export function smokeAlarmsBody(form: SmokeAlarmsForm, units: readonly Unit[]): Checked<{ installedOn: string | null; ownership: EquipmentOwnership | null; units: { unitId: string; quantity: number }[] }, SmokeAlarmsField> {
+export function smokeAlarmsBody(form: SmokeAlarmsForm, units: readonly Unit[]): Checked<{ installedOn: string | null; ownership: EquipmentOwnership | null; lastDoneOn: string | null; units: { unitId: string; quantity: number }[] }, SmokeAlarmsField> {
   const problems: Problem<SmokeAlarmsField>[] = []
   const rows: { unitId: string; quantity: number }[] = []
   for (const u of units) {
@@ -274,7 +283,7 @@ export function smokeAlarmsBody(form: SmokeAlarmsForm, units: readonly Unit[]): 
   const installedOn = form.installedOn.trim() === '' ? null : parsePartialDate(form.installedOn)
   if (form.installedOn.trim() !== '' && installedOn === null) problems.push({ field: 'installedOn', short: 'Datum ungültig', text: 'Rauchwarnmelder: Für „Eingebaut seit“ ist ein Jahr (2018), ein Monat (03.2018) oder ein Tag nötig.' })
   if (problems.length > 0) return { problems }
-  return { body: { installedOn, ownership: form.ownership === '' ? null : form.ownership, units: rows } }
+  return { body: { installedOn, ownership: form.ownership === '' ? null : form.ownership, lastDoneOn: form.lastDoneOn === '' ? null : form.lastDoneOn, units: rows } }
 }
 
 // ---------- Die Seite ----------

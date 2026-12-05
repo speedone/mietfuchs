@@ -7,8 +7,7 @@ import { useState } from 'react'
 import { api, errorText } from '../api'
 import {
   CONDITION_OPTIONS, EQUIPMENT_STALE_FIELDS, HOUSE, OWNERSHIP_OPTIONS, answerOptions, emptyEquipmentForm, equipmentFormBody, equipmentKindOptions,
-  formFromEquipment, kindForPlace, placeOptions, responsibleOptions, takesHeatingPlant, tenantOptions, withKind, type EquipmentField, type EquipmentFormState,
-} from '../equipmentForm'
+  formFromEquipment, kindForPlace, placeOptions, responsibleOptions, takesHeatingPlant, tenantOptions, withKind, type EquipmentField, type EquipmentFormState, asksLastDone } from '../equipmentForm'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
 import { EQUIPMENT_QUESTIONS } from '../../../shared/equipment.ts'
@@ -119,6 +118,11 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
         <Field label="Eingebaut seit (Jahr genügt)" width="s" {...errors.field('installedOn')} hint="Etwa 2018, 03.2018 oder 15.03.2018. Leer heißt unbekannt.">
           <input value={form.installedOn} onChange={(e) => set({ installedOn: e.target.value })} />
         </Field>
+        {!eq && asksLastDone(form.kind) && (
+          <Field label="Wann zuletzt geprüft bzw. gewartet?" width="s" hint="Leer heißt: weiß ich nicht. Dann steht die Prüfung unter „Datum der letzten Prüfung fehlt“, nicht als überfällig.">
+            <input type="date" value={form.lastDoneOn} onChange={(e) => set({ lastDoneOn: e.target.value })} />
+          </Field>
+        )}
         <details open={extrasOpen} onToggle={(e) => setExtrasOpen(e.currentTarget.open)}>
           <summary>Weitere Angaben</summary>
           <div className="field-group">

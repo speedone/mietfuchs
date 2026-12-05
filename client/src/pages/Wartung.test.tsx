@@ -95,7 +95,7 @@ test('Rauchwarnmelder für alle Wohnungen: eine Anzahl je Wohnung, leer heißt k
   fireEvent.change(within(drawer).getByLabelText(/^Eingebaut seit/), { target: { value: '2017' } })
   fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
   await vi.waitFor(() => expect(sent.some((s) => s.url.startsWith('/api/equipment/smoke-alarms'))).toBe(true))
-  expect(sent.find((s) => s.url.startsWith('/api/equipment/smoke-alarms'))?.body).toEqual({ installedOn: '2017', ownership: null, units: [{ unitId: 'u2', quantity: 2 }] })
+  expect(sent.find((s) => s.url.startsWith('/api/equipment/smoke-alarms'))?.body).toEqual({ installedOn: '2017', ownership: null, lastDoneOn: null, units: [{ unitId: 'u2', quantity: 2 }] })
 })
 
 // Durchsicht S3: Felder, die einen Punkt brauchen (Datum 03.2018, Zahl 5.000), bekommen keine Zifferntastatur ohne Punkt.

@@ -3,7 +3,7 @@ import type { Equipment, RentFeature, Tenancy, Unit } from '../../shared/types.t
 import {
   CONDITION_OPTIONS, OWNERSHIP_OPTIONS, answerOptions, emptyEquipmentForm, emptySmokeAlarmsForm, equipmentAreas, equipmentFormBody,
   equipmentKindOptions, formFromEquipment, smokeAlarmUnits, historyOf, parsePartialDate, partialDateLabel, removedCount, renewBody, renewFormOf,
-  responsibleOptions, smokeAlarmsBody, tenantFixtureFeatures, withKind,
+  asksLastDone, responsibleOptions, smokeAlarmsBody, tenantFixtureFeatures, withKind,
 } from './equipmentForm'
 
 const eq = (over: Partial<Equipment> & Pick<Equipment, 'id'>): Equipment => ({
@@ -60,7 +60,16 @@ describe('Formular eines Geräts', () => {
   it('schickt die Bezeichnung der Art, wenn keine eigene eingetragen ist, und Geleertes als null', () => {
     const r = equipmentFormBody({ ...emptyEquipmentForm('unit', 'kitchen'), installedOn: '2018' })
     if (!('body' in r)) return expect.fail(`Erwartet war ein Rumpf, gemeldet: ${r.problems.map((p) => p.text).join(' ')}`)
-    expect(r.body).toMatchObject({ kind: 'kitchen', label: 'Küche', quantity: 1, installedOn: '2018', removedOn: null, ownership: null, manufacturer: null, answers: {} })
+    expect(r.body).toMatchObject({ kind: 'kitchen', label: 'Küche', quantity: 1, installedOn: '2018', removedOn: null, ownership: null, manufacturer: null, answers: {}, lastDoneOn: null })
+  })
+
+  // Praxisrunde A: beim Anlegen die letzte Prüfung bzw. Wartung; leer heißt „weiß ich nicht“. Gefragt nur bei Arten mit Prüfpflicht.
+  it('fragt beim Anlegen nach der letzten Prüfung, nur bei Arten mit Prüfpflicht', () => {
+    const r = equipmentFormBody({ ...emptyEquipmentForm('property', 'heating'), lastDoneOn: '2026-10-01' })
+    expect('body' in r && r.body.lastDoneOn).toBe('2026-10-01')
+    expect(asksLastDone('heating')).toBe(true)
+    expect(asksLastDone('smokeAlarm')).toBe(true)
+    expect(asksLastDone('kitchen')).toBe(false)
   })
 
   // Durchsicht S2: wie der Server, ein Ausbau zählt bis zum Letzten, ein Einbau ab dem Ersten (shared/equipment.ts).
@@ -158,7 +167,10 @@ describe('Rauchwarnmelder für alle Wohnungen', () => {
   it('legt nur Wohnungen mit Anzahl an und verlangt mindestens eine', () => {
     const r = smokeAlarmsBody({ ...emptySmokeAlarmsForm(), counts: { u1: '3', u2: '' }, installedOn: '2017' }, units)
     if (!('body' in r)) return expect.fail('Erwartet war ein Rumpf')
-    expect(r.body).toEqual({ installedOn: '2017', ownership: null, units: [{ unitId: 'u1', quantity: 3 }] })
+    expect(r.body).toEqual({ installedOn: '2017', ownership: null, lastDoneOn: null, units: [{ unitId: 'u1', quantity: 3 }] })
+    // Praxisrunde A: die letzte Prüfung gilt für alle Melder; leer heißt „weiß ich nicht“.
+    const known = smokeAlarmsBody({ ...emptySmokeAlarmsForm(), counts: { u1: '3' }, lastDoneOn: '2026-03-01' }, units)
+    expect('body' in known && known.body.lastDoneOn).toBe('2026-03-01')
     const none = smokeAlarmsBody(emptySmokeAlarmsForm(), units)
     if (!('problems' in none)) return expect.fail('Erwartet war eine Meldung')
     expect(none.problems[0].field).toBe('counts')

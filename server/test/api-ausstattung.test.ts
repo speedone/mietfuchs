@@ -241,3 +241,31 @@ test('Ausstattung: Rücksprung und Backup bringen den Stand zurück', async () =
     s.stop()
   }
 })
+
+// Praxisrunde A: Nach dem Anlegen stand jede Prüfung als „überfällig seit dem Einbau“ da. Beim Anlegen fragt das Fenster
+// nach der letzten Prüfung bzw. Wartung; sie gilt für jede Pflicht des Geräts mit Abstand, nicht für Informationen.
+test('Ausstattung: letzte Prüfung beim Anlegen gilt für die Pflichten mit Abstand; unbekannt bleibt leer', async () => {
+  const s = await startServer()
+  try {
+    const { unit } = await stock(s)
+    const eg = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 50, participates: true })
+    const created = await post<Equipment[]>(s, '/api/equipment/smoke-alarms', {
+      installedOn: '2017', lastDoneOn: '2026-03-01', units: [{ unitId: unit.id, quantity: 3 }, { unitId: eg.id, quantity: 2 }],
+    })
+    const duties = await s.api<{ items: { equipmentId: string | null, dutyKey: string, rank: string, lastDoneOn: string | null, lastDoneMissing: boolean }[] }>('/api/duties')
+    for (const e of created) {
+      const own = duties.items.filter((d) => d.equipmentId === e.id)
+      const inspection = own.find((d) => d.dutyKey === 'smokeAlarm.inspection')
+      assert.equal(inspection?.lastDoneOn, '2026-03-01')
+      assert.equal(inspection?.lastDoneMissing, false)
+      assert.ok(own.filter((d) => d.rank === 'info').every((d) => d.lastDoneOn === null), 'Informationen bekommen kein Datum')
+    }
+    const heating = await post<Equipment>(s, '/api/equipment', { unitId: null, kind: 'heating', quantity: 1, installedOn: '2012', lastDoneOn: null })
+    const after = await s.api<{ items: { equipmentId: string | null, lastDoneOn: string | null }[] }>('/api/duties')
+    assert.ok(after.items.filter((d) => d.equipmentId === heating.id).every((d) => d.lastDoneOn === null))
+    await refused(await send(s, 'POST', '/api/equipment', { unitId: null, kind: 'heating', quantity: 1, lastDoneOn: '2099-01-01' }), 400, /Zukunft/)
+    assert.equal((await list(s)).filter((e) => e.kind === 'heating').length, 1, 'abgelehnt heißt nichts angelegt')
+  } finally {
+    s.stop()
+  }
+})

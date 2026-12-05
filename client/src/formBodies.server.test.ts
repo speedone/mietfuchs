@@ -16,7 +16,7 @@ import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { EMPTY_ITEM_FORM, buildCostItemBody, itemToForm, type ItemForm } from './costForm'
 import { withDeviceAgreement } from './deviceKeyForm'
-import { emptyEquipmentForm, equipmentFormBody, formFromEquipment } from './equipmentForm'
+import { emptyEquipmentForm, emptySmokeAlarmsForm, equipmentFormBody, formFromEquipment, smokeAlarmsBody } from './equipmentForm'
 import { withDuty, withPlace, workBody, workFormOf } from './workForm'
 import { invoiceLinkBody, workInvoiceForm, workInvoiceStart } from './workInvoice'
 import type { Meter, WorkEntry } from '../../shared/types.ts'
@@ -121,6 +121,15 @@ test('Ausstattung: am Haus und an der Wohnung angelegt, vom Mieter eingebaut, ge
     const edited = await send<Equipment>('PUT', `/api/equipment/${eq.id}`, { ...bodyOf(equipmentFormBody({ ...formFromEquipment(eq), note: 'geändert' })), unitId: eq.unitId ?? null })
     expect(edited.note).toBe('geändert')
   }
+})
+
+test('Ausstattung: letzte Prüfung beim Anlegen aus dem Formular, auch für alle Rauchwarnmelder', async () => {
+  const heating = await send<Equipment>('POST', '/api/equipment', { ...bodyOf(equipmentFormBody({ ...emptyEquipmentForm('property', 'heating'), installedOn: '2012', lastDoneOn: '2026-10-01' })), unitId: null })
+  const dwellings = units.filter((u) => !u.parentUnitId)
+  const alarms = await send<Equipment[]>('POST', '/api/equipment/smoke-alarms', bodyOf(smokeAlarmsBody({ ...emptySmokeAlarmsForm(), counts: Object.fromEntries(dwellings.map((u) => [u.id, '2'])), lastDoneOn: '2026-03-01' }, dwellings)))
+  const { items } = await s.api<{ items: DutyListItem[] }>('/api/duties')
+  expect(items.filter((d) => d.equipmentId === heating.id && d.rank !== 'info' && d.lastDoneOn === '2026-10-01').length).toBeGreaterThan(0)
+  for (const a of alarms) expect(items.find((d) => d.equipmentId === a.id && d.dutyKey === 'smokeAlarm.inspection')?.lastDoneOn).toBe('2026-03-01')
 })
 
 test('Prüfungen: Einstellung einer Pflicht mit dem Rumpf des Formulars', async () => {

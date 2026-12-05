@@ -147,6 +147,29 @@ export async function saveDutySetting(db: Executor, equipmentId: string, dutyKey
 
 type StoredEquipment = NonNullable<Awaited<ReturnType<typeof readEquipment>>>
 
+// Die letzte Prüfung bzw. Wartung beim Anlegen (Praxisrunde A): `lastDoneOn` im Rumpf von `POST /api/equipment` und
+// `/api/equipment/smoke-alarms`, leer heißt „weiß ich nicht“. Vor dem Anlegen geprüft (`lastDoneOfBody`), danach im selben
+// Vorgang je Pflicht mit Abstand eingetragen (`recordLastDone`); Informationen und Pflichten, die nicht zutreffen, nicht.
+export function lastDoneOfBody(body: Body, today: string): string | null {
+  const day = dayOf(body.lastDoneOn, 'Die letzte Prüfung')
+  if (day && day > today) throw new DutySettingError(400, 'Die letzte Prüfung liegt in der Zukunft. Bitte tragen Sie den Tag ein, an dem sie stattfand.')
+  return day
+}
+export async function recordLastDone(db: Executor, equipmentId: string, lastDoneOn: string | null): Promise<void> {
+  if (lastDoneOn === null) return
+  const eq0 = await readEquipment(db, equipmentId)
+  if (!eq0) return
+  const [property] = await db.select({ kind: properties.kind, state: properties.state }).from(properties).where(eq(properties.id, eq0.propertyId))
+  const unitRows = await db.select({ id: units.id, name: units.name, parentUnitId: units.parentUnitId }).from(units).where(eq(units.propertyId, eq0.propertyId))
+  const ctx = { property: { kind: property?.kind ?? 'mfh', state: property?.state ?? null }, unitCount: unitCountOf(unitRows), done: {}, settings: {} }
+  for (const d of dutiesOf(eq0, ctx)) {
+    if (d.rank === 'info' || d.applies === 'no' || (d.intervalMonths === null && !d.calendarYears)) continue
+    await db.insert(equipmentDutySettings).values({
+      equipmentId, dutyKey: d.dutyKey, intervalMonths: null, dueOverride: null, disabledReason: null, lastDoneOn, lastDueMonth: null, optimizationNeeded: null,
+    })
+  }
+}
+
 // Die Pflicht, wie `dutiesOf` sie mit dieser Einstellung rechnet (`assumeDone`: Bezugstag, wenn keiner bekannt ist).
 async function dutyWith(db: Executor, eq0: StoredEquipment, key: DutyKey, setting: EquipmentDutySetting, assumeDone: string | null): Promise<Duty | undefined> {
   const [property] = await db.select({ kind: properties.kind, state: properties.state }).from(properties).where(eq(properties.id, eq0.propertyId))
