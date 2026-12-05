@@ -1,4 +1,4 @@
-# Archiv und Ausstattung & Wartung: Aufbau der Oberfläche
+# Unterlagen, Archivieren und Ausstattung & Wartung: Aufbau der Oberfläche
 
 Stand 05.12.2026. Ergänzt den Entwurf [2026-12-04-wartung-design.md](2026-12-04-wartung-design.md) (Abschnitte 6, 8, 10,
 11) und ersetzt dort, was die Seiten „Dokumente“ und „Ausstattung & Wartung“ betrifft. Rechnen, Datenmodell der Pflichten
@@ -15,7 +15,7 @@ Daraus folgen drei Leitsätze:
 
 1. **Mietfuchs ordnet, nicht der Vermieter.** Ordner je Objekt, Wohnung und Mietverhältnis entstehen aus den Stammdaten;
    was Mietfuchs erzeugt, landet von selbst richtig.
-2. **Ein Weg hinein, ein Ort zum Finden, jeder Ordner hinaus.** Ein Eingang für jede Datei, ein Archiv für alles Papier,
+2. **Ein Weg hinein, ein Ort zum Finden, jeder Ordner hinaus.** Ein Eingang für jede Datei, ein Unterlagen für alles Papier,
    ein ZIP auf jeder Ebene.
 3. **Kurz statt vollständig sichtbar.** Bei 6 Wohnungen darf die Wartung nicht 32 Zeilen und eine rote Wand zeigen.
 
@@ -47,8 +47,8 @@ erstellte Abrechnungen von selbst in der Ablage landen.
 ## 3. Ansätze (gewählt: jeweils der erste)
 
 **Belege und Dokumente**
-1. *Gewählt:* **Ein Eingang, ein Archiv, „Kosten“ bleibt die Seite für Zahlen.** Jede Datei geht durch denselben Eingang;
-   eine Rechnung wird wie heute ausgewertet und zur Kostenposition, alles andere wird mit Vorschlag abgelegt. Das Archiv
+1. *Gewählt:* **Ein Eingang, ein Unterlagen, „Kosten“ bleibt die Seite für Zahlen.** Jede Datei geht durch denselben Eingang;
+   eine Rechnung wird wie heute ausgewertet und zur Kostenposition, alles andere wird mit Vorschlag abgelegt. Das Unterlagen
    zeigt beides. Die Rechenwege bleiben unberührt.
 2. Getrennt lassen (heute): „wohin mit dieser Datei?“ bleibt, „alles zum Haus 2025“ gibt es nicht an einer Stelle.
 3. Alles auf einer Seite (Kosten, Belege, Dokumente): vermischt Zahlen pflegen und Papier finden; Kosten ohne Beleg
@@ -71,18 +71,18 @@ erstellte Abrechnungen von selbst in der Ablage landen.
 ```
 LAUFEND ERFASSEN            ABRECHNEN               EINRICHTEN & NACHSCHLAGEN
 📥 Eingang                  🔥 Heizkosten           🏠 Stammdaten
-🔢 Zähler & Stände          📄 Abrechnung           🗂️ Archiv
+🔢 Zähler & Stände          📄 Abrechnung           🗂️ Unterlagen
 🧾 Kosten                   📊 Kostenvergleich      🔧 Ausstattung & Wartung
 💶 Mietkonto                🧮 Steuer (Anlage V)    ⚙️ Einstellungen …
 🏦 Kontoauszug
 ```
 
 - „Belege“ heißt **„Eingang“** und ist nur noch Ablage und Arbeitsliste (heute BelegeEingang.tsx).
-- „Dokumente“ heißt **„Archiv“**. Die heutige Ansicht „Ordner“ der Seite Belege (Register je Kostenart, Abdeckung,
+- „Dokumente“ heißt **„Unterlagen“** (nicht „Archiv“, damit es nicht mit „Archivieren“ eines Objekts verwechselt wird, Abschnitt 15). Die heutige Ansicht „Ordner“ der Seite Belege (Register je Kostenart, Abdeckung,
   Mappen für Mieter) wird Teil des Archivs (Abschnitt 5.5).
 - Alte Sprungziele (`belege`, `dokumente`, Ansicht „Ordner“) leiten weiter; Lexikon, Anleitungen und Hinweise ziehen mit.
 
-## 5. Archiv
+## 5. Unterlagen
 
 ### 5.1 Der Baum
 
@@ -124,16 +124,33 @@ Sichten: 📅 nach Jahr · 🧾 nach Art · 💶 nach Kostenart
 - **Wohnung löschen**: Die Löschfrage nennt die Dokumente darunter und bietet „nach Haus allgemein verschieben“ an
   (Voreinstellung) oder „mitlöschen“, wenn keine Aufbewahrung entgegensteht.
 
-### 5.2 Rechnungen im Archiv
+### 5.1a Auszug, gelöschte Mietverhältnisse und Wohnungen
 
-- Belege (Tabelle `uploads`) und Dokumente (Tabelle `documents`) bleiben **getrennte Tabellen**; das Archiv ist eine
+- **Auszug löscht nichts.** Das Mietverhältnis bekommt ein Ende, sein Ordner bleibt unter der Wohnung; aktueller Mieter
+  oben, frühere nach Zeit; ab drei früheren eingeklappt unter „Frühere Mieter (n)“. Der Mieterwechsel sagt: „Die
+  Unterlagen von … bleiben in ihrem Ordner.“ Abschluss-, Kautionsabrechnung und Übergabeprotokoll gehören zum alten
+  Mietverhältnis.
+- **Mietverhältnis löschen** (meist ein Fehler beim Anlegen): Die Rückfrage nennt die Dokumente. Voreinstellung: Sie
+  bleiben zusammen als eigener Ordner „Mietverhältnis ab TT.MM.JJJJ (gelöscht)“ unter der Wohnung. Alternative
+  „mitlöschen“ nur für Dokumente ohne Sperre und ohne laufende Aufbewahrung; die übrigen bleiben, die Rückfrage sagt das.
+- **Wohnung löschen**: ebenso eine Ebene höher, eigener Ordner „<Wohnung> (gelöscht)“ unter Haus allgemein, darin die
+  Ordner ihrer Mietverhältnisse. Ersetzt die Regel „Haus allgemein oder mitlöschen“ oben.
+- **Objekt löschen**: mit Dokumenten weiter nicht möglich; die Rückfrage bietet zuerst „Archivieren“ (Abschnitt 15), dann
+  „Alles als ZIP herunterladen“ und erst danach „mitlöschen“ mit denselben Ausnahmen.
+- **Daten früherer Mieter**: eine ruhige Sicht „Kann weg“ (ohne automatisches Löschen) für Ordner beendeter
+  Mietverhältnisse, deren Fristen abgelaufen sind. Die Fristen kommen belegt ins Rechtsregister, bevor die Sicht gebaut
+  wird; bis dahin gibt es sie nicht.
+
+### 5.2 Rechnungen im Unterlagen
+
+- Belege (Tabelle `uploads`) und Dokumente (Tabelle `documents`) bleiben **getrennte Tabellen**; das Unterlagen ist eine
   gemeinsame Sicht. „Ein Dokument ist nie ein Beleg“ (Kommentar in shared/types.ts) gilt weiter.
-- Ein Beleg erscheint im Archiv dort, wo seine Kostenposition hingehört: unter „Haus allgemein“, außer die Position
+- Ein Beleg erscheint im Unterlagen dort, wo seine Kostenposition hingehört: unter „Haus allgemein“, außer die Position
   betrifft nur eine Wohnung („Betrifft“ bzw. Einzelbetrag) oder ist mit einer Arbeit verknüpft (dann im Ordner von
-  Gerät/Schaden). Ein Beleg ohne Position liegt im Eingang, nicht im Archiv.
+  Gerät/Schaden). Ein Beleg ohne Position liegt im Eingang, nicht im Unterlagen.
 - Die Zeile zeigt „Rechnung → Kosten“ mit Sprung zur Position. Ein Beleg kann in einen eigenen Ordner gezogen werden
   (gleiche Platzregel); seine Kostenposition ändert sich dadurch nie.
-- Zählerfotos bleiben im Eingang bzw. bei den Zählerständen, nicht im Archiv.
+- Zählerfotos bleiben im Eingang bzw. bei den Zählerständen, nicht im Unterlagen.
 
 ### 5.3 Rechte Seite: Inhalt
 
@@ -155,7 +172,7 @@ Sichten: 📅 nach Jahr · 🧾 nach Art · 💶 nach Kostenart
 
 ### 5.5 Was aus dem heutigen Belegordner wird
 
-- Register je Kostenart mit Summe und Belegabdeckung → Sicht „nach Kostenart“ im Archiv.
+- Register je Kostenart mit Summe und Belegabdeckung → Sicht „nach Kostenart“ im Unterlagen.
 - „Beleg nachreichen“ an Positionen ohne Beleg → bleibt an der Kostenposition und im Eingang.
 - Mappe für Mieter (Belegeinsicht) → Knopf im Ordner des Mietverhältnisses („Mappe zur Abrechnung 2025“), Verhalten wie
   heute.
@@ -183,7 +200,7 @@ Sichten: 📅 nach Jahr · 🧾 nach Art · 💶 nach Kostenart
 - Die Nummer ändert sich nie: nicht beim Umbenennen, Verschieben, Export, Backup, Wiederherstellen. Eine gelöschte
   Nummer wird nicht neu vergeben.
 - Bestand ohne Nummer: Die Migration vergibt Nummern nach Datum des Anlegens (`createdAt`, dann Kennung).
-- Sichtbar in Archiv, Inhaltsverzeichnis, an der Kostenposition („Beleg 0142“); die Suche findet sie.
+- Sichtbar in Unterlagen, Inhaltsverzeichnis, an der Kostenposition („Beleg 0142“); die Suche findet sie.
 - Umzug einer Wohnung in ein anderes Objekt, Übernahme eines Bestands (Umstieg) und Einspielen eines Backups behalten die
   Nummern; beim Zusammenführen zweier Bestände gibt es keinen Weg in Mietfuchs, daher keine Kollision.
 
@@ -269,7 +286,7 @@ Abgasmessung      ·   ·   ·   ·   ·   ·   ·   ·   ·   ·   ●   ·
 - Liste der Geräte nach Ort (Haus allgemein bzw. Gemeinschaftseigentum, dann Wohnungen), wie heute, mit „Rauchwarnmelder
   für alle Wohnungen“ und der Frage nach der letzten Prüfung (Praxisrunde A).
 - Klick auf eine Wohnung öffnet ihren **Steckbrief**: Ausstattung, als Nächstes, zuletzt (Arbeiten, Schäden, Kosten),
-  Unterlagen (Sprung in den Archivordner der Wohnung).
+  Unterlagen (Sprung in den Ordner in den Unterlagen der Wohnung).
 
 ### 9.5 Erledigt & Schäden
 
@@ -302,7 +319,7 @@ Arbeiten und Schäden in einer Liste nach Datum, Filter „nur Schäden“, „n
 
 1. Datenmodell (Ordner, Nummer, Dauer) mit Migration und Export (ZIP-Namen, Inhaltsverzeichnis, Dauerunterlagen im
    Steuer-ZIP).
-2. Archiv-Seite mit Baum, Inhalt, Suche, Sichten; „Dokumente“ → „Archiv“.
+2. Seite Unterlagen mit Baum, Inhalt, Suche, Sichten; „Dokumente“ → „Unterlagen“.
 3. Eingang für alles; „Belege“ → „Eingang“, Belegordner aufgelöst (5.5); Ablage dessen, was Mietfuchs erzeugt.
 4. Wartung: drei Reiter, Liste mit Gruppen, Jahresplan, Steckbrief; „Kosten je Wohnung“ in den Kostenvergleich.
 
@@ -313,7 +330,7 @@ plus Excel“.
 ## 13. Dem Bauenden überlassen
 
 - Genaue Gestaltung von Zeilen, Abständen, Symbolen (Tokens und Muster aus client/CLAUDE.md).
-- Ob die Archivsuche im Client oder über eine Route filtert (Leistungsziel #651: Seite unter 0,5 s bei 2.000 Dokumenten).
+- Ob die Suche in den Unterlagen im Client oder über eine Route filtert (Leistungsziel #651: Seite unter 0,5 s bei 2.000 Dokumenten).
 - Form der Rückfragen (bestehendes `useConfirm`).
 - Texte in Lexikon und Anleitungen (Anleitung „Unterlagen ablegen und an den Steuerberater geben“ neu).
 
@@ -351,3 +368,41 @@ plus Excel“.
    Bestand mit `workId` so ein.
 7. Ebenfalls selbst entschieden: Ein Beleg mit Positionen an mehreren Orten liegt unter „Haus allgemein“; Zählerfotos
    bekommen keine Belegnummer.
+
+## 15. Objekte archivieren (05.12., mit dem Nutzer besprochen)
+
+Wer ein Objekt verkauft, überträgt oder selbst nutzt, will es aus dem Alltag haben, aber Steuer, Fristen und Unterlagen
+dürfen nicht unsichtbar werden. **Kein eigener Menüpunkt, keine eigene Seite.**
+
+**Harte Regel:** Alles, was ein Jahr oder eine Frist hat (Steuer, Steuer-ZIP, Abrechnung, Mietkonto, Jahressicht der
+Unterlagen, Fristen abgelaufener Perioden), richtet sich nach den Daten, **nie** nach dem Schalter „archiviert“. Der
+Schalter wirkt nur auf Auswahllisten und auf Erinnerungen mit Fälligkeit nach dem Übergang. Wächter-Test (Pflicht):
+Ein Zufallsbestand ergibt in Abrechnung, Mietkonto, Steuer und Steuer-ZIP centgenau dasselbe, ob seine Objekte
+archiviert sind oder nicht.
+
+- **Wo:** Stammdaten, Menü „Mehr“ des Objekts → „Archivieren …“; Objektauswahl oben mit Kästchen „Archivierte
+  anzeigen“ (dann grau in der Liste). Ein gewähltes archiviertes Objekt zeigt das Banner „Archiviert seit … ·
+  Wiederherstellen“; Bearbeiten bleibt möglich (Nachträge, Korrekturen).
+- **Angaben:** Übergang von Nutzen und Lasten am (vorbelegt heute) und Grund (verkauft, übertragen, selbst genutzt,
+  sonstiges). Gespeichert am Objekt (`archivedOn`, `archiveReason`); Grund nur für Hinweise.
+- **Rückfrage**, verhindert nichts, nennt:
+  - was offen bleibt und ins Cockpit wandert: Abrechnungen abgelaufener Perioden ohne Abrechnung (mit Frist), Kaution je
+    laufendem Mietverhältnis (Übergang § 566a BGB), Belege im Eingang ohne Position, offene Posten im Mietkonto;
+  - was mit dem Übergang endet: Prüfpflichten, Erinnerungen, Kalendereinträge mit Fälligkeit danach;
+  - Steuer: dass Jahre mit Zahlungen weiter erscheinen; bei verteiltem Erhaltungsaufwand das Angebot, `spreadRestYear`
+    auf das Jahr des Übergangs zu setzen (§ 82b Abs. 2 EStDV, schon im Register);
+  - beim Grund „verkauft“ und bekanntem Erwerb (`ownershipTransferOn`, sonst `purchaseContractOn`) weniger als 10 Jahre
+    davor: Hinweis auf § 23 EStG zum Besprechen mit dem Steuerberater (Fundstelle ins Register vor dem Bau).
+  - Zur Abrechnung der laufenden Periode beim Verkauf (Verkäufer oder Käufer) sagt die Rückfrage erst etwas, wenn die
+    Rechtsprechung belegt im Register steht.
+- **Danach:**
+  - Objektauswahl, Stammdaten, Wartung, Kalender, Hinweise: ausgeblendet bzw. beendet (Fälligkeit nach dem Übergang).
+  - Cockpit (alle Objekte): eine Zeile „<Objekt> (archiviert): n Dinge offen“, solange etwas offen ist.
+  - Steuer (Jahr, Gesamtsicht, ZIP): jedes Jahr mit Daten, gekennzeichnet „archiviert, Übergang …“.
+  - Eingang und KI: archivierte Objekte unter „Archiviert“ wählbar, späte Belege zuordenbar.
+  - Unterlagen: Zweig unten unter „Archivierte Objekte“, eingeklappt; Suche und Sichten finden immer alles, gekennzeichnet.
+- **Wiederherstellen:** ein Klick; Erinnerungen laufen wieder.
+- **Wohnungen:** Ein Objekt mit genau einer Wohnung (vermietete ETW) wird als Objekt archiviert. Eine einzelne Wohnung in
+  einem Haus zu archivieren (Verkauf nach Aufteilung, Zusammenlegung) ändert die Verteilung mitten im Jahr und ist **nicht**
+  Teil dieses Entwurfs (eigenes Issue, vorher fragen).
+- Mietfuchs rechnet weder AfA noch Veräußerungsgewinn; das bleibt beim Steuerberater.
