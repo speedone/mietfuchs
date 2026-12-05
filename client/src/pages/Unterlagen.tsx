@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, errorText, fmtDate, fmtEuro } from '../api'
 import { buildArchiveTree, type ArchiveEntry, type ArchiveInput, type ArchiveNode } from '../../../shared/archiveTree.ts'
-import { formatSerial } from '../../../shared/documents.ts'
+import { formatSerial, isRetained } from '../../../shared/documents.ts'
 import { DISCARD_CAVEAT, DISCARD_INTRO } from '../../../shared/discard.ts'
 import type { CostItem, StoredDocument } from '../../../shared/types.ts'
 import ArchiveTree from '../components/ArchiveTree'
@@ -137,9 +137,10 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   }
 
   // Sicht „Kann weg“ (#802, 5.1a): löscht nach Rückfrage die Dokumente des Ordners eines früheren Mieters, nie eines mit
-  // Sperre (der Server lehnt es ohnehin ab); die Fristen dahinter rechnet der Server (shared/discard.ts).
+  // Sperre (der Server lehnt es ohnehin ab) und nie eines mit laufendem „Aufbewahren bis“: Dafür geht nie `confirm=1`
+  // hinaus, der Server lehnt es dann ab (Durchsicht). Die Fristen dahinter rechnet der Server (shared/discard.ts).
   async function discardFolder(d: Discardable) {
-    const docs = (input?.documents ?? []).filter((x) => x.tenancyId === d.tenancyId && !(x.lockedUntil && x.lockedUntil >= today))
+    const docs = (input?.documents ?? []).filter((x) => x.tenancyId === d.tenancyId && !(x.lockedUntil && x.lockedUntil >= today) && !isRetained(x, today))
     const ok = await confirm({
       title: `Unterlagen von ${d.tenantName} löschen?`,
       message: `${docs.length === 1 ? '1 Dokument' : `${docs.length} Dokumente`} im Ordner „${d.tenantName}“ (${d.unitName}, ${d.propertyName}) werden gelöscht und liegen danach zwölf Monate im Papierkorb. ${DISCARD_CAVEAT}`,
@@ -148,7 +149,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
     })
     if (!ok) return
     try {
-      for (const doc of docs) await api(withProperty(`/api/documents/${encodeURIComponent(doc.id)}?confirm=1`, doc.propertyId), { method: 'DELETE' })
+      for (const doc of docs) await api(withProperty(`/api/documents/${encodeURIComponent(doc.id)}`, doc.propertyId), { method: 'DELETE' })
       toast('Unterlagen gelöscht.')
     } catch (err) {
       toast(errorText(err), 'error')

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Tenancy, Unit } from '../../shared/types.ts'
+import type { Property, Tenancy, Unit } from '../../shared/types.ts'
 import { type Server, startServerIn } from '../testing/api.ts'
 
 type Discardable = { tenancyId: string; from: string; end: string; documents: number }
@@ -51,5 +51,45 @@ test('Kann weg: eine Abrechnung ohne Versanddatum sperrt', async () => {
     assert.deepEqual(await s.api<Discardable[]>('/api/archive/discardable'), [])
   } finally {
     s.stop()
+  }
+})
+
+test('Kann weg: eine Notiz mit „Aufbewahren bis“ 2040 hält den Ordner zurück (Durchsicht)', async () => {
+  const { s, gone } = await setup('2030-01-02', '2022-05-10')
+  try {
+    await post(s, '/api/documents', { kind: 'notiz', date: '2021-03-31', tenancyId: gone.id, title: 'Übergabe', text: 'Schlüssel zurück.', retainUntil: '2040-12-31' })
+    assert.deepEqual(await s.api<Discardable[]>('/api/archive/discardable'), [])
+  } finally {
+    s.stop()
+  }
+})
+
+test('Kann weg: Kaution 01.03.2023 für einen Schaden einbehalten: frühestens ab 01.01.2031 (BFH IX R 48/96)', async () => {
+  for (const [today, expected] of [['2030-06-01', null], ['2031-01-02', '2031-01-01']] as const) {
+    const { s, gone } = await setup(today, '2022-05-10')
+    try {
+      await post(s, '/api/deposit-entries', { tenancyId: gone.id, kind: 'received', date: '2020-01-01', amountCents: 100000 })
+      await post(s, '/api/deposit-entries', { tenancyId: gone.id, kind: 'applied', purpose: 'damage', date: '2023-03-01', amountCents: 40000 })
+      await post(s, '/api/deposit-entries', { tenancyId: gone.id, kind: 'refunded', date: '2023-03-01', amountCents: 60000 })
+      const list = await s.api<Discardable[]>('/api/archive/discardable')
+      assert.deepEqual(list.map((d) => d.from), expected === null ? [] : [expected], today)
+    } finally {
+      s.stop()
+    }
+  }
+})
+
+test('Kann weg: nur ein verkauftes oder übertragenes Objekt hält Mietverhältnisse am Übergang zurück, „selbst genutzt“ nicht', async () => {
+  for (const [reason, count] of [['selbstgenutzt', 1], ['verkauft', 0]] as const) {
+    const { s } = await setup('2030-01-02', '2022-05-10')
+    try {
+      const [p] = await s.api<Property[]>('/api/properties')
+      if (!p) return assert.fail('kein Objekt')
+      const res = await fetch(`${s.base}/api/properties/${p.id}/archive`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ archivedOn: '2021-03-31', reason }) })
+      assert.equal(res.status, 200)
+      assert.equal((await s.api<Discardable[]>('/api/archive/discardable')).length, count, reason)
+    } finally {
+      s.stop()
+    }
   }
 })

@@ -222,11 +222,11 @@ test('Eintrag „von Mietfuchs“: „Druckansicht“ führt zur Abrechnung, „
   expect(within(brief).queryByRole('button', { name: /Druckansicht/ })).toBeNull()
 })
 
-test('Sicht „Kann weg“ (#802, 5.1a): listet nur, ZIP je Ordner, „Löschen …“ fragt mit den Grenzen und löscht nur Dokumente ohne Sperre', async () => {
+test('Sicht „Kann weg“ (#802, 5.1a): listet nur, ZIP je Ordner, „Löschen …“ fragt mit den Grenzen und löscht nur Dokumente ohne Sperre und ohne laufende Aufbewahrung', async () => {
   const gone = (): ArchiveInput => ({
     ...input(),
     tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2019-03-01', end: '2021-03-31' } as unknown as Tenancy],
-    documents: [doc({ id: 'vertrag', title: 'Mietvertrag', folderId: null }), doc({ id: 'notiz', title: 'Notiz', folderId: null, file: null })],
+    documents: [doc({ id: 'vertrag', title: 'Mietvertrag', folderId: null }), doc({ id: 'notiz', title: 'Notiz', folderId: null, file: null }), doc({ id: 'aufbewahrt', title: 'Übergabeprotokoll', folderId: null, retainUntil: '2099-12-31' })],
   })
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
@@ -250,5 +250,7 @@ test('Sicht „Kann weg“ (#802, 5.1a): listet nur, ZIP je Ordner, „Löschen 
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toMatch(/§ 147a AO/)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
-  await vi.waitFor(() => expect(sent.filter((s) => s.method === 'DELETE').map((s) => s.url)).toEqual(['/api/documents/vertrag?confirm=1&property=p1', '/api/documents/notiz?confirm=1&property=p1']))
+  await vi.waitFor(() => expect(sent.filter((s) => s.method === 'DELETE').map((s) => s.url)).toEqual(['/api/documents/vertrag?property=p1', '/api/documents/notiz?property=p1']))
+  // Ein laufendes „Aufbewahren bis“ bleibt: kein Löschen, nie mit `confirm=1` (Durchsicht)
+  expect(sent.some((s) => s.url.includes('aufbewahrt') || s.url.includes('confirm=1'))).toBe(false)
 })

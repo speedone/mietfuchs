@@ -1309,11 +1309,13 @@ components/TenancyFileDrawer.tsx (Akte).
   - **Sicht „Kann weg“** (PR 3, Entwurf 5.1a, Rechtsgrundlagen 5.2, `mayBeDiscardedFrom` in shared/discard.ts):
     `GET /api/archive/discardable` nennt je beendetem Mietverhältnis den Tag nach dem spätesten Fristende, nur wenn er
     erreicht ist: Ende + `bgb.return-claims-months`, 31.12. nach dem letzten Zugang einer Abrechnung und nach der
-    Kautionsabrechnung + `bgb.regular-limitation-years`, 31.12. des letzten Jahres mit Einnahmen (frühestens des Auszugs)
-    + `ao.assessment-start-latest-years` + `ao.assessment-years`. Nie mit offenem Posten (Abrechnung oder Rückstand im
+    Kautionsabrechnung + `bgb.regular-limitation-years`, 31.12. des letzten Jahres mit Einnahmen (frühestens des Auszugs; jede
+    Verrechnung aus der Kaution zählt als Einnahme ihres Jahres, BFH IX R 48/96) + `ao.assessment-start-latest-years` +
+    `ao.assessment-years`, und ein „Aufbewahren bis“ eines Dokuments im Ordner. Nie mit offenem Posten (Abrechnung oder Rückstand im
     Mietkonto), Kaution mit Stand über 0 oder ohne Buchung als „erhalten“, Dokument mit Sperre, einer berührten Periode mit
     Kosten oder Abschluss ohne Versanddatum oder noch laufend, ohne jede Abrechnung, oder wenn das Mietverhältnis beim
-    Übergang eines archivierten Objekts lief. Getrennte Heizkostenabrechnungen (Weg d) zählen nicht. Löscht nichts.
+    Übergang eines verkauften oder übertragenen Objekts lief (`passesToAcquirer`; Eigennutzung und Sonstiges nicht). Die
+    Oberfläche löscht nur Dokumente ohne Sperre und ohne laufende Aufbewahrung, nie mit `confirm=1`. Getrennte Heizkostenabrechnungen (Weg d) zählen nicht. Löscht nichts.
     Tests: retention-discard.test.ts, api-kann-weg.test.ts.
   - **ZIP** ([archiveZip.ts](archiveZip.ts)): `GET /api/archive/zip?node=<Knoten>` (Ordner des Baums als Ordner) oder
     `?view=year:JJJJ|kind:<Art>|category:<Kostenart>` (nach Art gegliedert), mit `00 Inhaltsverzeichnis.csv`

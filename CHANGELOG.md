@@ -136,7 +136,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ob die Dokumente bleiben oder mitgehen. Neue Anleitung: „Unterlagen ablegen und an den Steuerberater geben“.
 - Sicht „Kann weg“ in den Unterlagen ([#802](https://github.com/speedone/mietfuchs/issues/802)): Ordner früherer Mieter
   erscheinen dort, sobald die Fristen abgelaufen sind, die Mietfuchs kennt (Rückgabe, Verjährung nach der letzten
-  Abrechnung und der Kaution, Festsetzungsfrist der Steuer), nie mit offenem Posten, offener Kaution, Sperre oder einer
+  Abrechnung und der Kaution, Festsetzungsfrist der Steuer bis zum letzten Jahr mit Einnahmen, auch einer einbehaltenen
+  Kaution) und ein selbst gesetztes „Aufbewahren bis“, nie mit offenem Posten, offener Kaution, Sperre oder einer
   Abrechnung ohne Versanddatum. Die Sicht listet nur; „Ordner als ZIP herunterladen“ und „Löschen …“ mit Rückfrage je
   Ordner. Mietfuchs löscht nichts von selbst.
 - Objekte archivieren ([#802](https://github.com/speedone/mietfuchs/issues/802)): Ein verkauftes, übertragenes oder

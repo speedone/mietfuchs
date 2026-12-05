@@ -23,6 +23,10 @@ export const ARCHIVE_REASON_LABELS: Readonly<Record<ArchiveReason, string>> = {
   sonstiges: 'sonstiges',
 }
 
+// Ein anderer tritt in die Mietverhältnisse ein (Verkauf und Schenkung: § 566 Abs. 1 BGB; Erbe: § 1922 BGB),
+// nicht bei Eigennutzung oder Sonstigem
+export const passesToAcquirer = (reason: ArchiveReason | null | undefined): boolean => reason === 'verkauft' || reason === 'uebertragen'
+
 export const isArchived = (p: Pick<Property, 'archivedOn'>): boolean => typeof p.archivedOn === 'string' && p.archivedOn !== ''
 
 // Eine Erinnerung oder Pflicht, die nach dem Übergang fällig ist, endet mit ihm; was davor fällig war und offen ist,

@@ -14,6 +14,8 @@ const base: DiscardFacts = {
   openClaims: 0,
   lastIncomeOn: '2022-05-20',
   lockedUntil: [],
+  retainUntil: [],
+  depositAppliedOn: [],
   transferred: false,
 }
 
@@ -38,4 +40,14 @@ test('mayBeDiscardedFrom: nie mit offenem Posten, Sperre, fehlendem Zugang, offe
 test('mayBeDiscardedFrom: die Kaution kann die späteste Frist sein, die Rückgabe auch', () => {
   // Kaution erst 2027 abgerechnet: Ende 2030, Tag danach
   assert.equal(mayBeDiscardedFrom({ ...base, deposit: { settledOn: '2027-02-01' }, lastIncomeOn: '2021-03-03' }, '2026-12-06'), '2031-01-01')
+})
+
+test('mayBeDiscardedFrom: ein laufendes „Aufbewahren bis“ verschiebt das Ende auf den Tag danach (Durchsicht)', () => {
+  assert.equal(mayBeDiscardedFrom({ ...base, retainUntil: ['2040-12-31'] }, '2030-06-01'), '2041-01-01')
+  // ein früheres ändert nichts
+  assert.equal(mayBeDiscardedFrom({ ...base, retainUntil: ['2024-12-31'] }, '2030-06-01'), '2030-01-01')
+})
+
+test('mayBeDiscardedFrom: einbehaltene Kaution ist Einnahme im Jahr der Verrechnung (BFH IX R 48/96): Verrechnung 2023 ergibt 01.01.2031', () => {
+  assert.equal(mayBeDiscardedFrom({ ...base, deposit: { settledOn: '2023-03-01' }, depositAppliedOn: ['2023-03-01'] }, '2031-01-02'), '2031-01-01')
 })

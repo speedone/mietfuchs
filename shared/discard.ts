@@ -23,6 +23,11 @@ export type DiscardFacts = {
   lastIncomeOn: string | null
   // `locked_until` der Dokumente im Ordner
   lockedUntil: readonly string[]
+  // „Aufbewahren bis“ (`retain_until`) der Dokumente im Ordner: Das späteste verschiebt das Ende auf den Tag danach
+  retainUntil: readonly string[]
+  // Tag jeder Verrechnung aus der Kaution (`applied`): Einbehaltene Kaution ist Einnahme im Jahr der Verrechnung (BFH
+  // IX R 48/96, wie die Anleitung in shared/guides.ts); vorsichtig jede, auch die mit Miete oder Abrechnung verrechnete
+  depositAppliedOn: readonly string[]
   // lief beim Übergang eines archivierten Objekts (§ 566a Satz 2 BGB: die Kaution haftet weiter)
   transferred: boolean
 }
@@ -44,9 +49,11 @@ export function mayBeDiscardedFrom(f: DiscardFacts, today: string): string | nul
   ends.push(yearEnd(yearOf(sent) + valueAt(bgbRegularLimitationYears, sent)))
   if (f.deposit?.settledOn) ends.push(yearEnd(yearOf(f.deposit.settledOn) + valueAt(bgbRegularLimitationYears, f.deposit.settledOn)))
   // Steuer: letztes Jahr mit Einnahmen (frühestens das Jahr des Auszugs) + spätester Beginn + Festsetzungsfrist (§§ 169, 170 AO)
-  const taxYear = Math.max(yearOf(f.end), f.lastIncomeOn ? yearOf(f.lastIncomeOn) : 0)
+  const taxYear = Math.max(yearOf(f.end), f.lastIncomeOn ? yearOf(f.lastIncomeOn) : 0, ...f.depositAppliedOn.map(yearOf))
   const start = `${taxYear}-01-01`
   ends.push(yearEnd(taxYear + valueAt(aoAssessmentStartLatestYears, start) + valueAt(aoAssessmentYears, start)))
+  // Selbst gesetztes „Aufbewahren bis“
+  ends.push(...f.retainUntil)
   return dayAfter(ends.reduce((a, b) => (b > a ? b : a)))
 }
 

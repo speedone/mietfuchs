@@ -67,7 +67,7 @@ import { acknowledgeNotice, clearNotice, NOTICE_NAME, noticeKey, readNotice, rec
 import { connect, loadMigrations, type Database, type Executor } from './db/client.ts'
 import { databaseProblem } from './db/errors.ts'
 import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
-import { archiveOpenItems } from '../../shared/archive.ts'
+import { archiveOpenItems, passesToAcquirer } from '../../shared/archive.ts'
 import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositState } from '../../shared/deposit.ts'
 import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
@@ -2170,7 +2170,10 @@ app.get('/api/archive/discardable', async (_req, res) => {
           openClaims: claims.filter((c) => c.tenancyId === t.id && c.openCents !== 0).length + ((arrears.get(t.id) ?? 0) > 0 ? 1 : 0),
           lastIncomeOn: paid.at(-1) ?? null,
           lockedUntil: docs.flatMap((d) => (d.lockedUntil ? [d.lockedUntil] : [])),
-          transferred: !!property.archivedOn && end >= property.archivedOn,
+          retainUntil: docs.flatMap((d) => (d.retainUntil ? [d.retainUntil] : [])),
+          depositAppliedOn: own.filter((e) => e.kind === 'applied').map((e) => e.date),
+          // Nur bei Verkauf und Übertragung tritt ein Erwerber ein (§§ 566, 566a BGB), nicht bei Eigennutzung oder Sonstigem
+          transferred: !!property.archivedOn && passesToAcquirer(property.archiveReason) && end >= property.archivedOn,
         }, day)
         if (from === null || from > day) continue
         out.push({ tenancyId: t.id, propertyId: property.id, propertyName: property.name, unitName: unitById.get(t.unitId)?.name ?? '', tenantName: t.tenantName, end, from, documents: docs.length })
