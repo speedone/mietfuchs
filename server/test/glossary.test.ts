@@ -10,7 +10,7 @@ import { co2HalfSplit, halfSplitFirstDay } from '../../shared/law/co2kostaufg.ts
 import { LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
 import { hkvCutNotByConsumption } from '../../shared/law/heizkostenv.ts'
 import { estgAcquisitionRelated, estgShortPeriodDays } from '../../shared/law/estg.ts'
-import { ustgSmallBusiness } from '../../shared/law/ustg.ts'
+import { ustgEInvoiceTolerance, ustgEInvoiceTransition, ustgInvoiceDueMonths, ustgSmallBusiness, ustgStandardRate } from '../../shared/law/ustg.ts'
 import { spreadRates } from '../../shared/spread.ts'
 import { explained, exampled, visible } from '../testing/glossaryText.ts'
 
@@ -924,3 +924,25 @@ test('Schaden (#801, PR 7): kein Betrag am Schaden, Kaution und Versicherung üb
   assert.match(all, /zieht ihn aber nicht ab/)
   assert.match(all, /Auslegung/)
 })
+
+test('#316, Stufe 0: E-Rechnung 2026 und Option beenden rechnen ihre Beispiele nach, Termine aus dem Register', () => {
+  const e = GLOSSARY.eInvoice2026
+  // 2.400 € netto mit dem Regelsatz im Dezember 2026
+  assert.equal(2400 * valueAt(ustgStandardRate, '2026-12-31') / 100, 456)
+  assert.match(e.example, /2\.400 € netto und 456 € Umsatzsteuer/)
+  // Termine: Nr. 1 bis 31.12.2026, Frist sechs Monate ab der Miete Dezember, Duldung bis 30.06.2027
+  assert.equal(valueAt(ustgEInvoiceTransition, LAW_AS_OF).otherInvoiceUntil, '2026-12-31')
+  assert.equal(valueAt(ustgInvoiceDueMonths, LAW_AS_OF), 6)
+  assert.equal(valueAt(ustgEInvoiceTolerance, LAW_AS_OF), '2027-06-30')
+  assert.match(visible(e), /Ab 01\.01\.2027 ausgestellt, muss sie eine E-Rechnung sein/)
+  assert.match(visible(e), /spätestens am 30\.06\.2027/)
+  // Am Feld: was Mietfuchs nicht kann
+  assert.match(visible(e), /Mietfuchs stellt keine Rechnung mit Umsatzsteuer und keine E-Rechnung aus/)
+  // nichts, was die Spezifikation „nicht belegt“ nennt
+  for (const unread of ['Anlage V 2026', 'VIII ZR 78/05', 'VIII ZR 251/05', 'C-332/14']) assert.ok(!JSON.stringify([e, GLOSSARY.optionEnd]).includes(unread), unread)
+  const o = GLOSSARY.optionEnd
+  assert.equal(6 * 190, 1140)
+  assert.match(o.example, /6 × 190 € = 1\.140 €/)
+  assert.match(explained(o), /§ 14c Abs\. 1 Satz 2 UStG.*§ 14c Abs\. 1 Satz 3 UStG/s)
+})
+

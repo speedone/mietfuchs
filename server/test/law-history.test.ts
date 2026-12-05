@@ -220,6 +220,11 @@ const SHIPPED: readonly string[] = [
   // Löschsperre der Dokumente (#802)
   'ustg.invoice-retention-years||2013-12-31|10',
   'ustg.invoice-retention-years|2014-01-01||8',
+  // Umsatzsteuer, Stufe 0 (#316): Texte zur E-Rechnung 2026
+  'ustg.e-invoice-transition|||{"otherInvoiceUntil":"2026-12-31","smallFirmUntil":"2027-12-31","smallFirmTurnoverEuro":800000}',
+  'ustg.e-invoice-tolerance|||"2027-06-30"',
+  'ustg.invoice-due-months|||6',
+  'ustg.advance-return-day|||10',
 ]
 
 const current = (): string[] =>

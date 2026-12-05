@@ -23,7 +23,7 @@
 // Die erste Fassung beginnt am 01.01.2007. Für die Zeit davor führt das Register keinen Wert (bis
 // 2006 galten 16 Prozent, davor andere Sätze); wer einen Tag davor abfragt, bekommt den Fehler des
 // Registers. invoiceAmounts.ts nimmt dann den Satz von heute, wie ohne lesbares Rechnungsdatum.
-import type { LawParam, Source } from './register.ts'
+import { germanDate, type LawParam, type Source } from './register.ts'
 
 const checked = (cite: string, url: string): Source => ({ rank: 'law', cite, url, retrieved: '2026-10-05', checked: 'checked' })
 const RATE = checked('§ 12 Abs. 1 UStG', 'https://www.gesetze-im-internet.de/ustg_1980/__12.html')
@@ -129,4 +129,85 @@ export const ustgInvoiceRetentionYears: LawParam<number, 'eventDate'> = {
     { validFrom: '2014-01-01', value: 8, source: RETENTION, enacted: '§ 14b Abs. 1 UStG, Fassung Art. 5 Viertes Bürokratieentlastungsgesetz v. 23.10.2024 (BGBl. 2024 I Nr. 323), mit § 27 Abs. 40 UStG' },
   ],
   describe: (v) => `${v} Jahre ab dem Schluss des Kalenderjahres der Ausstellung`,
+}
+
+// E-Rechnung für die Abrechnung 2026 (#316, Stufe 0; Spezifikation „Gewerbe und Umsatzsteuer“, sechste Fassung, 0.1, 2.4).
+// Gebraucht nur für Texte (Lexikon „E-Rechnung für die Abrechnung 2026 an Mieter mit Option“), nie für eine Zahl:
+// Mietfuchs stellt keine Rechnung mit Umsatzsteuer aus. Übernommen aus der Spezifikation, die § 14, § 18, § 26a und
+// § 27 Abs. 38 UStG wörtlich auf gesetze-im-internet.de gelesen hat (17.3: am 05.12.2026 im Original; § 18 am 29.11.2026).
+// Die früheren Fassungen führt das Register nicht; die Texte erklären das geltende Recht in der Fassung von `LAW_AS_OF`.
+const adopted = (cite: string, url: string, retrieved = '2026-12-05'): Source => ({ rank: 'law', cite, url, retrieved, checked: 'adopted' })
+
+// § 27 Abs. 38 UStG: Statt einer E-Rechnung darf eine sonstige Rechnung ausgestellt werden, Nr. 1 „bis zum 31. Dezember
+// 2026 für einen nach dem 31. Dezember 2024 und vor dem 1. Januar 2027 ausgeführten Umsatz“, Nr. 2 „bis zum 31. Dezember
+// 2027 für einen nach dem 31. Dezember 2026 und vor dem 1. Januar 2028 ausgeführten Umsatz“, wenn der Gesamtumsatz des
+// Vorjahres höchstens 800.000 € betrug. In beiden Nummern endet das Jahr der Umsätze mit dem Tag, bis zu dem ausgestellt
+// werden darf; `otherInvoiceUntil` und `smallFirmUntil` stehen deshalb für beides.
+export type EInvoiceTransition = {
+  // Nr. 1: Umsätze bis zu diesem Tag, ausgestellt bis zu diesem Tag
+  readonly otherInvoiceUntil: string
+  // Nr. 2: Umsätze des Folgejahres, ausgestellt bis zu diesem Tag
+  readonly smallFirmUntil: string
+  // Nr. 2: Gesamtumsatz im Vorjahr höchstens (Euro)
+  readonly smallFirmTurnoverEuro: number
+}
+export const ustgEInvoiceTransition: LawParam<EInvoiceTransition, 'eventDate'> = {
+  id: 'ustg.e-invoice-transition',
+  title: 'Übergang zur E-Rechnung',
+  norm: '§ 27 Abs. 38 Nr. 1 und 2 UStG',
+  timing: 'eventDate',
+  versions: [{
+    value: { otherInvoiceUntil: '2026-12-31', smallFirmUntil: '2027-12-31', smallFirmTurnoverEuro: 800000 },
+    source: adopted('§ 27 Abs. 38 Nr. 1 und 2 UStG', 'https://www.gesetze-im-internet.de/ustg_1980/__27.html'),
+    enacted: '§ 27 Abs. 38 UStG in der am 05.12.2026 auf gesetze-im-internet.de veröffentlichten Fassung',
+  }],
+  describe: (v) => `sonstige Rechnung bis ${germanDate(v.otherInvoiceUntil)}; bis ${germanDate(v.smallFirmUntil)} nur bei Vorjahresumsatz bis ${v.smallFirmTurnoverEuro.toLocaleString('de-DE')} €`,
+}
+
+// Die Duldung der Finanzverwaltung: „kann eine bis zum 30. Juni 2027 ausgestellte und übermittelte Rechnung“ „über einen
+// vor dem 1. Januar 2027 ausgeführten Umsatz auch als sonstige Rechnung erteilt werden“ (BMF, Fragen und Antworten zur
+// E-Rechnung, Frage 11, Stand 30.11.2026; Spezifikation 0.1, 2.9). Nicht im Gesetz und nicht im Bundessteuerblatt, gegen den
+// Wortlaut von § 27 Abs. 38 Nr. 1; das Lexikon sagt das. Das Register kennt keinen Rang für die Verwaltung; `practice`
+// steht hier für „keine Rechtsnorm“.
+export const ustgEInvoiceTolerance: LawParam<string, 'eventDate'> = {
+  id: 'ustg.e-invoice-tolerance',
+  title: 'Sonstige Rechnung über Umsätze vor 2027 (Duldung der Verwaltung)',
+  norm: 'BMF, Fragen und Antworten zur E-Rechnung, Frage 11',
+  timing: 'eventDate',
+  versions: [{
+    value: '2027-06-30',
+    source: { rank: 'practice', cite: 'BMF, Fragen und Antworten zur E-Rechnung, Frage 11 (Stand 30.11.2026)', url: 'https://www.bundesfinanzministerium.de/Content/DE/FAQ/e-rechnung.html', retrieved: '2026-12-05', checked: 'adopted' },
+    enacted: 'BMF, Fragen und Antworten zur E-Rechnung, Stand 30.11.2026, Frage 11',
+  }],
+  describe: (v) => `ausgestellt und übermittelt bis ${germanDate(v)}`,
+}
+
+// § 14 Abs. 2 Satz 2 UStG: Die Rechnung ist „innerhalb von sechs Monaten nach Ausführung der Leistung“ auszustellen, wenn
+// der Umsatz nicht nach § 4 Nr. 8 bis 29 steuerfrei ist. Wer das vorsätzlich oder leichtfertig versäumt, handelt
+// ordnungswidrig (§ 26a Abs. 2 Nr. 1 UStG).
+export const ustgInvoiceDueMonths: LawParam<number, 'eventDate'> = {
+  id: 'ustg.invoice-due-months',
+  title: 'Frist für die Rechnung',
+  norm: '§ 14 Abs. 2 Satz 2 UStG',
+  timing: 'eventDate',
+  versions: [{
+    value: 6,
+    source: adopted('§ 14 Abs. 2 Satz 2 UStG', 'https://www.gesetze-im-internet.de/ustg_1980/__14.html'),
+    enacted: '§ 14 Abs. 2 UStG in der am 05.12.2026 auf gesetze-im-internet.de veröffentlichten Fassung',
+  }],
+  describe: (v) => `${v} Monate nach Ausführung der Leistung`,
+}
+
+// § 18 Abs. 1 Satz 1 UStG: Voranmeldung „bis zum zehnten Tag nach Ablauf jedes Voranmeldungszeitraums“.
+export const ustgAdvanceReturnDay: LawParam<number, 'eventDate'> = {
+  id: 'ustg.advance-return-day',
+  title: 'Frist der Umsatzsteuer-Voranmeldung',
+  norm: '§ 18 Abs. 1 Satz 1 UStG',
+  timing: 'eventDate',
+  versions: [{
+    value: 10,
+    source: adopted('§ 18 Abs. 1 Satz 1 UStG', 'https://www.gesetze-im-internet.de/ustg_1980/__18.html', '2026-11-29'),
+    enacted: '§ 18 Abs. 1 UStG in der am 29.11.2026 auf gesetze-im-internet.de veröffentlichten Fassung',
+  }],
+  describe: (v) => `${v}. Tag nach Ablauf des Voranmeldungszeitraums`,
 }

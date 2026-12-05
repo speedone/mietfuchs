@@ -243,3 +243,57 @@ describe('Lexikon', () => {
     expect(lexiconPane('mea')).toBe('term')
   })
 })
+
+// Umsatzsteuer, Stufe 0 (#316, Plan 2026-12-06, PR S0-1): Texte vor der Rechnung mit Umsatzsteuer. Quellen nach der Spezifikation
+// (sechste Fassung) 0.1, 0.2, 2.3, 2.4, 15.9, 15.16; Rechtszahlen aus dem Register.
+describe('Umsatzsteuer, Stufe 0 (#316)', () => {
+  const all = (id: keyof typeof GLOSSARY): string => {
+    const t: { short: string; points?: readonly string[]; more?: readonly (string | { heading: string; text: string })[]; example: string; exampleMore?: readonly string[]; needed: string } = GLOSSARY[id]
+    return [t.short, ...(t.points ?? []), ...(t.more ?? []).map((m) => (typeof m === 'string' ? m : `${m.heading} ${m.text}`)), t.example, ...(t.exampleMore ?? []), t.needed].join(' ')
+  }
+
+  test('Lexikon E-Rechnung 2026 nennt Termine, Frist und Duldung mit Quelle', () => {
+    const t = GLOSSARY.eInvoice2026
+    expect(t.topic).toBe('tax')
+    expect(t.title).toBe('E-Rechnung für die Abrechnung 2026 an Mieter mit Option')
+    const text = all('eInvoice2026')
+    for (const part of ['31.12.2026', '30.06.2027', '§ 26a Abs. 2 Nr. 1', 'nicht im Gesetz', 'Voranmeldung', '25.000 €', 'Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.']) expect(text).toContain(part)
+    // die Duldung mit ihrer Quelle, als Verwaltung und nicht als Gesetz
+    expect(text).toMatch(/Frage 11.*nicht im Gesetz/s)
+    expect(t.norm).toContain('§ 27 Abs. 38')
+    expect(t.norm).toContain('§ 14 Abs. 2 Satz 2')
+    // die Dauerrechnung ab 2027
+    expect(text).toMatch(/Dauerrechnung.{0,300}§ 27 Abs\. 38 Nr\. 2.{0,20}UStAE 14\.1 Abs\. 19 Satz 4/s)
+    // am Feld: Mietfuchs stellt keine Rechnung mit Umsatzsteuer und keine E-Rechnung aus
+    expect(t.short).toMatch(/Mietfuchs stellt keine Rechnung mit Umsatzsteuer und keine E-Rechnung aus/)
+    // Durchsicht M1: Folge der sonstigen Rechnung samt rückwirkender Berichtigung; S3, S4: Kleinunternehmer und Befreiung
+    expect(text).toContain('Außerhalb der Übergangsregeln berechtigt sie Ihren Mieter dem Grunde nach nicht zum Vorsteuerabzug (UStAE 15.2a Abs. 1 Sätze 3 und 4); eine später ausgestellte E-Rechnung, die auf sie verweist, berichtigt sie aber rückwirkend (UStAE 15.2a Abs. 7; BMF-FAQ Frage 12b).')
+    expect(text).toContain('über einen Umsatz vor dem 01.01.2027')
+    expect(text).toContain('Vermieten Sie daneben steuerpflichtig, etwa Stellplätze an Fremde: Lag Ihr Gesamtumsatz 2026 über 25.000 €')
+    expect(text).toContain('steuerfreie Mieten zählen dabei nicht mit (§ 19 Abs. 2 Satz 1 Nr. 1 UStG)')
+    expect(text).toContain('sofern das Finanzamt Sie nicht davon befreit hat (§ 18 Abs. 1 Satz 1, Abs. 2 UStG)')
+  })
+
+  test('Lexikon Option beenden trennt Rücknahme und Wegfall', () => {
+    const t = GLOSSARY.optionEnd
+    expect(t.topic).toBe('tax')
+    const text = `${all('optionEnd')} ${t.norm ?? ''}`
+    for (const part of ['§ 14c Abs. 1 Satz 2', '§ 14c Abs. 1 Satz 3', 'Zustimmung']) expect(text).toContain(part)
+    expect(text).toMatch(/Wegfall|fallen[^.]*weg/)
+    expect(text).toMatch(/Rücknahme|nehmen[^.]*zurück/)
+    // Durchsicht S7
+    expect(text).toContain('Weist ein Kleinunternehmer Umsatzsteuer aus, obwohl er dazu nicht berechtigt ist, schuldet er sie (§ 14c Abs. 2 Satz 1 UStG)')
+    expect(text).toContain('Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.')
+  })
+
+  test('Anleitung gemischt genutztes Haus: ähnliche Anleitungen, Lücke Umsatzsteuer mit #316 und Gewerbe mit #697', () => {
+    expect(relatedGuides('mixedUseHouse').length).toBeGreaterThan(0)
+    const g = GUIDES.mixedUseHouse
+    expect(g.gaps.some((x) => x.text.includes('Mietfuchs rechnet noch keine Umsatzsteuer') && x.issue === 316)).toBe(true)
+    expect(g.gaps.some((x) => x.issue === 697)).toBe(true)
+    expect(g.terms).toContain('eInvoice2026')
+    expect(g.terms).toContain('optionEnd')
+    // die Anleitung zur Garage nennt die E-Rechnung in ihrer Lücke zu #316
+    expect(GUIDES.garage.gaps.some((x) => x.issue === 316 && x.text.includes('E-Rechnung'))).toBe(true)
+  })
+})

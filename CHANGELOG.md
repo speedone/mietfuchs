@@ -8,6 +8,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Umsatzsteuer beim Gewerbe, erste Texte ([#316](https://github.com/speedone/mietfuchs/issues/316),
+  [#697](https://github.com/speedone/mietfuchs/issues/697)): Das Lexikon erklärt unter „E-Rechnung für die Abrechnung
+  2026 an Mieter mit Option“, dass eine ab 01.01.2027 ausgestellte Abrechnung 2026 an einen Gewerbemieter mit Option eine
+  E-Rechnung sein muss (§ 27 Abs. 38 UStG), die Frist von sechs Monaten mit der Ordnungswidrigkeit bei Versäumen, die
+  Duldung der Verwaltung bis 30.06.2027 als nicht im Gesetz stehend und was ab Januar 2027 sonst anfällt; unter „Option
+  beenden“, wie eine Rechnung mit Steuer nach dem Ende der Option berichtigt wird (Wegfall beim Mieter ohne, Rücknahme
+  durch den Vermieter nur mit Zustimmung des Finanzamts, § 14c Abs. 1 UStG). Die neue Anleitung „Haus mit Laden, Praxis
+  oder Büro“ zeigt den heutigen Weg für ein gemischt genutztes Haus. Mietfuchs stellt weiterhin keine Rechnung mit
+  Umsatzsteuer und keine E-Rechnung aus; das steht dort ausdrücklich.
 - Ausstattung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Neue Seite „Ausstattung & Wartung“ unter
   „Einrichten“. Je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“, jede Wohnung) steht, was
   eingebaut ist: Art (darunter „Bad/Sanitär“, „Küche“, „Feuerstätte/Ofen“), Anzahl, „Eingebaut seit“ (ein Jahr genügt), Hersteller, Modell, Zustand, Eigentum (gekauft, gemietet, vom Mieter eingebaut), Zuständigkeit und bei Heizung,
