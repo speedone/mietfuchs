@@ -49,3 +49,17 @@ test('Inhaltsverzeichnis: Spalten nach dem Entwurf', () => {
   assert.deepEqual(rows[0], [...INVENTORY_HEADER])
   assert.deepEqual(rows[1], ['0142', '2025-01-14', 'Rechnung', 'Haus', 'Stadtwerke Wasser 2025', '412,30 €', 'Wasser', 'ja', 'nein', 'wasser.pdf', 'Musterstr. 5 › Haus allgemein'])
 })
+
+// Durchsicht Daten D3: Tief verschachtelte eigene Ordner kürzen die Ordnerteile, und der Zusatz „ (n)“ für gleiche Namen
+// zählt mit; der ganze Pfad bleibt unter 200 Zeichen.
+test('Exportnamen: sechs Ordner zu je 80 Zeichen und ein doppelter Name bleiben unter 200 Zeichen', () => {
+  const dirs = Array.from({ length: 6 }, (_, i) => `${i}${'Ordner'.repeat(14)}`.slice(0, 80))
+  const name = exportFileName(entry({ title: 'Rechnung Wartung', serial: 12 }), { subject: 'Haus' })
+  const first = exportPath(dirs, name)
+  const copy = exportPath(dirs, name, 12)
+  assert.ok(first.length < 200, `${first.length}: ${first}`)
+  assert.ok(copy.length < 200, `${copy.length}: ${copy}`)
+  assert.match(copy, / \(12\) \[12\]\.pdf$|\(12\)\.pdf$/)
+  assert.notEqual(copy, first)
+  assert.equal(copy.split('/').length, 7)
+})

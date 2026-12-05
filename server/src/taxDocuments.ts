@@ -56,9 +56,7 @@ export function planTaxDocuments(docs: readonly StoredDocument[], ctx: TaxDocume
       const name = exportFileName(documentEntry(d, ''), { subject: documentSubject(d, ctx) })
       const segments = folder.split('/')
       zipPath = exportPath(segments, name)
-      const dot = zipPath.lastIndexOf('.')
-      const [stem, ext] = dot > zipPath.lastIndexOf('/') ? [zipPath.slice(0, dot), zipPath.slice(dot)] : [zipPath, '']
-      for (let n = 2; taken.has(zipPath); n++) zipPath = `${stem} (${n})${ext}`
+      for (let n = 2; taken.has(zipPath); n++) zipPath = exportPath(segments, name, n)
       taken.add(zipPath)
       files.push({ zipPath, file: d.file })
     }

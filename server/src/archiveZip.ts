@@ -98,10 +98,9 @@ function planFiles(items: Item[], input: ArchiveInput): ArchiveZipPlan {
     if (seen.has(key)) continue
     seen.add(key)
     const subject = subjectOf(entry)
-    let zipPath = exportPath(dirs, exportFileName(entry, { subject }))
-    const dot = zipPath.lastIndexOf('.')
-    const [stem, ext] = dot > zipPath.lastIndexOf('/') ? [zipPath.slice(0, dot), zipPath.slice(dot)] : [zipPath, '']
-    for (let n = 2; taken.has(zipPath); n++) zipPath = `${stem} (${n})${ext}`
+    const name = exportFileName(entry, { subject })
+    let zipPath = exportPath(dirs, name)
+    for (let n = 2; taken.has(zipPath); n++) zipPath = exportPath(dirs, name, n)
     taken.add(zipPath)
     const doc = entry.source === 'document' ? docs.get(entry.id) : undefined
     if (entry.file !== null) files.push({ zipPath, source: entry.source, file: entry.file })

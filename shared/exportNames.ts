@@ -46,17 +46,24 @@ export function exportFileName(entry: ArchiveEntry, ctx: { subject: string }): s
 
 // Pfad im ZIP: Ordner und Name, zusammen unter 200 Zeichen. Zu lange Ordner werden auf 60 Zeichen gekürzt, danach der
 // Name vor Nummer und Endung.
-export function exportPath(segments: string[], fileName: string): string {
-  const dirs = segments.map((s) => {
-    const safe = safeSegment(s)
-    return safe.length > 60 ? safeSegment(safe.slice(0, 60)) : safe
-  })
-  const prefix = dirs.length > 0 ? `${dirs.join('/')}/` : ''
+// `copy` ab 2 hängt „ (n)“ vor die Endung (gleicher Name im selben Ordner) und zählt mit (Durchsicht Daten D3). Reicht
+// der Platz nicht, werden erst die Ordnerteile gleichmäßig gekürzt (die längsten zuerst), dann der Name.
+const STEM_MIN = 10
+export function exportPath(segments: string[], fileName: string, copy = 1): string {
   const tail = /( \[\d+\])?(\.[A-Za-z0-9]{1,8})?$/.exec(fileName)?.[0] ?? ''
+  const dot = tail.lastIndexOf('.')
+  const ending = `${dot >= 0 ? tail.slice(0, dot) : tail}${copy >= 2 ? ` (${copy})` : ''}${dot >= 0 ? tail.slice(dot) : ''}`
+  const safe = segments.map(safeSegment)
+  const budget = EXPORT_PATH_MAX - ending.length - STEM_MIN
+  let cap = 60
+  const prefixAt = (c: number) => safe.reduce((n, d) => n + Math.min(d.length, c) + 1, 0)
+  while (cap > 1 && prefixAt(cap) > budget) cap--
+  const dirs = safe.map((d) => (d.length > cap ? safeSegment(d.slice(0, cap)) : d))
+  const prefix = dirs.length > 0 ? `${dirs.join('/')}/` : ''
   let stem = fileName.slice(0, fileName.length - tail.length)
-  const room = EXPORT_PATH_MAX - prefix.length - tail.length
-  if (stem.length > room) stem = safeSegment([...stem].slice(0, Math.max(room, 10)).join(''))
-  return `${prefix}${stem}${tail}`
+  const room = EXPORT_PATH_MAX - prefix.length - ending.length
+  if (stem.length > room) stem = safeSegment([...stem].slice(0, Math.max(room, STEM_MIN)).join(''))
+  return `${prefix}${stem}${ending}`
 }
 
 export const INVENTORY_HEADER = ['Nummer', 'Datum', 'Art', 'Bezug', 'Titel', 'Betrag', 'Kostenart', 'Umlagefähig', 'Dauerunterlage', 'Originalname', 'Platz im Baum'] as const
