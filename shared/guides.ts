@@ -919,14 +919,14 @@ const GUIDE_DATA = {
     applies: 'In Ihren Wohnungen hängen Rauchwarnmelder, und Sie lassen sie warten, selbst oder von einer Firma. Sie möchten sehen, wann die nächste Prüfung ansteht, eine erledigte Wartung für alle Wohnungen in einem Schritt eintragen und die Kosten auf die Mieter verteilen.',
     steps: [
       { page: 'stammdaten', text: 'Legen Sie zuerst die Wohnungen an. Ohne Wohnungen bietet die Seite „Ausstattung & Wartung“ nur den Weg dorthin.' },
-      { page: 'wartung', text: 'Klicken Sie auf der Seite „Ausstattung & Wartung“ auf „+ Rauchwarnmelder für alle Wohnungen anlegen“. Tragen Sie je Wohnung die Anzahl der Melder ein (leer heißt keine), unter „Eingebaut seit (Jahr genügt)“ das Jahr und unter „Wann zuletzt geprüft bzw. gewartet?“ den Tag der letzten Wartung, wenn Sie ihn kennen. Dann „Anlegen“.' },
-      { page: 'wartung', text: 'Im Reiter „Prüfungen“ steht die Wartung der Melder in einer Zeile für alle Wohnungen; „Wohnungen zeigen“ klappt sie auf. Kennen Sie den Tag der letzten Wartung nicht, steht sie ruhig unter „Datum der letzten Prüfung fehlt“, und das Cockpit mahnt nicht.' },
+      { page: 'wartung', text: 'Klicken Sie auf der Seite „Ausstattung & Wartung“ im Reiter „Geräte“ auf „+ Rauchwarnmelder für alle Wohnungen anlegen“. Tragen Sie je Wohnung die Anzahl der Melder ein (leer heißt keine), unter „Eingebaut seit (Jahr genügt)“ das Jahr und unter „Wann zuletzt geprüft bzw. gewartet?“ den Tag der letzten Wartung, wenn Sie ihn kennen. Dann „Anlegen“.' },
+      { page: 'wartung', text: 'Im Reiter „Anstehend“ steht die Wartung der Melder in einer Zeile für alle Wohnungen; „Wohnungen zeigen“ klappt sie auf. Kennen Sie den Tag der letzten Wartung nicht, steht sie ruhig unter „Datum der letzten Prüfung fehlt“, und das Cockpit mahnt nicht.' },
       { page: 'wartung', text: 'Hat die Firma alle Melder geprüft, klicken Sie in der Zeile auf „Erledigt eintragen“. Das Fenster „Arbeit“ ist vorbelegt: Art, heute als Tag und unter „Erledigt die Prüfung für“ alle Melder dieser Art. Tragen Sie die Firma ein, passen Sie den Tag an und klicken Sie auf „Anlegen“.' },
       { page: 'wartung', text: 'Werden Melder ersetzt, wählen Sie im Menü „Mehr“ der Zeile „Erneuern“ und tragen den Tag unter „Eingebaut am“ ein. Die alten gelten am Tag davor als ausgebaut, der Verlauf bleibt sichtbar.' },
       { page: 'kosten', text: 'Die Rechnung der Wartung erfassen Sie auf der Seite Kosten als „Sonstige Betriebskosten“ mit dem Schlüssel „nach Anzahl der Geräte“ und der Art Rauchwarnmelder. Jede Wohnung trägt dann nach der Zahl ihrer Melder.' },
     ],
     result: [
-      'Je Wohnung und Haus eine Zeile mit Anzahl, „Seit“ und Eigentum; im Reiter „Prüfungen“ der nächste Termin, gleiche Prüfungen mehrerer Wohnungen zusammengefasst.',
+      'Je Wohnung und Haus eine Zeile mit Anzahl, „Seit“ und Eigentum; im Reiter „Anstehend“ der nächste Termin, gleiche Prüfungen mehrerer Wohnungen zusammengefasst.',
       'Eine eingetragene Arbeit gilt als letzte Prüfung jedes gewählten Melders; der nächste Termin rückt für alle weiter. Im Cockpit steht unter „Demnächst fällig“ eine Zeile für alle Wohnungen.',
       'In der Abrechnung nennt jede Zeile, wie viele von wie vielen Meldern auf die Wohnung entfallen, tagesgenau aus Einbau und Ausbau.',
     ],

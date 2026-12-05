@@ -696,7 +696,7 @@ function Shell() {
         {tab === 'cockpit' && (
           <Cockpit units={units} tenancies={tenancies} settings={settings} updateStatus={update.status} updateDownloads={update.updater?.owner === 'window'} consentHeld={arrival !== null} reload={reload} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenGuide={(id) => openGuide(id)} overview={cockpitView} />
         )}
-        {tab === 'uebersicht' && <Uebersicht onNavigate={(t) => void navigate(t)} />}
+        {tab === 'uebersicht' && <Uebersicht onNavigate={(t) => void navigate(t)} focus={focus} onFocusDone={clearFocus} />}
         {tab === 'stammdaten' && (
           <Stammdaten units={units} tenancies={tenancies} settings={settings} reload={reload} focus={focus} onFocusDone={clearFocus} />
         )}

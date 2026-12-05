@@ -18,14 +18,16 @@ import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
 import { NoticeBox } from '../components/Notice'
 import Card from '../components/Card'
+import CostsByUnitCard from '../components/CostsByUnitCard'
+import { useSectionJump, type JumpTarget } from '../focus'
 
 // Ab dieser Abweichung zum Vorjahr gilt eine Kostenart als auffällig.
 // Mieter dürfen Belege einsehen - größere Sprünge sollte man erklären können.
 const NOTABLE_CHANGE_PCT = 25
 
-type Props = { onNavigate: (tab: NavTarget) => void }
+type Props = { onNavigate: (tab: NavTarget) => void; focus?: JumpTarget | null; onFocusDone?: () => void }
 
-export default function Uebersicht({ onNavigate }: Props) {
+export default function Uebersicht({ onNavigate, focus, onFocusDone }: Props) {
   const { key, label, param, at, rules } = usePeriod()
   const { property } = useProperty()
   const propertyId = property?.id
@@ -44,6 +46,8 @@ export default function Uebersicht({ onNavigate }: Props) {
       .then(([c, s, h]) => { if (signal.aborted) return; setCostItems(c); setSettlement(s); setPlants(h) })
   }, [param, propertyId])
   const { state: loadState, retry } = useLoad(load)
+  // Sprung aus „Ausstattung & Wartung“ (Reiter „Erledigt & Schäden“) zu „Kosten je Wohnung“; die Karte lädt selbst.
+  const jumpProps = useSectionJump(focus, ['costsByUnit'], loadState.phase === 'ready', onFocusDone)
 
   // Die Kosten je Abrechnungszeitraum (#208), Heizpositionen im Zeitraum, in dem ihre Heizperiode
   // endet (E48), wie auf der Seite Kosten und in der Abrechnung.
@@ -233,6 +237,10 @@ export default function Uebersicht({ onNavigate }: Props) {
           </Table>
         </Card>
       )}
+
+      {/* #801 (Entwurf 2026-12-05 9.1): vorher ein Reiter der Seite „Ausstattung & Wartung“; Jahr der Zahlung wie die
+          Steuer. Erst nach dem Laden der Seite, damit ein Ladefehler einmal dasteht. */}
+      <CostsByUnitCard propertyId={propertyId ?? null} jump={jumpProps('costsByUnit')} />
       </LoadGate>
     </>
   )

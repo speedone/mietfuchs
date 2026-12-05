@@ -49,6 +49,7 @@ beforeEach(() => {
     if (mode === 'failing') return Promise.resolve(json(503, { error: SERVER_SENTENCE }))
     // Leerer, aber vorhandener Bestand: Listen leer, Objekte mit ihren leeren Formen
     if (/^\/api\/settlement\/[^/]+$/.test(path)) return Promise.resolve(json(200, EMPTY_SETTLEMENT))
+    if (path === '/api/costs-by-unit') return Promise.resolve(json(200, { year: YEAR, totalCents: 0, rows: [] }))
     if (path.startsWith('/api/rentledger/')) return Promise.resolve(json(200, { rows: [], totals: { sollYearCents: 0, paidYearCents: 0, settlementYearCents: 0, openCents: 0 } }))
     return Promise.resolve(json(200, []))
   })

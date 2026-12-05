@@ -1,6 +1,7 @@
-// Reiter „Prüfungen“ der Seite „Ausstattung & Wartung“ (#801, PR 4, Entwurf 5.3, 9.2): die Prüfpflichten des Objekts in
-// Gruppen (überfällig, die nächsten 90 Tage, später, ohne Termin, offene Frage, Gemeinschaft, Information, ausgeschaltet),
-// je mit Rechtsgrundlage, und die eigenen Termine. „Einstellen“ öffnet DutySettingsDrawer, ein Termin ReminderDrawer.
+// Reiter „Anstehend“ der Seite „Ausstattung & Wartung“ (#801, PR 4, Entwurf 5.3, 9.2; Entwurf 2026-12-05 9.2): die
+// Prüfpflichten des Objekts in Gruppen, je mit Rechtsgrundlage, und die eigenen Termine. Oben nur, was jetzt oder in den
+// nächsten 90 Tagen ansteht, und jede offene Angabe (ohne Termin, Datum fehlt, Trifft das zu?); „Später“, „Sache der
+// Gemeinschaft“, „Sache der Mieter“, „Zur Information“ und Ausgeschaltetes eingeklappt darunter (`splitDutyGroups`). „Einstellen“ öffnet DutySettingsDrawer, ein Termin ReminderDrawer.
 // Ein Sprung aus „Demnächst fällig“ (`focus`) öffnet die Prüfung bzw. den Termin. Gruppen und Texte in dutyView.ts.
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
@@ -15,19 +16,20 @@ import LoadGate from '../components/LoadGate'
 import ReminderDrawer from '../components/ReminderDrawer'
 import Table from '../components/Table'
 import Term from '../components/Term'
-import { DUTY_LEVEL_TEXT, dutyGroups, reminderRows, type DutyGroup, type DutyGroupKey, type DutyLevel, type DutyRow } from '../dutyView'
+import { DUTY_LEVEL_TEXT, DUTY_SOON_DAYS, dutyGroups, reminderRows, type DutyGroup, type DutyGroupKey, type DutyLevel, type DutyRow } from '../dutyView'
 import { useOptionalProperty, withProperty } from '../property'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import type { CustomReminder, Equipment, Unit } from '../../../shared/types.ts'
 import { dutyDoneByWork } from '../../../shared/works.ts'
 import { useLoad } from '../useLoad'
+import { splitDutyGroups } from '../maintenanceView'
 
 const BADGE: Record<DutyLevel, string> = { overdue: 'badge red', open: 'badge', info: 'badge gray', neutral: '' }
 
 type Editing = { kind: 'duty'; item: DutyListItem } | { kind: 'reminder'; reminder: CustomReminder | null }
 export type WartungFocus = { kind: 'duty' | 'reminder'; id: string } | { kind: 'done'; ids: string[] } | { kind: 'group'; key: DutyGroupKey }
 
-export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone }: {
+export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone, onEquipment }: {
   propertyId: string | null
   units: readonly Unit[]
   equipment: readonly Equipment[]
@@ -41,6 +43,8 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   onDocument?: (item: DutyListItem) => void
   // „Erledigt eintragen“ (Praxisrunde A): eine Prüfung oder eine zusammengefasste Zeile; die Seite öffnet die Arbeit.
   onDone?: (items: DutyListItem[]) => void
+  // Ohne Prüfungen: in den Reiter „Geräte“, denn die Prüfungen ergeben sich aus der Ausstattung.
+  onEquipment?: () => void
 }) {
   const [duties, setDuties] = useState<{ today: string; items: DutyListItem[] } | null>(null)
   const [reminders, setReminders] = useState<CustomReminder[] | null>(null)
@@ -66,6 +70,9 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
     if (!focus || !duties || !reminders) return
     if (focus.kind === 'group') {
       // Sammelzeile des Cockpits (Durchsicht S1): zur Überschrift der Gruppe; gibt es sie nicht mehr, bleibt der Reiter oben.
+      // Eine eingeklappte Gruppe klappt vorher auf.
+      const fold = document.querySelector<HTMLDetailsElement>(`details[data-duty-fold="${focus.key}"]`)
+      if (fold) fold.open = true
       const heading = document.querySelector<HTMLElement>(`[data-duty-group="${focus.key}"] h2, [data-duty-group="${focus.key}"] h3`)
       if (heading) {
         heading.setAttribute('tabindex', '-1')
@@ -91,6 +98,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
 
   const today = duties?.today ?? ''
   const groups = duties ? dutyGroups(duties.items, today) : []
+  const { top, folded } = splitDutyGroups(groups)
   const places = {
     units: new Map(units.map((u) => [u.id, u.name])),
     equipment: new Map(equipment.map((e) => [e.id, e.label])),
@@ -107,8 +115,19 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
           Gesetzliche Pflichten nennen ihre Fundstelle, Empfehlungen sagen, dass sie keine Pflicht sind.
         </p>
         {groups.length === 0
-          ? <EmptyState>Noch keine Prüfungen. Sie ergeben sich aus der Ausstattung, etwa Rauchwarnmeldern, Heizung oder Aufzug.</EmptyState>
-          : groups.map((g) => <DutyGroupCard key={g.key} group={g} onSet={(item) => setEditing({ kind: 'duty', item })} onWork={onWork} onDocument={onDocument} onDone={onDone} />)}
+          ? (
+            <EmptyState action={onEquipment ? { label: 'Zu den Geräten', onClick: onEquipment } : null}>
+              Noch keine Prüfungen. Sie ergeben sich aus der Ausstattung, etwa Rauchwarnmeldern, Heizung oder Aufzug.
+            </EmptyState>
+          )
+          : top.length === 0 && <p>{`In den nächsten ${DUTY_SOON_DAYS} Tagen steht keine Prüfung an, und keine Angabe fehlt.`}</p>}
+        {top.map((g) => <DutyGroupCard key={g.key} group={g} onSet={(item) => setEditing({ kind: 'duty', item })} onWork={onWork} onDocument={onDocument} onDone={onDone} />)}
+        {folded.map(({ group: g, label }) => (
+          <details key={g.key} data-duty-fold={g.key} className="mb-4">
+            <summary>{label}</summary>
+            <DutyGroupCard group={g} onSet={(item) => setEditing({ kind: 'duty', item })} onWork={onWork} onDocument={onDocument} onDone={onDone} />
+          </details>
+        ))}
         <Card title="Eigene Termine"
           aside={<button type="button" className="btn small secondary" onClick={() => setEditing({ kind: 'reminder', reminder: null })}>+ Termin anlegen</button>}>
           {rows.length === 0

@@ -51,16 +51,22 @@ afterEach(() => {
 })
 
 const openTab = async () => {
-  fireEvent.click(await screen.findByRole('tab', { name: 'Schäden' }))
-  return screen.findByRole('table', { name: 'Schäden' })
+  fireEvent.click(await screen.findByRole('tab', { name: 'Erledigt & Schäden' }))
+  return screen.findByRole('table', { name: 'Erledigt & Schäden' })
 }
 
 test('Liste mit Kosten der Arbeiten; Bearbeiten zeigt den gespeicherten Stand und schickt ihn mit', async () => {
   render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
   const table = await openTab()
-  expect(within(table).getByText('Balkontür beschädigt')).toBeTruthy()
-  expect(within(table).getByText('420,00 €')).toBeTruthy()
-  expect(within(table).getByText('beauftragt')).toBeTruthy()
+  // Arbeit und Schaden in einer Liste, der Schaden trägt die Kosten seiner Arbeiten.
+  const row = table.querySelector<HTMLElement>('tr[data-damage="s1"]')
+  if (!row) throw new Error('Zeile des Schadens fehlt')
+  expect(within(row).getByText('Balkontür beschädigt')).toBeTruthy()
+  expect(within(row).getByText('420,00 €')).toBeTruthy()
+  expect(within(row).getByText('beauftragt')).toBeTruthy()
+  expect(table.querySelector('tr[data-work="w1"]')).toBeTruthy()
+  fireEvent.click(screen.getByLabelText('Nur Schäden'))
+  expect(table.querySelector('tr[data-work="w1"]')).toBeNull()
   fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
   const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
   for (const s of within(drawer).getAllByRole('combobox') as HTMLSelectElement[]) expect(s.selectedOptions[0]?.value).toBe(s.value)

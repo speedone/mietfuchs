@@ -52,23 +52,44 @@ afterEach(() => {
 
 test('Reiter mit Pfeiltasten; Pflichten in Gruppen mit Grundlage, die Empfehlung ausdrücklich ohne Pflicht', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
-  const first = await screen.findByRole('tab', { name: 'Ausstattung' })
-  expect(first.getAttribute('aria-selected')).toBe('true')
-  first.focus()
+  // Drei Reiter in fester Reihenfolge (Entwurf 2026-12-05 9.1); die Seite beginnt mit „Anstehend“.
+  expect((await screen.findAllByRole('tab')).map((t) => t.textContent)).toEqual(['Anstehend', 'Geräte', 'Erledigt & Schäden'])
+  const tab = screen.getByRole('tab', { name: 'Anstehend' })
+  expect(tab.getAttribute('aria-selected')).toBe('true')
+  tab.focus()
   press('ArrowRight')
-  const tab = screen.getByRole('tab', { name: 'Prüfungen' })
+  expect(screen.getByRole('tab', { name: 'Geräte' }).getAttribute('aria-selected')).toBe('true')
+  press('ArrowLeft')
   expect(tab.getAttribute('aria-selected')).toBe('true')
   const soon = await screen.findByRole('table', { name: 'Prüfungen: Jetzt oder in den nächsten 90 Tagen' })
   expect(within(soon).getByText('Gesetzlich vorgeschrieben (BetrSichV Anhang 2 Abschnitt 2 Nr. 4.1).')).toBeTruthy()
   expect(within(soon).getByText('offen')).toBeTruthy()
+  // „Später“ steht eingeklappt darunter, mit der Zahl der Zeilen.
+  const fold = screen.getByText('Später (1)').closest('details')
+  expect(fold?.open).toBe(false)
   const later = screen.getByRole('table', { name: 'Prüfungen: Später' })
+  expect(fold?.contains(later)).toBe(true)
   expect(within(later).getByText('Empfohlen (DIN 14676-1), keine gesetzliche Pflicht.')).toBeTruthy()
   expect(within(later).queryByText('offen')).toBeNull()
 })
 
+test('ein alter Reiter aus der Sitzung („pruefungen“) öffnet „Anstehend“, die gewählte Wahl bleibt in der Sitzung', async () => {
+  sessionStorage.setItem('mietfuchs.wartung.reiter', 'ausstattung')
+  const first = render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  expect((await screen.findByRole('tab', { name: 'Geräte' })).getAttribute('aria-selected')).toBe('true')
+  first.unmount()
+  sessionStorage.setItem('mietfuchs.wartung.reiter', 'pruefungen')
+  const second = render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  expect((await screen.findByRole('tab', { name: 'Anstehend' })).getAttribute('aria-selected')).toBe('true')
+  fireEvent.click(screen.getByRole('tab', { name: 'Erledigt & Schäden' }))
+  second.unmount()
+  render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  expect((await screen.findByRole('tab', { name: 'Erledigt & Schäden' })).getAttribute('aria-selected')).toBe('true')
+})
+
 test('Einstellen zeigt die gespeicherten Werte und schickt die ganze Zeile', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
-  fireEvent.click(await screen.findByRole('tab', { name: 'Prüfungen' }))
+  fireEvent.click(await screen.findByRole('tab', { name: 'Anstehend' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Einstellen: Hauptprüfung des Aufzugs, Aufzug' }))
   const drawer = await screen.findByRole('dialog', { name: 'Hauptprüfung des Aufzugs einstellen' })
   expect((within(drawer).getByLabelText(/^Zuletzt erledigt am/) as HTMLInputElement).value).toBe('2025-01-15')
@@ -82,7 +103,7 @@ test('Einstellen zeigt die gespeicherten Werte und schickt die ganze Zeile', asy
 
 test('eigener Termin: Wiederholung zeigt den gespeicherten Abstand, Erledigt rückt weiter, Anlegen schickt den Ort', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
-  fireEvent.click(await screen.findByRole('tab', { name: 'Prüfungen' }))
+  fireEvent.click(await screen.findByRole('tab', { name: 'Anstehend' }))
   fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Dachrinne reinigen' }))
   const drawer = await screen.findByRole('dialog', { name: 'Dachrinne reinigen bearbeiten' })
   expect((within(drawer).getByLabelText(/^Wiederholung/) as HTMLSelectElement).value).toBe('18')
@@ -105,7 +126,7 @@ test('Sprung aus „Demnächst fällig“ wechselt in „Prüfungen“ und öffn
   const done = vi.fn()
   const { rerender } = render(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'duty', id: 'lift:elevator.main' }} onFocusDone={done} /></UIProvider>)
   expect(await screen.findByRole('dialog', { name: 'Hauptprüfung des Aufzugs einstellen' })).toBeTruthy()
-  expect(screen.getByRole('tab', { name: 'Prüfungen' }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByRole('tab', { name: 'Anstehend' }).getAttribute('aria-selected')).toBe('true')
   expect(done).toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
   rerender(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'reminder', id: 'r1' }} onFocusDone={done} /></UIProvider>)
@@ -126,7 +147,7 @@ test('Sprung aus „Demnächst fällig“ zu einem Eintrag, den es nicht mehr gi
 // Praxisrunde A: „Erledigt eintragen“ in jeder Zeile öffnet die Arbeit mit Art, Gerät, Pflicht und heute.
 test('„Erledigt eintragen“ öffnet die Arbeit vorbelegt mit Art, Gerät und Pflicht', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
-  fireEvent.click(await screen.findByRole('tab', { name: 'Prüfungen' }))
+  fireEvent.click(await screen.findByRole('tab', { name: 'Anstehend' }))
   fireEvent.click(await screen.findByRole('button', { name: /Erledigt eintragen: Hauptprüfung des Aufzugs, Aufzug/ }))
   const drawer = await screen.findByRole('dialog')
   expect((within(drawer).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('inspection')
@@ -137,7 +158,7 @@ test('„Erledigt eintragen“ aus dem Cockpit wechselt in „Prüfungen“ und 
   render(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'dutyDone', ids: ['lift:elevator.main'] }} onFocusDone={() => {}} /></UIProvider>)
   const drawer = await screen.findByRole('dialog')
   expect((within(drawer).getByLabelText(/^Erledigt die Prüfung/) as HTMLSelectElement).value).toBe('elevator.main')
-  expect(screen.getByRole('tab', { name: 'Prüfungen' }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByRole('tab', { name: 'Anstehend' }).getAttribute('aria-selected')).toBe('true')
 })
 
 // Durchsicht S1: Die Sammelzeile des Cockpits springt zur Gruppe „Datum der letzten Prüfung fehlt“.
@@ -145,6 +166,6 @@ test('Sprung aus der Sammelzeile „ohne Datum“ zur Gruppe im Reiter „Prüfu
   const done = vi.fn()
   render(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'duties', group: 'missingDate' }} onFocusDone={done} /></UIProvider>)
   await waitFor(() => expect(document.activeElement?.textContent).toBe('Datum der letzten Prüfung fehlt'))
-  expect(screen.getByRole('tab', { name: 'Prüfungen' }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByRole('tab', { name: 'Anstehend' }).getAttribute('aria-selected')).toBe('true')
   expect(done).toHaveBeenCalled()
 })
