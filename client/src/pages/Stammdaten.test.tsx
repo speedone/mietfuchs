@@ -39,6 +39,8 @@ let spreadRestYear: number | null = null
 // Antworten auf PUT der Reihe nach (Durchsicht S4, 409 des Servers), danach die gewöhnliche; und ob die Kosten scheitern (K5).
 let putReplies: { status: number; body: unknown }[] = []
 let costItemsFail = false
+// Was an der Wohnung u1 hängt; ein Test setzt Dokumente (#802).
+let deps: UnitDependents = DEPS
 // Kautionsbuchungen des Objekts (#228).
 let depositEntries: DepositEntry[] = []
 
@@ -54,6 +56,7 @@ beforeEach(() => {
   spreadRestYear = null
   putReplies = []
   costItemsFail = false
+  deps = DEPS
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0] ?? url
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -67,7 +70,7 @@ beforeEach(() => {
     if (path === '/api/heating-plants') return json(plants)
     if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'A', kind, address: '', landlordName: null, iban: propertyIban, paymentDeadlineDays: null, spreadRestYear }])
     if (path === '/api/costItems') return costItemsFail ? new Response(JSON.stringify({ error: 'kaputt' }), { status: 500, headers: { 'content-type': 'application/json' } }) : json(costItems)
-    if (path === '/api/units/u1/dependents') return json(DEPS)
+    if (path === '/api/units/u1/dependents') return json(deps)
     if (path === '/api/deposit-entries') return json(depositEntries)
     return json([])
   })
@@ -168,6 +171,22 @@ test('Wohnung löschen: die Frage nennt, was mitgelöscht wird, mit Anzahl', asy
   fireEvent.click(first)
   const dialog = await screen.findByRole('alertdialog', undefined, SLOW)
   expect(within(dialog).getByText(/2 Mietverhältnisse, 1 Zähler, 4 Ablesungen und 12 Zahlungen/)).toBeTruthy()
+})
+
+// #802 (Entwurf 5.1a): Dokumente bleiben als Voreinstellung; „Dokumente mitlöschen …“ fragt eigens und schickt `documents=delete`.
+test('Wohnung löschen mit Dokumenten: behalten ist die Voreinstellung, mitlöschen fragt eigens', async () => {
+  deps = { ...DEPS, documents: 3, documentsKeptAnyway: 1 }
+  page([tenancy('t1', 'Müller')])
+  const [first] = await screen.findAllByRole('button', { name: /Wohnung löschen/i }, SLOW)
+  if (!first) throw new Error('kein Löschknopf')
+  fireEvent.click(first)
+  const dialog = await screen.findByRole('alertdialog', undefined, SLOW)
+  expect(within(dialog).getByRole('button', { name: 'Löschen, Dokumente behalten' })).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Dokumente mitlöschen …' }))
+  const again = await screen.findByRole('alertdialog', { name: 'Dokumente mitlöschen?' }, SLOW)
+  expect(within(again).getByText(/2 ihrer Dokumente.*1 Dokument bleibt, weil es aufzubewahren oder gesperrt ist/)).toBeTruthy()
+  fireEvent.click(within(again).getByRole('button', { name: 'Mit Dokumenten löschen' }))
+  await waitFor(() => expect(sent.some((r) => r.method === 'DELETE' && r.url.startsWith('/api/units/u1?documents=delete'))).toBe(true), SLOW)
 })
 
 // #142 (B12): „Kein Anschluss für“ mit Kästchen las sich verkehrt herum. Jetzt positiv: angehakt

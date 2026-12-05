@@ -478,3 +478,26 @@ export function buildCaretakerTasks(rows: readonly CaretakerTaskRow[], start: st
   }
   return { tasks: tasks.length > 0 ? tasks : null }
 }
+
+// Dokumente beim Löschen von Mietverhältnis und Wohnung (#802, Entwurf 5.1a; Server db/folders.ts): Voreinstellung
+// „behalten“, zusammen in einem eigenen Ordner „(gelöscht)“. „Mitlöschen“ gibt es nur, wenn danach etwas tatsächlich
+// gelöscht würde; was gesperrt oder aufzubewahren ist, bleibt auch dann (`documentsKeptAnyway`). Ohne Dokumente `null`.
+export function documentsOnDelete(what: 'tenancy' | 'unit', counts: { documents: number; documentsKeptAnyway: number }): { keep: string; deleteLabel: string | null; deleteMessage: string } | null {
+  const { documents, documentsKeptAnyway: kept } = counts
+  if (documents <= 0) return null
+  const folder = what === 'tenancy' ? '„Mietverhältnis ab … (gelöscht)“' : '„<Wohnung> (gelöscht)“'
+  const where = what === 'tenancy' ? 'unter der Wohnung' : 'unter Haus allgemein'
+  const keep = documents === 1
+    ? `1 Dokument bleibt erhalten, im Ordner ${folder} ${where}.`
+    : `${documents} Dokumente bleiben erhalten, zusammen im Ordner ${folder} ${where}.`
+  const gone = documents - kept
+  const subject = what === 'tenancy' ? 'das Mietverhältnis' : 'die Wohnung'
+  const own = what === 'tenancy' ? 'seiner' : 'ihrer'
+  const goneText = gone === 1 ? `eines ${own} Dokumente` : `${gone} ${own} Dokumente`
+  const keptText = kept === 0 ? '' : ` ${kept === 1 ? '1 Dokument bleibt' : `${kept} Dokumente bleiben`}, weil ${kept === 1 ? 'es' : 'sie'} aufzubewahren oder gesperrt ${kept === 1 ? 'ist' : 'sind'}, im Ordner ${folder}.`
+  return {
+    keep,
+    deleteLabel: gone > 0 ? 'Dokumente mitlöschen …' : null,
+    deleteMessage: `Gelöscht werden ${subject} und ${goneText}; ihre Dateien liegen danach zwölf Monate im Papierkorb.${keptText}`,
+  }
+}

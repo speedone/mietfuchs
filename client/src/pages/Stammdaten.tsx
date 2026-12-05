@@ -4,7 +4,7 @@ import { servesUnit } from '../../../shared/heatingPeriod.ts'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, METER_TYPE_LABELS, UNIT_USAGE_LABELS, usageOf } from '../types'
 import { everRented } from '../../../shared/unitUsage.ts'
 import { CARETAKER_TASKS } from '../../../shared/caretaker.ts'
-import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, usesSelf, connectionSummary, connectionTypes, setConnected, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, type UnitField, type UnitForm } from '../unitForm'
+import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, usesSelf, connectionSummary, connectionTypes, setConnected, DELETE_UNDO, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, type UnitField, type UnitForm } from '../unitForm'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
 import { PARKING_HINTS, PARKING_OPTIONS, parkingBody, parkingFormOf, type ParkingForm } from '../parkingForm'
@@ -22,7 +22,7 @@ import Field from '../components/Field'
 import { useFormError } from '../components/ErrorSummary'
 import { ibanForSave, ibanToInput, storedIbanInvalid } from '../ibanField'
 import { IBAN_LABELS, normalizeIban } from '../../../shared/iban.ts'
-import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_KIND_OPTIONS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, prepaymentColumn, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule, buildCaretakerTasks, type CaretakerTaskRow } from '../tenancyModel'
+import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_KIND_OPTIONS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, prepaymentColumn, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, documentsOnDelete, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule, buildCaretakerTasks, type CaretakerTaskRow } from '../tenancyModel'
 import { useOpenForm, useProperty, withProperty } from '../property'
 import { buildTenantChange, contactForm, defaultStart, EMPTY_NEW_TENANT, INTERIM_FEE_HINT, INTERIM_GAP_OPTIONS, parseMeterValue, successorHeatingNote, tenantChangeProblems, tenantChangeReadingQuestion, type ContactForm, type NewTenantForm, type TenantChangeField } from '../tenantChange'
 import { DEADLINE_SENTENCE, ownAddressWarning } from '../landlord'
@@ -457,15 +457,20 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     // Kautionsbuchungen und abgeschlossene Abrechnungen ihrer Mietverhältnisse, aus dem, was die Seite kennt.
     const mine = new Set(tenancies.filter((t) => t.unitId === u.id).map((t) => t.id))
     const closed = mine.size === 0 ? [] : await closedLabelsOf(mine)
+    // Dokumente (#802, Entwurf 5.1a): Voreinstellung behalten; „mitlöschen“ fragt eigens.
+    const docChoice = deps ? documentsOnDelete('unit', deps) : null
+    let withDocuments = false
     const ok = await confirm({
       title: `Wohnung „${u.name}“ löschen?`,
       message: unitDeleteMessage(deps, { depositEntries: depositEntries.filter((e) => mine.has(e.tenancyId)).length, closed: closed ?? [] }),
-      confirmLabel: 'Löschen',
+      confirmLabel: docChoice ? 'Löschen, Dokumente behalten' : 'Löschen',
       danger: true,
+      ...(docChoice?.deleteLabel ? { alternativeLabel: docChoice.deleteLabel, onAlternative: () => { withDocuments = true } } : {}),
     })
-    if (!ok) return
+    if (!ok && !withDocuments) return
+    if (withDocuments && docChoice && !(await confirm({ title: 'Dokumente mitlöschen?', message: `${docChoice.deleteMessage} ${DELETE_UNDO}`, confirmLabel: 'Mit Dokumenten löschen', danger: true }))) return
     try {
-      await api(withProperty(`/api/units/${u.id}`, propertyId), { method: 'DELETE' })
+      await api(withProperty(`/api/units/${u.id}${withDocuments ? '?documents=delete' : ''}`, propertyId), { method: 'DELETE' })
     } catch (e) {
       toast(errorText(e), 'error')
       return
@@ -616,6 +621,10 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     const payments = await api<PaymentListItem[]>(withProperty('/api/payments', propertyId)).catch(() => null)
     const mine = Array.isArray(payments) ? payments.filter((p) => p.tenancyId === t.id) : null
     const increases = await api<unknown[]>(withProperty(`/api/tenancies/${t.id}/rent-increases`, propertyId)).catch(() => null)
+    // Dokumente (#802, Entwurf 5.1a): Voreinstellung behalten; „mitlöschen“ fragt eigens.
+    const counts = await api<{ documents: number; documentsKeptAnyway: number }>(withProperty(`/api/tenancies/${t.id}/dependents`, propertyId)).catch(() => null)
+    const docChoice = counts ? documentsOnDelete('tenancy', counts) : null
+    let withDocuments = false
     const ok = await confirm({
       title: `Mietverhältnis „${t.tenantName}“ löschen?`,
       message: tenancyDeleteMessage({
@@ -625,13 +634,15 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         rentIncreases: Array.isArray(increases) ? increases.length : null,
         depositEntries: depositEntries.filter((e) => e.tenancyId === t.id).length,
         closed: await closedLabelsOf(new Set([t.id])),
-      }),
-      confirmLabel: 'Löschen',
+      }) + (docChoice ? ` ${docChoice.keep}` : ''),
+      confirmLabel: docChoice ? 'Löschen, Dokumente behalten' : 'Löschen',
       danger: true,
+      ...(docChoice?.deleteLabel ? { alternativeLabel: docChoice.deleteLabel, onAlternative: () => { withDocuments = true } } : {}),
     })
-    if (!ok) return
+    if (!ok && !withDocuments) return
+    if (withDocuments && docChoice && !(await confirm({ title: 'Dokumente mitlöschen?', message: `${docChoice.deleteMessage} ${DELETE_UNDO}`, confirmLabel: 'Mit Dokumenten löschen', danger: true }))) return
     try {
-      await api(withProperty(`/api/tenancies/${t.id}`, propertyId), { method: 'DELETE' })
+      await api(withProperty(`/api/tenancies/${t.id}${withDocuments ? '?documents=delete' : ''}`, propertyId), { method: 'DELETE' })
     } catch (e) {
       toast(errorText(e), 'error')
       return
