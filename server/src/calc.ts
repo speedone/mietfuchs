@@ -616,7 +616,7 @@ const noticeKinds = {
   'devices.key-unconfirmed': { level: 'warning', title: 'Verteilung nach Geräten nicht vereinbart', terms: ['deviceKey', 'allocationKey'] },
   'devices.none': { level: 'error', title: 'Keine Geräte für den Schlüssel eingetragen', terms: ['deviceKey', 'equipment'] },
   'devices.common': { level: 'hint', title: 'Geräte im Gemeinschaftsbereich zählen nicht', terms: ['deviceKey'] },
-  'devices.date-imprecise': { level: 'hint', title: 'Einbau oder Ausbau nur mit Jahr', terms: ['deviceKey', 'equipment'] },
+  'devices.date-imprecise': { level: 'hint', title: 'Einbau oder Ausbau ohne Tag', terms: ['deviceKey', 'equipment'] },
   // Abrechnungszeitraum (#208, Entwurf 3.4, 3.6, 10.1)
   'period.short': { level: 'hint', title: 'Rumpfzeitraum', terms: ['shortPeriod', 'billingPeriod'] },
   'period.item-outside': { level: 'warning', title: 'Leistungszeitraum außerhalb des Abrechnungszeitraums', terms: ['accrualPrinciple', 'billingPeriod'] },
@@ -6836,14 +6836,25 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         return whole.from !== null && whole.to !== null && whole.to >= yFrom && whole.from <= yTo
       }
       const imprecise = rows.filter((r) => inBasis.has(r.e.unitId ?? '') && (yearIn(r.e.installedOn) || yearIn(r.e.removedOn)))
-      if (imprecise.length > 0) {
-        const said = imprecise.map((r) => {
-          const where = unitById.get(r.e.unitId ?? '')?.name ?? ''
-          return yearIn(r.e.installedOn)
-            ? `${r.e.label} in ${where}: eingebaut ${r.e.installedOn}, gerechnet ab dem ${germanDate(r.from ?? '')}`
-            : `${r.e.label} in ${where}: ausgebaut ${r.e.removedOn}, gerechnet bis zum ${germanDate(r.to ?? '')}`
-        })
-        warn('devices.date-imprecise', `„${item.description}“: Die Zahl der ${devicePlural(kind)} wechselt im Zeitraum, eingetragen ist aber nur das Jahr (${said.join('; ')}). Tragen Sie unter Ausstattung & Wartung den Tag ein.`, itemSubject(item))
+      // Durchsicht K1: Ausbau und Einbau in derselben Wohnung im selben Monat, beide nur mit Monat (ohne „Erneuern“, das den
+      // Tag setzt): Das alte zählt bis zum Letzten, das neue ab dem Ersten, im Monat also beide.
+      const monthIn = (d: string | null | undefined): d is string => typeof d === 'string' && d.length === 7 && d >= yFrom.slice(0, 7) && d <= yTo.slice(0, 7)
+      const swaps = rows.flatMap((old) => monthIn(old.e.removedOn) && inBasis.has(old.e.unitId ?? '')
+        ? rows.filter((n) => n.e.unitId === old.e.unitId && n.e.installedOn === old.e.removedOn).map((n) => ({ old, n }))
+        : [])
+      if (imprecise.length > 0 || swaps.length > 0) {
+        const whereOf = (unitId: string | null) => unitById.get(unitId ?? '')?.name ?? ''
+        const said = imprecise.map((r) => yearIn(r.e.installedOn)
+          ? `${r.e.label} in ${whereOf(r.e.unitId)}: eingebaut ${r.e.installedOn}, gerechnet ab dem ${germanDate(r.from ?? '')}`
+          : `${r.e.label} in ${whereOf(r.e.unitId)}: ausgebaut ${r.e.removedOn}, gerechnet bis zum ${germanDate(r.to ?? '')}`)
+        const monthText = (m: string) => `${m.slice(5)}.${m.slice(0, 4)}`
+        const both = swaps.map(({ old, n }) =>
+          `${old.e.label} in ${whereOf(old.e.unitId)}: ausgebaut ${monthText(old.e.removedOn ?? '')} und eingebaut ${monthText(n.e.installedOn ?? '')}, im ${monthWord(n.e.installedOn ?? '')} zählen beide`)
+        const sentences = [
+          ...(said.length > 0 ? [`Die Zahl der ${devicePlural(kind)} wechselt im Zeitraum, eingetragen ist aber nur das Jahr (${said.join('; ')}).`] : []),
+          ...(both.length > 0 ? [`Ausbau und Einbau im selben Monat sind ohne Tag eingetragen (${both.join('; ')}).`] : []),
+        ]
+        warn('devices.date-imprecise', `„${item.description}“: ${sentences.join(' ')} Tragen Sie unter Ausstattung & Wartung den Tag ein.`, itemSubject(item))
       }
       // Ohne Vereinbarung gilt die Fläche (§ 556a Abs. 1 Satz 1 BGB), bei einer vermieteten Eigentumswohnung der Maßstab
       // der Gemeinschaft (Abs. 3, E17). Beziffert wird je Mietverhältnis, was es nach Fläche weniger trüge (`keyRaws`

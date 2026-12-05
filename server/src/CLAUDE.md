@@ -1111,7 +1111,7 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   (Durchsicht M1); Leerstand sind die Gerätetage leerer Wohnungen, Eigennutzung `selfUse`, Zimmer nur mit dem Anteil der
   Wohnung. Rechenweg und `basisText`: „3 von 12 Rauchwarnmeldern [Zeitraum] (1.095 von 4.380 Gerätetagen)“, Bezeichnung
   `keyLabelOf` („Anzahl der Geräte (Rauchwarnmelder)“). **Hinweise**: `devices.none` (Fehler, keine Geräte der Art in der
-  Basis, Position bleibt beim Vermieter), `devices.date-imprecise` (nur ein Jahr als Datum im Zeitraum),
+  Basis, Position bleibt beim Vermieter), `devices.date-imprecise` (nur ein Jahr als Datum im Zeitraum, oder Ausbau und Einbau in derselben Wohnung im selben Monat nur mit Monat, K1),
   `devices.key-unconfirmed` (Warnung je Mietverhältnis ohne Vereinbarung: § 556a Abs. 1 Satz 1 BGB, Kürzungsbetrag =
   gerundete Differenz der rohen Anteile nach Geräten und nach Fläche über `keyRaws('area')`, höchstens der Anteil, 0 bei
   gleichen Verhältnissen; bei `etw` § 556a Abs. 3 BGB ohne Betrag, bei Gutschriften ohne Betrag). Sind alle

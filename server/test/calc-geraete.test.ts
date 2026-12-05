@@ -122,6 +122,22 @@ test('Geräte: ein Wechsel im Jahr mit nur der Jahreszahl rechnet ab dem 01.01. 
   assert.ok(!codes(settle(haus({}))).includes('devices.date-imprecise'))
 })
 
+test('Geräte (Durchsicht K1): Ausbau und Einbau im selben Monat ohne Tag zählen beide den Monat, der Hinweis fragt nach dem Tag', () => {
+  const swap = settle(haus({ devices: [{ unitId: 'a', quantity: 3, removedOn: '2025-07' }, { unitId: 'a', quantity: 3, installedOn: '2025-07' }, { unitId: 'b', quantity: 4 }, { unitId: 'c', quantity: 5 }] }))
+  const n = (swap.notices ?? []).find((x) => x.code === 'devices.date-imprecise') ?? assert.fail('kein Hinweis')
+  assert.match(n.text, /Rauchwarnmelder in A: ausgebaut 07\.2025 und eingebaut 07\.2025, im Juli 2025 zählen beide/)
+  assert.match(n.text, /Tragen Sie unter Ausstattung & Wartung den Tag ein\./)
+  assert.doesNotMatch(n.text, /nur das Jahr/)
+  // Mit Tag, in verschiedenen Monaten oder in verschiedenen Wohnungen kein Hinweis.
+  for (const devices of [
+    [{ unitId: 'a', quantity: 3, removedOn: '2025-07-14' }, { unitId: 'a', quantity: 3, installedOn: '2025-07-15' }],
+    [{ unitId: 'a', quantity: 3, removedOn: '2025-06' }, { unitId: 'a', quantity: 3, installedOn: '2025-07' }],
+    [{ unitId: 'a', quantity: 3, removedOn: '2025-07' }, { unitId: 'b', quantity: 3, installedOn: '2025-07' }],
+  ]) {
+    assert.ok(!codes(settle(haus({ devices: [...devices, { unitId: 'b', quantity: 4 }, { unitId: 'c', quantity: 5 }] }))).includes('devices.date-imprecise'), JSON.stringify(devices))
+  }
+})
+
 test('Geräte: ohne Geräte der Art wird nicht verteilt, Fehler devices.none, der Betrag steht beim Vermieter', () => {
   const s = settle(haus({ items: [{ deviceKind: 'windows' }] }))
   assert.deepEqual(['ta', 'tb', 'tc'].map((t) => share(s, t)), [0, 0, 0])
