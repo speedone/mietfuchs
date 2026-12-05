@@ -4,7 +4,7 @@
 import { smokeDetectorKind, smokeDetectorText } from '../../shared/smokeDetector.ts'
 import type { BillingPeriod, CostItem, CostKey, EquipmentKind, SelfSpanRange, SpreadYears, ExternalMeasure, HeatingEnergy, HeatingPart, HeatingTarget, HotWater, Meter, MeterRest, MeterRestKey, MeterRestTarget, MeterType, PeriodKey, PropertyKind, SplitPreviewPart, Tenancy, Unit } from './types'
 import { CATEGORIES, KEY_LABELS, METER_TYPE_LABELS, defaultKeyFor, isNotAllocable } from './types'
-import { GEWERBE_ONLY_CATEGORY } from '../../shared/categories.ts'
+import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_KEYS } from '../../shared/categories.ts'
 import { STANDARD_ONLY, standardMisplaced } from '../../shared/meterRest.ts'
 import { BROAD_CATEGORIES, PARTICIPANT_KEYS as SHARED_PARTICIPANT_KEYS, allocationOf, comparablePrevious, previousAllocation, sameAllocation, type Allocation } from '../../shared/allocation.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
@@ -658,10 +658,13 @@ export function toggleTaxUnit(form: ItemForm, unitId: string, checked: boolean):
 // den Schlüssel nach Heizkostenverordnung (Abweichung 18).
 // `deviceKinds` (#801): „nach Anzahl der Geräte“ nur, wenn im Objekt Geräte eingetragen sind, oder bei einer Position, die
 // den Schlüssel schon hat.
-export function costKeyOptions(unitMeterTypes: MeterType[], stored: CostKey, selfPlant = false, deviceKinds: readonly EquipmentKind[] = []): CostKey[] {
+// #316 (Durchsicht M1): Bei „nur Gewerbe laut Vertrag“ nur die Schlüssel, die sich auf Gewerbe beschränken lassen
+// (`GEWERBE_ONLY_KEYS`), dazu ein schon gespeicherter.
+export function costKeyOptions(unitMeterTypes: MeterType[], stored: CostKey, selfPlant = false, deviceKinds: readonly EquipmentKind[] = [], category = ''): CostKey[] {
   if (selfPlant) return ['heatingSystem']
   return (Object.keys(KEY_LABELS) as CostKey[]).filter(
-    (k) => (k !== 'meter' || unitMeterTypes.length > 0 || stored === 'meter') &&
+    (k) => (category !== GEWERBE_ONLY_CATEGORY || GEWERBE_ONLY_KEYS.includes(k) || k === stored) &&
+      (k !== 'meter' || unitMeterTypes.length > 0 || stored === 'meter') &&
       (k !== 'devices' || deviceKinds.length > 0 || stored === 'devices') &&
       // Nach Heizkostenverordnung verteilt nur eine Anlage mit eigener Abrechnung; angeboten wird der
       // Schlüssel dort. Sonst nur bei einer Position, die ihn schon hat.

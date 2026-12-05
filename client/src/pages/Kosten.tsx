@@ -1432,7 +1432,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
             <label className="field">
               <Term id="allocationKey">Umlageschlüssel</Term>
               <select value={form.key} onChange={(e) => setForm(withKey(form, e.target.value as CostKey, unitMeterTypes, keyCtx))}>
-                {costKeyOptions(unitMeterTypes, form.key, selfPlant, deviceKinds).map((k) => (
+                {costKeyOptions(unitMeterTypes, form.key, selfPlant, deviceKinds, form.category).map((k) => (
                   <option key={k} value={k}>{KEY_LABELS[k]}</option>
                 ))}
               </select>

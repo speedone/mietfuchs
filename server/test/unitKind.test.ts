@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { calendarPeriod } from '../../shared/period.ts'
-import { garageLike, isNonResidential, kindAt, kindChangesOf, UNIT_KIND_LABELS } from '../../shared/unitKind.ts'
+import { daysOfKind, garageLike, isNonResidential, kindAt, kindChangesOf, UNIT_KIND_LABELS } from '../../shared/unitKind.ts'
 import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
 import { snapshotOf, type SnapshotCostItem, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 
@@ -104,4 +104,15 @@ test('Art: Statement trägt die gewählte Art am Ende des Zeitraums, ohne Wahl f
   })
   assert.equal(s.statements.find((st) => st.tenancyId === 'tl')?.unitKind, 'gewerbe')
   assert.equal('unitKind' in (s.statements.find((st) => st.tenancyId === 'te') ?? assert.fail('Statement fehlt')), false)
+})
+
+test('Art: Tage einer Art in einem Zeitraum, mit Umbau und Zimmer', () => {
+  const u = { kind: 'wohnung' as const, kindChanges: [{ from: '2025-07-01', kind: 'gewerbe' as const }] }
+  assert.equal(daysOfKind(u, 'gewerbe', '2025-01-01', '2025-12-31'), 184)
+  assert.equal(daysOfKind(u, 'wohnung', '2025-01-01', '2025-12-31'), 181)
+  assert.equal(daysOfKind(u, 'gewerbe', '2025-01-01', '2025-06-30'), 0)
+  assert.equal(daysOfKind({ kind: 'gewerbe' }, 'gewerbe', '2024-01-01', '2024-12-31'), 366)
+  assert.equal(daysOfKind({}, 'gewerbe', '2025-01-01', '2025-12-31'), 0)
+  assert.equal(daysOfKind({ parentUnitId: 'w' }, 'gewerbe', '2025-01-01', '2025-12-31', u), 184)
+  assert.equal(daysOfKind(u, 'gewerbe', '2025-12-31', '2025-01-01'), 0)
 })

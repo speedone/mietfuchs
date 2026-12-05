@@ -53,7 +53,7 @@ import { CALENDAR_RULES, calendarPeriod, paymentYear, formatDayRange, isCalendar
 import { heatingPeriodsEndingIn, isObjectPeriod, plantRules, plantSpan, servesUnit, spanOf } from '../../../shared/heatingPeriod.ts'
 import { HEATING_CATEGORY } from '../../../shared/heating.ts'
 import { allowsIncludesWater } from '../../../shared/includesWater.ts'
-import { isNotAllocable, isReserveCategory, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY } from '../../../shared/categories.ts'
+import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_KEYS, GEWERBE_ONLY_KEYS_TEXT, isNotAllocable, isReserveCategory, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY } from '../../../shared/categories.ts'
 import { isFederalState } from '../../../shared/states.ts'
 import { isCaretakerTask, overlappingCaretakerSpans } from '../../../shared/caretaker.ts'
 import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
@@ -2204,6 +2204,7 @@ async function guardCostItem(db: Executor, before: CostItem | null, after: CostI
   await guardCostItemHeating(db, before, after)
   await guardMeterRest(db, after)
   await guardDeviceKey(db, after)
+  if (after.category === GEWERBE_ONLY_CATEGORY && !GEWERBE_ONLY_KEYS.includes(after.key)) throw new ContractError(`„${after.description || 'Kostenposition'}“: ${GEWERBE_ONLY_KEYS_TEXT}`)
   await guardRoomRecipients(db, after)
   await guardFuelLink(db, before, after)
   await guardOperatingPower(db, before, after, options)

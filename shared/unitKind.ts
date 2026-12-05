@@ -53,3 +53,23 @@ export const isNonResidential = (kind: UnitKind | null): boolean => kind === 'ge
 
 // Garagenähnlich (#135): ohne gewählte Art die Vermutung aus calc.ts (`presumed`), sonst Stellplatz und Lager.
 export const garageLike = (kind: UnitKind | null, presumed: boolean): boolean => (kind === null ? presumed : kind === 'stellplatz' || kind === 'lager')
+
+const dayNo = (d: string): number => Date.parse(`${d}T00:00:00Z`) / 86400000
+const dayAt = (n: number): string => new Date(n * 86400000).toISOString().slice(0, 10)
+
+// Wie viele Tage von `from` bis `to` (beide eingeschlossen) die Einheit die Art `kind` hat; ein Zimmer nach der Wohnung.
+// Gerechnet in Abschnitten zwischen den Wechseln, nicht Tag für Tag.
+export function daysOfKind(u: KindUnit, kind: UnitKind, from: string, to: string, parent?: Pick<KindUnit, 'kind' | 'kindChanges'>): number {
+  const start = dayNo(from)
+  const end = dayNo(to)
+  if (!(end >= start)) return 0
+  const source = u.parentUnitId && parent ? parent : u
+  const bounds = kindChangesOf(source).map((c) => dayNo(c.from)).filter((n) => n > start && n <= end)
+  let days = 0
+  let a = start
+  for (const b of [...bounds, end + 1]) {
+    if (kindAt(u, dayAt(a), parent) === kind) days += b - a
+    a = b
+  }
+  return days
+}

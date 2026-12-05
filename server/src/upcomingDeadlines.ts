@@ -113,7 +113,8 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
       if (due.length === 0) continue
       // E19 (#316): Rechnet der Zeitraum nur Einheiten ab, die als Gewerbe, Stellplatz oder Lager gewählt sind, gilt § 556
       // Abs. 3 BGB nicht; der Eintrag nennt dann die angemessene Frist der Rechtsprechung (upcomingView.ts).
-      const nonResidential = due.every((t) => isNonResidential(kindOfUnit(input.units, t.unitId, p.to)))
+      // Je Mietverhältnis die Art an seinem letzten Tag im Zeitraum (Durchsicht M2): Ein Mieter der Wohnung behält die Frist.
+      const nonResidential = due.every((t) => isNonResidential(kindOfUnit(input.units, t.unitId, t.end !== null && compareText(t.end, p.to) < 0 ? t.end : p.to)))
       const closed = input.closed.find((c) => c.period === p.key)
       if (closed?.sentAt) continue
       const deadline = settlementDeadline(p)

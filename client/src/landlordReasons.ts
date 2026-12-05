@@ -26,6 +26,8 @@ const LABELS: Record<LandlordReason, string> = {
   co2Refund: 'CO₂-Erstattung an den Mieter (§ 6 Abs. 2 CO2KostAufG)',
   // #258: Der Mietvertrag legt die Position nicht auf dieses Mietverhältnis um.
   notAgreed: 'nicht vereinbart (Mietvertrag)',
+  // #316: Tage ohne Gewerbe bei einer Position „nur Gewerbe laut Vertrag“.
+  notCommercial: 'Tage ohne Gewerbe (nur Gewerbe laut Vertrag)',
   rounding: 'Rundungsrest',
   // #690: Keine versorgte Wohnung hat einen Anschluss an das Warmwasser.
   noWaterConnection: 'Warmwasser ohne angeschlossene Wohnung',

@@ -35,7 +35,11 @@ export const CATEGORIES = [
 // Betriebskosten). Verteilt nur auf die Einheiten unter den Beteiligten, die am Ende des Zeitraums als Gewerbe gewählt
 // sind; ist keine darunter, trägt der Vermieter sie (calc.ts, `gewerbe.only-no-unit`).
 export const GEWERBE_ONLY_CATEGORY = 'Sonstige, nur Gewerbe laut Vertrag'
-export const GEWERBE_ONLY_HINT = 'Nur für Gewerbe: Welche Kosten Sie umlegen dürfen, etwa die Verwaltung, richtet sich nach Ihrem Vertrag; die Regeln für Wohnraum gelten dafür nicht (§ 578 BGB). Mietfuchs verteilt die Position nur auf Einheiten, die als Gewerbe gewählt sind; Wohnungen tragen nichts davon.'
+// Die Schlüssel, mit denen sich „nur Gewerbe laut Vertrag“ auf Gewerbeeinheiten beschränken lässt (Durchsicht M1): Zähler,
+// Einzelbeträge, Gemeinschaftsabrechnung, Geräte und Heizkostenverordnung gehen an Mietverhältnisse vorbei.
+export const GEWERBE_ONLY_KEYS: readonly CostKey[] = ['area', 'units', 'persons', 'direct', 'custom']
+export const GEWERBE_ONLY_KEYS_TEXT = 'Kosten „nur Gewerbe laut Vertrag“ lassen sich nur nach Fläche, nach Einheiten, nach Personen, direkt oder nach vereinbarten Anteilen verteilen. Bitte wählen Sie einen dieser Schlüssel.'
+export const GEWERBE_ONLY_HINT = 'Nur für Gewerbe: Welche Kosten Sie umlegen dürfen, etwa die Verwaltung, richtet sich nach Ihrem Vertrag; die Regeln für Wohnraum gelten dafür nicht (§ 578 BGB; BGH XII ZR 22/07 Rn. 16). Mietfuchs verteilt die Position nur auf Einheiten, die als Gewerbe gewählt sind; Wohnungen tragen nichts davon.'
 export const RESERVE_CONTRIBUTION_CATEGORY = 'Zuführung Erhaltungsrücklage'
 export const RESERVE_WITHDRAWAL_CATEGORY = 'Entnahme Erhaltungsrücklage'
 // Die beiden Kostenarten der Erhaltungsrücklage (#143, #96): An keiner gibt es ein Zahlungsdatum (`allowsPaidOn` in

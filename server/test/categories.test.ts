@@ -85,4 +85,5 @@ test('#316 Kostenart „Sonstige, nur Gewerbe laut Vertrag“: in der Liste, uml
   assert.match(GEWERBE_ONLY_HINT, /nach Ihrem Vertrag/)
   assert.match(GEWERBE_ONLY_HINT, /Verwaltung/)
   assert.match(GEWERBE_ONLY_HINT, /§ 578 BGB/)
+  assert.match(GEWERBE_ONLY_HINT, /BGH XII ZR 22\/07 Rn\. 16/)
 })

@@ -238,3 +238,15 @@ test('Mieterhöhung Gewerbe: kein Eintrag zum Verlangen nach § 558 BGB, ohne Wa
   const flat = input({ tenancies: [t], units: [{ id: 'u1', name: 'EG', areaM2: 100 }] })
   assert.equal(kinds(upcomingDeadlines(flat, '2026-11-20').items, 'rentIncrease').length, 1)
 })
+
+test('Abrechnungsfrist Gewerbe (Durchsicht M2): Art am letzten eigenen Tag des Mietverhältnisses im Zeitraum', () => {
+  const units = [{ id: 'u1', name: 'EG', areaM2: 100, kind: 'gewerbe' as const, kindChanges: [{ from: '2025-07-01', kind: 'wohnung' as const }] }]
+  const settlementOf = (end: string | null) => kinds(upcomingDeadlines(input({ units, tenancies: [tenancy({ end })] }), '2026-11-20').items, 'settlement')
+  // Ausgezogen vor dem Umbau: Gewerbe bis zuletzt, also Anhalt.
+  assert.equal(settlementOf('2025-06-30').some((i) => 'nonResidential' in i), true)
+  // Über den Umbau hinaus: am Ende Wohnung, also die Frist nach § 556 Abs. 3 BGB.
+  assert.equal(settlementOf(null).some((i) => 'nonResidential' in i), false)
+  // Umgekehrt: Wohnung bis 30.06., danach Gewerbe; ein Mieter, der zum 30.06. auszieht, behält die Frist.
+  const reverse = [{ ...units[0], kind: 'wohnung' as const, kindChanges: [{ from: '2025-07-01', kind: 'gewerbe' as const }] }]
+  assert.equal(kinds(upcomingDeadlines(input({ units: reverse, tenancies: [tenancy({ end: '2025-06-30' })] }), '2026-11-20').items, 'settlement').some((i) => 'nonResidential' in i), false)
+})

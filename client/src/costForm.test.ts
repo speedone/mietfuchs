@@ -1879,3 +1879,10 @@ test('#316 Kostenart „nur Gewerbe laut Vertrag“: nur mit einer Gewerbeeinhei
   expect(categoryChoices([later], '')).toContain(GEWERBE_ONLY_CATEGORY)
   expect(categoryChoices([flat], GEWERBE_ONLY_CATEGORY)).toContain(GEWERBE_ONLY_CATEGORY)
 })
+
+test('#316 Durchsicht M1: „nur Gewerbe laut Vertrag“ bietet nur Fläche, Einheiten, Personen, direkt und Anteile an', () => {
+  expect(costKeyOptions(['strom'], 'area', false, [], GEWERBE_ONLY_CATEGORY)).toEqual(['area', 'persons', 'units', 'direct', 'custom'])
+  // Ein schon gespeicherter anderer Schlüssel bleibt sichtbar (angezeigt = gespeichert); der Server lehnt ihn ab.
+  expect(costKeyOptions(['strom'], 'meter', false, [], GEWERBE_ONLY_CATEGORY)).toContain('meter')
+  expect(costKeyOptions(['strom'], 'area', false, [])).toContain('meter')
+})

@@ -117,3 +117,14 @@ test('Art: die Abrechnung über die Route trägt sie am Statement, ohne Wahl feh
     assert.equal('unitKind' in (settlement.statements.find((st) => st.tenancyId === tf.id) ?? assert.fail('Statement fehlt')), false)
   } finally { s.stop() }
 })
+
+test('Kostenart „nur Gewerbe laut Vertrag“: nur mit Fläche, Einheiten, Personen, direkt oder vereinbarten Anteilen, sonst 400', async () => {
+  const s = await startServer()
+  try {
+    const post = (body: object) => fetch(`${s.base}/api/costItems`, { method: 'POST', ...json({ period: '2025-01', category: 'Sonstige, nur Gewerbe laut Vertrag', description: 'Verwaltung', amountCents: 119000, ...body }) })
+    const bad = await post({ key: 'meter', meterType: 'strom' })
+    assert.equal(bad.status, 400)
+    assert.match(await errorFrom(bad), /nur Gewerbe laut Vertrag.*Fläche/)
+    assert.equal((await post({ key: 'area' })).status, 201)
+  } finally { s.stop() }
+})
