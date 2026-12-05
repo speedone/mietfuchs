@@ -16,7 +16,7 @@ import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { EMPTY_ITEM_FORM, buildCostItemBody, itemToForm, type ItemForm } from './costForm'
 import { withDeviceAgreement } from './deviceKeyForm'
-import { emptyEquipmentForm, emptySmokeAlarmsForm, equipmentFormBody, formFromEquipment, smokeAlarmsBody } from './equipmentForm'
+import { emptyEquipmentForm, emptySmokeAlarmsForm, equipmentFormBody, formFromEquipment, lastDoneDuties, smokeAlarmsBody } from './equipmentForm'
 import { withDuty, withPlace, workBody, workFormOf } from './workForm'
 import { invoiceLinkBody, workInvoiceForm, workInvoiceStart } from './workInvoice'
 import type { Meter, WorkEntry } from '../../shared/types.ts'
@@ -124,11 +124,15 @@ test('Ausstattung: am Haus und an der Wohnung angelegt, vom Mieter eingebaut, ge
 })
 
 test('Ausstattung: letzte Prüfung beim Anlegen aus dem Formular, auch für alle Rauchwarnmelder', async () => {
-  const heating = await send<Equipment>('POST', '/api/equipment', { ...bodyOf(equipmentFormBody({ ...emptyEquipmentForm('property', 'heating'), installedOn: '2012', lastDoneOn: '2026-10-01' })), unitId: null })
+  const stock = { unitCount: units.filter((u) => !u.parentUnitId).length, propertyKind: 'mfh' as const }
+  const heatingForm = { ...emptyEquipmentForm('property', 'heating'), installedOn: '2012', answers: { fuel: 'gas' }, lastDone: { 'heating.maintenance': '2026-10-01' } }
+  expect(lastDoneDuties(heatingForm, stock).map((q) => q.dutyKey)).toContain('heating.maintenance')
+  const heating = await send<Equipment>('POST', '/api/equipment', { ...bodyOf(equipmentFormBody(heatingForm, stock)), unitId: null })
   const dwellings = units.filter((u) => !u.parentUnitId)
   const alarms = await send<Equipment[]>('POST', '/api/equipment/smoke-alarms', bodyOf(smokeAlarmsBody({ ...emptySmokeAlarmsForm(), counts: Object.fromEntries(dwellings.map((u) => [u.id, '2'])), lastDoneOn: '2026-03-01' }, dwellings)))
   const { items } = await s.api<{ items: DutyListItem[] }>('/api/duties')
-  expect(items.filter((d) => d.equipmentId === heating.id && d.rank !== 'info' && d.lastDoneOn === '2026-10-01').length).toBeGreaterThan(0)
+  // Nur die genannte Pflicht (Durchsicht M1): die Wartung, nicht Abgasmessung oder Kehren.
+  expect(items.filter((d) => d.equipmentId === heating.id && d.lastDoneOn === '2026-10-01').map((d) => d.dutyKey)).toEqual(['heating.maintenance'])
   for (const a of alarms) expect(items.find((d) => d.equipmentId === a.id && d.dutyKey === 'smokeAlarm.inspection')?.lastDoneOn).toBe('2026-03-01')
 })
 

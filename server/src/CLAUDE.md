@@ -1105,10 +1105,10 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
 - **Routen**: `GET/POST /api/equipment`, `PUT/DELETE /api/equipment/:id` (PUT mit `ifUnchanged`, darf die Wohnung
   wechseln), `POST /api/equipment/:id/renew` (legt das neue Gerät mit `replacesId` an, setzt beim alten `removedOn` auf
   den Vortag; 409, wenn schon ausgebaut oder ersetzt), `POST /api/equipment/smoke-alarms` (eine Zeile je Wohnung mit
-  Anzahl, in einem Schritt). Beide `POST` nehmen `lastDoneOn` („Wann zuletzt geprüft bzw. gewartet?“, Praxisrunde A):
-  vor dem Anlegen geprüft (`lastDoneOfBody`, ein Tag in der Zukunft ist 400 und legt nichts an), danach im selben Vorgang
-  als `equipment_duty_settings.lastDoneOn` je Pflicht mit Abstand eingetragen (`recordLastDone`), nicht bei
-  Informationen und nicht bei Pflichten, die nicht zutreffen. `PUT` übergeht das Feld.
+  Anzahl, in einem Schritt). Beide `POST` nehmen `lastDone` (je Pflicht ein Tag, `{ 'heating.maintenance':
+  '2026-10-01' }`, Praxisrunde A): vor dem Anlegen geprüft (`lastDoneOfBody`; eine Pflicht, die die Art nicht hat, oder
+  ein Tag in der Zukunft ist 400 und legt nichts an), danach im selben Vorgang als `equipment_duty_settings.lastDoneOn`
+  eingetragen (`recordLastDone`), nur für die genannten Pflichten. `PUT` übergeht das Feld.
 - **Verlauf, Rückgängig, Backup**: Journal und Rücksprung kennen die Tabelle; sie wandert mit Backup und Vorversion. Eine
   Wohnung mit Ausstattung lässt sich nicht in ein anderes Objekt verschieben (Wächter im Repository).
 - **Mieterhöhung**: kein eigener Weg. Vom Mieter Eingebautes ohne Erstattung schlägt das Fenster als Merkmal mit

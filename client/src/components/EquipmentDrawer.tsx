@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { api, errorText } from '../api'
 import {
   CONDITION_OPTIONS, EQUIPMENT_STALE_FIELDS, HOUSE, OWNERSHIP_OPTIONS, answerOptions, emptyEquipmentForm, equipmentFormBody, equipmentKindOptions,
-  formFromEquipment, kindForPlace, placeOptions, responsibleOptions, takesHeatingPlant, tenantOptions, withKind, type EquipmentField, type EquipmentFormState, asksLastDone } from '../equipmentForm'
+  formFromEquipment, kindForPlace, placeOptions, responsibleOptions, takesHeatingPlant, tenantOptions, withKind, type EquipmentField, type EquipmentFormState, lastDoneDuties } from '../equipmentForm'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
 import { EQUIPMENT_QUESTIONS } from '../../../shared/equipment.ts'
@@ -56,6 +56,8 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
   })
   // Die Zahl der Wohnungen beantwortet Fragen wie „mindestens 6 Wohnungen?“ vor (Praxisrunde A); Zimmer zählen nicht.
   const stock = { unitCount: units.filter((u) => !u.parentUnitId).length, propertyKind }
+  // Beim Anlegen je wiederkehrender Pflicht die letzte Prüfung (Durchsicht M1); folgt den Antworten oben.
+  const lastDoneQuestions = eq ? [] : lastDoneDuties(form, stock)
   const errors = useFormError<EquipmentField>()
   const saving = useSaving()
   const toast = useToast()
@@ -68,7 +70,7 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
   if (form.heatingPlantId !== '' && !plantOptions.some((o) => o.value === form.heatingPlantId)) plantOptions.push({ value: form.heatingPlantId, label: 'Andere Anlage' })
 
   async function submit() {
-    const result = equipmentFormBody(form)
+    const result = equipmentFormBody(form, stock)
     if ('problems' in result) {
       errors.report(result.problems)
       if (result.problems.some((p) => p.field !== 'quantity' && p.field !== 'installedOn' && p.field !== 'kind' && p.field !== 'answers')) setExtrasOpen(true)
@@ -120,11 +122,6 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
         <Field label="Eingebaut seit (Jahr genügt)" width="s" {...errors.field('installedOn')} hint="Etwa 2018, 03.2018 oder 15.03.2018. Leer heißt unbekannt.">
           <input value={form.installedOn} onChange={(e) => set({ installedOn: e.target.value })} />
         </Field>
-        {!eq && asksLastDone(form.kind) && (
-          <Field label="Wann zuletzt geprüft bzw. gewartet?" width="s" hint="Leer heißt: weiß ich nicht. Dann steht die Prüfung unter „Datum der letzten Prüfung fehlt“, nicht als überfällig.">
-            <input type="date" value={form.lastDoneOn} onChange={(e) => set({ lastDoneOn: e.target.value })} />
-          </Field>
-        )}
         {spec.questions.length > 0 && (
           <fieldset className="field-group">
             <legend>Angaben, die über Prüfungen entscheiden</legend>
@@ -149,6 +146,11 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
         })}
           </fieldset>
         )}
+        {lastDoneQuestions.map((q, i) => (
+          <Field key={q.dutyKey} label={q.label} width="s" hint={i === lastDoneQuestions.length - 1 ? 'Leer heißt: weiß ich nicht. Dann steht die Prüfung unter „Datum der letzten Prüfung fehlt“, nicht als überfällig.' : undefined}>
+            <input type="date" value={form.lastDone[q.dutyKey] ?? ''} onChange={(e) => set({ lastDone: { ...form.lastDone, [q.dutyKey]: e.target.value } })} />
+          </Field>
+        ))}
         <details open={extrasOpen} onToggle={(e) => setExtrasOpen(e.currentTarget.open)}>
           <summary>Weitere Angaben</summary>
           <div className="field-group">

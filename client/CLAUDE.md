@@ -142,8 +142,9 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   erst mit „Ausgebaute zeigen“, unter jeder Wohnung ihre Zähler nur zur Ansicht. Anlegen und Bearbeiten im
   EquipmentDrawer (Feld „Wo“ wechselt zwischen Haus und Wohnung, `kindForPlace` hält die Art gültig), „Erneuern“ im
   RenewEquipmentDrawer, „Ausbauen“ öffnet den Bearbeiten-Drawer mit vorbelegtem „Ausgebaut am“. Beim Anlegen (auch
-  „Rauchwarnmelder für alle Wohnungen“) fragt das Fenster „Wann zuletzt geprüft bzw. gewartet?“ (`lastDoneOn`, nur bei
-  Arten mit Pflichten, `asksLastDone`). Die Fragen, die über Pflichten entscheiden, stehen offen im Fieldset „Angaben, die
+  „Rauchwarnmelder für alle Wohnungen“) fragt das Fenster je wiederkehrender Pflicht nach der letzten Prüfung
+  („Zuletzt: Abgasmessung“ …, `lastDoneDuties` über `dutiesOf` mit den Antworten des Formulars; ohne Austausch; bei genau
+  einer Pflicht „Wann zuletzt geprüft bzw. gewartet?“). Ein Tag für alle setzte die Wartung auch als Abgasmessung. Die Fragen, die über Pflichten entscheiden, stehen offen im Fieldset „Angaben, die
   über Prüfungen entscheiden“; „Weiß ich nicht“ bei den Fragen nach der Zahl der Wohnungen nennt die Antwort aus den
   angelegten Wohnungen („Ja, laut 6 Wohnungen“, `answerOptions` mit `UNIT_COUNT_ANSWERS`, nicht bei `etw`), so wie
   `dutiesOf` ohne Antwort rechnet. „Zuständig“ nennt die Vorgabe nur einmal (`responsibleOptions`). Alle Auswahlfelder

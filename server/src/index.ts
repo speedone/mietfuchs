@@ -109,6 +109,7 @@ import { planTaxDocuments } from './taxDocuments.ts'
 import { clearLockedPending, keepLocked, keepLockedPending, keptLockedNote, type LockedRow, lockedRows, readLockedPending } from './retention.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
 import { DutySettingError, lastDoneOfBody, listDutySettings, recordLastDone, saveDutySetting } from './db/dutySettings.ts'
+import { isEquipmentKind } from '../../shared/equipment.ts'
 import { byNextDue, propertyDuties } from './duties.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { costsByUnit, costsByUnitCsv } from './costsByUnit.ts'
@@ -1913,7 +1914,7 @@ app.post('/api/equipment', async (req, res) => {
     // An einer Wohnung ergibt sich das Objekt aus ihr; nennt die Anfrage eines, muss es passen.
     const named = (typeof req.query.property === 'string' && req.query.property !== '') || (typeof body.propertyId === 'string' && body.propertyId !== '')
     const atUnit = typeof body.unitId === 'string' && body.unitId !== ''
-    const lastDone = lastDoneOfBody(body, today())
+    const lastDone = lastDoneOfBody(body, isEquipmentKind(body.kind) ? body.kind : null, today())
     const created = await insertEquipment(db, newId(), atUnit && !named ? null : await propertyOf(db, req, true), body)
     await recordLastDone(db, created.id, lastDone)
     return created
@@ -1923,7 +1924,7 @@ app.post('/api/equipment', async (req, res) => {
 app.post('/api/equipment/smoke-alarms', async (req, res) => {
   res.status(201).json(await writeData(async (db) => {
     const body = bodyObject(req)
-    const lastDone = lastDoneOfBody(body, today())
+    const lastDone = lastDoneOfBody(body, 'smokeAlarm', today())
     const created = await insertSmokeAlarms(db, await propertyOf(db, req, true), body, newId)
     for (const e of created) await recordLastDone(db, e.id, lastDone)
     return created

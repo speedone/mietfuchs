@@ -3,7 +3,7 @@ import type { Equipment, RentFeature, Tenancy, Unit } from '../../shared/types.t
 import {
   CONDITION_OPTIONS, OWNERSHIP_OPTIONS, answerOptions, emptyEquipmentForm, emptySmokeAlarmsForm, equipmentAreas, equipmentFormBody,
   equipmentKindOptions, formFromEquipment, smokeAlarmUnits, historyOf, parsePartialDate, partialDateLabel, removedCount, renewBody, renewFormOf,
-  asksLastDone, responsibleOptions, smokeAlarmsBody, tenantFixtureFeatures, withKind,
+  lastDoneDuties, responsibleOptions, smokeAlarmsBody, tenantFixtureFeatures, withKind,
   placeOptions,
 } from './equipmentForm'
 
@@ -77,16 +77,26 @@ describe('Formular eines Geräts', () => {
   it('schickt die Bezeichnung der Art, wenn keine eigene eingetragen ist, und Geleertes als null', () => {
     const r = equipmentFormBody({ ...emptyEquipmentForm('unit', 'kitchen'), installedOn: '2018' })
     if (!('body' in r)) return expect.fail(`Erwartet war ein Rumpf, gemeldet: ${r.problems.map((p) => p.text).join(' ')}`)
-    expect(r.body).toMatchObject({ kind: 'kitchen', label: 'Küche', quantity: 1, installedOn: '2018', removedOn: null, ownership: null, manufacturer: null, answers: {}, lastDoneOn: null })
+    expect(r.body).toMatchObject({ kind: 'kitchen', label: 'Küche', quantity: 1, installedOn: '2018', removedOn: null, ownership: null, manufacturer: null, answers: {}, lastDone: {} })
   })
 
-  // Praxisrunde A: beim Anlegen die letzte Prüfung bzw. Wartung; leer heißt „weiß ich nicht“. Gefragt nur bei Arten mit Prüfpflicht.
-  it('fragt beim Anlegen nach der letzten Prüfung, nur bei Arten mit Prüfpflicht', () => {
-    const r = equipmentFormBody({ ...emptyEquipmentForm('property', 'heating'), lastDoneOn: '2026-10-01' })
-    expect('body' in r && r.body.lastDoneOn).toBe('2026-10-01')
-    expect(asksLastDone('heating')).toBe(true)
-    expect(asksLastDone('smokeAlarm')).toBe(true)
-    expect(asksLastDone('kitchen')).toBe(false)
+  // Praxisrunde A, Durchsicht M1: beim Anlegen je wiederkehrender Pflicht die letzte Prüfung; leer heißt „weiß ich nicht“.
+  // Ein Tag für alle setzte mit der Wartung auch Abgasmessung und Kehren, mit der Zwischenprüfung die Hauptprüfung.
+  it('fragt beim Anlegen je Pflicht nach der letzten Prüfung, bei genau einer mit einem Feld', () => {
+    const stock = { unitCount: 6, propertyKind: 'mfh' as const }
+    const gas = { ...emptyEquipmentForm('unit', 'gasHeater'), installedOn: '2012', answers: { fuel: 'gas' } }
+    const asked = lastDoneDuties(gas, stock)
+    expect(asked.map((d) => d.dutyKey)).toEqual(expect.arrayContaining(['heating.measurement', 'heating.maintenance']))
+    expect(asked.find((d) => d.dutyKey === 'heating.maintenance')?.label).toBe('Zuletzt: Wartung der Heizung')
+    const r = equipmentFormBody({ ...gas, lastDone: { 'heating.maintenance': '2026-10-01', 'heating.measurement': '' } }, stock)
+    expect('body' in r && r.body.lastDone).toEqual({ 'heating.maintenance': '2026-10-01' })
+    expect(lastDoneDuties({ ...emptyEquipmentForm('property', 'elevator'), installedOn: '2010' }, stock).map((d) => d.dutyKey)).toEqual(['elevator.main', 'elevator.interim'])
+    const smoke = lastDoneDuties({ ...emptyEquipmentForm('unit', 'smokeAlarm'), installedOn: '2017' }, stock)
+    expect(smoke).toEqual([{ dutyKey: 'smokeAlarm.inspection', label: 'Wann zuletzt geprüft bzw. gewartet?' }])
+    expect(lastDoneDuties(emptyEquipmentForm('unit', 'kitchen'), stock)).toEqual([])
+    // Eine Pflicht, die nicht mehr gefragt ist (andere Antwort), geht nicht mit.
+    const oil = equipmentFormBody({ ...emptyEquipmentForm('unit', 'kitchen'), lastDone: { 'heating.maintenance': '2026-10-01' } }, stock)
+    expect('body' in oil && oil.body.lastDone).toEqual({})
   })
 
   // Durchsicht S2: wie der Server, ein Ausbau zählt bis zum Letzten, ein Einbau ab dem Ersten (shared/equipment.ts).
@@ -184,10 +194,10 @@ describe('Rauchwarnmelder für alle Wohnungen', () => {
   it('legt nur Wohnungen mit Anzahl an und verlangt mindestens eine', () => {
     const r = smokeAlarmsBody({ ...emptySmokeAlarmsForm(), counts: { u1: '3', u2: '' }, installedOn: '2017' }, units)
     if (!('body' in r)) return expect.fail('Erwartet war ein Rumpf')
-    expect(r.body).toEqual({ installedOn: '2017', ownership: null, lastDoneOn: null, units: [{ unitId: 'u1', quantity: 3 }] })
+    expect(r.body).toEqual({ installedOn: '2017', ownership: null, lastDone: {}, units: [{ unitId: 'u1', quantity: 3 }] })
     // Praxisrunde A: die letzte Prüfung gilt für alle Melder; leer heißt „weiß ich nicht“.
     const known = smokeAlarmsBody({ ...emptySmokeAlarmsForm(), counts: { u1: '3' }, lastDoneOn: '2026-03-01' }, units)
-    expect('body' in known && known.body.lastDoneOn).toBe('2026-03-01')
+    expect('body' in known && known.body.lastDone).toEqual({ 'smokeAlarm.inspection': '2026-03-01' })
     const none = smokeAlarmsBody(emptySmokeAlarmsForm(), units)
     if (!('problems' in none)) return expect.fail('Erwartet war eine Meldung')
     expect(none.problems[0].field).toBe('counts')

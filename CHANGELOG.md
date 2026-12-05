@@ -14,7 +14,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Therme und Wärmepumpe die Heizanlage. „Erneuern“ legt das neue Gerät an und hält das alte als ausgebaut fest, die Zeile
   nennt den Verlauf („seit 2016, erneuert 01.03.2025“); Ausgebautes steht erst auf Wunsch da. „+ Rauchwarnmelder für alle
   Wohnungen anlegen“ nimmt die Anzahl je Wohnung in einem Schritt auf und nennt, was das Landesrecht des Objekts verlangt.
-  Beim Anlegen fragt Mietfuchs „Wann zuletzt geprüft bzw. gewartet?“; die Fragen, die über Prüfungen entscheiden, stehen
+  Beim Anlegen fragt Mietfuchs je Prüfung, wann sie zuletzt stattfand (leer heißt unbekannt); die Fragen, die über Prüfungen entscheiden, stehen
   offen im Fenster, und „Mindestens 6 Wohnungen?“ bzw. „Mehr als 2 Wohnungen?“ beantworten die angelegten Wohnungen
   (überschreibbar). Ohne Wohnungen führt die Seite zuerst zu „Wohnung anlegen“. Unter jeder Wohnung stehen ihre Zähler zur Ansicht. Im Fenster „Mieterhöhung“ steht die Ausstattung der Wohnung; vom
   Mieter Eingebautes ohne Erstattung lässt sich als Merkmal eintragen, das bei der Vergleichsmiete außer Betracht bleibt.
