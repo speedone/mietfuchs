@@ -146,8 +146,10 @@ export function smokeAlarmLawSentence(state: FederalState | null | undefined, da
   if (!state) return SMOKE_ALARM_NATIONWIDE
   const param = SMOKE_ALARM_BY_STATE[state]
   const v = valueAt(param, day)
+  // Doppelpunkt statt Satzbau (Durchsicht M1): Die Registertexte sind Aufzählungen im Wortlaut der Gesetze, mit Einschüben
+  // („es sei denn …“) und in Einzahl oder Mehrzahl; nur so trägt jeder Text den Satz.
   const operation = v.operation === null
-    ? 'Wer die Betriebsbereitschaft sicherstellt, regelt das Gesetz nicht.'
-    : `Die Betriebsbereitschaft stellen ${v.operation} sicher.`
-  return `${v.norm}: Rauchwarnmelder in ${v.rooms}. ${operation}`
+    ? 'Wer für die Betriebsbereitschaft sorgt, regelt das Gesetz nicht.'
+    : `Für die Betriebsbereitschaft sorgen: ${v.operation}.`
+  return `${v.norm}: Rauchwarnmelder verlangt für: ${v.rooms}. ${operation}`
 }
