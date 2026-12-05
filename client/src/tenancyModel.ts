@@ -117,12 +117,13 @@ export function buildPersonHistory(
 
 // Die Staffeln am Mietverhältnis, die nach Monat gelten. Der Ort für Meldungen („Kaltmiete, Zeile 2“) und die
 // Beschriftung des Felds, je Staffel eindeutig (Screenreader, Tests).
-export type ScheduleKind = 'baseRent' | 'prepayment' | 'flatRate' | 'heatingPrepayment'
+export type ScheduleKind = 'baseRent' | 'prepayment' | 'flatRate' | 'heatingPrepayment' | 'parkingRent'
 const SCHEDULES: Record<ScheduleKind, { name: string; label: string }> = {
   baseRent: { name: 'Kaltmiete', label: 'Kaltmiete gültig ab' },
   prepayment: { name: 'Vorauszahlung', label: 'Vorauszahlung gültig ab' },
   flatRate: { name: 'Pauschale', label: 'Pauschale gültig ab' },
   heatingPrepayment: { name: 'Heizvorauszahlung', label: 'Heizvorauszahlung gültig ab' },
+  parkingRent: { name: 'Stellplatz', label: 'Stellplatzmiete gültig ab' },
 }
 export const scheduleLabel = (kind: ScheduleKind): string => SCHEDULES[kind].label
 

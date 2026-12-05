@@ -6,6 +6,7 @@ import { everRented } from '../../../shared/unitUsage.ts'
 import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, usesSelf, connectionSummary, connectionTypes, setConnected, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, type UnitField, type UnitForm } from '../unitForm'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
+import { PARKING_HINTS, PARKING_OPTIONS, parkingBody, parkingFormOf, type ParkingForm } from '../parkingForm'
 import { amountGroups, COST_MODEL_QUESTION, costModelSaveQuestions, partialFlatRateNote, FLAT_RATE_TAKEOVER_LABEL, FLAT_RATE_TAKEOVER_TEXT, offersFlatRateTakeover, offersPrepaymentTakeback, PREPAYMENT_TAKEBACK_LABEL, prepaymentTakebackText, takeBackAsPrepayment, takeOverAsFlatRate } from '../costModelForm'
 import { prepaymentSplitHint, separateHeatingFor, separateHeatingPlant } from '../heatingSettlementView'
 import { settlesHeating } from '../../../shared/heatingModel.ts'
@@ -57,7 +58,7 @@ type Props = {
   reload: () => Promise<void>
 } & FocusProps
 
-type TenancyForm = {
+type TenancyForm = ParkingForm & {
   id?: string
   unitId: string
   tenantName: string
@@ -115,6 +116,8 @@ const EMPTY_TENANCY_EXTRA = {
   costModel: 'settlement' as CostModel, heatingModel: 'settlement' as HeatingModel, selfSupplyKind: '' as SelfSupplyKind | '',
   flatRates: [] as { from: string; amount: string }[],
   heatingPrepayments: [] as { from: string; amount: string }[],
+  // Stellplatz am Mietverhältnis (#829)
+  ...parkingFormOf({}),
   rentDue: EMPTY_RENT_DUE,
   rentKind: '' as RentKindChoice,
   rentIncreaseExcluded: '' as ExclusionChoice,
@@ -177,6 +180,7 @@ function tenancyToForm(t: Tenancy): TenancyForm {
       from: scheduleMonthText(p.from),
       amount: (p.monthlyCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }),
     })),
+    ...parkingFormOf(t),
     stamp: tenancyStamp(t),
   }
 }
@@ -482,8 +486,10 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     const flat = buildSchedule(showsFlatRates(tenForm.costModel, tenForm.heatingModel) ? tenForm.flatRates : [], tenForm.start, 'flatRate')
     // Heizung PR 5: die Heizstaffel neben der übrigen Vorauszahlung (nach dem Aufteilen, Entwurf 3.1).
     const heat = buildSchedule(tenForm.heatingPrepayments, tenForm.start, 'heatingPrepayment')
-    const scheduleProblems = [rents, pre, heat, flat].flatMap((r) => ('problems' in r ? r.problems : []))
-    if ('problems' in rents || 'problems' in pre || 'problems' in flat || 'problems' in heat) {
+    // #829: der Stellplatz, als eigener Posten mit seiner Staffel.
+    const parking = parkingBody(tenForm, tenForm.start)
+    const scheduleProblems = [rents, pre, heat, flat, parking].flatMap((r) => ('problems' in r ? r.problems : []))
+    if ('problems' in rents || 'problems' in pre || 'problems' in flat || 'problems' in heat || 'problems' in parking) {
       tenErrors.report(scheduleProblems)
       return
     }
@@ -550,6 +556,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
       selfSupplyKind: tenForm.heatingModel === 'selfSupply' && tenForm.selfSupplyKind !== '' ? tenForm.selfSupplyKind : null,
       flatRates,
       heatingPrepayments: heating,
+      ...parking.body,
       // Laienprobe B1: Hat sich der Stand inzwischen geändert, lehnt der Server ab, statt ihn zu ersetzen.
       ...(tenForm.stamp ? { ifUnchanged: tenForm.stamp } : {}),
     })
@@ -1092,6 +1099,40 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                 <button className="btn small secondary field-add" onClick={() => setTenForm({ ...tenForm, flatRates: [...(tenForm.flatRates.length > 0 ? tenForm.flatRates : [{ from: '', amount: '' }]), { from: '', amount: '' }] })}>+ Änderung ab Monat …</button>
               </div>
             )}
+
+            <div className="field-group">
+              <div className="field-group-label">Stellplatz</div>
+              <Field label="Stellplatz oder Garage" hint={tenForm.parking === '' ? 'Nur für einen Stellplatz, den derselbe Mieter mit der Wohnung mietet. Eine Garage mit eigenem Vertrag ist eine eigene Einheit.' : PARKING_HINTS[tenForm.parking]}>
+                <select value={tenForm.parking} onChange={(e) => setTenForm({ ...tenForm, parking: PARKING_OPTIONS.find((o) => o.value === e.target.value)?.value ?? '' })}>
+                  {PARKING_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </Field>
+              {tenForm.parking !== '' && (
+                <Field label="Bezeichnung des Stellplatzes" hint="Etwa „Garage 3“ oder „Stellplatz hinter dem Haus“.">
+                  <input value={tenForm.parkingLabel} maxLength={100} onChange={(e) => setTenForm({ ...tenForm, parkingLabel: e.target.value })} />
+                </Field>
+              )}
+              {tenForm.parking === 'separate' && (() => {
+                const rows = tenForm.parkingRents.length > 0 ? tenForm.parkingRents : [{ from: '', amount: '' }]
+                return (
+                  <>
+                    {rows.map((p, i, alle) => (
+                      <div className="staffel-row" key={i}>
+                        <MonthField label={scheduleLabel('parkingRent')} placeholder={startsSchedule(alle, i) ? 'ab Einzug' : undefined} value={p.from} start={tenForm.start} today={localToday()} {...tenErrors.field(scheduleField('parkingRent', i, 'from'))} onChange={(from) => setTenForm({ ...tenForm, parkingRents: alle.map((x, k) => (k === i ? { ...x, from } : x)) })} />
+                        <Field label="Stellplatzmiete €/Monat" {...tenErrors.field(scheduleField('parkingRent', i, 'amount'))}>
+                          <input inputMode="decimal" value={p.amount} placeholder="z. B. 50,00" onChange={(e) => setTenForm({ ...tenForm, parkingRents: alle.map((x, k) => (k === i ? { ...x, amount: e.target.value } : x)) })} />
+                        </Field>
+                        {alle.length > 1
+                          ? <button className="icon-btn danger" title="Zeile entfernen" aria-label="Zeile entfernen" onClick={() => { tenErrors.clear(); setTenForm({ ...tenForm, parkingRents: alle.filter((_, k) => k !== i) }) }}>🗑</button>
+                          : <span />}
+                      </div>
+                    ))}
+                    <PartialMonthNote rows={tenForm.parkingRents} start={tenForm.start} end={tenForm.end} kind="parkingRent" />
+                    <button className="btn small secondary field-add" onClick={() => setTenForm({ ...tenForm, parkingRents: [...rows, { from: '', amount: '' }] })}>+ Änderung ab Monat …</button>
+                  </>
+                )
+              })()}
+            </div>
 
             {(() => {
               // Bei getrennter Heizkostenabrechnung gehört zu jedem Mietverhältnis seine Heizvorauszahlung,

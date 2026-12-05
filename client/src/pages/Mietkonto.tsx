@@ -772,6 +772,12 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                         <td className="num">{fmtEuro(r.flatRateYearCents)}</td>
                       </tr>
                     )}
+                    {r.parkingRentYearCents !== undefined && (
+                      <tr>
+                        <td>Stellplatz (eigener Posten, ohne Abrechnung)</td>
+                        <td className="num">{fmtEuro(r.parkingRentYearCents)}</td>
+                      </tr>
+                    )}
                     <tr>
                       <td><strong>Soll {year} (brutto)</strong></td>
                       <td className="num"><strong>{fmtEuro(r.sollYearCents)}</strong></td>

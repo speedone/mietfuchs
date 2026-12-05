@@ -275,3 +275,16 @@ describe('Hinweise zum Zugeflossenen (#312 PR 3)', () => {
     expect(formerYearsText({ ...rep, year: 2026 })).toMatch(/^800,00\s€ Miete für frühere Jahre sind 2026 eingegangen \(darin 200,00\s€ Umlagen\)\./)
   })
 })
+
+test('#829: der Stellplatz als eigener Posten steht als „davon“ unter 15/18, Ist und Soll; ohne ihn keine Zeile', () => {
+  const t = tenancy({ rentCents: 783000, allocationsCents: 240000, parkingCents: 63000 })
+  const mit = incomeTable(report({ baseRentSollCents: 783000, parkingRentSollCents: 63000, received: received([t]) }))
+  const row = mit.rows.find((r) => r.key === 'parking')
+  expect(row).toMatchObject({ label: 'davon Stellplätze (eigener Posten)', paidCents: 63000, sollCents: 63000, sub: true })
+  expect(mit.rows.map((r) => r.key).indexOf('parking')).toBeLessThan(mit.rows.map((r) => r.key).indexOf('allocations'))
+  const ohne = incomeTable(report({ received: received([tenancy({ rentCents: 720000 })]) }))
+  expect(ohne.rows.some((r) => r.key === 'parking')).toBe(false)
+  // An Angehörige vermietet: deren Stellplatz zählt in Zeile 19, nicht im „davon“ unter 15/18; das Soll der übrigen ist unbekannt.
+  const rel = incomeTable(report({ parkingRentSollCents: 63000, received: received([t, tenancy({ tenancyId: 't2', relative: true, rentCents: 100000, parkingCents: 5000 })]) }))
+  expect(rel.rows.find((r) => r.key === 'parking')).toMatchObject({ paidCents: 63000, sollCents: null })
+})

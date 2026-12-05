@@ -86,3 +86,10 @@ export function incomeLines(report: Pick<TaxReport, 'income'>): IncomeLineAmount
   }
   return out
 }
+
+// Der Stellplatz als eigener Posten (#829), als „davon“ zur Miete ohne Umlagen der übrigen (Zeile 15/18); der der
+// Angehörigen steckt in ihrer Zeile 19. Eine eigene Funktion statt eines Felds von `IncomeLineAmounts`, damit die
+// Gesamtsicht über alle Objekte (taxOverview.ts) unverändert bleibt. 0 ohne `received` oder ohne Stellplatz.
+export function parkingIncome(report: Pick<TaxReport, 'income'>): number {
+  return (report.income.received?.byTenancy ?? []).filter((t) => !t.relative).reduce((a, t) => a + (t.parkingCents ?? 0), 0)
+}

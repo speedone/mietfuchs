@@ -15,7 +15,7 @@
 //   Durchsicht S4); jede „davon“-Zeile gehört nur zu ihrer Zeile.
 import type { TaxReceived, TaxReport } from './types'
 import { anlageVLines, type Line } from './anlageV'
-import { incomeLines } from '../../shared/taxIncomeLines.ts'
+import { incomeLines, parkingIncome } from '../../shared/taxIncomeLines.ts'
 import { fmtDate, fmtEuro } from './api'
 import { germanDate, LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
 import { estgShortPeriodDays } from '../../shared/law/estg.ts'
@@ -27,7 +27,7 @@ export const SHORT_PERIOD_DAYS = valueAt(estgShortPeriodDays, LAW_AS_OF)
 export const OLD_LEASE_UNTIL = germanDate(bgbRentDueAtStart.versions.find((v) => v.value === false)?.validTo ?? '')
 
 export type IncomeRowKey =
-  | 'homes' | 'inclusive' | 'unallocated' | 'relatives' | 'allocations' | 'flatRate'
+  | 'homes' | 'inclusive' | 'unallocated' | 'parking' | 'relatives' | 'allocations' | 'flatRate'
   | 'settlement' | 'relativesAllocations' | 'relativesSettlement' | 'formerYears' | 'formerYearsAllocations'
 
 export type IncomeRow = {
@@ -80,6 +80,8 @@ export function incomeTable(report: TaxReport): IncomeTable {
     make('homes', 'Mieteinnahmen ohne Umlagen', L ? L.homes : null, inc.baseRentSollCents - S.sollRentCents, false, [i?.homes, i?.otherRooms]),
     make('inclusive', 'davon Inklusivmieten (Nebenkosten eingeschlossen)', L ? L.inclusive : null, inc.inclusiveRentSollCents - S.sollInclusiveRentCents, true),
     make('unallocated', 'davon ohne vereinbarte Miete (Überzahlung)', L ? L.unallocated : null, null, true),
+    // #829: Mit Angehörigen ist das Soll der übrigen ohne deren Stellplatz nicht bekannt.
+    make('parking', 'davon Stellplätze (eigener Posten)', L ? parkingIncome(report) : null, rel ? null : inc.parkingRentSollCents ?? 0, true),
   ]
   if (rel) rows.push(make('relatives', 'Mieteinnahmen ohne Umlagen, an Angehörige vermietet', L ? L.relatives : null, S.sollRentCents, false, [i?.relatives]))
   rows.push(

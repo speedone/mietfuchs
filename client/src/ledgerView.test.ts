@@ -46,6 +46,9 @@ describe('Mietkonto: Übertrag, Stand zum Jahresende und offene Teile (#281)', (
     const teil: RentMonth = { ...month(1, 80000, 'partial'), baseRentCents: 60000, prepaymentCents: 20000, paidCents: 30000, openPrepaymentCents: 0, openRentCents: 50000 }
     expect(plain(openPartsText(teil))).toBe('offen: Vorauszahlung 0,00 €, Kaltmiete 500,00 €')
     expect(plain(openPartsText({ ...teil, flatRateCents: 5000 }))).toBe('offen: Vorauszahlung 0,00 €, Kaltmiete und Pauschale 500,00 €')
+    // #829: der Stellplatz als eigener Posten ist Teil der festen Miete.
+    expect(plain(openPartsText({ ...teil, parkingRentCents: 5000 }))).toBe('offen: Vorauszahlung 0,00 €, Kaltmiete und Stellplatz 500,00 €')
+    expect(plain(openPartsText({ ...teil, flatRateCents: 5000, parkingRentCents: 5000 }))).toBe('offen: Vorauszahlung 0,00 €, Kaltmiete, Pauschale und Stellplatz 500,00 €')
     expect(plain(openPartsText({ ...teil, baseRentCents: 0, flatRateCents: 60000 }))).toBe('offen: Vorauszahlung 0,00 €, Pauschale 500,00 €')
     expect(plain(openPartsText(month(1, 80000, 'paid')))).toBeNull()
     expect(plain(openPartsText(month(1, 80000, 'open')))).toBeNull()
