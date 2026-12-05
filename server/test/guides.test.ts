@@ -68,7 +68,7 @@ const CLOSED_ISSUES: readonly number[] = [97, 99, 210, 218]
 // ---------- Aufbau ----------
 
 test('Anleitungen: die Vermietungsarten aus #164 und der Abrechnungszeitraum (#208), jede mit allen fünf Abschnitten', () => {
-  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup', 'smokeAlarms'])
+  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'mixedUseHouse', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup', 'smokeAlarms'])
   const titles = ids.map((id) => GUIDES[id].title)
   assert.equal(new Set(titles).size, titles.length, 'doppelter Titel')
   for (const id of ids) {
@@ -362,6 +362,35 @@ const checks: Record<GuideId, () => void | Promise<void>> = {
       '70', '50 m²', '0 m²', eur(120000), eur(share(r, 'ta', 'gs')), eur(share(r, 'tb', 'gs')),
       eur(60000), eur(share(r, 'tg', 'muell')), eur(share(r, 'ta', 'muell2')),
     ], 'garage')
+  },
+  // #697 Punkt 4: Laden als Einheit mit Fläche und 0 Personen, nach Personen nur die Wohnungen, eigene Position nur für den Laden
+  mixedUseHouse: () => {
+    const r = settle(source({
+      units: [rented('a', 80), rented('b', 70), rented('laden', 50)],
+      tenancies: [tenancy('ta', 'a', '2020-01-01', null, 2), tenancy('tb', 'b', '2020-01-01', null, 1), tenancy('tl', 'laden', '2020-01-01', null, 0)],
+      costItems: [
+        item('gs', { amountCents: 200000 }),
+        item('muell', { category: 'Müllabfuhr', amountCents: 60000, key: 'persons', participantUnitIds: ['a', 'b'] }),
+        item('behaelter', { category: 'Müllabfuhr', amountCents: 24000, key: 'area', participantUnitIds: ['laden'] }),
+      ],
+    }))
+    const rowsOf = (res: ComputedSettlement, id: string) => res.statements.find((st) => st.tenancyId === id)?.rows ?? []
+    assert.ok(!rowsOf(r, 'tl').some((x) => x.costItemId === 'muell' && x.shareCents !== 0), 'der Laden trägt von den Personenpositionen nichts')
+    assert.ok(!rowsOf(r, 'ta').some((x) => x.costItemId === 'behaelter' && x.shareCents !== 0), 'die Wohnungen tragen den Behälter des Ladens nicht')
+    assert.equal(share(r, 'tl', 'behaelter'), 24000)
+    assert.ok(!r.notices.some((n) => n.code === 'basis.tenancy-no-persons'), 'ohne den Laden an den Personenpositionen keine Warnung zur Personenzahl')
+    // Ist der Laden mit 0 Personen beteiligt, warnt die Abrechnung (so steht es im Schritt)
+    const all = settle(source({
+      units: [rented('a', 80), rented('laden', 50)],
+      tenancies: [tenancy('ta', 'a', '2020-01-01', null, 2), tenancy('tl', 'laden', '2020-01-01', null, 0)],
+      costItems: [item('muell', { category: 'Müllabfuhr', amountCents: 60000, key: 'persons' })],
+    }))
+    assert.ok(all.notices.some((n) => n.code === 'basis.tenancy-no-persons'))
+    assert.ok(!rowsOf(all, 'tl').some((x) => x.costItemId === 'muell' && x.shareCents !== 0))
+    inOrder(GUIDES.mixedUseHouse.example, [
+      '80', '70 m²', '50 m²', '200 m²', eur(200000), eur(share(r, 'ta', 'gs')), eur(share(r, 'tb', 'gs')), eur(share(r, 'tl', 'gs')),
+      eur(60000), '2', '1', eur(share(r, 'ta', 'muell')), eur(share(r, 'tb', 'muell')), eur(share(r, 'tl', 'behaelter')),
+    ], 'mixedUseHouse')
   },
   flatRate: () => {
     const r = settle(source({
@@ -1130,4 +1159,19 @@ test('#765: Anleitungen nennen Frage nach den Nebenkosten, Art der Miete und Kar
   assert.match(all, /„Wie zahlt der Mieter die Nebenkosten\?“ mit „in der Miete enthalten/)
   assert.match(all, /unter „Weitere Angaben“ die „Art der Miete“/)
   assert.match(all, /„Hinweise“/)
+})
+
+test('#697, #316: Anleitung „Haus mit Laden, Praxis oder Büro“ nennt § 578 BGB, den Vorwegabzug mit den im Original gelesenen Urteilen, die Umsatzsteuer mit Norm und die Lücken', () => {
+  const g = GUIDES.mixedUseHouse
+  const norms = g.caveats.map((c) => c.norm ?? '').join(' | ')
+  assert.match(norms, /§ 578 Abs\. 1 und 2 BGB; BGH XII ZR 22\/07/)
+  assert.match(norms, /VIII ZR 45\/10.*VIII ZR 93\/15.*VIII ZR 79\/16/)
+  assert.match(norms, /§ 27 Abs\. 38 Nr\. 1 UStG/)
+  // nicht im Original gelesen (Spezifikation 17.3): nie als Quelle
+  for (const unread of ['VIII ZR 78/05', 'VIII ZR 251/05', 'C-332/14']) assert.ok(!JSON.stringify(g).includes(unread), unread)
+  const vat = g.caveats.find((c) => /Umsatzsteuer/.test(c.text)) ?? assert.fail('kein Hinweis zur Umsatzsteuer')
+  assert.match(vat.text, /Mietfuchs stellt keine Rechnung mit Umsatzsteuer aus/)
+  assert.match(vat.text, /Mietfuchs rechnet mit Ihren Angaben und ersetzt keine Steuerberatung\./)
+  assert.match(vat.text, /ab 01\.01\.2027 eine E-Rechnung/)
+  assert.deepEqual(g.gaps.map((x) => x.issue), [697, 697, 316])
 })

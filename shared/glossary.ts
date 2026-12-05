@@ -15,7 +15,7 @@
 // nach Verbrauch“) sind gewählt und bleiben stehen.
 import { bgbHeatDeliverySwitch, bgbIndexRent, bgbObjectionMonths, bgbRentCap, bgbRentDueAtStart, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbRentSurveyUpdateYears, bgbStaggeredRent } from './law/bgb-betrkv.ts'
 import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvDhwAreaFormula, hkvDhwFactors, hkvDhwVolumeFormula, hkvEstimateThreshold, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit } from './law/heizkostenv.ts'
-import { dayBefore as dayBeforeIso, germanDate, LAW_AS_OF, onlyVersion, shiftMonths, valueAt } from './law/register.ts'
+import { dayAfter as dayAfterIso, dayBefore as dayBeforeIso, eventPeriodEnd, germanDate, LAW_AS_OF, onlyVersion, shiftMonths, valueAt } from './law/register.ts'
 import { practiceEvaporatorWindow, practiceMeterRestHigh, practiceVpiSeries } from './law/practice.ts'
 import { messevCalibrationYears } from './law/messev.ts'
 import { OPERATING_POWER_HANDLING_LABELS, OPERATING_POWER_HANDLING_QUESTION } from './operatingPower.ts'
@@ -25,7 +25,7 @@ import { COMBINED_LINE_NORM, COMBINED_LINE_RISK, INCLUDES_WATER_LABEL, INCLUDES_
 import { co2CutMissing, co2DistrictEtsNew, co2EbevFactors, co2FirstPeriodStart, co2HalfSplit, co2HalfSplitTwoFamily, co2NonResidential, co2Restriction, co2RoundingDecimals, co2SelfSupply, co2StageTable, halfSplitBioFirstDay, halfSplitEnactedOn, halfSplitFirstDay } from './law/co2kostaufg.ts'
 import { bioCapFrom, gmodgHeating43 } from './law/gmodg.ts'
 import { estgAcquisitionRelated, estgCheapRent, estgShortPeriodDays, yearsWord } from './law/estg.ts'
-import { ustgSmallBusiness } from './law/ustg.ts'
+import { ustgAdvanceReturnDay, ustgEInvoiceTolerance, ustgEInvoiceTransition, ustgInvoiceDueMonths, ustgSmallBusiness, ustgStandardRate } from './law/ustg.ts'
 import { betrsichvElevatorMain, din14676Inspection } from './law/maintenance.ts'
 import { SUBSTANCE_DAMAGE_CONDITION, TENANT_USE_NOT_CULPABLE } from './damages.ts'
 
@@ -46,6 +46,20 @@ const SHORT_DAYS = valueAt(estgShortPeriodDays, LAW_AS_OF)
 const OLD_LEASE_UNTIL = germanDate(bgbRentDueAtStart.versions.find((v) => v.value === false)?.validTo ?? '')
 // Garage und Umsatzsteuer (#323): die Grenzen der Kleinunternehmerregelung nach § 19 Abs. 1 UStG.
 const SMALL = valueAt(ustgSmallBusiness, LAW_AS_OF)
+// E-Rechnung für die Abrechnung 2026 (#316, Stufe 0): Termine aus § 27 Abs. 38 UStG, die Frist nach § 14 Abs. 2 Satz 2, die
+// Duldung der Verwaltung und die Frist der Voranmeldung, alle aus dem Register. Das Beispiel rechnet mit dem Regelsatz im
+// Dezember 2026 und 2.400 € netto (Beispielzahl).
+const E_INVOICE = valueAt(ustgEInvoiceTransition, LAW_AS_OF)
+const OTHER_INVOICE_UNTIL = germanDate(E_INVOICE.otherInvoiceUntil)
+const E_INVOICE_FROM = germanDate(dayAfterIso(E_INVOICE.otherInvoiceUntil))
+const E_TOLERANCE_UNTIL = germanDate(valueAt(ustgEInvoiceTolerance, LAW_AS_OF))
+const INVOICE_DUE = valueAt(ustgInvoiceDueMonths, LAW_AS_OF)
+const INVOICE_DUE_WORD = ({ 6: 'sechs' } as Readonly<Record<number, string>>)[INVOICE_DUE] ?? String(INVOICE_DUE)
+// Die Frist für die Miete Dezember 2026, gerechnet vom letzten Tag dieses Monats (Auslegung, Spezifikation 0.1)
+const INVOICE_DUE_DECEMBER = germanDate(eventPeriodEnd(E_INVOICE.otherInvoiceUntil, INVOICE_DUE))
+const RETURN_DAY = valueAt(ustgAdvanceReturnDay, LAW_AS_OF)
+const E_EXAMPLE_NET_EURO = 2400
+const E_EXAMPLE_VAT_EURO = (E_EXAMPLE_NET_EURO * valueAt(ustgStandardRate, E_INVOICE.otherInvoiceUntil)) / 100
 
 // Allgemeinverbrauch (#98): Schwelle der Warnung bei ganz gemessener Gruppe.
 const REST_HIGH = valueAt(practiceMeterRestHigh, LAW_AS_OF)
@@ -292,6 +306,39 @@ export const GLOSSARY = {
     ],
     norm: '§ 4 Nr. 12 Satz 2, § 19 Abs. 1 und 2 UStG; Abschnitt 4.12.2 Abs. 3 UStAE (Nebenleistung)',
     needed: 'Nur wenn Sie eine Garage oder einen Stellplatz an jemanden vermieten, der nicht zugleich bei Ihnen eine Wohnung im selben Gebäudekomplex oder in unmittelbarer Nähe mietet. Nach Auffassung der Finanzverwaltung ist es auch dann keine Nebenleistung, wenn ein anderer den Stellplatz mietet als die Wohnung, selbst ein Angehöriger im selben Haushalt. Mietfuchs rechnet keine Umsatzsteuer und weist sie auf der Abrechnung nicht aus. Ob Umsatzsteuer anfällt und was Sie dem Finanzamt dafür erklären müssen, klären Sie bitte mit Ihrem Steuerberater. Im Vordruck der Anlage V für 2025 stehen die Einnahmen aus der Vermietung von Garagen in Zeile 26, die vereinnahmte Umsatzsteuer in Zeile 27.',
+  },
+  // #316, Stufe 0 (Spezifikation „Gewerbe und Umsatzsteuer“, sechste Fassung, 0.1, 0.2, 2.4, 15.9): was für die Abrechnung 2026
+  // an einen Mieter mit Option gilt, solange Mietfuchs keine Rechnung mit Umsatzsteuer ausstellt. Jede Aussage mit der Quelle,
+  // die die Spezifikation nennt; die Duldung der Verwaltung als solche benannt.
+  eInvoice2026: {
+    topic: 'tax',
+    title: 'E-Rechnung für die Abrechnung 2026 an Mieter mit Option',
+    short: `Haben Sie bei einem Gewerbemieter auf die Steuerbefreiung verzichtet (Option), ist seine Abrechnung 2026 eine Rechnung mit Umsatzsteuer. Ab ${E_INVOICE_FROM} ausgestellt, muss sie eine E-Rechnung sein; Papier bis ${E_TOLERANCE_UNTIL} duldet nur die Verwaltung, das Gesetz nicht. Mietfuchs stellt keine Rechnung mit Umsatzsteuer und keine E-Rechnung aus.`,
+    more: [
+      { heading: 'Was das Gesetz sagt', text: `Für Umsätze vor dem ${E_INVOICE_FROM} ist eine sonstige Rechnung, also auf Papier oder, mit Zustimmung des Mieters, als PDF, nur bis ${OTHER_INVOICE_UNTIL} zulässig (§ 27 Abs. 38 Nr. 1 UStG). Nr. 2 hilft bei der Abrechnung 2026 nicht, denn sie gilt nur für Umsätze ab ${E_INVOICE_FROM}. Die E-Rechnung ist Pflicht, wenn Sie und Ihr Mieter im Inland ansässig sind und er die Räume für sein Unternehmen mietet (§ 14 Abs. 2 Satz 2 Nr. 1 UStG); ausgenommen sind Kleinbetragsrechnungen (§ 33 Satz 4 UStDV).` },
+      { heading: 'Frist und Ordnungswidrigkeit', text: `Die Rechnung ist innerhalb von ${INVOICE_DUE_WORD} Monaten nach Ausführung der Leistung auszustellen (§ 14 Abs. 2 Satz 2 UStG), für die Miete Dezember 2026 also bis ${INVOICE_DUE_DECEMBER}. Dass die Frist der Abrechnung an der letzten Monatsmiete des Zeitraums hängt, ist eine Auslegung. Wer die Rechnung vorsätzlich oder leichtfertig nicht oder nicht rechtzeitig ausstellt, handelt ordnungswidrig (§ 26a Abs. 2 Nr. 1 UStG).` },
+      { heading: 'Duldung der Verwaltung', text: `Nach den Antworten des Bundesfinanzministeriums auf häufige Fragen zur E-Rechnung (Frage 11, Stand 30.11.2026) kann eine bis ${E_TOLERANCE_UNTIL} ausgestellte und übermittelte Rechnung über einen Umsatz vor ${E_INVOICE_FROM} auch als sonstige Rechnung erteilt werden. Das steht nicht im Gesetz und nicht im Bundessteuerblatt, es widerspricht dem Wortlaut von § 27 Abs. 38 Nr. 1 UStG, und ein Gericht ist daran nicht gebunden. Eine sonstige statt der geschuldeten E-Rechnung ist keine Ordnungswidrigkeit (BMF-Schreiben vom 15.10.2026, Rn. 28), berechtigt Ihren Mieter aber dem Grunde nach nicht zum Vorsteuerabzug (UStAE 15.2a Abs. 1 Sätze 3 und 4).` },
+      { heading: 'Ab Januar 2027 außerdem', text: `Die Voranmeldungen für 2027 sind jeweils bis zum ${RETURN_DAY}. Tag nach Ablauf des Voranmeldungszeitraums abzugeben (§ 18 Abs. 1 Satz 1 UStG). Lag Ihr Gesamtumsatz 2026 über ${SMALL.previousYearEuro.toLocaleString('de-DE')} €, sind Sie 2027 kein Kleinunternehmer mehr (§ 19 Abs. 1 Satz 1 UStG). Mietfuchs rechnet für beides nichts.` },
+      { heading: 'Mietvertrag als Dauerrechnung', text: `Dient Ihr Mietvertrag als Dauerrechnung, genügt er ohne E-Rechnung nur, wenn er zulässigerweise als sonstige Rechnung erteilt wurde: vor dem ${E_INVOICE_FROM} oder für Umsätze 2027 bei einem Gesamtumsatz des Vorjahres bis ${E_INVOICE.smallFirmTurnoverEuro.toLocaleString('de-DE')} € (§ 27 Abs. 38 Nr. 2 UStG; UStAE 14.1 Abs. 19 Satz 4).` },
+    ],
+    example: `Sie schreiben die Abrechnung 2026 Ihres Ladenmieters mit Option im März 2027: ${E_EXAMPLE_NET_EURO.toLocaleString('de-DE')} € netto und ${E_EXAMPLE_VAT_EURO.toLocaleString('de-DE')} € Umsatzsteuer. Sie muss eine E-Rechnung sein und, ${INVOICE_DUE_WORD} Monate nach der Miete für Dezember gerechnet, spätestens am ${INVOICE_DUE_DECEMBER} ausgestellt werden.`,
+    norm: '§ 14 Abs. 2 Satz 2 Nr. 1, § 18 Abs. 1 Satz 1, § 19 Abs. 1 Satz 1, § 26a Abs. 2 Nr. 1, § 27 Abs. 38 Nr. 1 und 2 UStG; § 33 Satz 4 UStDV; UStAE 14.1 Abs. 19 Satz 4',
+    needed: 'Nur wenn Sie Gewerberäume an einen Unternehmer vermieten und auf die Steuerbefreiung verzichtet haben (§ 9 UStG). Mietfuchs stellt keine Rechnung mit Umsatzsteuer und keine E-Rechnung aus und weist auf der Abrechnung keine Umsatzsteuer aus; die Abrechnung 2026 eines solchen Mieters stellen Sie deshalb mit Ihrem Steuerberater oder einem anderen Programm aus. Mietfuchs rechnet mit Ihren Angaben und ersetzt keine Steuerberatung.',
+  },
+  // #316, Stufe 0 (Spezifikation 2.3, 15.16; § 14c UStG): Endet die Umsatzsteuer, hängt die Berichtigung am Grund.
+  optionEnd: {
+    topic: 'tax',
+    title: 'Option beenden',
+    short: 'Endet die Umsatzsteuer eines Gewerbemietverhältnisses, während Rechnungen mit Steuer für die Zeit danach bestehen, hängt die Berichtigung am Grund. Fallen die Voraussetzungen beim Mieter weg, berichtigen Sie ohne Zustimmung des Finanzamts; nehmen Sie die Option zurück, nur auf Antrag und mit seiner Zustimmung.',
+    more: [
+      { heading: 'Voraussetzungen fallen weg', text: 'Verliert der Mieter eine Voraussetzung des Verzichts (§ 9 UStG), etwa weil in den Räumen nun eine Arztpraxis steuerfreie Umsätze ausführt oder er Kleinunternehmer wird, ist die Option ab dann unwirksam und die ausgewiesene Steuer unrichtig (§ 14c Abs. 1 Satz 1 UStG). Sie berichtigen sie gegenüber dem Mieter entsprechend § 17 Abs. 1 UStG, ohne Zustimmung des Finanzamts (§ 14c Abs. 1 Satz 2 UStG).' },
+      { heading: 'Sie nehmen die Option zurück', text: 'Dann gilt § 14c Abs. 2 Sätze 3 bis 5 UStG entsprechend (§ 14c Abs. 1 Satz 3 UStG). Berichtigen dürfen Sie nur, soweit die Gefährdung des Steueraufkommens beseitigt ist, Ihr Mieter also die Vorsteuer nicht abgezogen oder an das Finanzamt zurückgezahlt hat. Die Berichtigung beantragen Sie schriftlich beim Finanzamt und nehmen sie nach dessen Zustimmung für den Zeitraum vor, in dem diese Voraussetzungen eingetreten sind.' },
+      { heading: 'Das Mietverhältnis endet', text: 'Endet das Mietverhältnis selbst, ist nichts zu berichtigen: Die Steuer war bis zum Ende richtig. Bestehen keine Rechnungen mit Steuer für die Zeit nach dem Ende, ist ebenfalls nichts zu tun.' },
+      { heading: 'Kleinunternehmer mit Steuerausweis', text: 'Weist ein Kleinunternehmer Umsatzsteuer aus, schuldet er sie, obwohl er dazu nicht berechtigt ist (§ 14c Abs. 2 Satz 1 UStG); berichtigen darf er ebenfalls nur auf Antrag und mit Zustimmung des Finanzamts (§ 14c Abs. 2 Sätze 3 bis 5 UStG).' },
+    ],
+    example: 'Ihr Mietvertrag weist als Dauerrechnung 190 € Umsatzsteuer im Monat aus, die Option endet zum 30.06. Für Juli bis Dezember stehen 6 × 190 € = 1.140 € Steuer in der Rechnung, die Sie schulden, bis Sie sie berichtigen.',
+    norm: '§ 14c Abs. 1 Sätze 1 bis 3, Abs. 2 Sätze 1, 3 bis 5, § 17 Abs. 1 UStG',
+    needed: 'Nur wenn Sie für einen Gewerbemieter auf die Steuerbefreiung verzichtet haben (§ 9 UStG) und diese Umsatzsteuer endet, während Rechnungen mit Steuer für die Zeit danach bestehen, etwa ein Mietvertrag als Dauerrechnung. Mietfuchs stellt keine Rechnung mit Umsatzsteuer aus, berichtigt keine und stellt keinen Antrag beim Finanzamt. Mietfuchs rechnet mit Ihren Angaben und ersetzt keine Steuerberatung.',
   },
   // #336: vom Mieter übernommene Kosten als Einnahme, nur benannt. Das Urteil des FG Berlin-Brandenburg am Volltext
   // gelesen (IWW-Abrufnummer 253577, Entscheidungsgründe II. 2. a und b); das dort zitierte BFH-Urteil vom
