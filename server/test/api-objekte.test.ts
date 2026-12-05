@@ -45,11 +45,12 @@ test('Wohnung löschen: die Antwort zählt, was mitgelöscht wird, und die Zahle
     await post('/api/costItems', { year: 2025, category: 'Aufzug', description: 'Aufzug', amountCents: 10000, key: 'area', participantUnitIds: [eg.id] })
     await post('/api/costItems', { year: 2025, category: 'Heizung und Warmwasser', description: 'Messdienst', amountCents: 10000, key: 'amounts', tenancyAmounts: { [a.id]: 3000, [c.id]: 4000 } })
     await post('/api/costItems', { year: 2025, category: 'Hauswart', description: 'Direkt', amountCents: 10000, key: 'direct', directUnitId: eg.id })
+    await post('/api/damages', { unitId: eg.id, title: 'Fenster gesprungen', noticedOn: '2025-02-01' })
 
     const deps = await s.api<UnitDependents>(`/api/units/${eg.id}/dependents`)
-    assert.deepEqual(deps, { tenancies: 2, meters: 1, readings: 2, payments: 3, costItemLinks: 3, directCostItems: 1, fuelDeliveries: 0, rooms: 0, documents: 0, equipment: 0, reminders: 0, works: 0 })
+    assert.deepEqual(deps, { tenancies: 2, meters: 1, readings: 2, payments: 3, costItemLinks: 3, directCostItems: 1, fuelDeliveries: 0, rooms: 0, documents: 0, equipment: 0, reminders: 0, works: 0, damages: 1 })
     // Die andere Wohnung hat nur ihr Eigenes.
-    assert.deepEqual(await s.api<UnitDependents>(`/api/units/${og.id}/dependents`), { tenancies: 1, meters: 0, readings: 0, payments: 1, costItemLinks: 2, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, equipment: 0, reminders: 0, works: 0 })
+    assert.deepEqual(await s.api<UnitDependents>(`/api/units/${og.id}/dependents`), { tenancies: 1, meters: 0, readings: 0, payments: 1, costItemLinks: 2, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, equipment: 0, reminders: 0, works: 0, damages: 0 })
     assert.equal((await fetch(`${s.base}/api/units/gibt-es-nicht/dependents`)).status, 404)
 
     // Die Zählung ist kein Versprechen ins Blaue: Nach dem Löschen fehlt genau das Gezählte.
@@ -58,6 +59,7 @@ test('Wohnung löschen: die Antwort zählt, was mitgelöscht wird, und die Zahle
     assert.deepEqual((await s.api<Meter[]>('/api/meters')).map((m) => m.name), ['Haupt'])
     assert.equal((await s.api<Reading[]>('/api/readings')).length, 0)
     assert.equal((await s.api<Payment[]>('/api/payments')).length, 1)
+    assert.equal((await s.api<unknown[]>('/api/damages')).length, 0, 'der Schaden der Wohnung fällt mit')
     const direkt = (await s.api<CostItem[]>('/api/costItems')).find((i) => i.description === 'Direkt')
     assert.equal(direkt?.directUnitId ?? null, null, 'die direkt zugeordnete Rechnung bleibt, ohne Wohnung')
   } finally {
