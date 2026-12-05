@@ -1597,6 +1597,77 @@ export type Notice = {
 // Eine Regel, wie sie in einer Abrechnung als Rechtsstand steht: ohne Kurzfassung, denn die
 // gehört zur Erklärung und nicht zum Archivstück.
 export type AppliedRule = { code: string; title: string; norm: string; validFrom?: string; validTo?: string }
+// Ausstattung eines Objekts oder einer Wohnung (#801, Entwurf 2026-12-04-wartung-design.md, 4.1). Bis PR 3
+// nur Typen: Die Prüfpflichten (shared/maintenance/duties.ts) rechnen schon damit, gespeichert wird noch
+// nichts. Unbekannte Arten liest das Repository als `other` (Entwurf 4.2).
+export type EquipmentKind = 'smokeAlarm' | 'heating' | 'gasHeater' | 'heatPump' | 'stove' | 'hotWater' | 'drinkingWater'
+  | 'elevator' | 'oilTank' | 'backflow' | 'liftingStation' | 'playground' | 'extinguisher' | 'lightning' | 'electrical'
+  | 'gasPipe' | 'garageVentilation' | 'gutter' | 'tree' | 'bathroom' | 'windows' | 'doors' | 'kitchen' | 'flooring'
+  | 'roof' | 'facade' | 'other'
+// gekauft, gemietet, vom Mieter eingebaut
+export type EquipmentOwnership = 'owned' | 'rented' | 'tenant'
+// wer Prüfung und Wartung veranlasst
+export type EquipmentResponsible = 'landlord' | 'community' | 'tenant'
+export type EquipmentCondition = 'good' | 'fair' | 'poor'
+// Brennstoff einer Heizung, soweit er die Prüfpflichten bestimmt (1. BImSchV, KÜO); Fernwärme und Strom ohne Feuerung.
+export type EquipmentFuel = 'gas' | 'oil' | 'solid' | 'district' | 'electric'
+// Verfahren der Inspektion von Rauchwarnmeldern: A vor Ort, B Teil-Ferninspektion, C vollständige Ferninspektion.
+export type SmokeAlarmMode = 'A' | 'B' | 'C'
+// Antworten zu den Voraussetzungen der Prüfungen (Entwurf 4.3). Fehlt eine, gilt „unbekannt“, und die Pflicht
+// steht als Frage da, nie als fällig. Welche Art welche Frage stellt, sagt der Katalog (shared/maintenance/catalog.ts).
+export type EquipmentAnswers = {
+  // Trinkwasser (§ 31 TrinkwV)
+  storageOver400l?: boolean | null
+  pipeOver3l?: boolean | null
+  showers?: boolean | null
+  // Heizung, Therme, Wärmepumpe
+  fuel?: EquipmentFuel | null
+  nominalKw4Plus?: boolean | null
+  // als Brennwertgerät eingerichtet (§ 14 Abs. 3 Nr. 4 1. BImSchV)
+  condensing?: boolean | null
+  selfCalibrating?: boolean | null
+  condensingOverpressureOrSealed?: boolean | null
+  buildingUnits6Plus?: boolean | null
+  // Gebäude mit mehr als zwei Wohnungen, also kein Ein- oder Zweifamilienhaus (§ 31 Abs. 1 Nr. 3 TrinkwV)
+  buildingUnits3Plus?: boolean | null
+  remoteMonitored?: boolean | null
+  airToAir?: boolean | null
+  gmodgExempt?: boolean | null
+  // Rauchwarnmelder
+  inspectionMode?: SmokeAlarmMode | null
+  // Heizöltank (AwSV)
+  litres?: number | null
+  underground?: boolean | null
+  protectedArea?: boolean | null
+  // Aufzug: vom Betreiber festgelegte Frist der Hauptprüfung in Monaten
+  mainIntervalMonths?: number | null
+}
+export type Equipment = {
+  id: string
+  propertyId: string
+  // null: Objekt bzw. Gemeinschaftsbereich
+  unitId: string | null
+  kind: EquipmentKind
+  label: string
+  quantity: number
+  manufacturer?: string | null
+  model?: string | null
+  // 'JJJJ', 'JJJJ-MM' oder 'JJJJ-MM-TT'; null: unbekannt
+  installedOn?: string | null
+  removedOn?: string | null
+  replacesId?: string | null
+  // null: nicht angegeben (wirkt wie 'owned')
+  ownership?: EquipmentOwnership | null
+  tenantTenancyId?: string | null
+  tenantReimbursed?: boolean | null
+  // null: Voreinstellung (Vermieter; bei vermieteter Eigentumswohnung am Objekt die Gemeinschaft)
+  responsible?: EquipmentResponsible | null
+  condition?: EquipmentCondition | null
+  heatingPlantId?: string | null
+  answers?: EquipmentAnswers
+  note?: string | null
+}
+
 // Ein Wert aus dem Rechtsregister (shared/law/), wie ihn JSON speichern kann.
 export type LawValue = number | string | boolean | null | readonly LawValue[] | { readonly [key: string]: LawValue }
 // Ein Rechtswert, mit dem eine Abrechnung gerechnet hat (Heizung PR 1, Entwurf 4.4). `text` ist
