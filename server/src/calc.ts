@@ -6602,8 +6602,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // `weight` bekommt den Abschnitt und ob die Einheit nur über `fill` dazukommt: Beim Schlüssel nach Geräten (#801) hängt
     // das Gewicht am Abschnitt (die Gerätezahl wechselt an seinen Grenzen), und ein Zimmer außerhalb trägt nur seinen Teil
     // der Geräte der Wohnung. Alle übrigen Schlüssel lesen nur die Einheit.
+    // `pools` (#801, Durchsicht M1): Ohne sie bekommt jeder Abschnitt den Teil des Betrags nach seinen Tagen und teilt ihn
+    // nach seinen Gewichten; ein Abschnitt ohne Gewicht bliebe beim Vermieter. Mit ihnen bekommt jeder Topf (beim Schlüssel
+    // nach Geräten die Abschnitte gleicher Basis, `segmentsOf`) seinen Teil nach Tagen, und darin zählt jeder Abschnitt nach
+    // Gewicht mal Tagen (Gerätetage): Eine Zeit ohne Geräte trägt nichts, statt Leerstand zu werden.
     const segmented = (segs: Period[], units: SnapshotUnit[], weight: (u: SnapshotUnit, seg: Period, extra: boolean) => number, byDegree: boolean, amountRaw: number, partTenancies: TenancyWithUnit[],
-      fill?: (members: SnapshotUnit[]) => SnapshotUnit[]) => {
+      fill?: (members: SnapshotUnit[]) => SnapshotUnit[], pools?: Period[]) => {
       const days = (r: Period) => rangeOverlapDays(r.from, r.to, r.from, r.to)
       const measure = (r: Period): number => (byDegree && degreeTable && fullDegree > 0 ? degreeDayPermille([r], degreeTable) : days(r))
       const full = byDegree && degreeTable && fullDegree > 0 ? fullDegree : diy
@@ -6615,13 +6619,25 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const tenants = new Map<string, { raw: number, parts: { from: string, to: string, w: number, total: number }[] }>()
       let self = 0
       const outside = new Map<string, { unit: SnapshotUnit; raw: number }>()
-      for (const seg of segs) {
+      const segTotal = (seg: Period) => {
         const members = units.filter((u) => usageIn(u).spans.some((x) => x.usage !== 'ausgenommen' && cut(seg, x.from, x.to) !== null))
         const extra = fill ? fill(members) : []
-        const total = members.reduce((a, u) => a + weight(u, seg, false), 0) + extra.reduce((a, u) => a + weight(u, seg, true), 0)
+        return { members, extra, total: members.reduce((a, u) => a + weight(u, seg, false), 0) + extra.reduce((a, u) => a + weight(u, seg, true), 0) }
+      }
+      const poolOf = (seg: Period) => pools?.find((p) => p.from <= seg.from && seg.to <= p.to)
+      const poolWeight = new Map<Period, number>()
+      if (pools) {
+        for (const seg of segs) {
+          const p = poolOf(seg)
+          if (p) poolWeight.set(p, (poolWeight.get(p) ?? 0) + Math.max(0, segTotal(seg).total) * measure(seg))
+        }
+      }
+      for (const seg of segs) {
+        const { members, extra, total } = segTotal(seg)
         const segMeasure = measure(seg)
         if (!(total > 0) || !(segMeasure > 0)) continue
-        const amount = amountRaw * (segMeasure / full)
+        const pool = poolOf(seg)
+        const amount = pool ? amountRaw * (measure(pool) / full) * (total * segMeasure / (poolWeight.get(pool) ?? 1)) : amountRaw * (segMeasure / full)
         for (const u of extra) {
           const e = outside.get(u.id) ?? { unit: u, raw: 0 }
           e.raw += amount * (weight(u, seg, true) / total)
@@ -6739,8 +6755,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // **Schlüssel nach Anzahl der Geräte (#801, Entwurf 7.1).** Gewicht einer Einheit ist die Zahl der Geräte der Art an
     // einem Tag; der Zeitraum wird an jedem Tag geschnitten, an dem sich diese Zahl in einer Einheit der Basis ändert
     // (Einbau ab dem Ersten, Ausbau bis zum Letzten, `deviceSpan`), dazu an den Grenzen von drinnen und außerhalb wie bei
-    // Fläche und Einheiten (`segmentsOf`). Je Abschnitt teilt `segmented` wie beim Schlüssel „Einheiten“: Leerstand bleibt
-    // beim Vermieter, Eigennutzung ist Eigenanteil. Gleiche Gerätezahl in allen Einheiten ergibt so genau den Schlüssel
+    // Fläche und Einheiten (`segmentsOf`). Gewogen wird nach Gerätetagen (Durchsicht M1): Jeder Abschnitt gleicher Basis
+    // (`segmentsOf`, ohne Wechsel der ganze Zeitraum) bekommt seinen Teil nach Tagen, darin trägt eine Einheit ihre
+    // Gerätetage durch die Gerätetage aller Einheiten (`pools` in `segmented`). Eine Zeit, in der noch keine oder keine
+    // Geräte mehr eingebaut sind, trägt so nichts und wird nicht Leerstand; Leerstand sind nur die Gerätetage leerer
+    // Wohnungen, Eigennutzung ist Eigenanteil. Gleiche Gerätezahl in allen Einheiten ergibt so genau den Schlüssel
     // „Einheiten“ (Invariante in calc-geraete.test.ts). Zählen nur Geräte an einer Wohnung, nicht vom Mieter eingebaut oder
     // betreut (`countsForDeviceKey`). Geräte der Wohnung mit Zimmern gehen nach dem Verhältnis der Zimmerflächen auf die
     // Zimmer (`unitWeight`, wie `roomShares`), Geräte eines Zimmers zählen dort; ein Zimmer außerhalb der Basis trägt seinen
@@ -6773,7 +6792,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         segTotal.set(seg.from, members.reduce((a, u) => a + weight(u, seg, false), 0) + extra.reduce((a, u) => a + weight(u, seg, true), 0))
       }
       if (!segs.some((seg) => (segTotal.get(seg.from) ?? 0) > 0)) return { none: true }
-      const r = segmented(segs, basis.basisUnits, weight, true, amountRaw, basis.partTenancies, roomsOfFlat.size > 0 ? roomsBeside : undefined)
+      // Töpfe sind die Abschnitte gleicher Basis (`segmentsOf`), ohne Wechsel der ganze Zeitraum; darin zählen Gerätetage.
+      const pools = segmentsOf(basis.basisUnits) ?? [{ from: yFrom, to: yTo }]
+      const poolDays = (seg: Period) => {
+        const p = pools.find((x) => x.from <= seg.from && seg.to <= x.to)
+        return p ? segs.filter((g) => p.from <= g.from && g.to <= p.to).reduce((a, g) => a + (segTotal.get(g.from) ?? 0) * daysOf(g), 0) : 0
+      }
+      const r = segmented(segs, basis.basisUnits, weight, true, amountRaw, basis.partTenancies, roomsOfFlat.size > 0 ? roomsBeside : undefined, pools)
       const dative = deviceDative(kind)
       const num = (n: number) => fmtNum(Math.round(n * 100) / 100)
       const targets: { t: TenancyWithUnit; raw: number; basisText: string }[] = []
@@ -6783,7 +6808,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const basisText = e.parts.map((x) => {
           const seg = segs.find((g) => g.from <= x.from && x.to <= g.to) ?? { from: x.from, to: x.to }
           const range = segs.length > 1 ? ` ${formatDayRange(x.from, x.to)}` : ''
-          return `${num(x.w)} von ${num(x.total)} ${dative}${range} (${num(x.w * daysOf(x))} von ${num(x.total * daysOf(seg))} Gerätetagen)`
+          return `${num(x.w)} von ${num(x.total)} ${dative}${range} (${num(x.w * daysOf(x))} von ${num(poolDays(seg))} Gerätetagen)`
         }).join('; ')
         targets.push({ t, raw: e.raw, basisText })
       }

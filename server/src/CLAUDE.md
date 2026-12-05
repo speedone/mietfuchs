@@ -1105,9 +1105,11 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   `countsForDeviceKey`: an einer Wohnung, nicht vom Mieter eingebaut (BGH VIII ZR 315/09 Rn. 12, Auslegung), nicht in
   seiner Zuständigkeit, Anzahl über 0; Geräte am Haus nie (E7, Hinweis `devices.common`). **Zeitanteilig in Gerätetagen**:
   `deviceSpan` (Einbau ab dem Ersten des Jahres bzw. Monats, Ausbau bis zu dessen Letztem); Schnitte aus Nutzungswechseln
-  (`segmentsOf`) und aus jeder Änderung der Zahl, das Gewicht je Abschnitt ist die Zahl an seinem ersten Tag, verteilt
-  wie `units` über `segmented` (Leerstand beim Vermieter, Eigennutzung `selfUse`, Zimmer nur mit dem Anteil der
-  Wohnung). Rechenweg und `basisText`: „3 von 12 Rauchwarnmeldern [Zeitraum] (1.095 von 4.380 Gerätetagen)“, Bezeichnung
+  (`segmentsOf`) und aus jeder Änderung der Zahl; das Gewicht einer Einheit sind ihre Gerätetage (Zahl am ersten Tag des
+  Abschnitts mal seine Tage), der Nenner die Gerätetage aller Einheiten im Abschnitt gleicher Basis (`pools` in
+  `segmented`, ohne Nutzungswechsel der ganze Zeitraum). Eine Zeit ohne Geräte trägt nichts und ist kein Leerstand
+  (Durchsicht M1); Leerstand sind die Gerätetage leerer Wohnungen, Eigennutzung `selfUse`, Zimmer nur mit dem Anteil der
+  Wohnung. Rechenweg und `basisText`: „3 von 12 Rauchwarnmeldern [Zeitraum] (1.095 von 4.380 Gerätetagen)“, Bezeichnung
   `keyLabelOf` („Anzahl der Geräte (Rauchwarnmelder)“). **Hinweise**: `devices.none` (Fehler, keine Geräte der Art in der
   Basis, Position bleibt beim Vermieter), `devices.date-imprecise` (nur ein Jahr als Datum im Zeitraum),
   `devices.key-unconfirmed` (Warnung je Mietverhältnis ohne Vereinbarung: § 556a Abs. 1 Satz 1 BGB, Kürzungsbetrag =

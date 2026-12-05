@@ -81,16 +81,35 @@ test('Geräte: Mieterwechsel teilt nach Tagen, die Zeit dazwischen ist Leerstand
   assert.equal(row?.basisText, '3 von 12 Rauchwarnmeldern (360 von 4.380 Gerätetagen)')
 })
 
-test('Geräte: wechselt die Zahl im Jahr, rechnet jeder Abschnitt für sich, der Rechenweg nennt beide', () => {
-  // Ab 01.07. ein vierter Melder in A: 01.01. bis 30.06. 3 von 12, ab 01.07. 4 von 13.
+test('Geräte: wechselt die Zahl im Jahr, zählen die Gerätetage des ganzen Zeitraums, der Rechenweg nennt beide Abschnitte', () => {
+  // Ab 01.07. ein vierter Melder in A: A 3 × 181 + 4 × 184 = 1.279 Gerätetage, B 4 × 365 = 1.460, C 5 × 365 = 1.825,
+  // zusammen 4.564 (Entwurf 7.1). A 60 € × 1.279/4.564 = 16,8142 €, B 19,1937 €, C 23,9921 €; der fehlende Cent geht an A
+  // mit dem größten Rest (#202).
   const s = settle(haus({ devices: [{ unitId: 'a', quantity: 3 }, { unitId: 'a', quantity: 1, installedOn: '2025-07-01' }, { unitId: 'b', quantity: 4 }, { unitId: 'c', quantity: 5 }] }))
-  // 60 € × 181/365 × 3/12 + 60 € × 184/365 × 4/13 = 7,4384 + 9,3066 = 16,74994 €; B 19,2244 €, C 24,0306 €. Abgerundet
-  // fehlt ein Cent, A hat den größten Rest und bekommt ihn (#202): 16,75 €.
-  assert.equal(share(s, 'ta'), 1675)
-  assert.equal(share(s, 'ta') + share(s, 'tb') + share(s, 'tc'), 6000)
+  assert.deepEqual(['ta', 'tb', 'tc'].map((t) => share(s, t)), [1682, 1919, 2399])
   const row = s.statements.find((st) => st.tenancyId === 'ta')?.rows[0]
-  assert.equal(row?.basisText, '3 von 12 Rauchwarnmeldern 01.01.–30.06.2025 (543 von 2.172 Gerätetagen); 4 von 13 Rauchwarnmeldern 01.07.–31.12.2025 (736 von 2.392 Gerätetagen)')
+  assert.equal(row?.basisText, '3 von 12 Rauchwarnmeldern 01.01.–30.06.2025 (543 von 4.564 Gerätetagen); 4 von 13 Rauchwarnmeldern 01.07.–31.12.2025 (736 von 4.564 Gerätetagen)')
   assert.deepEqual(codes(s).filter((c) => c.startsWith('devices.')), [])
+})
+
+test('Geräte (Durchsicht M1): eine Zeit ohne Geräte ist kein Leerstand, die Mieter tragen den ganzen Betrag', () => {
+  const one = (o: Partial<Device>) => ['a', 'b', 'c'].map((u) => ({ unitId: u, quantity: 1, ...o }))
+  // Alle Melder erst ab 01.07. eingebaut: je 184 Gerätetage, jeder Mieter ein Drittel.
+  const later = settle(haus({ devices: one({ installedOn: '2025-07-01' }) }))
+  assert.deepEqual(['ta', 'tb', 'tc'].map((t) => share(later, t)), [2000, 2000, 2000])
+  assert.deepEqual(parts(later), [])
+  // Alle Melder im Juni ausgebaut: je 181 Gerätetage.
+  const removed = settle(haus({ devices: one({ removedOn: '2025-06' }) }))
+  assert.deepEqual(['ta', 'tb', 'tc'].map((t) => share(removed, t)), [2000, 2000, 2000])
+  assert.deepEqual(parts(removed), [])
+})
+
+test('Geräte (Durchsicht M1): drei Melder mehr in B ab Juli verschieben die Anteile nach Gerätetagen', () => {
+  // A 3 × 365 = 1.095, B 4 × 365 + 3 × 184 = 2.012, C 5 × 365 = 1.825, zusammen 4.932.
+  // A 60 € × 1.095/4.932 = 13,3212 €, B 24,4769 €, C 22,2019 €; der fehlende Cent geht an B.
+  const s = settle(haus({ devices: [{ unitId: 'a', quantity: 3 }, { unitId: 'b', quantity: 4 }, { unitId: 'b', quantity: 3, installedOn: '2025-07' }, { unitId: 'c', quantity: 5 }] }))
+  assert.deepEqual(['ta', 'tb', 'tc'].map((t) => share(s, t)), [1332, 2448, 2220])
+  assert.deepEqual(parts(s), [])
 })
 
 test('Geräte: ein Wechsel im Jahr mit nur der Jahreszahl rechnet ab dem 01.01. und fragt nach dem Tag', () => {
