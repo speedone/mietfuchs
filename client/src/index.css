@@ -282,7 +282,7 @@ table { width: 100%; border-collapse: collapse; font-size: var(--text-m); }
 th { text-align: left; color: var(--muted); font-size: var(--text-s); font-weight: var(--weight-medium); padding: 10px var(--space-3); border-bottom: 1px solid var(--line); vertical-align: bottom; }
 td { padding: 10px var(--space-3); border-bottom: 1px solid var(--line); vertical-align: top; }
 tr:last-child td { border-bottom: none; }
-/* Hinweise zu einer Zeile stehen in einer eigenen Zeile darunter (`tr.row-notices`, Seite Zähler) und gehören optisch zu ihr. */
+/* Hinweise zu einer Zeile stehen in einer eigenen Zeile darunter (`tr.row-notices`, Seite Zähler; im Kontoauszug die Zuordnung eines Umsatzes) und gehören optisch zu ihr. */
 tr:has(+ tr.row-notices) > td { border-bottom: none; padding-bottom: 0; } tr.row-notices > td { padding-top: 0; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 tfoot td { font-weight: var(--weight-bold); border-top: 1px solid var(--control-border); }
@@ -444,7 +444,7 @@ dialog.menu-sheet > .sidebar button:not(.sheet-close) { min-height: var(--target
   table.stacked > * > tr > :is(td.actions, td.num:not([data-label])) { grid-column: 2; grid-row: 1; text-align: right; }
   table.stacked > * > tr > td:empty { display: none; } table.stacked > * > tr > td :is(.muted, .cell-sub) { font-weight: var(--weight-normal); }
   table.stacked > * > tr:is(.group-head, .subtotal) { background: var(--hover); } table.stacked > * > tr:is(.group-head, .subtotal) > td { background: none; }
-  /* Hinweise zu einer Zeile (`tr.row-notices`, Seite Zähler): Teil derselben Karte, in voller Breite und nicht fett. */
+  /* Hinweise zu einer Zeile (`tr.row-notices`, Seite Zähler, Zuordnung im Kontoauszug): Teil derselben Karte, in voller Breite und nicht fett. */
   table.stacked > * > tr:has(+ tr.row-notices) { border-bottom: none; border-bottom-left-radius: 0; border-bottom-right-radius: 0; margin-bottom: 0; padding-bottom: 0; }
   table.stacked > * > tr.row-notices { border-top: none; border-top-left-radius: 0; border-top-right-radius: 0; padding-top: 0; }
   table.stacked > * > tr.row-notices > td:first-child { grid-column: 1 / -1; grid-row: auto; font-weight: var(--weight-normal); overflow-wrap: normal; }

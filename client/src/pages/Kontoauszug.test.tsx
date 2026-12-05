@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Seite „Kontoauszug“ (#188, Teil 3): Einlesen mit Vorschau und Rückfragen, offene Umsätze zuordnen, Konten. Der
 // Server ist nachgebaut; geprüft wird, was die Seite schickt und zeigt.
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, assert, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from '../components/feedback'
 import type { BankAccountInfo, BankImportPreview, BankLinkPreview, BankTransactionView } from '../types'
@@ -162,6 +162,29 @@ test('#791: Offene Umsätze: die Spalte „Ampel“ hat eine Mindestbreite', asy
   expect(head.className).toMatch(/(^|\s)min-w-\d+(\s|$)/)
 })
 
+// Nutzerrückmeldung (Fenster gut 1100 px breit): Als fünfte Spalte war das Auswahlfeld „Mietverhältnis“ so breit wie das
+// längste Mietverhältnis („Name, Wohnung (Objekt), bis …“), und die Tabelle lief über die Karte hinaus, mit dem Satz
+// „Weitere Spalten rechts“. Gemessen im Browser bei 1280 px: Tabelle 1655 px in 904 px Karte, Spalte „Zuordnung“ 1074 px.
+// Die Zuordnung steht deshalb in einer eigenen Zeile unter dem Umsatz über alle Spalten (jsdom misst nicht, geprüft wird
+// der Aufbau).
+test('Offene Umsätze: die Zuordnung steht in eigener Zeile über die ganze Breite, nicht als Spalte', async () => {
+  accounts = [account()]
+  open = [tx('x1', 85000)]
+  renderPage()
+  const table = await screen.findByRole('table', { name: 'Offene Umsätze' })
+  const heads = within(table).getAllByRole('columnheader')
+  expect(heads.map((h) => h.textContent)).not.toContain('Zuordnung')
+  const [info, fields] = within(table).getAllByRole('row').slice(1) as [HTMLElement, HTMLElement]
+  expect(info.dataset.transaction).toBe('x1')
+  expect(within(info).queryByLabelText('Mietverhältnis')).toBeNull()
+  const cell = within(fields).getByLabelText('Mietverhältnis').closest('td')
+  if (!cell) return assert.fail('Das Feld „Mietverhältnis“ steht in keiner Zelle.')
+  expect(cell.colSpan).toBe(heads.length)
+  // Am Handy gehört die Zeile zur Karte des Umsatzes (index.css, `tr.row-notices`).
+  expect(fields.classList.contains('row-notices')).toBe(true)
+  expect(within(fields).getByRole('button', { name: /^Buchen/ })).toBeTruthy()
+})
+
 test('Offene Umsätze: Zeile mit Ampel und Grund als Text, „Alle grünen übernehmen (n)“ fragt einmal und bucht genau die grünen', async () => {
   accounts = [account()]
   open = [tx('x1', 85000), tx('x2', 30000, { suggestion: { tenancyId: 't1', target: { type: 'newPayment', kind: 'rent' }, light: 'yellow', reason: 'Betrag weicht vom Soll ab (850,00 €)' } })]
@@ -186,9 +209,10 @@ test('#693: der Monat aus dem Zweck steht gelb als Vorschlag im Monatsfeld, zäh
   open = [tx('x1', 85000, { suggestion: named }), tx('x2', 85000, { bookingDate: '2025-06-03', purpose: 'Miete' })]
   renderPage()
   const table = await screen.findByRole('table', { name: 'Offene Umsätze' })
-  const [first, second] = within(table).getAllByRole('row').slice(1) as [HTMLElement, HTMLElement]
-  expect(within(first).getByText('gelb')).toBeTruthy()
-  expect(within(first).getByText('Der Verwendungszweck nennt Juni 2025. Bitte prüfen Sie den Monat.')).toBeTruthy()
+  // Je Umsatz zwei Zeilen: der Umsatz mit der Ampel, darunter seine Zuordnung.
+  const [head, first, , second] = within(table).getAllByRole('row').slice(1) as [HTMLElement, HTMLElement, HTMLElement, HTMLElement]
+  expect(within(head).getByText('gelb')).toBeTruthy()
+  expect(within(head).getByText('Der Verwendungszweck nennt Juni 2025. Bitte prüfen Sie den Monat.')).toBeTruthy()
   const month = within(first).getByRole('textbox', { name: /Für Monat \(laut Verwendungszweck\)/ }) as HTMLInputElement
   expect(month.value).toBe('Juni 2025')
   expect(within(first).getByText('Vorschlag aus dem Zweck')).toBeTruthy()
@@ -451,7 +475,8 @@ test('#769: ohne Vorschlag steht der Grund, die IBAN auch neben dem Namen, und b
   expect(within(table).getByText(/^Diese IBAN steht bei mehreren Mietverhältnissen: Max Muster, OG \(Haus A\)\./)).toBeTruthy()
   // Die IBAN steht in Vierergruppen unter dem Namen.
   expect([...table.querySelectorAll('[data-iban]')].map((e) => e.textContent)).toEqual(['DE02 1203 0000 0000 2020 51', 'DE02 1203 0000 0000 2020 51'])
-  const row = table.querySelector('[data-transaction="u3"]') as HTMLElement
+  // Die Felder stehen in der Zeile unter dem Umsatz.
+  const row = table.querySelector('tr[data-transaction="u3"] + tr') as HTMLElement
   const group = within(row).getByRole('group', { name: 'Mit dieser IBAN' })
   expect(within(group).getAllByRole('option').map((o) => o.textContent)).toEqual(['Max Muster, OG (Haus A)'])
 })
@@ -575,7 +600,7 @@ test('#769: grün über den Betrag zählt bei „Alle grünen übernehmen“, di
   const table = await screen.findByRole('table', { name: 'Offene Umsätze' })
   expect(within(table).getByText(byAmountReason)).toBeTruthy()
   expect(within(table).getByText('Betrag wie die Monatsmieten von Erika Beispiel, EG (Haus A) und Max Muster, OG (Haus A) zusammen. Bitte prüfen Sie.')).toBeTruthy()
-  const row = table.querySelector('tr[data-transaction="x2"]') as HTMLElement
+  const row = table.querySelector('tr[data-transaction="x2"] + tr') as HTMLElement
   const selects = within(row).getAllByLabelText('Mietverhältnis') as HTMLSelectElement[]
   expect(selects.map((sel) => [sel.value, sel.selectedOptions[0]?.text])).toEqual([['t1', 'Erika Beispiel, EG (Haus A)'], ['t2', 'Max Muster, OG (Haus A)']])
   fireEvent.click(screen.getByRole('button', { name: 'Alle grünen übernehmen (1)' }))
@@ -596,7 +621,7 @@ test('#769 Durchsicht K1/K2: jeder Teil einer Aufteilung steht für sich; nach e
   const ampel = row.querySelector('td[data-label="Ampel"]') as HTMLElement
   expect(within(ampel).getByText(reason)).toBeTruthy()
   // K1: je Teil eine Gruppe mit eigenem „Teil entfernen“.
-  const groups = within(row).getAllByRole('group', { name: /^Teil \d$/ })
+  const groups = within(row.nextElementSibling as HTMLElement).getAllByRole('group', { name: /^Teil \d$/ })
   expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Teil 1', 'Teil 2'])
   expect(groups.map((g) => within(g).getAllByRole('button', { name: 'Teil entfernen' }).length)).toEqual([1, 1])
   // K2: Teil entfernt, der Satz des Vorschlags gilt nicht mehr.
@@ -611,7 +636,7 @@ test('#791: „+ weiterer Teil“ bei vollem ersten Teil; nach dem Kürzen träg
   open = [tx('x1', 85000)]
   renderPage()
   const table = await screen.findByRole('table', { name: 'Offene Umsätze' })
-  const row = table.querySelector('tr[data-transaction="x1"]') as HTMLElement
+  const row = table.querySelector('tr[data-transaction="x1"] + tr') as HTMLElement
   fireEvent.click(within(row).getByRole('button', { name: '+ weiterer Teil' }))
   fireEvent.change(within(row).getByLabelText('Betrag Teil 1'), { target: { value: '600,00' } })
   expect((within(row).getByLabelText('Betrag Teil 2') as HTMLInputElement).value).toBe('250,00')
