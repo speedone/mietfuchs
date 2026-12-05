@@ -88,18 +88,20 @@ const PINNED_STOCK = [
   doc('fo', { kind: 'foto', date: '2021-08-01' }),
   doc('vs', { kind: 'versicherung', date: '2020-01-15', permanent: true }),
 ]
+// Gewollte Änderung (Durchsicht Steuer T3): Nachtrag und Kündigung kommen erst ab dem Jahr ihres Datums, nicht mehr in
+// jedes Jahr des Mietverhältnisses (vorher 2019 bis 2023 je ['mv', 'na', 'ku']); der Mietvertrag bleibt in jedem Jahr.
 const PINNED_FILES: Record<number, string[]> = {
-  2019: ['mv', 'na', 'ku'],
-  2020: ['mv', 'na', 'ku', 'sp', 'vs'],
-  2021: ['mv', 'na', 'ku', 'fo'],
-  2022: ['mv', 'na', 'ku'],
+  2019: ['mv'],
+  2020: ['mv', 'sp', 'vs'],
+  2021: ['mv', 'na', 'fo'],
+  2022: ['mv', 'na'],
   2023: ['mv', 'na', 'ku'],
   2024: [],
 }
 const filesOf = (plan: { files: { file: string }[] }): string[] => plan.files.map((f) => f.file.replace(/0*-.*$/, '')).sort()
 
 // Nach dem Umbau dieselbe Menge; die Versicherung gilt dauerhaft (Entwurf 6) und kommt ab ihrem Jahr in jedes weitere.
-test('Steuer-ZIP: Menge der Dateien je Jahr 2019 bis 2024 wie vor dem Umbau, nur die Versicherung gilt dauerhaft', () => {
+test('Steuer-ZIP: Menge der Dateien je Jahr 2019 bis 2024 wie vor dem Umbau, nur die Versicherung gilt dauerhaft und Nachtrag wie Kündigung erst ab ihrem Datum', () => {
   for (const [year, expected] of Object.entries(PINNED_FILES)) {
     const want = Number(year) > 2020 ? [...expected, 'vs'] : expected
     assert.deepEqual(filesOf(planTaxDocuments(PINNED_STOCK, ctx, 'p1', Number(year))), [...want].sort(), year)

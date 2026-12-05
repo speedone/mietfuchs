@@ -232,8 +232,9 @@ Mit Dokumenten (Seite „Dokumente“) kommen Ordner nach Art und eine dritte CS
 Haken „In „Belege für die Steuer“ mitnehmen“, des gewählten Objekts und aus eigenen Ordnern ohne Objekt (dort jeweils im
 Unterordner `Ohne Objekt/`):
 
-- `00 Dauerunterlagen/`: was „gilt dauerhaft“ trägt und im Jahr gilt: Mietvertrag, Nachtrag, Kündigung und
-  Stellplatzvertrag jedes Mietverhältnisses, das im Jahr besteht, gleich welches Datum das Dokument trägt; Kaufvertrag,
+- `00 Dauerunterlagen/`: was „gilt dauerhaft“ trägt und im Jahr gilt: der Mietvertrag jedes Mietverhältnisses, das
+  im Jahr besteht, gleich welches Datum er trägt; Nachtrag, Kündigung und Stellplatzvertrag ebenso, aber erst ab dem
+  Jahr ihres Datums; Kaufvertrag,
   Darlehen, Versicherung, Energieausweis und Ähnliches ab ihrem Datum bis „gültig bis“. Ein Vertrag ohne
   Mietverhältnis zählt nach seinem Datum.
 - `Bescheide/`, `Rechnungen/`, `Abrechnungen/`, `Verträge/`, `Fotos und Nachweise/`, `Weitere Dokumente/`: die

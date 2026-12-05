@@ -1244,7 +1244,8 @@ components/TenancyFileDrawer.tsx (Akte).
   `crossPropertyViolations` prüft `documentViolations`. Ein Objekt mit Dokumenten lässt sich nicht löschen
   (`propertyContents`); eine gelöschte Wohnung legt sie in einen Ordner „(gelöscht)“ (unten, „Unterlagen“).
 - **Steuer-ZIP** (`planTaxDocuments`): `00 Dauerunterlagen` (mit „gilt dauerhaft“ und `validIn` im Jahr: Vertragsarten
-  jedes Mietverhältnisses, das im Jahr besteht, übrige dauerhafte ab Datum bis „gültig bis“), übrige mit Datum im Jahr
+  jedes Mietverhältnisses, das im Jahr besteht, außer dem Mietvertrag erst ab ihrem Datum, übrige dauerhafte ab Datum
+  bis „gültig bis“), übrige mit Datum im Jahr
   nach Art (`kindFolder`: Bescheide, Rechnungen, Abrechnungen, Verträge, Fotos und Nachweise, Weitere Dokumente),
   Dokumente ohne Objekt in jedem Objekt unter `Ohne Objekt/`, und `Dokumente.csv` (mit Nummer und Dauerunterlage);
   `documents=0` lässt alles weg. Namen nach Entwurf 7.2 (`exportFileName`). Ordnernamen und Spalten sind vor 1.0

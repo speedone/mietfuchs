@@ -33,9 +33,12 @@ type Validity = Pick<StoredDocument, 'permanent' | 'validUntil' | 'date' | 'tena
 const years = (doc: Validity, tenancy?: { start: string, end: string | null }): number[] =>
   [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2030, 2033].filter((y) => validIn(doc, y, tenancy))
 
-test('Geltung im Jahr: Vertragsarten gelten in jedem Jahr ihres Mietverhältnisses, auch die Kündigung', () => {
+test('Geltung im Jahr: Vertragsarten gelten in jedem Jahr ihres Mietverhältnisses, Nachtrag und Kündigung erst ab ihrem Datum', () => {
   const t = { start: '2019-04-01', end: '2023-06-30' }
-  assert.deepEqual(years({ kind: 'kuendigung', permanent: true, validUntil: null, date: '2023-03-01', tenancyId: 't' }, t), [2019, 2020, 2021, 2022, 2023])
+  // Durchsicht Steuer T3: Eine Kündigung von 2023 gehört nicht ins Steuer-ZIP von 2019; nur der Mietvertrag selbst gilt
+  // ab Beginn des Mietverhältnisses, auch wenn er vorher unterschrieben ist.
+  assert.deepEqual(years({ kind: 'kuendigung', permanent: true, validUntil: null, date: '2023-03-01', tenancyId: 't' }, t), [2023])
+  assert.deepEqual(years({ kind: 'nachtrag', permanent: true, validUntil: null, date: '2021-06-01', tenancyId: 't' }, t), [2021, 2022, 2023])
   assert.deepEqual(years({ kind: 'mietvertrag', permanent: true, validUntil: null, date: '2019-03-01', tenancyId: 't' }, { start: '2019-04-01', end: null }), [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2030, 2033])
   // Ohne lesbares Mietverhältnis (gelöscht): nur das Jahr des Datums, wie bisher im Steuer-ZIP.
   assert.deepEqual(years({ kind: 'mietvertrag', permanent: true, validUntil: null, date: '2021-02-15', tenancyId: null }), [2021])

@@ -52,8 +52,8 @@ export const defaultPermanent = (kind: DocumentKind): boolean => PERMANENT_KINDS
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 
 // Gilt das Dokument im Kalenderjahr `year` (Entwurf 6, 14.4)? Nicht dauerhaft: nur im Jahr seines Datums. Dauerhaft:
-// - Vertragsarten (`CONTRACT_KINDS`) eines bekannten Mietverhältnisses in jedem Jahr, in dem es besteht, unabhängig vom
-//   Datum des Dokuments (die bisherige Regel des Steuer-ZIP), mit „gültig bis“ höchstens bis dahin. Ohne Mietverhältnis
+// - Vertragsarten (`CONTRACT_KINDS`) eines bekannten Mietverhältnisses in jedem Jahr, in dem es besteht, mit „gültig
+//   bis“ höchstens bis dahin; der Mietvertrag ab Beginn, die übrigen (Nachtrag, Kündigung …) erst ab ihrem Datum. Ohne Mietverhältnis
 //   oder ohne lesbaren Beginn (gelöscht, Durchsicht K5) nur im Jahr des Datums bzw. bis „gültig bis“.
 // - jede andere Art ab dem Jahr des Datums bis „gültig bis“, ohne Ende in jedem späteren Jahr.
 export function validIn(doc: Pick<StoredDocument, 'permanent' | 'validUntil' | 'date' | 'tenancyId' | 'kind'>, year: number, tenancy: { start: string, end: string | null } | undefined): boolean {
@@ -64,7 +64,10 @@ export function validIn(doc: Pick<StoredDocument, 'permanent' | 'validUntil' | '
     const t = doc.tenancyId !== null && tenancy && ISO_DAY.test(tenancy.start) ? tenancy : undefined
     if (t) {
       const end = doc.validUntil !== null && (t.end === null || doc.validUntil < t.end) ? doc.validUntil : t.end
-      return t.start <= to && (end === null || end >= from)
+      // Nachtrag, Kündigung und die übrigen erst ab dem Jahr ihres Datums (Durchsicht Steuer T3); nur der Mietvertrag
+      // gilt ab Beginn, auch wenn er vorher unterschrieben ist.
+      const since = doc.kind === 'mietvertrag' || doc.date <= to
+      return since && t.start <= to && (end === null || end >= from)
     }
     return doc.date <= to && (doc.validUntil ?? doc.date) >= from
   }
