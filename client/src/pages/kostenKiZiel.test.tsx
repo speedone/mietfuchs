@@ -71,12 +71,23 @@ test('Eingang: ohne Angabe der Belegart, damit Zählerfotos erkannt werden', asy
 })
 
 // #490: Andere Dateien als PDF und Bild fielen still weg; jetzt sagt es die Ablage.
-test('Eingang: eine Datei, die weder PDF noch Bild ist, wird übergangen und genannt', async () => {
+// Seit #802 nimmt der Eingang jede Datei: Ein Brief als Word-Datei ist ein Dokument, wird nur gespeichert und geht nie an
+// die KI (Entwurf 14.3); ein Kontoauszug bleibt abgewiesen.
+test('Eingang: eine Datei, die weder PDF noch Bild ist, wird als Dokument gespeichert, nicht ausgewertet', async () => {
   const { container } = render(<PeriodProvider><PropertyProvider><Belege view="eingang" units={UNITS} settings={null} onNavigate={() => {}} /></PropertyProvider></PeriodProvider>)
   const input = await waitFor(() => container.querySelector('input[type="file"][multiple]') as HTMLInputElement ?? expect.fail('kein Dateifeld'))
+  const stored: string[] = []
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url === '/api/upload' && init?.body instanceof FormData) stored.push((init.body.get('file') as File).name)
+    return inner(url, init)
+  })
   fireEvent.change(input, { target: { files: [new File(['x'], 'brief.docx', { type: 'application/msword' })] } })
-  expect(await screen.findByText('Nur PDFs, Bilder und E-Rechnungen (XML) lassen sich als Beleg hochladen; die übrigen Dateien wurden übergangen.')).toBeTruthy()
+  await waitFor(() => expect(stored).toEqual(['brief.docx']))
+  // Gespeichert, aber nie an die Auswertung
+  expect(urls).toEqual([])
   expect(sent).toHaveLength(0)
+  expect(screen.queryByText(/lassen sich als Beleg hochladen/)).toBeNull()
 })
 
 // #765, Punkt 5: ein Eingang. Die Seite Kosten hat keine Ablage mehr, sondern einen Satz und „Zum Eingang“.

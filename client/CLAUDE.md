@@ -114,7 +114,18 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Warteschlange). Ein Beleg mit offener Auswertung hat seine Karte (Löschen, Objekt und Jahr, Zuordnen) an der
   Auswertung. „Per KI auswerten“ wertet am Beleg aus (`addStored`),
   „Weiter prüfen“ springt zur Auswertung (`data-assessment`). Belege ohne Position anderer Objekte oder Jahre nennt eine
-  Zeile mit Sprung (`elsewhereGroups`). **Ordner** ([pages/BelegeOrdner.tsx](src/pages/BelegeOrdner.tsx)): wie früher
+  Zeile mit Sprung (`elsewhereGroups`). **Dokumente im Eingang** (#802 PR 3, Entwurf 8, 14.3, 14.5; Regeln in
+  [intakeClassify.ts](src/intakeClassify.ts), Zeilen in [IntakeDocuments.tsx](src/components/IntakeDocuments.tsx)): die
+  Ablage nimmt jede Datei; `classifyIntake` entscheidet örtlich (Name, Typ, Pfad): Rechnung (Name, XML) und unklar (PDF
+  ohne Hinweis, jedes Bild ohne Art im Namen, denn es kann ein Zählerfoto sein) gehen wie bisher zur Auswertung, ein am
+  Namen oder Pfad erkanntes Dokument nur über `/api/upload` in den Posteingang und unter „Dokumente bestätigen“ (nie an
+  eine KI; Kontoauszüge nicht). Platz aus Mietername (Wort ab vier Buchstaben) oder Wohnungsname, Datum aus dem Namen,
+  sonst heute. „Passt“ schickt `asDocumentBody` an `POST /api/uploads/:file/as-document` (Nummer erst dann), „Ist eine
+  Rechnung oder ein Zählerfoto“ wertet aus (`evaluate`), „Ist keine Rechnung“ an einer Karte unter „Ohne Position“ stellt
+  sie zur Bestätigung (solange nicht unter „Ohne Position“). „Ordner einlesen …“ (`webkitdirectory`), „Ordner übernehmen“
+  legt die Unterordner unter dem gewählten Ordner am Platz an (je Pfad einmal, vorhandene gleichen Namens werden
+  genommen). Die Zeilen leben nur in der Seite (`useOpenForm`, solange welche stehen); nach dem Neuladen stehen die
+  Dateien unter „Ohne Position“. Tests: intakeClassify.test.ts, pages/eingangDokumente.test.tsx, Brückentest. **Ordner** ([pages/BelegeOrdner.tsx](src/pages/BelegeOrdner.tsx)): wie früher
   der Belegordner ohne Posteingang; die Suche gilt immer allen Objekten und Jahren, Treffer ohne Position stehen unter
   „Im Eingang (N)“ mit Ort (`hitPlace`) und „Im Eingang zeigen“. **Rückwege am Beleg im Ordner**: je Position „Position
   öffnen“ (`openCostItem` in App.tsx wechselt vorher mit `useSwitchTo` in Objekt und Zeitraum der Position) und, nur wenn

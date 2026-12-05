@@ -30,7 +30,7 @@ export async function splitForStore(files: readonly File[], hasEInvoice: (f: Fil
 // Kontoauszug (#188): Endungen, die nur ein Kontoauszug trägt (ZIP mit Auszügen, MT940). Solche Dateien übergeht die
 // Ablage wie jede andere, aber der Satz dazu führt auf die Seite Kontoauszug (Durchsicht Teil 3, W5). camt kommt als
 // .xml an den Server und wird dort am Inhalt erkannt.
-const BANK_FILE_NAME = /\.(zip|sta|940|mt940)$/i
+export const BANK_FILE_NAME = /\.(zip|sta|940|mt940)$/i
 // Der Satz zu übergangenen Dateien, leer, wenn keine übergangen wurde.
 export function skippedText(files: Iterable<File>): string {
   const skipped = [...files].filter((f) => !isAcceptedFile(f))

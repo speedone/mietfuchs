@@ -1277,6 +1277,11 @@ components/TenancyFileDrawer.tsx (Akte).
     die Seite „Unterlagen“ baut daraus den Baum. `POST /api/documents` nimmt `folderId` (Ordner bestimmt Objekt und
     Platz, ein Ordner ganz oben das erste Objekt; unbekannt 404). `PUT /api/documents/:id/place` ohne Ordner mit
     `equipmentId`/`damageId`/`workId` holt ein gebundenes Dokument an seinen Platz zurück.
+  - **Beleg wird Dokument** (PR 3, Entwurf 8, 14.5): `POST /api/uploads/:file/as-document` nimmt den Rumpf von
+    `POST /api/documents` ohne Datei (ohne Objekt gilt das des Belegs). In einem Vorgang: Datei nach `dokumente/` kopiert,
+    Zeile mit Nummer (`insertDocument`), Zeile und Auswertung des Belegs vergessen; danach die alte Datei in den Papierkorb
+    (scheitert das, gleicht `reconcileFiles` ab). Ein Beleg an einer Position bleibt Rechnung (409, `invoiceFilesInUse`),
+    ein abgelehnter Versuch verbraucht keine Nummer, ein zweiter Aufruf ist 404. Test: api-eingang-dokument.test.ts.
   - **ZIP** ([archiveZip.ts](archiveZip.ts)): `GET /api/archive/zip?node=<Knoten>` (Ordner des Baums als Ordner) oder
     `?view=year:JJJJ|kind:<Art>|category:<Kostenart>` (nach Art gegliedert), mit `00 Inhaltsverzeichnis.csv`
     (`inventoryRows`); das Inhaltsverzeichnis als PDF folgt (pdf-lib ist nur im Client installiert).

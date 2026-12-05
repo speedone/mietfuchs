@@ -161,7 +161,7 @@ test('Von Hand erfassen an „Gespeichert, nicht ausgewertet“ im Eingang: nach
   uploads = [{ file: '9_fremd.jpg', size: 4, mtime: '2026-01-01T00:00:00.000Z', originalName: 'fremd.jpg', mimeType: 'image/jpeg', uploadedAt: '2026-01-01T00:00:00.000Z', sha256: 'x', propertyId: null, year: null, invoiceDate: null, kind: 'receipt' }]
   render(<App />)
   fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Eingang$/ }))
-  const input = await waitFor(() => document.querySelector('main input[aria-label="Belege und Zählerfotos auswählen"]') as HTMLInputElement ?? expect.fail('kein Dateifeld'))
+  const input = await waitFor(() => document.querySelector('main input[aria-label="Dateien auswählen"]') as HTMLInputElement ?? expect.fail('kein Dateifeld'))
   fireEvent.change(input, { target: { files: [new File(['JPEG'], 'fremd.jpg', { type: 'image/jpeg' })] } })
   await screen.findByText('Gespeichert, nicht ausgewertet')
   fireEvent.click(screen.getByRole('button', { name: 'Von Hand erfassen' }))

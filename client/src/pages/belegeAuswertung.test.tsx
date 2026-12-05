@@ -83,7 +83,7 @@ async function evaluated() {
       <Belege view="eingang" units={UNITS} settings={null} onNavigate={() => {}} renderThumb={() => Promise.resolve('')} />
     </UIProvider></PropertyProvider></PeriodProvider>,
   )
-  const input = await waitFor(() => container.querySelector('input[aria-label="Belege und Zählerfotos auswählen"]') as HTMLInputElement ?? expect.fail('kein Dateifeld'))
+  const input = await waitFor(() => container.querySelector('input[aria-label="Dateien auswählen"]') as HTMLInputElement ?? expect.fail('kein Dateifeld'))
   fireEvent.change(input, { target: { files: [new File(['JPEG'], 'beleg.jpg', { type: 'image/jpeg' })] } })
   await screen.findByRole('combobox', { name: 'Was geschieht mit „Frischwasser“?' }, SLOW)
   // Der Beleg selbst steht zugeklappt an der Auswertung

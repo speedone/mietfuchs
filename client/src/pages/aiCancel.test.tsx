@@ -83,7 +83,7 @@ test('Eingang: nach dem Löschen des Belegs steht der Satz nicht mehr da', async
   await uploadAndCancel(container)
   // anderswo gelöscht (Ordner, zweiter Tab); die Seite lädt ihren Bestand mit der nächsten Antwort der Schlange neu
   stored.delete('1_foto.jpg')
-  const input = container.querySelector('input[aria-label="Belege und Zählerfotos auswählen"]') as HTMLInputElement
+  const input = container.querySelector('input[aria-label="Dateien auswählen"]') as HTMLInputElement
   fireEvent.change(input, { target: { files: [new File(['JPEG'], 'zwei.jpg', { type: 'image/jpeg' })] } })
   fireEvent.click(await screen.findByRole('button', { name: 'Abbrechen' }))
   await waitFor(() => expect(screen.getAllByText('abgebrochen')).toHaveLength(2))

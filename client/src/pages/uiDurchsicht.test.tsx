@@ -118,7 +118,7 @@ test('Kosten: der Verweis auf den Eingang nennt kein Modell', async () => {
 test('Eingang: der Text der Ablage sagt „Mietfuchs“ und nennt kein Modell', async () => {
   wrap(<Eingang units={UNITS} settings={LOCAL_AI} onNavigate={() => {}} />)
   await screen.findByRole('heading', { name: 'Eingang' }, SLOW)
-  const drop = (await screen.findByText('Rechnungen und Zählerfotos hierher ziehen', {}, SLOW)).closest('.dropzone')
+  const drop = (await screen.findByText('Dateien hierher ziehen', {}, SLOW)).closest('.dropzone')
   if (!(drop instanceof HTMLElement)) return expect.fail('Keine Ablage')
   expect(drop.textContent).not.toContain('Das Tool')
   expect(drop.textContent).not.toContain('qwen3.5:4b')

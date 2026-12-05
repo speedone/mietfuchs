@@ -460,6 +460,8 @@ test('Angaben an Kostenpositionen eines Mietverhältnisses: auch „Schlüssel n
 describe('Dokumente beim Löschen', () => {
   test('ohne Dokumente keine Wahl', () => {
     expect(documentsOnDelete('tenancy', { documents: 0, documentsKeptAnyway: 0 })).toBeNull()
+    // Eine Antwort ohne die Zahl (ältere Fassung des Servers) ist keine Wahl, sonst hieße der Knopf „Löschen, Dokumente behalten“
+    expect(documentsOnDelete('unit', {} as { documents: number; documentsKeptAnyway: number })).toBeNull()
   })
   test('ohne Zahl der Dokumente (ältere Antwort) keine Wahl und kein „Dokumente behalten“', () => {
     expect(documentsOnDelete('unit', {} as { documents: number; documentsKeptAnyway: number })).toBeNull()

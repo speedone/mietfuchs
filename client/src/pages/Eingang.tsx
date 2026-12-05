@@ -12,7 +12,7 @@ export default function Eingang(props: Props) {
     <>
       <PageHeader
         title="Eingang"
-        subtitle="Neue Belege legen Sie hier ab, Rechnungen und Zählerfotos gemischt. Erfasste stehen in den Unterlagen, Ansicht „Nach Kostenart“, je Objekt und Jahr mit einem Register je Kostenart."
+        subtitle="Legen Sie hier jede Datei ab: Rechnungen und Zählerfotos werden ausgewertet, Verträge, Protokolle und Schreiben bestätigen Sie mit „Passt“ für die Unterlagen. Erfasste Rechnungen stehen dort in der Ansicht „Nach Kostenart“."
       />
       <Belege {...props} view="eingang" />
     </>

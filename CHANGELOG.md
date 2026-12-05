@@ -134,6 +134,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   gelten) und „Nach Art“ gelten über alle Objekte und lassen sich als ZIP herunterladen. Am Dokument lassen sich „Gilt
   dauerhaft“ und „Gilt bis“ einstellen. Beim Löschen eines Mietverhältnisses oder einer Wohnung fragen die Stammdaten,
   ob die Dokumente bleiben oder mitgehen. Neue Anleitung: „Unterlagen ablegen und an den Steuerberater geben“.
+- Eingang für jede Datei ([#802](https://github.com/speedone/mietfuchs/issues/802)): Die Seite „Belege“ heißt jetzt
+  „Eingang“ und nimmt jede Datei. Was Mietfuchs am Namen oder Ordnerpfad als Vertrag, Protokoll, Schreiben oder Nachweis
+  erkennt, wird nur gespeichert, geht an keine KI und steht unter „Dokumente bestätigen“ mit Art, Platz (Mieter oder
+  Wohnung aus Namen und Pfad, sonst Haus allgemein) und Datum; „Passt“ bzw. „Alle bestätigen“ legt es in die Unterlagen,
+  erst dann bekommt es seine Belegnummer. „Ist eine Rechnung oder ein Zählerfoto“ gibt es an die Auswertung zurück, „Ist
+  keine Rechnung“ an einem Beleg ohne Position macht ihn zum Dokument. „Ordner einlesen …“ nimmt einen ganzen Ordner,
+  mit „Ordner übernehmen“ entstehen seine Unterordner als eigene Ordner in den Unterlagen.
 - Dokumente, Arbeiten und Schäden im Alltag ([#801](https://github.com/speedone/mietfuchs/issues/801),
   [#802](https://github.com/speedone/mietfuchs/issues/802)): Mehrere Dateien lassen sich auf einmal ablegen, je Datei ein
   Dokument mit gemeinsamer Art und gemeinsamem Bezug; Bilder werden Fotos. Scheitert eine Datei, sind die übrigen

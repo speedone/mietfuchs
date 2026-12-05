@@ -1919,6 +1919,62 @@ app.post('/api/documents', documentUpload.single('file'), inRequest, async (req,
   }
   res.status(201).json(created)
 })
+// Ein Beleg aus dem Posteingang wird ein Dokument (#802, Entwurf 8 und 14.5): „Passt“ als Dokument im Eingang. Jede Datei
+// liegt nach dem Hochladen als Beleg im Posteingang; erst die Bestätigung zieht sie nach `dokumente/`. Erst kopieren und
+// die Zeile anlegen, die Zeile des Belegs vergessen (alles in einem Vorgang), dann die alte Datei in den Papierkorb. Die
+// Belegnummer vergibt `insertDocument`, also erst hier; ein Hin und Her zwischen „Rechnung“ und „Dokument“ im Eingang
+// verbraucht keine. Ein Beleg an einer Position oder mit gebuchter Zeile bleibt Rechnung (409). Der Rumpf ist der von
+// `POST /api/documents` ohne Datei; ohne Objekt gilt das des Belegs.
+app.post('/api/uploads/:file/as-document', async (req, res) => {
+  const name = path.basename(req.params.file)
+  const from = path.join(UPLOAD_DIR, name)
+  if (name !== req.params.file || !fs.existsSync(from) || !fs.statSync(from).isFile()) return res.status(404).json({ error: NO_EXISTING })
+  const body = bodyObject(req)
+  const id = newId()
+  let written: string | null = null
+  let created: StoredDocument
+  try {
+    created = await writeData(async (db) => {
+      if ((await invoiceFilesInUse(db, [name])).has(name)) {
+        throw new RouteProblem(409, 'Dieser Beleg hängt an einer Kostenposition und bleibt deshalb eine Rechnung. Lösen Sie ihn erst von der Position, wenn er ein Dokument sein soll.')
+      }
+      const row = (await uploadRows(db)).get(name) ?? (() => { const d = describeFile(UPLOAD_DIR, name); return d ? rowOf(d) : null })()
+      if (!row) throw new RouteProblem(404, NO_EXISTING)
+      const originalName = (row.originalName || name).normalize('NFC')
+      if (refusesDocumentType(originalName, row.mimeType)) throw new RouteProblem(400, DOCUMENT_SCRIPT_REFUSAL)
+      const content = fs.readFileSync(from)
+      if (content.length > DOCUMENT_MAX_BYTES) throw new RouteProblem(400, 'Dokumente dürfen höchstens 25 MB groß sein.')
+      const folderId = typeof body.folderId === 'string' && body.folderId !== '' ? body.folderId : null
+      const folder = folderId === null ? null : (await readFolders(db)).find((f) => f.id === folderId)
+      if (folder === undefined) throw new RouteProblem(404, NO_FOLDER)
+      const withProperty = body.propertyId === undefined && row.propertyId !== null ? { ...body, propertyId: row.propertyId } : body
+      const wanted = folder === null ? await documentPropertyOf(db, req, withProperty) : folder.propertyId ?? (await listProperties(db))[0]?.id ?? null
+      const prepared = await prepareDocument(db, wanted, body, true)
+      const file: DocumentFile = { file: documentFileName(id, originalName), originalName, mimeType: storedTypeOf(originalName, row.mimeType), sizeBytes: content.length, sha256: sha256OfBuffer(content) }
+      const target = documentPath(DATA_DIR, file.file)
+      if (!target) throw new RouteProblem(400, DOCUMENT_SCRIPT_REFUSAL)
+      fs.mkdirSync(documentsDir(DATA_DIR), { recursive: true })
+      fs.writeFileSync(target, content, { flag: 'wx' })
+      written = target
+      const inserted = await insertDocument(db, id, prepared, file, new Date().toISOString())
+      // Ein älterer Beleg ohne Zeile bekommt sie vorher (wie beim Löschen), damit ein Rücksprung ihn zurückholt
+      if (!(await uploadRows(db)).has(name)) await unjournaled(db, () => recordIfMissing(db, row))
+      await forgetUpload(db, name)
+      await forgetAssessment(db, name)
+      return folder === null ? inserted : (await placeDocument(db, id, { folderId: folder.id }, true)) ?? inserted
+    })
+  } catch (err) {
+    if (written !== null) fs.rmSync(written, { force: true })
+    throw err
+  }
+  // Die alte Datei in den Papierkorb (trash.ts); scheitert das, gleicht der nächste Start ab (`reconcileFiles`).
+  try {
+    await moveToTrash(DATA_DIR, 'uploads', name)
+  } catch (err) {
+    console.error(`Der Beleg ${name} ließ sich nicht in den Papierkorb legen: ${messageOf(err)}`)
+  }
+  res.status(201).json(created)
+})
 app.put('/api/documents/:id', async (req, res) => {
   const query: unknown = req.query.property
   const wanted = typeof query === 'string' && query !== '' ? query : null

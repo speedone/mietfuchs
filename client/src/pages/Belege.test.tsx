@@ -297,7 +297,7 @@ const renderInboxWith = (settings: Settings) => render(
   </PeriodProvider>,
 )
 const dropInto = (container: HTMLElement, files: File[]) =>
-  fireEvent.change(container.querySelector('input[aria-label="Belege und Zählerfotos auswählen"]') as HTMLInputElement, { target: { files } })
+  fireEvent.change(container.querySelector('input[aria-label="Dateien auswählen"]') as HTMLInputElement, { target: { files } })
 
 test('Eingang ohne KI: die Ablage speichert nur, „Erneut prüfen“ fragt die KI noch einmal', async () => {
   aiStatus = { ok: false, error: 'nicht erreichbar', reason: 'unreachable' }
@@ -1223,7 +1223,7 @@ test('Ordner: ein gelöschtes Zählerfoto nimmt seinen Eintrag aus dem Eingang m
     </PeriodProvider>,
   )
   await screen.findByLabelText('Jahr für lose.pdf')
-  fireEvent.change(container.querySelector('input[aria-label="Belege und Zählerfotos auswählen"]') as HTMLInputElement, { target: { files: [new File(['jpg'], 'zaehler.jpg', { type: 'image/jpeg' })] } })
+  fireEvent.change(container.querySelector('input[aria-label="Dateien auswählen"]') as HTMLInputElement, { target: { files: [new File(['jpg'], 'zaehler.jpg', { type: 'image/jpeg' })] } })
   await screen.findByText('Gespeichert, nicht ausgewertet')
   // Im Ordner (seit #802 die Ansicht „Nach Kostenart“ der Unterlagen) löschen; das Zählerfoto steht neu geladen dort
   fireEvent.click(await within(document.querySelector('[data-view="ordner"]') as HTMLElement).findByRole('button', { name: 'Beleg zaehler.jpg löschen' }))

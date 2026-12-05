@@ -24,6 +24,7 @@ import { damageBody, damageFormOf } from './damageForm'
 import { dutySettingsBody, dutySettingsFormOf } from './dutyForm'
 import { parkingBody } from './parkingForm'
 import { buildCaretakerTasks, buildSchedule } from './tenancyModel'
+import { anchorOfKey, asDocumentBody, classifyIntake, placeKeyOf } from './intakeClassify'
 
 type Server = { base: string; stop: () => void; api: <T>(path: string, init?: RequestInit) => Promise<T> }
 const API = new URL('../../server/testing/api.ts', import.meta.url).href
@@ -186,4 +187,26 @@ test('Arbeiten: Sammelerledigung an allen Rauchwarnmeldern, angelegt und geände
   const again = workFormOf(stored, TODAY, {}, equipment)
   const edited = await send<{ dutyEquipmentIds: string[] }>('PUT', `/api/works/${work.id}`, bodyOf(workBody({ ...again, dutyEquipmentIds: again.dutyEquipmentIds.slice(1) }, TODAY)))
   expect(edited.dutyEquipmentIds.length).toBe(alarms.length - 1)
+})
+
+test('Eingang (#802): ein Dokument aus dem Posteingang mit dem Rumpf aus intakeClassify, am Mietverhältnis und am Haus', async () => {
+  const props = await s.api<{ id: string }[]>('/api/properties')
+  const propertyId = props[0]?.id ?? expect.fail('kein Objekt')
+  const upload = async (name: string) => {
+    const fd = new FormData()
+    fd.append('file', new Blob(['%PDF-1.4\n'], { type: 'application/pdf' }), name)
+    const res = await fetch(`${s.base}/api/upload`, { method: 'POST', body: fd })
+    return ((await res.json()) as { file: string }).file
+  }
+  const ctx = { units, tenancies, today: TODAY }
+  for (const name of ['Mietvertrag Mieter OG.pdf', 'Energieausweis.pdf']) {
+    const file = await upload(name)
+    const guess = classifyIntake({ name, type: 'application/pdf' }, ctx)
+    const place = anchorOfKey(placeKeyOf(guess.place), ctx, propertyId)
+    const doc = await send<{ kind: string; tenancyId: string | null; serial: number | null }>('POST', `/api/uploads/${encodeURIComponent(file)}/as-document`,
+      asDocumentBody({ kind: guess.kind, date: '2025-01-15', title: name, place, folderId: null }, propertyId))
+    expect(doc.kind).toBe(guess.kind)
+    expect(doc.serial).not.toBeNull()
+    expect(doc.tenancyId).toBe(guess.place?.tenancyId ?? null)
+  }
 })

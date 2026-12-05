@@ -72,6 +72,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'DELETE /api/document-folders/:id': s('Ordner gelöscht', 'document_folders'),
   'PUT /api/documents/:id/place': s('Dokument verschoben', 'documents'),
   'PUT /api/uploads/:file/place': s('Beleg verschoben', 'uploads'),
+  'POST /api/uploads/:file/as-document': s('Beleg als Dokument abgelegt', 'documents'),
   'POST /api/equipment': s('Ausstattung angelegt', 'equipment'),
   'POST /api/equipment/smoke-alarms': s('Rauchwarnmelder für die Wohnungen angelegt'),
   'PUT /api/equipment/:id': s('Ausstattung geändert', 'equipment'),
