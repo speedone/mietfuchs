@@ -7,7 +7,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { CostItem, CostsByUnit, Equipment, Property, StoredDocument, TaxReport, Unit, UnitDependents, WorkEntry } from '../../shared/types.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
-import { type Server, errorFrom, restore, withEnv } from '../testing/api.ts'
+import { sql } from 'drizzle-orm'
+import { type Server, errorFrom, inDatabase, restore, withEnv } from '../testing/api.ts'
 import { journalOf } from '../testing/revert.ts'
 
 const TODAY = '2026-12-05'
@@ -188,6 +189,24 @@ test('Arbeiten im Verlauf: Tag deutsch, Gerät und Arbeit eines Dokuments mit Na
     const refs = detail.changes.find((c) => c.table === 'documents')?.refs ?? assert.fail('keine Zeile des Dokuments')
     assert.equal(refs[`equipment_id=${alarm.id}`], alarm.label)
     assert.match(refs[`work_id=${work.id}`] ?? '', /01\.06\.2026/)
+  })
+})
+
+test('Wohnung verschieben: ein Dokument an einem Gerät einer anderen Wohnung nennt der Satz verständlich', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const [first] = await s.api<Property[]>('/api/properties')
+    const eg = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })
+    const og = await post<Unit>(s, '/api/units', { name: 'OG', areaM2: 80, participates: true })
+    const alarm = await post<Equipment>(s, '/api/equipment', { unitId: og.id, kind: 'smokeAlarm', quantity: 1 })
+    const doc = await post<StoredDocument>(s, '/api/documents', { kind: 'notiz', date: '2026-06-01', text: 'Anleitung', equipmentId: alarm.id })
+    // Ein Stand von vor dem Mitziehen: Das Dokument steht noch bei der Wohnung, in der das Gerät früher hing.
+    await inDatabase(s, (db) => db.run(sql`UPDATE documents SET unit_id = ${eg.id} WHERE id = ${doc.id}`))
+    const other = await post<Property>(s, '/api/properties', { name: 'Zweites Haus' })
+    const res = await send(s, 'PUT', `/api/units/${eg.id}?property=${first?.id}`, { propertyId: other.id })
+    assert.equal(res.status, 400, await res.clone().text())
+    const text = await errorFrom(res)
+    assert.match(text, /Dokumente an Geräten oder Arbeiten einer anderen Wohnung/)
+    assert.doesNotMatch(text, /null/)
   })
 })
 

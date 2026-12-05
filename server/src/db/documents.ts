@@ -5,7 +5,7 @@
 // Die Prüfungen stehen hier, vor jedem Schreiben. Die Löschsperre (11.3, `locked_until`) setzt in 0.22 nichts außer
 // Testhelfern; solange sie gilt, lehnt diese Datei Löschen und jede Änderung an Art, Datum, Titel und Text ab. Den Bezug
 // zu ändern bleibt erlaubt.
-import { eq, isNull, ne, or } from 'drizzle-orm'
+import { and, eq, isNull, ne, or } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 import { isCalendarDay, requireUnchanged } from './repository.ts'
 import { documents, equipment, properties, tenancies, units, works } from './schema.ts'
@@ -306,6 +306,16 @@ export async function followSubjects(db: Executor, equipmentIds: readonly string
     await db.update(documents).set({ propertyId: subject.propertyId, unitId: subject.unitId, equipmentId: subject.equipmentId, subjectLabel: subject.subjectLabel })
       .where(eq(documents.id, r.id))
   }
+}
+
+// Dokumente der Wohnung, deren Gerät oder Arbeit nicht (mehr) in ihr ist (ein Stand von vor dem Mitziehen, `followSubjects`).
+// Sie blieben beim Verschieben der Wohnung am Gerät bzw. an der Arbeit des bisherigen Objekts hängen.
+export async function countDocumentsAttachedElsewhere(db: Executor, unitId: string): Promise<number> {
+  const viaEquipment = await db.select({ id: documents.id }).from(documents).innerJoin(equipment, eq(documents.equipmentId, equipment.id))
+    .where(and(eq(documents.unitId, unitId), or(isNull(equipment.unitId), ne(equipment.unitId, unitId))))
+  const viaWork = await db.select({ id: documents.id }).from(documents).innerJoin(works, eq(documents.workId, works.id))
+    .where(and(eq(documents.unitId, unitId), or(isNull(works.unitId), ne(works.unitId, unitId))))
+  return new Set([...viaEquipment, ...viaWork].map((r) => r.id)).size
 }
 
 // Dokumente, deren Wohnung oder Mietverhältnis zu einem anderen Objekt gehört als das Dokument (Sicherheitsnetz des

@@ -32,7 +32,7 @@
 // der seine Erwartung aus den Spalten des Schemas ableitet: Eine Liste von Hand vergisst der
 // nächste, der eine Spalte hinzufügt.
 
-import { countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
+import { countDocumentsAttachedElsewhere, countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
 import { countRemindersOf, countRemindersOfUnit, reminderViolations } from './customReminders.ts'
 import { countEquipmentOf, countEquipmentOfUnit, countHouseEquipmentOfTenancies, equipmentViolations } from './equipment.ts'
 import { countWorksOf, countWorksOfUnit, detachDocumentsOfUnit, workViolations, worksOfCostItemText } from './works.ts'
@@ -2527,6 +2527,8 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
   if ((luecken[0]?.n ?? 0) > 0) haengt.push('Antworten zu fehlenden Zwischenablesungen')
   // #801: Die Ausstattung kann auf eine Heizanlage des bisherigen Objekts zeigen und gehört zu dessen Pflichten.
   if ((await countEquipmentOfUnit(db, after.id)) > 0) haengt.push('Teile der Ausstattung')
+  // #801, PR 5: Ein Dokument der Wohnung an Gerät oder Arbeit einer anderen Wohnung bliebe dort hängen.
+  if ((await countDocumentsAttachedElsewhere(db, after.id)) > 0) haengt.push('Dokumente an Geräten oder Arbeiten einer anderen Wohnung')
   // #801, PR 4: Eigene Termine der Wohnung gehören zum bisherigen Objekt (im neuen erschienen sie bei dessen Terminen).
   if ((await countRemindersOfUnit(db, after.id)) > 0) haengt.push('eigene Termine')
   // #801, PR 5: Arbeiten der Wohnung verweisen auf Kostenpositionen und Geräte des bisherigen Objekts.

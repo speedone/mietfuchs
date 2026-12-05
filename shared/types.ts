@@ -2593,8 +2593,9 @@ export type StoredDocument = {
   retainRule: string | null
   inTaxZip: boolean
   createdAt: string
-  // Gerät oder Arbeit, an dem das Dokument hängt (#801, PR 5): Nachweis einer Prüfung, Foto, Rechnungskopie. Beide
-  // `SET NULL`; das Dokument bleibt an Wohnung bzw. Objekt, `subjectLabel` nennt den Bezug weiter.
+  // Gerät oder Arbeit, an dem das Dokument hängt (#801, PR 5): Nachweis einer Prüfung, Foto, Rechnungskopie. Ohne
+  // Fremdschlüssel (Schritt 0120): Das Repository leert beide, wenn Gerät, Arbeit oder Wohnung gelöscht werden; das
+  // Dokument bleibt an Wohnung bzw. Objekt, `subjectLabel` nennt den Bezug weiter.
   equipmentId: string | null
   workId: string | null
 }
