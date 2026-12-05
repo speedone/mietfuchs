@@ -187,10 +187,13 @@ test('Empfehlung: zur Information, ausdrücklich keine Pflicht; nach dem spätes
   expect(late?.level).toBe('open')
 })
 
-test('Pflicht der Gemeinschaft: Nachweis anfordern statt selbst beauftragen', () => {
-  const [row] = upcomingRows(list(duty({ byCommunity: true })))
+// Durchsicht S5: Der Server nennt sie erst drei Monate nach dem Termin; zur Information, mit dem Satz dazu.
+test('Pflicht der Gemeinschaft: Nachweis anfordern statt selbst beauftragen, zur Information', () => {
+  const [row] = upcomingRows(list(duty({ byCommunity: true, date: '2026-11-01' })))
+  expect(row?.level).toBe('info')
   expect(row?.detail).toMatch(/Gemeinschaft der Eigentümer/)
-  expect(row?.when).toBe('Nachweis bis 10.12.2026 (in 20 Tagen)')
+  expect(row?.detail).toMatch(/Mietfuchs erinnert drei Monate nach dem Termin an den Nachweis der Gemeinschaft\./)
+  expect(row?.when).toBe('Nachweis seit 01.11.2026 offen')
 })
 
 test('Eigener Termin: offen oder abgelaufen, mit Wiederholung und Notiz, Sprung zum Termin', () => {

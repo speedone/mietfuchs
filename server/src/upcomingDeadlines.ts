@@ -145,7 +145,7 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
   }
 
   rentItems(input, today, until, items)
-  dutyItems(input.duties ?? [], until, items)
+  dutyItems(input.duties ?? [], today, until, items)
   reminderItems(input, until, items)
 
   items.sort((a, b) => compareText(a.date, b.date) || compareText(a.kind, b.kind) || compareText(a.id, b.id))
@@ -205,19 +205,20 @@ export function calendarUid(item: UpcomingDeadline): string {
 }
 
 // Bei Pflichten der Gemeinschaft (vermietete Eigentumswohnung) erinnert Mietfuchs erst, wenn so lange nach dem Termin
-// kein Nachweis vorliegt (Entwurf 5.4); eine Vorgabe der Praxis, kein Rechtswert.
+// kein Nachweis vorliegt (Entwurf 5.4); eine Vorgabe der Praxis, kein Rechtswert. Vorher steht nichts da, auch nicht im
+// Fenster der 90 Tage (Durchsicht S5): Beauftragt wird sie von der Gemeinschaft, nicht vom Vermieter.
 export const COMMUNITY_PROOF_MONTHS = 3
 
 // Prüfungen (#801, PR 4, Entwurf 9.1): nur, was zutrifft (nie „Trifft das zu?“), einen Termin hat und nicht beim Mieter
 // liegt; keine bloße Information (Feuerstättenschau, Landesrecht der Rauchwarnmelder). Die Eichfrist eines Zählers steht
 // schon als `calibration` da (Entwurf E14) und kommt hier nicht noch einmal. Überfälliges ohne Fenster nach hinten:
 // Eine Pflicht erledigt sich nicht von selbst.
-function dutyItems(duties: readonly DutyListItem[], until: string, items: UpcomingDeadline[]): void {
+function dutyItems(duties: readonly DutyListItem[], today: string, until: string, items: UpcomingDeadline[]): void {
   for (const d of duties) {
     if (d.equipmentId === null || d.applies !== 'yes' || d.nextDue === null || d.rank === 'info' || d.responsible === 'tenant') continue
     const byCommunity = d.responsible === 'community'
     const date = byCommunity ? shiftMonths(d.nextDue, COMMUNITY_PROOF_MONTHS) : d.nextDue
-    if (compareText(date, until) > 0) continue
+    if (byCommunity ? compareText(date, today) >= 0 : compareText(date, until) > 0) continue
     items.push({
       kind: 'duty', id: `duty:${d.id}`, date, dutyId: d.id, equipmentId: d.equipmentId, equipmentLabel: d.equipmentLabel, unitName: d.unitName,
       title: d.title, rank: d.rank, latest: d.latestDue, byCommunity, norm: d.norm,

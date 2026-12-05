@@ -128,12 +128,14 @@ test('Demnächst fällig: Eichfrist bleibt Art `calibration`, nicht doppelt als 
   assert.equal(only(list.items, 'duty').length, 0)
 })
 
-test('Demnächst fällig: Gemeinschaft erinnert drei Monate nach dem Termin an den Nachweis (Entwurf 5.4)', () => {
+// Durchsicht S5: Vorher stand die Pflicht der Gemeinschaft schon 90 Tage vor „Termin + 3 Monate“ da. Jetzt erst danach.
+test('Demnächst fällig: Gemeinschaft erinnert erst drei Monate nach dem Termin an den Nachweis (Entwurf 5.4)', () => {
   const duties = propertyDuties(listInput({ property: { kind: 'etw', state: null }, equipment: [eq({ unitId: null, installedOn: '2025-10-01' })] }))
-  const before = only(upcomingDeadlines(upcoming({ duties }), '2026-08-01').items, 'duty')
-  assert.equal(before.length, 0)
-  const after = only(upcomingDeadlines(upcoming({ duties }), '2026-12-05').items, 'duty')
-  const d = after.find((i) => i.kind === 'duty' && i.dutyId === 'e1:smokeAlarm.inspection')
+  const community = (today: string) => only(upcomingDeadlines(upcoming({ duties }), today).items, 'duty').filter((i) => i.kind === 'duty' && i.dutyId === 'e1:smokeAlarm.inspection')
+  assert.equal(community('2026-10-01').length, 0, 'am Termin nichts')
+  assert.equal(community('2026-12-05').length, 0, 'in den drei Monaten nichts')
+  assert.equal(community('2027-01-01').length, 0, 'am Ende der drei Monate nichts')
+  const [d] = community('2027-01-02')
   if (d?.kind !== 'duty') return assert.fail('Pflicht der Gemeinschaft fehlt')
   assert.equal(d.byCommunity, true)
   assert.equal(d.date, '2027-01-01')
