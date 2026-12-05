@@ -131,6 +131,7 @@ export default function RentLetterDrawer({ tenancy, year, property, landlord, qr
               onChange={(e) => setChoice({ ...choice, qr: e.target.checked })} />
             <span>QR-Code zum Bezahlen mitdrucken{qrReason !== null && <span id="rent-letter-qr-reason" className="muted"> {qrReason}</span>}</span>
           </label>
+          {offset && offset.remainingCents > 0 && <p className="m-0">{`Mit diesem Schreiben verrechnen Sie ${fmtEuro(offset.cents)} des Guthabens mit dem Rückstand. Zahlen Sie diesen Betrag danach nicht zusätzlich aus.`}</p>}
           {landlord.iban.trim() === '' && <NoticeBox level="warning" title={IBAN_MISSING_TITLE} action={REMINDER_IBAN_MISSING} />}
           {openClaim && <p className="muted m-0">{`Die offene Nachzahlung aus der ${openClaim.label} steht nicht in diesem Brief; dafür gibt es „Zahlungserinnerung …“ in der Karte „Nachzahlungen und Guthaben aus Abrechnungen“.`}</p>}
         </>

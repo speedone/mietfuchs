@@ -135,7 +135,7 @@ test('#790: Ausgleich der nachgezahlten Vorauszahlung mit dem Rückstand im Miet
   // fordert aber nur, was nach dem Ausgleich bleibt (850 € offen, davon 150 € ausgeglichen, zu zahlen 700 €).
   const reminder = (await s.api<RentStatementView>(`/api/rentledger/2026/statement/${a.id}`)).reminder
   assert.equal(reminder.totalCents, 85000)
-  assert.deepEqual(reminder.arrearsOffset, { cents: 15000, labels: [before.label], remainingCents: 70000 })
+  assert.deepEqual(reminder.arrearsOffset, { cents: 15000, labels: [before.label], remainingCents: 70000, creditCents: 15000 })
   assert.equal((await s.api<RentStatementView>(`/api/rentledger/2025/statement/${a.id}`)).reminder.arrearsOffset?.remainingCents, 70000, 'auch aus dem Auszug eines Vorjahres')
   assert.equal((await json(s, 'POST', '/api/settlement-claims/offset', { key: before.key, cents: 15000 })).status, 404, 'keine Buchung des Ausgleichs')
   assert.equal((await s.api<Payment[]>('/api/payments')).length, 17)

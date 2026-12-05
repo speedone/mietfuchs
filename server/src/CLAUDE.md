@@ -2062,11 +2062,16 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   sinkt das offene Guthaben und mit ihm der Ausgleich. Die Abschlüsse liest `ledgerStatementsOfYear`, dieselbe Stelle wie
   Mietkonto, Rückstand und Kontoauszug (siebte Durchsicht S1). Am Rückstand im Mietkonto des
   laufenden Jahres sagt `arrearsOffsetNote`, dass dieser Teil weder zu mahnen noch auszuzahlen ist. Die Zahlungserinnerung
-  zur Miete (#696) fordert ihn deshalb nicht (Integrationsdurchsicht 0.21 S1): `reminder.arrearsOffset` der Route
-  `/api/rentledger/:year/statement/:tenancyId` trägt die Summe der Ausgleiche der Posten des Mieters (aus `claimsViewOf`,
-  derselben Stelle wie `GET /api/settlement-claims`, höchstens bis `totalCents`), ihre Bezeichnungen und den Rest; der
-  Brief nennt die offenen Monate und ihre Summe wie bisher, darunter das Guthaben und „Zu zahlen“, und Bitte um Zahlung
-  und QR-Code nennen nur den Rest. Ganz ausgeglichen gibt es nichts zu erinnern. Die Erinnerung zum Posten gibt es für
+  zur Miete (#696) **erklärt die Verrechnung** (Integrationsdurchsicht 0.21 S1, Durchsicht S-c: weniger zu fordern, weil
+  ein Guthaben gegenübersteht, ist objektiv eine Aufrechnung, §§ 133, 157, 388 BGB; also offen statt verdeckt):
+  `reminder.arrearsOffset` der Route `/api/rentledger/:year/statement/:tenancyId` trägt die Summe der Ausgleiche der
+  Posten des Mieters (aus `claimsViewOf`, derselben Stelle wie `GET /api/settlement-claims`, höchstens bis `totalCents`),
+  ihre Bezeichnungen, den Rest und das ganze offene Guthaben dieser Posten (`creditCents`, S-a). Der Brief nennt die offenen
+  Monate und ihre Summe wie bisher, darunter „Verrechnet mit nachgezahlten Vorauszahlungen …“ und „Zu zahlen“, und einen
+  Satz, dass das Guthaben mit dem Rückstand verrechnet wird (ein größeres Guthaben mit dem Rest, der dem Mieter außerdem
+  zusteht); Bitte um Zahlung und QR-Code nennen nur den Rest. Das Fenster sagt dem Vermieter, den verrechneten Betrag danach
+  nicht zusätzlich auszuzahlen. Das Mietkonto bucht die Verrechnung nicht; dort bleibt der Ausgleich Anzeige, solange der
+  Rückstand besteht. Ganz ausgeglichen gibt es nichts zu erinnern. Die Erinnerung zum Posten gibt es für
   einen Posten mit Ausgleich nicht, denn er ist ein Guthaben. **Kontoauszug** (S1, S2): Ohne
   Zahlung zum Posten ist auch die Nachzahlung laut Brief (`dueCents`) ein genauer Betrag (`byLetter` in
   bank/settlementMatch.ts); die Auszahlung eines Postens mit Ergebnis 0 wird ohne Bestimmung vorgeschlagen.

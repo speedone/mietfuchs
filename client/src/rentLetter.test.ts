@@ -100,19 +100,23 @@ test('Erinnerung: QR-Code nur auf Wunsch und mit Vermieter und IBAN aus dem EWR,
 // Integrationsdurchsicht 0.21 S1: Ein Teil des Rückstands gleicht sich mit nachgezahlten Vorauszahlungen aus einer
 // Abrechnung aus (#790). Das Mietkonto sagt „Mahnen Sie diesen Teil nicht an“; die Erinnerung nennt die offenen Monate
 // wie bisher, fordert und kodiert aber nur den Rest, beide Zahlen vom Server.
-test('Erinnerung: der Ausgleich mit nachgezahlten Vorauszahlungen wird nicht gefordert, auch nicht im QR-Code', () => {
-  const view: RentStatementView = { ...VIEW, reminder: { ...VIEW.reminder, arrearsOffset: { cents: 15000, labels: ['Abrechnung 2025'], remainingCents: 145000 } } }
+test('Erinnerung: der Ausgleich mit nachgezahlten Vorauszahlungen wird verrechnet und nicht gefordert, auch nicht im QR-Code', () => {
+  const view: RentStatementView = { ...VIEW, reminder: { ...VIEW.reminder, arrearsOffset: { cents: 15000, labels: ['Abrechnung 2025'], remainingCents: 145000, creditCents: 15000 } } }
   const v = reminder({ view, qr: true })
   expect(flat(v.total)).toBe('1.600,00 €')
-  expect(v.offset && [flat(v.offset.label), flat(v.offset.value), flat(v.offset.remaining)]).toEqual(['Ihr Guthaben aus der Abrechnung 2025', '-150,00 €', '1.450,00 €'])
-  expect(flat(v.offset?.note ?? '')).toBe('Aus der Abrechnung 2025 stehen Ihnen 150,00 € zu: Vorauszahlungen, die Sie nachgezahlt haben und die die Abrechnung nicht anrechnet. Sie werden Ihnen nicht ausgezahlt; um diesen Betrag fordert dieses Schreiben weniger.')
+  expect(v.offset && [flat(v.offset.label), flat(v.offset.value), flat(v.offset.remaining)]).toEqual(['Verrechnet mit nachgezahlten Vorauszahlungen aus der Abrechnung 2025', '-150,00 €', '1.450,00 €'])
+  // Durchsicht S-c: Die Erinnerung erklärt die Verrechnung offen (§ 388 BGB), ohne „ich“ oder „wir“ wie die übrigen Briefe.
+  expect(flat(v.offset?.note ?? '')).toBe('Ihr Guthaben aus der Abrechnung 2025 von 150,00 € (Vorauszahlungen, die Sie nachgezahlt haben) wird mit diesem Rückstand verrechnet; zu zahlen bleiben 1.450,00 €.')
   expect(flat(v.payment)).toBe('Bitte überweisen Sie den offenen Betrag von 1.450,00 € bis zum 03.04.2026 auf das Konto mit der IBAN DE02 1203 0000 0000 2020 51 (Petra Vermieterin). Geben Sie als Verwendungszweck bitte „Miete, EG links“ an.')
   expect(v.qr?.amountCents).toBe(145000)
-  // Keine Rechtsfolge, auch nicht im Satz zum Ausgleich.
-  expect([v.offset?.label, v.offset?.note].join(' ')).not.toMatch(/Verzug|Zins|Kündig|Frist|Mahn|Gebühr|§|aufgerechnet|Aufrechnung/i)
+  // Keine Rechtsfolge im Satz zur Verrechnung.
+  expect([v.offset?.label, v.offset?.note].join(' ')).not.toMatch(/Verzug|Zins|Kündig|Frist|Mahn|Gebühr|§|\bich\b|\bwir\b/i)
+  // Durchsicht S-a: Ist das Guthaben größer als der Ausgleich, nennt der Brief das ganze Guthaben und den Rest.
+  const more = reminder({ view: { ...view, reminder: { ...view.reminder, arrearsOffset: { cents: 15000, labels: ['Abrechnung 2025'], remainingCents: 145000, creditCents: 35000 } } } })
+  expect(flat(more.offset?.note ?? '')).toBe('Ihr Guthaben aus der Abrechnung 2025 beträgt 350,00 €. Davon werden 150,00 € (Vorauszahlungen, die Sie nachgezahlt haben) mit diesem Rückstand verrechnet; zu zahlen bleiben 1.450,00 €. Die übrigen 200,00 € stehen Ihnen außerdem zu.')
   // Zwei Abrechnungen in einem Satz; ohne Ausgleich keine Zeile.
-  const two = reminder({ view: { ...view, reminder: { ...view.reminder, arrearsOffset: { cents: 20000, labels: ['Abrechnung 2025', 'Heizkostenabrechnung 2024/2025'], remainingCents: 140000 } } } })
-  expect(flat(two.offset?.label ?? '')).toBe('Ihr Guthaben aus der Abrechnung 2025 und der Heizkostenabrechnung 2024/2025')
+  const two = reminder({ view: { ...view, reminder: { ...view.reminder, arrearsOffset: { cents: 20000, labels: ['Abrechnung 2025', 'Heizkostenabrechnung 2024/2025'], remainingCents: 140000, creditCents: 20000 } } } })
+  expect(flat(two.offset?.label ?? '')).toBe('Verrechnet mit nachgezahlten Vorauszahlungen aus der Abrechnung 2025 und der Heizkostenabrechnung 2024/2025')
   expect(reminder().offset).toBeNull()
 })
 

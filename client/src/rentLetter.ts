@@ -164,8 +164,10 @@ export function rentReminderLetter(i: Input & { payBy: string; extra: string; qr
   const r = i.view.reminder
   const s = i.view.statement
   const where = whereOf(s.unitName, i.property)
-  // Gefordert wird, was nach dem Ausgleich bleibt (Rest vom Server): Der Ausgleich ist Anzeige, keine Aufrechnung (§ 388
-  // BGB); das Mietkonto sagt dem Vermieter, diesen Teil weder zu mahnen noch auszuzahlen (`arrearsOffsetNote`).
+  // Gefordert wird, was nach dem Ausgleich bleibt (Rest vom Server). Die Erinnerung **erklärt die Verrechnung** offen
+  // (§ 388 BGB, Durchsicht S-c): Wer weniger fordert, weil ihm ein Guthaben gegenübersteht, rechnet auf. Das Mietkonto bucht
+  // sie nicht; dort bleibt der Ausgleich Anzeige, solange der Rückstand besteht (`arrearsOffsetNote`). Ist das Guthaben
+  // größer als der Ausgleich, nennt der Satz das ganze Guthaben und den Rest (S-a).
   const ao = r.arrearsOffset
   const payCents = ao ? ao.remainingCents : r.totalCents
   const total = fmtEuro(payCents)
@@ -182,10 +184,12 @@ export function rentReminderLetter(i: Input & { payBy: string; extra: string; qr
     rows: r.open.map((o) => ({ month: monthLabel(o.month), due: o.dueOn ? fmtDate(o.dueOn) : '', open: fmtEuro(o.openCents) })),
     total: fmtEuro(r.totalCents),
     offset: ao ? {
-      label: `Ihr Guthaben aus ${sources}`,
+      label: `Verrechnet mit nachgezahlten Vorauszahlungen aus ${sources}`,
       value: fmtEuro(-ao.cents),
       remaining: total,
-      note: `Aus ${sources} stehen Ihnen ${fmtEuro(ao.cents)} zu: Vorauszahlungen, die Sie nachgezahlt haben und die die Abrechnung nicht anrechnet. Sie werden Ihnen nicht ausgezahlt; um diesen Betrag fordert dieses Schreiben weniger.`,
+      note: ao.creditCents > ao.cents
+        ? `Ihr Guthaben aus ${sources} beträgt ${fmtEuro(ao.creditCents)}. Davon werden ${fmtEuro(ao.cents)} (Vorauszahlungen, die Sie nachgezahlt haben) mit diesem Rückstand verrechnet; zu zahlen bleiben ${total}. Die übrigen ${fmtEuro(ao.creditCents - ao.cents)} stehen Ihnen außerdem zu.`
+        : `Ihr Guthaben aus ${sources} von ${fmtEuro(ao.cents)} (Vorauszahlungen, die Sie nachgezahlt haben) wird mit diesem Rückstand verrechnet; zu zahlen bleiben ${total}.`,
     } : null,
     // Ohne IBAN keine Überweisung „auf das Konto“, nur die Bitte um Zahlung (wie settlementReminder.ts).
     payment: iban !== ''

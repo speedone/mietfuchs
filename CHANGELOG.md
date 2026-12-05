@@ -52,8 +52,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Logo und Briefpapier wie Abrechnung und Kaution. Der Auszug nennt je Monat Soll, angerechnete Zahlungen mit Datum und
   den offenen Betrag, dazu Übertrag, Soll und Eingänge des Jahres, den Rückstand und gesondert Nachzahlungen und Guthaben
   aus Abrechnungen; ein vergangenes Jahr steht wie im Mietkonto zum 31.12. Die Zahlungserinnerung nennt die offenen
-  Monate mit Fälligkeit und Betrag, die Summe (ohne den Teil, der sich mit nachgezahlten Vorauszahlungen aus einer
-  Abrechnung ausgleicht), die Bankverbindung und auf Wunsch den Zahlungs-QR-Code, bittet um Zahlung
+  Monate mit Fälligkeit und Betrag, die Summe (ein Guthaben aus nachgezahlten Vorauszahlungen einer Abrechnung verrechnet
+  sie ausdrücklich und fordert nur den Rest), die Bankverbindung und auf Wunsch den Zahlungs-QR-Code, bittet um Zahlung
   bis zu einem gewählten Tag und nimmt einen freien Absatz auf; Kosten, Zinsen oder Folgen nennt sie nicht. Fehlt die
   IBAN, sagt es das Fenster. Gespeichert wird nichts.
 

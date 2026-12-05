@@ -770,8 +770,9 @@ export type RentStatementView = {
   statement: RentStatement
   // `arrearsOffset` (Integrationsdurchsicht 0.21 S1): Teil von `totalCents`, der sich mit nachgezahlten Vorauszahlungen aus
   // Abrechnungen ausgleicht (`SettlementClaim.rentArrearsOffsetCents` der Posten des Mieters, `labels` ihre Bezeichnungen);
-  // `remainingCents` ist, was die Erinnerung fordert. Fehlt ohne Ausgleich.
-  reminder: { asOf: string; open: RentStatementOpenMonth[]; totalCents: number; arrearsOffset?: { cents: number; labels: string[]; remainingCents: number } }
+  // die Erinnerung verrechnet ihn und fordert `remainingCents`. `creditCents`: das ganze offene Guthaben dieser Posten
+  // (Durchsicht S-a), mindestens `cents`. Fehlt ohne Ausgleich.
+  reminder: { asOf: string; open: RentStatementOpenMonth[]; totalCents: number; arrearsOffset?: { cents: number; labels: string[]; remainingCents: number; creditCents: number } }
 }
 
 // „Offene Monate als bezahlt erfassen“ (#608, server/src/markPaid.ts): je offenem Monat bis `through` eine Mietzahlung
