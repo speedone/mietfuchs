@@ -138,8 +138,11 @@ Sichten: 📅 nach Jahr · 🧾 nach Art · 💶 nach Kostenart
 - **Objekt löschen**: mit Dokumenten weiter nicht möglich; die Rückfrage bietet zuerst „Archivieren“ (Abschnitt 15), dann
   „Alles als ZIP herunterladen“ und erst danach „mitlöschen“ mit denselben Ausnahmen.
 - **Daten früherer Mieter**: eine ruhige Sicht „Kann weg“ (ohne automatisches Löschen) für Ordner beendeter
-  Mietverhältnisse, deren Fristen abgelaufen sind. Die Fristen kommen belegt ins Rechtsregister, bevor die Sicht gebaut
-  wird; bis dahin gibt es sie nicht.
+  Mietverhältnisse, deren Fristen abgelaufen sind. Regel und Fundstellen: [Rechtsgrundlagen](2026-12-05-archivieren-rechtsgrundlagen.md)
+  Abschnitt 5 (spätestes von: Rückgabe + 6 Monate § 548 BGB; Jahresende nach Zugang der letzten Abrechnung, nach der
+  Kautionsabrechnung und nach dem letzten offenen Posten + 3 Jahre §§ 195, 199 BGB; Steuerjahr + 7 §§ 169, 170 AO;
+  Sperre § 14b UStG). Nie angeboten: Ordner mit Sperre, offenem Posten oder ohne zugegangene Abrechnung. Die Zahlen
+  stehen im Register (Abschnitt 6 dort); was dort „nicht belegt“ ist, wird nicht gebaut.
 
 ### 5.2 Rechnungen im Unterlagen
 
@@ -384,17 +387,27 @@ archiviert sind oder nicht.
   anzeigen“ (dann grau in der Liste). Ein gewähltes archiviertes Objekt zeigt das Banner „Archiviert seit … ·
   Wiederherstellen“; Bearbeiten bleibt möglich (Nachträge, Korrekturen).
 - **Angaben:** Übergang von Nutzen und Lasten am (vorbelegt heute) und Grund (verkauft, übertragen, selbst genutzt,
-  sonstiges). Gespeichert am Objekt (`archivedOn`, `archiveReason`); Grund nur für Hinweise.
+  sonstiges), beim Grund „verkauft“ freiwillig „Kaufvertrag vom“ (`saleContractOn`). Gespeichert am Objekt
+  (`archivedOn`, `archiveReason`, `saleContractOn`); Grund nur für Hinweise. `archivedOn` ist **nicht** der Wechsel des
+  Vermieters: Der Käufer tritt erst mit der Eintragung im Grundbuch ein (§ 566 Abs. 1 mit § 873 Abs. 1 BGB); kein Text
+  sagt etwas anderes (Rechtsgrundlagen Abschnitt 1).
 - **Rückfrage**, verhindert nichts, nennt:
   - was offen bleibt und ins Cockpit wandert: Abrechnungen abgelaufener Perioden ohne Abrechnung (mit Frist), Kaution je
-    laufendem Mietverhältnis (Übergang § 566a BGB), Belege im Eingang ohne Position, offene Posten im Mietkonto;
+    laufendem Mietverhältnis (§ 566a BGB: der Käufer tritt ein, der Verkäufer haftet weiter, wenn der Mieter die Kaution
+    vom Käufer nicht erhält), Belege im Eingang ohne Position, offene Posten im Mietkonto;
   - was mit dem Übergang endet: Prüfpflichten, Erinnerungen, Kalendereinträge mit Fälligkeit danach;
-  - Steuer: dass Jahre mit Zahlungen weiter erscheinen; bei verteiltem Erhaltungsaufwand das Angebot, `spreadRestYear`
-    auf das Jahr des Übergangs zu setzen (§ 82b Abs. 2 EStDV, schon im Register);
-  - beim Grund „verkauft“ und bekanntem Erwerb (`ownershipTransferOn`, sonst `purchaseContractOn`) weniger als 10 Jahre
-    davor: Hinweis auf § 23 EStG zum Besprechen mit dem Steuerberater (Fundstelle ins Register vor dem Bau).
-  - Zur Abrechnung der laufenden Periode beim Verkauf (Verkäufer oder Käufer) sagt die Rückfrage erst etwas, wenn die
-    Rechtsprechung belegt im Register steht.
+  - Steuer: dass Jahre mit Zahlungen weiter erscheinen; bei verteiltem Erhaltungsaufwand der **Vorschlag** (nicht
+    gesetzt), den Rest im Jahr der Veräußerung abzusetzen (§ 82b Abs. 2 EStDV, Wortlaut gelesen; welches Datum „Jahr der
+    Veräußerung“ meint, ist nicht belegt, deshalb mit Satz zur Steuerberatung). § 82b Abs. 2 EStDV kommt als Eintrag in
+    shared/law/estg.ts (bisher nur Lexikon und calc.ts);
+  - beim Grund „verkauft“: Anschaffung = `purchaseContractOn`, sonst `ownershipTransferOn`; Veräußerung =
+    `saleContractOn`, sonst `archivedOn` mit dem Satz, dass es auf den Tag des Kaufvertrags ankommt. Liegen weniger als
+    10 Jahre dazwischen: Hinweis auf § 23 Abs. 1 Satz 1 Nr. 1 EStG (maßgeblich sind die Kaufverträge, BFH IX R 23/13),
+    neutral, mit Ausnahme der Eigennutzung und dem Satz zur Steuerberatung;
+  - zur Abrechnung: Abgelaufene Perioden rechnet der Verkäufer ab, auch wenn die Abrechnung nach dem Wechsel fällig wird
+    (BGH VIII ZR 168/03 vom 03.12.2003; VIII ZR 219/06 vom 04.04.2007 Rn. 13, auch die laufende Periode, wenn der
+    Mieter vor dem Wechsel ausgezogen ist). Zur laufenden Periode bei bleibendem Mieter nur: „Regeln Sie das im
+    Kaufvertrag“ (vom BGH nicht entschieden).
 - **Danach:**
   - Objektauswahl, Stammdaten, Wartung, Kalender, Hinweise: ausgeblendet bzw. beendet (Fälligkeit nach dem Übergang).
   - Cockpit (alle Objekte): eine Zeile „<Objekt> (archiviert): n Dinge offen“, solange etwas offen ist.
