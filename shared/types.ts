@@ -1922,6 +1922,9 @@ export type AppliedValue = {
   // Vom Vermieter eingetragen, weil der amtliche Wert noch nicht im Programm stand (Heizung PR 17,
   // Entwurf 4.5); `source` ist seine Angabe, `enteredAt` der Tag des Eintrags.
   overridden?: { source: string; enteredAt: string }
+  // Mit dem Wert wurde nur geprüft, nicht gerechnet (Durchsicht von S1-3, #316; `law(…, { check: true })`). Fehlt das Feld,
+  // gilt die Art des Parameters (`frozenCheckOnly` in shared/law/register.ts).
+  checkOnly?: boolean
 }
 // Ein vom Vermieter eingetragener Rechtswert (Heizung PR 17, Entwurf 4.5, 5.9): nur für überschreibbare
 // Parameter und nur für ein Jahr, in dem das Register `null` hat. `validFrom` ist der 1. Januar.

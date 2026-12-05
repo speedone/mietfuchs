@@ -246,6 +246,25 @@ test('Steuersätze: gerechnet, nicht nur geprüft, und nie vom Vermieter übersc
   }
 })
 
+// Durchsicht von S1-3 (S1): Ob mit einem Wert gerechnet oder nur geprüft wurde, hält das Protokoll je Eintrag fest. Beim
+// Regelsatz, der früher nur der Prüfung diente, steht das Kennzeichen immer da, damit ein fehlendes einen alten Stand meint.
+test('Protokoll: nur geprüft (check) oder gerechnet; gerechnet gewinnt', () => {
+  const geprüft = createLawLog()
+  law(ustgStandardRate, { date: '2026-03-01' }, geprüft, { check: true })
+  assert.equal(geprüft.values[0]?.checkOnly, true)
+  const gerechnet = createLawLog()
+  law(ustgStandardRate, { date: '2026-03-01' }, gerechnet)
+  assert.equal(gerechnet.values[0]?.checkOnly, false)
+  law(ustgStandardRate, { date: '2026-03-01' }, geprüft)
+  assert.equal(geprüft.values.length, 1)
+  assert.equal(geprüft.values[0]?.checkOnly, false, 'einmal gerechnet ist gerechnet')
+  law(ustgStandardRate, { date: '2026-03-01' }, geprüft, { check: true })
+  assert.equal(geprüft.values[0]?.checkOnly, false)
+  const anderer = createLawLog()
+  law(bgbObjectionMonths, { date: '2026-01-01' }, anderer)
+  assert.equal(Object.hasOwn(anderer.values[0] ?? {}, 'checkOnly'), false, 'ohne Prüfung und ohne Vorgeschichte kein Feld')
+})
+
 test('Kleinbetragsrechnung: Gesamtbetrag bis 250 € (§ 33 Satz 1 UStDV)', () => {
   assert.equal(valueAt(ustgSmallInvoiceLimit, '2027-03-15'), 250)
 })

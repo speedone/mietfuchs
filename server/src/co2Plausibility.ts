@@ -74,7 +74,8 @@ function expectedEmissions(d: PlausibilityDelivery, energy: HeatingEnergy, year:
 // jeder Satz zwischen beiden ist plausibel. Flüssiggas: beide Sätze, sobald der Zeitraum sie berührt.
 function vatRates(energy: HeatingEnergy, start: string, end: string, log: LawLog): number[] | null {
   if (!coversDate(ustgStandardRate, end)) return null
-  const standard = law(ustgStandardRate, { date: end }, log)
+  // Nur geprüft, nicht gerechnet: Das Kennzeichen friert mit ein (Durchsicht von S1-3, S1).
+  const standard = law(ustgStandardRate, { date: end }, log, { check: true })
   const reduced = ustgGasHeatNetworkRate.versions.find((v) => (v.validFrom ?? start) <= end && (v.validTo ?? end) >= start)
   if (reduced === undefined || !(REDUCED_BY_LAW.includes(energy) || energy === 'lpg')) return [standard]
   const rate = law(ustgGasHeatNetworkRate, { date: reduced.validFrom !== undefined && reduced.validFrom > start ? reduced.validFrom : start }, log)

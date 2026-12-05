@@ -110,6 +110,21 @@ test('G-K6 (#246): ein Wert, der nur der Prüfung dient, ist als solcher gekennz
   assert.deepEqual(r.valueChanges, [{ id: 'co2.price', title: 'CO₂-Preis je Tonne (Plausibilität)', frozenText: '64,20 €/t', currentText: '65,10 €/t', checkOnly: true }])
 })
 
+// Durchsicht von S1-3 (S1, #316): Der Regelsatz der Umsatzsteuer ist kein `checkOnly` mehr, weil Mietfuchs mit ihm Steuer
+// rechnet. Wer nur geprüft hat (CO₂-Plausibilität), hält das am eingefrorenen Wert fest; ein alter Stand ohne Kennzeichen
+// stammt aus der Zeit, als der Satz nur der Prüfung diente.
+test('S1-3: Regelsatz aus der CO₂-Prüfung bleibt ein Prüfwert, auch in einem alten Stand ohne Kennzeichen', () => {
+  const rate = (value: number, checkOnly?: boolean) => ({ ...applied('ustg.standard-rate', value, `${value} %`), validFrom: '2021-01-01', ...(checkOnly === undefined ? {} : { checkOnly }) })
+  const compare = (frozen: ReturnType<typeof rate>, now: ReturnType<typeof rate>) => compareWithFrozen(
+    { statements: [statement('t', 0)], legalBasis: { values: [frozen] } },
+    { statements: [statement('t', 0)], legalBasis: { values: [now] } },
+    '2026-12-31', '2026-10-01',
+  ).valueChanges.map((c) => c.checkOnly === true)
+  assert.deepEqual(compare(rate(19), rate(20, true)), [true], 'alter Stand ohne Kennzeichen')
+  assert.deepEqual(compare(rate(19, true), rate(20, true)), [true], 'eingefroren aus der Prüfung')
+  assert.deepEqual(compare(rate(19, false), rate(20, false)), [false], 'gerechnet (Steuer, ab S1-6)')
+})
+
 // #691: Ein beschreibendes Feld, das erst nach dem Abschluss hinzukam (`suggestionScaling` an der Mieterabrechnung, `ended`
 // am Anschreiben), fehlt im eingefrorenen Stand. Verglichen werden nur Salden; die Abrechnung erscheint nicht als abweichend.
 test('#691: ein neu hinzugekommenes beschreibendes Feld macht keine Abweichung', () => {

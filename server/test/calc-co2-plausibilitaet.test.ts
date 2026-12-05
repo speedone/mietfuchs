@@ -45,6 +45,8 @@ test('Die benutzten Werte stehen im Rechtsstand, als Plausibilität benannt', ()
   assert.ok(ids.includes('co2.price'))
   assert.ok(ids.includes('co2.ebev-factors'))
   assert.ok(ids.includes('ustg.standard-rate'))
+  // Durchsicht von S1-3 (S1, #316): Der Regelsatz wird hier nur geprüft; das Kennzeichen friert mit ein.
+  assert.equal(s.legalBasis.values.find((v) => v.id === 'ustg.standard-rate')?.checkOnly, true)
   assert.match(s.legalBasis.values.find((v) => v.id === 'co2.price')?.title ?? '', /Plausibilität/)
   assert.equal(hints(s).length, 0, '55.129 kWh × 0,0558 × 3,2508 = 10.000 kg')
 })
