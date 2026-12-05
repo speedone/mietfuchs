@@ -46,6 +46,7 @@ beforeEach(() => {
     if (url.startsWith('/api/costs-by-unit')) return json(report)
     if (url.startsWith('/api/costItems')) return json(costItems)
     if (url.startsWith('/api/damages')) return json([])
+    if (url.startsWith('/api/documents')) return json([])
     if (url.startsWith('/api/works') && method === 'GET') return json([work])
     if (url.startsWith('/api/works')) return json(work, method === 'POST' ? 201 : 200)
     return json(equipment)
@@ -130,6 +131,23 @@ test('„Dokument ablegen“ an einer Arbeit: Bezug ist die Arbeit', async () =>
   const subject = within(drawer).getByLabelText(/^Bezug/) as HTMLSelectElement
   expect(subject.value).toBe('w:w1')
   expect(subject.selectedOptions[0]?.textContent).toBe('Wartung vom 04.03.2026, Gastherme')
+  // Praxisrunde B: Das Datum ist der Tag der Arbeit, nicht heute.
+  expect((within(drawer).getByLabelText(/^Datum/) as HTMLInputElement).value).toBe('2026-03-04')
+})
+
+test('Das Fenster der Arbeit nennt ihre Dokumente und legt dort ab, mit Bezug und Tag der Arbeit (Praxisrunde B)', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Arbeiten' }))
+  const table = await screen.findByRole('table', { name: 'Erledigte Arbeiten' })
+  fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Wartung am 04\.03\.2026/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })
+  expect(await within(drawer).findByRole('heading', { name: 'Dokumente (0)' })).toBeTruthy()
+  await waitFor(() => expect(sent.some((s) => s.method === 'GET' && s.url.startsWith('/api/documents?work=w1'))).toBe(true))
+  fireEvent.click(within(drawer).getByRole('button', { name: '+ Dokument anlegen' }))
+  const inner = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
+  expect((within(inner).getByLabelText(/^Bezug/) as HTMLSelectElement).value).toBe('w:w1')
+  expect((within(inner).getByLabelText(/^Datum/) as HTMLInputElement).value).toBe('2026-03-04')
+  expect((within(inner).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('pruefnachweis')
 })
 
 test('„Dokument ablegen“ an der Gerätezeile: Bezug ist das Gerät', async () => {

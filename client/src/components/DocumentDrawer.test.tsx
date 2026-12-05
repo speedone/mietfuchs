@@ -3,7 +3,7 @@
 // Die Auswahlfelder zeigen den gespeicherten Wert, Ändern schickt den gesehenen Stand mit, eine Ablehnung wegen eines
 // inzwischen geänderten Stands sagt, was sich geändert hat, und die Rückfrage „Änderungen verwerfen?“ kommt auch im
 // Fenster, das in der Akte geöffnet wurde.
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { assert, afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from './feedback'
 import DocumentDrawer from './DocumentDrawer'
@@ -105,4 +105,116 @@ test('Akte: das Fenster „Dokument ablegen“ zeigt das Mietverhältnis als Bez
   fireEvent.change(within(inner).getByLabelText(/^Titel/), { target: { value: 'Übergabe' } })
   fireEvent.click(within(inner).getByRole('button', { name: 'Abbrechen' }))
   expect(await screen.findByRole('alertdialog', { name: 'Änderungen verwerfen?' })).toBeTruthy()
+})
+
+test('Mehrere Dateien: je Datei ein Dokument mit Datum des Schadens; eine gescheiterte bleibt ausgewählt, die übrigen sind abgelegt', async () => {
+  let n = 0
+  answer = (_url, method) => {
+    if (method !== 'POST') return json([])
+    n += 1
+    return n === 2 ? json({ error: 'Die Datei ist größer als 25 MB.' }, 413) : json(doc({ id: `neu${n}` }), 201)
+  }
+  const saved = vi.fn()
+  const partly = vi.fn()
+  render(<UIProvider><DocumentDrawer propertyId="p1" subjects={[...subjects, { value: 'd:s1', label: 'Schaden: Wasserfleck' }]} subject="d:s1" kind="foto" date="2026-06-10"
+    today="2026-12-05" onSaved={saved} onPartlySaved={partly} onClose={() => {}} /></UIProvider>)
+  expect((screen.getByLabelText(/^Datum/) as HTMLInputElement).value).toBe('2026-06-10')
+  const photos = ['Bad.jpg', 'Decke.jpg', 'Flur.jpg'].map((name) => new File(['x'], name, { type: 'image/jpeg' }))
+  fireEvent.change(screen.getByLabelText('Datei'), { target: { files: photos } })
+  expect(within(screen.getByRole('list', { name: 'Ausgewählte Dateien' })).getAllByRole('listitem')).toHaveLength(3)
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(partly).toHaveBeenCalled())
+  const posts = sent.filter((r) => r.method === 'POST').map((r) => r.body as FormData)
+  expect(posts.map((f) => [f.get('kind'), f.get('date'), f.get('title'), f.get('damageId'), (f.get('file') as File).name])).toEqual([
+    ['foto', '2026-06-10', 'Bad', 's1', 'Bad.jpg'],
+    ['foto', '2026-06-10', 'Decke', 's1', 'Decke.jpg'],
+    ['foto', '2026-06-10', 'Flur', 's1', 'Flur.jpg'],
+  ])
+  expect((await screen.findAllByText(/2 von 3 Dateien abgelegt\. Nicht abgelegt: „Decke\.jpg“ \(Die Datei ist größer als 25 MB\.\)/)).length).toBeGreaterThan(0)
+  expect(within(screen.getByRole('list', { name: 'Ausgewählte Dateien' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Decke.jpg'])
+  expect(saved).not.toHaveBeenCalled()
+})
+
+test('Durchsicht S6: der erneute Versuch schickt die gescheiterte Datei mit Art und Datum des ersten Versuchs', async () => {
+  let n = 0
+  answer = (_url, method) => {
+    if (method !== 'POST') return json([])
+    n += 1
+    return n === 2 ? json({ error: 'Kurz nicht erreichbar.' }, 503) : json(doc({ id: `neu${n}` }), 201)
+  }
+  const partly = vi.fn()
+  const saved = vi.fn()
+  render(<UIProvider><DocumentDrawer propertyId="p1" subjects={subjects} subject="u:u1" kind="angebot"
+    today="2026-12-05" onSaved={saved} onPartlySaved={partly} onClose={() => {}} /></UIProvider>)
+  const chosen = [new File(['x'], 'Angebot Maler.pdf', { type: 'application/pdf' }), new File(['x'], '2026-03-14_Riss.jpg', { type: 'image/jpeg' })]
+  fireEvent.change(screen.getByLabelText('Datei'), { target: { files: chosen } })
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(partly).toHaveBeenCalled())
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(saved).toHaveBeenCalled())
+  const posts = sent.filter((r) => r.method === 'POST').map((r) => r.body as FormData)
+  expect(posts.map((f) => [(f.get('file') as File).name, f.get('kind'), f.get('title')])).toEqual([
+    ['Angebot Maler.pdf', 'angebot', 'Angebot Maler'],
+    ['2026-03-14_Riss.jpg', 'foto', '2026-03-14 Riss'],
+    ['2026-03-14_Riss.jpg', 'foto', '2026-03-14 Riss'],
+  ])
+  // Das Datum aus dem Dateinamen gilt beim ersten wie beim erneuten Versuch
+  expect(posts.slice(1).map((f) => f.get('date'))).toEqual(['2026-03-14', '2026-03-14'])
+})
+
+test('Dieselbe Datei zweimal gewählt: die Liste hat eindeutige Schlüssel und zeigt beide', () => {
+  const warn = vi.spyOn(console, 'error').mockImplementation(() => {})
+  render(<UIProvider><DocumentDrawer propertyId="p1" subjects={subjects} subject="p" today="2026-12-05" onSaved={() => {}} onClose={() => {}} /></UIProvider>)
+  const same = new File(['x'], 'Bad.jpg', { type: 'image/jpeg' })
+  fireEvent.change(screen.getByLabelText('Datei'), { target: { files: [same, same] } })
+  expect(within(screen.getByRole('list', { name: 'Ausgewählte Dateien' })).getAllByRole('listitem')).toHaveLength(2)
+  expect(warn.mock.calls.some((c) => String(c[0]).includes('same key'))).toBe(false)
+  warn.mockRestore()
+})
+
+test('Durchsicht S6 nachgeschärft: eine Korrektur nach dem Teilfehler gilt beim neuen Versuch, Art und Datum der Datei bleiben', async () => {
+  let n = 0
+  answer = (_url, method) => {
+    if (method !== 'POST') return json([])
+    n += 1
+    return n === 2 ? json({ error: 'Kurz nicht erreichbar.' }, 503) : json(doc({ id: `neu${n}` }), 201)
+  }
+  const partly = vi.fn()
+  const saved = vi.fn()
+  render(<UIProvider><DocumentDrawer propertyId="p1" subjects={subjects} subject="u:u1" kind="angebot"
+    today="2026-12-05" onSaved={saved} onPartlySaved={partly} onClose={() => {}} /></UIProvider>)
+  const chosen = [new File(['x'], 'Angebot Maler.pdf', { type: 'application/pdf' }), new File(['x'], '2026-03-14_Riss.jpg', { type: 'image/jpeg' })]
+  fireEvent.change(screen.getByLabelText('Datei'), { target: { files: chosen } })
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(partly).toHaveBeenCalled())
+  fireEvent.change(screen.getByLabelText(/^Titel/), { target: { value: 'Riss in der Wand' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(saved).toHaveBeenCalled())
+  const retried = sent.filter((r) => r.method === 'POST').map((r) => r.body as FormData)[2]
+  if (!retried) return assert.fail('kein neuer Versuch gesendet')
+  expect([retried.get('title'), retried.get('kind'), retried.get('date')]).toEqual(['Riss in der Wand', 'foto', '2026-03-14'])
+})
+
+test('Durchsicht S6 nachgeschärft: Art und Datum von Hand nach dem Teilfehler gewinnen', async () => {
+  let n = 0
+  answer = (_url, method) => {
+    if (method !== 'POST') return json([])
+    n += 1
+    return n === 2 ? json({ error: 'Kurz nicht erreichbar.' }, 503) : json(doc({ id: `neu${n}` }), 201)
+  }
+  const partly = vi.fn()
+  const saved = vi.fn()
+  render(<UIProvider><DocumentDrawer propertyId="p1" subjects={subjects} subject="u:u1" kind="angebot"
+    today="2026-12-05" onSaved={saved} onPartlySaved={partly} onClose={() => {}} /></UIProvider>)
+  const chosen = [new File(['x'], 'Angebot Maler.pdf', { type: 'application/pdf' }), new File(['x'], '2026-03-14_Riss.jpg', { type: 'image/jpeg' })]
+  fireEvent.change(screen.getByLabelText('Datei'), { target: { files: chosen } })
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(partly).toHaveBeenCalled())
+  fireEvent.change(select('Art'), { target: { value: 'sonstiges' } })
+  fireEvent.change(screen.getByLabelText(/^Datum/), { target: { value: '2026-04-01' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(saved).toHaveBeenCalled())
+  const retried = sent.filter((r) => r.method === 'POST').map((r) => r.body as FormData)[2]
+  if (!retried) return assert.fail('kein neuer Versuch gesendet')
+  expect([retried.get('title'), retried.get('kind'), retried.get('date')]).toEqual(['2026-03-14 Riss', 'sonstiges', '2026-04-01'])
 })

@@ -124,6 +124,8 @@ import { renderThumbnail } from '../pdfPreview'
 import { receiptText } from '../pdfIntake'
 import { invoiceDateFromText } from '../invoiceDateText'
 import { adoptPrevious, receiptItemForm, vendorPrevious, type ReceiptStart } from '../receiptForm'
+import { invoiceLinkBody, workInvoiceForm, workInvoiceIntro, type WorkInvoiceStart } from '../workInvoice'
+import type { WorkEntry } from '../../../shared/types.ts'
 import { receiptCards, receiptName, type FolderFilter } from '../receipts'
 import { compareName } from '../../../shared/compareName.ts'
 import { receiptHref } from '../eInvoiceView'
@@ -135,6 +137,11 @@ type Props = {
   // sobald Positionen und Zähler da sind, und meldet es mit `onReceiptStartDone`.
   receiptStart?: ReceiptStart | null
   onReceiptStartDone?: () => void
+  // „Rechnung erfassen“ aus einer Arbeit (Praxisrunde B zu #801): öffnet das Formular vorbelegt; nach dem Anlegen
+  // verknüpft die Seite die Position mit der Arbeit (`PUT /api/works/:id`, Teilrumpf) und bietet `onBackToWork` an.
+  workStart?: WorkInvoiceStart | null
+  onWorkStartDone?: () => void
+  onBackToWork?: (start: WorkInvoiceStart) => void
   // In den Eingang der Seite Belege: „Zum Eingang“ und nach dem Anlegen aus dem Beleg (#765, Punkt 5)
   onOpenInbox?: () => void
   // Auf die Seite gezogene Dateien: App.tsx nimmt sie mit in den Eingang (#765, Punkt 5)
@@ -155,7 +162,7 @@ const TARGET_INVALID = 'Ziel: Das gespeicherte Ziel passt nicht dazu, wie die An
 const TARGET_SHORT = 'Ziel neu wählen'
 
 
-export default function Kosten({ units: allUnits, settings, tenancies = [], focus, onFocusDone, receiptStart, onReceiptStartDone, onOpenInbox, onDropToInbox, onOpenSettlement, renderThumb = renderThumbnail, readReceiptText = receiptText }: Props) {
+export default function Kosten({ units: allUnits, settings, tenancies = [], focus, onFocusDone, receiptStart, onReceiptStartDone, workStart, onWorkStartDone, onBackToWork, onOpenInbox, onDropToInbox, onOpenSettlement, renderThumb = renderThumbnail, readReceiptText = receiptText }: Props) {
   // Der gewählte Abrechnungszeitraum (#208). `year` ist das Kalenderjahr, in dem er beginnt: Belege
   // tragen Kalenderjahre, und der Hinweis zur Kostenart hängt am Jahr.
   const view = usePeriod()
@@ -423,7 +430,9 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   // Kostenart aus seinem Namen. Gewartet wird auf Positionen, Zähler und Ablage, sonst fehlte der gemerkte Schlüssel.
   // `fromReceipt`: der Beleg, aus dem das offene Formular stammt; nach dem Anlegen sagt die Seite, dass er gebucht ist.
   const [fromReceipt, setFromReceipt] = useState<string | null>(null)
-  const [bookedNote, setBookedNote] = useState<{ text: string; itemId: string | null } | null>(null)
+  const [bookedNote, setBookedNote] = useState<{ text: string; itemId: string | null; work?: WorkInvoiceStart } | null>(null)
+  // Die Arbeit, aus der das offene Formular stammt (Praxisrunde B)
+  const [fromWork, setFromWork] = useState<WorkInvoiceStart | null>(null)
   // Die Kostenart aus dem Dateinamen ist ein Vorschlag (Durchsicht S2): gelb, solange sie dasteht
   const [categoryHint, setCategoryHint] = useState<string | null>(null)
   const openFromReceipt = (u: ReceiptStart) => {
@@ -452,8 +461,26 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
     openFromReceipt(receiptStart)
     onReceiptStartDone?.()
   })
-  // Ein anderes Formular nimmt die Bestätigung weg; geschlossen, stammt kein Formular mehr aus dem Beleg
-  useEffect(() => { if (form) setBookedNote(null); else { setFromReceipt(null); setCategoryHint(null) } }, [form])
+  // Aus einer Arbeit (Praxisrunde B): wie aus dem Beleg, sobald Positionen und Zähler da sind
+  const workDone = useRef<WorkInvoiceStart | null>(null)
+  useEffect(() => {
+    if (!workStart || workDone.current === workStart) return
+    if (!propertyId || itemsFailed) {
+      workDone.current = workStart
+      setError('Das Formular zur Rechnung der Arbeit ließ sich nicht öffnen: Die Kosten dieses Objekts sind nicht geladen. Laden Sie die Seite neu.')
+      onWorkStartDone?.()
+      return
+    }
+    if (!itemsLoaded || meterData === 'loading') return
+    workDone.current = workStart
+    setError('')
+    setBookedNote(null)
+    setForm(workInvoiceForm(workStart, units, meters, keyCtx))
+    setFromWork(workStart)
+    onWorkStartDone?.()
+  })
+  // Ein anderes Formular nimmt die Bestätigung weg; geschlossen, stammt kein Formular mehr aus dem Beleg oder der Arbeit
+  useEffect(() => { if (form) setBookedNote(null); else { setFromReceipt(null); setCategoryHint(null); setFromWork(null) } }, [form])
   // Nach dem Anlegen aus dem Beleg: der Fokus auf „Zum Eingang“, sonst auf die neue Position
   const bookedRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -764,18 +791,23 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
             confirmPaidOn = true
           }
         }
+        // Die Kennungen der Teile, für die Verknüpfung mit einer Arbeit (Durchsicht S1)
+        const partIds: string[] = []
         try {
-          const done = await sendConfirmed((b) => api(withProperty(editing ? `/api/costItems/${form.id}/split` : '/api/costItems/split', propertyId), { method: editing ? 'PUT' : 'POST', body: b }), bodyOf())
+          const done = await sendConfirmed(async (b) => {
+            const saved: unknown = await api(withProperty(editing ? `/api/costItems/${form.id}/split` : '/api/costItems/split', propertyId), { method: editing ? 'PUT' : 'POST', body: b })
+            if (Array.isArray(saved)) for (const part of saved as unknown[]) if (typeof part === 'object' && part !== null && 'id' in part && typeof part.id === 'string') partIds.push(part.id)
+          }, bodyOf())
           if (!done) return
         } catch (e) {
           refused(e)
           return
         }
         const desc = form.description.trim()
-        await afterSaved(form, editing, null)
+        const noted = await afterSaved(form, editing, null, partIds)
         setForm(null)
         await load()
-        toast(`„${desc}“ auf ${parts.length} Abrechnungszeiträume aufgeteilt.`)
+        if (!noted) toast(`„${desc}“ auf ${parts.length} Abrechnungszeiträume aufgeteilt.`)
         return
       }
     }
@@ -824,7 +856,9 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   // Nach dem Speichern einer Position mit Beleg (#490 PR 3): das Rechnungsdatum am Beleg, wenn es sich geändert hat (ein
   // Vorschlag aus dem Beleg, der stehen blieb, ebenso). Eine neue Position nimmt den Beleg aus der Warteschlange
   // („Gespeichert, nicht ausgewertet“ ist erledigt); aus dem Beleg geöffnet, sagt die Seite danach, dass er gebucht ist.
-  async function afterSaved(saved: ItemForm, editing: boolean, createdId: string | null): Promise<boolean> {
+  // Aus einer Arbeit geöffnet (Praxisrunde B), hängen danach die neue Position, die Teile einer aufgeteilten (`partIds`) oder
+  // die stattdessen bearbeitete vorhandene Position (Durchsicht S2) an der Arbeit.
+  async function afterSaved(saved: ItemForm, editing: boolean, createdId: string | null, partIds: readonly string[] = []): Promise<boolean> {
     const file = saved.invoiceFile
     if (file && dateDraft?.file === file && dateDraft.value !== dateDraft.stored && !(editing && dateDraft.suggested)) {
       try {
@@ -835,11 +869,29 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
       }
     }
     if (!editing && file) forgetFile(file)
+    const workIds = partIds.length > 0 ? [...partIds] : createdId ? [createdId] : editing && saved.id ? [saved.id] : []
+    if (fromWork && workIds.length > 0) {
+      setBookedNote({ text: await linkToWork(fromWork, workIds, saved.description.trim(), editing ? 'gespeichert' : 'angelegt'), itemId: workIds[0] ?? null, work: fromWork })
+      return true
+    }
     if (!editing && file && fromReceipt === file) {
       setBookedNote({ text: `„${saved.description.trim()}“ ist angelegt, der Beleg „${receiptName(uploadOf(file) ?? { file, originalName: '' })}“ hängt daran.`, itemId: createdId })
       return true
     }
     return false
+  }
+
+  // Die neue Position an die Arbeit hängen: Arbeit frisch holen, Teilrumpf mit ihrem Stand (kein neuer Geldweg).
+  async function linkToWork(start: WorkInvoiceStart, itemIds: readonly string[], desc: string, done: string): Promise<string> {
+    try {
+      const work = (await api<WorkEntry[]>(withProperty('/api/works', propertyId))).find((w) => w.id === start.workId)
+      if (!work) return `„${desc}“ ist ${done}. Die Arbeit gibt es nicht mehr; die Position steht ohne Verknüpfung.`
+      const body = invoiceLinkBody(work, itemIds)
+      if (body) await api(withProperty(`/api/works/${encodeURIComponent(work.id)}`, propertyId), { method: 'PUT', body: JSON.stringify(body) })
+      return `„${desc}“ ist ${done} und mit der Arbeit verknüpft.`
+    } catch (e) {
+      return `„${desc}“ ist ${done}, aber nicht mit der Arbeit verknüpft (${errorText(e)}). Haken Sie sie im Fenster der Arbeit unter „Kosten“ an.`
+    }
   }
 
   async function deleteItem(i: CostItem) {
@@ -944,7 +996,9 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
       {bookedNote && (
         <div ref={bookedRef} className="ok no-print flex flex-wrap items-center gap-2" role="status" tabIndex={-1}>
           <span>✓ {bookedNote.text}</span>
-          {onOpenInbox && <button type="button" className="btn small secondary" onClick={onOpenInbox}>Zum Eingang</button>}
+          {bookedNote.work && onBackToWork
+            ? <button type="button" className="btn small secondary" onClick={() => bookedNote.work && onBackToWork(bookedNote.work)}>{bookedNote.work.damageId ? 'Zurück zum Schaden' : 'Zurück zur Arbeit'}</button>
+            : onOpenInbox && <button type="button" className="btn small secondary" onClick={onOpenInbox}>Zum Eingang</button>}
         </div>
       )}
       {/* #142, #762: abgeschlossen am, versendet am, der Unterschied je Mieter und der Weg zur Abrechnung */}
@@ -1218,6 +1272,13 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
           errors={formErrors}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(saveItem)}>{form.id ? 'Speichern' : 'Anlegen'}</button>}
         >
+          {/* Aus einer Arbeit (Praxisrunde B): woher, was danach geschieht, und ob der Zeitraum gewechselt wurde */}
+          {fromWork && !form.id && (
+            <div className="field-group">
+              <p className="m-0">{workInvoiceIntro(fromWork)}</p>
+              {fromWork.periodNote && <p className="m-0 muted">{fromWork.periodNote}</p>}
+            </div>
+          )}
           {/* Der Beleg oben (#490 PR 3): Wer von Hand erfasst, liest ab, was er einträgt */}
           {form.invoiceFile && (
             <ReceiptPreview upload={uploadOf(form.invoiceFile) ?? { file: form.invoiceFile, mimeType: /\.pdf$/i.test(form.invoiceFile) ? 'application/pdf' : 'image/*', originalName: '' }} render={renderThumb} />

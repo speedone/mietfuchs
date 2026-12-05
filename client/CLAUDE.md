@@ -159,7 +159,27 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   frisch geholt, `ifUnchanged`) hält die Seite für alle Wege: „+ Arbeit anlegen“, ✎ in der Liste, „Arbeit eintragen“ im
   Menü „Mehr“ jeder Gerätezeile (Ort vorbelegt) und jeder Prüfung (`DutyGroupCard` mit `onWork`/`onDocument`; Gerät,
   Pflicht und Art „Prüfung“ vorbelegt). **Kein Betrag im Fenster**: Es verknüpft Kostenpositionen des Objekts um das Jahr
-  der Arbeit (`workCostChoices`) und sagt, dass der Betrag auf der Seite Kosten oder über den Beleg entsteht. „Dokument
+  der Arbeit (`workCostChoices`, bei Reparatur, Erneuerung und Einbau nicht umlagefähige zuerst; ohne Tag nennt
+  `workCostEmptyText` kein Jahr) und sagt, dass der Betrag auf der Seite Kosten oder über den Beleg entsteht.
+  **„Rechnung erfassen“** (Praxisrunde B, Logik in [workInvoice.ts](src/workInvoice.ts)): kein neuer Geldweg. Das Fenster
+  speichert eine neue oder geänderte Arbeit vorher („Anlegen und …“/„Speichern und Rechnung erfassen“), dann führt
+  `openWorkInvoice` (App.tsx) auf die Seite Kosten, vorher mit `useSwitchTo` in den Zeitraum des Tags aus
+  `invoiceTargetDay`: bei der Rechnung der Tag der Arbeit, bei der Erstattung heute, denn sie zählt im Jahr des Eingangs
+  (`invoicePeriod`; der Wechsel steht als Satz im Formular, `invoicePeriodNote`, und der Satz der Erstattung bittet um
+  „Bezahlt am“). Kosten öffnet über `workStart` das gewohnte Formular, vorbelegt mit `workInvoiceForm` (Reparatur,
+  Erneuerung, Einbau und die Erstattung nicht umlagefähig, an einer Wohnung `direct` für die Steuer, Handwerker als
+  Rechnungssteller; Prüfung und Wartung ohne Kostenart; eine Arbeit „durch die Gemeinschaft“ ohne Kostenart und ohne
+  Handwerker, mit dem Satz `COMMUNITY_INVOICE_NOTE`, denn erfasst wird nur der eigene Anteil aus der Abrechnung der
+  Gemeinschaft), und hängt nach dem Speichern die neue Position, alle Teile einer aufgeteilten oder die stattdessen
+  bearbeitete vorhandene in einem Aufruf an die frisch gelesene Arbeit (`invoiceLinkBody` mit einer Liste,
+  `PUT /api/works/:id` mit `costItemIds` und `ifUnchanged`). Scheitert das, sagt die Bestätigung den Weg. Die
+  Bestätigung trägt „Zurück zur Arbeit“ bzw. „Zurück zum Schaden“ (`JumpTarget` `work`/`damage`, Wartung.tsx öffnet das
+  Fenster nach dem Laden). „Erstattung erfassen“ steht nur, wenn der Schaden der Arbeit „Versicherung erstattet“ trägt.
+  Beide Fenster zeigen ihre Dokumente mit Link und „+ Dokument anlegen“ ([AttachedDocuments.tsx](src/components/AttachedDocuments.tsx),
+  eigener Abruf `?work=`/`?damage=`, mehrere Dateien, Tag aus dem Kontext); das Fenster des Schadens öffnet seine
+  Arbeiten und hat „+ Arbeit anlegen“ (beide im Kartenkopf, S27); mit ungespeicherten Eingaben heißen die Knöpfe
+  „Speichern und Arbeit öffnen“ bzw. „Speichern und Arbeit anlegen“ und speichern vorher (wie im Fenster der Arbeit). Tests: workInvoice.test.ts, pages/kostenAusArbeit.test.tsx,
+  pages/wartungSchaeden.test.tsx, Brückentest in formBodies.server.test.ts. „Dokument
   ablegen“ öffnet DocumentDrawer mit dem Gerät als Bezug (`equipmentSubjectOptions`, Wert `e:<Gerät>`). „Kosten je
   Wohnung“ lädt `GET /api/costs-by-unit` für das Kalenderjahr (`CalendarYearSelect`, Ausnahme in S18 wie Mietkonto und
   Steuer), zeigt `Chart` gestapelt (Betriebskosten, Erhaltung) mit seiner Tabelle, die Positionen je Einheit unter

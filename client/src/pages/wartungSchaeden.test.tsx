@@ -23,7 +23,7 @@ const work: WorkEntry = {
 }
 const costItems = [{ id: 'c1', propertyId: 'p1', period: '2026-01', category: 'Nicht umlagefähig', description: 'Glaserei', amountCents: 42000, key: 'area', vendor: 'Glaserei' }] as CostItem[]
 
-const photo = { id: 'd1', kind: 'foto', date: '2026-11-03', title: 'Foto der Balkontür', damageId: 's1' }
+const photo = { id: 'd1', kind: 'foto', date: '2026-11-03', title: 'Foto der Balkontür', damageId: 's1', file: '0123456789abcdef-tuer.jpg' }
 
 let sent: { url: string; method: string; body: unknown }[]
 beforeEach(() => {
@@ -161,9 +161,87 @@ test('Fenster des Schadens nennt seine Arbeiten und Dokumente (Durchsicht K5, En
   fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
   const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
   const list = await within(drawer).findByRole('list', { name: 'Zu diesem Schaden' })
-  await waitFor(() => expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-    'Arbeit: Reparatur am 20.11.2026, Glaserei',
-    'Dokument: Foto der Balkontür, 03.11.2026',
-  ]))
+  expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Arbeit: Reparatur am 20.11.2026, Glaserei'])
+  // Praxisrunde B: die Dokumente als Links zum Öffnen
+  const docs = await within(drawer).findByRole('list', { name: 'Abgelegte Dokumente' })
+  expect(within(docs).getByRole('link', { name: 'Foto der Balkontür' }).getAttribute('href')).toBe('/api/documents/d1/file')
   expect(sent.some((x) => x.method === 'GET' && x.url.startsWith('/api/documents') && x.url.includes('damage=s1'))).toBe(true)
+  // Eine Arbeit des Schadens öffnet sich aus dem Fenster (dort „Rechnung erfassen“)
+  fireEvent.click(within(list).getByRole('button', { name: 'Arbeit: Reparatur am 20.11.2026, Glaserei' }))
+  expect(await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })).toBeTruthy()
+})
+
+test('„+ Arbeit anlegen“ im Fenster des Schadens: Schaden, Ort und Reparatur vorbelegt', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  const table = await openTab()
+  fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
+  fireEvent.click(await within(drawer).findByRole('button', { name: '+ Arbeit anlegen' }))
+  const work = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
+  expect((within(work).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('repair')
+  expect((within(work).getByLabelText(/^Zum Schaden/) as HTMLSelectElement).value).toBe('s1')
+})
+
+test('Durchsicht S5: geänderter Schaden wird vor dem Sprung in die Arbeit gespeichert, nicht still verworfen', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  const table = await openTab()
+  fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
+  const list = await within(drawer).findByRole('list', { name: 'Zu diesem Schaden' })
+  fireEvent.change(within(drawer).getByLabelText(/^Versicherung/), { target: { value: 'paid' } })
+  expect(within(drawer).getByRole('button', { name: 'Speichern und Arbeit anlegen' })).toBeTruthy()
+  fireEvent.click(within(list).getByRole('button', { name: /^Speichern und Arbeit öffnen: Arbeit: Reparatur/ }))
+  expect(await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })).toBeTruthy()
+  expect(sent.find((x) => x.method === 'PUT' && x.url.startsWith('/api/damages/s1'))?.body).toMatchObject({ insurance: 'paid', ifUnchanged: { id: 's1' } })
+})
+
+test('„Rechnung erfassen“ im Fenster der Arbeit: unverändert sofort, geändert erst gespeichert; ohne Erstattung der Versicherung kein Knopf dafür (Praxisrunde B)', async () => {
+  const onInvoice = vi.fn()
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} onInvoice={onInvoice} /></UIProvider>)
+  const table = await openTab()
+  fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
+  fireEvent.click(within(await within(drawer).findByRole('list', { name: 'Zu diesem Schaden' })).getByRole('button', { name: /Arbeit: Reparatur/ }))
+  const box = await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })
+  expect(within(box).queryByRole('button', { name: 'Erstattung erfassen' })).toBeNull()
+  fireEvent.click(within(box).getByRole('button', { name: 'Rechnung erfassen' }))
+  await waitFor(() => expect(onInvoice).toHaveBeenCalledTimes(1))
+  expect(onInvoice.mock.calls[0]?.[0]).toMatchObject({ workId: 'w1', damageId: 's1', damageTitle: 'Balkontür beschädigt', refund: false, kind: 'repair' })
+  expect(sent.some((x) => x.method === 'PUT' && x.url.startsWith('/api/works'))).toBe(false)
+  // Browserprüfung: Die Fenster schließen vor dem Sprung, sonst fragt der Seitenwechsel „Offene Eingaben verwerfen?“, und
+  // ein noch offenes „Arbeit eintragen“ legte die eben gespeicherte Arbeit beim nächsten Klick doppelt an.
+  expect(screen.queryByRole('dialog', { name: 'Arbeit bearbeiten' })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Schaden bearbeiten' })).toBeNull()
+  fireEvent.click(within(await openTab()).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
+  fireEvent.click(within(await within(await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })).findByRole('list', { name: 'Zu diesem Schaden' })).getByRole('button', { name: /Arbeit: Reparatur/ }))
+  const box2 = await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })
+  fireEvent.change(within(box2).getByLabelText(/^Ausgeführt von/), { target: { value: 'Glaserei Neu' } })
+  fireEvent.click(within(box2).getByRole('button', { name: 'Speichern und Rechnung erfassen' }))
+  await waitFor(() => expect(onInvoice).toHaveBeenCalledTimes(2))
+  expect(sent.find((x) => x.method === 'PUT' && x.url.startsWith('/api/works/w1'))?.body).toMatchObject({ contractor: 'Glaserei Neu', ifUnchanged: { id: 'w1' } })
+})
+
+test('„Erstattung erfassen“ bei Versicherung „erstattet“; zurück aus der Seite Kosten öffnet Arbeit bzw. Schaden (Praxisrunde B)', async () => {
+  const paid: Damage = { ...damage, insurance: 'paid' }
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
+    if ((init?.method ?? 'GET') !== 'GET') return json({ ok: true })
+    if (url.startsWith('/api/duties')) return json({ today: '2026-12-05', items: [] })
+    if (url.startsWith('/api/costItems')) return json(costItems)
+    if (url.startsWith('/api/damages')) return json([paid])
+    if (url.startsWith('/api/works')) return json([work])
+    if (url.startsWith('/api/equipment')) return json(equipment)
+    return json([])
+  })
+  const onInvoice = vi.fn()
+  const done = vi.fn()
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} onInvoice={onInvoice} focus={{ kind: 'work', id: 'w1' }} onFocusDone={done} /></UIProvider>)
+  const box = await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })
+  expect(done).toHaveBeenCalled()
+  fireEvent.click(within(box).getByRole('button', { name: 'Erstattung erfassen' }))
+  await waitFor(() => expect(onInvoice).toHaveBeenCalled())
+  expect(onInvoice.mock.calls[0]?.[0]).toMatchObject({ refund: true })
+  cleanup()
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} focus={{ kind: 'damage', id: 's1' }} onFocusDone={() => {}} /></UIProvider>)
+  expect(await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })).toBeTruthy()
 })

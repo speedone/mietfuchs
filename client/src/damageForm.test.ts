@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Damage } from '../../shared/types.ts'
 import {
   DAMAGE_CAUSE_OPTIONS, DAMAGE_INSURANCE_OPTIONS, DAMAGE_STATUS_OPTIONS, damageBody, damageDeleteQuestion, damageFormOf, damageRows,
-  DEPOSIT_DAMAGE_TEXT, INSURANCE_REFUND_TEXT, damageRecordLines, damageTenancyOptions, depositJumpOf, insuranceHint, withDamagePlace, withDamageStatus, workDamageOptions,
+  DEPOSIT_DAMAGE_TEXT, INSURANCE_REFUND_TEXT, damageRecordLines, damageTenancyOptions, depositJumpOf, insuranceHint, withDamagePlace, withDamageStatus, workDamageOptions, clipLabel,
 } from './damageForm'
 import { DEPOSIT_PURPOSE_LABELS } from './depositForm'
 import { damageSubjectOptions } from './documentForm'
@@ -83,7 +83,39 @@ describe('Schaden: Auswahlfelder', () => {
     const units = [{ id: 'u1', name: 'Dachgeschoss links' }]
     const labels = damageTenancyOptions(tenancies, units, 'u1', '').map((o) => o.label)
     for (const l of labels) expect(l.length).toBeLessThanOrEqual(32)
-    expect(labels).toEqual(['Keines', 'Erika Must… (Dachges…)', 'Maximilian… (Dachges…), bis 2024'])
+    // Praxisprüfung #802: nicht mitten im Wort; an einer Wohnung steht sie schon unter „Wo“, deshalb nur der Name.
+    expect(labels).toEqual(['Keines', 'Erika Muster', 'Maximiliane…, bis 2024'])
+    const house = damageTenancyOptions(tenancies, units, null, '').map((o) => o.label)
+    for (const l of house) expect(l.length).toBeLessThanOrEqual(32)
+    expect(house).toEqual(['Keines', 'Erika Muster (Dachgeschoss…)', 'Maximiliane… (Dachg…), bis 2024'])
+    expect(damageTenancyOptions([{ id: 't9', unitId: 'u9', tenantName: 'Frau Schulz', start: '2020-01-01', end: null }], [{ id: 'u9', name: '1. OG links' }], null, '')[1]?.label)
+      .toBe('Frau Schulz (1. OG links)')
+  })
+
+  it('kürzt Titel an einer Wortgrenze, ein langes Wort notfalls mittendrin', () => {
+    expect(clipLabel('Wasserfleck an der Decke Bad', 18)).toBe('Wasserfleck an…')
+    expect(clipLabel('Donaudampfschifffahrtsgesellschaft', 12)).toBe('Donaudampfs…')
+    expect(clipLabel('Kurz', 12)).toBe('Kurz')
+  })
+
+  it('der einzige Mieter der Wohnung ist vorgewählt (Praxisprüfung #802)', () => {
+    const tenancies = [
+      { id: 't1', unitId: 'u1', tenantName: 'Alt', start: '2018-01-01', end: '2019-12-31' },
+      { id: 't2', unitId: 'u1', tenantName: 'Frau Schulz', start: '2020-01-01', end: null },
+      { id: 't3', unitId: 'u2', tenantName: 'A', start: '2020-01-01', end: null },
+      { id: 't4', unitId: 'u2', tenantName: 'B', start: '2021-01-01', end: null },
+    ]
+    const equipment = [{ id: 'e1', unitId: 'u1' }]
+    const blank = damageFormOf(null, today)
+    expect(withDamagePlace(blank, 'unit:u1', equipment, tenancies).tenancyId).toBe('t2')
+    expect(withDamagePlace(blank, 'equipment:e1', equipment, tenancies).tenancyId).toBe('t2')
+    // Zwei laufende Mietverhältnisse: keine Vorwahl; am Haus auch nicht.
+    expect(withDamagePlace(blank, 'unit:u2', equipment, tenancies).tenancyId).toBe('')
+    expect(withDamagePlace(blank, '', equipment, tenancies).tenancyId).toBe('')
+    // Maßgeblich ist der Tag „bemerkt am“: 2019 wohnte noch der Vormieter dort.
+    expect(withDamagePlace({ ...blank, noticedOn: '2019-06-01' }, 'unit:u1', equipment, tenancies).tenancyId).toBe('t1')
+    // Vorbelegter Ort beim Anlegen aus der Zeile einer Wohnung
+    expect(damageFormOf(null, today, 'unit:u1', equipment, tenancies).tenancyId).toBe('t2')
   })
 
   it('„Zum Schaden“ der Arbeit: offene, der gespeicherte auch erledigt', () => {

@@ -12,6 +12,7 @@ import { api, errorText } from '../api'
 import DamageDrawer from '../components/DamageDrawer'
 import DocumentDrawer from '../components/DocumentDrawer'
 import WorkDrawer from '../components/WorkDrawer'
+import { contextDateOf } from '../documentBatch'
 import { damageSubjectOptions, documentKindFor, equipmentSubjectOptions, subjectOptions, workSubjectOptions } from '../documentForm'
 import { ActionMenu } from '../components/ActionMenu'
 import Card from '../components/Card'
@@ -35,7 +36,9 @@ import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import { METER_TYPE_LABELS, type Tenancy, type Unit } from '../types'
 import { useLoad } from '../useLoad'
 import { useSaving } from '../useSaving'
+import { flushSync } from 'react-dom'
 import type { JumpTarget } from '../focus'
+import { workInvoiceStart, type WorkInvoiceStart } from '../workInvoice'
 import type { Tab } from '../nav'
 import { placeOfDamage } from '../damageForm'
 import type { WorkPreset } from '../workForm'
@@ -59,7 +62,7 @@ type Editing =
 
 type RowAction = 'work' | 'document' | 'renew' | 'remove' | 'delete'
 
-export default function Wartung({ units, tenancies, plants, focus, onFocusDone, onNavigate }: {
+export default function Wartung({ units, tenancies, plants, focus, onFocusDone, onNavigate, onInvoice }: {
   units: Unit[] | null
   tenancies: Tenancy[] | null
   plants?: readonly HeatingPlant[]
@@ -67,6 +70,8 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   onFocusDone?: () => void
   // Sprung aus dem Fenster „Schaden“ in die Kaution (#801, PR 7)
   onNavigate?: (tab: Tab, focus?: JumpTarget) => void
+  // „Rechnung erfassen“ im Fenster der Arbeit (Praxisrunde B): App.tsx führt auf die Seite Kosten
+  onInvoice?: (start: WorkInvoiceStart) => void
 }) {
   const propertyCtx = useOptionalProperty()
   const property = propertyCtx?.property ?? null
@@ -131,6 +136,21 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const areas = equipmentAreas(all, ownUnits, today, withRemoved)
   const hidden = removedCount(all, today)
   const done = () => { setEditing(null); setStamp((n) => n + 1); void reload() }
+  // Zurück aus „Rechnung erfassen“ (Praxisrunde B): das Fenster der Arbeit bzw. des Schadens wieder öffnen, sobald frisch geladen
+  useEffect(() => {
+    if (!focus || (focus.kind !== 'work' && focus.kind !== 'damage') || !('id' in focus)) return
+    if (state.phase === 'loading' || (state.phase === 'ready' && state.loading)) return
+    if (focus.kind === 'work') {
+      const work = works.find((w) => w.id === focus.id)
+      setView('arbeiten')
+      if (work) setEditing({ kind: 'work', work })
+    } else {
+      const damage = damages.find((d) => d.id === focus.id)
+      setView('schaeden')
+      if (damage) setEditing({ kind: 'damage', damage })
+    }
+    onFocusDone?.()
+  }, [focus, onFocusDone, state, works, damages])
 
   async function remove(eq: Equipment) {
     const ok = await confirm({ title: `„${eq.label}“ löschen?`, message: equipmentDeleteQuestion(eq), confirmLabel: 'Löschen', danger: true })
@@ -306,16 +326,24 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       )}
       {editing?.kind === 'work' && (
         <WorkDrawer key={editing.work?.id ?? 'new'} propertyId={propertyId} work={editing.work} preset={editing.preset} units={ownUnits} equipment={all}
-          costItems={costItems} damages={damages} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
+          costItems={costItems} damages={damages} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()}
+          onInvoice={onInvoice ? (work, refund) => {
+            // Erst schließen (gespeichert ist schon), sonst fragte der Sprung „Offene Eingaben verwerfen?“ (Browserprüfung)
+            flushSync(() => setEditing(null))
+            void reload()
+            onInvoice(workInvoiceStart(work, damages.find((d) => d.id === work.damageId) ?? null, refund))
+          } : undefined} />
       )}
       {editing?.kind === 'damage' && (
         <DamageDrawer key={editing.damage?.id ?? 'new'} propertyId={propertyId} damage={editing.damage} units={ownUnits} equipment={all}
           tenancies={ownTenancies} works={editing.damage ? works.filter((w) => w.damageId === editing.damage?.id) : []} today={today}
-          onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} onDeposit={onNavigate ? toDeposit : undefined} />
+          onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} onDeposit={onNavigate ? toDeposit : undefined}
+          onOpenWork={(id) => { const work = works.find((w) => w.id === id); if (work) setEditing({ kind: 'work', work }) }}
+          onNewWork={editing.damage ? () => { if (editing.damage) workForDamage(editing.damage) } : undefined} />
       )}
       {editing?.kind === 'document' && (
         <DocumentDrawer propertyId={propertyId} subjects={documentSubjects(editing.subject)} subject={editing.subject} today={today}
-          kind={documentKindFor(editing.subject, { works, duty: editing.duty })}
+          kind={documentKindFor(editing.subject, { works, duty: editing.duty })} date={contextDateOf(editing.subject, { works, damages })}
           onClose={() => setEditing(null)} onSaved={() => setEditing(null)} />
       )}
       {editing?.kind === 'smoke' && (

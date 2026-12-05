@@ -30,6 +30,9 @@ export type JumpTarget =
   // „Demnächst fällig“; die Seite wechselt in den Reiter „Prüfungen“.
   | { kind: 'duty'; id: string }
   | { kind: 'reminder'; id: string }
+  // Das Fenster einer Arbeit bzw. eines Schadens, zurück aus „Rechnung erfassen“ auf der Seite Kosten (Praxisrunde B)
+  | { kind: 'work'; id: string }
+  | { kind: 'damage'; id: string }
 
 // Ein Eintrag des Servers, kein Ziel der Oberfläche
 export const isSubject = (t: JumpTarget): t is NoticeSubject => 'id' in t

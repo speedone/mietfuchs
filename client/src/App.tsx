@@ -54,6 +54,8 @@ import Steuer from './pages/Steuer'
 import Einstellungen from './pages/Einstellungen'
 import { navFor, splitTarget, tabLabel, type BelegeView, type NavTarget, type Tab } from './nav'
 import { periodKeyOfYear, placeOf, readView, writeView } from './belegeView'
+import { localToday } from './periodForm'
+import { invoicePeriod, invoicePeriodNote, invoiceTargetDay, type WorkInvoiceStart } from './workInvoice'
 import { INBOX_DROP_REFUSED } from './inboxReferral'
 import { rulesOf } from '../../shared/period.ts'
 import type { ReceiptStart } from './receiptForm'
@@ -387,6 +389,24 @@ function Shell() {
     }
     if (await navigate('kosten')) setReceiptStart(u)
   }
+  // „Rechnung erfassen“ aus einer Arbeit (Praxisrunde B zu #801): auf die Seite Kosten, in den Zeitraum, in dem der Tag
+  // der Arbeit liegt (ein Satz im Formular sagt den Wechsel), dort das Formular vorbelegt; zurück ins Fenster der Arbeit
+  // bzw. des Schadens über ein Sprungziel.
+  const [workStart, setWorkStart] = useState<WorkInvoiceStart | null>(null)
+  const openWorkInvoice = async (start: WorkInvoiceStart) => {
+    // Die Erstattung zählt im Jahr des Eingangs, nicht im Jahr der Arbeit (Durchsicht S4)
+    const target = property ? invoicePeriod(rulesOf(property), invoiceTargetDay(start, localToday())) : null
+    if (target && target.key !== periodKeyNow) {
+      if (!(await switchTo(undefined, target.key))) return
+      setTab('kosten')
+      setWorkStart({ ...start, periodNote: invoicePeriodNote(periodLabelNow, target.label, start.refund) })
+      return
+    }
+    if (await navigate('kosten')) setWorkStart(start)
+  }
+  const backToWork = (start: WorkInvoiceStart) => {
+    void navigate('wartung', start.damageId ? { kind: 'damage', id: start.damageId } : { kind: 'work', id: start.workId })
+  }
   // Ein Eingang für die Belege (#765, Punkt 5): Dateien, die man auf die Seite Kosten zieht, gehen in den Eingang der Seite
   // Belege und werden dort abgelegt wie über dessen Ablage. Lehnt der Wechsel ab (offenes Formular), sagt es ein Satz.
   const [incomingFiles, setIncomingFiles] = useState<{ files: File[]; seq: number } | null>(null)
@@ -657,7 +677,8 @@ function Shell() {
           <Stammdaten units={units} tenancies={tenancies} settings={settings} reload={reload} focus={focus} onFocusDone={clearFocus} />
         )}
         {tab === 'kosten' && <Kosten units={units} settings={settings} tenancies={tenancies} focus={focus} onFocusDone={clearFocus} onOpenSettlement={() => void navigate('abrechnung')}
-          receiptStart={receiptStart} onReceiptStartDone={() => setReceiptStart(null)} onOpenInbox={() => void navigate('belege:eingang')} onDropToInbox={(files) => void dropToInbox(files)} />}
+          receiptStart={receiptStart} onReceiptStartDone={() => setReceiptStart(null)}
+          workStart={workStart} onWorkStartDone={() => setWorkStart(null)} onBackToWork={backToWork} onOpenInbox={() => void navigate('belege:eingang')} onDropToInbox={(files) => void dropToInbox(files)} />}
         {tab === 'mietkonto' && <Mietkonto focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'kontoauszug' && <Kontoauszug />}
         {tab === 'zaehler' && <Zaehler units={units} focus={focus} onFocusDone={clearFocus} onOpenSettlement={() => void navigate('abrechnung')} />}
@@ -673,7 +694,8 @@ function Shell() {
           focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'steuer' && <Steuer settings={settings} units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'verlauf' && <Verlauf onReverted={reload} />}
-        {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
+        {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
+          onInvoice={(start) => void openWorkInvoice(start)} />}
         {tab === 'dokumente' && <Dokumente units={units} tenancies={tenancies} onOpenInbox={() => void navigate('belege:eingang')} />}
         {tab === 'einstellungen' && settings && (
           <Einstellungen settings={settings} reload={reload} update={update} focus={focus} onFocusDone={clearFocus} onNavigate={(t) => void navigate(t)} onOpenRelocation={() => { setRelocationManual(true); window.scrollTo(0, 0) }} />
