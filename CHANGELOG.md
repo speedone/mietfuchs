@@ -14,6 +14,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Vergleichsmiete je m² her, und das Schreiben nennt Ausgangswert, jedes Merkmal und das Ergebnis. Ein Merkmal, das
   der Mieter auf eigene Kosten geschaffen hat, bleibt außer Betracht, außer Sie haben ihm die Kosten erstattet; das
   Schreiben sagt es in einem Satz. Ohne Merkmale bleiben Rechnung und Schreiben, wie sie waren.
+- Stellplatz am Mietverhältnis ([#829](https://github.com/speedone/mietfuchs/issues/829)). Mietet der Mieter der
+  Wohnung einen Stellplatz oder eine Garage im selben Vertrag, wählen Sie im Mietverhältnis bei „Stellplatz oder Garage“:
+  mit der Wohnung vermietet (in der Kaltmiete enthalten) oder eigener Posten mit eigener Staffel. Der eigene Posten
+  steht im Mietkonto im Soll und wird wie die Kaltmiete getilgt, zählt in der Steuerübersicht zu den Mieteinnahmen ohne
+  Umlagen (als „davon Stellplätze“) und geht nie in die Nebenkostenabrechnung ein. Die Mieterhöhung rechnet die
+  Kaltmiete der Wohnung und lässt ihn unverändert; eine Erhöhung des Stellplatzes zählt bei Wartefrist und
+  Kappungsgrenze mit, weil Wohnung und Stellplatz in einem Vertrag ein Mietverhältnis sind (BGH, Beschluss vom
+  22.10.2024, VIII ZR 249/23). Ohne Angabe rechnet alles wie bisher.
 
 ## [0.21.0] – 2026-12-05
 
@@ -56,15 +64,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#792](https://github.com/speedone/mietfuchs/issues/792)).
 
 ### Hinzugefügt
-
-- Stellplatz am Mietverhältnis ([#829](https://github.com/speedone/mietfuchs/issues/829)). Mietet der Mieter der
-  Wohnung einen Stellplatz oder eine Garage im selben Vertrag, wählen Sie im Mietverhältnis bei „Stellplatz oder Garage“:
-  mit der Wohnung vermietet (in der Kaltmiete enthalten) oder eigener Posten mit eigener Staffel. Der eigene Posten
-  steht im Mietkonto im Soll und wird wie die Kaltmiete getilgt, zählt in der Steuerübersicht zu den Mieteinnahmen ohne
-  Umlagen (als „davon Stellplätze“) und geht nie in die Nebenkostenabrechnung ein. Die Mieterhöhung rechnet die
-  Kaltmiete der Wohnung und lässt ihn unverändert; eine Erhöhung des Stellplatzes zählt bei Wartefrist und
-  Kappungsgrenze mit, weil Wohnung und Stellplatz in einem Vertrag ein Mietverhältnis sind (BGH, Beschluss vom
-  22.10.2024, VIII ZR 249/23). Ohne Angabe rechnet alles wie bisher.
 
 - Mietkonto: Auszug und Zahlungserinnerung je Mieter als Brief ([#696](https://github.com/speedone/mietfuchs/issues/696)).
   „Auszug oder Zahlungserinnerung drucken …“ an der Karte eines Mieters (auch zugeklappt) und „Zahlungserinnerung drucken
