@@ -1090,8 +1090,11 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   letzte Prüfung, eigener Abstand, Termin laut Bescheid, Grund für „fällt nicht an“, beim Aufzug der Fälligkeitsmonat
   (`DUTY_KEYS_WITH_DUE_MONTH`, § 14 Abs. 5 BetrSichV), bei der Heizungsprüfung der Optimierungsbedarf (legt die Folgepflicht
   an). `PUT /api/equipment/:id/duties/:dutyKey` ersetzt die ganze Zeile (ohne jede Angabe fällt sie weg); den eigenen
-  Abstand prüft die Route an `dutiesOf` selbst: frei bei einer Empfehlung, bei einer gesetzlichen Frist nur kürzer (400),
-  sonst keiner. **Eigene Termine** (`custom_reminders`): Objekt, Wohnung oder Gerät, oder ohne Objekt für alle
+  Abstand prüft die Route an `dutiesOf` selbst: frei bei einer Empfehlung und einer Pflicht ohne festen Abstand, bei einer
+  gesetzlichen Frist nur kürzer (400), sonst keiner; keinen bei der Zwischenprüfung des Aufzugs und beim Kehren
+  (`OWN_INTERVAL_REFUSED` mit Grund). Ein Termin laut Bescheid nach dem spätesten Tag einer gesetzlichen Frist ist eine
+  400, außer der Feuerstättenbescheid legt ihn fest (`DUTY_KEYS_DATED_BY_NOTICE`). Fenster und PUT tragen `ifUnchanged`
+  (409 bei anderem Stand), ebenso „Erledigt“ eines eigenen Termins. **Eigene Termine** (`custom_reminders`): Objekt, Wohnung oder Gerät, oder ohne Objekt für alle
   (`allProperties` nur beim Anlegen, ein Wechsel wird abgelehnt), Wiederholung in Monaten auf den Ankertag
   (`nextReminderDue`: ein kürzerer Monat nimmt seinen letzten Tag, danach zurück zum Ankertag); `POST …/:id/done` rückt
   weiter oder schließt einen einmaligen Termin. Routen `GET/POST /api/custom-reminders`, `PUT/DELETE …/:id`. Journal,
