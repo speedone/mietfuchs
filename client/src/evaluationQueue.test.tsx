@@ -273,7 +273,7 @@ test('der Satz am abgebrochenen Eintrag folgt dem Bestand: „Ohne Position“, 
   const places = (free: string[], photos: string[] = []) => ({ free: new Set(free), photos: new Set(photos) })
   expect(storedNote(entry, places(['srv-a.pdf']))).toMatch(/im Eingang unter „Ohne Position“/)
   expect(storedNote({ ...entry, status: 'fehler' }, places(['srv-a.pdf']))).toMatch(/„Ohne Position“/)
-  expect(storedNote(entry, places([], ['srv-a.pdf']))).toMatch(/im Ordner unter „Zählerfotos“/)
+  expect(storedNote(entry, places([], ['srv-a.pdf']))).toMatch(/Ansicht „Nach Kostenart“, unter „Zählerfotos“/)
   // gelöscht, an einer Position, gebucht oder unter „Zu prüfen“: Die Seite nennt ihn dann nicht, also kein Satz
   expect(storedNote(entry, places([]))).toBe('')
   // ohne Beleg in der Ablage und in jedem anderen Zustand ohnehin nicht

@@ -84,6 +84,12 @@ describe('Verlauf: jede Spalte hat eine Beschriftung (#281)', () => {
     for (const [c, reason] of Object.entries(EXCEPTIONS)) expect(reason.trim(), c).not.toBe('')
   })
 
+  // #802, Durchsicht: Ende einer Dauerunterlage heißt im Verlauf wie im Formular (DocumentDrawer)
+  test('„gilt dauerhaft“ und sein Ende heißen wie am Feld', () => {
+    expect(fieldLabel('permanent')).toBe('Gilt dauerhaft')
+    expect(fieldLabel('valid_until')).toBe('Gilt bis')
+  })
+
   test('der Monat laut Verwendungszweck heißt wie am Feld', () => {
     expect(fieldLabel('designated_month')).toBe('Für Monat (laut Verwendungszweck)')
   })

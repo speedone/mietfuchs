@@ -8,7 +8,7 @@ import type { GuidePage, GuideView } from '../../shared/guides.ts'
 export type Tab =
   | 'cockpit' | 'zaehler' | 'kosten' | 'mietkonto' | 'kontoauszug'
   | 'heizkosten' | 'abrechnung' | 'uebersicht' | 'steuer'
-  | 'stammdaten' | 'wartung' | 'dokumente' | 'belege' | 'einstellungen' | 'verlauf' | 'hilfe'
+  | 'stammdaten' | 'unterlagen' | 'wartung' | 'belege' | 'einstellungen' | 'verlauf' | 'hilfe'
 
 // `short` ist die Beschriftung in der unteren Leiste am Handy (#346, Schritt 9), wo fünf Einträge
 // nebeneinander stehen; fehlt sie, gilt `label`.
@@ -43,10 +43,12 @@ export const NAV: { section?: string; items: NavItem[] }[] = [
     section: 'Einrichten',
     items: [
       { id: 'stammdaten', label: 'Stammdaten', icon: '🏠' },
+      // Die Unterlagen (#802, Entwurf 2026-12-05 Abschnitt 4): Baum je Objekt, Wohnung und Mietverhältnis mit eigenen
+      // Ordnern, Suche, Sichten und ZIP; vorher die Seite „Dokumente“ (Sprungziel `dokumente` leitet weiter). Kein
+      // zweiter Belegeingang.
+      { id: 'unterlagen', label: 'Unterlagen', icon: '🗂️' },
       // Ausstattung und, ab PR 4, Prüfungen und Termine (#801).
       { id: 'wartung', label: 'Ausstattung & Wartung', icon: '🔧' },
-      // Die Dokumentenablage (#802): Verträge, Protokolle, Schreiben, Notizen; kein zweiter Belegeingang.
-      { id: 'dokumente', label: 'Dokumente', icon: '🗂️' },
       { id: 'einstellungen', label: 'Einstellungen', icon: '⚙️' },
       // Das Änderungsjournal (#318, Schritt 3): was wann geändert wurde.
       { id: 'verlauf', label: 'Verlauf', icon: '🕘' },
@@ -55,20 +57,26 @@ export const NAV: { section?: string; items: NavItem[] }[] = [
   },
 ]
 
-// Die beiden Ansichten der Seite Belege (#490). Ein Sprung kann eine davon nennen (`belege:eingang`); ohne Ansicht
-// öffnet die Seite die zuletzt benutzte.
+// Die beiden Ansichten der Belege (#490). Ein Sprung kann eine davon nennen (`belege:eingang`); seit #802 steht der
+// Ordner in den Unterlagen (`belege:ordner` führt dorthin, `splitTarget`), die Seite Belege zeigt nur den Eingang.
 export type BelegeView = GuideView
 export const BELEGE_VIEWS: readonly BelegeView[] = ['eingang', 'ordner']
 export type NavTarget = Tab | `belege:${BelegeView}`
 
 // Ein Ziel ist eine Seite der Navigation, auf der Seite Belege mit Ansicht. Ungültiges wirft: Ein Tippfehler fiele sonst
 // still auf die falsche Seite (Durchsicht S4).
-export function splitTarget(target: NavTarget): { tab: Tab; view: BelegeView | null } {
-  const [tab, view, ...rest] = target.split(':')
+// Frühere Kennungen, die noch in einem Sprung stehen können (alte Seite „Dokumente“).
+const RENAMED: Readonly<Record<string, Tab>> = { dokumente: 'unterlagen' }
+
+export function splitTarget(target: NavTarget | 'dokumente'): { tab: Tab; view: BelegeView | null } {
+  const [raw, view, ...rest] = target.split(':')
+  const tab = raw !== undefined ? RENAMED[raw] ?? raw : raw
   const known = NAV.some((g) => g.items.some((i) => i.id === tab))
   if (!known || rest.length > 0 || (view !== undefined && (tab !== 'belege' || !BELEGE_VIEWS.includes(view as BelegeView)))) {
     throw new Error(`Unbekanntes Ziel: ${target}`)
   }
+  // Der Ordner der Belege steht seit #802 in den Unterlagen (Ansicht „Nach Kostenart“); ein alter Sprung landet dort.
+  if (tab === 'belege' && view === 'ordner') return { tab: 'unterlagen', view: 'ordner' }
   return { tab: tab as Tab, view: (view as BelegeView | undefined) ?? null }
 }
 

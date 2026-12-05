@@ -304,6 +304,8 @@ export type TenancyDeleteFacts = {
   costItemLinks: number
   bankLinks: number
   rentIncreases: number | null
+  // Der Satz zu den Dokumenten (`documentsOnDelete(…).keep`, #802); steht wie beim Löschen der Wohnung vor `DELETE_UNDO`
+  documents?: string
 }
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 export function tenancyDeleteMessage(facts: TenancyDeleteFacts): string {
@@ -336,7 +338,7 @@ export function tenancyDeleteMessage(facts: TenancyDeleteFacts): string {
   const closed = facts.closed === null
     ? ` Steht das Mietverhältnis in einer abgeschlossenen Abrechnung, bleibt sie, wie sie ist, ${reopened}`
     : facts.closed.length > 0 ? ` Das Mietverhältnis steht in einer abgeschlossenen Abrechnung (zuletzt ${andList([...facts.closed])}); sie bleibt, wie sie ist, ${reopened}` : ''
-  return `${head}${ledger}${open}${closed} Ist der Mieter nur ausgezogen, löschen Sie nicht: Tragen Sie beim Mietverhältnis den Auszug ein, dann bleibt alles erhalten. ${DELETE_UNDO}`
+  return `${head}${ledger}${open}${closed} Ist der Mieter nur ausgezogen, löschen Sie nicht: Tragen Sie beim Mietverhältnis den Auszug ein, dann bleibt alles erhalten.${facts.documents ? ` ${facts.documents}` : ''} ${DELETE_UNDO}`
 }
 
 // Wie viele Angaben an Kostenpositionen ein Mietverhältnis nennen: je Position ein Einzelbetrag, „nicht vereinbart“,
@@ -477,4 +479,28 @@ export function buildCaretakerTasks(rows: readonly CaretakerTaskRow[], start: st
     tasks.push({ task: row.task, from: first, ...(until.kind === 'month' ? { until: until.key } : {}) })
   }
   return { tasks: tasks.length > 0 ? tasks : null }
+}
+
+// Dokumente beim Löschen von Mietverhältnis und Wohnung (#802, Entwurf 5.1a; Server db/folders.ts): Voreinstellung
+// „behalten“, zusammen in einem eigenen Ordner „(gelöscht)“. „Mitlöschen“ gibt es nur, wenn danach etwas tatsächlich
+// gelöscht würde; was gesperrt oder aufzubewahren ist, bleibt auch dann (`documentsKeptAnyway`). Ohne Dokumente `null`.
+export function documentsOnDelete(what: 'tenancy' | 'unit', counts: { documents: number; documentsKeptAnyway: number }): { keep: string; deleteLabel: string | null; deleteMessage: string } | null {
+  const { documents, documentsKeptAnyway: kept } = counts
+  // Ohne Zahl (eine Antwort ohne das Feld) keine Wahl: `undefined <= 0` wäre falsch und fragte nach Dokumenten.
+  if (!(documents > 0)) return null
+  const folder = what === 'tenancy' ? '„Mietverhältnis ab … (gelöscht)“' : '„<Wohnung> (gelöscht)“'
+  const where = what === 'tenancy' ? 'unter der Wohnung' : 'unter Haus allgemein'
+  const keep = documents === 1
+    ? `1 Dokument bleibt erhalten, im Ordner ${folder} ${where}.`
+    : `${documents} Dokumente bleiben erhalten, zusammen im Ordner ${folder} ${where}.`
+  const gone = documents - kept
+  const subject = what === 'tenancy' ? 'das Mietverhältnis' : 'die Wohnung'
+  const own = what === 'tenancy' ? 'seiner' : 'ihrer'
+  const goneText = gone === 1 ? `eines ${own} Dokumente` : `${gone} ${own} Dokumente`
+  const keptText = kept === 0 ? '' : ` ${kept === 1 ? '1 Dokument bleibt' : `${kept} Dokumente bleiben`}, weil ${kept === 1 ? 'es' : 'sie'} aufzubewahren oder gesperrt ${kept === 1 ? 'ist' : 'sind'}, im Ordner ${folder}.`
+  return {
+    keep,
+    deleteLabel: gone > 0 ? 'Dokumente mitlöschen …' : null,
+    deleteMessage: `Gelöscht werden ${subject} und ${goneText}; ihre Dateien liegen danach zwölf Monate im Papierkorb.${keptText}`,
+  }
 }

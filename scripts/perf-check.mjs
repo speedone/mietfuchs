@@ -413,10 +413,10 @@ async function measureAction(page, name, view, action, limit = 300000, heapMb = 
   }
 }
 
-// Der Ordner der Seite Belege über alle Jahre und alle Objekte: zuletzt, denn die Vorschaubilder starten je Beleg einen pdf.js-Worker,
+// Der Ordner der Belege (seit #802 Unterlagen, „Nach Kostenart“) über alle Jahre und alle Objekte: zuletzt, denn die Vorschaubilder starten je Beleg einen pdf.js-Worker,
 // das belastet den ganzen Rechner (Last über 100) und kann den Tab zum Absturz bringen; alles danach wäre verfälscht.
 async function heavyReceipts(page, view, heapMb) {
-  const main = page.locator('main')
+  const main = page.locator('main [data-view="ordner"]')
   const long = 600000
   const search = main.locator('input[type=search]')
   const allProps = main.getByLabel(/aller Objekte/)
@@ -446,13 +446,14 @@ async function pageActions(page, id, view, heapMb) {
     if (await confirm.isVisible().catch(() => false)) await confirm.getByRole('button', { name: /Verwerfen/ }).click()
     await dialog.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {})
   }
-  if (id === 'belege') {
-    // Die Ansicht Ordner der Seite Belege (#490); ihre Suche durchsucht immer alle Objekte und Jahre
-    await measureAction(page, 'Belege: Ansicht Ordner', view, () => main.getByRole('tab', { name: 'Ordner' }).click(), 600000, heapMb)
-    const search = main.locator('input[type=search]')
+  if (id === 'unterlagen') {
+    // Der Ordner der Belege, seit #802 die Ansicht „Nach Kostenart“ der Unterlagen; seine Suche durchsucht immer alle
+    // Objekte und Jahre (die zweite Suche der Seite, die erste gilt dem Baum)
+    await measureAction(page, 'Unterlagen: Ansicht Nach Kostenart', view, () => main.getByLabel('Ansicht').selectOption('category'), 600000, heapMb)
+    const search = main.locator('[data-view="ordner"] input[type=search]')
     await measureAction(page, 'Ordner: Suche „Stadtwerke“ (alle Objekte und Jahre)', view, () => search.fill('Stadtwerke'), 600000, heapMb)
     await measureAction(page, 'Ordner: Suche leeren', view, () => search.fill(''), 600000, heapMb)
-    await measureAction(page, 'Belege: Ansicht Eingang', view, () => main.getByRole('tab', { name: /^Eingang/ }).click(), 600000, heapMb)
+    await measureAction(page, 'Unterlagen: Ansicht Ordner', view, () => main.getByLabel('Ansicht').selectOption('tree'), 600000, heapMb)
   }
   if (id === 'verlauf') {
     await measureAction(page, 'Verlauf: Ältere Änderungen laden', view, () => main.getByRole('button', { name: 'Ältere Änderungen laden' }).click())
@@ -599,9 +600,9 @@ if (!flag('skip-browser')) {
         // Zuletzt der Ordner der Belege über alle Jahre und Objekte (siehe heavyReceipts); `--skip-heavy` lässt ihn aus
         if (!flag('skip-heavy')) try {
           const target = await navScope()
-          await target.locator('.nav-group button').filter({ hasText: 'Belege' }).first().click()
+          await target.locator('.nav-group button').filter({ hasText: 'Unterlagen' }).first().click()
           await quiet(page, await now(page))
-          await page.locator('main').getByRole('tab', { name: 'Ordner' }).click()
+          await page.locator('main').getByLabel('Ansicht').selectOption('category')
           await quiet(page, await now(page))
           await heavyReceipts(page, view, heapMb)
         } catch (err) {

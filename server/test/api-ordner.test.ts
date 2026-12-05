@@ -110,6 +110,9 @@ test('Bindung: ein Dokument an einer Arbeit bleibt bei ihr, ein fremder Ordner i
     const own = await ok<DocumentFolder>(send(s, 'POST', '/api/document-folders', { name: 'Rechnungen dazu', anchor: { workId: work.id } }), 201)
     const placed = await ok<StoredDocument>(send(s, 'PUT', `/api/documents/${doc.id}/place`, { folderId: own.id }))
     assert.deepEqual([placed.folderId, placed.workId], [own.id, work.id])
+    // Seite Unterlagen, „Verschieben nach …“: zurück an die Arbeit selbst, ohne Ordner
+    const back = await ok<StoredDocument>(send(s, 'PUT', `/api/documents/${doc.id}/place`, { folderId: null, workId: work.id }))
+    assert.deepEqual([back.folderId, back.workId], [null, work.id])
   } finally {
     s.stop()
   }

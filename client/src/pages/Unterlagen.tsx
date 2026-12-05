@@ -1,0 +1,561 @@
+// Seite „Unterlagen“ (#802, Entwurf docs/superpowers/specs/2026-12-05-archiv-und-wartung-ui-design.md, 4, 5, 10): links der
+// Baum aus Stammdaten und eigenen Ordnern (shared/archiveTree.ts, components/ArchiveTree.tsx), rechts der Inhalt des
+// gewählten Ordners mit Pfadzeile, Ablage, Liste, „Als ZIP“, „+ Unterordner“, „+ Notiz“, „Dateien ablegen“. Darüber Suche
+// und Sichten (nach Jahr, nach Art), jede mit „Als ZIP“. Die Seite lädt `GET /api/archive` über alle Objekte; das gewählte
+// Objekt klappt nur seinen Zweig auf. Zustand je Sitzung (unterlagenView.ts). Am Handy (unter `md`) stehen Baum und
+// Inhalt untereinander, die Liste als Karten (`stacked`).
+// Ersetzt die Seite „Dokumente“; ein Dokument ist weiter nie ein Beleg, Belege erscheinen hier nur an ihrem Platz.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { api, ApiError, errorText, fmtDate, fmtEuro } from '../api'
+import { buildArchiveTree, type ArchiveEntry, type ArchiveInput, type ArchiveNode } from '../../../shared/archiveTree.ts'
+import { formatSerial } from '../../../shared/documents.ts'
+import type { CostItem, StoredDocument } from '../../../shared/types.ts'
+import ArchiveTree from '../components/ArchiveTree'
+import Card from '../components/Card'
+import DocumentDrawer from '../components/DocumentDrawer'
+import Drawer from '../components/Drawer'
+import EmptyState from '../components/EmptyState'
+import Field from '../components/Field'
+import LoadGate from '../components/LoadGate'
+import PageHeader from '../components/PageHeader'
+import Table from '../components/Table'
+import { useConfirm, useToast } from '../components/feedback'
+import { documentDeleteQuestion, documentFileUrl, lockText } from '../documentForm'
+import { localToday } from '../periodForm'
+import { useOptionalProperty, withProperty } from '../property'
+import { useLoad } from '../useLoad'
+import { useSaving } from '../useSaving'
+import {
+  canHoldFolders, documentPlaceBody, entryKindLabel, folderContentCount, folderCreateBody, kindsOf, moveTargets, nodePath, placeBody,
+  readUnterlagenState, searchArchive, sortEntries, SORT_OPTIONS, VIEW_OPTIONS, viewEntries, writeUnterlagenState, yearsOf, zipHref,
+  type Hit, type MoveTarget, type UnterlagenState,
+} from '../unterlagenView'
+
+type Props = {
+  // Sprung in den Eingang der Seite Belege (Satz zur Rechnung im Ablagefenster)
+  onOpenInbox?: () => void
+  // Eine Kostenposition öffnen (Beleg „Rechnung → Kosten“, Entwurf 5.2); App.tsx wechselt Objekt und Zeitraum
+  onOpenItem?: (item: CostItem) => void
+  today?: string
+  // Die Ansicht „Nach Kostenart“: der Ordner der Belege (#802, früher Ansicht der Seite Belege), von App.tsx eingesetzt
+  categoryView?: ReactNode
+  // Ein Sprung dorthin (`belege:ordner`) steht an, bis die Seite ihn mit `onCategoryJumpDone` verbraucht hat; danach öffnet
+  // ein neues Einhängen die zuletzt gewählte Ansicht (wie `focus`/`onFocusDone` der anderen Seiten).
+  categoryJump?: boolean
+  onCategoryJumpDone?: () => void
+  // „Mappe für die Abrechnung“ im Ordner eines Mietverhältnisses (Entwurf 5.5): App.tsx wechselt bei Bedarf das Objekt und
+  // klappt in der Ansicht „Nach Kostenart“ die Belegmappe für Mieter auf.
+  onOpenPack?: (propertyId: string) => void
+}
+
+// Unterhalb von `md` steht der Inhalt unter dem Baum (Durchsicht S4).
+const narrow = (): boolean => typeof window.matchMedia === 'function' && !window.matchMedia('(min-width: 48rem)').matches
+
+const fileHref = (e: ArchiveEntry): string | null =>
+  e.source === 'upload' ? `/uploads/${encodeURIComponent(e.id)}` : e.file !== null ? documentFileUrl(e.id) : null
+
+export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday(), categoryView, categoryJump = false, onCategoryJumpDone, onOpenPack }: Props) {
+  const property = useOptionalProperty()?.property ?? null
+  const [input, setInput] = useState<ArchiveInput | null>(null)
+  const fetchAll = useCallback(async (signal: AbortSignal) => {
+    const data = await api<ArchiveInput>('/api/archive', { signal })
+    if (signal.aborted) return
+    setInput(data)
+  }, [])
+  const { state: load, retry, reload } = useLoad(fetchAll)
+  const tree = useMemo(() => (input ? buildArchiveTree(input, { today }) : []), [input, today])
+
+  const [state, setState] = useState<UnterlagenState>(() => {
+    const saved = readUnterlagenState()
+    // Das gewählte Objekt klappt seinen Zweig auf (5.1), beim ersten Öffnen auch gewählt.
+    if (saved.expanded.length > 0 || !property) return saved
+    return { ...saved, expanded: [`property:${property.id}`], selected: saved.selected ?? `property:${property.id}` }
+  })
+  useEffect(() => writeUnterlagenState(state), [state])
+  useEffect(() => {
+    if (!categoryJump) return
+    setState((s) => ({ ...s, view: 'category', query: '' }))
+    onCategoryJumpDone?.()
+  }, [categoryJump, onCategoryJumpDone])
+  const set = (patch: Partial<UnterlagenState>) => setState((s) => ({ ...s, ...patch }))
+  const expanded = useMemo(() => new Set(state.expanded), [state.expanded])
+  const toggle = (id: string, open: boolean) => setState((s) => ({ ...s, expanded: open ? [...new Set([...s.expanded, id])] : s.expanded.filter((x) => x !== id) }))
+  // Ein Ordner wird gezeigt: aufklappen bis dorthin, Suche und Sicht verlassen.
+  const show = (id: string) => setState((s) => ({
+    ...s, selected: id, query: '', view: 'tree',
+    expanded: [...new Set([...s.expanded, ...nodePath(tree, id).slice(0, -1).map((n) => n.id)])],
+  }))
+
+  const path = state.selected ? nodePath(tree, state.selected) : []
+  const node = path.at(-1) ?? null
+  const hits = state.query.trim() !== '' ? searchArchive(tree, state.query) : null
+  // Der Ordner der Belege bleibt nach dem ersten Öffnen eingehängt und wird nur verborgen (Durchsicht S2): Seine Entwürfe
+  // (Zuordnen, Betrag prüfen) überleben so den Wechsel der Ansicht, wie früher den Wechsel des Reiters.
+  const showCategory = hits === null && state.view === 'category'
+  const [categoryMounted, setCategoryMounted] = useState(showCategory)
+  useEffect(() => { if (showCategory) setCategoryMounted(true) }, [showCategory])
+
+  // Am Handy springt die Seite nach der Wahl im Baum zum Inhalt, der Titel der Karte bekommt den Fokus (Durchsicht S4).
+  const content = useRef<HTMLDivElement>(null)
+  const [reveal, setReveal] = useState(0)
+  useEffect(() => {
+    if (reveal === 0 || !narrow()) return
+    const box = content.current
+    const title = box?.querySelector<HTMLElement>('h3')
+    if (!box || !title) return
+    box.scrollIntoView?.({ block: 'start' })
+    title.tabIndex = -1
+    title.focus({ preventScroll: true })
+  }, [reveal])
+
+  // Fenster: Ablegen (mit Platz und gegebenenfalls gezogenen Dateien), Notiz, Bearbeiten, Ordner, Verschieben
+  const [adding, setAdding] = useState<{ node: ArchiveNode; note: boolean; files?: File[] } | null>(null)
+  const [editing, setEditing] = useState<StoredDocument | null>(null)
+  const [naming, setNaming] = useState<{ mode: 'create' | 'rename'; node: ArchiveNode | null } | null>(null)
+  const [moving, setMoving] = useState<ArchiveEntry | null>(null)
+  const confirm = useConfirm()
+  const toast = useToast()
+  const saving = useSaving()
+  const docById = useMemo(() => new Map((input?.documents ?? []).map((d) => [d.id, d])), [input])
+  const itemById = useMemo(() => new Map((input?.costItems ?? []).map((c) => [c.id, c as CostItem])), [input])
+
+  async function removeDocument(e: ArchiveEntry) {
+    const doc = docById.get(e.id)
+    if (!doc) return
+    const ok = await confirm({ title: 'Dokument löschen?', message: documentDeleteQuestion(doc, today), confirmLabel: 'Löschen', danger: true })
+    if (!ok) return
+    try {
+      await api(withProperty(`/api/documents/${encodeURIComponent(doc.id)}?confirm=1`, doc.propertyId), { method: 'DELETE' })
+      toast('Dokument gelöscht.')
+      await reload()
+    } catch (err) {
+      toast(errorText(err), 'error')
+    }
+  }
+
+  async function removeFolder(n: ArchiveNode) {
+    const { entries, folders } = folderContentCount(n)
+    const parent = nodePath(tree, n.id).at(-2)?.label ?? 'oberste Ebene'
+    const content = entries + folders === 0 ? 'Er ist leer.'
+      : `Sein Inhalt (${entries === 1 ? '1 Eintrag' : `${entries} Einträge`}${folders > 0 ? `, ${folders === 1 ? '1 Unterordner' : `${folders} Unterordner`}` : ''}) wandert eine Ebene hoch nach „${parent}“; gelöscht wird nichts davon.`
+    const ok = await confirm({ title: 'Ordner löschen?', message: `Der Ordner „${n.label}“ wird gelöscht. ${content}`, confirmLabel: 'Ordner löschen', danger: true })
+    if (!ok) return
+    try {
+      await api(`/api/document-folders/${encodeURIComponent(n.id.slice('folder:'.length))}`, { method: 'DELETE' })
+      toast('Ordner gelöscht.')
+      const up = nodePath(tree, n.id).at(-2)
+      set({ selected: up?.id ?? null })
+      await reload()
+    } catch (err) {
+      toast(errorText(err), 'error')
+    }
+  }
+
+  const header = (
+    <PageHeader title="Unterlagen" context="none"
+      subtitle="Verträge, Protokolle, Schreiben, Nachweise, Notizen und die Belege Ihrer Kosten, geordnet nach Objekt, Wohnung und Mietverhältnis. Neue Rechnungen zu Kosten legen Sie im Eingang der Seite Belege ab." />
+  )
+
+  return (
+    <>
+      {header}
+      <LoadGate state={load} retry={retry} what="die Unterlagen">
+        {input && input.properties.length === 0
+          ? <EmptyState>Noch kein Objekt angelegt. Die Ordner entstehen aus den Stammdaten.</EmptyState>
+          : (
+            <div className="flex flex-col md:flex-row gap-4 items-start">
+              <Card className="w-full md:w-80 shrink-0" title="Ordner" level={3}
+                aside={<button type="button" className="btn small ghost" onClick={() => setNaming({ mode: 'create', node: null })}>+ Ordner anlegen</button>}>
+                <div className="field-group">
+                  <Field label="Suchen" hint="Titel, Art, Mieter, Wohnung, Dateiname, Belegnummer oder Betrag">
+                    <input type="search" value={state.query} onChange={(e) => set({ query: e.target.value })} />
+                  </Field>
+                  <Field label="Ansicht">
+                    <select value={state.view} onChange={(e) => {
+                      const v = VIEW_OPTIONS.find((o) => o.value === e.target.value)?.value
+                      if (v) set({ view: v, query: '' })
+                    }}>
+                      {VIEW_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                  </Field>
+                </div>
+                <ArchiveTree tree={tree} expanded={expanded} selected={state.view === 'tree' ? state.selected : null} onToggle={toggle}
+                  onSelect={(id) => { setState((s) => ({ ...s, selected: id, view: 'tree', query: '' })); setReveal((n) => n + 1) }}
+                  onDropFiles={(id, files) => { const n = nodePath(tree, id).at(-1); if (n) setAdding({ node: n, note: false, files }) }} />
+              </Card>
+              <div className="min-w-0 flex-1 w-full" ref={content}>
+                {categoryMounted && (
+                  <div aria-label="Belege nach Kostenart" role="region" hidden={!showCategory}>
+                    {categoryView ?? <EmptyState>Die Belege nach Kostenart zeigt die App.</EmptyState>}
+                  </div>
+                )}
+                {hits !== null
+                  ? <HitList hits={hits} onShow={show} />
+                  : state.view === 'category'
+                    ? null
+                  : state.view === 'year' || state.view === 'kind'
+                    ? <ViewPanel tree={tree} input={input} state={state} set={set} onShow={show} />
+                    : node
+                      ? (
+                        <FolderPanel node={node} path={path} sort={state.sort} onSort={(sort) => set({ sort })} onSelect={(id) => set({ selected: id })}
+                          onAdd={(note, files) => setAdding({ node, note, files })}
+                          onPacks={() => {
+                            set({ view: 'category', query: '' })
+                            if (node.anchor.propertyId) onOpenPack?.(node.anchor.propertyId)
+                          }}
+                          onSubfolder={() => setNaming({ mode: 'create', node })}
+                          onRename={() => setNaming({ mode: 'rename', node })}
+                          onDelete={() => void saving.run(() => removeFolder(node))}
+                          renderRows={(entries) => (
+                            <EntryRows entries={entries} today={today} busy={saving.busy} docs={docById}
+                              onEdit={(e) => { const d = docById.get(e.id); if (d) setEditing(d) }}
+                              onMove={setMoving}
+                              onDelete={(e) => void saving.run(() => removeDocument(e))}
+                              onOpenItem={onOpenItem ? (e) => { const c = e.costItemId ? itemById.get(e.costItemId) : undefined; if (c) onOpenItem(c) } : undefined} />
+                          )} />
+                      )
+                      : <EmptyState>Wählen Sie links einen Ordner.</EmptyState>}
+              </div>
+            </div>
+          )}
+      </LoadGate>
+      {adding && (
+        <DocumentDrawer propertyId={adding.node.anchor.propertyId} subjects={[]} subject="p" kind={adding.note ? 'notiz' : ''} files={adding.files}
+          place={{ label: nodePath(tree, adding.node.id).map((n) => n.label).join(' › '), fields: documentPlaceBody(adding.node).fields }}
+          onClose={() => setAdding(null)} onSaved={() => { setAdding(null); void reload() }} onPartlySaved={() => void reload()} onToInbox={onOpenInbox} />
+      )}
+      {editing && (
+        <DocumentDrawer key={editing.id} propertyId={editing.propertyId} subjects={[]} subject="p" doc={editing} today={today}
+          onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void reload() }} onStale={() => void reload()} />
+      )}
+      {naming && (
+        <FolderNameDrawer mode={naming.mode} node={naming.node} where={naming.node ? nodePath(tree, naming.node.id).map((n) => n.label).join(' › ') : 'oberste Ebene, für alle Objekte'}
+          onClose={() => setNaming(null)}
+          onSaved={(id) => { setNaming(null); if (id) setState((s) => ({ ...s, selected: id, expanded: [...new Set([...s.expanded, ...(naming.node ? [naming.node.id] : [])])] })); void reload() }} />
+      )}
+      {moving && (
+        <MoveDrawer entry={moving} targets={moveTargets(tree, moving, moving.source === 'upload'
+          // Das Objekt eines Belegs ist das seiner Kostenposition, auch unter „Archivierte Objekte“ (Durchsicht S5)
+          ? (moving.costItemId ? itemById.get(moving.costItemId)?.propertyId ?? null : null)
+          : (docById.get(moving.id)?.propertyId ?? null))}
+          onClose={() => setMoving(null)} onMoved={() => { setMoving(null); void reload() }} />
+      )}
+    </>
+  )
+}
+
+// Die Pfadzeile (5.3): jeder Teil springt in seinen Ordner.
+function PathLine({ path, onSelect }: { path: ArchiveNode[]; onSelect: (id: string) => void }) {
+  return (
+    <nav aria-label="Pfad" className="text-s muted mb-2">
+      {path.map((n, i) => (
+        <span key={n.id}>
+          {i > 0 && <span aria-hidden="true"> › </span>}
+          {i === path.length - 1
+            ? <span aria-current="location" className="text-text font-strong">{n.label}</span>
+            : <button type="button" className="btn small ghost" onClick={() => onSelect(n.id)}>{n.label}</button>}
+        </span>
+      ))}
+    </nav>
+  )
+}
+
+function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSubfolder, onRename, onDelete, renderRows }: {
+  node: ArchiveNode
+  path: ArchiveNode[]
+  sort: UnterlagenState['sort']
+  onSort: (s: UnterlagenState['sort']) => void
+  onSelect: (id: string) => void
+  onAdd: (note: boolean, files?: File[]) => void
+  onPacks: () => void
+  onSubfolder: () => void
+  onRename: () => void
+  onDelete: () => void
+  renderRows: (entries: ArchiveEntry[]) => ReactNode
+}) {
+  const [dragOver, setDragOver] = useState(false)
+  const holds = canHoldFolders(node)
+  const entries = sortEntries(node.entries, sort)
+  return (
+    <Card title={node.label} level={3} aside={holds ? <button type="button" className="btn small secondary" onClick={onSubfolder}>+ Unterordner anlegen</button> : undefined}>
+      <PathLine path={path} onSelect={onSelect} />
+      <div className="row flex-wrap gap-2 mb-2">
+        <a className="btn small secondary" href={zipHref({ node: node.id })} download>Als ZIP</a>
+        {holds && <button type="button" className="btn small secondary" onClick={() => onAdd(true)}>Notiz schreiben</button>}
+        {holds && <button type="button" className="btn small" onClick={() => onAdd(false)}>Dateien ablegen</button>}
+        {node.kind === 'tenancy' && <button type="button" className="btn small secondary" onClick={onPacks}>Mappe für die Abrechnung</button>}
+        {node.custom && <button type="button" className="btn small ghost" onClick={onRename}>Umbenennen</button>}
+        {node.custom && <button type="button" className="btn small ghost danger-ghost" onClick={onDelete}>Ordner löschen …</button>}
+      </div>
+      {holds && (
+        <div data-drop-zone="" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragOver(true) } }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => { e.preventDefault(); setDragOver(false); const files = [...e.dataTransfer.files]; if (files.length > 0) onAdd(false, files) }}
+          className={`muted text-s p-3 mb-2 rounded-m border border-dashed border-line text-center ${dragOver ? 'outline-2 outline-dashed outline-accent' : ''}`}>
+          Dateien hierher ziehen: Sie werden in „{node.label}“ abgelegt.
+        </div>
+      )}
+      {!holds && node.kind !== 'archivedProperties' && node.entries.length === 0 && (
+        <p className="muted m-0">Hier liegt nichts unmittelbar. Wählen Sie einen Ordner darunter, etwa „Haus allgemein“ oder eine Wohnung.</p>
+      )}
+      {node.kind === 'archivedProperties' && <p className="muted m-0">Hier stehen archivierte Objekte. Ihre Unterlagen bleiben vollständig erhalten.</p>}
+      {entries.length > 0 && (
+        <>
+          <Field label="Sortieren" width="m">
+            <select value={sort} onChange={(e) => { const v = SORT_OPTIONS.find((o) => o.value === e.target.value)?.value; if (v) onSort(v) }}>
+              {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Field>
+          {renderRows(entries)}
+        </>
+      )}
+      {entries.length === 0 && holds && <p className="muted m-0">In diesem Ordner liegt noch nichts.</p>}
+    </Card>
+  )
+}
+
+function EntryRows({ entries, today, busy, docs, onEdit, onMove, onDelete, onOpenItem }: {
+  entries: ArchiveEntry[]
+  today: string
+  busy: boolean
+  onEdit: (e: ArchiveEntry) => void
+  onMove: (e: ArchiveEntry) => void
+  onDelete: (e: ArchiveEntry) => void
+  onOpenItem?: (e: ArchiveEntry) => void
+  docs: ReadonlyMap<string, StoredDocument>
+}) {
+  return (
+    <Table aria-label="Unterlagen in diesem Ordner" className="stacked">
+      <thead>
+        <tr><th>Nr.</th><th>Datum</th><th>Art</th><th>Titel</th><th className="num">Betrag</th><th><span className="sr-only">Aktionen</span></th></tr>
+      </thead>
+      <tbody>
+        {entries.map((e) => {
+          const href = fileHref(e)
+          const doc = e.source === 'document' ? docs.get(e.id) : undefined
+          const lock = doc ? lockText(doc, today) : null
+          return (
+            <tr key={`${e.source}:${e.id}`} data-entry={e.id}>
+              <td data-label="Nr.">{e.serial !== null ? formatSerial(e.serial) : '-'}</td>
+              <td data-label="Datum">{fmtDate(e.date)}</td>
+              <td data-label="Art">{entryKindLabel(e.kind)}{e.permanent && <span className="badge gray ml-1">dauerhaft</span>}</td>
+              <td data-label="Titel">
+                {href ? <a href={href} target="_blank" rel="noopener">{e.title}</a> : e.title}
+                {e.generated && <span className="muted">{' · von Mietfuchs'}</span>}
+                {e.retainUntil && !e.locked && <p className="muted m-0 text-s">{`Aufbewahren bis ${fmtDate(e.retainUntil)}`}</p>}
+              </td>
+              <td data-label="Betrag" className="num">{e.amountCents !== null ? fmtEuro(e.amountCents) : ''}</td>
+              <td>
+                <span className="row flex-wrap gap-1">
+                  {e.source === 'document' && <button type="button" className="btn small secondary" onClick={() => onEdit(e)}>Bearbeiten<span className="sr-only">{`: ${e.title}`}</span></button>}
+                  {e.source === 'upload' && onOpenItem && e.costItemId && <button type="button" className="btn small secondary" onClick={() => onOpenItem(e)}>Rechnung → Kosten<span className="sr-only">{`: ${e.title}`}</span></button>}
+                  <button type="button" className="btn small ghost" onClick={() => onMove(e)}>Verschieben nach …<span className="sr-only">{` ${e.title}`}</span></button>
+                  {e.source === 'document' && (lock
+                    ? <span><span aria-hidden="true">🔒 </span>{lock}</span>
+                    : <button type="button" className="btn small ghost danger-ghost" disabled={busy} onClick={() => onDelete(e)}>Löschen …<span className="sr-only">{` ${e.title}`}</span></button>)}
+                </span>
+              </td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </Table>
+  )
+}
+
+// Treffer der Suche (5.4): ersetzen die rechte Seite; jede Zeile nennt ihren Platz und springt dorthin.
+function HitList({ hits, onShow }: { hits: Hit[]; onShow: (nodeId: string) => void }) {
+  return (
+    <Card title={`Treffer (${hits.length})`}>
+      {hits.length === 0
+        ? <p className="muted m-0">Nichts gefunden. Gesucht wird in Titel, Art, Mieter, Wohnung, Dateiname, Belegnummer und Betrag.</p>
+        : (
+          <ul className="list-none m-0 p-0" aria-label="Treffer">
+            {hits.map((h) => (
+              <li key={`${h.entry.source}:${h.entry.id}`} className="row flex-wrap gap-2 py-2 border-0 border-b border-solid border-line">
+                <span className="min-w-0 flex-1">
+                  <span className="font-strong">{h.entry.title}</span>
+                  <span className="muted">{` · ${entryKindLabel(h.entry.kind)} · ${fmtDate(h.entry.date)}${h.entry.serial !== null ? ` · Nr. ${formatSerial(h.entry.serial)}` : ''}${h.entry.amountCents !== null ? ` · ${fmtEuro(h.entry.amountCents)}` : ''}`}</span>
+                  <span className="block muted text-s">{h.path.join(' › ')}</span>
+                </span>
+                <button type="button" className="btn small secondary" onClick={() => onShow(h.nodeId)}>Im Ordner zeigen<span className="sr-only">{`: ${h.entry.title}`}</span></button>
+              </li>
+            ))}
+          </ul>
+        )}
+    </Card>
+  )
+}
+
+// Sichten nach Jahr und nach Art (5.4, 6): Filter quer über alle Objekte, je mit „Als ZIP“.
+function ViewPanel({ tree, input, state, set, onShow }: {
+  tree: ArchiveNode[]
+  input: ArchiveInput | null
+  state: UnterlagenState
+  set: (p: Partial<UnterlagenState>) => void
+  onShow: (nodeId: string) => void
+}) {
+  const years = yearsOf(tree)
+  const kinds = kindsOf(tree)
+  const year = years.includes(state.year) ? state.year : years[0] ?? ''
+  const kind = state.kind !== '' && kinds.includes(state.kind) ? state.kind : kinds[0] ?? ''
+  const result = input ? viewEntries(tree, input, { view: state.view, year, kind }) : { permanent: [], entries: [] }
+  const zip = state.view === 'year' ? `year:${year}` : `kind:${kind}`
+  const empty = state.view === 'year' ? years.length === 0 : kinds.length === 0
+  return (
+    <Card aria-label="Sicht">
+      {empty
+        ? <p className="muted m-0">Noch keine Unterlagen.</p>
+        : (
+          <>
+            <div className="row flex-wrap gap-2 items-end mb-2">
+              {state.view === 'year'
+                ? (
+                  <Field label="Jahr" width="s">
+                    <select value={year} onChange={(e) => set({ year: e.target.value })}>
+                      {years.map((y) => <option key={y} value={y}>{y}</option>)}
+                    </select>
+                  </Field>
+                )
+                : (
+                  <Field label="Art" width="m">
+                    <select value={kind} onChange={(e) => { const k = kinds.find((x) => x === e.target.value); if (k) set({ kind: k }) }}>
+                      {kinds.map((k) => <option key={k} value={k}>{entryKindLabel(k)}</option>)}
+                    </select>
+                  </Field>
+                )}
+              <a className="btn small secondary" href={zipHref({ view: zip })} download>Als ZIP</a>
+            </div>
+            {state.view === 'year' && result.permanent.length > 0 && (
+              <>
+                <h3 className="m-0 mt-2">{`Dauerunterlagen, die ${year} gelten`}</h3>
+                <HitRows hits={result.permanent} onShow={onShow} label={`Dauerunterlagen ${year}`} />
+              </>
+            )}
+            {state.view === 'year' && <h3 className="m-0 mt-2">{`Unterlagen aus ${year}`}</h3>}
+            {result.entries.length === 0 ? <p className="muted m-0">Keine.</p> : <HitRows hits={result.entries} onShow={onShow} label={state.view === 'year' ? `Unterlagen ${year}` : entryKindLabel(kind || 'sonstiges')} />}
+          </>
+        )}
+    </Card>
+  )
+}
+
+function HitRows({ hits, onShow, label }: { hits: Hit[]; onShow: (nodeId: string) => void; label: string }) {
+  return (
+    <Table aria-label={label} className="stacked">
+      <thead><tr><th>Nr.</th><th>Datum</th><th>Art</th><th>Titel</th><th>Platz</th><th className="num">Betrag</th></tr></thead>
+      <tbody>
+        {hits.map((h) => {
+          const href = fileHref(h.entry)
+          return (
+            <tr key={`${h.entry.source}:${h.entry.id}`}>
+              <td data-label="Nr.">{h.entry.serial !== null ? formatSerial(h.entry.serial) : '-'}</td>
+              <td data-label="Datum">{fmtDate(h.entry.date)}</td>
+              <td data-label="Art">{entryKindLabel(h.entry.kind)}</td>
+              <td data-label="Titel">{href ? <a href={href} target="_blank" rel="noopener">{h.entry.title}</a> : h.entry.title}</td>
+              <td data-label="Platz"><button type="button" className="btn small ghost" onClick={() => onShow(h.nodeId)}>{h.path.join(' › ')}</button></td>
+              <td data-label="Betrag" className="num">{h.entry.amountCents !== null ? fmtEuro(h.entry.amountCents) : ''}</td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </Table>
+  )
+}
+
+function FolderNameDrawer({ mode, node, where, onClose, onSaved }: {
+  mode: 'create' | 'rename'
+  node: ArchiveNode | null
+  where: string
+  onClose: () => void
+  onSaved: (selectId: string | null) => void
+}) {
+  const [name, setName] = useState(mode === 'rename' ? node?.label ?? '' : '')
+  const [error, setError] = useState('')
+  const saving = useSaving()
+  async function submit() {
+    const trimmed = name.trim()
+    if (trimmed === '') { setError('Bitte geben Sie dem Ordner einen Namen.'); return }
+    try {
+      if (mode === 'rename' && node) {
+        await api(`/api/document-folders/${encodeURIComponent(node.id.slice('folder:'.length))}`, { method: 'PUT', body: JSON.stringify({ name: trimmed }) })
+        onSaved(null)
+      } else {
+        const created = await api<{ id: string }>('/api/document-folders', { method: 'POST', body: JSON.stringify(folderCreateBody(node, trimmed)) })
+        onSaved(`folder:${created.id}`)
+      }
+    } catch (e) {
+      setError(errorText(e))
+    }
+  }
+  return (
+    <Drawer open title={mode === 'rename' ? 'Ordner umbenennen' : 'Ordner anlegen'} onClose={onClose} value={{ name }} busy={saving.busy}
+      onSubmit={() => void saving.run(submit)}
+      actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{mode === 'rename' ? 'Speichern' : 'Anlegen'}</button>}>
+      <div className="field-group">
+        {mode === 'create' && <p className="m-0"><span className="muted">Neuer Ordner in: </span>{where}</p>}
+        <Field label="Name" required error={error || undefined}>
+          <input value={name} maxLength={120} onChange={(e) => { setName(e.target.value); setError('') }} />
+        </Field>
+      </div>
+    </Drawer>
+  )
+}
+
+// „Verschieben nach …“ (5.1): Ändert sich dabei, wozu das Dokument gehört, fragt Mietfuchs nach (409 `subjectChange`).
+function MoveDrawer({ entry, targets, onClose, onMoved }: {
+  entry: ArchiveEntry
+  targets: MoveTarget[]
+  onClose: () => void
+  onMoved: () => void
+}) {
+  const [chosen, setChosen] = useState(targets[0]?.id ?? '')
+  const [error, setError] = useState('')
+  const saving = useSaving()
+  const confirm = useConfirm()
+  const toast = useToast()
+  const url = (confirmed: boolean) => `/api/${entry.source === 'upload' ? 'uploads' : 'documents'}/${encodeURIComponent(entry.id)}/place${confirmed ? '?confirm=1' : ''}`
+  async function submit() {
+    const target = targets.find((t) => t.id === chosen)
+    if (!target) { setError('Bitte wählen Sie das Ziel.'); return }
+    const body = JSON.stringify(placeBody(entry, target))
+    try {
+      await api(url(false), { method: 'PUT', body })
+    } catch (e) {
+      const change = e instanceof ApiError && e.status === 409 ? (e.data.subjectChange as { from: string; to: string } | undefined) : undefined
+      if (!change) { setError(errorText(e)); return }
+      const ok = await confirm({
+        title: 'Zuordnung ändern?',
+        message: `„${entry.title}“ gehört dann zu „${change.to}“ statt zu „${change.from}“. Das gilt auch für die Akte und „Belege für die Steuer“.`,
+        confirmLabel: 'Verschieben',
+      })
+      if (!ok) return
+      try {
+        await api(url(true), { method: 'PUT', body })
+      } catch (again) {
+        setError(errorText(again))
+        return
+      }
+    }
+    toast('Verschoben.')
+    onMoved()
+  }
+  return (
+    <Drawer open title="Verschieben nach …" subtitle={entry.title} onClose={onClose} value={{ chosen }} busy={saving.busy}
+      onSubmit={() => void saving.run(submit)}
+      actions={<button className="btn" disabled={saving.busy || targets.length === 0} onClick={() => void saving.run(submit)}>Verschieben</button>}>
+      <div className="field-group">
+        {targets.length === 0
+          ? <p className="m-0">{entry.source === 'upload' ? 'Ein Beleg liegt beim Platz seiner Kostenposition. Verschieben lässt er sich nur in einen eigenen Ordner desselben Objekts; legen Sie dort zuerst einen an.' : 'Es gibt keinen anderen Ordner, in den dieses Dokument passt.'}</p>
+          : (
+            <Field label="Ziel" required error={error || undefined}
+              hint={entry.source === 'upload' ? 'Die Kostenposition ändert sich dadurch nicht.' : 'Ein Dokument an einem Gerät, einer Arbeit oder einem Schaden bleibt dort und lässt sich nur in dessen eigene Ordner schieben.'}>
+              <select value={chosen} onChange={(e) => { const t = targets.find((x) => x.id === e.target.value); if (t) setChosen(t.id) }}>
+                {targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </select>
+            </Field>
+          )}
+      </div>
+    </Drawer>
+  )
+}

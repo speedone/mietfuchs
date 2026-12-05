@@ -126,7 +126,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
           {/* Neben dem Gate: gesperrt, solange Jahr und geladene Zahlen nicht zusammengehören (#758), sonst druckte der Knopf
               die Zahlen des alten Jahres unter der Überschrift des neuen. */}
           {!empty && <button className="btn secondary" onClick={print} disabled={!data || !isFresh(loadState) || data.year !== year}>🖨 Drucken / PDF</button>}
-          {/* Dasselbe ZIP wie im Ordner der Seite Belege (BelegeOrdner.tsx); hier, wo man es für die Erklärung sucht. */}
+          {/* Dasselbe ZIP wie in den Unterlagen, Ansicht „Nach Kostenart“ (BelegeOrdner.tsx); hier, wo man es für die Erklärung sucht. */}
           {!empty && <a className="btn secondary" href={withProperty(taxReceiptsPath(year, withDocuments), propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>}
           {!empty && (
             <label className="checkline">
@@ -135,7 +135,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
             </label>
           )}
         </div>
-        {!empty && <p className="muted text-s">Das ZIP enthält alle Belege des Jahres nach den Gruppen der Anlage V, auch die nicht umlagefähigen, mit einer Übersicht; mit dem Haken dazu die Verträge der Mietverhältnisse des Jahres und Dokumente, die Sie dafür vorgesehen haben (Seite „Dokumente“).</p>}
+        {!empty && <p className="muted text-s">Das ZIP enthält alle Belege des Jahres nach den Gruppen der Anlage V, auch die nicht umlagefähigen, mit einer Übersicht; mit dem Haken dazu die Verträge der Mietverhältnisse des Jahres und Dokumente, die Sie dafür vorgesehen haben (Seite „Unterlagen“).</p>}
       </div>
 
       <LoadGate state={loadState} retry={retry} what="die Steuerübersicht">

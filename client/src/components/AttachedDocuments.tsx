@@ -1,7 +1,7 @@
 // Die Dokumente einer Arbeit bzw. eines Schadens im jeweiligen Fenster (Praxisrunde B zu #801, #802): Liste mit Link zum
 // Öffnen und „+ Dokument anlegen“, auch für mehrere Dateien auf einmal (DocumentDrawer). Die Liste holt der Baustein
 // selbst (`GET /api/documents?work=` bzw. `?damage=`), die Seite lädt keine Dokumente. Bearbeiten und Löschen bleiben
-// auf der Seite „Dokumente“; hier wird nur gezeigt und abgelegt.
+// auf der Seite „Unterlagen“; hier wird nur gezeigt und abgelegt.
 import { useCallback, useState } from 'react'
 import { api, fmtDate } from '../api'
 import { documentFileUrl, documentKindLabel, sortedDocuments, type SubjectOption } from '../documentForm'

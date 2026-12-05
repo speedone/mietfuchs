@@ -29,6 +29,7 @@ beforeEach(() => {
     const path = url.split('?')[0] ?? url
     if ((init?.method ?? 'GET') !== 'GET') return json({ ok: true })
     if (path === '/api/properties') return json(properties)
+    if (path === '/api/archive') return json({ properties: properties, units: [], tenancies: [], equipment: [], damages: [], works: [], folders: [], documents: [], uploads: [], costItems: [], uploadLinks: {} })
     if (path === '/api/settings') return json({ landlordName: '', iban: '', paymentDeadlineDays: 30 })
     if (path === '/healthz') return json({ ok: true })
     if (path === '/api/update') return json({ current: '0.9.0' })
@@ -92,12 +93,14 @@ test('kein Auswahlfeld im Inhalt bietet Jahre, Zeiträume oder Objekte an', asyn
     })
     expect(offending.map((s) => s.getAttribute('aria-label') ?? s.closest('label')?.textContent), String(nav)).toEqual([])
   }
-  // Der Ordner der Seite Belege: ebenso kein Auswahlfeld für Objekt oder Jahr (vorher hatte der Ordner der Seite Belege eines)
-  await go(/Belege$/, /^Belege$/)
-  fireEvent.click(screen.getByRole('tab', { name: 'Ordner' }))
+  // Der Ordner der Belege (seit #802 die Ansicht „Nach Kostenart“ der Unterlagen): ebenso kein Auswahlfeld für Objekt
+  // oder Jahr (vorher hatte der Ordner der Seite Belege eines); Objekt und Jahr nennt er selbst.
+  await go(/Unterlagen$/, /^Unterlagen$/)
+  fireEvent.change(screen.getByLabelText('Ansicht'), { target: { value: 'category' } })
   const main = screen.getByRole('main')
+  await waitFor(() => expect(main.querySelector('[data-view="ordner"]')).not.toBeNull())
   expect(within(main).queryAllByRole('combobox').filter((s) => [...(s as HTMLSelectElement).options].some((o) => names.includes(o.text.trim())))).toEqual([])
-  expect(context()).toBe(`Haus A · Abrechnungsjahr ${YEAR}`)
+  expect(screen.getByTestId('belege-context').textContent).toBe(`Haus A · Abrechnungsjahr ${YEAR} · aus der Seitenleiste`)
 })
 
 // Durchsicht S1: Gedruckt nennt der Seitenkopf weiter, für welches Objekt und welches Jahr die Seite gilt.

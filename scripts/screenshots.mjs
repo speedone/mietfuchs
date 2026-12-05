@@ -113,9 +113,9 @@ async function shoot(browser, base) {
   await go('Stammdaten')
   await save('stammdaten')
 
-  // Seite Belege, Ansicht Ordner (#490): Belegabdeckung, Mappen und die Register je Kostenart
-  await go('Belege')
-  await page.getByRole('tab', { name: 'Ordner' }).click()
+  // Unterlagen, Ansicht „Nach Kostenart“ (#802, vorher Ordner der Seite Belege): Belegabdeckung, Mappen und die Register
+  await go('Unterlagen')
+  await page.locator('main').getByLabel('Ansicht').selectOption('category')
   await tall(1500)
   await page.waitForFunction(() => {
     // Im Browser ausgeführt; scripts/tsconfig.json kennt die Typen des DOM nicht
@@ -133,7 +133,7 @@ async function shoot(browser, base) {
   await save('belegordner')
 
   // Die offene Auswertung im Eingang der Seite Belege: Ampel je Zeile, Vorschlag zum Verknüpfen, der Beleg daneben
-  await page.getByRole('tab', { name: /^Eingang/ }).click()
+  await go('Belege')
   const review = page.locator('[data-view="eingang"] .card', { hasText: 'bitte prüfen' }).first()
   await review.waitFor()
   // Die Rechnung gehört zur Position, die schon aus dem Vorjahr dasteht: verknüpfen statt doppelt

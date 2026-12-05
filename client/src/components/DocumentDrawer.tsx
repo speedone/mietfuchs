@@ -10,7 +10,7 @@ import { useRef, useState, type DragEvent } from 'react'
 import { api, errorText } from '../api'
 import {
   DOCUMENT_STALE_FIELDS, documentEditBody, documentFormBody, editKindOptions, emptyDocumentForm, formFromDocument, invoiceHint, lockText,
-  newDocumentKindOptions, subjectBody, subjectFields, subjectOf, subjectsWith, withKind, type DocumentField, type SubjectOption,
+  newDocumentKindOptions, subjectBody, subjectFields, subjectOf, subjectsWith, withKind, withPermanent, type DocumentField, type SubjectOption,
 } from '../documentForm'
 import { batchOutcomeText, documentBatch, mixedKindHint, withFiles, type BatchOrigin } from '../documentBatch'
 import { localToday } from '../periodForm'
@@ -23,7 +23,7 @@ import { useFormError } from './ErrorSummary'
 import { useToast } from './feedback'
 import Field from './Field'
 
-export default function DocumentDrawer({ propertyId, subjects: offered, subject: initialSubject, kind: presetKind = '', date: contextDate = null, doc, today = localToday(), onSaved, onClose, onToInbox, onStale, onPartlySaved }: {
+export default function DocumentDrawer({ propertyId, subjects: offered, subject: initialSubject, kind: presetKind = '', date: contextDate = null, doc, today = localToday(), onSaved, onClose, onToInbox, onStale, onPartlySaved, place, files: dropped }: {
   propertyId: string | null
   // Die Art beim Ablegen, die der Ort nahelegt (`documentKindFor`); leer heißt zu wählen. Ein Bild wird ohnehin Foto.
   kind?: DocumentKind | ''
@@ -43,14 +43,20 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
   onToInbox?: () => void
   // Ein Teil der Dateien ist abgelegt, ein anderer nicht: Die Liste lädt neu, das Fenster bleibt mit den übrigen offen.
   onPartlySaved?: () => void
+  // Ablegen in genau diesen Ordner (Seite Unterlagen, Entwurf 5.3): statt der Auswahl „Bezug“ der Pfad; `fields` sind
+  // Bezug und gegebenenfalls `folderId` (unterlagenView.ts `documentPlaceBody`).
+  place?: { label: string; fields: Record<string, string> }
+  // Schon gewählte Dateien, etwa auf einen Ordner der Unterlagen gezogen
+  files?: File[]
 }) {
-  const [form, setForm] = useState(() => (doc ? formFromDocument(doc) : emptyDocumentForm(today, presetKind, contextDate)))
+  const [form, setForm] = useState(() => (doc ? formFromDocument(doc) : dropped && dropped.length > 0 ? withFiles(emptyDocumentForm(today, presetKind, contextDate), dropped, today) : emptyDocumentForm(today, presetKind, contextDate)))
   const [subject, setSubject] = useState(() => (doc ? subjectOf(doc) : initialSubject))
   // Der Stand beim Öffnen; die Liste lädt nach dem Speichern neu, gesehen ist dieser.
   const seen = useRef(doc)
   const subjects = doc ? subjectsWith(offered, doc) : offered
+  const target = (): Record<string, string> => (place ? place.fields : subjectFields(subject))
   const lock = doc ? lockText(doc, today) : null
-  const [files, setFiles] = useState<File[]>([])
+  const [files, setFiles] = useState<File[]>(dropped ?? [])
   // Nach einem Teilfehler der Zusammenhang der ursprünglichen Auswahl für den erneuten Versuch (Durchsicht S6, documentBatch.ts):
   // Art und Datum je Datei bleiben, was seitdem im Formular geändert wurde, gilt. Neu gewählte Dateien heben ihn auf.
   const [origin, setOrigin] = useState<BatchOrigin | null>(null)
@@ -101,7 +107,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
         return
       }
       try {
-        const saved = await api<StoredDocument>(withProperty('/api/documents', propertyId), { method: 'POST', body: JSON.stringify({ ...result.body, ...subjectFields(subject) }) })
+        const saved = await api<StoredDocument>(withProperty('/api/documents', propertyId), { method: 'POST', body: JSON.stringify({ ...result.body, ...target() }) })
         toast('Notiz abgelegt.')
         onSaved(saved)
       } catch (e) {
@@ -121,7 +127,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
       const chosen = files[i]
       if (!chosen) continue
       const data = new FormData()
-      for (const [k, v] of Object.entries({ ...entry.body, ...subjectFields(subject) })) data.append(k, v)
+      for (const [k, v] of Object.entries({ ...entry.body, ...target() })) data.append(k, v)
       data.append('file', chosen)
       try {
         last = await api<StoredDocument>(withProperty('/api/documents', propertyId), { method: 'POST', body: data })
@@ -181,14 +187,18 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
         <Field label="Datum" required {...errors.field('date')} hint={files.length > 1 && !form.dateTouched && !form.contextDate ? 'Steht im Namen einer Datei ein Datum, gilt es für diese Datei; sonst dieses.' : 'Das Datum des Dokuments, etwa der Tag der Unterschrift.'}>
           <input type="date" value={form.date} disabled={lock !== null} onChange={(e) => setForm({ ...form, date: e.target.value, dateTouched: true })} />
         </Field>
-        <Field label="Bezug">
-          <select value={subject} onChange={(e) => {
-            const chosen = subjects.find((s) => s.value === e.target.value)?.value
-            if (chosen) setSubject(chosen)
-          }}>
-            {subjects.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-          </select>
-        </Field>
+        {place && !doc
+          ? <p className="m-0"><span className="muted">Ablage in: </span>{place.label}</p>
+          : (
+            <Field label="Bezug">
+              <select value={subject} onChange={(e) => {
+                const chosen = subjects.find((s) => s.value === e.target.value)?.value
+                if (chosen) setSubject(chosen)
+              }}>
+                {subjects.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+              </select>
+            </Field>
+          )}
         {files.length > 1
           ? <p className="muted m-0">Jedes Dokument bekommt den Namen seiner Datei als Titel; ändern lässt er sich danach mit „Bearbeiten“.</p>
           : (
@@ -204,6 +214,15 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
         <Field label="Aufbewahren bis" {...errors.field('retainUntil')} hint="Bis dahin fragt Mietfuchs vor dem Löschen eigens nach. Leer heißt ohne.">
           <input type="date" value={form.retainUntil} onChange={(e) => setForm({ ...form, retainUntil: e.target.value })} />
         </Field>
+        <label className="checkline">
+          <input type="checkbox" checked={form.permanent} onChange={(e) => setForm(withPermanent(form, e.target.checked))} />
+          {' '}Gilt dauerhaft
+        </label>
+        {form.permanent && (
+          <Field label="Gilt bis" {...errors.field('validUntil')} hint="Leer heißt ohne Ende. Ein Mietvertrag gilt ohnehin bis zum Ende des Mietverhältnisses. Dauerunterlagen stehen in jedem Jahr, in dem sie gelten, in „Belege für die Steuer“ und in der Sicht „Nach Jahr“ der Unterlagen.">
+            <input type="date" value={form.validUntil} onChange={(e) => setForm({ ...form, validUntil: e.target.value })} />
+          </Field>
+        )}
         <label className="checkline">
           <input type="checkbox" checked={form.inTaxZip} onChange={(e) => setForm({ ...form, inTaxZip: e.target.checked, inTaxZipTouched: true })} />
           {' '}In „Belege für die Steuer“ mitnehmen

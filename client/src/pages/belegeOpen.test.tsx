@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// „Position öffnen“ aus dem Ordner der Seite Belege (#170, #490) bei einer Position eines anderen Objekts: Der
+// „Position öffnen“ aus dem Ordner der Belege (#170, #490; seit #802 in den Unterlagen) bei einer Position eines anderen Objekts: Der
 // Ordner zeigt alle Objekte, die Seite Kosten nur das gewählte. Ohne Umschalten öffnete sich dort nichts. Jetzt
 // schaltet die App erst auf das Objekt der Position um und öffnet dann die Position im Formular.
 import { calendarPeriod } from '../../../shared/period.ts'
@@ -29,6 +29,7 @@ beforeEach(() => {
     const [path, query = ''] = url.split('?')
     const property = new URLSearchParams(query).get('property') ?? ''
     if (path === '/api/properties') return json(PROPERTIES)
+    if (path === '/api/archive') return json({ properties: PROPERTIES, units: [], tenancies: [], equipment: [], damages: [], works: [], folders: [], documents: [], uploads: [], costItems: [], uploadLinks: {} })
     if (path === '/api/settings') return json({ landlordName: '', iban: '', paymentDeadlineDays: 30 })
     if (path === '/api/uploads') return json([INBOX])
     if (path === '/api/costItems') return json(property === 'objekt-2' ? [HG] : [])
@@ -40,6 +41,12 @@ beforeEach(() => {
   })
 })
 
+// Der Ordner der Belege steht seit #802 in den Unterlagen, Ansicht „Nach Kostenart“.
+const openFolder = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: /Unterlagen$/ }, SLOW))
+  fireEvent.change(await screen.findByLabelText('Ansicht', {}, SLOW), { target: { value: 'category' } })
+}
+
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
@@ -50,7 +57,7 @@ test('„Position öffnen“ bei einer Position eines anderen Objekts schaltet e
   fireEvent.click(await screen.findByRole('button', { name: /Belege$/ }, SLOW))
   await waitFor(() => expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-1'), SLOW)
   // Im Ordner Belege aller Objekte, gewählt bleibt Haus A
-  fireEvent.click(await screen.findByRole('tab', { name: 'Ordner' }, SLOW))
+  await openFolder()
   fireEvent.click(await screen.findByRole('checkbox', { name: 'Belege aller Objekte zeigen' }, SLOW))
   fireEvent.change(await screen.findByLabelText('Vorhandenen Beleg für Hauswart laut Hausgeld zuordnen', {}, SLOW), { target: { value: '5_hausgeld.pdf' } })
   fireEvent.click(screen.getByRole('button', { name: 'Speichern (Beleg für Hauswart laut Hausgeld)' }))
@@ -77,8 +84,7 @@ test('„Position öffnen“ am Beleg im Ordner wechselt erst in Objekt und Zeit
     return fetchBefore(url, init)
   })
   render(<App />)
-  fireEvent.click(await screen.findByRole('button', { name: /Belege$/ }, SLOW))
-  fireEvent.click(await screen.findByRole('tab', { name: 'Ordner' }, SLOW))
+  await openFolder()
   fireEvent.click(await screen.findByRole('checkbox', { name: 'Belege aller Objekte zeigen' }, SLOW))
   fireEvent.click(screen.getByRole('checkbox', { name: 'Belege aller Jahre zeigen' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Position öffnen (Hauswart Vorjahr)' }, SLOW))

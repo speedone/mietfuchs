@@ -1,14 +1,14 @@
 // Das Ablagefenster der Dokumente (#802, Entwurf 10.5 und 11), ohne DOM, damit es prüfbar bleibt (documentForm.test.ts).
 // Das Fenster (components/DocumentDrawer.tsx) und die Listen rendern nur. Arten, Grenzen und Regeln stehen in
 // shared/documents.ts, Sperre und Aufbewahrung prüft der Server noch einmal.
-import { DOCUMENT_KIND_LABELS, DOCUMENT_NOTE_MAX, DOCUMENT_TITLE_MAX, OFFERED_DOCUMENT_KINDS, inTaxZipByDefault, isLocked, isRetained, looksLikeInvoice } from '../../shared/documents.ts'
+import { defaultPermanent, DOCUMENT_KIND_LABELS, DOCUMENT_NOTE_MAX, DOCUMENT_TITLE_MAX, OFFERED_DOCUMENT_KINDS, inTaxZipByDefault, isLocked, isRetained, looksLikeInvoice } from '../../shared/documents.ts'
 import type { Damage, DocumentKind, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
 import { fmtDate } from './api'
 import { clipLabel } from './damageForm'
 import type { Checked, Problem } from './formProblems'
 
-export type DocumentField = 'kind' | 'file' | 'date' | 'title' | 'text' | 'retainUntil'
+export type DocumentField = 'kind' | 'file' | 'date' | 'title' | 'text' | 'retainUntil' | 'validUntil'
 
 export type DocumentFormState = {
   // Leer beim Ablegen ohne passende Vorbelegung: Die Art ist dann zu wählen (Pflicht).
@@ -25,6 +25,11 @@ export type DocumentFormState = {
   inTaxZipTouched: boolean
   // „Aufbewahren bis“ (weiche Aufbewahrung, Entwurf 11.3): leer heißt ohne; Löschen fragt bis dahin nach.
   retainUntil: string
+  // „Gilt dauerhaft“ (Unterlagen, Entwurf 6): vorbelegt nach Art, ein selbst gesetzter Haken bleibt beim Wechsel der Art.
+  permanent: boolean
+  permanentTouched: boolean
+  // „Gilt bis“: nur dauerhaft, leer heißt ohne Ende (der Mietvertrag endet ohnehin mit dem Mietverhältnis).
+  validUntil: string
   // Ein selbst gesetztes Datum bleibt; sonst folgt es dem Kontext bzw. dem Dateinamen (documentBatch.ts).
   dateTouched?: boolean
   // Der Tag der Arbeit bzw. „bemerkt am“ des Schadens, an dem abgelegt wird; er geht dem Dateinamen vor.
@@ -43,6 +48,7 @@ export function emptyDocumentForm(today: string, kind: DocumentKind | '' = '', c
   return {
     kind, kindTouched: false, date: contextDate ?? today, dateTouched: false, contextDate, title: '', titleTouched: false, text: '',
     inTaxZip: kind !== '' && inTaxZipByDefault(kind), inTaxZipTouched: false, retainUntil: '',
+    permanent: kind !== '' && defaultPermanent(kind), permanentTouched: false, validUntil: '',
   }
 }
 
@@ -80,15 +86,27 @@ export const titleFromFileName = (name: string): string =>
 export function withFile(form: DocumentFormState, fileName: string, type = ''): DocumentFormState {
   const titled = form.titleTouched ? form : { ...form, title: titleFromFileName(fileName) }
   if (form.kindTouched || form.kind !== '' || !isImageFile(fileName, type)) return titled
-  return { ...titled, kind: 'foto', inTaxZip: form.inTaxZipTouched ? form.inTaxZip : inTaxZipByDefault('foto') }
+  return { ...titled, kind: 'foto', inTaxZip: form.inTaxZipTouched ? form.inTaxZip : inTaxZipByDefault('foto'), ...followPermanent(form, 'foto') }
+}
+
+// „Gilt dauerhaft“ folgt der Art, solange er nicht selbst gesetzt ist; nicht mehr dauerhaft nimmt das Ende mit.
+function followPermanent(form: DocumentFormState, kind: DocumentKind): Pick<DocumentFormState, 'permanent' | 'validUntil'> {
+  const permanent = form.permanentTouched ? form.permanent : defaultPermanent(kind)
+  return { permanent, validUntil: permanent ? form.validUntil : '' }
 }
 
 export function withKind(form: DocumentFormState, kind: DocumentKind): DocumentFormState {
-  return { ...form, kind, kindTouched: true, inTaxZip: form.inTaxZipTouched ? form.inTaxZip : inTaxZipByDefault(kind) }
+  return { ...form, kind, kindTouched: true, inTaxZip: form.inTaxZipTouched ? form.inTaxZip : inTaxZipByDefault(kind), ...followPermanent(form, kind) }
+}
+
+// Der Haken „Gilt dauerhaft“ von Hand; ohne ihn gibt es kein Ende.
+export function withPermanent(form: DocumentFormState, permanent: boolean): DocumentFormState {
+  return { ...form, permanent, permanentTouched: true, validUntil: permanent ? form.validUntil : '' }
 }
 
 // Der Rumpf als Felder eines Formulars (multipart, deshalb Text). Der Bezug kommt vom Aufrufer dazu.
-export type DocumentBody = { kind: DocumentKind; date: string; title: string; inTaxZip: 'true' | 'false'; text?: string; retainUntil?: string }
+// „Gilt dauerhaft“ nur, wenn selbst gesetzt; sonst belegt ihn der Server nach der Art vor (dasselbe Ergebnis).
+export type DocumentBody = { kind: DocumentKind; date: string; title: string; inTaxZip: 'true' | 'false'; text?: string; retainUntil?: string; permanent?: 'true' | 'false'; validUntil?: string }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
@@ -103,6 +121,11 @@ function commonProblems(form: DocumentFormState): Problem<DocumentField>[] {
   if (form.retainUntil !== '' && !DAY.test(form.retainUntil)) {
     problems.push({ field: 'retainUntil', short: 'Datum ungültig', text: 'Dokument: „Aufbewahren bis“ ist kein Datum. Wählen Sie es im Kalender oder lassen Sie das Feld leer.' })
   }
+  if (form.validUntil !== '') {
+    if (!DAY.test(form.validUntil)) problems.push({ field: 'validUntil', short: 'Datum ungültig', text: 'Dokument: „Gilt bis“ ist kein Datum. Wählen Sie es im Kalender oder lassen Sie das Feld leer.' })
+    else if (!form.permanent) problems.push({ field: 'validUntil', short: 'Nur dauerhaft', text: 'Dokument: „Gilt bis“ gibt es nur mit „Gilt dauerhaft“.' })
+    else if (DAY.test(form.date) && form.validUntil < form.date) problems.push({ field: 'validUntil', short: 'Vor dem Datum', text: 'Dokument: „Gilt bis“ liegt vor dem Datum des Dokuments.' })
+  }
   return problems
 }
 
@@ -116,6 +139,8 @@ export function documentFormBody(form: DocumentFormState, hasFile: boolean): Che
   const body: DocumentBody = { kind: form.kind, date: form.date, title: form.title.trim(), inTaxZip: form.inTaxZip ? 'true' : 'false' }
   if (note) body.text = form.text.trim()
   if (form.retainUntil !== '') body.retainUntil = form.retainUntil
+  if (form.permanentTouched) body.permanent = form.permanent ? 'true' : 'false'
+  if (form.permanent && form.validUntil !== '') body.validUntil = form.validUntil
   return { body }
 }
 
@@ -126,6 +151,7 @@ export function formFromDocument(doc: StoredDocument): DocumentFormState {
   return {
     kind: doc.kind, kindTouched: true, date: doc.date, title: doc.title, titleTouched: true, text: doc.text ?? '',
     inTaxZip: doc.inTaxZip, inTaxZipTouched: true, retainUntil: doc.retainUntil ?? '',
+    permanent: doc.permanent, permanentTouched: true, validUntil: doc.validUntil ?? '',
   }
 }
 
@@ -154,7 +180,7 @@ export function subjectBody(value: string): { unitId: string | null; tenancyId: 
   return { unitId: fields.unitId ?? null, tenancyId: fields.tenancyId ?? null, equipmentId: fields.equipmentId ?? null, workId: fields.workId ?? null, damageId: fields.damageId ?? null }
 }
 
-export type DocumentEditBody = { kind: DocumentKind; date: string; title: string; inTaxZip: boolean; retainUntil: string | null; text?: string }
+export type DocumentEditBody = { kind: DocumentKind; date: string; title: string; inTaxZip: boolean; retainUntil: string | null; permanent: boolean; validUntil: string | null; text?: string }
 
 export function documentEditBody(form: DocumentFormState): Checked<DocumentEditBody, DocumentField> {
   const problems: Problem<DocumentField>[] = []
@@ -162,14 +188,14 @@ export function documentEditBody(form: DocumentFormState): Checked<DocumentEditB
   if (form.kind === '') problems.push({ field: 'kind', short: 'Art fehlt', text: 'Dokument: Wählen Sie die Art des Dokuments.' })
   problems.push(...commonProblems(form))
   if (problems.length > 0 || form.kind === '') return { problems }
-  const body: DocumentEditBody = { kind: form.kind, date: form.date, title: form.title.trim(), inTaxZip: form.inTaxZip, retainUntil: form.retainUntil === '' ? null : form.retainUntil }
+  const body: DocumentEditBody = { kind: form.kind, date: form.date, title: form.title.trim(), inTaxZip: form.inTaxZip, retainUntil: form.retainUntil === '' ? null : form.retainUntil, permanent: form.permanent, validUntil: form.permanent && form.validUntil !== '' ? form.validUntil : null }
   if (form.kind === 'notiz') body.text = form.text.trim()
   return { body }
 }
 
 // Beschriftungen für „Inzwischen geändert: …“ (staleText).
 export const DOCUMENT_STALE_FIELDS = {
-  kind: 'Art', date: 'Datum', title: 'Titel', text: 'Text', inTaxZip: 'Steuer-ZIP', retainUntil: 'Aufbewahren bis',
+  kind: 'Art', date: 'Datum', title: 'Titel', text: 'Text', inTaxZip: 'Steuer-ZIP', retainUntil: 'Aufbewahren bis', permanent: 'Gilt dauerhaft', validUntil: 'Gilt bis',
   unitId: 'Bezug', tenancyId: 'Bezug', equipmentId: 'Bezug', workId: 'Bezug', damageId: 'Bezug', subjectLabel: 'Bezug', lockedUntil: 'Sperre',
 } as const
 

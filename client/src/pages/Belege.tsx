@@ -3,6 +3,9 @@
 // Belegordner. Beide Ansichten bleiben eingehängt, die andere ist nur verborgen: Ein Wechsel verliert nichts, weder
 // Zuordnung, Objekt und Jahr eines Belegs, „Betrag prüfen“, geänderte Zeilen einer Auswertung noch das Jahr der Buchung
 // (Regel 2). Welche Ansicht offen ist, hält App.tsx (gemerkt je Sitzung, belegeView.ts).
+// Seit #802 (Entwurf 2026-12-05, Abschnitt 4) zeigt die App beide Ansichten getrennt (`only`): die Seite Belege nur den
+// Eingang, die Seite „Unterlagen“ den Ordner als Ansicht „Nach Kostenart“. Ein Sprung, der in die andere Ansicht gehört,
+// geht dann über `onElsewhere` an App.tsx. Ohne `only` (Tests) bleibt alles wie vorher.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
 import type { JumpTarget } from '../focus'
@@ -11,7 +14,8 @@ import { BELEGE_VIEWS, type BelegeView, type NavTarget } from '../nav'
 import { receiptCards, receiptName } from '../receipts'
 import { periodKeyOfYear, placeOf } from '../belegeView'
 import { useProperty } from '../property'
-import { usePeriod, useSwitchTo } from '../period'
+import { useOptionalPeriod, usePeriod, useSwitchTo } from '../period'
+import { pageContextLine } from '../propertyView'
 import { rulesOf } from '../../../shared/period.ts'
 import { NoticeBox } from '../components/Notice'
 import { useReceiptStock } from '../receiptStock'
@@ -54,6 +58,13 @@ type Props = {
   // Für Tests: ohne pdf.js und ohne Download
   renderThumb?: typeof renderThumbnail
   makeTenantFolder?: (plan: TenantFolderPlan, meta: FolderMeta) => Promise<string[] | void>
+  // Nur diese Ansicht, ohne Reiter (#802); der Ordner dann ohne Seitenkopf, er steht in den Unterlagen
+  only?: BelegeView
+  // Ein Beleg, der in die andere Ansicht gehört (nur mit `only`): App.tsx wechselt die Seite und springt weiter
+  onElsewhere?: (view: BelegeView, file: string) => void
+  // Die Belegmappe für Mieter aufklappen („Mappe für die Abrechnung“ in den Unterlagen, Entwurf 5.5); danach `onPackOpened`
+  openPack?: boolean
+  onPackOpened?: () => void
 }
 
 const LABELS: Record<BelegeView, string> = { eingang: 'Eingang', ordner: 'Ordner' }
@@ -65,10 +76,10 @@ export default function Belege(props: Props) {
   return shared ? <BelegePage {...props} /> : <EvaluationQueueProvider><BelegePage {...props} /></EvaluationQueueProvider>
 }
 
-function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings, onOpenMeters, onNewCostItem, view, onViewChange, focusFile, onOpenReceipt, onFocusDone, focusAssessment, onOpenAssessment, incoming, onIncomingDone, renderThumb, makeTenantFolder }: Props) {
+function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings, onOpenMeters, onNewCostItem, view, onViewChange, focusFile, onOpenReceipt, onFocusDone, focusAssessment, onOpenAssessment, incoming, onIncomingDone, renderThumb, makeTenantFolder, only, onElsewhere, openPack, onPackOpened }: Props) {
   const stock = useReceiptStock()
-  const [own, setOwn] = useState<BelegeView>(view ?? 'eingang')
-  useEffect(() => { if (view) setOwn(view) }, [view])
+  const [own, setOwn] = useState<BelegeView>(only ?? view ?? 'eingang')
+  useEffect(() => { if (view && !only) setOwn(view) }, [view, only])
   const shown = own
   const choose = (v: BelegeView) => { setOwn(v); onViewChange?.(v) }
   const [count, setCount] = useState(0)
@@ -80,6 +91,7 @@ function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings,
   // damit er den Wechsel überlebt; ohne (Tests) hält die Seite ihn selbst.
   const { property, properties } = useProperty()
   const { year } = usePeriod()
+  const period = useOptionalPeriod()
   const switchTo = useSwitchTo()
   const [ownFile, setOwnFile] = useState<string | null>(null)
   const target = focusFile ?? ownFile
@@ -106,7 +118,7 @@ function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings,
         switched.current = target
         const dest = properties.find((p) => p.id === (there.propertyId ?? property?.id))
         if (!dest) {
-          setNotice(`„${receiptName(card.upload)}“ gehört zu einem Objekt, das es nicht mehr gibt. Ordnen Sie ihn im Ordner über die Suche einem Objekt zu.`)
+          setNotice(`„${receiptName(card.upload)}“ gehört zu einem Objekt, das es nicht mehr gibt. Ordnen Sie ihn auf der Seite „Unterlagen“, Ansicht „Nach Kostenart“, über die Suche einem Objekt zu.`)
           focusDone()
           return
         }
@@ -123,6 +135,12 @@ function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings,
     }
     setNotice('')
     const to: BelegeView = free ? 'eingang' : 'ordner'
+    if (only && to !== only) {
+      // In die andere Seite (#802); der Sprung bleibt in App.tsx stehen und geht dort weiter
+      if (onElsewhere) onElsewhere(to, target)
+      else focusDone()
+      return
+    }
     choose(to)
     setFocus({ view: to, file: target })
   })
@@ -163,6 +181,7 @@ function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings,
       return
     }
     setNotice('')
+    if (only === 'ordner') { recallDone(); return }
     choose('eingang')
     setRecall(found.id)
   })
@@ -182,7 +201,7 @@ function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings,
   const checkInInbox = useCallback((item: CostItem | null) => setChecks((c) => (c.eingang === item ? c : { ...c, eingang: item })), [])
   const checkInFolder = useCallback((item: CostItem | null) => setChecks((c) => (c.ordner === item ? c : { ...c, ordner: item })), [])
   const hiddenView: BelegeView = shown === 'eingang' ? 'ordner' : 'eingang'
-  const hiddenCheck = checks[hiddenView]
+  const hiddenCheck = only ? null : checks[hiddenView]
   const toAmountCheck = () => {
     flushSync(() => choose(hiddenView))
     showAmountCheck(document.querySelector<HTMLElement>(`[data-view="${hiddenView}"] [data-amount-check]`))
@@ -204,17 +223,25 @@ function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings,
 
   return (
     <>
-      <PageHeader
-        title="Belege"
-        subtitle="Neue Belege legen Sie im Eingang ab, Rechnungen und Zählerfotos gemischt. Erfasste stehen im Ordner, je Objekt und Jahr mit einem Register je Kostenart."
-      />
+      {only !== 'ordner' && (
+        <PageHeader
+          title="Belege"
+          subtitle={only === 'eingang'
+            ? 'Neue Belege legen Sie im Eingang ab, Rechnungen und Zählerfotos gemischt. Erfasste stehen in den Unterlagen, Ansicht „Nach Kostenart“, je Objekt und Jahr mit einem Register je Kostenart.'
+            : 'Neue Belege legen Sie im Eingang ab, Rechnungen und Zählerfotos gemischt. Erfasste stehen im Ordner, je Objekt und Jahr mit einem Register je Kostenart.'}
+        />
+      )}
+      {only === 'ordner' && (
+        // In den Unterlagen (Seite ohne Objekt und Zeitraum im Kopf) nennt der Ordner beides selbst: Er zeigt sie wie bisher.
+        <p className="page-context" data-testid="belege-context">{`${pageContextLine('period', property, period) ?? ''} · aus der Seitenleiste`}</p>
+      )}
       {notice && <NoticeBox level="error" action={notice} />}
       {hiddenCheck && (
         <NoticeBox level="warning" className="no-print" action={`In der Ansicht „${LABELS[hiddenView]}“ ist noch „Betrag prüfen“ offen, zur Position „${hiddenCheck.description}“.`}>
           <button type="button" className="btn small secondary" onClick={toAmountCheck}>Zu „Betrag prüfen“</button>
         </NoticeBox>
       )}
-      <div role="tablist" aria-label="Ansicht der Belege" className="flex gap-1 border-b border-line mb-4 no-print" onKeyDown={onKey}>
+      {!only && <div role="tablist" aria-label="Ansicht der Belege" className="flex gap-1 border-b border-line mb-4 no-print" onKeyDown={onKey}>
         {BELEGE_VIEWS.map((v) => (
           <button key={v} ref={(el) => { tabs.current[v] = el }} type="button" role="tab" id={`belege-tab-${v}`} aria-controls={`belege-${v}`}
             aria-selected={shown === v} tabIndex={shown === v ? 0 : -1} onClick={() => { setNotice(''); choose(v) }}
@@ -223,18 +250,18 @@ function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings,
             {v === 'eingang' && count > 0 && <> <span className="badge gray">{count}<span className="sr-only"> offen</span></span></>}
           </button>
         ))}
-      </div>
-      <div role="tabpanel" id="belege-eingang" aria-labelledby="belege-tab-eingang" data-view="eingang" hidden={shown !== 'eingang'} tabIndex={0}>
+      </div>}
+      {only !== 'ordner' && <div role={only ? undefined : 'tabpanel'} id="belege-eingang" aria-labelledby={only ? undefined : "belege-tab-eingang"} data-view="eingang" hidden={shown !== 'eingang'} tabIndex={only ? undefined : 0}>
         <BelegeEingang stock={stock} units={units} settings={settings} onNavigate={onNavigate} onOpenItem={onOpenItem}
           onOpenAiSettings={onOpenAiSettings} onOpenMeters={onOpenMeters} onNewCostItem={onNewCostItem} onCount={setCount} renderThumb={renderThumb}
           focusFile={focus?.view === 'eingang' ? focus.file : null} onFocusDone={focusDone}
           recallAssessment={recall} onRecallDone={recallDone} onAmountCheck={checkInInbox} incoming={incoming} onIncomingDone={onIncomingDone} />
-      </div>
-      <div role="tabpanel" id="belege-ordner" aria-labelledby="belege-tab-ordner" data-view="ordner" hidden={shown !== 'ordner'} tabIndex={0}>
-        <BelegeOrdner stock={stock} renderThumb={renderThumb} onOpenItem={onOpenItem} makeTenantFolder={makeTenantFolder}
+      </div>}
+      {only !== 'eingang' && <div role={only ? undefined : 'tabpanel'} id="belege-ordner" aria-labelledby={only ? undefined : "belege-tab-ordner"} data-view="ordner" hidden={shown !== 'ordner'} tabIndex={only ? undefined : 0}>
+        <BelegeOrdner stock={stock} renderThumb={renderThumb} onOpenItem={onOpenItem} makeTenantFolder={makeTenantFolder} openPack={openPack} onPackOpened={onPackOpened}
           focusFile={focus?.view === 'ordner' ? focus.file : null} onFocusDone={focusDone}
           onShowInInbox={showInInbox} onShowAssessment={showAssessment} onAmountCheck={checkInFolder} />
-      </div>
+      </div>}
     </>
   )
 }

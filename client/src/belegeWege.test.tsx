@@ -45,6 +45,7 @@ beforeEach(() => {
     if (path === '/api/costItems') return json(created)
     if (path === '/api/uploads') return json(uploads)
     if (path === '/api/properties') return json(properties)
+    if (path === '/api/archive') return json({ properties, units: [], tenancies: [], equipment: [], damages: [], works: [], folders: [], documents: [], uploads: [], costItems: [], uploadLinks: {} })
     if (path === '/api/settings') return json({ landlordName: '', iban: '', paymentDeadlineDays: 30 })
     if (path === '/api/ai/status') return json({ ok: true })
     if (path.startsWith('/api/settlement/')) return new Promise<Response>(() => {})
@@ -59,11 +60,10 @@ afterEach(() => {
 })
 
 const sidebar = () => screen.getByRole('navigation', { name: 'Hauptnavigation' })
-const selected = () => screen.getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')?.textContent?.replace(/\s.*$/, '')
 
-test('Ziele: eine Ansicht der Seite Belege steht hinter dem Doppelpunkt', () => {
+test('Ziele: eine Ansicht der Belege steht hinter dem Doppelpunkt, der Ordner liegt seit #802 in den Unterlagen', () => {
   expect(splitTarget('belege:eingang')).toEqual({ tab: 'belege', view: 'eingang' })
-  expect(splitTarget('belege:ordner')).toEqual({ tab: 'belege', view: 'ordner' })
+  expect(splitTarget('belege:ordner')).toEqual({ tab: 'unterlagen', view: 'ordner' })
   expect(splitTarget('kosten')).toEqual({ tab: 'kosten', view: null })
   // Ungültiges (ein Tippfehler im Ziel) fällt auf, statt still die falsche Seite zu öffnen
   expect(() => splitTarget('kosten:eingang' as NavTarget)).toThrow()
@@ -71,49 +71,50 @@ test('Ziele: eine Ansicht der Seite Belege steht hinter dem Doppelpunkt', () => 
   expect(() => splitTarget('schnellerfassung' as NavTarget)).toThrow()
 })
 
-test('Seitenleiste: „Belege“ öffnet zuerst den Eingang, danach die zuletzt benutzte Ansicht', async () => {
+// #802 (Entwurf 2026-12-05, Abschnitt 4): Die Seite Belege ist nur noch der Eingang, ohne Reiter; auch eine in der Sitzung
+// gemerkte Ansicht „Ordner“ öffnet ihn.
+test('Seitenleiste: „Belege“ öffnet den Eingang ohne Reiter, auch nach einer gemerkten Ansicht „Ordner“', async () => {
+  sessionStorage.setItem('mietfuchs.belege.view', 'ordner')
   render(<App />)
   fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Belege$/ }))
   await screen.findByRole('heading', { level: 1, name: 'Belege' })
-  expect(selected()).toBe('Eingang')
-  fireEvent.click(screen.getByRole('tab', { name: 'Ordner' }))
-  fireEvent.click(within(sidebar()).getByRole('button', { name: /Cockpit/ }))
-  await waitFor(() => expect(screen.queryByRole('tab', { name: 'Ordner' })).toBeNull())
-  fireEvent.click(within(sidebar()).getByRole('button', { name: /Belege$/ }))
-  await screen.findByRole('heading', { level: 1, name: 'Belege' })
-  expect(selected()).toBe('Ordner')
-  // Gemerkt je Sitzung: Ein neues Laden der Seite in derselben Sitzung beginnt dort
-  expect(sessionStorage.getItem('mietfuchs.belege.view')).toBe('ordner')
+  expect(screen.queryByRole('tab', { name: 'Ordner' })).toBeNull()
+  expect(document.querySelector('[data-view="eingang"]')).not.toBeNull()
+  expect(document.querySelector('[data-view="ordner"]')).toBeNull()
 })
 
-test('Handy: „Erfassen“ in der unteren Leiste öffnet immer den Eingang, „Belege“ im Menüblatt die zuletzt benutzte Ansicht', async () => {
+test('Handy: „Erfassen“ in der unteren Leiste öffnet den Eingang', async () => {
   mobile = true
-  sessionStorage.setItem('mietfuchs.belege.view', 'ordner')
   render(<App />)
   const bar = await screen.findByRole('navigation', { name: 'Schnellzugriff' })
   fireEvent.click(within(bar).getByRole('button', { name: /Erfassen/ }))
   await screen.findByRole('heading', { level: 1, name: 'Belege' })
-  expect(selected()).toBe('Eingang')
-  // Der Ordner ist einen Tipp entfernt
-  fireEvent.click(screen.getByRole('tab', { name: 'Ordner' }))
-  expect(selected()).toBe('Ordner')
+  expect(document.querySelector('[data-view="eingang"]')).not.toBeNull()
 })
 
-test('Anleitung: „Zu Belege →“ öffnet die Ansicht des Schritts, und der Faden steht auch auf der Seite Belege', async () => {
+test('Anleitung: der Schritt zum Steuer-ZIP führt in die Unterlagen, Ansicht „Nach Kostenart“, mit dem Faden', async () => {
   render(<App />)
   fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Hilfe & Begriffe/ }))
   fireEvent.click((await screen.findByText(GUIDES.granny.title)).closest('button') ?? expect.fail('Kachel fehlt'))
   const guide = await waitFor(() => document.getElementById('anleitung-granny') ?? expect.fail('Anleitung fehlt'))
-  const step = GUIDES.granny.steps.findIndex((s) => s.page === 'belege')
-  expect(GUIDES.granny.steps[step]?.view).toBe('ordner')
-  fireEvent.click(within(guide).getAllByRole('button', { name: 'Zu Belege →' })[0] ?? expect.fail('Sprung fehlt'))
-  await screen.findByRole('heading', { level: 1, name: 'Belege' })
-  expect(selected()).toBe('Ordner')
+  const step = GUIDES.granny.steps.findIndex((s) => s.page === 'unterlagen')
+  expect(step).toBeGreaterThanOrEqual(0)
+  fireEvent.click(within(guide).getAllByRole('button', { name: 'Zu Unterlagen →' })[0] ?? expect.fail('Sprung fehlt'))
+  await screen.findByRole('heading', { level: 1, name: 'Unterlagen' })
   const bar = await waitFor(() => screen.queryByRole('region', { name: 'Laufende Anleitung' }) ?? expect.fail('Leiste fehlt'))
   expect(bar.textContent).toContain(`Schritt ${step + 1} von ${GUIDES.granny.steps.length}`)
-  // Ein Wechsel der Ansicht beendet den Faden nicht
-  fireEvent.click(screen.getByRole('tab', { name: /^Eingang/ }))
-  expect(screen.queryByRole('region', { name: 'Laufende Anleitung' })).not.toBeNull()
+})
+
+// Ein alter Sprung in den Ordner (Cockpit „Belege vollständig“) öffnet die Ansicht „Nach Kostenart“ der Unterlagen mit
+// dem Ordner der Belege darin.
+test('Sprung „belege:ordner“ landet in den Unterlagen, Ansicht „Nach Kostenart“', async () => {
+  render(<App />)
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Unterlagen$/ }))
+  await screen.findByRole('heading', { level: 1, name: 'Unterlagen' })
+  const select = await screen.findByLabelText('Ansicht') as HTMLSelectElement
+  fireEvent.change(select, { target: { value: 'category' } })
+  await waitFor(() => expect(document.querySelector('[data-view="ordner"]')).not.toBeNull())
+  expect((screen.getByLabelText('Ansicht') as HTMLSelectElement).value).toBe('category')
 })
 
 // Durchsicht M1, seit #490 PR 3: „Von Hand erfassen“ an einem gespeicherten Beleg, der einem anderen Objekt gehört,
@@ -151,7 +152,7 @@ test('Von Hand erfassen aus dem Eingang: Kostenformular mit dem Beleg, nach „A
   expect(created).toEqual([expect.objectContaining({ category: 'Müllabfuhr', amountCents: 48000, invoiceFile: '9_Müllabfuhr.pdf' })])
   fireEvent.click(back)
   await screen.findByRole('heading', { level: 1, name: 'Belege' })
-  expect(selected()).toBe('Eingang')
+  expect(document.querySelector('[data-view="eingang"]')).not.toBeNull()
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Müllabfuhr.pdf von Hand erfassen' })).toBeNull())
   expect(screen.queryByText('Gespeichert, nicht ausgewertet')).toBeNull()
 })

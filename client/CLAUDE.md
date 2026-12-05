@@ -87,6 +87,15 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Versuch holt den gespeicherten Beleg vom Server. Ohne Provider (Seitentests) hat die Seite eine eigene Schlange; eine
   ausgehängte Schlange beginnt nichts mehr (`closed`), wieder eingehängt (StrictMode) läuft sie weiter (`open`).
 - **Seite „Belege“** (#490, [pages/Belege.tsx](src/pages/Belege.tsx), Logik in [belegeView.ts](src/belegeView.ts)):
+  **Seit #802 zeigt die App die beiden Ansichten getrennt** (`only`): die Seite Belege nur den Eingang (ohne Reiter, auch
+  nach einer gemerkten Ansicht „Ordner“), die Seite „Unterlagen“ den Ordner als Ansicht „Nach Kostenart“ (App.tsx setzt
+  `<Belege only="ordner">` als `categoryView` ein; ohne Seitenkopf, Objekt und Jahr nennt `belege-context`). `belege:ordner`
+  führt dorthin (`splitTarget` ergibt `unterlagen`, App.tsx setzt `categoryJump`, die Seite verbraucht ihn mit
+  `onCategoryJumpDone` wie `focus`); einmal geöffnet bleibt der Ordner eingehängt und wird nur verborgen, damit seine
+  Entwürfe den Wechsel der Ansicht überleben. „Mappe für die Abrechnung“ im Ordner eines Mietverhältnisses
+  (`onOpenPack`) wechselt in dessen Objekt und klappt die Belegmappe für Mieter auf (`openPack`/`onPackOpened`); ein Sprung zu einem Beleg, der in die
+  andere Ansicht gehört, geht über `onElsewhere` an App.tsx (`toReceiptElsewhere`), „Auswertung zeigen“ wechselt erst in
+  den Eingang. Ohne `only` (Seitentests) gilt das Folgende unverändert. Test: pages/unterlagenKostenart.test.tsx.
   Reiter „Eingang“ (mit Zahl der offenen Einträge) und „Ordner“ nach dem Tab-Muster (Pfeiltasten); beide Ansichten
   bleiben eingehängt und die andere `hidden`, damit kein Entwurf beim Wechsel verloren geht. Den Bestand (Belege und
   Positionen aller Objekte) lädt die Seite einmal (`useReceiptStock`, [receiptStock.ts](src/receiptStock.ts)); Karte,
@@ -136,6 +145,21 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   `dialog`, damit das Feld „Beleg“ des Formulars sie selbst nimmt) geht über `onDropToInbox` an App.tsx (`dropToInbox`):
   Wechsel in den Eingang, dort `incoming` (je `seq` einmal), abgelegt wie über die Ablage, nachdem die KI gefragt ist
   (`drop(files, fresh)`). Lehnt der Wechsel ab (offenes Formular), sagt es `INBOX_DROP_REFUSED` als Mitteilung.
+- **Seite „Unterlagen“** (#802, [pages/Unterlagen.tsx](src/pages/Unterlagen.tsx), Logik in [unterlagenView.ts](src/unterlagenView.ts),
+  Baum [ArchiveTree.tsx](src/components/ArchiveTree.tsx); ersetzt die Seite „Dokumente“, `splitTarget('dokumente')` leitet
+  weiter): lädt `GET /api/archive` über alle Objekte (`context="none"`) und baut den Baum mit `buildArchiveTree`
+  (shared/archiveTree.ts). Links der Baum nach dem W3C-Muster treeview (eigener Bau, React Aria ist nicht installiert:
+  kein Ziehen von Dokumenten zwischen Ordnern, dafür „Verschieben nach …“; Dateien lassen sich auf jeden Platz ziehen, der
+  Ablage annimmt), darüber Suche und Ansicht (Ordner, Nach Jahr, Nach Art, Nach Kostenart). Rechts Pfadzeile, „Als ZIP“
+  (`zipHref`), „+ Unterordner anlegen“ im Kartenkopf, „Notiz schreiben“, „Dateien ablegen“ (DocumentDrawer mit `place`
+  und `files`: Rumpf aus `documentPlaceBody`, ein eigener Ordner mit `folderId`), die Liste `stacked` mit Nummer, Schloss
+  statt „Löschen“ und „Verschieben nach …“ (409 `subjectChange` fragt, dann `?confirm=1`). Ansicht, Auswahl, Aufgeklapptes,
+  Suche und Sortierung je Sitzung (`mietfuchs.unterlagen`). Der Baum setzt `aria-level`, `aria-posinset` und
+  `aria-setsize` (aus `treeRows`); unterhalb von `md` springt die Seite nach der Wahl zum Inhalt, dessen Titel den Fokus
+  bekommt. „Verschieben nach …“ eines Belegs nimmt das Objekt seiner Kostenposition (auch unter „Archivierte Objekte“). Die Sichten „Nach Jahr“ und „Nach Art“ stehen quer über alle
+  Objekte, das Jahr trennt Dauerunterlagen, die im Jahr gelten (`validIn`). Beim Löschen von Mietverhältnis und Wohnung
+  fragen die Stammdaten „Löschen, Dokumente behalten“ oder „Dokumente mitlöschen …“ (`documentsOnDelete` in
+  tenancyModel.ts, zweite Rückfrage, `?documents=delete`). Tests: unterlagenView.test.ts, pages/Unterlagen.test.tsx.
 - **Seite „Ausstattung & Wartung“** (#801, [pages/Wartung.tsx](src/pages/Wartung.tsx), Logik in
   [equipmentForm.ts](src/equipmentForm.ts)): je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“,
   `houseLabel`, jede Wohnung) eine Karte mit Tabelle; ohne Wohnungen ein Leerzustand mit „Wohnung anlegen“, Ausgebautes

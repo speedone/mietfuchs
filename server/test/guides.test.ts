@@ -55,6 +55,7 @@ import { fingerprintOf, type BankEntry } from '../src/bank/statement.ts'
 import { planBankImport } from '../src/bank/importPlan.ts'
 import { SAME_PAYMENT_DAYS, suggest, type MatchContext } from '../src/bank/match.ts'
 import { exampled, visible } from '../testing/glossaryText.ts'
+import { formatSerial } from '../../shared/documents.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const ids = Object.keys(GUIDES) as GuideId[]
@@ -68,7 +69,7 @@ const CLOSED_ISSUES: readonly number[] = [97, 99, 210, 218]
 // ---------- Aufbau ----------
 
 test('Anleitungen: die Vermietungsarten aus #164 und der Abrechnungszeitraum (#208), jede mit allen fünf Abschnitten', () => {
-  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'mixedUseHouse', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup', 'smokeAlarms'])
+  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'mixedUseHouse', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup', 'smokeAlarms', 'archive'])
   const titles = ids.map((id) => GUIDES[id].title)
   assert.equal(new Set(titles).size, titles.length, 'doppelter Titel')
   for (const id of ids) {
@@ -144,10 +145,19 @@ test('Anleitungen: offene Lücken verweisen auf ihr offenes Issue, darunter die 
   for (const id of ids) assert.doesNotMatch(JSON.stringify(GUIDES[id]), /Belegarchiv/, `${id} nennt das Belegarchiv`)
 })
 
+// #802: Den Ordner der Seite Belege gibt es nicht mehr, er ist die Ansicht „Nach Kostenart“ der Unterlagen.
+test('Anleitungen und Lexikon nennen keinen Ordner der Seite Belege mehr', () => {
+  const old = /Ordner (?:auf|der) (?:der )?Seite Belege|Seite Belege(?:,)? (?:im|Ansicht) „?Ordner/
+  assert.doesNotMatch('Die Seite „Unterlagen“, Ansicht „Nach Kostenart“', old)
+  assert.match('der Ordner auf der Seite Belege', old)
+  for (const id of ids) assert.doesNotMatch(JSON.stringify(GUIDES[id]), old, id)
+  for (const [id, term] of Object.entries(GLOSSARY)) assert.doesNotMatch(JSON.stringify(term), old, id)
+})
+
 test('Anleitungen: Belege, Vorjahr und Steuer-ZIP stehen dort, wo man sie braucht', () => {
   const text = (id: GuideId) => JSON.stringify(GUIDES[id])
-  // Mehrere Objekte: Der Ordner der Seite Belege (#490) zeigt das gewählte Objekt und lässt sich umschalten.
-  assert.match(text('properties'), /Ordner auf der Seite Belege/)
+  // Mehrere Objekte: Der Ordner der Belege (#490, seit #802 Unterlagen „Nach Kostenart“) zeigt das gewählte Objekt.
+  assert.match(text('properties'), /Seite „Unterlagen“ zeigt in der Ansicht „Nach Kostenart“/)
   assert.match(text('properties'), /„Belege aller Objekte zeigen“/)
   // Die Seiten Schnellerfassung und Belegordner gibt es seit #490 nicht mehr.
   for (const id of ids) assert.doesNotMatch(text(id), /Schnellerfassung|Belegordner|Posteingang/, `${id} nennt eine alte Seite`)
@@ -155,7 +165,7 @@ test('Anleitungen: Belege, Vorjahr und Steuer-ZIP stehen dort, wo man sie brauch
   for (const id of ['multiFamily', 'condo'] as const) assert.match(text(id), /Vorjahr/, `${id} ohne Übernahme aus dem Vorjahr`)
   // Belege kommen über den Eingang; die Steuer bekommt ihr ZIP aus dem Ordner. Der Sprung öffnet die richtige Ansicht.
   assert.ok(GUIDES.multiFamily.steps.some((s) => s.page === 'belege' && s.view === 'eingang' && s.text.includes('„Ohne Position“')), 'Eingang fehlt')
-  assert.ok(GUIDES.granny.steps.some((s) => s.page === 'belege' && s.view === 'ordner' && s.text.includes('„🧾 Belege für die Steuer (ZIP)“')), 'Steuer-ZIP fehlt')
+  assert.ok(GUIDES.granny.steps.some((s) => s.page === 'unterlagen' && s.text.includes('„🧾 Belege für die Steuer (ZIP)“')), 'Steuer-ZIP fehlt')
 })
 
 // ---------- Bedienangaben wörtlich ----------
@@ -829,6 +839,11 @@ const checks: Record<GuideId, () => void | Promise<void>> = {
     inOrder(GUIDES.smokeAlarms.example, ['2 Meldern', '15.01.2026', `${insp.months} Monaten`, germanDate(d.nextDue ?? ''), `${insp.months + insp.graceMonths} Monaten`,
       germanDate(d.latestDue ?? ''), '75,00 €', '2 von 12', eur(share(r, 'ta', 'w')), `${repl.years} Jahren`], 'smokeAlarms')
     assert.deepEqual(units.map((u) => share(r, `t${u}`, 'w')), Array(6).fill(1250))
+  },
+  // Unterlagen (#802): die Belegnummer wird vierstellig geschrieben, die Suche findet sie mit und ohne Nullen
+  // (client/src/unterlagenView.test.ts); Betrag deutsch geschrieben.
+  archive: () => {
+    inOrder(GUIDES.archive.example, ['412,30 €', `Belegnummer ${formatSerial(142)}`, 'nach 142', '412,30', '15.02.2021', 'ab 2021'], 'archive')
   },
 }
 

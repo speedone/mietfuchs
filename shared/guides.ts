@@ -42,7 +42,7 @@ const E_INVOICE_FROM = germanDate(dayAfter(valueAt(ustgEInvoiceTransition, LAW_A
 
 // Die Seiten, auf die eine Anleitung springen kann. Dieselben Kennungen wie die Navigation;
 // client/src/nav.ts prüft beim Übersetzen, dass jede davon dort vorkommt.
-export const GUIDE_PAGES = ['stammdaten', 'zaehler', 'kosten', 'mietkonto', 'kontoauszug', 'heizkosten', 'abrechnung', 'steuer', 'einstellungen', 'belege', 'wartung'] as const
+export const GUIDE_PAGES = ['stammdaten', 'zaehler', 'kosten', 'mietkonto', 'kontoauszug', 'heizkosten', 'abrechnung', 'steuer', 'einstellungen', 'belege', 'wartung', 'unterlagen'] as const
 export type GuidePage = (typeof GUIDE_PAGES)[number]
 
 // Die Ansichten der Seite Belege (#490); dieselben wie `BelegeView` in client/src/nav.ts.
@@ -142,7 +142,7 @@ const GUIDE_DATA = {
       { page: 'kosten', text: 'Erfassen Sie die Rechnungen mit „+ Kostenposition anlegen“. Das Wasser verteilen Sie mit dem Umlageschlüssel „nach Verbrauch (Zähler)“ und dem Zählertyp „Kaltwasser“.' },
       { page: 'kosten', text: 'Reparaturen erfassen Sie als „Nicht umlagefähig“. Unter „Betrifft (für die Steuer)“ ordnen Sie eine Reparatur, die nur eine Wohnung betrifft, dieser Wohnung zu; für Dach, Fassade oder Heizung bleibt „das ganze Gebäude (nach Fläche)“ stehen.' },
       { page: 'steuer', text: 'Für die Anlage V drucken Sie die Steuerübersicht mit „🖨 Drucken / PDF“.' },
-      { page: 'belege', view: 'ordner', text: 'Die Belege dazu lädt der Ordner auf der Seite Belege mit „🧾 Belege für die Steuer (ZIP)“, geordnet nach den Gruppen der Anlage V; die Übersicht darin nennt je Position den privaten und den abziehbaren Teil wie die Steuerübersicht, eine zweite Tabelle die Einnahmen je Mietverhältnis nach den Zeilen der Anlage V.' },
+      { page: 'unterlagen', text: 'Die Belege dazu lädt die Seite „Unterlagen“ in der Ansicht „Nach Kostenart“ mit „🧾 Belege für die Steuer (ZIP)“, geordnet nach den Gruppen der Anlage V; die Übersicht darin nennt je Position den privaten und den abziehbaren Teil wie die Steuerübersicht, eine zweite Tabelle die Einnahmen je Mietverhältnis nach den Zeilen der Anlage V.' },
     ],
     result: [
       'Ihre Wohnung zählt in die Verteilbasis. Nach Fläche, Wohneinheiten und Personen trägt die Mieterin nur ihren Teil, der Rest ist Ihr Eigenanteil. Er steht auf der Seite Abrechnung in der Karte „Kontrolle“ unter „Vermieteranteil (nicht umgelegt)“ mit dem Grund „Eigennutzung“.',
@@ -186,7 +186,7 @@ const GUIDE_DATA = {
     result: [
       'Jede Rechnung wird centgenau verteilt; den Rechenweg jeder Zeile zeigt auf der Seite Abrechnung die Vorschau eines Mieters („Ansehen“) mit „Rechenweg zeigen“.',
       'Eine neue Position bekommt den Umlageschlüssel, den dieselbe Kostenart im Vorjahr hatte. Weicht sie davon ab, weisen Formular und Abrechnung darauf hin. Eine Rechnung, die schon als Position erfasst ist, legt die KI-Auswertung nicht still ein zweites Mal an, sondern bietet an, den Beleg mit der Position zu verknüpfen.',
-      'Für die Belegeinsicht Ihrer Mieter erstellt der Ordner auf der Seite Belege die „Belegmappe für Mieter“ als PDF.',
+      'Für die Belegeinsicht Ihrer Mieter erstellt die Seite „Unterlagen“ in der Ansicht „Nach Kostenart“ die „Belegmappe für Mieter“ als PDF.',
       'Was nicht auf Mieter entfällt, steht in der Karte „Kontrolle“ unter „Vermieteranteil (nicht umgelegt)“ mit seinem Grund, etwa Eigennutzung, Leerstand oder nicht umlagefähig.',
       'Werden Heizkosten nur nach Fläche verteilt, nennt die Abrechnung je Mieter den Betrag, um den er nach der Heizkostenverordnung kürzen darf.',
       'Wohnen Sie selbst im Haus, teilt die Steuerübersicht die Werbungskosten in privat und abziehbar, wie bei der Einliegerwohnung.',
@@ -257,7 +257,7 @@ const GUIDE_DATA = {
     result: [
       'Jedes Objekt hat eigene Wohnungen, Zähler, Kosten und Abrechnungen, und jede Berechnung sieht nur ihr Objekt.',
       'Ein Zähler, eine Direktzuordnung oder ein Einzelbetrag kann nicht auf eine Wohnung eines anderen Objekts zeigen; Mietfuchs lehnt das beim Speichern ab.',
-      'Der Ordner auf der Seite Belege zeigt die Belege des gewählten Objekts; mit „Belege aller Objekte zeigen“ sehen Sie alle zusammen, und die Suche durchsucht immer alle Objekte. Ein Beleg aus dem Eingang wird nur innerhalb eines Objekts gebucht. Das Backup umfasst alle Objekte gemeinsam.',
+      'Die Seite „Unterlagen“ zeigt in der Ansicht „Nach Kostenart“ die Belege des gewählten Objekts; mit „Belege aller Objekte zeigen“ sehen Sie alle zusammen, und die Suche durchsucht immer alle Objekte. Ein Beleg aus dem Eingang wird nur innerhalb eines Objekts gebucht. Das Backup umfasst alle Objekte gemeinsam.',
       'Gelöscht werden kann nur ein leeres Objekt, und nie das letzte.',
     ],
     example: 'Eine Gebäudeversicherung über 1.500 € gilt für zwei Häuser mit 300 und 200 m² Wohnfläche. Sie teilen sie vorab selbst nach Fläche auf und erfassen 900 € im ersten und 600 € im zweiten Objekt; dort wird jeder Teil auf die Wohnungen verteilt.',
@@ -942,6 +942,34 @@ const GUIDE_DATA = {
       { text: 'Ein Protokoll der Firma liest Mietfuchs nicht aus; legen Sie es als Dokument an der Arbeit ab.' },
     ],
     terms: ['smokeDetectors', 'equipment', 'inspectionDuty', 'deviceKey', 'work'],
+  },
+  // #802 (Entwurf 2026-12-05 Abschnitte 4 bis 6): die Seite „Unterlagen“ vom Ablegen bis zum ZIP für die Steuerberatung.
+  archive: {
+    group: 'operation',
+    title: 'Unterlagen ablegen und an den Steuerberater geben',
+    applies: 'Sie möchten Verträge, Protokolle, Schreiben und Nachweise zu Ihren Häusern, Wohnungen und Mietern an einer Stelle haben und sie am Jahresende zusammen mit den Belegen der Kosten an Ihre Steuerberatung geben.',
+    steps: [
+      { page: 'unterlagen', text: 'Öffnen Sie die Seite „Unterlagen“. Links steht der Baum: je Objekt „Haus allgemein“, jede Wohnung und darunter ihre Mietverhältnisse, dazu Ausstattung, Schäden und Arbeiten. Wählen Sie den Ordner, zu dem ein Schriftstück gehört, etwa das Mietverhältnis.' },
+      { page: 'unterlagen', text: 'Klicken Sie auf „Dateien ablegen“ oder ziehen Sie die Dateien in den Ordner. Im Fenster wählen Sie die Art, prüfen Titel und Datum und klicken auf „Anlegen“. Ein Vertrag oder Ausweis, der über Jahre gilt, trägt das Häkchen „Gilt dauerhaft“; endet er, tragen Sie den Tag unter „Gilt bis“ ein.' },
+      { page: 'unterlagen', text: 'Eigene Ordner, etwa für einen Streit um eine Abrechnung, legen Sie mit „+ Unterordner anlegen“ an; Ordner für alle Objekte mit „+ Ordner anlegen“. Liegt etwas am falschen Platz, nehmen Sie in seiner Zeile „Verschieben nach …“.' },
+      { page: 'unterlagen', text: 'Suchen Sie über das Feld „Suchen“ nach Titel, Mieter, Dateiname, Belegnummer oder Betrag. „Im Ordner zeigen“ öffnet den Platz des Treffers.' },
+      { page: 'unterlagen', text: 'Für die Steuerberatung stellen Sie die Ansicht auf „Nach Jahr“, wählen das Jahr und klicken auf „Als ZIP“. Die Datei enthält die Unterlagen des Jahres und die Dauerunterlagen, die in diesem Jahr gelten.' },
+      { page: 'steuer', text: 'Die Belege der Kosten mit Zusammenstellung je Objekt lädt auf der Seite Steuer „🧾 Belege für die Steuer (ZIP)“; mit dem Häkchen „Verträge und Dokumente mitnehmen“ kommen die Verträge des Jahres dazu.' },
+    ],
+    result: [
+      'Jedes Dokument und jeder Beleg trägt eine Nummer und steht an genau einem Platz im Baum; Belege der Kosten erscheinen bei ihrer Kostenposition und lassen sich von dort mit „Rechnung → Kosten“ öffnen.',
+      'Jeder Ordner lässt sich mit „Als ZIP“ als Ganzes herunterladen, mit allen Ordnern darunter.',
+      'Ein Dokument mit Schloss ist aufzubewahren; es lässt sich bis zum genannten Tag nicht löschen.',
+    ],
+    example: 'Die Rechnung der Stadtwerke über 412,30 € hat die Belegnummer 0142. Die Suche nach 142 oder nach 412,30 findet sie unter „Haus allgemein“. Der Mietvertrag vom 15.02.2021 mit dem Häkchen „Gilt dauerhaft“ steht im ZIP jedes Jahres ab 2021 bei den Dauerunterlagen.',
+    caveats: [
+      { text: 'Wer Unternehmer im Sinne des Umsatzsteuergesetzes ist, bewahrt Rechnungen acht Jahre nach Ende des Rechnungsjahres auf; ob das für Sie gilt, klären Sie mit Ihrer Steuerberatung. Mietfuchs löscht nichts von selbst.', norm: '§ 14b Abs. 1 UStG' },
+      { text: 'Beim Löschen einer Wohnung oder eines Mietverhältnisses bleiben dessen Dokumente, wenn Sie nichts anderes wählen, in einem Ordner „(gelöscht)“ erhalten.' },
+    ],
+    gaps: [
+      { text: 'Dokumente lassen sich im Baum nicht mit der Maus zwischen Ordnern ziehen; nehmen Sie „Verschieben nach …“.' },
+    ],
+    terms: ['documentArchive'],
   },
 } satisfies Record<string, Guide>
 

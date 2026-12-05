@@ -1,7 +1,7 @@
 # Daten & Backup
 
 Alles liegt in einem Datenordner (`mietfuchs.sqlite`, hochgeladene Belege in `uploads/`, Logo
-und Briefpapier für den Druck in `briefpapier/`, abgelegte Dokumente (Seite „Dokumente“, Akte eines
+und Briefpapier für den Druck in `briefpapier/`, abgelegte Dokumente (Seite „Unterlagen“, Akte eines
 Mietverhältnisses) in `dokumente/`; Angaben zu den Belegen und gespeicherte
 KI-Auswertungen stehen in der Datenbank und kommen mit ins Backup).
 Der Verlauf der Änderungen (Seite „Verlauf“) kommt nur mit, wenn du beim Backup „Verlauf der
@@ -218,17 +218,17 @@ alles Übrige (auch Grundsteuer und Versicherung). `davon aus Arbeiten` zählt P
 Arbeit verknüpft sind. Eine Zeile je Wohnung, dann `Ganzes Haus`, zuletzt `Summe <Jahr>`. Die Datei heißt
 `Kosten je Wohnung <Jahr>.csv`. Neue Spalten kommen nur am Ende dazu.
 
-### Belege für die Steuer (Seiten Steuer und Belege, ZIP)
+### Belege für die Steuer (Seiten Steuer und Unterlagen, ZIP)
 
-Du lädst es auf der Seite Steuer mit „Belege für die Steuer (ZIP)“ neben „Drucken / PDF“ oder im Ordner der Seite
-Belege, jeweils für das gewählte Jahr und Objekt. Auf der Seite Steuer entscheidet der Haken „Verträge und Dokumente
-mitnehmen“ (vorgegeben an), ob die Dokumente dabei sind; der Knopf im Ordner der Seite Belege nimmt sie immer mit.
+Du lädst es auf der Seite Steuer mit „Belege für die Steuer (ZIP)“ neben „Drucken / PDF“ oder auf der Seite
+„Unterlagen“ in der Ansicht „Nach Kostenart“, jeweils für das gewählte Jahr und Objekt. Auf der Seite Steuer entscheidet der Haken „Verträge und Dokumente
+mitnehmen“ (vorgegeben an), ob die Dokumente dabei sind; der Knopf in den Unterlagen nimmt sie immer mit.
 
 Das ZIP enthält die Belege in einem Ordner je Gruppe der Anlage V und zwei CSV-Dateien. **Ihre Form
 kann sich mit Ankündigung im Changelog ändern**, etwa wenn ein neuer Vordruck der Anlage V eine weitere
 Spalte verlangt; eine Fassungsnummer tragen sie nicht.
 
-Mit Dokumenten (Seite „Dokumente“) kommen Ordner nach Art und eine dritte CSV-Datei dazu, nur für Dokumente mit dem
+Mit Dokumenten (Seite „Unterlagen“) kommen Ordner nach Art und eine dritte CSV-Datei dazu, nur für Dokumente mit dem
 Haken „In „Belege für die Steuer“ mitnehmen“, des gewählten Objekts und aus eigenen Ordnern ohne Objekt (dort jeweils im
 Unterordner `Ohne Objekt/`). Dokumente ohne Objekt gehören dem Vermieter aus den Einstellungen: Ein Objekt mit eigenem,
 abweichendem Vermieter (etwa einer Erbengemeinschaft) bekommt sie nicht. Die Ordner:

@@ -1,7 +1,8 @@
 // Nebenkostenmodell am Mietverhältnis (#93), die Seite der Oberfläche.
-import { expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
+import { DELETE_UNDO } from './unitForm'
 import { parseMonthText } from './monthText'
-import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, buildPersonHistory, buildSchedule, costModelBadge, costModelBody, defaultTenancyUnitId, notSettledText, overlapQuestion, parsePersons, partialMonthNote, prepaymentColumn, scheduleField, scheduleMonthText, showsFlatRates, startsSchedule, EMPTY_RENT_DUE, legalRentDue, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired } from './tenancyModel'
+import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, buildPersonHistory, buildSchedule, costModelBadge, costModelBody, defaultTenancyUnitId, notSettledText, overlapQuestion, parsePersons, partialMonthNote, prepaymentColumn, scheduleField, scheduleMonthText, showsFlatRates, startsSchedule, EMPTY_RENT_DUE, legalRentDue, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, documentsOnDelete, tenancyDeleteMessage, tenancyRequired } from './tenancyModel'
 import type { Tenancy, Unit } from './types'
 
 test('die Staffel der Pauschale erscheint nur bei einer Pauschale', () => {
@@ -452,4 +453,33 @@ test('Angaben an Kostenpositionen eines Mietverhältnisses: auch „Schlüssel n
     { tenancyAmounts: null, keyAgreedTenancyIds: ['t1', 't2'] },
     { tenancyAmounts: null, keyAgreedTenancyIds: ['t2'] },
   ])).toBe(3)
+})
+
+// Unterlagen (#802, Entwurf 5.1a): Beim Löschen von Mietverhältnis und Wohnung bleiben die Dokumente (Voreinstellung);
+// „mitlöschen“ gibt es nur, wenn danach etwas tatsächlich gelöscht würde, und die Rückfrage nennt, was trotzdem bleibt.
+describe('Dokumente beim Löschen', () => {
+  test('ohne Dokumente keine Wahl', () => {
+    expect(documentsOnDelete('tenancy', { documents: 0, documentsKeptAnyway: 0 })).toBeNull()
+  })
+  test('ohne Zahl der Dokumente (ältere Antwort) keine Wahl und kein „Dokumente behalten“', () => {
+    expect(documentsOnDelete('unit', {} as { documents: number; documentsKeptAnyway: number })).toBeNull()
+  })
+  test('Voreinstellung behalten, mitlöschen nennt, was trotzdem bleibt', () => {
+    const choice = documentsOnDelete('tenancy', { documents: 3, documentsKeptAnyway: 1 })
+    expect(choice?.keep).toBe('3 Dokumente bleiben erhalten, zusammen im Ordner „Mietverhältnis ab … (gelöscht)“ unter der Wohnung.')
+    expect(choice?.deleteLabel).toBe('Dokumente mitlöschen …')
+    expect(choice?.deleteMessage).toBe('Gelöscht werden das Mietverhältnis und 2 seiner Dokumente; ihre Dateien liegen danach zwölf Monate im Papierkorb. 1 Dokument bleibt, weil es aufzubewahren oder gesperrt ist, im Ordner „Mietverhältnis ab … (gelöscht)“.')
+  })
+  // Durchsicht S7: wie beim Löschen der Wohnung (unitForm.ts) steht der Satz zu den Dokumenten vor „Rückgängig …“
+  test('der Satz zu den Dokumenten steht in der Rückfrage vor dem Hinweis auf „Rückgängig“', () => {
+    const keep = '3 Dokumente bleiben erhalten, zusammen im Ordner „Mietverhältnis ab … (gelöscht)“ unter der Wohnung.'
+    const message = tenancyDeleteMessage({ ...facts, documents: keep })
+    expect(message.endsWith(`${keep} ${DELETE_UNDO}`)).toBe(true)
+    expect(message.split(keep)).toHaveLength(2)
+  })
+  test('ist alles aufzubewahren, gibt es kein Mitlöschen', () => {
+    const choice = documentsOnDelete('unit', { documents: 1, documentsKeptAnyway: 1 })
+    expect(choice?.keep).toBe('1 Dokument bleibt erhalten, im Ordner „<Wohnung> (gelöscht)“ unter Haus allgemein.')
+    expect(choice?.deleteLabel).toBeNull()
+  })
 })

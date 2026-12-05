@@ -109,9 +109,10 @@ export const waitingLabel = (entry: Pick<QueueEntry, 'file' | 'storing'>): strin
 // Auswertung. **Wo er liegt, sagt der Bestand der Seite** (`StoredPlaces`, im Eingang aus „Ohne Position“ und den Zählerfotos des
 // Ordners), nicht die Erinnerung der Schlange: Ist der
 // Beleg inzwischen gelöscht, zugeordnet, gebucht oder neu ausgewertet (dann steht er unter „Zu prüfen“), gibt es
-// keinen Satz; ein vom Server schon als Zählerfoto erkanntes Bild steht im Ordner unter „Zählerfotos“.
+// keinen Satz; ein vom Server schon als Zählerfoto erkanntes Bild steht in den Unterlagen, Ansicht „Nach Kostenart“, unter
+// „Zählerfotos“ (#802).
 export const STORED_NOTE = 'Der Beleg ist gespeichert und steht auf der Seite Belege im Eingang unter „Ohne Position“.'
-export const STORED_PHOTO_NOTE = 'Das Foto ist gespeichert und steht auf der Seite Belege im Ordner unter „Zählerfotos“.'
+export const STORED_PHOTO_NOTE = 'Das Foto ist gespeichert und steht auf der Seite „Unterlagen“, Ansicht „Nach Kostenart“, unter „Zählerfotos“.'
 export type StoredPlaces = { free: ReadonlySet<string>; photos: ReadonlySet<string> }
 export function storedNote(entry: Pick<QueueEntry, 'status' | 'file'>, places: StoredPlaces): string {
   if ((entry.status !== 'abgebrochen' && entry.status !== 'fehler') || !entry.file) return ''

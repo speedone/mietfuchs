@@ -1,0 +1,270 @@
+// Die Logik der Seite „Unterlagen“ (#802, Entwurf docs/superpowers/specs/2026-12-05-archiv-und-wartung-ui-design.md,
+// 5.3, 5.4), ohne DOM (unterlagenView.test.ts): Suche über den Baum, Pfadzeile, Tastatur des Baums nach dem W3C-Muster
+// „treeview“, Sichten nach Jahr und Art, Sortieren, der Platz eines Ordners als Rumpf zum Ablegen, die Ziele von
+// „Verschieben nach …“ und der Zustand der Seite (je Sitzung, wie die Ansicht der Seite Belege).
+// Den Baum selbst leitet shared/archiveTree.ts ab, aus dem, was `GET /api/archive` liefert.
+import { entriesBelow, type ArchiveEntry, type ArchiveInput, type ArchiveNode } from '../../shared/archiveTree.ts'
+import { DOCUMENT_KIND_LABELS, formatSerial, validIn } from '../../shared/documents.ts'
+import { compareName } from '../../shared/compareName.ts'
+import { euroText } from '../../shared/exportNames.ts'
+import type { DocumentKind } from '../../shared/types.ts'
+import { searchQuery, searchText } from './searchText'
+
+export type Hit = { entry: ArchiveEntry; path: string[]; nodeId: string }
+
+// Alle Einträge mit dem Pfad ihres Knotens (Bezeichnungen ab der obersten Ebene).
+export function allHits(tree: readonly ArchiveNode[]): Hit[] {
+  const out: Hit[] = []
+  const walk = (n: ArchiveNode, path: string[]): void => {
+    const here = [...path, n.label]
+    for (const entry of n.entries) out.push({ entry, path: here, nodeId: n.id })
+    n.children.forEach((c) => walk(c, here))
+  }
+  tree.forEach((n) => walk(n, []))
+  return out
+}
+
+export const entryKindLabel = (kind: ArchiveEntry['kind']): string => DOCUMENT_KIND_LABELS[kind]
+
+function haystack(h: Hit): string {
+  const e = h.entry
+  const serial = e.serial !== null ? `${formatSerial(e.serial)} ${e.serial}` : ''
+  const amount = e.amountCents !== null ? euroText(e.amountCents).replace(' €', '') : ''
+  return searchText([e.title, entryKindLabel(e.kind), h.path.join(' '), e.originalName ?? '', serial, amount, e.category ?? ''].join(' '))
+}
+
+// Suche (5.4): Titel, Art, Bezug (Objekt, Wohnung, Mieter aus dem Pfad), Originalname, Belegnummer mit und ohne Nullen,
+// Betrag („412,30“). Jedes Wort muss vorkommen; nach Datum, die neuesten zuerst.
+export function searchArchive(tree: readonly ArchiveNode[], query: string): Hit[] {
+  const words = searchQuery(query).split(/\s+/).filter((w) => w !== '')
+  if (words.length === 0) return []
+  return sortHits(allHits(tree).filter((h) => {
+    const text = haystack(h)
+    return words.every((w) => text.includes(w))
+  }))
+}
+
+const byDateDesc = (a: ArchiveEntry, b: ArchiveEntry): number =>
+  (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) || (a.serial ?? 0) - (b.serial ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+const sortHits = (hits: Hit[]): Hit[] => hits.sort((a, b) => byDateDesc(a.entry, b.entry))
+
+export type SortKey = 'date' | 'title' | 'kind'
+export const SORT_OPTIONS: readonly { value: SortKey; label: string }[] = [
+  { value: 'date', label: 'Datum, neueste zuerst' },
+  { value: 'title', label: 'Titel' },
+  { value: 'kind', label: 'Art' },
+]
+
+export function sortEntries(entries: readonly ArchiveEntry[], sort: SortKey): ArchiveEntry[] {
+  const list = [...entries]
+  if (sort === 'title') return list.sort((a, b) => compareName(a.title, b.title) || byDateDesc(a, b))
+  if (sort === 'kind') return list.sort((a, b) => compareName(entryKindLabel(a.kind), entryKindLabel(b.kind)) || byDateDesc(a, b))
+  return list.sort(byDateDesc)
+}
+
+// Der Weg von oben bis zum Knoten (Pfadzeile); leer, wenn es ihn nicht gibt.
+export function nodePath(tree: readonly ArchiveNode[], id: string): ArchiveNode[] {
+  for (const n of tree) {
+    if (n.id === id) return [n]
+    const below = nodePath(n.children, id)
+    if (below.length > 0) return [n, ...below]
+  }
+  return []
+}
+
+// ---------- Tastatur (W3C „treeview“) ----------
+
+// `posInSet`/`setSize`: Stelle und Zahl der Geschwister unter demselben Elternknoten (aria-posinset/-setsize; in einem
+// flachen Baum rechnet der Vorleser sie nicht selbst).
+export type TreeRow = { id: string; level: number; parentId: string | null; hasChildren: boolean; posInSet: number; setSize: number; node: ArchiveNode }
+
+// Die sichtbaren Zeilen: alles unter aufgeklappten Knoten.
+export function treeRows(tree: readonly ArchiveNode[], expanded: ReadonlySet<string>): TreeRow[] {
+  const out: TreeRow[] = []
+  const walk = (n: ArchiveNode, level: number, parentId: string | null, posInSet: number, setSize: number): void => {
+    out.push({ id: n.id, level, parentId, hasChildren: n.children.length > 0, posInSet, setSize, node: n })
+    if (expanded.has(n.id)) n.children.forEach((c, i) => walk(c, level + 1, n.id, i + 1, n.children.length))
+  }
+  tree.forEach((n, i) => walk(n, 1, null, i + 1, tree.length))
+  return out
+}
+
+export type TreeAction = { focus: string } | { expand: string } | { collapse: string } | { select: string }
+
+export function treeKey(key: string, current: string, rows: readonly TreeRow[], expanded: ReadonlySet<string>): TreeAction | null {
+  const at = rows.findIndex((r) => r.id === current)
+  const row = rows[at]
+  if (!row) return null
+  const to = (r: TreeRow | undefined): TreeAction | null => (r ? { focus: r.id } : null)
+  switch (key) {
+    case 'ArrowDown': return to(rows[at + 1])
+    case 'ArrowUp': return to(rows[at - 1])
+    case 'Home': return to(rows[0])
+    case 'End': return to(rows[rows.length - 1])
+    case 'ArrowRight':
+      if (!row.hasChildren) return null
+      return expanded.has(row.id) ? to(rows[at + 1]) : { expand: row.id }
+    case 'ArrowLeft':
+      if (row.hasChildren && expanded.has(row.id)) return { collapse: row.id }
+      return row.parentId !== null ? { focus: row.parentId } : null
+    case 'Enter':
+    case ' ':
+      return { select: row.id }
+    default:
+      return null
+  }
+}
+
+// ---------- Sichten (5.4, 6) ----------
+
+export type ArchiveViewKind = 'tree' | 'year' | 'kind' | 'category'
+export const VIEW_OPTIONS: readonly { value: ArchiveViewKind; label: string }[] = [
+  { value: 'tree', label: 'Ordner' },
+  { value: 'year', label: 'Nach Jahr' },
+  { value: 'kind', label: 'Nach Art' },
+  { value: 'category', label: 'Nach Kostenart' },
+]
+
+// Die Jahre aller Einträge, das jüngste zuerst.
+export function yearsOf(tree: readonly ArchiveNode[]): string[] {
+  return [...new Set(allHits(tree).map((h) => h.entry.date.slice(0, 4)))].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0))
+}
+
+// Die Arten, die vorkommen, in der Reihenfolge der Beschriftungen.
+export function kindsOf(tree: readonly ArchiveNode[]): ArchiveEntry['kind'][] {
+  return [...new Set(allHits(tree).map((h) => h.entry.kind))].sort((a, b) => compareName(entryKindLabel(a), entryKindLabel(b)))
+}
+
+// Sicht „nach Jahr“: oben die Dauerunterlagen, die im Jahr gelten (`validIn`, Entwurf 6), darunter die Unterlagen mit
+// Datum im Jahr. Sicht „nach Art“: alle Einträge der Art über alle Objekte.
+export function viewEntries(tree: readonly ArchiveNode[], input: Pick<ArchiveInput, 'documents' | 'tenancies'>, view: { view: ArchiveViewKind; year: string; kind: ArchiveEntry['kind'] | '' }): { permanent: Hit[]; entries: Hit[] } {
+  const hits = allHits(tree)
+  if (view.view === 'kind') return { permanent: [], entries: sortHits(hits.filter((h) => h.entry.kind === view.kind)) }
+  if (view.view !== 'year' || !/^\d{4}$/.test(view.year)) return { permanent: [], entries: [] }
+  const year = Number(view.year)
+  const docs = new Map(input.documents.map((d) => [d.id, d]))
+  const tenancies = new Map(input.tenancies.map((t) => [t.id, t]))
+  const permanent: Hit[] = []
+  const entries: Hit[] = []
+  for (const h of hits) {
+    const d = h.entry.source === 'document' ? docs.get(h.entry.id) : undefined
+    if (d && d.permanent) {
+      if (validIn(d, year, d.tenancyId !== null ? tenancies.get(d.tenancyId) : undefined)) permanent.push(h)
+    } else if (h.entry.date.startsWith(view.year)) entries.push(h)
+  }
+  return { permanent: sortHits(permanent), entries: sortHits(entries) }
+}
+
+// ---------- Ablegen, Ordner, Verschieben ----------
+
+// Wo man ablegen und eigene Ordner anlegen kann: an jedem Platz, nicht an Gruppen (Geräte, Schäden, Arbeiten, Frühere
+// Mieter, Archivierte Objekte) und nicht am Objekt selbst, dessen Abgelegtes unter Haus allgemein liegt (außer der
+// vermieteten Eigentumswohnung, die eine Ebene ist).
+export function canHoldFolders(n: ArchiveNode): boolean {
+  if (n.kind === 'property') return n.anchor.unitId !== null
+  return ['common', 'unit', 'tenancy', 'device', 'damage', 'work', 'folder'].includes(n.kind)
+}
+
+// Der Rumpf zum Ablegen eines Dokuments an diesem Platz: der Bezug aus dem Anker, im eigenen Ordner dazu `folderId`.
+export function documentPlaceBody(n: ArchiveNode): { propertyId: string | null; fields: Record<string, string> } {
+  const fields: Record<string, string> = {}
+  for (const k of ['unitId', 'tenancyId', 'equipmentId', 'damageId', 'workId'] as const) {
+    const v = n.anchor[k]
+    if (v !== null) fields[k] = v
+  }
+  if (n.custom) fields.folderId = n.id.slice('folder:'.length)
+  return { propertyId: n.anchor.propertyId, fields }
+}
+
+// Rumpf für einen neuen eigenen Ordner an diesem Knoten (oben ohne Knoten: ganz oben, ohne Objekt).
+export function folderCreateBody(n: ArchiveNode | null, name: string): Record<string, unknown> {
+  if (n === null) return { name, anchor: {} }
+  if (n.custom) return { name, parentFolderId: n.id.slice('folder:'.length) }
+  return { name, anchor: n.anchor }
+}
+
+const anchorKey = (n: Pick<ArchiveNode, 'anchor'>): string => JSON.stringify(n.anchor)
+const isBound = (n: Pick<ArchiveNode, 'anchor'>): boolean => n.anchor.equipmentId !== null || n.anchor.damageId !== null || n.anchor.workId !== null
+
+export type MoveTarget = { id: string; label: string; node: ArchiveNode | null }
+
+// Die Ziele von „Verschieben nach …“ (5.1, 5.2): Ein Beleg geht nur in eigene Ordner seines Objekts oder zurück an den
+// Platz seiner Position (`id` leer); ein Dokument an jeden Platz, eines an Gerät, Schaden oder Arbeit nur an denselben
+// Platz und seine eigenen Ordner. Der jetzige Platz steht nicht in der Liste.
+export function moveTargets(tree: readonly ArchiveNode[], entry: ArchiveEntry, propertyId: string | null): MoveTarget[] {
+  const here = allHits(tree).find((h) => h.entry.source === entry.source && h.entry.id === entry.id)
+  const current = here ? nodePath(tree, here.nodeId).at(-1) ?? null : null
+  const out: MoveTarget[] = []
+  const walk = (n: ArchiveNode, path: string[]): void => {
+    const label = [...path, n.label].join(' › ')
+    if (n.id !== current?.id && canHoldFolders(n)) {
+      if (entry.source === 'upload') {
+        if (n.custom && n.anchor.propertyId === propertyId) out.push({ id: n.id, label, node: n })
+      } else if (current && isBound(current) ? anchorKey(n) === anchorKey(current) : !isBound(n)) {
+        out.push({ id: n.id, label, node: n })
+      }
+    }
+    n.children.forEach((c) => walk(c, [...path, n.label]))
+  }
+  tree.forEach((n) => walk(n, []))
+  if (entry.source === 'upload' && current?.custom) out.unshift({ id: '', label: 'Zurück an den Platz der Kostenposition', node: null })
+  return out
+}
+
+// Rumpf für `PUT /api/documents/:id/place` bzw. `/api/uploads/:file/place`.
+export function placeBody(entry: ArchiveEntry, target: MoveTarget): Record<string, string | null> {
+  if (entry.source === 'upload') return { folderId: target.node?.custom ? target.node.id.slice('folder:'.length) : null }
+  const n = target.node
+  if (!n) return { folderId: null }
+  if (n.custom) return { folderId: n.id.slice('folder:'.length) }
+  return { folderId: null, propertyId: n.anchor.propertyId, unitId: n.anchor.unitId, tenancyId: n.anchor.tenancyId, equipmentId: n.anchor.equipmentId, damageId: n.anchor.damageId, workId: n.anchor.workId }
+}
+
+// Wie viel ein eigener Ordner enthält, für die Rückfrage beim Löschen (Inhalt wandert eine Ebene hoch).
+export function folderContentCount(n: ArchiveNode): { entries: number; folders: number } {
+  return { entries: entriesBelow(n).length, folders: n.children.length }
+}
+
+export function zipHref(what: { node: string } | { view: string }): string {
+  return 'node' in what ? `/api/archive/zip?node=${encodeURIComponent(what.node)}` : `/api/archive/zip?view=${encodeURIComponent(what.view)}`
+}
+
+export const isDocumentKindEntry = (kind: ArchiveEntry['kind']): kind is DocumentKind => kind !== 'rechnung'
+
+// ---------- Zustand der Seite (5.4: überlebt das Neuladen) ----------
+
+export type UnterlagenState = {
+  expanded: string[]
+  selected: string | null
+  query: string
+  view: ArchiveViewKind
+  year: string
+  kind: ArchiveEntry['kind'] | ''
+  sort: SortKey
+}
+export const EMPTY_UNTERLAGEN_STATE: UnterlagenState = { expanded: [], selected: null, query: '', view: 'tree', year: '', kind: '', sort: 'date' }
+export const UNTERLAGEN_KEY = 'mietfuchs.unterlagen'
+
+// Je Sitzung (sessionStorage), wie die Ansicht der Seite Belege. Was nicht passt, verwirft das Ganze.
+export function readUnterlagenState(): UnterlagenState {
+  try {
+    const raw = sessionStorage.getItem(UNTERLAGEN_KEY)
+    if (!raw) return EMPTY_UNTERLAGEN_STATE
+    const p = JSON.parse(raw) as Record<string, unknown>
+    const ok = Array.isArray(p.expanded) && p.expanded.every((x) => typeof x === 'string')
+      && (p.selected === null || typeof p.selected === 'string') && typeof p.query === 'string'
+      && VIEW_OPTIONS.some((v) => v.value === p.view) && typeof p.year === 'string' && typeof p.kind === 'string'
+      && SORT_OPTIONS.some((s) => s.value === p.sort)
+    return ok ? (p as UnterlagenState) : EMPTY_UNTERLAGEN_STATE
+  } catch {
+    return EMPTY_UNTERLAGEN_STATE
+  }
+}
+
+export function writeUnterlagenState(state: UnterlagenState): void {
+  try {
+    sessionStorage.setItem(UNTERLAGEN_KEY, JSON.stringify(state))
+  } catch {
+    // Ohne Speicher gilt der Zustand nur bis zum Neuladen.
+  }
+}

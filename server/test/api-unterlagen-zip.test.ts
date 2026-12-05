@@ -87,3 +87,24 @@ test('ZIP einer Sicht: nach Jahr mit Dauerunterlagen, nach Art; unbekannter Knot
     s.stop()
   }
 })
+
+// Die Seite Unterlagen baut den Baum selbst (shared/archiveTree.ts) aus dem, was `GET /api/archive` liefert: alle Objekte,
+// Wohnungen, Mietverhältnisse, Geräte, Schäden, Arbeiten, eigenen Ordner, Dokumente, Belege und Positionen.
+test('Unterlagen: die Angaben für den Baum über alle Objekte in einem Abruf', async () => {
+  const s = await startServer()
+  try {
+    const { unit, tenancy } = await stock(s)
+    const folder = await ok<DocumentFolder>(send(s, 'POST', '/api/document-folders', { name: 'Streit', anchor: { tenancyId: tenancy.id } }))
+    const doc = await documentAt(s, { tenancyId: tenancy.id }, 'brief.pdf')
+    const input = await ok<{ properties: unknown[], units: Unit[], tenancies: Tenancy[], folders: DocumentFolder[], documents: StoredDocument[], uploads: unknown[], costItems: unknown[], equipment: unknown[], damages: unknown[], works: unknown[], uploadLinks: Record<string, string[]> }>(send(s, 'GET', '/api/archive'))
+    assert.equal(input.properties.length, 1)
+    assert.deepEqual(input.units.map((u) => u.id), [unit.id])
+    assert.deepEqual(input.tenancies.map((t) => t.id), [tenancy.id])
+    assert.deepEqual(input.folders.map((f) => f.id), [folder.id])
+    assert.deepEqual(input.documents.map((d) => d.id), [doc.id])
+    for (const key of ['uploads', 'costItems', 'equipment', 'damages', 'works'] as const) assert.ok(Array.isArray(input[key]), key)
+    assert.deepEqual(input.uploadLinks, {})
+  } finally {
+    s.stop()
+  }
+})
