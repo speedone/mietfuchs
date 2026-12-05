@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Equipment, RentFeature, Unit } from '../../shared/types.ts'
+import type { Equipment, RentFeature, Tenancy, Unit } from '../../shared/types.ts'
 import {
   CONDITION_OPTIONS, OWNERSHIP_OPTIONS, answerOptions, emptyEquipmentForm, emptySmokeAlarmsForm, equipmentAreas, equipmentFormBody,
-  equipmentKindOptions, formFromEquipment, historyOf, parsePartialDate, partialDateLabel, removedCount, renewBody, renewFormOf,
+  equipmentKindOptions, formFromEquipment, smokeAlarmUnits, historyOf, parsePartialDate, partialDateLabel, removedCount, renewBody, renewFormOf,
   responsibleOptions, smokeAlarmsBody, tenantFixtureFeatures, withKind,
 } from './equipmentForm'
 
@@ -140,6 +140,20 @@ describe('Erneuern', () => {
 
 describe('Rauchwarnmelder für alle Wohnungen', () => {
   const units = [unit('u1', 'EG'), unit('u2', 'OG')]
+
+  // Durchsicht K5: nur Wohnungen, keine Zimmer einer Wohnung und keine Garagen oder Stellplätze (ohne Fläche und ohne
+  // Bewohner, wie `isGarageLike` der Berechnung). Eine Wohnung mit vergessener Fläche, aber Bewohnern bleibt.
+  it('bietet nur Wohnungen an, keine Zimmer und keine Stellplätze', () => {
+    const all = [
+      unit('w', 'EG'), { ...unit('z', 'Zimmer 1', 12), parentUnitId: 'w' }, unit('g', 'Garage', 0), unit('f', 'OG ohne Fläche', 0),
+      { ...unit('s', 'Stellplatz eigen', 0), participates: false, selfUsed: true, selfPersons: 0 },
+    ]
+    const tenancies = [
+      { id: 't1', unitId: 'g', tenantName: 'A', persons: 0, start: '2020-01-01', end: null },
+      { id: 't2', unitId: 'f', tenantName: 'B', persons: 2, start: '2020-01-01', end: null },
+    ] as Tenancy[]
+    expect(smokeAlarmUnits(all, tenancies).map((u) => u.id)).toEqual(['w', 'f'])
+  })
 
   it('legt nur Wohnungen mit Anzahl an und verlangt mindestens eine', () => {
     const r = smokeAlarmsBody({ ...emptySmokeAlarmsForm(), counts: { u1: '3', u2: '' }, installedOn: '2017' }, units)

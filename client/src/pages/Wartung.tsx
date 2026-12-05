@@ -15,7 +15,7 @@ import RenewEquipmentDrawer from '../components/RenewEquipmentDrawer'
 import SmokeAlarmsDrawer from '../components/SmokeAlarmsDrawer'
 import Table from '../components/Table'
 import {
-  conditionLabel, equipmentAreas, equipmentDeleteQuestion, ownershipLabel, partialDateLabel, removedCount,
+  conditionLabel, equipmentAreas, equipmentDeleteQuestion, ownershipLabel, partialDateLabel, removedCount, smokeAlarmUnits,
 } from '../equipmentForm'
 import { localToday } from '../periodForm'
 import { useOptionalProperty, withProperty } from '../property'
@@ -63,6 +63,8 @@ export default function Wartung({ units, tenancies, plants }: {
 
   // Ohne gewähltes Objekt (Seitentests) alle Wohnungen, wie die Route mit genau einem Objekt.
   const ownUnits = (units ?? []).filter((u) => propertyId === null || u.propertyId === propertyId)
+  // Nur Wohnungen bekommen Rauchwarnmelder in einem Schritt, keine Zimmer und Stellplätze (Durchsicht K5).
+  const dwellings = smokeAlarmUnits(ownUnits, tenancies ?? [])
   const unitIds = new Set(ownUnits.map((u) => u.id))
   const ownTenancies = (tenancies ?? []).filter((t) => unitIds.has(t.unitId))
   const areas = equipmentAreas(all, ownUnits, today, withRemoved)
@@ -107,14 +109,14 @@ export default function Wartung({ units, tenancies, plants }: {
         actions={(
           <>
             <button className="btn" onClick={() => add(null)}>+ Gerät anlegen</button>
-            {ownUnits.length > 0 && <button className="btn secondary" onClick={() => setEditing({ kind: 'smoke' })}>+ Rauchwarnmelder für alle Wohnungen anlegen</button>}
+            {dwellings.length > 0 && <button className="btn secondary" onClick={() => setEditing({ kind: 'smoke' })}>+ Rauchwarnmelder für alle Wohnungen anlegen</button>}
           </>
         )} />
       <LoadGate state={state} retry={retry} what="die Ausstattung">
         {all.length === 0 && meters.length === 0
           ? (
             <EmptyState action={{ label: '+ Gerät anlegen', onClick: () => add(null) }}
-              secondary={ownUnits.length > 0 ? { label: '+ Rauchwarnmelder für alle Wohnungen anlegen', onClick: () => setEditing({ kind: 'smoke' }) } : null}>
+              secondary={dwellings.length > 0 ? { label: '+ Rauchwarnmelder für alle Wohnungen anlegen', onClick: () => setEditing({ kind: 'smoke' }) } : null}>
               Noch keine Ausstattung in diesem Objekt. Ein Jahr genügt als Angabe, wann etwas eingebaut wurde.
             </EmptyState>
           )
@@ -185,7 +187,7 @@ export default function Wartung({ units, tenancies, plants }: {
         <RenewEquipmentDrawer key={editing.eq.id} propertyId={propertyId} eq={editing.eq} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
       )}
       {editing?.kind === 'smoke' && (
-        <SmokeAlarmsDrawer propertyId={propertyId} state={property?.state} units={ownUnits} today={today} onClose={() => setEditing(null)} onSaved={done} />
+        <SmokeAlarmsDrawer propertyId={propertyId} state={property?.state} units={dwellings} today={today} onClose={() => setEditing(null)} onSaved={done} />
       )}
     </>
   )

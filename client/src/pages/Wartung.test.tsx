@@ -128,3 +128,15 @@ test('Erneuern: Eigentum vorbelegt mit gekauft, bei 409 neu geladen', async () =
   expect(sent.find((x) => x.url.includes('/renew'))?.body).toMatchObject({ ownership: 'owned' })
   await vi.waitFor(() => expect(sent.filter((x) => x.method === 'GET' && x.url.startsWith('/api/equipment')).length).toBeGreaterThan(before))
 })
+
+// Durchsicht K5: Das Fenster für alle Wohnungen bietet keine Zimmer und keine Garage an.
+test('Rauchwarnmelder für alle Wohnungen: ohne Zimmer und Garage', async () => {
+  const more = [...units, { id: 'z', propertyId: 'p1', name: 'Zimmer 1', areaM2: 12, participates: true, parentUnitId: 'u1' }, { id: 'g', propertyId: 'p1', name: 'Garage', areaM2: 0, participates: true }] as Unit[]
+  render(<UIProvider><Wartung units={more} tenancies={tenancies} /></UIProvider>)
+  await screen.findByRole('table', { name: 'Ausstattung: Ganzes Haus' })
+  fireEvent.click(screen.getByRole('button', { name: '+ Rauchwarnmelder für alle Wohnungen anlegen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Rauchwarnmelder für alle Wohnungen anlegen' })
+  expect(within(drawer).getByLabelText('OG')).toBeTruthy()
+  expect(within(drawer).queryByLabelText('Zimmer 1')).toBeNull()
+  expect(within(drawer).queryByLabelText('Garage')).toBeNull()
+})

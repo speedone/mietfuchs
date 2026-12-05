@@ -249,6 +249,15 @@ export function renewBody(form: RenewForm, eq: Equipment): Checked<{ installedOn
 export type SmokeAlarmsForm = { counts: Record<string, string>; installedOn: string; ownership: EquipmentOwnership | '' }
 export type SmokeAlarmsField = 'counts' | 'installedOn'
 
+// Die Wohnungen für „Rauchwarnmelder für alle Wohnungen“ (Durchsicht K5): keine Zimmer einer Wohnung (die Melder hängen
+// in der Wohnung) und keine Garagen oder Stellplätze. Eine Einheit ohne Fläche gilt als solche, außer jemand wohnt darin
+// (Mieter mit Personen, eigene Personen); wie `isGarageLike` der Berechnung. Gewerbe kennt das Modell nicht.
+export function smokeAlarmUnits(units: readonly Unit[], tenancies: readonly Tenancy[]): Unit[] {
+  const inhabited = (u: Unit): boolean => (u.selfUsed === true && (u.selfPersons ?? 1) > 0)
+    || tenancies.some((t) => t.unitId === u.id && ((t.persons ?? 0) > 0 || (t.personHistory ?? []).some((p) => p.persons > 0)))
+  return units.filter((u) => !u.parentUnitId && (u.areaM2 > 0 || inhabited(u)))
+}
+
 export const emptySmokeAlarmsForm = (): SmokeAlarmsForm => ({ counts: {}, installedOn: '', ownership: '' })
 
 export function smokeAlarmsBody(form: SmokeAlarmsForm, units: readonly Unit[]): Checked<{ installedOn: string | null; ownership: EquipmentOwnership | null; units: { unitId: string; quantity: number }[] }, SmokeAlarmsField> {
