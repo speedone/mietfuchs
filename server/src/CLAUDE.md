@@ -692,7 +692,7 @@ von der Route (NKA_TEST_TODAY wirkt).
 - **Prüfungen und eigene Termine** (#801, PR 4): `duty` nur, was zutrifft (nie „Trifft das zu?“), einen Termin hat, nicht
   beim Mieter liegt und keine bloße Information ist; überfällig ohne Fenster nach hinten. Liegt die Pflicht bei der
   Gemeinschaft, erinnert der Eintrag erst `COMMUNITY_PROOF_MONTHS` (3, Praxis) nach dem Termin an den Nachweis. Ohne Tag
-  der letzten Prüfung (`lastDoneMissing`) und mit einem Termin vor heute kein Eintrag je Gerät (Praxisrunde A: keine rote Wand
+  der letzten Prüfung (`lastDoneMissing`) und mit einem Termin vor heute (bei der Gemeinschaft Termin + 3 Monate) kein Eintrag je Gerät (Praxisrunde A: keine rote Wand
   nach dem Anlegen; der Reiter fragt unter „Datum der letzten Prüfung fehlt“ danach); gesetzliche Pflichten (`rank` `due`,
   nicht Gemeinschaft) zählt eine Sammelzeile `dutiesMissingDate` je Objekt (Durchsicht S1, `date` heute, kein Ereignis für
   eine Kalenderdatei), Empfehlungen nicht. Die
@@ -713,8 +713,10 @@ von der Route (NKA_TEST_TODAY wirkt).
   des Geräts einen Hash der Gruppe, auch bei einem einzelnen Gerät, und bleibt deshalb, wenn ein Gerät hinzukommt oder
   wegfällt (nur Titel und Text ändern sich, `SEQUENCE` steigt). Die Sammelzeile `dutiesMissingDate` ist nie ein Ereignis
   (die Route bekommt sie nicht, `wordingOf` gibt `null`). **Ohne letzte Prüfung** (`lastDoneMissing`) gilt die Regel des
-  Cockpits: Termin vor heute kein Ereignis (auch nicht als Nachweis der Gemeinschaft), Termin ab heute ein Ereignis, denn
-  dann folgt er aus dem Einbau eines neuen Geräts, und eine frühere Prüfung, die fehlen könnte, gibt es nicht. **Kein `RRULE`** (abweichend vom Entwurf 9.3): Mit dem Tag
+  Cockpits: Tag vor heute kein Ereignis, Tag ab heute ein Ereignis, denn dann folgt er aus dem Einbau eines neuen Geräts,
+  und eine frühere Prüfung, die fehlen könnte, gibt es nicht. Bei der Gemeinschaft ist der Tag der des Nachweises
+  (Termin + 3 Monate), in Kalender und Cockpit derselbe; das Cockpit zeigt ihn dann nie (vorher noch nicht, danach ohne
+  Datum der letzten Prüfung nicht mehr), der Kalender bis zu diesem Tag. **Kein `RRULE`** (abweichend vom Entwurf 9.3): Mit dem Tag
   in der UID rückt ein erledigter Termin als neues Ereignis weiter, eine Reihe mit der alten UID verdoppelte ihn. Kaution
   nach Auszug bleibt draußen. **Datensparsam**: Titel `<Objekt>: <Art und Wohnung>`, nie ein Betrag, Mieter nur, wo der Nutzer
   ihn selbst in einen Titel oder Namen schreibt (freie Texte gehen unverändert hinein, `CALENDAR_OWN_TEXT`); Mieter und

@@ -232,14 +232,15 @@ function dutyItems(duties: readonly DutyListItem[], today: string, until: string
   let missing = 0
   for (const d of duties) {
     if (d.equipmentId === null || d.applies !== 'yes' || d.nextDue === null || d.rank === 'info' || d.responsible === 'tenant') continue
-    // Kein Datum der letzten Prüfung und der Termin vom Einbau vorbei: keine Mahnung je Gerät, die Liste fragt nach dem
-    // Datum. Gesetzliche Pflichten (nicht die der Gemeinschaft) zählt eine Sammelzeile (Durchsicht S1), Empfehlungen nicht.
-    if (d.lastDoneMissing && compareText(d.nextDue, today) < 0) {
-      if (d.rank === 'due' && d.responsible !== 'community') missing++
-      continue
-    }
     const byCommunity = d.responsible === 'community'
     const date = byCommunity ? shiftMonths(d.nextDue, COMMUNITY_PROOF_MONTHS) : d.nextDue
+    // Kein Datum der letzten Prüfung und der Tag des Eintrags vorbei (bei der Gemeinschaft Termin + 3 Monate, damit
+    // Kalender und Cockpit denselben Tag vergleichen): keine Mahnung je Gerät, die Liste fragt nach dem Datum.
+    // Gesetzliche Pflichten (nicht die der Gemeinschaft) zählt eine Sammelzeile (Durchsicht S1), Empfehlungen nicht.
+    if (d.lastDoneMissing && compareText(date, today) < 0) {
+      if (d.rank === 'due' && !byCommunity) missing++
+      continue
+    }
     if (byCommunity && !calendar ? compareText(date, today) >= 0 : compareText(date, until) > 0) continue
     items.push({
       kind: 'duty', id: `duty:${d.id}`, date, dutyId: d.id, equipmentId: d.equipmentId, equipmentLabel: d.equipmentLabel, unitName: d.unitName,
