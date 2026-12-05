@@ -1243,4 +1243,12 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
 - **Musterseite** ([pages/Muster.tsx](src/pages/Muster.tsx)) unter `?muster`, dunkel `?muster=dunkel`: alle
   Bausteine mit festen Werten, ohne Server und ohne Navigation. Browserlauf und `npm run screenshots`
   nehmen sie mit (scripts/CLAUDE.md). Wer einen Baustein ändert oder einen neuen baut, ergänzt ihn dort.
+- **Grafiken** (#801, E29): Für Grafiken gibt es nur den Baustein [components/Chart.tsx](src/components/Chart.tsx), ein
+  eigenes SVG ohne Bibliothek: Balken gruppiert oder gestapelt (`kind` `grouped`/`stacked`) und Linie (`line`), Werte in
+  Cent, Achse über `format` (Vorgabe `fmtEuro`). Darunter steht **immer** eine Tabelle derselben Zahlen (`stacked`, gestapelt
+  mit Summenspalte); sie trägt die Aussage für Vorleser, Druck und schmale Bildschirme, das SVG hat `role="img"` mit Titel
+  und kurzer Zusammenfassung. Farben nur `--chart-1` bis `--chart-4` (hell und dunkel, S6 rechnet 3:1 gegen die Karte),
+  Achsen und Balken `crispEdges`, gedruckt hell wie alles. Lange Beschriftungen kürzt `fitLabel` (voller Text im
+  `<title>`), die Grafik skaliert über `viewBox` bis 266 px. Wer später eine Bibliothek will, setzt sie hinter dieselbe
+  Schnittstelle (`ChartProps`), ohne die Seiten zu ändern. Tests: Chart.test.tsx; Beispiel auf der Musterseite.
 - **Paragrafen** frei stehend mit Leerzeichen („§ 556 BGB“), Feldnamen wie „§35a-Lohn“ bleiben (S29).

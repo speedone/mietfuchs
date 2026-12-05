@@ -12,6 +12,10 @@
   --muted: #63636b;
   --line: #e4e4e7;
   --chart-prev: #8e8e96; /* Vorjahresbalken, mindestens 3:1 gegen die Karte (S6) */
+  --chart-1: #4f46e5; /* Reihen 1 bis 4 des Grafik-Bausteins (components/Chart.tsx, E29), je mindestens 3:1 gegen die Karte (S6) */
+  --chart-2: #0f766e;
+  --chart-3: #b45309;
+  --chart-4: #be185d;
   /* --accent für Flächen, Rahmen und Fokus; --accent-text für Schrift in Akzentfarbe (S6). Beide
      müssen auf --card und --accent-soft mindestens 4,5:1 erreichen (uiRules.test.ts rechnet nach).
      --accent-soft ist die getönte Fläche (aktiver Menüpunkt, Objekt-Marke), --accent-strong die
@@ -90,6 +94,10 @@
     --muted: #a1a1aa;
     --line: #27272a;
     --chart-prev: #71717a;
+    --chart-1: #818cf8;
+    --chart-2: #2dd4bf;
+    --chart-3: #fbbf24;
+    --chart-4: #f472b6;
     --accent: #5558e3;
     --accent-text: #a5b4fc;
     --accent-soft: #1e1d3d;

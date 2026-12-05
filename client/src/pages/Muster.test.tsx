@@ -16,7 +16,7 @@ test('die Musterseite zeigt jeden Baustein und fragt den Server nicht', () => {
   vi.stubGlobal('fetch', fetch)
   render(<UIProvider><Muster /></UIProvider>)
   expect(screen.getByRole('heading', { name: 'Musterseite', level: 1 })).toBeTruthy()
-  for (const title of ['Knöpfe', 'Felder in Stufen', 'Seitenfenster', 'Entwurf am Feld', 'Hinweise', 'Tabelle', 'Umschalter und Leerzustand']) {
+  for (const title of ['Knöpfe', 'Felder in Stufen', 'Seitenfenster', 'Entwurf am Feld', 'Hinweise', 'Tabelle', 'Grafik', 'Umschalter und Leerzustand']) {
     expect(screen.getByRole('heading', { name: title, level: 2 })).toBeTruthy()
   }
   // Je Stufe ein Hinweis, die Sammelmeldung mit der Meldung am Feld

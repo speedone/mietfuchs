@@ -364,6 +364,8 @@ describe('S6: Kontrast der Farbtöne', () => {
       const t = (n: string) => tokenOr(body, n)
       expect(ratio(t('muted'), t('card')), 'Schrift der leeren Kachel').toBeGreaterThanOrEqual(4.5)
       expect(ratio(t('chart-prev'), t('card')), 'Vorjahresbalken und Legende').toBeGreaterThanOrEqual(3)
+      // E29: die Reihen des Grafik-Bausteins (Chart.tsx) als grafische Objekte gegen die Karte
+      for (const n of ['chart-1', 'chart-2', 'chart-3', 'chart-4']) expect(ratio(t(n), t('card')), `--${n} auf der Karte`).toBeGreaterThanOrEqual(3)
       expect(css).toMatch(/\.rent-month\.none \{ color: var\(--muted\); \}/)
       expect(css).toMatch(/\.bar\.prev, \.bar-key\.prev \{ background: var\(--chart-prev\); \}/)
     })
