@@ -179,7 +179,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone }
             {dwellings.length > 0 && <button className="btn secondary" onClick={() => setEditing({ kind: 'smoke' })}>+ Rauchwarnmelder für alle Wohnungen anlegen</button>}
           </>
         ) : view === 'arbeiten' && <button className="btn" onClick={addWork}>+ Arbeit anlegen</button>} />
-      <div role="tablist" aria-label="Ansicht von Ausstattung und Wartung" className="flex gap-1 border-b border-line mb-4 no-print" onKeyDown={onKey}>
+      <div role="tablist" aria-label="Ansicht von Ausstattung und Wartung" className="flex flex-wrap gap-1 border-b border-line mb-4 no-print" onKeyDown={onKey}>
         {VIEWS.map((v) => (
           <button key={v} ref={(el) => { tabs.current[v] = el }} type="button" role="tab" id={`wartung-tab-${v}`} aria-controls={`wartung-${v}`}
             aria-selected={view === v} tabIndex={view === v ? 0 : -1} onClick={() => setView(v)}
