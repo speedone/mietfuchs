@@ -55,51 +55,77 @@ const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 const roundHalfAway = (x: number) => Math.sign(x) * Math.round(Math.abs(x))
 const filled = (s: string | null | undefined): s is string => s !== null && s !== undefined && s.trim() !== ''
 
-// Die Geschäftsregeln der EN 16931, die eine Rechnung dieser Gestalt verletzen kann, als Kennungen in fester Reihenfolge.
-// Leer heißt: keine verletzt. Summen gelten centgenau, ohne Spielraum.
+// Die Geschäftsregeln der EN 16931 (Schematron der CII, EN16931-CII-model.sch), die eine Rechnung dieser Gestalt verletzen
+// kann, als Kennungen in fester Reihenfolge. Leer heißt: keine verletzt. Summen gelten centgenau, ohne Spielraum.
+// Nicht geprüft wird, was der Schreiber selbst festlegt (Währung, Spezifikationskennung, Art der Steuer `VAT`, Menge und
+// Einheit) und was diese Gestalt nicht kennt (Zu- und Abschläge, Rundungsbetrag, andere Kategorien als S und E).
 export function en16931Violations(inv: CiiInvoice): string[] {
   const out: string[] = []
   const t = inv.totals
   const ofCategory = (c: CiiVatCategory) => inv.lines.filter((l) => l.vat.category === c)
   const groupsOf = (c: CiiVatCategory) => inv.vatGroups.filter((g) => g.category === c)
-  // Anschrift mit Land (BT-40, BT-55).
+  const linesSum = (c: CiiVatCategory, rate?: number) => sum(ofCategory(c).filter((l) => rate === undefined || l.vat.rateBasisPoints === rate).map((l) => l.netCents))
+  // Pflichtangaben: Nummer (BT-1), Namen (BT-27, BT-44), Land der Anschriften (BT-40, BT-55), Positionen, Name je Position.
+  if (!filled(inv.number)) out.push('BR-02')
+  if (!filled(inv.seller.name)) out.push('BR-06')
+  if (!filled(inv.buyer.name)) out.push('BR-07')
   if (!filled(inv.seller.address.country)) out.push('BR-09')
   if (!filled(inv.buyer.address.country)) out.push('BR-11')
-  // Mindestens eine Position.
   if (inv.lines.length === 0) out.push('BR-16')
+  if (inv.lines.some((l) => !filled(l.name))) out.push('BR-25')
+  // Jede Position hat eine Kategorie; diese Gestalt kennt nur S und E.
+  if (inv.lines.some((l) => l.vat.category !== 'S' && l.vat.category !== 'E')) out.push('BR-CO-04')
   // Summen: Positionen (BT-106), ohne Steuer (BT-109), Steuer (BT-110), mit Steuer (BT-112), Zahlbetrag (BT-115).
   if (t.lineNet !== sum(inv.lines.map((l) => l.netCents))) out.push('BR-CO-10')
   if (t.taxExclusive !== t.lineNet) out.push('BR-CO-13')
   if (t.tax !== sum(inv.vatGroups.map((g) => g.taxCents))) out.push('BR-CO-14')
   if (t.taxInclusive !== t.taxExclusive + t.tax) out.push('BR-CO-15')
   if (t.payable !== t.taxInclusive - t.prepaid) out.push('BR-CO-16')
-  // Mindestens eine Steuergruppe.
+  // Steuer der Gruppe = Grundlage × Satz; für S genauer in BR-S-09. Eine Gruppe E mit Satz über 0 und Steuer 0 verletzt
+  // sie (das Schematron rechnet mit dem Satz), deshalb hier: Gruppe E nur mit Satz 0.
+  if (groupsOf('E').some((g) => g.rateBasisPoints !== 0)) out.push('BR-CO-17')
+  // Mindestens eine Steuergruppe, gleich wie hoch die Summe ist.
   if (inv.vatGroups.length === 0) out.push('BR-CO-18')
   // Ist ein Betrag zu zahlen, ein Fälligkeitsdatum oder Zahlungsbedingungen.
   if (t.payable > 0 && !filled(inv.dueDate) && !filled(inv.paymentTerms)) out.push('BR-CO-25')
   // Kennung des Verkäufers (BT-29) oder USt-IdNr. (BT-31); die Steuernummer genügt hier nicht.
   if (!filled(inv.seller.id) && !filled(inv.seller.vatId)) out.push('BR-CO-26')
   const taxRegistered = filled(inv.seller.vatId) || filled(inv.seller.taxNumber)
-  // Kategorie S: USt-IdNr. oder Steuernummer; je Satz Grundlage = Summe der Positionen und Steuer = Grundlage × Satz. Eine
-  // Position, deren Satz keine Gruppe hat, zählt als Gruppe mit Grundlage 0; ohne jede Gruppe meldet das BR-CO-18.
+  // Kategorie S: eine Gruppe S, sobald eine Position S da ist (auch mit 0,00); USt-IdNr. oder Steuernummer; Satz der
+  // Position über 0; je Gruppe Grundlage = Summe der Positionen ihres Satzes (zwei Gruppen desselben Satzes verletzen das
+  // beide), und eine Position, deren Satz keine Gruppe hat, ebenso; Steuer = Grundlage × Satz, kaufmännisch gerundet.
+  if (ofCategory('S').length > 0 && groupsOf('S').length === 0) out.push('BR-S-01')
   if (ofCategory('S').length > 0 && !taxRegistered) out.push('BR-S-02')
-  if (inv.vatGroups.length > 0) {
-    const rates = new Set([...ofCategory('S').map((l) => l.vat.rateBasisPoints), ...groupsOf('S').map((g) => g.rateBasisPoints)])
-    const basisOf = (rate: number) => sum(groupsOf('S').filter((g) => g.rateBasisPoints === rate).map((g) => g.basisCents))
-    if ([...rates].some((rate) => basisOf(rate) !== sum(ofCategory('S').filter((l) => l.vat.rateBasisPoints === rate).map((l) => l.netCents)))) out.push('BR-S-08')
-  }
+  if (ofCategory('S').some((l) => !(l.vat.rateBasisPoints > 0))) out.push('BR-S-05')
+  const groupRates = new Set(groupsOf('S').map((g) => g.rateBasisPoints))
+  const ungrouped = groupsOf('S').length > 0 && ofCategory('S').some((l) => !groupRates.has(l.vat.rateBasisPoints))
+  if (ungrouped || groupsOf('S').some((g) => g.basisCents !== linesSum('S', g.rateBasisPoints))) out.push('BR-S-08')
   if (groupsOf('S').some((g) => g.taxCents !== roundHalfAway((g.basisCents * g.rateBasisPoints) / 10000))) out.push('BR-S-09')
-  // Kategorie E: USt-IdNr. oder Steuernummer; Grundlage = Summe der Positionen, Steuer 0, Befreiungsgrund.
+  // Kategorie E: genau eine Gruppe E und nur mit Positionen E (auch mit 0,00); USt-IdNr. oder Steuernummer; Satz der
+  // Position 0; je Gruppe Grundlage = Summe der Positionen, Steuer 0, Befreiungsgrund.
+  if ((ofCategory('E').length > 0 || groupsOf('E').length > 0) && (groupsOf('E').length !== 1 || ofCategory('E').length === 0)) out.push('BR-E-01')
   if (ofCategory('E').length > 0 && !taxRegistered) out.push('BR-E-02')
-  if (inv.vatGroups.length > 0 && (ofCategory('E').length > 0 || groupsOf('E').length > 0)) {
-    if (sum(groupsOf('E').map((g) => g.basisCents)) !== sum(ofCategory('E').map((l) => l.netCents))) out.push('BR-E-08')
-  }
+  if (ofCategory('E').some((l) => l.vat.rateBasisPoints !== 0)) out.push('BR-E-05')
+  if (groupsOf('E').some((g) => g.basisCents !== linesSum('E'))) out.push('BR-E-08')
   if (groupsOf('E').some((g) => g.taxCents !== 0)) out.push('BR-E-09')
   if (groupsOf('E').some((g) => !filled(g.exemptionReason))) out.push('BR-E-10')
   return out
 }
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+// Beträge und Sätze müssen ganze Cent bzw. Hundertstel Prozent sein; sonst schriebe `money` Unsinn.
+function fractionalAmounts(inv: CiiInvoice): boolean {
+  const amounts = [
+    ...inv.lines.flatMap((l) => [l.netCents, l.vat.rateBasisPoints]),
+    ...inv.vatGroups.flatMap((g) => [g.basisCents, g.taxCents, g.rateBasisPoints]),
+    ...Object.values(inv.totals),
+  ]
+  return amounts.some((a) => !Number.isSafeInteger(a))
+}
+
+// Zeichen, die XML 1.0 nicht erlaubt (Steuerzeichen außer Tab, Zeilenvorschub, Wagenrücklauf; U+FFFE, U+FFFF; einzelne
+// Ersatzzeichen), fallen weg: Sie sind nie Inhalt, und ein Prüfprogramm lehnte die ganze Datei ab.
+const FORBIDDEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
+const esc = (s: string) => s.replace(FORBIDDEN, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const money = (cents: number) => `${cents < 0 ? '-' : ''}${Math.floor(Math.abs(cents) / 100)}.${String(Math.abs(cents) % 100).padStart(2, '0')}`
 const d102 = (iso: string) => iso.replace(/-/g, '')
 const el = (tag: string, content: string) => `<ram:${tag}>${content}</ram:${tag}>`
@@ -129,9 +155,11 @@ function lineItem(l: CiiLine): string {
   ].join(''))
 }
 
-// Das XML der Rechnung. Wirft, wenn sie eine der Geschäftsregeln verletzt (`en16931Violations`): Eine Rechnung, die ein
-// Prüfprogramm des Mieters ablehnt, schreibt Mietfuchs nicht.
+// Das XML der Rechnung. Wirft bei einem Betrag, der kein ganzer Cent ist, und wenn die Rechnung eine der geprüften
+// Geschäftsregeln verletzt (`en16931Violations`). Das deckt die Regeln ab, die diese Gestalt verletzen kann; dass ein
+// Prüfprogramm die Datei annimmt, belegt erst die Prüfung mit dem öffentlichen Prüfwerkzeug (Durchsicht, kein Test).
 export function writeCii(inv: CiiInvoice): string {
+  if (fractionalAmounts(inv)) throw new Error('E-Rechnung: Beträge müssen ganze Cent sein, Sätze ganze Hundertstel Prozent.')
   const violations = en16931Violations(inv)
   if (violations.length > 0) throw new Error(`E-Rechnung verletzt die Geschäftsregeln der EN 16931: ${violations.join(', ')}`)
   const t = inv.totals

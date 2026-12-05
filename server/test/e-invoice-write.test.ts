@@ -161,7 +161,17 @@ test('E-Rechnung schreiben: Verstöße gegen die Geschäftsregeln werfen statt e
 })
 
 // Je Regel eine verfälschte Kopie der Rechnung aus C1; gemeldet wird genau diese Regel.
-const broken: [string, (x: CiiInvoice) => void][] = [
+// Ein Fall nennt die Regel, die er verletzt; wo eine Verletzung zwangsläufig eine zweite nach sich zieht, beide.
+type Broken = [string | string[], (x: CiiInvoice) => void]
+const E0 = { category: 'E', rateBasisPoints: 0 } as const
+const exemptGroup = (basisCents: number) => ({ category: 'E' as const, rateBasisPoints: 0, basisCents, taxCents: 0, exemptionReason: 'Steuerfrei nach § 4 Nr. 12 UStG' })
+const broken: Broken[] = [
+  ['BR-02', (x) => { x.number = ' ' }],
+  ['BR-06', (x) => { x.seller.name = '' }],
+  ['BR-07', (x) => { x.buyer.name = '  ' }],
+  ['BR-25', (x) => { x.lines[0] = { ...x.lines[0], name: '' } }],
+  // Eine Kategorie, die der Typ nicht kennt, etwa aus einem älteren Stand: Die Position steht in keiner Gruppe.
+  [['BR-CO-04', 'BR-S-08'], (x) => { x.lines[0] = { ...x.lines[0], vat: { category: '' as CiiLine['vat']['category'], rateBasisPoints: 1900 } } }],
   ['BR-09', (x) => { x.seller.address = { ...x.seller.address, country: null } }],
   ['BR-11', (x) => { x.buyer.address = { ...x.buyer.address, country: null } }],
   ['BR-16', (x) => { x.lines = []; x.vatGroups = [{ ...x.vatGroups[0], basisCents: 0, taxCents: 0 }]; x.totals = { lineNet: 0, taxExclusive: 0, tax: 0, taxInclusive: 0, prepaid: 0, payable: 0 } }],
@@ -170,7 +180,23 @@ const broken: [string, (x: CiiInvoice) => void][] = [
   ['BR-CO-14', (x) => { x.totals = { ...x.totals, tax: 43701, taxInclusive: 273701, payable: -11899 } }],
   ['BR-CO-15', (x) => { x.totals = { ...x.totals, taxInclusive: 273701, payable: -11899 } }],
   ['BR-CO-16', (x) => { x.totals = { ...x.totals, payable: -11800 } }],
-  ['BR-CO-18', (x) => { x.vatGroups = []; x.totals = { ...x.totals, tax: 0, taxInclusive: 230000, payable: -55600 } }],
+  [['BR-CO-18', 'BR-S-01'], (x) => { x.vatGroups = []; x.totals = { ...x.totals, tax: 0, taxInclusive: 230000, payable: -55600 } }],
+  // Auch bei einer Nettosumme von 0 fehlt die Gruppe.
+  [['BR-CO-18', 'BR-S-01'], (x) => { x.lines = [sLine('1', 'Ausgleich', 0)]; x.vatGroups = []; x.totals = { lineNet: 0, taxExclusive: 0, tax: 0, taxInclusive: 0, prepaid: 0, payable: 0 } }],
+  ['BR-S-01', (x) => {
+    x.lines = [sLine('1', 'Ausgleich', 0), { id: '2', name: 'Hauswart, steuerfreier Teil', netCents: 47600, vat: E0 }]
+    x.vatGroups = [exemptGroup(47600)]
+    x.totals = { lineNet: 47600, taxExclusive: 47600, tax: 0, taxInclusive: 47600, prepaid: 285600, payable: -238000 }
+  }],
+  ['BR-S-05', (x) => {
+    x.lines = x.lines.map((l) => ({ ...l, vat: { category: 'S', rateBasisPoints: 0 } }))
+    x.vatGroups = [{ ...x.vatGroups[0], rateBasisPoints: 0, taxCents: 0 }]
+    x.totals = { ...x.totals, tax: 0, taxInclusive: 230000, payable: -55600 }
+  }],
+  // Zwei Gruppen desselben Satzes: Jede muss für sich die Summe der Positionen tragen.
+  ['BR-S-08', (x) => { x.vatGroups = [{ ...x.vatGroups[0], basisCents: 115000, taxCents: 21850 }, { ...x.vatGroups[0], basisCents: 115000, taxCents: 21850 }] }],
+  // Eine Gruppe E ohne Position E, auch mit Grundlage 0.
+  ['BR-E-01', (x) => { x.vatGroups = [...x.vatGroups, exemptGroup(0)] }],
   ['BR-CO-25', (x) => { x.totals = { ...x.totals, prepaid: 200000, payable: 73700 } }],
   ['BR-CO-26', (x) => { x.seller = { ...x.seller, id: null } }],
   ['BR-S-02', (x) => { x.seller = { ...x.seller, taxNumber: null } }],
@@ -187,7 +213,10 @@ function g1(): CiiInvoice {
     totals: { lineNet: 47600, taxExclusive: 47600, tax: 0, taxInclusive: 47600, prepaid: 50000, payable: -2400 },
   }
 }
-const brokenExempt: [string, (x: CiiInvoice) => void][] = [
+const brokenExempt: Broken[] = [
+  [['BR-E-01', 'BR-E-08'], (x) => { x.vatGroups = [exemptGroup(23800), exemptGroup(23800)] }],
+  ['BR-E-05', (x) => { x.lines[0] = { ...x.lines[0], vat: { category: 'E', rateBasisPoints: 700 } } }],
+  ['BR-CO-17', (x) => { x.vatGroups[0] = { ...x.vatGroups[0], rateBasisPoints: 700 } }],
   ['BR-E-02', (x) => { x.seller = { ...x.seller, taxNumber: null } }],
   ['BR-E-08', (x) => { x.vatGroups[0] = { ...x.vatGroups[0], basisCents: 47500 } }],
   ['BR-E-09', (x) => { x.vatGroups[0] = { ...x.vatGroups[0], taxCents: 100 }; x.totals = { ...x.totals, tax: 100, taxInclusive: 47700, payable: -2300 } }],
@@ -200,11 +229,11 @@ test('Geschäftsregeln: die Rechnungen aus C1 und G1 verletzen keine', () => {
 })
 
 for (const [base, cases] of [[c1, broken], [g1, brokenExempt]] as const) {
-  for (const [rule, spoil] of cases) {
-    test(`Geschäftsregeln: ${rule} einzeln verletzt`, () => {
+  for (const [i, [rule, spoil]] of cases.entries()) {
+    test(`Geschäftsregeln: ${[rule].flat().join(' und ')} verletzt (${base.name}, Fall ${i + 1})`, () => {
       const x = structuredClone(base())
       spoil(x)
-      assert.deepEqual(en16931Violations(x), [rule])
+      assert.deepEqual(en16931Violations(x), [rule].flat())
     })
   }
 }
@@ -217,12 +246,11 @@ test('Geschäftsregeln: USt-IdNr. genügt für BR-CO-26 und BR-S-02', () => {
   assert.equal(read.sellerVatId, 'DE123456789')
 })
 
-test('Geschäftsregeln: Steuer der Gruppe kaufmännisch gerundet, auch bei einer Gutschrift', () => {
+test('Geschäftsregeln: Steuer der Gruppe kaufmännisch gerundet, auch bei negativer Position und Grundlage', () => {
   // 0,50 € netto zu 19 % = 0,095 € → 0,10 €; gespiegelt −0,10 €.
   for (const sign of [1, -1]) {
     const x: CiiInvoice = {
       ...c1(),
-      typeCode: '381',
       lines: [sLine('1', 'Rest', 50 * sign)],
       vatGroups: [{ category: 'S', rateBasisPoints: 1900, basisCents: 50 * sign, taxCents: 10 * sign, exemptionReason: null }],
       totals: { lineNet: 50 * sign, taxExclusive: 50 * sign, tax: 10 * sign, taxInclusive: 60 * sign, prepaid: 0, payable: 60 * sign },
@@ -230,4 +258,25 @@ test('Geschäftsregeln: Steuer der Gruppe kaufmännisch gerundet, auch bei einer
     }
     assert.deepEqual(en16931Violations(x), [], String(sign))
   }
+})
+
+test('E-Rechnung schreiben: Steuerzeichen, die XML verbietet, fallen weg', () => {
+  const x = c1()
+  x.buyer = { ...x.buyer, name: 'Feinkost\u0001 Muster\u001F GmbH' }
+  x.notes = ['Zeile\u000Bmit\u0000Steuerzeichen']
+  const xml = writeCii(x)
+  assert.doesNotMatch(xml, /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/)
+  const read = readModel(xml, 'cii')
+  assert.deepEqual(read.unreadable, [])
+  assert.equal(read.buyer, 'Feinkost Muster GmbH')
+  assert.deepEqual(read.notes, ['ZeilemitSteuerzeichen'])
+})
+
+test('E-Rechnung schreiben: ein Betrag, der kein ganzer Cent ist, wird abgelehnt', () => {
+  const x = c1()
+  x.lines[0] = { ...x.lines[0], netCents: 50000.5 }
+  assert.throws(() => writeCii(x), /ganze Cent/)
+  const y = c1()
+  y.vatGroups[0] = { ...y.vatGroups[0], rateBasisPoints: 1900.5 }
+  assert.throws(() => writeCii(y), /ganze Cent/)
 })
