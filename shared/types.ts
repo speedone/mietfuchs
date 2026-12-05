@@ -1607,6 +1607,11 @@ export type Statement = {
   // Art der Einheit am Ende des Zeitraums (#316, shared/unitKind.ts), nur wenn gewählt: Gewerbe, Stellplatz und Lager
   // bekommen kein Anschreiben nach § 560 BGB und Gewerbe keine Bescheinigung nach § 35a EStG. Ohne Wahl fehlt das Feld.
   unitKind?: UnitKind
+  // Was der Mieter trägt, netto, steuerfrei und mit Steuer (#316, Spezifikation 5.5). Noch ohne Erzeuger (ab Plan S1-5);
+  // Leser nehmen `chargeOf` aus shared/vat.ts, das für einen Stand ohne das Feld aus den alten Feldern liest.
+  charge?: StatementCharge
+  // Die ausgestellte Rechnung zu dieser Abrechnung (#316, 5.6, 5.7). Noch ohne Erzeuger (ab Plan S1-7).
+  invoice?: StatementInvoice
   persons: number
   days: number
   // Personentage des Zeitraums: die Rechengrundlage des Personenschlüssels. `basisText` der

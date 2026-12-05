@@ -492,6 +492,16 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     vor dem PR, der den Leser ändert**: `suggestWithSettlement`, `compareWithFrozen`, die Übersichts-CSV, die
     Forderungen, der Bestand des Praxislaufs und die Mieterhöhung. Goldens der Umsatzsteuer: vat-golden.test.ts
     (server/testing/vatCases.ts).
+  - **Regeln der Umsatzsteuer in shared/** (#316, S1-3, noch ohne Aufrufer in der Abrechnung): Sätze im Register
+    (`ustg.standard-rate` rechnet jetzt und ist kein `checkOnly` mehr, `ustg.reduced-rate`, `ustdv.small-invoice-limit`;
+    beide Sätze in `NEVER_OVERRIDABLE`, server/src/db/lawOverrides.ts). Soll mit Steuer je Bestandteil
+    (`monthSollWithVat`, `vatOfRate` in shared/monthRate.ts: erst die Rate nach Tagen, dann die Steuer; ohne Behandlung ist
+    `monthSoll` unverändert). In shared/vat.ts: `vatInPaid` (Steuer im Gezahlten kumulativ, auch für den Saldo
+    `settlement:<Zeitraum>`), `monthWeights`, `splitCharge` (Teilung nach 6.1 Nr. 3 und 3a: steuerpflichtig brutto
+    gerundet, steuerfrei als Rest, Vorsteuer begrenzt, Netto je Satz mit `largestRemainder`, ohne Zuschlag
+    herausgerechnet), `chargeOf` (alter Stand ohne `charge`), `eInvoiceDue`. Rechnungsnummer und Kurzzeichen in
+    shared/invoiceNumber.ts. `compareText` und `largestRemainder` stehen dafür in shared/apportion.ts;
+    server/src/apportion.ts reicht sie weiter.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still

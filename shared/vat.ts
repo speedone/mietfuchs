@@ -21,9 +21,19 @@
 // Rückfall sagt es; `wouldBeRate` ist dann 0, weil kein Satz bekannt ist.
 //
 // Den Status eines Objekts mit eigenem Status löst der Aufrufer auf und reicht ihn als `status` herein.
-import type { LandlordVatStatus, MonthVat, TenancyVatStep, UnitKind, VatConfirmation, VatFallback } from './types.ts'
-import { ustgStandardRate } from './law/ustg.ts'
+//
+// Dazu (Plan S1-3.2) die Regeln, die Mietkonto, Abrechnung, Steuer und Rechnung gleich sehen müssen: die Steuer im
+// Gezahlten (`vatInPaid`), die Gewichte der Monate (`monthWeights`), die Teilung der Kosten eines Mieters mit
+// Umsatzsteuer (`splitCharge`, Spezifikation 6.1 Nr. 3 und 3a), das Feld eines alten Stands (`chargeOf`) und ob eine
+// E-Rechnung nötig ist (`eInvoiceDue`). Das Soll je Bestandteil mit Steuer steht in shared/monthRate.ts
+// (`monthSollWithVat`, `vatOfRate`) und wird hier weitergereicht.
+import type { LandlordVatStatus, MonthVat, Statement, StatementCharge, TenancyVatStep, UnitKind, VatByRate, VatConfirmation, VatFallback } from './types.ts'
+import { ustgSmallInvoiceLimit, ustgStandardRate } from './law/ustg.ts'
 import { coversDate, valueAt } from './law/register.ts'
+import { largestRemainder } from './apportion.ts'
+import { overlapDays } from './monthRate.ts'
+
+export { monthSollWithVat, vatOfRate, type MonthSollVat } from './monthRate.ts'
 
 export type VatTenancyInput = { vat?: readonly TenancyVatStep[]; vatConfirmations?: readonly VatConfirmation[] }
 
@@ -70,4 +80,181 @@ export function vatTreatmentAt(t: VatTenancyInput, unitKind: UnitKind | null, st
     if (answer === 'partial') return exempt('option-partial')
   }
   return { month, taxable: true, rate: standard, share: 1, onTop: step.onTop, fallback: null, wouldBeRate: standard }
+}
+
+// ---------- Steuer im Gezahlten (Spezifikation 5.4, Plan S1-3.2, E16) ----------
+
+// Ein gezahlter Betrag, der einem Monat und Bestandteil zugeordnet ist (aus der Tilgung, rentAllocation.ts). `month` ist
+// der Schlüssel des Solls: ein Monat 'JJJJ-MM' oder für den Saldo einer Abrechnung `settlement:<Zeitraum>` mit dem
+// Bestandteil `balance` (E16). `null`: nicht zugeordnet (Überzahlung, Rest).
+export type PaidSlice = { paidOn: string; month: string | null; component: string; cents: number }
+// Das Soll eines Schlüssels brutto und die Steuer darin, je Bestandteil. `MonthSollVat` passt; für den Saldo einer
+// Abrechnung `{ gross: { balance: charge.balance.grossCents }, vat: { balance: charge.balance.vatCents } }`.
+export type SollVat = { gross: Readonly<Partial<Record<string, number>>>; vat: Readonly<Partial<Record<string, number>>> }
+
+// Die Steuer im Gezahlten, je Scheibe (#769, Spezifikation 5.4). Je Schlüssel und Bestandteil kumulativ nach dem Tag der
+// Zahlung: Nach dem bisher Gezahlten p steckt darin round(p × Steuer / Brutto); eine Scheibe trägt den Zuwachs. So
+// ergeben die Scheiben zusammen genau die Steuer des Solls, wenn das Soll bezahlt ist, und eine Rücknahme nimmt ihre
+// Steuer zurück. Ohne Schlüssel oder ohne Soll für den Bestandteil: 0. Die Steuer gehört zum Tag der Zahlung (UStAE
+// 17.1 Abs. 2 Satz 4, E16), auch beim Saldo einer Abrechnung; einen Wert mit dem Datum der Abrechnung gibt es nicht.
+// Zahlungen desselben Tages zählen in der Reihenfolge der Eingabe; die Ausgabe hat die Reihenfolge der Eingabe.
+export function vatInPaid(slices: readonly PaidSlice[], soll: ReadonlyMap<string, SollVat>): (PaidSlice & { vatCents: number })[] {
+  const out: (PaidSlice & { vatCents: number })[] = slices.map((x) => ({ ...x, vatCents: 0 }))
+  const order = slices.map((_, i) => i).sort((a, b) => {
+    const pa = slices[a]?.paidOn ?? ''
+    const pb = slices[b]?.paidOn ?? ''
+    return pa < pb ? -1 : pa > pb ? 1 : a - b
+  })
+  const paid = new Map<string, { cents: number; vat: number }>()
+  for (const i of order) {
+    const x = slices[i]
+    const target = out[i]
+    if (!x || !target || x.month === null) continue
+    const s = soll.get(x.month)
+    const gross = s?.gross[x.component] ?? 0
+    const vat = s?.vat[x.component] ?? 0
+    if (gross === 0 || vat === 0) continue
+    const key = `${x.month}|${x.component}`
+    const before = paid.get(key) ?? { cents: 0, vat: 0 }
+    const cents = before.cents + x.cents
+    const cumulative = roundHalfAway((cents * vat) / gross)
+    target.vatCents = cumulative - before.vat
+    paid.set(key, { cents, vat: cumulative })
+  }
+  return out
+}
+
+// ---------- Gewichte der Monate ----------
+
+const lastDayOf = (month: string): string => {
+  const days = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
+  return `${month}-${String(days).padStart(2, '0')}`
+}
+const nextMonth = (month: string): string => {
+  const y = Number(month.slice(0, 4))
+  const m = Number(month.slice(5, 7))
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
+}
+
+// Je Monat des Zeitraums `from`..`to` (ISO-Tage, inklusiv) das Gewicht des Mietverhältnisses darin: Tage im
+// Mietverhältnis und im Zeitraum durch die Tage des Kalendermonats (wie `monthShare`, #311). Monate ohne Tag fehlen. Die
+// Teilung (`splitCharge`) nimmt die Gewichte als f nach Monaten (Spezifikation 2.3, Rz. 24; eine Option ab dem 15.
+// zählt den Monat mit 17/31, Auslegung wie `monthShare`).
+export function monthWeights(t: { start: string; end: string | null }, from: string, to: string): { month: string; weight: number }[] {
+  const out: { month: string; weight: number }[] = []
+  const last = to.slice(0, 7)
+  for (let month = from.slice(0, 7); month <= last; month = nextMonth(month)) {
+    const first = `${month}-01`
+    const end = lastDayOf(month)
+    const days = overlapDays(t.start, t.end, first < from ? from : first, end > to ? to : end)
+    if (days > 0) out.push({ month, weight: days / Number(end.slice(8, 10)) })
+  }
+  return out
+}
+
+// ---------- Teilung der Kosten eines Mieters (Spezifikation 6.1 Nr. 3 und 3a, siebte Fassung; Plan E21, E24) ----------
+
+// Kaufmännisch gerundet, für negative Beträge spiegelbildlich (wie `vatOfRate`).
+const roundHalfAway = (x: number): number => Math.sign(x) * Math.round(Math.abs(x))
+
+// Eine Zeile der Abrechnung: Anteil brutto und die Steuer darin (`distributeWithinShares`).
+export type ChargeRow = { shareCents: number; inputVatCents: number }
+export type ChargeSplit = Pick<StatementCharge, 'costsCents' | 'netCents' | 'exemptCents' | 'outputVatCents' | 'assignedInputVatCents' | 'byRate'>
+
+// Die Teilung der Kosten eines Mieters in steuerpflichtig und steuerfrei, und die Steuer darauf, **einmal je
+// Abrechnung** (6.1 Nr. 3, siebte Fassung; E24). f = Σ Gewichte der steuerpflichtigen Monate (mal `share`) / Σ Gewichte:
+//
+// - steuerpflichtig brutto B = round(f × Σ Anteile), steuerfrei = Σ Anteile − B (Rest, nicht eigens gerundet);
+// - zugeordnete Vorsteuer V = round(f × Σ Steuer darin), höchstens B; steuerpflichtig netto N = B − V.
+//   So wird kein Betrag negativ: Bei 101 Cent ohne Steuer und f = 1/2 sind es 51 + 50, Vorsteuer 0 (vorher 51 + 51 und
+//   −1 Cent). G1 bleibt 1.252,00 / 102,00 / 1.150,00.
+// - Je Satz r wird N (und B) nach den Gewichten der Monate mit diesem Satz mit dem Restcent-Verfahren geteilt
+//   (`largestRemainder`, Satzwechsel G3). Ausgangssteuer einmal je Satz, kaufmännisch (6.1 Nr. 4):
+//   bei `onTop: 'yes'` round(N_r × r / 100); sonst (Zuschlag nicht vereinbart, E21, 6.1 Nr. 3a) kommt keine Steuer hinzu,
+//   sie wird aus B_r herausgerechnet, round(B_r × r / (100 + r)) (UStAE 10.1 Abs. 3 Satz 4), netto ist B_r − Steuer, und
+//   der Mieter trägt Σ Anteile wie bisher.
+// - Kosten = netto + steuerfrei + Steuer.
+//
+// Alle Sätze tragen den Satz der Hauptleistung des Monats, auch wenn eine Eingangsrechnung 7 % trägt (E15). Ohne
+// steuerpflichtigen Monat: Kosten = Σ Anteile, alles steuerfrei, alle Steuerfelder 0 (wie `chargeOf`).
+export function splitCharge(rows: readonly ChargeRow[], months: readonly { weight: number; vat: MonthVat }[]): ChargeSplit {
+  const sum = rows.reduce((a, r) => a + r.shareCents, 0)
+  const tax = rows.reduce((a, r) => a + r.inputVatCents, 0)
+  const total = months.reduce((a, m) => a + m.weight, 0)
+  // Gruppen der steuerpflichtigen Monate nach Satz und Zuschlag, in fester Reihenfolge (Satz, dann `yes` vor anderen).
+  const groups = new Map<string, { rate: number; onTop: boolean; weight: number }>()
+  for (const m of months) {
+    if (!m.vat.taxable || m.vat.rate === 0 || m.weight <= 0) continue
+    const onTop = m.vat.onTop === 'yes'
+    const key = `${String(m.vat.rate).padStart(6, '0')}|${onTop ? 'a' : 'b'}`
+    const g = groups.get(key) ?? { rate: m.vat.rate, onTop, weight: 0 }
+    g.weight += m.weight * Math.min(1, Math.max(0, m.vat.share))
+    groups.set(key, g)
+  }
+  const keys = [...groups.keys()].sort()
+  const taxedWeight = keys.reduce((a, k) => a + (groups.get(k)?.weight ?? 0), 0)
+  if (total <= 0 || taxedWeight <= 0) return { costsCents: sum, netCents: 0, exemptCents: sum, outputVatCents: 0, assignedInputVatCents: 0, byRate: [] }
+  const f = Math.min(1, taxedWeight / total)
+  const taxable = roundHalfAway(f * sum)
+  const exempt = sum - taxable
+  const assignedRaw = roundHalfAway(f * tax)
+  const assigned = taxable >= 0 ? Math.min(assignedRaw, taxable) : Math.max(assignedRaw, taxable)
+  const net = taxable - assigned
+  const weights = keys.map((k) => groups.get(k)?.weight ?? 0)
+  const netParts = largestRemainder(net, weights.map((w) => (net * w) / taxedWeight), keys)
+  const grossParts = largestRemainder(taxable, weights.map((w) => (taxable * w) / taxedWeight), keys)
+  const byRate = new Map<number, VatByRate>()
+  let costs = exempt
+  keys.forEach((k, i) => {
+    const g = groups.get(k)
+    if (!g) return
+    let n: number
+    let v: number
+    if (g.onTop) {
+      n = netParts[i] ?? 0
+      v = roundHalfAway((n * g.rate) / 100)
+      costs += n + v
+    } else {
+      const b = grossParts[i] ?? 0
+      v = roundHalfAway((b * g.rate) / (100 + g.rate))
+      n = b - v
+      costs += b
+    }
+    const r = byRate.get(g.rate) ?? { rate: g.rate, netCents: 0, vatCents: 0 }
+    r.netCents += n
+    r.vatCents += v
+    byRate.set(g.rate, r)
+  })
+  const list = [...byRate.values()].sort((a, b) => a.rate - b.rate)
+  return {
+    costsCents: costs,
+    netCents: list.reduce((a, r) => a + r.netCents, 0),
+    exemptCents: exempt,
+    outputVatCents: list.reduce((a, r) => a + r.vatCents, 0),
+    assignedInputVatCents: assigned,
+    byRate: list,
+  }
+}
+
+// ---------- Ein Feld für das, was der Mieter trägt (Spezifikation 5.5) ----------
+
+// `Statement.charge`, oder für einen Stand ohne das Feld (alter Abschluss, Format 1) aus den alten Feldern: alles
+// steuerfrei, Kosten = `totalShareCents`, Vorauszahlung und Saldo brutto = netto, alle Steuerfelder 0, `invoiced` false.
+// So lesen alle Leser nur dieses eine Feld (M12).
+export function chargeOf(st: Pick<Statement, 'totalShareCents' | 'prepaymentCents' | 'balanceCents'> & { charge?: StatementCharge }): StatementCharge {
+  if (st.charge) return st.charge
+  return {
+    costsCents: st.totalShareCents, netCents: 0, exemptCents: st.totalShareCents, outputVatCents: 0, assignedInputVatCents: 0, byRate: [],
+    prepayment: { grossCents: st.prepaymentCents, netCents: st.prepaymentCents, vatCents: 0, invoiced: false },
+    balance: { grossCents: st.balanceCents, netCents: st.balanceCents, vatCents: 0 },
+  }
+}
+
+// Ob eine Abrechnung als E-Rechnung ausgestellt werden muss (Plan E7): steuerpflichtig, nicht vom Kleinunternehmer und
+// mit einem Gesamtbetrag über der Grenze der Kleinbetragsrechnung (§ 33 Satz 1 und 4 UStDV, `ustgSmallInvoiceLimit` am
+// Tag der Ausstellung). Maßgeblich ist der Gesamtbetrag (`costsCents`), nicht der Saldo nach den Vorauszahlungen.
+// Darüber immer E-Rechnung, auch wo § 27 Abs. 38 UStG noch eine sonstige erlaubt (E7).
+export function eInvoiceDue(charge: StatementCharge, taxable: boolean, smallBusiness: boolean, issuedOn: string): boolean {
+  if (!taxable || smallBusiness) return false
+  return charge.costsCents > valueAt(ustgSmallInvoiceLimit, issuedOn) * 100
 }
