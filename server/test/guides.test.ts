@@ -15,7 +15,10 @@
 // <Term> mitten im Satz, ein `{year}` im Knopf); solche Stellen zitiert die Anleitung nicht. HTML-
 // Entitäten im JSX-Text werden vor dem Vergleich aufgelöst (`&amp;` ist `&`).
 
-import { calendarPeriod, periodKey, periodOfKey } from '../../shared/period.ts'
+import { calendarPeriod, calendarYearPeriod, periodKey, periodOfKey } from '../../shared/period.ts'
+import { dutiesOf } from '../../shared/maintenance/duties.ts'
+import { din14676Inspection, din14676Replacement } from '../../shared/law/maintenance.ts'
+import { germanDate, onlyVersion } from '../../shared/law/register.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -65,7 +68,7 @@ const CLOSED_ISSUES: readonly number[] = [97, 99, 210, 218]
 // ---------- Aufbau ----------
 
 test('Anleitungen: die Vermietungsarten aus #164 und der Abrechnungszeitraum (#208), jede mit allen fünf Abschnitten', () => {
-  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup'])
+  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup', 'smokeAlarms'])
   const titles = ids.map((id) => GUIDES[id].title)
   assert.equal(new Set(titles).size, titles.length, 'doppelter Titel')
   for (const id of ids) {
@@ -775,6 +778,28 @@ const checks: Record<GuideId, () => void | Promise<void>> = {
     for (const text of [GUIDES.backup.caveats.map((c) => c.text).join(' '), visible(GLOSSARY.backup)]) {
       for (const part of ['API-Schlüssel', 'Passwort der Anmeldung', 'Zertifikat', 'automatischen Sicherungen']) assert.ok(text.includes(part), `${part} fehlt`)
     }
+  },
+  // Rauchwarnmelder (#801, Praxisrunde A): Termine aus `dutiesOf` mit dem Abstand aus dem Register, Austausch aus dem
+  // Register, der Anteil je Wohnung aus der Berechnung mit dem Schlüssel nach Anzahl der Geräte.
+  smokeAlarms: () => {
+    const units = ['a', 'b', 'c', 'd', 'e', 'f']
+    const eq = { id: 'e1', propertyId: 'p', unitId: 'a', kind: 'smokeAlarm' as const, label: 'Rauchwarnmelder', quantity: 2, installedOn: '2020' }
+    const d = dutiesOf(eq, { property: { kind: 'mfh', state: null }, unitCount: 6, done: { 'smokeAlarm.inspection': { on: '2026-01-15' } }, settings: {} })
+      .find((x) => x.dutyKey === 'smokeAlarm.inspection') ?? assert.fail('keine Wartung')
+    const insp = onlyVersion(din14676Inspection).value
+    const repl = onlyVersion(din14676Replacement).value
+    const src = {
+      properties: [{ id: 'p', kind: 'mfh', cableBuiltBeforeDec2021: null, periodRules: CALENDAR_RULES }],
+      units: units.map((u) => ({ id: u, propertyId: 'p', name: u, areaM2: 50, participates: true })),
+      tenancies: units.map((u) => tenancy(`t${u}`, u)),
+      costItems: [{ id: 'w', propertyId: 'p', period: calendarPeriod(2025), category: 'Sonstige Betriebskosten', description: 'Wartung', amountCents: 7500, key: 'devices', deviceKind: 'smokeAlarm', keyAgreedTenancyIds: units.map((u) => `t${u}`), namedTenancyIds: units.map((u) => `t${u}`) }],
+      meters: [], readings: [], payments: [], closedSettlements: [], heatingPlants: [],
+      equipment: units.map((u, i) => ({ ...eq, id: `e${i}`, unitId: u, removedOn: null, ownership: null, responsible: null, installedOn: '2018' })),
+    } as Parameters<typeof snapshotFor>[0]
+    const r = computeSettlement(snapshotFor(src, 'p', calendarYearPeriod(2025)))
+    inOrder(GUIDES.smokeAlarms.example, ['2 Meldern', '15.01.2026', `${insp.months} Monaten`, germanDate(d.nextDue ?? ''), `${insp.months + insp.graceMonths} Monaten`,
+      germanDate(d.latestDue ?? ''), '75,00 €', '2 von 12', eur(share(r, 'ta', 'w')), `${repl.years} Jahren`], 'smokeAlarms')
+    assert.deepEqual(units.map((u) => share(r, `t${u}`, 'w')), Array(6).fill(1250))
   },
 }
 

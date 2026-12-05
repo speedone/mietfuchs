@@ -39,7 +39,7 @@ const HEAT_PUMP_FROM = germanDate(hkvRenewableExemption.versions.find((v) => v.v
 
 // Die Seiten, auf die eine Anleitung springen kann. Dieselben Kennungen wie die Navigation;
 // client/src/nav.ts prüft beim Übersetzen, dass jede davon dort vorkommt.
-export const GUIDE_PAGES = ['stammdaten', 'zaehler', 'kosten', 'mietkonto', 'kontoauszug', 'heizkosten', 'abrechnung', 'steuer', 'einstellungen', 'belege'] as const
+export const GUIDE_PAGES = ['stammdaten', 'zaehler', 'kosten', 'mietkonto', 'kontoauszug', 'heizkosten', 'abrechnung', 'steuer', 'einstellungen', 'belege', 'wartung'] as const
 export type GuidePage = (typeof GUIDE_PAGES)[number]
 
 // Die Ansichten der Seite Belege (#490); dieselben wie `BelegeView` in client/src/nav.ts.
@@ -879,6 +879,35 @@ const GUIDE_DATA = {
       { text: 'Einzelne Angaben lassen sich aus einem Backup nicht zurückholen; eingespielt wird immer der ganze Stand.' },
     ],
     terms: ['backup'],
+  },
+  // #801, Praxisrunde A: Rauchwarnmelder vom Anlegen über die Wartung durch eine Firma bis zur Umlage. Fristen nur als
+  // Empfehlung aus dem Register (DIN 14676-1), Rechtliches mit Fundstelle wie im Lexikon (`smokeDetectors`).
+  smokeAlarms: {
+    group: 'property',
+    title: 'Rauchwarnmelder erfassen, warten, umlegen',
+    applies: 'In Ihren Wohnungen hängen Rauchwarnmelder, und Sie lassen sie warten, selbst oder von einer Firma. Sie möchten sehen, wann die nächste Prüfung ansteht, eine erledigte Wartung für alle Wohnungen in einem Schritt eintragen und die Kosten auf die Mieter verteilen.',
+    steps: [
+      { page: 'stammdaten', text: 'Legen Sie zuerst die Wohnungen an. Ohne Wohnungen bietet die Seite „Ausstattung & Wartung“ nur den Weg dorthin.' },
+      { page: 'wartung', text: 'Klicken Sie auf der Seite „Ausstattung & Wartung“ auf „+ Rauchwarnmelder für alle Wohnungen anlegen“. Tragen Sie je Wohnung die Anzahl der Melder ein (leer heißt keine), unter „Eingebaut seit (Jahr genügt)“ das Jahr und unter „Wann zuletzt geprüft bzw. gewartet?“ den Tag der letzten Wartung, wenn Sie ihn kennen. Dann „Anlegen“.' },
+      { page: 'wartung', text: 'Im Reiter „Prüfungen“ steht die Wartung der Melder in einer Zeile für alle Wohnungen; „Wohnungen zeigen“ klappt sie auf. Kennen Sie den Tag der letzten Wartung nicht, steht sie ruhig unter „Datum der letzten Prüfung fehlt“, und das Cockpit mahnt nicht.' },
+      { page: 'wartung', text: 'Hat die Firma alle Melder geprüft, klicken Sie in der Zeile auf „Erledigt eintragen“. Das Fenster „Arbeit“ ist vorbelegt: Art, heute als Tag und unter „Erledigt die Prüfung für“ alle Melder dieser Art. Tragen Sie die Firma ein, passen Sie den Tag an und klicken Sie auf „Anlegen“.' },
+      { page: 'wartung', text: 'Werden Melder ersetzt, wählen Sie im Menü „Mehr“ der Zeile „Erneuern“ und tragen den Tag unter „Eingebaut am“ ein. Die alten gelten am Tag davor als ausgebaut, der Verlauf bleibt sichtbar.' },
+      { page: 'kosten', text: 'Die Rechnung der Wartung erfassen Sie auf der Seite Kosten als „Sonstige Betriebskosten“ mit dem Schlüssel „nach Anzahl der Geräte“ und der Art Rauchwarnmelder. Jede Wohnung trägt dann nach der Zahl ihrer Melder.' },
+    ],
+    result: [
+      'Je Wohnung und Haus eine Zeile mit Anzahl, „Seit“ und Eigentum; im Reiter „Prüfungen“ der nächste Termin, gleiche Prüfungen mehrerer Wohnungen zusammengefasst.',
+      'Eine eingetragene Arbeit gilt als letzte Prüfung jedes gewählten Melders; der nächste Termin rückt für alle weiter. Im Cockpit steht unter „Demnächst fällig“ eine Zeile für alle Wohnungen.',
+      'In der Abrechnung nennt jede Zeile, wie viele von wie vielen Meldern auf die Wohnung entfallen, tagesgenau aus Einbau und Ausbau.',
+    ],
+    example: 'Sechs Wohnungen mit je 2 Meldern, also 12. Die Firma wartet alle am 15.01.2026, eingetragen mit einer Arbeit. Der nächste Termin ist nach 12 Monaten am 15.01.2027, spätestens nach 15 Monaten am 15.04.2027. Die Rechnung über 75,00 € nach Anzahl der Geräte: Jede Wohnung trägt 2 von 12, also 12,50 €. Den Austausch empfiehlt die Norm nach 10 Jahren.',
+    caveats: [
+      { text: 'Die Abstände für Wartung und Austausch sind Empfehlungen der DIN 14676-1, keine gesetzliche Frist. Ob und wie oft Sie prüfen müssen, regelt die Bauordnung Ihres Landes; das Fenster für alle Wohnungen nennt, was sie verlangt.' },
+      { text: 'Die Miete von Rauchwarnmeldern ist nicht umlagefähig, die Wartung nur als sonstige Betriebskosten, wenn der Mietvertrag sie nennt. Nennt die Rechnung Miete und Wartung, erfassen Sie die Miete als eigene Position „Nicht umlagefähig“.', norm: '§ 2 Nr. 17 BetrKV; BGH, Urteil vom 11.05.2022, VIII ZR 379/20; BGH, Urteil vom 05.10.2022, VIII ZR 117/21' },
+    ],
+    gaps: [
+      { text: 'Ein Protokoll der Firma liest Mietfuchs nicht aus; legen Sie es als Dokument an der Arbeit ab.' },
+    ],
+    terms: ['smokeDetectors', 'equipment', 'inspectionDuty', 'deviceKey', 'work'],
   },
 } satisfies Record<string, Guide>
 
