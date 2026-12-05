@@ -1778,6 +1778,13 @@ Eine Rechnung landet genau einmal in den Kosten, weil **der Server bucht, nicht 
   `kept: true` und Grund `e-invoice`. `GET /api/e-invoice/:file` liefert `EInvoiceView` (Modell in shared/types.ts) für
   die Rechnungsansicht `?e-rechnung=` der Oberfläche (client/src/eInvoiceView.ts, Links über `receiptHref`), die auch die
   Seiten für Vorschau, Belegkopien und Mappe setzt (client/src/eInvoicePdf.ts).
+  **Schreiben** (#316, Stufe 0, noch ohne Aufrufer): `writeCii` in [eInvoice/write.ts](eInvoice/write.ts) schreibt eine
+  Rechnung im Kernformat der EN 16931 in CII (`EN16931_SPEC_ID`), Elemente in der Reihenfolge des Schemas, und wirft bei
+  einem Betrag, der kein ganzer Cent ist, und bei jedem Verstoß aus `en16931Violations` (BR-02, -06, -07, -09, -11, -16,
+  -25, BR-CO-04, -10, -13, -14, -15, -16, -17 für Gruppen E, -18, -25, -26, BR-S-01, -02, -05, -08, -09, BR-E-01, -02,
+  -05, -08, -09, -10; Texte aus dem Schematron der CII). Steuerzeichen, die XML verbietet, fallen beim Schreiben weg. BR-CO-26 verlangt Kennung (BT-29) oder USt-IdNr. (BT-31); die Steuernummer (BT-32)
+  genügt nur für BR-S-02/BR-E-02. Gegenprobe ist `readModel`, der dafür BT-22, BT-24, BT-32 und BT-120 liest
+  (e-invoice-write.test.ts); die Prüfung mit einem öffentlichen Prüfwerkzeug gehört in die Durchsicht, nie in einen Test.
 - **Oberfläche**: im Eingang der Seite Belege (seit #765 die einzige Ablage, die Seite Kosten verweist dorthin)
   ([AssessmentReview.tsx](../../client/src/components/AssessmentReview.tsx), Logik in
   [client/src/assessment.ts](../../client/src/assessment.ts), Warteschlange `useEvaluationQueue`).

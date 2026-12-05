@@ -4361,8 +4361,9 @@ export type EInvoiceLine = {
 // Ein Abschlag (BG-20, `charge: false`) oder Zuschlag (BG-21) auf Dokumentebene, netto.
 export type EInvoiceDocCharge = { charge: boolean; cents: number; reason: string | null; vat: VatKey }
 
-// Eine Zeile der Umsatzsteuer-Aufschlüsselung (BG-23): BT-116 und BT-117.
-export type EInvoiceVatGroup = { vat: VatKey; basisCents: number; taxCents: number }
+// Eine Zeile der Umsatzsteuer-Aufschlüsselung (BG-23): BT-116 und BT-117, dazu der Befreiungsgrund als Text (BT-120),
+// den die eigene E-Rechnung für den steuerfreien Teil schreibt (#316).
+export type EInvoiceVatGroup = { vat: VatKey; basisCents: number; taxCents: number; exemptionReason: string | null }
 
 export type EInvoiceTotals = {
   lineNet: number | null        // BT-106
@@ -4390,6 +4391,7 @@ export type EInvoice = {
   seller: string | null            // BT-27
   sellerAddress: EInvoiceAddress | null
   sellerVatId: string | null       // BT-31
+  sellerTaxNumber: string | null   // BT-32, Steuernummer (#316)
   buyer: string | null             // BT-44
   buyerAddress: EInvoiceAddress | null
   periodStart: string | null       // BT-73
@@ -4399,6 +4401,8 @@ export type EInvoice = {
   paymentTerms: string | null      // BT-20
   iban: string | null              // BT-84, nicht bei Lastschrift
   precedingInvoice: { number: string; date: string | null } | null   // BG-3
+  notes: string[]                  // BT-22, Bemerkungen im Kopf, wie sie dastehen (#316)
+  specificationId: string | null   // BT-24, Spezifikationskennung (#316)
   lines: EInvoiceLine[]
   charges: EInvoiceDocCharge[]
   vatGroups: EInvoiceVatGroup[]

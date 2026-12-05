@@ -52,7 +52,7 @@ export function consistent(inv: EInvoice): EInvoice {
   }
   for (const l of inv.lines) add(l.vat, l.netCents)
   for (const c of inv.charges) add(c.vat, c.charge ? c.cents : -c.cents)
-  const vatGroups = [...groups.values()].map((g) => ({ ...g, taxCents: Math.round(g.basisCents * g.vat.rateBasisPoints / 10000) }))
+  const vatGroups = [...groups.values()].map((g) => ({ ...g, taxCents: Math.round(g.basisCents * g.vat.rateBasisPoints / 10000), exemptionReason: null }))
   const lineNet = inv.lines.reduce((s, l) => s + l.netCents, 0)
   const allowances = inv.charges.filter((c) => !c.charge).reduce((s, c) => s + c.cents, 0)
   const charges = inv.charges.filter((c) => c.charge).reduce((s, c) => s + c.cents, 0)
@@ -70,9 +70,11 @@ export function invoice(more: Partial<EInvoice> = {}): EInvoice {
   const base: EInvoice = {
     syntax: 'ubl-invoice', typeCode: '380', number: 'R-2025-0042', issueDate: '2025-03-14', currency: 'EUR',
     seller: 'Haustechnik Beispiel GmbH', sellerAddress: { lines: ['Werkstraße 7'], postcode: '12345', city: 'Musterstadt', country: 'DE' },
-    sellerVatId: 'DE123456789', buyer: 'Erika Mustermann', buyerAddress: { lines: ['Am Hang 3', 'Hinterhaus'], postcode: '54321', city: 'Beispieldorf', country: 'DE' },
+    sellerVatId: 'DE123456789', sellerTaxNumber: null, buyer: 'Erika Mustermann', buyerAddress: { lines: ['Am Hang 3', 'Hinterhaus'], postcode: '54321', city: 'Beispieldorf', country: 'DE' },
     periodStart: null, periodEnd: null,
     deliveryDate: '2025-03-10', dueDate: '2025-03-28', paymentTerms: null, iban: 'DE02120300000000202051', precedingInvoice: null,
+    // Der Bauer schreibt keine Bemerkungen und immer die Kennung der XRechnung (BT-24).
+    notes: [], specificationId: XRECHNUNG_PROFILE,
     lines: [line(10000, 'Wartung Heizung')], charges: [], vatGroups: [],
     totals: { lineNet: null, allowances: null, charges: null, taxExclusive: null, tax: null, taxInclusive: null, prepaid: null, rounding: null, payable: null },
     unreadable: [],

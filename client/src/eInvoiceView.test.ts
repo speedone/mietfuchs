@@ -14,8 +14,9 @@ const invoice = (more: Partial<EInvoice> = {}): EInvoice => ({
     { id: '2', name: 'Dichtung', description: null, netCents: 500, unitCode: 'XYZ', vat: { category: 'S', rateBasisPoints: 1900 }, quantity: '1', unitPrice: null },
   ],
   charges: [{ charge: false, cents: 1000, reason: 'Rabatt', vat: { category: 'S', rateBasisPoints: 1900 } }],
-  vatGroups: [{ vat: { category: 'S', rateBasisPoints: 1900 }, basisCents: 11500, taxCents: 2185 }],
+  vatGroups: [{ vat: { category: 'S', rateBasisPoints: 1900 }, basisCents: 11500, taxCents: 2185, exemptionReason: null }],
   totals: { lineNet: 12500, allowances: 1000, charges: null, taxExclusive: 11500, tax: 2185, taxInclusive: 13685, prepaid: 3685, rounding: null, payable: 10000 },
+  sellerTaxNumber: null, notes: [], specificationId: null,
   unreadable: [],
   ...more,
 })
@@ -64,7 +65,7 @@ test('Rechnungsansicht: Gutschrift, Steuerbefreiung, fremde Währung, Lieferdatu
     invoice: invoice({
       syntax: 'ubl-credit-note', typeCode: '381', currency: 'CHF', periodStart: null, periodEnd: null, deliveryDate: '2025-02-01',
       precedingInvoice: { number: 'R-41', date: '2025-01-10' }, iban: null, dueDate: null, paymentTerms: null,
-      vatGroups: [{ vat: { category: 'E', rateBasisPoints: 0 }, basisCents: 11500, taxCents: 0 }],
+      vatGroups: [{ vat: { category: 'E', rateBasisPoints: 0 }, basisCents: 11500, taxCents: 0, exemptionReason: null }],
     }),
   }))
   expect(d.title).toBe('Gutschrift Nr. R-42')
