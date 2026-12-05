@@ -5,7 +5,7 @@
 // Objekt klappt nur seinen Zweig auf. Zustand je Sitzung (unterlagenView.ts). Am Handy (unter `md`) stehen Baum und
 // Inhalt untereinander, die Liste als Karten (`stacked`).
 // Ersetzt die Seite „Dokumente“; ein Dokument ist weiter nie ein Beleg, Belege erscheinen hier nur an ihrem Platz.
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, errorText, fmtDate, fmtEuro } from '../api'
 import { buildArchiveTree, type ArchiveEntry, type ArchiveInput, type ArchiveNode } from '../../../shared/archiveTree.ts'
 import { formatSerial } from '../../../shared/documents.ts'
@@ -37,12 +37,16 @@ type Props = {
   // Eine Kostenposition öffnen (Beleg „Rechnung → Kosten“, Entwurf 5.2); App.tsx wechselt Objekt und Zeitraum
   onOpenItem?: (item: CostItem) => void
   today?: string
+  // Die Ansicht „Nach Kostenart“: der Ordner der Belege (#802, früher Ansicht der Seite Belege), von App.tsx eingesetzt
+  categoryView?: ReactNode
+  // Zählt die Sprünge dorthin (`belege:ordner`); jeder öffnet die Ansicht
+  categoryJump?: number
 }
 
 const fileHref = (e: ArchiveEntry): string | null =>
   e.source === 'upload' ? `/uploads/${encodeURIComponent(e.id)}` : e.file !== null ? documentFileUrl(e.id) : null
 
-export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday() }: Props) {
+export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday(), categoryView, categoryJump = 0 }: Props) {
   const property = useOptionalProperty()?.property ?? null
   const [input, setInput] = useState<ArchiveInput | null>(null)
   const fetchAll = useCallback(async (signal: AbortSignal) => {
@@ -60,6 +64,12 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
     return { ...saved, expanded: [`property:${property.id}`], selected: saved.selected ?? `property:${property.id}` }
   })
   useEffect(() => writeUnterlagenState(state), [state])
+  const seenJump = useRef(0)
+  useEffect(() => {
+    if (categoryJump === seenJump.current) return
+    seenJump.current = categoryJump
+    setState((s) => ({ ...s, view: 'category', query: '' }))
+  }, [categoryJump])
   const set = (patch: Partial<UnterlagenState>) => setState((s) => ({ ...s, ...patch }))
   const expanded = useMemo(() => new Set(state.expanded), [state.expanded])
   const toggle = (id: string, open: boolean) => setState((s) => ({ ...s, expanded: open ? [...new Set([...s.expanded, id])] : s.expanded.filter((x) => x !== id) }))
@@ -151,12 +161,15 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
               <div className="min-w-0 flex-1 w-full">
                 {hits !== null
                   ? <HitList hits={hits} onShow={show} />
+                  : state.view === 'category'
+                    ? <div aria-label="Belege nach Kostenart" role="region">{categoryView ?? <EmptyState>Die Belege nach Kostenart zeigt die App.</EmptyState>}</div>
                   : state.view === 'year' || state.view === 'kind'
                     ? <ViewPanel tree={tree} input={input} state={state} set={set} onShow={show} />
                     : node
                       ? (
                         <FolderPanel node={node} path={path} sort={state.sort} onSort={(sort) => set({ sort })} onSelect={(id) => set({ selected: id })}
                           onAdd={(note, files) => setAdding({ node, note, files })}
+                          onPacks={() => set({ view: 'category', query: '' })}
                           onSubfolder={() => setNaming({ mode: 'create', node })}
                           onRename={() => setNaming({ mode: 'rename', node })}
                           onDelete={() => void saving.run(() => removeFolder(node))}
@@ -211,13 +224,14 @@ function PathLine({ path, onSelect }: { path: ArchiveNode[]; onSelect: (id: stri
   )
 }
 
-function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onSubfolder, onRename, onDelete, renderRows }: {
+function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSubfolder, onRename, onDelete, renderRows }: {
   node: ArchiveNode
   path: ArchiveNode[]
   sort: UnterlagenState['sort']
   onSort: (s: UnterlagenState['sort']) => void
   onSelect: (id: string) => void
   onAdd: (note: boolean, files?: File[]) => void
+  onPacks: () => void
   onSubfolder: () => void
   onRename: () => void
   onDelete: () => void
@@ -233,6 +247,7 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onSubfolder, o
         <a className="btn small secondary" href={zipHref({ node: node.id })} download>Als ZIP</a>
         {holds && <button type="button" className="btn small secondary" onClick={() => onAdd(true)}>Notiz schreiben</button>}
         {holds && <button type="button" className="btn small" onClick={() => onAdd(false)}>Dateien ablegen</button>}
+        {node.kind === 'tenancy' && <button type="button" className="btn small secondary" onClick={onPacks}>Mappe für die Abrechnung</button>}
         {node.custom && <button type="button" className="btn small ghost" onClick={onRename}>Umbenennen</button>}
         {node.custom && <button type="button" className="btn small ghost danger-ghost" onClick={onDelete}>Ordner löschen …</button>}
       </div>

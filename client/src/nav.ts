@@ -57,8 +57,8 @@ export const NAV: { section?: string; items: NavItem[] }[] = [
   },
 ]
 
-// Die beiden Ansichten der Seite Belege (#490). Ein Sprung kann eine davon nennen (`belege:eingang`); ohne Ansicht
-// öffnet die Seite die zuletzt benutzte.
+// Die beiden Ansichten der Belege (#490). Ein Sprung kann eine davon nennen (`belege:eingang`); seit #802 steht der
+// Ordner in den Unterlagen (`belege:ordner` führt dorthin, `splitTarget`), die Seite Belege zeigt nur den Eingang.
 export type BelegeView = GuideView
 export const BELEGE_VIEWS: readonly BelegeView[] = ['eingang', 'ordner']
 export type NavTarget = Tab | `belege:${BelegeView}`
@@ -75,6 +75,8 @@ export function splitTarget(target: NavTarget | 'dokumente'): { tab: Tab; view: 
   if (!known || rest.length > 0 || (view !== undefined && (tab !== 'belege' || !BELEGE_VIEWS.includes(view as BelegeView)))) {
     throw new Error(`Unbekanntes Ziel: ${target}`)
   }
+  // Der Ordner der Belege steht seit #802 in den Unterlagen (Ansicht „Nach Kostenart“); ein alter Sprung landet dort.
+  if (tab === 'belege' && view === 'ordner') return { tab: 'unterlagen', view: 'ordner' }
   return { tab: tab as Tab, view: (view as BelegeView | undefined) ?? null }
 }
 

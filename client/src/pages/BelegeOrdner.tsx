@@ -1,4 +1,5 @@
-// Die Ansicht „Ordner“ der Seite Belege (#490, vorher der Belegordner, #170): Register je Kostenart mit Summe und
+// Die Ansicht „Nach Kostenart“ der Unterlagen (#802; bis dahin Ansicht „Ordner“ der Seite Belege, #490, vorher der
+// Belegordner, #170): Register je Kostenart mit Summe und
 // Belegabdeckung, „Beleg nachreichen“ und „Aus dem Eingang …“ an Positionen ohne Beleg, die Suche über alle Objekte und
 // Jahre, Zählerfotos und die Mappen. Belege ohne Position stehen im Eingang (BelegeEingang.tsx).
 import { useEffect, useMemo, useRef, useState } from 'react'

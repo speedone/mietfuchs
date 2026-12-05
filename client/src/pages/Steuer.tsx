@@ -126,7 +126,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
           {/* Neben dem Gate: gesperrt, solange Jahr und geladene Zahlen nicht zusammengehören (#758), sonst druckte der Knopf
               die Zahlen des alten Jahres unter der Überschrift des neuen. */}
           {!empty && <button className="btn secondary" onClick={print} disabled={!data || !isFresh(loadState) || data.year !== year}>🖨 Drucken / PDF</button>}
-          {/* Dasselbe ZIP wie im Ordner der Seite Belege (BelegeOrdner.tsx); hier, wo man es für die Erklärung sucht. */}
+          {/* Dasselbe ZIP wie in den Unterlagen, Ansicht „Nach Kostenart“ (BelegeOrdner.tsx); hier, wo man es für die Erklärung sucht. */}
           {!empty && <a className="btn secondary" href={withProperty(taxReceiptsPath(year, withDocuments), propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>}
           {!empty && (
             <label className="checkline">

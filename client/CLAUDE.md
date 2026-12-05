@@ -87,6 +87,12 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Versuch holt den gespeicherten Beleg vom Server. Ohne Provider (Seitentests) hat die Seite eine eigene Schlange; eine
   ausgehängte Schlange beginnt nichts mehr (`closed`), wieder eingehängt (StrictMode) läuft sie weiter (`open`).
 - **Seite „Belege“** (#490, [pages/Belege.tsx](src/pages/Belege.tsx), Logik in [belegeView.ts](src/belegeView.ts)):
+  **Seit #802 zeigt die App die beiden Ansichten getrennt** (`only`): die Seite Belege nur den Eingang (ohne Reiter, auch
+  nach einer gemerkten Ansicht „Ordner“), die Seite „Unterlagen“ den Ordner als Ansicht „Nach Kostenart“ (App.tsx setzt
+  `<Belege only="ordner">` als `categoryView` ein; ohne Seitenkopf, Objekt und Jahr nennt `belege-context`). `belege:ordner`
+  führt dorthin (`splitTarget` ergibt `unterlagen`, App.tsx zählt `categoryJump`); ein Sprung zu einem Beleg, der in die
+  andere Ansicht gehört, geht über `onElsewhere` an App.tsx (`toReceiptElsewhere`), „Auswertung zeigen“ wechselt erst in
+  den Eingang. Ohne `only` (Seitentests) gilt das Folgende unverändert. Test: pages/unterlagenKostenart.test.tsx.
   Reiter „Eingang“ (mit Zahl der offenen Einträge) und „Ordner“ nach dem Tab-Muster (Pfeiltasten); beide Ansichten
   bleiben eingehängt und die andere `hidden`, damit kein Entwurf beim Wechsel verloren geht. Den Bestand (Belege und
   Positionen aller Objekte) lädt die Seite einmal (`useReceiptStock`, [receiptStock.ts](src/receiptStock.ts)); Karte,

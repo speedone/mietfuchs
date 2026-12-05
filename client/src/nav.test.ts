@@ -18,3 +18,9 @@ test('Unterlagen statt Dokumente, ein alter Sprung leitet weiter', () => {
   expect(splitTarget('dokumente')).toEqual({ tab: 'unterlagen', view: null })
   expect(splitTarget('unterlagen')).toEqual({ tab: 'unterlagen', view: null })
 })
+
+// #802, Task 6b: Der Ordner der Belege ist die Ansicht „Nach Kostenart“ der Unterlagen.
+test('ein alter Sprung in den Ordner der Belege landet in den Unterlagen', () => {
+  expect(splitTarget('belege:ordner')).toEqual({ tab: 'unterlagen', view: 'ordner' })
+  expect(splitTarget('belege:eingang')).toEqual({ tab: 'belege', view: 'eingang' })
+})

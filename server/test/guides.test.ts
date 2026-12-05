@@ -156,7 +156,7 @@ test('Anleitungen: Belege, Vorjahr und Steuer-ZIP stehen dort, wo man sie brauch
   for (const id of ['multiFamily', 'condo'] as const) assert.match(text(id), /Vorjahr/, `${id} ohne Übernahme aus dem Vorjahr`)
   // Belege kommen über den Eingang; die Steuer bekommt ihr ZIP aus dem Ordner. Der Sprung öffnet die richtige Ansicht.
   assert.ok(GUIDES.multiFamily.steps.some((s) => s.page === 'belege' && s.view === 'eingang' && s.text.includes('„Ohne Position“')), 'Eingang fehlt')
-  assert.ok(GUIDES.granny.steps.some((s) => s.page === 'belege' && s.view === 'ordner' && s.text.includes('„🧾 Belege für die Steuer (ZIP)“')), 'Steuer-ZIP fehlt')
+  assert.ok(GUIDES.granny.steps.some((s) => s.page === 'unterlagen' && s.text.includes('„🧾 Belege für die Steuer (ZIP)“')), 'Steuer-ZIP fehlt')
 })
 
 // ---------- Bedienangaben wörtlich ----------

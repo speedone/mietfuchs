@@ -229,6 +229,8 @@ function Shell() {
   // Die Auswertung eines Belegs im Eingang zeigen („Auswertung zeigen“ im Ordner): überlebt wie `receiptFocus` den
   // Wechsel des Objekts, bei dem die Seite neu aufgestellt wird.
   const [assessmentFocus, setAssessmentFocus] = useState<string | null>(null)
+  // Ein Sprung in die Ansicht „Nach Kostenart“ der Unterlagen (#802, früher Ordner der Seite Belege); zählt die Sprünge
+  const [categoryJump, setCategoryJump] = useState(0)
   const [units, setUnits] = useState<Unit[]>([])
   // Zu welchem Objekt `units` gehört (#157): Bis die Wohnungen eines eben gewählten Objekts da
   // sind, stehen noch die des vorigen hier.
@@ -279,7 +281,9 @@ function Shell() {
       })
       if (!ok) return false
     }
-    if (view) setBelegeView(view)
+    if (view && t === 'belege') setBelegeView(view)
+    // Der Ordner der Belege ist die Ansicht „Nach Kostenart“ der Unterlagen (#802)
+    if (t === 'unterlagen' && view === 'ordner') setCategoryJump((n) => n + 1)
     setTab(t, f, th)
     return true
   }, [tab, hasOpenForm, confirmLeave, setTab, setBelegeView])
@@ -349,6 +353,10 @@ function Shell() {
   }
   // Fehler mit Ausweg (#487): ein gespeicherter Beleg auf der Seite Belege (ohne Position im Eingang, sonst im
   // Ordner), bzw. die Karte „KI-Belegauswertung“ der Einstellungen (#554)
+  // Ein Beleg, der auf die andere Seite gehört (#802: ohne Position in den Eingang, sonst in den Ordner der Unterlagen)
+  const toReceiptElsewhere = (target: NavTarget, file: string) => {
+    void navigate(target).then((done) => { setReceiptFocus(done ? file : null) })
+  }
   const openReceipt = (file: string) => {
     void navigate('belege').then((done) => { if (done) setReceiptFocus(file) })
   }
@@ -684,7 +692,7 @@ function Shell() {
         {tab === 'zaehler' && <Zaehler units={units} focus={focus} onFocusDone={clearFocus} onOpenSettlement={() => void navigate('abrechnung')} />}
         {tab === 'belege' && <Belege units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onOpenItem={(item) => void openCostItem(item)} onOpenAiSettings={openAiSettings} onOpenMeters={openMeters} onNewCostItem={(u) => void openNewCostItem(u)}
-          view={belegeView} onViewChange={setBelegeView} focusFile={receiptFocus} onOpenReceipt={openReceipt}
+          view="eingang" only="eingang" onElsewhere={(_, file) => toReceiptElsewhere('belege:ordner', file)} focusFile={receiptFocus} onOpenReceipt={openReceipt}
           focusAssessment={assessmentFocus} onOpenAssessment={setAssessmentFocus} onFocusDone={() => { setReceiptFocus(null); setAssessmentFocus(null) }}
           incoming={incomingFiles} onIncomingDone={() => setIncomingFiles(null)} />}
         {tab === 'abrechnung' && (
@@ -696,7 +704,13 @@ function Shell() {
         {tab === 'verlauf' && <Verlauf onReverted={reload} />}
         {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onInvoice={(start) => void openWorkInvoice(start)} />}
-        {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('belege:eingang')} onOpenItem={(item) => void openCostItem(item)} />}
+        {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('belege:eingang')} onOpenItem={(item) => void openCostItem(item)} categoryJump={categoryJump}
+          categoryView={(
+            <Belege only="ordner" units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenItem={(item) => void openCostItem(item)}
+              focusFile={receiptFocus} onOpenReceipt={openReceipt} onElsewhere={(_, file) => toReceiptElsewhere('belege:eingang', file)}
+              onOpenAssessment={(file) => void navigate('belege:eingang').then((ok) => { if (ok) setAssessmentFocus(file) })}
+              onFocusDone={() => { setReceiptFocus(null); setAssessmentFocus(null) }} />
+          )} />}
         {tab === 'einstellungen' && settings && (
           <Einstellungen settings={settings} reload={reload} update={update} focus={focus} onFocusDone={clearFocus} onNavigate={(t) => void navigate(t)} onOpenRelocation={() => { setRelocationManual(true); window.scrollTo(0, 0) }} />
         )}
