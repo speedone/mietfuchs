@@ -23,6 +23,8 @@ const work: WorkEntry = {
 }
 const costItems = [{ id: 'c1', propertyId: 'p1', period: '2026-01', category: 'Nicht umlagefähig', description: 'Glaserei', amountCents: 42000, key: 'area', vendor: 'Glaserei' }] as CostItem[]
 
+const photo = { id: 'd1', kind: 'foto', date: '2026-11-03', title: 'Foto der Balkontür', damageId: 's1' }
+
 let sent: { url: string; method: string; body: unknown }[]
 beforeEach(() => {
   sent = []
@@ -37,6 +39,7 @@ beforeEach(() => {
     if (url.startsWith('/api/damages')) return json(damage, method === 'POST' ? 201 : 200)
     if (url.startsWith('/api/works') && method === 'GET') return json([work])
     if (url.startsWith('/api/works')) return json(work, 201)
+    if (url.startsWith('/api/documents') && method === 'GET') return json(url.includes('damage=s1') ? [photo] : [])
     if (url.startsWith('/api/documents')) return json({ id: 'd1' }, 201)
     return json(equipment)
   })
@@ -109,7 +112,7 @@ test('Schaden am Haus mit Mietverhältnis als Verursacher: Wo bleibt „Haus“,
     sent.push({ url, method, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null })
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
     if (url.startsWith('/api/duties')) return json({ today: '2026-12-05', items: [] })
-    if (url.startsWith('/api/custom-reminders') || url.startsWith('/api/meters') || url.startsWith('/api/works')) return json([])
+    if (url.startsWith('/api/custom-reminders') || url.startsWith('/api/meters') || url.startsWith('/api/works') || url.startsWith('/api/documents')) return json([])
     if (url.startsWith('/api/costItems')) return json(costItems)
     if (url.startsWith('/api/damages') && method === 'GET') return json([house])
     if (url.startsWith('/api/damages')) return json(house)
@@ -130,4 +133,17 @@ test('Schaden am Haus mit Mietverhältnis als Verursacher: Wo bleibt „Haus“,
   fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(sent.some((x) => x.method === 'PUT' && x.url.startsWith('/api/damages/s1'))).toBe(true))
   expect(sent.find((x) => x.method === 'PUT')?.body).toMatchObject({ unitId: null, equipmentId: null, tenancyId: 't1' })
+})
+
+test('Fenster des Schadens nennt seine Arbeiten und Dokumente (Durchsicht K5, Entwurf 10.4)', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  const table = await openTab()
+  fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
+  const list = await within(drawer).findByRole('list', { name: 'Zu diesem Schaden' })
+  await waitFor(() => expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    'Arbeit: Reparatur am 20.11.2026, Glaserei',
+    'Dokument: Foto der Balkontür, 03.11.2026',
+  ]))
+  expect(sent.some((x) => x.method === 'GET' && x.url.startsWith('/api/documents') && x.url.includes('damage=s1'))).toBe(true)
 })

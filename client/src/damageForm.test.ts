@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Damage } from '../../shared/types.ts'
 import {
   DAMAGE_CAUSE_OPTIONS, DAMAGE_INSURANCE_OPTIONS, DAMAGE_STATUS_OPTIONS, damageBody, damageDeleteQuestion, damageFormOf, damageRows,
-  DEPOSIT_DAMAGE_TEXT, INSURANCE_REFUND_TEXT, damageTenancyOptions, depositJumpOf, insuranceHint, withDamagePlace, withDamageStatus, workDamageOptions,
+  DEPOSIT_DAMAGE_TEXT, INSURANCE_REFUND_TEXT, damageRecordLines, damageTenancyOptions, depositJumpOf, insuranceHint, withDamagePlace, withDamageStatus, workDamageOptions,
 } from './damageForm'
 import { DEPOSIT_PURPOSE_LABELS } from './depositForm'
 import { damageSubjectOptions } from './documentForm'
@@ -90,6 +90,23 @@ describe('Schaden: Auswahlfelder', () => {
     const list = [damage(), damage({ id: 's2', status: 'done', title: 'Alt' })]
     expect(workDamageOptions(list, '').map((o) => o.value)).toEqual(['', 's1'])
     expect(workDamageOptions(list, 's2').map((o) => o.value)).toEqual(['', 's1', 's2'])
+  })
+})
+
+describe('Schaden: Arbeiten und Dokumente im Fenster (Durchsicht K5)', () => {
+  it('Arbeiten nach Tag, dann Dokumente nach Datum, jeweils das jüngste zuerst', () => {
+    const works = [
+      { id: 'w1', kind: 'repair' as const, doneOn: '2026-11-20', contractor: 'Glaserei' },
+      { id: 'w2', kind: 'inspection' as const, doneOn: '2026-12-01', contractor: null },
+    ]
+    const documents = [{ id: 'd1', title: 'Foto', date: '2026-11-03' }, { id: 'd2', title: 'Gutachten', date: '2026-11-10' }]
+    expect(damageRecordLines(works, documents)).toEqual([
+      { key: 'w:w2', text: 'Arbeit: Prüfung am 01.12.2026' },
+      { key: 'w:w1', text: 'Arbeit: Reparatur am 20.11.2026, Glaserei' },
+      { key: 'd:d2', text: 'Dokument: Gutachten, 10.11.2026' },
+      { key: 'd:d1', text: 'Dokument: Foto, 03.11.2026' },
+    ])
+    expect(damageRecordLines([], [])).toEqual([])
   })
 })
 

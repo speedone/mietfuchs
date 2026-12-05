@@ -11,7 +11,8 @@ import {
   DAMAGE_CAUSE_LABELS, DAMAGE_CAUSES, DAMAGE_DESCRIPTION_MAX, DAMAGE_INSURANCE_LABELS, DAMAGE_INSURANCES, DAMAGE_REPORTED_BY_MAX,
   DAMAGE_STATUS_LABELS, DAMAGE_STATUSES, DAMAGE_TITLE_MAX, isDamageCause, isDamageInsurance, isDamageStatus,
 } from '../../shared/damages.ts'
-import type { CostItem, Damage, DamageCause, DamageInsurance, DamageStatus, Equipment, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
+import type { CostItem, Damage, DamageCause, DamageInsurance, DamageStatus, Equipment, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
+import { WORK_KIND_LABELS } from '../../shared/works.ts'
 
 export type DamageField = 'title' | 'noticedOn' | 'reportedBy' | 'description' | 'doneOn'
 export type DamageForm = {
@@ -222,3 +223,18 @@ export const damageDeleteQuestion = (works: number): string =>
     works > 0 ? `${works === 1 ? 'Die Arbeit dazu bleibt' : `Die ${works} Arbeiten dazu bleiben`} mit ihren Kosten stehen, nur ohne Verweis.` : null,
     'Dokumente dazu bleiben am Objekt bzw. an der Wohnung. Über den Verlauf lässt er sich zurückholen.',
   ].filter(Boolean).join(' ')
+
+// Was am Schaden hängt (Entwurf 10.4, Durchsicht K5): seine Arbeiten und Dokumente als Zeilen im Fenster, das jüngste
+// zuerst. Nur zum Lesen; angelegt wird über „Arbeit eintragen“ und „Dokument ablegen“ an der Zeile.
+export function damageRecordLines(
+  works: readonly Pick<WorkEntry, 'id' | 'kind' | 'doneOn' | 'contractor'>[],
+  documents: readonly Pick<StoredDocument, 'id' | 'title' | 'date'>[],
+): { key: string; text: string }[] {
+  const newest = <T,>(list: readonly T[], day: (x: T) => string) => list.slice().sort((a, b) => (day(a) < day(b) ? 1 : day(a) > day(b) ? -1 : 0))
+  return [
+    ...newest(works, (w) => w.doneOn).map((w) => ({
+      key: `w:${w.id}`, text: `Arbeit: ${WORK_KIND_LABELS[w.kind]} am ${fmtDate(w.doneOn)}${w.contractor ? `, ${w.contractor}` : ''}`,
+    })),
+    ...newest(documents, (d) => d.date).map((d) => ({ key: `d:${d.id}`, text: `Dokument: ${d.title}, ${fmtDate(d.date)}` })),
+  ]
+}

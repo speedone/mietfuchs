@@ -4,16 +4,16 @@
 // Versicherung als Gutschrift bei den Kosten. Ursache „durch den Mieter“ mit Mietverhältnis zeigt den Weg zur Kaution
 // (Entwurf 8.4), verrechnet wird dort. Logik in damageForm.ts. Beim Bearbeiten holt das Fenster den Schaden frisch und
 // schickt den gezeigten Stand als `ifUnchanged` mit (Muster WorkDrawer).
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, errorText } from '../api'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
-import type { Damage, Equipment, Tenancy, Unit } from '../../../shared/types.ts'
+import type { Damage, Equipment, StoredDocument, Tenancy, Unit, WorkEntry } from '../../../shared/types.ts'
 import { isDamageCause, isDamageInsurance, isDamageStatus } from '../../../shared/damages.ts'
 import { useSaving } from '../useSaving'
 import {
   DAMAGE_CAUSE_OPTIONS, DAMAGE_INSURANCE_OPTIONS, DAMAGE_MONEY_HINT, DAMAGE_STALE_FIELDS, DAMAGE_STATUS_OPTIONS, DEPOSIT_DAMAGE_TEXT,
-  damageBody, damageDeleteQuestion, damageFormOf, damageTenancyOptions, depositJumpOf, insuranceHint, unitOfPlace, withDamagePlace,
+  damageBody, damageDeleteQuestion, damageFormOf, damageRecordLines, damageTenancyOptions, depositJumpOf, insuranceHint, unitOfPlace, withDamagePlace,
   withDamageStatus, type DamageField,
 } from '../damageForm'
 import { workPlaceOptions } from '../workForm'
@@ -30,8 +30,8 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
   units: readonly Pick<Unit, 'id' | 'name'>[]
   equipment: readonly Equipment[]
   tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end'>[]
-  // Zahl der Arbeiten zu diesem Schaden, für die Löschfrage
-  works: number
+  // Die Arbeiten zu diesem Schaden: Liste im Fenster (Entwurf 10.4) und Zahl für die Löschfrage
+  works: readonly Pick<WorkEntry, 'id' | 'kind' | 'doneOn' | 'contractor'>[]
   today: string
   onSaved: () => void
   onClose: () => void
@@ -53,6 +53,18 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
   const tenancyChoices = damageTenancyOptions(tenancies, units, unitOfPlace(form.place, equipment), form.tenancyId)
   const deposit = depositJumpOf(form)
   const insurance = insuranceHint(form)
+  // Die Dokumente am Schaden holt das Fenster selbst (die Seite lädt keine Dokumente); ein Fehler lässt die Liste leer.
+  const [documents, setDocuments] = useState<readonly StoredDocument[]>([])
+  const damageId = damage?.id
+  useEffect(() => {
+    if (!damageId) return
+    const controller = new AbortController()
+    api<StoredDocument[]>(withProperty(`/api/documents?damage=${encodeURIComponent(damageId)}`, propertyId), { signal: controller.signal })
+      .then((list) => { if (Array.isArray(list)) setDocuments(list) })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [damageId, propertyId])
+  const records = damageRecordLines(works, documents)
   const path = damage ? `/api/damages/${encodeURIComponent(damage.id)}` : '/api/damages'
 
   async function submit() {
@@ -73,7 +85,7 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
 
   async function remove() {
     if (!damage) return
-    const ok = await confirm({ title: `Schaden „${damage.title}“ löschen?`, message: damageDeleteQuestion(works), confirmLabel: 'Löschen', danger: true })
+    const ok = await confirm({ title: `Schaden „${damage.title}“ löschen?`, message: damageDeleteQuestion(works.length), confirmLabel: 'Löschen', danger: true })
     if (!ok) return
     try {
       await api(withProperty(path, propertyId), { method: 'DELETE' })
@@ -152,6 +164,11 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
           )}
         </div>
         <p className="muted m-0">{DAMAGE_MONEY_HINT}</p>
+        {records.length > 0 && (
+          <ul aria-label="Zu diesem Schaden" className="m-0">
+            {records.map((r) => <li key={r.key}>{r.text}</li>)}
+          </ul>
+        )}
         {!creating && (
           <div className="flex gap-2">
             <button type="button" className="btn ghost danger-ghost ml-auto" disabled={saving.busy} onClick={() => void saving.run(remove)}>Schaden löschen …</button>
