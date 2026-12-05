@@ -4,7 +4,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { GLOSSARY } from '../../shared/glossary.ts'
 import { LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
-import { bgbIndexRent, bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbStaggeredRent } from '../../shared/law/bgb-betrkv.ts'
+import { bgbIndexRent, bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbStaggeredRent, bgbTenantFixturesExcluded } from '../../shared/law/bgb-betrkv.ts'
+import { GUIDES } from '../../shared/guides.ts'
 import { practiceVpiSeries } from '../../shared/law/practice.ts'
 import { explained, exampled, visible } from '../testing/glossaryText.ts'
 
@@ -125,6 +126,14 @@ test('Lexikon Merkmale der Wohnung (#831): Beispiel nachgerechnet, vom Mieter Ge
   assert.match(t.norm, /VIII ZR 315\/09/)
   assert.match(explained(t), /auf eigene Kosten/)
   assert.match(visible(t), /außer Betracht/)
+  // VIII ZR 52/18 (Rn. 21 bis 23): Ausnahme nur die Erstattung; auch der Ausgangswert betrifft die Wohnung ohne sie (S2).
+  assert.match(t.norm, /VIII ZR 52\/18/)
+  const guide = JSON.stringify(GUIDES.rentIncrease)
+  for (const text of [explained(t), t.needed, guide, JSON.stringify(bgbTenantFixturesExcluded.versions)]) assert.doesNotMatch(text, /anderes vereinbart|andere Vereinbarung|anderweitige/)
+  assert.match(guide, /VIII ZR 52\/18/)
+  for (const text of [explained(t), guide]) assert.match(text, /Ausgangswert[^.]*ohne/, 'Ausgangswert ohne die Ausstattung des Mieters')
+  assert.match(bgbTenantFixturesExcluded.norm, /VIII ZR 52\/18/)
+  assert.equal(bgbTenantFixturesExcluded.versions[0]?.source.checked, 'checked', 'amtlicher Volltext VIII ZR 52/18 gelesen')
   const m = /Ausgangswert ([\d,]+) € je m², Zuschlag (\d+) % für [^,]+, also ([\d,]+) €, Abschlag ([\d,]+) € für [^:]+: ([\d,]+) € je m², bei (\d+) m² also ([\d.,]+) €/.exec(exampled(t)) ?? assert.fail(exampled(t))
   const base = euro(m[1] ?? '')
   const up = Math.floor((base * Number(m[2])) / 100)

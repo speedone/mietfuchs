@@ -332,22 +332,26 @@ export const bgbRentSurveyUpdateYears: LawParam<number, 'eventDate'> = {
   describe: (v) => `Anpassung an die Marktentwicklung im Abstand von ${v} Jahren`,
 }
 
-// Vom Mieter geschaffene Ausstattung bei der Vergleichsmiete (#831). „Eine vom Mieter auf eigene Kosten geschaffene
-// Ausstattung der Mietsache“ bleibt bei der Ermittlung der ortsüblichen Vergleichsmiete „grundsätzlich auf Dauer
-// unberücksichtigt“; anders nur, wenn der Vermieter die Kosten erstattet hat oder die Parteien eine konkrete anderweitige
-// Vereinbarung getroffen haben; eine Pflicht des Mieters zum Einbau im Mietvertrag genügt nicht (BGH, Urteil vom 07.07.2010,
-// VIII ZR 315/09, Leitsatz, gelesen in der Wiedergabe des Berliner Mietervereins; die amtliche Fassung war am 05.12.2026 nicht
-// abrufbar, deshalb `adopted`). Die Merkmale nennt § 558 Abs. 2 Satz 1 BGB (Wortlaut am 05.12.2026 gelesen). Mietfuchs lässt ein
-// Merkmal, das der Vermieter als „vom Mieter selbst geschaffen“ markiert, außer Betracht; ob eine Ausnahme vorliegt,
-// entscheidet er mit der Markierung. `eventDate`: der Tag des Zugangs.
+// Vom Mieter geschaffene Ausstattung bei der Vergleichsmiete (#831). BGH, Urteil vom 24.10.2018, VIII ZR 52/18, Leitsatz:
+// „Eine vom Mieter auf eigene (vom Vermieter auch nicht erstattete) Kosten in die Mietwohnung eingebaute
+// (Küchen-)Einrichtung bleibt bei der Ermittlung der ortsüblichen Vergleichsmiete auf Dauer unberücksichtigt.
+// Entgegenstehende Vereinbarungen der Mietvertragsparteien zum Nachteil des Mieters sind nach § 558 Abs. 6 BGB unwirksam.“
+// Rn. 17: anders nur, wenn der Vermieter die Kosten erstattet (VIII ZR 315/09, Rn. 12). Rn. 21 f.: Vereinbarungen, die den
+// Wohnwert abweichend von den objektiven Verhältnissen festlegen, sind für § 558 BGB ohne Bedeutung; abweichen können die
+// Parteien nur anlässlich einer konkreten Erhöhung. Rn. 23: An VIII ZR 315/09 Rn. 13 (Vereinbarung für künftige Erhöhungen)
+// hält der Senat nicht fest. Amtlicher Volltext am 05.12.2026 gelesen (Rechtsprechung im Rechtsinformationssystem des
+// Bundes, ECLI:DE:BGH:2018:241018UVIIIZR52.18.0), deshalb `checked`. Die Merkmale nennt § 558 Abs. 2 Satz 1 BGB (Wortlaut am
+// 05.12.2026 gelesen). Mietfuchs lässt ein Merkmal, das der Vermieter als „vom Mieter selbst geschaffen“ markiert, außer
+// Betracht; ob der Vermieter die Kosten erstattet hat, entscheidet er mit der Markierung. Eine Einigung auf eine konkrete
+// Erhöhung (Rn. 22) ist kein Verlangen nach § 558 und nicht Sache dieser Rechnung. `eventDate`: der Tag des Zugangs.
 export const bgbTenantFixturesExcluded: LawParam<boolean, 'eventDate'> = {
   id: 'bgb.tenant-fixtures-excluded',
   title: 'Vom Mieter geschaffene Ausstattung bei der Vergleichsmiete',
-  norm: 'BGH, Urteil vom 07.07.2010, VIII ZR 315/09',
+  norm: 'BGH, Urteile vom 07.07.2010, VIII ZR 315/09, und vom 24.10.2018, VIII ZR 52/18',
   timing: 'eventDate',
   versions: [{
     value: true,
-    source: { rank: 'court', cite: 'BGH, Urteil vom 07.07.2010, VIII ZR 315/09, Leitsatz (Wiedergabe des Berliner Mietervereins, nicht amtlich); § 558 Abs. 2 Satz 1 BGB', url: 'https://www.berliner-mieterverein.de/recht/bgh/bgh1043/', retrieved: '2026-12-05', checked: 'adopted' },
+    source: { rank: 'court', cite: 'BGH, Urteil vom 24.10.2018, VIII ZR 52/18, Leitsatz und Rn. 16 bis 23 (bestätigt VIII ZR 315/09, Rn. 12); § 558 Abs. 2 Satz 1, Abs. 6 BGB', url: 'https://testphase.rechtsinformationen.bund.de/v1/rechtsprechung/KORE305812018.html', retrieved: '2026-12-05', checked: 'checked' },
     enacted: 'Rechtsprechung des VIII. Zivilsenats seit 07.07.2010',
   }],
   describe: (v) => (v ? 'vom Mieter auf eigene Kosten geschaffene Ausstattung bleibt außer Betracht' : 'vom Mieter geschaffene Ausstattung zählt mit'),

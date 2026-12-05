@@ -44,6 +44,12 @@ test('Merkmale: vom Mieter geschaffen bleibt außer Betracht, mit Satz und Regis
   assert.ok(p.reasons.some((r) => /VIII ZR 315\/09/.test(r) && /Bad vom Mieter eingebaut/.test(r)))
   assert.ok(p.steps.some((s) => /Bad vom Mieter eingebaut/.test(s.label) && /außer Betracht/.test(s.value)))
   assert.ok(p.legalValues.some((v) => v.id === 'bgb.tenant-fixtures-excluded'))
+  // Ausnahme nur noch die Erstattung durch den Vermieter; eine Vereinbarung für künftige Erhöhungen trägt nicht mehr
+  // (BGH VIII ZR 52/18, Rn. 21 bis 23, gegen VIII ZR 315/09 Rn. 13).
+  const why = p.reasons.find((r) => /VIII ZR 315\/09/.test(r)) ?? assert.fail('ohne Satz')
+  assert.doesNotMatch(why, /anderes vereinbart/)
+  assert.match(why, /VIII ZR 52\/18/)
+  assert.match(why, /erstattet/)
 })
 
 test('Merkmale: Prozent zugunsten des Mieters auf den Cent gerundet (Zuschlag ab, Abschlag auf)', () => {

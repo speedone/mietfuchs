@@ -1078,8 +1078,9 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   `bgb.rent-increase-consent`, `bgb.index-rent`, `bgb.staggered-rent` (Wortlaut am 20.11.2026 gelesen, `checked`),
   `practice.rent-increase-rounding` (abrunden auf den Cent, Auslegung) und `practice.vpi-series` (Tabelle 61111-0002,
   Basis 2020). Einen Postlauf trägt das Register nicht (kein belastbarer Beleg; offener Punkt im Entwurf).
-  `bgb.tenant-fixtures-excluded` (#831, BGH VIII ZR 315/09, Leitsatz über den Berliner Mieterverein gelesen, der
-  Volltext des BGH war nicht abrufbar, deshalb `adopted`; abgefragt nur, wenn ein Merkmal vom Mieter geschaffen ist).
+  `bgb.tenant-fixtures-excluded` (#831, BGH VIII ZR 52/18, amtlicher Volltext gelesen, `checked`; Ausnahme nur die
+  Erstattung durch den Vermieter, eine Vereinbarung für künftige Erhöhungen ist nach Rn. 21 bis 23 ohne Bedeutung, gegen
+  VIII ZR 315/09 Rn. 13; abgefragt nur, wenn ein Merkmal vom Mieter geschaffen ist).
 - **Lexikon**: `comparisonRent`, `rentCap` (wo die Länder ihre Verordnungen veröffentlichen, ohne Gemeindeliste),
   `indexRent`, `staggeredRent`, `rentIncreaseRequest`, `consentPeriod`; Beispiele in glossary-mieterhoehung.test.ts.
 - **Rechnung** ([rentIncrease.ts](rentIncrease.ts), rein wie prepaymentSteps.ts): `planRentIncrease` für `comparison`

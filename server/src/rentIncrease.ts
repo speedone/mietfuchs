@@ -421,7 +421,7 @@ function featuresOf(d: Draft, input: RentIncreaseInput, base: number, rounding: 
   }
   const own = effects.filter((f) => f.centsPerM2 === null)
   if (own.length > 0 && law(bgbTenantFixturesExcluded, { date: p.receivedOn }, log)) {
-    p.reasons.push(`Was der Mieter auf eigene Kosten geschaffen hat, bleibt bei der Vergleichsmiete außer Betracht, außer der Vermieter hat ihm die Kosten erstattet oder es ist ausdrücklich etwas anderes vereinbart (${bgbTenantFixturesExcluded.norm}): ${own.map((f) => `„${f.label}“`).join(', ')}.`)
+    p.reasons.push(`Was der Mieter auf eigene Kosten geschaffen hat, bleibt bei der Vergleichsmiete außer Betracht, außer der Vermieter hat ihm die Kosten erstattet; eine Vereinbarung, die sie dem Vermieter zurechnet, ist dafür ohne Bedeutung (${bgbTenantFixturesExcluded.norm}): ${own.map((f) => `„${f.label}“`).join(', ')}.`)
   }
   if (centsPerM2 <= 0) {
     need(d, 'comparisonRent', `Mit den Zu- und Abschlägen ergibt sich keine Vergleichsmiete über 0 € je m² (${euro(centsPerM2)}). Bitte prüfen Sie den Ausgangswert und die Merkmale.`)
