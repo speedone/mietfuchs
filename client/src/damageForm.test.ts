@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest'
+import type { Damage } from '../../shared/types.ts'
+import {
+  DAMAGE_CAUSE_OPTIONS, DAMAGE_INSURANCE_OPTIONS, DAMAGE_STATUS_OPTIONS, damageBody, damageDeleteQuestion, damageFormOf, damageRows,
+  damageTenancyOptions, depositJumpOf, insuranceHint, withDamagePlace, withDamageStatus, workDamageOptions,
+} from './damageForm'
+
+const damage = (patch: Partial<Damage> = {}): Damage => ({
+  id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-02', reportedBy: 'Mieterin',
+  title: 'Balkontür beschädigt', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, ...patch,
+})
+const today = '2026-12-05'
+
+describe('Schaden: Formular', () => {
+  it('ein gespeicherter Schaden ergibt sein Formular und daraus denselben Rumpf', () => {
+    const d = damage({ tenancyId: 't1', cause: 'tenant', insurance: 'claimed', status: 'done', doneOn: '2026-11-20', description: 'Glas' })
+    const checked = damageBody(damageFormOf(d, today), today)
+    expect(checked).toEqual({ body: {
+      title: 'Balkontür beschädigt', noticedOn: '2026-11-02', reportedBy: 'Mieterin', unitId: 'u1', equipmentId: null, tenancyId: 't1',
+      description: 'Glas', cause: 'tenant', insurance: 'claimed', status: 'done', doneOn: '2026-11-20',
+    } })
+  })
+
+  it('neu: heute, offen, Ursache unbekannt, Ort vorbelegt', () => {
+    const form = damageFormOf(null, today, 'equipment:e1')
+    expect(form).toMatchObject({ noticedOn: today, status: 'open', cause: 'unknown', insurance: '', place: 'equipment:e1' })
+  })
+
+  it('meldet fehlenden Titel, Tag in der Zukunft und „erledigt“ vor dem Schaden je mit Feld', () => {
+    const form = { ...damageFormOf(null, today), noticedOn: '2026-12-06', status: 'done' as const, doneOn: '2026-12-01' }
+    const checked = damageBody(form, today)
+    expect('problems' in checked && checked.problems.map((p) => p.field)).toEqual(['title', 'noticedOn', 'doneOn'])
+    const early = damageBody({ ...form, title: 'x', noticedOn: '2026-12-02' }, today)
+    expect('problems' in early && early.problems.map((p) => p.field)).toEqual(['doneOn'])
+  })
+
+  it('ein anderer Stand nimmt „erledigt am“ mit, „erledigt“ schlägt heute vor', () => {
+    const done = withDamageStatus(damageFormOf(null, today), 'done', today)
+    expect(done.doneOn).toBe(today)
+    expect(withDamageStatus(done, 'open', today).doneOn).toBe('')
+  })
+
+  it('ein anderer Ort lässt ein Mietverhältnis einer anderen Wohnung fallen', () => {
+    const tenancies = [{ id: 't1', unitId: 'u1' }, { id: 't2', unitId: 'u2' }]
+    const equipment = [{ id: 'e1', unitId: 'u1' }]
+    const form = { ...damageFormOf(null, today, 'unit:u1'), tenancyId: 't1' }
+    expect(withDamagePlace(form, 'equipment:e1', equipment, tenancies).tenancyId).toBe('t1')
+    expect(withDamagePlace(form, 'unit:u2', equipment, tenancies).tenancyId).toBe('')
+    expect(withDamagePlace(form, '', equipment, tenancies).tenancyId).toBe('')
+  })
+})
+
+describe('Schaden: Auswahlfelder', () => {
+  it('jede Beschriftung höchstens 30 Zeichen', () => {
+    for (const o of [...DAMAGE_CAUSE_OPTIONS, ...DAMAGE_STATUS_OPTIONS, ...DAMAGE_INSURANCE_OPTIONS]) expect(o.label.length).toBeLessThanOrEqual(30)
+  })
+
+  it('Mietverhältnisse der Wohnung, das gespeicherte immer', () => {
+    const tenancies = [
+      { id: 't1', unitId: 'u1', tenantName: 'Alt', start: '2020-01-01', end: '2024-12-31' },
+      { id: 't2', unitId: 'u1', tenantName: 'Neu', start: '2025-01-01', end: null },
+      { id: 't3', unitId: 'u2', tenantName: 'Andere', start: '2025-01-01', end: null },
+    ]
+    const units = [{ id: 'u1', name: 'EG' }, { id: 'u2', name: 'OG' }]
+    expect(damageTenancyOptions(tenancies, units, 'u1', '').map((o) => o.value)).toEqual(['', 't2', 't1'])
+    expect(damageTenancyOptions(tenancies, units, 'u1', 't3').map((o) => o.value)).toEqual(['', 't2', 't3', 't1'])
+    expect(damageTenancyOptions(tenancies, units, 'u1', 'weg').at(-1)).toEqual({ value: 'weg', label: 'Nicht mehr vorhanden' })
+  })
+
+  it('„Zum Schaden“ der Arbeit: offene, der gespeicherte auch erledigt', () => {
+    const list = [damage(), damage({ id: 's2', status: 'done', title: 'Alt' })]
+    expect(workDamageOptions(list, '').map((o) => o.value)).toEqual(['', 's1'])
+    expect(workDamageOptions(list, 's2').map((o) => o.value)).toEqual(['', 's1', 's2'])
+  })
+})
+
+describe('Schaden: Kaution und Versicherung', () => {
+  it('Sprung zur Kaution nur bei Ursache Mieter mit Mietverhältnis', () => {
+    expect(depositJumpOf({ cause: 'tenant', tenancyId: 't1' })).toBe('t1')
+    expect(depositJumpOf({ cause: 'tenant', tenancyId: '' })).toBeNull()
+    expect(depositJumpOf({ cause: 'wear', tenancyId: 't1' })).toBeNull()
+  })
+
+  it('erstattet: der Weg über die Gutschrift', () => {
+    expect(insuranceHint({ insurance: 'paid' })).toMatch(/Gutschrift/)
+    expect(insuranceHint({ insurance: 'claimed' })).toBeNull()
+  })
+})
+
+describe('Schaden: Liste', () => {
+  it('offene zuerst, Kosten aus den Positionen seiner Arbeiten, jede Position einmal', () => {
+    const list = [damage({ id: 's1', status: 'done', doneOn: '2026-11-10' }), damage({ id: 's2', noticedOn: '2026-10-01', unitId: null })]
+    const works = [{ damageId: 's1', costItemIds: ['c1', 'c2'] }, { damageId: 's1', costItemIds: ['c2'] }, { damageId: null, costItemIds: ['c3'] }]
+    const costs = [{ id: 'c1', amountCents: 10_000 }, { id: 'c2', amountCents: -2_500 }, { id: 'c3', amountCents: 999 }]
+    const rows = damageRows(list, [{ id: 'u1', name: 'EG' }], [], works, costs)
+    expect(rows.map((r) => r.damage.id)).toEqual(['s2', 's1'])
+    expect(rows[0]).toMatchObject({ where: 'Ganzes Haus', status: 'offen', works: 0, costCount: 0 })
+    expect(rows[1]).toMatchObject({ where: 'Wohnung EG', status: 'erledigt am 10.11.2026', works: 2, costCents: 7_500, costCount: 2 })
+  })
+
+  it('die Löschfrage nennt die Arbeiten', () => {
+    expect(damageDeleteQuestion(0)).not.toMatch(/Arbeit/)
+    expect(damageDeleteQuestion(2)).toMatch(/Die 2 Arbeiten dazu bleiben/)
+  })
+})

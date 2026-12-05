@@ -20,7 +20,7 @@ const duty: DutyListItem = {
 }
 const work: WorkEntry = {
   id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: 'th', dutyKey: 'heating.maintenance', kind: 'maintenance', doneOn: '2026-03-04',
-  contractor: 'Heizung Huber', byCommunity: false, description: 'Brenner gereinigt', note: null, costItemIds: ['c1'],
+  contractor: 'Heizung Huber', byCommunity: false, description: 'Brenner gereinigt', note: null, damageId: null, costItemIds: ['c1'],
 }
 const costItems = [{ id: 'c1', propertyId: 'p1', period: '2026-01', category: 'Heizung und Warmwasser', description: 'Wartung Therme', amountCents: 18900, key: 'area', vendor: 'Heizung Huber' }] as CostItem[]
 const report: CostsByUnit = { year: 2026, totalCents: 48900, rows: [

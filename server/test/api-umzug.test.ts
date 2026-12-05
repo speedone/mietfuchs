@@ -407,12 +407,17 @@ test('Vermerk: ein umgezogener Ordner öffnet nur lesend, Schreibrouten sagen wa
 // dort zu Recht nicht läuft. Gezeigt wird jetzt eine Kopie außerhalb des Ordners; der Ordner selbst bleibt, wie er ist,
 // auch eine Datenbank wird darin nicht migriert.
 // Der letzte Schritt der Kette (Index im Journal) und wie seine Wirkung zurückgenommen wird; siehe den Test darunter.
-const LAST_STEP_INDEX = 121
-// Der letzte Schritt (0121, Geräteschlüssel, #801) legt `cost_item_device` und `cost_item_key_agreed` an und baut
-// `cost_items` für den neuen Schlüssel um; erneut angewandt scheiterte er an den beiden Tabellen, deshalb gehen sie hier
-// wieder weg (der Umbau von `cost_items` lässt sich wiederholen).
+const LAST_STEP_INDEX = 122
+// Der letzte Schritt (0122, Schäden, #801) legt `damages` an und fügt `documents.damage_id`, `works.damage_id` (je mit
+// Index) und zwei Spalten an `properties` an; erneut angewandt scheiterte er an der Tabelle und den Spalten, deshalb
+// gehen sie hier wieder weg (Index vor Spalte, sonst lehnt SQLite das Entfernen ab).
 const undoLastStep = (db: { exec: (sql: string) => void }): void => {
-  db.exec('DROP TABLE cost_item_key_agreed; DROP TABLE cost_item_device')
+  db.exec([
+    'DROP TABLE damages',
+    'DROP INDEX documents_damage_idx', 'ALTER TABLE documents DROP COLUMN damage_id',
+    'DROP INDEX works_damage_idx', 'ALTER TABLE works DROP COLUMN damage_id',
+    'ALTER TABLE properties DROP COLUMN building_acquisition_cost_cents', 'ALTER TABLE properties DROP COLUMN acquisition_warn_percent',
+  ].join('; '))
 }
 
 test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner etwas ändert', async () => {
@@ -422,7 +427,7 @@ test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner e
     if (kind === 'database') {
       // Eine Datenbank aus einer früheren Fassung: Der letzte Schritt der Kette fehlt noch, Marke und Wirkung. Fügt ein
       // neuer letzter Schritt eine Spalte an, scheiterte er sonst an der schon vorhandenen; seine Wirkung nimmt
-      // `undoLastStep` zurück (heute 0121_geraeteschluessel: die beiden neuen Tabellen).
+      // `undoLastStep` zurück (heute 0122_schaeden: Tabelle und vier Spalten).
       const { DatabaseSync } = await import('node:sqlite')
       const db = new DatabaseSync(path.join(old.data, 'mietfuchs.sqlite'))
       const last = db.prepare('SELECT max(id) AS id FROM __drizzle_migrations').get()

@@ -7,7 +7,8 @@ import { useState } from 'react'
 import { api, errorText } from '../api'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
-import type { CostItem, Equipment, Unit, WorkEntry } from '../../../shared/types.ts'
+import type { CostItem, Damage, Equipment, Unit, WorkEntry } from '../../../shared/types.ts'
+import { workDamageOptions } from '../damageForm'
 import { useSaving } from '../useSaving'
 import {
   WORK_KIND_OPTIONS, WORK_STALE_FIELDS, workBody, workCostChoices, workDeleteQuestion, workDutyOptions, workFormOf, workKindLabel, renewalHint, withKind, withPlace,
@@ -21,7 +22,7 @@ import Field from './Field'
 
 export const WORK_MONEY_HINT = 'Den Betrag erfassen Sie als Kostenposition auf der Seite Kosten oder über den Beleg im Eingang; hier verknüpfen Sie ihn nur. So zählt er einmal, in Abrechnung, Steuer und „Kosten je Wohnung“.'
 
-export default function WorkDrawer({ propertyId, work, preset, units, equipment, costItems, today, onSaved, onClose, onStale }: {
+export default function WorkDrawer({ propertyId, work, preset, units, equipment, costItems, damages = [], today, onSaved, onClose, onStale }: {
   propertyId: string | null
   work: WorkEntry | null
   // Vorbelegung aus der Zeile, an der „Arbeit eintragen“ gewählt wurde
@@ -29,6 +30,8 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   units: readonly Pick<Unit, 'id' | 'name'>[]
   equipment: readonly Equipment[]
   costItems: readonly CostItem[]
+  // Schäden des Objekts (#801, PR 7) für „Zum Schaden“; ohne Schaden fehlt das Feld
+  damages?: readonly Damage[]
   today: string
   onSaved: () => void
   onClose: () => void
@@ -46,6 +49,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   const creating = work === null
   const places = workPlaceOptions(units, equipment, form.place)
   const duties = workDutyOptions(equipment, form)
+  const damageChoices = damages.length > 0 || form.damageId !== '' ? workDamageOptions(damages, form.damageId) : null
   // Gespeicherte und angehakte Verknüpfungen bleiben stehen, auch abgewählt oder nach einem anderen Datum.
   const costs = workCostChoices(costItems, form.doneOn, [...new Set([...(work?.costItemIds ?? []), ...form.costItemIds])])
   const path = work ? `/api/works/${encodeURIComponent(work.id)}` : '/api/works'
@@ -117,6 +121,16 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
               if (v !== undefined) setForm({ ...form, dutyKey: v })
             }}>
               {duties.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Field>
+        )}
+        {damageChoices && (
+          <Field label="Zum Schaden" hint="Die Kosten dieser Arbeit zählen dann beim Schaden mit.">
+            <select value={form.damageId} onChange={(e) => {
+              const v = damageChoices.find((o) => o.value === e.target.value)?.value
+              if (v !== undefined) setForm({ ...form, damageId: v })
+            }}>
+              {damageChoices.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </Field>
         )}

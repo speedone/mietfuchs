@@ -61,6 +61,9 @@ import type {
   EquipmentCondition,
   EquipmentOwnership,
   WorkKind,
+  DamageCause,
+  DamageInsurance,
+  DamageStatus,
   EquipmentResponsible,
   HeatingPart,
   OperatingPower,
@@ -244,6 +247,12 @@ export const properties = sqliteTable(
     // Kappungsgrenzen-Verordnung nach § 558 Abs. 3 Satz 2, 3 BGB (#191): ja (15 %), nein (20 %), NULL unbekannt (rechnet mit
     // 15 %). Getrennt von `tight_market`. Bedingung im zweiten Schritt.
     rentCapReduced: integer('rent_cap_reduced', { mode: 'boolean' }),
+    // Hinweis zu anschaffungsnahen Herstellungskosten (#261, #801 PR 7, Schritt 0122): Anschaffungskosten des Gebäudes
+    // ohne Grund und Boden und ohne Umsatzsteuer in Cent, und ab welchem Anteil der Grenze gewarnt wird (Prozent). NULL
+    // heißt nicht eingetragen. **Ohne Bedingung**: Eine Bedingung an einer neuen Spalte verlangte einen zweiten Schritt
+    // mit Neubau von `properties`; die Grenzen prüft das Repository (`mergeProperty`).
+    buildingAcquisitionCostCents: integer('building_acquisition_cost_cents'),
+    acquisitionWarnPercent: integer('acquisition_warn_percent'),
   },
   () => [
     oneOf('properties_kind_known', 'kind', PROPERTY_KINDS),
@@ -2815,9 +2824,12 @@ export const documents = sqliteTable(
     // den Bezug weiter.
     equipmentId: text('equipment_id'),
     workId: text('work_id'),
+    // #801, PR 7 (Schritt 0122): der Schaden, ohne Fremdschlüssel wie Gerät und Arbeit.
+    damageId: text('damage_id'),
   },
   (t) => [
     index('documents_property_idx').on(t.propertyId),
+    index('documents_damage_idx').on(t.damageId),
     index('documents_equipment_idx').on(t.equipmentId),
     index('documents_work_idx').on(t.workId),
     index('documents_tenancy_idx').on(t.tenancyId),
@@ -2979,9 +2991,14 @@ export const works = sqliteTable(
     byCommunity: integer('by_community', { mode: 'boolean' }).notNull(),
     description: text('description'),
     note: text('note'),
+    // #801, PR 7 (Schritt 0122): der Schaden, zu dem die Arbeit gehört. **Bewusst ohne Fremdschlüssel** wie
+    // `documents.work_id` (drizzle-kit setzt bei `ALTER TABLE … ADD` kein `ON DELETE`); das Repository leert ihn beim
+    // Löschen des Schadens und der Wohnung (db/damages.ts).
+    damageId: text('damage_id'),
   },
   (t) => [
     index('works_property_idx').on(t.propertyId),
+    index('works_damage_idx').on(t.damageId),
     index('works_unit_idx').on(t.unitId),
     index('works_equipment_idx').on(t.equipmentId),
     oneOf('works_kind_known', 'kind', WORK_KIND_VALUES),
@@ -3006,5 +3023,49 @@ export const workCostItems = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.workId, t.costItemId] }),
     index('work_cost_items_cost_item_idx').on(t.costItemId),
+  ],
+)
+
+// ---------- Schäden (#801, PR 7) ----------
+
+export const DAMAGE_CAUSE_VALUES = exactly<DamageCause>()(['wear', 'tenant', 'thirdParty', 'chance', 'unknown'] as const)
+export const DAMAGE_INSURANCE_VALUES = exactly<DamageInsurance>()(['none', 'claimed', 'paid', 'refused'] as const)
+export const DAMAGE_STATUS_VALUES = exactly<DamageStatus>()(['open', 'commissioned', 'done'] as const)
+
+// Ein Schaden (Entwurf 8.1) am Haus, an einer Wohnung oder an einem Gerät. **Kein Betrag** (E4, E30): Kosten sind die
+// Positionen der Arbeiten mit `works.damage_id`. Das Objekt sperrt (`propertyContents`), die Wohnung kaskadiert wie
+// jedes Kind einer Wohnung, ein gelöschtes Gerät oder Mietverhältnis lässt den Schaden stehen (SET NULL). Dass Gerät,
+// Wohnung und Mietverhältnis zusammenpassen, prüft db/damages.ts.
+export const damages = sqliteTable(
+  'damages',
+  {
+    id: text('id').primaryKey().notNull(),
+    propertyId: propertyRef(),
+    unitId: text('unit_id').references(() => units.id, { onDelete: 'cascade' }),
+    equipmentId: text('equipment_id').references(() => equipment.id, { onDelete: 'set null' }),
+    tenancyId: text('tenancy_id').references(() => tenancies.id, { onDelete: 'set null' }),
+    noticedOn: text('noticed_on').notNull(),
+    reportedBy: text('reported_by'),
+    title: text('title').notNull(),
+    description: text('description'),
+    cause: text('cause', { enum: DAMAGE_CAUSE_VALUES }).notNull(),
+    insurance: text('insurance', { enum: DAMAGE_INSURANCE_VALUES }),
+    status: text('status', { enum: DAMAGE_STATUS_VALUES }).notNull(),
+    doneOn: text('done_on'),
+  },
+  (t) => [
+    index('damages_property_idx').on(t.propertyId),
+    index('damages_unit_idx').on(t.unitId),
+    index('damages_equipment_idx').on(t.equipmentId),
+    index('damages_tenancy_idx').on(t.tenancyId),
+    oneOf('damages_cause_known', 'cause', DAMAGE_CAUSE_VALUES),
+    oneOf('damages_insurance_known', 'insurance', DAMAGE_INSURANCE_VALUES),
+    oneOf('damages_status_known', 'status', DAMAGE_STATUS_VALUES),
+    check('damages_noticed_on_valid', sql.raw(`"noticed_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`)),
+    isoDate('damages_done_on_valid', 'done_on'),
+    check('damages_done_valid', sql.raw(`"done_on" IS NULL OR "status" = 'done'`)),
+    check('damages_title_valid', sql.raw(`length(trim("title")) BETWEEN 1 AND 120`)),
+    check('damages_reported_by_valid', sql.raw(`"reported_by" IS NULL OR length(trim("reported_by")) BETWEEN 1 AND 120`)),
+    check('damages_description_valid', sql.raw(`"description" IS NULL OR length("description") <= 2000`)),
   ],
 )

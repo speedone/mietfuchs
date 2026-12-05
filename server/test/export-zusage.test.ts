@@ -210,7 +210,7 @@ test('Steuer-ZIP, Einnahmen.csv: Kopfzeile wortgleich, das Jahr steht in zwei Sp
 
 // Dokumente im Steuer-ZIP (#802, Entwurf 11.5): Ordnernamen und Kopfzeile von `Dokumente.csv` (Durchsicht S3).
 const documentsCsv = (): string => planTaxDocuments([{
-  id: 'd', propertyId: 'p', unitId: null, tenancyId: null, equipmentId: null, workId: null, subjectLabel: 'Objekt H', kind: 'versicherung', date: '2025-01-10', title: 'Police',
+  id: 'd', propertyId: 'p', unitId: null, tenancyId: null, equipmentId: null, workId: null, damageId: null, subjectLabel: 'Objekt H', kind: 'versicherung', date: '2025-01-10', title: 'Police',
   file: 'dddddddddddddddd-p.pdf', originalName: 'p.pdf', mimeType: 'application/pdf', sizeBytes: 1, sha256: 'x', text: null, issuedInvoiceNumber: null,
   lockedUntil: null, lockRule: null, retainUntil: null, retainRule: null, inTaxZip: true, createdAt: '2025-01-10T00:00:00Z',
 }], [], 'p', 2025).csv ?? assert.fail('keine Dokumente.csv')

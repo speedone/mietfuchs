@@ -36,6 +36,7 @@ import { countDocumentsAttachedElsewhere, countDocumentsOf, countDocumentsOfUnit
 import { countRemindersOf, countRemindersOfUnit, reminderViolations } from './customReminders.ts'
 import { countEquipmentOf, countEquipmentOfUnit, countHouseEquipmentOfTenancies, equipmentViolations } from './equipment.ts'
 import { countWorksOf, countWorksOfUnit, detachDocumentsOfUnit, workViolations, worksOfCostItemText } from './works.ts'
+import { countDamagesOf, countDamagesOfTenanciesElsewhere, countDamagesOfUnit, damageViolations, detachDamagesOfUnit } from './damages.ts'
 import type { StorableSettlement } from '../frozenStand.ts'
 import { beforeBeginText } from './selfLine.ts'
 import { selfActive, selfFromOf } from '../heating.ts'
@@ -84,7 +85,7 @@ import {
   aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, costItemDevice, costItemKeyAgreed, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
-  readings, rentIncreases, settings, tenancies, unitLocalRents, unitNoConnection, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads,
+  readings, rentIncreases, settings, tenancies, unitLocalRents, unitNoConnection, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads, damages,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
 import { RENT_DATA_TEXTS, RENT_DUE_TEXTS } from './errors.ts'
@@ -2568,6 +2569,9 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
   if ((await countRemindersOfUnit(db, after.id)) > 0) haengt.push('eigene Termine')
   // #801, PR 5: Arbeiten der Wohnung verweisen auf Kostenpositionen und Geräte des bisherigen Objekts.
   if ((await countWorksOfUnit(db, after.id)) > 0) haengt.push('erledigte Arbeiten')
+  // #801, PR 7: Schäden der Wohnung können auf Geräte und Arbeiten des bisherigen Objekts zeigen; ebenso ein Schaden
+  // anderswo, der ein Mietverhältnis der Wohnung als Verursacher nennt.
+  if ((await countDamagesOfUnit(db, after.id)) > 0 || (await countDamagesOfTenanciesElsewhere(db, after.id)) > 0) haengt.push('Schäden')
   const ihreMietverhaeltnisse = await db.select({ id: tenancies.id, tenantName: tenancies.tenantName, start: tenancies.start, end: tenancies.end })
     .from(tenancies).where(eq(tenancies.unitId, after.id))
   const tenancyIds = ihreMietverhaeltnisse.map((t) => t.id)
@@ -2689,6 +2693,11 @@ async function guardTenancyMove(db: Executor, before: Tenancy | null, after: Ten
   const geraete = await db.select({ n: count() }).from(costItemKeyAgreed).where(eq(costItemKeyAgreed.tenancyId, after.id))
   // CO₂-Beträge „vom Vermieter übernommen“ (Heizung PR 6) gehören ebenso zur Heizanlage des alten Objekts.
   const co2 = await db.select({ n: count() }).from(co2TenantReliefs).where(eq(co2TenantReliefs.tenancyId, after.id))
+  // #801, PR 7: Ein Schaden des bisherigen Objekts nennt das Mietverhältnis als Verursacher bzw. Betroffenen.
+  const schaeden = await db.select({ n: count() }).from(damages).where(eq(damages.tenancyId, after.id))
+  if ((schaeden[0]?.n ?? 0) > 0) {
+    throw new CrossPropertyError(`Das Mietverhältnis „${after.tenantName}“ kann nicht in eine Wohnung eines anderen Objekts wechseln, weil ein Schaden des bisherigen Objekts es nennt. Bitte entfernen Sie es zuerst beim Schaden.`)
+  }
   if ((betraege[0]?.n ?? 0) === 0 && (vertrag[0]?.n ?? 0) === 0 && (geraete[0]?.n ?? 0) === 0 && (co2[0]?.n ?? 0) === 0) {
     // Integrationsdurchsicht zu #415: Die offenen Anschreiben gehören zum bisherigen Haus und entfallen, im selben
     // Vorgang wie der Wechsel; die abgeschlossener Abrechnungen sind eingefroren und bleiben.
@@ -2851,6 +2860,8 @@ export async function crossPropertyViolations(db: Executor): Promise<string[]> {
   befunde.push(...(await reminderViolations(db)))
   // #801, PR 5: eine Arbeit mit Wohnung, Gerät oder Kostenposition eines anderen Objekts.
   befunde.push(...(await workViolations(db)))
+  // #801, PR 7: ein Schaden mit Wohnung, Gerät oder Mietverhältnis eines anderen Objekts, eine Arbeit an einem fremden.
+  befunde.push(...(await damageViolations(db)))
   // Heizung PR 5: eine Heizkorrektur auf die Anlage eines anderen Objekts.
   const anlagen = new Map((await db.select({ id: heatingPlants.id, propertyId: heatingPlants.propertyId }).from(heatingPlants)).map((p) => [p.id, p.propertyId]))
   const heiz = await db
@@ -3022,6 +3033,9 @@ function mergeProperty(current: Property, body: unknown): Property {
     spreadRestYear: merged(body, 'spreadRestYear', current.spreadRestYear ?? null, readSpreadRestYear),
     // Kappungsgrenzen-Verordnung (#191): ja, nein oder `null` (weiß nicht); ein anderer Wert ist ein Satz.
     rentCapReduced: merged(body, 'rentCapReduced', current.rentCapReduced ?? null, rentCapReducedOf),
+    // Hinweis zur 15-%-Grenze (#261, #801 PR 7): leer heißt nicht eingetragen.
+    buildingAcquisitionCostCents: merged(body, 'buildingAcquisitionCostCents', current.buildingAcquisitionCostCents ?? null, buildingCostOf),
+    acquisitionWarnPercent: merged(body, 'acquisitionWarnPercent', current.acquisitionWarnPercent ?? null, warnPercentOf),
   }
   // Die Geltung gehört nur zu „ja“; „nein“ und „unbekannt“ nehmen sie mit (Bedingung
   // properties_tight_market_dates_valid).
@@ -3033,6 +3047,24 @@ function mergeProperty(current: Property, body: unknown): Property {
     throw new HeatingError(400, 'Der Beginn der Verordnung liegt nach dem Ende. Bitte prüfen Sie beide Tage.')
   }
   return next
+}
+
+// Anschaffungskosten des Gebäudes in Cent (#261, #801 PR 7): ganze Cent über 0, höchstens 100 Mio. €. Ohne Bedingung
+// in der Datenbank (Schritt 0122), deshalb hier.
+export const BUILDING_COST_MAX_CENTS = 10_000_000_000
+function buildingCostOf(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null
+  if (typeof v !== 'number' || !Number.isInteger(v) || v <= 0 || v > BUILDING_COST_MAX_CENTS) {
+    throw new HeatingError(400, 'Die Anschaffungskosten des Gebäudes sind ein Betrag über 0 € (ohne Grund und Boden). Bitte prüfen Sie die Angabe oder lassen Sie das Feld leer.')
+  }
+  return v
+}
+function warnPercentOf(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > 100) {
+    throw new HeatingError(400, '„Warnen ab“ ist ein ganzer Prozentsatz von 1 bis 100. Bitte prüfen Sie die Angabe oder lassen Sie das Feld leer.')
+  }
+  return v
 }
 
 function rentCapReducedOf(v: unknown): boolean | null {
@@ -3133,6 +3165,7 @@ export async function unitDependents(db: Executor, unitId: string): Promise<Unit
     equipment: await countEquipmentOfUnit(db, unitId),
     reminders: await countRemindersOfUnit(db, unitId),
     works: await countWorksOfUnit(db, unitId),
+    damages: await countDamagesOfUnit(db, unitId),
   }
 }
 
@@ -3162,6 +3195,7 @@ export async function propertyContents(db: Executor, id: string): Promise<Proper
     [await countEquipmentOf(db, id), 'Teil der Ausstattung', 'Teile der Ausstattung'],
     [await countRemindersOf(db, id), 'eigener Termin', 'eigene Termine'],
     [await countWorksOf(db, id), 'erledigte Arbeit', 'erledigte Arbeiten'],
+    [await countDamagesOf(db, id), 'Schaden', 'Schäden'],
   ] as const
   const receipts = (await db.select({ n: count() }).from(uploads).where(and(eq(uploads.propertyId, id), eq(uploads.kind, 'receipt'))))[0]?.n ?? 0
   return { exists: true, last: alle.length === 1, inUse: teile.filter(([n]) => n > 0).map(([n, eins, viele]) => `${n} ${n === 1 ? eins : viele}`), receipts }
@@ -3440,6 +3474,8 @@ const unitCollection: Collection<Unit> = {
     await dropUnitFromMeterRest(db, id)
     // #801, PR 5: Dokumente an Geräten und Arbeiten der Wohnung bleiben am Objekt (Verweis ohne Fremdschlüssel).
     await detachDocumentsOfUnit(db, id)
+    // #801, PR 7: Schäden fallen mit der Wohnung; Arbeiten anderswo und Dokumente verlieren nur den Verweis.
+    await detachDamagesOfUnit(db, id)
     await db.delete(units).where(eq(units.id, id))
   },
 }

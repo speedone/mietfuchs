@@ -26,6 +26,7 @@ import { RESERVE_WITHDRAWAL_CATEGORY } from '../../shared/categories.ts'
 import { fileNumberDigits } from './propertyForm'
 import { LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
 import { estgAcquisitionRelated, yearsWord } from '../../shared/law/estg.ts'
+import { acquisitionWindow, yearTouchesWindow, type AcquisitionDates } from '../../shared/acquisition.ts'
 import { isSpreadItem } from './taxSpread'
 
 export type Basis = 'soll' | 'ist'
@@ -657,7 +658,7 @@ export function headerRows(report: Pick<TaxReport, 'costModels'>, property: TaxH
 
 // ---------- Anschaffungsnahe Herstellungskosten (#96 PR 2, A4.4; gemeinsam mit #262, Durchsicht X6) ----------
 
-export type AcquisitionDates = Partial<Pick<Property, 'ownershipTransferOn' | 'purchaseContractOn'>>
+export type { AcquisitionDates }
 // `unknown` (#262 PR 3, Durchsicht X6): kein Datum am Objekt, aber in diesem Jahr beginnt eine Verteilung nach § 82b EStDV.
 export type AcquisitionRelated = { from: string; until: string; basis: 'transfer' | 'contract' } | { basis: 'unknown' }
 
@@ -673,13 +674,6 @@ const ACQUISITION_YEARS = ACQUISITION_LIMITS.years
 // Die Gruppen der Steuerübersicht mit Erhaltung (`ANLAGE_V_GROUP` in server/src/calc.ts).
 const MAINTENANCE_GROUPS: readonly string[] = [MAINTENANCE_GROUP, 'Verwaltung & Instandhaltung']
 
-function sameDayYearsLater(from: string, years: number): string {
-  const [y = 0, m = 1, d = 1] = from.split('-').map(Number)
-  const day = new Date(Date.UTC(y + years, m - 1, d))
-  // Ein 29.02.: Date.UTC rollt auf den 01.03.; dann der letzte Tag des Februars.
-  const end = day.getUTCMonth() !== m - 1 ? new Date(Date.UTC(y + years, m, 0)) : day
-  return end.toISOString().slice(0, 10)
-}
 
 // Der Hinweis gilt, wenn das Steuerjahr die drei Jahre oder das Kalenderjahr danach berührt und es abziehbare Positionen
 // der Gruppen „Erhaltungsaufwand“ oder „Verwaltung & Instandhaltung“ gibt. Das Jahr danach, weil Mietfuchs nach Zahlung
@@ -689,15 +683,14 @@ function sameDayYearsLater(from: string, years: number): string {
 // Übergang danach, und eine Frist ab dem Kaufvertrag endete zu früh. Dann rechnet der Hinweis großzügig ein Jahr länger
 // (vier Jahre ab dem Kaufvertrag) und bittet um den Übergang. Ohne Datum `null`, außer in diesem Jahr beginnt eine
 // Verteilung nach § 82b EStDV mit abziehbarem Teil (#262 PR 3): Dann fragt der Hinweis nach dem Datum.
-export function acquisitionRelated(report: Pick<TaxReport, 'year' | 'expenses'>, dates: AcquisitionDates | null): AcquisitionRelated | null {
-  const transfer = dates?.ownershipTransferOn ?? null
-  const contract = dates?.purchaseContractOn ?? null
-  const from = transfer ?? contract
-  if (from === null) return (report.expenses.spread?.started ?? []).some((x) => x.baseCents > 0) ? { basis: 'unknown' } : null
-  const until = sameDayYearsLater(from, transfer !== null ? ACQUISITION_YEARS : ACQUISITION_YEARS + 1)
-  if (report.year < Number(from.slice(0, 4)) || report.year > Number(until.slice(0, 4)) + 1) return null
-  if (!report.expenses.items.some((x) => MAINTENANCE_GROUPS.includes(x.group) && x.deductibleCents !== 0)) return null
-  return { from, until, basis: transfer !== null ? 'transfer' : 'contract' }
+export function acquisitionRelated(report: Pick<TaxReport, 'year' | 'expenses' | 'acquisitionSum'>, dates: AcquisitionDates | null): AcquisitionRelated | null {
+  const w = acquisitionWindow(dates)
+  if (w === null) return (report.expenses.spread?.started ?? []).some((x) => x.baseCents > 0) ? { basis: 'unknown' } : null
+  if (!yearTouchesWindow(report.year, w)) return null
+  // Mit Summe (#801, PR 7) gilt der Hinweis auch ohne abziehbare Position in diesem Jahr, sobald die Summe etwas zählt.
+  const counted = (report.acquisitionSum?.items ?? 0) > 0
+  if (!counted && !report.expenses.items.some((x) => MAINTENANCE_GROUPS.includes(x.group) && x.deductibleCents !== 0)) return null
+  return w
 }
 
 const ACQUISITION_RULE = `sind Instandsetzung und Modernisierung Herstellungskosten, wenn sie ohne Umsatzsteuer zusammen mehr als ${ACQUISITION_LIMITS.percent} % der Anschaffungskosten des Gebäudes ausmachen; dann wirken sie nur über die Abschreibung.`

@@ -10,7 +10,7 @@
 // Verweis, wenn Gerät, Arbeit oder Wohnung wegfallen.
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import type { Executor } from './client.ts'
-import { costItems, documents, equipment, properties, units, workCostItems, works } from './schema.ts'
+import { costItems, damages, documents, equipment, properties, units, workCostItems, works } from './schema.ts'
 import { isFullDay } from '../../../shared/equipment.ts'
 import { kindSpec } from '../../../shared/maintenance/catalog.ts'
 import type { WorkDone } from '../duties.ts'
@@ -149,11 +149,20 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
     if (found.some((c) => c.propertyId !== propertyId)) throw new WorkError(400, 'Eine der gewählten Kostenpositionen gehört zu einem anderen Objekt. Geändert wurde nichts.')
   }
 
+  // Der Schaden (#801, PR 7): nur einer desselben Objekts; der Ort der Arbeit bleibt frei (eine Reparatur am Dach nach
+  // einem Wasserschaden in der Wohnung).
+  const damageId = given(body, 'damageId') ? optionalId(body.damageId) : current?.damageId ?? null
+  if (damageId !== null && damageId !== current?.damageId) {
+    const [d] = await db.select({ propertyId: damages.propertyId }).from(damages).where(eq(damages.id, damageId))
+    if (!d || d.propertyId !== propertyId) throw new WorkError(400, 'Diesen Schaden gibt es in diesem Objekt nicht (mehr). Bitte laden Sie die Seite neu.')
+  }
+
   return {
     propertyId,
     unitId,
     equipmentId,
     dutyKey,
+    damageId,
     kind,
     doneOn: given(body, 'doneOn') || !current ? dayOf(body.doneOn, today) : current.doneOn,
     contractor: given(body, 'contractor') ? textOf(body.contractor, WORK_CONTRACTOR_MAX, 'Der Ausführende') : current?.contractor ?? null,

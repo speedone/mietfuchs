@@ -300,6 +300,7 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0119_pruefungen': '5a2da3b379f6748475fa9a1d242002d0ad313b5026c318958448dbf66d6fe162',
   '0120_arbeiten': '6d8b9dfe5c54f848ba684858609ed1d26f5aa4862034ad12e0bae956397f9df6',
   '0121_geraeteschluessel': '6e44f00705ca74ee25c3710fbf6cfd9fefb845e7ce79ffa44d9c2a86f783c6e4',
+  '0122_schaeden': 'b4083a73d0770dcf12149b51e7f4b7cff08d12fb52e07d805679345fb0394d3f',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

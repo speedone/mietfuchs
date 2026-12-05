@@ -2,7 +2,7 @@
 // Das Fenster (components/DocumentDrawer.tsx) und die Listen rendern nur. Arten, Grenzen und Regeln stehen in
 // shared/documents.ts, Sperre und Aufbewahrung prüft der Server noch einmal.
 import { DOCUMENT_KIND_LABELS, DOCUMENT_NOTE_MAX, DOCUMENT_TITLE_MAX, OFFERED_DOCUMENT_KINDS, inTaxZipByDefault, isLocked, isRetained, looksLikeInvoice } from '../../shared/documents.ts'
-import type { DocumentKind, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
+import type { Damage, DocumentKind, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
 import { fmtDate } from './api'
 import type { Checked, Problem } from './formProblems'
@@ -95,20 +95,20 @@ export function editKindOptions(kind: DocumentKind): readonly { value: DocumentK
 
 // Der gespeicherte Bezug als Auswahl.
 // Gerät und Arbeit (#801, PR 5) gehen vor: Sie bestimmen die Wohnung selbst.
-export const subjectOf = (doc: Pick<StoredDocument, 'unitId' | 'tenancyId'> & Partial<Pick<StoredDocument, 'equipmentId' | 'workId'>>): string =>
-  doc.workId ? `w:${doc.workId}` : doc.equipmentId ? `e:${doc.equipmentId}`
+export const subjectOf = (doc: Pick<StoredDocument, 'unitId' | 'tenancyId'> & Partial<Pick<StoredDocument, 'equipmentId' | 'workId' | 'damageId'>>): string =>
+  doc.damageId ? `d:${doc.damageId}` : doc.workId ? `w:${doc.workId}` : doc.equipmentId ? `e:${doc.equipmentId}`
     : doc.tenancyId !== null ? `t:${doc.tenancyId}` : doc.unitId !== null ? `u:${doc.unitId}` : 'p'
 
 // Die Auswahl enthält den gespeicherten Bezug immer (client/CLAUDE.md, Selects), notfalls mit dem Bezug in Worten.
-export function subjectsWith(options: readonly SubjectOption[], doc: Pick<StoredDocument, 'unitId' | 'tenancyId' | 'subjectLabel'> & Partial<Pick<StoredDocument, 'equipmentId' | 'workId'>>): readonly SubjectOption[] {
+export function subjectsWith(options: readonly SubjectOption[], doc: Pick<StoredDocument, 'unitId' | 'tenancyId' | 'subjectLabel'> & Partial<Pick<StoredDocument, 'equipmentId' | 'workId' | 'damageId'>>): readonly SubjectOption[] {
   const value = subjectOf(doc)
   return options.some((o) => o.value === value) ? options : [...options, { value, label: doc.subjectLabel }]
 }
 
 // Beim Ändern beide Felder, sonst bliebe ein bisheriger Bezug stehen.
-export function subjectBody(value: string): { unitId: string | null; tenancyId: string | null; equipmentId: string | null; workId: string | null } {
+export function subjectBody(value: string): { unitId: string | null; tenancyId: string | null; equipmentId: string | null; workId: string | null; damageId: string | null } {
   const fields = subjectFields(value)
-  return { unitId: fields.unitId ?? null, tenancyId: fields.tenancyId ?? null, equipmentId: fields.equipmentId ?? null, workId: fields.workId ?? null }
+  return { unitId: fields.unitId ?? null, tenancyId: fields.tenancyId ?? null, equipmentId: fields.equipmentId ?? null, workId: fields.workId ?? null, damageId: fields.damageId ?? null }
 }
 
 export type DocumentEditBody = { kind: DocumentKind; date: string; title: string; inTaxZip: boolean; retainUntil: string | null; text?: string }
@@ -126,7 +126,7 @@ export function documentEditBody(form: DocumentFormState): Checked<DocumentEditB
 // Beschriftungen für „Inzwischen geändert: …“ (staleText).
 export const DOCUMENT_STALE_FIELDS = {
   kind: 'Art', date: 'Datum', title: 'Titel', text: 'Text', inTaxZip: 'Steuer-ZIP', retainUntil: 'Aufbewahren bis',
-  unitId: 'Bezug', tenancyId: 'Bezug', subjectLabel: 'Bezug', lockedUntil: 'Sperre',
+  unitId: 'Bezug', tenancyId: 'Bezug', equipmentId: 'Bezug', workId: 'Bezug', damageId: 'Bezug', subjectLabel: 'Bezug', lockedUntil: 'Sperre',
 } as const
 
 export const INVOICE_HINT = 'Rechnungen zu Kosten gehören in den Belegeingang; nur dort werden sie gebucht.'
@@ -214,8 +214,17 @@ export function workSubjectOptions(
     })
 }
 
+// Die Schäden als Bezug (#801, PR 7), der jüngste zuerst: Titel und Tag („Balkontür beschädigt, 02.11.2026“).
+export function damageSubjectOptions(damages: readonly Pick<Damage, 'id' | 'title' | 'noticedOn'>[]): SubjectOption[] {
+  return damages
+    .slice()
+    .sort((a, b) => (a.noticedOn === b.noticedOn ? (a.id < b.id ? -1 : 1) : a.noticedOn < b.noticedOn ? 1 : -1))
+    .map((d) => ({ value: `d:${d.id}`, label: `Schaden: ${d.title}, ${fmtDate(d.noticedOn)}` }))
+}
+
 // Die Felder des Bezugs im Rumpf.
-export function subjectFields(value: string): { unitId?: string; tenancyId?: string; equipmentId?: string; workId?: string } {
+export function subjectFields(value: string): { unitId?: string; tenancyId?: string; equipmentId?: string; workId?: string; damageId?: string } {
+  if (value.startsWith('d:')) return { damageId: value.slice(2) }
   if (value.startsWith('e:')) return { equipmentId: value.slice(2) }
   if (value.startsWith('w:')) return { workId: value.slice(2) }
   if (value.startsWith('u:')) return { unitId: value.slice(2) }

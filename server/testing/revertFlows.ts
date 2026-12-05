@@ -73,6 +73,7 @@ let documentTurn = 0
 let equipmentTurn = 0
 let reminderTurn = 0
 let workTurn = 0
+let damageTurn = 0
 // Ein Entwurf einer Mieterhöhung am ersten laufenden Mietverhältnis (Schritte oben), oder `null`. Ohne `ctx.rng` (siehe oben).
 async function rentIncreaseDraft(ctx: Ctx): Promise<(Row & { token: string; createdOn: string }) | null> {
   const t = ctx.tenancies.find((x) => x.end == null && typeof x.start === 'string')
@@ -474,6 +475,28 @@ export const STEPS: readonly Step[] = [
       await send(ctx.s, 'POST', `/api/documents?property=${property}`, { kind: 'notiz', date: '2024-02-10', text: 'Protokoll', workId: work.id })
       await send(ctx.s, 'PUT', `/api/works/${work.id}`, { note: 'Notiz', costItemIds: [] })
       if (workTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/works/${work.id}`)
+    },
+  },
+  // Schäden (#801, PR 7): ein Schaden an der Wohnung mit Mietverhältnis, eine Arbeit und ein Dokument daran, ändern bis
+  // erledigt, löschen (leert die Verweise ohne Fremdschlüssel). Nur im festen Teil wie die Arbeiten.
+  {
+    name: 'Schaden erfassen, ändern, löschen',
+    routes: ['POST /api/damages', 'PUT /api/damages/:id', 'DELETE /api/damages/:id'],
+    fixedOnly: true,
+    run: async (ctx) => {
+      const u = ctx.units[0]
+      if (!u) return
+      damageTurn += 1
+      const property = String(u.propertyId)
+      const tenancy = ctx.tenancies.find((t) => t.unitId === u.id)
+      const damage = await json<Row>(await send(ctx.s, 'POST', `/api/damages?property=${property}`, {
+        unitId: u.id, tenancyId: tenancy?.id ?? null, title: `Schaden ${damageTurn}`, noticedOn: '2024-02-01', cause: 'tenant', reportedBy: 'Mieter',
+      }))
+      if (!damage) return
+      await send(ctx.s, 'POST', `/api/works?property=${property}`, { unitId: u.id, kind: 'repair', doneOn: '2024-02-12', damageId: damage.id })
+      await send(ctx.s, 'POST', `/api/documents?property=${property}`, { kind: 'notiz', date: '2024-02-01', text: 'Foto', damageId: damage.id })
+      await send(ctx.s, 'PUT', `/api/damages/${damage.id}`, { status: 'done', doneOn: '2024-02-12', insurance: 'claimed' })
+      if (damageTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/damages/${damage.id}`)
     },
   },
   {

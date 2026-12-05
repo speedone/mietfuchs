@@ -27,7 +27,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { eq, gte } from 'drizzle-orm'
 import type { Executor } from './db/client.ts'
-import { documents, equipment, properties, tenancies, units, works } from './db/schema.ts'
+import { damages, documents, equipment, properties, tenancies, units, works } from './db/schema.ts'
 import { testTodayOf } from './testToday.ts'
 import { createLawLog, law } from '../../shared/law/register.ts'
 import { ustgInvoiceRetentionYears } from '../../shared/law/ustg.ts'
@@ -83,23 +83,25 @@ export async function lockedRows(db: Executor, today = retentionToday()): Promis
 // ins Steuer-ZIP zu nehmen ändert es nicht (Durchsicht S2).
 const PROTECTED = ['kind', 'date', 'title', 'file', 'originalName', 'mimeType', 'sizeBytes', 'sha256', 'text', 'issuedInvoiceNumber', 'lockedUntil', 'lockRule', 'createdAt'] as const
 
-const exists = async (db: Executor, table: typeof properties | typeof units | typeof tenancies | typeof equipment | typeof works, id: string | null): Promise<boolean> =>
-  id !== null && (await db.select({ id: table.id }).from(table).where(eq(table.id, id))).length > 0
+const exists = async (db: Executor, table: typeof properties | typeof units | typeof tenancies | typeof equipment | typeof works | typeof damages, id: string | null | undefined): Promise<boolean> =>
+  id != null && (await db.select({ id: table.id }).from(table).where(eq(table.id, id))).length > 0
 
 // Verweise auf Zeilen, die es nicht (mehr) gibt, auf NULL; der Bezug in Worten bleibt. Das Objekt kommt von der Wohnung
 // (über das Mietverhältnis, wenn keine Wohnung genannt ist), sobald es eine gibt. Gerät und Arbeit (#801, PR 5) haben
-// keinen Fremdschlüssel; fehlen sie, fällt auch ihr Verweis weg.
-type Refs = Pick<LockedRow, 'propertyId' | 'unitId' | 'tenancyId' | 'equipmentId' | 'workId'>
+// keinen Fremdschlüssel; fehlen sie, fällt auch ihr Verweis weg, ebenso der Schaden (#801, PR 7; fehlt in einer Datei
+// von vorher).
+type Refs = Pick<LockedRow, 'propertyId' | 'unitId' | 'tenancyId' | 'equipmentId' | 'workId' | 'damageId'>
 async function reachable(db: Executor, row: Refs): Promise<Refs> {
   const equipmentId = (await exists(db, equipment, row.equipmentId)) ? row.equipmentId : null
   const workId = (await exists(db, works, row.workId)) ? row.workId : null
+  const damageId = (await exists(db, damages, row.damageId)) ? row.damageId : null
   const tenancyId = (await exists(db, tenancies, row.tenancyId)) ? row.tenancyId : null
   const unitId = (await exists(db, units, row.unitId)) ? row.unitId : null
   const [tenancy] = tenancyId === null ? [] : await db.select({ unitId: tenancies.unitId }).from(tenancies).where(eq(tenancies.id, tenancyId))
   const ownerUnit = unitId ?? tenancy?.unitId ?? null
   const [unit] = ownerUnit === null ? [] : await db.select({ propertyId: units.propertyId }).from(units).where(eq(units.id, ownerUnit))
   const propertyId = unit?.propertyId ?? ((await exists(db, properties, row.propertyId)) ? row.propertyId : null)
-  return { propertyId, unitId, tenancyId, equipmentId, workId }
+  return { propertyId, unitId, tenancyId, equipmentId, workId, damageId }
 }
 
 // Stellt die gesperrten Zeilen von vorher wieder her: Eine vorhandene Zeile bekommt ihre geschützten Spalten zurück, ihr

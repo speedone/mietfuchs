@@ -1,0 +1,219 @@
+// Schäden (#801, PR 7, Entwurf 8 und 10.4) ohne React: Formular des Fensters „Schaden“, Auswahllisten (jede enthält den
+// gespeicherten Wert), Zeilen der Liste und die Sätze zu Kaution und Versicherung. Dieselben Grenzen wie der Server
+// (shared/damages.ts); ob Wohnung, Gerät und Mietverhältnis zusammenpassen, entscheidet der Server.
+//
+// Geld steht nie am Schaden (E4, E30): Kosten sind die Positionen seiner Arbeiten, eine Erstattung der Versicherung eine
+// Gutschrift bei den Kosten. Die Liste zeigt die Summe der Positionen seiner Arbeiten.
+import { fmtDate } from './api'
+import type { Checked, Problem } from './formProblems'
+import { isFullDay } from '../../shared/equipment.ts'
+import {
+  DAMAGE_CAUSE_LABELS, DAMAGE_CAUSES, DAMAGE_DESCRIPTION_MAX, DAMAGE_INSURANCE_LABELS, DAMAGE_INSURANCES, DAMAGE_REPORTED_BY_MAX,
+  DAMAGE_STATUS_LABELS, DAMAGE_STATUSES, DAMAGE_TITLE_MAX, isDamageCause, isDamageInsurance, isDamageStatus,
+} from '../../shared/damages.ts'
+import type { CostItem, Damage, DamageCause, DamageInsurance, DamageStatus, Equipment, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
+
+export type DamageField = 'title' | 'noticedOn' | 'reportedBy' | 'description' | 'doneOn'
+export type DamageForm = {
+  title: string
+  noticedOn: string
+  reportedBy: string
+  // '' das ganze Haus, `unit:<Wohnung>`, `equipment:<Gerät>` (wie bei der Arbeit)
+  place: string
+  tenancyId: string
+  description: string
+  cause: DamageCause
+  insurance: DamageInsurance | ''
+  status: DamageStatus
+  doneOn: string
+}
+export type DamageBody = {
+  title: string
+  noticedOn: string
+  reportedBy: string | null
+  unitId: string | null
+  equipmentId: string | null
+  tenancyId: string | null
+  description: string | null
+  cause: DamageCause
+  insurance: DamageInsurance | null
+  status: DamageStatus
+  doneOn: string | null
+}
+type Option = { value: string; label: string }
+
+export const DAMAGE_CAUSE_OPTIONS: readonly Option[] = DAMAGE_CAUSES.map((c) => ({ value: c, label: DAMAGE_CAUSE_LABELS[c] }))
+export const DAMAGE_STATUS_OPTIONS: readonly Option[] = DAMAGE_STATUSES.map((s) => ({ value: s, label: DAMAGE_STATUS_LABELS[s] }))
+export const DAMAGE_INSURANCE_OPTIONS: readonly Option[] = [
+  { value: '', label: 'Keine Angabe' },
+  ...DAMAGE_INSURANCES.map((i) => ({ value: i, label: DAMAGE_INSURANCE_LABELS[i] })),
+]
+
+export const placeOfDamage = (d: Pick<Damage, 'unitId' | 'equipmentId'>): string =>
+  d.equipmentId ? `equipment:${d.equipmentId}` : d.unitId ? `unit:${d.unitId}` : ''
+
+export function damageFormOf(damage: Damage | null, today: string, place = ''): DamageForm {
+  if (!damage) {
+    return { title: '', noticedOn: today, reportedBy: '', place, tenancyId: '', description: '', cause: 'unknown', insurance: '', status: 'open', doneOn: '' }
+  }
+  return {
+    title: damage.title,
+    noticedOn: damage.noticedOn,
+    reportedBy: damage.reportedBy ?? '',
+    place: placeOfDamage(damage),
+    tenancyId: damage.tenancyId ?? '',
+    description: damage.description ?? '',
+    cause: damage.cause,
+    insurance: damage.insurance ?? '',
+    status: damage.status,
+    doneOn: damage.doneOn ?? '',
+  }
+}
+
+// Die Wohnung des Orts: bei einem Gerät seine Wohnung.
+export function unitOfPlace(place: string, equipment: readonly Pick<Equipment, 'id' | 'unitId'>[]): string | null {
+  const [where, id] = place.split(':')
+  if (where === 'unit' && id) return id
+  if (where === 'equipment' && id) return equipment.find((e) => e.id === id)?.unitId ?? null
+  return null
+}
+
+// Mietverhältnisse zur Auswahl „Betroffenes bzw. verursachendes Mietverhältnis“: die der Wohnung des Orts (am Haus alle
+// des Objekts), das gespeicherte immer. Neueste zuerst.
+export function damageTenancyOptions(
+  tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end'>[],
+  units: readonly Pick<Unit, 'id' | 'name'>[],
+  unitId: string | null,
+  current: string,
+): Option[] {
+  const unitName = new Map(units.map((u) => [u.id, u.name]))
+  const offered = tenancies
+    .filter((t) => unitId === null || t.unitId === unitId || t.id === current)
+    .slice()
+    .sort((a, b) => (a.start === b.start ? (a.id < b.id ? -1 : 1) : a.start < b.start ? 1 : -1))
+    .map((t) => ({ value: t.id, label: `${t.tenantName} (${unitName.get(t.unitId) ?? '-'})${t.end ? ` bis ${fmtDate(t.end)}` : ''}` }))
+  const options: Option[] = [{ value: '', label: 'Keines' }, ...offered]
+  if (current !== '' && !options.some((o) => o.value === current)) options.push({ value: current, label: 'Nicht mehr vorhanden' })
+  return options
+}
+
+// Ein anderer Ort nimmt ein Mietverhältnis einer anderen Wohnung mit (der Server täte es auch).
+export function withDamagePlace(form: DamageForm, place: string, equipment: readonly Pick<Equipment, 'id' | 'unitId'>[], tenancies: readonly Pick<Tenancy, 'id' | 'unitId'>[]): DamageForm {
+  const unit = unitOfPlace(place, equipment)
+  const tenancy = tenancies.find((t) => t.id === form.tenancyId)
+  const keeps = form.tenancyId === '' || (tenancy !== undefined && (unit === null ? false : tenancy.unitId === unit))
+  return { ...form, place, tenancyId: keeps ? form.tenancyId : '' }
+}
+// Ein anderer Stand als „erledigt“ nimmt den Tag mit; „erledigt“ schlägt heute vor.
+export const withDamageStatus = (form: DamageForm, status: DamageStatus, today: string): DamageForm =>
+  ({ ...form, status, doneOn: status === 'done' ? form.doneOn || today : '' })
+
+const textOf = (value: string, max: number, field: DamageField, what: string, problems: Problem<DamageField>[]): string | null => {
+  const t = value.trim()
+  if (t.length > max) problems.push({ field, short: 'Zu lang', text: `Schaden: ${what} ist zu lang (höchstens ${max.toLocaleString('de-DE')} Zeichen).` })
+  return t === '' ? null : t
+}
+
+export function damageBody(form: DamageForm, today: string): Checked<DamageBody, DamageField> {
+  const problems: Problem<DamageField>[] = []
+  const title = textOf(form.title, DAMAGE_TITLE_MAX, 'title', 'Der Titel', problems)
+  if (title === null) problems.push({ field: 'title', short: 'Titel fehlt', text: 'Schaden: Geben Sie dem Schaden einen Titel, etwa „Balkontür beschädigt“.' })
+  if (!isFullDay(form.noticedOn)) problems.push({ field: 'noticedOn', short: 'Tag fehlt', text: 'Schaden: Wählen Sie im Kalender, wann er bemerkt oder gemeldet wurde.' })
+  else if (form.noticedOn > today) problems.push({ field: 'noticedOn', short: 'In der Zukunft', text: 'Schaden: Der Tag liegt in der Zukunft.' })
+  const reportedBy = textOf(form.reportedBy, DAMAGE_REPORTED_BY_MAX, 'reportedBy', '„Gemeldet von“', problems)
+  const description = textOf(form.description, DAMAGE_DESCRIPTION_MAX, 'description', 'Die Beschreibung', problems)
+  let doneOn: string | null = null
+  if (form.status === 'done' && form.doneOn !== '') {
+    if (!isFullDay(form.doneOn)) problems.push({ field: 'doneOn', short: 'Kein Tag', text: 'Schaden: Wählen Sie „Erledigt am“ im Kalender oder lassen Sie es leer.' })
+    else if (form.doneOn > today) problems.push({ field: 'doneOn', short: 'In der Zukunft', text: 'Schaden: „Erledigt am“ liegt in der Zukunft.' })
+    else if (isFullDay(form.noticedOn) && form.doneOn < form.noticedOn) problems.push({ field: 'doneOn', short: 'Vor dem Schaden', text: 'Schaden: „Erledigt am“ liegt vor dem Tag, an dem er bemerkt wurde.' })
+    else doneOn = form.doneOn
+  }
+  if (problems.length > 0 || title === null || !isDamageCause(form.cause) || !isDamageStatus(form.status)) return { problems }
+  const [where, id] = form.place.split(':')
+  return {
+    body: {
+      title,
+      noticedOn: form.noticedOn,
+      reportedBy,
+      unitId: where === 'unit' && id ? id : null,
+      equipmentId: where === 'equipment' && id ? id : null,
+      tenancyId: form.tenancyId === '' ? null : form.tenancyId,
+      description,
+      cause: form.cause,
+      insurance: isDamageInsurance(form.insurance) ? form.insurance : null,
+      status: form.status,
+      doneOn,
+    },
+  }
+}
+
+export const DAMAGE_STALE_FIELDS = {
+  title: 'Titel', noticedOn: 'Bemerkt am', reportedBy: 'Gemeldet von', unitId: 'Wo', equipmentId: 'Wo', tenancyId: 'Mietverhältnis',
+  description: 'Beschreibung', cause: 'Ursache', insurance: 'Versicherung', status: 'Stand', doneOn: 'Erledigt am',
+} as const
+
+// Entwurf 8.4: Ursache „Mieter“ mit Mietverhältnis zeigt den Weg zur Kaution. Mietfuchs verrechnet nichts selbst.
+export const DEPOSIT_DAMAGE_TEXT = 'Wollen Sie den Schaden mit der Kaution verrechnen, buchen Sie das in der Kaution des Mietverhältnisses als „verrechnet: Schaden“. Eine mit Schäden verrechnete Kaution ist für die Steuer eine Einnahme; die Steuerübersicht nennt sie.'
+export const depositJumpOf = (d: Pick<DamageForm, 'cause' | 'tenancyId'>): string | null => (d.cause === 'tenant' && d.tenancyId !== '' ? d.tenancyId : null)
+
+// Entwurf 8.2, E30: Die Erstattung der Versicherung ist eine Gutschrift bei den Kosten, verknüpft mit der Arbeit.
+export const INSURANCE_REFUND_TEXT = 'Die Erstattung erfassen Sie als Gutschrift (negativer Betrag) auf der Seite Kosten und verknüpfen sie mit der Arbeit zu diesem Schaden. So mindert sie Abrechnung und Steuer genau einmal.'
+export const insuranceHint = (d: Pick<DamageForm, 'insurance'>): string | null => (d.insurance === 'paid' ? INSURANCE_REFUND_TEXT : null)
+
+export const DAMAGE_MONEY_HINT = 'Kosten tragen Sie als Arbeit zu diesem Schaden ein und verknüpfen dort die Kostenposition. Der Schaden selbst hat keinen Betrag.'
+
+// ---------- Liste ----------
+
+export type DamageRow = { damage: Damage; date: string; where: string; status: string; cause: string; works: number; costCents: number; costCount: number }
+export function damageRows(
+  damages: readonly Damage[],
+  units: readonly Pick<Unit, 'id' | 'name'>[],
+  equipment: readonly Pick<Equipment, 'id' | 'label'>[],
+  works: readonly Pick<WorkEntry, 'damageId' | 'costItemIds'>[],
+  costs: readonly Pick<CostItem, 'id' | 'amountCents'>[],
+): DamageRow[] {
+  const unitName = new Map(units.map((u) => [u.id, u.name]))
+  const eqLabel = new Map(equipment.map((e) => [e.id, e.label]))
+  const amount = new Map(costs.map((c) => [c.id, c.amountCents]))
+  // Offene zuerst, darin der jüngste zuerst; am selben Tag nach Kennung.
+  const rank = (d: Damage) => (d.status === 'done' ? 1 : 0)
+  return damages
+    .slice()
+    .sort((a, b) => rank(a) - rank(b) || (a.noticedOn === b.noticedOn ? (a.id < b.id ? -1 : 1) : a.noticedOn < b.noticedOn ? 1 : -1))
+    .map((d) => {
+      const unit = d.unitId ? `Wohnung ${unitName.get(d.unitId) ?? 'gelöscht'}` : 'Ganzes Haus'
+      const where = d.equipmentId ? `${eqLabel.get(d.equipmentId) ?? 'Gerät'}${d.unitId ? `, ${unit}` : ''}` : unit
+      const own = works.filter((w) => w.damageId === d.id)
+      const ids = [...new Set(own.flatMap((w) => w.costItemIds))]
+      return {
+        damage: d,
+        date: fmtDate(d.noticedOn),
+        where,
+        status: d.status === 'done' && d.doneOn ? `erledigt am ${fmtDate(d.doneOn)}` : DAMAGE_STATUS_LABELS[d.status],
+        cause: DAMAGE_CAUSE_LABELS[d.cause],
+        works: own.length,
+        costCents: ids.reduce((sum, id) => sum + (amount.get(id) ?? 0), 0),
+        costCount: ids.length,
+      }
+    })
+}
+
+// Die Auswahl „Zum Schaden“ im Fenster „Arbeit“: offene zuerst, der gespeicherte immer.
+export function workDamageOptions(damages: readonly Pick<Damage, 'id' | 'title' | 'noticedOn' | 'status'>[], current: string): Option[] {
+  const options: Option[] = [
+    { value: '', label: 'Keinem' },
+    ...damages
+      .filter((d) => d.status !== 'done' || d.id === current)
+      .map((d) => ({ value: d.id, label: `${d.title}, ${fmtDate(d.noticedOn)}` })),
+  ]
+  if (current !== '' && !options.some((o) => o.value === current)) options.push({ value: current, label: 'Nicht mehr vorhanden' })
+  return options
+}
+
+export const damageDeleteQuestion = (works: number): string =>
+  [
+    'Der Schaden verschwindet aus der Liste.',
+    works > 0 ? `${works === 1 ? 'Die Arbeit dazu bleibt' : `Die ${works} Arbeiten dazu bleiben`} mit ihren Kosten stehen, nur ohne Verweis.` : null,
+    'Dokumente dazu bleiben am Objekt bzw. an der Wohnung. Über den Verlauf lässt er sich zurückholen.',
+  ].filter(Boolean).join(' ')
