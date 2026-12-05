@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { Damage } from '../../shared/types.ts'
 import {
   DAMAGE_CAUSE_OPTIONS, DAMAGE_INSURANCE_OPTIONS, DAMAGE_STATUS_OPTIONS, damageBody, damageDeleteQuestion, damageFormOf, damageRows,
-  damageTenancyOptions, depositJumpOf, insuranceHint, withDamagePlace, withDamageStatus, workDamageOptions,
+  DEPOSIT_DAMAGE_TEXT, INSURANCE_REFUND_TEXT, damageTenancyOptions, depositJumpOf, insuranceHint, withDamagePlace, withDamageStatus, workDamageOptions,
 } from './damageForm'
+import { DEPOSIT_PURPOSE_LABELS } from './depositForm'
 
 const damage = (patch: Partial<Damage> = {}): Damage => ({
   id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-02', reportedBy: 'Mieterin',
@@ -85,6 +86,15 @@ describe('Schaden: Kaution und Versicherung', () => {
   it('erstattet: der Weg über die Gutschrift', () => {
     expect(insuranceHint({ insurance: 'paid' })).toMatch(/Gutschrift/)
     expect(insuranceHint({ insurance: 'claimed' })).toBeNull()
+  })
+  it('Wege mit den Worten der Seiten: Zweck „Schaden“ der Kaution, Gutschrift in „Nicht umlagefähig“ (Durchsicht S4)', () => {
+    expect(DEPOSIT_DAMAGE_TEXT).toContain(`als Verrechnung mit dem Zweck „${DEPOSIT_PURPOSE_LABELS.damage}“`)
+    expect(DEPOSIT_DAMAGE_TEXT).not.toMatch(/verrechnet: Schaden/)
+    expect(INSURANCE_REFUND_TEXT).toMatch(/Kostenart „Nicht umlagefähig“/)
+    expect(INSURANCE_REFUND_TEXT).toMatch(/mit der Arbeit/)
+    expect(INSURANCE_REFUND_TEXT).toMatch(/Nebenkostenabrechnung bleibt unberührt/)
+    expect(INSURANCE_REFUND_TEXT).toMatch(/in der Steuer mindert sie/)
+    expect(INSURANCE_REFUND_TEXT).not.toMatch(/Abrechnung und Steuer/)
   })
 })
 
