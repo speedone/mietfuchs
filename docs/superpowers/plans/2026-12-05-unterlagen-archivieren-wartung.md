@@ -15,7 +15,7 @@
 - Basis: `main` **nach** #841 (Schäden), fix/praxis-fehler, Praxisrunde A (`feat/praxis-pruefungen`) und B (`feat/praxis-dokumente`). Vorher nichts davon neu bauen. Migrationsnummer = nächste freie nach der letzten dieser Zweige.
 - Wer ein Haus vermietet, merkt nichts: Voreinstellungen ergeben das bisherige Verhalten, **Golden-Tests centgenau grün**.
 - Wächter-Test „archiviert ändert keine Zahl“ ist Pflicht (Task 9).
-- Oberfläche siezen, keine Geviertstriche (—), keine fremden Softwarenamen, Auswahltexte ≤ ~30 Zeichen, Handy 390 px ohne seitliches Scrollen, axe im Browserlauf grün.
+- Oberfläche siezen, keine Geviertstriche, keine fremden Softwarenamen, Auswahltexte ≤ ~30 Zeichen, Handy 390 px ohne seitliches Scrollen, axe im Browserlauf grün.
 - Server-Importe mit `.ts`, `import type`, kein `enum`; Bezeichner englisch, Texte deutsch.
 - Jede Migration zieht mit: migrations.test (Hash), api-umzug `LAST_STEP_INDEX`/`undoLastStep`, journal `TABLE_KINDS`/`UNCONSTRAINED_PARENTS`, journalView `FIELD_LABELS`/`TABLE_FIELD_LABELS`, schema.test, Rücksprung, Backup, `crossPropertyViolations`, Umzug einer Wohnung.
 - Rechtsaussagen nur aus `shared/law/` mit Fundstelle; was dort nicht steht, wird nicht gesagt (Spec 5.1a „Kann weg“, 15 laufende Periode).
@@ -71,7 +71,7 @@
 - Produces:
   - `formatSerial(n: number): string` → `'0007'`, `'0142'`, `'12345'`
   - `defaultPermanent(kind: DocumentKind): boolean` → true für mietvertrag, nachtrag, kuendigung, stellplatzvertrag, kaufvertrag, grundbuch, teilungserklaerung, darlehen, versicherung, energieausweis
-  - `validIn(doc: Pick<StoredDocument,'permanent'|'validUntil'|'date'|'tenancyId'|'kind'>, year: number, tenancy: { start: string; end: string | null } | undefined): boolean` — dauerhaft: von `date` bis `validUntil` bzw. Ende des Mietverhältnisses (Vertragsarten inkl. Kündigung); sonst Datum im Jahr
+  - `validIn(doc: Pick<StoredDocument,'permanent'|'validUntil'|'date'|'tenancyId'|'kind'>, year: number, tenancy: { start: string; end: string | null } | undefined): boolean` - dauerhaft: von `date` bis `validUntil` bzw. Ende des Mietverhältnisses (Vertragsarten inkl. Kündigung); sonst Datum im Jahr
   - `nextSerial(db: Executor): Promise<number>` (liest und erhöht `settings.next_serial` in derselben Schreibschlange)
   - `serialViolations(db: Executor): Promise<string[]>` (doppelte Nummern über beide Tabellen), in `crossPropertyViolations` eingehängt
 
@@ -126,7 +126,7 @@
 
 **Interfaces:**
 - Consumes: Task 2 `validIn`, `formatSerial`; Task 4 `buildArchiveTree`, `exportFileName`, `exportPath`, `inventoryRows`.
-- Produces: `GET /api/unterlagen/zip?node=<ArchiveNode.id>` (Ordner als echte Ordner, `00 Inhaltsverzeichnis.csv` und `.pdf` — PDF mit pdf-lib im Server, neue Abhängigkeit `pdf-lib` wie im Client), `GET /api/unterlagen/zip?view=year:2025|kind:mietvertrag|category:<Kostenart>` (nach Art gegliedert). `planTaxDocuments` gliedert neu: `00 Dauerunterlagen/` (alles mit `inTaxZip` und `validIn(year)` und `permanent`), `Rechnungen`, `Bescheide`, `Verträge` entfällt in `00 Dauerunterlagen`, `Weitere Dokumente`; Dokumente aus eigenen Ordnern ohne Objekt mit `inTaxZip` in jedem Objekt unter `00 Dauerunterlagen/Ohne Objekt/` bzw. nach Art. Neue Voreinstellung `inTaxZipByDefault`: + kaufvertrag, darlehen, bescheid.
+- Produces: `GET /api/unterlagen/zip?node=<ArchiveNode.id>` (Ordner als echte Ordner, `00 Inhaltsverzeichnis.csv` und `.pdf` - PDF mit pdf-lib im Server, neue Abhängigkeit `pdf-lib` wie im Client), `GET /api/unterlagen/zip?view=year:2025|kind:mietvertrag|category:<Kostenart>` (nach Art gegliedert). `planTaxDocuments` gliedert neu: `00 Dauerunterlagen/` (alles mit `inTaxZip` und `validIn(year)` und `permanent`), `Rechnungen`, `Bescheide`, `Verträge` entfällt in `00 Dauerunterlagen`, `Weitere Dokumente`; Dokumente aus eigenen Ordnern ohne Objekt mit `inTaxZip` in jedem Objekt unter `00 Dauerunterlagen/Ohne Objekt/` bzw. nach Art. Neue Voreinstellung `inTaxZipByDefault`: + kaufvertrag, darlehen, bescheid.
 
 - [ ] **Step 1: Festhalte-Test zuerst** (vor jeder Änderung grün auf alter Logik): Bestand mit Mietvertrag, Nachtrag, Kündigung (Mietverhältnis 2019-2023), Stellplatzvertrag, Foto 2021, Versicherung mit `inTaxZip` → Menge der Dateien je Jahr 2019-2024 notieren. Commit nur dieses Tests.
 - [ ] **Step 2: Failing tests:** dieselbe Menge je Jahr nach neuer Logik (nur Pfade anders, Review Focus 2); Darlehensvertrag im Ordner oberster Ebene erscheint im Steuer-ZIP beider Objekte; ZIP eines Mietverhältnis-Ordners enthält eigene Unterordner als Ordner und `00 Inhaltsverzeichnis.csv` mit Nummer und Originalname; Mieternamen im ZIP-Namen, aber nicht in `subjectLabel`.
@@ -175,7 +175,7 @@ PR 2 schließen: Lexikon, Anleitung „Unterlagen ablegen und an den Steuerberat
 
 **Interfaces:**
 - Produces:
-  - `classifyIntake(file: { name: string; type: string; relativePath?: string }, ctx: { units: Unit[]; tenancies: TenancyLabel[] }): { as: 'invoice' | 'document' | 'unclear'; kind: DocumentKind | null; place: FolderAnchor | null; date: string | null }` — örtlich (Name, Typ, Pfad); Bild → `document/foto`; `looksLikeInvoice` → `invoice`.
+  - `classifyIntake(file: { name: string; type: string; relativePath?: string }, ctx: { units: Unit[]; tenancies: TenancyLabel[] }): { as: 'invoice' | 'document' | 'unclear'; kind: DocumentKind | null; place: FolderAnchor | null; date: string | null }` - örtlich (Name, Typ, Pfad); Bild → `document/foto`; `looksLikeInvoice` → `invoice`.
   - Nur `invoice`/`unclear` gehen unter bestehender Bestätigung an die KI; `document` nie (Spec 14.3).
   - `POST /api/uploads/:file/as-document {kind, date, title, folderId, propertyId, unitId, tenancyId}` → verschiebt Datei `uploads/` → `dokumente/` (atomar: erst kopieren, Zeile anlegen, dann alte Datei in Papierkorb), vergibt Nummer, löscht `uploads`-Zeile; 409, wenn der Beleg schon an einer Position hängt.
   - Bestätigen als Rechnung vergibt die Nummer (Task 2-Regel).
@@ -191,7 +191,7 @@ PR 2 schließen: Lexikon, Anleitung „Unterlagen ablegen und an den Steuerberat
 - Test: `server/test/api-erzeugte-unterlagen.test.ts`
 
 **Interfaces:**
-- Produces: `fileGenerated(db, ref: { kind: 'abrechnung' | 'schreiben' | 'nachtrag'; refId: string; tenancyId: string; date: string; title: string }): Promise<void>` — legt Dokument mit `generated_ref = '<kind>:<refId>:<Zeitpunkt>'`, `file = null`, Nummer an; je Abschluss bzw. Versandvermerk eine Fassung, Nachdruck nichts. `GET /api/documents/:id/file` für erzeugte Einträge → 404 mit Satz; Client öffnet stattdessen die bestehende Druckansicht. `POST /api/documents/:id/attach-pdf` legt eine PDF-Datei dazu (dann `file` gesetzt).
+- Produces: `fileGenerated(db, ref: { kind: 'abrechnung' | 'schreiben' | 'nachtrag'; refId: string; tenancyId: string; date: string; title: string }): Promise<void>` - legt Dokument mit `generated_ref = '<kind>:<refId>:<Zeitpunkt>'`, `file = null`, Nummer an; je Abschluss bzw. Versandvermerk eine Fassung, Nachdruck nichts. `GET /api/documents/:id/file` für erzeugte Einträge → 404 mit Satz; Client öffnet stattdessen die bestehende Druckansicht. `POST /api/documents/:id/attach-pdf` legt eine PDF-Datei dazu (dann `file` gesetzt).
 - Arten ohne ausdrücklichen Schritt (Vorschau, Druck) erzeugen nichts.
 
 - [ ] **Step 1: Failing tests:** Abrechnung abschließen → je Mieter ein Eintrag „Nebenkostenabrechnung 2025“ im Mietverhältnis mit Nummer; erneutes Drucken → kein weiterer; Wiederöffnen und erneut Abschließen → zweite Fassung; Steuer-ZIP listet Eintrag im Inhaltsverzeichnis ohne Datei, mit PDF dazugelegt als Datei.
@@ -209,8 +209,8 @@ PR 2 schließen: Lexikon, Anleitung „Unterlagen ablegen und an den Steuerberat
 - Produces:
   - `PATCH /api/properties/:id/archive { archivedOn: string | null; reason?: ArchiveReason; saleContractOn?: string | null }` (`null` = wiederherstellen; `spreadRestYear` nur als Vorschlag in der Rückfrage, gesetzt über das Objektformular)
   - `privateSaleHint(p): { acquiredOn, soldOn, soldOnIsContract } | null` in `shared/archive.ts`: Anschaffung `purchaseContractOn ?? ownershipTransferOn`, Veräußerung `saleContractOn ?? archivedOn`, Hinweis bei < 10 Jahren
-  - `archiveOpenItems(input): ArchiveOpenItem[]` in `shared/archive.ts` — offene Abrechnungen abgelaufener Perioden (mit Frist), Kaution je laufendem Mietverhältnis, Belege im Eingang ohne Position, offene Posten Mietkonto
-  - `endsWithTransfer(dueOn: string, archivedOn: string | null): boolean` — Erinnerungen/Pflichten mit Fälligkeit > Übergang entfallen
+  - `archiveOpenItems(input): ArchiveOpenItem[]` in `shared/archive.ts` - offene Abrechnungen abgelaufener Perioden (mit Frist), Kaution je laufendem Mietverhältnis, Belege im Eingang ohne Position, offene Posten Mietkonto
+  - `endsWithTransfer(dueOn: string, archivedOn: string | null): boolean` - Erinnerungen/Pflichten mit Fälligkeit > Übergang entfallen
   - Objektauswahl: Kästchen „Archivierte anzeigen“ (gespeichert), archivierte grau; Banner „Archiviert seit … · Wiederherstellen“.
 
 - [ ] **Step 1: Failing tests:**
@@ -228,7 +228,7 @@ PR 2 schließen: Lexikon, Anleitung „Unterlagen ablegen und an den Steuerberat
 
 **Files:** `shared/retention.ts` (neu), Seite Unterlagen (Sicht neben den übrigen), `shared/law/` (Zahlen aus Rechtsgrundlagen Abschnitt 6)
 
-**Interfaces:** `mayBeDiscardedFrom(tenancy, facts): string | null` — spätestes von Rückgabe + 6 Monate, Jahresende nach Zugang der letzten Abrechnung/der Kautionsabrechnung/dem letzten offenen Posten + 3 Jahre, Ende Steuerjahr + 7 Jahre; `null`, solange eine Sperre (§ 14b UStG, `lockedUntil`), ein offener Posten oder eine nicht zugegangene Abrechnung besteht.
+**Interfaces:** `mayBeDiscardedFrom(tenancy, facts): string | null` - spätestes von Rückgabe + 6 Monate, Jahresende nach Zugang der letzten Abrechnung/der Kautionsabrechnung/dem letzten offenen Posten + 3 Jahre, Ende Steuerjahr + 7 Jahre; `null`, solange eine Sperre (§ 14b UStG, `lockedUntil`), ein offener Posten oder eine nicht zugegangene Abrechnung besteht.
 
 - [ ] **Step 1: Failing tests:** Auszug 31.03.2021, letzte Abrechnung 2021 zugegangen 10.05.2022, Kaution abgerechnet 2021 → frühestens 01.01.2030 (Steuerjahr 2022 + 7); mit offenem Posten → `null`; mit Dokument mit Sperre → `null`; ohne Versanddatum der Abrechnung → `null`. Sicht listet nur, löscht nichts; Knopf „Ordner als ZIP herunterladen“ und „Löschen …“ mit Rückfrage je Ordner.
 - [ ] **Step 2-5:** FAIL → umsetzen → PASS → Commit „Unterlagen: Sicht „Kann weg“ für Ordner früherer Mieter nach Fristablauf (Refs #802)“.
@@ -269,7 +269,7 @@ PR 3 schließen: Lexikon („Archivieren“, „Übergang von Nutzen und Lasten�
 - Test: `client/src/unitProfile.test.ts`
 
 **Interfaces:**
-- Produces: `unitProfile(unitId, input): { equipment: string[]; next: { label: string; due: string }[]; recent: { label: string; date: string; cents: number | null }[]; documentsNodeId: string }` — `documentsNodeId` aus `buildArchiveTree` (Sprung in den Ordner der Wohnung).
+- Produces: `unitProfile(unitId, input): { equipment: string[]; next: { label: string; due: string }[]; recent: { label: string; date: string; cents: number | null }[]; documentsNodeId: string }` - `documentsNodeId` aus `buildArchiveTree` (Sprung in den Ordner der Wohnung).
 
 - [ ] **Step 1: Failing tests:** Wohnung mit 3 Rauchwarnmeldern, Wasserzähler mit Eichfrist, Reparatur und Schaden → Listen wie Spec 9.4; Sprung „Unterlagen“ zeigt auf den Ordner der Wohnung.
 - [ ] **Step 2-5:** FAIL → umsetzen → PASS → Commit „Wartung: Steckbrief je Wohnung (Refs #801)“.
