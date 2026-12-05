@@ -104,8 +104,8 @@ for (const [file, syntax] of [['03.06a-INVOICE_ubl.xml', 'ubl-invoice'], ['03.06
     ])
     assert.deepEqual(inv.charges, [])
     assert.deepEqual(inv.vatGroups, [
-      { vat: { category: 'S', rateBasisPoints: 1900 }, basisCents: 160000, taxCents: 30400 },
-      { vat: { category: 'Z', rateBasisPoints: 0 }, basisCents: -10000, taxCents: 0 },
+      { vat: { category: 'S', rateBasisPoints: 1900 }, basisCents: 160000, taxCents: 30400, exemptionReason: null },
+      { vat: { category: 'Z', rateBasisPoints: 0 }, basisCents: -10000, taxCents: 0, exemptionReason: null },
     ])
     assert.deepEqual(inv.totals, { lineNet: 150000, allowances: null, charges: null, taxExclusive: 150000, tax: 30400, taxInclusive: 180400, prepaid: null, rounding: null, payable: 180400 })
   })
@@ -147,12 +147,51 @@ for (const [file, syntax] of [['03.01a-INVOICE_ubl.xml', 'ubl-invoice'], ['03.01
     // Unabhängig vom Kopf: Die Summe der gelesenen Positionen ergibt BT-106 aus der Datei.
     assert.equal(sum(inv.lines.map((l) => l.netCents)), 68728)
     assert.deepEqual(inv.vatGroups, [
-      { vat: { category: 'S', rateBasisPoints: 1900 }, basisCents: 57889, taxCents: 10999 },
-      { vat: { category: 'S', rateBasisPoints: 700 }, basisCents: 10839, taxCents: 759 },
+      { vat: { category: 'S', rateBasisPoints: 1900 }, basisCents: 57889, taxCents: 10999, exemptionReason: null },
+      { vat: { category: 'S', rateBasisPoints: 700 }, basisCents: 10839, taxCents: 759, exemptionReason: null },
     ])
     assert.deepEqual(inv.totals, { lineNet: 68728, allowances: null, charges: null, taxExclusive: 68728, tax: 11758, taxInclusive: 80486, prepaid: 103000, rounding: null, payable: -22514 })
   })
 }
+
+// Für die eigene E-Rechnung (#316) liest Mietfuchs zusätzlich Bemerkungen (BT-22), Spezifikationskennung (BT-24),
+// Steuernummer des Verkäufers (BT-32) und den Befreiungsgrund einer Steuergruppe (BT-120). Die UBL-Bemerkung trägt ihren
+// Betreffcode vorn („#ADU#“), wie sie dasteht; CII führt ihn getrennt.
+for (const [file, syntax, note] of [
+  ['03.06a-INVOICE_ubl.xml', 'ubl-invoice', '#ADU#Rechnung enthält 100 EUR (Umsatz)Steuer auf Altteile gem. Abschn. 10.5 Abs. 3 UStAE'],
+  ['03.06a-INVOICE_uncefact.xml', 'cii', 'Rechnung enthält 100 EUR (Umsatz)Steuer auf Altteile gem. Abschn. 10.5 Abs. 3 UStAE'],
+] as const) {
+  test(`E-Rechnung lesen: KoSIT 03.06a (${syntax}), Bemerkung, Spezifikation und Steuernummer`, () => {
+    const inv = readModel(fixture(file), syntax)
+    assert.deepEqual(inv.notes, [note])
+    assert.equal(inv.specificationId, XRECHNUNG)
+    assert.equal(inv.sellerTaxNumber, '1121081508150')
+    assert.equal(inv.sellerVatId, 'DE12345464867')
+    assert.deepEqual(inv.vatGroups.map((g) => g.exemptionReason), [null, null])
+  })
+}
+
+test('E-Rechnung lesen: KoSIT 02.03a, Steuernummer neben fremder USt-IdNr., Bemerkung nur aus dem Kopf', () => {
+  const inv = readModel(fixture('02.03a-INVOICE_ubl.xml'), 'ubl-invoice')
+  assert.equal(inv.sellerTaxNumber, '123/456/789')
+  assert.deepEqual(inv.notes, ['#AAC#Invoice Note Description'])
+})
+
+test('E-Rechnung lesen: KoSIT 03.01a (cii), Bemerkungen der Positionen zählen nicht zum Kopf', () => {
+  const inv = readModel(fixture('03.01a-INVOICE_uncefact.xml'), 'cii')
+  assert.ok(!inv.notes.includes('Arbeitspreis Strom'), inv.notes.join(' | '))
+  assert.equal(inv.specificationId, XRECHNUNG)
+})
+
+test('E-Rechnung lesen: Befreiungsgrund einer Steuergruppe (BT-120) in UBL und CII', () => {
+  const exempt = '<cbc:TaxExemptionReason>Steuerfrei nach § 4 Nr. 12 UStG</cbc:TaxExemptionReason>'
+  const base = invoice({ syntax: 'ubl-invoice', lines: [line(10000, 'Miete', { vat: vat('E', 0) })] })
+  const ubl = ublOf(base).replace('<cbc:ID>E</cbc:ID><cbc:Percent>0.00</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal>', `<cbc:ID>E</cbc:ID><cbc:Percent>0.00</cbc:Percent>${exempt}<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal>`)
+  assert.notEqual(ubl, ublOf(base))
+  assert.equal(readModel(ubl, 'ubl-invoice').vatGroups[0].exemptionReason, 'Steuerfrei nach § 4 Nr. 12 UStG')
+  const cii = ciiOf({ ...base, syntax: 'cii' }).replace('<ram:TypeCode>VAT</ram:TypeCode><ram:BasisAmount>', '<ram:TypeCode>VAT</ram:TypeCode><ram:ExemptionReason>Steuerfrei nach § 4 Nr. 12 UStG</ram:ExemptionReason><ram:BasisAmount>')
+  assert.equal(readModel(cii, 'cii').vatGroups[0].exemptionReason, 'Steuerfrei nach § 4 Nr. 12 UStG')
+})
 
 test('E-Rechnung lesen: KoSIT 02.03a, Zu- und Abschlag auf Dokumentebene, BT-110 nur in Rechnungswährung', () => {
   const inv = readModel(fixture('02.03a-INVOICE_ubl.xml'), 'ubl-invoice')

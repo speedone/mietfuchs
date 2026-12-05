@@ -1,6 +1,7 @@
 // Eine E-Rechnung lesen (#189): UBL (Rechnung, Gutschrift) und CII zu einem gemeinsamen Modell.
 //
-// Gelesen wird nur, was Mietfuchs zeigt oder übernimmt (rund 40 Felder der EN 16931), an den
+// Gelesen wird nur, was Mietfuchs zeigt oder übernimmt (rund 40 Felder der EN 16931), dazu was die Gegenprobe der
+// eigenen E-Rechnung braucht (BT-22, BT-24, BT-32, BT-120; #316), an den
 // Stellen, an denen die Norm sie vorsieht; geprüft an Dateien der KoSIT-Testsuite
 // (test/fixtures/e-invoice/). Ob die Rechnung übernommen wird, entscheidet check.ts.
 //
@@ -78,6 +79,9 @@ function address(lines: unknown[], postcode: unknown, city: unknown, country: un
   return a.lines.length === 0 && a.postcode === null && a.city === null && a.country === null ? null : a
 }
 
+// Texte mehrerer Elemente, leere weggelassen.
+const texts = (nodes: unknown[]): string[] => nodes.map(text).filter((t): t is string => t !== null)
+
 // ---------- UBL ----------
 
 function readUbl(root: unknown, syntax: EInvoiceSyntax): EInvoice {
@@ -88,7 +92,10 @@ function readUbl(root: unknown, syntax: EInvoiceSyntax): EInvoice {
     const a = at(root, role, 'Party', 'PostalAddress')
     return address([at(a, 'StreetName'), at(a, 'AdditionalStreetName'), at(a, 'AddressLine', 'Line')], at(a, 'PostalZone'), at(a, 'CityName'), at(a, 'Country', 'IdentificationCode'))
   }
-  const sellerVat = all(at(root, 'AccountingSupplierParty', 'Party'), 'PartyTaxScheme').find((t) => text(at(t, 'TaxScheme', 'ID'))?.toUpperCase() === 'VAT')
+  const sellerSchemes = all(at(root, 'AccountingSupplierParty', 'Party'), 'PartyTaxScheme')
+  const sellerVat = sellerSchemes.find((t) => text(at(t, 'TaxScheme', 'ID'))?.toUpperCase() === 'VAT')
+  // BT-32: jede andere Registrierung als die Umsatzsteuer (die KoSIT schreibt `FC`, manche Aussteller anderes).
+  const sellerTax = sellerSchemes.find((t) => text(at(t, 'TaxScheme', 'ID'))?.toUpperCase() !== 'VAT')
   const partyName = (role: string) => text(at(root, role, 'Party', 'PartyLegalEntity', 'RegistrationName')) ?? text(at(root, role, 'Party', 'PartyName', 'Name'))
   const means = all(root, 'PaymentMeans')
   const transfer = means.find((m) => text(at(m, 'PaymentMeansCode')) !== DIRECT_DEBIT && text(at(m, 'PayeeFinancialAccount', 'ID')) !== null)
@@ -124,6 +131,7 @@ function readUbl(root: unknown, syntax: EInvoiceSyntax): EInvoice {
     vat: r.vat(at(g, 'TaxCategory', 'ID'), at(g, 'TaxCategory', 'Percent'), `BT-119 Gruppe ${i + 1}`),
     basisCents: r.required(at(g, 'TaxableAmount'), `BT-116 Gruppe ${i + 1}`),
     taxCents: r.required(at(g, 'TaxAmount'), `BT-117 Gruppe ${i + 1}`),
+    exemptionReason: text(at(g, 'TaxCategory', 'TaxExemptionReason')),
   }))
 
   const m = at(root, 'LegalMonetaryTotal')
@@ -148,6 +156,7 @@ function readUbl(root: unknown, syntax: EInvoiceSyntax): EInvoice {
     seller: partyName('AccountingSupplierParty'),
     sellerAddress: ublAddress('AccountingSupplierParty'),
     sellerVatId: text(at(sellerVat, 'CompanyID')),
+    sellerTaxNumber: text(at(sellerTax, 'CompanyID')),
     buyer: partyName('AccountingCustomerParty'),
     buyerAddress: ublAddress('AccountingCustomerParty'),
     periodStart: r.isoDate(at(root, 'InvoicePeriod', 'StartDate'), 'BT-73'),
@@ -157,6 +166,8 @@ function readUbl(root: unknown, syntax: EInvoiceSyntax): EInvoice {
     paymentTerms: text(at(root, 'PaymentTerms', 'Note')),
     iban: transfer ? text(at(transfer, 'PayeeFinancialAccount', 'ID')) : null,
     precedingInvoice: precedingNumber === null ? null : { number: precedingNumber, date: r.isoDate(at(preceding, 'IssueDate'), 'BT-26') },
+    notes: texts(all(root, 'Note')),
+    specificationId: text(at(root, 'CustomizationID')),
     lines, charges, vatGroups, totals,
     unreadable: r.unreadable,
   }
@@ -182,7 +193,9 @@ function readCii(root: unknown): EInvoice {
   }
   const seller = at(agreement, 'SellerTradeParty')
   const buyer = at(agreement, 'BuyerTradeParty')
-  const sellerVat = all(seller, 'SpecifiedTaxRegistration').map((t) => at(t, 'ID')).find((id) => attr(id, 'schemeID')?.toUpperCase() === 'VA')
+  const registrations = all(seller, 'SpecifiedTaxRegistration').map((t) => at(t, 'ID'))
+  const sellerVat = registrations.find((id) => attr(id, 'schemeID')?.toUpperCase() === 'VA')
+  const sellerTax = registrations.find((id) => attr(id, 'schemeID')?.toUpperCase() === 'FC')
 
   const lines: EInvoiceLine[] = all(trade, 'IncludedSupplyChainTradeLineItem').map((l, i) => {
     const label = `Position ${i + 1}`
@@ -211,6 +224,7 @@ function readCii(root: unknown): EInvoice {
     vat: r.vat(at(g, 'CategoryCode'), at(g, 'RateApplicablePercent'), `BT-119 Gruppe ${i + 1}`),
     basisCents: r.required(at(g, 'BasisAmount'), `BT-116 Gruppe ${i + 1}`),
     taxCents: r.required(at(g, 'CalculatedAmount'), `BT-117 Gruppe ${i + 1}`),
+    exemptionReason: text(at(g, 'ExemptionReason')),
   }))
 
   const m = at(settlement, 'SpecifiedTradeSettlementHeaderMonetarySummation')
@@ -235,6 +249,7 @@ function readCii(root: unknown): EInvoice {
     seller: text(at(seller, 'Name')),
     sellerAddress: ciiAddress(seller),
     sellerVatId: text(sellerVat),
+    sellerTaxNumber: text(sellerTax),
     buyer: text(at(buyer, 'Name')),
     buyerAddress: ciiAddress(buyer),
     periodStart: r.ciiDate(at(settlement, 'BillingSpecifiedPeriod', 'StartDateTime'), 'BT-73'),
@@ -244,6 +259,8 @@ function readCii(root: unknown): EInvoice {
     paymentTerms: text(at(settlement, 'SpecifiedTradePaymentTerms', 'Description')),
     iban: transfer ? text(at(transfer, 'PayeePartyCreditorFinancialAccount', 'IBANID')) : null,
     precedingInvoice: precedingNumber === null ? null : { number: precedingNumber, date: r.ciiDate(at(preceding, 'FormattedIssueDateTime'), 'BT-26') },
+    notes: texts(all(doc, 'IncludedNote', 'Content')),
+    specificationId: text(at(root, 'ExchangedDocumentContext', 'GuidelineSpecifiedDocumentContextParameter', 'ID')),
     lines, charges, vatGroups, totals,
     unreadable: r.unreadable,
   }
