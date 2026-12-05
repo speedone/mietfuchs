@@ -137,20 +137,32 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Wechsel in den Eingang, dort `incoming` (je `seq` einmal), abgelegt wie über die Ablage, nachdem die KI gefragt ist
   (`drop(files, fresh)`). Lehnt der Wechsel ab (offenes Formular), sagt es `INBOX_DROP_REFUSED` als Mitteilung.
 - **Seite „Ausstattung & Wartung“** (#801, [pages/Wartung.tsx](src/pages/Wartung.tsx), Logik in
-  [equipmentForm.ts](src/equipmentForm.ts)): je Bereich (ganzes Haus, jede Wohnung) eine Karte mit Tabelle, Ausgebautes
+  [equipmentForm.ts](src/equipmentForm.ts)): je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“,
+  `houseLabel`, jede Wohnung) eine Karte mit Tabelle; ohne Wohnungen ein Leerzustand mit „Wohnung anlegen“, Ausgebautes
   erst mit „Ausgebaute zeigen“, unter jeder Wohnung ihre Zähler nur zur Ansicht. Anlegen und Bearbeiten im
   EquipmentDrawer (Feld „Wo“ wechselt zwischen Haus und Wohnung, `kindForPlace` hält die Art gültig), „Erneuern“ im
-  RenewEquipmentDrawer, „Ausbauen“ öffnet den Bearbeiten-Drawer mit vorbelegtem „Ausgebaut am“. Alle Auswahlfelder
+  RenewEquipmentDrawer, „Ausbauen“ öffnet den Bearbeiten-Drawer mit vorbelegtem „Ausgebaut am“. Beim Anlegen (auch
+  „Rauchwarnmelder für alle Wohnungen“) fragt das Fenster „Wann zuletzt geprüft bzw. gewartet?“ (`lastDoneOn`, nur bei
+  Arten mit Pflichten, `asksLastDone`). Die Fragen, die über Pflichten entscheiden, stehen offen im Fieldset „Angaben, die
+  über Prüfungen entscheiden“; „Weiß ich nicht“ bei den Fragen nach der Zahl der Wohnungen nennt die Antwort aus den
+  angelegten Wohnungen („Ja, laut 6 Wohnungen“, `answerOptions` mit `UNIT_COUNT_ANSWERS`, nicht bei `etw`), so wie
+  `dutiesOf` ohne Antwort rechnet. „Zuständig“ nennt die Vorgabe nur einmal (`responsibleOptions`). Alle Auswahlfelder
   speisen sich aus Optionen, die den gespeicherten Wert enthalten (Wartung.test.tsx prüft es). **Reiter „Prüfungen“**
   (PR 4, [pages/WartungPruefungen.tsx](src/pages/WartungPruefungen.tsx), Gruppen und Texte in [dutyView.ts](src/dutyView.ts),
   Formulare in [dutyForm.ts](src/dutyForm.ts)): Reiter nach dem Muster der Seite Belege, beide eingehängt. Pflichten in
-  Gruppen (überfällig, jetzt oder die nächsten 90 Tage, später, ohne Termin, offene Frage, Gemeinschaft, Mieter, Information,
-  ausgeschaltet), gelb oder rot nur mit Grund; die Farbe rechnet für Reiter und Cockpit eine Regel (`dutyLevelAt`: rot nur
+  Gruppen (überfällig, jetzt oder die nächsten 90 Tage, empfohlen in den nächsten 90 Tagen, später, ohne Termin, „Datum der
+  letzten Prüfung fehlt“ (`lastDoneMissing`, ruhig), offene Frage, Gemeinschaft (auch offene Fragen an deren Pflichten),
+  Mieter, Information, ausgeschaltet; zuerst nach Zuständigkeit), gelb oder rot nur mit Grund; die Farbe rechnet für Reiter und Cockpit eine Regel (`dutyLevelAt`: rot nur
   eine gesetzliche Frist, eine Empfehlung erst nach ihrem spätesten Tag gelb, ohne ihn nie), Grundlage je Zeile mit Fundstelle, eine Empfehlung
   ausdrücklich „keine gesetzliche Pflicht“. „Einstellen“ öffnet DutySettingsDrawer (schickt die ganze Zeile, letzte
-  Prüfung nicht vorbelegt), „+ Termin anlegen“ und ✎ den ReminderDrawer („Für alle Objekte“ nur beim Anlegen und ab zwei
-  Objekten). Ein Sprung aus „Demnächst fällig“ (`JumpTarget` `duty`/`reminder`) wechselt in den Reiter und öffnet den
-  Eintrag; ändert sich die Ausstattung, lädt der Reiter neu (`stamp`). In der Übersicht über alle Objekte steht ein Termin
+  Prüfung nicht vorbelegt; für Altbestand, viele Geräte gehen über die Arbeit), „+ Termin anlegen“ und ✎ den ReminderDrawer („Für alle Objekte“ nur beim Anlegen und ab zwei
+  Objekten). **Gleiche Prüfungen stehen in einer Zeile** (`dutyBundles`: Pflicht, Art, Termin, Stufe und letzte Prüfung
+  gleich; „Rauchwarnmelder: 6 Wohnungen“, die Wohnungen hinter `DisclosureButton`), ebenso in „Demnächst fällig“
+  (`upcomingRows`, Kennung `bundle:…`, Sprung `{ kind: 'duties' }`). **„✓ Erledigt eintragen“** an jeder Zeile und jedem
+  Eintrag im Cockpit (`UpcomingRow.done`, `{ kind: 'dutyDone', ids }`) öffnet die Arbeit vorbelegt
+  (`workPresetForDuties`: Art Prüfung bzw. Wartung, Pflicht, heute, ein Gerät als Ort, mehrere als „Alle …“ mit
+  „Erledigt die Prüfung für:“); nicht im ausgeschalteten Teil und nicht an Zählern. Ein Sprung aus „Demnächst fällig“
+  (`JumpTarget` `duty`/`reminder`) wechselt in den Reiter und öffnet den Eintrag; ändert sich die Ausstattung, lädt der Reiter neu (`stamp`). In der Übersicht über alle Objekte steht ein Termin
   für alle Objekte einmal („Alle Objekte“) und öffnet sich im gewählten Objekt. Tests: dutyView.test.ts, dutyForm.test.ts,
   pages/wartungPruefungen.test.tsx.
   **Reiter „Arbeiten“ und „Kosten je Wohnung“** (PR 5, [WartungArbeiten.tsx](src/pages/WartungArbeiten.tsx),
@@ -189,7 +201,8 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   [DamageDrawer.tsx](src/components/DamageDrawer.tsx), Logik in [damageForm.ts](src/damageForm.ts)): offene zuerst, Kosten
   je Schaden als Summe der Positionen seiner Arbeiten (`damageRows`, jede Position einmal). ✎ öffnet das Fenster
   (frisch geholt, `ifUnchanged`), „Mehr“ je Zeile „Arbeit eintragen“ (Schaden, Ort und Art Reparatur vorbelegt) und
-  „Dokument ablegen“ (Bezug `d:<Schaden>`). **Kein Betrag im Fenster**; bei Ursache „durch den Mieter“ mit
+  „Dokument ablegen“ (Bezug `d:<Schaden>`); hat die Wohnung des Orts genau ein laufendes Mietverhältnis, ist es
+  vorgewählt (`withDamagePlace` mit `today`). **Kein Betrag im Fenster**; bei Ursache „durch den Mieter“ mit
   Mietverhältnis ein Satz und „Zur Kaution“ (`onNavigate` mit `{ kind: 'deposit', tenancyId }` in die Stammdaten), bei
   Versicherung „erstattet“ der Weg über eine Gutschrift. Das Fenster „Arbeit“ hat „Zum Schaden“, sobald es Schäden gibt.
   Fünf Reiter; die Leiste bricht um (flex-wrap). Tests: damageForm.test.ts, pages/wartungSchaeden.test.tsx.

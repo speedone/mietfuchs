@@ -426,12 +426,13 @@ export const GLOSSARY = {
     ],
     example: `Rauchwarnmelder zuletzt am 10.01.2026 gewartet: Empfohlen ist der nächste Termin nach ${SMOKE_INSPECTION.months} Monaten, also am 10.01.2027, spätestens nach ${SMOKE_INSPECTION.months + SMOKE_INSPECTION.graceMonths} Monaten am 10.04.2027.`,
     norm: `${din14676Inspection.norm}; ${betrsichvElevatorMain.norm}`,
-    needed: 'Wenn Sie wissen wollen, welche Prüfungen für Ihre Geräte anstehen. Tragen Sie unter „Prüfungen“ mit „Einstellen“ den Tag der letzten Prüfung ein; daraus rechnet Mietfuchs den nächsten Termin.',
+    needed: 'Wenn Sie wissen wollen, welche Prüfungen für Ihre Geräte anstehen. Ist eine Prüfung erledigt, tragen Sie sie unter „Prüfungen“ mit „Erledigt eintragen“ ein; daraus rechnet Mietfuchs den nächsten Termin.',
     more: [
       { heading: 'Eigener Abstand', text: 'Bei einer Empfehlung können Sie einen eigenen Abstand wählen, bei einer gesetzlichen Frist nur einen kürzeren. Steht der Termin in einem Bescheid, etwa dem Feuerstättenbescheid, tragen Sie ihn als „Termin laut Bescheid oder Prüfbuch“ ein; er geht dem errechneten vor.' },
       { heading: 'Aufzug', text: `Die Hauptprüfung des Aufzugs rechnet von Monat und Jahr der letzten Fälligkeit aus, höchstens ${ELEVATOR_MAIN.maxMonths} Monate; fristgerecht ist sie bis ${ELEVATOR_MAIN.graceMonths} Monate danach. Tragen Sie deshalb den Fälligkeitsmonat laut Prüfbuch mit ein.` },
       { heading: 'Fällt nicht an', text: 'Trifft eine Prüfung nicht zu, etwa weil der Mieter die Wartung laut Vertrag übernimmt, schalten Sie sie mit Grund aus. Sie steht dann mit dem Grund unter „Ausgeschaltet oder trifft nicht zu“.' },
       { heading: 'Gemeinschaft der Eigentümer', text: 'Gehört ein Gerät zum Gemeinschaftseigentum, beauftragt die Gemeinschaft die Prüfung. Mietfuchs nennt die Frist, damit Sie den Nachweis bei der Verwaltung anfordern können.' },
+      { heading: 'Tag der letzten Prüfung unbekannt', text: 'Kennen Sie ihn nicht, steht die Prüfung unter „Datum der letzten Prüfung fehlt“ und nicht als überfällig; das Cockpit mahnt dann nicht. Einen bekannten Tag ohne eingetragene Arbeit tragen Sie mit „Einstellen“ ein.' },
     ],
   },
   // #801, PR 5 (Entwurf 2026-12-04-wartung-design.md, 6): Reiter „Arbeiten“ und „Kosten je Wohnung“.
@@ -445,6 +446,9 @@ export const GLOSSARY = {
     ],
     example: 'Wartung der Gastherme in Wohnung EG am 04.03.2026, die Rechnung über 189,00 € als Kostenposition verknüpft. Die Wartung gilt als erledigt, und die 189,00 € stehen in „Kosten je Wohnung“ bei EG.',
     needed: 'Wenn Sie festhalten wollen, was wann an Haus und Geräten gemacht wurde. Für die Abrechnung brauchen Sie es nicht.',
+    more: [
+      { heading: 'Mehrere Geräte auf einmal', text: 'Prüft eine Firma alle Rauchwarnmelder des Hauses, tragen Sie eine Arbeit ein und wählen unter „Erledigt die Prüfung für:“ die Melder; die Prüfung gilt dann für jeden von ihnen als erledigt.' },
+    ],
   },
   // #801, PR 7 (Entwurf 2026-12-04-wartung-design.md, 8): Reiter „Schäden“. Kein Betrag am Schaden (E4, E30).
   damage: {

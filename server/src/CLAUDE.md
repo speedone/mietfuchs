@@ -691,7 +691,9 @@ von der Route (NKA_TEST_TODAY wirkt).
   Kautionen und Verlangen liegen außerhalb des Bestands. Tests: fristen-mieterhoehung.test.ts.
 - **Prüfungen und eigene Termine** (#801, PR 4): `duty` nur, was zutrifft (nie „Trifft das zu?“), einen Termin hat, nicht
   beim Mieter liegt und keine bloße Information ist; überfällig ohne Fenster nach hinten. Liegt die Pflicht bei der
-  Gemeinschaft, erinnert der Eintrag erst `COMMUNITY_PROOF_MONTHS` (3, Praxis) nach dem Termin an den Nachweis. Die
+  Gemeinschaft, erinnert der Eintrag erst `COMMUNITY_PROOF_MONTHS` (3, Praxis) nach dem Termin an den Nachweis. Ohne Tag
+  der letzten Prüfung (`lastDoneMissing`) und mit einem Termin vor heute kein Eintrag (Praxisrunde A: keine rote Wand nach
+  dem Anlegen; der Reiter fragt unter „Datum der letzten Prüfung fehlt“ danach). Die
   Eichfrist bleibt `calibration` und kommt nicht doppelt (E14). `custom` je nicht erledigtem Termin des Objekts und für
   alle Objekte (`allProperties`), überfällig oder im Fenster. `horizonDays` verlängert das Fenster für die Kalenderdatei
   (eine Funktion, Entwurf 9.1); deren UID ist `calendarUid` (Art, Bezug und Tag, E13: ein weitergerückter Termin ist ein
@@ -1103,14 +1105,20 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
 - **Routen**: `GET/POST /api/equipment`, `PUT/DELETE /api/equipment/:id` (PUT mit `ifUnchanged`, darf die Wohnung
   wechseln), `POST /api/equipment/:id/renew` (legt das neue Gerät mit `replacesId` an, setzt beim alten `removedOn` auf
   den Vortag; 409, wenn schon ausgebaut oder ersetzt), `POST /api/equipment/smoke-alarms` (eine Zeile je Wohnung mit
-  Anzahl, in einem Schritt).
+  Anzahl, in einem Schritt). Beide `POST` nehmen `lastDoneOn` („Wann zuletzt geprüft bzw. gewartet?“, Praxisrunde A):
+  vor dem Anlegen geprüft (`lastDoneOfBody`, ein Tag in der Zukunft ist 400 und legt nichts an), danach im selben Vorgang
+  als `equipment_duty_settings.lastDoneOn` je Pflicht mit Abstand eingetragen (`recordLastDone`), nicht bei
+  Informationen und nicht bei Pflichten, die nicht zutreffen. `PUT` übergeht das Feld.
 - **Verlauf, Rückgängig, Backup**: Journal und Rücksprung kennen die Tabelle; sie wandert mit Backup und Vorversion. Eine
   Wohnung mit Ausstattung lässt sich nicht in ein anderes Objekt verschieben (Wächter im Repository).
 - **Mieterhöhung**: kein eigener Weg. Vom Mieter Eingebautes ohne Erstattung schlägt das Fenster als Merkmal mit
   `byTenant` vor (`RentIncreaseRequest.features`, Register `bgb.tenant-fixtures-excluded`, BGH VIII ZR 52/18).
 - **Prüfungen** (PR 4, Entwurf 5, 9.1, 9.2; [duties.ts](duties.ts), [db/dutySettings.ts](db/dutySettings.ts),
   [db/customReminders.ts](db/customReminders.ts), shared/dutySettings.ts, shared/reminders.ts): `GET /api/duties?property=`
-  rechnet je Gerät `dutiesOf` (shared/maintenance) mit Wohnung, Bezeichnung und Fundstelle (`DutyListItem`), dazu je Zähler
+  rechnet je Gerät `dutiesOf` (shared/maintenance) mit Wohnung, Bezeichnung und Fundstelle (`DutyListItem`, mit
+  `lastDoneMissing`, wenn kein Tag der letzten Prüfung bekannt ist; `today` geht hinein: eine Erstmessung nach einem
+  Einbau vor mehr als `FIRST_PROBABLY_DONE` gilt als vermutlich erledigt, Auslegung, denn das Register kennt für sie
+  keine Rechtsfolge), dazu je Zähler
   mit Eichjahr die Eichfrist (`meterDutyId`, nur gerechnet, nie gespeichert, Entwurf E14; gepflegt auf der Seite Zähler).
   **Gespeichert wird nur die Abweichung** je Gerät und Pflicht (`equipment_duty_settings`, Schritt 0119, E3, E18, E25):
   letzte Prüfung, eigener Abstand, Termin laut Bescheid, Grund für „fällt nicht an“, beim Aufzug der Fälligkeitsmonat
@@ -1160,7 +1168,11 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   (`work_cost_items`); gebucht wird weiter nur über Kosten und Belege, nie ein zweites Mal. Ein „Kosten buchen mit
   Aufteilen“ aus der Arbeit (Entwurf 6.3) gibt es nicht. Routen `GET/POST /api/works`, `PUT/DELETE /api/works/:id` (PUT
   mit `ifUnchanged`, in `RECORD_ROUTES`). **Prüfpflicht**: `dutyKey` nur bei Prüfung oder Wartung an einem Gerät, nur
-  eine Pflicht seiner Art (`kindSpec`); `workDoneOf` liefert je Gerät und Pflicht die Tage, `mergeDone` (duties.ts)
+  eine Pflicht seiner Art (`kindSpec`), oder am Haus bzw. an einer Wohnung mit `dutyEquipmentIds` („Erledigt die Prüfung
+  für:“, Praxisrunde A, Tabelle `work_equipment` in db/CLAUDE.md): Geräte einer Art des Objekts, deren Art die Pflicht
+  kennt; so erledigt eine Wartung durch eine Firma die Pflicht aller Melder auf einmal. „Einstellen → Zuletzt erledigt
+  am“ bleibt je Gerät für den Altbestand; der Weg für viele Geräte ist die Arbeit (ein Eintrag mit Ausführendem,
+  Dokumenten und Kosten statt vieler gleicher Angaben); `workDoneOf` liefert je Gerät und Pflicht die Tage, `mergeDone` (duties.ts)
   nimmt den späteren aus Einstellung und Arbeit, am selben Tag die Einstellung samt Fälligkeitsmonat. Gelöscht gilt
   wieder die vorige Angabe. Löschen einer Arbeit leert den Verweis ihrer Dokumente. Eine Wohnung mit Arbeiten lässt sich
   nicht in ein anderes Objekt verschieben (`guardUnit`), gelöscht fallen ihre Arbeiten mit (die Rückfrage nennt sie,
