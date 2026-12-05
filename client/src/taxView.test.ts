@@ -688,11 +688,29 @@ describe('Summe zur 15-%-Grenze (#801, PR 7)', () => {
   test('ab der Warnschwelle und darüber: eigene Sätze, über der Grenze mit § 175 AO', () => {
     expect(acquisitionSumText(sum({ totalCents: 3_800_000, level: 'warn' }))).toMatch(/80 % der Grenze/)
     expect(acquisitionSumLevel(sum({ level: 'warn' }))).toBe('warning')
-    const over = acquisitionSumText(sum({ totalCents: 5_000_000, level: 'over' }))
+    const over = acquisitionSumText(sum({ totalCents: 5_400_000, level: 'over' }))
     expect(over).toMatch(/über der Grenze/)
     expect(over).toMatch(/Abschreibung/)
     expect(over).toMatch(/§ 175 Abs\. 1 Satz 1 Nr\. 2 AO/)
     expect(acquisitionSumLevel(sum({ level: 'over' }))).toBe('warning')
+  })
+  test('brutto gezählt, die Grenze gilt netto: sicher erst über der Grenze mal 1,19, dazwischen „bitte prüfen“ (Durchsicht S1, K6)', () => {
+    // Grenze 45.000 €, mal 1,19 sind 53.550 €.
+    const between = acquisitionSumText(sum({ totalCents: 5_000_000, level: 'over' }))
+    expect(between).toMatch(/mit Umsatzsteuer über der Grenze; ob die Grenze ohne Umsatzsteuer überschritten ist, prüfen Sie bitte/)
+    expect(between).not.toMatch(/voraussichtlich/)
+    expect(between).not.toMatch(/Damit liegen die Arbeiten/)
+    expect(acquisitionSumLevel(sum({ totalCents: 5_000_000, level: 'over' }))).toBe('warning')
+    expect(acquisitionSumText(sum({ totalCents: 5_355_000, level: 'over' }))).toMatch(/prüfen Sie bitte/)
+    const clear = acquisitionSumText(sum({ totalCents: 5_355_001, level: 'over' }))
+    expect(clear).toMatch(/Damit liegen die Arbeiten voraussichtlich über der Grenze/)
+    expect(clear).not.toMatch(/ob die Grenze ohne Umsatzsteuer/)
+    // Rn. 68: geändert werden muss, in beide Richtungen.
+    for (const t of [between, clear]) {
+      expect(t).toMatch(/müssen .* nach § 175 Abs\. 1 Satz 1 Nr\. 2 AO geändert werden/)
+      expect(t).toMatch(/auch umgekehrt/)
+      expect(t).not.toMatch(/kann das Finanzamt/)
+    }
   })
   test('Schäden durch Dritte oder Zufall: nur genannt, „wenn nachweisbar“, nie abgezogen; Einbau als Satz', () => {
     const t = acquisitionSumText(sum({ exemptCents: 250_000, installationCents: 400_000 }))

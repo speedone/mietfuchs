@@ -718,7 +718,14 @@ export function acquisitionSumText(sum: AcquisitionSum): string {
     `Gezählt bis ${fmtDate(sum.until)}: ${fmtEuro(sum.totalCents)} aus ${sum.items === 1 ? 'einer Position' : `${sum.items} Positionen`}, das sind ${share} % der Grenze von ${fmtEuro(sum.limitCents)} (${ACQUISITION_LIMITS.percent} % von ${fmtEuro(sum.buildingCostCents)} Anschaffungskosten des Gebäudes).`,
   ]
   if (sum.level === 'over') {
-    parts.push(`Damit liegen die Arbeiten über der Grenze: Sie sind dann Herstellungskosten und wirken nur über die Abschreibung. Ist ein Bescheid eines früheren Jahres schon ergangen, kann das Finanzamt ihn nach § 175 Abs. 1 Satz 1 Nr. 2 AO ändern. Sprechen Sie bitte mit Ihrem Steuerberater.`)
+    // Gezählt ist brutto, die Grenze gilt ohne Umsatzsteuer (Rn. 54): sicher darüber erst, wenn auch die Summe ohne den
+    // vollen Satz von 19 % über ihr läge; dazwischen kann es netto darunter bleiben (Durchsicht S1). Rn. 68: Bescheide
+    // früherer Jahre werden in beide Richtungen geändert (K6).
+    const clearlyOver = sum.totalCents * 10_000 > sum.buildingCostCents * ACQUISITION_LIMITS.percent * 119
+    parts.push(clearlyOver
+      ? `Damit liegen die Arbeiten voraussichtlich über der Grenze: Sie sind dann Herstellungskosten und wirken nur über die Abschreibung.`
+      : `Damit liegt die Summe mit Umsatzsteuer über der Grenze; ob die Grenze ohne Umsatzsteuer überschritten ist, prüfen Sie bitte anhand der Rechnungen. Wird sie überschritten, sind die Arbeiten Herstellungskosten und wirken nur über die Abschreibung.`)
+    parts.push(`Bereits ergangene Bescheide früherer Jahre müssen dann nach § 175 Abs. 1 Satz 1 Nr. 2 AO geändert werden; das gilt auch umgekehrt, wenn die Grenze am Ende doch nicht überschritten ist. Sprechen Sie bitte mit Ihrem Steuerberater.`)
   } else if (sum.level === 'warn') {
     parts.push(`Das ist mehr als ${sum.warnPercent} % der Grenze. Prüfen Sie bitte vor weiteren Arbeiten bis ${fmtDate(sum.until)}, ob sie die Grenze überschreiten.`)
   }
