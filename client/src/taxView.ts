@@ -18,7 +18,7 @@
 // der Seite, etwa der Kasten zur gemischten Nutzung: Dort entscheidet der Server mit
 // `selfOccupiedExists`, die Seite zeigt ihn nur an.
 
-import type { Property, PropertyKind, TaxExpenseItem, TaxMovedOut, TaxOutflow, TaxReport } from './types'
+import type { AcquisitionSum, NoticeLevel, Property, PropertyKind, TaxExpenseItem, TaxMovedOut, TaxOutflow, TaxReport } from './types'
 import { andList } from '../../shared/wording.ts'
 import { fmtDate, fmtEuro } from './api'
 import { anlageVLines } from './anlageV'
@@ -707,7 +707,36 @@ export function acquisitionRelatedText(info: AcquisitionRelated): string {
   return `${ACQUISITION_SPAN} der Anschaffung ${ACQUISITION_RULE} Die Frist läuft ab dem Übergang von Besitz, Nutzen und Lasten; eingetragen ist nur der Kaufvertrag vom ${fmtDate(info.from)}. Mietfuchs rechnet deshalb großzügig bis ${fmtDate(info.until)}, ein Jahr länger als ab dem Kaufvertrag; tragen Sie bitte den Eigentumsübergang ein. Arbeiten, die bis zum Ende der Frist ausgeführt wurden, zählen mit, auch wenn sie später bezahlt sind. ${ACQUISITION_UNKNOWN}`
 }
 
+// Mit Anschaffungskosten am Objekt (#801, PR 7, Entwurf 8.3) rechnet der Server die Summe (`acquisitionSum`,
+// server/src/taxAcquisition.ts); der Hinweis nennt sie statt des Satzes, dass Mietfuchs sie nicht kennt. Ohne Angabe am
+// Objekt bleibt der Text, wie er war. Fundstellen: BMF-Schreiben vom 26.01.2026, Rn. 54 (ohne Umsatzsteuer), 60
+// (laufende Wartung), 61 (Schaden durch Dritte oder Zufall, nur nachweislich), 63 (bis zum Fristende erbracht), 67
+// (Erstattungen mindern), 68 (Änderung nach § 175 Abs. 1 Satz 1 Nr. 2 AO).
+export function acquisitionSumText(sum: AcquisitionSum): string {
+  const share = sum.limitCents > 0 ? Math.round((sum.totalCents / sum.limitCents) * 100) : 0
+  const parts = [
+    `Gezählt bis ${fmtDate(sum.until)}: ${fmtEuro(sum.totalCents)} aus ${sum.items === 1 ? 'einer Position' : `${sum.items} Positionen`}, das sind ${share} % der Grenze von ${fmtEuro(sum.limitCents)} (${ACQUISITION_LIMITS.percent} % von ${fmtEuro(sum.buildingCostCents)} Anschaffungskosten des Gebäudes).`,
+  ]
+  if (sum.level === 'over') {
+    parts.push(`Damit liegen die Arbeiten über der Grenze: Sie sind dann Herstellungskosten und wirken nur über die Abschreibung. Ist ein Bescheid eines früheren Jahres schon ergangen, kann das Finanzamt ihn nach § 175 Abs. 1 Satz 1 Nr. 2 AO ändern. Sprechen Sie bitte mit Ihrem Steuerberater.`)
+  } else if (sum.level === 'warn') {
+    parts.push(`Das ist mehr als ${sum.warnPercent} % der Grenze. Prüfen Sie bitte vor weiteren Arbeiten bis ${fmtDate(sum.until)}, ob sie die Grenze überschreiten.`)
+  }
+  if (sum.exemptCents > 0) {
+    parts.push(`Davon ${fmtEuro(sum.exemptCents)} für Schäden durch Dritte, den Mieter oder Zufall: Sie zählen nicht mit, wenn Sie nachweisen können, dass der Schaden erst nach dem Kauf entstand. Mietfuchs kennt den Nachweis nicht und zieht den Betrag nicht ab.`)
+  }
+  if (sum.installationCents > 0) {
+    parts.push(`Davon ${fmtEuro(sum.installationCents)} für Arbeiten der Art „Einbau“: Was das Gebäude erweitert, ist ohnehin Herstellungsaufwand und gehört nicht in diese Summe; das erkennt Mietfuchs nicht.`)
+  }
+  parts.push(`Gezählt wird mit Umsatzsteuer, wie erfasst; die Grenze gilt ohne, die Summe ist also eher zu hoch. Mit zählen alle Positionen „Nicht umlagefähig“ und „Entnahme Erhaltungsrücklage“, auch Kosten der Verwaltung, die nicht dazugehören; nicht mit zählen Positionen, die nur an Prüfungen und Wartungen hängen. Eine Erstattung der Versicherung als Gutschrift mindert die Summe.`)
+  return parts.join(' ')
+}
+// Über der Grenze und ab der Warnschwelle eine Warnung, sonst ein Hinweis.
+export const acquisitionSumLevel = (sum: AcquisitionSum): NoticeLevel => (sum.level === 'below' ? 'hint' : 'warning')
+
 // Der Satz „mehr“ des Hinweises, mit den Fundstellen (K6).
 export const ACQUISITION_RELATED_MORE = `${estgAcquisitionRelated.norm}, für Werbungskosten nach § 9 Abs. 5 Satz 2 EStG; BMF-Schreiben vom 26.01.2026, IV C 1 - S 2253/00082/001/064, Rn. 54, 62 und 63. Mit zählen Entnahmen aus der Erhaltungsrücklage (BFH, Urteil vom 14.01.2025, IX R 19/24); nicht mit zählen Erweiterungen und Erhaltungsarbeiten, die jährlich üblicherweise anfallen.`
+// Dasselbe mit der Summe (#801, PR 7): dazu Rn. 60, 61, 67 und 68.
+export const ACQUISITION_SUM_MORE = `${estgAcquisitionRelated.norm}, für Werbungskosten nach § 9 Abs. 5 Satz 2 EStG; BMF-Schreiben vom 26.01.2026, IV C 1 - S 2253/00082/001/064, Rn. 54 und 60 bis 68. Mit zählen Entnahmen aus der Erhaltungsrücklage (BFH, Urteil vom 14.01.2025, IX R 19/24); nicht mit zählen Erweiterungen, Erhaltungsarbeiten, die jährlich üblicherweise anfallen (Rn. 60), und die Beseitigung eines Substanzschadens, der nachweislich nach dem Kauf durch einen Dritten oder zufällig entstand (Rn. 61). Erstattungen Dritter mindern die Summe (Rn. 67).`
 // Die Überschrift des Hinweises.
 export const ACQUISITION_RELATED_TITLE = `die ${ACQUISITION_LIMITS.percent}-%-Grenze prüfen`

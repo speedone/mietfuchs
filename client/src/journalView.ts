@@ -14,6 +14,7 @@ import { BROWSER_LABELS } from '../../shared/browsers.ts'
 import { CONDITION_LABELS, OWNERSHIP_LABELS, RESPONSIBLE_LABELS } from '../../shared/equipment.ts'
 import { DUTY_SPECS, EQUIPMENT_KINDS } from '../../shared/maintenance/catalog.ts'
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
+import { DAMAGE_CAUSE_LABELS, DAMAGE_INSURANCE_LABELS, DAMAGE_STATUS_LABELS } from '../../shared/damages.ts'
 import { repeatOptions } from './dutyForm'
 
 export type JournalGroup = {
@@ -127,10 +128,19 @@ const TABLE_LABELS: Record<string, string> = {
   custom_reminders: 'Eigener Termin',
   works: 'Erledigte Arbeit',
   work_cost_items: 'Kostenposition einer Arbeit',
+  damages: 'Schaden',
 }
 
 // Die Beschriftungen der Felder, wie sie in den Formularen stehen.
 const FIELD_LABELS: Record<string, string> = {
+  // Schäden (#801, PR 7), wie im Fenster „Schaden“; dazu der Verweis an Arbeit und Dokument
+  damage_id: 'Zum Schaden',
+  noticed_on: 'Bemerkt am',
+  reported_by: 'Gemeldet von',
+  insurance: 'Versicherung',
+  // 15-%-Grenze am Objekt (#801, PR 7), wie im Formular „Objekt“
+  building_acquisition_cost_cents: 'Anschaffungskosten des Gebäudes',
+  acquisition_warn_percent: 'Warnen ab (% der Grenze)',
   // Erledigte Arbeiten (#801, PR 5), wie im Fenster „Arbeit“
   contractor: 'Ausgeführt von',
   by_community: 'Durch die Gemeinschaft',
@@ -387,6 +397,8 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   },
   equipment_duty_settings: { duty_key: Object.fromEntries(Object.entries(DUTY_SPECS).map(([k, v]) => [k, v.title])) },
   works: { kind: asLabels(WORK_KIND_LABELS), duty_key: Object.fromEntries(Object.entries(DUTY_SPECS).map(([k, v]) => [k, v.title])) },
+  // #801, PR 7: wie im Fenster „Schaden“.
+  damages: { cause: asLabels(DAMAGE_CAUSE_LABELS), insurance: asLabels(DAMAGE_INSURANCE_LABELS), status: asLabels(DAMAGE_STATUS_LABELS) },
   payments: { kind: asLabels(PAYMENT_KIND_LABELS) },
   deposit_entries: { kind: asLabels(DEPOSIT_KIND_LABELS) },
   base_rents: { reason: asLabels(RENT_REASON_LABELS) },
@@ -421,6 +433,7 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   rent_increases: { status: 'Stand', kind: 'Art' },
   equipment: { installed_on: 'Eingebaut seit', quantity: 'Anzahl' },
   works: { done_on: 'Am', kind: 'Art der Arbeit', equipment_id: 'Gerät' },
+  damages: { title: 'Titel', status: 'Stand', cause: 'Ursache', equipment_id: 'Gerät', tenancy_id: 'Mietverhältnis' },
 }
 export const fieldLabel = (column: string, table?: string): string => (table ? TABLE_FIELD_LABELS[table]?.[column] : undefined) ?? FIELD_LABELS[column] ?? column
 

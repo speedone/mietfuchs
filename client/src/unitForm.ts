@@ -253,6 +253,8 @@ export function unitDeleteMessage(deps: UnitDependents | null, more?: { depositE
     ...count(deps.reminders ?? 0, 'eigener Termin', 'eigene Termine'),
     // #801, PR 5: erledigte Arbeiten an der Wohnung ebenso; die verknüpften Kostenpositionen bleiben.
     ...count(deps.works ?? 0, 'erledigte Arbeit', 'erledigte Arbeiten'),
+    // #801, PR 7: Schäden an der Wohnung ebenso; Arbeiten und Dokumente daran bleiben ohne Verweis.
+    ...count(deps.damages ?? 0, 'erfasster Schaden', 'erfasste Schäden'),
     ...count(deps.costItemLinks, 'Angabe an einer Kostenposition', 'Angaben an Kostenpositionen').map((t) => `${t} (vereinbarte Anteile, Teilnahmen, Einzelbeträge)`),
   ]
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]

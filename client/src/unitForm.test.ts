@@ -179,6 +179,9 @@ describe('Löschfrage einer Wohnung', () => {
     expect(unitDeleteMessage({ ...none, equipment: 1 })).toMatch(/^Mit der Wohnung werden gelöscht: 1 Teil der Ausstattung\. /)
     // #801, PR 4: eigene Termine der Wohnung fallen mit ihr
     expect(unitDeleteMessage({ ...none, equipment: 1, reminders: 2, works: 0 })).toMatch(/^Mit der Wohnung werden gelöscht: 1 Teil der Ausstattung und 2 eigene Termine\. /)
+    // #801, PR 7: Schäden an der Wohnung fallen mit ihr; Arbeiten und Dokumente daran verlieren nur den Verweis.
+    expect(unitDeleteMessage({ ...none, damages: 2 })).toMatch(/^Mit der Wohnung werden gelöscht: 2 erfasste Schäden\. /)
+    expect(unitDeleteMessage({ ...none, damages: 1 })).toMatch(/^Mit der Wohnung werden gelöscht: 1 erfasster Schaden\. /)
     expect(unitDeleteMessage({ ...none, reminders: 1 })).toMatch(/^Mit der Wohnung werden gelöscht: 1 eigener Termin\. /)
   })
 

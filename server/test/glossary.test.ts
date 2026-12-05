@@ -601,8 +601,11 @@ test('Anschaffungsnahe Herstellungskosten: Wortlaut von § 6 Abs. 1 Nr. 1a EStG,
   assert.equal(34000 - 32400, 1600)
   assert.equal(200000 * pct / 100, 30000)
   assert.match(explained(t), /samt (der )?anteiligen Nebenkosten|einschließlich der anteiligen Nebenkosten/)
-  // Durchsicht K6: die Verwaltungsauffassung, Rn. 54, 62, 63; S1: später Bezahltes zählt mit.
-  assert.match(t.norm, /BMF-Schreiben vom 26\.01\.2026, IV C 1 - S 2253\/00082\/001\/064, Rn\. 54, 62 und 63/)
+  // Durchsicht K6: die Verwaltungsauffassung, Rn. 54, 62, 63; S1: später Bezahltes zählt mit. #801, PR 7: dazu Rn. 60
+  // (laufende Wartung), 61 (Schaden), 64 bis 67 (Erstattungen) und 68 (Änderung des Bescheids), also 60 bis 68.
+  assert.match(t.norm, /BMF-Schreiben vom 26\.01\.2026, IV C 1 - S 2253\/00082\/001\/064, Rn\. 54 und 60 bis 68/)
+  // #801, PR 7: Mit den Anschaffungskosten am Objekt rechnet die Steuerübersicht die Summe; ohne nicht.
+  assert.match(t.needed, /Anschaffungskosten des Gebäudes ein, rechnet die Steuerübersicht die Summe/)
   assert.match(t.needed, /taggenau/)
   assert.match(t.needed, /weder abgeschlossen noch bezahlt/)
   assert.match(GLOSSARY.reserveFund.needed, /Anschaffungsnahe Herstellungskosten/)
@@ -903,4 +906,16 @@ test('Lexikon: die kurzen Beispiele am Feld rechnen nach', () => {
   assert.match(GLOSSARY.fuelStock.example, /5\.700 l für 5\.750 €.*5\.650 €/)
   assert.match(GLOSSARY.perUnitHeating.example, /30,0 kg je m².*80 €.*48 €/)
   assert.match(GLOSSARY.tightMarket.example, /240,00 €.*300,00 €/)
+})
+
+test('Schaden (#801, PR 7): kein Betrag am Schaden, Kaution und Versicherung über bestehende Wege, Rn. 61 nur bei Nachweis', () => {
+  const t = GLOSSARY.damage
+  assert.equal(t.title, 'Schaden')
+  const all = `${explained(t)} ${exampled(t)} ${t.needed}`
+  assert.match(all, /Kosten stehen nicht am Schaden/)
+  assert.match(all, /Gutschrift/)
+  assert.match(all, /Zur Kaution/)
+  assert.match(all, /nachweislich/)
+  assert.match(all, /zieht ihn aber nicht ab/)
+  assert.match(all, /Auslegung/)
 })

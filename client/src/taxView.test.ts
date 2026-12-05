@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'vitest'
-import type { TaxExpenseItem, TaxReport } from './types'
-import { costModelLineTexts, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, paidWithoutSettlementCents, prepaymentNote, settlementBalanceCents, settlementLine, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, movedInLines, movedInText, movedOutLines, unstatedText, headerRows, acquisitionRelated, acquisitionRelatedText, ACQUISITION_RELATED_MORE, type TaxHeaderProperty } from './taxView'
+import type { AcquisitionSum, TaxExpenseItem, TaxReport } from './types'
+import { costModelLineTexts, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, paidWithoutSettlementCents, prepaymentNote, settlementBalanceCents, settlementLine, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, movedInLines, movedInText, movedOutLines, unstatedText, headerRows, acquisitionRelated, acquisitionRelatedText, acquisitionSumText, acquisitionSumLevel, ACQUISITION_RELATED_MORE, type TaxHeaderProperty } from './taxView'
 import { fmtEuro } from './api'
 import { periodKey } from '../../shared/period.ts'
 
@@ -657,5 +657,41 @@ describe('Hinweise zu Inklusivmiete und Pauschale: Zeilen nur aus anlageVLines (
     expect(t.inclusiveTitle).toBe('Anlage V: Nebenkosten nicht gesondert vereinbart.')
     expect(t.inclusiveAction).toMatch(/in den Zeilen 20 und 21 einzutragen/)
     expect(t.flatRateTitle).toBe('Zeile 20 der Anlage V.')
+  })
+})
+
+describe('Summe zur 15-%-Grenze (#801, PR 7)', () => {
+  const sum = (over: Partial<AcquisitionSum> = {}): AcquisitionSum => ({
+    from: '2024-03-01', until: '2027-03-01', basis: 'transfer', buildingCostCents: 30_000_000, limitCents: 4_500_000, warnPercent: 80,
+    totalCents: 1_200_000, exemptCents: 0, installationCents: 0, items: 3, level: 'below', ...over,
+  })
+  test('unter der Grenze: Summe, Grenze und Anteil, brutto und Verwaltung als Satz, kein Nachweis ohne Schaden', () => {
+    const t = acquisitionSumText(sum())
+    expect(t).toContain(fmtEuro(1_200_000))
+    expect(t).toContain(fmtEuro(4_500_000))
+    expect(t).toContain('27 %')
+    expect(t).toContain(fmtEuro(30_000_000))
+    expect(t).toContain('bis 01.03.2027')
+    expect(t).toMatch(/mit Umsatzsteuer/)
+    expect(t).toMatch(/Verwaltung/)
+    expect(t).not.toMatch(/nachweis/i)
+    expect(acquisitionSumLevel(sum())).toBe('hint')
+  })
+  test('ab der Warnschwelle und darüber: eigene Sätze, über der Grenze mit § 175 AO', () => {
+    expect(acquisitionSumText(sum({ totalCents: 3_800_000, level: 'warn' }))).toMatch(/80 % der Grenze/)
+    expect(acquisitionSumLevel(sum({ level: 'warn' }))).toBe('warning')
+    const over = acquisitionSumText(sum({ totalCents: 5_000_000, level: 'over' }))
+    expect(over).toMatch(/über der Grenze/)
+    expect(over).toMatch(/Abschreibung/)
+    expect(over).toMatch(/§ 175 Abs\. 1 Satz 1 Nr\. 2 AO/)
+    expect(acquisitionSumLevel(sum({ level: 'over' }))).toBe('warning')
+  })
+  test('Schäden durch Dritte oder Zufall: nur genannt, „wenn nachweisbar“, nie abgezogen; Einbau als Satz', () => {
+    const t = acquisitionSumText(sum({ exemptCents: 250_000, installationCents: 400_000 }))
+    expect(t).toContain(fmtEuro(250_000))
+    expect(t).toMatch(/wenn Sie nachweisen/)
+    expect(t).toMatch(/zieht .* nicht ab/)
+    expect(t).toContain(fmtEuro(400_000))
+    expect(t).toMatch(/Einbau/)
   })
 })
