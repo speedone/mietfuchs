@@ -73,6 +73,17 @@ test('letzte Abrechnung: der offene Rest wechselt das Vorzeichen', () => {
   expect(line({ label: '2025', balanceCents: 0, openCents: 15000 })).toBe('Nebenkostenabrechnung 2025: ausgeglichen; jetzt schulden Sie dem Mieter 150,00 €')
 })
 
+// Durchsicht S-b: Mit nachgezahlten Vorauszahlungen ist der offene Rest kein Teil des Ergebnisses; „davon offen“ läse
+// sich wie eine Zahlung. K-d: Was sich mit dem Rückstand im Mietkonto ausgleicht, sagt die Zeile wie Mietkonto und Cockpit.
+test('letzte Abrechnung: nachgezahlte Vorauszahlungen und Ausgleich mit dem Rückstand', () => {
+  const line = (last: DepositStatementInfo['last']) => depositSettlement(TENANCY, ENTRIES, { ...INFO, last }, TODAY)?.lastStatement?.replace(/\u00a0/g, ' ') ?? null
+  expect(line({ label: '2025', balanceCents: 20000, openCents: 35000, laterCents: 15000 })).toBe('Nebenkostenabrechnung 2025: Guthaben 200,00 €, offen 350,00 € (mit nachgezahlten Vorauszahlungen)')
+  expect(line({ label: '2025', balanceCents: 20000, openCents: 35000 })).toBe('Nebenkostenabrechnung 2025: Guthaben 200,00 €, offen 350,00 € (mit nachgezahlten Vorauszahlungen)')
+  expect(line({ label: '2025', balanceCents: -35000, openCents: -20000, laterCents: 15000 })).toBe('Nebenkostenabrechnung 2025: Nachzahlung 350,00 €, offen 200,00 € (mit nachgezahlten Vorauszahlungen)')
+  expect(line({ label: '2025', balanceCents: -35000, openCents: 15000, laterCents: 15000, offsetCents: 15000 })).toBe('Nebenkostenabrechnung 2025: Nachzahlung 350,00 €, bezahlt; jetzt schulden Sie dem Mieter 150,00 €; das gleicht sich mit dem Rückstand im Mietkonto aus')
+  expect(line({ label: '2025', balanceCents: 20000, openCents: 35000, laterCents: 15000, offsetCents: 10000 })).toBe('Nebenkostenabrechnung 2025: Guthaben 200,00 €, offen 350,00 € (mit nachgezahlten Vorauszahlungen); davon gleichen sich 100,00 € mit dem Rückstand im Mietkonto aus')
+})
+
 test('keine Aufstellung vor dem Auszug, ohne Mietende oder ohne Buchung', () => {
   expect(depositSettlement({ ...TENANCY, end: '2026-01-16' }, ENTRIES, INFO, TODAY)).toBeNull()
   expect(depositSettlement({ ...TENANCY, end: null }, ENTRIES, INFO, TODAY)).toBeNull()

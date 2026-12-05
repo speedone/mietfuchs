@@ -22,7 +22,7 @@ import { hasHeatingCost, itemReaches, mayGetSettlementIn, settlesHeating } from 
 import { HEATING_CATEGORY } from '../../../shared/heating.ts'
 import { periodLabel, periodsBetween, settlementDeadline } from '../../../shared/period.ts'
 import { germanDate } from '../../../shared/law/register.ts'
-import type { DepositEntry, DepositEntryKind, DepositPurpose, DepositStatementInfo, TaxReport } from '../../../shared/types.ts'
+import type { DepositEntry, DepositEntryKind, DepositPurpose, DepositStatementInfo, DepositStatementLast, TaxReport } from '../../../shared/types.ts'
 import { openFrozen } from '../frozenStand.ts'
 
 // Eine Ablehnung, deren Satz schon für den Nutzer geschrieben ist; die Fehlerbehandlung in index.ts gibt Status und
@@ -232,8 +232,10 @@ export async function removeDepositEntry(db: Executor, id: string): Promise<bool
 // versorgt und der Mieter die Heizung abgerechnet bekommt. `openRent`: was laut Mietkonto heute offen ist, je
 // Mietverhältnis (index.ts rechnet es mit dem Mietkonto des laufenden Jahres). `openClaims` (#791): der offene Rest je
 // Posten der offenen Posten (`claimsOfStock`, Schlüssel `objekt:<Objekt>|<Zeitraum>|<Mietverhältnis>` bzw. `anlage:…`), im
-// Vorzeichen des Saldos; fehlt ein Posten, gilt der volle Saldo als offen.
-export async function depositStatements(db: Executor, propertyId: string, today: string, openRent: ReadonlyMap<string, number> = new Map(), openClaims: ReadonlyMap<string, number> = new Map()): Promise<DepositStatementInfo[]> {
+// Vorzeichen des Saldos, mit Nachgezahltem und Ausgleich (Durchsicht S-b, K-d); fehlt ein Posten, gilt der volle Saldo als offen.
+export type OpenClaimInfo = { openCents: number; laterCents?: number; offsetCents?: number }
+export async function depositStatements(db: Executor, propertyId: string, today: string, openRent: ReadonlyMap<string, number> = new Map(), openClaims: ReadonlyMap<string, OpenClaimInfo> = new Map()): Promise<DepositStatementInfo[]> {
+  const lastOf = (label: string, balance: number, key: string): DepositStatementLast => ({ label, balanceCents: balance, ...(openClaims.get(key) ?? { openCents: balance }) })
   const rules = await rulesForProperty(db, propertyId)
   const closed = (await readClosedSettlements(db)).filter((c) => c.propertyId === propertyId)
   const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === propertyId)
@@ -263,7 +265,7 @@ export async function depositStatements(db: Executor, propertyId: string, today:
         continue
       }
       const balance = balanceOf(frozen.settlement, t.id)
-      if (balance !== null) last = { label: periodLabel(p), balanceCents: balance, openCents: openClaims.get(`objekt:${propertyId}|${p.key}|${t.id}`) ?? balance }
+      if (balance !== null) last = lastOf(periodLabel(p), balance, `objekt:${propertyId}|${p.key}|${t.id}`)
     }
     let lastHeating: DepositStatementInfo['lastHeating'] = null
     let lastHeatingTo = ''
@@ -280,7 +282,7 @@ export async function depositStatements(db: Executor, propertyId: string, today:
         }
         const balance = balanceOf(frozen.settlement, t.id)
         if (balance !== null && h.to > lastHeatingTo) {
-          lastHeating = { label: periodLabel(h), balanceCents: balance, openCents: openClaims.get(`anlage:${plant.id}|${h.key}|${t.id}`) ?? balance }
+          lastHeating = lastOf(periodLabel(h), balance, `anlage:${plant.id}|${h.key}|${t.id}`)
           lastHeatingTo = h.to
         }
       }

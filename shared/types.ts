@@ -476,10 +476,13 @@ export type DepositForm = 'account' | 'pledged' | 'guarantee' | 'other'
 // Vorzeichen von `balanceCents` (über 0 schuldet der Vermieter); 0, wenn bezahlt bzw. ausgezahlt. Mit den nach dem
 // Abschluss gezahlten Vorauszahlungen (#790) kann es das Vorzeichen wechseln: Nachzahlung bezahlt, der Vermieter schuldet
 // das Nachgezahlte.
+// `laterCents`: nach dem Abschluss gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet (#790); `offsetCents`: Teil
+// des offenen Guthabens, der sich mit dem Rückstand im Mietkonto ausgleicht (`rentArrearsOffsetCents`). Beide fehlen ohne.
+export type DepositStatementLast = { label: string; balanceCents: number; openCents: number; laterCents?: number; offsetCents?: number }
 export type DepositStatementInfo = {
   tenancyId: string
-  last: { label: string; balanceCents: number; openCents: number } | null
-  lastHeating: { label: string; balanceCents: number; openCents: number } | null
+  last: DepositStatementLast | null
+  lastHeating: DepositStatementLast | null
   pending: string[]
   openRentCents: number
 }

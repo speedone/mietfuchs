@@ -463,7 +463,9 @@ test('#791/#790: Auskunft zur Aufstellung nennt den offenen Rest wie die offenen
   assert.deepEqual([claim.dueCents, claim.openCents, claim.laterPrepaymentCents], [35000, -15000, 15000])
   const [info] = await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')
   // Im Vorzeichen des Saldos (Guthaben positiv): der Vermieter schuldet 150 €.
-  assert.deepEqual(info?.last, { label: '2025', balanceCents: -35000, openCents: -claim.openCents })
+  // Durchsicht S-b, K-d: dazu das Nachgezahlte und der Teil, der sich mit dem Rückstand im Mietkonto ausgleicht.
+  assert.deepEqual(info?.last, { label: '2025', balanceCents: -35000, openCents: -claim.openCents, laterCents: 15000, offsetCents: claim.rentArrearsOffsetCents })
+  assert.equal(claim.rentArrearsOffsetCents, 15000)
 }))
 
 // Integrationsdurchsicht 0.21 K2: November und Dezember 2025 unbezahlt (je 700 € Kaltmiete und 150 € Vorauszahlung),

@@ -104,7 +104,7 @@ import { planTenancyImport, TENANCY_TEMPLATE, tenancyDecisionsOf, tenancyImportT
 import { upcomingDeadlines } from './upcomingDeadlines.ts'
 import { backupStatus, createBackupMark } from './backupMark.ts'
 import { writable } from './paths.ts'
-import { createDepositEntry, DepositError, depositStatements, listDepositEntries, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
+import { createDepositEntry, DepositError, depositStatements, listDepositEntries, type OpenClaimInfo, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
 import { heatingPeriodViews, removeCo2Statement, saveCo2Statement, saveDhwTemperature, saveHotWater } from './db/co2.ts'
 import { saveServiceValues } from './db/serviceValues.ts'
 import { removeEstimate, saveEstimate } from './db/heatingEstimates.ts'
@@ -1721,7 +1721,7 @@ app.get('/api/deposit-entries/statements', async (req, res) => {
     // Was laut Mietkonto des laufenden Jahres geschuldet ist, auch Monate, die heute noch nicht fällig sind (Durchsicht
     // W1: Wer im November den November abwohnen lässt, überzahlt nicht): der Endsaldo zum 31.12., als Schuld. Ausgezogene
     // aus Vorjahren stehen unter `carriedOnly`.
-    const { snapshot, options } = await ledgerInputOf(db, req, Number(today().slice(0, 4)))
+    const { snapshot, options, stock, property } = await ledgerInputOf(db, req, Number(today().slice(0, 4)))
     const ledger = rentLedger(snapshot, options)
     // Ohne die offenen Vorauszahlungen, die eine erteilte Abrechnung schon im Saldo führt (`inStatement`, etwa nach
     // „gezahlte ansetzen“, #790): Sie stecken in der Nachzahlung, nicht in der Miete (Integrationsdurchsicht 0.21 K2).
@@ -1733,8 +1733,16 @@ app.get('/api/deposit-entries/statements', async (req, res) => {
     // #791: der offene Rest der letzten Abrechnung aus den offenen Posten (#763), im Vorzeichen des Saldos (Guthaben positiv),
     // mit den nach dem Abschluss gezahlten Vorauszahlungen wie Mietkonto, Cockpit und Kontoauszug (#790, Integrationsdurchsicht
     // 0.21 S2). Der Rest kann das Vorzeichen des Saldos wechseln: Nachzahlung bezahlt, der Vermieter schuldet das Nachgezahlte.
-    const openClaims = new Map(claimsOfStock(withLaterPrepayments(await readStock(db), today())).open.map((o): [string, number] => [o.key, -o.openCents]))
-    return depositStatements(db, await propertyOf(db, req), today(), openRent, openClaims)
+    // Dazu das Nachgezahlte und der Ausgleich mit dem Rückstand im Mietkonto wie dort (Durchsicht S-b, K-d); der Bestand
+    // ist derselbe wie der des Mietkontos (K-c).
+    const asOf = options.asOf
+    const open = withArrearsOffsets(claimsOfStock(withLaterPrepayments(stock, asOf)).open, ledgerFactsOfStock(stock, asOf).arrears)
+    const openClaims = new Map(open.map((o): [string, OpenClaimInfo] => [o.key, {
+      openCents: -o.openCents,
+      ...(o.laterPrepaymentCents ? { laterCents: o.laterPrepaymentCents } : {}),
+      ...(o.rentArrearsOffsetCents ? { offsetCents: o.rentArrearsOffsetCents } : {}),
+    }]))
+    return depositStatements(db, property, asOf, openRent, openClaims)
   }))
 })
 app.post('/api/deposit-entries', async (req, res) => {

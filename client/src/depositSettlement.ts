@@ -5,7 +5,7 @@
 import { depositState } from '../../shared/deposit.ts'
 import { fmtEuro } from './api'
 import { depositKindText, signedCents } from './depositForm'
-import type { DepositEntry, DepositStatementInfo, Tenancy } from './types'
+import type { DepositEntry, DepositStatementInfo, DepositStatementLast, Tenancy } from './types'
 
 export type DepositSettlement = {
   rows: { label: string; cents: number; date: string; note?: string; printNote?: string }[]
@@ -40,13 +40,18 @@ export function depositSettlement(
   // #791: mit dem offenen Rest aus den offenen Posten (#763), nicht nur dem Ergebnis
   // Der Rest kann das Vorzeichen wechseln (#790, Integrationsdurchsicht 0.21 S2): Nach dem Abschluss gezahlte
   // Vorauszahlungen stehen dem Mieter zu; hat er die Nachzahlung bezahlt, schuldet der Vermieter den Rest.
-  const saldo = ({ balanceCents: b, openCents: open }: { balanceCents: number; openCents: number }): string => {
+  // Mit nachgezahlten Vorauszahlungen ist der Rest kein Teil des Ergebnisses; „davon offen“ läse sich wie eine Zahlung
+  // (Durchsicht S-b). Was sich mit dem Rückstand im Mietkonto ausgleicht, sagt die Zeile wie Mietkonto und Cockpit (K-d).
+  const saldo = ({ balanceCents: b, openCents: open, laterCents = 0, offsetCents = 0 }: DepositStatementLast): string => {
+    const offset = offsetCents <= 0 || open <= 0 ? ''
+      : offsetCents >= open ? '; das gleicht sich mit dem Rückstand im Mietkonto aus' : `; davon gleichen sich ${fmtEuro(offsetCents)} mit dem Rückstand im Mietkonto aus`
     const turned = open === 0 || Math.sign(open) === Math.sign(b) ? null
       : open > 0 ? `jetzt schulden Sie dem Mieter ${fmtEuro(open)}` : `jetzt schuldet der Mieter Ihnen ${fmtEuro(-open)}`
-    if (b === 0) return turned === null ? 'ausgeglichen' : `ausgeglichen; ${turned}`
+    if (b === 0) return turned === null ? 'ausgeglichen' : `ausgeglichen; ${turned}${offset}`
     const result = b > 0 ? `Guthaben ${fmtEuro(b)}` : `Nachzahlung ${fmtEuro(-b)}`
-    if (turned !== null) return `${result}, ${b > 0 ? 'ausgezahlt' : 'bezahlt'}; ${turned}`
-    return `${result}, ${open === 0 ? 'erledigt' : open === b ? 'noch offen' : `davon offen ${fmtEuro(Math.abs(open))}`}`
+    if (turned !== null) return `${result}, ${b > 0 ? 'ausgezahlt' : 'bezahlt'}; ${turned}${offset}`
+    if (open !== 0 && (laterCents > 0 || Math.abs(open) > Math.abs(b))) return `${result}, offen ${fmtEuro(Math.abs(open))} (mit nachgezahlten Vorauszahlungen)${offset}`
+    return `${result}, ${open === 0 ? 'erledigt' : open === b ? 'noch offen' : `davon offen ${fmtEuro(Math.abs(open))}`}${offset}`
   }
   return {
     rows,
