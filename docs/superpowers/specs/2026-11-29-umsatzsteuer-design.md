@@ -1,6 +1,7 @@
 # Gewerbe und Umsatzsteuer: Stellplatz, Garage, Gewerbe mit Option, E-Rechnung (#316, #697)
 
-Stand: **fünfte Fassung vom 05.12.2026**: Befunde der unabhängigen Rechtsprüfung vom 04.12.2026 an den Primärquellen
+Stand: **sechste Fassung vom 06.12.2026**: Quellen im Original gelesen (05.12.2026) und an jeder betroffenen Stelle
+eingearbeitet (Abschnitt 17.3). Davor **fünfte Fassung vom 05.12.2026**: Befunde der unabhängigen Rechtsprüfung vom 04.12.2026 an den Primärquellen
 nachgelesen und bis in Bedienung, Datenmodell und Stufen gezogen; Widersprüche zwischen den Abschnitten aufgelöst statt nur
 vermerkt (Abschnitt 17.2). Davor **vierte Fassung vom 04.12.2026** (Abschnitt 0: Termin, Stufen, Abgleich mit `main` bei f7831107 nach 0.20.0;
 Abschnitte 15 und 16 neu; Änderungen und Gegenprüfung in Abschnitt 17). Was folgt, ist die dritte Fassung vom 29.11.2026,
@@ -36,10 +37,12 @@ wiedergegeben; wo das nicht reichte, steht „Wiedergabe“):
 - [BMF-FAQ] Stand **30.11.2026**, Fragen 2, 4, 7, 7b, 8, 11, 12, 12a.
 - [BGH-29/24] im **Volltext mit Randnummern** (Datenbankkopie, ECLI:DE:BGH:2025:150125UXIIZR29.24.0): Leitsätze 1 bis 3,
   Rn. 12, 19, 22, 31.
-- [BGH-78/05] BGH, Urteil vom 08.03.2006, VIII ZR 78/05, Rn. 22 bis 24, 26, 36, 39 im Volltext (lexetius.com, 2006,325).
+- [BGH-78/05] BGH, Urteil vom 08.03.2006, VIII ZR 78/05, Rn. 22 bis 24, 26, 36, 39 in der Fassung von lexetius.com
+  (2006,325); **nicht im Original** (nicht im amtlichen Portal; der BGH zitiert dieselbe Aussage als „Tz. 30 f.“, VIII ZR
+  45/10 Rn. 21; sechste Fassung, 17.3).
 - [BGH-93/15] BGH, Urteil vom 20.01.2016, VIII ZR 93/15, Leitsatz (Wiedergabe in mehreren Quellen, gleichlautend): Aufgabe
   von VIII ZR 1/06 für die formelle Ordnungsmäßigkeit; in der fünften Fassung im Volltext gelesen (lexetius.com, 2016,65),
-  Abs. [15], [21].
+  Abs. [15], [21]; in der sechsten im Original (NeuRIS KORE312712016): amtlich **Rn. 13** und **Rn. 19**.
 - Sekundär, nur als Hinweis: Haufe vom 16.10.2026 zu einem **nicht veröffentlichten** BMF-Schreiben vom 12.10.2026 (GZ III C
   5 - S 7287-a/00019/015/077) an die Energiewirtschaft.
 
@@ -54,6 +57,7 @@ wiedergegeben; wo das nicht reichte, steht „Wiedergabe“):
 | 31.07.2027 | Einkommensteuer- und Umsatzsteuererklärung 2026 ohne Berater („spätestens sieben Monate nach Ablauf des Kalenderjahres“) | § 149 Abs. 2 Satz 1 AO | Gesetz |
 | 29.02.2028 | dieselben Erklärungen mit Berater (letzter Tag des Februar des zweiten Folgejahres) | § 149 Abs. 3 AO | Gesetz |
 | ab 01.01.2027 | Gemeinden: Die Übergangsregel für § 2 Abs. 3 a. F. endet für Leistungen ab 2027; Gebühren können Umsatzsteuer tragen, ein Gebührenbescheid kann Rechnung sein | § 27 Abs. 22a i. V. m. § 2b UStG; [BMF-E26] Rn. 26, 27 | Gesetz, Verwaltung |
+| ab 01.01.2027 | Dauerrechnung als Druck oder PDF an einen Unternehmer nur noch, soweit § 27 Abs. 38 Nr. 2 die sonstige Rechnung erlaubt (Umsätze 2027, Vorjahresumsatz bis 800.000 €); ist der Vertrag eine sonstige Rechnung und besteht E-Rechnungspflicht, zusätzlich eine berichtigende E-Rechnung | UStAE 14.1 Abs. 17 Satz 4, Abs. 19 Satz 4; [BMF-E24] Rn. 46 | Verwaltung (Original, Stand 13.11.2026) |
 | ab 01.01.2028 | Dauerrechnung bei geänderten Angaben: sonstige Rechnung nur noch für Umsätze 2027 und nur bis 800.000 € Vorjahresumsatz; für Umsätze ab 2028 E-Rechnung | § 27 Abs. 38 Nr. 2 UStG; UStAE 14.1 Abs. 19 | Gesetz, Verwaltung |
 
 **Folge für den Plan.** Ein Vermieter mit Ladenmieter schreibt die Abrechnung 2026 typischerweise zwischen Februar und Mai
@@ -71,7 +75,9 @@ wiedergegeben; wo das nicht reichte, steht „Wiedergabe“):
   Ordnungswidrigkeit ([BMF-E26] Rn. 28); **eine nicht oder nicht rechtzeitig ausgestellte Rechnung dagegen schon** (§ 26a
   Abs. 2 Nr. 1 UStG: wer „vorsätzlich oder leichtfertig … entgegen § 14 Abs. 2 Satz 2 eine Rechnung nicht oder nicht
   rechtzeitig ausstellt“, Geldbuße bis 5.000 € nach Abs. 3; gelesen 05.12.2026). Die sechs Monate
-  sind damit die wirkliche Frist, beim Gewerbe die einzige, weil § 556 Abs. 3 BGB dort nicht gilt (§ 578 BGB); daran hängt
+  sind damit die wirkliche Frist, beim Gewerbe die einzige mit Sanktion: § 556 Abs. 3 BGB gilt dort nicht (§ 578 BGB),
+  zivilrechtlich gilt eine angemessene Frist, in der Regel zwölf Monate nach Ende des Zeitraums, aber ohne Ausschluss der
+  Nachforderung (BGH XII ZR 22/07 Leitsätze 1, 2, Rn. 38, 39; Original, gelesen 05.12.2026); daran hängt
   der Hinweis `vat.invoice-due`. Das Lexikon (Stufe 0) nennt die Duldung mit Quelle als Ausweg für den, der vor Stufe 1
   abrechnen muss, und sagt, dass sie nicht im Gesetz steht; es nennt außerdem, was ab Januar 2027 vor Stufe 2 anfällt:
   Voranmeldungen 2027 (am zehnten Tag nach dem Zeitraum, § 18 Abs. 1) und der Wechsel aus der Kleinunternehmerregelung, wenn
@@ -98,7 +104,8 @@ wiedergegeben; wo das nicht reichte, steht „Wiedergabe“):
 auszustellen, und alles, worauf deren Zahlen stehen:
 
 1. Art der Einheit (`Unit.kind`, Staffel ab Tag) mit Gewerbe; für Gewerbe Anschreiben und Fristen ohne Wohnraumnormen (§ 578
-   Abs. 1, 2 BGB verweist nicht auf §§ 556, 556a, 560; nur auf § 556c Abs. 1, 2). Aus Schritt 1 nur dieser Teil.
+   Abs. 1, 2 BGB verweist nicht auf §§ 556, 556a, 560; nur auf § 556c Abs. 1, 2), Abrechnungsfrist als Hinweis
+   (angemessen, regelmäßig zwölf Monate, keine Ausschlussfrist; BGH XII ZR 22/07). Aus Schritt 1 nur dieser Teil.
 2. Umsatzsteuer am Mietverhältnis (`Tenancy.vat` mit `exempt` und `opted`, `onTop`), Bestätigung je Jahr, Vermieterstatus,
    Steuernummer oder USt-IdNr., Anschrift für die Rechnung; **Umstieg der Staffeln** (15.11); **Frage, ob über die
    Vorauszahlungen eine Rechnung besteht** (15.14, § 14 Abs. 5 Satz 2), ohne Antwort keine Rechnung, mit „Nein“ der
@@ -267,25 +274,41 @@ Fundstellen, alle abgerufen am 29.11.2026:
 - [UStAE] konsolidierte Fassung, Stand 13.11.2026,
   https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/Umsatzsteuer-Anwendungserlass-aktuell.pdf
   (darin gelesen: 1.3, 2.1, 3.10, 4.12.1, 4.12.2, 9.1, 9.2, 10.1, 14.5 Abs. 10 bis 17, 14.7a, 15.12, 15.17, 15a.2, 19.1 bis
-  19.3); 13.1, 13.4, 13.5, 14.1, 14.8, 17.1 in der Fassung 31.12.2025 (vor der Umsetzung an der Fassung 13.11.2026 gegenlesen).
+  19.3); 13.1, 13.4, 13.5, 14.1, 14.5 Abs. 17, 14.8, 17.1: Original, Stand 13.11.2026 (gelesen 05.12.2026, 17.3).
 - [BMF-E25] BMF-Schreiben vom 15.10.2025, III C 2 - S 7287-a/00019/007/243, BStBl I S. 1806,
   https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/2025-10-15-einfuehrung-obligatorische-e-rechnung.pdf
 - [BMF-E26] BMF-Schreiben vom 15.10.2026, III C 5 - S 7287-a/00019/021/017,
   https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/2026-10-15-obligatorische-elektronische-rechnung.html
-  (gelesen in einer textgleichen Kopie eines Spitzenverbands).
+  (Original: im BMF-PDF gelesen am 05.12.2026, Rn. 2 bis 4, 10 bis 12, 17 bis 23, 26 bis 28 und Anwendungsregelung; vorher
+  in einer textgleichen Kopie).
+- [BMF-E24] BMF-Schreiben vom 15.10.2024, BStBl I S. 1320 (Kopie lstn.niedersachsen.de, die BMF-Adresse lieferte 404),
+  Rn. 45 bis 48, 62 bis 65, gelesen 05.12.2026; vom [BMF-E25] geändert, nicht ersetzt.
 - [BMF-FAQ] https://www.bundesfinanzministerium.de/Content/DE/FAQ/e-rechnung.html (Stand 29.10.2026).
-- [BMF-2020] BMF-Schreiben vom 30.06.2020, III C 2 - S 7030/20/10009 :004, BStBl I S. 584 (Kopie; Link des BMF lieferte 404).
+- [BMF-2020] BMF-Schreiben vom 30.06.2020, III C 2 - S 7030/20/10009 :004, BStBl I S. 584 (Kopie bvmed.de; Link des BMF lieferte 404); Rz. 24 wörtlich bestätigt 05.12.2026.
+- [BMF-2020b] BMF-Schreiben vom 04.11.2020, III C 2 - S 7030/20/10009 :016, BStBl I S. 1129 (Kopie ingenieurkammer.de;
+  BMF-Adresse 404): keine Aussage zur Nebenkostenabrechnung; Rz. 15 ordnet Sonderzahlungen zeitanteilig der Hauptleistung zu.
 - [BMF-BG] BMF-Schreiben vom 09.04.2026, III C 2 - S 7104/00030/006/041, BStBl I S. 640 (Bruchteilsgemeinschaft; eingearbeitet
   in UStAE 2.1 Abs. 2a).
-- [BGH-29/24] BGH, Urteil vom 15.01.2025, XII ZR 29/24; [BGH-6/20] BGH, Urteil vom 30.09.2020, XII ZR 6/20 (Wiedergaben gelesen).
+- [BGH-29/24] BGH, Urteil vom 15.01.2025, XII ZR 29/24; [BGH-6/20] BGH, Urteil vom 30.09.2020, XII ZR 6/20: Original
+  (NeuRIS KORE304022020), gelesen 05.12.2026.
+- [BGH-22/07] BGH, Urteil vom 27.01.2010, XII ZR 22/07 (Geschäftsraummiete, Abrechnungsfrist): Original (NeuRIS
+  KORE315202010), gelesen 05.12.2026.
+- [BGH-VIII] VIII ZR 93/15, VIII ZR 45/10, VIII ZR 118/11, VIII ZR 79/16: Original (NeuRIS), gelesen 05.12.2026. VIII ZR 78/05
+  und VIII ZR 251/05: **nicht im Original** (nicht im Portal; nur zitiert in VIII ZR 45/10 Rn. 21, 22).
 - [BFH] V R 15/21 vom 07.12.2023, XI R 8/21 vom 17.07.2024 (Volltext); V R 41/19 vom 10.12.2020, XI R 31/09 vom 10.08.2016,
-  V R 37/14 vom 11.11.2015, V R 7/23 (Beschluss vom 17.08.2023), XI B 33/12 (Beschluss vom 10.01.2013) nur in Wiedergaben.
-- [EuGH] C-42/14, C-173/88, C-332/14 **nicht im Original gelesen** (EuGH-Seite und EUR-Lex lieferten keinen Text).
+  V R 37/14 vom 11.11.2015, V R 7/23 (Beschluss vom 17.08.2023) nur in Wiedergaben; XI B 33/12 (Beschluss vom 10.01.2013,
+  NeuRIS STRE201350127) und XI R 4/17 (Urteil vom 10.04.2019, Leitsatz, Rn. 31, 46): Original, gelesen 05.12.2026.
+- [EuGH] C-42/14 (16.04.2015) und C-173/88 (13.07.1989): Original (EUR-Lex, deutsche Fassung), gelesen 05.12.2026.
+  C-332/14 **nicht im Original gelesen** (nicht belegt).
 - [EStH] H 9b und H 11 EStH 2024, https://esth.bundesfinanzministerium.de/esth/2024/
 - [AnlV25] Vordruck Anlage V 2025 („2025AnlV101 - September 2025 -“),
   https://www.finanzamt.nrw.de/dokumente/anlage-v-einkuenfte-aus-vermietungverpachtung-bebauter-grundstuecke-2025; Anleitung
-  2024 in privater Kopie (wie client/src/anlageV.ts).
+  2024 in privater Kopie (wie client/src/anlageV.ts). Vordruck und Anleitung 2026: **nicht belegt** (am 05.12.2026 nicht
+  amtlich abrufbar; nächste Quelle das BMF-Schreiben vom 13.08.2026 zu den Vordrucken, nicht gelesen).
 - [JStG24] Jahressteuergesetz 2024 vom 02.12.2024, BGBl. 2024 I Nr. 387, Art. 25 und 27 (Wiedergabe).
+- [JStG26] Jahressteuergesetz 2026, BR-Drs. 693/26 (Gesetzesbeschluss des Bundestags vom 12.11.2026), Art. 13 bis 17, 35:
+  Original, gelesen 05.12.2026; **noch nicht verkündet** (Bundesrat bis 18.12.2026). §§ 14 (außer redaktionell Abs. 7
+  Satz 2), 19, 27 Abs. 38, 18 Abs. 2 bleiben unverändert. Nach der Verkündung prüfen, ob der Text gleich blieb.
 
 ### 2.1 Befreiung und ihre Ausnahmen
 
@@ -298,10 +321,13 @@ Fundstellen, alle abgerufen am 29.11.2026:
 - **Stellplatz als Nebenleistung**: steuerfrei, wenn derselbe Mieter beim selben Vermieter auch die Wohnung mietet, auch mit
   getrenntem und später geschlossenem Vertrag, und der Platz „Teil eines einheitlichen Gebäudekomplexes ist oder sich in
   unmittelbarer Nähe des Grundstücks befindet (z. B. Reihenhauszeile mit zentralem Garagengrundstück)“ (UStAE 4.12.2 Abs. 3
-  Sätze 4 bis 9); Vorder- und Hinterhaus können ein Komplex sein (BFH V R 41/19 Rz. 20, Wiedergabe). Mietet der Sohn, ist es
+  Sätze 4 bis 9); Vorder- und Hinterhaus können ein Komplex sein (BFH V R 41/19 Rz. 20, Wiedergabe). Der EuGH verlangt nur
+  denselben Gebäudekomplex, denselben Vermieter und denselben Mieter (C-173/88 Rn. 15, 16, Original); die „unmittelbare
+  Nähe“ steht nur im UStAE (4.12.2 Abs. 3, Stand 13.11.2026) und erweitert die Befreiung. Mietet der Sohn, ist es
   eine eigenständige steuerpflichtige Leistung (Beispiel 3). Ein zeitlicher Zusammenhang wird nicht verlangt.
 - **Folge für #769**: Ein Stellplatz in einem anderen Objekt ist nur dann steuerpflichtig, wenn er **nicht in unmittelbarer
-  Nähe** liegt. Die Entfernung nennt keine Quelle (**offen**). Mietfuchs fragt deshalb nach (Abschnitt 4) und entscheidet nicht
+  Nähe** liegt. Die Entfernung nennt keine Quelle (**offen**); der EuGH kennt nur den Gebäudekomplex (C-173/88 Rn. 16), die
+  Nähe ist eine Erweiterung der Verwaltung, der Mietfuchs folgt und die das Lexikon so nennt. Mietfuchs fragt deshalb nach (Abschnitt 4) und entscheidet nicht
   aus den Objekten.
 
 ### 2.2 Option (§ 9 UStG) und Nebenkosten
@@ -326,9 +352,12 @@ Fundstellen, alle abgerufen am 29.11.2026:
   (2.3), Vorsteuer kann nach § 15a zu berichtigen sein. Mietfuchs fragt die Bestätigung je Jahr ab und nennt den Fall.
 - **Nebenkosten teilen das Schicksal der Miete**: UStAE 3.10 Abs. 5 und 4.12.1 Abs. 5 Satz 3 (Wärme, Wasser, Reinigung,
   Treppenlicht, Strom, Internet und TV als Nebenleistungen; Heizgas und Heizöl als Lieferung des Vermieters nicht, Satz 5).
-  Die Rechtsprechung lässt bei Wahl des Anbieters oder Einzelzählern getrennte Leistungen zu (EuGH C-42/14, Zählerkriterium
-  laut Wiedergabe in Rn. 45; BFH V R 37/14 vom 11.11.2015 Rz. 19; BFH XI R 8/21 für Mieterstrom; für Wärme offengelassen in
+  Die Rechtsprechung lässt bei Wahl des Anbieters oder Einzelzählern getrennte Leistungen zu (EuGH C-42/14 Tenor 2, Rn. 39,
+  45: Zähler „ein wichtiges Indiz“, Original; BFH V R 37/14 vom 11.11.2015 Rz. 19; BFH XI R 8/21 für Mieterstrom; für Wärme offengelassen in
   V R 15/21). Der UStAE vom 13.11.2026 übernimmt das nicht. **Mietfuchs folgt dem UStAE**; das Lexikon nennt die Abweichung.
+  Zivilrechtlich sieht der BGH Gebrauchsüberlassung und umgelegte Aufwendungen „als eine - auch umsatzsteuerrechtlich -
+  einheitliche Leistung an den Mieter“, unter ausdrücklicher Würdigung von C-42/14 ([BGH-6/20] Rn. 15, dort Grundsteuer und
+  Versicherung, nicht Wärme und Wasser; Rn. 16: keine durchlaufenden Posten).
 
 ### 2.3 Betriebskostenabrechnung mit Umsatzsteuer
 
@@ -348,30 +377,44 @@ Fundstellen, alle abgerufen am 29.11.2026:
   Zahlung „nur verlangen, wenn er selbst umsatzsteuerpflichtig ist“ ([BGH-29/24] Leitsatz 1, Wiedergabe des Leitsatzes;
   Rn. 12 sagt es mit „er“ in einem Satz über die Verpflichtung des Mieters, maßgeblich ist der Leitsatz); die Option setzt
   voraus, dass der Mieter Unternehmer ist und die Räume unternehmerisch nutzt (Leitsatz 2); bei „Grundmiete zzgl.
-  USt“ ergab ergänzende Auslegung die Steuer auch auf Nebenkosten ([BGH-6/20] Rn. 9). Ohne Vereinbarung ist der Betrag „in
+  USt“ ist eine tatrichterliche Auslegung, die die Steuer auch auf die Nebenkosten erstreckt, „revisionsrechtlich nicht zu
+  beanstanden“ ([BGH-6/20] Leitsatz, Rn. 17 bis 21; Rn. 9 gibt nur die Auslegung des Landgerichts wieder). Eine Regel des BGH
+  ist das nicht; Mietfuchs fragt deshalb weiter nach dem Vertrag. Ohne Vereinbarung ist der Betrag „in
   Entgelt und darauf entfallende Umsatzsteuer aufzuteilen“ (UStAE 10.1 Abs. 3 Satz 4).
 - **Entstehung**: Soll mit Ablauf des Voranmeldungszeitraums der Leistung, auch für Teilleistungen (§ 13 Abs. 1 Nr. 1 Buchst.
-  a Sätze 1, 2; Monatsmiete als Teilleistung UStAE 13.4 Beispiel 1); vorab vereinnahmte Vorauszahlungen mit Vereinnahmung
+  a Sätze 1, 2; Monatsmiete als Teilleistung UStAE 13.4 Sätze 1, 2, 6, Beispiel 1); vorab vereinnahmte Vorauszahlungen mit Vereinnahmung
   (Satz 4; UStAE 13.5 Abs. 1). Ist auf Antrag bis 800.000 € Vorjahresumsatz (§ 20 Satz 1 Nr. 1).
 - **Satz und Zeitpunkt der Nebenkosten**: Der Satz richtet sich „nach dem Zeitpunkt der Ausführung der jeweiligen
   Hauptleistung (z. B. monatlicher Zins … mit monatlichem Abschlag für die Nebenleistungen und jährlicher Abrechnung der
   Nebenleistungen)“ ([BMF-2020] Rz. 24). **Folge für Mietfuchs**: Die Nebenkosten eines Zeitraums werden den **Monaten** der
   Miete zugeordnet; wechseln Satz oder Steuerpflicht, wird **nach Monaten** geteilt (ein angebrochener Monat des
   Mietverhältnisses mit seinem Anteil nach Kalendertagen, `monthShare`, wie überall in Mietfuchs). Das ist eine Auslegung von
-  Rz. 24 (die Rz. regelt den Satzwechsel, nicht den Beginn einer Option); sie steht so im Rechenweg.
+  Rz. 24 (die Rz. regelt den Satzwechsel, nicht den Beginn einer Option), gestützt durch die zeitanteilige Zuordnung in
+  [BMF-2020b] Rz. 15 (dort Sonderzahlungen, Kopie); sie steht so im Rechenweg.
 - **Abrechnungsspitze** (§ 17 Abs. 1; UStAE 17.1 Abs. 2): Ein **Guthaben** mindert Entgelt und Steuer erst mit der
   tatsächlichen Rückzahlung oder Verrechnung; Mietfuchs ordnet seine Steuer dem Datum der Auszahlung bzw. Verrechnung zu
-  (Fall C: −19,00 € im März 2027). Eine **Nachzahlung** ist eine nachträgliche Erhöhung des Entgelts (17.1 Abs. 2 Satz 4);
-  die Berichtigung ist „für den Besteuerungszeitraum vorzunehmen, in dem die Änderung der Bemessungsgrundlage eingetreten
-  ist“ (§ 17 Abs. 1 Satz 8 UStG), und das gilt je Voranmeldungszeitraum (§ 18 Abs. 1 Satz 3: „§ 17 [ist] entsprechend
-  anzuwenden“; beide gelesen 05.12.2026; Gegenprüfung 17 Nr. 3). **Offen** ist nur, wann die Änderung eintritt; Mietfuchs nimmt das Datum der
-  Abrechnung (Auslegung), bei Ist-Versteuerung das Datum der Zahlung.
+  (Fall C: −19,00 € im März 2027; UStAE 17.1 Abs. 2 Satz 3: „in dem Besteuerungszeitraum, in dem die Rückgewähr erfolgt“).
+  **Nachzahlung**: Die Berichtigung ist „für den Besteuerungszeitraum vorzunehmen, in dem die Änderung der
+  Bemessungsgrundlage eingetreten ist“ (§ 17 Abs. 1 Satz 8 UStG), je Voranmeldungszeitraum (§ 18 Abs. 1 Satz 3: „§ 17 [ist]
+  entsprechend anzuwenden“). Wann das bei einer nachträglichen Erhöhung des Entgelts ist, sagt die Verwaltung: „Dies gilt
+  entsprechend für den Fall der nachträglichen Erhöhung des Entgelts (vgl. BFH-Urteil vom 10.04.2019 – XI R 4/17 …)“ (UStAE
+  17.1 Abs. 2 Satz 4), also wie beim Guthaben im Zeitraum der **tatsächlichen Zahlung**; zu erklären ist der Steuerbetrag,
+  „den der Unternehmer tatsächlich vereinnahmt hat“ (XI R 4/17 Rn. 31; alles Original, UStAE Stand 13.11.2026, gelesen
+  05.12.2026). Ob eine Nachzahlung aus der Abrechnung eine solche Erhöhung ist oder schon Teil des vereinbarten Entgelts der
+  monatlichen Teilleistungen (13.1 Abs. 1 Satz 3: Entstehung „nicht auf bereits fällige Entgeltansprüche beschränkt“; 13.4
+  Satz 6), sagt keine gelesene Quelle zur Nebenkostenabrechnung. **Voreinstellung seit der sechsten Fassung**: Die Steuer der
+  Nachzahlung gehört in den Zeitraum ihrer Zahlung bzw. Verrechnung, für Soll- und Ist-Versteuerer gleich, bei Raten je Rate
+  anteilig; das Lexikon nennt die andere Lesart. Der **Satz** richtet sich weiter nach dem Monat der Miete (Rz. 24; XI R 4/17
+  Rn. 46: Recht zur Zeit des Umsatzes), nur der **Zeitraum der Anmeldung** folgt der Zahlung. (Die fünfte Fassung nahm das
+  Datum der Abrechnung und gab 17.1 Abs. 2 Satz 4 mit einem Satz wieder, der dort nicht steht; 17.3 Nr. 1.)
 - **Mietminderung** mindert Entgelt und Steuer (§ 17 Abs. 1). In Mietfuchs ist eine Minderung eine geringere Zahlung oder
   eine geänderte Staffel; auf das Gezahlte entfällt anteilig Steuer (5.4), eine Minderung der Staffel mindert das Soll samt
   Steuer.
-- **Die Abrechnung als Rechnung**: jedes Dokument, mit dem abgerechnet wird (§ 14 Abs. 1 Satz 1; Einordnung als Auslegung;
-  BFH XI B 33/12 betrifft laut Wiedergabe den Mietvertrag mit Zahlungsbelegen, nicht die Nebenkostenabrechnung, Volltext
-  **offen**). Pflichtangaben § 14 Abs. 4 Satz 1 Nr. 1 bis 10, ab Rechnungen nach dem 31.12.2027 bei Ist-Versteuerung Nr. 6a
+- **Die Abrechnung als Rechnung**: jedes Dokument, mit dem abgerechnet wird (§ 14 Abs. 1 Satz 1; UStAE 14.1 Abs. 1 Sätze 1, 3, 4: „Es
+  reicht aus, wenn sich aus dem Inhalt des Dokuments ergibt, dass der Unternehmer über eine Leistung abrechnet“; die
+  Nebenkostenabrechnung darunter zu fassen ist Subsumtion). BFH XI B 33/12 betrifft den Mietvertrag mit Zahlungsbelegen
+  (Leitsatz 2, Rn. 14), nicht die Abrechnung; Leitsatz 1 (Rn. 10): eine spätere Rechnung wirkt nicht als Berichtigung zurück,
+  wenn vorher keine Rechnung bestand (Original, gelesen 05.12.2026). Pflichtangaben § 14 Abs. 4 Satz 1 Nr. 1 bis 10, ab Rechnungen nach dem 31.12.2027 bei Ist-Versteuerung Nr. 6a
   „Versteuerung nach vereinnahmten Entgelten“ ([JStG24] Art. 27).
 - **Rechnungsnummer**: „eine oder mehrere Zahlen- oder Buchstabenreihen“, „lückenlose Abfolge … nicht zwingend“ (UStAE 14.5
   Abs. 10); separate Nummernkreise etwa für „Bestandsobjekte“ zulässig, die Nummer muss einmalig und dem Kreis zuzuordnen sein
@@ -385,16 +428,26 @@ Fundstellen, alle abgerufen am 29.11.2026:
 - **Vorauszahlungen absetzen** (§ 14 Abs. 5 Satz 2; UStAE 14.8 Abs. 7). **Nur wenn über die Teilentgelte Rechnungen
   ausgestellt sind**: abzusetzen sind die Teilentgelte und die Steuer darauf, „wenn über die Teilentgelte Rechnungen im Sinne
   der Absätze 1 bis 4 ausgestellt worden sind“ (§ 14 Abs. 5 Satz 2, gelesen 05.12.2026; Gegenprüfung 17 Nr. 2, MUSS). Ist der Mietvertrag keine
-  Rechnung (keine Dauerrechnung, 15.9), gibt es über die Vorauszahlungen 2026 keine Rechnung; dann weist die Abrechnung
+  Rechnung (keine Dauerrechnung, 15.9; ein Vertrag mit **bedingtem** Ausweis wie „zuzüglich Umsatzsteuer, sofern der
+  Vermieter optiert“ ist keine, UStAE 14.1 Abs. 18 Satz 3; BFH XI B 33/12 Rn. 12), gibt es über die Vorauszahlungen 2026 keine Rechnung; dann weist die Abrechnung
   Entgelt und Steuer des **ganzen** Zeitraums aus, und die Vorauszahlungen werden nur als Zahlung abgezogen (BT-113 brutto,
   keine Steuer abgesetzt). Ist er eine, werden Teilentgelte und Steuer abgesetzt. Beides falsch herum ist teuer: im einen
   Fall fehlt dem Mieter die Rechnung für die Vorsteuer der Vorauszahlungen, im anderen steht die Steuer zweimal in Rechnungen
   (§ 14c Abs. 1). Mietfuchs fragt deshalb am Mietverhältnis (Stufe 1, 15.14) und stellt ohne Antwort keine Rechnung aus
-  (6.3 Nr. 2).
-- **Dauerrechnung**: Vertrag mit den Angaben des § 14 Abs. 4 ist Rechnung (UStAE 14.1 Abs. 17); Zeitraum aus den
+  (6.3 Nr. 2). Die Verwaltung nennt die Folge einer Endrechnung, die trotz Rechnungen nicht absetzt: der auf die
+  Vorauszahlungen entfallende Teil wird „zusätzlich nach § 14c Abs. 1 UStG geschuldet“, heilbar durch eine berichtigte
+  Endrechnung nach § 17 Abs. 1 (UStAE 14.8 Abs. 10). **Dritter Weg bei „Ja“: die Restrechnung** nur über das restliche
+  Entgelt, ohne Angabe der Vorauszahlungen (14.8 Abs. 11); für E-Rechnungen empfiehlt das BMF sie („Es bietet sich … an,
+  stattdessen eine Restrechnung zu stellen“, [BMF-E24] Rn. 48). Wann Mietfuchs sie anbietet, steht in 15.14.
+- **Dauerrechnung**: Vertrag mit den Angaben des § 14 Abs. 4 ist Rechnung (UStAE 14.1 Abs. 17); besteht
+  E-Rechnungspflicht, ist zum Vertrag als sonstiger Rechnung zusätzlich eine berichtigende E-Rechnung auszustellen (14.1
+  Abs. 17 Satz 4, Original, Stand 13.11.2026); Zeitraum aus den
   Zahlungsbelegen (14.1 Abs. 18; 14.5 Abs. 17). Bei E-Rechnungspflicht genügt **einmalig** eine E-Rechnung für den ersten
   Teilleistungszeitraum mit dem Vertrag als eingebettetem Anhang oder klarer Kennzeichnung als Dauerrechnung (14.5 Abs. 17
   Satz 4); ändern sich Pflichtangaben, „(z. B. bei einer Mieterhöhung)“, ist eine neue E-Rechnung nötig (Satz 5; 14.1 Abs. 19).
+  Ohne E-Rechnung bleibt eine Dauerrechnung nur wirksam, wenn sie „zulässigerweise als sonstige Rechnung erteilt“ wurde (14.1
+  Abs. 19 Satz 4): vor dem 01.01.2027 ([BMF-E24] Rn. 46) oder für Umsätze 2027 unter § 27 Abs. 38 Nr. 2 (Vorjahresumsatz bis
+  800.000 €). Folgen für Stufe 1 und 2 in 15.9.
 - **Rechnungspflicht** binnen sechs Monaten, „wenn der Umsatz nicht nach § 4 Nummer 8 bis 29 steuerfrei ist“ (§ 14 Abs. 2
   Satz 2, gelesen 05.12.2026); die Befreiung des Kleinunternehmers nach § 19 fällt nicht darunter. An einen Unternehmer für
   dessen Unternehmen (Nr. 1), als E-Rechnung nur, „wenn der leistende Unternehmer und der Leistungsempfänger im Inland …
@@ -431,7 +484,7 @@ Fundstellen, alle abgerufen am 29.11.2026:
 ### 2.4 E-Rechnung
 
 - **Pflicht** zwischen inländischen Unternehmern (§ 14 Abs. 1 Sätze 3 und 6, Abs. 2 Satz 2 Nr. 1), nicht für steuerfreie Umsätze
-  nach § 4 Nr. 8 bis 29, ausdrücklich auch bei Steuerpflicht durch Option ([BMF-E25]); nicht an Endverbraucher ([BMF-FAQ]
+  nach § 4 Nr. 8 bis 29, ausdrücklich auch bei Steuerpflicht durch Option ([BMF-E25] Rn. 17; UStAE 14.1 Abs. 4 Satz 10, Original, Stand 13.11.2026); nicht an Endverbraucher ([BMF-FAQ]
   Frage 4).
 - **Übergang, doppelter Schlüssel aus Ausführung und Ausstellung** (§ 27 Abs. 38, wörtlich gelesen):
   - Nr. 1: sonstige Rechnung zulässig „bis zum 31. Dezember 2026 für einen nach dem 31. Dezember 2024 und vor dem 1. Januar 2027
@@ -444,7 +497,9 @@ Fundstellen, alle abgerufen am 29.11.2026:
   muss eine E-Rechnung sein.** Ausgenommen sind Kleinbetragsrechnungen bis 250 € brutto (§ 33 Satz 4 UStDV) und Rechnungen von
   Kleinunternehmern (§ 34a letzter Satz UStDV; [BMF-E25] Rn. 22). Die Duldung einer sonstigen Rechnung bis 30.06.2027
   ([BMF-FAQ] Frage 11) steht nicht im Gesetz und nicht im Bundessteuerblatt; der Plan baut nicht auf ihr (0.1). Für die **Dauerrechnung** eines Altvertrags gilt: ohne
-  Änderung keine E-Rechnung nötig (14.1 Abs. 19 Satz 4); ändert sich etwas, darf ein Vermieter mit Vorjahresumsatz bis
+  Änderung keine E-Rechnung nötig, wenn sie **zulässigerweise** als sonstige Rechnung erteilt wurde (14.1 Abs. 19 Satz 4), also
+  vor dem 01.01.2027 ([BMF-E24] Rn. 46: „Für vor dem 1. Januar 2027 als sonstige Rechnung erteilte Dauerrechnungen …“) oder
+  2027 unter § 27 Abs. 38 Nr. 2; ändert sich etwas, darf ein Vermieter mit Vorjahresumsatz bis
   800.000 € für Umsätze 2027 noch eine sonstige Rechnung ausstellen (Nr. 2), für Umsätze ab 2028 nicht mehr.
 - **Folge einer sonstigen statt der geschuldeten E-Rechnung**: keine ordnungsmäßige Rechnung, „so dass diese Rechnung dem Grunde
   nach nicht zum Vorsteuerabzug berechtigt“ (UStAE 15.2a Abs. 1 Sätze 3 und 4). Der Mieter kann den Vorsteuerabzug aber
@@ -458,11 +513,11 @@ Fundstellen, alle abgerufen am 29.11.2026:
   trägt.
 - **Endrechnung**: Bis 30.06.2030 wird nicht beanstandet, wenn die Absetzung der Teilentgelte im strukturierten Teil als Summe
   im Feld BT-113 („Paid amount“) steht und die Einzelheiten im Freitext BT-22 ([BMF-E26] Rn. 3), alternativ in einem
-  eingebetteten Anhang (Rn. 4). Voraus- und Abschlagsrechnungen aus der Zeit vor der Pflicht müssen keine E-Rechnung sein (Rn. 2).
+  eingebetteten Anhang (Rn. 4, mit ausdrücklichem Hinweis auf die Anlage im strukturierten Teil). Voraus- und Abschlagsrechnungen aus der Zeit vor der Pflicht müssen keine E-Rechnung sein (Rn. 2).
 - **Formate**: jedes Format nach EN 16931 „ist immer zulässig“ (UStAE 14.1 Abs. 11 Satz 3), XRechnung als nationale
   Ausprägung (Abs. 12 Satz 2, Abs. 13), das hybride ZUGFeRD ab 2.0.1 außer MINIMUM und BASIC-WL (Abs. 14 Satz 4); welches,
   entscheiden die Parteien (Abs. 12 Satz 5); [BMF-FAQ] Frage 7. Fundstellen gelesen am 05.12.2026 im Text des [BMF-E25], der
-  14.1 so fasst; die Fassung vom 13.11.2026 vor Stufe 1 gegenlesen.
+  14.1 so fasst; in der Fassung vom 13.11.2026 im Original bestätigt (05.12.2026).
   Die Steuernummer oder USt-IdNr. muss im strukturierten Teil stehen (14.5 Abs. 9 Satz 6). Weicht bei einem hybriden
   Format das Bild von den XML-Daten ab, gelten die XML-Daten ([BMF-FAQ] Frage 12a).
 - **Neu aus [BMF-E26]** (gelesen 04.12.2026): Leistungsart, -umfang, -gehalt und ggf. -ort müssen so im strukturierten Teil
@@ -571,7 +626,7 @@ auf die mögliche Befreiung bis 2.000 €. Offene Frage 8 der dritten Fassung is
 | Regel | Quelle | Stand | Sicherheit |
 | --- | --- | --- | --- |
 | Wohnung und Gewerberaum steuerfrei, Stellplatz nicht, 19 % | § 4 Nr. 12, § 12 Abs. 1 UStG; UStAE 12.16 Abs. 5 | 29.11.2026 | Gesetz |
-| Stellplatz desselben Mieters im Komplex oder in Nähe frei | UStAE 4.12.2 Abs. 3; BFH V R 41/19 | 13.11.2026 | Verwaltung, BFH (Wiedergabe) |
+| Stellplatz desselben Mieters im Komplex oder in Nähe frei | UStAE 4.12.2 Abs. 3; BFH V R 41/19; EuGH C-173/88 Rn. 15, 16 (nur Gebäudekomplex) | 13.11.2026 | Verwaltung (Original), BFH (Wiedergabe), EuGH (Original); „Nähe“ nur Verwaltung |
 | „unmittelbare Nähe“ in Metern | | | offen |
 | Option: Unternehmer, vorsteuerunschädlich, 5 %, jährliche Bestätigung | § 9 UStG; UStAE 9.2 Abs. 3, 4 | 13.11.2026 | Gesetz, Verwaltung |
 | Teiloption räumlich | UStAE 9.1 Abs. 6 | 13.11.2026 | Verwaltung |
@@ -580,34 +635,42 @@ auf die mögliche Befreiung bis 2.000 €. Offene Frage 8 der dritten Fassung is
 | Fünfjahresbindung des Verzichts | § 19 Abs. 3 UStG; UStAE 19.3 Abs. 3 | 13.11.2026 | Gesetz |
 | Bruchteilsgemeinschaft als Unternehmer | UStAE 2.1 Abs. 2a (BMF 09.04.2026) | 09.04.2026 | Verwaltung |
 | Nebenkosten folgen der Miete | UStAE 3.10 Abs. 5, 4.12.1 Abs. 5 | 13.11.2026 | Verwaltung (Rechtsprechung abweichend) |
-| Steuer auf alle Umlagen | § 10 Abs. 1 UStG; BGH XII ZR 6/20 Rn. 14 | 2020 | BGH (Wiedergabe) |
+| Steuer auf alle Umlagen | § 10 Abs. 1 UStG; BGH XII ZR 6/20 Rn. 13, 14 | 30.09.2020 | BGH (Original, 05.12.2026) |
+| Grundmiete und Umlage zivilrechtlich eine einheitliche Leistung | BGH XII ZR 6/20 Rn. 15 (mit EuGH C-42/14) | 30.09.2020 | BGH (Original) |
+| „zzgl. USt“ auch auf Nebenkosten: vertretbare Auslegung des Tatrichters, keine Regel | BGH XII ZR 6/20 Leitsatz, Rn. 17 bis 21 | 30.09.2020 | BGH (Original) |
 | Netto umlegen; ETW brutto | BGH XII ZR 29/24 Rn. 19 (netto), Leitsatz 3, Rn. 22, 31 (ETW) | 15.01.2025 | BGH (Volltext, 04.12.2026) |
 | Berichtigung mit Bezug auf die Nummer, E-Rechnung als E-Rechnung | UStAE 14.11 Abs. 1 Sätze 4 bis 9 | 13.11.2026 | Verwaltung |
-| Vorwegabzug nur bei ins Gewicht fallender Mehrbelastung der Wohnraummieter | BGH VIII ZR 78/05 Rn. 22, 23 | 08.03.2006 | BGH (Volltext) |
-| Formell genügen die bereinigten Gesamtkosten, Rechenschritte müssen nicht in der Abrechnung stehen; ebenso beim Vorwegabzug | BGH VIII ZR 93/15, Leitsatz (Aufgabe von VIII ZR 1/06 und VIII ZR 22/13), Abs. [21] | 20.01.2016 | BGH (Volltext, 05.12.2026); Rest über alle Einheiten Auslegung |
-| Unterlassener Vorwegabzug ist nur ein materieller Fehler | BGH VIII ZR 93/15 Abs. [15] (mit VIII ZR 45/10, VIII ZR 118/11) | 20.01.2016 | BGH (Volltext, 05.12.2026) |
+| Vorwegabzug nur bei ins Gewicht fallender Mehrbelastung der Wohnraummieter | BGH VIII ZR 78/05 Rn. 22, 23 (Zählung lexetius; der BGH zitiert Tz. 30 f.); VIII ZR 45/10 Rn. 21 | 08.03.2006 | VIII ZR 78/05 **nicht im Original**; VIII ZR 45/10 Original |
+| Formell genügen die bereinigten Gesamtkosten, Rechenschritte müssen nicht in der Abrechnung stehen; ebenso beim Vorwegabzug | BGH VIII ZR 93/15, Leitsatz (Aufgabe von VIII ZR 1/06 und VIII ZR 22/13), Rn. 19 | 20.01.2016 | BGH (Original, NeuRIS, 05.12.2026); Rest über alle Einheiten Auslegung |
+| Unterlassener Vorwegabzug ist nur ein materieller Fehler | BGH VIII ZR 93/15 Rn. 13 (mit VIII ZR 45/10 Leitsatz 2, VIII ZR 118/11 Leitsatz 1) | 20.01.2016 | BGH (Original, 05.12.2026) |
+| Darlegungs- und Beweislast für den Vorwegabzug beim Mieter, je Kostenart, Kosten je m² | BGH VIII ZR 45/10 Leitsatz 3, Rn. 22 | 11.08.2010 | BGH (Original) |
+| Grundsteuer ohne Vorwegabzug | BGH VIII ZR 79/16 Leitsatz, Rn. 15 | 10.05.2017 | BGH (Original) |
 | Steuer nur, wenn vereinbart, sonst herausrechnen | BGH XII ZR 29/24 Rn. 12; UStAE 10.1 Abs. 3 Satz 4 | 2025 | BGH, Verwaltung |
 | Satz der Nebenkosten nach dem Monat der Miete | BMF 30.06.2020 Rz. 24 | 2020 | Verwaltung; für Optionswechsel Auslegung |
-| Guthaben mindert mit Auszahlung | § 17 UStG; UStAE 17.1 Abs. 2 | 31.12.2025 | Gesetz, Verwaltung |
-| Zeitraum der Nachzahlung: der, in dem sich die Bemessungsgrundlage ändert, je Voranmeldung | § 17 Abs. 1 Satz 8, § 18 Abs. 1 Satz 3 UStG | 05.12.2026 | Gesetz; Zeitpunkt der Änderung (Datum der Abrechnung) Auslegung |
-| Abrechnung ist Rechnung | § 14 Abs. 1 UStG | | Auslegung |
+| Guthaben mindert mit Auszahlung | § 17 UStG; UStAE 17.1 Abs. 2 Satz 3 | 13.11.2026 | Gesetz, Verwaltung (Original) |
+| Steuer der Nachzahlung im Zeitraum der tatsächlichen Zahlung bzw. Verrechnung, je Voranmeldung | § 17 Abs. 1 Satz 8, § 18 Abs. 1 Satz 3 UStG; UStAE 17.1 Abs. 2 Satz 4 mit BFH XI R 4/17 Rn. 31 | 13.11.2026 | Gesetz, Verwaltung, BFH (Original); Nachzahlung als nachträgliche Erhöhung Auslegung |
+| Abrechnung ist Rechnung | § 14 Abs. 1 Satz 1 UStG; UStAE 14.1 Abs. 1 Sätze 1, 3, 4 | 13.11.2026 | Gesetz, Verwaltung (Original); Einordnung der Nebenkostenabrechnung Subsumtion |
 | Nummer: einmalig, Lücken erlaubt, Kreise je Objekt | UStAE 14.5 Abs. 10, 11, 14 | 13.11.2026 | Verwaltung |
 | kaufmännisch runden | UStAE 14.5 Abs. 20; BMF 15.10.2026 Rn. 17 | 15.10.2026 | Verwaltung; „je Rechnung“ Auslegung |
 | § 14c Abs. 1 bei steuerfreier Vermietung mit Ausweis (Berichtigung nach § 17), Abs. 2 beim Kleinunternehmer | § 14c UStG; UStAE 14c.1 Abs. 1 Sätze 5, 7 Nr. 3 | 05.12.2026 | Gesetz, Verwaltung |
 | Rücknahme der Option: Berichtigung nur auf schriftlichen Antrag, nach Beseitigung der Gefährdung und mit Zustimmung des Finanzamts | § 14c Abs. 1 Satz 3 mit Abs. 2 Sätze 3 bis 5 UStG | 05.12.2026 | Gesetz |
 | Steuer der Vorauszahlungen in der Endrechnung nur absetzen, wenn über sie Rechnungen bestehen | § 14 Abs. 5 Satz 2 UStG | 05.12.2026 | Gesetz |
+| Nicht abgesetzt trotz Rechnungen: Teil auf die Vorauszahlungen zusätzlich nach § 14c Abs. 1 | UStAE 14.8 Abs. 10 | 13.11.2026 | Verwaltung (Original) |
+| Restrechnung statt Endrechnung | UStAE 14.8 Abs. 11; BMF 15.10.2024 Rn. 47, 48 | 13.11.2026 | Verwaltung (BMF 2024 als Kopie) |
+| Vertrag mit bedingtem Steuerausweis („sofern optiert“) ist keine Rechnung | UStAE 14.1 Abs. 18 Satz 3; BFH XI B 33/12 Rn. 12 | 13.11.2026 | Verwaltung, BFH (Original) |
 | Rechnung nicht oder nicht rechtzeitig ausgestellt: Ordnungswidrigkeit | § 26a Abs. 2 Nr. 1, Abs. 3 UStG | 05.12.2026 | Gesetz |
 | Rechnungspflicht auch für Kleinunternehmer an Unternehmer und juristische Personen; Angaben nach § 34a UStDV | § 14 Abs. 2 Satz 2 Nr. 1, 2 UStG; § 34a UStDV | 05.12.2026 | Gesetz, Verordnung |
 | E-Rechnungspflicht nur bei Ansässigkeit beider im Inland; an juristische Person ohne Unternehmen sonstige Rechnung | § 14 Abs. 2 Satz 2 Nr. 1 Halbsatz 2, Nr. 2 UStG | 05.12.2026 | Gesetz |
 | Kleinbetragsgrenze am Gesamtbetrag der Rechnung | § 33 Satz 1 UStDV | 05.12.2026 | Verordnung |
 | Sondervorauszahlung ein Elftel, angemeldet bis zur ersten Voranmeldung, angerechnet im letzten Zeitraum | §§ 47, 48 Abs. 2, 4 UStDV | 05.12.2026 | Verordnung |
 | Aufbewahrung auch erhaltener Rechnungen acht Jahre; Ablaufhemmung | § 14b Abs. 1 Sätze 1, 3 UStG; § 147 Abs. 3 Satz 5 AO | 05.12.2026 | Gesetz |
-| E-Rechnung für Abrechnung 2026, ausgestellt ab 2027 | § 27 Abs. 38 Nr. 1, 2 UStG | 29.11.2026 | Gesetz (Wortlaut) |
+| E-Rechnung für Abrechnung 2026, ausgestellt ab 2027 | § 27 Abs. 38 Nr. 1, 2 UStG; BMF 15.10.2024 Rn. 63, 64 | 05.12.2026 | Gesetz (Wortlaut), Verwaltung |
+| JStG 2026 ändert §§ 14 (außer Abs. 7 Satz 2), 19, 27 Abs. 38, 18 Abs. 2 nicht | BR-Drs. 693/26 Art. 13 bis 17, 35 | 12.11.2026 | Gesetzesbeschluss (Original), noch nicht verkündet |
 | Sonstige statt E-Rechnung: dem Grunde nach kein Abzug, Nachweis bei richtiger Rechnung regelmäßig, Berichtigung rückwirkend | UStAE 15.2a Abs. 1 Sätze 3, 4, Abs. 1a Sätze 12, 13, Abs. 7 | 13.11.2026 | Verwaltung |
 | Absicht im Leerstand objektiv belegt | UStAE 15.12 Abs. 2a | 13.11.2026 | Verwaltung |
 | Druck als identisches Mehrstück | UStAE 14c.1 Abs. 4, 4a | 15.10.2025 | Verwaltung |
 | Endrechnung: BT-113 und BT-22 bis 30.06.2030 | BMF 15.10.2026 Rn. 3, 4 | 15.10.2026 | Verwaltung |
-| Dauerrechnung einmalig, neu bei Änderung | UStAE 14.5 Abs. 17 Sätze 4, 5; 14.1 Abs. 19 | 15.10.2025 | Verwaltung |
+| Dauerrechnung einmalig, neu bei Änderung; ohne E-Rechnung nur, wenn zulässigerweise als sonstige Rechnung erteilt (vor 2027 oder § 27 Abs. 38 Nr. 2); bei E-Rechnungspflicht berichtigende E-Rechnung zum Vertrag | UStAE 14.5 Abs. 17 Sätze 4, 5; 14.1 Abs. 17 Satz 4, Abs. 19 Sätze 1, 3, 4; BMF 15.10.2024 Rn. 45, 46 | 13.11.2026 | Verwaltung (Original; BMF 2024 als Kopie) |
 | Ist-Versteuerer: Angabe und Vorsteuer bei Zahlung ab 2028 | § 14 Abs. 4 Nr. 6a, § 15 Abs. 1 n. F. | 01.01.2028 | Gesetz (Wiedergabe) |
 | § 13b auch für Vermieter als Empfänger | § 13b Abs. 2 Nr. 1, Abs. 5 UStG | 29.11.2026 | Gesetz |
 | Mahngebühren, Verzugszinsen nicht steuerbar | UStAE 1.3 Abs. 1, 6 | 13.11.2026 | Verwaltung |
@@ -618,6 +681,8 @@ auf die mögliche Befreiung bis 2.000 €. Offene Frage 8 der dritten Fassung is
 | Wasser 7 %, Versicherung steuerfrei | § 12 Abs. 2 Nr. 1 mit Anlage 2 lfd. Nr. 34; § 4 Nr. 10 Buchst. a UStG | 04.12.2026 | Gesetz |
 | Aufbewahrung ausgestellter Rechnungen acht Jahre ab Ende des Ausstellungsjahres | § 14b Abs. 1 UStG | 04.12.2026 | Gesetz |
 | Gewerbe: §§ 556, 556a, 560, 551 BGB nicht anwendbar | § 578 Abs. 1, 2 BGB | 04.12.2026 | Gesetz |
+| Gewerbe: Abrechnung in angemessener Frist, regelmäßig zwölf Monate; keine Ausschlussfrist; danach darf der Mieter Vorauszahlungen einbehalten | BGH XII ZR 22/07 Leitsätze 1, 2, Rn. 38, 39 | 27.01.2010 | BGH (Original, 05.12.2026) |
+| Gewerbe: Verwalterhonorar umlagefähig, wenn vereinbart | BGH XII ZR 22/07 Rn. 16 | 27.01.2010 | BGH (Original) |
 | Umlageanteil als direkte Zuordnung | UStAE 15.17 Abs. 2 Satz 6 | | offen |
 | Leerstand nach Verwendungsabsicht | UStAE 15.12 Abs. 2 bis 2b, 15a.2 Abs. 8 | 13.11.2026 | Verwaltung, BFH |
 | USt in V+V nach Zu- und Abfluss | H 9b, H 11 EStH; § 9b EStG | 2024 | Verwaltung, Gesetz |
@@ -627,40 +692,55 @@ auf die mögliche Befreiung bis 2.000 €. Offene Frage 8 der dritten Fassung is
 
 ### 2.10 Offene Rechtsfragen
 
-1. ~~Voranmeldungszeitraum der Steuer auf eine Nachzahlung~~: Regel in § 17 Abs. 1 Satz 8, § 18 Abs. 1 Satz 3 UStG (2.3,
-   gelesen 05.12.2026); offen nur, wann die Änderung eintritt (Mietfuchs: Datum der Abrechnung).
+1. ~~Voranmeldungszeitraum der Steuer auf eine Nachzahlung~~: § 17 Abs. 1 Satz 8, § 18 Abs. 1 Satz 3 UStG mit UStAE 17.1
+   Abs. 2 Satz 4 und BFH XI R 4/17 (2.3, Original 05.12.2026): Zeitraum der tatsächlichen Zahlung. Offen bleibt nur, ob die
+   Nachzahlung eine nachträgliche Erhöhung oder schon Teil des vereinbarten Entgelts ist; Voreinstellung: Zahlung bzw.
+   Verrechnung (bis zur fünften Fassung: Datum der Abrechnung).
 2. Umlageanteil als direkte Zuordnung der Vorsteuer.
 3. Rückgezahlte Steuer in der Anlage V (Zeile 27 negativ oder Werbungskosten).
-4. „Unmittelbare Nähe“ des Stellplatzes.
-5. Wärme, Wasser, Strom als eigenständige Leistungen (EuGH C-42/14, BFH XI R 8/21) gegen die Verwaltung.
+4. „Unmittelbare Nähe“ des Stellplatzes (der EuGH kennt nur den Gebäudekomplex, C-173/88 Rn. 16; die Nähe steht nur in
+   UStAE 4.12.2 Abs. 3).
+5. Wärme, Wasser, Strom als eigenständige Leistungen (EuGH C-42/14 Tenor 2, Rn. 39, 45, 46, Original; BFH XI R 8/21) gegen
+   die Verwaltung; zivilrechtlich als Gegenstimme BGH XII ZR 6/20 Rn. 15 (einheitliche Leistung, dort Grundsteuer und
+   Versicherung).
 6. Kaution (Verrechnung als Entgelt, Einbehalt als Schadensersatz) und Nutzungsentschädigung nach § 546a BGB.
 7. Zeile 26 für eine Garage als Nebenleistung zur Wohnung.
-8. ~~§ 18 Abs. 2 Satz 6 ab 2027~~ erledigt am 04.12.2026 (2.8: Neugründerregel 2021 bis 2026). JStG 2026 (Bundesrat
-   18.12.2026): vor Stufe 1 auf Änderungen an §§ 14, 19, 27 Abs. 38 UStG prüfen.
-9. Vor der Umsetzung im Original zu lesen (XII ZR 29/24 am 04.12.2026 erledigt): BGH XII ZR 6/20, EuGH C-42/14 und C-173/88, BFH XI B 33/12, UStAE 13.x,
-   14.1, 14.8, 17.1 in der Fassung 13.11.2026, BMF 15.10.2024, BMF 04.11.2020, Anlage V 2026 mit Anleitung.
+8. ~~§ 18 Abs. 2 Satz 6 ab 2027~~ erledigt am 04.12.2026 (2.8: Neugründerregel 2021 bis 2026). ~~JStG 2026~~ gelesen
+   05.12.2026 ([JStG26], Beschluss des Bundestags 12.11.2026, Bundesrat bis 18.12.2026): §§ 14 (außer redaktionell Abs. 7
+   Satz 2), 19, 27 Abs. 38, 18 Abs. 2 unverändert. Nach der Verkündung, vor dem Merge von Stufe 1, nur prüfen, ob der Text
+   gleich blieb.
+9. Im Original gelesen am 05.12.2026 (17.3): BGH XII ZR 6/20, XII ZR 22/07, VIII ZR 93/15, 45/10, 118/11, 79/16; EuGH
+   C-42/14 und C-173/88; BFH XI B 33/12, XI R 4/17; UStAE 13.1, 13.4, 13.5, 14.1, 14.5 Abs. 17, 14.8, 17.1 (Stand
+   13.11.2026); BMF 15.10.2025 und 15.10.2026; JStG 2026. Nur als Kopie (BMF-Adressen 404): BMF 15.10.2024, 30.06.2020,
+   04.11.2020. **Weiter nicht belegt**: Anlage V 2026 mit Anleitung, BGH VIII ZR 78/05 und VIII ZR 251/05 im amtlichen Text,
+   EuGH C-332/14. Nichts in Stufe 1 hängt an ihnen; die Anlage V ist Stufe 2 (`anlageVLines(2026)` bleibt `null`).
 
 Keiner dieser Punkte hält einen Schritt auf; jeder hat eine Voreinstellung zur sicheren Seite und einen Satz im Lexikon.
 
 ### 2.11 Vorwegabzug (#697)
 
-Am 04.12.2026 gelesen: **BGH VIII ZR 78/05** vom 08.03.2006 im Volltext. Bei preisfreiem Wohnraum ist ein Vorwegabzug,
+Am 04.12.2026 gelesen: **BGH VIII ZR 78/05** vom 08.03.2006 in der Fassung von lexetius.com, **nicht im Original** (nicht im
+amtlichen Portal; Randnummern nach lexetius, der BGH selbst zitiert die Aussage als „Tz. 30 f.“, VIII ZR 45/10 Rn. 21,
+Original). Bei preisfreiem Wohnraum ist ein Vorwegabzug,
 soweit nichts anderes vereinbart ist, nicht geboten, wenn die Kosten der gewerblichen Nutzung „nicht zu einer ins Gewicht
 fallenden Mehrbelastung der Wohnraummieter führen“ (Rn. 22); gleich hohe Anteile sind nicht nötig, es genügt, dass sie sich
 „nicht erheblich“ unterscheiden (Rn. 23); ob das so ist, würdigt der Tatrichter (Rn. 24). Ohne gebotenen Vorwegabzug ist die
 Abrechnung nicht formell unwirksam; das belegt nicht diese Entscheidung (Rn. 26 betrifft die Fälligkeit, nachgelesen
-05.12.2026), sondern VIII ZR 93/15 Abs. [15]: Der Senat hat „die Nichtvornahme eines gebotenen Vorwegabzugs für einzelne
-gewerbliche Einheiten allein als materiellen Fehler eingeordnet“ (VIII ZR 45/10 Rn. 11; VIII ZR 118/11 Rn. 18). Zur Darlegungslast des Mieters nennt die dritte Fassung VIII ZR 251/05 und
-VIII ZR 79/16; beides weiter nur über Wiedergaben.
+05.12.2026), sondern VIII ZR 93/15 Rn. 13 (amtliche Zählung): Der Senat hat „die Nichtvornahme eines gebotenen Vorwegabzugs für einzelne
+gewerbliche Einheiten allein als materiellen Fehler eingeordnet“ (VIII ZR 45/10 Rn. 11; VIII ZR 118/11 Rn. 18). Die **Darlegungs- und Beweislast** trägt der
+Mieter, je Kostenart; maßgeblich sind die Kosten je m², gleich ob Gewerbe überwiegt (VIII ZR 45/10 Leitsatz 3, Rn. 22, dort mit
+VIII ZR 251/05, das selbst nicht im Original gelesen ist); kein formeller Fehler (VIII ZR 45/10 Leitsatz 2, VIII ZR 118/11
+Leitsatz 1). **Für die Grundsteuer ist kein Vorwegabzug nötig** (VIII ZR 79/16 Leitsatz, Rn. 15). Alle Original (NeuRIS,
+05.12.2026). Mietfuchs stellt bei der Kostenart Grundsteuer deshalb keine Frage nach dem Vorwegabzug (Abschnitt 4).
 
 **Korrektur zur dritten Fassung**: Sie verlangte nach VIII ZR 1/06, dass der Vorwegabzug in der Abrechnung erkennbar sein
 muss. Diese Rechtsprechung hat der Senat aufgegeben: Für die formelle Ordnungsmäßigkeit genügt als Gesamtkosten die Summe,
 die der Vermieter auf die Wohnungsmieter der gewählten Abrechnungseinheit umlegt, auch wenn er sie vorab um nicht
 umlagefähige Anteile bereinigt hat; Rechenschritte muss er nicht angeben (**BGH VIII ZR 93/15** vom 20.01.2016, Leitsatz:
 Aufgabe von VIII ZR 1/06 Rn. 10 und VIII ZR 22/13 Rn. 14 ff.). „Entsprechendes gilt für einen Vorwegabzug für die gewerbliche
-Nutzung einzelner Einheiten“ steht nicht im Leitsatz, sondern in den Gründen (Abs. [21] der Fassung auf lexetius.com); dort
-(Abs. [15]) ist ein unterlassener Vorwegabzug „allein“ ein materieller Fehler. Volltext selbst gelesen am 05.12.2026
-(lexetius.com/2016,65; Gegenprüfung 17 Nr. 7). Mietfuchs zeigt den Vorwegabzug trotzdem in der Abrechnung jedes
+Nutzung einzelner Einheiten“ steht nicht im Leitsatz, sondern in den Gründen (amtlich Rn. 19, NeuRIS; lexetius zählt [21]); dort
+(Rn. 13, lexetius [15]) ist ein unterlassener Vorwegabzug „allein“ ein materieller Fehler. Volltext selbst gelesen am 05.12.2026
+(lexetius.com/2016,65; Gegenprüfung 17 Nr. 7), im Original nachgelesen am 05.12.2026 (17.3). Mietfuchs zeigt den Vorwegabzug trotzdem in der Abrechnung jedes
 Wohnungsmieters (Gesamtkosten, davon vorab Gewerbe, verteilt), weil das die Belegeinsicht erspart und keine Pflicht
 verletzt; es begründet das aber nicht mehr mit einer Pflicht.
 
@@ -743,7 +823,11 @@ die zweite Gegenprüfung maß dort 21,2879, das gerundete Ergebnis ist dasselbe)
 
 **C5 Position nur für Gewerbe** (15.15): Verwaltungskosten 1.190,00 brutto, darin 190,00, laut Mietvertrag nur vom Laden zu
 tragen, Teilnehmer nur der Laden. Laden zusammen mit C1: 3.694,00 brutto, darin 394,00 → **netto 3.300,00**, Steuer **627,00**,
-brutto 3.927,00; Vorauszahlungen 2.856,00 → **Nachzahlung 1.071,00** = netto 900,00 + Steuer 171,00. Die Wohnungen bleiben wie in
+brutto 3.927,00; Vorauszahlungen 2.856,00 → **Nachzahlung 1.071,00** = netto 900,00 + Steuer 171,00. Die 171,00 gehören in
+den Voranmeldungszeitraum, in dem der Laden zahlt (2.3; UStAE 17.1 Abs. 2 Satz 4), bei Zahlung am 15.04.2027 also in April
+bzw. Q2 2027, nicht in den Monat der Abrechnung; eine Teilzahlung von 500,00 trägt round(171,00 × 500,00 / 1.071,00) = 79,83.
+**C5r als Restrechnung** (15.14, nicht in Stufe 1): netto 900,00, Steuer 171,00, brutto 1.071,00, ohne Angabe der
+Vorauszahlungen. Die Wohnungen bleiben wie in
 C1 (W1 1.852,80, W2 1.646,20); Summe Objekt 6.003,00 + 1.190,00 = 7.193,00. Invariante Laden: 3.927,00 − 3.694,00 − (627,00 −
 394,00) = 0. Vorsteuer der Position: 190,00 direkt zugeordnet (eine Einheit, 15.3); die Position erscheint in keiner
 Abrechnung eines Wohnungsmieters.
@@ -922,7 +1006,8 @@ Ohne ausgestellte Rechnungen für die Zeit danach entfällt die Frage. Beide ers
 
 ### Vorwegabzug an der Kostenposition (#697)
 
-Nur im Objekt mit einer Einheit der Art Gewerbe, aufklappbar unter „Verteilung“:
+Nur im Objekt mit einer Einheit der Art Gewerbe, aufklappbar unter „Verteilung“, **nicht bei der Kostenart Grundsteuer**
+(dort steht nur „Für die Grundsteuer ist nach dem Bundesgerichtshof kein Vorwegabzug nötig.“, VIII ZR 79/16; 2.11):
 
 > **Verursacht ein Gewerbe bei dieser Rechnung deutlich höhere Kosten als eine Wohnung?** (Etwa ein Zuschlag der Versicherung
 > für eine Gaststätte oder ein eigener Müllbehälter.) Nur dann ist ein Vorwegabzug nötig.
@@ -1282,7 +1367,7 @@ Die dritte Fassung nannte Zeilen auf 172d69da; seither ist calc.ts umgebaut (etw
 | `vat.usage-left-option` | hint | Option endet, Art wechselt; § 15a |
 | `vat.reverse-charge` | hint | Position mit Steuerschuld des Empfängers (§ 13b) |
 | `vat.small-business-limit` | hint | Übersicht, Grenzen § 19 |
-| `vat.invoice-renew` | hint (Cockpit) | Miete oder Vorauszahlung eines Mieters mit Umsatzsteuer ändert sich: neue Dauerrechnung |
+| `vat.invoice-renew` | hint (Cockpit) | Miete oder Vorauszahlung eines Mieters mit Umsatzsteuer ändert sich: neue Dauerrechnung; an ein Unternehmen auf Papier nur unter § 27 Abs. 38 Nr. 2 für Umsätze 2027, ab 2028 als E-Rechnung (15.9) |
 | `vat.input-key-differs` | hint (Übersicht) | Vorsteuer nach Fläche ≠ nach Umlage (C4) |
 | `vat.not-yet` | warning, beziffert | Stelle, die eine spätere Stufe trennt, mit Mieter mit Umsatzsteuer (0.3), etwa Steuerseite in Stufe 1 |
 | `vat.municipal-ask` | hint an der Position | Gebühr (Müll, Abwasser, Straßenreinigung) ohne Angabe zur enthaltenen Steuer, in jedem Jahr; Vorschlag „keine“ nur beim Bescheid einer Gemeinde über Leistungen bis 2026 (6.1, § 27 Abs. 22a, § 2b UStG) |
@@ -1331,7 +1416,7 @@ wert- und centgleich, neue Felder nur additiv.
 | 32 | Kostenvergleich (Seite Übersicht) | Kosten brutto wie heute; Vorjahresvergleich unverändert | unverändert | 6 | settlementOverview-Test |
 | 33 | Ergebnis je Mieter (#773, veröffentlicht) mit CSV | `Kosten (EUR)` = `charge.costsCents`, neue Spalten am Ende (5.8 Nr. 4) | neue Spalten leer, alte gleich | 6 | export-zusage, Kopfzeile alt als Präfix der neuen |
 | 34 | Cockpit (Ampeln, nächster Schritt, Demnächst fällig) | Bestätigung des Jahres, Dauerrechnung erneuern, Sperre des Abschlusses, Rechnung binnen sechs Monaten (§ 14 Abs. 2), Vorschlag zur Art einer vermuteten Garage | unverändert außer dem ruhigen Vorschlag zur Art | 6, 8 | cockpit-Tests, upcomingDeadlines |
-| 35 | Fristen (Abrechnungsfrist § 556 Abs. 3), Wortlaut § 560, Kautionsgrenze § 551 (`depositLimit`) | gelten nur für Wohnraum: bei Gewerbe, Stellplatz, Lager keine Ausschlussfrist, sondern „Abrechnung in angemessener Frist, bitte Ihren Vertrag prüfen“ (die Rechtsprechung zur Geschäftsraummiete wird in Schritt 1 im Original belegt); Anschreiben ohne § 560 („nach Ihrem Vertrag“); keine Kautionsgrenze | unverändert | 1 | deadlines-, deposit-, letter-Tests |
+| 35 | Fristen (Abrechnungsfrist § 556 Abs. 3), Wortlaut § 560, Kautionsgrenze § 551 (`depositLimit`) | gelten nur für Wohnraum: bei Gewerbe, Stellplatz, Lager keine Ausschlussfrist, sondern „Abrechnung in angemessener Frist, in der Regel bis zwölf Monate nach Ende des Zeitraums, sofern Ihr Vertrag nichts anderes sagt; danach kann der Mieter die Vorauszahlungen einbehalten, Nachforderungen bleiben möglich“ (BGH XII ZR 22/07 Rn. 38, 39, Original), im Cockpit als Hinweis, nicht als Sperre; Anschreiben ohne § 560 („nach Ihrem Vertrag“); keine Kautionsgrenze | unverändert | 1 | deadlines-, deposit-, letter-Tests |
 | 36 | Steuerübersicht Anlage V | Zeilen 26 (Art), 27, 28, 79, 83, 84 | Zeile 26 für Garagen (neu, an der Art) | 1, 8 | tax-golden, tax-received-golden |
 | 37 | Zahlen für Ihre Umsatzsteuer | neu | nichts | 8 | Golden C, F |
 | 38 | Gesamtsicht aller Objekte | Summen mit USt-Zeilen | unverändert | 8 | invariant-steuer-gesamt |
@@ -1650,7 +1735,7 @@ Seite „Zahlen für Ihre Umsatzsteuer“ (Stufe 2) je Unternehmer (Einstellunge
 nur, wenn die Vermietung insgesamt im Jahr oder Vorjahr beginnt, 2.8):
 
 - steuerpflichtige Umsätze je Satz netto und die Steuer darauf (Soll: Monat der Teilleistung, 2.3; Ist: Monat des Eingangs,
-  `vatInPaid`), Änderungen nach § 17 (Guthaben mit dem Datum der Auszahlung);
+  `vatInPaid`), Änderungen nach § 17 (Guthaben mit dem Datum der Auszahlung, Nachzahlung mit dem Datum der Zahlung);
 - steuerfreie Umsätze nach § 4 Nr. 12 UStG (für die Aufteilung der Vorsteuer und die Erklärung);
 - abziehbare Vorsteuer (15.3), mit Liste der Positionen und dem Hinweis, dass Vorsteuer aus Belegen außerhalb von
   Mietfuchs fehlt;
@@ -1659,7 +1744,9 @@ nur, wenn die Vermietung insgesamt im Jahr oder Vorjahr beginnt, 2.8):
   und gezahlt bis zur ersten Voranmeldung, § 48 Abs. 2) als eigene Zahlung, angerechnet im letzten Zeitraum, für den die
   Fristverlängerung gilt, in der Regel Dezember (§ 48 Abs. 4; 2.8); Mietfuchs schlägt den Betrag aus den erfassten
   Vorauszahlungen des Vorjahres vor und nennt, dass das Finanzamt ihn festsetzen kann (§ 48 Abs. 3);
-- die Nachzahlung einer Abrechnung im Zeitraum ihres Datums (§ 17 Abs. 1 Satz 8, § 18 Abs. 1 Satz 3; 2.3).
+- die Steuer der Nachzahlung einer Abrechnung im Zeitraum ihrer Zahlung bzw. Verrechnung, für Soll- und Ist-Versteuerer
+  gleich (§ 17 Abs. 1 Satz 8, § 18 Abs. 1 Satz 3; UStAE 17.1 Abs. 2 Satz 4 mit BFH XI R 4/17; 2.3); eine noch offene
+  Nachzahlung steht als „noch nicht gezahlt, Steuer erst mit der Zahlung anzumelden“ daneben.
 
 Die **Kennzahlen des Vordrucks** stehen erst im Rechtsregister, wenn der amtliche Vordruck des Jahres gelesen ist (wie
 `anlageVLines`); bis dahin nennt Mietfuchs die Begriffe des Gesetzes, keine Kennzahl aus dem Gedächtnis. Keine Übermittlung an
@@ -1715,6 +1802,25 @@ Den Vertrag selbst holt es aus der Dokumentenablage (16.1) als Anlage. Ändert s
 Übernahme aus dem Anschreiben, Mieterhöhung #803), erscheint `vat.invoice-renew` mit dem Monat, ab dem die neue Dauerrechnung
 gilt; welche Form sie braucht, sagt der Termin (0.1).
 
+**Sechste Fassung** (UStAE 14.1 Abs. 17 Satz 4, Abs. 19 Satz 4, Original, Stand 13.11.2026; [BMF-E24] Rn. 46): Ohne
+E-Rechnung bleibt eine Dauerrechnung nur wirksam, wenn sie zulässigerweise als sonstige Rechnung erteilt wurde, also vor dem
+01.01.2027 oder für Umsätze 2027 unter § 27 Abs. 38 Nr. 2 (Gesamtumsatz des Vorjahres höchstens 800.000 €). Ist der
+Vertrag selbst eine sonstige Rechnung und besteht E-Rechnungspflicht, ist zusätzlich eine berichtigende E-Rechnung
+auszustellen (14.1 Abs. 17 Satz 4). Folgen:
+
+- **Stufe 1** stellt keine Dauerrechnung aus. Die Antwort „Ja“ in 15.14 bleibt die Angabe des Vermieters über seinen
+  Vertrag für 2026; der Hilfetext der Frage nennt, dass ein Vertrag ab 2027 bei E-Rechnungspflicht nur unter § 27 Abs. 38
+  Nr. 2 als Rechnung über die Vorauszahlungen genügt. Die Abrechnung 2026 berührt das nicht (Vorauszahlungen 2026, vor der
+  Pflicht; [BMF-E26] Rn. 2).
+- **Stufe 2** stellt die Dauerrechnung als Druck und PDF an einen Unternehmer nur aus, wenn der Vermieter am Vermieterstatus
+  bestätigt, dass sein Gesamtumsatz des Vorjahres höchstens 800.000 € betrug, und nur für Umsätze 2027; ohne Bestätigung
+  wartet sie auf Stufe 3 (E-Rechnung) und `vat.invoice-renew` sagt das. An Nichtunternehmer (Stellplatz an Privat) bleibt sie
+  ohne diese Bedingung eine sonstige Rechnung.
+- **Stufe 3** ersetzt jede Dauerrechnung auf Papier an einen Unternehmer für Umsätze ab 2028 durch eine E-Rechnung;
+  `vat.invoice-renew` erscheint dafür im Dezember 2027 für jede solche Dauerrechnung. Die Abrechnung 2027 (ausgestellt 2028)
+  darf die Steuer der Vorauszahlungen 2027 nur absetzen, wenn über sie eine Rechnung besteht, die nach diesen Regeln
+  zulässig war (15.14).
+
 ### 15.10 Kleinunternehmer
 
 Grenzen 25.000 € (Vorjahr) und 100.000 € (laufendes Jahr), Gesamtumsatz ohne die nach § 4 Nr. 12 steuerfreien Mieten (§ 19
@@ -1763,12 +1869,27 @@ drei Antworten: Privatperson · Unternehmen im Inland · Verein, Behörde oder U
 
 Frage am Mietverhältnis mit Option, Stufe 1, vor der ersten Rechnung: **„Enthält Ihr Mietvertrag (oder ein Nachtrag) die
 Angaben einer Rechnung: Ihre Steuernummer, eine Nummer, die monatlichen Beträge netto mit Umsatzsteuer?“** Ja · Nein · Weiß
-ich nicht (mit Link auf eine Liste der Angaben des § 14 Abs. 4 UStG). Bei „Ja“ setzt die Abrechnung Teilentgelte und Steuer
+ich nicht (mit Link auf eine Liste der Angaben des § 14 Abs. 4 UStG). Hilfetext (sechste Fassung): „Ja nur, wenn der Vertrag
+die Umsatzsteuer als festen Betrag ausweist. Eine Klausel ‚zuzüglich Umsatzsteuer, sofern der Vermieter optiert‘ ist kein
+Ausweis.“ (UStAE 14.1 Abs. 18 Satz 3: nicht „eindeutig, klar und unbedingt“, wenn der Vertrag offen lässt, ob versteuert
+wird; BFH XI B 33/12 Rn. 12.) Bei „Ja“ setzt die Abrechnung Teilentgelte und Steuer
 der Vorauszahlungen ab (§ 14 Abs. 5 Satz 2), bei „Nein“ weist sie das Entgelt des ganzen Zeitraums mit Steuer aus und zieht
 die Vorauszahlungen nur als Zahlung ab (2.3). „Weiß ich nicht“ ist keine Antwort, mit der Mietfuchs eine Rechnung ausstellt:
 Beide Wege können falsch sein (fehlende Rechnung für die Vorsteuer oder doppelter Ausweis nach § 14c Abs. 1); die
 Rechnung wartet (6.3 Nr. 2) mit dem Satz „Bitte sehen Sie im Mietvertrag nach oder fragen Sie Ihren Steuerberater.“ Ab
-Stufe 2 gibt es die Dauerrechnung aus Mietfuchs (15.9); mit ihr ist die Antwort ab ihrem Datum „Ja“. Golden C bekommt beide
+Stufe 2 gibt es die Dauerrechnung aus Mietfuchs (15.9); mit ihr ist die Antwort ab ihrem Datum „Ja“, soweit sie nach 15.9
+zulässig ist.
+
+**Dritter Weg bei „Ja“: Restrechnung** (sechste Fassung; UStAE 14.8 Abs. 11; [BMF-E24] Rn. 48). Statt der Endrechnung mit
+Absetzung darf die Rechnung nur das restliche Entgelt und die Steuer darauf ausweisen, ohne Angabe der Vorauszahlungen
+(C5r). Die Betriebskostenabrechnung muss die Vorauszahlungen aber zivilrechtlich nennen, und ein Druck neben der E-Rechnung
+ist nur als inhaltlich identisches Mehrstück unschädlich (UStAE 14c.1 Abs. 4a; 2.4). Eine Restrechnung ist deshalb ein
+**eigenes** Dokument neben der Abrechnung, und bei einem Guthaben gibt es kein restliches Entgelt, über das sie gehen
+könnte (Auslegung). **Stufe 1 bietet sie nicht an**: Die Endrechnung mit BT-113 und BT-22 ist bis 30.06.2030 geduldet
+([BMF-E26] Rn. 3) und deckt Guthaben und Nachzahlung gleich ab. Die Restrechnung kommt mit Stufe 3 als Wahl am
+Mietverhältnis, nur bei Nachzahlung. Falsch herum (Endrechnung ohne Absetzung trotz Rechnungen) entsteht ein Mehrbetrag nach
+§ 14c Abs. 1, heilbar durch eine berichtigte Endrechnung (UStAE 14.8 Abs. 10); deshalb bleibt „Weiß ich nicht“ ohne
+Rechnung. Golden C bekommt beide
 Varianten (C1 wie bisher mit Absetzung; C1b ohne: Rechnung über 2.300,00 netto + 437,00 Steuer, bezahlt 2.856,00 brutto,
 Guthaben 119,00 brutto; derselbe Saldo, andere Steuerangaben).
 
@@ -1781,6 +1902,8 @@ keinen neuen Schlüssel: Eine Position mit Teilnehmern nur Gewerbeeinheiten (heu
 sie steht in der Rechnung des Gewerbemieters wie jede Position und nie in der Abrechnung eines Wohnungsmieters. Die Hinweise
 zur Umlagefähigkeit nach BetrKV (#258) entfallen für Gewerbeeinheiten und sagen stattdessen „nach Ihrem Vertrag“. Fall C
 bekommt eine solche Position (C5: Verwaltungskosten 1.190,00, darin 190,00, nur Laden; Laden netto + 1.000,00, Steuer + 190,00).
+Dass das Verwalterhonorar bei der Geschäftsraummiete umlagefähig ist, wenn vereinbart, belegt BGH XII ZR 22/07 Rn. 16
+(Original, 05.12.2026).
 
 ### 15.16 Ende der Umsatzsteuer: Rücknahme oder Wegfall (Gegenprüfung 17 Nr. 1, fünfte Fassung)
 
@@ -1864,7 +1987,7 @@ Landesbauordnung) hängen an der Art „Wohnung“; ohne gewählte Art gilt die 
 | Widerspruch Abschnitt 8 (ZIP mit PDF ohne PDF-Erzeugung) | aufgelöst: XML plus lesbare PDF aus demselben Modell mit pdf-lib, kein hybrides PDF (8) |
 | #773 veröffentlicht | 5.8: Spalten am Ende, `Kosten (EUR)` behält die Bedeutung; JSON `version` 2 wegen der Saldoformel |
 | BGH XII ZR 29/24 | Volltext gelesen: Rn. 19, Leitsätze 1 bis 3, Rn. 22, 31; offene Frage 11 erledigt |
-| Vorwegabzug | VIII ZR 78/05 im Volltext; VIII ZR 1/06 durch VIII ZR 93/15 aufgegeben (2.11) |
+| Vorwegabzug | VIII ZR 78/05 in der Fassung von lexetius (nicht im Original, 17.3); VIII ZR 1/06 durch VIII ZR 93/15 aufgegeben (2.11) |
 | § 18 Abs. 2 Satz 6 | richtiggestellt (2.8), offene Frage 8 erledigt |
 | § 15 Abs. 4 Satz 4 | Nutzflächen aus dem Gesetz (2.6, 15.3) |
 | Gemeindegebühren ab 2027 | § 27 Abs. 22a, § 2b: Frage statt stiller Voreinstellung (6.1, 15.1) |
@@ -1903,7 +2026,8 @@ BGH XII ZR 29/24 Leitsätze und Rn., § 578 BGB, Zahlen von Fall C1. Befunde und
 
 Nicht gelesen vom Prüfer und von dieser Fassung: der UStAE in der Fassung vom 13.11.2026 (Fundstellen 14.1, 14.5, 14.8,
 15.2a, 17.1 stammen aus der dritten Fassung), BGH XII ZR 6/20 im Volltext, die Spezifikation EN 16931/XRechnung (BR-CO-16).
-Vor Stufe 1 zu lesen.
+Vor Stufe 1 zu lesen. Nachtrag sechste Fassung: UStAE im Original, Stand 13.11.2026, und BGH XII ZR 6/20 im Original
+gelesen am 05.12.2026 (17.3); offen bleibt EN 16931/XRechnung (BR-CO-16).
 
 ### 17.2 Fünfte Fassung (05.12.2026): Befunde der Rechtsprüfung nachgelesen und durchgezogen
 
@@ -1914,10 +2038,11 @@ Stufen gezogen.
 
 Selbst gelesen: UStG § 14 Abs. 1, 2, 5, § 14b Abs. 1, § 14c Abs. 1, 2, § 17 Abs. 1, § 18 Abs. 1, 2, 2a, § 19 Abs. 1, § 26a,
 § 27 Abs. 22, 22a (gesetze-im-internet.de); UStDV §§ 33, 34a, 46, 47, 48; AO § 147 Abs. 3; BGB § 578; BGH VIII ZR 93/15 im
-Volltext (lexetius.com/2016,65) und VIII ZR 78/05 Rn. 22, 26 (lexetius.com/2006,325); [BMF-FAQ] Fragen 2, 11, 12b (Stand
+Volltext (lexetius.com/2016,65) und VIII ZR 78/05 Rn. 22, 26 (lexetius.com/2006,325; nicht im Original, 17.3); [BMF-FAQ] Fragen 2, 11, 12b (Stand
 30.11.2026; die Seite antwortete direkt mit 503, gelesen über einen Abruf mit Wiedergabe der Stellen); [BMF-E25] im Volltext
 der PDF des BMF (UStAE 14.1 Abs. 11, 12, 14 in dieser Fassung). Nicht gelesen: UStAE in der Fassung vom 13.11.2026, BGH XII ZR
-6/20, EN 16931/XRechnung (BR-CO-16); weiter vor Stufe 1.
+6/20, EN 16931/XRechnung (BR-CO-16); weiter vor Stufe 1. Nachtrag sechste Fassung: UStAE Original, Stand
+13.11.2026, und XII ZR 6/20 Original, gelesen 05.12.2026 (17.3); EN 16931 bleibt vor Stufe 1 zu lesen.
 
 | Nr. | Befund | Quelle sagt | Umgang in der fünften Fassung |
 | --- | --- | --- | --- |
@@ -1939,3 +2064,25 @@ der PDF des BMF (UStAE 14.1 Abs. 11, 12, 14 in dieser Fassung). Nicht gelesen: U
 | 16 | KANN: acht Jahre auch für erhaltene Rechnungen | bestätigt (§ 14b Abs. 1 Sätze 1, 3; § 147 Abs. 3 Satz 5 AO; Verstoß nach § 26a Abs. 2 Nr. 2) | 16.1 mit Wortlaut; Stelle 67; Stufe 2 (Vorsteuer wird erst dort abgezogen) |
 | 17 | KANN: Voranmeldung 2027 und § 19-Wechsel vor Stufe 2 | bestätigt (§ 18 Abs. 1 Satz 1, § 19 Abs. 1 Satz 1) | war in 0.1; jetzt auch in der Liste der Stufe 0 (0.2) |
 
+
+### 17.3 Sechste Fassung (06.12.2026): Quellen im Original
+
+Am 05.12.2026 im Original gelesen (amtliches Rechtsprechungsportal des Bundes NeuRIS, EUR-Lex, BMF-PDF,
+gesetze-im-internet.de, Bundesrat): BGH XII ZR 6/20, XII ZR 22/07, VIII ZR 93/15 (amtliche Rn.), VIII ZR 45/10, VIII ZR 118/11,
+VIII ZR 79/16; BFH XI B 33/12, XI R 4/17; EuGH C-42/14, C-173/88; UStAE 13.1, 13.4, 13.5, 14.1, 14.5 Abs. 17, 14.8, 17.1 Abs. 1
+bis 4 (Stand 13.11.2026); [BMF-E25], [BMF-E26]; JStG 2026 (BR-Drs. 693/26, Art. 13 bis 17, 35); UStG §§ 14, 17, 19, 26a, 27
+Abs. 38. Nur als textgleiche Kopie (BMF-Adressen lieferten 404): [BMF-E24], [BMF-2020], [BMF-2020b]. Weiter **nicht belegt**
+und von nichts in Stufe 1 vorausgesetzt: Anlage V 2026 mit Anleitung (Stufe 2; `anlageVLines(2026)` bleibt `null`), BGH
+VIII ZR 78/05 und VIII ZR 251/05 im amtlichen Text, EuGH C-332/14.
+
+| Nr. | Quelle sagt | Geändert |
+| --- | --- | --- |
+| 1 | **Nachzahlung**: UStAE 17.1 Abs. 2 Satz 4 „Dies gilt entsprechend für den Fall der nachträglichen Erhöhung des Entgelts (vgl. … XI R 4/17)“, also Zeitraum der tatsächlichen Zahlung wie beim Guthaben (Satz 3); XI R 4/17 Rn. 31. Der Satz „Eine Nachzahlung ist eine nachträgliche Erhöhung“ der fünften Fassung steht dort nicht | Voreinstellung jetzt Zahlung bzw. Verrechnung statt Datum der Abrechnung, Soll und Ist gleich, Raten anteilig: 2.3, 2.9, 2.10 Nr. 1, 15.4, Fall C5 (April 2027, Teilzahlung 79,83) |
+| 2 | **Dauerrechnung**: ohne E-Rechnung nur „zulässigerweise als sonstige Rechnung erteilte“ (UStAE 14.1 Abs. 19 Satz 4), also vor 2027 ([BMF-E24] Rn. 46) oder 2027 nach § 27 Abs. 38 Nr. 2; bei E-Rechnungspflicht zum Vertrag eine berichtigende E-Rechnung (14.1 Abs. 17 Satz 4) | 0.1 (neue Zeile ab 01.01.2027), 2.3, 2.4, 2.9, 15.9 mit Folgen je Stufe, `vat.invoice-renew` (6.6). Stufe 1: keine Dauerrechnung, Hilfetext der Frage 15.14; Stufe 2: Papier an Unternehmer nur mit Bestätigung ≤ 800.000 € und nur für 2027; Stufe 3: Ersatz für Umsätze ab 2028 |
+| 3 | **Ausweis im Vertrag** nur unbedingt (UStAE 14.1 Abs. 18 Satz 3; XI B 33/12 Rn. 12); **Restrechnung** als dritter Weg (14.8 Abs. 11; [BMF-E24] Rn. 48); falsche Endrechnung: 14.8 Abs. 10 | 2.3, 2.9, 15.14 (Hilfetext, Restrechnung erst Stufe 3, nur bei Nachzahlung; Fall C5r) |
+| 4 | **XII ZR 6/20**: Rn. 9 ist die Auslegung des Landgerichts, der BGH hält sie nur für „revisionsrechtlich nicht zu beanstanden“ (Leitsatz, Rn. 17 bis 21); Rn. 15: einheitliche Leistung, auch unter C-42/14 | 2.2 (Rn. 15 ergänzt), 2.3 (keine Regel, Mietfuchs fragt weiter), 2.9, 2.10 Nr. 5 |
+| 5 | **Gewerbe, XII ZR 22/07**: angemessene Frist, regelmäßig zwölf Monate; keine Ausschlussfrist; danach Zurückbehalt der Vorauszahlungen, Nachforderung bleibt (Leitsätze 1, 2, Rn. 38, 39); Verwalterhonorar umlagefähig (Rn. 16) | 0.1, 0.2 Nr. 1, 2.9, Stelle 35 (Text des Hinweises, keine Sperre), 15.15 |
+| 6 | **Vorwegabzug**: VIII ZR 93/15 amtlich Rn. 13 und 19 (lexetius [15], [21]); VIII ZR 45/10 Leitsatz 3, Rn. 22: Darlegungslast beim Mieter; VIII ZR 79/16: kein Vorwegabzug bei der Grundsteuer; VIII ZR 78/05 nicht im Portal | 0 (Quellen), 2.9, 2.11, Abschnitt 4 (keine Frage bei Grundsteuer), 17; VIII ZR 78/05 überall „nicht im Original“ |
+| 7 | **C-173/88**: nur derselbe Gebäudekomplex, Vermieter und Mieter (Rn. 16); „unmittelbare Nähe“ nur UStAE 4.12.2 Abs. 3; C-42/14 Rn. 45 bestätigt | 2.1, 2.2, 2.9, 2.10 Nr. 4, 5 |
+| 8 | **JStG 2026**: vom Bundestag beschlossen, Bundesrat bis 18.12.2026; keine Änderung an §§ 14, 19, 27 Abs. 38, 18 Abs. 2 | Quelle [JStG26], 2.9, 2.10 Nr. 8: nach der Verkündung, vor dem Merge von Stufe 1, prüfen |
+| 9 | **Quellenvermerke** | Abschnitt 2 (UStAE, BMF-E26, BGH, BFH, EuGH), 2.9, 17, 17.1, 17.2 auf „Original“ mit Datum bzw. „nicht im Original“ |
