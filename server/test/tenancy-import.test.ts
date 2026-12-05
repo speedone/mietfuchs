@@ -6,6 +6,12 @@ import {
   NO_TENANCY_DECISIONS, parseEuroCell, parseFrom, planTenancyImport, TENANCY_TEMPLATE, tenancyDecisionsOf, tenancyImportTitle, tenancyImportToken,
   tenancyTableProblem, type TenancyImportChecks, type TenancyImportStock,
 } from '../src/tableImport/tenancyImport.ts'
+import { openFreshDatabase } from '../testing/freshDatabase.ts'
+import { createEntity, insertTenancies } from '../src/db/repository.ts'
+import { readStock } from '../src/db/read.ts'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import type { Tenancy, TenancyImportDecisions, TenancyImportEntry } from '../../shared/types.ts'
 
 const tableOf = (text: string): CsvTable => {
@@ -264,4 +270,18 @@ test('Abgeschlossene Heizkostenabrechnung (Weg d): ein Mietverhältnis einer ver
   const p = await plan(`${HEAD}EG links;A;01.03.2025;;1;500;100;\nEG links;B;01.06.2025;;1;500;100;\nOG rechts;C;01.03.2025;;1;500;100;\n`, { ...STOCK, units: STOCK.units.slice(0, 2) }, NO_TENANCY_DECISIONS, checks)
   assert.deepEqual(p.entries.map((e) => [e.lines, e.status]), [[[2], 'rejected'], [[3], 'new'], [[4], 'new']])
   assert.equal(p.entries[0]?.message, 'Zeile 2: Das Mietverhältnis bestünde in der abgeschlossenen Heizkostenabrechnung 2024/2025; daran ändert das Einlesen nichts. Öffnen Sie die Heizkostenabrechnung wieder, wenn es dorthin gehört.')
+})
+
+test('Schreiben: scheitert die zweite Zeile (unbekannte Wohnung), bleibt kein Mietverhältnis gespeichert', async () => {
+  const opened = await openFreshDatabase(fs.mkdtempSync(path.join(os.tmpdir(), 'mf-tenancy-tx-')))
+  try {
+    const propertyId = (await opened.read((db) => readStock(db))).properties[0]?.id ?? assert.fail('kein Objekt')
+    await opened.write((db) => createEntity(db, 'units', 'u1', { propertyId, name: 'EG', areaM2: 60, participates: true }))
+    const body = (unitId: string) => ({ unitId, tenantName: 'Erika', persons: 1, start: '2025-01-01', end: null, prepayments: [{ from: '2025-01', monthlyCents: 10000 }], baseRents: [{ from: '2025-01', monthlyCents: 50000 }] })
+    let n = 0
+    await assert.rejects(opened.write((db) => insertTenancies(db, [body('u1'), body('gibtsnicht')], () => `t${n++}`, 'Einlesen')))
+    assert.equal((await opened.read((db) => readStock(db))).tenancies.length, 0, 'ganz oder gar nicht')
+  } finally {
+    opened.close()
+  }
 })

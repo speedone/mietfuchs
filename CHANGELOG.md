@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+## [0.21.0] – 2026-12-05
+
 ### Behoben
 
 - Zähler & Stände am Handy: Ein Hinweis am Zähler (etwa „Ablesung geschätzt“ oder „Zeitraum nicht durch Ablesungen
@@ -4725,7 +4727,8 @@ Verteilung nach Wohnfläche, Personenzahl, Wohneinheiten, Verbrauch oder Direktz
 druckfertige Abrechnung je Mieter, Mietkonto, Steuerübersicht für die Anlage V, optionale
 KI-Belegauswertung gegen eine lokale Ollama-Instanz, Backup und Wiederherstellung.
 
-[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.20.1...HEAD
+[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/speedone/mietfuchs/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/speedone/mietfuchs/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/speedone/mietfuchs/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/speedone/mietfuchs/compare/v0.18.1...v0.19.0

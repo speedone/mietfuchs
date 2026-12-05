@@ -2012,7 +2012,7 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   getrennte Heizkostenabrechnung (Weg d) kennt den Hinweis nicht. **Gezahlt** ist, was laut Mietkonto bis zum Stichtag
   eingegangen ist, über alle Monate des Zeitraums; ein noch nicht fälliger, unbezahlter Monat zählt nicht (Abschluss vor
   dem Ende des Zeitraums). **Wiederöffnen** (Durchsicht M1): `setPaidPrepayments` merkt jede so eingetragene Korrektur mit
-  Betrag in `prepayment_paid_choices` (Schritt 0113); `reopenSettlement` löscht sie, wenn sie noch diesen Betrag trägt
+  Betrag in `prepayment_paid_choices` (Schritt 0114); `reopenSettlement` löscht sie, wenn sie noch diesen Betrag trägt
   (sonst hat der Vermieter sie geändert, sie bleibt), und die Vermerke des Zeitraums. Keine Spalte an der Korrektur, weil
   `writeTenancyChildren` alle Korrekturen neu schreibt; kein neuer Leser des eingefrorenen Stands. Unabhängig davon nennt
   `prepayment.override-below-paid` (warning) eine Jahreskorrektur unter dem laut Mietkonto Gezahlten mit beiden Beträgen

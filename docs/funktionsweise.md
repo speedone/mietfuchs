@@ -33,14 +33,20 @@ Kurzfassung steht im [README](../README.md#funktionen).
    **Abrechnungszeitraum** (Kalenderjahr oder etwa Mai bis April). Unter **Heizung** gibst du an,
    womit geheizt wird, wer den Vertrag hat und wer abrechnet: ein Messdienst, du selbst oder
    niemand, weil jede Wohnung ihre eigene Heizung hat. Daraus richtet Mietfuchs die Seite
-   **Heizkosten** ein. **Mieterhöhung** am Mietverhältnis (Menü „Mehr“ in der Zeile, dort auch
+   **Heizkosten** ein. **Mieterhöhung** am Mietverhältnis (Knopf unter der Kaltmiete oder Menü „Mehr“ in der Zeile, dort auch
    Mieterwechsel, Kaution und Löschen; ✎ bearbeitet): Gibst du unter „Weitere Angaben“ die Art der Miete an (nach
    Vertrag, Staffelmiete, Indexmiete), rechnet Mietfuchs, ab wann und um wie viel die Kaltmiete
    steigen darf (Vergleichsmiete mit Kappungsgrenze nach § 558 BGB oder Indexanpassung nach § 557b
    BGB), erstellt das Schreiben zum Drucken und trägt die neue Miete nach Zustimmung bzw. Versand
    in die Staffel ein. Das Cockpit nennt unter „Demnächst fällig“ die nächste Staffelstufe, den
    frühesten Zugang einer Erhöhung und die Zustimmungs- und Klagefrist eines versandten Verlangens.
-   Ohne Angabe der Art der Miete bleibt alles, wie es war.
+   Ohne Angabe der Art der Miete bleibt alles, wie es war. Begründest du mit Vergleichswohnungen,
+   wählst du je Wohnung unter „Aus deinem Bestand“ eine deiner übrigen vermieteten Wohnungen, auch
+   aus anderen Objekten: Mietfuchs übernimmt Anschrift, Geschoss, Fläche und die Kaltmiete je m² des
+   laufenden Monats. Jede Angabe lässt sich ändern, und ob die Wohnung vergleichbar ist, entscheidest du.
+   Ab dem zweiten Objekt wählst du im **Cockpit** im Feld „Objekt“ zwischen dem gewählten und allen
+   Objekten: je Objekt Zeitraum, Stand der Abrechnung, offene Punkte und nächste Frist, darunter
+   „Demnächst fällig“ über alle Objekte. Wer ein Objekt hat, sieht davon nichts.
 2. **Kosten**: Rechnungen pro Abrechnungsjahr erfassen, manuell oder per
    KI-Belegauswertung. Eine Rechnung kann in mehrere Positionen mit unterschiedlichen
    Umlageschlüsseln zerlegt werden (z. B. Wasserrechnung: Grundgebühr + Verbrauch).
