@@ -1123,7 +1123,10 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   die Felder lässt sie stehen. Die KI schlägt den Schlüssel nie vor; ein gemerkter Schlüssel nach Geräten bringt in der
   Belegbuchung seine Art mit (`readAllocation`, `lineDraft`). In der Steuer wie `units` (`KEYS_NOT_AREA`, `BUILDING_KEYS`: mit Einheit außerhalb nach der Fläche des Gebäudes, sonst laut Abrechnung mit Vergleich nach Fläche; Durchsicht S2); Mietkonto und Kaution unberührt. Tests:
   calc-geraete.test.ts (mit Invarianten), api-geraeteschluessel.test.ts, Zufallsbestände in calc.test.ts und
-  calc-verteilbasis.test.ts.
+  calc-verteilbasis.test.ts. **`null` ist keine Angabe**: Das Formular schickt Einzelbeträge und Gemeinschaftsabrechnung als
+  `null` (`CostItemBody`); ein Wächter, der nur `!== undefined` prüft, lehnt jedes Speichern aus dem Formular ab. Die Rümpfe der
+  Formulare dieses Vorhabens (Kosten, Mietverhältnis, Ausstattung, Prüfungen, Arbeiten, Schäden) schickt
+  client/src/formBodies.server.test.ts aus den Body-Buildern des Clients an einen echten Server.
 - **Arbeiten** (PR 5, Entwurf 6; [db/works.ts](db/works.ts), shared/works.ts, Tabellen in db/CLAUDE.md): erledigte
   Prüfung, Wartung, Reparatur, Erneuerung, Einbau oder Sonstiges am Haus, an einer Wohnung oder an einem Gerät (das Gerät
   bestimmt die Wohnung), mit Tag (nicht in der Zukunft), Ausführendem, „durch die Gemeinschaft“, Beschreibung und Notiz.
