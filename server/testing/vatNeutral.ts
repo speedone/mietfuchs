@@ -8,7 +8,7 @@
 //
 // Bestände: die Fixtures des Prüfkatalogs (fixtures/settlement, Kalenderjahr laut expected.json) und Zufallsbestände des
 // Steuer-Generators (taxStock.ts) mit festem Startwert, samt Zahlungsvielfalt. Gerechnet wird je Bestand die Abrechnung
-// jedes Zeitraums, ihre beiden Exporte und der gestempelte Stand, das Mietkonto, die Steuerübersicht jedes Jahres und
+// jedes Zeitraums, die Anschreiben mit den Vorgaben, ihre beiden Exporte und der gestempelte Stand, das Mietkonto, die Steuerübersicht jedes Jahres und
 // „Demnächst fällig“ mit festem Tag.
 //
 // Bei jedem Umstellen des Sammelzweigs auf `main` wird die Fixture in einem Worktree von `main` neu erzeugt (E11).
@@ -20,6 +20,7 @@ import { settlementExportCsv, settlementExportJson } from '../src/settlementExpo
 import { stampFrozen } from '../src/frozenStand.ts'
 import { snapshotFor, snapshotFromDb } from '../src/snapshot.ts'
 import { upcomingDeadlines } from '../src/upcomingDeadlines.ts'
+import { lettersOf, type LetterSource } from '../../shared/letter.ts'
 import type { Db } from '../src/store.ts'
 import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_YEARS, withPaymentVariety } from './taxStock.ts'
 
@@ -44,9 +45,21 @@ export function neutralStocks(): string[] {
 // Nur, was JSON trägt: Was beim Speichern ohnehin verschwände (`undefined`), soll den Vergleich nicht stören.
 const plain = (x: unknown): unknown => JSON.parse(JSON.stringify(x))
 
-function settlementParts(settlement: ReturnType<typeof computeSettlement>, property: { id: string; name: string }): NeutralResult {
+// Die Anschreiben mit den Vorgaben von Mietfuchs je Statement (Durchsicht S4): ohne eigene Texte, Vermieter und Konto fest.
+type LetterTenancy = LetterSource['tenancies'][number]
+const letterTenancy = (t: { id: string; end: string | null; prepayments: LetterTenancy['prepayments']; heatingPrepayments?: LetterTenancy['heatingPrepayments']; tenantName?: string; start?: string; unitId?: string }): LetterTenancy =>
+  ({ id: t.id, end: t.end, prepayments: t.prepayments, heatingPrepayments: t.heatingPrepayments, correspondenceAddress: '', letterSalutation: '', tenantName: t.tenantName, start: t.start, unitId: t.unitId })
+function lettersFor(settlement: ReturnType<typeof computeSettlement>, tenancies: readonly LetterTenancy[]): unknown {
+  return plain(lettersOf(settlement, {
+    settings: { landlordName: 'Vermieter', iban: '', paymentDeadlineDays: 30 },
+    property: null, tenancies, installation: {}, propertyTexts: {}, own: {}, asOf: NEUTRAL_TODAY,
+  }))
+}
+
+function settlementParts(settlement: ReturnType<typeof computeSettlement>, property: { id: string; name: string }, tenancies: readonly LetterTenancy[]): NeutralResult {
   const exportable = { ...settlement, closed: null, letters: {} }
   return {
+    letters: lettersFor(settlement, tenancies),
     settlement: plain(settlement),
     exportJson: plain(settlementExportJson(exportable, property)),
     exportCsv: settlementExportCsv(exportable),
@@ -61,7 +74,7 @@ function fromSettlementFixture(name: string): NeutralResult {
   const snapshot = snapshotFromDb(read(), expected.year)
   return {
     year: expected.year,
-    ...settlementParts(computeSettlement(snapshot, { asOf: NEUTRAL_TODAY }), { id: 'objekt-1', name }),
+    ...settlementParts(computeSettlement(snapshot, { asOf: NEUTRAL_TODAY }), { id: 'objekt-1', name }, read().tenancies.map(letterTenancy)),
     ledger: plain(rentLedger(snapshotFromDb(read(), expected.year), { asOf: NEUTRAL_TODAY })),
     tax: plain(taxReport(snapshotFromDb(read(), expected.year), undefined, { asOf: NEUTRAL_TODAY })),
   }
@@ -74,7 +87,7 @@ function fromTaxSeed(seed: number): NeutralResult {
   for (const p of stock.periods) {
     const snapshot = snapshotFor(source, TAX_STOCK_PROPERTY, p)
     periods[p.key] = {
-      ...settlementParts(computeSettlement(snapshot, { asOf: NEUTRAL_TODAY }), { id: TAX_STOCK_PROPERTY, name: `seed-${seed}` }),
+      ...settlementParts(computeSettlement(snapshot, { asOf: NEUTRAL_TODAY }), { id: TAX_STOCK_PROPERTY, name: `seed-${seed}` }, source.tenancies.map(letterTenancy)),
       ledger: plain(rentLedger(snapshotFor(source, TAX_STOCK_PROPERTY, p), { asOf: NEUTRAL_TODAY })),
     }
   }

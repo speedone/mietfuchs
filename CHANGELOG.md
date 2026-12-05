@@ -16,7 +16,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Vorauszahlung „nach Ihrem Vertrag“ an, und „Demnächst fällig“ nennt bei einer Abrechnung nur für Gewerbe das Datum als
   Anhalt statt als Frist. Gewerbe bekommt keine Bescheinigung nach § 35a EStG. Bei Gewerbe heißt die Fläche Nutzfläche.
   Die neue Kostenart „Sonstige, nur Gewerbe laut Vertrag“ verteilt Kosten, die nur der Gewerbemietvertrag umlegt, etwa
-  die Verwaltung, nur auf Gewerbeeinheiten.
+  die Verwaltung, nur auf Gewerbeeinheiten; bei einem Umbau im Zeitraum trägt der Mieter sie nur für die Tage als Gewerbe.
 - Umsatzsteuer beim Gewerbe, erste Texte ([#316](https://github.com/speedone/mietfuchs/issues/316),
   [#697](https://github.com/speedone/mietfuchs/issues/697)): Das Lexikon erklärt unter „E-Rechnung für die Abrechnung
   2026 an Mieter mit Option“, dass eine ab 01.01.2027 ausgestellte Abrechnung 2026 an einen Gewerbemieter mit Option eine
