@@ -12,14 +12,34 @@
 import { sql } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 
-export async function nextSerial(db: Executor): Promise<number> {
+// Die nächste freie Nummer: Zähler, höchste Nummer der Dokumente und der Belege, je + 1.
+export async function serialFloor(db: Executor): Promise<number> {
   const [row] = await db.all<[number]>(sql`SELECT max(
     coalesce((SELECT next FROM serial_counter WHERE id = 1), 1),
     coalesce((SELECT max(serial) FROM documents), 0) + 1,
     coalesce((SELECT max(serial) FROM uploads), 0) + 1)`)
-  const n = Number(row?.[0] ?? 1)
+  return Number(row?.[0] ?? 1)
+}
+
+export async function nextSerial(db: Executor): Promise<number> {
+  const n = await serialFloor(db)
   await db.run(sql`INSERT INTO serial_counter (id, next) VALUES (1, ${n + 1}) ON CONFLICT(id) DO UPDATE SET next = excluded.next`)
   return n
+}
+
+// Nach dem Einspielen eines Stands (Backup, Vorversion, Umzug; Durchsicht Daten D1): Der eingespielte Zähler kann hinter
+// dem bisherigen liegen. Gelesen vor dem Austausch (`serialFloor` des bisherigen Stands), danach das Größere von beiden;
+// so kommt keine seither vergebene Nummer wieder.
+export async function raiseSerialCounter(db: Executor, floor: number): Promise<void> {
+  const n = Math.max(floor, await serialFloor(db))
+  await db.run(sql`INSERT INTO serial_counter (id, next) VALUES (1, ${n}) ON CONFLICT(id) DO UPDATE SET next = excluded.next`)
+}
+
+// Ist die Nummer schon vergeben (außer an das Dokument `exceptDocument`)?
+export async function serialTaken(db: Executor, serial: number, exceptDocument: string): Promise<boolean> {
+  const [row] = await db.all<[number]>(sql`SELECT (SELECT count(*) FROM documents WHERE serial = ${serial} AND id <> ${exceptDocument})
+    + (SELECT count(*) FROM uploads WHERE serial = ${serial})`)
+  return Number(row?.[0] ?? 0) > 0
 }
 
 // Belege, die an einer Position hängen oder aus denen eine Zeile gebucht ist, und noch keine Nummer haben; in der

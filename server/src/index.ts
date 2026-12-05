@@ -106,6 +106,7 @@ import { CALENDAR_HORIZON_DAYS, calendarText, type CalendarEntry } from './calen
 import { backupStatus, createBackupMark } from './backupMark.ts'
 import { writable } from './paths.ts'
 import { planTaxDocuments } from './taxDocuments.ts'
+import { raiseSerialCounter, serialFloor } from './db/serials.ts'
 import { planArchiveZip, viewOf, type ArchiveView } from './archiveZip.ts'
 import type { ArchiveInput } from '../../shared/archiveTree.ts'
 import { clearLockedPending, keepLocked, keepLockedPending, keptLockedNote, type LockedRow, lockedRows, readLockedPending } from './retention.ts'
@@ -5006,6 +5007,8 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
   const consent = await consentNow()
   // Gesperrte Dokumente (#802, retention.ts) des bisherigen Stands; danach übernommen, was der eingespielte nicht hat.
   const locked = await lockedNow()
+  // Die nächste freie Belegnummer von jetzt (#802, Durchsicht Daten D1); danach gilt das Größere.
+  const serials = await serialNow()
   const offen = database
   database = null
   if (offen) {
@@ -5076,7 +5079,7 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
       notes: [], protocol: null, database,
     }
     await markBarrier(barrier, at, barrierText)
-    return [...consentRule === 'now' ? await keepConsent(consent) : [], ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
+    return [...consentRule === 'now' ? await keepConsent(consent) : [], ...await keepSerials(serials), ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
   }
 
   // Fall 2: neu aufbauen. Scheitert er, ist nichts verloren - die wiederhergestellte db.json
@@ -5091,7 +5094,7 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
   database = rebuilt.database
   if (!database) openProblem = 'nach dem Wiederherstellen nicht wieder geöffnet'
   else await markBarrier(barrier, at, barrierText)
-  return rebuilt.state === 'failed' ? [rebuilt.message] : [...rebuilt.notes, ...await keepConsent(consent), ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
+  return rebuilt.state === 'failed' ? [rebuilt.message] : [...rebuilt.notes, ...await keepConsent(consent), ...await keepSerials(serials), ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
 }
 
 // Gesperrte Dokumente beim Einspielen (#802, Entwurf 11.3, `keepLocked` in retention.ts). Lässt sich die bisherige
@@ -5119,6 +5122,28 @@ async function keepLockedAfter(locked: readonly LockedRow[]): Promise<string[]> 
     return kept > 0 ? [keptLockedNote(kept)] : []
   } catch (err) {
     return [`Dokumente in der Aufbewahrungsfrist ließen sich nach dem Einspielen nicht übernehmen: ${messageOf(err)}`]
+  }
+}
+
+// Belegnummern beim Einspielen (#802, Durchsicht Daten D1, Muster `consentNow`/`keepConsent`): Der Zähler steht in der
+// Datenbank und käme mit dem eingespielten Stand zurück; ohne Angleich vergäbe Mietfuchs seither vergebene Nummern noch
+// einmal. Lässt sich der bisherige Stand nicht lesen (Rettungsfall), gilt der eingespielte. Beides wirft nie.
+async function serialNow(): Promise<number> {
+  try {
+    const current = stockDatabase()
+    return current ? await current.read((db) => serialFloor(db)) : 1
+  } catch (err) {
+    console.error(`Die Belegnummern ließen sich vor dem Einspielen nicht lesen: ${messageOf(err)}`)
+    return 1
+  }
+}
+async function keepSerials(floor: number): Promise<string[]> {
+  try {
+    const restored = database
+    if (restored) await restored.write((db) => raiseSerialCounter(db, floor))
+    return []
+  } catch (err) {
+    return [`Die Belegnummern ließen sich nach dem Einspielen nicht angleichen: ${messageOf(err)}`]
   }
 }
 

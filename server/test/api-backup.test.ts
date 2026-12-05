@@ -1026,3 +1026,21 @@ test('Wiederherstellen: auch wenn sich die Datenbank nicht öffnen lässt; die a
     fs.rmSync(dataDir, { recursive: true, force: true })
   }
 })
+
+// #802, Durchsicht Daten D1: Der Zähler der Belegnummern steht in der Datenbank. Spielt man einen älteren Stand ein,
+// darf eine seither vergebene Nummer nicht noch einmal vergeben werden.
+const note = async (s: Server, title: string): Promise<number | null> =>
+  (await s.api<{ serial: number | null }>('/api/documents', { method: 'POST', body: JSON.stringify({ kind: 'notiz', date: '2025-01-01', title, text: title }) })).serial
+
+test('Backup: nach dem Einspielen eines älteren Stands vergibt Mietfuchs keine Belegnummer zweimal', async () => {
+  const s = await startServer()
+  try {
+    assert.equal(await note(s, 'eins'), 1)
+    const backup = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+    assert.equal(await note(s, 'zwei'), 2)
+    assert.equal((await restore(s, backup)).status, 200)
+    assert.equal(await note(s, 'drei'), 3)
+  } finally {
+    s.stop()
+  }
+})
