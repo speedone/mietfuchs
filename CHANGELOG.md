@@ -6,6 +6,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Mieterhöhung: Zu- und Abschläge für Merkmale der Wohnung
+  ([#831](https://github.com/speedone/mietfuchs/issues/831)). Im Fenster „Mieterhöhung“ tragen Sie unter der
+  Vergleichsmiete je Merkmal einen Zu- oder Abschlag in Prozent oder in Euro je m² ein; die Rechnung leitet daraus die
+  Vergleichsmiete je m² her, und das Schreiben nennt Ausgangswert, jedes Merkmal und das Ergebnis. Ein Merkmal, das
+  der Mieter auf eigene Kosten geschaffen hat, bleibt außer Betracht, außer Sie haben ihm die Kosten erstattet; das
+  Schreiben sagt es in einem Satz. Ohne Merkmale bleiben Rechnung und Schreiben, wie sie waren.
+
 ## [0.21.0] – 2026-12-05
 
 ### Behoben

@@ -44,6 +44,13 @@ Kurzfassung steht im [README](../README.md#funktionen).
    wählst du je Wohnung unter „Aus deinem Bestand“ eine deiner übrigen vermieteten Wohnungen, auch
    aus anderen Objekten: Mietfuchs übernimmt Anschrift, Geschoss, Fläche und die Kaltmiete je m² des
    laufenden Monats. Jede Angabe lässt sich ändern, und ob die Wohnung vergleichbar ist, entscheidest du.
+   Weicht die Wohnung von den Wohnungen ab, aus denen die Vergleichsmiete stammt, trägst du im
+   Fenster je Merkmal einen Zu- oder Abschlag ein, in Prozent des Ausgangswerts (je Merkmal auf den
+   Cent zugunsten des Mieters gerundet) oder in Euro je m² (§ 558 Abs. 2 Satz 1 BGB). Ein Merkmal,
+   das der Mieter auf eigene Kosten geschaffen hat, bleibt außer Betracht, außer du hast ihm die
+   Kosten erstattet (BGH VIII ZR 315/09, VIII ZR 52/18); auch der Ausgangswert muss die Wohnung ohne
+   diese Ausstattung betreffen. Das Schreiben nennt Ausgangswert, jedes Merkmal und das Ergebnis.
+   Ohne Merkmale rechnet Mietfuchs mit dem eingegebenen Wert wie bisher.
    Ab dem zweiten Objekt wählst du im **Cockpit** im Feld „Objekt“ zwischen dem gewählten und allen
    Objekten: je Objekt Zeitraum, Stand der Abrechnung, offene Punkte und nächste Frist, darunter
    „Demnächst fällig“ über alle Objekte. Wer ein Objekt hat, sieht davon nichts.

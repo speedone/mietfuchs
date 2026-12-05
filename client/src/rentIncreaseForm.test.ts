@@ -1,7 +1,7 @@
 // Formularlogik des Seitenfensters „Mieterhöhung“ (#191, PR 2): Vorgaben, Rumpf der Rechnung, Meldungen, Zustand als Wort.
 import { describe, expect, it } from 'vitest'
 import type { Property, Tenancy, Unit } from './types'
-import { RENT_INCREASE_STATE_BADGES, RENT_INCREASE_STATE_LABELS, rentCapOptions, tenancyGap, keptValue, rentIncreaseKindOptions, rentIncreaseRequest, rentIncreaseStart, type RentIncreaseValue } from './rentIncreaseForm'
+import { FEATURES_HINT, RENT_INCREASE_STATE_BADGES, RENT_INCREASE_STATE_LABELS, emptyFeature, featureDirectionOptions, featureKindOptions, rentCapOptions, tenancyGap, keptValue, rentIncreaseKindOptions, rentIncreaseRequest, rentIncreaseStart, type RentIncreaseValue } from './rentIncreaseForm'
 
 const tenancy = (over: Partial<Tenancy> = {}): Tenancy => ({
   id: 't1', unitId: 'u1', tenantName: 'Becker', persons: 1, personHistory: [], start: '2020-01-01', end: null, prepayments: [], prepaymentOverrides: {},
@@ -114,5 +114,58 @@ describe('Mieterhöhung: Durchsicht K1, K2', () => {
     expect('body' in same && same.body.fromIndex).toEqual({ month: '2014-12', value: 106.6, base: 2020 })
     const given = rentIncreaseRequest({ ...v, fromBase: '2015' }, { stepBase: 2015 })
     expect('body' in given && given.body.fromIndex?.base).toBe(2015)
+  })
+})
+
+describe('Mieterhöhung: Merkmale mit Zu- und Abschlag (#831)', () => {
+  const start = (over: Partial<RentIncreaseValue> = {}): RentIncreaseValue => ({ ...rentIncreaseStart(tenancy(), unit, property), comparison: '9,00', ...over })
+  it('beginnt ohne Merkmale; ohne Merkmale und mit leerer Zeile geht nichts davon an den Server', () => {
+    expect(start().features).toEqual([])
+    const none = rentIncreaseRequest(start())
+    expect('body' in none && 'features' in none.body).toBe(false)
+    const blank = rentIncreaseRequest(start({ features: [emptyFeature()] }))
+    expect('body' in blank && 'features' in blank.body).toBe(false)
+  })
+  it('liest Prozent mit bis zu zwei Nachkommastellen und Euro je m², das Vorzeichen aus Zuschlag oder Abschlag', () => {
+    const r = rentIncreaseRequest(start({ features: [
+      { ...emptyFeature(), label: ' Bad 2024 modernisiert ', direction: 'surcharge', kind: 'percent', amount: '2,5' },
+      { ...emptyFeature(), label: 'Einfachverglasung', direction: 'deduction', kind: 'perM2', amount: '0,30' },
+      { ...emptyFeature(), label: 'Bad vom Mieter', direction: 'surcharge', kind: 'percent', amount: '10', byTenant: true },
+    ] }))
+    expect('body' in r && r.body.features).toEqual([
+      { label: 'Bad 2024 modernisiert', kind: 'percent', amount: 250, byTenant: false },
+      { label: 'Einfachverglasung', kind: 'perM2', amount: -30, byTenant: false },
+      { label: 'Bad vom Mieter', kind: 'percent', amount: 1000, byTenant: true },
+    ])
+  })
+  it('meldet halbe Zeilen und unlesbare Werte am Feld der Zeile', () => {
+    const r = rentIncreaseRequest(start({ features: [
+      { ...emptyFeature(), label: '', amount: '5' },
+      { ...emptyFeature(), label: 'Aufzug', amount: '' },
+      { ...emptyFeature(), label: 'Lärm', amount: '2,555' },
+      { ...emptyFeature(), label: 'Garten', kind: 'perM2', amount: 'viel' },
+      { ...emptyFeature(), label: 'Keller', amount: '0' },
+    ] }))
+    expect('problems' in r && r.problems.map((p) => p.field)).toEqual(['features.0.label', 'features.1.amount', 'features.2.amount', 'features.3.amount', 'features.4.amount'])
+    expect('problems' in r && r.problems[0]?.text).toMatch(/^Merkmal 1, Bezeichnung: /)
+  })
+  it('nur bei der Vergleichsmiete; bei der Indexmiete bleiben die Merkmale im Fenster, gehen aber nicht mit', () => {
+    const r = rentIncreaseRequest(start({ kind: 'index', features: [{ ...emptyFeature(), label: 'Balkon', amount: '5' }] }))
+    expect('problems' in r || 'features' in r.body).toBe(false)
+  })
+  it('vom Mieter geschaffen: der Wert darf fehlen und geht als 0 mit (Durchsicht S3)', () => {
+    const r = rentIncreaseRequest(start({ features: [{ ...emptyFeature(), label: 'Bad', amount: '', byTenant: true }] }))
+    if (!('body' in r)) throw new Error(JSON.stringify(r.problems))
+    expect(r.body.features).toEqual([{ label: 'Bad', kind: 'percent', amount: 0, byTenant: true }])
+    const typed = rentIncreaseRequest(start({ features: [{ ...emptyFeature(), label: 'Bad', amount: 'viel', byTenant: true }] }))
+    expect('problems' in typed && typed.problems.map((p) => p.field)).toEqual(['features.0.amount'])
+  })
+  it('der Hinweis sagt, dass auch der Ausgangswert die Wohnung ohne die Ausstattung des Mieters betrifft (Durchsicht S2)', () => {
+    expect(FEATURES_HINT).toMatch(/Ausgangswert[^.]*ohne/)
+    expect(FEATURES_HINT).toMatch(/prüft Mietfuchs nicht/)
+  })
+  it('Auswahllisten enthalten jeden möglichen Wert', () => {
+    expect(featureDirectionOptions().map((o) => o.value)).toEqual(['surcharge', 'deduction'])
+    expect(featureKindOptions().map((o) => o.value)).toEqual(['percent', 'perM2'])
   })
 })

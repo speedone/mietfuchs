@@ -186,6 +186,8 @@ export const practiceObjectionEndOfMonth: LawParam<boolean, 'eventDate'> = {
 // **Rundung der neuen Miete** (#191, Entwurf R11, Recherche O1). Gesetz und BGH regeln keine Rundung; gerechnet wird
 // exakt im Verhältnis und die neue Miete auf den Cent abgerundet, bei Erhöhung wie bei Senkung. So liegt sie nie über
 // dem Zulässigen bzw. Geschuldeten (kein Nachteil des Mieters, § 557b Abs. 5, § 558 Abs. 6 BGB). Eine Auslegung.
+// Dieselbe Regel gilt für Zu- und Abschläge in Prozent des Ausgangswerts (#831): je Merkmal auf den Cent abgerundet, ein
+// Zuschlag also ab, ein Abschlag auf; § 558 Abs. 2 BGB regelt auch dort keine Rundung, ebenfalls eine Auslegung.
 export const practiceRentIncreaseRounding: LawParam<'floor-cent', 'eventDate'> = {
   id: 'practice.rent-increase-rounding',
   title: 'Rundung der neuen Miete',

@@ -20,7 +20,7 @@ import DisclosureButton from './DisclosureButton'
 import { useConfirm, useToast } from './feedback'
 import { useSaving } from '../useSaving'
 import { monthLabel } from '../monthText'
-import { RENT_CAP_HINT, RENT_INCREASE_STATE_BADGES, RENT_INCREASE_STATE_LABELS, rentCapOptions, rentIncreaseKindOptions, rentIncreaseRequest, rentIncreaseStart, keptValue, tenancyGap, type RentIncreaseValue, type RentTenancyField } from '../rentIncreaseForm'
+import { FEATURES_HINT, emptyFeature, featureDirectionOptions, featureKindOptions, type RentFeatureValue, RENT_CAP_HINT, RENT_INCREASE_STATE_BADGES, RENT_INCREASE_STATE_LABELS, rentCapOptions, rentIncreaseKindOptions, rentIncreaseRequest, rentIncreaseStart, keptValue, tenancyGap, type RentIncreaseValue, type RentTenancyField } from '../rentIncreaseForm'
 import { CURRENT_INDEX_BASE, RENT_KIND_LABELS } from '../rentKindForm'
 import Drawer from './Drawer'
 import Field from './Field'
@@ -350,7 +350,53 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
             <input value={value.requested} inputMode="decimal" onChange={(e) => set('requested', e.target.value)} />
           </Field>
         </div>
-      ) : (
+      ) : null}
+      {comparison && (
+        <fieldset className="grid gap-2">
+          <legend><Term id="rentFeatures">Merkmale der Wohnung</Term></legend>
+          <p className="m-0">{FEATURES_HINT}</p>
+          {value.features.map((f, i) => {
+            const setF = (patch: Partial<RentFeatureValue>) => set('features', value.features.map((x, k) => (k === i ? { ...x, ...patch } : x)))
+            return (
+              <div key={i} className="field-grid" data-feature={i}>
+                <Field label={`Merkmal ${i + 1}`} {...errors.field(`features.${i}.label`)}>
+                  <input value={f.label} required placeholder="z. B. Balkon" onChange={(e) => setF({ label: e.target.value })} />
+                </Field>
+                <Field label="Zu- oder Abschlag">
+                  <select value={f.direction} onChange={(e) => {
+                    const found = featureDirectionOptions().find((o) => o.value === e.target.value)
+                    if (found) setF({ direction: found.value })
+                  }}>
+                    {featureDirectionOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                </Field>
+                <Field label="Wert" {...errors.field(`features.${i}.amount`)}>
+                  <input value={f.amount} required={!f.byTenant} inputMode="decimal" placeholder={f.kind === 'percent' ? 'z. B. 5' : 'z. B. 0,30'} onChange={(e) => setF({ amount: e.target.value })} />
+                </Field>
+                <Field label="Einheit">
+                  <select value={f.kind} onChange={(e) => {
+                    const found = featureKindOptions().find((o) => o.value === e.target.value)
+                    if (found) setF({ kind: found.value })
+                  }}>
+                    {featureKindOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                </Field>
+                <label className="checkline">
+                  <input type="checkbox" checked={f.byTenant} onChange={(e) => setF({ byTenant: e.target.checked })} />
+                  <span>Vom Mieter auf eigene Kosten geschaffen (bleibt außer Betracht)</span>
+                </label>
+                <button type="button" className="btn ghost" onClick={() => set('features', value.features.filter((_, k) => k !== i))}>
+                  Merkmal entfernen<span className="sr-only"> {i + 1}</span>
+                </button>
+              </div>
+            )
+          })}
+          <div>
+            <button type="button" className="btn secondary" onClick={() => set('features', [...value.features, emptyFeature()])}>+ weiteres Merkmal</button>
+          </div>
+        </fieldset>
+      )}
+      {comparison ? null : (
         <div className="field-grid">
           <MonthField label={<><Term id="indexRent">Ausgangsindex</Term>, Monat</>} value={value.fromMonth} placeholder="laut Staffel" onChange={(v) => set('fromMonth', v)} {...errors.field('fromMonth')} />
           <Field label="Ausgangsindex, Wert" {...errors.field('fromValue')}>

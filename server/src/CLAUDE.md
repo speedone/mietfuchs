@@ -1078,6 +1078,9 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   `bgb.rent-increase-consent`, `bgb.index-rent`, `bgb.staggered-rent` (Wortlaut am 20.11.2026 gelesen, `checked`),
   `practice.rent-increase-rounding` (abrunden auf den Cent, Auslegung) und `practice.vpi-series` (Tabelle 61111-0002,
   Basis 2020). Einen Postlauf trägt das Register nicht (kein belastbarer Beleg; offener Punkt im Entwurf).
+  `bgb.tenant-fixtures-excluded` (#831, BGH VIII ZR 52/18, amtlicher Volltext gelesen, `checked`; Ausnahme nur die
+  Erstattung durch den Vermieter, eine Vereinbarung für künftige Erhöhungen ist nach Rn. 21 bis 23 ohne Bedeutung, gegen
+  VIII ZR 315/09 Rn. 13; abgefragt nur, wenn ein Merkmal vom Mieter geschaffen ist).
 - **Lexikon**: `comparisonRent`, `rentCap` (wo die Länder ihre Verordnungen veröffentlichen, ohne Gemeindeliste),
   `indexRent`, `staggeredRent`, `rentIncreaseRequest`, `consentPeriod`; Beispiele in glossary-mieterhoehung.test.ts.
 - **Rechnung** ([rentIncrease.ts](rentIncrease.ts), rein wie prepaymentSteps.ts): `planRentIncrease` für `comparison`
@@ -1092,6 +1095,19 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   Ausgangsmiete kommt hinzu. Fristen nach § 558b mit `deadlineOnWorkday` nur für den Beginn der Klage (O2). Indexwerte
   nur aus der Reihe von `practice.vpi-series`, der neue Wert vor dem Zugangsmonat; nach einer Modernisierungsstufe
   gesperrt (nicht recherchiert). Exakt mit BigInt, `floor-cent`. Jede Zahl mit `law()` und Protokoll (`legalValues`).
+- **Merkmale der Wohnung** (#831, `featuresOf` in rentIncrease.ts): `RentIncreaseRequest.features` (höchstens 20,
+  Bezeichnung 1 bis 120 Zeichen, `amount` ganzzahlig ungleich 0 mit Vorzeichen: Hundertstel Prozent bis 100 % oder Cent
+  je m²; nur bei `comparison`, sonst 400). Die eingegebene Vergleichsmiete ist der **Ausgangswert**; Prozent beziehen
+  sich auf ihn und werden je Merkmal mit `floor-cent` gerundet (Zuschlag ab, Abschlag auf, beides zugunsten des
+  Mieters), die Summe ist die Vergleichsmiete je m² (ganze Cent, damit die Formel im Schreiben aufgeht). `byTenant`
+  zählt nie (`centsPerM2: null`), mit Satz und Registerwert. Ergibt die Summe 0 oder weniger, ist das eine fehlende
+  Angabe (`incomplete`, `comparisonRent`). `RentComparisonDerivation` trägt `baseCentsPerM2` und `features` nur mit
+  Merkmalen: **Ohne Merkmale ist der Plan byte-gleich wie vorher** (rent-increase-merkmale.test.ts), ebenso das
+  Schreiben (`featureParagraph` in client/src/rentIncreaseLetter.ts gibt dann `null`). Mit gezählten Merkmalen belegt
+  das Begründungsmittel im Schreiben den Ausgangswert, ein eigener Absatz danach die Herleitung; nur vom Mieter
+  Geschaffenes ergibt einen Satz ohne Zu- und Abschläge. Die Merkmale stehen im Rumpf und frieren mit `basis.request`
+  ein (keine Migration); der Versand rechnet mit ihnen neu. Kappungsgrenze und Fristen bleiben unberührt. § 558 Abs. 2
+  Satz 1 BGB am 05.12.2026 gelesen.
 - **Route** `POST /api/tenancies/:id/rent-increase/plan` (Eingaben im Rumpf, `rentIncreaseRequestOf` prüft sie, 400 mit
   Satz): rechnet über `readStock` mit `today()`, nur lesend (`readData`, kein Satz im Verlauf). Den Betriebskostenanteil
   einer Inklusivmiete schlägt sie nicht vor: Die Abrechnung führt den Inklusivanteil nur je Position und Objekt, nicht je

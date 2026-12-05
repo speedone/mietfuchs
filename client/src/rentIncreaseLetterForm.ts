@@ -129,9 +129,13 @@ export function rentLetterInput(v: RentLetterValue, kind: RentIncreaseKind, send
   return 'letter' in checked ? { body: checked.letter } : { problems }
 }
 
+// Ab hier gilt ein Zu- oder Abschlag als ungewöhnlich groß (Durchsicht K6); eine Grenze von Mietfuchs, keine des Gesetzes.
+const FEATURE_PLAUSIBLE_PERCENT = 30
+
 // Hinweise, die nichts sperren: ein alter Mietspiegel (S5), eine verlangte Miete je m² über dem Oberwert der Spanne eines
 // genannten Mietspiegels (Durchsicht S2) oder über der niedrigsten Vergleichswohnung (M7, verbreitete Praxis,
-// Rechtsfolge umstritten). Je m² zählt die Miete ohne enthaltene Betriebskosten.
+// Rechtsfolge umstritten). Je m² zählt die Miete ohne enthaltene Betriebskosten. Bei Merkmalen (#831): Zuschläge auf
+// Gutachten oder Mietdatenbank und Zu- oder Abschläge über FEATURE_PLAUSIBLE_PERCENT des Ausgangswerts.
 export function rentLetterWarnings(letter: RentIncreaseLetterInput, plan: RentIncreasePlan | null, today: string): string[] {
   const out: string[] = []
   const cmp = plan?.comparison
@@ -147,6 +151,22 @@ export function rentLetterWarnings(letter: RentIncreaseLetterInput, plan: RentIn
     const lowest = Math.min(...letter.comparables.map((c) => c.centsPerM2))
     const net = plan.newCents - (cmp.operatingCostsCents ?? 0)
     if (net > lowest * cmp.areaM2) out.push(`Die verlangte Miete liegt über der niedrigsten Miete der Vergleichswohnungen (${fmtEuro(lowest)} je m²). Ob drei Vergleichswohnungen eine höhere Miete tragen, ist umstritten; sicher ist eine Miete bis zur niedrigsten.`)
+  }
+  const base = cmp?.baseCentsPerM2
+  const counted = (cmp?.features ?? []).flatMap((f) => (f.centsPerM2 === null ? [] : [{ label: f.label, cents: f.centsPerM2 }]))
+  // Durchsicht S1: Gutachten und Mietdatenbank nennen die Vergleichsmiete der Wohnung selbst, mit ihren Merkmalen.
+  if ((letter.justification === 'expert' || letter.justification === 'database') && counted.some((f) => f.cents > 0)) {
+    const [source, it] = letter.justification === 'expert' ? ['Ein Gutachten', 'es'] : ['Die Auskunft einer Mietdatenbank', 'sie']
+    out.push(`${source} nennt die Vergleichsmiete der Wohnung selbst, mit ihren Merkmalen. Zuschläge darüber hinaus trägt ${it} nicht; lassen Sie die Merkmale dort berücksichtigen und tragen Sie das Ergebnis ohne Zuschlag ein.`)
+  }
+  // Durchsicht K6: ungewöhnlich große Zu- oder Abschläge, je Merkmal oder zusammen; die Grenze von 30 % setzt Mietfuchs.
+  if (base !== undefined && base > 0 && counted.length > 0) {
+    const big = counted.filter((f) => Math.abs(f.cents) * 100 > base * FEATURE_PLAUSIBLE_PERCENT)
+    const sum = counted.reduce((s, f) => s + f.cents, 0)
+    if (big.length > 0 || Math.abs(sum) * 100 > base * FEATURE_PLAUSIBLE_PERCENT) {
+      const which = big.length > 0 ? `bei ${big.map((f) => `„${f.label}“`).join(', ')}` : 'zusammen'
+      out.push(`Die Zu- und Abschläge betragen ${which} mehr als ${FEATURE_PLAUSIBLE_PERCENT} % des Ausgangswerts. Das ist ungewöhnlich viel; prüfen Sie, ob der Ausgangswert Wohnungen wie diese beschreibt, und die Merkmale.`)
+    }
   }
   return out
 }

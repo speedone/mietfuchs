@@ -38,6 +38,27 @@ test('Hinweise: alter Mietspiegel, Miete über der niedrigsten Vergleichswohnung
   expect(rentLetterWarnings(letter, { ...plan, newCents: 60600 }, '2026-11-20')).toEqual([])
 })
 
+test('Hinweise zu Merkmalen: Zuschläge auf Gutachten oder Mietdatenbank, mehr als 30 % (Durchsicht S1, K6)', () => {
+  const ok = rentLetterInput(ready, 'comparison')
+  if (!('body' in ok)) throw new Error('Rumpf erwartet')
+  const withFeatures = (features: { label: string; centsPerM2: number | null; amount: number }[], centsPerM2: number): RentIncreasePlan => ({ ...PLAN_BASE, newCents: centsPerM2 * 60, comparison: { centsPerM2, areaM2: 60, rentCents: centsPerM2 * 60, operatingCostsCents: null, limitCents: centsPerM2 * 60, baseCentsPerM2: 1000, features: features.map((f) => ({ ...f, kind: 'percent' as const, byTenant: f.centsPerM2 === null })) } })
+  const plus5 = withFeatures([{ label: 'Balkon', amount: 500, centsPerM2: 50 }], 1050)
+  const expert = { ...ok.body, survey: null, justification: 'expert' as const, expert: { name: 'Dr. Muster', date: '2026-10-01' } }
+  expect(rentLetterWarnings(expert, plus5, '2026-11-20').join(' ')).toMatch(/Gutachten.*nennt die Vergleichsmiete der Wohnung selbst.*Zuschläge darüber hinaus trägt (es|sie) nicht/)
+  const database = { ...ok.body, survey: null, justification: 'database' as const, database: { name: 'Datenbank Musterstadt', date: '2026-10-01' } }
+  expect(rentLetterWarnings(database, plus5, '2026-11-20').join(' ')).toMatch(/Mietdatenbank.*nennt die Vergleichsmiete der Wohnung selbst/)
+  // Nur Abschläge oder nur vom Mieter Geschaffenes: kein Hinweis; beim Mietspiegel auch nicht.
+  expect(rentLetterWarnings(expert, withFeatures([{ label: 'Lärm', amount: -500, centsPerM2: -50 }], 950), '2026-11-20')).toEqual([])
+  expect(rentLetterWarnings(expert, withFeatures([{ label: 'Bad', amount: 500, centsPerM2: null }], 1000), '2026-11-20')).toEqual([])
+  expect(rentLetterWarnings({ ...ok.body, survey: null }, plus5, '2026-11-20')).toEqual([])
+  // Mehr als 30 % des Ausgangswerts, je Merkmal oder zusammen.
+  const survey = { ...ok.body, survey: null }
+  expect(rentLetterWarnings(survey, withFeatures([{ label: 'Penthouse', amount: 3100, centsPerM2: 310 }], 1310), '2026-11-20').join(' ')).toMatch(/mehr als 30 % des Ausgangswerts/)
+  expect(rentLetterWarnings(survey, withFeatures([{ label: 'A', amount: 2000, centsPerM2: 200 }, { label: 'B', amount: 1100, centsPerM2: 110 }], 1310), '2026-11-20').join(' ')).toMatch(/mehr als 30 % des Ausgangswerts/)
+  expect(rentLetterWarnings(survey, withFeatures([{ label: 'A', amount: 3000, centsPerM2: 300 }], 1300), '2026-11-20')).toEqual([])
+  expect(rentLetterWarnings(survey, withFeatures([{ label: 'A', amount: -3100, centsPerM2: -310 }], 690), '2026-11-20').join(' ')).toMatch(/mehr als 30 %/)
+})
+
 test('Antworten je Stand: Index nur zurücknehmen, nach Ablehnung noch zustimmen, Entwurf keine', () => {
   expect(rentIncreaseDecisions({ kind: 'comparison', status: 'draft' })).toEqual([])
   expect(rentIncreaseDecisions({ kind: 'comparison', status: 'sent' })).toEqual(['agreed', 'partial', 'refused', 'withdrawn'])

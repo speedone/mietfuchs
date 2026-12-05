@@ -427,6 +427,22 @@ export const GLOSSARY = {
     norm: '§ 558 Abs. 1, 2, 3, § 558a BGB; BGH, Urteil vom 18.11.2015, VIII ZR 266/14 (tatsächliche Wohnfläche)',
     needed: 'Wenn Sie die Kaltmiete eines Mietverhältnisses mit Miete „nach Vertrag“ erhöhen wollen. Mietfuchs ermittelt die Vergleichsmiete nicht; Sie entnehmen sie dem Mietspiegel Ihrer Gemeinde, einem Gutachten oder drei vergleichbaren Wohnungen. Bei einer Staffelmiete ist die Erhöhung bis zur Vergleichsmiete bis zur letzten Stufe ausgeschlossen, bei einer Indexmiete ganz. Damit die Fristen stimmen, tragen Sie unter Stammdaten am Mietverhältnis die Art der Miete und je Stufe der Kaltmiete ihre Art ein.',
   },
+  // #831: Zu- und Abschläge für Merkmale. § 558 Abs. 2 Satz 1 BGB am 05.12.2026 gelesen; BGH VIII ZR 315/09 über den
+  // Leitsatz (Register bgb.tenant-fixtures-excluded). Beispiel nachgerechnet in glossary-mieterhoehung.test.ts.
+  rentFeatures: {
+    topic: 'tenants',
+    title: 'Merkmale der Wohnung',
+    short: `Weicht die Wohnung in Ausstattung, Beschaffenheit oder Lage von den Wohnungen ab, aus denen die Vergleichsmiete stammt, setzen Sie je Merkmal einen Zuschlag oder Abschlag an, in Prozent oder in Euro je m². Was der Mieter auf eigene Kosten geschaffen hat, bleibt außer Betracht.`,
+    more: [
+      `Das Gesetz nennt für die Vergleichsmiete Art, Größe, Ausstattung, Beschaffenheit und Lage einschließlich der energetischen Ausstattung und Beschaffenheit. Viele Mietspiegel geben dafür eigene Zu- und Abschläge an; Mietfuchs rechnet sie, ermittelt sie aber nicht.`,
+      `Prozente beziehen sich auf den Ausgangswert und werden je Merkmal auf den Cent zugunsten des Mieters gerundet. Das Schreiben nennt Ausgangswert, jedes Merkmal und das Ergebnis.`,
+      `Eine Ausstattung, die der Mieter auf eigene Kosten eingebaut hat, etwa Bad, Heizung oder Küche, zählt nach dem BGH auf Dauer nicht, außer der Vermieter hat die Kosten erstattet. Eine Vereinbarung im Mietvertrag, die sie dem Vermieter zurechnet, ändert daran nichts. Das Schreiben nennt sie als außer Betracht geblieben.`,
+      `Auch der Ausgangswert muss die Wohnung ohne diese Ausstattung betreffen: Ordnen Sie die Wohnung im Mietspiegel so ein, als fehlte sie, etwa ohne Einbauküche oder mit dem Bad, das Sie selbst gestellt haben.`,
+    ],
+    example: `Ausgangswert 9,00 € je m², Zuschlag 5 % für den Balkon, also 0,45 €, Abschlag 0,30 € für Einfachverglasung: 9,15 € je m², bei 60 m² also 549,00 €. Das vom Mieter eingebaute Bad bleibt außer Betracht.`,
+    norm: '§ 558 Abs. 2 Satz 1 BGB; BGH, Urteile vom 07.07.2010, VIII ZR 315/09, und vom 24.10.2018, VIII ZR 52/18 (vom Mieter geschaffene Ausstattung)',
+    needed: 'Wenn die Wohnung Merkmale hat, für die Ihr Mietspiegel oder Ihre Begründung einen Zu- oder Abschlag vorsieht. Im Fenster „Mieterhöhung“ tragen Sie den Ausgangswert als Vergleichsmiete je m² ein und darunter die Merkmale. Ohne Merkmale rechnet Mietfuchs mit dem eingegebenen Wert.',
+  },
   rentCap: {
     topic: 'tenants',
     title: 'Kappungsgrenze',

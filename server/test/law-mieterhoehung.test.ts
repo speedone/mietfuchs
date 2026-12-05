@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
 import { LAW_PARAMS } from '../../shared/law/params.ts'
-import { bgbIndexRent, bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbRentSurveyUpdateYears, bgbStaggeredRent } from '../../shared/law/bgb-betrkv.ts'
+import { bgbIndexRent, bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbRentSurveyUpdateYears, bgbStaggeredRent, bgbTenantFixturesExcluded } from '../../shared/law/bgb-betrkv.ts'
 import { practiceRentIncreaseRounding, practiceVpiSeries } from '../../shared/law/practice.ts'
 
 test('Mieterhöhung: die Werte des Registers nach dem Wortlaut (§§ 557a, 557b, 558, 558b BGB)', () => {
@@ -17,6 +17,7 @@ test('Mieterhöhung: die Werte des Registers nach dem Wortlaut (§§ 557a, 557b,
   assert.deepEqual(valueAt(bgbStaggeredRent, LAW_AS_OF), { minMonths: 12 })
   assert.equal(valueAt(bgbRentSurveyUpdateYears, LAW_AS_OF), 2, 'PR 3: Alter eines Mietspiegels (§ 558d Abs. 2 Satz 1 BGB)')
   assert.equal(valueAt(practiceRentIncreaseRounding, LAW_AS_OF), 'floor-cent')
+  assert.equal(valueAt(bgbTenantFixturesExcluded, LAW_AS_OF), true, '#831: vom Mieter geschaffene Ausstattung (VIII ZR 315/09)')
   assert.deepEqual(valueAt(practiceVpiSeries, LAW_AS_OF), { table: '61111-0002', base: 2020 })
 })
 

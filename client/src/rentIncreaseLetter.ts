@@ -14,7 +14,7 @@
 //   nirgends als Zustimmung (S8). Dazu eine Zustimmungserklärung zum Zurücksenden.
 // - Indexmiete (§ 557b BGB): beide Indexwerte mit Monat und Basis, bisherige und neue Miete, Änderung in Euro, ab Monat.
 // - Frei ist nur der Zusatzabsatz; alle Pflichtangaben stehen fest.
-import type { RentIncreaseBasis, RentSurveyInfo } from './types'
+import type { RentComparisonDerivation, RentIncreaseBasis, RentSurveyInfo } from './types'
 import type { LabeledRow } from './letterView'
 import { infoRows } from './letterView'
 import { fmtDate, fmtEuro } from './api'
@@ -48,6 +48,24 @@ function surveyLines(s: RentSurveyInfo, qualified: boolean): string {
   const range = s.rangeLowCentsPerM2 !== null && s.rangeHighCentsPerM2 !== null ? ` Die Spanne dieses Feldes reicht von ${fmtEuro(s.rangeLowCentsPerM2)} bis ${fmtEuro(s.rangeHighCentsPerM2)} je m².` : ''
   const where = s.availableAt !== '' ? ` Der Mietspiegel ist allgemein zugänglich: ${s.availableAt}.` : ' Der Mietspiegel liegt diesem Schreiben bei.'
   return `${qualified ? 'qualifizierten ' : ''}Mietspiegel „${s.name}“ (Stand ${monthLabel(s.asOf)}). Darin ist die Wohnung einzuordnen in: ${s.field}.${range}${where}`
+}
+
+const signedPerM2 = (cents: number): string => `${cents >= 0 ? '+' : '−'} ${fmtEuro(Math.abs(cents))} je m²`
+const percentText = (hundredths: number): string => `${(Math.abs(hundredths) / 100).toLocaleString('de-DE', { maximumFractionDigits: 2 })} %`
+
+// Der Absatz zur Herleitung der Vergleichsmiete aus Ausgangswert und Merkmalen (#831), `null` ohne Merkmale.
+export function featureParagraph(cmp: RentComparisonDerivation): string | null {
+  const features = cmp.features ?? []
+  if (features.length === 0 || cmp.baseCentsPerM2 === undefined) return null
+  const counted = features.flatMap((f) => (f.centsPerM2 === null ? [] : [{ ...f, centsPerM2: f.centsPerM2 }]))
+  const own = features.filter((f) => f.centsPerM2 === null).map((f) => `„${f.label}“`).join(', ')
+  const parts = counted.map((f) => `${f.amount > 0 ? 'Zuschlag' : 'Abschlag'} für „${f.label}“ ${f.kind === 'percent' ? `${percentText(f.amount)}, also ` : ''}${signedPerM2(f.centsPerM2)}`)
+  // Durchsicht S2: nur, was Mietfuchs weiß; ob der Ausgangswert die Wohnung ohne diese Ausstattung trifft, prüft er nicht.
+  if (parts.length === 0) return `Bei der ortsüblichen Vergleichsmiete von ${fmtEuro(cmp.centsPerM2)} je m² bleibt außer Betracht, was Sie auf eigene Kosten geschaffen haben: ${own}.`
+  const ownText = own !== '' ? ` Außer Betracht bleibt, was Sie auf eigene Kosten geschaffen haben: ${own}.` : ''
+  // Durchsicht K1: Prozente sind je Merkmal zugunsten des Mieters auf den Cent gerundet (practice.rent-increase-rounding).
+  const roundingText = counted.some((f) => f.kind === 'percent') ? ' Zu- und Abschläge in Prozent sind zu Ihren Gunsten auf den Cent gerundet.' : ''
+  return `Die ortsübliche Vergleichsmiete von ${fmtEuro(cmp.centsPerM2)} je m² ergibt sich aus dem Ausgangswert von ${fmtEuro(cmp.baseCentsPerM2)} je m² mit Zu- und Abschlägen für Merkmale der Wohnung (§ 558 Abs. 2 BGB): ${parts.join('; ')}.${roundingText}${ownText}`
 }
 
 export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetterView {
@@ -90,17 +108,31 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
       if (cmp) paragraphs.push(`Zum Vergleich: Die ortsübliche Vergleichsmiete von ${fmtEuro(cmp.centsPerM2)} je m² ergibt für ${area(m2)} ${fmtEuro(cmp.rentCents)}, zuzüglich der enthaltenen Betriebskosten von ${fmtEuro(operating)} also ${fmtEuro(cmp.limitCents)}. Die verlangte Miete von ${fmtEuro(next)} liegt nicht darüber.`)
     }
     const l = b.letter
-    const rate = cmp ? fmtEuro(cmp.centsPerM2) : ''
+    // Mit Zu- oder Abschlägen (#831) belegt das Begründungsmittel den Ausgangswert, die Herleitung folgt danach.
+    const based = cmp?.baseCentsPerM2 !== undefined && (cmp.features ?? []).some((f) => f.centsPerM2 !== null)
+    const rate = cmp ? fmtEuro(based && cmp.baseCentsPerM2 !== undefined ? cmp.baseCentsPerM2 : cmp.centsPerM2) : ''
+    const what = based ? 'Der Ausgangswert der ortsüblichen Vergleichsmiete' : 'Die ortsübliche Vergleichsmiete'
     if (l.justification === 'survey' && l.survey) {
-      paragraphs.push(`Die ortsübliche Vergleichsmiete von ${rate} je m² ergibt sich aus dem ${surveyLines(l.survey, l.qualifiedSurvey === 'yes')}`)
+      paragraphs.push(`${what} von ${rate} je m² ergibt sich aus dem ${surveyLines(l.survey, l.qualifiedSurvey === 'yes')}`)
     } else if (l.justification === 'expert' && l.expert) {
-      paragraphs.push(`Die ortsübliche Vergleichsmiete von ${rate} je m² ergibt sich aus dem Gutachten des öffentlich bestellten und vereidigten Sachverständigen ${l.expert.name} vom ${fmtDate(l.expert.date)}. Das Gutachten liegt diesem Schreiben bei.`)
+      // Gutachten und Mietdatenbank nennen die Vergleichsmiete der Wohnung selbst (Durchsicht S1): Mit Merkmalen sagt der
+      // Brief nur, welchen Wert sie nennen und dass die Zu- und Abschläge davon ausgehen; den Hinweis gibt rentLetterWarnings.
+      const source = `dem Gutachten des öffentlich bestellten und vereidigten Sachverständigen ${l.expert.name} vom ${fmtDate(l.expert.date)}`
+      paragraphs.push(based
+        ? `Das Gutachten des öffentlich bestellten und vereidigten Sachverständigen ${l.expert.name} vom ${fmtDate(l.expert.date)} nennt für die Wohnung eine ortsübliche Vergleichsmiete von ${rate} je m²; davon gehen die Zu- und Abschläge unten aus. Das Gutachten liegt diesem Schreiben bei.`
+        : `${what} von ${rate} je m² ergibt sich aus ${source}. Das Gutachten liegt diesem Schreiben bei.`)
     } else if (l.justification === 'database' && l.database) {
-      paragraphs.push(`Die ortsübliche Vergleichsmiete von ${rate} je m² ergibt sich aus der Auskunft der Mietdatenbank „${l.database.name}“ vom ${fmtDate(l.database.date)}.`)
+      paragraphs.push(based
+        ? `Die Auskunft der Mietdatenbank „${l.database.name}“ vom ${fmtDate(l.database.date)} nennt für die Wohnung eine ortsübliche Vergleichsmiete von ${rate} je m²; davon gehen die Zu- und Abschläge unten aus.`
+        : `${what} von ${rate} je m² ergibt sich aus der Auskunft der Mietdatenbank „${l.database.name}“ vom ${fmtDate(l.database.date)}.`)
     } else if (l.justification === 'comparables') {
-      paragraphs.push(`Zur Begründung ${we ? 'nennen wir' : 'nenne ich'} drei vergleichbare Wohnungen und die Nettokaltmiete, die dort je m² gezahlt wird. Danach beträgt die ortsübliche Vergleichsmiete ${rate} je m².`)
+      paragraphs.push(`Zur Begründung ${we ? 'nennen wir' : 'nenne ich'} drei vergleichbare Wohnungen und die Nettokaltmiete, die dort je m² gezahlt wird. Danach beträgt ${based ? 'der Ausgangswert der ortsüblichen Vergleichsmiete' : 'die ortsübliche Vergleichsmiete'} ${rate} je m².`)
       comparables = { after: paragraphs.length - 1, rows: l.comparables.map((c) => ({ address: c.address, location: c.location, area: area(c.areaM2), perM2: fmtEuro(c.centsPerM2) })) }
     }
+    // Merkmale mit Zu- oder Abschlag (#831): die Herleitung der Vergleichsmiete aus dem Ausgangswert, nur wenn es Merkmale
+    // gibt; was der Mieter selbst geschaffen hat, nennt der Brief als außer Betracht (VIII ZR 315/09). Ohne „ich/wir“.
+    const derivation = cmp ? featureParagraph(cmp) : null
+    if (derivation) paragraphs.push(derivation)
     // § 558a Abs. 3 BGB (M6): Angaben des qualifizierten Mietspiegels auch bei anderer Begründung.
     if (l.qualifiedSurvey === 'yes' && l.justification !== 'survey' && l.qualified) {
       paragraphs.push(`Für die Gemeinde gibt es einen qualifizierten Mietspiegel. Nach § 558a Abs. 3 BGB ${we ? 'teilen wir' : 'teile ich'} Ihnen seine Angaben für die Wohnung mit: Es ist der ${surveyLines(l.qualified, true)}`)
