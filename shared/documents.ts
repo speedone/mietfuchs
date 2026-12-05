@@ -39,6 +39,38 @@ export function inTaxZipByDefault(kind: DocumentKind): boolean {
     || kind === 'kaufvertrag' || kind === 'darlehen' || kind === 'bescheid'
 }
 
+// Belegnummer (#802, Entwurf 7.1): vierstellig mit führenden Nullen, ab 10.000 ungekürzt.
+export const formatSerial = (n: number): string => String(n).padStart(4, '0')
+
+// „Gilt dauerhaft“, vorbelegt nach Art (Entwurf 6, 14.4); umstellbar je Dokument. Die Kündigung gilt wie der Mietvertrag
+// bis zum Ende des Mietverhältnisses, sonst fiele sie aus dem heutigen Steuer-ZIP heraus.
+const PERMANENT_KINDS: readonly DocumentKind[] = [
+  'mietvertrag', 'nachtrag', 'kuendigung', 'stellplatzvertrag', 'kaufvertrag', 'grundbuch', 'teilungserklaerung', 'darlehen', 'versicherung', 'energieausweis',
+]
+export const defaultPermanent = (kind: DocumentKind): boolean => PERMANENT_KINDS.includes(kind)
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+
+// Gilt das Dokument im Kalenderjahr `year` (Entwurf 6, 14.4)? Nicht dauerhaft: nur im Jahr seines Datums. Dauerhaft:
+// - Vertragsarten (`CONTRACT_KINDS`) eines bekannten Mietverhältnisses in jedem Jahr, in dem es besteht, unabhängig vom
+//   Datum des Dokuments (die bisherige Regel des Steuer-ZIP), mit „gültig bis“ höchstens bis dahin. Ohne Mietverhältnis
+//   oder ohne lesbaren Beginn (gelöscht, Durchsicht K5) nur im Jahr des Datums bzw. bis „gültig bis“.
+// - jede andere Art ab dem Jahr des Datums bis „gültig bis“, ohne Ende in jedem späteren Jahr.
+export function validIn(doc: Pick<StoredDocument, 'permanent' | 'validUntil' | 'date' | 'tenancyId' | 'kind'>, year: number, tenancy: { start: string, end: string | null } | undefined): boolean {
+  const from = `${year}-01-01`
+  const to = `${year}-12-31`
+  if (!doc.permanent) return doc.date >= from && doc.date <= to
+  if (CONTRACT_KINDS.includes(doc.kind)) {
+    const t = doc.tenancyId !== null && tenancy && ISO_DAY.test(tenancy.start) ? tenancy : undefined
+    if (t) {
+      const end = doc.validUntil !== null && (t.end === null || doc.validUntil < t.end) ? doc.validUntil : t.end
+      return t.start <= to && (end === null || end >= from)
+    }
+    return doc.date <= to && (doc.validUntil ?? doc.date) >= from
+  }
+  return doc.date <= to && (doc.validUntil === null || doc.validUntil >= from)
+}
+
 export const DOCUMENT_TITLE_MAX = 200
 export const DOCUMENT_NOTE_MAX = 4000
 

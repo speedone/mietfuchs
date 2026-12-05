@@ -9,15 +9,18 @@ import { CONSENT_COLUMNS } from '../src/db/revert.ts'
 
 // Nicht verglichen: das Journal selbst und die Buchführung von drizzle und SQLite.
 const SKIP = new Set(['change_groups', 'change_log', '__drizzle_migrations'])
+// Der Zähler der Belegnummern (#802) läuft mit einem Rücksprung nie zurück (NOT_JOURNALED in journal.ts); außer mit `raw`
+// nicht verglichen, wie die Zustimmungen.
+const NOT_REVERTED = new Set(['serial_counter'])
 
 // Der Bestand als Text je Tabelle: jede Zeile mit `rowid`, in der Reihenfolge der `rowid` (read.ts liest so). Die
 // Zustimmungen (`CONSENT_COLUMNS`) nimmt ein Rücksprung bewusst nicht zurück; sie stehen deshalb als `*` da, außer mit
-// `raw`.
+// `raw`; ebenso fehlt `serial_counter`.
 export async function dumpStock(dataDir: string, options: { raw?: boolean } = {}): Promise<Record<string, string[]>> {
   const c = await besideServer(dataDir)
   try {
     const tables = c.rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-      .map((r) => String(r[0])).filter((t) => !SKIP.has(t))
+      .map((r) => String(r[0])).filter((t) => !SKIP.has(t) && (options.raw || !NOT_REVERTED.has(t)))
     const out: Record<string, string[]> = {}
     for (const t of tables) {
       const columns = ['rowid', ...c.rows(`PRAGMA table_info("${t}")`).map((r) => String(r[1]))]

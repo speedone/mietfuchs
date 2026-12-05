@@ -33,6 +33,7 @@
 // nächste, der eine Spalte hinzufügt.
 
 import { countDocumentsAttachedElsewhere, countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
+import { serialViolations } from './serials.ts'
 import { countRemindersOf, countRemindersOfUnit, reminderViolations } from './customReminders.ts'
 import { countEquipmentOf, countEquipmentOfUnit, countHouseEquipmentOfTenancies, equipmentViolations } from './equipment.ts'
 import { countWorksOf, countWorksOfUnit, detachDocumentsOfUnit, workViolations, worksOfCostItemText } from './works.ts'
@@ -2856,6 +2857,7 @@ export async function crossPropertyViolations(db: Executor): Promise<string[]> {
   for (const c of quelle) befunde.push(`Die Kostenposition „${c.description}“ gehört zu einer aufgeteilten Rechnung eines anderen Objekts.`)
   // #802: Ein Dokument gehört zum Objekt seiner Wohnung bzw. seines Mietverhältnisses.
   befunde.push(...(await documentViolations(db)))
+  befunde.push(...(await serialViolations(db)))
   // #801: Ausstattung mit Wohnung, Mietverhältnis oder Heizanlage eines anderen Objekts.
   befunde.push(...(await equipmentViolations(db)))
   // #801, PR 4: ein eigener Termin mit Wohnung oder Gerät eines anderen Objekts.

@@ -22,6 +22,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { applyMigrations, connect, loadMigrations, type Connection, type Database, type Migration } from './client.ts'
 import { beginGroup, endGroup, ensureJournal, pruneJournal, type JournalMeta, type JournalSchema } from './journal.ts'
 import { registerStockMark } from './stockCache.ts'
+import { numberLinkedUploads } from './serials.ts'
 import { writable } from '../paths.ts'
 import { APP_VERSION } from '../version.ts'
 
@@ -679,10 +680,17 @@ export async function openDatabase(options: OpenOptions): Promise<OpenedDatabase
       const [version, changes] = connection.rows('SELECT (SELECT data_version FROM pragma_data_version), total_changes()')[0] ?? []
       return `${writes}:${String(version)}:${String(changes)}`
     })
+    // Nach jedem gelungenen Schreibvorgang bekommen neu verknüpfte Belege ihre Nummer (#802, serials.ts), im Verlauf
+    // beim selben Eintrag wie das Verknüpfen.
+    const numbered = async <T>(work: (db: Database) => Promise<T>): Promise<T> => {
+      const result = await work(connection.db)
+      await numberLinkedUploads(connection.db)
+      return result
+    }
     const journaled = async <T>(work: (db: Database) => Promise<T>, journal: JournalMeta): Promise<T> => {
       const group = await beginGroup(connection.db, journal, schemaSteps, new Date())
       try {
-        return await work(connection.db)
+        return await numbered(work)
       } finally {
         await endGroup(connection.db, group)
       }
@@ -695,7 +703,7 @@ export async function openDatabase(options: OpenOptions): Promise<OpenedDatabase
       // backupBeforeMigrating ohnehin null zurück, das hier hält die Zusage aber an einer Stelle.
       backup: applied > 0 ? backup : null,
       warnings,
-      write: (work, journal) => lane.write(() => counted(() => (journal ? journaled(work, journal) : work(connection.db)))),
+      write: (work, journal) => lane.write(() => counted(() => (journal ? journaled(work, journal) : numbered(work)))),
       journalSchema,
       schemaSteps,
       read: (work) => lane.read(() => work(connection.db)),
