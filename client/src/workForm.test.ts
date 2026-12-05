@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { CostItem, CostsByUnit, Equipment, WorkEntry } from '../../shared/types.ts'
 import {
-  costsChartOf, placeOfWork, workBody, workCostChoices, workDeleteQuestion, workDutyOptions, workFormOf, workPlaceOptions, workRows,
+  costsChartOf, placeOfWork, withKind, withPlace, workBody, workCostChoices, workDeleteQuestion, workDutyOptions, workFormOf, workPlaceOptions, workRows,
 } from './workForm'
+import { DUTY_SPECS, type DutyKey } from '../../shared/maintenance/catalog.ts'
 
 const work = (patch: Partial<WorkEntry> = {}): WorkEntry => ({
   id: 'w1', propertyId: 'p1', unitId: null, equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-03-04',
@@ -13,6 +14,24 @@ const eq = (patch: Partial<Eq> = {}): Eq => ({ id: 'e1', label: 'Gastherme', uni
 const units = [{ id: 'u1', name: 'EG' }, { id: 'u2', name: 'OG' }]
 
 describe('Arbeit: Formular', () => {
+  it('Art oder Ort ohne Pflicht leeren die Pflicht im Formular: angezeigt wird, was gespeichert wird', () => {
+    const form = workFormOf(null, '2026-12-05', { place: 'equipment:e1', dutyKey: 'heating.maintenance' })
+    expect(withKind(form, 'repair').dutyKey).toBe('')
+    expect(withKind(form, '').dutyKey).toBe('')
+    expect(withKind(form, 'maintenance').dutyKey).toBe('heating.maintenance')
+    expect(withPlace(form, 'unit:u1').dutyKey).toBe('')
+    expect(workDutyOptions([eq()], withKind(form, 'repair'))).toBeNull()
+  })
+
+  it('die Pflichten in der Auswahl tragen kurze Beschriftungen (höchstens 30 Zeichen, das Gerät steht schon unter „Wo“)', () => {
+    for (const key of Object.keys(DUTY_SPECS) as DutyKey[]) {
+      const options = workDutyOptions([], { place: '', kind: 'inspection', dutyKey: key }) ?? []
+      const label = options.find((o) => o.value === key)?.label ?? ''
+      expect(label.length, `${key}: ${label}`).toBeLessThanOrEqual(30)
+      expect(label).not.toBe('')
+    }
+  })
+
   it('ein neues Formular übernimmt die Zeile, an der „Arbeit eintragen“ gewählt wurde', () => {
     expect(workFormOf(null, '2026-12-05', { place: 'equipment:e1', dutyKey: 'heating.maintenance' })).toMatchObject({
       kind: 'inspection', doneOn: '2026-12-05', place: 'equipment:e1', dutyKey: 'heating.maintenance',
@@ -90,6 +109,16 @@ describe('Arbeit: Liste', () => {
     expect(rows[0]).toMatchObject({ where: 'Gastherme, Wohnung EG', costCents: 350, costCount: 2, kind: 'Reparatur' })
     expect(rows[0]?.what).toContain('von Firma')
     expect(rows[1]?.where).toBe('Ganzes Haus')
+  })
+
+  it('ohne eingetragenen Ausführenden gilt der Rechnungssteller der verknüpften Positionen', () => {
+    const costs = [{ id: 'c1', amountCents: 100, vendor: 'Dach Meier' }, { id: 'c2', amountCents: 50, vendor: 'Dach Meier' }, { id: 'c3', amountCents: 10, vendor: null }]
+    const [row] = workRows([work({ costItemIds: ['c1', 'c2', 'c3'] })], units, [], costs)
+    expect(row?.what).toBe('von Dach Meier')
+    const [own] = workRows([work({ contractor: 'Selbst', costItemIds: ['c1'] })], units, [], costs)
+    expect(own?.what).toBe('von Selbst')
+    const [two] = workRows([work({ costItemIds: ['c1', 'c4'] })], units, [], [...costs, { id: 'c4', amountCents: 1, vendor: 'Glaser' }])
+    expect(two?.what).toBe('von Dach Meier, Glaser')
   })
 
   it('die Rückfrage zum Löschen sagt, was bleibt', () => {

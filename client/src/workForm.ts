@@ -78,15 +78,39 @@ export function workPlaceOptions(units: readonly Pick<Unit, 'id' | 'name'>[], eq
   return options
 }
 
+// Art und Ort wechseln: Kann die Arbeit danach keine Pflicht mehr erledigen, fällt sie auch im Formular weg, damit die
+// Auswahl nicht zeigt, was `workBody` nicht schickt.
+export const withKind = (form: WorkForm, kind: WorkKind | ''): WorkForm =>
+  ({ ...form, kind, dutyKey: kind !== '' && mayFulfilDuty(kind) ? form.dutyKey : '' })
+export const withPlace = (form: WorkForm, place: string): WorkForm => ({ ...form, place, dutyKey: '' })
+
+// Kurze Beschriftung einer Pflicht in der Auswahl „Erledigt die Prüfung“: Das Gerät steht schon unter „Wo“, und das
+// Feld ist im Seitenfenster rund 266 px breit (Browserlauf). Lange Titel des Katalogs ohne das Gerät, höchstens 30 Zeichen.
+const DUTY_SHORT: Partial<Record<DutyKey, string>> = {
+  'smokeAlarm.inspection': 'Inspektion und Wartung',
+  'smokeAlarm.onSite': 'Prüfung vor Ort',
+  'smokeAlarm.law': 'Pflicht nach Landesbauordnung',
+  'heating.firstMeasurement': 'Erstmessung',
+  'heating.check': 'Prüfung und Optimierung',
+  'heating.optimization': 'Optimierung nach der Prüfung',
+  'heatPump.optimization': 'Optimierung nach der Prüfung',
+  'hotWater.maintenance': 'Wartung',
+  'drinkingWater.records': 'Niederschrift aufbewahren',
+  'playground.inspection': 'Hauptinspektion',
+  'gasPipe.usability': 'Gebrauchsfähigkeitsprüfung',
+}
+export const dutyChoiceLabel = (key: string): string =>
+  DUTY_SHORT[key as DutyKey] ?? DUTY_SPECS[key as DutyKey]?.title ?? 'Nicht mehr vorhanden'
+
 // Die Prüfpflichten, die diese Arbeit erledigen kann: nur bei Prüfung oder Wartung an einem Gerät, nur dessen Pflichten.
 export function workDutyOptions(equipment: readonly Pick<Equipment, 'id' | 'kind'>[], form: Pick<WorkForm, 'place' | 'kind' | 'dutyKey'>): Option[] | null {
   const eqId = form.place.startsWith('equipment:') ? form.place.slice('equipment:'.length) : null
   const eq = eqId ? equipment.find((e) => e.id === eqId) : undefined
   const offered = eq && form.kind !== '' && mayFulfilDuty(form.kind) ? kindSpec(eq.kind).duties : []
   if (offered.length === 0 && form.dutyKey === '') return null
-  const options: Option[] = [{ value: '', label: 'Keine' }, ...offered.map((d) => ({ value: d, label: DUTY_SPECS[d].title }))]
+  const options: Option[] = [{ value: '', label: 'Keine' }, ...offered.map((d) => ({ value: d, label: dutyChoiceLabel(d) }))]
   if (form.dutyKey !== '' && !options.some((o) => o.value === form.dutyKey)) {
-    options.push({ value: form.dutyKey, label: DUTY_SPECS[form.dutyKey as DutyKey]?.title ?? 'Nicht mehr vorhanden' })
+    options.push({ value: form.dutyKey, label: dutyChoiceLabel(form.dutyKey) })
   }
   return options
 }
@@ -153,11 +177,18 @@ export function workRows(
   works: readonly WorkEntry[],
   units: readonly Pick<Unit, 'id' | 'name'>[],
   equipment: readonly Pick<Equipment, 'id' | 'label'>[],
-  costs: readonly Pick<CostItem, 'id' | 'amountCents'>[],
+  costs: readonly (Pick<CostItem, 'id' | 'amountCents'> & { vendor?: string | null })[],
 ): WorkRow[] {
   const unitName = new Map(units.map((u) => [u.id, u.name]))
   const eqLabel = new Map(equipment.map((e) => [e.id, e.label]))
   const amount = new Map(costs.map((c) => [c.id, c.amountCents]))
+  const vendor = new Map(costs.map((c) => [c.id, c.vendor?.trim() ?? '']))
+  // Ohne eingetragenen Ausführenden gilt der Rechnungssteller der verknüpften Positionen (so sagt es das Fenster).
+  const byWhom = (w: WorkEntry): string | null => {
+    if (w.contractor) return w.contractor
+    const names = [...new Set(w.costItemIds.map((id) => vendor.get(id) ?? '').filter((v) => v !== ''))]
+    return names.length > 0 ? names.join(', ') : null
+  }
   // Die jüngste zuerst; am selben Tag nach Kennung, damit die Reihenfolge fest ist.
   return works
     .slice()
@@ -166,7 +197,8 @@ export function workRows(
       const unit = w.unitId ? `Wohnung ${unitName.get(w.unitId) ?? 'gelöscht'}` : 'Ganzes Haus'
       const where = w.equipmentId ? `${eqLabel.get(w.equipmentId) ?? 'Gerät'}${w.unitId ? `, ${unit}` : ''}` : unit
       const duty = w.dutyKey ? DUTY_SPECS[w.dutyKey as DutyKey]?.title : undefined
-      const what = [w.description, duty ? `erledigt: ${duty}` : null, w.contractor ? `von ${w.contractor}` : null, w.byCommunity ? 'durch die Gemeinschaft' : null].filter(Boolean).join(' · ')
+      const who = byWhom(w)
+      const what = [w.description, duty ? `erledigt: ${duty}` : null, who ? `von ${who}` : null, w.byCommunity ? 'durch die Gemeinschaft' : null].filter(Boolean).join(' · ')
       return {
         work: w,
         date: fmtDate(w.doneOn),

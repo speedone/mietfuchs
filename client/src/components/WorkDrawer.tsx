@@ -10,7 +10,7 @@ import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
 import type { CostItem, Equipment, Unit, WorkEntry } from '../../../shared/types.ts'
 import { useSaving } from '../useSaving'
 import {
-  WORK_KIND_OPTIONS, WORK_STALE_FIELDS, workBody, workCostChoices, workDeleteQuestion, workDutyOptions, workFormOf, workKindLabel,
+  WORK_KIND_OPTIONS, WORK_STALE_FIELDS, workBody, workCostChoices, workDeleteQuestion, workDutyOptions, workFormOf, workKindLabel, withKind, withPlace,
   workPlaceOptions, type WorkField, type WorkPreset,
 } from '../workForm'
 import { isWorkKind } from '../../../shared/works.ts'
@@ -46,7 +46,8 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   const creating = work === null
   const places = workPlaceOptions(units, equipment, form.place)
   const duties = workDutyOptions(equipment, form)
-  const costs = workCostChoices(costItems, form.doneOn, form.costItemIds)
+  // Gespeicherte und angehakte Verknüpfungen bleiben stehen, auch abgewählt oder nach einem anderen Datum.
+  const costs = workCostChoices(costItems, form.doneOn, [...new Set([...(work?.costItemIds ?? []), ...form.costItemIds])])
   const path = work ? `/api/works/${encodeURIComponent(work.id)}` : '/api/works'
 
   async function submit() {
@@ -90,7 +91,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
           <Field label="Art" required {...errors.field('kind')}>
             <select value={form.kind} onChange={(e) => {
               const v = e.target.value
-              if (v === '' || isWorkKind(v)) setForm({ ...form, kind: v })
+              if (v === '' || isWorkKind(v)) setForm(withKind(form, v))
             }}>
               <option value="">Bitte wählen …</option>
               {WORK_KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -103,7 +104,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
         <Field label="Wo">
           <select value={form.place} onChange={(e) => {
             const v = places.find((o) => o.value === e.target.value)?.value
-            if (v !== undefined) setForm({ ...form, place: v, dutyKey: '' })
+            if (v !== undefined) setForm(withPlace(form, v))
           }}>
             {places.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>

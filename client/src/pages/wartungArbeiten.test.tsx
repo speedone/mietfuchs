@@ -85,6 +85,29 @@ test('„Arbeit eintragen“ an einer Prüfung: Gerät, Art und Pflicht vorbeleg
   selectsShowStored(drawer)
 })
 
+test('Wechselt die Art auf Reparatur, verschwindet die Pflicht aus Fenster und Rumpf', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Prüfungen' }))
+  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit eintragen')
+  const drawer = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
+  fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'repair' } })
+  expect(within(drawer).queryByLabelText(/^Erledigt die Prüfung/)).toBeNull()
+  fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'inspection' } })
+  expect((within(drawer).getByLabelText(/^Erledigt die Prüfung/) as HTMLSelectElement).value).toBe('')
+  selectsShowStored(drawer)
+})
+
+test('Eine gespeicherte Verknüpfung bleibt in der Liste, auch abgewählt und nach anderem Datum', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Arbeiten' }))
+  const table = await screen.findByRole('table', { name: 'Erledigte Arbeiten' })
+  fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Wartung am 04\.03\.2026/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })
+  fireEvent.click(within(drawer).getByLabelText(/Wartung Therme/))
+  fireEvent.change(within(drawer).getByLabelText(/^Am/), { target: { value: '2020-01-01' } })
+  expect((within(drawer).getByLabelText(/Wartung Therme/) as HTMLInputElement).checked).toBe(false)
+})
+
 test('„Dokument ablegen“ an der Gerätezeile: Bezug ist das Gerät', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Gastherme' }), 'Dokument ablegen')
