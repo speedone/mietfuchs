@@ -70,7 +70,7 @@ export function vatTreatmentAt(t: VatTenancyInput, unitKind: UnitKind | null, st
   const first = `${month}-01`
   if (!coversDate(ustgStandardRate, first)) return { month, taxable: false, rate: 0, share: 1, onTop: step.onTop, fallback: 'before-register', wouldBeRate: 0 }
   const standard = valueAt(ustgStandardRate, first)
-  const exempt = (fallback: VatFallback | null): MonthVat => ({ month, taxable: false, rate: 0, share: 1, onTop: step.onTop, fallback, wouldBeRate: standard })
+  const exempt = (fallback: VatFallback | null): MonthVat => ({ month, taxable: false, rate: 0, share: 1, onTop: agreedOnTop(step), fallback, wouldBeRate: standard })
   if (status === 'none') return exempt('status-missing')
   if (status === 'smallBusiness') return exempt(step.treatment === 'opted' ? 'option-small-business' : null)
   if (step.treatment === 'opted') {
@@ -79,7 +79,13 @@ export function vatTreatmentAt(t: VatTenancyInput, unitKind: UnitKind | null, st
     if (answer === 'no') return exempt('option-refused')
     if (answer === 'partial') return exempt('option-partial')
   }
-  return { month, taxable: true, rate: standard, share: 1, onTop: step.onTop, fallback: null, wouldBeRate: standard }
+  return { month, taxable: true, rate: standard, share: 1, onTop: agreedOnTop(step), fallback: null, wouldBeRate: standard }
+}
+
+// Ein Umstieg der Staffeln, der nicht bestätigt ist (`amountsBasis: 'gross'`, 15.11), heißt: Die Beträge sind brutto wie
+// bisher, die Steuer steckt darin; ein „zuzüglich“ gilt dann nicht (Plan E21).
+function agreedOnTop(step: TenancyVatStep): TenancyVatStep['onTop'] {
+  return step.amountsBasis === 'gross' && step.onTop === 'yes' ? 'no' : step.onTop
 }
 
 // ---------- Steuer im Gezahlten (Spezifikation 5.4, Plan S1-3.2, E16) ----------
@@ -155,7 +161,7 @@ export function monthWeights(t: { start: string; end: string | null }, from: str
 // ---------- Teilung der Kosten eines Mieters (Spezifikation 6.1 Nr. 3 und 3a, siebte Fassung; Plan E21, E24) ----------
 
 // Kaufmännisch gerundet, für negative Beträge spiegelbildlich (wie `vatOfRate`).
-const roundHalfAway = (x: number): number => Math.sign(x) * Math.round(Math.abs(x))
+const roundHalfAway = (x: number): number => Math.sign(x) * Math.round(Math.abs(x)) + 0
 
 // Eine Zeile der Abrechnung: Anteil brutto und die Steuer darin (`distributeWithinShares`).
 export type ChargeRow = { shareCents: number; inputVatCents: number }
@@ -181,7 +187,9 @@ export function splitCharge(rows: readonly ChargeRow[], months: readonly { weigh
   const sum = rows.reduce((a, r) => a + r.shareCents, 0)
   const tax = rows.reduce((a, r) => a + r.inputVatCents, 0)
   const total = months.reduce((a, m) => a + m.weight, 0)
-  // Gruppen der steuerpflichtigen Monate nach Satz und Zuschlag, in fester Reihenfolge (Satz, dann `yes` vor anderen).
+  // Gruppen der steuerpflichtigen Monate nach Satz und Art (zuzüglich vor enthalten), in fester Reihenfolge. Jede Gruppe
+  // wird einmal gerundet und steht als eigener Eintrag in `byRate` (Durchsicht von S1-3, S4): Wechselt ein Jahr bei
+  // gleichem Satz von „enthalten“ zu „zuzüglich“, wären es sonst zwei Rundungen in einem Eintrag.
   const groups = new Map<string, { rate: number; onTop: boolean; weight: number }>()
   for (const m of months) {
     if (!m.vat.taxable || m.vat.rate === 0 || m.weight <= 0) continue
@@ -201,39 +209,43 @@ export function splitCharge(rows: readonly ChargeRow[], months: readonly { weigh
   const assigned = taxable >= 0 ? Math.min(assignedRaw, taxable) : Math.max(assignedRaw, taxable)
   const net = taxable - assigned
   const weights = keys.map((k) => groups.get(k)?.weight ?? 0)
-  const netParts = largestRemainder(net, weights.map((w) => (net * w) / taxedWeight), keys)
-  const grossParts = largestRemainder(taxable, weights.map((w) => (taxable * w) / taxedWeight), keys)
-  const byRate = new Map<number, VatByRate>()
+  const netParts = splitSymmetric(net, weights, keys)
+  const grossParts = splitSymmetric(taxable, weights, keys)
+  const byRate: VatByRate[] = []
   let costs = exempt
   keys.forEach((k, i) => {
     const g = groups.get(k)
     if (!g) return
-    let n: number
-    let v: number
     if (g.onTop) {
-      n = netParts[i] ?? 0
-      v = roundHalfAway((n * g.rate) / 100)
+      const n = netParts[i] ?? 0
+      const v = roundHalfAway((n * g.rate) / 100)
       costs += n + v
+      byRate.push({ rate: g.rate, included: false, netCents: n, vatCents: v })
     } else {
       const b = grossParts[i] ?? 0
-      v = roundHalfAway((b * g.rate) / (100 + g.rate))
-      n = b - v
+      const v = roundHalfAway((b * g.rate) / (100 + g.rate))
       costs += b
+      byRate.push({ rate: g.rate, included: true, netCents: b - v, vatCents: v })
     }
-    const r = byRate.get(g.rate) ?? { rate: g.rate, netCents: 0, vatCents: 0 }
-    r.netCents += n
-    r.vatCents += v
-    byRate.set(g.rate, r)
   })
-  const list = [...byRate.values()].sort((a, b) => a.rate - b.rate)
   return {
     costsCents: costs,
-    netCents: list.reduce((a, r) => a + r.netCents, 0),
+    netCents: byRate.reduce((a, r) => a + r.netCents, 0),
     exemptCents: exempt,
-    outputVatCents: list.reduce((a, r) => a + r.vatCents, 0),
+    outputVatCents: byRate.reduce((a, r) => a + r.vatCents, 0),
     assignedInputVatCents: assigned,
-    byRate: list,
+    byRate,
   }
+}
+
+// Das Restcent-Verfahren spiegelbildlich (Durchsicht von S1-3, S3): Eine Gutschrift teilt wie die Rechnung mit
+// umgekehrtem Vorzeichen, der Restcent fällt an dieselbe Stelle. `largestRemainder` rundet negative Rohanteile nach
+// unten und gäbe den Restcent sonst woanders hin.
+function splitSymmetric(totalCents: number, weights: readonly number[], keys: string[]): number[] {
+  const all = weights.reduce((a, w) => a + w, 0)
+  const magnitude = Math.abs(totalCents)
+  const parts = largestRemainder(magnitude, weights.map((w) => (all > 0 ? (magnitude * w) / all : 0)), keys)
+  return totalCents < 0 ? parts.map((p) => (p === 0 ? 0 : -p)) : parts
 }
 
 // ---------- Ein Feld für das, was der Mieter trägt (Spezifikation 5.5) ----------
@@ -245,16 +257,39 @@ export function chargeOf(st: Pick<Statement, 'totalShareCents' | 'prepaymentCent
   if (st.charge) return st.charge
   return {
     costsCents: st.totalShareCents, netCents: 0, exemptCents: st.totalShareCents, outputVatCents: 0, assignedInputVatCents: 0, byRate: [],
-    prepayment: { grossCents: st.prepaymentCents, netCents: st.prepaymentCents, vatCents: 0, invoiced: false },
+    prepayment: { grossCents: st.prepaymentCents, netCents: st.prepaymentCents, vatCents: 0, invoiced: false, openGrossCents: 0, openVatCents: 0 },
     balance: { grossCents: st.balanceCents, netCents: st.balanceCents, vatCents: 0 },
   }
 }
 
-// Ob eine Abrechnung als E-Rechnung ausgestellt werden muss (Plan E7): steuerpflichtig, nicht vom Kleinunternehmer und
-// mit einem Gesamtbetrag über der Grenze der Kleinbetragsrechnung (§ 33 Satz 1 und 4 UStDV, `ustgSmallInvoiceLimit` am
-// Tag der Ausstellung). Maßgeblich ist der Gesamtbetrag (`costsCents`), nicht der Saldo nach den Vorauszahlungen.
-// Darüber immer E-Rechnung, auch wo § 27 Abs. 38 UStG noch eine sonstige erlaubt (E7).
-export function eInvoiceDue(charge: StatementCharge, taxable: boolean, smallBusiness: boolean, issuedOn: string): boolean {
-  if (!taxable || smallBusiness) return false
-  return charge.costsCents > valueAt(ustgSmallInvoiceLimit, issuedOn) * 100
+// Ob eine Abrechnung als E-Rechnung ausgestellt werden muss (Plan E7): steuerpflichtig, nicht vom Kleinunternehmer, an
+// einen Unternehmer für dessen Unternehmen (§ 14 Abs. 2 Satz 2 Nr. 1 UStG; Durchsicht von S1-3, S2) und mit einem
+// Gesamtbetrag über der Grenze der Kleinbetragsrechnung (§ 33 Satz 1 und 4 UStDV, `ustgSmallInvoiceLimit` am Tag der
+// Ausstellung). `recipientIsBusiness` ist bei einer Option immer wahr (§ 9 Abs. 1 UStG setzt den Unternehmer voraus), beim
+// Stellplatz die Antwort auf Frage 4. Maßgeblich ist der Gesamtbetrag (`costsCents`), nicht der Saldo nach den
+// Vorauszahlungen. Darüber immer E-Rechnung, auch wo § 27 Abs. 38 UStG noch eine sonstige erlaubt (E7).
+export function eInvoiceDue(
+  charge: StatementCharge,
+  o: { taxable: boolean; smallBusiness: boolean; recipientIsBusiness: boolean; issuedOn: string },
+): boolean {
+  if (!o.taxable || o.smallBusiness || !o.recipientIsBusiness) return false
+  return charge.costsCents > valueAt(ustgSmallInvoiceLimit, o.issuedOn) * 100
+}
+
+// Was die Rechnung fordert (Plan E22): Gesamtbetrag abzüglich der vereinnahmten Vorauszahlungen. Negativ ist ein Guthaben.
+export function invoicePayableCents(charge: StatementCharge): number {
+  return charge.costsCents - charge.prepayment.grossCents
+}
+
+// Die Invarianten von `charge` gegen die alten Felder (Plan E22; Spezifikation 6.2 I4), als Liste der verletzten:
+// I4a `balance.grossCents = balanceCents = prepaymentCents − costsCents`, I4b `prepayment.grossCents + openGrossCents =
+// prepaymentCents`, dazu netto + Steuer = brutto bei Saldo und Vorauszahlung.
+export function chargeInvariantProblems(st: Pick<Statement, 'prepaymentCents' | 'balanceCents'> & { charge: StatementCharge }): string[] {
+  const c = st.charge
+  const out: string[] = []
+  if (c.balance.grossCents !== st.balanceCents || st.balanceCents !== st.prepaymentCents - c.costsCents) out.push('I4a')
+  if (c.prepayment.grossCents + c.prepayment.openGrossCents !== st.prepaymentCents) out.push('I4b')
+  if (c.balance.netCents + c.balance.vatCents !== c.balance.grossCents) out.push('balance netto + Steuer')
+  if (c.prepayment.netCents + c.prepayment.vatCents !== c.prepayment.grossCents) out.push('prepayment netto + Steuer')
+  return out
 }

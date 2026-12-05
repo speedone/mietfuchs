@@ -2239,6 +2239,10 @@ export type TenancyVatStep = {
   optedAreaM2: number | null
   endReason: VatEndReason | null
   consentOn: string | null
+  // Ob die Beträge der Staffeln netto erfasst sind (`net`, Umstieg bestätigt) oder noch brutto wie bisher (`gross`, 15.11).
+  // Bei `gross` kommt keine Steuer hinzu, auch wenn `onTop` „zuzüglich“ sagt (Plan E21; `vatTreatmentAt`). Fehlt das Feld,
+  // gilt `net`. Noch ohne Formular (S1-4).
+  amountsBasis?: 'gross' | 'net'
 }
 // Die jährliche Bestätigung des Mieters, dass er die Räume für Umsätze nutzt, die den Vorsteuerabzug nicht ausschließen.
 // `partial` gehört zur Teiloption (Stufe 2).
@@ -2248,7 +2252,9 @@ export type LandlordVatStatus = 'none' | 'smallBusiness' | 'regular'
 // Eine Stufe des Status, gilt ab dem Tag `from` (JJJJ-MM-TT).
 export type LandlordVatStep = { from: string; status: LandlordVatStatus }
 // Ob über die Vorauszahlungen Rechnungen bestehen (§ 14 Abs. 5 Satz 2 UStG, 15.14), ab dem Monat `from`.
-export type PrepaymentInvoicedStep = { from: string; answer: 'yes' | 'no' | 'unknown' }
+// `scope` (Plan E27): `heating` für die Heizvorauszahlung einer getrennten Heizkostenabrechnung, sonst (fehlt oder `all`)
+// alle Vorauszahlungen. Noch ohne Leser.
+export type PrepaymentInvoicedStep = { from: string; answer: 'yes' | 'no' | 'unknown'; scope?: 'all' | 'heating' }
 // Warum ein Monat trotz Angabe steuerfrei bleibt (Tabelle 5.3); jeder Rückfall wird mit Betrag gemeldet. Dazu
 // `option-partial` (Bestätigung nur für einen Teil der Räume, Teiloption erst Stufe 2) und `before-register` (Monat vor
 // der ersten Fassung des Regelsatzes im Rechtsregister, vor 2007; ohne Betrag, weil der Satz fehlt).
@@ -2256,10 +2262,21 @@ export type VatFallback = 'status-missing' | 'option-small-business' | 'option-o
 // Die Behandlung eines Monats (JJJJ-MM). `rate` in Prozent, 0 wenn steuerfrei; `share` der steuerpflichtige Anteil
 // (Stufe 1 immer 1); `wouldBeRate` der Satz, den der Monat ohne Rückfall hätte, für bezifferte Hinweise.
 export type MonthVat = { month: string; taxable: boolean; rate: number; share: number; onTop: VatOnTop; fallback: VatFallback | null; wouldBeRate: number }
-// Entgelt und Steuer eines Satzes, in Cent.
-export type VatByRate = { rate: number; netCents: number; vatCents: number }
+// Entgelt und Steuer eines Satzes, in Cent, getrennt nach Art (Durchsicht von S1-3, S4): `included` heißt, die Steuer ist
+// aus dem Betrag herausgerechnet (Zuschlag nicht vereinbart, E21); sonst kam sie hinzu. Je Eintrag einmal gerundet.
+export type VatByRate = { rate: number; included: boolean; netCents: number; vatCents: number }
 // Was der Mieter trägt, in genau einem Feld am Statement (5.5), alle Beträge in Cent. `assignedInputVatCents`: die
 // zugeordnete Vorsteuer, für Rechenweg und Invariante I2.
+//
+// Vorauszahlungen und Saldo (Plan E22, Entscheidung aus der Durchsicht von S1-3):
+// - `balance` ist der zivilrechtliche Saldo wie bisher: `balance.grossCents = Statement.balanceCents = prepaymentCents −
+//   costsCents`, mit `prepaymentCents` aus dem Soll (I4a; Spezifikation 5.5, 6.1 Nr. 5). `balance.netCents +
+//   balance.vatCents = balance.grossCents`.
+// - `prepayment` ist nur das Vereinnahmte (§ 14 Abs. 5 Satz 2 UStG: „vereinnahmten“), mit der Steuer im Gezahlten
+//   (`vatInPaid`); das offene Soll steht in `openGrossCents`/`openVatCents`: `prepayment.grossCents + openGrossCents =
+//   prepaymentCents` (I4b). Der offene Rest bleibt Forderung, Hinweis `vat.prepayment-unpaid` (ab S1-6a).
+// - Die Rechnung fordert `costsCents − prepayment.grossCents` (`invoicePayableCents`); mit offenem Soll ist das mehr als
+//   der Saldo, um genau das Offene. Prüfen: `chargeInvariantProblems` in shared/vat.ts.
 export type StatementCharge = {
   costsCents: number
   netCents: number
@@ -2267,7 +2284,7 @@ export type StatementCharge = {
   outputVatCents: number
   assignedInputVatCents: number
   byRate: VatByRate[]
-  prepayment: { grossCents: number; netCents: number; vatCents: number; invoiced: boolean }
+  prepayment: { grossCents: number; netCents: number; vatCents: number; invoiced: boolean; openGrossCents: number; openVatCents: number }
   balance: { grossCents: number; netCents: number; vatCents: number }
 }
 // Art der Rechnung in der Nummer (5.6): Betriebskosten, Heizkosten, Dauerrechnung, Berichtigung.

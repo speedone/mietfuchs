@@ -4,7 +4,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chargeOf, eInvoiceDue, monthWeights, splitCharge, vatInPaid, vatStepAt, vatTreatmentAt, type ChargeRow, type PaidSlice } from '../../shared/vat.ts'
+import { chargeInvariantProblems, chargeOf, eInvoiceDue, invoicePayableCents, monthWeights, splitCharge, vatInPaid, vatStepAt, vatTreatmentAt, type ChargeRow, type PaidSlice } from '../../shared/vat.ts'
 import { monthSollWithVat } from '../../shared/monthRate.ts'
 import type { MonthVat, StatementCharge, TenancyVatStep, VatConfirmation } from '../../shared/types.ts'
 
@@ -192,19 +192,50 @@ test('chargeOf eines alten Stands: aus den alten Feldern, ohne Steuer', () => {
   const c = chargeOf({ totalShareCents: 250400, prepaymentCents: 240000, balanceCents: -10400 })
   assert.deepEqual(c, {
     costsCents: 250400, netCents: 0, exemptCents: 250400, outputVatCents: 0, assignedInputVatCents: 0, byRate: [],
-    prepayment: { grossCents: 240000, netCents: 240000, vatCents: 0, invoiced: false },
+    prepayment: { grossCents: 240000, netCents: 240000, vatCents: 0, invoiced: false, openGrossCents: 0, openVatCents: 0 },
     balance: { grossCents: -10400, netCents: -10400, vatCents: 0 },
   })
+  assert.deepEqual(chargeInvariantProblems({ prepaymentCents: 240000, balanceCents: -10400, charge: c }), [])
+  assert.equal(invoicePayableCents(c), 10400)
   const stored: StatementCharge = { ...c, outputVatCents: 1 }
   assert.equal(chargeOf({ totalShareCents: 250400, prepaymentCents: 240000, balanceCents: -10400, charge: stored }), stored)
 })
 
-test('E-Rechnung nötig: steuerpflichtig, kein Kleinunternehmer, über 250,00 € brutto (§ 33 UStDV, E7)', () => {
+test('E-Rechnung nötig: steuerpflichtig, kein Kleinunternehmer, an ein Unternehmen, über 250,00 € brutto (§ 33 UStDV, E7)', () => {
   const c = (costsCents: number): StatementCharge => ({ ...chargeOf({ totalShareCents: costsCents, prepaymentCents: 0, balanceCents: -costsCents }), costsCents })
-  assert.equal(eInvoiceDue(c(25000), true, false, '2027-03-15'), false)
-  assert.equal(eInvoiceDue(c(25001), true, false, '2027-03-15'), true)
-  assert.equal(eInvoiceDue(c(25001), true, true, '2027-03-15'), false)
-  assert.equal(eInvoiceDue(c(25001), false, false, '2027-03-15'), false)
+  const due = (costs: number, o: { taxable?: boolean; smallBusiness?: boolean; recipientIsBusiness?: boolean } = {}) =>
+    eInvoiceDue(c(costs), { taxable: o.taxable ?? true, smallBusiness: o.smallBusiness ?? false, recipientIsBusiness: o.recipientIsBusiness ?? true, issuedOn: '2027-03-15' })
+  assert.equal(due(25000), false)
+  assert.equal(due(25001), true)
+  assert.equal(due(25001, { smallBusiness: true }), false)
+  assert.equal(due(25001, { taxable: false }), false)
+  // Durchsicht von S1-3 (S2): Fall B, Stellplatz an eine Privatperson, 300,00 €: keine E-Rechnung (§ 14 Abs. 2 Satz 2 Nr. 1
+  // UStG verlangt einen Unternehmer als Empfänger).
+  assert.equal(due(30000, { recipientIsBusiness: false }), false)
+})
+
+// Plan E22, Entscheidung aus der Durchsicht von S1-3: `charge.balance` bleibt der zivilrechtliche Saldo (I4 unverändert,
+// Spezifikation 5.5 und 6.1 Nr. 5); abgesetzt nach § 14 Abs. 5 Satz 2 UStG wird nur das Vereinnahmte in
+// `charge.prepayment`, der offene Rest steht in `openGrossCents`/`openVatCents`.
+test('E22: Vorauszahlungen teils offen, Saldo zivilrechtlich, Rechnung setzt nur Vereinnahmtes ab', () => {
+  // C1, Dezember 238,00 (200,00 + 38,00) nicht gezahlt.
+  const charge: StatementCharge = {
+    costsCents: 273700, netCents: 230000, exemptCents: 0, outputVatCents: 43700, assignedInputVatCents: 20400, byRate: [{ rate: 19, included: false, netCents: 230000, vatCents: 43700 }],
+    prepayment: { grossCents: 261800, netCents: 220000, vatCents: 41800, invoiced: true, openGrossCents: 23800, openVatCents: 3800 },
+    balance: { grossCents: 11900, netCents: 10000, vatCents: 1900 },
+  }
+  const st = { totalShareCents: 250400, prepaymentCents: 285600, balanceCents: 11900, charge }
+  assert.deepEqual(chargeInvariantProblems(st), [])
+  assert.equal(invoicePayableCents(charge), 11900, 'die Rechnung fordert 119,00, der Dezember bleibt Forderung')
+  assert.deepEqual(chargeInvariantProblems({ ...st, balanceCents: -11900 }), ['I4a'])
+  assert.deepEqual(chargeInvariantProblems({ ...st, charge: { ...charge, prepayment: { ...charge.prepayment, openGrossCents: 0 } } }), ['I4b'])
+})
+
+test('E21: Umstieg nicht bestätigt (amountsBasis gross) gilt als Zuschlag nicht vereinbart', () => {
+  const gross: TenancyVatStep = { ...step('2026-01', 'opted', 'yes'), amountsBasis: 'gross' }
+  assert.equal(vatTreatmentAt({ vat: [gross] }, 'gewerbe', 'regular', '2026-03').onTop, 'no')
+  assert.equal(vatTreatmentAt({ vat: [{ ...gross, amountsBasis: 'net' }] }, 'gewerbe', 'regular', '2026-03').onTop, 'yes')
+  assert.equal(vatTreatmentAt({ vat: [{ ...gross, onTop: 'unknown' }] }, 'gewerbe', 'regular', '2026-03').onTop, 'unknown')
 })
 
 // ---------- Teilung nach Spezifikation 6.1 Nr. 3 und 3a (siebte Fassung, Plan E21, E24) ----------
@@ -222,7 +253,7 @@ const taxedMonth = (year: number, m: number, rate = 19, onTop: MonthVat['onTop']
 
 test('Teilung Fall C1: netto 2.300,00, Steuer 437,00, Kosten 2.737,00', () => {
   assert.deepEqual(splitCharge(C1_ROWS, yearOf(2026, (m) => taxedMonth(2026, m))), {
-    costsCents: 273700, netCents: 230000, exemptCents: 0, outputVatCents: 43700, assignedInputVatCents: 20400, byRate: [{ rate: 19, netCents: 230000, vatCents: 43700 }],
+    costsCents: 273700, netCents: 230000, exemptCents: 0, outputVatCents: 43700, assignedInputVatCents: 20400, byRate: [{ rate: 19, included: false, netCents: 230000, vatCents: 43700 }],
   })
 })
 
@@ -236,7 +267,7 @@ test('Teilung Fall C5: mit der Position nur für Gewerbe netto 3.300,00, Steuer 
 test('Teilung Fall G1: Option ab Juli, G1 bleibt 1.252,00 / 102,00 / 1.150,00 (E24)', () => {
   const r = splitCharge(C1_ROWS, yearOf(2026, (m) => (m >= 7 ? taxedMonth(2026, m) : null)))
   assert.deepEqual(r, {
-    costsCents: 262050, netCents: 115000, exemptCents: 125200, outputVatCents: 21850, assignedInputVatCents: 10200, byRate: [{ rate: 19, netCents: 115000, vatCents: 21850 }],
+    costsCents: 262050, netCents: 115000, exemptCents: 125200, outputVatCents: 21850, assignedInputVatCents: 10200, byRate: [{ rate: 19, included: false, netCents: 115000, vatCents: 21850 }],
   })
   // Invariante I2: Kosten − Σ Anteile − (Steuer − zugeordnete Vorsteuer) = 0
   assert.equal(r.costsCents - 250400 - (r.outputVatCents - r.assignedInputVatCents), 0)
@@ -244,7 +275,7 @@ test('Teilung Fall G1: Option ab Juli, G1 bleibt 1.252,00 / 102,00 / 1.150,00 (E
 
 test('Teilung Fall G3: Satzwechsel 2020, je Satz ausgewiesen, Steuer 402,50', () => {
   const r = splitCharge(C1_ROWS, yearOf(2020, (m) => taxedMonth(2020, m, m >= 7 ? 16 : 19)))
-  assert.deepEqual(r.byRate, [{ rate: 16, netCents: 115000, vatCents: 18400 }, { rate: 19, netCents: 115000, vatCents: 21850 }])
+  assert.deepEqual(r.byRate, [{ rate: 16, included: false, netCents: 115000, vatCents: 18400 }, { rate: 19, included: false, netCents: 115000, vatCents: 21850 }])
   assert.equal(r.outputVatCents, 40250)
   assert.equal(r.netCents, 230000)
 })
@@ -262,7 +293,7 @@ test('Teilung E24: 101 Cent ohne Steuer, halbes Jahr, keine negative Vorsteuer',
 test('Teilung E21, Fall C6: Zuschlag nicht vereinbart, die Steuer steckt im Betrag', () => {
   for (const onTop of ['no', 'unknown'] as const) {
     assert.deepEqual(splitCharge(C1_ROWS, yearOf(2026, (m) => taxedMonth(2026, m, 19, onTop))), {
-      costsCents: 250400, netCents: 210420, exemptCents: 0, outputVatCents: 39980, assignedInputVatCents: 20400, byRate: [{ rate: 19, netCents: 210420, vatCents: 39980 }],
+      costsCents: 250400, netCents: 210420, exemptCents: 0, outputVatCents: 39980, assignedInputVatCents: 20400, byRate: [{ rate: 19, included: true, netCents: 210420, vatCents: 39980 }],
     }, onTop)
   }
 })
@@ -280,6 +311,32 @@ test('Teilung mit angebrochenem Monat: Gewichte nach Tagen (Option ab 15.07.)', 
   const f = (5 + 17 / 31) / (6 + 5 + 17 / 31)
   assert.equal(r.exemptCents, 250400 - Math.round(f * 250400))
   assert.equal(r.costsCents - 250400 - (r.outputVatCents - r.assignedInputVatCents), 0)
+})
+
+// Durchsicht von S1-3 (S4): Wechselt ein Jahr bei gleichem Satz von „enthalten“ zu „zuzüglich“, steht jede Art für sich,
+// je einmal gerundet.
+test('Teilung: Wechsel von enthalten zu zuzüglich im Jahr, je Satz und Art eigens ausgewiesen', () => {
+  const r = splitCharge(C1_ROWS, yearOf(2026, (m) => taxedMonth(2026, m, 19, m >= 7 ? 'yes' : 'no')))
+  assert.deepEqual(r.byRate, [{ rate: 19, included: false, netCents: 115000, vatCents: 21850 }, { rate: 19, included: true, netCents: 105210, vatCents: 19990 }])
+  assert.equal(r.costsCents, 115000 + 21850 + 125200)
+  assert.equal(r.outputVatCents, 21850 + 19990)
+})
+
+// Durchsicht von S1-3 (S3): Eine Gutschrift teilt spiegelbildlich, auch der Restcent je Satz.
+const negate = (x: number): number => (x === 0 ? 0 : -x)
+const negated = (r: ReturnType<typeof splitCharge>): ReturnType<typeof splitCharge> => ({
+  costsCents: negate(r.costsCents), netCents: negate(r.netCents), exemptCents: negate(r.exemptCents), outputVatCents: negate(r.outputVatCents),
+  assignedInputVatCents: negate(r.assignedInputVatCents), byRate: r.byRate.map((b) => ({ ...b, netCents: negate(b.netCents), vatCents: negate(b.vatCents) })),
+})
+test('Teilung: Gutschrift spiegelbildlich, auch der Restcent je Satz (G3 mit ±3 Cent)', () => {
+  const g3 = yearOf(2020, (m) => taxedMonth(2020, m, m >= 7 ? 16 : 19))
+  for (const extra of [3, -3]) {
+    const rows = [...C1_ROWS, { shareCents: extra, inputVatCents: 0 }]
+    const minus = rows.map((x) => ({ shareCents: -x.shareCents, inputVatCents: -x.inputVatCents }))
+    assert.deepEqual(splitCharge(minus, g3), negated(splitCharge(rows, g3)), String(extra))
+  }
+  const half = yearOf(2026, (m) => (m >= 7 ? taxedMonth(2026, m, 19, m >= 10 ? 'yes' : 'no') : null))
+  assert.deepEqual(splitCharge([{ shareCents: -101, inputVatCents: 0 }], half), negated(splitCharge([{ shareCents: 101, inputVatCents: 0 }], half)))
 })
 
 function seeded(seed: number): () => number {
@@ -302,8 +359,11 @@ test('Teilung, Zufallsbestände: nichts negativ, Summen der Sätze stimmen, I2 b
       return { shareCents: share, inputVatCents: rnd() < 0.4 ? 0 : Math.min(share, Math.round(share * [7, 19][int(2)] / 119)) }
     })
     const onTop = rnd() < 0.7 ? 'yes' as const : 'no' as const
+    // S4: in jedem fünften Bestand wechselt die Art im Jahr (ab einem zufälligen Monat die andere).
+    const switchAt = rnd() < 0.2 ? 2 + int(10) : 13
+    const other = onTop === 'yes' ? 'no' as const : 'yes' as const
     const year = rnd() < 0.2 ? 2020 : 2026
-    const months = yearOf(year, (m) => (rnd() < 0.6 ? taxedMonth(year, m, year === 2020 && m >= 7 ? 16 : 19, onTop) : null))
+    const months = yearOf(year, (m) => (rnd() < 0.6 ? taxedMonth(year, m, year === 2020 && m >= 7 ? 16 : 19, m >= switchAt ? other : onTop) : null))
       .map((x) => (rnd() < 0.1 ? { ...x, weight: (1 + int(30)) / 31 } : x))
     const r = splitCharge(rows, months)
     const sum = rows.reduce((a, x) => a + x.shareCents, 0)
@@ -313,7 +373,16 @@ test('Teilung, Zufallsbestände: nichts negativ, Summen der Sätze stimmen, I2 b
     assert.equal(r.byRate.reduce((a, x) => a + x.netCents, 0), r.netCents, tag)
     assert.equal(r.byRate.reduce((a, x) => a + x.vatCents, 0), r.outputVatCents, tag)
     assert.equal(r.costsCents, r.netCents + r.exemptCents + r.outputVatCents, tag)
-    if (onTop === 'yes') assert.equal(r.costsCents - sum - (r.outputVatCents - r.assignedInputVatCents), 0, tag)
-    else assert.equal(r.costsCents, sum, tag)
+    const kinds = new Set(r.byRate.map((b) => `${b.rate}|${b.included}`))
+    assert.equal(kinds.size, r.byRate.length, `${tag}: je Satz und Art höchstens ein Eintrag`)
+    for (const b of r.byRate) {
+      // Je Eintrag einmal gerundet: zuzüglich auf das Netto, enthalten aus dem Brutto.
+      if (!b.included) assert.equal(b.vatCents, Math.round((b.netCents * b.rate) / 100), tag)
+      else assert.equal(b.vatCents, Math.round(((b.netCents + b.vatCents) * b.rate) / (100 + b.rate)), tag)
+    }
+    if (switchAt === 13 && onTop === 'yes') assert.equal(r.costsCents - sum - (r.outputVatCents - r.assignedInputVatCents), 0, tag)
+    if (switchAt === 13 && onTop === 'no') assert.equal(r.costsCents, sum, tag)
+    // Gutschrift spiegelbildlich (S3)
+    assert.deepEqual(splitCharge(rows.map((x) => ({ shareCents: -x.shareCents, inputVatCents: -x.inputVatCents })), months), negated(r), tag)
   }
 })
