@@ -95,11 +95,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   abgelegt, und die gescheiterte bleibt zum erneuten Versuch ausgewählt. Das Datum ist der Tag der Arbeit, der Tag, an dem
   der Schaden bemerkt wurde, oder ein eindeutiges Datum im Dateinamen, sonst heute. Die Fenster „Arbeit“ und „Schaden“
   nennen ihre Dokumente mit Link zum Öffnen und „+ Dokument anlegen“; das Fenster des Schadens öffnet seine Arbeiten und
-  legt mit „+ Arbeit anlegen“ eine neue an. Im Fenster „Arbeit“ führt „Rechnung erfassen“ in das gewohnte Formular
-  „Neue Kostenposition“, vorbelegt (eine Reparatur nicht umlagefähig und der Wohnung zugeordnet, der Handwerker als
-  Rechnungssteller) und im Abrechnungszeitraum, in dem die Arbeit liegt (ein Satz sagt den Wechsel); nach dem Anlegen ist
-  die Position mit der Arbeit verknüpft, und „Zurück zur Arbeit“ bzw. „Zurück zum Schaden“ führt zurück. Hat die
-  Versicherung erstattet, legt „Erstattung erfassen“ die Gutschrift auf demselben Weg an. Bei einer Reparatur stehen
+  legt mit „+ Arbeit anlegen“ eine neue an; ungespeicherte Eingaben am Schaden werden dabei vorher gespeichert. Im
+  Fenster „Arbeit“ führt „Rechnung erfassen“ in das gewohnte Formular „Neue Kostenposition“, vorbelegt (eine Reparatur
+  nicht umlagefähig und der Wohnung zugeordnet, der Handwerker als Rechnungssteller; bei einer Arbeit der Gemeinschaft
+  nichts davon, dort erfassen Sie nur Ihren Anteil aus deren Abrechnung) und im Abrechnungszeitraum, in dem die Arbeit
+  liegt (ein Satz sagt den Wechsel); nach dem Speichern ist die Position mit der Arbeit verknüpft, auch eine aufgeteilte
+  Rechnung mit allen Teilen, und „Zurück zur Arbeit“ bzw. „Zurück zum Schaden“ führt zurück. Hat die Versicherung
+  erstattet, legt „Erstattung erfassen“ die Gutschrift auf demselben Weg an, im Abrechnungszeitraum des Eingangs. Bei einer Reparatur stehen
   nicht umlagefähige Positionen oben in der Auswahl. Im Fenster „Schaden“ nennt die Auswahl „Mietverhältnis“ ganze Namen
   (gekürzt nur an einer Wortgrenze), die Wohnung nur bei einem Schaden am Haus, und hat die Wohnung nur einen Mieter, ist
   er vorgewählt.
