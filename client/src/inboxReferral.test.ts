@@ -22,7 +22,7 @@ test('ohne Offenes: nur der Weg, keine Zahl', () => {
   const c = counts([])
   expect(c).toEqual({ busy: 0, total: 0 })
   const r = inboxReferral(c, true)
-  expect(r.text).toContain('Eingang der Seite Belege')
+  expect(r.text).toContain('Eingang')
   expect(r.status).toBeNull()
 })
 

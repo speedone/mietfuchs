@@ -32,14 +32,14 @@ import {
 } from '../unterlagenView'
 
 type Props = {
-  // Sprung in den Eingang der Seite Belege (Satz zur Rechnung im Ablagefenster)
+  // Sprung in den Eingang (Satz zur Rechnung im Ablagefenster)
   onOpenInbox?: () => void
   // Eine Kostenposition öffnen (Beleg „Rechnung → Kosten“, Entwurf 5.2); App.tsx wechselt Objekt und Zeitraum
   onOpenItem?: (item: CostItem) => void
   today?: string
   // Die Ansicht „Nach Kostenart“: der Ordner der Belege (#802, früher Ansicht der Seite Belege), von App.tsx eingesetzt
   categoryView?: ReactNode
-  // Ein Sprung dorthin (`belege:ordner`) steht an, bis die Seite ihn mit `onCategoryJumpDone` verbraucht hat; danach öffnet
+  // Ein Sprung dorthin (`unterlagen:ordner`) steht an, bis die Seite ihn mit `onCategoryJumpDone` verbraucht hat; danach öffnet
   // ein neues Einhängen die zuletzt gewählte Ansicht (wie `focus`/`onFocusDone` der anderen Seiten).
   categoryJump?: boolean
   onCategoryJumpDone?: () => void
@@ -153,7 +153,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
 
   const header = (
     <PageHeader title="Unterlagen" context="none"
-      subtitle="Verträge, Protokolle, Schreiben, Nachweise, Notizen und die Belege Ihrer Kosten, geordnet nach Objekt, Wohnung und Mietverhältnis. Neue Rechnungen zu Kosten legen Sie im Eingang der Seite Belege ab." />
+      subtitle="Verträge, Protokolle, Schreiben, Nachweise, Notizen und die Belege Ihrer Kosten, geordnet nach Objekt, Wohnung und Mietverhältnis. Neue Rechnungen zu Kosten legen Sie im Eingang ab." />
   )
 
   return (

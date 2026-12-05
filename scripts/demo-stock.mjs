@@ -235,7 +235,7 @@ export async function seed(api, pdf) {
     await read(m, `${YEAR}-12-31`, Math.round((start + used) * 10) / 10)
   }
 
-  // Belege hochladen: mit Objekt und Jahr, wie aus dem Eingang der Seite Belege
+  // Belege hochladen: mit Objekt und Jahr, wie aus dem Eingang
   const upload = async (name, html, property = P, year = YEAR) => {
     const fd = new FormData()
     fd.append('file', new Blob([await pdf(html)], { type: 'application/pdf' }), name)
@@ -291,7 +291,7 @@ export async function seed(api, pdf) {
   // Kostenformular, die Spalte „verteilt“ und den Block der Zeilen 57 bis 72 sehen.
   await cost({ year: YEAR, category: 'Nicht umlagefähig', description: 'Dachsanierung', vendor: 'Dachdeckerei Beispiel', amountCents: 1200000, key: 'area', spreadYears: 3 })
 
-  // Eingang der Seite Belege: ein Beleg ohne Position und einer mit offener KI-Auswertung (Gartenpflege)
+  // Eingang: ein Beleg ohne Position und einer mit offener KI-Auswertung (Gartenpflege)
   await upload(`Strom Abschlag Dezember ${YEAR}.pdf`, invoice('Stadtwerke Musterstadt', 'Am Wasserturm 3 · 12345 Musterstadt', 'Abschlagsrechnung Allgemeinstrom', `${YEAR}-12-01`, [{ text: 'Abschlag Dezember', amount: 35 }]))
   const garten = INVOICES.GARTEN
   const gartenFd = new FormData()

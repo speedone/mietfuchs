@@ -748,9 +748,10 @@ von der Route (NKA_TEST_TODAY wirkt).
 
 ## Belege: Eingang und Ordner (#170, #490)
 
-Die Seite „Belege“ ([client/src/pages/Belege.tsx](../../client/src/pages/Belege.tsx), Oberfläche in client/CLAUDE.md)
-mit dem Ordner ([BelegeOrdner.tsx](../../client/src/pages/BelegeOrdner.tsx), vorher Belegordner) und dem Eingang
-([BelegeEingang.tsx](../../client/src/pages/BelegeEingang.tsx), vorher Schnellerfassung und Posteingang). Server und Tests
+Die Seite „Eingang“ ([client/src/pages/Eingang.tsx](../../client/src/pages/Eingang.tsx), bis #802 Seite „Belege“,
+Oberfläche in client/CLAUDE.md) mit dem Eingang ([BelegeEingang.tsx](../../client/src/pages/BelegeEingang.tsx), vorher
+Schnellerfassung und Posteingang); der Ordner ([BelegeOrdner.tsx](../../client/src/pages/BelegeOrdner.tsx), vorher
+Belegordner) ist die Ansicht „Nach Kostenart“ der Unterlagen. Server und Tests
 sagen weiter „Posteingang“ für Belege an keiner Position, die Oberfläche „Ohne Position“. `GET /api/ai/status` nennt bei
 einem Fehler den Grund (`reason` wie `reasonOf`); nur `unreachable` lässt den Eingang ohne KI ablegen. Ältere
 Verlaufseinträge mit den Sätzen von vorher zeigt der Verlauf im neuen Wortlaut (`RENAMED_SENTENCES` in journalRoutes.ts,
@@ -1844,7 +1845,7 @@ Eine Rechnung landet genau einmal in den Kosten, weil **der Server bucht, nicht 
   -05, -08, -09, -10; Texte aus dem Schematron der CII). Steuerzeichen, die XML verbietet, fallen beim Schreiben weg. BR-CO-26 verlangt Kennung (BT-29) oder USt-IdNr. (BT-31); die Steuernummer (BT-32)
   genügt nur für BR-S-02/BR-E-02. Gegenprobe ist `readModel`, der dafür BT-22, BT-24, BT-32 und BT-120 liest
   (e-invoice-write.test.ts); die Prüfung mit einem öffentlichen Prüfwerkzeug gehört in die Durchsicht, nie in einen Test.
-- **Oberfläche**: im Eingang der Seite Belege (seit #765 die einzige Ablage, die Seite Kosten verweist dorthin)
+- **Oberfläche**: im Eingang (seit #765 die einzige Ablage, die Seite Kosten verweist dorthin)
   ([AssessmentReview.tsx](../../client/src/components/AssessmentReview.tsx), Logik in
   [client/src/assessment.ts](../../client/src/assessment.ts), Warteschlange `useEvaluationQueue`).
   „Alle grünen übernehmen“ bucht je Auswertung nacheinander. jsdom-Tests rechnen mit dem echten
@@ -2220,7 +2221,7 @@ und wahlweise bis Monat, shared/caretaker.ts; Tabelle `tenancy_caretaker_tasks`)
   **Beim Zählerwechsel** nimmt `POST /api/readings` mit `replacement: true` ein `newCalibratedUntil` mit
   (`createReading` in db/repository.ts): das Jahr des neuen Geräts, in einer Transaktion mit der Ablesung an den
   Zähler geschrieben und geprüft wie dort (`guardMeter`); ohne Wechsel 400, `null` wie nicht gesendet, im `PUT` einer
-  Ablesung 400. Gefragt wird nur im Fenster der Seite Zähler, nicht im Eingang der Seite Belege. Das bisherige Jahr wird ersetzt, nicht
+  Ablesung 400. Gefragt wird nur im Fenster der Seite Zähler, nicht im Eingang. Das bisherige Jahr wird ersetzt, nicht
   aufbewahrt: Für einen Zeitraum, in dem das ausgebaute Gerät schon abgelaufen war, entfällt dessen Warnung
   (bekannte Grenze; das Jahr je Gerät hieße eine Spalte an der Ablesung).
 - **Geschätzte Ablesung** (#98, [readingEstimate.ts](readingEstimate.ts)): `readings.estimated` (nur `1` oder `NULL`) mit

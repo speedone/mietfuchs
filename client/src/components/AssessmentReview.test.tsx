@@ -41,7 +41,7 @@ const show = (a: AssessmentView) => render(
   </UIProvider></PropertyProvider>,
 )
 
-// Seit #765 (Punkt 5) prüft nur noch der Eingang der Seite Belege; die Seite Kosten zeigt keine Auswertung mehr.
+// Seit #765 (Punkt 5) prüft nur noch der Eingang; die Seite Kosten zeigt keine Auswertung mehr.
 test('angelegte Zeile außerhalb der Seite Kosten: der Satz führt auf die Seite Kosten, mit „Position öffnen“', async () => {
   show(await created())
   expect(await screen.findByText(/Rückgängig machen Sie das auf der Seite Kosten:/)).toBeTruthy()

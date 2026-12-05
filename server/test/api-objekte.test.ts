@@ -218,7 +218,7 @@ test('#761: Objekt löschen: Auskunft und Ablehnung nennen Mietverhältnisse und
     fd.append('propertyId', b.id)
     fd.append('year', '2025')
     assert.equal((await fetch(`${s.base}/api/upload`, { method: 'POST', body: fd })).status, 200)
-    assert.deepEqual(await s.api(`/api/properties/${b.id}/removal`), { blocked: null, note: 'Ein Beleg dieses Objekts bleibt auf der Seite Belege erhalten, danach ohne Objekt.' })
+    assert.deepEqual(await s.api(`/api/properties/${b.id}/removal`), { blocked: null, note: 'Ein Beleg dieses Objekts bleibt erhalten, danach ohne Objekt.' })
     assert.equal((await fetch(`${s.base}/api/properties/${b.id}`, { method: 'DELETE' })).status, 200)
     assert.equal((await fetch(`${s.base}/api/properties/${b.id}/removal`)).status, 404)
     assert.deepEqual(await s.api(`/api/properties/objekt-1/removal`), { blocked: 'Das letzte Objekt lässt sich nicht löschen: Jede Wohnung gehört zu einem Objekt.', note: '' })

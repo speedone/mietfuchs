@@ -86,26 +86,24 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Verlassen der Seite räumt Erledigtes (`sweep`); die Datei bleibt nur bis zur Auswertung im Browser, ein neuer
   Versuch holt den gespeicherten Beleg vom Server. Ohne Provider (Seitentests) hat die Seite eine eigene Schlange; eine
   ausgehängte Schlange beginnt nichts mehr (`closed`), wieder eingehängt (StrictMode) läuft sie weiter (`open`).
-- **Seite „Belege“** (#490, [pages/Belege.tsx](src/pages/Belege.tsx), Logik in [belegeView.ts](src/belegeView.ts)):
-  **Seit #802 zeigt die App die beiden Ansichten getrennt** (`only`): die Seite Belege nur den Eingang (ohne Reiter, auch
-  nach einer gemerkten Ansicht „Ordner“), die Seite „Unterlagen“ den Ordner als Ansicht „Nach Kostenart“ (App.tsx setzt
-  `<Belege only="ordner">` als `categoryView` ein; ohne Seitenkopf, Objekt und Jahr nennt `belege-context`). `belege:ordner`
-  führt dorthin (`splitTarget` ergibt `unterlagen`, App.tsx setzt `categoryJump`, die Seite verbraucht ihn mit
+- **Seite „Eingang“** (#802 PR 3, vorher Seite „Belege“ mit zwei Reitern, #490; [pages/Eingang.tsx](src/pages/Eingang.tsx)
+  mit Seitenkopf, darunter [pages/Belege.tsx](src/pages/Belege.tsx) mit `view="eingang"`, Logik in
+  [belegeView.ts](src/belegeView.ts)). `Belege` zeigt genau eine Ansicht (`view`, Pflicht): `eingang` auf der Seite
+  Eingang, `ordner` in den Unterlagen als Ansicht „Nach Kostenart“ (App.tsx setzt `<Belege view="ordner">` als
+  `categoryView` ein; ohne Seitenkopf, Objekt und Jahr nennt `belege-context`). `unterlagen:ordner` führt dorthin
+  (`splitTarget` ergibt `unterlagen` mit `view: 'ordner'`, App.tsx setzt `categoryJump`, die Seite verbraucht ihn mit
   `onCategoryJumpDone` wie `focus`); einmal geöffnet bleibt der Ordner eingehängt und wird nur verborgen, damit seine
-  Entwürfe den Wechsel der Ansicht überleben. „Mappe für die Abrechnung“ im Ordner eines Mietverhältnisses
-  (`onOpenPack`) wechselt in dessen Objekt und klappt die Belegmappe für Mieter auf (`openPack`/`onPackOpened`); ein Sprung zu einem Beleg, der in die
-  andere Ansicht gehört, geht über `onElsewhere` an App.tsx (`toReceiptElsewhere`), „Auswertung zeigen“ wechselt erst in
-  den Eingang. Ohne `only` (Seitentests) gilt das Folgende unverändert. Test: pages/unterlagenKostenart.test.tsx.
-  Reiter „Eingang“ (mit Zahl der offenen Einträge) und „Ordner“ nach dem Tab-Muster (Pfeiltasten); beide Ansichten
-  bleiben eingehängt und die andere `hidden`, damit kein Entwurf beim Wechsel verloren geht. Den Bestand (Belege und
-  Positionen aller Objekte) lädt die Seite einmal (`useReceiptStock`, [receiptStock.ts](src/receiptStock.ts)); Karte,
-  Vorschaubild, Zuordnen, Objekt und Jahr eines Belegs und „Betrag prüfen“ (`useAttach`) teilen beide aus
-  [ReceiptParts.tsx](src/components/ReceiptParts.tsx). Die offene Ansicht hält App.tsx (`belegeView`, je Sitzung in
-  sessionStorage, `readView`/`writeView`): Die Seitenleiste öffnet die zuletzt benutzte, die untere Leiste am Handy
-  („Erfassen“) immer den Eingang. Ein Sprung nennt die Ansicht im Ziel (`NavTarget` `belege:eingang`/`belege:ordner`,
-  `splitTarget` in nav.ts; Cockpit, Leerzustand, `NoticeTab`, ein Schritt einer Anleitung mit `view`). Ein Sprung zu
-  einem Beleg (`openReceipt`, auch „Im Eingang zeigen“ aus der Suche) geht ohne Position in den Eingang, sonst in den
-  Ordner, und hebt ihn kurz hervor (`useHighlight`); gehört er einem anderen Objekt oder Jahr, wechselt die Seite erst mit
+  Entwürfe den Wechsel der Ansicht überleben. Alte Ziele (`belege`, `belege:eingang`, `belege:ordner`, `dokumente`)
+  leiten über `RENAMED` in nav.ts weiter; eine gemerkte Ansicht gibt es nicht mehr. „Mappe für die Abrechnung“ im Ordner
+  eines Mietverhältnisses (`onOpenPack`) wechselt in dessen Objekt und klappt die Belegmappe für Mieter auf
+  (`openPack`/`onPackOpened`); ein Sprung zu einem Beleg, der in die andere Ansicht gehört, geht über `onElsewhere` an
+  App.tsx (`toReceiptElsewhere`), „Auswertung zeigen“ im Ordner über `onOpenAssessment` in den Eingang
+  (`focusAssessment`). Tests: pages/unterlagenKostenart.test.tsx, pages/Belege.test.tsx (rendert den Eingang über
+  `Eingang`). Den Bestand (Belege und Positionen aller Objekte) lädt jede Ansicht (`useReceiptStock`,
+  [receiptStock.ts](src/receiptStock.ts)); Karte, Vorschaubild, Zuordnen, Objekt und Jahr eines Belegs und „Betrag
+  prüfen“ (`useAttach`) teilen beide aus [ReceiptParts.tsx](src/components/ReceiptParts.tsx). Ein Sprung zu einem Beleg
+  (`openReceipt`, auch „Im Eingang zeigen“ aus der Suche) geht ohne Position in den Eingang, sonst in den Ordner, und
+  hebt ihn kurz hervor (`useHighlight`); gehört er einem anderen Objekt oder Jahr, wechselt die Seite erst mit
   `useSwitchTo` dorthin (`placeOf`, `periodKeyOfYear`), sonst nennt eine Meldung den Grund. `splitTarget` wirft bei einem
   unbekannten Ziel. **Eingang** ([pages/BelegeEingang.tsx](src/pages/BelegeEingang.tsx)): Ablage (meldet
   `GET /api/ai/status` den Grund `unreachable` und läuft nichts, `aiMode`, speichert sie nur; gefragt wird erst mit den
@@ -134,12 +132,12 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   den Reitern mit „Zu „Betrag prüfen““ (`onAmountCheck`). **Ohne KI** kann die Seite „nie eingerichtet“ nicht von „nicht
   erreichbar“ unterscheiden (der Server hat immer eine Voreinstellung); der Satz nennt beides, beschreibt das Erfassen von
   Hand als normalen Weg und führt mit „Zur Seite Kosten“ weiter. sessionStorage leert vitestSetup.ts vor jedem Test.
-- **Ein Eingang** (#765, Punkt 5, [inboxReferral.ts](src/inboxReferral.ts)): Abgelegt und ausgewertet wird nur im Eingang
-  der Seite Belege; die frühere Ablage der Seite Kosten (Regel 4 aus #490) ist entfallen. Der Eingang kann alles, was sie
+- **Ein Eingang** (#765, Punkt 5, [inboxReferral.ts](src/inboxReferral.ts)): Abgelegt und ausgewertet wird nur auf der
+  Seite Eingang; die frühere Ablage der Seite Kosten (Regel 4 aus #490) ist entfallen. Der Eingang kann alles, was sie
   konnte, und mehr (offene Auswertungen vom Server, Zählerfotos, Kontoauszug, „Nur ablegen“, ohne KI nur speichern). Die
   Seite Kosten trägt in der Karte mit der Summe einen Satz und „Zum Eingang“ (nicht, solange die Bestätigung nach dem
   Anlegen aus dem Beleg ihren eigenen Knopf zeigt), daneben „Beleg auswählen …“ (Dateidialog, derselbe Weg wie das Ziehen),
-  und nennt, was dort für Objekt und Zeitraum ansteht: `inboxOpen` ist **die** Zählung, auch für den Reiter „Eingang“
+  und nennt, was dort für Objekt und Zeitraum ansteht (`inboxOpen`)
   (dafür lädt die Seite den Bestand der Belege, `useReceiptStock`). Den Satz über das Ziehen gibt es nur mit Zeigegerät
   (`any-pointer: fine`). **Eine auf die Seite Kosten gezogene Datei** (Lauscher an `window`, nur mit Dateien und ohne offenen
   `dialog`, damit das Feld „Beleg“ des Formulars sie selbst nimmt) geht über `onDropToInbox` an App.tsx (`dropToInbox`):
@@ -174,7 +172,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   `dutiesOf` ohne Antwort rechnet. „Zuständig“ nennt die Vorgabe nur einmal (`responsibleOptions`). Alle Auswahlfelder
   speisen sich aus Optionen, die den gespeicherten Wert enthalten (Wartung.test.tsx prüft es). **Reiter „Prüfungen“**
   (PR 4, [pages/WartungPruefungen.tsx](src/pages/WartungPruefungen.tsx), Gruppen und Texte in [dutyView.ts](src/dutyView.ts),
-  Formulare in [dutyForm.ts](src/dutyForm.ts)): Reiter nach dem Muster der Seite Belege, beide eingehängt. Pflichten in
+  Formulare in [dutyForm.ts](src/dutyForm.ts)): Reiter nach dem früheren Muster der Seite Belege, beide eingehängt. Pflichten in
   Gruppen (überfällig, jetzt oder die nächsten 90 Tage, empfohlen in den nächsten 90 Tagen, später, ohne Termin, „Datum der
   letzten Prüfung fehlt“ (`lastDoneMissing`, ruhig; das Cockpit springt mit `{ kind: 'duties', group: 'missingDate' }`
   zu ihrer Überschrift, `data-duty-group`), offene Frage, Gemeinschaft (auch offene Fragen an deren Pflichten),

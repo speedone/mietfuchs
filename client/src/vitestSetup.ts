@@ -12,8 +12,8 @@ configure({ asyncUtilTimeout: 5000 })
 // kennt es nicht. Nur, wo eine Datei jsdom anfordert; die übrigen laufen ohne `window`.
 if (typeof window !== 'undefined' && 'HTMLDialogElement' in window) installDialogPolyfill()
 
-// Jeder Test beginnt wie eine neue Sitzung: Die Seite Belege merkt ihre Ansicht in sessionStorage (#490), und ein Test,
-// der den Ordner öffnet, sollte den nächsten nicht dort beginnen lassen.
+// Jeder Test beginnt wie eine neue Sitzung: Seiten merken ihren Zustand in sessionStorage (etwa die Unterlagen), und ein
+// Test sollte den nächsten nicht dort beginnen lassen.
 if (typeof window !== 'undefined') {
   beforeEach(() => {
     try { sessionStorage.clear() } catch { /* ohne Speicher nichts zu räumen */ }

@@ -307,13 +307,13 @@ test('S3: eine bestehende Position bearbeiten: kein Vorschlag, kein Datum an den
 test('S4: gelöschter Beleg: der Satz des Servers im offenen Formular', async () => {
   const u = upload('7_Müllabfuhr.pdf')
   uploads = [u]
-  postError = 'Den Beleg „7_Müllabfuhr.pdf“ gibt es unter „Belege“ nicht (mehr). Bitte wählen Sie ihn neu oder laden Sie ihn hoch.'
+  postError = 'Den Beleg „7_Müllabfuhr.pdf“ gibt es nicht (mehr). Bitte wählen Sie ihn neu oder laden Sie ihn hoch.'
   renderPage(u)
   const box = await drawer()
   fireEvent.change(within(box).getByLabelText(/Beschreibung/), { target: { value: 'Müll' } })
   fireEvent.change(within(box).getByLabelText(/^Betrag/), { target: { value: '10,00' } })
   fireEvent.click(within(box).getByRole('button', { name: /^Anlegen$/ }))
-  expect(await within(box).findByText(/gibt es unter „Belege“ nicht \(mehr\)/)).toBeTruthy()
+  expect(await within(box).findByText(/gibt es nicht \(mehr\)/)).toBeTruthy()
   expect(screen.getByRole('dialog', { name: 'Neue Kostenposition' })).toBe(box)
   // keine Bestätigung des Anlegens (den Verweis auf den Eingang hat die Seite immer, #765)
   expect(document.querySelector('div.ok')).toBeNull()

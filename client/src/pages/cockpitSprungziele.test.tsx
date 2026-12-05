@@ -163,7 +163,7 @@ test('Nächster Schritt: „Hausgeldabrechnung“ (fehlende Kosten) geht vor „
   const navigate = page({ units: [unit('u1')], tenancies: [tenancy('t1', 'u1')], items: [item('k1', { invoiceFile: undefined })], kind: 'etw' })
   expect(await screen.findByText('Hausgeldabrechnung', { selector: '.check-title' }, SLOW)).toBeTruthy()
   fireEvent.click(await screen.findByRole('button', { name: /Nächster Schritt: Belege erfassen/ }, SLOW))
-  expect(navigate).toHaveBeenCalledWith('belege:eingang', undefined)
+  expect(navigate).toHaveBeenCalledWith('eingang', undefined)
 })
 
 test('Verteilbasis: Eigennutzung ohne den Hinweis bleibt grün (#755)', async () => {

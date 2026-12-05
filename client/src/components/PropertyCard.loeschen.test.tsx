@@ -50,11 +50,11 @@ test('#761: gesperrt: der Satz steht in der Karte, keine Rückfrage, nichts gel�
 })
 
 test('#761: leer: die Rückfrage nennt die Belege, die bleiben', async () => {
-  removal = { blocked: null, note: 'Ein Beleg dieses Objekts bleibt auf der Seite Belege erhalten, danach ohne Objekt.' }
+  removal = { blocked: null, note: 'Ein Beleg dieses Objekts bleibt erhalten, danach ohne Objekt.' }
   show()
   fireEvent.click(await screen.findByRole('button', { name: 'Objekt löschen …' }))
   const ask = await screen.findByRole('alertdialog', { name: 'Objekt „Gartenweg 3“ löschen?' })
-  expect(ask.textContent).toMatch(/Das Objekt ist leer\. Ein Beleg dieses Objekts bleibt auf der Seite Belege erhalten, danach ohne Objekt\./)
+  expect(ask.textContent).toMatch(/Das Objekt ist leer\. Ein Beleg dieses Objekts bleibt erhalten, danach ohne Objekt\./)
   fireEvent.click(within(ask).getByRole('button', { name: 'Löschen' }))
   await vi.waitFor(() => expect(sent).toEqual([{ url: '/api/properties/objekt-2', method: 'DELETE' }]))
 })

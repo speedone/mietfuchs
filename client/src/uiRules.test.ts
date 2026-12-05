@@ -405,7 +405,7 @@ test('S9: Links im Fließtext sind unterstrichen', () => {
 // S11: Der Titel einer Seite heißt wie ihr Eintrag in der Navigation.
 test('S11: Seitentitel beginnt mit dem Namen in der Navigation', () => {
   const fileOf: Record<string, string> = {
-    cockpit: 'Cockpit', zaehler: 'Zaehler', kosten: 'Kosten', belege: 'Belege',
+    cockpit: 'Cockpit', zaehler: 'Zaehler', kosten: 'Kosten', eingang: 'Eingang',
     mietkonto: 'Mietkonto', kontoauszug: 'Kontoauszug', heizkosten: 'Heizkosten', abrechnung: 'Abrechnung', uebersicht: 'Uebersicht', steuer: 'Steuer',
     stammdaten: 'Stammdaten', wartung: 'Wartung', unterlagen: 'Unterlagen', einstellungen: 'Einstellungen', verlauf: 'Verlauf', hilfe: 'Hilfe',
   }

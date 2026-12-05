@@ -256,7 +256,7 @@ test('#762: nach dem Versand: Übernahme der Vorauszahlung (mit Sprung zur Karte
   expect(afterCloseChecks({ sentAt: null, steps: [step('t1', 'Anna Becker', 'pending')], claims })).toEqual([])
   expect(afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [] })).toEqual([])
   // Eine Quelle: nextStep nimmt sie vor den übrigen gelben Punkten
-  const belege = { title: 'Belege vollständig', level: 'gelb', tab: 'belege:ordner' }
+  const belege = { title: 'Belege vollständig', level: 'gelb', tab: 'unterlagen:ordner' }
   expect(nextStep([belege, ...after])?.title).toBe('Vorauszahlung in die Staffel übernehmen')
   expect(nextStep([belege, ...done])?.title).toBe('Belege vollständig')
 })

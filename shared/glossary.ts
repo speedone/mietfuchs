@@ -746,7 +746,7 @@ export const GLOSSARY = {
       `Auf einem Mischkonto speichert Mietfuchs nur den Eingang der Mieterin einzeln; vom Einkauf weiß es nur, dass der Tag zwei Umsätze mit 850 € Eingang und 49,99 € Ausgang hatte.`,
       `Ist 850 € das Soll des Monats im Mietkonto, steht der Eingang grün da, und „Buchen“ legt die Zahlung am Buchungstag im Mietkonto an.`,
     ],
-    needed: 'Wenn Ihre Bank Kontoauszüge als Datei anbietet (meist beim Export der Umsätze oder beim Kontoauszug als camt oder MT940) und Sie die Mieteingänge nicht abtippen wollen. Kontoauszüge lesen Sie nur auf der Seite Kontoauszug ein; der Eingang der Belege weist sie ab, damit Bankdaten nie an eine KI gehen.',
+    needed: 'Wenn Ihre Bank Kontoauszüge als Datei anbietet (meist beim Export der Umsätze oder beim Kontoauszug als camt oder MT940) und Sie die Mieteingänge nicht abtippen wollen. Kontoauszüge lesen Sie nur auf der Seite Kontoauszug ein; der Eingang weist sie ab, damit Bankdaten nie an eine KI gehen.',
   },
   mixedAccount: {
     topic: 'operation',
@@ -1890,9 +1890,9 @@ export const GLOSSARY = {
     topic: 'costs',
     title: 'E-Rechnung',
     short: 'Eine Rechnung, deren Angaben in einer XML-Datei nach der europäischen Norm EN 16931 stehen: als reine XML-Datei (XRechnung) oder eingebettet in ein PDF (ZUGFeRD ab 2.0.1 oder Factur-X, nicht in den Profilen MINIMUM und BASIC WL). Mietfuchs liest Betrag, Datum, Rechnungssteller und Positionen daraus ohne KI.',
-    example: `Eine XRechnung des Heizungsbauers über 119,00 € (Dichtungssatz 50,00 € und Arbeitszeit 50,00 €, je netto zu 19 %) legen Sie unter „Belege“ ab: Mietfuchs schlägt für die Arbeitszeit 50,00 € + 9,50 € = 59,50 € als Lohnanteil nach § 35a vor.`,
+    example: `Eine XRechnung des Heizungsbauers über 119,00 € (Dichtungssatz 50,00 € und Arbeitszeit 50,00 €, je netto zu 19 %) legen Sie im „Eingang“ ab: Mietfuchs schlägt für die Arbeitszeit 50,00 € + 9,50 € = 59,50 € als Lohnanteil nach § 35a vor.`,
     exampleMore: [
-      `Ausführlich: Eine XRechnung des Heizungsbauers mit den Positionen „Dichtungssatz“ 50,00 € und „Arbeitszeit, 1 Std.“ 50,00 €, je netto zu 19 %, zusammen 119,00 €, legen Sie unter „Belege“ ab.`,
+      `Ausführlich: Eine XRechnung des Heizungsbauers mit den Positionen „Dichtungssatz“ 50,00 € und „Arbeitszeit, 1 Std.“ 50,00 €, je netto zu 19 %, zusammen 119,00 €, legen Sie im „Eingang“ ab.`,
       `Mietfuchs übernimmt 119,00 € als Vorschlag unter „Zu prüfen“ und schlägt für die Arbeitszeit 50,00 € + 9,50 € = 59,50 € als Lohnanteil nach § 35a vor; Sie bestätigen ihn.`,
     ],
     norm: '§ 27 Abs. 38 UStG; § 14b UStG; BMF-Schreiben vom 15.10.2025 (BStBl I S. 1806) Rn. 17; UStAE 14.1 Abs. 14, 14.4 Abs. 3, 14b.1 Abs. 1 und 5',

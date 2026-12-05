@@ -60,7 +60,7 @@ test('der Satz des Servers mit dem Befund dahinter (Technischer Befund) bleibt u
 test('fachliche Sätze des Servers (404, 409) bleiben unverändert, auch mit technisch aussehenden Namen', async () => {
   const echt = [
     [404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.'],
-    [404, 'Den Beleg „ECONNREFUSED.pdf“ gibt es unter „Belege“ nicht (mehr). Bitte wählen Sie ihn neu oder laden Sie ihn hoch.'],
+    [404, 'Den Beleg „ECONNREFUSED.pdf“ gibt es nicht (mehr). Bitte wählen Sie ihn neu oder laden Sie ihn hoch.'],
     [409, 'Die Abrechnung 2025 muss dem Mieter nach § 556 Abs. 3 BGB zugehen; undefined ist keine Frist. Bitte prüfen Sie das Datum.'],
     [400, 'Welches Objekt ist gemeint? Seit es mehrere Objekte gibt, braucht diese Anfrage die Angabe property.'],
   ] as const

@@ -138,5 +138,5 @@ test('Steuer ohne Kosten: „Belege erfassen“ führt in den Eingang und wird n
   const button = await screen.findByRole('button', { name: 'Belege erfassen' }, SLOW)
   expect(button.closest('.no-print')).toBeTruthy()
   fireEvent.click(button)
-  expect(navigate).toHaveBeenCalledWith('belege:eingang', undefined)
+  expect(navigate).toHaveBeenCalledWith('eingang', undefined)
 })

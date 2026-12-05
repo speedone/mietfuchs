@@ -1,4 +1,4 @@
-// Ein Eingang für die Belege (#765, Punkt 5). Abgelegt und ausgewertet wird nur noch im Eingang der Seite Belege; er
+// Ein Eingang für die Belege (#765, Punkt 5). Abgelegt und ausgewertet wird nur noch im Eingang; er
 // kann alles, was die frühere Ablage der Seite Kosten konnte (Rechnungen, Zählerfotos, Kontoauszug erkennen, „Nur
 // ablegen, ohne Auswertung“, ohne erreichbare KI nur speichern, offene Auswertungen vom Server, „Ohne Position“). Die
 // Seite Kosten verweist mit einem Satz und „Zum Eingang“ dorthin und nennt, was dort für ihr Objekt und ihren Zeitraum
@@ -44,7 +44,7 @@ export function inboxOpen(a: {
 // Der Satz der Seite Kosten und, wenn etwas ansteht, die Zeile dazu. `canDrag`: nur mit Zeigegerät (nicht am Handy) nennt
 // der Satz das Ziehen.
 export function inboxReferral(c: InboxCounts, canDrag: boolean): { text: string; status: string | null } {
-  const text = 'Rechnungen als PDF oder Foto legen Sie im Eingang der Seite Belege ab. Dort wertet Mietfuchs sie aus, und Sie übernehmen sie als Kostenposition.' +
+  const text = 'Rechnungen als PDF oder Foto legen Sie im Eingang ab. Dort wertet Mietfuchs sie aus, und Sie übernehmen sie als Kostenposition.' +
     (canDrag ? ' Ziehen Sie eine Datei auf diese Seite, legt Mietfuchs sie dort ab.' : '')
   if (c.total === 0) return { text, status: null }
   const head = c.total === 1 ? 'Im Eingang ist 1 Eintrag offen' : `Im Eingang sind ${c.total} Einträge offen`

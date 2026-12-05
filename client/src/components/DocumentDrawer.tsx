@@ -39,7 +39,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
   onStale?: () => void
   onSaved: (doc: StoredDocument) => void
   onClose: () => void
-  // Sprung in den Eingang der Seite Belege, für den Satz zur Rechnung; ohne bleibt es beim Satz.
+  // Sprung in den Eingang, für den Satz zur Rechnung; ohne bleibt es beim Satz.
   onToInbox?: () => void
   // Ein Teil der Dateien ist abgelegt, ein anderer nicht: Die Liste lädt neu, das Fenster bleibt mit den übrigen offen.
   onPartlySaved?: () => void

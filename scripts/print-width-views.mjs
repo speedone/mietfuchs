@@ -465,7 +465,7 @@ export const PRINT_VIEWS = [
     },
     async open(page, ids) {
       await chooseProperty(page, ids.ulmenweg, 'Ulmenweg 7')
-      await navigate(page, 'Belege')
+      await navigate(page, 'Eingang')
       // Der Link auf den Beleg öffnet sonst einen neuen Tab; gedruckt wird in diesem
       const link = await shown(page.locator('a[href*="e-rechnung="]'), 'Link auf die E-Rechnung im Eingang')
       const href = await link.getAttribute('href')

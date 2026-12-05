@@ -3,7 +3,7 @@
 // ist, steht er als „Gespeichert, nicht ausgewertet“ da, mit einem Satz zum Grund, „Von Hand erfassen“, „Erneut
 // versuchen“ (ohne neue Kopie) und, wo die Einstellungen helfen, „KI-Einstellungen öffnen“. Der Satz des Servers
 // steht unter „Mehr dazu“. Ein Fehler ohne gespeicherten Beleg bleibt rot. Abgelegt wird seit #765 (Punkt 5) nur im
-// Eingang der Seite Belege.
+// Eingang.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { Unit } from '../types'
@@ -64,7 +64,7 @@ async function expectKept() {
   // nicht auf den ersten Text, sonst scheitert der Test, wenn das Nachladen unter Last länger braucht (#534).
   await waitFor(() => expect(screen.getByText('Gespeichert, nicht ausgewertet').closest('li.receipt-card')?.getAttribute('data-file')).toBe('srv-foto.jpg'))
   expect(screen.getByText(/Die KI ist gerade nicht erreichbar\. Ist der Rechner mit der KI eingeschaltet, oder läuft Ollama\?/)).toBeTruthy()
-  expect(screen.getByText(/Ihr Beleg ist gespeichert und steht auf der Seite Belege\. Sie können ihn jetzt von Hand erfassen oder es später erneut versuchen\./)).toBeTruthy()
+  expect(screen.getByText(/Ihr Beleg ist gespeichert und steht im Eingang\. Sie können ihn jetzt von Hand erfassen oder es später erneut versuchen\./)).toBeTruthy()
   expect(screen.queryByText('Fehler')).toBeNull()
   // Im Eingang steht der Hinweis an der Karte des gespeicherten Belegs unter „Ohne Position“, einmal
   expect(screen.getAllByText('Gespeichert, nicht ausgewertet')).toHaveLength(1)
@@ -159,8 +159,8 @@ test('Eingang: „Aus der Liste nehmen“ lässt den Beleg liegen, „Beleg zeig
   // Die Seite lädt ihren Bestand mit dem neuen Zustand des Eintrags neu; dann steht der Beleg unter „Ohne Position“
   hideStored = false
   fireEvent.click(takeOff)
-  const status = (await screen.findByText(/liegt weiter auf der Seite Belege/)).closest('[role="status"]')
-  expect(status?.textContent).toContain('„foto.jpg“ liegt weiter auf der Seite Belege.')
+  const status = (await screen.findByText(/liegt weiter im Eingang/)).closest('[role="status"]')
+  expect(status?.textContent).toContain('„foto.jpg“ liegt weiter im Eingang.')
   fireEvent.click(await screen.findByRole('button', { name: 'Beleg zeigen' }))
   const cardEl = container.querySelector('li.receipt-card[data-file="srv-foto.jpg"]') ?? expect.fail('keine Karte')
   await waitFor(() => expect(cardEl.contains(document.activeElement)).toBe(true))

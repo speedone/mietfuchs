@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Die KI-Auswertung schickt Objekt und Jahr mit (Belegbuchung, #170). Ein nicht gebuchter Beleg
 // steht dann im Posteingang des richtigen Objekts statt „ohne Objekt“, und die Auswertung bekommt
-// ein Jahr, wenn der Beleg keines nennt. Seit #765 (Punkt 5) legt nur der Eingang der Seite Belege ab; die Seite Kosten
+// ein Jahr, wenn der Beleg keines nennt. Seit #765 (Punkt 5) legt nur der Eingang ab; die Seite Kosten
 // verweist dorthin und gibt gezogene Dateien weiter.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -85,7 +85,7 @@ test('Kosten: keine eigene Ablage, ein Satz und „Zum Eingang“', async () => 
   const { container } = render(<PeriodProvider><PropertyProvider><Kosten units={UNITS} settings={null} onOpenInbox={onOpenInbox} onDropToInbox={() => {}} /></PropertyProvider></PeriodProvider>)
   fireEvent.click(await screen.findByRole('button', { name: 'Zum Eingang' }))
   expect(onOpenInbox).toHaveBeenCalled()
-  expect(screen.getByText(/legen Sie im Eingang der Seite Belege ab/)).toBeTruthy()
+  expect(screen.getByText(/legen Sie im Eingang ab/)).toBeTruthy()
   expect(container.querySelector('.dropzone')).toBeNull()
   expect(screen.queryByText(/hierher ziehen/)).toBeNull()
 })
@@ -125,7 +125,7 @@ test('Kosten: „Beleg auswählen …“ öffnet den Dateidialog und gibt die Da
 test('Kosten: ohne Zeigegerät nennt der Satz das Ziehen nicht', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   render(<PeriodProvider><PropertyProvider><Kosten units={UNITS} settings={null} onOpenInbox={() => {}} onDropToInbox={() => {}} /></PropertyProvider></PeriodProvider>)
-  const text = await screen.findByText(/legen Sie im Eingang der Seite Belege ab/)
+  const text = await screen.findByText(/legen Sie im Eingang ab/)
   expect(text.textContent).not.toMatch(/Ziehen/)
 })
 

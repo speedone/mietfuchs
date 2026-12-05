@@ -169,7 +169,7 @@ export default function Uebersicht({ onNavigate }: Props) {
         {categories.length === 0 ? (
           <div className="empty">
             Für {label} sind noch keine Kosten erfasst -{' '}
-            <a href="#" onClick={(e) => { e.preventDefault(); onNavigate('belege:eingang') }}>jetzt Belege erfassen</a>.
+            <a href="#" onClick={(e) => { e.preventDefault(); onNavigate('eingang') }}>jetzt Belege erfassen</a>.
           </div>
         ) : (
           <Table className="chart-table sticky-first">

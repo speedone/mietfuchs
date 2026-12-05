@@ -222,14 +222,12 @@ type Props = {
   makeTenantFolder?: (plan: TenantFolderPlan, meta: FolderMeta) => Promise<string[] | void>
   // „Auswertung zeigen“ an einem Beleg mit Auswertung: Der Eingang holt sie zurück, auch eine fertig gebuchte
   onShowAssessment?: (file: string) => void
-  // Ob „Betrag prüfen“ dieser Ansicht offen ist, mit der Position (für den Hinweis in der anderen Ansicht)
-  onAmountCheck?: (item: CostItem | null) => void
   // Die Belegmappe für Mieter aufklappen und fokussieren (Unterlagen, „Mappe für die Abrechnung“); danach `onPackOpened`
   openPack?: boolean
   onPackOpened?: () => void
 }
 
-export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onOpenItem, focusFile, onFocusDone, onShowInInbox, makeTenantFolder = downloadTenantFolder, onShowAssessment, onAmountCheck, openPack = false, onPackOpened }: Props) {
+export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onOpenItem, focusFile, onFocusDone, onShowInInbox, makeTenantFolder = downloadTenantFolder, onShowAssessment, openPack = false, onPackOpened }: Props) {
   const { year: currentYear, calendar, key: periodKeyNow, period: periodNow, label: periodLabelNow } = usePeriod()
   const { property, properties } = useProperty()
   const { uploads, costItems, loadedOnce } = stock
@@ -240,8 +238,6 @@ export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onO
   const attach = useAttach(stock, properties, setError, (file) => {
     for (const x of queue) if (x.status === 'gespeichert' && (x.failure?.file ?? x.file) === file) remove(x.id)
   })
-  const checkItem = attach.check?.item ?? null
-  useEffect(() => { onAmountCheck?.(checkItem) }, [checkItem, onAmountCheck])
   // Der Ordner zeigt das Objekt und das Jahr der Seitenleiste (#170); gewählt werden beide nur dort (#346
   // Schritt 8, M13). Was der Ordner darüber hinaus kann, ist ein Umfang und keine Wahl: Belege aller Objekte bzw.
   // aller Jahre zeigen. Das Jahr ist das Kalenderjahr, in dem der gewählte Zeitraum beginnt; darunter stehen seine

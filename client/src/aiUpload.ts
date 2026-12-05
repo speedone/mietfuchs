@@ -1,4 +1,4 @@
-// Ein Beleg für die KI-Auswertung aus der Seite Heizkosten (Heizung PR 20): wie in Kosten und im Eingang der Seite Belege
+// Ein Beleg für die KI-Auswertung aus der Seite Heizkosten (Heizung PR 20): wie in Kosten und im Eingang
 // mit der Größe der Seitenbilder aus den Einstellungen (#35) und mit Objekt und Jahr, damit der Beleg im
 // Posteingang dort liegt, bis er an eine Position kommt.
 import { api, ApiError } from './api'
@@ -44,7 +44,7 @@ const NOT_STORED = 'Der Beleg konnte nicht gespeichert werden; ausgewertet wurde
 
 // Der Satz, wenn ein gespeicherter Beleg nicht ausgewertet ist und der Server keinen Grund genannt hat (abgebrochen,
 // Verbindung weg). Mit Grund steht `KeptReceipt` da.
-export const STORED_NOT_EVALUATED = 'Ihr Beleg ist gespeichert und steht auf der Seite Belege unter „Ohne Position“. Ausgewertet ist er nicht.'
+export const STORED_NOT_EVALUATED = 'Ihr Beleg ist gespeichert und steht im Eingang unter „Ohne Position“. Ausgewertet ist er nicht.'
 
 // Die Auswertung eines Belegs, der schon gespeichert ist (#487, seit #690 jede): Der Browser liest die
 // Datei wie beim ersten Mal (Text, Seitenbilder), an den Server geht statt ihrer nur ihr Name.

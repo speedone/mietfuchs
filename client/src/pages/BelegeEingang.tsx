@@ -36,7 +36,6 @@ import { useConfirm, useToast } from '../components/feedback'
 import { renderThumbnail } from '../pdfPreview'
 import { useFocusFirstNew } from '../focusNew'
 import { attachChoices, duplicateHints, inboxOf, inboxPage, INBOX_STEP, receiptCards, receiptName, type FolderFilter, type ReceiptCard, type ReceiptUpload } from '../receipts'
-import { inboxOpen } from '../inboxReferral'
 import { aiMode, discardQuestion, elsewhereGroups, periodKeyOfYear, RECEIPT_ACCEPT, splitFiles, splitForStore, withoutPosition, isBankFileError, skippedText } from '../belegeView'
 import { hasEInvoice } from '../pdfIntake'
 import type { ReceiptStock } from '../receiptStock'
@@ -66,10 +65,6 @@ type Props = {
   // im Ordner): Er lädt sie nach, stellt sie unter „Zu prüfen“ und springt zu ihr.
   recallAssessment?: string | null
   onRecallDone?: () => void
-  // Ob „Betrag prüfen“ dieser Ansicht offen ist, mit der Position (für den Hinweis in der anderen Ansicht)
-  onAmountCheck?: (item: CostItem | null) => void
-  // Die Zahl der offenen Einträge, für den Reiter „Eingang“
-  onCount?: (count: number) => void
   // Auf die Seite Kosten gezogene Dateien (#765, Punkt 5): abgelegt wie über die Ablage, je `seq` einmal
   incoming?: { files: File[]; seq: number } | null
   onIncomingDone?: () => void
@@ -87,7 +82,7 @@ function Group({ id, title, children }: { id: string; title: string; children: R
   )
 }
 
-export default function BelegeEingang({ stock, units, settings, onNavigate, onOpenItem, onOpenAiSettings, onOpenMeters, onNewCostItem, focusFile, onFocusDone, recallAssessment, onRecallDone, onAmountCheck, onCount, incoming, onIncomingDone, renderThumb = renderThumbnail }: Props) {
+export default function BelegeEingang({ stock, units, settings, onNavigate, onOpenItem, onOpenAiSettings, onOpenMeters, onNewCostItem, focusFile, onFocusDone, recallAssessment, onRecallDone, incoming, onIncomingDone, renderThumb = renderThumbnail }: Props) {
   // Wohin die Belege zur Auswertung gehen (siehe aiForm.ts)
   const ai = aiSummary(settings)
   // Das Kalenderjahr, in dem der gewählte Zeitraum beginnt (#208): Ein Beleg ohne erkanntes Jahr
@@ -116,8 +111,6 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   // (Durchsicht S3, Nachdurchsicht S-A); sonst stünde es als „übernommen“ oder mit „Erneut versuchen“ da.
   const forgetKept = (file: string) => forgetFile(file)
   const attach = useAttach(stock, properties, setError, forgetKept)
-  const checkItem = attach.check?.item ?? null
-  useEffect(() => { onAmountCheck?.(checkItem) }, [checkItem, onAmountCheck])
 
   // Gespeicherte Auswertungen dieses Objekts (#170): die offenen vom Server, dazu die in dieser
   // Sitzung gebuchten, damit „✓ übernommen“ stehen bleibt.
@@ -686,9 +679,6 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     return true
   })
   const takenOff = queue.filter((x) => x.status === 'abgelegt')
-  // Dieselbe Zählung wie der Verweis auf der Seite Kosten (#765, inboxReferral.ts): eine Quelle für beide
-  const openCount = inboxOpen({ queue: all, open: assessments, cards: allCards, filter, propertyId, period: key }).total
-  useEffect(() => { onCount?.(openCount) }, [openCount, onCount])
 
   // Der Sprung zu Belegen ohne Position eines anderen Objekts oder Jahres: dort der Zeitraum, der im Jahr des Belegs
   // beginnt

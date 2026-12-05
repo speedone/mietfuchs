@@ -3,12 +3,12 @@
 // und „Einrichten“ (Objekt, Einstellungen, Hilfe). Eigene Datei, damit die Anleitungen der Hilfe (#164) ihre Sprünge
 // gegen dieselben Kennungen prüfen können.
 
-import type { GuidePage, GuideView } from '../../shared/guides.ts'
+import type { GuidePage } from '../../shared/guides.ts'
 
 export type Tab =
   | 'cockpit' | 'zaehler' | 'kosten' | 'mietkonto' | 'kontoauszug'
   | 'heizkosten' | 'abrechnung' | 'uebersicht' | 'steuer'
-  | 'stammdaten' | 'unterlagen' | 'wartung' | 'belege' | 'einstellungen' | 'verlauf' | 'hilfe'
+  | 'stammdaten' | 'unterlagen' | 'wartung' | 'eingang' | 'einstellungen' | 'verlauf' | 'hilfe'
 
 // `short` ist die Beschriftung in der unteren Leiste am Handy (#346, Schritt 9), wo fünf Einträge
 // nebeneinander stehen; fehlt sie, gilt `label`.
@@ -18,10 +18,10 @@ export const NAV: { section?: string; items: NavItem[] }[] = [
   {
     section: 'Sammeln',
     items: [
-      // Die Seite „Belege“ (#490) mit den Ansichten Eingang (Ablage und Arbeitsliste) und Ordner (Register je
-      // Kostenart); sie ersetzt Schnellerfassung und Belegordner. Am Handy heißt sie in der unteren Leiste „Erfassen“
-      // und öffnet dort immer den Eingang.
-      { id: 'belege', label: 'Belege', icon: '📥', short: 'Erfassen' },
+      // Der Eingang (#802, Entwurf 2026-12-05 Abschnitte 4 und 8, vorher Seite „Belege“ mit den Ansichten Eingang und
+      // Ordner): eine Ablage für jede Datei, Rechnung oder Dokument, und die Arbeitsliste. Den Ordner der Belege zeigen
+      // die Unterlagen in der Ansicht „Nach Kostenart“. Am Handy heißt er in der unteren Leiste „Erfassen“.
+      { id: 'eingang', label: 'Eingang', icon: '📥', short: 'Erfassen' },
       { id: 'zaehler', label: 'Zähler & Stände', icon: '🔢', short: 'Zähler' },
       { id: 'kosten', label: 'Kosten', icon: '🧾' },
       { id: 'mietkonto', label: 'Mietkonto', icon: '💶' },
@@ -57,27 +57,26 @@ export const NAV: { section?: string; items: NavItem[] }[] = [
   },
 ]
 
-// Die beiden Ansichten der Belege (#490). Ein Sprung kann eine davon nennen (`belege:eingang`); seit #802 steht der
-// Ordner in den Unterlagen (`belege:ordner` führt dorthin, `splitTarget`), die Seite Belege zeigt nur den Eingang.
-export type BelegeView = GuideView
-export const BELEGE_VIEWS: readonly BelegeView[] = ['eingang', 'ordner']
-export type NavTarget = Tab | `belege:${BelegeView}`
+// Die beiden Ansichten über die Belege (#490): der Eingang (eigene Seite) und der Ordner, seit #802 die Ansicht „Nach
+// Kostenart“ der Unterlagen. Ein Sprung in den Ordner heißt `unterlagen:ordner`.
+export type BelegeView = 'eingang' | 'ordner'
+export type NavTarget = Tab | 'unterlagen:ordner'
 
-// Ein Ziel ist eine Seite der Navigation, auf der Seite Belege mit Ansicht. Ungültiges wirft: Ein Tippfehler fiele sonst
-// still auf die falsche Seite (Durchsicht S4).
-// Frühere Kennungen, die noch in einem Sprung stehen können (alte Seite „Dokumente“).
-const RENAMED: Readonly<Record<string, Tab>> = { dokumente: 'unterlagen' }
+// Frühere Kennungen, die noch in einem Sprung stehen können (gemerkte Anleitung, alter Tab): die Seite „Dokumente“ und
+// die Seite „Belege“ mit ihren Ansichten (#802).
+const RENAMED: Readonly<Record<string, NavTarget>> = {
+  dokumente: 'unterlagen', belege: 'eingang', 'belege:eingang': 'eingang', 'belege:ordner': 'unterlagen:ordner',
+}
 
-export function splitTarget(target: NavTarget | 'dokumente'): { tab: Tab; view: BelegeView | null } {
-  const [raw, view, ...rest] = target.split(':')
-  const tab = raw !== undefined ? RENAMED[raw] ?? raw : raw
-  const known = NAV.some((g) => g.items.some((i) => i.id === tab))
-  if (!known || rest.length > 0 || (view !== undefined && (tab !== 'belege' || !BELEGE_VIEWS.includes(view as BelegeView)))) {
+// Ein Ziel ist eine Seite der Navigation, die Unterlagen auch mit der Ansicht „Nach Kostenart“. Ungültiges wirft: Ein
+// Tippfehler fiele sonst still auf die falsche Seite (Durchsicht S4).
+export function splitTarget(target: NavTarget | string): { tab: Tab; view: BelegeView | null } {
+  const [raw, view, ...rest] = (RENAMED[target] ?? target).split(':')
+  const known = NAV.some((g) => g.items.some((i) => i.id === raw))
+  if (!known || rest.length > 0 || (view !== undefined && (raw !== 'unterlagen' || view !== 'ordner'))) {
     throw new Error(`Unbekanntes Ziel: ${target}`)
   }
-  // Der Ordner der Belege steht seit #802 in den Unterlagen (Ansicht „Nach Kostenart“); ein alter Sprung landet dort.
-  if (tab === 'belege' && view === 'ordner') return { tab: 'unterlagen', view: 'ordner' }
-  return { tab: tab as Tab, view: (view as BelegeView | undefined) ?? null }
+  return { tab: raw as Tab, view: view === 'ordner' ? 'ordner' : null }
 }
 
 // Jede Seite einer Anleitung ist eine Seite der Navigation; sonst übersetzt diese Zeile nicht.
@@ -97,7 +96,7 @@ export function navFor(hasHeatingPlant: boolean): typeof NAV {
 // Die untere Leiste am Handy (#346, Schritt 9): die Wege, die man vor Ort mit dem Handy geht
 // (Zähler ablesen, Beleg fotografieren), dazu „Mehr“ für das Menüblatt. Die Einträge kommen aus NAV,
 // damit es keine zweite Liste gibt; ein Wächter in uiRules.test.ts verbietet sie anderswo.
-export const BOTTOM_TABS: readonly Tab[] = ['cockpit', 'belege', 'zaehler', 'stammdaten']
+export const BOTTOM_TABS: readonly Tab[] = ['cockpit', 'eingang', 'zaehler', 'stammdaten']
 
 export function bottomNav(): NavItem[] {
   const items = NAV.flatMap((g) => g.items)

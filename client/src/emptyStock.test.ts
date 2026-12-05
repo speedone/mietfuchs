@@ -11,7 +11,7 @@ test('erst die Wohnung, dann das Mietverhältnis, dann die Belege', () => {
   expect(startStep([], [], '2025', true)).toMatchObject({ label: 'Wohnung anlegen', tab: 'stammdaten', focus: { kind: 'new', what: 'unit' } })
   expect(startStep([unit], [], '2025', true)).toMatchObject({ label: 'Mietverhältnis anlegen', tab: 'stammdaten', focus: { kind: 'new', what: 'tenancy' } })
   const late = startStep([unit], [tenancy], '05/2025–04/2026', false)
-  expect(late).toMatchObject({ label: 'Belege erfassen', tab: 'belege:eingang', focus: null })
+  expect(late).toMatchObject({ label: 'Belege erfassen', tab: 'eingang', focus: null })
   expect(late.text).toMatch(/den Zeitraum 05\/2025–04\/2026/)
   // Erste Schritte (#447): Wer nur Papier hat, fand im Eingang keinen Weg zu den Kosten. Beide Wege stehen da.
   expect(late.text).toMatch(/Laden Sie die Belege .* hoch, oder erfassen Sie die Kosten von Hand/)
@@ -37,7 +37,7 @@ test('Mietkonto ohne Mietverhältnis im Jahr: erst die Wohnung, dann das Mietver
 })
 
 test('Steuer ohne Kosten: in den Eingang der Belege, ohne Wohnung zuerst die Wohnung (N12)', () => {
-  expect(costsStep([unit])).toEqual({ label: 'Belege erfassen', tab: 'belege:eingang', focus: null })
+  expect(costsStep([unit])).toEqual({ label: 'Belege erfassen', tab: 'eingang', focus: null })
   expect(costsStep([])).toMatchObject({ label: 'Wohnung anlegen', tab: 'stammdaten', focus: { kind: 'new', what: 'unit' } })
 })
 
@@ -56,7 +56,7 @@ test('taxStep: erst die Wohnung, dann das Mietverhältnis, dann Belege oder Kost
   expect(taxStep([], [], 2025)).toMatchObject({ label: 'Wohnung anlegen', tab: 'stammdaten', focus: { kind: 'new', what: 'unit' } })
   expect(taxStep([unit], [], 2025)).toMatchObject({ label: 'Mietverhältnis anlegen', tab: 'stammdaten', focus: { kind: 'new', what: 'tenancy' } })
   const step = taxStep([unit], [tenancy], 2025)
-  expect(step).toMatchObject({ label: 'Belege erfassen', tab: 'belege:eingang', secondary: { label: 'Kosten von Hand erfassen', tab: 'kosten' } })
+  expect(step).toMatchObject({ label: 'Belege erfassen', tab: 'eingang', secondary: { label: 'Kosten von Hand erfassen', tab: 'kosten' } })
   expect(step.text).toMatch(/^Für 2025 sind weder Einnahmen noch Kosten erfasst\./)
   // Ohne bekannte Mietverhältnisse (Seite ohne App) zählt nur die Wohnung.
   expect(taxStep([unit], null, 2025)).toMatchObject({ label: 'Belege erfassen' })

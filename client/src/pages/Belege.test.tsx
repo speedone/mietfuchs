@@ -13,6 +13,8 @@ import { UIProvider } from '../components/feedback'
 import { useState } from 'react'
 import type { ReceiptUpload } from '../receipts'
 import Belege from './Belege'
+import Eingang from './Eingang'
+import { EvaluationQueueProvider } from '../evaluationQueue'
 
 // Eine E-Rechnung im PDF erkennt pdf.js; hier steht der Dateiname dafür (#189).
 vi.mock('../pdfIntake', async (importOriginal) => ({ ...(await importOriginal<typeof import('../pdfIntake')>()), hasEInvoice: async (f: File) => f.name === 'zugferd.pdf' }))
@@ -124,7 +126,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-// Die Seite Belege (#490) mit beiden Ansichten; ohne Angabe die Ansicht „Ordner“, deren Tests hier stehen. Was früher
+// Die Belege (#490) in einer Ansicht; ohne Angabe die Ansicht „Ordner“, deren Tests hier stehen. Was früher
 // im Posteingang des Ordners stand, steht im Eingang (`view: 'eingang'`).
 const BASE = { units: [], settings: null, onNavigate: () => {}, view: 'ordner' as const }
 
@@ -132,7 +134,9 @@ const renderPage = (view: 'eingang' | 'ordner' = 'ordner') =>
   render(
     <PeriodProvider>
       <PropertyProvider>
-        <Belege {...BASE} view={view} renderThumb={() => Promise.resolve('data:image/gif;base64,R0lGODlhAQABAAAAACw=')} />
+        {view === 'eingang'
+          ? <Eingang {...BASE} renderThumb={() => Promise.resolve('data:image/gif;base64,R0lGODlhAQABAAAAACw=')} />
+          : <Belege {...BASE} view={view} renderThumb={() => Promise.resolve('data:image/gif;base64,R0lGODlhAQABAAAAACw=')} />}
       </PropertyProvider>
     </PeriodProvider>,
   )
@@ -145,7 +149,8 @@ const assessmentOf = (id: string, file: string): AssessmentView => ({
   id, propertyId: 'p1',
 })
 
-const context = () => screen.getByTestId('page-context').textContent
+// Der Eingang nennt Objekt und Zeitraum im Seitenkopf, der Ordner (in den Unterlagen) selbst
+const context = () => (document.querySelector('[data-testid="page-context"], [data-testid="belege-context"]') ?? expect.fail('keine Kontextzeile')).textContent?.replace(/ · aus der Seitenleiste$/, '')
 
 test('zeigt das gewählte Objekt und Jahr, je Kostenart ein Register mit Summe', async () => {
   renderPage()
@@ -209,15 +214,17 @@ test('die Suche nach einem Betrag findet die Position ohne Beleg', async () => {
   await screen.findByText('Wasser/Abwasser')
   fireEvent.change(screen.getByLabelText('Suche'), { target: { value: '260,00' } })
   await waitFor(() => expect(screen.queryByText('Grundsteuer')).toBeNull())
-  expect(screen.getByText(/Abwasser · 260,00 €/)).toBeTruthy()
+  expect(document.querySelector('[data-view="ordner"]')?.textContent?.replace(/\s/g, ' ')).toMatch(/Abwasser \(Lindenstraße\) · 260,00 € ohne Beleg/)
 })
 
 test('ein inhaltsgleicher Beleg wird als doppelt benannt, im Ordner wie im Eingang', async () => {
   renderPage()
   await screen.findByText('Wasser/Abwasser')
   const hint = (view: string, file: string) => document.querySelector(`[data-view="${view}"] li[data-file="${file}"] .receipt-hint`)?.textContent
+  await waitFor(() => expect(hint('ordner', '1_gs.pdf')).toMatch(/gleicher Inhalt wie/))
+  cleanup()
+  renderInbox()
   await waitFor(() => expect(hint('eingang', '4_lose.pdf')).toMatch(/gleicher Inhalt wie/))
-  expect(hint('ordner', '1_gs.pdf')).toMatch(/gleicher Inhalt wie/)
 })
 
 test('die Belegabdeckung nennt den Anteil der Kosten mit Beleg', async () => {
@@ -285,7 +292,7 @@ const LOCAL = { aiExternal: { text: false, images: false } } as unknown as Setti
 const renderInboxWith = (settings: Settings) => render(
   <PeriodProvider>
     <PropertyProvider>
-      <Belege {...BASE} view="eingang" settings={settings} renderThumb={() => Promise.resolve('')} />
+      <Eingang {...BASE} settings={settings} renderThumb={() => Promise.resolve('')} />
     </PropertyProvider>
   </PeriodProvider>,
 )
@@ -363,7 +370,7 @@ test('Eingang: vor den Einstellungen und bei einem Dienst im Internet fragt die 
 
 test('Posteingang: Objekt und Jahr eines Belegs zeigen den gespeicherten Wert und lassen sich ändern', async () => {
   renderInbox()
-  await screen.findByText('Wasser/Abwasser')
+  await screen.findByLabelText('Jahr für lose.pdf')
   const objekt = screen.getByLabelText('Objekt für lose.pdf') as HTMLSelectElement
   const jahr = screen.getByLabelText('Jahr für lose.pdf') as HTMLSelectElement
   // Gespeichert ist „ohne“, und genau das steht da.
@@ -382,7 +389,7 @@ test('Posteingang: Objekt und Jahr eines Belegs zeigen den gespeicherten Wert un
 
 test('Posteingang: „Verwerfen“ stellt Objekt und Jahr her, ohne zu senden (#309)', async () => {
   renderInbox()
-  await screen.findByText('Wasser/Abwasser')
+  await screen.findByLabelText('Jahr für lose.pdf')
   const jahr = screen.getByLabelText('Jahr für lose.pdf') as HTMLSelectElement
   fireEvent.change(jahr, { target: { value: String(YEAR) } })
   fireEvent.click(screen.getByRole('button', { name: 'Verwerfen (Objekt und Jahr für lose.pdf)' }))
@@ -399,7 +406,7 @@ test('Posteingang: scheitert das Speichern, steht der Grund am Knopf und der Ent
     return inner(url, init)
   })
   renderInbox()
-  await screen.findByText('Wasser/Abwasser')
+  await screen.findByLabelText('Jahr für lose.pdf')
   const jahr = screen.getByLabelText('Jahr für lose.pdf') as HTMLSelectElement
   fireEvent.change(jahr, { target: { value: String(YEAR) } })
   fireEvent.click(screen.getByRole('button', { name: 'Speichern (Objekt und Jahr für lose.pdf)' }))
@@ -416,7 +423,7 @@ test('Eingang: einer Position zuordnen, und „Per KI auswerten“ am Beleg wert
   render(
     <PeriodProvider>
       <PropertyProvider>
-        <Belege {...BASE} view="eingang" onNavigate={onNavigate} renderThumb={() => Promise.resolve('')} />
+        <Eingang {...BASE} onNavigate={onNavigate} renderThumb={() => Promise.resolve('')} />
       </PropertyProvider>
     </PeriodProvider>,
   )
@@ -440,7 +447,7 @@ test('Posteingang: ein angesprungener Beleg bekommt den Fokus, die Seite meldet 
   render(
     <PeriodProvider>
       <PropertyProvider>
-        <Belege {...BASE} view="eingang" renderThumb={() => Promise.resolve('')} focusFile="4_lose.pdf" onFocusDone={onFocusDone} />
+        <Eingang {...BASE} renderThumb={() => Promise.resolve('')} focusFile="4_lose.pdf" onFocusDone={onFocusDone} />
       </PropertyProvider>
     </PeriodProvider>,
   )
@@ -501,7 +508,7 @@ test('Posteingang: passende Kostenart oben, nach dem Zuordnen „Betrag prüfen�
   extraUploads = [up('5_Grundsteuerbescheid.pdf')]
   extraItems = [{ id: 'gs2', propertyId: 'p1', period: calendarPeriod(YEAR), category: 'Grundsteuer', description: `Grundsteuer ${YEAR} (Nachtrag)`, amountCents: 61000, key: 'area' }]
   renderInbox()
-  await screen.findByText('Wasser/Abwasser')
+  await screen.findByLabelText('Jahr für lose.pdf')
   const zuordnen = await screen.findByLabelText('Grundsteuerbescheid.pdf einer Position zuordnen') as HTMLSelectElement
   const groups = [...zuordnen.querySelectorAll('optgroup')]
   expect(groups.map((g) => g.label)).toEqual(['Passend zu „Grundsteuer“', 'Weitere Positionen ohne Beleg'])
@@ -536,7 +543,7 @@ const renderWithOpen = (onOpenItem: (c: CostItem) => void) =>
   render(
     <PeriodProvider>
       <PropertyProvider>
-        <Belege {...BASE} view="eingang" renderThumb={() => Promise.resolve('')} onOpenItem={onOpenItem} />
+        <Eingang {...BASE} renderThumb={() => Promise.resolve('')} onOpenItem={onOpenItem} />
       </PropertyProvider>
     </PeriodProvider>,
   )
@@ -545,7 +552,7 @@ test('„Betrag prüfen“ bei einer Position laut Gemeinschaftsabrechnung: kein
   extraItems = [{ id: 'hg', propertyId: 'p1', period: calendarPeriod(YEAR), category: 'Hauswart', description: 'Hauswart laut Hausgeld', amountCents: 48000, key: 'external', externalBasis: { measure: 'mea', total: 1000, totalCents: 4800000 } }]
   const onOpenItem = vi.fn()
   renderWithOpen(onOpenItem)
-  await screen.findByText('Wasser/Abwasser')
+  await screen.findByLabelText('Jahr für lose.pdf')
   fireEvent.change(screen.getByLabelText('lose.pdf einer Position zuordnen'), { target: { value: 'hg' } })
   fireEvent.click(screen.getByRole('button', { name: 'Speichern (Position für lose.pdf)' }))
   const check = await screen.findByRole('status', { name: 'Betrag prüfen' })
@@ -561,7 +568,7 @@ test('„Betrag prüfen“ bei einem Teil einer aufgeteilten Rechnung: kein Feld
   extraItems = [{ id: 'teil', propertyId: 'p1', period: calendarPeriod(YEAR), category: 'Sachversicherung', description: 'Gebäudeversicherung (anteilig)', amountCents: 30000, key: 'area', sourceId: 'q1', serviceFrom: `${YEAR}-07-01`, serviceTo: `${YEAR + 1}-06-30` }]
   const onOpenItem = vi.fn()
   renderWithOpen(onOpenItem)
-  await screen.findByText('Wasser/Abwasser')
+  await screen.findByLabelText('Jahr für lose.pdf')
   fireEvent.change(screen.getByLabelText('lose.pdf einer Position zuordnen'), { target: { value: 'teil' } })
   fireEvent.click(screen.getByRole('button', { name: 'Speichern (Position für lose.pdf)' }))
   const check = await screen.findByRole('status', { name: 'Betrag prüfen' })
@@ -576,7 +583,7 @@ test('„Betrag prüfen“: liegt der Lohnanteil über dem neuen Betrag, ins For
   extraItems = [{ id: 'gp', propertyId: 'p1', period: calendarPeriod(YEAR), category: 'Gartenpflege', description: 'Garten', amountCents: 100000, labor35aCents: 80000, key: 'area' }]
   const onOpenItem = vi.fn()
   renderWithOpen(onOpenItem)
-  await screen.findByText('Wasser/Abwasser')
+  await screen.findByLabelText('Jahr für lose.pdf')
   fireEvent.change(screen.getByLabelText('lose.pdf einer Position zuordnen'), { target: { value: 'gp' } })
   fireEvent.click(screen.getByRole('button', { name: 'Speichern (Position für lose.pdf)' }))
   const check = await screen.findByRole('status', { name: 'Betrag prüfen' })
@@ -594,7 +601,7 @@ test('„Betrag prüfen“ nennt den Lohnanteil der Position und führt ins Form
   extraItems = [{ id: 'gp', propertyId: 'p1', period: calendarPeriod(YEAR), category: 'Gartenpflege', description: 'Garten', amountCents: 300000, labor35aCents: 100000, key: 'area' }]
   const onOpenItem = vi.fn()
   renderWithOpen(onOpenItem)
-  await screen.findByText('Wasser/Abwasser')
+  await screen.findByLabelText('Jahr für lose.pdf')
   fireEvent.change(screen.getByLabelText('lose.pdf einer Position zuordnen'), { target: { value: 'gp' } })
   fireEvent.click(screen.getByRole('button', { name: 'Speichern (Position für lose.pdf)' }))
   const check = await screen.findByRole('status', { name: 'Betrag prüfen' })
@@ -642,7 +649,7 @@ test('„Betrag prüfen“ in einem Jahr mit abgeschlossener Abrechnung nennt di
   extraItems = [{ id: 'gs2', propertyId: 'p1', period: calendarPeriod(YEAR), category: 'Grundsteuer', description: `Grundsteuer ${YEAR} (Nachtrag)`, amountCents: 61000, key: 'area' }]
   closed = { closedAt: `${YEAR + 1}-03-01T00:00:00.000Z` }
   renderInbox()
-  await screen.findByText('Wasser/Abwasser')
+  await screen.findByLabelText('Jahr für lose.pdf')
   fireEvent.change(screen.getByLabelText('lose.pdf einer Position zuordnen'), { target: { value: 'gs2' } })
   fireEvent.click(screen.getByRole('button', { name: 'Speichern (Position für lose.pdf)' }))
   const check = await screen.findByRole('status', { name: 'Betrag prüfen' })
@@ -652,7 +659,7 @@ test('„Betrag prüfen“ in einem Jahr mit abgeschlossener Abrechnung nennt di
 test('„Betrag prüfen“ in einem offenen Jahr: kein Satz zur abgeschlossenen Abrechnung', async () => {
   extraItems = [{ id: 'gs2', propertyId: 'p1', period: calendarPeriod(YEAR), category: 'Grundsteuer', description: `Grundsteuer ${YEAR} (Nachtrag)`, amountCents: 61000, key: 'area' }]
   renderInbox()
-  await screen.findByText('Wasser/Abwasser')
+  await screen.findByLabelText('Jahr für lose.pdf')
   fireEvent.change(screen.getByLabelText('lose.pdf einer Position zuordnen'), { target: { value: 'gs2' } })
   fireEvent.click(screen.getByRole('button', { name: 'Speichern (Position für lose.pdf)' }))
   const check = await screen.findByRole('status', { name: 'Betrag prüfen' })
@@ -672,12 +679,12 @@ test('Posteingang: ein ungespeichertes Jahr zählt als offenes Formular (#309)',
   render(
     <PeriodProvider>
       <PropertyProvider>
-        <Belege {...BASE} view="eingang" renderThumb={() => Promise.resolve('')} />
+        <Eingang {...BASE} renderThumb={() => Promise.resolve('')} />
         <Offen />
       </PropertyProvider>
     </PeriodProvider>,
   )
-  await screen.findByText('Wasser/Abwasser')
+  await screen.findByLabelText('Jahr für lose.pdf')
   const frage = () => {
     fireEvent.click(screen.getByRole('button', { name: /^offen\?/ }))
     return screen.getByRole('button', { name: /^offen\?/ }).textContent
@@ -694,7 +701,7 @@ test('Posteingang: ein ungespeichertes Jahr zählt als offenes Formular (#309)',
 test('Posteingang: fällt die gewählte Position aus der Liste, ist die Wahl verworfen (#309)', async () => {
   extraItems = [{ id: 'alt', propertyId: 'p1', period: calendarPeriod(YEAR - 1), category: 'Wasser/Abwasser', description: 'Abwasser alt', amountCents: 25000, key: 'area' }]
   renderInbox()
-  await screen.findByText('Wasser/Abwasser')
+  await screen.findByLabelText('Jahr für lose.pdf')
   const jahr = screen.getByLabelText('Jahr für lose.pdf') as HTMLSelectElement
   fireEvent.change(jahr, { target: { value: String(YEAR) } })
   const zuordnen = screen.getByLabelText('lose.pdf einer Position zuordnen') as HTMLSelectElement
@@ -709,7 +716,7 @@ test('Posteingang: fällt die gewählte Position aus der Liste, ist die Wahl ver
 // Durchsicht zu #309, SOLLTE 3: „Per KI auswerten“ nähme Objekt und Jahr, wie sie gespeichert sind.
 test('Posteingang: mit ungespeichertem Objekt oder Jahr ist „Per KI auswerten“ gesperrt, mit Grund (#309)', async () => {
   renderInbox()
-  await screen.findByText('Wasser/Abwasser')
+  await screen.findByLabelText('Jahr für lose.pdf')
   fireEvent.change(screen.getByLabelText('Objekt für lose.pdf'), { target: { value: 'p2' } })
   const knopf = screen.getByRole('button', { name: 'lose.pdf per KI auswerten' }) as HTMLButtonElement
   expect(knopf.disabled).toBe(true)
@@ -727,12 +734,12 @@ test('„Betrag prüfen“ zählt als offenes Formular, „Stimmt so“ nimmt di
   render(
     <PeriodProvider>
       <PropertyProvider>
-        <Belege {...BASE} view="eingang" renderThumb={() => Promise.resolve('')} />
+        <Eingang {...BASE} renderThumb={() => Promise.resolve('')} />
         <Offen />
       </PropertyProvider>
     </PeriodProvider>,
   )
-  await screen.findByText('Wasser/Abwasser')
+  await screen.findByLabelText('Jahr für lose.pdf')
   const frage = () => {
     fireEvent.click(screen.getByRole('button', { name: /^offen\?/ }))
     return screen.getByRole('button', { name: /^offen\?/ }).textContent
@@ -754,6 +761,9 @@ test('Posteingang: Knöpfe in Höhe der Auswahl, „Beleg nachreichen“ steht h
   renderInbox()
   const weiter = await screen.findByRole('button', { name: 'abwasser.pdf weiter prüfen' })
   expect(weiter.classList.contains('small')).toBe(false)
+  // Positionen ohne Beleg stehen im Ordner (seit #802 die Ansicht „Nach Kostenart“ der Unterlagen)
+  cleanup()
+  renderPage()
   const picker = await screen.findByLabelText('Vorhandenen Beleg für Abwasser zuordnen')
   const upload = screen.getByLabelText('Beleg für Abwasser hochladen').closest('label')
   if (!upload) return expect.fail('Kein Knopf „Beleg nachreichen“')
@@ -863,7 +873,7 @@ test('Vorschaubilder: ohne IntersectionObserver (älterer Browser) wird gleich a
     </PeriodProvider>,
   )
   await screen.findByText('Wasser/Abwasser')
-  await waitFor(() => expect([...asked].sort()).toEqual(['1_gs.pdf', '2_wasser.pdf', '4_lose.pdf']))
+  await waitFor(() => expect([...asked].sort()).toEqual(['1_gs.pdf', '2_wasser.pdf']))
 })
 
 test('„alle Jahre“: je Jahr ein Abschnitt mit Anzahl, aufgeklappt nur das gewählte Jahr', async () => {
@@ -931,68 +941,7 @@ test('Eingang: nach „Ältere anzeigen“ hat die erste neue Karte den Fokus', 
 })
 
 
-// ---------- Seite Belege (#490): zwei Ansichten über denselben Daten ----------
-
-test('Reiter: „Eingang“ mit der Zahl der offenen Einträge und „Ordner“; Pfeiltasten wechseln', async () => {
-  renderPage('eingang')
-  const eingang = await screen.findByRole('tab', { name: /^Eingang/ })
-  await waitFor(() => expect(eingang.textContent).toBe('Eingang 1 offen'))
-  expect(eingang.getAttribute('aria-selected')).toBe('true')
-  expect(screen.getByRole('tabpanel', { name: /Eingang/ })).toBeTruthy()
-  fireEvent.keyDown(eingang, { key: 'ArrowRight' })
-  const ordner = screen.getByRole('tab', { name: 'Ordner' })
-  expect(ordner.getAttribute('aria-selected')).toBe('true')
-  expect(document.activeElement).toBe(ordner)
-  expect(screen.getByRole('tabpanel', { name: 'Ordner' })).toBeTruthy()
-  expect(screen.queryByRole('tabpanel', { name: /Eingang/ })).toBeNull()
-})
-
-// Regel 2: Ein Wechsel der Ansicht verliert nichts. Beide Ansichten bleiben eingehängt; Zuordnung, Objekt und Jahr eines
-// Belegs, „Betrag prüfen“, geänderte Zeilen einer Auswertung und das Jahr der Buchung stehen nach dem Rückweg da.
-test('Ansichtswechsel verliert nichts: Zuordnung, Objekt und Jahr, „Betrag prüfen“, Zeilen und Jahr einer Auswertung', async () => {
-  extraUploads = [{ ...up('5_offen.pdf'), bookedItemIds: [], assessment: { id: 'a5', propertyId: 'p1', open: true } }, up('6_frei.pdf')]
-  openAssessments = () => [assessmentOf('a5', '5_offen.pdf')]
-  let hasOpenForm = () => false
-  function Probe() {
-    hasOpenForm = useHasOpenForm()
-    return null
-  }
-  render(
-    <PeriodProvider>
-      <PropertyProvider>
-        <Belege {...BASE} view={undefined} renderThumb={() => Promise.resolve('')} />
-        <Probe />
-      </PropertyProvider>
-    </PeriodProvider>,
-  )
-  // Eingang: Zuordnen, Jahr eines Belegs, Zeile und Jahr der Auswertung als Entwurf
-  const zuordnen = await screen.findByLabelText('lose.pdf einer Position zuordnen') as HTMLSelectElement
-  fireEvent.change(zuordnen, { target: { value: 'w2' } })
-  const jahr = screen.getByLabelText('Jahr für frei.pdf') as HTMLSelectElement
-  fireEvent.change(jahr, { target: { value: String(YEAR) } })
-  const zeile = await screen.findByRole('combobox', { name: 'Was geschieht mit „Grundsteuer“?' }) as HTMLSelectElement
-  fireEvent.change(zeile, { target: { value: 'dismiss' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Jahr ändern' }))
-  const buchungsjahr = screen.getByRole('combobox', { name: 'Jahr der Buchung' }) as HTMLSelectElement
-  fireEvent.change(buchungsjahr, { target: { value: String(YEAR - 1) } })
-  // Ordner: „Beleg nachreichen“ an einer Position, dann „Betrag prüfen“ offen lassen
-  fireEvent.click(screen.getByRole('tab', { name: 'Ordner' }))
-  const nachreichen = screen.getByLabelText('Beleg für Abwasser hochladen') as HTMLInputElement
-  fireEvent.change(nachreichen, { target: { files: [new File(['%PDF'], 'nachgereicht.pdf', { type: 'application/pdf' })] } })
-  const check = await screen.findByRole('status', { name: 'Betrag prüfen' })
-  fireEvent.change(within(check).getByLabelText('Betrag laut Beleg'), { target: { value: '255,00' } })
-  // Zurück in den Eingang und wieder in den Ordner: alles steht noch da, nichts wurde gesendet außer dem Nachreichen
-  fireEvent.click(screen.getByRole('tab', { name: /^Eingang/ }))
-  expect(zuordnen.value).toBe('w2')
-  expect(jahr.value).toBe(String(YEAR))
-  expect(zeile.value).toBe('dismiss')
-  expect(buchungsjahr.value).toBe(String(YEAR - 1))
-  fireEvent.click(screen.getByRole('tab', { name: 'Ordner' }))
-  expect((within(screen.getByRole('status', { name: 'Betrag prüfen' })).getByLabelText('Betrag laut Beleg') as HTMLInputElement).value).toBe('255,00')
-  expect(sent.map((r) => r.url)).toEqual(['/api/upload', '/api/costItems/w2'])
-  // Und alles zählt als offenes Formular: Ein Seitenwechsel fragt
-  expect(hasOpenForm()).toBe(true)
-})
+// ---------- Eingang und Ordner (#490; seit #802 getrennte Seiten) ----------
 
 // Fehlender Test aus der Bestandsaufnahme, mit dem richtiggestellten Satz (#490): Der Server legt den Beleg in den
 // Papierkorb, und der Verlauf holt ihn zurück; vorher hieß es „unwiderruflich von der Festplatte“.
@@ -1001,7 +950,7 @@ test('Eingang: Löschen fragt mit dem Papierkorb im Satz und löscht erst nach �
     <PeriodProvider>
       <PropertyProvider>
         <UIProvider>
-          <Belege {...BASE} view="eingang" renderThumb={() => Promise.resolve('')} />
+          <Eingang {...BASE} renderThumb={() => Promise.resolve('')} />
         </UIProvider>
       </PropertyProvider>
     </PeriodProvider>,
@@ -1022,7 +971,14 @@ test('Eingang: Löschen fragt mit dem Papierkorb im Satz und löscht erst nach �
 test('Ordner: die Suche findet über alle Objekte und Jahre und nennt Objekt und Jahr; ein Beleg ohne Position führt in den Eingang', async () => {
   extraItems = [{ id: 'alt', propertyId: 'p1', period: calendarPeriod(YEAR - 2), category: 'Grundsteuer', description: 'Grundsteuer alt', amountCents: 55000, key: 'area', invoiceFile: '7_alt.pdf', vendor: 'Stadtkasse' }]
   extraUploads = [up('7_alt.pdf'), { ...up('8_stadtkasse-mahnung.pdf'), propertyId: 'p2', year: YEAR - 1 }]
-  renderPage()
+  const onElsewhere = vi.fn()
+  render(
+    <PeriodProvider>
+      <PropertyProvider>
+        <Belege {...BASE} renderThumb={() => Promise.resolve('')} onElsewhere={onElsewhere} />
+      </PropertyProvider>
+    </PeriodProvider>,
+  )
   await screen.findByText('Wasser/Abwasser')
   // Ohne Suche: nur das gewählte Jahr und Objekt
   expect(document.querySelector('[data-view="ordner"] li[data-file="7_alt.pdf"]')).toBeNull()
@@ -1042,8 +998,8 @@ test('Ordner: die Suche findet über alle Objekte und Jahre und nennt Objekt und
   fireEvent.click(within(inbox).getByRole('button', { name: 'Im Eingang zeigen (stadtkasse-mahnung.pdf)' }))
   // Durchsicht M1: Der Beleg gehört einem anderen Objekt und Jahr; die Seite wechselt dorthin und zeigt ihn
   await waitFor(() => expect(context()).toBe(`Ahornweg · Abrechnungsjahr ${YEAR - 1}`))
-  await waitFor(() => expect(document.activeElement?.closest('li.receipt-card')?.getAttribute('data-file')).toBe('8_stadtkasse-mahnung.pdf'))
-  expect(screen.getByRole('tab', { name: /^Eingang/ }).getAttribute('aria-selected')).toBe('true')
+  // Der Eingang ist seit #802 eine eigene Seite: Der Sprung geht an App.tsx weiter
+  await waitFor(() => expect(onElsewhere).toHaveBeenCalledWith('eingang', '8_stadtkasse-mahnung.pdf'))
 })
 
 // Durchsicht M1: Ein Sprung zu einem Beleg ohne Position eines anderen Objekts (etwa „Beleg zeigen“ aus Kosten) wechselt
@@ -1054,7 +1010,7 @@ test('Sprung zu einem Beleg ohne Position eines anderen Objekts: erst dorthin we
   render(
     <PeriodProvider>
       <PropertyProvider>
-        <Belege {...BASE} view={undefined} renderThumb={() => Promise.resolve('')} focusFile="8_anderswo.pdf" onFocusDone={onFocusDone} />
+        <Eingang {...BASE} renderThumb={() => Promise.resolve('')} focusFile="8_anderswo.pdf" onFocusDone={onFocusDone} />
       </PropertyProvider>
     </PeriodProvider>,
   )
@@ -1068,7 +1024,7 @@ test('Sprung zu einem Beleg, den es nicht gibt: eine Meldung statt nichts', asyn
   render(
     <PeriodProvider>
       <PropertyProvider>
-        <Belege {...BASE} view={undefined} renderThumb={() => Promise.resolve('')} focusFile="0_weg.pdf" onFocusDone={onFocusDone} />
+        <Eingang {...BASE} renderThumb={() => Promise.resolve('')} focusFile="0_weg.pdf" onFocusDone={onFocusDone} />
       </PropertyProvider>
     </PeriodProvider>,
   )
@@ -1079,25 +1035,23 @@ test('Sprung zu einem Beleg, den es nicht gibt: eine Meldung statt nichts', asyn
 // Ein Sprung zu einem Beleg (Fehler mit Ausweg, #487) geht in die Ansicht, in der er steht.
 test('Sprung zu einem Beleg: ohne Position in den Eingang, an einer Position in den Ordner', async () => {
   const onFocusDone = vi.fn()
-  const { rerender } = render(
+  const onElsewhere = vi.fn()
+  const page = (view: 'eingang' | 'ordner', file: string) => (
     <PeriodProvider>
       <PropertyProvider>
-        <Belege {...BASE} view={undefined} renderThumb={() => Promise.resolve('')} focusFile="2_wasser.pdf" onFocusDone={onFocusDone} />
+        <Belege {...BASE} view={view} renderThumb={() => Promise.resolve('')} focusFile={file} onFocusDone={onFocusDone} onElsewhere={onElsewhere} />
       </PropertyProvider>
-    </PeriodProvider>,
+    </PeriodProvider>
   )
+  const { rerender } = render(page('ordner', '2_wasser.pdf'))
   await waitFor(() => expect(onFocusDone).toHaveBeenCalledTimes(1))
-  expect(screen.getByRole('tab', { name: 'Ordner' }).getAttribute('aria-selected')).toBe('true')
   expect(document.activeElement?.closest('li.receipt-card')?.getAttribute('data-file')).toBe('2_wasser.pdf')
-  rerender(
-    <PeriodProvider>
-      <PropertyProvider>
-        <Belege {...BASE} view={undefined} renderThumb={() => Promise.resolve('')} focusFile="4_lose.pdf" onFocusDone={onFocusDone} />
-      </PropertyProvider>
-    </PeriodProvider>,
-  )
+  // Ein Beleg ohne Position gehört in den Eingang, eine eigene Seite (#802): weiter an App.tsx
+  rerender(page('ordner', '4_lose.pdf'))
+  await waitFor(() => expect(onElsewhere).toHaveBeenCalledWith('eingang', '4_lose.pdf'))
+  cleanup()
+  render(page('eingang', '4_lose.pdf'))
   await waitFor(() => expect(onFocusDone).toHaveBeenCalledTimes(2))
-  expect(screen.getByRole('tab', { name: /^Eingang/ }).getAttribute('aria-selected')).toBe('true')
   expect(document.activeElement?.closest('li.receipt-card')?.getAttribute('data-file')).toBe('4_lose.pdf')
 })
 
@@ -1161,7 +1115,7 @@ async function keptFoto() {
     <PeriodProvider>
       <PropertyProvider>
         <UIProvider>
-          <Belege {...BASE} view="eingang" renderThumb={() => Promise.resolve('')} />
+          <Eingang {...BASE} renderThumb={() => Promise.resolve('')} />
         </UIProvider>
       </PropertyProvider>
     </PeriodProvider>,
@@ -1221,10 +1175,8 @@ test('Eingang: ein Ladefehler der Belege steht auch im Eingang', async () => {
     ? new Response(JSON.stringify({ error: 'Der Datenordner ist nicht lesbar.' }), { status: 500, headers: { 'content-type': 'application/json' } })
     : inner(url, init)))
   renderInbox()
-  const panel = await screen.findByRole('tabpanel', { name: /Eingang/ })
+  const panel = await waitFor(() => document.querySelector<HTMLElement>('[data-view="eingang"]') ?? expect.fail('kein Eingang'))
   expect(await within(panel).findByText(/Der Datenordner ist nicht lesbar/)).toBeTruthy()
-  // Das Paneel lässt sich mit Tab erreichen, auch wenn sein erstes Element nicht fokussierbar ist
-  expect(panel.getAttribute('tabindex')).toBe('0')
 })
 
 // Nachdurchsicht S-B: Ein Beleg eines Objekts mit Zeitraum Mai bis April, im gewählten Kalenderjahr: Der Sprung wechselt
@@ -1237,7 +1189,7 @@ test('Sprung: nur das Objekt wechselt, bei Mai bis April auf den Zeitraum, der i
     <PeriodProvider>
       <PropertyProvider>
         <PeriodSelect />
-        <Belege {...BASE} view={undefined} renderThumb={() => Promise.resolve('')} focusFile={focusFile} onFocusDone={onFocusDone} />
+        <Eingang {...BASE} renderThumb={() => Promise.resolve('')} focusFile={focusFile} onFocusDone={onFocusDone} />
       </PropertyProvider>
     </PeriodProvider>
   )
@@ -1262,7 +1214,10 @@ test('Ordner: ein gelöschtes Zählerfoto nimmt seinen Eintrag aus dem Eingang m
     <PeriodProvider>
       <PropertyProvider>
         <UIProvider>
-          <Belege {...BASE} view={undefined} renderThumb={() => Promise.resolve('')} />
+          <EvaluationQueueProvider>
+            <Eingang {...BASE} renderThumb={() => Promise.resolve('')} />
+            <Belege {...BASE} view="ordner" renderThumb={() => Promise.resolve('')} />
+          </EvaluationQueueProvider>
         </UIProvider>
       </PropertyProvider>
     </PeriodProvider>,
@@ -1270,8 +1225,8 @@ test('Ordner: ein gelöschtes Zählerfoto nimmt seinen Eintrag aus dem Eingang m
   await screen.findByLabelText('Jahr für lose.pdf')
   fireEvent.change(container.querySelector('input[aria-label="Belege und Zählerfotos auswählen"]') as HTMLInputElement, { target: { files: [new File(['jpg'], 'zaehler.jpg', { type: 'image/jpeg' })] } })
   await screen.findByText('Gespeichert, nicht ausgewertet')
-  fireEvent.click(screen.getByRole('tab', { name: 'Ordner' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Beleg zaehler.jpg löschen' }))
+  // Im Ordner (seit #802 die Ansicht „Nach Kostenart“ der Unterlagen) löschen; das Zählerfoto steht neu geladen dort
+  fireEvent.click(await within(document.querySelector('[data-view="ordner"]') as HTMLElement).findByRole('button', { name: 'Beleg zaehler.jpg löschen' }))
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Löschen' }))
   await waitFor(() => expect(sent.some((r) => r.method === 'DELETE')).toBe(true))
   await waitFor(() => expect(screen.queryByText('Gespeichert, nicht ausgewertet')).toBeNull())
@@ -1318,21 +1273,18 @@ test('Eingang ohne KI: beim Ablegen steht „Mietfuchs fragt die KI …“, bis 
   expect(screen.queryByText('Mietfuchs fragt die KI …')).toBeNull()
 })
 
-// Nachdurchsicht K5: Gehört ein Beleg einem Objekt, das es nicht mehr gibt, nennt der Sprung den Grund; die Meldung geht
-// beim nächsten Wechsel der Ansicht.
-test('Sprung zu einem Beleg eines gelöschten Objekts: Meldung mit Grund, weg beim Wechsel der Ansicht', async () => {
+// Nachdurchsicht K5: Gehört ein Beleg einem Objekt, das es nicht mehr gibt, nennt der Sprung den Grund.
+test('Sprung zu einem Beleg eines gelöschten Objekts: Meldung mit Grund', async () => {
   extraUploads = [{ ...up('8_weg.pdf'), propertyId: 'p9', year: YEAR }]
   const onFocusDone = vi.fn()
   render(
     <PeriodProvider>
       <PropertyProvider>
-        <Belege {...BASE} view={undefined} renderThumb={() => Promise.resolve('')} focusFile="8_weg.pdf" onFocusDone={onFocusDone} />
+        <Eingang {...BASE} renderThumb={() => Promise.resolve('')} focusFile="8_weg.pdf" onFocusDone={onFocusDone} />
       </PropertyProvider>
     </PeriodProvider>,
   )
   expect(await screen.findByText(/gehört zu einem Objekt, das es nicht mehr gibt/)).toBeTruthy()
-  fireEvent.click(screen.getByRole('tab', { name: 'Ordner' }))
-  expect(screen.queryByText(/gehört zu einem Objekt, das es nicht mehr gibt/)).toBeNull()
 })
 
 // Nachdurchsicht K5: Ein Sprung zu einem Beleg, der an seiner Auswertung steht, findet die Karte, hebt sie hervor und
@@ -1344,7 +1296,7 @@ test('Sprung zu einem Beleg mit offener Auswertung: die Karte der Auswertung, he
   render(
     <PeriodProvider>
       <PropertyProvider>
-        <Belege {...BASE} view={undefined} renderThumb={() => Promise.resolve('')} focusFile="5_offen.pdf" onFocusDone={onFocusDone} />
+        <Eingang {...BASE} renderThumb={() => Promise.resolve('')} focusFile="5_offen.pdf" onFocusDone={onFocusDone} />
       </PropertyProvider>
     </PeriodProvider>,
   )
@@ -1363,7 +1315,7 @@ test('Ohne Position: „Von Hand erfassen“ an jedem Beleg, ohne KI als erster 
   render(
     <PeriodProvider>
       <PropertyProvider>
-        <Belege {...BASE} view="eingang" settings={LOCAL} renderThumb={() => Promise.resolve('')} onNewCostItem={onNewCostItem} />
+        <Eingang {...BASE} settings={LOCAL} renderThumb={() => Promise.resolve('')} onNewCostItem={onNewCostItem} />
       </PropertyProvider>
     </PeriodProvider>,
   )
@@ -1380,7 +1332,7 @@ test('Ohne Position: mit KI steht „Von Hand erfassen“ neben „Per KI auswer
   render(
     <PeriodProvider>
       <PropertyProvider>
-        <Belege {...BASE} view="eingang" renderThumb={() => Promise.resolve('')} onNewCostItem={onNewCostItem} />
+        <Eingang {...BASE} renderThumb={() => Promise.resolve('')} onNewCostItem={onNewCostItem} />
       </PropertyProvider>
     </PeriodProvider>,
   )
@@ -1415,7 +1367,9 @@ const renderWithUi = (view: 'eingang' | 'ordner', onOpenItem?: (c: CostItem) => 
     <PeriodProvider>
       <PropertyProvider>
         <UIProvider>
-          <Belege {...BASE} view={view} settings={settings} onNavigate={onNavigate} renderThumb={() => Promise.resolve('')} onOpenItem={onOpenItem} />
+          {view === 'eingang'
+            ? <Eingang {...BASE} settings={settings} onNavigate={onNavigate} renderThumb={() => Promise.resolve('')} onOpenItem={onOpenItem} />
+            : <Belege {...BASE} view={view} settings={settings} onNavigate={onNavigate} renderThumb={() => Promise.resolve('')} onOpenItem={onOpenItem} />}
         </UIProvider>
       </PropertyProvider>
     </PeriodProvider>,
@@ -1530,22 +1484,6 @@ test('„Betrag prüfen“ bekommt nach dem Nachreichen den Fokus und wird in de
     if (before) proto.scrollIntoView = before
     else delete proto.scrollIntoView
   }
-})
-
-test('„Betrag prüfen“ in der anderen Ansicht: die Seite sagt, wo er offen ist, und führt dorthin', async () => {
-  renderWithUi('eingang')
-  await screen.findByText('Wasser/Abwasser')
-  fireEvent.change(screen.getByLabelText('lose.pdf einer Position zuordnen'), { target: { value: 'w2' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Speichern (Position für lose.pdf)' }))
-  const check = await screen.findByRole('status', { name: 'Betrag prüfen' })
-  await waitFor(() => expect(document.activeElement).toBe(check))
-  expect(screen.queryByText(/ist noch „Betrag prüfen“ offen/)).toBeNull()
-  fireEvent.click(screen.getByRole('tab', { name: 'Ordner' }))
-  expect((await screen.findByText(/In der Ansicht „Eingang“ ist noch „Betrag prüfen“ offen/)).textContent).toMatch(/Abwasser/)
-  fireEvent.click(screen.getByRole('button', { name: 'Zu „Betrag prüfen“' }))
-  await waitFor(() => expect(screen.getByRole('tab', { name: /Eingang/ }).getAttribute('aria-selected')).toBe('true'))
-  await waitFor(() => expect(document.activeElement).toBe(check))
-  expect(screen.queryByText(/ist noch „Betrag prüfen“ offen/)).toBeNull()
 })
 
 test('Eingang ohne KI: der Zustand ist ein normaler Weg, mit Verweis auf „Von Hand erfassen“ und die Seite Kosten', async () => {

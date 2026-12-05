@@ -142,7 +142,7 @@ type Props = {
   workStart?: WorkInvoiceStart | null
   onWorkStartDone?: () => void
   onBackToWork?: (start: WorkInvoiceStart) => void
-  // In den Eingang der Seite Belege: „Zum Eingang“ und nach dem Anlegen aus dem Beleg (#765, Punkt 5)
+  // In den Eingang: „Zum Eingang“ und nach dem Anlegen aus dem Beleg (#765, Punkt 5)
   onOpenInbox?: () => void
   // Auf die Seite gezogene Dateien: App.tsx nimmt sie mit in den Eingang (#765, Punkt 5)
   onDropToInbox?: (files: File[]) => void
@@ -812,7 +812,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
       }
     }
     // Eine neue Position, für die dieselbe Rechnung schon erfasst sein könnte (shared/duplicates.ts):
-    // nachfragen, wie im Eingang der Seite Belege. Nur beim Neuanlegen; wer bearbeitet, meint diese.
+    // nachfragen, wie im Eingang. Nur beim Neuanlegen; wer bearbeitet, meint diese.
     if (!editing) {
       const same = sameCostOf(items, { category: form.category, description: form.description, vendor: form.vendor, amountCents: built.body.amountCents, key: built.body.key, directUnitId: built.body.directUnitId, heatingPart: built.body.heatingPart }, propertyId, key)
       const first = same[0]
