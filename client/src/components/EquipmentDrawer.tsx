@@ -142,12 +142,12 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
             </Field>
             {tenant && (
               <>
-                <Field label="Eingebaut von" hint="Vom Mieter Eingebautes zählt bei einer Mieterhöhung auf die Vergleichsmiete nicht mit.">
+                <Field label="Eingebaut von" hint="Vom Mieter Eingebautes zählt bei einer Mieterhöhung auf die Vergleichsmiete nicht mit, außer Sie haben ihm die Kosten erstattet.">
                   <select value={form.tenantTenancyId} onChange={(e) => set({ tenantTenancyId: e.target.value })}>
                     {tenantOptions(tenancies, unitOrNull, form.tenantTenancyId).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select>
                 </Field>
-                <Field label="Hat der Vermieter es dem Mieter erstattet?">
+                <Field label="Haben Sie es dem Mieter erstattet?">
                   <select value={form.tenantReimbursed} onChange={(e) => {
                     const v = e.target.value
                     if (v === '' || v === 'yes' || v === 'no') set({ tenantReimbursed: v })

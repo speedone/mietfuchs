@@ -70,6 +70,9 @@ test('das Fenster zeigt in jedem Auswahlfeld den gespeicherten Wert und schickt 
   expect(select(/^Eigentum/).value).toBe('tenant')
   expect(select(/^Eingebaut von/).value).toBe('t1')
   expect(select(/erstattet/).value).toBe('no')
+  // Durchsicht K6: Frage im Sie, der Hinweis nennt die Ausnahme der Erstattung.
+  expect(within(drawer).getByLabelText(/^Haben Sie es dem Mieter erstattet\?/)).toBeTruthy()
+  expect(within(drawer).getByText(/zählt bei einer Mieterhöhung auf die Vergleichsmiete nicht mit, außer Sie haben ihm die Kosten erstattet/)).toBeTruthy()
   for (const s of within(drawer).getAllByRole('combobox') as HTMLSelectElement[]) {
     expect(s.selectedOptions[0]?.value).toBe(s.value)
   }
