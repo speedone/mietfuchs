@@ -2210,8 +2210,10 @@ export type LandlordVatStatus = 'none' | 'smallBusiness' | 'regular'
 export type LandlordVatStep = { from: string; status: LandlordVatStatus }
 // Ob über die Vorauszahlungen Rechnungen bestehen (§ 14 Abs. 5 Satz 2 UStG, 15.14), ab dem Monat `from`.
 export type PrepaymentInvoicedStep = { from: string; answer: 'yes' | 'no' | 'unknown' }
-// Warum ein Monat trotz Angabe steuerfrei bleibt (Tabelle 5.3); jeder Rückfall wird mit Betrag gemeldet.
-export type VatFallback = 'status-missing' | 'option-small-business' | 'option-on-home' | 'option-refused'
+// Warum ein Monat trotz Angabe steuerfrei bleibt (Tabelle 5.3); jeder Rückfall wird mit Betrag gemeldet. Dazu
+// `option-partial` (Bestätigung nur für einen Teil der Räume, Teiloption erst Stufe 2) und `before-register` (Monat vor
+// der ersten Fassung des Regelsatzes im Rechtsregister, vor 2007; ohne Betrag, weil der Satz fehlt).
+export type VatFallback = 'status-missing' | 'option-small-business' | 'option-on-home' | 'option-refused' | 'option-partial' | 'before-register'
 // Die Behandlung eines Monats (JJJJ-MM). `rate` in Prozent, 0 wenn steuerfrei; `share` der steuerpflichtige Anteil
 // (Stufe 1 immer 1); `wouldBeRate` der Satz, den der Monat ohne Rückfall hätte, für bezifferte Hinweise.
 export type MonthVat = { month: string; taxable: boolean; rate: number; share: number; onTop: VatOnTop; fallback: VatFallback | null; wouldBeRate: number }

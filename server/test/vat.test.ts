@@ -106,3 +106,25 @@ test('Steuerstaffel: die Stufe eines Monats, unabhängig von der Reihenfolge', (
   assert.equal(vatStepAt(steps, '2027-01')?.treatment, 'exempt')
   assert.equal(vatStepAt(undefined, '2026-01'), null)
 })
+
+test('Behandlung: vor dem Register (vor 2007) steuerfrei mit Rückfall statt Abbruch', () => {
+  // Laden mit Option seit 1998: Für 2006 kennt das Register keinen Satz.
+  const t = { vat: [step('1998-01', 'opted')] }
+  assert.deepEqual(vatTreatmentAt(t, 'gewerbe', 'regular', '2006-12'), {
+    month: '2006-12', taxable: false, rate: 0, share: 1, onTop: 'yes', fallback: 'before-register', wouldBeRate: 0,
+  })
+  assert.equal(vatTreatmentAt(t, 'gewerbe', 'regular', '2007-01').taxable, true)
+  // Steuerfrei bleibt steuerfrei, ohne Rückfall.
+  assert.equal(vatTreatmentAt({}, 'gewerbe', 'regular', '2006-12').fallback, null)
+})
+
+test('Behandlung: Bestätigung „nur in einem Teil der Räume“ steuerfrei mit Rückfall (Teiloption erst Stufe 2)', () => {
+  const t = { ...opted, vatConfirmations: [{ year: 2026, answer: 'partial' as const, areaM2: 30, confirmedOn: '2026-01-15' }] }
+  assert.deepEqual(vatTreatmentAt(t, 'gewerbe', 'regular', '2026-03'), exemptFallback('option-partial'))
+})
+
+test('Steuerstaffel: zwei Stufen ab demselben Monat, die spätere in der Liste gilt', () => {
+  const steps = [step('2026-01', 'opted'), step('2026-01', 'exempt', 'no')]
+  assert.equal(vatStepAt(steps, '2026-05')?.treatment, 'exempt')
+  assert.equal(vatStepAt([...steps].reverse(), '2026-05')?.treatment, 'opted')
+})
