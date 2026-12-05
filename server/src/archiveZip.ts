@@ -4,9 +4,9 @@
 // Dateien. Das Inhaltsverzeichnis als PDF fehlt noch (pdf-lib ist nur im Client installiert).
 import { buildArchiveTree, findNode, type ArchiveEntry, type ArchiveInput, type ArchiveNode } from '../../shared/archiveTree.ts'
 import { isDocumentKind, validIn } from '../../shared/documents.ts'
-import { documentSubject, exportFileName, exportPath, inventoryRows, kindFolder } from '../../shared/exportNames.ts'
+import { INVENTORY_HEADER, documentSubject, exportFileName, exportPath, inventoryRows, kindFolder } from '../../shared/exportNames.ts'
 import type { DocumentKind, StoredDocument } from '../../shared/types.ts'
-import { textField } from './taxReceipts.ts'
+import { csvField, textField } from './taxReceipts.ts'
 
 export type ArchiveView = { kind: 'year', year: number } | { kind: 'kind', documentKind: DocumentKind } | { kind: 'category', category: string }
 
@@ -108,6 +108,13 @@ function planFiles(items: Item[], input: ArchiveInput): ArchiveZipPlan {
     listed.push({ entry, subject, place: place.join(' › ') })
   }
   const rows = inventoryRows(listed)
-  const csv = `﻿${rows.map((r) => r.map(textField).join(';')).join('\r\n')}\r\n`
+  const csv = inventoryCsv(rows)
   return { files, notes, csv }
+}
+
+// Die Spalte „Betrag“ ist eine Zahl und geht ohne Schutz gegen Formeln hinaus, wie die Beträge der Übersicht.csv
+// (`euro` in taxReceipts.ts); sonst bekäme eine Gutschrift „-12,00 €“ einen Apostroph (Durchsicht Steuer T4).
+const AMOUNT_COLUMN = INVENTORY_HEADER.indexOf('Betrag')
+export function inventoryCsv(rows: readonly (readonly string[])[]): string {
+  return `\ufeff${rows.map((r) => r.map((cell, i) => (i === AMOUNT_COLUMN ? csvField(cell) : textField(cell))).join(';')).join('\r\n')}\r\n`
 }
