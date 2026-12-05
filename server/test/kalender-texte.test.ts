@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { GLOSSARY } from '../../shared/glossary.ts'
-import { CALENDAR_OVERDUE_TEXT, CALENDAR_OWN_TEXT } from '../../shared/calendarTexts.ts'
+import { CALENDAR_FEED_STAYS_TEXT, CALENDAR_OVERDUE_TEXT, CALENDAR_OWN_TEXT } from '../../shared/calendarTexts.ts'
 import { explained, visible } from '../testing/glossaryText.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -31,4 +31,16 @@ test('Kalender: Überfälliges steht an seinem Tag, eine alte Datei räumt man v
   assert.ok(explained(term).includes(CALENDAR_OVERDUE_TEXT))
   assert.match(read('client/src/components/CalendarCards.tsx'), /CALENDAR_OVERDUE_TEXT/)
   assert.match(explained(term), /von Hand/)
+})
+
+// Durchsicht S6 und Sicherheitsdurchsicht K2, K3: Die Abo-Adresse überlebt Zurücksetzen und Abmelden, steht nicht im Backup,
+// und ein Proxy davor protokolliert ihren Pfad samt Geheimnis.
+test('Kalender: Abo-Adresse in Backup-Doku, Entwicklerdoku, Docker-Doku, Datenschutz und bei Zurücksetzen und Abmelden', () => {
+  assert.match(flat(read('docs/daten-backup.md')), /Nicht im Backup über die Oberfläche[^#]*Abo-Adresse des Kalenders/)
+  assert.match(flat(read('CLAUDE.md')), /Abo-Adresse des Kalenders[^.]*secrets\.json/)
+  assert.match(flat(read('docs/docker.md')), /Abo-Adresse des Kalenders[^#]*Proxy davor protokolliert diesen Pfad samt Geheimnis/)
+  assert.ok(flat(read('docs/datenschutz.md')).includes(CALENDAR_FEED_STAYS_TEXT))
+  for (const file of ['client/src/components/AccessFields.tsx', 'client/src/components/AccessCard.tsx']) {
+    assert.match(read(file), /CALENDAR_FEED_STAYS_TEXT/, file)
+  }
 })

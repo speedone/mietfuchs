@@ -6,3 +6,7 @@ export const CALENDAR_OWN_TEXT = 'Was Sie selbst als Titel oder Bezeichnung eint
 
 // Ein Kalender kennt kein „überfällig“: Der Termin bleibt an seinem Tag stehen, auch wenn er verstrichen ist.
 export const CALENDAR_OVERDUE_TEXT = 'Überfälliges steht an seinem ursprünglichen Tag; im Blick behalten Sie es unter „Demnächst fällig“.'
+
+// Zurücksetzen des Passworts und „Auf allen Geräten abmelden“ lassen die Abo-Adresse gelten (Sicherheitsdurchsicht K2):
+// Ein Kalenderprogramm meldet sich nicht an, sein Zugang hängt allein am Geheimnis.
+export const CALENDAR_FEED_STAYS_TEXT = 'Eine Abo-Adresse für den Kalender gilt weiter; erzeugen Sie bei Bedarf in den Einstellungen eine neue.'

@@ -7,6 +7,7 @@
 import { useState } from 'react'
 import { api, ApiError, errorText } from '../api'
 import { useAccess, type AccessInfo } from '../access'
+import { CALENDAR_FEED_STAYS_TEXT } from '../../../shared/calendarTexts.ts'
 import {
   accessStateText, ENV_FIXED_NOTE, passwordProblems, setupErrorField, setupProblems, showsAccessCard, TRANSITION_NOTE,
   WITHOUT_PASSWORD_WARNING, type AccessField,
@@ -135,7 +136,7 @@ export default function AccessCard({ jump }: { jump?: JumpProps }) {
         )}>
         {form && (
           <>
-            {form.action === 'logoutAll' && <p>Alle Geräte außer diesem müssen sich danach neu anmelden. Gekoppelte Programmfenster bleiben verbunden; die entfernen Sie unter „Programmfenster koppeln“.</p>}
+            {form.action === 'logoutAll' && <p>Alle Geräte außer diesem müssen sich danach neu anmelden. Gekoppelte Programmfenster bleiben verbunden; die entfernen Sie unter „Programmfenster koppeln“. {CALENDAR_FEED_STAYS_TEXT}</p>}
             {form.action === 'change' && <p>Alle anderen Geräte sind danach abgemeldet.</p>}
             {form.action === 'off' && <p>{`${WITHOUT_PASSWORD_WARNING} Wieder einschalten lässt sich die Anmeldung mit dem Einrichtungscode.`}</p>}
             {form.action === 'setup' && <p>Andere Geräte brauchen danach dieses Passwort.</p>}

@@ -264,6 +264,13 @@ Stelle), dann `docker compose -f compose.caddy.yml up -d`. Das gilt nur, solange
 eigenen Port veröffentlicht, sonst ginge es am Proxy vorbei. Auch so ist es kein Grund, Mietfuchs ins
 Internet zu stellen.
 
+Die Abo-Adresse des Kalenders (Einstellungen, „Termine im Kalender abonnieren“) nimmt Mietfuchs von seiner
+Anmeldung aus, denn ein Kalenderprogramm kann sich nicht anmelden; ihr Schutz ist das Geheimnis im Pfad. Ein Proxy
+davor protokolliert diesen Pfad samt Geheimnis, wenn er ein Zugriffsprotokoll führt. Wer das Protokoll lesen kann,
+kennt dann die Adresse: Lass es für Pfade unter `/api/calendar/` weg oder erzeuge nach einem Verdacht eine neue
+Adresse. Mit `basic_auth` in Caddy erreicht ein Kalenderprogramm die Adresse nur, wenn es Name und Passwort mitschicken
+kann.
+
 Ein [Programmfenster](#programmfenster-koppeln) lässt sich so nicht koppeln: Es kann das Passwort
 von Caddy nicht beantworten, und ohne Passwort in Mietfuchs gibt es keinen Code. Wer koppeln will,
 lässt die Anmeldung bei Mietfuchs.

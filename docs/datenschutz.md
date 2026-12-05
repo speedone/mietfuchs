@@ -131,7 +131,9 @@ ist sie nur, solange Mietfuchs läuft, und nur dort, wo Mietfuchs erreichbar ist
 Gespeichert ist nur ein Hash des Geheimnisses in `secrets.json` im Datenordner, nie das Geheimnis selbst; es geht nicht
 in Backups, Vorversionen und den Verlauf ein, und ein Rücksprung oder ein eingespieltes Backup holt eine
 abgeschaltete oder erneuerte Adresse nicht zurück. Mit „Neue Adresse erzeugen …“ gilt die alte nicht mehr, mit „Abo
-ausschalten …“ keine.
+ausschalten …“ keine. Ein Kalenderprogramm meldet sich nicht an; deshalb lassen ein zurückgesetztes Passwort und
+„Auf allen Geräten abmelden“ die Adresse gelten. Eine Abo-Adresse für den Kalender gilt weiter; erzeugen Sie bei Bedarf
+in den Einstellungen eine neue.
 
 ## Verbindungen ins Internet
 
