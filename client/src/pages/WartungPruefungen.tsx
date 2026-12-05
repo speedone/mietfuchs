@@ -23,7 +23,7 @@ import { useLoad } from '../useLoad'
 const BADGE: Record<DutyLevel, string> = { overdue: 'badge red', open: 'badge', info: 'badge gray', neutral: '' }
 
 type Editing = { kind: 'duty'; item: DutyListItem } | { kind: 'reminder'; reminder: CustomReminder | null }
-export type WartungFocus = { kind: 'duty' | 'reminder'; id: string }
+export type WartungFocus = { kind: 'duty' | 'reminder'; id: string } | { kind: 'done'; ids: string[] }
 
 export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone }: {
   propertyId: string | null
@@ -62,7 +62,12 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   // wie bei den Belegen (Durchsicht K6).
   useEffect(() => {
     if (!focus || !duties || !reminders) return
-    if (focus.kind === 'duty') {
+    if (focus.kind === 'done') {
+      // „Erledigt eintragen“ aus dem Cockpit: die Arbeit für die Prüfungen, die es noch gibt.
+      const items = duties.items.filter((i) => i.equipmentId !== null && focus.ids.includes(i.id))
+      if (items.length > 0) onDone?.(items)
+      setNotice(items.length > 0 ? '' : 'Diese Prüfung gibt es nicht mehr, etwa weil das Gerät ausgebaut ist oder die Prüfung nicht mehr zutrifft.')
+    } else if (focus.kind === 'duty') {
       const item = duties.items.find((i) => i.id === focus.id)
       if (item?.equipmentId) setEditing({ kind: 'duty', item })
       setNotice(item?.equipmentId ? '' : 'Diese Prüfung gibt es nicht mehr, etwa weil das Gerät ausgebaut ist oder die Prüfung nicht mehr zutrifft.')
@@ -72,7 +77,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
       setNotice(reminder ? '' : 'Diesen Termin gibt es nicht mehr. Wurde er gelöscht, holt ihn der Verlauf zurück.')
     }
     onFocusDone()
-  }, [focus, duties, reminders, onFocusDone])
+  }, [focus, duties, reminders, onFocusDone, onDone])
 
   const today = duties?.today ?? ''
   const groups = duties ? dutyGroups(duties.items, today) : []

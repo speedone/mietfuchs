@@ -81,9 +81,10 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const [jump, setJump] = useState<WartungFocus | null>(null)
   // Sprung aus „Demnächst fällig“: in den Reiter „Prüfungen“, dort öffnet die Liste den Eintrag.
   useEffect(() => {
-    if (!focus || (focus.kind !== 'duty' && focus.kind !== 'reminder') || !('id' in focus)) return
+    if (!focus || (focus.kind !== 'duty' && focus.kind !== 'reminder' && focus.kind !== 'duties' && focus.kind !== 'dutyDone')) return
     setView('pruefungen')
-    setJump({ kind: focus.kind, id: focus.id })
+    if (focus.kind === 'dutyDone') setJump({ kind: 'done', ids: focus.ids })
+    else if (focus.kind !== 'duties') setJump({ kind: focus.kind, id: focus.id })
     onFocusDone?.()
   }, [focus, onFocusDone])
   const jumpDone = useCallback(() => setJump(null), [])

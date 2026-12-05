@@ -171,8 +171,9 @@ test('Prüfpflicht: offen oder abgelaufen, mit Fundstelle und Sprung zur Prüfun
     levelText: 'offen',
     title: 'Inspektion und Wartung der Rauchwarnmelder, Rauchwarnmelder (EG)',
     when: 'fällig am 10.12.2026 (in 20 Tagen)',
-    detail: 'Gesetzlich vorgeschrieben (§ 47 Abs. 4 LBO). Ist sie erledigt, tragen Sie den Tag unter „Prüfungen“ ein; der nächste Termin rechnet sich daraus.',
+    detail: 'Gesetzlich vorgeschrieben (§ 47 Abs. 4 LBO). Ist sie erledigt, tragen Sie es mit „Erledigt eintragen“ ein; der nächste Termin rechnet sich daraus.',
     action: { label: 'Prüfung öffnen', tab: 'wartung', focus: { kind: 'duty', id: 'e1:smokeAlarm.inspection' } },
+    done: { label: 'Erledigt eintragen', tab: 'wartung', focus: { kind: 'dutyDone', ids: ['e1:smokeAlarm.inspection'] } },
   })
   const [late] = upcomingRows(list(duty({ date: '2026-11-01' })))
   expect(late?.level).toBe('overdue')
@@ -231,4 +232,23 @@ test('Satz der Karte: Prüfungen und eigene Termine nur, wenn welche dastehen', 
   expect(upcomingIntro([{ id: 'calibration:m1' }], '2027-02-18')).toBe(plain)
   expect(upcomingIntro([{ id: 'duty:e1:smokeAlarm.inspection' }], '2027-02-18')).toBe('Abgelaufenes und was bis zum 18.02.2027 endet, Eichfristen ein Jahr vorher, dazu Prüfungen und eigene Termine.')
   expect(upcomingIntro([{ id: 'custom:r1' }], '2027-02-18')).toMatch(/dazu Prüfungen und eigene Termine\.$/)
+})
+
+// Praxisrunde A: Bei 6 Wohnungen stand dieselbe Prüfung sechsmal im Cockpit. Gleiche Pflicht, gleicher Tag, gleiche Stufe:
+// eine Zeile mit der Zahl der Wohnungen, Sprung in den Reiter und „Erledigt eintragen“ für alle.
+test('Prüfpflichten gleicher Art und gleichen Tages: eine Zeile mit der Zahl der Wohnungen', () => {
+  const six = ['EG links', 'EG rechts', '1. OG links', '1. OG rechts', '2. OG links', '2. OG rechts'].map((unitName, i) =>
+    duty({ id: `duty:a${i}:smokeAlarm.inspection`, dutyId: `a${i}:smokeAlarm.inspection`, equipmentId: `a${i}`, unitName }))
+  const other = duty({ id: 'duty:h:heating.maintenance', dutyId: 'h:heating.maintenance', equipmentId: 'h', equipmentLabel: 'Heizung', unitName: null, title: 'Wartung der Heizung' })
+  const rows = upcomingRows(list(...six, other))
+  expect(rows.length).toBe(2)
+  expect(rows[0]?.title).toBe('Inspektion und Wartung der Rauchwarnmelder, Rauchwarnmelder: 6 Wohnungen')
+  expect(rows[0]?.when).toBe('fällig am 10.12.2026 (in 20 Tagen)')
+  expect(rows[0]?.action).toEqual({ label: 'Prüfungen öffnen', tab: 'wartung', focus: { kind: 'duties' } })
+  expect(rows[0]?.done).toEqual({ label: 'Erledigt eintragen', tab: 'wartung', focus: { kind: 'dutyDone', ids: six.map((d) => (d.kind === 'duty' ? d.dutyId : '')) } })
+  expect(rows[1]?.done?.focus).toEqual({ kind: 'dutyDone', ids: ['h:heating.maintenance'] })
+  // Anderer Tag: eigene Zeile.
+  expect(upcomingRows(list(six[0] as UpcomingDeadline, duty({ id: 'duty:x:smokeAlarm.inspection', dutyId: 'x:smokeAlarm.inspection', date: '2027-01-10' }))).length).toBe(2)
+  // Gemeinschaft: kein „Erledigt eintragen“, die Prüfung beauftragt sie.
+  expect(upcomingRows(list(duty({ byCommunity: true, date: '2026-11-01' })))[0]?.done).toBeUndefined()
 })

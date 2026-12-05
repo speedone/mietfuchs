@@ -33,6 +33,10 @@ export type JumpTarget =
   // Das Fenster einer Arbeit bzw. eines Schadens, zurück aus „Rechnung erfassen“ auf der Seite Kosten (Praxisrunde B)
   | { kind: 'work'; id: string }
   | { kind: 'damage'; id: string }
+  // Praxisrunde A: der Reiter „Prüfungen“ ohne einen Eintrag (zusammengefasste Zeile), und „Erledigt eintragen“ für eine
+  // oder mehrere Prüfungen (Kennungen `Gerät:Pflicht`), das die Arbeit vorbelegt öffnet.
+  | { kind: 'duties' }
+  | { kind: 'dutyDone'; ids: string[] }
 
 // Ein Eintrag des Servers, kein Ziel der Oberfläche
 export const isSubject = (t: JumpTarget): t is NoticeSubject => 'id' in t

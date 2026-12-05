@@ -25,7 +25,8 @@ const LEVEL_TEXT: Record<UpcomingLevel, string> = { overdue: 'abgelaufen', open:
 
 // `period`: erst in diesen Zeitraum wechseln, dann springen (die Abrechnung gehört zu ihrem Zeitraum).
 export type UpcomingAction = { label: string; tab: NavTarget; focus?: JumpTarget; period?: PeriodKey }
-export type UpcomingRow = { id: string; level: UpcomingLevel; levelText: string; title: string; when: string; detail: string; action: UpcomingAction }
+// `done`: „Erledigt eintragen“ einer Prüfung (Praxisrunde A), öffnet die Arbeit vorbelegt.
+export type UpcomingRow = { id: string; level: UpcomingLevel; levelText: string; title: string; when: string; detail: string; action: UpcomingAction; done?: UpcomingAction }
 
 const dayNumber = (iso: string): number => {
   const [y, m, d] = iso.split('-').map(Number)
@@ -161,7 +162,7 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
       const word = item.rank === 'dutyNoInterval' ? 'empfohlen' : 'fällig'
       const done = item.byCommunity
         ? ' Die Prüfung beauftragt die Gemeinschaft der Eigentümer; fordern Sie den Nachweis bei der Verwaltung an. Mietfuchs erinnert drei Monate nach dem Termin an den Nachweis der Gemeinschaft.'
-        : ' Ist sie erledigt, tragen Sie den Tag unter „Prüfungen“ ein; der nächste Termin rechnet sich daraus.'
+        : ' Ist sie erledigt, tragen Sie es mit „Erledigt eintragen“ ein; der nächste Termin rechnet sich daraus.'
       return row(level, {
         title: `${item.title}, ${item.equipmentLabel}${where}`,
         when: item.byCommunity
@@ -169,6 +170,7 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
           : overdue ? `seit ${date} ${word}` : `${word} am ${date} (${dueText(item.date, today)})`,
         detail: `${basis}${done}`,
         action: { label: 'Prüfung öffnen', tab: 'wartung', focus: { kind: 'duty', id: item.dutyId } },
+        ...(item.byCommunity ? {} : { done: doneAction([item.dutyId]) }),
       })
     }
     case 'custom': {
@@ -187,14 +189,38 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
 // Das Seitenfenster „Mieterhöhung“ des Mietverhältnisses in den Stammdaten.
 const rentIncreaseAction = (label: string, tenancyId: string): UpcomingAction => ({ label, tab: 'stammdaten', focus: { kind: 'rentIncrease', tenancyId } })
 
-// Die Zeilen in der Reihenfolge des Servers (nach Tag).
+const doneAction = (ids: string[]): UpcomingAction => ({ label: 'Erledigt eintragen', tab: 'wartung', focus: { kind: 'dutyDone', ids } })
+
+// Die Zeilen in der Reihenfolge des Servers (nach Tag). Prüfungen gleicher Pflicht und Art mit gleichem Tag und gleicher
+// Stufe stehen in einer Zeile (Praxisrunde A: sechsmal dieselbe Prüfung bei sechs Wohnungen), an der Stelle der ersten.
 export function upcomingRows(list: UpcomingDeadlines): UpcomingRow[] {
-  return list.items.map((item) => rowOf(item, list.today))
+  const bundles = new Map<string, Extract<UpcomingDeadline, { kind: 'duty' }>[]>()
+  const keyOf = (d: Extract<UpcomingDeadline, { kind: 'duty' }>) =>
+    [d.dutyId.slice(d.dutyId.indexOf(':') + 1), d.equipmentLabel, d.title, d.date, d.rank, d.latest ?? '', d.byCommunity].join('|')
+  for (const item of list.items) if (item.kind === 'duty') bundles.set(keyOf(item), [...(bundles.get(keyOf(item)) ?? []), item])
+  const rows: UpcomingRow[] = []
+  for (const item of list.items) {
+    if (item.kind !== 'duty') { rows.push(rowOf(item, list.today)); continue }
+    const group = bundles.get(keyOf(item)) ?? [item]
+    if (group.length === 1) { rows.push(rowOf(item, list.today)); continue }
+    if (group[0] !== item) continue
+    const first = rowOf({ ...item, unitName: null }, list.today)
+    const units = new Set(group.map((d) => d.unitName))
+    const count = !units.has(null) && units.size === group.length ? `${group.length} Wohnungen` : `${group.length} Geräte`
+    rows.push({
+      ...first,
+      id: `bundle:${item.id}`,
+      title: `${item.title}, ${item.equipmentLabel}: ${count}`,
+      action: { label: 'Prüfungen öffnen', tab: 'wartung', focus: { kind: 'duties' } },
+      ...(item.byCommunity ? {} : { done: doneAction(group.map((d) => d.dutyId)) }),
+    })
+  }
+  return rows
 }
 
 // Der erste Satz der Karte „Demnächst fällig“: Prüfungen und eigene Termine nennt er nur, wenn welche dastehen
 // (Durchsicht K3); wer keine Ausstattung erfasst hat, liest den Satz von vorher.
 export function upcomingIntro(rows: readonly Pick<UpcomingRow, 'id'>[], until: string): string {
-  const maintenance = rows.some((r) => r.id.startsWith('duty:') || r.id.startsWith('custom:'))
+  const maintenance = rows.some((r) => r.id.startsWith('duty:') || r.id.startsWith('bundle:') || r.id.startsWith('custom:'))
   return `Abgelaufenes und was bis zum ${fmtDate(until)} endet, Eichfristen ein Jahr vorher${maintenance ? ', dazu Prüfungen und eigene Termine' : ''}.`
 }

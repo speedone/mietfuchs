@@ -130,3 +130,10 @@ test('„Erledigt eintragen“ öffnet die Arbeit vorbelegt mit Art, Gerät und 
   expect((within(drawer).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('inspection')
   expect((within(drawer).getByLabelText(/^Erledigt die Prüfung/) as HTMLSelectElement).value).toBe('elevator.main')
 })
+
+test('„Erledigt eintragen“ aus dem Cockpit wechselt in „Prüfungen“ und öffnet die Arbeit', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'dutyDone', ids: ['lift:elevator.main'] }} onFocusDone={() => {}} /></UIProvider>)
+  const drawer = await screen.findByRole('dialog')
+  expect((within(drawer).getByLabelText(/^Erledigt die Prüfung/) as HTMLSelectElement).value).toBe('elevator.main')
+  expect(screen.getByRole('tab', { name: 'Prüfungen' }).getAttribute('aria-selected')).toBe('true')
+})

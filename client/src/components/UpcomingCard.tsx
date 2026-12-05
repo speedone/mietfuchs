@@ -11,7 +11,7 @@ import Term from './Term'
 
 const BADGE: Record<UpcomingLevel, string> = { overdue: 'badge red', open: 'badge', info: 'badge gray' }
 
-type Line = { key: string; row: UpcomingRow; propertyName?: string; note?: ReactNode; onClick: () => void }
+type Line = { key: string; row: UpcomingRow; propertyName?: string; note?: ReactNode; onClick: () => void; onDone?: () => void }
 
 function Rows({ scope, until, lines }: { scope: string; until: string; lines: Line[] }) {
   return (
@@ -21,7 +21,7 @@ function Rows({ scope, until, lines }: { scope: string; until: string; lines: Li
         Gerechnet aus Ihren Angaben; mehr unter <Term id="settlementDeadline">Abrechnungsfrist</Term> und <Term id="objectionDeadline">Einwendungsfrist</Term>.
       </p>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
-        {lines.map(({ key, row: r, propertyName, note, onClick }) => (
+        {lines.map(({ key, row: r, propertyName, note, onClick, onDone }) => (
           <li key={key} className="flex flex-col items-start gap-1" data-upcoming={key}>
             <div>
               <span className={BADGE[r.level]}>{r.levelText}</span>{' '}
@@ -30,9 +30,16 @@ function Rows({ scope, until, lines }: { scope: string; until: string; lines: Li
               <span className="muted">{r.when}</span>
             </div>
             <div className="muted">{r.detail}</div>
-            <button type="button" className="btn small secondary" onClick={onClick}>
-              {note ? <span>{r.action.label}{note}</span> : r.action.label}<span className="sr-only">: {r.title}</span>
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {onDone && r.done && (
+                <button type="button" className="btn small" onClick={onDone}>
+                  ✓ {r.done.label}<span className="sr-only">: {r.title}</span>
+                </button>
+              )}
+              <button type="button" className="btn small secondary" onClick={onClick}>
+                {note ? <span>{r.action.label}{note}</span> : r.action.label}<span className="sr-only">: {r.title}</span>
+              </button>
+            </div>
           </li>
         ))}
       </ul>
@@ -44,7 +51,7 @@ export default function UpcomingCard({ list, onAction }: { list: UpcomingDeadlin
   if (!list) return null
   const rows = upcomingRows(list)
   if (rows.length === 0) return null
-  return <Rows scope="Für dieses Objekt" until={list.until} lines={rows.map((row) => ({ key: row.id, row, onClick: () => onAction(row.action) }))} />
+  return <Rows scope="Für dieses Objekt" until={list.until} lines={rows.map((row) => ({ key: row.id, row, onClick: () => onAction(row.action), onDone: row.done ? () => { if (row.done) onAction(row.done) } : undefined }))} />
 }
 
 // Über alle Objekte: Der Knopf einer Zeile aus einem anderen Objekt wechselt dorthin und sagt es.
