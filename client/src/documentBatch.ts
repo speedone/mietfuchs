@@ -70,17 +70,30 @@ export function mixedKindHint(files: readonly FileInfo[]): string | null {
 
 export type BatchEntry = { name: string; body: DocumentBody }
 
+// Der Zusammenhang einer Auswahl, die teils gescheitert ist (Durchsicht S6): alle ursprünglich gewählten Dateien und das
+// Formular beim ersten Versuch. Der neue Versuch rechnet Art, Titel und Datum je Datei aus diesem Zusammenhang, nicht aus
+// den übrig gebliebenen Dateien allein (sonst verlöre ein Bild im gemischten Stapel „Foto“ und das Datum aus dem Namen).
+// Was seitdem im Formular geändert wurde, gilt dagegen allen: dieselbe Regel wie beim ersten Ablegen, selbst Gesetztes gewinnt.
+export type BatchOrigin = { files: readonly FileInfo[]; form: DocumentFormState }
+
 // Je Datei ein Rumpf, geprüft wie eine einzelne Ablage; ohne Datei der Fehler am Feld „Datei“.
-export function documentBatch(form: DocumentFormState, files: readonly FileInfo[], today: string): { bodies: BatchEntry[] } | { problems: Problem<DocumentField>[] } {
+export function documentBatch(form: DocumentFormState, files: readonly FileInfo[], today: string, origin?: BatchOrigin): { bodies: BatchEntry[] } | { problems: Problem<DocumentField>[] } {
   const checked = documentFormBody(form, files.length > 0)
   if ('problems' in checked) return checked
-  const images = files.filter((f) => isImageFile(f.name, f.type)).length
-  const mixed = images > 0 && images < files.length
+  const chosen = origin?.files ?? files
+  const images = chosen.filter((f) => isImageFile(f.name, f.type)).length
+  const mixed = images > 0 && images < chosen.length
+  const single = chosen.length === 1
+  const since = origin?.form
+  const kindSet = since !== undefined && form.kind !== since.kind
+  const titleSet = since !== undefined && form.title !== since.title
+  const dateSet = since !== undefined && form.date !== since.date
   const bodies = files.map((f): BatchEntry => {
-    const kind: DocumentKind = mixed && isImageFile(f.name, f.type) ? 'foto' : checked.body.kind
-    const title = files.length === 1 ? checked.body.title : titleFromFileName(f.name)
+    const kind: DocumentKind = !kindSet && mixed && isImageFile(f.name, f.type) ? 'foto' : checked.body.kind
+    const title = single || (titleSet && files.length === 1) ? checked.body.title : titleFromFileName(f.name)
     const inTaxZip = form.inTaxZipTouched ? checked.body.inTaxZip : inTaxZipByDefault(kind) ? 'true' : 'false'
-    return { name: f.name, body: { ...checked.body, kind, title, inTaxZip, date: files.length === 1 ? checked.body.date : dateOf(form, f.name, today) } }
+    const date = single || dateSet ? checked.body.date : dateOf(since ?? form, f.name, today)
+    return { name: f.name, body: { ...checked.body, kind, title, inTaxZip, date } }
   })
   return { bodies }
 }

@@ -3,7 +3,7 @@
 // Die Auswahlfelder zeigen den gespeicherten Wert, Ändern schickt den gesehenen Stand mit, eine Ablehnung wegen eines
 // inzwischen geänderten Stands sagt, was sich geändert hat, und die Rückfrage „Änderungen verwerfen?“ kommt auch im
 // Fenster, das in der Akte geöffnet wurde.
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { assert, afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from './feedback'
 import DocumentDrawer from './DocumentDrawer'
@@ -170,4 +170,51 @@ test('Dieselbe Datei zweimal gewählt: die Liste hat eindeutige Schlüssel und z
   expect(within(screen.getByRole('list', { name: 'Ausgewählte Dateien' })).getAllByRole('listitem')).toHaveLength(2)
   expect(warn.mock.calls.some((c) => String(c[0]).includes('same key'))).toBe(false)
   warn.mockRestore()
+})
+
+test('Durchsicht S6 nachgeschärft: eine Korrektur nach dem Teilfehler gilt beim neuen Versuch, Art und Datum der Datei bleiben', async () => {
+  let n = 0
+  answer = (_url, method) => {
+    if (method !== 'POST') return json([])
+    n += 1
+    return n === 2 ? json({ error: 'Kurz nicht erreichbar.' }, 503) : json(doc({ id: `neu${n}` }), 201)
+  }
+  const partly = vi.fn()
+  const saved = vi.fn()
+  render(<UIProvider><DocumentDrawer propertyId="p1" subjects={subjects} subject="u:u1" kind="angebot"
+    today="2026-12-05" onSaved={saved} onPartlySaved={partly} onClose={() => {}} /></UIProvider>)
+  const chosen = [new File(['x'], 'Angebot Maler.pdf', { type: 'application/pdf' }), new File(['x'], '2026-03-14_Riss.jpg', { type: 'image/jpeg' })]
+  fireEvent.change(screen.getByLabelText('Datei'), { target: { files: chosen } })
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(partly).toHaveBeenCalled())
+  fireEvent.change(screen.getByLabelText(/^Titel/), { target: { value: 'Riss in der Wand' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(saved).toHaveBeenCalled())
+  const retried = sent.filter((r) => r.method === 'POST').map((r) => r.body as FormData)[2]
+  if (!retried) return assert.fail('kein neuer Versuch gesendet')
+  expect([retried.get('title'), retried.get('kind'), retried.get('date')]).toEqual(['Riss in der Wand', 'foto', '2026-03-14'])
+})
+
+test('Durchsicht S6 nachgeschärft: Art und Datum von Hand nach dem Teilfehler gewinnen', async () => {
+  let n = 0
+  answer = (_url, method) => {
+    if (method !== 'POST') return json([])
+    n += 1
+    return n === 2 ? json({ error: 'Kurz nicht erreichbar.' }, 503) : json(doc({ id: `neu${n}` }), 201)
+  }
+  const partly = vi.fn()
+  const saved = vi.fn()
+  render(<UIProvider><DocumentDrawer propertyId="p1" subjects={subjects} subject="u:u1" kind="angebot"
+    today="2026-12-05" onSaved={saved} onPartlySaved={partly} onClose={() => {}} /></UIProvider>)
+  const chosen = [new File(['x'], 'Angebot Maler.pdf', { type: 'application/pdf' }), new File(['x'], '2026-03-14_Riss.jpg', { type: 'image/jpeg' })]
+  fireEvent.change(screen.getByLabelText('Datei'), { target: { files: chosen } })
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(partly).toHaveBeenCalled())
+  fireEvent.change(select('Art'), { target: { value: 'sonstiges' } })
+  fireEvent.change(screen.getByLabelText(/^Datum/), { target: { value: '2026-04-01' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(saved).toHaveBeenCalled())
+  const retried = sent.filter((r) => r.method === 'POST').map((r) => r.body as FormData)[2]
+  if (!retried) return assert.fail('kein neuer Versuch gesendet')
+  expect([retried.get('title'), retried.get('kind'), retried.get('date')]).toEqual(['2026-03-14 Riss', 'sonstiges', '2026-04-01'])
 })
