@@ -1201,8 +1201,15 @@ components/TenancyFileDrawer.tsx (Akte).
   abgelegt ist; ein Bild wird „Foto“, solange die Art nicht selbst gewählt ist. Sonst bleibt die Art leer und ist Pflicht;
   „Belege für die Steuer“ folgt der Art (`inTaxZipByDefault`). Vorher stand immer „Mietvertrag“ mit Haken, und ein Foto
   des Schadens landete im Steuer-ZIP unter „Verträge“ (Praxisprüfung).
-- Tests: api-dokumente.test.ts, taxDocuments.test.ts, trash.test.ts, client documentForm.test.ts,
-  pages/Dokumente.test.tsx, pages/wartungSchaeden.test.tsx.
+- **Mehrere Dateien auf einmal** (Praxisrunde B, client/src/documentBatch.ts): Die Route nimmt weiter eine Datei je
+  Aufruf; das Fenster schickt je Datei einen Rumpf (`documentBatch`) der Reihe nach, sammelt die Fehler je Datei
+  (`batchOutcomeText`) und lässt die gescheiterten ausgewählt. In einer gemischten Auswahl bleiben Bilder „Foto“, die
+  gewählte Art gilt den übrigen; der Titel je Datei ist ihr Name. **Datum aus dem Kontext** (`contextDateOf`,
+  `dateFromFileName`): Tag der Arbeit, „bemerkt am“ des Schadens, sonst ein eindeutiges Datum im Namen (ISO oder
+  JJJJMMTT, nicht nach heute), sonst heute; ein selbst gesetztes Datum bleibt. Suche und Filter der Ablage stehen als
+  reine Regel in client/src/documentFilter.ts (die Oberfläche der Seite wird neu besprochen).
+- Tests: api-dokumente.test.ts, taxDocuments.test.ts, trash.test.ts, client documentForm.test.ts, documentBatch.test.ts,
+  documentFilter.test.ts, components/DocumentDrawer.test.tsx, pages/Dokumente.test.tsx, pages/wartungSchaeden.test.tsx.
 
 ## Mieterhöhung (#191)
 

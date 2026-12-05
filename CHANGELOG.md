@@ -89,6 +89,20 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   mitnehmen“ die Verträge der Mietverhältnisse des Jahres (Ordner „Verträge“), die dafür vorgesehenen übrigen Dokumente
   (Ordner „Weitere Dokumente“) und eine Liste `Dokumente.csv` mit. Ein Dokument ist nie ein Beleg der Kosten; heißt eine
   Datei wie eine Rechnung, verweist das Fenster auf den Eingang. Neu im Lexikon: „Dokumente und Aufbewahrung“.
+- Dokumente, Arbeiten und Schäden im Alltag ([#801](https://github.com/speedone/mietfuchs/issues/801),
+  [#802](https://github.com/speedone/mietfuchs/issues/802)): Mehrere Dateien lassen sich auf einmal ablegen, je Datei ein
+  Dokument mit gemeinsamer Art und gemeinsamem Bezug; Bilder werden Fotos. Scheitert eine Datei, sind die übrigen
+  abgelegt, und die gescheiterte bleibt zum erneuten Versuch ausgewählt. Das Datum ist der Tag der Arbeit, der Tag, an dem
+  der Schaden bemerkt wurde, oder ein eindeutiges Datum im Dateinamen, sonst heute. Die Fenster „Arbeit“ und „Schaden“
+  nennen ihre Dokumente mit Link zum Öffnen und „+ Dokument anlegen“; das Fenster des Schadens öffnet seine Arbeiten und
+  legt mit „+ Arbeit anlegen“ eine neue an. Im Fenster „Arbeit“ führt „Rechnung erfassen“ in das gewohnte Formular
+  „Neue Kostenposition“, vorbelegt (eine Reparatur nicht umlagefähig und der Wohnung zugeordnet, der Handwerker als
+  Rechnungssteller) und im Abrechnungszeitraum, in dem die Arbeit liegt (ein Satz sagt den Wechsel); nach dem Anlegen ist
+  die Position mit der Arbeit verknüpft, und „Zurück zur Arbeit“ bzw. „Zurück zum Schaden“ führt zurück. Hat die
+  Versicherung erstattet, legt „Erstattung erfassen“ die Gutschrift auf demselben Weg an. Bei einer Reparatur stehen
+  nicht umlagefähige Positionen oben in der Auswahl. Im Fenster „Schaden“ nennt die Auswahl „Mietverhältnis“ ganze Namen
+  (gekürzt nur an einer Wortgrenze), die Wohnung nur bei einem Schaden am Haus, und hat die Wohnung nur einen Mieter, ist
+  er vorgewählt.
 
 ## [0.21.0] – 2026-12-05
 
