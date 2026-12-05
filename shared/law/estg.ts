@@ -166,3 +166,28 @@ export const estgShortPeriodDays: LawParam<number, 'periodStart'> = {
   ],
   describe: (v) => `kurze Zeit vor Beginn oder nach Ende des Kalenderjahres: bis zu ${v} Tage`,
 }
+
+// **Private Veräußerung eines Grundstücks** (#802, Archivieren, Rechtsgrundlagen 2026-12-05 Abschnitt 3). § 23 Abs. 1
+// Satz 1 Nr. 1 Satz 1 EStG am 05.12.2026 gelesen: „… bei denen der Zeitraum zwischen Anschaffung und Veräußerung nicht mehr
+// als zehn Jahre beträgt.“ Maßgeblich sind für beide Zeitpunkte die obligatorischen Verträge (BFH, Urteil vom 10.02.2015,
+// IX R 23/13; vom 08.04.2014, IX R 18/13, BStBl II 2014, 826), gelesen nur in der Wiedergabe bei rechtslupe.de; der Beginn
+// der Frist nach § 52 Abs. 31 EStG ist nicht gelesen. Deshalb `adopted`. Mietfuchs nennt nur einen Hinweis zur
+// Steuerberatung, es rechnet keinen Gewinn. Zeitregel `eventDate`: gefragt mit dem Tag des Kaufvertrags beim Erwerb.
+export const estgPrivateSaleYears: LawParam<number, 'eventDate'> = {
+  id: 'estg.private-sale-years',
+  title: 'Private Veräußerung eines Grundstücks',
+  norm: '§ 23 Abs. 1 Satz 1 Nr. 1 EStG',
+  timing: 'eventDate',
+  versions: [{
+    value: 10,
+    source: {
+      rank: 'law',
+      cite: '§ 23 Abs. 1 Satz 1 Nr. 1 Satz 1 EStG; Tag der Verträge: BFH, Urteil vom 10.02.2015, IX R 23/13, und vom 08.04.2014, IX R 18/13, BStBl II 2014, 826, gelesen in der Wiedergabe bei rechtslupe.de',
+      url: 'https://www.gesetze-im-internet.de/estg/__23.html',
+      retrieved: '2026-12-05',
+      checked: 'adopted',
+    },
+    enacted: '§ 23 Abs. 1 Satz 1 Nr. 1 EStG; Beginn der Zehnjahresfrist nach § 52 Abs. 31 EStG nicht gelesen',
+  }],
+  describe: (v) => `Verkauf binnen ${v} Jahren nach dem Kaufvertrag`,
+}

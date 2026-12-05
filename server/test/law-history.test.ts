@@ -225,6 +225,9 @@ const SHIPPED: readonly string[] = [
   'ustg.e-invoice-tolerance|||"2027-06-30"',
   'ustg.invoice-due-months|||6',
   'ustg.advance-return-day|||10',
+  // Objekte archivieren (#802): Hinweis zu § 23 EStG
+  'estg.private-sale-years|||10',
+  'practice.private-sale-margin-months|||12',
 ]
 
 const current = (): string[] =>

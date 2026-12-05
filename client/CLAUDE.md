@@ -172,6 +172,13 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Einträge „von Mietfuchs“ ohne PDF (`generatedTarget` in documentForm.ts) tragen „Druckansicht“ (App.tsx: Abrechnung des
   Objekts mit dem Zeitraum der Seitenleiste, bzw. Stammdaten mit Fokus `rentIncrease`) und „PDF dazulegen …“
   (`POST /api/documents/:id/attach-pdf`); mit PDF sind sie ein Link wie jedes Dokument.
+- **Objekte archivieren** (#802, Entwurf 15, [archiveForm.ts](src/archiveForm.ts), [ArchiveDrawer.tsx](src/components/ArchiveDrawer.tsx)):
+  „Archivieren …“ in der Karte „Objekt“ (es gibt dort kein Menü „Mehr“; neben „Objekt löschen …“, auch beim einzigen
+  Objekt), Fenster mit Übergang, Grund, Kaufvertrag nur bei „verkauft“, darunter `archiveQuestion`, `privateSaleHint` und
+  die offenen Punkte aus `archive-check`. Archiviert zeigt die Karte das Banner „Archiviert seit …“ mit
+  „Wiederherstellen“. Die Objektauswahl der Seitenleiste nimmt Gruppen (`propertyGroups`, `Switcher.groups`):
+  archivierte nur mit „Archivierte anzeigen“ (`mietfuchs.archived.show`), das gewählte immer; der Eingang zeigt sie unter
+  „Archiviert“. Die Übersicht des Cockpits nennt je archiviertem Objekt „<Objekt> (archiviert): n Dinge offen“.
 - **Seite „Ausstattung & Wartung“** (#801, [pages/Wartung.tsx](src/pages/Wartung.tsx), Logik in
   [equipmentForm.ts](src/equipmentForm.ts)): je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“,
   `houseLabel`, jede Wohnung) eine Karte mit Tabelle; ohne Wohnungen ein Leerzustand mit „Wohnung anlegen“, Ausgebautes

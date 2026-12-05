@@ -8,24 +8,32 @@
 // Auf einer Seite gibt es ihn nur für eine andere Größe: das Kalenderjahr von Mietkonto und Steuer bei einem
 // Zeitraum, der vom Kalenderjahr abweicht (`CalendarYearSelect`).
 export type SwitcherOption = { value: string; label: string }
+// Gruppen im Auswahlfeld (#802: archivierte Objekte unter „Archiviert“); `label: null` ohne Überschrift
+export type SwitcherGroup = { label: string | null; options: readonly SwitcherOption[] }
 
-export default function Switcher({ label, ariaLabel, value, options, onChange, className }: {
+export default function Switcher({ label, ariaLabel, value, options, groups, onChange, className }: {
   label: string
   // Der Name des Auswahlfelds für Vorleser, wenn er vom sichtbaren Wort abweicht („Objekt wählen“).
   ariaLabel?: string
   value: string
   options: readonly SwitcherOption[]
+  groups?: readonly SwitcherGroup[]
   onChange: (value: string) => void
   className?: string
 }) {
-  const current = options.find((o) => o.value === value)
+  const all = groups ? groups.flatMap((g) => g.options) : options
+  const current = all.find((o) => o.value === value)
   return (
     <label className={`switcher no-print${className ? ` ${className}` : ''}`}>
       <span>{label}</span>
       <span>
         <span aria-hidden="true">{current?.label ?? ''}</span>
         <select aria-label={ariaLabel ?? label} title={current?.label} value={value} onChange={(e) => onChange(e.target.value)}>
-          {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          {groups
+            ? groups.map((g, i) => (g.label === null
+              ? g.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)
+              : <optgroup key={`g${i}`} label={g.label}>{g.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>))
+            : options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </span>
     </label>

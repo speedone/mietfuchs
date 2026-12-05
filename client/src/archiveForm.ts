@@ -1,0 +1,78 @@
+// Objekte archivieren (#802, Entwurf docs/superpowers/specs/2026-12-05-archiv-und-wartung-ui-design.md, Abschnitt 15):
+// Entscheidungslogik der Rückfrage, der Auswahllisten und des Banners. Die Sätze mit Rechtsbezug kommen aus
+// shared/archive.ts (Server und Oberfläche gleich). Archivieren ändert keine Zahl; es blendet nur aus.
+import type { ArchiveReason, CostItem, Property } from './types'
+import { ARCHIVE_REASON_LABELS, isArchived } from '../../shared/archive.ts'
+import { fmtDate } from './api'
+
+export type ArchiveForm = { archivedOn: string; reason: ArchiveReason | ''; saleContractOn: string }
+export type ArchiveField = 'archivedOn' | 'reason' | 'saleContractOn'
+
+export const emptyArchiveForm = (): ArchiveForm => ({ archivedOn: '', reason: '', saleContractOn: '' })
+
+export const ARCHIVE_REASON_OPTIONS: readonly { value: ArchiveReason; label: string }[] =
+  (Object.keys(ARCHIVE_REASON_LABELS) as ArchiveReason[]).map((value) => ({ value, label: ARCHIVE_REASON_LABELS[value] }))
+
+export function archiveFormProblems(f: ArchiveForm): Partial<Record<ArchiveField, string>> {
+  const out: Partial<Record<ArchiveField, string>> = {}
+  if (!f.archivedOn) out.archivedOn = 'Bitte geben Sie den Tag des Übergangs von Nutzen und Lasten an.'
+  if (!f.reason) out.reason = 'Bitte wählen Sie den Grund.'
+  if (f.reason === 'verkauft' && f.saleContractOn && f.archivedOn && f.saleContractOn > f.archivedOn) {
+    out.saleContractOn = 'Der Kaufvertrag liegt in der Regel vor dem Übergang. Bitte prüfen Sie das Datum.'
+  }
+  return out
+}
+
+export function archiveBody(f: ArchiveForm): { archivedOn: string; reason: ArchiveReason | ''; saleContractOn: string | null } {
+  return { archivedOn: f.archivedOn, reason: f.reason, saleContractOn: f.reason === 'verkauft' && f.saleContractOn ? f.saleContractOn : null }
+}
+
+export const archivedLabel = (p: Pick<Property, 'name'>): string => `${p.name || 'Ohne Namen'} (archiviert)`
+
+// Auswahllisten (Seitenleiste, Eingang): Archivierte nur mit „Archivierte anzeigen“ und in eigener Gruppe; das gewählte
+// steht immer da, sonst zeigte das Auswahlfeld einen anderen Eintrag, als gewählt ist (client/CLAUDE.md, Tests).
+export type PropertyGroup = { label: string | null; options: { value: string; label: string }[] }
+export function propertyGroups(properties: readonly Property[], value: string | undefined, showArchived: boolean): PropertyGroup[] {
+  const active = properties.filter((p) => !isArchived(p))
+  const archived = properties.filter((p) => isArchived(p) && (showArchived || p.id === value))
+  const groups: PropertyGroup[] = [{ label: null, options: active.map((p) => ({ value: p.id, label: p.name || 'Ohne Namen' })) }]
+  if (archived.length > 0) groups.push({ label: 'Archiviert', options: archived.map((p) => ({ value: p.id, label: archivedLabel(p) })) })
+  return groups
+}
+
+// Die Zeile im Cockpit über alle Objekte (Entwurf 15): was beim Archivieren offen blieb (archive-check)
+export const archiveCockpitLine = (name: string, open: number): string =>
+  `${name} (archiviert): ${open === 0 ? 'nichts offen' : open === 1 ? '1 Ding offen' : `${open} Dinge offen`}`
+
+export function archivedBanner(p: Pick<Property, 'archivedOn' | 'archiveReason'>): string | null {
+  if (!p.archivedOn) return null
+  return `Archiviert seit ${fmtDate(p.archivedOn)}${p.archiveReason ? ` (${ARCHIVE_REASON_LABELS[p.archiveReason]})` : ''}`
+}
+
+// Verteilter Erhaltungsaufwand (§ 82b EStDV) mit Raten nach dem Jahr des Übergangs: Dann nennt die Rückfrage den Rest.
+// Das Jahr der Position ist das angegebene Jahr der Steuer, das Jahr der Zahlung oder das des Zeitraums.
+export function spreadOpenAfter(items: readonly CostItem[], archivedOn: string): boolean {
+  const year = Number(archivedOn.slice(0, 4))
+  return items.some((c) => {
+    if (!c.spreadYears) return false
+    const start = c.taxYear ?? Number((c.paidOn ?? c.period).slice(0, 4))
+    return start + c.spreadYears - 1 > year
+  })
+}
+
+// Vorliebe je Browser, wie die Ansicht des Cockpits (cockpitView.ts)
+const SHOW_KEY = 'mietfuchs.archived.show'
+export function readShowArchived(): boolean {
+  try {
+    return localStorage.getItem(SHOW_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+export function writeShowArchived(show: boolean): void {
+  try {
+    localStorage.setItem(SHOW_KEY, show ? '1' : '0')
+  } catch {
+    // Ohne Speicher gilt die Wahl bis zum Neuladen.
+  }
+}

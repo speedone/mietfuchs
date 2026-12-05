@@ -64,7 +64,11 @@ async function loadProperty(property: Property, view: PeriodView, signal: AbortS
       ? await api<PrepaymentStepPlan>(at(`/api/settlement/${view.param}/prepayment-steps/plan`), { method: 'POST', body: JSON.stringify({}), signal })
         .then((p) => (Array.isArray(p?.items) ? p.items : null), () => null)
       : null
-    return { property, view, data: { settlement, costItems, meters, consumption, units, tenancies, heatingList, plants, upcoming, claims, steps }, error: null }
+    // Archiviert (#802): was beim Archivieren offen blieb, für die Zeile „<Objekt> (archiviert): n Dinge offen“
+    const archiveOpen = property.archivedOn
+      ? await api<{ items: unknown[] }>(`/api/properties/${property.id}/archive-check`, { signal }).then((r) => (Array.isArray(r?.items) ? r.items.length : null), () => null)
+      : undefined
+    return { property, view, data: { settlement, costItems, meters, consumption, units, tenancies, heatingList, plants, upcoming, claims, steps, ...(archiveOpen !== undefined ? { archiveOpen } : {}) }, error: null }
   } catch (e) {
     if (signal.aborted) throw e
     return { property, view, data: null, error: loadErrorText(e) }
@@ -150,6 +154,7 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
                 <td data-label="Objekt">
                   {softBreak(r.name)}
                   {r.propertyId === property?.id && <div className="muted cell-sub">gewähltes Objekt</div>}
+                  {r.archived && <div className="muted cell-sub">{r.archived}</div>}
                 </td>
                 <td data-label="Zeitraum">
                   {r.periodLabel}

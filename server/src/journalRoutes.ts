@@ -35,6 +35,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/tenancies/:id/change': s('Mieterwechsel', 'tenancies'),
   'POST /api/properties': s('Objekt angelegt', 'properties'),
   'PUT /api/properties/:id': s('Objekt geändert', 'properties'),
+  'PUT /api/properties/:id/archive': s('Objekt archiviert oder wiederhergestellt', 'properties'),
   'DELETE /api/properties/:id': s('Objekt gelöscht', 'properties'),
   'PUT /api/law-overrides/:paramId/:year': s('Rechtswert eingetragen'),
   'DELETE /api/law-overrides/:paramId/:year': s('Rechtswert entfernt'),

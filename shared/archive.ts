@@ -1,0 +1,119 @@
+// Objekte archivieren (#802, Entwurf docs/superpowers/specs/2026-12-05-archiv-und-wartung-ui-design.md, Abschnitt 15;
+// Rechtsgrundlagen docs/superpowers/specs/2026-12-05-archivieren-rechtsgrundlagen.md). Regeln für Server und Oberfläche,
+// ohne Uhr und Datenzugriff.
+//
+// **Harte Regel**: Alles mit Jahr oder Frist (Steuer, Steuer-ZIP, Abrechnung, Mietkonto, Fristen abgelaufener Zeiträume)
+// richtet sich nach den Daten, nie nach dem Schalter. `archivedOn` wirkt nur auf Auswahllisten und auf Erinnerungen, die
+// nach dem Übergang fällig sind (`endsWithTransfer`). Abrechnung, Mietkonto und Steuer lesen es nie (Wächter
+// archive-invariant.test.ts).
+//
+// **`archivedOn` ist der Übergang von Nutzen und Lasten, nicht der Wechsel des Vermieters**: Der Erwerber tritt erst mit
+// dem Eigentum ein, also mit der Eintragung im Grundbuch (§ 566 Abs. 1 mit § 873 Abs. 1 BGB, Rechtsgrundlagen 1). Kein
+// Text sagt etwas anderes.
+import type { ArchiveReason, Property } from './types.ts'
+import { estgPrivateSaleYears } from './law/estg.ts'
+import { practicePrivateSaleMarginMonths } from './law/practice.ts'
+import { germanDate, shiftMonths, valueAt } from './law/register.ts'
+import { euro } from './costItem.ts'
+
+export const ARCHIVE_REASON_LABELS: Readonly<Record<ArchiveReason, string>> = {
+  verkauft: 'verkauft',
+  uebertragen: 'übertragen (Schenkung, Erbe)',
+  selbstgenutzt: 'selbst genutzt',
+  sonstiges: 'sonstiges',
+}
+
+export const isArchived = (p: Pick<Property, 'archivedOn'>): boolean => typeof p.archivedOn === 'string' && p.archivedOn !== ''
+
+// Eine Erinnerung oder Pflicht, die nach dem Übergang fällig ist, endet mit ihm; was davor fällig war und offen ist,
+// bleibt ein offener Punkt.
+export const endsWithTransfer = (dueOn: string, archivedOn: string | null | undefined): boolean =>
+  typeof archivedOn === 'string' && archivedOn !== '' && dueOn > archivedOn
+
+// Hinweis zu § 23 EStG beim Grund „verkauft“ (Rechtsgrundlagen 3.3): Anschaffung ist der Kaufvertrag beim Erwerb, ohne
+// ihn der Übergang damals (liegt später, also eher zu oft als zu selten). Veräußerung ist der Verkaufsvertrag; ohne ihn
+// misst der Übergang jetzt, mit `practice.private-sale-margin-months` Spielraum, und der Satz nennt die Verträge als
+// maßgeblich. Nur ein Hinweis zur Steuerberatung; Mietfuchs rechnet keinen Gewinn und prüft keine Ausnahme.
+export type PrivateSaleHint = { acquiredOn: string; soldOn: string; soldOnIsContract: boolean; text: string; norm: string }
+export function privateSaleHint(p: {
+  purchaseContractOn?: string | null
+  ownershipTransferOn?: string | null
+  archiveReason?: ArchiveReason | null
+  archivedOn?: string | null
+  saleContractOn?: string | null
+}): PrivateSaleHint | null {
+  if (p.archiveReason !== 'verkauft') return null
+  const acquiredOn = p.purchaseContractOn ?? p.ownershipTransferOn ?? null
+  const soldOn = p.saleContractOn ?? p.archivedOn ?? null
+  if (!acquiredOn || !soldOn) return null
+  const soldOnIsContract = typeof p.saleContractOn === 'string' && p.saleContractOn !== ''
+  const years = valueAt(estgPrivateSaleYears, acquiredOn)
+  const margin = soldOnIsContract ? 0 : valueAt(practicePrivateSaleMarginMonths, soldOn)
+  if (soldOn > shiftMonths(acquiredOn, years * 12 + margin)) return null
+  const norm = '§ 23 Abs. 1 Satz 1 Nr. 1, Abs. 3 Satz 5 EStG; BFH, Urteil vom 10.02.2015, IX R 23/13'
+  const which = soldOnIsContract
+    ? `Kaufvertrag beim Erwerb ${germanDate(acquiredOn)}, Kaufvertrag beim Verkauf ${germanDate(soldOn)}.`
+    : `Erwerb ${germanDate(acquiredOn)}, Übergang ${germanDate(soldOn)}; maßgeblich sind die Tage der beiden Kaufverträge.`
+  const text = `Liegen zwischen dem Kaufvertrag beim Erwerb und dem Kaufvertrag beim Verkauf nicht mehr als ${years} Jahre, kann der Gewinn steuerpflichtig sein (§ 23 EStG); ausgenommen ist eine Wohnung, die Sie selbst bewohnt haben. ${which} Besprechen Sie das bitte mit Ihrem Steuerberater.`
+  return { acquiredOn, soldOn, soldOnIsContract, text, norm }
+}
+
+// Was beim Archivieren offen bleibt und danach im Cockpit steht (Entwurf 15, Rückfrage). Die Fakten sammelt der Server
+// (`GET /api/properties/:id/archive-check`).
+export type ArchiveFacts = {
+  // abgelaufene Zeiträume ohne versandte Abrechnung, mit Frist
+  openSettlements: readonly { label: string; deadline: string }[]
+  // Kaution je Mietverhältnis, das am Übergang läuft, mit Stand über 0
+  deposits: readonly { tenancyId: string; tenantName: string; balanceCents: number }[]
+  // Belege im Eingang ohne Position, die zum Objekt gehören
+  inboxCount: number
+  // offene Posten aus Abrechnungen
+  openClaims: readonly { tenancyId: string; tenantName: string; cents: number }[]
+}
+export type ArchiveOpenItem = { kind: 'settlement' | 'deposit' | 'inbox' | 'claim'; text: string; norm: string | null }
+
+export function archiveOpenItems(f: ArchiveFacts): ArchiveOpenItem[] {
+  return [
+    ...f.openSettlements.map((s): ArchiveOpenItem => ({
+      kind: 'settlement',
+      text: `Abrechnung ${s.label} ist noch nicht versandt (Frist bis ${germanDate(s.deadline)}). Abgelaufene Zeiträume rechnen Sie ab, auch nach dem Verkauf.`,
+      norm: '§ 556 Abs. 3 BGB; BGH, Urteil vom 03.12.2003, VIII ZR 168/03',
+    })),
+    ...f.deposits.map((d): ArchiveOpenItem => ({
+      kind: 'deposit',
+      text: `Kaution ${d.tenantName}: ${euro(d.balanceCents)}. Übergeben Sie sie dem Erwerber und belegen Sie die Übergabe; erhält der Mieter sie von ihm nicht, haften Sie weiter.`,
+      norm: '§ 566a BGB; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Rn. 8 bis 13',
+    })),
+    ...(f.inboxCount > 0 ? [{
+      kind: 'inbox' as const,
+      text: `${f.inboxCount === 1 ? '1 Beleg' : `${f.inboxCount} Belege`} im Eingang ohne Position.`,
+      norm: null,
+    }] : []),
+    ...f.openClaims.map((c): ArchiveOpenItem => ({
+      kind: 'claim',
+      text: `Offener Posten ${c.tenantName}: ${euro(Math.abs(c.cents))} ${c.cents > 0 ? 'Nachzahlung' : 'Guthaben'} aus einer Abrechnung.`,
+      norm: null,
+    })),
+  ]
+}
+
+// Die übrigen Sätze der Rückfrage (Entwurf 15): was endet, Steuer, Abrechnung, Vermieterwechsel. `spreadOpen`: Es gibt
+// verteilten Erhaltungsaufwand mit Rest nach dem Jahr des Übergangs (§ 82b EStDV). Das Jahr ist nur ein Vorschlag; ob
+// „Jahr der Veräußerung“ Vertrag, Übergang oder Eintragung meint, ist nicht belegt (Rechtsgrundlagen 4).
+export type ArchiveQuestion = { ends: string[]; tax: string[]; settlement: string[]; landlord: string }
+export function archiveQuestion(a: { archivedOn: string; archiveReason: ArchiveReason; spreadOpen: boolean }): ArchiveQuestion {
+  const year = a.archivedOn.slice(0, 4)
+  const tax = ['Steuer, Steuer-ZIP und Abrechnungen zeigen jedes Jahr mit Zahlungen weiter, gekennzeichnet als archiviert.']
+  if (a.spreadOpen) {
+    tax.push(`Verteilter Erhaltungsaufwand: Der noch nicht abgesetzte Rest ist im Jahr der Veräußerung abzusetzen bzw. wenn das Gebäude nicht mehr zur Vermietung genutzt wird (§ 82b Abs. 2 EStDV). Vorschlag: ${year}; tragen Sie es unter „Objekt bearbeiten“ bei „Verkauft, verschenkt, vererbt oder Vermietung beendet im Jahr“ ein. Welches Jahr genau gilt, klären Sie im Zweifel mit Ihrem Steuerberater.`)
+  }
+  return {
+    ends: [`Prüfpflichten, Erinnerungen und Kalendereinträge, die nach dem ${germanDate(a.archivedOn)} fällig wären, entfallen. Was davor fällig war und offen ist, bleibt im Cockpit.`],
+    tax,
+    settlement: [
+      'Zeiträume, die beim Wechsel abgelaufen sind, rechnen Sie selbst ab, fordern Nachzahlungen und zahlen Guthaben aus, auch wenn die Abrechnung erst danach fällig wird (§ 566 Abs. 1 BGB; BGH, Urteil vom 03.12.2003, VIII ZR 168/03; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Rn. 13).',
+      'Den laufenden Zeitraum bei bleibenden Mietern regeln Sie bitte im Kaufvertrag.',
+    ],
+    landlord: 'Der Übergang von Nutzen und Lasten ist nicht der Wechsel des Vermieters: Der Erwerber tritt erst mit der Eintragung im Grundbuch ein (§ 566 Abs. 1, § 873 Abs. 1 BGB).',
+  }
+}

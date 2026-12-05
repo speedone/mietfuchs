@@ -38,6 +38,7 @@
 // Das Fenster von 90 Tagen: ein Quartal, lang genug, um eine Abrechnung fertigzustellen und zuzustellen, kurz genug,
 // dass die Liste nicht jede laufende Frist eines Jahres zeigt. Die Checkliste nennt die Frist des gewählten Zeitraums
 // ohnehin mit ihren Tagen.
+import { endsWithTransfer } from '../../shared/archive.ts'
 import { createHash } from 'node:crypto'
 import { depositsAfterMoveOut } from '../../shared/deposit.ts'
 import { dutyBundleKey } from '../../shared/dutyBundle.ts'
@@ -82,7 +83,13 @@ export type UpcomingInput = {
   // samt denen für alle Objekte; ohne Angabe keine.
   duties?: readonly DutyListItem[]
   reminders?: readonly CustomReminder[]
+  // Archiviert (#802, Entwurf 15): Übergang von Nutzen und Lasten. Erinnerungen und Pflichten, die danach fällig sind,
+  // entfallen (`endsWithTransfer`); Fristen der Abrechnung, Einwendung, Kaution und Mieterhöhung richten sich nach den Daten.
+  archivedOn?: string | null
 }
+
+// Was mit dem Übergang endet: Prüfungen, eigene Termine, Eichfrist, Stufen und Zugang einer Mieterhöhung
+const ENDS_WITH_TRANSFER: ReadonlySet<UpcomingDeadline['kind']> = new Set(['duty', 'dutiesMissingDate', 'custom', 'calibration', 'rentStep', 'rentIncrease'])
 
 
 const addDays = (date: string, days: number): string => {
@@ -156,7 +163,8 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
   reminderItems(input, until, items)
 
   items.sort((a, b) => compareText(a.date, b.date) || compareText(a.kind, b.kind) || compareText(a.id, b.id))
-  return { today, until, items }
+  const kept = input.archivedOn ? items.filter((i) => !(ENDS_WITH_TRANSFER.has(i.kind) && endsWithTransfer(i.date, input.archivedOn))) : items
+  return { today, until, items: kept }
 }
 
 const monthOf = (day: string): string => day.slice(0, 7)

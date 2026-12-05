@@ -66,6 +66,9 @@ import { changeoverWithoutDatabase, replaceFile, runChangeover, type ChangeoverR
 import { acknowledgeNotice, clearNotice, NOTICE_NAME, noticeKey, readNotice, recordNotice, type MigrationNotice } from './db/migrationNotice.ts'
 import { connect, loadMigrations, type Database, type Executor } from './db/client.ts'
 import { databaseProblem } from './db/errors.ts'
+import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
+import { archiveOpenItems } from '../../shared/archive.ts'
+import { depositState } from '../../shared/deposit.ts'
 import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { saveTakenStep, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter } from './db/letters.ts'
@@ -1101,6 +1104,47 @@ app.put('/api/law-overrides/:paramId/:year', async (req, res) => {
 app.delete('/api/law-overrides/:paramId/:year', async (req, res) => {
   const removed = await writeData((db) => removeLawOverride(db, req.params.paramId, Number(req.params.year)))
   res.json({ ok: true, removed })
+})
+
+// Objekte archivieren (#802, Entwurf 15, shared/archive.ts): Übergang von Nutzen und Lasten, Grund, beim Verkauf freiwillig
+// der Kaufvertrag; `archivedOn: null` stellt wieder her. PUT statt PATCH, weil Verlauf und Wächter die Verben POST, PUT und
+// DELETE kennen. Verhindert nichts und ändert keine Zahl.
+app.put('/api/properties/:id/archive', async (req, res) => {
+  const change = archiveChangeOf(bodyObject(req))
+  const found = await writeData((db) => archiveProperty(db, String(req.params.id), change))
+  if (!found) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr).' })
+  res.json((await readData(listProperties)).find((p) => p.id === req.params.id) ?? null)
+})
+// Was beim Archivieren offen bleibt (Rückfrage, Cockpit über alle Objekte): abgelaufene Zeiträume ohne versandte Abrechnung
+// (aus `upcomingOf` mit dem Fenster des Kalenders), Kaution je laufendem Mietverhältnis, Belege ohne Position, offene
+// Posten aus Abrechnungen. Nur lesend.
+app.get('/api/properties/:id/archive-check', async (req, res) => {
+  const result = await readData(async (db) => {
+    const propertyId = String(req.params.id)
+    const property = (await listProperties(db)).find((p) => p.id === propertyId)
+    if (!property) return null
+    const stock = await readStock(db)
+    const day = today()
+    const asOf = property.archivedOn ?? day
+    const upcoming = await upcomingOf(db, stock, propertyId, CALENDAR_HORIZON_DAYS)
+    // Abgelaufen: Ende des Zeitraums vor heute (die Frist liegt `bgb.deadline-months` danach)
+    const rules = await rulesForProperty(db, propertyId)
+    const ended = (key: PeriodKey) => periodOfKey(rules, key)?.to ?? day
+    const openSettlements = upcoming.items.flatMap((i) => (i.kind === 'settlement' && ended(i.period) < day ? [{ label: i.label, deadline: i.date }] : []))
+    const unitIds = new Set((stock.units as readonly Unit[]).filter((u) => u.propertyId === propertyId).map((u) => u.id))
+    const tenancies = (stock.tenancies as readonly Tenancy[]).filter((t) => unitIds.has(t.unitId) && (t.end === null || t.end >= asOf))
+    const entries = await listDepositEntries(db, propertyId)
+    const deposits = tenancies.flatMap((t) => {
+      const balanceCents = depositState(t, entries.filter((e) => e.tenancyId === t.id)).balanceCents
+      return balanceCents > 0 ? [{ tenancyId: t.id, tenantName: t.tenantName, balanceCents }] : []
+    })
+    const rows = [...(await uploadRows(db)).values()].filter((r) => r.propertyId === propertyId && r.kind === 'receipt')
+    const inUse = await invoiceFilesInUse(db, rows.map((r) => r.file))
+    const openClaims = claimsViewOf(stock, propertyId, day).claims.filter((c) => c.openCents !== 0).map((c) => ({ tenancyId: c.tenancyId, tenantName: c.tenantName, cents: c.openCents }))
+    return { items: archiveOpenItems({ openSettlements, deposits, inboxCount: rows.filter((r) => !inUse.has(r.file)).length, openClaims }) }
+  })
+  if (!result) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr).' })
+  res.json(result)
 })
 
 // #761: Was das Löschen sperrt, vorab für die Rückfrage der Karte „Objekt“ (wie `/api/heating-plants/:id/removal`). Ohne
@@ -2418,6 +2462,8 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     // Prüfungen und eigene Termine (#801, PR 4): Ausstattung, Einstellungen und Termine frisch, sie stehen nicht im Bestand.
     duties: await dutiesOfProperty(db, stock, propertyId, units, meters),
     reminders: await listReminders(db, propertyId),
+    // Archiviert (#802, Entwurf 15): Erinnerungen nach dem Übergang entfallen
+    archivedOn: (await listProperties(db)).find((p) => p.id === propertyId)?.archivedOn ?? null,
   }, today(), horizonDays)
 }
 
@@ -6764,6 +6810,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   // Oberfläche sagen kann, was sich geändert hat.
   if (err instanceof StaleRecordError) return res.status(409).json({ error: err.message, stale: true, current: err.current })
   // Dokumentenablage (#802): Löschen in der weichen Aufbewahrung fragt nach (`retained`).
+  if (err instanceof ArchiveError) return res.status(err.status).json({ error: err.message })
   if (err instanceof DocumentError) return res.status(err.status).json({ error: err.message, ...(err.retained ? { retained: true } : {}) })
   if (err instanceof FolderError) return res.status(err.status).json({ error: err.message, ...(err.subjectChange ? { subjectChange: err.subjectChange } : {}) })
   if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })

@@ -8,6 +8,8 @@ import { NoticeBox } from './Notice'
 import Drawer from './Drawer'
 import Card from './Card'
 import PropertyFields from './PropertyFields'
+import ArchiveDrawer from './ArchiveDrawer'
+import { archivedBanner } from '../archiveForm'
 import { useFormError } from './ErrorSummary'
 import { useSaving } from '../useSaving'
 import { useLandlordSettings } from '../useLandlordSettings'
@@ -40,6 +42,8 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
   // Gemerkt mit dem Objekt, für das er gilt: Nach einem Wechsel steht er nicht mehr da, ohne Effekt, der ihn nach einem
   // schnellen Klick wieder löschen könnte.
   const [removeBlockedFor, setRemoveBlockedFor] = useState<{ id: string, text: string } | null>(null)
+  // Objekt archivieren (#802, Entwurf 15): das Seitenfenster, gemerkt mit dem Objekt, für das es offen ist
+  const [archiveFor, setArchiveFor] = useState<string | null>(null)
   const removeBlocked = removeBlockedFor !== null && removeBlockedFor.id === property?.id ? removeBlockedFor.text : null
   // #761: was das Objekt aus den Einstellungen erbt, an den Feldern, in der Karte und in der Rückfrage beim Speichern
   const landlordSettings = useLandlordSettings()
@@ -155,8 +159,32 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
     toast('Objekt gelöscht.')
   }
 
+  // Wiederherstellen (#802): leert Übergang, Grund und Kaufvertrag; keine Zahl ändert sich.
+  async function restore() {
+    if (!property) return
+    const ok = await confirm({
+      title: `Objekt „${property.name || 'ohne Namen'}“ wiederherstellen?`,
+      message: 'Das Objekt steht wieder in den Auswahllisten, und Erinnerungen nach dem Übergang erscheinen wieder. Übergang und Grund werden geleert.',
+      confirmLabel: 'Wiederherstellen',
+    })
+    if (!ok) return
+    try {
+      await api(`/api/properties/${property.id}/archive`, { method: 'PUT', body: JSON.stringify({ archivedOn: null }) })
+    } catch (err) {
+      toast(errorText(err), 'error')
+      return
+    }
+    await reload()
+    toast('Objekt wiederhergestellt.')
+  }
+  const banner = archivedBanner(property)
+
   return (
     <Card title="Objekt" aside={<button ref={editButton} className="btn secondary" onClick={() => open()}>Bearbeiten{' '}<span className="sr-only">(Objekt)</span></button>}>
+      {banner && (
+        <NoticeBox level="info" title={banner}
+          action="Steuer, Abrechnung und Mietkonto zeigen das Objekt weiter mit allen Zahlen." fix={{ label: 'Wiederherstellen', onClick: () => void restore() }} />
+      )}
       <SummaryList rows={propertySummary(property, landlordSettings)} />
       {/* #765: Was nur Mieterhöhung und § 43 GModG brauchen, zugeklappt wie im Formular. */}
       <details className="extra-details">
@@ -165,11 +193,15 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
         <SummaryList rows={propertyRentRows(property)} />
       </details>
       {removeBlocked && <NoticeBox level="warning" title="Objekt lässt sich nicht löschen" action={removeBlocked} />}
-      {properties.length > 1 && (
-        <div className="row">
-          {/* „…“ weil eine Rückfrage folgt (#346 Schritt 7, M19). */}
-          <button className="btn ghost danger-ghost ml-auto" onClick={remove}>Objekt löschen …</button>
-        </div>
+      <div className="row">
+        {/* Archivieren (#802) auch beim einzigen Objekt: Wer verkauft, behält Steuer und Unterlagen. */}
+        {!banner && <button className="btn ghost ml-auto" onClick={() => setArchiveFor(property.id)}>Archivieren …</button>}
+        {/* „…“ weil eine Rückfrage folgt (#346 Schritt 7, M19). */}
+        {properties.length > 1 && <button className={`btn ghost danger-ghost${banner ? ' ml-auto' : ''}`} onClick={remove}>Objekt löschen …</button>}
+      </div>
+      {archiveFor === property.id && (
+        <ArchiveDrawer property={property} onClose={() => setArchiveFor(null)}
+          onArchived={async () => { setArchiveFor(null); await reload(); toast('Objekt archiviert.') }} />
       )}
       {form && (
         <Drawer

@@ -1950,6 +1950,32 @@ export const GLOSSARY = {
     example: 'Sie legen den Mietvertrag von Frau Berger vom 15.02.2021 in ihrer Akte ab. Er steht danach in jedem Steuer-ZIP der Jahre, in denen das Mietverhältnis besteht, im Ordner „00 Dauerunterlagen“.',
     needed: 'Nein, die Abrechnung geht auch ohne. Hilfreich ist die Ablage, wenn Sie Verträge, Übergabeprotokolle oder Absprachen an einer Stelle und mit im Backup haben wollen.',
   },
+  // Objekte archivieren (#802, Entwurf 2026-12-05 Abschnitt 15; Rechtsgrundlagen docs/superpowers/specs/2026-12-05-
+  // archivieren-rechtsgrundlagen.md, nur die dort belegten Sätze).
+  archiving: {
+    topic: 'operation',
+    title: 'Archivieren',
+    short: 'Ein verkauftes, übertragenes oder selbst bezogenes Objekt verschwindet aus den Auswahllisten und aus Erinnerungen nach dem Übergang. Keine Zahl ändert sich: Steuer, Abrechnung und Mietkonto zeigen es weiter, gekennzeichnet als archiviert.',
+    points: [
+      'Was vor dem Übergang fällig war und offen ist, bleibt im Cockpit.',
+      '„Archivierte anzeigen“ unter der Objektauswahl zeigt es; „Wiederherstellen“ holt es zurück.',
+    ],
+    more: [
+      { heading: 'Abrechnung nach dem Verkauf', text: 'Zeiträume, die beim Wechsel abgelaufen sind, rechnen Sie selbst ab, fordern Nachzahlungen und zahlen Guthaben aus, auch wenn die Abrechnung erst danach fällig wird. Den laufenden Zeitraum bei bleibenden Mietern regeln Sie im Kaufvertrag.' },
+      { heading: 'Kaution', text: 'Übergeben Sie die Kaution dem Erwerber und belegen Sie die Übergabe; erhält der Mieter sie von ihm nicht, haften Sie weiter (§ 566a BGB).' },
+    ],
+    example: 'Übergang am 30.06.2026: Die Wartung der Heizung im September erscheint nicht mehr; die Abrechnung 2025 mit Frist bis 31.12.2026 bleibt im Cockpit, und eine Erstattung, die 2027 eingeht, steht in der Steuer 2027.',
+    norm: '§ 566 Abs. 1, § 566a BGB; BGH, Urteil vom 03.12.2003, VIII ZR 168/03; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Rn. 13',
+    needed: 'Nur wenn ein Objekt aus dem Alltag verschwinden soll. Löschen ginge nur bei einem leeren Objekt und nähme Steuer und Unterlagen mit.',
+  },
+  transferOfBenefits: {
+    topic: 'operation',
+    title: 'Übergang von Nutzen und Lasten',
+    short: 'Der Tag, ab dem laut Kaufvertrag Erträge und Kosten des Objekts auf den Erwerber übergehen. Mietfuchs nimmt ihn als Tag des Archivierens. Er ist nicht der Wechsel des Vermieters: Der Erwerber tritt erst mit dem Eigentum in die Mietverhältnisse ein, also mit der Eintragung im Grundbuch.',
+    example: 'Übergang am 30.06.2026, Eintragung im Grundbuch am 15.09.2026: Bis zur Eintragung bleiben Sie gegenüber den Mietern Vermieter.',
+    norm: '§ 566 Abs. 1, § 873 Abs. 1 BGB; BGH, Urteil vom 03.12.2003, VIII ZR 168/03; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Rn. 13',
+    needed: 'Beim Archivieren eines verkauften Objekts.',
+  },
 } satisfies Record<string, Term>
 
 export type TermId = keyof typeof GLOSSARY

@@ -1,0 +1,99 @@
+// Archivieren (#802, Entwurf docs/superpowers/specs/2026-12-05-archiv-und-wartung-ui-design.md, Abschnitt 15; Rechtsgrundlagen
+// 2026-12-05): Regeln ohne Server in shared/archive.ts. Der Schalter wirkt nur auf Erinnerungen nach dem Übergang und auf
+// Auswahllisten; die Hinweise der Rückfrage nennen nur, was die Rechtsgrundlagen belegen.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { archiveOpenItems, archiveQuestion, endsWithTransfer, privateSaleHint } from '../../shared/archive.ts'
+import { upcomingDeadlines } from '../src/upcomingDeadlines.ts'
+import type { UpcomingInput } from '../src/upcomingDeadlines.ts'
+import type { DutyListItem } from '../../shared/maintenance/duties.ts'
+import type { CustomReminder } from '../../shared/types.ts'
+
+test('endsWithTransfer: nur was nach dem Übergang fällig ist, endet', () => {
+  assert.equal(endsWithTransfer('2027-03-01', '2026-06-30'), true)
+  assert.equal(endsWithTransfer('2026-06-30', '2026-06-30'), false)
+  assert.equal(endsWithTransfer('2026-05-01', '2026-06-30'), false)
+  assert.equal(endsWithTransfer('2027-03-01', null), false)
+})
+
+test('privateSaleHint: Kaufverträge maßgeblich, ohne Verkaufsvertrag mit Spielraum, nur bei „verkauft“', () => {
+  const p = { purchaseContractOn: '2018-03-01', ownershipTransferOn: '2018-06-01' }
+  const hint = privateSaleHint({ ...p, archiveReason: 'verkauft', archivedOn: '2028-04-30', saleContractOn: '2028-02-15' })
+  assert.ok(hint)
+  assert.deepEqual([hint.acquiredOn, hint.soldOn, hint.soldOnIsContract], ['2018-03-01', '2028-02-15', true])
+  assert.match(hint.text, /§ 23 EStG/)
+  assert.match(hint.text, /Steuerberat/)
+  assert.match(hint.text, /selbst bewohnt/)
+  assert.equal(privateSaleHint({ ...p, archiveReason: 'verkauft', archivedOn: '2028-04-30', saleContractOn: '2028-03-02' }), null)
+  // Ohne Tag des Verkaufsvertrags misst der Übergang, mit zwölf Monaten Spielraum, und der Satz nennt die Verträge
+  const without = privateSaleHint({ ...p, archiveReason: 'verkauft', archivedOn: '2029-01-31', saleContractOn: null })
+  assert.ok(without)
+  assert.equal(without.soldOnIsContract, false)
+  assert.match(without.text, /Tage der beiden Kaufverträge/)
+  assert.equal(privateSaleHint({ ...p, archiveReason: 'verkauft', archivedOn: '2029-03-02', saleContractOn: null }), null)
+  // Ohne Kaufvertrag beim Erwerb zählt der Übergang damals (später, also eher zu oft als zu selten)
+  assert.equal(privateSaleHint({ purchaseContractOn: null, ownershipTransferOn: '2018-06-01', archiveReason: 'verkauft', archivedOn: '2028-04-30', saleContractOn: '2028-05-15' })?.acquiredOn, '2018-06-01')
+  assert.equal(privateSaleHint({ ...p, archiveReason: 'selbstgenutzt', archivedOn: '2020-01-01', saleContractOn: null }), null)
+  assert.equal(privateSaleHint({ purchaseContractOn: null, ownershipTransferOn: null, archiveReason: 'verkauft', archivedOn: '2020-01-01', saleContractOn: null }), null)
+})
+
+test('archiveOpenItems: offene Abrechnungen mit Frist, Kaution je laufendem Mietverhältnis, Belege, offene Posten', () => {
+  const items = archiveOpenItems({
+    openSettlements: [{ label: '2025', deadline: '2026-12-31' }],
+    deposits: [{ tenancyId: 't1', tenantName: 'Schulz', balanceCents: 150000 }],
+    inboxCount: 2,
+    openClaims: [{ tenancyId: 't1', tenantName: 'Schulz', cents: 12000 }],
+  })
+  assert.deepEqual(items.map((i) => i.kind), ['settlement', 'deposit', 'inbox', 'claim'])
+  assert.match(items[0]?.text ?? '', /Abrechnung 2025.*31\.12\.2026/)
+  assert.match(items[1]?.text ?? '', /Schulz.*1\.500,00\s€/)
+  assert.match(items[1]?.norm ?? '', /§ 566a BGB/)
+  assert.match(items[2]?.text ?? '', /2 Belege/)
+  assert.deepEqual(archiveOpenItems({ openSettlements: [], deposits: [], inboxCount: 0, openClaims: [] }), [])
+})
+
+test('archiveQuestion: kein Text nennt den Übergang als Wechsel des Vermieters; die Abrechnung abgelaufener Zeiträume mit Fundstelle', () => {
+  const q = archiveQuestion({ archivedOn: '2026-06-30', archiveReason: 'verkauft', spreadOpen: true })
+  const all = [...q.ends, ...q.tax, ...q.settlement, q.landlord].join(' ')
+  assert.doesNotMatch(all, /neuer Vermieter ab|Vermieter ab dem|ab dem Übergang Vermieter/)
+  assert.match(q.landlord, /Grundbuch/)
+  assert.match(q.landlord, /§ 566 Abs\. 1, § 873 Abs\. 1 BGB/)
+  assert.match(q.settlement.join(' '), /VIII ZR 168\/03/)
+  assert.match(q.settlement.join(' '), /Kaufvertrag/)
+  assert.match(q.tax.join(' '), /§ 82b Abs\. 2 EStDV/)
+  assert.match(q.tax.join(' '), /2026/)
+  assert.doesNotMatch(archiveQuestion({ archivedOn: '2026-06-30', archiveReason: 'verkauft', spreadOpen: false }).tax.join(' '), /§ 82b/)
+})
+
+// Erinnerungen: Was nach dem Übergang fällig ist, entfällt; was davor fällig war und offen ist, bleibt. Fristen der
+// Abrechnung richten sich nach den Daten, nie nach dem Schalter.
+test('Demnächst fällig: Prüfpflicht nach dem Übergang entfällt, überfällige bleibt; Abrechnungsfrist bleibt', () => {
+  const duty = (id: string, due: string) => ({
+    id, equipmentId: 'e1', unitId: null, unitName: null, equipmentLabel: 'Heizung', kind: 'heating', dutyKey: 'heating.maintenance', title: 'Wartung', nextDue: due, latestDue: due, rank: 'due', responsible: 'landlord',
+    applies: 'yes', lastDoneMissing: false,
+  }) as unknown as DutyListItem
+  const input: UpcomingInput = {
+    rules: { startMonth: 1, changes: [] },
+    tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2024-01-01', end: null, prepayments: [{ from: '2024-01', monthlyCents: 10000 }], prepaymentOverrides: {}, baseRents: [] }] as unknown as UpcomingInput['tenancies'],
+    costPeriods: new Set(['2025-01']) as unknown as UpcomingInput['costPeriods'],
+    costItems: [],
+    closed: [],
+    meters: [],
+    readings: [],
+    deposits: [],
+    units: [{ id: 'u1', name: 'EG', areaM2: 60 }] as unknown as UpcomingInput['units'],
+    state: null,
+    rentIncreases: [],
+    duties: [duty('alt', '2026-05-01'), duty('neu', '2026-09-01')],
+    reminders: [{ id: 'r1', propertyId: 'p1', unitId: null, equipmentId: null, title: 'Dach', dueOn: '2026-09-15', repeatMonths: null, doneOn: null, note: null } as unknown as CustomReminder],
+  }
+  const today = '2026-07-15'
+  const open = upcomingDeadlines(input, today)
+  assert.ok(open.items.some((i) => i.kind === 'duty' && i.date === '2026-09-01'), JSON.stringify(open.items.map((i) => [i.kind, i.date])))
+  const archived = upcomingDeadlines({ ...input, archivedOn: '2026-06-30' }, today)
+  const kinds = archived.items.map((i) => `${i.kind}:${i.date}`)
+  assert.ok(kinds.includes('duty:2026-05-01'), kinds.join(', '))
+  assert.ok(!kinds.includes('duty:2026-09-01'), kinds.join(', '))
+  assert.ok(!kinds.some((k) => k.startsWith('custom:')), kinds.join(', '))
+  assert.deepEqual(archived.items.filter((i) => i.kind === 'settlement'), open.items.filter((i) => i.kind === 'settlement'))
+})

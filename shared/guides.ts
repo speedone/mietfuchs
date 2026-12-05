@@ -248,12 +248,14 @@ const GUIDE_DATA = {
       { page: 'abrechnung', text: 'Abrechnung, Mietkonto und Steuerübersicht gelten jeweils für das gewählte Objekt.' },
       { text: 'Den Stand aller Objekte sehen Sie im Cockpit: Wählen Sie dort im Feld „Objekt“ den Eintrag „Alle Objekte“. Je Objekt stehen dann sein Zeitraum, der Stand der Abrechnung, die offenen Punkte und die nächste Frist da, darunter „Demnächst fällig“ über alle Objekte. „Cockpit öffnen“ wechselt in das Objekt; Mietfuchs merkt sich die Wahl für das nächste Öffnen.' },
       { page: 'steuer', text: 'Unten auf der Seite Steuer stehen unter „Alle Objekte“ Einnahmen, Werbungskosten und Überschuss jedes Objekts mit der laufenden Nummer seiner Anlage V; „Öffnen“ wechselt in das Objekt.' },
+      { page: 'stammdaten', text: 'Haben Sie ein Objekt verkauft, übertragen oder selbst bezogen, klicken Sie in der Karte „Objekt“ auf „Archivieren …“, tragen den Tag unter „Übergang von Nutzen und Lasten am“ ein, wählen den „Grund“ und klicken auf „Archivieren“. Das Fenster nennt vorher, was offen bleibt. Mit „Archivierte anzeigen“ unter der Objektauswahl wählen Sie es weiter; „Wiederherstellen“ in der Karte holt es zurück.' },
     ],
     result: [
       'Jedes Objekt hat eigene Wohnungen, Zähler, Kosten und Abrechnungen, und jede Berechnung sieht nur ihr Objekt.',
       'Ein Zähler, eine Direktzuordnung oder ein Einzelbetrag kann nicht auf eine Wohnung eines anderen Objekts zeigen; Mietfuchs lehnt das beim Speichern ab.',
       'Die Seite „Unterlagen“ zeigt in der Ansicht „Nach Kostenart“ die Belege des gewählten Objekts; mit „Belege aller Objekte zeigen“ sehen Sie alle zusammen, und die Suche durchsucht immer alle Objekte. Ein Beleg aus dem Eingang wird nur innerhalb eines Objekts gebucht. Das Backup umfasst alle Objekte gemeinsam.',
       'Gelöscht werden kann nur ein leeres Objekt, und nie das letzte.',
+      'Ein archiviertes Objekt verschwindet aus den Auswahllisten und aus Erinnerungen nach dem Übergang; Steuer, Abrechnung und Mietkonto zeigen es weiter mit allen Zahlen.',
     ],
     example: 'Eine Gebäudeversicherung über 1.500 € gilt für zwei Häuser mit 300 und 200 m² Wohnfläche. Sie teilen sie vorab selbst nach Fläche auf und erfassen 900 € im ersten und 600 € im zweiten Objekt; dort wird jeder Teil auf die Wohnungen verteilt.',
     caveats: [
@@ -264,7 +266,7 @@ const GUIDE_DATA = {
     gaps: [
       { text: 'Eine Rechnung für mehrere Objekte einmal erfassen und automatisch vorverteilen.', issue: 95 },
     ],
-    terms: ['billingUnit', 'settlementDeadline'],
+    terms: ['billingUnit', 'settlementDeadline', 'archiving', 'transferOfBenefits'],
   },
   garage: {
     group: 'property',

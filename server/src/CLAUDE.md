@@ -1292,6 +1292,18 @@ components/TenancyFileDrawer.tsx (Akte).
     Kautionsabrechnung hat keinen solchen Schritt und erzeugt nichts. `GET /api/documents/:id/file` sagt ohne PDF in einem
     Satz, dass die Druckansicht ihn zeigt; `POST /api/documents/:id/attach-pdf` (Formular `file`, nur PDF, nur an einen
     Eintrag ohne Datei, sonst 409) legt die gedruckte Fassung dazu. Test: api-erzeugte-unterlagen.test.ts.
+  - **Objekte archivieren** (PR 3, Entwurf 15, shared/archive.ts, [db/archive.ts](db/archive.ts)): `PUT
+    /api/properties/:id/archive` (PUT statt PATCH, weil Verlauf und Wächter nur POST, PUT und DELETE kennen) mit
+    `archivedOn`, `reason`, `saleContractOn` (nur bei „verkauft“), `archivedOn: null` stellt wieder her und leert alle
+    drei; `PUT /api/properties/:id` ändert sie nie. `GET /api/properties/:id/archive-check` (nur lesend): abgelaufene
+    Zeiträume ohne versandte Abrechnung (aus `upcomingOf`), Kaution je am Übergang laufendem Mietverhältnis, Belege ohne
+    Position, offene Posten. **Harte Regel**: Abrechnung, Mietkonto, Steuer, Schnappschuss und Steuer-ZIP lesen die
+    Spalten nie (archive-invariant.test.ts, 50 Bestände und Wächter am Quelltext); `upcomingDeadlines` lässt `duty`,
+    `dutiesMissingDate`, `custom`, `calibration`, `rentStep`, `rentIncrease` nach dem Übergang weg (`endsWithTransfer`,
+    auch in der Kalenderdatei), Fristen der Abrechnung, Einwendung, Kaution und Zustimmung bleiben. Die Gesamtsicht der
+    Steuer trägt `archivedOn` an der Zeile. `archivedOn` ist der Übergang von Nutzen und Lasten, nie der Wechsel des
+    Vermieters (Grundbuch, § 566 Abs. 1, § 873 Abs. 1 BGB). Register `estg.private-sale-years`,
+    `practice.private-sale-margin-months`. Tests: archive.test.ts, api-archivieren.test.ts.
   - **ZIP** ([archiveZip.ts](archiveZip.ts)): `GET /api/archive/zip?node=<Knoten>` (Ordner des Baums als Ordner) oder
     `?view=year:JJJJ|kind:<Art>|category:<Kostenart>` (nach Art gegliedert), mit `00 Inhaltsverzeichnis.csv`
     (`inventoryRows`); das Inhaltsverzeichnis als PDF folgt (pdf-lib ist nur im Client installiert).

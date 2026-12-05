@@ -561,6 +561,7 @@ const DRAWER_VERBS = /^(?:Anlegen|Speichern)$/
 // Ein weiteres Verb für genau ein Seitenfenster, mit Grund (nur diese Datei, nur dieses Wort).
 const DRAWER_VERB_EXCEPTIONS = new Map<string, { verb: string | readonly string[]; why: string }>([
   ['./components/AccessCard.tsx', { verb: ['Abmelden', 'Ausschalten'], why: 'die Fenster „Auf allen Geräten abmelden“ und „Anmeldung ausschalten“ (#528) speichern nichts, sie bestätigen mit dem bisherigen Passwort eine Handlung' }],
+  ['./components/ArchiveDrawer.tsx', { verb: 'Archivieren', why: 'das Fenster archiviert ein Objekt (#802, Entwurf 15): eine Handlung mit Rückfrage im Fenster, keine Angabe, die gespeichert und weiter bearbeitet wird' }],
   ['./components/ReadingSheetDrawer.tsx', { verb: 'Drucken', why: 'das Fenster speichert nichts, es druckt das Ableseformular (#320)' }],
   ['./components/TenantOverviewDrawer.tsx', { verb: 'Drucken', why: 'das Fenster zeigt die Übersicht „Ergebnis je Mieter“ und druckt sie (#773); gespeichert wird nichts' }],
   ['./components/BankImportDrawer.tsx', { verb: 'Einlesen', why: 'das Fenster liest einen Kontoauszug ein (#188); angelegt wird dabei nichts von Hand' }],
@@ -811,7 +812,7 @@ const SIDEBAR_SWITCHERS: Array<[RegExp, Set<string>]> = [
   [/<Switcher\b/, new Set(['./components/PeriodSelect.tsx', './property.tsx', './pages/Muster.tsx'])],
   [/<CalendarYearSelect\b/, new Set(['./pages/Mietkonto.tsx', './pages/Steuer.tsx', './pages/WartungKosten.tsx'])],
 ]
-const PERIOD_OR_PROPERTY = /\bproperties\.map\b|\bswitch(?:Period|Property|Year)\b|\bcalendarYearOptions\b|\byearOptions\b|\byears\.map\b|\b(?:view|period)\.options\b/
+const PERIOD_OR_PROPERTY = /\bproperties\.map\b|\bpropertyGroups\b|\bswitch(?:Period|Property|Year)\b|\bcalendarYearOptions\b|\byearOptions\b|\byears\.map\b|\b(?:view|period)\.options\b/
 const S18_EXCEPTIONS: Array<[file: string, label: string, reason: string]> = [
   ['./components/ReceiptParts.tsx', 'Objekt für', 'Objekt eines Belegs ohne Position im Eingang, eine Eigenschaft des Belegs (Entwurf mit Speichern)'],
   ['./components/ReceiptParts.tsx', 'Jahr für', 'Jahr eines Belegs ohne Position im Eingang, eine Eigenschaft des Belegs (Entwurf mit Speichern)'],

@@ -110,3 +110,18 @@ test('ein offenes Formular gilt ab dem Zeichnen als offen und danach sofort nich
   rerender(<PropertyProvider><Offen open={false} /><Frage seen={seen} /></PropertyProvider>)
   expect(seen).toEqual([true, false])
 })
+
+test('Objekt archiviert (#802): ohne Haken nicht in der Auswahl, gewählt doch und so angezeigt; der Haken zeigt alle', async () => {
+  localStorage.removeItem('mietfuchs.archived.show')
+  const archived = { ...objekt('objekt-9', 'Ahornweg'), archivedOn: '2026-06-30', archiveReason: 'verkauft' as const }
+  const { rerender } = render(<PropertySwitcher properties={[A, archived]} value="objekt-1" onChange={() => {}} />)
+  const select = screen.getByLabelText('Objekt wählen') as HTMLSelectElement
+  expect([...select.options].map((o) => o.value)).toEqual(['objekt-1'])
+  rerender(<PropertySwitcher properties={[A, archived]} value="objekt-9" onChange={() => {}} />)
+  expect(select.value).toBe('objekt-9')
+  expect(select.selectedOptions[0]?.textContent).toBe('Ahornweg (archiviert)')
+  rerender(<PropertySwitcher properties={[A, archived]} value="objekt-1" onChange={() => {}} />)
+  fireEvent.click(screen.getByLabelText('Archivierte anzeigen'))
+  expect([...select.options].map((o) => o.value)).toEqual(['objekt-1', 'objekt-9'])
+  expect(localStorage.getItem('mietfuchs.archived.show')).toBe('1')
+})

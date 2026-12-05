@@ -134,6 +134,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   gelten) und „Nach Art“ gelten über alle Objekte und lassen sich als ZIP herunterladen. Am Dokument lassen sich „Gilt
   dauerhaft“ und „Gilt bis“ einstellen. Beim Löschen eines Mietverhältnisses oder einer Wohnung fragen die Stammdaten,
   ob die Dokumente bleiben oder mitgehen. Neue Anleitung: „Unterlagen ablegen und an den Steuerberater geben“.
+- Objekte archivieren ([#802](https://github.com/speedone/mietfuchs/issues/802)): Ein verkauftes, übertragenes oder
+  selbst bezogenes Objekt lässt sich in der Karte „Objekt“ mit „Archivieren …“ aus dem Alltag nehmen: Übergang von
+  Nutzen und Lasten, Grund und beim Verkauf freiwillig der Tag des Kaufvertrags. Das Fenster nennt vorher, was offen
+  bleibt (Abrechnungen mit Frist, Kaution, Belege, offene Posten), dazu den Hinweis zu § 23 EStG und zum Rest des
+  verteilten Erhaltungsaufwands. Danach fehlt das Objekt in den Auswahllisten (außer mit „Archivierte anzeigen“), und
+  Erinnerungen nach dem Übergang entfallen; keine Zahl ändert sich, Steuer und Gesamtsicht kennzeichnen es.
+  „Wiederherstellen“ holt es zurück.
 - Abrechnungen und Schreiben beim Mieter ([#802](https://github.com/speedone/mietfuchs/issues/802)): Wer eine
   Abrechnung abschließt oder eine Mieterhöhung als versendet vermerkt, findet sie danach in den Unterlagen des
   Mietverhältnisses als Eintrag „von Mietfuchs“ mit Belegnummer; „Druckansicht“ öffnet sie, „PDF dazulegen …“ legt die

@@ -2,6 +2,7 @@
 // prüfbar (propertyOverview.test.ts). **Keine eigene Regel**: Die offenen Punkte sind die der Checkliste des Objekts
 // (cockpitChecklist.ts), die Fristen die Einträge des Servers mit den Texten aus upcomingView.ts. Hier steht nur, wie
 // beides je Objekt zu einer Zeile wird.
+import { archiveCockpitLine } from './archiveForm'
 import type { Property, Settings, Settlement, UpcomingDeadline, UpcomingDeadlines } from './types'
 import type { PeriodView } from './periodForm'
 import { checklistSummary, cockpitChecklist, isFreshPeriod, yearItemsOf, type ChecklistInput } from './cockpitChecklist'
@@ -14,6 +15,8 @@ export type PropertyData = Pick<ChecklistInput, 'units' | 'tenancies' | 'costIte
   settlement: Settlement
   // `null`, wenn der Abruf scheiterte; dann fehlen nur die Fristen dieses Objekts
   upcoming: UpcomingDeadlines | null
+  // Archiviert (#802, Entwurf 15): Zahl der offenen Punkte aus `GET /api/properties/:id/archive-check`; fehlt sonst
+  archiveOpen?: number | null
 }
 // Der Bestand eines Objekts oder der Satz, warum er sich nicht lesen ließ
 export type PropertyLoad = { property: Property; view: PeriodView; data: PropertyData | null; error: string | null }
@@ -25,6 +28,8 @@ export type OverviewState = 'fresh' | 'draft' | 'closed' | 'sent'
 const STATE_TEXT: Record<OverviewState, string> = { fresh: 'noch nichts erfasst', draft: 'Entwurf', closed: 'abgeschlossen', sent: 'versendet' }
 
 export type OverviewRow = {
+  // „<Objekt> (archiviert): n Dinge offen“ (#802), sonst null
+  archived: string | null
   propertyId: string
   name: string
   // „Abrechnungsjahr“ oder „Abrechnungszeitraum“, und der Zeitraum des Objekts selbst
@@ -50,7 +55,8 @@ const isDeadline = (row: UpcomingRow, item: UpcomingDeadline): boolean => item.k
 
 export function overviewRow(load: PropertyLoad, shared: OverviewShared): OverviewRow {
   const { property, view, data } = load
-  const base = { propertyId: property.id, name: nameOf(property), periodKind: view.switcherLabel, periodLabel: view.label }
+  const archived = property.archivedOn ? archiveCockpitLine(nameOf(property), load.data?.archiveOpen ?? 0) : null
+  const base = { propertyId: property.id, name: nameOf(property), archived, periodKind: view.switcherLabel, periodLabel: view.label }
   if (!data) return { ...base, state: null, stateText: 'nicht lesbar', stateBadge: 'badge red', open: null, openTitles: [], next: null, error: load.error ?? 'Der Stand ließ sich nicht laden.' }
   const { settlement, upcoming } = data
   const today = upcoming?.today ?? shared.today
