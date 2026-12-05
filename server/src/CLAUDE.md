@@ -1247,7 +1247,8 @@ components/TenancyFileDrawer.tsx (Akte).
   jedes Mietverhältnisses, das im Jahr besteht, außer dem Mietvertrag erst ab ihrem Datum, übrige dauerhafte ab Datum
   bis „gültig bis“), übrige mit Datum im Jahr
   nach Art (`kindFolder`: Bescheide, Rechnungen, Abrechnungen, Verträge, Fotos und Nachweise, Weitere Dokumente),
-  Dokumente ohne Objekt in jedem Objekt unter `Ohne Objekt/`, und `Dokumente.csv` (mit Nummer und Dauerunterlage);
+  Dokumente ohne Objekt in jedem Objekt desselben Vermieters (`takesUnassignedDocuments`) unter `Ohne Objekt/`, Bezug
+  „Ohne Objekt (gilt für alle Objekte)“, und `Dokumente.csv` (mit Nummer und Dauerunterlage);
   `documents=0` lässt alles weg. Namen nach Entwurf 7.2 (`exportFileName`). Ordnernamen und Spalten sind vor 1.0
   festgelegt (#447).
 - **Unterlagen** (#802, Entwurf docs/superpowers/specs/2026-12-05-archiv-und-wartung-ui-design.md, PR 1):

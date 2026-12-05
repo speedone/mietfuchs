@@ -105,7 +105,7 @@ import { UPCOMING_HORIZON_DAYS, upcomingDeadlines } from './upcomingDeadlines.ts
 import { CALENDAR_HORIZON_DAYS, calendarText, type CalendarEntry } from './calendar.ts'
 import { backupStatus, createBackupMark } from './backupMark.ts'
 import { writable } from './paths.ts'
-import { planTaxDocuments } from './taxDocuments.ts'
+import { planTaxDocuments, takesUnassignedDocuments } from './taxDocuments.ts'
 import { raiseSerialCounter, serialFloor } from './db/serials.ts'
 import { planArchiveZip, viewOf, type ArchiveView } from './archiveZip.ts'
 import type { ArchiveInput } from '../../shared/archiveTree.ts'
@@ -4445,7 +4445,7 @@ app.get('/api/receipts/tax/:year', async (req, res) => {
     const sourceParts = partsBySource(stock.costItems)
     // #312 PR 3: das Zugeflossene je Mietverhältnis aus derselben Steuerübersicht, für `Einnahmen.csv`.
     const income = { year: report.year, income: report.income }
-    const documentPlan = withDocuments ? planTaxDocuments(await allDocuments(db), { tenancies: whole.tenancies, units: whole.units, community: property?.kind === 'etw' }, propertyId, year) : { files: [], csv: null }
+    const documentPlan = withDocuments ? planTaxDocuments(await allDocuments(db), { tenancies: whole.tenancies, units: whole.units, community: property?.kind === 'etw', unassigned: takesUnassignedDocuments(property, whole.settings) }, propertyId, year) : { files: [], csv: null }
     return { items, property, rows: await uploadRows(db), links: await uploadLinks(db), split, derived, sourceParts, income, documentPlan }
   })
   const booked = new Map<string, string[]>()

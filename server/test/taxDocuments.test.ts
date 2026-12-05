@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { StoredDocument } from '../../shared/types.ts'
 import { defaultPermanent } from '../../shared/documents.ts'
-import { planTaxDocuments } from '../src/taxDocuments.ts'
+import { planTaxDocuments, takesUnassignedDocuments } from '../src/taxDocuments.ts'
 
 // Wie gespeichert: „gilt dauerhaft“ nach der Art, wenn der Test nichts anderes sagt (Datenschritt 0124, insertDocument).
 const doc = (id: string, patch: Partial<StoredDocument>): StoredDocument => ({
@@ -15,7 +15,7 @@ const doc = (id: string, patch: Partial<StoredDocument>): StoredDocument => ({
   ...patch,
 })
 const tenancies = [{ id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', start: '2021-03-01', end: null }, { id: 't2', unitId: 'u1', tenantName: 'Max Alt', start: '2019-01-01', end: '2023-12-31' }]
-const ctx = { tenancies, units: [{ id: 'u1', name: '1. OG' }] }
+const ctx = { tenancies, units: [{ id: 'u1', name: '1. OG' }], unassigned: true }
 
 test('Steuer-ZIP: Dauerunterlagen, die im Jahr gelten, übrige Dokumente nur aus dem Jahr, nach Art gegliedert', () => {
   const docs = [
@@ -63,7 +63,7 @@ test('Steuer-ZIP: ohne Dokumente keine Liste', () => {
 // Durchsicht K5: Ein Mietverhältnis ohne lesbaren Beginn (gespeichert vor der Prüfung des Tags) läuft nicht in jedem
 // Jahr; sein Vertrag zählt dann wie einer ohne Mietverhältnis nach seinem Datum.
 test('Steuer-ZIP: Ein Vertrag zu einem Mietverhältnis ohne lesbaren Beginn zählt nach seinem Datum', () => {
-  const spans = { tenancies: [{ id: 't3', unitId: 'u1', tenantName: 'X', start: '', end: null }], units: [] }
+  const spans = { tenancies: [{ id: 't3', unitId: 'u1', tenantName: 'X', start: '', end: null }], units: [], unassigned: true }
   const docs = [doc('ohne', { kind: 'mietvertrag', tenancyId: 't3', date: '2019-04-01', title: 'Mietvertrag' })]
   assert.deepEqual(planTaxDocuments(docs, spans, 'p1', 2025).files, [])
   assert.equal(planTaxDocuments(docs, spans, 'p1', 2019).files.length, 1)
@@ -75,6 +75,20 @@ test('Steuer-ZIP: Darlehensvertrag ohne Objekt in jedem Objekt unter „Ohne Obj
   for (const p of ['p1', 'p2']) {
     assert.deepEqual(planTaxDocuments(docs, ctx, p, 2025).files.map((f) => f.zipPath), ['00 Dauerunterlagen/Ohne Objekt/2019-05-01 Darlehensvertrag - Ohne Objekt - Sparkasse.pdf'])
   }
+})
+
+// Durchsicht Steuer T1: In Dokumente.csv sagt der Bezug, dass es für alle Objekte gilt. Und ein Objekt eines anderen
+// Vermieters (Erbengemeinschaft am Objekt) bekommt die Dokumente ohne Objekt nicht: Die gehören dem Vermieter aus den
+// Einstellungen, ihr privates Darlehen nicht in den ZIP für den Steuerberater der Gemeinschaft.
+test('Steuer-ZIP: Dokumente ohne Objekt nur bei Objekten desselben Vermieters, Bezug „Ohne Objekt (gilt für alle Objekte)“', () => {
+  const docs = [doc('dv', { kind: 'darlehen', propertyId: null, subjectLabel: 'Ohne Objekt', date: '2019-05-01', title: 'Sparkasse', folderId: 'f1' })]
+  const csv = planTaxDocuments(docs, ctx, 'p1', 2025).csv ?? assert.fail('keine Liste')
+  assert.match(csv, /;Ohne Objekt \(gilt für alle Objekte\);/)
+  assert.deepEqual(planTaxDocuments(docs, { ...ctx, unassigned: false }, 'p2', 2025), { files: [], csv: null })
+  const settings = { landlordName: 'Anna Beispiel' }
+  assert.equal(takesUnassignedDocuments({ landlordName: null }, settings), true)
+  assert.equal(takesUnassignedDocuments({ landlordName: ' Anna Beispiel ' }, settings), true)
+  assert.equal(takesUnassignedDocuments({ landlordName: 'Erbengemeinschaft Beispiel' }, settings), false)
 })
 
 // Festhalte-Test vor dem Umbau auf `00 Dauerunterlagen` (#802, Plan Task 5 Schritt 1): welche Dateien je Jahr ins

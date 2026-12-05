@@ -230,7 +230,8 @@ Spalte verlangt; eine Fassungsnummer tragen sie nicht.
 
 Mit Dokumenten (Seite „Dokumente“) kommen Ordner nach Art und eine dritte CSV-Datei dazu, nur für Dokumente mit dem
 Haken „In „Belege für die Steuer“ mitnehmen“, des gewählten Objekts und aus eigenen Ordnern ohne Objekt (dort jeweils im
-Unterordner `Ohne Objekt/`):
+Unterordner `Ohne Objekt/`). Dokumente ohne Objekt gehören dem Vermieter aus den Einstellungen: Ein Objekt mit eigenem,
+abweichendem Vermieter (etwa einer Erbengemeinschaft) bekommt sie nicht. Die Ordner:
 
 - `00 Dauerunterlagen/`: was „gilt dauerhaft“ trägt und im Jahr gilt: der Mietvertrag jedes Mietverhältnisses, das
   im Jahr besteht, gleich welches Datum er trägt; Nachtrag, Kündigung und Stellplatzvertrag ebenso, aber erst ab dem

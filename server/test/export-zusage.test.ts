@@ -214,7 +214,7 @@ const documentsCsv = (): string => planTaxDocuments([{
   file: 'dddddddddddddddd-p.pdf', originalName: 'p.pdf', mimeType: 'application/pdf', sizeBytes: 1, sha256: 'x', text: null, issuedInvoiceNumber: null,
   lockedUntil: null, lockRule: null, retainUntil: null, retainRule: null, inTaxZip: true, createdAt: '2025-01-10T00:00:00Z',
   folderId: null, serial: null, permanent: false, validUntil: null, generatedRef: null,
-}], { tenancies: [], units: [] }, 'p', 2025).csv ?? assert.fail('keine Dokumente.csv')
+}], { tenancies: [], units: [], unassigned: true }, 'p', 2025).csv ?? assert.fail('keine Dokumente.csv')
 
 test('Steuer-ZIP, Dokumente.csv: Kopfzeile wortgleich, Ordner „00 Dauerunterlagen“ und „Weitere Dokumente“', () => {
   assert.equal(firstLine(documentsCsv()), 'Nummer;Art;Datum;Titel;Bezug;Dauerunterlage;Dateiname', CHANGED)

@@ -7,7 +7,7 @@
 // - übrige Dokumente mit Datum im Jahr nach Art (`kindFolder`): Bescheide, Rechnungen, Abrechnungen, Verträge (nicht
 //   dauerhaft), Fotos und Nachweise, Weitere Dokumente.
 // - Jeweils nur mit `inTaxZip`. Dokumente des Objekts, dazu die ohne Objekt (eigene Ordner ganz oben, etwa die
-//   Finanzierung) in jedem Objekt unter `Ohne Objekt/`. `Dokumente.csv` listet sie (Nummer, Art, Datum, Titel, Bezug ohne
+//   Finanzierung) in jedem Objekt desselben Vermieters unter `Ohne Objekt/` (`takesUnassignedDocuments`). `Dokumente.csv` listet sie (Nummer, Art, Datum, Titel, Bezug ohne
 //   Mieternamen, Dauerunterlage, Pfad), Formelschutz wie `Übersicht.csv`. Eine Notiz hat keine Datei und steht nur in
 //   der Liste.
 // - Namen nach 7.2 (`exportFileName`): Datum, Art, Bezug (beim Mietverhältnis mit Nachnamen), Titel, Nummer.
@@ -16,7 +16,7 @@
 import { DOCUMENT_KIND_LABELS, formatSerial, validIn } from '../../shared/documents.ts'
 import { documentEntry } from '../../shared/archiveTree.ts'
 import { documentSubject, exportFileName, exportPath, kindFolder, NO_PROPERTY_FOLDER, PERMANENT_FOLDER, type SubjectContext } from '../../shared/exportNames.ts'
-import type { StoredDocument } from '../../shared/types.ts'
+import type { Property, Settings, StoredDocument } from '../../shared/types.ts'
 import { csvField, textField } from './taxReceipts.ts'
 
 export { PERMANENT_FOLDER }
@@ -24,14 +24,24 @@ export const OTHER_DOCUMENTS_FOLDER = 'Weitere Dokumente'
 export const DOCUMENTS_CSV_HEADER = 'Nummer;Art;Datum;Titel;Bezug;Dauerunterlage;Dateiname'
 
 type TenancySpan = { id: string, unitId: string, tenantName: string, start: string, end: string | null }
-export type TaxDocumentContext = Omit<SubjectContext, 'tenancies'> & { tenancies: readonly TenancySpan[] }
+// `unassigned`: Bekommt dieses Objekt die Dokumente ohne Objekt (`takesUnassignedDocuments`)?
+export type TaxDocumentContext = Omit<SubjectContext, 'tenancies'> & { tenancies: readonly TenancySpan[], unassigned: boolean }
+
+// Dokumente ohne Objekt (eigene Ordner ganz oben, etwa die Finanzierung) gehören dem Vermieter aus den Einstellungen;
+// sie kommen nur in das Steuer-ZIP eines Objekts desselben Vermieters (Durchsicht Steuer T1). Ein Objekt mit anderem
+// Vermieter (Erbengemeinschaft, Haus der Eltern) bekommt sie nicht: Dessen Steuerberater sieht sonst fremde Darlehen.
+export function takesUnassignedDocuments(property: Pick<Property, 'landlordName'> | undefined, settings: Pick<Settings, 'landlordName'>): boolean {
+  // Wie `effectiveLandlord` (shared/landlord.ts): `null` am Objekt heißt „die Vorgabe aus den Einstellungen gilt“.
+  return (property?.landlordName ?? settings.landlordName).trim() === settings.landlordName.trim()
+}
+export const UNASSIGNED_SUBJECT = 'Ohne Objekt (gilt für alle Objekte)'
 
 const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
 
 export function planTaxDocuments(docs: readonly StoredDocument[], ctx: TaxDocumentContext, propertyId: string, year: number): { files: { zipPath: string, file: string }[], csv: string | null } {
   const span = new Map(ctx.tenancies.map((t) => [t.id, t]))
   const folderOf = (d: StoredDocument): string | null => {
-    if (!d.inTaxZip || (d.propertyId !== propertyId && d.propertyId !== null)) return null
+    if (!d.inTaxZip || (d.propertyId === null ? !ctx.unassigned : d.propertyId !== propertyId)) return null
     const tenancy = d.tenancyId === null ? undefined : span.get(d.tenancyId)
     if (!validIn(d, year, tenancy)) return null
     const folder = kindFolder(d.kind, d.permanent)
@@ -60,7 +70,7 @@ export function planTaxDocuments(docs: readonly StoredDocument[], ctx: TaxDocume
       taken.add(zipPath)
       files.push({ zipPath, file: d.file })
     }
-    lines.push([d.serial !== null ? formatSerial(d.serial) : '', csvField(DOCUMENT_KIND_LABELS[d.kind]), germanDay(d.date), textField(d.title), textField(d.subjectLabel), d.permanent ? 'ja' : 'nein', textField(zipPath)].join(';'))
+    lines.push([d.serial !== null ? formatSerial(d.serial) : '', csvField(DOCUMENT_KIND_LABELS[d.kind]), germanDay(d.date), textField(d.title), textField(d.propertyId === null ? UNASSIGNED_SUBJECT : d.subjectLabel), d.permanent ? 'ja' : 'nein', textField(zipPath)].join(';'))
   }
   return { files, csv: `﻿${lines.join('\r\n')}\r\n` }
 }
