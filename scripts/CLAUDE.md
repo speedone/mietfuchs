@@ -14,7 +14,7 @@ Jeder Server, den ein Skript für eine Prüfung startet, bekommt `NKA_DATA_DIR`,
   Fehler im Bild, bricht das Skript ab; die Bilder trotzdem vor dem Commit ansehen. Dateinamen
   beibehalten, README und docs/funktionsweise.md verlinken sie. Browser einmalig: `npx playwright install chromium`. Dazu
   `muster-hell.png` und `muster-dunkel.png` von der Musterseite (`?muster`, ganze Seite, vom README
-  nicht verlinkt), und das Skript bricht ab, wenn die Tabelle „Auswertung prüfen“ bei 1440 px seitlich
+  nicht verlinkt, nur zum Vergleich eines Bausteins und deshalb in .gitignore, #792), und das Skript bricht ab, wenn die Tabelle „Auswertung prüfen“ bei 1440 px seitlich
   rollt. `startServer` (demo-stock.mjs) setzt `NKA_TEST_IDS=seq` (server/src/CLAUDE.md): dieselben
   Kennungen in jedem Lauf.
 - **[browser-check.mjs](browser-check.mjs)** (`npm run browser-check`): derselbe Bestand plus

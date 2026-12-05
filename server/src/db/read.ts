@@ -462,7 +462,6 @@ export async function readHeatingPlants(db: Executor): Promise<HeatingPlant[]> {
     heatPumpInstalledOn: p.heatPumpInstalledOn,
     heatGeneration: p.heatGeneration,
     heatPumpMajority: p.heatPumpMajority,
-    hcaModel: p.hcaModel,
     operatingPowerHandling: p.operatingPowerHandling,
     // Wärmelieferung (Heizung PR 16).
     contracting: p.contracting,

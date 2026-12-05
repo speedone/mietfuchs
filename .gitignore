@@ -10,6 +10,8 @@ dist-bin/
 .playwright-mcp/
 # Fotos und Bericht des Browserlaufs (scripts/browser-check.mjs), wenn --out ins Repo zeigt
 .browserlauf/
+# Musterseite aus npm run screenshots: nur zum Vergleich eines Bausteins, das README verlinkt sie nicht (#792)
+docs/screenshots/muster-*.png
 
 # Ist-Ergebnisse des Prüfkatalogs (GOLDEN=diff npm --prefix server test)
 expected.actual.json

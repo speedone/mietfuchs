@@ -39,6 +39,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ändert sich, und abgeschlossene Abrechnungen drucken wie zugestellt. Auf der Seite Kontoauszug ist die Spalte „Ampel“
   der offenen Umsätze nicht mehr so schmal, dass ihr Text über viele Zeilen läuft ([#791](https://github.com/speedone/mietfuchs/issues/791)).
 
+- Kosten: Beim Umstellen einer Position auf die Heizung ging der gewählte Umlageschlüssel gelegentlich verloren, wenn
+  die Seite noch mit dem vorigen Stand beschäftigt war; er bleibt jetzt erhalten
+  ([#792](https://github.com/speedone/mietfuchs/issues/792)).
+
 ### Hinzugefügt
 
 - Mietkonto: Auszug und Zahlungserinnerung je Mieter als Brief ([#696](https://github.com/speedone/mietfuchs/issues/696)).
@@ -59,6 +63,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   entscheiden Sie. Wohnungen mit Inklusivmiete, ohne Wohnfläche oder ohne Kaltmiete stehen mit Grund darunter. Das
   Fenster „Mieterhöhung“ öffnet sich jetzt auch mit einem Knopf unter der Kaltmiete des Mietverhältnisses, nicht nur
   über „Mehr“ ([#793](https://github.com/speedone/mietfuchs/issues/793)).
+
+### Entfernt
+
+- Die nie abgefragte Angabe zur Bauart der Heizkostenverteiler an der Heizanlage ist entfallen (Migration 0113). Keine
+  Berechnung und kein Ausdruck las sie, keine Seite fragte danach; die Liste der Heizanlagen und das Backup lieferten
+  sie bisher mit. Ein gespeicherter Wert steht noch in der automatischen Kopie vor der Migration
+  im Datenordner (`mietfuchs.sqlite.vor-…`) ([#792](https://github.com/speedone/mietfuchs/issues/792)).
 
 ## [0.20.1] – 2026-12-04
 

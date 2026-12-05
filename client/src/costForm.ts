@@ -678,6 +678,15 @@ export function settleSelfKey(form: ItemForm, selfPlant: boolean, targets: reado
   }
 }
 
+// #792: Was „Auf Heizung und Warmwasser umstellen“ am Schlüssel setzt, gilt dem umgestellten Formular. Der Knopf
+// merkt es hier, nicht gleich im Speicher: Ein Effekt des vorigen Stands, der danach noch läuft (altes Formular, freie
+// Schlüssel), leerte sonst den Speicher. Übernommen wird es erst im Lauf mit genau diesem Formular.
+export type PendingSelfKey = { form: ItemForm; key: NonNullable<SelfKeyMemo['key']> }
+export function takePendingSelfKey(form: ItemForm, memo: SelfKeyMemo | null, pending: PendingSelfKey | null): { memo: SelfKeyMemo | null; pending: PendingSelfKey | null } {
+  if (pending === null || pending.form !== form) return { memo, pending }
+  return { memo: { ...memo, key: pending.key }, pending: null }
+}
+
 export function heatingTargetOptions(selfPlant: boolean, hotWater: HotWater, part: HeatingPart | ''): { value: HeatingTarget | ''; label: string }[] {
   if (selfPlant) return targetOptions(hotWater, part)
   return [{ value: '', label: 'Heizung und Warmwasser' }, { value: 'heating', label: 'nur Heizung' }]

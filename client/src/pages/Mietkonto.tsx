@@ -90,6 +90,16 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // „Hier beheben →“ aus der Abrechnung (#142): die Zeile des Mietverhältnisses hervorheben.
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const scrollToFocus = useScrollToFocus()
+  // Sprung aus „Im Rückstand“ (#792): der Fokus auf den Aufklapper der Karte, nach dem Öffnen. Der Zeitgeber gehört zum
+  // Effekt und wird beim nächsten Sprung und beim Abbau der Seite gelöscht. `seq` macht jeden Klick zu einem neuen Sprung.
+  const [focusToggle, setFocusToggle] = useState<{ tenancyId: string; seq: number } | null>(null)
+  useEffect(() => {
+    if (!focusToggle) return
+    const timer = setTimeout(() => {
+      document.querySelector<HTMLElement>(`[aria-controls="mietkonto-${focusToggle.tenancyId}"]`)?.focus({ preventScroll: true })
+    }, 60)
+    return () => clearTimeout(timer)
+  }, [focusToggle])
   // Karten je Mieter einklappbar (#765, Punkt 9, ledgerFold.ts): die Wahl je Sitzung, Objekt und Jahr; ein Sprung öffnet sein Ziel.
   const foldStore = foldKey(propertyId, year)
   const [fold, setFoldState] = useState<FoldState>(() => readFold(foldStore))
@@ -609,11 +619,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                   setFold((st) => ({ ...st, [a.tenancyId]: 'open' }))
                   setFocusedId(a.tenancyId)
                   scrollToFocus()
-                  // Der Zeitgeber kann nach dem Abbau der Seite feuern (im Test: nach dem Abbau von jsdom); dann gibt es nichts zu fokussieren.
-                  setTimeout(() => {
-                    if (typeof document === 'undefined') return
-                    document.querySelector<HTMLElement>(`[aria-controls="mietkonto-${a.tenancyId}"]`)?.focus({ preventScroll: true })
-                  }, 60)
+                  setFocusToggle((f) => ({ tenancyId: a.tenancyId, seq: (f?.seq ?? 0) + 1 }))
                 }}>{a.label}</button>
               ))}
             </div>

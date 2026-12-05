@@ -101,3 +101,23 @@ test('eine Zeile über den Karten nennt den Rückstand; der Sprung öffnet die K
   const names = [...document.querySelectorAll('section.card h2, section.card h3')].map((h) => h.textContent ?? '').filter((t) => /Becker|Yilmaz/.test(t))
   expect(names.map((t) => t.split(' ')[0])).toEqual(['Becker', 'Yilmaz'])
 })
+
+// #792: Der Sprung setzt den Fokus über einen Zeitgeber. Er gehört zu einem Effekt mit Aufräumen: Wird die Seite vorher
+// abgebaut, ist er gelöscht und feuert nicht in eine abgebaute Seite.
+test('#792: der Sprung aus „Im Rückstand“ fokussiert die Karte; beim Abbau der Seite ist sein Zeitgeber gelöscht', async () => {
+  shell()
+  await card('Yilmaz')
+  const line = screen.getByText(/^Im Rückstand:/).closest('div') ?? expect.fail('keine Zeile')
+  fireEvent.click(within(line).getByRole('button', { name: /Yilmaz \(OG\)/ }))
+  const yilmaz = await card('Yilmaz')
+  await waitFor(() => expect(document.activeElement).toBe(toggle(yilmaz)))
+  // Noch einmal, und die Seite wird abgebaut, bevor der Zeitgeber feuert.
+  const set = vi.spyOn(globalThis, 'setTimeout')
+  const clear = vi.spyOn(globalThis, 'clearTimeout')
+  fireEvent.click(within(line).getByRole('button', { name: /Yilmaz \(OG\)/ }))
+  const focusTimer = set.mock.results.find((r, i) => set.mock.calls[i]?.[1] === 60)?.value ?? expect.fail('kein Zeitgeber für den Fokus')
+  cleanup()
+  expect(clear.mock.calls.some(([id]) => id === focusTimer)).toBe(true)
+  set.mockRestore()
+  clear.mockRestore()
+})
