@@ -1,7 +1,7 @@
 // Nebenkostenmodell am Mietverhältnis (#93), die Seite der Oberfläche.
 import { expect, test } from 'vitest'
 import { parseMonthText } from './monthText'
-import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, buildPersonHistory, buildSchedule, costModelBadge, costModelBody, defaultTenancyUnitId, notSettledText, overlapQuestion, parsePersons, partialMonthNote, prepaymentColumn, scheduleField, scheduleMonthText, showsFlatRates, startsSchedule, EMPTY_RENT_DUE, legalRentDue, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyDeleteMessage, tenancyRequired } from './tenancyModel'
+import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, buildPersonHistory, buildSchedule, costModelBadge, costModelBody, defaultTenancyUnitId, notSettledText, overlapQuestion, parsePersons, partialMonthNote, prepaymentColumn, scheduleField, scheduleMonthText, showsFlatRates, startsSchedule, EMPTY_RENT_DUE, legalRentDue, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired } from './tenancyModel'
 import type { Tenancy, Unit } from './types'
 
 test('die Staffel der Pauschale erscheint nur bei einer Pauschale', () => {
@@ -444,4 +444,12 @@ test('Löschfrage eines Mietverhältnisses: Einzahl, mehrere Jahre, nichts dran,
       'Steht das Mietverhältnis in einer abgeschlossenen Abrechnung, bleibt sie, wie sie ist, führt den Mieter aber nicht mehr, sobald Sie sie wieder öffnen. ' +
       `${INSTEAD} ${UNDO}`,
   )
+})
+
+test('Angaben an Kostenpositionen eines Mietverhältnisses: auch „Schlüssel nach Geräten vereinbart“ (#801)', () => {
+  expect(tenancyCostLinks('t1', [
+    { tenancyAmounts: { t1: 100 }, notAgreedTenancyIds: ['t1'], namedTenancyIds: null },
+    { tenancyAmounts: null, keyAgreedTenancyIds: ['t1', 't2'] },
+    { tenancyAmounts: null, keyAgreedTenancyIds: ['t2'] },
+  ])).toBe(3)
 })

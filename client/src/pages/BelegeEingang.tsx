@@ -7,7 +7,8 @@
 // nennt je eine Zeile mit dem Sprung dorthin.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { JumpTarget } from '../focus'
-import type { AiStatus, AssessmentView, CostItem, LineDecision, Reading, Settings, Unit, UploadInfo, Meter } from '../types'
+import type { AiStatus, AssessmentView, CostItem, Equipment, LineDecision, Reading, Settings, Unit, UploadInfo, Meter } from '../types'
+import { costDeviceKinds } from '../deviceKeyForm'
 import { calendarPeriod, periodContext, periodOfKey, rulesOf, startYearOf } from '../../../shared/period.ts'
 import { useLoad, combineLoads } from '../useLoad'
 import LoadGate from '../components/LoadGate'
@@ -99,6 +100,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   const switchTo = useSwitchTo()
   const [existingItems, setExistingItems] = useState<CostItem[]>([])
   const [meters, setMeters] = useState<Meter[]>([])
+  // Die Ausstattung des Objekts (#801), für „nach Anzahl der Geräte“ in der Zeile; ohne sie fehlt nur der Schlüssel.
+  const [equipment, setEquipment] = useState<Equipment[]>([])
   const [readings, setReadings] = useState<Reading[]>([])
   // Ob Zähler und Ablesungen geantwortet haben: Erst dann steht der Vorschlag zu einem Zählerfoto da, und nur mit
   // ihnen ('ok') wird er festgehalten.
@@ -179,6 +182,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
       // Fehlen die Zähler, bleibt der Eingang bedienbar (`meterData`: Vorschläge ohne Zuordnung); der Satz steht über der Seite,
       // und nur der übrige Bestand hängt am Gate (#758).
       .then(([m, r]) => { if (!signal.aborted) { setMeters(m); setReadings(r); setMeterData('ok') } }, (e: unknown) => { if (!signal.aborted) { setMeterData('failed'); setError(loadErrorText(e)) } }),
+    api<Equipment[]>(withProperty('/api/equipment', propertyId), { signal }).then((e) => { if (!signal.aborted) setEquipment(e) }, () => { if (!signal.aborted) setEquipment([]) }),
     loadOpenAssessments(propertyId, signal).then((open) => {
       if (signal.aborted) return
       setAssessments((list) => [...list.filter((x) => !x.open && !open.some((o) => o.id === x.id)), ...open])
@@ -803,7 +807,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
               src={receiptHref(v.file)} title={`Beleg ${v.originalName}`} sandbox={/\.(pdf|xml)$/i.test(v.file) ? undefined : ''} />
           )}
           <div className="min-w-0 flex-1">
-            <AssessmentReview assessment={v} units={units} keyContext={keyCtx(v)} meterTypes={v.propertyId === propertyId && meterData === 'ok' ? costMeterTypes(meters) : []}
+            <AssessmentReview assessment={v} units={units} keyContext={keyCtx(v)} meterTypes={v.propertyId === propertyId && meterData === 'ok' ? costMeterTypes(meters) : []} deviceKinds={v.propertyId === propertyId ? costDeviceKinds(equipment) : []}
               onChange={(next) => { upsert(next); keepInQueue(next); void reloadAll() }}
               onOpenItem={openItemById} onYearDraft={onYearDraft}
               onOpenSettlement={(pid, periodKey) => void switchTo(pid, periodKey).then((ok) => { if (ok) onNavigate('abrechnung') })} />

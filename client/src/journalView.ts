@@ -305,6 +305,8 @@ const FIELD_LABELS: Record<string, string> = {
   room_split: 'Zähler der Wohnung auf die Zimmer nach',
   includes_water: 'Betrag enthält auch Kaltwasser und Abwasser',
   meter_type: 'Zählertyp',
+  // #801: die Art der Geräte beim Schlüssel nach Geräten (cost_item_device)
+  device_kind: 'Art der Geräte',
   heating_part: 'Teil der Heizkosten',
   energy: 'Energieträger',
   block: 'Baustein',
@@ -363,6 +365,7 @@ const ENUM_LABELS: Record<string, Record<string, string>> = {
   key: asLabels(KEY_LABELS),
   type: asLabels(METER_TYPE_LABELS),
   meter_type: asLabels(METER_TYPE_LABELS),
+  device_kind: Object.fromEntries(EQUIPMENT_KINDS.map((k) => [k.kind, k.label])),
   cost_model: asLabels(COST_MODEL_LABELS),
   heating_model: asLabels(HEATING_MODEL_LABELS),
   rent_due: asLabels(RENT_DUE_LABELS),

@@ -2,7 +2,7 @@
 // Auswahllisten, Validierung und der Rumpf, der an die API geht. Diese Stelle bestimmt, was
 // tatsächlich gespeichert wird - sie ist in client/src/costForm.test.ts geprüft.
 import { smokeDetectorKind, smokeDetectorText } from '../../shared/smokeDetector.ts'
-import type { BillingPeriod, CostItem, CostKey, SelfSpanRange, SpreadYears, ExternalMeasure, HeatingEnergy, HeatingPart, HeatingTarget, HotWater, Meter, MeterRest, MeterRestKey, MeterRestTarget, MeterType, PeriodKey, PropertyKind, SplitPreviewPart, Tenancy, Unit } from './types'
+import type { BillingPeriod, CostItem, CostKey, EquipmentKind, SelfSpanRange, SpreadYears, ExternalMeasure, HeatingEnergy, HeatingPart, HeatingTarget, HotWater, Meter, MeterRest, MeterRestKey, MeterRestTarget, MeterType, PeriodKey, PropertyKind, SplitPreviewPart, Tenancy, Unit } from './types'
 import { CATEGORIES, KEY_LABELS, METER_TYPE_LABELS, defaultKeyFor, isNotAllocable } from './types'
 import { STANDARD_ONLY, standardMisplaced } from '../../shared/meterRest.ts'
 import { BROAD_CATEGORIES, PARTICIPANT_KEYS as SHARED_PARTICIPANT_KEYS, allocationOf, comparablePrevious, previousAllocation, sameAllocation, type Allocation } from '../../shared/allocation.ts'
@@ -110,6 +110,12 @@ export type ItemForm = {
   // (`withLateContext`); `null` bei einer bestehenden Position, nach einer Wahl des Schlüssels und bei übernommenen
   // Angaben. Wird nicht gesendet und zählt nicht als Änderung im Seitenfenster (`withoutProposed`).
   proposed: ProposedForm | null
+  // Schlüssel nach Anzahl der Geräte (#801): die Art der Geräte (leer heißt noch nicht gewählt), die Mietverhältnisse,
+  // deren Vertrag diese Verteilung vorsieht, und die Antwort auf die Frage danach (leer heißt aus der Liste gelesen,
+  // deviceKeyForm.ts; wird nicht gesendet).
+  deviceKind: EquipmentKind | ''
+  keyAgreed: string[]
+  deviceAgreement: '' | 'all' | 'some' | 'none'
 }
 
 type ProposedForm = Omit<ItemForm, 'proposed'>
@@ -175,6 +181,9 @@ export const EMPTY_ITEM_FORM: ItemForm = {
   proposed: null,
   includesWater: false,
   doneByCaretaker: false,
+  deviceKind: '',
+  keyAgreed: [],
+  deviceAgreement: '',
 }
 
 // Formular aus einer gespeicherten Position füllen
@@ -232,6 +241,9 @@ export function itemToForm(i: CostItem): ItemForm {
     proposed: null,
     includesWater: i.includesWater === true,
     doneByCaretaker: i.doneByCaretaker === true,
+    deviceKind: i.deviceKind ?? '',
+    keyAgreed: i.keyAgreedTenancyIds ?? [],
+    deviceAgreement: '',
   }
 }
 
@@ -502,6 +514,9 @@ export function applyAllocation(form: ItemForm, a: Allocation, units: Unit[]): I
     customShares: Object.fromEntries(Object.entries(a.customShares ?? {}).filter(([id]) => known.has(id)).map(([id, pct]) => [id, fmtPct(pct)])),
     participants: a.participantUnitIds ? a.participantUnitIds.filter((id) => known.has(id)) : null,
     ...(a.externalBasis ? externalFields(a.externalBasis) : {}),
+    // Die Art der Geräte gehört zum Schlüssel (#801); ob der Vertrag ihn vorsieht, ist eine Frage je Mietverhältnis und
+    // wird nicht gemerkt.
+    deviceKind: a.deviceKind ?? '',
   }
 }
 
@@ -521,7 +536,7 @@ function proposal(previous: ItemForm, category: string, units: Unit[], meters: M
 }
 function proposalOf(previous: ItemForm, category: string, units: Unit[], meters: Meter[], ctx?: KeyContext): ItemForm {
   // Bezugszähler und Rest (#98) merkt sich der Vorschlag nicht: Sie gehören zu den Zählern, nicht zur Kostenart.
-  const form: ItemForm = { ...previous, directUnitId: '', meterType: '', customShares: {}, participants: null, meterRest: null, meterRestKept: {} }
+  const form: ItemForm = { ...previous, directUnitId: '', meterType: '', customShares: {}, participants: null, meterRest: null, meterRestKept: {}, deviceKind: '' }
   // Bei einer breiten Kostenart nur mit derselben Beschreibung (shared/allocation.ts).
   const remembered = ctx && !isNotAllocable(category) ? previousAllocation(ctx.items, category, ctx.at ?? calendarContext(ctx.year), form.description) : null
   if (remembered) return applyAllocation(form, remembered, units)
@@ -567,6 +582,7 @@ function formAllocation(form: ItemForm, units: Unit[]): Allocation {
     description: form.description,
     key: form.key,
     meterType: form.meterType || null,
+    ...(form.deviceKind ? { deviceKind: form.deviceKind } : {}),
     directUnitId: form.directUnitId || null,
     customShares: shares,
     participantUnitIds: participants,
@@ -597,8 +613,10 @@ export function keyChangeNotice(form: ItemForm, units: Unit[], ctx: KeyContext):
 // was gespeichert wird (Kosten.test.tsx).
 // #795: „nach Verbrauch (Zähler)“ steht dabei, sobald die Wohnungen Zähler haben, nach denen sich verteilen lässt
 // (`costMeterTypes`); die Zeile fragt dann den Zählertyp. Vorher musste man falsch buchen und in der Position ändern.
-export function aiKeyOptions(stored: CostKey, meterTypes: readonly MeterType[] = []): CostKey[] {
-  const offered: CostKey[] = ['area', 'persons', 'units', ...(meterTypes.length > 0 ? ['meter' as const] : [])]
+// #801: „nach Anzahl der Geräte“ ebenso, sobald im Objekt Geräte eingetragen sind (`costDeviceKinds`); vorgeschlagen wird
+// er nie, nur gewählt.
+export function aiKeyOptions(stored: CostKey, meterTypes: readonly MeterType[] = [], deviceKinds: readonly EquipmentKind[] = []): CostKey[] {
+  const offered: CostKey[] = ['area', 'persons', 'units', ...(meterTypes.length > 0 ? ['meter' as const] : []), ...(deviceKinds.length > 0 ? ['devices' as const] : [])]
   return offered.includes(stored) ? offered : [...offered, stored]
 }
 
@@ -637,10 +655,13 @@ export function toggleTaxUnit(form: ItemForm, unitId: string, checked: boolean):
 
 // `selfPlant` (Heizung PR 10): eine Heizposition einer Anlage mit eigener Heizkostenabrechnung; dort gibt es nur
 // den Schlüssel nach Heizkostenverordnung (Abweichung 18).
-export function costKeyOptions(unitMeterTypes: MeterType[], stored: CostKey, selfPlant = false): CostKey[] {
+// `deviceKinds` (#801): „nach Anzahl der Geräte“ nur, wenn im Objekt Geräte eingetragen sind, oder bei einer Position, die
+// den Schlüssel schon hat.
+export function costKeyOptions(unitMeterTypes: MeterType[], stored: CostKey, selfPlant = false, deviceKinds: readonly EquipmentKind[] = []): CostKey[] {
   if (selfPlant) return ['heatingSystem']
   return (Object.keys(KEY_LABELS) as CostKey[]).filter(
     (k) => (k !== 'meter' || unitMeterTypes.length > 0 || stored === 'meter') &&
+      (k !== 'devices' || deviceKinds.length > 0 || stored === 'devices') &&
       // Nach Heizkostenverordnung verteilt nur eine Anlage mit eigener Abrechnung; angeboten wird der
       // Schlüssel dort. Sonst nur bei einer Position, die ihn schon hat.
       (k !== 'heatingSystem' || stored === 'heatingSystem'),
@@ -862,6 +883,7 @@ function draftOf(form: ItemForm, units: Unit[], tenancies: Tenancy[] | undefined
     paidOn: form.paidOn !== '' && showsPaidOn(form) ? form.paidOn : null,
     heatingPart: form.heatingPart === '' ? null : form.heatingPart,
     heatingTarget: form.heatingTarget === '' ? null : form.heatingTarget,
+    deviceKind: form.deviceKind || null,
   }
 }
 
@@ -886,7 +908,7 @@ export function buildCostItemBody(form: ItemForm, units: Unit[], period: number 
   if (rest.length > 0) return { error: rest.map((x) => x.text).join(' '), problems: rest }
   const result = costItemBody(draftOf(form, units, tenancies, p), units, p.key)
   return 'body' in result
-    ? { body: { ...withSpread(withContractAgreement(withOperatingPower(result.body, form, plantEnergy), form, units, tenancies, p), form), meterRest: showsMeterRest(form) ? form.meterRest : null, roomSplit: form.key === 'meter' && form.roomSplit === 'persons' ? 'persons' : null, includesWater: showsIncludesWater(form) && form.includesWater, doneByCaretaker: isCaretakerTask(form.category) && form.doneByCaretaker } }
+    ? { body: { ...withSpread(withKeyAgreement(withContractAgreement(withOperatingPower(result.body, form, plantEnergy), form, units, tenancies, p), form, units, tenancies, p), form), meterRest: showsMeterRest(form) ? form.meterRest : null, roomSplit: form.key === 'meter' && form.roomSplit === 'persons' ? 'persons' : null, includesWater: showsIncludesWater(form) && form.includesWater, doneByCaretaker: isCaretakerTask(form.category) && form.doneByCaretaker } }
     : result
 }
 
@@ -985,6 +1007,15 @@ function withContractAgreement<B extends object>(body: B, form: ItemForm, units:
   const valid = new Set(allowsContractAnswer(form.category) ? contractTenancies(form, units, tenancies, period).map((t) => t.tenancyId) : [])
   const only = (ids: string[]) => { const kept = ids.filter((id) => valid.has(id)); return kept.length > 0 ? kept : null }
   return { ...body, notAgreedTenancyIds: only(form.notAgreed), namedTenancyIds: only(form.named) }
+}
+
+// Schlüssel nach Geräten (#801): die Mietverhältnisse, deren Vertrag die Verteilung vorsieht, nur bei diesem Schlüssel
+// und nur solche der Position (wie `withContractAgreement`). Ohne geladene Mietverhältnisse fehlt das Feld, der Server
+// lässt die gespeicherte Liste dann stehen.
+function withKeyAgreement<B extends object>(body: B, form: ItemForm, units: Unit[], tenancies: Tenancy[] | undefined, period: BillingPeriod): B & { keyAgreedTenancyIds?: string[] } {
+  if (!tenancies || form.key !== 'devices') return body
+  const valid = new Set(contractTenancies(form, units, tenancies, period).map((t) => t.tenancyId))
+  return { ...body, keyAgreedTenancyIds: form.keyAgreed.filter((id) => valid.has(id)) }
 }
 
 // ---------- Betriebsstrom der Heizung (Heizung PR 15, #212) ----------

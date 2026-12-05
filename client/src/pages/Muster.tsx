@@ -28,6 +28,7 @@ import { useDraft } from '../useDraft'
 import ContractAgreementFields, { WhyQuestion } from '../components/ContractAgreementFields'
 import { EMPTY_ITEM_FORM, type ItemForm } from '../costForm'
 import MeterRestFields from '../components/MeterRestFields'
+import DeviceKeyFields from '../components/DeviceKeyFields'
 import type { Meter, Notice, Property, RentIncreasePlan, Tenancy, Unit } from '../types'
 import Letter from '../components/Letter'
 import { PaperPreview } from '../components/LetterDesignDrawer'
@@ -133,6 +134,8 @@ export default function Muster() {
   const [change, setChange] = useState<ItemForm>({ ...EMPTY_ITEM_FORM, category: 'Aufzug', notAgreed: ['t3'] })
   const [changeChosen, setChangeChosen] = useState(true)
   const [other, setOther] = useState<ItemForm>({ ...EMPTY_ITEM_FORM, category: 'Sonstige Betriebskosten', named: ['t1'] })
+  // #801: Schlüssel nach Geräten, eine gespeicherte Art ohne Geräte und „Bei einzelnen“ vereinbart.
+  const [devices, setDevices] = useState<ItemForm>({ ...EMPTY_ITEM_FORM, category: 'Sonstige Betriebskosten', key: 'devices', deviceKind: 'windows', keyAgreed: ['t1'] })
   const [restOff, setRestOff] = useState<ItemForm>({ ...EMPTY_ITEM_FORM, category: 'Wasser/Abwasser', key: 'meter', meterType: 'kaltwasser' })
   const [restOn, setRestOn] = useState<ItemForm>({
     ...EMPTY_ITEM_FORM, category: 'Wasser/Abwasser', key: 'meter', meterType: 'kaltwasser',
@@ -230,6 +233,10 @@ export default function Muster() {
         </div>
         <ContractAgreementFields form={why} units={CONTRACT_UNITS} tenancies={CONTRACT_TENANCIES} period={CONTRACT_PERIOD} onChange={setWhy} />
         <ContractAgreementFields form={other} units={CONTRACT_UNITS} tenancies={CONTRACT_TENANCIES} period={CONTRACT_PERIOD} onChange={setOther} />
+      </Card>
+
+      <Card title="Verteilung nach Anzahl der Geräte">
+        <DeviceKeyFields form={devices} units={CONTRACT_UNITS} tenancies={CONTRACT_TENANCIES} period={CONTRACT_PERIOD} kinds={['smokeAlarm']} onChange={setDevices} />
       </Card>
 
       <Card title="Verbrauch ohne eigenen Zähler">

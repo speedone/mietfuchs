@@ -4,7 +4,7 @@
 // Position springt zu ihr (#490). Die Entscheidungslogik steht in client/src/assessment.ts.
 import { smokeDetectorHint } from '../costForm'
 import { useEffect, useRef, useState } from 'react'
-import type { AssessmentView, BookingPreview, MeterType, Unit } from '../types'
+import type { AssessmentView, BookingPreview, EquipmentKind, MeterType, Unit } from '../types'
 import { errorText, fmtEuro } from '../api'
 import {
   ampelNote, bookDecisions, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, type RowAction, type RowDraft,
@@ -30,6 +30,8 @@ type Props = {
   keyContext?: KeyContext
   // Zählertypen der Wohnungen des Objekts der Auswertung (#795); ohne sie kein „nach Verbrauch“ in der Zeile.
   meterTypes?: readonly MeterType[]
+  // Arten mit Geräten im Objekt der Auswertung (#801); ohne sie kein „nach Anzahl der Geräte“ in der Zeile.
+  deviceKinds?: readonly EquipmentKind[]
   onChange: (next: AssessmentView) => void
   onOpenItem?: (costItemId: string) => void
   // Ob das Jahr der Buchung einen ungespeicherten Entwurf hat (Durchsicht zu #309, MUSS 1) oder eine grüne Zeile vom
@@ -43,7 +45,7 @@ type Props = {
 const ACTIONS: readonly string[] = ['', 'create', 'dismiss', 'release']
 const isAction = (v: string): v is RowAction => ACTIONS.includes(v) || v.startsWith('link:')
 
-export default function AssessmentReview({ assessment: a, units, keyContext, meterTypes, onChange, onOpenItem, onYearDraft, onOpenSettlement }: Props) {
+export default function AssessmentReview({ assessment: a, units, keyContext, meterTypes, deviceKinds, onChange, onOpenItem, onYearDraft, onOpenSettlement }: Props) {
   const confirm = useConfirm()
   const [rows, setRows] = useState<Record<number, RowDraft>>(() => initialRows(a))
   const [preview, setPreview] = useState<BookingPreview | null>(null)
@@ -346,7 +348,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                       {categoryOptions(row.category).map((c) => <option key={c}>{c}</option>)}
                     </select>
                   </td>
-                  <td data-label="Umlageschlüssel"><AiKeyCell position={row} units={units} meterTypes={meterTypes} onChange={(p) => patch(line.idx, p)} /></td>
+                  <td data-label="Umlageschlüssel"><AiKeyCell position={row} units={units} meterTypes={meterTypes} deviceKinds={deviceKinds} onChange={(p) => patch(line.idx, p)} /></td>
                   <td className="num" data-label="§35a-Lohn €"><input aria-label="§35a-Lohn €" value={row.labor35a} onChange={(e) => patch(line.idx, { labor35a: e.target.value })} className="input-num" placeholder="-" /></td>
                 </tr>
               </tbody>
