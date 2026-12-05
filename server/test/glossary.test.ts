@@ -913,6 +913,7 @@ test('Schaden (#801, PR 7): kein Betrag am Schaden, Kaution und Versicherung üb
   assert.equal(t.title, 'Schaden')
   const all = `${explained(t)} ${exampled(t)} ${t.needed}`
   assert.match(all, /Kosten stehen nicht am Schaden/)
+  // Von den Randnummern 60 bis 68 betrifft nur Rn. 67 Erstattungen (Durchsicht K3); Rn. 68 die Änderung der Bescheide.
   assert.match(all, /Gutschrift/)
   assert.match(all, /Zur Kaution/)
   assert.match(all, /nachweis/)

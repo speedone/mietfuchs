@@ -683,6 +683,9 @@ describe('Summe zur 15-%-Grenze (#801, PR 7)', () => {
     expect(t).toMatch(/mit Umsatzsteuer/)
     expect(t).toMatch(/Verwaltung/)
     expect(t).not.toMatch(/nachweis/i)
+    // Durchsicht K1 (Rn. 63) und K2 (Rn. 58, 59): was Mietfuchs vereinfacht, steht als Satz da.
+    expect(t).toMatch(/Leistungszeitraum über das Fristende reicht, zählt ganz mit/)
+    expect(t).toMatch(/Gebäudeteile mit unterschiedlicher Nutzung und einen teilweise entgeltlichen Erwerb rechnet Mietfuchs nicht getrennt/)
     // Durchsicht S5: die Verknüpfung mit der Arbeit ist die Bedingung, damit eine späte Erstattung mit deren Tag zählt.
     expect(t).toMatch(/Erstattung.*mit der Arbeit verknüpft.*zählt sie mit deren Tag, auch wenn sie erst nach dem Fristende kommt; ohne Verknüpfung nach ihrem eigenen Datum/)
     expect(acquisitionSumLevel(sum())).toBe('hint')

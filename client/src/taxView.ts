@@ -711,7 +711,8 @@ export function acquisitionRelatedText(info: AcquisitionRelated): string {
 // Mit Anschaffungskosten am Objekt (#801, PR 7, Entwurf 8.3) rechnet der Server die Summe (`acquisitionSum`,
 // server/src/taxAcquisition.ts); der Hinweis nennt sie statt des Satzes, dass Mietfuchs sie nicht kennt. Ohne Angabe am
 // Objekt bleibt der Text, wie er war. Fundstellen: BMF-Schreiben vom 26.01.2026, Rn. 54 (ohne Umsatzsteuer), 60
-// (laufende Wartung), 61 (Schaden durch Dritte oder Zufall, nur nachweislich), 63 (bis zum Fristende erbracht), 67
+// (laufende Wartung), 61 (Schaden durch Dritte oder Zufall, nur nachweislich), 63 (bis zum Fristende erbracht; was
+// darüber reicht, zählt ganz, K1), 58 und 59 (Gebäudeteile, teilentgeltlicher Erwerb: nicht getrennt, K2), 67
 // (Erstattungen mindern), 68 (Änderung nach § 175 Abs. 1 Satz 1 Nr. 2 AO).
 export function acquisitionSumText(sum: AcquisitionSum): string {
   const share = sum.limitCents > 0 ? Math.round((sum.totalCents / sum.limitCents) * 100) : 0
@@ -736,7 +737,7 @@ export function acquisitionSumText(sum: AcquisitionSum): string {
   if (sum.installationCents > 0) {
     parts.push(`Davon ${fmtEuro(sum.installationCents)} für Arbeiten der Art „Einbau“: Was das Gebäude erweitert, ist ohnehin Herstellungsaufwand und gehört nicht in diese Summe; das erkennt Mietfuchs nicht.`)
   }
-  parts.push(`Gezählt wird mit Umsatzsteuer, wie erfasst; die Grenze gilt ohne, die Summe ist also eher zu hoch. Mit zählen alle Positionen „Nicht umlagefähig“ und „Entnahme Erhaltungsrücklage“, auch Kosten der Verwaltung, die nicht dazugehören; nicht mit zählen Positionen, die nur an Prüfungen und Wartungen hängen. Eine Erstattung, etwa der Versicherung, mindert die Summe als Gutschrift: Ist sie mit der Arbeit verknüpft, zählt sie mit deren Tag, auch wenn sie erst nach dem Fristende kommt; ohne Verknüpfung nach ihrem eigenen Datum.`)
+  parts.push(`Gezählt wird mit Umsatzsteuer, wie erfasst; die Grenze gilt ohne, die Summe ist also eher zu hoch. Mit zählen alle Positionen „Nicht umlagefähig“ und „Entnahme Erhaltungsrücklage“, auch Kosten der Verwaltung, die nicht dazugehören; nicht mit zählen Positionen, die nur an Prüfungen und Wartungen hängen. Eine Position, deren Leistungszeitraum über das Fristende reicht, zählt ganz mit; auch dann ist die Summe eher zu hoch. Gebäudeteile mit unterschiedlicher Nutzung und einen teilweise entgeltlichen Erwerb rechnet Mietfuchs nicht getrennt. Eine Erstattung, etwa der Versicherung, mindert die Summe als Gutschrift: Ist sie mit der Arbeit verknüpft, zählt sie mit deren Tag, auch wenn sie erst nach dem Fristende kommt; ohne Verknüpfung nach ihrem eigenen Datum.`)
   return parts.join(' ')
 }
 // Über der Grenze und ab der Warnschwelle eine Warnung, sonst ein Hinweis.
