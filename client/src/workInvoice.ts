@@ -60,11 +60,15 @@ export function workInvoiceForm(start: WorkInvoiceStart, units: Unit[], meters: 
 // Der Satz über dem Formular: woher es kommt und was nach dem Anlegen geschieht.
 export function workInvoiceIntro(start: WorkInvoiceStart): string {
   if (start.refund) {
-    return `Erstattung der Versicherung${start.damageTitle ? ` zum Schaden „${start.damageTitle}“` : ''}: Tragen Sie den Betrag mit Minus ein (Gutschrift). Nach dem Anlegen verknüpft Mietfuchs die Position mit der Arbeit „${workName(start)}“.`
+    return `Erstattung der Versicherung${start.damageTitle ? ` zum Schaden „${start.damageTitle}“` : ''}: Tragen Sie den Betrag mit Minus ein (Gutschrift). Tragen Sie unter „Bezahlt am“ den Tag ein, an dem die Erstattung eingegangen ist; sie zählt im Jahr des Eingangs, nicht im Jahr der Arbeit. Nach dem Anlegen verknüpft Mietfuchs die Position mit der Arbeit „${workName(start)}“.`
   }
   const intro = `Rechnung zur Arbeit „${workName(start)}“. Nach dem Anlegen verknüpft Mietfuchs die Position mit der Arbeit.`
   return start.byCommunity ? `${intro} ${COMMUNITY_INVOICE_NOTE}` : intro
 }
+
+// Der Tag, dessen Zeitraum das Formular öffnet: die Rechnung im Jahr der Arbeit, die Erstattung im Jahr des Eingangs
+// (heute; § 11 EStG, Durchsicht S4).
+export const invoiceTargetDay = (start: Pick<WorkInvoiceStart, 'refund' | 'doneOn'>, today: string): string => (start.refund ? today : start.doneOn)
 
 // Der Abrechnungszeitraum, in dem der Tag der Arbeit liegt (Schlüssel und Beschriftung); ohne Tag keiner.
 export function invoicePeriod(rules: PeriodRules, doneOn: string): { key: string; label: string; from: string } | null {
@@ -74,8 +78,8 @@ export function invoicePeriod(rules: PeriodRules, doneOn: string): { key: string
 }
 
 // Hat App.tsx den Zeitraum gewechselt, sagt es ein Satz; sonst keiner.
-export const invoicePeriodNote = (fromLabel: string, toLabel: string): string | null =>
-  fromLabel === toLabel ? null : `Das Abrechnungsjahr ist jetzt ${toLabel}, das Jahr der Arbeit; vorher war ${fromLabel} gewählt.`
+export const invoicePeriodNote = (fromLabel: string, toLabel: string, refund = false): string | null =>
+  fromLabel === toLabel ? null : `Das Abrechnungsjahr ist jetzt ${toLabel}, ${refund ? 'das Jahr des Eingangs' : 'das Jahr der Arbeit'}; vorher war ${fromLabel} gewählt.`
 
 // Teilrumpf für `PUT /api/works/:id`: die Positionen der Arbeit samt den neuen (eine aufgeteilte Rechnung bringt mehrere
 // Teile, Durchsicht S1), mit dem frisch gelesenen Stand; nichts Neues, kein Rumpf.

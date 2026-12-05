@@ -54,7 +54,8 @@ import Steuer from './pages/Steuer'
 import Einstellungen from './pages/Einstellungen'
 import { navFor, splitTarget, tabLabel, type BelegeView, type NavTarget, type Tab } from './nav'
 import { periodKeyOfYear, placeOf, readView, writeView } from './belegeView'
-import { invoicePeriod, invoicePeriodNote, type WorkInvoiceStart } from './workInvoice'
+import { localToday } from './periodForm'
+import { invoicePeriod, invoicePeriodNote, invoiceTargetDay, type WorkInvoiceStart } from './workInvoice'
 import { INBOX_DROP_REFUSED } from './inboxReferral'
 import { rulesOf } from '../../shared/period.ts'
 import type { ReceiptStart } from './receiptForm'
@@ -393,11 +394,12 @@ function Shell() {
   // bzw. des Schadens über ein Sprungziel.
   const [workStart, setWorkStart] = useState<WorkInvoiceStart | null>(null)
   const openWorkInvoice = async (start: WorkInvoiceStart) => {
-    const target = property ? invoicePeriod(rulesOf(property), start.doneOn) : null
+    // Die Erstattung zählt im Jahr des Eingangs, nicht im Jahr der Arbeit (Durchsicht S4)
+    const target = property ? invoicePeriod(rulesOf(property), invoiceTargetDay(start, localToday())) : null
     if (target && target.key !== periodKeyNow) {
       if (!(await switchTo(undefined, target.key))) return
       setTab('kosten')
-      setWorkStart({ ...start, periodNote: invoicePeriodNote(periodLabelNow, target.label) })
+      setWorkStart({ ...start, periodNote: invoicePeriodNote(periodLabelNow, target.label, start.refund) })
       return
     }
     if (await navigate('kosten')) setWorkStart(start)

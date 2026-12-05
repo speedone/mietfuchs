@@ -2,7 +2,7 @@
 // gewechselten Abrechnungsjahr und die Verknüpfung danach über die bestehende Route der Arbeit. Ohne DOM.
 import { describe, expect, it } from 'vitest'
 import type { Unit, WorkEntry } from '../../shared/types.ts'
-import { COMMUNITY_INVOICE_NOTE, invoiceLinkBody, invoicePeriod, invoicePeriodNote, workInvoiceForm, workInvoiceIntro, workInvoiceStart } from './workInvoice'
+import { COMMUNITY_INVOICE_NOTE, invoiceLinkBody, invoicePeriod, invoiceTargetDay, invoicePeriodNote, workInvoiceForm, workInvoiceIntro, workInvoiceStart } from './workInvoice'
 
 const units = [{ id: 'u1', propertyId: 'p1', name: '1. OG links', areaM2: 60, participates: true }] as Unit[]
 const work = (patch: Partial<WorkEntry> = {}): WorkEntry => ({
@@ -27,7 +27,7 @@ describe('Vorbelegung', () => {
     const start = workInvoiceStart(work(), damage, true)
     const form = workInvoiceForm(start, units, [])
     expect(form).toMatchObject({ category: 'Nicht umlagefähig', vendor: '', description: 'Erstattung der Versicherung: Wasserfleck an der Decke Bad' })
-    expect(workInvoiceIntro(start)).toBe('Erstattung der Versicherung zum Schaden „Wasserfleck an der Decke Bad“: Tragen Sie den Betrag mit Minus ein (Gutschrift). Nach dem Anlegen verknüpft Mietfuchs die Position mit der Arbeit „Reparatur vom 18.06.2026“.')
+    expect(workInvoiceIntro(start)).toMatch(/^Erstattung der Versicherung zum Schaden „Wasserfleck an der Decke Bad“: Tragen Sie den Betrag mit Minus ein \(Gutschrift\)\./)
     expect(workInvoiceIntro(workInvoiceStart(work(), damage, false))).toBe('Rechnung zur Arbeit „Reparatur vom 18.06.2026“. Nach dem Anlegen verknüpft Mietfuchs die Position mit der Arbeit.')
   })
 })
@@ -48,6 +48,12 @@ describe('Abrechnungsjahr', () => {
   it('ein Satz nur, wenn der Zeitraum gewechselt wurde', () => {
     expect(invoicePeriodNote('2025', '2026')).toBe('Das Abrechnungsjahr ist jetzt 2026, das Jahr der Arbeit; vorher war 2025 gewählt.')
     expect(invoicePeriodNote('2026', '2026')).toBeNull()
+  })
+
+  it('Durchsicht S4: Ziel ist bei der Rechnung der Tag der Arbeit, bei der Erstattung heute (Jahr des Eingangs)', () => {
+    expect(invoiceTargetDay(workInvoiceStart(work(), damage, false), '2027-02-03')).toBe('2026-06-18')
+    expect(invoiceTargetDay(workInvoiceStart(work(), damage, true), '2027-02-03')).toBe('2027-02-03')
+    expect(workInvoiceIntro(workInvoiceStart(work(), damage, true))).toContain('Tragen Sie unter „Bezahlt am“ den Tag ein, an dem die Erstattung eingegangen ist')
   })
 
   it('der Zeitraum ist der, in dem der Tag der Arbeit liegt, auch bei abweichendem Abrechnungszeitraum', () => {
