@@ -695,25 +695,31 @@ von der Route (NKA_TEST_TODAY wirkt).
   Eichfrist bleibt `calibration` und kommt nicht doppelt (E14). `custom` je nicht erledigtem Termin des Objekts und für
   alle Objekte (`allProperties`), überfällig oder im Fenster. `horizonDays` verlängert das Fenster für die Kalenderdatei
   (eine Funktion, Entwurf 9.1); deren UID ist `calendarUid` (Art, Bezug und Tag, E13: ein weitergerückter Termin ist ein
-  neues Ereignis).
+  neues Ereignis). Mit einem Fenster über 90 Tagen (nur die Kalenderdatei) zusätzlich die Abrechnungsfrist des
+  laufenden Zeitraums, die Eichfrist im ganzen Fenster statt zwölf Monate vorher und die Pflicht der Gemeinschaft schon
+  vor ihrem Tag (Termin + 3 Monate); das Cockpit bleibt, wie es war (Durchsicht M2, S1).
 - **Kalender** (#801, PR 8, Entwurf 9.3, 9.4; [calendar.ts](calendar.ts), Geheimnis in [secrets.ts](secrets.ts)):
   `calendarText` schreibt die Einträge als iCalendar nach RFC 5545 ohne Bibliothek (CRLF, Faltung nach 75 Oktetten
-  zwischen ganzen Zeichen, TEXT maskiert, Steuerzeichen weg, ganztägig mit `DTEND` am Folgetag, `DTSTAMP` in UTC),
+  zwischen ganzen Zeichen, TEXT maskiert, Steuerzeichen weg, ganztägig mit `DTEND` am Folgetag, `DTSTAMP` in UTC,
+  `SEQUENCE` in Minuten seit 2026 nach dem Zeitpunkt der Datei, UID maskiert),
   Fenster `CALENDAR_HORIZON_DAYS` (730). UID `calendarUid(item, propertyId)`: Objekt (bei einem Termin für alle `all`),
   Art, Bezug und Tag (E13), ein Termin für alle steht einmal da. **Kein `RRULE`** (abweichend vom Entwurf 9.3): Mit dem Tag
   in der UID rückt ein erledigter Termin als neues Ereignis weiter, eine Reihe mit der alten UID verdoppelte ihn. Kaution
-  nach Auszug bleibt draußen. **Datensparsam**: Titel `<Objekt>: <Art und Wohnung>`, nie Mieter oder Betrag; Mieter und
+  nach Auszug bleibt draußen. **Datensparsam**: Titel `<Objekt>: <Art und Wohnung>`, nie ein Betrag, Mieter nur, wo der Nutzer
+  ihn selbst in einen Titel oder Namen schreibt (freie Texte gehen unverändert hinein, `CALENDAR_OWN_TEXT`); Mieter und
   Notiz nur mit `names` in `DESCRIPTION`. `GET /api/calendar.ics` (angemeldet; `?property=` eines, sonst alle; `?names=1`)
-  als Download. **Abo**: `GET/POST/DELETE /api/calendar-feed` (angemeldet; POST legt ein neues Geheimnis an, nennt den
+  als Download. Ein Objekt, das sich nicht rechnen lässt (`upcomingOf` wirft, etwa ohne Einzug), fällt heraus, die übrigen
+  bleiben; die Datei nennt es in `X-Mietfuchs-Skipped` (JSON, URI-kodiert), ist nur es gewählt, 409 mit Satz; das Abo
+  nennt nie den Satz eines Fehlers (er kann einen Mieter nennen), bei einem Lesefehler 500 mit festem Satz. **Abo**: `GET/POST/DELETE /api/calendar-feed` (angemeldet; POST legt ein neues Geheimnis an, nennt den
   Pfad genau einmal, ein altes gilt nicht mehr), `GET /api/calendar/<64 hex>.ics` frei (Vorschaltung oben), immer ohne
   Namen, alle Objekte, `no-store`; ohne gültiges Geheimnis 404 mit festem Satz, nie 401, der Pfad steht in keiner
   Antwort und keinem Protokoll. Geheimnis: 32 Zufallsbytes als hex, gespeichert nur als SHA-256 unter `calendarFeed` in
   `secrets.json` (nicht im Backup, Journal, in Vorversionen; Rücksprung und Wiederherstellen holen keine ungültige
   Adresse zurück; nicht in `zugang.json`, deren unbekannte Felder beim Zurückschreiben verloren gingen und deren
-  Zurücksetzen das Abo nicht abschalten soll; der Umzug nimmt `secrets.json` mit). Vergleich mit `timingSafeEqual` über
+  Zurücksetzen das Abo nicht abschalten soll; der Umzug nimmt `secrets.json` mit und vergisst danach den gelesenen Stand, `forgetSecretsCache`). Vergleich mit `timingSafeEqual` über
   zwei SHA-256, auch ohne Abo. **Keine Bremse** wie bei der Anmeldung: 256 Bit errät niemand, eine Prüfung kostet einen
   SHA-256, und eine Bremse je Adresse träfe Kalenderprogramme hinter derselben Adresse. Tests: kalender.test.ts,
-  api-kalender.test.ts, access.test.ts („Abo-Adresse“).
+  api-kalender.test.ts, kalender-texte.test.ts (Sätze in Lexikon, Karten, Doku), access.test.ts („Abo-Adresse“).
 - **Über alle Objekte** (#700): Die Übersicht des Cockpits (client/CLAUDE.md, „Cockpit über alle Objekte“) hat keine
   eigene Route; sie fragt je Objekt die Routen seines Cockpits (Abrechnung und Verbrauch nur für seinen Zeitraum,
   Listen, Heizung, offene Posten, diese Route). Damit das bei vielen Objekten trägt, nimmt diese Route Wohnungen,

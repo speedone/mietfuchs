@@ -174,7 +174,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Versicherung „erstattet“ der Weg über eine Gutschrift. Das Fenster „Arbeit“ hat „Zum Schaden“, sobald es Schäden gibt.
   Fünf Reiter; die Leiste bricht um (flex-wrap). Tests: damageForm.test.ts, pages/wartungSchaeden.test.tsx.
   **Kalender** (PR 8, [CalendarCards.tsx](src/components/CalendarCards.tsx), Texte in [calendarView.ts](src/calendarView.ts)):
-  im Reiter „Prüfungen“ die Karte „Termine im Kalender“ (Link auf `/api/calendar.ics`, ab Werk alle Objekte ohne Namen;
+  im Reiter „Prüfungen“ die Karte „Termine im Kalender“ (Knopf, der `/api/calendar.ics` über `appFetch` holt und erst dann speichert, damit keine Ablehnung als .ics landet; ausgelassene Objekte aus der Kopfzeile `X-Mietfuchs-Skipped` nennt `skippedText`; ab Werk alle Objekte ohne Namen;
   Wahl von Objekt und Namen nur für diesen Download, Ausnahme in openFormGuard.test.ts), in den Einstellungen „Termine
   im Kalender abonnieren“: „Abo einschalten“, die Adresse nur nach dem Erzeugen (der Server speichert nur den Hash) mit
   „Adresse kopieren“ (`copyText`), „Neue Adresse erzeugen …“ und „Abo ausschalten …“ mit Rückfrage `danger`. Wer die
