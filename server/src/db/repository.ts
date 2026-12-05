@@ -33,6 +33,7 @@
 // nächste, der eine Spalte hinzufügt.
 
 import { countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
+import { countRemindersOf, countRemindersOfUnit, reminderViolations } from './customReminders.ts'
 import { countEquipmentOf, countEquipmentOfUnit, countHouseEquipmentOfTenancies, equipmentViolations } from './equipment.ts'
 import type { StorableSettlement } from '../frozenStand.ts'
 import { beforeBeginText } from './selfLine.ts'
@@ -2520,6 +2521,8 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
   if ((luecken[0]?.n ?? 0) > 0) haengt.push('Antworten zu fehlenden Zwischenablesungen')
   // #801: Die Ausstattung kann auf eine Heizanlage des bisherigen Objekts zeigen und gehört zu dessen Pflichten.
   if ((await countEquipmentOfUnit(db, after.id)) > 0) haengt.push('Teile der Ausstattung')
+  // #801, PR 4: Eigene Termine der Wohnung gehören zum bisherigen Objekt (im neuen erschienen sie bei dessen Terminen).
+  if ((await countRemindersOfUnit(db, after.id)) > 0) haengt.push('eigene Termine')
   const ihreMietverhaeltnisse = await db.select({ id: tenancies.id, tenantName: tenancies.tenantName, start: tenancies.start, end: tenancies.end })
     .from(tenancies).where(eq(tenancies.unitId, after.id))
   const tenancyIds = ihreMietverhaeltnisse.map((t) => t.id)
@@ -2790,6 +2793,8 @@ export async function crossPropertyViolations(db: Executor): Promise<string[]> {
   befunde.push(...(await documentViolations(db)))
   // #801: Ausstattung mit Wohnung, Mietverhältnis oder Heizanlage eines anderen Objekts.
   befunde.push(...(await equipmentViolations(db)))
+  // #801, PR 4: ein eigener Termin mit Wohnung oder Gerät eines anderen Objekts.
+  befunde.push(...(await reminderViolations(db)))
   // Heizung PR 5: eine Heizkorrektur auf die Anlage eines anderen Objekts.
   const anlagen = new Map((await db.select({ id: heatingPlants.id, propertyId: heatingPlants.propertyId }).from(heatingPlants)).map((p) => [p.id, p.propertyId]))
   const heiz = await db
@@ -3068,6 +3073,7 @@ export async function unitDependents(db: Executor, unitId: string): Promise<Unit
     rooms: await roomCount(db, unitId),
     documents: await countDocumentsOfUnit(db, unitId),
     equipment: await countEquipmentOfUnit(db, unitId),
+    reminders: await countRemindersOfUnit(db, unitId),
   }
 }
 
@@ -3095,6 +3101,7 @@ export async function propertyContents(db: Executor, id: string): Promise<Proper
     [await zahl(closedSettlementHistory), 'früherer Abschluss', 'frühere Abschlüsse'],
     [await countDocumentsOf(db, id), 'Dokument', 'Dokumente'],
     [await countEquipmentOf(db, id), 'Teil der Ausstattung', 'Teile der Ausstattung'],
+    [await countRemindersOf(db, id), 'eigener Termin', 'eigene Termine'],
   ] as const
   const receipts = (await db.select({ n: count() }).from(uploads).where(and(eq(uploads.propertyId, id), eq(uploads.kind, 'receipt'))))[0]?.n ?? 0
   return { exists: true, last: alle.length === 1, inUse: teile.filter(([n]) => n > 0).map(([n, eins, viele]) => `${n} ${n === 1 ? eins : viele}`), receipts }

@@ -19,7 +19,7 @@ const UNITS: Unit[] = [
   unit('z1', 'Zimmer 1', { parentUnitId: 'wg' }),
   unit('z2', 'Zimmer 2', { parentUnitId: 'wg' }),
 ]
-const DEPS: UnitDependents = { tenancies: 0, meters: 0, readings: 0, payments: 0, costItemLinks: 0, directCostItems: 0, fuelDeliveries: 0, rooms: 2, documents: 0, equipment: 0 }
+const DEPS: UnitDependents = { tenancies: 0, meters: 0, readings: 0, payments: 0, costItemLinks: 0, directCostItems: 0, fuelDeliveries: 0, rooms: 2, documents: 0, equipment: 0, reminders: 0 }
 let meters: Meter[] = []
 let sent: { url: string; method: string; body: Record<string, unknown> }[] = []
 

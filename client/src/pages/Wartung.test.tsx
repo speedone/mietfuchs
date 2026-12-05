@@ -36,6 +36,8 @@ beforeEach(() => {
     if (url.includes('/renew') && renewStatus === 409) {
       return new Response(JSON.stringify({ error: 'Diese Ausstattung ist schon ausgebaut oder erneuert.' }), { status: 409, headers: { 'content-type': 'application/json' } })
     }
+    if (url.startsWith('/api/duties')) return new Response(JSON.stringify({ today: '2026-12-05', items: [] }), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (url.startsWith('/api/custom-reminders')) return new Response(JSON.stringify([]), { status: 200, headers: { 'content-type': 'application/json' } })
     const answer = url.startsWith('/api/meters') ? meters : method === 'GET' ? listed : url.includes('smoke-alarms') ? [] : listed[0]
     return new Response(JSON.stringify(answer), { status: method === 'POST' ? 201 : 200, headers: { 'content-type': 'application/json' } })
   })

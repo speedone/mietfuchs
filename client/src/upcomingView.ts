@@ -16,6 +16,7 @@ import type { JumpTarget } from './focus'
 import type { NavTarget } from './nav'
 import type { PeriodKey, UpcomingDeadline, UpcomingDeadlines } from './types'
 import { SENT_AT_TARGET } from './jumpTargets'
+import { dutyLevelAt } from './dutyView'
 
 // `overdue`: die Frist ist abgelaufen; `open`: zu erledigen; `info`: nur zur Kenntnis (Einwendungsfrist der Mieter,
 // Staffelstufe, mögliche Mieterhöhung, verstrichene Klagefrist).
@@ -143,6 +144,43 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         action,
       })
     }
+    case 'duty': {
+      const where = item.unitName ? ` (${item.unitName})` : ''
+      // Eine Empfehlung ist Information, bis ihr spätester Tag verstrichen ist (Entwurf 5.3); keine gelbe Zeile ohne Grund.
+      // Eine Pflicht ohne festen Abstand (§ 60 Abs. 1 GModG) hat einen empfohlenen Termin, nie rot (Durchsicht M3).
+      // Pflicht der Gemeinschaft: erst drei Monate nach dem Termin, zur Information (Durchsicht S5). Sonst dieselbe Regel
+      // wie im Reiter (`dutyLevelAt`, Durchsicht S6); „neutral“ gibt es hier nicht.
+      const shared = dutyLevelAt({ rank: item.rank, nextDue: item.date, latestDue: item.latest }, today)
+      const level: UpcomingLevel = item.byCommunity || shared === 'neutral' ? 'info' : shared
+      const norm = item.norm ? ` (${item.norm})` : ''
+      const basis = item.rank === 'recommended'
+        ? `Empfohlen${norm}, keine gesetzliche Pflicht.${item.latest ? ` Spätestens bis ${fmtDate(item.latest)}.` : ''}`
+        : item.rank === 'dutyNoInterval'
+          ? `Wartung gesetzlich verlangt${norm}, ohne festen Abstand; der Termin folgt einer Empfehlung, keine gesetzliche Frist.`
+          : `Gesetzlich vorgeschrieben${norm}.`
+      const word = item.rank === 'dutyNoInterval' ? 'empfohlen' : 'fällig'
+      const done = item.byCommunity
+        ? ' Die Prüfung beauftragt die Gemeinschaft der Eigentümer; fordern Sie den Nachweis bei der Verwaltung an. Mietfuchs erinnert drei Monate nach dem Termin an den Nachweis der Gemeinschaft.'
+        : ' Ist sie erledigt, tragen Sie den Tag unter „Prüfungen“ ein; der nächste Termin rechnet sich daraus.'
+      return row(level, {
+        title: `${item.title}, ${item.equipmentLabel}${where}`,
+        when: item.byCommunity
+          ? `Nachweis seit ${date} offen`
+          : overdue ? `seit ${date} ${word}` : `${word} am ${date} (${dueText(item.date, today)})`,
+        detail: `${basis}${done}`,
+        action: { label: 'Prüfung öffnen', tab: 'wartung', focus: { kind: 'duty', id: item.dutyId } },
+      })
+    }
+    case 'custom': {
+      const repeat = item.repeatMonths ? `, wiederholt sich ${item.repeatMonths === 1 ? 'jeden Monat' : `alle ${item.repeatMonths} Monate`}` : ''
+      const scope = item.allProperties ? ' für alle Objekte' : ''
+      return row(overdue ? 'overdue' : 'open', {
+        title: `${item.title}${item.unitName ? ` (${item.unitName})` : ''}`,
+        when: overdue ? `seit ${date}` : `am ${date} (${dueText(item.date, today)})`,
+        detail: `Eigener Termin${scope}${repeat}.${item.note ? ` ${item.note}` : ''}`,
+        action: { label: 'Termin öffnen', tab: 'wartung', focus: { kind: 'reminder', id: item.reminderId } },
+      })
+    }
   }
 }
 
@@ -152,4 +190,11 @@ const rentIncreaseAction = (label: string, tenancyId: string): UpcomingAction =>
 // Die Zeilen in der Reihenfolge des Servers (nach Tag).
 export function upcomingRows(list: UpcomingDeadlines): UpcomingRow[] {
   return list.items.map((item) => rowOf(item, list.today))
+}
+
+// Der erste Satz der Karte „Demnächst fällig“: Prüfungen und eigene Termine nennt er nur, wenn welche dastehen
+// (Durchsicht K3); wer keine Ausstattung erfasst hat, liest den Satz von vorher.
+export function upcomingIntro(rows: readonly Pick<UpcomingRow, 'id'>[], until: string): string {
+  const maintenance = rows.some((r) => r.id.startsWith('duty:') || r.id.startsWith('custom:'))
+  return `Abgelaufenes und was bis zum ${fmtDate(until)} endet, Eichfristen ein Jahr vorher${maintenance ? ', dazu Prüfungen und eigene Termine' : ''}.`
 }

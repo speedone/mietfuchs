@@ -71,6 +71,12 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'PUT /api/equipment/:id': s('Ausstattung geändert', 'equipment'),
   'POST /api/equipment/:id/renew': s('Ausstattung erneuert', 'equipment'),
   'DELETE /api/equipment/:id': s('Ausstattung gelöscht', 'equipment'),
+  // Prüfungen und eigene Termine (#801, PR 4)
+  'PUT /api/equipment/:id/duties/:dutyKey': s('Prüfung eingestellt', 'equipment'),
+  'POST /api/custom-reminders': s('Termin angelegt', 'custom_reminders'),
+  'PUT /api/custom-reminders/:id': s('Termin geändert', 'custom_reminders'),
+  'DELETE /api/custom-reminders/:id': s('Termin gelöscht', 'custom_reminders'),
+  'POST /api/custom-reminders/:id/done': s('Termin erledigt', 'custom_reminders'),
   // Mieterhöhung (#191, PR 3); die Antwort setzt ihren Satz selbst (Zustimmung, Ablehnung, Rücknahme).
   'POST /api/tenancies/:id/rent-increases': s('Mieterhöhung als Entwurf angelegt', 'rent_increases'),
   'POST /api/rent-increases/:id/send': s('Mieterhöhung als versendet gespeichert', 'rent_increases'),

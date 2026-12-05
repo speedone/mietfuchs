@@ -94,11 +94,19 @@ export function upcomingOfAll(loads: readonly PropertyLoad[]): OverviewUpcoming 
   const lists = loads.flatMap((l) => (l.data?.upcoming ? [{ property: l.property, list: l.data.upcoming }] : []))
   const [first] = lists
   if (!first) return null
+  // Ein eigener Termin für alle Objekte (#801, PR 4) steht in der Liste jedes Objekts; hier nur einmal, beim ersten.
+  const shared = new Set<string>()
   const all = lists.flatMap(({ property, list }, order) => {
     const rows = upcomingRows(list)
     return list.items.flatMap((item, i) => {
       const row = rows[i]
-      return row ? [{ item, order, row: { ...row, key: `${property.id}:${row.id}`, propertyId: property.id, propertyName: nameOf(property) } }] : []
+      if (!row) return []
+      if (item.kind === 'custom' && item.allProperties) {
+        if (shared.has(item.id)) return []
+        shared.add(item.id)
+        return [{ item, order, row: { ...row, key: `all:${row.id}`, propertyId: property.id, propertyName: 'Alle Objekte' } }]
+      }
+      return [{ item, order, row: { ...row, key: `${property.id}:${row.id}`, propertyId: property.id, propertyName: nameOf(property) } }]
     })
   })
   const text = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)

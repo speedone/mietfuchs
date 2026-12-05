@@ -26,6 +26,10 @@ export type JumpTarget =
   // Das Seitenfenster „Mieterhöhung“ eines Mietverhältnisses (#191, PR 4), aus den Einträgen der Mieterhöhung in
   // „Demnächst fällig“.
   | { kind: 'rentIncrease'; tenancyId: string }
+  // Eine Prüfung (Kennung `Gerät:Pflicht`) oder ein eigener Termin auf „Ausstattung & Wartung“ (#801, PR 4), aus
+  // „Demnächst fällig“; die Seite wechselt in den Reiter „Prüfungen“.
+  | { kind: 'duty'; id: string }
+  | { kind: 'reminder'; id: string }
 
 // Ein Eintrag des Servers, kein Ziel der Oberfläche
 export const isSubject = (t: JumpTarget): t is NoticeSubject => 'id' in t

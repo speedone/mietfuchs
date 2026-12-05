@@ -18,6 +18,7 @@ export const JOURNAL_KIND_LABELS: Record<JournalKind, string> = {
   receipts: 'Belege',
   documents: 'Dokumente',
   equipment: 'Ausstattung',
+  reminders: 'Termine',
   settlements: 'Abrechnung und Anschreiben',
   settings: 'Objekt und Einstellungen',
 }

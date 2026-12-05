@@ -196,3 +196,16 @@ test('Verlauf der Ausstattung: Felder und Werte wie im Fenster', () => {
   expect(formatValue('installed_on', '2016', 'equipment')).toBe('2016')
   expect(formatValue('quantity', 3, 'equipment')).toBe('3')
 })
+
+// Durchsicht K2: Der Verlauf nennt die Felder der Prüfungen und eigenen Termine so, wie sie in den Fenstern stehen.
+test('Verlauf: Felder der Prüfungen und Termine wie in den Fenstern', () => {
+  expect(fieldLabel('last_done_on', 'equipment_duty_settings')).toBe('Zuletzt erledigt am')
+  expect(fieldLabel('due_override', 'equipment_duty_settings')).toBe('Termin laut Bescheid oder Prüfbuch')
+  expect(fieldLabel('disabled_reason', 'equipment_duty_settings')).toBe('Grund')
+  expect(fieldLabel('interval_months', 'equipment_duty_settings')).toBe('Eigener Abstand in Monaten')
+  expect(fieldLabel('due_on', 'custom_reminders')).toBe('Am')
+  expect(fieldLabel('repeat_months', 'custom_reminders')).toBe('Wiederholung')
+  expect(formatValue('repeat_months', 12, 'custom_reminders')).toBe('Jährlich')
+  expect(formatValue('repeat_months', 7, 'custom_reminders')).toBe('Alle 7 Monate')
+  expect(formatValue('repeat_months', null, 'custom_reminders')).toBe('leer')
+})

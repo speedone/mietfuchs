@@ -1,7 +1,7 @@
 // „Demnächst fällig“ im Cockpit (#190): Texte, Stufe und Sprungziel je Eintrag, ohne DOM.
 import { expect, test } from 'vitest'
 import type { UpcomingDeadline, UpcomingDeadlines } from './types'
-import { dueText, upcomingRows } from './upcomingView'
+import { dueText, upcomingIntro, upcomingRows } from './upcomingView'
 import { calendarPeriod } from '../../shared/period.ts'
 
 const TODAY = '2026-11-20'
@@ -154,4 +154,81 @@ test('Erhöhung möglich bei Staffelmiete: Hinweis auf § 557a Abs. 2 und die ei
     { kind: 'rentIncrease', id: 'rentIncrease:t1', date: '2028-01-02', ...who, increaseKind: 'comparison', effectiveFrom: '2028-04', exclusionOpen: false, staggered: true },
   ))
   expect(row?.detail).toMatch(/Bei einer Staffelmiete ist das erst nach der letzten vereinbarten Stufe möglich \(§ 557a Abs\. 2 BGB\); Mietfuchs rechnet mit den eingetragenen Stufen, deshalb müssen alle vereinbarten Stufen eingetragen sein\.$/)
+})
+
+// Prüfungen und eigene Termine (#801, PR 4): Stufe nach der Art der Pflicht, Sprung in „Ausstattung & Wartung“.
+const duty = (over: Partial<Extract<UpcomingDeadline, { kind: 'duty' }>> = {}): UpcomingDeadline => ({
+  kind: 'duty', id: 'duty:e1:smokeAlarm.inspection', date: '2026-12-10', dutyId: 'e1:smokeAlarm.inspection', equipmentId: 'e1',
+  equipmentLabel: 'Rauchwarnmelder', unitName: 'EG', title: 'Inspektion und Wartung der Rauchwarnmelder', rank: 'due', latest: null,
+  byCommunity: false, norm: '§ 47 Abs. 4 LBO', ...over,
+})
+
+test('Prüfpflicht: offen oder abgelaufen, mit Fundstelle und Sprung zur Prüfung', () => {
+  const [open] = upcomingRows(list(duty()))
+  expect(open).toEqual({
+    id: 'duty:e1:smokeAlarm.inspection',
+    level: 'open',
+    levelText: 'offen',
+    title: 'Inspektion und Wartung der Rauchwarnmelder, Rauchwarnmelder (EG)',
+    when: 'fällig am 10.12.2026 (in 20 Tagen)',
+    detail: 'Gesetzlich vorgeschrieben (§ 47 Abs. 4 LBO). Ist sie erledigt, tragen Sie den Tag unter „Prüfungen“ ein; der nächste Termin rechnet sich daraus.',
+    action: { label: 'Prüfung öffnen', tab: 'wartung', focus: { kind: 'duty', id: 'e1:smokeAlarm.inspection' } },
+  })
+  const [late] = upcomingRows(list(duty({ date: '2026-11-01' })))
+  expect(late?.level).toBe('overdue')
+  expect(late?.when).toBe('seit 01.11.2026 fällig')
+})
+
+test('Empfehlung: zur Information, ausdrücklich keine Pflicht; nach dem spätesten Tag offen', () => {
+  const [row] = upcomingRows(list(duty({ rank: 'recommended', latest: '2027-03-10', norm: 'DIN 14676-1' })))
+  expect(row?.level).toBe('info')
+  expect(row?.detail).toMatch(/^Empfohlen \(DIN 14676-1\), keine gesetzliche Pflicht\. Spätestens bis 10\.03\.2027\./)
+  const [late] = upcomingRows(list(duty({ rank: 'recommended', date: '2026-08-01', latest: '2026-11-01', norm: 'DIN 14676-1' })))
+  expect(late?.level).toBe('open')
+})
+
+// Durchsicht S5: Der Server nennt sie erst drei Monate nach dem Termin; zur Information, mit dem Satz dazu.
+test('Pflicht der Gemeinschaft: Nachweis anfordern statt selbst beauftragen, zur Information', () => {
+  const [row] = upcomingRows(list(duty({ byCommunity: true, date: '2026-11-01' })))
+  expect(row?.level).toBe('info')
+  expect(row?.detail).toMatch(/Gemeinschaft der Eigentümer/)
+  expect(row?.detail).toMatch(/Mietfuchs erinnert drei Monate nach dem Termin an den Nachweis der Gemeinschaft\./)
+  expect(row?.when).toBe('Nachweis seit 01.11.2026 offen')
+})
+
+test('Eigener Termin: offen oder abgelaufen, mit Wiederholung und Notiz, Sprung zum Termin', () => {
+  const item: UpcomingDeadline = { kind: 'custom', id: 'custom:r1', date: '2026-12-01', reminderId: 'r1', title: 'Dachrinne reinigen', unitName: null, repeatMonths: 12, allProperties: false, note: 'Firma Laub' }
+  const [row] = upcomingRows(list(item))
+  expect(row).toEqual({
+    id: 'custom:r1',
+    level: 'open',
+    levelText: 'offen',
+    title: 'Dachrinne reinigen',
+    when: 'am 01.12.2026 (in 11 Tagen)',
+    detail: 'Eigener Termin, wiederholt sich alle 12 Monate. Firma Laub',
+    action: { label: 'Termin öffnen', tab: 'wartung', focus: { kind: 'reminder', id: 'r1' } },
+  })
+  const [late] = upcomingRows(list({ ...item, date: '2026-11-01', repeatMonths: null, note: null, unitName: 'EG', allProperties: true }))
+  expect(late?.level).toBe('overdue')
+  expect(late?.title).toBe('Dachrinne reinigen (EG)')
+  expect(late?.detail).toBe('Eigener Termin für alle Objekte.')
+})
+
+// Durchsicht M3: Pflicht ohne festen Abstand (Wartung der Heizung, § 60 Abs. 1 GModG): Termin aus der Empfehlung, nie rot.
+test('Pflicht ohne festen Abstand: eigener Satz, zur Information, nach dem Termin offen', () => {
+  const [row] = upcomingRows(list(duty({ rank: 'dutyNoInterval', norm: '§ 60 Abs. 1 GModG' })))
+  expect(row?.level).toBe('info')
+  expect(row?.when).toBe('empfohlen am 10.12.2026 (in 20 Tagen)')
+  expect(row?.detail).toMatch(/^Wartung gesetzlich verlangt \(§ 60 Abs\. 1 GModG\), ohne festen Abstand; der Termin folgt einer Empfehlung, keine gesetzliche Frist\./)
+  const [late] = upcomingRows(list(duty({ rank: 'dutyNoInterval', norm: '§ 60 Abs. 1 GModG', date: '2026-11-01' })))
+  expect(late?.level).toBe('open')
+  expect(late?.when).toBe('seit 01.11.2026 empfohlen')
+})
+
+// Durchsicht K3: Wer keine Ausstattung und keinen eigenen Termin hat, liest nichts von Prüfungen.
+test('Satz der Karte: Prüfungen und eigene Termine nur, wenn welche dastehen', () => {
+  const plain = 'Abgelaufenes und was bis zum 18.02.2027 endet, Eichfristen ein Jahr vorher.'
+  expect(upcomingIntro([{ id: 'calibration:m1' }], '2027-02-18')).toBe(plain)
+  expect(upcomingIntro([{ id: 'duty:e1:smokeAlarm.inspection' }], '2027-02-18')).toBe('Abgelaufenes und was bis zum 18.02.2027 endet, Eichfristen ein Jahr vorher, dazu Prüfungen und eigene Termine.')
+  expect(upcomingIntro([{ id: 'custom:r1' }], '2027-02-18')).toMatch(/dazu Prüfungen und eigene Termine\.$/)
 })

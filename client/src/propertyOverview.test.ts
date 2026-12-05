@@ -120,6 +120,16 @@ test('„Demnächst fällig“ über alle Objekte: nach Tag geordnet, jede Zeile
   expect(upcomingOfAll([load(haus, { upcoming: null })])).toBeNull()
 })
 
+test('ein eigener Termin für alle Objekte steht über alle Objekte nur einmal (#801, PR 4)', () => {
+  const custom = { kind: 'custom' as const, id: 'custom:r1', date: '2026-12-20', reminderId: 'r1', title: 'Rauchmelder-Firma anrufen', unitName: null, repeatMonths: null, allProperties: true, note: null }
+  const own = { ...custom, id: 'custom:r2', reminderId: 'r2', title: 'Hecke schneiden', allProperties: false }
+  const all = upcomingOfAll([load(haus, { upcoming: [custom] }), load(hof, { upcoming: [custom, own] })]) ?? assert.fail('Liste fehlt')
+  expect(all.rows.map((r) => [r.propertyName, r.title, r.key])).toEqual([
+    ['Alle Objekte', 'Rauchmelder-Firma anrufen', 'all:custom:r1'],
+    ['Birkenhof 3', 'Hecke schneiden', 'hof:custom:r2'],
+  ])
+})
+
 test('Unterzeile: abgelaufene Frist vor offenen Punkten', () => {
   const open = overviewRow(load(haus), shared)
   const done = overviewRow(load(hof, { closed: { closedAt: '2026-06-01T10:00:00Z', sentAt: '2026-06-02' } }), { ...shared, uploadFiles: null })
