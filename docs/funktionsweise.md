@@ -223,6 +223,19 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Steuerübersicht. Eine als Miete erfasste Kaution buchst du auf der Seite Steuer mit „Als Kaution umbuchen“ um.
    Nach dem Auszug gibt es eine druckbare Aufstellung mit Einbehalt und dem, was auszuzahlen bleibt, und das
    Cockpit erinnert, solange noch Geld bei dir liegt.
+   **Mieter mit Hauswarttätigkeiten**: Unter „Hauswarttätigkeiten des Mieters“ am Mietverhältnis trägst du ein, was der
+   Mieter selbst erledigt (Treppenhaus und Flure, Gehweg und Winterdienst, Gartenpflege), ab welchem Monat und
+   wahlweise bis wann. Bei den Kosten markierst du die Positionen, die genau diese Arbeit betreffen, als „vom Mieter als
+   Hauswart erledigt“ (der Haken erscheint nur, wenn ein Mieter des Objekts die Arbeit im Zeitraum erledigt). Diese
+   trägt er für die Tage seiner Tätigkeit nicht; seinen Anteil trägst du, nicht die übrigen Mieter (für seine eigene
+   Arbeit entstehen keine umlagefähigen Kosten, § 1 BetrKV). Gebühren der Gemeinde, Material oder eine Firma für andere
+   Arbeiten der Kostenart markierst du nicht; die trägt er wie jeder andere. Bekommt er eine Vergütung, die mit der
+   Miete verrechnet wird, trägst du sie als Staffel je Monat ein: Im Mietkonto zählt sie ab dem Beginn der Erfassung bis
+   heute als bezahlte Miete, höchstens bis zur Miete des Monats (den Rest zahlst du getrennt aus; im Auszug als
+   „verrechnet“ gekennzeichnet), in der Steuerübersicht als eingenommene Miete. Umgelegt und als Werbungskosten
+   gezählt wird sie erst als Kostenposition „Hauswart“, an die ein Hinweis der Abrechnung erinnert; nicht umlagefähige
+   Anteile (Reparaturen, Verwaltung) rechnest du nachvollziehbar heraus (BGH VIII ZR 27/07). Ob die Tätigkeit ein
+   Arbeitsverhältnis ist (Minijob mit Anmeldung und Abgaben), prüft Mietfuchs nicht.
 9. **Kontoauszug**: Den Auszug deiner Bank als Datei einlesen (camt.052, camt.053, camt.054 oder MT940,
    auch mehrere in einem ZIP). Eine Vorschau zeigt, was gespeichert wird, und fragt nach, wo Mietfuchs es
    nicht weiß: ein Konto, das noch nie eingelesen wurde, und ein Eingang von einer unbekannten IBAN

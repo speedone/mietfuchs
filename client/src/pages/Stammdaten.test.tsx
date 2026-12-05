@@ -1439,3 +1439,51 @@ test('#829 Stellplatz: eigener Posten ohne Betrag wird gemeldet und nicht gespei
   expect((await within(dialog).findAllByText(/Miete des Stellplatzes je Monat/, undefined, SLOW)).length).toBeGreaterThan(0)
   expect(sent.filter((s) => s.method === 'PUT')).toHaveLength(0)
 })
+
+// ---------- Mieter mit Hauswarttätigkeiten (#830) ----------
+
+test('Hauswarttätigkeiten: Art, ab und bis zeigen den gespeicherten Stand, Speichern schickt Tätigkeiten mit Zeitraum und Vergütung', async () => {
+  page([tenancy('t1', 'Müller', { caretakerTasks: [{ task: 'Gartenpflege', from: '2025-03', until: '2025-10' }], caretakerFees: [{ from: '2025-03', monthlyCents: 5000 }] })])
+  await openTenancy('Müller')
+  const dialog = within(screen.getByRole('dialog'))
+  const art = dialog.getByRole<HTMLSelectElement>('combobox', { name: 'Tätigkeit' })
+  // Der angezeigte Wert entspricht dem gespeicherten (client/CLAUDE.md, Auswahlfelder).
+  expect(art.value).toBe('Gartenpflege')
+  expect(art.selectedOptions[0]?.textContent).toBe('Gartenpflege')
+  expect(dialog.getByRole<HTMLInputElement>('textbox', { name: 'ab' }).value).toBe('März 2025')
+  expect(dialog.getByRole<HTMLInputElement>('textbox', { name: 'bis (optional)' }).value).toBe('Oktober 2025')
+  expect((dialog.getByRole('textbox', { name: 'Vergütung Hauswart gültig ab' }) as HTMLInputElement).value).toBe('März 2025')
+  // Eine zweite Tätigkeit ohne Angabe zum Zeitraum gilt ab Einzug, ohne Ende.
+  fireEvent.click(dialog.getByRole('button', { name: '+ weitere Tätigkeit' }))
+  const zweite = dialog.getAllByRole<HTMLSelectElement>('combobox', { name: 'Tätigkeit' })[1] ?? expect.fail('keine zweite Zeile')
+  expect(zweite.value).toBe('Gebäudereinigung')
+  expect(zweite.selectedOptions[0]?.textContent).toBe('Treppenhaus und Flure reinigen')
+  fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+  await vi.waitFor(() => expect(sent.some((s) => s.method === 'PUT')).toBe(true))
+  const body = sent.find((s) => s.method === 'PUT')?.body
+  expect(body?.caretakerTasks).toEqual([{ task: 'Gartenpflege', from: '2025-03', until: '2025-10' }, { task: 'Gebäudereinigung', from: '2025-01' }])
+  expect(body?.caretakerFees).toEqual([{ from: '2025-03', monthlyCents: 5000 }])
+})
+
+test('Hauswarttätigkeiten: „bis“ vor „ab“ speichert nicht', async () => {
+  page([tenancy('t1', 'Müller', { caretakerTasks: [{ task: 'Gartenpflege', from: '2025-03' }] })])
+  await openTenancy('Müller')
+  const dialog = within(screen.getByRole('dialog'))
+  const bis = dialog.getByRole<HTMLInputElement>('textbox', { name: 'bis (optional)' })
+  fireEvent.change(bis, { target: { value: '02.2025' } })
+  fireEvent.blur(bis)
+  fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+  expect(await screen.findByText(/Der Monat „bis“ liegt vor dem Monat „ab“/, undefined, SLOW)).toBeTruthy()
+  expect(sent.some((s) => s.method === 'PUT')).toBe(false)
+})
+
+test('Hauswarttätigkeiten: ohne Angabe keine Zeile, gespeichert wird null und eine leere Staffel', async () => {
+  page([tenancy('t1', 'Müller')])
+  await openTenancy('Müller')
+  expect(within(screen.getByRole('dialog')).queryByRole('combobox', { name: 'Tätigkeit' })).toBeNull()
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Speichern' }))
+  await vi.waitFor(() => expect(sent.some((s) => s.method === 'PUT')).toBe(true))
+  const body = sent.find((s) => s.method === 'PUT')?.body
+  expect(body?.caretakerTasks).toBeNull()
+  expect(body?.caretakerFees).toEqual([])
+})

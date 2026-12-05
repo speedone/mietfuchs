@@ -1645,6 +1645,64 @@ bleibt im Verteilschlüssel, **der Anteil fällt nie auf die anderen Mieter** (Z
 calc.test.ts). Der Server lehnt beide Listen bei Heizung, Nicht umlagefähig und Rücklage ab.
 Hinweise: `allocation.not-agreed` (nur Info), `allocation.other-unanswered` (färbt das Cockpit).
 
+### Mieter mit Hauswarttätigkeiten (#830)
+
+Am Mietverhältnis `caretakerTasks` (je Eintrag Art `Gebäudereinigung`, `Straßenreinigung` oder `Gartenpflege`, ab
+und wahlweise bis Monat, shared/caretaker.ts; Tabelle `tenancy_caretaker_tasks`), an der Kostenposition
+`doneByCaretaker` (`cost_item_caretaker`) und am Mietverhältnis `caretakerFees` (Staffel je Monat wie die direkt gezahlten Kosten,
+`tenancy_caretaker_fees`, Schritt 0116). Ohne Angabe rechnet alles wie vorher (Golden-Tests unverändert).
+
+- **Rechtslage, gelesen am 05.12.2026** (gesetze-im-internet.de, BGH-Leitsätze): Umlegbar sind nur Kosten, die dem
+  Eigentümer laufend **entstehen** (§ 556 Abs. 1 BGB, § 1 Abs. 1 Satz 1 BetrKV). Fiktive Kosten nach § 1 Abs. 1 Satz 2
+  BetrKV gibt es nur für Sach- und Arbeitsleistungen **des Eigentümers** (BGH VIII ZR 41/12 vom 14.11.2012: dann die
+  fiktiven Kosten eines Dritten ohne Umsatzsteuer). Die eigene Arbeit des Mieters ist keins von beidem: Für ihn entsteht
+  nichts, also trägt er die Kostenart nicht. **Dass sein Anteil beim Vermieter bleibt** und nicht auf die übrigen fällt,
+  ist eine Auslegung nach dem Grundsatz zum Leerstand (BGH VIII ZR 159/05) und dieselbe Regel wie „nicht vereinbart“;
+  nicht ausdrücklich entschieden. Die Vergütung ist Hauswartkosten nach § 2 Nr. 14 BetrKV (Vergütung, Sozialbeiträge,
+  geldwerte Leistungen), soweit nicht Instandhaltung, Instandsetzung, Erneuerung, Schönheitsreparaturen oder
+  Hausverwaltung; diese Anteile sind nachvollziehbar herauszurechnen, ein pauschaler Abzug genügt nicht (BGH VIII ZR
+  27/07 vom 20.02.2008). Soweit der Hauswart Arbeiten nach § 2 Nr. 2 bis 10 und 16 erledigt, dürfen deren
+  Arbeitskosten nicht zusätzlich angesetzt werden (§ 2 Nr. 14 a. E.). Die Verrechnung mit der Miete ist eine
+  **Vereinbarung** der Parteien (Verrechnungsabrede), keine einseitige Aufrechnung.
+- **Abrechnung** (`caretakerParts` in calc.ts): **Nur an einer markierten Position** (`doneByCaretaker`, Durchsicht
+  M2): Die Kostenarten umfassen mehr als die Tätigkeit (Nr. 8 und 9: Gebühren der Gemeinde, Glasreinigung,
+  Ungezieferbekämpfung, Baumschnitt einer Firma), und nach § 1 Abs. 1 BetrKV entfällt nur, was durch die Eigenleistung
+  nicht anfällt. Der Haken steht im Formular nur, wenn ein Mieter des Objekts die Arbeit im Zeitraum erledigt
+  (`caretakerTenancies` in client/src/costForm.ts), kommt beim Übernehmen aus dem Vorjahr mit und fällt bei jedem Wechsel
+  der Kostenart weg (auch zwischen zwei Tätigkeiten). **Nur für die Tage der Tätigkeit** (Durchsicht M3, `caretakerDays`): ganz erledigt wie „nicht
+  vereinbart“ ohne Zeile, sonst bleibt die Zeile und der Anteil der Tage (`raw × Tage/Tage im Zeitraum`) geht als
+  `LandlordReason` `notAgreed` an den Vermieter, mit dem Schritt „abzüglich Hauswarttätigkeit“ im Rechenweg. Hinweis
+  `caretaker.exempt` (Stufe `hint`) nennt Position, Tage und Betrag. Steht er zugleich in `notAgreedTenancyIds`, gilt
+  der Eintrag der Position (nur `allocation.not-agreed`). „Hauswart“ selbst trägt er weiter. Die übrigen Mieter tragen
+  dasselbe wie ohne ihn, bis auf einen Restcent (Invariante).
+- **Vergütung wird nicht von selbst verteilt**: Hinweis `caretaker.fee` nennt die Summe im Zeitraum (`rateInMonth`,
+  Teilmonate nach Tagen; über der Miete den verrechneten Teil und den Rest, der getrennt ausgezahlt wird) und erinnert, sie als Position „Hauswart“ zu erfassen; gibt es keine, sagt er es, gibt es eine
+  und hat der Mieter Tätigkeiten, nennt er die Regel der Nummern 2 bis 10 und 16. Lohn, Minijob, Anmeldung und Abgaben
+  prüft Mietfuchs nicht, nur als Satz.
+- **Mietkonto** ([caretaker.ts](caretaker.ts)): Die Vergütung ist eine **gedachte Mietzahlung** im Schnappschuss
+  (`withCaretakerOffsets` in `snapshotOfPeriod`, Kennung `hauswart:<Mietverhältnis>:<JJJJ-MM>`, `caretakerOffset: true`,
+  Monat bestimmt, Tag der Erste bzw. der Einzug; **höchstens das Soll des Monats** samt Stellplatz als eigenem Posten (#829),
+  Durchsicht S1, `caretakerFeeInMonth`, ohne Kaltmiete, Pauschale und Stellplatzmiete wie angegeben), damit Mietkonto, Auszug, Erinnerung, Steuer und Abrechnungsreife
+  dieselbe Tilgung lesen. Erst ab dem Beginn der Erfassung (`ledgerStartOf` über die erfassten Zahlungen); ohne erfasste
+  Mietzahlung im Objekt gibt es keine, und sie zählt nie für den Beginn der Erfassung (`isRecordedRent`) und nie für
+  `ledgerInUse`. `RentLedgerRow.caretakerOffsetCents`, `RentStatementPayment.caretakerOffset` (Auszug: „verrechnet mit
+  der Vergütung für Hauswarttätigkeiten“).
+- **Steuer**: Die verrechnete Vergütung zählt als zugeflossene Miete (Aufrechnung mit fälliger Gegenforderung ist eine
+  Leistung, H 11 EStH mit BFH vom 19.04.1977, BStBl II S. 601; für die Verrechnungsabrede bei Miete kein eigenes Urteil
+  gefunden, also **Auslegung**), als Werbungskosten nur über die erfasste Position „Hauswart“.
+- **Stichtag** (Durchsicht M1): Der Schnappschuss bildet die Verrechnung bis Dezember; `rentLedger`, `rentStatement`,
+  `ledgerRows`, `taxReport` und `computeSettlement` lassen mit `asOf` die späteren fallen (`caretakerOffsetsAsOf`), die
+  Routen der Steuer geben `today()` mit. **Anfangs- und Endsaldo behalten sie** (`balanceOwn` in `tenancyAccount`,
+  Gegenprüfung): Der Saldo führt das Soll bis zum 31.12., und die Kautionsaufstellung nimmt ihn als Schuld; ohne die
+  Verrechnung derselben Monate stünde dort zu viel.
+- **Kontoauszug** (Durchsicht S2, `bankLedgerOf` in index.ts): Das Soll für den Vorschlag am Betrag ist das Soll des
+  Monats abzüglich seiner Verrechnung; `designationChangesNothing` liest die Zahlungen samt Verrechnung aus dem
+  Schnappschuss des Jahres, in dem der Umsatz liegt.
+- **Bekannte Grenzen**: Wer die Vergütung getrennt auszahlt, trägt sie nicht ein (sonst stünde sie doppelt). Weitere
+  Arbeiten (etwa Mülltonnen bereitstellen, Durchsicht K2) sind bewusst keine eigene Tätigkeit: Nr. 8 umfasst vor allem
+  Gebühren der Gemeinde, die der Mieter trotz der Arbeit trägt; eine solche Absprache bleibt außerhalb von Mietfuchs. Geprüft in calc-hauswart.test.ts, der Invariante „Hauswarttätigkeit
+  verschiebt nur zum Vermieter“ in calc.test.ts und api-hauswart.test.ts.
+
 ### Verteilen
 
 - **Alle Beträge in Cent (Integer)**, niemals Euro-Floats.
@@ -1811,8 +1869,9 @@ Hinweise: `allocation.not-agreed` (nur Info), `allocation.other-unanswered` (fä
   `parkingRent`, Klasse B der Tilgung wie Kaltmiete und Pauschale. Mietkonto: `parkingRentCents`/`parkingRentYearCents`
   nur in Zeilen mit Staffel, im Soll und in `openRentCents`. Steuer: zählt zu `rentCents` (Zeile 15/18), dazu
   `parkingCents` und `parkingRentSollCents` (in `baseRentSollCents` enthalten), nur wenn es ihn gibt; Zeile 26 (Garagen)
-  trennt Mietfuchs nicht ab. Verbilligte Vermietung: im Entgelt. Die Abrechnung liest keines der Felder (Invariante in
-  calc-stellplatz.test.ts). Mieterhöhung: `countingReferenceDay` zählt jede Änderung der Stellplatzstaffel als Bezugstag,
+  trennt Mietfuchs nicht ab. Verbilligte Vermietung: im Entgelt. Die Verteilung der Abrechnung liest keines der Felder (Invariante in
+  calc-stellplatz.test.ts); nur der Hinweis `caretaker.fee` nimmt den Stellplatz in die Obergrenze der Verrechnung
+  (`caretakerFeeInMonth`) und nennt deshalb mit ihm weniger als getrennt ausgezahlt, Anteile und Beträge bleiben gleich. Mieterhöhung: `countingReferenceDay` zählt jede Änderung der Stellplatzstaffel als Bezugstag,
   `capOf` rechnet die Kappungsgrenze auf Kaltmiete plus Stellplatz am Stichtag und zieht den Stellplatz im Monat vor dem
   Wirksamwerden ab (BGH VIII ZR 249/23 Rn. 42, 44: Grenze über die Nettokaltmiete von Wohnung und Stellplatz zusammen;
   Rn. 43 lässt nur die Methode der Vergleichsmiete offen). Vergleichswohnungen mit `included` werden

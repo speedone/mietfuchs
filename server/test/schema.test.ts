@@ -83,7 +83,8 @@ type _UnitUsageChanges = Assert<Matches<Omit<typeof schema.unitUsageChanges.$inf
 // weitere hinzufügt, muss diese Zeile anfassen und stolpert über die Entscheidung. Die fünfte ist
 // die Pauschale (#93).
 // Heizstaffel und Heizkorrektur (Heizung PR 5) stehen ebenfalls in eigenen Tabellen.
-type TenancyColumns = Omit<Tenancy, 'personHistory' | 'prepayments' | 'baseRents' | 'prepaymentOverrides' | 'flatRates' | 'heatingPrepayments' | 'heatingPrepaymentOverrides' | 'directCharges' | 'parking' | 'parkingLabel' | 'parkingRents'>
+// Die Hauswarttätigkeiten und ihre Vergütung (#830) ebenso.
+type TenancyColumns = Omit<Tenancy, 'personHistory' | 'prepayments' | 'baseRents' | 'prepaymentOverrides' | 'flatRates' | 'heatingPrepayments' | 'heatingPrepaymentOverrides' | 'directCharges' | 'parking' | 'parkingLabel' | 'parkingRents' | 'caretakerTasks' | 'caretakerFees'>
 type _Tenancies = Assert<Matches<typeof schema.tenancies.$inferSelect, TenancyColumns>>
 
 type _PersonHistory = Assert<Matches<Omit<typeof schema.personHistory.$inferSelect, 'tenancyId'>, PersonEntry>>
@@ -105,8 +106,9 @@ type _OverrideAmount = Assert<Equals<OverrideRow['amountCents'], Tenancy['prepay
 // Die drei Angaben aus #94 liegen woanders: Teilnehmer und Einzelbeträge in eigenen Tabellen,
 // die Angaben der Gemeinschaft als drei Spalten statt eines Objekts. An ihrer Stelle stehen
 // deshalb die drei Spalten im Vergleich. Die Eigenbeträge (#104) stehen ebenfalls in einer
-// eigenen Tabelle, ebenso die Umlagevereinbarung je Mietverhältnis (#258).
-type CostItemColumns = Omit<CostItem, 'customShares' | 'participantUnitIds' | 'tenancyAmounts' | 'selfAmounts' | 'externalBasis' | 'notAgreedTenancyIds' | 'namedTenancyIds' | 'meterRest'> & {
+// eigenen Tabelle, ebenso die Umlagevereinbarung je Mietverhältnis (#258) und die Markierung „vom Mieter als
+// Hauswart erledigt“ (#830, cost_item_caretaker).
+type CostItemColumns = Omit<CostItem, 'customShares' | 'participantUnitIds' | 'tenancyAmounts' | 'selfAmounts' | 'externalBasis' | 'notAgreedTenancyIds' | 'namedTenancyIds' | 'doneByCaretaker' | 'meterRest'> & {
   externalMeasure?: ExternalBasis['measure']
   externalTotal?: ExternalBasis['total']
   externalTotalCents?: ExternalBasis['totalCents']
@@ -309,6 +311,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'co2_statements',
       'co2_tenant_reliefs',
       'cost_item_amounts',
+      'cost_item_caretaker',
       'cost_item_contract',
       'cost_item_meter_rest',
       'cost_item_meter_rest_behind',
@@ -356,6 +359,8 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'settings',
       'sqlite_sequence',
       'tenancies',
+      'tenancy_caretaker_fees',
+      'tenancy_caretaker_tasks',
       'tenancy_direct_charges',
       'tenancy_letter_adjustments',
       'tenancy_letter_taken_steps',

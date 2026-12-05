@@ -263,8 +263,24 @@ export type Tenancy = {
   rentKind?: RentKind | null
   // Schließt der Vertrag Mieterhöhungen aus (§ 557 Abs. 3 BGB)? Fehlend oder `null` heißt nicht beantwortet (gesperrt wie oben).
   rentIncreaseExcluded?: boolean | null
+  // Hauswarttätigkeiten des Mieters (#830). `caretakerTasks`: welche Arbeiten der Mieter ab wann (und bis wann) selbst
+  // erledigt. Er trägt Positionen dieser Kostenart nur nicht, wenn die Position als vom Mieter erledigt markiert ist
+  // (`CostItem.doneByCaretaker`), und nur für die Tage der Tätigkeit; sein Anteil bleibt beim Vermieter, nie bei den
+  // übrigen Mietern (calc.ts, wie `notAgreedTenancyIds`). Fehlend oder leer heißt keine.
+  caretakerTasks?: CaretakerTaskSpan[]
+  // Die Vergütung dafür je Monat als Staffel, **mit der Miete verrechnet**: Das Mietkonto führt sie als Tilgung, die
+  // Steuer als zugeflossene Miete (server/src/caretaker.ts). Umgelegt wird sie nur als Kostenposition „Hauswart“, die der
+  // Vermieter erfasst (§ 2 Nr. 14 BetrKV); daran erinnert der Hinweis `caretaker.fee`. Fehlend heißt keine Vergütung.
+  caretakerFees?: PrepaymentEntry[]
   notes?: string // freie Notiz zum Mietverhältnis
 }
+
+// Was ein Mieter als Hauswarttätigkeit übernehmen kann (#830): die Kostenart der Arbeit (§ 2 Nr. 8, 9, 10 BetrKV),
+// gespeichert als ihr Name. Die Liste steht in shared/caretaker.ts.
+export type CaretakerTask = 'Gebäudereinigung' | 'Straßenreinigung' | 'Gartenpflege'
+// Eine Tätigkeit mit Zeitraum (#830, Durchsicht M3): ab dem Monat `from` ('JJJJ-MM'), bis einschließlich `until`; fehlt
+// `until`, gilt sie offen. Mehrere Einträge derselben Tätigkeit überschneiden sich nicht (Prüfung beim Speichern).
+export type CaretakerTaskSpan = { task: CaretakerTask; from: string; until?: string }
 
 // Ein Mieterhöhungsverlangen nach § 558 BGB oder eine Erklärung nach § 557b BGB (#191, Entwurf Datenmodell 5), Tabelle
 // `rent_increases`, geschrieben ab PR 3 (server/src/rentIncreaseSave.ts).
@@ -738,6 +754,9 @@ export type RentLedgerRow = {
   // Liegt die erste erfasste Mietzahlung in den letzten zehn Tagen des Vormonats von `ledgerStart` (Dauerauftrag zum
   // Monatsende, Integrationsdurchsicht 0.14): ihr Datum. Sie gilt als Miete des Monats `ledgerStart`.
   ledgerStartPaidOn?: string
+  // Die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten im Jahr (#830); sie steckt schon in `paidYearCents`.
+  // Fehlt ohne Vergütung.
+  caretakerOffsetCents?: number
 }
 
 // Ein Mietverhältnis ohne Tag im Jahr, das zum 31.12. noch schuldet (#281): Sein Rückstand verschwindet nicht.
@@ -772,7 +791,8 @@ export type RentLedger = {
 
 // Auszug des Mietkontos und Zahlungserinnerung für ein Mietverhältnis (#696, `rentStatement` in server/src/calc.ts).
 // Alle Zahlen kommen aus dem Mietkonto; die Oberfläche rechnet nichts nach und setzt nur den Text darum.
-export type RentStatementPayment = { date: string; cents: number; paymentId: string; fromDeposit?: true }
+// `caretakerOffset` (#830): die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten, keine erfasste Zahlung.
+export type RentStatementPayment = { date: string; cents: number; paymentId: string; fromDeposit?: true; caretakerOffset?: true }
 export type RentStatementMonth = {
   month: string // 'JJJJ-MM'
   sollCents: number
@@ -994,6 +1014,10 @@ export type CostItem = {
   // Fehlen beide, rechnet Mietfuchs wie ohne Angabe. Nicht bei Heizung, nicht umlagefähig und Rücklage.
   notAgreedTenancyIds?: string[] | null
   namedTenancyIds?: string[] | null
+  // Vom Mieter als Hauswart erledigt (#830, Durchsicht M2): Nur eine so markierte Position befreit einen Mieter mit
+  // passender Hauswarttätigkeit (`Tenancy.caretakerTasks`). Ein Gebührenbescheid oder eine Firma für andere Arbeiten
+  // derselben Kostenart befreit ihn nicht. Fehlend heißt nicht markiert.
+  doneByCaretaker?: true
   // Bezugszähler und verteilter Rest (#98), nur beim Schlüssel `meter`; fehlend heißt wie bisher.
   meterRest?: MeterRest | null
   // Wie der Zähler einer Wohnung auf ihre Zimmer geht (#573), nur beim Schlüssel `meter`; fehlend heißt `area`.

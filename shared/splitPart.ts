@@ -59,7 +59,9 @@ export const SPLIT_FIELDS = {
   id: 'part', period: 'part', amountCents: 'part', labor35aCents: 'part', description: 'part', taxYear: 'part',
   propertyId: 'same', serviceFrom: 'same', serviceTo: 'same', paidOn: 'same', heatingPart: 'same', heatingTarget: 'same',
   category: 'same', vendor: 'same', key: 'same', directUnitId: 'same', meterType: 'same', customShares: 'same',
-  participantUnitIds: 'same', notAgreedTenancyIds: 'same', namedTenancyIds: 'same', invoiceFile: 'same',
+  participantUnitIds: 'same', notAgreedTenancyIds: 'same', namedTenancyIds: 'same',
+  // Vom Mieter als Hauswart erledigt (#830): eine Angabe zur Rechnung, jeder Teil trägt sie.
+  doneByCaretaker: 'same', invoiceFile: 'same',
   // Bezugszähler und Rest (#98): Zähler und Verteilung der Rechnung, jeder Teil trägt dieselbe Angabe.
   meterRest: 'same',
   roomSplit: 'same',

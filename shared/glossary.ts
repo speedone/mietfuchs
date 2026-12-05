@@ -348,6 +348,25 @@ export const GLOSSARY = {
     norm: '§ 556 Abs. 1 Satz 1 BGB; zur Aufzählung einzelner Kostenarten BGH, Urteil vom 10.10.2007, VIII ZR 279/06. Dass der Anteil beim Vermieter bleibt, ist eine Auslegung von Mietfuchs nach dem Grundsatz zum Leerstand (BGH, Urteil vom 31.05.2006, VIII ZR 159/05).',
     needed: 'Nur wenn ein Mietvertrag einzelne Kostenarten aufzählt und eine davon fehlt, oder bei sonstigen Betriebskosten, die er nicht beim Namen nennt. Verweist der Vertrag allgemein auf die Betriebskosten, trägt der Mieter die Kostenarten der Betriebskostenverordnung außer den sonstigen (BGH, Urteil vom 10.02.2016, VIII ZR 137/15). Tragen Sie bei der Kostenposition ein, welches Mietverhältnis sie laut Vertrag nicht trägt; Mietfuchs rechnet den Anteil dann Ihnen zu und lässt die Position in der Abrechnung dieses Mieters weg.',
   },
+  // #830: Mieter mit Hauswarttätigkeiten. Die Hinweise `caretaker.exempt` und `caretaker.fee` verweisen hierher; das
+  // Beispiel ist das aus calc-hauswart.test.ts. Wortlaut von § 1 und § 2 BetrKV gelesen am 05.12.2026
+  // (gesetze-im-internet.de).
+  caretakerTenant: {
+    topic: 'costs',
+    title: 'Mieter mit Hauswarttätigkeiten',
+    short: 'Erledigt ein Mieter Arbeiten im Haus selbst, etwa Treppenhaus, Winterdienst oder Garten, entstehen dafür keine umlagefähigen Kosten. Eine Vergütung dafür sind Kosten für den Hauswart.',
+    points: [
+      'Markierte Positionen trägt er für diese Zeit nicht; seinen Anteil tragen Sie, nicht die übrigen.',
+      'Eine mit der Miete verrechnete Vergütung zählt im Mietkonto als bezahlte Miete, höchstens bis zur Miete.',
+      'Umgelegt wird sie nur als Kostenposition „Hauswart“, die Sie erfassen.',
+    ],
+    example: 'Zwei Wohnungen mit je 50 m², Gartenpflege 1.000 € nach Fläche. Mieter A pflegt den Garten selbst: A trägt 0 €, Mieter B wie bisher 1.000 € × 50/100 = 500 €, und die übrigen 500 € tragen Sie.',
+    exampleMore: [
+      'Erhält A dafür 50 € im Monat und zahlt nur 450 € statt 500 € Miete, ist jeder Monat im Mietkonto bezahlt; die 600 € im Jahr erfassen Sie als Kosten für den Hauswart.',
+    ],
+    norm: '§ 556 Abs. 1 BGB; § 1 Abs. 1 BetrKV (nur laufend entstehende Kosten; fiktive Kosten nach Satz 2 nur für Sach- und Arbeitsleistungen des Eigentümers, BGH, Urteil vom 14.11.2012, VIII ZR 41/12); § 2 Nr. 8, 9, 10 und 14 BetrKV; zum Abzug der nicht umlagefähigen Anteile der Hauswartkosten BGH, Urteil vom 20.02.2008, VIII ZR 27/07. Dass der Anteil des Mieters beim Vermieter bleibt, ist eine Auslegung von Mietfuchs nach dem Grundsatz zum Leerstand (BGH, Urteil vom 31.05.2006, VIII ZR 159/05).',
+    needed: 'Wenn ein Mieter Arbeiten im Haus selbst übernimmt oder dafür eine Vergütung erhält. Die Tätigkeit tragen Sie beim Mietverhältnis mit dem Monat ein, ab dem er sie erledigt, und wenn sie endet, mit dem letzten Monat. Bei den Kosten markieren Sie nur die Positionen als „vom Mieter als Hauswart erledigt“, die genau diese Arbeit betreffen: Gebühren der Gemeinde, Material oder eine Firma für andere Arbeiten der Kostenart trägt er wie jeder andere. Für die Monate, in denen er die Arbeit erledigt, entfällt sein Anteil nach Tagen. Die Vergütung ist umlagefähig, soweit sie nicht auf Instandhaltung, Instandsetzung, Erneuerung, Schönheitsreparaturen oder Verwaltung entfällt; diesen Teil erfassen Sie gesondert als „Nicht umlagefähig“ und können zeigen, wie Sie ihn ermittelt haben. Soweit der Hauswart Arbeiten wie Reinigung, Winterdienst oder Gartenpflege erledigt, dürfen Kosten für diese Arbeitsleistungen nicht zusätzlich angesetzt werden (§ 2 Nr. 14 BetrKV). Die eigene Arbeit des Mieters dürfen Sie nicht als Kosten ansetzen. Dass die verrechnete Vergütung steuerlich als eingenommene Miete und zugleich als Ausgabe zählt, ist eine Auslegung von Mietfuchs; ob die Tätigkeit ein Arbeitsverhältnis ist, etwa ein Minijob mit Anmeldung und Abgaben, prüft Mietfuchs nicht. Fragen Sie im Zweifel Ihre Steuerberatung.',
+  },
   // #714: Rauchwarnmelder. Beide Leitsätze gelesen am 27.11.2026 (bundesgerichtshof.de).
   smokeDetectors: {
     topic: 'costs',

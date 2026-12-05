@@ -29,8 +29,8 @@ import { frozenSettlementOf, type FrozenItemSelfUse, type SnapshotSource } from 
 import type { Executor } from './client.ts'
 import { deepFreeze, stockMarkOf } from './stockCache.ts'
 import {
-  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemContract, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitNoConnection, unitUsageChanges, meters, payments,
-  flatRates, tenancyDirectCharges, tenancyParking, parkingRents, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
+  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemContract, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitNoConnection, unitUsageChanges, meters, payments,
+  flatRates, tenancyDirectCharges, tenancyParking, parkingRents, tenancyCaretakerTasks, tenancyCaretakerFees, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
   interimReadingGaps, heatingEstimates, heatingMonthlyInfo,
 } from './schema.ts'
 
@@ -224,6 +224,9 @@ export async function readTenancies(db: Executor): Promise<Tenancy[]> {
   // Stellplatz am Mietverhältnis (#829): Art und Bezeichnung je Mietverhältnis, die Staffel nach Monat; nur mit Zeilen.
   const parkingRows = new Map((await db.select().from(tenancyParking)).map((r) => [r.tenancyId, r]))
   const parkingSchedule = groupBy(await db.select().from(parkingRents).orderBy(asc(parkingRents.tenancyId), asc(parkingRents.from)), (r) => r.tenancyId, (r) => ({ from: r.from, monthlyCents: r.monthlyCents }))
+  // Hauswarttätigkeiten und ihre Vergütung (#830), nur mit Einträgen: Ein Mietverhältnis ohne liest sich wie vorher.
+  const caretakerTasks = groupBy(await db.select().from(tenancyCaretakerTasks).orderBy(asc(tenancyCaretakerTasks.tenancyId), asc(tenancyCaretakerTasks.task), asc(tenancyCaretakerTasks.from)), (r) => r.tenancyId, (r) => ({ task: r.task, from: r.from, ...(r.until === null ? {} : { until: r.until }) }))
+  const caretakerFees = groupBy(await db.select().from(tenancyCaretakerFees).orderBy(asc(tenancyCaretakerFees.tenancyId), asc(tenancyCaretakerFees.from)), (r) => r.tenancyId, (r) => ({ from: r.from, monthlyCents: r.monthlyCents }))
   // Art und Indexwert der Stufe (#191) nur mit Angabe: Eine Staffel ohne liest sich wie vor den Spalten.
   const rents = groupBy(baseRentRows, (r) => r.tenancyId, (r): RentEntry => ({
     from: r.from,
@@ -258,6 +261,8 @@ export async function readTenancies(db: Executor): Promise<Tenancy[]> {
     ...(flat.has(t.id) ? { flatRates: flat.get(t.id) } : {}),
     ...(direct.has(t.id) ? { directCharges: direct.get(t.id) } : {}),
     ...parkingOfRow(parkingRows.get(t.id), parkingSchedule.get(t.id)),
+    ...(caretakerTasks.has(t.id) ? { caretakerTasks: caretakerTasks.get(t.id) } : {}),
+    ...(caretakerFees.has(t.id) ? { caretakerFees: caretakerFees.get(t.id) } : {}),
     ...(heizstaffel.has(t.id) ? { heatingPrepayments: heizstaffel.get(t.id) ?? [] } : {}),
     ...(heizkorrekturen.has(t.id) ? { heatingPrepaymentOverrides: heizkorrekturen.get(t.id) ?? [] } : {}),
     prepaymentOverrides: Object.fromEntries(overrides.get(t.id) ?? []),
@@ -331,6 +336,8 @@ export async function readCostItems(db: Executor): Promise<CostItem[]> {
   const selfAmounts = groupBy(selfAmountRows, (r) => r.costItemId, (r): [string, number] => [r.unitId, r.amountCents])
   const contractRows = await db.select().from(costItemContract).orderBy(INSERTION_ORDER)
   const contract = groupBy(contractRows, (r) => r.costItemId, (r): [string, boolean] => [r.tenancyId, r.inContract])
+  // #830: vom Mieter als Hauswart erledigt, eine Zeile je markierter Position
+  const byCaretaker = new Set((await db.select().from(costItemCaretaker)).map((r) => r.costItemId))
   // Bezugszähler und Rest (#98): eine Zeile je Position, dazu die drei Listen.
   const restRows = new Map((await db.select().from(costItemMeterRest).orderBy(INSERTION_ORDER)).map((r) => [r.costItemId, r]))
   const restUnits = groupBy(await db.select().from(costItemMeterRestUnits).orderBy(INSERTION_ORDER), (r) => r.costItemId, (r) => r.unitId)
@@ -364,6 +371,7 @@ export async function readCostItems(db: Executor): Promise<CostItem[]> {
       ...(vertrag
         ? { notAgreedTenancyIds: vertrag.filter(([, im]) => !im).map(([id]) => id), namedTenancyIds: vertrag.filter(([, im]) => im).map(([id]) => id) }
         : {}),
+      ...(byCaretaker.has(c.id) ? { doneByCaretaker: true as const } : {}),
       // Nur mit Zeile: Eine Position ohne Angabe liest sich wie vorher.
       ...(c.roomSplit === null ? {} : { roomSplit: c.roomSplit }),
       ...(restRows.has(c.id) ? { meterRest: meterRestOf(restRows.get(c.id), restUnits.get(c.id), restBehind.get(c.id), restSubs.get(c.id)) } : {}),

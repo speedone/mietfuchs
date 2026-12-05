@@ -289,6 +289,10 @@ const VEROEFFENTLICHT: Record<string, string> = {
   // #829: der Stellplatz am Mietverhältnis (`tenancy_parking`, `parking_rents`). Eingetragen vor dem Merge; wird erst mit
   // dem Release unveränderlich.
   '0115_stellplatz': '979eead0b4e260571d29848cd240e6a4a22331b5e0b052b2f44943e0136912b4',
+  // #830: Hauswarttätigkeiten und ihre verrechnete Vergütung je Mietverhältnis (tenancy_caretaker_tasks mit ab
+  // und bis, tenancy_caretaker_fees) und die Markierung an der Kostenposition (cost_item_caretaker). Nach #829 neu
+  // erzeugt; eingetragen vor dem Merge, wird erst mit dem Release unveränderlich.
+  '0116_hauswart': '757bdfd973647de2321f0e319092e163cff060d5c738f48cee2012e22b6569ee',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

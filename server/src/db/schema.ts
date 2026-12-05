@@ -12,6 +12,7 @@
 import { sql } from 'drizzle-orm'
 import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type {
+  CaretakerTask,
   UnitUsage,
   BrowserId,
   AgreedOtherwise,
@@ -143,6 +144,7 @@ export const DEPOSIT_STATUS = exactly<DepositStatus>()(['offen', 'erhalten', 'te
 export const DEPOSIT_ENTRY_KINDS = exactly<DepositEntryKind>()(['received', 'interest', 'applied', 'refunded'] as const)
 export const DEPOSIT_PURPOSES = exactly<DepositPurpose>()(['rent', 'settlement', 'damage', 'other'] as const)
 export const DEPOSIT_FORMS = exactly<DepositForm>()(['account', 'pledged', 'guarantee', 'other'] as const)
+export const CARETAKER_TASKS = exactly<CaretakerTask>()(['Gebäudereinigung', 'Straßenreinigung', 'Gartenpflege'] as const)
 const AI_PROVIDERS = exactly<AiProviderKind>()(['ollama', 'openai'] as const)
 const AI_JSON_MODES = exactly<AiJsonMode>()(['auto', 'schema', 'object', 'prompt'] as const)
 const AI_SLOT_NAMES = exactly<AiSlotName>()(['text', 'images'] as const)
@@ -513,6 +515,45 @@ export const tenancyDirectCharges = sqliteTable(
     primaryKey({ columns: [t.tenancyId, t.from] }),
     periodKeyCheck('tenancy_direct_charges_from_valid', 'from'),
     notNegative('tenancy_direct_charges_monthly_not_negative', 'monthly_cents'),
+  ],
+)
+
+// Hauswarttätigkeiten des Mieters (#830): die Kostenarten, deren Arbeit er selbst erledigt (Abrechnung: er trägt sie nicht).
+export const tenancyCaretakerTasks = sqliteTable(
+  'tenancy_caretaker_tasks',
+  {
+    tenancyId: text('tenancy_id')
+      .notNull()
+      .references(() => tenancies.id, { onDelete: 'cascade' }),
+    task: text('task', { enum: CARETAKER_TASKS }).notNull(),
+    // Ab dem Monat ('YYYY-MM') und bis einschließlich (`null`: offen), Durchsicht M3: Eine Tätigkeit ohne Zeitraum wirkte
+    // rückwirkend auf jeden offenen oder wiedergeöffneten Zeitraum.
+    from: text('from').notNull(),
+    until: text('until'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenancyId, t.task, t.from] }),
+    oneOf('tenancy_caretaker_tasks_task_known', 'task', CARETAKER_TASKS),
+    periodKeyCheck('tenancy_caretaker_tasks_from_valid', 'from'),
+    check('tenancy_caretaker_tasks_until_valid', sql`"until" IS NULL OR ("until" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND CAST(substr("until", 6, 2) AS INTEGER) BETWEEN 1 AND 12 AND "until" >= "from")`),
+  ],
+)
+
+// Die Vergütung dafür ab einem Monat ('YYYY-MM', #830), mit der Miete verrechnet: Mietkonto und Steuer führen sie als
+// Tilgung der Miete (caretaker.ts); umgelegt wird sie nur über eine Kostenposition.
+export const tenancyCaretakerFees = sqliteTable(
+  'tenancy_caretaker_fees',
+  {
+    tenancyId: text('tenancy_id')
+      .notNull()
+      .references(() => tenancies.id, { onDelete: 'cascade' }),
+    from: text('from').notNull(),
+    monthlyCents: integer('monthly_cents').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenancyId, t.from] }),
+    periodKeyCheck('tenancy_caretaker_fees_from_valid', 'from'),
+    notNegative('tenancy_caretaker_fees_monthly_not_negative', 'monthly_cents'),
   ],
 )
 
@@ -1521,6 +1562,15 @@ export const costItemContract = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.costItemId, t.tenancyId] })],
 )
+
+// Vom Mieter als Hauswart erledigt (#830, Durchsicht M2): eine Zeile je markierter Position. Nur sie befreit einen Mieter
+// mit passender Hauswarttätigkeit; eine eigene Tabelle statt einer Spalte an `cost_items` (keine neue Spalte an einer
+// bestehenden Tabelle mit Bedingungen).
+export const costItemCaretaker = sqliteTable('cost_item_caretaker', {
+  costItemId: text('cost_item_id')
+    .primaryKey()
+    .references(() => costItems.id, { onDelete: 'cascade' }),
+})
 
 // Bezugszähler und verteilter Rest einer Position nach Verbrauch (#98, Entwurf 2026-11-04-virtuelle-zaehler-design.md):
 // eine Zeile je Position, mit Untertabellen für die Empfänger, die Zähler dahinter und die Zwischenzähler. `behind_all`

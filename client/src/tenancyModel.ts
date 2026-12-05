@@ -1,4 +1,4 @@
-import type { CostItem, CostModel, HeatingModel, NotSettled, ParkingMode, RentDueRule, SelfSupplyKind, Tenancy, Unit } from './types'
+import type { CaretakerTask, CaretakerTaskSpan, CostItem, CostModel, HeatingModel, NotSettled, ParkingMode, RentDueRule, SelfSupplyKind, Tenancy, Unit } from './types'
 import { effectiveRentDue } from '../../shared/rentDue.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import { usageAt } from '../../shared/unitUsage.ts'
@@ -117,13 +117,15 @@ export function buildPersonHistory(
 
 // Die Staffeln am Mietverhältnis, die nach Monat gelten. Der Ort für Meldungen („Kaltmiete, Zeile 2“) und die
 // Beschriftung des Felds, je Staffel eindeutig (Screenreader, Tests).
-export type ScheduleKind = 'baseRent' | 'prepayment' | 'flatRate' | 'heatingPrepayment' | 'parkingRent'
+export type ScheduleKind = 'baseRent' | 'prepayment' | 'flatRate' | 'heatingPrepayment' | 'parkingRent' | 'caretakerFee'
 const SCHEDULES: Record<ScheduleKind, { name: string; label: string }> = {
   baseRent: { name: 'Kaltmiete', label: 'Kaltmiete gültig ab' },
   prepayment: { name: 'Vorauszahlung', label: 'Vorauszahlung gültig ab' },
   flatRate: { name: 'Pauschale', label: 'Pauschale gültig ab' },
   heatingPrepayment: { name: 'Heizvorauszahlung', label: 'Heizvorauszahlung gültig ab' },
   parkingRent: { name: 'Stellplatz', label: 'Stellplatzmiete gültig ab' },
+  // #830: die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten
+  caretakerFee: { name: 'Vergütung Hauswart', label: 'Vergütung Hauswart gültig ab' },
 }
 export const scheduleLabel = (kind: ScheduleKind): string => SCHEDULES[kind].label
 
@@ -455,4 +457,22 @@ export function depositLimitHint(form: {
   })
   if (limit === null || depositCents <= limit) return null
   return `Mehr als drei Monatsmieten ohne Betriebskosten (${fmtEuro(limit)}). § 551 Abs. 1 BGB erlaubt höchstens das Dreifache.`
+}
+
+// Hauswarttätigkeiten im Formular (#830, Durchsicht M3): je Zeile Art, ab und bis als Monatstext. Leeres „ab“ heißt ab
+// Einzug, leeres „bis“ ohne Ende. Liefert die Liste für den Server (leer: `null`) oder den Satz zum ersten Fehler; ob
+// sich zwei Zeilen überschneiden, prüft der Server mit einem eigenen Satz.
+export type CaretakerTaskRow = { task: CaretakerTask; from: string; until: string }
+export function buildCaretakerTasks(rows: readonly CaretakerTaskRow[], start: string): { tasks: CaretakerTaskSpan[] | null } | { problem: string } {
+  const tasks: CaretakerTaskSpan[] = []
+  for (const row of rows) {
+    const from = parseMonthText(row.from)
+    const until = parseMonthText(row.until)
+    if (from.kind === 'invalid') return { problem: `Hauswarttätigkeit „${row.task}“, ab: ${from.text}` }
+    if (until.kind === 'invalid') return { problem: `Hauswarttätigkeit „${row.task}“, bis: ${until.text}` }
+    const first = from.kind === 'month' ? from.key : start.slice(0, 7)
+    if (until.kind === 'month' && until.key < first) return { problem: `Hauswarttätigkeit „${row.task}“: Der Monat „bis“ liegt vor dem Monat „ab“.` }
+    tasks.push({ task: row.task, from: first, ...(until.kind === 'month' ? { until: until.key } : {}) })
+  }
+  return { tasks: tasks.length > 0 ? tasks : null }
 }

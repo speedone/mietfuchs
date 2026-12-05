@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'vitest'
+import { caretakerTenancies, doneByCaretakerHint, showsDoneByCaretaker } from './costForm'
+import type { Tenancy } from './types'
 import { settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo } from './costForm'
 import { OPERATING_PART_LABEL, OPERATING_POWER_KEPT } from '../../shared/operatingPower.ts'
 import { HEATING_PART_OPTIONS, deductionTaxYear, generalChoices, withGeneralChoice, deductionChoiceOf, deductionChoices, itemToForm as itemToFormOf, OPERATING_POWER_OPTIONS, showsDeductionLink, showsOperatingPower, withDeductionChoice, withOperatingPower, buildCostItemBody as buildBody } from './costForm'
@@ -139,7 +141,7 @@ describe('Validierung', () => {
   })
 
   test('Betrag und Beschreibung sind Pflicht', () => {
-    expect(buildCostItemBody(form({ description: '  ' }), UNITS, 2025)).toHaveProperty('error')
+    expect(buildBody(form({ description: '  ' }), UNITS, 2025)).toHaveProperty('error')
     expect(buildCostItemBody(form({ amount: 'abc' }), UNITS, 2025)).toHaveProperty('error')
     expect(buildCostItemBody(form({ amount: '0' }), UNITS, 2025)).toHaveProperty('error')
   })
@@ -1825,5 +1827,41 @@ describe('#690: Schlüssel und Ziel beim Wechsel der Heizperiode', () => {
   test('bei eigener Abrechnung von Anfang an: wie bisher, ein einziges Ziel füllt das leere Feld', () => {
     const r = settleSelfKey({ ...frei, key: 'heatingSystem' as const, participants: null }, true, ['both'], null)
     expect(r.form.heatingTarget).toBe('both')
+  })
+})
+
+// #830, Durchsicht M2: Der Haken „vom Mieter als Hauswart erledigt“ steht nur, wo ein Mieter des Objekts diese Arbeit im
+// Zeitraum selbst erledigt, oder wo er schon gesetzt ist; der Satz darunter nennt, wer nicht mitträgt.
+describe('Vom Mieter als Hauswart erledigt', () => {
+  const units: Unit[] = [{ id: 'u1', propertyId: 'p', name: 'EG', areaM2: 50, participates: true }]
+  const mieter = (over: Partial<Tenancy> = {}): Tenancy => ({
+    id: 't1', unitId: 'u1', tenantName: 'Becker', persons: 1, personHistory: [{ from: '2025-01-01', persons: 1 }], start: '2025-01-01', end: null,
+    prepayments: [], prepaymentOverrides: {}, baseRents: [], ...over,
+  })
+  const year = calendarYearPeriod(2025)
+  test('sichtbar nur mit passender Tätigkeit im Zeitraum', () => {
+    const garten = mieter({ caretakerTasks: [{ task: 'Gartenpflege', from: '2025-07' }] })
+    expect(caretakerTenancies({ category: 'Gartenpflege' }, units, [garten], year)).toEqual([{ tenancyId: 't1', label: 'Becker (EG)' }])
+    expect(caretakerTenancies({ category: 'Gebäudereinigung' }, units, [garten], year)).toEqual([])
+    expect(caretakerTenancies({ category: 'Gartenpflege' }, units, [mieter({ caretakerTasks: [{ task: 'Gartenpflege', from: '2026-01' }] })], year)).toEqual([])
+    expect(caretakerTenancies({ category: 'Gartenpflege' }, units, [mieter()], year)).toEqual([])
+    expect(showsDoneByCaretaker({ category: 'Gartenpflege', doneByCaretaker: false }, [])).toBe(false)
+    expect(showsDoneByCaretaker({ category: 'Gartenpflege', doneByCaretaker: true }, [])).toBe(true)
+    expect(showsDoneByCaretaker({ category: 'Grundsteuer', doneByCaretaker: true }, [])).toBe(false)
+  })
+  test('der Satz nennt den Mieter; ohne Haken warnt er vor Gebühren und Firmen', () => {
+    const found = [{ tenancyId: 't1', label: 'Becker (EG)' }]
+    expect(doneByCaretakerHint({ doneByCaretaker: true }, found)).toMatch(/^Becker \(EG\) trägt diese Position für die Zeit der Hauswarttätigkeit nicht/)
+    expect(doneByCaretakerHint({ doneByCaretaker: false }, found)).toMatch(/Gebühren der Gemeinde/)
+  })
+  test('Gegenprüfung: ein Wechsel der Kostenart nimmt den Haken heraus, auch zwischen zwei Tätigkeiten', () => {
+    const form = { ...EMPTY_ITEM_FORM, id: 'k1', category: 'Gartenpflege', doneByCaretaker: true }
+    expect(withCategory(form, 'Gebäudereinigung', units, []).doneByCaretaker).toBe(false)
+    expect(withCategory(form, 'Gartenpflege', units, []).doneByCaretaker).toBe(true)
+  })
+  test('gesendet nur bei den Kostenarten der Tätigkeiten', () => {
+    const form = { ...EMPTY_ITEM_FORM, category: 'Gartenpflege', description: 'Garten', amount: '100,00', key: 'area' as const, doneByCaretaker: true }
+    expect(buildCostItemBody(form, units, 2025, [])).toMatchObject({ body: { doneByCaretaker: true } })
+    expect(buildBody({ ...form, category: 'Grundsteuer' }, units, 2025, [])).toMatchObject({ body: { doneByCaretaker: false } })
   })
 })

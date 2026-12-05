@@ -31,6 +31,7 @@ import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { roomView, type RoomView } from '../../shared/rooms.ts'
 import { selfActive } from './heating.ts'
 import { soleOutflowYear } from './outflow.ts'
+import { withCaretakerOffsets } from './caretaker.ts'
 import type { Db } from './store.ts'
 
 // Gelesen werden Kennung, Name (für Abrechnung und Warnungen), Wohnfläche und die beiden
@@ -72,6 +73,10 @@ export type SnapshotTenancy = Pick<
   | 'rentDue'
   | 'rentDueDay'
   | 'firstRentAtStart'
+  // Hauswarttätigkeiten (#830): Kostenarten, die der Mieter selbst erledigt (Abrechnung), und die mit der Miete
+  // verrechnete Vergütung (Hinweis der Abrechnung; Mietkonto und Steuer über die Verrechnung in `payments`).
+  | 'caretakerTasks'
+  | 'caretakerFees'
   // Die vereinbarte Kaution, nur für den Hinweis der Steuer auf eine als Miete erfasste Kaution (#312 PR 2, E9).
   | 'depositCents'
   // Heizstaffel und Heizkorrekturen (Heizung PR 5)
@@ -126,6 +131,7 @@ export type SnapshotCostItem = Pick<
   | 'includesWater'
   // Die Umlagevereinbarung je Mietverhältnis (#258): wer die Position laut Vertrag nicht trägt.
   | 'notAgreedTenancyIds'
+  | 'doneByCaretaker'
   | 'namedTenancyIds'
   // Bezugszähler und verteilter Rest (#98): die Berechnung liest ihn bei Positionen nach Verbrauch; fehlend heißt wie bisher.
   | 'meterRest'
@@ -246,7 +252,10 @@ export type SnapshotReading = Pick<Reading, 'meterId' | 'date' | 'value' | 'repl
 // § 366 BGB (rentAllocation.ts, #281) braucht die Kennung als Nachrang beim Sortieren und zum Zusammenlegen der Teile;
 // die Notiz braucht die Berechnung nicht. Die Art (#280) ist optional, fehlend heißt Miete (`isRentPayment` in
 // calc.ts): Die db.json und der eingefrorene Eingang (Stand 0000) kennen sie nicht, ebenso wenig den Monat.
-export type SnapshotPayment = Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents'> & Partial<Pick<Payment, 'kind' | 'designatedMonth'>>
+// `caretakerOffset` (#830): keine erfasste Zahlung, sondern die mit der Miete verrechnete Vergütung für
+// Hauswarttätigkeiten eines Monats, gebildet in `snapshotOfPeriod` (caretaker.ts). Sie tilgt wie eine Mietzahlung mit
+// Monat laut Verwendungszweck, beginnt aber nie die Erfassung des Mietkontos (`recordingStart`).
+export type SnapshotPayment = Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents'> & Partial<Pick<Payment, 'kind' | 'designatedMonth'>> & { caretakerOffset?: true }
 
 // Die abgeschlossene (eingefrorene) Abrechnung des Jahres, eingedampft auf das, was die
 // Berechnung daraus liest: den Eigenanteil selbstgenutzter Wohnungen (als Summe und je Position,
@@ -1293,7 +1302,9 @@ export function snapshotOfPeriod(source: SnapshotSource, period: BillingPeriod, 
     ...(receipted.length > 0 ? { receiptedSources: receipted } : {}),
     meters: source.meters,
     readings: source.readings,
-    payments: source.payments,
+    // Die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten (#830) **nur hier**, wie die Zimmer: Mietkonto,
+    // Steuer, Abrechnungsreife und Auszug lesen so dieselbe Tilgung. Ohne Vergütung dieselbe Liste.
+    payments: withCaretakerOffsets(source.payments, source.tenancies, period),
     closedSettlement: closed
       ? {
           selfUsedShareCents: closed.selfUsedShareCents,

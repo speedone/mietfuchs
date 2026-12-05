@@ -813,6 +813,13 @@
       "when": 1796445704798,
       "tag": "0115_stellplatz",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "6",
+      "when": 1796455816705,
+      "tag": "0116_hauswart",
+      "breakpoints": true
     }
   ]
 }

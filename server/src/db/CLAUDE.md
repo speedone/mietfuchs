@@ -230,6 +230,15 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   die Korrektur bei gleichem Betrag und den Vermerk weg (server/src/CLAUDE.md, Mietkonto). Wandert mit Backup und
   Vorversion; der eingefrorene Eingang und der Validator kennen sie nicht (die db.json kennt keine Wahl). Keine
   Datenanweisung; eine vor dem Schritt mit „Gezahlte ansetzen“ eingetragene Korrektur bleibt beim Wiederöffnen stehen.
+- **Hauswarttätigkeiten des Mieters** (#830, Schritt 0116): `tenancy_caretaker_tasks` (Schlüssel Mietverhältnis, Art
+  und ab-Monat, `until` wahlweise und nie vor `from`, Bedingung auf die drei Arten von `CARETAKER_TASKS`; dass sich zwei
+  Einträge derselben Art nicht überschneiden, prüft die Route), `tenancy_caretaker_fees` (Staffel wie
+  `tenancy_direct_charges`), beide CASCADE mit dem Mietverhältnis, und `cost_item_caretaker` (eine Zeile je als „vom
+  Mieter als Hauswart erledigt“ markierter Kostenposition, CASCADE mit ihr; eine eigene Tabelle statt einer Spalte, weil
+  `cost_items` Bedingungen trägt), drei neue Tabellen in einem Schritt. Gelesen in read.ts nur mit Einträgen (sonst
+  fehlt das Feld, die Golden-Stände bleiben), geschrieben in `writeTenancyChildren` bzw. beim Speichern der Position
+  (ganz ersetzt). Wandern mit Backup und Vorversion; der eingefrorene Eingang, der Validator und der Umstieg kennen sie
+  nicht (die db.json kennt keine Hauswarttätigkeit). Keine Datenanweisung.
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt

@@ -75,7 +75,7 @@ export type AllocationSlice = {
 // Eingabe: Zahlungen nur dieses Mietverhältnisses; die Art filtert die Funktion selbst (fehlend heißt Miete, wie
 // `isRentPayment` in calc.ts). `designatedMonth` ist die Bestimmung des Mieters (Verwendungszweck); gespeichert
 // wird sie erst mit #281, bis dahin fehlt sie.
-export type AllocationPayment = Pick<Payment, 'id' | 'date' | 'amountCents'> & Partial<Pick<Payment, 'kind'>> & { designatedMonth?: string | null }
+export type AllocationPayment = Pick<Payment, 'id' | 'date' | 'amountCents'> & Partial<Pick<Payment, 'kind'>> & { designatedMonth?: string | null; caretakerOffset?: true }
 
 // Was die Tilgung vom Mietverhältnis liest: Zeitraum und Staffeln (SnapshotTenancy erfüllt das).
 export type AllocationTenancy = {
@@ -128,6 +128,9 @@ const COMPONENTS: readonly SollComponent[] = [...CLASS_A, ...CLASS_B]
 const monthIndex = (month: string): number => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1
 const monthAt = (k: number): string => `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`
 const isRent = (p: Pick<AllocationPayment, 'kind'>): boolean => (p.kind ?? 'rent') === 'rent'
+// Eine erfasste Mietzahlung: Miete und keine Verrechnung der Vergütung für Hauswarttätigkeiten (#830, caretaker.ts). Nur
+// sie beginnt die Erfassung und entscheidet über den Dauerauftrag zum Monatsende; getilgt wird mit beiden.
+const isRecordedRent = (p: Pick<AllocationPayment, 'kind' | 'caretakerOffset'>): boolean => isRent(p) && p.caretakerOffset !== true
 const zero = (): MonthSoll => ({ prepayment: 0, heatingPrepayment: 0, baseRent: 0, flatRate: 0, parkingRent: 0 })
 const total = (r: MonthSoll): number => COMPONENTS.reduce((a, c) => a + r[c], 0)
 // Die Forderung eines Monats je Bestandteil: das Monats-Soll, ein negatives als 0. Eine Stelle für Tilgung, Deckung
@@ -153,8 +156,8 @@ const claimOf = (t: AllocationTenancy, month: string): MonthSoll => {
 //
 export type RecordingStart = { start: string; fromPayment: boolean }
 
-export function recordingStart(objectPayments: readonly Pick<AllocationPayment, 'date' | 'kind'>[], year: number): RecordingStart {
-  const first = objectPayments.filter(isRent).reduce<string | null>((a, p) => (a === null || compareText(p.date, a) < 0 ? p.date : a), null)
+export function recordingStart(objectPayments: readonly Pick<AllocationPayment, 'date' | 'kind' | 'caretakerOffset'>[], year: number): RecordingStart {
+  const first = objectPayments.filter(isRecordedRent).reduce<string | null>((a, p) => (a === null || compareText(p.date, a) < 0 ? p.date : a), null)
   return first === null ? { start: `${String(year).padStart(4, '0')}-01-01`, fromPayment: false } : { start: `${first.slice(0, 7)}-01`, fromPayment: true }
 }
 
@@ -174,7 +177,7 @@ const lastDayOf = (month: string): number => new Date(Date.UTC(Number(month.slic
 // Reihenfolge der Zahlungen (#70). `paidOn`: die verschobene erste Zahlung, für den Satz an der Zeile des Mietkontos.
 // Zahlungen ohne `tenancyId` gelten als die des Mietverhältnisses (Tilgung eines einzelnen Mietverhältnisses). Eine
 // Einstellung „geführt ab“ von Hand gibt es nicht; käme sie, ginge sie vor.
-type StartPayment = Pick<AllocationPayment, 'date' | 'kind'> & Partial<Pick<AllocationPayment, 'amountCents' | 'designatedMonth'>> & { tenancyId?: string }
+type StartPayment = Pick<AllocationPayment, 'date' | 'kind'> & Partial<Pick<AllocationPayment, 'amountCents' | 'designatedMonth' | 'caretakerOffset'>> & { tenancyId?: string }
 type StartTenancy = Pick<AllocationTenancy, 'start' | 'contractDate'> & Partial<Pick<AllocationTenancy, 'end' | 'rentDue' | 'rentDueDay'>> & { id?: string }
 
 export function ledgerStartOf(t: StartTenancy, objectPayments: readonly StartPayment[], year: number): { start: string; paidOn?: string } {
@@ -184,7 +187,7 @@ export function ledgerStartOf(t: StartTenancy, objectPayments: readonly StartPay
   const month = base.slice(0, 7)
   const next = `${monthAt(monthIndex(month) + 1)}-01`
   if (t.end != null && compareText(t.end, next) < 0) return { start: base }
-  const own = objectPayments.filter((p) => isRent(p) && (p.tenancyId === undefined || t.id === undefined || p.tenancyId === t.id) && (p.amountCents ?? 1) > 0)
+  const own = objectPayments.filter((p) => isRecordedRent(p) && (p.tenancyId === undefined || t.id === undefined || p.tenancyId === t.id) && (p.amountCents ?? 1) > 0)
   const first = own.reduce<string | null>((a, p) => (a === null || compareText(p.date, a) < 0 ? p.date : a), null)
   if (first === null || first.slice(0, 7) !== month) return { start: base }
   const days = law(estgShortPeriodDays, { period: calendarYearPeriod(Number(next.slice(0, 4))) }, createLawLog())

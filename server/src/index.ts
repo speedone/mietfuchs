@@ -1579,7 +1579,8 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
   }))
   if (!sollOnly) years.add(currentYear)
   // Mietverhältnis und Zahlungen seines Objekts, wie die Tilgung sie liest (für `monthChangesNothing`). Der Schnappschuss
-  // trägt beides vollständig, gleich für welches Jahr.
+  // trägt beides vollständig; die Verrechnung der Hauswartvergütung (#830) aber nur bis Dezember seines Jahres, deshalb
+  // je Mietverhältnis und Jahr, gelesen mit dem Jahr des Umsatzes (Durchsicht S2).
   const allocationOf = new Map<string, { tenancy: Snapshot['tenancies'][number]; payments: Snapshot['payments'] }>()
   const soll = new Map<string, number>()
   const months = new Map<string, NonNullable<RentAccount['month']>>()
@@ -1589,13 +1590,19 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
     for (const year of years) {
       const span = calendarYearPeriod(year)
       const snapshot = snapshotFor(stock, property.id, span)
-      for (const t of snapshot.tenancies) if (!allocationOf.has(t.id)) allocationOf.set(t.id, { tenancy: t, payments: snapshot.payments })
+      for (const t of snapshot.tenancies) allocationOf.set(`${t.id}|${year}`, { tenancy: t, payments: snapshot.payments })
+      // #830, Durchsicht S2: Mit der Vergütung verrechnet überweist der Mieter nur den Rest; der Vorschlag am Betrag
+      // vergleicht mit dem Soll abzüglich der Verrechnung des Monats.
+      const offsets = new Map<string, number>()
+      for (const p of snapshot.payments) {
+        if (p.caretakerOffset === true && typeof p.designatedMonth === 'string') offsets.set(`${p.tenancyId}|${p.designatedMonth}`, (offsets.get(`${p.tenancyId}|${p.designatedMonth}`) ?? 0) + p.amountCents)
+      }
       const statements = sollOnly ? [] : ledgerStatementsOfYear(stock, snapshot, property.id, span)
       const ledger = rentLedger(snapshot, sollOnly ? { asOf } : { asOf, statements })
       for (const row of ledger.rows) {
         for (const m of row.months) {
           const key = `${row.tenancyId}|${year}-${String(m.month).padStart(2, '0')}`
-          soll.set(key, m.sollCents)
+          soll.set(key, m.sollCents - (offsets.get(key) ?? 0))
           // Vor dem Beginn der Erfassung weiß das Mietkonto über den Monat nichts.
           if (m.status !== 'notRecorded') months.set(key, { sollCents: m.sollCents, paidCents: m.paidCents, overdue: m.status === 'open' })
         }
@@ -1626,7 +1633,7 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
       return known ? { ...known, month: months.get(`${tenancyId}|${month}`) ?? null } : null
     },
     monthChangesNothing: (tenancyId, tx, month, pending = []) => {
-      const known = allocationOf.get(tenancyId)
+      const known = allocationOf.get(`${tenancyId}|${tx.bookingDate.slice(0, 4)}`) ?? allocationOf.get(`${tenancyId}|${currentYear}`)
       // Offene Eingänge desselben Lauf als Mietzahlungen ohne Monat; ihre Kennungen liegen zwischen der ersten und der
       // letzten, die monthEffect.ts für den Eingang selbst probiert.
       const planned = pending.map((p, i) => ({ id: `offen-${i}`, tenancyId, date: p.date, amountCents: p.amountCents, kind: 'rent' as const }))
@@ -3138,8 +3145,11 @@ const settlementOf = (stock: Stock, property: string, period: BillingPeriod) => 
   const day = today()
   return onStock(stock, `settlement:${property}:${period.from}:${period.to}:${day}`, () => computeSettlement(snapshotFor(stock, property, period), { asOf: day }))
 }
-const taxReportOf = (stock: Parameters<typeof taxReportFor>[0], property: string, year: number) =>
-  onStock(stock, `tax:${property}:${year}:${today()}`, () => taxReportFor(stock, property, year))
+const taxReportOf = (stock: Parameters<typeof taxReportFor>[0], property: string, year: number) => {
+  // #830, Durchsicht M1: Verrechnungen der Hauswartvergütung nach dem heutigen Tag zählen nicht als Einnahme.
+  const day = today()
+  return onStock(stock, `tax:${property}:${year}:${day}`, () => taxReportFor(stock, property, year, undefined, { asOf: day }))
+}
 
 // Steuer-Übersicht (Hilfe für die Anlage V) im Kalenderjahr: Einnahmen, Werbungskosten, Überschuss.
 // Aus den Abrechnungen, die das Jahr berühren, nach dem Jahr der Zahlung (#208, #255);
@@ -3919,7 +3929,7 @@ app.get('/api/receipts/tax/:year', async (req, res) => {
     // dieselbe Auswahl der Positionen: das Jahr der Zahlung (#208, seit #255 für jedes Objekt über die Teile).
     // Die Teile einmal, für Übersicht und Auswahl (Durchsicht von #255 PR 1, K5).
     const parts = taxPartsFor(whole, propertyId, year)
-    const report = taxReportFor(whole, propertyId, year, parts)
+    const report = taxReportFor(whole, propertyId, year, parts, { asOf: today() })
     const split = new Map(report.expenses.items.map((i) => [i.costItemId, i]))
     const items = taxArchiveItems(stock.costItems, parts)
     // #268 und Heizung PR 19 (N-4): Zeilen der Übersicht ohne Position (Ausgleich beim Betriebsstrom, ausgezahlte

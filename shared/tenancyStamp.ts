@@ -14,8 +14,9 @@ import type { RentEntry, Tenancy } from './types.ts'
 // wenn der gespeicherte Stand eine andere ergibt. Sie steht hier und nicht im Server, weil Browser
 // und Server sie aus demselben Mietverhältnis gleich bilden müssen; eine Spalte für eine Fassung
 // bräuchte eine Migration, die Marke nicht. Erfasst sind genau die Felder, die das Formular ganz
-// ersetzt und die ein anderer Weg ändern kann.
-type StampSource = Pick<Tenancy, 'start' | 'end' | 'prepayments' | 'heatingPrepayments' | 'flatRates' | 'baseRents' | 'personHistory' | 'rentKind' | 'rentIncreaseExcluded'>
+// ersetzt und die ein anderer Weg ändern kann, dazu die Hauswarttätigkeiten (#830), nur wenn gesetzt, damit
+// bestehende Marken gleich bleiben.
+type StampSource = Pick<Tenancy, 'start' | 'end' | 'prepayments' | 'heatingPrepayments' | 'flatRates' | 'baseRents' | 'personHistory' | 'rentKind' | 'rentIncreaseExcluded' | 'caretakerTasks' | 'caretakerFees'>
 
 const schedule = (rows: readonly { from: string; monthlyCents: number }[] | undefined): string[] =>
   (rows ?? []).map((r) => `${r.from}=${r.monthlyCents}`).sort()
@@ -38,5 +39,9 @@ export function tenancyStamp(t: StampSource): string {
     (t.personHistory ?? []).map((p) => `${p.from}=${p.persons}`).sort(),
     // Art der Miete und Ausschluss (#191): nur angehängt, wenn gesetzt.
     ...(t.rentKind !== undefined || t.rentIncreaseExcluded !== undefined ? [t.rentKind ?? null, t.rentIncreaseExcluded ?? null] : []),
+    // Hauswarttätigkeiten und Vergütung (#830): Das Formular ersetzt beide ganz. Nur angehängt, wenn gesetzt.
+    ...((t.caretakerTasks ?? []).length > 0 || (t.caretakerFees ?? []).length > 0
+      ? [(t.caretakerTasks ?? []).map((x) => `${x.task}:${x.from}-${x.until ?? ''}`).sort(), schedule(t.caretakerFees)]
+      : []),
   ])
 }

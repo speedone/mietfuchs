@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CostItem, CostModel, HeatingModel, SelfSupplyKind, DepositEntry, DepositForm, DepositStatementInfo, DepositStatus, HeatingPlant, InterimGapStatus, Meter, MeterType, PaymentListItem, Reading, Settings, Tenancy, Unit, UnitDependents, UnitUsage } from '../types'
+import type { CaretakerTask, CostItem, CostModel, HeatingModel, SelfSupplyKind, DepositEntry, DepositForm, DepositStatementInfo, DepositStatus, HeatingPlant, InterimGapStatus, Meter, MeterType, PaymentListItem, Reading, Settings, Tenancy, Unit, UnitDependents, UnitUsage } from '../types'
 import { servesUnit } from '../../../shared/heatingPeriod.ts'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, METER_TYPE_LABELS, UNIT_USAGE_LABELS, usageOf } from '../types'
 import { everRented } from '../../../shared/unitUsage.ts'
+import { CARETAKER_TASKS } from '../../../shared/caretaker.ts'
 import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, usesSelf, connectionSummary, connectionTypes, setConnected, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, type UnitField, type UnitForm } from '../unitForm'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
@@ -21,7 +22,7 @@ import Field from '../components/Field'
 import { useFormError } from '../components/ErrorSummary'
 import { ibanForSave, ibanToInput, storedIbanInvalid } from '../ibanField'
 import { IBAN_LABELS, normalizeIban } from '../../../shared/iban.ts'
-import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_KIND_OPTIONS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, prepaymentColumn, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule } from '../tenancyModel'
+import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_KIND_OPTIONS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, prepaymentColumn, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule, buildCaretakerTasks, type CaretakerTaskRow } from '../tenancyModel'
 import { useOpenForm, useProperty, withProperty } from '../property'
 import { buildTenantChange, contactForm, defaultStart, EMPTY_NEW_TENANT, INTERIM_FEE_HINT, INTERIM_GAP_OPTIONS, parseMeterValue, successorHeatingNote, tenantChangeProblems, tenantChangeReadingQuestion, type ContactForm, type NewTenantForm, type TenantChangeField } from '../tenantChange'
 import { DEADLINE_SENTENCE, ownAddressWarning } from '../landlord'
@@ -96,6 +97,9 @@ type TenancyForm = ParkingForm & {
   heatingModel: HeatingModel
   // Durchsicht S-2: welche Heizung der Mieter selbst betreibt; '' keine Angabe.
   selfSupplyKind: SelfSupplyKind | ''
+  // #830: Hauswarttätigkeiten des Mieters und die mit der Miete verrechnete Vergütung je Monat
+  caretakerTasks: CaretakerTaskRow[]
+  caretakerFees: { from: string; amount: string }[]
   // Die Marke des Stands, aus dem das Formular gefüllt wurde (Laienprobe B1, shared/tenancyStamp.ts).
   stamp?: string
 }
@@ -118,6 +122,8 @@ const EMPTY_TENANCY_EXTRA = {
   heatingPrepayments: [] as { from: string; amount: string }[],
   // Stellplatz am Mietverhältnis (#829)
   ...parkingFormOf({}),
+  caretakerTasks: [] as CaretakerTaskRow[],
+  caretakerFees: [] as { from: string; amount: string }[],
   rentDue: EMPTY_RENT_DUE,
   rentKind: '' as RentKindChoice,
   rentIncreaseExcluded: '' as ExclusionChoice,
@@ -181,6 +187,11 @@ function tenancyToForm(t: Tenancy): TenancyForm {
       amount: (p.monthlyCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }),
     })),
     ...parkingFormOf(t),
+    caretakerTasks: (t.caretakerTasks ?? []).map((x) => ({ task: x.task, from: scheduleMonthText(x.from), until: x.until === undefined ? '' : scheduleMonthText(x.until) })),
+    caretakerFees: (t.caretakerFees ?? []).map((p) => ({
+      from: scheduleMonthText(p.from),
+      amount: (p.monthlyCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }),
+    })),
     stamp: tenancyStamp(t),
   }
 }
@@ -488,8 +499,15 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     const heat = buildSchedule(tenForm.heatingPrepayments, tenForm.start, 'heatingPrepayment')
     // #829: der Stellplatz, als eigener Posten mit seiner Staffel.
     const parking = parkingBody(tenForm, tenForm.start)
-    const scheduleProblems = [rents, pre, heat, flat, parking].flatMap((r) => ('problems' in r ? r.problems : []))
-    if ('problems' in rents || 'problems' in pre || 'problems' in flat || 'problems' in heat || 'problems' in parking) {
+    // #830: die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten
+    const fee = buildSchedule(tenForm.caretakerFees, tenForm.start, 'caretakerFee')
+    const caretaker = buildCaretakerTasks(tenForm.caretakerTasks, tenForm.start)
+    if ('problem' in caretaker) {
+      toast(caretaker.problem, 'error')
+      return
+    }
+    const scheduleProblems = [rents, pre, heat, flat, parking, fee].flatMap((r) => ('problems' in r ? r.problems : []))
+    if ('problems' in rents || 'problems' in pre || 'problems' in flat || 'problems' in heat || 'problems' in parking || 'problems' in fee) {
       tenErrors.report(scheduleProblems)
       return
     }
@@ -557,6 +575,9 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
       flatRates,
       heatingPrepayments: heating,
       ...parking.body,
+      // #830: ohne Tätigkeit null (entfernt), die Staffel ganz ersetzt
+      caretakerTasks: caretaker.tasks,
+      caretakerFees: fee.schedule,
       // Laienprobe B1: Hat sich der Stand inzwischen geändert, lehnt der Server ab, statt ihn zu ersetzen.
       ...(tenForm.stamp ? { ifUnchanged: tenForm.stamp } : {}),
     })
@@ -1263,6 +1284,52 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                 <Field label="Notiz">
                   <input value={tenForm.notes} onChange={(e) => setTenForm({ ...tenForm, notes: e.target.value })} placeholder="freie Notiz zum Mietverhältnis" />
                 </Field>
+              </div>
+            </details>
+
+            {/* #830: Mieter mit Hauswarttätigkeiten. Kosten dieser Art trägt er nicht (sein Anteil bleibt beim Vermieter);
+                die Vergütung wird mit der Miete verrechnet und zählt im Mietkonto als bezahlt. */}
+            <details className="extra-details" style={{ width: '100%' }} open={tenForm.caretakerTasks.length > 0 || tenForm.caretakerFees.length > 0 || undefined}>
+              <summary>Hauswarttätigkeiten des Mieters (optional)</summary>
+              <div className="field-group">
+                <div className="muted">
+                  Erledigt der Mieter Arbeiten im Haus selbst, trägt er für diese Zeit die Positionen nicht, die Sie bei den
+                  Kosten als „vom Mieter als Hauswart erledigt“ markieren; seinen Anteil tragen Sie, nicht die übrigen Mieter (siehe <Term id="caretakerTenant">Mieter mit Hauswarttätigkeiten</Term>).
+                </div>
+                {/* Durchsicht M3: je Tätigkeit ab wann, wahlweise bis wann; sie wirkt nur für diese Tage. Durchsicht M2: nur an
+                    Positionen, die als vom Mieter erledigt markiert sind. */}
+                {tenForm.caretakerTasks.map((row, i, alle) => (
+                  <div className="staffel-row" key={i}>
+                    <Field label="Tätigkeit">
+                      <select value={row.task} onChange={(e) => setTenForm({ ...tenForm, caretakerTasks: alle.map((x, k) => (k === i ? { ...x, task: CARETAKER_TASKS.find((c) => c.task === e.target.value)?.task ?? x.task } : x)) })}>
+                        {CARETAKER_TASKS.map(({ task, label }) => <option key={task} value={task}>{label}</option>)}
+                      </select>
+                    </Field>
+                    <MonthField label="ab" placeholder="ab Einzug" value={row.from} start={tenForm.start} today={localToday()} onChange={(from) => setTenForm({ ...tenForm, caretakerTasks: alle.map((x, k) => (k === i ? { ...x, from } : x)) })} />
+                    <MonthField label="bis (optional)" placeholder="ohne Ende" value={row.until} start={tenForm.start} today={localToday()} onChange={(until) => setTenForm({ ...tenForm, caretakerTasks: alle.map((x, k) => (k === i ? { ...x, until } : x)) })} />
+                    <button className="icon-btn danger" title="Tätigkeit entfernen" aria-label="Tätigkeit entfernen" onClick={() => setTenForm({ ...tenForm, caretakerTasks: alle.filter((_, k) => k !== i) })}>🗑</button>
+                  </div>
+                ))}
+                <button className="btn small secondary field-add" onClick={() => setTenForm({ ...tenForm, caretakerTasks: [...tenForm.caretakerTasks, { task: CARETAKER_TASKS.find((c) => !tenForm.caretakerTasks.some((x) => x.task === c.task))?.task ?? 'Gebäudereinigung', from: '', until: '' }] })}>+ weitere Tätigkeit</button>
+              </div>
+              <div className="field-group">
+                <div className="field-group-label">Vergütung je Monat, mit der Miete verrechnet - Staffel</div>
+                <div className="muted">
+                  Zählt im Mietkonto als bezahlte Miete. Umgelegt und als Ausgabe gezählt wird sie nur, wenn Sie sie als
+                  Kostenposition „Hauswart“ erfassen. Zahlen Sie die Vergütung getrennt aus, tragen Sie sie hier nicht ein.
+                </div>
+                {(tenForm.caretakerFees.length > 0 ? tenForm.caretakerFees : [{ from: '', amount: '' }]).map((p, i, alle) => (
+                  <div className="staffel-row" key={i}>
+                    <MonthField label={scheduleLabel('caretakerFee')} placeholder={startsSchedule(alle, i) ? 'ab Einzug' : undefined} value={p.from} start={tenForm.start} today={localToday()} {...tenErrors.field(scheduleField('caretakerFee', i, 'from'))} onChange={(from) => setTenForm({ ...tenForm, caretakerFees: alle.map((x, k) => (k === i ? { ...x, from } : x)) })} />
+                    <Field label="Vergütung €/Monat" {...tenErrors.field(scheduleField('caretakerFee', i, 'amount'))}>
+                      <input inputMode="decimal" value={p.amount} placeholder="z. B. 50,00" onChange={(e) => setTenForm({ ...tenForm, caretakerFees: alle.map((x, k) => (k === i ? { ...x, amount: e.target.value } : x)) })} />
+                    </Field>
+                    {alle.length > 1
+                      ? <button className="icon-btn danger" title="Zeile entfernen" aria-label="Zeile entfernen" onClick={() => { tenErrors.clear(); setTenForm({ ...tenForm, caretakerFees: alle.filter((_, k) => k !== i) }) }}>🗑</button>
+                      : <span />}
+                  </div>
+                ))}
+                <button className="btn small secondary field-add" onClick={() => setTenForm({ ...tenForm, caretakerFees: [...(tenForm.caretakerFees.length > 0 ? tenForm.caretakerFees : [{ from: '', amount: '' }]), { from: '', amount: '' }] })}>+ Änderung ab Monat …</button>
               </div>
             </details>
           </div>
