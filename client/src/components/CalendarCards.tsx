@@ -9,6 +9,7 @@ import { useLoad } from '../useLoad'
 import Card from './Card'
 import Field from './Field'
 import LoadGate from './LoadGate'
+import Term from './Term'
 import { useConfirm, useToast } from './feedback'
 
 // Die Datei: ab Werk alle Objekte und ohne Namen. Gewählt wird nur für diesen Download, gespeichert wird nichts.
@@ -19,7 +20,7 @@ export function CalendarFileCard({ propertyId, multipleProperties }: { propertyI
   return (
     <Card title="Termine im Kalender">
       <p className="muted">
-        Alle Termine aus „Demnächst fällig“ der nächsten zwei Jahre als Datei für Ihr Kalenderprogramm: Fristen, Prüfungen und
+        Alle <Term id="calendarFeed">Termine</Term> aus „Demnächst fällig“ der nächsten zwei Jahre als Datei für Ihr Kalenderprogramm: Fristen, Prüfungen und
         eigene Termine, je als ganztägiger Termin. Die Datei ist ein Stand von heute; laufend aktuell bleibt der Kalender mit dem
         Abo in den Einstellungen.
       </p>
@@ -119,7 +120,7 @@ export function CalendarFeedCard() {
     <Card title="Termine im Kalender abonnieren">
       <LoadGate state={state} retry={retry} what="das Kalender-Abo">
         <p className="muted">
-          Mit einer Abo-Adresse holt sich Ihr Kalenderprogramm die Termine aus „Demnächst fällig“ selbst und bleibt aktuell.
+          Mit einer <Term id="calendarFeed">Abo-Adresse</Term> holt sich Ihr Kalenderprogramm die Termine aus „Demnächst fällig“ selbst und bleibt aktuell.
         </p>
         <p className="muted">{FEED_SECRET_TEXT}</p>
         <p className="muted">{reach}</p>

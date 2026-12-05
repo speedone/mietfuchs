@@ -462,6 +462,24 @@ export const GLOSSARY = {
       { heading: 'Versicherung', text: 'Eine Erstattung mindert die Summe zur Grenze (Rn. 67) und die Werbungskosten, wenn Sie sie als Gutschrift auf der Seite Kosten erfassen und mit der Arbeit zum Schaden verknüpfen.' },
     ],
   },
+  // #801, PR 8 (Entwurf 2026-12-04-wartung-design.md, 9.3, 9.4): Kalenderdatei und Abo-Adresse.
+  calendarFeed: {
+    topic: 'operation',
+    title: 'Termine im Kalender',
+    short: 'Die Termine aus „Demnächst fällig“ der nächsten zwei Jahre in Ihrem Kalenderprogramm: als Datei zum Herunterladen (Reiter „Prüfungen“) oder als Abo-Adresse, die sich aktuell hält (Einstellungen). Darin stehen nur Art, Objekt und Wohnung.',
+    points: [
+      'Wer die Abo-Adresse kennt, sieht Ihre Termine ohne Passwort.',
+      'Eine neue Adresse macht die alte ungültig.',
+      'Das Abo funktioniert nur, solange Mietfuchs läuft und erreichbar ist.',
+    ],
+    example: 'Die Abrechnung 2025 muss bis 31.12.2026 zugehen. Im Kalender steht am 31.12.2026 ganztägig „Lindenstraße 5: Abrechnung 2025 versenden (Frist)“, ohne Namen und Beträge.',
+    needed: 'Wenn Sie Fristen und Prüfungen neben Ihren übrigen Terminen sehen wollen. Für die Abrechnung brauchen Sie es nicht.',
+    more: [
+      { heading: 'Namen in der Datei', text: 'Ihr Kalenderprogramm kann die Termine an einen Dienst im Internet weitergeben. Deshalb stehen Namen der Mieter und Notizen eigener Termine nur in der Datei, wenn Sie das beim Herunterladen ankreuzen, und nie in der Abo-Adresse. Beträge stehen nie darin.' },
+      { heading: 'Erreichbarkeit', text: 'Läuft Mietfuchs nur auf diesem Rechner, kann auch nur ein Kalenderprogramm auf diesem Rechner die Adresse abonnieren. Für das Handy muss Mietfuchs im Heimnetz erreichbar sein; außerhalb des Heimnetzes geht es nicht. Ist Mietfuchs beendet, zeigt der Kalender den letzten Stand.' },
+      { heading: 'Erledigte Termine', text: 'Rückt ein wiederkehrender Termin nach „Erledigt“ weiter, erscheint er als neuer Termin; der alte verschwindet beim nächsten Abruf des Abos. Eine heruntergeladene Datei ändert sich nicht; laden Sie sie dann neu.' },
+    ],
+  },
   costsByUnit: {
     topic: 'operation',
     title: 'Kosten je Wohnung',
