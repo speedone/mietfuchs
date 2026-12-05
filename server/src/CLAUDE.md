@@ -517,6 +517,12 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     - `eInvoiceDue` fragt auch, ob der Empfänger Unternehmer ist (Option immer, Stellplatz nach Frage 4).
       `TenancyVatStep.amountsBasis: 'gross'` macht aus „zuzüglich“ „enthalten“ (E21); `PrepaymentInvoicedStep.scope`
       (E27) ist angelegt, noch ohne Leser.
+  - **Datenmodell** (S1-4, Tabellen in db/CLAUDE.md): `Tenancy.vat`, `vatConfirmations`, `prepaymentInvoiced`,
+    `CostItem.inputVatCents`/`inputVatByRate`/`invoiceDate`, `Settings.vatStatus`, am Objekt `ownVatEntity` und
+    `vatStatus`. Der Schnappschuss (`snapshotFor`) löst je Mietverhältnis mit Staffel `vatMonths` auf: `vatTreatmentAt`
+    je Monat des Zeitraums mit der Art der Einheit und dem Status am Ersten (`landlordStatusAt`; ein Objekt mit
+    `ownVatEntity` nimmt seinen, sonst gilt der der Einstellungen, `Stock.landlordVatStatus`). Ohne Staffel fehlt das
+    Feld. Der Mieterwechsel übernimmt keine Angaben zur Umsatzsteuer für den Nachmieter (Stelle 58).
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still

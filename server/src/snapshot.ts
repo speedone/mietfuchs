@@ -17,7 +17,11 @@
 // geschnitten und nicht neu erfunden: Was dort dazukommt, kommt hier nur an, wenn es jemand
 // bewusst aufnimmt.
 
-import type { BillingPeriod, Co2Refund, Co2Statement, CostItem, DegreeDayValue, Equipment, FrozenFuelCarry, FuelDelivery, HeatingEnergy, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MonthlyInfoRow, OperatingPowerCredit, OperatingPowerDeduction, Payment, PeriodKey, PeriodRules, Property, Reading, StockValue, Tenancy, Unit } from '../../shared/types.ts'
+import type { BillingPeriod, Co2Refund, Co2Statement, CostItem, DegreeDayValue, Equipment, FrozenFuelCarry, FuelDelivery, HeatingEnergy, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MonthlyInfoRow, OperatingPowerCredit, OperatingPowerDeduction, Payment, PeriodKey, PeriodRules, Property, Reading, StockValue, Tenancy, Unit, LandlordVatStatus, LandlordVatStep, MonthVat } from '../../shared/types.ts'
+import { vatTreatmentAt } from '../../shared/vat.ts'
+import { kindAt } from '../../shared/unitKind.ts'
+import { monthsBetween } from '../../shared/monthlyInfo.ts'
+import { compareText } from '../../shared/apportion.ts'
 import { calendarPeriod, calendarYearPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, previousPeriod, rulesOf, settlementDeadline, startYearOf } from '../../shared/period.ts'
 import { hasOwnRhythm, heatingPeriodsEndingIn, lineRoot, plantRules, sameFuelLine, settledSeparately, settlementKeyOf, type PlantWay } from '../../shared/heatingPeriod.ts'
 import { isStockEnergy } from '../../shared/fuelStock.ts'
@@ -82,6 +86,9 @@ export type SnapshotTenancy = Pick<
   // Heizstaffel und Heizkorrekturen (Heizung PR 5)
   | 'heatingPrepayments'
   | 'heatingPrepaymentOverrides'
+  // Umsatzsteuer (#316): Staffel und Bestätigungen, aufgelöst zu `vatMonths`.
+  | 'vat'
+  | 'vatConfirmations'
 > & {
   // Das Altformat der Vorauszahlung: ein fester Monatsbetrag statt einer Staffel. Im
   // Datenmodell gibt es das Feld nicht mehr, `load()` in store.ts wandelt es bei jedem
@@ -94,6 +101,10 @@ export type SnapshotTenancy = Pick<
   // #790: offene Vorauszahlungen im Saldo einer abgeschlossenen Abrechnung; nur `snapshotFor` und `heatingSnapshotFor`
   // setzen es (absorbedPrepayments.ts).
   absorbedPrepayments?: readonly AbsorbedPrepayment[]
+  // Umsatzsteuer (#316, S1-4): die Behandlung je Monat des Zeitraums, aufgelöst in `snapshotFor` aus der Staffel des
+  // Mietverhältnisses, der Art der Einheit und dem Status des Vermieters (Objekt mit eigenem Status, sonst
+  // Einstellungen). Nur bei Mietverhältnissen mit Staffel; calc.ts liest keine Einstellungen.
+  vatMonths?: readonly MonthVat[]
 }
 
 // Gelesen werden Kennung, Zeitraum, Kostenart, Beschreibung, Betrag, Schlüssel samt seiner Angaben
@@ -713,7 +724,7 @@ function fuelSnapshotOf(
 // ist er unbekannt.
 // `state` (#334): das Land des Objekts, für den Fälligkeitstag der Miete und den Rückstand im Mietkonto; fehlt es, rechnet
 // das Mietkonto mit dem spätesten Tag aller Länder.
-export type SnapshotProperty = Pick<Property, 'kind' | 'cableBuiltBeforeDec2021'> & Partial<Pick<Property, 'tightMarket' | 'tightMarketFrom' | 'tightMarketTo' | 'state'>>
+export type SnapshotProperty = Pick<Property, 'kind' | 'cableBuiltBeforeDec2021'> & Partial<Pick<Property, 'tightMarket' | 'tightMarketFrom' | 'tightMarketTo' | 'state' | 'ownVatEntity' | 'vatStatus'>>
 
 // Die Sammlungen, aus denen ein Schnappschuss entsteht, ohne die Frage, woher sie kommen. Die
 // JSON-Datei füllt sie über `snapshotFromDb` unten, die Datenbank über `snapshotFromStock` in
@@ -1102,6 +1113,43 @@ export function requireTenancyStarts(tenancies: readonly Pick<Tenancy, 'tenantNa
   }
 }
 
+// Der Status des Vermieters an einem Tag: die Stufe mit dem spätesten Beginn bis dahin, ohne Stufe `none`.
+export function landlordStatusAt(steps: readonly LandlordVatStep[] | undefined, day: string): LandlordVatStatus {
+  let status: LandlordVatStatus = 'none'
+  for (const s of [...(steps ?? [])].sort((a, b) => compareText(a.from, b.from))) {
+    if (s.from > day) break
+    status = s.status
+  }
+  return status
+}
+
+// Die Behandlung je Monat (#316, S1-4) für jedes Mietverhältnis mit Steuerstaffel. Ohne Staffel bleibt das
+// Mietverhältnis, wie es war (kein Feld, die Golden-Stände bleiben). Art der Einheit und Status gelten am Ersten des
+// Monats.
+function withVatMonths<T extends { tenancies: SnapshotTenancy[], units: SnapshotUnit[] }>(
+  narrowed: T,
+  property: { ownVatEntity?: boolean, vatStatus?: readonly LandlordVatStep[] } | undefined,
+  landlord: readonly LandlordVatStep[] | undefined,
+  period: BillingPeriod,
+): T {
+  if (!narrowed.tenancies.some((t) => (t.vat?.length ?? 0) > 0)) return narrowed
+  const steps = property?.ownVatEntity === true ? property.vatStatus : landlord
+  const months = monthsBetween(period.from, period.to)
+  return {
+    ...narrowed,
+    tenancies: narrowed.tenancies.map((t) => {
+      if ((t.vat?.length ?? 0) === 0) return t
+      const unit = narrowed.units.find((u) => u.id === t.unitId)
+      const parent = unit?.parentUnitId ? narrowed.units.find((u) => u.id === unit.parentUnitId) : undefined
+      const vatMonths = months.map((m) => {
+        const first = `${m}-01`
+        return vatTreatmentAt(t, unit ? kindAt(unit, first, parent) : null, landlordStatusAt(steps, first), m)
+      })
+      return { ...t, vatMonths }
+    }),
+  }
+}
+
 export function snapshotFor(
   source: PropertyScopedSource & {
     // `spreadRestYear` (§ 82b Abs. 2 EStDV, #262) liest nur `taxReportFor`; in den Schnappschuss kommt es nicht.
@@ -1126,13 +1174,15 @@ export function snapshotFor(
     co2Refunds?: Co2Refund[]
     // Die Ausstattung (#801, Entwurf 7) für den Schlüssel nach Geräten; sie trägt ihr Objekt.
     equipment?: (SnapshotEquipment & { propertyId: string })[]
+    // Umsatzsteuer (#316): der Status des Vermieters aus den Einstellungen.
+    landlordVatStatus?: readonly LandlordVatStep[]
   } & FuelSource,
   propertyId: string,
   period: BillingPeriod,
 ): Snapshot {
   const found = source.properties?.find((p) => p.id === propertyId)
   const objectRules = rulesOf(found)
-  const narrowed = narrowToProperty(source, propertyId)
+  const narrowed = withVatMonths(narrowToProperty(source, propertyId), found, source.landlordVatStatus, period)
   requireTenancyStarts(narrowed.tenancies, narrowed.units)
   // Heizung PR 16: Contracting rechnet wie Fernwärme (die Naht `asBilledPlant`).
   const plants = withSelfBegin((source.heatingPlants ?? []).filter((p) => p.propertyId === propertyId).map(asBilledPlant),

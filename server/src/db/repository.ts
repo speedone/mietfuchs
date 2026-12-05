@@ -91,6 +91,7 @@ import {
   readings, rentIncreases, settings, tenancies, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads, damages,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
+import { inputVatProblem, readInputVatByRate, readInputVatCents, readInvoiceDate, readLandlordVatSteps, readPrepaymentInvoiced, readTaxIdentifier, readVatConfirmations, readVatSteps, VatDataError, writeLandlordVatStatus, writePropertyVatStatus, writeTenancyVat } from './vatData.ts'
 import { RENT_DATA_TEXTS, RENT_DUE_TEXTS } from './errors.ts'
 import { aiSlotRows, settingsRow } from './write.ts'
 import { guardRoomMeter, guardRoomRecipients, guardRooms, guardRoomsRemoval, guardRoomTenancy, roomCount, roomSplitOf, roomViolations } from './rooms.ts'
@@ -757,6 +758,12 @@ function mergeTenancy(current: Tenancy, body: unknown): Tenancy {
     // Mieterhöhung (#191): Art der Miete und Ausschluss; `null` heißt nicht beantwortet und wird nicht gespeichert.
     ...withValue('rentKind', merged(body, 'rentKind', current.rentKind ?? undefined, rentKindOf)),
     ...withValue('rentIncreaseExcluded', merged(body, 'rentIncreaseExcluded', current.rentIncreaseExcluded ?? undefined, (v) => nullableBoolean(v, '„Schließt der Vertrag Mieterhöhungen aus?“') ?? undefined)),
+    // Umsatzsteuer (#316, S1-4): Staffel, Bestätigungen, Frage 10; `null` oder leer entfernt. Das Kurzzeichen kommt nie
+    // aus dem Rumpf, es entsteht mit der ersten Rechnung.
+    ...withValue('vat', merged(body, 'vat', current.vat, readVatSteps)),
+    ...withValue('vatConfirmations', merged(body, 'vatConfirmations', current.vatConfirmations, readVatConfirmations)),
+    ...withValue('prepaymentInvoiced', merged(body, 'prepaymentInvoiced', current.prepaymentInvoiced, readPrepaymentInvoiced)),
+    ...withValue('code', current.code),
     notes: merged(body, 'notes', current.notes, asOptionalText),
   }
 }
@@ -878,7 +885,18 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
     ...(current.sourceId !== undefined ? { sourceId: current.sourceId } : {}),
     // Die Verteilung nach § 82b EStDV (#262); ob sie hier gewählt werden darf, prüft `requireSpread`.
     ...spreadField(merged(body, 'spreadYears', current.spreadYears, readSpreadYears)),
+    // Umsatzsteuer (#316, S1-4): enthaltene Steuer, je Satz und Rechnungsdatum; ob sie zusammenpassen, prüft
+    // `requireInputVat`. Nur mit Wert, damit eine Position ohne Angabe sich liest wie vorher.
+    ...withValue('inputVatCents', merged(body, 'inputVatCents', current.inputVatCents ?? null, readInputVatCents) ?? undefined),
+    ...withValue('inputVatByRate', merged(body, 'inputVatByRate', current.inputVatByRate ?? null, readInputVatByRate) ?? undefined),
+    ...withValue('invoiceDate', merged(body, 'invoiceDate', current.invoiceDate ?? null, readInvoiceDate) ?? undefined),
   }
+}
+
+// Die enthaltene Steuer einer Position (#316): zwischen 0 und dem Betrag, je Satz mit passender Summe (vatData.ts).
+export function requireInputVat(c: CostItem): void {
+  const problem = inputVatProblem(c.amountCents, { inputVatCents: c.inputVatCents ?? null, inputVatByRate: c.inputVatByRate ?? null, invoiceDate: c.invoiceDate ?? null })
+  if (problem !== null) throw new VatDataError(400, problem)
 }
 
 const roomSplitField = (v: CostItem['roomSplit']): Pick<CostItem, 'roomSplit'> => (v === undefined ? {} : { roomSplit: v })
@@ -2177,6 +2195,7 @@ async function guardCostItem(db: Executor, before: CostItem | null, after: CostI
     if (linked !== '') throw new CrossPropertyError(`„${after.description}“ ist mit ${linked} verknüpft und kann deshalb nicht in ein anderes Objekt wechseln. Nehmen Sie die Position dort erst aus der Arbeit heraus.`)
   }
   requireSourcePartStays(before, after, options)
+  requireInputVat(after)
   // Der Zeitraum (#208) muss zum Objekt gehören, bei einer Heizposition mit eigener Heizperiode zur
   // Anlage (Heizung PR 5). `year` ohne `period` schickt nur ein alter Tab.
   const heating = after.heatingPlantId ? await heatingRulesOf(db, after.heatingPlantId) : null
@@ -3073,6 +3092,14 @@ function mergeProperty(current: Property, body: unknown): Property {
     // Hinweis zur 15-%-Grenze (#261, #801 PR 7): leer heißt nicht eingetragen.
     buildingAcquisitionCostCents: merged(body, 'buildingAcquisitionCostCents', current.buildingAcquisitionCostCents ?? null, buildingCostOf),
     acquisitionWarnPercent: merged(body, 'acquisitionWarnPercent', current.acquisitionWarnPercent ?? null, warnPercentOf),
+    // Umsatzsteuer (#316, S1-4): Steuernummer und USt-IdNr. am Objekt (`null`: die der Einstellungen), eigener Status.
+    // Die Stufen des eigenen Status stehen in `property_vat_status` (`writeOwnVatStatus`); das Kurzzeichen kommt nie
+    // aus dem Rumpf.
+    taxNumber: merged(body, 'taxNumber', current.taxNumber ?? null, (v) => readTaxIdentifier(v, 'Die Steuernummer')),
+    vatId: merged(body, 'vatId', current.vatId ?? null, (v) => readTaxIdentifier(v, 'Die USt-IdNr.')),
+    ...(merged(body, 'ownVatEntity', current.ownVatEntity === true, (v) => v === true) ? { ownVatEntity: true } : {}),
+    ...withValue('vatStatus', merged(body, 'vatStatus', current.vatStatus, readLandlordVatSteps)),
+    ...withValue('code', current.code),
   }
   // Die Geltung gehört nur zu „ja“; „nein“ und „unbekannt“ nehmen sie mit (Bedingung
   // properties_tight_market_dates_valid).
@@ -3136,8 +3163,13 @@ async function findProperty(db: Database, id: string): Promise<Property | undefi
   return (await readProperties(db)).find((p) => p.id === id)
 }
 
+// Die Spalten eines Objekts; der eigene Status steht in seiner Tabelle.
+const propertyRow = ({ vatStatus: _status, ...rest }: Property) => ({ ...rest, ownVatEntity: rest.ownVatEntity === true ? true : null, taxNumber: rest.taxNumber ?? null, vatId: rest.vatId ?? null, code: rest.code ?? null })
+
 export async function createProperty(db: Database, id: string, body: unknown): Promise<Property> {
-  await db.insert(properties).values(mergeProperty(emptyProperty(id), body))
+  const next = mergeProperty(emptyProperty(id), body)
+  await db.insert(properties).values(propertyRow(next))
+  await writePropertyVatStatus(db, id, next.vatStatus ?? [])
   const gespeichert = await findProperty(db, id)
   if (!gespeichert) throw new Error('Das Objekt ist nach dem Anlegen nicht auffindbar.')
   return gespeichert
@@ -3148,9 +3180,10 @@ export async function updateProperty(db: Database, id: string, body: unknown): P
   if (!current) return null
   const merged = mergeProperty(current, body)
   requireUnchanged(`Das Objekt „${current.name}“`, current, merged, body)
-  const { id: _id, ...rest } = merged
+  const { id: _id, ...rest } = propertyRow(merged)
   await requireSpreadRest(db, id, current.spreadRestYear ?? null, rest.spreadRestYear ?? null, body)
   await db.update(properties).set(rest).where(eq(properties.id, id))
+  if (has(body, 'vatStatus')) await writePropertyVatStatus(db, id, merged.vatStatus ?? [])
   return (await findProperty(db, id)) ?? null
 }
 
@@ -3289,6 +3322,7 @@ const tenancyRow = (t: Tenancy) => ({
   firstRentAtStart: t.firstRentAtStart === true ? true : null,
   rentKind: t.rentKind ?? null,
   rentIncreaseExcluded: t.rentIncreaseExcluded ?? null,
+  code: t.code ?? null,
 })
 const costItemRow = (c: CostItem) => ({
   id: c.id, propertyId: c.propertyId, period: c.period, category: c.category, description: c.description, vendor: orNull(c.vendor),
@@ -3308,6 +3342,9 @@ const costItemRow = (c: CostItem) => ({
   spreadYears: orNull(c.spreadYears),
   roomSplit: c.key === 'meter' ? orNull(c.roomSplit) : null,
   includesWater: c.includesWater === true && allowsIncludesWater(c) ? true : null,
+  inputVatCents: c.inputVatCents ?? null,
+  inputVatByRate: c.inputVatByRate != null && c.inputVatCents != null ? JSON.stringify(c.inputVatByRate) : null,
+  invoiceDate: c.invoiceDate ?? null,
 })
 const meterRow = (m: Meter) => ({
   id: m.id, propertyId: m.propertyId, name: m.name, unitId: m.unitId, type: m.type, meterNumber: orNull(m.meterNumber), unit: m.unit,
@@ -3333,6 +3370,8 @@ const paymentRow = (p: Payment) => ({
 // in anderer Reihenfolge keine Änderung und keinen Eintrag im Verlauf.
 const byFrom = <T extends { from: string }>(entries: readonly T[]): T[] => entries.slice().sort((a, b) => compareText(a.from, b.from))
 async function writeTenancyChildren(db: Executor, t: Tenancy): Promise<void> {
+  // Umsatzsteuer (#316): Staffel, Bestätigungen, Frage 10.
+  await writeTenancyVat(db, t)
   await db.delete(personHistory).where(eq(personHistory.tenancyId, t.id))
   await db.delete(prepayments).where(eq(prepayments.tenancyId, t.id))
   await db.delete(tenancyDirectCharges).where(eq(tenancyDirectCharges.tenancyId, t.id))
@@ -4099,7 +4138,10 @@ export async function changeTenant(
     if (has(nachmieterRumpf, 'unitId') && raw(nachmieterRumpf, 'unitId') !== current.unitId) {
       throw new CrossPropertyError('Beim Mieterwechsel zieht der neue Mieter in dieselbe Wohnung. Bitte laden Sie die Seite neu.')
     }
-    nachmieter = mergeTenancy(emptyTenancy(nextId()), { ...Object(nachmieterRumpf), unitId: current.unitId, end: null })
+    // Die Angaben zur Umsatzsteuer gehören zum Vertrag des Vormieters (#316, Stelle 58): Der Nachmieter beginnt ohne sie,
+    // auch wenn ein Formular sie mitschickt; sie werden für ihn neu beantwortet.
+    const { vat: _vat, vatConfirmations: _confirmations, prepaymentInvoiced: _invoiced, ...ohneSteuer } = Object(nachmieterRumpf) as Record<string, unknown>
+    nachmieter = mergeTenancy(emptyTenancy(nextId()), { ...ohneSteuer, unitId: current.unitId, end: null })
     if (!isIsoDate(nachmieter.start) || nachmieter.start <= end) {
       throw new TenantChangeError(400, 'Der Einzug des neuen Mieters muss ein gültiges Datum nach dem Auszug sein.')
     }
@@ -4153,6 +4195,8 @@ export async function writeSettingsIn(tx: Executor, settingsToStore: MigratedSet
   await tx.delete(settings)
   await tx.insert(settings).values(settingsRow(settingsToStore))
   await tx.insert(aiSlots).values(aiSlotRows(settingsToStore.ai))
+  // Umsatzsteuer (#316): der Status des Vermieters ab Tag, ganz ersetzt wie jede Staffel.
+  await writeLandlordVatStatus(tx, settingsToStore.vatStatus ?? [])
 }
 
 // ---------- Die abgeschlossene Abrechnung ----------

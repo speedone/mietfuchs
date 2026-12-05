@@ -30,7 +30,7 @@
 // Die Vorschau trägt `kind: 'journal'`. Geht ein Stand Schritt für Schritt nicht, aber liegt er als Sicherung vor, nimmt
 // die Route stattdessen die Vorschau mit `kind: 'snapshot'` (snapshotPreview.ts, `snapshotFallback` in index.ts).
 
-import { keepLocked, keptLockedNote, lockedRows } from '../retention.ts'
+import { keepLockedRows, type KeptLocked, keptNotes, lockedRows } from '../retention.ts'
 import { createHash } from 'node:crypto'
 import { gte, inArray, sql } from 'drizzle-orm'
 import type { Database, Executor } from './client.ts'
@@ -371,7 +371,7 @@ async function stockProblems(db: Executor): Promise<string[]> {
   return out
 }
 
-async function applyRange(db: Executor, range: Range, dataDir: string): Promise<FilePlan & { keptLocked: number }> {
+async function applyRange(db: Executor, range: Range, dataDir: string): Promise<FilePlan & { keptLocked: KeptLocked }> {
   const before = await referencedFiles(db)
   await db.run(sql`PRAGMA defer_foreign_keys = ON`)
   const rows = range.groups.flatMap((g) => range.rows.get(g.id) ?? []).sort((a, b) => b.id - a.id)
@@ -380,7 +380,7 @@ async function applyRange(db: Executor, range: Range, dataDir: string): Promise<
   const locked = await lockedRows(db)
   for (const row of rows) await inverse(db, row)
   await restoreConsent(db, consent)
-  const keptLocked = await keepLocked(db, locked)
+  const keptLocked = await keepLockedRows(db, locked)
   const problems = await stockProblems(db)
   if (problems.length > 0) {
     throw new RevertRefused(`Nach dem Rücksprung stimmte der Bestand nicht; deshalb ist nichts geändert. ${problems.slice(0, 3).join(' ')}`)
@@ -397,8 +397,8 @@ async function applyRange(db: Executor, range: Range, dataDir: string): Promise<
 }
 
 class Rollback extends Error {
-  readonly plan: FilePlan & { keptLocked: number }
-  constructor(plan: FilePlan & { keptLocked: number }) {
+  readonly plan: FilePlan & { keptLocked: KeptLocked }
+  constructor(plan: FilePlan & { keptLocked: KeptLocked }) {
     super('Probelauf')
     this.plan = plan
   }
@@ -431,7 +431,7 @@ export async function previewRevert(
   if (!plan) return null
   const refusals = [...plan.refusals]
   let files = { restore: 0, trash: 0 }
-  let keptLocked = 0
+  let keptLocked: KeptLocked = { documents: 0, invoices: 0 }
   if (refusals.length === 0) {
     try {
       await db.transaction(async (tx) => {
@@ -455,7 +455,7 @@ export async function previewRevert(
     changes: plan.entries.reduce((sum, e) => sum + e.rows, 0),
     refusals,
     files,
-    notes: [CONSENT_NOTE, ...(keptLocked > 0 ? [keptLockedNote(keptLocked)] : [])],
+    notes: [CONSENT_NOTE, ...keptNotes(keptLocked)],
     frozen: plan.frozen,
     token: plan.token,
   }

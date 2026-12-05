@@ -147,10 +147,36 @@ const TABLE_LABELS: Record<string, string> = {
   property_letter_designs: 'Briefpapier (Objekt)',
   work_cost_items: 'Kostenposition einer Arbeit',
   damages: 'Schaden',
+  // Umsatzsteuer (#316, S1-4)
+  vat_status: 'Status zur Umsatzsteuer',
+  property_vat_status: 'Status zur Umsatzsteuer (Objekt)',
+  tenancy_vat: 'Umsatzsteuer des Mietverhältnisses',
+  tenancy_vat_confirmations: 'Bestätigung der Nutzung',
+  tenancy_prepayment_invoiced: 'Rechnung über die Vorauszahlungen',
+  issued_invoices: 'Ausgestellte Rechnung',
 }
 
 // Die Beschriftungen der Felder, wie sie in den Formularen stehen.
 const FIELD_LABELS: Record<string, string> = {
+  // Umsatzsteuer (#316, S1-4), wie in den Formularen
+  tax_number: 'Steuernummer',
+  vat_id: 'USt-IdNr.',
+  own_vat_entity: 'Eigener Status zur Umsatzsteuer',
+  input_vat_cents: 'Enthaltene Umsatzsteuer',
+  input_vat_by_rate: 'Umsatzsteuer je Satz',
+  treatment: 'Behandlung',
+  on_top: 'Umsatzsteuer zuzüglich',
+  amounts_basis: 'Beträge erfasst',
+  opted_area_m2: 'Fläche mit Option',
+  end_reason: 'Grund für das Ende',
+  approved_on: 'Zustimmung des Finanzamts am',
+  confirmed_on: 'Bestätigt am',
+  code: 'Kurzzeichen',
+  answer: 'Antwort',
+  number: 'Rechnungsnummer',
+  issued_at: 'Ausgestellt am',
+  corrects: 'Berichtigt Rechnung',
+  e_invoice: 'E-Rechnung',
   // Schäden (#801, PR 7), wie im Fenster „Schaden“; dazu der Verweis an Arbeit und Dokument
   damage_id: 'Zum Schaden',
   noticed_on: 'Bemerkt am',

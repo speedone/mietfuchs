@@ -109,7 +109,8 @@ import { planTaxDocuments, takesUnassignedDocuments } from './taxDocuments.ts'
 import { raiseSerialCounter, serialFloor } from './db/serials.ts'
 import { planArchiveZip, viewOf, type ArchiveView } from './archiveZip.ts'
 import type { ArchiveInput } from '../../shared/archiveTree.ts'
-import { clearLockedPending, keepLocked, keepLockedPending, keptLockedNote, type LockedRow, lockedRows, readLockedPending } from './retention.ts'
+import { VatDataError } from './db/vatData.ts'
+import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
 import { DutySettingError, lastDoneOfBody, listDutySettings, recordLastDone, saveDutySetting } from './db/dutySettings.ts'
 import { isEquipmentKind } from '../../shared/equipment.ts'
@@ -5104,24 +5105,24 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
 // Gelesen und zugleich als Datei abgelegt (`keepLockedPending`, Gegenprüfung S-A): Lässt sich der eingespielte Stand
 // nicht gleich öffnen, übernimmt der nächste Start sie (`keepLockedAtStart`). Lässt sich die Datei nicht schreiben,
 // wird nicht eingespielt.
-async function lockedNow(): Promise<LockedRow[]> {
-  let now: LockedRow[] = []
+async function lockedNow(): Promise<LockedRows> {
+  let now: LockedRows = NO_LOCKED_ROWS
   try {
     const current = stockDatabase()
-    now = current ? await current.read((db) => lockedRows(db, today())) : []
+    now = current ? await current.read((db) => lockedRows(db, today())) : NO_LOCKED_ROWS
   } catch (err) {
     console.error(`Gesperrte Dokumente ließen sich vor dem Einspielen nicht lesen: ${messageOf(err)}`)
   }
   return keepLockedPending(DATA_DIR, now)
 }
-async function keepLockedAfter(locked: readonly LockedRow[]): Promise<string[]> {
-  if (locked.length === 0) return []
+async function keepLockedAfter(locked: LockedRows): Promise<string[]> {
+  if (lockedCount(locked) === 0) return []
   try {
     const restored = database
     if (!restored) return []
-    const kept = await restored.write((db) => keepLocked(db, locked))
+    const kept = await restored.write((db) => keepLockedRows(db, locked))
     clearLockedPending(DATA_DIR)
-    return kept > 0 ? [keptLockedNote(kept)] : []
+    return keptNotes(kept)
   } catch (err) {
     return [`Dokumente in der Aufbewahrungsfrist ließen sich nach dem Einspielen nicht übernehmen: ${messageOf(err)}`]
   }
@@ -6642,6 +6643,8 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   // Dokumentenablage (#802): Löschen in der weichen Aufbewahrung fragt nach (`retained`).
   if (err instanceof DocumentError) return res.status(err.status).json({ error: err.message, ...(err.retained ? { retained: true } : {}) })
   if (err instanceof FolderError) return res.status(err.status).json({ error: err.message, ...(err.subjectChange ? { subjectChange: err.subjectChange } : {}) })
+  // Umsatzsteuer (#316): bei einer Rückfrage mit Liste (E6).
+  if (err instanceof VatDataError) return res.status(err.status).json({ error: err.message, ...(err.details ?? {}) })
   if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
   if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {

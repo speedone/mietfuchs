@@ -26,6 +26,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   durch den Vermieter nur mit Zustimmung des Finanzamts, § 14c Abs. 1 UStG). Die neue Anleitung „Haus mit Laden, Praxis
   oder Büro“ zeigt den heutigen Weg für ein gemischt genutztes Haus. Mietfuchs stellt weiterhin keine Rechnung mit
   Umsatzsteuer und keine E-Rechnung aus; das steht dort ausdrücklich.
+- Umsatzsteuer, Datenmodell ([#316](https://github.com/speedone/mietfuchs/issues/316)): Mietfuchs kann die Angaben zur
+  Umsatzsteuer jetzt speichern: am Mietverhältnis die Steuer ab einem Monat mit Bestätigung je Jahr, in den Einstellungen
+  und am Objekt den eigenen Status, an der Kostenposition die enthaltene Umsatzsteuer und das Rechnungsdatum. Ausgestellte
+  Rechnungen kommen in ein Archiv, das sich nur ergänzen lässt; Rückgängig, Backup, Vorversion und Umzug holen eine
+  Rechnung in der Aufbewahrungsfrist zurück, wie sie ausgestellt wurde. Ohne diese Angaben rechnet alles wie bisher.
 - Ausstattung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Neue Seite „Ausstattung & Wartung“ unter
   „Einrichten“. Je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“, jede Wohnung) steht, was
   eingebaut ist: Art (darunter „Bad/Sanitär“, „Küche“, „Feuerstätte/Ofen“), Anzahl, „Eingebaut seit“ (ein Jahr genügt), Hersteller, Modell, Zustand, Eigentum (gekauft, gemietet, vom Mieter eingebaut), Zuständigkeit und bei Heizung,

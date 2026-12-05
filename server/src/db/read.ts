@@ -19,7 +19,7 @@
 
 import { isSpreadYears } from '../../../shared/spread.ts'
 import { asc, eq, sql } from 'drizzle-orm'
-import type { AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, Settings, Tenancy, Unit } from '../../../shared/types.ts'
+import type { LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatByRate, VatConfirmation, AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, Settings, Tenancy, Unit } from '../../../shared/types.ts'
 import { readLawOverrides } from './lawOverrides.ts'
 import { asBrowserId } from '../browser.ts'
 import { periodKey } from '../../../shared/period.ts'
@@ -34,6 +34,7 @@ import {
   aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemContract, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, meters, payments,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, tenancyCaretakerTasks, tenancyCaretakerFees, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
   interimReadingGaps, heatingEstimates, heatingMonthlyInfo,
+  propertyVatStatus, tenancyPrepaymentInvoiced, tenancyVat, tenancyVatConfirmations, vatStatus,
 } from './schema.ts'
 
 // Eine abgeschlossene Abrechnung, wie sie in der Datenbank steht. `settlement` bleibt
@@ -89,6 +90,9 @@ export type Stock = SnapshotSource & {
   payments: Payment[]
   closedSettlements: StoredClosedSettlement[]
   closedHeatingSettlements: StoredClosedHeatingSettlement[]
+  // Umsatzsteuer (#316): der Status des Vermieters aus den Einstellungen (ein Objekt mit eigenem Status trägt seinen am
+  // Objekt); aufgelöst im Schnappschuss.
+  landlordVatStatus?: LandlordVatStep[]
   // Die Ausstattung, soweit die Berechnung sie liest (#801, Schlüssel nach Geräten); fehlt sie, gibt es keine.
   equipment?: (SnapshotEquipment & { propertyId: string })[]
   settings: MigratedSettings
@@ -129,6 +133,8 @@ export async function readProperties(db: Executor): Promise<Property[]> {
   // Die Wechsel aufsteigend nach Monat, nicht nach Anlage: shared/period.ts verlangt sie so.
   const changeRows = await db.select().from(periodChanges).orderBy(periodChanges.fromMonth)
   const changes = groupBy(changeRows, (r) => r.propertyId, (r) => r.fromMonth)
+  // Umsatzsteuer (#316): der eigene Status eines Objekts ab Tag, nur mit Zeilen.
+  const ownStatus = groupBy(await db.select().from(propertyVatStatus).orderBy(asc(propertyVatStatus.propertyId), asc(propertyVatStatus.from)), (r) => r.propertyId, (r): LandlordVatStep => ({ from: r.from, status: r.status }))
   return rows.map((p) => ({
     id: p.id,
     name: p.name,
@@ -168,6 +174,12 @@ export async function readProperties(db: Executor): Promise<Property[]> {
     ...(p.archivedOn !== null ? { archivedOn: p.archivedOn } : {}),
     ...(p.archiveReason !== null ? { archiveReason: p.archiveReason } : {}),
     ...(p.saleContractOn !== null ? { saleContractOn: p.saleContractOn } : {}),
+    // Umsatzsteuer (#316): nur mit Angabe, damit ein Objekt ohne sich liest wie vorher.
+    ...(p.taxNumber !== null ? { taxNumber: p.taxNumber } : {}),
+    ...(p.vatId !== null ? { vatId: p.vatId } : {}),
+    ...(p.ownVatEntity === true ? { ownVatEntity: true } : {}),
+    ...(ownStatus.has(p.id) ? { vatStatus: ownStatus.get(p.id) } : {}),
+    ...(p.code !== null ? { code: p.code } : {}),
     // Der Rhythmus (#208). Immer mitgeliefert, damit niemand ihn erraten muss.
     periodRules: { startMonth: p.periodStartMonth, changes: changes.get(p.id) ?? [] },
   }))
@@ -244,6 +256,16 @@ export async function readTenancies(db: Executor): Promise<Tenancy[]> {
   const parkingSchedule = groupBy(await db.select().from(parkingRents).orderBy(asc(parkingRents.tenancyId), asc(parkingRents.from)), (r) => r.tenancyId, (r) => ({ from: r.from, monthlyCents: r.monthlyCents }))
   // Hauswarttätigkeiten und ihre Vergütung (#830), nur mit Einträgen: Ein Mietverhältnis ohne liest sich wie vorher.
   const caretakerTasks = groupBy(await db.select().from(tenancyCaretakerTasks).orderBy(asc(tenancyCaretakerTasks.tenancyId), asc(tenancyCaretakerTasks.task), asc(tenancyCaretakerTasks.from)), (r) => r.tenancyId, (r) => ({ task: r.task, from: r.from, ...(r.until === null ? {} : { until: r.until }) }))
+  // Umsatzsteuer (#316): Staffel, Bestätigungen und Frage 10, nur mit Zeilen; ein Mietverhältnis ohne liest sich wie vorher.
+  const vatSteps = groupBy(await db.select().from(tenancyVat).orderBy(asc(tenancyVat.tenancyId), asc(tenancyVat.from)), (r) => r.tenancyId, (r): TenancyVatStep => ({
+    from: r.from, treatment: r.treatment, onTop: r.onTop, amountsBasis: r.amountsBasis, optedAreaM2: r.optedAreaM2, endReason: r.endReason, consentOn: r.consentOn,
+  }))
+  const vatConfirmations = groupBy(await db.select().from(tenancyVatConfirmations).orderBy(asc(tenancyVatConfirmations.tenancyId), asc(tenancyVatConfirmations.year)), (r) => r.tenancyId, (r): VatConfirmation => ({
+    year: r.year, answer: r.answer, areaM2: r.areaM2, confirmedOn: r.confirmedOn,
+  }))
+  const prepaymentInvoiced = groupBy(await db.select().from(tenancyPrepaymentInvoiced).orderBy(asc(tenancyPrepaymentInvoiced.tenancyId), asc(tenancyPrepaymentInvoiced.scope), asc(tenancyPrepaymentInvoiced.from)), (r) => r.tenancyId, (r): PrepaymentInvoicedStep => ({
+    from: r.from, answer: r.answer, ...(r.scope === 'heating' ? { scope: 'heating' as const } : {}),
+  }))
   const caretakerFees = groupBy(await db.select().from(tenancyCaretakerFees).orderBy(asc(tenancyCaretakerFees.tenancyId), asc(tenancyCaretakerFees.from)), (r) => r.tenancyId, (r) => ({ from: r.from, monthlyCents: r.monthlyCents }))
   // Art und Indexwert der Stufe (#191) nur mit Angabe: Eine Staffel ohne liest sich wie vor den Spalten.
   const rents = groupBy(baseRentRows, (r) => r.tenancyId, (r): RentEntry => ({
@@ -313,6 +335,11 @@ export async function readTenancies(db: Executor): Promise<Tenancy[]> {
     // Mieterhöhung (#191): nur mit Angabe, fehlend heißt nicht beantwortet.
     ...(t.rentKind !== null ? { rentKind: t.rentKind } : {}),
     ...(t.rentIncreaseExcluded !== null ? { rentIncreaseExcluded: t.rentIncreaseExcluded } : {}),
+    // Umsatzsteuer (#316): nur mit Angabe.
+    ...(vatSteps.has(t.id) ? { vat: vatSteps.get(t.id) } : {}),
+    ...(vatConfirmations.has(t.id) ? { vatConfirmations: vatConfirmations.get(t.id) } : {}),
+    ...(prepaymentInvoiced.has(t.id) ? { prepaymentInvoiced: prepaymentInvoiced.get(t.id) } : {}),
+    ...(t.code !== null ? { code: t.code } : {}),
     notes: orUndefined(t.notes),
   }))
 }
@@ -428,6 +455,10 @@ export async function readCostItems(db: Executor): Promise<CostItem[]> {
       ...(c.operatingPowerReported !== null ? { operatingPowerReported: c.operatingPowerReported } : {}),
       // Sammelbetrag des Messdienstes (#704), nur mit der Angabe.
       ...(c.includesWater === true ? { includesWater: true } : {}),
+      // Umsatzsteuer (#316): nur mit Angabe, damit eine Position ohne sich liest wie vorher.
+      ...(c.inputVatCents !== null ? { inputVatCents: c.inputVatCents } : {}),
+      ...inputVatByRateOf(c.inputVatByRate),
+      ...(c.invoiceDate !== null ? { invoiceDate: c.invoiceDate } : {}),
       // Die aufgeteilte Rechnung (#455), ebenso nur, wenn es sie gibt.
       ...(c.sourceId !== null ? { sourceId: c.sourceId } : {}),
     }
@@ -744,7 +775,9 @@ async function readEquipmentForStock(db: Executor): Promise<(SnapshotEquipment &
 }
 
 async function readWholeStock(db: Executor): Promise<Stock> {
+  const landlordVatStatus = await readLandlordVatStatus(db)
   return {
+    ...(landlordVatStatus.length > 0 ? { landlordVatStatus } : {}),
     properties: await readProperties(db),
     units: await readUnits(db),
     tenancies: await readTenancies(db),
@@ -840,7 +873,37 @@ export async function readSettings(db: Executor): Promise<MigratedSettings> {
     ...(row.updateDismissed == null ? {} : { updateDismissed: row.updateDismissed }),
     ...(row.desktopHintDismissed == null ? {} : { desktopHintDismissed: row.desktopHintDismissed }),
     ...(openWith === null ? {} : { openWith }),
+    // Umsatzsteuer (#316): nur mit Angabe; ohne Stufe gilt `none`, das bisherige Verhalten.
+    ...(row.taxNumber == null ? {} : { taxNumber: row.taxNumber }),
+    ...(row.vatId == null ? {} : { vatId: row.vatId }),
+    ...await landlordVatStatusPart(db),
     ai,
   }
   return { ...stored, ai }
+}
+
+// Der Status des Vermieters ab Tag (#316, Einstellungen), nach Tag; ohne Zeile fehlt das Feld.
+export async function readLandlordVatStatus(db: Executor): Promise<LandlordVatStep[]> {
+  return (await db.select().from(vatStatus).orderBy(asc(vatStatus.from))).map((r) => ({ from: r.from, status: r.status }))
+}
+async function landlordVatStatusPart(db: Executor): Promise<{ vatStatus?: LandlordVatStep[] }> {
+  const steps = await readLandlordVatStatus(db)
+  return steps.length > 0 ? { vatStatus: steps } : {}
+}
+
+// Die enthaltene Steuer je Satz (#316) aus ihrer JSON-Spalte; unlesbar heißt keine Aufteilung (die Summe bleibt in
+// `inputVatCents`).
+function inputVatByRateOf(raw: string | null): { inputVatByRate?: VatByRate[] } {
+  if (raw === null) return {}
+  let parsed: unknown
+  try { parsed = JSON.parse(raw) } catch { return {} }
+  if (!Array.isArray(parsed)) return {}
+  const rows = parsed.flatMap((x): VatByRate[] => {
+    if (typeof x !== 'object' || x === null) return []
+    const r = x as Record<string, unknown>
+    return typeof r.rate === 'number' && typeof r.netCents === 'number' && typeof r.vatCents === 'number'
+      ? [{ rate: r.rate, included: r.included === true, netCents: r.netCents, vatCents: r.vatCents }]
+      : []
+  })
+  return rows.length > 0 ? { inputVatByRate: rows } : {}
 }

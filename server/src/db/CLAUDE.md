@@ -300,6 +300,29 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   `units` neu für die Bedingung `units_kind_known`, getrennt, weil eine neue CHECK den Neubau erzwingt. Keine
   Datenanweisung: Ein alter Bestand liest sich ohne Art. Journal (Bereich `units`), Rücksprung, Backup und Vorversion
   kennen die Tabelle; der eingefrorene Eingang, der Validator und der Umstieg nicht.
+- **Umsatzsteuer** (#316, Schritte 0128 und 0129, [vatData.ts](vatData.ts), [issuedInvoices.ts](issuedInvoices.ts)): 0128
+  legt `vat_status` (Status des Vermieters ab Tag, Einstellungen; `from` ist der Schlüssel, zwei Stufen am selben Tag
+  gibt es nicht, E23), `property_vat_status` (Objekt mit eigenem Status, CASCADE), `tenancy_vat` (Steuerstaffel je
+  Mietverhältnis ab Monat, `amounts_basis` mit Voreinstellung `gross`: Bis zum bestätigten Umstieg sind die Beträge brutto
+  erfasst, E21), `tenancy_vat_confirmations` (Frage 3 je Jahr), `tenancy_prepayment_invoiced` (Frage 10 je Umfang `all`
+  bzw. `heating` ab Monat, E27; alle drei CASCADE mit dem Mietverhältnis) und `issued_invoices` an, dazu Steuernummer und
+  USt-IdNr. an `settings` und `properties`, `properties.own_vat_entity`, `properties.code` und `tenancies.code`
+  (Kurzzeichen der Rechnungsnummer, eindeutig, entstehen erst mit der ersten Rechnung) und an `cost_items`
+  `input_vat_cents`, `input_vat_by_rate` (JSON) und `invoice_date`. 0129 baut `cost_items`, `properties` und `tenancies`
+  neu für die Bedingungen (Steuer zwischen 0 und dem Betrag, bei einer Gutschrift spiegelbildlich; je Satz nur mit Summe;
+  Kurzzeichen aus vier Zeichen `[A-Z2-9]`), getrennt wie 0126/0127. Keine Datenanweisung: Ein Bestand ohne Umsatzsteuer
+  liest sich wie vorher (read.ts setzt jedes Feld nur mit Wert). Die Angaben prüft vatData.ts beim Speichern (400 mit
+  Satz; „nur ein Teil der Räume“ noch nicht, E4); dass die Teile je Satz die Summe ergeben, prüft `requireInputVat`.
+  **Das Archiv der ausgestellten Rechnungen** (`issued_invoices`, E8/E9) ist nur anfügbar: issuedInvoices.ts kennt kein
+  UPDATE und kein DELETE, eine Berichtigung ist eine neue Zeile der Art `K` mit `corrects` (Bedingung). Ohne
+  Fremdschlüssel (eine Rechnung bleibt, auch wenn Mietverhältnis oder Objekt gelöscht werden; eine verschobene Wohnung
+  lässt ihre Zeilen, wie sie ausgestellt wurden, `crossPropertyViolations` übergeht die Tabelle). Jede Zeile trägt
+  `retentionLock(Ausstellung)`; die Tabelle steht in `LOCKED_TABLES` (server/src/retention.ts): Rücksprung, Backup,
+  Vorversion und Umzug holen eine gesperrte Zeile ganz zurück, wie sie war. Die Sperrliste `gesperrt-vor-restore.json`
+  steht seitdem je Tabelle (`{ documents, issued_invoices }`), eine reine Liste aus 0.22 wird als Dokumente gelesen.
+  Journal (Status `settings`, Mietverhältnis `units`, Archiv `settlements`), Rücksprung, Backup und Vorversion kennen alle
+  Tabellen; der eingefrorene Eingang und der Umstieg nicht. Der Validator lehnt in einer db.json eine unbekannte
+  Behandlung und Steuer je Satz ohne passende Summe ab (eine db.json kennt die Angaben sonst nicht).
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt

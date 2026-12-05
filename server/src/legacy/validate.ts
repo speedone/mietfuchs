@@ -502,7 +502,42 @@ function checkTenancies(c: Collector, tenancies: Collection, units: Collection, 
     fields.optionalNumber('depositCents', 'Kaution', { cents: true })
     fields.optionalOneOf('depositStatus', 'Stand der Kaution', DEPOSIT_STATUS)
     fields.optionalText('notes', 'Notiz')
+    checkTenancyVat(c, entry, where)
   })
+}
+
+// Umsatzsteuer (#316, S1-4): Eine db.json kennt die Angaben nicht; steht doch eine Steuerstaffel darin (von Hand
+// bearbeitet), muss jede Stufe eine bekannte Behandlung tragen. Eine unbekannte gäbe es beim Übernehmen nicht, und ob
+// der Mieter Steuer schuldet, wäre still verloren. Die Werte sind die von #316 (nicht im eingefrorenen Schema, das sie
+// nicht kennt).
+const V0_VAT_TREATMENTS = ['exempt', 'parking', 'opted'] as const
+function checkTenancyVat(c: Collector, tenancy: unknown, where: string): void {
+  const raw = fieldOf(tenancy, 'vat')
+  if (raw === undefined || raw === null) return
+  if (!Array.isArray(raw)) {
+    problem(c, where, `Bei der Umsatzsteuer steht ${kindOf(raw)}. Erwartet wird eine Staffel mit je einem Monat und der Behandlung.`)
+    return
+  }
+  raw.forEach((step, i) => {
+    const treatment = fieldOf(step, 'treatment')
+    if (!V0_VAT_TREATMENTS.some((t) => t === treatment)) {
+      problem(c, `${where}, Umsatzsteuer Stufe ${i + 1}`, `„${short(String(treatment))}“ ist keine bekannte Behandlung der Umsatzsteuer (steuerfrei, Stellplatz oder Option). Ob der Mieter Umsatzsteuer schuldet, ließe sich nicht übernehmen.`)
+    }
+  })
+}
+
+// Die enthaltene Steuer einer Kostenposition (#316, S1-4), falls eine db.json sie trägt: Die Teile je Satz müssen die
+// Summe ergeben, sonst wäre unklar, welche Zahl gilt.
+function checkInputVat(c: Collector, item: unknown, where: string): void {
+  const cents = fieldOf(item, 'inputVatCents')
+  const byRate = fieldOf(item, 'inputVatByRate')
+  if (byRate === undefined || byRate === null) return
+  if (!Array.isArray(byRate) || typeof cents !== 'number') {
+    problem(c, where, 'Die Umsatzsteuer je Satz ist unlesbar oder steht ohne die enthaltene Umsatzsteuer da.')
+    return
+  }
+  const sum = byRate.reduce((s: number, r: unknown) => s + (typeof fieldOf(r, 'vatCents') === 'number' ? Number(fieldOf(r, 'vatCents')) : NaN), 0)
+  if (sum !== cents) problem(c, where, 'Die Umsatzsteuer je Satz ergibt zusammen nicht die enthaltene Umsatzsteuer. Welche Zahl gilt, ließe sich nicht entscheiden.')
 }
 
 // Die tatsächlich gezahlte Vorauszahlung eines Jahres: nach Jahr geschlüsselt, nicht nach Datum.
@@ -565,6 +600,7 @@ function checkCostItems(c: Collector, costItems: Collection, units: Collection, 
     }
 
     checkShares(c, entry, where, units, unitIds)
+    checkInputVat(c, entry, where)
   })
 }
 

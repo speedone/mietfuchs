@@ -655,6 +655,11 @@ const PAGE_SCAN = 200
 // (Wächter in journal.test.ts), sonst fiele sie aus jedem Filter heraus.
 export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   properties: 'settings', period_changes: 'settings', settings: 'settings', ai_slots: 'settings', law_overrides: 'settings',
+  // Umsatzsteuer (#316, S1-4): Status in den Einstellungen und am Objekt, die Angaben am Mietverhältnis, das Archiv der
+  // ausgestellten Rechnungen (entsteht mit dem Abschluss).
+  vat_status: 'settings', property_vat_status: 'settings',
+  tenancy_vat: 'units', tenancy_vat_confirmations: 'units', tenancy_prepayment_invoiced: 'units',
+  issued_invoices: 'settlements',
   units: 'units', tenancies: 'units', person_history: 'units', prepayments: 'units', flat_rates: 'units',
   tenancy_direct_charges: 'units', tenancy_parking: 'units', parking_rents: 'units', tenancy_caretaker_tasks: 'units', tenancy_caretaker_fees: 'units', base_rents: 'units', rent_increases: 'units', prepayment_overrides: 'units', prepayment_paid_choices: 'settlements', unit_no_connection: 'units',
   unit_local_rents: 'units', unit_usage_changes: 'units', unit_kind_changes: 'units',
