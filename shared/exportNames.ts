@@ -7,6 +7,7 @@
 // die Nummer macht jeden Namen eindeutig. Die Datei selbst bleibt unverändert, in der App heißt sie weiter nach Titel.
 import { DOCUMENT_KIND_LABELS, formatSerial } from './documents.ts'
 import type { ArchiveEntry } from './archiveTree.ts'
+import type { DocumentKind, StoredDocument } from './types.ts'
 
 export const EXPORT_PATH_MAX = 199
 
@@ -78,4 +79,40 @@ export function inventoryRows(items: { entry: ArchiveEntry, subject: string, pla
       place,
     ]),
   ]
+}
+
+// Gliederung nach Art (Steuer-ZIP und Sichten, 7.2): Dauerunterlagen zuerst, dann nach Art.
+export const PERMANENT_FOLDER = '00 Dauerunterlagen'
+export const NO_PROPERTY_FOLDER = 'Ohne Objekt'
+const CONTRACT_LIKE: readonly string[] = ['mietvertrag', 'nachtrag', 'kuendigung', 'stellplatzvertrag', 'kaufvertrag', 'grundbuch', 'teilungserklaerung', 'darlehen', 'versicherung', 'energieausweis']
+const PROOF_LIKE: readonly string[] = ['foto', 'pruefnachweis', 'zustellnachweis', 'kautionsnachweis', 'uebergabeprotokoll']
+export function kindFolder(kind: DocumentKind, permanent: boolean): string {
+  if (permanent) return PERMANENT_FOLDER
+  if (kind === 'bescheid') return 'Bescheide'
+  if (kind === 'rechnung' || kind === 'e-rechnung' || kind === 'dauerrechnung') return 'Rechnungen'
+  if (kind === 'abrechnung') return 'Abrechnungen'
+  if (CONTRACT_LIKE.includes(kind)) return 'Verträge'
+  if (PROOF_LIKE.includes(kind)) return 'Fotos und Nachweise'
+  return 'Weitere Dokumente'
+}
+
+export type SubjectContext = {
+  tenancies: readonly { id: string, unitId: string, tenantName: string }[]
+  units: readonly { id: string, name: string }[]
+  // Eigentumswohnung: „Gemeinschaft“ statt „Haus“
+  community?: boolean
+}
+const surname = (name: string): string => name.trim().split(/\s+/).at(-1) ?? ''
+
+// Bezug im Namen (7.2): „Haus“ bzw. „Gemeinschaft“, die Wohnung, beim Mietverhältnis Wohnung und Nachname; ohne Objekt
+// „Ohne Objekt“. Mieternamen stehen nur hier und im Inhaltsverzeichnis, nie in `subjectLabel`.
+export function documentSubject(d: Pick<StoredDocument, 'propertyId' | 'unitId' | 'tenancyId'>, ctx: SubjectContext): string {
+  if (d.propertyId === null) return NO_PROPERTY_FOLDER
+  const house = ctx.community ? 'Gemeinschaft' : 'Haus'
+  const tenancy = d.tenancyId === null ? undefined : ctx.tenancies.find((t) => t.id === d.tenancyId)
+  const unitId = tenancy?.unitId ?? d.unitId
+  const unit = unitId === null ? undefined : ctx.units.find((u) => u.id === unitId)
+  if (!unit) return house
+  const name = tenancy ? surname(tenancy.tenantName) : ''
+  return name ? `${unit.name} ${name}` : unit.name
 }

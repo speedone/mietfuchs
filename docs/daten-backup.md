@@ -228,18 +228,23 @@ Das ZIP enthält die Belege in einem Ordner je Gruppe der Anlage V und zwei CSV-
 kann sich mit Ankündigung im Changelog ändern**, etwa wenn ein neuer Vordruck der Anlage V eine weitere
 Spalte verlangt; eine Fassungsnummer tragen sie nicht.
 
-Mit Dokumenten (Seite „Dokumente“) kommen zwei Ordner und eine dritte CSV-Datei dazu, nur für Dokumente mit dem Haken
-„In „Belege für die Steuer“ mitnehmen“ und nur des gewählten Objekts:
+Mit Dokumenten (Seite „Dokumente“) kommen Ordner nach Art und eine dritte CSV-Datei dazu, nur für Dokumente mit dem
+Haken „In „Belege für die Steuer“ mitnehmen“, des gewählten Objekts und aus eigenen Ordnern ohne Objekt (dort jeweils im
+Unterordner `Ohne Objekt/`):
 
-- `Verträge/`: Mietvertrag, Nachtrag, Kündigung und Stellplatzvertrag jedes Mietverhältnisses, das im Jahr besteht,
-  gleich welches Datum das Dokument trägt. Ein Vertrag ohne Mietverhältnis zählt nach seinem Datum.
-- `Weitere Dokumente/`: die übrigen Dokumente mit Datum im Jahr.
+- `00 Dauerunterlagen/`: was „gilt dauerhaft“ trägt und im Jahr gilt: Mietvertrag, Nachtrag, Kündigung und
+  Stellplatzvertrag jedes Mietverhältnisses, das im Jahr besteht, gleich welches Datum das Dokument trägt; Kaufvertrag,
+  Darlehen, Versicherung, Energieausweis und Ähnliches ab ihrem Datum bis „gültig bis“. Ein Vertrag ohne
+  Mietverhältnis zählt nach seinem Datum.
+- `Bescheide/`, `Rechnungen/`, `Abrechnungen/`, `Verträge/`, `Fotos und Nachweise/`, `Weitere Dokumente/`: die
+  übrigen Dokumente mit Datum im Jahr nach ihrer Art.
 - `Dokumente.csv`, eine Zeile je Dokument, auch für eine Notiz (sie hat keine Datei, die letzte Spalte bleibt leer):
 
-`Art;Datum;Titel;Bezug;Dateiname`
+`Nummer;Art;Datum;Titel;Bezug;Dauerunterlage;Dateiname`
 
-Der Bezug nennt Objekt, Wohnung oder Mietverhältnis ohne Mieternamen, der Dateiname den Pfad im ZIP. Die Datei nennt
-`<Datum> <Titel>` mit der Endung des Originals. Ordnernamen und Spalten gelten wie die der übrigen CSV-Dateien.
+Der Bezug nennt Objekt, Wohnung oder Mietverhältnis ohne Mieternamen, der Dateiname den Pfad im ZIP. Die Datei heißt
+`<Datum> <Art> - <Bezug> - <Titel> [<Nummer>]` mit der Endung des Originals; beim Mietverhältnis nennt der Bezug
+Wohnung und Nachnamen. Ordnernamen und Spalten gelten wie die der übrigen CSV-Dateien.
 
 `Übersicht.csv`, eine Zeile je Position:
 

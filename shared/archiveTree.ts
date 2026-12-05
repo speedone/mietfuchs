@@ -118,7 +118,7 @@ function uploadAnchor(items: ArchiveInput['costItems'], input: ArchiveInput): Fo
 
 const isLocked = (d: Pick<StoredDocument, 'lockedUntil'>, today: string): boolean => d.lockedUntil !== null && d.lockedUntil >= today
 
-function documentEntry(d: StoredDocument, today: string): ArchiveEntry {
+export function documentEntry(d: StoredDocument, today: string): ArchiveEntry {
   return {
     source: 'document', id: d.id, serial: d.serial, date: d.date, kind: d.kind, title: d.title, amountCents: null, costItemId: null,
     generated: d.generatedRef !== null, locked: isLocked(d, today), retainUntil: d.retainUntil, permanent: d.permanent,

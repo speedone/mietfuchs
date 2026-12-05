@@ -229,14 +229,15 @@ test('Dokumente: kommen ins Steuer-ZIP, außer der Haken ist aus (11.5)', async 
     await upload(s, { kind: 'foto', date: '2025-01-10', tenancyId: tenancy.id, title: 'Foto' }, [PDF, 'f.pdf'])
     const zip = new AdmZip(Buffer.from(await (await fetch(`${s.base}/api/receipts/tax/2025`)).arrayBuffer()))
     const names = zip.getEntries().map((e) => e.entryName)
-    assert.ok(names.includes('Verträge/2021-02-15 Mietvertrag.pdf'), names.join(', '))
-    assert.ok(names.includes('Weitere Dokumente/2025-01-10 Police.pdf'), names.join(', '))
+    assert.ok(names.some((n) => /^00 Dauerunterlagen\/2021-02-15 Mietvertrag - 1\. OG \S+ \[\d{4}\]\.pdf$/.test(n)), names.join(', '))
+    assert.ok(names.some((n) => /^00 Dauerunterlagen\/2025-01-10 Versicherung - 1\. OG \S+ - Police \[\d{4}\]\.pdf$/.test(n)), names.join(', '))
     assert.ok(!names.some((n) => n.includes('Foto')), names.join(', '))
     const csv = zip.getEntry('Dokumente.csv')?.getData().toString('utf8') ?? assert.fail('Dokumente.csv fehlt')
-    assert.match(csv, /^\uFEFFArt;Datum;Titel;Bezug;Dateiname\r\nMietvertrag;15\.02\.2021;Mietvertrag;Mietverhältnis Wohnung 1\. OG, ab 01\.03\.2021;/)
-    assert.doesNotMatch(csv, /Mustermann/, 'ohne Mieternamen')
+    assert.match(csv, /^\uFEFFNummer;Art;Datum;Titel;Bezug;Dauerunterlage;Dateiname\r\n\d{4};Mietvertrag;15\.02\.2021;Mietvertrag;Mietverhältnis Wohnung 1\. OG, ab 01\.03\.2021;ja;/)
+    // Der Bezug in Worten bleibt ohne Mieternamen; der Name der Datei nennt ihn (Entwurf 7.2).
+    for (const line of csv.split('\r\n')) assert.doesNotMatch(line.split(';')[4] ?? '', /Mustermann/, 'Bezug ohne Mieternamen')
     const without = new AdmZip(Buffer.from(await (await fetch(`${s.base}/api/receipts/tax/2025?documents=0`)).arrayBuffer()))
-    assert.ok(!without.getEntries().some((e) => e.entryName.startsWith('Verträge/') || e.entryName === 'Dokumente.csv'))
+    assert.ok(!without.getEntries().some((e) => e.entryName.startsWith('00 Dauerunterlagen/') || e.entryName === 'Dokumente.csv'))
   } finally {
     s.stop()
   }

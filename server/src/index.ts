@@ -106,6 +106,8 @@ import { CALENDAR_HORIZON_DAYS, calendarText, type CalendarEntry } from './calen
 import { backupStatus, createBackupMark } from './backupMark.ts'
 import { writable } from './paths.ts'
 import { planTaxDocuments } from './taxDocuments.ts'
+import { planArchiveZip, viewOf, type ArchiveView } from './archiveZip.ts'
+import type { ArchiveInput } from '../../shared/archiveTree.ts'
 import { clearLockedPending, keepLocked, keepLockedPending, keptLockedNote, type LockedRow, lockedRows, readLockedPending } from './retention.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
 import { DutySettingError, lastDoneOfBody, listDutySettings, recordLastDone, saveDutySetting } from './db/dutySettings.ts'
@@ -1964,6 +1966,37 @@ app.put('/api/uploads/:file/place', async (req, res) => {
   if (!info) return res.status(404).json({ error: 'Datei nicht gefunden' })
   res.json(info)
 })
+// ZIP der Unterlagen (#802, Entwurf 5.3, 5.4, 7.2; archiveZip.ts): `?node=` ein Knoten des Baums (shared/archiveTree.ts),
+// `?view=year:JJJJ|kind:<Art>|category:<Kostenart>` eine Sicht über alle Objekte. Installationsweit, nur lesend.
+app.get('/api/archive/zip', async (req, res) => {
+  const node = typeof req.query.node === 'string' && req.query.node !== '' ? req.query.node : null
+  const view = node === null ? viewOf(req.query.view) : null
+  if (node === null && view === null) return res.status(400).json({ error: 'Bitte wählen Sie einen Ordner oder eine Sicht.' })
+  const plan = await readData(async (db) => {
+    const properties = await listProperties(db)
+    const whole = await readStock(db)
+    const perProperty = async <T>(list: (db: Executor, propertyId: string) => Promise<T[]>): Promise<T[]> => (await Promise.all(properties.map((p) => list(db, p.id)))).flat()
+    const links = await uploadLinks(db)
+    const input: ArchiveInput = {
+      properties, units: whole.units, tenancies: whole.tenancies, costItems: whole.costItems,
+      equipment: await perProperty(listEquipment), damages: await perProperty(listDamages), works: await perProperty(listWorks),
+      folders: await readFolders(db), documents: await allDocuments(db), uploads: describeFolder(UPLOAD_DIR, await uploadRows(db)),
+      uploadLinks: Object.fromEntries([...links].map(([file, l]) => [file, l.bookedItemIds])),
+    }
+    return planArchiveZip(input, today(), node !== null ? { node } : { view: view as ArchiveView })
+  })
+  if (!plan) return res.status(404).json({ error: 'Diesen Ordner gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
+  const out = createZip()
+  for (const { zipPath, source, file } of plan.files) {
+    const full = source === 'upload' ? path.join(UPLOAD_DIR, path.basename(file)) : documentPath(DATA_DIR, file)
+    if (full && fs.existsSync(full)) out.addBufferFile(full, zipPath)
+  }
+  for (const { zipPath, text } of plan.notes) out.zip.addBuffer(Buffer.from(text, 'utf8'), zipPath)
+  out.zip.addBuffer(Buffer.from(plan.csv, 'utf8'), '00 Inhaltsverzeichnis.csv')
+  res.set('Content-Disposition', `attachment; filename="unterlagen.zip"; filename*=UTF-8''${encodeURIComponent('unterlagen.zip')}`)
+  await sendZip(res, out)
+})
+
 // ---------- Ausstattung (#801, PR 3) ----------
 // Regeln in db/equipment.ts; `PUT` ergänzt nach Anwesenheit des Schlüssels, `ifUnchanged` wie überall.
 app.get('/api/equipment', async (req, res) => {
@@ -4411,7 +4444,7 @@ app.get('/api/receipts/tax/:year', async (req, res) => {
     const sourceParts = partsBySource(stock.costItems)
     // #312 PR 3: das Zugeflossene je Mietverhältnis aus derselben Steuerübersicht, für `Einnahmen.csv`.
     const income = { year: report.year, income: report.income }
-    const documentPlan = withDocuments ? planTaxDocuments(await allDocuments(db), whole.tenancies, propertyId, year) : { files: [], csv: null }
+    const documentPlan = withDocuments ? planTaxDocuments(await allDocuments(db), { tenancies: whole.tenancies, units: whole.units, community: property?.kind === 'etw' }, propertyId, year) : { files: [], csv: null }
     return { items, property, rows: await uploadRows(db), links: await uploadLinks(db), split, derived, sourceParts, income, documentPlan }
   })
   const booked = new Map<string, string[]>()
