@@ -175,6 +175,22 @@ test('Arbeiten: Gerät in eine andere Wohnung, Arbeit an anderen Ort: Arbeiten u
   })
 })
 
+test('Arbeiten im Verlauf: Tag deutsch, Gerät und Arbeit eines Dokuments mit Namen', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const alarm = await post<Equipment>(s, '/api/equipment', { kind: 'elevator', quantity: 1 })
+    const work = await post<WorkEntry>(s, '/api/works', { equipmentId: alarm.id, kind: 'repair', doneOn: '2026-06-01' })
+    const [workEntry] = await journalOf(s, '?limit=1')
+    assert.match(workEntry?.title ?? '', /01\.06\.2026/)
+    assert.doesNotMatch(workEntry?.title ?? '', /2026-06-01/)
+    await post<StoredDocument>(s, '/api/documents', { kind: 'notiz', date: '2026-06-01', text: 'Protokoll', workId: work.id })
+    const [docEntry] = await journalOf(s, '?limit=1')
+    const detail = await s.api<{ changes: { table: string, refs: Record<string, string> }[] }>(`/api/journal/${docEntry?.id}`)
+    const refs = detail.changes.find((c) => c.table === 'documents')?.refs ?? assert.fail('keine Zeile des Dokuments')
+    assert.equal(refs[`equipment_id=${alarm.id}`], alarm.label)
+    assert.match(refs[`work_id=${work.id}`] ?? '', /01\.06\.2026/)
+  })
+})
+
 test('Kosten je Wohnung: Zuordnung je Einheit, Erhaltung getrennt, davon aus Arbeiten; Summe gleich Steuerbericht; CSV', async () => {
   await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
     const eg = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })
