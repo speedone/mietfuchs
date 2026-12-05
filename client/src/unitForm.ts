@@ -254,11 +254,16 @@ export function unitDeleteMessage(deps: UnitDependents | null, more?: { depositE
   const direct = deps.directCostItems > 0
     ? ` ${deps.directCostItems === 1 ? '1 direkt zugeordnete Kostenposition bleibt' : `${deps.directCostItems} direkt zugeordnete Kostenpositionen bleiben`} erhalten; ihren Betrag trägt danach der Vermieter.`
     : ''
+  // #802: Dokumente fallen nicht mit, sie bleiben am Objekt (Fremdschlüssel SET NULL, Bezug in Worten bleibt).
+  const docs = deps.documents ?? 0
+  const documents = docs > 0
+    ? ` ${docs === 1 ? '1 Dokument der Wohnung oder ihrer Mietverhältnisse bleibt' : `${docs} Dokumente der Wohnung und ihrer Mietverhältnisse bleiben`} erhalten, danach am Objekt ohne Wohnung.`
+    : ''
   const ledger = more !== undefined && deps.payments > 0 ? ' Mietkonto und Steuerübersicht zeigen diese Zahlungen danach nicht mehr, auch für frühere Jahre.' : ''
   const closed = more !== undefined && more.closed.length > 0
     ? ` Ein Mietverhältnis der Wohnung steht in einer abgeschlossenen Abrechnung (zuletzt ${andList([...more.closed])}); sie bleibt, wie sie ist, führt Wohnung und Mieter aber nicht mehr, sobald Sie sie wieder öffnen.`
     : ''
-  return `${head}${direct}${ledger}${closed} ${DELETE_UNDO}`
+  return `${head}${direct}${documents}${ledger}${closed} ${DELETE_UNDO}`
 }
 
 // Rechnungen einer Etagenheizung sperren das Löschen der Wohnung (Integrationsdurchsicht S1, Regel in

@@ -217,6 +217,9 @@ const SHIPPED: readonly string[] = [
   'lbo.smoke-alarm.ST|||{"norm":"§ 47 Abs. 4 BauO LSA","rooms":"Schlafräume und Kinderzimmer sowie Flure, über die Rettungswege aus Aufenthaltsräumen führen; auf Verlangen mit optischen Signalen für gehörlose Menschen","operation":null}',
   'lbo.smoke-alarm.SH|||{"norm":"§ 48 Abs. 4 LBO","rooms":"Schlafräume und Kinderzimmer sowie Flure, über die Rettungswege von Aufenthaltsräumen führen","operation":null}',
   'lbo.smoke-alarm.TH|||{"norm":"§ 51 Abs. 4 ThürBO","rooms":"Schlafräume und Kinderzimmer sowie Flure, die zu Aufenthaltsräumen führen","operation":null}',
+  // Löschsperre der Dokumente (#802)
+  'ustg.invoice-retention-years||2013-12-31|10',
+  'ustg.invoice-retention-years|2014-01-01||8',
 ]
 
 const current = (): string[] =>

@@ -1056,6 +1056,40 @@ Cockpit und Hinweis der Steuer.
   Lexikon „Einbehalt“, kein Vorschlag und keine Frist für den Einbehalt, und die mit der Kaution verrechnete
   Nachzahlung steht in der Zeile der Abrechnung.
 
+## Dokumente (#802, #192)
+
+Entwurf: Abschnitt 11 von docs/superpowers/specs/2026-12-04-wartung-design.md. Regeln, die Server und Oberfläche teilen
+(Arten, Grenzen, Sperre, Beschriftungen), in [shared/documents.ts](../../shared/documents.ts); Dateien in
+[documents.ts](documents.ts), Zeilen in [db/documents.ts](db/documents.ts), Sperre in [retention.ts](retention.ts),
+Steuer-ZIP in [taxDocuments.ts](taxDocuments.ts); Oberfläche client/src/documentForm.ts, pages/Dokumente.tsx,
+components/TenancyFileDrawer.tsx (Akte).
+
+- **Tabelle `documents`** (Schritt 0117), Bezug Objekt, Wohnung oder Mietverhältnis mit dem Bezug in Worten
+  (`subjectLabel`, ohne Mieternamen, beim Ablegen gesetzt, `resolveSubject`). Ein Dokument ist **nie ein Beleg**: keine
+  Verbindung zu `uploads`, Kosten oder Auswertungen. Die Arten der Umsatzsteuer (`rechnung`, `e-rechnung`,
+  `dauerrechnung`) stehen in der Liste, angenommen werden in 0.22 nur `OFFERED_DOCUMENT_KINDS`.
+- **Datei** in `dokumente/` unter einem Namen, den der Server vergibt (`documentFileName`: 16 Hex der Kennung, dann der
+  bereinigte Name), bis 25 MB, keine Datei mit Skript (`refusesDocumentType`). Ausgeliefert nur, was eine Zeile nennt,
+  PDF und Bilder zum Ansehen, sonst als Download, immer `nosniff` und `sandbox`. Eine Notiz hat keine Datei (`text`
+  bis 4.000 Zeichen).
+- **Routen** `GET /api/documents?property=&tenancy=&unit=` (mit `unit` auch die Dokumente seiner Mietverhältnisse),
+  `POST /api/documents` (Formular mit `file` oder JSON für eine Notiz), `PUT`/`DELETE /api/documents/:id` (in
+  `RECORD_ROUTES`), `GET /api/documents/:id/file`. Löschen legt die Datei in den Papierkorb (`dokumente`); bei weicher
+  Aufbewahrung (`retain_until`) verlangt es `?confirm=1`.
+- **Harte Sperre** (`locked_until` ≥ heute, § 14b UStG; in 0.22 setzt sie nur ein Test): Löschen und Ändern lehnt die
+  Route ab (nur der Bezug darf sich ändern), der Rücksprung stellt gesperrte Zeilen danach wieder her (`keepLocked` in
+  `applyRange`), Einspielen (Backup, Sicherung, Umzug) übernimmt sie aus dem bisherigen Stand. Lässt sich der eingespielte Stand erst beim nächsten Start öffnen, liegen die gesperrten Zeilen bis dahin in
+  `gesperrt-vor-restore.json` im Datenordner, und der Start übernimmt sie (`keepLockedPending`). Die Umsatzsteuer (#316)
+  setzt sie über `retentionLock`.
+- **Wohnung verschieben** nimmt ihre Dokumente und die ihrer Mietverhältnisse mit (`moveDocumentsWithUnit`);
+  `crossPropertyViolations` prüft `documentViolations`. Ein Objekt mit Dokumenten lässt sich nicht löschen
+  (`propertyContents`); eine gelöschte Wohnung lässt sie am Objekt stehen (`unitDependents.documents`).
+- **Steuer-ZIP** (`planTaxDocuments`): Ordner „Verträge“ (Vertragsarten jedes Mietverhältnisses, das im Jahr besteht),
+  „Weitere Dokumente“ (übrige mit `in_tax_zip` und Datum im Jahr) und `Dokumente.csv`; `documents=0` lässt alles weg.
+  Ordnernamen und Spalten sind vor 1.0 festgelegt (#447).
+- Tests: api-dokumente.test.ts, taxDocuments.test.ts, trash.test.ts, client documentForm.test.ts,
+  pages/Dokumente.test.tsx.
+
 ## Mieterhöhung (#191)
 
 Entwurf [docs/superpowers/specs/2026-11-20-mieterhoehung-design.md](../../docs/superpowers/specs/2026-11-20-mieterhoehung-design.md),

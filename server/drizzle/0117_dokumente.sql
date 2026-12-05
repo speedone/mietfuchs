@@ -1,0 +1,40 @@
+CREATE TABLE `documents` (
+	`id` text PRIMARY KEY NOT NULL,
+	`property_id` text,
+	`unit_id` text,
+	`tenancy_id` text,
+	`subject_label` text NOT NULL,
+	`kind` text NOT NULL,
+	`date` text NOT NULL,
+	`title` text NOT NULL,
+	`file` text,
+	`original_name` text,
+	`mime_type` text,
+	`size_bytes` integer,
+	`sha256` text,
+	`text` text,
+	`issued_invoice_number` text,
+	`locked_until` text,
+	`lock_rule` text,
+	`retain_until` text,
+	`retain_rule` text,
+	`in_tax_zip` integer NOT NULL,
+	`created_at` text NOT NULL,
+	FOREIGN KEY (`property_id`) REFERENCES `properties`(`id`) ON UPDATE no action ON DELETE restrict,
+	FOREIGN KEY (`unit_id`) REFERENCES `units`(`id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`tenancy_id`) REFERENCES `tenancies`(`id`) ON UPDATE no action ON DELETE set null,
+	CONSTRAINT "documents_kind_known" CHECK("kind" IN ('mietvertrag', 'nachtrag', 'kuendigung', 'stellplatzvertrag', 'uebergabeprotokoll', 'schreiben', 'zustellnachweis', 'kautionsnachweis', 'pruefnachweis', 'angebot', 'versicherung', 'foto', 'notiz', 'sonstiges', 'rechnung', 'e-rechnung', 'dauerrechnung')),
+	CONSTRAINT "documents_date_valid" CHECK("date" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+	CONSTRAINT "documents_locked_until_valid" CHECK("locked_until" IS NULL OR "locked_until" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+	CONSTRAINT "documents_retain_until_valid" CHECK("retain_until" IS NULL OR "retain_until" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+	CONSTRAINT "documents_title_valid" CHECK(length(trim("title")) BETWEEN 1 AND 200),
+	CONSTRAINT "documents_note_valid" CHECK(("kind" = 'notiz') = ("file" IS NULL) AND ("kind" = 'notiz') = ("text" IS NOT NULL) AND ("text" IS NULL OR length("text") <= 4000)),
+	CONSTRAINT "documents_size_not_negative" CHECK("size_bytes" >= 0),
+	CONSTRAINT "documents_in_tax_zip_known" CHECK("in_tax_zip" IN (0, 1)),
+	CONSTRAINT "documents_lock_valid" CHECK(("locked_until" IS NULL) = ("lock_rule" IS NULL)),
+	CONSTRAINT "documents_retain_valid" CHECK(("retain_until" IS NULL) = ("retain_rule" IS NULL))
+);
+--> statement-breakpoint
+CREATE INDEX `documents_property_idx` ON `documents` (`property_id`);--> statement-breakpoint
+CREATE INDEX `documents_tenancy_idx` ON `documents` (`tenancy_id`);--> statement-breakpoint
+CREATE INDEX `documents_unit_idx` ON `documents` (`unit_id`);

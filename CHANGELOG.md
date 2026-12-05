@@ -31,6 +31,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Vergütung je Monat zählt im Mietkonto bis heute als bezahlte Miete, höchstens bis zur Miete des Monats, in der
   Steuerübersicht als Einnahme, und der Kontoauszug erwartet die Miete abzüglich der Vergütung; ein Hinweis der
   Abrechnung erinnert, sie als Kostenposition „Hauswart“ zu erfassen. Ohne Angabe ändert sich nichts.
+- Dokumentenablage ([#802](https://github.com/speedone/mietfuchs/issues/802)): Neue Seite „Dokumente“ und eine Akte je
+  Mietverhältnis (Stammdaten, „Mehr“ → „Akte (Dokumente)“, mit dem Stand der Kaution) für Mietverträge, Nachträge,
+  Kündigungen, Übergabeprotokolle, Schreiben, Nachweise, Fotos und Notizen ohne Datei. Die Dateien liegen im Datenordner
+  unter `dokumente/`, kommen ins Backup und mit beim Umzug ins Programmfenster; gelöschte liegen zwölf
+  Monate im Papierkorb, der Verlauf nimmt Ablegen, Ändern und Löschen zurück. Dokumente ehemaliger Mieter sind auf der
+  Seite ausgeblendet, bis Sie sie zeigen lassen. „Belege für die Steuer“ nimmt mit dem Haken „Verträge und Dokumente
+  mitnehmen“ die Verträge der Mietverhältnisse des Jahres (Ordner „Verträge“), die dafür vorgesehenen übrigen Dokumente
+  (Ordner „Weitere Dokumente“) und eine Liste `Dokumente.csv` mit. Ein Dokument ist nie ein Beleg der Kosten; heißt eine
+  Datei wie eine Rechnung, verweist das Fenster auf den Eingang. Neu im Lexikon: „Dokumente und Aufbewahrung“.
 
 ## [0.21.0] – 2026-12-05
 

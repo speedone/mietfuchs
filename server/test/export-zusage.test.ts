@@ -31,6 +31,7 @@ import { incomeCsv, planTaxArchive, type TaxSplitOfItem } from '../src/taxReceip
 import { CSV_ABRECHNUNG, CSV_ANPASSUNG, CSV_STAND, CSV_UMFASST, OVERVIEW_CSV_HEADER, overviewCsv, overviewOf } from '../src/tenantOverview.ts'
 import { OVERVIEW_REASON_CODES } from '../../shared/tenantOverview.ts'
 import { selfSnapshot } from '../testing/selfHeating.ts'
+import { CONTRACTS_FOLDER, OTHER_DOCUMENTS_FOLDER, planTaxDocuments } from '../src/taxDocuments.ts'
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'export')
 const REGENERATE = 'GOLDEN=diff node --test test/export-zusage.test.ts (im Ordner server/)'
@@ -199,8 +200,20 @@ test('Steuer-ZIP, Einnahmen.csv: Kopfzeile wortgleich, das Jahr steht in zwei Sp
     'nicht darin, zählt im Folgejahr nach der Zehn-Tage-Regel (EUR);gezahlt 2025 laut Datum, zum Abgleich mit dem Kontoauszug (EUR)', CHANGED)
 })
 
+// Dokumente im Steuer-ZIP (#802, Entwurf 11.5): Ordnernamen und Kopfzeile von `Dokumente.csv` (Durchsicht S3).
+const documentsCsv = (): string => planTaxDocuments([{
+  id: 'd', propertyId: 'p', unitId: null, tenancyId: null, subjectLabel: 'Objekt H', kind: 'versicherung', date: '2025-01-10', title: 'Police',
+  file: 'dddddddddddddddd-p.pdf', originalName: 'p.pdf', mimeType: 'application/pdf', sizeBytes: 1, sha256: 'x', text: null, issuedInvoiceNumber: null,
+  lockedUntil: null, lockRule: null, retainUntil: null, retainRule: null, inTaxZip: true, createdAt: '2025-01-10T00:00:00Z',
+}], [], 'p', 2025).csv ?? assert.fail('keine Dokumente.csv')
+
+test('Steuer-ZIP, Dokumente.csv: Kopfzeile wortgleich, Ordner „Verträge“ und „Weitere Dokumente“', () => {
+  assert.equal(firstLine(documentsCsv()), 'Art;Datum;Titel;Bezug;Dateiname', CHANGED)
+  assert.deepEqual([CONTRACTS_FOLDER, OTHER_DOCUMENTS_FOLDER], ['Verträge', 'Weitere Dokumente'], CHANGED)
+})
+
 test('alle CSV-Exporte: Byte-Order-Mark, Semikolon, Zeilenende CRLF', () => {
-  for (const [name, csv] of [['Abrechnung', settlementExportCsv(settlement)], ['Übersicht.csv', planTaxArchive([], new Map()).overviewCsv], ['Einnahmen.csv', incomeCsv(noIncome)], ['Ergebnis je Mieter', overviewCsv(overviewOf('all', 2025, []))]] as const) {
+  for (const [name, csv] of [['Abrechnung', settlementExportCsv(settlement)], ['Übersicht.csv', planTaxArchive([], new Map()).overviewCsv], ['Einnahmen.csv', incomeCsv(noIncome)], ['Ergebnis je Mieter', overviewCsv(overviewOf('all', 2025, []))], ['Dokumente.csv', documentsCsv()]] as const) {
     assert.ok(csv.startsWith('﻿'), `${name}: Byte-Order-Mark`)
     assert.ok(csv.endsWith('\r\n') && !csv.replace(/\r\n/g, '').includes('\n'), `${name}: Zeilenende CRLF`)
     assert.ok(firstLine(csv).includes(';'), `${name}: Semikolon`)
@@ -218,6 +231,9 @@ test('docs/daten-backup.md nennt die Fassung des JSON-Exports, sein Beispiel, se
   need(`\`${firstLine(planTaxArchive([], new Map()).overviewCsv)}\``)
   need(`\`${firstLine(incomeCsv(noIncome))}\``)
   need(`\`${OVERVIEW_CSV_HEADER.join(';')}\``)
+  need(`\`${firstLine(documentsCsv())}\``)
+  need(`\`${CONTRACTS_FOLDER}/\``)
+  need(`\`${OTHER_DOCUMENTS_FOLDER}/\``)
   for (const column of ['Gesamtkosten bzw. Anteil an\nder Gemeinschaft', 'unentgeltlich § 21 Abs. 2 EStG (EUR)', 'verteilt § 82b EStDV (EUR)']) need(`\`${column}\``)
   // Die Felder der obersten Ebene, je Mieter und je Zeile, wie die Tabelle sie nennt.
   const json = settlementExportJson(settlement, { id: 'p', name: 'H' })

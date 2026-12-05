@@ -293,6 +293,9 @@ const VEROEFFENTLICHT: Record<string, string> = {
   // und bis, tenancy_caretaker_fees) und die Markierung an der Kostenposition (cost_item_caretaker). Nach #829 neu
   // erzeugt; eingetragen vor dem Merge, wird erst mit dem Release unveränderlich.
   '0116_hauswart': '757bdfd973647de2321f0e319092e163cff060d5c738f48cee2012e22b6569ee',
+  // #802: die Dokumentenablage (`documents`). Nach #829 und #830 als 0117 neu erzeugt; eingetragen vor dem Merge, wird
+  // erst mit dem Release unveränderlich.
+  '0117_dokumente': '7dd174e2b4f2d491d3da5b019620b1c0203b8a165309406f331ce5ffc68499df',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

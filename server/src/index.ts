@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 import yazl from 'yazl'
 import { openZip, ZipRefusal, type ZipItem, type ZipLimits, type ZipReader } from './zipRead.ts'
 import { BACKUP_TEMP_PREFIX, cleanBackupTempDirs, cleanRestoreLeftovers, diskFullMessage, exchangeName, freeBytes, moveIntoPlace, restoreSpaceNeeded, restoreUploadPath, stagedCopyName } from './restoreFiles.ts'
-import type { AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, UpdateStatus, UploadEntry, UploadLinks } from '../../shared/types.ts'
+import type { AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadEntry, UploadLinks } from '../../shared/types.ts'
 import { detectedYear, linesFromExtraction } from './assessment.ts'
 import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
 import { followInvoiceDate, forgetAssessment, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
@@ -104,6 +104,10 @@ import { planTenancyImport, TENANCY_TEMPLATE, tenancyDecisionsOf, tenancyImportT
 import { upcomingDeadlines } from './upcomingDeadlines.ts'
 import { backupStatus, createBackupMark } from './backupMark.ts'
 import { writable } from './paths.ts'
+import { planTaxDocuments } from './taxDocuments.ts'
+import { clearLockedPending, keepLocked, keepLockedPending, keptLockedNote, type LockedRow, lockedRows, readLockedPending } from './retention.ts'
+import { allDocuments, DocumentError, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, updateDocument } from './db/documents.ts'
+import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
 import { createDepositEntry, DepositError, depositStatements, listDepositEntries, type OpenClaimInfo, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
 import { heatingPeriodViews, removeCo2Statement, saveCo2Statement, saveDhwTemperature, saveHotWater } from './db/co2.ts'
 import { saveServiceValues } from './db/serviceValues.ts'
@@ -142,7 +146,7 @@ import {
   readMovedMarker, relocationHome, rememberedFolders, runningFor, samePath, searchProgramFolders, searchRoots, stockKind,
   writeDecision, writeMovedMarker, type CandidateInfo, type FileSize, type MovedMarker,
 } from './relocation.ts'
-import { SCRIPT_REFUSAL, carriesScript, describeFile, describeFolder, hashFile, mimeTypeOf, servedTypeOf, storedTypeOf, uploadedAtOf } from './uploads.ts'
+import { SCRIPT_REFUSAL, carriesScript, describeFile, describeFolder, hashFile, mimeTypeOf, servedTypeOf, sha256Of as sha256OfBuffer, storedTypeOf, uploadedAtOf } from './uploads.ts'
 import { acceptIban, IbanRefusal } from './iban.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
 import { roomView } from '../../shared/rooms.ts'
@@ -856,6 +860,7 @@ async function propertyOfRecord(db: Database, kind: CollectionName | OwnedKind, 
     depositEntries: viaTenancy('deposit_entries'),
     co2Refunds: viaTenancy('co2_refunds'),
     rentIncreases: viaTenancy('rent_increases'),
+    documents: sql`SELECT property_id FROM documents WHERE id = ${id}`,
   }[kind]
   const row = await db.get<[string | null]>(query)
   return row?.[0] ?? null
@@ -900,13 +905,14 @@ const isCollection = (x: CollectionName | OwnedKind): x is CollectionName => (CO
 // `?property=`); Briefe je Mietverhältnis (`letterTarget` prüft das Objekt schon).
 // Geprüft wird in einem eigenen Lesevorgang vor dem Schreiben; dass zwischen beiden ein Datensatz das Objekt wechselt
 // (nur eine Wohnung kann das, mit ihr ihre Mietverhältnisse), ist hingenommen.
-type OwnedKind = 'heatingPlants' | 'fuelDeliveries' | 'co2Refunds' | 'depositEntries' | 'rentIncreases'
+type OwnedKind = 'heatingPlants' | 'fuelDeliveries' | 'co2Refunds' | 'depositEntries' | 'rentIncreases' | 'documents'
 const OWNED_ELSEWHERE: Record<OwnedKind, string> = {
   heatingPlants: 'Diese Heizanlage',
   fuelDeliveries: 'Diese Lieferung',
   co2Refunds: 'Diese Erstattung',
   depositEntries: 'Diese Kautionsbuchung',
   rentIncreases: 'Diese Mieterhöhung',
+  documents: 'Dieses Dokument',
 }
 // Die längere Adresse zuerst: `/api/deposit-entries/from-payment/:id` nennt eine Zahlung, nicht eine Buchung.
 const RECORD_ROUTES: [string, CollectionName | OwnedKind][] = [
@@ -917,6 +923,7 @@ const RECORD_ROUTES: [string, CollectionName | OwnedKind][] = [
   ['/api/deposit-entries/from-payment/:id', 'payments'],
   ['/api/deposit-entries/:id', 'depositEntries'],
   ['/api/rent-increases/:id', 'rentIncreases'],
+  ['/api/documents/:id', 'documents'],
   ['/api/tenancies/:id', 'tenancies'],
   ['/api/units/:id', 'units'],
 ]
@@ -1780,6 +1787,112 @@ app.delete('/api/deposit-entries/:id', async (req, res) => {
   const removed = await writeData((db) => removeDepositEntry(db, req.params.id))
   if (!removed) return res.status(404).json({ error: NO_DEPOSIT_ENTRY })
   res.json({ ok: true })
+})
+
+// ---------- Dokumentenablage (#802, #192, Entwurf 11) ----------
+// Verträge, Protokolle, Nachweise und Notizen je Objekt, Wohnung und Mietverhältnis, im eigenen Ordner `dokumente/`
+// (documents.ts), nie als Beleg. Regeln und Sätze in db/documents.ts; DocumentError gibt die Fehlerbehandlung weiter.
+// Die Datei kommt in den Arbeitsspeicher (höchstens 25 MB wie ein Beleg) und wird erst nach der Prüfung des Rumpfs
+// unter dem Namen geschrieben, den die Kennung vorgibt; scheitert das Speichern der Zeile, geht sie wieder weg.
+const documentUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: DOCUMENT_MAX_BYTES, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (refusesDocumentType(file.originalname, file.mimetype)) cb(new RouteProblem(400, DOCUMENT_SCRIPT_REFUSAL))
+    else cb(null, true)
+  },
+  defParamCharset: 'utf8',
+})
+// Das Objekt der Ablage: aus `?property=` oder dem Rumpf; ohne beides und ohne Bezug wie überall (ein einziges Objekt gilt).
+async function documentPropertyOf(db: Database, req: Request, body: Record<string, unknown>): Promise<string | null> {
+  const query: unknown = req.query.property
+  if (typeof query === 'string' && query !== '') return propertyOf(db, req)
+  if (typeof body.propertyId === 'string' && body.propertyId !== '') return propertyOf(db, req, true)
+  if ((typeof body.unitId === 'string' && body.unitId !== '') || (typeof body.tenancyId === 'string' && body.tenancyId !== '')) return null
+  return propertyOf(db, req)
+}
+app.get('/api/documents', async (req, res) => {
+  res.json(await readData(async (db) => {
+    const all = await listDocuments(db, await propertyOf(db, req))
+    const tenancy: unknown = req.query.tenancy
+    const unit: unknown = req.query.unit
+    if (typeof tenancy === 'string' && tenancy !== '') return all.filter((d) => d.tenancyId === tenancy)
+    if (typeof unit === 'string' && unit !== '') {
+      const ofUnit = new Set((await readTenancies(db)).filter((t) => t.unitId === unit).map((t) => t.id))
+      return all.filter((d) => d.unitId === unit || (d.tenancyId !== null && ofUnit.has(d.tenancyId)))
+    }
+    return all
+  }))
+})
+app.post('/api/documents', documentUpload.single('file'), inRequest, async (req, res) => {
+  const body = bodyObject(req)
+  const upload = req.file
+  const id = newId()
+  const file: DocumentFile | null = upload
+    ? { file: documentFileName(id, upload.originalname), originalName: upload.originalname.normalize('NFC'), mimeType: storedTypeOf(upload.originalname, upload.mimetype), sizeBytes: upload.size, sha256: sha256OfBuffer(upload.buffer) }
+    : null
+  // Die Datei entsteht im Vorgang; scheitert er, auch erst beim Festschreiben (Durchsicht K3), geht sie wieder weg.
+  let written: string | null = null
+  let created: StoredDocument
+  try {
+    created = await writeData(async (db) => {
+      const prepared = await prepareDocument(db, await documentPropertyOf(db, req, body), body, file !== null)
+      const target = file ? documentPath(DATA_DIR, file.file) : null
+      if (file && upload) {
+        if (!target) throw new RouteProblem(400, DOCUMENT_SCRIPT_REFUSAL)
+        fs.mkdirSync(documentsDir(DATA_DIR), { recursive: true })
+        fs.writeFileSync(target, upload.buffer, { flag: 'wx' })
+        written = target
+      }
+      return insertDocument(db, id, prepared, file, new Date().toISOString())
+    })
+  } catch (err) {
+    if (written !== null) fs.rmSync(written, { force: true })
+    throw err
+  }
+  res.status(201).json(created)
+})
+app.put('/api/documents/:id', async (req, res) => {
+  const query: unknown = req.query.property
+  const wanted = typeof query === 'string' && query !== '' ? query : null
+  const doc = await writeData((db) => updateDocument(db, req.params.id, wanted, bodyObject(req), today()))
+  if (!doc) return res.status(404).json({ error: NO_DOCUMENT })
+  res.json(doc)
+})
+app.delete('/api/documents/:id', async (req, res) => {
+  const removed = await writeData((db) => removeDocument(db, req.params.id, today(), req.query.confirm === '1'))
+  if (!removed) return res.status(404).json({ error: NO_DOCUMENT })
+  // In den Papierkorb (trash.ts); scheitert es, bleibt die Datei liegen und die Konsole sagt es (wie bei Belegen).
+  if (removed.file) {
+    try {
+      await moveToTrash(DATA_DIR, 'dokumente', removed.file)
+    } catch (err) {
+      console.error(`Das Dokument ${removed.file} ließ sich nicht in den Papierkorb legen: ${messageOf(err)}`)
+    }
+  }
+  res.json({ ok: true })
+})
+// Ausgeliefert nur, was eine Zeile nennt; PDF und Bilder im Browser, alles andere als Download, immer mit `nosniff` und
+// der Sperre für Skripte wie bei Belegen (#517).
+app.get('/api/documents/:id/file', async (req, res) => {
+  const doc = await readData((db) => readDocument(db, req.params.id))
+  const full = doc?.file ? documentPath(DATA_DIR, doc.file) : null
+  let data: Buffer | null = null
+  try {
+    data = full ? fs.readFileSync(full) : null
+  } catch {
+    data = null
+  }
+  if (!doc || !doc.file || !data) return res.status(404).json({ error: 'Diese Datei gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
+  const { type, inline } = documentResponseType(doc.file)
+  res.set({
+    'Content-Type': type,
+    'Content-Disposition': contentDisposition(inline, doc.originalName ?? doc.file),
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': 'sandbox',
+    'Cache-Control': 'private, no-cache',
+  })
+  res.send(data)
 })
 
 // ---------- Brennstofflieferungen (Heizung PR 7) ----------
@@ -3920,7 +4033,9 @@ app.delete('/api/uploads/:file', async (req, res) => {
 app.get('/api/receipts/tax/:year', async (req, res) => {
   const year = Number(req.params.year)
   if (!Number.isInteger(year)) return res.status(400).json({ error: 'Ungültiges Jahr' })
-  const { items, property, rows, links, split, derived, sourceParts, income } = await readData(async (db) => {
+  // „Verträge und Dokumente mitnehmen“ (#802, Entwurf 11.5): an, außer mit `documents=0`.
+  const withDocuments = req.query.documents !== '0'
+  const { items, property, rows, links, split, derived, sourceParts, income, documentPlan } = await readData(async (db) => {
     const propertyId = await propertyOf(db, req)
     const whole = await readStock(db)
     const stock = narrowToProperty(whole, propertyId)
@@ -3939,7 +4054,8 @@ app.get('/api/receipts/tax/:year', async (req, res) => {
     const sourceParts = partsBySource(stock.costItems)
     // #312 PR 3: das Zugeflossene je Mietverhältnis aus derselben Steuerübersicht, für `Einnahmen.csv`.
     const income = { year: report.year, income: report.income }
-    return { items, property, rows: await uploadRows(db), links: await uploadLinks(db), split, derived, sourceParts, income }
+    const documentPlan = withDocuments ? planTaxDocuments(await allDocuments(db), whole.tenancies, propertyId, year) : { files: [], csv: null }
+    return { items, property, rows: await uploadRows(db), links: await uploadLinks(db), split, derived, sourceParts, income, documentPlan }
   })
   const booked = new Map<string, string[]>()
   for (const [file, l] of links) for (const id of l.bookedItemIds) booked.set(id, [...(booked.get(id) ?? []), file])
@@ -3950,6 +4066,12 @@ app.get('/api/receipts/tax/:year', async (req, res) => {
   for (const { zipPath, file } of plan.files) out.addBufferFile(path.join(UPLOAD_DIR, file), zipPath)
   out.zip.addBuffer(Buffer.from(plan.overviewCsv, 'utf8'), 'Übersicht.csv')
   out.zip.addBuffer(Buffer.from(incomeCsv(income), 'utf8'), 'Einnahmen.csv')
+  // Dokumente (#802, taxDocuments.ts); eine fehlende Datei kommt nicht mit, die Liste nennt das Dokument trotzdem.
+  for (const { zipPath, file } of documentPlan.files) {
+    const full = documentPath(DATA_DIR, file)
+    if (full && fs.existsSync(full)) out.addBufferFile(full, zipPath)
+  }
+  if (documentPlan.csv !== null) out.zip.addBuffer(Buffer.from(documentPlan.csv, 'utf8'), 'Dokumente.csv')
   const label = (property?.name || 'objekt').normalize('NFC').replace(/[^\w\-äöüÄÖÜß]+/g, '-').replace(/^-+|-+$/g, '') || 'objekt'
   res.set('Content-Disposition', `attachment; filename="belege-steuer-${year}-${label.replace(/[^\x20-\x7e]/g, '_')}.zip"; filename*=UTF-8''${encodeURIComponent(`belege-steuer-${year}-${label}.zip`)}`)
   await sendZip(res, out)
@@ -4136,6 +4258,9 @@ app.get('/api/backup', async (req, res) => {
   // zu keinem Stand; eine db.json kennt gar keine Gestaltung.
   const designNames = traegtDenBestand && database ? await database.read((db) => referencedDesignFiles(db)) : new Set<string>()
   for (const name of designFilesOnDisk(DATA_DIR).filter((n) => designNames.has(n))) out.addFile(path.join(designDir(DATA_DIR), name), `briefpapier/${name}`)
+  // Dokumente (#802, Entwurf 11.4): ebenso nur, was eine Zeile nennt.
+  const documentNames = traegtDenBestand && database ? await database.read(async (db) => new Set((await allDocuments(db)).flatMap((d) => (d.file ? [d.file] : [])))) : new Set<string>()
+  for (const name of documentFilesOnDisk(DATA_DIR).filter((n) => documentNames.has(n))) out.addFile(path.join(documentsDir(DATA_DIR), name), `dokumente/${name}`)
 
   // Die Datenbank kommt als **Schnappschuss** mit und nicht als Kopie der laufenden Datei
   // (db/backup.ts).
@@ -4271,6 +4396,8 @@ type ReadBackup = {
   files: { fileName: string, staged: string }[]
   // Logo und Briefpapier (#415, Teil 2b), ebenso ausgepackt; Archive von vor 0.13 haben keine.
   designFiles: { fileName: string, staged: string }[]
+  // Dokumente der Ablage (#802), ebenso ausgepackt; Archive von vor 0.22 haben keine. Fehlt der Eintrag (Umzug), keine.
+  documentFiles?: { fileName: string, staged: string }[]
   // Die Datenbank aus dem Archiv, ausgepackt in der Zwischenablage, oder `null` bei einem Archiv
   // aus einer Version vor ihr. Das ist kein Randfall: Genau solche Archive liegen bei den
   // heutigen Nutzern.
@@ -4318,6 +4445,7 @@ async function readBackupEntries(zip: ZipReader, staging: string): Promise<ReadB
 
   const files: { fileName: string, e: ZipItem }[] = []
   const designs: { fileName: string, e: ZipItem }[] = []
+  const documentEntries: { fileName: string, e: ZipItem }[] = []
   for (const e of entries) {
     const name = e.name
     // Logo und Briefpapier (#415, Teil 2b): nur Namen der eigenen Gestalt, direkt im Ordner, höchstens so groß wie ein
@@ -4328,6 +4456,15 @@ async function readBackupEntries(zip: ZipReader, staging: string): Promise<ReadB
       if (e.isDirectory || !isDesignFileName(fileName)) throw new Error(`Das Archiv enthält einen ungültigen Eintrag („${name}“) und wird nicht übernommen.`)
       if (e.size > LETTER_DESIGN_LIMITS.paper) throw new Error(`Das Briefpapier „${fileName}“ im Archiv ist größer als ${LIMIT_TEXT.paper} und wird nicht übernommen. ${NOTHING_CHANGED}`)
       designs.push({ fileName, e })
+      continue
+    }
+    // Dokumente (#802): nur Namen der Ablage (`<16 Hex>-…`), direkt im Ordner, kein Typ mit Skript, höchstens 25 MB.
+    if (name.startsWith('dokumente/')) {
+      if (e.isDirectory && name === 'dokumente/') continue
+      const fileName = name.slice('dokumente/'.length)
+      if (e.isDirectory || !isDocumentFileName(fileName) || refusesDocumentType(fileName, '')) throw new Error(`Das Archiv enthält einen ungültigen Eintrag („${name}“) und wird nicht übernommen.`)
+      if (e.size > DOCUMENT_MAX_BYTES) throw new Error(`Das Dokument „${fileName}“ im Archiv ist größer als 25 MB und wird nicht übernommen. ${NOTHING_CHANGED}`)
+      documentEntries.push({ fileName, e })
       continue
     }
     if (name === 'db.json' || !name.startsWith('uploads/')) continue // anderes bleibt unbeachtet
@@ -4349,7 +4486,7 @@ async function readBackupEntries(zip: ZipReader, staging: string): Promise<ReadB
     currentDatabase = fs.statSync(databaseFile(DATA_DIR)).size
   } catch { /* keine Datenbank, etwa auf einem frischen Rechner */ }
   const needed = restoreSpaceNeeded({
-    files: [...files, ...designs].reduce((sum, f) => sum + f.e.size, 0),
+    files: [...files, ...designs, ...documentEntries].reduce((sum, f) => sum + f.e.size, 0),
     database: unpackDatabase?.size ?? 0,
     currentDatabase,
     dbJson: dbEntry?.size ?? 0,
@@ -4425,12 +4562,18 @@ async function readBackupEntries(zip: ZipReader, staging: string): Promise<ReadB
     if (problem) throw new Error(`${problem} ${NOTHING_CHANGED}`)
     designStaged.push({ fileName, staged: target })
   }
+  const documentStaged: { fileName: string, staged: string }[] = []
+  for (const [i, { fileName, e }] of documentEntries.entries()) {
+    const target = path.join(staging, `dokument-${i}`)
+    await zip.extract(e, target)
+    documentStaged.push({ fileName, staged: target })
+  }
   let database: string | null = null
   if (unpackDatabase) {
     database = path.join(staging, ARCHIVE_DB_NAME)
     await zip.extract(unpackDatabase, database)
   }
-  return { dbText, files: staged, designFiles: designStaged, database, origin: originText(info) }
+  return { dbText, files: staged, designFiles: designStaged, documentFiles: documentStaged, database, origin: originText(info) }
 }
 
 
@@ -4471,6 +4614,8 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
   // Die Zustimmungen von jetzt (Durchsicht von PR #442, M3): Ein eingespielter Stand bringt keine mit, weder ein
   // Backup noch eine Sicherung. Gelesen, solange die Datenbank noch offen ist; danach angeglichen (`keepConsent`).
   const consent = await consentNow()
+  // Gesperrte Dokumente (#802, retention.ts) des bisherigen Stands; danach übernommen, was der eingespielte nicht hat.
+  const locked = await lockedNow()
   const offen = database
   database = null
   if (offen) {
@@ -4519,6 +4664,8 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
   migrationNotice = null
 
   try {
+    // Testgriff (Gegenprüfung S-A): Der eingespielte Stand lässt sich jetzt nicht öffnen, erst beim nächsten Start
+    if (process.env.NKA_TEST_FAIL_REOPEN_AFTER_RESTORE === '1') throw new Error('Öffnen für den Test gescheitert')
     database = await openDatabase({ dataDir: DATA_DIR, fromStore: RELOCATION_FROM_STORE })
     const freshAfterRestore = freshBackupOf(database)
     if (freshAfterRestore) noteBackup(freshAfterRestore)
@@ -4539,7 +4686,7 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
       notes: [], protocol: null, database,
     }
     await markBarrier(barrier, at, barrierText)
-    return [...consentRule === 'now' ? await keepConsent(consent) : [], ...await reconcileAfterRestore()]
+    return [...consentRule === 'now' ? await keepConsent(consent) : [], ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
   }
 
   // Fall 2: neu aufbauen. Scheitert er, ist nichts verloren - die wiederhergestellte db.json
@@ -4554,7 +4701,35 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
   database = rebuilt.database
   if (!database) openProblem = 'nach dem Wiederherstellen nicht wieder geöffnet'
   else await markBarrier(barrier, at, barrierText)
-  return rebuilt.state === 'failed' ? [rebuilt.message] : [...rebuilt.notes, ...await keepConsent(consent), ...await reconcileAfterRestore()]
+  return rebuilt.state === 'failed' ? [rebuilt.message] : [...rebuilt.notes, ...await keepConsent(consent), ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
+}
+
+// Gesperrte Dokumente beim Einspielen (#802, Entwurf 11.3, `keepLocked` in retention.ts). Lässt sich die bisherige
+// Datenbank nicht lesen (der Rettungsfall), gibt es nichts zu übernehmen. Beides wirft nie; Systemarbeit ohne Gruppe.
+// Gelesen und zugleich als Datei abgelegt (`keepLockedPending`, Gegenprüfung S-A): Lässt sich der eingespielte Stand
+// nicht gleich öffnen, übernimmt der nächste Start sie (`keepLockedAtStart`). Lässt sich die Datei nicht schreiben,
+// wird nicht eingespielt.
+async function lockedNow(): Promise<LockedRow[]> {
+  let now: LockedRow[] = []
+  try {
+    const current = stockDatabase()
+    now = current ? await current.read((db) => lockedRows(db, today())) : []
+  } catch (err) {
+    console.error(`Gesperrte Dokumente ließen sich vor dem Einspielen nicht lesen: ${messageOf(err)}`)
+  }
+  return keepLockedPending(DATA_DIR, now)
+}
+async function keepLockedAfter(locked: readonly LockedRow[]): Promise<string[]> {
+  if (locked.length === 0) return []
+  try {
+    const restored = database
+    if (!restored) return []
+    const kept = await restored.write((db) => keepLocked(db, locked))
+    clearLockedPending(DATA_DIR)
+    return kept > 0 ? [keptLockedNote(kept)] : []
+  } catch (err) {
+    return [`Dokumente in der Aufbewahrungsfrist ließen sich nach dem Einspielen nicht übernehmen: ${messageOf(err)}`]
+  }
 }
 
 // Zustimmungen beim Einspielen (Regel aus #439, `restoreConsent` in db/revert.ts): Jede Zeile trägt danach die
@@ -4766,6 +4941,11 @@ async function applyBackup(backup: ReadBackup, stagedDatabase: string | null, co
   // Logo und Briefpapier ebenso; ihre Namen sind eindeutig, ein vorhandenes gleichen Namens ist dieselbe Datei.
   if (backup.designFiles.length > 0) fs.mkdirSync(designDir(DATA_DIR), { recursive: true })
   for (const { fileName, staged } of backup.designFiles) await moveIntoPlace(staged, path.join(designDir(DATA_DIR), fileName))
+  // Dokumente (#802) ebenso; ihre Namen tragen die Kennung, ein vorhandenes gleichen Namens ist dieselbe Datei. Eine Datei
+  // ohne Zeile bleibt liegen wie beim Briefpapier: Die Sicherung vor dem Einspielen kann noch auf sie verweisen.
+  const documentFiles = backup.documentFiles ?? []
+  if (documentFiles.length > 0) fs.mkdirSync(documentsDir(DATA_DIR), { recursive: true })
+  for (const { fileName, staged } of documentFiles) await moveIntoPlace(staged, path.join(documentsDir(DATA_DIR), fileName))
   const current = path.join(DATA_DIR, 'db.json')
   // Eine Sicherheitskopie eines früheren Einspielens wird nicht überschrieben, sondern mit Datum beiseitegelegt wie die
   // der Datenbank (`setAsideName`, Integrationsdurchsicht 0.13.0): Sonst wäre nach zweimaligem Einspielen der Stand von
@@ -5291,10 +5471,12 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
   }
   const receipts = filesIn(path.join(folder, 'uploads'))
   const designs = filesIn(designDir(folder), isDesignFileName)
+  // Dokumente (#802, Entwurf 11.4) ziehen mit um, verglichen wie die Belege.
+  const documentsOnDisk = filesIn(documentsDir(folder), isDocumentFileName)
   const sourceDb = path.join(folder, kind === 'json' ? 'db.json' : 'mietfuchs.sqlite')
   // Platz für die Kopie samt der Sicherungen, die danach entstehen (wie beim Wiederherstellen)
   const needed = restoreSpaceNeeded({
-    files: [...receipts, ...designs].reduce((sum, f) => sum + f.size, 0),
+    files: [...receipts, ...designs, ...documentsOnDisk].reduce((sum, f) => sum + f.size, 0),
     database: kind === 'database' ? fs.statSync(sourceDb).size : 0,
     currentDatabase: fs.statSync(databaseFile(DATA_DIR)).size,
     dbJson: kind === 'json' ? fs.statSync(sourceDb).size : 0,
@@ -5314,8 +5496,8 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
   // Kopieren, das Original nur lesen. Fortschritt je Datei, Abbrechen zwischen zwei Dateien (Ergänzung 4).
   const sourceSize = fs.statSync(sourceDb).size
   adoptProgress = {
-    phase: 'copy', files: 0, totalFiles: receipts.length + designs.length + trashed.length + 1, bytes: 0,
-    totalBytes: [...receipts, ...designs, ...trashed].reduce((sum, f) => sum + f.size, 0) + sourceSize,
+    phase: 'copy', files: 0, totalFiles: receipts.length + designs.length + documentsOnDisk.length + trashed.length + 1, bytes: 0,
+    totalBytes: [...receipts, ...designs, ...documentsOnDisk, ...trashed].reduce((sum, f) => sum + f.size, 0) + sourceSize,
   }
   const copied = async (bytes: number) => {
     adoptProgress = { ...adoptProgress, files: adoptProgress.files + 1, bytes: adoptProgress.bytes + bytes }
@@ -5348,6 +5530,14 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
       continue
     }
     designFiles.push({ fileName: name, staged })
+  }
+  const documentFiles: { fileName: string, staged: string }[] = []
+  for (const [i, { name }] of documentsOnDisk.entries()) {
+    const staged = path.join(staging, `dokument-${i}`)
+    const size = await copyWithTime(path.join(documentsDir(folder), name), staged)
+    copiedSizes.push({ name: `dokumente/${name}`, size })
+    await copied(size)
+    documentFiles.push({ fileName: name, staged })
   }
   const trashFiles: { store: (typeof FILE_STORES)[number], fileName: string, staged: string }[] = []
   for (const [i, { store, name }] of trashed.entries()) {
@@ -5389,7 +5579,8 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
   if (problem) throw new AdoptRefusal(problem)
 
   // Mit dem Original vergleichen, erst dann umschalten
-  const mismatch = copyMismatch({ counts, files: receipts }, { counts: await countsOfDatabase(stagedDatabase), files: copiedSizes })
+  const originals = [...receipts, ...documentsOnDisk.map((f) => ({ ...f, name: `dokumente/${f.name}` }))]
+  const mismatch = copyMismatch({ counts, files: originals }, { counts: await countsOfDatabase(stagedDatabase), files: copiedSizes })
   if (mismatch) throw new AdoptRefusal(`Die Kopie stimmt nicht mit dem Original überein. ${mismatch} ${ADOPT_UNCHANGED}`)
 
   // Kurz vor dem Umschalten noch einmal: Hat jemand das alte Mietfuchs inzwischen gestartet, oder hat sich das Original
@@ -5417,7 +5608,7 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
   }
   if (SWITCH_DELAY_MS > 0) await new Promise((resolve) => setTimeout(resolve, SWITCH_DELAY_MS))
   // Über einen eigenen Bestand gelten die Zustimmungen von jetzt: Hier sind die neueren
-  const notes = await applyBackup({ dbText: null, files, designFiles, database: null, origin: folder }, stagedDatabase, mode === 'first' ? 'archive' : 'now',
+  const notes = await applyBackup({ dbText: null, files, designFiles, documentFiles, database: null, origin: folder }, stagedDatabase, mode === 'first' ? 'archive' : 'now',
     mode === 'again' ? 'Neueren Stand aus dem bisherigen Mietfuchs übernommen' : 'Daten aus dem bisherigen Mietfuchs übernommen')
   if (process.env.NKA_TEST_EXIT_AFTER_SWITCH === '1') process.exit(9)
   // Gleich nach dem Umschalten: Endet das Fenster vor dem Vermerk, holt der nächste Start ihn nach (Durchsicht D1)
@@ -5440,7 +5631,13 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
   }) : null
   // Nur die übernommenen Belege; was schon vorher im neuen Ordner lag, gehört dazu und stört nicht (Durchsicht D1)
   const names = new Set(receipts.map((r) => r.name))
-  const after = copyMismatch({ counts, files: receipts }, { counts: now ?? { tenancies: -1, costItems: -1 }, files: filesIn(UPLOAD_DIR).filter((f) => names.has(f.name)) })
+  // Dokumente (#802) ebenso, unter `dokumente/` wie beim Vergleich der Kopie
+  const documentNames = new Set(documentsOnDisk.map((d) => d.name))
+  const arrived = [
+    ...filesIn(UPLOAD_DIR).filter((f) => names.has(f.name)),
+    ...filesIn(documentsDir(DATA_DIR)).filter((f) => documentNames.has(f.name)).map((f) => ({ ...f, name: `dokumente/${f.name}` })),
+  ]
+  const after = copyMismatch({ counts, files: originals }, { counts: now ?? { tenancies: -1, costItems: -1 }, files: arrived })
   if (!now || after) {
     return { ok: false, notes, error: `Die Daten wurden kopiert, aber im neuen Mietfuchs ist nicht alles angekommen. ${after ?? notes.join(' ')} Ihre bisherigen Daten im alten Ordner sind unverändert. Arbeiten Sie bitte vorerst dort weiter und melden Sie den Fehler.` }
   }
@@ -6024,6 +6221,8 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   // Das Formular kennt einen älteren Stand (repository.ts, `requireUnchanged`): mit dem Stand von jetzt, damit die
   // Oberfläche sagen kann, was sich geändert hat.
   if (err instanceof StaleRecordError) return res.status(409).json({ error: err.message, stale: true, current: err.current })
+  // Dokumentenablage (#802): Löschen in der weichen Aufbewahrung fragt nach (`retained`).
+  if (err instanceof DocumentError) return res.status(err.status).json({ error: err.message, ...(err.retained ? { retained: true } : {}) })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
   if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {
     return res.status(err.status).json({ error: err.message })
@@ -6546,6 +6745,15 @@ let changeover: ChangeoverResult = database
 database = changeover.database
 if (!database) openProblem = openProblem ?? 'nach dem Umstieg nicht wieder geöffnet'
 if (changeover.state === 'done') await markBarrier('changeover')
+// Gesperrte Dokumente aus einem Einspielen, dessen Stand sich damals nicht öffnen ließ (Gegenprüfung S-A, retention.ts).
+if (database && !MOVED_AWAY) {
+  try {
+    const pending = readLockedPending(DATA_DIR)
+    for (const line of await keepLockedAfter(pending)) console.log(line)
+  } catch (err) {
+    console.error(`Gesperrte Dokumente aus dem letzten Einspielen ließen sich nicht lesen: ${messageOf(err)}`)
+  }
+}
 // Erst jetzt, denn ob die Sicherung ein Rückweg ist, hängt am Ausgang des Umstiegs.
 const backupOfThisStart = noteAfterChangeover(changeover.state, backupBeforeChangeover)?.file ?? null
 

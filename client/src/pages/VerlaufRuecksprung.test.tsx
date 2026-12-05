@@ -84,7 +84,7 @@ test('Ältere Einträge: zwei Knöpfe, „Stand nach“ fragt mit der Liste der 
   expect(within(dialog).getByText(/10 Einträge mit zusammen 20 Änderungen/)).toBeTruthy()
   expect(within(dialog).getByText(/Eintrag 1 \(zurückgenommen\)/)).toBeTruthy()
   expect(within(dialog).getByText('und 2 weitere')).toBeTruthy()
-  expect(within(dialog).getByText('Ein Beleg oder Logo kommt aus dem Papierkorb zurück.')).toBeTruthy()
+  expect(within(dialog).getByText('Ein Beleg, Dokument oder Logo kommt aus dem Papierkorb zurück.')).toBeTruthy()
   // Abbrechen schreibt nichts.
   fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())

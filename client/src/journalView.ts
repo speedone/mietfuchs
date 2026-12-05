@@ -120,6 +120,15 @@ const TABLE_LABELS: Record<string, string> = {
 
 // Die Beschriftungen der Felder, wie sie in den Formularen stehen.
 const FIELD_LABELS: Record<string, string> = {
+  // Dokumentenablage (#802)
+  subject_label: 'Bezug',
+  title: 'Titel',
+  issued_invoice_number: 'Nummer der ausgestellten Rechnung',
+  locked_until: 'Gesperrt bis',
+  lock_rule: 'Grund der Sperre',
+  retain_until: 'Aufbewahren bis',
+  retain_rule: 'Grund der Aufbewahrung',
+  in_tax_zip: 'In „Belege für die Steuer“ mitnehmen',
   // E-Rechnung (#189)
   invoice_number: 'Rechnungsnummer',
   e_invoice_notes: 'Hinweise zur E-Rechnung',

@@ -1022,6 +1022,125 @@ fall(21, 'Backup mit eingelesenem Kontoauszug, einer gebuchten Miete und einer K
   })
 })
 
+// ---------- Dokumentenablage (#802) ----------
+
+const PDF = Buffer.from('%PDF-1.4\n%Mietvertrag\n')
+const jsonSenden = (base, pfad, method, body) => fetch(`${base}${pfad}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+async function dokumentAblegen(base, felder) {
+  const fd = new FormData()
+  for (const [k, v] of Object.entries(felder)) fd.append(k, v)
+  fd.append('file', new Blob([PDF], { type: 'application/pdf' }), 'Mietvertrag.pdf')
+  return jsonOf(await fetch(`${base}/api/documents`, { method: 'POST', body: fd }))
+}
+// Die Sperre nach § 14b UStG entsteht nur an einer eigenen Rechnung; hier wird sie wie in api-dokumente.test.ts gesetzt,
+// über eine zweite Verbindung, die auf die Sperren des Servers wartet.
+async function sperren(dataDir, id) {
+  const { DatabaseSync } = await import('node:sqlite')
+  const db = new DatabaseSync(path.join(dataDir, 'mietfuchs.sqlite'))
+  try {
+    db.exec('PRAGMA busy_timeout = 5000')
+    db.prepare("UPDATE documents SET locked_until = '2099-12-31', lock_rule = 'ustg.invoice-retention-years' WHERE id = ?").run(id)
+  } finally {
+    db.close()
+  }
+}
+
+fall(22, 'Backup von vor 0.22, ohne Dokumente (#802)', async () => {
+  // Eine Datenbank auf dem Stand vor der Migration der Dokumente, mit Bestand, als Archiv eingespielt: Sie wird beim
+  // Einspielen weitergeführt, der Bestand kommt an, und die Ablage ist leer statt kaputt.
+  const { applyMigrations, connect, loadMigrations } = await import('../server/src/db/client.ts')
+  const { migrateLegacy, straightenForDatabase } = await import('../server/src/legacy/migrate.ts')
+  const { writeStock } = await import('../server/src/legacy/write.ts')
+  const quelle = tempDir()
+  const datei = path.join(quelle, 'mietfuchs.sqlite')
+  const connection = await connect(datei)
+  const alle = await loadMigrations()
+  const bis = alle.findIndex((m) => m.tag.includes('dokumente'))
+  if (bis < 1) {
+    fail('Backup vor 0.22: die Migration der Dokumente ist nicht zu finden')
+    connection.close()
+    return
+  }
+  const [baseline] = alle
+  applyMigrations(connection, [baseline])
+  await writeStock(connection.db, straightenForDatabase(migrateLegacy(/** @type {any} */ (bestandHeute()))))
+  applyMigrations(connection, alle.slice(0, bis))
+  connection.close()
+  const archiv = new AdmZip()
+  archiv.addFile('mietfuchs.sqlite', fs.readFileSync(datei))
+
+  await withServer(tempDir(), async ({ base, dataDir }) => {
+    const antwort = await backupEinspielen(base, archiv.toBuffer())
+    gleich(antwort.status, 200, 'Backup vor 0.22: die Route nimmt das Archiv an')
+    gleich((await holen(base, '/api/units')).map((u) => u.name).sort(), ['EG', 'OG'], 'Backup vor 0.22: der Bestand ist da')
+    gleich(await holen(base, '/api/documents'), [], 'Backup vor 0.22: die Ablage ist leer und antwortet')
+    const neu = await dokumentAblegen(base, { kind: 'mietvertrag', date: '2024-01-01', title: 'Mietvertrag' })
+    gleich(typeof neu.id, 'string', 'Backup vor 0.22: danach lässt sich ein Dokument ablegen')
+    gleich(fs.readdirSync(path.join(dataDir, 'dokumente')).length, 1, 'Backup vor 0.22: die Datei liegt unter „dokumente“')
+  })
+})
+
+fall(23, 'Backup mit Dokumenten, einer Notiz und einem gesperrten Dokument (#802)', async () => {
+  // Abgelegt, gesichert, gelöscht und eingespielt: Zeilen, Dateien und die Sperre kommen zurück, und das gesperrte
+  // Dokument lässt sich danach weiter nicht löschen.
+  const dataDir = tempDir()
+  await withServer(dataDir, async ({ base }) => {
+    const unit = await jsonOf(await jsonSenden(base, '/api/units', 'POST', { name: 'EG', areaM2: 80, participates: true }))
+    const tenancy = await jsonOf(await jsonSenden(base, '/api/tenancies', 'POST', {
+      unitId: unit.id, tenantName: 'Erika Beispiel', persons: 1, start: '2024-01-01',
+      prepayments: [{ from: '2024-01', monthlyCents: 15000 }], prepaymentOverrides: {}, baseRents: [{ from: '2024-01', monthlyCents: 70000 }],
+    }))
+    const vertrag = await dokumentAblegen(base, { kind: 'mietvertrag', date: '2023-12-15', title: 'Mietvertrag', tenancyId: tenancy.id })
+    const rechnung = await dokumentAblegen(base, { kind: 'sonstiges', date: '2025-03-01', title: 'Rechnung Garage' })
+    const notiz = await jsonOf(await jsonSenden(base, '/api/documents', 'POST', { kind: 'notiz', date: '2025-04-01', title: 'Absprache', text: 'Fenster zieht', unitId: unit.id }))
+    gleich([vertrag.id, rechnung.id, notiz.id].every((x) => typeof x === 'string'), true, 'Backup mit Dokumenten: drei abgelegt')
+    await sperren(dataDir, rechnung.id)
+    const vorher = await holen(base, '/api/documents')
+    const zip = await backupHolen(base)
+    const namen = new AdmZip(zip).getEntries().map((e) => e.entryName)
+    gleich(namen.filter((n) => n.startsWith('dokumente/')).length, 2, 'Backup mit Dokumenten: beide Dateien sind im Archiv')
+
+    gleich((await jsonSenden(base, `/api/documents/${vertrag.id}?confirm=1`, 'DELETE')).status, 200, 'Backup mit Dokumenten: der Vertrag lässt sich löschen')
+    gleich((await jsonSenden(base, `/api/documents/${notiz.id}?confirm=1`, 'DELETE')).status, 200, 'Backup mit Dokumenten: die Notiz lässt sich löschen')
+
+    const antwort = await backupEinspielen(base, zip)
+    gleich(antwort.status, 200, 'Backup mit Dokumenten: die Route nimmt das Archiv an')
+    gleich(await holen(base, '/api/documents'), vorher, 'Backup mit Dokumenten: alle drei kommen zurück, mit Bezug und Sperre')
+    const datei = Buffer.from(await (await fetch(`${base}/api/documents/${vertrag.id}/file`)).arrayBuffer())
+    gleich(datei.equals(PDF), true, 'Backup mit Dokumenten: die Datei des Vertrags ist unverändert')
+    gleich((await jsonSenden(base, `/api/documents/${rechnung.id}?confirm=1`, 'DELETE')).status, 409, 'Backup mit Dokumenten: das gesperrte bleibt gesperrt')
+  })
+})
+
+fall(24, 'Vorversion von vor der Sperre eines Dokuments (#802)', async () => {
+  // Eine automatische Vorversion, entstanden bevor das Dokument gesperrt wurde, wird eingespielt. Die Sperre gilt weiter:
+  // Sie folgt aus dem Gesetz, nicht aus dem Stand, zu dem man zurückkehrt.
+  const { PRIOR_DIR, priorVersionName } = await import('../server/src/db/priorVersions.ts')
+  const dataDir = tempDir()
+  await withServer(dataDir, async ({ base }) => {
+    const rechnung = await dokumentAblegen(base, { kind: 'sonstiges', date: '2025-03-01', title: 'Rechnung Garage' })
+    const name = priorVersionName(new Date(Date.now() - 24 * 60 * 60 * 1000))
+    fs.mkdirSync(path.join(dataDir, PRIOR_DIR), { recursive: true })
+    const ziel = path.join(dataDir, PRIOR_DIR, name)
+    const { DatabaseSync } = await import('node:sqlite')
+    const db = new DatabaseSync(path.join(dataDir, 'mietfuchs.sqlite'))
+    try {
+      db.exec('PRAGMA busy_timeout = 5000')
+      db.exec(`VACUUM INTO '${ziel.replaceAll("'", "''")}'`)
+    } finally {
+      db.close()
+    }
+    await sperren(dataDir, rechnung.id)
+    const vorschau = await jsonOf(await jsonSenden(base, `/api/prior-versions/${encodeURIComponent(name)}/restore/preview`, 'POST', {}))
+    gleich(vorschau.refusals, [], 'Vorversion: die Vorschau erlaubt das Einspielen')
+    const antwort = await jsonSenden(base, `/api/prior-versions/${encodeURIComponent(name)}/restore`, 'POST', { token: vorschau.token })
+    gleich(antwort.status, 200, 'Vorversion: eingespielt')
+    const [nachher] = await holen(base, '/api/documents')
+    gleich(nachher?.lockedUntil, '2099-12-31', 'Vorversion: die Sperre steht weiter am Dokument')
+    gleich((await jsonSenden(base, `/api/documents/${rechnung.id}?confirm=1`, 'DELETE')).status, 409, 'Vorversion: das Dokument lässt sich weiter nicht löschen')
+  })
+})
+
 // ---------- Lauf ----------
 
 // **Eine leere Auswahl ist ein Abbruch und kein stiller Erfolg.** Ohne diese Zeilen meldete

@@ -340,7 +340,15 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
 - Das Archiv enthält `mietfuchs.sqlite` (über **`VACUUM INTO`**, nie als Dateikopie der offenen
   Datei) und `mietfuchs-backup.json` (Version, Zeitpunkt; nur Auskunft) samt Belegen und, seit #415 Teil 2b,
   Logo und Briefpapier unter `briefpapier/` (nur Namen der eigenen Gestalt, beim Wiederherstellen ebenso geprüft
-  und erst nach vollständiger Prüfung an ihren Platz bewegt).
+  und erst nach vollständiger Prüfung an ihren Platz bewegt), seit #802 die Dokumente unter `dokumente/`, die eine Zeile
+  von `documents` nennt (Name nach `DOCUMENT_FILE_NAME`, bis 25 MB, kein Skript; geprüft wie das Briefpapier, bereitgelegt
+  als `dokument-<i>` und mit `applyBackup` bewegt). Dateien in `dokumente/`, die der eingespielte Stand nicht nennt,
+  bleiben liegen wie beim Briefpapier (Abweichung vom Entwurf 11.4, der sie in den Papierkorb legen wollte). Grund: Der
+  Abgleich legt nie etwas in den Papierkorb (Gegenprüfung von PR #439, siehe „Rücksprung und Papierkorb“); eine Datei
+  ohne Zeile ist harmlos und kann eine sein, die der Vermieter von Hand zurückgeholt hat, und ein späterer Rücksprung
+  oder eine Vorversion kann sie wieder nennen. Ins nächste Backup kommt sie nicht, denn es packt nur genannte Dateien.
+  **Gesperrte Dokumente** (`locked_until` ≥ heute, server/src/retention.ts) des bisherigen Stands kommen beim Einspielen
+  mit (`keepLockedAfter` nach `keepConsent`); ein fehlender Bezug steht dann auf NULL.
 - **Genau eine Ablage kommt ins Archiv, die, die den Bestand trägt**: die Datenbank nur, wenn
   `databaseUnavailable` `null` sagt, sonst die `db.json`. **Beim Wiederherstellen gilt eine `db.json`
   im Archiv vor der Datenbank.** Ohne diese Regeln sah der Vermieter nach „ok“ ein veraltetes oder
@@ -537,7 +545,7 @@ bräuchte eine Abhängigkeitsregel, deren Fehler einen nie geprüften Bestand er
   dorthin möglich. Eine Gruppe mit anderem `schema_steps` (vor der letzten Migration): nur lesbar. Eine **Schranke**
   (`barrier`: Backup, Vorversion, Umstieg, eine Gruppe ohne Zeilen, gesetzt von `markBarrier` in index.ts): Über sie
   hinweg kein Rücksprung, ältere Einträge sind nur lesbar (`readOnly`).
-- **Papierkorb** `papierkorb/<Ablage>/` im Datenordner (Ablagen `uploads` und `briefpapier`, `FILE_STORES`): Das Löschen
+- **Papierkorb** `papierkorb/<Ablage>/` im Datenordner (Ablagen `uploads`, `briefpapier` und `dokumente`, `FILE_STORES`): Das Löschen
   eines Belegs, der Abbruch einer Auswertung und ein Logo, das keine Gestaltung mehr nennt (`removeUnreferenced`),
   verschieben die Datei dorthin (`moveFile`: mit Wiederholungen wie `replaceFile`; auf ein anderes Laufwerk kopieren und
   die Quelle entfernen, scheitert das Entfernen, geht die Kopie wieder weg, nie zwei Exemplare). **Überschrieben wird

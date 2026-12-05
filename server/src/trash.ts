@@ -15,8 +15,9 @@ export const TRASH_DIR = 'papierkorb'
 
 // Eine Ablage: der Ordner im Datenordner und der Ordner im Papierkorb heißen gleich. Eine neue Ablage gehört hierher
 // und in `FILE_COLUMNS` (db/fileRefs.ts). `briefpapier` ist `DESIGN_DIR_NAME` aus letterDesign.ts (hier als Text, weil
-// letterDesign.ts diese Datei einbindet; trash.test.ts vergleicht beide).
-export const FILE_STORES = ['uploads', 'briefpapier'] as const
+// letterDesign.ts diese Datei einbindet; trash.test.ts vergleicht beide). `dokumente` ist `DOCUMENTS_DIR_NAME` aus
+// documents.ts (#802), aus demselben Grund als Text.
+export const FILE_STORES = ['uploads', 'briefpapier', 'dokumente'] as const
 export type FileStore = (typeof FILE_STORES)[number]
 
 export const storeDir = (dataDir: string, store: FileStore): string => path.join(dataDir, store)

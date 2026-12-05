@@ -1,0 +1,192 @@
+// Das Ablagefenster der Dokumente (#802, Entwurf 10.5 und 11), ohne DOM, damit es prüfbar bleibt (documentForm.test.ts).
+// Das Fenster (components/DocumentDrawer.tsx) und die Listen rendern nur. Arten, Grenzen und Regeln stehen in
+// shared/documents.ts, Sperre und Aufbewahrung prüft der Server noch einmal.
+import { DOCUMENT_KIND_LABELS, DOCUMENT_NOTE_MAX, DOCUMENT_TITLE_MAX, OFFERED_DOCUMENT_KINDS, inTaxZipByDefault, isLocked, isRetained, looksLikeInvoice } from '../../shared/documents.ts'
+import type { DocumentKind, StoredDocument, Tenancy, Unit } from '../../shared/types.ts'
+import { fmtDate } from './api'
+import type { Checked, Problem } from './formProblems'
+
+export type DocumentField = 'file' | 'date' | 'title' | 'text' | 'retainUntil'
+
+export type DocumentFormState = {
+  kind: DocumentKind
+  date: string
+  title: string
+  // Ein selbst eingegebener Titel bleibt, wenn danach eine Datei gewählt wird.
+  titleTouched: boolean
+  text: string
+  inTaxZip: boolean
+  // Ein selbst gesetzter Haken bleibt, wenn danach die Art wechselt.
+  inTaxZipTouched: boolean
+  // „Aufbewahren bis“ (weiche Aufbewahrung, Entwurf 11.3): leer heißt ohne; Löschen fragt bis dahin nach.
+  retainUntil: string
+}
+
+// Jeder Wert, den das Formular halten kann, steht in der Liste (client/CLAUDE.md, Selects).
+export const DOCUMENT_KIND_OPTIONS: readonly { value: DocumentKind; label: string }[] =
+  OFFERED_DOCUMENT_KINDS.map((value) => ({ value, label: DOCUMENT_KIND_LABELS[value] }))
+
+export const documentKindLabel = (kind: DocumentKind): string => DOCUMENT_KIND_LABELS[kind]
+
+export function emptyDocumentForm(today: string, kind: DocumentKind = 'mietvertrag'): DocumentFormState {
+  return { kind, date: today, title: '', titleTouched: false, text: '', inTaxZip: inTaxZipByDefault(kind), inTaxZipTouched: false, retainUntil: '' }
+}
+
+// Wie der Server (`titleFromName`): ohne Endung, Unterstriche als Leerzeichen.
+export const titleFromFileName = (name: string): string =>
+  name.normalize('NFC').replace(/\.[^.]{1,10}$/, '').replace(/_+/g, ' ').trim().slice(0, DOCUMENT_TITLE_MAX)
+
+export function withFile(form: DocumentFormState, fileName: string): DocumentFormState {
+  return form.titleTouched ? form : { ...form, title: titleFromFileName(fileName) }
+}
+
+export function withKind(form: DocumentFormState, kind: DocumentKind): DocumentFormState {
+  return { ...form, kind, inTaxZip: form.inTaxZipTouched ? form.inTaxZip : inTaxZipByDefault(kind) }
+}
+
+// Der Rumpf als Felder eines Formulars (multipart, deshalb Text). Der Bezug kommt vom Aufrufer dazu.
+export type DocumentBody = { kind: DocumentKind; date: string; title: string; inTaxZip: 'true' | 'false'; text?: string; retainUntil?: string }
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+// Was Ablegen und Ändern gleich prüfen: Datum, Länge des Titels, Text der Notiz, „Aufbewahren bis“.
+function commonProblems(form: DocumentFormState): Problem<DocumentField>[] {
+  const problems: Problem<DocumentField>[] = []
+  const note = form.kind === 'notiz'
+  if (!DAY.test(form.date)) problems.push({ field: 'date', short: 'Datum fehlt', text: 'Dokument: Geben Sie das Datum des Dokuments ein.' })
+  if (form.title.trim().length > DOCUMENT_TITLE_MAX) problems.push({ field: 'title', short: 'Titel zu lang', text: `Dokument: Der Titel hat mehr als ${DOCUMENT_TITLE_MAX} Zeichen.` })
+  if (note && form.text.trim() === '') problems.push({ field: 'text', short: 'Text fehlt', text: 'Notiz: Schreiben Sie den Text der Notiz.' })
+  if (note && form.text.trim().length > DOCUMENT_NOTE_MAX) problems.push({ field: 'text', short: 'Text zu lang', text: `Notiz: Der Text hat mehr als ${DOCUMENT_NOTE_MAX} Zeichen.` })
+  if (form.retainUntil !== '' && !DAY.test(form.retainUntil)) {
+    problems.push({ field: 'retainUntil', short: 'Datum ungültig', text: 'Dokument: „Aufbewahren bis“ ist kein Datum. Wählen Sie es im Kalender oder lassen Sie das Feld leer.' })
+  }
+  return problems
+}
+
+export function documentFormBody(form: DocumentFormState, hasFile: boolean): Checked<DocumentBody, DocumentField> {
+  const note = form.kind === 'notiz'
+  const problems: Problem<DocumentField>[] = []
+  if (!note && !hasFile) problems.push({ field: 'file', short: 'Datei fehlt', text: 'Dokument: Wählen Sie die Datei über „Datei“ aus.' })
+  problems.push(...commonProblems(form))
+  if (problems.length > 0) return { problems }
+  const body: DocumentBody = { kind: form.kind, date: form.date, title: form.title.trim(), inTaxZip: form.inTaxZip ? 'true' : 'false' }
+  if (note) body.text = form.text.trim()
+  if (form.retainUntil !== '') body.retainUntil = form.retainUntil
+  return { body }
+}
+
+// ---------- Bearbeiten (Durchsicht S5, Entwurf 12.2) ----------
+
+// Das Formular aus dem gespeicherten Dokument; Titel und Haken gelten als gesetzt, sie folgen keiner Datei und Art mehr.
+export function formFromDocument(doc: StoredDocument): DocumentFormState {
+  return {
+    kind: doc.kind, date: doc.date, title: doc.title, titleTouched: true, text: doc.text ?? '',
+    inTaxZip: doc.inTaxZip, inTaxZipTouched: true, retainUntil: doc.retainUntil ?? '',
+  }
+}
+
+// Eine Datei wird keine Notiz und eine Notiz keine Datei (der Server lehnt es ab); die Auswahl enthält die gespeicherte Art.
+export function editKindOptions(kind: DocumentKind): readonly { value: DocumentKind; label: string }[] {
+  if (kind === 'notiz') return [{ value: 'notiz', label: DOCUMENT_KIND_LABELS.notiz }]
+  const options = DOCUMENT_KIND_OPTIONS.filter((o) => o.value !== 'notiz')
+  return options.some((o) => o.value === kind) ? options : [...options, { value: kind, label: DOCUMENT_KIND_LABELS[kind] }]
+}
+
+// Der gespeicherte Bezug als Auswahl.
+export const subjectOf = (doc: Pick<StoredDocument, 'unitId' | 'tenancyId'>): string =>
+  doc.tenancyId !== null ? `t:${doc.tenancyId}` : doc.unitId !== null ? `u:${doc.unitId}` : 'p'
+
+// Die Auswahl enthält den gespeicherten Bezug immer (client/CLAUDE.md, Selects), notfalls mit dem Bezug in Worten.
+export function subjectsWith(options: readonly SubjectOption[], doc: Pick<StoredDocument, 'unitId' | 'tenancyId' | 'subjectLabel'>): readonly SubjectOption[] {
+  const value = subjectOf(doc)
+  return options.some((o) => o.value === value) ? options : [...options, { value, label: doc.subjectLabel }]
+}
+
+// Beim Ändern beide Felder, sonst bliebe ein bisheriger Bezug stehen.
+export function subjectBody(value: string): { unitId: string | null; tenancyId: string | null } {
+  const fields = subjectFields(value)
+  return { unitId: fields.unitId ?? null, tenancyId: fields.tenancyId ?? null }
+}
+
+export type DocumentEditBody = { kind: DocumentKind; date: string; title: string; inTaxZip: boolean; retainUntil: string | null; text?: string }
+
+export function documentEditBody(form: DocumentFormState): Checked<DocumentEditBody, DocumentField> {
+  const problems: Problem<DocumentField>[] = []
+  if (form.title.trim() === '') problems.push({ field: 'title', short: 'Titel fehlt', text: 'Dokument: Geben Sie dem Dokument einen Titel.' })
+  problems.push(...commonProblems(form))
+  if (problems.length > 0) return { problems }
+  const body: DocumentEditBody = { kind: form.kind, date: form.date, title: form.title.trim(), inTaxZip: form.inTaxZip, retainUntil: form.retainUntil === '' ? null : form.retainUntil }
+  if (form.kind === 'notiz') body.text = form.text.trim()
+  return { body }
+}
+
+// Beschriftungen für „Inzwischen geändert: …“ (staleText).
+export const DOCUMENT_STALE_FIELDS = {
+  kind: 'Art', date: 'Datum', title: 'Titel', text: 'Text', inTaxZip: 'Steuer-ZIP', retainUntil: 'Aufbewahren bis',
+  unitId: 'Bezug', tenancyId: 'Bezug', subjectLabel: 'Bezug', lockedUntil: 'Sperre',
+} as const
+
+export const INVOICE_HINT = 'Rechnungen zu Kosten gehören in den Belegeingang; nur dort werden sie gebucht.'
+
+// #765 Punkt 5: Eine Rechnung soll nicht als „Sonstiges“ an den Kosten vorbei abgelegt werden.
+export function invoiceHint(kind: DocumentKind, fileName: string | null): string | null {
+  return kind === 'sonstiges' && fileName !== null && looksLikeInvoice(fileName) ? INVOICE_HINT : null
+}
+
+// Gesperrt (§ 14b UStG): Satz am Schloss, „Löschen“ entfällt.
+export function lockText(doc: Pick<StoredDocument, 'lockedUntil'>, today: string): string | null {
+  return doc.lockedUntil !== null && isLocked(doc, today) ? `Aufbewahren mindestens bis ${fmtDate(doc.lockedUntil)} (§ 14b UStG)` : null
+}
+
+export function documentDeleteQuestion(doc: Pick<StoredDocument, 'title' | 'file' | 'retainUntil'>, today: string): string {
+  const parts = [`„${doc.title}“ wird gelöscht.`]
+  if (doc.retainUntil !== null && isRetained(doc, today)) parts.push(`Sie wollten es bis ${fmtDate(doc.retainUntil)} aufbewahren.`)
+  parts.push(doc.file !== null
+    ? 'Die Datei liegt danach zwölf Monate im Papierkorb; über die Seite „Verlauf“ lässt sich das Löschen zurücknehmen.'
+    : 'Über die Seite „Verlauf“ lässt sich das Löschen zurücknehmen.')
+  return parts.join(' ')
+}
+
+// Neueste zuerst, am selben Tag die zuletzt abgelegte zuerst (Zeichen für Zeichen, nicht nach der Locale).
+export function sortedDocuments<T extends Pick<StoredDocument, 'date' | 'createdAt' | 'id'>>(docs: readonly T[]): T[] {
+  return [...docs].sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : a.createdAt !== b.createdAt ? (a.createdAt < b.createdAt ? 1 : -1) : a.id < b.id ? -1 : 1))
+}
+
+// „Ehemalige Mieter“: Mietverhältnisse, deren Ende vor heute liegt.
+export function formerTenancyIds(tenancies: readonly Pick<Tenancy, 'id' | 'end'>[], today: string): Set<string> {
+  return new Set(tenancies.filter((t) => t.end !== null && t.end < today).map((t) => t.id))
+}
+
+// Wo die Datei zu sehen ist; der Server liefert Bilder und PDF zum Ansehen, alles andere als Download.
+export const documentFileUrl = (id: string): string => `/api/documents/${encodeURIComponent(id)}/file`
+
+// Der Bezug eines neuen Dokuments als Auswahl: `p` das Objekt, `u:<Wohnung>`, `t:<Mietverhältnis>`. Den Bezug in Worten
+// (ohne Mieternamen) setzt der Server; hier sieht der Vermieter den Namen, damit er wählen kann.
+export type SubjectOption = { value: string; label: string }
+
+export function subjectOptions(
+  propertyName: string,
+  units: readonly Pick<Unit, 'id' | 'name'>[],
+  tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end'>[],
+): SubjectOption[] {
+  const unitName = new Map(units.map((u) => [u.id, u.name]))
+  return [
+    { value: 'p', label: `Objekt ${propertyName.trim() || 'ohne Namen'}` },
+    ...units.map((u) => ({ value: `u:${u.id}`, label: `Wohnung ${u.name}` })),
+    ...tenancies.map((t) => ({
+      value: `t:${t.id}`,
+      label: `${t.tenantName} (${unitName.get(t.unitId) ?? '-'}), ${t.end ? `${fmtDate(t.start)} bis ${fmtDate(t.end)}` : `seit ${fmtDate(t.start)}`}`,
+    })),
+  ]
+}
+
+// Die Felder des Bezugs im Rumpf.
+export function subjectFields(value: string): { unitId?: string; tenancyId?: string } {
+  if (value.startsWith('u:')) return { unitId: value.slice(2) }
+  if (value.startsWith('t:')) return { tenancyId: value.slice(2) }
+  return {}
+}
+
+// „Belege für die Steuer“ (#802, Entwurf 11.5): ohne Haken „Verträge und Dokumente mitnehmen“ `documents=0`.
+export const taxReceiptsPath = (year: number, withDocuments: boolean): string =>
+  `/api/receipts/tax/${year}${withDocuments ? '' : '?documents=0'}`

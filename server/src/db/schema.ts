@@ -31,6 +31,7 @@ import type {
   HeatingModel,
   SelfSupplyKind,
   DepositEntryKind,
+  DocumentKind,
   DepositForm,
   DepositPurpose,
   DepositStatus,
@@ -2736,4 +2737,63 @@ export const propertyLetterDesigns = sqliteTable(
   'property_letter_designs',
   { propertyId: text('property_id').primaryKey().notNull().references(() => properties.id, { onDelete: 'cascade' }), ...designColumns() },
   () => designChecks('property_letter_designs'),
+)
+
+// ---------- Dokumentenablage (#802, #192, Entwurf 2026-12-04-wartung-design.md, Abschnitt 11) ----------
+
+// Ein Dokument hängt am Objekt und, wenn gewählt, an einer Wohnung oder einem Mietverhältnis. Das Objekt ist `RESTRICT`
+// wie bei jeder Wurzel (ein Objekt mit Dokumenten wird nicht gelöscht); NULL nur nach der Übernahme eines gesperrten
+// Dokuments, dessen Objekt der eingespielte Stand nicht hat (`keepLocked`, server/src/retention.ts). Wohnung und
+// Mietverhältnis sind `SET NULL`: Das Dokument rutscht zum Objekt, `subject_label` nennt den Bezug weiter (das Repository
+// setzt ihn beim Lösen, db/documents.ts). Die Arten der Umsatzsteuer (`rechnung`, `e-rechnung`, `dauerrechnung`) stehen
+// schon in der Bedingung, damit die Umsatzsteuer keinen Neubau braucht (Entwurf 13). Gerät, Arbeit und Schaden kommen
+// mit ihren Tabellen (Entwurf 12.1).
+export const DOCUMENT_KINDS = exactly<DocumentKind>()([
+  'mietvertrag', 'nachtrag', 'kuendigung', 'stellplatzvertrag', 'uebergabeprotokoll', 'schreiben', 'zustellnachweis',
+  'kautionsnachweis', 'pruefnachweis', 'angebot', 'versicherung', 'foto', 'notiz', 'sonstiges',
+  'rechnung', 'e-rechnung', 'dauerrechnung',
+] as const)
+
+export const documents = sqliteTable(
+  'documents',
+  {
+    id: text('id').primaryKey().notNull(),
+    propertyId: text('property_id').references(() => properties.id, { onDelete: 'restrict' }),
+    unitId: text('unit_id').references(() => units.id, { onDelete: 'set null' }),
+    tenancyId: text('tenancy_id').references(() => tenancies.id, { onDelete: 'set null' }),
+    subjectLabel: text('subject_label').notNull(),
+    kind: text('kind', { enum: DOCUMENT_KINDS }).notNull(),
+    date: text('date').notNull(),
+    title: text('title').notNull(),
+    file: text('file'),
+    originalName: text('original_name'),
+    mimeType: text('mime_type'),
+    sizeBytes: integer('size_bytes'),
+    sha256: text('sha256'),
+    text: text('text'),
+    issuedInvoiceNumber: text('issued_invoice_number'),
+    lockedUntil: text('locked_until'),
+    lockRule: text('lock_rule'),
+    retainUntil: text('retain_until'),
+    retainRule: text('retain_rule'),
+    inTaxZip: integer('in_tax_zip', { mode: 'boolean' }).notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    index('documents_property_idx').on(t.propertyId),
+    index('documents_tenancy_idx').on(t.tenancyId),
+    index('documents_unit_idx').on(t.unitId),
+    oneOf('documents_kind_known', 'kind', DOCUMENT_KINDS),
+    check('documents_date_valid', sql.raw(`"date" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`)),
+    isoDate('documents_locked_until_valid', 'locked_until'),
+    isoDate('documents_retain_until_valid', 'retain_until'),
+    check('documents_title_valid', sql.raw(`length(trim("title")) BETWEEN 1 AND 200`)),
+    // Eine Notiz hat Text und keine Datei, jede andere Art eine Datei und keinen Text.
+    check('documents_note_valid', sql.raw(`("kind" = 'notiz') = ("file" IS NULL) AND ("kind" = 'notiz') = ("text" IS NOT NULL) AND ("text" IS NULL OR length("text") <= 4000)`)),
+    notNegative('documents_size_not_negative', 'size_bytes'),
+    check('documents_in_tax_zip_known', sql.raw(`"in_tax_zip" IN (0, 1)`)),
+    // Sperre und Aufbewahrung je mit ihrer Regel
+    check('documents_lock_valid', sql.raw(`("locked_until" IS NULL) = ("lock_rule" IS NULL)`)),
+    check('documents_retain_valid', sql.raw(`("retain_until" IS NULL) = ("retain_rule" IS NULL)`)),
+  ],
 )

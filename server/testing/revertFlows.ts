@@ -69,6 +69,7 @@ async function importTable(s: Server, kind: 'readings' | 'tenancies', csv: strin
 
 const RENT_ANSWERS =['agreed', 'partial', 'withdrawn', 'refused'] as const
 let rentAnswerTurn = 0
+let documentTurn = 0
 // Ein Entwurf einer Mieterhöhung am ersten laufenden Mietverhältnis (Schritte oben), oder `null`. Ohne `ctx.rng` (siehe oben).
 async function rentIncreaseDraft(ctx: Ctx): Promise<(Row & { token: string; createdOn: string }) | null> {
   const t = ctx.tenancies.find((x) => x.end == null && typeof x.start === 'string')
@@ -115,7 +116,8 @@ const word = (rng: Rng) => pick(rng, ['Nord', 'Süd', 'Ost', 'West', 'Mitte', 'G
 
 // `unchanged`: Der Schritt speichert, was schon dasteht, und soll dann keinen Eintrag ergeben und den Bestand nicht ändern,
 // auch keine `rowid` (#494). Der Test verlangt, dass jeder solche Schritt das in den Läufen wirklich mindestens einmal tut.
-export type Step = { name: string, routes: string[], unchanged?: true, run: (ctx: Ctx) => Promise<unknown> }
+// `fixedOnly`: nur im festen Teil eines Laufs, nie im zufälligen Vorrat (siehe den Schritt der Dokumente).
+export type Step = { name: string, routes: string[], unchanged?: true, fixedOnly?: true, run: (ctx: Ctx) => Promise<unknown> }
 
 const heatingSelf = { period: '2025-01', heatConsumptionPct: 70, waterConsumptionPct: 70, insulationRule: 'notApplies', hotWater: 'combined', capture: 'heatMeter', dhwHeatMeter: true, totalHeatMeter: false }
 const ownPlant = (ctx: Ctx) => ctx.plants.find((p) => p.method === 'self' && p.endsOn === null)
@@ -384,6 +386,21 @@ export const STEPS: readonly Step[] = [
       if (!created) return
       await send(ctx.s, 'PUT', `/api/deposit-entries/${created.id}`, { amountCents: int(ctx.rng, 500, 2400) * 100, note: word(ctx.rng) })
       if (ctx.rng() < 0.5) await send(ctx.s, 'DELETE', `/api/deposit-entries/${created.id}`)
+    },
+  },
+  // Dokumentenablage (#802): eine Notiz (ohne Datei; das Ablegen mit Datei nimmt dieselbe Route, die Dateien und den
+  // Papierkorb prüft api-dokumente.test.ts). Ohne Zug aus `ctx.rng` und nur im festen Teil der Läufe (`fixedOnly`): Ein
+  // weiterer Zug oder ein größerer Vorrat verschöbe alle folgenden Abläufe, und die Abdeckung der Routen hängt an ihnen.
+  {
+    name: 'Dokument ablegen, ändern, löschen', routes: ['POST /api/documents', 'PUT /api/documents/:id', 'DELETE /api/documents/:id'], fixedOnly: true,
+    run: async (ctx) => {
+      const t = ctx.tenancies[0]
+      if (!t) return
+      documentTurn += 1
+      const created = await json<Row>(await send(ctx.s, 'POST', '/api/documents', { kind: 'notiz', tenancyId: t.id, date: '2025-03-01', title: `Absprache ${documentTurn}`, text: 'Fenster zieht' }))
+      if (!created) return
+      await send(ctx.s, 'PUT', `/api/documents/${created.id}`, { text: 'Fenster getauscht' })
+      if (documentTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/documents/${created.id}`)
     },
   },
   {

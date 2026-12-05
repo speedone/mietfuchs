@@ -191,6 +191,38 @@ test('Umzug: Briefpapier kommt mit, ein unlesbares bleibt mit Hinweis im alten O
   }
 })
 
+// Durchsicht S4: Dokumente (#802) ziehen mit, als Datei unter `dokumente/` samt Zeile, und gehen in den Vergleich ein.
+test('Umzug: Dokumente kommen mit, die Datei unverändert', async () => {
+  const old = await oldFolder()
+  const contract = Buffer.from('%PDF-1.4\n% Mietvertrag Müller\n')
+  const name = '0123456789abcdef-Mietvertrag_Müller.pdf'
+  fs.mkdirSync(path.join(old.data, 'dokumente'))
+  fs.writeFileSync(path.join(old.data, 'dokumente', name), contract)
+  {
+    const { DatabaseSync } = await import('node:sqlite')
+    const db = new DatabaseSync(path.join(old.data, 'mietfuchs.sqlite'))
+    const [property] = db.prepare('SELECT id FROM properties').all()
+    db.prepare(`INSERT INTO documents (id, property_id, unit_id, tenancy_id, subject_label, kind, date, title, file, original_name, mime_type, size_bytes, sha256, in_tax_zip, created_at)
+      VALUES ('0123456789abcdef', ?, 'u1', 't1', 'Mietverhältnis Wohnung EG, ab 01.01.2024', 'mietvertrag', '2024-01-01', 'Mietvertrag Müller', ?, 'Mietvertrag Müller.pdf', 'application/pdf', ?, 'x', 1, '2024-01-01T00:00:00Z')`)
+      .run(String(property?.id), name, contract.length)
+    db.close()
+  }
+  const s = await startServerIn(tempDir(), desktopEnv(old.home))
+  try {
+    const adopted = await adopt(s.base, old.data)
+    assert.equal(adopted.status, 200, JSON.stringify(adopted.body))
+    assert.ok(fs.readFileSync(path.join(s.dataDir, 'dokumente', name)).equals(contract))
+    const docs = await s.api<{ file: string | null, tenancyId: string | null }[]>('/api/documents')
+    assert.deepEqual(docs.map((d) => [d.file, d.tenancyId]), [[name, 't1']])
+    const file = await fetch(`${s.base}/api/documents/${encodeURIComponent((await s.api<{ id: string }[]>('/api/documents'))[0]?.id ?? '')}/file`)
+    assert.equal(file.status, 200)
+    assert.ok(Buffer.from(await file.arrayBuffer()).equals(contract))
+  } finally {
+    s.stop()
+    fs.rmSync(old.home, { recursive: true, force: true })
+  }
+})
+
 test('Umzug: eine alte db.json wird in der Kopie umgestiegen, das Original bleibt db.json', async () => {
   const old = await oldFolder('json')
   const before = fingerprint(old.data)
@@ -375,14 +407,10 @@ test('Vermerk: ein umgezogener Ordner öffnet nur lesend, Schreibrouten sagen wa
 // dort zu Recht nicht läuft. Gezeigt wird jetzt eine Kopie außerhalb des Ordners; der Ordner selbst bleibt, wie er ist,
 // auch eine Datenbank wird darin nicht migriert.
 // Der letzte Schritt der Kette (Index im Journal) und wie seine Wirkung zurückgenommen wird; siehe den Test darunter.
-const LAST_STEP_INDEX = 116
-// Der letzte Schritt (0116, Hauswarttätigkeiten, #830) legt `cost_item_caretaker`, `tenancy_caretaker_fees` und
-// `tenancy_caretaker_tasks` an; erneut angewandt scheiterte er an den vorhandenen Tabellen, deshalb fallen sie hier weg.
-const undoLastStep = (db: { exec: (sql: string) => void }): void => {
-  db.exec('DROP TABLE cost_item_caretaker')
-  db.exec('DROP TABLE tenancy_caretaker_fees')
-  db.exec('DROP TABLE tenancy_caretaker_tasks')
-}
+const LAST_STEP_INDEX = 117
+// Der letzte Schritt (0117, Dokumentenablage, #802) legt die Tabelle `documents` samt Indizes an; erneut angewandt
+// scheiterte er an der schon vorhandenen Tabelle, deshalb geht sie hier wieder weg.
+const undoLastStep = (db: { exec: (sql: string) => void }): void => { db.exec('DROP TABLE documents') }
 
 test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner etwas ändert', async () => {
   for (const kind of ['json', 'database'] as const) {
@@ -391,7 +419,7 @@ test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner e
     if (kind === 'database') {
       // Eine Datenbank aus einer früheren Fassung: Der letzte Schritt der Kette fehlt noch, Marke und Wirkung. Fügt ein
       // neuer letzter Schritt eine Spalte an, scheiterte er sonst an der schon vorhandenen; seine Wirkung nimmt
-      // `undoLastStep` zurück (heute 0116_hauswart: die drei neuen Tabellen).
+      // `undoLastStep` zurück (heute 0117_dokumente: die neue Tabelle).
       const { DatabaseSync } = await import('node:sqlite')
       const db = new DatabaseSync(path.join(old.data, 'mietfuchs.sqlite'))
       const last = db.prepare('SELECT max(id) AS id FROM __drizzle_migrations').get()

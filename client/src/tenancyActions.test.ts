@@ -5,9 +5,9 @@ import { tenancyActions } from './tenancyActions'
 
 const TODAY = '2026-06-15'
 
-test('laufendes Mietverhältnis: Mieterwechsel, Kaution, Mieterhöhung, Löschen, alle wählbar, in dieser Reihenfolge', () => {
+test('laufendes Mietverhältnis: Mieterwechsel, Akte, Kaution, Mieterhöhung, Löschen, alle wählbar, in dieser Reihenfolge', () => {
   const a = tenancyActions({ end: null }, TODAY)
-  expect(a.map((x) => x.label)).toEqual(['Mieterwechsel', 'Kaution führen', 'Mieterhöhung', 'Mietverhältnis löschen …'])
+  expect(a.map((x) => x.label)).toEqual(['Mieterwechsel', 'Akte (Dokumente)', 'Kaution führen', 'Mieterhöhung', 'Mietverhältnis löschen …'])
   expect(a.every((x) => x.reason === null)).toBe(true)
   expect(a.find((x) => x.id === 'delete')?.danger).toBe(true)
 })
