@@ -15,6 +15,8 @@
 //   Der Teil steht in `exemptCents` und mindert die Summe nie. Der Mieter als Dritter ist Auslegung (shared/damages.ts).
 // - Rn. 67: Erstattungen Dritter mindern die Summe. Eine Erstattung der Versicherung steht als Gutschrift (negativer
 //   Betrag) bei den Kosten; mit Vorzeichen summiert, mindert sie von selbst. Ein eigenes Feld am Schaden gibt es nicht.
+//   Ist die Gutschrift mit der Arbeit verknüpft, gehört sie zu deren Maßnahme und zählt mit deren Tag, auch wenn sie
+//   nach dem Fristende kommt (Rn. 67, 68, Durchsicht S5); ohne Verknüpfung nach ihrem eigenen Datum, wie jede Position.
 // Gezählt werden die Kostenarten „Nicht umlagefähig“ und „Entnahme Erhaltungsrücklage“ (`MAINTENANCE_CATEGORIES`), mit
 // dem vollen erfassten Betrag (brutto, vor Eigennutzung). Eine eigene Kostenart für Verwaltung gibt es nicht; der Hinweis
 // sagt, dass sie mitgezählt würde.

@@ -736,7 +736,7 @@ export function acquisitionSumText(sum: AcquisitionSum): string {
   if (sum.installationCents > 0) {
     parts.push(`Davon ${fmtEuro(sum.installationCents)} für Arbeiten der Art „Einbau“: Was das Gebäude erweitert, ist ohnehin Herstellungsaufwand und gehört nicht in diese Summe; das erkennt Mietfuchs nicht.`)
   }
-  parts.push(`Gezählt wird mit Umsatzsteuer, wie erfasst; die Grenze gilt ohne, die Summe ist also eher zu hoch. Mit zählen alle Positionen „Nicht umlagefähig“ und „Entnahme Erhaltungsrücklage“, auch Kosten der Verwaltung, die nicht dazugehören; nicht mit zählen Positionen, die nur an Prüfungen und Wartungen hängen. Eine Erstattung der Versicherung als Gutschrift mindert die Summe.`)
+  parts.push(`Gezählt wird mit Umsatzsteuer, wie erfasst; die Grenze gilt ohne, die Summe ist also eher zu hoch. Mit zählen alle Positionen „Nicht umlagefähig“ und „Entnahme Erhaltungsrücklage“, auch Kosten der Verwaltung, die nicht dazugehören; nicht mit zählen Positionen, die nur an Prüfungen und Wartungen hängen. Eine Erstattung, etwa der Versicherung, mindert die Summe als Gutschrift: Ist sie mit der Arbeit verknüpft, zählt sie mit deren Tag, auch wenn sie erst nach dem Fristende kommt; ohne Verknüpfung nach ihrem eigenen Datum.`)
   return parts.join(' ')
 }
 // Über der Grenze und ab der Warnschwelle eine Warnung, sonst ein Hinweis.

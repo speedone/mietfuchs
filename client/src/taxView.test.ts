@@ -683,6 +683,8 @@ describe('Summe zur 15-%-Grenze (#801, PR 7)', () => {
     expect(t).toMatch(/mit Umsatzsteuer/)
     expect(t).toMatch(/Verwaltung/)
     expect(t).not.toMatch(/nachweis/i)
+    // Durchsicht S5: die Verknüpfung mit der Arbeit ist die Bedingung, damit eine späte Erstattung mit deren Tag zählt.
+    expect(t).toMatch(/Erstattung.*mit der Arbeit verknüpft.*zählt sie mit deren Tag, auch wenn sie erst nach dem Fristende kommt; ohne Verknüpfung nach ihrem eigenen Datum/)
     expect(acquisitionSumLevel(sum())).toBe('hint')
   })
   test('ab der Warnschwelle und darüber: eigene Sätze, über der Grenze mit § 175 AO', () => {
