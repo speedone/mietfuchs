@@ -406,6 +406,7 @@ export const GLOSSARY = {
     ],
     more: [
       { heading: `Raten`, text: `Die erste Rate zahlt der Mieter zu Beginn des Mietverhältnisses, die weiteren mit den unmittelbar folgenden Mieten.` },
+      { heading: `Mit Stellplatz`, text: `Mietet der Mieter einen Stellplatz als eigenen Posten im selben Vertrag, rechnet Mietfuchs dessen Miete zur Monatsmiete: 600 € Kaltmiete und 50 € Stellplatz ergeben höchstens 1.950 €. Das leitet Mietfuchs daraus ab, dass Wohnung und Stellplatz in einem Vertrag ein Mietverhältnis sind; ausdrücklich entschieden ist es nicht.` },
       { heading: `Anlage und Erträge`, text: `Eine Geldsumme legen Sie getrennt von Ihrem Vermögen bei einem Kreditinstitut zum üblichen Zinssatz für Spareinlagen mit dreimonatiger Kündigungsfrist an, oder in einer anderen Form, die Sie mit dem Mieter vereinbart haben; die Erträge stehen dem Mieter zu und erhöhen die Sicherheit.` },
       { heading: `Einbehalten und Verrechnen`, text: `Behalten Sie sie für einen Schaden oder eine andere Forderung ein, ist das eine Einnahme aus Vermietung; tragen Sie sie selbst in der Anlage V ein. Verrechnen Sie sie mit einem Mietrückstand oder einer Nachzahlung aus der Abrechnung, behandelt Mietfuchs das wie eine Zahlung an diesem Tag: Es legt sie im Mietkonto an, und die Steuerübersicht zählt sie wie jede andere.` },
     ],
@@ -728,6 +729,28 @@ export const GLOSSARY = {
     short: 'Die Nebenkosten stecken in der Miete und werden weder gesondert ausgewiesen noch abgerechnet; steckt auch die Heizung darin, spricht man von einer Bruttowarmmiete. Nicht zu verwechseln mit der „Warmmiete“ im Alltag, die meist Kaltmiete plus Vorauszahlungen mit Abrechnung meint.',
     example: '750 € Miete im Monat einschließlich aller Nebenkosten: Es gibt keine Abrechnung, die Kosten trägt der Vermieter aus den 9.000 € Jahresmiete.',
     needed: 'Nur bei solchen Verträgen, häufig bei möblierten Zimmern oder Einliegerwohnungen. Für die Heizung gilt die Heizkostenverordnung trotzdem; eine Warmmiete ist nur im Haus mit höchstens zwei Wohnungen wirksam, von denen Sie eine selbst bewohnen, oder in den Ausnahmen des § 11 (siehe dort).',
+  },
+  // #829. Wortlaut von § 4 Nr. 12 Satz 2 UStG auf gesetze-im-internet.de; BGH, Beschluss vom 22.10.2024, VIII ZR 249/23,
+  // Rn. 24 bis 26 und 43 (ECLI:DE:BGH:2024:221024BVIIIZR249.23.0).
+  parkingSpace: {
+    topic: 'tenants',
+    title: 'Stellplatz am Mietverhältnis',
+    short: 'Eine Garage oder ein Stellplatz, den der Mieter der Wohnung mit ihr mietet. Im Mietverhältnis wählen Sie: mit der Wohnung vermietet (in der Kaltmiete enthalten) oder eigener Posten mit eigener Miete.',
+    points: [
+      'Der eigene Posten steht im Mietkonto im Soll und in der Steuer bei der Miete.',
+      'In die Nebenkostenabrechnung geht die Stellplatzmiete nie ein.',
+      'Eine Mieterhöhung der Wohnung lässt den eigenen Posten unverändert.',
+    ],
+    example: 'Kaltmiete 600 €, Stellplatz als eigener Posten 50 €, Vorauszahlung 200 €: Im Mietkonto stehen 850 € Soll je Monat, in der Steuer 7.800 € Miete im Jahr, davon 600 € Stellplatz.',
+    more: [
+      { heading: 'Ein Vertrag, ein Mietverhältnis', text: 'Stehen Wohnung und Stellplatz in einem Vertrag, ist das ein Mietverhältnis über Wohnraum, auch wenn die Stellplatzmiete getrennt ausgewiesen ist; der getrennte Betrag legt nur die Kalkulation offen. Die Vorschriften über die Mieterhöhung gelten deshalb auch für den Stellplatz (BGH, Beschluss vom 22.10.2024, VIII ZR 249/23, Rn. 24 bis 26). Eine Garage mit eigenem Vertrag legen Sie dagegen als eigene Einheit mit eigenem Mietverhältnis an.' },
+      { heading: 'Bei der Mieterhöhung', text: 'Mietfuchs rechnet die Erhöhung der Kaltmiete der Wohnung und lässt den eigenen Posten unverändert. Eine Änderung der Stellplatzmiete zählt bei der Wartefrist mit. Die Kappungsgrenze gilt für die Kaltmiete von Wohnung und Stellplatz zusammen (BGH, VIII ZR 249/23, Rn. 42, 44): Mietfuchs rechnet sie auf die Summe am Stichtag und zieht den Stellplatz ab, wie er bleibt. Beispiel: 500 € Kaltmiete und 50 € Stellplatz am Stichtag, 20 % ergeben 660 €; kostet der Stellplatz inzwischen 60 €, darf die Kaltmiete auf höchstens 600 € steigen. Ist der Stellplatz in der Kaltmiete enthalten, vergleichen Sie mit einer Wohnung mit Stellplatz. Offen gelassen hat der BGH nur, wie die Vergleichsmiete dann zu bestimmen ist (Rn. 43).' },
+      { heading: 'Bei der Kaution', text: 'Für die Höchstgrenze der Kaution zählt der eigene Posten zur Monatsmiete (Ableitung von Mietfuchs, siehe Kaution).' },
+      { heading: 'In der Steuer', text: 'Mietfuchs zählt den eigenen Posten zu den Mieteinnahmen ohne Umlagen (Zeile 15/18 der Anlage V) und nennt ihn dort als „davon“. Eine eigene Zeile für Garagen trennt Mietfuchs nicht ab. Bei der verbilligten Vermietung zählt er zum Entgelt; die ortsübliche Miete ist dann die einer Wohnung mit Stellplatz (Auslegung von Mietfuchs).' },
+      { heading: 'Umsatzsteuer', text: 'Die Vermietung von Plätzen für das Abstellen von Fahrzeugen ist von der Steuerbefreiung der Vermietung ausgenommen (§ 4 Nr. 12 Satz 2 UStG). Für einen Stellplatz, den derselbe Vermieter demselben Mieter mit der Wohnung überlässt und der in räumlichem Zusammenhang mit ihr steht, etwa auf demselben Grundstück, ist er nach Auffassung der Finanzverwaltung eine steuerfreie Nebenleistung; ein eigener Vertrag über den Stellplatz schadet dabei nicht (Abschnitt 4.12.2 Abs. 3 UStAE). Mietfuchs rechnet keine Umsatzsteuer; fragen Sie im Zweifel Ihre Steuerberatung.' },
+    ],
+    norm: '§§ 535, 558 BGB; § 4 Nr. 12 UStG',
+    needed: 'Nur wenn ein Mieter mit der Wohnung einen Stellplatz oder eine Garage von Ihnen mietet. Ohne Angabe rechnet Mietfuchs wie bisher.',
   },
   heatingCostOrdinance: {
     topic: 'heating',

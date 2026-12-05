@@ -117,7 +117,9 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
       const statement = input.statements?.find((s) => s.tenancyId === t.id && s.scope !== 'heating')
       const chargesSource = statement ? 'settlement' as const : 'soll' as const
       const chargesCents = (statement ? (input.chargesOf ? input.chargesOf(statement) : statement.totalShareCents) : row.prepaymentYearCents + (row.heatingPrepaymentYearCents ?? 0)) + row.flatRateYearCents
-      const entgeltCents = row.baseRentYearCents + chargesCents + directChargesCents
+      // Der Stellplatz als eigener Posten (#829) gehört zum Entgelt wie in einer Kaltmiete, die ihn einschließt; die
+      // ortsübliche Miete ist dann die einer Wohnung mit Stellplatz (Auslegung, im Lexikon genannt).
+      const entgeltCents = row.baseRentYearCents + (row.parkingRentYearCents ?? 0) + chargesCents + directChargesCents
       // Tage in einer Zeit der Eigennutzung zählen nicht (#259): Dort ist die Wohnung privat und nicht vermietet.
       const tFrom = t.start > from ? t.start : from
       const tTo = t.end !== null && t.end < to ? t.end : to
@@ -140,7 +142,8 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
         splits.push({ tenancyId: t.id, tenantName: t.tenantName, rate, days })
       }
       tenancies.push({
-        tenancyId: t.id, tenantName: t.tenantName, days, baseRentCents: row.baseRentYearCents, chargesCents, chargesSource,
+        tenancyId: t.id, tenantName: t.tenantName, days, baseRentCents: row.baseRentYearCents,
+        ...(row.parkingRentYearCents !== undefined ? { parkingRentCents: row.parkingRentYearCents } : {}), chargesCents, chargesSource,
         directChargesCents, entgeltCents, comparisonCents, quotePercent: quote === null ? null : floor2(quote), verdict, missingMonths,
       })
     }

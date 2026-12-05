@@ -94,17 +94,22 @@ export function rateInMonth(schedule: readonly MonthlySchedule[], t: { start: st
 }
 
 // Die Bestandteile des Monats-Solls (#312): Klasse A (Vorauszahlung, Heizvorauszahlung) und Klasse B (Kaltmiete,
-// Pauschale) der Tilgung nach § 366 BGB in server/src/rentAllocation.ts.
-export type SollComponent = 'prepayment' | 'heatingPrepayment' | 'baseRent' | 'flatRate'
+// Pauschale, Stellplatz als eigener Posten, #829) der Tilgung nach § 366 BGB in server/src/rentAllocation.ts.
+export type SollComponent = 'prepayment' | 'heatingPrepayment' | 'baseRent' | 'flatRate' | 'parkingRent'
 export type MonthSoll = Record<SollComponent, number>
 
 // Was ein Mietverhältnis in einem Monat schuldet, je Bestandteil nach der Monatsregel (`rateInMonth` je Staffel, im
 // angebrochenen Monat nach Tagen, #311). **Eine Stelle für Mietkonto und Steuer** (#312 E3): `ledgerRows` in calc.ts
 // rechnet das Soll seiner Monate hiermit, die Tilgung in rentAllocation.ts ebenso, damit beide nie zwei
 // Staffelauslegungen haben. Hier und nicht in calc.ts, weil calc.ts die Tilgung importiert und rentAllocation.ts
-// sonst calc.ts (ESM-Zyklus). Eine fehlende Staffel ist 0 (eine Heizstaffel fehlt meist).
+// sonst calc.ts (ESM-Zyklus). Eine fehlende Staffel ist 0 (eine Heizstaffel fehlt meist). Die Staffel des Stellplatzes
+// (#829) zählt nur beim eigenen Posten (`parking: 'separate'`): Ist er mit der Wohnung vermietet, steckt er in der
+// Kaltmiete, und eine übrig gebliebene Staffel (Teilrumpf, Backup) zählte ihn doppelt.
 export function monthSoll(
-  t: { start: string, end: string | null, baseRents?: readonly MonthlySchedule[], prepayments?: readonly MonthlySchedule[], flatRates?: readonly MonthlySchedule[], heatingPrepayments?: readonly MonthlySchedule[] },
+  t: {
+    start: string, end: string | null, baseRents?: readonly MonthlySchedule[], prepayments?: readonly MonthlySchedule[], flatRates?: readonly MonthlySchedule[],
+    heatingPrepayments?: readonly MonthlySchedule[], parking?: 'included' | 'separate' | null, parkingRents?: readonly MonthlySchedule[],
+  },
   month: string,
 ): MonthSoll {
   const rate = (schedule: readonly MonthlySchedule[] | undefined): number => rateInMonth(Array.isArray(schedule) ? schedule : [], t, month)
@@ -113,5 +118,6 @@ export function monthSoll(
     heatingPrepayment: rate(t.heatingPrepayments),
     baseRent: rate(t.baseRents),
     flatRate: rate(t.flatRates),
+    parkingRent: t.parking === 'separate' ? rate(t.parkingRents) : 0,
   }
 }

@@ -12,7 +12,8 @@
 //   Erkennung wie `isGarageLike` in calc.ts). Gewerbe und preisgebundenen Wohnraum kennt das Modell nicht; das sagt der
 //   Hinweis im Fenster;
 // - mit Grund weggelassen: Inklusivmiete (die Kaltmiete enthält Betriebskosten, die Nettokaltmiete je m² ist unbekannt;
-//   eine Pauschale ist eine eigene Staffel und stört nicht), keine Wohnfläche, keine Kaltmiete im laufenden Monat.
+//   eine Pauschale ist eine eigene Staffel und stört nicht), Kaltmiete mit Stellplatz (#829, der Anteil des Stellplatzes
+//   ist unbekannt; ein Stellplatz als eigener Posten stört nicht), keine Wohnfläche, keine Kaltmiete im laufenden Monat.
 // Sortiert: zuerst das Objekt der Wohnung, dann nach dem Abstand der Fläche, dann nach Namen. Die Reihenfolge ist ein
 // Angebot, keine Aussage über die Vergleichbarkeit.
 import type { Property, RentComparableCandidate, RentComparableOffer, RentComparableSkipped, Tenancy, Unit } from '../../shared/types.ts'
@@ -24,7 +25,7 @@ export type RentComparablesInput = {
   tenancyId: string
   properties: readonly Pick<Property, 'id' | 'name' | 'kind' | 'address'>[]
   units: readonly Pick<Unit, 'id' | 'propertyId' | 'name' | 'areaM2' | 'floor' | 'parentUnitId'>[]
-  tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'start' | 'end' | 'persons' | 'baseRents' | 'costModel' | 'heatingModel'>[]
+  tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'start' | 'end' | 'persons' | 'baseRents' | 'costModel' | 'heatingModel' | 'parking'>[]
 }
 
 // Mehrzeilige Anschrift des Objekts als eine Zeile, wie sie im Schreiben steht.
@@ -53,6 +54,10 @@ export function rentComparablesOf(input: RentComparablesInput): RentComparableOf
     const skip = (reason: string) => skipped.push({ unitId: u.id, label, reason })
     if (t.costModel === 'inclusive' || t.heatingModel === 'inclusive') {
       skip('Inklusivmiete: Die Miete enthält Betriebskosten, die Nettokaltmiete je m² geht daraus nicht hervor.')
+      continue
+    }
+    if (t.parking === 'included') {
+      skip('Kaltmiete mit Stellplatz: Die Miete schließt einen Stellplatz ein, die Nettokaltmiete der Wohnung je m² geht daraus nicht hervor.')
       continue
     }
     if (hundredths(u.areaM2) <= 0) {

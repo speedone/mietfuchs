@@ -167,7 +167,7 @@ test('Tilgung: im angebrochenen Monat gilt das Soll nach Tagen (rateInMonth, #31
     'p 2025-01-20 2025-02 prepayment 100',
   ])
   const jan = coverageOf(monthCoverage(t, slices, ['2025-01'], '2025-01-31'), '2025-01')
-  assert.deepEqual(jan.soll, { prepayment: 10323, heatingPrepayment: 0, baseRent: 30968, flatRate: 0 })
+  assert.deepEqual(jan.soll, { prepayment: 10323, heatingPrepayment: 0, baseRent: 30968, flatRate: 0, parkingRent: 0 })
   assert.equal(jan.covered, true)
 })
 
@@ -243,7 +243,7 @@ test('Negatives Soll: Tilgung, Deckung und Saldo klemmen es gleich auf 0 (Durchs
   const slices = allocateRentPayments(t, payments)
   assert.deepEqual(slices.map(short), ['p 2025-01-03 2025-01 baseRent 55000'])
   const jan = coverageOf(monthCoverage(t, slices, ['2025-01'], '2025-01-31'), '2025-01')
-  assert.deepEqual(jan.soll, { prepayment: 0, heatingPrepayment: 0, baseRent: 60000, flatRate: 0 })
+  assert.deepEqual(jan.soll, { prepayment: 0, heatingPrepayment: 0, baseRent: 60000, flatRate: 0, parkingRent: 0 })
   assert.equal(jan.covered, false)
   assert.equal(openingBalance(t, payments, '2025-02-01'), -5000)
 })
@@ -258,15 +258,15 @@ test('monthSoll: feste Werte je Bestandteil, mit Teilmonaten, Stufen, Heizstaffe
   })
   const rows = ['2024-12', '2025-01', '2025-02', '2025-03', '2025-04', '2025-06', '2025-07'].map((m) => [m, monthSoll(t, m)])
   assert.deepEqual(rows, [
-    ['2024-12', { prepayment: 0, heatingPrepayment: 0, baseRent: 0, flatRate: 0 }],
+    ['2024-12', { prepayment: 0, heatingPrepayment: 0, baseRent: 0, flatRate: 0, parkingRent: 0 }],
     // 16 von 31 Tagen: 600 € × 16/31 = 309,68 €, 200 € × 16/31 = 103,23 €.
-    ['2025-01', { prepayment: 10323, heatingPrepayment: 0, baseRent: 30968, flatRate: 0 }],
-    ['2025-02', { prepayment: 20000, heatingPrepayment: 0, baseRent: 60000, flatRate: 3000 }],
-    ['2025-03', { prepayment: 20000, heatingPrepayment: 10000, baseRent: 60000, flatRate: 3000 }],
-    ['2025-04', { prepayment: 20000, heatingPrepayment: 10000, baseRent: 65000, flatRate: 3000 }],
+    ['2025-01', { prepayment: 10323, heatingPrepayment: 0, baseRent: 30968, flatRate: 0, parkingRent: 0 }],
+    ['2025-02', { prepayment: 20000, heatingPrepayment: 0, baseRent: 60000, flatRate: 3000, parkingRent: 0 }],
+    ['2025-03', { prepayment: 20000, heatingPrepayment: 10000, baseRent: 60000, flatRate: 3000, parkingRent: 0 }],
+    ['2025-04', { prepayment: 20000, heatingPrepayment: 10000, baseRent: 65000, flatRate: 3000, parkingRent: 0 }],
     // 10 von 30 Tagen, je Staffel gerundet: 216,67 €, 66,67 €, 33,33 €, 10,00 €.
-    ['2025-06', { prepayment: 6667, heatingPrepayment: 3333, baseRent: 21667, flatRate: 1000 }],
-    ['2025-07', { prepayment: 0, heatingPrepayment: 0, baseRent: 0, flatRate: 0 }],
+    ['2025-06', { prepayment: 6667, heatingPrepayment: 3333, baseRent: 21667, flatRate: 1000, parkingRent: 0 }],
+    ['2025-07', { prepayment: 0, heatingPrepayment: 0, baseRent: 0, flatRate: 0, parkingRent: 0 }],
   ])
 })
 
@@ -288,7 +288,7 @@ test('monthCoverage: bezahlt, teilweise, offen; bezahlt am … für einen späte
     ['2025-03', false, 20000, 40000],
     ['2025-04', false, 20000, 0],
   ])
-  assert.deepEqual(coverageOf(april, '2025-01').soll, { prepayment: 20000, heatingPrepayment: 0, baseRent: 60000, flatRate: 0 })
+  assert.deepEqual(coverageOf(april, '2025-01').soll, { prepayment: 20000, heatingPrepayment: 0, baseRent: 60000, flatRate: 0, parkingRent: 0 })
   // Ein Monat ohne Soll ist gedeckt (wie im Mietkonto).
   assert.equal(coverageOf(monthCoverage(t, slices, ['2024-12'], '2025-04-30'), '2024-12').covered, true)
 })

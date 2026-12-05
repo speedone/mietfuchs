@@ -169,6 +169,10 @@ export type PersonEntry = {
 // Betriebskostenpauschale (§ 556 Abs. 2 BGB) oder Inklusivmiete.
 export type CostModel = 'settlement' | 'flatRate' | 'inclusive'
 
+// Wie ein Stellplatz am Mietverhältnis vermietet ist (#829): mit der Wohnung, in der Miete enthalten, oder als eigener
+// Posten mit eigenem Betrag.
+export type ParkingMode = 'included' | 'separate'
+
 // Für Heizung und Warmwasser zusätzlich `selfSupply` (Heizung PR 19, #97): Der Mieter versorgt sich selbst mit
 // Wärme, er bezieht den Brennstoff oder die Wärme über einen eigenen Vertrag (Etagenheizung oder zentrale
 // Heizung mit Brennstoffvertrag beim Mieter; § 5 Abs. 3, § 6 Abs. 2 CO2KostAufG). Was der Vermieter dafür
@@ -197,6 +201,17 @@ export type Tenancy = {
   // zum Entgelt (BFH, Urteil vom 22.02.2021, IX R 7/20, Rz. 21; OFD Frankfurt am Main, Rundverfügung vom 17.06.2025,
   // Tz. 3), nie in die Werbungskosten, das Mietkonto oder die Abrechnung. Am Mietverhältnis, weil der Mieter sie zahlt.
   directCharges?: PrepaymentEntry[]
+  // Stellplatz am Mietverhältnis (#829): Garage, Carport oder Außenstellplatz, den derselbe Mieter mit der Wohnung mietet.
+  // `included`: mit der Wohnung vermietet, die Kaltmiete schließt ihn ein (keine eigene Zahl). `separate`: eigener Posten
+  // mit eigener Staffel `parkingRents`, im Soll des Mietkontos, in der Steuer bei der Miete ohne Umlagen. Fehlt die
+  // Angabe, gibt es keinen Stellplatz am Mietverhältnis (das bisherige Verhalten); eine Garage mit eigenem Vertrag bleibt
+  // eine eigene Einheit mit eigenem Mietverhältnis. Die Abrechnung der Nebenkosten liest keines der drei Felder: Umlagen
+  // auf den Stellplatz gibt es nur über eine Einheit, an der die Kostenposition sie vereinbart.
+  // Für die Umsatzsteuer (#316) ist die Angabe die Grundlage: Der Stellplatz wird von demselben Mieter wie die Wohnung
+  // gemietet; ob er im selben Haus oder unmittelbar daneben liegt, fragt erst die Umsatzsteuer.
+  parking?: ParkingMode
+  parkingLabel?: string // etwa „Garage 3“ oder „Stellplatz hinter dem Haus“
+  parkingRents?: PrepaymentEntry[] // nur bei `separate`
   tenantName: string
   persons: number // aktuelle Personenzahl (abgeleitet aus personHistory)
   personHistory: PersonEntry[]
@@ -332,7 +347,8 @@ export type RentIncreaseBasis = {
   premises: { propertyName: string; address: string; unitName: string; areaM2: number }
   inclusive: boolean // die Kaltmiete enthält Betriebskosten (`costModel` oder `heatingModel` `inclusive`)
   // Monatliche Vorauszahlungen bzw. Pauschale im Monat des Wirksamwerdens; das Schreiben nennt sie als unverändert.
-  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number }
+  // Stellplatz als eigener Posten (#829): seine Miete im Monat des Wirksamwerdens; fehlt ohne eigenen Posten.
+  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; parkingCents?: number; parkingLabel?: string }
   // Die Rechnung zum tatsächlichen Zugang, eingefroren beim Versand (vorher `null`). Sie nennt dieselben Zahlen und Fristen
   // wie `plan`, sonst lehnt der Versand ab (rentIncreaseSave.ts); nur Zugang und Tag der Rechnung weichen ab.
   sentPlan: RentIncreasePlan | null
@@ -648,7 +664,8 @@ export type RentMonth = {
   prepaymentCents: number
   flatRateCents: number // Pauschale (#93)
   heatingPrepaymentCents?: number // Heizvorauszahlung (Heizung PR 5), nur mit Heizstaffel
-  sollCents: number // Bruttomiete = Kaltmiete + Vorauszahlung + Heizvorauszahlung + Pauschale
+  parkingRentCents?: number // Stellplatz als eigener Posten (#829), nur mit seiner Staffel
+  sollCents: number // Bruttomiete = Kaltmiete + Vorauszahlung + Heizvorauszahlung + Pauschale + Stellplatz
   // Dem Monat nach § 366 BGB zugeordnete Zahlungen mit Datum bis zum 31.12. des Jahres (#281), auch aus Vorjahren: eine
   // Dezemberzahlung für Januar zählt im Januar.
   paidCents: number
@@ -694,6 +711,7 @@ export type RentLedgerRow = {
   prepaymentYearCents: number // davon NK-Vorauszahlung
   flatRateYearCents: number // davon Pauschale (#93)
   heatingPrepaymentYearCents?: number // davon Heizvorauszahlung (Heizung PR 5), nur mit Heizstaffel
+  parkingRentYearCents?: number // davon Stellplatz als eigener Posten (#829), nur mit seiner Staffel
   paidYearCents: number // Mietzahlungen (`rent`) des Jahres, verteilt auf die Monate
   // Nachzahlungen (positiv) und ausgezahlte Guthaben (negativ) aus der Abrechnung im Jahr (#280),
   // gesondert und nicht im Soll-Ist-Vergleich der Monate.
@@ -1996,6 +2014,8 @@ export type TaxReceived = {
   unallocatedCents: number // davon ohne Forderung (mit Vorzeichen)
   allocationsCents: number // Zeile 20: Vorauszahlungen, Heizvorauszahlungen und Pauschalen des Jahres und später
   flatRateCents: number // davon Pauschalen
+  // davon Stellplatz als eigener Posten (#829, in `rentCents`), nur wenn es ihn gibt
+  parkingCents?: number
   formerYearsCents: number // Zeile 25: Mieten für frühere Jahre, brutto
   formerYearsAllocationsCents: number // davon Umlagen, nur Auskunft
   // Die Zehn-Tage-Regel (§ 11 Abs. 1 Satz 2 EStG, Entwurf E8): Zahlung und Fälligkeit in den zehn Tagen um den
@@ -2044,6 +2064,7 @@ export type TaxReceivedTenancy = {
   formerYearsCents: number; unallocatedCents: number; forwardCents: number
   // davon Pauschale (in `allocationsCents`); aus dem Vorjahr hierher nach der Zehn-Tage-Regel (in `rentCents`/`allocationsCents`)
   flatRateCents: number; fromPreviousCents: number
+  parkingCents?: number // davon Stellplatz als eigener Posten (#829, in `rentCents`), nur wenn es ihn gibt
 }
 
 export type TaxExpenseGroup = {
@@ -2167,6 +2188,8 @@ export type TaxReport = {
     inclusiveRentSollCents: number
     prepaymentSollCents: number // NK-Vorauszahlungen, vereinbart
     flatRateSollCents: number // Betriebskostenpauschalen, vereinbart (#93)
+    // davon Stellplatz als eigener Posten (#829), in `baseRentSollCents` enthalten; nur wenn es ihn gibt
+    parkingRentSollCents?: number
     // Was die Abrechnung desselben Jahres bei den Vorauszahlungen ansetzt, bei abgeschlossener
     // Abrechnung ihr eingefrorener Stand. Das ist nicht dasselbe wie `prepaymentSollCents`, und
     // der Unterschied ist gewollt: Die Abrechnung nimmt die Jahreskorrektur, wenn sie erfasst ist,
@@ -2364,7 +2387,9 @@ export type CheapRentTenancy = {
   chargesSource: 'settlement' | 'soll'
   // Vom Mieter unmittelbar an Dritte gezahlte umlagefähige Kosten im Jahr (`Tenancy.directCharges`), 0 ohne Eintrag.
   directChargesCents: number
-  entgeltCents: number // Kaltmiete + Umlagen + direkt an Dritte gezahlte Kosten
+  // Stellplatz als eigener Posten (#829) im Jahr (Soll); nur wenn das Mietverhältnis eine Staffel dafür hat.
+  parkingRentCents?: number
+  entgeltCents: number // Kaltmiete + Stellplatz + Umlagen + direkt an Dritte gezahlte Kosten
   comparisonCents: number // ortsübliche Warmmiete für dieselben Monate, im angebrochenen Monat nach Tagen
   quotePercent: number | null // auf zwei Stellen; null bei `incomplete`
   verdict: CheapRentVerdict

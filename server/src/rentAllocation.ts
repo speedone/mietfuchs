@@ -22,8 +22,10 @@
 // Volltext über gesetze.co gelesen am 30.10.2026.
 //
 // **Auslegungen von Mietfuchs** (Entwurf E2):
-// - Klasse A (geringere Sicherheit) sind Vorauszahlung und Heizvorauszahlung, Klasse B Kaltmiete und Pauschale. Die
-//   Pauschale wird nie abgerechnet und ist wie die Kaltmiete fester Teil der Miete.
+// - Klasse A (geringere Sicherheit) sind Vorauszahlung und Heizvorauszahlung, Klasse B Kaltmiete, Pauschale und der
+//   Stellplatz als eigener Posten (#829). Die Pauschale wird nie abgerechnet und ist wie die Kaltmiete fester Teil der
+//   Miete; ebenso der Stellplatz, denn Wohnung und Stellplatz in einem Vertrag sind ein Mietverhältnis, die getrennte
+//   Angabe legt nur die Kalkulation offen (BGH, Beschluss vom 22.10.2024, VIII ZR 249/23, Rn. 25, 26).
 // - Innerhalb einer Klasse und eines Monats verhältnismäßig nach dem Offenen (§ 366 Abs. 2 letzter Halbsatz), über
 //   `largestRemainder` mit dem Namen des Bestandteils als Schlüssel.
 // - Fällig ist ein Monat bei einer Zahlung am Tag d, wenn d ≥ der Erste des Monats: § 556b Abs. 1 BGB nennt den
@@ -87,6 +89,9 @@ export type AllocationTenancy = {
   prepayments?: readonly MonthlySchedule[]
   flatRates?: readonly MonthlySchedule[]
   heatingPrepayments?: readonly MonthlySchedule[]
+  // Stellplatz als eigener Posten (#829); die Staffel zählt nur bei `parking: 'separate'` (`monthSoll`).
+  parking?: 'included' | 'separate' | null
+  parkingRents?: readonly MonthlySchedule[]
   // #790: offene Vorauszahlungen, die eine abgeschlossene Abrechnung in ihren Saldo genommen hat (`absorbedPrepaymentsOf` in
   // absorbedPrepayments.ts, gesetzt in `snapshotFor`). Fehlt es, tilgt alles wie bisher.
   absorbedPrepayments?: readonly AbsorbedPrepayment[]
@@ -117,19 +122,22 @@ export type AbsorbedPrepayment = {
 export const FUTURE_MONTHS = 120
 
 const CLASS_A: readonly SollComponent[] = ['prepayment', 'heatingPrepayment']
-const CLASS_B: readonly SollComponent[] = ['baseRent', 'flatRate']
+const CLASS_B: readonly SollComponent[] = ['baseRent', 'flatRate', 'parkingRent']
 const COMPONENTS: readonly SollComponent[] = [...CLASS_A, ...CLASS_B]
 
 const monthIndex = (month: string): number => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1
 const monthAt = (k: number): string => `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`
 const isRent = (p: Pick<AllocationPayment, 'kind'>): boolean => (p.kind ?? 'rent') === 'rent'
-const zero = (): MonthSoll => ({ prepayment: 0, heatingPrepayment: 0, baseRent: 0, flatRate: 0 })
+const zero = (): MonthSoll => ({ prepayment: 0, heatingPrepayment: 0, baseRent: 0, flatRate: 0, parkingRent: 0 })
 const total = (r: MonthSoll): number => COMPONENTS.reduce((a, c) => a + r[c], 0)
 // Die Forderung eines Monats je Bestandteil: das Monats-Soll, ein negatives als 0. Eine Stelle für Tilgung, Deckung
 // und Saldo, damit sie nie zweierlei Soll sehen.
 const claimOf = (t: AllocationTenancy, month: string): MonthSoll => {
   const soll = monthSoll(t, month)
-  return { prepayment: Math.max(0, soll.prepayment), heatingPrepayment: Math.max(0, soll.heatingPrepayment), baseRent: Math.max(0, soll.baseRent), flatRate: Math.max(0, soll.flatRate) }
+  return {
+    prepayment: Math.max(0, soll.prepayment), heatingPrepayment: Math.max(0, soll.heatingPrepayment), baseRent: Math.max(0, soll.baseRent),
+    flatRate: Math.max(0, soll.flatRate), parkingRent: Math.max(0, soll.parkingRent),
+  }
 }
 
 // **Geführt ab** (#281, Durchsicht): Fehlende Erfassung ist keine Nichtzahlung. Wer das Mietkonto erst seit einem Monat

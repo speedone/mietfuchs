@@ -11,8 +11,12 @@ Kurzfassung steht im [README](../README.md#funktionen).
 
 1. **Stammdaten**: Objekte (ab dem zweiten erscheint ein Umschalter), je Objekt alle
    Wohnungen (auch die selbstgenutzte; sie zählt in die Verteilbasis und ihr Anteil bleibt beim
-   Vermieter) und die Mietverhältnisse. Eine Garage oder ein Stellplatz bekommt 0 m² und wird an
-   0 Personen vermietet. Personenzahl, Vorauszahlung, Kaltmiete und Pauschale werden als
+   Vermieter) und die Mietverhältnisse. Eine Garage oder ein Stellplatz mit eigenem Vertrag bekommt 0 m² und wird an
+   0 Personen vermietet. Mietet der Mieter der Wohnung den Stellplatz im selben Vertrag, steht er am Mietverhältnis
+   („Stellplatz oder Garage“): mit der Wohnung vermietet (in der Kaltmiete enthalten) oder als eigener Posten mit eigener
+   Staffel. Der eigene Posten steht im Mietkonto im Soll, in der Steuer bei der Miete ohne Umlagen und nie in der
+   Nebenkostenabrechnung; eine Mieterhöhung der Wohnung lässt ihn unverändert, zählt aber seine Erhöhungen bei
+   Wartefrist und Kappungsgrenze mit (Wohnung und Stellplatz sind ein Mietverhältnis, BGH VIII ZR 249/23). Personenzahl, Vorauszahlung, Kaltmiete und Pauschale werden als
    **Staffel** geführt („ab X gilt Y“): Geburt, Auszug einzelner Personen oder
    Vorauszahlungs-Erhöhungen brauchen kein neues Mietverhältnis. Führst du deine Mieter in einer
    Tabelle, liest „Mietverhältnisse einlesen“ sie aus einer CSV-Datei ein (Spalten Wohnung, Mieter,

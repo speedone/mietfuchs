@@ -339,6 +339,13 @@ test('Fälligkeit: gesendet wird nur, was sich geändert hat', () => {
 
 // ---------- Kaution (#228): Hinweis zur Höhe nach § 551 Abs. 1 BGB ----------
 
+test('#829 Hinweis zur Kaution: der Stellplatz als eigener Posten zählt mit', () => {
+  const form = { deposit: '1.950,00', start: '2025-03-01', baseRents: [{ from: '', amount: '600,00' }], costModel: 'settlement' as const, heatingModel: 'settlement' as const }
+  expect(depositLimitHint({ ...form, parking: 'separate', parkingRents: [{ from: '', amount: '50,00' }] })).toBeNull()
+  expect(depositLimitHint({ ...form, deposit: '1.950,01', parking: 'separate', parkingRents: [{ from: '', amount: '50,00' }] })?.replace(/\u00a0/g, ' ')).toMatch(/\(1\.950,00 €\)/)
+  expect(depositLimitHint({ ...form, parking: 'included', parkingRents: [{ from: '', amount: '50,00' }] })?.replace(/\u00a0/g, ' ')).toMatch(/\(1\.800,00 €\)/)
+})
+
 test('Hinweis über drei Monatsmieten: über der Grenze der Satz mit Betrag, sonst nichts', () => {
   const form = { deposit: '2.500,00', start: '2025-03-01', baseRents: [{ from: '', amount: '800,00' }], costModel: 'settlement' as const, heatingModel: 'settlement' as const }
   expect(depositLimitHint(form)?.replace(/\u00a0/g, ' ')).toBe('Mehr als drei Monatsmieten ohne Betriebskosten (2.400,00 €). § 551 Abs. 1 BGB erlaubt höchstens das Dreifache.')

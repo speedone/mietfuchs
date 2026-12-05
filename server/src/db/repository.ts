@@ -75,7 +75,7 @@ import {
 import {
   aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
-  flatRates, tenancyDirectCharges, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
+  flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
   readings, rentIncreases, settings, tenancies, unitLocalRents, unitNoConnection, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
@@ -508,6 +508,51 @@ function readDirectCharges(value: unknown): PrepaymentEntry[] | undefined {
   return kept.length > 0 ? kept : undefined
 }
 
+// Stellplatz am Mietverhältnis (#829). Art: `null` heißt kein Stellplatz, ein unbekannter Wert ist eine 400 (still „kein
+// Stellplatz“ nähme dem Mieter einen Posten aus dem Soll). Bezeichnung: leer heißt keine, höchstens 100 Zeichen. Die
+// Staffel wie die direkt gezahlten Kosten, ganz ersetzt, `null` entfernt. Abgelehnt wird mit derselben 400 wie dort.
+const PARKING_LABEL_MAX = 100
+function parkingModeOf(value: unknown): Tenancy['parking'] {
+  if (value === null || value === undefined) return undefined
+  const mode = PARKING_MODES.find((m) => m === value)
+  if (mode === undefined) throw new LocalRentError('Stellplatz: Wählen Sie „mit der Wohnung“, „eigener Posten“ oder keinen Stellplatz.')
+  return mode
+}
+function parkingLabelOf(value: unknown): string | undefined {
+  if (value === null || value === undefined) return undefined
+  if (typeof value !== 'string') throw new LocalRentError('Die Bezeichnung des Stellplatzes ist kein Text.')
+  const line = value.trim().replace(/\s+/g, ' ')
+  if (line.length > PARKING_LABEL_MAX) throw new LocalRentError(`Die Bezeichnung des Stellplatzes ist zu lang (höchstens ${PARKING_LABEL_MAX} Zeichen).`)
+  return line === '' ? undefined : line
+}
+function readParkingRents(value: unknown): PrepaymentEntry[] | undefined {
+  if (value === null) return undefined
+  if (!Array.isArray(value)) throw new LocalRentError('Die Miete des Stellplatzes wird als Liste von Einträgen erwartet.')
+  const entries = value.map((row): PrepaymentEntry => {
+    const from = raw(row, 'from')
+    const monthlyCents = raw(row, 'monthlyCents')
+    if (typeof from !== 'string' || !MONTH_KEY.test(from)) throw new LocalRentError('Miete des Stellplatzes: Geben Sie den Monat an, ab dem der Betrag gilt, etwa 01.2025.')
+    if (typeof monthlyCents !== 'number' || !Number.isInteger(monthlyCents) || monthlyCents < 0) throw new LocalRentError('Miete des Stellplatzes: Geben Sie den Betrag im Monat ein, 0 € oder mehr.')
+    return { from, monthlyCents }
+  })
+  const kept = lastPerFrom(entries).sort((a, b) => compareText(a.from, b.from))
+  return kept.length > 0 ? kept : undefined
+}
+// Was am Mietverhältnis steht, folgt der Art: ohne Stellplatz keine Bezeichnung und keine Staffel, mit der Wohnung keine
+// Staffel (sie steckt in der Kaltmiete und zählte sonst doppelt). Geradegerückt statt abgelehnt, denn das Formular
+// schickt beim Umstellen der Art die bisherige Staffel noch mit.
+function parkingOf(current: Tenancy, body: unknown): Pick<Tenancy, 'parking' | 'parkingLabel' | 'parkingRents'> {
+  const parking = merged(body, 'parking', current.parking, parkingModeOf)
+  if (parking === undefined) return {}
+  const parkingLabel = merged(body, 'parkingLabel', current.parkingLabel, parkingLabelOf)
+  const parkingRents = parking === 'separate' ? merged(body, 'parkingRents', current.parkingRents, readParkingRents) : undefined
+  // Ein eigener Posten ohne Staffel stünde ohne Miete im Mietkonto; das Formular verlangt den Betrag ebenso (parkingBody).
+  if (parking === 'separate' && (parkingRents ?? []).length === 0) {
+    throw new LocalRentError('Stellplatz: Ein eigener Posten braucht die Miete des Stellplatzes je Monat. Geben Sie sie ein oder wählen Sie „mit der Wohnung“.')
+  }
+  return { parking, ...(parkingLabel !== undefined ? { parkingLabel } : {}), ...(parkingRents !== undefined ? { parkingRents } : {}) }
+}
+
 // Nutzungswechsel aus einem Rumpf (#259): nur Einträge mit Tag und bekannter Nutzung, danach `usageChangesOf`
 // (gültige Tage, am selben Tag der letzte, nach Datum), dieselbe Regel wie beim Rechnen.
 // Ist der Inhalt kein Array oder fällt jeder Eintrag weg, ist das eine 400 (Durchsicht): Still geleert verlöre der
@@ -593,6 +638,8 @@ function mergeTenancy(current: Tenancy, body: unknown): Tenancy {
     // #257: wie die Pauschale ganz ersetzt; `null` entfernt. Ein Monat, der keiner ist, oder ein negativer Betrag ist
     // eine 400 mit eigenem Satz, denn sonst schlüge der Fremdschlüssel- oder Prüfbedingungsfehler durch.
     directCharges: merged(body, 'directCharges', current.directCharges, readDirectCharges),
+    // Stellplatz am Mietverhältnis (#829).
+    ...parkingOf(current, body),
     // Heizstaffel und Heizkorrekturen (Heizung PR 5): wie die Pauschale ganz ersetzt.
     heatingPrepayments: merged(body, 'heatingPrepayments', current.heatingPrepayments, (v) => (v === null ? undefined : readSchedule<PrepaymentEntry>(v, moneyEntry))),
     heatingPrepaymentOverrides: merged(body, 'heatingPrepaymentOverrides', current.heatingPrepaymentOverrides, readHeatingOverrides),
@@ -3088,6 +3135,13 @@ async function writeTenancyChildren(db: Executor, t: Tenancy): Promise<void> {
   await db.delete(tenancyDirectCharges).where(eq(tenancyDirectCharges.tenancyId, t.id))
   const direkt = byFrom(t.directCharges ?? [])
   if (direkt.length > 0) await db.insert(tenancyDirectCharges).values(direkt.map((e) => ({ tenancyId: t.id, from: e.from, monthlyCents: e.monthlyCents })))
+  await db.delete(tenancyParking).where(eq(tenancyParking.tenancyId, t.id))
+  await db.delete(parkingRents).where(eq(parkingRents.tenancyId, t.id))
+  if (t.parking !== undefined) {
+    await db.insert(tenancyParking).values({ tenancyId: t.id, mode: t.parking, label: orNull(t.parkingLabel) })
+    const stellplatz = t.parking === 'separate' ? byFrom(t.parkingRents ?? []) : []
+    if (stellplatz.length > 0) await db.insert(parkingRents).values(stellplatz.map((e) => ({ tenancyId: t.id, from: e.from, monthlyCents: e.monthlyCents })))
+  }
   await db.delete(flatRates).where(eq(flatRates.tenancyId, t.id))
   const pauschalen = byFrom(t.flatRates ?? [])
   if (pauschalen.length > 0) {

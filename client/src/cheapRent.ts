@@ -92,7 +92,7 @@ export const localRentLine = (e: LocalRentEntry): string =>
 export function verdictText(t: CheapRentTenancy, law: NonNullable<CheapRentReport['law']>): string {
   const charges = t.chargesSource === 'settlement' ? 'Umlagen laut Abrechnung des Jahres' : 'Umlagen laut vereinbarten Vorauszahlungen'
   const direct = t.directChargesCents ? `, direkt an Dritte gezahlt ${fmtEuro(t.directChargesCents)}` : ''
-  const base = `${t.tenantName}: Entgelt ${fmtEuro(t.entgeltCents)} (Kaltmiete ${fmtEuro(t.baseRentCents)}, ${charges} ${fmtEuro(t.chargesCents)}${direct}) von ortsüblich ${fmtEuro(t.comparisonCents)}`
+  const base = `${t.tenantName}: Entgelt ${fmtEuro(t.entgeltCents)} (Kaltmiete ${fmtEuro(t.baseRentCents)}${t.parkingRentCents !== undefined ? `, Stellplatz ${fmtEuro(t.parkingRentCents)}` : ''}, ${charges} ${fmtEuro(t.chargesCents)}${direct}) von ortsüblich ${fmtEuro(t.comparisonCents)}`
   const quote = t.quotePercent === null ? '' : ` = ${t.quotePercent.toLocaleString('de-DE', { maximumFractionDigits: 2 })} %`
   switch (t.verdict) {
     case 'split':

@@ -1392,3 +1392,50 @@ test('Kautionsbuchungen nicht geladen: ein Mietverhältnis ohne Kaution speicher
   await vi.waitFor(() => expect(putBody()).toBeDefined(), SLOW)
   expect(screen.queryByText('Die Kautionsbuchungen nicht geladen')).toBeNull()
 })
+
+// ---------- Stellplatz am Mietverhältnis (#829) ----------
+
+test('#829 Stellplatz: die Auswahl zeigt den gespeicherten Wert, die Staffel steht da, Speichern schickt sie', async () => {
+  page([tenancy('t1', 'Müller', { parking: 'separate', parkingLabel: 'Garage 3', parkingRents: [{ from: '2025-01', monthlyCents: 5000 }] }), tenancy('t2', 'Schmidt', { unitId: 'u2', parking: 'included' })])
+  await openTenancy('Müller')
+  const dialog = screen.getByRole('dialog')
+  const select = within(dialog).getByRole('combobox', { name: /Stellplatz oder Garage/ })
+  if (!(select instanceof HTMLSelectElement)) throw new Error('keine Auswahl')
+  expect(select.value).toBe('separate')
+  expect(select.selectedOptions[0]?.textContent).toBe('Eigener Posten mit eigener Miete')
+  expect(within(dialog).getByLabelText<HTMLInputElement>(/Bezeichnung des Stellplatzes/).value).toBe('Garage 3')
+  expect(within(dialog).getByLabelText<HTMLInputElement>(/Stellplatzmiete €\/Monat/).value).toBe('50,00')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  await vi.waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toMatchObject({ parking: 'separate', parkingLabel: 'Garage 3', parkingRents: [{ from: '2025-01', monthlyCents: 5000 }] }))
+})
+
+test('#829 Stellplatz: mit der Wohnung vermietet zeigt die Auswahl so an, ohne Staffel', async () => {
+  page([tenancy('t1', 'Müller'), tenancy('t2', 'Schmidt', { unitId: 'u2', parking: 'included' })])
+  await openTenancy('Schmidt')
+  const dialog = screen.getByRole('dialog')
+  const select = within(dialog).getByRole('combobox', { name: /Stellplatz oder Garage/ })
+  if (!(select instanceof HTMLSelectElement)) throw new Error('keine Auswahl')
+  expect(select.value).toBe('included')
+  expect(within(dialog).queryByLabelText(/Stellplatzmiete €\/Monat/)).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  await vi.waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toMatchObject({ parking: 'included', parkingRents: null }))
+})
+
+test('#829 Stellplatz: ohne Angabe zeigt die Auswahl „Kein Stellplatz“', async () => {
+  page([tenancy('t1', 'Müller')])
+  await openTenancy('Müller')
+  const select = within(screen.getByRole('dialog')).getByRole('combobox', { name: /Stellplatz oder Garage/ })
+  if (!(select instanceof HTMLSelectElement)) throw new Error('keine Auswahl')
+  expect(select.value).toBe('')
+  expect(select.selectedOptions[0]?.textContent).toBe('Kein Stellplatz')
+})
+
+test('#829 Stellplatz: eigener Posten ohne Betrag wird gemeldet und nicht gespeichert', async () => {
+  page([tenancy('t1', 'Müller')])
+  await openTenancy('Müller')
+  const dialog = screen.getByRole('dialog')
+  fireEvent.change(within(dialog).getByRole('combobox', { name: /Stellplatz oder Garage/ }), { target: { value: 'separate' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  expect((await within(dialog).findAllByText(/Miete des Stellplatzes je Monat/, undefined, SLOW)).length).toBeGreaterThan(0)
+  expect(sent.filter((s) => s.method === 'PUT')).toHaveLength(0)
+})

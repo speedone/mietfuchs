@@ -58,6 +58,8 @@ export type SnapshotTenancy = Pick<
   // Durchsicht S-2: welche Heizung der Mieter selbst betreibt (Hinweis zum Betriebsstrom).
   | 'selfSupplyKind'
   | 'flatRates'
+  | 'parking'
+  | 'parkingRents'
   // Direkt an Dritte gezahlte Kosten, nur für die verbilligte Vermietung in der Steuerübersicht (#257).
   | 'directCharges'
   // Datum des Mietvertrags, für den Hinweis zur Umstellung auf Wärmelieferung (Heizung PR 16, § 556c BGB) und für

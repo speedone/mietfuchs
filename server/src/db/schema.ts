@@ -78,6 +78,7 @@ import type {
   RentChangeReason,
   RentIncreaseKind,
   RentIncreaseStatus,
+  ParkingMode,
   RentKind,
   Settings,
   StoredAssessment,
@@ -133,6 +134,8 @@ export const RENT_DUE_RULES = exactly<RentDueRule>()(['startWorkday', 'dayOfMont
 // (client/src/tenancyModel.ts).
 export const RENT_CHANGE_REASONS = exactly<RentChangeReason>()(['agreement', 'staggered', 'index', 'comparison', 'modernization'] as const)
 export const RENT_KINDS = exactly<RentKind>()(['free', 'staggered', 'index'] as const)
+// Stellplatz am Mietverhältnis (#829): mit der Wohnung (in der Miete enthalten) oder als eigener Posten.
+export const PARKING_MODES = exactly<ParkingMode>()(['included', 'separate'] as const)
 export const RENT_INCREASE_KINDS = exactly<RentIncreaseKind>()(['comparison', 'index'] as const)
 export const RENT_INCREASE_STATUS = exactly<RentIncreaseStatus>()(['draft', 'sent', 'agreed', 'partial', 'refused', 'withdrawn'] as const)
 export const DEPOSIT_STATUS = exactly<DepositStatus>()(['offen', 'erhalten', 'teilweise', 'zurückgezahlt'] as const)
@@ -455,6 +458,43 @@ export const flatRates = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.tenancyId, t.from] }),
     notNegative('flat_rates_monthly_not_negative', 'monthly_cents'),
+  ],
+)
+
+// Stellplatz am Mietverhältnis (#829): höchstens eine Zeile je Mietverhältnis, ohne Zeile kein Stellplatz. Eine eigene
+// Tabelle statt Spalten an `tenancies`, damit Spalte und Bedingung in einem Schritt entstehen (ein Neubau von `tenancies`
+// wäre ein eigener Schritt). Die Bezeichnung ist frei („Garage 3“), höchstens 100 Zeichen.
+export const tenancyParking = sqliteTable(
+  'tenancy_parking',
+  {
+    tenancyId: text('tenancy_id')
+      .primaryKey()
+      .references(() => tenancies.id, { onDelete: 'cascade' }),
+    mode: text('mode', { enum: PARKING_MODES }).notNull(),
+    label: text('label'),
+  },
+  () => [
+    oneOf('tenancy_parking_mode_known', 'mode', PARKING_MODES),
+    check('tenancy_parking_label_valid', sql.raw(`"label" IS NULL OR (typeof("label") = 'text' AND length("label") BETWEEN 1 AND 100)`)),
+  ],
+)
+
+// Miete des Stellplatzes als eigener Posten ab einem Monat ('YYYY-MM', #829). Wie die Pauschale eine eigene Staffel:
+// Das Mietkonto führt sie im Soll, die Abrechnung der Nebenkosten liest sie nie. Ob sie zählt, sagt `tenancy_parking`
+// (nur bei `separate`); das Repository schreibt sie nur dann.
+export const parkingRents = sqliteTable(
+  'parking_rents',
+  {
+    tenancyId: text('tenancy_id')
+      .notNull()
+      .references(() => tenancies.id, { onDelete: 'cascade' }),
+    from: text('from').notNull(),
+    monthlyCents: integer('monthly_cents').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenancyId, t.from] }),
+    periodKeyCheck('parking_rents_from_valid', 'from'),
+    notNegative('parking_rents_monthly_not_negative', 'monthly_cents'),
   ],
 )
 

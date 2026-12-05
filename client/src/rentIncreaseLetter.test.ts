@@ -159,3 +159,12 @@ test('Merkmale (#831): Herleitung der Vergleichsmiete mit Zu- und Abschlägen, v
   // Ohne Merkmale kein Absatz dazu.
   expect(text(BASIS)).not.toMatch(/Ausgangswert|eigene Kosten/)
 })
+
+test('#829 Stellplatz als eigener Posten: bleibt unverändert, das Schreiben nennt Wohnung und Stellplatz zusammen', () => {
+  const t = text({ ...BASIS, prepayments: { ...BASIS.prepayments, parkingCents: 5000, parkingLabel: 'Garage 3' } })
+  expect(t).toMatch(/Die Miete für den Stellplatz \(Garage 3\) von 50,00 € im Monat bleibt unverändert\./)
+  expect(t).toMatch(/Nettokaltmiete und Stellplatz zusammen steigen von 550,00 € auf 630,00 € im Monat/)
+  // Kein „ich/wir“ im neuen Satz, und ohne Stellplatz kein Wort davon.
+  expect(t).not.toMatch(/Stellplatz[^.]*\b(ich|wir)\b/i)
+  expect(text(BASIS)).not.toMatch(/Stellplatz/)
+})

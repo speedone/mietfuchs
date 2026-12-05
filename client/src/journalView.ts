@@ -87,6 +87,8 @@ const TABLE_LABELS: Record<string, string> = {
   unit_usage_changes: 'Nutzungswechsel',
   unit_local_rents: 'Ortsübliche Miete',
   tenancy_direct_charges: 'Direkt an Dritte gezahlt',
+  tenancy_parking: 'Stellplatz',
+  parking_rents: 'Miete des Stellplatzes',
   settings: 'Einstellungen',
   ai_slots: 'KI-Anbieter',
   closed_settlements: 'Abgeschlossene Abrechnung',

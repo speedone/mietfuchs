@@ -11,6 +11,7 @@ import { dayAfter, germanDate } from '../../shared/law/register.ts'
 import { bgbRentDueAtStart } from '../../shared/law/bgb-betrkv.ts'
 import { rentPaidOn } from '../../shared/rentDue.ts'
 import { MONTH_NAMES } from './monthText'
+import { andList } from '../../shared/wording.ts'
 import { fmtDate, fmtEuro } from './api'
 
 // **Übertrag und Stand zum Jahresende (#281).** Das Mietkonto rechnet ab Beginn des Mietverhältnisses und verteilt
@@ -81,10 +82,12 @@ export function closingLines(row: Pick<RentLedgerRow, 'closingBalanceCents' | 'a
 }
 
 // Was an einem teilweise bezahlten Monat offen ist, damit die Reihenfolge der Tilgung sichtbar wird
-// („offen: Vorauszahlung 0,00 €, Kaltmiete 200,00 €“). Kaltmiete und Pauschale sind eine Klasse.
+// („offen: Vorauszahlung 0,00 €, Kaltmiete 200,00 €“). Kaltmiete, Pauschale und Stellplatz sind eine Klasse.
 export function openPartsText(mo: RentMonth): string | null {
   if (mo.status !== 'partial') return null
-  const rentLabel = mo.flatRateCents > 0 && mo.baseRentCents > 0 ? 'Kaltmiete und Pauschale' : mo.flatRateCents > 0 ? 'Pauschale' : 'Kaltmiete'
+  // Der Stellplatz als eigener Posten (#829) gehört zur selben Klasse.
+  const parts = [mo.baseRentCents > 0 && 'Kaltmiete', mo.flatRateCents > 0 && 'Pauschale', (mo.parkingRentCents ?? 0) > 0 && 'Stellplatz'].filter((x): x is string => typeof x === 'string')
+  const rentLabel = parts.length === 0 ? 'Kaltmiete' : andList(parts)
   return `offen: Vorauszahlung ${fmtEuro(mo.openPrepaymentCents)}, ${rentLabel} ${fmtEuro(mo.openRentCents)}`
 }
 

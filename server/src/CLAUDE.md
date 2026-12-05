@@ -1048,7 +1048,8 @@ Cockpit und Hinweis der Steuer.
   Mietverhältnis, eine Buchung wechselt es nicht. `insertDepositEntries` schreibt mehrere in einer Transaktion mit
   einem Satz im Verlauf (für den Kontoauszug, #188).
 - **Höchstgrenze**: `depositLimit` mit `bgb.deposit-max-months` aus dem Register; `null` bei teilweise inklusiver Miete
-  und ohne Kaltmiete am Beginn. Nur ein Hinweis am Feld (`depositLimitHint` in client/src/tenancyModel.ts), gespeichert
+  und ohne Kaltmiete am Beginn. Ein Stellplatz als eigener Posten (#829) zählt mit seiner Miete am Beginn zur
+  Monatsmiete, wie in `possibleDeposits` (Ableitung: ein Mietverhältnis, im Lexikon so bezeichnet). Nur ein Hinweis am Feld (`depositLimitHint` in client/src/tenancyModel.ts), gespeichert
   wird trotzdem.
 - **Recht**: gelesen ist nur § 551 Abs. 1 bis 4 BGB (12.11.2026). BGH VIII ZR 71/05 und die Anleitung zur Anlage V
   zur verrechneten Kaution ließen sich am 12.11.2026 nicht abrufen (BGH 403, ELSTER nur die Hülle). Deshalb kein
@@ -1804,6 +1805,18 @@ Hinweise: `allocation.not-agreed` (nur Info), `allocation.other-unanswered` (fä
   gerundet. **Das ist eine Auslegung** (Kalendertage wie auf der Kostenseite; 1/30 wäre ebenso
   vertretbar), `prepayment.partial-month` (`hint`) nennt sie. Eine Invariante hält Abrechnung und
   Mietkonto je Mietverhältnis gleich.
+- **Stellplatz am Mietverhältnis** (#829): `parking` (`included | separate`, fehlend = keiner), `parkingLabel`,
+  `parkingRents` (Staffel, nur bei `separate`) in eigenen Tabellen `tenancy_parking` und `parking_rents` (Migration
+  0115). `monthSoll` liest die Staffel nur bei `separate` (eine übrig gebliebene zählte doppelt) als Bestandteil
+  `parkingRent`, Klasse B der Tilgung wie Kaltmiete und Pauschale. Mietkonto: `parkingRentCents`/`parkingRentYearCents`
+  nur in Zeilen mit Staffel, im Soll und in `openRentCents`. Steuer: zählt zu `rentCents` (Zeile 15/18), dazu
+  `parkingCents` und `parkingRentSollCents` (in `baseRentSollCents` enthalten), nur wenn es ihn gibt; Zeile 26 (Garagen)
+  trennt Mietfuchs nicht ab. Verbilligte Vermietung: im Entgelt. Die Abrechnung liest keines der Felder (Invariante in
+  calc-stellplatz.test.ts). Mieterhöhung: `countingReferenceDay` zählt jede Änderung der Stellplatzstaffel als Bezugstag,
+  `capOf` rechnet die Kappungsgrenze auf Kaltmiete plus Stellplatz am Stichtag und zieht den Stellplatz im Monat vor dem
+  Wirksamwerden ab (BGH VIII ZR 249/23 Rn. 42, 44: Grenze über die Nettokaltmiete von Wohnung und Stellplatz zusammen;
+  Rn. 43 lässt nur die Methode der Vergleichsmiete offen). Vergleichswohnungen mit `included` werden
+  mit Grund weggelassen. Für die Umsatzsteuer (#316) ist die Angabe nur Datengrundlage.
 - **Zeiträume** sind ISO-Strings mit inklusiven Grenzen in UTC; `end: null` = offen.
 
 ### Zähler

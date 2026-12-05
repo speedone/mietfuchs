@@ -222,7 +222,7 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
             </Field>
             <MonthField label="Ab Monat" required value={form.from} {...errors.field('from')} onChange={(from) => set({ from })} />
             <Field label="Ortsübliche Warmmiete im Monat (€)" required {...errors.field('amount')}
-              hint="Kaltmiete laut Mietspiegel, jeder Wert innerhalb der Spanne gilt als ortsüblich, zuzüglich der umlagefähigen Betriebskosten, auch der, die der Mieter unmittelbar an Versorger zahlt (BFH, IX R 7/20).">
+              hint="Kaltmiete laut Mietspiegel, jeder Wert innerhalb der Spanne gilt als ortsüblich, zuzüglich der umlagefähigen Betriebskosten, auch der, die der Mieter unmittelbar an Versorger zahlt (BFH, IX R 7/20). Einschließlich Stellplatz, wenn er als eigener Posten mitvermietet ist.">
               <input value={form.amount} inputMode="decimal" onChange={(e) => set({ amount: e.target.value })} />
             </Field>
             <Field label="Quelle" required width="l" {...errors.field('source')} hint="Etwa der Mietspiegel mit Jahr und Spanne; das Finanzamt fragt danach.">

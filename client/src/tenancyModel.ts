@@ -1,4 +1,4 @@
-import type { CostItem, CostModel, HeatingModel, NotSettled, RentDueRule, SelfSupplyKind, Tenancy, Unit } from './types'
+import type { CostItem, CostModel, HeatingModel, NotSettled, ParkingMode, RentDueRule, SelfSupplyKind, Tenancy, Unit } from './types'
 import { effectiveRentDue } from '../../shared/rentDue.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import { usageAt } from '../../shared/unitUsage.ts'
@@ -117,12 +117,13 @@ export function buildPersonHistory(
 
 // Die Staffeln am Mietverhältnis, die nach Monat gelten. Der Ort für Meldungen („Kaltmiete, Zeile 2“) und die
 // Beschriftung des Felds, je Staffel eindeutig (Screenreader, Tests).
-export type ScheduleKind = 'baseRent' | 'prepayment' | 'flatRate' | 'heatingPrepayment'
+export type ScheduleKind = 'baseRent' | 'prepayment' | 'flatRate' | 'heatingPrepayment' | 'parkingRent'
 const SCHEDULES: Record<ScheduleKind, { name: string; label: string }> = {
   baseRent: { name: 'Kaltmiete', label: 'Kaltmiete gültig ab' },
   prepayment: { name: 'Vorauszahlung', label: 'Vorauszahlung gültig ab' },
   flatRate: { name: 'Pauschale', label: 'Pauschale gültig ab' },
   heatingPrepayment: { name: 'Heizvorauszahlung', label: 'Heizvorauszahlung gültig ab' },
+  parkingRent: { name: 'Stellplatz', label: 'Stellplatzmiete gültig ab' },
 }
 export const scheduleLabel = (kind: ScheduleKind): string => SCHEDULES[kind].label
 
@@ -429,20 +430,29 @@ export function depositLimitHint(form: {
   baseRents: readonly { from: string; amount: string }[]
   costModel: CostModel
   heatingModel: HeatingModel
+  // Stellplatz (#829): als eigener Posten zählt seine Miete am Beginn mit (depositLimit).
+  parking?: ParkingMode | ''
+  parkingRents?: readonly { from: string; amount: string }[]
 }): string | null {
   const depositCents = parseEuro(form.deposit)
   if (form.deposit.trim() === '' || depositCents === null || !/^\d{4}-\d{2}-\d{2}$/.test(form.start)) return null
-  const baseRents: { from: string; monthlyCents: number }[] = []
-  let first = true
-  for (const row of form.baseRents) {
-    if (row.from.trim() === '' && row.amount.trim() === '') continue
-    const month = parseMonthText(row.from)
-    const from = month.kind === 'month' ? month.key : first ? form.start.slice(0, 7) : null
-    first = false
-    const monthlyCents = parseEuro(row.amount)
-    if (from !== null && monthlyCents !== null) baseRents.push({ from, monthlyCents })
+  const scheduleOf = (rows: readonly { from: string; amount: string }[]): { from: string; monthlyCents: number }[] => {
+    const out: { from: string; monthlyCents: number }[] = []
+    let first = true
+    for (const row of rows) {
+      if (row.from.trim() === '' && row.amount.trim() === '') continue
+      const month = parseMonthText(row.from)
+      const from = month.kind === 'month' ? month.key : first ? form.start.slice(0, 7) : null
+      first = false
+      const monthlyCents = parseEuro(row.amount)
+      if (from !== null && monthlyCents !== null) out.push({ from, monthlyCents })
+    }
+    return out
   }
-  const limit = depositLimit({ start: form.start, baseRents, costModel: form.costModel, heatingModel: form.heatingModel })
+  const limit = depositLimit({
+    start: form.start, baseRents: scheduleOf(form.baseRents), costModel: form.costModel, heatingModel: form.heatingModel,
+    ...(form.parking === 'separate' ? { parking: 'separate' as const, parkingRents: scheduleOf(form.parkingRents ?? []) } : {}),
+  })
   if (limit === null || depositCents <= limit) return null
   return `Mehr als drei Monatsmieten ohne Betriebskosten (${fmtEuro(limit)}). § 551 Abs. 1 BGB erlaubt höchstens das Dreifache.`
 }

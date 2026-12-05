@@ -273,7 +273,8 @@ const GUIDE_DATA = {
     title: 'Garage oder Stellplatz, mitvermietet oder separat',
     applies: 'Sie vermieten eine Garage oder einen Stellplatz, an einen Mieter im Haus oder an jemand anderen.',
     steps: [
-      { page: 'stammdaten', text: 'Gehört der Stellplatz zur Wohnung und trägt keine eigenen Nebenkosten, legen Sie ihn nicht als eigene Einheit an. Die Miete dafür steckt in der Kaltmiete der Wohnung, und die „Notiz“ der Wohnung kann ihn nennen.' },
+      { page: 'stammdaten', text: 'Mietet der Mieter der Wohnung den Stellplatz im selben Vertrag und trägt der Stellplatz keine eigenen Nebenkosten, legen Sie ihn nicht als eigene Einheit an. Wählen Sie im Mietverhältnis bei „Stellplatz oder Garage“ entweder „Mit der Wohnung vermietet, in der Kaltmiete enthalten“ oder „Eigener Posten mit eigener Miete“ und tragen Sie dann den Betrag bei „Stellplatzmiete €/Monat“ ein.' },
+      { page: 'mietkonto', text: 'Der eigene Posten steht im Mietkonto im Soll neben der Kaltmiete; eine Zahlung tilgt ihn wie die Kaltmiete. In die Nebenkostenabrechnung geht er nicht ein, und eine Mieterhöhung der Wohnung lässt ihn unverändert.' },
       { page: 'stammdaten', text: 'Soll die Garage an Nebenkosten beteiligt sein, legen Sie sie mit „+ Wohnung anlegen“ als eigene Einheit mit 0 bei „Wohnfläche (m²)“ an und ihr Mietverhältnis mit 0 Personen. Mietet sie ein Wohnungsmieter, ist das ein zweites Mietverhältnis neben dem der Wohnung.' },
       { page: 'stammdaten', text: 'Hat die Garage keinen Wasseranschluss, entfernen Sie in ihrem Formular unter „Weitere Angaben - Anschlüsse“ das Häkchen bei „Kaltwasser“. Angeboten werden dort nur Zählerarten, die es im Objekt gibt.' },
       { page: 'kosten', text: 'Bei Positionen „nach Wohneinheiten“ zählt die Garage als eine Einheit mit. Soll sie dort nichts tragen, wählen Sie unter „Weitere Optionen: nur bestimmte Wohnungen beteiligen“ nur die Wohnungen.' },
@@ -295,7 +296,7 @@ const GUIDE_DATA = {
       { text: 'Eine Rechnung für Haus und Garagenhof als zwei Objekte einmal erfassen und vorverteilen.', issue: 95 },
       { text: 'Umsatzsteuer rechnen oder auf der Abrechnung ausweisen; Mietfuchs nennt sie nur.', issue: 316 },
     ],
-    terms: ['noConnection', 'participants', 'inclusiveRent', 'distributionBasis', 'garageVat'],
+    terms: ['parkingSpace', 'noConnection', 'participants', 'inclusiveRent', 'distributionBasis', 'garageVat'],
   },
   flatRate: {
     group: 'property',
