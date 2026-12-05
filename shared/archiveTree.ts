@@ -1,0 +1,310 @@
+// Der Baum der Unterlagen (#802, Entwurf docs/superpowers/specs/2026-12-05-archiv-und-wartung-ui-design.md, 5.1, 5.1a,
+// 5.2, 14.6, 15): aus den Stammdaten, den eigenen Ordnern und dem Platz jedes Dokuments und jedes Belegs abgeleitet, nie
+// gespeichert. Rein, für Oberfläche (PR 2) und Export (ZIP je Ordner).
+//
+// - Je Objekt ein Zweig: „Haus allgemein“ (bei einer vermieteten Eigentumswohnung „Gemeinschaftseigentum“), darunter
+//   Geräte & Prüfungen, Schäden und Arbeiten des Hauses, dann die Wohnungen. Eine Eigentumswohnung (Art `etw` mit genau
+//   einer Wohnung) ist eine Ebene: Was die Wohnung zeigte, steht unmittelbar am Objekt.
+// - Unter der Wohnung die Mietverhältnisse, das laufende zuerst, frühere nach Beginn absteigend; ab drei früheren
+//   gesammelt unter „Frühere Mieter (n)“. Mietverhältnisse und Wohnungen bleiben immer sichtbar.
+// - Mietfuchs-Ordner unterhalb der Wohnung (Geräte, Schäden, Arbeiten, je Gerät, Schaden und Arbeit) erscheinen erst mit
+//   Inhalt; am Haus erscheinen Geräte und Schäden immer, Arbeiten nur mit Inhalt (14.6).
+// - Eine Arbeit steht beim Schaden, sonst beim Gerät, sonst unter „Arbeiten“ ihres Platzes.
+// - Ein Beleg steht, wo seine Position hingehört (5.2): mit Arbeit bei der Arbeit, sonst bei der einen Wohnung, die die
+//   Position allein betrifft, sonst unter Haus allgemein. Ein Beleg in einem eigenen Ordner steht dort. Ohne Position
+//   (Eingang) und Zählerfotos stehen nicht im Baum.
+// - Archivierte Objekte unter „Archivierte Objekte“ (immer vorhanden, auch leer), eigene Ordner ganz oben darüber.
+import type { CostItem, Damage, DocumentFolder, DocumentKind, Equipment, Property, StoredDocument, Tenancy, Unit, UploadInfo, WorkEntry } from './types.ts'
+import { compareName } from './compareName.ts'
+import { WORK_KIND_LABELS } from './works.ts'
+import { isNotAllocable } from './categories.ts'
+
+export type FolderAnchor = Pick<DocumentFolder, 'propertyId' | 'unitId' | 'tenancyId' | 'equipmentId' | 'damageId' | 'workId'>
+
+export type ArchiveNodeKind = 'property' | 'common' | 'unit' | 'tenancy' | 'formerTenants' | 'devices' | 'device' | 'damages' | 'damage' | 'works' | 'work' | 'folder' | 'archivedProperties'
+
+export type ArchiveNode = {
+  id: string
+  kind: ArchiveNodeKind
+  label: string
+  children: ArchiveNode[]
+  entries: ArchiveEntry[]
+  // Wohin etwas gehört, das hier abgelegt wird (bei Gruppen der Platz darüber).
+  anchor: FolderAnchor
+  custom: boolean
+  archived: boolean
+}
+
+export type ArchiveEntry = {
+  source: 'document' | 'upload'
+  // Kennung des Dokuments bzw. Dateiname des Belegs
+  id: string
+  serial: number | null
+  date: string
+  kind: DocumentKind | 'rechnung'
+  title: string
+  amountCents: number | null
+  costItemId: string | null
+  generated: boolean
+  locked: boolean
+  retainUntil: string | null
+  permanent: boolean
+  // Für Export und Inhaltsverzeichnis: Dateiname im Datenordner (Endung), Originalname, Kostenart.
+  file: string | null
+  originalName: string | null
+  category: string | null
+  allocable: boolean | null
+}
+
+export type ArchiveInput = {
+  properties: Property[]
+  units: Unit[]
+  tenancies: Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end'>[]
+  equipment: Pick<Equipment, 'id' | 'propertyId' | 'unitId' | 'label'>[]
+  damages: Pick<Damage, 'id' | 'propertyId' | 'unitId' | 'equipmentId' | 'title' | 'noticedOn'>[]
+  works: Pick<WorkEntry, 'id' | 'propertyId' | 'unitId' | 'equipmentId' | 'damageId' | 'kind' | 'doneOn' | 'costItemIds'>[]
+  folders: DocumentFolder[]
+  documents: StoredDocument[]
+  uploads: UploadInfo[]
+  costItems: Pick<CostItem, 'id' | 'propertyId' | 'category' | 'description' | 'vendor' | 'amountCents' | 'invoiceFile' | 'directUnitId' | 'participantUnitIds' | 'tenancyAmounts' | 'customShares' | 'paidOn'>[]
+  // Belege mit gebuchten Zeilen (Belegbuchung): Dateiname → Kennungen der Positionen.
+  uploadLinks: Record<string, string[]>
+}
+
+export type ArchiveOptions = { today: string }
+
+const NONE: FolderAnchor = { propertyId: null, unitId: null, tenancyId: null, equipmentId: null, damageId: null, workId: null }
+const at = (propertyId: string | null, extra: Partial<FolderAnchor> = {}): FolderAnchor => ({ ...NONE, propertyId, ...extra })
+
+function node(id: string, kind: ArchiveNodeKind, label: string, anchor: FolderAnchor, archived: boolean, custom = false): ArchiveNode {
+  return { id, kind, label, children: [], entries: [], anchor, custom, archived }
+}
+
+const hasContent = (n: ArchiveNode): boolean => n.entries.length > 0 || n.children.some(hasContent)
+const year = (iso: string | null): string => (iso ? iso.slice(0, 4) : '')
+
+export function tenancyLabel(t: Pick<Tenancy, 'tenantName' | 'start' | 'end'>, today: string): string {
+  const name = t.tenantName.trim() || 'Ohne Namen'
+  if (t.end === null || t.end >= today) return `${name} (seit ${year(t.start)})`
+  return `${name} (${year(t.start)}-${year(t.end)})`
+}
+
+// Wo ein Beleg ohne eigenen Ordner steht (5.2).
+function uploadAnchor(items: ArchiveInput['costItems'], input: ArchiveInput): FolderAnchor | null {
+  if (items.length === 0) return null
+  const tenancyUnit = new Map(input.tenancies.map((t) => [t.id, t.unitId]))
+  const places = items.map((c): FolderAnchor => {
+    const work = input.works.find((w) => w.costItemIds.includes(c.id))
+    if (work) {
+      if (work.damageId !== null) return at(work.propertyId, { damageId: work.damageId })
+      if (work.equipmentId !== null) return at(work.propertyId, { equipmentId: work.equipmentId })
+      return at(work.propertyId, { workId: work.id })
+    }
+    const units = new Set<string>()
+    if (c.directUnitId) units.add(c.directUnitId)
+    else if (c.participantUnitIds && c.participantUnitIds.length > 0) c.participantUnitIds.forEach((u) => units.add(u))
+    else if (c.tenancyAmounts) for (const [t, cents] of Object.entries(c.tenancyAmounts)) { if (cents !== 0) units.add(tenancyUnit.get(t) ?? `?${t}`) }
+    else if (c.customShares) for (const [u, share] of Object.entries(c.customShares)) { if (share > 0) units.add(u) }
+    const [only] = units
+    return units.size === 1 && only !== undefined && !only.startsWith('?') ? at(c.propertyId, { unitId: only }) : at(c.propertyId)
+  })
+  const first = places[0] as FolderAnchor
+  const key = (a: FolderAnchor) => JSON.stringify(a)
+  if (places.every((p) => key(p) === key(first))) return first
+  // Mehrere Orte: Haus allgemein des ersten Objekts (nach Kennung, damit es feststeht).
+  const props = [...new Set(places.map((p) => p.propertyId as string))].sort()
+  return at(props[0] ?? null)
+}
+
+const isLocked = (d: Pick<StoredDocument, 'lockedUntil'>, today: string): boolean => d.lockedUntil !== null && d.lockedUntil >= today
+
+function documentEntry(d: StoredDocument, today: string): ArchiveEntry {
+  return {
+    source: 'document', id: d.id, serial: d.serial, date: d.date, kind: d.kind, title: d.title, amountCents: null, costItemId: null,
+    generated: d.generatedRef !== null, locked: isLocked(d, today), retainUntil: d.retainUntil, permanent: d.permanent,
+    file: d.file, originalName: d.originalName, category: null, allocable: null,
+  }
+}
+
+function uploadEntry(u: UploadInfo, items: ArchiveInput['costItems']): ArchiveEntry {
+  const first = items[0]
+  const paid = items.map((c) => c.paidOn).filter((p): p is string => typeof p === 'string').sort()[0]
+  return {
+    source: 'upload', id: u.file, serial: u.serial, date: u.invoiceDate ?? paid ?? u.uploadedAt.slice(0, 10), kind: 'rechnung',
+    title: first ? (first.vendor?.trim() ? `${first.vendor.trim()} ${first.description}`.trim() : first.description) : u.originalName,
+    amountCents: items.length > 0 ? items.reduce((s, c) => s + c.amountCents, 0) : null, costItemId: first?.id ?? null,
+    generated: false, locked: false, retainUntil: null, permanent: false,
+    file: u.file, originalName: u.originalName, category: first?.category ?? null,
+    allocable: first ? !isNotAllocable(first.category) : null,
+  }
+}
+
+const byDate = (a: ArchiveEntry, b: ArchiveEntry): number =>
+  (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) || (a.serial ?? 0) - (b.serial ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
+export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): ArchiveNode[] {
+  const { today } = options
+  // Plätze: Schlüssel des Ankers → Knoten, an dem Abgelegtes und eigene Ordner hängen.
+  const slots = new Map<string, ArchiveNode>()
+  const slotKey = (a: FolderAnchor): string => JSON.stringify([a.propertyId, a.unitId, a.tenancyId, a.equipmentId, a.damageId, a.workId])
+  const register = (n: ArchiveNode): ArchiveNode => { slots.set(slotKey(n.anchor), n); return n }
+
+  const archivedRoot = node('archived', 'archivedProperties', 'Archivierte Objekte', NONE, true)
+  const roots: ArchiveNode[] = []
+  // Mietfuchs-Ordner, die erst mit Inhalt erscheinen; am Ende ausgedünnt.
+  const hideEmpty = new Set<ArchiveNode>()
+
+  const properties = [...input.properties].sort((a, b) => compareName(a.name, b.name) || (a.id < b.id ? -1 : 1))
+  for (const p of properties) {
+    const archived = p.archivedOn !== null && p.archivedOn !== undefined
+    const pNode = register(node(`property:${p.id}`, 'property', p.name, at(p.id), archived))
+    // Ohne eigenen Knoten „Objekt“ für Abgelegtes: Was am Objekt liegt, liegt unter Haus allgemein.
+    slots.delete(slotKey(pNode.anchor))
+    const topUnits = input.units.filter((u) => u.propertyId === p.id && !u.parentUnitId).sort((a, b) => compareName(a.name, b.name))
+    const etw = p.kind === 'etw' && topUnits.length === 1
+    const common = register(node(`common:${p.id}`, 'common', etw ? 'Gemeinschaftseigentum' : 'Haus allgemein', at(p.id), archived))
+    pNode.children.push(common)
+
+    // Geräte, Schäden, Arbeiten eines Platzes (Haus: unitId null).
+    const addEquipmentEtc = (parent: ArchiveNode, unitId: string | null, scope: string): void => {
+      const devices = node(`devices:${scope}`, 'devices', 'Geräte & Prüfungen', parent.anchor, archived)
+      const damages = node(`damages:${scope}`, 'damages', 'Schäden', parent.anchor, archived)
+      const works = node(`works:${scope}`, 'works', 'Arbeiten', parent.anchor, archived)
+      for (const e of input.equipment.filter((x) => x.propertyId === p.id && x.unitId === unitId).sort((a, b) => compareName(a.label, b.label))) {
+        const n = register(node(`device:${e.id}`, 'device', e.label, at(p.id, { equipmentId: e.id }), archived))
+        hideEmpty.add(n)
+        devices.children.push(n)
+      }
+      for (const d of input.damages.filter((x) => x.propertyId === p.id && x.unitId === unitId && x.equipmentId === null).sort((a, b) => (a.noticedOn < b.noticedOn ? 1 : -1))) {
+        const n = register(node(`damage:${d.id}`, 'damage', d.title, at(p.id, { damageId: d.id }), archived))
+        hideEmpty.add(n)
+        damages.children.push(n)
+      }
+      // Schäden an einem Gerät stehen beim Gerät.
+      for (const d of input.damages.filter((x) => x.propertyId === p.id && x.unitId === unitId && x.equipmentId !== null)) {
+        const dev = devices.children.find((c) => c.id === `device:${d.equipmentId}`)
+        const n = register(node(`damage:${d.id}`, 'damage', d.title, at(p.id, { damageId: d.id }), archived))
+        hideEmpty.add(n)
+        ;(dev ?? damages).children.push(n)
+      }
+      for (const w of input.works.filter((x) => x.propertyId === p.id && x.unitId === unitId).sort((a, b) => (a.doneOn < b.doneOn ? 1 : -1))) {
+        const n = register(node(`work:${w.id}`, 'work', `${WORK_KIND_LABELS[w.kind]} ${w.doneOn.split('-').reverse().join('.')}`, at(p.id, { workId: w.id }), archived))
+        hideEmpty.add(n)
+        const host = (w.damageId !== null ? slots.get(slotKey(at(p.id, { damageId: w.damageId }))) : undefined)
+          ?? (w.equipmentId !== null ? slots.get(slotKey(at(p.id, { equipmentId: w.equipmentId }))) : undefined)
+          ?? works
+        host.children.push(n)
+      }
+      if (unitId !== null) { hideEmpty.add(devices); hideEmpty.add(damages) }
+      hideEmpty.add(works)
+      parent.children.push(devices, damages, works)
+    }
+    addEquipmentEtc(common, null, p.id)
+
+    const addUnit = (u: Unit, parent: ArchiveNode, asProperty: boolean): void => {
+      const uNode = asProperty ? parent : node(`unit:${u.id}`, 'unit', u.name, at(p.id, { unitId: u.id }), archived)
+      if (asProperty) uNode.anchor = at(p.id, { unitId: u.id })
+      register(uNode)
+      const tenancies = input.tenancies.filter((t) => t.unitId === u.id)
+      const current = tenancies.filter((t) => t.end === null || t.end >= today).sort((a, b) => (a.start < b.start ? 1 : -1))
+      const former = tenancies.filter((t) => t.end !== null && t.end < today).sort((a, b) => (a.start < b.start ? 1 : -1))
+      const tNode = (t: (typeof tenancies)[number]) => register(node(`tenancy:${t.id}`, 'tenancy', tenancyLabel(t, today), at(p.id, { tenancyId: t.id }), archived))
+      uNode.children.push(...current.map(tNode))
+      if (former.length >= 3) {
+        const group = node(`former:${u.id}`, 'formerTenants', `Frühere Mieter (${former.length})`, uNode.anchor, archived)
+        group.children.push(...former.map(tNode))
+        uNode.children.push(group)
+      } else {
+        uNode.children.push(...former.map(tNode))
+      }
+      addEquipmentEtc(uNode, u.id, u.id)
+      for (const room of input.units.filter((r) => r.parentUnitId === u.id).sort((a, b) => compareName(a.name, b.name))) addUnit(room, uNode, false)
+      if (!asProperty) parent.children.push(uNode)
+    }
+    if (etw) {
+      // Eine Ebene: Die Wohnung ist das Objekt; ihr Platz ist der Knoten des Objekts.
+      const only = topUnits[0] as Unit
+      addUnit(only, pNode, true)
+    } else {
+      for (const u of topUnits) addUnit(u, pNode, false)
+    }
+    ;(archived ? archivedRoot.children : roots).push(pNode)
+  }
+
+  // Eigene Ordner: nach Platz und Eltern.
+  const folderNodes = new Map<string, ArchiveNode>()
+  const propertyArchived = new Map(input.properties.map((p) => [p.id, p.archivedOn !== null && p.archivedOn !== undefined]))
+  for (const f of input.folders) {
+    folderNodes.set(f.id, node(`folder:${f.id}`, 'folder', f.name, { propertyId: f.propertyId, unitId: f.unitId, tenancyId: f.tenancyId, equipmentId: f.equipmentId, damageId: f.damageId, workId: f.workId }, f.propertyId !== null && propertyArchived.get(f.propertyId) === true, true))
+  }
+  const topFolders: ArchiveNode[] = []
+  const sortedFolders = [...input.folders].sort((a, b) => compareName(a.name, b.name) || (a.id < b.id ? -1 : 1))
+  // Eigene Ordner hängen unter den Mietfuchs-Ordnern ihres Platzes, nach ihnen.
+  const pendingCustom = new Map<ArchiveNode, ArchiveNode[]>()
+  for (const f of sortedFolders) {
+    const n = folderNodes.get(f.id) as ArchiveNode
+    const parent = f.parentFolderId !== null ? folderNodes.get(f.parentFolderId) : undefined
+    if (parent) { parent.children.push(n); continue }
+    const slot = f.propertyId === null ? undefined : slots.get(slotKey(n.anchor))
+    if (slot) pendingCustom.set(slot, [...(pendingCustom.get(slot) ?? []), n])
+    else topFolders.push(n)
+  }
+  for (const [slot, list] of pendingCustom) slot.children.push(...list)
+
+  // Dokumente
+  for (const d of input.documents) {
+    const entry = documentEntry(d, today)
+    const folder = d.folderId !== null ? folderNodes.get(d.folderId) : undefined
+    const anchor: FolderAnchor = d.damageId !== null ? at(d.propertyId, { damageId: d.damageId })
+      : d.equipmentId !== null ? at(d.propertyId, { equipmentId: d.equipmentId })
+        : d.workId !== null ? at(d.propertyId, { workId: d.workId })
+          : d.tenancyId !== null ? at(d.propertyId, { tenancyId: d.tenancyId })
+            : d.unitId !== null ? at(d.propertyId, { unitId: d.unitId })
+              : at(d.propertyId)
+    const target = folder ?? slots.get(slotKey(anchor)) ?? (d.propertyId !== null ? slots.get(slotKey(at(d.propertyId))) : undefined)
+    target?.entries.push(entry)
+  }
+
+  // Belege mit Position
+  const itemsByFile = new Map<string, ArchiveInput['costItems']>()
+  const itemById = new Map(input.costItems.map((c) => [c.id, c]))
+  for (const c of input.costItems) if (c.invoiceFile) itemsByFile.set(c.invoiceFile, [...(itemsByFile.get(c.invoiceFile) ?? []), c])
+  for (const [file, ids] of Object.entries(input.uploadLinks)) {
+    const list = itemsByFile.get(file) ?? []
+    for (const id of ids) { const c = itemById.get(id); if (c && !list.includes(c)) list.push(c) }
+    itemsByFile.set(file, list)
+  }
+  for (const u of input.uploads) {
+    if (u.kind !== 'receipt') continue
+    const items = itemsByFile.get(u.file) ?? []
+    const anchor = uploadAnchor(items, input)
+    if (anchor === null) continue
+    const folder = u.folderId !== null ? folderNodes.get(u.folderId) : undefined
+    const target = folder ?? slots.get(slotKey(anchor)) ?? slots.get(slotKey(at(anchor.propertyId)))
+    target?.entries.push(uploadEntry(u, items))
+  }
+
+  // Leere Mietfuchs-Ordner ausblenden, Einträge sortieren.
+  const finish = (n: ArchiveNode): void => {
+    n.children.forEach(finish)
+    n.children = n.children.filter((c) => !hideEmpty.has(c) || hasContent(c))
+    n.entries.sort(byDate)
+  }
+  const all = [...roots, ...topFolders, archivedRoot]
+  all.forEach(finish)
+  return all
+}
+
+// Alle Einträge eines Knotens samt Unterordnern, mit dem Pfad der Ordner ab dem Knoten.
+export function entriesBelow(n: ArchiveNode, path: string[] = []): { entry: ArchiveEntry, path: string[] }[] {
+  return [...n.entries.map((entry) => ({ entry, path })), ...n.children.flatMap((c) => entriesBelow(c, [...path, c.label]))]
+}
+
+export function findNode(nodes: ArchiveNode[], id: string): ArchiveNode | null {
+  for (const n of nodes) {
+    if (n.id === id) return n
+    const hit = findNode(n.children, id)
+    if (hit) return hit
+  }
+  return null
+}
