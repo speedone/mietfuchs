@@ -1148,6 +1148,18 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   (`taxUnits` genau eine, Direktzuordnung, genau ein Teilnehmer), sonst „Ganzes Haus“; nie nach Fläche. Spalte
   „Erhaltung und Reparatur“ sind `MAINTENANCE_CATEGORIES`, alles andere Betriebskosten (auch Grundsteuer und
   Versicherung). Invariante über zufällige Bestände: costs-by-unit.test.ts.
+- **Schäden** (PR 7, Entwurf 8; [db/damages.ts](db/damages.ts), shared/damages.ts, Tabelle in db/CLAUDE.md): am Haus, an
+  einer Wohnung oder an einem Gerät (das Gerät bestimmt die Wohnung), wahlweise mit Mietverhältnis der Wohnung; bemerkt
+  am (Pflicht, nicht in der Zukunft), gemeldet von, Titel, Beschreibung, Ursache (`unknown` als Vorgabe, `wear`, `tenant`,
+  `thirdParty`, `chance`), Versicherung (leer oder `none`, `claimed`, `paid`, `refused`), Stand (`open`,
+  `commissioned`, `done` mit Tag). Routen `GET/POST /api/damages`, `PUT/DELETE /api/damages/:id` (PUT mit
+  `ifUnchanged`, in `RECORD_ROUTES`). **Kein Geld am Schaden** (E4, E30): Kosten sind die Positionen der Arbeiten mit
+  `damageId` (Arbeit und Schaden im selben Objekt), eine Erstattung der Versicherung eine Gutschrift auf der Seite
+  Kosten, verknüpft mit der Arbeit. **Kaution** nur als Sprung mit Satz in der Oberfläche (Ursache Mieter und
+  Mietverhältnis); gebucht wird in der Kaution wie bisher. Dokumente nehmen `damageId` (Bezug in Worten „Schaden: …“,
+  Filter `damage=`). Löschen eines Schadens leert die Verweise von Arbeiten und Dokumenten; eine Wohnung mit Schäden
+  lässt sich nicht verschieben, gelöscht fallen sie mit (`unitDependents.damages`); ein Objekt mit Schäden lässt sich
+  nicht löschen. Abrechnung, Mietkonto und die Zahlen der Steuer lesen nichts davon. Tests: api-schaeden.test.ts.
 
 ## Dokumente (#802, #192)
 
@@ -2381,6 +2393,15 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   die Abrechnung liest es nicht); Schritte 0080/0081. `costModels.relativeTenancies` ist eine **Anzahl** und fehlt ohne
   Kennzeichen (Z. 10, Kz. 62); gezählt wird nur, wo im Jahr jemand wohnt (Wohnzwecke, keine Garage nach #135). Kopfzeilen und der gemeinsame Hinweis `acquisitionRelated` (§ 6 Abs. 1 Nr. 1a EStG, mit
   #262) rechnet client/src/taxView.ts aus Bericht und Objekt (`headerRows`, `acquisitionRelated`), kein Feld im Bericht.
+  **Summe zur 15-%-Grenze** (#801 PR 7, [taxAcquisition.ts](taxAcquisition.ts)): Nur mit `buildingAcquisitionCostCents`
+  am Objekt und in einem Jahr, das die Frist berührt, setzt die Route `/api/taxreport/:year` `acquisitionSum` an den
+  Bericht; sonst fehlt das Feld und der Bericht ist byte-gleich (Vergleichstest in api-schaeden.test.ts). Gezählt werden
+  `MAINTENANCE_CATEGORIES` brutto mit Vorzeichen (Gutschriften mindern, Rn. 67) **nach Leistung** (Tag der Arbeiten,
+  sonst Leistungszeitraum, Zahlungsdatum, Abrechnungszeitraum; Rn. 63), ohne Positionen, die nur an Prüfung oder
+  Wartung hängen (Rn. 60). Aus Schäden mit Ursache Dritter, Mieter oder Zufall `exemptCents` (Rn. 61, nur bei Nachweis;
+  der Mieter als Dritter ist Auslegung), nie abgezogen; `installationCents` für Arbeiten der Art Einbau. Stufe `warn` ab
+  `acquisitionWarnPercent` (Vorgabe 80) der Grenze, `over` darüber; der Hinweis nennt dann § 175 Abs. 1 Satz 1 Nr. 2 AO
+  (Rn. 68). Die Berechnung der Steuer liest nichts davon.
   Die Frist läuft allein ab dem Eigentumsübergang (BMF-Schreiben vom 26.01.2026, Rn. 62) und endet nach §§ 187 Abs. 1,
   188 Abs. 2 BGB am Tag gleicher Zahl drei Jahre später; der Hinweis steht auch im Kalenderjahr danach, weil später
   bezahlte Arbeiten mitzählen (Rn. 63). Ist nur der Kaufvertrag eingetragen, rechnet er großzügig vier Jahre ab ihm,

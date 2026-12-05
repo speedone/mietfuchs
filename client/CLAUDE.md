@@ -165,6 +165,17 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Steuer), zeigt `Chart` gestapelt (Betriebskosten, Erhaltung) mit seiner Tabelle, die Positionen je Einheit unter
   `<details>` und „Als CSV exportieren“; gerechnet wird nichts. Eine Jahresauswahl in der Liste der Arbeiten gibt es
   nicht (S18). Tests: workForm.test.ts, pages/wartungArbeiten.test.tsx.
+  **Reiter „Schäden“** (PR 7, [WartungSchaeden.tsx](src/pages/WartungSchaeden.tsx), Fenster
+  [DamageDrawer.tsx](src/components/DamageDrawer.tsx), Logik in [damageForm.ts](src/damageForm.ts)): offene zuerst, Kosten
+  je Schaden als Summe der Positionen seiner Arbeiten (`damageRows`, jede Position einmal). ✎ öffnet das Fenster
+  (frisch geholt, `ifUnchanged`), „Mehr“ je Zeile „Arbeit eintragen“ (Schaden, Ort und Art Reparatur vorbelegt) und
+  „Dokument ablegen“ (Bezug `d:<Schaden>`). **Kein Betrag im Fenster**; bei Ursache „durch den Mieter“ mit
+  Mietverhältnis ein Satz und „Zur Kaution“ (`onNavigate` mit `{ kind: 'deposit', tenancyId }` in die Stammdaten), bei
+  Versicherung „erstattet“ der Weg über eine Gutschrift. Das Fenster „Arbeit“ hat „Zum Schaden“, sobald es Schäden gibt.
+  Fünf Reiter; die Leiste bricht um (flex-wrap). Tests: damageForm.test.ts, pages/wartungSchaeden.test.tsx.
+  **Anschaffungskosten des Gebäudes** und „Warnen ab (% der Grenze)“ stehen im Formular „Objekt“ unter „Für die Steuer
+  (Anlage V)“ (`acquisitionBody`, gesendet nur bei Änderung); mit ihnen nennt der Hinweis der Steuer die Summe
+  (`acquisitionSumText`, `acquisitionSumLevel` in taxView.ts).
 - **Seite „Kontoauszug“** (#188, [pages/Kontoauszug.tsx](src/pages/Kontoauszug.tsx), Logik in [bankView.ts](src/bankView.ts)):
   unabhängig vom gewählten Objekt (`context="none"`), denn ein Konto empfängt Mieten mehrerer Häuser; die
   Mietverhältnisse aller Objekte liefert `GET /api/bank/tenancies`. Einlesen im Seitenfenster

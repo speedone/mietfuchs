@@ -264,6 +264,14 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   geschrieben beim Speichern der Position (ganz ersetzt). Journal (Bereich `costs`), Rücksprung, Backup und Vorversion
   kennen beide Tabellen; der eingefrorene Eingang, der Validator und der Umstieg nicht (die db.json kennt den Schlüssel
   nicht, `LegacyCostKey`). Keine Datenanweisung.
+- **Schäden** (#801, Schritt 0122): Tabelle `damages` (Objekt RESTRICT, Wohnung CASCADE, Gerät und Mietverhältnis SET
+  NULL; Ursache, Versicherung und Stand per CHECK, `done_on` nur bei Stand `done`), dazu `works.damage_id` und
+  `documents.damage_id` per `ALTER TABLE ADD` **ohne Fremdschlüssel** (wie `equipment_id`/`work_id` der Dokumente) und
+  am Objekt `building_acquisition_cost_cents` und `acquisition_warn_percent` (beide leer: keine Summe zur 15-%-Grenze).
+  Die Verweise leert `detachDamages` (db/damages.ts) beim Löschen des Schadens und der Wohnung, in jedem Pfad;
+  `crossPropertyViolations` prüft beim Wiederherstellen, dass Wohnung, Gerät, Mietverhältnis und die Verweise von Arbeit
+  und Dokument im selben Objekt liegen. Journal (Bereich `equipment`), Rücksprung, Backup und Vorversion kennen die
+  Tabelle; der eingefrorene Eingang, der Validator und der Umstieg nicht. Keine Datenanweisung.
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt
