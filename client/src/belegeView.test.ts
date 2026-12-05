@@ -10,7 +10,7 @@ import { calendarPeriod } from '../../shared/period.ts'
 
 const up = (file: string, over: Partial<ReceiptUpload> = {}): ReceiptUpload => ({
   file, size: 1, mtime: '2026-01-01T00:00:00.000Z', originalName: file, mimeType: 'application/pdf', uploadedAt: '2026-01-01T00:00:00.000Z',
-  sha256: file, propertyId: null, year: null, invoiceDate: null, kind: 'receipt', ...over,
+  sha256: file, propertyId: null, year: null, invoiceDate: null, kind: 'receipt', folderId: null, serial: null, ...over,
 })
 const entry = (id: number, over: Partial<QueueEntry>): QueueEntry => ({ id, fileName: `f${id}`, status: 'wartend', year: 2025, data: {}, ...over })
 

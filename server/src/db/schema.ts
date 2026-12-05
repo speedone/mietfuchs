@@ -12,6 +12,7 @@
 import { sql } from 'drizzle-orm'
 import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type {
+  ArchiveReason,
   CaretakerTask,
   UnitUsage,
   BrowserId,
@@ -196,6 +197,9 @@ export const PROPERTY_KINDS = exactly<PropertyKind>()(['mfh', 'etw', 'efh', 'zfh
 
 // Die 16 Länder (Fristen und Feiertage, shared/holidays.ts). Dieselbe Liste steht dort mit den Namen;
 // `exactly` hält beide am Typ fest.
+// Gründe für das Archivieren eines Objekts (#802, Entwurf 2026-12-05 Abschnitt 15); nur für Hinweise.
+export const ARCHIVE_REASONS = exactly<ArchiveReason>()(['verkauft', 'uebertragen', 'selbstgenutzt', 'sonstiges'] as const)
+
 export const FEDERAL_STATES = exactly<FederalState>()(['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH'] as const)
 
 // Ein Objekt ist zugleich die Abrechnungseinheit: ein Mehrfamilienhaus, eine vermietete
@@ -253,6 +257,13 @@ export const properties = sqliteTable(
     // mit Neubau von `properties`; die Grenzen prüft das Repository (`mergeProperty`).
     buildingAcquisitionCostCents: integer('building_acquisition_cost_cents'),
     acquisitionWarnPercent: integer('acquisition_warn_percent'),
+    // Objekte archivieren (#802, Entwurf 2026-12-05 Abschnitt 15, Schritt 0124): Übergang von Nutzen und Lasten, Grund
+    // und, beim Verkauf freiwillig, der Tag des Kaufvertrags. NULL heißt nicht archiviert. Der Schalter wirkt nur auf
+    // Auswahllisten und Erinnerungen nach dem Übergang, nie auf eine Rechnung. **Ohne Bedingung** wie die Angaben aus
+    // Schritt 0122: Eine Bedingung verlangte einen Neubau von `properties`; Datum und Grund prüft das Repository.
+    archivedOn: text('archived_on'),
+    archiveReason: text('archive_reason', { enum: ARCHIVE_REASONS }),
+    saleContractOn: text('sale_contract_on'),
   },
   () => [
     oneOf('properties_kind_known', 'kind', PROPERTY_KINDS),
@@ -2310,8 +2321,17 @@ export const uploads = sqliteTable(
     invoiceDate: text('invoice_date'),
     // Zählerfotos der Schnellerfassung liegen im selben Ordner, belegen aber keine Kosten.
     kind: text('kind', { enum: UPLOAD_KINDS }).notNull().default('receipt'),
+    // Unterlagen (#802, Schritt 0124): der eigene Ordner, in dem der Beleg in den Unterlagen liegt (NULL: dort, wo seine
+    // Kostenposition hingehört), und die Belegnummer, ein Zähler mit den Dokumenten (`serial_counter`). Die Nummer
+    // vergibt das Repository beim ersten Verknüpfen mit einer Position bzw. der ersten Buchung; ein Beleg im
+    // Posteingang und ein Zählerfoto haben keine. Ohne Fremdschlüssel wie `documents.equipment_id` (Schritt 0120):
+    // Den Ordner leert das Repository beim Löschen des Ordners.
+    folderId: text('folder_id'),
+    serial: integer('serial'),
   },
-  () => [
+  (t) => [
+    uniqueIndex('uploads_serial_unique').on(t.serial),
+    index('uploads_folder_idx').on(t.folderId),
     notNegative('uploads_size_not_negative', 'size_bytes'),
     oneOf('uploads_kind_known', 'kind', UPLOAD_KINDS),
     // Ein Jahr 0 oder darunter wäre ein Tippfehler, kein Abrechnungsjahr.
@@ -2791,6 +2811,8 @@ export const DOCUMENT_KINDS = exactly<DocumentKind>()([
   'mietvertrag', 'nachtrag', 'kuendigung', 'stellplatzvertrag', 'uebergabeprotokoll', 'schreiben', 'zustellnachweis',
   'kautionsnachweis', 'pruefnachweis', 'angebot', 'versicherung', 'foto', 'notiz', 'sonstiges',
   'rechnung', 'e-rechnung', 'dauerrechnung',
+  // Unterlagen (#802, Schritt 0125)
+  'kaufvertrag', 'grundbuch', 'teilungserklaerung', 'darlehen', 'energieausweis', 'bescheid', 'abrechnung',
 ] as const)
 
 export const documents = sqliteTable(
@@ -2826,8 +2848,19 @@ export const documents = sqliteTable(
     workId: text('work_id'),
     // #801, PR 7 (Schritt 0122): der Schaden, ohne Fremdschlüssel wie Gerät und Arbeit.
     damageId: text('damage_id'),
+    // Unterlagen (#802, Schritt 0124, Entwurf 2026-12-05 Abschnitte 6, 7, 11): der eigene Ordner (NULL: direkt im
+    // Mietfuchs-Ordner des Bezugs), die Belegnummer (Zähler mit den Belegen in `serial_counter`, nie neu vergeben),
+    // „gilt dauerhaft“ mit optionalem Ende und, für Einträge „von Mietfuchs“ (PR 3), der Verweis auf das Erzeugte.
+    // `folder_id` ohne Fremdschlüssel wie `equipment_id`: Das Repository leert ihn beim Löschen des Ordners.
+    folderId: text('folder_id'),
+    serial: integer('serial'),
+    permanent: integer('permanent', { mode: 'boolean' }).notNull().default(false),
+    validUntil: text('valid_until'),
+    generatedRef: text('generated_ref'),
   },
   (t) => [
+    uniqueIndex('documents_serial_unique').on(t.serial),
+    index('documents_folder_idx').on(t.folderId),
     index('documents_property_idx').on(t.propertyId),
     index('documents_damage_idx').on(t.damageId),
     index('documents_equipment_idx').on(t.equipmentId),
@@ -2839,13 +2872,69 @@ export const documents = sqliteTable(
     isoDate('documents_locked_until_valid', 'locked_until'),
     isoDate('documents_retain_until_valid', 'retain_until'),
     check('documents_title_valid', sql.raw(`length(trim("title")) BETWEEN 1 AND 200`)),
-    // Eine Notiz hat Text und keine Datei, jede andere Art eine Datei und keinen Text.
-    check('documents_note_valid', sql.raw(`("kind" = 'notiz') = ("file" IS NULL) AND ("kind" = 'notiz') = ("text" IS NOT NULL) AND ("text" IS NULL OR length("text") <= 4000)`)),
+    // Eine Notiz hat Text und keine Datei, jede andere Art keinen Text und eine Datei, außer einem Eintrag „von
+    // Mietfuchs“ (`generated_ref`, Schritt 0125): Er hat zunächst keine Datei, ein dazugelegtes PDF darf folgen.
+    // (Abweichung vom Bauplan, der `file IS NULL` genau bei Notiz oder Eintrag verlangte: dann ginge kein PDF dazu.)
+    check('documents_note_valid', sql.raw(`("kind" = 'notiz') = ("text" IS NOT NULL) AND ("kind" <> 'notiz' OR "file" IS NULL) AND ("file" IS NOT NULL OR "kind" = 'notiz' OR "generated_ref" IS NOT NULL) AND ("text" IS NULL OR length("text") <= 4000)`)),
+    check('documents_permanent_known', sql.raw(`"permanent" IN (0, 1)`)),
+    isoDate('documents_valid_until_valid', 'valid_until'),
+    check('documents_generated_ref_valid', sql.raw(`"generated_ref" IS NULL OR length("generated_ref") BETWEEN 1 AND 200`)),
+    check('documents_serial_positive', sql.raw(`"serial" IS NULL OR "serial" > 0`)),
     notNegative('documents_size_not_negative', 'size_bytes'),
     check('documents_in_tax_zip_known', sql.raw(`"in_tax_zip" IN (0, 1)`)),
     // Sperre und Aufbewahrung je mit ihrer Regel
     check('documents_lock_valid', sql.raw(`("locked_until" IS NULL) = ("lock_rule" IS NULL)`)),
     check('documents_retain_valid', sql.raw(`("retain_until" IS NULL) = ("retain_rule" IS NULL)`)),
+  ],
+)
+
+// ---------- Unterlagen: eigene Ordner und Belegnummer (#802, Schritt 0124) ----------
+//
+// Ein eigener Ordner liegt an einer Stelle des Baums (shared/archiveTree.ts): unter einem anderen eigenen Ordner
+// (`parent_folder_id`) oder, ohne ihn, direkt im Mietfuchs-Ordner seines Ankers. Der Anker ist das Objekt
+// (`property_id`, NULL: ganz oben, gehört zu keinem Objekt) und höchstens eines von Wohnung, Mietverhältnis, Gerät,
+// Schaden und Arbeit; ein Unterordner trägt denselben Anker wie sein Elternordner (geprüft in `folderViolations`).
+// Nur das Objekt hat einen Fremdschlüssel (RESTRICT wie jede Wurzel): Die übrigen Anker leert bzw. versetzt das
+// Repository beim Löschen (Mietverhältnis und Wohnung: Ordner „… (gelöscht)“, Entwurf 5.1a), wie bei
+// `documents.equipment_id`. Ein Unterordner fällt mit dem Elternordner (CASCADE); das Löschen eines Ordners über die
+// Route hebt Inhalt und Unterordner vorher eine Ebene hoch.
+export const documentFolders = sqliteTable(
+  'document_folders',
+  {
+    id: text('id').primaryKey().notNull(),
+    parentFolderId: text('parent_folder_id').references((): AnySQLiteColumn => documentFolders.id, { onDelete: 'cascade' }),
+    propertyId: text('property_id').references(() => properties.id, { onDelete: 'restrict' }),
+    unitId: text('unit_id'),
+    tenancyId: text('tenancy_id'),
+    equipmentId: text('equipment_id'),
+    damageId: text('damage_id'),
+    workId: text('work_id'),
+    name: text('name').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    index('document_folders_parent_idx').on(t.parentFolderId),
+    index('document_folders_property_idx').on(t.propertyId),
+    check('document_folders_name_valid', sql.raw(`length(trim("name")) BETWEEN 1 AND 120`)),
+    check('document_folders_parent_valid', sql.raw(`"parent_folder_id" IS NULL OR "parent_folder_id" <> "id"`)),
+    // Höchstens ein Anker außer dem Objekt, und keiner ohne Objekt.
+    check('document_folders_anchor_valid', sql.raw(`("unit_id" IS NOT NULL) + ("tenancy_id" IS NOT NULL) + ("equipment_id" IS NOT NULL) + ("damage_id" IS NOT NULL) + ("work_id" IS NOT NULL) <= 1`)),
+    check('document_folders_property_valid', sql.raw(`"property_id" IS NOT NULL OR ("unit_id" IS NULL AND "tenancy_id" IS NULL AND "equipment_id" IS NULL AND "damage_id" IS NULL AND "work_id" IS NULL)`)),
+  ],
+)
+
+// Der Zähler der Belegnummer (Entwurf 7.1): eine Zeile, `next` ist die nächste freie Nummer für Dokumente und Belege
+// gemeinsam. Eine eigene Tabelle und keine Spalte in `settings`, weil das Speichern der Einstellungen deren Zeile
+// löscht und neu einfügt (`writeSettingsIn`) und den Zähler sonst zurücksetzte (Abweichung vom Bauplan).
+export const serialCounter = sqliteTable(
+  'serial_counter',
+  {
+    id: integer('id').primaryKey().notNull(),
+    next: integer('next').notNull(),
+  },
+  () => [
+    check('serial_counter_id_valid', sql.raw('"id" = 1')),
+    check('serial_counter_next_positive', sql.raw('"next" > 0')),
   ],
 )
 

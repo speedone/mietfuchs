@@ -259,3 +259,19 @@ test('Durchsicht M1: Zweimal einspielen, und der Stand vor dem ersten liegt noch
     s.stop()
   }
 })
+
+// #802, Durchsicht Daten D1: Nach dem Einspielen einer Vorversion kommt keine seither vergebene Belegnummer wieder.
+test('Vorversionen: nach dem Einspielen vergibt Mietfuchs keine Belegnummer zweimal', async () => {
+  const s = await startServerIn(await dataDirWithStock())
+  try {
+    const note = async (title: string) => (await s.api<{ serial: number | null }>('/api/documents', { method: 'POST', body: JSON.stringify({ kind: 'notiz', date: '2025-01-01', title, text: title }) })).serial
+    const [version] = await list(s.base)
+    assert.equal(await note('eins'), 1)
+    assert.equal(await note('zwei'), 2)
+    const res = await restoreWithToken(s, version.name)
+    assert.equal(res.status, 200, await res.clone().text())
+    assert.equal(await note('drei'), 3)
+  } finally {
+    s.stop()
+  }
+})

@@ -9,8 +9,9 @@ import { and, eq, isNull, ne, or } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 import { isCalendarDay, requireUnchanged } from './repository.ts'
 import { damages, documents, equipment, properties, tenancies, units, works } from './schema.ts'
+import { nextSerial } from './serials.ts'
 import { WORK_KIND_LABELS } from '../../../shared/works.ts'
-import { DOCUMENT_NOTE_MAX, DOCUMENT_TITLE_MAX, inTaxZipByDefault, isDocumentKind, isLocked, isRetained, OFFERED_DOCUMENT_KINDS } from '../../../shared/documents.ts'
+import { defaultPermanent, DOCUMENT_NOTE_MAX, DOCUMENT_TITLE_MAX, inTaxZipByDefault, isDocumentKind, isLocked, isRetained, OFFERED_DOCUMENT_KINDS } from '../../../shared/documents.ts'
 import { germanDate } from '../../../shared/law/register.ts'
 import type { DocumentKind, StoredDocument } from '../../../shared/types.ts'
 
@@ -235,6 +236,12 @@ export async function insertDocument(db: Executor, id: string, prepared: Awaited
     retainRule: prepared.retainUntil === null ? null : 'user',
     inTaxZip: prepared.inTaxZip,
     createdAt,
+    folderId: null,
+    // Belegnummer und „gilt dauerhaft“ (#802, Entwurf 6, 7.1): die Nummer beim Ablegen, dauerhaft nach der Art.
+    serial: await nextSerial(db),
+    permanent: defaultPermanent(prepared.kind),
+    validUntil: null,
+    generatedRef: null,
   }
   await db.insert(documents).values(row)
   return row

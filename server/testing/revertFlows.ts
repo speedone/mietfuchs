@@ -70,6 +70,7 @@ async function importTable(s: Server, kind: 'readings' | 'tenancies', csv: strin
 const RENT_ANSWERS =['agreed', 'partial', 'withdrawn', 'refused'] as const
 let rentAnswerTurn = 0
 let documentTurn = 0
+let folderTurn = 0
 let equipmentTurn = 0
 let reminderTurn = 0
 let workTurn = 0
@@ -405,6 +406,35 @@ export const STEPS: readonly Step[] = [
       if (!created) return
       await send(ctx.s, 'PUT', `/api/documents/${created.id}`, { text: 'Fenster getauscht' })
       if (documentTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/documents/${created.id}`)
+    },
+  },
+  // Eigene Ordner der Unterlagen (#802): Ordner am Mietverhältnis, Unterordner, eine Notiz hinein, den Ordner mit
+  // Rückfrage an die Wohnung verschieben, umbenennen, den Unterordner löschen; dazu ein Beleg an einer Position in einen
+  // Ordner des Hauses. Wie die Dokumente ohne Zug aus `ctx.rng` und nur im festen Teil (`fixedOnly`).
+  {
+    name: 'Ordner der Unterlagen anlegen, verschieben, löschen',
+    routes: ['POST /api/document-folders', 'PUT /api/document-folders/:id', 'DELETE /api/document-folders/:id', 'PUT /api/documents/:id/place', 'PUT /api/uploads/:file/place'],
+    fixedOnly: true,
+    run: async (ctx) => {
+      const t = ctx.tenancies[0]
+      const u = ctx.units.find((x) => x.id === t?.unitId)
+      if (!t || !u) return
+      folderTurn += 1
+      const top = await json<Row>(await send(ctx.s, 'POST', '/api/document-folders', { name: `Schriftverkehr ${folderTurn}`, anchor: { tenancyId: t.id } }))
+      if (!top) return
+      const sub = await json<Row>(await send(ctx.s, 'POST', '/api/document-folders', { name: 'Mängel', parentFolderId: top.id }))
+      const note = await json<Row>(await send(ctx.s, 'POST', '/api/documents', { kind: 'notiz', tenancyId: t.id, date: '2025-04-01', title: `Mangel ${folderTurn}`, text: 'Tür klemmt' }))
+      if (note && sub) await send(ctx.s, 'PUT', `/api/documents/${note.id}/place`, { folderId: sub.id })
+      await send(ctx.s, 'PUT', `/api/document-folders/${top.id}?confirm=1`, { parentFolderId: null, anchor: { unitId: u.id } })
+      await send(ctx.s, 'PUT', `/api/document-folders/${top.id}`, { name: `Wohnung ${folderTurn}` })
+      if (sub) await send(ctx.s, 'DELETE', `/api/document-folders/${sub.id}`)
+      const fd = new FormData()
+      fd.append('file', new Blob([`%PDF-1.4\n%Ordner ${folderTurn}\n`], { type: 'application/pdf' }), `ordner-${folderTurn}.pdf`)
+      const uploaded = await json<{ file: string }>(await fetch(`${ctx.s.base}/api/upload`, { method: 'POST', body: fd }))
+      if (!uploaded) return
+      await send(ctx.s, 'POST', `/api/costItems${Q}`, { period: '2025-01', category: 'Versicherung', description: `Police ${folderTurn}`, amountCents: 12000, key: 'area', invoiceFile: uploaded.file })
+      const house = await json<Row>(await send(ctx.s, 'POST', '/api/document-folders', { name: `Versicherung ${folderTurn}`, anchor: { propertyId: String(u.propertyId) } }))
+      if (house) await send(ctx.s, 'PUT', `/api/uploads/${uploaded.file}/place`, { folderId: house.id })
     },
   },
   // Ausstattung (#801): Rauchwarnmelder für eine Wohnung, ändern, erneuern, eine Küche anlegen und löschen. Wie die

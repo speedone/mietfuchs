@@ -1,0 +1,64 @@
+// Belegnummer (#802, Entwurf docs/superpowers/specs/2026-12-05-archiv-und-wartung-ui-design.md, 7.1 und 14.5):
+// fortlaufend je Installation, für Dokumente und Belege gemeinsam, nie zweimal vergeben.
+//
+// - Der Zähler steht in `serial_counter` (eine Zeile, Schritt 0124), nicht im Verlauf: Ein Rücksprung nimmt ein
+//   Dokument samt Nummer zurück, der Zähler läuft nicht mit zurück (NOT_JOURNALED in journal.ts).
+// - Vergeben wird nie unter der höchsten vorhandenen Nummer + 1, auch wenn der Zähler fehlt oder hinterherhinkt (ein
+//   Bestand, der von Hand oder aus einer Vorversion kommt).
+// - Ein Beleg bekommt seine Nummer, sobald er an einer Position hängt oder eine Zeile aus ihm gebucht ist
+//   (`numberLinkedUploads`, nach jedem Schreibvorgang in open.ts): So gilt es für jeden Weg, der verknüpft (Kosten,
+//   Belegbuchung, Eingang, Aufteilen, Wechsel des Zeitraums), ohne dass jeder ihn kennen muss. Ein Beleg im Posteingang
+//   und ein Zählerfoto bleiben ohne Nummer; eine einmal vergebene Nummer bleibt, auch wenn die Position wieder geht.
+import { sql } from 'drizzle-orm'
+import type { Executor } from './client.ts'
+
+// Die nächste freie Nummer: Zähler, höchste Nummer der Dokumente und der Belege, je + 1.
+export async function serialFloor(db: Executor): Promise<number> {
+  const [row] = await db.all<[number]>(sql`SELECT max(
+    coalesce((SELECT next FROM serial_counter WHERE id = 1), 1),
+    coalesce((SELECT max(serial) FROM documents), 0) + 1,
+    coalesce((SELECT max(serial) FROM uploads), 0) + 1)`)
+  return Number(row?.[0] ?? 1)
+}
+
+export async function nextSerial(db: Executor): Promise<number> {
+  const n = await serialFloor(db)
+  await db.run(sql`INSERT INTO serial_counter (id, next) VALUES (1, ${n + 1}) ON CONFLICT(id) DO UPDATE SET next = excluded.next`)
+  return n
+}
+
+// Nach dem Einspielen eines Stands (Backup, Vorversion, Umzug; Durchsicht Daten D1): Der eingespielte Zähler kann hinter
+// dem bisherigen liegen. Gelesen vor dem Austausch (`serialFloor` des bisherigen Stands), danach das Größere von beiden;
+// so kommt keine seither vergebene Nummer wieder.
+export async function raiseSerialCounter(db: Executor, floor: number): Promise<void> {
+  const n = Math.max(floor, await serialFloor(db))
+  await db.run(sql`INSERT INTO serial_counter (id, next) VALUES (1, ${n}) ON CONFLICT(id) DO UPDATE SET next = excluded.next`)
+}
+
+// Ist die Nummer schon vergeben (außer an das Dokument `exceptDocument`)?
+export async function serialTaken(db: Executor, serial: number, exceptDocument: string): Promise<boolean> {
+  const [row] = await db.all<[number]>(sql`SELECT (SELECT count(*) FROM documents WHERE serial = ${serial} AND id <> ${exceptDocument})
+    + (SELECT count(*) FROM uploads WHERE serial = ${serial})`)
+  return Number(row?.[0] ?? 0) > 0
+}
+
+// Belege, die an einer Position hängen oder aus denen eine Zeile gebucht ist, und noch keine Nummer haben; in der
+// Reihenfolge des Hochladens (wie der Datenschritt 0124).
+export async function numberLinkedUploads(db: Executor): Promise<void> {
+  const files = await db.all<[string]>(sql`SELECT u.file FROM uploads u
+    WHERE u.serial IS NULL AND u.kind = 'receipt' AND (
+      EXISTS (SELECT 1 FROM cost_items c WHERE c.invoice_file = u.file)
+      OR EXISTS (SELECT 1 FROM assessments a JOIN assessment_lines l ON l.assessment_id = a.id WHERE a.file = u.file AND l.cost_item_id IS NOT NULL))
+    ORDER BY u.uploaded_at, u.file`)
+  for (const [file] of files) {
+    const n = await nextSerial(db)
+    await db.run(sql`UPDATE uploads SET serial = ${n} WHERE file = ${file}`)
+  }
+}
+
+// Für das Wiederherstellen und den Rücksprung (`crossPropertyViolations`): Jede Tabelle hält ihre Nummern eindeutig
+// (Index), über beide hinweg prüft es nur diese Stelle.
+export async function serialViolations(db: Executor): Promise<string[]> {
+  const rows = await db.all<[number, string, string]>(sql`SELECT d.serial, d.title, u.original_name FROM documents d JOIN uploads u ON u.serial = d.serial`)
+  return rows.map(([serial, title, name]) => `Die Belegnummer ${serial} steht zweimal: am Dokument „${title}“ und am Beleg „${name}“.`)
+}

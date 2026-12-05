@@ -946,3 +946,10 @@ test('#316, Stufe 0: E-Rechnung 2026 und Option beenden rechnen ihre Beispiele n
   assert.match(explained(o), /§ 14c Abs\. 1 Satz 2 UStG.*§ 14c Abs\. 1 Satz 3 UStG/s)
 })
 
+// Durchsicht Steuer T2 (#802): Der Mietvertrag liegt im Steuer-ZIP unter „00 Dauerunterlagen“ (PERMANENT_FOLDER), nicht
+// mehr unter „Verträge“; das Beispiel des Lexikons nennt den Ordner, den das ZIP wirklich hat.
+test('Lexikon: das Beispiel der Dokumentenablage nennt den Ordner der Dauerunterlagen', () => {
+  const example = GLOSSARY.documentArchive.example
+  assert.match(example, /im Ordner „00 Dauerunterlagen“/)
+  assert.doesNotMatch(example, /im Ordner „Verträge“/)
+})

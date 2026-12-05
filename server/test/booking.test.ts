@@ -309,7 +309,7 @@ test('Ist die Datei des Belegs gelöscht, gibt es weder Vorschau noch Buchung', 
 
 test('Gleicher Inhalt als zweite Datei: rot, und Verknüpfen mit der Position, die ihn schon enthält, ist ein Fehler', async () => {
   await withWorld(async (w) => {
-    const row = (file: string) => ({ file, originalName: file, mimeType: 'application/pdf', size: 10, sha256: 'gleich', uploadedAt: '2026-10-02T00:00:00.000Z', propertyId: null, year: null, invoiceDate: null, kind: 'receipt' as const })
+    const row = (file: string) => ({ file, originalName: file, mimeType: 'application/pdf', size: 10, sha256: 'gleich', uploadedAt: '2026-10-02T00:00:00.000Z', propertyId: null, year: null, invoiceDate: null, kind: 'receipt' as const, folderId: null, serial: null })
     await w.opened.write((db) => recordUpload(db, row('a.pdf')))
     await w.opened.write((db) => recordUpload(db, row('b.pdf')))
     await estimate(w, 'wa')
@@ -746,7 +746,7 @@ test('Ampel über zwei Belege (Durchsicht): derselbe Beleg zweimal hochgeladen r
     // a.pdf und b.pdf haben denselben Inhalt, je 1.550 € gegen eine Schätzung von 1.500 € bei
     // 1.500 € im Vorjahr. Das zweite Verknüpfen lehnt der Planer ohnehin ab; die Ampel darf die
     // Zeilen deshalb nicht zusammenzählen (das ergäbe +107 %), sondern rechnet je Beleg: +3 %.
-    const row = (file: string) => ({ file, originalName: file, mimeType: 'application/pdf', size: 10, sha256: 'gleich', uploadedAt: '2026-10-02T00:00:00.000Z', propertyId: null, year: null, invoiceDate: null, kind: 'receipt' as const })
+    const row = (file: string) => ({ file, originalName: file, mimeType: 'application/pdf', size: 10, sha256: 'gleich', uploadedAt: '2026-10-02T00:00:00.000Z', propertyId: null, year: null, invoiceDate: null, kind: 'receipt' as const, folderId: null, serial: null })
     await w.opened.write((db) => recordUpload(db, row('a.pdf')))
     await w.opened.write((db) => recordUpload(db, row('b.pdf')))
     await estimate(w, 'vj', { period: calendarPeriod(2024), amountCents: 150000, invoiceFile: 'w-2024.pdf' })
@@ -766,7 +766,7 @@ test('Ampel über zwei Belege (Integrationsdurchsicht): Zwillinge unter den ande
     // a.pdf und b.pdf haben denselben Inhalt (700 €), c.pdf ist der zweite Teil (800 €). Vorjahr
     // 1.000 €, Schätzung 1.500 €: zusammen 1.500 €, +50 %. Zählten a und b beide, stünden bei c
     // 2.200 € da, +120 %.
-    const row = (file: string, sha256: string) => ({ file, originalName: file, mimeType: 'application/pdf', size: 10, sha256, uploadedAt: '2026-10-02T00:00:00.000Z', propertyId: null, year: null, invoiceDate: null, kind: 'receipt' as const })
+    const row = (file: string, sha256: string) => ({ file, originalName: file, mimeType: 'application/pdf', size: 10, sha256, uploadedAt: '2026-10-02T00:00:00.000Z', propertyId: null, year: null, invoiceDate: null, kind: 'receipt' as const, folderId: null, serial: null })
     await w.opened.write((db) => recordUpload(db, row('a.pdf', 'gleich')))
     await w.opened.write((db) => recordUpload(db, row('b.pdf', 'gleich')))
     await w.opened.write((db) => recordUpload(db, row('c.pdf', 'anders')))

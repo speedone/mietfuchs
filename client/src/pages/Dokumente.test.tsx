@@ -12,6 +12,7 @@ const doc = (patch: Partial<StoredDocument>): StoredDocument => ({
   id: 'd1', propertyId: 'p1', unitId: 'u1', tenancyId: null, equipmentId: null, workId: null, damageId: null, subjectLabel: 'Wohnung EG', kind: 'versicherung',
   date: '2025-01-10', title: 'Police', file: '0123456789abcdef-p.pdf', originalName: 'p.pdf', mimeType: 'application/pdf', sizeBytes: 10, sha256: 'x',
   text: null, issuedInvoiceNumber: null, lockedUntil: null, lockRule: null, retainUntil: null, retainRule: null, inTaxZip: false, createdAt: '2025-01-10T00:00:00Z',
+  folderId: null, serial: null, permanent: false, validUntil: null, generatedRef: null,
   ...patch,
 })
 const units = [{ id: 'u1', propertyId: 'p1', name: 'EG' }] as Unit[]

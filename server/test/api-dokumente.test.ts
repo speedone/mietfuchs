@@ -9,7 +9,7 @@ import path from 'node:path'
 import AdmZip from 'adm-zip'
 import { sql } from 'drizzle-orm'
 import type { StoredDocument, Tenancy, Unit } from '../../shared/types.ts'
-import { type Server, archive, errorFrom, inDatabase, restore, startServer, startServerIn } from '../testing/api.ts'
+import { type Server, archive, errorFrom, inDatabase, restore, startServer, startServerIn, uploadBelegFile } from '../testing/api.ts'
 import { journalOf, previewOf, restoreSnapshot, revert } from '../testing/revert.ts'
 import { PRIOR_DIR, priorVersionName } from '../src/db/priorVersions.ts'
 
@@ -229,14 +229,15 @@ test('Dokumente: kommen ins Steuer-ZIP, außer der Haken ist aus (11.5)', async 
     await upload(s, { kind: 'foto', date: '2025-01-10', tenancyId: tenancy.id, title: 'Foto' }, [PDF, 'f.pdf'])
     const zip = new AdmZip(Buffer.from(await (await fetch(`${s.base}/api/receipts/tax/2025`)).arrayBuffer()))
     const names = zip.getEntries().map((e) => e.entryName)
-    assert.ok(names.includes('Verträge/2021-02-15 Mietvertrag.pdf'), names.join(', '))
-    assert.ok(names.includes('Weitere Dokumente/2025-01-10 Police.pdf'), names.join(', '))
+    assert.ok(names.some((n) => /^00 Dauerunterlagen\/2021-02-15 Mietvertrag - 1\. OG \S+ \[\d{4}\]\.pdf$/.test(n)), names.join(', '))
+    assert.ok(names.some((n) => /^00 Dauerunterlagen\/2025-01-10 Versicherung - 1\. OG \S+ - Police \[\d{4}\]\.pdf$/.test(n)), names.join(', '))
     assert.ok(!names.some((n) => n.includes('Foto')), names.join(', '))
     const csv = zip.getEntry('Dokumente.csv')?.getData().toString('utf8') ?? assert.fail('Dokumente.csv fehlt')
-    assert.match(csv, /^\uFEFFArt;Datum;Titel;Bezug;Dateiname\r\nMietvertrag;15\.02\.2021;Mietvertrag;Mietverhältnis Wohnung 1\. OG, ab 01\.03\.2021;/)
-    assert.doesNotMatch(csv, /Mustermann/, 'ohne Mieternamen')
+    assert.match(csv, /^\uFEFFNummer;Art;Datum;Titel;Bezug;Dauerunterlage;Dateiname\r\n\d{4};Mietvertrag;15\.02\.2021;Mietvertrag;Mietverhältnis Wohnung 1\. OG, ab 01\.03\.2021;ja;/)
+    // Der Bezug in Worten bleibt ohne Mieternamen; der Name der Datei nennt ihn (Entwurf 7.2).
+    for (const line of csv.split('\r\n')) assert.doesNotMatch(line.split(';')[4] ?? '', /Mustermann/, 'Bezug ohne Mieternamen')
     const without = new AdmZip(Buffer.from(await (await fetch(`${s.base}/api/receipts/tax/2025?documents=0`)).arrayBuffer()))
-    assert.ok(!without.getEntries().some((e) => e.entryName.startsWith('Verträge/') || e.entryName === 'Dokumente.csv'))
+    assert.ok(!without.getEntries().some((e) => e.entryName.startsWith('00 Dauerunterlagen/') || e.entryName === 'Dokumente.csv'))
   } finally {
     s.stop()
   }
@@ -479,6 +480,38 @@ test('Dokumente: Ein Backup ohne das Gerät lässt das gesperrte Dokument ohne V
     assert.equal(kept.equipmentId, null, 'das Gerät gibt es im eingespielten Stand nicht')
     assert.equal(kept.workId, null, 'die Arbeit gibt es im eingespielten Stand nicht')
     assert.equal(kept.unitId, unit.id)
+  } finally {
+    s.stop()
+  }
+})
+
+// Belegnummer (#802, Entwurf 7.1, 14.5): fortlaufend je Installation, für Dokumente und Belege gemeinsam; eine gelöschte
+// oder zurückgenommene Nummer wird nicht neu vergeben. Ein Beleg bekommt seine Nummer erst mit der ersten Position.
+test('Belegnummer: fortlaufend beim Ablegen, nie zweimal vergeben, Belege erst mit der Position', async () => {
+  const s = await startServer()
+  try {
+    const first = await (await upload(s, { kind: 'mietvertrag', date: '2021-02-15', title: 'Vertrag' }, [PDF, 'v.pdf'])).json() as StoredDocument
+    const second = await (await upload(s, { kind: 'foto', date: '2025-06-01', title: 'Foto' }, [PDF, 'f.pdf'])).json() as StoredDocument
+    assert.deepEqual([first.serial, second.serial], [1, 2])
+    assert.deepEqual([first.permanent, second.permanent], [true, false], 'gilt dauerhaft nach der Art (Entwurf 6)')
+
+    assert.equal((await send(s, 'DELETE', `/api/documents/${second.id}`)).status, 200)
+    const third = await (await upload(s, { kind: 'sonstiges', date: '2025-06-02', title: 'Drittes' }, [PDF, 'd.pdf'])).json() as StoredDocument
+    assert.equal(third.serial, 3, 'die gelöschte Nummer 2 bleibt frei')
+
+    // Rückgängig nimmt das Dokument mit seiner Nummer zurück; der Zähler läuft nicht zurück.
+    const [entry] = await journalOf(s, '?limit=1')
+    await revert(s, entry?.id ?? assert.fail('kein Eintrag im Verlauf'))
+    const fourth = await (await upload(s, { kind: 'sonstiges', date: '2025-06-03', title: 'Viertes' }, [PDF, 'e.pdf'])).json() as StoredDocument
+    assert.equal(fourth.serial, 4)
+
+    const file = await uploadBelegFile(s, '%PDF-1.4\n%Beleg\n', 'beleg.pdf')
+    const serialOf = async () => (await s.api<{ file: string, serial: number | null }[]>('/api/uploads')).find((u) => u.file === file)?.serial
+    assert.equal(await serialOf(), null, 'im Posteingang ohne Nummer')
+    await post(s, '/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 10000, key: 'area', invoiceFile: file })
+    assert.equal(await serialOf(), 5, 'mit der ersten Position')
+    await post(s, '/api/costItems', { period: '2025-01', category: 'Versicherung', description: 'Zweite', amountCents: 100, key: 'area', invoiceFile: file })
+    assert.equal(await serialOf(), 5, 'die zweite Position ändert die Nummer nicht')
   } finally {
     s.stop()
   }

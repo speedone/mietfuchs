@@ -132,7 +132,7 @@ describe('Belegkopien mit gebuchten Zeilen (#470)', () => {
   const row = (costItemId: string) => ({ costItemId, category: 'x', description: 'x', totalCents: 1, keyLabel: 'x', shareCents: 1 })
   const upload = (file: string, bookedItemIds: string[]): ReceiptUpload => ({
     file, size: 10, mtime: '2026-01-02T10:00:00.000Z', originalName: file, mimeType: 'application/pdf', uploadedAt: '2026-01-02T10:00:00.000Z',
-    sha256: `sha-${file}`, propertyId: null, year: null, invoiceDate: null, kind: 'receipt', bookedItemIds,
+    sha256: `sha-${file}`, propertyId: null, year: null, invoiceDate: null, kind: 'receipt', folderId: null, serial: null, bookedItemIds,
   })
   const abschlag = item('2025-01', 120000, { invoiceFile: '1_abschlag.pdf' })
   const rest = item('2025-01', 30000)

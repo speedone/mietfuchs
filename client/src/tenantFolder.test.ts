@@ -7,7 +7,7 @@ import { buildTenantFolderPdf, coverPageCount, pageRows, planTenantFolder, UNREA
 
 const upload = (file: string, mimeType = 'application/pdf'): UploadInfo => ({
   file, size: 1, mtime: '2026-01-01T00:00:00.000Z', originalName: file.replace(/^\d+_/, ''), mimeType,
-  uploadedAt: '2026-01-01T00:00:00.000Z', sha256: file, propertyId: null, year: null, invoiceDate: null, kind: 'receipt',
+  uploadedAt: '2026-01-01T00:00:00.000Z', sha256: file, propertyId: null, year: null, invoiceDate: null, kind: 'receipt', folderId: null, serial: null,
 })
 const item = (id: string, extra: Partial<CostItem> = {}): CostItem => ({
   id, propertyId: 'p1', period: calendarPeriod(2025), category: 'Grundsteuer', description: `Position ${id}`, amountCents: 10000, key: 'area', ...extra,

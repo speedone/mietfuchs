@@ -262,10 +262,11 @@ export function unitDeleteMessage(deps: UnitDependents | null, more?: { depositE
   const direct = deps.directCostItems > 0
     ? ` ${deps.directCostItems === 1 ? '1 direkt zugeordnete Kostenposition bleibt' : `${deps.directCostItems} direkt zugeordnete Kostenpositionen bleiben`} erhalten; ihren Betrag trägt danach der Vermieter.`
     : ''
-  // #802: Dokumente fallen nicht mit, sie bleiben am Objekt (Fremdschlüssel SET NULL, Bezug in Worten bleibt).
+  // #802 (Entwurf 5.1a): Dokumente fallen nicht mit, sie bleiben zusammen in einem eigenen Ordner „<Wohnung> (gelöscht)“
+  // unter Haus allgemein (db/folders.ts, `keepDocumentsOfUnit`).
   const docs = deps.documents ?? 0
   const documents = docs > 0
-    ? ` ${docs === 1 ? '1 Dokument der Wohnung oder ihrer Mietverhältnisse bleibt' : `${docs} Dokumente der Wohnung und ihrer Mietverhältnisse bleiben`} erhalten, danach am Objekt ohne Wohnung.`
+    ? ` ${docs === 1 ? '1 Dokument der Wohnung oder ihrer Mietverhältnisse bleibt erhalten, danach' : `${docs} Dokumente der Wohnung und ihrer Mietverhältnisse bleiben erhalten, danach zusammen`} in einem Ordner „(gelöscht)“ unter Haus allgemein.`
     : ''
   const ledger = more !== undefined && deps.payments > 0 ? ' Mietkonto und Steuerübersicht zeigen diese Zahlungen danach nicht mehr, auch für frühere Jahre.' : ''
   const closed = more !== undefined && more.closed.length > 0

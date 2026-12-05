@@ -23,6 +23,7 @@
 // In 0.22 setzt nichts eine Sperre außer Testhelfern; die Umsatzsteuer (#316) setzt sie für ausgestellte Rechnungen und
 // über `retentionLock`. Weitere Tabellen mit Sperre (`uploads` bei Vorsteuerabzug) gehören in `LOCKED_TABLES` und
 // bekommen hier ihren Teil.
+import { nextSerial, serialTaken } from './db/serials.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { eq, gte } from 'drizzle-orm'
@@ -112,7 +113,9 @@ export async function keepLocked(db: Executor, before: readonly LockedRow[]): Pr
   for (const row of before) {
     const [now] = await db.select().from(documents).where(eq(documents.id, row.id))
     if (!now) {
-      await db.insert(documents).values({ ...row, ...(await reachable(db, row)) })
+      // Ist seine Nummer inzwischen vergeben (eingespielter Stand, Durchsicht Daten D1), bekommt es eine neue.
+      const serial = row.serial !== null && await serialTaken(db, row.serial, row.id) ? await nextSerial(db) : row.serial
+      await db.insert(documents).values({ ...row, serial, ...(await reachable(db, row)) })
       kept++
       continue
     }

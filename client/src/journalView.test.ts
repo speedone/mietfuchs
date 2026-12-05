@@ -17,6 +17,7 @@ const columns = new Set([...schema.matchAll(/\b(?:text|integer|real|blob)\(\s*'(
 const EXCEPTIONS: Record<string, string> = {
   id: 'Kennung, steht im Verlauf nicht (HIDDEN in journalView.ts).',
   property_id: 'Verweis aufs Objekt, steht im Verlauf nicht (HIDDEN in journalView.ts).',
+  next: 'Zähler der Belegnummern (serial_counter, #802), steht nicht im Verlauf (NOT_JOURNALED in server/src/db/journal.ts).',
 }
 
 // Noch ohne Beschriftung (Stand #281); der Verlauf zeigt dort den Spaltennamen. Nur streichen, nie ergänzen.

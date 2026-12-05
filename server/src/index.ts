@@ -105,7 +105,10 @@ import { UPCOMING_HORIZON_DAYS, upcomingDeadlines } from './upcomingDeadlines.ts
 import { CALENDAR_HORIZON_DAYS, calendarText, type CalendarEntry } from './calendar.ts'
 import { backupStatus, createBackupMark } from './backupMark.ts'
 import { writable } from './paths.ts'
-import { planTaxDocuments } from './taxDocuments.ts'
+import { planTaxDocuments, takesUnassignedDocuments } from './taxDocuments.ts'
+import { raiseSerialCounter, serialFloor } from './db/serials.ts'
+import { planArchiveZip, viewOf, type ArchiveView } from './archiveZip.ts'
+import type { ArchiveInput } from '../../shared/archiveTree.ts'
 import { clearLockedPending, keepLocked, keepLockedPending, keptLockedNote, type LockedRow, lockedRows, readLockedPending } from './retention.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
 import { DutySettingError, lastDoneOfBody, listDutySettings, recordLastDone, saveDutySetting } from './db/dutySettings.ts'
@@ -117,6 +120,7 @@ import { insertWork, listWorks, NO_WORK, removeWork, updateWork, workDoneOf, Wor
 import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, updateDamage } from './db/damages.ts'
 import { acquisitionRelatedSum } from './taxAcquisition.ts'
 import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_EQUIPMENT, removeEquipment, renewEquipment, updateEquipment } from './db/equipment.ts'
+import { createFolder, documentsOnRemovalOf, FolderError, keepDocumentsOfTenancy, keepDocumentsOfUnit, NO_FOLDER, placeDocument, readFolders, removeFolder, tenancyDocumentCounts, updateFolder, uploadFolderOf } from './db/folders.ts'
 import { allDocuments, DocumentError, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, updateDocument } from './db/documents.ts'
 import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
 import { createDepositEntry, DepositError, depositStatements, listDepositEntries, type OpenClaimInfo, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
@@ -1017,20 +1021,45 @@ for (const coll of COLLECTIONS) {
     res.json(item)
   })
   app.delete(`/api/${coll}/:id`, async (req, res) => {
+    // Unterlagen von Wohnung und Mietverhältnis bleiben zusammen (#802, Entwurf 5.1a): `documents` im Rumpf oder in der
+    // Adresse, `keep` (Voreinstellung) oder `delete`.
+    const mode = documentsOnRemovalOf(bodyObject(req).documents ?? req.query.documents)
+    let trashed: string[] = []
+    const keep = coll === 'tenancies' || coll === 'units'
+      ? async (tx: Executor) => {
+        const now = new Date().toISOString()
+        trashed = (coll === 'units'
+          ? await keepDocumentsOfUnit(tx, req.params.id, mode, today(), now, newId)
+          : await keepDocumentsOfTenancy(tx, req.params.id, mode, today(), now, newId)).trashed
+      }
+      : undefined
     const geloescht = await writeData(async (db) => {
       await requireInProperty(db, req, coll, req.params.id)
-      return removeEntity(db, coll, req.params.id)
+      return removeEntity(db, coll, req.params.id, keep)
     })
     if (!geloescht) return res.status(404).json({ error: 'Nicht gefunden' })
+    for (const file of trashed) {
+      try {
+        await moveToTrash(DATA_DIR, 'dokumente', file)
+      } catch (err) {
+        console.error(`Das Dokument ${file} ließ sich nicht in den Papierkorb legen: ${messageOf(err)}`)
+      }
+    }
     res.json({ ok: true })
   })
 }
 
 // Was das Löschen einer Wohnung mitnähme (#142), für die Löschfrage der Oberfläche.
 app.get('/api/units/:id/dependents', async (req, res) => {
-  const deps = await readData((db) => unitDependents(db, req.params.id))
+  const deps = await readData((db) => unitDependents(db, req.params.id, today()))
   if (!deps) return res.status(404).json({ error: 'Diese Wohnung gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
   res.json(deps)
+})
+// Was das Löschen eines Mietverhältnisses mit seinen Unterlagen macht (#802, Entwurf 5.1a), für die Löschfrage.
+app.get('/api/tenancies/:id/dependents', async (req, res) => {
+  const counts = await readData(async (db) => ((await readTenancies(db)).some((t) => t.id === req.params.id) ? tenancyDocumentCounts(db, req.params.id, today()) : null))
+  if (!counts) return res.status(404).json({ error: 'Dieses Mietverhältnis gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
+  res.json(counts)
 })
 
 // Der Mieterwechsel in einem Schritt (#150): altes Mietverhältnis beenden, Zwischenablesungen,
@@ -1903,6 +1932,72 @@ app.delete('/api/documents/:id', async (req, res) => {
   }
   res.json({ ok: true })
 })
+// ---------- Eigene Ordner der Unterlagen (#802, Entwurf 5.1) ----------
+// Regeln in db/folders.ts. Installationsweit (ein Ordner ganz oben gehört zu keinem Objekt); das Objekt eines Ordners
+// ergibt sich aus seinem Platz. Ändert ein Verschieben den Bezug, 409 mit `subjectChange`, mit `?confirm=1` ausgeführt.
+app.get('/api/document-folders', async (_req, res) => {
+  res.json(await readData((db) => readFolders(db)))
+})
+app.post('/api/document-folders', async (req, res) => {
+  res.status(201).json(await writeData((db) => createFolder(db, newId(), bodyObject(req), new Date().toISOString())))
+})
+app.put('/api/document-folders/:id', async (req, res) => {
+  const folder = await writeData((db) => updateFolder(db, req.params.id, bodyObject(req), req.query.confirm === '1'))
+  if (!folder) return res.status(404).json({ error: NO_FOLDER })
+  res.json(folder)
+})
+app.delete('/api/document-folders/:id', async (req, res) => {
+  if (!(await writeData((db) => removeFolder(db, req.params.id)))) return res.status(404).json({ error: NO_FOLDER })
+  res.json({ ok: true })
+})
+app.put('/api/documents/:id/place', async (req, res) => {
+  const doc = await writeData((db) => placeDocument(db, req.params.id, bodyObject(req), req.query.confirm === '1'))
+  if (!doc) return res.status(404).json({ error: NO_DOCUMENT })
+  res.json(doc)
+})
+// Ein Beleg in einen eigenen Ordner; seine Kostenposition ändert sich dadurch nie (Entwurf 5.2). `folderId: null` legt
+// ihn zurück an den Platz seiner Position.
+app.put('/api/uploads/:file/place', async (req, res) => {
+  const name = path.basename(req.params.file)
+  const full = path.join(UPLOAD_DIR, name)
+  if (name !== req.params.file || !fs.existsSync(full) || !fs.statSync(full).isFile()) return res.status(404).json({ error: 'Datei nicht gefunden' })
+  const raw: unknown = bodyObject(req).folderId
+  const row = await writeData(async (db) => placeUpload(db, name, { folderId: await uploadFolderOf(db, name, raw) }, () => describeFile(UPLOAD_DIR, name)))
+  const info = row ? describeFile(UPLOAD_DIR, name, row) : null
+  if (!info) return res.status(404).json({ error: 'Datei nicht gefunden' })
+  res.json(info)
+})
+// ZIP der Unterlagen (#802, Entwurf 5.3, 5.4, 7.2; archiveZip.ts): `?node=` ein Knoten des Baums (shared/archiveTree.ts),
+// `?view=year:JJJJ|kind:<Art>|category:<Kostenart>` eine Sicht über alle Objekte. Installationsweit, nur lesend.
+app.get('/api/archive/zip', async (req, res) => {
+  const node = typeof req.query.node === 'string' && req.query.node !== '' ? req.query.node : null
+  const view = node === null ? viewOf(req.query.view) : null
+  if (node === null && view === null) return res.status(400).json({ error: 'Bitte wählen Sie einen Ordner oder eine Sicht.' })
+  const plan = await readData(async (db) => {
+    const properties = await listProperties(db)
+    const whole = await readStock(db)
+    const perProperty = async <T>(list: (db: Executor, propertyId: string) => Promise<T[]>): Promise<T[]> => (await Promise.all(properties.map((p) => list(db, p.id)))).flat()
+    const links = await uploadLinks(db)
+    const input: ArchiveInput = {
+      properties, units: whole.units, tenancies: whole.tenancies, costItems: whole.costItems,
+      equipment: await perProperty(listEquipment), damages: await perProperty(listDamages), works: await perProperty(listWorks),
+      folders: await readFolders(db), documents: await allDocuments(db), uploads: describeFolder(UPLOAD_DIR, await uploadRows(db)),
+      uploadLinks: Object.fromEntries([...links].map(([file, l]) => [file, l.bookedItemIds])),
+    }
+    return planArchiveZip(input, today(), node !== null ? { node } : { view: view as ArchiveView })
+  })
+  if (!plan) return res.status(404).json({ error: 'Diesen Ordner gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
+  const out = createZip()
+  for (const { zipPath, source, file } of plan.files) {
+    const full = source === 'upload' ? path.join(UPLOAD_DIR, path.basename(file)) : documentPath(DATA_DIR, file)
+    if (full && fs.existsSync(full)) out.addBufferFile(full, zipPath)
+  }
+  for (const { zipPath, text } of plan.notes) out.zip.addBuffer(Buffer.from(text, 'utf8'), zipPath)
+  out.zip.addBuffer(Buffer.from(plan.csv, 'utf8'), '00 Inhaltsverzeichnis.csv')
+  res.set('Content-Disposition', `attachment; filename="unterlagen.zip"; filename*=UTF-8''${encodeURIComponent('unterlagen.zip')}`)
+  await sendZip(res, out)
+})
+
 // ---------- Ausstattung (#801, PR 3) ----------
 // Regeln in db/equipment.ts; `PUT` ergänzt nach Anwesenheit des Schlüssels, `ifUnchanged` wie überall.
 app.get('/api/equipment', async (req, res) => {
@@ -3635,6 +3730,8 @@ async function recordNewUpload(req: Request, file: StoredUpload): Promise<void> 
     year,
     invoiceDate: null,
     kind: 'receipt',
+    folderId: null,
+    serial: null,
   }
   try {
     await writeData(async (db) => recordUpload(db, { ...row, propertyId: await placementProperty(db, body.propertyId) }))
@@ -4348,7 +4445,7 @@ app.get('/api/receipts/tax/:year', async (req, res) => {
     const sourceParts = partsBySource(stock.costItems)
     // #312 PR 3: das Zugeflossene je Mietverhältnis aus derselben Steuerübersicht, für `Einnahmen.csv`.
     const income = { year: report.year, income: report.income }
-    const documentPlan = withDocuments ? planTaxDocuments(await allDocuments(db), whole.tenancies, propertyId, year) : { files: [], csv: null }
+    const documentPlan = withDocuments ? planTaxDocuments(await allDocuments(db), { tenancies: whole.tenancies, units: whole.units, community: property?.kind === 'etw', unassigned: takesUnassignedDocuments(property, whole.settings) }, propertyId, year) : { files: [], csv: null }
     return { items, property, rows: await uploadRows(db), links: await uploadLinks(db), split, derived, sourceParts, income, documentPlan }
   })
   const booked = new Map<string, string[]>()
@@ -4910,6 +5007,8 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
   const consent = await consentNow()
   // Gesperrte Dokumente (#802, retention.ts) des bisherigen Stands; danach übernommen, was der eingespielte nicht hat.
   const locked = await lockedNow()
+  // Die nächste freie Belegnummer von jetzt (#802, Durchsicht Daten D1); danach gilt das Größere.
+  const serials = await serialNow()
   const offen = database
   database = null
   if (offen) {
@@ -4980,7 +5079,7 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
       notes: [], protocol: null, database,
     }
     await markBarrier(barrier, at, barrierText)
-    return [...consentRule === 'now' ? await keepConsent(consent) : [], ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
+    return [...consentRule === 'now' ? await keepConsent(consent) : [], ...await keepSerials(serials), ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
   }
 
   // Fall 2: neu aufbauen. Scheitert er, ist nichts verloren - die wiederhergestellte db.json
@@ -4995,7 +5094,7 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
   database = rebuilt.database
   if (!database) openProblem = 'nach dem Wiederherstellen nicht wieder geöffnet'
   else await markBarrier(barrier, at, barrierText)
-  return rebuilt.state === 'failed' ? [rebuilt.message] : [...rebuilt.notes, ...await keepConsent(consent), ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
+  return rebuilt.state === 'failed' ? [rebuilt.message] : [...rebuilt.notes, ...await keepConsent(consent), ...await keepSerials(serials), ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
 }
 
 // Gesperrte Dokumente beim Einspielen (#802, Entwurf 11.3, `keepLocked` in retention.ts). Lässt sich die bisherige
@@ -5023,6 +5122,28 @@ async function keepLockedAfter(locked: readonly LockedRow[]): Promise<string[]> 
     return kept > 0 ? [keptLockedNote(kept)] : []
   } catch (err) {
     return [`Dokumente in der Aufbewahrungsfrist ließen sich nach dem Einspielen nicht übernehmen: ${messageOf(err)}`]
+  }
+}
+
+// Belegnummern beim Einspielen (#802, Durchsicht Daten D1, Muster `consentNow`/`keepConsent`): Der Zähler steht in der
+// Datenbank und käme mit dem eingespielten Stand zurück; ohne Angleich vergäbe Mietfuchs seither vergebene Nummern noch
+// einmal. Lässt sich der bisherige Stand nicht lesen (Rettungsfall), gilt der eingespielte. Beides wirft nie.
+async function serialNow(): Promise<number> {
+  try {
+    const current = stockDatabase()
+    return current ? await current.read((db) => serialFloor(db)) : 1
+  } catch (err) {
+    console.error(`Die Belegnummern ließen sich vor dem Einspielen nicht lesen: ${messageOf(err)}`)
+    return 1
+  }
+}
+async function keepSerials(floor: number): Promise<string[]> {
+  try {
+    const restored = database
+    if (restored) await restored.write((db) => raiseSerialCounter(db, floor))
+    return []
+  } catch (err) {
+    return [`Die Belegnummern ließen sich nach dem Einspielen nicht angleichen: ${messageOf(err)}`]
   }
 }
 
@@ -6518,6 +6639,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof StaleRecordError) return res.status(409).json({ error: err.message, stale: true, current: err.current })
   // Dokumentenablage (#802): Löschen in der weichen Aufbewahrung fragt nach (`retained`).
   if (err instanceof DocumentError) return res.status(err.status).json({ error: err.message, ...(err.retained ? { retained: true } : {}) })
+  if (err instanceof FolderError) return res.status(err.status).json({ error: err.message, ...(err.subjectChange ? { subjectChange: err.subjectChange } : {}) })
   if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
   if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {

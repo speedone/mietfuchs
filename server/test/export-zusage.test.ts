@@ -31,7 +31,7 @@ import { incomeCsv, planTaxArchive, type TaxSplitOfItem } from '../src/taxReceip
 import { CSV_ABRECHNUNG, CSV_ANPASSUNG, CSV_STAND, CSV_UMFASST, OVERVIEW_CSV_HEADER, overviewCsv, overviewOf } from '../src/tenantOverview.ts'
 import { OVERVIEW_REASON_CODES } from '../../shared/tenantOverview.ts'
 import { selfSnapshot } from '../testing/selfHeating.ts'
-import { CONTRACTS_FOLDER, OTHER_DOCUMENTS_FOLDER, planTaxDocuments } from '../src/taxDocuments.ts'
+import { PERMANENT_FOLDER, OTHER_DOCUMENTS_FOLDER, planTaxDocuments } from '../src/taxDocuments.ts'
 import { COSTS_BY_UNIT_HEADER, costsByUnitCsv } from '../src/costsByUnit.ts'
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'export')
@@ -213,11 +213,12 @@ const documentsCsv = (): string => planTaxDocuments([{
   id: 'd', propertyId: 'p', unitId: null, tenancyId: null, equipmentId: null, workId: null, damageId: null, subjectLabel: 'Objekt H', kind: 'versicherung', date: '2025-01-10', title: 'Police',
   file: 'dddddddddddddddd-p.pdf', originalName: 'p.pdf', mimeType: 'application/pdf', sizeBytes: 1, sha256: 'x', text: null, issuedInvoiceNumber: null,
   lockedUntil: null, lockRule: null, retainUntil: null, retainRule: null, inTaxZip: true, createdAt: '2025-01-10T00:00:00Z',
-}], [], 'p', 2025).csv ?? assert.fail('keine Dokumente.csv')
+  folderId: null, serial: null, permanent: false, validUntil: null, generatedRef: null,
+}], { tenancies: [], units: [], unassigned: true }, 'p', 2025).csv ?? assert.fail('keine Dokumente.csv')
 
-test('Steuer-ZIP, Dokumente.csv: Kopfzeile wortgleich, Ordner „Verträge“ und „Weitere Dokumente“', () => {
-  assert.equal(firstLine(documentsCsv()), 'Art;Datum;Titel;Bezug;Dateiname', CHANGED)
-  assert.deepEqual([CONTRACTS_FOLDER, OTHER_DOCUMENTS_FOLDER], ['Verträge', 'Weitere Dokumente'], CHANGED)
+test('Steuer-ZIP, Dokumente.csv: Kopfzeile wortgleich, Ordner „00 Dauerunterlagen“ und „Weitere Dokumente“', () => {
+  assert.equal(firstLine(documentsCsv()), 'Nummer;Art;Datum;Titel;Bezug;Dauerunterlage;Dateiname', CHANGED)
+  assert.deepEqual([PERMANENT_FOLDER, OTHER_DOCUMENTS_FOLDER], ['00 Dauerunterlagen', 'Weitere Dokumente'], CHANGED)
 })
 
 test('alle CSV-Exporte: Byte-Order-Mark, Semikolon, Zeilenende CRLF', () => {
@@ -241,7 +242,7 @@ test('docs/daten-backup.md nennt die Fassung des JSON-Exports, sein Beispiel, se
   need(`\`${OVERVIEW_CSV_HEADER.join(';')}\``)
   need(`\`${firstLine(documentsCsv())}\``)
   need(`\`${COSTS_BY_UNIT_HEADER}\``)
-  need(`\`${CONTRACTS_FOLDER}/\``)
+  need(`\`${PERMANENT_FOLDER}/\``)
   need(`\`${OTHER_DOCUMENTS_FOLDER}/\``)
   for (const column of ['Gesamtkosten bzw. Anteil an\nder Gemeinschaft', 'unentgeltlich § 21 Abs. 2 EStG (EUR)', 'verteilt § 82b EStDV (EUR)']) need(`\`${column}\``)
   // Die Felder der obersten Ebene, je Mieter und je Zeile, wie die Tabelle sie nennt.

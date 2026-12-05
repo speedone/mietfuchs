@@ -22,7 +22,7 @@ const PREV = YEAR - 1
 
 const upload = (file: string, over: Partial<UploadInfo> = {}): UploadInfo => ({
   file, size: 4, mtime: '2026-01-01T00:00:00.000Z', originalName: file.replace(/^\d+_/, ''), mimeType: 'application/pdf',
-  uploadedAt: '2026-01-01T00:00:00.000Z', sha256: file, propertyId: 'objekt-1', year: YEAR, invoiceDate: null, kind: 'receipt', ...over,
+  uploadedAt: '2026-01-01T00:00:00.000Z', sha256: file, propertyId: 'objekt-1', year: YEAR, invoiceDate: null, kind: 'receipt', folderId: null, serial: null, ...over,
 })
 let items: CostItem[]
 let uploads: UploadInfo[]

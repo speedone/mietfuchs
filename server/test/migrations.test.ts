@@ -302,6 +302,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0121_geraeteschluessel': '6e44f00705ca74ee25c3710fbf6cfd9fefb845e7ce79ffa44d9c2a86f783c6e4',
   '0122_schaeden': 'b4083a73d0770dcf12149b51e7f4b7cff08d12fb52e07d805679345fb0394d3f',
   '0123_sammelerledigung': 'cf2a33f86a57515f3c8ede079c8d63e1d419cb27f99cf5c982edae5475dc6551',
+  '0124_unterlagen': '32973961af291ec969366f51eaa5c1c62c4d7e0b6417c0f91b0ae3334eaaff21',
+  '0125_unterlagen_bedingungen': 'd0747bf93ff09f306bfdc662c2c278692d97cc911611f933b0f06e24b150bdc6',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {
