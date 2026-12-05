@@ -38,7 +38,9 @@
 // Das Fenster von 90 Tagen: ein Quartal, lang genug, um eine Abrechnung fertigzustellen und zuzustellen, kurz genug,
 // dass die Liste nicht jede laufende Frist eines Jahres zeigt. Die Checkliste nennt die Frist des gewählten Zeitraums
 // ohnehin mit ihren Tagen.
+import { createHash } from 'node:crypto'
 import { depositsAfterMoveOut } from '../../shared/deposit.ts'
+import { dutyBundleKey } from '../../shared/dutyBundle.ts'
 import { hasHeatingCost, mayGetSettlementIn } from '../../shared/heatingModel.ts'
 import { dayAfter, shiftMonths } from '../../shared/law/register.ts'
 import { objectionDeadline, periodLabel, periodOfKey, periodsBetween, settlementDeadline } from '../../shared/period.ts'
@@ -206,10 +208,13 @@ function rentItems(input: UpcomingInput, today: string, until: string, items: Up
 // weitergerückter Termin ein neues Ereignis ist und das erledigte im Kalender stehen bleibt; ohne ihn überschriebe
 // der Kalender das alte. Die Kennung `id` des Eintrags ist schon `art:bezug`. Mit dem Objekt (Entwurf 9.3, Durchsicht
 // Muss 14), denn `settlement:<Zeitraum>` und `objection:<Zeitraum>` tragen keines und kämen in jedem Objekt gleich vor;
-// ein eigener Termin für alle Objekte steht einmal da (`all:`).
+// ein eigener Termin für alle Objekte steht einmal da (`all:`). Eine Prüfung steht für ihre Gruppe gleicher Prüfungen
+// (`dutyBundleKey`, wie die Zeile in „Demnächst fällig“; Praxisrunde A): Statt des Geräts trägt die UID einen Hash der
+// Gruppe, so ist sie für jedes Gerät der Gruppe dieselbe und bleibt, wenn ein Gerät hinzukommt oder wegfällt.
 export function calendarUid(item: UpcomingDeadline, propertyId: string): string {
   const scope = item.kind === 'custom' && item.allProperties ? 'all' : propertyId
-  return `${scope}:${item.id}:${item.date}@mietfuchs`
+  const ref = item.kind === 'duty' ? `duty:${createHash('sha256').update(dutyBundleKey(item)).digest('hex').slice(0, 16)}` : item.id
+  return `${scope}:${ref}:${item.date}@mietfuchs`
 }
 
 // Bei Pflichten der Gemeinschaft (vermietete Eigentumswohnung) erinnert Mietfuchs erst, wenn so lange nach dem Termin

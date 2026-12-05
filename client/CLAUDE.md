@@ -160,7 +160,8 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Prüfung nicht vorbelegt; für Altbestand, viele Geräte gehen über die Arbeit), „+ Termin anlegen“ und ✎ den ReminderDrawer („Für alle Objekte“ nur beim Anlegen und ab zwei
   Objekten). **Gleiche Prüfungen stehen in einer Zeile** (`dutyBundles`: Pflicht, Art, Termin, Stufe und letzte Prüfung
   gleich; „Rauchwarnmelder: 6 Wohnungen“, die Wohnungen hinter `DisclosureButton`), ebenso in „Demnächst fällig“
-  (`upcomingRows`, Kennung `bundle:…`, Sprung `{ kind: 'duties' }`). **„✓ Erledigt eintragen“** an jeder Zeile und jedem
+  (`upcomingRows`, Kennung `bundle:…`, Sprung `{ kind: 'duties' }`; Regel `dutyBundleKey` in shared/dutyBundle.ts, dieselbe wie
+  im Kalender). **„✓ Erledigt eintragen“** an jeder Zeile und jedem
   Eintrag im Cockpit (`UpcomingRow.done`, `{ kind: 'dutyDone', ids }`) öffnet die Arbeit vorbelegt
   (`workPresetForDuties`: Art Prüfung bzw. Wartung, Pflicht, heute, ein Gerät als Ort, mehrere als „Alle …“ mit
   „Erledigt die Prüfung für:“, die Art notfalls aus `kindLabel`, denn der Sprung aus dem Cockpit kommt vor dem Laden der Ausstattung); nicht im ausgeschalteten Teil, nicht an Zählern und nicht beim Austausch, den „Erneuern“ erledigt (`dutyDoneByWork`, shared/works.ts). Ein Sprung aus „Demnächst fällig“

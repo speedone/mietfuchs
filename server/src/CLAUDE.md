@@ -707,7 +707,14 @@ von der Route (NKA_TEST_TODAY wirkt).
   zwischen ganzen Zeichen, TEXT maskiert, Steuerzeichen weg, ganztägig mit `DTEND` am Folgetag, `DTSTAMP` in UTC,
   `SEQUENCE` in Minuten seit 2026 nach dem Zeitpunkt der Datei, UID maskiert),
   Fenster `CALENDAR_HORIZON_DAYS` (730). UID `calendarUid(item, propertyId)`: Objekt (bei einem Termin für alle `all`),
-  Art, Bezug und Tag (E13), ein Termin für alle steht einmal da. **Kein `RRULE`** (abweichend vom Entwurf 9.3): Mit dem Tag
+  Art, Bezug und Tag (E13), ein Termin für alle steht einmal da. **Gleiche Prüfungen mehrerer Geräte sind ein Ereignis**
+  (Praxisrunde A, Entscheidung): Gruppe nach `dutyBundleKey` (shared/dutyBundle.ts, dieselbe Regel wie die Zeile in
+  „Demnächst fällig“), Titel mit der Zahl („Rauchwarnmelder: 6 Wohnungen“), die Wohnungen im Text; die UID trägt statt
+  des Geräts einen Hash der Gruppe, auch bei einem einzelnen Gerät, und bleibt deshalb, wenn ein Gerät hinzukommt oder
+  wegfällt (nur Titel und Text ändern sich, `SEQUENCE` steigt). Die Sammelzeile `dutiesMissingDate` ist nie ein Ereignis
+  (die Route bekommt sie nicht, `wordingOf` gibt `null`). **Ohne letzte Prüfung** (`lastDoneMissing`) gilt die Regel des
+  Cockpits: Termin vor heute kein Ereignis (auch nicht als Nachweis der Gemeinschaft), Termin ab heute ein Ereignis, denn
+  dann folgt er aus dem Einbau eines neuen Geräts, und eine frühere Prüfung, die fehlen könnte, gibt es nicht. **Kein `RRULE`** (abweichend vom Entwurf 9.3): Mit dem Tag
   in der UID rückt ein erledigter Termin als neues Ereignis weiter, eine Reihe mit der alten UID verdoppelte ihn. Kaution
   nach Auszug bleibt draußen. **Datensparsam**: Titel `<Objekt>: <Art und Wohnung>`, nie ein Betrag, Mieter nur, wo der Nutzer
   ihn selbst in einen Titel oder Namen schreibt (freie Texte gehen unverändert hinein, `CALENDAR_OWN_TEXT`); Mieter und

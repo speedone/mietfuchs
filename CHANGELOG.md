@@ -63,14 +63,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   als Gutschrift auf der Seite Kosten.
 - Termine im Kalender ([#801](https://github.com/speedone/mietfuchs/issues/801)): Im Reiter „Prüfungen“ der Seite
   „Ausstattung & Wartung“ lädt „Kalenderdatei herunterladen“ die Termine aus „Demnächst fällig“ der nächsten zwei Jahre
-  als Datei für Ihr Kalenderprogramm, für alle Objekte oder nur dieses, je als ganztägiger Termin. Darin stehen nur
+  als Datei für Ihr Kalenderprogramm, für alle Objekte oder nur dieses, je als ganztägiger Termin; gleiche Prüfungen
+  mehrerer Wohnungen sind ein Termin. Darin stehen nur
   Art, Objekt und Wohnung; Namen der Mieter und Notizen nur, wenn Sie das ankreuzen, Beträge nie. In den Einstellungen
   schaltet „Termine im Kalender abonnieren“ eine Abo-Adresse ein, mit der sich Ihr Kalenderprogramm die Termine selbst
   holt, ohne Namen. Wer die Adresse kennt, sieht die Termine ohne Passwort; „Neue Adresse erzeugen …“ macht die alte
   ungültig, „Abo ausschalten …“ beide. Die Adresse funktioniert nur, solange Mietfuchs läuft, und nur dort, wo
   Mietfuchs erreichbar ist.
-  als Gutschrift auf der Seite Kosten. Hat die Wohnung genau einen laufenden Mieter, ist er im Feld „Mietverhältnis“
-  vorgewählt.
 - Anschaffungsnahe Herstellungskosten mit Summe ([#801](https://github.com/speedone/mietfuchs/issues/801)): Tragen Sie
   beim Objekt unter „Für die Steuer (Anlage V)“ die Anschaffungskosten des Gebäudes ein, nennt der Hinweis der
   Steuerübersicht in den drei Jahren nach dem Eigentumsübergang die Summe der Erhaltungsaufwendungen nach dem Tag der
