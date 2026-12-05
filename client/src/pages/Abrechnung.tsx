@@ -79,7 +79,7 @@ import { suggestionWithoutHeating } from '../heatingSettlementView'
 import LetterDrawer, { type LetterSave } from '../components/LetterDrawer'
 import PrepaymentStepsCard from '../components/PrepaymentStepsCard'
 import { announcedBefore, sentMonthLines, takenConflictNotice } from '../prepaymentSteps'
-import { asTemplates, balanceLabel, footnoteText, infoRows, labor35aTable, letterOf, letterParagraphs, RETURN_LINE_MAX, resultRows, statementParagraphs, returnLineTooLong, IBAN_MISSING_CLOSED_TEXT, IBAN_MISSING_TEXT, IBAN_MISSING_TITLE, ibanMissing, SENDER_MISSING_CLOSED_TEXT, SENDER_MISSING_TEXT, senderMissing, statementHeadRows } from '../letterView'
+import { asTemplates, balanceLabel, footnoteText, infoRows, labor35aTable, labor35aNotApplicable, letterOf, letterParagraphs, RETURN_LINE_MAX, resultRows, statementParagraphs, returnLineTooLong, IBAN_MISSING_CLOSED_TEXT, IBAN_MISSING_TEXT, IBAN_MISSING_TITLE, ibanMissing, SENDER_MISSING_CLOSED_TEXT, SENDER_MISSING_TEXT, senderMissing, statementHeadRows } from '../letterView'
 
 type Props = {
   settings: Settings | null
@@ -701,7 +701,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     return () => { alive = false }
   }, [plannedKey])
   const missingDesign = [...new Set([...(designs?.missing ?? []), ...design.failed])]
-  const deadlineInfo = data ? deadlineView(data.period.label, data.deadline, data.closed?.sentAt ?? null, history, new Date(), data.period.to) : null
+  const deadlineInfo = data ? deadlineView(data.period.label, data.deadline, data.closed?.sentAt ?? null, history, new Date(), data.period.to, data.nonResidential === true) : null
 
   // Alles, was eine Mieterabrechnung zum Drucken braucht, einmal je Mieter: für die Abrechnung selbst, für das Fenster
   // „Drucken“ (was vor dem Druck zu prüfen ist) und für „Zu prüfen“.
@@ -1488,7 +1488,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                   {legacy && (
                     <LegacyResult st={st} landlord={landlord} adjust={settings?.printAdjustSuggestion !== false} separate={suggestionWithoutHeating(data, target, choices.length)} daysInYear={data.daysInYear} />
                   )}
-                  {st.total35aCents > 0 && (legacy ? (
+                  {labor35aNotApplicable(st) !== null && <p className="muted">{labor35aNotApplicable(st)}</p>}
+                  {st.total35aCents > 0 && labor35aNotApplicable(st) === null && (legacy ? (
                     <div className="stack tight">
                       <strong>Bescheinigung nach § 35a EStG</strong>
                       <p className="muted">

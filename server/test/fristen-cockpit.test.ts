@@ -216,3 +216,45 @@ test('Durchsicht B1: Anleitung zur Kaution nennt „Demnächst fällig“ und �
   assert.match(text, /„Demnächst fällig“/)
   assert.match(text, /„Kaution abrechnen“/)
 })
+
+// ---------- Art der Einheit (#316, E19 und E26) ----------
+
+test('Abrechnungsfrist Gewerbe: Zeitraum nur mit Gewerbe trägt `nonResidential`, gemischt und ohne Wahl wie heute', () => {
+  const p = periodOfKey(CALENDAR_RULES, key('2025-01'))
+  if (!p) return assert.fail('Zeitraum fehlt')
+  const shop = { id: 'u1', name: 'Laden', areaM2: 100, kind: 'gewerbe' as const }
+  const only = kinds(upcomingDeadlines(input({ units: [shop] }), '2026-11-20').items, 'settlement')
+  assert.deepEqual(only, [{ kind: 'settlement', id: 'settlement:2025-01', date: settlementDeadline(p), period: '2025-01', label: '2025', closed: false, nonResidential: true }])
+  const mixed = input({ units: [shop, { id: 'u2', name: 'W1', areaM2: 80 }], tenancies: [tenancy(), tenancy({ id: 't2', unitId: 'u2' })] })
+  assert.equal(kinds(upcomingDeadlines(mixed, '2026-11-20').items, 'settlement').some((i) => 'nonResidential' in i), false)
+  const notChosen = input({ units: [{ id: 'u1', name: 'EG', areaM2: 100 }] })
+  assert.equal(kinds(upcomingDeadlines(notChosen, '2026-11-20').items, 'settlement').some((i) => 'nonResidential' in i), false)
+})
+
+test('Mieterhöhung Gewerbe: kein Eintrag zum Verlangen nach § 558 BGB, ohne Wahl wie heute', () => {
+  const t = tenancy({ rentKind: 'free', rentIncreaseExcluded: false, baseRents: [{ from: '2020-01', monthlyCents: 50000, reason: 'agreement' }] })
+  const shop = input({ tenancies: [t], units: [{ id: 'u1', name: 'Laden', areaM2: 100, kind: 'gewerbe' }] })
+  assert.equal(kinds(upcomingDeadlines(shop, '2026-11-20').items, 'rentIncrease').length, 0)
+  const flat = input({ tenancies: [t], units: [{ id: 'u1', name: 'EG', areaM2: 100 }] })
+  assert.equal(kinds(upcomingDeadlines(flat, '2026-11-20').items, 'rentIncrease').length, 1)
+})
+
+test('Abrechnungsfrist Gewerbe (Durchsicht M2): Art am letzten eigenen Tag des Mietverhältnisses im Zeitraum', () => {
+  const units = [{ id: 'u1', name: 'EG', areaM2: 100, kind: 'gewerbe' as const, kindChanges: [{ from: '2025-07-01', kind: 'wohnung' as const }] }]
+  const settlementOf = (end: string | null) => kinds(upcomingDeadlines(input({ units, tenancies: [tenancy({ end })] }), '2026-11-20').items, 'settlement')
+  // Ausgezogen vor dem Umbau: Gewerbe bis zuletzt, also Anhalt.
+  assert.equal(settlementOf('2025-06-30').some((i) => 'nonResidential' in i), true)
+  // Über den Umbau hinaus: am Ende Wohnung, also die Frist nach § 556 Abs. 3 BGB.
+  assert.equal(settlementOf(null).some((i) => 'nonResidential' in i), false)
+  // Umgekehrt: Wohnung bis 30.06., danach Gewerbe; ein Mieter, der zum 30.06. auszieht, behält die Frist.
+  const reverse = [{ ...units[0], kind: 'wohnung' as const, kindChanges: [{ from: '2025-07-01', kind: 'gewerbe' as const }] }]
+  assert.equal(kinds(upcomingDeadlines(input({ units: reverse, tenancies: [tenancy({ end: '2025-06-30' })] }), '2026-11-20').items, 'settlement').some((i) => 'nonResidential' in i), false)
+})
+
+test('Einwendungsfrist Gewerbe (Durchsicht S2): Zeitraum nur mit Gewerbe trägt nonResidential', () => {
+  const closed = [{ period: key('2025-01'), sentAt: '2026-01-15' }]
+  const shop = input({ closed, units: [{ id: 'u1', name: 'Laden', areaM2: 100, kind: 'gewerbe' }] })
+  assert.deepEqual(kinds(upcomingDeadlines(shop, '2026-11-20').items, 'objection').map((i) => 'nonResidential' in i), [true])
+  const flat = input({ closed, units: [{ id: 'u1', name: 'EG', areaM2: 100 }] })
+  assert.deepEqual(kinds(upcomingDeadlines(flat, '2026-11-20').items, 'objection').map((i) => 'nonResidential' in i), [false])
+})

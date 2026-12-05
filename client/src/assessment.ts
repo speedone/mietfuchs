@@ -4,6 +4,7 @@
 // components/AssessmentReview.tsx rendert nur.
 import type { AssessmentLine, AssessmentView, BookingPreview, CostKey, LineCandidate, LineDecision, LineFields, TrafficLight } from './types'
 import { CATEGORIES } from './types'
+import { GEWERBE_ONLY_CATEGORY } from '../../shared/categories.ts'
 import type { Allocation } from '../../shared/allocation.ts'
 import { informsOnly } from '../../shared/assessment.ts'
 import { api, ApiError, fmtEuro, parseEuro } from './api'
@@ -205,8 +206,11 @@ export function editedGreenLines(view: AssessmentView, rows: Record<number, RowD
 // Die Kostenarten zur Wahl, samt der gespeicherten, auch wenn es sie in der Liste nicht (mehr)
 // gibt (Altbestand aus dem Vorjahr): Sonst zeigte das Auswahlfeld den ersten Eintrag, und gebucht
 // würde etwas anderes als das Sichtbare (wie costKeyOptions und meterTypeOptions).
+// „Sonstige, nur Gewerbe laut Vertrag“ (#316) wählt der Vermieter an der Position, nicht beim Prüfen eines Belegs: Sie
+// steht hier nur, wenn sie gespeichert ist.
 export function categoryOptions(stored: string): string[] {
-  return CATEGORIES.includes(stored) ? [...CATEGORIES] : [...CATEGORIES, stored]
+  const list = CATEGORIES.filter((c) => c !== GEWERBE_ONLY_CATEGORY || c === stored)
+  return list.includes(stored) ? list : [...list, stored]
 }
 
 const laborText = (c: number | null): string => (c === null ? 'keiner' : fmtEuro(c))

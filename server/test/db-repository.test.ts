@@ -388,7 +388,7 @@ test('Die Verschmelzung erreicht jede Spalte des Schemas', async () => {
   const proben: { coll: CollectionName, table: SQLiteTable, body: Record<string, unknown>, id?: string }[] = [
     {
       coll: 'units', table: units,
-      body: { propertyId: 'objekt-1', name: 'EG', areaM2: 80, participates: true, selfUsed: true, selfPersons: 2, mea: 124, rooms: 3, floor: 'EG', notes: 'Notiz' },
+      body: { propertyId: 'objekt-1', name: 'EG', areaM2: 80, participates: true, selfUsed: true, selfPersons: 2, mea: 124, rooms: 3, floor: 'EG', notes: 'Notiz', kind: 'gewerbe' },
     },
     // #573: Wohnung und Zimmer; ein Zimmer verweist auf eine Wohnung ohne Mietverhältnis und ohne Eigennutzung.
     { coll: 'units', table: units, id: 'probe-wohnung', body: { propertyId: 'objekt-1', name: 'Wohnung', areaM2: 80, participates: false } },

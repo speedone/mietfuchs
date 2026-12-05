@@ -28,6 +28,7 @@ import { practiceRentIncreaseRounding, practiceVpiSeries } from '../../shared/la
 import { deadlineOnWorkday } from '../../shared/deadlines.ts'
 import { FIRST_YEAR } from '../../shared/holidays.ts'
 import { addMonths, monthBounds, monthName } from '../../shared/monthlyInfo.ts'
+import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
 import { compareText } from './apportion.ts'
 import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
 
@@ -35,7 +36,9 @@ export type RentIncreaseTenancy = Pick<Tenancy, 'id' | 'start' | 'end' | 'baseRe
 export type RentIncreaseInput = {
   today: string
   tenancy: RentIncreaseTenancy
-  unit: Pick<Unit, 'areaM2'>
+  // Art der Einheit (#316, shared/unitKind.ts); ein Zimmer fragt die Wohnung (`parent`). Ohne gewählte Art wie bisher.
+  unit: Pick<Unit, 'areaM2'> & KindUnit
+  parent?: Pick<KindUnit, 'kind' | 'kindChanges'>
   property: Pick<Property, 'rentCapReduced' | 'state' | 'tightMarket'> | null
   request: RentIncreaseRequest
 }
@@ -258,12 +261,19 @@ function endsBefore(d: Draft, t: RentIncreaseTenancy, effective: string): void {
   if (t.end !== null && compareText(t.end, firstOf(effective)) < 0) block(d, `Das Mietverhältnis endet am ${germanDate(t.end)}, vor dem Wirksamwerden am ${germanDate(firstOf(effective))}.`)
 }
 
+export const NOT_RESIDENTIAL = 'Für diese Einheit gilt das Mietrecht für Wohnraum nicht (§ 578 BGB); eine Erhöhung richtet sich nach Ihrem Vertrag. Tragen Sie die neue Miete als Stufe der Kaltmiete ein.'
 export function planRentIncrease(input: RentIncreaseInput): RentIncreasePlan {
   const receivedOn = input.request.receivedOn ?? notOnFirst(input.today)
   const d: Draft = { plan: emptyPlan(input, receivedOn), needs: new Set(), blocked: false, notYet: false }
   const log = createLawLog()
   if (input.request.receivedOn && input.request.receivedOn.endsWith('-01')) {
     d.plan.warnings.push('Der Zugang ist an einem Monatsersten geplant. Ob die Jahressperrfrist an diesem Tag schon abgelaufen ist, ist nicht geklärt; Mietfuchs schlägt deshalb immer den Zweiten vor.')
+  }
+  // E26: Für Gewerbe, Stellplatz und Lager gelten die §§ 557 bis 561 BGB nicht; § 578 BGB verweist auf sie nicht. Nur mit
+  // gewählter Art, gefragt am Tag der Rechnung; ohne Wahl bleibt die Prüfung der Wohnfläche wie bisher.
+  if (isNonResidential(kindAt(input.unit, input.today, input.parent))) {
+    d.plan.warnings = []
+    return { ...d.plan, state: 'notApplicable', reasons: [NOT_RESIDENTIAL], legalValues: [] }
   }
   commonChecks(d, input)
   if (input.request.kind === 'index') planIndex(d, input, log)

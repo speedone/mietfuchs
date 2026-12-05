@@ -209,3 +209,21 @@ test('Kalender: gleiche Prüfung mehrerer Geräte ist ein Ereignis, die UID blei
   const both = calendarText([...two.map((i) => entry(i)), ...two.map((i) => entry(i, 'p2', 'Birkenweg 1'))], { stamp: STAMP, names: false })
   assert.equal(eventsOf(both).length, 2)
 })
+
+test('Kalender: Abrechnung nur für Gewerbe (#316, E19) heißt Anhalt, nennt das Urteil und nicht § 556', () => {
+  const item: UpcomingDeadline = { kind: 'settlement', id: 'settlement:2025-01', date: '2026-12-31', period: periodKey('2025-01'), label: '2025', closed: false, nonResidential: true }
+  const [event] = eventsOf(calendarText([entry(item)], { stamp: STAMP, names: false }))
+  if (!event) return assert.fail('kein Ereignis')
+  assert.equal(field(event, 'SUMMARY'), 'SUMMARY:Lindenstraße 5: Abrechnung 2025 versenden (Anhalt)')
+  const description = field(event, 'DESCRIPTION') ?? ''
+  assert.match(description, /XII ZR 22\/07/)
+  assert.doesNotMatch(description, /556/)
+})
+
+test('Kalender: Einwendungen bei Gewerbe (#316, Durchsicht S2) ohne § 556', () => {
+  const item: UpcomingDeadline = { kind: 'objection', id: 'objection:2025-01', date: '2027-01-31', period: periodKey('2025-01'), label: '2025', sentAt: '2026-01-15', nonResidential: true }
+  const [event] = eventsOf(calendarText([entry(item)], { stamp: STAMP, names: false }))
+  if (!event) return assert.fail('kein Ereignis')
+  assert.doesNotMatch(field(event, 'DESCRIPTION') ?? '', /556/)
+  assert.match(field(event, 'SUMMARY') ?? '', /Anhalt/)
+})

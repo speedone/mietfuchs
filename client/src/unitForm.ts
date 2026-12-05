@@ -2,12 +2,13 @@
 // Kennzeichen `participates` und `selfUsed` werden immer gemeinsam geschrieben, damit keine
 // widersprüchliche Kombination entstehen kann (siehe UnitUsage in types.ts).
 import { parseNumberDe } from './numbers'
-import type { BillingPeriod, CostItem, HeatingPlant, Meter, MeterType, Property, Tenancy, Unit, UnitDependents, UnitUsage } from './types'
+import type { BillingPeriod, CostItem, HeatingPlant, Meter, MeterType, Property, Tenancy, Unit, UnitDependents, UnitKind, UnitUsage } from './types'
 import { isNotAllocable, usageOf } from './types'
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { servesUnit } from '../../shared/heatingPeriod.ts'
 import type { Problem } from './formProblems'
 import { andList } from '../../shared/wording.ts'
+import { UNIT_KIND_LABELS, UNIT_KINDS } from '../../shared/unitKind.ts'
 
 export type UnitForm = {
   id?: string
@@ -22,6 +23,10 @@ export type UnitForm = {
   // Nutzungswechsel (#259): ab Tag ('JJJJ-MM-TT') gilt die Nutzung; `usage` oben gilt bis zum ersten.
   usageChanges: { from: string; usage: UnitUsage }[]
   rooms: string
+  // Art der Einheit (#316, #697): leer heißt nicht gewählt (keine Voreinstellung, auch nicht bei neuen Einheiten);
+  // `kindChanges` ist die Staffel ab Tag (Umbau), die Art davor gilt bis zum ersten Wechsel.
+  kind: UnitKind | ''
+  kindChanges: { from: string; kind: UnitKind }[]
   // Die Wohnung, in der diese Einheit als Zimmer liegt (#573); leer heißt keine.
   parentUnitId: string
   floor: string
@@ -31,7 +36,7 @@ export type UnitForm = {
 }
 
 export const EMPTY_UNIT_FORM: UnitForm = {
-  name: '', areaM2: '', usage: 'vermietet', selfPersons: '', mea: '', noConnection: [], usageChanges: [], rooms: '', parentUnitId: '', floor: '', notes: '', propertyId: '',
+  name: '', areaM2: '', usage: 'vermietet', selfPersons: '', mea: '', noConnection: [], usageChanges: [], kind: '', kindChanges: [], rooms: '', parentUnitId: '', floor: '', notes: '', propertyId: '',
 }
 
 const numStr = (n: number | undefined | null) => (n != null ? String(n).replace('.', ',') : '')
@@ -46,6 +51,8 @@ export function unitToForm(u: Unit): UnitForm {
     mea: numStr(u.mea),
     noConnection: u.noConnection ?? [],
     usageChanges: (u.usageChanges ?? []).map((c) => ({ from: c.from, usage: c.usage })),
+    kind: u.kind ?? '',
+    kindChanges: (u.kindChanges ?? []).map((c) => ({ from: c.from, kind: c.kind })),
     rooms: numStr(u.rooms),
     parentUnitId: u.parentUnitId ?? '',
     floor: u.floor ?? '',
@@ -55,7 +62,20 @@ export function unitToForm(u: Unit): UnitForm {
 }
 
 // Die Felder des Wohnungsformulars mit Meldung (#346, Schritt 3).
-export type UnitField = 'name' | 'areaM2' | 'rooms' | 'selfPersons' | 'mea' | UsageChangeField
+export type UnitField = 'name' | 'areaM2' | 'rooms' | 'selfPersons' | 'mea' | UsageChangeField | KindChangeField
+// Das Datum einer Zeile der Wechsel der Art (#316).
+export type KindChangeField = `kindChange.${number}`
+export const kindChangeField = (row: number): KindChangeField => `kindChange.${row}`
+
+// „Was ist diese Einheit?“ (#316, Spezifikation 4): „nicht gewählt“ steht immer in den Optionen, sonst zeigte der Browser
+// bei einer Einheit ohne Art den ersten Eintrag und speicherte etwas anderes als das Sichtbare.
+export const UNIT_KIND_UNSET = 'nicht gewählt'
+export function unitKindOptions(): { value: UnitKind | '', label: string }[] {
+  return [{ value: '', label: UNIT_KIND_UNSET }, ...UNIT_KINDS.map((k) => ({ value: k, label: UNIT_KIND_LABELS[k] }))]
+}
+// Bei Gewerbe heißt die Fläche Nutzfläche, und die Personenzahl entfällt (Spezifikation 4).
+export const areaLabelOf = (kind: UnitKind | ''): string => (kind === 'gewerbe' ? 'Nutzfläche (m²)' : 'Wohnfläche (m²)')
+export const personsAsked = (kind: UnitKind | ''): boolean => kind !== 'gewerbe'
 // Das Datum einer Zeile der Nutzungswechsel (#259).
 export type UsageChangeField = `usageChange.${number}`
 export const usageChangeField = (row: number): UsageChangeField => `usageChange.${row}`
@@ -113,6 +133,25 @@ export function buildUnitBody(form: UnitForm, savedPropertyId?: string): UnitBui
       if (same.has(i)) problems.push({ field: usageChangeField(i), short: 'Keine Änderung', text: `Nutzungswechsel, Zeile ${i + 1}: Die Nutzung ist schon vorher „${USAGE_WORDS[c.usage]}“; entfernen Sie die Zeile oder wählen Sie eine andere Nutzung.` })
     })
   }
+  // Wechsel der Art (#316): wie die Nutzungswechsel. Ein Zimmer hat die Art seiner Wohnung und schickt keine eigene.
+  const room = form.parentUnitId !== ''
+  if (!room) {
+    const kindSeen = new Set<string>()
+    form.kindChanges.forEach((c, i) => {
+      const where = `Umbau, Zeile ${i + 1}`
+      if (!c.from.trim()) problems.push({ field: kindChangeField(i), short: 'Datum fehlt', text: `${where}: Geben Sie den Tag ein, ab dem die neue Art gilt.` })
+      else if (!isDay(c.from)) problems.push({ field: kindChangeField(i), short: 'Kein Datum', text: `${where}: Geben Sie ein gültiges Datum ein.` })
+      else if (kindSeen.has(c.from)) problems.push({ field: kindChangeField(i), short: 'Tag doppelt', text: `${where}: Für diesen Tag steht schon ein Wechsel; je Tag gilt nur eine Art.` })
+      kindSeen.add(c.from)
+    })
+    if (!problems.some((p) => p.field?.startsWith('kindChange.') === true)) {
+      let before: UnitKind | '' = form.kind
+      for (const { c, i } of form.kindChanges.map((c, i) => ({ c, i })).sort((a, b) => (a.c.from < b.c.from ? -1 : a.c.from > b.c.from ? 1 : 0))) {
+        if (c.kind === before) problems.push({ field: kindChangeField(i), short: 'Keine Änderung', text: `Umbau, Zeile ${i + 1}: Die Einheit ist schon vorher „${UNIT_KIND_LABELS[c.kind]}“; entfernen Sie die Zeile oder wählen Sie eine andere Art.` })
+        before = c.kind
+      }
+    }
+  }
   if (problems.length > 0) return { problems }
   return {
     body: {
@@ -120,10 +159,12 @@ export function buildUnitBody(form: UnitForm, savedPropertyId?: string): UnitBui
       areaM2: area,
       participates: form.usage === 'vermietet',
       selfUsed: form.usage === 'eigen',
-      selfPersons: usesSelf(form) ? selfPersons : null,
+      selfPersons: usesSelf(form) && personsAsked(room ? '' : form.kind) ? selfPersons : null,
       mea,
       noConnection: form.noConnection,
       usageChanges: [...form.usageChanges].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0)).map((c) => ({ from: c.from, usage: c.usage })),
+      kind: room || form.kind === '' ? null : form.kind,
+      kindChanges: room ? [] : [...form.kindChanges].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0)).map((c) => ({ from: c.from, kind: c.kind })),
       rooms,
       parentUnitId: form.parentUnitId || null,
       floor: form.floor.trim() || null,

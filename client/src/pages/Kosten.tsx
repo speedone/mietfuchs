@@ -1,3 +1,4 @@
+import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_HINT } from '../../../shared/categories.ts'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AssessmentView, CostItem, CostKey, Equipment, ExternalMeasure, HeatingPlant, Meter, MeterType, Settlement, Settings, SplitPreviewPart, Tenancy, Unit, UploadEntry } from '../types'
 import { ClosedStandNote } from '../components/ClosedStandNote'
@@ -77,7 +78,7 @@ import {
   formPartOf,
   type CostField,
   COST_STALE_FIELDS,
- settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo, caretakerTenancies, showsDoneByCaretaker, doneByCaretakerHint, DONE_BY_CARETAKER_LABEL } from '../costForm'
+ categoryChoices, settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo, caretakerTenancies, showsDoneByCaretaker, doneByCaretakerHint, DONE_BY_CARETAKER_LABEL } from '../costForm'
 import { notAgreedText, openWhy, untickedChoices, withParticipant } from '../contractAgreement'
 import ContractAgreementFields, { WhyQuestion } from '../components/ContractAgreementFields'
 import CostPeriodFields from '../components/CostPeriodFields'
@@ -1294,10 +1295,10 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
             {/* Leer nur aus einem Beleg, dessen Name keine Kostenart nennt: Die Auswahl zeigt das ehrlich, statt still die
                 erste Kostenart (angezeigt = gespeichert) */}
             <Field label={<>Kostenart{categorySuggested && <> <span className="badge amber">Vorschlag aus dem Dateinamen</span></>}</>}
-              required={form.category === ''} {...formErrors.field('category')}>
+              required={form.category === ''} hint={form.category === GEWERBE_ONLY_CATEGORY ? GEWERBE_ONLY_HINT : undefined} {...formErrors.field('category')}>
               <select value={form.category} className={categorySuggested ? 'bg-amber-soft border-signal-amber' : undefined} onChange={(e) => setForm(markProposal(keepMeterRest(form, keepSpread(keepPaidOnYear(form, withCategory(form, e.target.value, units, meters, keyCtx), period)))))}>
                 {form.category === '' && <option value="">Bitte wählen</option>}
-                {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                {categoryChoices(units, form.category).map((c) => <option key={c}>{c}</option>)}
               </select>
             </Field>
             {form.category === HEATING_CATEGORY && plantChoices.length > 0 && (
@@ -1431,7 +1432,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
             <label className="field">
               <Term id="allocationKey">Umlageschlüssel</Term>
               <select value={form.key} onChange={(e) => setForm(withKey(form, e.target.value as CostKey, unitMeterTypes, keyCtx))}>
-                {costKeyOptions(unitMeterTypes, form.key, selfPlant, deviceKinds).map((k) => (
+                {costKeyOptions(unitMeterTypes, form.key, selfPlant, deviceKinds, form.category).map((k) => (
                   <option key={k} value={k}>{KEY_LABELS[k]}</option>
                 ))}
               </select>

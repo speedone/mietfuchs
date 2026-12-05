@@ -2,7 +2,7 @@
 // § 35a EStG, ohne DOM geprüft. Die Werte kommen aus dem Anschreiben (abgeschlossen also eingefroren) und der Abrechnung.
 import { describe, expect, test } from 'vitest'
 import type { Statement, StatementLetter } from './types'
-import { balanceLabel, contactRows, footnoteText, infoRows, labor35aTable, letterParagraphs, resultRows, statementHeadRows, statementParagraphs, senderMissing, ibanMissing } from './letterView'
+import { balanceLabel, contactRows, footnoteText, infoRows, labor35aTable, labor35aNotApplicable, letterParagraphs, resultRows, statementHeadRows, statementParagraphs, senderMissing, ibanMissing } from './letterView'
 
 const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ')
 
@@ -187,4 +187,11 @@ describe('Vorläufiger Stand (#760)', () => {
     expect(balanceLabel(240000, false, u)).toBe('Vorläufiges Ergebnis: Kosten von 3.720,00 € sind noch nicht verteilt'.replace(' €', ' €'))
     expect(balanceLabel(240000, false, null)).toBe('Guthaben zu Ihren Gunsten')
   })
+})
+
+test('#316 E26 Bescheinigung nach § 35a EStG: bei Gewerbe ein Satz statt der Tabelle, ohne Wahl wie heute', () => {
+  expect(labor35aNotApplicable({ unitKind: 'gewerbe', total35aCents: 1200 })).toBe('Für Gewerbe gibt es keine Bescheinigung nach § 35a EStG.')
+  expect(labor35aNotApplicable({ unitKind: 'gewerbe', total35aCents: 0 })).toBeNull()
+  expect(labor35aNotApplicable({ total35aCents: 1200 })).toBeNull()
+  expect(labor35aNotApplicable({ unitKind: 'wohnung', total35aCents: 1200 })).toBeNull()
 })

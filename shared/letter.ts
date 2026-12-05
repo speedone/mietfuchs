@@ -6,13 +6,14 @@
 // Die Vorlagen sind bewusst ohne Logik: Ein Baustein ist Text mit Platzhaltern wie `{Betrag}`, mehr
 // nicht. Welcher Baustein erscheint (Guthaben oder Nachzahlung, Anpassung oder keine), entscheidet
 // Mietfuchs in `chooseLetterBlocks`. Beträge und Daten formatiert Mietfuchs.
-import type { CostItem, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit } from './types.ts'
+import type { CostItem, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
 import { euro } from './costItem.ts'
 import { formatIban } from './iban.ts'
 import { effectiveLandlord, footerLine, recipientLines, returnLine } from './landlord.ts'
 import { rateAtMonth } from './monthRate.ts'
 import { secondPrepaymentLabel } from './heatingModel.ts'
 import { addMonths, monthName } from './monthlyInfo.ts'
+import { isNonResidential } from './unitKind.ts'
 
 export type LetterBlockInfo = { id: LetterBlock; label: string; when: string; multiline: boolean }
 
@@ -631,6 +632,14 @@ function takenStageHolds(t: LetterTenancy | undefined, taken: TakenStep, heating
 
 // Das Anschreiben je Mietverhältnis einer Abrechnung. Der Server ruft es mit den Texten aller Ebenen auf; die
 // Oberfläche nur, wenn eine Antwort keines trägt (dann mit den Vorgaben von Mietfuchs).
+// E26 (#316): § 560 Abs. 4 BGB gilt nur für Wohnraum; bei Gewerbe, Stellplatz oder Lager (gewählte Art) stützt sich die
+// Anpassung der Vorauszahlung auf den Vertrag. Ersetzt wird nur die Fundstelle in den beiden Bausteinen der Anpassung, auch
+// in eigenen Texten, die sie wörtlich enthalten; ohne gewählte Art bleibt alles wie bisher.
+const ADJUST_NORM = 'gemäß § 560 Abs. 4 BGB'
+function commercialTexts(texts: Record<LetterBlock, string>, kind: UnitKind | null): Record<LetterBlock, string> {
+  if (!isNonResidential(kind)) return texts
+  return { ...texts, adjustSuggestion: texts.adjustSuggestion.replace(ADJUST_NORM, 'nach Ihrem Vertrag'), adjustCustom: texts.adjustCustom.replace(ADJUST_NORM, 'nach Ihrem Vertrag') }
+}
 export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heatingPeriods' | 'scope' | 'daysInYear' | 'suggestionWithoutHeating' | 'separateHeating'>, src: LetterSource, conflicts?: TakenConflict[]): Record<string, StatementLetter> {
   const landlord = effectiveLandlord(src.property, src.settings)
   const title = settlementTitle(s)
@@ -646,7 +655,7 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
     // #762: eine Stelle für das „bisher“ in Brief und Übersicht
     const before = prepaymentBeforeFrom(st, tenancy, separate, from)
     const built = buildLetter({
-      texts: mergeLetterTexts(src.installation, src.propertyTexts, ownTexts),
+      texts: commercialTexts(mergeLetterTexts(src.installation, src.propertyTexts, ownTexts), st.unitKind ?? null),
       adjustment: own?.adjustment ?? adjustmentDefault(src.settings),
       suggestedCents: st.suggestedMonthlyCents,
       from,

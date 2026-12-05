@@ -61,6 +61,7 @@ export const RENT_INCREASE_STATE_LABELS: Record<RentIncreaseState, string> = {
   notYet: 'Noch nicht möglich',
   incomplete: 'Angaben fehlen',
   blocked: 'Nicht möglich',
+  notApplicable: 'Gilt nicht für diese Einheit',
 }
 // Rot nur, wenn das Gesetz oder der Bestand die Erhöhung ausschließt; fehlende Angaben sind keine Ablehnung (#793).
 export const RENT_INCREASE_STATE_BADGES: Record<RentIncreaseState, 'green' | 'amber' | 'red'> = {
@@ -68,6 +69,7 @@ export const RENT_INCREASE_STATE_BADGES: Record<RentIncreaseState, 'green' | 'am
   notYet: 'amber',
   incomplete: 'amber',
   blocked: 'red',
+  notApplicable: 'amber',
 }
 
 // Was am Mietverhältnis fehlt, damit Mietfuchs rechnet: Art der Miete und die Antwort zum Ausschluss (§ 557 Abs. 3 BGB).

@@ -11,6 +11,7 @@ import { DEPOSIT_KIND_LABELS, DEPOSIT_PURPOSE_LABELS } from './depositForm'
 import { indexValueText, RENT_KIND_LABELS, RENT_REASON_LABELS } from './rentKindForm'
 import { STATES } from '../../shared/states.ts'
 import { BROWSER_LABELS } from '../../shared/browsers.ts'
+import { UNIT_KIND_LABELS } from '../../shared/unitKind.ts'
 import { CONDITION_LABELS, OWNERSHIP_LABELS, RESPONSIBLE_LABELS } from '../../shared/equipment.ts'
 import { DUTY_SPECS, EQUIPMENT_KINDS } from '../../shared/maintenance/catalog.ts'
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
@@ -93,6 +94,7 @@ const TABLE_LABELS: Record<string, string> = {
   cost_item_meter_rest_subs: 'Zwischenzähler',
   unit_no_connection: 'Ohne Anschluss',
   unit_usage_changes: 'Nutzungswechsel',
+  unit_kind_changes: 'Art der Einheit ab Tag',
   unit_local_rents: 'Ortsübliche Miete',
   tenancy_direct_charges: 'Direkt an Dritte gezahlt',
   tenancy_parking: 'Stellplatz',
@@ -437,6 +439,8 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   bank_accounts: { kind: { mixed: 'Mischkonto', rental: 'nur für die Vermietung' } },
   bank_transactions: { purpose: {}, set_aside: { transfer: 'Umbuchung zwischen eigenen Konten', notRental: 'gehört nicht zur Vermietung', other: 'anderer Grund' }, answer_as: { rent: 'Miete', deposit: 'Kaution' } },
   properties: { kind: asLabels(PROPERTY_KIND_LABELS) },
+  units: { kind: asLabels(UNIT_KIND_LABELS) },
+  unit_kind_changes: { kind: asLabels(UNIT_KIND_LABELS) },
   settings: { open_with: BROWSER_LABELS },
   cost_sources: { rule: { days: 'Nach Tagen je Abrechnungszeitraum' } },
   cost_items: { room_split: { area: 'Fläche', persons: 'Personentagen' } },
@@ -459,6 +463,9 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   bank_transactions: { purpose: 'Verwendungszweck' },
   base_rents: { reason: 'Art der Stufe' },
   rent_increases: { status: 'Stand', kind: 'Art' },
+  // #316: Art der Einheit, ihre Staffel ab Tag.
+  units: { kind: 'Art der Einheit' },
+  unit_kind_changes: { kind: 'Art der Einheit' },
   equipment: { installed_on: 'Eingebaut seit', quantity: 'Anzahl' },
   works: { done_on: 'Am', kind: 'Art der Arbeit', equipment_id: 'Gerät' },
   damages: { title: 'Titel', status: 'Stand', cause: 'Ursache', equipment_id: 'Gerät', tenancy_id: 'Mietverhältnis' },
