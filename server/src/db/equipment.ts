@@ -6,7 +6,7 @@
 //
 // Erneuern (10.2): Die bisherige Zeile endet am Tag vor dem Einbau der neuen, die neue verweist über `replaces_id` auf
 // sie. So bleibt die Geschichte eines Geräts lesbar, ohne eine Zeile zu überschreiben.
-import { eq, inArray, isNotNull, ne, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 import { requireUnchanged } from './repository.ts'
 import { equipment, heatingPlants, properties, tenancies, units } from './schema.ts'
@@ -316,6 +316,14 @@ export async function countEquipmentOf(db: Executor, propertyId: string): Promis
 }
 export async function countEquipmentOfUnit(db: Executor, unitId: string): Promise<number> {
   return (await db.select({ id: equipment.id }).from(equipment).where(eq(equipment.unitId, unitId))).length
+}
+
+// Ausstattung am Haus (ohne Wohnung), die ein Mieter dieser Mietverhältnisse eingebaut hat (Durchsicht K2): Sie bleibt
+// beim Verschieben der Wohnung im bisherigen Objekt, ihr Mietverhältnis ginge mit.
+export async function countHouseEquipmentOfTenancies(db: Executor, tenancyIds: readonly string[]): Promise<number> {
+  if (tenancyIds.length === 0) return 0
+  return (await db.select({ id: equipment.id }).from(equipment)
+    .where(and(isNull(equipment.unitId), inArray(equipment.tenantTenancyId, [...tenancyIds])))).length
 }
 
 // Verweise über Objektgrenzen (Sicherheitsnetz des Rücksprungs und des Einspielens, `crossPropertyViolations`).

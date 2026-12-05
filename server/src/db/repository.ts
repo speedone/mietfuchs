@@ -33,7 +33,7 @@
 // nächste, der eine Spalte hinzufügt.
 
 import { countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
-import { countEquipmentOf, countEquipmentOfUnit, equipmentViolations } from './equipment.ts'
+import { countEquipmentOf, countEquipmentOfUnit, countHouseEquipmentOfTenancies, equipmentViolations } from './equipment.ts'
 import type { StorableSettlement } from '../frozenStand.ts'
 import { beforeBeginText } from './selfLine.ts'
 import { selfActive, selfFromOf } from '../heating.ts'
@@ -2528,6 +2528,7 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
     if ((co2[0]?.n ?? 0) > 0) haengt.push('CO₂-Beträge „vom Vermieter übernommen“ ihrer Mietverhältnisse')
     const heiz = await db.select({ n: count() }).from(heatingPrepaymentOverrides).where(inArray(heatingPrepaymentOverrides.tenancyId, tenancyIds))
     if ((heiz[0]?.n ?? 0) > 0) haengt.push('Korrekturen der Heizvorauszahlung ihrer Mietverhältnisse')
+    if ((await countHouseEquipmentOfTenancies(db, tenancyIds)) > 0) haengt.push('Ausstattung am Haus, die ein Mieter der Wohnung eingebaut hat')
     const erstattung = await db.select({ n: count() }).from(co2Refunds).where(and(inArray(co2Refunds.tenancyId, tenancyIds), isNotNull(co2Refunds.settlePeriod)))
     if ((erstattung[0]?.n ?? 0) > 0) haengt.push('in einer Abrechnung verrechnete CO₂-Erstattungen ihrer Mietverhältnisse')
   }

@@ -205,6 +205,19 @@ test('Ausstattung: Wohnung löschen nimmt sie mit, verschieben lehnt ab, Objekt 
   }
 })
 
+// Durchsicht K2: Hat der Mieter der Wohnung etwas am Haus eingebaut, sagt die Ablehnung genau das.
+test('Ausstattung: Verschieben nennt Ausstattung am Haus, die ein Mieter der Wohnung eingebaut hat', async () => {
+  const s = await startServer()
+  try {
+    const { unit, tenancy } = await stock(s)
+    await post<Equipment>(s, '/api/equipment', { unitId: null, kind: 'windows', label: 'Markise', quantity: 1, ownership: 'tenant', tenantTenancyId: tenancy.id })
+    const b = await s.api<Property>('/api/properties', { method: 'POST', body: JSON.stringify({ name: 'Gartenweg 3', kind: 'mfh' }) })
+    await refused(await send(s, 'PUT', `/api/units/${unit.id}`, { propertyId: b.id }), 400, /Ausstattung am Haus, die ein Mieter der Wohnung eingebaut hat/)
+  } finally {
+    s.stop()
+  }
+})
+
 test('Ausstattung: Rücksprung und Backup bringen den Stand zurück', async () => {
   const s = await startServer()
   try {
