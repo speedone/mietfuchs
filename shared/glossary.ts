@@ -1608,6 +1608,16 @@ export const GLOSSARY = {
     norm: '§ 556 Abs. 3 BGB; BGH, Urteil vom 20.05.2026, VIII ZR 6/24; BGH, Urteil vom 12.12.2007, VIII ZR 190/06, Rn. 13; BGH, Urteil vom 05.07.2006, VIII ZR 220/05, Rn. 19',
     needed: 'Ja, für jede Abrechnung. Es zählt der Zugang beim Mieter, nicht das Absenden. Bei einer Eigentumswohnung gilt die Frist auch, wenn die Hausgeldabrechnung noch fehlt. Liegt der Grundsteuerbescheid ohne Ihr Verschulden noch nicht vor, oder haben Sie gegen ihn, den Grundsteuerwert- oder den Messbescheid Einspruch eingelegt, dürfen Sie mit der Grundsteuer warten, bis der endgültige Bescheid da oder über den Einspruch entschieden ist. Rechnen Sie das Übrige trotzdem fristgerecht ab, behalten Sie sich die Grundsteuer ausdrücklich vor und fordern Sie sie im Regelfall innerhalb von drei Monaten danach. Mietfuchs zeigt die Frist auf der Seite Abrechnung; sind Kosten wegen fehlender oder widersprüchlicher Angaben noch nicht verteilt, nennt es sie dazu unter „Zu prüfen“ und in den Rückfragen vor Drucken und Abschließen, denn eine spätere Berichtigung darf das Ergebnis der rechtzeitig zugegangenen Abrechnung nicht übersteigen. Schließen Sie die Abrechnung vor dem Versand ab; ist sie an die Mieter gegangen, halten Sie den Tag mit „Als versendet markieren“ fest, und Mietfuchs vergleicht ihn mit der Frist; planen Sie den Weg bis zum Zugang ein. Öffnen Sie eine versendete Abrechnung wieder, sagt Mietfuchs vorher, bis wann eine berichtigte Fassung zugehen muss, wenn sie mehr nachfordern soll; was die Mieter bekommen haben, bleibt unter „Frühere Abschlüsse“ erhalten.',
   },
+  // #316 (E19): Abrechnungsfrist bei Gewerbe. § 578 BGB verweist nicht auf § 556 Abs. 3 BGB; der Bundesgerichtshof
+  // wendet die Ausschlussregel nicht entsprechend an und verlangt eine angemessene Frist (Urteil vom 27.01.2010, XII ZR 22/07).
+  commercialSettlementDeadline: {
+    topic: 'period',
+    title: 'Abrechnungsfrist bei Gewerbe',
+    short: 'Für Gewerbe gilt die Frist für Wohnraum nicht. Abzurechnen ist in angemessener Frist, in der Regel bis zwölf Monate nach Ende des Zeitraums, sofern Ihr Vertrag nichts anderes sagt. Eine spätere Nachforderung bleibt möglich.',
+    example: 'Laden, Abrechnung für 2025: Mietfuchs nennt den 31.12.2026 als Anhalt. Rechnen Sie erst im März 2027 ab, können Sie eine Nachzahlung trotzdem verlangen; bis dahin kann der Mieter laufende Vorauszahlungen zurückhalten.',
+    norm: '§ 578 BGB; BGH, Urteil vom 27.01.2010, XII ZR 22/07',
+    needed: 'Ja, wenn Ihr Vertrag Vorauszahlungen vorsieht. Mietfuchs zeigt das Datum unter „Demnächst fällig“ nur als Anhalt, nie als abgelaufen, wenn im Zeitraum nur Einheiten abgerechnet werden, die als Gewerbe, Stellplatz oder Lager gewählt sind. Was Ihr Vertrag zur Frist sagt, geht vor.',
+  },
   // #190: Einwendungsfrist des Mieters. § 556 Abs. 3 Satz 5 und 6 BGB am 20.11.2026 auf gesetze-im-internet.de gelesen;
   // die Rechenweise bis zum Monatsende ist eine Auslegung (`practice.objection-end-of-month`), Beispiel nachgerechnet in
   // server/test/fristen-cockpit.test.ts.

@@ -118,6 +118,11 @@ export type Unit = {
   noConnection?: MeterType[]
   // Nutzungswechsel nach Datum (#259); ohne Einträge gilt die Angabe oben für immer.
   usageChanges?: UsageChange[]
+  // Art der Einheit (#316, #697; shared/unitKind.ts): fehlend oder `null` heißt nicht gewählt, dann gilt die Vermutung
+  // von #135 wie bisher. Keine Voreinstellung, auch nicht bei neuen Einheiten. `kindChanges` ist die Staffel „ab Tag“
+  // (Umbau); die Art oben gilt bis zum ersten Eintrag. Ein Zimmer (#573) hat die Art seiner Wohnung.
+  kind?: UnitKind | null
+  kindChanges?: UnitKindChange[]
   // Erweiterte Stammdaten (optional, ohne Einfluss auf die Berechnung)
   rooms?: number // Zimmerzahl
   // Die Wohnung, in der diese Einheit als Zimmer liegt (#573); fehlend oder null: keine. Eine Einheit, auf die
@@ -450,7 +455,9 @@ export type RentIncreaseRequest = {
 // `incomplete`: es fehlt nur eine Angabe (`needs`), sonst spricht nichts dagegen (#793); `blocked`: nicht möglich, weil das
 // Gesetz oder der Bestand die Erhöhung ausschließt (die Gründe sagen, was). Eine Sperre geht fehlenden Angaben vor. Ein
 // Schreiben entsteht nur aus `possible` oder `notYet`.
-export type RentIncreaseState = 'possible' | 'notYet' | 'incomplete' | 'blocked'
+// `notApplicable` (#316, E26): Die Einheit ist als Gewerbe, Stellplatz oder Lager gewählt; die Vorschriften über die
+// Mieterhöhung von Wohnraum gelten nicht, eine Erhöhung richtet sich nach dem Vertrag.
+export type RentIncreaseState = 'possible' | 'notYet' | 'incomplete' | 'blocked' | 'notApplicable'
 // Was der Vermieter noch angeben muss, damit gerechnet werden kann; die Oberfläche hebt das Feld hervor.
 export type RentIncreaseNeed =
   | 'baseRents' | 'rentKind' | 'exclusion' | 'allStepsEntered' | 'residential' | 'thirdPartyFunds' | 'rentAtCapDate'
@@ -570,9 +577,12 @@ export type DepositEntry = {
 export type UpcomingDeadline =
   // Abrechnungsfrist (§ 556 Abs. 3 Satz 2 BGB) eines Zeitraums ohne Versanddatum; `closed`: abgeschlossen, aber nicht
   // als versendet markiert.
-  | { kind: 'settlement'; id: string; date: string; period: PeriodKey; label: string; closed: boolean }
+  // `nonResidential` (#316, E19): alle abzurechnenden Einheiten sind als Gewerbe, Stellplatz oder Lager gewählt; dann gilt
+  // § 556 Abs. 3 BGB nicht, und das Datum ist nur ein Anhalt (angemessene Frist, BGH XII ZR 22/07). Sonst fehlt das Feld.
+  | { kind: 'settlement'; id: string; date: string; period: PeriodKey; label: string; closed: boolean; nonResidential?: true }
   // Einwendungsfrist des Mieters (§ 556 Abs. 3 Satz 5 BGB), gerechnet ab dem Versanddatum statt ab dem Zugang.
-  | { kind: 'objection'; id: string; date: string; period: PeriodKey; label: string; sentAt: string }
+  // `nonResidential` (#316, Durchsicht S2): wie bei der Abrechnungsfrist; § 556 Abs. 3 Satz 5 BGB gilt dann nicht.
+  | { kind: 'objection'; id: string; date: string; period: PeriodKey; label: string; sentAt: string; nonResidential?: true }
   // Kaution nach Auszug, solange laut den Buchungen noch Geld beim Vermieter liegt; `date` ist das Mietende.
   | { kind: 'deposit'; id: string; date: string; tenancyId: string; tenantName: string; balanceCents: number }
   // Ende der Eichfrist eines Zählers (§ 34 Abs. 2 MessEV), der 31.12. des eingetragenen Jahres.
@@ -1575,10 +1585,11 @@ export type SettlementRow = {
 //                   an das Warmwasser hat (#690); er geht an niemanden
 //   `noDevices`     Schlüssel nach Geräten (#801): der Teil eines Abschnitts gleicher Basis, in dem keine Wohnung der Basis
 //                   Geräte der Art hat, während andere Abschnitte welche haben (Hinweis `devices.gap`)
+//   `notCommercial` „Sonstige, nur Gewerbe laut Vertrag“ (#316): die Tage, an denen die Einheit des Mieters nicht Gewerbe ist
 export type LandlordReason =
   | 'notAllocable' | 'noBasis' | 'selfUse' | 'vacancy' | 'flatRate' | 'inclusive'
   | 'outsideUnit' | 'amountsRest' | 'customRest' | 'mainMeterRest' | 'co2Share'
-  | 'fuelCarry' | 'fuelClosedPeriod' | 'fuelEstimateDiff' | 'stockRemaining' | 'gmodgShare' | 'co2Refund' | 'notAgreed' | 'rounding' | 'noWaterConnection' | 'noDevices'
+  | 'fuelCarry' | 'fuelClosedPeriod' | 'fuelEstimateDiff' | 'stockRemaining' | 'gmodgShare' | 'co2Refund' | 'notAgreed' | 'rounding' | 'noWaterConnection' | 'noDevices' | 'notCommercial'
 export type LandlordPart = { reason: LandlordReason; cents: number }
 export type UndistributedItem = { costItemId: string; description: string; cents: number; codes: string[]; tenancyIds: string[] }
 
@@ -1593,6 +1604,9 @@ export type Statement = {
   unitId: string
   tenantName: string
   unitName: string
+  // Art der Einheit am Ende des Zeitraums (#316, shared/unitKind.ts), nur wenn gewählt: Gewerbe, Stellplatz und Lager
+  // bekommen kein Anschreiben nach § 560 BGB und Gewerbe keine Bescheinigung nach § 35a EStG. Ohne Wahl fehlt das Feld.
+  unitKind?: UnitKind
   persons: number
   days: number
   // Personentage des Zeitraums: die Rechengrundlage des Personenschlüssels. `basisText` der
@@ -1983,6 +1997,9 @@ export type Settlement = {
   // #135). Der Server entscheidet das (isGarageLike in calc.ts), das Cockpit übernimmt es.
   // Optional, weil eine vorher abgeschlossene Abrechnung das Feld nicht kennt.
   garageLikeUnitIds?: string[]
+  // #316 (Durchsicht S2): alle Mietverhältnisse sind an ihrem letzten Tag im Zeitraum Gewerbe, Stellplatz oder Lager; § 556
+  // Abs. 3 BGB gilt nicht, die Frist ist ein Anhalt (BGH XII ZR 22/07). Sonst fehlt das Feld.
+  nonResidential?: true
   // Je Heizanlage und Heizperiode dieser Abrechnung, was der Druckblock braucht (Heizung PR 6,
   // Entwurf 5.7, 9.5). Optional, weil eine vorher abgeschlossene Abrechnung es nicht kennt und eine
   // Abrechnung ohne Heizanlage es nicht hat.

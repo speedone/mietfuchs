@@ -808,6 +808,44 @@ test('Nutzungswechsel: die Liste nennt den Tag und die neue Nutzung', async () =
   expect(await screen.findByText('vermietet bis 30.06.2025 · ab 01.07.2025 Eigennutzung', undefined, SLOW)).toBeTruthy()
 })
 
+// ---------- Art der Einheit (#316, #697) ----------
+
+test('Art der Einheit: die Auswahl zeigt das Gespeicherte, ohne Wahl „nicht gewählt“', async () => {
+  const dialog = await openUnit([{ ...UNITS[0]!, kind: 'gewerbe' }, UNITS[1]!])
+  const select = within(dialog).getByLabelText<HTMLSelectElement>(/Was ist diese Einheit/)
+  expect(select.value).toBe('gewerbe')
+  expect(select.selectedOptions[0]?.textContent).toBe('Gewerbe (Laden, Praxis, Büro)')
+  cleanup()
+  const blank = await openUnit()
+  const none = within(blank).getByLabelText<HTMLSelectElement>(/Was ist diese Einheit/)
+  expect(none.value).toBe('')
+  expect(none.selectedOptions[0]?.textContent).toBe('nicht gewählt')
+})
+
+test('Art der Einheit: bei Gewerbe heißt die Fläche Nutzfläche, Personen entfallen', async () => {
+  const dialog = await openUnit([{ ...UNITS[0]!, participates: false, selfUsed: true, selfPersons: 2 }, UNITS[1]!])
+  expect(within(dialog).getByLabelText(/Wohnfläche/)).toBeTruthy()
+  expect(within(dialog).getByLabelText(/Personen im eigenen Haushalt/)).toBeTruthy()
+  fireEvent.change(within(dialog).getByLabelText(/Was ist diese Einheit/), { target: { value: 'gewerbe' } })
+  expect(within(dialog).getByLabelText(/Nutzfläche/)).toBeTruthy()
+  expect(within(dialog).queryByLabelText(/Personen im eigenen Haushalt/)).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: /^Speichern$/ }))
+  await vi.waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]?.body).toMatchObject({ kind: 'gewerbe', selfPersons: null })
+})
+
+test('Art der Einheit: neue Einheit ohne Wahl schickt null', async () => {
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: /Wohnung anlegen/ }, SLOW))
+  const dialog = await screen.findByRole('dialog', undefined, SLOW)
+  expect(within(dialog).getByLabelText<HTMLSelectElement>(/Was ist diese Einheit/).value).toBe('')
+  fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Garage 1' } })
+  fireEvent.change(within(dialog).getByLabelText(/Wohnfläche/), { target: { value: '0' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: /^Anlegen$/ }))
+  await vi.waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]?.body).toMatchObject({ kind: null, kindChanges: [] })
+})
+
 // ---------- Anrede im Brief (#415, Teil 2) ----------
 
 test('Anrede im Brief: Vorschlag aus dem Namen, gespeichert mit dem Mietverhältnis, leer als null', async () => {

@@ -953,3 +953,10 @@ test('Lexikon: das Beispiel der Dokumentenablage nennt den Ordner der Dauerunter
   assert.match(example, /im Ordner „00 Dauerunterlagen“/)
   assert.doesNotMatch(example, /im Ordner „Verträge“/)
 })
+
+test('#316 E19: Abrechnungsfrist bei Gewerbe mit Urteil und § 578 BGB, ohne Ausschlussfrist', () => {
+  const t = GLOSSARY.commercialSettlementDeadline
+  assert.match(t.norm ?? '', /BGH XII ZR 22\/07|XII ZR 22\/07/)
+  assert.match(t.norm ?? '', /§ 578 BGB/)
+  assert.doesNotMatch(explainedText(t).join(' '), /Ausschlussfrist/)
+})

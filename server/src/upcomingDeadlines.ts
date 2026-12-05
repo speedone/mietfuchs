@@ -45,9 +45,10 @@ import { hasHeatingCost, mayGetSettlementIn } from '../../shared/heatingModel.ts
 import { dayAfter, shiftMonths } from '../../shared/law/register.ts'
 import { objectionDeadline, periodLabel, periodOfKey, periodsBetween, settlementDeadline } from '../../shared/period.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
-import type { CostItem, CustomReminder, DepositEntry, FederalState, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, Unit, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import type { CostItem, CustomReminder, DepositEntry, FederalState, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
+import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
 import { isOpen } from './rentIncreaseSave.ts'
 
 export const UPCOMING_HORIZON_DAYS = 90
@@ -58,7 +59,7 @@ const SETTLEMENT_LOOKBACK_MONTHS = 36
 const CALIBRATION_GRACE_MONTHS = 12
 
 export type UpcomingTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'costModel' | 'heatingModel' | 'depositCents' | 'depositStatus' | 'baseRents' | 'rentKind' | 'rentIncreaseExcluded' | 'prepayments' | 'heatingPrepayments' | 'prepaymentOverrides' | 'parking' | 'parkingRents'>
-export type UpcomingUnit = Pick<Unit, 'id' | 'name' | 'areaM2'>
+export type UpcomingUnit = Pick<Unit, 'id' | 'name' | 'areaM2'> & KindUnit
 export type UpcomingRentIncrease = Pick<RentIncrease, 'id' | 'tenancyId' | 'kind' | 'status' | 'receivedOn' | 'effectiveFrom'>
 export type UpcomingMeter = Pick<Meter, 'id' | 'name' | 'type' | 'calibratedUntil'>
 
@@ -108,8 +109,11 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
       if (compareText(p.to, today) >= 0 && !calendar) continue
       const heatingCost = hasHeatingCost(input.costItems, p)
       // Die Regel der Berechnung (`getsSettlement`) mit dem Anlass im Restfall „Mieter heizt selbst“ (#756)
-      const needed = input.tenancies.some((t) => mayGetSettlementIn(t, p, heatingCost) && compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
-      if (!needed) continue
+      const due = input.tenancies.filter((t) => mayGetSettlementIn(t, p, heatingCost) && compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
+      if (due.length === 0) continue
+      // E19 (#316): Rechnet der Zeitraum nur Einheiten ab, die als Gewerbe, Stellplatz oder Lager gewählt sind, gilt § 556
+      // Abs. 3 BGB nicht; der Eintrag nennt dann die angemessene Frist der Rechtsprechung (upcomingView.ts).
+      const nonResidential = allNonResidential(input.units, due, p.to)
       const closed = input.closed.find((c) => c.period === p.key)
       if (closed?.sentAt) continue
       const deadline = settlementDeadline(p)
@@ -117,7 +121,7 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
       const upcoming = compareText(deadline, today) >= 0
       const recorded = closed !== undefined || input.costPeriods.has(p.key)
       if (!upcoming && !(recorded && compareText(p.to, lookback) >= 0)) continue
-      items.push({ kind: 'settlement', id: `settlement:${p.key}`, date: deadline, period: p.key, label: periodLabel(p), closed: closed !== undefined })
+      items.push({ kind: 'settlement', id: `settlement:${p.key}`, date: deadline, period: p.key, label: periodLabel(p), closed: closed !== undefined, ...(nonResidential ? { nonResidential: true } : {}) })
     }
   }
 
@@ -128,7 +132,9 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
     if (!p) continue
     const end = objectionDeadline(c.sentAt)
     if (compareText(end, today) < 0 || compareText(end, until) > 0) continue
-    items.push({ kind: 'objection', id: `objection:${c.period}`, date: end, period: c.period, label: periodLabel(p), sentAt: c.sentAt })
+    const inPeriod = input.tenancies.filter((t) => compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
+    const nonResidential = inPeriod.length > 0 && allNonResidential(input.units, inPeriod, p.to)
+    items.push({ kind: 'objection', id: `objection:${c.period}`, date: end, period: c.period, label: periodLabel(p), sentAt: c.sentAt, ...(nonResidential ? { nonResidential: true } : {}) })
   }
 
   // Kaution nach Auszug
@@ -160,6 +166,16 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
 }
 
 const monthOf = (day: string): string => day.slice(0, 7)
+// Je Mietverhältnis die Art an seinem letzten Tag im Zeitraum (Durchsicht M2): Ein Mieter der Wohnung behält die Frist.
+function allNonResidential(units: readonly UpcomingUnit[], tenancies: readonly Pick<Tenancy, 'unitId' | 'end'>[], to: string): boolean {
+  return tenancies.every((t) => isNonResidential(kindOfUnit(units, t.unitId, t.end !== null && compareText(t.end, to) < 0 ? t.end : to)))
+}
+// Die Art einer Einheit am Tag, ein Zimmer nach seiner Wohnung (shared/unitKind.ts); ohne Einheit nicht gewählt.
+function kindOfUnit(units: readonly UpcomingUnit[], unitId: string, day: string): UnitKind | null {
+  const u = units.find((x) => x.id === unitId)
+  if (!u) return null
+  return kindAt(u, day, u.parentUnitId ? units.find((x) => x.id === u.parentUnitId) : undefined)
+}
 
 // Mieterhöhung (siehe Kopf).
 function rentItems(input: UpcomingInput, today: string, until: string, items: UpcomingDeadline[]): void {
@@ -171,7 +187,8 @@ function rentItems(input: UpcomingInput, today: string, until: string, items: Up
     const events = nextRentEvents({ today, tenancy: t, state: input.state, increases })
     const who = { tenancyId: t.id, unitName: unit.name, tenantName: t.tenantName }
     // Möglich ist eine Erhöhung nur mit Wohnfläche und solange das Mietverhältnis bis zum Wirksamwerden läuft.
-    const runsUntil = (month: string): boolean => unit.areaM2 > 0 && (t.end === null || compareText(t.end, `${month}-01`) >= 0)
+    // E26 (#316): Für Gewerbe, Stellplatz und Lager gibt es kein Verlangen nach § 558 BGB, ohne gewählte Art wie bisher.
+    const runsUntil = (month: string): boolean => unit.areaM2 > 0 && !isNonResidential(kindOfUnit(input.units, unit.id, `${month}-01`)) && (t.end === null || compareText(t.end, `${month}-01`) >= 0)
 
     const step = events.nextStep
     // Nur eine Stufe der Staffel (keine Modernisierung, die liefert `nextRentEvents` nicht), und nicht ihr Beginn:

@@ -16,11 +16,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { AiSettings, AiSlot, Co2Refund, Co2Statement, DegreeDayValue, FrozenFuelCarry, FuelDelivery, FuelDeliveryPart, Co2TenantRelief, CostItem, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingPlantUnit, HeatingPrepaymentOverride, InterimGap, MonthlyInfoRow, SelfSpanRange, SeparateSpan, PeriodKey, PeriodRules, Meter, MeterRest, MeterRestTarget, Payment, PersonEntry, PrepaymentEntry, Reading, RentEntry, RentIncrease, RentIndexValue, StoredDocument, DocumentFolder, Equipment, EquipmentDutySetting, CustomReminder, Work, Damage, Settings, Tenancy, Unit, UsageChange, ExternalBasis, UploadInfo, StoredAssessment, StoredAssessmentLine } from '../../shared/types.ts'
+import type { AiSettings, AiSlot, Co2Refund, Co2Statement, DegreeDayValue, FrozenFuelCarry, FuelDelivery, FuelDeliveryPart, Co2TenantRelief, CostItem, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingPlantUnit, HeatingPrepaymentOverride, InterimGap, MonthlyInfoRow, SelfSpanRange, SeparateSpan, PeriodKey, PeriodRules, Meter, MeterRest, MeterRestTarget, Payment, PersonEntry, PrepaymentEntry, Reading, RentEntry, RentIncrease, RentIndexValue, StoredDocument, DocumentFolder, Equipment, EquipmentDutySetting, CustomReminder, Work, Damage, Settings, Tenancy, Unit, UnitKindChange, UsageChange, ExternalBasis, UploadInfo, StoredAssessment, StoredAssessmentLine } from '../../shared/types.ts'
 import type { ClosedSettlement } from '../src/store.ts'
 import { applyMigrations, connect, loadMigrations } from '../src/db/client.ts'
 import * as schema from '../src/db/schema.ts'
 import { UNIT_USAGES as SHARED_UNIT_USAGES } from '../../shared/unitUsage.ts'
+import { UNIT_KINDS as SHARED_UNIT_KINDS } from '../../shared/unitKind.ts'
 import type { SnapshotFuelDelivery, SnapshotHeatingPeriodRow, SnapshotHeatingPlant } from '../src/snapshot.ts'
 
 // ---------- Ebene 1: Schema und Datenmodell ----------
@@ -72,10 +73,14 @@ type Matches<Row, Domain> = Equals<keyof Row, keyof Domain> extends true
 
 // --- Wohnungen ---
 // Die Zählertypen ohne Anschluss (#117), die ortsübliche Miete (#257) und die Nutzungswechsel (#259) stehen in eigenen Tabellen.
-type _Units = Assert<Matches<typeof schema.units.$inferSelect, Omit<Unit, 'noConnection' | 'localRents' | 'usageChanges'>>>
+// Die Art (#316) steht an der Einheit, ihre Wechsel in eigener Tabelle.
+type _Units = Assert<Matches<typeof schema.units.$inferSelect, Omit<Unit, 'noConnection' | 'localRents' | 'usageChanges' | 'kindChanges'>>>
 // Die Liste der Nutzungen steht zweimal (schema.ts für die Prüfbedingung, shared/unitUsage.ts für die Oberfläche).
 type _UsageLists = Assert<Equals<(typeof schema.UNIT_USAGES)[number], (typeof SHARED_UNIT_USAGES)[number]>>
 type _UnitUsageChanges = Assert<Matches<Omit<typeof schema.unitUsageChanges.$inferSelect, 'unitId'>, UsageChange>>
+type _UnitKindChanges = Assert<Matches<Omit<typeof schema.unitKindChanges.$inferSelect, 'unitId'>, UnitKindChange>>
+// Die Liste der Arten steht zweimal (schema.ts für die Prüfbedingung, shared/unitKind.ts für die Oberfläche).
+type _KindLists = Assert<Equals<(typeof schema.UNIT_KINDS)[number], (typeof SHARED_UNIT_KINDS)[number]>>
 
 // --- Mietverhältnisse ---
 // Die fünf verschachtelten Listen stehen in eigenen Tabellen und haben deshalb keine Spalte.
@@ -390,6 +395,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'tenancy_letter_texts',
       'tenancy_parking',
       'tenancy_payers',
+      'unit_kind_changes',
       'unit_local_rents',
       'unit_no_connection',
       'unit_usage_changes',
@@ -784,7 +790,7 @@ test('Drizzle liest und schreibt über den Proxy', async () => {
     await connection.db.insert(schema.units).values({ id: 'u1', propertyId: 'objekt-1', name: 'Links', areaM2: 72.5, participates: true })
     const rows = await connection.db.select().from(schema.units)
     assert.deepEqual(rows, [
-      { id: 'u1', propertyId: 'objekt-1', name: 'Links', areaM2: 72.5, participates: true, selfUsed: null, selfPersons: null, mea: null, rooms: null, floor: null, notes: null, parentUnitId: null },
+      { id: 'u1', propertyId: 'objekt-1', name: 'Links', areaM2: 72.5, participates: true, selfUsed: null, selfPersons: null, mea: null, rooms: null, floor: null, notes: null, parentUnitId: null, kind: null },
     ])
     // Wahrheitswerte kommen als 0 und 1 in die Datenbank und als boolean zurück.
     const eine = await connection.db.select().from(schema.units).get()

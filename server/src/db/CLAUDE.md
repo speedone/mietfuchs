@@ -295,6 +295,11 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   `reconcileFolders` Ordner und Plätze zusammen. `serialViolations` und `folderViolations` laufen in
   `crossPropertyViolations`. Journal (Bereich `documents`), Rücksprung, Backup und Vorversion kennen die Tabelle; der
   eingefrorene Eingang, der Validator und der Umstieg nicht.
+- **Art der Einheit** (#316, #697, Schritte 0126 und 0127): 0126 legt `unit_kind_changes` an (Einheit CASCADE, Schlüssel
+  (Einheit, ab), CHECK auf Art und Datum) und `kind` an `units` (ohne Voreinstellung, `null` = nicht gewählt); 0127 baut
+  `units` neu für die Bedingung `units_kind_known`, getrennt, weil eine neue CHECK den Neubau erzwingt. Keine
+  Datenanweisung: Ein alter Bestand liest sich ohne Art. Journal (Bereich `units`), Rücksprung, Backup und Vorversion
+  kennen die Tabelle; der eingefrorene Eingang, der Validator und der Umstieg nicht.
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt

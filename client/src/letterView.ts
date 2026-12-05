@@ -196,6 +196,11 @@ export function footnoteText(letter: Pick<StatementLetter, 'values'>): string {
 // der Anteil des Mieters daran. Rechnungsbetrag und Lohnanteil kommen aus dem Anschreiben (eingefroren). Ein Anschreiben, das
 // vor dieser Änderung eingefroren wurde, kennt sie nicht (`full: false`): Dann zeigt die Tabelle nur Leistung und Ihren
 // Anteil, statt leerer Spalten (Durchsicht K2).
+// E26 (#316): § 35a EStG begünstigt Aufwendungen privater Haushalte; ein Gewerbemieter kann die Arbeitskosten nicht
+// geltend machen. Für eine als Gewerbe gewählte Einheit steht statt der Tabelle dieser Satz; ohne gewählte Art wie bisher.
+export function labor35aNotApplicable(st: Pick<Statement, 'unitKind' | 'total35aCents'>): string | null {
+  return st.unitKind === 'gewerbe' && st.total35aCents > 0 ? 'Für Gewerbe gibt es keine Bescheinigung nach § 35a EStG.' : null
+}
 export type Labor35aRow = { service: string, total: string, labor: string, share: string }
 export function labor35aTable(st: Statement, letter: Pick<StatementLetter, 'labor35a'> | null): { full: boolean, rows: Labor35aRow[] } {
   const frozen = letter?.labor35a

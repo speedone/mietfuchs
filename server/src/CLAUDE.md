@@ -457,6 +457,41 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
   ein anderes Objekt verschoben“. Geprüft in db-wohnung-verschieben.test.ts und api-objekte.test.ts. Bekannte Grenze: eine
   leere oder selbstgenutzte Wohnung zählt auch in abgeschlossenen Zeiträumen der Objekte zur Fläche; deren
   eingefrorener Stand bleibt, die Abweichung zeigt `deviation` (wie beim Anlegen einer Wohnung).
+- **Art der Einheit** (#316, #697, Umsatzsteuer Stufe 1, [shared/unitKind.ts](../../shared/unitKind.ts)): `kind`
+  (`wohnung`, `gewerbe`, `stellplatz`, `lager`) an der Einheit als erste Stufe, Umbau als Staffel ab Tag in
+  `unit_kind_changes` (am selben Tag der letzte, ungültige fallen weg). **Keine Voreinstellung**, auch nicht beim Anlegen:
+  `null` heißt nicht gewählt, und dann rechnet alles wie vorher (Vermutung „garagenähnlich“ aus #135, `outsideHeating`,
+  Wohnraumnormen). Gefragt wird nur über `kindAt(unit, tag, wohnung)` und `daysOfKind`; ein Zimmer hat die Art seiner
+  Wohnung. Garagenähnlich ist mit gewählter Art nur ein Stellplatz oder Lager **ohne Fläche**; ein beheiztes Lager mit Fläche
+  bleibt bei den Heizkosten (Durchsicht S3).
+  - **Die Art eines Mietverhältnisses ist die an seinem letzten Tag im Zeitraum** (Durchsicht M2): `Statement.unitKind`
+    (nur wenn gewählt), das Anschreiben, die Bescheinigung nach § 35a EStG und die Fristen fragen sie dort. Ein Mieter, der
+    vor dem Umbau auszieht, behält seine Art.
+  - `isNonResidential` (Gewerbe, Stellplatz, Lager) schaltet die Wohnraumnormen ab (E26): Mieterhöhung `notApplicable`
+    (rentIncrease.ts, kein Eintrag „Mieterhöhung möglich“ in „Demnächst fällig“), kein Hinweis zur Kautionsgrenze, im
+    Anschreiben „nach Ihrem Vertrag“ statt § 560 Abs. 4 BGB (shared/letter.ts, auch in eigenen Texten mit der Fundstelle),
+    bei Gewerbe keine Bescheinigung nach § 35a EStG.
+  - **Fristen** (E19, Durchsicht S2): Sind alle Mietverhältnisse eines Zeitraums nach der Regel oben Gewerbe, Stellplatz
+    oder Lager, tragen die Abrechnung (`Settlement.nonResidential`) und in „Demnächst fällig“ Abrechnungs- und
+    Einwendungsfrist `nonResidential`. Das Datum ist dann ein Anhalt (BGH XII ZR 22/07), nie „abgelaufen“ oder
+    „ausgeschlossen“; ein Mieter einer Wohnung im selben Zeitraum behält die Frist nach § 556 Abs. 3 BGB für alle.
+  - **„Sonstige, nur Gewerbe laut Vertrag“** (`GEWERBE_ONLY_CATEGORY`): nur mit den Schlüsseln `GEWERBE_ONLY_KEYS`
+    (Fläche, Einheiten, Personen, direkt, vereinbarte Anteile; sonst 400 im Repository, im Formular nicht angeboten).
+    calc.ts beschränkt Teilnehmer und Anteile auf Einheiten, die im Zeitraum Gewerbe sind; eine Direktzuordnung an eine
+    andere Einheit und eine Position ohne Gewerbe trägt der Vermieter (`gewerbe.only-no-unit`). Wechselt die Art im
+    Zeitraum, trägt der Mieter nur die Tage als Gewerbe, den Rest der Vermieter (Grund `notCommercial`, Hinweis
+    `gewerbe.only-kind-changed`, eigener Schritt im Rechenweg). Den Vergleich mit dem Vorjahr rechnet `keyChangeText` mit
+    der Position, wie sie erfasst ist. Die Kostenart steht nur in der Auswahl, wenn eine Einheit Gewerbe ist, und nie im
+    KI-Schema.
+  - **Noch nicht für Gewerbe angepasst**: die Hinweise zur Umlagevereinbarung nach BetrKV (#258) bleiben auch bei
+    Gewerbeeinheiten an, bis S1-9 sie ersetzt.
+  - **Wächter vat-neutral** (vat-neutral.test.ts, server/testing/vatNeutral.ts): Ein Bestand ohne Umsatzsteuer rechnet wie
+    `main`, verglichen werden Abrechnung, Anschreiben mit den Vorgaben, beide Exporte, gestempelter Stand, Mietkonto,
+    Steuerübersicht und „Demnächst fällig“. Die Fixture wird nur in einem Worktree von `main` erzeugt
+    (server/scripts/vat-neutral-fixture.mjs), bei jedem Umstellen auf `main`. **Noch nicht in der Projektion, aufzunehmen
+    vor dem PR, der den Leser ändert**: `suggestWithSettlement`, `compareWithFrozen`, die Übersichts-CSV, die
+    Forderungen, der Bestand des Praxislaufs und die Mieterhöhung. Goldens der Umsatzsteuer: vat-golden.test.ts
+    (server/testing/vatCases.ts).
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still
