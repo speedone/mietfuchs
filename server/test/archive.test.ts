@@ -37,6 +37,19 @@ test('privateSaleHint: Kaufverträge maßgeblich, ohne Verkaufsvertrag mit Spiel
   assert.equal(privateSaleHint({ purchaseContractOn: null, ownershipTransferOn: null, archiveReason: 'verkauft', archivedOn: '2020-01-01', saleContractOn: null }), null)
 })
 
+test('privateSaleHint: Ausnahme genau nach § 23 Abs. 1 Satz 1 Nr. 1 Satz 3 EStG; nur der Übergang heißt nicht Kaufvertrag (Durchsicht)', () => {
+  const hint = privateSaleHint({ purchaseContractOn: '2018-03-01', archiveReason: 'verkauft', archivedOn: '2026-06-30', saleContractOn: '2026-04-01' })
+  assert.ok(hint)
+  assert.match(hint.text, /zwischen Anschaffung und Verkauf ausschließlich/)
+  assert.match(hint.text, /im Jahr des Verkaufs und in den beiden Jahren davor/)
+  assert.match(hint.norm, /Satz 3/)
+  const transferOnly = privateSaleHint({ ownershipTransferOn: '2018-03-01', archiveReason: 'verkauft', archivedOn: '2026-06-30', saleContractOn: '2026-04-01' })
+  assert.ok(transferOnly)
+  assert.doesNotMatch(transferOnly.text, /Kaufvertrag beim Erwerb 01\.03\.2018/)
+  assert.match(transferOnly.text, /Übergang beim Erwerb 01\.03\.2018/)
+  assert.match(transferOnly.text, /maßgeblich sind die Tage der beiden Kaufverträge/)
+})
+
 test('archiveOpenItems: offene Abrechnungen mit Frist, Kaution je laufendem Mietverhältnis, Belege, offene Posten', () => {
   const items = archiveOpenItems({
     openSettlements: [{ label: '2025', deadline: '2026-12-31' }],

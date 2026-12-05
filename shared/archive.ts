@@ -35,7 +35,7 @@ export const endsWithTransfer = (dueOn: string, archivedOn: string | null | unde
   typeof archivedOn === 'string' && archivedOn !== '' && dueOn > archivedOn
 
 // Hinweis zu § 23 EStG beim Grund „verkauft“ (Rechtsgrundlagen 3.3): Anschaffung ist der Kaufvertrag beim Erwerb, ohne
-// ihn der Übergang damals (liegt später, also eher zu oft als zu selten). Veräußerung ist der Verkaufsvertrag; ohne ihn
+// ihn der Übergang damals (liegt später, also eher zu oft als zu selten), und der Satz nennt ihn als Übergang. Veräußerung ist der Verkaufsvertrag; ohne ihn
 // misst der Übergang jetzt, mit `practice.private-sale-margin-months` Spielraum, und der Satz nennt die Verträge als
 // maßgeblich. Nur ein Hinweis zur Steuerberatung; Mietfuchs rechnet keinen Gewinn und prüft keine Ausnahme.
 export type PrivateSaleHint = { acquiredOn: string; soldOn: string; soldOnIsContract: boolean; text: string; norm: string }
@@ -54,11 +54,16 @@ export function privateSaleHint(p: {
   const years = valueAt(estgPrivateSaleYears, acquiredOn)
   const margin = soldOnIsContract ? 0 : valueAt(practicePrivateSaleMarginMonths, soldOn)
   if (soldOn > shiftMonths(acquiredOn, years * 12 + margin)) return null
-  const norm = '§ 23 Abs. 1 Satz 1 Nr. 1, Abs. 3 Satz 5 EStG; BFH, Urteil vom 10.02.2015, IX R 23/13'
-  const which = soldOnIsContract
-    ? `Kaufvertrag beim Erwerb ${germanDate(acquiredOn)}, Kaufvertrag beim Verkauf ${germanDate(soldOn)}.`
-    : `Erwerb ${germanDate(acquiredOn)}, Übergang ${germanDate(soldOn)}; maßgeblich sind die Tage der beiden Kaufverträge.`
-  const text = `Liegen zwischen dem Kaufvertrag beim Erwerb und dem Kaufvertrag beim Verkauf nicht mehr als ${years} Jahre, kann der Gewinn steuerpflichtig sein (§ 23 EStG); ausgenommen ist eine Wohnung, die Sie selbst bewohnt haben. ${which} Besprechen Sie das bitte mit Ihrem Steuerberater.`
+  const norm = '§ 23 Abs. 1 Satz 1 Nr. 1 Satz 1 und Satz 3, Abs. 3 Satz 5 EStG; BFH, Urteil vom 10.02.2015, IX R 23/13'
+  // Benannt wird, was bekannt ist: der Übergang heißt nie „Kaufvertrag“ (Durchsicht)
+  const acquiredIsContract = typeof p.purchaseContractOn === 'string' && p.purchaseContractOn !== ''
+  const acquired = `${acquiredIsContract ? 'Kaufvertrag' : 'Übergang'} beim Erwerb ${germanDate(acquiredOn)}`
+  const sold = `${soldOnIsContract ? 'Kaufvertrag' : 'Übergang'} beim Verkauf ${germanDate(soldOn)}`
+  const which = acquiredIsContract && soldOnIsContract
+    ? `${acquired}, ${sold}.`
+    : `${acquired}, ${sold}; maßgeblich sind die Tage der beiden Kaufverträge.`
+  // Ausnahme im Wortlaut von § 23 Abs. 1 Satz 1 Nr. 1 Satz 3 EStG
+  const text = `Liegen zwischen dem Kaufvertrag beim Erwerb und dem Kaufvertrag beim Verkauf nicht mehr als ${years} Jahre, kann der Gewinn steuerpflichtig sein (§ 23 EStG). Ausgenommen ist eine Wohnung, die Sie zwischen Anschaffung und Verkauf ausschließlich oder im Jahr des Verkaufs und in den beiden Jahren davor selbst bewohnt haben. ${which} Besprechen Sie das bitte mit Ihrem Steuerberater.`
   return { acquiredOn, soldOn, soldOnIsContract, text, norm }
 }
 
