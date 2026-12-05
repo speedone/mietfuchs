@@ -1310,7 +1310,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                     <button className="icon-btn danger" title="Tätigkeit entfernen" aria-label="Tätigkeit entfernen" onClick={() => setTenForm({ ...tenForm, caretakerTasks: alle.filter((_, k) => k !== i) })}>🗑</button>
                   </div>
                 ))}
-                <button className="btn small secondary field-add" onClick={() => setTenForm({ ...tenForm, caretakerTasks: [...tenForm.caretakerTasks, { task: CARETAKER_TASKS.find((c) => !tenForm.caretakerTasks.some((x) => x.task === c.task))?.task ?? 'Gebäudereinigung', from: '', until: '' }] })}>+ Tätigkeit hinzufügen</button>
+                <button className="btn small secondary field-add" onClick={() => setTenForm({ ...tenForm, caretakerTasks: [...tenForm.caretakerTasks, { task: CARETAKER_TASKS.find((c) => !tenForm.caretakerTasks.some((x) => x.task === c.task))?.task ?? 'Gebäudereinigung', from: '', until: '' }] })}>+ weitere Tätigkeit</button>
               </div>
               <div className="field-group">
                 <div className="field-group-label">Vergütung je Monat, mit der Miete verrechnet - Staffel</div>

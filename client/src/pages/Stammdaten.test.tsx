@@ -1454,7 +1454,7 @@ test('Hauswarttätigkeiten: Art, ab und bis zeigen den gespeicherten Stand, Spei
   expect(dialog.getByRole<HTMLInputElement>('textbox', { name: 'bis (optional)' }).value).toBe('Oktober 2025')
   expect((dialog.getByRole('textbox', { name: 'Vergütung Hauswart gültig ab' }) as HTMLInputElement).value).toBe('März 2025')
   // Eine zweite Tätigkeit ohne Angabe zum Zeitraum gilt ab Einzug, ohne Ende.
-  fireEvent.click(dialog.getByRole('button', { name: '+ Tätigkeit hinzufügen' }))
+  fireEvent.click(dialog.getByRole('button', { name: '+ weitere Tätigkeit' }))
   const zweite = dialog.getAllByRole<HTMLSelectElement>('combobox', { name: 'Tätigkeit' })[1] ?? expect.fail('keine zweite Zeile')
   expect(zweite.value).toBe('Gebäudereinigung')
   expect(zweite.selectedOptions[0]?.textContent).toBe('Treppenhaus und Flure reinigen')
