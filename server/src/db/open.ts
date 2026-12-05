@@ -23,6 +23,7 @@ import { applyMigrations, connect, loadMigrations, type Connection, type Databas
 import { beginGroup, endGroup, ensureJournal, pruneJournal, type JournalMeta, type JournalSchema } from './journal.ts'
 import { registerStockMark } from './stockCache.ts'
 import { numberLinkedUploads } from './serials.ts'
+import { reconcileFolders } from './folders.ts'
 import { writable } from '../paths.ts'
 import { APP_VERSION } from '../version.ts'
 
@@ -680,11 +681,12 @@ export async function openDatabase(options: OpenOptions): Promise<OpenedDatabase
       const [version, changes] = connection.rows('SELECT (SELECT data_version FROM pragma_data_version), total_changes()')[0] ?? []
       return `${writes}:${String(version)}:${String(changes)}`
     })
-    // Nach jedem gelungenen Schreibvorgang bekommen neu verknüpfte Belege ihre Nummer (#802, serials.ts), im Verlauf
-    // beim selben Eintrag wie das Verknüpfen.
+    // Nach jedem gelungenen Schreibvorgang bekommen neu verknüpfte Belege ihre Nummer, und die eigenen Ordner passen zu
+    // dem, was sich geändert hat (#802, serials.ts, folders.ts); im Verlauf beim selben Eintrag wie die Änderung.
     const numbered = async <T>(work: (db: Database) => Promise<T>): Promise<T> => {
       const result = await work(connection.db)
       await numberLinkedUploads(connection.db)
+      await reconcileFolders(connection.db)
       return result
     }
     const journaled = async <T>(work: (db: Database) => Promise<T>, journal: JournalMeta): Promise<T> => {

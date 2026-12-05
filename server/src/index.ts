@@ -117,6 +117,7 @@ import { insertWork, listWorks, NO_WORK, removeWork, updateWork, workDoneOf, Wor
 import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, updateDamage } from './db/damages.ts'
 import { acquisitionRelatedSum } from './taxAcquisition.ts'
 import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_EQUIPMENT, removeEquipment, renewEquipment, updateEquipment } from './db/equipment.ts'
+import { createFolder, documentsOnRemovalOf, FolderError, keepDocumentsOfTenancy, keepDocumentsOfUnit, NO_FOLDER, placeDocument, readFolders, removeFolder, tenancyDocumentCounts, updateFolder, uploadFolderOf } from './db/folders.ts'
 import { allDocuments, DocumentError, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, updateDocument } from './db/documents.ts'
 import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
 import { createDepositEntry, DepositError, depositStatements, listDepositEntries, type OpenClaimInfo, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
@@ -1017,20 +1018,45 @@ for (const coll of COLLECTIONS) {
     res.json(item)
   })
   app.delete(`/api/${coll}/:id`, async (req, res) => {
+    // Unterlagen von Wohnung und Mietverhältnis bleiben zusammen (#802, Entwurf 5.1a): `documents` im Rumpf oder in der
+    // Adresse, `keep` (Voreinstellung) oder `delete`.
+    const mode = documentsOnRemovalOf(bodyObject(req).documents ?? req.query.documents)
+    let trashed: string[] = []
+    const keep = coll === 'tenancies' || coll === 'units'
+      ? async (tx: Executor) => {
+        const now = new Date().toISOString()
+        trashed = (coll === 'units'
+          ? await keepDocumentsOfUnit(tx, req.params.id, mode, today(), now, newId)
+          : await keepDocumentsOfTenancy(tx, req.params.id, mode, today(), now, newId)).trashed
+      }
+      : undefined
     const geloescht = await writeData(async (db) => {
       await requireInProperty(db, req, coll, req.params.id)
-      return removeEntity(db, coll, req.params.id)
+      return removeEntity(db, coll, req.params.id, keep)
     })
     if (!geloescht) return res.status(404).json({ error: 'Nicht gefunden' })
+    for (const file of trashed) {
+      try {
+        await moveToTrash(DATA_DIR, 'dokumente', file)
+      } catch (err) {
+        console.error(`Das Dokument ${file} ließ sich nicht in den Papierkorb legen: ${messageOf(err)}`)
+      }
+    }
     res.json({ ok: true })
   })
 }
 
 // Was das Löschen einer Wohnung mitnähme (#142), für die Löschfrage der Oberfläche.
 app.get('/api/units/:id/dependents', async (req, res) => {
-  const deps = await readData((db) => unitDependents(db, req.params.id))
+  const deps = await readData((db) => unitDependents(db, req.params.id, today()))
   if (!deps) return res.status(404).json({ error: 'Diese Wohnung gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
   res.json(deps)
+})
+// Was das Löschen eines Mietverhältnisses mit seinen Unterlagen macht (#802, Entwurf 5.1a), für die Löschfrage.
+app.get('/api/tenancies/:id/dependents', async (req, res) => {
+  const counts = await readData(async (db) => ((await readTenancies(db)).some((t) => t.id === req.params.id) ? tenancyDocumentCounts(db, req.params.id, today()) : null))
+  if (!counts) return res.status(404).json({ error: 'Dieses Mietverhältnis gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
+  res.json(counts)
 })
 
 // Der Mieterwechsel in einem Schritt (#150): altes Mietverhältnis beenden, Zwischenablesungen,
@@ -1902,6 +1928,41 @@ app.delete('/api/documents/:id', async (req, res) => {
     }
   }
   res.json({ ok: true })
+})
+// ---------- Eigene Ordner der Unterlagen (#802, Entwurf 5.1) ----------
+// Regeln in db/folders.ts. Installationsweit (ein Ordner ganz oben gehört zu keinem Objekt); das Objekt eines Ordners
+// ergibt sich aus seinem Platz. Ändert ein Verschieben den Bezug, 409 mit `subjectChange`, mit `?confirm=1` ausgeführt.
+app.get('/api/document-folders', async (_req, res) => {
+  res.json(await readData((db) => readFolders(db)))
+})
+app.post('/api/document-folders', async (req, res) => {
+  res.status(201).json(await writeData((db) => createFolder(db, newId(), bodyObject(req), new Date().toISOString())))
+})
+app.put('/api/document-folders/:id', async (req, res) => {
+  const folder = await writeData((db) => updateFolder(db, req.params.id, bodyObject(req), req.query.confirm === '1'))
+  if (!folder) return res.status(404).json({ error: NO_FOLDER })
+  res.json(folder)
+})
+app.delete('/api/document-folders/:id', async (req, res) => {
+  if (!(await writeData((db) => removeFolder(db, req.params.id)))) return res.status(404).json({ error: NO_FOLDER })
+  res.json({ ok: true })
+})
+app.put('/api/documents/:id/place', async (req, res) => {
+  const doc = await writeData((db) => placeDocument(db, req.params.id, bodyObject(req), req.query.confirm === '1'))
+  if (!doc) return res.status(404).json({ error: NO_DOCUMENT })
+  res.json(doc)
+})
+// Ein Beleg in einen eigenen Ordner; seine Kostenposition ändert sich dadurch nie (Entwurf 5.2). `folderId: null` legt
+// ihn zurück an den Platz seiner Position.
+app.put('/api/uploads/:file/place', async (req, res) => {
+  const name = path.basename(req.params.file)
+  const full = path.join(UPLOAD_DIR, name)
+  if (name !== req.params.file || !fs.existsSync(full) || !fs.statSync(full).isFile()) return res.status(404).json({ error: 'Datei nicht gefunden' })
+  const raw: unknown = bodyObject(req).folderId
+  const row = await writeData(async (db) => placeUpload(db, name, { folderId: await uploadFolderOf(db, name, raw) }, () => describeFile(UPLOAD_DIR, name)))
+  const info = row ? describeFile(UPLOAD_DIR, name, row) : null
+  if (!info) return res.status(404).json({ error: 'Datei nicht gefunden' })
+  res.json(info)
 })
 // ---------- Ausstattung (#801, PR 3) ----------
 // Regeln in db/equipment.ts; `PUT` ergänzt nach Anwesenheit des Schlüssels, `ifUnchanged` wie überall.
@@ -6520,6 +6581,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof StaleRecordError) return res.status(409).json({ error: err.message, stale: true, current: err.current })
   // Dokumentenablage (#802): Löschen in der weichen Aufbewahrung fragt nach (`retained`).
   if (err instanceof DocumentError) return res.status(err.status).json({ error: err.message, ...(err.retained ? { retained: true } : {}) })
+  if (err instanceof FolderError) return res.status(err.status).json({ error: err.message, ...(err.subjectChange ? { subjectChange: err.subjectChange } : {}) })
   if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
   if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {

@@ -29,7 +29,7 @@ export async function recordIfMissing(db: Database, row: UploadRow): Promise<voi
   await db.insert(uploads).values(row).onConflictDoNothing({ target: uploads.file })
 }
 
-export type Placement = Partial<Pick<UploadRow, 'propertyId' | 'year' | 'invoiceDate' | 'kind'>>
+export type Placement = Partial<Pick<UploadRow, 'propertyId' | 'year' | 'invoiceDate' | 'kind' | 'folderId'>>
 
 // Ändert Objekt, Jahr oder Rechnungsdatum. Fehlt die Zeile, entsteht sie aus dem Rückfall, also
 // aus dem, was die Datei selbst hergibt. Verschmolzen wird nach Anwesenheit eines Schlüssels,

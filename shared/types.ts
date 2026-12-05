@@ -2806,8 +2806,10 @@ export type UnitDependents = {
   fuelDeliveries: number
   // Zimmer, die in dieser Wohnung liegen (#573); solange es welche gibt, lehnt das Löschen ab.
   rooms: number
-  // Dokumente an der Wohnung und ihren Mietverhältnissen (#802); sie bleiben am Objekt, ohne Wohnung.
+  // Dokumente an der Wohnung und ihren Mietverhältnissen (#802); sie bleiben zusammen im Ordner „<Wohnung> (gelöscht)“
+  // unter Haus allgemein, mit „mitlöschen“ nur, was gesperrt oder aufzubewahren ist (`documentsKeptAnyway`).
   documents: number
+  documentsKeptAnyway: number
   // Ausstattung der Wohnung (#801); sie fällt mit der Wohnung weg.
   equipment: number
   // Eigene Termine an der Wohnung (#801, PR 4); sie fallen mit der Wohnung weg.

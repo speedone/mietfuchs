@@ -34,6 +34,7 @@
 
 import { countDocumentsAttachedElsewhere, countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
 import { serialViolations } from './serials.ts'
+import { folderViolations, moveFoldersWithUnit, unitDocumentsKeptAnyway } from './folders.ts'
 import { countRemindersOf, countRemindersOfUnit, reminderViolations } from './customReminders.ts'
 import { countEquipmentOf, countEquipmentOfUnit, countHouseEquipmentOfTenancies, equipmentViolations } from './equipment.ts'
 import { countWorksOf, countWorksOfUnit, detachDocumentsOfUnit, workViolations, worksOfCostItemText } from './works.ts'
@@ -2617,7 +2618,10 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
     const ihre = await db.select({ id: tenancies.id }).from(tenancies).where(eq(tenancies.unitId, after.id))
     for (const t of ihre) await dropOpenTenancyLetters(db, t.id)
     // #802: Die Dokumente der Wohnung und ihrer Mietverhältnisse ziehen mit ins neue Objekt.
-    if (before.propertyId !== after.propertyId) await moveDocumentsWithUnit(db, after.id, after.propertyId)
+    if (before.propertyId !== after.propertyId) {
+      await moveDocumentsWithUnit(db, after.id, after.propertyId)
+      await moveFoldersWithUnit(db, after.id, after.propertyId)
+    }
     // #322: Beheizte Fläche und umbauter Raum an einer Anlage ohne Liste gehören zum bisherigen Objekt.
     const ohneListe = (await db.select({ id: heatingPlants.id }).from(heatingPlants).where(eq(heatingPlants.unitsLimited, false))).map((x) => x.id)
     if (ohneListe.length > 0) await db.delete(heatingPlantUnits).where(and(eq(heatingPlantUnits.unitId, after.id), inArray(heatingPlantUnits.plantId, ohneListe)))
@@ -2858,6 +2862,7 @@ export async function crossPropertyViolations(db: Executor): Promise<string[]> {
   // #802: Ein Dokument gehört zum Objekt seiner Wohnung bzw. seines Mietverhältnisses.
   befunde.push(...(await documentViolations(db)))
   befunde.push(...(await serialViolations(db)))
+  befunde.push(...(await folderViolations(db)))
   // #801: Ausstattung mit Wohnung, Mietverhältnis oder Heizanlage eines anderen Objekts.
   befunde.push(...(await equipmentViolations(db)))
   // #801, PR 4: ein eigener Termin mit Wohnung oder Gerät eines anderen Objekts.
@@ -3140,7 +3145,7 @@ async function requireSpreadRest(db: Executor, propertyId: string, before: numbe
 // und über sie Zahlungen und Einzelbeträge, Zähler und über sie Ablesungen, dazu die vereinbarten
 // Anteile, Teilnahmen und Eigenbeträge der Wohnung. Direkt zugeordnete Rechnungen bleiben
 // (`SET NULL`) und stehen deshalb getrennt da. `null`, wenn es die Wohnung nicht gibt.
-export async function unitDependents(db: Executor, unitId: string): Promise<UnitDependents | null> {
+export async function unitDependents(db: Executor, unitId: string, today: string = new Date().toISOString().slice(0, 10)): Promise<UnitDependents | null> {
   const unit = await db.select({ id: units.id }).from(units).where(eq(units.id, unitId))
   if (unit.length === 0) return null
   const n = async (rows: Promise<{ n: number }[]>) => (await rows)[0]?.n ?? 0
@@ -3166,6 +3171,7 @@ export async function unitDependents(db: Executor, unitId: string): Promise<Unit
     fuelDeliveries: await n(db.select({ n: count() }).from(fuelDeliveries).where(eq(fuelDeliveries.unitId, unitId))),
     rooms: await roomCount(db, unitId),
     documents: await countDocumentsOfUnit(db, unitId),
+    documentsKeptAnyway: await unitDocumentsKeptAnyway(db, unitId, today),
     equipment: await countEquipmentOfUnit(db, unitId),
     reminders: await countRemindersOfUnit(db, unitId),
     works: await countWorksOfUnit(db, unitId),
@@ -3701,10 +3707,15 @@ export async function updateEntity(db: Database, coll: CollectionName, id: strin
 // **Eine Ausnahme steht im Schema und gilt weiter:** `cost_items.direct_unit_id` ist `SET NULL`
 // und nicht `CASCADE`. Die Rechnung ist bezahlt worden und gehört weiter in die Abrechnung des
 // Jahres; sie mitzulöschen veränderte die Summe einer bereits abgerechneten Vergangenheit.
-export async function removeEntity(db: Database, coll: CollectionName, id: string): Promise<boolean> {
+// `before` läuft im selben Vorgang vor dem Löschen (#802: Unterlagen von Wohnung und Mietverhältnis zusammenhalten);
+// scheitert das Löschen, ist auch das zurückgenommen.
+export async function removeEntity(db: Database, coll: CollectionName, id: string, before?: (tx: Executor) => Promise<void>): Promise<boolean> {
   return withCollection<Promise<boolean>>(coll, async (c) => {
     if (!(await c.read(db)).some((eintrag) => eintrag.id === id)) return false
-    await db.transaction(async (tx) => c.remove(tx, id))
+    await db.transaction(async (tx) => {
+      if (before) await before(tx)
+      await c.remove(tx, id)
+    })
     return true
   })
 }
