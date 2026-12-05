@@ -119,3 +119,16 @@ test('Baum: archiviertes Objekt unter „Archivierte Objekte“, eigener Ordner 
   assert.deepEqual(must(tree, 'folder:f2').entries.map((e) => e.id), ['dv'])
   assert.equal(must(tree, 'folder:f1').custom, true)
 })
+
+// Durchsicht Steuer T5: Ein künftiges Mietverhältnis (Nachmieter steht schon fest) steht hinter dem laufenden.
+test('Baum: der laufende Mieter steht vor dem künftigen', () => {
+  const tree = buildArchiveTree(input({
+    properties: [property('p1', 'Musterstr. 5')],
+    units: [unit('u0', 'p1', 'EG links')],
+    tenancies: [
+      { id: 't1', unitId: 'u0', tenantName: 'Schulz', start: '2021-03-01', end: '2026-12-31' },
+      { id: 't2', unitId: 'u0', tenantName: 'Neu', start: '2027-01-01', end: null },
+    ],
+  }), { today: TODAY })
+  assert.deepEqual(labels(must(tree, 'unit:u0').children), ['Schulz (seit 2021)', 'Neu (seit 2027)'])
+})

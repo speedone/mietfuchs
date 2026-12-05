@@ -206,7 +206,9 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
       if (asProperty) uNode.anchor = at(p.id, { unitId: u.id })
       register(uNode)
       const tenancies = input.tenancies.filter((t) => t.unitId === u.id)
-      const current = tenancies.filter((t) => t.end === null || t.end >= today).sort((a, b) => (a.start < b.start ? 1 : -1))
+      // Laufende vor künftigen (Durchsicht Steuer T5), je Gruppe der jüngste Beginn zuerst.
+      const started = (t: (typeof tenancies)[number]): number => (t.start <= today ? 0 : 1)
+      const current = tenancies.filter((t) => t.end === null || t.end >= today).sort((a, b) => started(a) - started(b) || (a.start < b.start ? 1 : -1))
       const former = tenancies.filter((t) => t.end !== null && t.end < today).sort((a, b) => (a.start < b.start ? 1 : -1))
       const tNode = (t: (typeof tenancies)[number]) => register(node(`tenancy:${t.id}`, 'tenancy', tenancyLabel(t, today), at(p.id, { tenancyId: t.id }), archived))
       uNode.children.push(...current.map(tNode))
