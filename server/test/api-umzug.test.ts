@@ -375,7 +375,7 @@ test('Vermerk: ein umgezogener Ordner öffnet nur lesend, Schreibrouten sagen wa
 // dort zu Recht nicht läuft. Gezeigt wird jetzt eine Kopie außerhalb des Ordners; der Ordner selbst bleibt, wie er ist,
 // auch eine Datenbank wird darin nicht migriert.
 // Der letzte Schritt der Kette (Index im Journal) und wie seine Wirkung zurückgenommen wird; siehe den Test darunter.
-const LAST_STEP_INDEX = 113
+const LAST_STEP_INDEX = 114
 // Der letzte Schritt (0114, die angesetzte gezahlte Vorauszahlung, #790) legt `prepayment_paid_choices` an; erneut
 // angewandt scheiterte er an der vorhandenen Tabelle, deshalb fällt sie hier wieder weg.
 const undoLastStep = (db: { exec: (sql: string) => void }): void => { db.exec('DROP TABLE prepayment_paid_choices') }
