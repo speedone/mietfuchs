@@ -1064,7 +1064,7 @@ Entwurf: Abschnitt 11 von docs/superpowers/specs/2026-12-04-wartung-design.md. R
 Steuer-ZIP in [taxDocuments.ts](taxDocuments.ts); Oberfläche client/src/documentForm.ts, pages/Dokumente.tsx,
 components/TenancyFileDrawer.tsx (Akte).
 
-- **Tabelle `documents`** (Schritt 0115), Bezug Objekt, Wohnung oder Mietverhältnis mit dem Bezug in Worten
+- **Tabelle `documents`** (Schritt 0117), Bezug Objekt, Wohnung oder Mietverhältnis mit dem Bezug in Worten
   (`subjectLabel`, ohne Mieternamen, beim Ablegen gesetzt, `resolveSubject`). Ein Dokument ist **nie ein Beleg**: keine
   Verbindung zu `uploads`, Kosten oder Auswertungen. Die Arten der Umsatzsteuer (`rechnung`, `e-rechnung`,
   `dauerrechnung`) stehen in der Liste, angenommen werden in 0.22 nur `OFFERED_DOCUMENT_KINDS`.
