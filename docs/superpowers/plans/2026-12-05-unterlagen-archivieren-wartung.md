@@ -224,6 +224,15 @@ PR 2 schließen: Lexikon, Anleitung „Unterlagen ablegen und an den Steuerberat
   - Rückfrage Löschen eines Objekts mit Dokumenten bietet zuerst „Archivieren“, dann „Alles als ZIP herunterladen“, dann „mitlöschen“ (ohne Gesperrtes und Aufzubewahrendes).
 - [ ] **Step 2-5:** FAIL → umsetzen → PASS → Commit „Objekte archivieren: aus dem Alltag, nicht aus Steuer und Fristen (Refs #802)“.
 
+### Task 9b: Sicht „Kann weg“ (Spec 5.1a)
+
+**Files:** `shared/retention.ts` (neu), Seite Unterlagen (Sicht neben den übrigen), `shared/law/` (Zahlen aus Rechtsgrundlagen Abschnitt 6)
+
+**Interfaces:** `mayBeDiscardedFrom(tenancy, facts): string | null` — spätestes von Rückgabe + 6 Monate, Jahresende nach Zugang der letzten Abrechnung/der Kautionsabrechnung/dem letzten offenen Posten + 3 Jahre, Ende Steuerjahr + 7 Jahre; `null`, solange eine Sperre (§ 14b UStG, `lockedUntil`), ein offener Posten oder eine nicht zugegangene Abrechnung besteht.
+
+- [ ] **Step 1: Failing tests:** Auszug 31.03.2021, letzte Abrechnung 2021 zugegangen 10.05.2022, Kaution abgerechnet 2021 → frühestens 01.01.2030 (Steuerjahr 2022 + 7); mit offenem Posten → `null`; mit Dokument mit Sperre → `null`; ohne Versanddatum der Abrechnung → `null`. Sicht listet nur, löscht nichts; Knopf „Ordner als ZIP herunterladen“ und „Löschen …“ mit Rückfrage je Ordner.
+- [ ] **Step 2-5:** FAIL → umsetzen → PASS → Commit „Unterlagen: Sicht „Kann weg“ für Ordner früherer Mieter nach Fristablauf (Refs #802)“.
+
 PR 3 schließen: Lexikon („Archivieren“, „Übergang von Nutzen und Lasten“), docs/datenschutz.md (KI nur für Rechnungen), CHANGELOG, Durchsicht Geld und Daten, Praxislauf.
 
 ## PR 4: Ausstattung & Wartung (Spec 9)
