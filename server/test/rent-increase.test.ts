@@ -686,12 +686,21 @@ test('#829 Mieterhöhung: eine Erhöhung des Stellplatzes setzt die Wartefrist n
   const früh = plan(comparison({ receivedOn: '2026-11-20' }), t)
   assert.equal(früh.state, 'notYet', früh.reasons.join(' '))
   assert.equal(früh.currentSince, '2026-03-01')
-  // Ein Jahr danach: Kappungsgrenze 500 € × 1,2 = 600 €, abzüglich der 10 € des Stellplatzes seit dem Stichtag.
+  // Ein Jahr danach: Der BGH rechnet die Kappungsgrenze auf die Nettokaltmiete von Wohnung und Stellplatz zusammen
+  // (VIII ZR 249/23, Rn. 42, 44): (500 € + 50 €) × 1,2 = 660 €, abzüglich des Stellplatzes von jetzt 60 € ergibt 600 €.
   const später = plan(comparison({ receivedOn: '2027-03-02', comparisonCentsPerM2: 2000 }), t, '2027-03-02')
   assert.equal(später.state, 'possible', später.reasons.join(' '))
-  assert.equal(später.cap?.limitCents, 60000 - 1000)
-  assert.equal(später.maxCents, 59000)
+  assert.equal(später.cap?.limitCents, 60000)
+  assert.equal(später.maxCents, 60000)
   assert.ok(später.steps.some((s) => /Stellplatz/.test(s.label)), JSON.stringify(später.steps))
+})
+
+test('#829 Mieterhöhung: unveränderter Stellplatz erhöht die Kappungsgrenze der Kaltmiete um seinen Anteil', () => {
+  // (500 € + 50 €) × 1,2 = 660 €, abzüglich des unveränderten Stellplatzes von 50 €: 610 € für die Kaltmiete.
+  const t = tenancyOf({ parking: 'separate', parkingRents: [{ from: '2020-01', monthlyCents: 5000 }] })
+  const p = plan(comparison({ receivedOn: '2027-03-02', comparisonCentsPerM2: 2000 }), t, '2027-03-02')
+  assert.equal(p.cap?.limitCents, 61000, JSON.stringify(p.steps))
+  assert.ok(p.steps.some((s) => /Stellplatz/.test(s.label)), JSON.stringify(p.steps))
 })
 
 test('#829 Mieterhöhung: mit der Wohnung vermietet nennt Mietfuchs, dass die Kaltmiete den Stellplatz einschließt', () => {

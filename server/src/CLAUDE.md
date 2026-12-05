@@ -1812,8 +1812,9 @@ Hinweise: `allocation.not-agreed` (nur Info), `allocation.other-unanswered` (fä
   `parkingCents` und `parkingRentSollCents` (in `baseRentSollCents` enthalten), nur wenn es ihn gibt; Zeile 26 (Garagen)
   trennt Mietfuchs nicht ab. Verbilligte Vermietung: im Entgelt. Die Abrechnung liest keines der Felder (Invariante in
   calc-stellplatz.test.ts). Mieterhöhung: `countingReferenceDay` zählt jede Änderung der Stellplatzstaffel als Bezugstag,
-  `capOf` zieht ihre Erhöhung seit dem Tag der Ausgangsmiete von der Kappungsgrenze ab (vorsichtige Auslegung von BGH VIII
-  ZR 249/23 Rn. 24 bis 26; Rn. 43 lässt die getrennte Vergleichsmiete offen). Vergleichswohnungen mit `included` werden
+  `capOf` rechnet die Kappungsgrenze auf Kaltmiete plus Stellplatz am Stichtag und zieht den Stellplatz im Monat vor dem
+  Wirksamwerden ab (BGH VIII ZR 249/23 Rn. 42, 44: Grenze über die Nettokaltmiete von Wohnung und Stellplatz zusammen;
+  Rn. 43 lässt nur die Methode der Vergleichsmiete offen). Vergleichswohnungen mit `included` werden
   mit Grund weggelassen. Für die Umsatzsteuer (#316) ist die Angabe nur Datengrundlage.
 - **Zeiträume** sind ISO-Strings mit inklusiven Grenzen in UTC; `end: null` = offen.
 

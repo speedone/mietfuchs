@@ -104,8 +104,8 @@ export function referenceDay(t: Pick<Tenancy, 'start'>, sorted: readonly RentEnt
 // Stellplatzmiete legt nur die Kalkulation offen, und die §§ 558 ff. BGB gelten auch für sie (BGH, Beschluss vom
 // 22.10.2024, VIII ZR 249/23, Rn. 24 bis 26). Mietfuchs rechnet die Erhöhung der Kaltmiete der Wohnung und lässt den
 // eigenen Posten unverändert. Damit das Ganze die Grenzen hält, gleich wie das Gericht die Vergleichsmiete bestimmt (Rn.
-// 43 lässt das offen), zählt eine Änderung der Stellplatzmiete wie eine der Kaltmiete: Sie ist Bezugstag der Fristen,
-// und ihre Erhöhung seit dem Stichtag geht von der Kappungsgrenze ab.
+// 43 lässt nur offen, wie die Vergleichsmiete zu bestimmen ist), zählt eine Änderung der Stellplatzmiete wie eine der
+// Kaltmiete: Sie ist Bezugstag der Fristen, und die Kappungsgrenze rechnet auf beide zusammen (Rn. 42, 44).
 const PARKING_BGH = 'BGH, Beschluss vom 22.10.2024, VIII ZR 249/23'
 const parkingSchedule = (t: RentIncreaseTenancy): { from: string; monthlyCents: number }[] =>
   t.parking === 'separate' ? [...(t.parkingRents ?? [])].sort((a, b) => compareText(a.from, b.from)) : []
@@ -381,23 +381,26 @@ function capOf(d: Draft, input: RentIncreaseInput, sorted: readonly RentEntry[],
     const before = sorted[i - 1]
     if (i > 0 && before && reasonOf(r) === 'modernization' && compareText(r.from, baseMonth) > 0 && compareText(r.from, effective) < 0) modernizationCents += Math.max(0, r.monthlyCents - before.monthlyCents)
   })
-  // Stellplatz als eigener Posten (#829): seine Erhöhung seit dem Tag der Ausgangsmiete geht ab, damit Kaltmiete und
-  // Stellplatz zusammen nicht mehr steigen, als die Kappungsgrenze erlaubt. Beginnt seine Staffel erst danach, zählt ihr
-  // erster Betrag als Ausgang.
+  // Stellplatz als eigener Posten (#829): Die Kappungsgrenze gilt für die Nettokaltmiete von Wohnung und Stellplatz
+  // zusammen (BGH, Beschluss vom 22.10.2024, VIII ZR 249/23, Rn. 42, 44). Gerechnet wird deshalb auf die Summe am
+  // Stichtag; was der Stellplatz jetzt kostet, geht ab, denn Mietfuchs erhöht nur die Kaltmiete. Beginnt seine Staffel
+  // erst nach dem Stichtag, zählt ihr erster Betrag als Ausgang.
   const parking = parkingSchedule(t)
   const firstParking = parking[0]
   const parkingBase = firstParking === undefined ? 0 : compareText(firstParking.from, baseMonth) <= 0 ? parkingAt(parking, baseMonth) : firstParking.monthlyCents
-  const parkingIncreaseCents = Math.max(0, parkingAt(parking, addMonths(effective, -1)) - parkingBase)
-  const limitCents = rounded(BigInt(baseCents) * BigInt(100 + percent), 100n, rounding) + modernizationCents - parkingIncreaseCents
+  const parkingNowCents = parkingAt(parking, addMonths(effective, -1))
+  const cappedCents = rounded(BigInt(baseCents + parkingBase) * BigInt(100 + percent), 100n, rounding)
+  const limitCents = cappedCents + modernizationCents - parkingNowCents
   if (tooLarge(d, limitCents)) return null
   const p = d.plan
   p.reasons.push(`Kappungsgrenze (${bgbRentCap.norm}): Innerhalb von ${v.years} Jahren darf die Miete höchstens ${percent} % steigen, Erhöhungen wegen Modernisierung ausgenommen. Ausgangsmiete ist die am ${germanDate(baseDay)} vereinbarte Miete von ${euro(baseCents)}${baseDay === capDate ? ', drei Jahre vor dem Wirksamwerden' : ', die Miete bei Mietbeginn'}${baseSource === 'entered' ? ' (von Ihnen eingegeben)' : ''}.`)
   if (!reduced) p.reasons.push(`Sie haben angegeben, dass in der Gemeinde keine Verordnung die Kappungsgrenze senkt; gerechnet wird mit ${percent} %. Prüfen Sie das vor jedem Verlangen, denn Verordnungen kommen hinzu und laufen aus.`)
   else if (answer === 'unknown') p.reasons.push(`Ob in der Gemeinde eine Verordnung die Kappungsgrenze senkt, ist nicht angegeben; Mietfuchs rechnet sicher mit ${percent} %.`)
   p.steps.push({ label: `Ausgangsmiete am ${germanDate(baseDay)}`, value: `${euro(baseCents)}${baseSource === 'entered' ? ' (eingegeben)' : ''}` })
-  p.steps.push({ label: `Zuzüglich ${percent} %`, value: euro(rounded(BigInt(baseCents) * BigInt(100 + percent), 100n, rounding)) })
+  if (firstParking !== undefined) p.steps.push({ label: 'Stellplatz am selben Tag', value: `+ ${euro(parkingBase)}` })
+  p.steps.push({ label: `Zuzüglich ${percent} %`, value: euro(cappedCents) })
   if (modernizationCents > 0) p.steps.push({ label: 'Modernisierung danach', value: `+ ${euro(modernizationCents)}` })
-  if (parkingIncreaseCents > 0) p.steps.push({ label: 'Erhöhung des Stellplatzes danach', value: `- ${euro(parkingIncreaseCents)}` })
+  if (firstParking !== undefined) p.steps.push({ label: 'Abzüglich Stellplatz, wie er bleibt', value: `- ${euro(parkingNowCents)}` })
   p.steps.push({ label: 'Kappungsgrenze', value: euro(limitCents) })
   return { capDate, baseDay, baseCents, baseSource, percent, reduced, modernizationCents, limitCents }
 }
