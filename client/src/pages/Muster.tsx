@@ -45,6 +45,7 @@ import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import { DutyGroupCard } from './WartungPruefungen'
 import WartungErledigt from './WartungErledigt'
 import YearPlan from '../components/YearPlan'
+import { UnitProfileView } from '../components/UnitProfile'
 import { CalendarFileCard } from '../components/CalendarCards'
 import { calendarPeriod } from '../../../shared/period.ts'
 import type { EInvoiceView as EInvoiceViewData } from '../types'
@@ -216,6 +217,15 @@ export default function Muster() {
       <Card title="Jahresplan">
         <YearPlan groups={dutyGroups(DUTY_SAMPLE, '2026-10-21')} works={[]} today="2026-10-21"
           onDone={() => toast('Erledigt eintragen geöffnet.')} onOpenWork={() => toast('Arbeit geöffnet.')} />
+      </Card>
+      {/* Steckbrief je Wohnung im Reiter „Geräte“ (#801, Entwurf 2026-12-05 9.4) */}
+      <Card title="Steckbrief: EG links">
+        <UnitProfileView unitName="EG links" onDocuments={() => toast('Ordner der Wohnung geöffnet.')} profile={{
+          equipment: ['Rauchwarnmelder (3)', 'Gastherme'],
+          next: [{ label: 'Eichfrist: Wasserzähler Bad', due: '2026-12-31' }, { label: 'Inspektion und Wartung der Rauchwarnmelder: Rauchwarnmelder', due: '2027-03-01' }],
+          recent: [{ label: 'Schaden: Wasserfleck an der Decke', date: '2026-10-02', cents: null }, { label: 'Reparatur: Silikonfuge erneuert', date: '2026-09-14', cents: 18000 }],
+          documentsNodeId: 'unit:u1',
+        }} />
       </Card>
       {/* Kalenderdatei (#801, PR 8): ab Werk alle Objekte, ohne Namen */}
       <CalendarFileCard propertyId="p1" propertyName="Lindenstraße 5" multipleProperties />

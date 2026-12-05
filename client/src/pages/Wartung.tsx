@@ -46,6 +46,9 @@ import { workPresetForDuties, type WorkPreset } from '../workForm'
 import { MAINTENANCE_TAB_LABELS, MAINTENANCE_TABS, maintenanceTabFor, type MaintenanceTab } from '../maintenanceView'
 import WartungErledigt from './WartungErledigt'
 import WartungPruefungen, { type WartungFocus } from './WartungPruefungen'
+import DisclosureButton from '../components/DisclosureButton'
+import UnitProfile from '../components/UnitProfile'
+import { showInArchive } from '../unterlagenView'
 
 type View = MaintenanceTab
 const VIEWS = MAINTENANCE_TABS
@@ -122,6 +125,14 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const [damages, setDamages] = useState<Damage[]>([])
   const [editing, setEditing] = useState<Editing | null>(null)
   const [withRemoved, setWithRemoved] = useState(false)
+  // Steckbrief je Wohnung (Entwurf 9.4): aufgeklappt in der Karte der Wohnung, je Wohnung für sich.
+  const [profiles, setProfiles] = useState<ReadonlySet<string>>(new Set())
+  const toggleProfile = (unitId: string) => setProfiles((s) => {
+    const next = new Set(s)
+    if (next.has(unitId)) next.delete(unitId)
+    else next.add(unitId)
+    return next
+  })
   const confirm = useConfirm()
   const toast = useToast()
   const saving = useSaving()
@@ -325,6 +336,30 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
                           </tbody>
                         </Table>
                       )}
+                    {area.unitId !== null && property && (() => {
+                      const unitId = area.unitId
+                      const unit = ownUnits.find((u) => u.id === unitId)
+                      const open = profiles.has(unitId)
+                      const name = unit?.name ?? area.title
+                      const toFolder = (nodeId: string) => {
+                        // Der Pfad bis zum Ordner: Objekt, bei einem Zimmer dazu die Wohnung, in der es liegt.
+                        showInArchive(nodeId, [`property:${property.id}`, ...(unit?.parentUnitId ? [`unit:${unit.parentUnitId}`] : [])])
+                        onNavigate?.('unterlagen')
+                      }
+                      return (
+                        <div className="mt-2">
+                          <DisclosureButton open={open} onToggle={() => toggleProfile(unitId)} closedLabel={`Steckbrief: ${name}`}
+                            openLabel="Steckbrief schließen" controls={`steckbrief-${unitId}`} />
+                          {open && (
+                            <div id={`steckbrief-${unitId}`} className="mt-2">
+                              <UnitProfile unitId={unitId} unitName={name}
+                                input={{ property, units: ownUnits, equipment: all, works, damages, costItems, today }}
+                                onDocuments={onNavigate ? toFolder : undefined} />
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })()}
                     {areaMeters.length > 0 && (
                       <p className="muted m-0">
                         {'Zähler (auf der Seite Zähler gepflegt): '}
