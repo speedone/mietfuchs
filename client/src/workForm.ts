@@ -1,0 +1,240 @@
+// Erledigte Arbeiten und „Kosten je Wohnung“ (#801, PR 5, Entwurf 6) ohne React: Formular des Fensters „Arbeit“,
+// Auswahllisten (jede enthält den gespeicherten Wert), Zeilen der Liste und die Reihen der Grafik. Dieselben Grenzen
+// wie der Server (shared/works.ts); ob eine Pflicht zum Gerät passt, entscheidet der Server mit dem Katalog.
+//
+// Geld steht nie an der Arbeit (Entwurf 6.2, E4): Das Fenster verknüpft bestehende Kostenpositionen. Wer den Betrag
+// noch nicht erfasst hat, legt ihn auf der Seite Kosten oder über den Beleg an.
+import { fmtDate, fmtEuro } from './api'
+import type { Checked, Problem } from './formProblems'
+import type { ChartSeries } from './components/Chart'
+import { isFullDay } from '../../shared/equipment.ts'
+import { DUTY_SPECS, kindSpec, type DutyKey } from '../../shared/maintenance/catalog.ts'
+import { mayFulfilDuty, WORK_CONTRACTOR_MAX, WORK_DESCRIPTION_MAX, WORK_KIND_LABELS, WORK_KINDS, WORK_NOTE_MAX, isWorkKind } from '../../shared/works.ts'
+import type { CostItem, CostsByUnit, Equipment, Unit, WorkEntry, WorkKind } from '../../shared/types.ts'
+
+export type WorkField = 'kind' | 'doneOn' | 'contractor' | 'description' | 'note'
+export type WorkForm = {
+  kind: WorkKind | ''
+  doneOn: string
+  // '' das ganze Haus, `unit:<Wohnung>`, `equipment:<Gerät>`
+  place: string
+  dutyKey: string
+  contractor: string
+  byCommunity: boolean
+  description: string
+  note: string
+  costItemIds: string[]
+}
+export type WorkBody = {
+  kind: WorkKind
+  doneOn: string
+  unitId: string | null
+  equipmentId: string | null
+  dutyKey: string | null
+  contractor: string | null
+  byCommunity: boolean
+  description: string | null
+  note: string | null
+  costItemIds: string[]
+}
+type Option = { value: string; label: string }
+
+export const WORK_KIND_OPTIONS: readonly Option[] = WORK_KINDS.map((k) => ({ value: k, label: WORK_KIND_LABELS[k] }))
+export const workKindLabel = (kind: WorkKind): string => WORK_KIND_LABELS[kind] ?? kind
+
+// Vorbelegt aus der Zeile, an der „Arbeit eintragen“ gewählt wurde: Gerät (und Pflicht), Wohnung oder Haus.
+export type WorkPreset = { place?: string; dutyKey?: string; kind?: WorkKind }
+export function workFormOf(work: WorkEntry | null, today: string, preset: WorkPreset = {}): WorkForm {
+  if (!work) {
+    const kind: WorkKind | '' = preset.kind ?? (preset.dutyKey ? 'inspection' : '')
+    return { kind, doneOn: today, place: preset.place ?? '', dutyKey: preset.dutyKey ?? '', contractor: '', byCommunity: false, description: '', note: '', costItemIds: [] }
+  }
+  return {
+    kind: work.kind,
+    doneOn: work.doneOn,
+    place: placeOfWork(work),
+    dutyKey: work.dutyKey ?? '',
+    contractor: work.contractor ?? '',
+    byCommunity: work.byCommunity,
+    description: work.description ?? '',
+    note: work.note ?? '',
+    costItemIds: [...work.costItemIds],
+  }
+}
+export const placeOfWork = (w: Pick<WorkEntry, 'unitId' | 'equipmentId'>): string =>
+  w.equipmentId ? `equipment:${w.equipmentId}` : w.unitId ? `unit:${w.unitId}` : ''
+
+// Ganzes Haus, die Wohnungen, die eingebauten Geräte; ein ausgebautes nur, wenn die Arbeit es nennt.
+export function workPlaceOptions(units: readonly Pick<Unit, 'id' | 'name'>[], equipment: readonly Pick<Equipment, 'id' | 'label' | 'unitId' | 'removedOn'>[], current: string): Option[] {
+  const options: Option[] = [
+    { value: '', label: 'Ganzes Haus' },
+    ...units.map((u) => ({ value: `unit:${u.id}`, label: `Wohnung ${u.name}` })),
+    ...equipment.filter((e) => !e.removedOn || current === `equipment:${e.id}`).map((e) => {
+      const unit = e.unitId ? units.find((u) => u.id === e.unitId)?.name : null
+      return { value: `equipment:${e.id}`, label: unit ? `${e.label} (${unit})` : e.label }
+    }),
+  ]
+  if (current !== '' && !options.some((o) => o.value === current)) options.push({ value: current, label: 'Nicht mehr vorhanden' })
+  return options
+}
+
+// Art und Ort wechseln: Kann die Arbeit danach keine Pflicht mehr erledigen, fällt sie auch im Formular weg, damit die
+// Auswahl nicht zeigt, was `workBody` nicht schickt.
+export const withKind = (form: WorkForm, kind: WorkKind | ''): WorkForm =>
+  ({ ...form, kind, dutyKey: kind !== '' && mayFulfilDuty(kind) ? form.dutyKey : '' })
+export const withPlace = (form: WorkForm, place: string): WorkForm => ({ ...form, place, dutyKey: '' })
+
+// Entwurf 6.4: Eine Erneuerung an einem Gerät ersetzt es meist. Die Arbeit hält nur fest, dass etwas geschah; das neue
+// Gerät (Einbau, Anzahl, Hersteller) entsteht über „Erneuern“ in der Ausstattung, sonst zählt das alte weiter.
+export const RENEWAL_HINT = 'Wurde das Gerät dabei ersetzt, nutzen Sie zusätzlich „Erneuern“ in seiner Zeile unter Ausstattung. Erst dann endet das alte Gerät, und das neue zählt mit Einbautag und Anzahl.'
+export const renewalHint = (form: Pick<WorkForm, 'kind' | 'place'>): string | null =>
+  form.kind === 'renewal' && form.place.startsWith('equipment:') ? RENEWAL_HINT : null
+
+// Kurze Beschriftung einer Pflicht in der Auswahl „Erledigt die Prüfung“: Das Gerät steht schon unter „Wo“, und das
+// Feld ist im Seitenfenster rund 266 px breit (Browserlauf). Lange Titel des Katalogs ohne das Gerät, höchstens 30 Zeichen.
+const DUTY_SHORT: Partial<Record<DutyKey, string>> = {
+  'smokeAlarm.inspection': 'Inspektion und Wartung',
+  'smokeAlarm.onSite': 'Prüfung vor Ort',
+  'smokeAlarm.law': 'Pflicht nach Landesbauordnung',
+  'heating.firstMeasurement': 'Erstmessung',
+  'heating.check': 'Prüfung und Optimierung',
+  'heating.optimization': 'Optimierung nach der Prüfung',
+  'heatPump.optimization': 'Optimierung nach der Prüfung',
+  'hotWater.maintenance': 'Wartung',
+  'drinkingWater.records': 'Niederschrift aufbewahren',
+  'playground.inspection': 'Hauptinspektion',
+  'gasPipe.usability': 'Gebrauchsfähigkeitsprüfung',
+}
+export const dutyChoiceLabel = (key: string): string =>
+  DUTY_SHORT[key as DutyKey] ?? DUTY_SPECS[key as DutyKey]?.title ?? 'Nicht mehr vorhanden'
+
+// Die Prüfpflichten, die diese Arbeit erledigen kann: nur bei Prüfung oder Wartung an einem Gerät, nur dessen Pflichten.
+export function workDutyOptions(equipment: readonly Pick<Equipment, 'id' | 'kind'>[], form: Pick<WorkForm, 'place' | 'kind' | 'dutyKey'>): Option[] | null {
+  const eqId = form.place.startsWith('equipment:') ? form.place.slice('equipment:'.length) : null
+  const eq = eqId ? equipment.find((e) => e.id === eqId) : undefined
+  const offered = eq && form.kind !== '' && mayFulfilDuty(form.kind) ? kindSpec(eq.kind).duties : []
+  if (offered.length === 0 && form.dutyKey === '') return null
+  const options: Option[] = [{ value: '', label: 'Keine' }, ...offered.map((d) => ({ value: d, label: dutyChoiceLabel(d) }))]
+  if (form.dutyKey !== '' && !options.some((o) => o.value === form.dutyKey)) {
+    options.push({ value: form.dutyKey, label: dutyChoiceLabel(form.dutyKey) })
+  }
+  return options
+}
+
+// Kostenpositionen zum Verknüpfen: des Objekts, im Jahr der Arbeit, im Jahr davor und danach (Rechnung oft später),
+// dazu jede schon verknüpfte. Neueste zuerst.
+export type CostChoice = { id: string; label: string; linked: boolean }
+export function workCostChoices(items: readonly Pick<CostItem, 'id' | 'period' | 'category' | 'description' | 'amountCents' | 'vendor'>[], doneOn: string, linked: readonly string[]): CostChoice[] {
+  const year = Number(doneOn.slice(0, 4))
+  const near = (period: string) => !Number.isInteger(year) || Math.abs(Number(period.slice(0, 4)) - year) <= 1
+  return items
+    .filter((c) => linked.includes(c.id) || near(c.period))
+    .slice()
+    .sort((a, b) => (a.period === b.period ? a.description.localeCompare(b.description, 'de') : a.period < b.period ? 1 : -1))
+    .map((c) => ({
+      id: c.id,
+      label: `${c.description || c.category} (${c.category}, ${fmtEuro(c.amountCents)}${c.vendor ? `, ${c.vendor}` : ''}, ${c.period.slice(0, 4)})`,
+      linked: linked.includes(c.id),
+    }))
+}
+
+const textOf = (value: string, max: number, field: WorkField, what: string, problems: Problem<WorkField>[]): string | null => {
+  const t = value.trim()
+  if (t.length > max) problems.push({ field, short: 'Zu lang', text: `Arbeit: ${what} ist zu lang (höchstens ${max.toLocaleString('de-DE')} Zeichen).` })
+  return t === '' ? null : t
+}
+
+export function workBody(form: WorkForm, today: string): Checked<WorkBody, WorkField> {
+  const problems: Problem<WorkField>[] = []
+  if (!isWorkKind(form.kind)) problems.push({ field: 'kind', short: 'Art fehlt', text: 'Arbeit: Wählen Sie die Art der Arbeit.' })
+  if (!isFullDay(form.doneOn)) problems.push({ field: 'doneOn', short: 'Tag fehlt', text: 'Arbeit: Wählen Sie den Tag im Kalender.' })
+  else if (form.doneOn > today) problems.push({ field: 'doneOn', short: 'In der Zukunft', text: 'Arbeit: Eingetragen werden erledigte Arbeiten. Für einen künftigen Termin legen Sie unter „Prüfungen“ einen eigenen Termin an.' })
+  const contractor = textOf(form.contractor, WORK_CONTRACTOR_MAX, 'contractor', 'Der Ausführende', problems)
+  const description = textOf(form.description, WORK_DESCRIPTION_MAX, 'description', 'Die Beschreibung', problems)
+  const note = textOf(form.note, WORK_NOTE_MAX, 'note', 'Die Notiz', problems)
+  if (problems.length > 0 || !isWorkKind(form.kind)) return { problems }
+  const [where, id] = form.place.split(':')
+  const equipmentId = where === 'equipment' && id ? id : null
+  return {
+    body: {
+      kind: form.kind,
+      doneOn: form.doneOn,
+      unitId: where === 'unit' && id ? id : null,
+      equipmentId,
+      dutyKey: equipmentId && mayFulfilDuty(form.kind) && form.dutyKey !== '' ? form.dutyKey : null,
+      contractor,
+      byCommunity: form.byCommunity,
+      description,
+      note,
+      costItemIds: [...form.costItemIds],
+    },
+  }
+}
+
+export const WORK_STALE_FIELDS = {
+  kind: 'Art', doneOn: 'Am', unitId: 'Wo', equipmentId: 'Wo', dutyKey: 'Erledigt die Prüfung', contractor: 'Ausgeführt von',
+  byCommunity: 'Durch die Gemeinschaft', description: 'Was wurde gemacht', note: 'Notiz', costItemIds: 'Kosten',
+} as const
+
+// ---------- Liste ----------
+
+export type WorkRow = { work: WorkEntry; date: string; kind: string; where: string; what: string; costCents: number; costCount: number }
+export function workRows(
+  works: readonly WorkEntry[],
+  units: readonly Pick<Unit, 'id' | 'name'>[],
+  equipment: readonly Pick<Equipment, 'id' | 'label'>[],
+  costs: readonly (Pick<CostItem, 'id' | 'amountCents'> & { vendor?: string | null })[],
+): WorkRow[] {
+  const unitName = new Map(units.map((u) => [u.id, u.name]))
+  const eqLabel = new Map(equipment.map((e) => [e.id, e.label]))
+  const amount = new Map(costs.map((c) => [c.id, c.amountCents]))
+  const vendor = new Map(costs.map((c) => [c.id, c.vendor?.trim() ?? '']))
+  // Ohne eingetragenen Ausführenden gilt der Rechnungssteller der verknüpften Positionen (so sagt es das Fenster).
+  const byWhom = (w: WorkEntry): string | null => {
+    if (w.contractor) return w.contractor
+    const names = [...new Set(w.costItemIds.map((id) => vendor.get(id) ?? '').filter((v) => v !== ''))]
+    return names.length > 0 ? names.join(', ') : null
+  }
+  // Die jüngste zuerst; am selben Tag nach Kennung, damit die Reihenfolge fest ist.
+  return works
+    .slice()
+    .sort((a, b) => (a.doneOn === b.doneOn ? (a.id < b.id ? -1 : 1) : a.doneOn < b.doneOn ? 1 : -1))
+    .map((w) => {
+      const unit = w.unitId ? `Wohnung ${unitName.get(w.unitId) ?? 'gelöscht'}` : 'Ganzes Haus'
+      const where = w.equipmentId ? `${eqLabel.get(w.equipmentId) ?? 'Gerät'}${w.unitId ? `, ${unit}` : ''}` : unit
+      const duty = w.dutyKey ? DUTY_SPECS[w.dutyKey as DutyKey]?.title : undefined
+      const who = byWhom(w)
+      const what = [w.description, duty ? `erledigt: ${duty}` : null, who ? `von ${who}` : null, w.byCommunity ? 'durch die Gemeinschaft' : null].filter(Boolean).join(' · ')
+      return {
+        work: w,
+        date: fmtDate(w.doneOn),
+        kind: workKindLabel(w.kind),
+        where,
+        what,
+        costCents: w.costItemIds.reduce((sum, id) => sum + (amount.get(id) ?? 0), 0),
+        costCount: w.costItemIds.length,
+      }
+    })
+}
+
+export const workDeleteQuestion = (w: Pick<WorkEntry, 'costItemIds' | 'dutyKey'>): string =>
+  [
+    'Die Arbeit verschwindet aus der Liste. Dokumente bleiben am Gerät bzw. an der Wohnung.',
+    w.costItemIds.length > 0 ? 'Die verknüpften Kostenpositionen bleiben, wie sie sind.' : null,
+    w.dutyKey ? 'Als letzte Prüfung gilt wieder die vorige Angabe.' : null,
+    'Über den Verlauf lässt sie sich zurückholen.',
+  ].filter(Boolean).join(' ')
+
+// ---------- Kosten je Wohnung ----------
+
+// Zwei gestapelte Reihen je Zeile: Betriebskosten und Erhaltung. Dieselben Zahlen wie die Tabelle.
+export function costsChartOf(report: CostsByUnit): { categories: string[]; series: ChartSeries[] } {
+  return {
+    categories: report.rows.map((r) => r.name),
+    series: [
+      { key: 'running', label: 'Betriebskosten', values: report.rows.map((r) => r.runningCents) },
+      { key: 'maintenance', label: 'Erhaltung und Reparatur', values: report.rows.map((r) => r.maintenanceCents) },
+    ],
+  }
+}
+export const costsByUnitCsvPath = (year: number): string => `/api/costs-by-unit?year=${year}&format=csv`

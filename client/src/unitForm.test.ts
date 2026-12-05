@@ -151,10 +151,10 @@ describe('Cockpit: Wohnungen mit 0 m² (#135)', () => {
 // #142: Die Löschfrage nannte nur die Mietverhältnisse; mit der Wohnung gehen auch Zähler,
 // Ablesungen, Zahlungen und ihre Anteile an Kostenpositionen.
 describe('Löschfrage einer Wohnung', () => {
-  const none = { tenancies: 0, meters: 0, readings: 0, payments: 0, costItemLinks: 0, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, equipment: 0, reminders: 0 }
+  const none = { tenancies: 0, meters: 0, readings: 0, payments: 0, costItemLinks: 0, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, equipment: 0, reminders: 0, works: 0 }
 
   test('nennt alles, was mitgelöscht wird, mit Anzahl', () => {
-    expect(unitDeleteMessage({ tenancies: 2, meters: 1, readings: 5, payments: 24, costItemLinks: 3, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, equipment: 0, reminders: 0 })).toBe(
+    expect(unitDeleteMessage({ tenancies: 2, meters: 1, readings: 5, payments: 24, costItemLinks: 3, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, equipment: 0, reminders: 0, works: 0 })).toBe(
       'Mit der Wohnung werden gelöscht: 2 Mietverhältnisse, 1 Zähler, 5 Ablesungen, 24 Zahlungen und 3 Angaben an Kostenpositionen ' +
         '(vereinbarte Anteile, Teilnahmen, Einzelbeträge). Auf der Seite „Verlauf“ lässt sich das Löschen zurücknehmen: gleich danach für sich allein, später nur zusammen mit allem, was Sie seither geändert haben, längstens zwölf Monate lang und nicht über den Abschluss einer Abrechnung, ein eingespieltes Backup oder ein Update von Mietfuchs hinweg.',
     )
@@ -178,7 +178,7 @@ describe('Löschfrage einer Wohnung', () => {
     expect(unitDeleteMessage({ ...none, meters: 1, equipment: 3 })).toMatch(/^Mit der Wohnung werden gelöscht: 1 Zähler und 3 Teile der Ausstattung\. /)
     expect(unitDeleteMessage({ ...none, equipment: 1 })).toMatch(/^Mit der Wohnung werden gelöscht: 1 Teil der Ausstattung\. /)
     // #801, PR 4: eigene Termine der Wohnung fallen mit ihr
-    expect(unitDeleteMessage({ ...none, equipment: 1, reminders: 2 })).toMatch(/^Mit der Wohnung werden gelöscht: 1 Teil der Ausstattung und 2 eigene Termine\. /)
+    expect(unitDeleteMessage({ ...none, equipment: 1, reminders: 2, works: 0 })).toMatch(/^Mit der Wohnung werden gelöscht: 1 Teil der Ausstattung und 2 eigene Termine\. /)
     expect(unitDeleteMessage({ ...none, reminders: 1 })).toMatch(/^Mit der Wohnung werden gelöscht: 1 eigener Termin\. /)
   })
 
@@ -327,7 +327,7 @@ describe('Zimmer einer Wohnung', () => {
     id: `t-${unitId}`, unitId, tenantName: 'M', persons: 1, personHistory: [], start: '2025-01-01', end: null,
     prepayments: [], prepaymentOverrides: {}, baseRents: [],
   })
-  const none = { tenancies: 0, meters: 0, readings: 0, payments: 0, costItemLinks: 0, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, equipment: 0, reminders: 0 }
+  const none = { tenancies: 0, meters: 0, readings: 0, payments: 0, costItemLinks: 0, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, equipment: 0, reminders: 0, works: 0 }
 
   test('der Rumpf trägt die Wohnung, leer heißt keine (null löscht einen alten Verweis)', () => {
     expect(body(form({ parentUnitId: 'wg' })).parentUnitId).toBe('wg')

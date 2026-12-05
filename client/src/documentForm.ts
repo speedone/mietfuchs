@@ -2,7 +2,8 @@
 // Das Fenster (components/DocumentDrawer.tsx) und die Listen rendern nur. Arten, Grenzen und Regeln stehen in
 // shared/documents.ts, Sperre und Aufbewahrung prüft der Server noch einmal.
 import { DOCUMENT_KIND_LABELS, DOCUMENT_NOTE_MAX, DOCUMENT_TITLE_MAX, OFFERED_DOCUMENT_KINDS, inTaxZipByDefault, isLocked, isRetained, looksLikeInvoice } from '../../shared/documents.ts'
-import type { DocumentKind, StoredDocument, Tenancy, Unit } from '../../shared/types.ts'
+import type { DocumentKind, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
+import { WORK_KIND_LABELS } from '../../shared/works.ts'
 import { fmtDate } from './api'
 import type { Checked, Problem } from './formProblems'
 
@@ -93,19 +94,21 @@ export function editKindOptions(kind: DocumentKind): readonly { value: DocumentK
 }
 
 // Der gespeicherte Bezug als Auswahl.
-export const subjectOf = (doc: Pick<StoredDocument, 'unitId' | 'tenancyId'>): string =>
-  doc.tenancyId !== null ? `t:${doc.tenancyId}` : doc.unitId !== null ? `u:${doc.unitId}` : 'p'
+// Gerät und Arbeit (#801, PR 5) gehen vor: Sie bestimmen die Wohnung selbst.
+export const subjectOf = (doc: Pick<StoredDocument, 'unitId' | 'tenancyId'> & Partial<Pick<StoredDocument, 'equipmentId' | 'workId'>>): string =>
+  doc.workId ? `w:${doc.workId}` : doc.equipmentId ? `e:${doc.equipmentId}`
+    : doc.tenancyId !== null ? `t:${doc.tenancyId}` : doc.unitId !== null ? `u:${doc.unitId}` : 'p'
 
 // Die Auswahl enthält den gespeicherten Bezug immer (client/CLAUDE.md, Selects), notfalls mit dem Bezug in Worten.
-export function subjectsWith(options: readonly SubjectOption[], doc: Pick<StoredDocument, 'unitId' | 'tenancyId' | 'subjectLabel'>): readonly SubjectOption[] {
+export function subjectsWith(options: readonly SubjectOption[], doc: Pick<StoredDocument, 'unitId' | 'tenancyId' | 'subjectLabel'> & Partial<Pick<StoredDocument, 'equipmentId' | 'workId'>>): readonly SubjectOption[] {
   const value = subjectOf(doc)
   return options.some((o) => o.value === value) ? options : [...options, { value, label: doc.subjectLabel }]
 }
 
 // Beim Ändern beide Felder, sonst bliebe ein bisheriger Bezug stehen.
-export function subjectBody(value: string): { unitId: string | null; tenancyId: string | null } {
+export function subjectBody(value: string): { unitId: string | null; tenancyId: string | null; equipmentId: string | null; workId: string | null } {
   const fields = subjectFields(value)
-  return { unitId: fields.unitId ?? null, tenancyId: fields.tenancyId ?? null }
+  return { unitId: fields.unitId ?? null, tenancyId: fields.tenancyId ?? null, equipmentId: fields.equipmentId ?? null, workId: fields.workId ?? null }
 }
 
 export type DocumentEditBody = { kind: DocumentKind; date: string; title: string; inTaxZip: boolean; retainUntil: string | null; text?: string }
@@ -160,7 +163,8 @@ export function formerTenancyIds(tenancies: readonly Pick<Tenancy, 'id' | 'end'>
 // Wo die Datei zu sehen ist; der Server liefert Bilder und PDF zum Ansehen, alles andere als Download.
 export const documentFileUrl = (id: string): string => `/api/documents/${encodeURIComponent(id)}/file`
 
-// Der Bezug eines neuen Dokuments als Auswahl: `p` das Objekt, `u:<Wohnung>`, `t:<Mietverhältnis>`. Den Bezug in Worten
+// Der Bezug eines neuen Dokuments als Auswahl: `p` das Objekt, `u:<Wohnung>`, `t:<Mietverhältnis>`, dazu `e:<Gerät>` und
+// `w:<Arbeit>` (#801, PR 5; angeboten von der Seite Ausstattung & Wartung, `equipmentSubjectOptions`). Den Bezug in Worten
 // (ohne Mieternamen) setzt der Server; hier sieht der Vermieter den Namen, damit er wählen kann.
 export type SubjectOption = { value: string; label: string }
 
@@ -180,8 +184,40 @@ export function subjectOptions(
   ]
 }
 
+// Die Geräte als Bezug (#801, PR 5): eingebaute, ein ausgebautes nur, wenn es gewählt ist; mit der Wohnung in Klammern.
+export function equipmentSubjectOptions(
+  units: readonly Pick<Unit, 'id' | 'name'>[],
+  equipment: readonly { id: string; label: string; unitId: string | null; removedOn?: string | null }[],
+  chosen = '',
+): SubjectOption[] {
+  const unitName = new Map(units.map((u) => [u.id, u.name]))
+  return equipment
+    .filter((e) => !e.removedOn || chosen === `e:${e.id}`)
+    .map((e) => ({ value: `e:${e.id}`, label: `${e.label} (${e.unitId ? `Wohnung ${unitName.get(e.unitId) ?? '-'}` : 'Ganzes Haus'})` }))
+}
+
+// Die Arbeiten als Bezug (#801, PR 5), die jüngste zuerst: Art, Tag und Ort („Wartung vom 04.03.2026, Gastherme“).
+export function workSubjectOptions(
+  units: readonly Pick<Unit, 'id' | 'name'>[],
+  equipment: readonly { id: string; label: string }[],
+  works: readonly Pick<WorkEntry, 'id' | 'kind' | 'doneOn' | 'unitId' | 'equipmentId'>[],
+): SubjectOption[] {
+  const unitName = new Map(units.map((u) => [u.id, u.name]))
+  const eqLabel = new Map(equipment.map((e) => [e.id, e.label]))
+  return works
+    .slice()
+    .sort((a, b) => (a.doneOn === b.doneOn ? (a.id < b.id ? -1 : 1) : a.doneOn < b.doneOn ? 1 : -1))
+    .map((w) => {
+      const where = w.equipmentId ? eqLabel.get(w.equipmentId) ?? 'Gerät'
+        : w.unitId ? `Wohnung ${unitName.get(w.unitId) ?? '-'}` : 'Ganzes Haus'
+      return { value: `w:${w.id}`, label: `${WORK_KIND_LABELS[w.kind]} vom ${fmtDate(w.doneOn)}, ${where}` }
+    })
+}
+
 // Die Felder des Bezugs im Rumpf.
-export function subjectFields(value: string): { unitId?: string; tenancyId?: string } {
+export function subjectFields(value: string): { unitId?: string; tenancyId?: string; equipmentId?: string; workId?: string } {
+  if (value.startsWith('e:')) return { equipmentId: value.slice(2) }
+  if (value.startsWith('w:')) return { workId: value.slice(2) }
   if (value.startsWith('u:')) return { unitId: value.slice(2) }
   if (value.startsWith('t:')) return { tenancyId: value.slice(2) }
   return {}

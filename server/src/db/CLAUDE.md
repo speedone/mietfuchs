@@ -248,6 +248,14 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Gerät; nur Abweichungen, die Pflichten selbst rechnet `dutiesOf`) und `custom_reminders` (Objekt RESTRICT, leer heißt
   „für alle Objekte“; Wohnung CASCADE, Gerät SET NULL). Wandern mit Backup und Vorversion, stehen in Journal und
   Rücksprung; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht.
+- **Arbeiten** (#801, Schritt 0120, [works.ts](works.ts)): `works` (Objekt RESTRICT, Wohnung CASCADE, `guardUnit`
+  sperrt nur das Verschieben einer Wohnung mit Arbeiten; Gerät SET NULL; `duty_key` nur bei Prüfung und Wartung, CHECK) und
+  `work_cost_items` (Arbeit und Kostenposition, je CASCADE; **kein Betrag an der Arbeit**, Geld nur über die Position).
+  Dazu `documents.equipment_id` und `documents.work_id` **ohne Fremdschlüssel**: drizzle-kit setzt bei `ALTER TABLE …
+  ADD` kein `ON DELETE`, und ein Neubau von `documents` lohnte für zwei Verweise nicht. Die Verweise leert das Repository
+  selbst (`detachDocuments` beim Löschen von Gerät und Arbeit, `detachDocumentsOfUnit` beim Löschen der Wohnung), und
+  `documentViolations` prüft sie beim Wiederherstellen. Journal (Bereich `equipment`), Rücksprung, Backup und Vorversion
+  kennen beide Tabellen; der eingefrorene Eingang, der Validator und der Umstieg nicht.
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt

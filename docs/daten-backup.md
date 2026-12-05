@@ -110,7 +110,7 @@ nächsten Abschnitt, welche Umgebungsvariablen unter
 
 ## Exporte und ihre Form
 
-Mietfuchs gibt Daten an vier Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
+Mietfuchs gibt Daten an fünf Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
 kannst. Für sie gilt die Zusage „Exportformate ändern sich nicht ohne Vorwarnung“; alles andere, was
 Mietfuchs speichert oder druckt (PDF, Belegmappe, die Dateien im Datenordner), ist kein Exportformat.
 Das Backup-ZIP fällt unter die Zusage zu den Daten.
@@ -201,6 +201,19 @@ Für die Spalten gilt:
 Beträge sind Euro mit Komma ohne Tausenderpunkt, Datumsangaben `TT.MM.JJJJ`. Die Datei heißt
 `ergebnis-je-mieter-<Objekt oder alle-Objekte>-<Zeitraum oder Jahr>.csv`. **In 1.x kommen neue Spalten nur am Ende dazu**,
 vorhandene behalten Name, Bedeutung und feste Werte; das Changelog nennt jede Änderung.
+
+### Kosten je Wohnung als CSV (Seite „Ausstattung & Wartung“, Reiter „Kosten je Wohnung“, „Als CSV exportieren“)
+
+Je Wohnung und für das ganze Haus, was im Kalenderjahr bezahlt wurde, wie in der Steuerübersicht: Eine Position zählt
+bei einer Wohnung, wenn sie nur diese betrifft (direkt zugeordnet, nur sie beteiligt oder „Betrifft“ in der Steuer),
+sonst beim ganzen Haus; nach Fläche wird nichts verteilt. Ohne Zuführung zur Erhaltungsrücklage. Die Spalten:
+
+`Einheit;Betriebskosten (EUR);Erhaltung und Reparatur (EUR);davon aus Arbeiten (EUR);Summe (EUR)`
+
+`Erhaltung und Reparatur` sind die Kostenarten „Nicht umlagefähig“ und „Entnahme Erhaltungsrücklage“, `Betriebskosten`
+alles Übrige (auch Grundsteuer und Versicherung). `davon aus Arbeiten` zählt Positionen, die mit einer eingetragenen
+Arbeit verknüpft sind. Eine Zeile je Wohnung, dann `Ganzes Haus`, zuletzt `Summe <Jahr>`. Die Datei heißt
+`Kosten je Wohnung <Jahr>.csv`. Neue Spalten kommen nur am Ende dazu.
 
 ### Belege für die Steuer (Seiten Steuer und Belege, ZIP)
 

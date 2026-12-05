@@ -1,0 +1,156 @@
+// Erledigte Arbeit (#801, PR 5, Entwurf 6 und 10.4): Art, Tag, Ort (Haus, Wohnung oder Gerät), bei Prüfung oder Wartung
+// an einem Gerät die Prüfpflicht, die sie erledigt (setzt deren letzte Prüfung), Ausführender, Beschreibung, Notiz und die
+// verknüpften Kostenpositionen. **Geld steht nie an der Arbeit** (E4): Der Betrag wird als Kostenposition erfasst (Seite
+// Kosten oder Beleg im Eingang) und hier nur verknüpft. Logik in workForm.ts. Beim Bearbeiten holt das Fenster die
+// Arbeit frisch und schickt den gezeigten Stand als `ifUnchanged` mit (Muster ReminderDrawer).
+import { useState } from 'react'
+import { api, errorText } from '../api'
+import { withProperty } from '../property'
+import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
+import type { CostItem, Equipment, Unit, WorkEntry } from '../../../shared/types.ts'
+import { useSaving } from '../useSaving'
+import {
+  WORK_KIND_OPTIONS, WORK_STALE_FIELDS, workBody, workCostChoices, workDeleteQuestion, workDutyOptions, workFormOf, workKindLabel, renewalHint, withKind, withPlace,
+  workPlaceOptions, type WorkField, type WorkPreset,
+} from '../workForm'
+import { isWorkKind } from '../../../shared/works.ts'
+import Drawer from './Drawer'
+import { useFormError } from './ErrorSummary'
+import { useConfirm, useToast } from './feedback'
+import Field from './Field'
+
+export const WORK_MONEY_HINT = 'Den Betrag erfassen Sie als Kostenposition auf der Seite Kosten oder über den Beleg im Eingang; hier verknüpfen Sie ihn nur. So zählt er einmal, in Abrechnung, Steuer und „Kosten je Wohnung“.'
+
+export default function WorkDrawer({ propertyId, work, preset, units, equipment, costItems, today, onSaved, onClose, onStale }: {
+  propertyId: string | null
+  work: WorkEntry | null
+  // Vorbelegung aus der Zeile, an der „Arbeit eintragen“ gewählt wurde
+  preset?: WorkPreset
+  units: readonly Pick<Unit, 'id' | 'name'>[]
+  equipment: readonly Equipment[]
+  costItems: readonly CostItem[]
+  today: string
+  onSaved: () => void
+  onClose: () => void
+  onStale?: () => void
+}) {
+  const [form, setForm] = useState(() => workFormOf(work, today, preset))
+  const seen = useSeenRecord(work?.id, work ? [work] : [], {
+    load: () => api<WorkEntry[]>(withProperty('/api/works', propertyId)),
+    adopt: (now) => setForm(workFormOf(now, today)),
+  })
+  const errors = useFormError<WorkField>()
+  const saving = useSaving()
+  const toast = useToast()
+  const confirm = useConfirm()
+  const creating = work === null
+  const places = workPlaceOptions(units, equipment, form.place)
+  const duties = workDutyOptions(equipment, form)
+  // Gespeicherte und angehakte Verknüpfungen bleiben stehen, auch abgewählt oder nach einem anderen Datum.
+  const costs = workCostChoices(costItems, form.doneOn, [...new Set([...(work?.costItemIds ?? []), ...form.costItemIds])])
+  const path = work ? `/api/works/${encodeURIComponent(work.id)}` : '/api/works'
+
+  async function submit() {
+    const result = workBody(form, today)
+    if ('problems' in result) {
+      errors.report(result.problems)
+      return
+    }
+    try {
+      await api(withProperty(path, propertyId), { method: creating ? 'POST' : 'PUT', body: JSON.stringify(creating ? result.body : { ...result.body, ...ifUnchanged(seen.current) }) })
+      toast(creating ? `${workKindLabel(result.body.kind)} eingetragen.` : `${workKindLabel(result.body.kind)} gespeichert.`)
+      onSaved()
+    } catch (e) {
+      errors.show(staleText(e, seen.current, WORK_STALE_FIELDS) ?? errorText(e))
+      if (isStale(e)) onStale?.()
+    }
+  }
+
+  async function remove() {
+    if (!work) return
+    const ok = await confirm({ title: `${workKindLabel(work.kind)} vom ${work.doneOn.split('-').reverse().join('.')} löschen?`, message: workDeleteQuestion(work), confirmLabel: 'Löschen', danger: true })
+    if (!ok) return
+    try {
+      await api(withProperty(path, propertyId), { method: 'DELETE' })
+      toast('Arbeit gelöscht.')
+      onSaved()
+    } catch (e) {
+      errors.show(errorText(e))
+    }
+  }
+
+  const toggleCost = (id: string, on: boolean) =>
+    setForm({ ...form, costItemIds: on ? [...form.costItemIds, id] : form.costItemIds.filter((c) => c !== id) })
+
+  return (
+    <Drawer open title={work ? 'Arbeit bearbeiten' : 'Arbeit eintragen'} width={560} onClose={onClose}
+      value={form} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
+      actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{creating ? 'Anlegen' : 'Speichern'}</button>}>
+      <div className="field-group">
+        <div className="field-grid">
+          <Field label="Art" required {...errors.field('kind')}>
+            <select value={form.kind} onChange={(e) => {
+              const v = e.target.value
+              if (v === '' || isWorkKind(v)) setForm(withKind(form, v))
+            }}>
+              <option value="">Bitte wählen …</option>
+              {WORK_KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Field>
+          <Field label="Am" required width="s" {...errors.field('doneOn')}>
+            <input type="date" value={form.doneOn} onChange={(e) => setForm({ ...form, doneOn: e.target.value })} />
+          </Field>
+        </div>
+        <Field label="Wo">
+          <select value={form.place} onChange={(e) => {
+            const v = places.find((o) => o.value === e.target.value)?.value
+            if (v !== undefined) setForm(withPlace(form, v))
+          }}>
+            {places.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </Field>
+        {renewalHint(form) && <p className="muted m-0">{renewalHint(form)}</p>}
+        {duties && (
+          <Field label="Erledigt die Prüfung" hint="Dann gilt dieser Tag als letzte Prüfung, und der nächste Termin rückt weiter.">
+            <select value={form.dutyKey} onChange={(e) => {
+              const v = duties.find((o) => o.value === e.target.value)?.value
+              if (v !== undefined) setForm({ ...form, dutyKey: v })
+            }}>
+              {duties.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Field>
+        )}
+        <Field label="Ausgeführt von" {...errors.field('contractor')} hint="Leer heißt: der Rechnungssteller der verknüpften Kosten.">
+          <input value={form.contractor} onChange={(e) => setForm({ ...form, contractor: e.target.value })} />
+        </Field>
+        <label className="checkline">
+          <input type="checkbox" checked={form.byCommunity} onChange={(e) => setForm({ ...form, byCommunity: e.target.checked })} />
+          {' '}Durch die Gemeinschaft der Eigentümer veranlasst
+        </label>
+        <Field label="Was wurde gemacht" {...errors.field('description')}>
+          <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        </Field>
+        <fieldset className="field-group">
+          <legend>Kosten</legend>
+          <p className="muted m-0">{WORK_MONEY_HINT}</p>
+          {costs.length === 0
+            ? <p className="muted m-0">Keine Kostenposition in diesem Objekt um das Jahr der Arbeit.</p>
+            : costs.map((c) => (
+              <label key={c.id} className="checkline">
+                <input type="checkbox" checked={form.costItemIds.includes(c.id)} onChange={(e) => toggleCost(c.id, e.target.checked)} />
+                {' '}{c.label}
+              </label>
+            ))}
+        </fieldset>
+        <Field label="Notiz" {...errors.field('note')}>
+          <textarea rows={3} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+        </Field>
+        {!creating && (
+          <div className="flex gap-2">
+            <button type="button" className="btn ghost danger-ghost ml-auto" disabled={saving.busy} onClick={() => void saving.run(remove)}>Arbeit löschen …</button>
+          </div>
+        )}
+      </div>
+    </Drawer>
+  )
+}

@@ -35,6 +35,7 @@ import { currentDescription, RENAMED_SENTENCES } from '../journalRoutes.ts'
 import { periodLabel, periodOfKey } from '../../../shared/period.ts'
 import { monthName } from '../../../shared/monthlyInfo.ts'
 import type { PeriodRules } from '../../../shared/types.ts'
+import { isWorkKind, WORK_KIND_LABELS } from '../../../shared/works.ts'
 
 export { isJournalKind, JOURNAL_KINDS, type JournalKind }
 
@@ -89,12 +90,21 @@ export function journalSchema(connection: Pick<Connection, 'rows'>): JournalSche
       .filter((row) => Number(row[5]) > 0)
       .sort((a, b) => Number(a[5]) - Number(b[5]))
       .map((row) => String(row[1]))
-    const parents = connection
-      .rows(`PRAGMA foreign_key_list(${quoteId(name)})`)
-      .map((row) => ({ table: String(row[2]), column: String(row[3]), to: String(row[4]) }))
+    const parents = [
+      ...connection
+        .rows(`PRAGMA foreign_key_list(${quoteId(name)})`)
+        .map((row) => ({ table: String(row[2]), column: String(row[3]), to: String(row[4]) })),
+      ...(UNCONSTRAINED_PARENTS[name] ?? []),
+    ]
     schema.set(name, { name, columns, key, parents })
   }
   return schema
+}
+
+// Verweise ohne Fremdschlüssel, die der Verlauf trotzdem mit Namen zeigt und dem Objekt zuordnet (#801, PR 5, Schritt
+// 0120: `documents.equipment_id` und `work_id`; das Repository leert sie selbst).
+const UNCONSTRAINED_PARENTS: Record<string, { table: string, column: string, to: string }[]> = {
+  documents: [{ table: 'equipment', column: 'equipment_id', to: 'id' }, { table: 'works', column: 'work_id', to: 'id' }],
 }
 
 // Ein Wert für `json_object`. Ein BLOB lässt sich dort nicht ablegen („JSON cannot hold BLOB values“),
@@ -550,6 +560,8 @@ const LABEL: Record<string, (row: Image) => string | null> = {
   documents: (r) => text(r.title),
   equipment: (r) => text(r.label),
   custom_reminders: (r) => text(r.title),
+  // Ohne Beschreibung die Art und der Tag, deutsch wie überall in der Oberfläche
+  works: (r) => text(r.description) ?? workDayLabel(r.kind, r.done_on),
 }
 
 // Eine aufgeteilte Rechnung (#455) hat keine eigene Bezeichnung: Sie heißt wie einer ihrer Teile, gesucht zuerst in der
@@ -573,6 +585,11 @@ function text(value: unknown): string | null {
 const euroText = (cents: unknown): string | null =>
   typeof cents === 'number' ? `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : null
 const dayText = (day: unknown): string | null => (typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? `${day.slice(8, 10)}.${day.slice(5, 7)}.${day.slice(0, 4)}` : null)
+function workDayLabel(kind: unknown, day: unknown): string | null {
+  const when = dayText(day)
+  if (when === null) return null
+  return `${isWorkKind(kind) ? WORK_KIND_LABELS[kind] : 'Arbeit'} vom ${when}`
+}
 const joined = (parts: (string | null)[]): string | null => {
   const shown = parts.filter((p): p is string => p !== null)
   return shown.length > 0 ? shown.join(', ') : null
@@ -642,7 +659,7 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   co2_statements: 'heating', co2_tenant_reliefs: 'heating', co2_refunds: 'heating', heating_monthly_info: 'heating',
   uploads: 'receipts', assessments: 'receipts', assessment_lines: 'receipts',
   documents: 'documents',
-  equipment: 'equipment', equipment_duty_settings: 'equipment',
+  equipment: 'equipment', equipment_duty_settings: 'equipment', works: 'equipment', work_cost_items: 'equipment',
   custom_reminders: 'reminders',
   closed_settlements: 'settlements', closed_settlement_history: 'settlements', closed_heating_settlements: 'settlements',
   closed_heating_settlement_history: 'settlements', letter_texts: 'settlements', property_letter_texts: 'settlements',

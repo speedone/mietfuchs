@@ -364,6 +364,8 @@ describe('S6: Kontrast der Farbtöne', () => {
       const t = (n: string) => tokenOr(body, n)
       expect(ratio(t('muted'), t('card')), 'Schrift der leeren Kachel').toBeGreaterThanOrEqual(4.5)
       expect(ratio(t('chart-prev'), t('card')), 'Vorjahresbalken und Legende').toBeGreaterThanOrEqual(3)
+      // E29: die Reihen des Grafik-Bausteins (Chart.tsx) als grafische Objekte gegen die Karte
+      for (const n of ['chart-1', 'chart-2', 'chart-3', 'chart-4']) expect(ratio(t(n), t('card')), `--${n} auf der Karte`).toBeGreaterThanOrEqual(3)
       expect(css).toMatch(/\.rent-month\.none \{ color: var\(--muted\); \}/)
       expect(css).toMatch(/\.bar\.prev, \.bar-key\.prev \{ background: var\(--chart-prev\); \}/)
     })
@@ -794,7 +796,8 @@ test('S22: Navigationseinträge stehen nur in nav.ts', () => {
 // hatten fünf Seiten eine eigene Jahresauswahl und der Ordner der Seite Belege eine eigene für Objekt und Jahr. Verboten sind
 // deshalb außerhalb von App.tsx die Bausteine der Seitenleiste und jedes `<select>`, das Objekte oder Jahre bzw.
 // Zeiträume anbietet oder damit umschaltet. Erlaubt sind andere Größen, jede mit Grund in der Liste:
-// - das Kalenderjahr von Mietkonto und Steuer bei abweichendem Zeitraum, nur über `CalendarYearSelect`;
+// - das Kalenderjahr von Mietkonto, Steuer und „Kosten je Wohnung“ (#801, Jahr der Zahlung wie die Steuer) bei
+//   abweichendem Zeitraum, nur über `CalendarYearSelect`;
 // - die Heizperiode (HeatingPeriodSelect), eine Eigenschaft der Heizanlage und keine Wahl des Zeitraums;
 // - die Eigenschaften eines Belegs bzw. einer Position, die unten mit Beschriftung stehen.
 // Grenze: Erkannt wird am Quelltext, also an den üblichen Namen; ein `<select>` mit umbenannten Variablen ginge
@@ -805,7 +808,7 @@ const SIDEBAR_SWITCHERS: Array<[RegExp, Set<string>]> = [
   [/<(?:PeriodSelect|PeriodSelectView|PropertySwitcher)\b/, new Set(['./App.tsx', './components/PeriodSelect.tsx', './pages/Muster.tsx'])],
   // Die Musterseite zeigt den Baustein mit festen Wohnungen; sie wählt weder Objekt noch Zeitraum
   [/<Switcher\b/, new Set(['./components/PeriodSelect.tsx', './property.tsx', './pages/Muster.tsx'])],
-  [/<CalendarYearSelect\b/, new Set(['./pages/Mietkonto.tsx', './pages/Steuer.tsx'])],
+  [/<CalendarYearSelect\b/, new Set(['./pages/Mietkonto.tsx', './pages/Steuer.tsx', './pages/WartungKosten.tsx'])],
 ]
 const PERIOD_OR_PROPERTY = /\bproperties\.map\b|\bswitch(?:Period|Property|Year)\b|\bcalendarYearOptions\b|\byearOptions\b|\byears\.map\b|\b(?:view|period)\.options\b/
 const S18_EXCEPTIONS: Array<[file: string, label: string, reason: string]> = [

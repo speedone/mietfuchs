@@ -346,6 +346,13 @@ const OWN_CHECK_MESSAGES: Readonly<Record<string, string>> = {
   custom_reminders_done_on_valid: 'Der Tag des Erledigens ist kein Datum in der Form JJJJ-MM-TT.',
   custom_reminders_scope_valid: 'Ein Termin für alle Objekte gehört zu keiner Wohnung und keinem Gerät.',
   custom_reminders_done_valid: 'Ein wiederkehrender Termin wird nicht als erledigt abgelegt, er rückt weiter.',
+  works_kind_known: 'Bitte wählen Sie die Art der Arbeit aus der Liste.',
+  works_done_on_valid: 'Das Datum der Arbeit ist kein Tag in der Form JJJJ-MM-TT. Bitte wählen Sie es im Kalender.',
+  works_duty_valid: 'Eine Prüfpflicht erledigt nur eine Prüfung oder Wartung.',
+  works_contractor_valid: 'Der Ausführende ist länger als 120 Zeichen.',
+  works_by_community_known: '„Durch die Gemeinschaft“ ist ja oder nein.',
+  works_description_valid: 'Die Beschreibung der Arbeit ist länger als 500 Zeichen.',
+  works_note_valid: 'Die Notiz der Arbeit ist länger als 2.000 Zeichen.',
   co2_refunds_half_split_valid: 'Der Tag, ab dem § 5a CO2KostAufG gilt, ist kein Datum in der Form JJJJ-MM-TT. Bitte wählen Sie ihn im Kalender.',
 }
 

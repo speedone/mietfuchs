@@ -3,8 +3,13 @@
 // erst auf Wunsch da. Unter jeder Wohnung die Zähler zur Ansicht (sie werden auf der Seite Zähler gepflegt). Logik in
 // equipmentForm.ts. Der Reiter „Prüfungen“ (PR 4, WartungPruefungen.tsx) zeigt Prüfpflichten und eigene Termine; beide
 // Reiter bleiben eingehängt (Muster der Seite Belege), ein Sprung aus „Demnächst fällig“ wechselt in „Prüfungen“.
+// PR 5: Reiter „Arbeiten“ (WartungArbeiten.tsx) und „Kosten je Wohnung“ (WartungKosten.tsx); an jeder Gerätezeile und
+// jeder Prüfung „Arbeit eintragen“ und „Dokument ablegen“ (E27). Das Fenster „Arbeit“ hält diese Seite für alle Wege.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { api, errorText } from '../api'
+import DocumentDrawer from '../components/DocumentDrawer'
+import WorkDrawer from '../components/WorkDrawer'
+import { equipmentSubjectOptions, subjectOptions, workSubjectOptions } from '../documentForm'
 import { ActionMenu } from '../components/ActionMenu'
 import Card from '../components/Card'
 import EmptyState from '../components/EmptyState'
@@ -22,24 +27,30 @@ import { localToday } from '../periodForm'
 import { useOptionalProperty, withProperty } from '../property'
 import { isRemoved } from '../../../shared/equipment.ts'
 import { kindSpec } from '../../../shared/maintenance/catalog.ts'
-import type { Equipment, HeatingPlant, Meter } from '../../../shared/types.ts'
+import type { CostItem, Equipment, HeatingPlant, Meter, WorkEntry } from '../../../shared/types.ts'
+import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import { METER_TYPE_LABELS, type Tenancy, type Unit } from '../types'
 import { useLoad } from '../useLoad'
 import { useSaving } from '../useSaving'
 import type { JumpTarget } from '../focus'
+import type { WorkPreset } from '../workForm'
+import WartungArbeiten from './WartungArbeiten'
+import WartungKosten from './WartungKosten'
 import WartungPruefungen, { type WartungFocus } from './WartungPruefungen'
 
-type View = 'ausstattung' | 'pruefungen'
-const VIEWS: readonly View[] = ['ausstattung', 'pruefungen']
-const VIEW_LABELS: Readonly<Record<View, string>> = { ausstattung: 'Ausstattung', pruefungen: 'Prüfungen' }
+type View = 'ausstattung' | 'pruefungen' | 'arbeiten' | 'kosten'
+const VIEWS: readonly View[] = ['ausstattung', 'pruefungen', 'arbeiten', 'kosten']
+const VIEW_LABELS: Readonly<Record<View, string>> = { ausstattung: 'Ausstattung', pruefungen: 'Prüfungen', arbeiten: 'Arbeiten', kosten: 'Kosten je Wohnung' }
 
 type Editing =
   | { kind: 'new'; unitId: string | null }
   | { kind: 'edit'; eq: Equipment; removeOn?: string }
   | { kind: 'renew'; eq: Equipment }
   | { kind: 'smoke' }
+  | { kind: 'work'; work: WorkEntry | null; preset?: WorkPreset }
+  | { kind: 'document'; subject: string }
 
-type RowAction = 'renew' | 'remove' | 'delete'
+type RowAction = 'work' | 'document' | 'renew' | 'remove' | 'delete'
 
 export default function Wartung({ units, tenancies, plants, focus, onFocusDone }: {
   units: Unit[] | null
@@ -62,7 +73,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone }
     onFocusDone?.()
   }, [focus, onFocusDone])
   const jumpDone = useCallback(() => setJump(null), [])
-  const tabs = useRef<Record<View, HTMLButtonElement | null>>({ ausstattung: null, pruefungen: null })
+  const tabs = useRef<Record<View, HTMLButtonElement | null>>({ ausstattung: null, pruefungen: null, arbeiten: null, kosten: null })
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return
     e.preventDefault()
@@ -75,6 +86,8 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone }
   const propertyId = property?.id ?? null
   const [all, setAll] = useState<Equipment[]>([])
   const [meters, setMeters] = useState<Meter[]>([])
+  const [works, setWorks] = useState<WorkEntry[]>([])
+  const [costItems, setCostItems] = useState<CostItem[]>([])
   const [editing, setEditing] = useState<Editing | null>(null)
   const [withRemoved, setWithRemoved] = useState(false)
   const confirm = useConfirm()
@@ -83,13 +96,17 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone }
   const today = localToday()
 
   const fetchAll = useCallback(async (signal: AbortSignal) => {
-    const [eqs, ms] = await Promise.all([
+    const [eqs, ms, ws, cs] = await Promise.all([
       api<Equipment[]>(withProperty('/api/equipment', propertyId), { signal }),
       api<Meter[]>(withProperty('/api/meters', propertyId), { signal }),
+      api<WorkEntry[]>(withProperty('/api/works', propertyId), { signal }),
+      api<CostItem[]>(withProperty('/api/costItems', propertyId), { signal }),
     ])
     if (signal.aborted) return
     setAll(eqs)
     setMeters(ms)
+    setWorks(ws)
+    setCostItems(cs)
   }, [propertyId])
   const { state, retry, reload } = useLoad(fetchAll)
 
@@ -117,7 +134,9 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone }
   }
 
   const choose = (eq: Equipment, action: RowAction) => {
-    if (action === 'renew') setEditing({ kind: 'renew', eq })
+    if (action === 'work') setEditing({ kind: 'work', work: null, preset: { place: `equipment:${eq.id}` } })
+    else if (action === 'document') setEditing({ kind: 'document', subject: `e:${eq.id}` })
+    else if (action === 'renew') setEditing({ kind: 'renew', eq })
     else if (action === 'remove') setEditing({ kind: 'edit', eq, removeOn: today.split('-').reverse().join('.') })
     else void saving.run(() => remove(eq))
   }
@@ -127,6 +146,8 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone }
     const replaced = all.some((e) => e.replacesId === eq.id)
     const reason = replaced ? 'Schon erneuert; das neue Gerät steht in der Liste.' : gone ? 'Schon ausgebaut.' : null
     return [
+      { id: 'work' as const, label: 'Arbeit eintragen', reason: null },
+      { id: 'document' as const, label: 'Dokument ablegen', reason: null },
       { id: 'renew' as const, label: 'Erneuern', reason },
       { id: 'remove' as const, label: 'Ausbauen', reason },
       { id: 'delete' as const, label: 'Löschen …', reason: null, danger: true },
@@ -134,18 +155,31 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone }
   }
 
   const add = (unitId: string | null) => setEditing({ kind: 'new', unitId })
+  const addWork = () => setEditing({ kind: 'work', work: null })
+  // Aus einer Prüfung: Gerät und Pflicht vorbelegt, Art „Prüfung“.
+  const workForDuty = (item: DutyListItem) => {
+    if (item.equipmentId) setEditing({ kind: 'work', work: null, preset: { place: `equipment:${item.equipmentId}`, dutyKey: item.dutyKey } })
+  }
+  const documentForDuty = (item: DutyListItem) => {
+    if (item.equipmentId) setEditing({ kind: 'document', subject: `e:${item.equipmentId}` })
+  }
+  const documentSubjects = (chosen: string) => [
+    ...subjectOptions(property?.name ?? '', ownUnits, ownTenancies),
+    ...equipmentSubjectOptions(ownUnits, all, chosen),
+    ...workSubjectOptions(ownUnits, all, works),
+  ]
 
   return (
     <>
       <PageHeader title="Ausstattung & Wartung" context="property"
         subtitle="Was in Haus und Wohnungen eingebaut ist, seit wann, wem es gehört, und welche Prüfungen anstehen."
-        actions={view === 'ausstattung' && (
+        actions={view === 'ausstattung' ? (
           <>
             <button className="btn" onClick={() => add(null)}>+ Gerät anlegen</button>
             {dwellings.length > 0 && <button className="btn secondary" onClick={() => setEditing({ kind: 'smoke' })}>+ Rauchwarnmelder für alle Wohnungen anlegen</button>}
           </>
-        )} />
-      <div role="tablist" aria-label="Ansicht von Ausstattung und Wartung" className="flex gap-1 border-b border-line mb-4 no-print" onKeyDown={onKey}>
+        ) : view === 'arbeiten' && <button className="btn" onClick={addWork}>+ Arbeit anlegen</button>} />
+      <div role="tablist" aria-label="Ansicht von Ausstattung und Wartung" className="flex flex-wrap gap-1 border-b border-line mb-4 no-print" onKeyDown={onKey}>
         {VIEWS.map((v) => (
           <button key={v} ref={(el) => { tabs.current[v] = el }} type="button" role="tab" id={`wartung-tab-${v}`} aria-controls={`wartung-${v}`}
             aria-selected={view === v} tabIndex={view === v ? 0 : -1} onClick={() => setView(v)}
@@ -156,7 +190,16 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone }
       </div>
       <div role="tabpanel" id="wartung-pruefungen" aria-labelledby="wartung-tab-pruefungen" hidden={view !== 'pruefungen'} tabIndex={0}>
         <WartungPruefungen propertyId={propertyId} units={ownUnits} equipment={all} multipleProperties={multipleProperties}
-          stamp={stamp} focus={jump} onFocusDone={jumpDone} />
+          stamp={stamp} focus={jump} onFocusDone={jumpDone} onWork={workForDuty} onDocument={documentForDuty} />
+      </div>
+      <div role="tabpanel" id="wartung-arbeiten" aria-labelledby="wartung-tab-arbeiten" hidden={view !== 'arbeiten'} tabIndex={0}>
+        <LoadGate state={state} retry={retry} what="die Arbeiten">
+          <WartungArbeiten works={works} units={ownUnits} equipment={all} costItems={costItems} onNew={addWork}
+            onEdit={(work) => setEditing({ kind: 'work', work })} onDocument={(work) => setEditing({ kind: 'document', subject: `w:${work.id}` })} />
+        </LoadGate>
+      </div>
+      <div role="tabpanel" id="wartung-kosten" aria-labelledby="wartung-tab-kosten" hidden={view !== 'kosten'} tabIndex={0}>
+        {view === 'kosten' && <WartungKosten propertyId={propertyId} stamp={stamp} />}
       </div>
       <div role="tabpanel" id="wartung-ausstattung" aria-labelledby="wartung-tab-ausstattung" hidden={view !== 'ausstattung'} tabIndex={0}>
       <LoadGate state={state} retry={retry} what="die Ausstattung">
@@ -233,6 +276,14 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone }
       )}
       {editing?.kind === 'renew' && (
         <RenewEquipmentDrawer key={editing.eq.id} propertyId={propertyId} eq={editing.eq} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
+      )}
+      {editing?.kind === 'work' && (
+        <WorkDrawer key={editing.work?.id ?? 'new'} propertyId={propertyId} work={editing.work} preset={editing.preset} units={ownUnits} equipment={all}
+          costItems={costItems} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
+      )}
+      {editing?.kind === 'document' && (
+        <DocumentDrawer propertyId={propertyId} subjects={documentSubjects(editing.subject)} subject={editing.subject} today={today}
+          onClose={() => setEditing(null)} onSaved={() => setEditing(null)} />
       )}
       {editing?.kind === 'smoke' && (
         <SmokeAlarmsDrawer propertyId={propertyId} state={property?.state} units={dwellings} today={today} onClose={() => setEditing(null)} onSaved={done} />

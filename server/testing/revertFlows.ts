@@ -72,6 +72,7 @@ let rentAnswerTurn = 0
 let documentTurn = 0
 let equipmentTurn = 0
 let reminderTurn = 0
+let workTurn = 0
 // Ein Entwurf einer Mieterhöhung am ersten laufenden Mietverhältnis (Schritte oben), oder `null`. Ohne `ctx.rng` (siehe oben).
 async function rentIncreaseDraft(ctx: Ctx): Promise<(Row & { token: string; createdOn: string }) | null> {
   const t = ctx.tenancies.find((x) => x.end == null && typeof x.start === 'string')
@@ -450,6 +451,29 @@ export const STEPS: readonly Step[] = [
         await send(ctx.s, 'POST', `/api/custom-reminders/${all.id}/done`, {})
         if (reminderTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/custom-reminders/${all.id}`)
       }
+    },
+  },
+  // Erledigte Arbeiten (#801, PR 5): eine Wartung mit Pflicht am Gerät, verknüpft mit einer Kostenposition desselben
+  // Objekts, ein Dokument an der Arbeit, ändern, löschen. Nur im festen Teil wie die Ausstattung.
+  {
+    name: 'Arbeit eintragen, ändern, löschen',
+    routes: ['POST /api/works', 'PUT /api/works/:id', 'DELETE /api/works/:id'],
+    fixedOnly: true,
+    run: async (ctx) => {
+      const u = ctx.units[0]
+      if (!u) return
+      workTurn += 1
+      const property = String(u.propertyId)
+      const alarm = await json<Row>(await send(ctx.s, 'POST', `/api/equipment?property=${property}`, { unitId: u.id, kind: 'smokeAlarm', quantity: 1, installedOn: '2020' }))
+      const cost = ctx.costItems.find((c) => c.propertyId === u.propertyId)
+      const work = await json<Row>(await send(ctx.s, 'POST', `/api/works?property=${property}`, {
+        equipmentId: alarm?.id ?? null, unitId: alarm ? null : u.id, kind: alarm ? 'maintenance' : 'repair', dutyKey: alarm ? 'smokeAlarm.inspection' : null,
+        doneOn: '2024-02-10', contractor: `Firma ${workTurn}`, costItemIds: cost ? [cost.id] : [],
+      }))
+      if (!work) return
+      await send(ctx.s, 'POST', `/api/documents?property=${property}`, { kind: 'notiz', date: '2024-02-10', text: 'Protokoll', workId: work.id })
+      await send(ctx.s, 'PUT', `/api/works/${work.id}`, { note: 'Notiz', costItemIds: [] })
+      if (workTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/works/${work.id}`)
     },
   },
   {

@@ -153,6 +153,18 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Eintrag; ändert sich die Ausstattung, lädt der Reiter neu (`stamp`). In der Übersicht über alle Objekte steht ein Termin
   für alle Objekte einmal („Alle Objekte“) und öffnet sich im gewählten Objekt. Tests: dutyView.test.ts, dutyForm.test.ts,
   pages/wartungPruefungen.test.tsx.
+  **Reiter „Arbeiten“ und „Kosten je Wohnung“** (PR 5, [WartungArbeiten.tsx](src/pages/WartungArbeiten.tsx),
+  [WartungKosten.tsx](src/pages/WartungKosten.tsx), Logik in [workForm.ts](src/workForm.ts)): Arbeiten und
+  Kostenpositionen lädt die Seite mit der Ausstattung; das Fenster „Arbeit“ ([WorkDrawer.tsx](src/components/WorkDrawer.tsx),
+  frisch geholt, `ifUnchanged`) hält die Seite für alle Wege: „+ Arbeit anlegen“, ✎ in der Liste, „Arbeit eintragen“ im
+  Menü „Mehr“ jeder Gerätezeile (Ort vorbelegt) und jeder Prüfung (`DutyGroupCard` mit `onWork`/`onDocument`; Gerät,
+  Pflicht und Art „Prüfung“ vorbelegt). **Kein Betrag im Fenster**: Es verknüpft Kostenpositionen des Objekts um das Jahr
+  der Arbeit (`workCostChoices`) und sagt, dass der Betrag auf der Seite Kosten oder über den Beleg entsteht. „Dokument
+  ablegen“ öffnet DocumentDrawer mit dem Gerät als Bezug (`equipmentSubjectOptions`, Wert `e:<Gerät>`). „Kosten je
+  Wohnung“ lädt `GET /api/costs-by-unit` für das Kalenderjahr (`CalendarYearSelect`, Ausnahme in S18 wie Mietkonto und
+  Steuer), zeigt `Chart` gestapelt (Betriebskosten, Erhaltung) mit seiner Tabelle, die Positionen je Einheit unter
+  `<details>` und „Als CSV exportieren“; gerechnet wird nichts. Eine Jahresauswahl in der Liste der Arbeiten gibt es
+  nicht (S18). Tests: workForm.test.ts, pages/wartungArbeiten.test.tsx.
 - **Seite „Kontoauszug“** (#188, [pages/Kontoauszug.tsx](src/pages/Kontoauszug.tsx), Logik in [bankView.ts](src/bankView.ts)):
   unabhängig vom gewählten Objekt (`context="none"`), denn ein Konto empfängt Mieten mehrerer Häuser; die
   Mietverhältnisse aller Objekte liefert `GET /api/bank/tenancies`. Einlesen im Seitenfenster
@@ -1243,4 +1255,12 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
 - **Musterseite** ([pages/Muster.tsx](src/pages/Muster.tsx)) unter `?muster`, dunkel `?muster=dunkel`: alle
   Bausteine mit festen Werten, ohne Server und ohne Navigation. Browserlauf und `npm run screenshots`
   nehmen sie mit (scripts/CLAUDE.md). Wer einen Baustein ändert oder einen neuen baut, ergänzt ihn dort.
+- **Grafiken** (#801, E29): Für Grafiken gibt es nur den Baustein [components/Chart.tsx](src/components/Chart.tsx), ein
+  eigenes SVG ohne Bibliothek: Balken gruppiert oder gestapelt (`kind` `grouped`/`stacked`) und Linie (`line`), Werte in
+  Cent, Achse über `format` (Vorgabe `fmtEuro`). Darunter steht **immer** eine Tabelle derselben Zahlen (`stacked`, gestapelt
+  mit Summenspalte); sie trägt die Aussage für Vorleser, Druck und schmale Bildschirme, das SVG hat `role="img"` mit Titel
+  und kurzer Zusammenfassung. Farben nur `--chart-1` bis `--chart-4` (hell und dunkel, S6 rechnet 3:1 gegen die Karte),
+  Achsen und Balken `crispEdges`, gedruckt hell wie alles. Lange Beschriftungen kürzt `fitLabel` (voller Text im
+  `<title>`), die Grafik skaliert über `viewBox` bis 266 px. Wer später eine Bibliothek will, setzt sie hinter dieselbe
+  Schnittstelle (`ChartProps`), ohne die Seiten zu ändern. Tests: Chart.test.tsx; Beispiel auf der Musterseite.
 - **Paragrafen** frei stehend mit Leerzeichen („§ 556 BGB“), Feldnamen wie „§35a-Lohn“ bleiben (S29).

@@ -1752,6 +1752,59 @@ export type CustomReminder = {
   doneOn: string | null
 }
 
+// Eine erledigte Arbeit (#801, PR 5, Entwurf 2026-12-04-wartung-design.md, 6): am Haus (`unitId` und `equipmentId`
+// null), an einer Wohnung oder an einem Gerät. **Kein Betrag** (Entwurf 6.2, E4): Geld steht nur an den verknüpften
+// Kostenpositionen (`WorkEntry.costItemIds`, Tabelle `work_cost_items`). `dutyKey` nur bei Prüfung und Wartung an einem
+// Gerät: die Prüfpflicht, die sie erledigt (setzt deren letzte Prüfung, Entwurf 6.4). `contractor`: wer sie ausgeführt
+// hat; fehlt er, zeigt die Oberfläche den Rechnungssteller der Positionen. `byCommunity`: durch die Gemeinschaft der
+// Eigentümer (vermietete Eigentumswohnung, Entwurf 5.4).
+export type WorkKind = 'inspection' | 'maintenance' | 'repair' | 'renewal' | 'installation' | 'other'
+export type Work = {
+  id: string
+  propertyId: string
+  unitId: string | null
+  equipmentId: string | null
+  dutyKey: string | null
+  kind: WorkKind
+  doneOn: string
+  contractor: string | null
+  byCommunity: boolean
+  description: string | null
+  note: string | null
+}
+// Die Arbeit, wie die Routen sie liefern: mit den Kennungen der verknüpften Kostenpositionen.
+export type WorkEntry = Work & { costItemIds: string[] }
+
+// Kosten je Wohnung (#801, PR 5, Entwurf 6.5, E11): je Wohnung bzw. „Ganzes Haus“ (`unitId` null) die im Steuerjahr
+// abgeflossenen Beträge aus der Steuerübersicht, getrennt nach Betriebskosten und Erhaltung („Nicht umlagefähig“,
+// „Entnahme Erhaltungsrücklage“), davon aus Arbeiten. Die Summe aller Zeilen ist die Bruttosumme der Positionen der
+// Steuerübersicht (`totalCents`), vor Eigennutzung und vor der Verteilung nach § 82b EStDV.
+export type CostsByUnitItem = {
+  costItemId: string
+  category: string
+  description: string
+  vendor: string | null
+  invoiceFile: string | null
+  amountCents: number
+  maintenance: boolean
+  // Die Arbeiten, auf die die Position verweist (Datum, Art, Ausführender)
+  works: { id: string; doneOn: string; kind: WorkKind; contractor: string | null }[]
+}
+export type CostsByUnitRow = {
+  unitId: string | null
+  name: string
+  runningCents: number
+  maintenanceCents: number
+  fromWorksCents: number
+  totalCents: number
+  items: CostsByUnitItem[]
+}
+export type CostsByUnit = {
+  year: number
+  rows: CostsByUnitRow[]
+  totalCents: number
+}
+
 // Ein Wert aus dem Rechtsregister (shared/law/), wie ihn JSON speichern kann.
 export type LawValue = number | string | boolean | null | readonly LawValue[] | { readonly [key: string]: LawValue }
 // Ein Rechtswert, mit dem eine Abrechnung gerechnet hat (Heizung PR 1, Entwurf 4.4). `text` ist
@@ -2540,6 +2593,11 @@ export type StoredDocument = {
   retainRule: string | null
   inTaxZip: boolean
   createdAt: string
+  // Gerät oder Arbeit, an dem das Dokument hängt (#801, PR 5): Nachweis einer Prüfung, Foto, Rechnungskopie. Ohne
+  // Fremdschlüssel (Schritt 0120): Das Repository leert beide, wenn Gerät, Arbeit oder Wohnung gelöscht werden; das
+  // Dokument bleibt an Wohnung bzw. Objekt, `subjectLabel` nennt den Bezug weiter.
+  equipmentId: string | null
+  workId: string | null
 }
 
 // Was ein Beleg mit der Belegbuchung (#170) zu tun hat: an welchen Positionen er über gebuchte
@@ -2575,6 +2633,8 @@ export type UnitDependents = {
   equipment: number
   // Eigene Termine an der Wohnung (#801, PR 4); sie fallen mit der Wohnung weg.
   reminders: number
+  // Erledigte Arbeiten an der Wohnung (#801, PR 5); sie fallen mit der Wohnung weg, ihre Kostenpositionen bleiben.
+  works: number
 }
 
 // Was die Oberfläche aus einer KI-Belegauswertung bekommt: das Ergebnis, nicht die rohe Antwort

@@ -1066,7 +1066,7 @@ Cockpit und Hinweis der Steuer.
 ## Ausstattung (#801)
 
 Entwurf: Abschnitte 5, 9 und 10 von docs/superpowers/specs/2026-12-04-wartung-design.md (PR 3 Ausstattung, PR 4 Prüfungen
-und Termine; erledigte Arbeiten folgen). Regeln, die Server und Oberfläche teilen (Arten, Ort je Art, Fragen je Art, Teildatum), in
+und Termine, PR 5 Arbeiten und Kosten je Wohnung). Regeln, die Server und Oberfläche teilen (Arten, Ort je Art, Fragen je Art, Teildatum), in
 [shared/equipment.ts](../../shared/equipment.ts); Zeilen und Prüfungen in [db/equipment.ts](db/equipment.ts); Oberfläche
 client/src/equipmentForm.ts, pages/Wartung.tsx, components/EquipmentDrawer.tsx, RenewEquipmentDrawer.tsx,
 SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
@@ -1099,6 +1099,30 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   (`nextReminderDue`: ein kürzerer Monat nimmt seinen letzten Tag, danach zurück zum Ankertag); `POST …/:id/done` rückt
   weiter oder schließt einen einmaligen Termin. Routen `GET/POST /api/custom-reminders`, `PUT/DELETE …/:id`. Journal,
   Rücksprung und Backup kennen beide Tabellen. Tests: api-pruefungen.test.ts, pruefungen.test.ts.
+- **Arbeiten** (PR 5, Entwurf 6; [db/works.ts](db/works.ts), shared/works.ts, Tabellen in db/CLAUDE.md): erledigte
+  Prüfung, Wartung, Reparatur, Erneuerung, Einbau oder Sonstiges am Haus, an einer Wohnung oder an einem Gerät (das Gerät
+  bestimmt die Wohnung), mit Tag (nicht in der Zukunft), Ausführendem, „durch die Gemeinschaft“, Beschreibung und Notiz.
+  **Geld steht nie an der Arbeit** (E4): Sie verknüpft bestehende Kostenpositionen desselben Objekts
+  (`work_cost_items`); gebucht wird weiter nur über Kosten und Belege, nie ein zweites Mal. Ein „Kosten buchen mit
+  Aufteilen“ aus der Arbeit (Entwurf 6.3) gibt es nicht. Routen `GET/POST /api/works`, `PUT/DELETE /api/works/:id` (PUT
+  mit `ifUnchanged`, in `RECORD_ROUTES`). **Prüfpflicht**: `dutyKey` nur bei Prüfung oder Wartung an einem Gerät, nur
+  eine Pflicht seiner Art (`kindSpec`); `workDoneOf` liefert je Gerät und Pflicht die Tage, `mergeDone` (duties.ts)
+  nimmt den späteren aus Einstellung und Arbeit, am selben Tag die Einstellung samt Fälligkeitsmonat. Gelöscht gilt
+  wieder die vorige Angabe. Löschen einer Arbeit leert den Verweis ihrer Dokumente. Eine Wohnung mit Arbeiten lässt sich
+  nicht in ein anderes Objekt verschieben (`guardUnit`), gelöscht fallen ihre Arbeiten mit (die Rückfrage nennt sie,
+  `unitDependents.works`); ein Objekt mit Arbeiten lässt sich nicht löschen (`propertyContents`). Tests: api-arbeiten.test.ts.
+- **Dokumente am Gerät und an der Arbeit** (PR 5, E27): `POST /api/documents` nimmt `equipmentId` oder `workId`
+  (`resolveSubject`: die Arbeit bestimmt Gerät und Wohnung, das Gerät die Wohnung; zusammen mit einem Mietverhältnis
+  400), der Bezug in Worten nennt Gerät bzw. Art und Tag der Arbeit. `GET /api/documents` filtert mit `equipment=` und
+  `work=`. Die Oberfläche bietet es an jeder Gerätezeile und Prüfung („Dokument ablegen“).
+- **Kosten je Wohnung** (PR 5, Entwurf 6.5, E11, E19; [costsByUnit.ts](costsByUnit.ts)):
+  `GET /api/costs-by-unit?year=&property=` und mit `format=csv` die Datei „Kosten je Wohnung JJJJ.csv“ (Kopfzeile in
+  der Kompatibilitätszusage, docs/daten-backup.md). **Keine eigene Regel**: Betrag und Jahr je Position aus
+  `taxReportOf` (Jahr der Zahlung, `amountCents` vor Eigennutzung und § 82b EStDV), ohne Zuführung zur
+  Erhaltungsrücklage und ohne abgeleitete Zeilen. Zugeordnet wird einer Wohnung nur, was allein sie betrifft
+  (`taxUnits` genau eine, Direktzuordnung, genau ein Teilnehmer), sonst „Ganzes Haus“; nie nach Fläche. Spalte
+  „Erhaltung und Reparatur“ sind `MAINTENANCE_CATEGORIES`, alles andere Betriebskosten (auch Grundsteuer und
+  Versicherung). Invariante über zufällige Bestände: costs-by-unit.test.ts.
 
 ## Dokumente (#802, #192)
 

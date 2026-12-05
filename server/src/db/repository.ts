@@ -32,9 +32,10 @@
 // der seine Erwartung aus den Spalten des Schemas ableitet: Eine Liste von Hand vergisst der
 // nächste, der eine Spalte hinzufügt.
 
-import { countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
+import { countDocumentsAttachedElsewhere, countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
 import { countRemindersOf, countRemindersOfUnit, reminderViolations } from './customReminders.ts'
 import { countEquipmentOf, countEquipmentOfUnit, countHouseEquipmentOfTenancies, equipmentViolations } from './equipment.ts'
+import { countWorksOf, countWorksOfUnit, detachDocumentsOfUnit, workViolations, worksOfCostItemText } from './works.ts'
 import type { StorableSettlement } from '../frozenStand.ts'
 import { beforeBeginText } from './selfLine.ts'
 import { selfActive, selfFromOf } from '../heating.ts'
@@ -2131,6 +2132,11 @@ async function guardCostItem(db: Executor, before: CostItem | null, after: CostI
   if (before?.sourceId && after.propertyId !== before.propertyId) {
     throw new CrossPropertyError(`„${after.description}“ ist Teil einer aufgeteilten Rechnung; die Teile gehören zusammen und können nicht in ein anderes Objekt wechseln. Erfassen Sie die Rechnung im anderen Objekt neu.`)
   }
+  // #801, PR 5: Eine mit einer Arbeit verknüpfte Position gehört zum Objekt der Arbeit.
+  if (before && after.propertyId !== before.propertyId) {
+    const linked = await worksOfCostItemText(db, before.id)
+    if (linked !== '') throw new CrossPropertyError(`„${after.description}“ ist mit ${linked} verknüpft und kann deshalb nicht in ein anderes Objekt wechseln. Nehmen Sie die Position dort erst aus der Arbeit heraus.`)
+  }
   requireSourcePartStays(before, after, options)
   // Der Zeitraum (#208) muss zum Objekt gehören, bei einer Heizposition mit eigener Heizperiode zur
   // Anlage (Heizung PR 5). `year` ohne `period` schickt nur ein alter Tab.
@@ -2521,8 +2527,12 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
   if ((luecken[0]?.n ?? 0) > 0) haengt.push('Antworten zu fehlenden Zwischenablesungen')
   // #801: Die Ausstattung kann auf eine Heizanlage des bisherigen Objekts zeigen und gehört zu dessen Pflichten.
   if ((await countEquipmentOfUnit(db, after.id)) > 0) haengt.push('Teile der Ausstattung')
+  // #801, PR 5: Ein Dokument der Wohnung an Gerät oder Arbeit einer anderen Wohnung bliebe dort hängen.
+  if ((await countDocumentsAttachedElsewhere(db, after.id)) > 0) haengt.push('Dokumente an Geräten oder Arbeiten einer anderen Wohnung')
   // #801, PR 4: Eigene Termine der Wohnung gehören zum bisherigen Objekt (im neuen erschienen sie bei dessen Terminen).
   if ((await countRemindersOfUnit(db, after.id)) > 0) haengt.push('eigene Termine')
+  // #801, PR 5: Arbeiten der Wohnung verweisen auf Kostenpositionen und Geräte des bisherigen Objekts.
+  if ((await countWorksOfUnit(db, after.id)) > 0) haengt.push('erledigte Arbeiten')
   const ihreMietverhaeltnisse = await db.select({ id: tenancies.id, tenantName: tenancies.tenantName, start: tenancies.start, end: tenancies.end })
     .from(tenancies).where(eq(tenancies.unitId, after.id))
   const tenancyIds = ihreMietverhaeltnisse.map((t) => t.id)
@@ -2795,6 +2805,8 @@ export async function crossPropertyViolations(db: Executor): Promise<string[]> {
   befunde.push(...(await equipmentViolations(db)))
   // #801, PR 4: ein eigener Termin mit Wohnung oder Gerät eines anderen Objekts.
   befunde.push(...(await reminderViolations(db)))
+  // #801, PR 5: eine Arbeit mit Wohnung, Gerät oder Kostenposition eines anderen Objekts.
+  befunde.push(...(await workViolations(db)))
   // Heizung PR 5: eine Heizkorrektur auf die Anlage eines anderen Objekts.
   const anlagen = new Map((await db.select({ id: heatingPlants.id, propertyId: heatingPlants.propertyId }).from(heatingPlants)).map((p) => [p.id, p.propertyId]))
   const heiz = await db
@@ -3074,6 +3086,7 @@ export async function unitDependents(db: Executor, unitId: string): Promise<Unit
     documents: await countDocumentsOfUnit(db, unitId),
     equipment: await countEquipmentOfUnit(db, unitId),
     reminders: await countRemindersOfUnit(db, unitId),
+    works: await countWorksOfUnit(db, unitId),
   }
 }
 
@@ -3102,6 +3115,7 @@ export async function propertyContents(db: Executor, id: string): Promise<Proper
     [await countDocumentsOf(db, id), 'Dokument', 'Dokumente'],
     [await countEquipmentOf(db, id), 'Teil der Ausstattung', 'Teile der Ausstattung'],
     [await countRemindersOf(db, id), 'eigener Termin', 'eigene Termine'],
+    [await countWorksOf(db, id), 'erledigte Arbeit', 'erledigte Arbeiten'],
   ] as const
   const receipts = (await db.select({ n: count() }).from(uploads).where(and(eq(uploads.propertyId, id), eq(uploads.kind, 'receipt'))))[0]?.n ?? 0
   return { exists: true, last: alle.length === 1, inUse: teile.filter(([n]) => n > 0).map(([n, eins, viele]) => `${n} ${n === 1 ? eins : viele}`), receipts }
@@ -3372,6 +3386,8 @@ const unitCollection: Collection<Unit> = {
       if (used !== null) throw new HeatingError(409, used)
     }
     await dropUnitFromMeterRest(db, id)
+    // #801, PR 5: Dokumente an Geräten und Arbeiten der Wohnung bleiben am Objekt (Verweis ohne Fremdschlüssel).
+    await detachDocumentsOfUnit(db, id)
     await db.delete(units).where(eq(units.id, id))
   },
 }
@@ -3394,7 +3410,14 @@ const tenancyCollection: Collection<Tenancy> = {
 
 const costItemCollection: Collection<CostItem> = {
   guard: guardCostItem,
-  afterReplace: syncSourceSpread,
+  afterReplace: async (db, before, after) => {
+    await syncSourceSpread(db, before, after)
+    // Netz unter dem Wächter beim Objektwechsel wie bei der Wohnung (#180): Was `guardCostItem` nicht kennt, rollt die
+    // Transaktion zurück, statt einen Bestand zu hinterlassen, den das eigene Backup nicht mehr einspielt.
+    if (before.propertyId === after.propertyId) return
+    const [befund] = await crossPropertyViolations(db)
+    if (befund !== undefined) throw new CrossPropertyError(`„${after.description}“ kann nicht in ein anderes Objekt wechseln: ${befund} Gespeichert wurde nichts.`)
+  },
   read: readCostItems,
   empty: emptyCostItem,
   merge: mergeCostItem,

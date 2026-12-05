@@ -9,6 +9,7 @@ import GuideThread from '../components/GuideThread'
 import AccessHint from '../components/AccessHint'
 import { LoginForm } from '../components/LoginDialog'
 import Table from '../components/Table'
+import Chart from '../components/Chart'
 import Drawer from '../components/Drawer'
 import DraftActions from '../components/DraftActions'
 import EmptyState from '../components/EmptyState'
@@ -193,7 +194,8 @@ export default function Muster() {
       </Card>
 
       {/* Reiter „Prüfungen“ der Seite „Ausstattung & Wartung“ (#801, PR 4): Pflicht, Empfehlung, Gemeinschaft */}
-      {dutyGroups(DUTY_SAMPLE, '2026-10-21').map((g) => <DutyGroupCard key={g.key} group={g} onSet={() => toast('Einstellen geöffnet.')} />)}
+      {dutyGroups(DUTY_SAMPLE, '2026-10-21').map((g) => <DutyGroupCard key={g.key} group={g} onSet={() => toast('Einstellen geöffnet.')}
+        onWork={() => toast('Arbeit eintragen geöffnet.')} onDocument={() => toast('Dokument ablegen geöffnet.')} />)}
 
       <Card title="Seitenfenster" aside={<button className="btn secondary" onClick={() => { setDrawerForm({ name: '' }); setOpen(true) }}>+ Muster anlegen</button>}>
         <p className="muted">„+ … anlegen“ öffnet ein Seitenfenster; Esc mit Eingabe fragt nach.</p>
@@ -305,6 +307,16 @@ export default function Muster() {
             <tr><td data-label="Wohnung">OG rechts</td><td data-label="Mieter">Jonas Hartmann</td><td className="num" data-label="Betrag">740,00 €</td></tr>
           </tbody>
         </Table>
+      </Card>
+
+      {/* Grafik-Baustein (E29): Balken gruppiert und gestapelt, Linie; darunter immer die Tabelle derselben Zahlen */}
+      <Card title="Grafik">
+        <Chart kind="stacked" title="Kosten je Wohnung 2026" categoryHeader="Wohnung" categories={['Ganzes Haus', 'EG links', 'OG rechts']}
+          series={[{ key: 'bk', label: 'Betriebskosten', values: [412000, 18000, 9500] }, { key: 'rep', label: 'Erhaltung und Reparatur', values: [125000, 64000, 0] }]} />
+        <Chart kind="grouped" title="Kosten je Jahr" categoryHeader="Wohnung" categories={['EG links', 'OG rechts']}
+          series={[{ key: '2025', label: '2025', values: [52000, 31000] }, { key: '2026', label: '2026', values: [82000, 9500] }]} />
+        <Chart kind="line" title="Verlauf der Gesamtkosten" categoryHeader="Jahr" categories={['2023', '2024', '2025', '2026']}
+          series={[{ key: 'summe', label: 'Summe', values: [498000, 521000, 560500, 628500] }]} />
       </Card>
 
       {/* Bei einem Objekt mit Erklärung, ab zwei mit der Liste der übrigen */}

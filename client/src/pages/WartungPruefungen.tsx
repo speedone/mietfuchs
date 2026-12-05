@@ -4,6 +4,7 @@
 // Ein Sprung aus „Demnächst fällig“ (`focus`) öffnet die Prüfung bzw. den Termin. Gruppen und Texte in dutyView.ts.
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
+import { ActionMenu } from '../components/ActionMenu'
 import Card from '../components/Card'
 import DutySettingsDrawer from '../components/DutySettingsDrawer'
 import { NoticeBox } from '../components/Notice'
@@ -23,7 +24,7 @@ const BADGE: Record<DutyLevel, string> = { overdue: 'badge red', open: 'badge', 
 type Editing = { kind: 'duty'; item: DutyListItem } | { kind: 'reminder'; reminder: CustomReminder | null }
 export type WartungFocus = { kind: 'duty' | 'reminder'; id: string }
 
-export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone }: {
+export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument }: {
   propertyId: string | null
   units: readonly Unit[]
   equipment: readonly Equipment[]
@@ -32,6 +33,9 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   stamp: number
   focus: WartungFocus | null
   onFocusDone: () => void
+  // „Arbeit eintragen“ und „Dokument ablegen“ an einer Prüfung (PR 5, E27); die Seite öffnet das Fenster.
+  onWork?: (item: DutyListItem) => void
+  onDocument?: (item: DutyListItem) => void
 }) {
   const [duties, setDuties] = useState<{ today: string; items: DutyListItem[] } | null>(null)
   const [reminders, setReminders] = useState<CustomReminder[] | null>(null)
@@ -85,7 +89,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
         </p>
         {groups.length === 0
           ? <EmptyState>Noch keine Prüfungen. Sie ergeben sich aus der Ausstattung, etwa Rauchwarnmeldern, Heizung oder Aufzug.</EmptyState>
-          : groups.map((g) => <DutyGroupCard key={g.key} group={g} onSet={(item) => setEditing({ kind: 'duty', item })} />)}
+          : groups.map((g) => <DutyGroupCard key={g.key} group={g} onSet={(item) => setEditing({ kind: 'duty', item })} onWork={onWork} onDocument={onDocument} />)}
         <Card title="Eigene Termine"
           aside={<button type="button" className="btn small secondary" onClick={() => setEditing({ kind: 'reminder', reminder: null })}>+ Termin anlegen</button>}>
           {rows.length === 0
@@ -129,7 +133,17 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
 }
 
 // Eine Gruppe der Prüfungen als Karte mit Tabelle; auch auf der Musterseite.
-export function DutyGroupCard({ group: g, onSet }: { group: DutyGroup; onSet: (item: DutyListItem) => void }) {
+type DutyAction = 'work' | 'document'
+export function DutyGroupCard({ group: g, onSet, onWork, onDocument }: {
+  group: DutyGroup
+  onSet: (item: DutyListItem) => void
+  onWork?: (item: DutyListItem) => void
+  onDocument?: (item: DutyListItem) => void
+}) {
+  const menu = [
+    ...(onWork ? [{ id: 'work' as DutyAction, label: 'Arbeit eintragen', reason: null }] : []),
+    ...(onDocument ? [{ id: 'document' as DutyAction, label: 'Dokument ablegen', reason: null }] : []),
+  ]
   return (
     <Card title={g.title}>
       <Table aria-label={`Prüfungen: ${g.title}`} className="stacked">
@@ -152,6 +166,13 @@ export function DutyGroupCard({ group: g, onSet }: { group: DutyGroup; onSet: (i
                   <button type="button" className="btn small secondary" onClick={() => onSet(r.item)}>
                     Einstellen<span className="sr-only">{`: ${r.title}, ${r.where}`}</span>
                   </button>
+                )}
+                {r.settable && menu.length > 0 && (
+                  <>
+                    {' '}
+                    <ActionMenu context={`${r.title}, ${r.where}`} items={menu}
+                      onSelect={(id) => (id === 'work' ? onWork?.(r.item) : onDocument?.(r.item))} />
+                  </>
                 )}
               </td>
             </tr>
