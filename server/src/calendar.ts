@@ -1,0 +1,172 @@
+// Kalenderdatei (#801, PR 8, Entwurf docs/superpowers/specs/2026-12-04-wartung-design.md, 9.3 und 9.4): die Einträge
+// aus „Demnächst fällig“ (upcomingDeadlines.ts) als iCalendar nach RFC 5545, selbst geschrieben, ohne Bibliothek. Rein,
+// ohne Uhr: Den Zeitpunkt (`DTSTAMP`) reicht die Route herein.
+//
+// Gelesen in RFC 5545: 3.1 (Zeilen höchstens 75 Oktette ohne CRLF, Fortsetzung mit einem Leerzeichen), 3.3.4 (DATE),
+// 3.3.11 (TEXT: `\\`, `\;`, `\,`, `\n`; keine Steuerzeichen außer Tab), 3.6.1 (VEVENT: `DTEND` eines ganztägigen
+// Ereignisses ist ausschließend, also der Folgetag), 3.8.4.7 (UID), 3.8.7.2 (DTSTAMP in UTC).
+//
+// **Datensparsamkeit** (Entwurf 9.3, docs/datenschutz.md): Ein Kalenderprogramm kann die Datei an einen Dienst im Netz
+// weitergeben. Deshalb nennt jedes Ereignis nur Art, Objekt und Wohnung, nie einen Betrag. Namen der Mieter und die
+// Notiz eines eigenen Termins (freier Text, oft mit Namen) stehen nur mit `names` in `DESCRIPTION`, nie im Titel; die
+// Abo-Adresse liefert immer ohne. Die Kaution nach Auszug hat keine gesetzliche Frist (ihr Datum ist das Mietende) und
+// bleibt draußen.
+//
+// **Keine Wiederholungsregel** (`RRULE`) für wiederkehrende eigene Termine, abweichend vom Entwurf 9.3: Die UID trägt
+// nach E13 den Tag; nach „Erledigt“ rückt der Termin weiter und bekommt eine neue UID. Eine importierte Reihe mit der
+// alten UID liefe im Kalender weiter und verdoppelte jeden folgenden Termin. Je Termin steht deshalb nur der nächste
+// Tag da, die Wiederholung im Text; das Abo bringt den nächsten von selbst.
+import type { UpcomingDeadline } from '../../shared/types.ts'
+import { dayAfter } from '../../shared/law/register.ts'
+import { calendarUid } from './upcomingDeadlines.ts'
+
+export type CalendarEntry = { item: UpcomingDeadline; propertyId: string; propertyName: string }
+export type CalendarOptions = { stamp: Date; names: boolean }
+
+// TEXT nach RFC 5545, 3.3.11. Steuerzeichen außer Tab fallen weg; ein Zeilenumbruch wird `\n`.
+export function escapeText(value: string): string {
+  return value
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '')
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\n/g, '\\n')
+}
+
+// Eine Inhaltszeile, gefaltet nach höchstens 75 Oktetten (ohne CRLF), Fortsetzung mit einem Leerzeichen, das zur
+// Länge der Fortsetzungszeile zählt. Gefaltet wird nur zwischen ganzen Zeichen (Codepunkten), nie mitten in UTF-8.
+const MAX_OCTETS = 75
+export function foldLine(line: string): string {
+  const parts: string[] = []
+  let current = ''
+  let size = 0
+  for (const char of line) {
+    const octets = Buffer.byteLength(char, 'utf8')
+    if (size + octets > MAX_OCTETS) {
+      parts.push(current)
+      current = ' '
+      size = 1
+    }
+    current += char
+    size += octets
+  }
+  parts.push(current)
+  return parts.join('\r\n')
+}
+
+const dateValue = (day: string): string => day.replaceAll('-', '')
+const stampValue = (at: Date): string => `${at.toISOString().slice(0, 19).replace(/[-:]/g, '')}Z`
+
+// Titel und Text eines Eintrags. Wohnung und Gerät gehören zum Titel, der Mieter nie.
+type Wording = { title: string; details: string[]; personal: string[] }
+function wordingOf(item: UpcomingDeadline): Wording | null {
+  switch (item.kind) {
+    case 'settlement':
+      return {
+        title: `Abrechnung ${item.label} versenden (Frist)`,
+        details: ['Bis zu diesem Tag muss die Abrechnung den Mietern zugehen (§ 556 Abs. 3 Satz 2 BGB); es zählt der Zugang, nicht das Absenden.'],
+        personal: [],
+      }
+    case 'objection':
+      return {
+        title: `Einwendungsfrist der Mieter endet etwa, Abrechnung ${item.label}`,
+        details: ['Gerechnet ab dem Versanddatum bis zum Monatsende (§ 556 Abs. 3 Satz 5 BGB). Geht die Abrechnung später zu, endet die Frist später.'],
+        personal: [],
+      }
+    case 'deposit':
+      return null
+    case 'calibration':
+      return {
+        title: `Eichfrist endet, ${item.meterName}`,
+        details: ['Danach darf der Zähler nicht ungeeicht verwendet werden (§ 37 Abs. 1 MessEG). Lassen Sie ihn rechtzeitig tauschen oder eichen.'],
+        personal: [],
+      }
+    case 'rentStep':
+      return {
+        title: `Neue Stufe der Staffelmiete, ${item.unitName}`,
+        details: ['Die Stufe ist vereinbart und gilt ohne Erklärung (§ 557a BGB).'],
+        personal: [`Mieter: ${item.tenantName}`],
+      }
+    case 'rentIncrease':
+      return {
+        title: `${item.increaseKind === 'index' ? 'Indexanpassung' : 'Mieterhöhung'} möglich, ${item.unitName}`,
+        details: ['Ab diesem Tag kann ein Verlangen bzw. eine Erklärung zugehen. Wie viel möglich ist, rechnet Mietfuchs im Fenster „Mieterhöhung“.'],
+        personal: [`Mieter: ${item.tenantName}`],
+      }
+    case 'rentConsent':
+      return {
+        title: item.stage === 'running'
+          ? `Zustimmungsfrist zur Mieterhöhung endet, ${item.unitName}`
+          : item.stage === 'suit'
+            ? `Klagefrist zur Mieterhöhung endet, ${item.unitName}`
+            : `Klagefrist zur Mieterhöhung verstrichen, ${item.unitName}`,
+        details: [item.stage === 'running'
+          ? 'Zustimmen kann der Mieter bis zum Ablauf des zweiten Kalendermonats nach dem Zugang (§ 558b Abs. 1 BGB). Schweigen ist keine Zustimmung.'
+          : 'Ohne Zustimmung kann bis zu diesem Tag auf Zustimmung geklagt werden (§ 558b Abs. 2 BGB). Schweigen ist keine Zustimmung.'],
+        personal: [`Mieter: ${item.tenantName}`],
+      }
+    case 'duty': {
+      const where = item.unitName ? ` (${item.unitName})` : ''
+      const basis = item.rank === 'recommended'
+        ? `Empfohlen${item.norm ? ` (${item.norm})` : ''}, keine gesetzliche Pflicht.`
+        : item.rank === 'dutyNoInterval'
+          ? `Wartung gesetzlich verlangt${item.norm ? ` (${item.norm})` : ''}, ohne festen Abstand; der Termin folgt einer Empfehlung.`
+          : `Gesetzlich vorgeschrieben${item.norm ? ` (${item.norm})` : ''}.`
+      return {
+        title: `${item.byCommunity ? 'Nachweis der Gemeinschaft: ' : ''}${item.title}, ${item.equipmentLabel}${where}`,
+        details: [basis, ...(item.byCommunity ? ['Die Prüfung beauftragt die Gemeinschaft der Eigentümer; fordern Sie den Nachweis bei der Verwaltung an.'] : [])],
+        personal: [],
+      }
+    }
+    case 'custom':
+      return {
+        title: `${item.title}${item.unitName ? ` (${item.unitName})` : ''}`,
+        details: [`Eigener Termin${item.repeatMonths ? `, wiederholt sich ${item.repeatMonths === 1 ? 'jeden Monat' : `alle ${item.repeatMonths} Monate`}` : ''}.`],
+        personal: item.note ? [item.note] : [],
+      }
+  }
+}
+
+const allProperties = (item: UpcomingDeadline): boolean => item.kind === 'custom' && item.allProperties
+
+// Die ganze Datei. Ein Termin für alle Objekte steht einmal da, auch wenn er in jedem Objekt vorkommt.
+export function calendarText(entries: readonly CalendarEntry[], { stamp, names }: CalendarOptions): string {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Mietfuchs//Termine//DE',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'NAME:Mietfuchs',
+    'X-WR-CALNAME:Mietfuchs',
+    // Wie oft ein abonnierender Kalender neu fragen soll (RFC 7986, 5.7), dazu die verbreitete Schreibweise
+    'REFRESH-INTERVAL;VALUE=DURATION:PT12H',
+    'X-PUBLISHED-TTL:PT12H',
+  ]
+  const seen = new Set<string>()
+  const at = stampValue(stamp)
+  for (const { item, propertyId, propertyName } of entries) {
+    const wording = wordingOf(item)
+    if (!wording) continue
+    const uid = calendarUid(item, propertyId)
+    if (seen.has(uid)) continue
+    seen.add(uid)
+    const scope = allProperties(item) ? 'Alle Objekte' : propertyName
+    const description = [...wording.details, ...(names ? wording.personal : [])].join('\n')
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${uid}`,
+      `DTSTAMP:${at}`,
+      `DTSTART;VALUE=DATE:${dateValue(item.date)}`,
+      `DTEND;VALUE=DATE:${dateValue(dayAfter(item.date))}`,
+      'SEQUENCE:0',
+      'TRANSP:TRANSPARENT',
+      `SUMMARY:${escapeText(`${scope}: ${wording.title}`)}`,
+      `DESCRIPTION:${escapeText(description)}`,
+      'END:VEVENT',
+    )
+  }
+  lines.push('END:VCALENDAR')
+  return lines.map(foldLine).join('\r\n') + '\r\n'
+}

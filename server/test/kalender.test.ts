@@ -1,0 +1,128 @@
+// Kalenderdatei (#801, PR 8, Entwurf 2026-12-04-wartung-design.md, 9.3): „Demnächst fällig“ als iCalendar nach
+// RFC 5545, ohne Bibliothek. Geprüft an der reinen Funktion: Zeilenende, Faltung nach 75 Oktetten ohne geteiltes
+// UTF-8-Zeichen, Maskierung, ganztägige Ereignisse, UID nach E13 mit Objekt, und dass ohne Namen kein Mieter, kein
+// Betrag und keine Notiz in der Datei steht.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { calendarText, escapeText, foldLine, type CalendarEntry } from '../src/calendar.ts'
+import { calendarUid } from '../src/upcomingDeadlines.ts'
+import { periodKey } from '../../shared/period.ts'
+import type { UpcomingDeadline } from '../../shared/types.ts'
+
+const STAMP = new Date('2026-12-05T09:08:07.123Z')
+const entry = (item: UpcomingDeadline, propertyId = 'p1', propertyName = 'Lindenstraße 5'): CalendarEntry => ({ item, propertyId, propertyName })
+const linesOf = (text: string): string[] => text.split('\r\n').join('\n').replace(/\n /g, '').split('\n').filter((l) => l !== '')
+const eventsOf = (text: string): string[][] => {
+  const events: string[][] = []
+  let current: string[] | null = null
+  for (const line of linesOf(text)) {
+    if (line === 'BEGIN:VEVENT') current = []
+    else if (line === 'END:VEVENT' && current) {
+      events.push(current)
+      current = null
+    } else current?.push(line)
+  }
+  return events
+}
+const field = (event: readonly string[], name: string): string | undefined => event.find((l) => l.startsWith(`${name}:`) || l.startsWith(`${name};`))
+
+const rentStep: UpcomingDeadline = { kind: 'rentStep', id: 'rentStep:t1:2027-01', date: '2027-01-01', tenancyId: 't1', unitName: 'OG', tenantName: 'Max Muster', fromCents: 52000, cents: 54000, last: true, comparisonFrom: null }
+const custom: UpcomingDeadline = { kind: 'custom', id: 'custom:r1', date: '2027-03-31', reminderId: 'r1', title: 'Dachrinne reinigen', unitName: null, repeatMonths: 12, allProperties: false, note: 'Herr Krause hat den Schlüssel' }
+const settlement: UpcomingDeadline = { kind: 'settlement', id: 'settlement:2025-01', date: '2026-12-31', period: periodKey('2025-01'), label: '2025', closed: false }
+
+test('Kalenderdatei: Rahmen nach RFC 5545, Zeilenende CRLF, ganztägig mit DTSTAMP in UTC', () => {
+  const text = calendarText([entry(settlement)], { stamp: STAMP, names: false })
+  assert.ok(text.endsWith('\r\n'))
+  assert.equal(text.replace(/\r\n/g, '').includes('\n'), false, 'jede Zeile endet mit CRLF, kein loses LF')
+  const lines = linesOf(text)
+  assert.equal(lines[0], 'BEGIN:VCALENDAR')
+  assert.equal(lines.at(-1), 'END:VCALENDAR')
+  assert.ok(lines.includes('VERSION:2.0'))
+  assert.ok(lines.some((l) => l.startsWith('PRODID:')))
+  const [event] = eventsOf(text)
+  if (!event) return assert.fail('kein Ereignis')
+  assert.equal(field(event, 'DTSTART'), 'DTSTART;VALUE=DATE:20261231')
+  // Das Ende eines ganztägigen Ereignisses ist ausschließend: der Folgetag, auch über den Jahreswechsel
+  assert.equal(field(event, 'DTEND'), 'DTEND;VALUE=DATE:20270101')
+  assert.equal(field(event, 'DTSTAMP'), 'DTSTAMP:20261205T090807Z')
+  assert.equal(field(event, 'UID'), 'UID:p1:settlement:2025-01:2026-12-31@mietfuchs')
+  assert.equal(field(event, 'SUMMARY'), 'SUMMARY:Lindenstraße 5: Abrechnung 2025 versenden (Frist)')
+})
+
+test('Kalenderdatei: UID aus Objekt, Art, Bezug und Tag (E13); gleiche Kennung in zwei Objekten ergibt zwei UIDs', () => {
+  assert.notEqual(calendarUid(settlement, 'p1'), calendarUid(settlement, 'p2'))
+  assert.equal(calendarUid(settlement, 'p1'), 'p1:settlement:2025-01:2026-12-31@mietfuchs')
+  // Ein weitergerückter Termin ist ein neues Ereignis
+  assert.notEqual(calendarUid({ ...custom, date: '2028-03-31' }, 'p1'), calendarUid(custom, 'p1'))
+  // Ein Termin für alle Objekte hat eine UID ohne Objekt und steht nur einmal in der Datei
+  const all: UpcomingDeadline = { ...custom, id: 'custom:r9', reminderId: 'r9', allProperties: true }
+  assert.equal(calendarUid(all, 'p1'), 'all:custom:r9:2027-03-31@mietfuchs')
+  assert.equal(calendarUid(all, 'p2'), calendarUid(all, 'p1'))
+  const text = calendarText([entry(settlement, 'p1'), entry(settlement, 'p2', 'Gartenweg 3'), entry(all, 'p1'), entry(all, 'p2', 'Gartenweg 3')], { stamp: STAMP, names: false })
+  const uids = eventsOf(text).map((e) => field(e, 'UID'))
+  assert.equal(uids.length, 3)
+  assert.equal(new Set(uids).size, 3)
+  const allEvent = eventsOf(text).find((e) => field(e, 'UID')?.startsWith('UID:all:')) ?? assert.fail('Termin für alle fehlt')
+  assert.equal(field(allEvent, 'SUMMARY'), 'SUMMARY:Alle Objekte: Dachrinne reinigen')
+})
+
+test('Kalenderdatei: ohne Namen kein Mieter, kein Betrag und keine Notiz; mit Namen der Mieter in DESCRIPTION', () => {
+  const deposit: UpcomingDeadline = { kind: 'deposit', id: 'deposit:t1', date: '2026-08-31', tenancyId: 't1', tenantName: 'Erika Mustermann', balanceCents: 160000 }
+  const consent: UpcomingDeadline = { kind: 'rentConsent', id: 'rentConsent:x1', date: '2027-01-31', tenancyId: 't2', unitName: 'EG', tenantName: 'Erika Mustermann', increaseId: 'x1', stage: 'running', receivedOn: '2026-11-25', consentEnd: '2027-01-31', consentEndOnWorkday: '2027-02-01', suitEnd: '2027-04-30' }
+  const items = [entry(rentStep), entry(custom), entry(deposit), entry(consent)]
+  const without = calendarText(items, { stamp: STAMP, names: false })
+  const flat = linesOf(without).join('\n')
+  for (const word of ['Max Muster', 'Erika Mustermann', 'Krause', '540', '520', '1600', '€']) assert.equal(flat.includes(word), false, word)
+  // Die Kaution nach Auszug hat keine gesetzliche Frist und bleibt draußen (Entwurf 9.3)
+  assert.equal(eventsOf(without).length, 3)
+  assert.ok(flat.includes('SUMMARY:Lindenstraße 5: Neue Stufe der Staffelmiete\\, OG'))
+
+  const named = calendarText(items, { stamp: STAMP, names: true })
+  const step = eventsOf(named).find((e) => field(e, 'UID')?.includes('rentStep')) ?? assert.fail('Staffel fehlt')
+  assert.equal(field(step, 'SUMMARY')?.includes('Max Muster'), false, 'der Name steht nie im Titel')
+  assert.ok(field(step, 'DESCRIPTION')?.includes('Max Muster'))
+  const own = eventsOf(named).find((e) => field(e, 'UID')?.includes('custom')) ?? assert.fail('Termin fehlt')
+  assert.ok(field(own, 'DESCRIPTION')?.includes('Herr Krause hat den Schlüssel'))
+  // Beträge auch mit Namen nicht
+  assert.equal(linesOf(named).join('\n').includes('€'), false)
+})
+
+test('Kalenderdatei: Maskierung von Backslash, Semikolon, Komma und Zeilenumbruch', () => {
+  assert.equal(escapeText('a\\b;c,d\ne\r\nf'), 'a\\\\b\\;c\\,d\\ne\\nf')
+  // Steuerzeichen haben in TEXT keinen Platz (RFC 5545, 3.3.11)
+  assert.equal(escapeText('x\u0007y\u0000z\tw'), 'xyz\tw')
+  const tricky: UpcomingDeadline = { ...custom, title: 'Zähler; ablesen, dann\nEND:VCALENDAR' }
+  const text = calendarText([entry(tricky)], { stamp: STAMP, names: false })
+  assert.equal(linesOf(text).filter((l) => l === 'END:VCALENDAR').length, 1, 'ein Zeilenumbruch im Titel beendet nichts')
+  assert.ok(linesOf(text).includes('SUMMARY:Lindenstraße 5: Zähler\\; ablesen\\, dann\\nEND:VCALENDAR'))
+})
+
+test('Kalenderdatei: Faltung nach 75 Oktetten, Fortsetzung mit Leerzeichen, nie mitten in einem UTF-8-Zeichen', () => {
+  const ascii = `SUMMARY:${'a'.repeat(200)}`
+  const folded = foldLine(ascii)
+  for (const part of folded.split('\r\n')) assert.ok(Buffer.byteLength(part, 'utf8') <= 75, part)
+  assert.equal(folded.split('\r\n').slice(1).every((p) => p.startsWith(' ')), true)
+  assert.equal(folded.replace(/\r\n /g, ''), ascii)
+  // Umlaute (2 Oktette) und ein Zeichen mit 4 Oktetten an jeder möglichen Grenze
+  for (let pad = 0; pad < 6; pad++) {
+    const line = `SUMMARY:${'x'.repeat(pad)}${'Ä'.repeat(40)}🔥${'ü'.repeat(40)}`
+    const out = foldLine(line)
+    for (const part of out.split('\r\n')) {
+      assert.ok(Buffer.byteLength(part, 'utf8') <= 75, `${pad}: ${part}`)
+      assert.equal(Buffer.from(part, 'utf8').toString('utf8'), part)
+      assert.equal(part.includes('�'), false)
+    }
+    assert.equal(out.replace(/\r\n /g, ''), line)
+  }
+  assert.equal(foldLine('SUMMARY:kurz'), 'SUMMARY:kurz')
+  // In der Datei: keine Zeile über 75 Oktette
+  const long: UpcomingDeadline = { ...custom, title: 'Heizungsanlage im Keller prüfen lassen, Wartungsvertrag mit der Firma Wärme & Söhne überprüfen' }
+  for (const raw of calendarText([entry(long)], { stamp: STAMP, names: true }).split('\r\n')) assert.ok(Buffer.byteLength(raw, 'utf8') <= 75, raw)
+})
+
+test('Kalenderdatei: ohne Einträge ein gültiger leerer Kalender', () => {
+  const lines = linesOf(calendarText([], { stamp: STAMP, names: false }))
+  assert.equal(lines[0], 'BEGIN:VCALENDAR')
+  assert.equal(lines.at(-1), 'END:VCALENDAR')
+  assert.equal(lines.includes('BEGIN:VEVENT'), false)
+})

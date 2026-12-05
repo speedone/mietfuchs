@@ -184,10 +184,10 @@ test('Weiterrücken: um die Wiederholung, am Monatsende gekürzt, danach zurück
 
 test('Kalender: UID aus Art, Bezug und Tag (Entwurf E13); ein weitergerückter Termin ist ein neues Ereignis', () => {
   const a: UpcomingDeadline = { kind: 'custom', id: 'custom:r1', date: '2027-01-31', reminderId: 'r1', title: 'Dachrinne', unitName: null, repeatMonths: 12, allProperties: false, note: null }
-  assert.equal(calendarUid(a), 'custom:r1:2027-01-31@mietfuchs')
-  assert.notEqual(calendarUid({ ...a, date: '2028-01-31' }), calendarUid(a))
+  assert.equal(calendarUid(a, 'p1'), 'p1:custom:r1:2027-01-31@mietfuchs')
+  assert.notEqual(calendarUid({ ...a, date: '2028-01-31' }, 'p1'), calendarUid(a, 'p1'))
   // Derselbe Termin bleibt dieselbe UID, gleich wie oft gerechnet
-  assert.equal(calendarUid({ ...a }), calendarUid(a))
+  assert.equal(calendarUid({ ...a }, 'p1'), calendarUid(a, 'p1'))
 })
 
 // Durchsicht K1: Das Sicherheitsnetz beim Wiederherstellen findet einen eigenen Termin, dessen Wohnung in einem anderen
