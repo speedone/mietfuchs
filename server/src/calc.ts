@@ -6832,18 +6832,20 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       // Der Unterschied der exakten Anteile, einmal gerundet: Sind die Geräte proportional zur Fläche, ist er 0 (Invariante),
       // auch wo die Restcent-Verteilung der beiden Schlüssel verschieden fiele.
       const areaRawOf = (id: string): number | null => (byArea && !('noBasis' in byArea) ? byArea.targets.filter((y) => y.t.id === id).reduce((a, y) => a + y.raw, 0) : null)
+      // Erst alle Namen, dann nur die mit Betrag: In einer Liste stünde ein Name ohne Betrag sonst wie ein Teil des nächsten.
       let sum = 0
-      const lines = open.map(({ x, cents }) => {
-        const who = `${x.t.tenantName} (${x.t.unit.name})`
+      const who = (x: (typeof open)[number]['x']) => `${x.t.tenantName} (${x.t.unit.name})`
+      const cuts = open.flatMap(({ x, cents }) => {
         const areaRaw = areaRawOf(x.t.id)
         const cut = areaRaw === null ? 0 : Math.min(cents, roundHalfAway(x.raw - areaRaw))
-        if (cut <= 0) return who
+        if (cut <= 0) return []
         sum += cut
-        return `${who}: nach Fläche ${fmtCents(cents - cut)} statt ${fmtCents(cents)}, kürzbar ${fmtCents(cut)}`
+        return [`${who(x)} ${fmtCents(cents - cut)} statt ${fmtCents(cents)}, kürzbar ${fmtCents(cut)}`]
       })
       warn('devices.key-unconfirmed',
         `„${item.description}“: ${etw ? 'Ohne Vereinbarung gilt der Verteilungsmaßstab der Gemeinschaft (§ 556a Abs. 3 BGB).' : 'Ohne Vereinbarung im Mietvertrag gilt die Wohnfläche (§ 556a Abs. 1 Satz 1 BGB).'} ` +
-          `Dass der Mietvertrag die Verteilung nach Anzahl der Geräte vorsieht, ist nicht angegeben für ${andList(lines)}.${sum > 0 ? ` Zusammen kürzbar: ${fmtCents(sum)}.` : ''} ` +
+          `Dass der Mietvertrag die Verteilung nach Anzahl der Geräte vorsieht, ist nicht angegeben für ${andList(open.map(({ x }) => who(x)))}.` +
+          `${cuts.length > 0 ? ` Nach Fläche trüge weniger: ${cuts.join('; ')}.` : ''}${sum > 0 ? ` Zusammen kürzbar: ${fmtCents(sum)}.` : ''} ` +
           'Verteilt wird trotzdem nach Geräten. Sieht der Vertrag es vor, geben Sie es bei der Position an.',
         itemSubject(item))
     }

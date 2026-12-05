@@ -782,5 +782,21 @@
  {
   "code": "meter.unit-not-read",
   "text": "„Wasser“: Der Zähler „Wasser zc“ (Wohnung C) hat keine Ablesungen, die den Abrechnungszeitraum decken; es fehlt der Stand zu Beginn oder zum Ende - ihr Verbrauch lässt sich nicht bestimmen und wird von den übrigen Wohnungen mitgetragen. Mit einem Hauptzähler (Zähler ohne Wohnung) gilt für sie der Rest des Hauptzählers. Tragen Sie die fehlenden Stände nach."
+ },
+ {
+  "code": "devices.common",
+  "text": "„Wartung Rauchwarnmelder“: 2 Rauchwarnmelder im Gemeinschaftsbereich zählen im Schlüssel nach Geräten nicht; ihre Wartung verteilt sich mit auf die Geräte der Wohnungen. Wollen Sie diesen Teil nach Fläche verteilen, teilen Sie die Rechnung in zwei Positionen. Das ist eine Auslegung; eine Entscheidung dazu gibt es nicht."
+ },
+ {
+  "code": "devices.date-imprecise",
+  "text": "„Wartung Rauchwarnmelder“: Die Zahl der Rauchwarnmelder wechselt im Zeitraum, eingetragen ist aber nur das Jahr (Rauchwarnmelder in C: eingebaut 2025, gerechnet ab dem 01.01.2025). Tragen Sie unter Ausstattung & Wartung den Tag ein."
+ },
+ {
+  "code": "devices.key-unconfirmed",
+  "text": "„Wartung Rauchwarnmelder“: Ohne Vereinbarung im Mietvertrag gilt die Wohnfläche (§ 556a Abs. 1 Satz 1 BGB). Dass der Mietvertrag die Verteilung nach Anzahl der Geräte vorsieht, ist nicht angegeben für TA (A), TB (B) und TC (C). Nach Fläche trüge weniger: TB (B) 20,00 € statt 24,00 €, kürzbar 4,00 €; TC (C) 20,00 € statt 30,00 €, kürzbar 10,00 €. Zusammen kürzbar: 14,00 €. Verteilt wird trotzdem nach Geräten. Sieht der Vertrag es vor, geben Sie es bei der Position an."
+ },
+ {
+  "code": "devices.none",
+  "text": "„Wartung Rauchwarnmelder“: Für den Schlüssel „Anzahl der Geräte (Fenster)“ sind in den beteiligten Wohnungen im Zeitraum keine Fenster eingetragen, die zählen. Die Position wird nicht verteilt, der Betrag geht an den Vermieter. Tragen Sie die Geräte unter Ausstattung & Wartung ein."
  }
 ]

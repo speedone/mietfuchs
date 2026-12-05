@@ -48,7 +48,7 @@ test('Geräteschlüssel: speichern, lesen, abrechnen; ohne Vereinbarung die Warn
     const row = st.statements.find((x) => x.tenancyId === b.id)?.rows[0]
     assert.equal(row?.keyLabel, 'Anzahl der Geräte (Rauchwarnmelder)')
     const warning = (st.notices ?? []).find((n) => n.code === 'devices.key-unconfirmed') ?? assert.fail('keine Warnung')
-    assert.match(warning.text, /Mieter B \(B\): nach Fläche 20,00 € statt 30,00 €, kürzbar 10,00 €/)
+    assert.match(warning.text, /Nach Fläche trüge weniger: Mieter B \(B\) 20,00 € statt 30,00 €, kürzbar 10,00 €\./)
     assert.doesNotMatch(warning.text, /Mieter A/)
     // Ein Teilrumpf lässt Art und Vereinbarung stehen; mit allen vereinbart keine Warnung mehr.
     assert.equal((await put<CostItem>(s, `/api/costItems/${item.id}`, { description: 'Wartung RWM' })).deviceKind, 'smokeAlarm')

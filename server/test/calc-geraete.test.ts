@@ -146,8 +146,8 @@ test('Geräte ohne Vereinbarung: Warnung mit dem Betrag, den der Mieter nach Fl�
   const n = (s.notices ?? []).find((x) => x.code === 'devices.key-unconfirmed') ?? assert.fail('keine Warnung')
   assert.equal(n.level, 'warning')
   assert.match(n.text, /Ohne Vereinbarung im Mietvertrag gilt die Wohnfläche \(§ 556a Abs\. 1 Satz 1 BGB\)\./)
-  assert.match(n.text, /TC \(C\): nach Fläche 20,00 € statt 25,00 €, kürzbar 5,00 €/)
-  assert.match(n.text, /TA \(A\)/)
+  // Erst wer, dann je Mieter mit höherem Anteil der Betrag; ein Name ohne Betrag steht nicht in der Liste der Beträge.
+  assert.match(n.text, /ist nicht angegeben für TA \(A\) und TC \(C\)\. Nach Fläche trüge weniger: TC \(C\) 20,00 € statt 25,00 €, kürzbar 5,00 €\./)
   assert.doesNotMatch(n.text, /TB \(B\)/)
   assert.match(n.text, /Zusammen kürzbar: 5,00 €\./)
   // Verteilt wird trotzdem nach Geräten (Entwurf E6).
