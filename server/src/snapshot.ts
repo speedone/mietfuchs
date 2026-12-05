@@ -626,7 +626,7 @@ export type Snapshot = {
 
 // Was der Schlüssel nach Geräten von einem Gerät liest (#801, Entwurf 7.1): Wohnung, Art, Anzahl, Ein- und Ausbau,
 // Eigentum und Zuständigkeit (vom Mieter Eingebautes und vom Mieter Betreutes zählt nicht), die Bezeichnung für Hinweise.
-export type SnapshotEquipment = Pick<Equipment, 'id' | 'unitId' | 'kind' | 'label' | 'quantity' | 'installedOn' | 'removedOn' | 'ownership' | 'responsible'>
+export type SnapshotEquipment = Pick<Equipment, 'id' | 'unitId' | 'kind' | 'label' | 'quantity' | 'installedOn' | 'removedOn' | 'ownership' | 'responsible' | 'tenantReimbursed'>
 
 // Die Lieferungen im Schnappschuss (Heizung PR 7, Entwurf 5.8). Die Abgrenzung liest Zeitraum, Betrag,
 // feste Bestandteile, Anteil, Ausstoß und CO₂-Kosten; Menge, Heizwert und Rechnungsdatum nicht.
@@ -1208,7 +1208,7 @@ export function snapshotFor(
 // Die Geräte des Objekts für den Schlüssel nach Geräten (#801); ohne Geräte fehlt das Feld.
 function equipmentPart(all: readonly (SnapshotEquipment & { propertyId: string })[] | undefined, propertyId: string): { equipment?: SnapshotEquipment[] } {
   const own = (all ?? []).filter((e) => e.propertyId === propertyId)
-    .map((e): SnapshotEquipment => ({ id: e.id, unitId: e.unitId, kind: e.kind, label: e.label, quantity: e.quantity, installedOn: e.installedOn ?? null, removedOn: e.removedOn ?? null, ownership: e.ownership ?? null, responsible: e.responsible ?? null }))
+    .map((e): SnapshotEquipment => ({ id: e.id, unitId: e.unitId, kind: e.kind, label: e.label, quantity: e.quantity, installedOn: e.installedOn ?? null, removedOn: e.removedOn ?? null, ownership: e.ownership ?? null, responsible: e.responsible ?? null, ...(e.tenantReimbursed != null ? { tenantReimbursed: e.tenantReimbursed } : {}) }))
   return own.length > 0 ? { equipment: own } : {}
 }
 

@@ -1102,7 +1102,7 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
 - **Schlüssel nach Anzahl der Geräte** (PR 6, Entwurf 7; `devices` in calc.ts, Regeln in shared/deviceKey.ts, Formular
   client/src/deviceKeyForm.ts): `CostItem.deviceKind` (Art, nur `DEVICE_KEY_KINDS`: Arten mit Ort Wohnung, nie „Sonstiges“)
   und `keyAgreedTenancyIds` (Mietverhältnisse, deren Vertrag die Verteilung vorsieht). **Gezählt** wird
-  `countsForDeviceKey`: an einer Wohnung, nicht vom Mieter eingebaut (BGH VIII ZR 315/09 Rn. 12, Auslegung), nicht in
+  `countsForDeviceKey`: an einer Wohnung, nicht vom Mieter eingebaut (BGH VIII ZR 315/09 Rn. 12, Auslegung; vom Vermieter erstattet zählt es, VIII ZR 52/18, E23, Durchsicht K2), nicht in
   seiner Zuständigkeit, Anzahl über 0; Geräte am Haus nie (E7, Hinweis `devices.common`). **Zeitanteilig in Gerätetagen**:
   `deviceSpan` (Einbau ab dem Ersten des Jahres bzw. Monats, Ausbau bis zu dessen Letztem); Schnitte aus Nutzungswechseln
   (`segmentsOf`) und aus jeder Änderung der Zahl; das Gewicht einer Einheit sind ihre Gerätetage (Zahl am ersten Tag des

@@ -157,6 +157,17 @@ test('Geräte: vom Mieter eingebaut, vom Mieter betreut und am Haus zählen nich
   assert.equal(n.level, 'hint')
 })
 
+test('Geräte (Durchsicht K2): vom Mieter eingebaut und vom Vermieter erstattet zählt, außer der Mieter betreut es', () => {
+  // A: 3 erstattete Melder des Mieters, B 4, C 5: wie 3/4/5 vom Vermieter.
+  const paid = settle(haus({ devices: [{ unitId: 'a', quantity: 3, ownership: 'tenant', tenantReimbursed: true }, { unitId: 'b', quantity: 4 }, { unitId: 'c', quantity: 5 }] }))
+  assert.deepEqual(['ta', 'tb', 'tc'].map((t) => share(paid, t)), [1500, 2000, 2500])
+  // Ohne Erstattung und mit Erstattung, aber in der Zuständigkeit des Mieters, zählen sie nicht.
+  for (const extra of [{ tenantReimbursed: false }, { tenantReimbursed: true, responsible: 'tenant' as const }]) {
+    const s = settle(haus({ devices: [{ unitId: 'a', quantity: 3 }, { unitId: 'a', quantity: 9, ownership: 'tenant', ...extra }, { unitId: 'b', quantity: 4 }, { unitId: 'c', quantity: 5 }] }))
+    assert.deepEqual(['ta', 'tb', 'tc'].map((t) => share(s, t)), [1500, 2000, 2500], JSON.stringify(extra))
+  }
+})
+
 test('Geräte: Teilnehmer grenzen die Basis ein', () => {
   const s = settle(haus({ items: [{ participantUnitIds: ['a', 'b'] }] }))
   // 3 von 7 und 4 von 7

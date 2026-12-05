@@ -21,9 +21,13 @@ export function deviceDative(kind: EquipmentKind): string {
 export const devicePlural = (kind: EquipmentKind): string => kindSpec(kind).plural
 
 // Was im Schlüssel zählt (Entwurf 7.1): Geräte an einer Wohnung, nicht vom Mieter eingebaut (er wartet sie selbst, BGH
-// VIII ZR 315/09 Rn. 12, Auslegung) und nicht in der Zuständigkeit des Mieters; Geräte am Haus nie (E7).
-export function countsForDeviceKey(e: Pick<Equipment, 'unitId' | 'ownership' | 'responsible' | 'quantity'>): boolean {
-  return e.unitId !== null && e.ownership !== 'tenant' && e.responsible !== 'tenant' && e.quantity > 0
+// VIII ZR 315/09 Rn. 12, Auslegung) und nicht in der Zuständigkeit des Mieters; Geräte am Haus nie (E7). Hat der Vermieter
+// ein vom Mieter eingebautes Gerät erstattet (`tenantReimbursed`), zählt es wie seines (Durchsicht K2): Mit der Erstattung
+// gilt es als vom Vermieter geschaffen, wie bei der Mieterhöhung (BGH VIII ZR 52/18, Entwurf E23, Auslegung). Liegt die
+// Wartung trotzdem beim Mieter (`responsible: 'tenant'`), zählt es weiter nicht.
+export function countsForDeviceKey(e: Pick<Equipment, 'unitId' | 'ownership' | 'responsible' | 'quantity' | 'tenantReimbursed'>): boolean {
+  const byTenant = e.ownership === 'tenant' && e.tenantReimbursed !== true
+  return e.unitId !== null && !byTenant && e.responsible !== 'tenant' && e.quantity > 0
 }
 
 // Erster und letzter Tag, an dem ein Gerät zählt (Entwurf 4.1): ein Einbau ab dem Ersten des Jahres bzw. Monats, ein
