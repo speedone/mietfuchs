@@ -5,7 +5,7 @@
 import type { EquipmentAnswers, EquipmentKind, EquipmentOwnership } from '../types.ts'
 
 export type DutyKey =
-  | 'smokeAlarm.inspection' | 'smokeAlarm.replacement' | 'smokeAlarm.law'
+  | 'smokeAlarm.inspection' | 'smokeAlarm.onSite' | 'smokeAlarm.replacement' | 'smokeAlarm.law'
   | 'heating.measurement' | 'heating.firstMeasurement' | 'heating.chimney' | 'heating.inspection' | 'heating.maintenance'
   | 'heating.check' | 'heating.optimization' | 'heating.hydraulicBalance'
   | 'heatPump.check' | 'heatPump.optimization' | 'heatPump.maintenance' | 'heatPump.hydraulicBalance'
@@ -31,6 +31,8 @@ const NOT_ALLOCABLE = 'Nicht umlagefähig'
 
 export const DUTY_SPECS: Readonly<Record<DutyKey, DutySpec>> = {
   'smokeAlarm.inspection': { title: 'Inspektion und Wartung der Rauchwarnmelder', lawParam: 'din14676.inspection', costCategory: OTHER },
+  // Verfahren B: die Prüfung vor Ort getrennt von der Ferninspektion (Durchsicht S5).
+  'smokeAlarm.onSite': { title: 'Prüfung der Rauchwarnmelder vor Ort', lawParam: 'din14676.inspection', costCategory: OTHER },
   // Erneuerung nach zehn Jahren ist keine Modernisierung und keine Betriebskosten (BGH VIII ZR 213/21; Entwurf E5).
   'smokeAlarm.replacement': { title: 'Austausch der Rauchwarnmelder', lawParam: 'din14676.replacement', costCategory: NOT_ALLOCABLE },
   'smokeAlarm.law': { title: 'Rauchwarnmelder nach der Landesbauordnung', lawParam: null, costCategory: null },
@@ -77,14 +79,14 @@ export type KindSpec = {
   readonly questions: readonly (keyof EquipmentAnswers)[]
 }
 
-const HEATING_QUESTIONS: readonly (keyof EquipmentAnswers)[] = ['fuel', 'nominalKw4Plus', 'selfCalibrating', 'condensingOverpressureOrSealed', 'buildingUnits6Plus', 'gmodgExempt']
+const HEATING_QUESTIONS: readonly (keyof EquipmentAnswers)[] = ['fuel', 'nominalKw4Plus', 'condensing', 'selfCalibrating', 'condensingOverpressureOrSealed', 'buildingUnits6Plus', 'gmodgExempt']
 const HEATING_DUTIES: readonly DutyKey[] = ['heating.measurement', 'heating.firstMeasurement', 'heating.chimney', 'heating.inspection', 'heating.maintenance', 'heating.check', 'heating.optimization', 'heating.hydraulicBalance']
 const kind = (k: EquipmentKind, label: string, plural: string, place: EquipmentPlace, duties: readonly DutyKey[] = [], questions: readonly (keyof EquipmentAnswers)[] = []): KindSpec =>
   ({ kind: k, label, plural, place, ownership: 'owned', duties, questions })
 
 // Reihenfolge im Auswahlfeld: häufigste zuerst.
 export const EQUIPMENT_KINDS: readonly KindSpec[] = [
-  kind('smokeAlarm', 'Rauchwarnmelder', 'Rauchwarnmelder', 'both', ['smokeAlarm.inspection', 'smokeAlarm.replacement', 'smokeAlarm.law'], ['inspectionMode']),
+  kind('smokeAlarm', 'Rauchwarnmelder', 'Rauchwarnmelder', 'both', ['smokeAlarm.inspection', 'smokeAlarm.onSite', 'smokeAlarm.replacement', 'smokeAlarm.law'], ['inspectionMode']),
   kind('heating', 'Heizung', 'Heizungen', 'both', HEATING_DUTIES, HEATING_QUESTIONS),
   kind('gasHeater', 'Gastherme', 'Gasthermen', 'unit', HEATING_DUTIES, HEATING_QUESTIONS),
   kind('hotWater', 'Warmwasserbereiter', 'Warmwasserbereiter', 'both', ['hotWater.maintenance']),

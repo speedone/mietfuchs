@@ -116,14 +116,23 @@ export const monthEnd = (iso: string): string => dayBefore(shiftMonths(`${iso.sl
 // Der 31.12. des Jahres `year` („einmal in jedem n-ten Kalenderjahr“: fällig bis Jahresende).
 export const yearEnd = (year: number): string => `${String(year).padStart(4, '0')}-12-31`
 // Ein ungenaues Datum ('JJJJ', 'JJJJ-MM', 'JJJJ-MM-TT') als Tag: das Jahr als 01.01., der Monat als dessen Erster
-// (Entwurf 2026-12-04-wartung-design.md, 4.1). Anderes: null.
+// (Entwurf 2026-12-04-wartung-design.md, 4.1). Anderes, auch ein Monat 13 oder der 30.02.: null.
 export function partialDayStart(value: string | null | undefined): string | null {
   if (!value) return null
   const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(value)
   if (!m) return null
-  return `${m[1]}-${m[2] ?? '01'}-${m[3] ?? '01'}`
+  const iso = `${m[1]}-${m[2] ?? '01'}-${m[3] ?? '01'}`
+  return shiftDay(iso, 0) === iso ? iso : null
 }
-export const yearOf = (iso: string): number => Number(iso.slice(0, 4))
+// Der letzte Tag, den ein ungenaues Datum meinen kann: das Jahr bis 31.12., der Monat bis zu seinem Letzten.
+export function partialDayEnd(value: string | null | undefined): string | null {
+  const start = partialDayStart(value)
+  if (start === null || !value) return null
+  return value.length === start.length ? start : value.length > 4 ? monthEnd(start) : yearEnd(yearOf(start))
+}
+// Der Erste des Monats, in dem `iso` liegt.
+export const monthStart = (iso: string): string => `${iso.slice(0, 7)}-01`
+export function yearOf(iso: string): number { return Number(iso.slice(0, 4)) }
 
 // ---------- Abfrage ----------
 

@@ -1609,8 +1609,8 @@ export type EquipmentOwnership = 'owned' | 'rented' | 'tenant'
 // wer Prüfung und Wartung veranlasst
 export type EquipmentResponsible = 'landlord' | 'community' | 'tenant'
 export type EquipmentCondition = 'good' | 'fair' | 'poor'
-// Brennstoff einer Feuerungsanlage, soweit er die Prüfpflichten bestimmt (1. BImSchV, KÜO).
-export type EquipmentFuel = 'gas' | 'oil' | 'solid'
+// Brennstoff einer Heizung, soweit er die Prüfpflichten bestimmt (1. BImSchV, KÜO); Fernwärme und Strom ohne Feuerung.
+export type EquipmentFuel = 'gas' | 'oil' | 'solid' | 'district' | 'electric'
 // Verfahren der Inspektion von Rauchwarnmeldern: A vor Ort, B Teil-Ferninspektion, C vollständige Ferninspektion.
 export type SmokeAlarmMode = 'A' | 'B' | 'C'
 // Antworten zu den Voraussetzungen der Prüfungen (Entwurf 4.3). Fehlt eine, gilt „unbekannt“, und die Pflicht
@@ -1623,6 +1623,8 @@ export type EquipmentAnswers = {
   // Heizung, Therme, Wärmepumpe
   fuel?: EquipmentFuel | null
   nominalKw4Plus?: boolean | null
+  // als Brennwertgerät eingerichtet (§ 14 Abs. 3 Nr. 4 1. BImSchV)
+  condensing?: boolean | null
   selfCalibrating?: boolean | null
   condensingOverpressureOrSealed?: boolean | null
   buildingUnits6Plus?: boolean | null
@@ -1665,7 +1667,7 @@ export type Equipment = {
 }
 
 // Ein Wert aus dem Rechtsregister (shared/law/), wie ihn JSON speichern kann.
-export type LawValue =number | string | boolean | null | readonly LawValue[] | { readonly [key: string]: LawValue }
+export type LawValue = number | string | boolean | null | readonly LawValue[] | { readonly [key: string]: LawValue }
 // Ein Rechtswert, mit dem eine Abrechnung gerechnet hat (Heizung PR 1, Entwurf 4.4). `text` ist
 // der Wert in Worten („15 %“), so wie er beim Rechnen dastand; er friert mit ein, damit eine
 // spätere Fassung des Registers eine versandte Abrechnung nicht anders beschreibt.

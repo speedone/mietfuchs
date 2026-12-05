@@ -12,7 +12,7 @@
 // - **Fehlt eine Antwort**, trifft die Pflicht „vielleicht“ zu (`applies: 'unknown'`), nie „fällig“.
 // - „fällig“ (`due`) und „Pflicht ohne Abstand“ nur mit einer Quelle vom Rang Gesetz (duties.test.ts).
 import type { Equipment, EquipmentResponsible, FederalState, PropertyKind } from '../types.ts'
-import { LAW_AS_OF, monthEnd, partialDayStart, shiftMonths, shiftWeeks, shiftYears, valueAt, yearEnd, yearOf, type LawParam } from '../law/register.ts'
+import { dayAfter, LAW_AS_OF, monthEnd, monthStart, partialDayEnd, partialDayStart, shiftMonths, shiftWeeks, shiftYears, valueAt, yearEnd, yearOf, type LawParam } from '../law/register.ts'
 import type { LawValue } from '../types.ts'
 import {
   awsvHeatingOilWgk, awsvTankInspection, betrsichvElevatorInterim, betrsichvElevatorMain, bimschvFirstMeasurement, bimschvMeasurementOilGas,
@@ -52,7 +52,9 @@ export type Duty = {
 
 // Die jüngste erledigte Arbeit zu einer Pflicht. `optimizationNeeded`: Die Prüfung nach § 60a oder § 60b GModG hat
 // Optimierungsbedarf festgestellt (Entwurf 3.1, Nachweis gegenüber dem Mieter).
-export type DutyDone = { readonly on: string; readonly optimizationNeeded?: boolean | null }
+// `dueMonth` ('JJJJ-MM'): der Fälligkeitstermin, zu dem die Prüfung gehörte, wo die Frist nach Monat und Jahr läuft
+// (§ 14 Abs. 5 BetrSichV, Aufzug).
+export type DutyDone = { readonly on: string; readonly optimizationNeeded?: boolean | null; readonly dueMonth?: string | null }
 // Abweichung je Pflicht (Entwurf 5.2, `equipment_duty_settings`): eigener Abstand, Fristende aus einem Bescheid,
 // abgeschaltet mit Grund.
 export type DutySetting = { readonly intervalMonths?: number | null; readonly dueOverride?: string | null; readonly disabled?: string | null }
@@ -90,6 +92,10 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
   if (eq.removedOn) return []
   const answers = eq.answers ?? {}
   const installed = partialDayStart(eq.installedOn)
+  const installedLast = partialDayEnd(eq.installedOn)
+  // Liegt ein Stichtag in dem Zeitraum, den ein ungenaues Einbaudatum meint, ist offen, auf welcher Seite der Einbau liegt.
+  const straddles = (lastBefore: string): boolean => installed !== null && installedLast !== null && installed <= lastBefore && installedLast > lastBefore
+  const VAGUE = 'Einbaudatum genauer angeben; bis dahin gilt die frühere Frist.'
   const lastDone = (key: DutyKey): string | null => ctx.done[key]?.on ?? null
   const base = (key: DutyKey): string | null => lastDone(key) ?? installed
   // Eigener Abstand: bei einer Empfehlung frei, bei einer gesetzlichen Frist nur kürzer (Entwurf 5.2).
@@ -97,18 +103,31 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
     const own = ctx.settings[key]?.intervalMonths
     return own && (rank !== 'due' || own < registered) ? own : registered
   }
+  // Bei der vermieteten Eigentumswohnung sagt die Zahl der Wohnungen im Objekt nichts über das Gebäude (Entwurf 4.3).
+  const unitsKnown = ctx.property.kind !== 'etw' && ctx.unitCount !== null
   const unitsAtLeast = (min: number): DutyApplies =>
-    answers.buildingUnits6Plus !== undefined && answers.buildingUnits6Plus !== null ? tri(answers.buildingUnits6Plus) : ctx.unitCount === null ? 'unknown' : tri(ctx.unitCount >= min)
+    answers.buildingUnits6Plus !== undefined && answers.buildingUnits6Plus !== null ? tri(answers.buildingUnits6Plus) : unitsKnown ? tri((ctx.unitCount ?? 0) >= min) : 'unknown'
   const fuel = eq.kind === 'gasHeater' ? (answers.fuel ?? 'gas') : (answers.fuel ?? null)
+  // Fernwärme und Strom: keine Feuerung, also weder Messung noch Kehren noch Feuerstättenschau.
+  const noFiring = fuel === 'district' || fuel === 'electric'
+  const NO_FIRING = 'Keine Feuerung (Fernwärme oder Strom).'
+  const CONDENSING_GAS = 'Gas-Brennwertgerät: keine Messung (§ 15 Abs. 4 Nr. 1, § 14 Abs. 3 Nr. 4 1. BImSchV).'
+  // Ist es ein Gas-Brennwertgerät? 'yes' heißt: von der Messung ausgenommen.
+  const condensingGas: DutyApplies = fuel !== 'gas' ? 'no' : tri(answers.condensing)
   const none = (rank: DutyRank, applies: DutyApplies, note: string | null = null): Calc =>
     ({ rank, applies, intervalMonths: null, calendarYears: false, nextDue: null, latestDue: null, note })
   const every = (key: DutyKey, rank: DutyRank, months: number, applies: DutyApplies = 'yes'): Calc => {
     const m = interval(key, months, rank)
     return { rank, applies, intervalMonths: m, calendarYears: false, nextDue: plus(base(key), m), latestDue: null, note: null }
   }
+  // Ein kürzerer eigener Abstand gilt auch bei einer Frist in Kalenderjahren (Entwurf 5.2).
   const calendar = (key: DutyKey, years: number, applies: DutyApplies, note: string | null = null): Calc => {
     const from = base(key)
-    return { rank: 'due', applies, intervalMonths: null, calendarYears: true, nextDue: from === null ? null : yearEnd(yearOf(from) + years), latestDue: null, note }
+    const byYear = from === null ? null : yearEnd(yearOf(from) + years)
+    const own = ctx.settings[key]?.intervalMonths
+    const byOwn = own ? plus(from, own) : null
+    if (own && byOwn !== null && byYear !== null && byOwn < byYear) return { rank: 'due', applies, intervalMonths: own, calendarYears: false, nextDue: byOwn, latestDue: null, note }
+    return { rank: 'due', applies, intervalMonths: null, calendarYears: true, nextDue: byYear, latestDue: null, note }
   }
 
   const compute = (key: DutyKey): Calc => {
@@ -119,8 +138,12 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
         if (mode === 'C') return none('recommended', 'no', 'Vollständige Ferninspektion: keine Prüfung vor Ort fällig (Empfehlung nach DIN 14676-1).')
         const m = interval(key, v.months, 'recommended')
         const from = base(key)
-        const latest = mode === 'B' ? plus(from, v.remoteOnSiteMonths) : plus(from, m + v.graceMonths)
-        return { rank: 'recommended', applies: 'yes', intervalMonths: m, calendarYears: false, nextDue: plus(from, m), latestDue: latest, note: null }
+        return { rank: 'recommended', applies: 'yes', intervalMonths: m, calendarYears: false, nextDue: plus(from, m), latestDue: plus(from, m + v.graceMonths), note: mode === 'B' ? 'Ferninspektion; die Prüfung vor Ort steht getrennt.' : null }
+      }
+      case 'smokeAlarm.onSite': {
+        // Nur bei Teil-Ferninspektion getrennt; die Ferninspektion verschiebt den Termin vor Ort nicht.
+        if ((answers.inspectionMode ?? 'A') !== 'B') return none('recommended', 'no')
+        return every(key, 'recommended', value(din14676Inspection, base(key)).remoteOnSiteMonths)
       }
       case 'smokeAlarm.replacement': {
         if (lastDone(key)) return none('recommended', 'no', 'Ausgetauscht; die neuen Melder als neue Ausstattung eintragen.')
@@ -135,6 +158,7 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
         return { ...none('info', 'yes', p.describe(valueAt(p, LAW_AS_OF))), lawParam: p.id }
       }
       case 'heating.measurement': {
+        if (noFiring) return none('due', 'no', NO_FIRING)
         if (fuel === null) return none('due', 'unknown')
         const kw = tri(answers.nominalKw4Plus)
         if (fuel === 'solid') {
@@ -142,23 +166,30 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
           return { ...calendar(key, v.every, kw), lawParam: bimschvMeasurementSolid.id }
         }
         const v = value(bimschvMeasurementOilGas, base(key))
+        if (v.condensingGasExempt && condensingGas === 'yes') return none('due', 'no', CONDENSING_GAS)
+        const applies = all(kw, v.condensingGasExempt && condensingGas === 'unknown' ? 'unknown' : 'yes')
         const from = base(key)
-        if (answers.selfCalibrating === true) return calendar(key, v.selfCalibratingEvery, kw)
+        if (answers.selfCalibrating === true) return calendar(key, v.selfCalibratingEvery, applies)
         // Wird die Anlage vor Ablauf des längeren Abstands älter als zwölf Jahre, gilt schon der kürzere (vorsichtig
         // gerechnet; § 15 Abs. 3 Satz 1 stellt auf das Alter im Kalenderjahr der Messung ab).
-        if (installed === null) return calendar(key, v.oldEvery, kw, 'Einbau unbekannt; gerechnet mit dem kürzeren Abstand.')
+        if (installed === null) return calendar(key, v.oldEvery, applies, 'Einbau unbekannt; gerechnet mit dem kürzeren Abstand.')
         const old = from !== null && shiftYears(installed, v.youngYears) < yearEnd(yearOf(from) + v.youngEvery)
-        return calendar(key, old ? v.oldEvery : v.youngEvery, kw)
+        return calendar(key, old ? v.oldEvery : v.youngEvery, applies)
       }
       case 'heating.firstMeasurement': {
+        if (noFiring) return none('due', 'no', NO_FIRING)
         if (lastDone(key)) return none('due', 'no', ONCE_DONE)
         if (installed === null) return none('due', 'unknown')
         const v = value(bimschvFirstMeasurement, installed)
-        if (installed < v.builtFrom) return none('due', 'no')
-        return { ...none('due', tri(answers.nominalKw4Plus)), nextDue: shiftWeeks(installed, v.weeks), latestDue: null }
+        if (v.condensingGasExempt && condensingGas === 'yes') return none('due', 'no', CONDENSING_GAS)
+        if (installedLast !== null && installedLast < v.builtFrom) return none('due', 'no')
+        const vague: DutyApplies = installed < v.builtFrom ? 'unknown' : 'yes'
+        const applies = all(tri(answers.nominalKw4Plus), vague, v.condensingGasExempt && condensingGas === 'unknown' ? 'unknown' : 'yes')
+        return { ...none('due', applies), nextDue: shiftWeeks(installed < v.builtFrom ? v.builtFrom : installed, v.weeks), latestDue: null }
       }
       case 'heating.chimney':
       case 'stove.chimney': {
+        if (noFiring) return none('due', 'no', NO_FIRING)
         const v = value(kuoIntervals, base(key))
         const sealed = answers.condensingOverpressureOrSealed
         const self = answers.selfCalibrating === true
@@ -172,6 +203,7 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
       }
       case 'heating.inspection':
       case 'stove.inspection': {
+        if (noFiring) return none('info', 'no', NO_FIRING)
         const v = value(schfhwgInspection, lastDone(key))
         const from = lastDone(key)
         const applies: DutyApplies = eq.kind === 'stove' || fuel !== null ? 'yes' : 'unknown'
@@ -187,6 +219,9 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
         if (answers.gmodgExempt === true) return none('due', 'no', 'Ausnahme nach § 60b Abs. 7 GModG.')
         const units = unitsAtLeast(v.minUnits)
         if (installed === null) return none('due', units === 'no' ? 'no' : 'unknown')
+        const after = shiftYears(dayAfter(v.cutoff), v.afterYears + v.withinYears)
+        // Nur Jahr oder Monat bekannt und der Stichtag darin: die frühere der beiden Fristen, mit Satz.
+        if (straddles(v.cutoff)) return { ...none('due', units, VAGUE), nextDue: after < v.oldDeadline ? after : v.oldDeadline }
         const next = installed <= v.cutoff ? v.oldDeadline : shiftYears(installed, v.afterYears + v.withinYears)
         return { ...none('due', units), nextDue: next }
       }
@@ -207,8 +242,9 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
         if (answers.airToAir === true) return none('due', 'no')
         const v = value(gmodgHeatPumpCheck, installed)
         if (installed === null) return none('due', 'unknown')
-        if (installed <= v.installedAfter) return none('due', 'no')
-        const units = unitsAtLeast(v.minUnits)
+        if (installedLast !== null && installedLast <= v.installedAfter) return none('due', 'no')
+        // Ob Luft-Luft, ist eine Frage; ohne Antwort nie „fällig“. Ebenso ein Einbaujahr, das den Stichtag enthält.
+        const units = all(unitsAtLeast(v.minUnits), answers.airToAir === false ? 'yes' : 'unknown', straddles(v.installedAfter) ? 'unknown' : 'yes')
         const done = lastDone(key)
         if (done === null) return { ...none('due', units), nextDue: plus(installed, v.firstMonths) }
         if (answers.remoteMonitored === true) return none('due', 'no', 'Mit Fernkontrolle keine Wiederholung.')
@@ -219,8 +255,9 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
       case 'drinkingWater.records': {
         const v = value(trinkwvLegionella, base('drinkingWater.legionella'))
         const kind = ctx.property.kind
+        // Bei der Eigentumswohnung sagt das Objekt nichts über das Gebäude: Rückfrage (Entwurf 4.3).
         const house: DutyApplies = kind === 'efh' || kind === 'zfh' ? 'no'
-          : ctx.unitCount !== null ? tri(ctx.unitCount > v.maxUnitsExempt) : kind === 'mfh' ? 'yes' : 'unknown'
+          : unitsKnown ? tri((ctx.unitCount ?? 0) > v.maxUnitsExempt) : kind === 'mfh' ? 'yes' : 'unknown'
         const applies = all(any(tri(answers.storageOver400l), tri(answers.pipeOver3l)), tri(answers.showers), house)
         if (key === 'drinkingWater.records') return none('info', applies, trinkwvRecordRetention.describe(value(trinkwvRecordRetention, lastDone('drinkingWater.legionella'))))
         const m = interval(key, v.intervalMonths, 'due')
@@ -230,15 +267,25 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
       }
       case 'elevator.main':
       case 'elevator.interim': {
-        const v = value(betrsichvElevatorMain, base('elevator.main'))
+        // § 14 Abs. 5 BetrSichV: Die Frist beginnt mit dem Fälligkeitsmonat der letzten Hauptprüfung, bei früherer
+        // Prüfung mit deren Monat; ohne bekannten Fälligkeitsmonat mit dem Monat der Prüfung, ohne Prüfung mit dem Einbau.
+        const mainDone = ctx.done['elevator.main']
+        const doneMonth = mainDone ? monthStart(mainDone.on) : null
+        const dueMonth = mainDone?.dueMonth ? partialDayStart(mainDone.dueMonth) : null
+        const start = doneMonth !== null ? (dueMonth !== null && doneMonth >= dueMonth ? dueMonth : doneMonth) : installed === null ? null : monthStart(installed)
+        const v = value(betrsichvElevatorMain, start)
         const chosen = answers.mainIntervalMonths
         const main = interval('elevator.main', chosen && chosen < v.maxMonths ? chosen : v.maxMonths, 'due')
-        const from = base('elevator.main')
-        if (key === 'elevator.main') return { rank: 'due', applies: 'yes', intervalMonths: main, calendarYears: false, nextDue: plus(from, main), latestDue: null, note: null }
+        const due = (months: number): Calc => ({
+          rank: 'due', applies: 'yes', intervalMonths: months, calendarYears: false,
+          nextDue: start === null ? null : monthEnd(shiftMonths(start, months)),
+          latestDue: start === null ? null : monthEnd(shiftMonths(start, months + v.graceMonths)), note: null,
+        })
+        if (key === 'elevator.main') return due(main)
         const interim = lastDone('elevator.interim')
-        if (interim !== null && from !== null && interim >= from) return none('due', 'yes', 'Als Nächstes ist die Hauptprüfung fällig.')
-        const half = Math.round(main * value(betrsichvElevatorInterim, from).fractionOfMain)
-        return { rank: 'due', applies: 'yes', intervalMonths: half, calendarYears: false, nextDue: plus(from, half), latestDue: null, note: null }
+        if (interim !== null && mainDone && interim >= mainDone.on) return none('due', 'yes', 'Als Nächstes ist die Hauptprüfung fällig.')
+        // Die Mitte einer ungeraden Frist auf den früheren Monat (Auslegung).
+        return due(Math.floor(main * value(betrsichvElevatorInterim, start).fractionOfMain))
       }
       case 'oilTank.inspection': {
         const v = value(awsvTankInspection, base(key))

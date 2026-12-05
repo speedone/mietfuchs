@@ -57,19 +57,25 @@ export const trinkwvRecordRetention: LawParam<{ readonly years: number }, 'event
 // ---------- Aufzug ----------
 
 // BetrSichV Anhang 2 Abschnitt 2 Nr. 4.1: wiederkehrende Hauptprüfung durch eine zugelassene Überwachungsstelle;
-// die Frist legt der Arbeitgeber fest, sie „darf zwei Jahre nicht überschreiten“. Nr. 4.3: „in der Mitte des
-// Prüfzeitraums zwischen zwei Prüfungen nach Nummer 4.1“ eine Zwischenprüfung.
-export const betrsichvElevatorMain: LawParam<{ readonly maxMonths: number }, 'eventDate'> = {
+// die Frist legt der Arbeitgeber fest, sie „darf zwei Jahre nicht überschreiten“; § 16 Abs. 2 gilt entsprechend, und
+// § 16 Abs. 3 verweist auf § 14 Abs. 5. Nr. 4.3: „in der Mitte des Prüfzeitraums zwischen zwei Prüfungen nach
+// Nummer 4.1“ eine Zwischenprüfung, „§ 14 Absatz 5 gilt entsprechend“. § 14 Abs. 5 BetrSichV: Der Fälligkeitstermin
+// wird mit Monat und Jahr angegeben; die Frist für die nächste Prüfung beginnt mit dem Fälligkeitstermin der letzten,
+// bei einer Prüfung vor dem Fälligkeitstermin mit Monat und Jahr der Durchführung (Satz 4 nur bei Prüffristen über
+// zwei Jahren, bei Aufzügen also nie); fristgerecht ist eine Prüfung „spätestens zwei Monate nach dem
+// Fälligkeitstermin“. Die Mitte einer ungeraden Frist rundet Mietfuchs auf den früheren Monat ab (Auslegung).
+export type ElevatorMain = { readonly maxMonths: number; readonly graceMonths: number }
+export const betrsichvElevatorMain: LawParam<ElevatorMain, 'eventDate'> = {
   id: 'betrsichv.elevator-main',
   title: 'Hauptprüfung des Aufzugs',
-  norm: 'BetrSichV Anhang 2 Abschnitt 2 Nr. 4.1',
+  norm: 'BetrSichV Anhang 2 Abschnitt 2 Nr. 4.1, § 16 Abs. 3, § 14 Abs. 5',
   timing: 'eventDate',
   versions: [{
-    value: { maxMonths: 24 },
-    source: { rank: 'law', cite: 'BetrSichV Anhang 2 Abschnitt 2 Nr. 4.1 Satz 3 und 4', url: 'https://www.gesetze-im-internet.de/betrsichv_2015/anhang_2.html', retrieved: READ, checked: 'checked' },
+    value: { maxMonths: 24, graceMonths: 2 },
+    source: { rank: 'law', cite: 'BetrSichV Anhang 2 Abschnitt 2 Nr. 4.1 Satz 3 und 4; § 16 Abs. 3 Satz 1, § 14 Abs. 5 Satz 1 bis 3 und 6', url: 'https://www.gesetze-im-internet.de/betrsichv_2015/__14.html', retrieved: REREAD, checked: 'checked' },
     enacted: 'BetrSichV vom 03.02.2015 (BGBl. I S. 49)',
   }],
-  describe: (v) => `Frist legt der Betreiber fest, höchstens ${v.maxMonths} Monate`,
+  describe: (v) => `Frist legt der Betreiber fest, höchstens ${v.maxMonths} Monate ab dem Fälligkeitsmonat der letzten Prüfung; fristgerecht bis ${v.graceMonths} Monate danach`,
 }
 export const betrsichvElevatorInterim: LawParam<{ readonly fractionOfMain: number }, 'eventDate'> = {
   id: 'betrsichv.elevator-interim',
@@ -78,29 +84,33 @@ export const betrsichvElevatorInterim: LawParam<{ readonly fractionOfMain: numbe
   timing: 'eventDate',
   versions: [{
     value: { fractionOfMain: 0.5 },
-    source: { rank: 'law', cite: 'BetrSichV Anhang 2 Abschnitt 2 Nr. 4.3 Satz 1', url: 'https://www.gesetze-im-internet.de/betrsichv_2015/anhang_2.html', retrieved: READ, checked: 'checked' },
+    source: { rank: 'law', cite: 'BetrSichV Anhang 2 Abschnitt 2 Nr. 4.3 Satz 1 und 2', url: 'https://www.gesetze-im-internet.de/betrsichv_2015/anhang_2.html', retrieved: READ, checked: 'checked' },
     enacted: 'BetrSichV vom 03.02.2015 (BGBl. I S. 49)',
   }],
-  describe: () => 'in der Mitte zwischen zwei Hauptprüfungen',
+  describe: () => 'in der Mitte zwischen zwei Hauptprüfungen, nach Monat und Jahr wie die Hauptprüfung',
 }
 
 // ---------- Feuerungsanlagen ----------
 
 // § 15 Abs. 3 1. BImSchV: Öl- oder Gasfeuerung ab 4 kW einmal in jedem dritten Kalenderjahr, wenn Inbetriebnahme
 // oder wesentliche Änderung zwölf Jahre und weniger zurückliegt, sonst in jedem zweiten; mit selbstkalibrierender
-// kontinuierlicher Regelung in jedem fünften.
-export type MeasurementOilGas = { readonly minKw: number; readonly youngYears: number; readonly youngEvery: number; readonly oldEvery: number; readonly selfCalibratingEvery: number }
+// kontinuierlicher Regelung in jedem fünften. Ausnahme (`condensingGasExempt`): § 15 Abs. 4 Nr. 1 nimmt Anlagen nach
+// § 14 Abs. 3 aus, und § 14 Abs. 3 Nr. 4 nennt Brennwertgeräte „hinsichtlich der Anforderungen des § 10“. Für Gas ist
+// § 10 die einzige Anforderung (§ 9 Abs. 2; § 9 Abs. 1 gilt nur im Betrieb mit Heizöl EL), ein Gas-Brennwertgerät
+// wird also nicht wiederkehrend gemessen. Für Öl bleiben §§ 7 und 8 (Rußzahl, Ölderivate), Öl-Brennwert wird gemessen.
+// Am 05.12.2026 gelesen: §§ 7 bis 10, 14, 15 1. BImSchV.
+export type MeasurementOilGas = { readonly minKw: number; readonly youngYears: number; readonly youngEvery: number; readonly oldEvery: number; readonly selfCalibratingEvery: number; readonly condensingGasExempt: boolean }
 export const bimschvMeasurementOilGas: LawParam<MeasurementOilGas, 'eventDate'> = {
   id: 'bimschv.measurement-oil-gas',
   title: 'Abgasmessung der Öl- oder Gasfeuerung',
-  norm: '§ 15 Abs. 3 1. BImSchV',
+  norm: '§ 15 Abs. 3 und 4 1. BImSchV',
   timing: 'eventDate',
   versions: [{
-    value: { minKw: 4, youngYears: 12, youngEvery: 3, oldEvery: 2, selfCalibratingEvery: 5 },
-    source: { rank: 'law', cite: '§ 15 Abs. 3 1. BImSchV', url: 'https://www.gesetze-im-internet.de/bimschv_1_2010/__15.html', retrieved: READ, checked: 'checked' },
+    value: { minKw: 4, youngYears: 12, youngEvery: 3, oldEvery: 2, selfCalibratingEvery: 5, condensingGasExempt: true },
+    source: { rank: 'law', cite: '§ 15 Abs. 3, Abs. 4 Nr. 1 mit § 14 Abs. 3 Nr. 4, § 9 Abs. 2, § 10 Abs. 1 1. BImSchV', url: 'https://www.gesetze-im-internet.de/bimschv_1_2010/__15.html', retrieved: REREAD, checked: 'checked' },
     enacted: '1. BImSchV vom 26.01.2010 (BGBl. I S. 38)',
   }],
-  describe: (v) => `ab ${v.minKw} kW ${nth(v.youngEvery)} Kalenderjahr, wenn die Inbetriebnahme höchstens ${v.youngYears} Jahre zurückliegt, sonst ${nth(v.oldEvery)}; mit selbstkalibrierender Regelung ${nth(v.selfCalibratingEvery)}`,
+  describe: (v) => `ab ${v.minKw} kW ${nth(v.youngEvery)} Kalenderjahr, wenn die Inbetriebnahme höchstens ${v.youngYears} Jahre zurückliegt, sonst ${nth(v.oldEvery)}; mit selbstkalibrierender Regelung ${nth(v.selfCalibratingEvery)}${v.condensingGasExempt ? '; Gas-Brennwertgeräte nicht' : ''}`,
 }
 // § 15 Abs. 1 1. BImSchV: Feuerung für feste Brennstoffe ab 4 kW, ausgenommen Einzelraumfeuerungsanlagen, einmal in
 // jedem zweiten Kalenderjahr.
@@ -118,17 +128,20 @@ export const bimschvMeasurementSolid: LawParam<{ readonly minKw: number; readonl
 }
 // § 14 Abs. 2 1. BImSchV: Feuerungsanlage, ab dem 22.03.2010 errichtet oder wesentlich geändert, binnen vier
 // Wochen nach der Inbetriebnahme messen lassen. Die Schwelle von 4 kW folgt aus §§ 7 bis 10 (wie § 15 Abs. 3).
-export const bimschvFirstMeasurement: LawParam<{ readonly builtFrom: string; readonly weeks: number; readonly minKw: number }, 'eventDate'> = {
+// § 14 Abs. 3 Nr. 4 nimmt Brennwertgeräte hinsichtlich § 10 auch hier aus; für Gas bleibt damit keine Anforderung
+// der §§ 7 bis 10 (siehe oben, `condensingGasExempt`).
+export type FirstMeasurement = { readonly builtFrom: string; readonly weeks: number; readonly minKw: number; readonly condensingGasExempt: boolean }
+export const bimschvFirstMeasurement: LawParam<FirstMeasurement, 'eventDate'> = {
   id: 'bimschv.first-measurement',
   title: 'Erstmessung der neuen Feuerungsanlage',
-  norm: '§ 14 Abs. 2 1. BImSchV',
+  norm: '§ 14 Abs. 2 und 3 1. BImSchV',
   timing: 'eventDate',
   versions: [{
-    value: { builtFrom: '2010-03-22', weeks: 4, minKw: 4 },
-    source: { rank: 'law', cite: '§ 14 Abs. 2 1. BImSchV', url: 'https://www.gesetze-im-internet.de/bimschv_1_2010/__14.html', retrieved: REREAD, checked: 'checked' },
+    value: { builtFrom: '2010-03-22', weeks: 4, minKw: 4, condensingGasExempt: true },
+    source: { rank: 'law', cite: '§ 14 Abs. 2, Abs. 3 Nr. 4 1. BImSchV', url: 'https://www.gesetze-im-internet.de/bimschv_1_2010/__14.html', retrieved: REREAD, checked: 'checked' },
     enacted: '1. BImSchV vom 26.01.2010 (BGBl. I S. 38)',
   }],
-  describe: (v) => `binnen ${v.weeks} Wochen nach der Inbetriebnahme, bei Anlagen ab dem ${germanDate(v.builtFrom)}`,
+  describe: (v) => `binnen ${v.weeks} Wochen nach der Inbetriebnahme, bei Anlagen ab dem ${germanDate(v.builtFrom)}${v.condensingGasExempt ? '; Gas-Brennwertgeräte nicht' : ''}`,
 }
 
 // KÜO Anlage 1: Überprüfungen je Kalenderjahr. Gas (Nr. 3): raumluftabhängig einmal im Kalenderjahr (3.1),
@@ -315,7 +328,7 @@ export const din14676Inspection: LawParam<SmokeAlarmInspection, 'eventDate'> = {
     source: { rank: 'technical', cite: 'DIN, Presseinformation vom 16.11.2018; BundesBauBlatt 7-8/2020, Aus der Ferne prüfen (zur DIN 14676-1:2018-12)', url: 'https://www.bundesbaublatt.de/artikel/bbb_Aus_der_Ferne_pruefen-3553002.html', retrieved: REREAD, checked: 'checked' },
     enacted: 'DIN 14676-1:2018-12 laut den genannten Quellen; die Fassung 2025-05 ist nicht eingesehen',
   }],
-  describe: (v) => `vor Ort alle ${v.months} Monate, spätestens nach ${v.months + v.graceMonths}; mit Teil-Ferninspektion vor Ort spätestens nach ${v.remoteOnSiteMonths} Monaten; mit vollständiger Ferninspektion keine Prüfung vor Ort`,
+  describe: (v) => `vor Ort alle ${v.months} Monate, spätestens nach ${v.months + v.graceMonths}; mit Teil-Ferninspektion ebenso aus der Ferne und vor Ort getrennt spätestens nach ${v.remoteOnSiteMonths} Monaten; mit vollständiger Ferninspektion keine Prüfung vor Ort`,
 }
 export const din14676Replacement: LawParam<{ readonly years: number; readonly graceMonths: number }, 'eventDate'> = {
   id: 'din14676.replacement',

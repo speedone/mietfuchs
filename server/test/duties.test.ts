@@ -37,6 +37,28 @@ test('§ 60b: Einbau am 01.10.2009, binnen eines Jahres nach 15 Jahren', () => {
   assert.equal(d.nextDue, '2025-10-01')
 })
 
+// Durchsicht S3, S4
+test('§ 60b: Eigentumswohnung fragt nach dem Gebäude; nur das Jahr 2009 bekannt ergibt die frühere Frist mit Satz', () => {
+  assert.equal(duty(of('heating', { fuel: 'gas' }, { installedOn: '2005' }, { property: { kind: 'etw', state: null }, unitCount: 1 }), 'heating.check').applies, 'unknown')
+  assert.equal(duty(of('heating', { fuel: 'gas', buildingUnits6Plus: true }, { installedOn: '2005' }, { property: { kind: 'etw', state: null }, unitCount: 1 }), 'heating.check').applies, 'yes')
+  assert.equal(duty(of('heatPump', { airToAir: false }, { installedOn: '2025' }, { property: { kind: 'etw', state: null }, unitCount: 1 }), 'heatPump.check').applies, 'unknown')
+  const d = duty(of('heating', { fuel: 'gas', buildingUnits6Plus: true }, { installedOn: '2009' }), 'heating.check')
+  assert.equal(d.nextDue, '2025-10-01')
+  assert.match(d.note ?? '', /Einbaudatum/)
+  assert.equal(duty(of('heating', { fuel: 'gas', buildingUnits6Plus: true }, { installedOn: '2009-09' }), 'heating.check').nextDue, '2027-09-30')
+})
+
+test('Ungenaues Datum: ein Monat 13 oder der 30.02. gilt als unbekannt', () => {
+  assert.equal(duty(of('smokeAlarm', {}, { installedOn: '2024-13' }), 'smokeAlarm.replacement').nextDue, null)
+  assert.equal(duty(of('smokeAlarm', {}, { installedOn: '2024-02-30' }), 'smokeAlarm.replacement').nextDue, null)
+})
+
+test('Fällige Pflicht in Kalenderjahren: ein kürzerer eigener Abstand gilt (Entwurf 5.2)', () => {
+  const d = duty(of('heating', { fuel: 'gas', condensingOverpressureOrSealed: true }, {}, { done: { 'heating.chimney': { on: '2026-03-15' } }, settings: { 'heating.chimney': { intervalMonths: 12 } } }), 'heating.chimney')
+  assert.equal(d.nextDue, '2027-03-15')
+  assert.equal(d.intervalMonths, 12)
+})
+
 test('§ 60b: einmalig; nach der Prüfung trifft sie nicht mehr zu', () => {
   const d = duty(of('heating', { fuel: 'oil', buildingUnits6Plus: true }, { installedOn: '2005' }, { done: { 'heating.check': { on: '2026-03-02' } } }), 'heating.check')
   assert.equal(d.applies, 'no')
@@ -56,8 +78,8 @@ test('§ 60b: sechs Wohnungen aus dem Objekt, fünf nicht; die Antwort geht vor;
 // ---------- § 60a GModG: Wärmepumpe ----------
 
 test('§ 60a: Einbau am 31.12.2023 nicht, am 01.01.2024 spätestens zwei Jahre nach Inbetriebnahme', () => {
-  assert.equal(duty(of('heatPump', { buildingUnits6Plus: true }, { installedOn: '2023-12-31' }), 'heatPump.check').applies, 'no')
-  const d = duty(of('heatPump', { buildingUnits6Plus: true }, { installedOn: '2024-01-01' }), 'heatPump.check')
+  assert.equal(duty(of('heatPump', { buildingUnits6Plus: true, airToAir: false }, { installedOn: '2023-12-31' }), 'heatPump.check').applies, 'no')
+  const d = duty(of('heatPump', { buildingUnits6Plus: true, airToAir: false }, { installedOn: '2024-01-01' }), 'heatPump.check')
   assert.equal(d.applies, 'yes')
   assert.equal(d.rank, 'due')
   assert.equal(d.nextDue, '2026-01-01')
@@ -65,10 +87,17 @@ test('§ 60a: Einbau am 31.12.2023 nicht, am 01.01.2024 spätestens zwei Jahre n
 
 test('§ 60a: ohne Fernkontrolle alle fünf Jahre wieder, mit Fernkontrolle nicht; Luft-Luft nie', () => {
   const done = { 'heatPump.check': { on: '2025-10-15' } }
-  assert.equal(duty(of('heatPump', { buildingUnits6Plus: true, remoteMonitored: false }, { installedOn: '2024-03-01' }, { done }), 'heatPump.check').nextDue, '2030-10-15')
-  assert.equal(duty(of('heatPump', { buildingUnits6Plus: true, remoteMonitored: true }, { installedOn: '2024-03-01' }, { done }), 'heatPump.check').applies, 'no')
-  assert.equal(duty(of('heatPump', { buildingUnits6Plus: true }, { installedOn: '2024-03-01' }, { done }), 'heatPump.check').applies, 'unknown')
+  const d = duty(of('heatPump', { buildingUnits6Plus: true, airToAir: false, remoteMonitored: false }, { installedOn: '2024-03-01' }, { done }), 'heatPump.check')
+  assert.equal(d.nextDue, '2030-10-15')
+  assert.equal(d.applies, 'yes')
+  assert.equal(duty(of('heatPump', { buildingUnits6Plus: true, airToAir: false, remoteMonitored: true }, { installedOn: '2024-03-01' }, { done }), 'heatPump.check').applies, 'no')
+  assert.equal(duty(of('heatPump', { buildingUnits6Plus: true, airToAir: false }, { installedOn: '2024-03-01' }, { done }), 'heatPump.check').applies, 'unknown')
   assert.equal(duty(of('heatPump', { buildingUnits6Plus: true, airToAir: true }, { installedOn: '2024-03-01' }), 'heatPump.check').applies, 'no')
+})
+
+// Durchsicht S6: Ob Luft-Luft, ist eine Frage; ohne Antwort nie „fällig“ (Entwurf 3.1, 4.3).
+test('§ 60a: ohne Antwort zu Luft-Luft trifft die Prüfung nur vielleicht zu', () => {
+  assert.equal(duty(of('heatPump', { buildingUnits6Plus: true }, { installedOn: '2024-03-01' }), 'heatPump.check').applies, 'unknown')
 })
 
 test('§ 60a/§ 60b Abs. 5: Optimierung binnen eines Jahres, nur wenn die Prüfung Bedarf festgestellt hat', () => {
@@ -85,15 +114,38 @@ test('§ 60a/§ 60b Abs. 5: Optimierung binnen eines Jahres, nur wenn die Prüfu
 
 test('§ 15 Abs. 3 1. BImSchV: jedes dritte Kalenderjahr, bei mehr als zwölf Jahren jedes zweite, selbstkalibrierend jedes fünfte', () => {
   const done = { 'heating.measurement': { on: '2025-12-30' } }
-  const young = duty(of('heating', { fuel: 'gas', nominalKw4Plus: true }, { installedOn: '2020-05-01' }, { done }), 'heating.measurement')
+  const young = duty(of('heating', { fuel: 'gas', nominalKw4Plus: true, condensing: false }, { installedOn: '2020-05-01' }, { done }), 'heating.measurement')
+  assert.equal(young.applies, 'yes')
   assert.equal(young.nextDue, '2028-12-31')
   assert.equal(young.calendarYears, true)
-  assert.equal(duty(of('heating', { fuel: 'gas', nominalKw4Plus: true }, { installedOn: '2010-05-01' }, { done }), 'heating.measurement').nextDue, '2027-12-31')
+  assert.equal(duty(of('heating', { fuel: 'gas', nominalKw4Plus: true, condensing: false }, { installedOn: '2010-05-01' }, { done }), 'heating.measurement').nextDue, '2027-12-31')
   assert.equal(duty(of('heating', { fuel: 'oil', nominalKw4Plus: true, selfCalibrating: true }, { installedOn: '2010-05-01' }, { done }), 'heating.measurement').nextDue, '2030-12-31')
   // Wird die Anlage im Abstand von drei Jahren älter als zwölf, gilt schon jedes zweite Kalenderjahr.
-  assert.equal(duty(of('heating', { fuel: 'gas', nominalKw4Plus: true }, { installedOn: '2014-06-01' }, { done }), 'heating.measurement').nextDue, '2027-12-31')
+  assert.equal(duty(of('heating', { fuel: 'gas', nominalKw4Plus: true, condensing: false }, { installedOn: '2014-06-01' }, { done }), 'heating.measurement').nextDue, '2027-12-31')
   assert.equal(duty(of('heating', { fuel: 'gas', nominalKw4Plus: false }, { installedOn: '2020-05-01' }, { done }), 'heating.measurement').applies, 'no')
   assert.equal(duty(of('heating', { fuel: 'gas' }, { installedOn: '2020-05-01' }, { done }), 'heating.measurement').applies, 'unknown')
+})
+
+// Durchsicht M1: § 15 Abs. 4 Nr. 1 mit § 14 Abs. 3 Nr. 4 1. BImSchV: Brennwertgeräte nicht hinsichtlich § 10; bei Gas
+// ist § 10 (über § 9 Abs. 2) die einzige Anforderung. Öl-Brennwert bleibt messpflichtig (§§ 7, 8).
+test('1. BImSchV: Gas-Brennwert ohne wiederkehrende Messung, ohne Antwort unbekannt; Öl-Brennwert misst weiter', () => {
+  const done = { 'heating.measurement': { on: '2025-12-30' } }
+  const gas = duty(of('heating', { fuel: 'gas', nominalKw4Plus: true, condensing: true }, { installedOn: '2020-05-01' }, { done }), 'heating.measurement')
+  assert.equal(gas.applies, 'no')
+  assert.match(gas.note ?? '', /§ 14 Abs. 3 Nr. 4/)
+  assert.equal(duty(of('heating', { fuel: 'gas', nominalKw4Plus: true }, { installedOn: '2020-05-01' }, { done }), 'heating.measurement').applies, 'unknown')
+  assert.equal(duty(of('gasHeater', { nominalKw4Plus: true, condensing: true }, { installedOn: '2020-05-01' }, { done }), 'heating.measurement').applies, 'no')
+  const oil = duty(of('heating', { fuel: 'oil', nominalKw4Plus: true, condensing: true }, { installedOn: '2020-05-01' }, { done }), 'heating.measurement')
+  assert.equal(oil.applies, 'yes')
+  assert.equal(oil.nextDue, '2028-12-31')
+  assert.equal(duty(of('heating', { fuel: 'gas', nominalKw4Plus: true, condensing: true }, { installedOn: '2026-11-20' }), 'heating.firstMeasurement').applies, 'no')
+})
+
+test('Fernwärme und Strom: keine Messung, kein Kehren, keine Feuerstättenschau', () => {
+  for (const fuel of ['district', 'electric'] as const) {
+    const list = of('heating', { fuel, nominalKw4Plus: true }, { installedOn: '2020-05-01' })
+    for (const key of ['heating.measurement', 'heating.firstMeasurement', 'heating.chimney', 'heating.inspection']) assert.equal(duty(list, key).applies, 'no', `${fuel} ${key}`)
+  }
 })
 
 test('§ 15 Abs. 1 1. BImSchV: Festbrennstoff jedes zweite Kalenderjahr', () => {
@@ -103,8 +155,9 @@ test('§ 15 Abs. 1 1. BImSchV: Festbrennstoff jedes zweite Kalenderjahr', () => 
 })
 
 test('§ 14 Abs. 2 1. BImSchV: Erstmessung binnen vier Wochen nach Inbetriebnahme, einmalig', () => {
-  const d = duty(of('heating', { fuel: 'gas', nominalKw4Plus: true }, { installedOn: '2026-11-20' }), 'heating.firstMeasurement')
+  const d = duty(of('heating', { fuel: 'gas', nominalKw4Plus: true, condensing: false }, { installedOn: '2026-11-20' }), 'heating.firstMeasurement')
   assert.equal(d.nextDue, '2026-12-18')
+  assert.equal(d.applies, 'yes')
   assert.equal(duty(of('heating', { fuel: 'gas', nominalKw4Plus: true }, { installedOn: '2010-03-21' }), 'heating.firstMeasurement').applies, 'no')
   assert.equal(duty(of('heating', { fuel: 'gas', nominalKw4Plus: true }, { installedOn: '2026-11-20' }, { done: { 'heating.firstMeasurement': { on: '2026-12-01' } } }), 'heating.firstMeasurement').applies, 'no')
 })
@@ -154,15 +207,21 @@ test('Rauchwarnmelder: Empfehlung nach zwölf Monaten, spätestens nach 15 (12 +
   assert.equal(d.latestDue, '2027-05-28')
 })
 
-test('Rauchwarnmelder: Verfahren B vor Ort spätestens nach 30 Monaten, Verfahren C ohne Prüfung vor Ort', () => {
-  const done = { 'smokeAlarm.inspection': { on: '2026-01-15' } }
+test('Rauchwarnmelder: Verfahren B jährlich aus der Ferne, vor Ort getrennt nach 30 Monaten; Verfahren C ohne Prüfung vor Ort', () => {
+  const done = { 'smokeAlarm.inspection': { on: '2026-01-15' }, 'smokeAlarm.onSite': { on: '2025-06-01' } }
   const b = duty(of('smokeAlarm', { inspectionMode: 'B' }, {}, { done }), 'smokeAlarm.inspection')
   assert.equal(b.nextDue, '2027-01-15')
-  assert.equal(b.latestDue, '2028-07-15')
+  assert.equal(b.latestDue, '2027-04-15')
+  // Durchsicht S5: Die Ferninspektion verschiebt den Termin vor Ort nicht.
+  const onSite = duty(of('smokeAlarm', { inspectionMode: 'B' }, {}, { done }), 'smokeAlarm.onSite')
+  assert.equal(onSite.applies, 'yes')
+  assert.equal(onSite.nextDue, '2027-12-01')
+  assert.equal(duty(of('smokeAlarm', {}, {}, { done }), 'smokeAlarm.onSite').applies, 'no')
   const c = duty(of('smokeAlarm', { inspectionMode: 'C' }, {}, { done }), 'smokeAlarm.inspection')
   assert.equal(c.applies, 'no')
   assert.equal(c.nextDue, null)
   assert.ok(c.note)
+  assert.equal(duty(of('smokeAlarm', { inspectionMode: 'C' }, {}, { done }), 'smokeAlarm.onSite').applies, 'no')
 })
 
 test('Rauchwarnmelder: Austausch nach zehn Jahren ab Einbau, spätestens zehn Jahre und sechs Monate', () => {
@@ -206,19 +265,34 @@ test('§ 31 TrinkwV: erste Untersuchung binnen zwölf Monaten nach Inbetriebnahm
   assert.equal(duty(of('drinkingWater', answers, {}, { property: { kind: 'zfh', state: null }, unitCount: 2 }), 'drinkingWater.legionella').applies, 'no')
   assert.equal(duty(of('drinkingWater', answers, {}, { unitCount: 2 }), 'drinkingWater.legionella').applies, 'no')
   assert.equal(duty(of('drinkingWater', { storageOver400l: true }, {}, { unitCount: 3 }), 'drinkingWater.legionella').applies, 'unknown')
+  // Durchsicht S3: Bei der vermieteten Eigentumswohnung sagt die Zahl der Wohnungen im Objekt nichts über das Gebäude.
+  assert.equal(duty(of('drinkingWater', answers, {}, { property: { kind: 'etw', state: null }, unitCount: 1 }), 'drinkingWater.legionella').applies, 'unknown')
   assert.equal(duty(of('drinkingWater', { storageOver400l: false, pipeOver3l: false, showers: true }, {}, { unitCount: 3 }), 'drinkingWater.legionella').applies, 'no')
 })
 
-test('BetrSichV: Hauptprüfung höchstens zwei Jahre, Zwischenprüfung in der Mitte', () => {
-  const done = { 'elevator.main': { on: '2026-04-10' } }
-  assert.equal(duty(of('elevator', {}, {}, { done }), 'elevator.main').nextDue, '2028-04-10')
-  assert.equal(duty(of('elevator', {}, {}, { done }), 'elevator.interim').nextDue, '2027-04-10')
-  assert.equal(duty(of('elevator', { mainIntervalMonths: 12 }, {}, { done }), 'elevator.main').nextDue, '2027-04-10')
-  assert.equal(duty(of('elevator', { mainIntervalMonths: 12 }, {}, { done }), 'elevator.interim').nextDue, '2026-10-10')
+// Durchsicht M2: § 14 Abs. 5 BetrSichV (über Anh. 2 Abschn. 2 Nr. 4.1 mit § 16 Abs. 3 und Nr. 4.3 Satz 2): Fälligkeit
+// nach Monat und Jahr; die nächste Frist beginnt mit dem Fälligkeitstermin der letzten, eine frühere Prüfung mit
+// ihrem Monat; bis zwei Monate danach gilt sie als fristgerecht.
+test('BetrSichV: Hauptprüfung höchstens zwei Jahre ab dem Fälligkeitsmonat, Zwischenprüfung in der Mitte', () => {
+  const late = { 'elevator.main': { on: '2026-05-10', dueMonth: '2026-03' } }
+  const main = duty(of('elevator', {}, {}, { done: late }), 'elevator.main')
+  assert.equal(main.nextDue, '2028-03-31')
+  assert.equal(main.latestDue, '2028-05-31')
+  const interim = duty(of('elevator', {}, {}, { done: late }), 'elevator.interim')
+  assert.equal(interim.nextDue, '2027-03-31')
+  assert.equal(interim.latestDue, '2027-05-31')
+  // Früher geprüft: die Frist beginnt mit dem Monat der Prüfung.
+  assert.equal(duty(of('elevator', {}, {}, { done: { 'elevator.main': { on: '2026-01-20', dueMonth: '2026-03' } } }), 'elevator.main').nextDue, '2028-01-31')
+  // Ohne bekannten Fälligkeitsmonat zählt der Monat der Prüfung.
+  assert.equal(duty(of('elevator', {}, {}, { done: { 'elevator.main': { on: '2026-04-10' } } }), 'elevator.main').nextDue, '2028-04-30')
+  assert.equal(duty(of('elevator', { mainIntervalMonths: 12 }, {}, { done: late }), 'elevator.main').nextDue, '2027-03-31')
+  assert.equal(duty(of('elevator', { mainIntervalMonths: 12 }, {}, { done: late }), 'elevator.interim').nextDue, '2026-09-30')
+  // Ungerade Frist: die Mitte abgerundet, also eher früher.
+  assert.equal(duty(of('elevator', { mainIntervalMonths: 23 }, {}, { done: late }), 'elevator.interim').nextDue, '2027-02-28')
   // Mehr als das Gesetz erlaubt gilt nicht
-  assert.equal(duty(of('elevator', { mainIntervalMonths: 36 }, {}, { done }), 'elevator.main').nextDue, '2028-04-10')
+  assert.equal(duty(of('elevator', { mainIntervalMonths: 36 }, {}, { done: late }), 'elevator.main').nextDue, '2028-03-31')
   // Nach der Zwischenprüfung kommt die nächste Hauptprüfung
-  assert.equal(duty(of('elevator', {}, {}, { done: { ...done, 'elevator.interim': { on: '2027-04-01' } } }), 'elevator.interim').nextDue, null)
+  assert.equal(duty(of('elevator', {}, {}, { done: { ...late, 'elevator.interim': { on: '2027-04-01' } } }), 'elevator.interim').nextDue, null)
 })
 
 test('AwSV: Stufe aus Volumen und WGK 2, Prüfung bis zum Ende des Fälligkeitsmonats', () => {
