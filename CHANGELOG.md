@@ -74,6 +74,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Dokumentenablage ([#802](https://github.com/speedone/mietfuchs/issues/802)): Neue Seite „Dokumente“ und eine Akte je
+  Mietverhältnis (Stammdaten, „Mehr“ → „Akte (Dokumente)“, mit dem Stand der Kaution) für Mietverträge, Nachträge,
+  Kündigungen, Übergabeprotokolle, Schreiben, Nachweise, Fotos und Notizen ohne Datei. Die Dateien liegen im Datenordner
+  unter `dokumente/`, kommen ins Backup und mit beim Umzug ins Programmfenster; gelöschte liegen zwölf
+  Monate im Papierkorb, der Verlauf nimmt Ablegen, Ändern und Löschen zurück. Dokumente ehemaliger Mieter sind auf der
+  Seite ausgeblendet, bis Sie sie zeigen lassen. „Belege für die Steuer“ nimmt mit dem Haken „Verträge und Dokumente
+  mitnehmen“ die Verträge der Mietverhältnisse des Jahres (Ordner „Verträge“), die dafür vorgesehenen übrigen Dokumente
+  (Ordner „Weitere Dokumente“) und eine Liste `Dokumente.csv` mit. Ein Dokument ist nie ein Beleg der Kosten; heißt eine
+  Datei wie eine Rechnung, verweist das Fenster auf den Eingang. Neu im Lexikon: „Dokumente und Aufbewahrung“.
+
 - Mietkonto: Auszug und Zahlungserinnerung je Mieter als Brief ([#696](https://github.com/speedone/mietfuchs/issues/696)).
   „Auszug oder Zahlungserinnerung drucken …“ an der Karte eines Mieters (auch zugeklappt) und „Zahlungserinnerung drucken
   …“ unter „Offene Salden früherer Mietverhältnisse“ drucken einen Brief nur an diesen Mieter, mit Absender, Anschrift,

@@ -5,7 +5,7 @@ import { fmtDate } from './api'
 import type { Tenancy } from './types'
 import type { MenuItem } from './components/ActionMenu'
 
-export type TenancyActionId = 'change' | 'deposit' | 'rentIncrease' | 'delete'
+export type TenancyActionId = 'change' | 'documents' | 'deposit' | 'rentIncrease' | 'delete'
 
 // Ob eine Mieterhöhung noch geht (Durchsicht K5): auch bei gekündigtem Mietverhältnis, nur nach dem Auszug nicht mehr.
 // Dieselbe Regel für den Eintrag im Menü und den Knopf unter der Kaltmiete (#793).
@@ -19,6 +19,8 @@ export function tenancyActions(t: Pick<Tenancy, 'end'>, today: string): MenuItem
       label: 'Mieterwechsel',
       reason: t.end ? `Das Mietverhältnis hat schon ein Ende (${fmtDate(t.end)}). Den nächsten Mieter legen Sie mit „+ Mietverhältnis anlegen“ an.` : null,
     },
+    // Die Akte des Mietverhältnisses (#802, Entwurf 10.5): seine Dokumente, auch nach dem Auszug.
+    { id: 'documents', label: 'Akte (Dokumente)', reason: null },
     // Immer, auch ohne vereinbarte Höhe (Durchsicht G4): sonst ließe sich die erste Buchung nicht anlegen.
     { id: 'deposit', label: 'Kaution führen', reason: null },
     // Durchsicht K5: auch bei gekündigtem Mietverhältnis; nur nach dem Auszug nicht mehr.

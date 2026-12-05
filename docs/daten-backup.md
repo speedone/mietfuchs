@@ -1,7 +1,8 @@
 # Daten & Backup
 
 Alles liegt in einem Datenordner (`mietfuchs.sqlite`, hochgeladene Belege in `uploads/`, Logo
-und Briefpapier für den Druck in `briefpapier/`; Angaben zu den Belegen und gespeicherte
+und Briefpapier für den Druck in `briefpapier/`, abgelegte Dokumente (Seite „Dokumente“, Akte eines
+Mietverhältnisses) in `dokumente/`; Angaben zu den Belegen und gespeicherte
 KI-Auswertungen stehen in der Datenbank und kommen mit ins Backup).
 Der Verlauf der Änderungen (Seite „Verlauf“) kommt nur mit, wenn du beim Backup „Verlauf der
 Änderungen mitsichern“ anhakst: Er enthält bis zu zwölf Monate lang auch gelöschte Angaben
@@ -24,7 +25,7 @@ Im Programm für Windows und macOS öffnet das Menü *Mietfuchs → Datenordner 
 ## Backup: zwei Wege
 
 1. **Über die Oberfläche**, im laufenden Betrieb: *Einstellungen → Daten & Sicherung → Backup
-   herunterladen (ZIP)*. Das Archiv enthält die Datenbank, alle Belege, Logo und Briefpapier. Kopiere
+   herunterladen (ZIP)*. Das Archiv enthält die Datenbank, alle Belege, Logo und Briefpapier und die abgelegten Dokumente. Kopiere
    die Datei auf einen Datenträger, der nicht in diesem Rechner steckt (USB-Stick, externe
    Festplatte): Ein Backup im Ordner Downloads geht mit dem Rechner verloren. Die Karte nennt, wann
    zuletzt ein Backup heruntergeladen wurde, und das Cockpit erinnert, wenn es Daten gibt und noch
@@ -204,11 +205,25 @@ vorhandene behalten Name, Bedeutung und feste Werte; das Changelog nennt jede Ä
 ### Belege für die Steuer (Seiten Steuer und Belege, ZIP)
 
 Du lädst es auf der Seite Steuer mit „Belege für die Steuer (ZIP)“ neben „Drucken / PDF“ oder im Ordner der Seite
-Belege; beide Knöpfe liefern dieselbe Datei für das gewählte Jahr und Objekt.
+Belege, jeweils für das gewählte Jahr und Objekt. Auf der Seite Steuer entscheidet der Haken „Verträge und Dokumente
+mitnehmen“ (vorgegeben an), ob die Dokumente dabei sind; der Knopf im Ordner der Seite Belege nimmt sie immer mit.
 
 Das ZIP enthält die Belege in einem Ordner je Gruppe der Anlage V und zwei CSV-Dateien. **Ihre Form
 kann sich mit Ankündigung im Changelog ändern**, etwa wenn ein neuer Vordruck der Anlage V eine weitere
 Spalte verlangt; eine Fassungsnummer tragen sie nicht.
+
+Mit Dokumenten (Seite „Dokumente“) kommen zwei Ordner und eine dritte CSV-Datei dazu, nur für Dokumente mit dem Haken
+„In „Belege für die Steuer“ mitnehmen“ und nur des gewählten Objekts:
+
+- `Verträge/`: Mietvertrag, Nachtrag, Kündigung und Stellplatzvertrag jedes Mietverhältnisses, das im Jahr besteht,
+  gleich welches Datum das Dokument trägt. Ein Vertrag ohne Mietverhältnis zählt nach seinem Datum.
+- `Weitere Dokumente/`: die übrigen Dokumente mit Datum im Jahr.
+- `Dokumente.csv`, eine Zeile je Dokument, auch für eine Notiz (sie hat keine Datei, die letzte Spalte bleibt leer):
+
+`Art;Datum;Titel;Bezug;Dateiname`
+
+Der Bezug nennt Objekt, Wohnung oder Mietverhältnis ohne Mieternamen, der Dateiname den Pfad im ZIP. Die Datei nennt
+`<Datum> <Titel>` mit der Endung des Originals. Ordnernamen und Spalten gelten wie die der übrigen CSV-Dateien.
 
 `Übersicht.csv`, eine Zeile je Position:
 

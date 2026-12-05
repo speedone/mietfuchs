@@ -1,0 +1,266 @@
+// Die Dokumentenablage lesen und schreiben (#802, #192, Entwurf 11). Ein Dokument hängt an einem Objekt, wahlweise an
+// einer Wohnung oder einem Mietverhältnis darin; `subject_label` hält den Bezug in Worten, ohne Mieternamen, damit ein
+// Dokument erkennbar bleibt, wenn Wohnung oder Mietverhältnis gelöscht werden (Fremdschlüssel `SET NULL`).
+//
+// Die Prüfungen stehen hier, vor jedem Schreiben. Die Löschsperre (11.3, `locked_until`) setzt in 0.22 nichts außer
+// Testhelfern; solange sie gilt, lehnt diese Datei Löschen und jede Änderung an Art, Datum, Titel und Text ab. Den Bezug
+// zu ändern bleibt erlaubt.
+import { eq, isNull, ne, or } from 'drizzle-orm'
+import type { Executor } from './client.ts'
+import { isCalendarDay, requireUnchanged } from './repository.ts'
+import { documents, properties, tenancies, units } from './schema.ts'
+import { DOCUMENT_NOTE_MAX, DOCUMENT_TITLE_MAX, inTaxZipByDefault, isDocumentKind, isLocked, isRetained, OFFERED_DOCUMENT_KINDS } from '../../../shared/documents.ts'
+import { germanDate } from '../../../shared/law/register.ts'
+import type { DocumentKind, StoredDocument } from '../../../shared/types.ts'
+
+export class DocumentError extends Error {
+  status: 400 | 404 | 409
+  // Gesetzt, wenn das Löschen nur nach Rückfrage geht (weiche Aufbewahrung)
+  retained?: true
+  constructor(status: 400 | 404 | 409, message: string, extra: { retained?: true } = {}) {
+    super(message)
+    this.status = status
+    if (extra.retained) this.retained = true
+  }
+}
+
+export const NO_DOCUMENT = 'Dieses Dokument gibt es nicht (mehr). Bitte laden Sie die Seite neu.'
+
+// Der Satz der Sperre (11.3). „mindestens“, weil § 147 Abs. 3 Satz 5 AO die Frist verlängern kann (3.5).
+export const lockedSentence = (until: string): string =>
+  `Dieses Dokument ist mindestens bis ${germanDate(until)} aufzubewahren (§ 14b Abs. 1 UStG). Gelöscht oder geändert wurde nichts.`
+export const retainedSentence = (until: string): string =>
+  `Sie wollten dieses Dokument bis ${germanDate(until)} aufbewahren. Wirklich löschen?`
+
+// ---------- Lesen ----------
+
+const toDocument = (row: typeof documents.$inferSelect): StoredDocument => ({ ...row })
+
+export async function readDocument(db: Executor, id: string): Promise<StoredDocument | null> {
+  const [row] = await db.select().from(documents).where(eq(documents.id, id))
+  return row ? toDocument(row) : null
+}
+
+// Die Dokumente eines Objekts, dazu jene ohne Objekt (nur nach der Übernahme gesperrter Dokumente, 11.4), damit sie
+// sichtbar bleiben. Neueste zuerst.
+export async function listDocuments(db: Executor, propertyId: string): Promise<StoredDocument[]> {
+  const rows = await db.select().from(documents).where(or(eq(documents.propertyId, propertyId), isNull(documents.propertyId)))
+  return rows.map(toDocument).sort((a, b) => (a.date === b.date ? (a.createdAt < b.createdAt ? 1 : -1) : a.date < b.date ? 1 : -1))
+}
+
+export async function allDocuments(db: Executor): Promise<StoredDocument[]> {
+  return (await db.select().from(documents)).map(toDocument)
+}
+
+// ---------- Bezug ----------
+
+type Subject = { propertyId: string, unitId: string | null, tenancyId: string | null, subjectLabel: string }
+
+const unitLabel = (name: string): string => `Wohnung ${name.trim() || 'ohne Namen'}`
+
+// Der Bezug aus Objekt, Wohnung oder Mietverhältnis: Das Mietverhältnis bestimmt seine Wohnung, die Wohnung ihr Objekt.
+// Passt eine Angabe nicht zur anderen, wird abgelehnt; nennt die Anfrage ein Objekt (`wantedProperty`), muss der Bezug
+// dazu gehören.
+export async function resolveSubject(db: Executor, wantedProperty: string | null, unitId: string | null, tenancyId: string | null): Promise<Subject> {
+  if (tenancyId !== null) {
+    const [t] = await db.select({ unitId: tenancies.unitId, start: tenancies.start, end: tenancies.end, unitName: units.name, propertyId: units.propertyId })
+      .from(tenancies).innerJoin(units, eq(tenancies.unitId, units.id)).where(eq(tenancies.id, tenancyId))
+    if (!t) throw new DocumentError(404, 'Dieses Mietverhältnis gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+    if (unitId !== null && unitId !== t.unitId) throw new DocumentError(400, 'Mietverhältnis und Wohnung passen nicht zusammen. Bitte wählen Sie den Bezug neu.')
+    if (wantedProperty !== null && wantedProperty !== t.propertyId) throw new DocumentError(409, 'Dieses Mietverhältnis gehört zu einem anderen Objekt. Geändert wurde nichts.')
+    const label = `Mietverhältnis ${unitLabel(t.unitName)}${t.start ? `, ab ${germanDate(t.start)}` : ''}${t.end ? ` bis ${germanDate(t.end)}` : ''}`
+    return { propertyId: t.propertyId, unitId: t.unitId, tenancyId, subjectLabel: label }
+  }
+  if (unitId !== null) {
+    const [u] = await db.select({ name: units.name, propertyId: units.propertyId }).from(units).where(eq(units.id, unitId))
+    if (!u) throw new DocumentError(404, 'Diese Wohnung gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+    if (wantedProperty !== null && wantedProperty !== u.propertyId) throw new DocumentError(409, 'Diese Wohnung gehört zu einem anderen Objekt. Geändert wurde nichts.')
+    return { propertyId: u.propertyId, unitId, tenancyId: null, subjectLabel: unitLabel(u.name) }
+  }
+  if (wantedProperty === null) throw new DocumentError(400, 'Zu welchem Objekt gehört das Dokument? Bitte wählen Sie ein Objekt.')
+  const [p] = await db.select({ name: properties.name }).from(properties).where(eq(properties.id, wantedProperty))
+  if (!p) throw new DocumentError(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+  return { propertyId: wantedProperty, unitId: null, tenancyId: null, subjectLabel: `Objekt ${p.name.trim() || 'ohne Namen'}` }
+}
+
+// ---------- Prüfen ----------
+
+const fieldOf = (body: Record<string, unknown>, key: string): { given: boolean, value: unknown } =>
+  Object.hasOwn(body, key) ? { given: true, value: body[key] } : { given: false, value: undefined }
+
+const optionalId = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null)
+
+function kindOf(value: unknown): DocumentKind {
+  if (!isDocumentKind(value) || !OFFERED_DOCUMENT_KINDS.includes(value)) {
+    throw new DocumentError(400, 'Bitte wählen Sie die Art des Dokuments aus der Liste.')
+  }
+  return value
+}
+function dateOf(value: unknown): string {
+  if (typeof value !== 'string' || !isCalendarDay(value)) throw new DocumentError(400, 'Das Datum des Dokuments fehlt oder ist kein Datum. Bitte wählen Sie es im Kalender.')
+  return value
+}
+function titleOf(value: unknown): string {
+  const title = typeof value === 'string' ? value.trim() : ''
+  if (title === '') throw new DocumentError(400, 'Bitte geben Sie dem Dokument einen Titel.')
+  if (title.length > DOCUMENT_TITLE_MAX) throw new DocumentError(400, `Der Titel ist zu lang (höchstens ${DOCUMENT_TITLE_MAX} Zeichen).`)
+  return title
+}
+function noteOf(value: unknown): string {
+  const text = typeof value === 'string' ? value.trim() : ''
+  if (text === '') throw new DocumentError(400, 'Die Notiz ist leer. Bitte schreiben Sie den Text hinein.')
+  if (text.length > DOCUMENT_NOTE_MAX) throw new DocumentError(400, `Die Notiz ist zu lang (höchstens ${DOCUMENT_NOTE_MAX.toLocaleString('de-DE')} Zeichen).`)
+  return text
+}
+function retainOf(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null
+  if (typeof value !== 'string' || !isCalendarDay(value)) throw new DocumentError(400, '„Aufbewahren bis“ ist kein Datum. Bitte wählen Sie es im Kalender oder lassen Sie das Feld leer.')
+  return value
+}
+function taxZipOf(value: unknown, kind: DocumentKind): boolean {
+  if (value === undefined || value === null || value === '') return inTaxZipByDefault(kind)
+  if (typeof value === 'boolean') return value
+  if (value === 'true' || value === '1') return true
+  if (value === 'false' || value === '0') return false
+  throw new DocumentError(400, '„Ins Steuer-ZIP“ ist ja oder nein.')
+}
+
+// Die Datei eines neuen Dokuments, wie die Route sie geschrieben hat.
+export type DocumentFile = { file: string, originalName: string, mimeType: string, sizeBytes: number, sha256: string }
+
+// Prüft den Rumpf eines neuen Dokuments ohne zu schreiben; `file` ist `null` bei einer Notiz.
+export async function prepareDocument(db: Executor, wantedProperty: string | null, body: Record<string, unknown>, hasFile: boolean): Promise<{ kind: DocumentKind, subject: Subject, date: string, title: string | null, text: string | null, inTaxZip: boolean, retainUntil: string | null }> {
+  const kind = kindOf(body.kind)
+  if (kind === 'notiz' && hasFile) throw new DocumentError(400, 'Eine Notiz hat keine Datei. Wählen Sie eine andere Art oder lassen Sie die Datei weg.')
+  if (kind !== 'notiz' && !hasFile) throw new DocumentError(400, 'Es fehlt die Datei. Bitte wählen Sie sie über „Datei“ aus.')
+  const subject = await resolveSubject(db, wantedProperty, optionalId(body.unitId), optionalId(body.tenancyId))
+  const rawTitle = typeof body.title === 'string' ? body.title.trim() : ''
+  return {
+    kind,
+    subject,
+    date: dateOf(body.date),
+    title: rawTitle === '' ? null : titleOf(rawTitle),
+    text: kind === 'notiz' ? noteOf(body.text) : null,
+    inTaxZip: taxZipOf(body.inTaxZip, kind),
+    retainUntil: retainOf(body.retainUntil),
+  }
+}
+
+// Der Titel aus dem Dateinamen ohne Endung, wenn keiner angegeben ist (10.5: „vorbelegt aus Dateiname“).
+export const titleFromName = (name: string): string => {
+  const stem = name.normalize('NFC').replace(/\.[^.]{1,10}$/, '').replace(/[_]+/g, ' ').trim()
+  return (stem || 'Dokument').slice(0, DOCUMENT_TITLE_MAX)
+}
+
+export async function insertDocument(db: Executor, id: string, prepared: Awaited<ReturnType<typeof prepareDocument>>, file: DocumentFile | null, createdAt: string): Promise<StoredDocument> {
+  const title = prepared.title ?? (file ? titleFromName(file.originalName) : prepared.kind === 'notiz' ? 'Notiz' : 'Dokument')
+  const row: StoredDocument = {
+    id,
+    propertyId: prepared.subject.propertyId,
+    unitId: prepared.subject.unitId,
+    tenancyId: prepared.subject.tenancyId,
+    subjectLabel: prepared.subject.subjectLabel,
+    kind: prepared.kind,
+    date: prepared.date,
+    title,
+    file: file?.file ?? null,
+    originalName: file?.originalName ?? null,
+    mimeType: file?.mimeType ?? null,
+    sizeBytes: file?.sizeBytes ?? null,
+    sha256: file?.sha256 ?? null,
+    text: prepared.text,
+    issuedInvoiceNumber: null,
+    lockedUntil: null,
+    lockRule: null,
+    retainUntil: prepared.retainUntil,
+    retainRule: prepared.retainUntil === null ? null : 'user',
+    inTaxZip: prepared.inTaxZip,
+    createdAt,
+  }
+  await db.insert(documents).values(row)
+  return row
+}
+
+// Ändern: Art, Datum, Titel, Text, Bezug, Steuer-ZIP und Aufbewahrung. Die Datei wechselt nicht (löschen und neu
+// ablegen). Zwischen Notiz und Datei wechselt die Art nicht. Unter Sperre nur der Bezug und der Haken fürs Steuer-ZIP.
+// Trägt der Rumpf `ifUnchanged` (Entwurf 12.2), muss das Dokument dem gesehenen Stand gleichen (`requireUnchanged`).
+export async function updateDocument(db: Executor, id: string, wantedProperty: string | null, body: Record<string, unknown>, today: string): Promise<StoredDocument | null> {
+  const current = await readDocument(db, id)
+  if (!current) return null
+  const kindField = fieldOf(body, 'kind')
+  const kind = kindField.given ? kindOf(kindField.value) : current.kind
+  if ((kind === 'notiz') !== (current.kind === 'notiz')) {
+    throw new DocumentError(400, current.kind === 'notiz' ? 'Eine Notiz bleibt eine Notiz. Legen Sie die Datei bitte als neues Dokument ab.' : 'Ein Dokument mit Datei wird keine Notiz. Legen Sie die Notiz bitte neu an.')
+  }
+  const date = fieldOf(body, 'date').given ? dateOf(body.date) : current.date
+  const title = fieldOf(body, 'title').given ? titleOf(body.title) : current.title
+  const text = kind === 'notiz' && fieldOf(body, 'text').given ? noteOf(body.text) : current.text
+  if (current.lockedUntil !== null && isLocked(current, today) && (kind !== current.kind || date !== current.date || title !== current.title || text !== current.text)) {
+    throw new DocumentError(409, lockedSentence(current.lockedUntil))
+  }
+  const subjectGiven = fieldOf(body, 'unitId').given || fieldOf(body, 'tenancyId').given
+  const subject: Subject | null = subjectGiven
+    ? await resolveSubject(db, wantedProperty ?? current.propertyId, optionalId(body.unitId), optionalId(body.tenancyId))
+    : null
+  if (subject && current.propertyId !== null && subject.propertyId !== current.propertyId) {
+    throw new DocumentError(409, 'Ein Dokument wechselt nicht in ein anderes Objekt. Legen Sie es dort bitte neu ab.')
+  }
+  const retainField = fieldOf(body, 'retainUntil')
+  const retainUntil = retainField.given ? retainOf(retainField.value) : current.retainUntil
+  const next: StoredDocument = {
+    ...current,
+    kind,
+    date,
+    title,
+    text,
+    ...(subject ? { propertyId: subject.propertyId, unitId: subject.unitId, tenancyId: subject.tenancyId, subjectLabel: subject.subjectLabel } : {}),
+    inTaxZip: fieldOf(body, 'inTaxZip').given ? taxZipOf(body.inTaxZip, kind) : current.inTaxZip,
+    retainUntil,
+    retainRule: retainUntil === null ? null : retainField.given ? 'user' : current.retainRule,
+  }
+  requireUnchanged('Das Dokument', current, next, body)
+  const { id: _id, ...values } = next
+  await db.update(documents).set(values).where(eq(documents.id, id))
+  return next
+}
+
+// Löschen: unter Sperre nie; in der weichen Aufbewahrung nur mit `confirmed`. Liefert den Dateinamen für den Papierkorb.
+export async function removeDocument(db: Executor, id: string, today: string, confirmed: boolean): Promise<{ file: string | null } | null> {
+  const current = await readDocument(db, id)
+  if (!current) return null
+  if (current.lockedUntil !== null && isLocked(current, today)) throw new DocumentError(409, lockedSentence(current.lockedUntil))
+  if (!confirmed && current.retainUntil !== null && isRetained(current, today)) throw new DocumentError(409, retainedSentence(current.retainUntil), { retained: true })
+  await db.delete(documents).where(eq(documents.id, id))
+  return { file: current.file }
+}
+
+// Wie viele Dokumente an einem Objekt hängen (Löschen eines Objekts, `propertyContents`).
+export async function countDocumentsOf(db: Executor, propertyId: string): Promise<number> {
+  return (await db.select({ id: documents.id }).from(documents).where(eq(documents.propertyId, propertyId))).length
+}
+// Wie viele an einer Wohnung oder ihren Mietverhältnissen hängen (Rückfrage beim Löschen der Wohnung).
+export async function countDocumentsOfUnit(db: Executor, unitId: string): Promise<number> {
+  const tenancyIds = (await db.select({ id: tenancies.id }).from(tenancies).where(eq(tenancies.unitId, unitId))).map((t) => t.id)
+  const rows = await db.select({ id: documents.id }).from(documents)
+    .where(or(eq(documents.unitId, unitId), ...tenancyIds.map((t) => eq(documents.tenancyId, t))))
+  return rows.length
+}
+
+// Eine Wohnung zieht in ein anderes Objekt um (guardUnit): Ihre Dokumente und die ihrer Mietverhältnisse ziehen mit.
+export async function moveDocumentsWithUnit(db: Executor, unitId: string, propertyId: string): Promise<void> {
+  const tenancyIds = (await db.select({ id: tenancies.id }).from(tenancies).where(eq(tenancies.unitId, unitId))).map((t) => t.id)
+  await db.update(documents).set({ propertyId }).where(or(eq(documents.unitId, unitId), ...tenancyIds.map((t) => eq(documents.tenancyId, t))))
+}
+
+// Dokumente, deren Wohnung oder Mietverhältnis zu einem anderen Objekt gehört als das Dokument (Sicherheitsnetz des
+// Rücksprungs und des Einspielens, `crossPropertyViolations`).
+export async function documentViolations(db: Executor): Promise<string[]> {
+  const viaUnit = await db.select({ title: documents.title }).from(documents).innerJoin(units, eq(documents.unitId, units.id))
+    .where(or(isNull(documents.propertyId), ne(documents.propertyId, units.propertyId)))
+  const viaTenancy = await db.select({ title: documents.title }).from(documents).innerJoin(tenancies, eq(documents.tenancyId, tenancies.id)).innerJoin(units, eq(tenancies.unitId, units.id))
+    .where(or(isNull(documents.propertyId), ne(documents.propertyId, units.propertyId)))
+  return [
+    ...viaUnit.map((d) => `Das Dokument „${d.title}“ hängt an einer Wohnung eines anderen Objekts.`),
+    ...viaTenancy.map((d) => `Das Dokument „${d.title}“ hängt an einem Mietverhältnis eines anderen Objekts.`),
+  ]
+}

@@ -1756,6 +1756,25 @@ export const GLOSSARY = {
     example: `Die Datei heißt etwa mietfuchs-backup-2026-11-20.zip. Das Cockpit erinnert, wenn das letzte Backup älter als 30 Tage ist oder seither eine Abrechnung abgeschlossen wurde.`,
     needed: 'Ja. Ihre Daten liegen nur auf Ihrem Rechner; ohne ein Backup auf einem anderen Datenträger, etwa einem USB-Stick, sind sie bei einem Defekt oder Diebstahl verloren. Die automatischen Sicherungen im Verlauf liegen auf demselben Rechner und helfen nur gegen einen Bedienfehler.',
   },
+  // Die Dokumentenablage (#802, Entwurf 3.5 und 11.6): was sie ist, wie lange aufbewahrt wird (nur der vorsichtige Satz zu
+  // § 14b UStG; § 147 Abs. 3 Satz 5 AO nur bedingt, für wen er gilt, am 05.12.2026 gelesen) und dass Mietfuchs nichts
+  // selbst löscht.
+  documentArchive: {
+    topic: 'operation',
+    title: 'Dokumente und Aufbewahrung',
+    short: 'Auf der Seite „Dokumente“ und in der Akte eines Mietverhältnisses legen Sie Verträge, Protokolle, Schreiben und Notizen ab. Sie kommen ins Backup und sind nie Belege der Kosten. Mietfuchs löscht nichts von selbst.',
+    points: [
+      'Dokumente enthalten Angaben über Mieter; löschen Sie, was Sie nicht mehr aufbewahren müssen.',
+      'Backups, Sicherungen und der Papierkorb (zwölf Monate) enthalten Gelöschtes weiter.',
+    ],
+    more: [
+      { heading: 'Wie lange aufbewahren', text: 'Wer Unternehmer im Sinne des Umsatzsteuergesetzes ist, bewahrt erhaltene und ausgestellte Rechnungen acht Jahre nach Ende des Rechnungsjahres auf (§ 14b Abs. 1 UStG); wer es nicht ist, bewahrt Rechnungen über steuerpflichtige Arbeiten am Grundstück zwei Jahre auf (Satz 5). Ob das für Sie gilt und ob Unterlagen länger gebraucht werden, solange ein Steuerbescheid noch geändert werden kann, klären Sie mit Ihrer Steuerberatung. Mietfuchs löscht nichts von selbst.' },
+      { heading: 'Schloss an einem Dokument', text: 'Ein Dokument mit Schloss ist „mindestens bis“ zum genannten Tag aufzubewahren. Es lässt sich bis dahin weder löschen noch ändern, auch ein Rücksprung im Verlauf oder ein eingespieltes Backup nimmt es nicht weg; nur sein Bezug lässt sich ändern. Der Tag ist eine Mindestfrist: Wer nach § 147 AO aufbewahren muss, für den läuft die Frist nicht ab, solange die Unterlagen für Steuern von Bedeutung sind, deren Festsetzungsfrist noch nicht abgelaufen ist (§ 147 Abs. 3 Satz 5 AO); dann bewahren Sie länger auf. In dieser Fassung setzt Mietfuchs selbst noch kein Schloss.' },
+      { heading: 'Steuer-ZIP', text: '„Belege für die Steuer“ nimmt mit dem Haken „Verträge und Dokumente mitnehmen“ die Verträge der Mietverhältnisse des Jahres mit und die übrigen Dokumente des Jahres, die Sie dafür vorgesehen haben, dazu eine Liste „Dokumente.csv“.' },
+    ],
+    example: 'Sie legen den Mietvertrag von Frau Berger vom 15.02.2021 in ihrer Akte ab. Er steht danach in jedem Steuer-ZIP der Jahre, in denen das Mietverhältnis besteht, im Ordner „Verträge“.',
+    needed: 'Nein, die Abrechnung geht auch ohne. Hilfreich ist die Ablage, wenn Sie Verträge, Übergabeprotokolle oder Absprachen an einer Stelle und mit im Backup haben wollen.',
+  },
 } satisfies Record<string, Term>
 
 export type TermId = keyof typeof GLOSSARY

@@ -30,10 +30,11 @@ import { gapConsequence } from '../heatingSelfView'
 import PeriodCard from '../components/PeriodCard'
 import Card from '../components/Card'
 import DepositDrawer from '../components/DepositDrawer'
+import TenancyFileDrawer from '../components/TenancyFileDrawer'
 import RentIncreaseDrawer, { type RentIncreaseKept } from '../components/RentIncreaseDrawer'
 import type { RentTenancyField } from '../rentIncreaseForm'
 import { depositState } from '../../../shared/deposit.ts'
-import { depositStatusLabel } from '../depositForm'
+import { depositStateText, depositStatusLabel } from '../depositForm'
 import { CURRENT_INDEX_BASE, defaultRentReason, EMPTY_RENT_EXTRA, EXCLUSION_HINT, exclusionOf, exclusionOptions, RENT_KIND_HINT, rentKindBody, rentKindOptions, rentReasonOptions, rentRowExtraOf, staggeredGapNote, withRentDetails, type ExclusionChoice, type RentKindChoice, type RentRow } from '../rentKindForm'
 import PageHeader from '../components/PageHeader'
 import TenancyImportDrawer from '../components/TenancyImportDrawer'
@@ -245,6 +246,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   const plantsStockRef = useRef(plantsStock)
   plantsStockRef.current = plantsStock
   const [depositFor, setDepositFor] = useState<string | null>(null)
+  // Die Akte eines Mietverhältnisses (#192, #802): Kaution in einem Satz und seine Dokumente.
+  const [fileFor, setFileFor] = useState<string | null>(null)
   // Mieterhöhung (#191): das Seitenfenster mit der Rechnung je Mietverhältnis.
   const [rentIncreaseFor, setRentIncreaseFor] = useState<string | null>(null)
   // „Hier beheben“ im Fenster „Mieterhöhung“, wenn die Art der Miete oder die Antwort zum Ausschluss fehlt: Das Formular
@@ -664,6 +667,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   // wird er nicht.
   const formTenancy = tenForm?.id === undefined ? undefined : tenancies.find((t) => t.id === tenForm.id)
   const depositTenancy = depositFor === null ? undefined : tenancies.find((t) => t.id === depositFor)
+  const fileTenancy = fileFor === null ? undefined : tenancies.find((t) => t.id === fileFor)
   const rentIncreaseTenancy = rentIncreaseFor === null ? undefined : tenancies.find((t) => t.id === rentIncreaseFor)
 
   // Eine Zeile der Tabelle der Mietverhältnisse, für laufende und frühere gleich.
@@ -751,6 +755,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
           // Der Mieterwechsel wartet auf die Heizanlagen (#758, `plantsReady`), wie vorher sein Knopf
           if (id === 'change') void plantsReady().then((ok) => { if (ok) setWizardFor(t) })
           else if (id === 'deposit') setDepositFor(t.id)
+          else if (id === 'documents') setFileFor(t.id)
           else if (id === 'rentIncrease') setRentIncreaseFor(t.id)
           else void deleteTenancy(t)
         }} />
@@ -1463,6 +1468,12 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
             )}
           </div>
         </Drawer>
+      )}
+
+      {fileTenancy && (
+        <TenancyFileDrawer tenancy={fileTenancy} unit={units.find((u) => u.id === fileTenancy.unitId)} propertyId={propertyId ?? null} propertyName={property?.name ?? ''}
+          depositLine={depositStateText(depositState(fileTenancy, entriesOf(fileTenancy.id)), fileTenancy)}
+          onOpenDeposit={() => { setFileFor(null); setDepositFor(fileTenancy.id) }} onClose={() => setFileFor(null)} />
       )}
 
       {depositTenancy && (

@@ -106,3 +106,27 @@ export const ustgSmallBusiness: LawParam<SmallBusinessLimits, 'periodStart'> = {
   }],
   describe: (v) => `Gesamtumsatz im Vorjahr höchstens ${v.previousYearEuro.toLocaleString('de-DE')} €, im laufenden Jahr höchstens ${v.currentYearEuro.toLocaleString('de-DE')} €`,
 }
+
+// Aufbewahrung einer Rechnung (#802, Entwurf 11.3; gebraucht für die Löschsperre, `retentionLock` in
+// server/src/retention.ts). § 14b Abs. 1 Satz 1 UStG, am 05.12.2026 gelesen: „Der Unternehmer hat ein Doppel der
+// Rechnung … acht Jahre aufzubewahren“; Satz 3: Die Frist beginnt „mit dem Schluss des Kalenderjahres, in dem die
+// Rechnung ausgestellt worden ist“. Vorher zehn Jahre; „acht“ statt „zehn“ seit dem 01.01.2025 durch Art. 5 Viertes
+// Bürokratieentlastungsgesetz v. 23.10.2024 (BGBl. 2024 I Nr. 323), Änderungsbefehl auf buzer.de gelesen.
+// § 27 Abs. 40 UStG (am 05.12.2026 gelesen): Die neue Fassung „ist auf alle Rechnungen anzuwenden, deren
+// Aufbewahrungsfrist am 31. Dezember 2024 noch nicht abgelaufen ist“ (für Banken, Versicherungen und
+// Wertpapierinstitute ein Jahr später; Mietfuchs betrifft das nicht). `eventDate` ist deshalb der Tag der
+// Ausstellung: Ab 2014 ausgestellt lief die alte Frist am 31.12.2024 noch (2014 endete sie mit Ablauf dieses Tages, war
+// an ihm also noch nicht abgelaufen), es gelten acht Jahre. Bis 2013 ausgestellt war sie am 31.12.2024 abgelaufen; die
+// alte Fassung steht nur für die Vollständigkeit.
+const RETENTION = { rank: 'law', cite: '§ 14b Abs. 1 Satz 1 und 3 UStG; § 27 Abs. 40 UStG', url: 'https://www.gesetze-im-internet.de/ustg_1980/__14b.html', retrieved: '2026-12-05', checked: 'checked' } as const
+export const ustgInvoiceRetentionYears: LawParam<number, 'eventDate'> = {
+  id: 'ustg.invoice-retention-years',
+  title: 'Aufbewahrungsfrist für Rechnungen',
+  norm: '§ 14b Abs. 1 UStG',
+  timing: 'eventDate',
+  versions: [
+    { validTo: '2013-12-31', value: 10, source: RETENTION, enacted: '§ 14b Abs. 1 UStG in der Fassung bis 31.12.2024' },
+    { validFrom: '2014-01-01', value: 8, source: RETENTION, enacted: '§ 14b Abs. 1 UStG, Fassung Art. 5 Viertes Bürokratieentlastungsgesetz v. 23.10.2024 (BGBl. 2024 I Nr. 323), mit § 27 Abs. 40 UStG' },
+  ],
+  describe: (v) => `${v} Jahre ab dem Schluss des Kalenderjahres der Ausstellung`,
+}

@@ -1,0 +1,64 @@
+// Die Dokumentenablage (#802, #192, Entwurf Abschnitt 11): Arten, Grenzen und Regeln, die Server und Oberfläche teilen.
+// Die Beschriftungen stehen im Client (client/src/documentForm.ts), die Datei- und Sperrregeln im Server
+// (server/src/documents.ts, server/src/retention.ts).
+import type { DocumentKind, StoredDocument } from './types.ts'
+
+// Alle Arten, in der Reihenfolge der Auswahl. Die letzten drei legt erst die Umsatzsteuer an (#316); die Oberfläche
+// bietet sie nicht an (`OFFERED_DOCUMENT_KINDS`), der Server nimmt sie in 0.22 nicht an.
+export const DOCUMENT_KINDS = [
+  'mietvertrag', 'nachtrag', 'kuendigung', 'stellplatzvertrag', 'uebergabeprotokoll', 'schreiben', 'zustellnachweis',
+  'kautionsnachweis', 'pruefnachweis', 'angebot', 'versicherung', 'foto', 'notiz', 'sonstiges',
+  'rechnung', 'e-rechnung', 'dauerrechnung',
+] as const satisfies readonly DocumentKind[]
+
+// Was ein Vermieter in 0.22 selbst ablegen kann.
+export const OFFERED_DOCUMENT_KINDS: readonly DocumentKind[] = DOCUMENT_KINDS.filter((k) => k !== 'rechnung' && k !== 'e-rechnung' && k !== 'dauerrechnung')
+
+// Verträge: Sie kommen ins Steuer-ZIP jedes Jahres, in dem das Mietverhältnis besteht, unabhängig vom Datum (11.5).
+export const CONTRACT_KINDS: readonly DocumentKind[] = ['mietvertrag', 'nachtrag', 'kuendigung', 'stellplatzvertrag']
+
+export const isDocumentKind = (value: unknown): value is DocumentKind =>
+  typeof value === 'string' && (DOCUMENT_KINDS as readonly string[]).includes(value)
+
+// Ob ein Dokument dieser Art ohne eigene Wahl ins Steuer-ZIP kommt (11.1): Verträge, Nachträge, Kündigungen und
+// Rechnungen ja; ein Kautionsnachweis nicht, er betrifft die Zinsen des Mieters; das Übrige nicht.
+export function inTaxZipByDefault(kind: DocumentKind): boolean {
+  return CONTRACT_KINDS.includes(kind) || kind === 'rechnung' || kind === 'e-rechnung' || kind === 'dauerrechnung'
+}
+
+export const DOCUMENT_TITLE_MAX = 200
+export const DOCUMENT_NOTE_MAX = 4000
+
+// Ist das Dokument heute gesperrt (11.3)? Gesperrt bis einschließlich `lockedUntil`. `today` als JJJJ-MM-TT.
+export const isLocked = (doc: Pick<StoredDocument, 'lockedUntil'>, today: string): boolean =>
+  doc.lockedUntil !== null && today <= doc.lockedUntil
+
+// Liegt das Dokument noch in seiner weichen Aufbewahrung (Löschen fragt nach)?
+export const isRetained = (doc: Pick<StoredDocument, 'retainUntil'>, today: string): boolean =>
+  doc.retainUntil !== null && today <= doc.retainUntil
+
+// Heißt eine Datei wie eine Rechnung? Dann sagt das Ablagefenster bei Art „Sonstiges“, dass Rechnungen zu Kosten in den
+// Belegeingang gehören (#765 Punkt 5, Entwurf 10.5).
+export const looksLikeInvoice = (name: string): boolean => /rechnung|invoice|\brg[\s_-]?\d|quittung|beleg/i.test(name.normalize('NFC'))
+
+// Die Arten in Worten (Entwurf 11.1). Hier und nicht im Client, weil auch die Liste im Steuer-ZIP (`Dokumente.csv`) sie
+// druckt.
+export const DOCUMENT_KIND_LABELS: Readonly<Record<DocumentKind, string>> = {
+  mietvertrag: 'Mietvertrag',
+  nachtrag: 'Nachtrag (auch Mieterhöhung)',
+  kuendigung: 'Kündigung',
+  stellplatzvertrag: 'Stellplatzvertrag',
+  uebergabeprotokoll: 'Übergabeprotokoll',
+  schreiben: 'Schreiben',
+  zustellnachweis: 'Zustellnachweis',
+  kautionsnachweis: 'Kautionsnachweis (Bankbescheinigung)',
+  pruefnachweis: 'Prüfnachweis oder Protokoll',
+  angebot: 'Angebot',
+  versicherung: 'Versicherung',
+  foto: 'Foto',
+  notiz: 'Notiz',
+  sonstiges: 'Sonstiges',
+  rechnung: 'Rechnung',
+  'e-rechnung': 'E-Rechnung',
+  dauerrechnung: 'Dauerrechnung',
+}

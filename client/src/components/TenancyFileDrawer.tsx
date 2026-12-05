@@ -1,0 +1,62 @@
+// Die Akte eines Mietverhältnisses (#192, #802, Entwurf 10.5): oben eine Zeile zur Kaution aus der Kautionsführung (#228)
+// mit Sprung dorthin, darunter „Dokumente (n)“ mit Liste und Ablage. Keine zweite Angabe zur Kaution.
+import { useCallback, useState } from 'react'
+import { api } from '../api'
+import { subjectOptions } from '../documentForm'
+import { localToday } from '../periodForm'
+import { withProperty } from '../property'
+import type { StoredDocument } from '../../../shared/types.ts'
+import type { Tenancy, Unit } from '../types'
+import { useLoad } from '../useLoad'
+import DocumentDrawer from './DocumentDrawer'
+import DocumentList from './DocumentList'
+import Drawer from './Drawer'
+import LoadGate from './LoadGate'
+
+export default function TenancyFileDrawer({ tenancy, unit, propertyId, propertyName, depositLine, onOpenDeposit, onClose }: {
+  tenancy: Tenancy
+  unit: Pick<Unit, 'id' | 'name'> | undefined
+  propertyId: string | null
+  propertyName: string
+  // Der Stand der Kaution in einem Satz (depositStateText), wie im Fenster „Kaution“.
+  depositLine: string
+  onOpenDeposit: () => void
+  onClose: () => void
+}) {
+  const [docs, setDocs] = useState<StoredDocument[]>([])
+  const [adding, setAdding] = useState(false)
+  const fetchAll = useCallback(async (signal: AbortSignal) => {
+    const all = await api<StoredDocument[]>(withProperty(`/api/documents?tenancy=${encodeURIComponent(tenancy.id)}`, propertyId), { signal })
+    if (signal.aborted) return
+    setDocs(all)
+  }, [tenancy.id, propertyId])
+  const { state, retry, reload } = useLoad(fetchAll)
+  const today = localToday()
+  const subjects = subjectOptions(propertyName, unit ? [unit] : [], [tenancy])
+
+  return (
+    <Drawer open title={`Akte: ${tenancy.tenantName}`} subtitle={unit ? `Wohnung ${unit.name}` : undefined} width={680} cancelLabel="Schließen"
+      onClose={onClose} value={adding}>
+      <section aria-label="Kaution" className="field-group">
+        <h3>Kaution</h3>
+        <p className="m-0">{depositLine}</p>
+        <div><button type="button" className="btn small secondary" onClick={onOpenDeposit}>Kaution führen</button></div>
+      </section>
+      <section aria-label="Dokumente" className="field-group">
+        <div className="flex gap-2">
+          <h3>Dokumente ({docs.length})</h3>
+          <button type="button" className="btn small secondary ml-auto" onClick={() => setAdding(true)}>Dokument ablegen</button>
+        </div>
+        <LoadGate state={state} retry={retry} what="die Dokumente">
+          {docs.length === 0
+            ? <p className="muted m-0">Noch keine Dokumente zu diesem Mietverhältnis, etwa Mietvertrag, Übergabeprotokoll oder Schriftwechsel.</p>
+            : <DocumentList docs={docs} today={today} propertyId={propertyId} subjects={subjects} onChanged={() => void reload()} label={`Dokumente von ${tenancy.tenantName}`} />}
+        </LoadGate>
+      </section>
+      {adding && (
+        <DocumentDrawer propertyId={propertyId} subjects={subjects} subject={`t:${tenancy.id}`}
+          onClose={() => setAdding(false)} onSaved={() => { setAdding(false); void reload() }} />
+      )}
+    </Drawer>
+  )
+}

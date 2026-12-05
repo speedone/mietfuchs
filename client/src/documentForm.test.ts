@@ -1,0 +1,150 @@
+// Das Ablagefenster der Dokumente (#802, Entwurf 10.5): Auswahl, Prüfung, Rumpf, Sperre, Aufbewahrung und der Hinweis
+// auf den Belegeingang. Ohne DOM; das Fenster rendert nur.
+import { describe, expect, test } from 'vitest'
+import type { StoredDocument } from '../../shared/types.ts'
+import {
+  DOCUMENT_KIND_OPTIONS, documentDeleteQuestion, documentEditBody, documentFormBody, editKindOptions, emptyDocumentForm, formFromDocument, formerTenancyIds, invoiceHint, lockText, sortedDocuments,
+  subjectBody, subjectOf, subjectOptions, subjectsWith, taxReceiptsPath, withFile, withKind,
+} from './documentForm'
+
+const doc = (patch: Partial<StoredDocument>): StoredDocument => ({
+  id: 'd1', propertyId: 'p1', unitId: null, tenancyId: 't1', subjectLabel: 'Mietverhältnis Wohnung EG, ab 01.03.2021', kind: 'mietvertrag',
+  date: '2021-02-15', title: 'Mietvertrag', file: '0123456789abcdef-v.pdf', originalName: 'v.pdf', mimeType: 'application/pdf', sizeBytes: 10, sha256: 'x',
+  text: null, issuedInvoiceNumber: null, lockedUntil: null, lockRule: null, retainUntil: null, retainRule: null, inTaxZip: true, createdAt: '2025-01-01T00:00:00Z',
+  ...patch,
+})
+
+describe('Auswahl der Arten', () => {
+  test('alle Arten von 0.22 in Worten, ohne die Rechnungen der Umsatzsteuer', () => {
+    expect(DOCUMENT_KIND_OPTIONS.map((o) => o.label)).toEqual([
+      'Mietvertrag', 'Nachtrag (auch Mieterhöhung)', 'Kündigung', 'Stellplatzvertrag', 'Übergabeprotokoll', 'Schreiben', 'Zustellnachweis',
+      'Kautionsnachweis (Bankbescheinigung)', 'Prüfnachweis oder Protokoll', 'Angebot', 'Versicherung', 'Foto', 'Notiz', 'Sonstiges',
+    ])
+  })
+})
+
+describe('Formular', () => {
+  test('eine Datei belegt den Titel aus ihrem Namen vor, solange keiner eingegeben ist', () => {
+    const form = withFile(emptyDocumentForm('2026-06-15'), 'Mietvertrag_Müller.pdf')
+    expect(form.title).toBe('Mietvertrag Müller')
+    expect(withFile({ ...form, title: 'Eigener Titel', titleTouched: true }, 'b.pdf').title).toBe('Eigener Titel')
+  })
+
+  test('ohne Datei bei einer Art mit Datei, ohne Datum oder mit leerer Notiz: die Angaben, die fehlen', () => {
+    const empty = emptyDocumentForm('2026-06-15')
+    expect(documentFormBody({ ...empty, kind: 'mietvertrag' }, false)).toEqual({ problems: [{ field: 'file', short: 'Datei fehlt', text: 'Dokument: Wählen Sie die Datei über „Datei“ aus.' }] })
+    expect(documentFormBody({ ...empty, kind: 'notiz', text: '  ', date: '' }, false)).toEqual({ problems: [
+      { field: 'date', short: 'Datum fehlt', text: 'Dokument: Geben Sie das Datum des Dokuments ein.' },
+      { field: 'text', short: 'Text fehlt', text: 'Notiz: Schreiben Sie den Text der Notiz.' },
+    ] })
+  })
+
+  test('der Rumpf nennt Art, Datum, Titel, Bezug und den Haken fürs Steuer-ZIP', () => {
+    const form = { ...emptyDocumentForm('2026-06-15'), kind: 'versicherung' as const, title: ' Police ', inTaxZip: true }
+    expect(documentFormBody(form, true)).toEqual({ body: { kind: 'versicherung', date: '2026-06-15', title: 'Police', inTaxZip: 'true' } })
+    const note = { ...emptyDocumentForm('2026-06-15', 'notiz'), text: ' Fenster zieht ' }
+    expect(documentFormBody(note, false)).toEqual({ body: { kind: 'notiz', date: '2026-06-15', title: '', inTaxZip: 'false', text: 'Fenster zieht' } })
+  })
+
+  // Durchsicht S5: Die weiche Aufbewahrung lässt sich schon beim Ablegen setzen.
+  test('„Aufbewahren bis“ kommt mit, wenn es gesetzt ist, und muss ein Datum sein', () => {
+    const form = emptyDocumentForm('2026-06-15', 'versicherung')
+    expect(form.retainUntil).toBe('')
+    expect(documentFormBody({ ...form, retainUntil: '2030-12-31' }, true)).toEqual({ body: { kind: 'versicherung', date: '2026-06-15', title: '', inTaxZip: 'false', retainUntil: '2030-12-31' } })
+    expect(documentFormBody({ ...form, retainUntil: '31.12.2030' }, true)).toEqual({ problems: [{ field: 'retainUntil', short: 'Datum ungültig', text: 'Dokument: „Aufbewahren bis“ ist kein Datum. Wählen Sie es im Kalender oder lassen Sie das Feld leer.' }] })
+  })
+
+  test('Haken „Ins Steuer-ZIP“ folgt der Art, bis man ihn selbst setzt', () => {
+    const form = emptyDocumentForm('2026-06-15')
+    expect(form.kind).toBe('mietvertrag')
+    expect(form.inTaxZip).toBe(true)
+    expect(withKind(form, 'foto').inTaxZip).toBe(false)
+    expect(withKind({ ...form, inTaxZip: true, inTaxZipTouched: true }, 'foto').inTaxZip).toBe(true)
+  })
+})
+
+describe('Hinweis auf den Belegeingang (#765 Punkt 5)', () => {
+  test('heißt die Datei wie eine Rechnung und ist „Sonstiges“ gewählt, steht der Satz', () => {
+    expect(invoiceHint('sonstiges', 'Rechnung_Heizung_2025.pdf')).toBe('Rechnungen zu Kosten gehören in den Belegeingang; nur dort werden sie gebucht.')
+    expect(invoiceHint('sonstiges', 'Foto Keller.jpg')).toBeNull()
+    expect(invoiceHint('mietvertrag', 'Rechnung.pdf')).toBeNull()
+  })
+})
+
+describe('Sperre und Aufbewahrung', () => {
+  test('ein gesperrtes Dokument sagt, bis wann', () => {
+    expect(lockText(doc({ lockedUntil: '2035-12-31' }), '2026-06-15')).toBe('Aufbewahren mindestens bis 31.12.2035 (§ 14b UStG)')
+    expect(lockText(doc({ lockedUntil: '2025-12-31' }), '2026-06-15')).toBeNull()
+    expect(lockText(doc({}), '2026-06-15')).toBeNull()
+  })
+
+  test('die Rückfrage vor dem Löschen nennt die Aufbewahrung und den Papierkorb', () => {
+    expect(documentDeleteQuestion(doc({ retainUntil: '2030-01-01' }), '2026-06-15')).toBe(
+      '„Mietvertrag“ wird gelöscht. Sie wollten es bis 01.01.2030 aufbewahren. Die Datei liegt danach zwölf Monate im Papierkorb; über die Seite „Verlauf“ lässt sich das Löschen zurücknehmen.')
+    expect(documentDeleteQuestion(doc({ file: null, kind: 'notiz', title: 'Absprache' }), '2026-06-15')).toBe(
+      '„Absprache“ wird gelöscht. Über die Seite „Verlauf“ lässt sich das Löschen zurücknehmen.')
+  })
+})
+
+describe('Liste', () => {
+  test('neueste zuerst; „Ehemalige Mieter“ sind die mit Mietende vor heute', () => {
+    const a = doc({ id: 'a', date: '2020-01-01' })
+    const b = doc({ id: 'b', date: '2025-01-01' })
+    expect(sortedDocuments([a, b]).map((d) => d.id)).toEqual(['b', 'a'])
+    expect([...formerTenancyIds([{ id: 't1', end: '2025-12-31' }, { id: 't2', end: null }, { id: 't3', end: '2026-06-15' }], '2026-06-15')]).toEqual(['t1'])
+  })
+})
+
+describe('Bezug und Steuer-ZIP', () => {
+  test('der Bezug: Objekt, Wohnungen, Mietverhältnisse mit Mietende, ohne Mieternamen in der Kennung', () => {
+    const units = [{ id: 'u1', name: 'EG' }]
+    const tenancies = [{ id: 't1', unitId: 'u1', tenantName: 'Müller', start: '2021-03-01', end: '2025-12-31' }]
+    expect(subjectOptions('Haus', units, tenancies)).toEqual([
+      { value: 'p', label: 'Objekt Haus' },
+      { value: 'u:u1', label: 'Wohnung EG' },
+      { value: 't:t1', label: 'Müller (EG), 01.03.2021 bis 31.12.2025' },
+    ])
+  })
+
+  test('„Verträge und Dokumente mitnehmen“ abgewählt hängt documents=0 an', () => {
+    expect(taxReceiptsPath(2025, true)).toBe('/api/receipts/tax/2025')
+    expect(taxReceiptsPath(2025, false)).toBe('/api/receipts/tax/2025?documents=0')
+  })
+})
+
+// Durchsicht S5 (Entwurf 12.2): Bearbeiten eines abgelegten Dokuments.
+describe('Bearbeiten', () => {
+  test('das Formular zeigt den gespeicherten Stand, der Bezug die gespeicherte Wahl', () => {
+    const d = doc({ title: 'Mietvertrag', retainUntil: '2031-12-31', inTaxZip: false })
+    expect(formFromDocument(d)).toEqual({ kind: 'mietvertrag', date: '2021-02-15', title: 'Mietvertrag', titleTouched: true, text: '', inTaxZip: false, inTaxZipTouched: true, retainUntil: '2031-12-31' })
+    expect(subjectOf(d)).toBe('t:t1')
+    expect(subjectOf(doc({ tenancyId: null, unitId: 'u1' }))).toBe('u:u1')
+    expect(subjectOf(doc({ tenancyId: null, unitId: null }))).toBe('p')
+  })
+
+  test('fehlt der gespeicherte Bezug in der Auswahl (ehemaliger Mieter, gelöschte Wohnung), steht er mit seinem Bezug in Worten darin', () => {
+    const options = [{ value: 'p', label: 'Objekt Haus' }]
+    expect(subjectsWith(options, doc({}))).toEqual([...options, { value: 't:t1', label: 'Mietverhältnis Wohnung EG, ab 01.03.2021' }])
+    expect(subjectsWith(options, doc({ tenancyId: null }))).toBe(options)
+  })
+
+  test('der Bezug im Rumpf nennt beide Felder, damit „Objekt“ den bisherigen löst', () => {
+    expect(subjectBody('p')).toEqual({ unitId: null, tenancyId: null })
+    expect(subjectBody('u:u1')).toEqual({ unitId: 'u1', tenancyId: null })
+    expect(subjectBody('t:t1')).toEqual({ unitId: null, tenancyId: 't1' })
+  })
+
+  test('der Rumpf beim Ändern: Haken als Wahrheitswert, leere Aufbewahrung als null, ein Titel ist Pflicht', () => {
+    const form = formFromDocument(doc({}))
+    expect(documentEditBody({ ...form, retainUntil: '' })).toEqual({ body: { kind: 'mietvertrag', date: '2021-02-15', title: 'Mietvertrag', inTaxZip: true, retainUntil: null } })
+    expect(documentEditBody({ ...form, title: ' ' })).toEqual({ problems: [{ field: 'title', short: 'Titel fehlt', text: 'Dokument: Geben Sie dem Dokument einen Titel.' }] })
+    const note = formFromDocument(doc({ kind: 'notiz', file: null, text: 'Fenster zieht', title: 'Notiz' }))
+    expect(documentEditBody(note)).toEqual({ body: { kind: 'notiz', date: '2021-02-15', title: 'Notiz', inTaxZip: true, retainUntil: null, text: 'Fenster zieht' } })
+  })
+
+  test('eine Datei wird keine Notiz und eine Notiz keine Datei: die Auswahl beim Ändern', () => {
+    expect(editKindOptions('mietvertrag').some((o) => o.value === 'notiz')).toBe(false)
+    expect(editKindOptions('mietvertrag').some((o) => o.value === 'mietvertrag')).toBe(true)
+    expect(editKindOptions('notiz')).toEqual([{ value: 'notiz', label: 'Notiz' }])
+  })
+})

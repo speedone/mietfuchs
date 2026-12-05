@@ -387,12 +387,14 @@ export function copyMismatch(original: { counts: Counts, files: readonly FileSiz
   if (original.counts.tenancies !== copy.counts.tenancies) problems.push(`Mietverhältnisse: ${original.counts.tenancies} im Original, ${copy.counts.tenancies} in der Kopie.`)
   if (original.counts.costItems !== copy.counts.costItems) problems.push(`Kostenpositionen: ${original.counts.costItems} im Original, ${copy.counts.costItems} in der Kopie.`)
   const copied = new Map(copy.files.map((f) => [f.name, f.size]))
+  // Dokumente (#802) kommen als `dokumente/<Name>`; die Meldung nennt sie als Dokument, ohne den Ordner.
+  const named = (name: string): string => (name.startsWith('dokumente/') ? `Das Dokument „${name.slice('dokumente/'.length)}“` : `Der Beleg „${name}“`)
   for (const file of original.files) {
     const size = copied.get(file.name)
-    if (size === undefined) problems.push(`Der Beleg „${file.name}“ fehlt in der Kopie.`)
-    else if (size !== file.size) problems.push(`Der Beleg „${file.name}“ ist in der Kopie ${size} statt ${file.size} Byte groß.`)
+    if (size === undefined) problems.push(`${named(file.name)} fehlt in der Kopie.`)
+    else if (size !== file.size) problems.push(`${named(file.name)} ist in der Kopie ${size} statt ${file.size} Byte groß.`)
   }
-  if (copy.files.length > original.files.length) problems.push(`In der Kopie liegen ${copy.files.length} Belege, im Original ${original.files.length}.`)
+  if (copy.files.length > original.files.length) problems.push(`In der Kopie liegen ${copy.files.length} Dateien, im Original ${original.files.length}.`)
   return problems.length > 0 ? problems.slice(0, 5).join(' ') : null
 }
 

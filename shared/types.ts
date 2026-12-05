@@ -2461,6 +2461,45 @@ export type UploadInfo = {
 }
 export type UploadKind = 'receipt' | 'meterPhoto'
 
+// Ein Dokument der Ablage (#802, #192, Entwurf docs/superpowers/specs/2026-12-04-wartung-design.md, Abschnitt 11),
+// Tabelle `documents`, Dateien in `dokumente/` des Datenordners, nie in `uploads/`: Ein Dokument ist nie ein Beleg.
+// Die Arten `rechnung`, `e-rechnung` und `dauerrechnung` legt erst die Umsatzsteuer an (#316); sie stehen schon in der
+// Liste, damit dafür kein Neubau der Tabelle nötig ist. Listen und Regeln in shared/documents.ts.
+export type DocumentKind =
+  | 'mietvertrag' | 'nachtrag' | 'kuendigung' | 'stellplatzvertrag' | 'uebergabeprotokoll' | 'schreiben'
+  | 'zustellnachweis' | 'kautionsnachweis' | 'pruefnachweis' | 'angebot' | 'versicherung' | 'foto' | 'notiz'
+  | 'sonstiges' | 'rechnung' | 'e-rechnung' | 'dauerrechnung'
+export type StoredDocument = {
+  id: string
+  // NULL nur nach der Übernahme eines gesperrten Dokuments, dessen Objekt der eingespielte Stand nicht hat
+  propertyId: string | null
+  unitId: string | null
+  tenancyId: string | null
+  // Der Bezug in Worten, beim Ablegen gesetzt, ohne Mieternamen („Wohnung 1. OG, Mietverhältnis ab 01.03.2021“)
+  subjectLabel: string
+  kind: DocumentKind
+  date: string // JJJJ-MM-TT, Datum des Dokuments
+  title: string
+  // Name in `dokumente/`; `null` nur bei einer Notiz
+  file: string | null
+  originalName: string | null
+  mimeType: string | null
+  sizeBytes: number | null
+  sha256: string | null
+  // Nur bei einer Notiz
+  text: string | null
+  // Umsatzsteuer (#316), in 0.22 immer `null`
+  issuedInvoiceNumber: string | null
+  // Harte Sperre (§ 14b UStG), in 0.22 setzt sie nichts außer Testhelfern; Regel eine Kennung des Rechtsregisters
+  lockedUntil: string | null
+  lockRule: string | null
+  // Weiche Aufbewahrung: Löschen davor fragt nach
+  retainUntil: string | null
+  retainRule: string | null
+  inTaxZip: boolean
+  createdAt: string
+}
+
 // Was ein Beleg mit der Belegbuchung (#170) zu tun hat: an welchen Positionen er über gebuchte
 // Zeilen hängt (zusätzlich zu `cost_items.invoice_file`) und ob er eine Auswertung hat. Der
 // Belegordner liest beides aus `GET /api/uploads`.
@@ -2488,6 +2527,8 @@ export type UnitDependents = {
   fuelDeliveries: number
   // Zimmer, die in dieser Wohnung liegen (#573); solange es welche gibt, lehnt das Löschen ab.
   rooms: number
+  // Dokumente an der Wohnung und ihren Mietverhältnissen (#802); sie bleiben am Objekt, ohne Wohnung.
+  documents: number
 }
 
 // Was die Oberfläche aus einer KI-Belegauswertung bekommt: das Ergebnis, nicht die rohe Antwort

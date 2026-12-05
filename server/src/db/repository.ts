@@ -32,6 +32,7 @@
 // der seine Erwartung aus den Spalten des Schemas ableitet: Eine Liste von Hand vergisst der
 // nächste, der eine Spalte hinzufügt.
 
+import { countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
 import type { StorableSettlement } from '../frozenStand.ts'
 import { beforeBeginText } from './selfLine.ts'
 import { selfActive, selfFromOf } from '../heating.ts'
@@ -2556,6 +2557,8 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
     // Vorgang; die abgeschlossener Abrechnungen bleiben.
     const ihre = await db.select({ id: tenancies.id }).from(tenancies).where(eq(tenancies.unitId, after.id))
     for (const t of ihre) await dropOpenTenancyLetters(db, t.id)
+    // #802: Die Dokumente der Wohnung und ihrer Mietverhältnisse ziehen mit ins neue Objekt.
+    if (before.propertyId !== after.propertyId) await moveDocumentsWithUnit(db, after.id, after.propertyId)
     // #322: Beheizte Fläche und umbauter Raum an einer Anlage ohne Liste gehören zum bisherigen Objekt.
     const ohneListe = (await db.select({ id: heatingPlants.id }).from(heatingPlants).where(eq(heatingPlants.unitsLimited, false))).map((x) => x.id)
     if (ohneListe.length > 0) await db.delete(heatingPlantUnits).where(and(eq(heatingPlantUnits.unitId, after.id), inArray(heatingPlantUnits.plantId, ohneListe)))
@@ -2779,6 +2782,8 @@ export async function crossPropertyViolations(db: Executor): Promise<string[]> {
     .innerJoin(costSources, eq(costItems.sourceId, costSources.id))
     .where(ne(costItems.propertyId, costSources.propertyId))
   for (const c of quelle) befunde.push(`Die Kostenposition „${c.description}“ gehört zu einer aufgeteilten Rechnung eines anderen Objekts.`)
+  // #802: Ein Dokument gehört zum Objekt seiner Wohnung bzw. seines Mietverhältnisses.
+  befunde.push(...(await documentViolations(db)))
   // Heizung PR 5: eine Heizkorrektur auf die Anlage eines anderen Objekts.
   const anlagen = new Map((await db.select({ id: heatingPlants.id, propertyId: heatingPlants.propertyId }).from(heatingPlants)).map((p) => [p.id, p.propertyId]))
   const heiz = await db
@@ -3055,6 +3060,7 @@ export async function unitDependents(db: Executor, unitId: string): Promise<Unit
     directCostItems: await n(db.select({ n: count() }).from(costItems).where(eq(costItems.directUnitId, unitId))),
     fuelDeliveries: await n(db.select({ n: count() }).from(fuelDeliveries).where(eq(fuelDeliveries.unitId, unitId))),
     rooms: await roomCount(db, unitId),
+    documents: await countDocumentsOfUnit(db, unitId),
   }
 }
 
@@ -3080,6 +3086,7 @@ export async function propertyContents(db: Executor, id: string): Promise<Proper
     [await zahl(heatingPlants), 'Heizanlage', 'Heizanlagen'],
     [await zahl(closedSettlements), 'abgeschlossene Abrechnung', 'abgeschlossene Abrechnungen'],
     [await zahl(closedSettlementHistory), 'früherer Abschluss', 'frühere Abschlüsse'],
+    [await countDocumentsOf(db, id), 'Dokument', 'Dokumente'],
   ] as const
   const receipts = (await db.select({ n: count() }).from(uploads).where(and(eq(uploads.propertyId, id), eq(uploads.kind, 'receipt'))))[0]?.n ?? 0
   return { exists: true, last: alle.length === 1, inUse: teile.filter(([n]) => n > 0).map(([n, eins, viele]) => `${n} ${n === 1 ? eins : viele}`), receipts }

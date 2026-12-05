@@ -17,6 +17,7 @@ import { localToday } from '../periodForm'
 import { usePeriod } from '../period'
 import { CalendarYearSelect } from '../components/PeriodSelect'
 import { useOptionalProperty, useProperty, useSwitchProperty, withProperty } from '../property'
+import { taxReceiptsPath } from '../documentForm'
 import Card from '../components/Card'
 import { OVERVIEW_NOTE, overviewMore, overviewView, showsOverview } from '../taxOverview'
 import { effectiveLandlord, letterhead } from '../landlord'
@@ -56,6 +57,8 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
   // Steuerlich maßgeblich ist das tatsächlich Zugeflossene; das vereinbarte Soll bleibt zum
   // Abgleich umschaltbar. Die Begründung steht in taxView.ts.
   const [basis, setBasis] = useState<Basis>(DEFAULT_BASIS)
+  // „Verträge und Dokumente mitnehmen“ (#802, Entwurf 11.5): nur für diesen Download, an.
+  const [withDocuments, setWithDocuments] = useState(true)
   const [error, setError] = useState('')
 
   // `fetchReport` wirft bei einem Fehler (useLoad, #758); `load` nach dem Speichern zeigt ihn als Satz über der Seite.
@@ -124,9 +127,15 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
               die Zahlen des alten Jahres unter der Überschrift des neuen. */}
           {!empty && <button className="btn secondary" onClick={print} disabled={!data || !isFresh(loadState) || data.year !== year}>🖨 Drucken / PDF</button>}
           {/* Dasselbe ZIP wie im Ordner der Seite Belege (BelegeOrdner.tsx); hier, wo man es für die Erklärung sucht. */}
-          {!empty && <a className="btn secondary" href={withProperty(`/api/receipts/tax/${year}`, propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>}
+          {!empty && <a className="btn secondary" href={withProperty(taxReceiptsPath(year, withDocuments), propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>}
+          {!empty && (
+            <label className="checkline">
+              <input type="checkbox" checked={withDocuments} onChange={(e) => setWithDocuments(e.target.checked)} />
+              {' '}Verträge und Dokumente mitnehmen
+            </label>
+          )}
         </div>
-        {!empty && <p className="muted text-s">Das ZIP enthält alle Belege des Jahres nach den Gruppen der Anlage V, auch die nicht umlagefähigen, mit einer Übersicht.</p>}
+        {!empty && <p className="muted text-s">Das ZIP enthält alle Belege des Jahres nach den Gruppen der Anlage V, auch die nicht umlagefähigen, mit einer Übersicht; mit dem Haken dazu die Verträge der Mietverhältnisse des Jahres und Dokumente, die Sie dafür vorgesehen haben (Seite „Dokumente“).</p>}
       </div>
 
       <LoadGate state={loadState} retry={retry} what="die Steuerübersicht">

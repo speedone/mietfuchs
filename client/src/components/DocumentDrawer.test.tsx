@@ -1,0 +1,108 @@
+// @vitest-environment jsdom
+// Das Seitenfenster eines Dokuments (#802, Entwurf 10.5, 12.2) und die Akte eines Mietverhältnisses (Durchsicht S4, S5):
+// Die Auswahlfelder zeigen den gespeicherten Wert, Ändern schickt den gesehenen Stand mit, eine Ablehnung wegen eines
+// inzwischen geänderten Stands sagt, was sich geändert hat, und die Rückfrage „Änderungen verwerfen?“ kommt auch im
+// Fenster, das in der Akte geöffnet wurde.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { UIProvider } from './feedback'
+import DocumentDrawer from './DocumentDrawer'
+import TenancyFileDrawer from './TenancyFileDrawer'
+import type { StoredDocument } from '../../../shared/types.ts'
+import type { Tenancy } from '../types'
+
+const doc = (patch: Partial<StoredDocument>): StoredDocument => ({
+  id: 'd1', propertyId: 'p1', unitId: 'u1', tenancyId: 'alt', subjectLabel: 'Mietverhältnis Wohnung EG, ab 01.01.2015 bis 31.12.2020', kind: 'versicherung',
+  date: '2025-01-10', title: 'Police', file: '0123456789abcdef-p.pdf', originalName: 'p.pdf', mimeType: 'application/pdf', sizeBytes: 10, sha256: 'x',
+  text: null, issuedInvoiceNumber: null, lockedUntil: null, lockRule: null, retainUntil: '2030-12-31', retainRule: 'user', inTaxZip: false, createdAt: '2025-01-10T00:00:00Z',
+  ...patch,
+})
+const subjects = [{ value: 'p', label: 'Objekt Haus' }, { value: 'u:u1', label: 'Wohnung EG' }]
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+let sent: { url: string; method: string; body: unknown }[]
+let answer: (url: string, method: string) => Response
+beforeEach(() => {
+  sent = []
+  answer = () => json([])
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    sent.push({ url, method, body: typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body })
+    return answer(url, method)
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const select = (label: string): HTMLSelectElement => {
+  const el = screen.getByLabelText(label)
+  if (!(el instanceof HTMLSelectElement)) throw new Error(`${label} ist kein Auswahlfeld`)
+  return el
+}
+const shown = (el: HTMLSelectElement): string => el.selectedOptions[0]?.textContent ?? ''
+
+test('Bearbeiten: Art und Bezug zeigen den gespeicherten Wert, auch einen Bezug außerhalb der Auswahl', () => {
+  render(<UIProvider><DocumentDrawer propertyId="p1" subjects={subjects} subject="p" doc={doc({})} onSaved={() => {}} onClose={() => {}} /></UIProvider>)
+  expect(screen.getByRole('heading', { name: 'Dokument bearbeiten' })).toBeTruthy()
+  expect([select('Art').value, shown(select('Art'))]).toEqual(['versicherung', 'Versicherung'])
+  expect([select('Bezug').value, shown(select('Bezug'))]).toEqual(['t:alt', 'Mietverhältnis Wohnung EG, ab 01.01.2015 bis 31.12.2020'])
+  expect((screen.getByLabelText(/^Aufbewahren bis/) as HTMLInputElement).value).toBe('2030-12-31')
+  expect(screen.queryByLabelText('Datei')).toBeNull()
+})
+
+test('Speichern schickt die Angaben mit dem gesehenen Stand; ein inzwischen geändertes Dokument wird nicht überschrieben', async () => {
+  const seen = doc({})
+  answer = (_url, method) => method === 'PUT'
+    ? json({ error: 'Das Dokument wurde inzwischen geändert. Gespeichert wurde nichts.', stale: true, current: { ...seen, title: 'Police neu' } }, 409)
+    : json([])
+  render(<UIProvider><DocumentDrawer propertyId="p1" subjects={subjects} subject="p" doc={seen} onSaved={() => {}} onClose={() => {}} /></UIProvider>)
+  fireEvent.change(select('Bezug'), { target: { value: 'u:u1' } })
+  fireEvent.click(screen.getByLabelText(/In „Belege für die Steuer“ mitnehmen/))
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(sent.some((r) => r.method === 'PUT')).toBe(true))
+  const put = sent.find((r) => r.method === 'PUT')
+  expect(put?.url).toBe('/api/documents/d1?property=p1')
+  expect(put?.body).toEqual({
+    kind: 'versicherung', date: '2025-01-10', title: 'Police', inTaxZip: true, retainUntil: '2030-12-31', unitId: 'u1', tenancyId: null, ifUnchanged: seen,
+  })
+  expect(await screen.findByText(/Inzwischen geändert: Titel\. Ihre Eingabe bleibt stehen/)).toBeTruthy()
+})
+
+test('Gesperrt: nur Bezug und Haken lassen sich ändern, der Satz sagt warum', () => {
+  render(<UIProvider><DocumentDrawer propertyId="p1" subjects={subjects} subject="p" doc={doc({ lockedUntil: '2099-12-31' })} today="2026-06-15" onSaved={() => {}} onClose={() => {}} /></UIProvider>)
+  expect(select('Art').disabled).toBe(true)
+  expect((screen.getByLabelText(/^Datum/) as HTMLInputElement).disabled).toBe(true)
+  expect((screen.getByLabelText(/^Titel/) as HTMLInputElement).disabled).toBe(true)
+  expect(select('Bezug').disabled).toBe(false)
+  expect(screen.getByText(/Aufbewahren mindestens bis 31\.12\.2099 \(§ 14b UStG\)/)).toBeTruthy()
+})
+
+test('Ablegen: „Aufbewahren bis“ lässt sich gleich setzen und kommt mit', async () => {
+  answer = (_url, method) => (method === 'POST' ? json(doc({ id: 'neu' }), 201) : json([]))
+  const saved = vi.fn()
+  render(<UIProvider><DocumentDrawer propertyId="p1" subjects={subjects} subject="p" onSaved={saved} onClose={() => {}} /></UIProvider>)
+  fireEvent.change(select('Art'), { target: { value: 'notiz' } })
+  fireEvent.change(screen.getByLabelText(/^Text/), { target: { value: 'Fenster zieht' } })
+  fireEvent.change(screen.getByLabelText(/^Aufbewahren bis/), { target: { value: '2031-01-01' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(saved).toHaveBeenCalled())
+  expect(sent.find((r) => r.method === 'POST')?.body).toMatchObject({ kind: 'notiz', text: 'Fenster zieht', retainUntil: '2031-01-01' })
+})
+
+test('Akte: das Fenster „Dokument ablegen“ zeigt das Mietverhältnis als Bezug und fragt vor dem Verwerfen', async () => {
+  const tenancy = { id: 't1', unitId: 'u1', tenantName: 'Müller', start: '2021-03-01', end: null } as Tenancy
+  render(<UIProvider>
+    <TenancyFileDrawer tenancy={tenancy} unit={{ id: 'u1', name: 'EG' }} propertyId="p1" propertyName="Haus" depositLine="Keine Kaution vereinbart."
+      onOpenDeposit={() => {}} onClose={() => {}} />
+  </UIProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Dokument ablegen' }))
+  const inner = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
+  const subject = within(inner).getByLabelText('Bezug')
+  if (!(subject instanceof HTMLSelectElement)) throw new Error('kein Auswahlfeld')
+  expect([subject.value, shown(subject)]).toEqual(['t:t1', 'Müller (EG), seit 01.03.2021'])
+  fireEvent.change(within(inner).getByLabelText(/^Titel/), { target: { value: 'Übergabe' } })
+  fireEvent.click(within(inner).getByRole('button', { name: 'Abbrechen' }))
+  expect(await screen.findByRole('alertdialog', { name: 'Änderungen verwerfen?' })).toBeTruthy()
+})

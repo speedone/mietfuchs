@@ -39,7 +39,7 @@ async function run(s: Server, seed: number, randomSteps: number, withClosing: bo
   const marks: Mark[] = []
   let state = await stateOf(s)
   let last = await top(s)
-  const pool: Step[] = [...STEPS, ...(withClosing ? CLOSING_STEPS : [])]
+  const pool: Step[] = [...STEPS, ...(withClosing ? CLOSING_STEPS : [])].filter((st) => !st.fixedOnly)
   const order: Step[] = [...STEPS, ...(withClosing ? CLOSING_STEPS : []), ...STEPS]
   for (let i = 0; i < randomSteps; i++) order.push(pool[Math.floor(rng() * pool.length)])
   for (const step of order) {

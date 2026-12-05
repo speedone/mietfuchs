@@ -325,6 +325,11 @@ test('Vergleich mit dem Original: Mietverhältnisse, Kostenpositionen, Belege mi
   assert.match(copyMismatch({ counts, files }, { counts: { tenancies: 3, costItems: 6 }, files }) ?? '', /Kostenpositionen: 7 im Original, 6 in der Kopie/)
   assert.match(copyMismatch({ counts, files }, { counts, files: [{ name: 'a.pdf', size: 10 }] }) ?? '', /Beleg „b\.jpg“ fehlt in der Kopie/)
   assert.match(copyMismatch({ counts, files }, { counts, files: [{ name: 'a.pdf', size: 9 }, { name: 'b.jpg', size: 20 }] }) ?? '', /Beleg „a\.pdf“ ist in der Kopie 9 statt 10 Byte groß/)
+  // Dokumente (#802) heißen in der Meldung Dokument, ohne den Ordner davor; die Zahl nennt Dateien (Durchsicht K4).
+  const withDoc = [...files, { name: 'dokumente/abc-Vertrag.pdf', size: 30 }]
+  assert.match(copyMismatch({ counts, files: withDoc }, { counts, files }) ?? '', /Das Dokument „abc-Vertrag\.pdf“ fehlt in der Kopie/)
+  assert.match(copyMismatch({ counts, files: withDoc }, { counts, files: [...files, { name: 'dokumente/abc-Vertrag.pdf', size: 3 }] }) ?? '', /Das Dokument „abc-Vertrag\.pdf“ ist in der Kopie 3 statt 30 Byte groß/)
+  assert.match(copyMismatch({ counts, files }, { counts, files: withDoc }) ?? '', /In der Kopie liegen 3 Dateien, im Original 2\./)
 })
 
 // Bis 0.3 gab es kein /healthz; ein laufendes Mietfuchs dieser Zeit erkennt man an seinen Einstellungen.

@@ -16,6 +16,7 @@ export const JOURNAL_KIND_LABELS: Record<JournalKind, string> = {
   payments: 'Zahlungen',
   heating: 'Heizung',
   receipts: 'Belege',
+  documents: 'Dokumente',
   settlements: 'Abrechnung und Anschreiben',
   settings: 'Objekt und Einstellungen',
 }
@@ -101,8 +102,8 @@ export function revertQuestion(preview: RevertPreview): RevertQuestion {
     ? `Zurückgenommen ${preview.changes === 1 ? 'wird' : 'werden'} ${changes(preview.changes)}.`
     : `Zurückgenommen ${preview.entries.length === 1 ? 'wird' : 'werden'} ${entriesText(preview.entries.length)} mit zusammen ${changes(preview.changes)}, die neueste zuerst:`
   const notes: string[] = []
-  if (preview.files.restore > 0) notes.push(preview.files.restore === 1 ? 'Ein Beleg oder Logo kommt aus dem Papierkorb zurück.' : `${preview.files.restore} Belege oder Logos kommen aus dem Papierkorb zurück.`)
-  if (preview.files.trash > 0) notes.push(preview.files.trash === 1 ? 'Ein Beleg oder Logo wandert in den Papierkorb.' : `${preview.files.trash} Belege oder Logos wandern in den Papierkorb.`)
+  if (preview.files.restore > 0) notes.push(preview.files.restore === 1 ? 'Ein Beleg, Dokument oder Logo kommt aus dem Papierkorb zurück.' : `${preview.files.restore} Belege, Dokumente oder Logos kommen aus dem Papierkorb zurück.`)
+  if (preview.files.trash > 0) notes.push(preview.files.trash === 1 ? 'Ein Beleg, Dokument oder Logo wandert in den Papierkorb.' : `${preview.files.trash} Belege, Dokumente oder Logos wandern in den Papierkorb.`)
   notes.push(...preview.notes)
   notes.push('Der Rücksprung steht danach selbst im Verlauf und lässt sich dort genauso zurücknehmen.')
   return {
@@ -194,11 +195,11 @@ export function snapshotQuestion(preview: SnapshotPreview): SnapshotQuestion {
     const shown = preview.missing.slice(0, 5).join(', ')
     const rest = preview.missing.length > 5 ? ' …' : ''
     lines.push(preview.missing.length === 1
-      ? `Ein Beleg oder Logo, auf den dieser Stand verweist, fehlt danach: ${shown}.`
-      : `${preview.missing.length} Belege oder Logos, auf die dieser Stand verweist, fehlen danach: ${shown}${rest}.`)
+      ? `Ein Beleg, Dokument oder Logo, auf das dieser Stand verweist, fehlt danach: ${shown}.`
+      : `${preview.missing.length} Belege, Dokumente oder Logos, auf die dieser Stand verweist, fehlen danach: ${shown}${rest}.`)
   }
   if (preview.fromTrash > 0) {
-    lines.push(preview.fromTrash === 1 ? 'Ein Beleg oder Logo kommt aus dem Papierkorb zurück.' : `${preview.fromTrash} Belege oder Logos kommen aus dem Papierkorb zurück.`)
+    lines.push(preview.fromTrash === 1 ? 'Ein Beleg, Dokument oder Logo kommt aus dem Papierkorb zurück.' : `${preview.fromTrash} Belege, Dokumente oder Logos kommen aus dem Papierkorb zurück.`)
   }
   lines.push(...preview.consents, ...preview.notes)
   lines.push('Danach lädt Mietfuchs die Seite neu.')

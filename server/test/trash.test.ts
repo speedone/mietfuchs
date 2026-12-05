@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DESIGN_DIR_NAME } from '../src/letterDesign.ts'
+import { DOCUMENTS_DIR_NAME } from '../src/documents.ts'
 import { cleanTrash, FILE_STORES, moveFile, moveToTrash, restoreFromTrash, trashDir, type FileOps } from '../src/trash.ts'
 import { FILE_COLUMNS } from '../src/db/fileRefs.ts'
 import { CONSENT_COLUMNS } from '../src/db/revert.ts'
@@ -16,6 +17,10 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-trash-'))
 
 test('Papierkorb: Die Ablage für Logo und Briefpapier heißt wie ihr Ordner', () => {
   assert.ok((FILE_STORES as readonly string[]).includes(DESIGN_DIR_NAME))
+})
+
+test('Papierkorb: Die Ablage für Dokumente heißt wie ihr Ordner (#802)', () => {
+  assert.ok((FILE_STORES as readonly string[]).includes(DOCUMENTS_DIR_NAME))
 })
 
 test('Papierkorb: verschieben und zurückholen, ein Pfad statt eines Namens bewegt nichts', async () => {

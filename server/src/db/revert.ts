@@ -30,6 +30,7 @@
 // Die Vorschau trägt `kind: 'journal'`. Geht ein Stand Schritt für Schritt nicht, aber liegt er als Sicherung vor, nimmt
 // die Route stattdessen die Vorschau mit `kind: 'snapshot'` (snapshotPreview.ts, `snapshotFallback` in index.ts).
 
+import { keepLocked, keptLockedNote, lockedRows } from '../retention.ts'
 import { createHash } from 'node:crypto'
 import { gte, inArray, sql } from 'drizzle-orm'
 import type { Database, Executor } from './client.ts'
@@ -370,13 +371,16 @@ async function stockProblems(db: Executor): Promise<string[]> {
   return out
 }
 
-async function applyRange(db: Executor, range: Range, dataDir: string): Promise<FilePlan> {
+async function applyRange(db: Executor, range: Range, dataDir: string): Promise<FilePlan & { keptLocked: number }> {
   const before = await referencedFiles(db)
   await db.run(sql`PRAGMA defer_foreign_keys = ON`)
   const rows = range.groups.flatMap((g) => range.rows.get(g.id) ?? []).sort((a, b) => b.id - a.id)
   const consent = await consentSnapshot(db)
+  // Gesperrte Dokumente (#802, retention.ts): Der Rücksprung entfernt und ändert sie nie, nur ihren Bezug.
+  const locked = await lockedRows(db)
   for (const row of rows) await inverse(db, row)
   await restoreConsent(db, consent)
+  const keptLocked = await keepLocked(db, locked)
   const problems = await stockProblems(db)
   if (problems.length > 0) {
     throw new RevertRefused(`Nach dem Rücksprung stimmte der Bestand nicht; deshalb ist nichts geändert. ${problems.slice(0, 3).join(' ')}`)
@@ -385,16 +389,16 @@ async function applyRange(db: Executor, range: Range, dataDir: string): Promise<
   if (plan.missing.length > 0) {
     const names = plan.missing.slice(0, 3).map(([, name]) => `„${name}“`).join(', ')
     throw new RevertRefused(
-      `Der Stand nennt ${plan.missing.length === 1 ? 'eine Datei' : `${plan.missing.length} Dateien`} (${names}), die weder unter „Belege“ noch im Papierkorb liegt; ` +
-        'ohne sie wäre der Beleg bzw. das Logo verloren. Deshalb ist nichts geändert. Der Papierkorb wird mit dem Verlauf nach zwölf Monaten geleert.',
+      `Der Stand nennt ${plan.missing.length === 1 ? 'eine Datei' : `${plan.missing.length} Dateien`} (${names}), die weder im Datenordner noch im Papierkorb liegt; ` +
+        'ohne sie wäre der Beleg, das Dokument bzw. das Logo verloren. Deshalb ist nichts geändert. Der Papierkorb wird mit dem Verlauf nach zwölf Monaten geleert.',
     )
   }
-  return plan
+  return { ...plan, keptLocked }
 }
 
 class Rollback extends Error {
-  readonly plan: FilePlan
-  constructor(plan: FilePlan) {
+  readonly plan: FilePlan & { keptLocked: number }
+  constructor(plan: FilePlan & { keptLocked: number }) {
     super('Probelauf')
     this.plan = plan
   }
@@ -427,13 +431,17 @@ export async function previewRevert(
   if (!plan) return null
   const refusals = [...plan.refusals]
   let files = { restore: 0, trash: 0 }
+  let keptLocked = 0
   if (refusals.length === 0) {
     try {
       await db.transaction(async (tx) => {
         throw new Rollback(await applyRange(tx, plan.range, dataDir))
       })
     } catch (err) {
-      if (err instanceof Rollback) files = { restore: err.plan.restore.length, trash: err.plan.trash.length }
+      if (err instanceof Rollback) {
+        files = { restore: err.plan.restore.length, trash: err.plan.trash.length }
+        keptLocked = err.plan.keptLocked
+      }
       else if (err instanceof RevertRefused) refusals.push(err.message)
       else throw err
     }
@@ -447,7 +455,7 @@ export async function previewRevert(
     changes: plan.entries.reduce((sum, e) => sum + e.rows, 0),
     refusals,
     files,
-    notes: [CONSENT_NOTE],
+    notes: [CONSENT_NOTE, ...(keptLocked > 0 ? [keptLockedNote(keptLocked)] : [])],
     frozen: plan.frozen,
     token: plan.token,
   }
