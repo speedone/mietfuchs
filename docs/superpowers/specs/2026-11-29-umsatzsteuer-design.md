@@ -1,6 +1,8 @@
 # Gewerbe und Umsatzsteuer: Stellplatz, Garage, Gewerbe mit Option, E-Rechnung (#316, #697)
 
-Stand: **vierte Fassung vom 04.12.2026** (Abschnitt 0: Termin, Stufen, Abgleich mit `main` bei f7831107 nach 0.20.0;
+Stand: **fünfte Fassung vom 05.12.2026**: Befunde der unabhängigen Rechtsprüfung vom 04.12.2026 an den Primärquellen
+nachgelesen und bis in Bedienung, Datenmodell und Stufen gezogen; Widersprüche zwischen den Abschnitten aufgelöst statt nur
+vermerkt (Abschnitt 17.2). Davor **vierte Fassung vom 04.12.2026** (Abschnitt 0: Termin, Stufen, Abgleich mit `main` bei f7831107 nach 0.20.0;
 Abschnitte 15 und 16 neu; Änderungen und Gegenprüfung in Abschnitt 17). Was folgt, ist die dritte Fassung vom 29.11.2026,
 an den in Abschnitt 17 genannten Stellen geändert. Dritte Fassung: Entwurf nach drei unabhängigen Gegenprüfungen (zuletzt Abschnitt 14) (Recht/Steuer, Modell/Bedienung) und
 nach den Vorgaben des Auftraggebers: **„wenn wir das integrieren, dann auch vollständig an allen Stellen“**, Gewerbe und
@@ -36,7 +38,8 @@ wiedergegeben; wo das nicht reichte, steht „Wiedergabe“):
   Rn. 12, 19, 22, 31.
 - [BGH-78/05] BGH, Urteil vom 08.03.2006, VIII ZR 78/05, Rn. 22 bis 24, 26, 36, 39 im Volltext (lexetius.com, 2006,325).
 - [BGH-93/15] BGH, Urteil vom 20.01.2016, VIII ZR 93/15, Leitsatz (Wiedergabe in mehreren Quellen, gleichlautend): Aufgabe
-  von VIII ZR 1/06 für die formelle Ordnungsmäßigkeit.
+  von VIII ZR 1/06 für die formelle Ordnungsmäßigkeit; in der fünften Fassung im Volltext gelesen (lexetius.com, 2016,65),
+  Abs. [15], [21].
 - Sekundär, nur als Hinweis: Haufe vom 16.10.2026 zu einem **nicht veröffentlichten** BMF-Schreiben vom 12.10.2026 (GZ III C
   5 - S 7287-a/00019/015/077) an die Energiewirtschaft.
 
@@ -59,11 +62,15 @@ wiedergegeben; wo das nicht reichte, steht „Wiedergabe“):
 - **Stufe 1 ist bis 28.02.2027 auf `main` gemergt und spätestens am 15.03.2027 veröffentlicht.** Harte Grenze ist der
   **30.06.2027** (sechs Monate nach der letzten Teilleistung 2026, Ende der Duldung der FAQ).
 - Der Plan rechnet **nicht** mit der Duldung bis 30.06.2027: Sie steht weder im Gesetz noch im Bundessteuerblatt, und sie
-  widerspricht dem Wortlaut von § 27 Abs. 38 Nr. 1. Sie bindet die Verwaltung gegenüber beiden Seiten (Frage 11: eine
-  zulässige sonstige Rechnung „gilt … für den Vorsteuerabzug weiterhin als ordnungsmäßige Rechnung“; Frage 12b zum
-  Empfänger; Gegenprüfung 17 Nr. 4), aber kein Gericht. Eine sonstige statt einer E-Rechnung ist keine
+  widerspricht dem Wortlaut von § 27 Abs. 38 Nr. 1. Sie richtet sich an den Aussteller und bindet die Verwaltung gegenüber
+  beiden Seiten (Frage 11: „kann eine bis zum 30. Juni 2027 ausgestellte und übermittelte Rechnung … auch als sonstige
+  Rechnung erteilt werden“; Frage 2: „Solange eine sonstige Rechnung ausgestellt werden darf, gilt eine solche Rechnung für
+  den Vorsteuerabzug weiterhin als ordnungsmäßige Rechnung“; Frage 12b zum Empfänger, der von der Übergangsregel ausgehen
+  durfte; FAQ Stand 30.11.2026, gelesen 05.12.2026; Gegenprüfung 17 Nr. 4, die den Satz aus Frage 2 Frage 11 zuschrieb),
+  aber kein Gericht. Eine sonstige statt einer E-Rechnung ist keine
   Ordnungswidrigkeit ([BMF-E26] Rn. 28); **eine nicht oder nicht rechtzeitig ausgestellte Rechnung dagegen schon** (§ 26a
-  Abs. 2 Nr. 1 UStG: „entgegen § 14 Abs. 2 Satz 2 eine Rechnung nicht oder nicht rechtzeitig ausstellt“). Die sechs Monate
+  Abs. 2 Nr. 1 UStG: wer „vorsätzlich oder leichtfertig … entgegen § 14 Abs. 2 Satz 2 eine Rechnung nicht oder nicht
+  rechtzeitig ausstellt“, Geldbuße bis 5.000 € nach Abs. 3; gelesen 05.12.2026). Die sechs Monate
   sind damit die wirkliche Frist, beim Gewerbe die einzige, weil § 556 Abs. 3 BGB dort nicht gilt (§ 578 BGB); daran hängt
   der Hinweis `vat.invoice-due`. Das Lexikon (Stufe 0) nennt die Duldung mit Quelle als Ausweg für den, der vor Stufe 1
   abrechnen muss, und sagt, dass sie nicht im Gesetz steht; es nennt außerdem, was ab Januar 2027 vor Stufe 2 anfällt:
@@ -77,7 +84,11 @@ wiedergegeben; wo das nicht reichte, steht „Wiedergabe“):
 **Stufe 0: sofort, mit dem nächsten Release (Aufwand S, nichts am Geld).**
 
 - Lexikon „E-Rechnung für die Abrechnung 2026 an Mieter mit Option“ (Termine aus 0.1, Duldung mit Quelle, Satz zur
-  Steuerberatung), Eintrag in „Was Mietfuchs (noch) nicht kann“, Anleitung „gemischt genutztes Haus“ (#697 Punkt 4).
+  Steuerberatung; die sechs Monate als Frist, deren Versäumen eine Ordnungswidrigkeit ist, § 26a Abs. 2 Nr. 1; was ab
+  Januar 2027 vor Stufe 2 anfällt: Voranmeldungen 2027 am zehnten Tag nach dem Zeitraum und der Wechsel aus der
+  Kleinunternehmerregelung bei Gesamtumsatz 2026 über 25.000 €), Lexikon „Option beenden“ (unwirksame Option gegen
+  Rücknahme, § 14c Abs. 1 Sätze 2 und 3, 15.16), Eintrag in „Was Mietfuchs (noch) nicht kann“, Anleitung „gemischt
+  genutztes Haus“ (#697 Punkt 4).
 - Verhaltensneutral auf `main`, ohne Migration: `distributeWithinShares` (Verallgemeinerung von `distributeLaborCents`), der
   CII-Schreiber als reine Funktion mit Gegenprobe gegen den vorhandenen Leser `server/src/eInvoice/read.ts` (kein Nutzer
   sieht ihn), `vatTreatmentAt` als reine Funktion ohne Aufrufer.
@@ -89,8 +100,11 @@ auszustellen, und alles, worauf deren Zahlen stehen:
 1. Art der Einheit (`Unit.kind`, Staffel ab Tag) mit Gewerbe; für Gewerbe Anschreiben und Fristen ohne Wohnraumnormen (§ 578
    Abs. 1, 2 BGB verweist nicht auf §§ 556, 556a, 560; nur auf § 556c Abs. 1, 2). Aus Schritt 1 nur dieser Teil.
 2. Umsatzsteuer am Mietverhältnis (`Tenancy.vat` mit `exempt` und `opted`, `onTop`), Bestätigung je Jahr, Vermieterstatus,
-   Steuernummer oder USt-IdNr., Anschrift für die Rechnung; **Umstieg der Staffeln** (15.11); Frage, ob über die
-   Vorauszahlungen schon eine Rechnung besteht (15.14, § 14 Abs. 5 Satz 2); Positionen nur für Gewerbe (15.15).
+   Steuernummer oder USt-IdNr., Anschrift für die Rechnung; **Umstieg der Staffeln** (15.11); **Frage, ob über die
+   Vorauszahlungen eine Rechnung besteht** (15.14, § 14 Abs. 5 Satz 2), ohne Antwort keine Rechnung, mit „Nein“ der
+   Rechenweg ohne Absetzung der Steuer; **Ende der Umsatzsteuer mit Grund** (Rücknahme der Option oder Wegfall der
+   Voraussetzungen, 15.16) samt Sperre der Berichtigung bis zur Zustimmung des Finanzamts; Positionen nur für Gewerbe
+   (15.15).
 3. Enthaltene Steuer an der Kostenposition: Formular, kompakte Eingangsmaske (Lehre aus #795), Aufteilen, Rhythmus,
    Belegbuchung, **Sammelerfassung „Umsatzsteuer der Positionen nachtragen“** (15.11), Vorbelegung aus E-Rechnungen
    (`vatGroups`) und Voreinstellungen je Kostenart (15.1).
@@ -103,9 +117,9 @@ auszustellen, und alles, worauf deren Zahlen stehen:
 7. Druck „Rechnung auf einer Seite“, Rechenweg, Kontrollansicht, Kacheln, zwei Stände (#786) mit `charge`, offene Posten
    und Zahlungserinnerung (#784) brutto mit „davon USt“ (Stellen 63 bis 65).
 8. Rechnung und E-Rechnung (Abschnitt 8): Nummer, Archiv in der gemeinsamen Dokumentenablage (16.1), CII-Schreiber, lesbare
-   PDF aus demselben Modell, ZIP, Berichtigung.
+   PDF aus demselben Modell, ZIP, Berichtigung (nach Rücknahme der Option erst mit Datum der Zustimmung, 15.16).
 9. Formate: eingefrorener Stand Format 2, Abrechnungs-JSON `version` 2, „Ergebnis je Mieter“ mit Spalten am Ende (5.8).
-10. Golden C1 bis C5 mit C1b (15.14, 15.15), D, G1, G3, `vat-neutral.test.ts`, Steuerbanner (0.3).
+10. Golden C1 bis C5 mit C1b (Abschnitt 3, 15.14, 15.15), D, G1, G3, G4 (Rücknahme), `vat-neutral.test.ts`, Steuerbanner (0.3).
 
 **Stufe 2: „Steuer, Stellplatz, Vorwegabzug“. Release bis 30.06.2027** (vor den Erklärungen 2026, § 149 Abs. 2 AO):
 
@@ -113,8 +127,13 @@ auszustellen, und alles, worauf deren Zahlen stehen:
   Belege-ZIP mit Umsatzsteuer.csv und Ordnern aus der Dokumentenablage;
 - „Zahlen für Ihre Umsatzsteuer“: Voranmeldung je Zeitraum und Jahreserklärung, nur Zahlen zum Übertragen (15.4);
 - Vorsteueraufteilung nach § 15 Abs. 4 UStG (Nutzflächen), Absicht im Leerstand (2.6, 15.3);
-- Zahlungen an und vom Finanzamt mit Zuordnung aus dem Kontoauszug (15.5);
-- Stellplatz und Garage (`parking`, Fragen 1 bis 4 in Abschnitt 4 und 15.13), Kleinunternehmergrenze (Fälle A, B, F),
+- Zahlungen an und vom Finanzamt mit Zuordnung aus dem Kontoauszug (15.5), dazu die Sondervorauszahlung bei monatlicher
+  Abgabe mit Fristverlängerung (§§ 47, 48 UStDV; 2.8) als eigene Zahlung und Frist;
+- Löschsperre für **erhaltene** Rechnungen an Positionen, aus denen Vorsteuer abgezogen wird (§ 14b Abs. 1 Satz 1; 16.1);
+  erst hier, weil Stufe 1 noch keine Vorsteuer abzieht;
+- Stellplatz und Garage (`parking`, Fragen 1 bis 4 in Abschnitt 4 und 15.13, Frage 4 mit drei Antworten und auch beim
+  Kleinunternehmer), Rechnung des Kleinunternehmers nach § 34a UStDV an ein Unternehmen oder eine juristische Person
+  (15.10, Fall A2), Kleinunternehmergrenze (Fälle A, B, F),
   Kontoauszug mit Netto-Soll, Steuer und Brutto-Soll (#769: 50,00 und 9,50 €), Sammelüberweisung;
 - Dauerrechnung als Druck (sonstige Rechnung) mit Hinweis bei Änderung (15.9);
 - Vorwegabzug (#697 Teil 2), Teiloption (Fall E2), übrige Folgen der Art (Mieterhöhung, Kautionsgrenze, § 35a,
@@ -130,9 +149,10 @@ auszustellen, und alles, worauf deren Zahlen stehen:
 - Schritt 0 (Nutzung als eine Staffel) als Aufräumen; XRechnung oder hybrides PDF nur, wenn ein Nutzer es braucht (8);
 - Fristen der Umsatzsteuer im iCal-Export, falls 0.22 ihn bis dahin nicht schon mitbringt (16.3).
 
-Der bisherige Arbeitsplan (Abschnitt 9) gilt je Stufe: Schritte 0 bis 10 sind darauf verteilt wie oben; für jede Stufe ein
-eigener Sammelzweig (`feat/umsatzsteuer-1` usw.) mit PRs je Schritt, Integrationsdurchsicht und Praxislauf, gemergt nach
-`main` als Ganzes direkt vor ihrem Release.
+Der Arbeitsplan (Abschnitt 9) gilt je Stufe: Schritte 0 bis 10 sind darauf verteilt wie oben; für jede Stufe ein
+eigener Sammelzweig (`feat/umsatzsteuer-1`, `feat/umsatzsteuer-2`, `feat/umsatzsteuer-3`; Stufe 0 ohne Sammelzweig, als
+einzelne PRs gegen `main`) mit PRs je Schritt, Integrationsdurchsicht und Praxislauf, gemergt nach `main` als Ganzes
+direkt vor ihrem Release, Stufe 1 bis zum 28.02.2027.
 
 ### 0.3 Stufenregel: was zwischen den Stufen gilt
 
@@ -184,7 +204,7 @@ Umsatzsteuer“ **jede Stelle von Mietfuchs, an der Geld steht, richtig benutzen
 4. die Betriebskostenabrechnung netto umlegen, die Umsatzsteuer ausweisen, die Vorauszahlungen mit ihrer Steuer absetzen,
    mit allen Angaben einer Rechnung, und **an Unternehmer als E-Rechnung** (EN 16931, Syntax CII) erzeugen,
 5. die Dauerrechnung (Mietvertrag) ausstellen bzw. bei einer Änderung neu ausstellen,
-6. die Anlage V mit den Zeilen 26, 27, 28, 79 und 84 und eine Übersicht „Zahlen für Ihre Umsatzsteuer“ bekommen.
+6. die Anlage V mit den Zeilen 26, 27, 28, 79, 83 und 84 und eine Übersicht „Zahlen für Ihre Umsatzsteuer“ bekommen.
 
 **Wer keine Umsatzsteuer hat, merkt nichts.** Die Voreinstellungen (Art „Wohnung“, Umsatzsteuer „keine“) ergeben das
 heutige Verhalten. Neu sieht er die Frage nach der Art einer Einheit (vorbelegt „Wohnung“); nur wer eine Einheit selbst
@@ -296,8 +316,10 @@ Fundstellen, alle abgerufen am 29.11.2026:
 - Jeder selbständig nutzbare Teil gesondert (9.2 Abs. 1); Teiloption nur „nach räumlichen Gesichtspunkten (nicht dagegen eine
   bloße quotale Aufteilung)“ (9.1 Abs. 6).
 - Formfrei, rücknehmbar bis zur Bestandskraft (9.1 Abs. 3 mit BFH V R 6/12, V R 7/12); nach Rücknahme Steuer nur mit
-  berichtigten Rechnungen weg (9.1 Abs. 4). Keine gesetzliche Mindestbindung; praktisch § 15a (zehn Jahre, § 15a Abs. 1 Satz 2;
-  § 44 UStDV).
+  berichtigten Rechnungen weg (9.1 Abs. 4). **Die Berichtigung nach einer Rücknahme braucht die Zustimmung des Finanzamts**:
+  „in den Fällen der Rückgängigmachung des Verzichts auf die Steuerbefreiung nach § 9 gilt Absatz 2 Satz 3 bis 5
+  entsprechend“ (§ 14c Abs. 1 Satz 3 UStG, gelesen 05.12.2026; Einzelheiten 2.3, Bedienung 15.16). Keine gesetzliche
+  Mindestbindung; praktisch § 15a (zehn Jahre, § 15a Abs. 1 Satz 2; § 44 UStDV).
 - **Kleinunternehmer können nicht optieren** (§ 19 Abs. 1 Satz 2; UStAE 9.1 Abs. 2).
 - **Fallen die Voraussetzungen beim Mieter im Lauf des Jahres weg** (er wird Arztpraxis, Kleinunternehmer, nutzt teils
   vorsteuerschädlich über 5 %), ist die Option ab dann unzulässig; ausgewiesene Steuer wird nach § 14c Abs. 1 geschuldet
@@ -342,7 +364,7 @@ Fundstellen, alle abgerufen am 29.11.2026:
   (Fall C: −19,00 € im März 2027). Eine **Nachzahlung** ist eine nachträgliche Erhöhung des Entgelts (17.1 Abs. 2 Satz 4);
   die Berichtigung ist „für den Besteuerungszeitraum vorzunehmen, in dem die Änderung der Bemessungsgrundlage eingetreten
   ist“ (§ 17 Abs. 1 Satz 8 UStG), und das gilt je Voranmeldungszeitraum (§ 18 Abs. 1 Satz 3: „§ 17 [ist] entsprechend
-  anzuwenden“; Gegenprüfung 17 Nr. 3). **Offen** ist nur, wann die Änderung eintritt; Mietfuchs nimmt das Datum der
+  anzuwenden“; beide gelesen 05.12.2026; Gegenprüfung 17 Nr. 3). **Offen** ist nur, wann die Änderung eintritt; Mietfuchs nimmt das Datum der
   Abrechnung (Auslegung), bei Ist-Versteuerung das Datum der Zahlung.
 - **Mietminderung** mindert Entgelt und Steuer (§ 17 Abs. 1). In Mietfuchs ist eine Minderung eine geringere Zahlung oder
   eine geänderte Staffel; auf das Gezahlte entfällt anteilig Steuer (5.4), eine Minderung der Staffel mindert das Soll samt
@@ -362,7 +384,7 @@ Fundstellen, alle abgerufen am 29.11.2026:
   nach § 17 (Guthaben, Minderung) braucht keine Berichtigung (14.11 Abs. 4).
 - **Vorauszahlungen absetzen** (§ 14 Abs. 5 Satz 2; UStAE 14.8 Abs. 7). **Nur wenn über die Teilentgelte Rechnungen
   ausgestellt sind**: abzusetzen sind die Teilentgelte und die Steuer darauf, „wenn über die Teilentgelte Rechnungen im Sinne
-  der Absätze 1 bis 4 ausgestellt worden sind“ (§ 14 Abs. 5 Satz 2; Gegenprüfung 17 Nr. 2, MUSS). Ist der Mietvertrag keine
+  der Absätze 1 bis 4 ausgestellt worden sind“ (§ 14 Abs. 5 Satz 2, gelesen 05.12.2026; Gegenprüfung 17 Nr. 2, MUSS). Ist der Mietvertrag keine
   Rechnung (keine Dauerrechnung, 15.9), gibt es über die Vorauszahlungen 2026 keine Rechnung; dann weist die Abrechnung
   Entgelt und Steuer des **ganzen** Zeitraums aus, und die Vorauszahlungen werden nur als Zahlung abgezogen (BT-113 brutto,
   keine Steuer abgesetzt). Ist er eine, werden Teilentgelte und Steuer abgesetzt. Beides falsch herum ist teuer: im einen
@@ -373,25 +395,38 @@ Fundstellen, alle abgerufen am 29.11.2026:
   Zahlungsbelegen (14.1 Abs. 18; 14.5 Abs. 17). Bei E-Rechnungspflicht genügt **einmalig** eine E-Rechnung für den ersten
   Teilleistungszeitraum mit dem Vertrag als eingebettetem Anhang oder klarer Kennzeichnung als Dauerrechnung (14.5 Abs. 17
   Satz 4); ändern sich Pflichtangaben, „(z. B. bei einer Mieterhöhung)“, ist eine neue E-Rechnung nötig (Satz 5; 14.1 Abs. 19).
-- **Rechnungspflicht** binnen sechs Monaten außer bei steuerfreien Umsätzen nach § 4 Nr. 8 bis 29 (§ 14 Abs. 2 Satz 2); an
-  Unternehmer als E-Rechnung (Nr. 1); an andere bei steuerpflichtigen Grundstücksleistungen (Nr. 3), darunter der Stellplatz
+- **Rechnungspflicht** binnen sechs Monaten, „wenn der Umsatz nicht nach § 4 Nummer 8 bis 29 steuerfrei ist“ (§ 14 Abs. 2
+  Satz 2, gelesen 05.12.2026); die Befreiung des Kleinunternehmers nach § 19 fällt nicht darunter. An einen Unternehmer für
+  dessen Unternehmen (Nr. 1), als E-Rechnung nur, „wenn der leistende Unternehmer und der Leistungsempfänger im Inland …
+  ansässig sind“ (Nr. 1 Halbsatz 2); an eine juristische Person, die nicht Unternehmer ist, als sonstige Rechnung (Nr. 2);
+  an andere bei steuerpflichtigen Grundstücksleistungen (Nr. 3), darunter der Stellplatz
   (UStAE 14.2 Abs. 1 Satz 1 mit 3a.3 Abs. 4 Satz 4 Nr. 2), dann mit Hinweis auf die Aufbewahrungspflicht (Nr. 9; UStAE 14.5
   Abs. 23).
 - **Kleinbetragsrechnung** bis 250 € brutto (§ 33 UStDV), immer als sonstige Rechnung zulässig. Maßgeblich ist der
   „Gesamtbetrag“ der Rechnung (§ 33 Satz 1), bei der Abrechnung also die Summe brutto (BT-112), nicht der Saldo nach den
-  Vorauszahlungen: Ein Guthaben von 19 € macht eine Abrechnung über 2.737 € nicht zur Kleinbetragsrechnung (Gegenprüfung 17
-  Nr. 12).
+  Vorauszahlungen: Ein Guthaben von 19 € macht eine Abrechnung über 2.737 € nicht zur Kleinbetragsrechnung (§ 33 Satz 1
+  UStDV: „Eine Rechnung, deren Gesamtbetrag 250 Euro nicht übersteigt“, gelesen 05.12.2026; Gegenprüfung 17 Nr. 12).
 - **Rundung** kaufmännisch, „nach Cent genau“ (UStAE 14.5 Abs. 20; [BMF-E26] Rn. 17); je Position oder je Rechnung ist nicht
   geregelt; Mietfuchs rundet einmal je Rechnung und Satz (Auslegung, § 14 Abs. 4 Nr. 8 „auf das Entgelt“).
-- **§ 14c**: Weist der Vermieter für eine steuerfreie Vermietung (unwirksame oder fehlende Option, Stellplatz als Nebenleistung)
-  Steuer aus, ist das ein **unrichtiger** Ausweis nach § 14c **Abs. 1** (UStAE 14c.1 Abs. 1 Satz 5 und Satz 7 Nr. 3); er wird
-  nach § 17 berichtigt, ohne Zustimmung des Finanzamts. **Ausnahme: Nimmt der Vermieter die Option zurück**, gilt § 14c Abs. 2
-  Sätze 3 bis 5 entsprechend (§ 14c Abs. 1 Satz 3: „in den Fällen der Rückgängigmachung des Verzichts auf die
-  Steuerbefreiung nach § 9“), also schriftlicher Antrag, Beseitigung der Gefährdung, Zustimmung des Finanzamts (Gegenprüfung
-  17 Nr. 1). Lexikon und `vat.option-refused`/`vat.usage-left-option` trennen beide Fälle. Der **Kleinunternehmer** weist **unberechtigt** aus (Abs. 2); Berichtigung
-  nur auf Antrag mit Zustimmung des Finanzamts.
-- **Kleinunternehmer-Rechnung** (§ 34a UStDV): Hinweis auf die Befreiung, etwa „Steuerbefreiung für Kleinunternehmer nach § 19
-  UStG“ (UStAE 14.7a Abs. 1, umgangssprachlich zulässig).
+- **§ 14c** (gelesen 05.12.2026): Weist der Vermieter für eine steuerfreie Vermietung (unwirksame oder fehlende Option,
+  Stellplatz als Nebenleistung) Steuer aus, ist das ein **unrichtiger** Ausweis nach § 14c **Abs. 1** (UStAE 14c.1 Abs. 1
+  Satz 5 und Satz 7 Nr. 3); „Berichtigt er den Steuerbetrag gegenüber dem Leistungsempfänger, ist § 17 Abs. 1 entsprechend
+  anzuwenden“ (Satz 2), also ohne Zustimmung des Finanzamts. **Anders, wenn der Vermieter die Option zurücknimmt**: „in den
+  Fällen der Rückgängigmachung des Verzichts auf die Steuerbefreiung nach § 9 gilt Absatz 2 Satz 3 bis 5 entsprechend“
+  (Abs. 1 Satz 3). Dann kann die Steuer nur berichtigt werden, „soweit die Gefährdung des Steueraufkommens beseitigt worden
+  ist“, das heißt, der Mieter hat die Vorsteuer nicht abgezogen oder an das Finanzamt zurückgezahlt (Abs. 2 Sätze 3, 4); die
+  Berichtigung „ist beim Finanzamt gesondert schriftlich zu beantragen und nach dessen Zustimmung … für den
+  Besteuerungszeitraum vorzunehmen, in dem die Voraussetzungen des Satzes 4 eingetreten sind“ (Satz 5). Mietfuchs trennt die
+  beiden Fälle an der Stelle, an der die Umsatzsteuer eines Mietverhältnisses endet (15.16): **Wegfall der Voraussetzungen
+  beim Mieter** (unwirksame Option, `vat.option-refused`) gegen **Rücknahme durch den Vermieter** (`vat.option-withdrawn`).
+  Der **Kleinunternehmer** weist **unberechtigt** aus (Abs. 2 Satz 1); Berichtigung ebenfalls nur auf Antrag mit Zustimmung
+  (Sätze 3 bis 5).
+- **Kleinunternehmer-Rechnung** (§ 34a UStDV, gelesen 05.12.2026): vollständiger Name und Anschrift **beider Seiten** (Nr. 1),
+  Steuernummer, USt-IdNr. oder Kleinunternehmer-Identifikationsnummer des Vermieters (Nr. 2), Ausstellungsdatum (Nr. 3), Art
+  und Umfang der Leistung (Nr. 4), Entgelt in einer Summe mit Hinweis auf die Befreiung nach § 19 (Nr. 5), etwa
+  „Steuerbefreiung für Kleinunternehmer nach § 19 UStG“ (UStAE 14.7a Abs. 1, umgangssprachlich zulässig); „immer als sonstige
+  Rechnung“ (letzter Satz). Ob überhaupt eine Rechnung geschuldet ist, sagt § 14 Abs. 2 Satz 2 (siehe oben): an Unternehmer
+  und juristische Personen ja, an Privatpersonen nicht (Nr. 3 setzt eine steuerpflichtige Leistung voraus).
 
 ### 2.4 E-Rechnung
 
@@ -424,7 +459,10 @@ Fundstellen, alle abgerufen am 29.11.2026:
 - **Endrechnung**: Bis 30.06.2030 wird nicht beanstandet, wenn die Absetzung der Teilentgelte im strukturierten Teil als Summe
   im Feld BT-113 („Paid amount“) steht und die Einzelheiten im Freitext BT-22 ([BMF-E26] Rn. 3), alternativ in einem
   eingebetteten Anhang (Rn. 4). Voraus- und Abschlagsrechnungen aus der Zeit vor der Pflicht müssen keine E-Rechnung sein (Rn. 2).
-- **Formate**: EN 16931, XRechnung, ZUGFeRD ab 2.0.1 außer MINIMUM und BASIC-WL (UStAE 14.1 Abs. 14 Satz 4; [BMF-FAQ] Frage 7).
+- **Formate**: jedes Format nach EN 16931 „ist immer zulässig“ (UStAE 14.1 Abs. 11 Satz 3), XRechnung als nationale
+  Ausprägung (Abs. 12 Satz 2, Abs. 13), das hybride ZUGFeRD ab 2.0.1 außer MINIMUM und BASIC-WL (Abs. 14 Satz 4); welches,
+  entscheiden die Parteien (Abs. 12 Satz 5); [BMF-FAQ] Frage 7. Fundstellen gelesen am 05.12.2026 im Text des [BMF-E25], der
+  14.1 so fasst; die Fassung vom 13.11.2026 vor Stufe 1 gegenlesen.
   Die Steuernummer oder USt-IdNr. muss im strukturierten Teil stehen (14.5 Abs. 9 Satz 6). Weicht bei einem hybriden
   Format das Bild von den XML-Daten ab, gelten die XML-Daten ([BMF-FAQ] Frage 12a).
 - **Neu aus [BMF-E26]** (gelesen 04.12.2026): Leistungsart, -umfang, -gehalt und ggf. -ort müssen so im strukturierten Teil
@@ -512,11 +550,16 @@ Fundstellen, alle abgerufen am 29.11.2026:
 Vierteljahr (§ 18 Abs. 2 Satz 1), Monat bei Vorjahressteuer über 9.000 € (Satz 2), Befreiung durch das Finanzamt möglich
 bei nicht mehr als 2.000 € (Satz 3); Voranmeldung „bis zum zehnten Tag nach Ablauf jedes Voranmeldungszeitraums“, die
 Vorauszahlung ist am zehnten Tag fällig (Abs. 1 Sätze 1, 4); Fristverlängerung um einen Monat (§ 46 UStDV, in der dritten
-Fassung gelesen, vor Stufe 2 erneut); dafür bei monatlicher Abgabe eine Sondervorauszahlung von „ein Elftel der Summe der
-Vorauszahlungen für das vorangegangene Kalenderjahr“ (§ 47 Abs. 1 UStDV, laut Gegenprüfung 17 Nr. 9), die in der Voranmeldung
-Dezember angerechnet wird; sie ist eine Zahlung an das Finanzamt (Zeile 79) und eine Frist (15.4, 16.3). Wer die Tätigkeit
-aufnimmt, gibt im laufenden und im folgenden Jahr monatlich ab (Satz 4); ein Vermieter, der schon steuerfrei vermietet, ist
-aber bereits Unternehmer, für ihn ist die erste Option **kein** Beginn der Tätigkeit (Gegenprüfung 17 Nr. 10). **Korrektur zur dritten Fassung**: § 18 Abs. 2 Satz 6 ist keine Regel zur Fristverlängerung oder Befreiung,
+Fassung gelesen, erneut am 05.12.2026); dafür bei monatlicher Abgabe die Auflage einer Sondervorauszahlung von „ein Elftel
+der Summe der Vorauszahlungen für das vorangegangene Kalenderjahr“ (§ 47 Abs. 1 UStDV; bei Beginn im laufenden Jahr nach den
+zu erwartenden Vorauszahlungen, Abs. 3). Sie ist „bis zum gesetzlichen Zeitpunkt der Übermittlung der ersten Voranmeldung zu
+berechnen, anzumelden und zu entrichten“ (§ 48 Abs. 2), also bis zum 10.02., und wird „bei der Festsetzung der Vorauszahlung
+für den letzten Voranmeldungszeitraum des Besteuerungszeitraums“ berücksichtigt, für den die Fristverlängerung gilt (§ 48
+Abs. 4), in der Regel im Dezember (alle gelesen 05.12.2026). Für Mietfuchs ist sie eine Zahlung an das Finanzamt (Zeile 79
+im Jahr des Abflusses), eine Frist (16.3) und eine Anrechnung in „Zahlen für Ihre Umsatzsteuer“ (15.4). Wer die Tätigkeit
+aufnimmt, gibt im laufenden und im folgenden Jahr monatlich ab (Satz 4: „Nimmt der Unternehmer seine berufliche oder
+gewerbliche Tätigkeit auf“, gelesen 05.12.2026); ein Vermieter, der schon steuerfrei vermietet, ist aber bereits Unternehmer,
+für ihn ist die erste Option **kein** Beginn der Tätigkeit (Auslegung; Gegenprüfung 17 Nr. 10). **Korrektur zur dritten Fassung**: § 18 Abs. 2 Satz 6 ist keine Regel zur Fristverlängerung oder Befreiung,
 sondern eine Ausnahme von Satz 4 für Neugründer, „für die Besteuerungszeiträume 2021 bis 2026“ (gelesen 04.12.2026). Ab
 2027 gilt für Neugründer also wieder Satz 4 ohne Ausnahme, solange kein Gesetz sie verlängert; für Mietfuchs heißt das nur:
 Die Frage „Wie oft geben Sie Voranmeldungen ab?“ (Abschnitt 4, Frage 8) nennt „monatlich“ nur als Vorschlag, wenn die
@@ -541,15 +584,24 @@ auf die mögliche Befreiung bis 2.000 €. Offene Frage 8 der dritten Fassung is
 | Netto umlegen; ETW brutto | BGH XII ZR 29/24 Rn. 19 (netto), Leitsatz 3, Rn. 22, 31 (ETW) | 15.01.2025 | BGH (Volltext, 04.12.2026) |
 | Berichtigung mit Bezug auf die Nummer, E-Rechnung als E-Rechnung | UStAE 14.11 Abs. 1 Sätze 4 bis 9 | 13.11.2026 | Verwaltung |
 | Vorwegabzug nur bei ins Gewicht fallender Mehrbelastung der Wohnraummieter | BGH VIII ZR 78/05 Rn. 22, 23 | 08.03.2006 | BGH (Volltext) |
-| Formell genügen die bereinigten Gesamtkosten, Rechenschritte des Vorwegabzugs müssen nicht in der Abrechnung stehen | BGH VIII ZR 93/15, Leitsatz (Aufgabe von VIII ZR 1/06) | 20.01.2016 | BGH (Wiedergabe); Rest über alle Einheiten Auslegung |
+| Formell genügen die bereinigten Gesamtkosten, Rechenschritte müssen nicht in der Abrechnung stehen; ebenso beim Vorwegabzug | BGH VIII ZR 93/15, Leitsatz (Aufgabe von VIII ZR 1/06 und VIII ZR 22/13), Abs. [21] | 20.01.2016 | BGH (Volltext, 05.12.2026); Rest über alle Einheiten Auslegung |
+| Unterlassener Vorwegabzug ist nur ein materieller Fehler | BGH VIII ZR 93/15 Abs. [15] (mit VIII ZR 45/10, VIII ZR 118/11) | 20.01.2016 | BGH (Volltext, 05.12.2026) |
 | Steuer nur, wenn vereinbart, sonst herausrechnen | BGH XII ZR 29/24 Rn. 12; UStAE 10.1 Abs. 3 Satz 4 | 2025 | BGH, Verwaltung |
 | Satz der Nebenkosten nach dem Monat der Miete | BMF 30.06.2020 Rz. 24 | 2020 | Verwaltung; für Optionswechsel Auslegung |
 | Guthaben mindert mit Auszahlung | § 17 UStG; UStAE 17.1 Abs. 2 | 31.12.2025 | Gesetz, Verwaltung |
-| Zeitraum der Nachzahlung | UStAE 17.1 Abs. 2 Satz 4 | | offen im Einzelnen |
+| Zeitraum der Nachzahlung: der, in dem sich die Bemessungsgrundlage ändert, je Voranmeldung | § 17 Abs. 1 Satz 8, § 18 Abs. 1 Satz 3 UStG | 05.12.2026 | Gesetz; Zeitpunkt der Änderung (Datum der Abrechnung) Auslegung |
 | Abrechnung ist Rechnung | § 14 Abs. 1 UStG | | Auslegung |
 | Nummer: einmalig, Lücken erlaubt, Kreise je Objekt | UStAE 14.5 Abs. 10, 11, 14 | 13.11.2026 | Verwaltung |
 | kaufmännisch runden | UStAE 14.5 Abs. 20; BMF 15.10.2026 Rn. 17 | 15.10.2026 | Verwaltung; „je Rechnung“ Auslegung |
-| § 14c Abs. 1 bei steuerfreier Vermietung mit Ausweis, Abs. 2 beim Kleinunternehmer | § 14c UStG; UStAE 14c.1 Abs. 1 Sätze 5, 7 Nr. 3 | 13.11.2026 | Gesetz, Verwaltung |
+| § 14c Abs. 1 bei steuerfreier Vermietung mit Ausweis (Berichtigung nach § 17), Abs. 2 beim Kleinunternehmer | § 14c UStG; UStAE 14c.1 Abs. 1 Sätze 5, 7 Nr. 3 | 05.12.2026 | Gesetz, Verwaltung |
+| Rücknahme der Option: Berichtigung nur auf schriftlichen Antrag, nach Beseitigung der Gefährdung und mit Zustimmung des Finanzamts | § 14c Abs. 1 Satz 3 mit Abs. 2 Sätze 3 bis 5 UStG | 05.12.2026 | Gesetz |
+| Steuer der Vorauszahlungen in der Endrechnung nur absetzen, wenn über sie Rechnungen bestehen | § 14 Abs. 5 Satz 2 UStG | 05.12.2026 | Gesetz |
+| Rechnung nicht oder nicht rechtzeitig ausgestellt: Ordnungswidrigkeit | § 26a Abs. 2 Nr. 1, Abs. 3 UStG | 05.12.2026 | Gesetz |
+| Rechnungspflicht auch für Kleinunternehmer an Unternehmer und juristische Personen; Angaben nach § 34a UStDV | § 14 Abs. 2 Satz 2 Nr. 1, 2 UStG; § 34a UStDV | 05.12.2026 | Gesetz, Verordnung |
+| E-Rechnungspflicht nur bei Ansässigkeit beider im Inland; an juristische Person ohne Unternehmen sonstige Rechnung | § 14 Abs. 2 Satz 2 Nr. 1 Halbsatz 2, Nr. 2 UStG | 05.12.2026 | Gesetz |
+| Kleinbetragsgrenze am Gesamtbetrag der Rechnung | § 33 Satz 1 UStDV | 05.12.2026 | Verordnung |
+| Sondervorauszahlung ein Elftel, angemeldet bis zur ersten Voranmeldung, angerechnet im letzten Zeitraum | §§ 47, 48 Abs. 2, 4 UStDV | 05.12.2026 | Verordnung |
+| Aufbewahrung auch erhaltener Rechnungen acht Jahre; Ablaufhemmung | § 14b Abs. 1 Sätze 1, 3 UStG; § 147 Abs. 3 Satz 5 AO | 05.12.2026 | Gesetz |
 | E-Rechnung für Abrechnung 2026, ausgestellt ab 2027 | § 27 Abs. 38 Nr. 1, 2 UStG | 29.11.2026 | Gesetz (Wortlaut) |
 | Sonstige statt E-Rechnung: dem Grunde nach kein Abzug, Nachweis bei richtiger Rechnung regelmäßig, Berichtigung rückwirkend | UStAE 15.2a Abs. 1 Sätze 3, 4, Abs. 1a Sätze 12, 13, Abs. 7 | 13.11.2026 | Verwaltung |
 | Absicht im Leerstand objektiv belegt | UStAE 15.12 Abs. 2a | 13.11.2026 | Verwaltung |
@@ -562,7 +614,7 @@ auf die mögliche Befreiung bis 2.000 €. Offene Frage 8 der dritten Fassung is
 | Vorsteuer: Einzeleinheit direkt, Gemeinkosten nach Nutzfläche | § 15 Abs. 4 Satz 4 UStG; UStAE 15.17 Abs. 2, 7, 8 | 04.12.2026 | Gesetz, Verwaltung |
 | Sonstige Rechnung über Umsatz vor 2027 bis 30.06.2027 geduldet | BMF-FAQ Frage 11 | 30.11.2026 | Verwaltung, nicht im BStBl, gegen den Wortlaut von § 27 Abs. 38; nicht tragend |
 | keine Ordnungswidrigkeit bei sonstiger statt E-Rechnung | BMF 15.10.2026 Rn. 28 | 15.10.2026 | Verwaltung |
-| Gemeindegebühren ab Leistungen 2027 nach § 2b | § 27 Abs. 22a UStG | 04.12.2026 | Gesetz |
+| Gemeindegebühren ab Leistungen 2027 nach § 2b; vorher nur ohne Widerruf der Erklärung nach § 2 Abs. 3 a. F. | § 27 Abs. 22, 22a UStG | 05.12.2026 | Gesetz |
 | Wasser 7 %, Versicherung steuerfrei | § 12 Abs. 2 Nr. 1 mit Anlage 2 lfd. Nr. 34; § 4 Nr. 10 Buchst. a UStG | 04.12.2026 | Gesetz |
 | Aufbewahrung ausgestellter Rechnungen acht Jahre ab Ende des Ausstellungsjahres | § 14b Abs. 1 UStG | 04.12.2026 | Gesetz |
 | Gewerbe: §§ 556, 556a, 560, 551 BGB nicht anwendbar | § 578 Abs. 1, 2 BGB | 04.12.2026 | Gesetz |
@@ -575,8 +627,8 @@ auf die mögliche Befreiung bis 2.000 €. Offene Frage 8 der dritten Fassung is
 
 ### 2.10 Offene Rechtsfragen
 
-1. ~~Voranmeldungszeitraum der Steuer auf eine Nachzahlung~~: Regel in § 17 Abs. 1 Satz 8, § 18 Abs. 1 Satz 3 UStG (2.3);
-   offen nur, wann die Änderung eintritt.
+1. ~~Voranmeldungszeitraum der Steuer auf eine Nachzahlung~~: Regel in § 17 Abs. 1 Satz 8, § 18 Abs. 1 Satz 3 UStG (2.3,
+   gelesen 05.12.2026); offen nur, wann die Änderung eintritt (Mietfuchs: Datum der Abrechnung).
 2. Umlageanteil als direkte Zuordnung der Vorsteuer.
 3. Rückgezahlte Steuer in der Anlage V (Zeile 27 negativ oder Werbungskosten).
 4. „Unmittelbare Nähe“ des Stellplatzes.
@@ -596,16 +648,19 @@ Am 04.12.2026 gelesen: **BGH VIII ZR 78/05** vom 08.03.2006 im Volltext. Bei pre
 soweit nichts anderes vereinbart ist, nicht geboten, wenn die Kosten der gewerblichen Nutzung „nicht zu einer ins Gewicht
 fallenden Mehrbelastung der Wohnraummieter führen“ (Rn. 22); gleich hohe Anteile sind nicht nötig, es genügt, dass sie sich
 „nicht erheblich“ unterscheiden (Rn. 23); ob das so ist, würdigt der Tatrichter (Rn. 24). Ohne gebotenen Vorwegabzug ist die
-Abrechnung nicht formell unwirksam (Rn. 22, 26). Zur Darlegungslast des Mieters nennt die dritte Fassung VIII ZR 251/05 und
+Abrechnung nicht formell unwirksam; das belegt nicht diese Entscheidung (Rn. 26 betrifft die Fälligkeit, nachgelesen
+05.12.2026), sondern VIII ZR 93/15 Abs. [15]: Der Senat hat „die Nichtvornahme eines gebotenen Vorwegabzugs für einzelne
+gewerbliche Einheiten allein als materiellen Fehler eingeordnet“ (VIII ZR 45/10 Rn. 11; VIII ZR 118/11 Rn. 18). Zur Darlegungslast des Mieters nennt die dritte Fassung VIII ZR 251/05 und
 VIII ZR 79/16; beides weiter nur über Wiedergaben.
 
 **Korrektur zur dritten Fassung**: Sie verlangte nach VIII ZR 1/06, dass der Vorwegabzug in der Abrechnung erkennbar sein
 muss. Diese Rechtsprechung hat der Senat aufgegeben: Für die formelle Ordnungsmäßigkeit genügt als Gesamtkosten die Summe,
 die der Vermieter auf die Wohnungsmieter der gewählten Abrechnungseinheit umlegt, auch wenn er sie vorab um nicht
 umlagefähige Anteile bereinigt hat; Rechenschritte muss er nicht angeben (**BGH VIII ZR 93/15** vom 20.01.2016, Leitsatz:
-Aufgabe von VIII ZR 1/06 und VIII ZR 22/13). „Entsprechendes gilt für einen Vorwegabzug für die gewerbliche Nutzung
-einzelner Einheiten“ steht nicht im Leitsatz, sondern in den Gründen (Abs. [21] der Fassung auf lexetius.com); dort (Abs.
-[15]) ist ein unterlassener Vorwegabzug „allein“ ein materieller Fehler. Am Volltext belegt durch die Gegenprüfung (17 Nr. 7). Mietfuchs zeigt den Vorwegabzug trotzdem in der Abrechnung jedes
+Aufgabe von VIII ZR 1/06 Rn. 10 und VIII ZR 22/13 Rn. 14 ff.). „Entsprechendes gilt für einen Vorwegabzug für die gewerbliche
+Nutzung einzelner Einheiten“ steht nicht im Leitsatz, sondern in den Gründen (Abs. [21] der Fassung auf lexetius.com); dort
+(Abs. [15]) ist ein unterlassener Vorwegabzug „allein“ ein materieller Fehler. Volltext selbst gelesen am 05.12.2026
+(lexetius.com/2016,65; Gegenprüfung 17 Nr. 7). Mietfuchs zeigt den Vorwegabzug trotzdem in der Abrechnung jedes
 Wohnungsmieters (Gesamtkosten, davon vorab Gewerbe, verteilt), weil das die Belegeinsicht erspart und keine Pflicht
 verletzt; es begründet das aber nicht mehr mit einer Pflicht.
 
@@ -627,8 +682,13 @@ Bruch-Arithmetik unabhängig von calc.ts nachgerechnet und decken sich mit der G
 Einheit „Stellplatz/Garage“, Mieterin ohne Wohnung beim Vermieter, 50,00 €/Monat. Antwort „keine Voranmeldungen“.
 - Soll 50,00 €, keine Steuer; Gesamtumsatz für § 19 aus Mietfuchs 2026: 600,00 €.
 - Druck (Abrechnung, Dauerrechnung, Zahlungsaufforderung): „Steuerbefreiung für Kleinunternehmer nach § 19 UStG“.
-- Anlage V: Zeile 26 600,00 €; Zeile 27 0. E-Rechnung nie nötig.
+- Anlage V: Zeile 26 600,00 €; Zeile 27 0. E-Rechnung nie nötig (§ 34a letzter Satz UStDV).
 - Invariante I2: entfällt; es gibt weder Kostenanteile noch Steuer (die Formel betrifft nur Mietverhältnisse mit Umsatzsteuer).
+- **A2, Mieterin ist eine Firma** (Frage 4 „Unternehmen“ oder „Verein, Behörde …“): Die Befreiung nach § 19 ist keine nach § 4
+  Nr. 8 bis 29, also ist binnen sechs Monaten eine Rechnung Pflicht (§ 14 Abs. 2 Satz 2 Nr. 1, 2). Mietfuchs stellt sie als
+  Dauerrechnung nach § 34a UStDV aus (Stufe 2): Name und Anschrift beider Seiten, Steuernummer des Vermieters, Datum, „Vermietung
+  des Stellplatzes {Einheit}, monatlich ab {Monat}“, 50,00 € je Monat mit dem Hinweis auf § 19; sonstige Rechnung, auch an ein
+  Unternehmen. An eine Privatperson (A) ist keine Rechnung Pflicht (Nr. 3 verlangt eine steuerpflichtige Leistung).
 
 ### Fall B: Stellplatz, Vermieter gibt Voranmeldungen ab (#769)
 
@@ -660,7 +720,16 @@ Vertrag „50,00 € zuzüglich Umsatzsteuer“.
 **C1 ohne Vorwegabzug**: Laden 2.504,00 brutto (500,00 / 400,00 / 952,00 / 214,00 / 200,00 / 238,00), darin 204,00 (152,00 +
 14,00 + 38,00) → **netto 2.300,00**, Steuer **437,00**, brutto 2.737,00. Vorauszahlungen 12 × (200,00 + 38,00) = 2.400,00 +
 456,00. **Guthaben 119,00** = netto 100,00 + Steuer 19,00. W1 1.852,80 (Vorauszahlung 1.800,00 → Nachzahlung 52,80), W2 1.646,20
-(1.680,00 → Guthaben 33,80). Summe 6.003,00. Invariante Laden: 2.737,00 − 2.504,00 − (437,00 − 204,00) = 0.
+(1.680,00 → Guthaben 33,80). Summe 6.003,00. Invariante Laden: 2.737,00 − 2.504,00 − (437,00 − 204,00) = 0. C1 setzt voraus, dass über die Vorauszahlungen
+Rechnungen bestehen (Antwort „Ja“ in 15.14): Die Rechnung setzt Vorauszahlungen netto 2.400,00 und Steuer 456,00 ab.
+
+**C1b ohne Rechnung über die Vorauszahlungen** (Antwort „Nein“, § 14 Abs. 5 Satz 2): gleiche Zahlen, andere Rechnung. Sie
+weist das Entgelt des ganzen Jahres aus, netto 2.300,00, Umsatzsteuer 437,00, brutto 2.737,00, und zieht die Vorauszahlungen
+nur als Zahlung ab: „bereits gezahlt 2.856,00 €“ (BT-113), ohne Steuerangabe in BT-22. **Guthaben 119,00** wie in C1; der Mieter
+findet die ganze Vorsteuer von 437,00 in dieser einen Rechnung. Für den Vermieter ändert sich nichts an der Steuerschuld: Die
+Steuer auf die Vorauszahlungen ist mit ihrer Vereinnahmung entstanden (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4), die Endrechnung
+weist sie aus, ohne sie ein zweites Mal entstehen zu lassen (kein Mehrbetrag nach § 14c Abs. 1, weil keine frühere Rechnung
+dieselbe Steuer ausweist). Invariante wie C1.
 
 **C2 mit Vorwegabzug** (Rechenweise des Rests als Auslegung, 2.11): Versicherung 300,00 € Gewerbezuschlag vorab an den Laden, Rest 700,00 nach Fläche über **alle**
 Einheiten: Laden 280,00, W1 224,00, W2 196,00. Laden 2.684,00 brutto, darin 204,00 → **netto 2.480,00**, Steuer **471,20**, brutto
@@ -671,6 +740,13 @@ Summe 2.684,00 + 1.756,80 + 1.562,20 = 6.003,00. Invariante Laden: 2.951,20 − 
 21,288 / 17,0304 / 14,9016 (der Golden-Test nimmt die Werte, die `distributeWithinShares` aus den ungerundeten Anteilen bildet;
 die zweite Gegenprüfung maß dort 21,2879, das gerundete Ergebnis ist dasselbe) → 21,28 / 17,03 / 14,90, Restcent an den Laden → **21,29**; Laden netto 112,04 (Gegenprobe 280,11 ×
 40 % = 112,044).
+
+**C5 Position nur für Gewerbe** (15.15): Verwaltungskosten 1.190,00 brutto, darin 190,00, laut Mietvertrag nur vom Laden zu
+tragen, Teilnehmer nur der Laden. Laden zusammen mit C1: 3.694,00 brutto, darin 394,00 → **netto 3.300,00**, Steuer **627,00**,
+brutto 3.927,00; Vorauszahlungen 2.856,00 → **Nachzahlung 1.071,00** = netto 900,00 + Steuer 171,00. Die Wohnungen bleiben wie in
+C1 (W1 1.852,80, W2 1.646,20); Summe Objekt 6.003,00 + 1.190,00 = 7.193,00. Invariante Laden: 3.927,00 − 3.694,00 − (627,00 −
+394,00) = 0. Vorsteuer der Position: 190,00 direkt zugeordnet (eine Einheit, 15.3); die Position erscheint in keiner
+Abrechnung eines Wohnungsmieters.
 
 **C4 Schlüssel weicht von der Fläche ab** (für 2.6): Wasser 535,00 (darin 35,00) nach Zählern 50/30/20: Laden 267,50, darin
 17,50, netto umgelegt 250,00. Vorsteuer nach Fläche 40 % = 14,00. Abstand 3,50 €: Der Vermieter legt 17,50 € Steuer nicht um,
@@ -726,6 +802,18 @@ Leerstands nach der Angabe zur Absicht an der Einheit (2.6): „wieder mit Umsat
 **G3 Satzwechsel** (2020): Nettoanteil 2.300,00, sechs Monate zu 19 % (1.150,00 → 218,50) und sechs zu 16 % (1.150,00 → 184,00),
 Steuer **402,50**, je Satz ausgewiesen.
 
+**G4 Rücknahme der Option nach ausgestellter Rechnung** (15.16): Die Abrechnung 2026 des Ladens aus C1 ist am 15.03.2027 als
+E-Rechnung ausgestellt. Im Mai 2027 nimmt der Vermieter die Option für 2026 zurück (Grund „Ich nehme die Option zurück“). Die
+abgeschlossene Abrechnung bleibt eingefroren, und Mietfuchs **stellt keine Berichtigung aus**: Die Steuer von 437,00 aus der
+Abrechnung und die Steuer einer Dauerrechnung bleiben nach § 14c Abs. 1 Satz 3 geschuldet, bis das Finanzamt zugestimmt hat. Der Hinweis `vat.option-withdrawn` nennt beide Beträge und die Schritte (Mieter zahlt die Vorsteuer
+zurück oder hat sie nicht abgezogen, schriftlicher Antrag, Zustimmung). Erst wenn der Vermieter das Datum der Zustimmung einträgt,
+bietet Mietfuchs das Wiederöffnen mit Berichtigung (Art `K`, Rechnung ohne Steuer, Kostenanteil 2.504,00 brutto wie in D) an;
+die Minderung der Steuer gehört in den Zeitraum, in dem die Voraussetzungen eingetreten sind (§ 14c Abs. 2 Satz 5), nicht in den
+der Rücknahme. Golden-Test: Rechnung, Rücknahme, Zustand vor und nach der Zustimmung.
+**G4b Wegfall beim Mieter**: Bestätigt der Mieter für 2027 nur noch eine Arztpraxis (Antwort „Nein“), ist die Option ab dann
+unwirksam (`vat.option-refused`); eine schon ausgewiesene Steuer berichtigt der Vermieter nach § 14c Abs. 1 Satz 2 mit § 17
+ohne Zustimmung, Mietfuchs bietet die Berichtigung sofort an.
+
 ## 4. Bedienung für Laien
 
 Grundsatz (M12, U2): **Gefragt wird am Vertrag, in der Reihenfolge, in der die Antworten etwas entscheiden; was aus einer
@@ -774,11 +862,19 @@ Frage 3, nur nach „Ja“:
 > **Kommt die Umsatzsteuer laut Vertrag zur Miete hinzu (etwa „50 € zuzüglich Umsatzsteuer“)?** Ja · Nein, sie ist enthalten ·
 > Weiß ich nicht *(gerechnet wie „enthalten“, Hinweis `vat.not-agreed`)*
 
-Frage 4, nur nach „Ja“ in Frage 2 (vierte Fassung, 15.13):
+Frage 4, nach jeder Antwort auf Frage 2 (fünfte Fassung: auch beim Kleinunternehmer, weil seine Rechnungspflicht an
+Unternehmen und juristische Personen bleibt, 15.10, 15.13):
 
-> **Mietet {Mieter} den Stellplatz für ein Unternehmen (etwa eine Firma für ihr Fahrzeug)?** Nein *(Voreinstellung)* · Ja
-> → Rechnung als E-Rechnung (§ 14 Abs. 2 Satz 2 Nr. 1 UStG); bei „Nein“ sonstige Rechnung mit Hinweis auf die
-> Aufbewahrungspflicht des Mieters (Nr. 3, § 14 Abs. 4 Satz 1 Nr. 9).
+> **Wer mietet den Stellplatz?**
+> - Eine Privatperson *(Voreinstellung)*
+> - Ein Unternehmen mit Sitz in Deutschland, für sein Unternehmen (etwa eine Firma für ihr Fahrzeug)
+> - Ein Verein, eine Behörde oder ein Unternehmen im Ausland
+
+| Antwort | Vermieter gibt Voranmeldungen ab (Frage 2 „Ja“) | Kleinunternehmer (Frage 2 „Nein“) |
+| --- | --- | --- |
+| Privatperson | sonstige Rechnung mit Hinweis auf die Aufbewahrungspflicht des Mieters (§ 14 Abs. 2 Satz 2 Nr. 3, Abs. 4 Satz 1 Nr. 9) | keine Rechnung nötig |
+| Unternehmen im Inland | E-Rechnung (Nr. 1) | Rechnung nach § 34a UStDV, sonstige Rechnung zulässig |
+| Verein, Behörde, Ausland | sonstige Rechnung (Nr. 1 ohne Ansässigkeit im Inland, Nr. 2) | Rechnung nach § 34a UStDV, sonstige Rechnung |
 
 Mehr wird für einen Stellplatz nicht gefragt; Steuernummer erst beim ersten Ausstellen einer Rechnung (Abschnitt 8).
 
@@ -795,14 +891,34 @@ Reihenfolge, Voreinstellung und was entfällt:
 | 5 | Beim Vermieter: entfällt. Wer Umsatzsteuer vereinbart, zahlt sie an das Finanzamt; Mietfuchs setzt „Ja“ und sagt: „Mit einer Option sind Sie kein Kleinunternehmer (§ 19 Abs. 1 Satz 2 UStG). Haben Sie auf die Kleinunternehmerregelung verzichtet? Sonst fragen Sie bitte Ihren Steuerberater.“ | | immer |
 | 6 | Steuernummer oder USt-IdNr. | | gefragt beim ersten Abschluss mit Rechnung |
 | 7 | Anschrift und E-Mail des Mieters für die Rechnung | aus dem Mietverhältnis (`correspondenceAddress`, `email`), sonst Anschrift der Einheit | vorhanden |
-| 8 | „Wie oft geben Sie Voranmeldungen ab?“ | vierteljährlich | gefragt erst auf „Zahlen für Ihre Umsatzsteuer“ |
+| 8 | „Wie oft geben Sie Voranmeldungen ab?“ | vierteljährlich; „monatlich“ nur, wenn die Vermietung insgesamt im Jahr oder Vorjahr beginnt (§ 18 Abs. 2 Satz 4; nicht bei der ersten Option eines Vermieters, der schon Wohnungen vermietet, 2.8); sonst nach der Steuer des Vorjahres | gefragt erst auf „Zahlen für Ihre Umsatzsteuer“; bei „monatlich“ die Folgefrage „Hat das Finanzamt Ihnen eine Fristverlängerung gewährt?“ (Sondervorauszahlung, 2.8) |
 | 9 | „Führen Sie die Umsatzsteuer erst ab, wenn das Geld eingegangen ist? (Das muss das Finanzamt erlaubt haben.)“ | Nein | gefragt erst dort und bei der ersten Rechnung ab 2028 (Angabe nach § 14 Abs. 4 Nr. 6a) |
+| 10 | Am Mietverhältnis, vor der ersten Rechnung (15.14): „Enthält Ihr Mietvertrag (oder ein Nachtrag) die Angaben einer Rechnung: Ihre Steuernummer, eine Nummer, die monatlichen Beträge netto mit Umsatzsteuer?“ Ja · Nein · Weiß ich nicht | keine; ab Stufe 2 „Ja“ ab dem Datum einer Dauerrechnung aus Mietfuchs | 2 = Nein |
+| 11 | Am Mietverhältnis, wenn die Umsatzsteuer endet (15.16): „Warum fällt ab {Monat} keine Umsatzsteuer mehr an?“ Der Mieter nutzt die Räume nicht mehr nur für Umsätze mit Vorsteuerabzug · Ich nehme die Option zurück · Das Mietverhältnis endet | keine | erscheint nur beim Ende |
 
-Am Setup selbst bleiben damit **vier** Fragen (1 bis 4), drei davon mit Voreinstellung. „Nein oder weiß nicht“ in Frage 3
+Am Setup selbst bleiben damit **vier** Fragen (1 bis 4), drei davon mit Voreinstellung; Frage 10 kommt erst, wenn Mietfuchs
+die erste Rechnung ausstellen will, Frage 11 nur beim Ende der Umsatzsteuer. „Nein oder weiß nicht“ in Frage 3
 speichert für das Jahr keine Option, mit dem Satz: „Mietfuchs berechnet für dieses Mietverhältnis keine Umsatzsteuer. Eine Option
 ist nur zulässig, wenn der Mieter die Räume für Umsätze nutzt, die den Vorsteuerabzug nicht ausschließen (§ 9 Abs. 2 UStG).
 Weist eine Rechnung trotzdem Umsatzsteuer aus, schulden Sie den Betrag dem Finanzamt.“ Fehlt die Bestätigung eines neuen Jahres,
 rechnet Mietfuchs mit dem Vorjahr weiter und erinnert im Cockpit (`vat.option-unconfirmed`).
+
+**Wenn die Umsatzsteuer endet** (Frage 11, 15.16). Die Antwort entscheidet, was mit schon ausgestellten Rechnungen geschieht,
+deshalb fragt Mietfuchs sie, sobald eine Staffelstufe „keine Umsatzsteuer“ ab einem Monat gesetzt wird oder die Bestätigung eines
+Jahres „Nein“ lautet, und nur, wenn für Monate ab diesem Datum schon Rechnungen ausgestellt sind:
+
+- „Der Mieter nutzt die Räume nicht mehr nur für Umsätze mit Vorsteuerabzug“: „Die Option ist ab {Monat} nicht mehr
+  zulässig. Für {Anzahl} Rechnungen mit zusammen {Betrag} € Umsatzsteuer für die Zeit danach können Sie die Steuer
+  berichtigen (§ 14c Abs. 1 UStG). Mietfuchs bietet die Berichtigung jetzt an.“
+- „Ich nehme die Option zurück“: „Die Umsatzsteuer aus {Anzahl} Rechnungen ({Betrag} €) schulden Sie weiter, bis das
+  Finanzamt der Berichtigung zugestimmt hat (§ 14c Abs. 1 Satz 3 UStG). Dafür muss {Mieter} die Vorsteuer nicht abgezogen
+  oder an das Finanzamt zurückgezahlt haben, und Sie müssen die Berichtigung schriftlich beim Finanzamt beantragen. Tragen
+  Sie das Datum der Zustimmung hier ein, sobald Sie es haben; erst dann stellt Mietfuchs die Berichtigung aus.“ Feld „Zustimmung
+  des Finanzamts vom {Datum}“, leer bis dahin; Hinweis `vat.option-withdrawn` im Cockpit, bis es gefüllt ist.
+- „Das Mietverhältnis endet“: keine Frage nach Rechnungen; die Umsatzsteuer endet mit dem Vertrag.
+
+Ohne ausgestellte Rechnungen für die Zeit danach entfällt die Frage. Beide ersten Antworten zeigen zusätzlich den Hinweis zu
+§ 15a (15.7).
 
 ### Vorwegabzug an der Kostenposition (#697)
 
@@ -830,8 +946,11 @@ Nur im Objekt mit einem Mietverhältnis mit Umsatzsteuer im Zeitraum der Positio
 > nicht angegeben
 > **Rechnungsdatum**: {Datum}
 
-Vorbelegt ohne Rückfrage aus einer E-Rechnung (`vatGroups`) und „keine“ bei Grundsteuer und Versicherung, bei
-Gemeindegebühren nur für Leistungen bis 31.12.2026 und bei „laut Gemeinschaftsabrechnung“ (6.1, 15.1); die KI schlägt vor, nie vorausgewählt (#676). „Aus Teilbeträgen“ nimmt Netto je Satz und rechnet
+Vorbelegt ohne Rückfrage aus einer E-Rechnung (`vatGroups`) und „keine“ bei Grundsteuer, Versicherung und „laut
+Gemeinschaftsabrechnung“ (6.1, 15.1). **Gebühren (Müll, Abwasser, Straßenreinigung) sind nie still vorbelegt**: Die Position
+fragt „Weist der Bescheid oder die Rechnung Umsatzsteuer aus?“ (`vat.municipal-ask`), mit dem Vorschlag „keine“ nur beim
+Bescheid einer Gemeinde über Leistungen bis 2026; entscheidend ist der Aussteller, nicht die Kostenart (6.1). Die KI schlägt
+vor, nie vorausgewählt (#676). „Aus Teilbeträgen“ nimmt Netto je Satz und rechnet
 die Summe der Steuer (gemischte Sätze ohne eigene Buchung). Fehlt die Angabe, sperrt das den Abschluss des Zeitraums mit einem Satz
 an der Position (6.3).
 
@@ -840,7 +959,8 @@ an der Position (6.3).
 Die Abrechnung an einen Mieter mit Umsatzsteuer ist eine **Rechnung auf einer Seite**: Kopf mit Nummer, Datum, Steuernummer,
 Leistungszeitraum, Anschriften; Tabelle mit Anteil brutto, darin Steuer, Anteil netto je Position; „Summe netto“, „Umsatzsteuer 19 %
 auf …“, bei Teiloption oder Wechsel „steuerfrei nach § 4 Nr. 12 UStG …“ als eigene Zeile, „Summe brutto“; Vorauszahlungen netto,
-Steuer, brutto; Ergebnis netto, Steuer, brutto. Unten: „Diese Abrechnung ist eine Rechnung. Die maßgebliche Fassung ist die
+Steuer, brutto, **wenn über sie Rechnungen bestehen** (Frage 10, § 14 Abs. 5 Satz 2), sonst nur „bereits gezahlt {brutto} €“
+ohne Steuer (C1b); Ergebnis netto, Steuer, brutto bzw. nur brutto. Unten: „Diese Abrechnung ist eine Rechnung. Die maßgebliche Fassung ist die
 E-Rechnung Nr. {Nummer}.“ (wo eine geschuldet ist), sonst „Diese Abrechnung ist eine Rechnung im Sinne des § 14 UStG.“ Eine offene
 Abrechnung druckt für diesen Mieter „Entwurf, keine Rechnung“, denn die Nummer entsteht erst beim Abschluss. Die Wohnungsmieter
 drucken wie heute. Steuerberatung: ein Satz an Frage 2 und an „Zahlen für Ihre Umsatzsteuer“: „Mietfuchs rechnet mit Ihren
@@ -873,6 +993,8 @@ eine zweite Staffel derselben Gestalt; zwei verschiedene Darstellungen nebeneina
 | weitere Umsätze | je Jahr Cent | fehlt | Unternehmer | Jahr | `vat_other_turnover` |
 | `Tenancy.vat` | Staffel `{ from: 'JJJJ-MM', treatment: 'exempt' \| 'parking' \| 'opted', onTop: 'yes' \| 'no' \| 'unknown', optedAreaM2: number \| null }` | leer = `exempt` | Mietverhältnis | ab Monat | `tenancy_vat` |
 | Bestätigungen | Liste `{ year, answer: 'yes' \| 'partial' \| 'no', areaM2, confirmedOn }` | leer | Mietverhältnis | Jahr | `tenancy_vat_confirmations` |
+| Rechnung über die Vorauszahlungen (15.14) | Staffel `{ from: 'JJJJ-MM', answer: 'yes' \| 'no' \| 'unknown' }` | leer = nicht gefragt (sperrt nur die Rechnung, 6.3 Nr. 2) | Mietverhältnis | ab Monat | `tenancy_prepayment_invoiced` |
+| Ende der Umsatzsteuer (15.16) | an der Stufe von `Tenancy.vat` mit `treatment: 'exempt'` nach einer steuerpflichtigen: `endReason: 'usageLeft' \| 'withdrawn' \| 'contractEnd' \| null`, `consentOn: 'JJJJ-MM-TT' \| null` | `null` | Mietverhältnis | ab Monat | Spalten an `tenancy_vat` |
 | `CostItem.inputVatCents` | `number \| null` | fehlt = nicht angegeben | Kostenposition | | Spalte |
 | `CostItem.inputVatByRate` | `{ rate, netCents, vatCents }[] \| null` | fehlt | Kostenposition | | Spalte (JSON), nur Anzeige und E-Rechnung |
 | `CostItem.invoiceDate` | `'JJJJ-MM-TT' \| null` | fehlt | Kostenposition | | Spalte |
@@ -925,7 +1047,10 @@ herein; shared/monthRate.ts liest keine Einstellungen (Gegenprüfung M3).
 ### 5.5 Am Statement: ein Feld für das, was der Mieter trägt
 
 `Statement.charge` (neu, immer gesetzt, auch ohne Umsatzsteuer): `{ costsCents, netCents, exemptCents, outputVatCents, byRate:
-{ rate, netCents, vatCents }[], prepayment: { grossCents, netCents, vatCents }, balance: { grossCents, netCents, vatCents } }`.
+{ rate, netCents, vatCents }[], prepayment: { grossCents, netCents, vatCents, invoiced }, balance: { grossCents, netCents, vatCents } }`.
+`prepayment.invoiced` sagt, ob die Rechnung Teilentgelte und Steuer der Vorauszahlungen absetzt (§ 14 Abs. 5 Satz 2, Antwort
+aus 15.14) oder sie nur als Zahlung abzieht; netto und Steuer der Vorauszahlungen werden in beiden Fällen gerechnet (Steuer und
+Mietkonto brauchen sie), nur die Rechnung zeigt sie verschieden. Der Saldo ist in beiden Fällen derselbe (C1, C1b).
 Ohne Umsatzsteuer gilt `costsCents = totalShareCents`, alle Steuerfelder 0, `balance.grossCents = balanceCents`. **Alle Leser
 nehmen nur dieses Feld** (shared/letter.ts, client/src/letterView.ts, controlView.ts, settlementOverview.ts, Abrechnung.tsx,
 settlementExport.ts, shared/tenantOverview.ts, shared/settlementTotals.ts), statt an sechs Stellen selbst herzuleiten (M12).
@@ -952,6 +1077,12 @@ Nach dem Wiederherstellen eines älteren **Backups** fehlt das Archiv der späte
 Vorschau des Wiederherstellens nennt sie, wenn das Backup weniger ausgestellte Rechnungen enthält als der Bestand. Ein Guthaben
 oder eine Minderung nach dem Abschluss ist keine Berichtigung (14.11 Abs. 4), sondern eine Zahlung.
 
+**Berichtigung nach dem Ende der Umsatzsteuer** (15.16): Eine Berichtigung, die Steuer für Monate nach einem Ende mit
+`endReason: 'withdrawn'` herausnimmt, stellt Mietfuchs erst aus, wenn `consentOn` gesetzt ist (§ 14c Abs. 1 Satz 3 mit Abs. 2
+Satz 5 UStG); bis dahin bleibt die Rechnung, wie sie ist, und ein Wiederöffnen des Zeitraums für diesen Mieter sagt das. Bei
+`usageLeft` (unwirksame Option) gilt § 14c Abs. 1 Satz 2 mit § 17: Berichtigung sofort möglich. Eine Berichtigung der Art `K`
+trägt den Grund, damit Steuer und Lexikon ihn nennen.
+
 ### 5.7 Eingefrorener Abschluss (server/src/frozenStand.ts)
 
 - Additiv: `statements[].charge`, `statements[].rows[].inputVatCents`, `statements[].invoice` (`number`, `kind`, `issuedAt`,
@@ -970,37 +1101,42 @@ oder eine Minderung nach dem Abschluss ist keine Berichtigung (14.11 Abs. 4), so
 
 Regeln aus docs/daten-backup.md, „Exporte und ihre Form“: Beim Abrechnungs-JSON dürfen Felder dazukommen, ohne dass
 `version` steigt; fällt ein Feld weg, heißt es anders „oder bedeutet es etwas anderes, steigt `version`“. Bei „Ergebnis je
-Mieter“ kommen „neue Spalten nur am Ende dazu“, vorhandene behalten Name, Bedeutung und feste Werte. Daraus, entschieden:
+Mieter“ kommen „neue Spalten nur am Ende dazu“, vorhandene behalten Name, Bedeutung und feste Werte. **Eine Regel für beide
+Exporte** (fünfte Fassung, Gegenprüfung 17 Nr. 14): Zur Bedeutung eines vorhandenen Felds gehört auch jede Rechenbeziehung zu
+anderen vorhandenen Feldern, auf die ein Leser bauen kann. Bleibt jede dokumentierte Bedeutung und jede solche Beziehung für
+alle Zeilen wahr, ist die Änderung additiv (neue Felder, Changelog unter „Hinzugefügt“); bricht eine, ist es eine Änderung der
+Bedeutung (JSON: `version` steigt; Changelog unter „Geändert“). Vor Stufe 1 gibt es keinen Mieter mit Umsatzsteuer, also
+ändert sich in keinem Export ein bestehender Wert; die Regel entscheidet nur, was für den neuen Fall gilt. Daraus:
 
-1. **Abrechnungs-JSON: `version` 2 mit Stufe 1.** Kein Feld fällt weg und keins heißt anders, aber eine Beziehung, auf die
-   ein Leser bauen kann, gilt für Mieter mit Umsatzsteuer nicht mehr: `balanceCents = prepaymentCents − totalShareCents`.
-   Ab Stufe 1 gilt `balanceCents = prepaymentCents − charge.costsCents` (5.5), und `prepaymentCents` ist brutto samt Steuer.
-   Bestehende Werte ändern sich nicht (vor Stufe 1 gibt es keinen Mieter mit Umsatzsteuer), aber die Bedeutung zweier Felder
-   wird für einen neuen Fall erweitert. Das behandelt dieser Plan in beiden Exporten gleich, als **angekündigte Erweiterung
-   der Bedeutung** (Gegenprüfung 17 Nr. 14): Im JSON, das eine Fassung trägt, mit `version` 2, Changelog-Eintrag unter „Geändert“ mit
-   dem Satz, wer betroffen ist (nur Objekte mit Mieter mit Umsatzsteuer). `shareCents`/`totalShareCents` bleiben der
-   **Anteil am Rechnungsbetrag brutto**, nicht das, was der Mieter trägt; das steht in `charge` (M10). Die Nachdruck-Fixture
-   eines Stands der Fassung 1 bleibt unverändert und druckt über `chargeOf`. Die Fixture der Fassung 2 kommt dazu
-   (export-zusage.test.ts prüft beide).
+1. **Abrechnungs-JSON: `version` 2 mit Stufe 1.** Im JSON gelten zwei Beziehungen: `totalShareCents = Σ rows[].shareCents`
+   (der Anteil am Rechnungsbetrag brutto, den auch der Wohnungsmieter hat) und `balanceCents = prepaymentCents −
+   totalShareCents`. Für einen Mieter mit Umsatzsteuer können nicht beide wahr bleiben: Was er trägt, ist `charge.costsCents`
+   (netto + steuerfrei + Umsatzsteuer, 5.5), nicht die Summe seiner Bruttoanteile. Mietfuchs hält die erste fest (sonst
+   stimmten die Zeilen nicht mehr mit ihrer Summe) und gibt die zweite auf: `balanceCents = prepaymentCents −
+   charge.costsCents`. Damit bricht eine Beziehung, also `version` 2, Changelog unter „Geändert“ mit dem Satz, wer betroffen
+   ist (nur Objekte mit Mieter mit Umsatzsteuer). `shareCents`/`totalShareCents` bleiben der **Anteil am Rechnungsbetrag
+   brutto**; was der Mieter trägt, steht in `charge` (M10). Die Nachdruck-Fixture eines Stands der Fassung 1 bleibt
+   unverändert und druckt über `chargeOf`. Die Fixture der Fassung 2 kommt dazu (export-zusage.test.ts prüft beide).
 2. **Abrechnungs-CSV**: Die Spalte `Zeile` bekommt neue feste Werte (`Summe netto`, `Umsatzsteuer {Satz} %`, `steuerfrei
    nach § 4 Nr. 12 UStG`, `Summe brutto`, `Vorauszahlungen netto`, `Umsatzsteuer auf Vorauszahlungen`); daten-backup.md
    nennt sie als neue Werte, nur in Abrechnungen mit Umsatzsteuer.
 3. `suggestedMonthlyCents` und `adjustment.newCents` stehen **in der Art der Staffel** (netto bei „zuzüglich
    Umsatzsteuer“), dazu `adjustment.basis: 'net' | 'gross'` (neu, additiv).
-4. **Ergebnis je Mieter (#773, seit 0.20.0 veröffentlicht)**: Die vorhandenen Spalten bleiben. `Kosten (EUR)` ist laut
-   daten-backup.md „der Anteil des Mieters an den Kosten, brutto, wie die Abrechnung ihn nennt“; für einen Mieter mit
-   Umsatzsteuer nennt die Abrechnung „Summe brutto“ = netto + steuerfrei + Umsatzsteuer, also `charge.costsCents`. Damit
-   bleibt `Ergebnis = Vorauszahlungen − Kosten` in jeder Zeile wahr, und die Bedeutung ändert sich nicht (für alle anderen
-   Mieter ist `charge.costsCents = totalShareCents`); die Erweiterung („bei Umsatzsteuer: netto + steuerfrei + Steuer“)
-   schreibt daten-backup.md ausdrücklich in die Zeile `Kosten (EUR)`, das Changelog kündigt sie unter „Geändert“ an (die CSV
-   hat keine Fassungsnummer). **Am Ende** kommen dazu: `Kosten netto (EUR)`, `steuerfrei (EUR)`,
-   `Umsatzsteuer auf Kosten (EUR)`, `Vorauszahlungen netto (EUR)`, `Umsatzsteuer auf Vorauszahlungen (EUR)`, `Ergebnis netto
-   (EUR)`, `Umsatzsteuer im Ergebnis (EUR)`, `Rechnungsnummer`, `E-Rechnung` (feste Werte `ja`, `nein`, leer). Ohne
-   Umsatzsteuer sind sie leer. Kein Versionswechsel nötig (Regel „neue Spalten nur am Ende“); Changelog nennt sie.
+4. **Ergebnis je Mieter (#773, seit 0.20.0 veröffentlicht)**: additiv nach derselben Regel. Die CSV hat nur eine Beziehung,
+   `Ergebnis = Vorauszahlungen − Kosten`, und `Kosten (EUR)` ist laut daten-backup.md „der Anteil des Mieters an den Kosten,
+   brutto, wie die Abrechnung ihn nennt“. Für einen Mieter mit Umsatzsteuer nennt die Abrechnung als Kosten brutto die
+   „Summe brutto“ = netto + steuerfrei + Umsatzsteuer, also `charge.costsCents`; mit diesem Wert bleiben Beschreibung und
+   Beziehung wahr (für alle anderen Mieter ist `charge.costsCents = totalShareCents`). Anders als im JSON gibt es hier keine
+   Spalte der Bruttoanteile, deren Beziehung brechen könnte; deshalb kein Versionswechsel und kein Eintrag unter „Geändert“.
+   daten-backup.md bekommt in der Zeile `Kosten (EUR)` den klarstellenden Halbsatz „bei Umsatzsteuer: netto + steuerfrei +
+   Umsatzsteuer“. **Am Ende** kommen dazu: `Kosten netto (EUR)`, `steuerfrei (EUR)`, `Umsatzsteuer auf Kosten (EUR)`,
+   `Vorauszahlungen netto (EUR)`, `Umsatzsteuer auf Vorauszahlungen (EUR)`, `Ergebnis netto (EUR)`, `Umsatzsteuer im Ergebnis
+   (EUR)`, `Rechnungsnummer`, `E-Rechnung` (feste Werte `ja`, `nein`, leer). Ohne Umsatzsteuer sind sie leer. Changelog unter
+   „Hinzugefügt“.
 5. Die beiden Steuer-CSV und `Umsatzsteuer.csv` (Stufe 2) dürfen sich mit Ankündigung ändern (schon so dokumentiert).
 6. Kommt Stufe 1 nach 1.0.0, gilt dieselbe Entscheidung: Nr. 1 ist dann eine angekündigte Änderung mit `version` 2, wie die
-   Zusage sie erlaubt; Nr. 4 ist ohnehin additiv. Besser ist, Stufe 1 vor 1.0.0 zu veröffentlichen (Frage an den Nutzer,
-   Abschnitt 17).
+   Zusage sie erlaubt; Nr. 4 ist ohnehin additiv. Besser ist, Stufe 1 vor 1.0.0 zu veröffentlichen (Entscheidung des
+   Nutzers, offen).
 
 ## 6. Berechnung
 
@@ -1013,7 +1149,10 @@ Mieter“ kommen „neue Spalten nur am Ende dazu“, vorhandene behalten Name, 
    dem Faktor f (Monate nach 2.3, Fläche nach 9.1 Abs. 6) **je Abrechnung**: steuerpflichtig netto = round(f × Σ netto),
    steuerfrei brutto = round((1 − f) × Σ Anteile), zugeordnete Vorsteuer = Σ Anteile − steuerfrei − steuerpflichtig.
 4. Ausgangssteuer einmal je Abrechnung und Satz, kaufmännisch; bei Satzwechsel je Satz mit den Monaten des Satzes.
-5. Vorauszahlungen netto und Steuer je Monat (5.4).
+5. Vorauszahlungen netto und Steuer je Monat (5.4). Abgesetzt werden sie in der Rechnung nur, wenn über sie Rechnungen
+   bestehen (`charge.prepayment.invoiced`, § 14 Abs. 5 Satz 2, 15.14); sonst weist die Rechnung Entgelt und Steuer des ganzen
+   Zeitraums aus und zieht die Vorauszahlungen brutto als Zahlung ab (C1b). Die Zahlen von Saldo, Mietkonto und Steuer sind
+   in beiden Fällen gleich.
 
 **Warum so und nicht wörtlich netto verteilen**: Netto und Steuer getrennt zu verteilen hieße zwei Rundungen auch für die
 Wohnungsmieter; deren Bruttoanteile wichen dann um bis zu einen Cent je Zeile von heute ab, die Golden-Tests bräuchen, und die
@@ -1069,7 +1208,9 @@ Der Abschluss gilt je Objekt und Zeitraum (`POST /api/settlement/:period/close`,
    Begründung: Ein eingefrorener Stand mit falscher Netto-Bemessung wäre ein Archivstück mit falscher Steuer (M1), und eine
    Kürzung heilt das nicht.
 2. **Sperrt nur Rechnung und E-Rechnung dieses Mieters**, nie den Abschluss: fehlende Steuernummer, fehlende Anschrift des Mieters,
-   fehlende Angaben, die das Format verlangt (`vat.invoice-data-missing`). Der Abschluss läuft; das Statement dieses Mieters zeigt
+   fehlende Angaben, die das Format verlangt (`vat.invoice-data-missing`), keine oder die Antwort „Weiß ich nicht“ auf die
+   Frage nach einer Rechnung über die Vorauszahlungen (`vat.prepayment-invoice-unknown`, 15.14), eine Berichtigung nach
+   Rücknahme der Option ohne Datum der Zustimmung (`vat.option-withdrawn`, 15.16). Der Abschluss läuft; das Statement dieses Mieters zeigt
    „Rechnung noch nicht ausgestellt: {fehlende Angabe}“ und druckt bis dahin „Entwurf, keine Rechnung“. Die Wohnungsmieter sind
    unberührt.
 3. **Die Rechnung entsteht beim Abschluss oder danach**, nie davor (S1): Mit dem Abschluss vergibt Mietfuchs die Nummer (5.6) und
@@ -1129,10 +1270,13 @@ Die dritte Fassung nannte Zeilen auf 172d69da; seither ist calc.ts umgebaut (etw
 | --- | --- | --- |
 | `vat.input-unknown` | error, sperrt den Abschluss (6.3 Nr. 1) | Position ohne Angabe auf Mieter mit Umsatzsteuer |
 | `vat.invoice-data-missing` | hint am Statement, sperrt nur die Rechnung (6.3 Nr. 2) | Steuernummer/USt-IdNr., Anschrift oder Formatangabe fehlt |
-| `vat.invoice-due` | hint (Cockpit, Demnächst fällig) | Rechnung binnen sechs Monaten nach Ende des Leistungszeitraums noch nicht ausgestellt (§ 14 Abs. 2 Satz 2) |
+| `vat.invoice-due` | hint (Cockpit, Demnächst fällig), ab einem Monat vor Ablauf warning | Rechnung binnen sechs Monaten nach Ende des Leistungszeitraums noch nicht ausgestellt (§ 14 Abs. 2 Satz 2); der Text nennt, dass eine verspätete Rechnung eine Ordnungswidrigkeit ist (§ 26a Abs. 2 Nr. 1), beim Gewerbe die einzige gesetzliche Frist der Abrechnung (§ 578 BGB) |
 | `vat.not-agreed` | hint | `onTop` `no`/`unknown`, beziffert |
 | `vat.option-unconfirmed` | hint | keine Bestätigung des Jahres; entfällt bei Altbau § 27 Abs. 2 |
-| `vat.option-refused`, `vat.option-on-home`, `vat.option-small-business`, `vat.status-missing` | warning | Rückfälle 5.3, beziffert |
+| `vat.option-refused`, `vat.option-on-home`, `vat.option-small-business`, `vat.status-missing` | warning | Rückfälle 5.3, beziffert; `vat.option-refused` bietet bei ausgestellten Rechnungen die Berichtigung nach § 14c Abs. 1 Satz 2 an (15.16) |
+| `vat.option-withdrawn` | warning (Cockpit), sperrt nur die Berichtigung | Option zurückgenommen, Rechnungen mit Steuer für die Zeit danach ausgestellt, Datum der Zustimmung des Finanzamts fehlt (§ 14c Abs. 1 Satz 3; 15.16), beziffert |
+| `vat.prepayment-invoice-unknown` | hint am Statement, sperrt nur die Rechnung (6.3 Nr. 2) | Frage 10 (15.14) unbeantwortet oder „Weiß ich nicht“ |
+| `vat.special-prepayment` | hint (Demnächst fällig) | monatliche Abgabe mit Fristverlängerung: Sondervorauszahlung bis 10.02. (§§ 47, 48 Abs. 2 UStDV) |
 | `vat.parking-with-home` | hint | Stellplatz „Nein“, aber dieselbe Person mit Wohnung im Objekt |
 | `vat.treatment-changed` | hint | Behandlung oder Satz wechselt im Zeitraum (Monate, Rz. 24) |
 | `vat.usage-left-option` | hint | Option endet, Art wechselt; § 15a |
@@ -1141,9 +1285,9 @@ Die dritte Fassung nannte Zeilen auf 172d69da; seither ist calc.ts umgebaut (etw
 | `vat.invoice-renew` | hint (Cockpit) | Miete oder Vorauszahlung eines Mieters mit Umsatzsteuer ändert sich: neue Dauerrechnung |
 | `vat.input-key-differs` | hint (Übersicht) | Vorsteuer nach Fläche ≠ nach Umlage (C4) |
 | `vat.not-yet` | warning, beziffert | Stelle, die eine spätere Stufe trennt, mit Mieter mit Umsatzsteuer (0.3), etwa Steuerseite in Stufe 1 |
-| `vat.municipal-ask` | hint an der Position | kommunale Gebühr ab Leistungszeitraum 2027 ohne Angabe (6.1, § 2b UStG) |
+| `vat.municipal-ask` | hint an der Position | Gebühr (Müll, Abwasser, Straßenreinigung) ohne Angabe zur enthaltenen Steuer, in jedem Jahr; Vorschlag „keine“ nur beim Bescheid einer Gemeinde über Leistungen bis 2026 (6.1, § 27 Abs. 22a, § 2b UStG) |
 | `vat.staffel-convert` | hint am Mietverhältnis | „zuzüglich Umsatzsteuer“ gesetzt, Staffelbeträge ab dem Monat noch nicht bestätigt (15.11) |
-| `vat.parking-business` | hint | Stellplatz mit Umsatzsteuer an ein Unternehmen: E-Rechnung nötig (15.13) |
+| `vat.parking-business` | hint | Stellplatz an ein Unternehmen oder eine juristische Person: Rechnung Pflicht, als E-Rechnung nur mit Umsatzsteuer an ein Unternehmen im Inland, sonst sonstige Rechnung bzw. nach § 34a UStDV (15.13) |
 
 ## 7. Vollständigkeit
 
@@ -1154,7 +1298,7 @@ wert- und centgleich, neue Felder nur additiv.
 | # | Stelle | Mit Umsatzsteuer | Ohne USt | Schritt | Prüfung |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Stammdaten: Einheit | Art (Staffel), Absicht im Leerstand | Frage „Art“, vorbelegt Wohnung | 0, 1 | Golden (bisherige Felder gleich), Browser |
-| 2 | Stammdaten: Mietverhältnis, Staffeln Kaltmiete/Vorauszahlung/Pauschale/Heizstaffel | Fragen 4, Bestätigungen je Jahr, Staffeln in Vertragsart (netto oder brutto) | nichts; Stellplatz: eine Frage | 4 | api-stammdaten, Formular-Tests (Select zeigt Gespeichertes) |
+| 2 | Stammdaten: Mietverhältnis, Staffeln Kaltmiete/Vorauszahlung/Pauschale/Heizstaffel | Fragen 4, Bestätigungen je Jahr, Staffeln in Vertragsart (netto oder brutto), Frage 10 (Rechnung über die Vorauszahlungen, 15.14), Frage 11 mit Datum der Zustimmung beim Ende der Umsatzsteuer (15.16) | nichts; Stellplatz: eine Frage | 4 | api-stammdaten, Formular-Tests (Select zeigt Gespeichertes) |
 | 3 | Einstellungen / Objekt bearbeiten | Status, Steuernummer, Zeitraum, Ist, eigener Unternehmer | erscheint erst nach steuerpflichtiger Antwort | 4 | Rückfrage beim Wechsel |
 | 4 | Mietkonto (Soll, Tilgung § 366, Übertrag, Rückstand) | Soll brutto, Spalte „davon USt“, Tilgung unverändert, `vatInPaid` | unverändert | 5 | I6, invariant-mietkonto |
 | 5 | Monate als bezahlt erfassen | plant brutto (Soll − gezahlt) | unverändert | 5 | Plan-Test mit Steuer |
@@ -1182,7 +1326,7 @@ wert- und centgleich, neue Felder nur additiv.
 | 27 | Anschreiben und Druck | Rechnungskopf, Fußnote, Ergebnis netto/Steuer/brutto, Gewerbe ohne Wohnraumnormen | unverändert (Wohnung) | 1, 6 | Nachdruck-Fixture, Safari-Druck |
 | 28 | Rechenweg | „darin Umsatzsteuer“ mit Restcent | unverändert | 6 | CalcSteps |
 | 29 | Abschließen, Wiederöffnen, Verlauf früherer Abschlüsse, getrennte Heizkostenabrechnung abschließen | Regel 6.3 an beiden Routen; Berichtigung nach Wiederöffnen (5.6) | unverändert | 6a | closeQuestion-Tests, api-heizung |
-| 30 | Rechnung (Abrechnung) und E-Rechnung erzeugen | Abschnitt 8; beim oder nach dem Abschluss | nichts | 7 | Gegenprobe mit eigenem Leser, Validator (12) |
+| 30 | Rechnung (Abrechnung) und E-Rechnung erzeugen | Abschnitt 8; beim oder nach dem Abschluss; Vorauszahlungen mit oder ohne Absetzung der Steuer (6.1 Nr. 5); Berichtigung nach Rücknahme erst mit Zustimmung (5.6) | nichts | 7 | Gegenprobe mit eigenem Leser, Validator (12) |
 | 31 | Dauerrechnung | Druck und E-Rechnung, Hinweis bei Änderung | nichts | 7 | |
 | 32 | Kostenvergleich (Seite Übersicht) | Kosten brutto wie heute; Vorjahresvergleich unverändert | unverändert | 6 | settlementOverview-Test |
 | 33 | Ergebnis je Mieter (#773, veröffentlicht) mit CSV | `Kosten (EUR)` = `charge.costsCents`, neue Spalten am Ende (5.8 Nr. 4) | neue Spalten leer, alte gleich | 6 | export-zusage, Kopfzeile alt als Präfix der neuen |
@@ -1219,7 +1363,7 @@ wert- und centgleich, neue Felder nur additiv.
 | 64 | Zahlungserinnerung (#784, client/src/settlementReminder.ts) | Betrag brutto, „darin Umsatzsteuer {Betrag} € aus Rechnung Nr. …“; keine Steuer auf Zinsen oder Gebühren (UStAE 1.3) | unverändert | Stufe 1 | settlementReminder-Tests |
 | 65 | Abschließen mit Blick auf Warnungen, vorläufiger Stand (#786, #787, client/src/despiteErrors.ts) | „trotz Warnungen abschließen“ hebt die Sperre aus 6.3 Nr. 1 **nicht** auf; ein vorläufiger Stand eines Mieters mit Umsatzsteuer druckt „Entwurf, keine Rechnung“ | unverändert | Stufe 1 | despiteErrors-, closeQuestion-Tests |
 | 66 | Kontoauszug: Zahlungen an und vom Finanzamt (15.5) | neue Zuordnung „Umsatzsteuer an das Finanzamt“/„Erstattung“, Vorschlag gelb | unverändert (kein Vorschlag ohne Steuernummer und Status) | Stufe 2 | api-kontoauszug |
-| 67 | Dokumentenablage: ausgestellte Rechnungen, E-Rechnung, Mietvertrag (16.1) | Ablage mit Sperre gegen Löschen bis zum Ende der Aufbewahrung | Ablage aus 0.22 unverändert | Stufe 1 und 3 | Backup-, Vorversion-, Rücksprung-Tests |
+| 67 | Dokumentenablage: ausgestellte Rechnungen, E-Rechnung, Mietvertrag (16.1); Belege erhaltener Rechnungen mit abgezogener Vorsteuer | Ablage mit Sperre gegen Löschen bis zum Ende der Aufbewahrung; Belege mit derselben Sperre | Ablage aus 0.22 unverändert, Belege ohne Sperre | Stufe 1 (ausgestellte), 2 (erhaltene), 3 (Mietvertrag als Anhang) | Backup-, Vorversion-, Rücksprung-Tests |
 | 68 | Sammelerfassung „Umsatzsteuer der Positionen nachtragen“ (15.11) | Tabelle der Positionen eines Zeitraums mit 19 %/7 %/keine/Betrag | nicht sichtbar | Stufe 1 | costForm-, api-Tests |
 | 69 | Umstieg der Staffeln bei „zuzüglich Umsatzsteuer“ (15.11) | Vorschau netto, Rundungsprüfung, abgeschlossene Zeiträume unberührt | nicht sichtbar | Stufe 1 | prepayment-steps-Tests |
 | 70 | Steuerseite zwischen Stufe 1 und 2 (0.3) | Banner `vat.not-yet` mit vereinnahmter Steuer | unverändert | Stufe 1 | taxView-Test |
@@ -1232,11 +1376,14 @@ für Vermieter ohne Umsatzsteuer sichtbar neu nur 1 (Art), 2 (Frage am Stellplat
 
 ## 8. E-Rechnung erzeugen (im selben Vorhaben)
 
-- **Wann**: Abrechnung und getrennte Heizkostenabrechnung an einen Mieter mit Option über 250 € brutto, wenn § 27 Abs. 38 für einen
+- **Wann**: Abrechnung und getrennte Heizkostenabrechnung an einen Mieter mit Option (Unternehmer im Inland), deren
+  **Gesamtbetrag** (BT-112, Summe brutto vor Abzug der Vorauszahlungen; § 33 Satz 1 UStDV) 250 € übersteigt, wenn § 27 Abs. 38 für einen
   ihrer Umsätze keine sonstige Rechnung mehr erlaubt (Abrechnung 2026 ab 01.01.2027 immer); Dauerrechnung bei neuem Vertrag oder
   geänderten Angaben für Umsätze ab 2028 (ab 2027 bei Vorjahresumsatz über 800.000 €; Mietfuchs bietet sie immer an und nennt die
   Pflicht nach Zeitraum); Berichtigung einer E-Rechnung als E-Rechnung (UStAE 14.11 Abs. 1 Satz 7). Nie für Stellplätze an
-  Privatpersonen, Kleinunternehmer, steuerfreie Vermietung, Kleinbetragsrechnungen.
+  Privatpersonen, Vereine und Behörden ohne Unternehmen, im Ausland ansässige Mieter (§ 14 Abs. 2 Satz 2 Nr. 1 Halbsatz 2, Nr. 2),
+  Kleinunternehmer (§ 34a UStDV), steuerfreie Vermietung, Kleinbetragsrechnungen. Ein Guthaben macht eine Rechnung nicht zur
+  Kleinbetragsrechnung (2.3).
 - **Zeitpunkt** (S1): beim Abschluss oder danach (6.3 Nr. 3), nie als Voraussetzung.
 
 **Format, entschieden nach Quelle (U3)**
@@ -1285,7 +1432,10 @@ BT-25/BT-26), BT-5 EUR, BT-24 `urn:cen.eu:en16931:2017`, BT-27/BG-5 Vermieter mi
 Steuernummer im strukturierten Teil (14.5 Abs. 9 Satz 6), BT-44/BG-8 Mieter mit Anschrift, BG-14 Leistungszeitraum, BG-25 eine
 Position je Kostenposition mit Nettoanteil (oder bei Teiloption und Wechsel getrennt nach Kategorie), BG-23 je Kategorie: S mit dem
 Satz (bei G3 zweimal), E mit Befreiungsgrund „§ 4 Nr. 12 UStG“ für den steuerfreien Teil, BG-22 Summen, **BT-113 Vorauszahlungen
-brutto und BT-22 mit netto und Steuer der Vorauszahlungen** ([BMF-E26] Rn. 3), BT-115 Zahlbetrag; bei Guthaben ist er negativ: ob
+brutto**, und **nur wenn über die Vorauszahlungen Rechnungen bestehen** (`charge.prepayment.invoiced`, § 14 Abs. 5 Satz 2)
+**BT-22 mit netto und Steuer der abgesetzten Teilentgelte** ([BMF-E26] Rn. 3); ohne solche Rechnungen steht in BT-113 nur der
+gezahlte Betrag und BT-22 nennt keine Steuer der Vorauszahlungen (C1b); BG-23 trägt in beiden Fällen die Steuer des ganzen
+Zeitraums, der Unterschied liegt nur in der Absetzung; BT-115 Zahlbetrag; bei Guthaben ist er negativ: ob
 die Geschäftsregeln (BR-CO-16) das zulassen, prüft Schritt 7 am Prüfwerkzeug, sonst Rechnungsart 381 (Gutschrift des Saldos); BG-16
 IBAN; ab 2028 bei Ist-Versteuerung die Angabe nach § 14 Abs. 4 Nr. 6a in BT-22.
 
@@ -1299,14 +1449,14 @@ Prüfwerkzeug im Review (nicht in CI, kein Netz in Tests).
 
 ## 9. Arbeitsplan und Auslieferung
 
-**Vierte Fassung**: Die Auslieferung geschieht in Stufen (0.2) mit je eigenem Sammelzweig und Release; die Schritte unten
-sind die Bausteine, ihre Zuordnung zu den Stufen steht in 0.2. Der folgende Absatz gilt je Stufe sinngemäß.
-
-**Auslieferung (dritte Fassung)**: eigenes Release **nach dem nächsten**, auf dem Sammelzweig `feat/gewerbe-umsatzsteuer` (Muster `feat/heizung`),
-je Schritt ein PR gegen ihn, mit Durchsicht und vorher rotem Test, `Refs #316` bzw. `Refs #697`. Nach `main` erst, wenn das nächste
-Release getaggt ist und alle Schritte samt Integrationsdurchsicht fertig sind; dann der Reihe nach umstellen und mit grüner CI
-mergen, direkt gefolgt vom Release. Vorher nach `main` nur verhaltensneutrale Umbauten ohne Migration (Golden in allen Feldern
-gleich), etwa `distributeWithinShares`.
+**Auslieferung** (seit der vierten Fassung, in der fünften an allen Stellen gleich): in Stufen (0.2), die Schritte unten sind
+die Bausteine, ihre Zuordnung zu den Stufen steht in 0.2. Stufe 0 geht als einzelne, verhaltensneutrale PRs ohne Migration
+direkt gegen `main` (Golden in allen Feldern gleich), etwa `distributeWithinShares`. Jede weitere Stufe hat ihren Sammelzweig
+(`feat/umsatzsteuer-1`, `feat/umsatzsteuer-2`, `feat/umsatzsteuer-3`; Muster `feat/heizung`), je Schritt ein PR gegen ihn, mit
+Durchsicht und vorher rotem Test, `Refs #316` bzw. `Refs #697`. Nach `main` kommt ein Sammelzweig, wenn alle Schritte der
+Stufe samt Integrationsdurchsicht fertig sind: der Reihe nach umstellen, mit grüner CI mergen, direkt gefolgt vom Release der
+Stufe (Stufe 1 gemergt bis 28.02.2027, Release bis 15.03.2027; Stufe 2 Release bis 30.06.2027; Stufe 3 bis 30.11.2027). Die
+Regel der dritten Fassung „nach `main` erst, wenn das nächste Release getaggt ist“ ist damit ersetzt.
 
 **Migrationen auf dem Sammelzweig** (B4, bewertet): Jeder PR braucht eine laufende Kette, sonst lassen sich seine Integrationstests
 nicht fahren; deshalb erzeugt jeder PR seine Schritte. **Vor dem Merge nach `main` werden die Schema-Schritte des Zweigs einmal neu
@@ -1373,7 +1523,12 @@ mit Spalten am Ende, `Kosten (EUR)` = `charge.costsCents` (5.8); eine gemeinsame
 Gemeindegebühren ab 2027 gefragt (6.1); Stellplatz an Unternehmer als E-Rechnung (15.13); Vorwegabzug ohne formelle Pflicht
 zur Darstellung (2.11); Vorsteuer nach Nutzflächen aus § 15 Abs. 4 Satz 4 UStG; ETW brutto mit Leitsatz 3 und Rn. 22, 31.
 
-Wirklich offen (2.10): Zeitraum der Nachzahlung, Umlageanteil als Vorsteuerzuordnung, Zeile 27 bei Rückzahlung, „unmittelbare
+**Entschieden in der fünften Fassung** (Abschnitt 17.2): Rücknahme der Option und unwirksame Option getrennt, Berichtigung
+nach Rücknahme erst mit Datum der Zustimmung (15.16); Vorauszahlungen nur mit Rechnung abgesetzt, Frage 10 in Stufe 1 (15.14);
+Stellplatz Frage 4 mit drei Antworten, auch beim Kleinunternehmer; Gebühren ohne stille Voreinstellung auch in der Bedienung;
+eine Regel für JSON und CSV (5.8); Sondervorauszahlung und Löschsperre erhaltener Rechnungen in Stufe 2.
+
+Wirklich offen (2.10): Zeitpunkt der Änderung bei einer Nachzahlung (die Regel steht in § 17 Abs. 1 Satz 8), Umlageanteil als Vorsteuerzuordnung, Zeile 27 bei Rückzahlung, „unmittelbare
 Nähe“, negativer Zahlbetrag in BT-115, Kleinbetragsgrenze bei einer Dauerrechnung über eine Monatsmiete unter 250 € (15.13), Wärme/Wasser/Strom gegen die Verwaltung, Kaution und § 546a, Zeile 26 für Garage als Nebenleistung,
 Anlage V 2026. Keiner hält einen Schritt auf.
 
@@ -1381,7 +1536,7 @@ Anlage V 2026. Keiner hält einen Schritt auf.
 
 - **Bedienläufe als Laie** je Fall A bis G im Browser, dann der Lauf „nur Wohnungen“ (sichtbar neu nur die Stellen aus 7).
 - **Unabhängige Durchsicht Recht/Steuer** an den Originalen (2.10 Nr. 9) vor Schritt 3 und vor dem Merge.
-- **Durchsicht Geld/Daten** je PR, Integrationsdurchsicht des Endstands (`main..feat/gewerbe-umsatzsteuer`) unter Geld (I1 bis
+- **Durchsicht Geld/Daten** je PR, Integrationsdurchsicht des Endstands je Stufe (`main..feat/umsatzsteuer-1` usw.) unter Geld (I1 bis
   I9) und Daten (Migrationskette, Umstieg, Backup, Vorversion, Rücksprung, eingefrorener Stand mit und ohne `charge`, Exporte),
   Praxislauf, `full-check`.
 - **Zweite, unabhängige Rechnung** aller Fälle aus Abschnitt 3 mit Bruch-Arithmetik (wie hier und in der Gegenprüfung
@@ -1393,8 +1548,8 @@ Anlage V 2026. Keiner hält einen Schritt auf.
 
 | Befund | Umgang |
 | --- | --- |
-| Vorgabe „vollständig an allen Stellen“ | übernommen: Abschnitt 7 (53 Stellen), keine Teilstufe für Nutzer |
-| Vorgabe eigenes Release, Zweig statt Schalter | übernommen: Abschnitt 9 (Sammelzweig, Merge erst nach dem nächsten Release) |
+| Vorgabe „vollständig an allen Stellen“ | übernommen: Abschnitt 7 (53 Stellen), keine Teilstufe für Nutzer; seit der vierten Fassung ersetzt durch die Stufenregel (0.3) |
+| Vorgabe eigenes Release, Zweig statt Schalter | übernommen: Abschnitt 9; seit der vierten Fassung ein Sammelzweig je Stufe, Merge direkt vor dem Release der Stufe (0.2) |
 | Vorgabe E-Rechnung im selben Vorhaben | übernommen: Abschnitt 8, Schritt 7 |
 | R1 § 27 Abs. 38 doppelter Schlüssel | übernommen, Wortlaut selbst gelesen; 2.4, 8 |
 | R2 C2 Rest über alle Einheiten | übernommen, selbst nachgerechnet, Zahlen gleich; Belegpflicht in Schritt 2 |
@@ -1443,10 +1598,10 @@ Widersprüche: Die Recherche zu anderer Software nannte die E-Rechnung „erst a
 | B4 Migrationen einmal am Ende | anders gelöst: jeder PR braucht eine laufende Kette; vor dem Merge einmal neu erzeugt, Datenschritte einzeln, Test „Kette gleich schema.ts“ (9) |
 | U1 „Weiß ich nicht“, Wortlaut, Nähe in Laienworten | übernommen (4, Stellplatz Fragen 1 bis 3) |
 | U2 Fragen beim Laden, Fachwort, Vorwegabzug | übernommen: Tabelle mit Reihenfolge, Voreinstellung, Wegfall; vier Fragen am Setup; Ist-Versteuerung ohne Fachwort; Bedienung des Vorwegabzugs (4) |
-| U3 E-Rechnung praktisch | anders gelöst als vorgeschlagen: kein XRechnung, sondern EN-16931-CII (UStAE 14.1 Abs. 11 Satz 3, Abs. 12 Satz 5); Hybrid verworfen, weil Mietfuchs kein PDF selbst erzeugt und ein Hybrid ohne PDF/A-3 nicht belegt ist; ZIP mit XML und PDF, Versand durch den Vermieter (8). XRechnung-Regeln nur in Zusammenfassungen gelesen, nicht in der aktuellen Spezifikation |
-| L1 Vorwegabzug | übernommen: 2.11, Wahl des Vermieters, Darstellung nach VIII ZR 1/06 (vierte Fassung: aufgegeben, 2.11), C2 als Auslegung; Urteile nur über die Gegenprüfung, im Original in Schritt 2 |
+| U3 E-Rechnung praktisch | anders gelöst als vorgeschlagen: kein XRechnung, sondern EN-16931-CII (UStAE 14.1 Abs. 11 Satz 3, Abs. 12 Satz 5); Hybrid verworfen; die Begründung der dritten Fassung („Mietfuchs erzeugt kein PDF selbst“) ist seit der vierten durch die am Code geprüfte Begründung in 8 ersetzt (PDF/A-3 nicht belegbar, lesbare PDF aus demselben Modell mit pdf-lib); ZIP mit XML und PDF, Versand durch den Vermieter (8). XRechnung-Regeln nur in Zusammenfassungen gelesen, nicht in der aktuellen Spezifikation |
+| L1 Vorwegabzug | übernommen: 2.11, Wahl des Vermieters, C2 als Auslegung; die Darstellung folgt seit der vierten Fassung VIII ZR 93/15 (freiwillig, formell nicht nötig), nicht mehr VIII ZR 1/06; VIII ZR 78/05 und 93/15 im Volltext gelesen |
 | L2 UStAE 15.2a, 15.12 Abs. 2a | übernommen und am Original gelesen: Abs. 1a Sätze 12, 13 und Abs. 7 in 2.4; Beleg der Absicht als Notiz (2.6, 4) |
-| L3 BGH XII ZR 29/24 Rn. 22 oder 31 | nicht entscheidbar: Volltext nicht erhalten (nur Wiedergaben, die zu Rn. 31 einen anderen Inhalt nennen); zitiert ohne Randnummer, vermerkt in 2.3, 2.9, 6.1, 11 |
+| L3 BGH XII ZR 29/24 Rn. 22 oder 31 | nicht entscheidbar: Volltext nicht erhalten (nur Wiedergaben, die zu Rn. 31 einen anderen Inhalt nennen); in der dritten Fassung ohne Randnummer zitiert; seit der vierten Fassung am Volltext entschieden: Rn. 22 und 31 (2.3, 2.9, 6.1, 11) |
 | KANN Abschnitt 1 gegen 4 | übernommen |
 | KANN Vorsteuer je Tag gegen Ausgangssteuer nach Monaten | übernommen: begründet (§ 15 Abs. 4 nach Verwendung im Leistungszeitraum gegen Teilleistungen nach Rz. 24), beides in shared/vat.ts (2.6) |
 | KANN C3 21,288 gegen 21,2879 | übernommen: Golden nimmt den Wert der Funktion, Ergebnis gleich (3) |
@@ -1491,7 +1646,8 @@ nach dem Umlageanteil bleibt offen und beziffert (C4).
 ### 15.4 Voranmeldung und Jahreserklärung: nur Zahlen zum Übertragen
 
 Seite „Zahlen für Ihre Umsatzsteuer“ (Stufe 2) je Unternehmer (Einstellungen oder Objekt mit eigener Angabe) und Zeitraum
-(Monat, Vierteljahr, Jahr nach der Angabe aus Frage 8; Vorschlag nach § 18 Abs. 2 Sätze 1, 2, 4 UStG):
+(Monat, Vierteljahr, Jahr nach der Angabe aus Frage 8; Vorschlag nach § 18 Abs. 2 Sätze 1 bis 3 UStG, „monatlich“ nach Satz 4
+nur, wenn die Vermietung insgesamt im Jahr oder Vorjahr beginnt, 2.8):
 
 - steuerpflichtige Umsätze je Satz netto und die Steuer darauf (Soll: Monat der Teilleistung, 2.3; Ist: Monat des Eingangs,
   `vatInPaid`), Änderungen nach § 17 (Guthaben mit dem Datum der Auszahlung);
@@ -1499,8 +1655,10 @@ Seite „Zahlen für Ihre Umsatzsteuer“ (Stufe 2) je Unternehmer (Einstellunge
 - abziehbare Vorsteuer (15.3), mit Liste der Positionen und dem Hinweis, dass Vorsteuer aus Belegen außerhalb von
   Mietfuchs fehlt;
 - Saldo „laut Mietfuchs“ und, mit den erfassten Zahlungen an das Finanzamt (15.5), was gezahlt ist; bei monatlicher Abgabe
-  mit Fristverlängerung die Sondervorauszahlung (§ 47 Abs. 1 UStDV, ein Elftel der Vorauszahlungen des Vorjahres) als
-  eigene Zahlung, angerechnet im Dezember (2.8);
+  mit Fristverlängerung die Sondervorauszahlung (§ 47 Abs. 1 UStDV, ein Elftel der Vorauszahlungen des Vorjahres, angemeldet
+  und gezahlt bis zur ersten Voranmeldung, § 48 Abs. 2) als eigene Zahlung, angerechnet im letzten Zeitraum, für den die
+  Fristverlängerung gilt, in der Regel Dezember (§ 48 Abs. 4; 2.8); Mietfuchs schlägt den Betrag aus den erfassten
+  Vorauszahlungen des Vorjahres vor und nennt, dass das Finanzamt ihn festsetzen kann (§ 48 Abs. 3);
 - die Nachzahlung einer Abrechnung im Zeitraum ihres Datums (§ 17 Abs. 1 Satz 8, § 18 Abs. 1 Satz 3; 2.3).
 
 Die **Kennzahlen des Vordrucks** stehen erst im Rechtsregister, wenn der amtliche Vordruck des Jahres gelesen ist (wie
@@ -1561,12 +1719,13 @@ gilt; welche Form sie braucht, sagt der Termin (0.1).
 
 Grenzen 25.000 € (Vorjahr) und 100.000 € (laufendes Jahr), Gesamtumsatz ohne die nach § 4 Nr. 12 steuerfreien Mieten (§ 19
 Abs. 1, 2 UStG); keine Option (Abs. 1 Satz 2); Verzicht bis Ende Februar des zweiten Folgejahres, fünf Jahre Bindung (Abs.
-3, 2.5). Rechnung nach § 34a UStDV: neben dem Hinweis auf die Befreiung auch Name und Anschrift des Empfängers und die
-Steuernummer, USt-IdNr. oder Kleinunternehmer-Identifikationsnummer des Vermieters (laut Gegenprüfung 17 Nr. 11); keine
+3, 2.5). Rechnung nach § 34a UStDV (gelesen 05.12.2026): neben dem Hinweis auf die Befreiung auch Name und Anschrift des
+Empfängers (Nr. 1) und die Steuernummer, USt-IdNr. oder Kleinunternehmer-Identifikationsnummer des Vermieters (Nr. 2); keine
 Pflicht zur E-Rechnung ([BMF-FAQ] Frage 4), aber Empfang muss möglich sein (Frage 12). **Die Rechnungspflicht selbst bleibt**:
 Die Befreiung nach § 19 ist keine nach § 4 Nr. 8 bis 29, also muss auch der Kleinunternehmer an ein Unternehmen oder eine
 juristische Person binnen sechs Monaten eine Rechnung ausstellen (§ 14 Abs. 2 Satz 2 Nr. 1, 2), etwa für einen Stellplatz
-an eine Firma (Fall A mit Unternehmen: Dauerrechnung nach § 34a UStDV, Stufe 2). Mietfuchs: Status als Staffel ab Tag; Kleinunternehmer mit gespeicherter Option rechnet
+an eine Firma (Fall A2: Dauerrechnung nach § 34a UStDV, Stufe 2). Bedienung: Frage 4 am Stellplatz auch nach „Nein“ in
+Frage 2 (Abschnitt 4). Mietfuchs: Status als Staffel ab Tag; Kleinunternehmer mit gespeicherter Option rechnet
 steuerfrei mit Warnung (5.3); Fall F. Wer als Kleinunternehmer Steuer ausweist, schuldet sie (§ 14c Abs. 2; 2.3).
 
 ### 15.11 Umstieg des Bestands
@@ -1623,6 +1782,22 @@ sie steht in der Rechnung des Gewerbemieters wie jede Position und nie in der Ab
 zur Umlagefähigkeit nach BetrKV (#258) entfallen für Gewerbeeinheiten und sagen stattdessen „nach Ihrem Vertrag“. Fall C
 bekommt eine solche Position (C5: Verwaltungskosten 1.190,00, darin 190,00, nur Laden; Laden netto + 1.000,00, Steuer + 190,00).
 
+### 15.16 Ende der Umsatzsteuer: Rücknahme oder Wegfall (Gegenprüfung 17 Nr. 1, fünfte Fassung)
+
+Endet die Umsatzsteuer eines Mietverhältnisses, während für die Zeit danach schon Rechnungen mit Steuer bestehen (Abrechnung,
+Dauerrechnung, getrennte Heizkostenabrechnung), hängt die Berichtigung am Grund (§ 14c Abs. 1 UStG, gelesen 05.12.2026; 2.3):
+
+| Grund (Frage 11) | Recht | Mietfuchs | Stufe |
+| --- | --- | --- | --- |
+| Voraussetzungen beim Mieter fallen weg (Arztpraxis, Kleinunternehmer, vorsteuerschädliche Nutzung über 5 %) | Option ab dann unwirksam, ausgewiesene Steuer ist unrichtig (Abs. 1 Satz 1), Berichtigung nach § 17 ohne Zustimmung (Satz 2) | `endReason: 'usageLeft'`; `vat.option-refused`; Berichtigung (Art `K`) sofort angeboten, Minderung im Zeitraum der Berichtigung | 1 |
+| Vermieter nimmt die Option zurück | Abs. 1 Satz 3 mit Abs. 2 Sätze 3 bis 5: Gefährdung beseitigt (Mieter hat keine Vorsteuer abgezogen oder sie zurückgezahlt), schriftlicher Antrag, Zustimmung; Berichtigung im Zeitraum, in dem die Voraussetzungen eingetreten sind | `endReason: 'withdrawn'`; `vat.option-withdrawn` mit Betrag und den drei Schritten; Berichtigung gesperrt bis `consentOn`; Mietfuchs stellt keinen Antrag und schreibt keinen Brief an das Finanzamt | 1 |
+| Mietverhältnis endet | keine Berichtigung; Steuer bis zum Ende richtig | `endReason: 'contractEnd'` | 1 |
+
+Ohne Rechnungen für die Zeit nach dem Ende wird nichts gefragt (die Steuer ist nie ausgewiesen worden). Die Steuerseite (Stufe
+2) rechnet die Minderung erst im Zeitraum der Berichtigung bzw. der Zustimmung, nie im Monat des Endes. Golden G4 und G4b
+(Abschnitt 3). Abgrenzung: Der Kleinunternehmer, der Steuer ausweist, ist der Fall des § 14c Abs. 2 (unberechtigter Ausweis,
+ebenfalls nur mit Zustimmung); Mietfuchs lässt ihn nicht entstehen (5.3), nennt ihn aber im selben Lexikoneintrag.
+
 ## 16. Schnittstellen zu 0.22 „Wartung in voller Ausprägung“ (#801, #802, #192)
 
 ### 16.1 Dokumentenablage: eine Ablage für Verträge und ausgestellte Rechnungen
@@ -1642,9 +1817,12 @@ Tabelle, nicht zwei**. Wer zuerst baut (0.22 oder Stufe 1), legt sie mit allen S
 Folgen: Backup und Wiederherstellen nehmen die Dateien mit (wie Belege, server/src/db/CLAUDE.md); Rücksprung im Verlauf und
 „Vorversion wiederherstellen“ entfernen gesperrte Einträge nie (wie das Archiv, 6.3); das Steuer-ZIP bekommt die Ordner
 „Verträge“ (#802) und „Ausgestellte Rechnungen“; die Mieter-Akte (#192) zeigt beides am Mietverhältnis. Acht Jahre gelten
-auch für **erhaltene** Rechnungen (§ 14b Abs. 1 Satz 1, Gegenprüfung 17 Nr. 16): Ein Beleg an einer Position, aus der
-Vorsteuer abgezogen wurde, bekommt dieselbe Löschsperre (`locked_until`), mit dem Satz beim Löschen; die Ablaufhemmung nach
-§ 147 Abs. 3 AO nennt das Lexikon nur. Kommt 0.22 zuerst,
+auch für **erhaltene** Rechnungen (§ 14b Abs. 1 Satz 1: „sowie alle Rechnungen, die er erhalten … hat, acht Jahre
+aufzubewahren“, gelesen 05.12.2026; Gegenprüfung 17 Nr. 16): Ein Beleg an einer Position, aus der Vorsteuer abgezogen wurde,
+bekommt ab Stufe 2 dieselbe Löschsperre (`locked_until`), mit dem Satz beim Löschen; wer sie nicht aufbewahrt, handelt nach
+§ 26a Abs. 2 Nr. 2 UStG ordnungswidrig. Die Frist läuft nicht ab, „soweit und solange die Unterlagen für Steuern von Bedeutung
+sind, für welche die Festsetzungsfrist noch nicht abgelaufen ist“ (§ 147 Abs. 3 Satz 5 AO, über § 14b Abs. 1 Satz 3); diese
+Ablaufhemmung kann Mietfuchs nicht berechnen, das Lexikon nennt sie. Kommt 0.22 zuerst,
 speichert Stufe 1 ihre Rechnungen dort; kommt Stufe 1 zuerst, liefert sie die Tabelle mit den Arten aus 0.22 schon in der
 CHECK-Liste, damit 0.22 keine Migration der Liste braucht.
 
@@ -1666,7 +1844,7 @@ CHECK-Liste, damit 0.22 keine Migration der Liste braucht.
 Der iCal-Export aus 0.22 liest nur „Demnächst fällig“ (server/src/upcomingDeadlines.ts), keine zweite Regel. Die
 Umsatzsteuer liefert dort: `vat.invoice-due` (Rechnung binnen sechs Monaten, § 14 Abs. 2 Satz 2), `vat.option-unconfirmed`
 (Bestätigung des Jahres), `vat.invoice-renew` (neue Dauerrechnung), Voranmeldung je Zeitraum am zehnten Tag (§ 18 Abs. 1;
-mit Fristverlängerung einen Monat später), Sondervorauszahlung (§ 47 UStDV), Erklärungen bis 31.07. des Folgejahres bzw. mit Berater bis Ende Februar des
+mit Fristverlängerung einen Monat später), Sondervorauszahlung bis 10.02. (`vat.special-prepayment`, §§ 47, 48 Abs. 2 UStDV), Erklärungen bis 31.07. des Folgejahres bzw. mit Berater bis Ende Februar des
 zweiten Folgejahres (§ 149 Abs. 2, 3 AO, nur als Erinnerung mit der Wahl „mit Berater“). Jede Frist hat eine feste Kennung aus
 Art, Bezug und Datum, damit ein abonnierter Kalender keine Doppel bekommt.
 
@@ -1693,7 +1871,7 @@ Landesbauordnung) hängen an der Art „Wohnung“; ohne gewählte Art gilt die 
 | Stellplatz an Unternehmen | E-Rechnung, Frage 4 (15.13) |
 | Praxisfälle | 15.1 bis 15.13 |
 | Schnittstellen 0.22 | 16 |
-| Rangfolge der Abschnitte | Wo die dritte Fassung (Abschnitte 1 bis 14) und die vierte (0, 15, 16, 17) sich widersprechen, gilt die vierte: Sammelzweig je Stufe statt `feat/gewerbe-umsatzsteuer`, Merge je Stufe statt „nach dem nächsten Release“, Zeilen der Anlage V wie in 0.2 (mit 83), Vorwegabzug nach 2.11 |
+| Widersprüche zwischen alten und neuen Abschnitten | in der vierten Fassung nur über eine Rangfolge geregelt; in der fünften an jeder Stelle aufgelöst (17.2 Nr. 13), keine Rangfolge mehr nötig |
 
 ### 17.1 Unabhängige Gegenprüfung der vierten Fassung (04.12.2026)
 
@@ -1713,11 +1891,11 @@ BGH XII ZR 29/24 Leitsätze und Rn., § 578 BGB, Zahlen von Fall C1. Befunde und
 | 6 | SOLL | Gebühren: Aussteller entscheidet, nicht Kostenart; Widerruf; Bescheid bis 2030 sonstige Rechnung | übernommen, 6.1, 15.1 |
 | 7 | SOLL | „Entsprechendes gilt für einen Vorwegabzug“ steht in den Gründen von VIII ZR 93/15, nicht im Leitsatz; dort materieller Fehler | übernommen, 2.11 |
 | 8 | SOLL | Gewerbe: Positionen nur für Gewerbe (Verwaltung, Instandhaltung) fehlen | übernommen, 15.15, Fall C5 |
-| 9 | SOLL | Sondervorauszahlung § 47 UStDV fehlt | übernommen, 2.8, 15.4, 16.3 (Wortlaut § 47 nur über den Prüfer, vor Stufe 2 selbst lesen) |
+| 9 | SOLL | Sondervorauszahlung § 47 UStDV fehlt | übernommen, 2.8, 15.4, 16.3 (Wortlaut § 47 in der vierten Fassung nur über den Prüfer; in der fünften selbst gelesen, 17.2) |
 | 10 | SOLL | § 18 Abs. 2 Satz 4: erste Option eines Vermieters ist kein Beginn der Tätigkeit | übernommen, 2.8 |
 | 11 | SOLL | § 34a UStDV verlangt mehr als den Hinweis; Rechnungspflicht gilt auch für Kleinunternehmer | übernommen, 15.10 |
 | 12 | SOLL | Kleinbetragsgrenze am Gesamtbetrag, nicht am Saldo | übernommen, 2.3 |
-| 13 | SOLL | Widersprüche zwischen alten und neuen Abschnitten | übernommen: Rangfolge oben, Stellen in 1, 11, 14 berichtigt; ob die Formatregel in UStAE 14.1 Abs. 11 Satz 3 oder Abs. 14 Satz 4 steht, prüft Stufe 0 am UStAE |
+| 13 | SOLL | Widersprüche zwischen alten und neuen Abschnitten | vierte Fassung: Rangfolge, Stellen in 1, 11, 14 berichtigt; fünfte Fassung: an jeder Stelle aufgelöst (17.2) |
 | 14 | KANN | 5.8: JSON und CSV ungleich begründet | übernommen: beide als angekündigte Erweiterung der Bedeutung, JSON mit `version` 2, CSV mit Doku und Changelog |
 | 15 | KANN | Stellplatz an juristische Person ohne Unternehmen (Nr. 2), Inlandsbedingung | übernommen, 15.13, Frage 4 mit drei Antworten |
 | 16 | KANN | acht Jahre auch für erhaltene Rechnungen | übernommen, 16.1 |
@@ -1726,4 +1904,38 @@ BGH XII ZR 29/24 Leitsätze und Rn., § 578 BGB, Zahlen von Fall C1. Befunde und
 Nicht gelesen vom Prüfer und von dieser Fassung: der UStAE in der Fassung vom 13.11.2026 (Fundstellen 14.1, 14.5, 14.8,
 15.2a, 17.1 stammen aus der dritten Fassung), BGH XII ZR 6/20 im Volltext, die Spezifikation EN 16931/XRechnung (BR-CO-16).
 Vor Stufe 1 zu lesen.
+
+### 17.2 Fünfte Fassung (05.12.2026): Befunde der Rechtsprüfung nachgelesen und durchgezogen
+
+Die Rechtsprüfung vom 04.12.2026 hat einen Stand der vierten Fassung gelesen, bevor 17.1 dazukam; die vierte Fassung hatte
+alle 17 Befunde schon übernommen, vielfach aber nur im Rechtsteil und gestützt auf das Zitat des Prüfers. Die fünfte Fassung
+hat jede Rechtsaussage selbst an der Quelle gelesen (05.12.2026) und die Folgen in Bedienung, Datenmodell, Hinweise, Fälle und
+Stufen gezogen.
+
+Selbst gelesen: UStG § 14 Abs. 1, 2, 5, § 14b Abs. 1, § 14c Abs. 1, 2, § 17 Abs. 1, § 18 Abs. 1, 2, 2a, § 19 Abs. 1, § 26a,
+§ 27 Abs. 22, 22a (gesetze-im-internet.de); UStDV §§ 33, 34a, 46, 47, 48; AO § 147 Abs. 3; BGB § 578; BGH VIII ZR 93/15 im
+Volltext (lexetius.com/2016,65) und VIII ZR 78/05 Rn. 22, 26 (lexetius.com/2006,325); [BMF-FAQ] Fragen 2, 11, 12b (Stand
+30.11.2026; die Seite antwortete direkt mit 503, gelesen über einen Abruf mit Wiedergabe der Stellen); [BMF-E25] im Volltext
+der PDF des BMF (UStAE 14.1 Abs. 11, 12, 14 in dieser Fassung). Nicht gelesen: UStAE in der Fassung vom 13.11.2026, BGH XII ZR
+6/20, EN 16931/XRechnung (BR-CO-16); weiter vor Stufe 1.
+
+| Nr. | Befund | Quelle sagt | Umgang in der fünften Fassung |
+| --- | --- | --- | --- |
+| 1 | MUSS: Rücknahme der Option braucht Antrag und Zustimmung | bestätigt (§ 14c Abs. 1 Satz 3, Abs. 2 Sätze 3 bis 5) | 2.2, 2.3 mit Wortlaut; neu 15.16 (Tabelle der drei Gründe), Frage 11 und Dialog in Abschnitt 4, `endReason`/`consentOn` in 5.2, Sperre der Berichtigung in 5.6 und 6.3 Nr. 2, Hinweis `vat.option-withdrawn` (6.6), Fälle G4 und G4b, Stufe 0 (Lexikon) und Stufe 1 (0.2 Nr. 2, 8, 10) |
+| 2 | MUSS: Steuer der Vorauszahlungen nur absetzen, wenn Rechnungen über sie bestehen | bestätigt (§ 14 Abs. 5 Satz 2) | Frage 10 in Abschnitt 4 (vorher nur in 15.14), Staffel `tenancy_prepayment_invoiced` (5.2), `charge.prepayment.invoiced` (5.5), 6.1 Nr. 5, 6.3 Nr. 2 mit `vat.prepayment-invoice-unknown`, Druck („Was wo steht“), Pflichtfelder in 8 (BT-22 nur mit Rechnungen), Fall C1b in Abschnitt 3 (vorher nur in 15.14), Stufe 1 Nr. 2 |
+| 3 | SOLL: Zeitraum der Nachzahlung steht im Gesetz | bestätigt (§ 17 Abs. 1 Satz 8, § 18 Abs. 1 Satz 3) | war in 2.3, 2.10, 15.4; Tabelle 2.9 und Abschnitt 11 nachgezogen (dort stand noch „offen“) |
+| 4 | SOLL: Duldung bindet die Verwaltung gegenüber beiden Seiten | bestätigt, mit Abweichung: der Satz „Solange eine sonstige Rechnung …“ steht in Frage 2, nicht in Frage 11 | 0.1 mit richtiger Frage und Wortlaut von Frage 11 |
+| 5 | SOLL: verspätete Rechnung ist Ordnungswidrigkeit | bestätigt (§ 26a Abs. 2 Nr. 1, „vorsätzlich oder leichtfertig“, bis 5.000 €) | war in 0.1; jetzt auch im Text von `vat.invoice-due` (6.6), im Lexikon der Stufe 0 und in Tabelle 2.9 |
+| 6 | SOLL: Gebühren hängen am Aussteller | bestätigt (§ 27 Abs. 22a: „nicht widerrufen“) | war in 6.1 und 15.1; Widerspruch in Abschnitt 4 („keine“ bei Gemeindegebühren bis 2026 vorbelegt) und in 6.6 (`vat.municipal-ask` nur ab 2027) aufgelöst |
+| 7 | SOLL: „Entsprechendes gilt …“ in den Gründen, Abs. [15] besserer Beleg | bestätigt; VIII ZR 78/05 Rn. 26 betrifft die Fälligkeit | 2.11 belegt „nur materieller Fehler“ mit 93/15 Abs. [15] statt 78/05 Rn. 26; Tabelle 2.9 und Quellenliste auf Volltext |
+| 8 | SOLL: Positionen nur für Gewerbe fehlen | bestätigt (§ 578 BGB ohne §§ 556, 556a) | 15.15 war da; Fall C5 mit Zahlen jetzt in Abschnitt 3 (vorher nur angekündigt), nachgerechnet: Laden 3.927,00 brutto, Nachzahlung 1.071,00 |
+| 9 | SOLL: Sondervorauszahlung fehlt | bestätigt (§ 47 Abs. 1 UStDV), ergänzt um § 48 Abs. 2, 3, 4 (Zahlung bis zur ersten Voranmeldung, Festsetzung, Anrechnung im letzten Zeitraum) | 2.8, 15.4, 16.3 am eigenen Lesen; Folgefrage zu Frage 8; `vat.special-prepayment`; Stufe 2 |
+| 10 | SOLL: erste Option ist kein Beginn der Tätigkeit | Wortlaut bestätigt (§ 18 Abs. 2 Satz 4); Anwendung auf den Vermieter ist Auslegung und so gekennzeichnet | 2.8; jetzt auch Frage 8 in Abschnitt 4 und 15.4 (dort stand Satz 4 noch ohne Bedingung) |
+| 11 | SOLL: § 34a UStDV, Rechnungspflicht des Kleinunternehmers | bestätigt (§ 34a Nr. 1 bis 5; § 14 Abs. 2 Satz 2 nimmt nur § 4 Nr. 8 bis 29 aus) | 2.3 mit allen Angaben; Fall A2 in Abschnitt 3; Frage 4 am Stellplatz auch beim Kleinunternehmer; 15.10; Stufe 2 |
+| 12 | SOLL: Kleinbetragsgrenze am Gesamtbetrag | bestätigt (§ 33 Satz 1) | war in 2.3; jetzt auch in 8 („Wann“: Gesamtbetrag BT-112) |
+| 13 | SOLL: Widersprüche zwischen Abschnitten | Formatzitate: **beide richtig**, sie belegen verschiedene Sätze (14.1 Abs. 11 Satz 3 „EN 16931 immer zulässig“, Abs. 14 Satz 4 ZUGFeRD; auch Abs. 11 Satz 9 und Abs. 12 Satz 5 in 8 stimmen) | aufgelöst: Sammelzweige in 0.2, 9, 12 einheitlich `feat/umsatzsteuer-1` usw.; Merge-Regel in 9 durch die der Stufen ersetzt; Anlage V in 1 mit Zeile 83; 1 und 11 waren schon richtig; 13 und 14 (Sammelzweig, L1, L3, U3) mit dem späteren Stand; 2.4 mit genauer Fundstelle je Format; Rangfolge in 17 entfällt |
+| 14 | KANN: JSON und CSV ungleich begründet | (Doku-Regel in docs/daten-backup.md gelesen) | 5.8 mit einer Regel für beide: Bedeutung schließt Rechenbeziehungen ein; JSON bricht `balance = prepayment − totalShare`, also `version` 2; CSV behält `Ergebnis = Vorauszahlungen − Kosten`, also additiv (vierte Fassung nannte beides „Erweiterung der Bedeutung“ und widersprach sich in Nr. 1 und Nr. 4) |
+| 15 | KANN: juristische Person, Inlandsbedingung | bestätigt (§ 14 Abs. 2 Satz 2 Nr. 1 Halbsatz 2, Nr. 2) | 15.13 war da; Frage 4 in Abschnitt 4 jetzt tatsächlich mit drei Antworten und Tabelle; 8 („Wann“), `vat.parking-business` |
+| 16 | KANN: acht Jahre auch für erhaltene Rechnungen | bestätigt (§ 14b Abs. 1 Sätze 1, 3; § 147 Abs. 3 Satz 5 AO; Verstoß nach § 26a Abs. 2 Nr. 2) | 16.1 mit Wortlaut; Stelle 67; Stufe 2 (Vorsteuer wird erst dort abgezogen) |
+| 17 | KANN: Voranmeldung 2027 und § 19-Wechsel vor Stufe 2 | bestätigt (§ 18 Abs. 1 Satz 1, § 19 Abs. 1 Satz 1) | war in 0.1; jetzt auch in der Liste der Stufe 0 (0.2) |
 
