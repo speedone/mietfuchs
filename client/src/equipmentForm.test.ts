@@ -3,7 +3,8 @@ import type { Equipment, RentFeature, Tenancy, Unit } from '../../shared/types.t
 import {
   CONDITION_OPTIONS, OWNERSHIP_OPTIONS, answerOptions, emptyEquipmentForm, emptySmokeAlarmsForm, equipmentAreas, equipmentFormBody,
   equipmentKindOptions, formFromEquipment, smokeAlarmUnits, historyOf, parsePartialDate, partialDateLabel, removedCount, renewBody, renewFormOf,
-  responsibleOptions, smokeAlarmsBody, tenantFixtureFeatures, withKind,
+  lastDoneDuties, responsibleOptions, smokeAlarmsBody, tenantFixtureFeatures, withKind,
+  placeOptions,
 } from './equipmentForm'
 
 const eq = (over: Partial<Equipment> & Pick<Equipment, 'id'>): Equipment => ({
@@ -34,6 +35,22 @@ describe('Auswahlfelder der Ausstattung', () => {
     expect(responsibleOptions({ ownership: 'tenant' }, 'u1', 'mfh')[0].label).toBe('Mieter (Vorgabe)')
     expect(responsibleOptions({ ownership: '' }, null, 'etw')[0].label).toBe('Gemeinschaft (Vorgabe)')
   })
+
+  // Praxisrunde A: „Vermieter (Vorgabe)“ und „Vermieter“ standen beide da. Die Vorgabe steht nur einmal, außer sie ist
+  // ausdrücklich gespeichert (dann zeigt die Auswahl den gespeicherten Wert).
+  it('nennt die Vorgabe nicht ein zweites Mal', () => {
+    const labels = responsibleOptions({ ownership: '', responsible: '' }, 'u1', 'mfh').map((o) => o.label)
+    expect(labels.filter((l) => l.startsWith('Vermieter'))).toEqual(['Vermieter (Vorgabe)'])
+    expect(responsibleOptions({ ownership: '', responsible: 'landlord' }, 'u1', 'mfh').some((o) => o.value === 'landlord')).toBe(true)
+  })
+
+  // Praxisrunde A: Fragen, deren Antwort die angelegten Wohnungen geben, sind vorbelegt (überschreibbar).
+  it('beantwortet die Zahl der Wohnungen aus den angelegten Wohnungen', () => {
+    expect(answerOptions('buildingUnits6Plus', { unitCount: 6, propertyKind: 'mfh' })?.[0]?.label).toBe('Ja, laut 6 Wohnungen')
+    expect(answerOptions('buildingUnits3Plus', { unitCount: 2, propertyKind: 'mfh' })?.[0]?.label).toBe('Nein, laut 2 Wohnungen')
+    expect(answerOptions('buildingUnits6Plus', { unitCount: 1, propertyKind: 'etw' })?.[0]?.label).toBe('Weiß ich nicht')
+    expect(answerOptions('showers', { unitCount: 6, propertyKind: 'mfh' })?.[0]?.label).toBe('Weiß ich nicht')
+  })
 })
 
 describe('„Eingebaut seit“', () => {
@@ -60,7 +77,26 @@ describe('Formular eines Geräts', () => {
   it('schickt die Bezeichnung der Art, wenn keine eigene eingetragen ist, und Geleertes als null', () => {
     const r = equipmentFormBody({ ...emptyEquipmentForm('unit', 'kitchen'), installedOn: '2018' })
     if (!('body' in r)) return expect.fail(`Erwartet war ein Rumpf, gemeldet: ${r.problems.map((p) => p.text).join(' ')}`)
-    expect(r.body).toMatchObject({ kind: 'kitchen', label: 'Küche', quantity: 1, installedOn: '2018', removedOn: null, ownership: null, manufacturer: null, answers: {} })
+    expect(r.body).toMatchObject({ kind: 'kitchen', label: 'Küche', quantity: 1, installedOn: '2018', removedOn: null, ownership: null, manufacturer: null, answers: {}, lastDone: {} })
+  })
+
+  // Praxisrunde A, Durchsicht M1: beim Anlegen je wiederkehrender Pflicht die letzte Prüfung; leer heißt „weiß ich nicht“.
+  // Ein Tag für alle setzte mit der Wartung auch Abgasmessung und Kehren, mit der Zwischenprüfung die Hauptprüfung.
+  it('fragt beim Anlegen je Pflicht nach der letzten Prüfung, bei genau einer mit einem Feld', () => {
+    const stock = { unitCount: 6, propertyKind: 'mfh' as const }
+    const gas = { ...emptyEquipmentForm('unit', 'gasHeater'), installedOn: '2012', answers: { fuel: 'gas' } }
+    const asked = lastDoneDuties(gas, stock)
+    expect(asked.map((d) => d.dutyKey)).toEqual(expect.arrayContaining(['heating.measurement', 'heating.maintenance']))
+    expect(asked.find((d) => d.dutyKey === 'heating.maintenance')?.label).toBe('Zuletzt: Wartung der Heizung')
+    const r = equipmentFormBody({ ...gas, lastDone: { 'heating.maintenance': '2026-10-01', 'heating.measurement': '' } }, stock)
+    expect('body' in r && r.body.lastDone).toEqual({ 'heating.maintenance': '2026-10-01' })
+    expect(lastDoneDuties({ ...emptyEquipmentForm('property', 'elevator'), installedOn: '2010' }, stock).map((d) => d.dutyKey)).toEqual(['elevator.main', 'elevator.interim'])
+    const smoke = lastDoneDuties({ ...emptyEquipmentForm('unit', 'smokeAlarm'), installedOn: '2017' }, stock)
+    expect(smoke).toEqual([{ dutyKey: 'smokeAlarm.inspection', label: 'Wann zuletzt geprüft bzw. gewartet?' }])
+    expect(lastDoneDuties(emptyEquipmentForm('unit', 'kitchen'), stock)).toEqual([])
+    // Eine Pflicht, die nicht mehr gefragt ist (andere Antwort), geht nicht mit.
+    const oil = equipmentFormBody({ ...emptyEquipmentForm('unit', 'kitchen'), lastDone: { 'heating.maintenance': '2026-10-01' } }, stock)
+    expect('body' in oil && oil.body.lastDone).toEqual({})
   })
 
   // Durchsicht S2: wie der Server, ein Ausbau zählt bis zum Letzten, ein Einbau ab dem Ersten (shared/equipment.ts).
@@ -105,13 +141,13 @@ describe('Formular eines Geräts', () => {
   })
 
   it('zeigt ein gespeichertes Gerät so, wie es gespeichert ist, und schickt es unverändert zurück', () => {
-    const saved = eq({ id: 'e1', kind: 'stove', label: 'Kaminofen', quantity: 2, installedOn: '2018-03', ownership: 'tenant', tenantTenancyId: 't1', tenantReimbursed: true, note: 'im Wohnzimmer' })
+    const saved = eq({ id: 'e1', kind: 'stove', label: 'Feuerstätte/Ofen', quantity: 2, installedOn: '2018-03', ownership: 'tenant', tenantTenancyId: 't1', tenantReimbursed: true, note: 'im Wohnzimmer' })
     const form = formFromEquipment(saved)
     expect(form.label).toBe('')
     expect(form.installedOn).toBe('03.2018')
     const r = equipmentFormBody(form)
     if (!('body' in r)) return expect.fail('Erwartet war ein Rumpf')
-    expect(r.body).toMatchObject({ kind: 'stove', label: 'Kaminofen', quantity: 2, installedOn: '2018-03', tenantTenancyId: 't1', tenantReimbursed: true, note: 'im Wohnzimmer' })
+    expect(r.body).toMatchObject({ kind: 'stove', label: 'Feuerstätte/Ofen', quantity: 2, installedOn: '2018-03', tenantTenancyId: 't1', tenantReimbursed: true, note: 'im Wohnzimmer' })
   })
 })
 
@@ -158,7 +194,10 @@ describe('Rauchwarnmelder für alle Wohnungen', () => {
   it('legt nur Wohnungen mit Anzahl an und verlangt mindestens eine', () => {
     const r = smokeAlarmsBody({ ...emptySmokeAlarmsForm(), counts: { u1: '3', u2: '' }, installedOn: '2017' }, units)
     if (!('body' in r)) return expect.fail('Erwartet war ein Rumpf')
-    expect(r.body).toEqual({ installedOn: '2017', ownership: null, units: [{ unitId: 'u1', quantity: 3 }] })
+    expect(r.body).toEqual({ installedOn: '2017', ownership: null, lastDone: {}, units: [{ unitId: 'u1', quantity: 3 }] })
+    // Praxisrunde A: die letzte Prüfung gilt für alle Melder; leer heißt „weiß ich nicht“.
+    const known = smokeAlarmsBody({ ...emptySmokeAlarmsForm(), counts: { u1: '3' }, lastDoneOn: '2026-03-01' }, units)
+    expect('body' in known && known.body.lastDone).toEqual({ 'smokeAlarm.inspection': '2026-03-01' })
     const none = smokeAlarmsBody(emptySmokeAlarmsForm(), units)
     if (!('problems' in none)) return expect.fail('Erwartet war eine Meldung')
     expect(none.problems[0].field).toBe('counts')
@@ -186,6 +225,10 @@ describe('Die Seite', () => {
     expect(areas[1].rows.map((r) => r.eq.id)).toEqual(['b'])
     expect(equipmentAreas([first, second, house], units, '2026-12-05', true)[1].rows.map((r) => r.eq.id)).toEqual(['a', 'b'])
     expect(removedCount([first, second, house], '2026-12-05')).toBe(1)
+    // Praxisrunde A: Bei einer Eigentumswohnung heißt der Ort „Gemeinschaftseigentum“.
+    expect(equipmentAreas([house], units, '2026-12-05', false, 'etw')[0].title).toBe('Gemeinschaftseigentum')
+    expect(placeOptions(units, null, 'etw')[0].label).toBe('Gemeinschaftseigentum')
+    expect(placeOptions(units, null, 'mfh')[0].label).toBe('Ganzes Haus')
   })
 })
 

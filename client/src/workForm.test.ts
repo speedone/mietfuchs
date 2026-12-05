@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { CostItem, CostsByUnit, Equipment, WorkEntry } from '../../shared/types.ts'
 import {
-  costsChartOf, placeOfWork, withKind, withPlace, workBody, workCostChoices, workCostEmptyText, workDeleteQuestion, workDutyOptions, workFormOf, workPlaceOptions, workRows,
+  costsChartOf, placeOfWork, withDuty, withKind, withPlace, workBody, workCostChoices, workCostEmptyText, workDeleteQuestion, workDutyOptions, workDutyTargets, workFormOf,
+  workPlaceOptions, workPresetForDuties, workRows,
 } from './workForm'
 import { DUTY_SPECS, type DutyKey } from '../../shared/maintenance/catalog.ts'
 
 const work = (patch: Partial<WorkEntry> = {}): WorkEntry => ({
   id: 'w1', propertyId: 'p1', unitId: null, equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-03-04',
-  contractor: null, byCommunity: false, description: null, note: null, damageId: null, costItemIds: [], ...patch,
+  contractor: null, byCommunity: false, description: null, note: null, damageId: null, costItemIds: [], dutyEquipmentIds: [], ...patch,
 })
 type Eq = Pick<Equipment, 'id' | 'label' | 'unitId' | 'removedOn' | 'kind'>
 const eq = (patch: Partial<Eq> = {}): Eq => ({ id: 'e1', label: 'Gastherme', unitId: 'u1', removedOn: null, kind: 'heating', ...patch })
@@ -46,7 +47,7 @@ describe('Arbeit: Formular', () => {
     const checked = workBody(form, '2026-12-05')
     expect(checked).toEqual({ body: {
       kind: 'maintenance', doneOn: '2026-03-04', unitId: null, equipmentId: 'e1', dutyKey: 'heating.maintenance', contractor: 'Firma',
-      byCommunity: false, description: null, note: null, damageId: null, costItemIds: ['c1'],
+      byCommunity: false, description: null, note: null, damageId: null, costItemIds: ['c1'], dutyEquipmentIds: [],
     } })
   })
 
@@ -76,6 +77,7 @@ describe('Arbeit: Auswahlfelder enthalten den gespeicherten Wert', () => {
     expect(workPlaceOptions(units, [eq(), removed], 'equipment:e2').map((o) => o.value)).toContain('equipment:e2')
     expect(workPlaceOptions(units, [], 'equipment:gone').at(-1)).toEqual({ value: 'equipment:gone', label: 'Nicht mehr vorhanden' })
     expect(workPlaceOptions(units, [eq()], '')[3]?.label).toBe('Gastherme (EG)')
+    expect(workPlaceOptions(units, [], '', 'etw')[0]?.label).toBe('Gemeinschaftseigentum')
   })
 
   it('Prüfpflicht: nur die Pflichten des Geräts, nur bei Prüfung oder Wartung, die gespeicherte immer', () => {
@@ -86,6 +88,70 @@ describe('Arbeit: Auswahlfelder enthalten den gespeicherten Wert', () => {
     expect(options?.map((o) => o.value)).toContain('heating.maintenance')
     const kept = workDutyOptions([eq({ kind: 'other' })], { place: 'equipment:e1', kind: 'repair', dutyKey: 'heating.maintenance' })
     expect(kept?.map((o) => o.value)).toContain('heating.maintenance')
+  })
+})
+
+describe('Arbeit: Sammelerledigung für mehrere Geräte', () => {
+  const alarms = [
+    eq({ id: 'a1', label: 'Rauchwarnmelder', unitId: 'u1', kind: 'smokeAlarm' }),
+    eq({ id: 'a2', label: 'Rauchwarnmelder', unitId: 'u2', kind: 'smokeAlarm' }),
+    eq({ id: 'a3', label: 'Rauchwarnmelder', unitId: 'u2', kind: 'smokeAlarm', removedOn: '2025-01-01' }),
+  ]
+  const all = [eq(), ...alarms]
+
+  it('„Wo“ bietet alle Geräte einer Art an, sobald es mindestens zwei eingebaute gibt', () => {
+    const options = workPlaceOptions(units, all, '')
+    expect(options.find((o) => o.value === 'kind:smokeAlarm')?.label).toBe('Alle Rauchwarnmelder (2)')
+    expect(options.some((o) => o.value === 'kind:heating')).toBe(false)
+  })
+
+  it('eine Pflicht gewählt: „Erledigt die Prüfung für“ nennt jedes eingebaute Gerät der Art, vorbelegt mit allen', () => {
+    const start = withPlace(workFormOf(null, '2026-12-05', { kind: 'maintenance' }), 'kind:smokeAlarm')
+    expect(workDutyOptions(all, start)?.map((o) => o.value)).toContain('smokeAlarm.inspection')
+    const form = withDuty(start, 'smokeAlarm.inspection', all)
+    expect(form.dutyEquipmentIds).toEqual(['a1', 'a2'])
+    expect(workDutyTargets(units, all, form)).toEqual([
+      { id: 'a1', label: 'Rauchwarnmelder (EG)', checked: true },
+      { id: 'a2', label: 'Rauchwarnmelder (OG)', checked: true },
+    ])
+    const checked = workBody({ ...form, dutyEquipmentIds: ['a2'] }, '2026-12-05')
+    expect('body' in checked && checked.body).toMatchObject({ unitId: null, equipmentId: null, dutyKey: 'smokeAlarm.inspection', dutyEquipmentIds: ['a2'] })
+    expect(workBody({ ...form, dutyEquipmentIds: [] }, '2026-12-05')).toMatchObject({ problems: [{ field: 'dutyEquipmentIds' }] })
+  })
+
+  it('ohne Pflicht ist eine Arbeit an „Alle …“ eine Arbeit am Haus', () => {
+    const form = withPlace(workFormOf(null, '2026-12-05', { kind: 'repair' }), 'kind:smokeAlarm')
+    expect(workDutyTargets(units, all, form)).toBeNull()
+    expect(workBody(form, '2026-12-05')).toMatchObject({ body: { unitId: null, equipmentId: null, dutyKey: null, dutyEquipmentIds: [] } })
+  })
+
+  it('eine gespeicherte Sammelerledigung ergibt ihr Formular, auch mit einem inzwischen ausgebauten Gerät', () => {
+    const w = work({ kind: 'inspection', dutyKey: 'smokeAlarm.inspection', dutyEquipmentIds: ['a1', 'a3'] })
+    const form = workFormOf(w, '2026-12-05', {}, all)
+    expect(form).toMatchObject({ place: 'kind:smokeAlarm', dutyEquipmentIds: ['a1', 'a3'] })
+    expect(workDutyTargets(units, all, form)?.map((t) => [t.id, t.checked])).toEqual([['a1', true], ['a2', false], ['a3', true]])
+    expect(workPlaceOptions(units, all, form.place).some((o) => o.value === 'kind:smokeAlarm')).toBe(true)
+  })
+
+  it('die Vorbelegung aus einer zusammengefassten Zeile nennt Art, Pflicht und Geräte', () => {
+    const form = workFormOf(null, '2026-12-05', { place: 'kind:smokeAlarm', dutyKey: 'smokeAlarm.inspection', dutyEquipmentIds: ['a2'] })
+    expect(form).toMatchObject({ kind: 'inspection', dutyKey: 'smokeAlarm.inspection', dutyEquipmentIds: ['a2'], doneOn: '2026-12-05' })
+  })
+
+  it('„Erledigt eintragen“: ein Gerät ergibt die Arbeit am Gerät, mehrere die Arbeit an der Art; Art nach der Pflicht', () => {
+    const one = { equipmentId: 'a1', dutyKey: 'smokeAlarm.inspection', title: 'Inspektion und Wartung der Rauchwarnmelder' }
+    const two = { ...one, equipmentId: 'a2' }
+    expect(workPresetForDuties([one], all)).toEqual({ place: 'equipment:a1', dutyKey: 'smokeAlarm.inspection', kind: 'maintenance' })
+    expect(workPresetForDuties([one, two], all)).toEqual({ place: 'kind:smokeAlarm', dutyKey: 'smokeAlarm.inspection', kind: 'maintenance', dutyEquipmentIds: ['a1', 'a2'] })
+    expect(workPresetForDuties([{ equipmentId: 'e1', dutyKey: 'heating.measurement', title: 'Abgasmessung' }], all).kind).toBe('inspection')
+    // Aus dem Cockpit kommt der Sprung, bevor die Seite die Ausstattung geladen hat: die Art aus der Zeile selbst.
+    const early = [{ ...one, kindLabel: 'Rauchwarnmelder' }, { ...two, kindLabel: 'Rauchwarnmelder' }]
+    expect(workPresetForDuties(early, []).place).toBe('kind:smokeAlarm')
+  })
+
+  it('in der Liste steht die Arbeit an der Art mit der Zahl der Geräte', () => {
+    const [row] = workRows([work({ kind: 'inspection', dutyKey: 'smokeAlarm.inspection', dutyEquipmentIds: ['a1', 'a2'] })], units, all, [])
+    expect(row?.where).toBe('Rauchwarnmelder, 2 Geräte')
   })
 })
 

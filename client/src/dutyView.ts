@@ -7,6 +7,11 @@
 //   ist nie farbig.
 // - **Eine Empfehlung sagt ausdrücklich, dass sie keine gesetzliche Pflicht ist**, und nennt ihre Grundlage (Norm).
 // - Die Eichfrist eines Zählers steht mit da (Entwurf E14), wird aber auf der Seite Zähler gepflegt.
+// - **Praxisrunde A**: Ohne Datum der letzten Prüfung (`lastDoneMissing`) und mit einem Termin vom Einbau, der vorbei
+//   ist, steht die Pflicht ruhig unter „Datum der letzten Prüfung fehlt“, nicht „überfällig seit 2018“. Eine Empfehlung
+//   oder Wartung ohne feste Frist im Fenster steht unter „Empfohlen in den nächsten 90 Tagen“, nicht bei „Jetzt“. Die
+//   Gemeinschaft geht der offenen Frage vor (Eigentumswohnung). Je Gruppe fasst `bundles` gleiche Pflichten gleicher
+//   Art und gleichen Termins zusammen („Rauchwarnmelder: 6 Wohnungen“), die Wohnungen stehen darunter.
 import { fmtDate } from './api'
 import { RESPONSIBLE_LABELS } from '../../shared/equipment.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
@@ -16,21 +21,24 @@ import { addDays } from '../../shared/holidays.ts'
 // Wie das Fenster von „Demnächst fällig“ (UPCOMING_HORIZON_DAYS in server/src/upcomingDeadlines.ts).
 export const DUTY_SOON_DAYS = 90
 
-export type DutyGroupKey = 'overdue' | 'soon' | 'later' | 'noDate' | 'unknown' | 'community' | 'tenant' | 'info' | 'off'
+export type DutyGroupKey = 'overdue' | 'soon' | 'advice' | 'later' | 'noDate' | 'missingDate' | 'unknown' | 'community' | 'tenant' | 'info' | 'off'
 export type DutyLevel = 'overdue' | 'open' | 'info' | 'neutral'
 
 export const DUTY_GROUP_TITLES: Readonly<Record<DutyGroupKey, string>> = {
   overdue: 'Überfällig',
   soon: `Jetzt oder in den nächsten ${DUTY_SOON_DAYS} Tagen`,
+  advice: `Empfohlen in den nächsten ${DUTY_SOON_DAYS} Tagen`,
   later: 'Später',
   noDate: 'Ohne Termin',
+  missingDate: 'Datum der letzten Prüfung fehlt',
   unknown: 'Trifft das zu?',
   community: 'Durch die Gemeinschaft',
   tenant: 'Durch den Mieter',
   info: 'Zur Information',
   off: 'Ausgeschaltet oder trifft nicht zu',
 }
-const ORDER: readonly DutyGroupKey[] = ['overdue', 'soon', 'later', 'noDate', 'unknown', 'community', 'tenant', 'info', 'off']
+// Erst was beim Vermieter liegt (nach Dringlichkeit), dann Gemeinschaft und Mieter, zuletzt Information und Ausgeschaltetes.
+const ORDER: readonly DutyGroupKey[] = ['overdue', 'soon', 'advice', 'later', 'noDate', 'missingDate', 'unknown', 'community', 'tenant', 'info', 'off']
 
 export const DUTY_LEVEL_TEXT: Readonly<Record<DutyLevel, string>> = { overdue: 'abgelaufen', open: 'offen', info: 'zur Information', neutral: '' }
 
@@ -46,7 +54,9 @@ export type DutyRow = {
   settable: boolean
   item: DutyListItem
 }
-export type DutyGroup = { key: DutyGroupKey; title: string; rows: DutyRow[] }
+// Gleiche Pflicht, gleiche Art, gleicher Termin in einer Gruppe: eine Zeile, die Geräte als Unterzeilen (`rows`).
+export type DutyBundle = { id: string; title: string; where: string; when: string; basis: string; note: string | null; level: DutyLevel; rows: DutyRow[] }
+export type DutyGroup = { key: DutyGroupKey; title: string; rows: DutyRow[]; bundles: DutyBundle[] }
 
 // Die Grundlage in Worten: gesetzlich oder Empfehlung, immer mit Norm, wo es eine gibt.
 export function dutyBasis(item: Pick<DutyListItem, 'rank' | 'norm'>): string {
@@ -87,18 +97,20 @@ export function dutyLevelAt(d: { rank: 'due' | 'dutyNoInterval' | 'recommended';
 function groupOf(item: DutyListItem, today: string): DutyGroupKey {
   if (item.applies === 'no') return 'off'
   if (item.rank === 'info') return 'info'
-  if (item.applies === 'unknown') return 'unknown'
+  // Gemeinschaftseigentum (Eigentumswohnung): Ob es zutrifft, klärt die Gemeinschaft, nicht der Vermieter.
   if (item.responsible === 'community') return 'community'
   // Beim Mieter (etwa die Wartung der Gastherme laut Vertrag): eigene Gruppe, nie farbig (Durchsicht S6).
   if (item.responsible === 'tenant') return 'tenant'
+  if (item.applies === 'unknown') return 'unknown'
   if (item.nextDue === null) return 'noDate'
+  if (item.lastDoneMissing && item.nextDue < today) return 'missingDate'
   const level = dutyLevelAt({ rank: item.rank, nextDue: item.nextDue, latestDue: item.latestDue }, today)
   if (level === 'overdue' || (level === 'open' && item.nextDue < today)) return 'overdue'
-  return level === 'neutral' ? 'later' : 'soon'
+  return level === 'neutral' ? 'later' : level === 'info' ? 'advice' : 'soon'
 }
 
 function levelOf(item: DutyListItem, group: DutyGroupKey, today: string): DutyLevel {
-  if ((group !== 'overdue' && group !== 'soon') || item.rank === 'info' || item.nextDue === null) return 'neutral'
+  if ((group !== 'overdue' && group !== 'soon' && group !== 'advice') || item.rank === 'info' || item.nextDue === null) return 'neutral'
   return dutyLevelAt({ rank: item.rank, nextDue: item.nextDue, latestDue: item.latestDue }, today)
 }
 
@@ -107,6 +119,7 @@ function whenOf(item: DutyListItem, group: DutyGroupKey, today: string): string 
   const last = item.lastDoneOn ? `zuletzt ${fmtDate(item.lastDoneOn)}` : 'noch nicht eingetragen'
   const parts: string[] = []
   if (group === 'off') return item.lastDoneOn ? last : ''
+  if (group === 'missingDate') return [DUTY_GROUP_TITLES.missingDate, every].filter(Boolean).join(', ')
   if (item.nextDue) {
     const due = fmtDate(item.nextDue)
     const word = item.rank === 'dutyNoInterval' ? 'empfohlen' : 'fällig'
@@ -125,6 +138,7 @@ export function dutyRow(item: DutyListItem, today: string): DutyRow & { group: D
     group === 'community' ? `Zuständig: ${RESPONSIBLE_LABELS.community}. Fordern Sie den Nachweis bei der Verwaltung an.` : null,
     group === 'tenant' ? `Zuständig: ${RESPONSIBLE_LABELS.tenant}.` : null,
     group === 'noDate' && item.applies === 'yes' && !item.lastDoneOn ? 'Tragen Sie die letzte Prüfung ein, dann rechnet Mietfuchs den nächsten Termin.' : null,
+    group === 'missingDate' ? 'Wann wurde zuletzt geprüft? Tragen Sie es mit „Erledigt eintragen“ ein, dann rechnet Mietfuchs den nächsten Termin. Bis dahin nennt das Cockpit nur die Zahl der gesetzlichen Prüfungen ohne Datum.' : null,
     item.meterId ? 'Die Eichfrist pflegen Sie am Zähler auf der Seite Zähler.' : null,
     item.note,
   ].filter((s): s is string => !!s)
@@ -145,8 +159,30 @@ export function dutyRow(item: DutyListItem, today: string): DutyRow & { group: D
 // Die Gruppen in fester Reihenfolge, leere fallen weg; innerhalb einer Gruppe die Reihenfolge des Servers (nach Termin).
 export function dutyGroups(items: readonly DutyListItem[], today: string): DutyGroup[] {
   const rows = items.map((i) => dutyRow(i, today))
-  return ORDER.map((key) => ({ key, title: DUTY_GROUP_TITLES[key], rows: rows.filter((r) => r.group === key).map(({ group: _g, ...r }) => r) }))
-    .filter((g) => g.rows.length > 0)
+  return ORDER.map((key) => {
+    const own = rows.filter((r) => r.group === key).map(({ group: _g, ...r }) => r)
+    return { key, title: DUTY_GROUP_TITLES[key], rows: own, bundles: dutyBundles(own, key) }
+  }).filter((g) => g.rows.length > 0)
+}
+
+// Zusammenfassen: Pflicht, Art und Termin gleich. Nur unter „Datum der letzten Prüfung fehlt“ zählt der Termin nicht, denn
+// dort ist er aus dem Einbau gerechnet und steht nicht da. In jeder anderen Gruppe trennt ein gesetzter Termin (Durchsicht
+// S3: in „Trifft das zu?“ stand sonst der Termin des ersten Geräts für alle). Die Eichfrist und Einzelgeräte bleiben je
+// eine Zeile. Reihenfolge: die des ersten Eintrags.
+function dutyBundles(rows: readonly DutyRow[], group: DutyGroupKey): DutyBundle[] {
+  const dated = group !== 'missingDate'
+  const keyOf = (r: DutyRow) => (r.item.meterId ? r.id : [r.item.dutyKey, r.item.kindLabel, dated ? r.item.nextDue ?? '' : '', r.level, r.item.lastDoneOn ?? ''].join('|'))
+  const bundles = new Map<string, DutyRow[]>()
+  for (const r of rows) bundles.set(keyOf(r), [...(bundles.get(keyOf(r)) ?? []), r])
+  return [...bundles.values()].map((list) => {
+    const [first] = list
+    if (!first) throw new Error('leeres Bündel')
+    if (list.length === 1) return { id: first.id, title: first.title, where: first.where, when: first.when, basis: first.basis, note: first.note, level: first.level, rows: list }
+    const units = new Set(list.map((r) => r.item.unitName))
+    const where = !units.has(null) && units.size === list.length ? `${first.item.kindLabel}: ${list.length} Wohnungen` : `${first.item.kindLabel}: ${list.length} Geräte`
+    const notes = new Set(list.map((r) => r.note))
+    return { id: `bundle:${first.id}`, title: first.title, where, when: first.when, basis: first.basis, note: notes.size === 1 ? first.note : null, level: first.level, rows: list }
+  })
 }
 
 // ---------- Eigene Termine ----------

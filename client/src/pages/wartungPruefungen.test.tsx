@@ -15,7 +15,7 @@ const units = [{ id: 'u1', propertyId: 'p1', name: 'EG', areaM2: 60, participate
 const duty = (over: Partial<DutyListItem>): DutyListItem => ({
   id: 'lift:elevator.main', equipmentId: 'lift', dutyKey: 'elevator.main', title: 'Hauptprüfung des Aufzugs', rank: 'due', lawParam: 'x',
   applies: 'yes', intervalMonths: 24, calendarYears: false, lastDoneOn: '2025-01-15', nextDue: '2026-12-31', latestDue: null, responsible: 'landlord',
-  costCategory: null, note: null, equipmentLabel: 'Aufzug', kindLabel: 'Aufzug', unitId: null, unitName: null, meterId: null,
+  costCategory: null, note: null, lastDoneMissing: false, equipmentLabel: 'Aufzug', kindLabel: 'Aufzug', unitId: null, unitName: null, meterId: null,
   norm: 'BetrSichV Anhang 2 Abschnitt 2 Nr. 4.1', setting: { equipmentId: 'lift', dutyKey: 'elevator.main', lastDoneOn: '2025-01-15', lastDueMonth: '2025-01' }, ...over,
 })
 
@@ -27,6 +27,8 @@ beforeEach(() => {
   const items = [
     duty({}),
     duty({ id: 'sm:smokeAlarm.inspection', equipmentId: 'sm', dutyKey: 'smokeAlarm.inspection', title: 'Inspektion und Wartung der Rauchwarnmelder', rank: 'recommended', norm: 'DIN 14676-1', nextDue: '2027-06-01', latestDue: '2027-09-01', equipmentLabel: 'Rauchwarnmelder', unitName: 'EG', setting: null }),
+    // Ohne Datum der letzten Prüfung, Termin aus dem Einbau vorbei (Gruppe „Datum der letzten Prüfung fehlt“).
+    duty({ id: 'gas:heating.measurement', equipmentId: 'gas', dutyKey: 'heating.measurement', title: 'Abgasmessung', lastDoneOn: null, nextDue: '2020-06-01', lastDoneMissing: true, equipmentLabel: 'Gastherme', kindLabel: 'Gastherme', unitId: 'u1', unitName: 'EG', setting: null }),
   ]
   const equipment: Equipment[] = [{ id: 'lift', propertyId: 'p1', unitId: null, kind: 'elevator', label: 'Aufzug', quantity: 1 }]
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -119,4 +121,30 @@ test('Sprung aus „Demnächst fällig“ zu einem Eintrag, den es nicht mehr gi
   expect(done).toHaveBeenCalled()
   rerender(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'duty', id: 'lift:weg' }} onFocusDone={done} /></UIProvider>)
   expect(await screen.findByText('Diese Prüfung gibt es nicht mehr, etwa weil das Gerät ausgebaut ist oder die Prüfung nicht mehr zutrifft.')).toBeTruthy()
+})
+
+// Praxisrunde A: „Erledigt eintragen“ in jeder Zeile öffnet die Arbeit mit Art, Gerät, Pflicht und heute.
+test('„Erledigt eintragen“ öffnet die Arbeit vorbelegt mit Art, Gerät und Pflicht', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Prüfungen' }))
+  fireEvent.click(await screen.findByRole('button', { name: /Erledigt eintragen: Hauptprüfung des Aufzugs, Aufzug/ }))
+  const drawer = await screen.findByRole('dialog')
+  expect((within(drawer).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('inspection')
+  expect((within(drawer).getByLabelText(/^Erledigt die Prüfung/) as HTMLSelectElement).value).toBe('elevator.main')
+})
+
+test('„Erledigt eintragen“ aus dem Cockpit wechselt in „Prüfungen“ und öffnet die Arbeit', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'dutyDone', ids: ['lift:elevator.main'] }} onFocusDone={() => {}} /></UIProvider>)
+  const drawer = await screen.findByRole('dialog')
+  expect((within(drawer).getByLabelText(/^Erledigt die Prüfung/) as HTMLSelectElement).value).toBe('elevator.main')
+  expect(screen.getByRole('tab', { name: 'Prüfungen' }).getAttribute('aria-selected')).toBe('true')
+})
+
+// Durchsicht S1: Die Sammelzeile des Cockpits springt zur Gruppe „Datum der letzten Prüfung fehlt“.
+test('Sprung aus der Sammelzeile „ohne Datum“ zur Gruppe im Reiter „Prüfungen“', async () => {
+  const done = vi.fn()
+  render(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'duties', group: 'missingDate' }} onFocusDone={done} /></UIProvider>)
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Datum der letzten Prüfung fehlt'))
+  expect(screen.getByRole('tab', { name: 'Prüfungen' }).getAttribute('aria-selected')).toBe('true')
+  expect(done).toHaveBeenCalled()
 })

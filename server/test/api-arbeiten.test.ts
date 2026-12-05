@@ -255,3 +255,66 @@ test('Kosten je Wohnung: Zuordnung je Einheit, Erhaltung getrennt, davon aus Arb
     assert.equal(lines[4], 'Summe 2025;800,00;2800,00;800,00;3600,00')
   })
 })
+
+// Sammelerledigung (Praxisrunde A, #801): Die Wartungsfirma prüft alle Rauchwarnmelder des Hauses an einem Tag. Eine
+// Arbeit am Haus erledigt die Pflicht für jedes gewählte Gerät (`dutyEquipmentIds`, Tabelle `work_equipment`).
+test('Arbeiten: eine Arbeit erledigt die Pflicht für mehrere Geräte; Regeln, Ändern, Löschen, Backup', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const [first] = await s.api<Property[]>('/api/properties')
+    if (!first) return assert.fail('kein Objekt')
+    const units: Unit[] = []
+    for (const name of ['EG', 'OG', 'DG']) units.push(await post<Unit>(s, '/api/units', { name, areaM2: 60, participates: true }))
+    const alarms = await post<Equipment[]>(s, '/api/equipment/smoke-alarms', { units: units.map((u) => ({ unitId: u.id, quantity: 2 })), installedOn: '2018' })
+    const heating = await post<Equipment>(s, '/api/equipment', { kind: 'heating', quantity: 1, installedOn: '2015' })
+    const ids = alarms.map((a) => a.id)
+    const [a0, a1, a2] = ids
+    if (!a0 || !a1 || !a2) return assert.fail('drei Melder erwartet')
+    const inspection = async (id: string) => (await s.api<{ items: DutyListItem[] }>(`/api/duties?property=${first.id}`)).items.find((d) => d.equipmentId === id && d.dutyKey === 'smokeAlarm.inspection')
+
+    const work = await post<WorkEntry>(s, '/api/works', { kind: 'inspection', dutyKey: 'smokeAlarm.inspection', dutyEquipmentIds: ids, doneOn: '2026-03-01', contractor: 'Brandschutz Meyer' })
+    assert.equal(work.unitId, null, 'mehrere Wohnungen: die Arbeit steht am Haus')
+    assert.equal(work.equipmentId, null)
+    assert.deepEqual([...work.dutyEquipmentIds].sort(), [...ids].sort())
+    for (const id of ids) assert.equal((await inspection(id))?.lastDoneOn, '2026-03-01', 'jedes gewählte Gerät gilt als geprüft')
+
+    // Regeln: nur Geräte, deren Art die Pflicht kennt; nur mit Pflicht; nicht neben einem einzelnen Gerät.
+    await refused(await send(s, 'POST', '/api/works', { kind: 'inspection', dutyKey: 'smokeAlarm.inspection', dutyEquipmentIds: [...ids, heating.id], doneOn: '2026-03-01' }), 400, /gibt es für diese Ausstattung nicht/)
+    await refused(await send(s, 'POST', '/api/works', { kind: 'repair', dutyEquipmentIds: ids, doneOn: '2026-03-01' }), 400, /Prüfpflicht/)
+    await refused(await send(s, 'POST', '/api/works', { kind: 'inspection', dutyKey: 'smokeAlarm.inspection', equipmentId: a0, dutyEquipmentIds: ids, doneOn: '2026-03-01' }), 400, /entweder/)
+    const other = await post<Property>(s, '/api/properties', { name: 'Zweites Haus' })
+    const foreign = await post<Equipment>(s, `/api/equipment?property=${other.id}`, { kind: 'smokeAlarm', quantity: 1 })
+    await refused(await send(s, 'POST', `/api/works?property=${first.id}`, { kind: 'inspection', dutyKey: 'smokeAlarm.inspection', dutyEquipmentIds: [a0, foreign.id], doneOn: '2026-03-01' }), 400, /in diesem Objekt nicht/)
+
+    // Ein einziges Gerät: die Arbeit steht an ihm, wie bisher.
+    const single = await post<WorkEntry>(s, `/api/works?property=${first.id}`, { kind: 'maintenance', dutyKey: 'smokeAlarm.inspection', dutyEquipmentIds: [a1], doneOn: '2026-04-01' })
+    assert.equal(single.equipmentId, a1)
+    assert.equal(single.unitId, units[1]?.id)
+    assert.deepEqual(single.dutyEquipmentIds, [])
+    await send(s, 'DELETE', `/api/works/${single.id}?property=${first.id}`)
+
+    // Ändern: ein Gerät abgewählt, dessen Prüfung fällt auf die vorige Angabe zurück.
+    const changed = await put<WorkEntry>(s, `/api/works/${work.id}?property=${first.id}`, { dutyEquipmentIds: [a1, a2], ifUnchanged: work })
+    assert.deepEqual([...changed.dutyEquipmentIds].sort(), [a1, a2].sort())
+    assert.equal((await inspection(a0))?.lastDoneOn, null)
+    assert.equal((await inspection(a1))?.lastDoneOn, '2026-03-01')
+    // Andere Art ohne Pflicht: die Geräteliste fällt mit der Pflicht weg.
+    const repaired = await put<WorkEntry>(s, `/api/works/${work.id}?property=${first.id}`, { kind: 'repair', dutyKey: null })
+    assert.deepEqual(repaired.dutyEquipmentIds, [])
+    await put(s, `/api/works/${work.id}?property=${first.id}`, { kind: 'inspection', dutyKey: 'smokeAlarm.inspection', dutyEquipmentIds: ids })
+
+    // Ein Gerät gelöscht: Es fällt aus der Arbeit, die Arbeit bleibt.
+    await send(s, 'DELETE', `/api/equipment/${a2}?property=${first.id}`)
+    const afterDelete = (await s.api<WorkEntry[]>(`/api/works?property=${first.id}`)).find((w) => w.id === work.id)
+    assert.deepEqual([...(afterDelete?.dutyEquipmentIds ?? [])].sort(), [a0, a1].sort())
+
+    const backup = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+    assert.equal((await restore(s, backup)).status, 200, 'das eigene Backup spielt sich ein')
+    assert.equal((await s.api<WorkEntry[]>(`/api/works?property=${first.id}`)).find((w) => w.id === work.id)?.dutyEquipmentIds.length, 2)
+    // Ein Verweis auf ein Gerät eines anderen Objekts (nur von Hand möglich) hält das Einspielen auf.
+    await inDatabase(s, (db) => db.run(sql`INSERT INTO work_equipment (work_id, equipment_id) VALUES (${work.id}, ${foreign.id})`))
+    const broken = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+    const answer = await restore(s, broken)
+    assert.notEqual(answer.status, 200)
+    assert.match(answer.body.error ?? '', /anderen Objekts/)
+  })
+})

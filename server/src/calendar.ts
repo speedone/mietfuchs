@@ -18,6 +18,7 @@
 // Tag da, die Wiederholung im Text; das Abo bringt den nächsten von selbst.
 import type { UpcomingDeadline } from '../../shared/types.ts'
 import { dayAfter } from '../../shared/law/register.ts'
+import { dutyBundleCount, type DutyItem } from '../../shared/dutyBundle.ts'
 import { calendarUid } from './upcomingDeadlines.ts'
 
 // Fenster der Datei: zwei Jahre ab heute (Entwurf 9.1); das Cockpit zeigt 90 Tage.
@@ -133,6 +134,22 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
         details: [`Eigener Termin${item.repeatMonths ? `, wiederholt sich ${item.repeatMonths === 1 ? 'jeden Monat' : `alle ${item.repeatMonths} Monate`}` : ''}.`],
         personal: item.note ? [item.note] : [],
       }
+    // Kein Termin, nur die Bitte um das Datum der letzten Prüfung (Durchsicht S1); die Route schickt sie nicht einmal.
+    case 'dutiesMissingDate':
+      return null
+  }
+}
+
+// Gleiche Prüfungen mehrerer Geräte sind ein Ereignis (Praxisrunde A, wie die Zeile in „Demnächst fällig“); alle tragen
+// dieselbe UID (`calendarUid`). Titel mit der Zahl, die Wohnungen im Text.
+function bundledWording(wording: Wording, group: readonly DutyItem[]): Wording {
+  const [first] = group
+  if (!first || group.length < 2) return wording
+  const units = group.map((d) => d.unitName).filter((n): n is string => n !== null)
+  return {
+    ...wording,
+    title: `${first.byCommunity ? 'Nachweis der Gemeinschaft: ' : ''}${first.title}, ${first.equipmentLabel}: ${dutyBundleCount(group)}`,
+    details: [...wording.details, ...(units.length > 0 ? [`Wohnungen: ${[...new Set(units)].join(', ')}`] : [])],
   }
 }
 
@@ -157,12 +174,19 @@ export function calendarText(entries: readonly CalendarEntry[], { stamp, names }
   const seen = new Set<string>()
   const at = stampValue(stamp)
   const sequence = sequenceOf(stamp)
+  const groups = new Map<string, DutyItem[]>()
+  for (const { item, propertyId } of entries) {
+    if (item.kind !== 'duty') continue
+    const uid = calendarUid(item, propertyId)
+    groups.set(uid, [...(groups.get(uid) ?? []), item])
+  }
   for (const { item, propertyId, propertyName } of entries) {
-    const wording = wordingOf(item)
-    if (!wording) continue
+    const plain = wordingOf(item)
+    if (!plain) continue
     const uid = calendarUid(item, propertyId)
     if (seen.has(uid)) continue
     seen.add(uid)
+    const wording = item.kind === 'duty' ? bundledWording(plain, groups.get(uid) ?? [item]) : plain
     const scope = allProperties(item) ? 'Alle Objekte' : propertyName
     const description = [...wording.details, ...(names ? wording.personal : [])].join('\n')
     lines.push(

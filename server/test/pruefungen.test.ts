@@ -129,6 +129,14 @@ test('Demnächst fällig: Prüfung außerhalb des Fensters nicht, mit `horizonDa
   assert.equal(far.until, '2028-12-04')
 })
 
+// Praxisrunde A: Nach dem Anlegen stand jede Prüfung ohne eingetragenes Datum als „überfällig seit …“ im Cockpit.
+test('Demnächst fällig: ohne Datum der letzten Prüfung kein überfälliger Eintrag; mit Datum wie bisher', () => {
+  const unknown = smoke({ installedOn: '2017' })
+  assert.equal(only(upcomingDeadlines(upcoming({ duties: unknown }), '2026-12-05').items, 'duty').some((i) => i.kind === 'duty' && i.dutyId === 'e1:smokeAlarm.inspection'), false)
+  const known = propertyDuties(listInput({ equipment: [eq({ installedOn: '2017' })], settings: [{ equipmentId: 'e1', dutyKey: 'smokeAlarm.inspection', lastDoneOn: '2025-11-01' }] }))
+  assert.ok(only(upcomingDeadlines(upcoming({ duties: known }), '2026-12-05').items, 'duty').some((i) => i.kind === 'duty' && i.dutyId === 'e1:smokeAlarm.inspection' && i.date === '2026-11-01'))
+})
+
 test('Demnächst fällig: Eichfrist bleibt Art `calibration`, nicht doppelt als Prüfung (E14)', () => {
   const duties = propertyDuties(listInput({ meters: [{ id: 'm1', name: 'Kaltwasser', type: 'kaltwasser', unitId: null, calibratedUntil: 2026 }] }))
   const list = upcomingDeadlines(upcoming({ duties, meters: [{ id: 'm1', name: 'Kaltwasser', type: 'kaltwasser', calibratedUntil: 2026 }] }), '2026-12-05')
@@ -138,7 +146,11 @@ test('Demnächst fällig: Eichfrist bleibt Art `calibration`, nicht doppelt als 
 
 // Durchsicht S5: Vorher stand die Pflicht der Gemeinschaft schon 90 Tage vor „Termin + 3 Monate“ da. Jetzt erst danach.
 test('Demnächst fällig: Gemeinschaft erinnert erst drei Monate nach dem Termin an den Nachweis (Entwurf 5.4)', () => {
-  const duties = propertyDuties(listInput({ property: { kind: 'etw', state: null }, equipment: [eq({ unitId: null, installedOn: '2025-10-01' })] }))
+  // Mit eingetragener Prüfung; ohne Datum fragt die Liste danach, und das Cockpit mahnt nicht (Praxisrunde A).
+  const duties = propertyDuties(listInput({
+    property: { kind: 'etw', state: null }, equipment: [eq({ unitId: null, installedOn: '2025-10-01' })],
+    settings: [{ equipmentId: 'e1', dutyKey: 'smokeAlarm.inspection', lastDoneOn: '2025-10-01' }],
+  }))
   const community = (today: string) => only(upcomingDeadlines(upcoming({ duties }), today).items, 'duty').filter((i) => i.kind === 'duty' && i.dutyId === 'e1:smokeAlarm.inspection')
   assert.equal(community('2026-10-01').length, 0, 'am Termin nichts')
   assert.equal(community('2026-12-05').length, 0, 'in den drei Monaten nichts')
@@ -152,11 +164,15 @@ test('Demnächst fällig: Gemeinschaft erinnert erst drei Monate nach dem Termin
 // Durchsicht S1: Im Kalender (Fenster von zwei Jahren) gilt das Fenster auch für Gemeinschaft und Eichfrist; das Cockpit
 // bleibt, wie es war.
 test('Kalender: Gemeinschaft schon vor „Termin + 3 Monate“, Eichfrist im ganzen Fenster; Cockpit unverändert', () => {
-  const duties = propertyDuties(listInput({ property: { kind: 'etw', state: null }, equipment: [eq({ unitId: null, installedOn: '2025-10-01' })] }))
+  // Mit eingetragener letzter Prüfung. Ohne sie zählt bei der Gemeinschaft der Tag des Nachweises (Termin + 3 Monate):
+  // Er liegt hier noch vorn, also steht er im Kalender wie mit Prüfung (Durchsicht, gleiche Regel wie im Cockpit).
+  const input = listInput({ property: { kind: 'etw', state: null }, equipment: [eq({ unitId: null, installedOn: '2025-10-01' })] })
+  const duties = propertyDuties({ ...input, settings: [{ equipmentId: 'e1', dutyKey: 'smokeAlarm.inspection', lastDoneOn: '2025-10-01' }] })
   const meters = [{ id: 'm1', name: 'WZ 2027', type: 'kaltwasser' as const, calibratedUntil: 2027 }, { id: 'm2', name: 'WZ 2028', type: 'kaltwasser' as const, calibratedUntil: 2028 }]
   const calendar = upcomingDeadlines(upcoming({ duties, meters }), '2026-12-05', 730)
   const d = only(calendar.items, 'duty').find((i) => i.kind === 'duty' && i.dutyId === 'e1:smokeAlarm.inspection')
   assert.equal(d?.date, '2027-01-01')
+  assert.deepEqual(only(upcomingDeadlines(upcoming({ duties: propertyDuties(input), meters }), '2026-12-05', 730).items, 'duty').map((i) => i.date), ['2027-01-01'])
   assert.deepEqual(only(calendar.items, 'calibration').map((i) => i.date), ['2027-12-31'])
   const cockpit = upcomingDeadlines(upcoming({ duties, meters }), '2026-12-05')
   assert.equal(only(cockpit.items, 'duty').length, 0)
@@ -230,4 +246,42 @@ test('Eigene Termine: Verweis auf eine Wohnung eines anderen Objekts meldet cros
     opened.close()
     fs.rmSync(dataDir, { recursive: true, force: true })
   }
+})
+
+// Durchsicht S1: Gesetzliche Pflichten ohne Datum der letzten Prüfung fielen ganz aus „Demnächst fällig“. Statt einer
+// Mahnung je Gerät eine Sammelzeile je Objekt mit der Zahl; Empfehlungen ohne Datum bleiben weg.
+test('Demnächst fällig: gesetzliche Prüfungen ohne Datum als eine Sammelzeile, Empfehlungen nicht', () => {
+  const lift = eq({ id: 'l1', kind: 'elevator', unitId: null, label: 'Aufzug', installedOn: '2010' })
+  const alarms = eq({ id: 's1', installedOn: '2017' })
+  const byTenant = eq({ id: 'l2', kind: 'elevator', unitId: null, label: 'Aufzug 2', installedOn: '2010', responsible: 'tenant' })
+  const duties = propertyDuties(listInput({ equipment: [lift, alarms, byTenant] }))
+  const items = upcomingDeadlines(upcoming({ duties }), '2026-12-05').items
+  const summary = only(items, 'dutiesMissingDate')
+  assert.equal(summary.length, 1)
+  const [s] = summary
+  if (s?.kind !== 'dutiesMissingDate') return assert.fail('Sammelzeile fehlt')
+  assert.equal(s.count, 2, 'Haupt- und Zwischenprüfung des Aufzugs; Rauchwarnmelder (Empfehlung) und Mieter nicht')
+  assert.equal(s.date, '2026-12-05')
+  assert.equal(only(items, 'duty').some((i) => i.kind === 'duty' && i.dutyId.startsWith('l1:')), false, 'keine Mahnung je Gerät')
+  // Ist das Datum eingetragen, entfällt die Sammelzeile.
+  const known = propertyDuties(listInput({ equipment: [lift], settings: [
+    { equipmentId: 'l1', dutyKey: 'elevator.main', lastDoneOn: '2025-06-15' }, { equipmentId: 'l1', dutyKey: 'elevator.interim', lastDoneOn: '2026-06-15' },
+  ] }))
+  assert.equal(only(upcomingDeadlines(upcoming({ duties: known }), '2026-12-05').items, 'dutiesMissingDate').length, 0)
+})
+
+test('Gemeinschaft ohne letzte Prüfung: Kalender und Cockpit nach demselben Tag (Termin + 3 Monate)', () => {
+  // Eingebaut am 01.02.2026, ohne eingetragene Prüfung: Termin 01.02.2027, Nachweis der Gemeinschaft ab 01.05.2027.
+  const duties = propertyDuties(listInput({ property: { kind: 'etw', state: null }, equipment: [eq({ unitId: null, installedOn: '2026-02-01' })] }))
+  const smoke = (items: readonly UpcomingDeadline[]) => only(items, 'duty').filter((i) => i.kind === 'duty' && i.dutyId === 'e1:smokeAlarm.inspection')
+  const at = (today: string) => ({
+    calendar: smoke(upcomingDeadlines(upcoming({ duties }), today, 730).items).map((i) => i.date),
+    cockpit: smoke(upcomingDeadlines(upcoming({ duties }), today).items).map((i) => i.date),
+  })
+  // Vor dem Termin: im Kalender am Tag des Nachweises, im Cockpit noch nicht.
+  assert.deepEqual(at('2026-12-05'), { calendar: ['2027-05-01'], cockpit: [] })
+  // Nach dem Termin, vor dem Tag des Nachweises: Der Kalender behält das Ereignis (sein Tag liegt noch vorn).
+  assert.deepEqual(at('2027-03-01'), { calendar: ['2027-05-01'], cockpit: [] })
+  // Nach dem Tag des Nachweises: ohne Datum der letzten Prüfung keine Mahnung, in beiden nicht.
+  assert.deepEqual(at('2027-05-02'), { calendar: [], cockpit: [] })
 })

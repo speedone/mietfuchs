@@ -209,3 +209,13 @@ test('Verlauf: Felder der Prüfungen und Termine wie in den Fenstern', () => {
   expect(formatValue('repeat_months', 7, 'custom_reminders')).toBe('Alle 7 Monate')
   expect(formatValue('repeat_months', null, 'custom_reminders')).toBe('leer')
 })
+
+// Durchsicht S2 (#801): Die Geräte einer Arbeit (Sammelerledigung) standen im Verlauf als „work_equipment“. Jede Tabelle,
+// die das Journal kennt, hat einen Namen.
+// Das Journal des Servers über einen Pfad in einer Variablen: vitest lädt es, die Typprüfung des Clients folgt ihm nicht.
+const JOURNAL = new URL('../../server/src/db/journal.ts', import.meta.url).href
+test('jede Tabelle des Journals hat einen Namen im Verlauf', async () => {
+  const { TABLE_KINDS } = (await import(/* @vite-ignore */ JOURNAL)) as { TABLE_KINDS: Readonly<Record<string, string>> }
+  expect(tableLabel('work_equipment')).toBe('Gerät einer Arbeit')
+  expect(Object.keys(TABLE_KINDS).filter((t) => tableLabel(t) === t)).toEqual([])
+})

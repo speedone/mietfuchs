@@ -7,7 +7,7 @@
 import { useState } from 'react'
 import { sameDraft } from '../draft'
 import { api, errorText } from '../api'
-import { withProperty } from '../property'
+import { useOptionalProperty, withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
 import type { Damage, Equipment, Tenancy, Unit, WorkEntry } from '../../../shared/types.ts'
 import { isDamageCause, isDamageInsurance, isDamageStatus } from '../../../shared/damages.ts'
@@ -55,7 +55,7 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
   const toast = useToast()
   const confirm = useConfirm()
   const creating = damage === null
-  const places = workPlaceOptions(units, equipment, form.place)
+  const places = workPlaceOptions(units, equipment, form.place, useOptionalProperty()?.property?.kind)
   const tenancyChoices = damageTenancyOptions(tenancies, units, unitOfPlace(form.place, equipment), form.tenancyId)
   const deposit = depositJumpOf(form)
   const insurance = insuranceHint(form)

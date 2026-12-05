@@ -475,6 +475,14 @@ export const STEPS: readonly Step[] = [
       await send(ctx.s, 'POST', `/api/documents?property=${property}`, { kind: 'notiz', date: '2024-02-10', text: 'Protokoll', workId: work.id })
       await send(ctx.s, 'PUT', `/api/works/${work.id}`, { note: 'Notiz', costItemIds: [] })
       if (workTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/works/${work.id}`)
+      // Sammelerledigung (Schritt 0123): eine Prüfung für zwei Melder, dann einer abgewählt.
+      const second = await json<Row>(await send(ctx.s, 'POST', `/api/equipment?property=${property}`, { unitId: u.id, kind: 'smokeAlarm', quantity: 1, installedOn: '2021' }))
+      if (alarm && second) {
+        const bulk = await json<Row>(await send(ctx.s, 'POST', `/api/works?property=${property}`, {
+          kind: 'inspection', dutyKey: 'smokeAlarm.inspection', dutyEquipmentIds: [alarm.id, second.id], doneOn: '2024-03-01',
+        }))
+        if (bulk && workTurn % 2 === 1) await send(ctx.s, 'PUT', `/api/works/${bulk.id}`, { dutyEquipmentIds: [second.id, alarm.id], note: 'Firma' })
+      }
     },
   },
   // Schäden (#801, PR 7): ein Schaden an der Wohnung mit Mietverhältnis, eine Arbeit und ein Dokument daran, ändern bis

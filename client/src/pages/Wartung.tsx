@@ -39,9 +39,10 @@ import { useSaving } from '../useSaving'
 import { flushSync } from 'react-dom'
 import type { JumpTarget } from '../focus'
 import { workInvoiceStart, type WorkInvoiceStart } from '../workInvoice'
+import { NEW_UNIT_TARGET } from '../jumpTargets'
 import type { Tab } from '../nav'
 import { placeOfDamage } from '../damageForm'
-import type { WorkPreset } from '../workForm'
+import { workPresetForDuties, type WorkPreset } from '../workForm'
 import WartungArbeiten from './WartungArbeiten'
 import WartungKosten from './WartungKosten'
 import WartungPruefungen, { type WartungFocus } from './WartungPruefungen'
@@ -81,9 +82,11 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const [jump, setJump] = useState<WartungFocus | null>(null)
   // Sprung aus „Demnächst fällig“: in den Reiter „Prüfungen“, dort öffnet die Liste den Eintrag.
   useEffect(() => {
-    if (!focus || (focus.kind !== 'duty' && focus.kind !== 'reminder') || !('id' in focus)) return
+    if (!focus || (focus.kind !== 'duty' && focus.kind !== 'reminder' && focus.kind !== 'duties' && focus.kind !== 'dutyDone')) return
     setView('pruefungen')
-    setJump({ kind: focus.kind, id: focus.id })
+    if (focus.kind === 'dutyDone') setJump({ kind: 'done', ids: focus.ids })
+    else if (focus.kind === 'duties') { if (focus.group) setJump({ kind: 'group', key: focus.group }) }
+    else setJump({ kind: focus.kind, id: focus.id })
     onFocusDone?.()
   }, [focus, onFocusDone])
   const jumpDone = useCallback(() => setJump(null), [])
@@ -133,7 +136,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const dwellings = smokeAlarmUnits(ownUnits, tenancies ?? [])
   const unitIds = new Set(ownUnits.map((u) => u.id))
   const ownTenancies = (tenancies ?? []).filter((t) => unitIds.has(t.unitId))
-  const areas = equipmentAreas(all, ownUnits, today, withRemoved)
+  const areas = equipmentAreas(all, ownUnits, today, withRemoved, property?.kind)
   const hidden = removedCount(all, today)
   const done = () => { setEditing(null); setStamp((n) => n + 1); void reload() }
   // Zurück aus „Rechnung erfassen“ (Praxisrunde B): das Fenster der Arbeit bzw. des Schadens wieder öffnen, sobald frisch geladen
@@ -192,6 +195,8 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const workForDuty = (item: DutyListItem) => {
     if (item.equipmentId) setEditing({ kind: 'work', work: null, preset: { place: `equipment:${item.equipmentId}`, dutyKey: item.dutyKey } })
   }
+  // „Erledigt eintragen“: Art, Pflicht, Gerät(e) und heute vorbelegt (Praxisrunde A).
+  const doneForDuties = (items: DutyListItem[]) => setEditing({ kind: 'work', work: null, preset: workPresetForDuties(items, all) })
   const documentForDuty = (item: DutyListItem) => {
     if (item.equipmentId) setEditing({ kind: 'document', subject: `e:${item.equipmentId}`, duty: true })
   }
@@ -230,7 +235,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       </div>
       <div role="tabpanel" id="wartung-pruefungen" aria-labelledby="wartung-tab-pruefungen" hidden={view !== 'pruefungen'} tabIndex={0}>
         <WartungPruefungen propertyId={propertyId} units={ownUnits} equipment={all} multipleProperties={multipleProperties}
-          stamp={stamp} focus={jump} onFocusDone={jumpDone} onWork={workForDuty} onDocument={documentForDuty} />
+          stamp={stamp} focus={jump} onFocusDone={jumpDone} onWork={workForDuty} onDocument={documentForDuty} onDone={doneForDuties} />
       </div>
       <div role="tabpanel" id="wartung-arbeiten" aria-labelledby="wartung-tab-arbeiten" hidden={view !== 'arbeiten'} tabIndex={0}>
         <LoadGate state={state} retry={retry} what="die Arbeiten">
@@ -250,7 +255,15 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       </div>
       <div role="tabpanel" id="wartung-ausstattung" aria-labelledby="wartung-tab-ausstattung" hidden={view !== 'ausstattung'} tabIndex={0}>
       <LoadGate state={state} retry={retry} what="die Ausstattung">
-        {all.length === 0 && meters.length === 0
+        {all.length === 0 && meters.length === 0 && units !== null && ownUnits.length === 0
+          ? (
+            // Praxisrunde A: Ohne Wohnungen kommt zuerst die Wohnung; Geräte am Haus gehen trotzdem.
+            <EmptyState action={onNavigate ? { label: 'Wohnung anlegen', onClick: () => onNavigate('stammdaten', NEW_UNIT_TARGET) } : null}
+              secondary={{ label: '+ Gerät anlegen', onClick: () => add(null) }}>
+              Legen Sie zuerst Wohnungen an. Danach erfassen Sie hier, was in Haus und Wohnungen eingebaut ist, und Mietfuchs nennt die Prüfungen.
+            </EmptyState>
+          )
+          : all.length === 0 && meters.length === 0
           ? (
             <EmptyState action={{ label: '+ Gerät anlegen', onClick: () => add(null) }}
               secondary={dwellings.length > 0 ? { label: '+ Rauchwarnmelder für alle Wohnungen anlegen', onClick: () => setEditing({ kind: 'smoke' }) } : null}>

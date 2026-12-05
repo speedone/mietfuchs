@@ -113,7 +113,7 @@ const ARREARS_SAMPLE: Notice[] = [['r1', 'Anna Becker (EG links)', '374,80 €']
 const dutySample = (over: Partial<DutyListItem>): DutyListItem => ({
   id: 'lift:elevator.main', equipmentId: 'lift', dutyKey: 'elevator.main', title: 'Hauptprüfung des Aufzugs', rank: 'due', lawParam: 'betrsichv.elevator-main',
   applies: 'yes', intervalMonths: 24, calendarYears: false, lastDoneOn: '2024-11-15', nextDue: '2026-11-30', latestDue: null, responsible: 'landlord',
-  costCategory: null, note: null, equipmentLabel: 'Aufzug', kindLabel: 'Aufzug', unitId: null, unitName: null, meterId: null,
+  costCategory: null, note: null, lastDoneMissing: false, equipmentLabel: 'Aufzug', kindLabel: 'Aufzug', unitId: null, unitName: null, meterId: null,
   norm: 'BetrSichV Anhang 2 Abschnitt 2 Nr. 4.1', setting: null, ...over,
 })
 const DUTY_SAMPLE: DutyListItem[] = [

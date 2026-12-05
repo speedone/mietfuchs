@@ -272,6 +272,12 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   `crossPropertyViolations` prüft beim Wiederherstellen, dass Wohnung, Gerät, Mietverhältnis und die Verweise von Arbeit
   und Dokument im selben Objekt liegen. Journal (Bereich `equipment`), Rücksprung, Backup und Vorversion kennen die
   Tabelle; der eingefrorene Eingang, der Validator und der Umstieg nicht. Keine Datenanweisung.
+- **Sammelerledigung** (#801, Praxisrunde A, Schritt 0123): `work_equipment` (Arbeit und Gerät, je CASCADE): die Geräte,
+  für die eine Prüfung oder Wartung am Haus ihre `duty_key` erledigt (`WorkEntry.dutyEquipmentIds`). Ein einzelnes Gerät
+  steht weiter in `works.equipment_id` ohne Zeile hier; ein gelöschtes Gerät fällt aus der Arbeit, die Arbeit bleibt.
+  `workDoneOf` zählt beide Wege, `workViolations` prüft das Objekt der Geräte, `followEquipment` setzt die Wohnung der
+  Arbeit neu (gemeinsame Wohnung der Geräte, sonst das Haus). Journal (Bereich `equipment`), Rücksprung, Backup und
+  Vorversion kennen die Tabelle; der eingefrorene Eingang, der Validator und der Umstieg nicht. Keine Datenanweisung.
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt

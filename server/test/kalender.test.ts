@@ -4,10 +4,11 @@
 // Betrag und keine Notiz in der Datei steht.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { calendarText, escapeText, foldLine, type CalendarEntry } from '../src/calendar.ts'
-import { calendarUid } from '../src/upcomingDeadlines.ts'
-import { periodKey } from '../../shared/period.ts'
-import type { UpcomingDeadline } from '../../shared/types.ts'
+import { CALENDAR_HORIZON_DAYS, calendarText, escapeText, foldLine, type CalendarEntry } from '../src/calendar.ts'
+import { propertyDuties, type DutyListInput } from '../src/duties.ts'
+import { calendarUid, upcomingDeadlines, type UpcomingInput } from '../src/upcomingDeadlines.ts'
+import { CALENDAR_RULES, periodKey } from '../../shared/period.ts'
+import type { Equipment, EquipmentDutySetting, UpcomingDeadline } from '../../shared/types.ts'
 
 const STAMP = new Date('2026-12-05T09:08:07.123Z')
 const entry = (item: UpcomingDeadline, propertyId = 'p1', propertyName = 'Lindenstraße 5'): CalendarEntry => ({ item, propertyId, propertyName })
@@ -146,4 +147,65 @@ test('Kalenderdatei: UID maskiert Komma, Semikolon und Backslash', () => {
   const odd: UpcomingDeadline = { ...custom, id: 'custom:a,b;c\\d', reminderId: 'a,b;c\\d' }
   const [event] = eventsOf(calendarText([entry(odd)], { stamp: STAMP, names: false }))
   assert.equal(field(event ?? [], 'UID'), 'UID:p1:custom:a\\,b\\;c\\\\d:2027-03-31@mietfuchs')
+})
+
+// Prüfungen im Kalender (Praxisrunde A, Durchsicht S1): die Sammelzeile ohne Datum ist kein Ereignis, gleiche Prüfungen
+// mehrerer Geräte sind eines (wie die Zeile in „Demnächst fällig“) mit einer UID, die neue Geräte nicht ändern.
+const TODAY = '2026-12-05'
+const device = (over: Partial<Equipment> = {}): Equipment => ({ id: 'e1', propertyId: 'p1', unitId: 'u1', kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 3, installedOn: '2020-03-01', ...over })
+const dutyInput = (over: Partial<DutyListInput> = {}): DutyListInput => ({
+  property: { kind: 'mfh', state: null },
+  units: [{ id: 'u1', name: 'EG links', parentUnitId: null }, { id: 'u2', name: 'OG', parentUnitId: null }, { id: 'u3', name: 'DG', parentUnitId: null }],
+  equipment: [], settings: [], meters: [], ...over,
+})
+const upcomingInput = (duties: UpcomingInput['duties']): UpcomingInput => ({
+  rules: CALENDAR_RULES, tenancies: [], costPeriods: new Set(), costItems: [], closed: [], meters: [], readings: [], deposits: [], units: [], state: null, rentIncreases: [], duties,
+})
+const calendarItems = (input: DutyListInput): UpcomingDeadline[] => upcomingDeadlines(upcomingInput(propertyDuties(input)), TODAY, CALENDAR_HORIZON_DAYS).items
+const lastDone = (equipmentId: string, lastDoneOn: string): EquipmentDutySetting => ({ equipmentId, dutyKey: 'smokeAlarm.inspection', lastDoneOn })
+const eventsFor = (items: readonly UpcomingDeadline[], propertyId = 'p1', propertyName = 'Lindenstraße 5'): string[][] =>
+  eventsOf(calendarText(items.map((i) => entry(i, propertyId, propertyName)), { stamp: STAMP, names: false }))
+
+test('Kalender: Sammelzeile „ohne Datum der letzten Prüfung“ ist kein Ereignis', () => {
+  const lift = device({ id: 'l1', kind: 'elevator', unitId: null, label: 'Aufzug', installedOn: '2010' })
+  const items = calendarItems(dutyInput({ equipment: [lift] }))
+  assert.equal(items.some((i) => i.kind === 'dutiesMissingDate'), false, 'die Kalenderdatei bekommt keine Sammelzeile')
+  assert.equal(items.some((i) => i.kind === 'duty' && i.dutyId.startsWith('l1:')), false, 'und keine Mahnung je Gerät')
+  // Auch wenn eine Sammelzeile hineingereicht würde, entsteht kein Ereignis.
+  const summary: UpcomingDeadline = { kind: 'dutiesMissingDate', id: 'dutiesMissingDate', date: TODAY, count: 2 }
+  assert.equal(eventsFor([summary]).length, 0)
+})
+
+test('Kalender: ohne letzte Prüfung mit Termin ab heute steht das Ereignis da (wie im Cockpit)', () => {
+  // Neu eingebaut: Der erste Termin folgt aus dem Einbau, und es gibt noch keine Prüfung, die fehlen könnte.
+  const lift = device({ id: 'l3', kind: 'elevator', unitId: null, label: 'Aufzug', installedOn: '2026-10-01' })
+  const duties = calendarItems(dutyInput({ equipment: [lift] })).filter((i) => i.kind === 'duty' && i.dutyId.startsWith('l3:'))
+  assert.ok(duties.length > 0, 'Termine nach dem Einbau im Fenster')
+  assert.equal(eventsFor(duties).length, duties.length)
+})
+
+test('Kalender: gleiche Prüfung mehrerer Geräte ist ein Ereignis, die UID bleibt mit einem weiteren Gerät', () => {
+  const a = device({ id: 's1', unitId: 'u1' })
+  const b = device({ id: 's2', unitId: 'u2' })
+  const c = device({ id: 's3', unitId: 'u3' })
+  const settings = [lastDone('s1', '2026-03-10'), lastDone('s2', '2026-03-10'), lastDone('s3', '2026-03-10')]
+  const two = calendarItems(dutyInput({ equipment: [a, b], settings: settings.slice(0, 2) })).filter((i) => i.kind === 'duty')
+  assert.equal(two.length, 2, 'der Server nennt jedes Gerät')
+  const [event, ...rest] = eventsFor(two)
+  if (!event) return assert.fail('kein Ereignis')
+  assert.equal(rest.length, 0, 'ein Ereignis wie eine Zeile in „Demnächst fällig“')
+  assert.match(field(event, 'SUMMARY') ?? '', /Rauchwarnmelder: 2 Wohnungen$/)
+  assert.match(field(event, 'DESCRIPTION') ?? '', /Wohnungen: EG links\\, OG/)
+  const three = eventsFor(calendarItems(dutyInput({ equipment: [a, b, c], settings })).filter((i) => i.kind === 'duty'))
+  assert.equal(three.length, 1)
+  assert.equal(field(three[0] ?? [], 'UID'), field(event, 'UID'), 'ein weiteres Gerät ändert die UID nicht')
+  assert.match(field(three[0] ?? [], 'SUMMARY') ?? '', /: 3 Wohnungen$/)
+  // Ein einzelnes Gerät hat schon die UID der Gruppe, in die später weitere kommen.
+  const one = eventsFor(calendarItems(dutyInput({ equipment: [a], settings: settings.slice(0, 1) })).filter((i) => i.kind === 'duty'))
+  assert.equal(field(one[0] ?? [], 'UID'), field(event, 'UID'))
+  // Ein anderer Termin ist ein eigenes Ereignis, dieselbe Gruppe in einem anderen Objekt auch.
+  const apart = calendarItems(dutyInput({ equipment: [a, b], settings: [lastDone('s1', '2026-03-10'), lastDone('s2', '2026-04-10')] })).filter((i) => i.kind === 'duty')
+  assert.equal(eventsFor(apart).length, 2)
+  const both = calendarText([...two.map((i) => entry(i)), ...two.map((i) => entry(i, 'p2', 'Birkenweg 1'))], { stamp: STAMP, names: false })
+  assert.equal(eventsOf(both).length, 2)
 })

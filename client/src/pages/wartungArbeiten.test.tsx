@@ -16,11 +16,11 @@ const equipment: Equipment[] = [{ id: 'th', propertyId: 'p1', unitId: 'u1', kind
 const duty: DutyListItem = {
   id: 'th:heating.maintenance', equipmentId: 'th', dutyKey: 'heating.maintenance', title: 'Wartung der Heizung', rank: 'recommended', lawParam: 'x',
   applies: 'yes', intervalMonths: 12, calendarYears: false, lastDoneOn: null, nextDue: '2026-12-20', latestDue: null, responsible: 'landlord',
-  costCategory: null, note: null, equipmentLabel: 'Gastherme', kindLabel: 'Heizung', unitId: 'u1', unitName: 'EG', meterId: null, norm: 'Herstellerangabe', setting: null,
+  costCategory: null, note: null, lastDoneMissing: false, equipmentLabel: 'Gastherme', kindLabel: 'Heizung', unitId: 'u1', unitName: 'EG', meterId: null, norm: 'Herstellerangabe', setting: null,
 }
 const work: WorkEntry = {
   id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: 'th', dutyKey: 'heating.maintenance', kind: 'maintenance', doneOn: '2026-03-04',
-  contractor: 'Heizung Huber', byCommunity: false, description: 'Brenner gereinigt', note: null, damageId: null, costItemIds: ['c1'],
+  contractor: 'Heizung Huber', byCommunity: false, description: 'Brenner gereinigt', note: null, damageId: null, costItemIds: ['c1'], dutyEquipmentIds: [],
 }
 const costItems = [{ id: 'c1', propertyId: 'p1', period: '2026-01', category: 'Heizung und Warmwasser', description: 'Wartung Therme', amountCents: 18900, key: 'area', vendor: 'Heizung Huber' }] as CostItem[]
 const report: CostsByUnit = { year: 2026, totalCents: 48900, rows: [

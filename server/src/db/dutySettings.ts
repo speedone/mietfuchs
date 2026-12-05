@@ -20,7 +20,7 @@ import { isFullDay } from '../../../shared/equipment.ts'
 import { DUTY_INTERVAL_MAX, DUTY_KEYS_WITH_DUE_MONTH, DUTY_KEYS_WITH_OPTIMIZATION, DUTY_KEYS_DATED_BY_NOTICE, DUTY_REASON_MAX, OWN_INTERVAL_REFUSED } from '../../../shared/dutySettings.ts'
 import { kindSpec, type DutyKey } from '../../../shared/maintenance/catalog.ts'
 import { dutiesOf, type Duty } from '../../../shared/maintenance/duties.ts'
-import type { EquipmentDutySetting } from '../../../shared/types.ts'
+import type { EquipmentDutySetting, EquipmentKind } from '../../../shared/types.ts'
 import { dutyInputsOf, isDutyKey, unitCountOf } from '../duties.ts'
 import { requireUnchanged } from './repository.ts'
 
@@ -146,6 +146,37 @@ export async function saveDutySetting(db: Executor, equipmentId: string, dutyKey
 }
 
 type StoredEquipment = NonNullable<Awaited<ReturnType<typeof readEquipment>>>
+
+// Die letzte Prüfung bzw. Wartung beim Anlegen (Praxisrunde A): `lastDone` im Rumpf von `POST /api/equipment` und
+// `/api/equipment/smoke-alarms`, je Pflicht ein Tag (`{ 'heating.maintenance': '2026-10-01' }`); eine fehlende oder leere
+// Angabe heißt „weiß ich nicht“. Eingetragen wird nur, was genannt ist (Durchsicht M1: ein Tag für alle setzte mit der
+// Wartung auch die Abgasmessung, mit der Zwischenprüfung des Aufzugs die Hauptprüfung). Vor dem Anlegen geprüft
+// (`lastDoneOfBody`: Pflicht der Art, Tag, nicht in der Zukunft), danach im selben Vorgang eingetragen (`recordLastDone`).
+export type LastDoneByDuty = Partial<Record<DutyKey, string>>
+export function lastDoneOfBody(body: Body, kind: EquipmentKind | null, today: string): LastDoneByDuty {
+  const raw = body.lastDone
+  if (raw === undefined || raw === null) return {}
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new DutySettingError(400, 'Die letzte Prüfung ist nicht lesbar. Bitte nennen Sie je Prüfung einen Tag.')
+  const out: LastDoneByDuty = {}
+  for (const [key, value] of Object.entries(raw)) {
+    const day = dayOf(value, 'Die letzte Prüfung')
+    if (day === null) continue
+    if (!isDutyKey(key) || (kind !== null && !kindSpec(kind).duties.includes(key))) {
+      throw new DutySettingError(400, 'Diese Prüfung gibt es bei dieser Art von Gerät nicht. Bitte wählen Sie den Tag bei einer Prüfung des Geräts.')
+    }
+    if (day > today) throw new DutySettingError(400, 'Die letzte Prüfung liegt in der Zukunft. Bitte tragen Sie den Tag ein, an dem sie stattfand.')
+    out[key] = day
+  }
+  return out
+}
+export async function recordLastDone(db: Executor, equipmentId: string, lastDone: LastDoneByDuty): Promise<void> {
+  for (const [dutyKey, lastDoneOn] of Object.entries(lastDone)) {
+    if (!lastDoneOn) continue
+    await db.insert(equipmentDutySettings).values({
+      equipmentId, dutyKey, intervalMonths: null, dueOverride: null, disabledReason: null, lastDoneOn, lastDueMonth: null, optimizationNeeded: null,
+    })
+  }
+}
 
 // Die Pflicht, wie `dutiesOf` sie mit dieser Einstellung rechnet (`assumeDone`: Bezugstag, wenn keiner bekannt ist).
 async function dutyWith(db: Executor, eq0: StoredEquipment, key: DutyKey, setting: EquipmentDutySetting, assumeDone: string | null): Promise<Duty | undefined> {

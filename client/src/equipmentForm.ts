@@ -4,9 +4,11 @@
 // shared/equipment.ts und shared/maintenance/catalog.ts; der Server prüft alles noch einmal.
 import {
   CONDITION_LABELS, EQUIPMENT_LABEL_MAX, EQUIPMENT_NOTE_MAX, EQUIPMENT_QUANTITY_MAX, EQUIPMENT_QUESTIONS, EQUIPMENT_TEXT_MAX,
-  FUEL_LABELS, OWNERSHIP_LABELS, RESPONSIBLE_LABELS, SMOKE_ALARM_MODE_LABELS, effectiveResponsible, endOf, isFullDay, isPartialDate, isRemoved, startOf,
+  FUEL_LABELS, OWNERSHIP_LABELS, RESPONSIBLE_LABELS, SMOKE_ALARM_MODE_LABELS, UNIT_COUNT_ANSWERS, effectiveResponsible, endOf, isFullDay, isPartialDate, isRemoved, startOf,
 } from '../../shared/equipment.ts'
-import { EQUIPMENT_KINDS, kindSpec } from '../../shared/maintenance/catalog.ts'
+import { EQUIPMENT_KINDS, kindSpec, type DutyKey } from '../../shared/maintenance/catalog.ts'
+import { dutiesOf } from '../../shared/maintenance/duties.ts'
+import { dutyDoneByWork } from '../../shared/works.ts'
 import type {
   Equipment, EquipmentAnswers, EquipmentCondition, EquipmentKind, EquipmentOwnership, EquipmentResponsible, PropertyKind,
   RentFeature, Tenancy, Unit,
@@ -31,15 +33,22 @@ const optionsOf = <T extends string>(labels: Readonly<Record<T, string>>): Optio
 export const OWNERSHIP_OPTIONS: readonly Option<EquipmentOwnership | ''>[] = [{ value: '', label: 'Nicht angegeben' }, ...optionsOf(OWNERSHIP_LABELS)]
 export const CONDITION_OPTIONS: readonly Option<EquipmentCondition | ''>[] = [{ value: '', label: 'Nicht angegeben' }, ...optionsOf(CONDITION_LABELS)]
 
-// Die Zuständigkeit: leer ist die Voreinstellung, deren Ergebnis die Auswahl nennt.
-export function responsibleOptions(form: Pick<EquipmentFormState, 'ownership'>, unitId: string | null, propertyKind: PropertyKind | null | undefined): readonly Option<EquipmentResponsible | ''>[] {
+// Die Zuständigkeit: leer ist die Voreinstellung, deren Ergebnis die Auswahl nennt. Dieselbe Angabe steht nicht noch
+// einmal ausdrücklich da (Praxisrunde A: „Vermieter (Vorgabe)“ neben „Vermieter“), außer sie ist so gespeichert.
+export function responsibleOptions(form: Pick<EquipmentFormState, 'ownership'> & Partial<Pick<EquipmentFormState, 'responsible'>>, unitId: string | null, propertyKind: PropertyKind | null | undefined): readonly Option<EquipmentResponsible | ''>[] {
   const fallback = effectiveResponsible({ responsible: null, ownership: form.ownership === '' ? null : form.ownership, unitId }, propertyKind)
-  return [{ value: '', label: `${fallback === 'community' ? 'Gemeinschaft' : RESPONSIBLE_LABELS[fallback]} (Vorgabe)` }, ...optionsOf(RESPONSIBLE_LABELS)]
+  const rest = optionsOf(RESPONSIBLE_LABELS).filter((o) => o.value !== fallback || form.responsible === fallback)
+  return [{ value: '', label: `${fallback === 'community' ? 'Gemeinschaft' : RESPONSIBLE_LABELS[fallback]} (Vorgabe)` }, ...rest]
 }
 
-// Die Antwort auf eine Frage als Auswahl; leer heißt „Weiß ich nicht“ (Entwurf 4.3). Zahlen sind ein Eingabefeld.
-export function answerOptions(question: keyof EquipmentAnswers): readonly Option<string>[] | null {
-  const unknown = { value: '', label: 'Weiß ich nicht' }
+// Die Antwort auf eine Frage als Auswahl; leer heißt „Weiß ich nicht“ (Entwurf 4.3). Zahlen sind ein Eingabefeld. Geben
+// die angelegten Wohnungen die Antwort (`UNIT_COUNT_ANSWERS`), nennt der leere Eintrag sie („Ja, laut 6 Wohnungen“).
+export function answerOptions(question: keyof EquipmentAnswers, stock?: { unitCount: number; propertyKind: PropertyKind | null | undefined }): readonly Option<string>[] | null {
+  const derive = question === 'buildingUnits6Plus' || question === 'buildingUnits3Plus' ? UNIT_COUNT_ANSWERS[question] : undefined
+  const derived = derive && stock && stock.propertyKind !== 'etw' && stock.unitCount > 0
+    ? `${derive(stock.unitCount) ? 'Ja' : 'Nein'}, laut ${stock.unitCount} ${stock.unitCount === 1 ? 'Wohnung' : 'Wohnungen'}`
+    : null
+  const unknown = { value: '', label: derived ?? 'Weiß ich nicht' }
   const spec = EQUIPMENT_QUESTIONS[question]
   if (spec.type === 'yesNo') return [unknown, { value: 'yes', label: 'Ja' }, { value: 'no', label: 'Nein' }]
   if (spec.type === 'fuel') return [unknown, ...optionsOf(FUEL_LABELS)]
@@ -47,10 +56,12 @@ export function answerOptions(question: keyof EquipmentAnswers): readonly Option
   return null
 }
 
-// Der Ort: das ganze Haus oder eine Wohnung des Objekts; der gespeicherte steht immer darin.
+// Der Ort: das ganze Haus oder eine Wohnung des Objekts; der gespeicherte steht immer darin. Bei einer
+// Eigentumswohnung ist „das Haus“ das Gemeinschaftseigentum (Praxisrunde A).
 export const HOUSE = ''
-export function placeOptions(units: readonly Unit[], current: string | null): readonly Option<string>[] {
-  const options = [{ value: HOUSE, label: 'Ganzes Haus' }, ...units.map((u) => ({ value: u.id, label: u.name }))]
+export const houseLabel = (propertyKind?: PropertyKind | null): string => propertyKind === 'etw' ? 'Gemeinschaftseigentum' : 'Ganzes Haus'
+export function placeOptions(units: readonly Unit[], current: string | null, propertyKind?: PropertyKind | null): readonly Option<string>[] {
+  const options = [{ value: HOUSE, label: houseLabel(propertyKind) }, ...units.map((u) => ({ value: u.id, label: u.name }))]
   return current === null || options.some((o) => o.value === current) ? options : [...options, { value: current, label: 'Andere Wohnung' }]
 }
 
@@ -100,13 +111,57 @@ export type EquipmentFormState = {
   note: string
   // Je Frage die Eingabe als Text; leer heißt „Weiß ich nicht“.
   answers: Partial<Record<keyof EquipmentAnswers, string>>
+  // Nur beim Anlegen (Praxisrunde A): je Pflicht der Tag der letzten Prüfung (JJJJ-MM-TT), leer heißt „weiß ich nicht“.
+  lastDone: Partial<Record<DutyKey, string>>
 }
 
 export function emptyEquipmentForm(place: 'unit' | 'property', kind?: EquipmentKind): EquipmentFormState {
   return {
     kind: kind ?? equipmentKindOptions(place)[0].value, label: '', quantity: '1', installedOn: '', removedOn: '', manufacturer: '', model: '',
-    condition: '', ownership: '', tenantTenancyId: '', tenantReimbursed: '', responsible: '', heatingPlantId: '', note: '', answers: {},
+    condition: '', ownership: '', tenantTenancyId: '', tenantReimbursed: '', responsible: '', heatingPlantId: '', note: '', answers: {}, lastDone: {},
   }
+}
+
+// Beim Anlegen je wiederkehrender Pflicht die Frage nach der letzten Prüfung (Praxisrunde A, Durchsicht M1): Ein Tag für
+// alle setzte mit der Wartung auch Abgasmessung und Kehren, mit der Zwischenprüfung die Hauptprüfung des Aufzugs. Gefragt
+// wird, was `dutiesOf` mit den bisherigen Angaben als wiederkehrend rechnet; nicht Informationen, einmalige Pflichten,
+// nicht Zutreffendes und kein Austausch (den setzt „Erneuern“). Hat die Art genau eine, bleibt es bei der allgemeinen
+// Frage. Der Server trägt nur ein, was genannt ist (recordLastDone in server/src/db/dutySettings.ts).
+export type LastDoneQuestion = { dutyKey: DutyKey; label: string }
+export type EquipmentStock = { unitCount: number; propertyKind: PropertyKind | null | undefined }
+const NO_STOCK: EquipmentStock = { unitCount: 0, propertyKind: null }
+export function lastDoneDuties(form: EquipmentFormState, stock: EquipmentStock = NO_STOCK): readonly LastDoneQuestion[] {
+  const eq: Equipment = {
+    id: '', propertyId: '', unitId: null, kind: form.kind, label: '', quantity: 1,
+    installedOn: form.installedOn.trim() === '' ? null : parsePartialDate(form.installedOn), answers: answersOfForm(form).answers as EquipmentAnswers,
+  }
+  const ctx = { property: { kind: stock.propertyKind ?? 'mfh', state: null }, unitCount: stock.unitCount > 0 ? stock.unitCount : null, done: {}, settings: {} }
+  const keys = dutiesOf(eq, ctx)
+    .filter((d) => d.rank !== 'info' && d.applies !== 'no' && (d.intervalMonths !== null || d.calendarYears) && dutyDoneByWork(d.dutyKey))
+    .map((d) => ({ dutyKey: d.dutyKey as DutyKey, title: d.title }))
+  return keys.length === 1
+    ? [{ dutyKey: keys[0].dutyKey, label: 'Wann zuletzt geprüft bzw. gewartet?' }]
+    : keys.map((k) => ({ dutyKey: k.dutyKey, label: `Zuletzt: ${k.title}` }))
+}
+
+// Die Antworten des Formulars als Werte; Unlesbares meldet `equipmentFormBody`, hier fällt es weg.
+function answersOfForm(form: EquipmentFormState): { answers: Record<string, boolean | number | string>; problems: Problem<EquipmentField>[] } {
+  const spec = kindSpec(form.kind)
+  const answers: Record<string, boolean | number | string> = {}
+  const problems: Problem<EquipmentField>[] = []
+  for (const q of spec.questions) {
+    const raw = (form.answers[q] ?? '').trim()
+    if (raw === '') continue
+    const type = EQUIPMENT_QUESTIONS[q].type
+    if (type === 'yesNo') answers[q] = raw === 'yes'
+    else if (type === 'count') {
+      const n = Number(raw.replace(/\./g, ''))
+      const max = EQUIPMENT_QUESTIONS[q].max ?? Number.MAX_SAFE_INTEGER
+      if (!Number.isInteger(n) || n < 1 || n > max) problems.push({ field: 'answers', short: 'Zahl ungültig', text: `${spec.label}: Die Antwort auf „${EQUIPMENT_QUESTIONS[q].text}“ ist eine ganze Zahl ab 1.` })
+      else answers[q] = n
+    } else answers[q] = raw
+  }
+  return { answers, problems }
 }
 
 const answerText = (v: unknown): string => (v === true ? 'yes' : v === false ? 'no' : v === null || v === undefined ? '' : String(v))
@@ -119,7 +174,7 @@ export function formFromEquipment(eq: Equipment): EquipmentFormState {
     installedOn: partialDateLabel(eq.installedOn), removedOn: partialDateLabel(eq.removedOn),
     manufacturer: eq.manufacturer ?? '', model: eq.model ?? '', condition: eq.condition ?? '', ownership: eq.ownership ?? '',
     tenantTenancyId: eq.tenantTenancyId ?? '', tenantReimbursed: eq.tenantReimbursed === true ? 'yes' : eq.tenantReimbursed === false ? 'no' : '',
-    responsible: eq.responsible ?? '', heatingPlantId: eq.heatingPlantId ?? '', note: eq.note ?? '', answers,
+    responsible: eq.responsible ?? '', heatingPlantId: eq.heatingPlantId ?? '', note: eq.note ?? '', answers, lastDone: {},
   }
 }
 
@@ -149,13 +204,16 @@ export type EquipmentBody = {
   heatingPlantId: string | null
   note: string | null
   answers: EquipmentAnswers
+  // Nur beim Anlegen gelesen; `PUT` übergeht es.
+  // Je Pflicht der Tag der letzten Prüfung; fehlt sie, ist er unbekannt.
+  lastDone: Partial<Record<DutyKey, string>>
 }
 
 const textOrNull = (s: string): string | null => (s.trim() === '' ? null : s.trim())
 
 // Der Rumpf für `POST`/`PUT /api/equipment`, ganz (auch Geleertes als null). Was nur bei „vom Mieter eingebaut“ gilt,
 // fällt sonst weg, wie beim Server.
-export function equipmentFormBody(form: EquipmentFormState): Checked<EquipmentBody, EquipmentField> {
+export function equipmentFormBody(form: EquipmentFormState, stock: EquipmentStock = NO_STOCK): Checked<EquipmentBody, EquipmentField> {
   const problems: Problem<EquipmentField>[] = []
   const spec = kindSpec(form.kind)
   const quantity = Number(form.quantity.trim())
@@ -177,20 +235,15 @@ export function equipmentFormBody(form: EquipmentFormState): Checked<EquipmentBo
   if (form.manufacturer.trim().length > EQUIPMENT_TEXT_MAX) problems.push({ field: 'manufacturer', short: 'Zu lang', text: `${spec.label}: Der Hersteller hat mehr als ${EQUIPMENT_TEXT_MAX} Zeichen.` })
   if (form.model.trim().length > EQUIPMENT_TEXT_MAX) problems.push({ field: 'model', short: 'Zu lang', text: `${spec.label}: Das Modell hat mehr als ${EQUIPMENT_TEXT_MAX} Zeichen.` })
   if (form.note.trim().length > EQUIPMENT_NOTE_MAX) problems.push({ field: 'note', short: 'Zu lang', text: `${spec.label}: Die Notiz hat mehr als ${EQUIPMENT_NOTE_MAX} Zeichen.` })
-  const answers: Record<string, boolean | number | string> = {}
-  for (const q of spec.questions) {
-    const raw = (form.answers[q] ?? '').trim()
-    if (raw === '') continue
-    const type = EQUIPMENT_QUESTIONS[q].type
-    if (type === 'yesNo') answers[q] = raw === 'yes'
-    else if (type === 'count') {
-      const n = Number(raw.replace(/\./g, ''))
-      const max = EQUIPMENT_QUESTIONS[q].max ?? Number.MAX_SAFE_INTEGER
-      if (!Number.isInteger(n) || n < 1 || n > max) problems.push({ field: 'answers', short: 'Zahl ungültig', text: `${spec.label}: Die Antwort auf „${EQUIPMENT_QUESTIONS[q].text}“ ist eine ganze Zahl ab 1.` })
-      else answers[q] = n
-    } else answers[q] = raw
-  }
+  const parsed = answersOfForm(form)
+  const answers = parsed.answers
+  problems.push(...parsed.problems)
   if (problems.length > 0) return { problems }
+  const lastDone: Partial<Record<DutyKey, string>> = {}
+  for (const q of lastDoneDuties(form, stock)) {
+    const day = form.lastDone[q.dutyKey] ?? ''
+    if (day !== '') lastDone[q.dutyKey] = day
+  }
   const tenant = form.ownership === 'tenant'
   return {
     body: {
@@ -202,6 +255,7 @@ export function equipmentFormBody(form: EquipmentFormState): Checked<EquipmentBo
       responsible: form.responsible === '' ? null : form.responsible,
       heatingPlantId: takesHeatingPlant(form.kind) && form.heatingPlantId !== '' ? form.heatingPlantId : null,
       note: textOrNull(form.note), answers: answers as EquipmentAnswers,
+      lastDone,
     },
   }
 }
@@ -246,7 +300,8 @@ export function renewBody(form: RenewForm, eq: Equipment): Checked<{ installedOn
 
 // ---------- Rauchwarnmelder für alle Wohnungen ----------
 
-export type SmokeAlarmsForm = { counts: Record<string, string>; installedOn: string; ownership: EquipmentOwnership | '' }
+// `lastDoneOn`: die letzte Inspektion; bei den Meldern ohne Ferninspektion die einzige wiederkehrende Pflicht.
+export type SmokeAlarmsForm = { counts: Record<string, string>; installedOn: string; ownership: EquipmentOwnership | ''; lastDoneOn: string }
 export type SmokeAlarmsField = 'counts' | 'installedOn'
 
 // Die Wohnungen für „Rauchwarnmelder für alle Wohnungen“ (Durchsicht K5): keine Zimmer einer Wohnung (die Melder hängen
@@ -258,9 +313,9 @@ export function smokeAlarmUnits(units: readonly Unit[], tenancies: readonly Tena
   return units.filter((u) => !u.parentUnitId && (u.areaM2 > 0 || inhabited(u)))
 }
 
-export const emptySmokeAlarmsForm = (): SmokeAlarmsForm => ({ counts: {}, installedOn: '', ownership: '' })
+export const emptySmokeAlarmsForm = (): SmokeAlarmsForm => ({ counts: {}, installedOn: '', ownership: '', lastDoneOn: '' })
 
-export function smokeAlarmsBody(form: SmokeAlarmsForm, units: readonly Unit[]): Checked<{ installedOn: string | null; ownership: EquipmentOwnership | null; units: { unitId: string; quantity: number }[] }, SmokeAlarmsField> {
+export function smokeAlarmsBody(form: SmokeAlarmsForm, units: readonly Unit[]): Checked<{ installedOn: string | null; ownership: EquipmentOwnership | null; lastDone: Partial<Record<DutyKey, string>>; units: { unitId: string; quantity: number }[] }, SmokeAlarmsField> {
   const problems: Problem<SmokeAlarmsField>[] = []
   const rows: { unitId: string; quantity: number }[] = []
   for (const u of units) {
@@ -274,7 +329,7 @@ export function smokeAlarmsBody(form: SmokeAlarmsForm, units: readonly Unit[]): 
   const installedOn = form.installedOn.trim() === '' ? null : parsePartialDate(form.installedOn)
   if (form.installedOn.trim() !== '' && installedOn === null) problems.push({ field: 'installedOn', short: 'Datum ungültig', text: 'Rauchwarnmelder: Für „Eingebaut seit“ ist ein Jahr (2018), ein Monat (03.2018) oder ein Tag nötig.' })
   if (problems.length > 0) return { problems }
-  return { body: { installedOn, ownership: form.ownership === '' ? null : form.ownership, units: rows } }
+  return { body: { installedOn, ownership: form.ownership === '' ? null : form.ownership, lastDone: form.lastDoneOn === '' ? {} : { 'smokeAlarm.inspection': form.lastDoneOn }, units: rows } }
 }
 
 // ---------- Die Seite ----------
@@ -298,11 +353,11 @@ export function historyOf(eq: Equipment, all: readonly Equipment[]): string | nu
 
 // Je Bereich eine Karte (Entwurf 10.2): „Ganzes Haus“, dann jede Wohnung in der Reihenfolge der Liste. Ausgebaute und
 // ersetzte Geräte nur mit `withRemoved`.
-export function equipmentAreas(all: readonly Equipment[], units: readonly Unit[], today: string, withRemoved: boolean): EquipmentArea[] {
+export function equipmentAreas(all: readonly Equipment[], units: readonly Unit[], today: string, withRemoved: boolean, propertyKind?: PropertyKind | null): EquipmentArea[] {
   const shown = all.filter((e) => withRemoved || !isRemoved(e, today))
   const rowsOf = (unitId: string | null) => shown.filter((e) => e.unitId === unitId).map((eq) => ({ eq, history: historyOf(eq, all) }))
   return [
-    { key: 'house', title: 'Ganzes Haus', unitId: null, rows: rowsOf(null) },
+    { key: 'house', title: houseLabel(propertyKind), unitId: null, rows: rowsOf(null) },
     ...units.map((u) => ({ key: u.id, title: u.areaM2 ? `${u.name} (${String(u.areaM2).replace('.', ',')} m²)` : u.name, unitId: u.id, rows: rowsOf(u.id) })),
   ]
 }

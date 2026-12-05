@@ -51,6 +51,24 @@ describe('Schaden: Formular', () => {
     // Am Haus darf jedes Mietverhältnis Verursacher sein (Durchsicht S3).
     expect(withDamagePlace(form, '', equipment, tenancies).tenancyId).toBe('t1')
   })
+
+  // Praxisrunde A (gleiche Regel wie Praxisprüfung #802, eine Umsetzung): Hat die Wohnung am Tag „bemerkt am“ genau ein Mietverhältnis, steht es vorgewählt.
+  it('wählt das einzige laufende Mietverhältnis der Wohnung vor', () => {
+    const tenancies = [
+      { id: 'alt', unitId: 'u1', start: '2015-01-01', end: '2020-12-31' },
+      { id: 't1', unitId: 'u1', start: '2021-01-01', end: null },
+      { id: 't2', unitId: 'u2', start: '2021-01-01', end: null },
+      { id: 't3', unitId: 'u2', start: '2022-01-01', end: null },
+    ]
+    const equipment = [{ id: 'e1', unitId: 'u1' }]
+    const fresh = damageFormOf(null, today)
+    expect(withDamagePlace(fresh, 'unit:u1', equipment, tenancies).tenancyId).toBe('t1')
+    expect(withDamagePlace(fresh, 'equipment:e1', equipment, tenancies).tenancyId).toBe('t1')
+    expect(withDamagePlace(fresh, 'unit:u2', equipment, tenancies).tenancyId).toBe('')
+    expect(withDamagePlace(fresh, '', equipment, tenancies).tenancyId).toBe('')
+    // Eine eigene Wahl bleibt.
+    expect(withDamagePlace({ ...fresh, place: 'unit:u1', tenancyId: 'alt' }, 'equipment:e1', equipment, tenancies).tenancyId).toBe('alt')
+  })
 })
 
 describe('Schaden: Auswahlfelder', () => {

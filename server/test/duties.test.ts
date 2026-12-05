@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import type { Equipment, EquipmentAnswers, EquipmentKind } from '../../shared/types.ts'
 import { dutiesOf, type Duty, type DutyContext } from '../../shared/maintenance/duties.ts'
 import { DUTY_SPECS, EQUIPMENT_KINDS, kindSpec } from '../../shared/maintenance/catalog.ts'
+import { deviceDative } from '../../shared/deviceKey.ts'
 import { LAW_PARAMS } from '../../shared/law/params.ts'
 
 const equipment = (kind: EquipmentKind, extra: Partial<Equipment> = {}): Equipment => ({
@@ -421,4 +422,60 @@ test('Katalog: jede Art einmal, unbekannte Art als Sonstiges, jede Pflicht mit R
   for (const k of EQUIPMENT_KINDS) for (const key of k.duties) assert.ok(Object.hasOwn(DUTY_SPECS, key), `${k.kind}: ${key}`)
   // Arten ohne Prüfung (Entwurf 4.2)
   for (const kind of ['bathroom', 'windows', 'doors', 'kitchen', 'flooring', 'roof', 'facade'] as const) assert.deepEqual(kindSpec(kind).duties, [], kind)
+})
+
+// ---------- Praxisrunde A: keine rote Wand nach dem Anlegen ----------
+
+test('Erstmessung: Einbau vor mehr als einem Jahr ohne Eintrag gilt als vermutlich erledigt (Auslegung); ohne Tag wie bisher', () => {
+  const today = '2026-12-05'
+  const old = duty(of('heating', { fuel: 'gas', nominalKw4Plus: true }, { installedOn: '2012' }, { today }), 'heating.firstMeasurement')
+  assert.equal(old.applies, 'no')
+  assert.match(old.note ?? '', /vermutlich/)
+  assert.match(old.note ?? '', /Auslegung/)
+  assert.equal(old.nextDue, null)
+  // Ohne Tag (Prüfung des eigenen Abstands, ältere Aufrufer) bleibt die Rechnung, wie sie war.
+  assert.equal(duty(of('heating', { fuel: 'gas', nominalKw4Plus: true }, { installedOn: '2012' }), 'heating.firstMeasurement').applies, 'yes')
+  // Binnen eines Jahres zählt die Frist weiter.
+  const fresh = duty(of('heating', { fuel: 'gas', nominalKw4Plus: true }, { installedOn: '2026-01-10' }, { today }), 'heating.firstMeasurement')
+  assert.equal(fresh.applies, 'yes')
+  assert.equal(fresh.nextDue, '2026-02-07')
+})
+
+test('wiederkehrende Prüfung ohne eingetragenes letztes Datum: `lastDoneMissing`, mit Datum nicht', () => {
+  const missing = duty(of('smokeAlarm', {}, { installedOn: '2017' }), 'smokeAlarm.inspection')
+  assert.equal(missing.lastDoneMissing, true)
+  const known = duty(of('smokeAlarm', {}, { installedOn: '2017' }, { done: { 'smokeAlarm.inspection': { on: '2026-03-01' } } }), 'smokeAlarm.inspection')
+  assert.equal(known.lastDoneMissing, false)
+  // Einmalige und rein informative Pflichten kennen kein „letztes Datum“.
+  assert.equal(duty(of('smokeAlarm', {}, { installedOn: '2017' }), 'smokeAlarm.replacement').lastDoneMissing, false)
+  assert.equal(duty(of('smokeAlarm', {}, { installedOn: '2017' }), 'smokeAlarm.law').lastDoneMissing, false)
+  // Ein Termin laut Bescheid ist ein Datum, kein fehlendes.
+  assert.equal(duty(of('smokeAlarm', {}, { installedOn: '2017' }, { settings: { 'smokeAlarm.inspection': { dueOverride: '2027-01-31' } } }), 'smokeAlarm.inspection').lastDoneMissing, false)
+})
+
+// Praxisrunde A: „Bad/Sanitär“, „Küche“ und „Feuerstätte/Ofen“ als Arten; keine neuen Pflichten, die Feuerstätte nur mit
+// Kehren und Feuerstättenschau aus dem Register.
+test('Arten Bad/Sanitär, Küche, Feuerstätte/Ofen ohne neue Pflichten', () => {
+  assert.equal(kindSpec('bathroom').label, 'Bad/Sanitär')
+  assert.equal(kindSpec('kitchen').label, 'Küche')
+  assert.equal(kindSpec('stove').label, 'Feuerstätte/Ofen')
+  assert.deepEqual(kindSpec('bathroom').duties, [])
+  assert.deepEqual(kindSpec('kitchen').duties, [])
+  assert.deepEqual(kindSpec('stove').duties, ['stove.chimney', 'stove.inspection'])
+  for (const k of ['bathroom', 'kitchen', 'stove'] as const) assert.ok(kindSpec(k).label.length <= 30)
+})
+
+test('Dativ der neuen Beschriftungen bleibt richtig', () => {
+  assert.equal(deviceDative('stove'), 'Feuerstätten/Öfen')
+  assert.equal(deviceDative('bathroom'), 'Bädern')
+})
+
+// Durchsicht M2: Ein Termin, der aus einer anderen eingetragenen Prüfung folgt, ist nicht „ohne Datum“. Die Zwischenprüfung
+// des Aufzugs rechnet von der Hauptprüfung; ist sie überfällig, steht sie nicht ruhig unter „Datum fehlt“.
+test('Aufzug: Zwischenprüfung aus der eingetragenen Hauptprüfung ist nicht lastDoneMissing', () => {
+  const d = duty(of('elevator', {}, { installedOn: '2010' }, { done: { 'elevator.main': { on: '2025-06-15' } }, today: '2026-12-05' }), 'elevator.interim')
+  assert.equal(d.lastDoneMissing, false)
+  assert.ok(d.nextDue !== null && d.nextDue < '2026-12-05', `Termin ${d.nextDue} sollte vorbei sein`)
+  // Ohne jede eingetragene Prüfung bleibt es „Datum fehlt“.
+  assert.equal(duty(of('elevator', {}, { installedOn: '2010' }, { today: '2026-12-05' }), 'elevator.interim').lastDoneMissing, true)
 })

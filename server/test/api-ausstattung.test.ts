@@ -32,7 +32,7 @@ test('Ausstattung: anlegen, lesen, Voreinstellungen und Prüfungen beim Anlegen'
   try {
     const { unit } = await stock(s)
     const bath = await post<Equipment>(s, '/api/equipment', { unitId: unit.id, kind: 'bathroom', label: '', quantity: 1, installedOn: '2019' })
-    assert.equal(bath.label, 'Bad', 'ohne Bezeichnung die der Art')
+    assert.equal(bath.label, 'Bad/Sanitär', 'ohne Bezeichnung die der Art')
     assert.equal(bath.installedOn, '2019')
     assert.equal(bath.unitId, unit.id)
     assert.ok(bath.propertyId)
@@ -237,6 +237,45 @@ test('Ausstattung: Rücksprung und Backup bringen den Stand zurück', async () =
     await restore(s, zip)
     assert.deepEqual((await list(s)).map((e) => e.id), [kept.id])
     assert.ok(item.id)
+  } finally {
+    s.stop()
+  }
+})
+
+// Praxisrunde A: Nach dem Anlegen stand jede Prüfung als „überfällig seit dem Einbau“ da. Beim Anlegen fragt das Fenster
+// je Pflicht nach der letzten Prüfung (`lastDone`, Pflicht je Datum); eingetragen wird nur, was genannt ist (Durchsicht M1:
+// ein Wartungsdatum setzte Abgasmessung und Kehren mit, eine Zwischenprüfung die Hauptprüfung des Aufzugs).
+test('Ausstattung: letzte Prüfung beim Anlegen gilt nur für die genannte Pflicht; unbekannt bleibt leer', async () => {
+  const s = await startServer()
+  try {
+    const { unit } = await stock(s)
+    const eg = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 50, participates: true })
+    const created = await post<Equipment[]>(s, '/api/equipment/smoke-alarms', {
+      installedOn: '2017', lastDone: { 'smokeAlarm.inspection': '2026-03-01' }, units: [{ unitId: unit.id, quantity: 3 }, { unitId: eg.id, quantity: 2 }],
+    })
+    type Item = { equipmentId: string | null, dutyKey: string, rank: string, lastDoneOn: string | null, lastDoneMissing: boolean }
+    const duties = await s.api<{ items: Item[] }>('/api/duties')
+    for (const e of created) {
+      const own = duties.items.filter((d) => d.equipmentId === e.id)
+      const inspection = own.find((d) => d.dutyKey === 'smokeAlarm.inspection')
+      assert.equal(inspection?.lastDoneOn, '2026-03-01')
+      assert.equal(inspection?.lastDoneMissing, false)
+      assert.ok(own.filter((d) => d.dutyKey !== 'smokeAlarm.inspection').every((d) => d.lastDoneOn === null), 'nur die genannte Pflicht')
+    }
+    const gas = await post<Equipment>(s, '/api/equipment', { unitId: unit.id, kind: 'gasHeater', quantity: 1, installedOn: '2012', answers: { fuel: 'gas' }, lastDone: { 'heating.maintenance': '2026-10-01' } })
+    const lift = await post<Equipment>(s, '/api/equipment', { unitId: null, kind: 'elevator', quantity: 1, installedOn: '2010', lastDone: { 'elevator.interim': '2026-06-01' } })
+    const heating = await post<Equipment>(s, '/api/equipment', { unitId: null, kind: 'heating', quantity: 1, installedOn: '2012', lastDone: {} })
+    const after = await s.api<{ items: Item[] }>('/api/duties')
+    const of = (e: Equipment, key: string) => after.items.find((d) => d.equipmentId === e.id && d.dutyKey === key)?.lastDoneOn
+    assert.equal(of(gas, 'heating.maintenance'), '2026-10-01')
+    assert.equal(of(gas, 'heating.measurement'), null, 'Wartung ist keine Abgasmessung')
+    assert.equal(of(gas, 'heating.chimney'), null, 'Wartung ist kein Kehren')
+    assert.equal(of(lift, 'elevator.interim'), '2026-06-01')
+    assert.equal(of(lift, 'elevator.main'), null, 'Zwischenprüfung ist keine Hauptprüfung')
+    assert.ok(after.items.filter((d) => d.equipmentId === heating.id).every((d) => d.lastDoneOn === null))
+    await refused(await send(s, 'POST', '/api/equipment', { unitId: null, kind: 'heating', quantity: 1, lastDone: { 'heating.maintenance': '2099-01-01' } }), 400, /Zukunft/)
+    await refused(await send(s, 'POST', '/api/equipment', { unitId: null, kind: 'heating', quantity: 1, lastDone: { 'elevator.main': '2026-01-01' } }), 400, /Prüfung/)
+    assert.equal((await list(s)).filter((e) => e.kind === 'heating').length, 1, 'abgelehnt heißt nichts angelegt')
   } finally {
     s.stop()
   }

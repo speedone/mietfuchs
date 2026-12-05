@@ -17,6 +17,8 @@ import type { NavTarget } from './nav'
 import type { PeriodKey, UpcomingDeadline, UpcomingDeadlines } from './types'
 import { SENT_AT_TARGET } from './jumpTargets'
 import { dutyLevelAt } from './dutyView'
+import { dutyDoneByWork } from '../../shared/works.ts'
+import { dutyBundleCount, dutyBundleKey, type DutyItem } from '../../shared/dutyBundle.ts'
 
 // `overdue`: die Frist ist abgelaufen; `open`: zu erledigen; `info`: nur zur Kenntnis (Einwendungsfrist der Mieter,
 // Staffelstufe, mögliche Mieterhöhung, verstrichene Klagefrist).
@@ -25,7 +27,8 @@ const LEVEL_TEXT: Record<UpcomingLevel, string> = { overdue: 'abgelaufen', open:
 
 // `period`: erst in diesen Zeitraum wechseln, dann springen (die Abrechnung gehört zu ihrem Zeitraum).
 export type UpcomingAction = { label: string; tab: NavTarget; focus?: JumpTarget; period?: PeriodKey }
-export type UpcomingRow = { id: string; level: UpcomingLevel; levelText: string; title: string; when: string; detail: string; action: UpcomingAction }
+// `done`: „Erledigt eintragen“ einer Prüfung (Praxisrunde A), öffnet die Arbeit vorbelegt.
+export type UpcomingRow = { id: string; level: UpcomingLevel; levelText: string; title: string; when: string; detail: string; action: UpcomingAction; done?: UpcomingAction }
 
 const dayNumber = (iso: string): number => {
   const [y, m, d] = iso.split('-').map(Number)
@@ -161,7 +164,9 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
       const word = item.rank === 'dutyNoInterval' ? 'empfohlen' : 'fällig'
       const done = item.byCommunity
         ? ' Die Prüfung beauftragt die Gemeinschaft der Eigentümer; fordern Sie den Nachweis bei der Verwaltung an. Mietfuchs erinnert drei Monate nach dem Termin an den Nachweis der Gemeinschaft.'
-        : ' Ist sie erledigt, tragen Sie den Tag unter „Prüfungen“ ein; der nächste Termin rechnet sich daraus.'
+        : !dutyDoneByWork(item.dutyId)
+          ? ' Sind die Geräte ersetzt, wählen Sie unter „Ausstattung & Wartung“ an der Zeile „Erneuern“.'
+          : ' Ist sie erledigt, tragen Sie es mit „Erledigt eintragen“ ein; der nächste Termin rechnet sich daraus.'
       return row(level, {
         title: `${item.title}, ${item.equipmentLabel}${where}`,
         when: item.byCommunity
@@ -169,6 +174,17 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
           : overdue ? `seit ${date} ${word}` : `${word} am ${date} (${dueText(item.date, today)})`,
         detail: `${basis}${done}`,
         action: { label: 'Prüfung öffnen', tab: 'wartung', focus: { kind: 'duty', id: item.dutyId } },
+        ...(item.byCommunity || !dutyDoneByWork(item.dutyId) ? {} : { done: doneAction([item.dutyId]) }),
+      })
+    }
+    case 'dutiesMissingDate': {
+      // Durchsicht S1: kein Termin und keine Frist, nur die Bitte um das Datum; die Zeile verschwindet mit dem letzten.
+      const n = item.count === 1 ? '1 gesetzliche Prüfung' : `${item.count} gesetzliche Prüfungen`
+      return row('info', {
+        title: `${n} ohne Datum der letzten Prüfung`,
+        when: 'Datum fehlt',
+        detail: 'Mietfuchs kennt den Tag der letzten Prüfung nicht und nennt deshalb keinen Termin. Tragen Sie ihn im Reiter „Prüfungen“ mit „Erledigt eintragen“ ein, dann rechnet Mietfuchs den nächsten Termin und erinnert daran.',
+        action: { label: 'Prüfungen öffnen', tab: 'wartung', focus: { kind: 'duties', group: 'missingDate' } },
       })
     }
     case 'custom': {
@@ -187,14 +203,42 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
 // Das Seitenfenster „Mieterhöhung“ des Mietverhältnisses in den Stammdaten.
 const rentIncreaseAction = (label: string, tenancyId: string): UpcomingAction => ({ label, tab: 'stammdaten', focus: { kind: 'rentIncrease', tenancyId } })
 
-// Die Zeilen in der Reihenfolge des Servers (nach Tag).
+const doneAction = (ids: string[]): UpcomingAction => ({ label: 'Erledigt eintragen', tab: 'wartung', focus: { kind: 'dutyDone', ids } })
+
+// Die Zeilen in der Reihenfolge des Servers (nach Tag). Prüfungen gleicher Pflicht und Art mit gleichem Tag und gleicher
+// Stufe stehen in einer Zeile (Praxisrunde A: sechsmal dieselbe Prüfung bei sechs Wohnungen), an der Stelle der ersten.
 export function upcomingRows(list: UpcomingDeadlines): UpcomingRow[] {
-  return list.items.map((item) => rowOf(item, list.today))
+  return upcomingEntries(list).map((e) => e.row)
+}
+
+// Jede Zeile mit dem Eintrag, für den sie steht (bei einer Zusammenfassung der erste). Die Übersicht über alle Objekte
+// ordnet nach Tag und Art des Eintrags; nach Stelle gepaart verrutschte das, sobald Prüfungen zusammengefasst waren.
+export function upcomingEntries(list: UpcomingDeadlines): { row: UpcomingRow; item: UpcomingDeadline }[] {
+  const bundles = new Map<string, DutyItem[]>()
+  const keyOf = dutyBundleKey
+  for (const item of list.items) if (item.kind === 'duty') bundles.set(keyOf(item), [...(bundles.get(keyOf(item)) ?? []), item])
+  const rows: { row: UpcomingRow; item: UpcomingDeadline }[] = []
+  for (const item of list.items) {
+    if (item.kind !== 'duty') { rows.push({ row: rowOf(item, list.today), item }); continue }
+    const group = bundles.get(keyOf(item)) ?? [item]
+    if (group.length === 1) { rows.push({ row: rowOf(item, list.today), item }); continue }
+    if (group[0] !== item) continue
+    const first = rowOf({ ...item, unitName: null }, list.today)
+    const count = dutyBundleCount(group)
+    rows.push({ item, row: {
+      ...first,
+      id: `bundle:${item.id}`,
+      title: `${item.title}, ${item.equipmentLabel}: ${count}`,
+      action: { label: 'Prüfungen öffnen', tab: 'wartung', focus: { kind: 'duties' } },
+      ...(item.byCommunity || !dutyDoneByWork(item.dutyId) ? {} : { done: doneAction(group.map((d) => d.dutyId)) }),
+    } })
+  }
+  return rows
 }
 
 // Der erste Satz der Karte „Demnächst fällig“: Prüfungen und eigene Termine nennt er nur, wenn welche dastehen
 // (Durchsicht K3); wer keine Ausstattung erfasst hat, liest den Satz von vorher.
 export function upcomingIntro(rows: readonly Pick<UpcomingRow, 'id'>[], until: string): string {
-  const maintenance = rows.some((r) => r.id.startsWith('duty:') || r.id.startsWith('custom:'))
+  const maintenance = rows.some((r) => r.id.startsWith('duty:') || r.id.startsWith('bundle:') || r.id.startsWith('custom:') || r.id === 'dutiesMissingDate')
   return `Abgelaufenes und was bis zum ${fmtDate(until)} endet, Eichfristen ein Jahr vorher${maintenance ? ', dazu Prüfungen und eigene Termine' : ''}.`
 }

@@ -3026,6 +3026,22 @@ export const workCostItems = sqliteTable(
   ],
 )
 
+// Sammelerledigung (Praxisrunde A, #801, Schritt 0123): Eine Prüfung oder Wartung am Haus erledigt `works.duty_key` für
+// jedes Gerät dieser Liste (die Wartungsfirma prüft alle Rauchwarnmelder an einem Tag). Eine Arbeit an einem einzelnen
+// Gerät nennt es weiter in `works.equipment_id` und hat hier keine Zeile. Beide Seiten CASCADE: Ein gelöschtes Gerät
+// fällt aus der Arbeit, die Arbeit bleibt. Gerät und Arbeit im selben Objekt prüft db/works.ts (`workViolations`).
+export const workEquipment = sqliteTable(
+  'work_equipment',
+  {
+    workId: text('work_id').notNull().references(() => works.id, { onDelete: 'cascade' }),
+    equipmentId: text('equipment_id').notNull().references(() => equipment.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workId, t.equipmentId] }),
+    index('work_equipment_equipment_idx').on(t.equipmentId),
+  ],
+)
+
 // ---------- Schäden (#801, PR 7) ----------
 
 export const DAMAGE_CAUSE_VALUES = exactly<DamageCause>()(['wear', 'tenant', 'thirdParty', 'chance', 'unknown'] as const)
