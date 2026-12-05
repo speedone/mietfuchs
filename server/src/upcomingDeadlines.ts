@@ -135,7 +135,8 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
   }
 
   // Eichfrist
-  const calibrationUntil = shiftMonths(today, CALIBRATION_LEAD_MONTHS)
+  const lead = shiftMonths(today, CALIBRATION_LEAD_MONTHS)
+  const calibrationUntil = calendar && compareText(until, lead) > 0 ? until : lead
   const graceFrom = shiftMonths(today, -CALIBRATION_GRACE_MONTHS)
   for (const m of input.meters) {
     if (m.calibratedUntil === null || m.calibratedUntil === undefined) continue
@@ -149,7 +150,7 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
   }
 
   rentItems(input, today, until, items)
-  dutyItems(input.duties ?? [], today, until, items)
+  dutyItems(input.duties ?? [], today, until, calendar, items)
   reminderItems(input, until, items)
 
   items.sort((a, b) => compareText(a.date, b.date) || compareText(a.kind, b.kind) || compareText(a.id, b.id))
@@ -220,12 +221,14 @@ export const COMMUNITY_PROOF_MONTHS = 3
 // liegt; keine bloße Information (Feuerstättenschau, Landesrecht der Rauchwarnmelder). Die Eichfrist eines Zählers steht
 // schon als `calibration` da (Entwurf E14) und kommt hier nicht noch einmal. Überfälliges ohne Fenster nach hinten:
 // Eine Pflicht erledigt sich nicht von selbst.
-function dutyItems(duties: readonly DutyListItem[], today: string, until: string, items: UpcomingDeadline[]): void {
+// Im Kalender steht die Pflicht der Gemeinschaft schon vorher an ihrem Tag (Termin + 3 Monate), sofern er im Fenster liegt
+// (Durchsicht S1): Ein Kalender zeigt Künftiges, das Cockpit nur, was jetzt zu tun ist.
+function dutyItems(duties: readonly DutyListItem[], today: string, until: string, calendar: boolean, items: UpcomingDeadline[]): void {
   for (const d of duties) {
     if (d.equipmentId === null || d.applies !== 'yes' || d.nextDue === null || d.rank === 'info' || d.responsible === 'tenant') continue
     const byCommunity = d.responsible === 'community'
     const date = byCommunity ? shiftMonths(d.nextDue, COMMUNITY_PROOF_MONTHS) : d.nextDue
-    if (byCommunity ? compareText(date, today) >= 0 : compareText(date, until) > 0) continue
+    if (byCommunity && !calendar ? compareText(date, today) >= 0 : compareText(date, until) > 0) continue
     items.push({
       kind: 'duty', id: `duty:${d.id}`, date, dutyId: d.id, equipmentId: d.equipmentId, equipmentLabel: d.equipmentLabel, unitName: d.unitName,
       title: d.title, rank: d.rank, latest: d.latestDue, byCommunity, norm: d.norm,
