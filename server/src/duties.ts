@@ -22,6 +22,8 @@ export type DutyListInput = {
   meters: readonly Pick<Meter, 'id' | 'name' | 'type' | 'unitId' | 'calibratedUntil'>[]
   // Erledigte Prüfungen und Wartungen aus den Arbeiten (#801, PR 5, Entwurf 6.4), die jüngste je Gerät und Pflicht.
   worksDone?: readonly WorkDone[]
+  // Heute, für „Erstmessung vermutlich erledigt“ (Praxisrunde A); ohne Angabe wie vorher.
+  today?: string | null
 }
 
 export type WorkDone = { equipmentId: string; dutyKey: string; doneOn: string }
@@ -64,7 +66,7 @@ export function propertyDuties(input: DutyListInput): DutyListItem[] {
     const own = input.settings.filter((s) => s.equipmentId === eq.id)
     const inputs = dutyInputsOf(own)
     const done = mergeDone(inputs.done, (input.worksDone ?? []).filter((w) => w.equipmentId === eq.id))
-    for (const d of dutiesOf(eq, { property: input.property, unitCount, done, settings: inputs.settings })) {
+    for (const d of dutiesOf(eq, { property: input.property, unitCount, done, settings: inputs.settings, today: input.today ?? null })) {
       rows.push({
         ...d,
         equipmentLabel: eq.label,
@@ -95,6 +97,7 @@ export function propertyDuties(input: DutyListInput): DutyListItem[] {
       responsible: 'landlord',
       costCategory: null,
       note: null,
+      lastDoneMissing: false,
       equipmentLabel: m.name,
       kindLabel: 'Zähler',
       unitId: m.unitId ?? null,

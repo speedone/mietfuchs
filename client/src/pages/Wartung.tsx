@@ -41,7 +41,7 @@ import type { JumpTarget } from '../focus'
 import { workInvoiceStart, type WorkInvoiceStart } from '../workInvoice'
 import type { Tab } from '../nav'
 import { placeOfDamage } from '../damageForm'
-import type { WorkPreset } from '../workForm'
+import { workPresetForDuties, type WorkPreset } from '../workForm'
 import WartungArbeiten from './WartungArbeiten'
 import WartungKosten from './WartungKosten'
 import WartungPruefungen, { type WartungFocus } from './WartungPruefungen'
@@ -192,6 +192,8 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const workForDuty = (item: DutyListItem) => {
     if (item.equipmentId) setEditing({ kind: 'work', work: null, preset: { place: `equipment:${item.equipmentId}`, dutyKey: item.dutyKey } })
   }
+  // „Erledigt eintragen“: Art, Pflicht, Gerät(e) und heute vorbelegt (Praxisrunde A).
+  const doneForDuties = (items: DutyListItem[]) => setEditing({ kind: 'work', work: null, preset: workPresetForDuties(items, all) })
   const documentForDuty = (item: DutyListItem) => {
     if (item.equipmentId) setEditing({ kind: 'document', subject: `e:${item.equipmentId}`, duty: true })
   }
@@ -230,7 +232,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       </div>
       <div role="tabpanel" id="wartung-pruefungen" aria-labelledby="wartung-tab-pruefungen" hidden={view !== 'pruefungen'} tabIndex={0}>
         <WartungPruefungen propertyId={propertyId} units={ownUnits} equipment={all} multipleProperties={multipleProperties}
-          stamp={stamp} focus={jump} onFocusDone={jumpDone} onWork={workForDuty} onDocument={documentForDuty} />
+          stamp={stamp} focus={jump} onFocusDone={jumpDone} onWork={workForDuty} onDocument={documentForDuty} onDone={doneForDuties} />
       </div>
       <div role="tabpanel" id="wartung-arbeiten" aria-labelledby="wartung-tab-arbeiten" hidden={view !== 'arbeiten'} tabIndex={0}>
         <LoadGate state={state} retry={retry} what="die Arbeiten">

@@ -422,3 +422,32 @@ test('Katalog: jede Art einmal, unbekannte Art als Sonstiges, jede Pflicht mit R
   // Arten ohne Prüfung (Entwurf 4.2)
   for (const kind of ['bathroom', 'windows', 'doors', 'kitchen', 'flooring', 'roof', 'facade'] as const) assert.deepEqual(kindSpec(kind).duties, [], kind)
 })
+
+// ---------- Praxisrunde A: keine rote Wand nach dem Anlegen ----------
+
+test('Erstmessung: Einbau vor mehr als einem Jahr ohne Eintrag gilt als vermutlich erledigt (Auslegung); ohne Tag wie bisher', () => {
+  const today = '2026-12-05'
+  const old = duty(of('heating', { fuel: 'gas', nominalKw4Plus: true }, { installedOn: '2012' }, { today }), 'heating.firstMeasurement')
+  assert.equal(old.applies, 'no')
+  assert.match(old.note ?? '', /vermutlich/)
+  assert.match(old.note ?? '', /Auslegung/)
+  assert.equal(old.nextDue, null)
+  // Ohne Tag (Prüfung des eigenen Abstands, ältere Aufrufer) bleibt die Rechnung, wie sie war.
+  assert.equal(duty(of('heating', { fuel: 'gas', nominalKw4Plus: true }, { installedOn: '2012' }), 'heating.firstMeasurement').applies, 'yes')
+  // Binnen eines Jahres zählt die Frist weiter.
+  const fresh = duty(of('heating', { fuel: 'gas', nominalKw4Plus: true }, { installedOn: '2026-01-10' }, { today }), 'heating.firstMeasurement')
+  assert.equal(fresh.applies, 'yes')
+  assert.equal(fresh.nextDue, '2026-02-07')
+})
+
+test('wiederkehrende Prüfung ohne eingetragenes letztes Datum: `lastDoneMissing`, mit Datum nicht', () => {
+  const missing = duty(of('smokeAlarm', {}, { installedOn: '2017' }), 'smokeAlarm.inspection')
+  assert.equal(missing.lastDoneMissing, true)
+  const known = duty(of('smokeAlarm', {}, { installedOn: '2017' }, { done: { 'smokeAlarm.inspection': { on: '2026-03-01' } } }), 'smokeAlarm.inspection')
+  assert.equal(known.lastDoneMissing, false)
+  // Einmalige und rein informative Pflichten kennen kein „letztes Datum“.
+  assert.equal(duty(of('smokeAlarm', {}, { installedOn: '2017' }), 'smokeAlarm.replacement').lastDoneMissing, false)
+  assert.equal(duty(of('smokeAlarm', {}, { installedOn: '2017' }), 'smokeAlarm.law').lastDoneMissing, false)
+  // Ein Termin laut Bescheid ist ein Datum, kein fehlendes.
+  assert.equal(duty(of('smokeAlarm', {}, { installedOn: '2017' }, { settings: { 'smokeAlarm.inspection': { dueOverride: '2027-01-31' } } }), 'smokeAlarm.inspection').lastDoneMissing, false)
+})

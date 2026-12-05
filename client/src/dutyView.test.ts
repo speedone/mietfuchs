@@ -10,7 +10,7 @@ const today = '2026-12-05'
 const item = (over: Partial<DutyListItem> = {}): DutyListItem => ({
   id: 'e1:smokeAlarm.law', equipmentId: 'e1', dutyKey: 'smokeAlarm.law', title: 'Betriebsbereitschaft der Rauchwarnmelder', rank: 'due',
   lawParam: 'x', applies: 'yes', intervalMonths: 12, calendarYears: false, lastDoneOn: '2026-01-10', nextDue: '2027-01-10', latestDue: null,
-  responsible: 'landlord', costCategory: null, note: null, equipmentLabel: 'Rauchwarnmelder', kindLabel: 'Rauchwarnmelder', unitId: 'u1',
+  responsible: 'landlord', costCategory: null, note: null, lastDoneMissing: false, equipmentLabel: 'Rauchwarnmelder', kindLabel: 'Rauchwarnmelder', unitId: 'u1',
   unitName: 'EG', meterId: null, norm: '§ 47 Abs. 4 LBO', setting: null, ...over,
 })
 
@@ -37,7 +37,7 @@ test('Empfehlung: zur Information mit ausdrücklichem Satz, erst nach dem späte
   expect([over.group, over.level]).toEqual(['overdue', 'open'])
   // vor dem spätesten Tag nicht überfällig
   const grace = dutyRow(item({ rank: 'recommended', nextDue: '2026-11-01', latestDue: '2027-02-01' }), today)
-  expect(grace.group).toBe('soon')
+  expect(grace.group).toBe('advice')
 })
 
 test('Information, offene Frage, Gemeinschaft und ausgeschaltet stehen ohne Farbe in eigenen Gruppen', () => {
@@ -133,4 +133,51 @@ test('Pflicht beim Mieter: eigene Gruppe, nie rot', () => {
   expect(groups.map((g) => [g.key, g.title])).toEqual([['tenant', 'Durch den Mieter']])
   expect(groups[0]?.rows[0]?.level).toBe('neutral')
   expect(groups[0]?.rows[0]?.note).toMatch(/Zuständig: Mieter/)
+})
+
+// ---------- Praxisrunde A ----------
+
+test('Datum der letzten Prüfung fehlt: ruhige eigene Gruppe statt „überfällig seit …“; mit Datum wie bisher', () => {
+  const missing = dutyRow(item({ rank: 'recommended', lastDoneOn: null, lastDoneMissing: true, nextDue: '2018-01-01', latestDue: '2018-04-01' }), today)
+  expect(missing.group).toBe('missingDate')
+  expect(missing.level).toBe('neutral')
+  expect(missing.when).not.toMatch(/seit/)
+  expect(missing.when).toMatch(/Datum der letzten Prüfung fehlt/)
+  expect(missing.note).toMatch(/Erledigt eintragen/)
+  const groups = dutyGroups([item({ id: 'm', lastDoneOn: null, lastDoneMissing: true, nextDue: '2018-01-01' })], today)
+  expect(groups.map((g) => g.title)).toEqual(['Datum der letzten Prüfung fehlt'])
+  // Liegt der Termin vom Einbau noch vor uns, bleibt er ein Termin.
+  expect(dutyRow(item({ lastDoneOn: null, lastDoneMissing: true, nextDue: '2027-01-10' }), today).group).toBe('soon')
+})
+
+test('Eigentumswohnung: Gemeinschaftseigentum unter „Durch die Gemeinschaft“, auch bei offener Frage', () => {
+  const row = dutyRow(item({ applies: 'unknown', responsible: 'community', title: 'Abgasmessung' }), today)
+  expect(row.group).toBe('community')
+})
+
+test('„zur Information“ steht nicht unter „Jetzt oder in den nächsten 90 Tagen“', () => {
+  const groups = dutyGroups([
+    item({ id: 'r', rank: 'recommended', nextDue: '2027-01-01', latestDue: '2027-07-01' }),
+    item({ id: 'd', rank: 'due', nextDue: '2027-01-10' }),
+  ], today)
+  const soon = groups.find((g) => g.key === 'soon')
+  expect(soon?.rows.map((r) => r.id)).toEqual(['d'])
+  expect(soon?.rows.every((r) => r.level !== 'info')).toBe(true)
+  expect(groups.find((g) => g.rows.some((r) => r.id === 'r'))?.title).toBe('Empfohlen in den nächsten 90 Tagen')
+})
+
+test('Zusammenfassung im Reiter: eine Zeile je Pflicht, Art und Termin, die Wohnungen darunter', () => {
+  const six = ['EG links', 'EG rechts', '1. OG links', '1. OG rechts', '2. OG links', '2. OG rechts'].map((name, i) =>
+    item({ id: `a${i}:smokeAlarm.law`, equipmentId: `a${i}`, unitId: `u${i}`, unitName: name }))
+  const heating = item({ id: 'h:heating.maintenance', equipmentId: 'h', dutyKey: 'heating.maintenance', title: 'Wartung', kindLabel: 'Heizung', equipmentLabel: 'Heizung', unitId: null, unitName: null })
+  const [group] = dutyGroups([...six, heating], today)
+  expect(group?.rows.length).toBe(7)
+  expect(group?.bundles.map((b) => [b.title, b.where, b.rows.length])).toEqual([
+    ['Betriebsbereitschaft der Rauchwarnmelder', 'Rauchwarnmelder: 6 Wohnungen', 6],
+    ['Wartung', 'Heizung', 1],
+  ])
+  expect(group?.bundles[0]?.when).toBe('fällig am 10.01.2027, jährlich, zuletzt 10.01.2026')
+  // Anderer Termin, eigene Zeile.
+  const split = dutyGroups([...six.slice(0, 2), item({ id: 'x', equipmentId: 'x', unitName: 'DG', nextDue: '2027-02-01' })], today)
+  expect(split[0]?.bundles.map((b) => b.rows.length)).toEqual([2, 1])
 })

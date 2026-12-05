@@ -11,6 +11,11 @@
 // - **Ausgebaut**: keine Pflicht mehr.
 // - **Fehlt eine Antwort**, trifft die Pflicht „vielleicht“ zu (`applies: 'unknown'`), nie „fällig“.
 // - „fällig“ (`due`) und „Pflicht ohne Abstand“ nur mit einer Quelle vom Rang Gesetz (duties.test.ts).
+// - **Letztes Datum fehlt** (Praxisrunde A): Eine wiederkehrende Pflicht ohne eingetragene Prüfung rechnet vom Einbau;
+//   `lastDoneMissing` sagt es, damit die Oberfläche einen Termin in der Vergangenheit nicht „überfällig“ nennt,
+//   sondern nach dem Datum fragt.
+// - **Erstmessung nach mehr als einem Jahr** (`today` im Kontext): ohne Eintrag „vermutlich erledigt“ (Auslegung; das
+//   Register kennt für § 14 Abs. 2 1. BImSchV nur die Frist, keine spätere Pflicht und keine Rechtsfolge).
 import { effectiveResponsible } from '../equipment.ts'
 import type { Equipment, EquipmentDutySetting, EquipmentResponsible, FederalState, PropertyKind } from '../types.ts'
 import { dayAfter, LAW_AS_OF, monthEnd, monthStart, partialDayEnd, partialDayStart, shiftMonths, shiftWeeks, shiftYears, valueAt, yearEnd, yearOf, type LawParam } from '../law/register.ts'
@@ -49,6 +54,8 @@ export type Duty = {
   costCategory: string | null
   // Satz zur Pflicht (einmalig erledigt, laut Feuerstättenbescheid prüfen, Land der Bauordnung …)
   note: string | null
+  // Wiederkehrend, aber kein Datum der letzten Prüfung eingetragen: Der Termin rechnet vom Einbau (Praxisrunde A).
+  lastDoneMissing: boolean
 }
 
 // Eine Zeile der Liste „Prüfungen“ (PR 4, GET /api/duties, server/src/duties.ts): die Pflicht mit dem, was die Zeile
@@ -78,6 +85,8 @@ export type DutyContext = {
   readonly unitCount: number | null
   readonly done: Readonly<Record<string, DutyDone>>
   readonly settings: Readonly<Record<string, DutySetting>>
+  // Heute (JJJJ-MM-TT), nur für „Erstmessung vermutlich erledigt“; ohne Angabe wie vorher.
+  readonly today?: string | null
 }
 
 type Calc = {
@@ -101,6 +110,7 @@ const value = <T extends LawValue>(param: LawParam<T>, date: string | null): T =
 const plus = (base: string | null, months: number | null): string | null => (base === null || months === null ? null : shiftMonths(base, months))
 
 const ONCE_DONE = 'Einmalige Pflicht, erledigt.'
+const FIRST_PROBABLY_DONE = 'Einbau vor mehr als einem Jahr: vermutlich bei der Inbetriebnahme erledigt (Auslegung von Mietfuchs). Tragen Sie die Messung ein, wenn Sie das Protokoll haben.'
 
 export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
   if (eq.removedOn) return []
@@ -196,6 +206,7 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
         if (installed === null) return none('due', 'unknown')
         const v = value(bimschvFirstMeasurement, installed)
         if (installedLast !== null && installedLast < v.builtFrom) return none('due', 'no')
+        if (ctx.today && installedLast !== null && installedLast < shiftYears(ctx.today, -1)) return none('due', 'no', FIRST_PROBABLY_DONE)
         // Ohne Leistungsgrenze und auch beim Brennwertgerät (§ 14 Abs. 2 mit § 6 Abs. 1, § 4 Abs. 1); offen nur, ob
         // überhaupt eine Feuerung.
         const applies = all(fuel === null ? 'unknown' : 'yes', installed < v.builtFrom ? 'unknown' : 'yes')
@@ -381,6 +392,7 @@ export function dutiesOf(eq: Equipment, ctx: DutyContext): Duty[] {
       responsible,
       costCategory: spec.costCategory,
       note: disabled ? disabled : c.note,
+      lastDoneMissing: applies !== 'no' && override === null && lastDone(key) === null && nextDue !== null && (c.intervalMonths !== null || c.calendarYears),
     }
   })
 }

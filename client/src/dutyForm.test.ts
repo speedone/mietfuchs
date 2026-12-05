@@ -11,7 +11,7 @@ const today = '2026-12-05'
 const item = (over: Partial<DutyListItem> = {}): DutyListItem => ({
   id: 'e1:elevator.main', equipmentId: 'e1', dutyKey: 'elevator.main', title: 'Hauptprüfung des Aufzugs', rank: 'due', lawParam: 'x',
   applies: 'yes', intervalMonths: 24, calendarYears: false, lastDoneOn: null, nextDue: null, latestDue: null, responsible: 'landlord',
-  costCategory: null, note: null, equipmentLabel: 'Aufzug', kindLabel: 'Aufzug', unitId: null, unitName: null, meterId: null,
+  costCategory: null, note: null, lastDoneMissing: false, equipmentLabel: 'Aufzug', kindLabel: 'Aufzug', unitId: null, unitName: null, meterId: null,
   norm: '§ 16 BetrSichV', setting: null, ...over,
 })
 

@@ -129,6 +129,14 @@ test('Demnächst fällig: Prüfung außerhalb des Fensters nicht, mit `horizonDa
   assert.equal(far.until, '2028-12-04')
 })
 
+// Praxisrunde A: Nach dem Anlegen stand jede Prüfung ohne eingetragenes Datum als „überfällig seit …“ im Cockpit.
+test('Demnächst fällig: ohne Datum der letzten Prüfung kein überfälliger Eintrag; mit Datum wie bisher', () => {
+  const unknown = smoke({ installedOn: '2017' })
+  assert.equal(only(upcomingDeadlines(upcoming({ duties: unknown }), '2026-12-05').items, 'duty').some((i) => i.kind === 'duty' && i.dutyId === 'e1:smokeAlarm.inspection'), false)
+  const known = propertyDuties(listInput({ equipment: [eq({ installedOn: '2017' })], settings: [{ equipmentId: 'e1', dutyKey: 'smokeAlarm.inspection', lastDoneOn: '2025-11-01' }] }))
+  assert.ok(only(upcomingDeadlines(upcoming({ duties: known }), '2026-12-05').items, 'duty').some((i) => i.kind === 'duty' && i.dutyId === 'e1:smokeAlarm.inspection' && i.date === '2026-11-01'))
+})
+
 test('Demnächst fällig: Eichfrist bleibt Art `calibration`, nicht doppelt als Prüfung (E14)', () => {
   const duties = propertyDuties(listInput({ meters: [{ id: 'm1', name: 'Kaltwasser', type: 'kaltwasser', unitId: null, calibratedUntil: 2026 }] }))
   const list = upcomingDeadlines(upcoming({ duties, meters: [{ id: 'm1', name: 'Kaltwasser', type: 'kaltwasser', calibratedUntil: 2026 }] }), '2026-12-05')
@@ -138,7 +146,11 @@ test('Demnächst fällig: Eichfrist bleibt Art `calibration`, nicht doppelt als 
 
 // Durchsicht S5: Vorher stand die Pflicht der Gemeinschaft schon 90 Tage vor „Termin + 3 Monate“ da. Jetzt erst danach.
 test('Demnächst fällig: Gemeinschaft erinnert erst drei Monate nach dem Termin an den Nachweis (Entwurf 5.4)', () => {
-  const duties = propertyDuties(listInput({ property: { kind: 'etw', state: null }, equipment: [eq({ unitId: null, installedOn: '2025-10-01' })] }))
+  // Mit eingetragener Prüfung; ohne Datum fragt die Liste danach, und das Cockpit mahnt nicht (Praxisrunde A).
+  const duties = propertyDuties(listInput({
+    property: { kind: 'etw', state: null }, equipment: [eq({ unitId: null, installedOn: '2025-10-01' })],
+    settings: [{ equipmentId: 'e1', dutyKey: 'smokeAlarm.inspection', lastDoneOn: '2025-10-01' }],
+  }))
   const community = (today: string) => only(upcomingDeadlines(upcoming({ duties }), today).items, 'duty').filter((i) => i.kind === 'duty' && i.dutyId === 'e1:smokeAlarm.inspection')
   assert.equal(community('2026-10-01').length, 0, 'am Termin nichts')
   assert.equal(community('2026-12-05').length, 0, 'in den drei Monaten nichts')

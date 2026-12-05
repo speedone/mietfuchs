@@ -90,6 +90,18 @@ function groupKinds(equipment: readonly Pick<Equipment, 'kind' | 'removedOn'>[])
 }
 const isActive = (e: Pick<Equipment, 'removedOn'>) => !e.removedOn
 
+// „Erledigt eintragen“ an einer Prüfung oder einer zusammengefassten Zeile (Praxisrunde A): ein Gerät ergibt die Arbeit
+// an diesem Gerät, mehrere die Arbeit an „Alle …“ mit genau diesen Geräten. Wartung, wenn die Pflicht so heißt, sonst Prüfung.
+export function workPresetForDuties(items: readonly { equipmentId: string | null; dutyKey: string; title: string }[], equipment: readonly Pick<Equipment, 'id' | 'kind'>[]): WorkPreset {
+  const ids = items.map((i) => i.equipmentId).filter((id): id is string => id !== null)
+  const first = items[0]
+  const kind: WorkKind = first && /Wartung/.test(first.title) ? 'maintenance' : 'inspection'
+  const dutyKey = first?.dutyKey ?? ''
+  if (ids.length <= 1) return { place: ids[0] ? `equipment:${ids[0]}` : '', dutyKey, kind }
+  const eqKind = equipment.find((e) => e.id === ids[0])?.kind ?? 'unknown'
+  return { place: `kind:${eqKind}`, dutyKey, kind, dutyEquipmentIds: ids }
+}
+
 // Ganzes Haus, alle Geräte einer Art, die Wohnungen, die eingebauten Geräte; ein ausgebautes nur, wenn die Arbeit es nennt.
 export function workPlaceOptions(units: readonly Pick<Unit, 'id' | 'name'>[], equipment: readonly Pick<Equipment, 'id' | 'label' | 'unitId' | 'removedOn' | 'kind'>[], current: string): Option[] {
   const kinds = groupKinds(equipment)

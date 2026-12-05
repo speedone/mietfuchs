@@ -15,7 +15,7 @@ const REMINDER: CustomReminder = { id: 'r1', propertyId: 'p1', unitId: null, equ
 const DUTY: DutyListItem = {
   id: 'lift:elevator.main', equipmentId: 'lift', dutyKey: 'elevator.main', title: 'Hauptprüfung des Aufzugs', rank: 'due', lawParam: 'x',
   applies: 'yes', intervalMonths: 24, calendarYears: false, lastDoneOn: null, nextDue: null, latestDue: null, responsible: 'landlord',
-  costCategory: null, note: null, equipmentLabel: 'Aufzug', kindLabel: 'Aufzug', unitId: null, unitName: null, meterId: null,
+  costCategory: null, note: null, lastDoneMissing: false, equipmentLabel: 'Aufzug', kindLabel: 'Aufzug', unitId: null, unitName: null, meterId: null,
   norm: 'BetrSichV', setting: null,
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CostItem, CostsByUnit, Equipment, WorkEntry } from '../../shared/types.ts'
 import {
   costsChartOf, placeOfWork, withDuty, withKind, withPlace, workBody, workCostChoices, workCostEmptyText, workDeleteQuestion, workDutyOptions, workDutyTargets, workFormOf,
-  workPlaceOptions, workRows,
+  workPlaceOptions, workPresetForDuties, workRows,
 } from './workForm'
 import { DUTY_SPECS, type DutyKey } from '../../shared/maintenance/catalog.ts'
 
@@ -135,6 +135,14 @@ describe('Arbeit: Sammelerledigung für mehrere Geräte', () => {
   it('die Vorbelegung aus einer zusammengefassten Zeile nennt Art, Pflicht und Geräte', () => {
     const form = workFormOf(null, '2026-12-05', { place: 'kind:smokeAlarm', dutyKey: 'smokeAlarm.inspection', dutyEquipmentIds: ['a2'] })
     expect(form).toMatchObject({ kind: 'inspection', dutyKey: 'smokeAlarm.inspection', dutyEquipmentIds: ['a2'], doneOn: '2026-12-05' })
+  })
+
+  it('„Erledigt eintragen“: ein Gerät ergibt die Arbeit am Gerät, mehrere die Arbeit an der Art; Art nach der Pflicht', () => {
+    const one = { equipmentId: 'a1', dutyKey: 'smokeAlarm.inspection', title: 'Inspektion und Wartung der Rauchwarnmelder' }
+    const two = { ...one, equipmentId: 'a2' }
+    expect(workPresetForDuties([one], all)).toEqual({ place: 'equipment:a1', dutyKey: 'smokeAlarm.inspection', kind: 'maintenance' })
+    expect(workPresetForDuties([one, two], all)).toEqual({ place: 'kind:smokeAlarm', dutyKey: 'smokeAlarm.inspection', kind: 'maintenance', dutyEquipmentIds: ['a1', 'a2'] })
+    expect(workPresetForDuties([{ equipmentId: 'e1', dutyKey: 'heating.measurement', title: 'Abgasmessung' }], all).kind).toBe('inspection')
   })
 
   it('in der Liste steht die Arbeit an der Art mit der Zahl der Geräte', () => {

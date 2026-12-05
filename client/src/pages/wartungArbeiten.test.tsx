@@ -16,7 +16,7 @@ const equipment: Equipment[] = [{ id: 'th', propertyId: 'p1', unitId: 'u1', kind
 const duty: DutyListItem = {
   id: 'th:heating.maintenance', equipmentId: 'th', dutyKey: 'heating.maintenance', title: 'Wartung der Heizung', rank: 'recommended', lawParam: 'x',
   applies: 'yes', intervalMonths: 12, calendarYears: false, lastDoneOn: null, nextDue: '2026-12-20', latestDue: null, responsible: 'landlord',
-  costCategory: null, note: null, equipmentLabel: 'Gastherme', kindLabel: 'Heizung', unitId: 'u1', unitName: 'EG', meterId: null, norm: 'Herstellerangabe', setting: null,
+  costCategory: null, note: null, lastDoneMissing: false, equipmentLabel: 'Gastherme', kindLabel: 'Heizung', unitId: 'u1', unitName: 'EG', meterId: null, norm: 'Herstellerangabe', setting: null,
 }
 const work: WorkEntry = {
   id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: 'th', dutyKey: 'heating.maintenance', kind: 'maintenance', doneOn: '2026-03-04',

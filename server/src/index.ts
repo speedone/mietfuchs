@@ -1944,7 +1944,7 @@ async function dutiesOfProperty(db: Database, stock: Stock, propertyId: string, 
   const equipmentRows = await listEquipment(db, propertyId)
   const settings = await listDutySettings(db, equipmentRows.map((e) => e.id))
   const worksDone = await workDoneOf(db, equipmentRows.map((e) => e.id))
-  return propertyDuties({ property: { kind: property?.kind ?? 'mfh', state: property?.state ?? null }, units, equipment: equipmentRows, settings, meters, worksDone })
+  return propertyDuties({ property: { kind: property?.kind ?? 'mfh', state: property?.state ?? null }, units, equipment: equipmentRows, settings, meters, worksDone, today: today() })
 }
 app.get('/api/duties', async (req, res) => {
   res.json(await readData(async (db) => {

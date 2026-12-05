@@ -226,6 +226,8 @@ export const COMMUNITY_PROOF_MONTHS = 3
 function dutyItems(duties: readonly DutyListItem[], today: string, until: string, calendar: boolean, items: UpcomingDeadline[]): void {
   for (const d of duties) {
     if (d.equipmentId === null || d.applies !== 'yes' || d.nextDue === null || d.rank === 'info' || d.responsible === 'tenant') continue
+    // Kein Datum der letzten Prüfung und der Termin vom Einbau vorbei: keine Mahnung, die Liste fragt nach dem Datum.
+    if (d.lastDoneMissing && compareText(d.nextDue, today) < 0) continue
     const byCommunity = d.responsible === 'community'
     const date = byCommunity ? shiftMonths(d.nextDue, COMMUNITY_PROOF_MONTHS) : d.nextDue
     if (byCommunity && !calendar ? compareText(date, today) >= 0 : compareText(date, until) > 0) continue

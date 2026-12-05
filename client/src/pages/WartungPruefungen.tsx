@@ -2,7 +2,7 @@
 // Gruppen (überfällig, die nächsten 90 Tage, später, ohne Termin, offene Frage, Gemeinschaft, Information, ausgeschaltet),
 // je mit Rechtsgrundlage, und die eigenen Termine. „Einstellen“ öffnet DutySettingsDrawer, ein Termin ReminderDrawer.
 // Ein Sprung aus „Demnächst fällig“ (`focus`) öffnet die Prüfung bzw. den Termin. Gruppen und Texte in dutyView.ts.
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { ActionMenu } from '../components/ActionMenu'
 import Card from '../components/Card'
@@ -14,7 +14,7 @@ import LoadGate from '../components/LoadGate'
 import ReminderDrawer from '../components/ReminderDrawer'
 import Table from '../components/Table'
 import Term from '../components/Term'
-import { DUTY_LEVEL_TEXT, dutyGroups, reminderRows, type DutyGroup, type DutyLevel } from '../dutyView'
+import { DUTY_LEVEL_TEXT, dutyGroups, reminderRows, type DutyGroup, type DutyLevel, type DutyRow } from '../dutyView'
 import { useOptionalProperty, withProperty } from '../property'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import type { CustomReminder, Equipment, Unit } from '../../../shared/types.ts'
@@ -25,7 +25,7 @@ const BADGE: Record<DutyLevel, string> = { overdue: 'badge red', open: 'badge', 
 type Editing = { kind: 'duty'; item: DutyListItem } | { kind: 'reminder'; reminder: CustomReminder | null }
 export type WartungFocus = { kind: 'duty' | 'reminder'; id: string }
 
-export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument }: {
+export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone }: {
   propertyId: string | null
   units: readonly Unit[]
   equipment: readonly Equipment[]
@@ -37,6 +37,8 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   // „Arbeit eintragen“ und „Dokument ablegen“ an einer Prüfung (PR 5, E27); die Seite öffnet das Fenster.
   onWork?: (item: DutyListItem) => void
   onDocument?: (item: DutyListItem) => void
+  // „Erledigt eintragen“ (Praxisrunde A): eine Prüfung oder eine zusammengefasste Zeile; die Seite öffnet die Arbeit.
+  onDone?: (items: DutyListItem[]) => void
 }) {
   const [duties, setDuties] = useState<{ today: string; items: DutyListItem[] } | null>(null)
   const [reminders, setReminders] = useState<CustomReminder[] | null>(null)
@@ -91,7 +93,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
         </p>
         {groups.length === 0
           ? <EmptyState>Noch keine Prüfungen. Sie ergeben sich aus der Ausstattung, etwa Rauchwarnmeldern, Heizung oder Aufzug.</EmptyState>
-          : groups.map((g) => <DutyGroupCard key={g.key} group={g} onSet={(item) => setEditing({ kind: 'duty', item })} onWork={onWork} onDocument={onDocument} />)}
+          : groups.map((g) => <DutyGroupCard key={g.key} group={g} onSet={(item) => setEditing({ kind: 'duty', item })} onWork={onWork} onDocument={onDocument} onDone={onDone} />)}
         <Card title="Eigene Termine"
           aside={<button type="button" className="btn small secondary" onClick={() => setEditing({ kind: 'reminder', reminder: null })}>+ Termin anlegen</button>}>
           {rows.length === 0
@@ -135,18 +137,51 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   )
 }
 
-// Eine Gruppe der Prüfungen als Karte mit Tabelle; auch auf der Musterseite.
+// Eine Gruppe der Prüfungen als Karte mit Tabelle; auch auf der Musterseite. Gleiche Pflichten gleicher Art und gleichen
+// Termins stehen in einer Zeile („Rauchwarnmelder: 6 Wohnungen“); „Wohnungen zeigen“ klappt die Geräte darunter auf.
 type DutyAction = 'work' | 'document'
-export function DutyGroupCard({ group: g, onSet, onWork, onDocument }: {
+export function DutyGroupCard({ group: g, onSet, onWork, onDocument, onDone }: {
   group: DutyGroup
   onSet: (item: DutyListItem) => void
   onWork?: (item: DutyListItem) => void
   onDocument?: (item: DutyListItem) => void
+  onDone?: (items: DutyListItem[]) => void
 }) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const toggle = (id: string) => setOpen((prev) => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
   const menu = [
     ...(onWork ? [{ id: 'work' as DutyAction, label: 'Arbeit eintragen', reason: null }] : []),
     ...(onDocument ? [{ id: 'document' as DutyAction, label: 'Dokument ablegen', reason: null }] : []),
   ]
+  // Erledigt eintragen nur, wo eine Arbeit die Pflicht erledigen kann: am Gerät, nicht ausgeschaltet.
+  const doneable = (rows: readonly DutyRow[]) => onDone !== undefined && g.key !== 'off' && rows.every((r) => r.settable)
+  const actions = (r: DutyRow) => (
+    <>
+      {doneable([r]) && (
+        <><button type="button" className="btn small" onClick={() => onDone?.([r.item])}>
+          ✓ Erledigt eintragen<span className="sr-only">{`: ${r.title}, ${r.where}`}</span>
+        </button>{' '}</>
+      )}
+      {r.settable && (
+        <button type="button" className="btn small secondary" onClick={() => onSet(r.item)}>
+          Einstellen<span className="sr-only">{`: ${r.title}, ${r.where}`}</span>
+        </button>
+      )}
+      {r.settable && menu.length > 0 && (
+        <>
+          {' '}
+          <ActionMenu context={`${r.title}, ${r.where}`} items={menu}
+            onSelect={(id) => (id === 'work' ? onWork?.(r.item) : onDocument?.(r.item))} />
+        </>
+      )}
+    </>
+  )
+  const badge = (level: DutyLevel) => level !== 'neutral' && <><span className={BADGE[level]}>{DUTY_LEVEL_TEXT[level]}</span>{' '}</>
   return (
     <Card title={g.title}>
       <Table aria-label={`Prüfungen: ${g.title}`} className="stacked">
@@ -154,32 +189,54 @@ export function DutyGroupCard({ group: g, onSet, onWork, onDocument }: {
           <tr><th>Prüfung</th><th>Wo</th><th>Termin</th><th>Grundlage</th><th><span className="sr-only">Aktionen</span></th></tr>
         </thead>
         <tbody>
-          {g.rows.map((r) => (
-            <tr key={r.id} data-duty={r.id}>
-              <td data-label="Prüfung">
-                {r.level !== 'neutral' && <><span className={BADGE[r.level]}>{DUTY_LEVEL_TEXT[r.level]}</span>{' '}</>}
-                {r.title}
-                {r.note && <p className="muted m-0">{r.note}</p>}
-              </td>
-              <td data-label="Wo">{r.where}</td>
-              <td data-label="Termin">{r.when}</td>
-              <td data-label="Grundlage">{r.basis}</td>
-              <td>
-                {r.settable && (
-                  <button type="button" className="btn small secondary" onClick={() => onSet(r.item)}>
-                    Einstellen<span className="sr-only">{`: ${r.title}, ${r.where}`}</span>
-                  </button>
-                )}
-                {r.settable && menu.length > 0 && (
-                  <>
-                    {' '}
-                    <ActionMenu context={`${r.title}, ${r.where}`} items={menu}
-                      onSelect={(id) => (id === 'work' ? onWork?.(r.item) : onDocument?.(r.item))} />
-                  </>
-                )}
-              </td>
-            </tr>
-          ))}
+          {g.bundles.map((b) => {
+            const [only] = b.rows
+            if (b.rows.length === 1 && only) {
+              return (
+                <tr key={only.id} data-duty={only.id}>
+                  <td data-label="Prüfung">{badge(only.level)}{only.title}{only.note && <p className="muted m-0">{only.note}</p>}</td>
+                  <td data-label="Wo">{only.where}</td>
+                  <td data-label="Termin">{only.when}</td>
+                  <td data-label="Grundlage">{only.basis}</td>
+                  <td>{actions(only)}</td>
+                </tr>
+              )
+            }
+            const shown = open.has(b.id)
+            const unitsWord = b.where.endsWith('Wohnungen') ? 'Wohnungen' : 'Geräte'
+            return (
+              <Fragment key={b.id}>
+                <tr data-duty-bundle={b.id}>
+                  <td data-label="Prüfung">{badge(b.level)}{b.title}{b.note && <p className="muted m-0">{b.note}</p>}</td>
+                  <td data-label="Wo">
+                    {b.where}
+                    <br />
+                    <button type="button" className="btn small ghost" aria-expanded={shown} onClick={() => toggle(b.id)}>
+                      {shown ? `${unitsWord} ausblenden` : `${unitsWord} zeigen`}<span className="sr-only">{`: ${b.title}`}</span>
+                    </button>
+                  </td>
+                  <td data-label="Termin">{b.when}</td>
+                  <td data-label="Grundlage">{b.basis}</td>
+                  <td>
+                    {doneable(b.rows) && (
+                      <button type="button" className="btn small" onClick={() => onDone?.(b.rows.map((r) => r.item))}>
+                        ✓ Erledigt eintragen<span className="sr-only">{`: ${b.title}, ${b.where}`}</span>
+                      </button>
+                    )}
+                  </td>
+                </tr>
+                {shown && b.rows.map((r) => (
+                  <tr key={r.id} data-duty={r.id} className="sub-row">
+                    <td data-label="Prüfung"><span className="muted">↳ </span>{r.item.unitName ?? r.item.equipmentLabel}</td>
+                    <td data-label="Wo">{r.where}</td>
+                    <td data-label="Termin">{r.when === b.when ? '' : r.when}</td>
+                    <td data-label="Grundlage" />
+                    <td>{actions(r)}</td>
+                  </tr>
+                ))}
+              </Fragment>
+            )
+          })}
         </tbody>
       </Table>
     </Card>
