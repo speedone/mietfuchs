@@ -121,7 +121,7 @@ import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, update
 import { acquisitionRelatedSum } from './taxAcquisition.ts'
 import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_EQUIPMENT, removeEquipment, renewEquipment, updateEquipment } from './db/equipment.ts'
 import { createFolder, documentsOnRemovalOf, FolderError, keepDocumentsOfTenancy, keepDocumentsOfUnit, NO_FOLDER, placeDocument, readFolders, removeFolder, tenancyDocumentCounts, updateFolder, uploadFolderOf } from './db/folders.ts'
-import { allDocuments, DocumentError, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, updateDocument } from './db/documents.ts'
+import { allDocuments, attachGeneratedFile, DocumentError, fileGenerated, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, updateDocument } from './db/documents.ts'
 import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
 import { createDepositEntry, DepositError, depositStatements, listDepositEntries, type OpenClaimInfo, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
 import { heatingPeriodViews, removeCo2Statement, saveCo2Statement, saveDhwTemperature, saveHotWater } from './db/co2.ts'
@@ -1919,6 +1919,37 @@ app.post('/api/documents', documentUpload.single('file'), inRequest, async (req,
   }
   res.status(201).json(created)
 })
+// „PDF dazulegen“ an einen Eintrag „von Mietfuchs“ (#802, Entwurf 14.2): Wer die gedruckte Abrechnung oder das Schreiben als
+// Datei will, legt das PDF an denselben Eintrag; Nummer und Bezug bleiben. Nur eine PDF, nur an einen Eintrag ohne Datei.
+app.post('/api/documents/:id/attach-pdf', documentUpload.single('file'), inRequest, async (req, res) => {
+  const upload = req.file
+  if (!upload || !/\.pdf$/i.test(upload.originalname) || !upload.buffer.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
+    return res.status(400).json({ error: 'Bitte wählen Sie eine PDF-Datei, etwa die gedruckte Abrechnung als PDF gespeichert.' })
+  }
+  const docId = String(req.params.id)
+  const originalName = upload.originalname.normalize('NFC')
+  const file: DocumentFile = { file: documentFileName(docId, originalName), originalName, mimeType: 'application/pdf', sizeBytes: upload.size, sha256: sha256OfBuffer(upload.buffer) }
+  const target = documentPath(DATA_DIR, file.file)
+  if (!target) return res.status(400).json({ error: DOCUMENT_SCRIPT_REFUSAL })
+  let written: string | null = null
+  let updated: StoredDocument | null
+  try {
+    updated = await writeData(async (db) => {
+      const current = await readDocument(db, docId)
+      if (current && current.generatedRef !== null && current.file === null) {
+        fs.mkdirSync(documentsDir(DATA_DIR), { recursive: true })
+        fs.writeFileSync(target, upload.buffer, { flag: 'wx' })
+        written = target
+      }
+      return attachGeneratedFile(db, docId, file)
+    })
+  } catch (err) {
+    if (written !== null) fs.rmSync(written, { force: true })
+    throw err
+  }
+  if (!updated) return res.status(404).json({ error: 'Diesen Eintrag gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
+  res.json(updated)
+})
 // Ein Beleg aus dem Posteingang wird ein Dokument (#802, Entwurf 8 und 14.5): „Passt“ als Dokument im Eingang. Jede Datei
 // liegt nach dem Hochladen als Beleg im Posteingang; erst die Bestätigung zieht sie nach `dokumente/`. Erst kopieren und
 // die Zeile anlegen, die Zeile des Belegs vergessen (alles in einem Vorgang), dann die alte Datei in den Papierkorb. Die
@@ -2212,6 +2243,8 @@ app.get('/api/documents/:id/file', async (req, res) => {
   } catch {
     data = null
   }
+  // Ein Eintrag „von Mietfuchs“ ohne PDF hat keine Datei; die Oberfläche öffnet die Druckansicht (Entwurf 14.2).
+  if (doc && doc.generatedRef !== null && !doc.file) return res.status(404).json({ error: 'Dieser Eintrag ist von Mietfuchs und hat keine Datei. Öffnen Sie ihn über die Druckansicht oder legen Sie eine PDF dazu.' })
   if (!doc || !doc.file || !data) return res.status(404).json({ error: 'Diese Datei gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
   const { type, inline } = documentResponseType(doc.file)
   res.set({
@@ -2495,6 +2528,14 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
   res.json({ ...computed, closed: null, letters, takenConflicts })
 })
 
+// Einträge „von Mietfuchs“ zu einem Abschluss (#802, Entwurf 14.2): je Mieter der Abrechnung einer, datiert auf den Versand,
+// sonst den Tag des Abschlusses. Ein erneuter Abschluss nach dem Wiederöffnen ist eine neue Fassung (neue Kennung).
+async function fileGeneratedSettlements(tx: Executor, what: string, label: string, closedId: string, closedAt: string, sentAt: string | null, statements: readonly { tenancyId: string }[]): Promise<void> {
+  for (const st of statements) {
+    await fileGenerated(tx, { kind: 'abrechnung', refId: `${closedId}:${st.tenancyId}`, at: closedAt, tenancyId: st.tenancyId, date: sentAt ?? today(), title: `${what} ${label}` })
+  }
+}
+
 app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
   const sentAt = sentAtOf(req)
   if (sentAt === false) return res.status(400).json({ error: SENT_AT_INVALID })
@@ -2513,11 +2554,16 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
       answer,
       despiteErrors,
       async (tx) => computeHeating(await readStock(tx), target.plant, target.period),
-      async (tx, settlement) => closeHeatingSettlement(tx, {
-        id: newId(), plantId: target.plant.id, period: target.period.key, closedAt: new Date().toISOString(), sentAt,
-        // Mit Format und Programmversion (#759, frozenStand.ts).
-        settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }) }, APP_VERSION),
-      }),
+      async (tx, settlement) => {
+        const closedId = newId()
+        const closedAt = new Date().toISOString()
+        await closeHeatingSettlement(tx, {
+          id: closedId, plantId: target.plant.id, period: target.period.key, closedAt, sentAt,
+          // Mit Format und Programmversion (#759, frozenStand.ts).
+          settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }) }, APP_VERSION),
+        })
+        await fileGeneratedSettlements(tx, 'Heizkostenabrechnung', label, closedId, closedAt, sentAt, settlement.statements)
+      },
     )
     return { schonDa: false, label, question }
   })
@@ -3265,6 +3311,12 @@ app.post('/api/rent-increases/:id/send', async (req: Request, res: Response) => 
     const next = sentRentIncrease(increase, plan, receivedOn)
     await db.transaction(async (tx) => {
       await replaceRentIncrease(tx, next)
+      // Ein Eintrag „von Mietfuchs“ beim Mietverhältnis (#802, Entwurf 14.2): Vermerken als versendet ist der Schritt.
+      const [y, m] = next.effectiveFrom.split('-')
+      await fileGenerated(tx, {
+        kind: 'schreiben', refId: next.id, at: new Date().toISOString(), tenancyId: ctx.tenancy.id, date: day,
+        title: `${next.kind === 'index' ? 'Mieterhöhung (Indexmiete)' : 'Mieterhöhungsverlangen'} ab ${m}/${y}`,
+      })
       // Indexmiete: Die Erklärung wirkt mit dem Zugang (§ 557b Abs. 3 BGB), die Stufe gehört gleich in die Staffel.
       if (writesStep(increase.status, next.status, next.kind)) await patchTenancyIn(tx, ctx.tenancy, { baseRents: withStep(ctx.tenancy.baseRents, rentIncreaseStepOf(next)) })
     })
@@ -3487,11 +3539,17 @@ app.post('/api/settlement/:period/close', async (req, res) => {
       despiteErrors,
       async (tx) => computeSettlement(snapshotFor(await readStock(tx), property, period), { asOf: today() }),
       // Mit den Zahlen friert das Anschreiben ein (#415), wie die Seite es gerade zeigt.
-      async (tx, settlement) => closeSettlement(tx, {
-        id: newId(), propertyId: property, period: period.key, closedAt: new Date().toISOString(), sentAt,
-        // Mit Format und Programmversion (#759, frozenStand.ts); `stampFrozen` verlangt die Felder, die spätere Jahre lesen.
-        settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }) }, APP_VERSION),
-      }),
+      async (tx, settlement) => {
+        const closedId = newId()
+        const closedAt = new Date().toISOString()
+        await closeSettlement(tx, {
+          id: closedId, propertyId: property, period: period.key, closedAt, sentAt,
+          // Mit Format und Programmversion (#759, frozenStand.ts); `stampFrozen` verlangt die Felder, die spätere Jahre lesen.
+          settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }) }, APP_VERSION),
+        })
+        // Je Mieter ein Eintrag „von Mietfuchs“ (#802, Entwurf 14.2), im selben Vorgang wie der Abschluss.
+        await fileGeneratedSettlements(tx, 'Nebenkostenabrechnung', label, closedId, closedAt, sentAt, settlement.statements)
+      },
       // #790: Wahl A setzt die Jahreskorrektur im selben Vorgang wie der Abschluss; nie eine ohne den anderen.
       { answer: prepaymentAnswer, period: period.key },
     )

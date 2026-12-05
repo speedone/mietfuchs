@@ -233,6 +233,16 @@ export function formerTenancyIds(tenancies: readonly Pick<Tenancy, 'id' | 'end'>
 // Wo die Datei zu sehen ist; der Server liefert Bilder und PDF zum Ansehen, alles andere als Download.
 export const documentFileUrl = (id: string): string => `/api/documents/${encodeURIComponent(id)}/file`
 
+// Ein Eintrag „von Mietfuchs“ ohne PDF (#802, Entwurf 14.2) öffnet die Druckansicht aus dem gespeicherten Stand: eine
+// Abrechnung die Seite Abrechnung des Objekts (Zeitraum aus der Seitenleiste), ein Schreiben zur Mieterhöhung das Fenster
+// „Mieterhöhung“ des Mietverhältnisses mit seinen Verlangen. Mit PDF öffnet der Link die Datei, dann `null`.
+export type GeneratedTarget = { tab: 'abrechnung' | 'stammdaten'; propertyId: string | null; focus: { kind: 'rentIncrease'; tenancyId: string } | null }
+export function generatedTarget(d: Pick<StoredDocument, 'generatedRef' | 'file' | 'tenancyId' | 'propertyId' | 'kind'>): GeneratedTarget | null {
+  if (d.generatedRef === null || d.file !== null) return null
+  if (d.generatedRef.startsWith('schreiben:') && d.tenancyId !== null) return { tab: 'stammdaten', propertyId: d.propertyId, focus: { kind: 'rentIncrease', tenancyId: d.tenancyId } }
+  return { tab: 'abrechnung', propertyId: d.propertyId, focus: null }
+}
+
 // Der Bezug eines neuen Dokuments als Auswahl: `p` das Objekt, `u:<Wohnung>`, `t:<Mietverhältnis>`, dazu `e:<Gerät>` und
 // `w:<Arbeit>` (#801, PR 5; angeboten von der Seite Ausstattung & Wartung, `equipmentSubjectOptions`). Den Bezug in Worten
 // (ohne Mieternamen) setzt der Server; hier sieht der Vermieter den Namen, damit er wählen kann.

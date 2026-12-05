@@ -1282,6 +1282,16 @@ components/TenancyFileDrawer.tsx (Akte).
     Zeile mit Nummer (`insertDocument`), Zeile und Auswertung des Belegs vergessen; danach die alte Datei in den Papierkorb
     (scheitert das, gleicht `reconcileFiles` ab). Ein Beleg an einer Position bleibt Rechnung (409, `invoiceFilesInUse`),
     ein abgelehnter Versuch verbraucht keine Nummer, ein zweiter Aufruf ist 404. Test: api-eingang-dokument.test.ts.
+  - **Einträge „von Mietfuchs“** (PR 3, Entwurf 14.2, `fileGenerated` in db/documents.ts): Abrechnung abschließen
+    (Objekt und Weg d, `fileGeneratedSettlements` in index.ts) legt je Mieter der Abrechnung im selben Vorgang ein Dokument
+    `abrechnung` „Nebenkostenabrechnung <Zeitraum>“ bzw. „Heizkostenabrechnung …“ an, datiert auf den Versand, sonst heute;
+    das Vermerken einer Mieterhöhung als versendet eines der Art `schreiben` („Mieterhöhungsverlangen ab MM/JJJJ“, bei
+    Indexmiete „Mieterhöhung (Indexmiete) …“). Ohne Datei, mit Nummer, immer im Steuer-ZIP (als Zeile in `Dokumente.csv`,
+    als Datei erst mit PDF), `generated_ref` = Art, Kennung des Schritts, Zeitpunkt; derselbe Schritt legt keinen zweiten an,
+    Vorschau, Druck, Versanddatum nachtragen und Wiederöffnen nichts, ein neuer Abschluss eine neue Fassung. Eine
+    Kautionsabrechnung hat keinen solchen Schritt und erzeugt nichts. `GET /api/documents/:id/file` sagt ohne PDF in einem
+    Satz, dass die Druckansicht ihn zeigt; `POST /api/documents/:id/attach-pdf` (Formular `file`, nur PDF, nur an einen
+    Eintrag ohne Datei, sonst 409) legt die gedruckte Fassung dazu. Test: api-erzeugte-unterlagen.test.ts.
   - **ZIP** ([archiveZip.ts](archiveZip.ts)): `GET /api/archive/zip?node=<Knoten>` (Ordner des Baums als Ordner) oder
     `?view=year:JJJJ|kind:<Art>|category:<Kostenart>` (nach Art gegliedert), mit `00 Inhaltsverzeichnis.csv`
     (`inventoryRows`); das Inhaltsverzeichnis als PDF folgt (pdf-lib ist nur im Client installiert).

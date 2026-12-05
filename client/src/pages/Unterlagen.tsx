@@ -20,7 +20,7 @@ import LoadGate from '../components/LoadGate'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
 import { useConfirm, useToast } from '../components/feedback'
-import { documentDeleteQuestion, documentFileUrl, lockText } from '../documentForm'
+import { documentDeleteQuestion, documentFileUrl, generatedTarget, lockText, type GeneratedTarget } from '../documentForm'
 import { localToday } from '../periodForm'
 import { useOptionalProperty, withProperty } from '../property'
 import { useLoad } from '../useLoad'
@@ -46,6 +46,8 @@ type Props = {
   // „Mappe für die Abrechnung“ im Ordner eines Mietverhältnisses (Entwurf 5.5): App.tsx wechselt bei Bedarf das Objekt und
   // klappt in der Ansicht „Nach Kostenart“ die Belegmappe für Mieter auf.
   onOpenPack?: (propertyId: string) => void
+  // „Druckansicht“ eines Eintrags „von Mietfuchs“ ohne PDF (#802, Entwurf 14.2), von App.tsx ausgeführt
+  onOpenGenerated?: (target: GeneratedTarget) => void
 }
 
 // Unterhalb von `md` steht der Inhalt unter dem Baum (Durchsicht S4).
@@ -54,7 +56,7 @@ const narrow = (): boolean => typeof window.matchMedia === 'function' && !window
 const fileHref = (e: ArchiveEntry): string | null =>
   e.source === 'upload' ? `/uploads/${encodeURIComponent(e.id)}` : e.file !== null ? documentFileUrl(e.id) : null
 
-export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday(), categoryView, categoryJump = false, onCategoryJumpDone, onOpenPack }: Props) {
+export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday(), categoryView, categoryJump = false, onCategoryJumpDone, onOpenPack, onOpenGenerated }: Props) {
   const property = useOptionalProperty()?.property ?? null
   const [input, setInput] = useState<ArchiveInput | null>(null)
   const fetchAll = useCallback(async (signal: AbortSignal) => {
@@ -127,6 +129,19 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
     try {
       await api(withProperty(`/api/documents/${encodeURIComponent(doc.id)}?confirm=1`, doc.propertyId), { method: 'DELETE' })
       toast('Dokument gelöscht.')
+      await reload()
+    } catch (err) {
+      toast(errorText(err), 'error')
+    }
+  }
+
+  // „PDF dazulegen“ an einen Eintrag „von Mietfuchs“: Die gedruckte Fassung als Datei, Nummer und Platz bleiben.
+  async function attachPdf(e: ArchiveEntry, file: File) {
+    const form = new FormData()
+    form.append('file', file)
+    try {
+      await api(`/api/documents/${encodeURIComponent(e.id)}/attach-pdf`, { method: 'POST', body: form })
+      toast(`Die PDF liegt jetzt bei „${e.title}“.`)
       await reload()
     } catch (err) {
       toast(errorText(err), 'error')
@@ -211,6 +226,8 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
                               onEdit={(e) => { const d = docById.get(e.id); if (d) setEditing(d) }}
                               onMove={setMoving}
                               onDelete={(e) => void saving.run(() => removeDocument(e))}
+                              onOpenGenerated={onOpenGenerated}
+                              onAttach={(e, f) => void saving.run(() => attachPdf(e, f))}
                               onOpenItem={onOpenItem ? (e) => { const c = e.costItemId ? itemById.get(e.costItemId) : undefined; if (c) onOpenItem(c) } : undefined} />
                           )} />
                       )
@@ -314,7 +331,7 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
   )
 }
 
-function EntryRows({ entries, today, busy, docs, onEdit, onMove, onDelete, onOpenItem }: {
+function EntryRows({ entries, today, busy, docs, onEdit, onMove, onDelete, onOpenItem, onOpenGenerated, onAttach }: {
   entries: ArchiveEntry[]
   today: string
   busy: boolean
@@ -322,6 +339,8 @@ function EntryRows({ entries, today, busy, docs, onEdit, onMove, onDelete, onOpe
   onMove: (e: ArchiveEntry) => void
   onDelete: (e: ArchiveEntry) => void
   onOpenItem?: (e: ArchiveEntry) => void
+  onOpenGenerated?: (target: GeneratedTarget) => void
+  onAttach: (e: ArchiveEntry, file: File) => void
   docs: ReadonlyMap<string, StoredDocument>
 }) {
   return (
@@ -334,6 +353,7 @@ function EntryRows({ entries, today, busy, docs, onEdit, onMove, onDelete, onOpe
           const href = fileHref(e)
           const doc = e.source === 'document' ? docs.get(e.id) : undefined
           const lock = doc ? lockText(doc, today) : null
+          const generated = doc ? generatedTarget(doc) : null
           return (
             <tr key={`${e.source}:${e.id}`} data-entry={e.id}>
               <td data-label="Nr.">{e.serial !== null ? formatSerial(e.serial) : '-'}</td>
@@ -347,6 +367,14 @@ function EntryRows({ entries, today, busy, docs, onEdit, onMove, onDelete, onOpe
               <td data-label="Betrag" className="num">{e.amountCents !== null ? fmtEuro(e.amountCents) : ''}</td>
               <td>
                 <span className="row flex-wrap gap-1">
+                  {generated && onOpenGenerated && <button type="button" className="btn small secondary" onClick={() => onOpenGenerated(generated)}>Druckansicht<span className="sr-only">{`: ${e.title}`}</span></button>}
+                  {generated && (
+                    <label className="btn small ghost">
+                      PDF dazulegen …<span className="sr-only">{` an ${e.title}`}</span>
+                      <input type="file" accept="application/pdf,.pdf" className="sr-only" disabled={busy}
+                        onChange={(ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) onAttach(e, f) }} />
+                    </label>
+                  )}
                   {e.source === 'document' && <button type="button" className="btn small secondary" onClick={() => onEdit(e)}>Bearbeiten<span className="sr-only">{`: ${e.title}`}</span></button>}
                   {e.source === 'upload' && onOpenItem && e.costItemId && <button type="button" className="btn small secondary" onClick={() => onOpenItem(e)}>Rechnung → Kosten<span className="sr-only">{`: ${e.title}`}</span></button>}
                   <button type="button" className="btn small ghost" onClick={() => onMove(e)}>Verschieben nach …<span className="sr-only">{` ${e.title}`}</span></button>

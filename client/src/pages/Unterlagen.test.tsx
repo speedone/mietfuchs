@@ -196,3 +196,28 @@ test('„Mappe für die Abrechnung“ meldet das Objekt des Mietverhältnisses',
   fireEvent.click(await screen.findByRole('button', { name: 'Mappe für die Abrechnung' }))
   expect(pack).toHaveBeenCalledWith('p1')
 })
+
+// Einträge „von Mietfuchs“ (Entwurf 14.2): ohne Datei „Druckansicht“ und „PDF dazulegen …“, mit PDF ein Link wie jedes Dokument.
+test('Eintrag „von Mietfuchs“: „Druckansicht“ führt zur Abrechnung, „PDF dazulegen …“ schickt die Datei an den Eintrag', async () => {
+  const base = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url === '/api/archive') {
+      const data = input()
+      data.documents = [...data.documents, doc({ id: 'gen', title: 'Nebenkostenabrechnung 2025', kind: 'abrechnung', file: null, originalName: null, generatedRef: 'abrechnung:c1:t1:2026-03-10T00:00:00.000Z', serial: 9 })]
+      return new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    return base(url, init)
+  })
+  const opened = vi.fn()
+  render(<UIProvider><Unterlagen today="2026-12-05" onOpenGenerated={opened} /></UIProvider>)
+  const row = (await screen.findByRole('button', { name: 'Druckansicht: Nebenkostenabrechnung 2025' })).closest('tr') ?? expect.fail('keine Zeile')
+  expect(within(row).getByText(/von Mietfuchs/)).toBeTruthy()
+  expect(within(row).queryByRole('link')).toBeNull()
+  fireEvent.click(within(row).getByRole('button', { name: 'Druckansicht: Nebenkostenabrechnung 2025' }))
+  expect(opened).toHaveBeenCalledWith({ tab: 'abrechnung', propertyId: 'p1', focus: null })
+  fireEvent.change(within(row).getByLabelText('PDF dazulegen … an Nebenkostenabrechnung 2025'), { target: { files: [new File(['%PDF'], 'NK 2025.pdf', { type: 'application/pdf' })] } })
+  await vi.waitFor(() => expect(sent.find((s) => s.url === '/api/documents/gen/attach-pdf')?.method).toBe('POST'))
+  // Ein gewöhnliches Dokument hat beides nicht
+  const brief = (await screen.findByRole('link', { name: 'Brief' })).closest('tr') ?? expect.fail('keine Zeile')
+  expect(within(brief).queryByRole('button', { name: /Druckansicht/ })).toBeNull()
+})

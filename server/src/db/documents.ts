@@ -10,6 +10,7 @@ import type { Executor } from './client.ts'
 import { isCalendarDay, requireUnchanged } from './repository.ts'
 import { damages, documents, equipment, properties, tenancies, units, works } from './schema.ts'
 import { nextSerial } from './serials.ts'
+import { newId } from '../ids.ts'
 import { WORK_KIND_LABELS } from '../../../shared/works.ts'
 import { defaultPermanent, DOCUMENT_NOTE_MAX, DOCUMENT_TITLE_MAX, inTaxZipByDefault, isDocumentKind, isLocked, isRetained, OFFERED_DOCUMENT_KINDS } from '../../../shared/documents.ts'
 import { germanDate } from '../../../shared/law/register.ts'
@@ -229,7 +230,7 @@ export const titleFromName = (name: string): string => {
   return (stem || 'Dokument').slice(0, DOCUMENT_TITLE_MAX)
 }
 
-export async function insertDocument(db: Executor, id: string, prepared: Awaited<ReturnType<typeof prepareDocument>>, file: DocumentFile | null, createdAt: string): Promise<StoredDocument> {
+export async function insertDocument(db: Executor, id: string, prepared: Awaited<ReturnType<typeof prepareDocument>>, file: DocumentFile | null, createdAt: string, generatedRef: string | null = null): Promise<StoredDocument> {
   const title = prepared.title ?? (file ? titleFromName(file.originalName) : prepared.kind === 'notiz' ? 'Notiz' : 'Dokument')
   const row: StoredDocument = {
     id,
@@ -261,7 +262,7 @@ export async function insertDocument(db: Executor, id: string, prepared: Awaited
     serial: await nextSerial(db),
     permanent: prepared.permanent,
     validUntil: prepared.validUntil,
-    generatedRef: null,
+    generatedRef,
   }
   await db.insert(documents).values(row)
   return row
@@ -403,4 +404,32 @@ export async function documentViolations(db: Executor): Promise<string[]> {
     ...viaUnit.map((d) => `Das Dokument „${d.title}“ hängt an einer Wohnung eines anderen Objekts.`),
     ...viaTenancy.map((d) => `Das Dokument „${d.title}“ hängt an einem Mietverhältnis eines anderen Objekts.`),
   ]
+}
+
+// Einträge „von Mietfuchs“ (#802, Entwurf 14.2): Was Mietfuchs erzeugt, steht beim Mietverhältnis als Dokument ohne Datei,
+// mit Nummer; „Öffnen“ zeigt die Druckansicht aus dem gespeicherten Stand. Je ausdrücklichem Schritt eine Fassung
+// (`generated_ref` = Art, Kennung des Schritts, Zeitpunkt); derselbe Schritt ein zweites Mal legt nichts an. Vorschau und
+// Druck rufen das nie. Ins Steuer-ZIP kommt der Eintrag immer (als Zeile im Inhaltsverzeichnis, mit PDF auch als Datei).
+export type GeneratedRef = { kind: 'abrechnung' | 'schreiben', refId: string, at: string, tenancyId: string, date: string, title: string }
+
+export async function fileGenerated(db: Executor, ref: GeneratedRef): Promise<StoredDocument | null> {
+  const generatedRef = `${ref.kind}:${ref.refId}:${ref.at}`
+  const [existing] = await db.select({ id: documents.id }).from(documents).where(eq(documents.generatedRef, generatedRef))
+  if (existing) return null
+  const subject = await resolveSubject(db, null, null, ref.tenancyId)
+  const prepared = {
+    kind: ref.kind, subject, date: ref.date, title: ref.title.slice(0, DOCUMENT_TITLE_MAX), text: null, inTaxZip: true,
+    retainUntil: null, permanent: defaultPermanent(ref.kind), validUntil: null,
+  }
+  return insertDocument(db, newId(), prepared, null, ref.at, generatedRef)
+}
+
+// „PDF dazulegen“: nur an einen Eintrag „von Mietfuchs“, der noch keine Datei hat (sonst 409); die Nummer bleibt.
+export async function attachGeneratedFile(db: Executor, id: string, file: DocumentFile): Promise<StoredDocument | null> {
+  const current = await readDocument(db, id)
+  if (!current) return null
+  if (current.generatedRef === null) throw new DocumentError(409, 'Eine PDF lässt sich nur an einen Eintrag „von Mietfuchs“ dazulegen. Legen Sie die Datei bitte als neues Dokument ab.')
+  if (current.file !== null) throw new DocumentError(409, 'An diesem Eintrag liegt schon eine PDF. Eine andere Fassung legen Sie bitte als neues Dokument ab.')
+  await db.update(documents).set({ file: file.file, originalName: file.originalName, mimeType: file.mimeType, sizeBytes: file.sizeBytes, sha256: file.sha256 }).where(eq(documents.id, id))
+  return { ...current, ...file }
 }

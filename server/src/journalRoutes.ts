@@ -73,6 +73,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'PUT /api/documents/:id/place': s('Dokument verschoben', 'documents'),
   'PUT /api/uploads/:file/place': s('Beleg verschoben', 'uploads'),
   'POST /api/uploads/:file/as-document': s('Beleg als Dokument abgelegt', 'documents'),
+  'POST /api/documents/:id/attach-pdf': s('PDF an einen Eintrag von Mietfuchs gelegt', 'documents'),
   'POST /api/equipment': s('Ausstattung angelegt', 'equipment'),
   'POST /api/equipment/smoke-alarms': s('Rauchwarnmelder für die Wohnungen angelegt'),
   'PUT /api/equipment/:id': s('Ausstattung geändert', 'equipment'),

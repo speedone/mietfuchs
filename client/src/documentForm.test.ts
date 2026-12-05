@@ -238,3 +238,15 @@ describe('Gilt dauerhaft', () => {
     expect(fields({ ...form, validUntil: '1.1.2030' })).toEqual(['Datum ungültig'])
   })
 })
+
+describe('Einträge „von Mietfuchs“ (#802, Entwurf 14.2)', () => {
+  test('„Druckansicht“ führt zur Abrechnung bzw. zum Fenster der Mieterhöhung; eine eigene Datei oder ein Dokument nicht', async () => {
+    const { generatedTarget } = await import('./documentForm')
+    const base = { generatedRef: 'abrechnung:c1:t1:2026-03-10T10:00:00.000Z', file: null, tenancyId: 't1', propertyId: 'p1', kind: 'abrechnung' } as const
+    expect(generatedTarget(base)).toEqual({ tab: 'abrechnung', propertyId: 'p1', focus: null })
+    expect(generatedTarget({ ...base, kind: 'schreiben', generatedRef: 'schreiben:r1:2026-03-10T10:00:00.000Z' }))
+      .toEqual({ tab: 'stammdaten', propertyId: 'p1', focus: { kind: 'rentIncrease', tenancyId: 't1' } })
+    expect(generatedTarget({ ...base, file: 'abc.pdf' })).toBeNull()
+    expect(generatedTarget({ ...base, generatedRef: null })).toBeNull()
+  })
+})

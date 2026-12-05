@@ -134,6 +134,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   gelten) und „Nach Art“ gelten über alle Objekte und lassen sich als ZIP herunterladen. Am Dokument lassen sich „Gilt
   dauerhaft“ und „Gilt bis“ einstellen. Beim Löschen eines Mietverhältnisses oder einer Wohnung fragen die Stammdaten,
   ob die Dokumente bleiben oder mitgehen. Neue Anleitung: „Unterlagen ablegen und an den Steuerberater geben“.
+- Abrechnungen und Schreiben beim Mieter ([#802](https://github.com/speedone/mietfuchs/issues/802)): Wer eine
+  Abrechnung abschließt oder eine Mieterhöhung als versendet vermerkt, findet sie danach in den Unterlagen des
+  Mietverhältnisses als Eintrag „von Mietfuchs“ mit Belegnummer; „Druckansicht“ öffnet sie, „PDF dazulegen …“ legt die
+  gedruckte Fassung als Datei dazu. Im Steuer-ZIP steht der Eintrag im Inhaltsverzeichnis, mit PDF auch als Datei.
 - Eingang für jede Datei ([#802](https://github.com/speedone/mietfuchs/issues/802)): Die Seite „Belege“ heißt jetzt
   „Eingang“ und nimmt jede Datei. Was Mietfuchs am Namen oder Ordnerpfad als Vertrag, Protokoll, Schreiben oder Nachweis
   erkennt, wird nur gespeichert, geht an keine KI und steht unter „Dokumente bestätigen“ mit Art, Platz (Mieter oder
