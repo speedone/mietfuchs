@@ -7,7 +7,7 @@ import type { PeriodView } from './periodForm'
 import { checklistSummary, cockpitChecklist, isFreshPeriod, yearItemsOf, type ChecklistInput } from './cockpitChecklist'
 import { SENT_CHECK } from './cockpitChecks'
 import { sentAtRefusal } from './sentAtStep'
-import { upcomingRows, type UpcomingRow } from './upcomingView'
+import { upcomingEntries, type UpcomingRow } from './upcomingView'
 
 // Was die Übersicht je Objekt lädt: dieselben Antworten wie das Cockpit des Objekts, für seinen eigenen Zeitraum.
 export type PropertyData = Pick<ChecklistInput, 'units' | 'tenancies' | 'costItems' | 'meters' | 'consumption' | 'heatingList' | 'plants' | 'steps' | 'claims'> & {
@@ -71,10 +71,8 @@ export function overviewRow(load: PropertyLoad, shared: OverviewShared): Overvie
   if (!fresh && !sentAt && sendOpen && settlement.deadline && !items.some((i) => i.kind === 'settlement' && i.period === view.key)) {
     items.push({ kind: 'settlement', id: `settlement:${view.key}`, date: settlement.deadline, period: view.key, label: view.label, closed: !!settlement.closed })
   }
-  const rows = upcomingRows({ today, until: upcoming?.until ?? today, items })
-  const next = items
-    .map((item, i) => ({ item, row: rows[i] }))
-    .filter((x): x is { item: UpcomingDeadline; row: UpcomingRow } => x.row !== undefined && isDeadline(x.row, x.item))
+  const next = upcomingEntries({ today, until: upcoming?.until ?? today, items })
+    .filter((x) => isDeadline(x.row, x.item))
     .sort((a, b) => (a.item.date < b.item.date ? -1 : a.item.date > b.item.date ? 1 : 0))[0]?.row ?? null
 
   return {
@@ -97,10 +95,7 @@ export function upcomingOfAll(loads: readonly PropertyLoad[]): OverviewUpcoming 
   // Ein eigener Termin für alle Objekte (#801, PR 4) steht in der Liste jedes Objekts; hier nur einmal, beim ersten.
   const shared = new Set<string>()
   const all = lists.flatMap(({ property, list }, order) => {
-    const rows = upcomingRows(list)
-    return list.items.flatMap((item, i) => {
-      const row = rows[i]
-      if (!row) return []
+    return upcomingEntries(list).flatMap(({ row, item }) => {
       if (item.kind === 'custom' && item.allProperties) {
         if (shared.has(item.id)) return []
         shared.add(item.id)

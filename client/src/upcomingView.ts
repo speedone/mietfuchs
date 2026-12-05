@@ -207,26 +207,32 @@ const doneAction = (ids: string[]): UpcomingAction => ({ label: 'Erledigt eintra
 // Die Zeilen in der Reihenfolge des Servers (nach Tag). Prüfungen gleicher Pflicht und Art mit gleichem Tag und gleicher
 // Stufe stehen in einer Zeile (Praxisrunde A: sechsmal dieselbe Prüfung bei sechs Wohnungen), an der Stelle der ersten.
 export function upcomingRows(list: UpcomingDeadlines): UpcomingRow[] {
+  return upcomingEntries(list).map((e) => e.row)
+}
+
+// Jede Zeile mit dem Eintrag, für den sie steht (bei einer Zusammenfassung der erste). Die Übersicht über alle Objekte
+// ordnet nach Tag und Art des Eintrags; nach Stelle gepaart verrutschte das, sobald Prüfungen zusammengefasst waren.
+export function upcomingEntries(list: UpcomingDeadlines): { row: UpcomingRow; item: UpcomingDeadline }[] {
   const bundles = new Map<string, Extract<UpcomingDeadline, { kind: 'duty' }>[]>()
   const keyOf = (d: Extract<UpcomingDeadline, { kind: 'duty' }>) =>
     [d.dutyId.slice(d.dutyId.indexOf(':') + 1), d.equipmentLabel, d.title, d.date, d.rank, d.latest ?? '', d.byCommunity].join('|')
   for (const item of list.items) if (item.kind === 'duty') bundles.set(keyOf(item), [...(bundles.get(keyOf(item)) ?? []), item])
-  const rows: UpcomingRow[] = []
+  const rows: { row: UpcomingRow; item: UpcomingDeadline }[] = []
   for (const item of list.items) {
-    if (item.kind !== 'duty') { rows.push(rowOf(item, list.today)); continue }
+    if (item.kind !== 'duty') { rows.push({ row: rowOf(item, list.today), item }); continue }
     const group = bundles.get(keyOf(item)) ?? [item]
-    if (group.length === 1) { rows.push(rowOf(item, list.today)); continue }
+    if (group.length === 1) { rows.push({ row: rowOf(item, list.today), item }); continue }
     if (group[0] !== item) continue
     const first = rowOf({ ...item, unitName: null }, list.today)
     const units = new Set(group.map((d) => d.unitName))
     const count = !units.has(null) && units.size === group.length ? `${group.length} Wohnungen` : `${group.length} Geräte`
-    rows.push({
+    rows.push({ item, row: {
       ...first,
       id: `bundle:${item.id}`,
       title: `${item.title}, ${item.equipmentLabel}: ${count}`,
       action: { label: 'Prüfungen öffnen', tab: 'wartung', focus: { kind: 'duties' } },
       ...(item.byCommunity || !dutyDoneByWork(item.dutyId) ? {} : { done: doneAction(group.map((d) => d.dutyId)) }),
-    })
+    } })
   }
   return rows
 }

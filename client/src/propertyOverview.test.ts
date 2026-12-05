@@ -154,3 +154,17 @@ test('nach dem Versand: die offenen Posten zählen nur im eigenen Objekt, wie im
   expect(overviewRow(withClaims(a), shared).openTitles).toContain('Zahlungen aus der Abrechnung')
   expect(overviewRow(withClaims(b), shared).openTitles).not.toContain('Zahlungen aus der Abrechnung')
 })
+
+// Gefunden bei der Durchsicht zu #801: Seit „Demnächst fällig“ gleiche Prüfungen in einer Zeile zusammenfasst, ist die
+// Liste der Zeilen kürzer als die der Einträge. Die Übersicht paarte beide nach Stelle; danach trug eine Zeile Tag und Art
+// eines anderen Eintrags, und die letzten fielen weg.
+test('„Demnächst fällig“ über alle Objekte: zusammengefasste Prüfungen verschieben die übrigen Zeilen nicht', () => {
+  const alarm = (unitId: string): UpcomingDeadline => ({
+    kind: 'duty', id: `duty:${unitId}:smokeAlarm.law`, date: '2026-12-01', dutyId: `${unitId}:smokeAlarm.law`, equipmentId: unitId, equipmentLabel: 'Rauchwarnmelder',
+    unitName: unitId.toUpperCase(), title: 'Betriebsbereitschaft', rank: 'due', latest: null, byCommunity: false, norm: null,
+  })
+  const a = load(haus, { upcoming: [alarm('u1'), alarm('u2'), alarm('u3'), { kind: 'calibration', id: 'calibration:m1', date: '2026-12-31', meterId: 'm1', meterName: 'Wasser EG' }] })
+  const b = load(hof, { upcoming: [{ kind: 'calibration', id: 'calibration:m2', date: '2026-12-15', meterId: 'm2', meterName: 'Wasser Hof' }] })
+  const all = upcomingOfAll([a, b]) ?? assert.fail('Liste fehlt')
+  expect(all.rows.map((r) => r.title)).toEqual(['Betriebsbereitschaft, Rauchwarnmelder: 3 Wohnungen', 'Eichfrist Wasser Hof', 'Eichfrist Wasser EG'])
+})
