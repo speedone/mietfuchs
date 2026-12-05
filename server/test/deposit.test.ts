@@ -82,6 +82,15 @@ test('Höchstgrenze der Kaution: das Dreifache der Kaltmiete am Mietbeginn', () 
   assert.equal(depositLimit(tenancy({ costModel: 'flatRate' })), 240000)
 })
 
+test('#829 Höchstgrenze der Kaution: ein Stellplatz als eigener Posten zählt zur Monatsmiete, ein Mietverhältnis', () => {
+  // 600 € Kaltmiete und 50 € Stellplatz am Beginn: höchstens 3 × 650 € = 1.950 €.
+  const t = tenancy({ baseRents: [{ from: '2025-03', monthlyCents: 60000 }] })
+  assert.equal(depositLimit({ ...t, parking: 'separate', parkingRents: [{ from: '2025-03', monthlyCents: 5000 }, { from: '2026-03', monthlyCents: 6000 }] }), 195000)
+  // In der Kaltmiete enthalten oder eine übrig gebliebene Staffel ohne eigenen Posten: nichts dazu.
+  assert.equal(depositLimit({ ...t, parking: 'included', parkingRents: [{ from: '2025-03', monthlyCents: 5000 }] }), 180000)
+  assert.equal(depositLimit({ ...t, parkingRents: [{ from: '2025-03', monthlyCents: 5000 }] }), 180000)
+})
+
 test('Höchstgrenze der Kaution: kein Wert bei teilweise inklusiver Miete oder ohne Kaltmiete am Beginn', () => {
   assert.equal(depositLimit(tenancy({ costModel: 'inclusive' })), null)
   assert.equal(depositLimit(tenancy({ heatingModel: 'inclusive' })), null)

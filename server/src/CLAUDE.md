@@ -1048,7 +1048,8 @@ Cockpit und Hinweis der Steuer.
   Mietverhältnis, eine Buchung wechselt es nicht. `insertDepositEntries` schreibt mehrere in einer Transaktion mit
   einem Satz im Verlauf (für den Kontoauszug, #188).
 - **Höchstgrenze**: `depositLimit` mit `bgb.deposit-max-months` aus dem Register; `null` bei teilweise inklusiver Miete
-  und ohne Kaltmiete am Beginn. Nur ein Hinweis am Feld (`depositLimitHint` in client/src/tenancyModel.ts), gespeichert
+  und ohne Kaltmiete am Beginn. Ein Stellplatz als eigener Posten (#829) zählt mit seiner Miete am Beginn zur
+  Monatsmiete, wie in `possibleDeposits` (Ableitung: ein Mietverhältnis, im Lexikon so bezeichnet). Nur ein Hinweis am Feld (`depositLimitHint` in client/src/tenancyModel.ts), gespeichert
   wird trotzdem.
 - **Recht**: gelesen ist nur § 551 Abs. 1 bis 4 BGB (12.11.2026). BGH VIII ZR 71/05 und die Anleitung zur Anlage V
   zur verrechneten Kaution ließen sich am 12.11.2026 nicht abrufen (BGH 403, ELSTER nur die Hülle). Deshalb kein

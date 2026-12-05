@@ -64,19 +64,28 @@ export function depositProblem(entries: readonly DepositEntry[]): { date: string
 // die ganze Miete (sie steht in der Staffel der Kaltmiete). `null` heißt kein Wert und damit kein Hinweis: ohne
 // Kaltmiete am Beginn, und bei teilweise inklusiver Miete, weil dort nicht feststeht, welcher Teil der Staffel Miete
 // ist. `at` ist der Tag, dessen Fassung des Gesetzes gilt; ohne Angabe der Mietbeginn.
-export function depositLimit(tenancy: Pick<Tenancy, 'start' | 'baseRents' | 'costModel' | 'heatingModel'>, at?: string): number | null {
-  if ((tenancy.costModel === 'inclusive') !== (tenancy.heatingModel === 'inclusive')) return null
-  const startMonth = tenancy.start.slice(0, 7)
-  let rent: number | null = null
+// Ein Stellplatz als eigener Posten (#829) zählt zur Monatsmiete: Wohnung und Stellplatz in einem Vertrag sind ein
+// Mietverhältnis (BGH VIII ZR 249/23, Rn. 24 bis 26), und § 551 Abs. 1 BGB spricht von der Miete für einen Monat.
+// Das ist eine Ableitung von Mietfuchs, wie `possibleDeposits` der Steuer.
+type DepositLimitTenancy = Pick<Tenancy, 'start' | 'baseRents' | 'costModel' | 'heatingModel'> & Partial<Pick<Tenancy, 'parking' | 'parkingRents'>>
+const atStart = (schedule: readonly { from: string; monthlyCents: number }[], startMonth: string): number | null => {
+  let cents: number | null = null
   let from = ''
-  for (const r of tenancy.baseRents) {
+  for (const r of schedule) {
     if (r.from <= startMonth && r.from >= from) {
-      rent = r.monthlyCents
+      cents = r.monthlyCents
       from = r.from
     }
   }
+  return cents
+}
+export function depositLimit(tenancy: DepositLimitTenancy, at?: string): number | null {
+  if ((tenancy.costModel === 'inclusive') !== (tenancy.heatingModel === 'inclusive')) return null
+  const startMonth = tenancy.start.slice(0, 7)
+  const rent = atStart(tenancy.baseRents, startMonth)
   if (rent === null || rent <= 0) return null
-  return valueAt(bgbDepositMaxMonths, at ?? tenancy.start) * rent
+  const parking = tenancy.parking === 'separate' ? atStart(tenancy.parkingRents ?? [], startMonth) ?? 0 : 0
+  return valueAt(bgbDepositMaxMonths, at ?? tenancy.start) * (rent + parking)
 }
 
 // Die Kautionen nach Auszug (#228, seit #190 in „Demnächst fällig“ im Cockpit, server/src/upcomingDeadlines.ts): Mietverhältnisse, deren Ende erreicht ist und bei denen laut den
