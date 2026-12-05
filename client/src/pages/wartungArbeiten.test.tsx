@@ -97,6 +97,18 @@ test('Wechselt die Art auf Reparatur, verschwindet die Pflicht aus Fenster und R
   selectsShowStored(drawer)
 })
 
+test('Erneuerung an einem Gerät weist auf „Erneuern“ in der Ausstattung hin, an der Wohnung nicht', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Prüfungen' }))
+  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit eintragen')
+  const drawer = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
+  expect(within(drawer).queryByText(/„Erneuern“/)).toBeNull()
+  fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'renewal' } })
+  expect(within(drawer).getByText(/„Erneuern“/)).toBeTruthy()
+  fireEvent.change(within(drawer).getByLabelText(/^Wo/), { target: { value: `unit:${units[0]?.id}` } })
+  expect(within(drawer).queryByText(/„Erneuern“/)).toBeNull()
+})
+
 test('Eine gespeicherte Verknüpfung bleibt in der Liste, auch abgewählt und nach anderem Datum', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   fireEvent.click(await screen.findByRole('tab', { name: 'Arbeiten' }))

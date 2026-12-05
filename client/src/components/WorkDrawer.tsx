@@ -10,7 +10,7 @@ import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
 import type { CostItem, Equipment, Unit, WorkEntry } from '../../../shared/types.ts'
 import { useSaving } from '../useSaving'
 import {
-  WORK_KIND_OPTIONS, WORK_STALE_FIELDS, workBody, workCostChoices, workDeleteQuestion, workDutyOptions, workFormOf, workKindLabel, withKind, withPlace,
+  WORK_KIND_OPTIONS, WORK_STALE_FIELDS, workBody, workCostChoices, workDeleteQuestion, workDutyOptions, workFormOf, workKindLabel, renewalHint, withKind, withPlace,
   workPlaceOptions, type WorkField, type WorkPreset,
 } from '../workForm'
 import { isWorkKind } from '../../../shared/works.ts'
@@ -109,6 +109,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
             {places.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </Field>
+        {renewalHint(form) && <p className="muted m-0">{renewalHint(form)}</p>}
         {duties && (
           <Field label="Erledigt die Prüfung" hint="Dann gilt dieser Tag als letzte Prüfung, und der nächste Termin rückt weiter.">
             <select value={form.dutyKey} onChange={(e) => {

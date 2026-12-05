@@ -84,6 +84,12 @@ export const withKind = (form: WorkForm, kind: WorkKind | ''): WorkForm =>
   ({ ...form, kind, dutyKey: kind !== '' && mayFulfilDuty(kind) ? form.dutyKey : '' })
 export const withPlace = (form: WorkForm, place: string): WorkForm => ({ ...form, place, dutyKey: '' })
 
+// Entwurf 6.4: Eine Erneuerung an einem Gerät ersetzt es meist. Die Arbeit hält nur fest, dass etwas geschah; das neue
+// Gerät (Einbau, Anzahl, Hersteller) entsteht über „Erneuern“ in der Ausstattung, sonst zählt das alte weiter.
+export const RENEWAL_HINT = 'Wurde das Gerät dabei ersetzt, nutzen Sie zusätzlich „Erneuern“ in seiner Zeile unter Ausstattung. Erst dann endet das alte Gerät, und das neue zählt mit Einbautag und Anzahl.'
+export const renewalHint = (form: Pick<WorkForm, 'kind' | 'place'>): string | null =>
+  form.kind === 'renewal' && form.place.startsWith('equipment:') ? RENEWAL_HINT : null
+
 // Kurze Beschriftung einer Pflicht in der Auswahl „Erledigt die Prüfung“: Das Gerät steht schon unter „Wo“, und das
 // Feld ist im Seitenfenster rund 266 px breit (Browserlauf). Lange Titel des Katalogs ohne das Gerät, höchstens 30 Zeichen.
 const DUTY_SHORT: Partial<Record<DutyKey, string>> = {
