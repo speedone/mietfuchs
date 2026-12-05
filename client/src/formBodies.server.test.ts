@@ -18,6 +18,8 @@ import { EMPTY_ITEM_FORM, buildCostItemBody, itemToForm, type ItemForm } from '.
 import { withDeviceAgreement } from './deviceKeyForm'
 import { emptyEquipmentForm, equipmentFormBody, formFromEquipment } from './equipmentForm'
 import { workBody, workFormOf } from './workForm'
+import { invoiceLinkBody, workInvoiceForm, workInvoiceStart } from './workInvoice'
+import type { Meter, WorkEntry } from '../../shared/types.ts'
 import { damageBody, damageFormOf } from './damageForm'
 import { dutySettingsBody, dutySettingsFormOf } from './dutyForm'
 import { parkingBody } from './parkingForm'
@@ -142,4 +144,20 @@ test('Arbeiten und Schäden: am Haus, an der Wohnung und am Gerät angelegt und 
     const storedWork = (await s.api<Parameters<typeof workFormOf>[0][]>('/api/works')).find((w) => w?.id === work.id) ?? null
     await send('PUT', `/api/works/${work.id}`, bodyOf(workBody({ ...workFormOf(storedWork, TODAY), note: 'geändert' }, TODAY)))
   }
+})
+
+test('Rechnung aus der Arbeit (Praxisrunde B): Position aus der Vorbelegung angelegt, dann über den Teilrumpf mit der Arbeit verknüpft', async () => {
+  const unit = units[0] ?? expect.unreachable('keine Wohnung')
+  const work = await send<WorkEntry>('POST', '/api/works', bodyOf(workBody({ ...workFormOf(null, TODAY, { place: `unit:${unit.id}`, kind: 'repair' }), contractor: 'Sanitär Klein', doneOn: '2025-06-18' }, TODAY)))
+  const meters = await s.api<Meter[]>('/api/meters')
+  for (const refund of [false, true]) {
+    const form: ItemForm = { ...workInvoiceForm(workInvoiceStart(work, { title: 'Wasserfleck' }, refund), units, meters), amount: refund ? '-300,00' : '1.200,00' }
+    const item = await send<CostItem>('POST', '/api/costItems', bodyOf(buildCostItemBody(form, units, PERIOD, tenancies)))
+    expect(item).toMatchObject({ category: 'Nicht umlagefähig', amountCents: refund ? -30000 : 120000 })
+    const fresh = (await s.api<WorkEntry[]>('/api/works')).find((w) => w.id === work.id) ?? expect.unreachable('Arbeit fehlt')
+    const link = invoiceLinkBody(fresh, item.id) ?? expect.unreachable('schon verknüpft')
+    await send('PUT', `/api/works/${work.id}`, link)
+  }
+  const linked = (await s.api<WorkEntry[]>('/api/works')).find((w) => w.id === work.id)
+  expect(linked?.costItemIds).toHaveLength(2)
 })

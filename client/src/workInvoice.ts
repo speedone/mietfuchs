@@ -1,0 +1,79 @@
+// „Rechnung erfassen“ aus einer Arbeit (Praxisrunde B zu #801), ohne React (workInvoice.test.ts). Kein neuer Geldweg:
+// Die Arbeit führt in das bestehende Formular „Neue Kostenposition“ der Seite Kosten (Beleg hochladen oder aus dem
+// Eingang wählen wie sonst), und nach dem Anlegen hängt die Seite die neue Position über `PUT /api/works/:id` an die
+// Arbeit (`costItemIds`, mit dem gesehenen Stand). Geld steht weiter nie an der Arbeit (E4).
+//
+// - Der Zeitraum folgt dem Tag der Arbeit (App.tsx wechselt vorher), nicht still dem gewählten; ein Satz sagt den Wechsel.
+// - Reparatur, Erneuerung und Einbau sind nicht umlagefähig (Entwurf 6.3); an einer Wohnung für die Steuer ihr zugeordnet.
+//   Prüfung und Wartung lassen die Kostenart wählen (umlagefähig nur, wenn der Mietvertrag es vorsieht).
+// - Die Erstattung der Versicherung ist eine Gutschrift „Nicht umlagefähig“, verknüpft mit derselben Arbeit (E30).
+import { fmtDate } from './api'
+import { newItemForm, withCategory, type ItemForm, type KeyContext } from './costForm'
+import { REPAIR_WORK_KINDS, workKindLabel } from './workForm'
+import { isFullDay } from '../../shared/equipment.ts'
+import { periodLabel, periodsBetween } from '../../shared/period.ts'
+import type { Meter, PeriodRules, Unit, WorkEntry, WorkKind } from '../../shared/types.ts'
+
+export type WorkInvoiceStart = {
+  workId: string
+  propertyId: string
+  kind: WorkKind
+  doneOn: string
+  unitId: string | null
+  contractor: string | null
+  description: string | null
+  damageId: string | null
+  damageTitle: string | null
+  // Erstattung der Versicherung statt Rechnung
+  refund: boolean
+  // Gesetzt von App.tsx, wenn der Zeitraum für die Arbeit gewechselt wurde
+  periodNote?: string | null
+}
+
+export function workInvoiceStart(work: WorkEntry, damage: { title: string } | null, refund: boolean): WorkInvoiceStart {
+  return {
+    workId: work.id, propertyId: work.propertyId, kind: work.kind, doneOn: work.doneOn, unitId: work.unitId, contractor: work.contractor,
+    description: work.description, damageId: work.damageId, damageTitle: damage?.title ?? null, refund,
+  }
+}
+
+const NOT_ALLOCABLE = 'Nicht umlagefähig'
+const workName = (s: Pick<WorkInvoiceStart, 'kind' | 'doneOn'>): string => `${workKindLabel(s.kind)} vom ${fmtDate(s.doneOn)}`
+
+export function workInvoiceForm(start: WorkInvoiceStart, units: Unit[], meters: Meter[], ctx?: KeyContext): ItemForm {
+  const base = newItemForm(units, meters, ctx)
+  const repair = start.refund || REPAIR_WORK_KINDS.includes(start.kind)
+  const description = start.refund
+    ? `Erstattung der Versicherung${start.damageTitle ? `: ${start.damageTitle}` : ''}`
+    : start.description ? `${workKindLabel(start.kind)}: ${start.description}` : workName(start)
+  const vendor = start.refund ? '' : start.contractor ?? ''
+  if (!repair) return { ...base, category: '', description, vendor, proposed: null }
+  const form = withCategory(base, NOT_ALLOCABLE, units, meters, ctx)
+  const unit = start.unitId !== null && units.some((u) => u.id === start.unitId) ? start.unitId : null
+  return { ...form, description, vendor, ...(unit ? { key: 'direct' as const, directUnitId: unit } : {}), proposed: null }
+}
+
+// Der Satz über dem Formular: woher es kommt und was nach dem Anlegen geschieht.
+export function workInvoiceIntro(start: WorkInvoiceStart): string {
+  if (start.refund) {
+    return `Erstattung der Versicherung${start.damageTitle ? ` zum Schaden „${start.damageTitle}“` : ''}: Tragen Sie den Betrag mit Minus ein (Gutschrift). Nach dem Anlegen verknüpft Mietfuchs die Position mit der Arbeit „${workName(start)}“.`
+  }
+  return `Rechnung zur Arbeit „${workName(start)}“. Nach dem Anlegen verknüpft Mietfuchs die Position mit der Arbeit.`
+}
+
+// Der Abrechnungszeitraum, in dem der Tag der Arbeit liegt (Schlüssel und Beschriftung); ohne Tag keiner.
+export function invoicePeriod(rules: PeriodRules, doneOn: string): { key: string; label: string; from: string } | null {
+  if (!isFullDay(doneOn)) return null
+  const period = periodsBetween(rules, doneOn, doneOn)[0]
+  return period ? { key: period.key, label: periodLabel(period), from: period.from } : null
+}
+
+// Hat App.tsx den Zeitraum gewechselt, sagt es ein Satz; sonst keiner.
+export const invoicePeriodNote = (fromLabel: string, toLabel: string): string | null =>
+  fromLabel === toLabel ? null : `Das Abrechnungsjahr ist jetzt ${toLabel}, das Jahr der Arbeit; vorher war ${fromLabel} gewählt.`
+
+// Teilrumpf für `PUT /api/works/:id`: die Positionen der Arbeit samt der neuen, mit dem frisch gelesenen Stand.
+export function invoiceLinkBody(work: WorkEntry, costItemId: string): { costItemIds: string[]; ifUnchanged: WorkEntry } | null {
+  if (work.costItemIds.includes(costItemId)) return null
+  return { costItemIds: [...work.costItemIds, costItemId], ifUnchanged: work }
+}

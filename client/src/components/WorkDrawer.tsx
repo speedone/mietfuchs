@@ -5,6 +5,7 @@
 // Arbeit frisch und schickt den gezeigten Stand als `ifUnchanged` mit (Muster ReminderDrawer).
 import { useState } from 'react'
 import { api, errorText, fmtDate } from '../api'
+import { sameDraft } from '../draft'
 import { documentKindFor } from '../documentForm'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
@@ -12,7 +13,7 @@ import type { CostItem, Damage, Equipment, Unit, WorkEntry } from '../../../shar
 import { workDamageOptions } from '../damageForm'
 import { useSaving } from '../useSaving'
 import {
-  WORK_KIND_OPTIONS, WORK_STALE_FIELDS, workBody, workCostChoices, workDeleteQuestion, workDutyOptions, workFormOf, workKindLabel, renewalHint, withKind, withPlace,
+  WORK_KIND_OPTIONS, WORK_STALE_FIELDS, workBody, workCostChoices, workCostEmptyText, workDeleteQuestion, workDutyOptions, workFormOf, workKindLabel, renewalHint, withKind, withPlace,
   workPlaceOptions, type WorkField, type WorkPreset,
 } from '../workForm'
 import { isWorkKind } from '../../../shared/works.ts'
@@ -24,7 +25,7 @@ import Field from './Field'
 
 export const WORK_MONEY_HINT = 'Den Betrag erfassen Sie als Kostenposition auf der Seite Kosten oder über den Beleg im Eingang; hier verknüpfen Sie ihn nur. So zählt er einmal, in Abrechnung, Steuer und „Kosten je Wohnung“.'
 
-export default function WorkDrawer({ propertyId, work, preset, units, equipment, costItems, damages = [], today, onSaved, onClose, onStale }: {
+export default function WorkDrawer({ propertyId, work, preset, units, equipment, costItems, damages = [], today, onSaved, onClose, onStale, onInvoice }: {
   propertyId: string | null
   work: WorkEntry | null
   // Vorbelegung aus der Zeile, an der „Arbeit eintragen“ gewählt wurde
@@ -38,6 +39,9 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   onSaved: () => void
   onClose: () => void
   onStale?: () => void
+  // „Rechnung erfassen“ (Praxisrunde B): ins bestehende Formular der Seite Kosten; die Seite verknüpft danach.
+  // `refund` für die Erstattung der Versicherung. Ohne fehlen die Knöpfe.
+  onInvoice?: (work: WorkEntry, refund: boolean) => void
 }) {
   const [form, setForm] = useState(() => workFormOf(work, today, preset))
   const seen = useSeenRecord(work?.id, work ? [work] : [], {
@@ -53,23 +57,40 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   const duties = workDutyOptions(equipment, form)
   const damageChoices = damages.length > 0 || form.damageId !== '' ? workDamageOptions(damages, form.damageId) : null
   // Gespeicherte und angehakte Verknüpfungen bleiben stehen, auch abgewählt oder nach einem anderen Datum.
-  const costs = workCostChoices(costItems, form.doneOn, [...new Set([...(work?.costItemIds ?? []), ...form.costItemIds])])
+  const costs = workCostChoices(costItems, form.doneOn, [...new Set([...(work?.costItemIds ?? []), ...form.costItemIds])], form.kind)
+  // Verglichen mit dem gesehenen Stand (nach `adopt` der frisch geholte), nicht mit dem beim Öffnen
+  const changed = creating || !sameDraft(form, workFormOf(seen.current ?? work, today))
+  const damage = damages.find((d) => d.id === form.damageId) ?? null
+  const refundOpen = damage?.insurance === 'paid'
   const path = work ? `/api/works/${encodeURIComponent(work.id)}` : '/api/works'
 
-  async function submit() {
+  // Speichert und gibt die gespeicherte Arbeit zurück; `null` bei einer Meldung.
+  async function store(): Promise<WorkEntry | null> {
     const result = workBody(form, today)
     if ('problems' in result) {
       errors.report(result.problems)
-      return
+      return null
     }
     try {
-      await api(withProperty(path, propertyId), { method: creating ? 'POST' : 'PUT', body: JSON.stringify(creating ? result.body : { ...result.body, ...ifUnchanged(seen.current) }) })
+      const saved = await api<WorkEntry>(withProperty(path, propertyId), { method: creating ? 'POST' : 'PUT', body: JSON.stringify(creating ? result.body : { ...result.body, ...ifUnchanged(seen.current) }) })
       toast(creating ? `${workKindLabel(result.body.kind)} eingetragen.` : `${workKindLabel(result.body.kind)} gespeichert.`)
-      onSaved()
+      return saved
     } catch (e) {
       errors.show(staleText(e, seen.current, WORK_STALE_FIELDS) ?? errorText(e))
       if (isStale(e)) onStale?.()
+      return null
     }
+  }
+
+  async function submit() {
+    if (await store()) onSaved()
+  }
+
+  // Eine neue oder geänderte Arbeit wird erst gespeichert, sonst verknüpfte die Seite mit einem Stand, den es nicht gibt.
+  async function invoice(refund: boolean) {
+    if (!onInvoice) return
+    const saved = changed ? await store() : seen.current ?? work
+    if (saved) onInvoice(saved, refund)
   }
 
   async function remove() {
@@ -149,8 +170,18 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
         <fieldset className="field-group">
           <legend>Kosten</legend>
           <p className="muted m-0">{WORK_MONEY_HINT}</p>
+          {onInvoice && (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(() => invoice(false))}>
+                {changed ? (creating ? 'Anlegen und Rechnung erfassen' : 'Speichern und Rechnung erfassen') : 'Rechnung erfassen'}
+              </button>
+              {refundOpen && (
+                <button type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(() => invoice(true))}>Erstattung erfassen</button>
+              )}
+            </div>
+          )}
           {costs.length === 0
-            ? <p className="muted m-0">Keine Kostenposition in diesem Objekt um das Jahr der Arbeit.</p>
+            ? <p className="muted m-0">{workCostEmptyText(form.doneOn)}</p>
             : costs.map((c) => (
               <label key={c.id} className="checkline">
                 <input type="checkbox" checked={form.costItemIds.includes(c.id)} onChange={(e) => toggleCost(c.id, e.target.checked)} />

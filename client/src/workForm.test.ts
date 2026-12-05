@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CostItem, CostsByUnit, Equipment, WorkEntry } from '../../shared/types.ts'
 import {
-  costsChartOf, placeOfWork, withKind, withPlace, workBody, workCostChoices, workDeleteQuestion, workDutyOptions, workFormOf, workPlaceOptions, workRows,
+  costsChartOf, placeOfWork, withKind, withPlace, workBody, workCostChoices, workCostEmptyText, workDeleteQuestion, workDutyOptions, workFormOf, workPlaceOptions, workRows,
 } from './workForm'
 import { DUTY_SPECS, type DutyKey } from '../../shared/maintenance/catalog.ts'
 
@@ -98,6 +98,20 @@ describe('Arbeit: Kosten verknüpfen', () => {
     expect(choices.map((c) => c.id)).toEqual(['c', 'a', 'b'])
     expect(choices.find((c) => c.id === 'b')?.linked).toBe(true)
     expect(choices[0]?.label).toContain('123,45')
+  })
+
+  it('bei einer Reparatur stehen nicht umlagefähige Positionen vorn, umlagefähige wie die Wartung der Rauchwarnmelder danach (Praxisrunde B)', () => {
+    const items = [
+      cost('rwm', '2026-01', { category: 'Sonstige Betriebskosten', description: 'Wartung Rauchwarnmelder 2026' }),
+      cost('rep', '2025-01', { description: 'Leitung Bad' }),
+    ]
+    expect(workCostChoices(items, '2026-06-18', [], 'repair').map((c) => c.id)).toEqual(['rep', 'rwm'])
+    expect(workCostChoices(items, '2026-06-18', [], 'maintenance').map((c) => c.id)).toEqual(['rwm', 'rep'])
+  })
+
+  it('ohne Tag der Arbeit kein Satz über „das Jahr der Arbeit“', () => {
+    expect(workCostEmptyText('')).toBe('Noch keine Kostenposition in diesem Objekt. Erfassen Sie die Rechnung mit „Rechnung erfassen“.')
+    expect(workCostEmptyText('2026-06-18')).toBe('Keine Kostenposition in diesem Objekt aus 2025 bis 2027. Erfassen Sie die Rechnung mit „Rechnung erfassen“.')
   })
 })
 

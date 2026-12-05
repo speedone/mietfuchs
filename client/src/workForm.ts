@@ -8,6 +8,7 @@ import { fmtDate, fmtEuro } from './api'
 import type { Checked, Problem } from './formProblems'
 import type { ChartSeries } from './components/Chart'
 import { isFullDay } from '../../shared/equipment.ts'
+import { isNotAllocable } from '../../shared/categories.ts'
 import { DUTY_SPECS, kindSpec, type DutyKey } from '../../shared/maintenance/catalog.ts'
 import { mayFulfilDuty, WORK_CONTRACTOR_MAX, WORK_DESCRIPTION_MAX, WORK_KIND_LABELS, WORK_KINDS, WORK_NOTE_MAX, isWorkKind } from '../../shared/works.ts'
 import type { CostItem, CostsByUnit, Equipment, Unit, WorkEntry, WorkKind } from '../../shared/types.ts'
@@ -127,19 +128,32 @@ export function workDutyOptions(equipment: readonly Pick<Equipment, 'id' | 'kind
 
 // Kostenpositionen zum Verknüpfen: des Objekts, im Jahr der Arbeit, im Jahr davor und danach (Rechnung oft später),
 // dazu jede schon verknüpfte. Neueste zuerst.
+// Bei Reparatur, Erneuerung und Einbau stehen nicht umlagefähige Positionen vorn (Praxisrunde B: sonst stand bei einem
+// Wasserschaden die Wartung der Rauchwarnmelder als erste Wahl da); eine Reparatur ist nie umlagefähig.
+export const REPAIR_WORK_KINDS: readonly WorkKind[] = ['repair', 'renewal', 'installation']
 export type CostChoice = { id: string; label: string; linked: boolean }
-export function workCostChoices(items: readonly Pick<CostItem, 'id' | 'period' | 'category' | 'description' | 'amountCents' | 'vendor'>[], doneOn: string, linked: readonly string[]): CostChoice[] {
+export function workCostChoices(items: readonly Pick<CostItem, 'id' | 'period' | 'category' | 'description' | 'amountCents' | 'vendor'>[], doneOn: string, linked: readonly string[], kind: WorkKind | '' = ''): CostChoice[] {
   const year = Number(doneOn.slice(0, 4))
-  const near = (period: string) => !Number.isInteger(year) || Math.abs(Number(period.slice(0, 4)) - year) <= 1
+  const near = (period: string) => !isFullDay(doneOn) || !Number.isInteger(year) || Math.abs(Number(period.slice(0, 4)) - year) <= 1
+  const repair = kind !== '' && REPAIR_WORK_KINDS.includes(kind)
+  const rank = (category: string) => (repair && !isNotAllocable(category) ? 1 : 0)
   return items
     .filter((c) => linked.includes(c.id) || near(c.period))
     .slice()
-    .sort((a, b) => (a.period === b.period ? a.description.localeCompare(b.description, 'de') : a.period < b.period ? 1 : -1))
+    .sort((a, b) => rank(a.category) - rank(b.category) || (a.period === b.period ? a.description.localeCompare(b.description, 'de') : a.period < b.period ? 1 : -1))
     .map((c) => ({
       id: c.id,
       label: `${c.description || c.category} (${c.category}, ${fmtEuro(c.amountCents)}${c.vendor ? `, ${c.vendor}` : ''}, ${c.period.slice(0, 4)})`,
       linked: linked.includes(c.id),
     }))
+}
+
+// Der Satz, wenn nichts zum Verknüpfen da ist. Ohne Tag nennt er kein Jahr (vorher: „um das Jahr der Arbeit“ ohne Jahr).
+export function workCostEmptyText(doneOn: string): string {
+  const next = 'Erfassen Sie die Rechnung mit „Rechnung erfassen“.'
+  if (!isFullDay(doneOn)) return `Noch keine Kostenposition in diesem Objekt. ${next}`
+  const year = Number(doneOn.slice(0, 4))
+  return `Keine Kostenposition in diesem Objekt aus ${year - 1} bis ${year + 1}. ${next}`
 }
 
 const textOf = (value: string, max: number, field: WorkField, what: string, problems: Problem<WorkField>[]): string | null => {
