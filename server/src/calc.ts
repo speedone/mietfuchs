@@ -3103,7 +3103,7 @@ const roundHalfAway = (x: number): number => (Math.sign(x) * Math.round(Math.abs
 
 // Die Schlüssel, bei denen der Eigenanteil der Abrechnung einem anderen Maßstab folgt als Fläche
 // oder gemessenem Verbrauch. Für sie rechnet die Übersicht zum Vergleich nach Fläche.
-const KEYS_NOT_AREA: readonly CostKey[] = ['persons', 'units', 'custom', 'external']
+const KEYS_NOT_AREA: readonly CostKey[] = ['persons', 'units', 'devices', 'custom', 'external']
 
 type TaxSplit = { items: Map<string, TaxExpenseItem>, selfUseChangedInYear: boolean, usageChangedUnits: string[], usageLeftRentalUnits: string[], closedSelfUseDiffers: boolean, closedItemsChanged: number }
 
@@ -3209,7 +3209,7 @@ function splitForTax(snapshot: Snapshot, items: SnapshotCostItem[], settlement: 
   // zu (der Verbrauch einer Einheit außerhalb steckt in der Verteilbasis), dort bleibt es bei der
   // Abrechnung. Gefragt wird nach den betroffenen Einheiten der Position.
   const outside = (u: SnapshotUnit) => usage.outside(u)
-  const BUILDING_KEYS: readonly CostKey[] = ['area', 'units', 'persons', 'custom', 'external']
+  const BUILDING_KEYS: readonly CostKey[] = ['area', 'units', 'devices', 'persons', 'custom', 'external']
   const outsideAffected = (item: SnapshotCostItem): boolean =>
     BUILDING_KEYS.includes(item.key) && units.some((u) => outside(u) && (!item.participantUnitIds || item.participantUnitIds.includes(u.id)))
 

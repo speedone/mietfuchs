@@ -1118,9 +1118,9 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   Rauchwarnmelder der Basis gemietet, kommt `cost.smoke-detector-unclear` (Miete nicht umlagefähig, BGH VIII ZR 379/20;
   Wartung schon, BGH VIII ZR 117/21). **Abgelehnt** (400, `guardDeviceKey` im Repository): Heizkosten, nicht Umlagefähiges
   und Rücklage, Einzelbeträge und „laut Gemeinschaftsabrechnung“, fehlende oder unbekannte Art; ein fremdes Mietverhältnis
-  in der Vereinbarung ist `CrossPropertyError`. Ein Wechsel des Schlüssels leert Art und Vereinbarung; ein Teilrumpf ohne
+  in der Vereinbarung ist `CrossPropertyError`, und eine Vereinbarung hält Mietverhältnis und Wohnung im Objekt (`guardTenancyMove`, `guardUnit`, `crossPropertyViolations`, Löschfrage `unitDependents`; Durchsicht S1). Ein Wechsel des Schlüssels leert Art und Vereinbarung; ein Teilrumpf ohne
   die Felder lässt sie stehen. Die KI schlägt den Schlüssel nie vor; ein gemerkter Schlüssel nach Geräten bringt in der
-  Belegbuchung seine Art mit (`readAllocation`, `lineDraft`). Steuer, Mietkonto und Kaution unberührt. Tests:
+  Belegbuchung seine Art mit (`readAllocation`, `lineDraft`). In der Steuer wie `units` (`KEYS_NOT_AREA`, `BUILDING_KEYS`: mit Einheit außerhalb nach der Fläche des Gebäudes, sonst laut Abrechnung mit Vergleich nach Fläche; Durchsicht S2); Mietkonto und Kaution unberührt. Tests:
   calc-geraete.test.ts (mit Invarianten), api-geraeteschluessel.test.ts, Zufallsbestände in calc.test.ts und
   calc-verteilbasis.test.ts.
 - **Arbeiten** (PR 5, Entwurf 6; [db/works.ts](db/works.ts), shared/works.ts, Tabellen in db/CLAUDE.md): erledigte

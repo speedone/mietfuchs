@@ -8,7 +8,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, RESERVE_CATEGORY, taxReport } from '../src/calc.ts'
-import { frozenSettlementOf, snapshotOf, type SnapshotCostItem, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
+import { frozenSettlementOf, snapshotOf, type SnapshotCostItem, type SnapshotEquipment, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 import type { TaxExpenseItem, TaxReport } from '../../shared/types.ts'
 import { calendarPeriod } from '../../shared/period.ts'
 
@@ -411,6 +411,34 @@ test('Einheit außerhalb der Abrechnungseinheit: umlagefähige Kosten nach der F
   assert.deepEqual(split(r, 'gs'), { privat: 100000, abziehbar: 200000, zuordnung: 'area', prozent: 66.67 })
   assert.equal(itemOf(r, 'gs').settlementPrivateCents, 150000, 'zum Vergleich der Eigenanteil der Abrechnung')
   assert.equal(r.selfUsedShareCents, 150000, 'die Abrechnung selbst bleibt unberührt')
+})
+
+// Durchsicht S2 (#801): Der Schlüssel nach Geräten verteilt über Wohnungen wie „Einheiten“; mit einer Einheit außerhalb
+// zählt deshalb die Fläche des ganzen Gebäudes, ohne steht der Anteil nach Fläche zum Vergleich daneben.
+test('Schlüssel nach Geräten: wie „Einheiten“, mit Einheit außerhalb nach dem Gebäude, sonst laut Abrechnung mit Vergleich', () => {
+  // Die Ausstattung steht nicht in `SnapshotSource` (die db.json kannte sie nicht); sie kommt an den Schnappschuss.
+  const withDevices = (src: SnapshotSource, equipment: SnapshotEquipment[]): TaxReport => taxReport({ ...snapshotOf(src, 2025), equipment })
+  const melder = (unitId: string, quantity: number, i: number): SnapshotEquipment => ({
+    id: `e${i}`, unitId, kind: 'smokeAlarm' as const, label: 'Rauchwarnmelder', quantity, installedOn: '2018', removedOn: null, ownership: null, responsible: null,
+  })
+  const wartung = item('rwm', { category: 'Sonstige Betriebskosten', amountCents: 300000, key: 'devices', deviceKind: 'smokeAlarm' })
+  // Eigen 1 Melder, vermietet 3, der Laden außerhalb 2: Die Abrechnung verteilt über 4 Melder, eigen 3.000 € × 1/4 = 750 €;
+  // nach dem Gebäude 3.000 € × 100/300 = 1.000 €.
+  const r = withDevices(source({
+    units: [own('eigen', 100), rented('og', 100), { id: 'laden', name: 'Laden', areaM2: 100, participates: false, selfUsed: false }],
+    tenancies: [tenancy('t', 'og')],
+    costItems: [wartung],
+  }), [melder('eigen', 1, 0), melder('og', 3, 1), melder('laden', 2, 2)])
+  assert.deepEqual(split(r, 'rwm'), { privat: 100000, abziehbar: 200000, zuordnung: 'area', prozent: 66.67 })
+  assert.equal(itemOf(r, 'rwm').settlementPrivateCents, 75000)
+  // Ohne Einheit außerhalb laut Abrechnung, die Fläche (100 von 200 m²) zum Vergleich.
+  const f = withDevices(source({
+    units: [own('eigen', 100), rented('og', 100)],
+    tenancies: [tenancy('t', 'og')],
+    costItems: [wartung],
+  }), [melder('eigen', 1, 0), melder('og', 3, 1)])
+  assert.deepEqual([split(f, 'rwm').privat, split(f, 'rwm').zuordnung], [75000, 'settlement'])
+  assert.equal(itemOf(f, 'rwm').areaPrivateCents, 150000)
 })
 
 test('Einheit außerhalb: Verbrauch und Einzelbeträge bleiben bei der Abrechnung, sie ordnen eindeutig zu', () => {
