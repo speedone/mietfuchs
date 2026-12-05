@@ -24,7 +24,7 @@ import {
   sharesForUnit, unitDependents, updateEntity, updateProperty, type CollectionName,
 } from '../src/db/repository.ts'
 import {
-  baseRents, costItemAmounts, costItemContract, flatRates, costItemParticipants, costItemShares, costItems, meters, payments, personHistory, prepaymentOverrides,
+  baseRents, costItemAmounts, costItemContract, costItemKeyAgreed, flatRates, costItemParticipants, costItemShares, costItems, meters, payments, personHistory, prepaymentOverrides,
   prepayments, readings, tenancies, units, unitUsageChanges,
 } from '../src/db/schema.ts'
 import { calendarPeriod } from '../../shared/period.ts'
@@ -903,6 +903,32 @@ test('Umlagevereinbarung: die Prüfung über den ganzen Bestand findet ein Mietv
     const befunde = await opened.read(crossPropertyViolations)
     assert.equal(befunde.length, 1, befunde.join('\n'))
     assert.match(befunde[0] ?? '', /„Garten“.*Umlagevereinbarung/)
+  })
+})
+
+// Durchsicht S1 (#801): Die Vereinbarung zum Schlüssel nach Geräten je Mietverhältnis gehört wie die Umlagevereinbarung zum
+// Objekt der Position: kein Wechsel des Objekts, solange sie an Mietverhältnis oder Wohnung hängt, die Löschfrage zählt
+// sie, und die Prüfung über den ganzen Bestand findet sie über die Objektgrenze.
+test('Geräteschlüssel: die Vereinbarung hält Mietverhältnis und Wohnung im Objekt, zählt in der Löschfrage und im Bestand', async () => {
+  await withDatabase(async (opened) => {
+    await twoProperties(opened)
+    await opened.write(async (db) => {
+      await createEntity(db, 'tenancies', 't1', { unitId: 'a', tenantName: 'Meier', start: '2024-01-01' })
+      await createEntity(db, 'costItems', 'c1', {
+        propertyId: 'objekt-1', year: 2024, category: 'Sonstige Betriebskosten', description: 'Wartung Melder', amountCents: 1000, key: 'devices', deviceKind: 'smokeAlarm', keyAgreedTenancyIds: ['t1'],
+      })
+    })
+    await assert.rejects(() => opened.write((db) => updateEntity(db, 'tenancies', 't1', { unitId: 'b' })), /Schlüssel nach Geräten/)
+    await assert.rejects(() => opened.write((db) => updateEntity(db, 'units', 'a', { propertyId: 'objekt-2' })), /Schlüssel nach Geräten/)
+    assert.equal((await opened.read((db) => unitDependents(db, 'a')))?.costItemLinks, 1)
+    await opened.write((db) => updateEntity(db, 'costItems', 'c1', { keyAgreedTenancyIds: [] }))
+    await opened.write((db) => updateEntity(db, 'tenancies', 't1', { unitId: 'b' }))
+    assert.equal(fieldOf(await opened.read((db) => findEntity(db, 'tenancies', 't1')), 'unitId'), 'b')
+    // Am Repository vorbei, wie es ein von Hand bearbeitetes Backup täte.
+    await opened.write(async (db) => { await db.insert(costItemKeyAgreed).values({ costItemId: 'c1', tenancyId: 't1' }) })
+    const befunde = await opened.read(crossPropertyViolations)
+    assert.equal(befunde.length, 1, befunde.join('\n'))
+    assert.match(befunde[0] ?? '', /„Wartung Melder“.*Schlüssel nach Geräten/)
   })
 })
 
