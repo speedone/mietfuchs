@@ -13,6 +13,7 @@ import { STATES } from '../../shared/states.ts'
 import { BROWSER_LABELS } from '../../shared/browsers.ts'
 import { CONDITION_LABELS, OWNERSHIP_LABELS, RESPONSIBLE_LABELS } from '../../shared/equipment.ts'
 import { DUTY_SPECS, EQUIPMENT_KINDS } from '../../shared/maintenance/catalog.ts'
+import { repeatOptions } from './dutyForm'
 
 export type JournalGroup = {
   // Die jüngste Gruppe des Eintrags; schrieb eine Anfrage in mehrere Gruppen, ist `firstId` die älteste (#318, Schritt 4).
@@ -128,15 +129,15 @@ const FIELD_LABELS: Record<string, string> = {
   // Prüfungen und eigene Termine (#801, PR 4), wie in den Fenstern „Prüfung einstellen“ und „Termin“
   equipment_id: 'Ausstattung',
   duty_key: 'Prüfung',
-  interval_months: 'Eigener Abstand (Monate)',
-  due_override: 'Termin laut Bescheid',
-  disabled_reason: 'Trifft nicht zu, weil',
-  last_done_on: 'Letzte Prüfung am',
+  interval_months: 'Eigener Abstand in Monaten',
+  due_override: 'Termin laut Bescheid oder Prüfbuch',
+  disabled_reason: 'Grund',
+  last_done_on: 'Zuletzt erledigt am',
   last_due_month: 'Fälligkeitsmonat laut Prüfbuch',
   optimization_needed: 'Optimierungsbedarf festgestellt',
-  due_on: 'Termin',
+  due_on: 'Am',
   anchor_day: 'Tag im Monat',
-  repeat_months: 'Wiederholen alle (Monate)',
+  repeat_months: 'Wiederholung',
   done_on: 'Erledigt am',
   // Ausstattung (#801), wie im Seitenfenster
   manufacturer: 'Hersteller',
@@ -445,6 +446,8 @@ export function formatValue(column: string, value: unknown, table?: string, refs
   if (typeof value === 'number' && BOOLEAN_COLUMNS.has(column)) return value ? 'ja' : 'nein'
   // Der Indexwert einer Stufe (#191) steht in Zehnteln.
   if (typeof value === 'number' && column === 'index_tenths') return indexValueText(value / 10)
+  // Die Wiederholung eines eigenen Termins wie in seinem Fenster (Durchsicht K2).
+  if (typeof value === 'number' && column === 'repeat_months') return repeatOptions(String(value)).find((o) => o.value === String(value))?.label ?? String(value)
   if (column === 'e_invoice_notes' && typeof value === 'string') return notesText(value)
   if (typeof value === 'string' && ISO_MONTH.test(value) && MONTH_COLUMNS.has(column)) return column === 'period' ? `ab ${monthLabel(value)}` : monthLabel(value)
   if (typeof value === 'string') {
