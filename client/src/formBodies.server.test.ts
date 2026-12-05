@@ -1,0 +1,145 @@
+// Die Rümpfe der Formulare gegen den echten Server (Praxisprüfung zu #801): Der Schlüssel „nach Anzahl der Geräte“ ließ
+// sich im Formular nicht speichern, weil das Formular Felder, die nicht zum Schlüssel gehören, als `null` schickt und der
+// Wächter des Servers `null` als Angabe las. Die Tests auf beiden Seiten sahen das nicht: Die Formulartests prüften nur
+// den Rumpf, die API-Tests schickten von Hand geschriebene Rümpfe ohne diese Felder. Hier baut der Body-Builder des
+// Clients den Rumpf, und der Server muss ihn annehmen, beim Anlegen und beim Ändern aus dem gespeicherten Stand.
+//
+// Wer einen Wächter für ein Formular dieses Vorhabens (Kosten, Mietverhältnis, Ausstattung, Prüfungen, Arbeiten, Schäden)
+// schreibt oder einen Body-Builder ändert, ergänzt hier den Weg des Formulars.
+//
+// Server und Startgriff werden wie in heatingTodo.berechnung.test.ts über einen Pfad in einer Variablen geladen: vitest
+// lädt das Modul, die Typprüfung des Clients folgt ihm nicht. `startServer` setzt die Pflichtangaben jedes Serverstarts
+// (Wegwerf-Ordner in NKA_DATA_DIR, CI, NKA_UPDATE_URL auf einen geschlossenen Port, NKA_HOST=127.0.0.1).
+import { afterAll, beforeAll, expect, test } from 'vitest'
+import type { CostItem, Equipment, Tenancy, Unit } from './types'
+import type { DutyListItem } from '../../shared/maintenance/duties.ts'
+import { calendarYearPeriod } from '../../shared/period.ts'
+import { EMPTY_ITEM_FORM, buildCostItemBody, itemToForm, type ItemForm } from './costForm'
+import { withDeviceAgreement } from './deviceKeyForm'
+import { emptyEquipmentForm, equipmentFormBody, formFromEquipment } from './equipmentForm'
+import { workBody, workFormOf } from './workForm'
+import { damageBody, damageFormOf } from './damageForm'
+import { dutySettingsBody, dutySettingsFormOf } from './dutyForm'
+import { parkingBody } from './parkingForm'
+import { buildCaretakerTasks, buildSchedule } from './tenancyModel'
+
+type Server = { base: string; stop: () => void; api: <T>(path: string, init?: RequestInit) => Promise<T> }
+const API = new URL('../../server/testing/api.ts', import.meta.url).href
+const { startServer } = (await import(/* @vite-ignore */ API)) as { startServer: () => Promise<Server> }
+
+const TODAY = new Date().toISOString().slice(0, 10)
+const PERIOD = calendarYearPeriod(2025)
+
+let s: Server
+let units: Unit[]
+let tenancies: Tenancy[]
+beforeAll(async () => {
+  s = await startServer()
+  const post = <T>(path: string, body: unknown) => s.api<T>(path, { method: 'POST', body: JSON.stringify(body) })
+  for (const [name, alarms] of [['EG', 1], ['OG', 3]] as const) {
+    const u = await post<Unit>('/api/units', { name, areaM2: 50, participates: true })
+    await post<Equipment>('/api/equipment', { unitId: u.id, kind: 'smokeAlarm', quantity: alarms, installedOn: '2018' })
+    await post<Tenancy>('/api/tenancies', {
+      unitId: u.id, tenantName: `Mieter ${name}`, persons: 1, start: '2020-01-01', end: null,
+      prepayments: [{ from: '2020-01', monthlyCents: 10000 }], prepaymentOverrides: {}, baseRents: [{ from: '2020-01', monthlyCents: 50000 }],
+    })
+  }
+  units = await s.api<Unit[]>('/api/units')
+  tenancies = await s.api<Tenancy[]>('/api/tenancies')
+}, 120000)
+afterAll(() => s?.stop())
+
+// Wie die Seiten schicken: JSON, die Antwort des Servers bei einer Ablehnung im Fehler.
+async function send<T>(method: 'POST' | 'PUT', path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${s.base}${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const text = await res.text()
+  if (!res.ok) throw new Error(`${method} ${path} → ${res.status}: ${text}`)
+  return JSON.parse(text) as T
+}
+function bodyOf<B>(result: { body: B } | { problems: unknown } | { error: string }): B {
+  if (!('body' in result)) throw new Error(`Das Formular lehnt ab: ${JSON.stringify(result)}`)
+  return result.body
+}
+
+test('Kosten: Schlüssel nach Anzahl der Geräte, angelegt und geändert mit dem Rumpf des Formulars', async () => {
+  const form: ItemForm = { ...EMPTY_ITEM_FORM, category: 'Sonstige Betriebskosten', description: 'Wartung Rauchwarnmelder', amount: '40,00', key: 'devices', deviceKind: 'smokeAlarm' }
+  const agreed = withDeviceAgreement(form, 'all', units, tenancies, PERIOD)
+  const created = await send<CostItem>('POST', '/api/costItems', bodyOf(buildCostItemBody(agreed, units, PERIOD, tenancies)))
+  expect(created.key).toBe('devices')
+  expect(created.keyAgreedTenancyIds?.length).toBe(2)
+  // Ändern: das Formular aus dem gespeicherten Stand, wie Kosten.tsx es öffnet.
+  const edit = { ...itemToForm(created), description: 'Wartung RWM' }
+  const edited = await send<CostItem>('PUT', `/api/costItems/${created.id}`, bodyOf(buildCostItemBody(edit, units, PERIOD, tenancies)))
+  expect(edited.description).toBe('Wartung RWM')
+  expect(edited.deviceKind).toBe('smokeAlarm')
+  // Ohne Vereinbarung ebenso.
+  const none = withDeviceAgreement(form, 'none', units, tenancies, PERIOD)
+  expect((await send<CostItem>('POST', '/api/costItems', bodyOf(buildCostItemBody(none, units, PERIOD, tenancies)))).key).toBe('devices')
+})
+
+test('Mietverhältnis: Stellplatz und Hauswarttätigkeiten mit den Teilen des Rumpfs der Stammdaten, auch wieder ohne', async () => {
+  const tenancy = tenancies[0] ?? expect.unreachable('kein Mietverhältnis')
+  const parts = (parking: Parameters<typeof parkingBody>[0], tasks: Parameters<typeof buildCaretakerTasks>[0], fees: { from: string; amount: string }[]) => {
+    const p = parkingBody(parking, tenancy.start)
+    const c = buildCaretakerTasks(tasks, tenancy.start)
+    const f = buildSchedule(fees, tenancy.start, 'caretakerFee')
+    if ('problems' in p || 'problem' in c || 'problems' in f) throw new Error('Das Formular lehnt ab')
+    return { ...p.body, caretakerTasks: c.tasks, caretakerFees: f.schedule }
+  }
+  const withAll = await send<Tenancy>('PUT', `/api/tenancies/${tenancy.id}`, parts(
+    { parking: 'separate', parkingLabel: 'TG 4', parkingRents: [{ from: '', amount: '50,00' }] },
+    [{ task: 'Gartenpflege', from: '', until: '' }], [{ from: '', amount: '20,00' }],
+  ))
+  expect(withAll.parking).toBe('separate')
+  expect(withAll.caretakerTasks?.length).toBe(1)
+  const included = await send<Tenancy>('PUT', `/api/tenancies/${tenancy.id}`, parts({ parking: 'included', parkingLabel: '', parkingRents: [] }, [], []))
+  expect(included.parking).toBe('included')
+  const none = await send<Tenancy>('PUT', `/api/tenancies/${tenancy.id}`, parts({ parking: '', parkingLabel: '', parkingRents: [] }, [], []))
+  expect(none.parking).toBeUndefined()
+  expect(none.caretakerTasks).toBeUndefined()
+})
+
+test('Kosten: vom Mieter als Hauswart erledigt, angelegt und geändert', async () => {
+  const form: ItemForm = { ...EMPTY_ITEM_FORM, category: 'Gartenpflege', description: 'Gartenpflege', amount: '300,00', key: 'area', doneByCaretaker: true }
+  const created = await send<CostItem>('POST', '/api/costItems', bodyOf(buildCostItemBody(form, units, PERIOD, tenancies)))
+  expect(created.doneByCaretaker).toBe(true)
+  const edited = await send<CostItem>('PUT', `/api/costItems/${created.id}`, bodyOf(buildCostItemBody({ ...itemToForm(created), doneByCaretaker: false }, units, PERIOD, tenancies)))
+  expect(edited.doneByCaretaker).toBeUndefined()
+})
+
+test('Ausstattung: am Haus und an der Wohnung angelegt, vom Mieter eingebaut, geändert', async () => {
+  const unit = units[0] ?? expect.unreachable('keine Wohnung')
+  const tenancy = tenancies.find((t) => t.unitId === unit.id) ?? expect.unreachable('kein Mietverhältnis')
+  const house = await send<Equipment>('POST', '/api/equipment', { ...bodyOf(equipmentFormBody(emptyEquipmentForm('property'))), unitId: null })
+  const kitchen = await send<Equipment>('POST', '/api/equipment', {
+    ...bodyOf(equipmentFormBody({ ...emptyEquipmentForm('unit', 'kitchen'), ownership: 'tenant', tenantTenancyId: tenancy.id, tenantReimbursed: 'no' })), unitId: unit.id,
+  })
+  expect(kitchen.tenantTenancyId).toBe(tenancy.id)
+  for (const eq of [house, kitchen]) {
+    const edited = await send<Equipment>('PUT', `/api/equipment/${eq.id}`, { ...bodyOf(equipmentFormBody({ ...formFromEquipment(eq), note: 'geändert' })), unitId: eq.unitId ?? null })
+    expect(edited.note).toBe('geändert')
+  }
+})
+
+test('Prüfungen: Einstellung einer Pflicht mit dem Rumpf des Formulars', async () => {
+  const { items } = await s.api<{ items: DutyListItem[] }>('/api/duties')
+  const item = items.find((i) => i.equipmentId !== null && i.kindLabel === 'Rauchwarnmelder') ?? expect.unreachable('keine Pflicht des Rauchwarnmelders')
+  const form = { ...dutySettingsFormOf(item), lastDoneOn: TODAY }
+  await send('PUT', `/api/equipment/${item.equipmentId}/duties/${item.dutyKey}`, { ...bodyOf(dutySettingsBody(form, item, TODAY)), ifUnchanged: item.setting ?? {} })
+})
+
+test('Arbeiten und Schäden: am Haus, an der Wohnung und am Gerät angelegt und geändert', async () => {
+  const unit = units[0] ?? expect.unreachable('keine Wohnung')
+  const alarm = (await s.api<Equipment[]>('/api/equipment')).find((e) => e.kind === 'smokeAlarm' && e.unitId === unit.id) ?? expect.unreachable('kein Rauchwarnmelder')
+  const { items } = await s.api<{ items: DutyListItem[] }>('/api/duties')
+  const duty = items.find((i) => i.equipmentId === alarm.id)?.dutyKey ?? expect.unreachable('keine Pflicht am Gerät')
+  for (const place of ['', `unit:${unit.id}`, `equipment:${alarm.id}`]) {
+    const damage = await send<{ id: string }>('POST', '/api/damages', bodyOf(damageBody({ ...damageFormOf(null, TODAY, place), title: 'Tür klemmt' }, TODAY)))
+    const stored = (await s.api<Parameters<typeof damageFormOf>[0][]>('/api/damages')).find((d) => d?.id === damage.id) ?? null
+    await send('PUT', `/api/damages/${damage.id}`, bodyOf(damageBody({ ...damageFormOf(stored, TODAY), description: 'geändert' }, TODAY)))
+    const preset = place.startsWith('equipment:') ? { place, dutyKey: duty } : { place, kind: 'repair' as const, damageId: damage.id }
+    const work = await send<{ id: string }>('POST', '/api/works', bodyOf(workBody(workFormOf(null, TODAY, preset), TODAY)))
+    const storedWork = (await s.api<Parameters<typeof workFormOf>[0][]>('/api/works')).find((w) => w?.id === work.id) ?? null
+    await send('PUT', `/api/works/${work.id}`, bodyOf(workBody({ ...workFormOf(storedWork, TODAY), note: 'geändert' }, TODAY)))
+  }
+})

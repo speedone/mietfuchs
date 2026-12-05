@@ -1123,7 +1123,10 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   die Felder lässt sie stehen. Die KI schlägt den Schlüssel nie vor; ein gemerkter Schlüssel nach Geräten bringt in der
   Belegbuchung seine Art mit (`readAllocation`, `lineDraft`). In der Steuer wie `units` (`KEYS_NOT_AREA`, `BUILDING_KEYS`: mit Einheit außerhalb nach der Fläche des Gebäudes, sonst laut Abrechnung mit Vergleich nach Fläche; Durchsicht S2); Mietkonto und Kaution unberührt. Tests:
   calc-geraete.test.ts (mit Invarianten), api-geraeteschluessel.test.ts, Zufallsbestände in calc.test.ts und
-  calc-verteilbasis.test.ts.
+  calc-verteilbasis.test.ts. **`null` ist keine Angabe**: Das Formular schickt Einzelbeträge und Gemeinschaftsabrechnung als
+  `null` (`CostItemBody`); ein Wächter, der nur `!== undefined` prüft, lehnt jedes Speichern aus dem Formular ab. Die Rümpfe der
+  Formulare dieses Vorhabens (Kosten, Mietverhältnis, Ausstattung, Prüfungen, Arbeiten, Schäden) schickt
+  client/src/formBodies.server.test.ts aus den Body-Buildern des Clients an einen echten Server.
 - **Arbeiten** (PR 5, Entwurf 6; [db/works.ts](db/works.ts), shared/works.ts, Tabellen in db/CLAUDE.md): erledigte
   Prüfung, Wartung, Reparatur, Erneuerung, Einbau oder Sonstiges am Haus, an einer Wohnung oder an einem Gerät (das Gerät
   bestimmt die Wohnung), mit Tag (nicht in der Zukunft), Ausführendem, „durch die Gemeinschaft“, Beschreibung und Notiz.
@@ -1193,8 +1196,13 @@ components/TenancyFileDrawer.tsx (Akte).
 - **Steuer-ZIP** (`planTaxDocuments`): Ordner „Verträge“ (Vertragsarten jedes Mietverhältnisses, das im Jahr besteht),
   „Weitere Dokumente“ (übrige mit `in_tax_zip` und Datum im Jahr) und `Dokumente.csv`; `documents=0` lässt alles weg.
   Ordnernamen und Spalten sind vor 1.0 festgelegt (#447).
+- **Vorbelegte Art beim Ablegen** (`documentKindFor`, `withFile` in client/src/documentForm.ts): am Schaden „Foto“, an
+  einer Prüfung oder an einer Arbeit „Prüfung“/„Wartung“ „Prüfnachweis“, in der Akte „Mietvertrag“ nur, solange keiner
+  abgelegt ist; ein Bild wird „Foto“, solange die Art nicht selbst gewählt ist. Sonst bleibt die Art leer und ist Pflicht;
+  „Belege für die Steuer“ folgt der Art (`inTaxZipByDefault`). Vorher stand immer „Mietvertrag“ mit Haken, und ein Foto
+  des Schadens landete im Steuer-ZIP unter „Verträge“ (Praxisprüfung).
 - Tests: api-dokumente.test.ts, taxDocuments.test.ts, trash.test.ts, client documentForm.test.ts,
-  pages/Dokumente.test.tsx.
+  pages/Dokumente.test.tsx, pages/wartungSchaeden.test.tsx.
 
 ## Mieterhöhung (#191)
 

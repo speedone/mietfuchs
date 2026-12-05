@@ -8,10 +8,13 @@ import { fmtDate } from './api'
 import { clipLabel } from './damageForm'
 import type { Checked, Problem } from './formProblems'
 
-export type DocumentField = 'file' | 'date' | 'title' | 'text' | 'retainUntil'
+export type DocumentField = 'kind' | 'file' | 'date' | 'title' | 'text' | 'retainUntil'
 
 export type DocumentFormState = {
-  kind: DocumentKind
+  // Leer beim Ablegen ohne passende Vorbelegung: Die Art ist dann zu wählen (Pflicht).
+  kind: DocumentKind | ''
+  // Eine selbst gewählte Art bleibt, wenn danach ein Bild gewählt wird.
+  kindTouched?: boolean
   date: string
   title: string
   // Ein selbst eingegebener Titel bleibt, wenn danach eine Datei gewählt wird.
@@ -30,20 +33,51 @@ export const DOCUMENT_KIND_OPTIONS: readonly { value: DocumentKind; label: strin
 
 export const documentKindLabel = (kind: DocumentKind): string => DOCUMENT_KIND_LABELS[kind]
 
-export function emptyDocumentForm(today: string, kind: DocumentKind = 'mietvertrag'): DocumentFormState {
-  return { kind, date: today, title: '', titleTouched: false, text: '', inTaxZip: inTaxZipByDefault(kind), inTaxZipTouched: false, retainUntil: '' }
+// Ohne Art leer: Mietfuchs rät keine Art, die nicht aus dem Ort oder der Datei folgt (Praxisprüfung zu #802: vorher stand
+// immer „Mietvertrag“ mit Haken fürs Steuer-ZIP, auch am Schaden, und ein Foto landete unter „Verträge“).
+export function emptyDocumentForm(today: string, kind: DocumentKind | '' = ''): DocumentFormState {
+  return { kind, kindTouched: false, date: today, title: '', titleTouched: false, text: '', inTaxZip: kind !== '' && inTaxZipByDefault(kind), inTaxZipTouched: false, retainUntil: '' }
 }
+
+// Beim Ablegen: eine leere Wahl vorne, solange keine Art gewählt ist (wie das Feld „Ziel“; der angezeigte Wert ist der
+// gespeicherte, client/CLAUDE.md).
+export function newDocumentKindOptions(kind: DocumentKind | ''): readonly { value: DocumentKind | ''; label: string }[] {
+  return kind === '' ? [{ value: '', label: 'Bitte wählen' }, ...DOCUMENT_KIND_OPTIONS] : DOCUMENT_KIND_OPTIONS
+}
+
+// Die Art, die der Ort nahelegt (Bezug wie `subjectOf`): am Schaden ein Foto, an einer Prüfung oder Wartung (Arbeit dieser
+// Art oder „Dokument ablegen“ an einer Prüfpflicht) der Prüfnachweis, in der Akte eines Mietverhältnisses der Mietvertrag,
+// solange keiner abgelegt ist. Sonst keine (die Art ist dann zu wählen). Rechnungen bietet die Ablage in 0.22 nicht an
+// (`OFFERED_DOCUMENT_KINDS`), sie gehören in den Belegeingang; deshalb bei einer Reparatur keine Vorbelegung.
+export function documentKindFor(subject: string, ctx: { works?: readonly Pick<WorkEntry, 'id' | 'kind'>[]; duty?: boolean; contractFiled?: boolean } = {}): DocumentKind | '' {
+  const [where, id] = [subject.slice(0, 2), subject.slice(2)]
+  if (where === 'd:') return 'foto'
+  if (where === 'w:') {
+    const kind = ctx.works?.find((w) => w.id === id)?.kind
+    return kind === 'inspection' || kind === 'maintenance' ? 'pruefnachweis' : ''
+  }
+  if (where === 'e:') return ctx.duty ? 'pruefnachweis' : ''
+  if (where === 't:') return ctx.contractFiled === false ? 'mietvertrag' : ''
+  return ''
+}
+
+const IMAGE_NAME = /\.(jpe?g|png|gif|webp|heic|heif|tiff?|bmp)$/i
+export const isImageFile = (name: string, type: string): boolean => type.startsWith('image/') || IMAGE_NAME.test(name)
 
 // Wie der Server (`titleFromName`): ohne Endung, Unterstriche als Leerzeichen.
 export const titleFromFileName = (name: string): string =>
   name.normalize('NFC').replace(/\.[^.]{1,10}$/, '').replace(/_+/g, ' ').trim().slice(0, DOCUMENT_TITLE_MAX)
 
-export function withFile(form: DocumentFormState, fileName: string): DocumentFormState {
-  return form.titleTouched ? form : { ...form, title: titleFromFileName(fileName) }
+// Ein Bild wird ein Foto, solange die Art leer ist; der Haken folgt der Art. Eine Art, die der Ort vorbelegt
+// (Mietvertrag in der Akte, Prüfnachweis an der Prüfung), bleibt: Das Handyfoto des Papiervertrags ist ein Mietvertrag.
+export function withFile(form: DocumentFormState, fileName: string, type = ''): DocumentFormState {
+  const titled = form.titleTouched ? form : { ...form, title: titleFromFileName(fileName) }
+  if (form.kindTouched || form.kind !== '' || !isImageFile(fileName, type)) return titled
+  return { ...titled, kind: 'foto', inTaxZip: form.inTaxZipTouched ? form.inTaxZip : inTaxZipByDefault('foto') }
 }
 
 export function withKind(form: DocumentFormState, kind: DocumentKind): DocumentFormState {
-  return { ...form, kind, inTaxZip: form.inTaxZipTouched ? form.inTaxZip : inTaxZipByDefault(kind) }
+  return { ...form, kind, kindTouched: true, inTaxZip: form.inTaxZipTouched ? form.inTaxZip : inTaxZipByDefault(kind) }
 }
 
 // Der Rumpf als Felder eines Formulars (multipart, deshalb Text). Der Bezug kommt vom Aufrufer dazu.
@@ -68,9 +102,10 @@ function commonProblems(form: DocumentFormState): Problem<DocumentField>[] {
 export function documentFormBody(form: DocumentFormState, hasFile: boolean): Checked<DocumentBody, DocumentField> {
   const note = form.kind === 'notiz'
   const problems: Problem<DocumentField>[] = []
+  if (form.kind === '') problems.push({ field: 'kind', short: 'Art fehlt', text: 'Dokument: Wählen Sie die Art des Dokuments.' })
   if (!note && !hasFile) problems.push({ field: 'file', short: 'Datei fehlt', text: 'Dokument: Wählen Sie die Datei über „Datei“ aus.' })
   problems.push(...commonProblems(form))
-  if (problems.length > 0) return { problems }
+  if (problems.length > 0 || form.kind === '') return { problems }
   const body: DocumentBody = { kind: form.kind, date: form.date, title: form.title.trim(), inTaxZip: form.inTaxZip ? 'true' : 'false' }
   if (note) body.text = form.text.trim()
   if (form.retainUntil !== '') body.retainUntil = form.retainUntil
@@ -82,7 +117,7 @@ export function documentFormBody(form: DocumentFormState, hasFile: boolean): Che
 // Das Formular aus dem gespeicherten Dokument; Titel und Haken gelten als gesetzt, sie folgen keiner Datei und Art mehr.
 export function formFromDocument(doc: StoredDocument): DocumentFormState {
   return {
-    kind: doc.kind, date: doc.date, title: doc.title, titleTouched: true, text: doc.text ?? '',
+    kind: doc.kind, kindTouched: true, date: doc.date, title: doc.title, titleTouched: true, text: doc.text ?? '',
     inTaxZip: doc.inTaxZip, inTaxZipTouched: true, retainUntil: doc.retainUntil ?? '',
   }
 }
@@ -117,8 +152,9 @@ export type DocumentEditBody = { kind: DocumentKind; date: string; title: string
 export function documentEditBody(form: DocumentFormState): Checked<DocumentEditBody, DocumentField> {
   const problems: Problem<DocumentField>[] = []
   if (form.title.trim() === '') problems.push({ field: 'title', short: 'Titel fehlt', text: 'Dokument: Geben Sie dem Dokument einen Titel.' })
+  if (form.kind === '') problems.push({ field: 'kind', short: 'Art fehlt', text: 'Dokument: Wählen Sie die Art des Dokuments.' })
   problems.push(...commonProblems(form))
-  if (problems.length > 0) return { problems }
+  if (problems.length > 0 || form.kind === '') return { problems }
   const body: DocumentEditBody = { kind: form.kind, date: form.date, title: form.title.trim(), inTaxZip: form.inTaxZip, retainUntil: form.retainUntil === '' ? null : form.retainUntil }
   if (form.kind === 'notiz') body.text = form.text.trim()
   return { body }
@@ -133,7 +169,7 @@ export const DOCUMENT_STALE_FIELDS = {
 export const INVOICE_HINT = 'Rechnungen zu Kosten gehören in den Belegeingang; nur dort werden sie gebucht.'
 
 // #765 Punkt 5: Eine Rechnung soll nicht als „Sonstiges“ an den Kosten vorbei abgelegt werden.
-export function invoiceHint(kind: DocumentKind, fileName: string | null): string | null {
+export function invoiceHint(kind: DocumentKind | '', fileName: string | null): string | null {
   return kind === 'sonstiges' && fileName !== null && looksLikeInvoice(fileName) ? INVOICE_HINT : null
 }
 

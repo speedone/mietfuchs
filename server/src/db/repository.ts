@@ -2188,7 +2188,9 @@ async function guardDeviceKey(db: Executor, after: CostItem): Promise<void> {
   const what = `„${after.description || 'Kostenposition'}“: `
   if (after.category === HEATING_CATEGORY) throw new ContractError(`${what}Heizkosten verteilt die Heizkostenverordnung; nach Anzahl der Geräte lassen sie sich nicht umlegen.`)
   if (isNotAllocable(after.category) || isReserveCategory(after.category)) throw new ContractError(`${what}Nach Anzahl der Geräte lassen sich nur umlagefähige Kosten verteilen. Wählen Sie eine andere Kostenart oder einen anderen Schlüssel.`)
-  if (after.tenancyAmounts !== undefined || after.externalBasis !== undefined) throw new ContractError(`${what}Einzelbeträge und Angaben einer Gemeinschaftsabrechnung passen nicht zum Schlüssel nach Anzahl der Geräte.`)
+  // Praxisprüfung: Das Formular schickt beide als `null` (shared/costItem.ts, `CostItemBody`); `null` und leere
+  // Einzelbeträge sind keine Angabe, nur Beträge oder eine Grundlage der Gemeinschaft passen nicht.
+  if (Object.keys(after.tenancyAmounts ?? {}).length > 0 || (after.externalBasis ?? null) !== null) throw new ContractError(`${what}Einzelbeträge und Angaben einer Gemeinschaftsabrechnung passen nicht zum Schlüssel nach Anzahl der Geräte.`)
   if (!isDeviceKeyKind(after.deviceKind)) throw new ContractError(`${what}Wählen Sie, nach welcher Art von Geräten verteilt wird, etwa Rauchwarnmelder. „Sonstiges“ und Geräte am Haus gehen nicht.`)
   const agreed = after.keyAgreedTenancyIds ?? []
   if (agreed.length === 0) return

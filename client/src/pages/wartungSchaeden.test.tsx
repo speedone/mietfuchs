@@ -30,7 +30,8 @@ beforeEach(() => {
   sent = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
-    sent.push({ url, method, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null })
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body instanceof FormData ? Object.fromEntries([...init.body.entries()].filter(([, v]) => typeof v === 'string')) : null
+    sent.push({ url, method, body })
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
     if (url.startsWith('/api/duties')) return json({ today: '2026-12-05', items: [] })
     if (url.startsWith('/api/custom-reminders') || url.startsWith('/api/meters')) return json([])
@@ -103,6 +104,25 @@ test('„Dokument ablegen“ am Schaden: Bezug ist der Schaden', async () => {
   const subject = within(drawer).getByLabelText(/^Bezug/) as HTMLSelectElement
   expect(subject.value).toBe('d:s1')
   expect(subject.selectedOptions[0]?.textContent).toBe('Schaden: Balkontür beschädigt')
+})
+
+// Praxisprüfung zu #802: Vorbelegt war „Mietvertrag“ mit Haken fürs Steuer-ZIP; ein Foto des Schadens stand im
+// Steuer-ZIP unter „Verträge“. Angezeigt und gespeichert wird „Foto“, keine Vertragsart, ohne Haken.
+test('„Dokument ablegen“ am Schaden: Art „Foto“, so angezeigt wie gespeichert, ohne Steuer-ZIP', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  await openTab()
+  await chooseAction(screen.getByRole('button', { name: /Mehr.*Balkontür beschädigt/ }), 'Dokument ablegen')
+  const drawer = await screen.findByRole('dialog')
+  const kind = within(drawer).getByLabelText(/^Art/) as HTMLSelectElement
+  expect(kind.value).toBe('foto')
+  expect(kind.selectedOptions[0]?.textContent).toBe('Foto')
+  expect((within(drawer).getByRole('checkbox', { name: /Belege für die Steuer/ }) as HTMLInputElement).checked).toBe(false)
+  fireEvent.change(within(drawer).getByLabelText('Datei'), { target: { files: [new File(['x'], 'Balkon.jpg', { type: 'image/jpeg' })] } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(sent.some((x) => x.method === 'POST' && x.url.startsWith('/api/documents'))).toBe(true))
+  const posted = sent.find((x) => x.method === 'POST' && x.url.startsWith('/api/documents'))?.body as Record<string, string>
+  expect(posted).toMatchObject({ kind: 'foto', inTaxZip: 'false', damageId: 's1' })
+  expect(['mietvertrag', 'nachtrag', 'kuendigung', 'stellplatzvertrag']).not.toContain(posted.kind)
 })
 
 test('Schaden am Haus mit Mietverhältnis als Verursacher: Wo bleibt „Haus“, gespeichert wird, was zu sehen ist (Durchsicht S3)', async () => {

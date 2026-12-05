@@ -85,6 +85,29 @@ test('Geräteschlüssel: abgelehnt bei Heizkosten, nicht umlagefähig, Einzelbet
   }
 })
 
+// Praxisprüfung: Das Formular schickt jedes Feld, das nicht zum Schlüssel gehört, ausdrücklich als `null` (shared/costItem.ts,
+// `CostItemBody`); der Wächter las `null` als Angabe und lehnte jedes Speichern aus dem Formular ab. Leere Einzelbeträge
+// sind ebenso keine Angabe. Den Rumpf des echten Formulars schickt client/src/formBodies.server.test.ts.
+test('Geräteschlüssel: `null` und leere Einzelbeträge sind keine Angabe, Anlegen und Ändern mit dem Rumpf des Formulars', async () => {
+  const s = await startServer()
+  try {
+    const { a, b } = await house(s)
+    const nulls = { tenancyAmounts: null, externalBasis: null, selfAmounts: null, customShares: null, participantUnitIds: null }
+    const base = { year: 2025, category: 'Sonstige Betriebskosten', description: 'Wartung', amountCents: 4000, key: 'devices', deviceKind: 'smokeAlarm' }
+    const created = await post<CostItem>(s, '/api/costItems', { ...base, ...nulls, keyAgreedTenancyIds: [a.id] })
+    assert.equal(created.deviceKind, 'smokeAlarm')
+    const edited = await put<CostItem>(s, `/api/costItems/${created.id}`, { ...base, ...nulls, description: 'Wartung RWM', keyAgreedTenancyIds: [a.id, b.id] })
+    assert.deepEqual(edited.keyAgreedTenancyIds, [a.id, b.id])
+    const empty = await post<CostItem>(s, '/api/costItems', { ...base, tenancyAmounts: {}, selfAmounts: {} })
+    assert.equal(empty.key, 'devices')
+    // Eine Angabe bleibt eine Angabe.
+    await refused(await send(s, 'PUT', `/api/costItems/${created.id}`, { tenancyAmounts: { [a.id]: 500 } }), /Einzelbeträge/)
+    await refused(await send(s, 'PUT', `/api/costItems/${created.id}`, { externalBasis: { measure: 'mea', total: 1000, totalCents: 4000 } }), /Gemeinschaftsabrechnung/)
+  } finally {
+    s.stop()
+  }
+})
+
 test('Geräteschlüssel: ohne Geräte der Art Fehler, Rücksprung und Backup bringen Art und Vereinbarung zurück', async () => {
   const s = await startServer()
   try {

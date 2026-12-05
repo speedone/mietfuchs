@@ -12,7 +12,7 @@ import { api, errorText } from '../api'
 import DamageDrawer from '../components/DamageDrawer'
 import DocumentDrawer from '../components/DocumentDrawer'
 import WorkDrawer from '../components/WorkDrawer'
-import { damageSubjectOptions, equipmentSubjectOptions, subjectOptions, workSubjectOptions } from '../documentForm'
+import { damageSubjectOptions, documentKindFor, equipmentSubjectOptions, subjectOptions, workSubjectOptions } from '../documentForm'
 import { ActionMenu } from '../components/ActionMenu'
 import Card from '../components/Card'
 import EmptyState from '../components/EmptyState'
@@ -54,7 +54,7 @@ type Editing =
   | { kind: 'renew'; eq: Equipment }
   | { kind: 'smoke' }
   | { kind: 'work'; work: WorkEntry | null; preset?: WorkPreset }
-  | { kind: 'document'; subject: string }
+  | { kind: 'document'; subject: string; duty?: boolean }
   | { kind: 'damage'; damage: Damage | null }
 
 type RowAction = 'work' | 'document' | 'renew' | 'remove' | 'delete'
@@ -173,7 +173,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     if (item.equipmentId) setEditing({ kind: 'work', work: null, preset: { place: `equipment:${item.equipmentId}`, dutyKey: item.dutyKey } })
   }
   const documentForDuty = (item: DutyListItem) => {
-    if (item.equipmentId) setEditing({ kind: 'document', subject: `e:${item.equipmentId}` })
+    if (item.equipmentId) setEditing({ kind: 'document', subject: `e:${item.equipmentId}`, duty: true })
   }
   const documentSubjects = (chosen: string) => [
     ...subjectOptions(property?.name ?? '', ownUnits, ownTenancies),
@@ -315,6 +315,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       )}
       {editing?.kind === 'document' && (
         <DocumentDrawer propertyId={propertyId} subjects={documentSubjects(editing.subject)} subject={editing.subject} today={today}
+          kind={documentKindFor(editing.subject, { works, duty: editing.duty })}
           onClose={() => setEditing(null)} onSaved={() => setEditing(null)} />
       )}
       {editing?.kind === 'smoke' && (

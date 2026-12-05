@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest'
 import type { StoredDocument } from '../../shared/types.ts'
 import {
-  DOCUMENT_KIND_OPTIONS, documentDeleteQuestion, documentEditBody, documentFormBody, editKindOptions, emptyDocumentForm, formFromDocument, formerTenancyIds, invoiceHint, lockText, sortedDocuments,
+  DOCUMENT_KIND_OPTIONS, documentDeleteQuestion, documentKindFor, newDocumentKindOptions, documentEditBody, documentFormBody, editKindOptions, emptyDocumentForm, formFromDocument, formerTenancyIds, invoiceHint, lockText, sortedDocuments,
   equipmentSubjectOptions, subjectBody, subjectOf, subjectOptions, subjectsWith, taxReceiptsPath, withFile, withKind,
 } from './documentForm'
 
@@ -55,11 +55,58 @@ describe('Formular', () => {
   })
 
   test('Haken „Ins Steuer-ZIP“ folgt der Art, bis man ihn selbst setzt', () => {
-    const form = emptyDocumentForm('2026-06-15')
+    const form = emptyDocumentForm('2026-06-15', 'mietvertrag')
     expect(form.kind).toBe('mietvertrag')
     expect(form.inTaxZip).toBe(true)
     expect(withKind(form, 'foto').inTaxZip).toBe(false)
     expect(withKind({ ...form, inTaxZip: true, inTaxZipTouched: true }, 'foto').inTaxZip).toBe(true)
+  })
+})
+
+// Praxisprüfung zu #802: Vorbelegt war immer „Mietvertrag“ mit Haken fürs Steuer-ZIP, auch am Schaden und für ein Bild;
+// ein Foto des Schadens landete im Steuer-ZIP unter „Verträge“.
+describe('Vorbelegte Art', () => {
+  const works = [{ id: 'w1', kind: 'inspection' as const }, { id: 'w2', kind: 'maintenance' as const }, { id: 'w3', kind: 'repair' as const }]
+  test('nach dem Ort: Schaden Foto, Prüfung und Wartung Prüfnachweis, Mietverhältnis Mietvertrag nur ohne einen', () => {
+    expect(documentKindFor('d:s1')).toBe('foto')
+    expect(documentKindFor('w:w1', { works })).toBe('pruefnachweis')
+    expect(documentKindFor('w:w2', { works })).toBe('pruefnachweis')
+    expect(documentKindFor('w:w3', { works })).toBe('')
+    expect(documentKindFor('e:th', { duty: true })).toBe('pruefnachweis')
+    expect(documentKindFor('e:th')).toBe('')
+    expect(documentKindFor('t:t1', { contractFiled: false })).toBe('mietvertrag')
+    expect(documentKindFor('t:t1', { contractFiled: true })).toBe('')
+    expect(documentKindFor('p')).toBe('')
+    expect(documentKindFor('u:u1')).toBe('')
+  })
+
+  test('jede vorbelegte Art steht im Katalog der angebotenen Arten', () => {
+    const offered = new Set(DOCUMENT_KIND_OPTIONS.map((o) => o.value))
+    for (const kind of ['foto', 'pruefnachweis', 'mietvertrag'] as const) expect(offered.has(kind)).toBe(true)
+  })
+
+  test('ohne passende Vorbelegung bleibt die Art leer, ist Pflicht, und der Haken ist aus', () => {
+    const form = emptyDocumentForm('2026-06-15')
+    expect(form.kind).toBe('')
+    expect(form.inTaxZip).toBe(false)
+    expect(documentFormBody(form, true)).toEqual({ problems: [{ field: 'kind', short: 'Art fehlt', text: 'Dokument: Wählen Sie die Art des Dokuments.' }] })
+    expect(newDocumentKindOptions('')[0]).toEqual({ value: '', label: 'Bitte wählen' })
+    expect(newDocumentKindOptions('foto').some((o) => o.value === '')).toBe(false)
+  })
+
+  test('ein Bild wird Foto, solange die Art leer ist; eine vom Ort vorbelegte Art bleibt (Handyfoto des Vertrags)', () => {
+    const contract = emptyDocumentForm('2026-06-15', 'mietvertrag')
+    const photographed = withFile(contract, 'Vertrag.jpg', 'image/jpeg')
+    expect(photographed.kind).toBe('mietvertrag')
+    expect(photographed.inTaxZip).toBe(true)
+    expect(withFile(emptyDocumentForm('2026-06-15', 'pruefnachweis'), 'Protokoll.jpg', 'image/jpeg').kind).toBe('pruefnachweis')
+    const image = withFile(emptyDocumentForm('2026-06-15'), 'Balkon.JPG', 'image/jpeg')
+    expect(image.kind).toBe('foto')
+    expect(image.inTaxZip).toBe(false)
+    expect(withFile(emptyDocumentForm('2026-06-15'), 'Keller.heic', '').kind).toBe('foto')
+    expect(withFile(contract, 'Vertrag.pdf', 'application/pdf').kind).toBe('mietvertrag')
+    const chosen = withKind(emptyDocumentForm('2026-06-15'), 'uebergabeprotokoll')
+    expect(withFile(chosen, 'Zaehler.png', 'image/png').kind).toBe('uebergabeprotokoll')
   })
 })
 
@@ -116,7 +163,7 @@ describe('Bezug und Steuer-ZIP', () => {
 describe('Bearbeiten', () => {
   test('das Formular zeigt den gespeicherten Stand, der Bezug die gespeicherte Wahl', () => {
     const d = doc({ title: 'Mietvertrag', retainUntil: '2031-12-31', inTaxZip: false })
-    expect(formFromDocument(d)).toEqual({ kind: 'mietvertrag', date: '2021-02-15', title: 'Mietvertrag', titleTouched: true, text: '', inTaxZip: false, inTaxZipTouched: true, retainUntil: '2031-12-31' })
+    expect(formFromDocument(d)).toEqual({ kind: 'mietvertrag', kindTouched: true, date: '2021-02-15', title: 'Mietvertrag', titleTouched: true, text: '', inTaxZip: false, inTaxZipTouched: true, retainUntil: '2031-12-31' })
     expect(subjectOf(d)).toBe('t:t1')
     expect(subjectOf(doc({ tenancyId: null, unitId: 'u1' }))).toBe('u:u1')
     expect(subjectOf(doc({ tenancyId: null, unitId: null }))).toBe('p')
