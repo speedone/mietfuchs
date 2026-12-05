@@ -182,6 +182,19 @@ test('„+ Arbeit anlegen“ im Fenster des Schadens: Schaden, Ort und Reparatur
   expect((within(work).getByLabelText(/^Zum Schaden/) as HTMLSelectElement).value).toBe('s1')
 })
 
+test('Durchsicht S5: geänderter Schaden wird vor dem Sprung in die Arbeit gespeichert, nicht still verworfen', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  const table = await openTab()
+  fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
+  const list = await within(drawer).findByRole('list', { name: 'Zu diesem Schaden' })
+  fireEvent.change(within(drawer).getByLabelText(/^Versicherung/), { target: { value: 'paid' } })
+  expect(within(drawer).getByRole('button', { name: 'Speichern und Arbeit anlegen' })).toBeTruthy()
+  fireEvent.click(within(list).getByRole('button', { name: /^Speichern und Arbeit öffnen: Arbeit: Reparatur/ }))
+  expect(await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })).toBeTruthy()
+  expect(sent.find((x) => x.method === 'PUT' && x.url.startsWith('/api/damages/s1'))?.body).toMatchObject({ insurance: 'paid', ifUnchanged: { id: 's1' } })
+})
+
 test('„Rechnung erfassen“ im Fenster der Arbeit: unverändert sofort, geändert erst gespeichert; ohne Erstattung der Versicherung kein Knopf dafür (Praxisrunde B)', async () => {
   const onInvoice = vi.fn()
   render(<UIProvider><Wartung units={units} tenancies={tenancies} onInvoice={onInvoice} /></UIProvider>)

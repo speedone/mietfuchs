@@ -5,6 +5,7 @@
 // (Entwurf 8.4), verrechnet wird dort. Logik in damageForm.ts. Beim Bearbeiten holt das Fenster den Schaden frisch und
 // schickt den gezeigten Stand als `ifUnchanged` mit (Muster WorkDrawer).
 import { useState } from 'react'
+import { sameDraft } from '../draft'
 import { api, errorText } from '../api'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
@@ -60,21 +61,38 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
   const insurance = insuranceHint(form)
   const records = damageRecordLines(works, [])
   const path = damage ? `/api/damages/${encodeURIComponent(damage.id)}` : '/api/damages'
+  // Geändert gegen den gesehenen Stand: dann wird vor dem Sprung in eine Arbeit gespeichert (Durchsicht S5, Muster WorkDrawer)
+  const changed = creating || !sameDraft(form, damageFormOf(seen.current ?? damage, today, place, equipment, tenancies))
 
-  async function submit() {
+  // Speichert; `false` bei einer Meldung (sie steht dann im Fuß des Fensters).
+  async function store(): Promise<boolean> {
     const result = damageBody(form, today)
     if ('problems' in result) {
       errors.report(result.problems)
-      return
+      return false
     }
     try {
       await api(withProperty(path, propertyId), { method: creating ? 'POST' : 'PUT', body: JSON.stringify(creating ? result.body : { ...result.body, ...ifUnchanged(seen.current) }) })
       toast(creating ? `Schaden „${result.body.title}“ angelegt.` : `Schaden „${result.body.title}“ gespeichert.`)
-      onSaved()
+      return true
     } catch (e) {
       errors.show(staleText(e, seen.current, DAMAGE_STALE_FIELDS) ?? errorText(e))
       if (isStale(e)) onStale?.()
+      return false
     }
+  }
+
+  async function submit() {
+    if (await store()) onSaved()
+  }
+
+  // In eine Arbeit wechseln: unverändert sofort, sonst erst speichern; ein gescheitertes Speichern bleibt im Fenster.
+  async function toWork(go: () => void) {
+    if (changed) {
+      if (!(await store())) return
+      onSaved()
+    }
+    go()
   }
 
   async function remove() {
@@ -161,7 +179,11 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
         {damage && (
           <section aria-label="Arbeiten" className="field-group">
             <CardHeader level={3} title={`Arbeiten (${works.length})`}
-              aside={onNewWork && <button type="button" className="btn small secondary" onClick={onNewWork}>+ Arbeit anlegen</button>} />
+              aside={onNewWork && (
+                <button type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(() => toWork(onNewWork))}>
+                  {changed ? 'Speichern und Arbeit anlegen' : '+ Arbeit anlegen'}
+                </button>
+              )} />
             {records.length === 0
               ? <p className="muted m-0">Noch keine Arbeit. Die Rechnung des Handwerkers erfassen Sie über die Arbeit.</p>
               : (
@@ -169,7 +191,11 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
                   {records.map((r) => (
                     <li key={r.key}>
                       {onOpenWork
-                        ? <button type="button" className="btn small ghost" onClick={() => onOpenWork(r.key.slice(2))}>{r.text}</button>
+                        ? (
+                          <button type="button" className="btn small ghost" disabled={saving.busy} onClick={() => void saving.run(() => toWork(() => onOpenWork(r.key.slice(2))))}>
+                            {changed ? `Speichern und Arbeit öffnen: ${r.text}` : r.text}
+                          </button>
+                        )
                         : r.text}
                     </li>
                   ))}
