@@ -24,6 +24,8 @@ export type WorkInvoiceStart = {
   description: string | null
   damageId: string | null
   damageTitle: string | null
+  // Durch die Gemeinschaft der Eigentümer veranlasst: bezahlt hat sie, nicht der Vermieter (Durchsicht S3)
+  byCommunity: boolean
   // Erstattung der Versicherung statt Rechnung
   refund: boolean
   // Gesetzt von App.tsx, wenn der Zeitraum für die Arbeit gewechselt wurde
@@ -33,11 +35,13 @@ export type WorkInvoiceStart = {
 export function workInvoiceStart(work: WorkEntry, damage: { title: string } | null, refund: boolean): WorkInvoiceStart {
   return {
     workId: work.id, propertyId: work.propertyId, kind: work.kind, doneOn: work.doneOn, unitId: work.unitId, contractor: work.contractor,
-    description: work.description, damageId: work.damageId, damageTitle: damage?.title ?? null, refund,
+    description: work.description, damageId: work.damageId, damageTitle: damage?.title ?? null, byCommunity: work.byCommunity, refund,
   }
 }
 
 const NOT_ALLOCABLE = 'Nicht umlagefähig'
+// Eine Arbeit der Gemeinschaft ist keine eigene Rechnung des Vermieters; vorbelegt wird dann nichts (Durchsicht S3).
+export const COMMUNITY_INVOICE_NOTE = 'Die Rechnung hat die Gemeinschaft bezahlt. Erfassen Sie hier nur Ihren Anteil aus der Abrechnung der Gemeinschaft (Hausgeld oder Entnahme aus der Erhaltungsrücklage).'
 const workName = (s: Pick<WorkInvoiceStart, 'kind' | 'doneOn'>): string => `${workKindLabel(s.kind)} vom ${fmtDate(s.doneOn)}`
 
 export function workInvoiceForm(start: WorkInvoiceStart, units: Unit[], meters: Meter[], ctx?: KeyContext): ItemForm {
@@ -46,8 +50,8 @@ export function workInvoiceForm(start: WorkInvoiceStart, units: Unit[], meters: 
   const description = start.refund
     ? `Erstattung der Versicherung${start.damageTitle ? `: ${start.damageTitle}` : ''}`
     : start.description ? `${workKindLabel(start.kind)}: ${start.description}` : workName(start)
-  const vendor = start.refund ? '' : start.contractor ?? ''
-  if (!repair) return { ...base, category: '', description, vendor, proposed: null }
+  const vendor = start.refund || start.byCommunity ? '' : start.contractor ?? ''
+  if (!repair || (start.byCommunity && !start.refund)) return { ...base, category: '', description, vendor, proposed: null }
   const form = withCategory(base, NOT_ALLOCABLE, units, meters, ctx)
   const unit = start.unitId !== null && units.some((u) => u.id === start.unitId) ? start.unitId : null
   return { ...form, description, vendor, ...(unit ? { key: 'direct' as const, directUnitId: unit } : {}), proposed: null }
@@ -58,7 +62,8 @@ export function workInvoiceIntro(start: WorkInvoiceStart): string {
   if (start.refund) {
     return `Erstattung der Versicherung${start.damageTitle ? ` zum Schaden „${start.damageTitle}“` : ''}: Tragen Sie den Betrag mit Minus ein (Gutschrift). Nach dem Anlegen verknüpft Mietfuchs die Position mit der Arbeit „${workName(start)}“.`
   }
-  return `Rechnung zur Arbeit „${workName(start)}“. Nach dem Anlegen verknüpft Mietfuchs die Position mit der Arbeit.`
+  const intro = `Rechnung zur Arbeit „${workName(start)}“. Nach dem Anlegen verknüpft Mietfuchs die Position mit der Arbeit.`
+  return start.byCommunity ? `${intro} ${COMMUNITY_INVOICE_NOTE}` : intro
 }
 
 // Der Abrechnungszeitraum, in dem der Tag der Arbeit liegt (Schlüssel und Beschriftung); ohne Tag keiner.

@@ -11,6 +11,7 @@ import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
 import type { CostItem, Damage, Equipment, Unit, WorkEntry } from '../../../shared/types.ts'
 import { workDamageOptions } from '../damageForm'
+import { COMMUNITY_INVOICE_NOTE } from '../workInvoice'
 import { useSaving } from '../useSaving'
 import {
   WORK_KIND_OPTIONS, WORK_STALE_FIELDS, workBody, workCostChoices, workCostEmptyText, workDeleteQuestion, workDutyOptions, workFormOf, workKindLabel, renewalHint, withKind, withPlace,
@@ -175,6 +176,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
               <button type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(() => invoice(false))}>
                 {changed ? (creating ? 'Anlegen und Rechnung erfassen' : 'Speichern und Rechnung erfassen') : 'Rechnung erfassen'}
               </button>
+              {form.byCommunity && <p className="muted m-0 basis-full">{COMMUNITY_INVOICE_NOTE}</p>}
               {refundOpen && (
                 <button type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(() => invoice(true))}>Erstattung erfassen</button>
               )}

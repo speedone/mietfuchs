@@ -2,7 +2,7 @@
 // gewechselten Abrechnungsjahr und die Verknüpfung danach über die bestehende Route der Arbeit. Ohne DOM.
 import { describe, expect, it } from 'vitest'
 import type { Unit, WorkEntry } from '../../shared/types.ts'
-import { invoiceLinkBody, invoicePeriod, invoicePeriodNote, workInvoiceForm, workInvoiceIntro, workInvoiceStart } from './workInvoice'
+import { COMMUNITY_INVOICE_NOTE, invoiceLinkBody, invoicePeriod, invoicePeriodNote, workInvoiceForm, workInvoiceIntro, workInvoiceStart } from './workInvoice'
 
 const units = [{ id: 'u1', propertyId: 'p1', name: '1. OG links', areaM2: 60, participates: true }] as Unit[]
 const work = (patch: Partial<WorkEntry> = {}): WorkEntry => ({
@@ -29,6 +29,18 @@ describe('Vorbelegung', () => {
     expect(form).toMatchObject({ category: 'Nicht umlagefähig', vendor: '', description: 'Erstattung der Versicherung: Wasserfleck an der Decke Bad' })
     expect(workInvoiceIntro(start)).toBe('Erstattung der Versicherung zum Schaden „Wasserfleck an der Decke Bad“: Tragen Sie den Betrag mit Minus ein (Gutschrift). Nach dem Anlegen verknüpft Mietfuchs die Position mit der Arbeit „Reparatur vom 18.06.2026“.')
     expect(workInvoiceIntro(workInvoiceStart(work(), damage, false))).toBe('Rechnung zur Arbeit „Reparatur vom 18.06.2026“. Nach dem Anlegen verknüpft Mietfuchs die Position mit der Arbeit.')
+  })
+})
+
+describe('Durchsicht S3: Arbeit der Gemeinschaft', () => {
+  it('keine Kostenart und kein Handwerker vorbelegt, der Satz nennt den eigenen Anteil', () => {
+    const start = workInvoiceStart(work({ byCommunity: true }), damage, false)
+    const form = workInvoiceForm(start, units, [])
+    expect(form.category).toBe('')
+    expect(form.vendor).toBe('')
+    expect(form.key).not.toBe('direct')
+    expect(workInvoiceIntro(start)).toContain(COMMUNITY_INVOICE_NOTE)
+    expect(COMMUNITY_INVOICE_NOTE).toBe('Die Rechnung hat die Gemeinschaft bezahlt. Erfassen Sie hier nur Ihren Anteil aus der Abrechnung der Gemeinschaft (Hausgeld oder Entnahme aus der Erhaltungsrücklage).')
   })
 })
 
