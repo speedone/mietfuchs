@@ -3,6 +3,14 @@
 // wiederkehrenden Termins. Jedes „heute“ ist hineingereicht.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { eq as sqlEq } from 'drizzle-orm'
+import { insertReminder, reminderViolations } from '../src/db/customReminders.ts'
+import { createEntity, createProperty, crossPropertyViolations } from '../src/db/repository.ts'
+import { units } from '../src/db/schema.ts'
+import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { propertyDuties, type DutyListInput } from '../src/duties.ts'
 import { calendarUid, upcomingDeadlines, type UpcomingInput } from '../src/upcomingDeadlines.ts'
 import { nextReminderDue } from '../../shared/reminders.ts'
@@ -180,4 +188,29 @@ test('Kalender: UID aus Art, Bezug und Tag (Entwurf E13); ein weitergerückter T
   assert.notEqual(calendarUid({ ...a, date: '2028-01-31' }), calendarUid(a))
   // Derselbe Termin bleibt dieselbe UID, gleich wie oft gerechnet
   assert.equal(calendarUid({ ...a }), calendarUid(a))
+})
+
+// Durchsicht K1: Das Sicherheitsnetz beim Wiederherstellen findet einen eigenen Termin, dessen Wohnung in einem anderen
+// Objekt steht (eine von außen bearbeitete Datei), und schweigt, solange alles passt.
+test('Eigene Termine: Verweis auf eine Wohnung eines anderen Objekts meldet crossPropertyViolations', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-termine-'))
+  const opened = await openFreshDatabase(dataDir)
+  try {
+    await opened.write(async (db) => {
+      await createEntity(db, 'units', 'w1', { propertyId: 'objekt-1', name: 'W1', areaM2: 50, participates: true })
+      await createProperty(db, 'objekt-2', { name: 'Zweites Haus', kind: 'mfh', address: '' })
+      await insertReminder(db, 'r1', 'objekt-1', { title: 'Dachrinne reinigen', dueOn: '2027-01-31', unitId: 'w1' })
+      await insertReminder(db, 'r2', null, { title: 'Steuer', dueOn: '2027-05-31', allProperties: true })
+    })
+    assert.deepEqual(await opened.read(reminderViolations), [])
+    assert.equal((await opened.read(crossPropertyViolations)).some((b) => /Termin/.test(b)), false)
+    // An repository.ts vorbei, so wie es eine Datei von außen täte.
+    await opened.write(async (db) => { await db.update(units).set({ propertyId: 'objekt-2' }).where(sqlEq(units.id, 'w1')) })
+    assert.deepEqual(await opened.read(reminderViolations), ['Der Termin „Dachrinne reinigen“ verweist auf eine Wohnung oder Ausstattung eines anderen Objekts.'])
+    const befunde = await opened.read(crossPropertyViolations)
+    assert.ok(befunde.some((b) => /Termin „Dachrinne reinigen“/.test(b)), befunde.join('\n'))
+  } finally {
+    opened.close()
+    fs.rmSync(dataDir, { recursive: true, force: true })
+  }
 })
