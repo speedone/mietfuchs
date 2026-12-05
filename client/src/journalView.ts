@@ -83,6 +83,8 @@ const TABLE_LABELS: Record<string, string> = {
   cost_item_self_amounts: 'Eigenbetrag',
   cost_item_contract: 'Umlagevereinbarung',
   cost_item_caretaker: 'Vom Mieter als Hauswart erledigt',
+  cost_item_device: 'Art der Geräte (Schlüssel nach Geräten)',
+  cost_item_key_agreed: 'Schlüssel nach Geräten vereinbart',
   cost_sources: 'Aufgeteilte Rechnung',
   cost_item_meter_rest: 'Bezugszähler und Rest',
   cost_item_meter_rest_units: 'Empfänger des Rests',

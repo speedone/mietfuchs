@@ -117,8 +117,9 @@ type _OverrideAmount = Assert<Equals<OverrideRow['amountCents'], Tenancy['prepay
 // die Angaben der Gemeinschaft als drei Spalten statt eines Objekts. An ihrer Stelle stehen
 // deshalb die drei Spalten im Vergleich. Die Eigenbeträge (#104) stehen ebenfalls in einer
 // eigenen Tabelle, ebenso die Umlagevereinbarung je Mietverhältnis (#258) und die Markierung „vom Mieter als
-// Hauswart erledigt“ (#830, cost_item_caretaker).
-type CostItemColumns = Omit<CostItem, 'customShares' | 'participantUnitIds' | 'tenancyAmounts' | 'selfAmounts' | 'externalBasis' | 'notAgreedTenancyIds' | 'namedTenancyIds' | 'doneByCaretaker' | 'meterRest'> & {
+// Hauswart erledigt“ (#830, cost_item_caretaker), die Art der Geräte und die Vereinbarung des Schlüssels nach Geräten
+// (#801, cost_item_device, cost_item_key_agreed).
+type CostItemColumns = Omit<CostItem, 'customShares' | 'participantUnitIds' | 'tenancyAmounts' | 'selfAmounts' | 'externalBasis' | 'notAgreedTenancyIds' | 'namedTenancyIds' | 'doneByCaretaker' | 'deviceKind' | 'keyAgreedTenancyIds' | 'meterRest'> & {
   externalMeasure?: ExternalBasis['measure']
   externalTotal?: ExternalBasis['total']
   externalTotalCents?: ExternalBasis['totalCents']
@@ -323,6 +324,8 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'cost_item_amounts',
       'cost_item_caretaker',
       'cost_item_contract',
+      'cost_item_device',
+      'cost_item_key_agreed',
       'cost_item_meter_rest',
       'cost_item_meter_rest_behind',
       'cost_item_meter_rest_subs',

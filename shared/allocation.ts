@@ -7,12 +7,12 @@
 // Eine eigene Staffel „Schlüssel je Kostenart ab Jahr“ gibt es bewusst nicht: Die Positionen des
 // Vorjahres tragen den Schlüssel schon, und ein zweites Abbild davon liefe auseinander (siehe
 // docs/superpowers/specs/2026-10-02-schluessel-merken-design.md).
-import type { CostItem, CostKey, ExternalMeasure, MeterRest, MeterType, PeriodKey } from './types.ts'
+import type { CostItem, CostKey, EquipmentKind, ExternalMeasure, MeterRest, MeterType, PeriodKey } from './types.ts'
 import type { PeriodContext } from './period.ts'
 
 // Der Zeitraum ist optional: `allocationOf` braucht ihn nicht, nur die Suche nach dem Vorzeitraum.
 export type AllocatedItem = Pick<CostItem, 'category' | 'key' | 'description'> &
-  Partial<Pick<CostItem, 'period' | 'meterType' | 'directUnitId' | 'customShares' | 'participantUnitIds' | 'externalBasis' | 'notAgreedTenancyIds' | 'doneByCaretaker' | 'meterRest'>>
+  Partial<Pick<CostItem, 'period' | 'meterType' | 'directUnitId' | 'customShares' | 'participantUnitIds' | 'externalBasis' | 'notAgreedTenancyIds' | 'doneByCaretaker' | 'meterRest' | 'deviceKind' | 'keyAgreedTenancyIds'>>
 
 // Der Schlüssel einer Position mit genau den Angaben, die zu ihm gehören. Ein Zählertyp, der an
 // einer Flächenposition stehengeblieben ist, gehört nicht dazu. Die Kosten der Gemeinschaft
@@ -36,11 +36,16 @@ export type Allocation = {
   // bekommt, gehört zum Schlüssel (Durchsicht, M3), und der Abzug beim Betriebsstrom muss ihn mit seiner Stromrechnung
   // teilen. Ohne Angabe fehlt das Feld, so bleibt der Vergleich aller übrigen Positionen, wie er war.
   meterRest?: MeterRest
+  // Art der Geräte beim Schlüssel nach Geräten (#801): gehört zum Schlüssel wie der Zählertyp. Nur dort, sonst fehlt das
+  // Feld, damit der Vergleich aller übrigen Positionen bleibt.
+  deviceKind?: EquipmentKind | null
+  // Wessen Vertrag die Verteilung nach Geräten vorsieht (#801), wie die Vereinbarung nur mit `contract`.
+  keyAgreedTenancyIds?: string[]
 }
 
 // Bei diesen Schlüsseln wirken Teilnehmer (#94); das Formular (client/src/costForm.ts) nimmt die
 // Liste von hier.
-export const PARTICIPANT_KEYS: readonly CostKey[] = ['area', 'units', 'persons', 'meter', 'external', 'amounts']
+export const PARTICIPANT_KEYS: readonly CostKey[] = ['area', 'units', 'persons', 'meter', 'external', 'amounts', 'devices']
 
 // Mit `basisUnitIds` (die Wohnungen der Abrechnungseinheit heute) zählen Teilnehmer und Anteile
 // nur, soweit es die Wohnung dort noch gibt, und Teilnehmer, die heute alle Wohnungen sind, heißen
@@ -64,6 +69,8 @@ export function allocationOf(item: AllocatedItem, basisUnitIds?: readonly string
     ...(contract ? { notAgreedTenancyIds: item.notAgreedTenancyIds && item.notAgreedTenancyIds.length > 0 ? item.notAgreedTenancyIds : null } : {}),
     ...(contract && item.doneByCaretaker === true ? { doneByCaretaker: true as const } : {}),
     ...(k === 'meter' && item.meterRest ? { meterRest: item.meterRest } : {}),
+    ...(k === 'devices' ? { deviceKind: item.deviceKind ?? null } : {}),
+    ...(contract && k === 'devices' ? { keyAgreedTenancyIds: item.keyAgreedTenancyIds ?? [] } : {}),
   }
 }
 
@@ -102,7 +109,9 @@ export function sameAllocation(a: Allocation, b: Allocation): boolean {
     (a.externalBasis?.measure ?? null) === (b.externalBasis?.measure ?? null) &&
     sameUnits(a.notAgreedTenancyIds ?? null, b.notAgreedTenancyIds ?? null) &&
     (a.doneByCaretaker ?? false) === (b.doneByCaretaker ?? false) &&
-    sameMeterRest(a.meterRest ?? null, b.meterRest ?? null)
+    sameMeterRest(a.meterRest ?? null, b.meterRest ?? null) &&
+    (a.deviceKind ?? null) === (b.deviceKind ?? null) &&
+    sameIds(a.keyAgreedTenancyIds ?? null, b.keyAgreedTenancyIds ?? null)
 }
 
 // Die Positionen derselben Kostenart im Vorzeitraum (#208): der Zeitraum unmittelbar davor und kein

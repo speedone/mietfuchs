@@ -6,7 +6,7 @@
 // Die Funktionen nehmen **Cent und Codes** und keine Eingabetexte: Was „54,00“ heißt, liest die
 // Oberfläche (parseEuro), und was sie nicht lesen konnte, kommt als `null` herein. Die Meldungen
 // sind dieselben Sätze wie bisher im Formular; client/src/costForm.test.ts hält sie fest.
-import type { CostKey, ExternalBasis, ExternalMeasure, HeatingPart, HeatingTarget, MeterType, PeriodKey, Unit } from './types.ts'
+import type { CostKey, EquipmentKind, ExternalBasis, ExternalMeasure, HeatingPart, HeatingTarget, MeterType, PeriodKey, Unit } from './types.ts'
 import { HEATING_CATEGORY } from './heating.ts'
 import { PARTICIPANT_KEYS } from './allocation.ts'
 import { isNotAllocable, RESERVE_WITHDRAWAL_CATEGORY } from './categories.ts'
@@ -85,6 +85,8 @@ export type CostItemDraft = {
   // Bezahlt am (für die Steuer, #255 PR 3), 'JJJJ-MM-TT'; `null` heißt keine Angabe. Fehlt das Feld (ältere
   // Aufrufer), gilt keine Angabe.
   paidOn?: string | null
+  // Art der Geräte beim Schlüssel nach Geräten (#801); bei jedem anderen Schlüssel ohne Bedeutung.
+  deviceKind?: EquipmentKind | null
 }
 
 // Der Rumpf, der an die Datenbank geht. Felder, die zum Schlüssel nicht gehören, stehen
@@ -126,6 +128,10 @@ export type CostItemBody = {
   // #704: Die Einzelbeträge enthalten auch Kaltwasser und Abwasser. Nur das Kostenformular setzt es; fehlt es, lässt der
   // Server die Angabe stehen.
   includesWater?: boolean
+  // Schlüssel nach Geräten (#801): die Art nur bei diesem Schlüssel im Rumpf, sonst fehlt das Feld (der Server leert sie
+  // beim Wechsel des Schlüssels selbst). Die Vereinbarung je Mietverhältnis setzt nur das Kostenformular.
+  deviceKind?: EquipmentKind
+  keyAgreedTenancyIds?: string[]
 }
 
 // **Nicht umlagefähig, aber einer Einheit zuzuordnen** (#163): Für die Abrechnung bleibt es dabei,
@@ -213,6 +219,7 @@ export function costItemBody(d: CostItemDraft, units: readonly Unit[], period: P
   if (amount < 0 && d.key === 'amounts') return { error: CREDIT_WITH_AMOUNTS }
   if (d.key === 'direct' && !d.directUnitId) return { error: 'Bei Direktzuordnung bitte eine Wohnung wählen.' }
   if (d.key === 'meter' && !d.meterType) return { error: 'Bei Verbrauchsumlage bitte einen Zählertyp wählen.' }
+  if (d.key === 'devices' && !d.deviceKind) return { error: 'Bei Verteilung nach Geräten bitte die Art der Geräte wählen.' }
 
   const basis = units.filter(inBasis)
   let customShares: Record<string, number> | null = null
@@ -268,6 +275,7 @@ export function costItemBody(d: CostItemDraft, units: readonly Unit[], period: P
       externalBasis,
       tenancyAmounts,
       selfAmounts,
+      ...(d.key === 'devices' && d.deviceKind ? { deviceKind: d.deviceKind } : {}),
     },
   }
 }

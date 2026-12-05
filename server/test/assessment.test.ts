@@ -428,3 +428,11 @@ test('E-Rechnung: gleiche Nummer mit anderem Rechnungsdatum ist keine Doppelung 
   // ohne Datum an der anderen zählt die Nummer allein
   assert.equal(eInvoiceView({ source: 'e-rechnung', invoiceNumber: 'R-1' }, {}, { otherInvoices: [{ ...others[0], invoiceDate: null }] }).level, 'rot')
 })
+
+test('Entwurf einer KI-Zeile (#801): ein gemerkter Schlüssel nach Geräten bringt die Art der Geräte mit', () => {
+  const built = costItemBody(lineDraft(fieldsOf('Wartung RWM', 'Sonstige Betriebskosten', 4000, 'devices', ALLOC({ key: 'devices', deviceKind: 'smokeAlarm' })), { vendor: 'Firma', invoiceFile: 'r.pdf' }, UNITS3), UNITS3, calendarPeriod(2026))
+  if (!('body' in built)) return assert.fail(built.error)
+  assert.equal(built.body.deviceKind, 'smokeAlarm')
+  const ohne = costItemBody(lineDraft(fieldsOf('Wartung RWM', 'Sonstige Betriebskosten', 4000, 'devices', null), { vendor: 'Firma', invoiceFile: 'r.pdf' }, UNITS3), UNITS3, calendarPeriod(2026))
+  assert.match('error' in ohne ? ohne.error : '', /Art der Geräte/)
+})

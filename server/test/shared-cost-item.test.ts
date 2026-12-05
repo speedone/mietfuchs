@@ -101,3 +101,15 @@ test('Gutschrift schon erfasst: der Hinweis rät nicht zum Verknüpfen', () => {
   const rechnung = scorePosition({ category: 'Müllabfuhr', description: 'Restmüll', amountCents: 70000, labor35aCents: 0, matchedByDesc: false, vendor: 'Stadt', detectedYear: 2025, targetYear: 2025, existingItems: [{ ...vorhanden, id: 'r', description: 'Restmüll', amountCents: 70000 }] })
   assert.ok(rechnung.reasons.some((r) => /schon erfasst: .* - verknüpfen oder bewusst als neue Position anlegen/.test(r)), 'eine Rechnungszeile behält den Rat')
 })
+
+test('Schlüssel nach Geräten (#801): Art der Geräte im Rumpf, ohne Art ein Satz; bei anderen Schlüsseln kein Feld', () => {
+  const base = { category: 'Sonstige Betriebskosten', description: 'Wartung Rauchwarnmelder', key: 'devices' as const }
+  const built = costItemBody(draft({ ...base, deviceKind: 'smokeAlarm', participants: ['u1'] }), UNITS, calendarPeriod(2025))
+  if (!('body' in built)) return assert.fail(built.error)
+  assert.equal(built.body.deviceKind, 'smokeAlarm')
+  assert.deepEqual(built.body.participantUnitIds, ['u1'], 'Teilnehmer wie bei der Fläche')
+  assert.match(errorOf(costItemBody(draft(base), UNITS, calendarPeriod(2025))), /Art der Geräte/)
+  assert.match(errorOf(costItemBody(draft({ ...base, deviceKind: null }), UNITS, calendarPeriod(2025))), /Art der Geräte/)
+  const area = costItemBody(draft({ deviceKind: 'smokeAlarm' }), UNITS, calendarPeriod(2025))
+  assert.ok('body' in area && !('deviceKind' in area.body), 'kein Feld bei anderem Schlüssel')
+})

@@ -8,7 +8,7 @@ import { calendarPeriod } from '../../shared/period.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, taxReport, type ComputedSettlement } from '../src/calc.ts'
-import { snapshotOf, type SnapshotCostItem, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
+import { snapshotOf, type SnapshotCostItem, type SnapshotEquipment, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
 import { assertLandlordParts } from '../testing/landlordParts.ts'
 
 const tenancy = (id: string, unitId: string, start = '2025-01-01', end: string | null = null): SnapshotTenancy => ({
@@ -24,7 +24,9 @@ const item = (over: Partial<SnapshotCostItem> & Pick<SnapshotCostItem, 'key'>): 
 const source = (over: Partial<SnapshotSource>): SnapshotSource => ({
   units: [], tenancies: [], costItems: [], meters: [], readings: [], payments: [], closedSettlements: [], ...over,
 })
-const settle = (s: SnapshotSource): ComputedSettlement => computeSettlement(snapshotOf(s, 2025))
+// Die Ausstattung für den Schlüssel nach Geräten (#801) trägt der Schnappschuss, nicht der Bestand ohne Objekt.
+type WithDevices = SnapshotSource & { equipment?: SnapshotEquipment[] }
+const settle = (s: WithDevices): ComputedSettlement => computeSettlement({ ...snapshotOf(s, 2025), ...(s.equipment ? { equipment: s.equipment } : {}) })
 const shareOf = (s: ComputedSettlement, tenancyId: string): number =>
   s.statements.find((st) => st.tenancyId === tenancyId)?.totalShareCents ?? 0
 const rowOf = (s: ComputedSettlement, tenancyId: string) => s.statements.find((st) => st.tenancyId === tenancyId)?.rows[0]
@@ -241,7 +243,7 @@ function makeRng(seed: number): Rng {
   }
 }
 
-function randomSource(rnd: Rng): SnapshotSource {
+function randomSource(rnd: Rng): WithDevices {
   const pick = <T>(arr: readonly T[]): T => {
     const x = arr[Math.floor(rnd() * arr.length)]
     if (x === undefined) throw new Error('leere Auswahl')
@@ -286,7 +288,28 @@ function randomSource(rnd: Rng): SnapshotSource {
     if (rnd() < 0.3) c.labor35aCents = Math.floor(rnd() * amountCents)
     costItems.push(c)
   }
-  return source({ units, tenancies, costItems })
+  // #801: Positionen nach Anzahl der Geräte mit eigenem Zufallsstrom, damit alle übrigen Fälle dieselben bleiben. Geräte
+  // auch nur zeitweise eingebaut, gemietet, vom Mieter eingebaut, am Haus; auch eine Position ohne Geräte (Fehler).
+  const dev = makeRng(costItems.reduce((a, c) => a + Math.abs(c.amountCents), 801))
+  const equipment: SnapshotEquipment[] = []
+  for (const u of [...units.map((x) => x.id), null]) {
+    for (let k = 0; k < Math.floor(dev() * 3); k++) {
+      const month = String(1 + Math.floor(dev() * 12)).padStart(2, '0')
+      equipment.push({
+        id: `g${equipment.length}`, unitId: u, kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 1 + Math.floor(dev() * 4),
+        installedOn: dev() < 0.3 ? `2025-${month}-15` : dev() < 0.5 ? '2025' : '2019', removedOn: dev() < 0.2 ? `2025-${month}` : null,
+        ownership: dev() < 0.1 ? 'tenant' : dev() < 0.2 ? 'rented' : null, responsible: null,
+      })
+    }
+  }
+  for (const c of costItems) {
+    if (c.key === 'amounts' || c.category === 'Heizung und Warmwasser' || dev() >= 0.3) continue
+    c.key = 'devices'
+    c.deviceKind = 'smokeAlarm'
+    c.externalBasis = undefined
+    if (dev() < 0.5) c.keyAgreedTenancyIds = tenancies.filter(() => dev() < 0.5).map((t) => t.id)
+  }
+  return { ...source({ units, tenancies, costItems }), ...(equipment.length > 0 ? { equipment } : {}) }
 }
 
 // Vorher „kein Anteil ist negativ“ und „Eigenanteil ≤ Vermieteranteil“ über die Summe. Mit
@@ -330,7 +353,7 @@ test('Invariante (#163): Steuer mit Teilnehmern - privat + abziehbar = Betrag, p
   for (let i = 0; i < 400; i++) {
     const src = randomSource(rnd)
     for (const c of src.costItems) if (rnd() < 0.4) c.category = 'Nicht umlagefähig'
-    const snapshot = snapshotOf(src, 2025)
+    const snapshot = { ...snapshotOf(src, 2025), ...(src.equipment ? { equipment: src.equipment } : {}) }
     const r = taxReport(snapshot)
     const s = computeSettlement(snapshot)
     const fall = `Fall ${i}\n${JSON.stringify(src)}`

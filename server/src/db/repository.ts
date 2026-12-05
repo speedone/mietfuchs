@@ -42,7 +42,7 @@ import { selfActive, selfFromOf } from '../heating.ts'
 import { captureOf, coversPeriod, hotWaterOf } from '../hca.ts'
 import { and, count, desc, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
-import type { BillingPeriod, CaretakerTaskSpan, CostItem, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UsageChange, RentChangeReason, RentIndexValue, RentKind } from '../../../shared/types.ts'
+import type { BillingPeriod, CaretakerTaskSpan, CostItem, EquipmentKind, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UsageChange, RentChangeReason, RentIndexValue, RentKind } from '../../../shared/types.ts'
 import { usageChangesOf } from '../../../shared/unitUsage.ts'
 import { hasKnownUnits, unitKey, unitLabel, unitProblem } from '../../../shared/meterUnits.ts'
 import { CALENDAR_RULES, calendarPeriod, paymentYear, formatDayRange, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodMonths, periodOfKey, periodsBetween, rulesOf, spansTwoYears, startYearOf } from '../../../shared/period.ts'
@@ -52,6 +52,9 @@ import { allowsIncludesWater } from '../../../shared/includesWater.ts'
 import { isNotAllocable, isReserveCategory, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY } from '../../../shared/categories.ts'
 import { isFederalState } from '../../../shared/states.ts'
 import { isCaretakerTask, overlappingCaretakerSpans } from '../../../shared/caretaker.ts'
+import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
+// Steht für eine Art, die kein Text ist; `guardDeviceKey` lehnt sie mit Satz ab.
+const NOT_A_KIND = '' as EquipmentKind
 import { euro as operatingPowerEuro, GENERAL_POWER_CATEGORY, POWER_GENERATED } from '../../../shared/operatingPower.ts'
 import { billingEnergy } from '../../../shared/heatDelivery.ts'
 import { targetProblem } from '../heating.ts'
@@ -80,7 +83,7 @@ import {
 import {
   aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
-  flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
+  flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, costItemDevice, costItemKeyAgreed, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
   readings, rentIncreases, settings, tenancies, unitLocalRents, unitNoConnection, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
@@ -775,6 +778,10 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
   // (geradegerückt statt abgelehnt: ein alter Tab schickt das Feld nicht mit).
   const caretakerKept = category === current.category ? current.doneByCaretaker : undefined
   const doneByCaretaker = isCaretakerTask(category) && merged(body, 'doneByCaretaker', caretakerKept, (v) => (v === true ? true : undefined)) === true
+  // #801: Art der Geräte und vereinbarte Mietverhältnisse, nur beim Schlüssel nach Geräten. Wechselt der Schlüssel weg,
+  // fallen beide weg (geradegerückt wie die Direktzuordnung); ob die Art passt, prüft `guardDeviceKey`.
+  const deviceKind = key !== 'devices' ? undefined : merged(body, 'deviceKind', current.deviceKind, (v) => (v === null || v === undefined ? undefined : typeof v === 'string' ? v as EquipmentKind : NOT_A_KIND))
+  const keyAgreed = key !== 'devices' ? undefined : merged(body, 'keyAgreedTenancyIds', current.keyAgreedTenancyIds ?? undefined, (v) => (v === null ? undefined : readTenancyIds(v)))
   return {
     id: current.id,
     propertyId: mergedProperty(body, current.propertyId),
@@ -798,6 +805,8 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
     ...(notAgreed === undefined ? {} : { notAgreedTenancyIds: notAgreed }),
     ...(named === undefined ? {} : { namedTenancyIds: named }),
     ...(doneByCaretaker ? { doneByCaretaker: true as const } : {}),
+    ...(deviceKind === undefined ? {} : { deviceKind }),
+    ...(key === 'devices' ? { keyAgreedTenancyIds: keyAgreed ?? [] } : {}),
     ...(meterRest === undefined ? {} : { meterRest }),
     ...roomSplitField(roomSplitOf(key, has(body, 'roomSplit') ? raw(body, 'roomSplit') : current.roomSplit)),
     labor35aCents: merged(body, 'labor35aCents', current.labor35aCents, asOptionalNumber),
@@ -2164,9 +2173,28 @@ async function guardCostItem(db: Executor, before: CostItem | null, after: CostI
   await sameProperty(db, after.propertyId, ziele, 'Die Kostenposition')
   await guardCostItemHeating(db, before, after)
   await guardMeterRest(db, after)
+  await guardDeviceKey(db, after)
   await guardRoomRecipients(db, after)
   await guardFuelLink(db, before, after)
   await guardOperatingPower(db, before, after, options)
+}
+
+// Schlüssel nach Anzahl der Geräte (#801, Entwurf 7.1): nur bei umlagefähigen Kostenarten außer „Heizung und
+// Warmwasser“ (HeizkostenV), ohne Einzelbeträge und Gemeinschaftsabrechnung, mit einer Art, die an einer Wohnung steht
+// (nie „Sonstiges“, `DEVICE_KEY_KINDS`). Die vereinbarten Mietverhältnisse gehören zum Objekt der Position.
+async function guardDeviceKey(db: Executor, after: CostItem): Promise<void> {
+  if (after.key !== 'devices') return
+  const what = `„${after.description || 'Kostenposition'}“: `
+  if (after.category === HEATING_CATEGORY) throw new ContractError(`${what}Heizkosten verteilt die Heizkostenverordnung; nach Anzahl der Geräte lassen sie sich nicht umlegen.`)
+  if (isNotAllocable(after.category) || isReserveCategory(after.category)) throw new ContractError(`${what}Nach Anzahl der Geräte lassen sich nur umlagefähige Kosten verteilen. Wählen Sie eine andere Kostenart oder einen anderen Schlüssel.`)
+  if (after.tenancyAmounts !== undefined || after.externalBasis !== undefined) throw new ContractError(`${what}Einzelbeträge und Angaben einer Gemeinschaftsabrechnung passen nicht zum Schlüssel nach Anzahl der Geräte.`)
+  if (!isDeviceKeyKind(after.deviceKind)) throw new ContractError(`${what}Wählen Sie, nach welcher Art von Geräten verteilt wird, etwa Rauchwarnmelder. „Sonstiges“ und Geräte am Haus gehen nicht.`)
+  const agreed = after.keyAgreedTenancyIds ?? []
+  if (agreed.length === 0) return
+  const rows = await db.select({ id: tenancies.id, propertyId: units.propertyId }).from(tenancies).innerJoin(units, eq(units.id, tenancies.unitId)).where(inArray(tenancies.id, agreed))
+  if (rows.length !== new Set(agreed).size || rows.some((r) => r.propertyId !== after.propertyId)) {
+    throw new CrossPropertyError(`${what}Die Vereinbarung nennt ein Mietverhältnis, das es in diesem Objekt nicht gibt. Bitte laden Sie die Seite neu.`)
+  }
 }
 
 // Die Umlagevereinbarung je Mietverhältnis (#258, Entwurf Entscheidung 1). Leere Listen sind keine Angabe. Liefert
@@ -3303,6 +3331,12 @@ async function writeCostItemShares(db: Executor, c: CostItem): Promise<void> {
   if (vertrag.length > 0) await db.insert(costItemContract).values(vertrag)
   await db.delete(costItemCaretaker).where(eq(costItemCaretaker.costItemId, c.id))
   if (c.doneByCaretaker === true) await db.insert(costItemCaretaker).values({ costItemId: c.id })
+  // #801: Schlüssel nach Geräten; außerhalb fallen beide Tabellen leer.
+  await db.delete(costItemDevice).where(eq(costItemDevice.costItemId, c.id))
+  if (c.key === 'devices' && c.deviceKind !== undefined) await db.insert(costItemDevice).values({ costItemId: c.id, deviceKind: c.deviceKind })
+  await db.delete(costItemKeyAgreed).where(eq(costItemKeyAgreed.costItemId, c.id))
+  const agreed = c.key === 'devices' ? [...new Set(c.keyAgreedTenancyIds ?? [])] : []
+  if (agreed.length > 0) await db.insert(costItemKeyAgreed).values(agreed.map((tenancyId) => ({ costItemId: c.id, tenancyId })))
 }
 
 // ---------- Ein Deskriptor je Sammlung ----------

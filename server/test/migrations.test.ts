@@ -299,6 +299,7 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0118_ausstattung': '50824fc3c2db48828beea4a718513f2986f787baf7782a6f7538f9282cbf9b98',
   '0119_pruefungen': '5a2da3b379f6748475fa9a1d242002d0ad313b5026c318958448dbf66d6fe162',
   '0120_arbeiten': '6d8b9dfe5c54f848ba684858609ed1d26f5aa4862034ad12e0bae956397f9df6',
+  '0121_geraeteschluessel': '6e44f00705ca74ee25c3710fbf6cfd9fefb845e7ce79ffa44d9c2a86f783c6e4',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

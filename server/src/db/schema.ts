@@ -109,7 +109,7 @@ const exactly =
   <L extends readonly T[]>(values: L & ([T] extends [L[number]] ? unknown : never)): L =>
     values
 
-export const COST_KEYS = exactly<CostKey>()(['area', 'persons', 'units', 'direct', 'meter', 'custom', 'external', 'amounts', 'heatingSystem'] as const)
+export const COST_KEYS = exactly<CostKey>()(['area', 'persons', 'units', 'direct', 'meter', 'custom', 'external', 'amounts', 'heatingSystem', 'devices'] as const)
 export const EXTERNAL_MEASURES = exactly<ExternalMeasure>()(['mea', 'area', 'units'] as const)
 // Was ein Zähler ohne Wohnung misst (#98). Gespeichert wird nur `common`; der Hauptzähler des Objekts hat keinen Eintrag
 // (`Meter.scope` kennt `property` zusätzlich, für den Aufrufer, nie in der Datei), deshalb nicht über `exactly`.
@@ -1576,6 +1576,32 @@ export const costItemCaretaker = sqliteTable('cost_item_caretaker', {
     .primaryKey()
     .references(() => costItems.id, { onDelete: 'cascade' }),
 })
+
+// Schlüssel nach Anzahl der Geräte (#801, Schritt 0121, Entwurf 7): die Art der Geräte, nach der eine Position mit
+// `key = 'devices'` verteilt. Eigene Tabelle statt einer Spalte an `cost_items` wie `cost_item_caretaker` (keine neue Spalte
+// an einer bestehenden Tabelle mit Bedingungen); ohne CHECK auf die Art wie `equipment.kind` (Entwurf E2), geprüft im
+// Repository (`DEVICE_KEY_KINDS`). Genau bei `key = 'devices'` eine Zeile.
+export const costItemDevice = sqliteTable('cost_item_device', {
+  costItemId: text('cost_item_id')
+    .primaryKey()
+    .references(() => costItems.id, { onDelete: 'cascade' }),
+  deviceKind: text('device_kind').notNull(),
+})
+
+// Mietverhältnisse, deren Vertrag die Verteilung einer Position nach Geräten vorsieht (#801, Entwurf 7.3, E6). Ohne Zeile
+// warnt die Abrechnung mit dem Betrag, den der Mieter nach Fläche kürzen könnte; verteilt wird trotzdem.
+export const costItemKeyAgreed = sqliteTable(
+  'cost_item_key_agreed',
+  {
+    costItemId: text('cost_item_id')
+      .notNull()
+      .references(() => costItems.id, { onDelete: 'cascade' }),
+    tenancyId: text('tenancy_id')
+      .notNull()
+      .references(() => tenancies.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.costItemId, t.tenancyId] })],
+)
 
 // Bezugszähler und verteilter Rest einer Position nach Verbrauch (#98, Entwurf 2026-11-04-virtuelle-zaehler-design.md):
 // eine Zeile je Position, mit Untertabellen für die Empfänger, die Zähler dahinter und die Zwischenzähler. `behind_all`

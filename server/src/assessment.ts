@@ -180,6 +180,7 @@ export function lineDraft(fields: LineFields, extra: { vendor: string; invoiceFi
     key: fields.key,
     directUnitId: a?.directUnitId && known.has(a.directUnitId) ? a.directUnitId : null,
     meterType: a?.meterType ?? null,
+    deviceKind: a?.deviceKind ?? null,
     customShares: Object.fromEntries(Object.entries(a?.customShares ?? {}).filter(([id]) => known.has(id))),
     participants: a?.participantUnitIds ? a.participantUnitIds.filter((id) => known.has(id)) : null,
     external: { measure: a?.externalBasis?.measure ?? 'mea', total: a?.externalBasis?.total ?? null, totalCents: fields.externalTotalCents },

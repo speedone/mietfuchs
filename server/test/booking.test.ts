@@ -613,8 +613,19 @@ test('parseDecisions liest gültige Entscheidungen und lehnt unlesbare ab', () =
     [{ idx: 0, action: 'create', fields: { ...f, allocation: unvollstaendig } }],
     [{ idx: 0, action: 'create', fields: { ...f, allocation: { ...allocation, meterType: 'gas' } } }],
     [{ idx: 0, action: 'create', fields: f, despiteCandidates: 'ja' }],
+    [{ idx: 0, action: 'create', fields: { ...f, allocation: { ...allocation, deviceKind: 'other' } } }],
+    [{ idx: 0, action: 'create', fields: { ...f, allocation: { ...allocation, deviceKind: 7 } } }],
   ]
   for (const raw of kaputt) assert.ok('error' in parseDecisions(raw), JSON.stringify(raw))
+})
+
+test('parseDecisions (#801): die Art der Geräte eines gemerkten Schlüssels nach Geräten bleibt erhalten', () => {
+  const allocation = { key: 'devices', meterType: null, directUnitId: null, customShares: null, participantUnitIds: null, externalBasis: null, deviceKind: 'smokeAlarm' }
+  const f = { description: 'Wartung', category: 'Sonstige Betriebskosten', amountCents: 100, labor35aCents: null, key: 'devices', allocation, externalTotalCents: null }
+  const parsed = parseDecisions([{ idx: 0, action: 'create', fields: f }])
+  if (!('decisions' in parsed)) return assert.fail(parsed.error)
+  const d = parsed.decisions[0]
+  assert.equal(d?.action === 'create' ? d.fields.allocation?.deviceKind : 'keine', 'smokeAlarm')
 })
 
 test('Dasselbe Anlegen mit Verteilung (direkt, laut Gemeinschaftsabrechnung) noch einmal ist ohne Änderung', async () => {

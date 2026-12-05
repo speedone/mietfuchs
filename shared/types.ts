@@ -939,7 +939,9 @@ export type Reading = {
   estimateReason?: string
 }
 
-export type CostKey = 'area' | 'persons' | 'units' | 'direct' | 'meter' | 'custom' | 'external' | 'amounts' | 'heatingSystem'
+// `devices` (#801, Entwurf 2026-12-04-wartung-design.md, 7): nach Anzahl der Geräte einer Art je Wohnung, zeitanteilig in
+// Gerätetagen aus der Ausstattung (`CostItem.deviceKind`).
+export type CostKey = 'area' | 'persons' | 'units' | 'direct' | 'meter' | 'custom' | 'external' | 'amounts' | 'heatingSystem' | 'devices'
 
 // Der Maßstab einer Gemeinschaft (#94): Miteigentumsanteile, Fläche oder Einheiten.
 export type ExternalMeasure = 'mea' | 'area' | 'units'
@@ -1030,6 +1032,13 @@ export type CostItem = {
   meterRest?: MeterRest | null
   // Wie der Zähler einer Wohnung auf ihre Zimmer geht (#573), nur beim Schlüssel `meter`; fehlend heißt `area`.
   roomSplit?: 'area' | 'persons'
+  // Schlüssel „nach Anzahl der Geräte“ (#801, Entwurf 7.1): die Art der Geräte, Pflicht genau beim Schlüssel `devices`
+  // (Tabelle `cost_item_device`); fehlt sonst.
+  deviceKind?: EquipmentKind
+  // Mietverhältnisse, deren Vertrag die Verteilung nach Anzahl der Geräte vorsieht (#801, Entwurf 7.2, Tabelle
+  // `cost_item_key_agreed`), nur beim Schlüssel `devices`. Fehlt ein Mietverhältnis, warnt die Berechnung mit dem
+  // Betrag, den es kürzen könnte (`devices.key-unconfirmed`); fehlend heißt keine Angabe.
+  keyAgreedTenancyIds?: string[] | null
   labor35aCents?: number // Lohnanteil nach §35a EStG
   invoiceFile?: string
   // Die Heizanlage, zu der die Position gehört (Heizung PR 4), nur bei der Kostenart „Heizung und
