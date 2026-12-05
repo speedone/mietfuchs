@@ -2,7 +2,7 @@
 // auf dem Server (server/src/rentIncrease.ts, POST /api/tenancies/:id/rent-increase/plan); hier stehen der Zustand des
 // Fensters, Vorgaben, Auswahllisten, der Rumpf der Rechnung mit Meldungen am Feld und die Wörter für den Zustand. Ein
 // Schreiben und das Übernehmen in die Staffel kommen mit PR 3.
-import type { Property, RentCapAnswer, RentIncreaseKind, RentIncreaseNeed, RentIncreaseRequest, RentIncreaseState, RentIndexValue, Tenancy, Unit } from './types'
+import type { Property, RentCapAnswer, RentFeature, RentFeatureKind, RentIncreaseKind, RentIncreaseNeed, RentIncreaseRequest, RentIncreaseState, RentIndexValue, Tenancy, Unit } from './types'
 import type { Checked, Problem } from './formProblems'
 import { parseEuro } from './api'
 import { parseNumberDe } from './numbers'
@@ -37,8 +37,24 @@ export type RentIncreaseValue = {
   toMonth: string
   toValue: string
   toBase: string
+  // Merkmale der Wohnung mit Zu- oder Abschlag (#831), nur bei der Vergleichsmiete gesendet.
+  features: RentFeatureValue[]
 }
-export type RentIncreaseField = Exclude<keyof RentIncreaseValue, 'kind' | 'allStepsEntered' | 'residential' | 'noThirdPartyFunds' | 'rentCap' | 'rentAtCapDateOn' | 'comparisonAuto'>
+// Eine Zeile der Merkmale, Texte wie eingegeben; das Vorzeichen kommt aus `direction`.
+export type RentFeatureDirection = 'surcharge' | 'deduction'
+export type RentFeatureValue = { label: string; direction: RentFeatureDirection; kind: RentFeatureKind; amount: string; byTenant: boolean }
+export const emptyFeature = (): RentFeatureValue => ({ label: '', direction: 'surcharge', kind: 'percent', amount: '', byTenant: false })
+export type RentFeatureField = `features.${number}.label` | `features.${number}.amount`
+type PlainField = Exclude<keyof RentIncreaseValue, 'kind' | 'allStepsEntered' | 'residential' | 'noThirdPartyFunds' | 'rentCap' | 'rentAtCapDateOn' | 'comparisonAuto' | 'features'>
+export type RentIncreaseField = PlainField | RentFeatureField
+
+// Immer beide, damit der gespeicherte Wert sichtbar bleibt.
+export function featureDirectionOptions(): { value: RentFeatureDirection; label: string }[] {
+  return [{ value: 'surcharge', label: 'Zuschlag' }, { value: 'deduction', label: 'Abschlag' }]
+}
+export function featureKindOptions(): { value: RentFeatureKind; label: string }[] {
+  return [{ value: 'percent', label: '% des Ausgangswerts' }, { value: 'perM2', label: '€ je m²' }]
+}
 
 export const RENT_INCREASE_STATE_LABELS: Record<RentIncreaseState, string> = {
   possible: 'Möglich',
@@ -116,16 +132,45 @@ export function rentIncreaseStart(t: Pick<Tenancy, 'rentKind'>, unit: Pick<Unit,
     area: unit && unit.areaM2 > 0 ? areaText(unit.areaM2) : '',
     operatingCosts: '', requested: '',
     fromMonth: '', fromValue: '', fromBase: '', toMonth: '', toValue: '', toBase: '',
+    features: [],
   }
 }
 
-const FIELD_NAMES: Record<RentIncreaseField, string> = {
+const FIELD_NAMES: Record<PlainField, string> = {
   receivedOn: 'Zugang beim Mieter', effectiveFrom: 'Wirksam ab', rentAtCapDate: 'Miete am Stichtag', comparison: 'Vergleichsmiete je m²',
   rangeLow: 'Spanne von', rangeHigh: 'Spanne bis', area: 'Wohnfläche', operatingCosts: 'Enthaltene Betriebskosten', requested: 'Verlangte Miete',
   fromMonth: 'Ausgangsindex, Monat', fromValue: 'Ausgangsindex, Wert', fromBase: 'Ausgangsindex, Basisjahr',
   toMonth: 'Neuer Index, Monat', toValue: 'Neuer Index, Wert', toBase: 'Neuer Index, Basisjahr',
 }
-const problem = (field: RentIncreaseField, short: string, text: string): Problem<RentIncreaseField> => ({ field, short, text: `${FIELD_NAMES[field]}: ${text}` })
+const problem = (field: PlainField, short: string, text: string): Problem<RentIncreaseField> => ({ field, short, text: `${FIELD_NAMES[field]}: ${text}` })
+const isBlankFeature = (f: RentFeatureValue): boolean => f.label.trim() === '' && f.amount.trim() === ''
+
+// Die Merkmale als Rumpf (#831): Prozent mit höchstens zwei Nachkommastellen (in Hundertstel), Euro je m² in Cent.
+// Leere Zeilen zählen nicht; eine halbe Zeile ist eine Meldung an ihrem Feld.
+function featuresOf(list: RentFeatureValue[], problems: Problem<RentIncreaseField>[]): RentFeature[] {
+  const out: RentFeature[] = []
+  list.forEach((f, i) => {
+    if (isBlankFeature(f)) return
+    const at = (part: 'label' | 'amount', short: string, text: string) =>
+      problems.push({ field: `features.${i}.${part}`, short, text: `Merkmal ${i + 1}, ${part === 'label' ? 'Bezeichnung' : 'Zu- oder Abschlag'}: ${text}` })
+    const label = f.label.trim()
+    if (label === '') at('label', 'Bezeichnung fehlt', 'Nennen Sie das Merkmal, etwa „Balkon“ oder „Einfachverglasung“.')
+    let amount: number | null = null
+    if (f.amount.trim() === '') at('amount', 'Wert fehlt', f.kind === 'percent' ? 'Geben Sie den Zu- oder Abschlag in Prozent ein, etwa „5“.' : 'Geben Sie den Zu- oder Abschlag in Euro je m² ein, etwa „0,30“.')
+    else if (f.kind === 'percent') {
+      const n = parseNumberDe(f.amount)
+      const hundredths = n === null ? 0 : Math.round(n * 100)
+      if (n === null || hundredths <= 0 || hundredths > 10000 || Math.abs(n * 100 - hundredths) > 1e-6) at('amount', 'Kein Prozentwert', 'Geben Sie einen Prozentwert über 0 bis 100 mit höchstens zwei Nachkommastellen ein, etwa „2,5“.')
+      else amount = hundredths
+    } else {
+      const c = parseEuro(f.amount)
+      if (c === null || c <= 0) at('amount', 'Kein Betrag', 'Geben Sie einen Betrag in Euro je m² über 0 ein, etwa „0,30“.')
+      else amount = c
+    }
+    if (label !== '' && amount !== null) out.push({ label, kind: f.kind, amount: f.direction === 'deduction' ? -amount : amount, byTenant: f.byTenant })
+  })
+  return out
+}
 
 // Der Rumpf der Rechnung, oder die Meldungen am Feld. Der Server prüft dasselbe noch einmal. `stepBase` ist das Basisjahr
 // des Indexwerts der bisherigen Stufe (Durchsicht K2): Trägt sie eine andere Basis als die aktuelle Reihe, gilt ein leeres
@@ -137,7 +182,7 @@ export function rentIncreaseRequest(v: RentIncreaseValue, ctx: { stepBase?: numb
     if (/^\d{4}-\d{2}-\d{2}$/.test(v.receivedOn)) body.receivedOn = v.receivedOn
     else problems.push(problem('receivedOn', 'Kein Datum', 'Geben Sie das Datum ein, an dem das Schreiben beim Mieter ankommt.'))
   }
-  const month = (field: RentIncreaseField, text: string): string | undefined => {
+  const month = (field: PlainField, text: string): string | undefined => {
     const m = parseMonthText(text)
     if (m.kind === 'month') return m.key
     if (m.kind === 'invalid') problems.push(problem(field, m.short, m.text))
@@ -147,7 +192,7 @@ export function rentIncreaseRequest(v: RentIncreaseValue, ctx: { stepBase?: numb
   if (effective) body.effectiveFrom = effective
   body.allStepsEntered = v.allStepsEntered
   body.residential = v.residential
-  const cents = (field: RentIncreaseField, text: string): number | undefined => {
+  const cents = (field: PlainField, text: string): number | undefined => {
     if (text.trim() === '') return undefined
     const c = parseEuro(text)
     if (c === null || c < 0) {
@@ -159,7 +204,7 @@ export function rentIncreaseRequest(v: RentIncreaseValue, ctx: { stepBase?: numb
   if (v.kind === 'comparison') {
     body.noThirdPartyFunds = v.noThirdPartyFunds
     body.rentCap = v.rentCap
-    const entries: [RentIncreaseField, 'rentAtCapDateCents' | 'comparisonCentsPerM2' | 'rangeLowCentsPerM2' | 'rangeHighCentsPerM2'][] = [
+    const entries: [PlainField, 'rentAtCapDateCents' | 'comparisonCentsPerM2' | 'rangeLowCentsPerM2' | 'rangeHighCentsPerM2'][] = [
       ['rentAtCapDate', 'rentAtCapDateCents'], ['comparison', 'comparisonCentsPerM2'], ['rangeLow', 'rangeLowCentsPerM2'], ['rangeHigh', 'rangeHighCentsPerM2'],
     ]
     for (const [field, key] of entries) {
@@ -176,6 +221,8 @@ export function rentIncreaseRequest(v: RentIncreaseValue, ctx: { stepBase?: numb
     if (operating !== undefined) body.operatingCostsCents = operating
     const requested = cents('requested', v.requested)
     if (requested !== undefined) body.requestedCents = requested
+    const features = featuresOf(v.features, problems)
+    if (features.length > 0) body.features = features
   } else {
     const index = (prefix: 'from' | 'to'): RentIndexValue | undefined => {
       const monthField = `${prefix}Month` as const
@@ -209,3 +256,5 @@ export function rentIncreaseRequest(v: RentIncreaseValue, ctx: { stepBase?: numb
 export const NEED_FIELDS: Partial<Record<RentIncreaseNeed, RentIncreaseField>> = {
   rentAtCapDate: 'rentAtCapDate', comparisonRent: 'comparison', operatingCosts: 'operatingCosts', fromIndex: 'fromValue', toIndex: 'toValue',
 }
+
+export const FEATURES_HINT = 'Weicht die Wohnung von den Wohnungen ab, aus denen die Vergleichsmiete stammt, tragen Sie oben den Ausgangswert ein und hier je Merkmal einen Zu- oder Abschlag. Was der Mieter auf eigene Kosten geschaffen hat, bleibt außer Betracht; das Schreiben nennt es.'

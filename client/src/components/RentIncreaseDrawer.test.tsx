@@ -678,3 +678,35 @@ test('Mieterhöhung: schließt der Vertrag Erhöhungen aus, führt „Hier beheb
   await waitFor(() => expect(onEditTenancy).toHaveBeenCalledTimes(1))
   expect(onEditTenancy.mock.calls[0]?.[1]).toBe('exclusion')
 })
+
+test('Mieterhöhung, Merkmale (#831): Auswahlfelder zeigen den gewählten Wert, und genau der geht mit Vorzeichen an den Server; ohne Merkmale nichts', async () => {
+  open()
+  await waitFor(() => expect(plans().length).toBe(1))
+  expect('features' in (plans()[0]?.body ?? {})).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: '+ weiteres Merkmal' }))
+  const row = (i: number) => within(document.querySelector(`[data-feature="${i}"]`) as HTMLElement)
+  fireEvent.change(row(0).getByLabelText('Merkmal 1'), { target: { value: 'Einfachverglasung' } })
+  const direction = row(0).getByLabelText('Zu- oder Abschlag') as HTMLSelectElement
+  expect(direction.value).toBe('surcharge')
+  expect(direction.selectedOptions[0]?.textContent).toBe('Zuschlag')
+  fireEvent.change(direction, { target: { value: 'deduction' } })
+  expect(direction.value).toBe('deduction')
+  expect(direction.selectedOptions[0]?.textContent).toBe('Abschlag')
+  const unit = row(0).getByLabelText('Einheit') as HTMLSelectElement
+  expect(unit.value).toBe('percent')
+  fireEvent.change(unit, { target: { value: 'perM2' } })
+  expect(unit.value).toBe('perM2')
+  expect(unit.selectedOptions[0]?.textContent).toBe('€ je m²')
+  fireEvent.change(row(0).getByLabelText('Wert'), { target: { value: '0,30' } })
+  fireEvent.click(screen.getByRole('button', { name: '+ weiteres Merkmal' }))
+  fireEvent.change(row(1).getByLabelText('Merkmal 2'), { target: { value: 'Bad vom Mieter' } })
+  fireEvent.change(row(1).getByLabelText('Wert'), { target: { value: '10' } })
+  fireEvent.click(row(1).getByLabelText(/Vom Mieter auf eigene Kosten geschaffen/))
+  await waitFor(() => expect(plans().at(-1)?.body.features).toEqual([
+    { label: 'Einfachverglasung', kind: 'perM2', amount: -30, byTenant: false },
+    { label: 'Bad vom Mieter', kind: 'percent', amount: 1000, byTenant: true },
+  ]))
+  fireEvent.click(row(1).getByRole('button', { name: /Merkmal entfernen/ }))
+  fireEvent.click(row(0).getByRole('button', { name: /Merkmal entfernen/ }))
+  await waitFor(() => expect('features' in (plans().at(-1)?.body ?? {})).toBe(false))
+})

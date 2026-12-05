@@ -117,3 +117,22 @@ test('Lexikon Mieterhöhung, Schreiben (PR 3): Begründungsmittel und qualifizie
   const rates = [...exampled(GLOSSARY.rentJustification).matchAll(/(\d+,\d{2}) € je m²/g)].map((m) => euro(m[1] ?? ''))
   assert.equal(rates.at(-1), Math.min(...rates.slice(0, 3)))
 })
+
+test('Lexikon Merkmale der Wohnung (#831): Beispiel nachgerechnet, vom Mieter Geschaffenes außer Betracht (VIII ZR 315/09)', () => {
+  const t = GLOSSARY.rentFeatures
+  assert.equal(t.topic, 'tenants')
+  assert.match(t.norm, /§ 558 Abs\. 2 Satz 1 BGB/)
+  assert.match(t.norm, /VIII ZR 315\/09/)
+  assert.match(explained(t), /auf eigene Kosten/)
+  assert.match(visible(t), /außer Betracht/)
+  const m = /Ausgangswert ([\d,]+) € je m², Zuschlag (\d+) % für [^,]+, also ([\d,]+) €, Abschlag ([\d,]+) € für [^:]+: ([\d,]+) € je m², bei (\d+) m² also ([\d.,]+) €/.exec(exampled(t)) ?? assert.fail(exampled(t))
+  const base = euro(m[1] ?? '')
+  const up = Math.floor((base * Number(m[2])) / 100)
+  assert.equal(up, euro(m[3] ?? ''))
+  assert.equal(base + up - euro(m[4] ?? ''), euro(m[5] ?? ''))
+  assert.equal(Number(m[6]) * euro(m[5] ?? ''), euro(m[7] ?? ''))
+  for (const text of [explained(t), exampled(t), t.needed]) {
+    assert.doesNotMatch(text, /\b(du|dein|deine|dir|dich)\b/i)
+    assert.doesNotMatch(text, /\u2014/)
+  }
+})
