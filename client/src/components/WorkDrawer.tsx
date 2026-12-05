@@ -14,15 +14,15 @@ import { workDamageOptions } from '../damageForm'
 import { COMMUNITY_INVOICE_NOTE } from '../workInvoice'
 import { useSaving } from '../useSaving'
 import {
-  WORK_KIND_OPTIONS, WORK_STALE_FIELDS, workBody, workCostChoices, workCostEmptyText, workDeleteQuestion, workDutyOptions, workFormOf, workKindLabel, renewalHint, withKind, withPlace,
-  workPlaceOptions, type WorkField, type WorkPreset,
+  WORK_KIND_OPTIONS, WORK_STALE_FIELDS, workBody, workCostChoices, workCostEmptyText, workDeleteQuestion, workDutyOptions, workDutyTargets, workFormOf, workKindLabel, renewalHint, withDuty,
+  withKind, withPlace, workPlaceOptions, type WorkField, type WorkPreset,
 } from '../workForm'
 import { isWorkKind } from '../../../shared/works.ts'
 import AttachedDocuments from './AttachedDocuments'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
-import Field from './Field'
+import Field, { FieldMessage } from './Field'
 
 export const WORK_MONEY_HINT = 'Den Betrag erfassen Sie als Kostenposition auf der Seite Kosten oder über den Beleg im Eingang; hier verknüpfen Sie ihn nur. So zählt er einmal, in Abrechnung, Steuer und „Kosten je Wohnung“.'
 
@@ -44,10 +44,10 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   // `refund` für die Erstattung der Versicherung. Ohne fehlen die Knöpfe.
   onInvoice?: (work: WorkEntry, refund: boolean) => void
 }) {
-  const [form, setForm] = useState(() => workFormOf(work, today, preset))
+  const [form, setForm] = useState(() => workFormOf(work, today, preset, equipment))
   const seen = useSeenRecord(work?.id, work ? [work] : [], {
     load: () => api<WorkEntry[]>(withProperty('/api/works', propertyId)),
-    adopt: (now) => setForm(workFormOf(now, today)),
+    adopt: (now) => setForm(workFormOf(now, today, {}, equipment)),
   })
   const errors = useFormError<WorkField>()
   const saving = useSaving()
@@ -56,11 +56,12 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   const creating = work === null
   const places = workPlaceOptions(units, equipment, form.place)
   const duties = workDutyOptions(equipment, form)
+  const targets = workDutyTargets(units, equipment, form)
   const damageChoices = damages.length > 0 || form.damageId !== '' ? workDamageOptions(damages, form.damageId) : null
   // Gespeicherte und angehakte Verknüpfungen bleiben stehen, auch abgewählt oder nach einem anderen Datum.
   const costs = workCostChoices(costItems, form.doneOn, [...new Set([...(work?.costItemIds ?? []), ...form.costItemIds])], form.kind)
   // Verglichen mit dem gesehenen Stand (nach `adopt` der frisch geholte), nicht mit dem beim Öffnen
-  const changed = creating || !sameDraft(form, workFormOf(seen.current ?? work, today))
+  const changed = creating || !sameDraft(form, workFormOf(seen.current ?? work, today, {}, equipment))
   const damage = damages.find((d) => d.id === form.damageId) ?? null
   const refundOpen = damage?.insurance === 'paid'
   const path = work ? `/api/works/${encodeURIComponent(work.id)}` : '/api/works'
@@ -142,11 +143,26 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
           <Field label="Erledigt die Prüfung" hint="Dann gilt dieser Tag als letzte Prüfung, und der nächste Termin rückt weiter.">
             <select value={form.dutyKey} onChange={(e) => {
               const v = duties.find((o) => o.value === e.target.value)?.value
-              if (v !== undefined) setForm({ ...form, dutyKey: v })
+              if (v !== undefined) setForm(withDuty(form, v, equipment))
             }}>
               {duties.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </Field>
+        )}
+        {targets && (
+          <fieldset className="field-group" id={errors.field('dutyEquipmentIds').id} tabIndex={-1}>
+            <legend>Erledigt die Prüfung für:</legend>
+            <p className="muted m-0">Für jedes angehakte Gerät gilt dieser Tag als letzte Prüfung.</p>
+            {errors.field('dutyEquipmentIds').error && <FieldMessage error={errors.field('dutyEquipmentIds').error ?? ''} />}
+            {targets.map((t) => (
+              <label key={t.id} className="checkline">
+                <input type="checkbox" checked={t.checked} onChange={(e) => setForm({
+                  ...form, dutyEquipmentIds: e.target.checked ? [...form.dutyEquipmentIds, t.id] : form.dutyEquipmentIds.filter((id) => id !== t.id),
+                })} />
+                {' '}{t.label}
+              </label>
+            ))}
+          </fieldset>
         )}
         {damageChoices && (
           <Field label="Zum Schaden" hint="Die Kosten dieser Arbeit zählen dann beim Schaden mit.">

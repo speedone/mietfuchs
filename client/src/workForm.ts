@@ -4,6 +4,10 @@
 //
 // Geld steht nie an der Arbeit (Entwurf 6.2, E4): Das Fenster verknüpft bestehende Kostenpositionen. Wer den Betrag
 // noch nicht erfasst hat, legt ihn auf der Seite Kosten oder über den Beleg an.
+//
+// Sammelerledigung (Praxisrunde A): Unter „Wo“ steht „Alle Rauchwarnmelder (6)“ (`kind:<Art>`), sobald eine Art
+// mindestens zwei eingebaute Geräte hat. Mit einer Pflicht nennt „Erledigt die Prüfung für“ jedes Gerät der Art,
+// vorbelegt mit allen; der Rumpf schickt sie als `dutyEquipmentIds`, und die Arbeit steht am Haus.
 import { fmtDate, fmtEuro } from './api'
 import type { Checked, Problem } from './formProblems'
 import type { ChartSeries } from './components/Chart'
@@ -13,13 +17,15 @@ import { DUTY_SPECS, kindSpec, type DutyKey } from '../../shared/maintenance/cat
 import { mayFulfilDuty, WORK_CONTRACTOR_MAX, WORK_DESCRIPTION_MAX, WORK_KIND_LABELS, WORK_KINDS, WORK_NOTE_MAX, isWorkKind } from '../../shared/works.ts'
 import type { CostItem, CostsByUnit, Equipment, Unit, WorkEntry, WorkKind } from '../../shared/types.ts'
 
-export type WorkField = 'kind' | 'doneOn' | 'contractor' | 'description' | 'note'
+export type WorkField = 'kind' | 'doneOn' | 'contractor' | 'description' | 'note' | 'dutyEquipmentIds'
 export type WorkForm = {
   kind: WorkKind | ''
   doneOn: string
-  // '' das ganze Haus, `unit:<Wohnung>`, `equipment:<Gerät>`
+  // '' das ganze Haus, `unit:<Wohnung>`, `equipment:<Gerät>`, `kind:<Art>` (alle Geräte einer Art)
   place: string
   dutyKey: string
+  // Bei `kind:<Art>` mit Pflicht: die Geräte, für die die Arbeit die Pflicht erledigt
+  dutyEquipmentIds: string[]
   contractor: string
   byCommunity: boolean
   description: string
@@ -40,24 +46,31 @@ export type WorkBody = {
   note: string | null
   damageId: string | null
   costItemIds: string[]
+  dutyEquipmentIds: string[]
 }
 type Option = { value: string; label: string }
 
 export const WORK_KIND_OPTIONS: readonly Option[] = WORK_KINDS.map((k) => ({ value: k, label: WORK_KIND_LABELS[k] }))
 export const workKindLabel = (kind: WorkKind): string => WORK_KIND_LABELS[kind] ?? kind
 
-// Vorbelegt aus der Zeile, an der „Arbeit eintragen“ gewählt wurde: Gerät (und Pflicht), Wohnung oder Haus.
-export type WorkPreset = { place?: string; dutyKey?: string; kind?: WorkKind; damageId?: string }
-export function workFormOf(work: WorkEntry | null, today: string, preset: WorkPreset = {}): WorkForm {
+// Vorbelegt aus der Zeile, an der „Arbeit eintragen“ bzw. „Erledigt eintragen“ gewählt wurde: Gerät (und Pflicht),
+// alle Geräte einer Art samt Auswahl, Wohnung oder Haus.
+export type WorkPreset = { place?: string; dutyKey?: string; kind?: WorkKind; damageId?: string; dutyEquipmentIds?: readonly string[] }
+export function workFormOf(work: WorkEntry | null, today: string, preset: WorkPreset = {}, equipment: readonly Pick<Equipment, 'id' | 'kind'>[] = []): WorkForm {
   if (!work) {
     const kind: WorkKind | '' = preset.kind ?? (preset.dutyKey ? 'inspection' : '')
-    return { kind, doneOn: today, place: preset.place ?? '', dutyKey: preset.dutyKey ?? '', contractor: '', byCommunity: false, description: '', note: '', damageId: preset.damageId ?? '', costItemIds: [] }
+    return {
+      kind, doneOn: today, place: preset.place ?? '', dutyKey: preset.dutyKey ?? '', dutyEquipmentIds: [...(preset.dutyEquipmentIds ?? [])],
+      contractor: '', byCommunity: false, description: '', note: '', damageId: preset.damageId ?? '', costItemIds: [],
+    }
   }
+  const firstKind = work.dutyEquipmentIds.length > 0 ? equipment.find((e) => work.dutyEquipmentIds.includes(e.id))?.kind : undefined
   return {
     kind: work.kind,
     doneOn: work.doneOn,
-    place: placeOfWork(work),
+    place: work.dutyEquipmentIds.length > 0 ? `kind:${firstKind ?? 'unknown'}` : placeOfWork(work),
     dutyKey: work.dutyKey ?? '',
+    dutyEquipmentIds: [...work.dutyEquipmentIds],
     contractor: work.contractor ?? '',
     byCommunity: work.byCommunity,
     description: work.description ?? '',
@@ -69,10 +82,21 @@ export function workFormOf(work: WorkEntry | null, today: string, preset: WorkPr
 export const placeOfWork = (w: Pick<WorkEntry, 'unitId' | 'equipmentId'>): string =>
   w.equipmentId ? `equipment:${w.equipmentId}` : w.unitId ? `unit:${w.unitId}` : ''
 
-// Ganzes Haus, die Wohnungen, die eingebauten Geräte; ein ausgebautes nur, wenn die Arbeit es nennt.
-export function workPlaceOptions(units: readonly Pick<Unit, 'id' | 'name'>[], equipment: readonly Pick<Equipment, 'id' | 'label' | 'unitId' | 'removedOn'>[], current: string): Option[] {
+// Arten mit mindestens zwei eingebauten Geräten und Pflichten, in der Reihenfolge des Katalogs (Sammelerledigung).
+function groupKinds(equipment: readonly Pick<Equipment, 'kind' | 'removedOn'>[]): string[] {
+  const count = new Map<string, number>()
+  for (const e of equipment) if (!e.removedOn) count.set(e.kind, (count.get(e.kind) ?? 0) + 1)
+  return [...count].filter(([k, n]) => n >= 2 && kindSpec(k).duties.length > 0).map(([k]) => k)
+}
+const isActive = (e: Pick<Equipment, 'removedOn'>) => !e.removedOn
+
+// Ganzes Haus, alle Geräte einer Art, die Wohnungen, die eingebauten Geräte; ein ausgebautes nur, wenn die Arbeit es nennt.
+export function workPlaceOptions(units: readonly Pick<Unit, 'id' | 'name'>[], equipment: readonly Pick<Equipment, 'id' | 'label' | 'unitId' | 'removedOn' | 'kind'>[], current: string): Option[] {
+  const kinds = groupKinds(equipment)
+  if (current.startsWith('kind:') && !kinds.includes(current.slice('kind:'.length))) kinds.push(current.slice('kind:'.length))
   const options: Option[] = [
     { value: '', label: 'Ganzes Haus' },
+    ...kinds.map((k) => ({ value: `kind:${k}`, label: `Alle ${kindSpec(k).plural} (${equipment.filter((e) => e.kind === k && isActive(e)).length})` })),
     ...units.map((u) => ({ value: `unit:${u.id}`, label: `Wohnung ${u.name}` })),
     ...equipment.filter((e) => !e.removedOn || current === `equipment:${e.id}`).map((e) => {
       const unit = e.unitId ? units.find((u) => u.id === e.unitId)?.name : null
@@ -87,7 +111,13 @@ export function workPlaceOptions(units: readonly Pick<Unit, 'id' | 'name'>[], eq
 // Auswahl nicht zeigt, was `workBody` nicht schickt.
 export const withKind = (form: WorkForm, kind: WorkKind | ''): WorkForm =>
   ({ ...form, kind, dutyKey: kind !== '' && mayFulfilDuty(kind) ? form.dutyKey : '' })
-export const withPlace = (form: WorkForm, place: string): WorkForm => ({ ...form, place, dutyKey: '' })
+export const withPlace = (form: WorkForm, place: string): WorkForm => ({ ...form, place, dutyKey: '', dutyEquipmentIds: [] })
+// Eine Pflicht an „Alle …“ gewählt: vorbelegt mit jedem eingebauten Gerät der Art.
+export function withDuty(form: WorkForm, dutyKey: string, equipment: readonly Pick<Equipment, 'id' | 'kind' | 'removedOn'>[]): WorkForm {
+  const kind = form.place.startsWith('kind:') ? form.place.slice('kind:'.length) : null
+  if (!kind) return { ...form, dutyKey }
+  return { ...form, dutyKey, dutyEquipmentIds: dutyKey === '' ? [] : equipment.filter((e) => e.kind === kind && isActive(e)).map((e) => e.id) }
+}
 
 // Entwurf 6.4: Eine Erneuerung an einem Gerät ersetzt es meist. Die Arbeit hält nur fest, dass etwas geschah; das neue
 // Gerät (Einbau, Anzahl, Hersteller) entsteht über „Erneuern“ in der Ausstattung, sonst zählt das alte weiter.
@@ -117,13 +147,28 @@ export const dutyChoiceLabel = (key: string): string =>
 export function workDutyOptions(equipment: readonly Pick<Equipment, 'id' | 'kind'>[], form: Pick<WorkForm, 'place' | 'kind' | 'dutyKey'>): Option[] | null {
   const eqId = form.place.startsWith('equipment:') ? form.place.slice('equipment:'.length) : null
   const eq = eqId ? equipment.find((e) => e.id === eqId) : undefined
-  const offered = eq && form.kind !== '' && mayFulfilDuty(form.kind) ? kindSpec(eq.kind).duties : []
+  const kind = form.place.startsWith('kind:') ? form.place.slice('kind:'.length) : eq?.kind
+  const offered = kind && form.kind !== '' && mayFulfilDuty(form.kind) ? kindSpec(kind).duties : []
   if (offered.length === 0 && form.dutyKey === '') return null
   const options: Option[] = [{ value: '', label: 'Keine' }, ...offered.map((d) => ({ value: d, label: dutyChoiceLabel(d) }))]
   if (form.dutyKey !== '' && !options.some((o) => o.value === form.dutyKey)) {
     options.push({ value: form.dutyKey, label: dutyChoiceLabel(form.dutyKey) })
   }
   return options
+}
+
+// „Erledigt die Prüfung für“: jedes eingebaute Gerät der Art und jedes gewählte, mit Wohnung; null ohne Art und Pflicht.
+export type DutyTarget = { id: string; label: string; checked: boolean }
+export function workDutyTargets(units: readonly Pick<Unit, 'id' | 'name'>[], equipment: readonly Pick<Equipment, 'id' | 'label' | 'unitId' | 'removedOn' | 'kind'>[], form: Pick<WorkForm, 'place' | 'kind' | 'dutyKey' | 'dutyEquipmentIds'>): DutyTarget[] | null {
+  if (!form.place.startsWith('kind:') || form.dutyKey === '' || form.kind === '' || !mayFulfilDuty(form.kind)) return null
+  const kind = form.place.slice('kind:'.length)
+  const unitName = new Map(units.map((u) => [u.id, u.name]))
+  return equipment
+    .filter((e) => (e.kind === kind && isActive(e)) || form.dutyEquipmentIds.includes(e.id))
+    .map((e) => {
+      const unit = e.unitId ? unitName.get(e.unitId) : null
+      return { id: e.id, label: unit ? `${e.label} (${unit})` : e.label, checked: form.dutyEquipmentIds.includes(e.id) }
+    })
 }
 
 // Kostenpositionen zum Verknüpfen: des Objekts, im Jahr der Arbeit, im Jahr davor und danach (Rechnung oft später),
@@ -173,13 +218,18 @@ export function workBody(form: WorkForm, today: string): Checked<WorkBody, WorkF
   if (problems.length > 0 || !isWorkKind(form.kind)) return { problems }
   const [where, id] = form.place.split(':')
   const equipmentId = where === 'equipment' && id ? id : null
+  const many = where === 'kind' && mayFulfilDuty(form.kind) && form.dutyKey !== ''
+  if (many && form.dutyEquipmentIds.length === 0) {
+    return { problems: [{ field: 'dutyEquipmentIds', short: 'Kein Gerät', text: 'Arbeit: Wählen Sie mindestens ein Gerät, für das die Prüfung erledigt ist.' }] }
+  }
   return {
     body: {
       kind: form.kind,
       doneOn: form.doneOn,
       unitId: where === 'unit' && id ? id : null,
       equipmentId,
-      dutyKey: equipmentId && mayFulfilDuty(form.kind) && form.dutyKey !== '' ? form.dutyKey : null,
+      dutyKey: (equipmentId || many) && mayFulfilDuty(form.kind) && form.dutyKey !== '' ? form.dutyKey : null,
+      dutyEquipmentIds: many ? [...form.dutyEquipmentIds] : [],
       contractor,
       byCommunity: form.byCommunity,
       description,
@@ -193,6 +243,7 @@ export function workBody(form: WorkForm, today: string): Checked<WorkBody, WorkF
 export const WORK_STALE_FIELDS = {
   kind: 'Art', doneOn: 'Am', unitId: 'Wo', equipmentId: 'Wo', dutyKey: 'Erledigt die Prüfung', contractor: 'Ausgeführt von',
   byCommunity: 'Durch die Gemeinschaft', description: 'Was wurde gemacht', note: 'Notiz', damageId: 'Zum Schaden', costItemIds: 'Kosten',
+  dutyEquipmentIds: 'Erledigt die Prüfung für',
 } as const
 
 // ---------- Liste ----------
@@ -220,7 +271,9 @@ export function workRows(
     .sort((a, b) => (a.doneOn === b.doneOn ? (a.id < b.id ? -1 : 1) : a.doneOn < b.doneOn ? 1 : -1))
     .map((w) => {
       const unit = w.unitId ? `Wohnung ${unitName.get(w.unitId) ?? 'gelöscht'}` : 'Ganzes Haus'
-      const where = w.equipmentId ? `${eqLabel.get(w.equipmentId) ?? 'Gerät'}${w.unitId ? `, ${unit}` : ''}` : unit
+      const first = w.dutyEquipmentIds[0]
+      const where = w.equipmentId ? `${eqLabel.get(w.equipmentId) ?? 'Gerät'}${w.unitId ? `, ${unit}` : ''}`
+        : first ? `${eqLabel.get(first) ?? 'Gerät'}, ${w.dutyEquipmentIds.length} Geräte` : unit
       const duty = w.dutyKey ? DUTY_SPECS[w.dutyKey as DutyKey]?.title : undefined
       const who = byWhom(w)
       const what = [w.description, duty ? `erledigt: ${duty}` : null, who ? `von ${who}` : null, w.byCommunity ? 'durch die Gemeinschaft' : null].filter(Boolean).join(' · ')

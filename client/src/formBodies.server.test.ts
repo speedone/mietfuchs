@@ -17,7 +17,7 @@ import { calendarYearPeriod } from '../../shared/period.ts'
 import { EMPTY_ITEM_FORM, buildCostItemBody, itemToForm, type ItemForm } from './costForm'
 import { withDeviceAgreement } from './deviceKeyForm'
 import { emptyEquipmentForm, equipmentFormBody, formFromEquipment } from './equipmentForm'
-import { workBody, workFormOf } from './workForm'
+import { withDuty, withPlace, workBody, workFormOf } from './workForm'
 import { invoiceLinkBody, workInvoiceForm, workInvoiceStart } from './workInvoice'
 import type { Meter, WorkEntry } from '../../shared/types.ts'
 import { damageBody, damageFormOf } from './damageForm'
@@ -160,4 +160,17 @@ test('Rechnung aus der Arbeit (Praxisrunde B): Position aus der Vorbelegung ange
   }
   const linked = (await s.api<WorkEntry[]>('/api/works')).find((w) => w.id === work.id)
   expect(linked?.costItemIds).toHaveLength(2)
+})
+
+test('Arbeiten: Sammelerledigung an allen Rauchwarnmeldern, angelegt und geändert mit dem Rumpf des Formulars', async () => {
+  const equipment = await s.api<Equipment[]>('/api/equipment')
+  const alarms = equipment.filter((e) => e.kind === 'smokeAlarm' && !e.removedOn)
+  expect(alarms.length).toBeGreaterThan(1)
+  const form = withDuty(withPlace(workFormOf(null, TODAY, { kind: 'maintenance' }), 'kind:smokeAlarm'), 'smokeAlarm.inspection', equipment)
+  const work = await send<{ id: string, dutyEquipmentIds: string[] }>('POST', '/api/works', bodyOf(workBody({ ...form, contractor: 'Brandschutz' }, TODAY)))
+  expect([...work.dutyEquipmentIds].sort()).toEqual(alarms.map((a) => a.id).sort())
+  const stored = (await s.api<Parameters<typeof workFormOf>[0][]>('/api/works')).find((w) => w?.id === work.id) ?? null
+  const again = workFormOf(stored, TODAY, {}, equipment)
+  const edited = await send<{ dutyEquipmentIds: string[] }>('PUT', `/api/works/${work.id}`, bodyOf(workBody({ ...again, dutyEquipmentIds: again.dutyEquipmentIds.slice(1) }, TODAY)))
+  expect(edited.dutyEquipmentIds.length).toBe(alarms.length - 1)
 })
