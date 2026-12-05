@@ -4300,7 +4300,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   }
   // Die Position, wie sie erfasst ist, für den Vergleich mit dem Vorjahr (Durchsicht S1).
   const recordedItem = new Map(snapshot.costItems.map((c) => [c.id, c]))
-  const isGarageLike = (u: SnapshotUnit): boolean => garageLike(kindAt(u, yTo, snapshot.rooms?.flatOf.get(u.id)), presumedGarageLike(u))
+  const isGarageLike = (u: SnapshotUnit): boolean => garageLike(kindAt(u, yTo, snapshot.rooms?.flatOf.get(u.id)), presumedGarageLike(u), u.areaM2)
   const presumedGarageLike = (u: SnapshotUnit): boolean => {
     if (u.areaM2 > 0) return false
     // Mit Wechsel im Zeitraum (#259): eigene Personen ausdrücklich 0 und die vermietete Zeit ohne Personen.

@@ -65,6 +65,9 @@ test('Art: garagenähnlich nach der Art, ohne Wahl nach der Vermutung', () => {
   assert.equal(garageLike('gewerbe', true), false)
   assert.equal(garageLike('stellplatz', false), true)
   assert.equal(garageLike('lager', false), true)
+  // Mit Fläche nie garagenähnlich, auch nicht mit gewählter Art (Durchsicht S3).
+  assert.equal(garageLike('lager', false, 30), false)
+  assert.equal(garageLike('stellplatz', false, 0), true)
 })
 
 test('Art: nicht gewählt bleibt null und rechnet mit der Vermutung', () => {
@@ -87,13 +90,24 @@ test('Art Wohnung schaltet die Vermutung ab', () => {
   assert.ok(s.notices?.some((n) => n.code === 'basis.unit-no-area'), 'Hinweis auf die fehlende Fläche')
 })
 
-test('Art Stellplatz ist garagenähnlich, auch mit Fläche', () => {
+test('Art Stellplatz ohne Fläche ist garagenähnlich, mit Fläche nicht (Durchsicht S3)', () => {
   const s = settle({
-    units: [unit('wohnung', 80), unit('stellplatz', 12, { kind: 'stellplatz' })],
-    tenancies: [tenancy('tw', 'wohnung', 2), tenancy('ts', 'stellplatz', 0)],
+    units: [unit('wohnung', 80), unit('stellplatz', 0, { kind: 'stellplatz' }), unit('lager', 30, { kind: 'lager' })],
+    tenancies: [tenancy('tw', 'wohnung', 2), tenancy('ts', 'stellplatz', 0), tenancy('tl', 'lager', 0)],
     costItems: [item('flaeche', 'area')],
   })
   assert.deepEqual(s.garageLikeUnitIds, ['stellplatz'])
+})
+
+test('Durchsicht S3: ein beheiztes Lager mit 30 m² bleibt in der Prüfung nach HeizkostenV samt Kürzung nach § 12', () => {
+  const s = settle({
+    units: [unit('wohnung', 80), unit('lager', 30, { kind: 'lager' })],
+    tenancies: [tenancy('tw', 'wohnung', 2), tenancy('tl', 'lager', 0)],
+    costItems: [{ ...item('heizung', 'area'), category: 'Heizung und Warmwasser', description: 'Heizung' }],
+  })
+  const cut = s.notices.find((n) => n.code === 'heating.not-by-consumption')?.text ?? assert.fail('kein Hinweis zur Kürzung')
+  assert.match(cut, /lager/)
+  assert.match(cut, /§ 12 Abs\. 1 HeizkostenV/)
 })
 
 test('Art: Statement trägt die gewählte Art am Ende des Zeitraums, ohne Wahl fehlt das Feld', () => {
