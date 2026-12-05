@@ -1,6 +1,7 @@
 // Offene Umsätze der Seite „Kontoauszug“ (#188, Teil 3): je Zeile Ampel mit Grund als Text, Datum, Betrag, Gegenseite,
 // Zweck, Mietverhältnis und Art (vorbelegt aus dem Vorschlag), Aufteilen, Beiseitelegen und „Buchen“. Die Zeilen hält die
 // Seite (Auswahl bleibt nach einer 409). Geld rechnet nur der Server; hier steht nur der Rest der Teile zur Anzeige.
+import { Fragment } from 'react'
 import { fmtDate, fmtEuro, parseEuro } from '../api'
 import { formatIban } from '../../../shared/iban.ts'
 import { addPart, ambiguousTenancies, BANK_MONTH_HINT, changePart, isUntouched, noSuggestionText, removePart, rowProblem, SET_ASIDE_OPTIONS, suggestedMonth, suggestionText, targetOptionsFor, type BankRow, type RowPart, type RowTarget } from '../bankView'
@@ -94,7 +95,7 @@ export default function BankOpenTable({ rows, tenancies, problems, busy, onChang
     <Table className="stacked" aria-label="Offene Umsätze">
       <thead>
         {/* #791: Mindestbreite, sonst nahm „Zuordnung“ mit ihren Feldern den Platz und der Grund lief über viele Zeilen. */}
-        <tr><th className="min-w-48"><Term id="bankSuggestion">Ampel</Term></th><th>Datum</th><th className="num">Betrag</th><th>Gegenseite und Zweck</th><th>Zuordnung</th></tr>
+        <tr><th className="min-w-48"><Term id="bankSuggestion">Ampel</Term></th><th>Datum</th><th className="num">Betrag</th><th>Gegenseite und Zweck</th></tr>
       </thead>
       <tbody>
         {rows.map((row) => {
@@ -105,67 +106,76 @@ export default function BankOpenTable({ rows, tenancies, problems, busy, onChang
           const reason = rowProblem(row)
           const problem = problems[tx.id]
           return (
-            <tr key={tx.id} data-transaction={tx.id}>
-              <td data-label="Ampel">
-                {/* Durchsicht #769, K2: Hat der Vermieter Mietverhältnis, Art, Betrag oder Teile geändert, gilt Farbe und Grund des
-                    Vorschlags nicht mehr für das, was er bucht; der Grund steht dann nur noch als früherer Vorschlag da. */}
-                {s && !isUntouched(row) ? <><span className="badge gray">geändert</span>
-                  <br /><span className="muted">{`Der Vorschlag war: ${suggestionText(tx, tenancies)}`}</span></>
-                  : <>{s ? <span className={LIGHT_BADGE[s.light].className}>{LIGHT_BADGE[s.light].text}</span> : <span className="badge gray">ohne Vorschlag</span>}
-                  <br /><span className="muted">{s ? suggestionText(tx, tenancies) : noSuggestionText(tx, tenancies)}</span></>}
-              </td>
-              <td data-label="Datum">{fmtDate(tx.bookingDate)}</td>
-              <td data-label="Betrag" className="num">
-                {fmtEuro(tx.openCents)}
-                {tx.openCents !== tx.amountCents && <><br /><span className="muted">{`von ${fmtEuro(tx.amountCents)}`}</span></>}
-              </td>
-              {/* Zweck unter der Gegenseite und „Buchen“ am Ende der Zuordnung (#644): Mit eigenen Spalten war die Tabelle bei
-                  1280 px breiter als die Karte, und „Buchen“ lag rechts außer Sicht. */}
-              <td data-label="Gegenseite und Zweck">
-                {tx.counterpartyName ?? (tx.counterpartyIban ? <IbanText iban={tx.counterpartyIban} /> : '')}
-                {/* #769: Auch mit Namen steht die IBAN da, damit sie sich mit der am Mietverhältnis vergleichen lässt. */}
-                {tx.counterpartyName && tx.counterpartyIban && <><br /><span className="muted"><IbanText iban={tx.counterpartyIban} /></span></>}
-                {tx.ultimatePartyName && <><br /><span className="muted">{`für ${tx.ultimatePartyName}`}</span></>}
-                {tx.purpose && <><br /><span className="muted">{tx.purpose}</span></>}
-              </td>
-              <td data-label="Zuordnung">
-                {/* Teilweise zugeordnet (Klicktest B3): Der gebuchte Teil steht hier und lässt sich lösen. */}
-                {tx.links.map((l) => (
-                  <p key={l.id} className="flex flex-wrap items-baseline gap-2">
-                    <span>{`Schon zugeordnet: ${l.depositEntryId ? 'Kautionsbuchung' : 'Zahlung'} über ${fmtEuro(Math.abs(l.cents))} (${tenancyLabel(l.tenancyId)})`}</span>
-                    <button type="button" className="btn ghost danger-ghost ml-auto" onClick={() => onUnlink(l)}>Lösen …<span className="sr-only">{` ${fmtDate(tx.bookingDate)}`}</span></button>
-                  </p>
-                ))}
-                {row.setAside === null && row.parts.map((part, i) => {
-                  const fields = <PartFields key={part.key} row={row} part={part} index={i} tenancies={tenancies} preferred={ambiguousTenancies(tx, tenancies)} onChange={(patch) => setPart(i, patch)}
-                    onRemove={row.parts.length > 1 ? () => onChange(tx.id, removePart(row, i)) : null} />
-                  // Durchsicht #769, K1: Bei mehreren Teilen steht jeder in einem eigenen Rahmen, damit „Teil entfernen“ sichtbar
-                  // zu seinem Teil gehört.
-                  return row.parts.length > 1
-                    ? <div key={part.key} role="group" aria-label={`Teil ${i + 1}`} className="mb-2 rounded-m border border-line p-2"><p className="m-0 text-s text-muted">{`Teil ${i + 1}`}</p>{fields}</div>
-                    : fields
-                })}
-                {row.setAside === null && (
-                  <button type="button" className="btn ghost" onClick={() => onChange(tx.id, addPart(row, `${tx.id}:${++partSeq}`))}>+ weiterer Teil</button>
-                )}
-                {row.parts.length > 1 && rest !== 0 && <p className="muted">{`Rest ${fmtEuro(rest)} bleibt offen.`}</p>}
-                <label className="field">
-                  <span><Term id="bankSetAside">Beiseitelegen</Term></span>
-                  <select aria-label="Beiseitelegen" value={row.setAside ?? ''} onChange={(e) => onChange(tx.id, { ...row, setAside: (e.target.value || null) as BankSetAside | null })}>
-                    <option value="">nein, zuordnen</option>
-                    {SET_ASIDE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
-                </label>
-                {problem && <FieldMessage error={problem} announce />}
-                <div className="actions">
-                <button type="button" className="btn secondary" disabled={busy || reason !== null} aria-describedby={reason ? `why-${tx.id}` : undefined}
-                  onClick={() => onBook([{ ...row, selected: true }])}>
-                  Buchen<span className="sr-only">{` ${fmtDate(tx.bookingDate)} ${fmtEuro(tx.openCents)}`}</span>
-                </button>
-                {reason && <p id={`why-${tx.id}`} className="muted">{reason}</p>}
-                </div>
-              </td>
-            </tr>
+            <Fragment key={tx.id}>
+              <tr data-transaction={tx.id}>
+                <td data-label="Ampel">
+                  {/* Durchsicht #769, K2: Hat der Vermieter Mietverhältnis, Art, Betrag oder Teile geändert, gilt Farbe und Grund des
+                      Vorschlags nicht mehr für das, was er bucht; der Grund steht dann nur noch als früherer Vorschlag da. */}
+                  {s && !isUntouched(row) ? <><span className="badge gray">geändert</span>
+                    <br /><span className="muted">{`Der Vorschlag war: ${suggestionText(tx, tenancies)}`}</span></>
+                    : <>{s ? <span className={LIGHT_BADGE[s.light].className}>{LIGHT_BADGE[s.light].text}</span> : <span className="badge gray">ohne Vorschlag</span>}
+                    <br /><span className="muted">{s ? suggestionText(tx, tenancies) : noSuggestionText(tx, tenancies)}</span></>}
+                </td>
+                <td data-label="Datum">{fmtDate(tx.bookingDate)}</td>
+                <td data-label="Betrag" className="num">
+                  {fmtEuro(tx.openCents)}
+                  {tx.openCents !== tx.amountCents && <><br /><span className="muted">{`von ${fmtEuro(tx.amountCents)}`}</span></>}
+                </td>
+                {/* Zweck unter der Gegenseite (#644): Mit eigener Spalte war die Tabelle bei 1280 px breiter als die Karte. */}
+                <td data-label="Gegenseite und Zweck">
+                  {tx.counterpartyName ?? (tx.counterpartyIban ? <IbanText iban={tx.counterpartyIban} /> : '')}
+                  {/* #769: Auch mit Namen steht die IBAN da, damit sie sich mit der am Mietverhältnis vergleichen lässt. */}
+                  {tx.counterpartyName && tx.counterpartyIban && <><br /><span className="muted"><IbanText iban={tx.counterpartyIban} /></span></>}
+                  {tx.ultimatePartyName && <><br /><span className="muted">{`für ${tx.ultimatePartyName}`}</span></>}
+                  {tx.purpose && <><br /><span className="muted">{tx.purpose}</span></>}
+                </td>
+              </tr>
+              {/* Die Zuordnung in eigener Zeile über die ganze Breite (`row-notices` hält sie optisch und am Handy in der Karte
+                  beim Umsatz): Als fünfte Spalte war das Auswahlfeld so breit wie das längste Mietverhältnis („Name, Wohnung
+                  (Objekt), bis …“), und die Tabelle lief schon bei 1280 px über die Karte hinaus. `contain-inline-size`: Die
+                  Felder bestimmen die Breite der Tabelle nicht mehr, ein überlanges Mietverhältnis endet am Rand der Karte. */}
+              <tr className="row-notices">
+                <td colSpan={4}>
+                  <div className="mt-2 contain-inline-size">
+                    {/* Teilweise zugeordnet (Klicktest B3): Der gebuchte Teil steht hier und lässt sich lösen. */}
+                    {tx.links.map((l) => (
+                      <p key={l.id} className="flex flex-wrap items-baseline gap-2">
+                        <span>{`Schon zugeordnet: ${l.depositEntryId ? 'Kautionsbuchung' : 'Zahlung'} über ${fmtEuro(Math.abs(l.cents))} (${tenancyLabel(l.tenancyId)})`}</span>
+                        <button type="button" className="btn ghost danger-ghost ml-auto" onClick={() => onUnlink(l)}>Lösen …<span className="sr-only">{` ${fmtDate(tx.bookingDate)}`}</span></button>
+                      </p>
+                    ))}
+                    {row.setAside === null && row.parts.map((part, i) => {
+                      const fields = <PartFields key={part.key} row={row} part={part} index={i} tenancies={tenancies} preferred={ambiguousTenancies(tx, tenancies)} onChange={(patch) => setPart(i, patch)}
+                        onRemove={row.parts.length > 1 ? () => onChange(tx.id, removePart(row, i)) : null} />
+                      // Durchsicht #769, K1: Bei mehreren Teilen steht jeder in einem eigenen Rahmen, damit „Teil entfernen“ sichtbar
+                      // zu seinem Teil gehört.
+                      return row.parts.length > 1
+                        ? <div key={part.key} role="group" aria-label={`Teil ${i + 1}`} className="mb-2 rounded-m border border-line p-2"><p className="m-0 text-s text-muted">{`Teil ${i + 1}`}</p>{fields}</div>
+                        : fields
+                    })}
+                    {row.setAside === null && (
+                      <button type="button" className="btn ghost" onClick={() => onChange(tx.id, addPart(row, `${tx.id}:${++partSeq}`))}>+ weiterer Teil</button>
+                    )}
+                    {row.parts.length > 1 && rest !== 0 && <p className="muted">{`Rest ${fmtEuro(rest)} bleibt offen.`}</p>}
+                    <label className="field">
+                      <span><Term id="bankSetAside">Beiseitelegen</Term></span>
+                      <select aria-label="Beiseitelegen" value={row.setAside ?? ''} onChange={(e) => onChange(tx.id, { ...row, setAside: (e.target.value || null) as BankSetAside | null })}>
+                        <option value="">nein, zuordnen</option>
+                        {SET_ASIDE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      </select>
+                    </label>
+                    {problem && <FieldMessage error={problem} announce />}
+                    <div className="actions">
+                    <button type="button" className="btn secondary" disabled={busy || reason !== null} aria-describedby={reason ? `why-${tx.id}` : undefined}
+                      onClick={() => onBook([{ ...row, selected: true }])}>
+                      Buchen<span className="sr-only">{` ${fmtDate(tx.bookingDate)} ${fmtEuro(tx.openCents)}`}</span>
+                    </button>
+                    {reason && <p id={`why-${tx.id}`} className="muted">{reason}</p>}
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            </Fragment>
           )
         })}
       </tbody>

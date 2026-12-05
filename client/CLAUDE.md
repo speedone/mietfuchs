@@ -181,7 +181,8 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Mietverhältnisse aller Objekte liefert `GET /api/bank/tenancies`. Einlesen im Seitenfenster
   [BankImportDrawer.tsx](src/components/BankImportDrawer.tsx) (Primärknopf „Einlesen“, Ausnahme in S16): jede Antwort plant
   neu, 409 zeigt die neue Vorschau. Offene Umsätze in [BankOpenTable.tsx](src/components/BankOpenTable.tsx) (`stacked`,
-  Ampel immer mit Grund als Text), „Alle grünen übernehmen (n)“ mit einer Rückfrage; eine vom Vorschlag abweichende Wahl
+  Ampel immer mit Grund als Text; die Zuordnung in eigener Zeile `tr.row-notices` über alle Spalten, denn als Spalte war
+  das Auswahlfeld so breit wie das längste Mietverhältnis und die Tabelle breiter als die Karte), „Alle grünen übernehmen (n)“ mit einer Rückfrage; eine vom Vorschlag abweichende Wahl
   meldet die Seite als offenes Formular. Bei Art „Miete“ hat jeder Teil das Monatsfeld „Für Monat (laut Verwendungszweck)“
   (#693, `RowPart.month`): vorbelegt nur aus `suggestion.target.designatedMonth` (dann gelbe Zeile und das Abzeichen
   „Vorschlag aus dem Zweck“, solange der Wert noch der vorgeschlagene ist, `suggestedMonth`), sonst leer und von Hand

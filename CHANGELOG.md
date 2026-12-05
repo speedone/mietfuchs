@@ -90,6 +90,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   (Ordner „Weitere Dokumente“) und eine Liste `Dokumente.csv` mit. Ein Dokument ist nie ein Beleg der Kosten; heißt eine
   Datei wie eine Rechnung, verweist das Fenster auf den Eingang. Neu im Lexikon: „Dokumente und Aufbewahrung“.
 
+### Behoben
+
+- Kontoauszug: Unter „Offene Umsätze“ steht die Zuordnung (Mietverhältnis, Art, Beiseitelegen, „Buchen“) jetzt in einer
+  eigenen Zeile über die ganze Breite unter dem Umsatz. Bisher war sie eine eigene Spalte, deren Auswahlfeld so breit
+  wurde wie das längste Mietverhältnis; die Tabelle passte dann auch in einem breiten Fenster nicht in die Karte, und
+  das Feld ließ sich nur durch seitliches Scrollen erreichen.
+
 ## [0.21.0] – 2026-12-05
 
 ### Behoben
