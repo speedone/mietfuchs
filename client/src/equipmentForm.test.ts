@@ -63,6 +63,13 @@ describe('Formular eines Geräts', () => {
     expect(r.body).toMatchObject({ kind: 'kitchen', label: 'Küche', quantity: 1, installedOn: '2018', removedOn: null, ownership: null, manufacturer: null, answers: {} })
   })
 
+  // Durchsicht S2: wie der Server, ein Ausbau zählt bis zum Letzten, ein Einbau ab dem Ersten (shared/equipment.ts).
+  it('Ausbau im Jahr eines Einbaus im Mai ist erlaubt, wie beim Server', () => {
+    const r = equipmentFormBody({ ...emptyEquipmentForm('unit', 'kitchen'), installedOn: '05.2018', removedOn: '2018' })
+    if (!('body' in r)) return expect.fail(r.problems.map((p) => p.text).join(' '))
+    expect([r.body.installedOn, r.body.removedOn]).toEqual(['2018-05', '2018'])
+  })
+
   it('meldet Anzahl, Datum und Ausbau vor dem Einbau je mit Feld', () => {
     const r = equipmentFormBody({ ...emptyEquipmentForm('unit', 'kitchen'), quantity: '0', installedOn: '2020', removedOn: '2019' })
     if (!('problems' in r)) return expect.fail('Erwartet waren Meldungen')

@@ -4,7 +4,7 @@
 // shared/equipment.ts und shared/maintenance/catalog.ts; der Server prüft alles noch einmal.
 import {
   CONDITION_LABELS, EQUIPMENT_LABEL_MAX, EQUIPMENT_NOTE_MAX, EQUIPMENT_QUANTITY_MAX, EQUIPMENT_QUESTIONS, EQUIPMENT_TEXT_MAX,
-  FUEL_LABELS, OWNERSHIP_LABELS, RESPONSIBLE_LABELS, SMOKE_ALARM_MODE_LABELS, effectiveResponsible, isFullDay, isPartialDate, isRemoved,
+  FUEL_LABELS, OWNERSHIP_LABELS, RESPONSIBLE_LABELS, SMOKE_ALARM_MODE_LABELS, effectiveResponsible, endOf, isFullDay, isPartialDate, isRemoved, startOf,
 } from '../../shared/equipment.ts'
 import { EQUIPMENT_KINDS, kindSpec } from '../../shared/maintenance/catalog.ts'
 import type {
@@ -170,7 +170,7 @@ export function equipmentFormBody(form: EquipmentFormState): Checked<EquipmentBo
   const removedOn = form.removedOn.trim() === '' ? null : parsePartialDate(form.removedOn)
   if (form.removedOn.trim() !== '' && removedOn === null) {
     problems.push({ field: 'removedOn', short: 'Datum ungültig', text: `${spec.label}: Für „Ausgebaut am“ ist ein Jahr, ein Monat oder ein Tag nötig.` })
-  } else if (installedOn !== null && removedOn !== null && removedOn < installedOn) {
+  } else if (installedOn !== null && removedOn !== null && endOf(removedOn) < startOf(installedOn)) {
     problems.push({ field: 'removedOn', short: 'Vor dem Einbau', text: `${spec.label}: „Ausgebaut am“ liegt vor „Eingebaut seit“.` })
   }
   if (form.label.trim().length > EQUIPMENT_LABEL_MAX) problems.push({ field: 'label', short: 'Zu lang', text: `${spec.label}: Die Bezeichnung hat mehr als ${EQUIPMENT_LABEL_MAX} Zeichen.` })
@@ -230,7 +230,7 @@ export const renewFormOf = (eq: Equipment, today: string): RenewForm => ({ insta
 export function renewBody(form: RenewForm, eq: Equipment): Checked<{ installedOn: string; quantity: number; manufacturer: string | null; model: string | null }, RenewField> {
   const problems: Problem<RenewField>[] = []
   if (!isFullDay(form.installedOn)) problems.push({ field: 'installedOn', short: 'Tag fehlt', text: `${eq.label}: Geben Sie den Tag ein, an dem das neue Gerät eingebaut wurde.` })
-  else if (eq.installedOn && form.installedOn <= endOfPartial(eq.installedOn)) {
+  else if (eq.installedOn && form.installedOn <= endOf(eq.installedOn)) {
     problems.push({ field: 'installedOn', short: 'Zu früh', text: `${eq.label}: Der Tag muss nach dem Einbau des bisherigen Geräts (${partialDateLabel(eq.installedOn)}) liegen.` })
   }
   const quantity = Number(form.quantity.trim())
@@ -240,8 +240,6 @@ export function renewBody(form: RenewForm, eq: Equipment): Checked<{ installedOn
   if (problems.length > 0) return { problems }
   return { body: { installedOn: form.installedOn, quantity, manufacturer: textOrNull(form.manufacturer), model: textOrNull(form.model) } }
 }
-
-const endOfPartial = (v: string): string => (v.length === 4 ? `${v}-12-31` : v.length === 7 ? `${v}-31` : v)
 
 // ---------- Rauchwarnmelder für alle Wohnungen ----------
 
