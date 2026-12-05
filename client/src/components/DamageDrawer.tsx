@@ -127,7 +127,7 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
         <Field label="Wo">
           <select value={form.place} onChange={(e) => {
             const v = places.find((o) => o.value === e.target.value)?.value
-            if (v !== undefined) setForm(withDamagePlace(form, v, equipment, tenancies, today))
+            if (v !== undefined) setForm(withDamagePlace(form, v, equipment, tenancies))
           }}>
             {places.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>

@@ -7,7 +7,7 @@ import { COMMUNITY_INVOICE_NOTE, invoiceLinkBody, invoicePeriod, invoiceTargetDa
 const units = [{ id: 'u1', propertyId: 'p1', name: '1. OG links', areaM2: 60, participates: true }] as Unit[]
 const work = (patch: Partial<WorkEntry> = {}): WorkEntry => ({
   id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-06-18',
-  contractor: 'Sanitär Klein', byCommunity: false, description: 'Leitung im Bad', note: null, damageId: 's1', costItemIds: [], ...patch,
+  contractor: 'Sanitär Klein', byCommunity: false, description: 'Leitung im Bad', note: null, damageId: 's1', costItemIds: [], dutyEquipmentIds: [], ...patch,
 })
 const damage = { id: 's1', title: 'Wasserfleck an der Decke Bad' }
 

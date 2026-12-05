@@ -19,7 +19,7 @@ const UNITS: Unit[] = [
 const YEAR = new Date().getFullYear() - 1
 const work: WorkEntry = {
   id: 'w1', propertyId: 'objekt-1', unitId: 'u1', equipmentId: null, dutyKey: null, kind: 'repair', doneOn: `${YEAR}-06-18`,
-  contractor: 'Sanitär Klein', byCommunity: false, description: 'Leitung im Bad', note: null, damageId: 's1', costItemIds: ['alt'],
+  contractor: 'Sanitär Klein', byCommunity: false, description: 'Leitung im Bad', note: null, damageId: 's1', costItemIds: ['alt'], dutyEquipmentIds: [],
 }
 let sent: { url: string; method: string; body: Record<string, unknown> }[]
 let worksFail: boolean

@@ -203,8 +203,8 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   [DamageDrawer.tsx](src/components/DamageDrawer.tsx), Logik in [damageForm.ts](src/damageForm.ts)): offene zuerst, Kosten
   je Schaden als Summe der Positionen seiner Arbeiten (`damageRows`, jede Position einmal). ✎ öffnet das Fenster
   (frisch geholt, `ifUnchanged`), „Mehr“ je Zeile „Arbeit eintragen“ (Schaden, Ort und Art Reparatur vorbelegt) und
-  „Dokument ablegen“ (Bezug `d:<Schaden>`); hat die Wohnung des Orts genau ein laufendes Mietverhältnis, ist es
-  vorgewählt (`withDamagePlace` mit `today`). **Kein Betrag im Fenster**; bei Ursache „durch den Mieter“ mit
+  „Dokument ablegen“ (Bezug `d:<Schaden>`); hat die Wohnung des Orts am Tag „bemerkt am“ genau ein Mietverhältnis, ist es
+  vorgewählt (`withDamagePlace` über `soleTenancyOf`). **Kein Betrag im Fenster**; bei Ursache „durch den Mieter“ mit
   Mietverhältnis ein Satz und „Zur Kaution“ (`onNavigate` mit `{ kind: 'deposit', tenancyId }` in die Stammdaten), bei
   Versicherung „erstattet“ der Weg über eine Gutschrift. Das Fenster „Arbeit“ hat „Zum Schaden“, sobald es Schäden gibt.
   Fünf Reiter; die Leiste bricht um (flex-wrap). Tests: damageForm.test.ts, pages/wartungSchaeden.test.tsx.
