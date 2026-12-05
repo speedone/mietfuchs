@@ -305,6 +305,14 @@ Rechtslage und was Mietfuchs noch nicht kann. Dazu kommt ein Lexikon der Fachbeg
 - **Laut Gemeinschaftsabrechnung:** bei der Eigentumswohnung den eigenen Anteil aus der
   Hausgeldabrechnung übernehmen, nach Miteigentumsanteilen, Fläche oder je Einheit
 - **Einzelbeträge** je Mietverhältnis, etwa aus der fertigen Abrechnung eines Messdienstes
+- **Anzahl der Geräte:** etwa die Wartung der Rauchwarnmelder nach der Zahl der Melder je Wohnung; nur wählbar, wenn
+  unter „Ausstattung & Wartung“ Geräte an Wohnungen eingetragen sind. Gezählt wird je Art und tagesgenau aus
+  „Eingebaut seit“ und „Ausgebaut am“: Jede Wohnung trägt ihre Gerätetage durch die aller Wohnungen, eine Zeit ganz
+  ohne Geräte verschiebt also nichts zum Vermieter. Gehört eine Wohnung nur einen Teil des Jahres zur Abrechnung, wird
+  jeder Teil für sich verteilt; hat in einem Teil keine Wohnung Geräte, trägt dessen Betrag der Vermieter (Grund „keine
+  Geräte in diesem Zeitraum“), und ein Hinweis nennt Zeitraum und Betrag. Vom Mieter eingebaute Geräte und Geräte am Haus zählen nicht. Ohne
+  Vereinbarung im Mietvertrag gilt die Wohnfläche (§ 556a Abs. 1 Satz 1 BGB): Das Formular fragt danach, und die
+  Abrechnung nennt je Mieter ohne Vereinbarung den Betrag, den er kürzen kann.
 
 ## Zimmer einer Wohnung (WG)
 

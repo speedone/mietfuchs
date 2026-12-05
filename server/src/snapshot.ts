@@ -17,7 +17,7 @@
 // geschnitten und nicht neu erfunden: Was dort dazukommt, kommt hier nur an, wenn es jemand
 // bewusst aufnimmt.
 
-import type { BillingPeriod, Co2Refund, Co2Statement, CostItem, DegreeDayValue, FrozenFuelCarry, FuelDelivery, HeatingEnergy, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MonthlyInfoRow, OperatingPowerCredit, OperatingPowerDeduction, Payment, PeriodKey, PeriodRules, Property, Reading, StockValue, Tenancy, Unit } from '../../shared/types.ts'
+import type { BillingPeriod, Co2Refund, Co2Statement, CostItem, DegreeDayValue, Equipment, FrozenFuelCarry, FuelDelivery, HeatingEnergy, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MonthlyInfoRow, OperatingPowerCredit, OperatingPowerDeduction, Payment, PeriodKey, PeriodRules, Property, Reading, StockValue, Tenancy, Unit } from '../../shared/types.ts'
 import { calendarPeriod, calendarYearPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, previousPeriod, rulesOf, settlementDeadline, startYearOf } from '../../shared/period.ts'
 import { hasOwnRhythm, heatingPeriodsEndingIn, lineRoot, plantRules, sameFuelLine, settledSeparately, settlementKeyOf, type PlantWay } from '../../shared/heatingPeriod.ts'
 import { isStockEnergy } from '../../shared/fuelStock.ts'
@@ -137,6 +137,9 @@ export type SnapshotCostItem = Pick<
   | 'meterRest'
   // Wie der Zähler einer Wohnung auf ihre Zimmer geht (#573); fehlend heißt Fläche.
   | 'roomSplit'
+  // Schlüssel nach Anzahl der Geräte (#801, Entwurf 7): die Art und wessen Vertrag ihn vorsieht.
+  | 'deviceKind'
+  | 'keyAgreedTenancyIds'
   | 'labor35aCents'
   // Nur für den Hinweis auf eine mögliche Doppelung (shared/duplicates.ts); verteilt wird nach
   // keinem der beiden.
@@ -616,7 +619,14 @@ export type Snapshot = {
   // Schnappschuss.
   co2Refunds?: Co2Refund[]
   settlementsSent?: { period: PeriodKey; sentAt: string | null }[]
+  // Die Ausstattung des Objekts (#801, Entwurf 7), nur für den Schlüssel „nach Anzahl der Geräte“. Nur gesetzt, wenn es
+  // welche gibt; wer keine einträgt, hat einen unveränderten Schnappschuss.
+  equipment?: SnapshotEquipment[]
 }
+
+// Was der Schlüssel nach Geräten von einem Gerät liest (#801, Entwurf 7.1): Wohnung, Art, Anzahl, Ein- und Ausbau,
+// Eigentum und Zuständigkeit (vom Mieter Eingebautes und vom Mieter Betreutes zählt nicht), die Bezeichnung für Hinweise.
+export type SnapshotEquipment = Pick<Equipment, 'id' | 'unitId' | 'kind' | 'label' | 'quantity' | 'installedOn' | 'removedOn' | 'ownership' | 'responsible' | 'tenantReimbursed'>
 
 // Die Lieferungen im Schnappschuss (Heizung PR 7, Entwurf 5.8). Die Abgrenzung liest Zeitraum, Betrag,
 // feste Bestandteile, Anteil, Ausstoß und CO₂-Kosten; Menge, Heizwert und Rechnungsdatum nicht.
@@ -1114,6 +1124,8 @@ export function snapshotFor(
     monthlyInfoRows?: MonthlyInfoRow[]
     // CO₂-Erstattungen an Mieter, die selbst heizen (Heizung PR 19); sie erben das Objekt über das Mietverhältnis.
     co2Refunds?: Co2Refund[]
+    // Die Ausstattung (#801, Entwurf 7) für den Schlüssel nach Geräten; sie trägt ihr Objekt.
+    equipment?: (SnapshotEquipment & { propertyId: string })[]
   } & FuelSource,
   propertyId: string,
   period: BillingPeriod,
@@ -1189,7 +1201,15 @@ export function snapshotFor(
     // Betriebsstrom (Heizung PR 15): Abzüge aus allen Zeiträumen des Objekts.
     operatingPowerDeductions: deductionsOf(narrowed.costItems, propertyId, narrowed.closedSettlements, objectRules),
     ...refundPart,
+    ...equipmentPart(source.equipment, propertyId),
   }
+}
+
+// Die Geräte des Objekts für den Schlüssel nach Geräten (#801); ohne Geräte fehlt das Feld.
+function equipmentPart(all: readonly (SnapshotEquipment & { propertyId: string })[] | undefined, propertyId: string): { equipment?: SnapshotEquipment[] } {
+  const own = (all ?? []).filter((e) => e.propertyId === propertyId)
+    .map((e): SnapshotEquipment => ({ id: e.id, unitId: e.unitId, kind: e.kind, label: e.label, quantity: e.quantity, installedOn: e.installedOn ?? null, removedOn: e.removedOn ?? null, ownership: e.ownership ?? null, responsible: e.responsible ?? null, ...(e.tenantReimbursed != null ? { tenantReimbursed: e.tenantReimbursed } : {}) }))
+  return own.length > 0 ? { equipment: own } : {}
 }
 
 // Der Schnappschuss der Heizkostenabrechnung einer Heizperiode nach Weg d (Heizung PR 5, Entwurf

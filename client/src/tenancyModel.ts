@@ -339,13 +339,15 @@ export function tenancyDeleteMessage(facts: TenancyDeleteFacts): string {
   return `${head}${ledger}${open}${closed} Ist der Mieter nur ausgezogen, löschen Sie nicht: Tragen Sie beim Mietverhältnis den Auszug ein, dann bleibt alles erhalten. ${DELETE_UNDO}`
 }
 
-// Wie viele Angaben an Kostenpositionen ein Mietverhältnis nennen: je Position ein Einzelbetrag, „nicht vereinbart“
-// und „ausdrücklich genannt“ (die Tabellen, die mit dem Mietverhältnis wegfallen; server/src/db/schema.ts).
-export function tenancyCostLinks(tenancyId: string, items: readonly Pick<CostItem, 'tenancyAmounts' | 'notAgreedTenancyIds' | 'namedTenancyIds'>[]): number {
+// Wie viele Angaben an Kostenpositionen ein Mietverhältnis nennen: je Position ein Einzelbetrag, „nicht vereinbart“,
+// „ausdrücklich genannt“ und „Schlüssel nach Geräten vereinbart“ (#801; die Tabellen, die mit dem Mietverhältnis
+// wegfallen; server/src/db/schema.ts).
+export function tenancyCostLinks(tenancyId: string, items: readonly Pick<CostItem, 'tenancyAmounts' | 'notAgreedTenancyIds' | 'namedTenancyIds' | 'keyAgreedTenancyIds'>[]): number {
   return items.reduce((sum, c) => sum +
     (c.tenancyAmounts && Object.hasOwn(c.tenancyAmounts, tenancyId) ? 1 : 0) +
     (c.notAgreedTenancyIds?.includes(tenancyId) ? 1 : 0) +
-    (c.namedTenancyIds?.includes(tenancyId) ? 1 : 0), 0)
+    (c.namedTenancyIds?.includes(tenancyId) ? 1 : 0) +
+    (c.keyAgreedTenancyIds?.includes(tenancyId) ? 1 : 0), 0)
 }
 
 // ---------- Fälligkeit der Miete (#334) ----------

@@ -256,6 +256,14 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   selbst (`detachDocuments` beim Löschen von Gerät und Arbeit, `detachDocumentsOfUnit` beim Löschen der Wohnung), und
   `documentViolations` prüft sie beim Wiederherstellen. Journal (Bereich `equipment`), Rücksprung, Backup und Vorversion
   kennen beide Tabellen; der eingefrorene Eingang, der Validator und der Umstieg nicht.
+- **Schlüssel nach Geräten** (#801, Schritt 0121): `cost_item_device` (eine Zeile je Position mit `key = 'devices'`,
+  Art als Text ohne CHECK, geprüft im Repository mit shared/deviceKey.ts; CASCADE mit der Position) und
+  `cost_item_key_agreed` (Position und Mietverhältnis, je CASCADE). Eigene Tabellen statt einer Spalte wie
+  `cost_item_caretaker`; der Schritt baut `cost_items` trotzdem neu, weil die Bedingung `cost_items_key_known` den neuen
+  Schlüssel aufnimmt. Gelesen in read.ts nur bei diesem Schlüssel (sonst fehlen die Felder, die Golden-Stände bleiben),
+  geschrieben beim Speichern der Position (ganz ersetzt). Journal (Bereich `costs`), Rücksprung, Backup und Vorversion
+  kennen beide Tabellen; der eingefrorene Eingang, der Validator und der Umstieg nicht (die db.json kennt den Schlüssel
+  nicht, `LegacyCostKey`). Keine Datenanweisung.
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt

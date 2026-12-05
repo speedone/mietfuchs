@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AssessmentView, CostItem, CostKey, ExternalMeasure, HeatingPlant, Meter, MeterType, Settlement, Settings, SplitPreviewPart, Tenancy, Unit, UploadEntry } from '../types'
+import type { AssessmentView, CostItem, CostKey, Equipment, ExternalMeasure, HeatingPlant, Meter, MeterType, Settlement, Settings, SplitPreviewPart, Tenancy, Unit, UploadEntry } from '../types'
 import { ClosedStandNote } from '../components/ClosedStandNote'
 import HeatingPeriodSelect from '../components/HeatingPeriodSelect'
 import { chosenHeatingPeriod, heatingItemPeriods, heatingTaxYear, itemsOfPeriod, RUNNING_PERIOD_NOTE } from '../heatingSettlementView'
@@ -105,6 +105,8 @@ import Drawer from '../components/Drawer'
 import { useSaving } from '../useSaving'
 import { ifUnchanged, isStale, refreshSeen, staleText } from '../staleRecord'
 import Field from '../components/Field'
+import DeviceKeyFields from '../components/DeviceKeyFields'
+import { costDeviceKinds } from '../deviceKeyForm'
 import { useFormError } from '../components/ErrorSummary'
 import MeterRestFields from '../components/MeterRestFields'
 import PageHeader from '../components/PageHeader'
@@ -166,6 +168,9 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   const confirm = useConfirm()
   const [items, setItems] = useState<CostItem[]>([])
   const [meters, setMeters] = useState<Meter[]>([])
+  // Die Ausstattung des Objekts (#801): Mit Geräten an Wohnungen gibt es den Schlüssel „nach Anzahl der Geräte“. Scheitert
+  // das Laden, fehlt er nur in der Auswahl; eine Position, die ihn hat, zeigt ihn weiter.
+  const [equipment, setEquipment] = useState<Equipment[]>([])
   // Ob die Zähler geantwortet haben: Erst dann steht der Vorschlag zu einem Zählerfoto da, und nur mit ihnen ('ok')
   // wird er festgehalten (Zuordnung).
   const [meterData, setMeterData] = useState<'loading' | 'ok' | 'failed'>('loading')
@@ -391,6 +396,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   // Der Abruf der Seite (#758, useLoad): die Positionen; die Zähler laufen daneben und melden sich über `meterData`.
   const loadPage = useCallback((signal: AbortSignal) => {
     api<Meter[]>(withProperty('/api/meters', propertyId), { signal }).then((m) => { if (!signal.aborted) { setMeters(m); setMeterData('ok') } }, () => { if (!signal.aborted) setMeterData('failed') })
+    api<Equipment[]>(withProperty('/api/equipment', propertyId), { signal }).then((e) => { if (!signal.aborted) setEquipment(e) }, () => { if (!signal.aborted) setEquipment([]) })
     return api<CostItem[]>(withProperty('/api/costItems', propertyId), { signal }).then(
       (list) => { if (signal.aborted) return; setItems(list); setItemsFailed(false); if (propertyId) setItemsLoaded(true) },
       (e: unknown) => { if (!signal.aborted) setItemsFailed(true); throw e },
@@ -460,6 +466,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
 
   // Verbrauchsschlüssel ist nur sinnvoll, wenn Wohnungszähler existieren
   const unitMeterTypes = useMemo(() => costMeterTypes(meters), [meters])
+  const deviceKinds = useMemo(() => costDeviceKinds(equipment), [equipment])
   // Wohnungen der Abrechnungseinheit - nur sie können einen vereinbarten Anteil tragen
   const basisUnits = useMemo(() => basisUnitsOf(units), [units])
   // Live-Summe der Anteile, damit der Vermieter-Rest schon bei der Eingabe sichtbar ist
@@ -1055,7 +1062,8 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
                       />
                     )}
                     {r.newTenants.map((n) => {
-                      const ask = n.ask === 'named' ? 'im Vertrag ausdrücklich genannt?' : 'Trägt sie diese Kosten laut Vertrag?'
+                      const ask = n.ask === 'named' ? 'im Vertrag ausdrücklich genannt?'
+                        : n.ask === 'keyAgreed' ? 'Sieht der Mietvertrag die Verteilung nach Anzahl der Geräte vor?' : 'Trägt sie diese Kosten laut Vertrag?'
                       const name = `${n.unitId}-${n.tenancyId}-${r.source.id}`
                       const set = (answer: boolean) => updateCarry(i, { newTenants: r.newTenants.map((x) => (x === n ? { ...x, answer } : x)) })
                       return (
@@ -1362,7 +1370,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
             <label className="field">
               <Term id="allocationKey">Umlageschlüssel</Term>
               <select value={form.key} onChange={(e) => setForm(withKey(form, e.target.value as CostKey, unitMeterTypes, keyCtx))}>
-                {costKeyOptions(unitMeterTypes, form.key, selfPlant).map((k) => (
+                {costKeyOptions(unitMeterTypes, form.key, selfPlant, deviceKinds).map((k) => (
                   <option key={k} value={k}>{KEY_LABELS[k]}</option>
                 ))}
               </select>
@@ -1405,6 +1413,8 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
                 </select>
               </label>
             )}
+            {/* #801: Art der Geräte und die Frage nach der Vereinbarung im Mietvertrag. */}
+            <DeviceKeyFields form={form} units={units} tenancies={tenancies} period={period} kinds={deviceKinds} onChange={setForm} />
             {/* #98: Bezugszähler und verteilter Rest; ohne Wahl wie bisher („tragen Sie“). */}
             {showsMeterRest(form) && (
               <MeterRestFields form={form} meters={meters} units={units} allUnits={allUnits} onChange={setForm} field={formErrors.field('meterRest')} />

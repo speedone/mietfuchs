@@ -22,6 +22,7 @@ import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { heatingPeriodsEndingIn } from '../../shared/heatingPeriod.ts'
 import { paymentYear, spansTwoYears } from '../../shared/period.ts'
 import { isInvoicePart } from '../../shared/splitPart.ts'
+import { isDeviceKeyKind } from '../../shared/deviceKey.ts'
 import { attachedText, candidatePool, carriesCredit, changeOf, lineCandidates, lineDraft, lineState, ownItemIds, twinText, type BookedLine, type LineChange } from './assessment.ts'
 
 export type PlanInput = {
@@ -407,8 +408,8 @@ function sameCreate(fields: LineFields, line: StoredAssessmentLine, input: PlanI
     : v !== null && typeof v === 'object'
       ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)).map(([k, w]) => [k, sorted(w)]))
       : v)
-  const allocation = (x: Pick<CostItemBody, 'key' | 'directUnitId' | 'meterType' | 'customShares' | 'participantUnitIds' | 'externalBasis'> | CostItem): string => JSON.stringify(sorted([
-    x.key, filled(x.directUnitId), filled(x.meterType), filled(x.customShares), filled(x.participantUnitIds), filled(x.externalBasis),
+  const allocation = (x: Pick<CostItemBody, 'key' | 'directUnitId' | 'meterType' | 'customShares' | 'participantUnitIds' | 'externalBasis' | 'deviceKind'> | CostItem): string => JSON.stringify(sorted([
+    x.key, filled(x.directUnitId), filled(x.meterType), filled(x.customShares), filled(x.participantUnitIds), filled(x.externalBasis), filled(x.deviceKind),
   ]))
   return allocation(b) === allocation(item)
 }
@@ -493,7 +494,7 @@ export function bookingResponse(outcome: BookingOutcome, assessment: AssessmentV
 // sind `Record<…, true>`: Kommt ein Schlüssel oder Zählertyp hinzu, verlangt der Übersetzer ihn
 // hier, ohne dass diese Datei das Schema (und damit drizzle) laden muss; die Tests des Browsers
 // importieren sie.
-const KEYS: Record<CostKey, true> = { area: true, persons: true, units: true, direct: true, meter: true, custom: true, external: true, amounts: true, heatingSystem: true }
+const KEYS: Record<CostKey, true> = { area: true, persons: true, units: true, direct: true, meter: true, custom: true, external: true, amounts: true, heatingSystem: true, devices: true }
 const METER_TYPES: Record<MeterType, true> = { kaltwasser: true, warmwasser: true, strom: true, waerme: true, hkv: true, sonstig: true }
 const MEASURES: Record<ExternalMeasure, true> = { mea: true, area: true, units: true }
 
@@ -539,7 +540,10 @@ function readAllocation(v: unknown): Allocation | null | false {
     if (!measure || typeof total !== 'number' || !(total > 0)) return false
     externalBasis = { measure, total }
   }
-  return { key, meterType, directUnitId: direct, customShares, participantUnitIds, externalBasis }
+  // Die Art der Geräte (#801) fehlt bei jedem anderen Schlüssel; steht sie da, ist es eine des Schlüssels nach Geräten.
+  const deviceRaw = get(v, 'deviceKind')
+  if (deviceRaw !== undefined && deviceRaw !== null && !isDeviceKeyKind(deviceRaw)) return false
+  return { key, meterType, directUnitId: direct, customShares, participantUnitIds, externalBasis, ...(isDeviceKeyKind(deviceRaw) ? { deviceKind: deviceRaw } : {}) }
 }
 
 const UNREADABLE = 'Die Entscheidungen zu den Zeilen sind unlesbar. Bitte laden Sie die Seite neu.'

@@ -36,6 +36,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   zeigt je Wohnung und für das ganze Haus, was im Kalenderjahr bezahlt wurde, getrennt nach Betriebskosten und Erhaltung,
   als Grafik mit Tabelle und als CSV-Datei (neues Exportformat, Form in docs/daten-backup.md). Zugeordnet wird einer
   Wohnung nur, was allein sie betrifft; nichts wird nach Fläche verteilt.
+- Umlageschlüssel „nach Anzahl der Geräte“ ([#801](https://github.com/speedone/mietfuchs/issues/801)): Sind unter
+  „Ausstattung & Wartung“ Geräte an Wohnungen eingetragen, lässt sich eine Position nach ihrer Anzahl verteilen, etwa
+  die Wartung der Rauchwarnmelder. Gezählt wird je Art und tagesgenau aus „Eingebaut seit“ und „Ausgebaut am“
+  (Gerätetage); Leerstand trägt der Vermieter, Eigennutzung bleibt bei Ihnen. Rechenweg und Abrechnung nennen
+  „3 von 12 Rauchwarnmeldern (1.095 von 4.380 Gerätetagen)“. Das Formular fragt, ob der Mietvertrag diese Verteilung
+  vorsieht; ohne Vereinbarung gilt die Wohnfläche, und die Abrechnung nennt je Mieter den Betrag, den er kürzen kann.
+  Nicht bei Heizkosten, nicht umlagefähigen Kosten und Einzelbeträgen; vom Mieter eingebaute Geräte und Geräte am Haus
+  zählen nicht. Die Miete gemieteter Rauchwarnmelder ist nicht umlagefähig, darauf weist die Abrechnung hin.
 - Mieterhöhung: Zu- und Abschläge für Merkmale der Wohnung
   ([#831](https://github.com/speedone/mietfuchs/issues/831)). Im Fenster „Mieterhöhung“ tragen Sie unter der
   Vergleichsmiete je Merkmal einen Zu- oder Abschlag in Prozent oder in Euro je m² ein; die Rechnung leitet daraus die

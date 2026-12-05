@@ -370,6 +370,22 @@ describe('Mieterwechsel beim Übernehmen (#258)', () => {
     expect(form.named.filter((id) => form.notAgreed.includes(id))).toEqual([])
     expect(form.named).toEqual(['t1b'])
   })
+
+  // Durchsicht K3 (#801): Die Vereinbarung zum Schlüssel nach Geräten gilt je Mietvertrag; ein neuer Mieter derselben Wohnung
+  // wird gefragt, ein ausgezogener fällt weg. Ein Nein heißt nur „nicht vereinbart“, nicht „trägt nicht“.
+  test('Schlüssel nach Geräten: neuer Mieter wird nach der Vereinbarung gefragt, Ja nimmt ihn auf, Nein lässt ihn tragen', () => {
+    const devices = src({ category: 'Sonstige Betriebskosten', key: 'devices', deviceKind: 'smokeAlarm', notAgreedTenancyIds: undefined, keyAgreedTenancyIds: ['t1', 't2'] })
+    const [row] = rowsFor(devices)
+    expect(row.newTenants).toMatchObject([{ tenancyId: 't1b', ask: 'keyAgreed', answer: null }])
+    expect(carryOverForm(row).keyAgreed).toEqual(['t2'])
+    const yes = carryOverForm({ ...row, newTenants: [{ ...row.newTenants[0], answer: true }] })
+    expect(yes.keyAgreed).toEqual(['t2', 't1b'])
+    const no = carryOverForm({ ...row, newTenants: [{ ...row.newTenants[0], answer: false }] })
+    expect(no.keyAgreed).toEqual(['t2'])
+    expect(no.notAgreed).toEqual([])
+    const built = carryOverBody({ ...row, amount: '60', newTenants: [{ ...row.newTenants[0], answer: true }] }, UNITS, calendarYearPeriod(2026), TENANCIES)
+    expect(built).toMatchObject({ body: { keyAgreedTenancyIds: expect.arrayContaining(['t2', 't1b']) } })
+  })
 })
 
 // #98: Bezugszähler und Rest sind eine Angabe über das Haus wie der Schlüssel, keine Zahl des Jahres; die Übernahme

@@ -25,7 +25,7 @@ import {
   validLabor35aCents,
 } from '../src/calc.ts'
 import type { AllocationTrace, ComputedSettlement } from '../src/calc.ts'
-import { snapshotFor, snapshotFromDb, snapshotOf, type PropertyScopedSource, type SnapshotSource } from '../src/snapshot.ts'
+import { snapshotFor, snapshotFromDb, snapshotOf, type PropertyScopedSource, type SnapshotEquipment, type SnapshotSource } from '../src/snapshot.ts'
 import type { ClosedSettlement, Db } from '../src/store.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
 import { overlapDays as rangeOverlapDays } from '../../shared/monthRate.ts'
@@ -3023,7 +3023,22 @@ function randomRoundingSnapshot(rnd: Rng, i: number) {
       c.externalBasis = { measure: rnd() < 0.5 ? 'mea' : rnd() < 0.5 ? 'area' : 'units', total: 1 + Math.floor(rnd() * 3000), totalCents: Math.abs(c.amountCents) * 3 }
     }
   }
-  return snapshot
+  // #801: Schlüssel nach Anzahl der Geräte, mit eigenem Zufallsstrom, damit die übrigen Fälle dieselben bleiben. Geräte mit
+  // Einbau im Jahr (Abschnitte), Ausbau, gemietet und vom Mieter eingebaut.
+  const dev = makeRng(i * 31 + 801)
+  const equipment: SnapshotEquipment[] = []
+  for (const u of snapshot.units) {
+    if (dev() < 0.2) continue
+    const day = `2025-${String(1 + Math.floor(dev() * 12)).padStart(2, '0')}-${String(1 + Math.floor(dev() * 28)).padStart(2, '0')}`
+    equipment.push({ id: `g${equipment.length}`, unitId: u.id, kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 1 + Math.floor(dev() * 5), installedOn: dev() < 0.3 ? day : '2019', removedOn: dev() < 0.15 ? day : null, ownership: dev() < 0.1 ? 'tenant' : dev() < 0.2 ? 'rented' : null, responsible: null })
+  }
+  // Zusätzliche Positionen statt umgeschriebener (Durchsicht K4): Die übrigen Schlüssel behalten ihre Fälle.
+  const extra = Math.floor(dev() * 3)
+  for (let k = 0; k < extra; k++) {
+    const cents = (1 + Math.floor(dev() * 200000)) * (dev() < 0.1 ? -1 : 1)
+    snapshot.costItems.push({ id: `geraete${k}`, period: snapshot.period.key, category: 'Sonstige Betriebskosten', description: `Wartung Melder ${k}`, amountCents: cents, key: 'devices', deviceKind: 'smokeAlarm' })
+  }
+  return equipment.length > 0 ? { ...snapshot, equipment } : snapshot
 }
 
 test('Invariante (#202): jede Zeile ist ihr exakter Wert gerundet, die Summe ist der Betrag, §35a liegt in den Kostenanteilen', () => {

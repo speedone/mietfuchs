@@ -394,6 +394,25 @@ export const GLOSSARY = {
       { heading: 'Vom Mieter eingebaut', text: 'Hat der Mieter etwas auf eigene Kosten eingebaut und Sie haben es ihm nicht erstattet, bleibt es bei einer Mieterhöhung auf die Vergleichsmiete außer Betracht (BGH, Urteil vom 24.10.2018, VIII ZR 52/18). Das Fenster „Mieterhöhung“ zeigt die Ausstattung der Wohnung und trägt solche Geräte auf Wunsch als Merkmal ein, das nicht zählt.' },
     ],
   },
+  // #801, PR 6 (Entwurf 2026-12-04-wartung-design.md, 7): der Schlüssel „nach Anzahl der Geräte“.
+  deviceKey: {
+    topic: 'costs',
+    title: 'Umlage nach Anzahl der Geräte',
+    short: 'Ein Umlageschlüssel für Kosten, die je Gerät anfallen, etwa die Wartung der Rauchwarnmelder. Jede Wohnung trägt nach der Zahl ihrer Geräte der gewählten Art, tagesgenau aus „Eingebaut seit“ und „Ausgebaut am“ der Ausstattung.',
+    points: [
+      'Leerstand und Eigennutzung tragen Sie wie bei jedem Schlüssel.',
+      'Geräte im Gemeinschaftsbereich und vom Mieter eingebaute zählen nicht.',
+      'Ohne Vereinbarung im Mietvertrag gilt die Wohnfläche.',
+    ],
+    example: '12 Rauchwarnmelder im Haus, Wartung 60,00 €: Wohnung A mit 3 Meldern trägt 3 von 12, also 15,00 €.',
+    norm: '§ 556a Abs. 1 Satz 1, Abs. 3 BGB; § 2 Nr. 17 BetrKV; BGH, Urteil vom 05.10.2022, VIII ZR 117/21',
+    needed: 'Wenn Ihr Mietvertrag die Verteilung nach Geräten vorsieht. Geben Sie bei der Position an, welche Mietverträge das tun; für die übrigen nennt die Abrechnung den Betrag, den der Mieter nach Fläche weniger trüge.',
+    more: [
+      { heading: 'Ohne Vereinbarung', text: 'Haben die Parteien nichts anderes vereinbart, sind Betriebskosten nach dem Anteil der Wohnfläche umzulegen (§ 556a Abs. 1 Satz 1 BGB); bei einer vermieteten Eigentumswohnung nach dem Maßstab der Gemeinschaft (Abs. 3). Mietfuchs verteilt trotzdem nach Geräten und nennt in einer Warnung, was ein Mieter kürzen könnte.' },
+      { heading: 'Wechsel im Jahr', text: 'Kommt ein Gerät dazu oder wird eines ausgebaut, rechnet jeder Abschnitt des Jahres mit seiner Zahl. Ist nur das Jahr eingetragen, gilt der 01.01. bzw. der 31.12.; tragen Sie dann den Tag nach.' },
+      { heading: 'Miete der Geräte', text: 'Die Miete von Rauchwarnmeldern ist nie umlagefähig (BGH, Urteil vom 11.05.2022, VIII ZR 379/20), gleich nach welchem Schlüssel. Sind alle Melder als gemietet eingetragen, fragt die Abrechnung danach.' },
+    ],
+  },
   // #801, PR 4 (Entwurf 2026-12-04-wartung-design.md, 5.3, 9.2): Reiter „Prüfungen“ der Seite „Ausstattung & Wartung“.
   inspectionDuty: {
     topic: 'operation',

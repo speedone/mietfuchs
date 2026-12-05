@@ -25,11 +25,13 @@ import { asBrowserId } from '../browser.ts'
 import { periodKey } from '../../../shared/period.ts'
 import { migrateAi, type MigratedSettings } from '../ai/settings.ts'
 import { DEFAULT_SETTINGS } from '../defaults.ts'
-import { frozenSettlementOf, type FrozenItemSelfUse, type SnapshotSource } from '../snapshot.ts'
+import { frozenSettlementOf, type FrozenItemSelfUse, type SnapshotEquipment, type SnapshotSource } from '../snapshot.ts'
+import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
+import { isEquipmentKind } from '../../../shared/equipment.ts'
 import type { Executor } from './client.ts'
 import { deepFreeze, stockMarkOf } from './stockCache.ts'
 import {
-  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemContract, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitNoConnection, unitUsageChanges, meters, payments,
+  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemContract, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitNoConnection, unitUsageChanges, meters, payments,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, tenancyCaretakerTasks, tenancyCaretakerFees, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
   interimReadingGaps, heatingEstimates, heatingMonthlyInfo,
 } from './schema.ts'
@@ -87,6 +89,8 @@ export type Stock = SnapshotSource & {
   payments: Payment[]
   closedSettlements: StoredClosedSettlement[]
   closedHeatingSettlements: StoredClosedHeatingSettlement[]
+  // Die Ausstattung, soweit die Berechnung sie liest (#801, Schlüssel nach Geräten); fehlt sie, gibt es keine.
+  equipment?: (SnapshotEquipment & { propertyId: string })[]
   settings: MigratedSettings
 }
 
@@ -338,6 +342,10 @@ export async function readCostItems(db: Executor): Promise<CostItem[]> {
   const contract = groupBy(contractRows, (r) => r.costItemId, (r): [string, boolean] => [r.tenancyId, r.inContract])
   // #830: vom Mieter als Hauswart erledigt, eine Zeile je markierter Position
   const byCaretaker = new Set((await db.select().from(costItemCaretaker)).map((r) => r.costItemId))
+  // #801: Art der Geräte und vereinbarte Mietverhältnisse des Schlüssels nach Geräten. Eine unbekannte Art (spätere
+  // Fassung) fehlt, dann verteilt die Position nicht (`devices.none`).
+  const deviceOf = new Map((await db.select().from(costItemDevice)).map((r) => [r.costItemId, r.deviceKind]))
+  const keyAgreed = groupBy(await db.select().from(costItemKeyAgreed).orderBy(INSERTION_ORDER), (r) => r.costItemId, (r) => r.tenancyId)
   // Bezugszähler und Rest (#98): eine Zeile je Position, dazu die drei Listen.
   const restRows = new Map((await db.select().from(costItemMeterRest).orderBy(INSERTION_ORDER)).map((r) => [r.costItemId, r]))
   const restUnits = groupBy(await db.select().from(costItemMeterRestUnits).orderBy(INSERTION_ORDER), (r) => r.costItemId, (r) => r.unitId)
@@ -372,6 +380,7 @@ export async function readCostItems(db: Executor): Promise<CostItem[]> {
         ? { notAgreedTenancyIds: vertrag.filter(([, im]) => !im).map(([id]) => id), namedTenancyIds: vertrag.filter(([, im]) => im).map(([id]) => id) }
         : {}),
       ...(byCaretaker.has(c.id) ? { doneByCaretaker: true as const } : {}),
+      ...(c.key === 'devices' ? deviceKeyPart(deviceOf.get(c.id), keyAgreed.get(c.id)) : {}),
       // Nur mit Zeile: Eine Position ohne Angabe liest sich wie vorher.
       ...(c.roomSplit === null ? {} : { roomSplit: c.roomSplit }),
       ...(restRows.has(c.id) ? { meterRest: meterRestOf(restRows.get(c.id), restUnits.get(c.id), restBehind.get(c.id), restSubs.get(c.id)) } : {}),
@@ -708,6 +717,18 @@ export async function readStock(db: Executor): Promise<Stock> {
   return stock
 }
 
+// Nur mit `key = 'devices'`: Art (wenn bekannt) und die vereinbarten Mietverhältnisse, auch leer.
+function deviceKeyPart(kind: string | undefined, agreed: string[] | undefined): Pick<CostItem, 'deviceKind' | 'keyAgreedTenancyIds'> {
+  return { ...(isDeviceKeyKind(kind) ? { deviceKind: kind } : {}), keyAgreedTenancyIds: agreed ?? [] }
+}
+
+// Die Ausstattung für die Berechnung (#801): nur die Felder des Schlüssels nach Geräten.
+async function readEquipmentForStock(db: Executor): Promise<(SnapshotEquipment & { propertyId: string })[]> {
+  return (await db.select().from(equipment).orderBy(sql`rowid`)).flatMap((r) => isEquipmentKind(r.kind)
+    ? [{ id: r.id, propertyId: r.propertyId, unitId: r.unitId, kind: r.kind, label: r.label, quantity: r.quantity, installedOn: r.installedOn, removedOn: r.removedOn, ownership: r.ownership, responsible: r.responsible }]
+    : [])
+}
+
 async function readWholeStock(db: Executor): Promise<Stock> {
   return {
     properties: await readProperties(db),
@@ -731,6 +752,7 @@ async function readWholeStock(db: Executor): Promise<Stock> {
     payments: await readPayments(db),
     closedSettlements: await readClosedSettlements(db),
     closedHeatingSettlements: await readClosedHeatingSettlements(db),
+    equipment: await readEquipmentForStock(db),
     settings: await readSettings(db),
   }
 }

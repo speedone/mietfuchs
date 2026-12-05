@@ -24,7 +24,7 @@ export type CarryHeating = { rules: PeriodRules; plants: readonly PlantPeriods[]
 // Die Jahreszahl ersetzt dieselbe Regel, mit der der gemerkte Schlüssel die Beschreibung vergleicht.
 export { replaceYear }
 
-export type NewTenant = { unitId: string, unitName: string, tenancyId: string, tenantName: string, ask: 'contract' | 'named', answer: boolean | null }
+export type NewTenant = { unitId: string, unitName: string, tenancyId: string, tenantName: string, ask: 'contract' | 'named' | 'keyAgreed', answer: boolean | null }
 
 export type CarryPeople = { units: Unit[], tenancies: Tenancy[] }
 
@@ -52,6 +52,8 @@ export type CarryRow = {
   // Fragen zu neuen Mietverhältnissen derselben Wohnung. Ohne Antwort trägt der neue Mieter wie üblich.
   notAgreed: string[]
   named: string[]
+  // Schlüssel nach Geräten (#801, Durchsicht K3): die Mietverhältnisse, deren Vertrag die Verteilung vorsieht, wie oben.
+  keyAgreed: string[]
   newTenants: NewTenant[]
   // Warum die Zeile nur im Formular übernommen werden kann
   formReason?: string
@@ -131,8 +133,8 @@ export function carryOverRows(items: readonly CostItem[], at: number | PeriodCon
   // Mieterwechsel (#258): Ein Mietverhältnis der Vorjahresliste, das im Ziel nicht mehr besteht, fällt weg; hat
   // seine Wohnung dort ein anderes, wird nach diesem gefragt. Ohne Ziel oder Mietverhältnisse bleibt die Liste.
   const inTarget = (t: Tenancy) => target !== undefined && t.start <= target.to && (t.end === null || t.end >= target.from)
-  const contractLists = (source: CostItem): { notAgreed: string[], named: string[], newTenants: NewTenant[] } => {
-    const lists = { notAgreed: source.notAgreedTenancyIds ?? [], named: source.namedTenancyIds ?? [] }
+  const contractLists = (source: CostItem): { notAgreed: string[], named: string[], keyAgreed: string[], newTenants: NewTenant[] } => {
+    const lists = { notAgreed: source.notAgreedTenancyIds ?? [], named: source.namedTenancyIds ?? [], keyAgreed: source.key === 'devices' ? source.keyAgreedTenancyIds ?? [] : [] }
     if (!people || !target) return { ...lists, newTenants: [] }
     const newTenants: NewTenant[] = []
     const keep = (ids: string[], ask: NewTenant['ask']): string[] => ids.filter((id) => {
@@ -140,12 +142,12 @@ export function carryOverRows(items: readonly CostItem[], at: number | PeriodCon
       // Noch nicht geladene Mietverhältnisse: nichts still verwerfen (`buildCostItemBody` filtert ohnehin).
       if (!old) return people.tenancies.length === 0
       for (const t of people.tenancies.filter((x) => x.unitId === old.unitId && x.id !== id && inTarget(x))) {
-        if (lists.notAgreed.includes(t.id) || lists.named.includes(t.id) || newTenants.some((n) => n.tenancyId === t.id && n.ask === ask)) continue
+        if (lists.notAgreed.includes(t.id) || lists.named.includes(t.id) || (ask === 'keyAgreed' && lists.keyAgreed.includes(t.id)) || newTenants.some((n) => n.tenancyId === t.id && n.ask === ask)) continue
         newTenants.push({ unitId: t.unitId, unitName: people.units.find((u) => u.id === t.unitId)?.name ?? '', tenancyId: t.id, tenantName: t.tenantName, ask, answer: null })
       }
       return inTarget(old)
     })
-    return { notAgreed: keep(lists.notAgreed, 'contract'), named: keep(lists.named, 'named'), newTenants }
+    return { notAgreed: keep(lists.notAgreed, 'contract'), named: keep(lists.named, 'named'), keyAgreed: keep(lists.keyAgreed, 'keyAgreed'), newTenants }
   }
   return items.filter((i) => keyOf(i) === ctx.previous).map((source) => {
     const description = replaceYear(source.description, ctx.previousYear, ctx.year)
@@ -218,13 +220,15 @@ export function carryKeyDetails(item: CostItem, units: Unit[]): { text: string, 
   return null
 }
 
-// Die Listen „trägt nicht“ und „im Vertrag genannt“ der Zeile samt den Antworten zu neuen Mietern (#258).
-function withNewTenants(row: CarryRow): Pick<ItemForm, 'notAgreed' | 'named'> {
+// Die Listen „trägt nicht“ und „im Vertrag genannt“ der Zeile samt den Antworten zu neuen Mietern (#258), dazu die
+// Vereinbarung zum Schlüssel nach Geräten (#801): Dort heißt Nein nur „nicht vereinbart“, der Mieter trägt weiter.
+function withNewTenants(row: CarryRow): Pick<ItemForm, 'notAgreed' | 'named' | 'keyAgreed'> {
   const answered = row.newTenants.filter((n) => n.answer !== null)
-  const notAgreed = [...new Set([...row.notAgreed, ...answered.filter((n) => n.answer === false).map((n) => n.tenancyId)])]
+  const notAgreed = [...new Set([...row.notAgreed, ...answered.filter((n) => n.answer === false && n.ask !== 'keyAgreed').map((n) => n.tenancyId)])]
+  const keyAgreed = [...new Set([...row.keyAgreed, ...answered.filter((n) => n.ask === 'keyAgreed' && n.answer === true).map((n) => n.tenancyId)])]
   // Wer nicht trägt, ist nicht „genannt“: dieselbe Kennung steht nie in beiden Listen.
   const named = [...new Set([...row.named, ...answered.filter((n) => n.ask === 'named' && n.answer === true).map((n) => n.tenancyId)])].filter((id) => !notAgreed.includes(id))
-  return { notAgreed, named }
+  return { notAgreed, named, keyAgreed }
 }
 
 // Das Formular einer Vorlage, auch für „Im Formular öffnen“: Schlüssel und Angaben des Vorjahres,

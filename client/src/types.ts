@@ -56,4 +56,5 @@ export const KEY_LABELS: Record<CostKey, string> = {
   external: 'laut Gemeinschaftsabrechnung',
   amounts: 'Einzelbeträge je Mieter (z. B. Messdienst)',
   heatingSystem: 'nach Heizkostenverordnung (eigene Heizkostenabrechnung)',
+  devices: 'nach Anzahl der Geräte',
 }
