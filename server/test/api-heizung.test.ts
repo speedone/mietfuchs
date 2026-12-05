@@ -1156,6 +1156,21 @@ test('Rechtswerte über die Routen: Liste, eintragen, ablehnen, entfernen (Heizu
   }
 })
 
+// #316 (Plan S1-3.1): Mit den Steuersätzen rechnet Mietfuchs die Steuer; ein Eintrag des Vermieters darf sie nie ersetzen.
+test('Rechtswerte: Regelsatz und ermäßigter Satz der Umsatzsteuer sind nicht überschreibbar', async () => {
+  const s = await startServer()
+  try {
+    for (const id of ['ustg.standard-rate', 'ustg.reduced-rate']) {
+      const r = await fetch(`${s.base}/api/law-overrides/${id}/2027`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value: 21, source: 'x' }) })
+      assert.equal(r.status, 400, id)
+      assert.match(await errorFrom(r), /lässt sich nicht eintragen/)
+    }
+    assert.ok(!(await s.api<LawOverrideSlot[]>('/api/law-overrides')).some((x) => x.paramId.startsWith('ustg.')))
+  } finally {
+    s.stop()
+  }
+})
+
 test('Blatt für den Messdienst über die Route: 200 mit Rechnungen, 404 ohne Anlage (Heizung PR 17, #210)', async () => {
   const s = await startServer()
   try {

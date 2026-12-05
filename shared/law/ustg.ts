@@ -1,7 +1,8 @@
-// Regelsatz der Umsatzsteuer (Heizung PR 1, Entwurf 4.3, G-C8). Gebraucht wird er nicht für eine
-// Abrechnungszahl, sondern für die Plausibilität einer KI-Auswertung (`vatExplainsGap` in
-// server/src/invoiceAmounts.ts): Lässt sich der Abstand zwischen Positionen und Rechnungsbetrag
-// durch Umsatzsteuer erklären?
+// Regelsatz der Umsatzsteuer (Heizung PR 1, Entwurf 4.3, G-C8). Zuerst gebraucht für die Plausibilität einer
+// KI-Auswertung (`vatExplainsGap` in server/src/invoiceAmounts.ts): Lässt sich der Abstand zwischen Positionen und
+// Rechnungsbetrag durch Umsatzsteuer erklären? Seit #316 (Plan S1-3.1) rechnet Mietfuchs damit auch die Steuer eines
+// Monats (`vatTreatmentAt` in shared/vat.ts); der Satz ist deshalb kein `checkOnly` mehr und nie vom Vermieter
+// überschreibbar (`NEVER_OVERRIDABLE` in server/src/db/lawOverrides.ts).
 //
 // Geprüft am 05.10.2026 an der Quelle:
 // - § 12 Abs. 1 UStG, heute: „Die Steuer beträgt für jeden steuerpflichtigen Umsatz 19 Prozent der
@@ -11,14 +12,14 @@
 // - § 28 Abs. 1 UStG in der Fassung von Art. 3 Zweites Corona-Steuerhilfegesetz v. 29.06.2020
 //   (BGBl. I S. 1512): „§ 12 Absatz 1 ist vom 1. Juli 2020 bis 31. Dezember 2020 mit der Maßgabe
 //   anzuwenden, dass die Steuer für jeden steuerpflichtigen Umsatz 16 Prozent der
-//   Bemessungsgrundlage beträgt.“ (Wortlaut auf buzer.de). Den ermäßigten Satz (7, in derselben
-//   Zeit 5 Prozent, § 28 Abs. 2 a. F.) braucht Mietfuchs nicht; er steht nicht im Register.
+//   Bemessungsgrundlage beträgt.“ (Wortlaut auf buzer.de). Den ermäßigten Satz führt `ustgReducedRate`.
 //
 // Welcher Satz gilt, hängt nach § 27 Abs. 1 Satz 1 UStG am Tag, an dem die Leistung ausgeführt
-// wird, nicht am Rechnungsdatum. Mietfuchs fragt mit dem Rechnungsdatum, weil es auf dem Beleg steht
-// und der Tag der Leistung oft nicht; für die Plausibilitätsprüfung der KI-Auswertung ist das eine
-// Näherung, an der keine Abrechnungszahl hängt. Eine Rechnung über eine Leistung vom Juni 2020,
-// gestellt im Juli, wird so mit 16 statt 19 % geprüft und im Zweifel nicht hochgerechnet.
+// wird, nicht am Rechnungsdatum. Die Steuer eines Monats fragt deshalb mit dem Monatsersten (Teilleistung je Monat).
+// Die Plausibilität der KI-Auswertung fragt mit dem Rechnungsdatum, weil es auf dem Beleg steht
+// und der Tag der Leistung oft nicht; dort ist das eine Näherung, an der keine Abrechnungszahl hängt. Eine Rechnung
+// über eine Leistung vom Juni 2020, gestellt im Juli, wird so mit 16 statt 19 % geprüft und im Zweifel nicht
+// hochgerechnet.
 //
 // Die erste Fassung beginnt am 01.01.2007. Für die Zeit davor führt das Register keinen Wert (bis
 // 2006 galten 16 Prozent, davor andere Sätze); wer einen Tag davor abfragt, bekommt den Fehler des
@@ -31,7 +32,6 @@ const ENACTED = '§ 12 Abs. 1 UStG, Fassung Art. 4 HBeglG 2006 v. 29.06.2006 (BG
 
 export const ustgStandardRate: LawParam<number, 'eventDate'> = {
   id: 'ustg.standard-rate',
-  checkOnly: true,
   title: 'Regelsatz der Umsatzsteuer',
   norm: '§ 12 Abs. 1 UStG',
   timing: 'eventDate',
@@ -47,6 +47,54 @@ export const ustgStandardRate: LawParam<number, 'eventDate'> = {
     { validFrom: '2021-01-01', value: 19, source: RATE, enacted: ENACTED },
   ],
   describe: (v) => `${v} %`,
+}
+
+// Ermäßigter Satz (#316, Plan S1-3.1, E25): gebraucht für den Knopf „7 % herausrechnen“ an einer Position (Wasser,
+// § 12 Abs. 2 Nr. 1 mit Anlage 2 lfd. Nr. 34 UStG) und für die Steuer darin. Am 05.12.2026 an der Quelle gelesen:
+// - § 12 Abs. 2 UStG, heute: „Die Steuer ermäßigt sich auf sieben Prozent für die folgenden Umsätze:“
+//   (gesetze-im-internet.de).
+// - § 28 Abs. 2 UStG in der Fassung von Art. 3 Zweites Corona-Steuerhilfegesetz v. 29.06.2020 (BGBl. I S. 1512): „§ 12
+//   Absatz 2 ist vom 1. Juli 2020 bis 31. Dezember 2020 mit der Maßgabe anzuwenden, dass sich die Steuer für die in den
+//   Nummern 1 bis 15 genannten Umsätze auf 5 Prozent ermäßigt.“ (Umsatzsteuer-Handbuch 2021 des BMF).
+// Die erste Fassung beginnt wie beim Regelsatz am 01.01.2007; davor führt das Register keinen Wert.
+const REDUCED = { rank: 'law', cite: '§ 12 Abs. 2 UStG', url: 'https://www.gesetze-im-internet.de/ustg_1980/__12.html', retrieved: '2026-12-05', checked: 'checked' } as const
+const REDUCED_ENACTED = '§ 12 Abs. 2 UStG in der am 05.12.2026 auf gesetze-im-internet.de veröffentlichten Fassung'
+export const ustgReducedRate: LawParam<number, 'eventDate'> = {
+  id: 'ustg.reduced-rate',
+  title: 'Ermäßigter Satz der Umsatzsteuer',
+  norm: '§ 12 Abs. 2 UStG',
+  timing: 'eventDate',
+  versions: [
+    { validFrom: '2007-01-01', validTo: '2020-06-30', value: 7, source: REDUCED, enacted: REDUCED_ENACTED },
+    {
+      validFrom: '2020-07-01',
+      validTo: '2020-12-31',
+      value: 5,
+      source: { rank: 'law', cite: '§ 28 Abs. 2 UStG a. F.', url: 'https://usth.bundesfinanzministerium.de/usth/2021/A-Umsatzsteuergesetz/VII-Durchfuehrung-Bussgeld-Straf-Verfahrens-Uebergangs-und-Schlussvorschriften/Paragraf-28/inhalt.html', retrieved: '2026-12-05', checked: 'checked' },
+      enacted: '§ 28 Abs. 2 UStG, Fassung Art. 3 Zweites Corona-Steuerhilfegesetz v. 29.06.2020 (BGBl. I S. 1512)',
+    },
+    { validFrom: '2021-01-01', value: 7, source: REDUCED, enacted: REDUCED_ENACTED },
+  ],
+  describe: (v) => `${v} %`,
+}
+
+// Kleinbetragsrechnung (#316, Plan E7): Bis zu diesem Gesamtbetrag (brutto) genügt eine sonstige Rechnung, eine E-Rechnung
+// ist nie Pflicht (§ 33 Satz 4 UStDV). § 33 Satz 1 UStDV, am 05.12.2026 gelesen: „Eine Rechnung, deren Gesamtbetrag 250
+// Euro nicht übersteigt“. 250 statt 150 Euro durch Art. 5 Zweites Bürokratieentlastungsgesetz v. 30.06.2017 (BGBl. I
+// S. 2143), anzuwenden auf Umsätze ab dem 01.01.2017; die Fassung davor führt das Register nicht. Maßgeblich ist der
+// Gesamtbetrag der Rechnung, nicht der Saldo nach Abzug der Vorauszahlungen (Spezifikation 2.4).
+export const ustgSmallInvoiceLimit: LawParam<number, 'eventDate'> = {
+  id: 'ustdv.small-invoice-limit',
+  title: 'Grenze der Kleinbetragsrechnung',
+  norm: '§ 33 Satz 1 UStDV',
+  timing: 'eventDate',
+  versions: [{
+    validFrom: '2017-01-01',
+    value: 250,
+    source: { rank: 'law', cite: '§ 33 Satz 1 UStDV', url: 'https://www.gesetze-im-internet.de/ustdv_1980/__33.html', retrieved: '2026-12-05', checked: 'checked' },
+    enacted: '§ 33 UStDV, Fassung Art. 5 Zweites Bürokratieentlastungsgesetz v. 30.06.2017 (BGBl. I S. 2143)',
+  }],
+  describe: (v) => `Gesamtbetrag bis ${v} € brutto`,
 }
 
 // Ermäßigter Satz für Gas über das Erdgasnetz und Wärme über ein Wärmenetz (Heizung PR 17, Abweichung 5

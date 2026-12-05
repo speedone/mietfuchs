@@ -120,7 +120,8 @@ export function neutralProjection(stock: string): NeutralResult {
 
 // Pfade, die mit der Umsatzsteuer hinzukommen (Plan Task S1-1.1). Sie fehlen in der Fixture und werden vor dem Vergleich
 // entfernt; was sie enthalten, prüfen die eigenen Tests (etwa „charge entspricht den alten Feldern“).
-const VAT_KEYS = new Set(['charge', 'invoice', 'inputVatCents', 'sollVatCents', 'paidVatCents', 'vatNotYet'])
+// `checkOnly` am Rechtswert (Durchsicht von S1-3, S1): additiv, sagt nur, dass der Regelsatz in der CO₂-Prüfung bloß geprüft wurde.
+const VAT_KEYS = new Set(['charge', 'invoice', 'inputVatCents', 'sollVatCents', 'paidVatCents', 'vatNotYet', 'checkOnly'])
 // Werte, die sich mit Stufe 1 ausdrücklich ändern dürfen (E11): die Fassung des Abrechnungs-JSON und des eingefrorenen Stands.
 const VERSION_KEYS = new Set(['version', 'mietfuchsFormat'])
 
