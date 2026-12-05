@@ -1099,6 +1099,28 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   (`nextReminderDue`: ein kürzerer Monat nimmt seinen letzten Tag, danach zurück zum Ankertag); `POST …/:id/done` rückt
   weiter oder schließt einen einmaligen Termin. Routen `GET/POST /api/custom-reminders`, `PUT/DELETE …/:id`. Journal,
   Rücksprung und Backup kennen beide Tabellen. Tests: api-pruefungen.test.ts, pruefungen.test.ts.
+- **Schlüssel nach Anzahl der Geräte** (PR 6, Entwurf 7; `devices` in calc.ts, Regeln in shared/deviceKey.ts, Formular
+  client/src/deviceKeyForm.ts): `CostItem.deviceKind` (Art, nur `DEVICE_KEY_KINDS`: Arten mit Ort Wohnung, nie „Sonstiges“)
+  und `keyAgreedTenancyIds` (Mietverhältnisse, deren Vertrag die Verteilung vorsieht). **Gezählt** wird
+  `countsForDeviceKey`: an einer Wohnung, nicht vom Mieter eingebaut (BGH VIII ZR 315/09 Rn. 12, Auslegung), nicht in
+  seiner Zuständigkeit, Anzahl über 0; Geräte am Haus nie (E7, Hinweis `devices.common`). **Zeitanteilig in Gerätetagen**:
+  `deviceSpan` (Einbau ab dem Ersten des Jahres bzw. Monats, Ausbau bis zu dessen Letztem); Schnitte aus Nutzungswechseln
+  (`segmentsOf`) und aus jeder Änderung der Zahl, das Gewicht je Abschnitt ist die Zahl an seinem ersten Tag, verteilt
+  wie `units` über `segmented` (Leerstand beim Vermieter, Eigennutzung `selfUse`, Zimmer nur mit dem Anteil der
+  Wohnung). Rechenweg und `basisText`: „3 von 12 Rauchwarnmeldern [Zeitraum] (1.095 von 4.380 Gerätetagen)“, Bezeichnung
+  `keyLabelOf` („Anzahl der Geräte (Rauchwarnmelder)“). **Hinweise**: `devices.none` (Fehler, keine Geräte der Art in der
+  Basis, Position bleibt beim Vermieter), `devices.date-imprecise` (nur ein Jahr als Datum im Zeitraum),
+  `devices.key-unconfirmed` (Warnung je Mietverhältnis ohne Vereinbarung: § 556a Abs. 1 Satz 1 BGB, Kürzungsbetrag =
+  gerundete Differenz der rohen Anteile nach Geräten und nach Fläche über `keyRaws('area')`, höchstens der Anteil, 0 bei
+  gleichen Verhältnissen; bei `etw` § 556a Abs. 3 BGB ohne Betrag, bei Gutschriften ohne Betrag). Sind alle
+  Rauchwarnmelder der Basis gemietet, kommt `cost.smoke-detector-unclear` (Miete nicht umlagefähig, BGH VIII ZR 379/20;
+  Wartung schon, BGH VIII ZR 117/21). **Abgelehnt** (400, `guardDeviceKey` im Repository): Heizkosten, nicht Umlagefähiges
+  und Rücklage, Einzelbeträge und „laut Gemeinschaftsabrechnung“, fehlende oder unbekannte Art; ein fremdes Mietverhältnis
+  in der Vereinbarung ist `CrossPropertyError`. Ein Wechsel des Schlüssels leert Art und Vereinbarung; ein Teilrumpf ohne
+  die Felder lässt sie stehen. Die KI schlägt den Schlüssel nie vor; ein gemerkter Schlüssel nach Geräten bringt in der
+  Belegbuchung seine Art mit (`readAllocation`, `lineDraft`). Steuer, Mietkonto und Kaution unberührt. Tests:
+  calc-geraete.test.ts (mit Invarianten), api-geraeteschluessel.test.ts, Zufallsbestände in calc.test.ts und
+  calc-verteilbasis.test.ts.
 - **Arbeiten** (PR 5, Entwurf 6; [db/works.ts](db/works.ts), shared/works.ts, Tabellen in db/CLAUDE.md): erledigte
   Prüfung, Wartung, Reparatur, Erneuerung, Einbau oder Sonstiges am Haus, an einer Wohnung oder an einem Gerät (das Gerät
   bestimmt die Wohnung), mit Tag (nicht in der Zukunft), Ausführendem, „durch die Gemeinschaft“, Beschreibung und Notiz.
@@ -1820,8 +1842,8 @@ und wahlweise bis Monat, shared/caretaker.ts; Tabelle `tenancy_caretaker_tasks`)
   weichen bis fast 2 Cent ab). Zufallstest über `onAllocation`.
 - **Umlageschlüssel** (`item.key`): `area`, `persons` (personentagesgenau), `units`, `meter`
   (Verbrauch nach Zählertyp), `direct`, `custom` (vereinbarte Prozente absolut, was unter 100 %
-  fehlt, trägt der Vermieter), `external` (laut Gemeinschaftsabrechnung) und `amounts`
-  (Einzelbeträge je Mietverhältnis). An einer Position „Heizung und Warmwasser“ mit `amounts` sagt `includesWater`
+  fehlt, trägt der Vermieter), `external` (laut Gemeinschaftsabrechnung), `amounts`
+  (Einzelbeträge je Mietverhältnis) und `devices` (Anzahl der Geräte einer Art, #801, Abschnitt „Ausstattung“). An einer Position „Heizung und Warmwasser“ mit `amounts` sagt `includesWater`
   (#704), dass der Betrag auch Kaltwasser und Abwasser enthält: keine andere Zahl, nur die Bezeichnung der Zeile
   (`categoryLabelOf`, shared/includesWater.ts) und die Hinweise `amounts.water-twice` und der Zusatz in `co2.sum-check`
   (docs/heizung.md, „CO₂ beim Messdienst“).
