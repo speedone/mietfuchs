@@ -17,7 +17,7 @@ const PROPERTIES = [objekt('objekt-1', 'Haus A'), objekt('objekt-2', 'Haus B')]
 const HG: CostItem = { id: 'hg', propertyId: 'objekt-2', period: calendarPeriod(YEAR), category: 'Hauswart', description: 'Hauswart laut Hausgeld', amountCents: 48000, key: 'external', externalBasis: { measure: 'mea', total: 1000, totalCents: 4800000 } }
 const INBOX: UploadInfo = {
   file: '5_hausgeld.pdf', size: 2048, mtime: '2026-01-02T10:00:00.000Z', originalName: 'hausgeld.pdf', mimeType: 'application/pdf',
-  uploadedAt: '2026-01-02T10:00:00.000Z', sha256: 'x', propertyId: 'objekt-2', year: YEAR, invoiceDate: null, kind: 'receipt',
+  uploadedAt: '2026-01-02T10:00:00.000Z', sha256: 'x', propertyId: 'objekt-2', year: YEAR, invoiceDate: null, kind: 'receipt', folderId: null, serial: null,
 }
 
 beforeEach(() => {

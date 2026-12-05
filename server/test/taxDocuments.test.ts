@@ -8,6 +8,7 @@ const doc = (id: string, patch: Partial<StoredDocument>): StoredDocument => ({
   id, propertyId: 'p1', unitId: null, tenancyId: null, equipmentId: null, workId: null, damageId: null, subjectLabel: 'Objekt Haus', kind: 'sonstiges', date: '2025-05-01', title: id,
   file: `${id.padEnd(16, '0')}-${id}.pdf`, originalName: `${id}.pdf`, mimeType: 'application/pdf', sizeBytes: 10, sha256: 'x', text: null,
   issuedInvoiceNumber: null, lockedUntil: null, lockRule: null, retainUntil: null, retainRule: null, inTaxZip: true, createdAt: '2025-05-01T00:00:00Z',
+  folderId: null, serial: null, permanent: false, validUntil: null, generatedRef: null,
   ...patch,
 })
 const tenancies = [{ id: 't1', start: '2021-03-01', end: null }, { id: 't2', start: '2019-01-01', end: '2023-12-31' }]

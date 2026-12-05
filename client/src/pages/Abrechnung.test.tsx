@@ -1139,7 +1139,7 @@ const GRUNDSTEUER: CostItem = {
 }
 const BESCHEID: UploadEntry = {
   file: '2_bescheid.pdf', size: 10, mtime: '2026-01-02T10:00:00.000Z', originalName: 'bescheid.pdf', mimeType: 'application/pdf', uploadedAt: '2026-01-02T10:00:00.000Z',
-  sha256: 'sha', propertyId: null, year: null, invoiceDate: null, kind: 'receipt', bookedItemIds: ['k1'], bookedCents: { k1: 60000 }, assessment: null,
+  sha256: 'sha', propertyId: null, year: null, invoiceDate: null, kind: 'receipt', folderId: null, serial: null, bookedItemIds: ['k1'], bookedCents: { k1: 60000 }, assessment: null,
 }
 function stubReceipts(uploads: 'fail' | UploadEntry[] | Promise<UploadEntry[]>, item: CostItem = GRUNDSTEUER) {
   const before = globalThis.fetch

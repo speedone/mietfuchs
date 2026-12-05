@@ -11,14 +11,16 @@ const doc = (patch: Partial<StoredDocument>): StoredDocument => ({
   id: 'd1', propertyId: 'p1', unitId: null, tenancyId: 't1', equipmentId: null, workId: null, damageId: null, subjectLabel: 'Mietverhältnis Wohnung EG, ab 01.03.2021', kind: 'mietvertrag',
   date: '2021-02-15', title: 'Mietvertrag', file: '0123456789abcdef-v.pdf', originalName: 'v.pdf', mimeType: 'application/pdf', sizeBytes: 10, sha256: 'x',
   text: null, issuedInvoiceNumber: null, lockedUntil: null, lockRule: null, retainUntil: null, retainRule: null, inTaxZip: true, createdAt: '2025-01-01T00:00:00Z',
+  folderId: null, serial: null, permanent: false, validUntil: null, generatedRef: null,
   ...patch,
 })
 
 describe('Auswahl der Arten', () => {
-  test('alle Arten von 0.22 in Worten, ohne die Rechnungen der Umsatzsteuer', () => {
+  test('alle Arten in Worten, ohne die Rechnungen der Umsatzsteuer und ohne „Abrechnung“ (legt nur Mietfuchs an), Sonstiges zuletzt', () => {
     expect(DOCUMENT_KIND_OPTIONS.map((o) => o.label)).toEqual([
       'Mietvertrag', 'Nachtrag (auch Mieterhöhung)', 'Kündigung', 'Stellplatzvertrag', 'Übergabeprotokoll', 'Schreiben', 'Zustellnachweis',
-      'Kautionsnachweis (Bankbescheinigung)', 'Prüfnachweis oder Protokoll', 'Angebot', 'Versicherung', 'Foto', 'Notiz', 'Sonstiges',
+      'Kautionsnachweis (Bankbescheinigung)', 'Prüfnachweis oder Protokoll', 'Angebot', 'Versicherung', 'Foto', 'Notiz',
+      'Kaufvertrag', 'Grundbuchauszug', 'Teilungserklärung', 'Darlehensvertrag', 'Energieausweis', 'Bescheid', 'Sonstiges',
     ])
   })
 })

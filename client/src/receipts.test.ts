@@ -6,7 +6,7 @@ import { amountCheckBody, amountCheckFormReason, amountCheckMode, attachChoices,
 const upload = (file: string, extra: Partial<UploadInfo> = {}): UploadInfo => ({
   file, size: 10, mtime: '2026-01-02T10:00:00.000Z', originalName: file.replace(/^\d+_/, ''),
   mimeType: file.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg', uploadedAt: '2026-01-02T10:00:00.000Z',
-  sha256: `sha-${file}`, propertyId: null, year: null, invoiceDate: null, kind: 'receipt', ...extra,
+  sha256: `sha-${file}`, propertyId: null, year: null, invoiceDate: null, kind: 'receipt', folderId: null, serial: null, ...extra,
 })
 
 const item = (id: string, extra: Partial<CostItem> = {}): CostItem => ({

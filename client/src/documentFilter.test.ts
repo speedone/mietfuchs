@@ -8,6 +8,7 @@ const doc = (patch: Partial<StoredDocument>): StoredDocument => ({
   id: 'd1', propertyId: 'p1', unitId: null, tenancyId: null, equipmentId: null, workId: null, damageId: null, subjectLabel: 'Objekt', kind: 'sonstiges',
   date: '2026-01-01', title: 'Titel', file: null, originalName: null, mimeType: null, sizeBytes: null, sha256: null,
   text: null, issuedInvoiceNumber: null, lockedUntil: null, lockRule: null, retainUntil: null, retainRule: null, inTaxZip: false, createdAt: '2026-01-01T00:00:00Z',
+  folderId: null, serial: null, permanent: false, validUntil: null, generatedRef: null,
   ...patch,
 })
 const docs = [

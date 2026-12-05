@@ -150,6 +150,8 @@ export function describeFile(dir: string, file: string, row?: Omit<UploadInfo, '
     year: null,
     invoiceDate: null,
     kind: 'receipt',
+    folderId: null,
+    serial: null,
   }
 }
 

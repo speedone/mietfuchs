@@ -457,7 +457,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
     if (!itemsLoaded || meterData === 'loading' || uploads === null) return
     startDone.current = receiptStart
     // Die Ablage kennt den Beleg vielleicht noch nicht (eben hochgeladen); dann zählt, was der Sprung mitbringt.
-    if (!uploads.some((u) => u.file === receiptStart.file)) setUploads((list) => [...(list ?? []), { ...receiptStart, size: 0, mtime: '', uploadedAt: '', sha256: '', kind: 'receipt', bookedItemIds: [], bookedCents: {}, assessment: null }])
+    if (!uploads.some((u) => u.file === receiptStart.file)) setUploads((list) => [...(list ?? []), { ...receiptStart, size: 0, mtime: '', uploadedAt: '', sha256: '', kind: 'receipt', folderId: null, serial: null, bookedItemIds: [], bookedCents: {}, assessment: null }])
     openFromReceipt(receiptStart)
     onReceiptStartDone?.()
   })

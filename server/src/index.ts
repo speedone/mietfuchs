@@ -3635,6 +3635,8 @@ async function recordNewUpload(req: Request, file: StoredUpload): Promise<void> 
     year,
     invoiceDate: null,
     kind: 'receipt',
+    folderId: null,
+    serial: null,
   }
   try {
     await writeData(async (db) => recordUpload(db, { ...row, propertyId: await placementProperty(db, body.propertyId) }))

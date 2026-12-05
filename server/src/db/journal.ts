@@ -45,8 +45,11 @@ export type JournalBarrier = (typeof JOURNAL_BARRIERS)[number]
 // danach einmal am Tag (index.ts, zusammen mit der Vorversion).
 export const JOURNAL_KEEP_MONTHS = 12
 
-// Nie erfasst: das Journal selbst, die Buchführung von drizzle und SQLite.
-const NOT_JOURNALED = new Set(['change_groups', 'change_log', '__drizzle_migrations'])
+// Nie erfasst: das Journal selbst, die Buchführung von drizzle und SQLite, und der Zähler der Belegnummern
+// (`serial_counter`, #802): Ein Rücksprung stellt ein gelöschtes Dokument mit seiner alten Nummer wieder her, der Zähler
+// läuft nie zurück, sonst vergäbe er eine Nummer ein zweites Mal (Entwurf 7.1: „Eine gelöschte Nummer wird nicht neu
+// vergeben“).
+const NOT_JOURNALED = new Set(['change_groups', 'change_log', '__drizzle_migrations', 'serial_counter'])
 
 // Der eingefrorene Stand einer Abrechnung ist das größte Feld des Bestands und ändert sich nie
 // (Abschließen legt ihn an, Wieder öffnen verschiebt ihn in den Verlauf, wo er erhalten bleibt).
@@ -104,7 +107,13 @@ export function journalSchema(connection: Pick<Connection, 'rows'>): JournalSche
 // Verweise ohne Fremdschlüssel, die der Verlauf trotzdem mit Namen zeigt und dem Objekt zuordnet (#801, PR 5, Schritt
 // 0120: `documents.equipment_id` und `work_id`; das Repository leert sie selbst).
 const UNCONSTRAINED_PARENTS: Record<string, { table: string, column: string, to: string }[]> = {
-  documents: [{ table: 'equipment', column: 'equipment_id', to: 'id' }, { table: 'works', column: 'work_id', to: 'id' }, { table: 'damages', column: 'damage_id', to: 'id' }],
+  documents: [{ table: 'equipment', column: 'equipment_id', to: 'id' }, { table: 'works', column: 'work_id', to: 'id' }, { table: 'damages', column: 'damage_id', to: 'id' },
+    // #802 (Schritt 0124): der Ordner der Ablage.
+    { table: 'document_folders', column: 'folder_id', to: 'id' }],
+  uploads: [{ table: 'document_folders', column: 'folder_id', to: 'id' }],
+  // Der Anker eines Ordners (#802): höchstens einer, ohne Fremdschlüssel, damit ein gelöschter Anker den Ordner nicht mitnimmt.
+  document_folders: [{ table: 'units', column: 'unit_id', to: 'id' }, { table: 'tenancies', column: 'tenancy_id', to: 'id' },
+    { table: 'equipment', column: 'equipment_id', to: 'id' }, { table: 'damages', column: 'damage_id', to: 'id' }, { table: 'works', column: 'work_id', to: 'id' }],
   // #801, PR 7 (Schritt 0122): der Schaden einer Arbeit.
   works: [{ table: 'damages', column: 'damage_id', to: 'id' }],
 }
@@ -560,6 +569,7 @@ const LABEL: Record<string, (row: Image) => string | null> = {
   uploads: (r) => text(r.original_name),
   closed_settlements: (r) => text(r.period),
   documents: (r) => text(r.title),
+  document_folders: (r) => text(r.name),
   equipment: (r) => text(r.label),
   custom_reminders: (r) => text(r.title),
   // Ohne Beschreibung die Art und der Tag, deutsch wie überall in der Oberfläche
@@ -661,7 +671,7 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   fuel_deliveries: 'heating', fuel_delivery_parts: 'heating', fuel_carry_frozen: 'heating', degree_day_values: 'heating',
   co2_statements: 'heating', co2_tenant_reliefs: 'heating', co2_refunds: 'heating', heating_monthly_info: 'heating',
   uploads: 'receipts', assessments: 'receipts', assessment_lines: 'receipts',
-  documents: 'documents',
+  documents: 'documents', document_folders: 'documents',
   equipment: 'equipment', equipment_duty_settings: 'equipment', works: 'equipment', work_cost_items: 'equipment', work_equipment: 'equipment', damages: 'equipment',
   custom_reminders: 'reminders',
   closed_settlements: 'settlements', closed_settlement_history: 'settlements', closed_heating_settlements: 'settlements',

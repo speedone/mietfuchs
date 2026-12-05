@@ -9,10 +9,20 @@ export const DOCUMENT_KINDS = [
   'mietvertrag', 'nachtrag', 'kuendigung', 'stellplatzvertrag', 'uebergabeprotokoll', 'schreiben', 'zustellnachweis',
   'kautionsnachweis', 'pruefnachweis', 'angebot', 'versicherung', 'foto', 'notiz', 'sonstiges',
   'rechnung', 'e-rechnung', 'dauerrechnung',
+  // Unterlagen (#802, Entwurf 2026-12-05 Abschnitt 6): Haus und Finanzierung. `abrechnung` legt nur Mietfuchs an
+  // (Einträge „von Mietfuchs“), sie wird nicht angeboten.
+  'kaufvertrag', 'grundbuch', 'teilungserklaerung', 'darlehen', 'energieausweis', 'bescheid', 'abrechnung',
 ] as const satisfies readonly DocumentKind[]
 
-// Was ein Vermieter in 0.22 selbst ablegen kann.
-export const OFFERED_DOCUMENT_KINDS: readonly DocumentKind[] = DOCUMENT_KINDS.filter((k) => k !== 'rechnung' && k !== 'e-rechnung' && k !== 'dauerrechnung')
+// Arten, die nur Mietfuchs selbst oder erst die Umsatzsteuer (#316) anlegt.
+const NOT_OFFERED: readonly DocumentKind[] = ['rechnung', 'e-rechnung', 'dauerrechnung', 'abrechnung']
+
+// Was ein Vermieter selbst ablegen kann.
+// „Sonstiges“ steht zuletzt, auch hinter den Arten von Haus und Finanzierung (#802).
+export const OFFERED_DOCUMENT_KINDS: readonly DocumentKind[] = [
+  ...DOCUMENT_KINDS.filter((k) => !NOT_OFFERED.includes(k) && k !== 'sonstiges'),
+  'sonstiges',
+]
 
 // Verträge: Sie kommen ins Steuer-ZIP jedes Jahres, in dem das Mietverhältnis besteht, unabhängig vom Datum (11.5).
 export const CONTRACT_KINDS: readonly DocumentKind[] = ['mietvertrag', 'nachtrag', 'kuendigung', 'stellplatzvertrag']
@@ -23,7 +33,10 @@ export const isDocumentKind = (value: unknown): value is DocumentKind =>
 // Ob ein Dokument dieser Art ohne eigene Wahl ins Steuer-ZIP kommt (11.1): Verträge, Nachträge, Kündigungen und
 // Rechnungen ja; ein Kautionsnachweis nicht, er betrifft die Zinsen des Mieters; das Übrige nicht.
 export function inTaxZipByDefault(kind: DocumentKind): boolean {
+  // Kaufvertrag, Darlehen und Bescheid gehören zur Steuer (#802, Entwurf 14.4); Grundbuch, Teilungserklärung und
+  // Energieausweis wie die Versicherung nicht.
   return CONTRACT_KINDS.includes(kind) || kind === 'rechnung' || kind === 'e-rechnung' || kind === 'dauerrechnung'
+    || kind === 'kaufvertrag' || kind === 'darlehen' || kind === 'bescheid'
 }
 
 export const DOCUMENT_TITLE_MAX = 200
@@ -61,4 +74,11 @@ export const DOCUMENT_KIND_LABELS: Readonly<Record<DocumentKind, string>> = {
   rechnung: 'Rechnung',
   'e-rechnung': 'E-Rechnung',
   dauerrechnung: 'Dauerrechnung',
+  kaufvertrag: 'Kaufvertrag',
+  grundbuch: 'Grundbuchauszug',
+  teilungserklaerung: 'Teilungserklärung',
+  darlehen: 'Darlehensvertrag',
+  energieausweis: 'Energieausweis',
+  bescheid: 'Bescheid',
+  abrechnung: 'Abrechnung',
 }

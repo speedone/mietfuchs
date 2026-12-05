@@ -235,6 +235,11 @@ export async function insertDocument(db: Executor, id: string, prepared: Awaited
     retainRule: prepared.retainUntil === null ? null : 'user',
     inTaxZip: prepared.inTaxZip,
     createdAt,
+    folderId: null,
+    serial: null,
+    permanent: false,
+    validUntil: null,
+    generatedRef: null,
   }
   await db.insert(documents).values(row)
   return row

@@ -362,7 +362,7 @@ test('Beleg ohne Position eines anderen Objekts: Sprung dorthin, „Per KI auswe
   properties = [objekt('objekt-1', 'Lindenweg 12'), objekt('objekt-2', 'Gartenstraße 3')]
   uploads = [{
     file: '1767225600000_foto.jpg', size: 4, mtime: '2026-01-01T00:00:00.000Z', originalName: 'foto.jpg', mimeType: 'image/jpeg',
-    uploadedAt: '2026-01-01T00:00:00.000Z', sha256: 'x', propertyId: 'objekt-2', year: YEAR, invoiceDate: null, kind: 'receipt',
+    uploadedAt: '2026-01-01T00:00:00.000Z', sha256: 'x', propertyId: 'objekt-2', year: YEAR, invoiceDate: null, kind: 'receipt', folderId: null, serial: null,
   }]
   render(<App />)
   fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Belege$/ }))

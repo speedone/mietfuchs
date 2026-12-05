@@ -89,7 +89,15 @@ export type Property = {
   // die Zahlen der Steuer lesen beides nie.
   buildingAcquisitionCostCents?: number | null
   acquisitionWarnPercent?: number | null
+  // Archiviert (#802, Entwurf 2026-12-05 Abschnitt 15): Übergang von Nutzen und Lasten am (`archivedOn`, nicht der
+  // Wechsel des Vermieters, der kommt erst mit dem Grundbuch), Grund und beim Verkauf freiwillig der Tag des
+  // Kaufvertrags. `null` oder fehlend heißt nicht archiviert. Wirkt nur auf Auswahllisten und Erinnerungen nach dem
+  // Übergang; Abrechnung, Mietkonto und Steuer lesen es nie.
+  archivedOn?: string | null
+  archiveReason?: ArchiveReason | null
+  saleContractOn?: string | null
 }
+export type ArchiveReason = 'verkauft' | 'uebertragen' | 'selbstgenutzt' | 'sonstiges'
 
 export type Unit = {
   id: string
@@ -2688,6 +2696,10 @@ export type UploadInfo = {
   // Ein Beleg oder ein Zählerfoto aus der Schnellerfassung. Ein Zählerfoto belegt keine Kosten und
   // gehört deshalb weder in den Posteingang noch zum „Nachreichen“.
   kind: UploadKind
+  // Unterlagen (#802): der eigene Ordner (`null`: dort, wo die Kostenposition hingehört) und die Belegnummer, vergeben
+  // beim ersten Verknüpfen mit einer Position bzw. der ersten Buchung (`null` im Posteingang und beim Zählerfoto).
+  folderId: string | null
+  serial: number | null
 }
 export type UploadKind = 'receipt' | 'meterPhoto'
 
@@ -2699,6 +2711,9 @@ export type DocumentKind =
   | 'mietvertrag' | 'nachtrag' | 'kuendigung' | 'stellplatzvertrag' | 'uebergabeprotokoll' | 'schreiben'
   | 'zustellnachweis' | 'kautionsnachweis' | 'pruefnachweis' | 'angebot' | 'versicherung' | 'foto' | 'notiz'
   | 'sonstiges' | 'rechnung' | 'e-rechnung' | 'dauerrechnung'
+  // Unterlagen (#802, Entwurf 2026-12-05 Abschnitt 6): Haus und Finanzierung; `abrechnung` legt nur Mietfuchs an
+  // (Einträge „von Mietfuchs“, `generatedRef`), sie wird nicht angeboten.
+  | 'kaufvertrag' | 'grundbuch' | 'teilungserklaerung' | 'darlehen' | 'energieausweis' | 'bescheid' | 'abrechnung'
 export type StoredDocument = {
   id: string
   // NULL nur nach der Übernahme eines gesperrten Dokuments, dessen Objekt der eingespielte Stand nicht hat
@@ -2736,6 +2751,32 @@ export type StoredDocument = {
   // Der Schaden, an dem das Dokument hängt (#801, PR 7): Foto, Gutachten, Schreiben der Versicherung. Ohne Fremdschlüssel
   // wie Gerät und Arbeit (Schritt 0122); das Repository leert ihn, wenn der Schaden wegfällt.
   damageId: string | null
+  // Unterlagen (#802, Entwurf 2026-12-05 Abschnitte 6, 7): eigener Ordner (`null`: direkt im Mietfuchs-Ordner des
+  // Bezugs), Belegnummer (fortlaufend je Installation, nie neu vergeben), „gilt dauerhaft“ mit optionalem Ende
+  // ('JJJJ-MM-TT'; beim Mietvertrag endet die Geltung mit dem Mietverhältnis) und der Verweis eines Eintrags „von
+  // Mietfuchs“ ('<Art>:<Kennung>:<Zeitpunkt>', dann ohne Datei, bis ein PDF dazugelegt ist).
+  folderId: string | null
+  serial: number | null
+  permanent: boolean
+  validUntil: string | null
+  generatedRef: string | null
+}
+
+// Ein eigener Ordner der Unterlagen (#802, Entwurf 2026-12-05 Abschnitt 5.1, 11). Liegt unter `parentFolderId` oder,
+// ohne ihn, direkt im Mietfuchs-Ordner seines Ankers: Objekt (`propertyId`, `null` = ganz oben, zu keinem Objekt) und
+// höchstens eines von Wohnung, Mietverhältnis, Gerät, Schaden, Arbeit. Ein Unterordner trägt den Anker seines
+// Elternordners.
+export type DocumentFolder = {
+  id: string
+  parentFolderId: string | null
+  propertyId: string | null
+  unitId: string | null
+  tenancyId: string | null
+  equipmentId: string | null
+  damageId: string | null
+  workId: string | null
+  name: string
+  createdAt: string
 }
 
 // Was ein Beleg mit der Belegbuchung (#170) zu tun hat: an welchen Positionen er über gebuchte

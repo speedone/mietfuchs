@@ -163,6 +163,11 @@ export async function readProperties(db: Executor): Promise<Property[]> {
     // Hinweis zur 15-%-Grenze (#801, PR 7): nur mit Angabe, damit ein Objekt ohne sich liest wie vorher.
     ...(p.buildingAcquisitionCostCents !== null ? { buildingAcquisitionCostCents: p.buildingAcquisitionCostCents } : {}),
     ...(p.acquisitionWarnPercent !== null ? { acquisitionWarnPercent: p.acquisitionWarnPercent } : {}),
+    // Archivieren (#802): nur mit Angabe, damit ein Objekt ohne sich liest wie vorher. Gesetzt nur über die eigene Route
+    // (PR 3), nie über `PUT /api/properties/:id`.
+    ...(p.archivedOn !== null ? { archivedOn: p.archivedOn } : {}),
+    ...(p.archiveReason !== null ? { archiveReason: p.archiveReason } : {}),
+    ...(p.saleContractOn !== null ? { saleContractOn: p.saleContractOn } : {}),
     // Der Rhythmus (#208). Immer mitgeliefert, damit niemand ihn erraten muss.
     periodRules: { startMonth: p.periodStartMonth, changes: changes.get(p.id) ?? [] },
   }))
