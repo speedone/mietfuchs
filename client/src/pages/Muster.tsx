@@ -44,6 +44,7 @@ import { dutyGroups } from '../dutyView'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import { DutyGroupCard } from './WartungPruefungen'
 import WartungErledigt from './WartungErledigt'
+import YearPlan from '../components/YearPlan'
 import { CalendarFileCard } from '../components/CalendarCards'
 import { calendarPeriod } from '../../../shared/period.ts'
 import type { EInvoiceView as EInvoiceViewData } from '../types'
@@ -211,6 +212,11 @@ export default function Muster() {
       {/* Reiter „Prüfungen“ der Seite „Ausstattung & Wartung“ (#801, PR 4): Pflicht, Empfehlung, Gemeinschaft */}
       {dutyGroups(DUTY_SAMPLE, '2026-10-21').map((g) => <DutyGroupCard key={g.key} group={g} onSet={() => toast('Einstellen geöffnet.')}
         onWork={() => toast('Arbeit eintragen geöffnet.')} onDocument={() => toast('Dokument ablegen geöffnet.')} />)}
+      {/* Jahresplan im Reiter „Anstehend“ (#801, Entwurf 2026-12-05 9.3): dieselben Zeilen, Monate als Spalten */}
+      <Card title="Jahresplan">
+        <YearPlan groups={dutyGroups(DUTY_SAMPLE, '2026-10-21')} works={[]} today="2026-10-21"
+          onDone={() => toast('Erledigt eintragen geöffnet.')} onOpenWork={() => toast('Arbeit geöffnet.')} />
+      </Card>
       {/* Kalenderdatei (#801, PR 8): ab Werk alle Objekte, ohne Namen */}
       <CalendarFileCard propertyId="p1" propertyName="Lindenstraße 5" multipleProperties />
       {/* Reiter „Erledigt & Schäden“ (#801, Entwurf 2026-12-05 9.5): Arbeiten und Schäden nach Datum, Kosten aus den verknüpften Arbeiten */}

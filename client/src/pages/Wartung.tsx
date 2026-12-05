@@ -254,7 +254,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       <div role="tabpanel" id="wartung-anstehend" aria-labelledby="wartung-tab-anstehend" hidden={view !== 'anstehend'} tabIndex={0}>
         <WartungPruefungen propertyId={propertyId} units={ownUnits} equipment={all} multipleProperties={multipleProperties}
           stamp={stamp} focus={jump} onFocusDone={jumpDone} onWork={workForDuty} onDocument={documentForDuty} onDone={doneForDuties}
-          onEquipment={() => setView('geraete')} />
+          onEquipment={() => setView('geraete')} works={works} onOpenWork={(work) => setEditing({ kind: 'work', work })} />
       </div>
       <div role="tabpanel" id="wartung-erledigt" aria-labelledby="wartung-tab-erledigt" hidden={view !== 'erledigt'} tabIndex={0}>
         <LoadGate state={state} retry={retry} what="die Arbeiten und Schäden">

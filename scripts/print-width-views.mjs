@@ -544,6 +544,24 @@ export const PRINT_VIEWS = [
     },
   },
   {
+    name: 'jahresplan',
+    label: 'Jahresplan der Prüfungen, A4 quer (Ausstattung & Wartung)',
+    // Rauchwarnmelder in allen Wohnungen (eine Zeile mit „n Wohnungen“) mit letzter Prüfung, dazu ein Aufzug mit dem
+    // langen Wort als Bezeichnung: Die Spalte „Prüfung“ trägt Text aus Eingaben, zwölf Monate stehen daneben.
+    async setup(api, ids) {
+      const q = `?property=${ids.haus}`
+      await api.post(`/api/equipment/smoke-alarms${q}`, { lastDone: { 'smokeAlarm.inspection': '2026-03-01' } })
+      await api.post(`/api/equipment${q}`, { kind: 'elevator', label: LONG_WORD, quantity: 1, lastDone: { 'elevator.main': '2025-05-15' } })
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.haus, 'Lindenweg 12')
+      await navigate(page, 'Ausstattung & Wartung')
+      await clickButton(page, /^Jahresplan$/, 'Umschalter „Jahresplan“')
+      await clickButton(page, 'Jahresplan drucken', 'Knopf „🖨 Jahresplan drucken“')
+      await untilPrinted(page, 'Jahresplan')
+    },
+  },
+  {
     name: 'ergebnis-je-mieter',
     label: 'Ergebnis je Mieter, dieses Objekt (Seite Abrechnung, „Mehr“)',
     // Ein eigenes Objekt mit sehr langem Namen, langen Namen von Mieter und Wohnung (ein Wort ohne Trennstelle), einer
