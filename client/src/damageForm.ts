@@ -164,7 +164,7 @@ export const DEPOSIT_DAMAGE_TEXT = 'Wollen Sie den Schaden mit der Kaution verre
 export const depositJumpOf = (d: Pick<DamageForm, 'cause' | 'tenancyId'>): string | null => (d.cause === 'tenant' && d.tenancyId !== '' ? d.tenancyId : null)
 
 // Entwurf 8.2, E30: Die Erstattung der Versicherung ist eine Gutschrift bei den Kosten, verknüpft mit der Arbeit.
-export const INSURANCE_REFUND_TEXT = 'Die Erstattung erfassen Sie als Gutschrift (negativer Betrag) auf der Seite Kosten in der Kostenart „Nicht umlagefähig“ und verknüpfen sie mit der Arbeit zu diesem Schaden. Die Nebenkostenabrechnung bleibt unberührt; in der Steuer mindert sie die Werbungskosten und die Summe zur 15-%-Grenze, genau einmal.'
+export const INSURANCE_REFUND_TEXT = 'Die Erstattung erfassen Sie als Gutschrift (negativer Betrag) auf der Seite Kosten in der Kostenart „Nicht umlagefähig“ und verknüpfen sie mit der Arbeit zu diesem Schaden. Die Nebenkostenabrechnung bleibt unberührt; in der Steuer mindert sie die Werbungskosten und die Summe zum anschaffungsnahen Aufwand, genau einmal.'
 export const insuranceHint = (d: Pick<DamageForm, 'insurance'>): string | null => (d.insurance === 'paid' ? INSURANCE_REFUND_TEXT : null)
 
 export const DAMAGE_MONEY_HINT = 'Kosten tragen Sie als Arbeit zu diesem Schaden ein und verknüpfen dort die Kostenposition. Der Schaden selbst hat keinen Betrag.'
