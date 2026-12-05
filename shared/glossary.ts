@@ -20,6 +20,7 @@ import { practiceEvaporatorWindow, practiceMeterRestHigh, practiceVpiSeries } fr
 import { messevCalibrationYears } from './law/messev.ts'
 import { OPERATING_POWER_HANDLING_LABELS, OPERATING_POWER_HANDLING_QUESTION } from './operatingPower.ts'
 import { ENCLOSED_SELF_USED, enclosedWay } from './co2Probe.ts'
+import { CALENDAR_OVERDUE_TEXT, CALENDAR_OWN_TEXT } from './calendarTexts.ts'
 import { COMBINED_LINE_NORM, COMBINED_LINE_RISK, INCLUDES_WATER_LABEL, INCLUDES_WATER_SUFFIX } from './includesWater.ts'
 import { co2CutMissing, co2DistrictEtsNew, co2EbevFactors, co2FirstPeriodStart, co2HalfSplit, co2HalfSplitTwoFamily, co2NonResidential, co2Restriction, co2RoundingDecimals, co2SelfSupply, co2StageTable, halfSplitBioFirstDay, halfSplitEnactedOn, halfSplitFirstDay } from './law/co2kostaufg.ts'
 import { bioCapFrom, gmodgHeating43 } from './law/gmodg.ts'
@@ -460,6 +461,25 @@ export const GLOSSARY = {
     more: [
       { heading: 'Steuer nach dem Kauf', text: `Haben Sie das Gebäude in den letzten ${ACQ_YEARS} Jahren gekauft, zählt die Beseitigung eines Substanzschadens nicht zu den anschaffungsnahen Herstellungskosten, wenn Sie nachweisen, dass er ${SUBSTANCE_DAMAGE_CONDITION} (BMF-Schreiben vom 26.01.2026, Rn. 61). ${TENANT_USE_NOT_CULPABLE} Mietfuchs nennt den Betrag dieser Schäden in der Steuerübersicht, zieht ihn aber nicht ab; ob ein Schaden des Mieters dazu zählt, ist Auslegung.` },
       { heading: 'Versicherung', text: 'Eine Erstattung mindert die Summe zur Grenze (Rn. 67) und die Werbungskosten, wenn Sie sie als Gutschrift auf der Seite Kosten erfassen und mit der Arbeit zum Schaden verknüpfen.' },
+    ],
+  },
+  // #801, PR 8 (Entwurf 2026-12-04-wartung-design.md, 9.3, 9.4): Kalenderdatei und Abo-Adresse.
+  calendarFeed: {
+    topic: 'operation',
+    title: 'Termine im Kalender',
+    short: 'Die Termine aus „Demnächst fällig“ der nächsten zwei Jahre in Ihrem Kalenderprogramm: als Datei zum Herunterladen (Reiter „Prüfungen“) oder als Abo-Adresse, die sich aktuell hält (Einstellungen). Namen der Mieter und Beträge stehen ab Werk nicht darin.',
+    points: [
+      CALENDAR_OWN_TEXT,
+      'Wer die Abo-Adresse kennt, sieht Ihre Termine ohne Passwort.',
+      'Das Abo funktioniert nur, solange Mietfuchs läuft und erreichbar ist.',
+    ],
+    example: 'Die Abrechnung 2025 muss bis 31.12.2026 zugehen. Im Kalender steht am 31.12.2026 ganztägig „Lindenstraße 5: Abrechnung 2025 versenden (Frist)“, ohne Namen und Beträge.',
+    needed: 'Wenn Sie Fristen und Prüfungen neben Ihren übrigen Terminen sehen wollen. Für die Abrechnung brauchen Sie es nicht.',
+    more: [
+      { heading: 'Namen in der Datei', text: 'Ihr Kalenderprogramm kann die Termine an einen Dienst im Internet weitergeben. Deshalb stehen Namen der Mieter und Notizen eigener Termine nur in der Datei, wenn Sie das beim Herunterladen ankreuzen, und nie in der Abo-Adresse. Beträge stehen nie darin.' },
+      { heading: 'Erreichbarkeit', text: 'Läuft Mietfuchs nur auf diesem Rechner, kann auch nur ein Kalenderprogramm auf diesem Rechner die Adresse abonnieren. Für das Handy muss Mietfuchs im Heimnetz erreichbar sein; außerhalb des Heimnetzes geht es nicht. Ist Mietfuchs beendet, zeigt der Kalender den letzten Stand. Eine neue Adresse macht die alte ungültig.' },
+      { heading: 'Erledigte und überfällige Termine', text: `Rückt ein wiederkehrender Termin nach „Erledigt“ weiter, erscheint er als neuer Termin; im Abo verschwindet der alte beim nächsten Abruf. Eine heruntergeladene Datei ändert sich nicht: Laden Sie sie neu, und löschen Sie den alten Termin aus einer früheren Datei in Ihrem Kalenderprogramm von Hand. ${CALENDAR_OVERDUE_TEXT}` },
+      { heading: 'Eigene Bezeichnungen', text: `${CALENDAR_OWN_TEXT} Das gilt für Titel eigener Termine und für die Namen von Objekt, Wohnung, Gerät und Zähler, im Abo wie in der Datei. Steht darin ein Name eines Mieters, steht er auch im Kalender.` },
     ],
   },
   costsByUnit: {

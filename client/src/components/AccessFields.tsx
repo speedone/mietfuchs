@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import type { AccessInfo } from '../access'
 import { codePlaces, type AccessField } from '../accessView'
+import { CALENDAR_FEED_STAYS_TEXT } from '../../../shared/calendarTexts.ts'
 import { passphrase } from '../passphrase'
 import type { FormErrors } from './ErrorSummary'
 import Field from './Field'
@@ -79,7 +80,7 @@ export function ResetHelp({ runtime }: { runtime: string }) {
             <p><code className="break-all">docker compose exec mietfuchs touch /app/server/data/passwort-zuruecksetzen</code></p>
             <p>
               Laden Sie diese Seite danach neu. Mietfuchs fragt dann nach einem neuen Passwort und einem Einrichtungscode;
-              den zeigt <code>docker compose logs mietfuchs</code>. Alle Geräte sind danach abgemeldet.
+              den zeigt <code>docker compose logs mietfuchs</code>. Alle Geräte sind danach abgemeldet. {CALENDAR_FEED_STAYS_TEXT}
             </p>
           </>
         ) : (
@@ -92,7 +93,7 @@ export function ResetHelp({ runtime }: { runtime: string }) {
             <p>
               Laden Sie diese Seite danach neu. Mietfuchs fragt dann nach einem neuen Passwort und einem Einrichtungscode;
               der steht im Konsolenfenster bzw. Protokoll von Mietfuchs und in der Datei <code>einrichtungscode.txt</code> im
-              Datenordner. Alle Geräte sind danach abgemeldet.
+              Datenordner. Alle Geräte sind danach abgemeldet. {CALENDAR_FEED_STAYS_TEXT}
             </p>
           </>
         )}

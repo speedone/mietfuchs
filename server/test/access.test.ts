@@ -504,6 +504,25 @@ test('Vorschaltung: frei sind die Oberfläche und die Routen der Anmeldung', () 
   }
 })
 
+// Kalender (#801, PR 8): frei nur GET/HEAD auf genau den rohen Pfad der Abo-Adresse; jede andere Schreibweise und
+// jede andere Route bleibt geschützt, auch wenn Express sie auf dieselbe Route legte.
+test('Vorschaltung: die Abo-Adresse des Kalenders ist frei, nur genau sie und nur lesend', () => {
+  const state = stateOf()
+  const secret = 'a1'.repeat(32)
+  const feed = `/api/calendar/${secret}.ics`
+  for (const method of ['GET', 'HEAD']) assert.equal(passes(gate(state, request({ method, path: feed }))), true, method)
+  const decision = gate(state, request({ path: feed }))
+  assert.equal(decision.pass && decision.noStore, true)
+  for (const method of ['POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS']) assert.equal(passes(gate(state, request({ method, path: feed }))), false, method)
+  for (const p of [feed.toUpperCase(), feed.replace('/api/', '/API/'), `${feed}/`, feed.replace('/calendar/', '/calendar//'), `/${feed}`,
+    `/api/calendar/${secret.toUpperCase()}.ics`, `/api/calendar/${secret}.ICS`, `/api/calendar/${secret}0.ics`, `/api/calendar/${secret.slice(1)}.ics`,
+    `/api/calendar/${secret}.ics/../../units`, `/api/calendar/${secret}.ics%2F..%2Funits`, `/api/calendar/${secret}%2eics`, `/api/calendar/%61${secret.slice(1)}.ics`,
+    `/api/calendar/${secret}.ics/x`, `/api/calendar/${secret}.icsx`, `/api/calendar/x${secret}.ics`, '/api/calendar.ics', '/api/calendar-feed', `/uploads/${secret}.ics`,
+    `/api/calendar/${'g'.repeat(64)}.ics`]) {
+    assert.equal(passes(gate(state, request({ path: p }))), false, p)
+  }
+})
+
 test('Vorschaltung: /healthz gekürzt ohne Sitzung von außen, voll vom Rechner selbst und mit Sitzung', () => {
   const state = stateOf()
   const outside = gate(state, request({ path: '/HEALTHZ' }))

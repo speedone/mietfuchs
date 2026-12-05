@@ -116,6 +116,25 @@ greift bei einer Vermietung meist nicht. Brauchen Sie die Umsätze eines Mietver
 nicht mehr, etwa weil Abrechnung, Kaution und Steuer erledigt sind, nehmen Sie den Import zurück oder löschen
 Sie das Mietverhältnis.
 
+## Termine im Kalender
+
+Mietfuchs selbst schickt keine Termine ins Internet. Laden Sie aber die Kalenderdatei herunter oder abonnieren Sie
+die Abo-Adresse in einem Kalenderprogramm, kann dieses Programm die Termine an einen Dienst im Internet weitergeben,
+etwa um sie auf Ihre Geräte zu verteilen; dann gelten dessen Bedingungen. Deshalb steht in keinem Termin ein Betrag.
+Namen der Mieter und Notizen eigener Termine stehen nur in der heruntergeladenen Datei, wenn Sie das beim Herunterladen
+ankreuzen, und nie in der Abo-Adresse. Was Sie selbst als Titel oder Bezeichnung eintragen, steht so im Kalender. Das sind
+Titel eigener Termine und die Namen von Objekt, Wohnung, Gerät und Zähler, im Abo wie in der Datei.
+
+Die Abo-Adresse enthält ein zufälliges Geheimnis und ist ohne Passwort abrufbar, auch wenn Mietfuchs sonst eine
+Anmeldung verlangt: Ein Kalenderprogramm kann sich nicht anmelden. Wer die Adresse kennt, sieht die Termine. Erreichbar
+ist sie nur, solange Mietfuchs läuft, und nur dort, wo Mietfuchs erreichbar ist (dieser Rechner oder Ihr Heimnetz).
+Gespeichert ist nur ein Hash des Geheimnisses in `secrets.json` im Datenordner, nie das Geheimnis selbst; es geht nicht
+in Backups, Vorversionen und den Verlauf ein, und ein Rücksprung oder ein eingespieltes Backup holt eine
+abgeschaltete oder erneuerte Adresse nicht zurück. Mit „Neue Adresse erzeugen …“ gilt die alte nicht mehr, mit „Abo
+ausschalten …“ keine. Ein Kalenderprogramm meldet sich nicht an; deshalb lassen ein zurückgesetztes Passwort und
+„Auf allen Geräten abmelden“ die Adresse gelten. Eine Abo-Adresse für den Kalender gilt weiter; erzeugen Sie bei Bedarf
+in den Einstellungen eine neue.
+
 ## Verbindungen ins Internet
 
 Mietfuchs stellt nur in drei Fällen eine Verbindung ins Internet her, und jeweils erst, nachdem Sie

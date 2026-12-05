@@ -191,6 +191,26 @@ test('Umzug: Briefpapier kommt mit, ein unlesbares bleibt mit Hinweis im alten O
   }
 })
 
+// Sicherheitsdurchsicht K1 (#801, PR 8): secrets.json kommt mit; der Speicher des Servers hatte vorher schon „keine
+// Datei“ gelesen und hielt daran fest. Danach galt die Abo-Adresse als aus, bis zum Neustart.
+test('Umzug: mitgenommene secrets.json gilt sofort, auch nach einem Lesen davor', async () => {
+  const old = await oldFolder()
+  const sha256 = crypto.createHash('sha256').update('a'.repeat(64)).digest('hex')
+  fs.writeFileSync(path.join(old.data, 'secrets.json'), JSON.stringify({ calendarFeed: { sha256, createdAt: '2026-12-01T00:00:00.000Z' } }))
+  const s = await startServerIn(tempDir(), desktopEnv(old.home))
+  try {
+    assert.equal((await fetch(`${s.base}/api/settings`)).status, 200)
+    assert.deepEqual(await (await fetch(`${s.base}/api/calendar-feed`)).json(), { enabled: false })
+    const adopted = await adopt(s.base, old.data)
+    assert.equal(adopted.status, 200, JSON.stringify(adopted.body))
+    assert.deepEqual(await (await fetch(`${s.base}/api/calendar-feed`)).json(), { enabled: true })
+    assert.equal((await fetch(`${s.base}/api/calendar/${'a'.repeat(64)}.ics`)).status, 200)
+  } finally {
+    s.stop()
+    fs.rmSync(old.home, { recursive: true, force: true })
+  }
+})
+
 // Durchsicht S4: Dokumente (#802) ziehen mit, als Datei unter `dokumente/` samt Zeile, und gehen in den Vergleich ein.
 test('Umzug: Dokumente kommen mit, die Datei unverändert', async () => {
   const old = await oldFolder()

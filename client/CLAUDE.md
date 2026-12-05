@@ -173,6 +173,14 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Mietverhältnis ein Satz und „Zur Kaution“ (`onNavigate` mit `{ kind: 'deposit', tenancyId }` in die Stammdaten), bei
   Versicherung „erstattet“ der Weg über eine Gutschrift. Das Fenster „Arbeit“ hat „Zum Schaden“, sobald es Schäden gibt.
   Fünf Reiter; die Leiste bricht um (flex-wrap). Tests: damageForm.test.ts, pages/wartungSchaeden.test.tsx.
+  **Kalender** (PR 8, [CalendarCards.tsx](src/components/CalendarCards.tsx), Texte in [calendarView.ts](src/calendarView.ts)):
+  im Reiter „Prüfungen“ die Karte „Termine im Kalender“ (Knopf, der `/api/calendar.ics` über `appFetch` holt und erst dann speichert, damit keine Ablehnung als .ics landet; ausgelassene Objekte aus der Kopfzeile `X-Mietfuchs-Skipped` nennt `skippedText`; ab Werk alle Objekte ohne Namen;
+  Wahl von Objekt und Namen nur für diesen Download, Ausnahme in openFormGuard.test.ts), in den Einstellungen „Termine
+  im Kalender abonnieren“: „Abo einschalten“, die Adresse nur nach dem Erzeugen (der Server speichert nur den Hash) mit
+  „Adresse kopieren“ (`copyText`), „Neue Adresse erzeugen …“ und „Abo ausschalten …“ mit Rückfrage `danger`. Wer die
+  Adresse erreicht, sagt `feedReachText` aus `reachable`/`window` von `GET /api/auth` und ob die Seite über diesen
+  Rechner geöffnet ist. Kein Name eines Kalenderprogramms, nur „Ihr Kalenderprogramm“. Tests: calendarView.test.ts,
+  components/CalendarCards.test.tsx.
   **Anschaffungskosten des Gebäudes** und „Warnen ab (% der Grenze)“ stehen im Formular „Objekt“ unter „Für die Steuer
   (Anlage V)“ (`acquisitionBody`, gesendet nur bei Änderung); mit ihnen nennt der Hinweis der Steuer die Summe
   (`acquisitionSumText`, `acquisitionSumLevel` in taxView.ts).

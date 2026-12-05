@@ -92,6 +92,9 @@ const addDays = (date: string, days: number): string => {
 // `horizonDays`: Länge des Fensters, im Cockpit 90 Tage, für die Kalenderdatei länger (Entwurf 9.1: eine Funktion).
 export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDays: number = UPCOMING_HORIZON_DAYS): UpcomingDeadlines {
   const until = addDays(today, horizonDays)
+  // Die Kalenderdatei (längeres Fenster als das Cockpit) nimmt auch, was das Cockpit erst später oder nur überfällig
+  // nennt (Durchsicht M2, S1): die Frist des laufenden Zeitraums, die Eichfrist im ganzen Fenster, die Gemeinschaft.
+  const calendar = horizonDays > UPCOMING_HORIZON_DAYS
   const items: UpcomingDeadline[] = []
 
   // Abrechnungsfrist
@@ -99,7 +102,8 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
   const lookback = shiftMonths(today, -SETTLEMENT_LOOKBACK_MONTHS)
   if (first !== null && compareText(first, today) < 0) {
     for (const p of periodsBetween(input.rules, first, today)) {
-      if (compareText(p.to, today) >= 0) continue
+      // Der laufende Zeitraum nur im Kalender (Entwurf 9.3); im Cockpit läge seine Frist ohnehin hinter dem Fenster.
+      if (compareText(p.to, today) >= 0 && !calendar) continue
       const heatingCost = hasHeatingCost(input.costItems, p)
       // Die Regel der Berechnung (`getsSettlement`) mit dem Anlass im Restfall „Mieter heizt selbst“ (#756)
       const needed = input.tenancies.some((t) => mayGetSettlementIn(t, p, heatingCost) && compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
@@ -131,7 +135,8 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
   }
 
   // Eichfrist
-  const calibrationUntil = shiftMonths(today, CALIBRATION_LEAD_MONTHS)
+  const lead = shiftMonths(today, CALIBRATION_LEAD_MONTHS)
+  const calibrationUntil = calendar && compareText(until, lead) > 0 ? until : lead
   const graceFrom = shiftMonths(today, -CALIBRATION_GRACE_MONTHS)
   for (const m of input.meters) {
     if (m.calibratedUntil === null || m.calibratedUntil === undefined) continue
@@ -145,7 +150,7 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
   }
 
   rentItems(input, today, until, items)
-  dutyItems(input.duties ?? [], today, until, items)
+  dutyItems(input.duties ?? [], today, until, calendar, items)
   reminderItems(input, until, items)
 
   items.sort((a, b) => compareText(a.date, b.date) || compareText(a.kind, b.kind) || compareText(a.id, b.id))
@@ -197,11 +202,14 @@ function rentItems(input: UpcomingInput, today: string, until: string, items: Up
   }
 }
 
-// Kennung eines Eintrags in der Kalenderdatei (#801, Entwurf E13): Art, Bezug und Tag. Mit dem Tag, damit ein
+// Kennung eines Eintrags in der Kalenderdatei (#801, Entwurf E13): Objekt, Art, Bezug und Tag. Mit dem Tag, damit ein
 // weitergerückter Termin ein neues Ereignis ist und das erledigte im Kalender stehen bleibt; ohne ihn überschriebe
-// der Kalender das alte. Die Kennung `id` des Eintrags ist schon `art:bezug`.
-export function calendarUid(item: UpcomingDeadline): string {
-  return `${item.id}:${item.date}@mietfuchs`
+// der Kalender das alte. Die Kennung `id` des Eintrags ist schon `art:bezug`. Mit dem Objekt (Entwurf 9.3, Durchsicht
+// Muss 14), denn `settlement:<Zeitraum>` und `objection:<Zeitraum>` tragen keines und kämen in jedem Objekt gleich vor;
+// ein eigener Termin für alle Objekte steht einmal da (`all:`).
+export function calendarUid(item: UpcomingDeadline, propertyId: string): string {
+  const scope = item.kind === 'custom' && item.allProperties ? 'all' : propertyId
+  return `${scope}:${item.id}:${item.date}@mietfuchs`
 }
 
 // Bei Pflichten der Gemeinschaft (vermietete Eigentumswohnung) erinnert Mietfuchs erst, wenn so lange nach dem Termin
@@ -213,12 +221,14 @@ export const COMMUNITY_PROOF_MONTHS = 3
 // liegt; keine bloße Information (Feuerstättenschau, Landesrecht der Rauchwarnmelder). Die Eichfrist eines Zählers steht
 // schon als `calibration` da (Entwurf E14) und kommt hier nicht noch einmal. Überfälliges ohne Fenster nach hinten:
 // Eine Pflicht erledigt sich nicht von selbst.
-function dutyItems(duties: readonly DutyListItem[], today: string, until: string, items: UpcomingDeadline[]): void {
+// Im Kalender steht die Pflicht der Gemeinschaft schon vorher an ihrem Tag (Termin + 3 Monate), sofern er im Fenster liegt
+// (Durchsicht S1): Ein Kalender zeigt Künftiges, das Cockpit nur, was jetzt zu tun ist.
+function dutyItems(duties: readonly DutyListItem[], today: string, until: string, calendar: boolean, items: UpcomingDeadline[]): void {
   for (const d of duties) {
     if (d.equipmentId === null || d.applies !== 'yes' || d.nextDue === null || d.rank === 'info' || d.responsible === 'tenant') continue
     const byCommunity = d.responsible === 'community'
     const date = byCommunity ? shiftMonths(d.nextDue, COMMUNITY_PROOF_MONTHS) : d.nextDue
-    if (byCommunity ? compareText(date, today) >= 0 : compareText(date, until) > 0) continue
+    if (byCommunity && !calendar ? compareText(date, today) >= 0 : compareText(date, until) > 0) continue
     items.push({
       kind: 'duty', id: `duty:${d.id}`, date, dutyId: d.id, equipmentId: d.equipmentId, equipmentLabel: d.equipmentLabel, unitName: d.unitName,
       title: d.title, rank: d.rank, latest: d.latestDue, byCommunity, norm: d.norm,

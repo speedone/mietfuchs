@@ -21,6 +21,7 @@ import LetterTemplateCard from '../components/LetterTemplateCard'
 import LetterDesignCard from '../components/LetterDesignCard'
 import NetworkCard from '../components/NetworkCard'
 import AccessCard from '../components/AccessCard'
+import { CalendarFeedCard } from '../components/CalendarCards'
 import { networkBridge } from '../desktopNetwork'
 import { remoteBridge } from '../desktopRemote'
 import RemoteCard from '../components/RemoteCard'
@@ -380,6 +381,9 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
         Automatische Sicherungen und frühere Stände finden Sie{' '}
         <a href="#" onClick={(e) => { e.preventDefault(); onNavigate?.('verlauf') }}>im Verlauf</a>.
       </p>
+
+      {/* Abo-Adresse des Kalenders (#801, PR 8) */}
+      <CalendarFeedCard />
 
       {/* Womit sich Mietfuchs beim Start öffnet (#735): nur, wo Mietfuchs selbst einen Browser öffnet (`settings.browsers`) */}
       <BrowserCard settings={settings} reload={reload} />

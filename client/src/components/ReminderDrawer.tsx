@@ -12,6 +12,7 @@ import { ifUnchanged, isStale, staleText, useSeenRecord, type StaleFields } from
 import type { CustomReminder, Equipment, Unit } from '../../../shared/types.ts'
 import { useSaving } from '../useSaving'
 import Drawer from './Drawer'
+import { CALENDAR_OWN_TEXT } from '../../../shared/calendarTexts.ts'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field from './Field'
@@ -95,7 +96,7 @@ export default function ReminderDrawer({ propertyId, reminder, units, equipment,
         </>
       )}>
       <div className="field-group">
-        <Field label="Titel" required {...errors.field('title')} hint="Etwa „Dachrinne reinigen“ oder „Heizöl bestellen“.">
+        <Field label="Titel" required {...errors.field('title')} hint={`Etwa „Dachrinne reinigen“ oder „Heizöl bestellen“. ${CALENDAR_OWN_TEXT}`}>
           <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
         </Field>
         <div className="field-grid">
