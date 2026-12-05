@@ -7,21 +7,23 @@
 import { useRef, useState } from 'react'
 import { api, errorText } from '../api'
 import {
-  DOCUMENT_KIND_OPTIONS, DOCUMENT_STALE_FIELDS, documentEditBody, documentFormBody, editKindOptions, emptyDocumentForm, formFromDocument, invoiceHint, lockText,
-  subjectBody, subjectFields, subjectOf, subjectsWith, withFile, withKind, type DocumentField, type SubjectOption,
+  DOCUMENT_STALE_FIELDS, documentEditBody, documentFormBody, editKindOptions, emptyDocumentForm, formFromDocument, invoiceHint, lockText,
+  newDocumentKindOptions, subjectBody, subjectFields, subjectOf, subjectsWith, withFile, withKind, type DocumentField, type SubjectOption,
 } from '../documentForm'
 import { localToday } from '../periodForm'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText } from '../staleRecord'
-import type { StoredDocument } from '../../../shared/types.ts'
+import type { DocumentKind, StoredDocument } from '../../../shared/types.ts'
 import { useSaving } from '../useSaving'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useToast } from './feedback'
 import Field from './Field'
 
-export default function DocumentDrawer({ propertyId, subjects: offered, subject: initialSubject, doc, today = localToday(), onSaved, onClose, onToInbox, onStale }: {
+export default function DocumentDrawer({ propertyId, subjects: offered, subject: initialSubject, kind: presetKind = '', doc, today = localToday(), onSaved, onClose, onToInbox, onStale }: {
   propertyId: string | null
+  // Die Art beim Ablegen, die der Ort nahelegt (`documentKindFor`); leer heißt zu wählen. Ein Bild wird ohnehin Foto.
+  kind?: DocumentKind | ''
   // Die wählbaren Bezüge (`subjectOptions`); der gewählte steht immer darin.
   subjects: readonly SubjectOption[]
   subject: string
@@ -35,7 +37,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
   // Sprung in den Eingang der Seite Belege, für den Satz zur Rechnung; ohne bleibt es beim Satz.
   onToInbox?: () => void
 }) {
-  const [form, setForm] = useState(() => (doc ? formFromDocument(doc) : emptyDocumentForm(today)))
+  const [form, setForm] = useState(() => (doc ? formFromDocument(doc) : emptyDocumentForm(today, presetKind)))
   const [subject, setSubject] = useState(() => (doc ? subjectOf(doc) : initialSubject))
   // Der Stand beim Öffnen; die Liste lädt nach dem Speichern neu, gesehen ist dieser.
   const seen = useRef(doc)
@@ -47,7 +49,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
   const toast = useToast()
   const note = form.kind === 'notiz'
   const hint = invoiceHint(form.kind, file?.name ?? null)
-  const kindOptions = doc ? editKindOptions(doc.kind) : DOCUMENT_KIND_OPTIONS
+  const kindOptions: readonly { value: DocumentKind | ''; label: string }[] = doc ? editKindOptions(doc.kind) : newDocumentKindOptions(form.kind)
 
   async function update(current: StoredDocument) {
     const result = documentEditBody(form)
@@ -99,7 +101,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{doc ? 'Speichern' : 'Anlegen'}</button>}>
       <div className="field-group">
         {lock && <p className="m-0"><span aria-hidden="true">🔒 </span>{lock}. Art, Datum und Titel bleiben deshalb, wie sie sind.</p>}
-        <Field label="Art">
+        <Field label="Art" required {...errors.field('kind')}>
           <select value={form.kind} disabled={lock !== null} onChange={(e) => {
             const kind = kindOptions.find((o) => o.value === e.target.value)?.value
             if (kind) setForm(doc ? { ...form, kind } : withKind(form, kind))
@@ -112,7 +114,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
             <input type="file" aria-label="Datei" onChange={(e) => {
               const chosen = e.target.files?.[0] ?? null
               setFile(chosen)
-              if (chosen) setForm(withFile(form, chosen.name))
+              if (chosen) setForm(withFile(form, chosen.name, chosen.type))
             }} />
           </Field>
         )}

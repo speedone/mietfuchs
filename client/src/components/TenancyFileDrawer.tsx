@@ -2,12 +2,12 @@
 // mit Sprung dorthin, darunter „Dokumente (n)“ mit Liste und Ablage. Keine zweite Angabe zur Kaution.
 import { useCallback, useState } from 'react'
 import { api } from '../api'
-import { subjectOptions } from '../documentForm'
+import { documentKindFor, subjectOptions } from '../documentForm'
 import { localToday } from '../periodForm'
 import { withProperty } from '../property'
 import type { StoredDocument } from '../../../shared/types.ts'
 import type { Tenancy, Unit } from '../types'
-import { useLoad } from '../useLoad'
+import { isFresh, useLoad } from '../useLoad'
 import DocumentDrawer from './DocumentDrawer'
 import DocumentList from './DocumentList'
 import Drawer from './Drawer'
@@ -55,6 +55,7 @@ export default function TenancyFileDrawer({ tenancy, unit, propertyId, propertyN
       </section>
       {adding && (
         <DocumentDrawer propertyId={propertyId} subjects={subjects} subject={`t:${tenancy.id}`}
+          kind={documentKindFor(`t:${tenancy.id}`, { contractFiled: isFresh(state) ? docs.some((d) => d.kind === 'mietvertrag' && d.tenancyId === tenancy.id) : undefined })}
           onClose={() => setAdding(false)} onSaved={() => { setAdding(false); void reload() }} />
       )}
     </Drawer>

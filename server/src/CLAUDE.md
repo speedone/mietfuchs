@@ -1196,8 +1196,13 @@ components/TenancyFileDrawer.tsx (Akte).
 - **Steuer-ZIP** (`planTaxDocuments`): Ordner „Verträge“ (Vertragsarten jedes Mietverhältnisses, das im Jahr besteht),
   „Weitere Dokumente“ (übrige mit `in_tax_zip` und Datum im Jahr) und `Dokumente.csv`; `documents=0` lässt alles weg.
   Ordnernamen und Spalten sind vor 1.0 festgelegt (#447).
+- **Vorbelegte Art beim Ablegen** (`documentKindFor`, `withFile` in client/src/documentForm.ts): am Schaden „Foto“, an
+  einer Prüfung oder an einer Arbeit „Prüfung“/„Wartung“ „Prüfnachweis“, in der Akte „Mietvertrag“ nur, solange keiner
+  abgelegt ist; ein Bild wird „Foto“, solange die Art nicht selbst gewählt ist. Sonst bleibt die Art leer und ist Pflicht;
+  „Belege für die Steuer“ folgt der Art (`inTaxZipByDefault`). Vorher stand immer „Mietvertrag“ mit Haken, und ein Foto
+  des Schadens landete im Steuer-ZIP unter „Verträge“ (Praxisprüfung).
 - Tests: api-dokumente.test.ts, taxDocuments.test.ts, trash.test.ts, client documentForm.test.ts,
-  pages/Dokumente.test.tsx.
+  pages/Dokumente.test.tsx, pages/wartungSchaeden.test.tsx.
 
 ## Mieterhöhung (#191)
 
