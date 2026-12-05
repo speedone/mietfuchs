@@ -207,6 +207,13 @@ test('Auszug: Nachzahlungen und Guthaben aus Abrechnungen des Mieters stehen get
     'Der Betrag gleicht sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.',
   ]])
   expect(v.claims.map((c) => c.notes)).toEqual([[], []])
+  // Durchsicht K-a: Ein erstatteter Posten steht dem Mieter nicht mehr zu; ein Vorjahresauszug zum 31.12. nennt den Ausgleich
+  // von heute nicht.
+  const refunded = claim({ dueCents: 35000, laterPrepaymentCents: 15000, openCents: 0, payments: [{ paymentId: 'p', date: '2026-02-25', cents: 35000 }, { paymentId: 'q', date: '2026-03-01', cents: -15000 }] })
+  expect(rentStatementLetter({ ...base, view: VIEW, claims: [refunded] }).claims.map((c) => c.notes.map(flat))).toEqual([['Gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet: 150,00 €']])
+  const pastView: RentStatementView = { ...VIEW, statement: statement({ year: 2025, asOf: '2026-03-20' }) }
+  const past = rentStatementLetter({ ...base, view: pastView, claims: [claim({ dueCents: 35000, laterPrepaymentCents: 15000, openCents: -15000, rentArrearsOffsetCents: 15000 })] })
+  expect(past.claims.map((c) => c.notes.map(flat))).toEqual([['Gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet: 150,00 €; sie stehen Ihnen zu']])
   // Fremde Posten stehen nie im Brief an diesen Mieter.
   expect(rentStatementLetter({ ...base, view: VIEW, claims: [claim({ tenancyId: 'andere' })] }).claims).toEqual([])
 })

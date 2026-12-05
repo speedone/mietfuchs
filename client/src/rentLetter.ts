@@ -150,10 +150,12 @@ export function rentStatementLetter(i: Input & { claims: readonly SettlementClai
     claims: i.claims.filter((c) => c.tenancyId === s.tenancyId).map((c) => {
       const v = claimView(c)
       // Die Zahl des Servers in der Anrede des Briefs; der Satz zum Ausgleich ist der des Mietkontos (`claimView`).
+      // Durchsicht K-a: „sie stehen Ihnen zu“ nur, solange ein Guthaben offen ist; der Ausgleich gilt dem Rückstand von
+      // heute und fehlt deshalb im Auszug eines Vorjahres, der zum 31.12. steht.
       const later = c.laterPrepaymentCents ?? 0
       const notes = [
-        ...(later > 0 ? [`Gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet: ${fmtEuro(later)}; sie stehen Ihnen zu`] : []),
-        ...(v.offset ? [v.offset] : []),
+        ...(later > 0 ? [`Gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet: ${fmtEuro(later)}${c.openCents < 0 ? '; sie stehen Ihnen zu' : ''}`] : []),
+        ...(v.offset && !past ? [v.offset] : []),
       ]
       return { key: c.key, label: c.label, result: v.result, paid: v.paid, notes, state: v.badge.text }
     }),
