@@ -1,7 +1,9 @@
 # Gewerbe und Umsatzsteuer: Stellplatz, Garage, Gewerbe mit Option, E-Rechnung (#316, #697)
 
-Stand: **sechste Fassung vom 06.12.2026**: Quellen im Original gelesen (05.12.2026) und an jeder betroffenen Stelle
-eingearbeitet (Abschnitt 17.3). Davor **fünfte Fassung vom 05.12.2026**: Befunde der unabhängigen Rechtsprüfung vom 04.12.2026 an den Primärquellen
+Stand: **siebte Fassung vom 06.12.2026**: Befunde der unabhängigen Durchsicht des Umsetzungsplans eingearbeitet (Abschnitt
+17.4: Rundung in 6.1 Nr. 3, Zuschlag nicht vereinbart, nur vereinnahmte Vorauszahlungen absetzen, Wiederöffnen nach Rücknahme,
+Art der Einheit ohne Voreinstellung). Davor **sechste Fassung vom 06.12.2026**: Quellen im Original gelesen (05.12.2026) und an
+jeder betroffenen Stelle eingearbeitet (Abschnitt 17.3). Davor **fünfte Fassung vom 05.12.2026**: Befunde der unabhängigen Rechtsprüfung vom 04.12.2026 an den Primärquellen
 nachgelesen und bis in Bedienung, Datenmodell und Stufen gezogen; Widersprüche zwischen den Abschnitten aufgelöst statt nur
 vermerkt (Abschnitt 17.2). Davor **vierte Fassung vom 04.12.2026** (Abschnitt 0: Termin, Stufen, Abgleich mit `main` bei f7831107 nach 0.20.0;
 Abschnitte 15 und 16 neu; Änderungen und Gegenprüfung in Abschnitt 17). Was folgt, ist die dritte Fassung vom 29.11.2026,
@@ -832,6 +834,15 @@ C1 (W1 1.852,80, W2 1.646,20); Summe Objekt 6.003,00 + 1.190,00 = 7.193,00. Inva
 394,00) = 0. Vorsteuer der Position: 190,00 direkt zugeordnet (eine Einheit, 15.3); die Position erscheint in keiner
 Abrechnung eines Wohnungsmieters.
 
+**C6 Zuschlag nicht vereinbart** (wie B2; siebte Fassung, 6.1 Nr. 3a): derselbe Laden mit Option, im Vertrag aber kein
+„zuzüglich Umsatzsteuer“ (Frage 3 „Nein, sie ist enthalten“ oder „Weiß ich nicht“, ebenso ein nicht bestätigter Umstieg der
+Staffeln, 15.11). Ohne Vereinbarung kommt keine Steuer hinzu ([BGH-29/24] Leitsatz 1); die Steuer steckt im Betrag und wird
+herausgerechnet (UStAE 10.1 Abs. 3 Satz 4). Kosten **2.504,00 brutto wie D**, darin Steuer round(2.504,00 × 19/119) =
+**399,80**, netto 2.104,20; Vorauszahlungen 2.400,00, darin round(2.400,00 × 19/119) = 383,19, netto 2.016,81; **Nachzahlung
+104,00** = netto 87,39 + Steuer 16,61. Die Rechnung weist die Steuer als enthalten aus (netto, Steuer, brutto); Hinweis
+`vat.not-agreed` mit 399,80 €. Zugeordnete Vorsteuer 204,00 wie C1. Der Mieter zahlt dasselbe wie ohne Option (D); die Steuer
+trägt der Vermieter aus dem vereinbarten Betrag. I2 gilt hier nicht (kein Zuschlag), sondern: brutto = Σ Anteile.
+
 **C4 Schlüssel weicht von der Fläche ab** (für 2.6): Wasser 535,00 (darin 35,00) nach Zählern 50/30/20: Laden 267,50, darin
 17,50, netto umgelegt 250,00. Vorsteuer nach Fläche 40 % = 14,00. Abstand 3,50 €: Der Vermieter legt 17,50 € Steuer nicht um,
 zieht nach der Voreinstellung aber nur 14,00 € ab; die Übersicht nennt die 3,50 € und dass eine Zuordnung nach Umlageanteil
@@ -890,8 +901,10 @@ Steuer **402,50**, je Satz ausgewiesen.
 E-Rechnung ausgestellt. Im Mai 2027 nimmt der Vermieter die Option für 2026 zurück (Grund „Ich nehme die Option zurück“). Die
 abgeschlossene Abrechnung bleibt eingefroren, und Mietfuchs **stellt keine Berichtigung aus**: Die Steuer von 437,00 aus der
 Abrechnung und die Steuer einer Dauerrechnung bleiben nach § 14c Abs. 1 Satz 3 geschuldet, bis das Finanzamt zugestimmt hat. Der Hinweis `vat.option-withdrawn` nennt beide Beträge und die Schritte (Mieter zahlt die Vorsteuer
-zurück oder hat sie nicht abgezogen, schriftlicher Antrag, Zustimmung). Erst wenn der Vermieter das Datum der Zustimmung einträgt,
-bietet Mietfuchs das Wiederöffnen mit Berichtigung (Art `K`, Rechnung ohne Steuer, Kostenanteil 2.504,00 brutto wie in D) an;
+zurück oder hat sie nicht abgezogen, schriftlicher Antrag, Zustimmung). Wiederöffnen bleibt möglich (siebte Fassung), etwa um die
+Abrechnung von W1 zu korrigieren; ein neuer Abschluss stellt für den Laden aber **keine** Berichtigung aus, die alte Rechnung
+bleibt maßgeblich, und sein Statement zeigt `vat.option-withdrawn`. Erst wenn der Vermieter das Datum der Zustimmung einträgt,
+entsteht beim nächsten Abschluss die Berichtigung (Art `K`, Rechnung ohne Steuer, Kostenanteil 2.504,00 brutto wie in D);
 die Minderung der Steuer gehört in den Zeitraum, in dem die Voraussetzungen eingetreten sind (§ 14c Abs. 2 Satz 5), nicht in den
 der Rücknahme. Golden-Test: Rechnung, Rücknahme, Zustand vor und nach der Zustimmung.
 **G4b Wegfall beim Mieter**: Bestätigt der Mieter für 2027 nur noch eine Arztpraxis (Antwort „Nein“), ist die Option ab dann
@@ -905,8 +918,8 @@ Antwort folgt, wird nicht gefragt.** Fachwörter stehen erst im Lexikon, verlink
 
 ### An der Einheit (Stammdaten)
 
-> **Was ist diese Einheit?** Wohnung *(Voreinstellung)* · Gewerbe (Laden, Praxis, Büro) · Stellplatz oder Garage · Lager oder
-> Keller
+> **Was ist diese Einheit?** Wohnung · Gewerbe (Laden, Praxis, Büro) · Stellplatz oder Garage · Lager oder Keller *(keine
+> Voreinstellung, auch nicht bei neuen Einheiten: ohne Wahl gilt die heutige Vermutung; siebte Fassung)*
 
 Bei Gewerbe heißt die Fläche „Nutzfläche“, die Personenzahl entfällt. Die Art ist eine Staffel „ab Tag“ (Umbau, G2). Eine
 Einheit, deren Art nie gewählt wurde, bleibt „nicht gewählt“; für sie gilt die heutige Vermutung (5.2, S3), und das Cockpit
@@ -968,7 +981,7 @@ Reihenfolge, Voreinstellung und was entfällt:
 
 | # | Frage (Wortlaut) | Voreinstellung | entfällt, wenn |
 | --- | --- | --- | --- |
-| 1 | An der Einheit: „Was ist diese Einheit?“ → Gewerbe | Wohnung | |
+| 1 | An der Einheit: „Was ist diese Einheit?“ → Gewerbe | nicht gewählt (heutige Vermutung, Garage und `outsideHeating` unverändert) | |
 | 2 | Am Mietverhältnis: „Ist im Mietvertrag Umsatzsteuer auf die Miete vereinbart?“ Nein · Ja, ab {Monat} | Nein; Monat = Beginn | |
 | 3 | „Nutzt der Mieter die Räume {Jahr} nur für Geschäfte, bei denen er die Umsatzsteuer vom Finanzamt zurückbekommt? Ärzte, Physiotherapeuten, Banken, Versicherungsvertreter und Kleinunternehmer meist nicht; Handel, Handwerk, Anwalts- und Steuerbüros meist ja.“ Ja, bestätigt am {Datum} · Nur in einem Teil der Räume: {m²} · Nein oder weiß nicht | keine | 2 = Nein; Gebäude nach § 27 Abs. 2 (Frage dann: „Wurde das Gebäude vor 1998 fertig und vor dem 11.11.1993 begonnen?“, nur auf Klick „Mein Haus ist älter“) |
 | 4 | „Kommt die Umsatzsteuer zur vereinbarten Miete hinzu?“ Ja · Nein, enthalten · Weiß ich nicht | keine | 2 = Nein |
@@ -1164,7 +1177,8 @@ oder eine Minderung nach dem Abschluss ist keine Berichtigung (14.11 Abs. 4), so
 
 **Berichtigung nach dem Ende der Umsatzsteuer** (15.16): Eine Berichtigung, die Steuer für Monate nach einem Ende mit
 `endReason: 'withdrawn'` herausnimmt, stellt Mietfuchs erst aus, wenn `consentOn` gesetzt ist (§ 14c Abs. 1 Satz 3 mit Abs. 2
-Satz 5 UStG); bis dahin bleibt die Rechnung, wie sie ist, und ein Wiederöffnen des Zeitraums für diesen Mieter sagt das. Bei
+Satz 5 UStG); bis dahin bleibt die Rechnung, wie sie ist; ein Wiederöffnen und neuer Abschluss des Zeitraums ist erlaubt, stellt für diesen
+Mieter aber keine Berichtigung aus und zeigt `vat.option-withdrawn` (siebte Fassung, G4). Bei
 `usageLeft` (unwirksame Option) gilt § 14c Abs. 1 Satz 2 mit § 17: Berichtigung sofort möglich. Eine Berichtigung der Art `K`
 trägt den Grund, damit Steuer und Lexikon ihn nennen.
 
@@ -1231,10 +1245,21 @@ Bedeutung (JSON: `version` steigt; Changelog unter „Geändert“). Vor Stufe 1
 2. Die enthaltene Steuer wird **innerhalb der Anteile** nach demselben Restcent-Verfahren mitverteilt (`distributeWithinShares`,
    Verallgemeinerung von `distributeLaborCents`, calc.ts:3521/7523).
 3. Für einen Mieter mit Umsatzsteuer gilt je Zeile: netto = Anteil − Steuer darin. Gibt es steuerfreie Monate oder Flächen, mit
-   dem Faktor f (Monate nach 2.3, Fläche nach 9.1 Abs. 6) **je Abrechnung**: steuerpflichtig netto = round(f × Σ netto),
-   steuerfrei brutto = round((1 − f) × Σ Anteile), zugeordnete Vorsteuer = Σ Anteile − steuerfrei − steuerpflichtig.
+   dem Faktor f (Monate nach 2.3, Fläche nach 9.1 Abs. 6) **je Abrechnung** (siebte Fassung, damit kein Betrag negativ wird):
+   steuerpflichtig brutto = round(f × Σ Anteile), steuerfrei = Σ Anteile − steuerpflichtig brutto, zugeordnete Vorsteuer =
+   min(round(f × Σ Steuer darin), steuerpflichtig brutto), steuerpflichtig netto = steuerpflichtig brutto − zugeordnete
+   Vorsteuer; bei mehreren Sätzen wird das Netto nach den Gewichten der Monate je Satz mit dem Restcent-Verfahren
+   (`largestRemainder`) geteilt. G1 bleibt 1.252,00 / 102,00 / 1.150,00. (Vorher netto und steuerfrei je für sich gerundet: bei
+   101 Cent ohne Steuer und f = 1/2 ergab das 51 + 51 und eine Vorsteuer von −1 Cent.)
+3a. **Zuschlag nicht vereinbart** (`onTop` `no` oder `unknown`, auch ein nicht bestätigter Umstieg der Staffeln, 15.11): Es kommt
+   keine Steuer hinzu ([BGH-29/24] Leitsatz 1). Der Mieter trägt sein Kostenbrutto wie bisher; die Steuer wird je Satz
+   herausgerechnet, Steuer = round(x × r / (100 + r)) mit x = steuerpflichtiger Bruttobetrag des Satzes (UStAE 10.1 Abs. 3
+   Satz 4); die Rechnung weist sie als enthalten aus; Hinweis `vat.not-agreed` beziffert (Fall C6).
 4. Ausgangssteuer einmal je Abrechnung und Satz, kaufmännisch; bei Satzwechsel je Satz mit den Monaten des Satzes.
-5. Vorauszahlungen netto und Steuer je Monat (5.4). Abgesetzt werden sie in der Rechnung nur, wenn über sie Rechnungen
+5. Vorauszahlungen netto und Steuer je Monat (5.4). Abgesetzt werden sie in der Rechnung nur, soweit sie **vereinnahmt** sind
+   (§ 14 Abs. 5 Satz 2: „die vor der Ausführung der Leistung vereinnahmten Entgelte oder Teilentgelte“; siebte Fassung), mit der
+   Steuer im Gezahlten (`vatInPaid`); eine offene Soll-Vorauszahlung wird nicht abgesetzt, sondern bleibt Forderung, Hinweis
+   `vat.prepayment-unpaid` mit Betrag. Und nur, wenn über sie Rechnungen
    bestehen (`charge.prepayment.invoiced`, § 14 Abs. 5 Satz 2, 15.14); sonst weist die Rechnung Entgelt und Steuer des ganzen
    Zeitraums aus und zieht die Vorauszahlungen brutto als Zahlung ab (C1b). Die Zahlen von Saldo, Mietkonto und Steuer sind
    in beiden Fällen gleich.
@@ -1356,10 +1381,11 @@ Die dritte Fassung nannte Zeilen auf 172d69da; seither ist calc.ts umgebaut (etw
 | `vat.input-unknown` | error, sperrt den Abschluss (6.3 Nr. 1) | Position ohne Angabe auf Mieter mit Umsatzsteuer |
 | `vat.invoice-data-missing` | hint am Statement, sperrt nur die Rechnung (6.3 Nr. 2) | Steuernummer/USt-IdNr., Anschrift oder Formatangabe fehlt |
 | `vat.invoice-due` | hint (Cockpit, Demnächst fällig), ab einem Monat vor Ablauf warning | Rechnung binnen sechs Monaten nach Ende des Leistungszeitraums noch nicht ausgestellt (§ 14 Abs. 2 Satz 2); der Text nennt, dass eine verspätete Rechnung eine Ordnungswidrigkeit ist (§ 26a Abs. 2 Nr. 1), beim Gewerbe die einzige gesetzliche Frist der Abrechnung (§ 578 BGB) |
-| `vat.not-agreed` | hint | `onTop` `no`/`unknown`, beziffert |
+| `vat.not-agreed` | hint | `onTop` `no`/`unknown` oder Umstieg nicht bestätigt, beziffert mit der herausgerechneten Steuer (6.1 Nr. 3a, C6) |
+| `vat.prepayment-unpaid` | hint am Statement | Rechnung über die Vorauszahlungen besteht, ein Teil des Solls ist nicht vereinnahmt und wird nicht abgesetzt (6.1 Nr. 5, § 14 Abs. 5 Satz 2), beziffert |
 | `vat.option-unconfirmed` | hint | keine Bestätigung des Jahres; entfällt bei Altbau § 27 Abs. 2 |
 | `vat.option-refused`, `vat.option-on-home`, `vat.option-small-business`, `vat.status-missing` | warning | Rückfälle 5.3, beziffert; `vat.option-refused` bietet bei ausgestellten Rechnungen die Berichtigung nach § 14c Abs. 1 Satz 2 an (15.16) |
-| `vat.option-withdrawn` | warning (Cockpit), sperrt nur die Berichtigung | Option zurückgenommen, Rechnungen mit Steuer für die Zeit danach ausgestellt, Datum der Zustimmung des Finanzamts fehlt (§ 14c Abs. 1 Satz 3; 15.16), beziffert |
+| `vat.option-withdrawn` | warning (Cockpit und Statement), sperrt nur die Berichtigung, nicht das Wiederöffnen (siebte Fassung) | Option zurückgenommen, Rechnungen mit Steuer für die Zeit danach ausgestellt, Datum der Zustimmung des Finanzamts fehlt (§ 14c Abs. 1 Satz 3; 15.16), beziffert |
 | `vat.prepayment-invoice-unknown` | hint am Statement, sperrt nur die Rechnung (6.3 Nr. 2) | Frage 10 (15.14) unbeantwortet oder „Weiß ich nicht“ |
 | `vat.special-prepayment` | hint (Demnächst fällig) | monatliche Abgabe mit Fristverlängerung: Sondervorauszahlung bis 10.02. (§§ 47, 48 Abs. 2 UStDV) |
 | `vat.parking-with-home` | hint | Stellplatz „Nein“, aber dieselbe Person mit Wohnung im Objekt |
@@ -2086,3 +2112,16 @@ VIII ZR 78/05 und VIII ZR 251/05 im amtlichen Text, EuGH C-332/14.
 | 7 | **C-173/88**: nur derselbe Gebäudekomplex, Vermieter und Mieter (Rn. 16); „unmittelbare Nähe“ nur UStAE 4.12.2 Abs. 3; C-42/14 Rn. 45 bestätigt | 2.1, 2.2, 2.9, 2.10 Nr. 4, 5 |
 | 8 | **JStG 2026**: vom Bundestag beschlossen, Bundesrat bis 18.12.2026; keine Änderung an §§ 14, 19, 27 Abs. 38, 18 Abs. 2 | Quelle [JStG26], 2.9, 2.10 Nr. 8: nach der Verkündung, vor dem Merge von Stufe 1, prüfen |
 | 9 | **Quellenvermerke** | Abschnitt 2 (UStAE, BMF-E26, BGH, BFH, EuGH), 2.9, 17, 17.1, 17.2 auf „Original“ mit Datum bzw. „nicht im Original“ |
+
+### 17.4 Siebte Fassung (06.12.2026): Durchsicht des Umsetzungsplans
+
+Eine unabhängige Durchsicht des Umsetzungsplans (docs/superpowers/plans/2026-12-06-umsatzsteuer-stufe-0-1.md) fand Stellen,
+an denen die Spezifikation selbst nachgezogen werden musste. Was nur den Plan betrifft (Tabellen, Tests, PR-Schnitt), steht dort.
+
+| Nr. | Befund | Umgang in der Spezifikation |
+| --- | --- | --- |
+| 1 | Rundung in 6.1 Nr. 3 kann eine negative zugeordnete Vorsteuer ergeben (101 Cent, f = 1/2: 51 + 51) | 6.1 Nr. 3 neu: steuerpflichtig brutto gerundet, steuerfrei als Rest, Vorsteuer begrenzt, Netto als Rest, je Satz mit Restcent-Verfahren; G1 unverändert |
+| 2 | `onTop` `no`/`unknown` und nicht bestätigter Umstieg hatten keinen Rechenweg in der Abrechnung | 6.1 Nr. 3a (herausrechnen, [BGH-29/24] Leitsatz 1, UStAE 10.1 Abs. 3 Satz 4), Fall C6 mit Zahlen, 6.6 `vat.not-agreed` |
+| 3 | Absetzung der Vorauszahlungen auch für nicht gezahlte Monate | 6.1 Nr. 5: nur vereinnahmte (§ 14 Abs. 5 Satz 2), Hinweis `vat.prepayment-unpaid` (6.6) |
+| 4 | Wiederöffnen nach Rücknahme der Option gesperrt, obwohl 6.3 Nr. 2 nur die Berichtigung sperrt | G4, 5.6 und 6.6: Wiederöffnen erlaubt, keine Berichtigung `K` für diesen Mieter bis zur Zustimmung, alte Rechnung bleibt maßgeblich |
+| 5 | Art der Einheit „Wohnung“ als Voreinstellung bei neuen Einheiten verschiebt die Vermutung (Garage, außerhalb der Heizung) | Abschnitt 4 und Tabelle der Fragen: keine Voreinstellung |
