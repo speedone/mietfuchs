@@ -88,6 +88,25 @@ test('Mappe für die Abrechnung: aus dem Ordner des Mietverhältnisses in die An
   expect(await screen.findByText(/Mappen packen/, undefined, SLOW)).toBeTruthy()
 })
 
+// Durchsicht S6: Wie vorher (Entwurf 5.5) öffnet der Knopf die Mappe selbst, nicht nur die Ansicht; App.tsx reicht den
+// Wunsch als `openPack` an den Ordner der Belege.
+test('Ordner der Belege mit `openPack`: die Belegmappe für Mieter ist aufgeklappt und hat den Fokus', async () => {
+  const opened = vi.fn()
+  render(
+    <PeriodProvider>
+      <PropertyProvider>
+        <UIProvider>
+          <Belege only="ordner" units={[]} settings={null} onNavigate={() => {}} renderThumb={thumb} openPack onPackOpened={opened} />
+        </UIProvider>
+      </PropertyProvider>
+    </PeriodProvider>,
+  )
+  const summary = await screen.findByText(/Belegmappe für Mieter/, undefined, SLOW)
+  await waitFor(() => expect((summary.closest('details') as HTMLDetailsElement).open).toBe(true), SLOW)
+  expect(document.activeElement).toBe(summary)
+  expect(opened).toHaveBeenCalled()
+})
+
 test('Seite Belege nur mit Eingang: ein Beleg an einer Position geht in den Ordner der Unterlagen', async () => {
   const elsewhere = vi.fn()
   render(

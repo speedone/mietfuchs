@@ -59,7 +59,7 @@ export default function ArchiveTree({ tree, expanded, selected, onToggle, onSele
         const open = expanded.has(n.id)
         const isSelected = n.id === selected
         return (
-          <li key={n.id} role="treeitem" aria-level={r.level} aria-selected={isSelected} aria-expanded={r.hasChildren ? open : undefined}
+          <li key={n.id} role="treeitem" aria-level={r.level} aria-posinset={r.posInSet} aria-setsize={r.setSize} aria-selected={isSelected} aria-expanded={r.hasChildren ? open : undefined}
             tabIndex={n.id === current ? 0 : -1} ref={(el) => { if (el) items.current.set(n.id, el); else items.current.delete(n.id) }}
             onFocus={(e) => { if (e.target === e.currentTarget) setFocused(n.id) }}
             onClick={() => { setFocused(n.id); if (r.hasChildren && (!open || isSelected)) onToggle(n.id, !open); onSelect(n.id) }}

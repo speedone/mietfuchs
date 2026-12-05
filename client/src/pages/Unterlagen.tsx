@@ -39,14 +39,22 @@ type Props = {
   today?: string
   // Die Ansicht „Nach Kostenart“: der Ordner der Belege (#802, früher Ansicht der Seite Belege), von App.tsx eingesetzt
   categoryView?: ReactNode
-  // Zählt die Sprünge dorthin (`belege:ordner`); jeder öffnet die Ansicht
-  categoryJump?: number
+  // Ein Sprung dorthin (`belege:ordner`) steht an, bis die Seite ihn mit `onCategoryJumpDone` verbraucht hat; danach öffnet
+  // ein neues Einhängen die zuletzt gewählte Ansicht (wie `focus`/`onFocusDone` der anderen Seiten).
+  categoryJump?: boolean
+  onCategoryJumpDone?: () => void
+  // „Mappe für die Abrechnung“ im Ordner eines Mietverhältnisses (Entwurf 5.5): App.tsx wechselt bei Bedarf das Objekt und
+  // klappt in der Ansicht „Nach Kostenart“ die Belegmappe für Mieter auf.
+  onOpenPack?: (propertyId: string) => void
 }
+
+// Unterhalb von `md` steht der Inhalt unter dem Baum (Durchsicht S4).
+const narrow = (): boolean => typeof window.matchMedia === 'function' && !window.matchMedia('(min-width: 48rem)').matches
 
 const fileHref = (e: ArchiveEntry): string | null =>
   e.source === 'upload' ? `/uploads/${encodeURIComponent(e.id)}` : e.file !== null ? documentFileUrl(e.id) : null
 
-export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday(), categoryView, categoryJump = 0 }: Props) {
+export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday(), categoryView, categoryJump = false, onCategoryJumpDone, onOpenPack }: Props) {
   const property = useOptionalProperty()?.property ?? null
   const [input, setInput] = useState<ArchiveInput | null>(null)
   const fetchAll = useCallback(async (signal: AbortSignal) => {
@@ -64,12 +72,11 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
     return { ...saved, expanded: [`property:${property.id}`], selected: saved.selected ?? `property:${property.id}` }
   })
   useEffect(() => writeUnterlagenState(state), [state])
-  const seenJump = useRef(0)
   useEffect(() => {
-    if (categoryJump === seenJump.current) return
-    seenJump.current = categoryJump
+    if (!categoryJump) return
     setState((s) => ({ ...s, view: 'category', query: '' }))
-  }, [categoryJump])
+    onCategoryJumpDone?.()
+  }, [categoryJump, onCategoryJumpDone])
   const set = (patch: Partial<UnterlagenState>) => setState((s) => ({ ...s, ...patch }))
   const expanded = useMemo(() => new Set(state.expanded), [state.expanded])
   const toggle = (id: string, open: boolean) => setState((s) => ({ ...s, expanded: open ? [...new Set([...s.expanded, id])] : s.expanded.filter((x) => x !== id) }))
@@ -82,6 +89,24 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   const path = state.selected ? nodePath(tree, state.selected) : []
   const node = path.at(-1) ?? null
   const hits = state.query.trim() !== '' ? searchArchive(tree, state.query) : null
+  // Der Ordner der Belege bleibt nach dem ersten Öffnen eingehängt und wird nur verborgen (Durchsicht S2): Seine Entwürfe
+  // (Zuordnen, Betrag prüfen) überleben so den Wechsel der Ansicht, wie früher den Wechsel des Reiters.
+  const showCategory = hits === null && state.view === 'category'
+  const [categoryMounted, setCategoryMounted] = useState(showCategory)
+  useEffect(() => { if (showCategory) setCategoryMounted(true) }, [showCategory])
+
+  // Am Handy springt die Seite nach der Wahl im Baum zum Inhalt, der Titel der Karte bekommt den Fokus (Durchsicht S4).
+  const content = useRef<HTMLDivElement>(null)
+  const [reveal, setReveal] = useState(0)
+  useEffect(() => {
+    if (reveal === 0 || !narrow()) return
+    const box = content.current
+    const title = box?.querySelector<HTMLElement>('h3')
+    if (!box || !title) return
+    box.scrollIntoView?.({ block: 'start' })
+    title.tabIndex = -1
+    title.focus({ preventScroll: true })
+  }, [reveal])
 
   // Fenster: Ablegen (mit Platz und gegebenenfalls gezogenen Dateien), Notiz, Bearbeiten, Ordner, Verschieben
   const [adding, setAdding] = useState<{ node: ArchiveNode; note: boolean; files?: File[] } | null>(null)
@@ -155,21 +180,29 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
                   </Field>
                 </div>
                 <ArchiveTree tree={tree} expanded={expanded} selected={state.view === 'tree' ? state.selected : null} onToggle={toggle}
-                  onSelect={(id) => setState((s) => ({ ...s, selected: id, view: 'tree', query: '' }))}
+                  onSelect={(id) => { setState((s) => ({ ...s, selected: id, view: 'tree', query: '' })); setReveal((n) => n + 1) }}
                   onDropFiles={(id, files) => { const n = nodePath(tree, id).at(-1); if (n) setAdding({ node: n, note: false, files }) }} />
               </Card>
-              <div className="min-w-0 flex-1 w-full">
+              <div className="min-w-0 flex-1 w-full" ref={content}>
+                {categoryMounted && (
+                  <div aria-label="Belege nach Kostenart" role="region" hidden={!showCategory}>
+                    {categoryView ?? <EmptyState>Die Belege nach Kostenart zeigt die App.</EmptyState>}
+                  </div>
+                )}
                 {hits !== null
                   ? <HitList hits={hits} onShow={show} />
                   : state.view === 'category'
-                    ? <div aria-label="Belege nach Kostenart" role="region">{categoryView ?? <EmptyState>Die Belege nach Kostenart zeigt die App.</EmptyState>}</div>
+                    ? null
                   : state.view === 'year' || state.view === 'kind'
                     ? <ViewPanel tree={tree} input={input} state={state} set={set} onShow={show} />
                     : node
                       ? (
                         <FolderPanel node={node} path={path} sort={state.sort} onSort={(sort) => set({ sort })} onSelect={(id) => set({ selected: id })}
                           onAdd={(note, files) => setAdding({ node, note, files })}
-                          onPacks={() => set({ view: 'category', query: '' })}
+                          onPacks={() => {
+                            set({ view: 'category', query: '' })
+                            if (node.anchor.propertyId) onOpenPack?.(node.anchor.propertyId)
+                          }}
                           onSubfolder={() => setNaming({ mode: 'create', node })}
                           onRename={() => setNaming({ mode: 'rename', node })}
                           onDelete={() => void saving.run(() => removeFolder(node))}
@@ -201,7 +234,10 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
           onSaved={(id) => { setNaming(null); if (id) setState((s) => ({ ...s, selected: id, expanded: [...new Set([...s.expanded, ...(naming.node ? [naming.node.id] : [])])] })); void reload() }} />
       )}
       {moving && (
-        <MoveDrawer entry={moving} targets={moveTargets(tree, moving, moving.source === 'upload' ? (path[0]?.anchor.propertyId ?? null) : (docById.get(moving.id)?.propertyId ?? null))}
+        <MoveDrawer entry={moving} targets={moveTargets(tree, moving, moving.source === 'upload'
+          // Das Objekt eines Belegs ist das seiner Kostenposition, auch unter „Archivierte Objekte“ (Durchsicht S5)
+          ? (moving.costItemId ? itemById.get(moving.costItemId)?.propertyId ?? null : null)
+          : (docById.get(moving.id)?.propertyId ?? null))}
           onClose={() => setMoving(null)} onMoved={() => { setMoving(null); void reload() }} />
       )}
     </>

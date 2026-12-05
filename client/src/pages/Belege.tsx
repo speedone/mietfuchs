@@ -62,6 +62,9 @@ type Props = {
   only?: BelegeView
   // Ein Beleg, der in die andere Ansicht gehört (nur mit `only`): App.tsx wechselt die Seite und springt weiter
   onElsewhere?: (view: BelegeView, file: string) => void
+  // Die Belegmappe für Mieter aufklappen („Mappe für die Abrechnung“ in den Unterlagen, Entwurf 5.5); danach `onPackOpened`
+  openPack?: boolean
+  onPackOpened?: () => void
 }
 
 const LABELS: Record<BelegeView, string> = { eingang: 'Eingang', ordner: 'Ordner' }
@@ -73,7 +76,7 @@ export default function Belege(props: Props) {
   return shared ? <BelegePage {...props} /> : <EvaluationQueueProvider><BelegePage {...props} /></EvaluationQueueProvider>
 }
 
-function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings, onOpenMeters, onNewCostItem, view, onViewChange, focusFile, onOpenReceipt, onFocusDone, focusAssessment, onOpenAssessment, incoming, onIncomingDone, renderThumb, makeTenantFolder, only, onElsewhere }: Props) {
+function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings, onOpenMeters, onNewCostItem, view, onViewChange, focusFile, onOpenReceipt, onFocusDone, focusAssessment, onOpenAssessment, incoming, onIncomingDone, renderThumb, makeTenantFolder, only, onElsewhere, openPack, onPackOpened }: Props) {
   const stock = useReceiptStock()
   const [own, setOwn] = useState<BelegeView>(only ?? view ?? 'eingang')
   useEffect(() => { if (view && !only) setOwn(view) }, [view, only])
@@ -255,7 +258,7 @@ function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings,
           recallAssessment={recall} onRecallDone={recallDone} onAmountCheck={checkInInbox} incoming={incoming} onIncomingDone={onIncomingDone} />
       </div>}
       {only !== 'eingang' && <div role={only ? undefined : 'tabpanel'} id="belege-ordner" aria-labelledby={only ? undefined : "belege-tab-ordner"} data-view="ordner" hidden={shown !== 'ordner'} tabIndex={only ? undefined : 0}>
-        <BelegeOrdner stock={stock} renderThumb={renderThumb} onOpenItem={onOpenItem} makeTenantFolder={makeTenantFolder}
+        <BelegeOrdner stock={stock} renderThumb={renderThumb} onOpenItem={onOpenItem} makeTenantFolder={makeTenantFolder} openPack={openPack} onPackOpened={onPackOpened}
           focusFile={focus?.view === 'ordner' ? focus.file : null} onFocusDone={focusDone}
           onShowInInbox={showInInbox} onShowAssessment={showAssessment} onAmountCheck={checkInFolder} />
       </div>}

@@ -90,7 +90,10 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   **Seit #802 zeigt die App die beiden Ansichten getrennt** (`only`): die Seite Belege nur den Eingang (ohne Reiter, auch
   nach einer gemerkten Ansicht „Ordner“), die Seite „Unterlagen“ den Ordner als Ansicht „Nach Kostenart“ (App.tsx setzt
   `<Belege only="ordner">` als `categoryView` ein; ohne Seitenkopf, Objekt und Jahr nennt `belege-context`). `belege:ordner`
-  führt dorthin (`splitTarget` ergibt `unterlagen`, App.tsx zählt `categoryJump`); ein Sprung zu einem Beleg, der in die
+  führt dorthin (`splitTarget` ergibt `unterlagen`, App.tsx setzt `categoryJump`, die Seite verbraucht ihn mit
+  `onCategoryJumpDone` wie `focus`); einmal geöffnet bleibt der Ordner eingehängt und wird nur verborgen, damit seine
+  Entwürfe den Wechsel der Ansicht überleben. „Mappe für die Abrechnung“ im Ordner eines Mietverhältnisses
+  (`onOpenPack`) wechselt in dessen Objekt und klappt die Belegmappe für Mieter auf (`openPack`/`onPackOpened`); ein Sprung zu einem Beleg, der in die
   andere Ansicht gehört, geht über `onElsewhere` an App.tsx (`toReceiptElsewhere`), „Auswertung zeigen“ wechselt erst in
   den Eingang. Ohne `only` (Seitentests) gilt das Folgende unverändert. Test: pages/unterlagenKostenart.test.tsx.
   Reiter „Eingang“ (mit Zahl der offenen Einträge) und „Ordner“ nach dem Tab-Muster (Pfeiltasten); beide Ansichten
@@ -151,7 +154,9 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   (`zipHref`), „+ Unterordner anlegen“ im Kartenkopf, „Notiz schreiben“, „Dateien ablegen“ (DocumentDrawer mit `place`
   und `files`: Rumpf aus `documentPlaceBody`, ein eigener Ordner mit `folderId`), die Liste `stacked` mit Nummer, Schloss
   statt „Löschen“ und „Verschieben nach …“ (409 `subjectChange` fragt, dann `?confirm=1`). Ansicht, Auswahl, Aufgeklapptes,
-  Suche und Sortierung je Sitzung (`mietfuchs.unterlagen`). Die Sichten „Nach Jahr“ und „Nach Art“ stehen quer über alle
+  Suche und Sortierung je Sitzung (`mietfuchs.unterlagen`). Der Baum setzt `aria-level`, `aria-posinset` und
+  `aria-setsize` (aus `treeRows`); unterhalb von `md` springt die Seite nach der Wahl zum Inhalt, dessen Titel den Fokus
+  bekommt. „Verschieben nach …“ eines Belegs nimmt das Objekt seiner Kostenposition (auch unter „Archivierte Objekte“). Die Sichten „Nach Jahr“ und „Nach Art“ stehen quer über alle
   Objekte, das Jahr trennt Dauerunterlagen, die im Jahr gelten (`validIn`). Beim Löschen von Mietverhältnis und Wohnung
   fragen die Stammdaten „Löschen, Dokumente behalten“ oder „Dokumente mitlöschen …“ (`documentsOnDelete` in
   tenancyModel.ts, zweite Rückfrage, `?documents=delete`). Tests: unterlagenView.test.ts, pages/Unterlagen.test.tsx.

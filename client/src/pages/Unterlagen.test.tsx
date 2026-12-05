@@ -2,6 +2,7 @@
 // Die Seite „Unterlagen“ (#802, Entwurf 2026-12-05 Abschnitte 5.3, 5.4): Pfadzeile, Ablage im gewählten Ordner, Tastatur
 // des Baums, „Als ZIP“, Suche mit Sprung, Liste als Karten am Handy, Schloss statt „Löschen“ und Löschen mit Rückfrage.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { UIProvider } from '../components/feedback'
 import type { ArchiveInput } from '../../../shared/archiveTree.ts'
@@ -85,6 +86,10 @@ test('Tastatur: Pfeil rechts klappt einen Ordner auf, Pfeil links wieder zu', as
   fireEvent.keyDown(house, { key: 'ArrowRight' })
   expect(house.getAttribute('aria-expanded')).toBe('true')
   expect(within(tree).getByText('EG links')).toBeTruthy()
+  // Durchsicht S3: Ebene, Stelle und Zahl der Geschwister
+  const unit = within(tree).getByText('EG links').closest('[role="treeitem"]') as HTMLElement
+  expect([unit.getAttribute('aria-level'), unit.getAttribute('aria-posinset'), unit.getAttribute('aria-setsize')]).toEqual(['2', '2', '2'])
+  expect([house.getAttribute('aria-posinset'), house.getAttribute('aria-setsize')]).toEqual(['1', '2'])
   fireEvent.keyDown(house, { key: 'ArrowLeft' })
   expect(house.getAttribute('aria-expanded')).toBe('false')
 })
@@ -121,4 +126,73 @@ test('„Bearbeiten“ öffnet das Fenster mit dem gespeicherten Stand und „Gi
   fireEvent.change(within(drawer).getByLabelText(/^Gilt bis/), { target: { value: '2030-12-31' } })
   fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
   await vi.waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toMatchObject({ permanent: true, validUntil: '2030-12-31' }))
+})
+
+// Durchsicht S1: Ein Sprung nach „Nach Kostenart“ gilt einmal. App.tsx hält ihn, bis die Seite ihn verbraucht hat; danach
+// öffnet ein neues Einhängen die zuletzt gewählte Ansicht.
+test('Sprung nach „Nach Kostenart“ wird verbraucht: nach Wechsel zu „Ordner“ bleibt es beim neuen Einhängen dabei', async () => {
+  let jump = true
+  const mount = () => render(<UIProvider><Unterlagen today="2026-12-05" categoryJump={jump} onCategoryJumpDone={() => { jump = false }} categoryView={<p>Register</p>} /></UIProvider>)
+  mount()
+  await screen.findByText('Register')
+  expect(jump).toBe(false)
+  fireEvent.change(screen.getByLabelText('Ansicht'), { target: { value: 'tree' } })
+  cleanup()
+  mount()
+  await screen.findByRole('navigation', { name: 'Pfad' })
+  expect((screen.getByLabelText('Ansicht') as HTMLSelectElement).value).toBe('tree')
+})
+
+// Durchsicht S2: Der Ordner der Belege hat eigene Entwürfe (Zuordnen, Betrag prüfen). Wer die Ansicht wechselt, verliert sie
+// nicht: Die Ansicht bleibt eingehängt und ist nur verborgen, wie früher der Reiter der Seite Belege.
+function Draft() {
+  const [text, setText] = useState('')
+  return <input aria-label="Entwurf" value={text} onChange={(e) => setText(e.target.value)} />
+}
+test('Wechsel aus „Nach Kostenart“ und zurück behält, was dort offen ist', async () => {
+  render(<UIProvider><Unterlagen today="2026-12-05" categoryView={<Draft />} /></UIProvider>)
+  fireEvent.change(await screen.findByLabelText('Ansicht'), { target: { value: 'category' } })
+  fireEvent.change(await screen.findByLabelText('Entwurf'), { target: { value: 'halb fertig' } })
+  fireEvent.change(screen.getByLabelText('Ansicht'), { target: { value: 'tree' } })
+  await screen.findByRole('navigation', { name: 'Pfad' })
+  expect(screen.queryByRole('region', { name: 'Belege nach Kostenart' })).toBeNull()
+  fireEvent.change(screen.getByLabelText('Ansicht'), { target: { value: 'category' } })
+  expect((await screen.findByLabelText('Entwurf') as HTMLInputElement).value).toBe('halb fertig')
+})
+
+// Durchsicht S5: Ein Beleg eines archivierten Objekts steht unter „Archivierte Objekte“; sein Objekt kommt aus der
+// Kostenposition, nicht aus dem obersten Knoten des Pfads (der dort keines hat).
+test('Verschieben eines Belegs unter „Archivierte Objekte“ bietet die eigenen Ordner seines Objekts an', async () => {
+  const archivedInput = (): ArchiveInput => {
+    const i = input()
+    return { ...i, properties: [{ ...i.properties[0], archivedOn: '2026-01-01' } as unknown as Property] }
+  }
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify(archivedInput()), { status: 200, headers: { 'content-type': 'application/json' } }))
+  sessionStorage.setItem(UNTERLAGEN_KEY, JSON.stringify({ ...EMPTY_UNTERLAGEN_STATE, selected: 'common:p1', expanded: ['archived', 'property:p1'] }))
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: /^Verschieben nach.*Stadtwerke/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Verschieben nach …' })
+  expect(within(drawer).getByRole('option', { name: /Streit Nebenkosten 2025/ })).toBeTruthy()
+})
+
+// Durchsicht S4: Am Handy steht der Inhalt unter dem Baum, weit unten; nach der Wahl springt die Seite dorthin.
+test('Am Handy führt die Wahl eines Ordners zum Inhalt: Titel der Karte hat den Fokus', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }))
+  const scrolled = vi.fn()
+  Element.prototype.scrollIntoView = scrolled
+  page()
+  const tree = await screen.findByRole('tree')
+  fireEvent.click(within(tree).getByText('EG links'))
+  const title = await screen.findByRole('heading', { level: 3, name: 'EG links' })
+  await vi.waitFor(() => expect(document.activeElement).toBe(title))
+  expect(scrolled).toHaveBeenCalled()
+})
+
+// Durchsicht S6: „Mappe für die Abrechnung“ im Ordner des Mietverhältnisses öffnet die Mappe seines Objekts (Entwurf 5.5).
+test('„Mappe für die Abrechnung“ meldet das Objekt des Mietverhältnisses', async () => {
+  const pack = vi.fn()
+  sessionStorage.setItem(UNTERLAGEN_KEY, JSON.stringify({ ...EMPTY_UNTERLAGEN_STATE, selected: 'tenancy:t1', expanded: ['property:p1', 'unit:u1'] }))
+  render(<UIProvider><Unterlagen today="2026-12-05" onOpenPack={pack} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Mappe für die Abrechnung' }))
+  expect(pack).toHaveBeenCalledWith('p1')
 })

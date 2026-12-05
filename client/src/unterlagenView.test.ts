@@ -132,3 +132,14 @@ test('ZIP-Adressen und gemerkter Zustand', () => {
   sessionStorage.setItem('mietfuchs.unterlagen', '{"view":"quatsch","expanded":"nein"}')
   expect(readUnterlagenState()).toEqual(EMPTY_UNTERLAGEN_STATE)
 })
+
+// Durchsicht S3: Vorleser nennen „2 von 3“ je Ebene; dafür trägt jede Zeile Größe und Stelle unter ihrem Elternknoten.
+test('Baum: Stelle und Zahl der Geschwister je Zeile', () => {
+  const rows = treeRows(tree(), new Set(['property:p1']))
+  const of = (id: string) => rows.find((r) => r.id === id) ?? expect.fail(id)
+  expect([of('property:p1').posInSet, of('property:p1').setSize]).toEqual([1, 2])
+  expect([of('archived').posInSet, of('archived').setSize]).toEqual([2, 2])
+  const kids = rows.filter((r) => r.parentId === 'property:p1')
+  expect(kids.map((r) => r.posInSet)).toEqual(kids.map((_, i) => i + 1))
+  expect(new Set(kids.map((r) => r.setSize))).toEqual(new Set([kids.length]))
+})

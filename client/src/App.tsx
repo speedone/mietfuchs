@@ -229,8 +229,12 @@ function Shell() {
   // Die Auswertung eines Belegs im Eingang zeigen („Auswertung zeigen“ im Ordner): überlebt wie `receiptFocus` den
   // Wechsel des Objekts, bei dem die Seite neu aufgestellt wird.
   const [assessmentFocus, setAssessmentFocus] = useState<string | null>(null)
-  // Ein Sprung in die Ansicht „Nach Kostenart“ der Unterlagen (#802, früher Ordner der Seite Belege); zählt die Sprünge
-  const [categoryJump, setCategoryJump] = useState(0)
+  // Ein Sprung in die Ansicht „Nach Kostenart“ der Unterlagen (#802, früher Ordner der Seite Belege); steht an, bis die
+  // Seite ihn verbraucht hat, wie `focus`. Dazu die Belegmappe für Mieter, die dort aufklappen soll (Entwurf 5.5).
+  const [categoryJump, setCategoryJump] = useState(false)
+  const categoryJumpDone = useCallback(() => setCategoryJump(false), [])
+  const [packJump, setPackJump] = useState(false)
+  const packJumpDone = useCallback(() => setPackJump(false), [])
   const [units, setUnits] = useState<Unit[]>([])
   // Zu welchem Objekt `units` gehört (#157): Bis die Wohnungen eines eben gewählten Objekts da
   // sind, stehen noch die des vorigen hier.
@@ -283,7 +287,7 @@ function Shell() {
     }
     if (view && t === 'belege') setBelegeView(view)
     // Der Ordner der Belege ist die Ansicht „Nach Kostenart“ der Unterlagen (#802)
-    if (t === 'unterlagen' && view === 'ordner') setCategoryJump((n) => n + 1)
+    if (t === 'unterlagen' && view === 'ordner') setCategoryJump(true)
     setTab(t, f, th)
     return true
   }, [tab, hasOpenForm, confirmLeave, setTab, setBelegeView])
@@ -356,6 +360,13 @@ function Shell() {
   // Ein Beleg, der auf die andere Seite gehört (#802: ohne Position in den Eingang, sonst in den Ordner der Unterlagen)
   const toReceiptElsewhere = (target: NavTarget, file: string) => {
     void navigate(target).then((done) => { setReceiptFocus(done ? file : null) })
+  }
+  // „Mappe für die Abrechnung“ im Ordner eines Mietverhältnisses: im Objekt des Mietverhältnisses (Umschalten fragt wie
+  // sonst nach), dann die Ansicht „Nach Kostenart“ mit aufgeklappter Belegmappe für Mieter
+  const openTenantPack = async (propertyId: string) => {
+    if (!(await goViaProperty(propertyId, 'unterlagen'))) return
+    setCategoryJump(true)
+    setPackJump(true)
   }
   const openReceipt = (file: string) => {
     void navigate('belege').then((done) => { if (done) setReceiptFocus(file) })
@@ -704,12 +715,13 @@ function Shell() {
         {tab === 'verlauf' && <Verlauf onReverted={reload} />}
         {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onInvoice={(start) => void openWorkInvoice(start)} />}
-        {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('belege:eingang')} onOpenItem={(item) => void openCostItem(item)} categoryJump={categoryJump}
+        {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('belege:eingang')} onOpenItem={(item) => void openCostItem(item)}
+          categoryJump={categoryJump} onCategoryJumpDone={categoryJumpDone} onOpenPack={(id) => void openTenantPack(id)}
           categoryView={(
             <Belege only="ordner" units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenItem={(item) => void openCostItem(item)}
               focusFile={receiptFocus} onOpenReceipt={openReceipt} onElsewhere={(_, file) => toReceiptElsewhere('belege:eingang', file)}
               onOpenAssessment={(file) => void navigate('belege:eingang').then((ok) => { if (ok) setAssessmentFocus(file) })}
-              onFocusDone={() => { setReceiptFocus(null); setAssessmentFocus(null) }} />
+              onFocusDone={() => { setReceiptFocus(null); setAssessmentFocus(null) }} openPack={packJump} onPackOpened={packJumpDone} />
           )} />}
         {tab === 'einstellungen' && settings && (
           <Einstellungen settings={settings} reload={reload} update={update} focus={focus} onFocusDone={clearFocus} onNavigate={(t) => void navigate(t)} onOpenRelocation={() => { setRelocationManual(true); window.scrollTo(0, 0) }} />

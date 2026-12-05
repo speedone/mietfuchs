@@ -133,7 +133,7 @@ async function shoot(browser, base) {
   await save('belegordner')
 
   // Die offene Auswertung im Eingang der Seite Belege: Ampel je Zeile, Vorschlag zum Verknüpfen, der Beleg daneben
-  await page.getByRole('tab', { name: /^Eingang/ }).click()
+  await go('Belege')
   const review = page.locator('[data-view="eingang"] .card', { hasText: 'bitte prüfen' }).first()
   await review.waitFor()
   // Die Rechnung gehört zur Position, die schon aus dem Vorjahr dasteht: verknüpfen statt doppelt

@@ -74,16 +74,18 @@ export function nodePath(tree: readonly ArchiveNode[], id: string): ArchiveNode[
 
 // ---------- Tastatur (W3C „treeview“) ----------
 
-export type TreeRow = { id: string; level: number; parentId: string | null; hasChildren: boolean; node: ArchiveNode }
+// `posInSet`/`setSize`: Stelle und Zahl der Geschwister unter demselben Elternknoten (aria-posinset/-setsize; in einem
+// flachen Baum rechnet der Vorleser sie nicht selbst).
+export type TreeRow = { id: string; level: number; parentId: string | null; hasChildren: boolean; posInSet: number; setSize: number; node: ArchiveNode }
 
 // Die sichtbaren Zeilen: alles unter aufgeklappten Knoten.
 export function treeRows(tree: readonly ArchiveNode[], expanded: ReadonlySet<string>): TreeRow[] {
   const out: TreeRow[] = []
-  const walk = (n: ArchiveNode, level: number, parentId: string | null): void => {
-    out.push({ id: n.id, level, parentId, hasChildren: n.children.length > 0, node: n })
-    if (expanded.has(n.id)) n.children.forEach((c) => walk(c, level + 1, n.id))
+  const walk = (n: ArchiveNode, level: number, parentId: string | null, posInSet: number, setSize: number): void => {
+    out.push({ id: n.id, level, parentId, hasChildren: n.children.length > 0, posInSet, setSize, node: n })
+    if (expanded.has(n.id)) n.children.forEach((c, i) => walk(c, level + 1, n.id, i + 1, n.children.length))
   }
-  tree.forEach((n) => walk(n, 1, null))
+  tree.forEach((n, i) => walk(n, 1, null, i + 1, tree.length))
   return out
 }
 

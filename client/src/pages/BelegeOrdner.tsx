@@ -83,7 +83,7 @@ function packPeriod(rules: PeriodRules, year: number): BillingPeriod {
   return periodsBetween(rules, `${year}-01-01`, `${year}-12-31`).find((p) => p.from.startsWith(`${year}-`)) ?? periodContaining(rules, `${year}-01-01`)
 }
 
-function FolderPacks({ propertyId, propertyName, year, chosen, rules, uploads, costItems, make }: {
+function FolderPacks({ propertyId, propertyName, year, chosen, rules, uploads, costItems, make, openNow = false, onOpened }: {
   propertyId: string
   propertyName: string
   year: number
@@ -93,8 +93,20 @@ function FolderPacks({ propertyId, propertyName, year, chosen, rules, uploads, c
   uploads: UploadInfo[]
   costItems: CostItem[]
   make: (plan: TenantFolderPlan, meta: FolderMeta) => Promise<string[] | void>
+  openNow?: boolean
+  onOpened?: () => void
 }) {
   const [open, setOpen] = useState(false)
+  const details = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const d = details.current
+    if (!openNow || !d) return
+    d.open = true
+    setOpen(true)
+    d.scrollIntoView?.({ block: 'start' })
+    d.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true })
+    onOpened?.()
+  }, [openNow, onOpened])
   const [settlement, setSettlement] = useState<Settlement | null>(null)
   // Die Teile je Rechnung über alle Zeiträume (#455): Ein Teil ohne eigenen Beleg bekommt den seiner Rechnung.
   const parts = useMemo(() => partsBySource(costItems), [costItems])
@@ -149,7 +161,7 @@ function FolderPacks({ propertyId, propertyName, year, chosen, rules, uploads, c
         <a className="btn" href={withProperty(`/api/receipts/tax/${year}`, propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>
         <span className="muted">Alle Belege des Jahres nach den Gruppen der Anlage V, auch die nicht umlagefähigen, mit einer Übersicht.</span>
       </div>
-      <details onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <details ref={details} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
         <summary>📎 Belegmappe für Mieter · {label} (PDF)</summary>
         <p className="muted">
           Für die Belegeinsicht: die Belege der umgelegten Positionen in der Reihenfolge der Abrechnung, mit einem Deckblatt
@@ -212,9 +224,12 @@ type Props = {
   onShowAssessment?: (file: string) => void
   // Ob „Betrag prüfen“ dieser Ansicht offen ist, mit der Position (für den Hinweis in der anderen Ansicht)
   onAmountCheck?: (item: CostItem | null) => void
+  // Die Belegmappe für Mieter aufklappen und fokussieren (Unterlagen, „Mappe für die Abrechnung“); danach `onPackOpened`
+  openPack?: boolean
+  onPackOpened?: () => void
 }
 
-export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onOpenItem, focusFile, onFocusDone, onShowInInbox, makeTenantFolder = downloadTenantFolder, onShowAssessment, onAmountCheck }: Props) {
+export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onOpenItem, focusFile, onFocusDone, onShowInInbox, makeTenantFolder = downloadTenantFolder, onShowAssessment, onAmountCheck, openPack = false, onPackOpened }: Props) {
   const { year: currentYear, calendar, key: periodKeyNow, period: periodNow, label: periodLabelNow } = usePeriod()
   const { property, properties } = useProperty()
   const { uploads, costItems, loadedOnce } = stock
@@ -473,6 +488,8 @@ export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onO
           uploads={uploads}
           costItems={costItems}
           make={makeTenantFolder}
+          openNow={openPack}
+          onOpened={onPackOpened}
         />
       )}
 
