@@ -104,13 +104,14 @@ test('Anleitungen: jeder Sprung zeigt auf eine Seite der Navigation, und jede An
   }
 })
 
-test('Anleitungen: Rechtliches nur mit Norm, und jede Norm nennt Paragraf oder Aktenzeichen', () => {
+test('Anleitungen: Rechtliches nur mit Norm, und jede Norm nennt Paragraf, Artikel oder Aktenzeichen', () => {
   let withNorm = 0
   for (const id of ids) {
     for (const c of GUIDES[id].caveats) {
       if (c.norm === undefined) continue
       withNorm++
-      assert.match(c.norm, /§|IX R \d+\/\d+|VIII ZR \d+\/\d+/, `${id}: Norm ohne Paragraf: ${c.norm}`)
+      // Verordnungen der EU zählen nach Artikeln (Art. 17 DSGVO), nicht nach Paragrafen.
+      assert.match(c.norm, /§|Art\. \d+ |IX R \d+\/\d+|VIII ZR \d+\/\d+/, `${id}: Norm ohne Paragraf oder Artikel: ${c.norm}`)
     }
     // Kein Paragraf im Fließtext ohne Normangabe daneben: Wer ein Gesetz zitiert, nennt es.
     for (const c of GUIDES[id].caveats) {
