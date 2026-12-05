@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import { api, errorText } from '../api'
 import {
-  INTERVAL_HINTS, asksDueMonth, asksOptimization, dutySettingsBody, dutySettingsFormOf, intervalRule, type DutySettingsField,
+  asksDueMonth, asksOptimization, dutySettingsBody, dutySettingsFormOf, intervalHint, type DutySettingsField,
 } from '../dutyForm'
 import { dutyBasis } from '../dutyView'
 import { withProperty } from '../property'
@@ -47,7 +47,7 @@ export default function DutySettingsDrawer({ propertyId, item, today, onSaved, o
   const errors = useFormError<DutySettingsField>()
   const saving = useSaving()
   const toast = useToast()
-  const rule = intervalRule(item)
+  const hint = intervalHint(item)
 
   async function submit() {
     const result = dutySettingsBody(form, item, today)
@@ -78,8 +78,8 @@ export default function DutySettingsDrawer({ propertyId, item, today, onSaved, o
         <Field label="Zuletzt erledigt am" width="s" {...errors.field('lastDoneOn')} hint="Daraus rechnet Mietfuchs den nächsten Termin.">
           <input type="date" value={form.lastDoneOn} max={today} onChange={(e) => setForm({ ...form, lastDoneOn: e.target.value })} />
         </Field>
-        {rule && (
-          <Field label="Eigener Abstand in Monaten" width="s" {...errors.field('intervalMonths')} hint={INTERVAL_HINTS[rule]}>
+        {hint !== null && (
+          <Field label="Eigener Abstand in Monaten" width="s" {...errors.field('intervalMonths')} hint={hint}>
             <input inputMode="numeric" value={form.intervalMonths} placeholder={item.setting?.intervalMonths == null && item.intervalMonths !== null ? String(item.intervalMonths) : undefined}
               onChange={(e) => setForm({ ...form, intervalMonths: e.target.value })} />
           </Field>

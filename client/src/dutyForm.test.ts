@@ -2,7 +2,7 @@
 // die Pflicht sie kennt, und die Auswahlfelder enthalten den gespeicherten Wert.
 import { expect, test } from 'vitest'
 import {
-  dutySettingsBody, dutySettingsFormOf, intervalRule, reminderBody, reminderFormOf, reminderPlaceOptions, repeatOptions,
+  dutySettingsBody, dutySettingsFormOf, intervalHint, intervalRule, reminderBody, reminderFormOf, reminderPlaceOptions, repeatOptions,
 } from './dutyForm'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import type { CustomReminder, Equipment, Unit } from '../../shared/types.ts'
@@ -18,8 +18,16 @@ const item = (over: Partial<DutyListItem> = {}): DutyListItem => ({
 test('eigener Abstand: frei bei einer Empfehlung, nur kürzer bei einer Frist, sonst kein Feld', () => {
   expect(intervalRule(item({ rank: 'recommended' }))).toBe('free')
   expect(intervalRule(item())).toBe('shorter')
-  expect(intervalRule(item({ rank: 'dutyNoInterval' }))).toBeNull()
   expect(intervalRule(item({ rank: 'info', intervalMonths: null }))).toBeNull()
+})
+
+// Durchsicht S2: Bei einer Pflicht ohne festen Abstand ist der Abstand eine Herstellerangabe; die Angabe am Gerät geht vor,
+// wo sie kürzer ist (practice.heating-service-months). Der Server nimmt ihn frei an, das Fenster bietet das Feld an.
+test('eigener Abstand: frei bei einer Pflicht ohne festen Abstand, mit Satz zur Angabe am Gerät', () => {
+  const service = item({ dutyKey: 'heating.maintenance', rank: 'dutyNoInterval', intervalMonths: 12 })
+  expect(intervalRule(service)).toBe('free')
+  expect(intervalHint(service)).toBe('Leer lassen für den üblichen Abstand. Nennt der Hersteller für dieses Gerät einen kürzeren, tragen Sie ihn hier ein.')
+  expect(intervalHint(item({ rank: 'recommended' }))).toBe('Leer lassen für den empfohlenen Abstand.')
 })
 
 test('Einstellung: die gespeicherte Zeile füllt das Formular, ganz geschickt, Fälligkeitsmonat nur beim Aufzug', () => {

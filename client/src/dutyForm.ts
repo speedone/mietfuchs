@@ -35,10 +35,11 @@ const has = (list: readonly DutyKey[], key: string): boolean => list.some((k) =>
 export const asksDueMonth = (item: Pick<DutyListItem, 'dutyKey'>): boolean => has(DUTY_KEYS_WITH_DUE_MONTH, item.dutyKey)
 export const asksOptimization = (item: Pick<DutyListItem, 'dutyKey'>): boolean => has(DUTY_KEYS_WITH_OPTIMIZATION, item.dutyKey)
 
-// Ein eigener Abstand nur, wo `dutiesOf` ihn rechnet: bei einer Empfehlung frei, bei einer gesetzlichen Frist nur
-// kürzer; eine Pflicht ohne Abstand oder eine Information hat keinen.
+// Ein eigener Abstand nur, wo `dutiesOf` ihn rechnet: bei einer Empfehlung und einer Pflicht ohne festen Abstand frei
+// (dort ist der Abstand eine Herstellerangabe, die Angabe am Gerät geht vor, Durchsicht S2), bei einer gesetzlichen Frist
+// nur kürzer; eine Information hat keinen.
 export function intervalRule(item: Pick<DutyListItem, 'rank' | 'intervalMonths' | 'setting'>): 'free' | 'shorter' | null {
-  if (item.rank === 'recommended') return 'free'
+  if (item.rank === 'recommended' || item.rank === 'dutyNoInterval') return 'free'
   if (item.rank === 'due' && (item.intervalMonths !== null || item.setting?.intervalMonths != null)) return 'shorter'
   return null
 }
@@ -47,6 +48,14 @@ export const INTERVAL_HINTS = {
   free: 'Leer lassen für den empfohlenen Abstand.',
   shorter: 'Bei einer gesetzlichen Frist nur kürzer als die Frist. Leer lassen für die gesetzliche Frist.',
 } as const
+
+// Der Satz am Feld „Eigener Abstand“; `null` ohne Feld.
+export function intervalHint(item: Pick<DutyListItem, 'rank' | 'intervalMonths' | 'setting'>): string | null {
+  const rule = intervalRule(item)
+  if (rule === null) return null
+  if (item.rank === 'dutyNoInterval') return 'Leer lassen für den üblichen Abstand. Nennt der Hersteller für dieses Gerät einen kürzeren, tragen Sie ihn hier ein.'
+  return INTERVAL_HINTS[rule]
+}
 
 export function dutySettingsFormOf(item: DutyListItem): DutySettingsForm {
   const s = item.setting
