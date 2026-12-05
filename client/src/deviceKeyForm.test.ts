@@ -3,6 +3,7 @@
 import { expect, test } from 'vitest'
 import type { Equipment, Tenancy, Unit } from './types'
 import { calendarPeriod, calendarYearPeriod } from '../../shared/period.ts'
+import { DEVICE_KEY_KINDS } from '../../shared/deviceKey.ts'
 import { EMPTY_ITEM_FORM, aiKeyOptions, buildCostItemBody, costKeyOptions, itemToForm, type ItemForm } from './costForm'
 import { costDeviceKinds, deviceAgreementOf, deviceKindOptions, withDeviceAgreement, withKeyAgreed } from './deviceKeyForm'
 
@@ -39,9 +40,11 @@ test('Art der Geräte: die gespeicherte steht immer in der Auswahl, ohne Geräte
     { value: 'smokeAlarm', label: 'Rauchwarnmelder' }, { value: 'windows', label: 'Fenster' },
   ])
   expect(deviceKindOptions(['windows'], 'smokeAlarm')).toEqual([
-    { value: 'windows', label: 'Fenster' }, { value: 'smokeAlarm', label: 'Rauchwarnmelder (keine Geräte eingetragen)' },
+    { value: 'windows', label: 'Fenster' }, { value: 'smokeAlarm', label: 'Rauchwarnmelder (keine Geräte)' },
   ])
-  for (const o of deviceKindOptions(['smokeAlarm', 'gasHeater', 'hotWater'], 'flooring')) expect(o.label.length).toBeLessThanOrEqual(42)
+  // Durchsicht K5: auch mit Zusatz höchstens rund 30 Zeichen, sonst schneidet das Feld ab; am längsten ist
+  // „Warmwasserbereiter (keine Geräte)“ mit 33.
+  for (const k of DEVICE_KEY_KINDS) for (const o of deviceKindOptions([], k)) expect(o.label.length, o.label).toBeLessThanOrEqual(33)
 })
 
 test('Vereinbarung: ohne Liste „Nein oder weiß nicht“, alle Mieter „Ja, bei allen“, sonst „Bei einzelnen“', () => {

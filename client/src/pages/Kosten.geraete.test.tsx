@@ -95,7 +95,7 @@ test('Gespeicherte Art ohne Geräte: angezeigt wie gespeichert, mit Zusatz; gese
   await waitFor(() => expect(select(/Umlageschlüssel/i).value).toBe('devices'))
   const kind = select(/Art der Geräte/)
   expect(kind.value).toBe('smokeAlarm')
-  expect(kind.options[kind.selectedIndex]?.text).toBe('Rauchwarnmelder (keine Geräte eingetragen)')
+  expect(kind.options[kind.selectedIndex]?.text).toBe('Rauchwarnmelder (keine Geräte)')
   expect([...kind.options].map((o) => o.value)).toEqual(['windows', 'smokeAlarm'])
   expect((screen.getByLabelText('Ja, bei allen') as HTMLInputElement).checked).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }))

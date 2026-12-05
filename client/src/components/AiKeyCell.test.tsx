@@ -28,12 +28,20 @@ test('Ohne Geräte kein Schlüssel nach Geräten; mit einer Art ist sie beim Wä
   expect(last.allocation).toMatchObject({ key: 'devices', deviceKind: 'smokeAlarm' })
 })
 
+test('Mehrere Arten: die Auswahl beginnt mit „Bitte wählen“ wie im Kostenformular (Durchsicht K5)', () => {
+  render(<Harness initial={row()} kinds={['smokeAlarm', 'windows']} />)
+  fireEvent.change(select('Umlageschlüssel'), { target: { value: 'devices' } })
+  const kind = select('Art der Geräte')
+  expect(kind.value).toBe('')
+  expect(kind.options[kind.selectedIndex]?.text).toBe('Bitte wählen')
+})
+
 test('Gemerkte Art ohne Geräte: angezeigt wie gemerkt, mit Zusatz', () => {
   const allocation = { key: 'devices' as const, meterType: null, directUnitId: null, customShares: null, participantUnitIds: null, externalBasis: null, deviceKind: 'windows' as const }
   render(<Harness initial={row({ key: 'devices', allocation })} kinds={['smokeAlarm']} />)
   const kind = select('Art der Geräte')
   expect(kind.value).toBe('windows')
-  expect(kind.options[kind.selectedIndex]?.text).toBe('Fenster (keine Geräte eingetragen)')
+  expect(kind.options[kind.selectedIndex]?.text).toBe('Fenster (keine Geräte)')
   fireEvent.change(kind, { target: { value: 'smokeAlarm' } })
   expect(last.allocation?.deviceKind).toBe('smokeAlarm')
 })

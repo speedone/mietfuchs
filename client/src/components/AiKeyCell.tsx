@@ -59,7 +59,7 @@ export default function AiKeyCell({ position: p, units, meterTypes = [], deviceK
           const kind = deviceKindOptions(deviceKinds, a?.deviceKind ?? '').find((o) => o.value === e.target.value)?.value ?? null
           onChange({ allocation: a ? { ...a, deviceKind: kind ?? undefined } : deviceAllocation(kind) })
         }}>
-          {!a?.deviceKind && <option value="">Art wählen</option>}
+          {!a?.deviceKind && <option value="">Bitte wählen</option>}
           {deviceKindOptions(deviceKinds, a?.deviceKind ?? '').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       )}

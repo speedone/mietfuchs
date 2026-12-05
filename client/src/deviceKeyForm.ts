@@ -14,7 +14,7 @@ export function costDeviceKinds(equipment: readonly Equipment[]): EquipmentKind[
   return DEVICE_KEY_KINDS.filter((k) => equipment.some((e) => e.kind === k && countsForDeviceKey(e)))
 }
 
-export const NO_DEVICES_SUFFIX = ' (keine Geräte eingetragen)'
+export const NO_DEVICES_SUFFIX = ' (keine Geräte)'
 
 // Die Auswahl „Art der Geräte“: die Arten des Objekts und die gespeicherte, damit angezeigt wird, was gespeichert ist.
 // Hat die gespeicherte keine Geräte mehr, sagt es ihr Eintrag.
