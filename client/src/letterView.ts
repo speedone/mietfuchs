@@ -1,5 +1,7 @@
 // Anschreiben und Ergebniskasten der gedruckten Abrechnung (#415), ohne DOM prüfbar. Gerechnet wird
 // hier nichts: Die Texte setzt der Server ein (shared/letter.ts), die Zahlen stammen aus der Abrechnung.
+import { isVatInvoice } from '../../shared/letter.ts'
+import { chargeOf } from '../../shared/vat.ts'
 import type { LetterBlock, LetterTemplates, Property, Settings, Settlement, Statement, StatementLetter, Tenancy } from './types'
 import { chooseLetterBlocks, lettersOf, renderLetterText, statementBlocks } from '../../shared/letter.ts'
 import { undistributedItems, type Undistributed } from './undistributed'
@@ -81,7 +83,8 @@ export type ResultRow = { label: string, value: string, strong?: boolean }
 // Der Zeitraum steht seit dem Kopf der Aufstellung (`statementHeadRows`) dort und nicht noch einmal im Kasten.
 export function resultRows(st: Statement, paymentDeadlineDays: number | null | undefined, undistributed: Undistributed | null = null): ResultRow[] {
   const rows: ResultRow[] = [
-    { label: 'Ihre Kosten', value: fmtEuro(st.totalShareCents) },
+    // #316 (S1-6b): bei einer Rechnung mit Umsatzsteuer die Kosten samt Steuer (`charge.costsCents`), sonst wie bisher.
+    isVatInvoice(st) ? { label: 'Ihre Kosten (mit Umsatzsteuer)', value: fmtEuro(chargeOf(st).costsCents) } : { label: 'Ihre Kosten', value: fmtEuro(st.totalShareCents) },
     { label: 'Ihre Vorauszahlungen', value: fmtEuro(st.prepaymentCents) },
   ]
   // #760: Mit nicht verteilten Kosten kein Guthaben und keine Zahlungsfrist, sondern der vorläufige Stand.
@@ -178,6 +181,14 @@ export function statementHeadRows(st: Statement, letter: StatementLetter | null,
   rows.push({ label: 'Abrechnungszeitraum', value: whole ? `${span(ctx.period.from, ctx.period.to)} (${days})` : span(ctx.period.from, ctx.period.to) })
   if (!whole) rows.push({ label: 'Ihr Nutzungszeitraum', value: `${span(st.periodStart, st.periodEnd)} (${days})` })
   if (ctx.persons) rows.push({ label: 'Personen', value: ctx.persons })
+  // #316 (S1-6b): Kopf der Rechnung (§ 14 Abs. 4 Nr. 2 und 4 UStG): Nummer, sobald ausgestellt, und Steuernummer bzw.
+  // USt-IdNr. des Vermieters, aus dem Anschreiben (abgeschlossen eingefroren). Ohne Umsatzsteuer nichts.
+  if (isVatInvoice(st)) {
+    const number = (letter?.values.Rechnungsnummer ?? '').trim()
+    const tax = (letter?.values.SteuernummerVermieter ?? '').trim()
+    if (number) rows.push({ label: 'Rechnung Nr.', value: number })
+    if (tax) rows.push({ label: 'Steuernummer', value: tax })
+  }
   return rows
 }
 

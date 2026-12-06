@@ -83,3 +83,13 @@ describe('Grund ohne Zahlungs-QR-Code (#624, Durchsicht Befund 2)', () => {
     expect(QR_REASON_ACCOUNT).toBe('(braucht Vermieter und gültige IBAN aus dem EWR)')
   })
 })
+
+// #316, S1-6b: Mit Rechnungsnummer steht sie vorn im Zweck (gekürzt wird hinten); der Betrag bleibt die Nachzahlung brutto.
+test('USt: QR-Zweck mit Rechnungsnummer, Betrag brutto', () => {
+  const l = letterWith()
+  const withNumber: StatementLetter = { ...l, values: { ...l.values, Rechnungsnummer: 'LW-2025-B-0001' } }
+  const qr = paymentQrOf(withNumber, -107100, PRINT, true)
+  expect(qr?.purpose).toBe('Rechnung Nr. LW-2025-B-0001, Erika Mustermann, EG links, Nebenkostenabrechnung 2025')
+  expect(qr?.payload.split('\n')[7]).toBe('EUR1071.00')
+  expect(paymentQrOf(l, -4000, PRINT, true)?.purpose).toBe('Erika Mustermann, EG links, Nebenkostenabrechnung 2025')
+})

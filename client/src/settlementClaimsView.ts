@@ -47,7 +47,9 @@ const paidLine = (c: SettlementClaim): string | null => {
   const part = (sign: number, word: string): string | null => {
     const list = c.payments.filter((p) => Math.sign(p.cents) === sign)
     const cents = Math.abs(list.reduce((a, p) => a + p.cents, 0))
-    return cents === 0 ? null : `${word} ${fmtEuro(cents)} (${list.map((p) => fmtDate(p.date)).join(', ')})`
+    // #316, S1-6b (Plan E16): je Zahlung „davon … Umsatzsteuer“ mit ihrem Datum, nur bei einem Posten mit Steuer.
+    const when = (p: SettlementClaim['payments'][number]): string => p.vatCents === undefined || p.vatCents === 0 ? fmtDate(p.date) : `${fmtDate(p.date)}, davon ${fmtEuro(Math.abs(p.vatCents))} Umsatzsteuer`
+    return cents === 0 ? null : `${word} ${fmtEuro(cents)} (${list.map(when).join(list.some((p) => (p.vatCents ?? 0) !== 0) ? '; ' : ', ')})`
   }
   const parts = [part(1, 'gezahlt'), part(-1, 'erstattet oder verrechnet')].filter((x): x is string => x !== null)
   return parts.length === 0 ? null : parts.join(', ')
@@ -58,6 +60,9 @@ const paidLine = (c: SettlementClaim): string | null => {
 export const offsetText = (offset: number, payout: number): string => payout === 0
   ? 'Der Betrag gleicht sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.'
   : `${fmtEuro(offset)} davon gleichen sich mit dem Rückstand im Mietkonto aus; auszuzahlen bleiben ${fmtEuro(payout)}, solange der Rückstand besteht.`
+
+// #316, S1-6b: die Steuer im Ergebnis eines Postens mit Umsatzsteuer; ohne sie leer.
+const vatPart = (c: Pick<SettlementClaim, 'dueVatCents'>): string => c.dueVatCents === undefined || c.dueVatCents === 0 ? '' : `, darin ${fmtEuro(Math.abs(c.dueVatCents))} Umsatzsteuer`
 
 export function claimView(c: SettlementClaim): ClaimView {
   // #790: Was die Abrechnung an gezahlten Vorauszahlungen nicht anrechnet, gehört zum Posten, nicht zu den Zahlungen.
@@ -80,7 +85,7 @@ export function claimView(c: SettlementClaim): ClaimView {
   return {
     kind: credit ? 'credit' : 'backPayment',
     // Ergebnis 0 mit nachgezahlten Vorauszahlungen: Der Posten besteht nur aus ihnen; „Nachzahlung 0,00 €“ läse sich falsch.
-    result: c.dueCents === 0 && later > 0 ? 'Ergebnis ausgeglichen' : `${c.dueCents < 0 ? 'Guthaben' : 'Nachzahlung'} ${fmtEuro(Math.abs(c.dueCents))}`,
+    result: c.dueCents === 0 && later > 0 ? 'Ergebnis ausgeglichen' : `${c.dueCents < 0 ? 'Guthaben' : 'Nachzahlung'} ${fmtEuro(Math.abs(c.dueCents))}${vatPart(c)}`,
     paid,
     ...(later > 0 ? { later: `Gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet: ${fmtEuro(later)}; sie stehen dem Mieter zu` } : {}),
     ...(offset > 0 ? { offset: offsetText(offset, payout) } : {}),

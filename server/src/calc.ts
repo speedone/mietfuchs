@@ -12282,6 +12282,17 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // der Anteil (Leser nehmen `chargeOf`).
     const vatTenancy = scope === 'all' ? partTenancies.find((x) => x.id === st.tenancyId) : undefined
     if (vatTenancy && (vatTenancy.vatMonths?.length ?? 0) > 0) st.charge = statementCharge(st, vatTenancy)
+    // Rechenweg (#316, S1-6b): An jeder Zeile eines Mieters mit Umsatzsteuer stehen die enthaltene Steuer seines Anteils und
+    // der Anteil netto, wie die Rechnung sie druckt. Nicht bei Wohnungsmietern (ihr Rechenweg bleibt wie bisher).
+    if (st.charge && st.charge.byRate.length > 0) {
+      for (const row of st.rows) {
+        if (row.inputVatCents === undefined || row.shareCents === 0) continue
+        const of = itemById.get(row.costItemId)?.inputVatCents
+        row.steps = [...(row.steps ?? []),
+          { label: 'darin Umsatzsteuer', value: `${fmtCents(row.inputVatCents)}${of == null ? '' : ` (von ${fmtCents(of)} auf der Rechnung, im Verhältnis Ihres Anteils)`}` },
+          { label: 'Ihr Anteil netto', value: fmtCents(row.shareCents - row.inputVatCents) }]
+      }
+    }
     st.balanceCents = st.prepaymentCents - (st.charge?.costsCents ?? st.totalShareCents) // >0 Guthaben, <0 Nachzahlung
     // Stelle 13 (Spezifikation 5.8 Nr. 3): Der Vorschlag steht in der Art der Staffel im Monat nach dem Zeitraum. Führt sie
     // die Beträge netto (bestätigter Umstieg, „zuzüglich Umsatzsteuer“), zählt je Zeile der Anteil ohne die enthaltene

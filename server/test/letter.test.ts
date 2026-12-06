@@ -704,3 +704,94 @@ test('#316: Anpassung bei Gewerbe nach Ihrem Vertrag statt § 560 Abs. 4 BGB, Wo
   assert.match(lettersOf(withKind('wohnung'), base).t1?.texts.adjustSuggestion ?? '', /gemäß § 560 Abs\. 4 BGB/)
   assert.match(lettersOf(withKind(), base).t1?.texts.adjustSuggestion ?? '', /gemäß § 560 Abs\. 4 BGB/)
 })
+
+// ---------- Umsatzsteuer: Anschreiben und Rechnung (#316, S1-6b) ----------
+import { computeSettlement } from '../src/calc.ts'
+import { snapshotOf } from '../src/snapshot.ts'
+import { caseC, caseCOption, VAT_CASE_YEAR, type OptionVariant } from '../testing/vatCases.ts'
+import { invoiceFooter, invoiceLines, invoiceMark, invoiceSummary, isVatInvoice } from '../../shared/letter.ts'
+
+const vatLetters = (o: OptionVariant = {}, option = true, taxNumber: string | null = '12/345/67890') => {
+  const src = option ? caseCOption(o) : caseC({ option: false })
+  const s = computeSettlement(snapshotOf(src, VAT_CASE_YEAR))
+  const letters = lettersOf(s, {
+    settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30, taxNumber }, property: null,
+    tenancies: src.tenancies.map((t) => ({ id: t.id, end: t.end, prepayments: t.prepayments, correspondenceAddress: '' })),
+    installation: {}, propertyTexts: {}, own: {}, asOf: '2026-03-01',
+  })
+  return { s, letters }
+}
+const stOf = (s: ReturnType<typeof computeSettlement>, id: string) => s.statements.find((st) => st.tenancyId === id) ?? assert.fail(`${id} fehlt`)
+
+test('USt: Anschreiben Laden C1: Kosten 2.737,00 €, Ergebnis netto 100,00 € und Steuer 19,00 €, Steuernummer', () => {
+  const l = vatLetters().letters['t-laden'] ?? assert.fail('kein Anschreiben')
+  assert.equal(plain(l.values.Kosten), '2.737,00 €')
+  assert.equal(plain(l.values.Betrag), '119,00 €')
+  assert.equal(plain(l.values.ErgebnisNetto), '100,00 €')
+  assert.equal(plain(l.values.ErgebnisUmsatzsteuer), '19,00 €')
+  assert.equal(l.values.SteuernummerVermieter, '12/345/67890')
+  assert.equal(l.values.Rechnungsnummer, '', 'vor S1-7 gibt es keine Rechnungsnummer')
+})
+
+test('USt: Vorschlag netto (adjustment.basis net) steht im Brief mit „zuzüglich Umsatzsteuer“', () => {
+  const l = vatLetters().letters['t-laden'] ?? assert.fail('kein Anschreiben')
+  assert.equal(l.adjustment.basis, 'net')
+  assert.equal(plain(l.values.VorauszahlungNeu), '192,00 € zuzüglich Umsatzsteuer')
+  assert.match(plain(l.texts.adjustSuggestion), /auf 192,00 € zuzüglich Umsatzsteuer angepasst/)
+})
+
+test('USt: Vorschlag brutto bei nicht vereinbartem Zuschlag ohne Zusatz', () => {
+  const vat = [{ from: '2020-01', treatment: 'opted' as const, onTop: 'no' as const, amountsBasis: 'gross' as const, optedAreaM2: null, endReason: null, consentOn: null }]
+  const l = vatLetters({ vat }).letters['t-laden'] ?? assert.fail('kein Anschreiben')
+  assert.equal(plain(l.values.VorauszahlungNeu), '209,00 €')
+})
+
+test('USt: Wohnungsmieter W1 im Objekt mit Laden: Werte wie ohne Umsatzsteuer, neue Platzhalter leer', () => {
+  const withShop = vatLetters().letters['t-w1'] ?? assert.fail('kein Anschreiben')
+  const without = vatLetters({}, false).letters['t-w1'] ?? assert.fail('kein Anschreiben')
+  assert.deepEqual(withShop.texts, without.texts)
+  for (const f of ['Rechnungsnummer', 'ErgebnisNetto', 'ErgebnisUmsatzsteuer', 'SteuernummerVermieter'] as const) assert.equal(withShop.values[f], '', f)
+  assert.equal(plain(withShop.values.Kosten), plain(euro(stOf(vatLetters().s, 't-w1').totalShareCents)))
+})
+
+test('USt: Druck Laden C1: Rechnung mit Summe netto, Steuer 19 % auf 2.300,00, brutto, Vorauszahlungen netto, Steuer, brutto', () => {
+  const st = stOf(vatLetters().s, 't-laden')
+  assert.equal(isVatInvoice(st), true)
+  assert.deepEqual(invoiceSummary(st).map((r) => [plain(r.label), r.cents]), [
+    ['Summe netto', 230000],
+    ['Umsatzsteuer 19 % auf 2.300,00 €', 43700],
+    ['Summe brutto', 273700],
+    ['Vorauszahlungen netto', 240000],
+    ['Umsatzsteuer auf die Vorauszahlungen', 45600],
+    ['Vorauszahlungen brutto', 285600],
+    ['Guthaben netto', 10000],
+    ['Umsatzsteuer im Guthaben', 1900],
+    ['Guthaben brutto', 11900],
+  ])
+  const lines = invoiceLines(st)
+  assert.equal(lines.reduce((a, l) => a + l.grossCents, 0), st.totalShareCents)
+  assert.equal(lines.reduce((a, l) => a + l.vatCents, 0), 20400)
+  for (const l of lines) assert.equal(l.grossCents - l.vatCents, l.netCents)
+})
+
+test('USt: C1b zieht nur „bereits gezahlt 2.856,00 €“ ab, ohne Steuer der Vorauszahlungen, Ergebnis nur brutto', () => {
+  const st = stOf(vatLetters({ invoiced: false }).s, 't-laden')
+  assert.deepEqual(invoiceSummary(st).map((r) => [plain(r.label), r.cents]).slice(3), [['bereits gezahlt', 285600], ['Guthaben', 11900]])
+})
+
+test('USt: offene Abrechnung druckt „Entwurf, keine Rechnung“; Fußsatz erst mit Rechnungsnummer, wörtlich', () => {
+  const st = stOf(vatLetters().s, 't-laden')
+  assert.equal(invoiceMark(st, false), 'Entwurf, keine Rechnung')
+  assert.equal(invoiceMark(st, true), null)
+  assert.equal(invoiceFooter(st, true), '')
+  const issued = { ...st, invoice: { number: 'LW-2025-B-0001', kind: 'B' as const, issuedAt: '2026-03-01', corrects: null, eInvoiceFile: 'x.xml' } }
+  assert.equal(invoiceFooter(issued, true), 'Diese Abrechnung ist eine Rechnung. Die maßgebliche Fassung ist die E-Rechnung Nr. LW-2025-B-0001.')
+  assert.equal(invoiceFooter(issued, false), 'Diese Abrechnung ist eine Rechnung im Sinne des § 14 UStG.')
+})
+
+test('USt: Wohnungsmieter drucken wie heute: keine Rechnung, kein Vermerk', () => {
+  const st = stOf(vatLetters().s, 't-w1')
+  assert.equal(isVatInvoice(st), false)
+  assert.equal(invoiceMark(st, false), null)
+  assert.deepEqual(invoiceSummary(st), [])
+})

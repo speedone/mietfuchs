@@ -1326,3 +1326,32 @@ for (const [button, choice] of [['Bei vereinbarten bleiben', 'agreed'], ['Gezahl
     expect(bodies[1]).toEqual({ prepaymentChoice: { token: 'vz-1', choices: { t1: choice } } })
   })
 }
+
+// #316, S1-6b: Die Aufstellung eines Mieters mit Umsatzsteuer ist eine Rechnung: je Position darin Steuer und netto, unten
+// Summe netto, Steuer je Satz, brutto, Vorauszahlungen und Ergebnis; offen mit „Entwurf, keine Rechnung“. Wohnungen wie bisher.
+test('USt: Laden druckt die Rechnung mit Summe netto, 19 % auf 2.300,00 und Guthaben 119,00; offen als Entwurf', async () => {
+  const shop: Statement = {
+    ...STATEMENT, tenancyId: 't-laden', tenantName: 'Laden GmbH', unitName: 'Laden',
+    rows: [{ costItemId: 'k1', category: 'Grundsteuer', description: 'Grundsteuer', totalCents: 250400, keyLabel: 'Wohnfläche', shareCents: 250400, inputVatCents: 20400 }],
+    totalShareCents: 250400, prepaymentCents: 285600, prepaymentOverridden: false, balanceCents: 11900,
+    charge: {
+      costsCents: 273700, netCents: 230000, exemptCents: 0, outputVatCents: 43700, assignedInputVatCents: 20400, byRate: [{ rate: 19, included: false, netCents: 230000, vatCents: 43700 }],
+      prepayment: { grossCents: 285600, netCents: 240000, vatCents: 45600, invoiced: true, openGrossCents: 0, openVatCents: 0 },
+      balance: { grossCents: 11900, netCents: 10000, vatCents: 1900 },
+    },
+  }
+  settlement = { ...settlement, statements: [shop, STATEMENT] }
+  show()
+  const plainText = (s: string | null | undefined) => (s ?? '').replace(/[  ]/g, ' ')
+  const vatLine = await screen.findByText(/Umsatzsteuer 19 % auf 2.300,00/, {}, SLOW)
+  expect(plainText(vatLine.closest('tr')?.textContent)).toContain('437,00 €')
+  const sheet = vatLine.closest('.card.statement') as HTMLElement
+  expect(plainText(sheet.textContent)).toContain('Guthaben brutto119,00 €')
+  expect(sheet.textContent).toContain('Entwurf, keine Rechnung')
+  expect(sheet.querySelectorAll('th').length).toBeGreaterThan(0)
+  expect([...sheet.querySelectorAll('thead th')].map((th) => th.textContent)).toContain('darin Umsatzsteuer')
+  // Die Wohnung daneben: keine Spalte der Umsatzsteuer, kein Vermerk.
+  const flat = [...document.querySelectorAll('.card.statement')].find((el) => el.textContent?.includes('Meier')) as HTMLElement
+  expect([...flat.querySelectorAll('thead th')].map((th) => th.textContent)).not.toContain('darin Umsatzsteuer')
+  expect(flat.textContent).not.toContain('Entwurf, keine Rechnung')
+})

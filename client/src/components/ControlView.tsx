@@ -8,6 +8,7 @@ import type { Settlement } from '../types'
 import Card from './Card'
 import { NoticeBox } from './Notice'
 import Table from './Table'
+import { softBreak } from '../softBreak'
 
 const cell = (cents: number) => (cents === 0 ? '–' : fmtEuro(cents))
 
@@ -105,6 +106,39 @@ export default function ControlView({ data, embedded = false }: { data: Pick<Set
                 )}
               </tfoot>
             </Table>
+            {/* #316 (S1-6b, Stelle 25): je Mieter mit Umsatzsteuer Anteil, darin Steuer und netto je Position, dazu die
+                Rechnung, wie sie gedruckt wird. Ohne solche Mieter fehlt der Abschnitt. */}
+            {view.vat.map((t) => (
+              <Table key={t.tenancyId} aria-label={`Umsatzsteuer: ${t.name}`}>
+                <caption>{`Umsatzsteuer: ${t.name} · ${t.unit}`}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Position</th>
+                    <th scope="col" className="num">Anteil</th>
+                    <th scope="col" className="num">darin Umsatzsteuer</th>
+                    <th scope="col" className="num">netto</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {t.lines.map((l, i) => (
+                    <tr key={i}>
+                      <td>{softBreak(l.label)}</td>
+                      <td className="num">{fmtEuro(l.grossCents)}</td>
+                      <td className="num">{fmtEuro(l.vatCents)}</td>
+                      <td className="num">{fmtEuro(l.netCents)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  {t.summary.map((r) => (
+                    <tr key={r.label}>
+                      <th scope="row" colSpan={3}>{r.label}</th>
+                      <td className="num">{fmtEuro(r.cents)}</td>
+                    </tr>
+                  ))}
+                </tfoot>
+              </Table>
+            ))}
           </>
         )}
       </details>

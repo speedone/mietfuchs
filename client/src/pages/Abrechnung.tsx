@@ -62,7 +62,7 @@ import { co2Block } from '../co2View'
 import { categoryLabelOf } from '../../../shared/includesWater.ts'
 import { calendarPeriod } from '../../../shared/period.ts'
 import { CREDIT_MOVED_OUT_PAGE_TEXT } from '../letterForm'
-import { adjustFromFor, creditTextUnused, mergeLetterTexts, printsLetter, renderLetterText } from '../../../shared/letter.ts'
+import { adjustFromFor, creditTextUnused, mergeLetterTexts, printsLetter, renderLetterText, invoiceFooter, invoiceMark, invoiceSummary, isVatInvoice } from '../../../shared/letter.ts'
 import Card from '../components/Card'
 import TenantOverviewEntry, { TenantOverviewLauncher } from '../components/TenantOverviewEntry'
 import ControlView from '../components/ControlView'
@@ -1112,6 +1112,13 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                 <div className="v">{fmtEuro(kpi?.landlordCents ?? 0)}</div>
                 <div className="l">Vermieteranteil</div>
               </div>
+              {/* #316 (S1-6b): nur, wenn ein Mieter Umsatzsteuer trägt; sie kommt zu „auf Mieter umgelegt“ hinzu. */}
+              {kpi?.vatCents !== undefined && (
+                <div className="kpi">
+                  <div className="v">{fmtEuro(kpi.vatCents)}</div>
+                  <div className="l">Umsatzsteuer berechnet</div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1280,6 +1287,9 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             const { st, letterDate, draftMark, undistributed, legacy, tenancy, stFiles, groups, letter, attachmentCount, paragraphs, paymentDays, showLetter, footerText, head, subject, underTable, footnote, addressState, paymentQr } = v
             // Auf dem Bildschirm steht nur die Abrechnung der Vorschau; gedruckt werden sie alle bzw. die gewählte.
             const hidden = preview?.st.tenancyId !== st.tenancyId
+            // #316 (S1-6b): die Aufstellung eines Mieters mit Umsatzsteuer ist eine Rechnung (zwei Spalten mehr, Zusammenfassung).
+            // Mit nicht verteilten Kosten (vorläufig, #760) steht die Aufstellung wie bisher ohne Ergebnis.
+            const vatInvoice = !legacy && !undistributed && isVatInvoice(st)
             return (
             <div key={st.tenancyId} className={`card statement ${printId === st.tenancyId ? 'print-target' : ''}${design.paper ? ' paper-print' : ''}${hidden ? ' statement-hidden' : ''}`} style={design.margins ? paperVars(design.margins) : undefined}>
               {addressState && (
@@ -1337,6 +1347,9 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                       ))}
                     </dl>
                   )}
+                  {/* #316 (S1-6b): offen ist die Abrechnung eines Mieters mit Umsatzsteuer keine Rechnung (die Nummer entsteht
+                      beim Abschluss); der Vermerk steht auch im Druck. */}
+                  {invoiceMark(st, isClosed) && <p><strong>{invoiceMark(st, isClosed)}</strong></p>}
                   {heatingOnlyNote(st) && <p>{heatingOnlyNote(st)}</p>}
                   {recommendedDeadlineText(st) && <p className="muted no-print">{recommendedDeadlineText(st)}</p>}
                   {st.prepaymentNote && <p className="muted">{st.prepaymentNote}</p>}
@@ -1364,13 +1377,15 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                       <th className="num">{totalColumnLabel(st.rows)}</th>
                       <th>Verteilung</th>
                       <th className="num">Ihr Anteil</th>
+                      {vatInvoice && <th className="num">darin Umsatzsteuer</th>}
+                      {vatInvoice && <th className="num">netto</th>}
                     </tr>
                   </thead>
                   <tbody>
                     {groups.map((g) => (
                       <Fragment key={g.category}>
                         {g.rows.map((r) => (
-                          <CalcSteps key={r.costItemId} row={r} colSpan={4} open={showSteps}>
+                          <CalcSteps key={r.costItemId} row={r} colSpan={vatInvoice ? 6 : 4} open={showSteps}>
                             {(toggle) => (
                               <tr>
                                 <td>
@@ -1387,6 +1402,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                                   {toggle}
                                 </td>
                                 <td className="num">{fmtEuro(r.shareCents)}</td>
+                                {vatInvoice && <td className="num">{fmtEuro(r.inputVatCents ?? 0)}</td>}
+                                {vatInvoice && <td className="num">{fmtEuro(r.shareCents - (r.inputVatCents ?? 0))}</td>}
                               </tr>
                             )}
                           </CalcSteps>
@@ -1397,6 +1414,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                             <td className="num">{fmtEuro(g.rows.reduce((a, r) => a + r.totalCents, 0))}</td>
                             <td />
                             <td className="num">{fmtEuro(g.rows.reduce((a, r) => a + r.shareCents, 0))}</td>
+                            {vatInvoice && <td className="num">{fmtEuro(g.rows.reduce((a, r) => a + (r.inputVatCents ?? 0), 0))}</td>}
+                            {vatInvoice && <td className="num">{fmtEuro(g.rows.reduce((a, r) => a + r.shareCents - (r.inputVatCents ?? 0), 0))}</td>}
                           </tr>
                         )}
                       </Fragment>
@@ -1406,9 +1425,19 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                     <tr>
                       <td colSpan={3}>{totalLabel(st)}</td>
                       <td className="num">{fmtEuro(st.totalShareCents)}</td>
+                      {vatInvoice && <td className="num">{fmtEuro(st.rows.reduce((a, r) => a + (r.inputVatCents ?? 0), 0))}</td>}
+                      {vatInvoice && <td className="num">{fmtEuro(st.rows.reduce((a, r) => a + r.shareCents - (r.inputVatCents ?? 0), 0))}</td>}
                     </tr>
-                    <tr>
-                      <td colSpan={3} style={{ fontWeight: 400 }}>
+                    {/* #316 (S1-6b): die Abrechnung als Rechnung (Spezifikation Abschnitt 4): netto, Steuer je Satz, brutto,
+                        Vorauszahlungen und Ergebnis aus `charge`, statt der Zeilen darunter. */}
+                    {vatInvoice && invoiceSummary(st).map((line) => (
+                      <tr key={line.label}>
+                        <td colSpan={5} style={line.strong ? undefined : { fontWeight: 400 }}>{line.label}</td>
+                        <td className="num" style={line.strong ? undefined : { fontWeight: 400 }}>{fmtEuro(line.cents)}</td>
+                      </tr>
+                    ))}
+                    <tr className={vatInvoice ? 'no-print' : undefined}>
+                      <td colSpan={vatInvoice ? 5 : 3} style={{ fontWeight: 400 }}>
                         {prepaymentLabel(st)}
                         {/* Ein Vermerk für den Vermieter, nicht für den Mieter (#142): nur am Bildschirm. */}
                         {st.prepaymentOverridden && <span className="muted no-print"> (manuell angepasst)</span>}
@@ -1450,15 +1479,15 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                           )}
                         </span>}
                       </td>
-                      <td className="num" style={{ fontWeight: 400 }}>− {fmtEuro(st.prepaymentCents)}</td>
+                      <td className="num" style={{ fontWeight: 400 }}>{vatInvoice ? null : `− ${fmtEuro(st.prepaymentCents)}`}</td>
                     </tr>
-                    {prepaymentSplit(st).map((line) => (
+                    {!vatInvoice && prepaymentSplit(st).map((line) => (
                       <tr key={line.label}>
                         <td colSpan={3} className="muted">{line.label}</td>
                         <td className="num muted">{fmtEuro(line.cents)}</td>
                       </tr>
                     ))}
-                    <tr>
+                    {!vatInvoice && <tr>
                       <td colSpan={3}>
                         {balanceLabel(st.balanceCents, legacy, undistributed)}
                       </td>
@@ -1472,10 +1501,12 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                           <span className="saldo">{fmtEuro(Math.abs(st.balanceCents))}</span>
                         )}
                       </td>
-                    </tr>
+                    </tr>}
                   </tfoot>
                 </Table>
               )}
+              {/* #316 (S1-6b): Fußsatz der Rechnung, wörtlich aus Abschnitt 4; erst mit Rechnungsnummer (ab S1-7). */}
+              {invoiceFooter(st, st.invoice?.eInvoiceFile != null) && <p className="statement-letter-text">{invoiceFooter(st, st.invoice?.eInvoiceFile != null)}</p>}
               {/* Der Ausweis nach § 7 Abs. 3 CO2KostAufG (Heizung PR 6) wird mitgedruckt. */}
               {/* Heizung PR 10: der Ausweis der eigenen Heizkostenabrechnung, vor dem CO₂-Block. */}
               {(data?.heating ?? []).map((h) => (h.self ? <SelfHeatingBlock key={`self:${h.plantId}:${h.period}`} self={h.self} tenancyId={st.tenancyId} plantName={h.plantName} /> : null))}

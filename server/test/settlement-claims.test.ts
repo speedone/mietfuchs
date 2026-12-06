@@ -369,3 +369,44 @@ test('#790 achte Durchsicht: Ausgleich als Anzeige, Auszahlung von Hand mindert 
   assert.deepEqual(payout(46000), [[-2000, 2000]])
   assert.deepEqual(payout(48000), [[0, undefined]])
 })
+
+// ---------- Umsatzsteuer (#316, S1-6b, Plan E16) ----------
+// Der offene Rest kommt aus `chargeOf(...).balance.grossCents` (= `balanceCents`, I4a); „davon Umsatzsteuer“ teilt die
+// Steuer des Saldos (`charge.balance.vatCents`) im Verhältnis auf jede Zahlung, mit deren Datum. Fall C5: Nachzahlung
+// 1.071,00 €, darin 171,00 € Umsatzsteuer.
+const c5Stand = (balanceVatCents: number | null) => ({
+  statements: [{ tenancyId: 't1', balanceCents: -107100, ...(balanceVatCents === null ? {} : { charge: { balance: { grossCents: -107100, netCents: -107100 - balanceVatCents, vatCents: balanceVatCents } } }) }],
+})
+const c5View = (payments: Payment[], balanceVatCents: number | null = -17100) => settlementClaimsView({
+  properties: [{ id: 'h', periodRules: { startMonth: 1, changes: [] } }],
+  heatingPlants: [],
+  closedSettlements: [{ propertyId: 'h', period: periodKey('2025-01'), closedAt: '2026-02-10T08:00:00.000Z', sentAt: '2026-02-15', settlement: c5Stand(balanceVatCents) }],
+  closedHeatingSettlements: [],
+  payments,
+  tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Laden GmbH', end: null }],
+  units: [{ id: 'u1', name: 'Laden', propertyId: 'h' }],
+}, 'h')
+
+test('USt: offener Rest C5 1.071,00, darin 171,00 Umsatzsteuer; Teilzahlung 500,00 trägt 79,83', () => {
+  const [open] = c5View([]).claims
+  assert.equal(open?.openCents, 107100)
+  assert.equal(open?.dueVatCents, 17100)
+  assert.equal(open?.openVatCents, 17100)
+  const [paid] = c5View([pay('a', '2026-03-05', 50000)]).claims
+  assert.deepEqual(paid?.payments, [{ paymentId: 'a', date: '2026-03-05', cents: 50000, vatCents: 7983 }])
+  assert.equal(paid?.openCents, 57100)
+  assert.equal(paid?.openVatCents, 17100 - 7983)
+})
+
+test('USt: Steuer der Nachzahlung hängt am Zahlungstag, je Zahlung mit deren Datum; Summe = Steuer des Saldos', () => {
+  const [c] = c5View([pay('a', '2026-03-05', 50000), pay('b', '2027-01-10', 57100)]).claims
+  assert.deepEqual(c?.payments.map((p) => [p.date, p.cents, p.vatCents]), [['2026-03-05', 50000, 7983], ['2027-01-10', 57100, 9117]])
+  assert.equal(c?.openVatCents, 0)
+})
+
+test('USt: ohne Steuer im Stand (Wohnung, alter Abschluss) keine Felder der Umsatzsteuer, Posten wie bisher', () => {
+  const [c] = c5View([pay('a', '2026-03-05', 50000)], null).claims
+  assert.equal(c?.dueVatCents, undefined)
+  assert.equal(c?.openVatCents, undefined)
+  assert.deepEqual(c?.payments, [{ paymentId: 'a', date: '2026-03-05', cents: 50000 }])
+})

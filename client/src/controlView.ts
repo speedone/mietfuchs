@@ -6,6 +6,8 @@
 import { landlordReasonLabel } from './landlordReasons'
 import { resultText } from './settlementOverview'
 import type { LandlordReason, Settlement, SettlementRow } from './types'
+import { invoiceLines, invoiceSummary, isVatInvoice } from '../../shared/letter.ts'
+import { chargeOf } from '../../shared/vat.ts'
 
 export type ControlTenant = {
   tenancyId: string
@@ -13,7 +15,7 @@ export type ControlTenant = {
   unit: string
   /** Summe der Zeilen der Abrechnung (Positionen und Zeilen ohne Position). */
   rowsCents: number
-  /** Die Gesamtkosten laut Abrechnung. */
+  /** Die Gesamtkosten laut Abrechnung; bei einem Mieter mit Umsatzsteuer samt Steuer (`charge.costsCents`, #316). */
   costCents: number
   prepaymentCents: number
   balanceCents: number
@@ -47,8 +49,13 @@ export type ControlExtra = {
   sumCents: number
 }
 
+// #316 (S1-6b, Spezifikation Stelle 25): je Mieter mit Umsatzsteuer die Liste der Umsatzsteuer, wie die Rechnung sie druckt.
+export type ControlVat = { tenancyId: string; name: string; unit: string; lines: ReturnType<typeof invoiceLines>; summary: ReturnType<typeof invoiceSummary> }
+
 export type ControlView = {
   tenants: ControlTenant[]
+  /** Nur Mieter mit Umsatzsteuer; leer ohne sie. */
+  vat: ControlVat[]
   landlordColumns: ControlColumn[]
   items: ControlLine[]
   extras: ControlExtra[]
@@ -68,7 +75,7 @@ export function controlView(data: Pick<Settlement, 'statements' | 'landlord'>): 
   const tenants: ControlTenant[] = data.statements.map((st) => {
     const rowsCents = st.rows.reduce((a, r) => a + r.shareCents, 0)
     return {
-      tenancyId: st.tenancyId, name: st.tenantName, unit: st.unitName, rowsCents, costCents: st.totalShareCents,
+      tenancyId: st.tenancyId, name: st.tenantName, unit: st.unitName, rowsCents, costCents: chargeOf(st).costsCents,
       prepaymentCents: st.prepaymentCents, balanceCents: st.balanceCents, result: resultText(st.balanceCents), rowsDifferenceCents: rowsCents - st.totalShareCents,
     }
   })
@@ -127,7 +134,8 @@ export function controlView(data: Pick<Settlement, 'statements' | 'landlord'>): 
 
   const extrasSumCents = sum(extraLines.map((x) => x.sumCents))
   return {
-    tenants, landlordColumns, items: lines, extras: extraLines, extrasSumCents, legacy,
+    tenants, landlordColumns,
+    vat: data.statements.filter(isVatInvoice).map((st) => ({ tenancyId: st.tenancyId, name: st.tenantName, unit: st.unitName, lines: invoiceLines(st), summary: invoiceSummary(st) })), items: lines, extras: extraLines, extrasSumCents, legacy,
     hasDifference: extrasSumCents !== 0 || lines.some((l) => l.differenceCents !== 0) || tenants.some((t) => t.rowsDifferenceCents !== 0),
   }
 }

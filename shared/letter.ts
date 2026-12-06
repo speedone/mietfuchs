@@ -6,7 +6,7 @@
 // Die Vorlagen sind bewusst ohne Logik: Ein Baustein ist Text mit Platzhaltern wie `{Betrag}`, mehr
 // nicht. Welcher Baustein erscheint (Guthaben oder Nachzahlung, Anpassung oder keine), entscheidet
 // Mietfuchs in `chooseLetterBlocks`. Beträge und Daten formatiert Mietfuchs.
-import type { CostItem, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
+import type { CostItem, Statement, StatementCharge, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
 import { euro } from './costItem.ts'
 import { formatIban } from './iban.ts'
 import { effectiveLandlord, footerLine, recipientLines, returnLine } from './landlord.ts'
@@ -71,6 +71,12 @@ export const LETTER_FIELDS: readonly LetterFieldInfo[] = [
   { id: 'Aufteilung', label: 'Satz zu den Teilen für Heizung und übrige Nebenkosten, leer ohne getrennte Vorauszahlung', example: 'Davon entfallen 125,00 € auf Heizung und Warmwasser (bisher 120,00 €) und 167,00 € auf die übrigen Nebenkosten (bisher 180,00 €).', only: ['adjustSuggestion', 'adjustCustom'] },
   { id: 'AnzahlBelege', label: 'Zahl der beigefügten Belege', example: '3 Belege', only: ['attachments'] },
   { id: 'Datum', label: 'Datum des Briefs', example: '15.03.2026' },
+  // #316 (S1-6b): nur bei einem Mieter mit Umsatzsteuer gefüllt, sonst leer (wie {Konto} ohne IBAN). Die Nummer entsteht mit
+  // dem Abschluss, die Steuernummer kommt vom Objekt, sonst aus den Einstellungen.
+  { id: 'Rechnungsnummer', label: 'Nummer der Rechnung, leer ohne Umsatzsteuer oder vor dem Abschluss', example: 'LW-2026-B-0001' },
+  { id: 'SteuernummerVermieter', label: 'Ihre Steuernummer oder USt-IdNr., leer ohne Umsatzsteuer', example: '12/345/67890' },
+  { id: 'ErgebnisNetto', label: 'Nachzahlung oder Guthaben netto, leer ohne Umsatzsteuer', example: '100,00 €' },
+  { id: 'ErgebnisUmsatzsteuer', label: 'Umsatzsteuer in der Nachzahlung oder im Guthaben, leer ohne Umsatzsteuer', example: '19,00 €' },
 ]
 export const LETTER_FIELD_IDS: readonly LetterField[] = LETTER_FIELDS.map((f) => f.id)
 const isField = (x: string): x is LetterField => (LETTER_FIELD_IDS as readonly string[]).includes(x)
@@ -80,7 +86,8 @@ export const RENDER_FIELDS: readonly LetterField[] = ['Datum', 'AnzahlBelege']
 export const fieldsFor = (b: LetterBlock): LetterFieldInfo[] => LETTER_FIELDS.filter((f) => !f.only || f.only.includes(b))
 // `Aufteilung` (#704) ist im Beispiel leer: Der Satz steht nur bei getrennter Vorauszahlung im Brief, und die Vorschau der
 // Vorlage zeigte ihn sonst jedem (Durchsicht von Teil 2, K5).
-export const SAMPLE_LETTER_VALUES = { ...Object.fromEntries(LETTER_FIELDS.map((f) => [f.id, f.example])), Aufteilung: '' } as Record<LetterField, string>
+// Die Angaben zur Umsatzsteuer (#316) sind im Beispiel ebenso leer: Die meisten Vermieter haben keine.
+export const SAMPLE_LETTER_VALUES = { ...Object.fromEntries(LETTER_FIELDS.map((f) => [f.id, f.example])), Aufteilung: '', Rechnungsnummer: '', SteuernummerVermieter: '', ErgebnisNetto: '', ErgebnisUmsatzsteuer: '' } as Record<LetterField, string>
 
 // Die Vorgaben von Mietfuchs, gesiezt. Wo es den Satz schon vor #415 unter der Aufstellung gab, ist
 // er wortgleich übernommen (Zahlung, Frist und Konto, Erstattung, § 560 Abs. 4 BGB, Belegeinsicht);
@@ -230,6 +237,14 @@ export type LetterFacts = {
   secondPrepaymentCoversWater?: boolean
   // Die Anrede beim Mietverhältnis (Teil 2); leer heißt „Guten Tag {Name},“.
   salutation?: string
+  // #316 (S1-6b): Was der Mieter trägt (`Statement.charge`), nur bei einem Mieter mit Umsatzsteuer. Dann nennt `{Kosten}`
+  // die Kosten samt Umsatzsteuer, `{ErgebnisNetto}`/`{ErgebnisUmsatzsteuer}` das Ergebnis getrennt.
+  charge?: StatementCharge
+  // Die Staffel der Vorauszahlung ist netto geführt (`Statement.prepaymentBasis 'net'`): Neue und bisherige Beträge stehen
+  // mit „zuzüglich Umsatzsteuer“.
+  netBasis?: boolean
+  invoiceNumber?: string
+  taxNumber?: string
 }
 
 // Die Anrede im Brief (Teil 2): die beim Mietverhältnis eingetragene, sonst wie bisher „Guten Tag {Name},“.
@@ -251,13 +266,16 @@ export function splitSentence(newCents: number, heatingCents: number, beforeCent
 export function letterValues(f: LetterFacts, newCents: number | null, from: string | null = null, heatingCents: number | null = null): Omit<Record<LetterField, string>, 'Datum' | 'AnzahlBelege'> {
   const iban = f.iban.trim() === '' ? '' : formatIban(f.iban)
   const landlord = f.landlordName.trim()
+  // #316 (S1-6b): bei netto geführter Staffel ist jeder Betrag der Vorauszahlung netto; der Brief sagt es am Betrag.
+  const monthly = (cents: number): string => f.netBasis === true ? `${euro(cents)} zuzüglich Umsatzsteuer` : euro(cents)
+  const vat = f.charge !== undefined && f.charge.byRate.length > 0 ? f.charge : null
   return {
     Name: f.tenantName,
     Wohnung: f.unitName,
     Objekt: f.propertyName,
     Abrechnung: f.title,
     Zeitraum: `${fmtDate(f.periodStart)} – ${fmtDate(f.periodEnd)}`,
-    Kosten: euro(f.totalShareCents),
+    Kosten: euro(f.charge?.costsCents ?? f.totalShareCents),
     Vorauszahlungen: euro(f.prepaymentCents),
     Betrag: euro(Math.abs(f.balanceCents)),
     // Wie vorher unter der Aufstellung: ohne Angabe 30 Tage.
@@ -267,11 +285,15 @@ export function letterValues(f: LetterFacts, newCents: number | null, from: stri
     Vermieter: landlord,
     Anrede: salutationOf(f.tenantName, f.salutation),
     Vorauszahlungsart: f.prepaymentKind,
-    VorauszahlungBisher: f.prepaymentBeforeCents === null ? '' : euro(f.prepaymentBeforeCents),
-    VorauszahlungNeu: newCents === null ? '' : euro(newCents),
+    VorauszahlungBisher: f.prepaymentBeforeCents === null ? '' : monthly(f.prepaymentBeforeCents),
+    VorauszahlungNeu: newCents === null ? '' : monthly(newCents),
     Grundlage: f.basis,
     AnpassungAb: from === null ? '' : monthName(from),
     Aufteilung: newCents === null || heatingCents === null ? '' : splitSentence(newCents, heatingCents, f.prepaymentBeforeCents, f.heatingBeforeCents ?? null, f.secondPrepaymentCoversWater === true),
+    Rechnungsnummer: vat === null ? '' : f.invoiceNumber ?? '',
+    SteuernummerVermieter: vat === null ? '' : (f.taxNumber ?? '').trim(),
+    ErgebnisNetto: vat === null ? '' : euro(Math.abs(vat.balance.netCents)),
+    ErgebnisUmsatzsteuer: vat === null ? '' : euro(Math.abs(vat.balance.vatCents)),
   }
 }
 
@@ -460,7 +482,7 @@ export function parseLetterAdjustment(input: unknown, coversWater = false): Lett
 }
 
 export type LetterSource = {
-  settings: Pick<Settings, 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'printAdjustSuggestion' | 'landlordAddress' | 'landlordContact'>
+  settings: Pick<Settings, 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'printAdjustSuggestion' | 'landlordAddress' | 'landlordContact' | 'taxNumber' | 'vatId'>
   property: Property | null
   // `tenantName`, `start`, `unitId` (#691): ob ein Ausgezogener im selben Objekt weiter wohnt (`endedBy`); fehlen sie, gilt
   // allein das Ende
@@ -640,6 +662,13 @@ function commercialTexts(texts: Record<LetterBlock, string>, kind: UnitKind | nu
   if (!isNonResidential(kind)) return texts
   return { ...texts, adjustSuggestion: texts.adjustSuggestion.replace(ADJUST_NORM, 'nach Ihrem Vertrag'), adjustCustom: texts.adjustCustom.replace(ADJUST_NORM, 'nach Ihrem Vertrag') }
 }
+// Steuernummer oder USt-IdNr. des Vermieters für die Rechnung (#316): am Objekt abweichend, sonst die der Einstellungen;
+// die Steuernummer vor der USt-IdNr. (§ 14 Abs. 4 Nr. 2 UStG nennt beide als gleichwertig).
+function vatIdentOf(src: Pick<LetterSource, 'settings' | 'property'>): string {
+  const pick = (x: string | null | undefined): string => (x ?? '').trim()
+  return pick(src.property?.taxNumber) || pick(src.property?.vatId) || pick(src.settings.taxNumber) || pick(src.settings.vatId)
+}
+
 export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heatingPeriods' | 'scope' | 'daysInYear' | 'suggestionWithoutHeating' | 'separateHeating'>, src: LetterSource, conflicts?: TakenConflict[]): Record<string, StatementLetter> {
   const landlord = effectiveLandlord(src.property, src.settings)
   const title = settlementTitle(s)
@@ -682,6 +711,9 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
         ...(st.secondPrepaymentCoversWater === true ? { secondPrepaymentCoversWater: true } : {}),
         basis: suggestionBasis(st, s.daysInYear),
         salutation: tenancy?.letterSalutation ?? '',
+        ...(st.charge === undefined ? {} : { charge: st.charge, taxNumber: vatIdentOf(src) }),
+        ...(st.prepaymentBasis === 'net' ? { netBasis: true } : {}),
+        ...(st.invoice ? { invoiceNumber: st.invoice.number } : {}),
       },
     })
     return built
@@ -729,4 +761,74 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
     }
   }
   return out
+}
+
+// ---------- Die Abrechnung als Rechnung (#316, S1-6b; Spezifikation Abschnitt 4 „Was wo steht“, 6.1) ----------
+
+// Ist die Abrechnung dieses Mieters eine Rechnung mit Umsatzsteuer? Nur mit `charge` und mindestens einem steuerpflichtigen
+// Monat (`byRate` nicht leer). Ein Mieter, dessen Monate alle steuerfrei sind (Rückfall, Ende der Option), und jeder
+// Wohnungsmieter druckt wie bisher.
+export const isVatInvoice = (st: Pick<Statement, 'charge'>): boolean => (st.charge?.byRate.length ?? 0) > 0
+
+// Je Position Anteil brutto, darin Steuer, netto (6.1 Nr. 2, 3): die Zeilen, wie die Abrechnung sie verteilt hat. Die
+// Summe netto der Zeilen ist bei voller Steuerpflicht genau `charge.netCents`; bei steuerfreien Monaten teilt `charge` erst
+// danach (E24), die Zusammenfassung nennt den steuerfreien Teil dann eigens.
+export function invoiceLines(st: Pick<Statement, 'rows'>): { label: string; grossCents: number; vatCents: number; netCents: number }[] {
+  return st.rows.filter((r) => r.shareCents !== 0).map((r) => {
+    const vatCents = r.inputVatCents ?? 0
+    return { label: r.description && r.description !== r.category ? `${r.category}: ${r.description}` : r.category, grossCents: r.shareCents, vatCents, netCents: r.shareCents - vatCents }
+  })
+}
+
+const pct = (rate: number): string => `${String(rate).replace('.', ',')} %`
+
+// Die Zusammenfassung unter der Tabelle (Abschnitt 4): Summe netto, steuerfrei nach § 4 Nr. 12 UStG (bei Wechsel oder
+// Rückfall), Umsatzsteuer je Satz, Summe brutto; Vorauszahlungen netto, Steuer, brutto, wenn über sie Rechnungen bestehen
+// (`prepayment.invoiced`, § 14 Abs. 5 Satz 2 UStG), sonst nur „bereits gezahlt“ brutto (C1b); Ergebnis netto, Steuer,
+// brutto bzw. nur brutto. Abgesetzt ist nur das Vereinnahmte (E22); offene Vorauszahlungen stehen als eigene Zeile, das
+// Ergebnis ist dann der Betrag der Rechnung (`costsCents − prepayment.grossCents`). Ohne Rechnung leer.
+export function invoiceSummary(st: Pick<Statement, 'charge'>): { label: string; cents: number; strong?: boolean }[] {
+  const c = st.charge
+  if (c === undefined || c.byRate.length === 0) return []
+  const out: { label: string; cents: number; strong?: boolean }[] = [{ label: 'Summe netto', cents: c.netCents }]
+  if (c.exemptCents !== 0) out.push({ label: 'steuerfrei nach § 4 Nr. 12 UStG', cents: c.exemptCents })
+  for (const r of c.byRate) {
+    out.push(r.included
+      ? { label: `darin Umsatzsteuer ${pct(r.rate)} aus ${euro(r.netCents + r.vatCents)}`, cents: r.vatCents }
+      : { label: `Umsatzsteuer ${pct(r.rate)} auf ${euro(r.netCents)}`, cents: r.vatCents })
+  }
+  out.push({ label: 'Summe brutto', cents: c.costsCents, strong: true })
+  const p = c.prepayment
+  if (p.invoiced) {
+    out.push({ label: 'Vorauszahlungen netto', cents: p.netCents }, { label: 'Umsatzsteuer auf die Vorauszahlungen', cents: p.vatCents }, { label: 'Vorauszahlungen brutto', cents: p.grossCents })
+  } else {
+    out.push({ label: 'bereits gezahlt', cents: p.grossCents })
+  }
+  if (p.openGrossCents !== 0) out.push({ label: 'Vorauszahlungen, noch nicht gezahlt (nicht abgesetzt)', cents: p.openGrossCents })
+  const due = p.grossCents - c.costsCents
+  const word = due > 0 ? 'Guthaben' : due < 0 ? 'Nachzahlung' : 'Ergebnis'
+  // Netto und Steuer des Ergebnisses nur, wenn die Vorauszahlungen mit Steuer abgesetzt sind und nichts offen ist: dann ist
+  // das Ergebnis genau der Saldo (`charge.balance`).
+  if (p.invoiced && p.openGrossCents === 0) {
+    out.push({ label: `${word} netto`, cents: Math.abs(c.balance.netCents) }, { label: `Umsatzsteuer im ${word}`, cents: Math.abs(c.balance.vatCents) })
+    out.push({ label: `${word} brutto`, cents: Math.abs(due), strong: true })
+  } else {
+    out.push({ label: word, cents: Math.abs(due), strong: true })
+  }
+  return out
+}
+
+// Vermerk über der Rechnung: Die Nummer entsteht erst beim Abschluss, eine offene Abrechnung ist deshalb keine Rechnung
+// (Abschnitt 4). Abgeschlossen kein Vermerk; den Fußsatz gibt es erst mit Nummer (`invoiceFooter`).
+export const INVOICE_DRAFT_MARK = 'Entwurf, keine Rechnung'
+export const invoiceMark = (st: Pick<Statement, 'charge'>, closed: boolean): string | null =>
+  isVatInvoice(st) && !closed ? INVOICE_DRAFT_MARK : null
+
+// Der Fußsatz der Rechnung, wörtlich aus Abschnitt 4: mit E-Rechnung verweist er auf sie als maßgebliche Fassung, sonst
+// § 14 UStG. Ohne ausgestellte Rechnung (vor S1-7 immer) leer.
+export function invoiceFooter(st: Pick<Statement, 'charge' | 'invoice'>, eInvoice: boolean): string {
+  if (!isVatInvoice(st) || !st.invoice) return ''
+  return eInvoice
+    ? `Diese Abrechnung ist eine Rechnung. Die maßgebliche Fassung ist die E-Rechnung Nr. ${st.invoice.number}.`
+    : 'Diese Abrechnung ist eine Rechnung im Sinne des § 14 UStG.'
 }

@@ -133,3 +133,18 @@ test('#790 achte Durchsicht: Ausgleich mit dem Rückstand ist Anzeige, Hinweis i
   expect(arrearsOffsetNote([evened], 't1', 2025, 2026)).toBeNull()
   expect(arrearsOffsetNote([claim({ dueCents: -12000, openCents: -12000 })], 't1', 2026, 2026)).toBeNull()
 })
+
+// #316, S1-6b (Plan E16): Offene Posten zeigen „davon Umsatzsteuer“ je Zahlung mit deren Datum; ohne Steuer wie bisher.
+test('USt: Posten C5 nennt die Steuer im Ergebnis und je Zahlung mit Datum', () => {
+  const c = claim({ dueCents: 107100, dueVatCents: 17100, openCents: 57100, openVatCents: 9117, payments: [{ paymentId: 'p', date: '2026-03-05', cents: 50000, vatCents: 7983 }] })
+  const v = plain(claimView(c))
+  expect(v.result).toBe('Nachzahlung 1.071,00 €, darin 171,00 € Umsatzsteuer')
+  expect(v.paid).toBe('gezahlt 500,00 € (05.03.2026, davon 79,83 € Umsatzsteuer)')
+  expect(v.badge.text).toBe('571,00 € offen')
+})
+
+test('USt: ohne Steuer im Posten Ergebnis und Zahlungen wortgleich wie bisher', () => {
+  const v = plain(claimView(claim({ openCents: 20000, payments: [{ paymentId: 'p', date: '2026-03-05', cents: 10000 }] })))
+  expect(v.result).toBe('Nachzahlung 300,00 €')
+  expect(v.paid).toBe('gezahlt 100,00 € (05.03.2026)')
+})

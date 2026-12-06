@@ -4,7 +4,7 @@
 // anderes als der Text daneben.
 import type { StatementLetter } from './types'
 import { renderLetterText } from '../../shared/letter.ts'
-import { epcBlocked, epcPayload, epcText } from '../../shared/epcQr.ts'
+import { epcBlocked, epcPayload, epcText, purposeWithInvoice } from '../../shared/epcQr.ts'
 
 export type PaymentQrData = { payload: string; name: string; iban: string; amountCents: number; purpose: string }
 
@@ -20,7 +20,8 @@ export function paymentQrOf(
   const name = letter.values.Vermieter
   const iban = letter.values.IBAN
   const amountCents = -balanceCents
-  const purpose = epcText(renderLetterText(letter.texts.paymentPurpose, print))
+  // #316 (S1-6b): mit Rechnungsnummer aus dem Anschreiben (abgeschlossen eingefroren) vorn im Zweck
+  const purpose = epcText(purposeWithInvoice(renderLetterText(letter.texts.paymentPurpose, print), letter.values.Rechnungsnummer))
   const payload = epcPayload({ name, iban, amountCents, purpose })
   if (payload === null) return null
   // Neben dem Code steht, was im Code steht: der Zweck so, wie er im Code ankommt (gekürzt und bereinigt).

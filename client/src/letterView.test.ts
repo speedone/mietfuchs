@@ -195,3 +195,29 @@ test('#316 E26 Bescheinigung nach § 35a EStG: bei Gewerbe ein Satz statt der Ta
   expect(labor35aNotApplicable({ total35aCents: 1200 })).toBeNull()
   expect(labor35aNotApplicable({ unitKind: 'wohnung', total35aCents: 1200 })).toBeNull()
 })
+
+// #316, S1-6b: Die Abrechnung eines Mieters mit Umsatzsteuer ist eine Rechnung: Kopf mit Rechnungsnummer (sobald
+// ausgestellt) und Steuernummer, Ergebniskasten mit den Kosten samt Steuer. Ohne Steuer wie bisher.
+const shopCharge = {
+  costsCents: 273700, netCents: 230000, exemptCents: 0, outputVatCents: 43700, assignedInputVatCents: 20400, byRate: [{ rate: 19, included: false, netCents: 230000, vatCents: 43700 }],
+  prepayment: { grossCents: 285600, netCents: 240000, vatCents: 45600, invoiced: true, openGrossCents: 0, openVatCents: 0 },
+  balance: { grossCents: 11900, netCents: 10000, vatCents: 1900 },
+}
+const shop = (over: Partial<Statement> = {}) => st({ totalShareCents: 250400, prepaymentCents: 285600, balanceCents: 11900, charge: shopCharge, ...over })
+const vatPeriod = { from: '2025-01-01', to: '2025-12-31' }
+const vatValues = { ...values, Rechnungsnummer: 'LW-2025-B-0001', SteuernummerVermieter: '12/345/67890' } as StatementLetter['values']
+
+test('USt: Ergebniskasten des Ladens nennt die Kosten samt Umsatzsteuer', () => {
+  expect(resultRows(shop(), 30).map((r) => [r.label, plain(r.value)])).toEqual([
+    ['Ihre Kosten (mit Umsatzsteuer)', '2.737,00 €'], ['Ihre Vorauszahlungen', '2.856,00 €'], ['Guthaben', '119,00 €'],
+  ])
+  expect([resultRows(st(), 30)[0]?.label, plain(resultRows(st(), 30)[0]?.value ?? '')]).toEqual(['Ihre Kosten', '3.500,54 €'])
+})
+
+test('USt: Kopf der Rechnung mit Rechnungsnummer und Steuernummer; ohne Steuer keine Zeilen', () => {
+  const rows = statementHeadRows(shop(), letter({ values: vatValues }), { period: vatPeriod, persons: null })
+  expect(rows.slice(-2)).toEqual([{ label: 'Rechnung Nr.', value: 'LW-2025-B-0001' }, { label: 'Steuernummer', value: '12/345/67890' }])
+  const noNumber = statementHeadRows(shop(), letter({ values: { ...vatValues, Rechnungsnummer: '' } }), { period: vatPeriod, persons: null })
+  expect(noNumber.map((r) => r.label)).not.toContain('Rechnung Nr.')
+  expect(statementHeadRows(st(), letter({ values: vatValues }), { period: vatPeriod, persons: null }).map((r) => r.label)).not.toContain('Steuernummer')
+})

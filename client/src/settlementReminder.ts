@@ -66,6 +66,11 @@ export function reminderView(i: {
   const paid = c.payments.length === 0
     ? `Bis zum ${fmtDate(i.today)} ist dazu keine Zahlung verbucht.`
     : `Bis zum ${fmtDate(i.today)} sind dazu ${fmtEuro(paidCents)} verbucht.`
+  // #316, S1-6b: Mit Umsatzsteuer nennt der Brief die Steuer der Nachzahlung und, sobald ausgestellt, die Rechnung; die
+  // Rechnungsnummer ist dann der Verwendungszweck. Ohne beides wortgleich wie bisher.
+  const invoice = c.invoiceNumber ? ` (Rechnung Nr. ${c.invoiceNumber})` : ''
+  const vat = c.dueVatCents ? ` (darin ${fmtEuro(Math.abs(c.dueVatCents))} Umsatzsteuer)` : ''
+  const purpose = c.invoiceNumber ? `Rechnung Nr. ${c.invoiceNumber}, ${c.unitName}` : `${c.label}, ${c.unitName}`
   const account = iban !== '' ? ` auf das Konto mit der IBAN ${formatIban(iban)}${name ? ` (${name})` : ''}` : ''
   return {
     head: {
@@ -78,11 +83,11 @@ export function reminderView(i: {
     subject: `Zahlungserinnerung: Nachzahlung aus der ${c.label}${where ? `\n${where}` : ''}`,
     salutation: salutationOf(t.tenantName, t.letterSalutation),
     paragraphs: [
-      `aus der ${c.label}${where ? ` für ${where}` : ''}${sent} ergab sich für Sie eine Nachzahlung von ${fmtEuro(c.dueCents)}.${later > 0 ? ` Davon sind ${fmtEuro(later)} durch Vorauszahlungen gedeckt, die Sie gezahlt haben und die die Abrechnung nicht anrechnet.` : ''} ${paid} Offen sind damit noch ${fmtEuro(c.openCents)}.`,
+      `aus der ${c.label}${invoice}${where ? ` für ${where}` : ''}${sent} ergab sich für Sie eine Nachzahlung von ${fmtEuro(c.dueCents)}${vat}.${later > 0 ? ` Davon sind ${fmtEuro(later)} durch Vorauszahlungen gedeckt, die Sie gezahlt haben und die die Abrechnung nicht anrechnet.` : ''} ${paid} Offen sind damit noch ${fmtEuro(c.openCents)}.`,
       // Ohne IBAN keine Überweisung „auf das Konto“ (K3), nur die Bitte um Zahlung; der Verwendungszweck gilt dann für jeden Weg.
       iban !== ''
-        ? `Bitte überweisen Sie den offenen Betrag bis zum ${fmtDate(i.payBy)}${account}. Geben Sie als Verwendungszweck bitte „${c.label}, ${c.unitName}“ an.`
-        : `Bitte zahlen Sie den offenen Betrag bis zum ${fmtDate(i.payBy)}. Geben Sie dabei bitte „${c.label}, ${c.unitName}“ an.`,
+        ? `Bitte überweisen Sie den offenen Betrag bis zum ${fmtDate(i.payBy)}${account}. Geben Sie als Verwendungszweck bitte „${purpose}“ an.`
+        : `Bitte zahlen Sie den offenen Betrag bis zum ${fmtDate(i.payBy)}. Geben Sie dabei bitte „${purpose}“ an.`,
       'Haben Sie den Betrag in den letzten Tagen schon überwiesen, ist dieses Schreiben damit erledigt. Bei Fragen zur Abrechnung melden Sie sich bitte.',
     ],
     rows: [
