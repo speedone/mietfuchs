@@ -3,7 +3,7 @@
 // B) warten auf die Felder der Umsatzsteuer aus S1-4.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeSettlement } from '../src/calc.ts'
+import { computeSettlement, rentLedger } from '../src/calc.ts'
 import { lettersOf } from '../../shared/letter.ts'
 import { snapshotOf } from '../src/snapshot.ts'
 import { caseC, caseCOption, VAT_CASE_YEAR, type C5Variant, type OptionVariant } from '../testing/vatCases.ts'
@@ -203,9 +203,20 @@ test('E21 Fall C6: Zuschlag nicht vereinbart, Steuer herausgerechnet', () => {
   const s = settleOption({ vat: optedFrom('2020-01', { onTop: 'no', amountsBasis: 'gross' }) })
   const c = chargeOfShop(s)
   assert.deepEqual([c.costsCents, c.outputVatCents, c.netCents, c.assignedInputVatCents], [250400, 39980, 210420, 20400])
-  assert.deepEqual([c.prepayment.grossCents, c.prepayment.vatCents], [240000, 38319])
-  assert.deepEqual([c.balance.grossCents, c.balance.netCents, c.balance.vatCents], [-10400, -8739, -1661])
+  // Die Steuer der Vorauszahlungen je Monat herausgerechnet (Spezifikation 5.4, 6.1 Nr. 5): 12 × round(200,00 × 19/119)
+  // = 12 × 31,93 = 383,16, dieselben Scheiben wie Mietkonto und Voranmeldung.
+  assert.deepEqual([c.prepayment.grossCents, c.prepayment.vatCents], [240000, 38316])
+  assert.deepEqual([c.balance.grossCents, c.balance.netCents, c.balance.vatCents], [-10400, -8736, -1664])
   assert.equal(statementOf(s, 't-laden').balanceCents, -10400, 'wie Fall D')
+})
+
+test('C6: Steuer der Vorauszahlung = Σ paidVatCents des Mietkontos', () => {
+  for (const o of [{ vat: optedFrom('2020-01', { onTop: 'no', amountsBasis: 'gross' }) }, {}, { unpaid: ['2025-03', '2025-12'] }] satisfies OptionVariant[]) {
+    const snap = snapshotOf(caseCOption(o), VAT_CASE_YEAR)
+    const c = chargeOfShop(computeSettlement(snap))
+    const row = rentLedger(snap).rows.find((r) => r.tenancyId === 't-laden') ?? assert.fail('Zeile des Ladens fehlt')
+    assert.equal(c.prepayment.vatCents, row.paidVatCents ?? assert.fail('paidVatCents fehlt'), JSON.stringify(o))
+  }
 })
 
 test('E22: Dezember nicht gezahlt, abgesetzt nur das Vereinnahmte', () => {

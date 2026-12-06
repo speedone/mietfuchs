@@ -12014,9 +12014,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Aufstellung), zählen die Zeilen dieser Kostenart zu ihrem Teil. Die Summe des Vorschlags bleibt, wie sie ist.
   // `charge` eines Mieters mit Steuerstaffel. Die Kosten teilt `splitCharge` nach den Monaten der Behandlung (E24). Die
   // Vorauszahlung ist nur das Vereinnahmte (E22, § 14 Abs. 5 Satz 2 UStG): die Tilgung des Mietkontos (Zahlungen bis zum
-  // Stichtag bzw. bis zur jüngsten), je Monat des Zeitraums die Bestandteile der Vorauszahlung. Die Steuer darin ist bei
-  // „zuzüglich“ die Steuer im Gezahlten (`vatInPaid`), bei „enthalten“ (E21) je Satz einmal aus der Summe herausgerechnet
-  // wie die Kosten. Eine Jahreskorrektur gilt als vereinnahmt, die Steuer darin im Verhältnis Steuer/Brutto des Solls.
+  // Stichtag bzw. bis zur jüngsten), je Monat des Zeitraums die Bestandteile der Vorauszahlung. Die Steuer darin ist die
+  // Steuer im Gezahlten (`vatInPaid`), je Monat und Bestandteil, bei „zuzüglich“ wie bei „enthalten“ (E21): dieselben
+  // Scheiben wie Mietkonto und Voranmeldung (Spezifikation 5.4, 6.1 Nr. 5; Durchsicht Geld S1-5, S1: im Jahr einmal
+  // herausgerechnet wich C6 um 3 Cent vom Mietkonto ab). Eine Jahreskorrektur gilt als vereinnahmt, die Steuer darin im
+  // Verhältnis Steuer/Brutto des Solls.
   const statementCharge = (st: Statement, t: TenancyWithUnit): StatementCharge => {
     const months = monthWeights(t, period.from, period.to).map((m) => ({
       weight: m.weight,
@@ -12027,26 +12029,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const way = plant ? wayOf(plant) : null
     const heatingHere = (m: string): boolean => way === null || separateOwner(way, objectRules, m) === null
     const components = (m: string): SollComponent[] => (heatingHere(m) ? ['prepayment', 'heatingPrepayment'] : ['prepayment'])
-    // Je Gruppe (Satz und Art) Soll und Gezahltes brutto und die Steuer darin.
-    type Group = { rate: number, included: boolean, sollGross: number, sollVat: number, paidGross: number, paidVat: number }
-    const groups = new Map<string, Group>()
+    // Steuer im Soll der Vorauszahlung, je Monat und Bestandteil gerundet (`monthSollWithVat`), nur in Monaten mit Steuer.
     const soll = new Map<string, MonthSollVat>()
+    const taxed = (m: string): boolean => { const v = vatMonthOf(t, m); return v !== null && v.taxable && v.rate !== 0 }
+    let sollVat = 0
     for (const m of periodMonths(period)) {
-      const v = vatMonthOf(t, m)
-      const sv = monthSollWithVat(t, m, v)
+      const sv = monthSollWithVat(t, m, vatMonthOf(t, m))
       soll.set(m, sv)
-      if (!v || !v.taxable || v.rate === 0) continue
-      const key = `${v.rate}|${v.onTop === 'yes' ? 'a' : 'b'}`
-      const g = groups.get(key) ?? { rate: v.rate, included: v.onTop !== 'yes', sollGross: 0, sollVat: 0, paidGross: 0, paidVat: 0 }
-      for (const c of components(m)) {
-        g.sollGross += Math.max(0, sv.gross[c])
-        g.sollVat += sv.gross[c] > 0 ? sv.vat[c] : 0
-      }
-      groups.set(key, g)
-    }
-    const groupOf = (m: string): Group | undefined => {
-      const v = vatMonthOf(t, m)
-      return v && v.taxable && v.rate !== 0 ? groups.get(`${v.rate}|${v.onTop === 'yes' ? 'a' : 'b'}`) : undefined
+      if (!taxed(m)) continue
+      for (const c of components(m)) sollVat += sv.gross[c] > 0 ? sv.vat[c] : 0
     }
     // Wer im Jahr keine Mietzahlung des Objekts erfasst, führt das Mietkonto nicht (`ledgerInUse`, dieselbe Regel wie
     // `prepayment.unpaid`): Dann gilt die Vorauszahlung laut Staffel als vereinnahmt, mit der Steuer des Solls, ohne
@@ -12055,6 +12046,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // hat genau den Fall von E22: alles offen, mit Hinweis.
     const assumedPaid = !st.prepaymentOverridden && !ledgerInUse
     let paidGross = 0
+    let paidVat = 0
     if (!st.prepaymentOverridden && !assumedPaid) {
       const own = snapshot.payments.filter((p) => p.tenancyId === t.id)
       const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year)
@@ -12064,12 +12056,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         x.month !== null && inPeriod.has(x.month) && x.paidOn <= until && (components(x.month) as string[]).includes(x.component))
       for (const x of vatInPaid(slices, soll)) {
         paidGross += x.cents
-        const g = x.month === null ? undefined : groupOf(x.month)
-        if (g) { g.paidGross += x.cents; g.paidVat += x.vatCents }
+        if (x.month !== null && taxed(x.month)) paidVat += x.vatCents
       }
     }
-    const vatIn = (g: Group, gross: number, onTopVat: number): number => (g.included ? roundVat((gross * g.rate) / (100 + g.rate)) : onTopVat)
-    const sollVat = [...groups.values()].reduce((a, g) => a + vatIn(g, g.sollGross, g.sollVat), 0)
     let prepaid: { grossCents: number, vatCents: number }
     if (assumedPaid) {
       prepaid = { grossCents: st.prepaymentCents, vatCents: sollVat }
@@ -12078,7 +12067,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       prepaid = { grossCents: st.prepaymentCents, vatCents: total > 0 ? roundVat((st.prepaymentCents * sollVat) / total) : 0 }
     } else {
       const gross = Math.min(paidGross, st.prepaymentCents)
-      prepaid = { grossCents: gross, vatCents: [...groups.values()].reduce((a, g) => a + vatIn(g, g.paidGross, g.paidVat), 0) }
+      prepaid = { grossCents: gross, vatCents: paidVat }
     }
     const openGrossCents = st.prepaymentCents - prepaid.grossCents
     const openVatCents = st.prepaymentOverridden || assumedPaid ? 0 : sollVat - prepaid.vatCents
