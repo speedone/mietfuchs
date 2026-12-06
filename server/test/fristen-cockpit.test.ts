@@ -258,3 +258,22 @@ test('Einwendungsfrist Gewerbe (Durchsicht S2): Zeitraum nur mit Gewerbe trägt 
   const flat = input({ closed, units: [{ id: 'u1', name: 'EG', areaM2: 100 }] })
   assert.deepEqual(kinds(upcomingDeadlines(flat, '2026-11-20').items, 'objection').map((i) => 'nonResidential' in i), [false])
 })
+
+// ---------- Rechnung mit Umsatzsteuer (#316, S1-7.1) ----------
+
+test('Frist der Rechnung: Rechnung 2026 bis 30.06.2027 (§ 14 Abs. 2 Satz 2 UStG), ab 31.05.2027 als Warnung', () => {
+  const vat: UpcomingTenancy['vat'] = [{ from: '2026-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }]
+  const shop = tenancy({ id: 'laden', tenantName: 'Bäckerei Korn', start: '2026-01-01', vat })
+  const at = (today: string, over: Partial<UpcomingInput> = {}) => kinds(upcomingDeadlines(input({ tenancies: [shop, tenancy({ start: '2026-01-01' })], ...over }), today).items, 'invoiceDue')
+  const [item, ...more] = at('2027-04-15')
+  assert.equal(more.length, 0, 'nur der Laden, die Wohnung bekommt keine Rechnung')
+  assert.ok(item?.kind === 'invoiceDue')
+  assert.deepEqual([item.date, item.period, item.tenancyId, item.tenantName, item.warning], ['2027-06-30', '2026-01', 'laden', 'Bäckerei Korn', false])
+  assert.equal(item.id, 'vat.invoice-due:2026-01:laden')
+  const warningAt = (today: string): boolean | null => { const i = at(today)[0]; return i?.kind === 'invoiceDue' ? i.warning : null }
+  assert.equal(warningAt('2027-05-30'), false)
+  assert.equal(warningAt('2027-05-31'), true)
+  assert.equal(warningAt('2027-07-15'), true, 'versäumt bleibt sie stehen')
+  assert.deepEqual(at('2027-04-15', { issuedInvoices: [{ tenancyId: 'laden', period: key('2026-01') }] }), [], 'ausgestellt: kein Eintrag')
+  assert.deepEqual(at('2027-01-15'), [], 'außerhalb des Fensters von 90 Tagen')
+})

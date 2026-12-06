@@ -42,7 +42,8 @@ import { createHash } from 'node:crypto'
 import { depositsAfterMoveOut } from '../../shared/deposit.ts'
 import { dutyBundleKey } from '../../shared/dutyBundle.ts'
 import { hasHeatingCost, mayGetSettlementIn } from '../../shared/heatingModel.ts'
-import { dayAfter, shiftMonths } from '../../shared/law/register.ts'
+import { dayAfter, dayBefore, shiftMonths, valueAt } from '../../shared/law/register.ts'
+import { ustgInvoiceDueMonths } from '../../shared/law/ustg.ts'
 import { objectionDeadline, periodLabel, periodOfKey, periodsBetween, settlementDeadline } from '../../shared/period.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import type { CostItem, CustomReminder, DepositEntry, FederalState, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
@@ -58,7 +59,7 @@ export const CALIBRATION_LEAD_MONTHS = 12
 const SETTLEMENT_LOOKBACK_MONTHS = 36
 const CALIBRATION_GRACE_MONTHS = 12
 
-export type UpcomingTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'costModel' | 'heatingModel' | 'depositCents' | 'depositStatus' | 'baseRents' | 'rentKind' | 'rentIncreaseExcluded' | 'prepayments' | 'heatingPrepayments' | 'prepaymentOverrides' | 'parking' | 'parkingRents'>
+export type UpcomingTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'costModel' | 'heatingModel' | 'depositCents' | 'depositStatus' | 'baseRents' | 'rentKind' | 'rentIncreaseExcluded' | 'prepayments' | 'heatingPrepayments' | 'prepaymentOverrides' | 'parking' | 'parkingRents' | 'vat'>
 export type UpcomingUnit = Pick<Unit, 'id' | 'name' | 'areaM2'> & KindUnit
 export type UpcomingRentIncrease = Pick<RentIncrease, 'id' | 'tenancyId' | 'kind' | 'status' | 'receivedOn' | 'effectiveFrom'>
 export type UpcomingMeter = Pick<Meter, 'id' | 'name' | 'type' | 'calibratedUntil'>
@@ -83,6 +84,27 @@ export type UpcomingInput = {
   // samt denen für alle Objekte; ohne Angabe keine.
   duties?: readonly DutyListItem[]
   reminders?: readonly CustomReminder[]
+  // #316 (S1-7.1): Rechnungen im Archiv (Mietverhältnis und Zeitraum, Art B oder K); ohne Angabe keine.
+  issuedInvoices?: readonly { tenancyId: string; period: PeriodKey }[]
+}
+
+// Ab so vielen Tagen vor dem Ende der Frist für die Rechnung steht der Eintrag als Warnung da (Praxis: ein Monat Vorlauf).
+export const INVOICE_WARNING_DAYS = 30
+
+// Hat das Mietverhältnis im Zeitraum eine Stufe der Steuerstaffel außer „steuerfrei“ (wie `hasVatTenancyIn` in
+// shared/vat.ts)? Die Rückfälle der Auflösung (Status, Art der Einheit) kennt die Frist nicht; ein solcher Mieter steht
+// dann vorsichtshalber mit Frist da, bis die Abrechnung zeigt, dass keine Rechnung nötig ist.
+function vatInPeriod(t: UpcomingTenancy, from: string, to: string): boolean {
+  const steps = [...(t.vat ?? [])].sort((a, b) => compareText(a.from, b.from))
+  return steps.some((st, i) => {
+    if (st.treatment === 'exempt') return false
+    const start = `${st.from}-01`
+    const next = steps[i + 1]
+    const end = next === undefined ? null : `${next.from}-00`
+    const spanFrom = compareText(start, t.start) > 0 ? start : t.start
+    const spanTo = t.end !== null && (end === null || compareText(t.end, end) < 0) ? t.end : end
+    return compareText(spanFrom, to) <= 0 && (spanTo === null || compareText(spanTo, from) >= 0)
+  })
 }
 
 
@@ -122,6 +144,23 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
       const recorded = closed !== undefined || input.costPeriods.has(p.key)
       if (!upcoming && !(recorded && compareText(p.to, lookback) >= 0)) continue
       items.push({ kind: 'settlement', id: `settlement:${p.key}`, date: deadline, period: p.key, label: periodLabel(p), closed: closed !== undefined, ...(nonResidential ? { nonResidential: true } : {}) })
+    }
+  }
+
+  // Frist der Rechnung an einen Mieter mit Umsatzsteuer (#316, S1-7.1): sechs Monate nach Ausführung der Leistung
+  // (§ 14 Abs. 2 Satz 2 UStG), bei der Abrechnung über einen Zeitraum nach dessen Ende; versäumt ist eine
+  // Ordnungswidrigkeit (§ 26a Abs. 2 Nr. 1 UStG). Solange keine Rechnung im Archiv steht; versäumte bleiben stehen.
+  if (first !== null) {
+    const issued = new Set((input.issuedInvoices ?? []).map((i) => `${i.period}|${i.tenancyId}`))
+    for (const p of periodsBetween(input.rules, first, today)) {
+      if (compareText(p.to, today) >= 0 || compareText(p.to, lookback) < 0) continue
+      const due = dayBefore(shiftMonths(dayAfter(p.to), valueAt(ustgInvoiceDueMonths, p.to)))
+      if (compareText(due, until) > 0) continue
+      for (const t of input.tenancies) {
+        if (issued.has(`${p.key}|${t.id}`) || !vatInPeriod(t, p.from, p.to)) continue
+        const warning = compareText(addDays(today, INVOICE_WARNING_DAYS), due) >= 0
+        items.push({ kind: 'invoiceDue', id: `vat.invoice-due:${p.key}:${t.id}`, date: due, period: p.key, label: periodLabel(p), tenancyId: t.id, tenantName: t.tenantName, warning })
+      }
     }
   }
 

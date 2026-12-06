@@ -629,6 +629,9 @@ export type UpcomingDeadline =
   // Eigener Termin (#801, PR 4, Entwurf 9.2), solange nicht erledigt; `allProperties`: gilt für alle Objekte und steht
   // in der Übersicht über alle Objekte nur einmal.
   | { kind: 'custom'; id: string; date: string; reminderId: string; title: string; unitName: string | null; repeatMonths: number | null; allProperties: boolean; note: string | null }
+  // Frist der Rechnung an einen Mieter mit Umsatzsteuer (#316, S1-7.1; § 14 Abs. 2 Satz 2 UStG): `date` sechs Monate nach
+  // dem Ende des Zeitraums, solange keine Rechnung im Archiv steht; `warning` ab 30 Tagen davor und danach.
+  | { kind: 'invoiceDue'; id: string; date: string; period: PeriodKey; label: string; tenancyId: string; tenantName: string; warning: boolean }
 export type UpcomingDeadlineKind = UpcomingDeadline['kind']
 // `today` ist der Tag des Servers (NKA_TEST_TODAY in Tests), `until` das Ende des Fensters für Abrechnungs- und
 // Einwendungsfrist; die Oberfläche rechnet „in N Tagen“ gegen `today`, damit Server und Anzeige denselben Tag meinen.

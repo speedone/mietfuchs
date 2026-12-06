@@ -2398,6 +2398,8 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     // Prüfungen und eigene Termine (#801, PR 4): Ausstattung, Einstellungen und Termine frisch, sie stehen nicht im Bestand.
     duties: await dutiesOfProperty(db, stock, propertyId, units, meters),
     reminders: await listReminders(db, propertyId),
+    // #316 (S1-7.1): Rechnungen im Archiv; ohne sie steht die Frist der Rechnung da.
+    issuedInvoices: (await readIssuedInvoices(db)).filter((r) => r.propertyId === propertyId && r.plantId === null && (r.kind === 'B' || r.kind === 'K')).map((r) => ({ tenancyId: r.tenancyId, period: r.period as PeriodKey })),
   }, today(), horizonDays)
 }
 
