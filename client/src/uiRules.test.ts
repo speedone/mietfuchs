@@ -24,9 +24,10 @@ const fieldsCss = fs.readFileSync(new URL('./fields.css', import.meta.url), 'utf
 const letterCss = ['./letter.css', './reading-sheet.css', './tenant-overview.css'].map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n')
 
 // Tailwind (#346) mit dem Theme aus tw.css, ohne index.css und ohne die Einschränkungen der Suche
-// (`@source`): Gefragt wird, welche Klassennamen Tailwind als Utility kennt.
+// (`@source`): Gefragt wird, welche Klassennamen Tailwind als Utility kennt. Ohne die eigenen Regeldateien, auch ohne
+// measure.css: Deren Selektoren nennen Klassen aus index.css (`.muted`) und stünden sonst in jeder Ausgabe.
 const compileTw = (source: string) => compile(
-  source.replace(/@import "\.\/(?:index|fields|letter|reading-sheet|tenant-overview)\.css"[^;]*;/g, '').replace(/@source[^;]*;/g, ''),
+  source.replace(/@import "\.\/(?:index|fields|letter|reading-sheet|tenant-overview|measure)\.css"[^;]*;/g, '').replace(/@source[^;]*;/g, ''),
   {
     base: '.',
     loadStylesheet: async (id) => ({

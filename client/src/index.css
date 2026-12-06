@@ -79,7 +79,7 @@
   --sidebar-w: 230px; /* Breite der Seitenleiste; Mitteilungen stehen rechts daneben, nicht über „Hilfe & Begriffe“ (#791) */
   /* Ein Fokusrahmen für alles: 2 px Kartenfarbe, dann 2 px Akzent */
   --focus-ring: 0 0 0 2px var(--card), 0 0 0 4px var(--accent);
-  --page-max: 1120px;
+  --page-max: 1440px; /* Höchstbreite von main samt Innenabstand: bei 1120 px rollten breite Tabellen (Unterlagen „Nach Jahr“ mit Betrag) neben freiem Platz seitlich; Fließtext hält die Zeilenlänge selbst (72ch, tw.css) */
   --font: 'Inter', 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 

@@ -195,6 +195,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   eigenen Zeile über die ganze Breite unter dem Umsatz. Bisher war sie eine eigene Spalte, deren Auswahlfeld so breit
   wurde wie das längste Mietverhältnis; die Tabelle passte dann auch in einem breiten Fenster nicht in die Karte, und
   das Feld ließ sich nur durch seitliches Scrollen erreichen.
+- Breite Fenster: Der Inhalt jeder Seite darf jetzt bis 1440 statt 1120 Pixel breit werden, sodass Tabellen wie die
+  Unterlagen „Nach Jahr“ samt Spalte „Betrag“ ohne seitliches Scrollen passen, während Absätze und Hinweise weiter
+  nach rund 72 Zeichen umbrechen.
 
 ## [0.21.0] – 2026-12-05
 
