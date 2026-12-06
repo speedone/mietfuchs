@@ -210,7 +210,7 @@ export default function Muster() {
         <ErrorSummary errors={errors} />
       </Card>
 
-      {/* Reiter „Prüfungen“ der Seite „Ausstattung & Wartung“ (#801, PR 4): Pflicht, Empfehlung, Gemeinschaft */}
+      {/* Reiter „Anstehend“ der Seite „Ausstattung & Wartung“ (#801, PR 4): Pflicht, Empfehlung, Gemeinschaft */}
       {dutyGroups(DUTY_SAMPLE, '2026-10-21').map((g) => <DutyGroupCard key={g.key} group={g} onSet={() => toast('Einstellen geöffnet.')}
         onWork={() => toast('Arbeit eintragen geöffnet.')} onDocument={() => toast('Dokument ablegen geöffnet.')} />)}
       {/* Jahresplan im Reiter „Anstehend“ (#801, Entwurf 2026-12-05 9.3): dieselben Zeilen, Monate als Spalten */}

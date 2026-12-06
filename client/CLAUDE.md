@@ -195,9 +195,33 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   über Prüfungen entscheiden“; „Weiß ich nicht“ bei den Fragen nach der Zahl der Wohnungen nennt die Antwort aus den
   angelegten Wohnungen („Ja, laut 6 Wohnungen“, `answerOptions` mit `UNIT_COUNT_ANSWERS`, nicht bei `etw`), so wie
   `dutiesOf` ohne Antwort rechnet. „Zuständig“ nennt die Vorgabe nur einmal (`responsibleOptions`). Alle Auswahlfelder
-  speisen sich aus Optionen, die den gespeicherten Wert enthalten (Wartung.test.tsx prüft es). **Reiter „Prüfungen“**
-  (PR 4, [pages/WartungPruefungen.tsx](src/pages/WartungPruefungen.tsx), Gruppen und Texte in [dutyView.ts](src/dutyView.ts),
-  Formulare in [dutyForm.ts](src/dutyForm.ts)): Reiter nach dem früheren Muster der Seite Belege, beide eingehängt. Pflichten in
+  speisen sich aus Optionen, die den gespeicherten Wert enthalten (Wartung.test.tsx prüft es).
+  **Drei Reiter** (Entwurf 2026-12-05 9.1, [maintenanceView.ts](src/maintenanceView.ts)): „Anstehend“ (Voreinstellung),
+  „Geräte“ (die Karten je Bereich oben), „Erledigt & Schäden“; alle eingehängt, Pfeiltasten, Wahl je Sitzung
+  (`mietfuchs.wartung.reiter`). Alte Kennungen leiten über `maintenanceTabFor` weiter (pruefungen → anstehend, ausstattung →
+  geraete, arbeiten und schaeden → erledigt, kosten → Karte im Kostenvergleich). **Steckbrief je Wohnung** (9.4,
+  [unitProfile.ts](src/unitProfile.ts), [UnitProfile.tsx](src/components/UnitProfile.tsx)): in der Karte jeder Wohnung
+  „Steckbrief: <Wohnung>“ (`DisclosureButton`, kein Seitenfenster: nur Anzeige) mit Ausstattung samt Stückzahl, als
+  Nächstes (Termine der Pflichten der Wohnung samt Eichfrist ihrer Zähler, ohne Ausgeschaltetes und ohne Termin aus
+  fehlendem Datum; lädt `GET /api/duties` selbst), zuletzt (Arbeiten und Schäden der Wohnung und ihrer Geräte, Kosten der
+  verknüpften Positionen, ohne Position kein Betrag) und „Zum Ordner der Wohnung“: der Knoten aus `buildArchiveTree`
+  (bei einer vermieteten Eigentumswohnung der des Objekts), `showInArchive` schreibt den Zustand der Unterlagen
+  (gewählt, Pfad aufgeklappt), dann `navigate('unterlagen')`. Tests: unitProfile.test.ts, pages/wartungSteckbrief.test.tsx.
+  **Reiter „Anstehend“**
+  (früher „Prüfungen“, [pages/WartungPruefungen.tsx](src/pages/WartungPruefungen.tsx), Gruppen und Texte in [dutyView.ts](src/dutyView.ts),
+  Formulare in [dutyForm.ts](src/dutyForm.ts)): oben nur, was in den nächsten 90 Tagen ansteht, und jede offene Angabe;
+  „Später“, Gemeinschaft, Mieter, Information und Ausgeschaltetes eingeklappt darunter (`splitDutyGroups`, `<details
+  data-duty-fold>`, ein Sprung zur Gruppe klappt auf). **„Liste | Jahresplan“** (9.3, [yearPlan.ts](src/yearPlan.ts),
+  [YearPlan.tsx](src/components/YearPlan.tsx)): Umschalter mit `aria-pressed`, gemerkt je Browser
+  (`mietfuchs.wartung.ansicht`, Voreinstellung Liste). Der Plan hat dieselben Zeilen (`DutyBundle`), die zwölf Monate
+  als Spalten: fällig ist `nextDue` und jeder weitere Termin im festen Abstand (rot überfällig, sonst gelb), erledigt
+  eine Arbeit mit derselben Pflicht an einem Gerät der Zeile (geht im Monat vor); ohne Datum der letzten Prüfung oder
+  mit offener Frage steht die Zeile ohne Termin mit Grund, Ausgeschaltetes fehlt, eigene Termine stehen nur in der
+  Liste. Ein Punkt öffnet „Erledigt eintragen“ wie die Liste (`dutyDoneByWork`), ein Haken die Arbeit. Jahr mit ‹ ›
+  (kein Auswahlfeld, S18); unter 640 px vier Quartalstabellen nach `useMediaQuery`. „Jahresplan drucken“ ruft
+  `startPrint` mit `pageCss` (`YEAR_PLAN_PRINT_CSS`: A4 quer, im Druck fällt alles weg, was den Plan weder ist noch
+  enthält, über `:has`; bis zur nächsten Bedienung). Druckbreite: Fall `jahresplan`. Tests: yearPlan.test.ts,
+  pages/wartungJahresplan.test.tsx. Pflichten in
   Gruppen (überfällig, jetzt oder die nächsten 90 Tage, empfohlen in den nächsten 90 Tagen, später, ohne Termin, „Datum der
   letzten Prüfung fehlt“ (`lastDoneMissing`, ruhig; das Cockpit springt mit `{ kind: 'duties', group: 'missingDate' }`
   zu ihrer Überschrift, `data-duty-group`), offene Frage, Gemeinschaft (auch offene Fragen an deren Pflichten),
@@ -215,8 +239,11 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   (`JumpTarget` `duty`/`reminder`) wechselt in den Reiter und öffnet den Eintrag; ändert sich die Ausstattung, lädt der Reiter neu (`stamp`). In der Übersicht über alle Objekte steht ein Termin
   für alle Objekte einmal („Alle Objekte“) und öffnet sich im gewählten Objekt. Tests: dutyView.test.ts, dutyForm.test.ts,
   pages/wartungPruefungen.test.tsx.
-  **Reiter „Arbeiten“ und „Kosten je Wohnung“** (PR 5, [WartungArbeiten.tsx](src/pages/WartungArbeiten.tsx),
-  [WartungKosten.tsx](src/pages/WartungKosten.tsx), Logik in [workForm.ts](src/workForm.ts)): Arbeiten und
+  **Reiter „Erledigt & Schäden“** (9.5, [WartungErledigt.tsx](src/pages/WartungErledigt.tsx), Reihenfolge `historyRows`):
+  Arbeiten und Schäden in einer Liste nach Datum (am selben Tag der Schaden zuerst), Filter „Nur Schäden“ und „Nur offene
+  Schäden“ (Ansicht, speichern nichts), im Kartenkopf „Kosten je Wohnung“ in den Kostenvergleich. **„Kosten je Wohnung“**
+  ist dort eine Karte ([CostsByUnitCard.tsx](src/components/CostsByUnitCard.tsx), im `LoadGate` der Seite, Sprungziel
+  `section`/`costsByUnit`). Zeilen und Fenster der Arbeiten (PR 5, Logik in [workForm.ts](src/workForm.ts)): Arbeiten und
   Kostenpositionen lädt die Seite mit der Ausstattung; das Fenster „Arbeit“ ([WorkDrawer.tsx](src/components/WorkDrawer.tsx),
   frisch geholt, `ifUnchanged`) hält die Seite für alle Wege: „+ Arbeit anlegen“, ✎ in der Liste, „Arbeit eintragen“ im
   Menü „Mehr“ jeder Gerätezeile (Ort vorbelegt) und jeder Prüfung (`DutyGroupCard` mit `onWork`/`onDocument`; Gerät,
@@ -243,11 +270,11 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   „Speichern und Arbeit öffnen“ bzw. „Speichern und Arbeit anlegen“ und speichern vorher (wie im Fenster der Arbeit). Tests: workInvoice.test.ts, pages/kostenAusArbeit.test.tsx,
   pages/wartungSchaeden.test.tsx, Brückentest in formBodies.server.test.ts. „Dokument
   ablegen“ öffnet DocumentDrawer mit dem Gerät als Bezug (`equipmentSubjectOptions`, Wert `e:<Gerät>`). „Kosten je
-  Wohnung“ lädt `GET /api/costs-by-unit` für das Kalenderjahr (`CalendarYearSelect`, Ausnahme in S18 wie Mietkonto und
+  Wohnung“ (Karte im Kostenvergleich) lädt `GET /api/costs-by-unit` für das Kalenderjahr (`CalendarYearSelect`, Ausnahme in S18 wie Mietkonto und
   Steuer), zeigt `Chart` gestapelt (Betriebskosten, Erhaltung) mit seiner Tabelle, die Positionen je Einheit unter
   `<details>` und „Als CSV exportieren“; gerechnet wird nichts. Eine Jahresauswahl in der Liste der Arbeiten gibt es
-  nicht (S18). Tests: workForm.test.ts, pages/wartungArbeiten.test.tsx.
-  **Reiter „Schäden“** (PR 7, [WartungSchaeden.tsx](src/pages/WartungSchaeden.tsx), Fenster
+  nicht (S18). Tests: workForm.test.ts, pages/wartungArbeiten.test.tsx, pages/Uebersicht.test.tsx.
+  **Schäden** (PR 7, Zeilen im Reiter „Erledigt & Schäden“, Fenster
   [DamageDrawer.tsx](src/components/DamageDrawer.tsx), Logik in [damageForm.ts](src/damageForm.ts)): offene zuerst, Kosten
   je Schaden als Summe der Positionen seiner Arbeiten (`damageRows`, jede Position einmal). ✎ öffnet das Fenster
   (frisch geholt, `ifUnchanged`), „Mehr“ je Zeile „Arbeit eintragen“ (Schaden, Ort und Art Reparatur vorbelegt) und
@@ -255,9 +282,9 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   vorgewählt (`withDamagePlace` über `soleTenancyOf`). **Kein Betrag im Fenster**; bei Ursache „durch den Mieter“ mit
   Mietverhältnis ein Satz und „Zur Kaution“ (`onNavigate` mit `{ kind: 'deposit', tenancyId }` in die Stammdaten), bei
   Versicherung „erstattet“ der Weg über eine Gutschrift. Das Fenster „Arbeit“ hat „Zum Schaden“, sobald es Schäden gibt.
-  Fünf Reiter; die Leiste bricht um (flex-wrap). Tests: damageForm.test.ts, pages/wartungSchaeden.test.tsx.
+  Tests: damageForm.test.ts, pages/wartungSchaeden.test.tsx.
   **Kalender** (PR 8, [CalendarCards.tsx](src/components/CalendarCards.tsx), Texte in [calendarView.ts](src/calendarView.ts)):
-  im Reiter „Prüfungen“ die Karte „Termine im Kalender“ (Knopf, der `/api/calendar.ics` über `appFetch` holt und erst dann speichert, damit keine Ablehnung als .ics landet; ausgelassene Objekte aus der Kopfzeile `X-Mietfuchs-Skipped` nennt `skippedText`; ab Werk alle Objekte ohne Namen;
+  im Reiter „Anstehend“ die Karte „Termine im Kalender“ (Knopf, der `/api/calendar.ics` über `appFetch` holt und erst dann speichert, damit keine Ablehnung als .ics landet; ausgelassene Objekte aus der Kopfzeile `X-Mietfuchs-Skipped` nennt `skippedText`; ab Werk alle Objekte ohne Namen;
   Wahl von Objekt und Namen nur für diesen Download, Ausnahme in openFormGuard.test.ts), in den Einstellungen „Termine
   im Kalender abonnieren“: „Abo einschalten“, die Adresse nur nach dem Erzeugen (der Server speichert nur den Hash) mit
   „Adresse kopieren“ (`copyText`), „Neue Adresse erzeugen …“ und „Abo ausschalten …“ mit Rückfrage `danger`. Wer die

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Reiter „Schäden“ der Seite „Ausstattung & Wartung“ (#801, PR 7): Liste mit Kosten aus den Arbeiten, das Fenster zeigt
+// Reiter „Erledigt & Schäden“ (früher „Schäden“) der Seite „Ausstattung & Wartung“ (#801, PR 7): Liste mit Kosten aus den Arbeiten, das Fenster zeigt
 // den gespeicherten Stand in jedem Auswahlfeld und schickt ihn mit, „Arbeit eintragen“ belegt Schaden und Ort vor, der
 // Sprung zur Kaution bei Ursache „durch den Mieter“, und „Dokument ablegen“ hängt am Schaden.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'

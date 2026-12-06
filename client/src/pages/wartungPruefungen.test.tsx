@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Reiter „Prüfungen“ der Seite „Ausstattung & Wartung“ (#801, PR 4): Reiter mit Pfeiltasten, Pflichten in Gruppen mit
+// Reiter „Anstehend“ (früher „Prüfungen“) der Seite „Ausstattung & Wartung“ (#801, PR 4): Reiter mit Pfeiltasten, Pflichten in Gruppen mit
 // Grundlage, „Einstellen“ schickt die ganze Zeile, eigene Termine anlegen und erledigen, ein Sprung aus „Demnächst
 // fällig“ öffnet Prüfung bzw. Termin. Die Auswahlfelder zeigen den gespeicherten Wert.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -122,7 +122,7 @@ test('eigener Termin: Wiederholung zeigt den gespeicherten Abstand, Erledigt rü
   expect(post?.body).toEqual({ title: 'Aufzug Notruf testen', dueOn: '2027-02-01', repeatMonths: null, note: null, unitId: null, equipmentId: 'lift', allProperties: false })
 })
 
-test('Sprung aus „Demnächst fällig“ wechselt in „Prüfungen“ und öffnet Prüfung bzw. Termin', async () => {
+test('Sprung aus „Demnächst fällig“ wechselt in „Anstehend“ und öffnet Prüfung bzw. Termin', async () => {
   const done = vi.fn()
   const { rerender } = render(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'duty', id: 'lift:elevator.main' }} onFocusDone={done} /></UIProvider>)
   expect(await screen.findByRole('dialog', { name: 'Hauptprüfung des Aufzugs einstellen' })).toBeTruthy()
@@ -154,7 +154,7 @@ test('„Erledigt eintragen“ öffnet die Arbeit vorbelegt mit Art, Gerät und 
   expect((within(drawer).getByLabelText(/^Erledigt die Prüfung/) as HTMLSelectElement).value).toBe('elevator.main')
 })
 
-test('„Erledigt eintragen“ aus dem Cockpit wechselt in „Prüfungen“ und öffnet die Arbeit', async () => {
+test('„Erledigt eintragen“ aus dem Cockpit wechselt in „Anstehend“ und öffnet die Arbeit', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'dutyDone', ids: ['lift:elevator.main'] }} onFocusDone={() => {}} /></UIProvider>)
   const drawer = await screen.findByRole('dialog')
   expect((within(drawer).getByLabelText(/^Erledigt die Prüfung/) as HTMLSelectElement).value).toBe('elevator.main')
@@ -162,7 +162,7 @@ test('„Erledigt eintragen“ aus dem Cockpit wechselt in „Prüfungen“ und 
 })
 
 // Durchsicht S1: Die Sammelzeile des Cockpits springt zur Gruppe „Datum der letzten Prüfung fehlt“.
-test('Sprung aus der Sammelzeile „ohne Datum“ zur Gruppe im Reiter „Prüfungen“', async () => {
+test('Sprung aus der Sammelzeile „ohne Datum“ zur Gruppe im Reiter „Anstehend“', async () => {
   const done = vi.fn()
   render(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'duties', group: 'missingDate' }} onFocusDone={done} /></UIProvider>)
   await waitFor(() => expect(document.activeElement?.textContent).toBe('Datum der letzten Prüfung fehlt'))

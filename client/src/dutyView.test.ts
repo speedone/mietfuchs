@@ -1,4 +1,4 @@
-// Reiter „Prüfungen“ (#801, PR 4): Gruppen, Stufen und Texte der Pflichten und eigenen Termine. Keine gelbe Zeile ohne
+// Reiter „Anstehend“ (#801, PR 4): Gruppen, Stufen und Texte der Pflichten und eigenen Termine. Keine gelbe Zeile ohne
 // Grund; eine Empfehlung sagt, dass sie keine gesetzliche Pflicht ist.
 import { expect, test } from 'vitest'
 import { dutyGroups, dutyRow, reminderRows } from './dutyView'

@@ -18,7 +18,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   oder Büro“ zeigt den heutigen Weg für ein gemischt genutztes Haus. Mietfuchs stellt weiterhin keine Rechnung mit
   Umsatzsteuer und keine E-Rechnung aus; das steht dort ausdrücklich.
 - Ausstattung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Neue Seite „Ausstattung & Wartung“ unter
-  „Einrichten“. Je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“, jede Wohnung) steht, was
+  „Einrichten“ mit drei Reitern: „Anstehend“, „Geräte“ und „Erledigt & Schäden“. Im Reiter „Geräte“ steht je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“, jede Wohnung) steht, was
   eingebaut ist: Art (darunter „Bad/Sanitär“, „Küche“, „Feuerstätte/Ofen“), Anzahl, „Eingebaut seit“ (ein Jahr genügt), Hersteller, Modell, Zustand, Eigentum (gekauft, gemietet, vom Mieter eingebaut), Zuständigkeit und bei Heizung,
   Therme und Wärmepumpe die Heizanlage. „Erneuern“ legt das neue Gerät an und hält das alte als ausgebaut fest, die Zeile
   nennt den Verlauf („seit 2016, erneuert 01.03.2025“); Ausgebautes steht erst auf Wunsch da. „+ Rauchwarnmelder für alle
@@ -30,10 +30,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Verlauf, Rückgängig und Backup nehmen die Ausstattung mit. Die Anleitung „Rauchwarnmelder erfassen, warten, umlegen“
   führt vom Anlegen bis zur Umlage.
 - Prüfungen und eigene Termine ([#801](https://github.com/speedone/mietfuchs/issues/801)): Die Seite „Ausstattung &
-  Wartung“ hat den Reiter „Prüfungen“. Aus der Ausstattung und dem Land des Objekts nennt Mietfuchs die anstehenden
+  Wartung“ beginnt mit dem Reiter „Anstehend“. Aus der Ausstattung und dem Land des Objekts nennt Mietfuchs die anstehenden
   Prüfungen, etwa Wartung der Rauchwarnmelder, Heizungsprüfung oder Hauptprüfung des Aufzugs, geordnet nach überfällig,
   den nächsten 90 Tagen und später, je mit Rechtsgrundlage; eine Empfehlung sagt ausdrücklich, dass sie keine
-  gesetzliche Pflicht ist. Gleiche Prüfungen mehrerer Wohnungen stehen in einer Zeile („Rauchwarnmelder: 6 Wohnungen“,
+  gesetzliche Pflicht ist. Oben steht nur, was in den nächsten 90 Tagen ansteht oder wo eine Angabe fehlt; Späteres,
+  Sache der Gemeinschaft oder der Mieter, Information und Ausgeschaltetes sind darunter eingeklappt. Gleiche Prüfungen mehrerer Wohnungen stehen in einer Zeile („Rauchwarnmelder: 6 Wohnungen“,
   aufklappbar), im Reiter wie in „Demnächst fällig“. Ist der Tag der letzten Prüfung unbekannt, steht sie ruhig unter
   „Datum der letzten Prüfung fehlt“ statt „überfällig seit 2012“, und das Cockpit nennt nur die Zahl der gesetzlichen
   Prüfungen ohne Datum in einer Zeile; eine Erstmessung nach
@@ -45,16 +46,24 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Objekte, auf Wunsch wiederkehrend; „Erledigt“ rückt sie weiter. Prüfungen und Termine stehen in „Demnächst fällig“
   im Cockpit, auch über alle Objekte (ein Termin für alle Objekte dort nur einmal), und springen an ihren Eintrag. Die
   Eichfrist eines Zählers steht wie bisher als Eichfrist dort, nicht doppelt.
-- Erledigte Arbeiten und Kosten je Wohnung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Die Seite
-  „Ausstattung & Wartung“ hat die Reiter „Arbeiten“ und „Kosten je Wohnung“. Eine Arbeit (Prüfung, Wartung, Reparatur,
+- Erledigte Arbeiten und Kosten je Wohnung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Erledigte
+  Arbeiten stehen im Reiter „Erledigt & Schäden“ der Seite „Ausstattung & Wartung“, zusammen mit den Schäden nach Datum.
+  Eine Arbeit (Prüfung, Wartung, Reparatur,
   Erneuerung, Einbau) hält Tag, Ort, Ausführenden und Notiz fest und verknüpft die Rechnung als bestehende
   Kostenposition; einen Betrag hat sie nicht, so zählt jeder Euro einmal. Erledigt eine Prüfung oder Wartung eine
   Prüfpflicht, gilt ihr Tag als letzte Prüfung; mit „Erledigt die Prüfung für:“ gilt das für alle gewählten Geräte
   einer Art auf einmal, etwa die Wartung aller Rauchwarnmelder durch eine Firma. An jedem Gerät und jeder Prüfung stehen im Menü „Mehr“ „Arbeit
-  eintragen“ und „Dokument ablegen“; Dokumente können jetzt an einem Gerät oder einer Arbeit hängen. „Kosten je Wohnung“
-  zeigt je Wohnung und für das ganze Haus, was im Kalenderjahr bezahlt wurde, getrennt nach Betriebskosten und Erhaltung,
+  eintragen“ und „Dokument ablegen“; Dokumente können jetzt an einem Gerät oder einer Arbeit hängen. Die Karte „Kosten je
+  Wohnung“ auf der Seite Kostenvergleich (Knopf „Kosten je Wohnung“ im Reiter „Erledigt & Schäden“) zeigt je Wohnung und für das ganze Haus, was im Kalenderjahr bezahlt wurde, getrennt nach Betriebskosten und Erhaltung,
   als Grafik mit Tabelle und als CSV-Datei (neues Exportformat, Form in docs/daten-backup.md). Zugeordnet wird einer
   Wohnung nur, was allein sie betrifft; nichts wird nach Fläche verteilt.
+- Jahresplan und Steckbrief je Wohnung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Im Reiter
+  „Anstehend“ schaltet „Liste | Jahresplan“ auf einen Plan mit denselben Zeilen und den zwölf Monaten als Spalten:
+  ein Punkt für fällig (rot, wenn überfällig), ein Haken für eine eingetragene Arbeit. Ein Klick auf den Punkt öffnet
+  „Erledigt eintragen“, auf den Haken die Arbeit; das Jahr blättert mit ‹ ›, und „Jahresplan drucken“ druckt den Plan
+  auf eine A4-Seite quer. Die Wahl bleibt gespeichert, Voreinstellung ist die Liste. Im Reiter „Geräte“ klappt
+  „Steckbrief“ an jeder Wohnung auf, was dort eingebaut ist, was als Nächstes ansteht (auch die Eichfrist der Zähler),
+  die letzten Arbeiten und Schäden mit Kosten und „Zum Ordner der Wohnung“ in den Unterlagen.
 - Umlageschlüssel „nach Anzahl der Geräte“ ([#801](https://github.com/speedone/mietfuchs/issues/801)): Sind unter
   „Ausstattung & Wartung“ Geräte an Wohnungen eingetragen, lässt sich eine Position nach ihrer Anzahl verteilen, etwa
   die Wartung der Rauchwarnmelder. Gezählt wird je Art und tagesgenau aus „Eingebaut seit“ und „Ausgebaut am“
@@ -63,14 +72,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   vorsieht; ohne Vereinbarung gilt die Wohnfläche, und die Abrechnung nennt je Mieter den Betrag, den er kürzen kann.
   Nicht bei Heizkosten, nicht umlagefähigen Kosten und Einzelbeträgen; vom Mieter eingebaute Geräte und Geräte am Haus
   zählen nicht. Die Miete gemieteter Rauchwarnmelder ist nicht umlagefähig, darauf weist die Abrechnung hin.
-- Schäden ([#801](https://github.com/speedone/mietfuchs/issues/801)): Die Seite „Ausstattung & Wartung“ hat den Reiter
-  „Schäden“. Ein Schaden am Haus, an einer Wohnung oder an einem Gerät hält fest, wann er bemerkt und von wem er
+- Schäden ([#801](https://github.com/speedone/mietfuchs/issues/801)): Schäden stehen im Reiter „Erledigt & Schäden“
+  der Seite „Ausstattung & Wartung“, mit den Filtern „Nur Schäden“ und „Nur offene Schäden“. Ein Schaden am Haus, an einer Wohnung oder an einem Gerät hält fest, wann er bemerkt und von wem er
   gemeldet wurde, Ursache, Versicherung und Stand bis erledigt. Einen Betrag hat er nicht: Arbeiten gehören zu einem
   Schaden („Arbeit eintragen“ am Schaden oder „Zum Schaden“ im Fenster „Arbeit“), und die Liste zeigt die Summe ihrer
   Kostenpositionen. Fotos und Meldungen hängen mit „Dokument ablegen“ am Schaden. Hat der Mieter den Schaden
   verursacht, führt „Zur Kaution“ in die Kaution des Mietverhältnisses; eine Erstattung der Versicherung erfassen Sie
   als Gutschrift auf der Seite Kosten.
-- Termine im Kalender ([#801](https://github.com/speedone/mietfuchs/issues/801)): Im Reiter „Prüfungen“ der Seite
+- Termine im Kalender ([#801](https://github.com/speedone/mietfuchs/issues/801)): Im Reiter „Anstehend“ der Seite
   „Ausstattung & Wartung“ lädt „Kalenderdatei herunterladen“ die Termine aus „Demnächst fällig“ der nächsten zwei Jahre
   als Datei für Ihr Kalenderprogramm, für alle Objekte oder nur dieses, je als ganztägiger Termin; gleiche Prüfungen
   mehrerer Wohnungen sind ein Termin. Darin stehen nur

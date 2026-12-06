@@ -598,7 +598,7 @@ export type UpcomingDeadline =
   | { kind: 'duty'; id: string; date: string; dutyId: string; equipmentId: string; equipmentLabel: string; unitName: string | null; title: string; rank: 'due' | 'dutyNoInterval' | 'recommended'; latest: string | null; byCommunity: boolean; norm: string | null }
   // Gesetzliche Prüfungen ohne Datum der letzten Prüfung, deren aus dem Einbau gerechneter Termin vorbei ist (Durchsicht S1
   // zu #801): eine Sammelzeile je Objekt mit ihrer Zahl statt einer Mahnung je Gerät. `date` ist heute; kein Termin, kein
-  // Ereignis für eine Kalenderdatei. Empfehlungen ohne Datum stehen nur im Reiter „Prüfungen“.
+  // Ereignis für eine Kalenderdatei. Empfehlungen ohne Datum stehen nur im Reiter „Anstehend“.
   | { kind: 'dutiesMissingDate'; id: string; date: string; count: number }
   // Eigener Termin (#801, PR 4, Entwurf 9.2), solange nicht erledigt; `allProperties`: gilt für alle Objekte und steht
   // in der Übersicht über alle Objekte nur einmal.

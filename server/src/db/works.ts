@@ -106,7 +106,7 @@ function textOf(value: unknown, max: number, what: string): string | null {
 }
 function dayOf(value: unknown, today: string): string {
   if (typeof value !== 'string' || !isFullDay(value)) throw new WorkError(400, 'Das Datum der Arbeit fehlt oder ist kein Tag in der Form JJJJ-MM-TT. Bitte wählen Sie es im Kalender.')
-  if (value > today) throw new WorkError(400, 'Das Datum der Arbeit liegt in der Zukunft. Eingetragen werden erledigte Arbeiten; für einen künftigen Termin legen Sie bitte unter „Prüfungen“ einen eigenen Termin an.')
+  if (value > today) throw new WorkError(400, 'Das Datum der Arbeit liegt in der Zukunft. Eingetragen werden erledigte Arbeiten; für einen künftigen Termin legen Sie bitte im Reiter „Anstehend“ einen eigenen Termin an.')
   return value
 }
 function boolOf(value: unknown): boolean {

@@ -1,5 +1,5 @@
 // Kalender (#801, PR 8, Entwurf 2026-12-04-wartung-design.md, 9.3 und 9.4): Adressen und Sätze der Karten „Termine im
-// Kalender“ (Reiter „Prüfungen“) und „Termine im Kalender abonnieren“ (Einstellungen). Ohne DOM prüfbar.
+// Kalender“ (Reiter „Anstehend“) und „Termine im Kalender abonnieren“ (Einstellungen). Ohne DOM prüfbar.
 
 import { CALENDAR_OWN_TEXT } from '../../shared/calendarTexts.ts'
 
