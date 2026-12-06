@@ -27,7 +27,7 @@ const at = (category: string, over: Partial<CostItem> = {}): CostItem => ({ id: 
 test('Speichern in einem Schritt: ein Rumpf mit den vorbelegten und geänderten Positionen', async () => {
   const rows = nachtragenRows([at('Grundsteuer'), at('Hauswart'), at('Gartenpflege', { inputVatCents: 0 })], () => true, { key: '2026', from: '2026-01-01', to: '2026-12-31' })
   const onSaved = vi.fn(async () => {})
-  render(<UIProvider><UstNachtragen rows={rows} periodTo="2026-12-31" onClose={() => {}} onSaved={onSaved} /></UIProvider>)
+  render(<UIProvider><UstNachtragen rows={rows} propertyId="objekt-1" periodTo="2026-12-31" onClose={() => {}} onSaved={onSaved} /></UIProvider>)
   const dialog = await screen.findByRole('dialog')
   const choices = within(dialog).getAllByLabelText(INPUT_VAT_LABEL) as HTMLSelectElement[]
   expect(choices.map((s) => s.value)).toEqual(['none', '', 'none'])
@@ -37,7 +37,7 @@ test('Speichern in einem Schritt: ein Rumpf mit den vorbelegten und geänderten 
   fireEvent.click(within(dialog).getByRole('button', { name: /^Speichern$/ }))
   await vi.waitFor(() => expect(onSaved).toHaveBeenCalled())
   expect(sent).toHaveLength(1)
-  expect(sent[0]).toMatchObject({ url: '/api/cost-items/input-vat', method: 'PUT', body: { items: [
+  expect(sent[0]).toMatchObject({ url: '/api/cost-items/input-vat?property=objekt-1', method: 'PUT', body: { items: [
     { id: 'Grundsteuer', inputVatCents: 0 }, { id: 'Hauswart', inputVatCents: 38000 },
   ] } })
 })

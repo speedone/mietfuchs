@@ -6,14 +6,17 @@
 import { useState } from 'react'
 import { api, errorText, fmtEuro } from '../api'
 import { nachtragenBody, type NachtragenRow } from '../inputVatForm'
+import { withProperty } from '../property'
 import { useSaving } from '../useSaving'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import InputVatField from './InputVatField'
 import { useToast } from './feedback'
 
-export default function UstNachtragen({ rows: initial, periodTo, onClose, onSaved }: {
+export default function UstNachtragen({ rows: initial, propertyId, periodTo, onClose, onSaved }: {
   rows: NachtragenRow[]
+  // Das gewählte Objekt: Der Server prüft jede Position dagegen (Durchsicht S1-4).
+  propertyId: string | null
   periodTo: string
   onClose: () => void
   onSaved: () => Promise<void>
@@ -34,7 +37,7 @@ export default function UstNachtragen({ rows: initial, periodTo, onClose, onSave
       return
     }
     try {
-      await api('/api/cost-items/input-vat', { method: 'PUT', body: JSON.stringify(built.body) })
+      await api(withProperty('/api/cost-items/input-vat', propertyId), { method: 'PUT', body: JSON.stringify(built.body) })
     } catch (e) {
       errors.show(errorText(e))
       return

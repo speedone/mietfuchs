@@ -1158,7 +1158,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
         const rows = property ? nachtragenRows(items, hasVatTenancyIn(tenancies, allUnits, property.id), period) : []
         return rows.length > 0 ? <button className="btn secondary" onClick={() => setVatRows(rows)}>Umsatzsteuer nachtragen …</button> : undefined
       })()}>
-        {vatRows && <UstNachtragen rows={vatRows} periodTo={period.to} onClose={() => setVatRows(null)} onSaved={async () => { await load() }} />}
+        {vatRows && <UstNachtragen rows={vatRows} propertyId={propertyId ?? null} periodTo={period.to} onClose={() => setVatRows(null)} onSaved={async () => { await load() }} />}
         {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst.</div>}
         {yearItems.length > 0 && (
           <Table className="stacked">

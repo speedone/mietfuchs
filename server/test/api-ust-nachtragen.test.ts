@@ -3,7 +3,7 @@
 // zurück. Eine falsche Angabe lehnt alles ab, und nur die drei Angaben ändern sich.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CostItem } from '../../shared/types.ts'
+import type { CostItem, Property } from '../../shared/types.ts'
 import { startServer, type Server } from '../testing/api.ts'
 import { journalOf, newest, revert } from '../testing/revert.ts'
 
@@ -65,6 +65,31 @@ test('eine falsche Angabe lehnt alles ab, nichts gespeichert', async () => {
     assert.equal(gone.status, 404)
     const empty = await send(s, 'PUT', '/api/cost-items/input-vat', { items: [] })
     assert.equal(empty.status, 400)
+  } finally {
+    s.stop()
+  }
+})
+
+// Durchsicht S1-4: Wie beim Ändern einer Position prüft der Server jede Position gegen `?property=` (`requireInProperty`).
+// Eine Position eines anderen Objekts lehnt alles ab, gespeichert wird nichts.
+test('eine Position eines anderen Objekts: 409, nichts gespeichert', async () => {
+  const s = await startServer()
+  try {
+    const [caretaker, water] = await items(s)
+    if (!caretaker || !water) assert.fail('Positionen fehlen')
+    const other = await post<Property>(s, '/api/properties', { name: 'Gartenweg 3', kind: 'mfh' })
+    const res = await send(s, 'PUT', `/api/cost-items/input-vat?property=${other.id}`, { items: [
+      { id: caretaker.id, inputVatCents: 38000, inputVatByRate: null, invoiceDate: null },
+    ] })
+    assert.equal(res.status, 409, await res.clone().text())
+    assert.match(String((await res.json() as { error?: string }).error), /Gartenweg 3/)
+    const mine = await send(s, 'PUT', `/api/cost-items/input-vat?property=${caretaker.propertyId}`, { items: [
+      { id: water.id, inputVatCents: 3500, inputVatByRate: null, invoiceDate: null },
+    ] })
+    assert.equal(mine.status, 200, await mine.clone().text())
+    const saved = new Map((await s.api<CostItem[]>(`/api/costItems?property=${caretaker.propertyId}`)).map((c) => [c.id, c]))
+    assert.equal(saved.get(caretaker.id)?.inputVatCents ?? null, null)
+    assert.equal(saved.get(water.id)?.inputVatCents, 3500)
   } finally {
     s.stop()
   }
