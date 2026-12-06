@@ -10,10 +10,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { computeSettlement, rentLedger, taxReportFor } from '../src/calc.ts'
 import { allocateRentPayments, ledgerTenancy, type AllocationSlice } from '../src/rentAllocation.ts'
-import { frozenSettlementOf, snapshotFor } from '../src/snapshot.ts'
+import { frozenSettlementOf, snapshotFor, type SnapshotTenancy } from '../src/snapshot.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
-import { monthSoll } from '../../shared/monthRate.ts'
-import type { TaxReceived, TaxReport } from '../../shared/types.ts'
+import { monthSoll, monthSollWithVat, vatMonthOf, type MonthSollVat } from '../../shared/monthRate.ts'
+import { vatInPaid } from '../../shared/vat.ts'
+import type { TaxReceived, TaxReport, TenancyVatStep } from '../../shared/types.ts'
 import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_SECOND, TAX_STOCK_YEARS, withPaymentVariety, withSecondProperty, type TaxSource } from '../testing/taxStock.ts'
 import { sha256 } from '../testing/taxGolden.ts'
 import { incomeLines } from '../../shared/taxIncomeLines.ts'
@@ -58,14 +59,35 @@ const sum = <T>(list: readonly T[], f: (x: T) => number): number => list.reduce(
 // Rücknahme in der kurzen Zeit einer Zahlung von davor).
 const oracleSeen = { januaryStartKept: 0, reversalKept: 0 }
 type Oracle = Pick<TaxReceived, 'rentCents' | 'unallocatedCents' | 'allocationsCents' | 'flatRateCents' | 'formerYearsCents' | 'formerYearsAllocationsCents' | 'turnOfYear'>
-function oracle(source: TaxSource, pid: string, year: number): { lines: Oracle; slicesOf: Map<string, AllocationSlice[]> } {
+// Die Steuer je Teil der Tilgung (#316, Gemeinsame Stelle C), unabhängig von calc.ts: kumulativ je Monat und Bestandteil
+// über alle Teile (`vatInPaid`), das Soll als Forderung (ein negatives Soll ist keine). Ohne Steuerstaffel leer.
+const sliceVats = (t: SnapshotTenancy, slices: readonly AllocationSlice[]): Map<AllocationSlice, number> => {
+  const out = new Map<AllocationSlice, number>()
+  if ((t.vatMonths?.length ?? 0) === 0) return out
+  const keyed = slices.filter((s): s is AllocationSlice & { month: string } => s.month !== null && s.component !== 'unallocated')
+  const soll = new Map<string, MonthSollVat>()
+  for (const s of keyed) {
+    if (soll.has(s.month)) continue
+    const sv = monthSollWithVat(t, s.month, vatMonthOf(t, s.month))
+    const gross = { ...sv.gross }
+    const vat = { ...sv.vat }
+    for (const c of ['prepayment', 'heatingPrepayment', 'baseRent', 'flatRate', 'parkingRent'] as const) if (gross[c] <= 0) { gross[c] = 0; vat[c] = 0 }
+    soll.set(s.month, { gross, vat })
+  }
+  vatInPaid(keyed, soll).forEach((v, i) => { const s = keyed[i]; if (s) out.set(s, v.vatCents) })
+  return out
+}
+function oracle(source: TaxSource, pid: string, year: number): { lines: Oracle; slicesOf: Map<string, AllocationSlice[]>; vatOf: Map<string, number> } {
   const snap = snapshotFor(source, pid, calendarYearPeriod(year))
   const lines: Oracle = { rentCents: 0, unallocatedCents: 0, allocationsCents: 0, flatRateCents: 0, formerYearsCents: 0, formerYearsAllocationsCents: 0, turnOfYear: { forwardCents: 0, forwardAllocationsCents: 0, fromPreviousCents: 0, fromPreviousAllocationsCents: 0, forwardOldLeaseCents: 0, lateDecemberCents: 0 } }
   const slicesOf = new Map<string, AllocationSlice[]>()
+  // Σ Steuer der Teile, die als Einnahme dieses Jahres zählen, je Mietverhältnis.
+  const vatOf = new Map<string, number>()
   const y = String(year)
   for (const t of snap.tenancies) {
     const slices = allocateRentPayments(ledgerTenancy(t, snap.payments, year), snap.payments.filter((p) => p.tenancyId === t.id))
     slicesOf.set(t.id, slices)
+    const vats = sliceVats(t, slices)
     const since = t.contractDate !== undefined && t.contractDate < t.start ? t.contractDate : t.start
     const newLaw = since > '2001-09-01' // ein am 01.09.2001 beginnendes Mietverhältnis bestand an diesem Tag
     // Der Januar-Abschnitt sicher in der kurzen Zeit fällig (Nachdurchsicht M1): Mietverhältnis spätestens ab 01.01.; eine
@@ -92,6 +114,7 @@ function oracle(source: TaxSource, pid: string, year: number): { lines: Oracle; 
       if (!newLaw && forwardOf(s) && s.paidOn.slice(0, 4) === y) lines.turnOfYear.forwardOldLeaseCents += s.cents
       if (!counts) continue
       if (s.month === null) { lines.rentCents += s.cents; lines.unallocatedCents += s.cents; continue }
+      vatOf.set(t.id, (vatOf.get(t.id) ?? 0) + (vats.get(s) ?? 0))
       if (s.month.slice(0, 4) < y) {
         lines.formerYearsCents += s.cents
         if (isAllocation(s.component)) lines.formerYearsAllocationsCents += s.cents
@@ -103,7 +126,7 @@ function oracle(source: TaxSource, pid: string, year: number): { lines: Oracle; 
       if (s.component === 'flatRate') lines.flatRateCents += s.cents
     }
   }
-  return { lines, slicesOf }
+  return { lines, slicesOf, vatOf }
 }
 
 // `received` ohne Namen für die Prüfsumme: Ein anderer Wortlaut soll sie nicht ändern, eine andere Zahl schon.
@@ -287,4 +310,47 @@ test('Invariante: ohne Angehörige sind die Teilsummen 0; alle übrigen Felder g
       assert.deepEqual({ ...rest, income }, ohne, at)
     }
   }
+})
+
+// Gemeinsame Stelle C (#316, Umbau nach S1-6e): Cent und Steuer eines Teils werden zusammen gebucht. Dieselben Bestände mit
+// Umsatzsteuer „enthalten“ (Option auf Gewerbe, Beträge brutto, nichts kommt hinzu), damit Soll und Tilgung bleiben, wie sie
+// sind. Je Mietverhältnis gilt: die vereinnahmte Steuer (`vatNotYet`, ohne Zahlungen aus der Abrechnung, also Σ `vatSink`) =
+// Σ Steuer der Teile, die das Orakel als Einnahme des Jahres zählt; die Zeilen stimmen weiter mit dem Orakel.
+function withVat(source: TaxSource): TaxSource {
+  const step = (from: string): TenancyVatStep => ({ from, treatment: 'opted', onTop: 'no', amountsBasis: 'gross', optedAreaM2: null, endReason: null, consentOn: null })
+  return {
+    ...source,
+    landlordVatStatus: [{ from: '2000-01-01', status: 'regular' }],
+    units: source.units.map((u) => ({ ...u, kind: 'gewerbe' as const })),
+    tenancies: source.tenancies.map((t) => ({ ...t, vat: [step(t.start.slice(0, 7))] })),
+  }
+}
+
+test('Invariante: Σ vereinnahmte Steuer = Σ Steuer der gezählten Teile, je Mietverhältnis (Gemeinsame Stelle C)', () => {
+  const fails: string[] = []
+  let withTax = 0
+  let shifted = 0
+  for (const seed of SEEDS) {
+    const { source: plain, objects } = stockOf(seed)
+    const source = withVat(plain)
+    for (const pid of objects) for (const year of TAX_STOCK_YEARS) {
+      const at = `Startwert ${seed} (${pid}) ${year}`
+      const r = taxReportFor(source, pid, year)
+      const x = receivedOf(r)
+      const { lines, vatOf } = oracle(source, pid, year)
+      try {
+        assert.deepEqual({ rentCents: x.rentCents, unallocatedCents: x.unallocatedCents, allocationsCents: x.allocationsCents, flatRateCents: x.flatRateCents, formerYearsCents: x.formerYearsCents, formerYearsAllocationsCents: x.formerYearsAllocationsCents, turnOfYear: x.turnOfYear }, lines)
+      } catch (e) { fails.push(`${at}: Orakel mit Steuer: ${(e as Error).message.slice(0, 300)}`) }
+      const ids = new Set([...vatOf.keys(), ...(r.vatNotYet ?? []).map((e) => e.tenancyId)])
+      for (const id of ids) {
+        const got = r.vatNotYet?.find((e) => e.tenancyId === id)?.vatCents ?? 0
+        const expected = vatOf.get(id) ?? 0
+        if (got !== expected) fails.push(`${at} ${id}: vereinnahmte Steuer ${got}, Σ Steuer der gezählten Teile ${expected}`)
+        if (expected !== 0) withTax++
+      }
+      if (x.turnOfYear.fromPreviousCents !== 0 || x.turnOfYear.forwardCents !== 0) shifted++
+    }
+  }
+  assert.deepEqual(fails.slice(0, 20), [], `${fails.length} Befunde`)
+  if (SEEDS.length >= 20) assert.ok(withTax > 0 && shifted > 0, `Abdeckung: ${withTax} mit Steuer, ${shifted} mit Zehn-Tage-Regel`)
 })
