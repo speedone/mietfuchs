@@ -11,6 +11,16 @@
   min-width: 0;
   max-width: 100%;
 }
+/* Ein Kästchen im Stapel steht auf eigener Zeile: `label.checkline` ist in index.css `inline-flex` (neben Text, in `.checks`
+   und Zeilen gewollt), zwei davon untereinander in einer Karte, einem Seitenfenster oder einer Feldgruppe standen sonst
+   nebeneinander („Gilt dauerhaft☐ In „Belege für die Steuer“ …“ im Fenster „Notiz ablegen“). Der Abstand kommt aus der
+   Regel des Stapels (index.css), die Breite bleibt die des Inhalts, damit ein Klick neben den Text nichts umschaltet.
+   Gleiche Liste der Stapel wie dort; `label.field.checkline` (Spalte mit Beschriftung) bleibt, wie es ist. */
+:is(.card, .drawer-body, .panel, .preview, .field-group, .stack, details, fieldset, .co2-block, .keep-together) > label.checkline:not(.field) {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+}
 .field:has(> input:is([type='date'], [type='time'], [inputmode='decimal'], [inputmode='numeric'])),
 .field:has(> :is(.month-field, .year-field)) {
   --field-w: var(--field-s);
