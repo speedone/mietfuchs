@@ -13,6 +13,7 @@ import { CALENDAR_RULES, periodsBetween } from '../../shared/period.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import type { BillingPeriod, CostKey, PeriodRules } from '../../shared/types.ts'
 import { monthSoll } from '../../shared/monthRate.ts'
+import { caretakerFeeInMonth } from '../src/caretaker.ts'
 
 // Kennungen der Zahlungen (#281: Die Tilgung braucht sie als Nachrang beim Sortieren).
 let paymentSeq = 0
@@ -173,8 +174,13 @@ export function withExtraProperty(stock: TaxStock, rnd: () => number, P: string,
 // Am Mietverhältnis: ein Auszug, Pauschale, Inklusivmiete kalt oder warm, Heizvorauszahlung, Angehörige (auch ohne
 // Bewohner), ein Altvertrag von 1999 und ein späterer Beginn mit Kaution. `exact`: nur die Zahlung genau
 // des Monats-Solls im Monat, ohne Abrechnung (der Fall „wer jeden Monat genau zahlt“).
-export function withPaymentVariety(source: TaxSource, seed: number, options: { exact?: boolean } = {}): TaxSource {
+// `extras` (Integrationsdurchsicht 0.22, Befund 2): dazu ein Stellplatz als eigener Posten (#829) mit eigener Staffel, die
+// auch auf 0 fällt, und eine Vergütung für Hauswarttätigkeiten (#830) unter und über dem Soll des Monats. **Aus einem
+// eigenen Zufallsstrom und nur mit der Angabe**, damit der Bestand ohne sie und die Prüfsummen in
+// tax-received-golden.json bleiben. Mit `exact` zahlt der Mieter dann das Soll abzüglich der Verrechnung.
+export function withPaymentVariety(source: TaxSource, seed: number, options: { exact?: boolean, extras?: boolean } = {}): TaxSource {
   const rnd = makeRng(seed * 7919 + 17)
+  const extraRnd = makeRng(seed * 104729 + 829)
   const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
   const pad = (n: number): string => String(n).padStart(2, '0')
   const lastDay = (month: string): number => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
@@ -201,7 +207,7 @@ export function withPaymentVariety(source: TaxSource, seed: number, options: { e
       ...(rnd() < 0.2 ? { contractDate: `1999-${pad(int(1, 12))}-${pad(int(1, 28))}` } : {}),
       ...(rnd() < 0.25 ? { start: `${int(2023, 2026)}-${pad(rnd() < 0.3 ? 1 : int(1, 12))}-${rnd() < 0.5 ? '01' : '15'}`, depositCents: int(150000, 300000) } : {}),
     }
-  }).map((t) => (t.end !== null && t.end < t.start ? { ...t, end: null } : t))
+  }).map((t) => (t.end !== null && t.end < t.start ? { ...t, end: null } : t)).map((t) => (options.extras ? withExtras(t, extraRnd) : t))
   let n = 0
   const payments: TaxSource['payments'] = []
   for (const t of tenancies) {
@@ -220,10 +226,12 @@ export function withPaymentVariety(source: TaxSource, seed: number, options: { e
     if (!options.exact && t.depositCents !== undefined && t.start.slice(5, 7) === '01' && rnd() < 0.7) add(`${Number(t.start.slice(0, 4)) - 1}-12-${pad(int(22, 31))}`, int(50000, 120000))
     for (let m = firstMonth; m <= last; m = addMonths(m, 1)) {
       const s = monthSoll(t, m)
-      const soll = s.baseRent + s.prepayment + s.heatingPrepayment + s.flatRate
+      // Der Stellplatz zählt nur mit `extras` (ohne ist `parkingRent` 0, der Bestand bleibt gleich).
+      const soll = s.baseRent + s.prepayment + s.heatingPrepayment + s.flatRate + s.parkingRent
       if (soll <= 0) continue
       if (options.exact) {
-        add(`${m}-${pad(int(1, 5))}`, soll)
+        const due = soll - caretakerFeeInMonth(t, m).offsetCents
+        if (due > 0) add(`${m}-${pad(int(1, 5))}`, due)
         continue
       }
       const r = rnd()
@@ -246,4 +254,26 @@ export function withPaymentVariety(source: TaxSource, seed: number, options: { e
     for (let y = 2024; y <= 2029; y++) if (rnd() < 0.4 && `${y}-04` <= last) add(`${y}-${pad(int(4, 6))}-15`, rnd() < 0.6 ? int(1000, 40000) : -int(1000, 40000), { kind: 'settlement' })
   }
   return { ...source, tenancies, payments } as TaxSource
+}
+
+// Stellplatz und Vergütung für Hauswarttätigkeiten an einem Mietverhältnis (`extras` oben). Der Stellplatz bei rund 40 %,
+// mit einer Stufe ab 2024 bis 2027 und bei einem Teil einer Stufe auf 0; die Vergütung bei rund 35 %, meist unter dem
+// Soll, bei einem Teil mit einer Stufe über das Soll (Rest wird getrennt ausgezahlt) und manchmal zurück.
+function withExtras<T extends TaxSource['tenancies'][number]>(t: T, rnd: () => number): T {
+  const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+  const month = (): string => `${int(2024, 2027)}-${String(int(1, 12)).padStart(2, '0')}`
+  const parking = rnd() < 0.4
+  const parkingRents = parking ? [{ from: '2020-01', monthlyCents: int(3000, 9000) }, ...(rnd() < 0.6 ? [{ from: month(), monthlyCents: rnd() < 0.4 ? 0 : int(3000, 9000) }] : [])] : []
+  const fee = rnd() < 0.35
+  const steps = fee ? [{ from: '2020-01', monthlyCents: int(2000, 15000) }] : []
+  if (fee && rnd() < 0.5) {
+    const up = month()
+    steps.push({ from: up, monthlyCents: int(150000, 250000) })
+    if (rnd() < 0.5) steps.push({ from: `${Number(up.slice(0, 4)) + 1}${up.slice(4)}`, monthlyCents: int(2000, 15000) })
+  }
+  return {
+    ...t,
+    ...(parking ? { parking: 'separate' as const, parkingRents: parkingRents.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0)) } : {}),
+    ...(fee ? { caretakerFees: steps } : {}),
+  }
 }

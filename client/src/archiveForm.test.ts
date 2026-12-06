@@ -10,6 +10,10 @@ describe('archiveForm', () => {
     expect(archiveCheckUrl('o1', '2026-06-30')).toBe('/api/properties/o1/archive-check?archivedOn=2026-06-30')
     expect(archiveCheckUrl('o1', '')).toBe('/api/properties/o1/archive-check')
     expect(archiveCheckUrl('o1', '2026-6')).toBe('/api/properties/o1/archive-check')
+    // Integrationsdurchsicht 0.22: der Grund entscheidet, ob laufende Mietverhältnisse genannt werden
+    expect(archiveCheckUrl('o1', '2025-12-31', 'verkauft')).toBe('/api/properties/o1/archive-check?archivedOn=2025-12-31&reason=verkauft')
+    expect(archiveCheckUrl('o1', '', 'uebertragen')).toBe('/api/properties/o1/archive-check?reason=uebertragen')
+    expect(archiveCheckUrl('o1', '2025-12-31', '')).toBe('/api/properties/o1/archive-check?archivedOn=2025-12-31')
   })
   it('verlangt Übergang und Grund, Kaufvertrag nur beim Verkauf und nicht nach dem Übergang', () => {
     expect(archiveFormProblems(emptyArchiveForm())).toEqual({ archivedOn: expect.stringMatching(/Übergang/), reason: expect.stringMatching(/Grund/) })

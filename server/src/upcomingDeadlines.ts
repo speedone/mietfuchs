@@ -11,7 +11,10 @@
 // - **Einwendungsfrist** des Mieters (§ 556 Abs. 3 Satz 5 BGB, `objectionDeadline`) je versendeter Abrechnung, nur
 //   solange sie läuft und wenn sie im Fenster endet; eine Information, keine Aufgabe.
 // - **Kaution nach Auszug** (`depositsAfterMoveOut`, #228) ohne Fenster, solange laut den Buchungen Geld beim Vermieter
-//   liegt. Eine feste Frist gibt es nicht (§ 551 BGB); `date` ist das Mietende.
+//   liegt. Eine feste Frist gibt es nicht (§ 551 BGB); `date` ist das Mietende. Bei einem Ende am oder nach dem Übergang
+//   eines verkauften oder übertragenen Objekts mit Kennzeichen `acquirer` (`depositMayPassToAcquirer`, #802): abrechnen,
+//   wenn der Mieter vor der Eintragung des Erwerbers auszog, sonst übergeben (§ 566a BGB; BGH VIII ZR 219/06, Leitsatz a).
+//   Unterdrückt wird er nie, denn den Tag der Eintragung kennt Mietfuchs nicht.
 // - **Eichfrist** (§ 34 Abs. 2 MessEV) je Zähler mit Eichjahr: Ende am 31.12. dieses Jahres. Kommend schon
 //   `CALIBRATION_LEAD_MONTHS` Monate vorher, denn ein Zählertausch braucht Vorlauf (Messdienst, Termin mit den Mietern),
 //   und mit 90 Tagen erschiene jede Frist erst im Oktober. Abgelaufen im ersten Jahr danach oder solange der Zähler
@@ -38,7 +41,7 @@
 // Das Fenster von 90 Tagen: ein Quartal, lang genug, um eine Abrechnung fertigzustellen und zuzustellen, kurz genug,
 // dass die Liste nicht jede laufende Frist eines Jahres zeigt. Die Checkliste nennt die Frist des gewählten Zeitraums
 // ohnehin mit ihren Tagen.
-import { endsWithTransfer } from '../../shared/archive.ts'
+import { depositMayPassToAcquirer, endsWithTransfer } from '../../shared/archive.ts'
 import { createHash } from 'node:crypto'
 import { depositsAfterMoveOut } from '../../shared/deposit.ts'
 import { dutyBundleKey } from '../../shared/dutyBundle.ts'
@@ -46,7 +49,7 @@ import { hasHeatingCost, mayGetSettlementIn } from '../../shared/heatingModel.ts
 import { dayAfter, shiftMonths } from '../../shared/law/register.ts'
 import { objectionDeadline, periodLabel, periodOfKey, periodsBetween, settlementDeadline } from '../../shared/period.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
-import type { CostItem, CustomReminder, DepositEntry, FederalState, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, Unit, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import type { ArchiveReason, CostItem, CustomReminder, DepositEntry, FederalState, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, Unit, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
 import { isOpen } from './rentIncreaseSave.ts'
@@ -86,6 +89,9 @@ export type UpcomingInput = {
   // Archiviert (#802, Entwurf 15): Übergang von Nutzen und Lasten. Erinnerungen und Pflichten, die danach fällig sind,
   // entfallen (`endsWithTransfer`); Fristen der Abrechnung, Einwendung, Kaution und Mieterhöhung richten sich nach den Daten.
   archivedOn?: string | null
+  // Grund des Archivierens: Bei verkauft oder übertragen trägt die Kaution nach einem Mietende am oder nach dem Übergang
+  // das Kennzeichen `acquirer` (`depositMayPassToAcquirer`, § 566a BGB). Nur hier gelesen, nie in einer Rechnung.
+  archiveReason?: ArchiveReason | null
 }
 
 // Was mit dem Übergang endet: Prüfungen, eigene Termine, Eichfrist, Stufen und Zugang einer Mieterhöhung
@@ -142,7 +148,8 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
 
   // Kaution nach Auszug
   for (const d of depositsAfterMoveOut(input.tenancies, input.deposits, today)) {
-    items.push({ kind: 'deposit', id: `deposit:${d.tenancyId}`, date: d.end, tenancyId: d.tenancyId, tenantName: d.tenantName, balanceCents: d.balanceCents })
+    const acquirer = depositMayPassToAcquirer(d.end, { archivedOn: input.archivedOn ?? null, archiveReason: input.archiveReason ?? null })
+    items.push({ kind: 'deposit', id: `deposit:${d.tenancyId}`, date: d.end, tenancyId: d.tenancyId, tenantName: d.tenantName, balanceCents: d.balanceCents, ...(acquirer ? { acquirer: true as const } : {}) })
   }
 
   // Eichfrist

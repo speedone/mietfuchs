@@ -26,6 +26,9 @@ beforeEach(() => {
     const path = url.split('?')[0] ?? url
     if (path === '/api/properties') return json([current])
     if (path === '/api/settings') return json({ landlordName: 'Erika Muster' })
+    if (path === '/api/properties/objekt-1/archive-check' && url.includes('reason=verkauft')) {
+      return json({ items: [{ kind: 'tenancy', tenancyId: 't1', text: 'Mietverhältnis Schulz (EG) hat kein Ende bis zum 31.12.2025. Ohne Mietende führen Mietkonto und Steuer Miete und Vorauszahlungen auch danach als Ihre.', norm: '§ 446 Satz 2, § 566 Abs. 1 BGB' }] })
+    }
     if (path === '/api/properties/objekt-1/archive-check') return json({ items: [{ kind: 'deposit', text: 'Kaution Schulz: 1.500,00 €. Übergeben Sie sie dem Erwerber.', norm: '§ 566a BGB' }] })
     return json([])
   })
@@ -65,4 +68,40 @@ test('Archivieren: Pflichtangaben, Kaufvertrag nur beim Verkauf, Hinweise, dann 
   fireEvent.click(within(ask).getByRole('button', { name: 'Wiederherstellen' }))
   await vi.waitFor(() => expect(sent.at(-1)).toEqual({ url: '/api/properties/objekt-1/archive', method: 'PUT', body: { archivedOn: null } }))
   expect(await screen.findByRole('button', { name: 'Archivieren …' })).toBeTruthy()
+})
+
+// Integrationsdurchsicht 0.22 (Geld): Beim Verkauf nennt das Fenster jedes laufende Mietverhältnis und öffnet es zum
+// Eintragen des Mietendes.
+test('Archivieren: laufendes Mietverhältnis beim Verkauf genannt, „Mietverhältnis öffnen“ führt zum Formular', async () => {
+  const opened: string[] = []
+  render(<PropertyProvider><UIProvider><PropertyCard onEditTenancy={(id) => opened.push(id)} /></UIProvider></PropertyProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Archivieren …' }))
+  const drawer = await screen.findByRole('dialog', { name: /archivieren/ })
+  expect(within(drawer).queryByText(/Mietverhältnis Schulz/)).toBeNull()
+  fireEvent.change(within(drawer).getByLabelText(/Übergang von Nutzen und Lasten am/), { target: { value: '2025-12-31' } })
+  fireEvent.change(within(drawer).getByLabelText(/Grund/), { target: { value: 'verkauft' } })
+  expect(await within(drawer).findByText(/Mietverhältnis Schulz \(EG\) hat kein Ende/)).toBeTruthy()
+  fireEvent.click(within(drawer).getByRole('button', { name: /Mietverhältnis öffnen/ }))
+  await vi.waitFor(() => expect(opened).toEqual(['t1']))
+})
+
+// Durchsicht #802, Befund 9: „Mietverhältnis öffnen“ schließt das Fenster; Übergang und Grund bleiben für das erneute
+// Archivieren stehen, und das Fenster sagt vorher, dass es schließt.
+test('Archivieren: nach „Mietverhältnis öffnen“ stehen die Eingaben beim erneuten Öffnen wieder da', async () => {
+  const opened: string[] = []
+  render(<PropertyProvider><UIProvider><PropertyCard onEditTenancy={(id) => opened.push(id)} /></UIProvider></PropertyProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Archivieren …' }))
+  const drawer = await screen.findByRole('dialog', { name: /archivieren/ })
+  fireEvent.change(within(drawer).getByLabelText(/Übergang von Nutzen und Lasten am/), { target: { value: '2025-12-31' } })
+  fireEvent.change(within(drawer).getByLabelText(/Grund/), { target: { value: 'verkauft' } })
+  await within(drawer).findByText(/Mietverhältnis Schulz \(EG\) hat kein Ende/)
+  expect(within(drawer).getByText(/Ihre Eingaben bleiben/)).toBeTruthy()
+  fireEvent.click(within(drawer).getByRole('button', { name: /Mietverhältnis öffnen/ }))
+  await vi.waitFor(() => expect(opened).toEqual(['t1']))
+  await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: /archivieren/ })).toBeNull())
+  fireEvent.click(await screen.findByRole('button', { name: 'Archivieren …' }))
+  const again = await screen.findByRole('dialog', { name: /archivieren/ })
+  expect((within(again).getByLabelText(/Übergang von Nutzen und Lasten am/) as HTMLInputElement).value).toBe('2025-12-31')
+  expect((within(again).getByLabelText(/Grund/) as HTMLSelectElement).value).toBe('verkauft')
+  expect(await within(again).findByText(/Mietverhältnis Schulz \(EG\) hat kein Ende/)).toBeTruthy()
 })

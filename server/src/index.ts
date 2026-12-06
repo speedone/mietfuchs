@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import crypto from 'node:crypto'
 import { compareName } from '../../shared/compareName.ts'
 import { compareText } from './apportion.ts'
-import { ledgerTenancy } from './rentAllocation.ts'
+import { ledgerTenancy, recordingStart } from './rentAllocation.ts'
 import multer from 'multer'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -68,6 +68,9 @@ import { connect, loadMigrations, type Database, type Executor } from './db/clie
 import { databaseProblem } from './db/errors.ts'
 import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
 import { archiveOpenItems, passesToAcquirer } from '../../shared/archive.ts'
+import { rateInMonth } from '../../shared/monthRate.ts'
+import { ARCHIVE_REASONS } from './db/schema.ts'
+import type { ArchiveReason } from '../../shared/types.ts'
 import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositState } from '../../shared/deposit.ts'
 import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
@@ -1147,11 +1150,65 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
     const rows = [...(await uploadRows(db)).values()].filter((r) => r.propertyId === propertyId && r.kind === 'receipt')
     const inUse = await invoiceFilesInUse(db, rows.map((r) => r.file))
     const openClaims = claimsViewOf(stock, propertyId, day).claims.filter((c) => c.openCents !== 0).map((c) => ({ tenancyId: c.tenancyId, tenantName: c.tenantName, cents: c.openCents }))
-    return { items: archiveOpenItems({ openSettlements, deposits, inboxCount: rows.filter((r) => !inUse.has(r.file)).length, openClaims }) }
+    // Integrationsdurchsicht 0.22 (Geld): Tritt ein anderer ein (verkauft, übertragen; gespeichert, sonst `?reason=` aus dem
+    // Fenster), nennt die Rückfrage jedes Mietverhältnis ohne Ende bis zum Übergang und eine laufende Vergütung für
+    // Hauswarttätigkeiten: Ohne Mietende führen Mietkonto und Steuer sie weiter. Gelesen wird der Grund nur hier, nie in
+    // der Rechnung (harte Regel, shared/archive.ts).
+    const askedReason = typeof req.query.reason === 'string' && (ARCHIVE_REASONS as readonly string[]).includes(req.query.reason) ? req.query.reason as ArchiveReason : null
+    const transfer = passesToAcquirer(property.archiveReason ?? askedReason)
+    const unitName = new Map((stock.units as readonly Unit[]).map((u) => [u.id, u.name]))
+    const open = (stock.tenancies as readonly Tenancy[]).filter((t) => unitIds.has(t.unitId) && t.start <= asOf && (t.end === null || t.end > asOf))
+    const running = transfer ? open.map((t) => ({ tenancyId: t.id, tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '' })) : []
+    // Durchsicht #802, Befund 4: Was erst nach dem Übergang beginnt, läuft ebenso in Mietkonto und Steuer, eigener Satz
+    const following = transfer
+      ? (stock.tenancies as readonly Tenancy[]).filter((t) => unitIds.has(t.unitId) && t.start > asOf).map((t) => ({ tenancyId: t.id, tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '', start: t.start }))
+      : []
+    const nextMonth = calendarMonthAfter(asOf)
+    const caretakerFees = transfer
+      ? open.flatMap((t) => {
+        const monthlyCents = rateInMonth(t.caretakerFees ?? [], { start: t.start, end: null }, nextMonth)
+        return monthlyCents > 0 ? [{ tenancyId: t.id, tenantName: t.tenantName, monthlyCents }] : []
+      })
+      : []
+    const cut = asOf < day ? asOf : day
+    const rentArrears = rentArrearsUntil(stock, propertyId, cut)
+    return { items: archiveOpenItems({ openSettlements, deposits, inboxCount: rows.filter((r) => !inUse.has(r.file)).length, openClaims, transferOn: asOf, cut, reason: property.archiveReason ?? askedReason, running, following, caretakerFees, rentArrears }) }
   })
   if (!result) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr).' })
   res.json(result)
 })
+
+const calendarMonthAfter = (day: string): string => {
+  const y = Number(day.slice(0, 4))
+  const m = Number(day.slice(5, 7))
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
+}
+
+// Offene Posten im Mietkonto bis zum Stichtag `cut` (Entwurf 15, Rückfrage): der mahnfähige Rückstand wie die Seite
+// Mietkonto des Jahres (`currentArrearsOf`, mit den Abrechnungen bis zum 31.12.), dazu seine offenen Monate über alle Jahre
+// (`rentStatement(...).open`, Durchsicht #802, Befund 6). **Nur, wenn das Objekt das Mietkonto führt** (Befund 1): ohne
+// eine erfasste Mietzahlung stünde sonst die ganze Miete als offen da. Dieselbe Regel wie das Mietkonto
+// (`recordingStart(...).fromPayment`, `isRecordedRent`): Eine Verrechnung der Vergütung für Hauswarttätigkeiten ist keine
+// Zahlung. Wem der Rückstand zusteht, sagt `archiveOpenItems`. Ein Objekt, das sich nicht rechnen lässt (Einzug ohne Tag),
+// nennt nichts; sein Mietkonto sagt es.
+function rentArrearsUntil(stock: Stock, propertyId: string, cut: string): { tenancyId: string; tenantName: string; cents: number; months: string[] }[] {
+  const year = Number(cut.slice(0, 4))
+  try {
+    const span = calendarYearPeriod(year)
+    const snapshot = snapshotFor(stock, propertyId, span)
+    if (!recordingStart(snapshot.payments, year).fromPayment) return []
+    const options = { asOf: cut, statements: ledgerStatementsOfYear(stock, snapshot, propertyId, span) }
+    const ledger = rentLedger(snapshot, options)
+    const monthsOf = (tenancyId: string): string[] => (rentStatement(snapshot, tenancyId, options)?.open ?? []).map((o) => o.month)
+    const out: { tenancyId: string; tenantName: string; cents: number; months: string[] }[] = []
+    for (const row of ledger.rows) if (row.arrearsCents > 0) out.push({ tenancyId: row.tenancyId, tenantName: row.tenantName, cents: row.arrearsCents, months: monthsOf(row.tenancyId) })
+    for (const c of ledger.carriedOnly) if (c.openCents > 0) out.push({ tenancyId: c.tenancyId, tenantName: c.tenantName, cents: c.openCents, months: monthsOf(c.tenancyId) })
+    return out
+  } catch (e) {
+    if (e instanceof TenancyStartMissing) return []
+    throw e
+  }
+}
 
 // #761: Was das Löschen sperrt, vorab für die Rückfrage der Karte „Objekt“ (wie `/api/heating-plants/:id/removal`). Ohne
 // Sperre der Satz zu den Belegen, die ohne Objekt bleiben.
@@ -2505,6 +2562,7 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
   const meters = allMeters.filter((m) => m.propertyId === propertyId)
   const meterIds = new Set(meters.map((m) => m.id))
   const costItems = allCostItems.filter((c) => c.propertyId === propertyId)
+  const property = (await listProperties(db)).find((p) => p.id === propertyId)
   return upcomingDeadlines({
     rules: await rulesForProperty(db, propertyId),
     tenancies,
@@ -2521,7 +2579,9 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     duties: await dutiesOfProperty(db, stock, propertyId, units, meters),
     reminders: await listReminders(db, propertyId),
     // Archiviert (#802, Entwurf 15): Erinnerungen nach dem Übergang entfallen
-    archivedOn: (await listProperties(db)).find((p) => p.id === propertyId)?.archivedOn ?? null,
+    archivedOn: property?.archivedOn ?? null,
+    // Grund nur für die Kaution nach einem Mietende am Übergang (#802, `depositMayPassToAcquirer`)
+    archiveReason: property?.archiveReason ?? null,
   }, today(), horizonDays)
 }
 

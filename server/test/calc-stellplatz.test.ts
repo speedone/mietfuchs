@@ -132,7 +132,9 @@ test('#829: Verbilligte Vermietung (§ 21 Abs. 2 EStG): der eigene Posten zählt
 test('#829 Invariante: zufällige Bestände, Stellplatz als eigener Posten', () => {
   const rnd = makeRng(829)
   for (let n = 0; n < 150; n++) {
-    const { tenancy: t, payments } = randomRentStock(rnd)
+    // Der Vergleich braucht einen Bestand ohne Stellplatz; randomRentStock legt seit der Integrationsdurchsicht 0.22 selbst
+    // manchmal einen an (eigener Zufallsstrom, `rnd` bleibt gleich).
+    const { tenancy: { parking: _p, parkingRents: _r, ...t }, payments } = randomRentStock(rnd)
     const start = t.start.slice(0, 7)
     const steps = [{ from: start, monthlyCents: 1000 + Math.floor(rnd() * 9000) }]
     if (rnd() < 0.5) steps.push({ from: monthsBetween(start, '2030-12')[1 + Math.floor(rnd() * 30)] ?? start, monthlyCents: Math.floor(rnd() * 12000) })

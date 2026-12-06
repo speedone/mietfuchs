@@ -11,9 +11,14 @@ export type ArchiveField = 'archivedOn' | 'reason' | 'saleContractOn'
 export const emptyArchiveForm = (): ArchiveForm => ({ archivedOn: '', reason: '', saleContractOn: '' })
 
 // Die Prüfung im Fenster rechnet mit dem eingegebenen Übergang (abgelaufen ist, was bis dahin endete), solange keiner
-// eingegeben ist, mit heute.
-export const archiveCheckUrl = (propertyId: string, archivedOn: string): string =>
-  `/api/properties/${encodeURIComponent(propertyId)}/archive-check${/^\d{4}-\d{2}-\d{2}$/.test(archivedOn) ? `?archivedOn=${archivedOn}` : ''}`
+// eingegeben ist, mit heute. Der gewählte Grund entscheidet, ob sie laufende Mietverhältnisse nennt (verkauft, übertragen).
+export function archiveCheckUrl(propertyId: string, archivedOn: string, reason: ArchiveReason | '' = ''): string {
+  const query = [
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(archivedOn) ? [`archivedOn=${archivedOn}`] : []),
+    ...(reason ? [`reason=${reason}`] : []),
+  ]
+  return `/api/properties/${encodeURIComponent(propertyId)}/archive-check${query.length > 0 ? `?${query.join('&')}` : ''}`
+}
 
 export const ARCHIVE_REASON_OPTIONS: readonly { value: ArchiveReason; label: string }[] =
   (Object.keys(ARCHIVE_REASON_LABELS) as ArchiveReason[]).map((value) => ({ value, label: ARCHIVE_REASON_LABELS[value] }))

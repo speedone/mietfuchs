@@ -75,6 +75,16 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         action: { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
       })
     case 'deposit':
+      // Mietende am oder nach dem Übergang an einen Erwerber (#802): ob der Mieter vor der Eintragung auszog, kennt
+      // Mietfuchs nicht (§ 566a BGB; BGH VIII ZR 219/06, Leitsatz a)
+      if (item.acquirer) {
+        return row('open', {
+          title: 'Kaution abrechnen oder dem Erwerber übergeben',
+          when: `Mietende am ${date}`,
+          detail: `Bei Ihnen liegen noch ${fmtEuro(item.balanceCents)} von ${item.tenantName}. Ist der Mieter tatsächlich ausgezogen, bevor der Erwerber im Grundbuch eingetragen wurde, rechnen Sie die Kaution selbst ab. Wohnt er weiter, übergeben Sie sie dem Erwerber und belegen Sie die Übergabe; erhält der Mieter sie von ihm nicht, haften Sie weiter (§ 566a BGB; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Leitsatz a).`,
+          action: { label: 'Kaution öffnen', tab: 'stammdaten', focus: { kind: 'deposit', tenancyId: item.tenancyId } },
+        })
+      }
       return row('open', {
         title: 'Kaution abrechnen',
         when: `ausgezogen am ${date}`,

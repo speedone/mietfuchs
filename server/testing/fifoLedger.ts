@@ -53,7 +53,9 @@ export function fifoLedgerRows(
           prepaymentCents,
           ...(withHeating ? { heatingPrepaymentCents } : {}),
           flatRateCents,
-          sollCents: baseRentCents + prepaymentCents + heatingPrepaymentCents + flatRateCents,
+          // Ein Stellplatz als eigener Posten (#829) gehört zum Soll des Monats (Integrationsdurchsicht 0.22, Befund 2: die
+          // Zufallsbestände legen ihn an); ohne ihn ist `parkingRent` 0 und nichts ändert sich.
+          sollCents: baseRentCents + prepaymentCents + heatingPrepaymentCents + flatRateCents + soll.parkingRent,
           paidCents: 0,
           status: 'open',
         }

@@ -348,13 +348,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     const active = document.activeElement
     if (active === null || active === document.body) focusTenancyEdit(id)
   }, [formerTenancies])
-  useFocusTarget(focus, 'tenancy', tenancies, (t) => t.id, (t) => {
+  const openTenancy = (t: Tenancy) => {
     if (formerTenancies.some((f) => f.id === t.id)) setFormerOpen(true)
     setJump({ id: t.id })
     scrollToFocus()
     tenErrors.clear()
     setTenForm(tenancyToForm(t))
-  }, onFocusDone)
+  }
+  useFocusTarget(focus, 'tenancy', tenancies, (t) => t.id, openTenancy, onFocusDone)
   // „Wohnung anlegen“ und „Mietverhältnis anlegen“ aus Cockpit, Abrechnung und Leerzustand (#554): dasselbe Formular wie
   // der Knopf der Karte. Ohne Wohnung bleibt das Mietverhältnis gesperrt wie dort; die Karte nennt dann den Grund.
   const newUnit = () => { unitErrors.clear(); setUnitForm({ ...EMPTY_UNIT }) }
@@ -803,7 +804,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
 
       {/* Fehler beim Löschen (#146); die der Formulare stehen in ihrem Dialog. */}
 
-      <PropertyCard focus={focus} onFocusDone={onFocusDone} />
+      <PropertyCard focus={focus} onFocusDone={onFocusDone} onEditTenancy={(id) => { const t = tenancies.find((x) => x.id === id); if (t) openTenancy(t) }} />
       <OtherPropertiesCard />
       <PeriodCard onChanged={afterHeatingOrPeriodChange} />
 
