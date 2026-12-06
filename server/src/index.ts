@@ -110,7 +110,7 @@ import { planTaxDocuments, takesUnassignedDocuments } from './taxDocuments.ts'
 import { raiseSerialCounter, serialFloor } from './db/serials.ts'
 import { planArchiveZip, viewOf, type ArchiveView } from './archiveZip.ts'
 import type { ArchiveInput } from '../../shared/archiveTree.ts'
-import { readLandlordVatSteps, readTaxIdentifier, VatDataError } from './db/vatData.ts'
+import { readLandlordVatSteps, readTaxIdentifier, VAT_CONVERSION, VatDataError } from './db/vatData.ts'
 import { planConversion, type ConvertPlan } from '../../shared/vatConvert.ts'
 import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
 import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
@@ -1123,7 +1123,7 @@ app.get('/api/tenancies/:id/vat-convert', async (req, res) => {
 app.put('/api/tenancies/:id/vat-convert', async (req, res) => {
   const item = await writeData(async (db) => {
     const found = await conversionOf(db, req, req.params.id, bodyObject(req).from)
-    return found ? updateEntity(db, 'tenancies', found.tenancy.id, found.plan.patch) : undefined
+    return found ? updateEntity(db, 'tenancies', found.tenancy.id, { ...found.plan.patch, [VAT_CONVERSION]: true }) : undefined
   })
   if (!item) return res.status(404).json({ error: TENANCY_GONE })
   await refreshSettings()

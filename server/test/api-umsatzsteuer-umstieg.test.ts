@@ -117,3 +117,36 @@ test('ohne Bestätigung brutto enthalten: das Soll ist vor und nach dem Umstieg 
   assert.deepEqual(after.gross, before.gross)
   assert.equal(after.vat.baseRent, 38000)
 })
+
+// Durchsicht S1-4: `amountsBasis 'net'` setzt nur der bestätigte Umstieg, und nur für die Monate, die er umgestellt hat.
+// Ein gewöhnliches Speichern, das die Option vorzieht, erklärte sonst brutto erfasste Monate zu netto.
+test('netto nur aus dem Umstieg: die Option vorgezogen trägt brutto, sonst lehnt der Server ab', async () => {
+  const s = await startServer()
+  try {
+    const t = await shop(s, [step('2026-07')])
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${t.id}/vat-convert`, { from: '2026-07' })).status, 200)
+    const converted = await tenancyOf(s, t.id)
+    // Vorgezogen auf 2026-01, mit netto: abgelehnt, nichts geschrieben.
+    const moved = await send(s, 'PUT', `/api/tenancies/${t.id}`, { vat: [step('2026-01', { amountsBasis: 'net' })] })
+    assert.equal(moved.status, 400)
+    assert.match(String((await moved.json() as { error?: string }).error), /umgestellt/)
+    assert.deepEqual((await tenancyOf(s, t.id)).vat, converted.vat)
+    // Ein neues Mietverhältnis mit netto ebenso.
+    const unit = await post<Unit>(s, '/api/units', { name: 'Büro', areaM2: 40, participates: true, kind: 'gewerbe' })
+    const fresh = await send(s, 'POST', '/api/tenancies', { unitId: unit.id, tenantName: 'Kanzlei', persons: 1, start: '2026-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [], vat: [step('2026-01', { amountsBasis: 'net' })] })
+    assert.equal(fresh.status, 400)
+    // Brutto für die vorgezogenen Monate, netto ab dem Umstieg: angenommen. Unverändertes Speichern auch.
+    const ok = await send(s, 'PUT', `/api/tenancies/${t.id}`, { vat: [step('2026-01'), step('2026-07', { amountsBasis: 'net' })] })
+    assert.equal(ok.status, 200)
+    assert.deepEqual((await tenancyOf(s, t.id)).vat?.map((v) => [v.from, v.amountsBasis]), [['2026-01', 'gross'], ['2026-07', 'net']])
+    // Netto heißt je Monat, was der Umstieg umgestellt hat: Ein Ende danach darf netto tragen (die Beträge sind dort netto).
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${t.id}`, { vat: [step('2026-01'), step('2026-07', { amountsBasis: 'net' }), step('2027-01', { treatment: 'exempt', onTop: 'no', amountsBasis: 'net', endReason: 'contractEnd' })] })).status, 200)
+    // Ein Umstieg, der vor einem schon gespeicherten Ende aufhört, lässt die Monate danach brutto: Dort ist netto falsch.
+    const ended = await shop(s, [step('2026-07'), step('2027-01', { treatment: 'exempt', onTop: 'no', endReason: 'contractEnd' })])
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${ended.id}/vat-convert`, { from: '2026-07' })).status, 200)
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${ended.id}`, { vat: [step('2026-07', { amountsBasis: 'net' })] })).status, 400)
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${ended.id}`, { vat: [step('2026-07', { amountsBasis: 'net' }), step('2027-01', { treatment: 'exempt', onTop: 'no', amountsBasis: 'net', endReason: 'contractEnd' })] })).status, 400)
+  } finally {
+    s.stop()
+  }
+})

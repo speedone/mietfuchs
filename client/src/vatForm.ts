@@ -11,6 +11,7 @@ import type { PrepaymentInvoicedStep, Tenancy, TenancyVatStep, UnitKind, VatConf
 import type { Problem } from './formProblems'
 import { parseMonthText } from './monthText'
 import { scheduleMonthText } from './tenancyModel'
+import { keepAmountsBasis } from '../../shared/vatConvert.ts'
 
 export type VatUsage = '' | 'yes' | 'no'
 export type VatInvoicedAnswer = '' | 'yes' | 'no' | 'unknown'
@@ -21,6 +22,9 @@ export type VatForm = {
   year: number
   usage: VatUsage
   confirmedOn: string
+  // Der gespeicherte Tag einer Antwort „Nein oder weiß nicht“ des Jahres; sie bekommt beim Speichern nicht jedes Mal den
+  // heutigen (Durchsicht S1-4).
+  savedNoOn: string
   onTop: '' | VatOnTop
   // Ob die Beträge der Staffeln netto erfasst sind (Umstieg bestätigt, 15.11); kommt aus der gespeicherten Stufe.
   amountsBasis: 'gross' | 'net'
@@ -31,6 +35,9 @@ export type VatForm = {
   // Frage 10; gefragt erst bei der ersten Rechnung (S1-7), hier nur, wenn schon beantwortet.
   prepaymentInvoiced: VatInvoicedAnswer
   had: boolean
+  // Die gespeicherte Steuerstaffel: Ob die Beträge eines Monats netto erfasst sind, bestimmt nur sie (der bestätigte
+  // Umstieg), nie das Formular (`keepAmountsBasis`, Durchsicht S1-4).
+  storedVat: TenancyVatStep[]
   keep: { vat: TenancyVatStep[]; confirmations: VatConfirmation[]; invoiced: PrepaymentInvoicedStep[] }
 }
 export type VatField = 'vatFrom' | 'vatOnTop' | 'vatConfirmedOn' | 'vatUntil' | 'vatConsentOn'
@@ -102,6 +109,7 @@ export function vatFormOf(t: Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaym
     year,
     usage: confirmation?.answer === 'yes' || confirmation?.answer === 'no' ? confirmation.answer : '',
     confirmedOn: confirmation?.answer === 'yes' ? confirmation.confirmedOn : '',
+    savedNoOn: confirmation?.answer === 'no' ? confirmation.confirmedOn : '',
     onTop: opted?.onTop ?? '',
     amountsBasis: opted?.amountsBasis ?? 'gross',
     until: end === undefined ? '' : scheduleMonthText(end.from),
@@ -109,6 +117,7 @@ export function vatFormOf(t: Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaym
     consentOn: end?.consentOn ?? '',
     prepaymentInvoiced: invoiced?.answer ?? '',
     had: (t.vat?.length ?? 0) + (t.vatConfirmations?.length ?? 0) + (t.prepaymentInvoiced?.length ?? 0) > 0,
+    storedVat: steps,
     keep: {
       vat: steps.filter((s) => s !== opted && s !== end),
       confirmations: (t.vatConfirmations ?? []).filter((c) => c !== confirmation),
@@ -135,7 +144,7 @@ const isDay = (v: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.i
 export type VatBody = { vat?: TenancyVatStep[] | null; vatConfirmations?: VatConfirmation[] | null; prepaymentInvoiced?: PrepaymentInvoicedStep[] | null }
 
 // Der Rumpf: die drei Listen ganz, wie jede Staffel. Ohne Option und ohne Gespeichertes geht nichts mit, sodass ein
-// Mietverhältnis ohne Umsatzsteuer gespeichert wird wie bisher. `today` gilt als Tag der Antwort „Nein oder weiß nicht“.
+// Mietverhältnis ohne Umsatzsteuer gespeichert wird wie bisher. `today` gilt als Tag einer neuen Antwort „Nein oder weiß nicht“.
 export function vatBody(f: VatForm, start: string, today: string): { body: VatBody } | { problems: Problem<VatField>[] } {
   const keepEmpty = f.keep.vat.length + f.keep.confirmations.length + f.keep.invoiced.length === 0
   if (f.agreed === 'no' && !f.had && keepEmpty) return { body: {} }
@@ -157,15 +166,17 @@ export function vatBody(f: VatForm, start: string, today: string): { body: VatBo
   if (problems.length > 0 || from === null || f.onTop === '') return { problems }
   const own = new Set([from, ...(until === null ? [] : [until])])
   const endReason = until === null ? null : f.endReason === '' ? null : f.endReason
-  const vat: TenancyVatStep[] = [
+  // Die Grundlage der Beträge je Monat aus der gespeicherten Staffel, nicht aus `f.amountsBasis`: Eine vorgezogene Option
+  // ist in den Monaten vor dem Umstieg brutto erfasst.
+  const vat: TenancyVatStep[] = keepAmountsBasis(f.storedVat, [
     ...f.keep.vat.filter((s) => !own.has(s.from)),
     { from, treatment: 'opted' as const, onTop: f.onTop, amountsBasis: f.amountsBasis, optedAreaM2: null, endReason: null, consentOn: null },
     ...(until === null ? [] : [{ from: until, treatment: 'exempt' as const, onTop: 'no' as const, amountsBasis: f.amountsBasis, optedAreaM2: null, endReason, consentOn: endReason === 'withdrawn' && f.consentOn.trim() !== '' ? f.consentOn : null }]),
-  ].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
+  ])
   const confirmations: VatConfirmation[] = [
     ...f.keep.confirmations.filter((c) => c.year !== f.year),
     ...(f.usage === 'yes' ? [{ year: f.year, answer: 'yes' as const, areaM2: null, confirmedOn: f.confirmedOn }] : []),
-    ...(f.usage === 'no' ? [{ year: f.year, answer: 'no' as const, areaM2: null, confirmedOn: today }] : []),
+    ...(f.usage === 'no' ? [{ year: f.year, answer: 'no' as const, areaM2: null, confirmedOn: f.savedNoOn !== '' ? f.savedNoOn : today }] : []),
   ].sort((a, b) => a.year - b.year)
   const invoiced: PrepaymentInvoicedStep[] = [
     ...f.keep.invoiced.filter((p) => !((p.scope ?? 'all') === 'all' && p.from === from)),

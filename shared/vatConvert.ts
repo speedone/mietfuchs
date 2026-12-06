@@ -12,6 +12,7 @@
 import type { RentEntry, PrepaymentEntry, Tenancy, TenancyVatStep } from './types.ts'
 import { coversDate, valueAt } from './law/register.ts'
 import { ustgStandardRate } from './law/ustg.ts'
+import { vatStepAt } from './vat.ts'
 
 export type ConvertedStep = { from: string; grossCents: number; netCents: number; vatCents: number; offCents: number }
 
@@ -92,4 +93,42 @@ export function planConversion(t: ConvertTenancy, from: string, rateAt: (month: 
     else patch[component] = convertSchedule(list, from, rateAt, until)
   }
   return { from, until, rows, patch }
+}
+
+// ---------- Netto nur aus dem Umstieg (Durchsicht S1-4) ----------
+// Ob die Beträge eines Monats netto erfasst sind, ist eine Tatsache über die gespeicherten Staffeln: Nur der bestätigte
+// Umstieg stellt sie um und setzt `amountsBasis: 'net'`. Ein gewöhnliches Speichern übernimmt deshalb je Monat die
+// gespeicherte Angabe (`keepAmountsBasis`, Formular), und der Server lehnt ein „netto“ für einen Monat ab, den der Umstieg
+// nicht umgestellt hat (`netWithoutConversion`). Am Ende der Option (steuerfrei) rechnet die Angabe nichts; geprüft wird
+// dort nur der erste Monat.
+const sortSteps = (steps: readonly TenancyVatStep[]): TenancyVatStep[] => [...steps].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
+export const amountsBasisAt = (steps: readonly TenancyVatStep[] | undefined, month: string): 'gross' | 'net' => vatStepAt(steps, month)?.amountsBasis ?? 'gross'
+
+// Die neue Staffel mit der gespeicherten Angabe je Monat: Eine Option, die vor den umgestellten Monaten beginnt, wird an
+// deren Beginn geteilt (davor brutto, ab dort netto).
+export function keepAmountsBasis(stored: readonly TenancyVatStep[] | undefined, next: readonly TenancyVatStep[]): TenancyVatStep[] {
+  const steps = sortSteps(next)
+  const boundaries = [...new Set((stored ?? []).map((s) => s.from))]
+  const out: TenancyVatStep[] = []
+  steps.forEach((step, i) => {
+    out.push({ ...step, amountsBasis: amountsBasisAt(stored, step.from) })
+    if (step.treatment === 'exempt') return
+    const end = steps[i + 1]?.from ?? null
+    for (const b of boundaries.filter((m) => m > step.from && (end === null || m < end)).sort()) {
+      const basis = amountsBasisAt(stored, b)
+      if (basis !== out.at(-1)?.amountsBasis) out.push({ ...step, from: b, amountsBasis: basis })
+    }
+  })
+  return out
+}
+
+// Die Monate, für die `after` netto sagt, die gespeicherte Staffel `before` aber nicht. Leer: nichts zu beanstanden.
+export function netWithoutConversion(before: readonly TenancyVatStep[] | undefined, after: readonly TenancyVatStep[] | undefined): string[] {
+  const months = [...new Set([...(before ?? []), ...(after ?? [])].map((s) => s.from))].sort()
+  return months.filter((m) => {
+    const step = vatStepAt(after, m)
+    if (step === null || step.amountsBasis !== 'net') return false
+    if (step.treatment === 'exempt' && step.from !== m) return false
+    return amountsBasisAt(before, m) !== 'net'
+  })
 }

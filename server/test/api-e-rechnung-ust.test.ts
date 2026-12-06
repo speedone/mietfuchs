@@ -9,7 +9,7 @@ import { S7, S19, invoice, line, xmlOf } from '../testing/eInvoiceXml.ts'
 
 const UNREACHABLE = 'http://127.0.0.1:9'
 const post = <T>(s: Server, url: string, body: unknown) => s.api<T>(url, { method: 'POST', body: JSON.stringify(body) })
-const option = (from: string): TenancyVatStep => ({ from, treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null })
+const option = (from: string): TenancyVatStep => ({ from, treatment: 'opted', onTop: 'yes', amountsBasis: 'gross', optedAreaM2: null, endReason: null, consentOn: null })
 
 // Hausmeister 2.000,00 netto zu 19 % (2.380,00, darin 380,00) und Wasser 500,00 netto zu 7 % (535,00, darin 35,00).
 const RECHNUNG = xmlOf(invoice({

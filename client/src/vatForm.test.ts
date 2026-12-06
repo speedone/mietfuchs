@@ -85,6 +85,25 @@ describe('vatBody', () => {
     if (!('body' in other)) throw new Error('Rumpf fehlt')
     expect(other.body.vat?.[1]).toMatchObject({ endReason: 'usageLeft', consentOn: null })
   })
+  it('netto nur für die umgestellten Monate: die Option auf 2026-01 vorgezogen trägt bis Juni brutto (Durchsicht S1-4)', () => {
+    const f = vatFormOf({ vat: [opted('2026-07')] }, 2026)
+    const r = vatBody({ ...f, from: '01.2026' }, '2026-01-01', '2026-12-06')
+    if (!('body' in r)) throw new Error('Rumpf fehlt')
+    expect(r.body.vat?.map((s) => [s.from, s.treatment, s.amountsBasis])).toEqual([['2026-01', 'opted', 'gross'], ['2026-07', 'opted', 'net']])
+    // Ein neues Mietverhältnis: immer brutto, bis der Umstieg bestätigt ist.
+    const fresh = vatBody({ ...vatFormOf(none, 2026), agreed: 'yes', onTop: 'yes', amountsBasis: 'net' }, '2026-01-01', '2026-12-06')
+    if (!('body' in fresh)) throw new Error('Rumpf fehlt')
+    expect(fresh.body.vat?.map((s) => s.amountsBasis)).toEqual(['gross'])
+  })
+  it('„Nein oder weiß nicht“: ein gespeicherter Tag bleibt, nur eine neue Antwort bekommt den heutigen (Durchsicht S1-4)', () => {
+    const f = vatFormOf({ vat: [opted('2026-01')], vatConfirmations: [{ year: 2026, answer: 'no', areaM2: null, confirmedOn: '2026-02-03' }] }, 2026)
+    const r = vatBody(f, '2026-01-01', '2026-12-06')
+    if (!('body' in r)) throw new Error('Rumpf fehlt')
+    expect(r.body.vatConfirmations).toEqual([{ year: 2026, answer: 'no', areaM2: null, confirmedOn: '2026-02-03' }])
+    const changed = vatBody({ ...vatFormOf({ vat: [opted('2026-01')], vatConfirmations: [{ year: 2026, answer: 'yes', areaM2: null, confirmedOn: '2026-02-03' }] }, 2026), usage: 'no' }, '2026-01-01', '2026-12-06')
+    if (!('body' in changed)) throw new Error('Rumpf fehlt')
+    expect(changed.body.vatConfirmations).toEqual([{ year: 2026, answer: 'no', areaM2: null, confirmedOn: '2026-12-06' }])
+  })
   it('ein Ende vor dem Beginn ist eine Meldung am Feld', () => {
     const f = { ...vatFormOf(none, 2026), agreed: 'yes' as const, from: '05.2026', onTop: 'no' as const, until: '03.2026' }
     const r = vatBody(f, '2026-01-01', '2026-12-06')

@@ -12,6 +12,7 @@ import {
   tenancyVatConfirmations, VAT_END_REASONS, VAT_ON_TOP, VAT_TREATMENTS, vatStatus,
 } from './schema.ts'
 import { compareText } from '../apportion.ts'
+import { netWithoutConversion } from '../../../shared/vatConvert.ts'
 
 // Eine Ablehnung beim Speichern einer Angabe zur Umsatzsteuer. `details` trägt bei einer Rückfrage (409) die Liste,
 // die die Oberfläche zeigt (E6: Statuswechsel, der Mietverhältnisse mit Umsatzsteuer berührt).
@@ -70,6 +71,20 @@ export function readVatSteps(v: unknown): TenancyVatStep[] | undefined {
   })
   const out = lastPerKey(steps, (s) => s.from)
   return out.length > 0 ? out : undefined
+}
+
+// Netto erfasste Beträge (`amountsBasis: 'net'`) setzt nur der bestätigte Umstieg (`PUT /api/tenancies/:id/vat-convert`),
+// und nur für die Monate, die er umgestellt hat (Durchsicht S1-4). Ein gewöhnliches Speichern, das die Option vorzieht
+// oder ein neues Mietverhältnis mit „netto“ anlegt, erklärte brutto erfasste Beträge zu netto: Die Steuer käme ein zweites
+// Mal hinzu. Der Umstieg selbst kennzeichnet seinen Rumpf mit `VAT_CONVERSION` (kein JSON-Rumpf kann das).
+export const VAT_CONVERSION = Symbol('vat-conversion')
+export function requireNetFromConversion(before: Pick<Tenancy, 'vat'> | null, after: Pick<Tenancy, 'vat'>, body: unknown): void {
+  if (typeof body === 'object' && body !== null && Reflect.get(body, VAT_CONVERSION) === true) return
+  const months = netWithoutConversion(before?.vat, after.vat)
+  const first = months[0]
+  if (first === undefined) return
+  const month = `${first.slice(5, 7)}/${first.slice(0, 4)}`
+  throw new VatDataError(400, `Ab ${month} sind die Beträge nicht auf netto umgestellt. Netto erfasst sind sie erst, wenn Sie sie in der Liste der Mietverhältnisse mit „Beträge auf netto umstellen …“ umstellen. Gespeichert wurde nichts. ${RELOAD}`)
 }
 
 // Die Bestätigungen je Jahr (Frage 3). „Nur in einem Teil der Räume“ (`partial`) gehört zur Teiloption in Stufe 2 und

@@ -92,7 +92,7 @@ import {
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
 import { applyOptionStatus, requirePropertyStatusConfirmed } from './vatStatusGuard.ts'
-import { inputVatProblem, readInputVatByRate, readInputVatCents, readInvoiceDate, readLandlordVatSteps, readPrepaymentInvoiced, readTaxIdentifier, readVatConfirmations, readVatSteps, VatDataError, writeLandlordVatStatus, writePropertyVatStatus, writeTenancyVat } from './vatData.ts'
+import { inputVatProblem, readInputVatByRate, readInputVatCents, readInvoiceDate, readLandlordVatSteps, readPrepaymentInvoiced, readTaxIdentifier, readVatConfirmations, readVatSteps, requireNetFromConversion, VatDataError, writeLandlordVatStatus, writePropertyVatStatus, writeTenancyVat } from './vatData.ts'
 import { RENT_DATA_TEXTS, RENT_DUE_TEXTS } from './errors.ts'
 import { aiSlotRows, settingsRow } from './write.ts'
 import { guardRoomMeter, guardRoomRecipients, guardRooms, guardRoomsRemoval, guardRoomTenancy, roomCount, roomSplitOf, roomViolations } from './rooms.ts'
@@ -3567,6 +3567,7 @@ const tenancyCollection: Collection<Tenancy> = {
   // Nach dem Wächter der Status zur Option (#316, E6): schreibt im selben Vorgang, nie im Probelauf `tenancyRefusal`.
   guard: async (db, before, after, body) => {
     await guardTenancy(db, before, after, body)
+    requireNetFromConversion(before, after, body)
     await applyOptionStatus(db, before, after, body)
   },
   read: readTenancies,
