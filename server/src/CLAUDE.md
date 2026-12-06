@@ -486,12 +486,13 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
   - **Noch nicht für Gewerbe angepasst**: die Hinweise zur Umlagevereinbarung nach BetrKV (#258) bleiben auch bei
     Gewerbeeinheiten an, bis S1-9 sie ersetzt.
   - **Wächter vat-neutral** (vat-neutral.test.ts, server/testing/vatNeutral.ts): Ein Bestand ohne Umsatzsteuer rechnet wie
-    `main`, verglichen werden Abrechnung, Anschreiben mit den Vorgaben, beide Exporte, gestempelter Stand, Mietkonto,
+    `main`, verglichen werden Abrechnung, Anschreiben mit den Vorgaben, beide Exporte, gestempelter Stand, der Vergleich mit
+    ihm (`compareWithFrozen`, unverändert und mit verschobenem Saldo), die Übersichts-CSV offen und aus dem Stand, Mietkonto,
     Steuerübersicht und „Demnächst fällig“. Die Fixture wird nur in einem Worktree von `main` erzeugt
-    (server/scripts/vat-neutral-fixture.mjs), bei jedem Umstellen auf `main`. **Noch nicht in der Projektion, aufzunehmen
-    vor dem PR, der den Leser ändert**: `suggestWithSettlement`, `compareWithFrozen`, die Übersichts-CSV, die
-    Forderungen, der Bestand des Praxislaufs und die Mieterhöhung. Die Übersichts-CSV hat seit S1-6c neun Spalten mehr (leer ohne
-    Umsatzsteuer); in die Projektion gehört sie mit einer Fixture vom neuen `main`. Goldens der Umsatzsteuer: vat-golden.test.ts
+    (server/scripts/vat-neutral-fixture.mjs), bei jedem Umstellen auf `main`. Die Übersichts-CSV darf nur um die neun
+    Spalten am Ende abweichen (`withoutVatColumns`: Kopf mit genau diesen Namen, jede Zeile dort leer; eigener Test). **Noch
+    nicht in der Projektion, aufzunehmen vor dem PR, der den Leser ändert**: `suggestWithSettlement`, die Forderungen, der
+    Bestand des Praxislaufs und die Mieterhöhung. Goldens der Umsatzsteuer: vat-golden.test.ts
     (server/testing/vatCases.ts).
   - **Regeln der Umsatzsteuer in shared/** (#316, S1-3, noch ohne Aufrufer in der Abrechnung): Sätze im Register
     (`ustg.standard-rate` rechnet jetzt und ist kein `checkOnly` mehr, `ustg.reduced-rate`, `ustdv.small-invoice-limit`;
