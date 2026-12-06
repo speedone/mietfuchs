@@ -662,7 +662,7 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Abrechnungs-CSV, neun Spalten am Ende der Übersichts-CSV (`vat` an `OverviewSettledRow`, `Kosten (EUR)` ist
     `charge.costsCents`). `compareWithFrozen` meldet auch eine geänderte Steuer im Saldo bei gleichem Betrag
     (`SettlementDeviation.vat`, `differenceCents` 0) und nennt die Rechnungsnummer des Stands (`invoiceNumber`);
-    client/src/closedStand.ts sagt „Eine Änderung braucht eine Berichtigung der Rechnung Nr. …“. `taxReport.vatNotYet`
+    client/src/closedStand.ts nennt die Steuer ohne Vorzeichen in „Nachzahlung“ bzw. „Guthaben“ und sagt „Schließen Sie neu ab, ist die Rechnung Nr. … zu berichtigen.“ `taxReport.vatNotYet`
     speist den Hinweis der Steuerseite (`vatNotYetText`, je Grundlage), bis Stufe 2 die Steuer aus den Einnahmen nimmt:
     `vatCents` aus denselben Teilen wie die Einnahmen (`receivedIncome` mit `vatSink`: Tag des Eingangs, Zehn-Tage-Regel,
     Monate früherer Jahre; Steuer je Teil `sliceVatsOf` wie im Mietkonto) plus die Steuer der Zahlungen aus der Abrechnung

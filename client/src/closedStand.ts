@@ -21,7 +21,8 @@ export type DeviationSum = {
   // Mietverhältnisse nur auf einer Seite (nach dem Abschluss hinzugekommen oder weggefallen): ohne Betrag genannt
   oneSided: string[]
   // Umsatzsteuer (#316, S1-6c): Mieter, bei denen sich die Steuer im Ergebnis geändert hat (auch bei gleichem Betrag)
-  vat: { name: string; frozenVatCents: number; currentVatCents: number; sameAmount: boolean }[]
+  // `frozenBalanceCents`/`currentBalanceCents`: der Saldo beider Stände (über null Guthaben), für das Wort der Richtung.
+  vat: { name: string; frozenVatCents: number; currentVatCents: number; sameAmount: boolean; frozenBalanceCents: number | null; currentBalanceCents: number | null }[]
   // Nummern der ausgestellten Rechnungen der abweichenden Mieter: Eine neue Fassung ist eine Berichtigung.
   invoiceNumbers: string[]
 }
@@ -40,7 +41,7 @@ export function deviationSum(cmp: SettlementComparison | undefined): DeviationSu
     totalCents: both.reduce((sum, d) => sum + d.differenceCents, 0),
     oneSided: cmp.deviations.filter((d) => d.direction === 'added' || d.direction === 'removed').map(label),
     vat: both.flatMap((d) => (d.vat && d.vat.frozenVatCents !== d.vat.currentVatCents
-      ? [{ name: label(d), frozenVatCents: d.vat.frozenVatCents, currentVatCents: d.vat.currentVatCents, sameAmount: d.differenceCents === 0 }]
+      ? [{ name: label(d), frozenVatCents: d.vat.frozenVatCents, currentVatCents: d.vat.currentVatCents, sameAmount: d.differenceCents === 0, frozenBalanceCents: d.frozenBalanceCents, currentBalanceCents: d.currentBalanceCents }]
       : [])),
     invoiceNumbers: [...new Set(cmp.deviations.flatMap((d) => (d.invoiceNumber ? [d.invoiceNumber] : [])))],
   }
@@ -67,11 +68,21 @@ export function deviationSentence(cmp: SettlementComparison | undefined): string
   }
   if (sum.oneSided.length > 0) parts.push(`${andList(sum.oneSided)} ${sum.oneSided.length === 1 ? 'steht' : 'stehen'} nur in einem der beiden Stände.`)
   // Umsatzsteuer (#316, S1-6c, Spezifikation 5.6): auch eine geänderte Steuer bei gleichem Betrag ist eine Abweichung.
+  // Ohne Vorzeichen, mit dem Wort der Richtung (Durchsicht S4), wenn Saldo und Steuer beider Stände dieselbe Richtung haben;
+  // sonst „im Ergebnis“ mit Vorzeichen (Nachzahlung negativ wie der Saldo).
   for (const v of sum.vat) {
-    parts.push(`${v.name}: Umsatzsteuer im Ergebnis heute ${fmtEuro(v.currentVatCents)} statt ${fmtEuro(v.frozenVatCents)}${v.sameAmount ? ', der Betrag bleibt gleich' : ''}.`)
+    const dir = Math.sign(v.currentBalanceCents ?? 0)
+    const oneWay = dir !== 0 && Math.sign(v.frozenBalanceCents ?? 0) === dir &&
+      [v.currentVatCents, v.frozenVatCents].every((c) => c === 0 || Math.sign(c) === dir)
+    const tail = v.sameAmount ? '; der Betrag bleibt gleich' : ''
+    parts.push(oneWay
+      ? `${dir > 0 ? 'Im Guthaben' : 'In der Nachzahlung'} von ${v.name} stecken heute ${fmtEuro(Math.abs(v.currentVatCents))} Umsatzsteuer statt ${fmtEuro(Math.abs(v.frozenVatCents))}${tail}.`
+      : `${v.name}: Umsatzsteuer im Ergebnis heute ${fmtEuro(v.currentVatCents)} statt ${fmtEuro(v.frozenVatCents)}${tail}.`)
   }
   if (sum.invoiceNumbers.length > 0) {
-    parts.push(`Eine Änderung braucht eine Berichtigung der ${sum.invoiceNumbers.length === 1 ? 'Rechnung' : 'Rechnungen'} Nr. ${andList(sum.invoiceNumbers)}.`)
+    parts.push(sum.invoiceNumbers.length === 1
+      ? `Schließen Sie neu ab, ist die Rechnung Nr. ${sum.invoiceNumbers[0] ?? ''} zu berichtigen.`
+      : `Schließen Sie neu ab, sind die Rechnungen Nr. ${andList(sum.invoiceNumbers)} zu berichtigen.`)
   }
   return parts.join(' ')
 }
