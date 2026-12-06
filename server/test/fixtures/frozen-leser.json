@@ -95,6 +95,16 @@
    },
    "heating": {}
   },
+  "invoiceFactsIn": {
+   "vat": {
+    "other": {},
+    "heating": {}
+   },
+   "invoice": {
+    "other": {},
+    "heating": {}
+   }
+  },
   "frozenStockStatementIn": {
    "statement": []
   },
@@ -134,27 +144,6 @@
    "totalCostsCents": 1336560
   },
   "exportSha256": "3b53f808226707e1e0a1a7a03ae30cf072222d429faa0b063000964a08879c6e",
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000e",
-     -14054
-    ],
-    [
-     "0000000000000010",
-     -2799
-    ],
-    [
-     "0000000000000012",
-     12166
-    ],
-    [
-     "0000000000000014",
-     18044
-    ]
-   ]
-  },
   "frozenOverviewOf": {
    "statements": [
     {
@@ -541,6 +530,27 @@
      "heatingNewCents": null,
      "heatingLabel": null
     }
+   ]
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
    ]
   }
  },
@@ -645,6 +655,16 @@
    },
    "heating": {}
   },
+  "invoiceFactsIn": {
+   "vat": {
+    "other": {},
+    "heating": {}
+   },
+   "invoice": {
+    "other": {},
+    "heating": {}
+   }
+  },
   "frozenStockStatementIn": {
    "statement": []
   },
@@ -684,27 +704,6 @@
    "totalCostsCents": 2536560
   },
   "exportSha256": "0e765ade46521c730358c1074ae864d7bfe75eb40bc1b63f441e0b6247da60dc",
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000e",
-     -14054
-    ],
-    [
-     "0000000000000010",
-     -2799
-    ],
-    [
-     "0000000000000012",
-     12166
-    ],
-    [
-     "0000000000000014",
-     18044
-    ]
-   ]
-  },
   "frozenOverviewOf": {
    "statements": [
     {
@@ -1091,6 +1090,27 @@
      "heatingNewCents": null,
      "heatingLabel": null
     }
+   ]
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
    ]
   }
  },
@@ -1262,6 +1282,16 @@
    },
    "heating": {}
   },
+  "invoiceFactsIn": {
+   "vat": {
+    "other": {},
+    "heating": {}
+   },
+   "invoice": {
+    "other": {},
+    "heating": {}
+   }
+  },
   "frozenStockStatementIn": {
    "statement": [
     {
@@ -1378,19 +1408,6 @@
    "totalCostsCents": 660400
   },
   "exportSha256": "decee469a0fab08375583949f99b8223fc2a672209f8a7cd1861f01bcbeb5d5f",
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83945
-    ],
-    [
-     "000000000000000c",
-     630
-    ]
-   ]
-  },
   "frozenOverviewOf": {
    "statements": [
     {
@@ -1586,6 +1603,19 @@
      "heatingLabel": "Heizung, Warmwasser und Wasser/Abwasser"
     }
    ]
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83945
+    ],
+    [
+     "000000000000000c",
+     630
+    ]
+   ]
   }
  },
  "0.19.0+heizung/closed_settlements/000000000000013f/2024-01": {
@@ -1622,6 +1652,16 @@
    },
    "heating": {}
   },
+  "invoiceFactsIn": {
+   "vat": {
+    "other": {},
+    "heating": {}
+   },
+   "invoice": {
+    "other": {},
+    "heating": {}
+   }
+  },
   "frozenStockStatementIn": {
    "statement": []
   },
@@ -1653,19 +1693,6 @@
    "totalCostsCents": 58400
   },
   "exportSha256": "08dbe4af8bfac852dce18a4f306879aaff3654b6459f75db8dff71506c9116af",
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000145",
-     173882
-    ],
-    [
-     "0000000000000147",
-     151718
-    ]
-   ]
-  },
   "frozenOverviewOf": {
    "statements": [
     {
@@ -1857,6 +1884,19 @@
      "heatingLabel": null
     }
    ]
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000145",
+     173882
+    ],
+    [
+     "0000000000000147",
+     151718
+    ]
+   ]
   }
  },
  "0.19.0+heizung/closed_settlements/00000000000001bb/2024-01": {
@@ -1966,6 +2006,16 @@
    },
    "heating": {}
   },
+  "invoiceFactsIn": {
+   "vat": {
+    "other": {},
+    "heating": {}
+   },
+   "invoice": {
+    "other": {},
+    "heating": {}
+   }
+  },
   "frozenStockStatementIn": {
    "statement": [
     null
@@ -2006,19 +2056,6 @@
    "totalCostsCents": 272600
   },
   "exportSha256": "e050b9c18b91413f0d07eedbcd9ee4e1914e1f780b264e8f28d7f95dba743c67",
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "00000000000001c1",
-     77484
-    ],
-    [
-     "00000000000001c3",
-     111647
-    ]
-   ]
-  },
   "frozenOverviewOf": {
    "statements": [
     {
@@ -2210,6 +2247,19 @@
      "heatingLabel": null
     }
    ]
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "00000000000001c1",
+     77484
+    ],
+    [
+     "00000000000001c3",
+     111647
+    ]
+   ]
   }
  },
  "0.19.0+heizung/closed_settlement_history/objekt-1/2024-01": {
@@ -2380,6 +2430,16 @@
    },
    "heating": {}
   },
+  "invoiceFactsIn": {
+   "vat": {
+    "other": {},
+    "heating": {}
+   },
+   "invoice": {
+    "other": {},
+    "heating": {}
+   }
+  },
   "frozenStockStatementIn": {
    "statement": [
     {
@@ -2496,19 +2556,6 @@
    "totalCostsCents": 659100
   },
   "exportSha256": "569a8c39f292c542c2ed4c82623319ab2415d73eced124f026b930fe930761d9",
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "000000000000000a",
-     -83473
-    ],
-    [
-     "000000000000000c",
-     1145
-    ]
-   ]
-  },
   "frozenOverviewOf": {
    "statements": [
     {
@@ -2704,6 +2751,19 @@
      "heatingLabel": "Heizung, Warmwasser und Wasser/Abwasser"
     }
    ]
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83473
+    ],
+    [
+     "000000000000000c",
+     1145
+    ]
+   ]
   }
  },
  "0.19.0+heizung/closed_heating_settlements/0000000000000149/2024-05": {
@@ -2743,6 +2803,16 @@
    "heating": {
     "0000000000000145": -10450,
     "0000000000000147": 3680
+   }
+  },
+  "invoiceFactsIn": {
+   "vat": {
+    "other": {},
+    "heating": {}
+   },
+   "invoice": {
+    "other": {},
+    "heating": {}
    }
   },
   "frozenStockStatementIn": {
@@ -2785,19 +2855,6 @@
    "totalCostsCents": 254351
   },
   "exportSha256": "56c9fb402e1623569b638765f0a91b048caa13ff76b51bca1fbe0f81ec0a3bee",
-  "compareWithFrozen": {
-   "comparable": true,
-   "deviations": [
-    [
-     "0000000000000145",
-     -10450
-    ],
-    [
-     "0000000000000147",
-     3680
-    ]
-   ]
-  },
   "frozenOverviewOf": {
    "statements": [
     {
@@ -2988,6 +3045,19 @@
      "heatingNewCents": null,
      "heatingLabel": null
     }
+   ]
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000145",
+     -10450
+    ],
+    [
+     "0000000000000147",
+     3680
+    ]
    ]
   }
  }

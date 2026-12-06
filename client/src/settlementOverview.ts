@@ -1,5 +1,6 @@
 // Die Ordnung der Seite Abrechnung (drei Zonen): was „Zu prüfen“ zeigt, die Tabelle je Mieter der Übersicht und das
 // Blättern in der Vorschau eines Mieters. Reine Funktionen ohne DOM; die Seite rendert nur.
+import { chargeOf } from '../../shared/vat.ts'
 import { fmtDate, fmtEuro } from './api'
 import type { NotSettled, Notice, Settlement, Statement, StatementLetter } from './types'
 import { chooseLetterBlocks, endsBefore } from '../../shared/letter.ts'
@@ -86,7 +87,8 @@ export function tenantRows(data: Pick<Settlement, 'statements'> & { notSettled?:
       unitName: s.unitName,
       period: `${fmtDate(s.periodStart)} – ${fmtDate(s.periodEnd)}`,
       days: s.days,
-      costsCents: s.totalShareCents,
+      // #316 (S1-6b): bei einem Mieter mit Umsatzsteuer samt Steuer (`charge.costsCents`), sonst wie bisher.
+      costsCents: chargeOf(s).costsCents,
       prepaymentCents: s.prepaymentCents,
       balanceCents: s.balanceCents,
     })),
@@ -105,7 +107,9 @@ export function announcedAdjustment(letter: Pick<StatementLetter, 'adjustment' |
   const from = letter.adjustment.from
   // #704: bei zwei Staffeln mit dem Teil für Heizung und Warmwasser
   const heating = letter.adjustment.heatingCents ?? null
-  return `Brief kündigt an: Vorauszahlung ${fmtEuro(cents)}${from ? ` ab ${monthName(from)}` : ''}${heating === null ? '' : `, davon ${secondPrepaymentLabel(letter.adjustment.coversWater, 'short')} ${fmtEuro(heating)}`}`
+  // #316 (S1-6b): netto geführte Staffel, der Brief kündigt „zuzüglich Umsatzsteuer“ an
+  const net = letter.adjustment.basis === 'net' ? ' zuzüglich Umsatzsteuer' : ''
+  return `Brief kündigt an: Vorauszahlung ${fmtEuro(cents)}${net}${from ? ` ab ${monthName(from)}` : ''}${heating === null ? '' : `, davon ${secondPrepaymentLabel(letter.adjustment.coversWater, 'short')} ${fmtEuro(heating)}`}`
 }
 // Durchsicht (S1): Der gewählte Betrag (Vorschlag oder eigener, `chosenCents`) gilt schon (`currentPrepaymentAt`), der Brief
 // lässt den Satz deshalb weg. Die Übersicht sagt es, statt gar nichts zu zeigen.

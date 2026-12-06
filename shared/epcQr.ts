@@ -79,3 +79,10 @@ export function epcPayload(i: EpcInput): string | null {
 export function epcBlocked(landlord: { landlordName: string; iban: string }): string | null {
   return epcText(landlord.landlordName) === '' || eeaIban(landlord.iban) === null ? '(braucht Vermieter und gültige IBAN aus dem EWR)' : null
 }
+
+// Der Verwendungszweck mit Rechnungsnummer (#316, S1-6b): Die Nummer steht vorn, denn gekürzt wird hinten; so findet der
+// Vermieter die Zahlung der Rechnung zu. Ohne Nummer (kein Mieter mit Umsatzsteuer, vor dem Ausstellen) unverändert.
+export function purposeWithInvoice(purpose: string, invoiceNumber: string | null | undefined): string {
+  const n = (invoiceNumber ?? '').trim()
+  return n === '' ? purpose : `Rechnung Nr. ${n}, ${purpose}`
+}

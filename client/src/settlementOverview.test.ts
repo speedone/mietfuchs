@@ -214,3 +214,22 @@ test('Vorläufiger Brief: kein Vermerk zum Auszug und kein „gilt schon“ (#76
   expect(endsBeforeNote(none, 6000, '2026-04-30', '2026-05', u)).toBeNull()
   expect(alreadyAppliesNote({ adjustment: { mode: 'suggestion', newCents: null } }, 1000, 1000, u)).toBeNull()
 })
+
+// #316, S1-6b: Ein Mieter mit Umsatzsteuer trägt `charge.costsCents` (brutto samt Steuer); Kosten, Vorauszahlung und Ergebnis
+// der Tabelle gehen so auf. Ohne Steuer unverändert `totalShareCents`.
+test('USt: Tabelle je Mieter nennt beim Laden die Kosten samt Umsatzsteuer, bei der Wohnung wie bisher', () => {
+  const charge = {
+    costsCents: 273700, netCents: 230000, exemptCents: 0, outputVatCents: 43700, assignedInputVatCents: 20400, byRate: [{ rate: 19, included: false, netCents: 230000, vatCents: 43700 }],
+    prepayment: { grossCents: 285600, netCents: 240000, vatCents: 45600, invoiced: true, openGrossCents: 0, openVatCents: 0 },
+    balance: { grossCents: 11900, netCents: 10000, vatCents: 1900 },
+  }
+  const rows = tenantRows({ statements: [st({ tenancyId: 'l', totalShareCents: 250400, prepaymentCents: 285600, balanceCents: 11900, charge }), st({ tenancyId: 'w', totalShareCents: 120000 })] })
+  expect(rows.map((r) => r.settled && r.costsCents)).toEqual([273700, 120000])
+})
+
+test('USt: Brief kündigt netto an: „192,00 € zuzüglich Umsatzsteuer“', () => {
+  const l = buildLetter({ texts: DEFAULT_LETTER_TEXTS, facts: { ...letterFacts, netBasis: true }, adjustment: { mode: 'suggestion', cents: null }, suggestedCents: 19200, from: '2027-01' })
+  const net = { ...l, adjustment: { ...l.adjustment, basis: 'net' as const } }
+  expect(plainText(announcedAdjustment(net, 13200))).toBe('Brief kündigt an: Vorauszahlung 192,00 € zuzüglich Umsatzsteuer ab Januar 2027')
+  expect(plainText(announcedAdjustment(l, 13200))).toBe('Brief kündigt an: Vorauszahlung 192,00 € ab Januar 2027')
+})

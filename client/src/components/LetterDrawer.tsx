@@ -53,6 +53,9 @@ type Props = {
   // #691: Das Mietverhältnis ist beendet; ein eigener Text des Mieters zum Guthaben druckt dann als „Guthaben nach dem
   // Auszug“ (`movedOutTexts`, dieselbe Regel wie der Brief)
   ended?: boolean
+  // #316 (Durchsicht von S1-6b, K4): die Platzhalter der Umsatzsteuer nur, wo es Umsatzsteuer gibt (`letterVatFieldsFor`,
+  // `installationVatFields` in shared/letter.ts); ohne Angabe nicht.
+  vatFields?: boolean
   // Druck (#415): die Mieter ohne eingetragene Anrede (`names`) von allen, für die das Fenster gilt (`total`); dazu, wo man sie
   // einträgt (`fix`, beim Mieter)
   salutations?: { names: string[], total: number, fix?: { label: string, onClick: () => void } | null }
@@ -75,7 +78,7 @@ const centsText = (cents: number | null): string => (cents === null ? '' : (cent
 
 const PRINT_CHOICES = [{ id: 'inherit', value: null }, { id: 'yes', value: true }, { id: 'no', value: false }] as const
 
-export default function LetterDrawer({ open, level, title, intro, base, own, values, adjust, shown, printLetter, salutations, ended = false, onClose, onSave }: Props) {
+export default function LetterDrawer({ open, level, title, intro, base, own, values, adjust, shown, printLetter, salutations, ended = false, vatFields = false, onClose, onSave }: Props) {
   const initial = (): LetterDraft => ({ own: ownOf(own), adjust: adjust?.mode ?? 'none', adjustOwn: adjust?.own ?? true, customCents: centsText(adjust?.cents ?? null), customHeatingCents: centsText(adjust?.split?.heatingCents ?? null), adjustFrom: adjust?.from ?? null, printLetter: printLetter?.value ?? null })
   const [draft, setDraft] = useState<LetterDraft>(initial)
   // Beim Öffnen der gespeicherte Stand; ein offenes Fenster behält seine Eingaben.
@@ -270,7 +273,7 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
               />
             </Field>
             <div className="letter-chips" role="group" aria-label={`Platzhalter für ${b.label}`}>
-              {fieldsFor(b.id).map((f) => (
+              {fieldsFor(b.id, vatFields).map((f) => (
                 <button key={f.id} type="button" className="chip-button" title={f.label} onClick={() => insert(b.id, f.id)}>{`{${f.id}}`}</button>
               ))}
               {draft.own[b.id] !== null && (

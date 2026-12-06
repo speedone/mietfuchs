@@ -1,13 +1,15 @@
 // Die Kontrollansicht der Abrechnung (#321): aufklappbar, nur am Bildschirm. Je Position stehen alle Mieter und die
 // Gründe des Vermieters nebeneinander, die Summe gegen den Rechnungsbetrag. Logik in controlView.ts.
 
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { fmtEuro } from '../api'
 import { controlView } from '../controlView'
 import type { Settlement } from '../types'
 import Card from './Card'
 import { NoticeBox } from './Notice'
 import Table from './Table'
+import { softBreak } from '../softBreak'
+import { INVOICE_COLUMN_LABELS } from '../../../shared/letter.ts'
 
 const cell = (cents: number) => (cents === 0 ? '–' : fmtEuro(cents))
 
@@ -105,6 +107,42 @@ export default function ControlView({ data, embedded = false }: { data: Pick<Set
                 )}
               </tfoot>
             </Table>
+            {/* #316 (S1-6b, Stelle 25): je Mieter mit Umsatzsteuer Anteil, darin Steuer und netto je Position, dazu die
+                Rechnung, wie sie gedruckt wird. Ohne solche Mieter fehlt der Abschnitt. */}
+            {view.vat.map((t) => (
+              <Fragment key={t.tenancyId}>
+                <Table aria-label={`Umsatzsteuer: ${t.name}`}>
+                  <caption>{`Umsatzsteuer: ${t.name} · ${t.unit}`}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Position</th>
+                      <th scope="col" className="num">Ihr Anteil</th>
+                      {t.columns && <th scope="col" className="num">{INVOICE_COLUMN_LABELS.vat}</th>}
+                      {t.columns && <th scope="col" className="num">{INVOICE_COLUMN_LABELS.net}</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {t.lines.map((l, i) => (
+                      <tr key={i}>
+                        <td>{softBreak(l.label)}</td>
+                        <td className="num">{fmtEuro(l.grossCents)}</td>
+                        {t.columns && <td className="num">{fmtEuro(l.vatCents)}</td>}
+                        {t.columns && <td className="num">{fmtEuro(l.netCents)}</td>}
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    {t.summary.map((r) => (
+                      <tr key={r.label}>
+                        <th scope="row" colSpan={t.columns ? 3 : 1}>{r.label}</th>
+                        <td className="num">{r.sign ? `${r.sign} ${fmtEuro(r.cents)}` : fmtEuro(r.cents)}</td>
+                      </tr>
+                    ))}
+                  </tfoot>
+                </Table>
+                {t.notes.map((n) => <p key={n} className="muted">{n}</p>)}
+              </Fragment>
+            ))}
           </>
         )}
       </details>

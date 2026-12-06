@@ -16,6 +16,7 @@ import { formatIban, normalizeIban } from '../../shared/iban.ts'
 import { salutationOf } from '../../shared/letter.ts'
 import { fmtDate, fmtEuro } from './api'
 import { infoRows, type LabeledRow } from './letterView'
+import { vatSplit } from './settlementClaimsView'
 import type { Property, SettlementClaim, Tenancy } from './types'
 
 export type ReminderView = {
@@ -90,6 +91,13 @@ export function reminderView(i: {
   const laterText = later <= 0 ? '' : repay
     ? ` Dazu stehen Ihnen ${fmtEuro(later)} aus Vorauszahlungen zu, die Sie gezahlt haben und die die Abrechnung nicht anrechnet.`
     : ` Davon sind ${fmtEuro(later)} durch Vorauszahlungen gedeckt, die Sie gezahlt haben und die die Abrechnung nicht anrechnet.`
+  // #316, S1-6b: Mit Umsatzsteuer nennt der Brief die Steuer der Nachzahlung und, sobald ausgestellt, die Rechnung; die
+  // Rechnungsnummer ist dann der Verwendungszweck. Ohne beides wortgleich wie bisher.
+  const invoice = c.invoiceNumber ? ` (Rechnung Nr. ${c.invoiceNumber})` : ''
+  // Nachprüfung S1-6b, S4: „darin“ nur in Richtung der Nachzahlung und nicht größer als sie, sonst beide Teile (`vatSplit`).
+  const vatText = vatSplit(c.dueCents, c.dueVatCents ?? 0, 'darin')
+  const vat = vatText === '' ? '' : ` (${vatText})`
+  const purpose = c.invoiceNumber ? `Rechnung Nr. ${c.invoiceNumber}, ${c.unitName}` : `${c.label}, ${c.unitName}`
   const account = iban !== '' ? ` auf das Konto mit der IBAN ${formatIban(iban)}${name ? ` (${name})` : ''}` : ''
   return {
     head: {
@@ -102,11 +110,11 @@ export function reminderView(i: {
     subject: `Zahlungserinnerung: ${repay ? 'Rückzahlung' : 'Nachzahlung'} aus der ${c.label}${where ? `\n${where}` : ''}`,
     salutation: salutationOf(t.tenantName, t.letterSalutation),
     paragraphs: [
-      `aus der ${c.label}${where ? ` für ${where}` : ''}${sent} ergab sich für Sie ${result}.${laterText} ${paid} ${repay ? 'Zurückzuzahlen sind damit' : 'Offen sind damit noch'} ${fmtEuro(c.openCents)}.`,
+      `aus der ${c.label}${invoice}${where ? ` für ${where}` : ''}${sent} ergab sich für Sie ${result}${vat}.${laterText} ${paid} ${repay ? 'Zurückzuzahlen sind damit' : 'Offen sind damit noch'} ${fmtEuro(c.openCents)}.`,
       // Ohne IBAN keine Überweisung „auf das Konto“ (K3), nur die Bitte um Zahlung; der Verwendungszweck gilt dann für jeden Weg.
       iban !== ''
-        ? `Bitte überweisen Sie den offenen Betrag bis zum ${fmtDate(i.payBy)}${account}. Geben Sie als Verwendungszweck bitte „${c.label}, ${c.unitName}“ an.`
-        : `Bitte zahlen Sie den offenen Betrag bis zum ${fmtDate(i.payBy)}. Geben Sie dabei bitte „${c.label}, ${c.unitName}“ an.`,
+        ? `Bitte überweisen Sie den offenen Betrag bis zum ${fmtDate(i.payBy)}${account}. Geben Sie als Verwendungszweck bitte „${purpose}“ an.`
+        : `Bitte zahlen Sie den offenen Betrag bis zum ${fmtDate(i.payBy)}. Geben Sie dabei bitte „${purpose}“ an.`,
       'Haben Sie den Betrag in den letzten Tagen schon überwiesen, ist dieses Schreiben damit erledigt. Bei Fragen zur Abrechnung melden Sie sich bitte.',
     ],
     rows: [

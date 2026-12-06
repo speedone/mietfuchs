@@ -47,7 +47,9 @@ const paidLine = (c: SettlementClaim): string | null => {
   const part = (sign: number, word: string): string | null => {
     const list = c.payments.filter((p) => Math.sign(p.cents) === sign)
     const cents = Math.abs(list.reduce((a, p) => a + p.cents, 0))
-    return cents === 0 ? null : `${word} ${fmtEuro(cents)} (${list.map((p) => fmtDate(p.date)).join(', ')})`
+    // #316, S1-6b (Plan E16): je Zahlung „davon … Umsatzsteuer“ mit ihrem Datum, nur bei einem Posten mit Steuer.
+    const when = (p: SettlementClaim['payments'][number]): string => p.vatCents === undefined || p.vatCents === 0 ? fmtDate(p.date) : `${fmtDate(p.date)}, ${vatSplit(p.cents, p.vatCents, 'davon')}`
+    return cents === 0 ? null : `${word} ${fmtEuro(cents)} (${list.map(when).join(list.some((p) => (p.vatCents ?? 0) !== 0) ? '; ' : ', ')})`
   }
   const parts = [part(1, 'gezahlt'), part(-1, 'erstattet oder verrechnet')].filter((x): x is string => x !== null)
   return parts.length === 0 ? null : parts.join(', ')
@@ -58,6 +60,21 @@ const paidLine = (c: SettlementClaim): string | null => {
 export const offsetText = (offset: number, payout: number): string => payout === 0
   ? 'Der Betrag gleicht sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.'
   : `${fmtEuro(offset)} davon gleichen sich mit dem Rückstand im Mietkonto aus; auszuzahlen bleiben ${fmtEuro(payout)}, solange der Rückstand besteht.`
+
+// #316, S1-6b: die Steuer im Ergebnis eines Postens mit Umsatzsteuer; ohne sie leer.
+// Durchsicht S4 und Nachprüfung: „darin“/„davon“ nur, wenn die Steuer in Richtung des Betrags liegt und nicht größer ist;
+// sonst (G1: Guthaben 7,50 aus netto −2,00 und Steuer 9,50) beide Teile mit eigenem Wort, wie auf der Rechnung. Positiv ist
+// hier, was der Mieter zahlt. Am Posten (Ergebnis), je Zahlung und in der Erinnerung dieselbe Regel.
+export function vatSplit(totalCents: number, vatCents: number, word: 'darin' | 'davon'): string {
+  if (vatCents === 0) return ''
+  if (Math.sign(vatCents) === Math.sign(totalCents) && Math.abs(vatCents) <= Math.abs(totalCents)) return `${word} ${fmtEuro(Math.abs(vatCents))} Umsatzsteuer`
+  const net = totalCents - vatCents
+  return `${net > 0 ? 'Nachzahlung' : 'Guthaben'} netto ${fmtEuro(Math.abs(net))}, ${vatCents > 0 ? 'Nachzahlung' : 'Erstattung'} Umsatzsteuer ${fmtEuro(Math.abs(vatCents))}`
+}
+const vatPart = (c: Pick<SettlementClaim, 'dueCents' | 'dueVatCents'>): string => {
+  const text = vatSplit(c.dueCents, c.dueVatCents ?? 0, 'darin')
+  return text === '' ? '' : text.startsWith('darin') ? `, ${text}` : ` (${text})`
+}
 
 export function claimView(c: SettlementClaim): ClaimView {
   // #790: Was die Abrechnung an gezahlten Vorauszahlungen nicht anrechnet, gehört zum Posten, nicht zu den Zahlungen.
@@ -83,7 +100,7 @@ export function claimView(c: SettlementClaim): ClaimView {
     kind: credit ? 'credit' : 'backPayment',
     // Ergebnis 0 mit nachgezahlten Vorauszahlungen: Der Posten besteht nur aus ihnen; „Nachzahlung 0,00 €“ läse sich falsch.
     // Ebenso Ergebnis 0 nach dem Wiederöffnen, solange eine zugeordnete Zahlung auf den Posten zeigt (Durchsicht B4).
-    result: c.dueCents === 0 ? 'Ergebnis ausgeglichen' : `${c.dueCents < 0 ? 'Guthaben' : 'Nachzahlung'} ${fmtEuro(Math.abs(c.dueCents))}`,
+    result: c.dueCents === 0 ? 'Ergebnis ausgeglichen' : `${c.dueCents < 0 ? 'Guthaben' : 'Nachzahlung'} ${fmtEuro(Math.abs(c.dueCents))}${vatPart(c)}`,
     paid,
     ...(later > 0 ? { later: `Gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet: ${fmtEuro(later)}; sie stehen dem Mieter zu` } : {}),
     ...(offset > 0 ? { offset: offsetText(offset, payout) } : {}),
