@@ -247,6 +247,50 @@ for (const [name, vat] of [
   })
 }
 
+// Durchsicht nach R1-D6, N1: Die Sperre hängt an den Monaten, nicht an der Summe. Endet die Option ab 07/2025 ohne Grund
+// und steigen zugleich die Kosten, steigt die Steuer insgesamt; trotzdem verlieren Monate der Rechnung ihre Steuer.
+test('N1 Ende ohne Grund und höhere Kosten: Steuer insgesamt höher, trotzdem keine Berichtigung, Sperre mit Frage nach dem Grund', async () => {
+  await withServer(async (s) => {
+    const { shop, hauswart } = await caseC1(s)
+    const [first] = (await close(s)).invoices.issued
+    await setVat(s, shop, [{ ...OPTED, amountsBasis: 'net' }, { from: '2025-07', treatment: 'exempt', onTop: 'no', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }])
+    await reopen(s)
+    assert.equal((await send(s, 'PUT', `/api/costItems/${hauswart.id}`, { amountCents: 1200000, inputVatCents: 191597 })).status, 200)
+    const open = statementOf(await s.api<Settlement>('/api/settlement/2025'), shop.id)
+    assert.ok((open.charge?.outputVatCents ?? 0) > 43700, `Steuer steigt insgesamt: ${open.charge?.outputVatCents}`)
+    const body = await close(s)
+    assert.deepEqual(body.invoices.issued, [], 'keine Berichtigung, die Monate steuerfrei stellt, ohne Grund')
+    assert.equal(body.invoices.pending.find((p) => p.tenancyId === shop.id)?.notices[0]?.code, 'vat.option-end-reason')
+    assert.deepEqual((await archive(s)).map((r) => r.number), [first], 'Archiv unverändert')
+  })
+})
+
+test('N1 Rücknahme ab 07/2025 ohne Zustimmung und höhere Kosten: keine Berichtigung, Sperre mit vat.option-withdrawn', async () => {
+  await withServer(async (s) => {
+    const { shop, hauswart } = await caseC1(s)
+    const [first] = (await close(s)).invoices.issued
+    await setVat(s, shop, [{ ...OPTED, amountsBasis: 'net' }, { from: '2025-07', treatment: 'exempt', onTop: 'no', amountsBasis: 'net', optedAreaM2: null, endReason: 'withdrawn', consentOn: null }])
+    await reopen(s)
+    assert.equal((await send(s, 'PUT', `/api/costItems/${hauswart.id}`, { amountCents: 1200000, inputVatCents: 191597 })).status, 200)
+    const body = await close(s)
+    assert.deepEqual(body.invoices.issued, [])
+    assert.equal(body.invoices.pending.find((p) => p.tenancyId === shop.id)?.notices[0]?.code, 'vat.option-withdrawn')
+    assert.deepEqual((await archive(s)).map((r) => r.number), [first])
+  })
+})
+
+test('N1 nur höhere Kosten, dieselben Monate mit Steuer: Berichtigung wie bisher (reopen)', async () => {
+  await withServer(async (s) => {
+    const { hauswart } = await caseC1(s)
+    const [first] = (await close(s)).invoices.issued
+    await reopen(s)
+    assert.equal((await send(s, 'PUT', `/api/costItems/${hauswart.id}`, { amountCents: 1200000, inputVatCents: 191597 })).status, 200)
+    const [k] = (await close(s)).invoices.issued
+    const row = (await archive(s)).find((r) => r.number === k) ?? assert.fail('K fehlt')
+    assert.deepEqual([row.kind, row.corrects, row.reason], ['K', first, 'reopen'])
+  })
+})
+
 test('R1 mit Grund „Nutzung ohne Vorsteuerabzug“ berichtigt wie bisher (usageLeft)', async () => {
   await withServer(async (s) => {
     const { shop } = await caseC1(s)
