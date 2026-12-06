@@ -4827,6 +4827,25 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       return { here: scope === 'heating' ? served && owner?.key === period.key : owner === null, owner }
     }
   }
+  // Soll und Ist der Vorauszahlung (Gemeinsame Stelle B, #316): die Tilgung des Mietkontos (geführt ab der ersten erfassten
+  // Mietzahlung, `ledgerTenancy`), gezählt bis zum Stichtag, ohne ihn bis zur jüngsten Zahlung, mindestens bis zum Ende des
+  // Zeitraums; dazu je Monat die Bestandteile, die diese Abrechnung anrechnet (`heatingMonthOwner`). Eine Stelle für den
+  // Rückstand der Vorauszahlungen und das Vereinnahmte in `charge`.
+  const prepaymentReceipts = (t: TenancyWithUnit): { tracked: TenancyWithUnit, slices: AllocationSlice[], until: string, components: (m: string) => SollComponent[] } => {
+    const own = snapshot.payments.filter((p) => p.tenancyId === t.id)
+    const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year)
+    const heatingMonths = heatingMonthOwner(t)
+    return {
+      tracked,
+      slices: allocateRentPayments(tracked, own),
+      until: options.asOf ?? own.reduce((a, p) => maxText(a, p.date), period.to),
+      components: (m) => {
+        const here = heatingMonths(m).here
+        if (scope === 'heating') return here ? ['heatingPrepayment'] : []
+        return here ? ['prepayment', 'heatingPrepayment'] : ['prepayment']
+      },
+    }
+  }
   const heatingScopePrepayment = (t: TenancyWithUnit): { cents: number, overridden: boolean, heatingCents: number, note?: string, partial?: PartialMonth[] } => {
     const plant = snapshot.scope?.plant
     // Nur, wen die Anlage versorgt (Durchsicht von #231): Die Heizstaffel einer Wohnung ohne Anschluss
@@ -11745,14 +11764,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (!st.prepaymentOverridden && st.prepaymentCents <= 0) continue
       const t = partTenancies.find((x) => x.id === st.tenancyId)
       if (!t) continue
-      const heatingMonths = heatingMonthOwner(t)
-      const heatingHere = (m: string): boolean => heatingMonths(m).here
-      const own = snapshot.payments.filter((p) => p.tenancyId === t.id)
-      // Geführt ab der ersten erfassten Mietzahlung, wie das Mietkonto (rentAllocation.ts, `ledgerStart`).
-      const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year)
-      const slices = allocateRentPayments(tracked, own)
-      // Ohne Stichtag (Tests, Regression) zählen alle erfassten Zahlungen: bis zur jüngsten, mindestens bis zum Ende.
-      const until = options.asOf ?? own.reduce((a, p) => maxText(a, p.date), period.to)
+      // Geführt ab der ersten erfassten Mietzahlung, wie das Mietkonto (rentAllocation.ts, `ledgerStart`). Ohne Stichtag
+      // (Tests, Regression) zählen alle erfassten Zahlungen: bis zur jüngsten, mindestens bis zum Ende.
+      const { tracked, slices, until, components } = prepaymentReceipts(t)
+      const counted = (c: MonthCoverage, side: 'soll' | 'paid'): number => components(c.month).reduce((a, k) => a + c[side][k], 0)
       // #790, Durchsicht S2: Über alle Monate des Zeitraums, fällig oder nicht. Gezahlt ist, was eingegangen ist; ein noch
       // nicht fälliger, unbezahlter Monat ist nicht gezahlt (BGH VIII ZR 240/10, Rn. 16).
       const whole = monthCoverage(tracked, slices, periodMonths(period), until)
@@ -11761,7 +11776,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // dazu, oder die Korrektur stammt aus einem früheren Abschluss) nimmt dem Mieter Geleistetes. Gerechnet wird weiter mit
         // der Korrektur, denn sie ist die Angabe des Vermieters; der Hinweis nennt beide Beträge. Monate vor der ersten
         // erfassten Zahlung zählen nicht als gezahlt (das Mietkonto führt sie nicht), im Zweifel also kein Hinweis.
-        const paidInLedger = whole.reduce((a, c) => a + c.paid.prepayment + (heatingHere(c.month) ? c.paid.heatingPrepayment : 0), 0)
+        const paidInLedger = whole.reduce((a, c) => a + counted(c, 'paid'), 0)
         if (st.prepaymentCents < paidInLedger) {
           warn('prepayment.override-below-paid',
             `Bei ${st.tenantName} (${st.unitName}) ist als gezahlte Vorauszahlung ${label} ${fmtCents(st.prepaymentCents)} eingetragen, ` +
@@ -11781,15 +11796,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       }
       const dueInPeriod = periodMonths(period).filter((m) => options.asOf === undefined || monthIsArrears(t, m, dueCtx))
       if (dueInPeriod.length === 0) continue
-      const openCents = monthCoverage(tracked, slices, dueInPeriod, until).reduce((a, c) =>
-        a + c.soll.prepayment - c.paid.prepayment + (heatingHere(c.month) ? c.soll.heatingPrepayment - c.paid.heatingPrepayment : 0), 0)
+      const openCents = monthCoverage(tracked, slices, dueInPeriod, until).reduce((a, c) => a + counted(c, 'soll') - counted(c, 'paid'), 0)
       if (openCents <= 0) continue
       // Die Fristregeln, nach denen die Monate fällig sind, gehören dann zu den Rechtswerten der Abrechnung. Gerechnet und
       // damit protokolliert werden nur die Monate um den Stichtag (ältere sind ohne Rechnung fällig); ein Hinweis allein
       // aus älteren Monaten nennt deshalb keine Fristregel (bewusst so, Durchsicht K4).
       for (const v of dueLog.values) if (!lawLog.values.some((a) => a.id === v.id && a.validFrom === v.validFrom)) lawLog.values.push(v)
-      const unpaidCents = whole.reduce((a, c) =>
-        a + c.soll.prepayment - c.paid.prepayment + (heatingHere(c.month) ? c.soll.heatingPrepayment - c.paid.heatingPrepayment : 0), 0)
+      const unpaidCents = whole.reduce((a, c) => a + counted(c, 'soll') - counted(c, 'paid'), 0)
       const paidCents = Math.max(0, st.prepaymentCents - unpaidCents)
       prepaymentArrears.push({ tenancyId: st.tenancyId, tenantName: st.tenantName, unitName: st.unitName, agreedCents: st.prepaymentCents, paidCents, openCents: st.prepaymentCents - paidCents })
       warn('prepayment.arrears',
@@ -12315,12 +12328,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Die Bestandteile, die diese Abrechnung anrechnet: in der des Objekts die NK-Vorauszahlung und die Heizstaffel der
     // Monate, die keiner getrennt abgerechneten Heizperiode gehören; in der getrennten Heizkostenabrechnung (Weg d, S1-6d)
     // nur die Heizstaffel ihrer eigenen Monate (`separateOwner`, dieselbe Regel wie `heatingPrepaymentCents`).
-    const heatingMonths = heatingMonthOwner(t)
-    const components = (m: string): SollComponent[] => {
-      const here = heatingMonths(m).here
-      if (scope === 'heating') return here ? ['heatingPrepayment'] : []
-      return here ? ['prepayment', 'heatingPrepayment'] : ['prepayment']
-    }
+    const receipts = prepaymentReceipts(t)
+    const components = receipts.components
     // Steuer im Soll der Vorauszahlung, je Monat und Bestandteil gerundet (`monthSollWithVat`), nur in Monaten mit Steuer.
     const soll = new Map<string, MonthSollVat>()
     const taxed = (m: string): boolean => { const v = vatMonthOf(t, m); return v !== null && v.taxable && v.rate !== 0 }
@@ -12340,11 +12349,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     let paidGross = 0
     let paidVat = 0
     if (!st.prepaymentOverridden && !assumedPaid) {
-      const own = snapshot.payments.filter((p) => p.tenancyId === t.id)
-      const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year)
-      const until = options.asOf ?? own.reduce((a, p) => maxText(a, p.date), period.to)
+      const { until } = receipts
       const inPeriod = new Set(periodMonths(period))
-      const slices = allocateRentPayments(tracked, own).filter((x): x is AllocationSlice & { month: string } =>
+      const slices = receipts.slices.filter((x): x is AllocationSlice & { month: string } =>
         x.month !== null && inPeriod.has(x.month) && x.paidOn <= until && (components(x.month) as string[]).includes(x.component))
       for (const x of vatInPaid(slices, soll)) {
         paidGross += x.cents
