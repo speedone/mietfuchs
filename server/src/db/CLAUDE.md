@@ -324,8 +324,12 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Vorversion und Umzug holen eine gesperrte Zeile ganz zurück, wie sie war. Die Sperrliste `gesperrt-vor-restore.json`
   steht seitdem je Tabelle (`{ documents, issued_invoices }`), eine reine Liste aus 0.22 wird als Dokumente gelesen.
   Journal (Status `settings`, Mietverhältnis `units`, Archiv `settlements`), Rücksprung, Backup und Vorversion kennen alle
-  Tabellen; der eingefrorene Eingang und der Umstieg nicht. Der Validator lehnt in einer db.json eine unbekannte
-  Behandlung und Steuer je Satz ohne passende Summe ab (eine db.json kennt die Angaben sonst nicht).
+  Tabellen; der eingefrorene Eingang und der Umstieg nicht. **Eine db.json kennt keine Umsatzsteuer**: Der Umstieg
+  übernimmt keine Angabe dazu (Steuerstaffel, Bestätigungen, Frage 10, Status, enthaltene Steuer, Rechnungsdatum), auch
+  wenn sie von Hand darin steht; sie fällt beim Umstieg weg, und der Bestand rechnet ohne Steuer wie vorher. Der
+  Validator nimmt solche Angaben deshalb hin und prüft nur zwei Dinge, die einen von Hand bearbeiteten Stand als
+  unlesbar zeigen: eine unbekannte Behandlung in der Staffel und Steuer je Satz ohne passende Summe (beides abgelehnt,
+  vat-model.test.ts). Alles Übrige ignoriert er (Durchsicht S1-4).
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt
