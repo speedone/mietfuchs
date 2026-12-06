@@ -380,9 +380,6 @@ const noticeKinds = {
   'vat.option-on-home': { level: 'warning', title: 'Option zur Umsatzsteuer an einer Einheit, die kein Gewerbe ist', terms: ['eInvoice2026'] },
   'vat.option-refused': { level: 'warning', title: 'Option zur Umsatzsteuer laut Antwort nicht zulässig', terms: ['eInvoice2026', 'optionEnd'] },
   'vat.option-partial': { level: 'warning', title: 'Option nur für einen Teil der Räume', terms: ['eInvoice2026'] },
-  // #316 (Geldprüfung S1-6a, M1): Die getrennte Heizkostenabrechnung (Weg d) rechnet für einen Mieter mit Umsatzsteuer noch
-  // kein `charge` (S1-6d); ihr Ergebnis wäre falsch und sperrt deshalb den Abschluss ohne „trotzdem“ (shared/notices.ts).
-  'vat.heating-separate-open': { level: 'error', title: 'Umsatzsteuer in der getrennten Heizkostenabrechnung noch nicht gerechnet', terms: ['separateHeatingSettlement', 'eInvoice2026'] },
   // #316 (Spezifikation 6.6, 2.3): Auskünfte ohne Handlungsbedarf in Mietfuchs (INFORMATIONAL), die Zahl ist richtig.
   'vat.treatment-changed': { level: 'hint', title: 'Umsatzsteuer wechselt im Zeitraum', terms: ['eInvoice2026'] },
   'vat.usage-left-option': { level: 'hint', title: 'Umsatzsteuer der Miete endet: Vorsteuer prüfen', terms: ['optionEnd'] },
@@ -1318,7 +1315,8 @@ export function heatingPrepaymentCents(
   const months = tenancyMonths(tenancy, h)
   const mine = months.filter(owns)
   const elsewhere = months.filter((m) => !owns(m))
-  const staffel = (list: readonly string[]): number => list.reduce((a, m) => a + rateInMonth(schedule, tenancy, m), 0)
+  // Brutto mit der Umsatzsteuer des Monats wie in der Abrechnung des Objekts (#316, S1-6d); ohne Steuerstaffel die Rate.
+  const staffel = (list: readonly string[]): number => list.reduce((a, m) => a + grossOf(rateInMonth(schedule, tenancy, m), tenancy, m), 0)
   const override = (tenancy.heatingPrepaymentOverrides ?? []).find((o) => o.plantId === plantId && o.period === h.key)
   if (override && !override.provisional) return { cents: override.cents, overridden: true, provisional: null, elsewhere }
   if (override && override.fromMonth !== null && override.toMonth !== null) {
@@ -1328,9 +1326,9 @@ export function heatingPrepaymentCents(
   }
   const partial = mine.flatMap((m): PartialMonth[] => {
     const { days, of } = monthShare(tenancy, m)
-    const full = rateAtMonth(schedule, m)
+    const full = grossOf(rateAtMonth(schedule, m), tenancy, m)
     if (days >= of || full === 0) return []
-    const part = rateInMonth(schedule, tenancy, m)
+    const part = grossOf(rateInMonth(schedule, tenancy, m), tenancy, m)
     return [{ month: m, days, of, cents: part, fullCents: full, heatingCents: part, heatingFullCents: full }]
   })
   return { cents: staffel(mine), overridden: false, provisional: null, elsewhere, ...(partial.length > 0 ? { partial } : {}) }
@@ -12108,10 +12106,17 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const statementCharge = (st: Statement, t: TenancyWithUnit): StatementCharge => {
     const months = chargeMonths(t)
     const split = splitCharge(chargeRows(st), months)
-    const plant = plants.find((p) => servesUnit(p, t.unit))
+    // Die Bestandteile, die diese Abrechnung anrechnet: in der des Objekts die NK-Vorauszahlung und die Heizstaffel der
+    // Monate, die keiner getrennt abgerechneten Heizperiode gehören; in der getrennten Heizkostenabrechnung (Weg d, S1-6d)
+    // nur die Heizstaffel ihrer eigenen Monate (`separateOwner`, dieselbe Regel wie `heatingPrepaymentCents`).
+    const scopePlant = scope === 'heating' ? snapshot.scope?.plant : undefined
+    const plant = scope === 'heating' ? scopePlant : plants.find((p) => servesUnit(p, t.unit))
     const way = plant ? wayOf(plant) : null
     const heatingHere = (m: string): boolean => way === null || separateOwner(way, objectRules, m) === null
-    const components = (m: string): SollComponent[] => (heatingHere(m) ? ['prepayment', 'heatingPrepayment'] : ['prepayment'])
+    const components = (m: string): SollComponent[] => {
+      if (scope === 'heating') return scopePlant && way !== null && servesUnit(scopePlant, t.unit) && separateOwner(way, objectRules, m)?.key === period.key ? ['heatingPrepayment'] : []
+      return heatingHere(m) ? ['prepayment', 'heatingPrepayment'] : ['prepayment']
+    }
     // Steuer im Soll der Vorauszahlung, je Monat und Bestandteil gerundet (`monthSollWithVat`), nur in Monaten mit Steuer.
     const soll = new Map<string, MonthSollVat>()
     const taxed = (m: string): boolean => { const v = vatMonthOf(t, m); return v !== null && v.taxable && v.rate !== 0 }
@@ -12146,7 +12151,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (assumedPaid) {
       prepaid = { grossCents: st.prepaymentCents, vatCents: sollVat }
     } else if (st.prepaymentOverridden) {
-      const total = [...soll.values()].reduce((a, sv) => a + (['prepayment', 'heatingPrepayment'] as const).reduce((b, c) => b + Math.max(0, sv.gross[c]), 0), 0)
+      // K1 der Durchsicht Geld S1-5: Brutto nur über die Bestandteile dieser Abrechnung, wie die Steuer im Soll; bei Weg d
+      // zählte sonst die Heizstaffel der getrennt abgerechneten Monate im Brutto mit, nicht aber in der Steuer.
+      const total = [...soll.entries()].reduce((a, [m, sv]) => a + components(m).reduce((b, c) => b + Math.max(0, sv.gross[c]), 0), 0)
       prepaid = { grossCents: st.prepaymentCents, vatCents: total > 0 ? roundVat((st.prepaymentCents * sollVat) / total) : 0 }
     } else {
       const gross = Math.min(paidGross, st.prepaymentCents)
@@ -12156,7 +12163,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const openVatCents = st.prepaymentOverridden || assumedPaid ? 0 : sollVat - prepaid.vatCents
     const balanceGross = st.prepaymentCents - split.costsCents
     const balanceVat = prepaid.vatCents + openVatCents - split.outputVatCents
-    const step = [...(t.prepaymentInvoiced ?? [])].filter((x) => x.scope !== 'heating' && x.from <= period.to.slice(0, 7)).sort((a, b) => compareText(a.from, b.from)).at(-1)
+    // Frage 10 je Abrechnung (E27): die Heizvorauszahlung der getrennten Heizkostenabrechnung eigens.
+    const invoicedScope = scope === 'heating' ? 'heating' : 'operating'
+    const step = [...(t.prepaymentInvoiced ?? [])].filter((x) => (x.scope === 'heating' ? 'heating' : 'operating') === invoicedScope && x.from <= period.to.slice(0, 7)).sort((a, b) => compareText(a.from, b.from)).at(-1)
     return {
       ...split,
       prepayment: { grossCents: prepaid.grossCents, netCents: prepaid.grossCents - prepaid.vatCents, vatCents: prepaid.vatCents, invoiced: step?.answer === 'yes', openGrossCents, openVatCents },
@@ -12304,19 +12313,6 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
   }
   inputUnknownNotices()
-  // Getrennte Heizkostenabrechnung (Weg d, Geldprüfung S1-6a, M1 und S1): `charge` gibt es nur in der Abrechnung des
-  // Objekts, die Heizvorauszahlung stünde hier ohne ihre Steuer, die Kosten brutto. Bis S1-6d sperrt deshalb jeder Mieter mit
-  // einem steuerpflichtigen Monat im Zeitraum den Abschluss (`vat.heating-separate-open`). Die Rückfälle (`fallbackNotices`)
-  // gelten wie in der Abrechnung des Objekts, damit `vat.status-missing` an beiden Routen sperrt (Spezifikation 6.3 Nr. 1).
-  if (scope === 'heating') {
-    for (const st of result.statements) {
-      const t = partTenancies.find((x) => x.id === st.tenancyId)
-      if (!t || (t.vatMonths?.length ?? 0) === 0) continue
-      fallbackNotices(st, t)
-      if (!chargeMonths(t).some((m) => m.vat.taxable && m.vat.rate !== 0)) continue
-      warn('vat.heating-separate-open', `${st.tenantName}: Die getrennte Heizkostenabrechnung rechnet die Umsatzsteuer für diesen Mieter noch nicht; sie zöge die Heizvorauszahlung ohne ihre Steuer ab, und das Ergebnis wäre falsch. Rechnen Sie die Heizkosten mit der Abrechnung des Objekts ab oder warten Sie mit dem Abschluss auf die nächste Version von Mietfuchs. Bis dahin lässt sich diese Heizkostenabrechnung nicht abschließen.`, { kind: 'tenancy', id: t.id })
-    }
-  }
   const heatingRow = (row: SettlementRow, withWater: boolean): boolean => {
     if (row.kind === 'co2Relief' || row.kind === 'gmodgRelief') return true
     const category = (itemById.get(row.costItemId) ?? syntheticById.get(row.costItemId))?.category
@@ -12336,7 +12332,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Umsatzsteuer (#316, S1-6a, Spezifikation 6.1 Nr. 3 bis 5): Was der Mieter trägt, steht in `charge`; der Saldo ist
     // Vorauszahlung (Soll) minus `charge.costsCents`. Ohne Monat mit Steuerstaffel fehlt das Feld, und es gilt wie bisher
     // der Anteil (Leser nehmen `chargeOf`).
-    const vatTenancy = scope === 'all' ? partTenancies.find((x) => x.id === st.tenancyId) : undefined
+    // Auch die getrennte Heizkostenabrechnung (Weg d, S1-6d; vorher sperrte dort `vat.heating-separate-open`, Geldprüfung
+    // S1-6a, M1): eigenes `charge` mit der Heizvorauszahlung samt ihrer Steuer. Nicht die Teilabrechnung nach Weg b (ohne
+    // Vorauszahlungen, P führt sie zusammen).
+    const vatTenancy = scope === 'all' || scope === 'heating' ? partTenancies.find((x) => x.id === st.tenancyId) : undefined
     if (vatTenancy && (vatTenancy.vatMonths?.length ?? 0) > 0) st.charge = statementCharge(st, vatTenancy)
     // Rechenweg (#316, S1-6b): An jeder Zeile eines Mieters mit Umsatzsteuer stehen die enthaltene Steuer seines Anteils und
     // der Anteil netto, wie die Rechnung sie druckt. Nicht bei Wohnungsmietern (ihr Rechenweg bleibt wie bisher).
