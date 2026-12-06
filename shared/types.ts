@@ -1565,6 +1565,9 @@ export type SettlementRow = {
   shareCents: number
   // §35a-Lohnanteil dieser Zeile. Auch ihn gibt es nur in den Zeilen der Mieter.
   labor35aCents?: number
+  // Umsatzsteuer (#316, S1-6a): die enthaltene Steuer der Position in diesem Anteil (`distributeWithinShares`). Fehlt
+  // ohne Angabe an der Position.
+  inputVatCents?: number
   // Der Rechenweg dieser Zeile (#114), mit den Zahlen der Abrechnung. Nur in den Zeilen der
   // Mieter, und optional, weil eine vorher abgeschlossene Abrechnung ihn nicht kennt.
   steps?: CalcStep[]

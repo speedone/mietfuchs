@@ -75,7 +75,7 @@ import { gmodgHeating43 } from '../../shared/law/gmodg.ts'
 // rangeOverlapDays: Überlappung zweier Zeiträume in Tagen, eine Stelle mit der Monatsregel.
 import { compareText, largestRemainder } from './apportion.ts'
 import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDays, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
-import { vatInPaid } from '../../shared/vat.ts'
+import { monthWeights, roundHalfAway as roundVat, splitCharge, vatInPaid } from '../../shared/vat.ts'
 import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
 import { allocateRentPayments, ledgerStartOf, ledgerTenancy, monthCoverage, recordingStart, openingBalance, type AllocationSlice, type MonthCoverage } from './rentAllocation.ts'
@@ -112,7 +112,7 @@ import { invoicesOf, possibleDuplicates, receiptedSources, separateService } fro
 import { commonPeriod, tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
 import { daysOfKind, garageLike, isNonResidential, kindAt } from '../../shared/unitKind.ts'
 import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageFlags, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
-import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, RentDueInfo, RentDueRule, TaxSpread, UndistributedItem, UnitKind, UnitUsage } from '../../shared/types.ts'
+import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, StatementCharge, RentDueInfo, RentDueRule, TaxSpread, UndistributedItem, UnitKind, UnitUsage } from '../../shared/types.ts'
 import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../../shared/deviceKey.ts'
 import { effectiveRentDue, FIRST_YEAR, holidaysCheckedOn, monthDue, rentDueOn, type MonthDue } from '../../shared/rentDue.ts'
 import { knownUnit, metersByUnitText, unitLabel, unitScale, type UnitScale } from '../../shared/meterUnits.ts'
@@ -8077,6 +8077,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       laborCents = d.cents
       laborExact = d.exact
     }
+    // Umsatzsteuer (#316, S1-6a, Spezifikation 6.1 Nr. 2): die Steuer im Betrag mit demselben Verfahren wie der Lohnanteil
+    // innerhalb der Anteile. Ein Übertrag aus einer anderen Heizperiode trägt keine (die Steuer gehört zur Position).
+    const inputVat = carry ? 0 : (item.inputVatCents ?? 0)
+    const inputVatCents: number[] = inputVat !== 0 && item.amountCents !== 0 ? distributeWithinShares(inputVat, item.amountCents, recipients, cents).cents : recipients.map(() => 0)
     errorScope = null
     if (forced === 'noBasis') {
       // Der Fehler einer nicht verteilbaren eigenen Heizkostenabrechnung steht an der Anlage, nicht an der Position.
@@ -8205,6 +8209,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         basisText: x.basisText,
         shareCents: share,
         labor35aCents: labor35a,
+        ...(inputVat !== 0 ? { inputVatCents: inputVatCents[k] ?? 0 } : {}),
         steps,
       })
       st.totalShareCents += share
@@ -12000,6 +12005,77 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     : [])
   // #712: Deckt die zweite Vorauszahlung laut Anlage auch „Wasser/Abwasser“ (`secondPrepaymentCoversWater` an der
   // Aufstellung), zählen die Zeilen dieser Kostenart zu ihrem Teil. Die Summe des Vorschlags bleibt, wie sie ist.
+  // `charge` eines Mieters mit Steuerstaffel. Die Kosten teilt `splitCharge` nach den Monaten der Behandlung (E24). Die
+  // Vorauszahlung ist nur das Vereinnahmte (E22, § 14 Abs. 5 Satz 2 UStG): die Tilgung des Mietkontos (Zahlungen bis zum
+  // Stichtag bzw. bis zur jüngsten), je Monat des Zeitraums die Bestandteile der Vorauszahlung. Die Steuer darin ist bei
+  // „zuzüglich“ die Steuer im Gezahlten (`vatInPaid`), bei „enthalten“ (E21) je Satz einmal aus der Summe herausgerechnet
+  // wie die Kosten. Eine Jahreskorrektur gilt als vereinnahmt, die Steuer darin im Verhältnis Steuer/Brutto des Solls.
+  const statementCharge = (st: Statement, t: TenancyWithUnit): StatementCharge => {
+    const months = monthWeights(t, period.from, period.to).map((m) => ({
+      weight: m.weight,
+      vat: vatMonthOf(t, m.month) ?? { month: m.month, taxable: false, rate: 0, share: 0, onTop: 'no' as const, fallback: null, wouldBeRate: 0 },
+    }))
+    const split = splitCharge(st.rows.map((r) => ({ shareCents: r.shareCents, inputVatCents: r.inputVatCents ?? 0 })), months)
+    const plant = plants.find((p) => servesUnit(p, t.unit))
+    const way = plant ? wayOf(plant) : null
+    const heatingHere = (m: string): boolean => way === null || separateOwner(way, objectRules, m) === null
+    const components = (m: string): SollComponent[] => (heatingHere(m) ? ['prepayment', 'heatingPrepayment'] : ['prepayment'])
+    // Je Gruppe (Satz und Art) Soll und Gezahltes brutto und die Steuer darin.
+    type Group = { rate: number, included: boolean, sollGross: number, sollVat: number, paidGross: number, paidVat: number }
+    const groups = new Map<string, Group>()
+    const soll = new Map<string, MonthSollVat>()
+    for (const m of periodMonths(period)) {
+      const v = vatMonthOf(t, m)
+      const sv = monthSollWithVat(t, m, v)
+      soll.set(m, sv)
+      if (!v || !v.taxable || v.rate === 0) continue
+      const key = `${v.rate}|${v.onTop === 'yes' ? 'a' : 'b'}`
+      const g = groups.get(key) ?? { rate: v.rate, included: v.onTop !== 'yes', sollGross: 0, sollVat: 0, paidGross: 0, paidVat: 0 }
+      for (const c of components(m)) {
+        g.sollGross += Math.max(0, sv.gross[c])
+        g.sollVat += sv.gross[c] > 0 ? sv.vat[c] : 0
+      }
+      groups.set(key, g)
+    }
+    const groupOf = (m: string): Group | undefined => {
+      const v = vatMonthOf(t, m)
+      return v && v.taxable && v.rate !== 0 ? groups.get(`${v.rate}|${v.onTop === 'yes' ? 'a' : 'b'}`) : undefined
+    }
+    let paidGross = 0
+    if (!st.prepaymentOverridden) {
+      const own = snapshot.payments.filter((p) => p.tenancyId === t.id)
+      const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year)
+      const until = options.asOf ?? own.reduce((a, p) => maxText(a, p.date), period.to)
+      const inPeriod = new Set(periodMonths(period))
+      const slices = allocateRentPayments(tracked, own).filter((x): x is AllocationSlice & { month: string } =>
+        x.month !== null && inPeriod.has(x.month) && x.paidOn <= until && (components(x.month) as string[]).includes(x.component))
+      for (const x of vatInPaid(slices, soll)) {
+        paidGross += x.cents
+        const g = x.month === null ? undefined : groupOf(x.month)
+        if (g) { g.paidGross += x.cents; g.paidVat += x.vatCents }
+      }
+    }
+    const vatIn = (g: Group, gross: number, onTopVat: number): number => (g.included ? roundVat((gross * g.rate) / (100 + g.rate)) : onTopVat)
+    const sollVat = [...groups.values()].reduce((a, g) => a + vatIn(g, g.sollGross, g.sollVat), 0)
+    let prepaid: { grossCents: number, vatCents: number }
+    if (st.prepaymentOverridden) {
+      const total = [...soll.values()].reduce((a, sv) => a + (['prepayment', 'heatingPrepayment'] as const).reduce((b, c) => b + Math.max(0, sv.gross[c]), 0), 0)
+      prepaid = { grossCents: st.prepaymentCents, vatCents: total > 0 ? roundVat((st.prepaymentCents * sollVat) / total) : 0 }
+    } else {
+      const gross = Math.min(paidGross, st.prepaymentCents)
+      prepaid = { grossCents: gross, vatCents: [...groups.values()].reduce((a, g) => a + vatIn(g, g.paidGross, g.paidVat), 0) }
+    }
+    const openGrossCents = st.prepaymentCents - prepaid.grossCents
+    const openVatCents = st.prepaymentOverridden ? 0 : sollVat - prepaid.vatCents
+    const balanceGross = st.prepaymentCents - split.costsCents
+    const balanceVat = prepaid.vatCents + openVatCents - split.outputVatCents
+    const step = [...(t.prepaymentInvoiced ?? [])].filter((x) => x.scope !== 'heating' && x.from <= period.to.slice(0, 7)).sort((a, b) => compareText(a.from, b.from)).at(-1)
+    return {
+      ...split,
+      prepayment: { grossCents: prepaid.grossCents, netCents: prepaid.grossCents - prepaid.vatCents, vatCents: prepaid.vatCents, invoiced: step?.answer === 'yes', openGrossCents, openVatCents },
+      balance: { grossCents: balanceGross, netCents: balanceGross - balanceVat, vatCents: balanceVat },
+    }
+  }
   const heatingRow = (row: SettlementRow, withWater: boolean): boolean => {
     if (row.kind === 'co2Relief' || row.kind === 'gmodgRelief') return true
     const category = (itemById.get(row.costItemId) ?? syntheticById.get(row.costItemId))?.category
@@ -12016,7 +12092,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (part > 0 && part < st.suggestedMonthlyCents) st.suggestedHeatingMonthlyCents = part
   }
   for (const st of result.statements) {
-    st.balanceCents = st.prepaymentCents - st.totalShareCents // >0 Guthaben, <0 Nachzahlung
+    // Umsatzsteuer (#316, S1-6a, Spezifikation 6.1 Nr. 3 bis 5): Was der Mieter trägt, steht in `charge`; der Saldo ist
+    // Vorauszahlung (Soll) minus `charge.costsCents`. Ohne Monat mit Steuerstaffel fehlt das Feld, und es gilt wie bisher
+    // der Anteil (Leser nehmen `chargeOf`).
+    const vatTenancy = scope === 'all' ? partTenancies.find((x) => x.id === st.tenancyId) : undefined
+    if (vatTenancy && (vatTenancy.vatMonths?.length ?? 0) > 0) st.charge = statementCharge(st, vatTenancy)
+    st.balanceCents = st.prepaymentCents - (st.charge?.costsCents ?? st.totalShareCents) // >0 Guthaben, <0 Nachzahlung
     const basisDays = costDays.get(st.tenancyId) ?? st.days
     const daysOf = (row: SettlementRow): number => (basisDays !== st.days && wholeTime(row) ? st.days : basisDays)
     // Eine Abrechnung nur mit Heizkosten hat keine künftige Vorauszahlung (3.7: „heatingOnly ergibt

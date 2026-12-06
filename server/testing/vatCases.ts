@@ -51,3 +51,39 @@ export function caseC({ option, c5 = false, c5Item = {}, year = VAT_CASE_YEAR }:
     meters: [], readings: [], payments: [], closedSettlements: [],
   }
 }
+
+// Fall C mit Option (S1-6a, Spezifikation 3): der Laden zur Umsatzsteuer optiert, die Vorauszahlung 200,00 zuzüglich
+// 38,00 je Monat, jeder Monat gezahlt (außer `unpaid`), die enthaltene Steuer an Hauswart (380,00), Wasser (35,00, 7 %)
+// und Fettabscheider (38,00). `vat` ersetzt die Staffel der Umsatzsteuer, `items` kommen hinzu.
+export type OptionVariant = {
+  year?: number; vat?: TenancyVatStep[]; c5?: boolean; invoiced?: boolean; unpaid?: string[]; prepaymentCents?: number
+  override?: number; items?: SnapshotCostItem[]
+}
+export function caseCOption(o: OptionVariant = {}): SnapshotSource {
+  const year = o.year ?? VAT_CASE_YEAR
+  const base = caseC({ option: false, c5: o.c5 ?? false, year })
+  const vat = o.vat ?? [{ from: '2020-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }]
+  const inputVat: Record<string, number> = { hauswart: 38000, wasser: 3500, fettabscheider: 3800, verwaltung: 19000 }
+  const monthly = o.prepaymentCents ?? 20000
+  const periodKey = calendarPeriod(year)
+  const laden: SnapshotTenancy = {
+    ...(base.tenancies.find((t) => t.id === 't-laden') ?? base.tenancies[0] as SnapshotTenancy),
+    prepayments: [{ from: '2020-01', monthlyCents: monthly }],
+    vat, vatMonths: vatMonthsFor(vat, '2020-01', `${year + 1}-12`),
+    ...(o.invoiced === false ? {} : { prepaymentInvoiced: [{ from: '2020-01', answer: 'yes' as const }] }),
+    ...(o.override !== undefined ? { prepaymentOverrides: { [periodKey]: o.override } } : {}),
+  }
+  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`)
+  const sollOf = (m: string): number => {
+    const v = laden.vatMonths?.find((x) => x.month === m)
+    return v && v.taxable && v.onTop === 'yes' ? monthly + Math.round((monthly * v.rate) / 100) : monthly
+  }
+  return {
+    ...base,
+    tenancies: base.tenancies.map((t) => (t.id === 't-laden' ? laden : t)),
+    costItems: [...base.costItems.map((c) => (inputVat[c.id] !== undefined ? { ...c, inputVatCents: inputVat[c.id] } : c)), ...(o.items ?? [])],
+    payments: months.filter((m) => !(o.unpaid ?? []).includes(m)).map((m) => ({
+      id: `p-${m}`, tenancyId: 't-laden', date: `${m}-03`, amountCents: sollOf(m), kind: 'rent' as const, designatedMonth: m,
+    })),
+  }
+}

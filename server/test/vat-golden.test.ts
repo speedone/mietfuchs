@@ -6,8 +6,11 @@ import assert from 'node:assert/strict'
 import { computeSettlement } from '../src/calc.ts'
 import { lettersOf } from '../../shared/letter.ts'
 import { snapshotOf } from '../src/snapshot.ts'
-import { caseC, VAT_CASE_YEAR, type C5Variant } from '../testing/vatCases.ts'
-import type { SnapshotUnit } from '../src/snapshot.ts'
+import { caseC, caseCOption, VAT_CASE_YEAR, type C5Variant, type OptionVariant } from '../testing/vatCases.ts'
+import type { SnapshotCostItem, SnapshotUnit } from '../src/snapshot.ts'
+import { calendarPeriod } from '../../shared/period.ts'
+import { chargeInvariantProblems, invoicePayableCents, splitCharge } from '../../shared/vat.ts'
+import type { MonthVat, TenancyVatStep } from '../../shared/types.ts'
 
 const settle = (c5 = false) => computeSettlement(snapshotOf(caseC({ option: false, c5 }), VAT_CASE_YEAR))
 const balanceOf = (s: ReturnType<typeof settle>, tenancyId: string): number =>
@@ -120,4 +123,97 @@ test('S2: Abrechnung nur für Gewerbe trägt nonResidential, gemischt nicht', ()
   const source = caseC({ option: false })
   const only = computeSettlement(snapshotOf({ ...source, tenancies: source.tenancies.filter((t) => t.id === 't-laden') }, VAT_CASE_YEAR))
   assert.equal(only.nonResidential, true)
+})
+
+// ---------- S1-6a.1: netto umlegen, `charge`, Saldo (Spezifikation 3, 6.1 Nr. 3 bis 5) ----------
+const settleOption = (o: OptionVariant = {}) => computeSettlement(snapshotOf(caseCOption(o), o.year ?? VAT_CASE_YEAR))
+const statementOf = (s: ReturnType<typeof settle>, id: string) => s.statements.find((st) => st.tenancyId === id) ?? assert.fail(`Statement ${id} fehlt`)
+const chargeOfShop = (s: ReturnType<typeof settle>) => statementOf(s, 't-laden').charge ?? assert.fail('charge fehlt')
+
+test('Fall C1: Laden netto 2.300,00, Steuer 437,00, Vorauszahlung 2.856,00, Guthaben 119,00', () => {
+  const s = settleOption()
+  const c = chargeOfShop(s)
+  assert.equal(c.netCents, 230000)
+  assert.equal(c.outputVatCents, 43700)
+  assert.equal(c.costsCents, 273700)
+  assert.equal(c.assignedInputVatCents, 20400)
+  assert.deepEqual([c.prepayment.netCents, c.prepayment.vatCents, c.prepayment.grossCents], [240000, 45600, 285600])
+  assert.equal(c.prepayment.invoiced, true)
+  assert.deepEqual([c.balance.grossCents, c.balance.netCents, c.balance.vatCents], [11900, 10000, 1900])
+  assert.equal(statementOf(s, 't-laden').balanceCents, 11900)
+  assert.equal(balanceOf(s, 't-w1'), -5280)
+  assert.equal(balanceOf(s, 't-w2'), 3380)
+  assert.equal(s.statements.reduce((a, st) => a + st.totalShareCents, 0), 600300)
+  assert.equal(statementOf(s, 't-w1').charge, undefined, 'Wohnung ohne Steuerstaffel: kein charge')
+  assert.deepEqual(chargeInvariantProblems({ ...statementOf(s, 't-laden'), charge: c }), [])
+})
+
+test('Fall C1b: Vorauszahlungen nicht in Rechnung gestellt, gleiche Zahlen', () => {
+  const c = chargeOfShop(settleOption({ invoiced: false }))
+  assert.equal(c.prepayment.invoiced, false)
+  assert.deepEqual([c.costsCents, c.prepayment.grossCents, c.balance.grossCents], [273700, 285600, 11900])
+})
+
+test('Fall C3: Allgemeinstrom 333,33 mit 53,22 Steuer, Laden 21,29 Steuer, netto 112,04', () => {
+  const item: SnapshotCostItem = { id: 'strom', period: calendarPeriod(VAT_CASE_YEAR), category: 'Allgemeinstrom', description: 'strom', amountCents: 33333, key: 'area', inputVatCents: 5322 }
+  const row = statementOf(settleOption({ items: [item] }), 't-laden').rows.find((r) => r.costItemId === 'strom') ?? assert.fail('Zeile fehlt')
+  assert.equal(row.shareCents, 13333)
+  assert.equal(row.inputVatCents, 2129)
+  assert.equal(row.shareCents - (row.inputVatCents ?? 0), 11204)
+})
+
+test('Fall C5: mit Verwaltung netto 3.300,00, Steuer 627,00, Nachzahlung 1.071,00 = 900,00 + 171,00', () => {
+  const c = chargeOfShop(settleOption({ c5: true }))
+  assert.deepEqual([c.netCents, c.outputVatCents, c.costsCents], [330000, 62700, 392700])
+  assert.deepEqual([c.balance.grossCents, c.balance.netCents, c.balance.vatCents], [-107100, -90000, -17100])
+})
+
+const optedFrom = (from: string, over: Partial<TenancyVatStep> = {}): TenancyVatStep[] =>
+  [{ from, treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null, ...over }]
+
+test('Fall G1: Option ab Juli, halbes Jahr steuerpflichtig', () => {
+  const s = settleOption({ vat: optedFrom('2025-07') })
+  const c = chargeOfShop(s)
+  assert.deepEqual([c.netCents, c.outputVatCents, c.exemptCents, c.assignedInputVatCents, c.costsCents], [115000, 21850, 125200, 10200, 262050])
+  assert.equal(statementOf(s, 't-laden').prepaymentCents, 262800)
+  assert.deepEqual([c.balance.grossCents, c.balance.netCents, c.balance.vatCents], [750, -200, 950])
+})
+
+test('Fall G3: Satzwechsel 2020, zwei Sätze je einmal gerundet', () => {
+  const c = chargeOfShop(settleOption({ year: 2020 }))
+  assert.deepEqual(c.byRate, [{ rate: 16, included: false, netCents: 115000, vatCents: 18400 }, { rate: 19, included: false, netCents: 115000, vatCents: 21850 }])
+  assert.equal(c.outputVatCents, 40250)
+})
+
+test('Überschreibung der Vorauszahlung mit Steuer: 2.800,00, Steuer darin 447,06', () => {
+  const c = chargeOfShop(settleOption({ override: 280000 }))
+  assert.equal(c.prepayment.grossCents, 280000)
+  assert.equal(c.prepayment.vatCents, 44706)
+  assert.equal(c.prepayment.openGrossCents, 0)
+})
+
+test('E24: 101 Cent ohne Steuer, halbes Jahr: keine negative Vorsteuer', () => {
+  const month = (m: number, taxable: boolean): { weight: number, vat: MonthVat } =>
+    ({ weight: 1, vat: { month: `2025-${String(m).padStart(2, '0')}`, taxable, rate: taxable ? 19 : 0, share: taxable ? 1 : 0, onTop: 'yes', fallback: null, wouldBeRate: 0 } })
+  const c = splitCharge([{ shareCents: 101, inputVatCents: 0 }], Array.from({ length: 12 }, (_, i) => month(i + 1, i >= 6)))
+  assert.deepEqual([c.netCents, c.exemptCents, c.assignedInputVatCents], [51, 50, 0])
+})
+
+test('E21 Fall C6: Zuschlag nicht vereinbart, Steuer herausgerechnet', () => {
+  const s = settleOption({ vat: optedFrom('2020-01', { onTop: 'no', amountsBasis: 'gross' }) })
+  const c = chargeOfShop(s)
+  assert.deepEqual([c.costsCents, c.outputVatCents, c.netCents, c.assignedInputVatCents], [250400, 39980, 210420, 20400])
+  assert.deepEqual([c.prepayment.grossCents, c.prepayment.vatCents], [240000, 38319])
+  assert.deepEqual([c.balance.grossCents, c.balance.netCents, c.balance.vatCents], [-10400, -8739, -1661])
+  assert.equal(statementOf(s, 't-laden').balanceCents, -10400, 'wie Fall D')
+})
+
+test('E22: Dezember nicht gezahlt, abgesetzt nur das Vereinnahmte', () => {
+  const s = settleOption({ unpaid: ['2025-12'] })
+  const c = chargeOfShop(s)
+  assert.deepEqual([c.prepayment.grossCents, c.prepayment.vatCents], [261800, 41800])
+  assert.deepEqual([c.prepayment.openGrossCents, c.prepayment.openVatCents], [23800, 3800])
+  assert.equal(statementOf(s, 't-laden').balanceCents, 11900, 'der Saldo bleibt am Soll')
+  assert.equal(invoicePayableCents(c), 273700 - 261800)
+  assert.deepEqual(chargeInvariantProblems({ ...statementOf(s, 't-laden'), charge: c }), [])
 })

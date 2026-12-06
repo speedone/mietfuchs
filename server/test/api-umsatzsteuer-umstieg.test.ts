@@ -95,15 +95,19 @@ test('Umstieg: eine abgeschlossene Abrechnung bleibt eingefroren', async () => {
     const t = await shop(s, [step('2026-01')])
     await post(s, '/api/costItems', { period: '2026-01', category: 'Hauswart', description: 'Hauswart', amountCents: 120000, key: 'area' })
     assert.equal((await send(s, 'POST', '/api/settlement/2026-01/close', { despiteWarnings: true })).status, 201)
-    // Der eingefrorene Stand ohne den Vergleich mit dem heutigen Bestand (`deviation`): Den rechnet Mietfuchs neu, und bis
-    // das Soll die Steuer kennt (Plan S1-5), sieht er die Nettobeträge als Abweichung.
+    // Der eingefrorene Stand bleibt. `deviation` vergleicht mit der heutigen Rechnung: Das Soll der Vorauszahlung ist vor
+    // und nach dem Umstieg gleich (S1-5), aber die Steuer auf die Kosten kommt jetzt hinzu (vorher „enthalten“, E21):
+    // 1.200,00 × 19 % = 228,00 mehr für den Mieter. Genau diese Abweichung und keine andere.
     const frozenOf = async () => {
-      const { deviation: _deviation, ...rest } = await (await send(s, 'GET', '/api/settlement/2026-01')).json() as Record<string, unknown>
-      return rest
+      const { deviation, ...rest } = await (await send(s, 'GET', '/api/settlement/2026-01')).json() as Record<string, unknown> & { deviation: { deviations: { differenceCents: number }[] } }
+      return { rest, deviations: deviation.deviations.map((d) => d.differenceCents) }
     }
     const frozen = await frozenOf()
+    assert.deepEqual(frozen.deviations, [])
     assert.equal((await send(s, 'PUT', `/api/tenancies/${t.id}/vat-convert`, { from: '2026-01' })).status, 200)
-    assert.deepEqual(await frozenOf(), frozen)
+    const after = await frozenOf()
+    assert.deepEqual(after.rest, frozen.rest)
+    assert.deepEqual(after.deviations, [-22800])
   } finally {
     s.stop()
   }

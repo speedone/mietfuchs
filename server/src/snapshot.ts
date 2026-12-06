@@ -88,6 +88,8 @@ export type SnapshotTenancy = Pick<
   // Umsatzsteuer (#316): Staffel und Bestätigungen, aufgelöst zu `vatMonths`.
   | 'vat'
   | 'vatConfirmations'
+  // Ob die Vorauszahlungen in Rechnung gestellt wurden (S1-6a, `charge.prepayment.invoiced`).
+  | 'prepaymentInvoiced'
 > & {
   // Das Altformat der Vorauszahlung: ein fester Monatsbetrag statt einer Staffel. Im
   // Datenmodell gibt es das Feld nicht mehr, `load()` in store.ts wandelt es bei jedem
@@ -151,6 +153,8 @@ export type SnapshotCostItem = Pick<
   | 'deviceKind'
   | 'keyAgreedTenancyIds'
   | 'labor35aCents'
+  // Umsatzsteuer (#316, S1-6a): die Steuer im Betrag, verteilt wie der Betrag (`inputVatCents` der Zeilen).
+  | 'inputVatCents'
   // Nur für den Hinweis auf eine mögliche Doppelung (shared/duplicates.ts); verteilt wird nach
   // keinem der beiden.
   | 'vendor'
