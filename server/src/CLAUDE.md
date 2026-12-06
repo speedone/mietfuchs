@@ -729,10 +729,15 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     eines Stands nimmt die geltende Rechnung aus dem Archiv** (D3), nur bei gleichem Inhalt: Abrechnung
     (`withArchivedInvoices`), Anschreiben und Zweck des QR-Codes (`withArchivedLetters`, `{Rechnungsnummer}`),
     JSON-Export, Übersicht und `compareWithFrozen` (`archivedInvoiceMaps`). Passt der Stand nicht zur Rechnung (R2), trägt
-    die Zeile statt `invoice` `invoiceStanding` (Nummer und Tag der maßgeblichen Rechnung, der Vermerk nennt sie); der
-    Inhalt ist `invoiceContentKey` über das **Soll** der Vorauszahlungen (vereinnahmt und offen, je mit Steuer) samt
-    Antwort auf Frage 10, nicht über das Vereinnahmte (R3: eine Zahlung nach dem Ausstellen ist keine Berichtigung,
-    UStAE 14.11 Abs. 4). Rechnet eine Berichtigung, setzt sie die bis zum Tag der geltenden Rechnung vereinnahmten
+    die Zeile statt `invoice` `invoiceStanding` (Nummer und Tag der maßgeblichen Rechnung, der Vermerk nennt sie).
+    **Zwei Fragen, zwei Schlüssel** (N3): Ob berichtigt wird, entscheidet `invoiceContentKey` über das **Soll** der
+    Vorauszahlungen (vereinnahmt und offen, je mit Steuer) samt Antwort auf Frage 10, nicht über das Vereinnahmte (R3:
+    eine Zahlung nach dem Ausstellen ist keine Berichtigung, UStAE 14.11 Abs. 4). Ob das Papier des Stands die Rechnung
+    ist, entscheidet `invoicePaperKey`: dazu die abgesetzten Vorauszahlungen (gezahlt brutto und Steuer, offen) und der
+    Zahlbetrag. Zählt der Stand eine spätere Zahlung mit, trägt er die Nummer nicht, auch nicht direkt nach einer K, die
+    mit den Vorauszahlungen zum Tag der berichtigten Rechnung rechnet; nie zwei Papiere mit derselben Nummer und
+    verschiedenen Beträgen. Den Rechnungsteil aus dem Modell zu nehmen, wurde verworfen: Ergebniskasten, Anschreiben und
+    Zahlbetrag folgen dem Stand. Rechnet eine Berichtigung, setzt sie die bis zum Tag der geltenden Rechnung vereinnahmten
     Vorauszahlungen ab (`SettlementOptions.invoiceReceiptsUntil` aus `invoiceDatesOf`, § 14 Abs. 5 Satz 2 UStG). Frage 10
     liest `prepaymentInvoicedAt` (shared/vat.ts): für die Heizvorauszahlung einer getrennten Heizkostenabrechnung die
     eigene Stufe, ohne sie die Antwort für alle Vorauszahlungen (R4). Geltend ist je Mieter die Zeile, die keine andere

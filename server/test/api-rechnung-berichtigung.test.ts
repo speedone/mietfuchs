@@ -411,17 +411,22 @@ for (const changed of [false, true]) {
       const issued = (await close(s)).invoices.issued
       const st = statementOf(await s.api<Settlement>('/api/settlement/2025'), shop.id)
       assert.equal(st.charge?.prepayment.grossCents, 285600, 'die Abrechnung zählt die spätere Zahlung wie bisher')
+      // N3: Der Stand zählt 2.856,00 € gezahlt, die Rechnung 2.618,00 €; ein Papier mit der Nummer, aber anderen Beträgen
+      // gäbe es dann zweimal. Der Stand trägt deshalb nicht die Nummer, sondern den Vermerk mit der maßgeblichen Rechnung.
       if (!changed) {
         assert.deepEqual(issued, [])
-        assert.equal(st.invoice?.number, first, 'B bleibt die Rechnung des Stands')
-        assert.equal(st.invoiceStanding, undefined)
+        assert.equal(st.invoice, undefined, 'keine Nummer an einem Stand mit anderen gezahlten Vorauszahlungen')
+        assert.equal(st.invoiceStanding?.number, first, 'B bleibt maßgeblich')
         return
       }
       assert.equal(issued.length, 1)
       const k = (await archive(s)).find((r) => r.number === issued[0]) ?? assert.fail('K fehlt')
       assert.equal(k.kind, 'K')
       assert.deepEqual([modelPrepayment(k).grossCents, modelPrepayment(k).openGrossCents], [261800, 23800])
-      assert.equal(st.invoice?.number, issued[0])
+      assert.equal(st.invoice, undefined, 'die K setzt 2.618,00 € ab, der Stand 2.856,00 €')
+      assert.equal(st.invoiceStanding?.number, issued[0])
+      const letters = (await s.api<Settlement & { letters?: Record<string, { values?: Record<string, string> }> }>('/api/settlement/2025')).letters
+      assert.equal(letters?.[shop.id]?.values?.Rechnungsnummer, '', 'das Anschreiben nennt keine Nummer')
     } finally { s.stop(); removeDataDir(dir) }
   })
 }

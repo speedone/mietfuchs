@@ -229,9 +229,19 @@ export function invoiceContentKey(charge: StatementCharge, lines: readonly Invoi
   ])
 }
 
-// Entspricht der Stand `st` der Rechnung `model` im Inhalt (R2)?
+// Ist das Papier des Stands die Rechnung (N3)? Eine andere Frage als die nach der Berichtigung: Der Stand trägt die Nummer
+// nur, wenn **jeder** Betrag der Rechnung gleich ist, also zum Inhalt (`invoiceContentKey`) auch die abgesetzten
+// Vorauszahlungen (gezahlt, brutto und Steuer, und das offene Soll) und der Zahlbetrag. Eine Zahlung nach dem Ausstellen
+// berichtigt nichts (R3), aber der Stand zählt sie mit und druckt andere Beträge; trüge er die Nummer, gäbe es zwei
+// Papiere mit derselben Nummer und verschiedenen Beträgen (§ 14 Abs. 4 Satz 1 Nr. 4 UStG: einmalig vergebene Nummer).
+// Bewusst nicht gewählt: den Rechnungsteil des Stands aus dem Modell zu nehmen; Ergebniskasten, Anschreiben und Zahlbetrag
+// folgen dem Stand, das Papier widerspräche sich dann selbst. Der Stand trägt dann `invoiceStanding` (R2).
+export function invoicePaperKey(charge: StatementCharge, lines: readonly InvoiceLine[]): string {
+  const p = charge.prepayment
+  return JSON.stringify([invoiceContentKey(charge, lines), p.grossCents, p.vatCents, p.openGrossCents, p.openVatCents, invoicePayableCents(charge)])
+}
 export const matchesInvoice = (model: Pick<InvoiceModel, 'charge' | 'lines'>, st: Statement): boolean =>
-  invoiceContentKey(model.charge, model.lines) === invoiceContentKey(chargeOf(st), linesOf(st))
+  invoicePaperKey(model.charge, model.lines) === invoicePaperKey(chargeOf(st), linesOf(st))
 
 // Der Stand mit der geltenden Rechnung aus dem Archiv (R2): `invoice` nur bei gleichem Inhalt, sonst `invoiceStanding`
 // (das Papier ist keine Rechnung, die Rechnung aus dem Archiv bleibt maßgeblich). Ohne Rechnung im Archiv unverändert.
@@ -621,7 +631,7 @@ export type IssueInput = {
   // N1: die Monate mit Steuer (`taxedMonthsOf`), festgehalten im Modell.
   taxMonths?: readonly string[]
 }
-export type IssueResult = { number: string; invoice: StatementInvoice } | { blockers: Notice[] }
+export type IssueResult = { number: string; invoice: StatementInvoice; model: InvoiceModel } | { blockers: Notice[] }
 
 // Stellt die Rechnung aus: Nummer, Archivzeile mit Modell und Sperre, bei E-Rechnung die XML als Dokument `e-rechnung`
 // (gesperrt wie die Zeile). Verletzt die erzeugte XML eine Geschäftsregel der EN 16931 (etwa eine herausgerechnete Steuer,
@@ -667,7 +677,7 @@ export async function issueInvoice(db: Executor, input: IssueInput): Promise<Iss
       throw e
     }
   }
-  return { number, invoice: { number, kind, issuedAt: input.at, corrects: corrects?.number ?? null, eInvoiceFile } }
+  return { number, invoice: { number, kind, issuedAt: input.at, corrects: corrects?.number ?? null, eInvoiceFile }, model }
 }
 
 // Ein Dokument zur Rechnung (`e-rechnung` oder `rechnung`), gesperrt wie die Archivzeile.
@@ -811,8 +821,9 @@ export async function issueForSettlement(db: Executor, o: IssueScope): Promise<I
       statements.push(withArchivedInvoice(st, have))
     } else {
       issued.push(r.number)
-      const { invoiceStanding: _standing, ...rest } = st
-      statements.push({ ...rest, invoice: r.invoice })
+      // N3: Eine Berichtigung rechnet mit den Vorauszahlungen zum Tag der berichtigten Rechnung (`asOfPrev`); weicht der
+      // Stand davon ab, trägt er die Nummer nicht.
+      statements.push(withArchivedInvoice(st, { invoice: r.invoice, model: r.model }))
     }
   }
   return { statements, issued, pending }
