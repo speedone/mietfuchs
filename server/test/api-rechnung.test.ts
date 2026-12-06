@@ -11,6 +11,7 @@ import { type Server, inDatabase, jsonOf, removeDataDir, startServerIn } from '.
 import { documents, issuedInvoices } from '../src/db/schema.ts'
 import { documentPath } from '../src/documents.ts'
 import { readModel } from '../src/eInvoice/read.ts'
+import { newest, previewOf, revertRaw } from '../testing/revert.ts'
 
 const TODAY = '2027-01-15'
 type Closed = Settlement & { invoicePending?: { tenancyId: string; notices: { code: string; text: string }[] }[] }
@@ -219,5 +220,25 @@ test('D3: nach dem Abschluss ausgestellt: Nummer im Anschreiben, im Export, in d
     await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Gartenpflege', description: 'Garten', amountCents: 11900, key: 'area', inputVatCents: 1900 }) })
     const later = await s.api<Closed & { deviation: { deviations: { tenancyId: string; invoiceNumber?: string }[] } }>('/api/settlement/2025')
     assert.equal(later.deviation.deviations.find((d) => d.tenancyId === shop.id)?.invoiceNumber, number)
+  })
+})
+
+test('D4: Rücksprung über „Rechnung ausstellen“ abgelehnt, Archiv und Bestand unverändert', async () => {
+  await withServer(async (s) => {
+    await shopAndFlat(s, { taxNumber: null })
+    await close(s)
+    assert.equal((await send(s, 'PUT', '/api/settings', { taxNumber: '12/345/67890' })).status, 200)
+    const settingsGroup = await newest(s)
+    assert.equal((await send(s, 'POST', '/api/settlement/2025/invoices')).status, 201)
+    const issueGroup = await newest(s)
+    assert.notEqual(issueGroup.id, settingsGroup.id)
+    const rowsBefore = await inDatabase(s, (db) => db.select().from(issuedInvoices))
+    for (const [id, mode] of [[issueGroup.id, 'including'], [settingsGroup.id, 'after']] as const) {
+      const preview = await previewOf(s, id, mode)
+      assert.ok(preview.refusals.some((r) => /stellt eine Rechnung aus/.test(r) && /§ 14b UStG/.test(r)), `${mode}: ${JSON.stringify(preview.refusals)}`)
+      assert.equal((await revertRaw(s, id, mode, preview.token)).status, 409)
+    }
+    assert.deepEqual(await inDatabase(s, (db) => db.select().from(issuedInvoices)), rowsBefore)
+    assert.equal((await newest(s)).id, issueGroup.id, 'kein Rücksprung im Verlauf')
   })
 })
