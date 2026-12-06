@@ -1,7 +1,7 @@
 // Umsatzsteuer am Mietverhältnis im Formular (#316, Plan S1-4.2): Fragen in der Reihenfolge, Rumpf beim Speichern.
 import { describe, expect, it } from 'vitest'
 import type { Tenancy, TenancyVatStep } from './types'
-import { vatBody, vatFormOf, vatQuestions, VAT_AGREED_OPTIONS, VAT_END_REASON_OPTIONS, VAT_INVOICED_OPTIONS, VAT_ON_TOP_OPTIONS, VAT_USAGE_OPTIONS } from './vatForm'
+import { vatBody, vatFormOf, vatQuestions, VAT_AGREED_OPTIONS, VAT_END_REASON_OPTIONS, VAT_INVOICED_OPTIONS, VAT_ON_TOP_OPTIONS, VAT_USAGE_OPTIONS, onTopHint, VAT_ON_TOP_GROSS, VAT_ON_TOP_UNKNOWN } from './vatForm'
 
 type VatPart = Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaymentInvoiced'>
 const none: VatPart = {}
@@ -89,5 +89,15 @@ describe('vatBody', () => {
     const f = { ...vatFormOf(none, 2026), agreed: 'yes' as const, from: '05.2026', onTop: 'no' as const, until: '03.2026' }
     const r = vatBody(f, '2026-01-01', '2026-12-06')
     expect('problems' in r && r.problems[0]?.field).toBe('vatUntil')
+  })
+})
+
+describe('onTopHint (#316, S1-4.4)', () => {
+  it('nennt bei „kommt hinzu“ mit brutto erfassten Beträgen den Weg zum Umstellen, sonst nur „Weiß ich nicht“', () => {
+    expect(onTopHint({ onTop: 'yes', amountsBasis: 'gross' })).toBe(VAT_ON_TOP_GROSS)
+    expect(VAT_ON_TOP_GROSS).toContain('„Beträge auf netto umstellen …“')
+    expect(onTopHint({ onTop: 'yes', amountsBasis: 'net' })).toBeUndefined()
+    expect(onTopHint({ onTop: 'no', amountsBasis: 'gross' })).toBeUndefined()
+    expect(onTopHint({ onTop: 'unknown', amountsBasis: 'gross' })).toBe(VAT_ON_TOP_UNKNOWN)
   })
 })

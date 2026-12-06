@@ -5,7 +5,7 @@
 import type { UnitKind } from '../types'
 import {
   VAT_ADVICE, VAT_AGREED_LABEL, VAT_AGREED_OPTIONS, VAT_CONSENT_LABEL, VAT_END_REASON_HINTS, VAT_END_REASON_OPTIONS,
-  VAT_INVOICED_LABEL, VAT_INVOICED_OPTIONS, VAT_NO_SMALL_BUSINESS, VAT_ON_TOP_LABEL, VAT_ON_TOP_OPTIONS, VAT_ON_TOP_UNKNOWN,
+  VAT_INVOICED_LABEL, VAT_INVOICED_OPTIONS, VAT_NO_SMALL_BUSINESS, VAT_ON_TOP_LABEL, VAT_ON_TOP_OPTIONS, onTopHint,
   VAT_UNTIL_LABEL, VAT_USAGE_HINT, VAT_USAGE_NO_TEXT, VAT_USAGE_OPTIONS, vatEndReasonLabel, vatQuestions, vatUsageLabel,
   type VatField, type VatForm,
 } from '../vatForm'
@@ -55,7 +55,7 @@ export default function VatTenancyFields({ form, onChange, unitKind, issuedAfter
         </>
       )}
       {questions.includes('onTop') && (
-        <Field label={VAT_ON_TOP_LABEL} required hint={form.onTop === 'unknown' ? VAT_ON_TOP_UNKNOWN : undefined} {...field('vatOnTop')}>
+        <Field label={VAT_ON_TOP_LABEL} required hint={onTopHint(form)} {...field('vatOnTop')}>
           <select value={form.onTop} onChange={(e) => set({ onTop: pick(VAT_ON_TOP_OPTIONS, e.target.value, '') })}>
             {VAT_ON_TOP_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>

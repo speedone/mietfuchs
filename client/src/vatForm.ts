@@ -46,6 +46,10 @@ export const VAT_USAGE_HINT = 'Ärzte, Physiotherapeuten, Banken, Versicherungsv
 export const VAT_USAGE_NO_TEXT = 'Mietfuchs berechnet für dieses Mietverhältnis keine Umsatzsteuer. Eine Option ist nur zulässig, wenn der Mieter die Räume für Umsätze nutzt, die den Vorsteuerabzug nicht ausschließen (§ 9 Abs. 2 UStG). Weist eine Rechnung trotzdem Umsatzsteuer aus, schulden Sie den Betrag dem Finanzamt.'
 export const VAT_ON_TOP_LABEL = 'Kommt die Umsatzsteuer zur vereinbarten Miete hinzu?'
 export const VAT_ON_TOP_UNKNOWN = 'Bei „Weiß ich nicht“ rechnet Mietfuchs, als sei die Umsatzsteuer in der Miete enthalten.'
+// #316, S1-4.4: „kommt hinzu“ allein lässt die Beträge brutto (E21); umgestellt wird erst mit Vorschau und Bestätigung.
+export const VAT_ON_TOP_GROSS = 'Die Beträge der Staffeln bleiben, wie sie erfasst sind, und gelten bis zum Umstellen als Beträge einschließlich Umsatzsteuer. Nach dem Speichern stellen Sie sie in der Liste der Mietverhältnisse mit „Beträge auf netto umstellen …“ um.'
+export const onTopHint = (f: Pick<VatForm, 'onTop' | 'amountsBasis'>): string | undefined =>
+  f.onTop === 'unknown' ? VAT_ON_TOP_UNKNOWN : f.onTop === 'yes' && f.amountsBasis === 'gross' ? VAT_ON_TOP_GROSS : undefined
 export const VAT_UNTIL_LABEL = 'Keine Umsatzsteuer mehr ab (optional)'
 export const vatEndReasonLabel = (month: string): string => `Warum fällt ab ${month} keine Umsatzsteuer mehr an?`
 export const VAT_END_REASON_HINTS: Record<VatEndReason, string> = {

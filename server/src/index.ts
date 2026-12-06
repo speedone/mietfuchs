@@ -111,6 +111,7 @@ import { raiseSerialCounter, serialFloor } from './db/serials.ts'
 import { planArchiveZip, viewOf, type ArchiveView } from './archiveZip.ts'
 import type { ArchiveInput } from '../../shared/archiveTree.ts'
 import { readLandlordVatSteps, readTaxIdentifier, VatDataError } from './db/vatData.ts'
+import { planConversion, type ConvertPlan } from '../../shared/vatConvert.ts'
 import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
 import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
@@ -1095,6 +1096,40 @@ app.get('/api/tenancies/:id/dependents', async (req, res) => {
 
 // Der Mieterwechsel in einem Schritt (#150): altes Mietverhältnis beenden, Zwischenablesungen,
 // Nachmieter, alles in einer Transaktion. Begründung und Prüfungen in db/repository.ts.
+// Umstieg brutto erfasster Staffeln (#316, Plan S1-4.4, Spezifikation 15.11, shared/vatConvert.ts): GET zeigt je Stufe
+// brutto, netto, Steuer und die Abweichung der Rundung; PUT stellt die Stufen ab dem Monat der Option auf netto und die
+// Steuerstufe auf `amountsBasis 'net'`, in einer Gruppe des Verlaufs (Rücksprung stellt beides zurück). Stellt eine
+// Stufe nichts um (kein Zuschlag, schon netto), 409.
+const NOTHING_TO_CONVERT = 'Ab diesem Monat ist nichts umzustellen: Die Umsatzsteuer kommt dort nicht hinzu, oder die Beträge sind schon netto erfasst. Bitte laden Sie die Seite neu.'
+const TENANCY_GONE = 'Dieses Mietverhältnis gibt es nicht (mehr). Bitte laden Sie die Seite neu.'
+function convertMonthOf(v: unknown): string {
+  if (typeof v !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(v)) throw new RouteProblem(400, 'Der Monat des Umstiegs fehlt oder ist kein Monat (JJJJ-MM). Bitte laden Sie die Seite neu.')
+  return v
+}
+async function conversionOf(db: Database, req: Request, id: string, month: unknown): Promise<{ tenancy: Tenancy; plan: ConvertPlan } | undefined> {
+  const from = convertMonthOf(month)
+  await requireInProperty(db, req, 'tenancies', id)
+  const tenancy = await findEntity(db, 'tenancies', id)
+  if (!tenancy || !('tenantName' in tenancy)) return undefined
+  const plan = planConversion(tenancy, from)
+  if (plan === null) throw new RouteProblem(409, NOTHING_TO_CONVERT)
+  return { tenancy, plan }
+}
+app.get('/api/tenancies/:id/vat-convert', async (req, res) => {
+  const found = await readData(async (db) => conversionOf(db, req, req.params.id, req.query.from))
+  if (!found) return res.status(404).json({ error: TENANCY_GONE })
+  res.json({ from: found.plan.from, until: found.plan.until, rows: found.plan.rows })
+})
+app.put('/api/tenancies/:id/vat-convert', async (req, res) => {
+  const item = await writeData(async (db) => {
+    const found = await conversionOf(db, req, req.params.id, bodyObject(req).from)
+    return found ? updateEntity(db, 'tenancies', found.tenancy.id, found.plan.patch) : undefined
+  })
+  if (!item) return res.status(404).json({ error: TENANCY_GONE })
+  await refreshSettings()
+  res.json(item)
+})
+
 app.post('/api/tenancies/:id/change', async (req, res) => {
   const result = await writeData(async (db) => changeTenant(db, await propertyOf(db, req), req.params.id, bodyObject(req), newId))
   if (!result) return res.status(404).json({ error: 'Dieses Mietverhältnis gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })

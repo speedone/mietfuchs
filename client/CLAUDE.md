@@ -1142,6 +1142,14 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Eingangs (AssessmentReview) steht unter dem Betrag einer Zeile aus der E-Rechnung „darin … Umsatzsteuer (E-Rechnung)“
   (`lineVatNote` in assessment.ts), nur bei `AssessmentView.inputVatApplies`; ein berichtigter Betrag sagt, dass die
   Steuer dann im Formular einzutragen ist. Gebucht wird sie vom Server (bookingPlan.ts), die Maske hat kein eigenes Feld.
+- **Beträge auf netto umstellen** (#316, S1-4.4, [VatConvertDrawer.tsx](src/components/VatConvertDrawer.tsx), Logik in
+  [vatConvert.ts](src/vatConvert.ts), Rechnung in shared/vatConvert.ts wie in der Route): Knopf unter der Kaltmiete der
+  Stammdaten, solange `pendingConversion` eine Stufe mit „kommt hinzu“ und brutto erfassten Beträgen findet. Eigenes
+  Fenster, nicht Teil des Formulars „Mietverhältnis“ (der Umstieg schreibt dessen Staffeln; ein offenes Formular hielte
+  einen überholten Stand). Vorschau je Staffel (`convertPreview`: bisher, netto, Umsatzsteuer; `offText` bei einer Rundung,
+  die nicht aufgeht), Primärknopf „Speichern“ (S16 verbietet „Umstellen“), `PUT …/vat-convert` mit dem Monat, danach
+  `reload`. Das Feld „Kommt die Umsatzsteuer … hinzu?“ nennt den Weg (`onTopHint`), das Cockpit zeigt
+  `staffelConvertCheck` (Hilfe, zählt nie). Tests: vatConvert.test.ts, vatForm.test.ts, pages/Stammdaten.vat.test.tsx.
 - **Die Einstellungen schicken nur die Schlüssel ihrer Karte mit** ([settingsSeen.ts](src/settingsSeen.ts)): „Vermieter &
   Zahlung“, die Druckeinstellungen der Seite Abrechnung und die KI-Belegauswertung (ohne `consent`) hängen
   `ifUnchanged(seenPart(…))` an `PUT /api/settings`. **Gesehen ist, was der Server geliefert hat, nicht was das Formular

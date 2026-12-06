@@ -50,6 +50,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Wechsel des Abrechnungszeitraums geht die Steuer centgenau mit; „Vorjahr übernehmen“ übernimmt sie nicht. Aus einer
   E-Rechnung übernimmt der Eingang die enthaltene Umsatzsteuer je Zeile und bucht sie an die Position, wenn das Objekt
   einen Mieter mit Umsatzsteuer hat; wer den Betrag einer Zeile berichtigt, trägt die Steuer im Formular ein.
+- Umsatzsteuer: Beträge auf netto umstellen ([#316](https://github.com/speedone/mietfuchs/issues/316)): Wer bei einem
+  Mieter angibt, dass die Umsatzsteuer zur Miete hinzukommt, hat die Beträge meist schon einschließlich Steuer erfasst.
+  Mietfuchs rechnet dann weiter mit ihnen als Bruttobeträgen, bis Sie sie umstellen: „Beträge auf netto umstellen …“ in der
+  Liste der Mietverhältnisse zeigt je Staffel den bisherigen Betrag, netto und die Umsatzsteuer und stellt die Beträge ab
+  dem Monat der Umsatzsteuer um; geht die Rundung nicht auf, nennt das Fenster den Unterschied. Frühere Monate und
+  abgeschlossene Abrechnungen bleiben unverändert, ein Rückgängig im Verlauf stellt zurück. Das Cockpit erinnert, solange
+  etwas umzustellen ist.
 - Ausstattung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Neue Seite „Ausstattung & Wartung“ unter
   „Einrichten“. Je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“, jede Wohnung) steht, was
   eingebaut ist: Art (darunter „Bad/Sanitär“, „Küche“, „Feuerstätte/Ofen“), Anzahl, „Eingebaut seit“ (ein Jahr genügt), Hersteller, Modell, Zustand, Eigentum (gekauft, gemietet, vom Mieter eingebaut), Zuständigkeit und bei Heizung,

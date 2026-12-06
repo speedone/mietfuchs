@@ -11,6 +11,7 @@ import { heatingRowTarget, itemsOfSettlement } from './costPeriods'
 import { sentAtRefusal } from './sentAtStep'
 import { isNotAllocable, usageOf } from './types'
 import { afterCloseChecks, openClaimsOf, participatingUnits, itemsDetail, landlordCheck, LANDLORD_CHECK, noCostsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, nothingToSettle, SENT_CHECK, vatOptionUnconfirmed, VAT_UNCONFIRMED_CHECK } from './cockpitChecks'
+import { staffelConvertCheck, STAFFEL_CONVERT_CHECK } from './vatConvert'
 import { coverageCheck, partsBySource } from './receipts'
 import { fmtDate } from './api'
 import { andList } from '../../shared/wording.ts'
@@ -122,6 +123,12 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   if (vatUnconfirmed) {
     const { tenancyIds: _ids, ...vatCheck } = vatUnconfirmed
     list.push({ title: VAT_UNCONFIRMED_CHECK, ...vatCheck, tab: 'stammdaten', focus: TENANCIES_TARGET })
+  }
+  // Umsatzsteuer (#316, S1-4.4, `vat.staffel-convert`): „kommt hinzu“, aber die Beträge stehen noch brutto in den Staffeln.
+  const staffelConvert = staffelConvertCheck(tenancies, today)
+  if (staffelConvert) {
+    const { tenancyIds: _convertIds, ...convertCheck } = staffelConvert
+    list.push({ title: STAFFEL_CONVERT_CHECK, ...convertCheck, tab: 'stammdaten', focus: TENANCIES_TARGET })
   }
 
   // 1. Mietverhältnisse & Flächen

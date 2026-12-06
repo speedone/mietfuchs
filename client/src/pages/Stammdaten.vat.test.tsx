@@ -105,3 +105,25 @@ test('Kleinunternehmer: die Seite fragt nach und schickt den Verzicht mit', asyn
   await vi.waitFor(() => expect(sent.some((x) => x.body.waiveSmallBusiness === true)).toBe(true), SLOW)
   expect(sent[0]?.body.vat).toEqual(OPTED.vat)
 })
+
+test('S1-4.4: „kommt hinzu“ mit brutto erfassten Beträgen bietet den Umstieg an, „Speichern“ schickt den Monat', async () => {
+  const gross: Tenancy = {
+    ...base('t3', 'u2'), baseRents: [{ from: '2026-01', monthlyCents: 238000 }],
+    vat: [{ from: '2026-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'gross', optedAreaM2: null, endReason: null, consentOn: null }],
+  }
+  page([gross, OPTED])
+  // Nur am Mietverhältnis mit brutto erfassten Beträgen.
+  const open = await screen.findAllByRole('button', { name: /Beträge auf netto umstellen/ }, SLOW)
+  expect(open).toHaveLength(1)
+  fireEvent.click(open[0] ?? document.body)
+  const drawer = await screen.findByRole('dialog', undefined, SLOW)
+  const row = within(drawer).getByRole('row', { name: /Kaltmiete/ })
+  expect(row.textContent).toContain('2.380,00')
+  expect(row.textContent).toContain('2.000,00')
+  expect(row.textContent).toContain('380,00')
+  fireEvent.click(within(drawer).getByRole('button', { name: /^Speichern$/ }))
+  await vi.waitFor(() => expect(sent.length).toBe(1), SLOW)
+  expect(sent[0]?.url).toBe('/api/tenancies/t3/vat-convert')
+  expect(sent[0]?.method).toBe('PUT')
+  expect(sent[0]?.body).toEqual({ from: '2026-01' })
+})

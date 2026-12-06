@@ -35,6 +35,8 @@ import Card from '../components/Card'
 import DepositDrawer from '../components/DepositDrawer'
 import TenancyFileDrawer from '../components/TenancyFileDrawer'
 import RentIncreaseDrawer, { type RentIncreaseKept } from '../components/RentIncreaseDrawer'
+import VatConvertDrawer from '../components/VatConvertDrawer'
+import { pendingConversion } from '../../../shared/vatConvert.ts'
 import type { RentTenancyField } from '../rentIncreaseForm'
 import { depositState } from '../../../shared/deposit.ts'
 import { depositStateText, depositStatusLabel } from '../depositForm'
@@ -258,6 +260,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   const [fileFor, setFileFor] = useState<string | null>(null)
   // Mieterhöhung (#191): das Seitenfenster mit der Rechnung je Mietverhältnis.
   const [rentIncreaseFor, setRentIncreaseFor] = useState<string | null>(null)
+  // Umsatzsteuer (#316, S1-4.4): Beträge brutto erfasster Staffeln auf netto umstellen.
+  const [vatConvertFor, setVatConvertFor] = useState<string | null>(null)
   // „Hier beheben“ im Fenster „Mieterhöhung“, wenn die Art der Miete oder die Antwort zum Ausschluss fehlt: Das Formular
   // des Mietverhältnisses beginnt dann an der ersten fehlenden (`data-autofocus`, Drawer.tsx). Gilt nur für dieses eine Öffnen.
   const [rentJumpField, setRentJumpField] = useState<RentTenancyField | null>(null)
@@ -697,6 +701,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   const depositTenancy = depositFor === null ? undefined : tenancies.find((t) => t.id === depositFor)
   const fileTenancy = fileFor === null ? undefined : tenancies.find((t) => t.id === fileFor)
   const rentIncreaseTenancy = rentIncreaseFor === null ? undefined : tenancies.find((t) => t.id === rentIncreaseFor)
+  const vatConvertTenancy = vatConvertFor === null ? undefined : tenancies.find((t) => t.id === vatConvertFor)
 
   // Eine Zeile der Tabelle der Mietverhältnisse, für laufende und frühere gleich.
   const tenancyRow = (t: Tenancy) => (
@@ -750,6 +755,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
           <div className="cell-sub no-print">
             <button type="button" className="btn ghost small" onClick={() => setRentIncreaseFor(t.id)}>
               Mieterhöhung{' '}<span className="sr-only">für {t.tenantName}</span>
+            </button>
+          </div>
+        )}
+        {/* #316: Solange „Umsatzsteuer kommt hinzu“ gilt, die Beträge aber brutto erfasst sind (Hinweis vat.staffel-convert). */}
+        {pendingConversion(t) !== null && (
+          <div className="cell-sub no-print">
+            <button type="button" className="btn ghost small" onClick={() => setVatConvertFor(t.id)}>
+              Beträge auf netto umstellen …{' '}<span className="sr-only">für {t.tenantName}</span>
             </button>
           </div>
         )}
@@ -1547,6 +1560,10 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         <DepositDrawer tenancy={depositTenancy} entries={entriesOf(depositTenancy.id)} info={depositInfo.find((i) => i.tenancyId === depositTenancy.id)}
           unit={units.find((u) => u.id === depositTenancy.unitId)} property={property} settings={settings}
           onChanged={() => { setDepositVersion((v) => v + 1); void reload() }} onClose={() => setDepositFor(null)} />
+      )}
+
+      {vatConvertTenancy && (
+        <VatConvertDrawer key={vatConvertTenancy.id} tenancy={vatConvertTenancy} propertyId={propertyId ?? null} onClose={() => setVatConvertFor(null)} onSaved={reload} />
       )}
 
       {rentIncreaseTenancy && (

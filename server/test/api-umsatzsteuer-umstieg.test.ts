@@ -1,0 +1,119 @@
+// Umstieg brutto erfasster Staffeln (#316, Plan S1-4.4, Spezifikation 15.11): „Umsatzsteuer kommt hinzu“ allein lässt die
+// Beträge brutto (`amountsBasis 'gross'`, E21); erst der bestätigte Umstieg (`PUT /api/tenancies/:id/vat-convert`) stellt
+// die Stufen ab dem Monat der Option auf netto, in einer Gruppe des Verlaufs. Vorschau mit GET. Abgeschlossene
+// Abrechnungen bleiben eingefroren.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import type { MonthVat, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
+import { monthSollWithVat } from '../../shared/monthRate.ts'
+import { vatTreatmentAt } from '../../shared/vat.ts'
+import { startServer, type Server } from '../testing/api.ts'
+import { journalOf, newest, revert } from '../testing/revert.ts'
+
+const send = (s: Server, method: string, url: string, body?: unknown) =>
+  fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+const post = <T>(s: Server, url: string, body: unknown) => s.api<T>(url, { method: 'POST', body: JSON.stringify(body) })
+
+const step = (from: string, patch: Partial<TenancyVatStep> = {}): TenancyVatStep =>
+  ({ from, treatment: 'opted', onTop: 'yes', amountsBasis: 'gross', optedAreaM2: null, endReason: null, consentOn: null, ...patch })
+
+async function shop(s: Server, vat: TenancyVatStep[]): Promise<Tenancy> {
+  const unit = await post<Unit>(s, '/api/units', { name: 'Laden', areaM2: 120, participates: true, kind: 'gewerbe' })
+  return post<Tenancy>(s, '/api/tenancies', {
+    unitId: unit.id, tenantName: 'Bäckerei Korn', persons: 1, start: '2026-01-01', end: null,
+    prepayments: [{ from: '2026-01', monthlyCents: 35700 }], prepaymentOverrides: {}, baseRents: [{ from: '2026-01', monthlyCents: 238000 }],
+    vat,
+  })
+}
+const tenancyOf = async (s: Server, id: string): Promise<Tenancy> =>
+  (await s.api<Tenancy[]>('/api/tenancies')).find((t) => t.id === id) ?? assert.fail('Mietverhältnis fehlt')
+
+test('Umstieg nicht bestätigt bleibt gespeichert, die Bestätigung stellt um, der Rücksprung zurück', async () => {
+  const s = await startServer()
+  try {
+    const t = await shop(s, [step('2026-01')])
+    assert.equal((await tenancyOf(s, t.id)).vat?.[0]?.amountsBasis, 'gross')
+    // Vorschau: 238,00 brutto wird 200,00 + 38,00, 357,00 wird 300,00 + 57,00.
+    const preview = await s.api<{ rows: { component: string; grossCents: number; netCents: number; vatCents: number; offCents: number }[] }>(`/api/tenancies/${t.id}/vat-convert?from=2026-01`)
+    assert.deepEqual(preview.rows.map((r) => [r.component, r.grossCents, r.netCents, r.vatCents, r.offCents]), [
+      ['baseRents', 238000, 200000, 38000, 0],
+      ['prepayments', 35700, 30000, 5700, 0],
+    ])
+    const before = (await journalOf(s, '?limit=50')).length
+    const res = await send(s, 'PUT', `/api/tenancies/${t.id}/vat-convert`, { from: '2026-01' })
+    assert.equal(res.status, 200)
+    const after = await tenancyOf(s, t.id)
+    assert.equal(after.vat?.[0]?.amountsBasis, 'net')
+    assert.deepEqual(after.baseRents.map((r) => [r.from, r.monthlyCents]), [['2026-01', 200000]])
+    assert.deepEqual(after.prepayments.map((r) => [r.from, r.monthlyCents]), [['2026-01', 30000]])
+    assert.equal((await journalOf(s, '?limit=50')).length, before + 1)
+    const group = await newest(s)
+    assert.equal(group.description, 'Beträge auf netto umgestellt')
+    // Ein zweites Mal gibt es nichts umzustellen.
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${t.id}/vat-convert`, { from: '2026-01' })).status, 409)
+    await revert(s, group.id)
+    const back = await tenancyOf(s, t.id)
+    assert.equal(back.vat?.[0]?.amountsBasis, 'gross')
+    assert.deepEqual(back.baseRents.map((r) => [r.from, r.monthlyCents]), [['2026-01', 238000]])
+  } finally {
+    s.stop()
+  }
+})
+
+test('Umstieg ab einem Monat mitten in der Stufe teilt sie, nach dem Ende der Option gilt der alte Betrag', async () => {
+  const s = await startServer()
+  try {
+    const t = await shop(s, [step('2026-07'), step('2027-01', { treatment: 'exempt', onTop: 'no', endReason: 'contractEnd' })])
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${t.id}/vat-convert`, { from: '2026-07' })).status, 200)
+    const after = await tenancyOf(s, t.id)
+    assert.deepEqual(after.baseRents.map((r) => [r.from, r.monthlyCents]), [['2026-01', 238000], ['2026-07', 200000], ['2027-01', 238000]])
+    assert.deepEqual(after.prepayments.map((r) => [r.from, r.monthlyCents]), [['2026-01', 35700], ['2026-07', 30000], ['2027-01', 35700]])
+    assert.deepEqual(after.vat?.map((v) => v.amountsBasis), ['net', 'gross'])
+  } finally {
+    s.stop()
+  }
+})
+
+test('Umstieg: unbekannte Stufe oder ohne Zuschlag wird abgelehnt', async () => {
+  const s = await startServer()
+  try {
+    const t = await shop(s, [step('2026-01', { onTop: 'no' })])
+    const res = await send(s, 'PUT', `/api/tenancies/${t.id}/vat-convert`, { from: '2026-01' })
+    assert.equal(res.status, 409)
+    assert.match(String((await res.json() as { error?: string }).error), /nichts umzustellen/)
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${t.id}/vat-convert`, { from: 'Juli' })).status, 400)
+    assert.equal((await send(s, 'PUT', '/api/tenancies/gibt-es-nicht/vat-convert', { from: '2026-01' })).status, 404)
+  } finally {
+    s.stop()
+  }
+})
+
+test('Umstieg: eine abgeschlossene Abrechnung bleibt eingefroren', async () => {
+  const s = await startServer()
+  try {
+    const t = await shop(s, [step('2026-01')])
+    await post(s, '/api/costItems', { period: '2026-01', category: 'Hauswart', description: 'Hauswart', amountCents: 120000, key: 'area' })
+    assert.equal((await send(s, 'POST', '/api/settlement/2026-01/close', { despiteWarnings: true })).status, 201)
+    // Der eingefrorene Stand ohne den Vergleich mit dem heutigen Bestand (`deviation`): Den rechnet Mietfuchs neu, und bis
+    // das Soll die Steuer kennt (Plan S1-5), sieht er die Nettobeträge als Abweichung.
+    const frozenOf = async () => {
+      const { deviation: _deviation, ...rest } = await (await send(s, 'GET', '/api/settlement/2026-01')).json() as Record<string, unknown>
+      return rest
+    }
+    const frozen = await frozenOf()
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${t.id}/vat-convert`, { from: '2026-01' })).status, 200)
+    assert.deepEqual(await frozenOf(), frozen)
+  } finally {
+    s.stop()
+  }
+})
+
+test('ohne Bestätigung brutto enthalten: das Soll ist vor und nach dem Umstieg gleich, wenn die Rundung aufgeht', () => {
+  const t = { start: '2026-01-01', end: null, baseRents: [{ from: '2026-01', monthlyCents: 238000 }], prepayments: [{ from: '2026-01', monthlyCents: 35700 }] }
+  const month = (basis: 'gross' | 'net'): MonthVat => vatTreatmentAt({ vat: [step('2026-01', { amountsBasis: basis })] }, 'gewerbe', 'regular', '2026-03')
+  assert.equal(month('gross').onTop, 'no', 'nicht bestätigt: die Steuer steckt im Betrag')
+  const before = monthSollWithVat(t, '2026-03', month('gross'))
+  const after = monthSollWithVat({ ...t, baseRents: [{ from: '2026-01', monthlyCents: 200000 }], prepayments: [{ from: '2026-01', monthlyCents: 30000 }] }, '2026-03', month('net'))
+  assert.deepEqual(after.gross, before.gross)
+  assert.equal(after.vat.baseRent, 38000)
+})

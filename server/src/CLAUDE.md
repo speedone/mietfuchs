@@ -555,6 +555,18 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Summe je Satz, wenn **alle** Zeilen an der Position sie kennen (Rechnungsdatum nur, wenn die Position keins hat). Sonst
     bleibt eine Angabe nur bei gleichem Betrag; ändert sich der Betrag, wird sie mit Hinweis entfernt (zum neuen Betrag
     passte sie nicht, und die CHECK der Position lehnte eine Steuer über dem Betrag ab). Test api-e-rechnung-ust.test.ts.
+  - **Umstieg brutto erfasster Staffeln** (S1-4.4, Spezifikation 15.11, [shared/vatConvert.ts](../../shared/vatConvert.ts)):
+    „kommt hinzu“ allein lässt die Beträge brutto (`amountsBasis: 'gross'`, E21). `GET /api/tenancies/:id/vat-convert?from=`
+    zeigt die Vorschau (`{ from, until, rows }`, je Staffel `grossCents`, `netCents`, `vatCents`, `offCents`),
+    `PUT …/vat-convert` mit `{ from }` schreibt den Plan (`planConversion`) in einem Schritt (Satz in journalRoutes.ts,
+    Schritt in revertFlows.ts). Netto = round(brutto × 100 / (100 + Satz)), Steuer = round(netto × Satz / 100), Satz aus
+    dem Register im Monat der Stufe; `offCents` nennt eine Rundung, die nicht aufgeht. Umgestellt werden die fünf Staffeln
+    des Solls ab `from` bis vor der nächsten Stufe der Steuerstaffel: Eine Stufe, die schon vorher gilt, wird im Monat
+    geteilt, am Ende der Option gilt wieder der alte Betrag; die Stufe der Steuerstaffel bekommt `amountsBasis: 'net'`.
+    Nicht umgestellt: `prepaymentOverrides`, und eine Stufe, die über einen Wechsel des Satzes reicht, wird nicht geteilt
+    (Satz am Beginn der Stufe). 409 „nichts umzustellen“ ohne passende Stufe, 400 ohne Monat, 404 ohne Mietverhältnis.
+    Abgeschlossene Abrechnungen bleiben eingefroren; bis das Soll die Steuer kennt (S1-5), sieht `deviation` die
+    Nettobeträge als Abweichung. Test api-umsatzsteuer-umstieg.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still
