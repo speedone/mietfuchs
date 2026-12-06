@@ -208,6 +208,24 @@ test('D1: scheitert der Eintrag der lesbaren Fassung in documents, geht die gesc
   })
 })
 
+// Durchsicht nach R1-D6, N5: Die XML der E-Rechnung entsteht im Vorgang des Abschlusses. Scheitert danach etwas im selben
+// Vorgang (hier das Einfrieren), rollt die Datenbank zurück; die Datei darf dann nicht ohne Zeile liegen bleiben.
+test('N5: scheitert der Abschluss nach dem Ausstellen, geht die geschriebene XML wieder weg', async () => {
+  await withServer(async (s) => {
+    await shopAndFlat(s)
+    const dir = path.join(s.dataDir, 'dokumente')
+    const before = fs.existsSync(dir) ? fs.readdirSync(dir) : []
+    await inDatabase(s, (db) => db.run(sql.raw("CREATE TRIGGER d1_block BEFORE INSERT ON closed_settlements BEGIN SELECT RAISE(ABORT, 'D1-Probe'); END")))
+    const res = await send(s, 'POST', '/api/settlement/2025/close', {})
+    assert.ok(res.status >= 500, `${res.status} ${await res.clone().text()}`)
+    assert.deepEqual(await inDatabase(s, (db) => db.select().from(issuedInvoices)), [], 'nichts im Archiv')
+    assert.deepEqual(fs.existsSync(dir) ? fs.readdirSync(dir) : [], before, 'keine XML ohne Zeile')
+    await inDatabase(s, (db) => db.run(sql.raw('DROP TRIGGER d1_block')))
+    assert.equal((await close(s)).invoices.issued.length, 1, 'danach geht es')
+    assert.equal(fs.readdirSync(dir).length, before.length + 1)
+  })
+})
+
 test('D2: ZIP einer Rechnung bis 250,00 € ohne abgelegte PDF: 409 mit Satz statt leerer Datei', async () => {
   await withServer(async (s) => {
     await shopAndFlat(s, { amountCents: 40000 })

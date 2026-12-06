@@ -630,13 +630,15 @@ export type IssueInput = {
   correction?: { prev: InvoiceModel; reason: InvoiceReason } | null
   // N1: die Monate mit Steuer (`taxedMonthsOf`), festgehalten im Modell.
   taxMonths?: readonly string[]
+  // N5: Hier trägt `issueInvoice` jede geschriebene Datei ein; scheitert der ganze Vorgang, räumt `removingOnFailure` sie.
+  written?: string[]
 }
 export type IssueResult = { number: string; invoice: StatementInvoice; model: InvoiceModel } | { blockers: Notice[] }
 
 // Stellt die Rechnung aus: Nummer, Archivzeile mit Modell und Sperre, bei E-Rechnung die XML als Dokument `e-rechnung`
 // (gesperrt wie die Zeile). Verletzt die erzeugte XML eine Geschäftsregel der EN 16931 (etwa eine herausgerechnete Steuer,
 // deren Rundung BR-S-09 nicht trifft), wird nicht ausgestellt; die Regel steht im Hinweis. Die Datei wird vor dem
-// Eintrag geschrieben: Rollt der Vorgang zurück, bleibt sie ohne Zeile liegen (harmlos, wie in db/CLAUDE.md).
+// Eintrag geschrieben; rollt der Vorgang danach zurück, räumt sie `removingOnFailure` (N5), wenn der Aufrufer `written` reicht.
 export async function issueInvoice(db: Executor, input: IssueInput): Promise<IssueResult> {
   const st = input.statement
   const correction = input.correction ?? null
@@ -670,6 +672,7 @@ export async function issueInvoice(db: Executor, input: IssueInput): Promise<Iss
     fs.mkdirSync(documentsDir(input.dataDir), { recursive: true })
     const target = path.join(documentsDir(input.dataDir), eInvoiceFile)
     fs.writeFileSync(target, xml)
+    input.written?.push(target)
     try {
       await insertInvoiceDocument(db, { id, kind: 'e-rechnung', file: eInvoiceFile, content: Buffer.from(xml), mimeType: 'application/xml', number, st, propertyId: input.propertyId, issuedOn: input.issuedOn, at: input.at, title: `E-Rechnung ${number}` })
     } catch (e) {
@@ -797,7 +800,20 @@ export type IssueOutcome = { statements: Statement[]; issued: string[]; pending:
 // `invoiceCharges`: je Mietverhältnis mit Rechnung im Archiv `charge` mit den Vorauszahlungen zum Tag dieser Rechnung
 // (`SettlementOptions.invoiceReceiptsUntil`, R3); die Berichtigung nimmt sie statt der des Stands. Fehlt sie (Ausstellen
 // aus dem eingefrorenen Stand), gilt `charge` des Stands, also die Zahlungen bis zum Abschluss.
-export type IssueScope = { stock: ContextStock; propertyId: string; period: BillingPeriod; statements: readonly Statement[]; at: string; issuedOn: string; dataDir: string; newId: () => string; only?: readonly string[]; plantId?: string | null; invoiceCharges?: ReadonlyMap<string, StatementCharge> }
+export type IssueScope = { stock: ContextStock; propertyId: string; period: BillingPeriod; statements: readonly Statement[]; at: string; issuedOn: string; dataDir: string; newId: () => string; only?: readonly string[]; plantId?: string | null; invoiceCharges?: ReadonlyMap<string, StatementCharge>; written?: string[] }
+
+// N5 (Durchsicht nach R1-D6): Die XML einer E-Rechnung entsteht im Vorgang, bevor er festgeschrieben ist. Scheitert danach
+// etwas im selben Vorgang (eine weitere Rechnung, das Einfrieren), rollt die Datenbank zurück, die Datei bliebe ohne Zeile
+// liegen. `run` bekommt die Liste, in die `issueInvoice` schreibt; bei einem Fehler gehen diese Dateien weg (D1).
+export async function removingOnFailure<T>(run: (written: string[]) => Promise<T>): Promise<T> {
+  const written: string[] = []
+  try {
+    return await run(written)
+  } catch (e) {
+    for (const file of written) fs.rmSync(file, { force: true })
+    throw e
+  }
+}
 
 // Stellt je Mieter aus, was das Archiv verlangt (S1-7.2): ohne Rechnung im Archiv die erste (nur mit Steuer,
 // `isVatInvoice`), mit Rechnung im Archiv eine Berichtigung, wenn sich ihr Inhalt geändert hat (`correctionPlan`); nach
@@ -824,6 +840,7 @@ export async function issueForSettlement(db: Executor, o: IssueScope): Promise<I
       statement: asOfPrev ? { ...st, charge: asOfPrev } : st, ctx: invoiceContextOf(o.stock, o.propertyId, o.period, st, o.issuedOn, plantId !== null), at: o.at, issuedOn: o.issuedOn,
       propertyId: o.propertyId, periodKey: o.period.key, calendar: isCalendar(o.period), dataDir: o.dataDir, newId: o.newId, plantId,
       correction: have && plan?.action === 'issue' ? { prev: have.model, reason: plan.reason } : null, taxMonths,
+      ...(o.written ? { written: o.written } : {}),
     })
     if ('blockers' in r) {
       pending.push({ tenancyId: st.tenancyId, tenantName: st.tenantName, notices: r.blockers })

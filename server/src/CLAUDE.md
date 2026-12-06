@@ -715,7 +715,7 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     E-Rechnung (`eInvoiceDue`); dann ist die PDF aus dem Modell die Rechnung (E8). **Archiv**: Zeile in `issued_invoices`
     (Modell als JSON mit SHA-256, gesperrt bis 31.12. des achten Jahres nach `retentionLock`), XML als Dokument
     `e-rechnung` in `dokumente/` mit Sperre, `inTaxZip: false`; die Nummer `{Objekt}-B-{Zeitraum}-{Mietverhältnis}-{Zeit}`
-    mit Kurzzeichen, die erst hier entstehen. Wiederöffnen und erneut Abschließen behält eine Rechnung des Archivs (keine
+    mit Kurzzeichen, die erst hier entstehen. Die XML entsteht im Vorgang vor dem Festschreiben; scheitert danach etwas im selben Vorgang, räumt `removingOnFailure` (um `writeData` der vier Routen, die ausstellen) jede geschriebene Datei (N5, wie D1 bei der lesbaren Fassung). Wiederöffnen und erneut Abschließen behält eine Rechnung des Archivs (keine
     zweite), GET der Abrechnung legt sie aus dem Archiv über den Stand. Routen: `POST /api/settlement/:period/invoices`
     („Rechnung ausstellen“ nach dem Nachtragen, 409 offen, 201 mit `issued`, sonst 200), `GET /api/invoices/:number/model`
     (`view` aus der abgelegten XML zurückgelesen bzw. aus dem Modell, `intact`, `hasPdf`), `POST …/pdf` (lesbare
