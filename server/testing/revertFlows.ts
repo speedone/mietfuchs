@@ -765,5 +765,11 @@ export const UNCOVERED_ROUTES: Readonly<Record<string, string>> = {
   'POST /api/heating-plants/:id/fuel-invoice': 'Wie /api/extract.',
   'PUT /api/assessments/:id': 'Braucht eine Auswertung der KI.',
   'POST /api/assessments/:id/book': 'Braucht eine Auswertung der KI; Zeilen wie Kostenpositionen.',
+  // #316 (S1-7.1): Beide legen gesperrte Zeilen an (Archiv der Rechnungen, Dokument mit `locked_until`). Ein Rücksprung
+  // holt sie danach zurück (retention.ts), der Stand vor dem Eintrag ist also bewusst nicht zeilengleich herzustellen, und
+  // der Zufallsbestand hat keinen Mieter mit Umsatzsteuer. Geprüft in api-rechnung.test.ts.
+  'POST /api/settlement/:period/invoices': 'Legt gesperrte Zeilen an, die ein Rücksprung zurückholt; braucht einen Mieter mit Umsatzsteuer (api-rechnung.test.ts).',
+  'POST /api/invoices/:number/pdf': 'Wie POST /api/settlement/:period/invoices.',
 }
-export const UNCOVERED_MAX = 26
+// Von 26 auf 28 mit den beiden Routen der Rechnung (#316, S1-7.1), deren Zeilen sich nicht zurücknehmen lassen.
+export const UNCOVERED_MAX = 28

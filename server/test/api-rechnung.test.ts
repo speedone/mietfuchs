@@ -1,0 +1,162 @@
+// Rechnung und E-Rechnung beim Abschluss (#316, Plan S1-7.1; Spezifikation 5.6, 6.3, 8): Archivzeile, Dokument der
+// E-Rechnung mit Sperre, „Rechnung ausstellen“ nach dem Abschluss, lesbare Fassung als PDF, ZIP.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import AdmZip from 'adm-zip'
+import type { Property, Settlement, Statement, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
+import { type Server, inDatabase, jsonOf, removeDataDir, startServerIn } from '../testing/api.ts'
+import { documents, issuedInvoices } from '../src/db/schema.ts'
+import { documentPath } from '../src/documents.ts'
+import { readModel } from '../src/eInvoice/read.ts'
+
+const TODAY = '2027-01-15'
+type Closed = Settlement & { invoicePending?: { tenancyId: string; notices: { code: string; text: string }[] }[] }
+type CloseBody = { invoices: { issued: string[]; pending: { tenancyId: string; notices: { code: string; text: string }[] }[] } }
+
+const send = (s: Server, method: string, url: string, body?: unknown) =>
+  fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+const opted: TenancyVatStep = { from: '2025-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'gross', optedAreaM2: null, endReason: null, consentOn: null }
+
+async function withServer(fn: (s: Server) => Promise<void>): Promise<void> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-rechnung-'))
+  const s = await startServerIn(dir, { NKA_TEST_TODAY: TODAY })
+  try { await fn(s) } finally { s.stop(); removeDataDir(dir) }
+}
+
+// Laden mit Option (Umstieg auf netto bestätigt) und eine Wohnung; Kosten `amountCents` mit 19 % enthaltener Steuer.
+async function shopAndFlat(s: Server, o: { taxNumber?: string | null; answer?: 'yes' | 'no' | 'unknown' | null; amountCents?: number } = {}): Promise<{ shop: Tenancy; flat: Tenancy }> {
+  const settings = { vatStatus: [{ from: '2025-01-01', status: 'regular' }], landlordName: 'Erna Eigen', landlordAddress: 'Lindenweg 2, 12345 Musterstadt', taxNumber: o.taxNumber === undefined ? '12/345/67890' : o.taxNumber }
+  assert.equal((await send(s, 'PUT', '/api/settings', settings)).status, 200)
+  const [property] = await s.api<Property[]>('/api/properties')
+  assert.equal((await send(s, 'PUT', `/api/properties/${property.id}`, { ...property, address: 'Hauptstr. 5, 12345 Musterstadt' })).status, 200)
+  const laden = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'Laden', areaM2: 100, participates: true, kind: 'gewerbe' }) })
+  const wohnung = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'EG', areaM2: 100, participates: true, kind: 'wohnung' }) })
+  const answer = o.answer === undefined ? 'yes' : o.answer
+  const shop = await s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({
+    unitId: laden.id, tenantName: 'Bäckerei Korn GmbH', persons: 1, start: '2025-01-01', end: null,
+    prepayments: [{ from: '2025-01', monthlyCents: 20000 }], prepaymentOverrides: {}, baseRents: [], vat: [opted],
+    ...(answer === null ? {} : { prepaymentInvoiced: [{ from: '2025-01', answer }] }),
+  }) })
+  assert.equal((await send(s, 'PUT', `/api/tenancies/${shop.id}/vat-convert`, { from: '2025-01' })).status, 200)
+  const flat = await s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({
+    unitId: wohnung.id, tenantName: 'Erika Muster', persons: 2, start: '2025-01-01', end: null,
+    prepayments: [{ from: '2025-01', monthlyCents: 15000 }], prepaymentOverrides: {}, baseRents: [],
+  }) })
+  const amountCents = o.amountCents ?? 476000
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Hauswart', description: 'Hauswart', amountCents, key: 'area', inputVatCents: Math.round((amountCents * 19) / 119) }) })
+  return { shop, flat }
+}
+const close = async (s: Server): Promise<CloseBody> => {
+  const res = await send(s, 'POST', '/api/settlement/2025/close', {})
+  assert.equal(res.status, 201, await res.clone().text())
+  return jsonOf<CloseBody>(res)
+}
+const statementOf = (st: Settlement, id: string): Statement => st.statements.find((x) => x.tenancyId === id) ?? assert.fail(`Statement ${id} fehlt`)
+
+test('Abschluss stellt die E-Rechnung aus: Archivzeile B, Dokument e-rechnung gesperrt bis 2035, XML zurückgelesen', async () => {
+  await withServer(async (s) => {
+    const { shop, flat } = await shopAndFlat(s)
+    const body = await close(s)
+    assert.equal(body.invoices.issued.length, 1)
+    assert.deepEqual(body.invoices.pending, [])
+    const [number] = body.invoices.issued
+    assert.match(number, /^[A-Z2-9]{4}-B-2025-[A-Z2-9]{4}-\d{14}$/)
+    const rows = await inDatabase(s, (db) => db.select().from(issuedInvoices))
+    assert.equal(rows.length, 1)
+    assert.deepEqual([rows[0].kind, rows[0].tenancyId, rows[0].period, rows[0].eInvoice, rows[0].lockedUntil, rows[0].corrects], ['B', shop.id, '2025-01', true, '2035-12-31', null])
+    const docs = await inDatabase(s, (db) => db.select().from(documents))
+    const doc = docs.find((d) => d.kind === 'e-rechnung') ?? assert.fail('Dokument e-rechnung fehlt')
+    assert.deepEqual([doc.issuedInvoiceNumber, doc.lockedUntil, doc.tenancyId], [number, '2035-12-31', shop.id])
+    const settlement = await s.api<Settlement>('/api/settlement/2025')
+    const st = statementOf(settlement, shop.id)
+    assert.equal(st.invoice?.number, number)
+    assert.equal(st.invoice?.eInvoiceFile, doc.file)
+    assert.equal(statementOf(settlement, flat.id).invoice, undefined, 'Wohnungsmieter bekommen keine Rechnung')
+    const charge = st.charge ?? assert.fail('charge fehlt')
+    const xml = fs.readFileSync(documentPath(s.dataDir, doc.file ?? '') ?? assert.fail('Pfad'), 'utf8')
+    const back = readModel(xml, 'cii')
+    assert.equal(back.number, number)
+    assert.equal(back.totals.taxInclusive, charge.costsCents)
+    assert.equal(back.totals.prepaid, charge.prepayment.grossCents)
+    assert.equal(back.totals.payable, charge.costsCents - charge.prepayment.grossCents)
+    assert.equal((settlement.letters ?? {})[shop.id]?.values.Rechnungsnummer, number, 'die Nummer im eingefrorenen Anschreiben')
+  })
+})
+
+test('Fehlende Steuernummer: Abschluss läuft, Rechnung wartet; danach „Rechnung ausstellen“', async () => {
+  await withServer(async (s) => {
+    const { shop } = await shopAndFlat(s, { taxNumber: null })
+    const body = await close(s)
+    assert.deepEqual(body.invoices.issued, [])
+    const [p] = body.invoices.pending
+    assert.equal(p?.tenancyId, shop.id)
+    assert.match(p.notices[0].text, /Steuernummer oder USt-IdNr\./)
+    const settlement = await s.api<Closed>('/api/settlement/2025')
+    assert.ok(settlement.closed)
+    assert.equal(statementOf(settlement, shop.id).invoice, undefined, 'ohne Nummer druckt die Abrechnung den Vermerk')
+    assert.equal(settlement.invoicePending?.[0]?.notices[0]?.code, 'vat.invoice-data-missing')
+    assert.equal((await inDatabase(s, (db) => db.select().from(issuedInvoices))).length, 0)
+    assert.equal((await send(s, 'PUT', '/api/settings', { taxNumber: '12/345/67890' })).status, 200)
+    const res = await send(s, 'POST', '/api/settlement/2025/invoices')
+    assert.equal(res.status, 201)
+    const [number] = (await jsonOf<{ issued: string[] }>(res)).issued
+    const after = await s.api<Closed>('/api/settlement/2025')
+    assert.equal(statementOf(after, shop.id).invoice?.number, number)
+    assert.deepEqual(after.invoicePending, [])
+    const again = await send(s, 'POST', '/api/settlement/2025/invoices')
+    assert.equal(again.status, 200, 'eine zweite Rechnung entsteht nicht')
+    assert.equal((await inDatabase(s, (db) => db.select().from(issuedInvoices))).length, 1)
+  })
+})
+
+test('Frage 10 „Weiß ich nicht“: keine Rechnung, mit dem Satz zum Mietvertrag', async () => {
+  await withServer(async (s) => {
+    const { shop } = await shopAndFlat(s, { answer: 'unknown' })
+    const body = await close(s)
+    assert.deepEqual(body.invoices.issued, [])
+    assert.equal(body.invoices.pending[0]?.tenancyId, shop.id)
+    assert.match(body.invoices.pending[0].notices[0].text, /Bitte sehen Sie im Mietvertrag nach oder fragen Sie Ihren Steuerberater\./)
+  })
+})
+
+const PDF = Buffer.from('%PDF-1.7\n%Rechnung\n')
+const postPdf = (s: Server, number: string) => fetch(`${s.base}/api/invoices/${number}/pdf`, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: PDF })
+const zipNames = async (s: Server, number: string): Promise<string[]> => {
+  const res = await fetch(`${s.base}/api/invoices/${number}/zip`)
+  assert.equal(res.status, 200)
+  return new AdmZip(Buffer.from(await res.arrayBuffer())).getEntries().map((e) => e.entryName).sort()
+}
+
+test('Kleinbetrag bis 250,00 €: keine E-Rechnung, lesbare Fassung aus dem Modell, einmal abgelegt und gesperrt', async () => {
+  await withServer(async (s) => {
+    await shopAndFlat(s, { amountCents: 40000 })
+    const [number] = (await close(s)).invoices.issued
+    assert.ok(number)
+    const [row] = await inDatabase(s, (db) => db.select().from(issuedInvoices))
+    assert.equal(row.eInvoice, false)
+    assert.deepEqual((await inDatabase(s, (db) => db.select().from(documents))).filter((d) => d.issuedInvoiceNumber === number), [], 'das Dokument entsteht erst mit der PDF')
+    const model = await s.api<{ number: string; eInvoice: boolean; intact: boolean; model: { charge: { costsCents: number } } }>(`/api/invoices/${number}/model`)
+    assert.deepEqual([model.number, model.eInvoice, model.intact], [number, false, true])
+    assert.ok(model.model.charge.costsCents <= 25000)
+    assert.equal((await postPdf(s, number)).status, 201)
+    const pdfDoc = (await inDatabase(s, (db) => db.select().from(documents))).find((d) => d.issuedInvoiceNumber === number) ?? assert.fail('PDF fehlt')
+    assert.deepEqual([pdfDoc.kind, pdfDoc.lockedUntil], ['rechnung', '2035-12-31'])
+    assert.equal((await postPdf(s, number)).status, 409)
+    assert.deepEqual(await zipNames(s, number), [`Rechnung ${number}.pdf`])
+    assert.equal((await fetch(`${s.base}/api/invoices/XXXX-B-2025-XXXX-20270101000000/model`)).status, 404)
+    assert.equal((await fetch(`${s.base}/api/invoices/${number}/pdf`, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: 'keine PDF' })).status, 400)
+  })
+})
+
+test('ZIP enthält XML und PDF nach dem Ablegen der lesbaren Fassung', async () => {
+  await withServer(async (s) => {
+    await shopAndFlat(s)
+    const [number] = (await close(s)).invoices.issued
+    assert.deepEqual(await zipNames(s, number), [`E-Rechnung ${number}.xml`])
+    assert.equal((await postPdf(s, number)).status, 201)
+    assert.deepEqual(await zipNames(s, number), [`E-Rechnung ${number}.xml`, `Rechnung ${number}.pdf`])
+  })
+})

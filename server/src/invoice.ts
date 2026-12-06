@@ -25,10 +25,11 @@ import { retentionLock } from './retention.ts'
 import { en16931Violations, writeCii, type CiiInvoice, type CiiLine, type CiiVatGroup } from './eInvoice/write.ts'
 import { largestRemainder, compareText } from '../../shared/apportion.ts'
 import { newCode, nextFreeNumber } from '../../shared/invoiceNumber.ts'
-import { eInvoiceDue, invoicePayableCents } from '../../shared/vat.ts'
+import { eInvoiceDue, invoicePayableCents, landlordStatusAt } from '../../shared/vat.ts'
+import { effectiveLandlord } from '../../shared/landlord.ts'
 import { isVatInvoice } from '../../shared/letter.ts'
 import { defaultPermanent } from '../../shared/documents.ts'
-import type { EInvoiceAddress, InvoiceKind, Notice, PrepaymentInvoicedStep, Statement, StatementCharge, StatementInvoice } from '../../shared/types.ts'
+import type { BillingPeriod, EInvoiceAddress, InvoiceKind, LandlordVatStep, Property, Settings, Tenancy, Notice, PrepaymentInvoicedStep, Statement, StatementCharge, StatementInvoice } from '../../shared/types.ts'
 
 // Grund einer Berichtigung (S1-7.2); in S1-7.1 immer `null`.
 export type InvoiceReason = 'withdrawn' | 'usageLeft' | 'reopen'
@@ -325,4 +326,71 @@ export async function invoicesOfPeriod(db: Executor, propertyId: string, periodK
   const out = new Map<string, StatementInvoice>()
   for (const r of rows) out.set(r.tenancyId, { number: r.number, kind: r.kind, issuedAt: r.issuedAt, corrects: r.corrects, eInvoiceFile: fileOf.get(r.number) ?? null })
   return out
+}
+
+// ---------- Ausstellen beim Abschluss und mit „Rechnung ausstellen“ ----------
+
+export type ContextStock = { settings: Settings; properties: readonly Property[]; tenancies: readonly Tenancy[]; landlordVatStatus?: readonly LandlordVatStep[] }
+
+// Was eine Rechnung an `st` außer der Abrechnung braucht, aus dem Bestand (Spezifikation 5.6, E14, E28).
+export function invoiceContextOf(stock: ContextStock, propertyId: string, period: BillingPeriod, st: Pick<Statement, 'tenancyId' | 'tenantName' | 'unitName'>, issuedOn: string): InvoiceContext {
+  const property = stock.properties.find((p) => p.id === propertyId) ?? null
+  const tenancy = stock.tenancies.find((t) => t.id === st.tenancyId) ?? null
+  const landlord = effectiveLandlord(property, stock.settings)
+  const taxNumber = clean(property?.taxNumber) ?? (clean(property?.vatId) === null ? clean(stock.settings.taxNumber) : null)
+  const vatId = clean(property?.vatId) ?? (clean(property?.taxNumber) === null ? clean(stock.settings.vatId) : null)
+  const steps = property?.ownVatEntity ? property.vatStatus : stock.landlordVatStatus
+  return {
+    landlord: { name: landlord.landlordName ?? '', address: landlord.landlordAddress, taxNumber, vatId, iban: landlord.iban, smallBusiness: landlordStatusAt(steps, issuedOn) === 'smallBusiness', paymentDeadlineDays: landlord.paymentDeadlineDays ?? 30 },
+    buyer: { name: tenancy?.tenantName ?? st.tenantName, address: clean(tenancy?.correspondenceAddress) ?? property?.address ?? '' },
+    premises: [st.unitName, property?.address].filter(filled).join(', '),
+    periodStart: period.from, periodEnd: period.to,
+    prepaymentAnswer: prepaymentAnswerAt(tenancy?.prepaymentInvoiced, period.to),
+    propertyCode: property?.code ?? null,
+  }
+}
+
+const isCalendar = (p: BillingPeriod): boolean => p.from.slice(5) === '01-01' && p.to.slice(5) === '12-31' && p.from.slice(0, 4) === p.to.slice(0, 4)
+
+export type PendingInvoice = { tenancyId: string; tenantName: string; notices: Notice[] }
+export type IssueOutcome = { statements: Statement[]; issued: string[]; pending: PendingInvoice[] }
+
+// Stellt je Mieter mit Rechnung (`isVatInvoice`) aus, der im Archiv für diesen Zeitraum noch keine hat; eine vorhandene
+// gilt weiter (Berichtigung erst S1-7.2). Gibt die Abrechnungen mit `invoice` zurück, wie sie einfrieren.
+export async function issueForSettlement(db: Executor, o: { stock: ContextStock; propertyId: string; period: BillingPeriod; statements: readonly Statement[]; at: string; issuedOn: string; dataDir: string; newId: () => string; only?: readonly string[] }): Promise<IssueOutcome> {
+  const existing = await invoicesOfPeriod(db, o.propertyId, o.period.key)
+  const issued: string[] = []
+  const pending: PendingInvoice[] = []
+  const statements: Statement[] = []
+  for (const st of o.statements) {
+    const have = existing.get(st.tenancyId)
+    if (!isVatInvoice(st) || have || (o.only !== undefined && !o.only.includes(st.tenancyId))) {
+      statements.push(have && isVatInvoice(st) ? { ...st, invoice: have } : st)
+      continue
+    }
+    const r = await issueInvoice(db, {
+      statement: st, ctx: invoiceContextOf(o.stock, o.propertyId, o.period, st, o.issuedOn), at: o.at, issuedOn: o.issuedOn,
+      propertyId: o.propertyId, periodKey: o.period.key, calendar: isCalendar(o.period), dataDir: o.dataDir, newId: o.newId,
+    })
+    if ('blockers' in r) {
+      pending.push({ tenancyId: st.tenancyId, tenantName: st.tenantName, notices: r.blockers })
+      statements.push(st)
+    } else {
+      issued.push(r.number)
+      statements.push({ ...st, invoice: r.invoice })
+    }
+  }
+  return { statements, issued, pending }
+}
+
+// Was beim Lesen einer abgeschlossenen Abrechnung noch fehlt: Mieter mit Rechnung ohne Eintrag im Archiv und ihre Sperren.
+export function pendingInvoices(stock: ContextStock, propertyId: string, period: BillingPeriod, statements: readonly Statement[], invoices: ReadonlyMap<string, StatementInvoice>, issuedOn: string): PendingInvoice[] {
+  return statements.filter((st) => isVatInvoice(st) && !invoices.has(st.tenancyId)).map((st) => ({
+    tenancyId: st.tenancyId, tenantName: st.tenantName, notices: invoiceBlockers(st, invoiceContextOf(stock, propertyId, period, st, issuedOn)),
+  }))
+}
+
+// Die Dokumente einer Rechnung (E-Rechnung und lesbare Fassung).
+export async function invoiceDocuments(db: Executor, number: string): Promise<{ kind: string; file: string | null }[]> {
+  return db.select({ kind: documents.kind, file: documents.file }).from(documents).where(eq(documents.issuedInvoiceNumber, number))
 }
