@@ -669,3 +669,22 @@ test('G4b Wegfall beim Mieter: Antwort „Nein“ für das Jahr, Berichtigung so
   assert.match(offer[0].text, /§ 14c Abs\. 1 Satz 2/)
   assert.match(offer[0].text, /wieder und schließen Sie sie neu ab/)
 })
+
+// Durchsicht B4: Monate außerhalb von Beginn und Ende des Mietverhältnisses verlieren ihre Steuer nicht durch ein Ende der
+// Option, sondern weil es sie für dieses Mietverhältnis nicht gibt (korrigierter Einzug, Steuerbeginn mitgezogen). Sie
+// zählen als „andere Änderung“: Berichtigung mit `reopen`, keine Sperre und keine Frage nach dem Grund.
+const YEAR_MONTHS = Array.from({ length: 12 }, (_, i) => `${VAT_CASE_YEAR}-${String(i + 1).padStart(2, '0')}`)
+const issuedWithMonths = () => invoiceModelOf(statementOf(settleOption(), 't-laden'), G4_CTX, 'HS4K-B-2025-M7K3-20260315093012', '2026-03-15', null, 'B', { taxMonths: YEAR_MONTHS })
+const changed = () => statementOf(settleOption({ vat: withdrawnFrom('2027-09-01') }), 't-laden')
+
+test('B4: Einzug von Januar auf März berichtigt (Steuerbeginn mitgezogen): Januar und Februar zählen als andere Änderung, Berichtigung reopen', () => {
+  const vat = [{ ...OPTED, from: `${VAT_CASE_YEAR}-03` }]
+  const plan = correctionPlan(issuedWithMonths(), changed(), { vat, vatConfirmations: [], start: `${VAT_CASE_YEAR}-03-01`, end: null }, new Set(YEAR_MONTHS.slice(2)))
+  assert.deepEqual(plan, { action: 'issue', reason: 'reopen' })
+  // Im Mietverhältnis ohne Grund weiter die Sperre (R1).
+  const inside = correctionPlan(issuedWithMonths(), changed(), { vat, vatConfirmations: [], start: `${VAT_CASE_YEAR - 1}-01-01`, end: null }, new Set(YEAR_MONTHS.slice(2)))
+  assert.equal(inside.action, 'blocked')
+  // Auszug vorverlegt: Monate nach dem Ende ebenso.
+  const out = correctionPlan(issuedWithMonths(), changed(), { vat: [OPTED, { ...OPTED, from: `${VAT_CASE_YEAR}-11`, treatment: 'exempt', onTop: 'no', endReason: null }], vatConfirmations: [], start: '2020-01-01', end: `${VAT_CASE_YEAR}-10-31` }, new Set(YEAR_MONTHS.slice(0, 10)))
+  assert.deepEqual(out, { action: 'issue', reason: 'reopen' })
+})

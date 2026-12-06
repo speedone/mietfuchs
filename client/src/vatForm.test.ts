@@ -192,6 +192,16 @@ describe('lostTaxOf und Frage 11 ohne Ende (N2)', () => {
     if (!('body' in r)) throw new Error('Rumpf erwartet')
     expect(r.body.vat?.map((s) => [s.from, s.treatment])).toEqual([['2025-01', 'opted']])
   })
+  // Durchsicht B4: Ein korrigierter Einzug (Januar auf März, Steuerbeginn mitgezogen) ist kein Ende der Option: Monate vor dem
+  // Beginn oder nach dem Ende des Mietverhältnisses fragen nicht nach dem Grund (der Server berichtigt sie mit `reopen`).
+  it('fragt nicht nach Monaten außerhalb des Mietverhältnisses', () => {
+    const f = { ...vatFormOf({ vat: [opted('2025-01')] }, 2025), from: '03.2025' }
+    expect(lostTaxOf([b2025], f, '2025-03-01')).toBeNull()
+    expect(lostTaxOf([b2025], f, '2025-02-01')).toEqual({ from: '2025-02', count: 1, vatCents: 43700 })
+    const no = { ...vatFormOf({ vat: [opted('2025-01')] }, 2025), agreed: 'no' as const }
+    expect(lostTaxOf([{ ...b2025, taxMonths: months.slice(0, 10) }], no, '2025-01-01', '2024-12-31')).toBeNull()
+    expect(lostTaxOf([b2025], no, '2025-01-01', '2025-10-31')).toEqual({ from: '2025-01', count: 1, vatCents: 43700 })
+  })
   // Durchsicht B2: Ohne geladenes Archiv (noch nicht da, Fehler) oder nach der Berichtigung ist `lostFrom` null; die
   // gespeicherte Stufe mit Grund und Tag der Zustimmung ging beim Speichern verloren.
   it('behält die gespeicherte Stufe mit Grund, auch wenn das Archiv nicht geladen ist', () => {

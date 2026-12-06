@@ -209,7 +209,8 @@ export function invoiceModelOf(st: Statement, ctx: InvoiceContext, number: strin
 // lässt die Rechnung gelten (eine zweite Rechnung über dieselbe Leistung wäre überflüssig). Guthaben oder Zahlungen nach
 // dem Abschluss ändern die Abrechnung nicht und sind keine Berichtigung (UStAE 14.11 Abs. 4).
 
-type VatOfTenancy = Pick<Tenancy, 'vat' | 'vatConfirmations'>
+// `start`/`end` (Durchsicht B4): Monate außerhalb des Mietverhältnisses verlieren ihre Steuer nicht durch ein Ende der Option.
+type VatOfTenancy = Pick<Tenancy, 'vat' | 'vatConfirmations'> & Partial<Pick<Tenancy, 'start' | 'end'>>
 export type CorrectionPlan = { action: 'keep' } | { action: 'issue'; reason: InvoiceReason } | { action: 'blocked'; notices: Notice[] }
 
 // Der Inhalt einer Rechnung, an dem eine Berichtigung hängt: Beträge und Zeilen, nicht Nummer, Datum oder Anschrift.
@@ -380,6 +381,9 @@ function endsWithoutReason(prev: InvoiceModel, charge: StatementCharge, lines: r
 type LostCause = 'withdrawn' | 'usageLeft' | 'misentered' | 'missing' | 'other'
 function lostCause(tenancy: VatOfTenancy | null, month: string): { cause: LostCause; step: TenancyVatStep | null } {
   const step = vatStepAt(tenancy?.vat ?? [], month)
+  // Durchsicht B4: Vor dem Beginn oder nach dem Ende des Mietverhältnisses (korrigierter Einzug, Steuerbeginn mitgezogen)
+  // gibt es den Monat für den Mieter nicht; das ist eine andere Änderung, kein Ende der Option.
+  if ((tenancy?.start && month < tenancy.start.slice(0, 7)) || (tenancy?.end && month > tenancy.end.slice(0, 7))) return { cause: 'other', step }
   if (step === null) return { cause: 'missing', step }
   if (step.treatment === 'exempt') {
     if (step.endReason === 'withdrawn') return { cause: 'withdrawn', step }

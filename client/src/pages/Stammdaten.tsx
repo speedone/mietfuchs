@@ -535,7 +535,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
       return
     }
     // #316: Umsatzsteuer, ohne Option kein Schlüssel im Rumpf
-    const lostVat = tenInvoices !== null && tenInvoices.id === tenForm.id ? lostTaxOf(tenInvoices.invoices, tenForm.vat, tenForm.start) : null
+    const lostVat = tenInvoices !== null && tenInvoices.id === tenForm.id ? lostTaxOf(tenInvoices.invoices, tenForm.vat, tenForm.start, tenForm.end) : null
     const vat = vatBody(tenForm.vat, tenForm.start, localToday(), lostVat?.from ?? null)
     const scheduleProblems: Problem<TenancyField | VatField>[] = [
       ...[rents, pre, heat, flat, parking, fee].flatMap((r) => ('problems' in r ? r.problems : [])),
@@ -1193,7 +1193,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
               onChange={(vat) => setTenForm({ ...tenForm, vat })}
               unitKind={unitKindAtStart(units, tenForm.unitId, tenForm.start, localToday())}
               issuedAfter={tenInvoices !== null && tenInvoices.id === tenForm.id ? issuedAfterOf(tenInvoices.invoices, tenForm.vat.until) : null}
-              lost={tenInvoices !== null && tenInvoices.id === tenForm.id ? lostTaxOf(tenInvoices.invoices, tenForm.vat, tenForm.start) : null}
+              lost={tenInvoices !== null && tenInvoices.id === tenForm.id ? lostTaxOf(tenInvoices.invoices, tenForm.vat, tenForm.start, tenForm.end) : null}
               start={tenForm.start}
               today={localToday()}
               field={(f) => tenErrors.field(f)}

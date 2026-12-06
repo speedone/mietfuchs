@@ -178,11 +178,14 @@ export type TenancyInvoiceInfo = { number: string; kind: 'B' | 'H' | 'D' | 'K'; 
 
 // N2: Monate mit Steuer laut geltender Rechnung (`taxMonths`), die nach dem Formular vor dem Beginn der Option liegen oder
 // ohne Option sind. Monate ab dem Ende fragt `issuedAfterOf`. `null`: nichts verloren (oder Rechnung ohne `taxMonths`).
-export function lostTaxOf(invoices: readonly TenancyInvoiceInfo[], f: Pick<VatForm, 'agreed' | 'from'>, start: string): LostTax | null {
+// Durchsicht B4: Monate vor dem Beginn oder nach dem Ende des Mietverhältnisses (`start`, `end`) zählen nicht; ein korrigierter
+// Einzug ist kein Ende der Option (der Server berichtigt sie mit `reopen`, `lostCause` in server/src/invoice.ts).
+export function lostTaxOf(invoices: readonly TenancyInvoiceInfo[], f: Pick<VatForm, 'agreed' | 'from'>, start: string, end: string | null = null): LostTax | null {
   const parsed = parseMonthText(f.from)
   const from = parsed.kind === 'month' ? parsed.key : parsed.kind === 'empty' ? start.slice(0, 7) : null
   if (f.agreed === 'yes' && from === null) return null
-  const lostIn = (i: TenancyInvoiceInfo): string[] => (i.taxMonths ?? []).filter((m) => f.agreed === 'no' || (from !== null && m < from))
+  const within = (m: string): boolean => m >= start.slice(0, 7) && (end === null || end === '' || m <= end.slice(0, 7))
+  const lostIn = (i: TenancyInvoiceInfo): string[] => (i.taxMonths ?? []).filter((m) => within(m) && (f.agreed === 'no' || (from !== null && m < from)))
   const hit = invoices.filter((i) => i.outputVatCents > 0 && lostIn(i).length > 0)
   if (hit.length === 0) return null
   const first = hit.flatMap(lostIn).sort()[0] ?? null
