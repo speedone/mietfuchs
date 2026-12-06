@@ -17,7 +17,7 @@ function Rows({ scope, until, lines }: { scope: string; until: string; lines: Li
   return (
     <Card title="Demnächst fällig">
       <p className="muted">
-        {scope}: {upcomingIntro(lines.map((l) => l.row), until)}
+        {scope}: {upcomingIntro(lines.map((l) => l.row), until)}{' '}
         Gerechnet aus Ihren Angaben; mehr unter <Term id="settlementDeadline">Abrechnungsfrist</Term> und <Term id="objectionDeadline">Einwendungsfrist</Term>.
       </p>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
