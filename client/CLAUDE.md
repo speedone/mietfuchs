@@ -1138,7 +1138,10 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Grundsteuer/Versicherung/Gemeinschaftsabrechnung bieten „keine“ mit einem Klick (im Formular nicht still vorbelegt,
   in der Sammelerfassung vorbelegt). `carryOverForm` leert die Angaben. Sammelerfassung im Seitenfenster
   [UstNachtragen.tsx](src/components/UstNachtragen.tsx) (Knopf „Umsatzsteuer nachtragen …“ an der Karte der
-  Kostenpositionen, `nachtragenRows`/`nachtragenBody`, ein `PUT /api/cost-items/input-vat`).
+  Kostenpositionen, `nachtragenRows`/`nachtragenBody`, ein `PUT /api/cost-items/input-vat`). In der kompakten Maske des
+  Eingangs (AssessmentReview) steht unter dem Betrag einer Zeile aus der E-Rechnung „darin … Umsatzsteuer (E-Rechnung)“
+  (`lineVatNote` in assessment.ts), nur bei `AssessmentView.inputVatApplies`; ein berichtigter Betrag sagt, dass die
+  Steuer dann im Formular einzutragen ist. Gebucht wird sie vom Server (bookingPlan.ts), die Maske hat kein eigenes Feld.
 - **Die Einstellungen schicken nur die Schlüssel ihrer Karte mit** ([settingsSeen.ts](src/settingsSeen.ts)): „Vermieter &
   Zahlung“, die Druckeinstellungen der Seite Abrechnung und die KI-Belegauswertung (ohne `consent`) hängen
   `ifUnchanged(seenPart(…))` an `PUT /api/settings`. **Gesehen ist, was der Server geliefert hat, nicht was das Formular

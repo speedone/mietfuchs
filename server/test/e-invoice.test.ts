@@ -696,3 +696,23 @@ test('E-Rechnung belegt die Steuer vor: Gutschrift mit Vorzeichen, steuerfreie G
   const credit = invoice({ typeCode: '381', lines: [line(10000, 'Gutschrift', { vat: S7 })], vatGroups: [{ vat: S7, basisCents: 10000, taxCents: 700, exemptionReason: null }, { vat: vat('E', 0), basisCents: 500, taxCents: 0, exemptionReason: 'frei' }] })
   assert.deepEqual(inputVatFromEInvoice(credit), { inputVatCents: -700, inputVatByRate: [{ rate: 7, included: false, netCents: -10000, vatCents: -700 }] })
 })
+
+// Je Zeile der Auswertung (#316): Die Steuer der Positionen ergibt die der Rechnung, ein Zuschlag auf Dokumentebene als
+// eigene Zeile hat keine bekannte Steuer, und keine Zeile trägt mehr Steuer als ihren Betrag.
+test('E-Rechnung je Zeile: Steuer der Positionen, Zuschlag ohne Angabe, steuerfrei ist 0', () => {
+  const inv = consistent(invoice({
+    lines: [line(200000, 'Hausmeister', { id: '1' }), line(50000, 'Wasser', { id: '1', vat: S7 }), line(3000, 'Gebühr', { id: '3', vat: vat('E', 0) })],
+    charges: [docCharge(true, 1000, 'Porto', vat('S', 16))],
+  }))
+  const { raw, inputVat } = toRawExtraction(inv)
+  const cents = positionsOfRaw(raw).map((p) => Math.round((p.amountEur ?? 0) * 100))
+  assert.equal(inputVat.length, cents.length)
+  // Gleiche Kennung zweimal: gezählt wird nach der Stelle, nicht nach der Kennung.
+  assert.deepEqual(inputVat.slice(0, 3), [
+    { inputVatCents: 38000, inputVatByRate: [{ rate: 19, included: false, netCents: 200000, vatCents: 38000 }] },
+    { inputVatCents: 3500, inputVatByRate: [{ rate: 7, included: false, netCents: 50000, vatCents: 3500 }] },
+    { inputVatCents: 0, inputVatByRate: null },
+  ])
+  assert.equal(inputVat[3], null, 'der Zuschlag als eigene Zeile hat keine bekannte Steuer')
+  inputVat.forEach((v, i) => { if (v !== null) assert.ok(v.inputVatCents >= 0 && v.inputVatCents <= (cents[i] ?? 0)) })
+})

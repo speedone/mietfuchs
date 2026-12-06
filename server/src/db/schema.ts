@@ -16,6 +16,7 @@ import type {
   CaretakerTask,
   InvoiceKind,
   LandlordVatStatus,
+  VatByRate,
   VatEndReason,
   VatOnTop,
   VatTreatmentKind,
@@ -2487,6 +2488,10 @@ export const assessmentLines = sqliteTable(
     reassessed: integer('reassessed', { mode: 'boolean' }).notNull().default(false),
     // Lohnanteil nur aus der Art der Position vorgeschlagen (E-Rechnung, #189)
     laborGuessed: integer('labor_guessed', { mode: 'boolean' }).notNull().default(false),
+    // Enthaltene Umsatzsteuer aus der E-Rechnung (#316), je Satz als JSON (`VatByRate[]`). Ohne CHECK wie `labor_35a_cents`:
+    // Die Spanne zum Betrag prüft toRaw.ts beim Lesen, und an der Position sichert sie `cost_items_input_vat_valid`.
+    inputVatCents: integer('input_vat_cents'),
+    inputVatByRate: text('input_vat_by_rate', { mode: 'json' }).$type<VatByRate[]>(),
   },
   (t) => [
     primaryKey({ columns: [t.assessmentId, t.idx] }),

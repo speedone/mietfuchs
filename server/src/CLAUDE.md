@@ -544,7 +544,17 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     invariant-vat-teilen.test.ts. `PUT /api/cost-items/input-vat` (`setCostItemsInputVat`, Satz in journalRoutes.ts) setzt
     Steuer, Sätze und Rechnungsdatum vieler Positionen in einer Gruppe des Verlaufs, alles oder nichts (Plan: PATCH; die
     Wächter des Verlaufs kennen nur POST, PUT, DELETE). `inputVatFromEInvoice` (eInvoice/toRaw.ts) liest die Steuer aus
-    BG-23, je Position anteilig nach BT-131; noch ohne Aufrufer in der Belegbuchung.
+    BG-23, je Position anteilig nach BT-131. **Vorbelegung im Eingang**: `toRawExtraction` gibt je Position der Auswertung
+    `inputVat` mit (`inputVatOfPositions`, nach der Stelle, nicht nach BT-126; `null` bei einem Zuschlag auf Dokumentebene
+    als eigener Zeile, einem Satz ohne Gruppe oder einer Steuer außerhalb von 0 bis Betrag; steuerfrei ist 0 ohne Sätze),
+    `rememberAssessment` legt sie an die Zeile (`assessment_lines.input_vat_cents`/`input_vat_by_rate`, Schritt 0130). Die
+    Steuer gehört zum gelesenen Betrag: Wer ihn beim Anlegen oder Verknüpfen berichtigt, setzt sie an der Zeile auf `null`
+    (`LineChange`). Gebucht wird sie nur, wenn das Objekt im Zeitraum der Buchung ein Mietverhältnis mit Umsatzsteuer hat
+    (`PlanInput.vatTenancyIn`, `hasVatTenancyIn` in shared/vat.ts, dieselbe Regel wie das Feld im Formular); die Ansicht
+    trägt dann `inputVatApplies`. Anlegen setzt Steuer, Sätze und Rechnungsdatum der Auswertung; die Summenregel nimmt die
+    Summe je Satz, wenn **alle** Zeilen an der Position sie kennen (Rechnungsdatum nur, wenn die Position keins hat). Sonst
+    bleibt eine Angabe nur bei gleichem Betrag; ändert sich der Betrag, wird sie mit Hinweis entfernt (zum neuen Betrag
+    passte sie nicht, und die CHECK der Position lehnte eine Steuer über dem Betrag ab). Test api-e-rechnung-ust.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still

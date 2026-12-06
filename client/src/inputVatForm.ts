@@ -10,6 +10,7 @@ import type { CostItem, CostKey, Tenancy, Unit, VatByRate } from './types'
 import { fmtEuro, parseEuro } from './api'
 import { valueAt } from '../../shared/law/register.ts'
 import { ustgReducedRate, ustgStandardRate } from '../../shared/law/ustg.ts'
+import { hasVatTenancyIn } from '../../shared/vat.ts'
 
 export type InputVatChoice = '' | 'amount' | 'rate' | 'none' | 'parts'
 export type InputVatPartForm = { rate: number; net: string }
@@ -112,23 +113,8 @@ export function inputVatOf(f: InputVatForm, amountCents: number): InputVat | { p
   }
 }
 
-// Hat das Objekt ein Mietverhältnis mit Umsatzsteuer (Stufe `opted`), das in die Tage von `from` bis `to` fällt?
-export function hasVatTenancyIn(tenancies: readonly Tenancy[], units: readonly Unit[], propertyId: string): (from: string, to: string) => boolean {
-  const own = new Set(units.filter((u) => u.propertyId === propertyId).map((u) => u.id))
-  const spans = tenancies.filter((t) => own.has(t.unitId)).flatMap((t) => {
-    const steps = [...(t.vat ?? [])].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
-    return steps.flatMap((s, i) => {
-      if (s.treatment !== 'opted') return []
-      const next = steps[i + 1]
-      const start = `${s.from}-01` > t.start ? `${s.from}-01` : t.start
-      // Bis zum Tag vor der nächsten Stufe; `YYYY-MM-00` liegt vor jedem Tag des Monats.
-      const end = next === undefined ? t.end ?? '9999-12-31' : `${next.from}-00`
-      const until = t.end !== null && t.end < end ? t.end : end
-      return [{ from: start, to: until }]
-    })
-  })
-  return (from, to) => spans.some((s) => s.from <= to && s.to >= from)
-}
+// Hat das Objekt ein Mietverhältnis mit Umsatzsteuer im Zeitraum? Dieselbe Regel wie der Eingang (shared/vat.ts).
+export { hasVatTenancyIn }
 
 export function showsInputVat(
   propertyHasVatTenancyIn: (from: string, to: string) => boolean,

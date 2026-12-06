@@ -4,7 +4,7 @@
 // (client/src/testing/fakeBooking.ts) dieselben Regeln benutzen.
 import type {
   AssessmentLine, AssessmentLineState, AssessmentView, CostItem, Extraction, LineFields, LineSuggestion, Meter, PeriodKey, PeriodRules, PropertyKind,
-  StoredAssessment, StoredAssessmentLine, Unit,
+  StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
 } from '../../shared/types.ts'
 import { isNotAllocable, matchCategory } from '../../shared/categories.ts'
 import { calendarPeriod, periodContext, periodLabel, periodOfKey } from '../../shared/period.ts'
@@ -14,12 +14,14 @@ import { isInvoicePart } from '../../shared/splitPart.ts'
 import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, informsOnly, invoiceSumCheck, scorePosition } from '../../shared/assessment.ts'
 
 // Eine Zeile, wie sie aus der KI kommt, noch ohne Nummer und ohne Buchung.
-export type NewLine = Pick<StoredAssessmentLine, 'description' | 'category' | 'categoryGuessed' | 'amountCents' | 'labor35aCents'> & { laborGuessed?: boolean }
+export type NewLine = Pick<StoredAssessmentLine, 'description' | 'category' | 'categoryGuessed' | 'amountCents' | 'labor35aCents' | 'inputVatCents' | 'inputVatByRate'> & { laborGuessed?: boolean }
 // Eine gebuchte Zeile samt dem Beleg, aus dem sie stammt (für die Summenregel über alle Belege).
 export type BookedLine = StoredAssessmentLine & { file: string }
 // Was eine Buchung an einer Zeile schreibt. Immer vollständig, damit nichts als `undefined` an
 // die Datenbank geht (client.ts lehnt das ab).
+// Die enthaltene Umsatzsteuer (#316) gehört zum gelesenen Betrag; wer ihn berichtigt, setzt sie auf `null`.
 export type LineChange = Pick<StoredAssessmentLine, 'booking' | 'costItemId' | 'dismissed' | 'description' | 'category' | 'amountCents' | 'labor35aCents'>
+  & { inputVatCents: number | null; inputVatByRate: VatByRate[] | null }
 
 export function lineState(l: Pick<StoredAssessmentLine, 'costItemId' | 'booking' | 'dismissed'>): AssessmentLineState {
   if (l.costItemId === null) return l.dismissed ? 'dismissed' : 'open'
@@ -29,6 +31,7 @@ export function lineState(l: Pick<StoredAssessmentLine, 'costItemId' | 'booking'
 export const changeOf = (l: StoredAssessmentLine): LineChange => ({
   booking: l.booking, costItemId: l.costItemId, dismissed: l.dismissed, description: l.description,
   category: l.category, amountCents: l.amountCents, labor35aCents: l.labor35aCents,
+  inputVatCents: l.inputVatCents ?? null, inputVatByRate: l.inputVatByRate ?? null,
 })
 
 // Trägt eine Position eine Gutschrift? Ihr Betrag ist negativ, oder eine negative Zeile hängt an

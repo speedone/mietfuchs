@@ -313,6 +313,9 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Kurzzeichen aus vier Zeichen `[A-Z2-9]`), getrennt wie 0126/0127. Keine Datenanweisung: Ein Bestand ohne Umsatzsteuer
   liest sich wie vorher (read.ts setzt jedes Feld nur mit Wert). Die Angaben prüft vatData.ts beim Speichern (400 mit
   Satz; „nur ein Teil der Räume“ noch nicht, E4); dass die Teile je Satz die Summe ergeben, prüft `requireInputVat`.
+  0130 fügt `assessment_lines` `input_vat_cents` und `input_vat_by_rate` (JSON) an, die enthaltene Steuer einer Zeile aus
+  der E-Rechnung; ohne CHECK wie `labor_35a_cents` (die Spanne prüft eInvoice/toRaw.ts, an der Position sichert sie
+  `cost_items_input_vat_valid`), deshalb kein zweiter Schritt für Bedingungen.
   **Das Archiv der ausgestellten Rechnungen** (`issued_invoices`, E8/E9) ist nur anfügbar: issuedInvoices.ts kennt kein
   UPDATE und kein DELETE, eine Berichtigung ist eine neue Zeile der Art `K` mit `corrects` (Bedingung). Ohne
   Fremdschlüssel (eine Rechnung bleibt, auch wenn Mietverhältnis oder Objekt gelöscht werden; eine verschobene Wohnung

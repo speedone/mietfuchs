@@ -911,6 +911,13 @@
       "when": 1796514282876,
       "tag": "0129_umsatzsteuer_bedingungen",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "6",
+      "when": 1796519151964,
+      "tag": "0130_umsatzsteuer_belegzeilen",
+      "breakpoints": true
     }
   ]
 }

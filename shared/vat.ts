@@ -27,7 +27,7 @@
 // Umsatzsteuer (`splitCharge`, Spezifikation 6.1 Nr. 3 und 3a), das Feld eines alten Stands (`chargeOf`) und ob eine
 // E-Rechnung nötig ist (`eInvoiceDue`). Das Soll je Bestandteil mit Steuer steht in shared/monthRate.ts
 // (`monthSollWithVat`, `vatOfRate`) und wird hier weitergereicht.
-import type { LandlordVatStatus, LandlordVatStep, MonthVat, Statement, StatementCharge, TenancyVatStep, UnitKind, VatByRate, VatConfirmation, VatFallback } from './types.ts'
+import type { LandlordVatStatus, LandlordVatStep, MonthVat, Statement, StatementCharge, Tenancy, TenancyVatStep, Unit, UnitKind, VatByRate, VatConfirmation, VatFallback } from './types.ts'
 import { ustgSmallInvoiceLimit, ustgStandardRate } from './law/ustg.ts'
 import { coversDate, valueAt } from './law/register.ts'
 import { compareText, largestRemainder } from './apportion.ts'
@@ -330,4 +330,24 @@ export function chargeInvariantProblems(st: Pick<Statement, 'prepaymentCents' | 
   if (c.balance.netCents + c.balance.vatCents !== c.balance.grossCents) out.push('balance netto + Steuer')
   if (c.prepayment.netCents + c.prepayment.vatCents !== c.prepayment.grossCents) out.push('prepayment netto + Steuer')
   return out
+}
+
+// Hat das Objekt ein Mietverhältnis mit Umsatzsteuer (Stufe `opted`), das in die Tage von `from` bis `to` fällt? Das Feld
+// der enthaltenen Steuer an der Position (client/src/inputVatForm.ts) und die Vorbelegung aus der E-Rechnung im Eingang
+// (db/booking.ts) fragen beide hiernach.
+export function hasVatTenancyIn(tenancies: readonly Pick<Tenancy, 'unitId' | 'start' | 'end' | 'vat'>[], units: readonly Pick<Unit, 'id' | 'propertyId'>[], propertyId: string): (from: string, to: string) => boolean {
+  const own = new Set(units.filter((u) => u.propertyId === propertyId).map((u) => u.id))
+  const spans = tenancies.filter((t) => own.has(t.unitId)).flatMap((t) => {
+    const steps = [...(t.vat ?? [])].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
+    return steps.flatMap((s, i) => {
+      if (s.treatment !== 'opted') return []
+      const next = steps[i + 1]
+      const start = `${s.from}-01` > t.start ? `${s.from}-01` : t.start
+      // Bis zum Tag vor der nächsten Stufe; `YYYY-MM-00` liegt vor jedem Tag des Monats.
+      const end = next === undefined ? t.end ?? '9999-12-31' : `${next.from}-00`
+      const until = t.end !== null && t.end < end ? t.end : end
+      return [{ from: start, to: until }]
+    })
+  })
+  return (from, to) => spans.some((s) => s.from <= to && s.to >= from)
 }

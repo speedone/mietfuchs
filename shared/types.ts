@@ -3078,6 +3078,10 @@ export type StoredAssessmentLine = {
   reassessed: boolean
   // Der §35a-Lohnanteil ist nur aus der Art der Position vorgeschlagen (E-Rechnung, #189): gelb, nicht vorab angehakt
   laborGuessed: boolean
+  // Die enthaltene Umsatzsteuer der Zeile aus der E-Rechnung (#316, BG-23 nach dem Netto der Positionen), passend zu
+  // `amountCents`; `null` oder fehlend: nicht bekannt (KI, berichtigter Betrag, Zuschlag auf Dokumentebene).
+  inputVatCents?: number | null
+  inputVatByRate?: VatByRate[] | null
 }
 
 // Die Angaben, die der Nutzer an einer Zeile vor dem Anlegen ändern kann.
@@ -3139,6 +3143,9 @@ export type AssessmentView = StoredAssessment & {
   // Optional, weil Testattrappen und ältere Antworten ihn nicht tragen.
   targetPeriod?: PeriodKey
   targetLabel?: string
+  // Hat das Objekt im Zeitraum der Buchung ein Mietverhältnis mit Umsatzsteuer (#316)? Nur dann zeigt der Eingang die
+  // enthaltene Umsatzsteuer der Zeilen, und nur dann bucht er sie an die Position.
+  inputVatApplies?: boolean
 }
 
 // Je Position, die eine Buchung anlegt (`costItemId: null`) oder ändert: Betrag und Lohnanteil

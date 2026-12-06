@@ -47,6 +47,7 @@ import { sentAtProblem, sentAtProblemText } from '../../shared/sentAt.ts'
 import { hasOwnRhythm, heatingChoices, plantRules, separateHeatingPlant, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { extractFromFile, classifyDocType, extractMeterReading, toExtraction, type AskProgressEvent, type AskStats } from './extract.ts'
 import { isEInvoiceDocument, readEInvoice, viewEInvoice, type EInvoiceResult } from './eInvoice/index.ts'
+import type { PositionInputVat } from './eInvoice/toRaw.ts'
 import { normalizeAmounts } from './invoiceAmounts.ts'
 import { extractFuelInvoice, extractServiceStatement } from './extractHeating.ts'
 import { listOllamaModels, findOllama, defaultCandidates, pullOllamaModel } from './ai/ollama.ts'
@@ -4022,7 +4023,7 @@ const ASSESSMENT_DELAY_MS = Math.max(0, Number(process.env.NKA_TEST_ASSESSMENT_D
 // `origin` (#189): Herkunft E-Rechnung mit Rechnungsnummer, Notizen und je Zeile, ob der Lohnanteil nur vorgeschlagen ist.
 // Eine abgelehnte E-Rechnung, die danach die KI ausgewertet hat, trägt den Grund als Notiz (`source: 'ki'`): Die Zeilen sind
 // rot, und eine Abschlagsrechnung lässt sich nicht ungesehen neben der Schlussrechnung buchen.
-type AssessmentOrigin = { source: 'e-rechnung' | 'ki', invoiceNumber: string | null, eInvoiceNotes: string[], laborGuessed: boolean[] }
+type AssessmentOrigin = { source: 'e-rechnung' | 'ki', invoiceNumber: string | null, eInvoiceNotes: string[], laborGuessed: boolean[], inputVat?: PositionInputVat[] }
 const refusedOrigin = (e: EInvoiceResult | null): AssessmentOrigin | undefined =>
   (e?.kind === 'refused' ? { source: 'ki', invoiceNumber: null, eInvoiceNotes: [e.reason], laborGuessed: [] } : undefined)
 async function rememberAssessment(req: Request, file: DocumentSource, extraction: Extraction, signal: AbortSignal, origin?: AssessmentOrigin): Promise<AssessmentView | null> {
@@ -4075,7 +4076,11 @@ async function rememberAssessment(req: Request, file: DocumentSource, extraction
         amountsAdjusted: extraction.amountsAdjusted ?? null,
         laborFromTotal: extraction.laborFromTotal === true,
         ...(origin ? { source: origin.source, invoiceNumber: origin.invoiceNumber, eInvoiceNotes: origin.eInvoiceNotes } : {}),
-        lines: linesFromExtraction(extraction).map((l, i) => ({ ...l, laborGuessed: origin?.laborGuessed[i] ?? false })),
+        // Die enthaltene Umsatzsteuer je Zeile aus der E-Rechnung (#316), nur wenn der Betrag der Zeile der gelesene ist.
+        lines: linesFromExtraction(extraction).map((l, i) => {
+          const vat = origin?.inputVat?.[i] ?? null
+          return { ...l, laborGuessed: origin?.laborGuessed[i] ?? false, ...(vat !== null && l.amountCents !== null ? { inputVatCents: vat.inputVatCents, inputVatByRate: vat.inputVatByRate } : {}) }
+        }),
       }, { id: newId(), now: new Date().toISOString() })
       if (origin?.source === 'e-rechnung') await retitleCurrentGroup(db, 'Beleg aus der E-Rechnung übernommen')
       if (!record.lines.some((l) => l.costItemId !== null)) {
@@ -4135,7 +4140,7 @@ async function takeEInvoice(req: Request, file: DocumentSource, read: Extract<EI
   const extraction = toExtraction(normalizeAmounts(read.raw))
   await rememberInvoiceDate(file.filename, extraction.invoiceDate)
   const assessment = await rememberAssessment(req, file, extraction, signal, {
-    source: 'e-rechnung', invoiceNumber: read.invoiceNumber, eInvoiceNotes: read.notes, laborGuessed: read.laborGuessed,
+    source: 'e-rechnung', invoiceNumber: read.invoiceNumber, eInvoiceNotes: read.notes, laborGuessed: read.laborGuessed, inputVat: read.inputVat,
   })
   return { extraction, assessment }
 }
