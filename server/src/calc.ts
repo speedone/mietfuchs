@@ -75,7 +75,7 @@ import { gmodgHeating43 } from '../../shared/law/gmodg.ts'
 // rangeOverlapDays: Überlappung zweier Zeiträume in Tagen, eine Stelle mit der Monatsregel.
 import { compareText, largestRemainder } from './apportion.ts'
 import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDays, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
-import { chargedBasis, inputVatAssumedNone, monthWeights, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
+import { chargedBasis, inputVatAssumedNone, monthWeights, prepaymentInvoicedAt, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
 import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
 import { allocateRentPayments, ledgerStartOf, ledgerTenancy, monthCoverage, recordingStart, openingBalance, type AllocationSlice, type MonthCoverage } from './rentAllocation.ts'
@@ -12415,7 +12415,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const balanceVat = prepaid.vatCents + openVatCents - split.outputVatCents
     // Frage 10 je Abrechnung (E27): die Heizvorauszahlung der getrennten Heizkostenabrechnung eigens.
     const invoicedScope = scope === 'heating' ? 'heating' : 'operating'
-    const step = [...(t.prepaymentInvoiced ?? [])].filter((x) => (x.scope === 'heating' ? 'heating' : 'operating') === invoicedScope && x.from <= period.to.slice(0, 7)).sort((a, b) => compareText(a.from, b.from)).at(-1)
+    const step = prepaymentInvoicedAt(t.prepaymentInvoiced, period.to, invoicedScope)
     return {
       ...split,
       prepayment: { grossCents: prepaid.grossCents, netCents: prepaid.grossCents - prepaid.vatCents, vatCents: prepaid.vatCents, invoiced: step?.answer === 'yes', openGrossCents, openVatCents },

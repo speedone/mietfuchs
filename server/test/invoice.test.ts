@@ -117,3 +117,16 @@ test('Steuerfreier Teil: Hinweis auf die Steuerbefreiung auch in den Bemerkungen
   assert.ok(g1.notes.some((n) => n.includes('steuerfrei nach § 4 Nr. 12 UStG')), g1.notes.join(' | '))
   assert.ok(toCii(modelOf(shopOf())).notes.every((n) => !n.includes('§ 4 Nr. 12')), 'ohne steuerfreien Teil kein Satz')
 })
+
+// Durchsicht Recht S1-7, R4: Die Antwort auf Frage 10 für alle Vorauszahlungen gilt auch für die Heizvorauszahlung der
+// getrennten Heizkostenabrechnung, solange es keine eigene Stufe für sie gibt (E27).
+import { prepaymentAnswerAt } from '../src/invoice.ts'
+import type { PrepaymentInvoicedStep } from '../../shared/types.ts'
+test('R4: Frage 10 „alle“ gilt für die Heizung ohne eigene Stufe; eine eigene geht vor', () => {
+  const all: PrepaymentInvoicedStep[] = [{ from: '2024-01', answer: 'yes' }]
+  assert.equal(prepaymentAnswerAt(all, '2025-12-31', 'heating'), 'yes')
+  assert.equal(prepaymentAnswerAt([{ from: '2024-01', answer: 'yes', scope: 'all' }], '2025-12-31', 'heating'), 'yes')
+  assert.equal(prepaymentAnswerAt([...all, { from: '2025-01', answer: 'no', scope: 'heating' }], '2025-12-31', 'heating'), 'no')
+  assert.equal(prepaymentAnswerAt([...all, { from: '2025-01', answer: 'no', scope: 'heating' }], '2025-12-31'), 'yes', 'die Betriebskosten bleiben bei „alle“')
+  assert.equal(prepaymentAnswerAt([{ from: '2025-01', answer: 'no', scope: 'heating' }], '2025-12-31'), null)
+})

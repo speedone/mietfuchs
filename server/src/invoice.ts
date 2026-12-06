@@ -26,7 +26,7 @@ import { en16931Violations, writeCii, type CiiInvoice, type CiiLine, type CiiVat
 import { viewEInvoice } from './eInvoice/index.ts'
 import { largestRemainder, compareText } from '../../shared/apportion.ts'
 import { newCode, nextFreeNumber } from '../../shared/invoiceNumber.ts'
-import { chargeOf, eInvoiceDue, invoicePayableCents, landlordStatusAt, vatStepAt } from '../../shared/vat.ts'
+import { chargeOf, eInvoiceDue, invoicePayableCents, landlordStatusAt, prepaymentInvoicedAt, vatStepAt } from '../../shared/vat.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
 import { isVatInvoice } from '../../shared/letter.ts'
 import { defaultPermanent } from '../../shared/documents.ts'
@@ -91,8 +91,7 @@ const day = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${i
 // Frage 10 im Zeitraum (E27, wie calc.ts `statementCharge`): die letzte Stufe für die Betriebskosten, die bis zum Ende
 // des Zeitraums beginnt.
 export function prepaymentAnswerAt(steps: readonly PrepaymentInvoicedStep[] | undefined, periodEnd: string, scope: 'operating' | 'heating' = 'operating'): PrepaymentInvoicedStep['answer'] | null {
-  const step = [...(steps ?? [])].filter((x) => (x.scope === 'heating' ? 'heating' : 'operating') === scope && x.from <= periodEnd.slice(0, 7)).sort((a, b) => compareText(a.from, b.from)).at(-1)
-  return step?.answer ?? null
+  return prepaymentInvoicedAt(steps, periodEnd, scope)?.answer ?? null
 }
 
 // Anschrift aus einem Freitext (BR-08 bis BR-11): Zeilen getrennt an Komma oder Zeilenumbruch; die Zeile mit fünf

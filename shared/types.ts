@@ -2325,7 +2325,7 @@ export type LandlordVatStatus = 'none' | 'smallBusiness' | 'regular'
 export type LandlordVatStep = { from: string; status: LandlordVatStatus }
 // Ob über die Vorauszahlungen Rechnungen bestehen (§ 14 Abs. 5 Satz 2 UStG, 15.14), ab dem Monat `from`.
 // `scope` (Plan E27): `heating` für die Heizvorauszahlung einer getrennten Heizkostenabrechnung, sonst (fehlt oder `all`)
-// alle Vorauszahlungen. Noch ohne Leser.
+// alle Vorauszahlungen, ohne eigene Stufe `heating` also auch die Heizvorauszahlung (`prepaymentInvoicedAt` in shared/vat.ts).
 export type PrepaymentInvoicedStep = { from: string; answer: 'yes' | 'no' | 'unknown'; scope?: 'all' | 'heating' }
 // Warum ein Monat trotz Angabe steuerfrei bleibt (Tabelle 5.3); jeder Rückfall wird mit Betrag gemeldet. Dazu
 // `option-partial` (Bestätigung nur für einen Teil der Räume, Teiloption erst Stufe 2) und `before-register` (Monat vor
