@@ -4813,13 +4813,27 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Weg d (Heizung PR 5): die Heizvorauszahlungen der Monate dieser Heizperiode. Eine vorläufige
   // Korrektur meldet die Abrechnung, bis die Heizperiode abgeschlossen ist (D2 der achten Fassung);
   // danach steht die Warnung im eingefrorenen Stand, und eine neue Abrechnung gibt es nicht.
+  // Welche Monate der Heizstaffel diese Abrechnung anrechnet (Gemeinsame Stelle A, #316): eine Regel für Vorauszahlung,
+  // Rückstand und Steuer der Vorauszahlung. `owner` ist die getrennt abgerechnete Heizperiode, der der Monat gehört
+  // (`separateOwner`), sonst `null`. `here`: in der Abrechnung des Objekts (und der Teilabrechnung nach Weg b) jeder Monat
+  // ohne getrennte Heizperiode, in der getrennten Heizkostenabrechnung (Weg d) nur ihre eigenen Monate, und nur für eine
+  // Wohnung, die ihre Anlage versorgt. Die Anlage: in Weg d die der Abrechnung, sonst die, die die Wohnung versorgt.
+  const heatingMonthOwner = (t: TenancyWithUnit): (m: string) => { here: boolean, owner: BillingPeriod | null } => {
+    const plant = scope === 'heating' ? snapshot.scope?.plant : plants.find((p) => servesUnit(p, t.unit))
+    const way = plant ? wayOf(plant) : null
+    const served = plant !== undefined && servesUnit(plant, t.unit)
+    return (m) => {
+      const owner = way === null ? null : separateOwner(way, objectRules, m)
+      return { here: scope === 'heating' ? served && owner?.key === period.key : owner === null, owner }
+    }
+  }
   const heatingScopePrepayment = (t: TenancyWithUnit): { cents: number, overridden: boolean, heatingCents: number, note?: string, partial?: PartialMonth[] } => {
     const plant = snapshot.scope?.plant
     // Nur, wen die Anlage versorgt (Durchsicht von #231): Die Heizstaffel einer Wohnung ohne Anschluss
     // an diese Anlage rechnet P an (`prepaymentOf`), sonst stünde sie in beiden Abrechnungen.
     if (!plant || !servesUnit(plant, t.unit)) return { cents: 0, overridden: false, heatingCents: 0 }
-    const way = wayOf(plant)
-    const r = heatingPrepaymentCents(t, plant?.id ?? '', period, (m) => separateOwner(way, objectRules, m)?.key === period.key)
+    const heatingMonths = heatingMonthOwner(t)
+    const r = heatingPrepaymentCents(t, plant.id, period, (m) => heatingMonths(m).here)
     const byPeriod = new Map<string, { label: string, months: string[] }>()
     for (const m of r.elsewhere) {
       const p = periodContaining(objectRules, `${m}-01`)
@@ -4850,8 +4864,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Nur deren getrennte Heizperioden nehmen P Monate der Heizstaffel ab.
     const plant = plants.find((p) => servesUnit(p, t.unit))
     if (!plant) return computePrepaymentCents(t, period)
-    const way = wayOf(plant)
-    const pp = computePrepaymentCents(t, period, { ownerOf: (m) => separateOwner(way, objectRules, m)?.key ?? null })
+    const heatingMonths = heatingMonthOwner(t)
+    const pp = computePrepaymentCents(t, period, { ownerOf: (m) => heatingMonths(m).owner?.key ?? null })
     // Sichtprüfung E42: Die Heizvorauszahlungen von Monaten, die einer getrennt abgerechneten
     // Heizperiode gehören, stehen hier nicht. Ohne Satz las der Mieter „davon Heizvorauszahlung
     // 0,00 €“ und fragte, wo sie geblieben ist.
@@ -4862,7 +4876,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const overrides = (t.heatingPrepaymentOverrides ?? []).filter((o) => o.plantId === plant.id)
     for (const m of periodMonths(period)) {
       if (monthShare(t, m).days === 0) continue
-      const owner = separateOwner(way, objectRules, m)
+      const owner = heatingMonths(m).owner
       if (owner === null) continue
       const override = overrides.find((o) => o.period === owner.key)
       const covered = override !== undefined && (!override.provisional || (override.fromMonth !== null && override.toMonth !== null && m >= override.fromMonth && m <= override.toMonth))
@@ -11731,9 +11745,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (!st.prepaymentOverridden && st.prepaymentCents <= 0) continue
       const t = partTenancies.find((x) => x.id === st.tenancyId)
       if (!t) continue
-      const plant = plants.find((p) => servesUnit(p, t.unit))
-      const way = plant ? wayOf(plant) : null
-      const heatingHere = (m: string): boolean => way === null || separateOwner(way, objectRules, m) === null
+      const heatingMonths = heatingMonthOwner(t)
+      const heatingHere = (m: string): boolean => heatingMonths(m).here
       const own = snapshot.payments.filter((p) => p.tenancyId === t.id)
       // Geführt ab der ersten erfassten Mietzahlung, wie das Mietkonto (rentAllocation.ts, `ledgerStart`).
       const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year)
@@ -12302,13 +12315,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Die Bestandteile, die diese Abrechnung anrechnet: in der des Objekts die NK-Vorauszahlung und die Heizstaffel der
     // Monate, die keiner getrennt abgerechneten Heizperiode gehören; in der getrennten Heizkostenabrechnung (Weg d, S1-6d)
     // nur die Heizstaffel ihrer eigenen Monate (`separateOwner`, dieselbe Regel wie `heatingPrepaymentCents`).
-    const scopePlant = scope === 'heating' ? snapshot.scope?.plant : undefined
-    const plant = scope === 'heating' ? scopePlant : plants.find((p) => servesUnit(p, t.unit))
-    const way = plant ? wayOf(plant) : null
-    const heatingHere = (m: string): boolean => way === null || separateOwner(way, objectRules, m) === null
+    const heatingMonths = heatingMonthOwner(t)
     const components = (m: string): SollComponent[] => {
-      if (scope === 'heating') return scopePlant && way !== null && servesUnit(scopePlant, t.unit) && separateOwner(way, objectRules, m)?.key === period.key ? ['heatingPrepayment'] : []
-      return heatingHere(m) ? ['prepayment', 'heatingPrepayment'] : ['prepayment']
+      const here = heatingMonths(m).here
+      if (scope === 'heating') return here ? ['heatingPrepayment'] : []
+      return here ? ['prepayment', 'heatingPrepayment'] : ['prepayment']
     }
     // Steuer im Soll der Vorauszahlung, je Monat und Bestandteil gerundet (`monthSollWithVat`), nur in Monaten mit Steuer.
     const soll = new Map<string, MonthSollVat>()
