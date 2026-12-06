@@ -129,3 +129,24 @@ test('E-Rechnung: ein berichtigter Betrag übernimmt keine Steuer, eine Steuer v
     s.stop()
   }
 })
+
+// Durchsicht S1-4 (bookingPlan.ts, `known.every`): Kennt nur eine von zwei Zeilen an der Position ihre Steuer (die andere
+// mit berichtigtem Betrag verknüpft), steht an der Position keine Summe aus nur einer Zeile, sondern keine Angabe mit Hinweis.
+test('E-Rechnung: zwei Zeilen, nur eine mit Steuer: keine halbe Summe an der Position', async () => {
+  const s = await startServer()
+  try {
+    await setUp(s, true)
+    const a = await evaluate(s)
+    await book(s, a, [{ idx: 0, action: 'create', fields: fieldsOf(a, 0) }])
+    const target = byAmount(await items(s), 238000)
+    assert.equal(target.inputVatCents, 38000)
+    const preview = await book(s, a, [{ idx: 1, action: 'link', costItemId: target.id, amountCents: 60000 }])
+    const item = (await items(s)).find((c) => c.id === target.id) ?? assert.fail('Position fehlt')
+    assert.equal(item.amountCents, 298000)
+    assert.equal(item.inputVatCents ?? null, null)
+    assert.equal(item.inputVatByRate ?? null, null)
+    assert.ok(preview.notices.some((n) => n.includes('380,00') && n.includes('entfernt')), preview.notices.join(' | '))
+  } finally {
+    s.stop()
+  }
+})
