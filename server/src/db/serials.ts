@@ -35,6 +35,23 @@ export async function raiseSerialCounter(db: Executor, floor: number): Promise<v
   await db.run(sql`INSERT INTO serial_counter (id, next) VALUES (1, ${n}) ON CONFLICT(id) DO UPDATE SET next = excluded.next`)
 }
 
+// Der Schritt, der einem Bestand von vor 0.22 seine Nummern gibt (dataSteps/0124_unterlagen.ts, ab 1).
+export const SERIAL_STEP = '0124_unterlagen'
+
+// Ein eingespielter Stand von vor 0.22 (Integrationsdurchsicht 0.22): Der Datenschritt nummeriert sein Archiv ab 1, die
+// Installation hat aber vielleicht schon Nummern vergeben. Die Nummern des Archivs rücken deshalb um `by` nach oben,
+// samt Zähler; danach hebt `raiseSerialCounter` den Zähler wie bei jedem Einspielen. Von oben nach unten, damit der
+// eindeutige Index nie zwei gleiche sieht; eine frisch migrierte Datenbank ohne Vorgeschichte rückt nicht (`by` 0).
+export async function shiftSerials(db: Executor, by: number): Promise<void> {
+  if (by <= 0) return
+  for (const table of ['documents', 'uploads'] as const) {
+    const key = table === 'documents' ? sql.raw('id') : sql.raw('file')
+    const rows = await db.all<[string, number]>(sql`SELECT ${key}, serial FROM ${sql.raw(table)} WHERE serial IS NOT NULL ORDER BY serial DESC`)
+    for (const [k, serial] of rows) await db.run(sql`UPDATE ${sql.raw(table)} SET serial = ${Number(serial) + by} WHERE ${key} = ${k}`)
+  }
+  await db.run(sql`UPDATE serial_counter SET next = next + ${by} WHERE id = 1`)
+}
+
 // Ist die Nummer schon vergeben (außer an das Dokument `exceptDocument`)?
 export async function serialTaken(db: Executor, serial: number, exceptDocument: string): Promise<boolean> {
   const [row] = await db.all<[number]>(sql`SELECT (SELECT count(*) FROM documents WHERE serial = ${serial} AND id <> ${exceptDocument})
