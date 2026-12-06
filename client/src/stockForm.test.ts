@@ -5,7 +5,7 @@ import { periodKey } from '../../shared/period.ts'
 import type { HeatingStockStatement, StockView } from './types'
 
 const leer: StockView = {
-  row: { stockUnit: null, openingQuantity: null, openingCostCents: null, openingEmissionsKg: null, openingCo2Cents: null, openingInvoicedBefore2023: null, openingAlreadySettled: null, closingQuantity: null, closingMeasuredOn: null },
+  row: { stockUnit: null, openingQuantity: null, openingCostCents: null, openingEmissionsKg: null, openingCo2Cents: null, openingInvoicedBefore2023: null, openingAlreadySettled: null, openingVatCents: null, closingQuantity: null, closingMeasuredOn: null },
   derived: null, closingLockedBy: null, askAlreadySettled: false, defaultAlreadySettled: null, statement: null, frozen: null, problem: 'Für die Bestandsrechnung (Heizperiode 2025) fehlt: die Einheit des Vorrats, der Anfangsbestand und der Endbestand.',
 }
 const BESTAND: HeatingStockStatement = {

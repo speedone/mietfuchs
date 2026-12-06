@@ -312,6 +312,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0130_umsatzsteuer_belegzeilen': 'feed30ff4016333758cff43eb31b53120655cc155458fcbe133cebc4ef72ef17',
   '0131_umsatzsteuer_messdienst': 'c3cc9974ea9f64c4c5ba01df3b497729787d9b50c5ddccf9f875a9ac75d2a021',
   '0132_umsatzsteuer_messdienst_bedingungen': 'f922faaa9824e09299571d2ab014f572b0d1f65d757c1a584f7b15f5b326ac79',
+  '0133_umsatzsteuer_vorrat': 'ac1c7d2a146453a39ab6cbc9097a718d0c88d61e42197eb38c1225c0e766e007',
+  '0134_umsatzsteuer_vorrat_bedingungen': '8ca0ead46e0e8fd2681b0ceb3989d3a03772793f6097f61d8ed77d42f8ca3ce6',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

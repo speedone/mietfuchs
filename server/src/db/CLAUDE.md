@@ -323,6 +323,9 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   `NULL` heißt nicht angegeben), 0132 baut die Tabelle neu für die Bedingung (0 bis zum Einzelbetrag), getrennt wie
   0126/0127. Dass die Steuer nur zu einem Einzelbetrag und nur beim Schlüssel `amounts` steht, prüft das Repository
   (`guardAmountsVat`). Keine Datenanweisung.
+  0133 fügt `heating_periods.opening_vat_cents` an (im Anfangsbestand enthaltene Steuer, S1-6d; `NULL` heißt nicht
+  angegeben), 0134 baut die Tabelle neu für die Bedingung (0 bis zum Wert des Anfangsbestands). Die Steuer einer
+  Lieferung hat keine eigene Spalte: Sie ist die Summe `inputVatCents` ihrer Positionen (snapshot.ts `stockChainsOf`).
   **Das Archiv der ausgestellten Rechnungen** (`issued_invoices`, E8/E9) ist nur anfügbar: issuedInvoices.ts kennt kein
   UPDATE und kein DELETE, eine Berichtigung ist eine neue Zeile der Art `K` mit `corrects` (Bedingung). Ohne
   Fremdschlüssel (eine Rechnung bleibt, auch wenn Mietverhältnis oder Objekt gelöscht werden; eine verschobene Wohnung

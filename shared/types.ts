@@ -3457,6 +3457,8 @@ export type HeatingPeriodData = {
   // der Anfangsbestand mit 0 € und ohne CO₂-Kosten, seine kg zählen für die Einstufung. `null`: keine
   // Antwort; dann gilt „ja“, wenn die Vorperiode Brennstoff dieser Anlage abgerechnet hat.
   openingAlreadySettled: boolean | null
+  // Umsatzsteuer (#316, S1-6d): die im Wert des Anfangsbestands enthaltene Steuer; `null`: nicht angegeben.
+  openingVatCents: number | null
   closingQuantity: number | null
   closingMeasuredOn: string | null
 }
@@ -4058,6 +4060,10 @@ export type StockLayer = {
   emissionsKg: number
   co2Cents: number
   co2Counted: boolean
+  // Umsatzsteuer (#316, Spezifikation 6.5): die im Wert der Schicht enthaltene Steuer, im Verhältnis ihres Werts zur
+  // Lieferung (`layerVat` in server/src/fuelStock.ts). Fehlt das Feld, ist sie nicht bekannt: keine Angabe an den Positionen
+  // der Lieferung oder ein Stand von vor der Steuer. Eine Schicht ohne Wert trägt keine Steuer.
+  vatCents?: number
 }
 
 // Ein bewerteter Bestand, zusammen und je Teil. `co2Cents` zählt nur die berücksichtigten CO₂-Kosten;
@@ -4102,7 +4108,7 @@ export type HeatingStockStatement = {
 // Was die Karte „Vorrat“ zu einer Heizperiode lädt.
 export type StockRow = Pick<
   HeatingPeriodData,
-  'stockUnit' | 'openingQuantity' | 'openingCostCents' | 'openingEmissionsKg' | 'openingCo2Cents' | 'openingInvoicedBefore2023' | 'openingAlreadySettled' | 'closingQuantity' | 'closingMeasuredOn'
+  'stockUnit' | 'openingQuantity' | 'openingCostCents' | 'openingEmissionsKg' | 'openingCo2Cents' | 'openingInvoicedBefore2023' | 'openingAlreadySettled' | 'openingVatCents' | 'closingQuantity' | 'closingMeasuredOn'
 >
 export type StockView = {
   row: StockRow
