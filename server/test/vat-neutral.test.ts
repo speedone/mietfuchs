@@ -4,6 +4,8 @@
 // neu erzeugt, nur bei jedem Umstellen auf `main` in einem Worktree von `main`.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import type { Statement, StatementCharge } from '../../shared/types.ts'
+import { chargeOf } from '../../shared/vat.ts'
 import { neutralProjection, neutralStocks, readNeutralFixture, stripVatPaths } from '../testing/vatNeutral.ts'
 
 const stocks = neutralStocks()
@@ -17,8 +19,23 @@ for (const stock of stocks) {
 }
 
 // Ab S1-6a (`Statement.charge`): costsCents === totalShareCents, balance.grossCents === balanceCents, alle Steuerfelder 0,
-// prepayment.invoiced === false.
-test('vat-neutral: charge entspricht den alten Feldern', { todo: 'ab S1-6a, wenn Statement.charge entsteht' })
+// prepayment.invoiced === false. Ohne Steuerstaffel fehlt `charge`, gelesen wird über `chargeOf`.
+test('vat-neutral: charge entspricht den alten Feldern', () => {
+  let n = 0
+  for (const stock of stocks) {
+    const settlement = neutralProjection(stock).settlement as { statements: (Statement & { charge?: StatementCharge })[] } | undefined
+    for (const st of settlement?.statements ?? []) {
+      assert.equal(st.charge, undefined, `${stock}: ohne Umsatzsteuer kein charge`)
+      const c = chargeOf(st)
+      assert.equal(c.costsCents, st.totalShareCents, stock)
+      assert.equal(c.balance.grossCents, st.balanceCents, stock)
+      assert.deepEqual([c.netCents, c.outputVatCents, c.assignedInputVatCents, c.prepayment.vatCents, c.balance.vatCents, c.byRate.length], [0, 0, 0, 0, 0, 0], stock)
+      assert.equal(c.prepayment.invoiced, false, stock)
+      n++
+    }
+  }
+  assert.ok(n > 10, 'zu wenige Mieter geprüft')
+})
 
 test('vat-neutral: der Vergleich bemerkt eine geänderte Zahl', () => {
   const stock = stocks[0] ?? assert.fail('kein Bestand')

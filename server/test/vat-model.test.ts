@@ -96,7 +96,8 @@ test('Datenmodell: Schnappschuss löst die Staffeln auf (Juni steuerfrei, Juli m
     const snap = snapshotFor(stock, 'objekt-1', period)
     const t = snap.tenancies.find((x) => x.id === tenancy.id) ?? assert.fail('Mietverhältnis fehlt im Schnappschuss')
     const months = t.vatMonths ?? assert.fail('keine Behandlung je Monat')
-    assert.equal(months.length, 12)
+    // Die Monate des Zeitraums und darüber hinaus (S1-5: die Tilgung des Mietkontos läuft über die Jahre).
+    assert.deepEqual(months.slice(0, 12).map((m) => m.month), ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'].map((m) => `2026-${m}`))
     const at = (m: string): MonthVat => months.find((x) => x.month === m) ?? assert.fail(`Monat ${m} fehlt`)
     assert.equal(at('2026-06').taxable, false)
     assert.equal(at('2026-07').taxable, true)

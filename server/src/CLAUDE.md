@@ -568,8 +568,8 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     geteilt, am Ende der Option gilt wieder der alte Betrag; die Stufe der Steuerstaffel bekommt `amountsBasis: 'net'`.
     Nicht umgestellt: `prepaymentOverrides`, und eine Stufe, die über einen Wechsel des Satzes reicht, wird nicht geteilt
     (Satz am Beginn der Stufe). 409 „nichts umzustellen“ ohne passende Stufe, 400 ohne Monat, 404 ohne Mietverhältnis.
-    Abgeschlossene Abrechnungen bleiben eingefroren; bis das Soll die Steuer kennt (S1-5), sieht `deviation` die
-    Nettobeträge als Abweichung. **Nur Monate mit Umsatzsteuer** (Durchsicht S1-4, `conversionContext`: Art der Einheit,
+    Abgeschlossene Abrechnungen bleiben eingefroren; das Soll ist vor und nach dem Umstieg gleich (S1-5), `deviation`
+    zeigt nur die Steuer, die auf die Kosten jetzt hinzukommt (vorher „enthalten“, E21). **Nur Monate mit Umsatzsteuer** (Durchsicht S1-4, `conversionContext`: Art der Einheit,
     Status wie im Schnappschuss, Antwort des Jahres über `vatTreatmentAt`): Umgestellt wird der erste zusammenhängende
     Abschnitt, die Steuerstufe an seinen Grenzen geteilt (danach eine Stufe `gross`, die sich eigens umstellen lässt);
     die Vorschau nennt die übrigen Monate in `skipped` mit Grund (`skippedReason`), ohne einen umstellbaren Monat 409
@@ -577,8 +577,42 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Mietverhältnisse) lehnt ein `amountsBasis 'net'` für einen Monat, den die gespeicherte Staffel nicht netto führt,
     mit 400 ab (`netWithoutConversion` in shared/vatConvert.ts; am Ende der Option nur ihr erster Monat). Der Umstieg
     kennzeichnet seinen Rumpf mit dem Symbol `VAT_CONVERSION`; das Formular übernimmt die Grundlage je Monat aus der
-    gespeicherten Staffel (`keepAmountsBasis`). Ein Test „Umstieg lässt Salden des Mietkontos gleich“ steht als `todo`
-    bis S1-5. Test api-umsatzsteuer-umstieg.test.ts.
+    gespeicherten Staffel (`keepAmountsBasis`, teilt auch das Ende der Option an jeder Grenze, S1-5: ein vorgezogenes und
+    später entferntes Ende legt sonst Steuer auf brutto erfasste Beträge). Test api-umsatzsteuer-umstieg.test.ts.
+  - **Mietkonto mit Umsatzsteuer** (S1-5, Spezifikation 5.4): `monthSoll` liest ohne ausdrückliche Behandlung
+    `vatMonthOf(t, Monat)` aus `vatMonths`; so sind Tilgung, Mietkonto, Rückstand, „Monate als bezahlt“, Kontoauszug und
+    `computePrepaymentCents` brutto samt Steuer, ohne dass ein Aufrufer die Steuer kennt. `snapshotFor` löst `vatMonths`
+    über den Zeitraum hinaus auf (ab der ersten Stufe, nie vor dem Beginn, bis Dezember des Jahres nach der letzten
+    Änderung, nie über das Ende); danach gilt die letzte Behandlung. `RentMonth`/`RentLedgerRow` tragen nur mit
+    Steuerstaffel `sollVatCents` und `paidVatCents` (`vatInPaid`, Datum bis 31.12.). Nicht umgestellt: die
+    Heizvorauszahlung einer getrennten Heizkostenabrechnung (Weg d), Kaution, Netto-Vorschläge im Kontoauszug,
+    Sammelüberweisung (Stufe 2). Tests invariant-mietkonto-ust.test.ts (I6), client mietkontoUmsatzsteuer.test.tsx.
+  - **Abrechnung mit Umsatzsteuer** (S1-6a.1, Spezifikation 6.1 Nr. 2 bis 5): Zeilen der Mieter tragen `inputVatCents`
+    (`distributeWithinShares`, nicht bei Überträgen aus einer anderen Heizperiode). Je Mieter mit `vatMonths` setzt die
+    Abrechnung `Statement.charge` (`statementCharge` in calc.ts: `splitCharge` über `monthWeights`; Vorauszahlung nur das
+    Vereinnahmte aus der Tilgung, Steuer darin aus `vatInPaid` je Monat und Bestandteil, bei „zuzüglich“ wie bei
+    „enthalten“, also gleich Σ `paidVatCents` des Mietkontos (Durchsicht Geld S1-5, S1; C6 383,16 statt einmal im Jahr
+    herausgerechnet 383,19); Jahreskorrektur gilt als vereinnahmt mit Steuer im Verhältnis des Solls; `invoiced` aus
+    `prepaymentInvoiced`), und `balanceCents = prepaymentCents − charge.costsCents`. Ohne Steuerstaffel fehlt `charge`
+    (Leser nehmen `chargeOf`). **Mietkonto nicht geführt** (keine Mietzahlung des Objekts im Jahr, `ledgerInUse` wie
+    beim Rückstandshinweis): Die Vorauszahlung laut Staffel gilt als vereinnahmt, Steuer aus dem Soll, nichts offen; mit
+    Rechnung über die Vorauszahlungen sagt das `vat.prepayment-assumed` (Auskunft, beziffert, Gegenstand Mietkonto;
+    Durchsicht Geld S1-5, S4); führt
+    das Objekt das Mietkonto, ist ein Mieter ohne Buchung ganz offen. Hinweise am Mietverhältnis, wenn Steuer herausgerechnet
+    wird (beziffert, Durchsicht Geld S1-5, S3): `vat.not-agreed` bei bewusst „enthalten“ (Auskunft in `INFORMATIONAL`,
+    färbt nicht), `vat.on-top-unknown` bei „Weiß ich nicht“ und `vat.staffel-convert` bei „zuzüglich“ mit Beträgen noch
+    brutto (beide färben; derselbe Code wie die Zeile im Cockpit, Spezifikation 6.6); gilt im Zeitraum mehr als einer,
+    steht der, der eine Handlung verlangt. Dazu `vat.prepayment-unpaid` (nur mit Rechnung über die Vorauszahlungen und
+    offenem Soll, Gegenstand Mietkonto). Alle entstehen nach `charge`, `warnings` wird danach neu gebildet. **Vorschlag in Staffelart** (Stelle 13): `Statement.prepaymentBasis` im Monat nach dem Zeitraum,
+    nur mit `charge`: `'net'` nur, wenn der Monat steuerpflichtig ist, die Steuer hinzukommt (`onTop 'yes'`) und
+    `amountsBasisAt` netto sagt (Durchsicht Geld S1-5, S2: eine Stufe am Ende der Option erbt `'net'`, der Vorschlag ist
+    dann brutto 209,00 statt 192,00); bei `'net'` rechnet der Vorschlag je Zeile ohne `inputVatCents`. Das
+    Anschreiben trägt `adjustment.basis` (im eingefrorenen Auszug `letters.*.adjustment.basis`, gelesen von
+    `frozenStepLetters`). Die Übernahme in die Staffel schreibt den Betrag wie bisher, **sperrt aber bei einem Mieter mit
+    Steuerstaffel**, wenn `basis` (ohne Angabe brutto) nicht der Art der Staffel im Monat der Stufe entspricht
+    (`chargedBasisAt` in shared/vatConvert.ts: netto nur bei „zuzüglich“, netto erfasst und nicht am Ende der Option; Durchsicht Geld S1-5, M1): brutto 209,00 in eine netto geführte Staffel ergäbe ein Soll von 248,71.
+    Umgerechnet wird nicht, der Vermieter trägt die Stufe selbst ein. Noch nicht: Druck „zuzüglich Umsatzsteuer“ am Betrag (S1-6b), Heizvorauszahlung nach Weg d (S1-6d). Tests vat-golden.test.ts,
+    invariant-vat.test.ts, prepayment-steps.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still
