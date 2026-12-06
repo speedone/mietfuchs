@@ -592,9 +592,11 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
   - **Abrechnung mit Umsatzsteuer** (S1-6a.1, Spezifikation 6.1 Nr. 2 bis 5): Zeilen der Mieter tragen `inputVatCents`
     (`distributeWithinShares`, nicht bei Überträgen aus einer anderen Heizperiode). Je Mieter mit `vatMonths` setzt die
     Abrechnung `Statement.charge` (`statementCharge` in calc.ts: `splitCharge` über `monthWeights`; Vorauszahlung nur das
-    Vereinnahmte aus der Tilgung, Steuer darin aus `vatInPaid` je Monat und Bestandteil, bei „zuzüglich“ wie bei
-    „enthalten“, also gleich Σ `paidVatCents` des Mietkontos (Durchsicht Geld S1-5, S1; C6 383,16 statt einmal im Jahr
-    herausgerechnet 383,19); Jahreskorrektur gilt als vereinnahmt mit Steuer im Verhältnis des Solls; `invoiced` aus
+    Vereinnahmte aus der Tilgung, Steuer darin je Teil über `sliceVatsOf` wie im Mietkonto (Soll als Forderung,
+    `claimSollWithVat`), bei „zuzüglich“ wie bei „enthalten“, also gleich Σ `paidVatCents` des Mietkontos (Durchsicht Geld
+    S1-5, S1; C6 383,16 statt einmal im Jahr herausgerechnet 383,19; Invariante I6b in invariant-vorauszahlung-ust.test.ts).
+    Tilgung, Stichtag und angerechnete Bestandteile teilen `charge` und `prepayment.arrears` (`prepaymentReceipts`), welche
+    Monate der Heizstaffel eine Abrechnung anrechnet, sagt eine Stelle (`heatingMonthOwner`); Jahreskorrektur gilt als vereinnahmt mit Steuer im Verhältnis des Solls; `invoiced` aus
     `prepaymentInvoiced`), und `balanceCents = prepaymentCents − charge.costsCents`. Ohne Steuerstaffel fehlt `charge`
     (Leser nehmen `chargeOf`). **Mietkonto nicht geführt** (keine Mietzahlung des Objekts im Jahr, `ledgerInUse` wie
     beim Rückstandshinweis): Die Vorauszahlung laut Staffel gilt als vereinnahmt, Steuer aus dem Soll, nichts offen; mit

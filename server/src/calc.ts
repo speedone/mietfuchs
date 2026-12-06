@@ -12330,15 +12330,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // nur die Heizstaffel ihrer eigenen Monate (`separateOwner`, dieselbe Regel wie `heatingPrepaymentCents`).
     const receipts = prepaymentReceipts(t)
     const components = receipts.components
-    // Steuer im Soll der Vorauszahlung, je Monat und Bestandteil gerundet (`monthSollWithVat`), nur in Monaten mit Steuer.
-    const soll = new Map<string, MonthSollVat>()
+    // Steuer im Soll der Vorauszahlung, je Monat und Bestandteil gerundet, nur in Monaten mit Steuer: das Soll als Forderung
+    // wie im Mietkonto (`claimSollWithVat`, ein negatives Soll ist keine).
+    const sollOf = claimSollWithVat(t)
     const taxed = (m: string): boolean => { const v = vatMonthOf(t, m); return v !== null && v.taxable && v.rate !== 0 }
     let sollVat = 0
     for (const m of periodMonths(period)) {
-      const sv = monthSollWithVat(t, m, vatMonthOf(t, m))
-      soll.set(m, sv)
       if (!taxed(m)) continue
-      for (const c of components(m)) sollVat += sv.gross[c] > 0 ? sv.vat[c] : 0
+      for (const c of components(m)) sollVat += sollOf(m).vat[c]
     }
     // Wer im Jahr keine Mietzahlung des Objekts erfasst, führt das Mietkonto nicht (`ledgerInUse`, dieselbe Regel wie
     // `prepayment.unpaid`): Dann gilt die Vorauszahlung laut Staffel als vereinnahmt, mit der Steuer des Solls, ohne
@@ -12353,9 +12352,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const inPeriod = new Set(periodMonths(period))
       const slices = receipts.slices.filter((x): x is AllocationSlice & { month: string } =>
         x.month !== null && inPeriod.has(x.month) && x.paidOn <= until && (components(x.month) as string[]).includes(x.component))
-      for (const x of vatInPaid(slices, soll)) {
+      // Die Steuer je Teil wie im Mietkonto (`sliceVatsOf` über alle Teile der Tilgung, kumulativ je Monat und Bestandteil).
+      const vats = sliceVatsOf(t, receipts.slices)
+      for (const x of slices) {
         paidGross += x.cents
-        if (x.month !== null && taxed(x.month)) paidVat += x.vatCents
+        if (taxed(x.month)) paidVat += vats.get(x) ?? 0
       }
     }
     let prepaid: { grossCents: number, vatCents: number }
@@ -12364,7 +12365,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     } else if (st.prepaymentOverridden) {
       // K1 der Durchsicht Geld S1-5: Brutto nur über die Bestandteile dieser Abrechnung, wie die Steuer im Soll; bei Weg d
       // zählte sonst die Heizstaffel der getrennt abgerechneten Monate im Brutto mit, nicht aber in der Steuer.
-      const total = [...soll.entries()].reduce((a, [m, sv]) => a + components(m).reduce((b, c) => b + Math.max(0, sv.gross[c]), 0), 0)
+      const total = periodMonths(period).reduce((a, m) => a + components(m).reduce((b, c) => b + sollOf(m).gross[c], 0), 0)
       prepaid = { grossCents: st.prepaymentCents, vatCents: total > 0 ? roundVat((st.prepaymentCents * sollVat) / total) : 0 }
     } else {
       const gross = Math.min(paidGross, st.prepaymentCents)
