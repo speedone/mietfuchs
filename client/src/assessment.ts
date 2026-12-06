@@ -54,6 +54,15 @@ export function initialRow(line: AssessmentLine): RowDraft {
 export const initialRows = (v: AssessmentView): Record<number, RowDraft> =>
   Object.fromEntries(v.lines.map((l) => [l.idx, initialRow(l)]))
 
+// Die enthaltene Umsatzsteuer einer Zeile aus der E-Rechnung (#316), als Satz unter dem Betrag der kompakten Maske. Nur
+// im Objekt mit einem Mieter mit Umsatzsteuer (`inputVatApplies`, derselbe Maßstab, nach dem der Server sie bucht) und
+// nur zum gelesenen Betrag: Wer ihn berichtigt, bucht die Position ohne Steuer (bookingPlan.ts).
+export function lineVatNote(v: Pick<AssessmentView, 'inputVatApplies'>, line: AssessmentLine, row: RowDraft): string | null {
+  if (v.inputVatApplies !== true || line.inputVatCents == null || line.amountCents === null) return null
+  if (cents(row.amount) !== line.amountCents) return `Umsatzsteuer der E-Rechnung gilt nur für ${fmtEuro(line.amountCents)}; tragen Sie sie im Formular der Position ein.`
+  return `darin ${fmtEuro(line.inputVatCents)} Umsatzsteuer (E-Rechnung)`
+}
+
 export function fieldsOf(row: RowDraft): LineFields {
   return {
     description: row.description,

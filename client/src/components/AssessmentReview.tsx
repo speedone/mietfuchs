@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AssessmentView, BookingPreview, EquipmentKind, MeterType, Unit } from '../types'
 import { errorText, fmtEuro } from '../api'
 import {
-  ampelNote, bookDecisions, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, type RowAction, type RowDraft,
+  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, type RowAction, type RowDraft,
 } from '../assessment'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import AiKeyCell from './AiKeyCell'
@@ -333,7 +333,10 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                       {line.state !== 'dismissed' && <option value="dismiss">Verwerfen</option>}
                     </select>
                   </td>
-                  <td className="num" data-label="Betrag €"><input aria-label="Betrag €" value={row.amount} onChange={(e) => patch(line.idx, { amount: e.target.value })} className="input-num" /></td>
+                  <td className="num" data-label="Betrag €">
+                    <input aria-label="Betrag €" value={row.amount} onChange={(e) => patch(line.idx, { amount: e.target.value })} className="input-num" />
+                    {lineVatNote(a, line, row) !== null && <small className="muted">{lineVatNote(a, line, row)}</small>}
+                  </td>
                 </tr>
                 <tr>
                   <td data-label="Beschreibung">

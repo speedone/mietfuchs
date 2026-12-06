@@ -2,9 +2,9 @@ import { parsePeriodKey } from '../../shared/period.ts'
 // Cockpit-Prüfungen (#142): Nicht umlagefähige Positionen werden nie verteilt; ihr gespeicherter
 // Schlüssel darf deshalb weder Ablesungen verlangen noch die Verteilbasis prüfen lassen.
 import { calendarPeriod } from '../../shared/period.ts'
-import { expect, test } from 'vitest'
+import { describe, expect, it, test } from 'vitest'
 import type { CostItem, Notice, Unit } from './types'
-import { afterCloseChecks, openClaimsOf, type OpenClaim, participatingUnits, cockpitSubtitle, itemsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, landlordCheck } from './cockpitChecks'
+import { afterCloseChecks, openClaimsOf, type OpenClaim, participatingUnits, cockpitSubtitle, itemsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, landlordCheck, vatOptionUnconfirmed } from './cockpitChecks'
 
 const item = (category: string, patch: Partial<CostItem>): CostItem => ({
   id: category, propertyId: 'p', period: calendarPeriod(2025), category, description: category, amountCents: 100, key: 'area', ...patch,
@@ -300,4 +300,27 @@ test('#790 vierte Durchsicht S3: was sich mit dem Rückstand im Mietkonto ausgle
   const text = (c: OpenClaim) => afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [c] })[0]?.detail.replace(/[  ]/g, ' ')
   expect(text(claim({ dueCents: 20000, laterCents: 10000, openCents: -10000, offsetCents: 10000 }))).toBe('Anna Becker (Abrechnung 2025): nachgezahlte Vorauszahlungen 100,00 € gleichen sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.')
   expect(text(claim({ dueCents: 20000, laterCents: 10000, openCents: -10000, offsetCents: 4000 }))).toBe('Anna Becker (Abrechnung 2025): nachgezahlte Vorauszahlungen 60,00 € noch nicht ausgezahlt. Erfassen Sie sie im Mietkonto als Zahlung der Art „Abrechnung“, sobald sie fließen. Anna Becker (Abrechnung 2025): nachgezahlte Vorauszahlungen 40,00 € gleichen sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.')
+})
+
+describe('vatOptionUnconfirmed (#316, vat.option-unconfirmed)', () => {
+  const opted = { from: '2026-07', treatment: 'opted' as const, onTop: 'yes' as const, amountsBasis: 'net' as const, optedAreaM2: null, endReason: null, consentOn: null }
+  it('nennt eine Option ohne Bestätigung im neuen Jahr', () => {
+    const t = { id: 't', tenantName: 'Bäckerei Korn', end: null, vat: [opted], vatConfirmations: [{ year: 2026, answer: 'yes' as const, areaM2: null, confirmedOn: '2026-07-01' }] }
+    const check = vatOptionUnconfirmed([t], '2027-01-10')
+    expect(check?.level).toBe('gelb')
+    expect(check?.detail).toMatch(/Bäckerei Korn/)
+    expect(check?.detail).toMatch(/§ 9 Abs\. 2 UStG/)
+    expect(vatOptionUnconfirmed([t], '2026-12-31')).toBeNull()
+  })
+  it('ohne Option, nach dem Ende und nach einer Stufe ohne Steuer keine Zeile', () => {
+    expect(vatOptionUnconfirmed([{ id: 't', tenantName: 'A', end: null }], '2027-01-10')).toBeNull()
+    expect(vatOptionUnconfirmed([{ id: 't', tenantName: 'A', end: '2026-12-31', vat: [opted] }], '2027-01-10')).toBeNull()
+    expect(vatOptionUnconfirmed([{ id: 't', tenantName: 'A', end: null, vat: [opted, { ...opted, from: '2027-01', treatment: 'exempt', onTop: 'no' }] }], '2027-01-10')).toBeNull()
+  })
+  it('Antwort „Nein oder weiß nicht“ für das Jahr ist eine Antwort: kein Hinweis (Durchsicht S1-4)', () => {
+    const t = { id: 't', tenantName: 'A', end: null, vat: [opted], vatConfirmations: [{ year: 2027, answer: 'no' as const, areaM2: null, confirmedOn: '2027-01-05' }] }
+    expect(vatOptionUnconfirmed([t], '2027-01-10')).toBeNull()
+    // Eine Antwort des Vorjahres zählt im neuen Jahr nicht.
+    expect(vatOptionUnconfirmed([t], '2028-01-10')?.tenancyIds).toEqual(['t'])
+  })
 })

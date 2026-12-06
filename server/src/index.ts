@@ -47,6 +47,7 @@ import { sentAtProblem, sentAtProblemText } from '../../shared/sentAt.ts'
 import { hasOwnRhythm, heatingChoices, plantRules, separateHeatingPlant, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { extractFromFile, classifyDocType, extractMeterReading, toExtraction, type AskProgressEvent, type AskStats } from './extract.ts'
 import { isEInvoiceDocument, readEInvoice, viewEInvoice, type EInvoiceResult } from './eInvoice/index.ts'
+import type { PositionInputVat } from './eInvoice/toRaw.ts'
 import { normalizeAmounts } from './invoiceAmounts.ts'
 import { extractFuelInvoice, extractServiceStatement } from './extractHeating.ts'
 import { listOllamaModels, findOllama, defaultCandidates, pullOllamaModel } from './ai/ollama.ts'
@@ -66,7 +67,7 @@ import { changeoverWithoutDatabase, replaceFile, runChangeover, type ChangeoverR
 import { acknowledgeNotice, clearNotice, NOTICE_NAME, noticeKey, readNotice, recordNotice, type MigrationNotice } from './db/migrationNotice.ts'
 import { connect, loadMigrations, type Database, type Executor } from './db/client.ts'
 import { databaseProblem } from './db/errors.ts'
-import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
+import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { saveTakenStep, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter } from './db/letters.ts'
 import { adjustedCents, adjustFromFor, adjustmentDefault, DEFAULT_LETTER_TEXTS, isMonthKey, lettersOf, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
@@ -77,7 +78,7 @@ import {
   closeHeatingSettlement, findClosedHeatingSettlement, heatingSettlementHistory, reopenHeatingSettlement, separateHeatingSettlements, separateHeatingSettlementsOf, setHeatingSentAt,
 } from './db/heatingSettlements.ts'
 import {
-  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
+  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit, setCostItemsInputVat, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
   findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
   TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, type CollectionName,
 } from './db/repository.ts'
@@ -109,7 +110,10 @@ import { planTaxDocuments, takesUnassignedDocuments } from './taxDocuments.ts'
 import { raiseSerialCounter, serialFloor } from './db/serials.ts'
 import { planArchiveZip, viewOf, type ArchiveView } from './archiveZip.ts'
 import type { ArchiveInput } from '../../shared/archiveTree.ts'
-import { clearLockedPending, keepLocked, keepLockedPending, keptLockedNote, type LockedRow, lockedRows, readLockedPending } from './retention.ts'
+import { readLandlordVatSteps, readTaxIdentifier, VAT_CONVERSION, VatDataError } from './db/vatData.ts'
+import { conversionContext, planConversion, skippedReason, type ConvertPlan } from '../../shared/vatConvert.ts'
+import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
+import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
 import { DutySettingError, lastDoneOfBody, listDutySettings, recordLastDone, saveDutySetting } from './db/dutySettings.ts'
 import { isEquipmentKind } from '../../shared/equipment.ts'
@@ -617,6 +621,16 @@ app.put('/api/settings', async (req, res) => {
         if (accepted.value === null) delete next.openWith
         else next.openWith = accepted.value
       }
+      // Umsatzsteuer (#316): Status ab Tag, Steuernummer und USt-IdNr. geprüft; ein Wechsel des Status, der
+      // Mietverhältnisse mit Umsatzsteuer berührt, fragt mit Liste nach (`confirmVatStatus`).
+      if (Object.hasOwn(changes, 'vatStatus')) {
+        const vatSteps = readLandlordVatSteps(changes.vatStatus) ?? []
+        await requireSettingsStatusConfirmed(db, stored.vatStatus ?? [], vatSteps, body.confirmVatStatus === true)
+        changes.vatStatus = vatSteps
+      }
+      delete changes.confirmVatStatus
+      if (Object.hasOwn(changes, 'taxNumber')) changes.taxNumber = readTaxIdentifier(changes.taxNumber, 'Die Steuernummer')
+      if (Object.hasOwn(changes, 'vatId')) changes.vatId = readTaxIdentifier(changes.vatId, 'Die USt-IdNr.')
       // `changes` trägt alles, was nicht KI ist. Unbekannte Schlüssel kommen hier zwar noch mit,
       // finden in den Spalten aber keinen Ort mehr und sind nach dem Zurücklesen verschwunden (#60).
       Object.assign(next, changes)
@@ -628,6 +642,7 @@ app.put('/api/settings', async (req, res) => {
     })
   } catch (err) {
     if (err instanceof StaleRecordError) return res.status(409).json({ error: err.message, stale: true, current: err.current })
+    if (err instanceof VatDataError) return res.status(err.status).json({ error: err.message, ...(err.details ?? {}) })
     return res.status(statusOf(err)).json({ error: messageOf(err) })
   }
   await refreshSettings()
@@ -815,6 +830,20 @@ async function periodOf(db: Database, req: Request, propertyId: string): Promise
 // Eine kalte Rechnung über zwei Abrechnungszeiträume (#208, Entwurf 3.4): erst die Vorschau mit
 // den Beträgen je Zeitraum, dann das Speichern aller Teile in einer Transaktion. Begründung in
 // serviceSplit.ts und db/repository.ts.
+// Umsatzsteuer nachtragen (#316, Plan S1-4.3): enthaltene Steuer vieler Positionen in einem Schritt, eine Gruppe im Verlauf.
+// PUT statt PATCH wie im Plan: Alle schreibenden Routen sind POST, PUT oder DELETE, und darauf verlassen sich die Wächter
+// des Verlaufs (journal-routes.test.ts).
+app.put('/api/cost-items/input-vat', async (req, res) => {
+  res.json(await writeData(async (db) => {
+    const body = bodyObject(req)
+    const rows = Array.isArray(body.items) ? body.items : []
+    for (const row of rows) {
+      const id = typeof row === 'object' && row !== null ? Reflect.get(row, 'id') : undefined
+      if (typeof id === 'string') await requireInProperty(db, req, 'costItems', id)
+    }
+    return setCostItemsInputVat(db, body)
+  }))
+})
 app.post('/api/costItems/split/preview', async (req, res) => {
   res.json(await readData(async (db) => ({ parts: await previewCostItemSplit(db, await propertyOf(db, req, true), bodyObject(req), null) })))
 })
@@ -1005,6 +1034,8 @@ for (const coll of COLLECTIONS) {
       const withProperty = ROOTS.includes(coll) ? { ...body, propertyId: await propertyOf(db, req, true) } : body
       return coll === 'readings' ? createReading(db, newId(), withProperty) : createEntity(db, coll, newId(), withProperty)
     }))
+    // Eine Option kann den Status des Vermieters gesetzt haben (#316, E6).
+    if (coll === 'tenancies') await refreshSettings()
   })
   app.put(`/api/${coll}/:id`, async (req, res) => {
     const item = await writeData(async (db) => {
@@ -1018,6 +1049,7 @@ for (const coll of COLLECTIONS) {
       return updateEntity(db, coll, req.params.id, bodyObject(req))
     })
     if (!item) return res.status(404).json({ error: GONE[coll] })
+    if (coll === 'tenancies') await refreshSettings()
     res.json(item)
   })
   app.delete(`/api/${coll}/:id`, async (req, res) => {
@@ -1064,6 +1096,49 @@ app.get('/api/tenancies/:id/dependents', async (req, res) => {
 
 // Der Mieterwechsel in einem Schritt (#150): altes Mietverhältnis beenden, Zwischenablesungen,
 // Nachmieter, alles in einer Transaktion. Begründung und Prüfungen in db/repository.ts.
+// Umstieg brutto erfasster Staffeln (#316, Plan S1-4.4, Spezifikation 15.11, shared/vatConvert.ts): GET zeigt je Stufe
+// brutto, netto, Steuer und die Abweichung der Rundung; PUT stellt die Stufen ab dem Monat der Option auf netto und die
+// Steuerstufe auf `amountsBasis 'net'`, in einer Gruppe des Verlaufs (Rücksprung stellt beides zurück). Stellt eine
+// Stufe nichts um (kein Zuschlag, schon netto), 409.
+const NOTHING_TO_CONVERT = 'Ab diesem Monat ist nichts umzustellen: Die Umsatzsteuer kommt dort nicht hinzu, oder die Beträge sind schon netto erfasst. Bitte laden Sie die Seite neu.'
+const TENANCY_GONE = 'Dieses Mietverhältnis gibt es nicht (mehr). Bitte laden Sie die Seite neu.'
+function convertMonthOf(v: unknown): string {
+  if (typeof v !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(v)) throw new RouteProblem(400, 'Der Monat des Umstiegs fehlt oder ist kein Monat (JJJJ-MM). Bitte laden Sie die Seite neu.')
+  return v
+}
+async function conversionOf(db: Database, req: Request, id: string, month: unknown): Promise<{ tenancy: Tenancy; plan: ConvertPlan } | undefined> {
+  const from = convertMonthOf(month)
+  await requireInProperty(db, req, 'tenancies', id)
+  const tenancy = await findEntity(db, 'tenancies', id)
+  if (!tenancy || !('tenantName' in tenancy)) return undefined
+  const units = await readUnits(db)
+  const unit = units.find((u) => u.id === tenancy.unitId)
+  const parent = unit?.parentUnitId ? units.find((u) => u.id === unit.parentUnitId) : undefined
+  const property = unit === undefined ? undefined : (await readProperties(db)).find((p) => p.id === unit.propertyId)
+  const statusSteps = property?.ownVatEntity === true ? property.vatStatus : await readLandlordVatStatus(db)
+  const plan = planConversion(tenancy, from, conversionContext(tenancy, unit, parent, statusSteps))
+  if (plan === null) throw new RouteProblem(409, NOTHING_TO_CONVERT)
+  if ('refused' in plan) {
+    const reasons = [...new Set(plan.skipped.map((r) => skippedReason(r.reason)))].join('; ')
+    throw new RouteProblem(409, `Ab diesem Monat ist nichts umzustellen: In keinem Monat dieser Stufe berechnet Mietfuchs Umsatzsteuer, denn ${reasons}. Geändert wurde nichts.`)
+  }
+  return { tenancy, plan }
+}
+app.get('/api/tenancies/:id/vat-convert', async (req, res) => {
+  const found = await readData(async (db) => conversionOf(db, req, req.params.id, req.query.from))
+  if (!found) return res.status(404).json({ error: TENANCY_GONE })
+  res.json({ from: found.plan.from, until: found.plan.until, rows: found.plan.rows, skipped: found.plan.skipped })
+})
+app.put('/api/tenancies/:id/vat-convert', async (req, res) => {
+  const item = await writeData(async (db) => {
+    const found = await conversionOf(db, req, req.params.id, bodyObject(req).from)
+    return found ? updateEntity(db, 'tenancies', found.tenancy.id, { ...found.plan.patch, [VAT_CONVERSION]: true }) : undefined
+  })
+  if (!item) return res.status(404).json({ error: TENANCY_GONE })
+  await refreshSettings()
+  res.json(item)
+})
+
 app.post('/api/tenancies/:id/change', async (req, res) => {
   const result = await writeData(async (db) => changeTenant(db, await propertyOf(db, req), req.params.id, bodyObject(req), newId))
   if (!result) return res.status(404).json({ error: 'Dieses Mietverhältnis gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
@@ -3992,7 +4067,7 @@ const ASSESSMENT_DELAY_MS = Math.max(0, Number(process.env.NKA_TEST_ASSESSMENT_D
 // `origin` (#189): Herkunft E-Rechnung mit Rechnungsnummer, Notizen und je Zeile, ob der Lohnanteil nur vorgeschlagen ist.
 // Eine abgelehnte E-Rechnung, die danach die KI ausgewertet hat, trägt den Grund als Notiz (`source: 'ki'`): Die Zeilen sind
 // rot, und eine Abschlagsrechnung lässt sich nicht ungesehen neben der Schlussrechnung buchen.
-type AssessmentOrigin = { source: 'e-rechnung' | 'ki', invoiceNumber: string | null, eInvoiceNotes: string[], laborGuessed: boolean[] }
+type AssessmentOrigin = { source: 'e-rechnung' | 'ki', invoiceNumber: string | null, eInvoiceNotes: string[], laborGuessed: boolean[], inputVat?: PositionInputVat[] }
 const refusedOrigin = (e: EInvoiceResult | null): AssessmentOrigin | undefined =>
   (e?.kind === 'refused' ? { source: 'ki', invoiceNumber: null, eInvoiceNotes: [e.reason], laborGuessed: [] } : undefined)
 async function rememberAssessment(req: Request, file: DocumentSource, extraction: Extraction, signal: AbortSignal, origin?: AssessmentOrigin): Promise<AssessmentView | null> {
@@ -4045,7 +4120,11 @@ async function rememberAssessment(req: Request, file: DocumentSource, extraction
         amountsAdjusted: extraction.amountsAdjusted ?? null,
         laborFromTotal: extraction.laborFromTotal === true,
         ...(origin ? { source: origin.source, invoiceNumber: origin.invoiceNumber, eInvoiceNotes: origin.eInvoiceNotes } : {}),
-        lines: linesFromExtraction(extraction).map((l, i) => ({ ...l, laborGuessed: origin?.laborGuessed[i] ?? false })),
+        // Die enthaltene Umsatzsteuer je Zeile aus der E-Rechnung (#316), nur wenn der Betrag der Zeile der gelesene ist.
+        lines: linesFromExtraction(extraction).map((l, i) => {
+          const vat = origin?.inputVat?.[i] ?? null
+          return { ...l, laborGuessed: origin?.laborGuessed[i] ?? false, ...(vat !== null && l.amountCents !== null ? { inputVatCents: vat.inputVatCents, inputVatByRate: vat.inputVatByRate } : {}) }
+        }),
       }, { id: newId(), now: new Date().toISOString() })
       if (origin?.source === 'e-rechnung') await retitleCurrentGroup(db, 'Beleg aus der E-Rechnung übernommen')
       if (!record.lines.some((l) => l.costItemId !== null)) {
@@ -4105,7 +4184,7 @@ async function takeEInvoice(req: Request, file: DocumentSource, read: Extract<EI
   const extraction = toExtraction(normalizeAmounts(read.raw))
   await rememberInvoiceDate(file.filename, extraction.invoiceDate)
   const assessment = await rememberAssessment(req, file, extraction, signal, {
-    source: 'e-rechnung', invoiceNumber: read.invoiceNumber, eInvoiceNotes: read.notes, laborGuessed: read.laborGuessed,
+    source: 'e-rechnung', invoiceNumber: read.invoiceNumber, eInvoiceNotes: read.notes, laborGuessed: read.laborGuessed, inputVat: read.inputVat,
   })
   return { extraction, assessment }
 }
@@ -5104,24 +5183,24 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
 // Gelesen und zugleich als Datei abgelegt (`keepLockedPending`, Gegenprüfung S-A): Lässt sich der eingespielte Stand
 // nicht gleich öffnen, übernimmt der nächste Start sie (`keepLockedAtStart`). Lässt sich die Datei nicht schreiben,
 // wird nicht eingespielt.
-async function lockedNow(): Promise<LockedRow[]> {
-  let now: LockedRow[] = []
+async function lockedNow(): Promise<LockedRows> {
+  let now: LockedRows = NO_LOCKED_ROWS
   try {
     const current = stockDatabase()
-    now = current ? await current.read((db) => lockedRows(db, today())) : []
+    now = current ? await current.read((db) => lockedRows(db, today())) : NO_LOCKED_ROWS
   } catch (err) {
     console.error(`Gesperrte Dokumente ließen sich vor dem Einspielen nicht lesen: ${messageOf(err)}`)
   }
   return keepLockedPending(DATA_DIR, now)
 }
-async function keepLockedAfter(locked: readonly LockedRow[]): Promise<string[]> {
-  if (locked.length === 0) return []
+async function keepLockedAfter(locked: LockedRows): Promise<string[]> {
+  if (lockedCount(locked) === 0) return []
   try {
     const restored = database
     if (!restored) return []
-    const kept = await restored.write((db) => keepLocked(db, locked))
+    const kept = await restored.write((db) => keepLockedRows(db, locked))
     clearLockedPending(DATA_DIR)
-    return kept > 0 ? [keptLockedNote(kept)] : []
+    return keptNotes(kept)
   } catch (err) {
     return [`Dokumente in der Aufbewahrungsfrist ließen sich nach dem Einspielen nicht übernehmen: ${messageOf(err)}`]
   }
@@ -6642,6 +6721,8 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   // Dokumentenablage (#802): Löschen in der weichen Aufbewahrung fragt nach (`retained`).
   if (err instanceof DocumentError) return res.status(err.status).json({ error: err.message, ...(err.retained ? { retained: true } : {}) })
   if (err instanceof FolderError) return res.status(err.status).json({ error: err.message, ...(err.subjectChange ? { subjectChange: err.subjectChange } : {}) })
+  // Umsatzsteuer (#316): bei einer Rückfrage mit Liste (E6).
+  if (err instanceof VatDataError) return res.status(err.status).json({ error: err.message, ...(err.details ?? {}) })
   if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
   if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {

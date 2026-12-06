@@ -4,7 +4,8 @@
 // - `none`: keine E-Rechnung (oder kein XML). Der Beleg geht den bisherigen Weg.
 // - `refused`: eine E-Rechnung, die nicht übernommen wird; der Satz sagt warum. Bisheriger Weg.
 // - `read`: der Vorschlag als `RawExtraction` für normalizeAmounts/toExtraction, dazu je
-//   Position, ob der Lohnanteil nur vorgeschlagen ist, die Notizen aus check.ts und BT-1.
+//   Position, ob der Lohnanteil nur vorgeschlagen ist, ihre enthaltene Umsatzsteuer (#316), die Notizen aus check.ts
+//   und BT-1.
 
 import type { RawExtraction } from '../invoiceAmounts.ts'
 import type { EInvoiceView } from './model.ts'
@@ -12,12 +13,12 @@ import { decodeXml } from '../xml.ts'
 import { checkEInvoice } from './check.ts'
 import { detectEInvoice, eInvoiceSyntaxOf, E_INVOICE_MAX_BYTES } from './detect.ts'
 import { readModel } from './read.ts'
-import { toRawExtraction } from './toRaw.ts'
+import { toRawExtraction, type PositionInputVat } from './toRaw.ts'
 
 export type EInvoiceResult =
   | { kind: 'none' }
   | { kind: 'refused', reason: string }
-  | { kind: 'read', raw: RawExtraction, laborGuessed: boolean[], notes: string[], invoiceNumber: string | null }
+  | { kind: 'read', raw: RawExtraction, laborGuessed: boolean[], inputVat: PositionInputVat[], notes: string[], invoiceNumber: string | null }
 
 // Eingebettete Anhänge (BG-24: UBL `EmbeddedDocumentBinaryObject`, CII `AttachmentBinaryObject`) sind
 // base64 und können Megabytes groß sein; gelesen wird nichts davon. Ausgeschnitten wird nur der Text
@@ -85,6 +86,6 @@ function readUnguarded(data: Buffer): EInvoiceResult {
   const inv = readModel(xml, found.syntax)
   const checked = checkEInvoice(inv)
   if ('refused' in checked) return { kind: 'refused', reason: checked.refused }
-  const { raw, laborGuessed } = toRawExtraction(inv)
-  return { kind: 'read', raw, laborGuessed, notes: checked.notes, invoiceNumber: inv.number }
+  const { raw, laborGuessed, inputVat } = toRawExtraction(inv)
+  return { kind: 'read', raw, laborGuessed, inputVat, notes: checked.notes, invoiceNumber: inv.number }
 }

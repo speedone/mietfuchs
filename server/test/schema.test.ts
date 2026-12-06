@@ -16,7 +16,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { AiSettings, AiSlot, Co2Refund, Co2Statement, DegreeDayValue, FrozenFuelCarry, FuelDelivery, FuelDeliveryPart, Co2TenantRelief, CostItem, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingPlantUnit, HeatingPrepaymentOverride, InterimGap, MonthlyInfoRow, SelfSpanRange, SeparateSpan, PeriodKey, PeriodRules, Meter, MeterRest, MeterRestTarget, Payment, PersonEntry, PrepaymentEntry, Reading, RentEntry, RentIncrease, RentIndexValue, StoredDocument, DocumentFolder, Equipment, EquipmentDutySetting, CustomReminder, Work, Damage, Settings, Tenancy, Unit, UnitKindChange, UsageChange, ExternalBasis, UploadInfo, StoredAssessment, StoredAssessmentLine } from '../../shared/types.ts'
+import type { LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatConfirmation, AiSettings, AiSlot, Co2Refund, Co2Statement, DegreeDayValue, FrozenFuelCarry, FuelDelivery, FuelDeliveryPart, Co2TenantRelief, CostItem, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingPlantUnit, HeatingPrepaymentOverride, InterimGap, MonthlyInfoRow, SelfSpanRange, SeparateSpan, PeriodKey, PeriodRules, Meter, MeterRest, MeterRestTarget, Payment, PersonEntry, PrepaymentEntry, Reading, RentEntry, RentIncrease, RentIndexValue, StoredDocument, DocumentFolder, Equipment, EquipmentDutySetting, CustomReminder, Work, Damage, Settings, Tenancy, Unit, UnitKindChange, UsageChange, ExternalBasis, UploadInfo, StoredAssessment, StoredAssessmentLine } from '../../shared/types.ts'
 import type { ClosedSettlement } from '../src/store.ts'
 import { applyMigrations, connect, loadMigrations } from '../src/db/client.ts'
 import * as schema from '../src/db/schema.ts'
@@ -88,8 +88,8 @@ type _KindLists = Assert<Equals<(typeof schema.UNIT_KINDS)[number], (typeof SHAR
 // weitere hinzufügt, muss diese Zeile anfassen und stolpert über die Entscheidung. Die fünfte ist
 // die Pauschale (#93).
 // Heizstaffel und Heizkorrektur (Heizung PR 5) stehen ebenfalls in eigenen Tabellen.
-// Die Hauswarttätigkeiten und ihre Vergütung (#830) ebenso.
-type TenancyColumns = Omit<Tenancy, 'personHistory' | 'prepayments' | 'baseRents' | 'prepaymentOverrides' | 'flatRates' | 'heatingPrepayments' | 'heatingPrepaymentOverrides' | 'directCharges' | 'parking' | 'parkingLabel' | 'parkingRents' | 'caretakerTasks' | 'caretakerFees'>
+// Die Hauswarttätigkeiten und ihre Vergütung (#830) ebenso, und die drei Listen der Umsatzsteuer (#316).
+type TenancyColumns = Omit<Tenancy, 'personHistory' | 'prepayments' | 'baseRents' | 'prepaymentOverrides' | 'flatRates' | 'heatingPrepayments' | 'heatingPrepaymentOverrides' | 'directCharges' | 'parking' | 'parkingLabel' | 'parkingRents' | 'caretakerTasks' | 'caretakerFees' | 'vat' | 'vatConfirmations' | 'prepaymentInvoiced'>
 type _Tenancies = Assert<Matches<typeof schema.tenancies.$inferSelect, TenancyColumns>>
 
 type _PersonHistory = Assert<Matches<Omit<typeof schema.personHistory.$inferSelect, 'tenancyId'>, PersonEntry>>
@@ -127,7 +127,9 @@ type _OverrideAmount = Assert<Equals<OverrideRow['amountCents'], Tenancy['prepay
 // eigenen Tabelle, ebenso die Umlagevereinbarung je Mietverhältnis (#258) und die Markierung „vom Mieter als
 // Hauswart erledigt“ (#830, cost_item_caretaker), die Art der Geräte und die Vereinbarung des Schlüssels nach Geräten
 // (#801, cost_item_device, cost_item_key_agreed).
-type CostItemColumns = Omit<CostItem, 'customShares' | 'participantUnitIds' | 'tenancyAmounts' | 'selfAmounts' | 'externalBasis' | 'notAgreedTenancyIds' | 'namedTenancyIds' | 'doneByCaretaker' | 'deviceKind' | 'keyAgreedTenancyIds' | 'meterRest'> & {
+// Die enthaltene Steuer je Satz (#316) steht als JSON in einer Spalte.
+type CostItemColumns = Omit<CostItem, 'customShares' | 'participantUnitIds' | 'tenancyAmounts' | 'selfAmounts' | 'externalBasis' | 'notAgreedTenancyIds' | 'namedTenancyIds' | 'doneByCaretaker' | 'deviceKind' | 'keyAgreedTenancyIds' | 'meterRest' | 'inputVatByRate'> & {
+  inputVatByRate?: string | null
   externalMeasure?: ExternalBasis['measure']
   externalTotal?: ExternalBasis['total']
   externalTotalCents?: ExternalBasis['totalCents']
@@ -230,7 +232,8 @@ type _ClosedJson = Assert<Equals<ClosedRow['settlement'], unknown>>
 //   ai                              steht teils in `ai_slots`, teils als Spalte mit Präfix
 //   fixedByEnv, aiKeys, aiExternal  rechnet der Server bei jeder Antwort aus und speichert sie nie
 //   browsers                        ebenso (#735): die auf diesem Rechner gefundenen Browser
-type SettingsColumns = Omit<Settings, 'ai' | 'fixedByEnv' | 'aiKeys' | 'aiExternal' | 'browsers'> & {
+// Der Status der Umsatzsteuer (#316) steht in `vat_status`.
+type SettingsColumns = Omit<Settings, 'ai' | 'fixedByEnv' | 'aiKeys' | 'aiExternal' | 'browsers' | 'vatStatus'> & {
   // Die eine Zeile. Eine Prüfbedingung hält sie bei 1.
   id: number
   // Die Einstellungen für Fortgeschrittene. Der Zugriff über `AiSettings['…']` ist Absicht:
@@ -244,6 +247,15 @@ type SettingsColumns = Omit<Settings, 'ai' | 'fixedByEnv' | 'aiKeys' | 'aiExtern
   aiExtraInstructions: AiSettings['extraInstructions']
 }
 type _Settings = Assert<Matches<typeof schema.settings.$inferSelect, SettingsColumns>>
+
+// --- Umsatzsteuer (#316, Stufe 1) ---
+// `amountsBasis` darf im Modell fehlen (ein Stand aus S1-3 ohne das Feld gilt als `net`); in der Datenbank steht es immer,
+// mit 'gross' als Voreinstellung. `scope` fehlt im Modell bei `all`.
+type _VatStatus = Assert<Matches<typeof schema.vatStatus.$inferSelect, LandlordVatStep>>
+type _PropertyVatStatus = Assert<Matches<Omit<typeof schema.propertyVatStatus.$inferSelect, 'propertyId'>, LandlordVatStep>>
+type _TenancyVat = Assert<Matches<Omit<typeof schema.tenancyVat.$inferSelect, 'tenancyId'>, Required<TenancyVatStep>>>
+type _VatConfirmations = Assert<Matches<Omit<typeof schema.tenancyVatConfirmations.$inferSelect, 'tenancyId'>, VatConfirmation>>
+type _PrepaymentInvoiced = Assert<Matches<Omit<typeof schema.tenancyPrepaymentInvoiced.$inferSelect, 'tenancyId'>, Required<PrepaymentInvoicedStep>>>
 
 // --- Die Plätze der KI ---
 // `consent` gehört zum Platz und steht deshalb in derselben Zeile, aufgeteilt auf drei Spalten.
@@ -367,6 +379,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'heating_separate_spans',
       'heating_service_values',
       'interim_reading_gaps',
+      'issued_invoices',
       'law_overrides',
       'letter_design',
       'letter_texts',
@@ -381,6 +394,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'properties',
       'property_letter_designs',
       'property_letter_texts',
+      'property_vat_status',
       'readings',
       'rent_increases',
       'serial_counter',
@@ -395,12 +409,16 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'tenancy_letter_texts',
       'tenancy_parking',
       'tenancy_payers',
+      'tenancy_prepayment_invoiced',
+      'tenancy_vat',
+      'tenancy_vat_confirmations',
       'unit_kind_changes',
       'unit_local_rents',
       'unit_no_connection',
       'unit_usage_changes',
       'units',
       'uploads',
+      'vat_status',
       'work_cost_items',
       'work_equipment',
       'works',

@@ -227,6 +227,13 @@ export const STEPS: readonly Step[] = [
     const spread = choice === 0 ? { spreadYears: int(ctx.rng, 2, 5), confirmSpread: true } : choice === 1 ? { spreadYears: null, confirmSpread: true } : {}
     await send(ctx.s, 'PUT', `/api/costItems/${c.id}`, { amountCents: int(ctx.rng, 50, 2000) * 100, ...spread })
   } },
+  // Umsatzsteuer nachtragen (#316, S1-4.3): die ersten beiden Positionen, Steuer höchstens der Betrag (sonst 400 für
+  // alle). Zieht nichts aus `rng`, damit die Abläufe der festen Startwerte gleich bleiben.
+  { name: 'Umsatzsteuer nachtragen', routes: ['PUT /api/cost-items/input-vat'], run: async (ctx) => {
+    const chosen = ctx.costItems.filter((c) => typeof c.amountCents === 'number' && c.amountCents >= 0).slice(0, 2)
+    if (chosen.length === 0) return
+    await send(ctx.s, 'PUT', `/api/cost-items/input-vat${Q}`, { items: chosen.map((c, i) => ({ id: c.id, inputVatCents: Math.round(Number(c.amountCents) * 19 / 119), inputVatByRate: null, invoiceDate: i === 0 ? '2025-03-01' : null })) })
+  } },
   { name: 'Kostenposition löschen', routes: ['DELETE /api/costItems/:id'], run: async (ctx) => { const c = pick(ctx.rng, ctx.costItems); if (c) await send(ctx.s, 'DELETE', `/api/costItems/${c.id}`) } },
   { name: 'Einstellungen ändern', routes: ['PUT /api/settings'], run: ({ s, rng }) => send(s, 'PUT', '/api/settings', { landlordName: `Vermieter ${word(rng)}`, paymentDeadlineDays: int(rng, 14, 30) }) },
   { name: 'KI-Übermittlung bestätigen', routes: ['POST /api/ai/consent'], run: ({ s }) => send(s, 'POST', '/api/ai/consent', { slot: 'text' }) },
@@ -435,6 +442,26 @@ export const STEPS: readonly Step[] = [
       await send(ctx.s, 'POST', `/api/costItems${Q}`, { period: '2025-01', category: 'Versicherung', description: `Police ${folderTurn}`, amountCents: 12000, key: 'area', invoiceFile: uploaded.file })
       const house = await json<Row>(await send(ctx.s, 'POST', '/api/document-folders', { name: `Versicherung ${folderTurn}`, anchor: { propertyId: String(u.propertyId) } }))
       if (house) await send(ctx.s, 'PUT', `/api/uploads/${uploaded.file}/place`, { folderId: house.id })
+    },
+  },
+  // Umstieg brutto erfasster Staffeln (#316, S1-4.4): ein Laden mit Option ab März, Beträge brutto, dann der bestätigte
+  // Umstieg; danach wieder gelöscht. Ohne Zug aus `ctx.rng` und nur im festen Teil (`fixedOnly`).
+  {
+    name: 'Beträge auf netto umstellen', routes: ['PUT /api/tenancies/:id/vat-convert'], fixedOnly: true,
+    run: async (ctx) => {
+      const unit = await json<Row>(await send(ctx.s, 'POST', `/api/units${Q}`, { propertyId: P, name: 'Laden', areaM2: 80, participates: true, kind: 'gewerbe' }))
+      if (!unit) return
+      const tenancy = await json<Row>(await send(ctx.s, 'POST', `/api/tenancies${Q}`, {
+        unitId: unit.id, tenantName: 'Laden mit Option', persons: 1, start: '2025-01-01', end: null,
+        prepayments: [{ from: '2025-01', monthlyCents: 35700 }], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 238000 }],
+        vat: [{ from: '2025-03', treatment: 'opted', onTop: 'yes', amountsBasis: 'gross', optedAreaM2: null, endReason: null, consentOn: null }],
+      }))
+      if (tenancy) {
+        await send(ctx.s, 'PUT', `/api/tenancies/${tenancy.id}/vat-convert${Q}`, { from: '2025-03' })
+        // Wieder weg, damit die folgenden Schritte (Mieterhöhung, Kaution) keinen Laden ziehen.
+        await send(ctx.s, 'DELETE', `/api/tenancies/${tenancy.id}${Q}`)
+      }
+      await send(ctx.s, 'DELETE', `/api/units/${unit.id}${Q}`)
     },
   },
   // Ausstattung (#801): Rauchwarnmelder für eine Wohnung, ändern, erneuern, eine Küche anlegen und löschen. Wie die

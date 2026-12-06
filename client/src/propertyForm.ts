@@ -7,6 +7,7 @@ import { fmtDate, fmtEuro, parseEuro } from './api'
 import { ACQUISITION_WARN_PERCENT_DEFAULT } from '../../shared/acquisition.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
 import type { Problem } from './formProblems'
+import { propertyVatBody, propertyVatFormOf, type PropertyVatBody, type PropertyVatForm, type VatSettingsField } from './vatSettingsForm'
 import { isFederalState, localHolidaysOf, STATES, stateName } from '../../shared/holidays.ts'
 import { allowsSpread, spreadRestQuestions, spreadSpan } from '../../shared/spread.ts'
 import { LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
@@ -51,6 +52,10 @@ export type PropertyForm = {
   acquisitionCostSaved: string
   acquisitionWarn: string
   acquisitionWarnSaved: string
+  // Umsatzsteuer am Objekt (#316, S1-4.2): eigene Angaben oder wie in den Einstellungen; gesendet wird nur eine Änderung
+  // gegenüber `vatSaved` (vatSettingsForm.ts).
+  vat: PropertyVatForm
+  vatSaved: Pick<Property, 'ownVatEntity' | 'vatStatus' | 'taxNumber' | 'vatId'>
 }
 
 // Kopf der Anlage V (#96 PR 2, Entwurf B2): Z. 6 Aktenzeichen, Z. 7 vier Daten. Texte, wie eingegeben.
@@ -157,7 +162,7 @@ export function stateNote(state: FederalState | '', year: number): string | null
 }
 
 export type PropertyBody = Pick<Property, 'name' | 'address' | 'kind' | 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact' | 'cableBuiltBeforeDec2021' | 'tightMarket' | 'tightMarketFrom' | 'tightMarketTo' | 'state' | 'rentCapReduced'>
-  & Partial<Pick<Property, TaxHeaderField | 'spreadRestYear' | 'buildingAcquisitionCostCents' | 'acquisitionWarnPercent'>>
+  & Partial<Pick<Property, TaxHeaderField | 'spreadRestYear' | 'buildingAcquisitionCostCents' | 'acquisitionWarnPercent'>> & PropertyVatBody
 
 // ---------- Anschaffungskosten des Gebäudes (#801, PR 7, Entwurf 8.3) ----------
 // Ohne Angabe gibt es keine Summe zur 15-%-Grenze, die Steuerübersicht bleibt, wie sie war. Ohne Umsatzsteuer und ohne
@@ -254,6 +259,8 @@ export const propertyToForm = (p: Property): PropertyForm => ({
   acquisitionCostSaved: costText(p.buildingAcquisitionCostCents),
   acquisitionWarn: warnText(p.acquisitionWarnPercent),
   acquisitionWarnSaved: warnText(p.acquisitionWarnPercent),
+  vat: propertyVatFormOf(p),
+  vatSaved: { ownVatEntity: p.ownVatEntity, vatStatus: p.vatStatus, taxNumber: p.taxNumber, vatId: p.vatId },
 })
 
 // Das leere Formular für ein neues Objekt: dieselben Felder wie beim Bearbeiten, jede Angabe auf ihrer
@@ -263,6 +270,7 @@ export const EMPTY_PROPERTY_FORM: PropertyForm = {
   cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt',
   ...EMPTY_TAX_HEADER, taxSaved: EMPTY_TAX_HEADER, spreadRestYear: '', spreadRestSaved: '',
   acquisitionCost: '', acquisitionCostSaved: '', acquisitionWarn: '', acquisitionWarnSaved: '',
+  vat: propertyVatFormOf({}), vatSaved: {},
 }
 
 // **Ein leeres Feld heißt „Vorgabe“, auch mit Haken.** Wer den Haken setzt, um nur eine andere
@@ -274,7 +282,7 @@ export const EMPTY_PROPERTY_FORM: PropertyForm = {
 // Die IBAN wird geprüft (#279), aber nur eine neue oder geänderte: Eine gespeicherte ungültige
 // (`storedIban`) geht unverändert mit, damit die übrigen Angaben trotzdem gespeichert werden.
 // Die Felder der Karte mit Meldung (#346, Schritt 3).
-export type PropertyField = 'name' | 'iban' | 'paymentDeadlineDays' | TaxHeaderField | AcquisitionField
+export type PropertyField = 'name' | 'iban' | 'paymentDeadlineDays' | TaxHeaderField | AcquisitionField | VatSettingsField
 // `problems` nennt alle Angaben auf einmal (#346, Schritt 3); `error`, `field` und `short` sind die erste davon.
 export type PropertyBodyError = { error: string; field?: PropertyField; short?: string; problems: Problem<PropertyField>[] }
 export function propertyBody(form: PropertyForm, storedIban: string | null = null): PropertyBody | PropertyBodyError {
@@ -313,6 +321,8 @@ export function propertyBody(form: PropertyForm, storedIban: string | null = nul
     if (parsed.date !== ('date' in saved ? saved.date : null)) header[field] = parsed.date
   }
   const acquisition = acquisitionBody(form, problems)
+  const vat = propertyVatBody(form.vat, form.vatSaved)
+  if ('problems' in vat) problems.push(...vat.problems)
   const first = problems[0]
   if (first || 'error' in iban) {
     const head = first ?? { text: '' }
@@ -336,6 +346,7 @@ export function propertyBody(form: PropertyForm, storedIban: string | null = nul
     ...header,
     ...(form.spreadRestYear !== form.spreadRestSaved ? { spreadRestYear: form.spreadRestYear === '' ? null : Number(form.spreadRestYear) } : {}),
     ...acquisition,
+    ...('body' in vat ? vat.body : {}),
   }
 }
 

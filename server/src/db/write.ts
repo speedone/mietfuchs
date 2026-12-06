@@ -45,6 +45,9 @@ export function settingsRow(s: MigratedSettings) {
     updateDismissed: orNull(s.updateDismissed),
     desktopHintDismissed: orNull(s.desktopHintDismissed),
     openWith: orNull(s.openWith),
+    // Umsatzsteuer (#316); der Status ab Tag steht in `vat_status` (repository.ts, `writeSettingsIn`).
+    taxNumber: orNull(s.taxNumber),
+    vatId: orNull(s.vatId),
     aiTimeoutSeconds: orNull(ai.timeoutSeconds),
     aiNumCtx: orNull(ai.numCtx),
     aiMaxOutputTokens: orNull(ai.maxOutputTokens),

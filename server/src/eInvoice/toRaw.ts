@@ -19,6 +19,7 @@ import { largestRemainder } from '../apportion.ts'
 import { clip } from '../bank/statement.ts'
 import type { RawExtraction } from '../invoiceAmounts.ts'
 import type { EInvoice, EInvoiceLine, VatKey } from './model.ts'
+import type { VatByRate } from '../../../shared/types.ts'
 
 const DESCRIPTION_MAX = 200
 // Zeiteinheiten nach UN/ECE Rec. 20. Nicht DAY: Versorger rechnen den Grundpreis in Tagen ab.
@@ -60,7 +61,7 @@ function spread(gross: number, members: { index: number, line: EInvoiceLine }[],
   return out
 }
 
-export function toRawExtraction(inv: EInvoice): { raw: RawExtraction, laborGuessed: boolean[] } {
+export function toRawExtraction(inv: EInvoice): { raw: RawExtraction, laborGuessed: boolean[], inputVat: PositionInputVat[] } {
   const credit = inv.syntax === 'ubl-credit-note' || inv.typeCode === '381'
   const sign = credit ? -1 : 1
   const total = inv.totals.taxInclusive ?? 0
@@ -136,7 +137,9 @@ export function toRawExtraction(inv: EInvoice): { raw: RawExtraction, laborGuess
     positions.push({ description: clip(e.description, DESCRIPTION_MAX), amountEur: toEur(sign * e.cents), labor35aEur: null })
   }
 
+  const positionCents = positions.map((p) => Math.round(p.amountEur * 100))
   return {
+    inputVat: inputVatOfPositions(inv, positionCents),
     raw: {
       vendor: inv.seller,
       invoiceDate: inv.issueDate,
@@ -149,4 +152,65 @@ export function toRawExtraction(inv: EInvoice): { raw: RawExtraction, laborGuess
     },
     laborGuessed,
   }
+}
+
+// Die enthaltene Umsatzsteuer für die Kostenposition (#316, Plan S1-4.3), aus der Aufschlüsselung (BG-23: BT-116 Basis,
+// BT-117 Steuer) ohne Hochrechnen mit einem angenommenen Satz. Gruppen ohne Steuersatz (steuerfrei, Kategorie E, AE …)
+// tragen nichts bei. `lineIds`: nur diese Positionen (eine Rechnung, die auf mehrere Kostenpositionen geht); je Gruppe
+// geht deren Steuer und Basis nach dem Netto der Positionen (BT-131) auf die Positionen der Gruppe, den Rest-Cent
+// verteilt `largestRemainder`, sodass alle Positionen zusammen wieder die ganze Steuer ergeben. Eine Gutschrift trägt
+// das Vorzeichen.
+export function inputVatFromEInvoice(inv: EInvoice, lineIds?: readonly string[]): InputVatOfInvoice {
+  const chosen = lineIds === undefined ? null : new Set(lineIds)
+  return inputVatPicked(inv, chosen === null ? null : (l) => chosen.has(l.id))
+}
+
+type InputVatOfInvoice = { inputVatCents: number; inputVatByRate: VatByRate[] }
+
+// Die Auswahl nach der Stelle der Position: Kennungen (BT-126) müssen nicht eindeutig sein.
+function inputVatPicked(inv: EInvoice, pick: ((line: EInvoiceLine, index: number) => boolean) | null): InputVatOfInvoice {
+  const sign = inv.syntax === 'ubl-credit-note' || inv.typeCode === '381' ? -1 : 1
+  const byRate = new Map<number, VatByRate>()
+  for (const g of inv.vatGroups) {
+    if (g.vat.rateBasisPoints <= 0) continue
+    let basis = g.basisCents
+    let tax = g.taxCents
+    if (pick !== null) {
+      const members = inv.lines.map((line, index) => ({ line, index })).filter((m) => keyOf(m.line.vat) === keyOf(g.vat))
+      const weights = members.map((m) => Math.abs(m.line.netCents))
+      const total = sum(weights)
+      const share = (cents: number): number => {
+        if (members.length === 0 || total === 0) return 0
+        const parts = largestRemainder(Math.abs(cents), weights.map((w) => (Math.abs(cents) * w) / total), members.map((m) => indexKey(m.index)))
+        return Math.sign(cents) * sum(members.map((m, i) => (pick(m.line, m.index) ? parts[i] ?? 0 : 0)))
+      }
+      basis = share(basis)
+      tax = share(tax)
+    }
+    const rate = g.vat.rateBasisPoints / 100
+    const was = byRate.get(rate)
+    byRate.set(rate, { rate, included: false, netCents: (was?.netCents ?? 0) + sign * basis, vatCents: (was?.vatCents ?? 0) + sign * tax })
+  }
+  const rows = [...byRate.values()].filter((r) => r.vatCents !== 0 || r.netCents !== 0).sort((a, b) => a.rate - b.rate)
+  return { inputVatCents: sum(rows.map((r) => r.vatCents)), inputVatByRate: rows }
+}
+
+// Die enthaltene Umsatzsteuer je Position der Auswertung (#316, Plan S1-4.3), in der Reihenfolge von `positions` aus
+// `toRawExtraction`: je Position ihr Teil der Steuer ihrer Gruppe wie `inputVatFromEInvoice` mit ihr allein, sodass alle
+// Positionen zusammen die Steuer der Rechnung ergeben. `null` heißt „nicht bekannt“: ein Zu- oder Abschlag auf
+// Dokumentebene als eigene Position, ein Satz ohne Gruppe in der Aufschlüsselung, oder eine Steuer, die nicht zwischen 0 und
+// dem Betrag der Position liegt (Vorzeichen gemischt, Rundung bei Kleinstbeträgen). Steuerfrei (Satz 0) ist eine Angabe:
+// 0 ohne Sätze.
+export type PositionInputVat = { inputVatCents: number; inputVatByRate: VatByRate[] | null } | null
+export function inputVatOfPositions(inv: EInvoice, positionCents: readonly number[]): PositionInputVat[] {
+  const grouped = new Set(inv.vatGroups.map((g) => keyOf(g.vat)))
+  return positionCents.map((cents, i) => {
+    const l = inv.lines[i]
+    if (l === undefined) return null
+    if (l.vat.rateBasisPoints > 0 && !grouped.has(keyOf(l.vat))) return null
+    const vat = inputVatPicked(inv, (_, index) => index === i)
+    const inRange = cents >= 0 ? vat.inputVatCents >= 0 && vat.inputVatCents <= cents : vat.inputVatCents <= 0 && vat.inputVatCents >= cents
+    if (!inRange) return null
+    return { inputVatCents: vat.inputVatCents, inputVatByRate: vat.inputVatByRate.length > 0 ? vat.inputVatByRate : null }
+  })
 }

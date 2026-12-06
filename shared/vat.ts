@@ -27,10 +27,10 @@
 // Umsatzsteuer (`splitCharge`, Spezifikation 6.1 Nr. 3 und 3a), das Feld eines alten Stands (`chargeOf`) und ob eine
 // E-Rechnung nötig ist (`eInvoiceDue`). Das Soll je Bestandteil mit Steuer steht in shared/monthRate.ts
 // (`monthSollWithVat`, `vatOfRate`) und wird hier weitergereicht.
-import type { LandlordVatStatus, MonthVat, Statement, StatementCharge, TenancyVatStep, UnitKind, VatByRate, VatConfirmation, VatFallback } from './types.ts'
+import type { LandlordVatStatus, LandlordVatStep, MonthVat, Statement, StatementCharge, Tenancy, TenancyVatStep, Unit, UnitKind, VatByRate, VatConfirmation, VatFallback } from './types.ts'
 import { ustgSmallInvoiceLimit, ustgStandardRate } from './law/ustg.ts'
 import { coversDate, valueAt } from './law/register.ts'
-import { largestRemainder } from './apportion.ts'
+import { compareText, largestRemainder } from './apportion.ts'
 import { overlapDays } from './monthRate.ts'
 
 export { monthSollWithVat, vatOfRate, type MonthSollVat } from './monthRate.ts'
@@ -80,6 +80,44 @@ export function vatTreatmentAt(t: VatTenancyInput, unitKind: UnitKind | null, st
     if (answer === 'partial') return exempt('option-partial')
   }
   return { month, taxable: true, rate: standard, share: 1, onTop: agreedOnTop(step), fallback: null, wouldBeRate: standard }
+}
+
+// Der Status des Vermieters an einem Tag (JJJJ-MM-TT): die Stufe mit dem spätesten Beginn bis dahin, ohne Stufe `none`.
+export function landlordStatusAt(steps: readonly LandlordVatStep[] | undefined, day: string): LandlordVatStatus {
+  let status: LandlordVatStatus = 'none'
+  for (const s of [...(steps ?? [])].sort((a, b) => compareText(a.from, b.from))) {
+    if (s.from > day) break
+    status = s.status
+  }
+  return status
+}
+
+// Ob ein Wechsel des Status (`before` → `after`) ein Mietverhältnis berührt: in einem Monat, in dem seine Staffel
+// steuerpflichtig vermieten will (Stellplatz oder Option), gälte am Ersten ein anderer Status (Spezifikation Abschnitt 4,
+// „Beim Vermieter“: ein solcher Wechsel fragt immer nach). Geprüft wird bis einen Monat nach dem letzten Stichtag, danach
+// ändert sich nichts mehr; nach dem Auszug nicht.
+export function statusChangeTouches(
+  t: { vat?: readonly TenancyVatStep[]; end?: string | null },
+  before: readonly LandlordVatStep[] | undefined,
+  after: readonly LandlordVatStep[] | undefined,
+): boolean {
+  const taxed = (t.vat ?? []).filter((s) => s.treatment !== 'exempt')
+  if (taxed.length === 0) return false
+  const first = taxed.map((s) => s.from).sort(compareText)[0] ?? ''
+  const stops = [...(t.vat ?? []).map((s) => s.from), ...[...(before ?? []), ...(after ?? [])].map((s) => s.from.slice(0, 7))].sort(compareText)
+  const last = nextMonthOf(stops[stops.length - 1] ?? first)
+  const end = t.end ? t.end.slice(0, 7) : null
+  for (let m = first; compareText(m, last) <= 0 && (end === null || compareText(m, end) <= 0); m = nextMonthOf(m)) {
+    const step = vatStepAt(t.vat, m)
+    if (step === null || step.treatment === 'exempt') continue
+    if (landlordStatusAt(before, `${m}-01`) !== landlordStatusAt(after, `${m}-01`)) return true
+  }
+  return false
+}
+function nextMonthOf(month: string): string {
+  const y = Number(month.slice(0, 4))
+  const m = Number(month.slice(5, 7))
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
 }
 
 // Ein Umstieg der Staffeln, der nicht bestätigt ist (`amountsBasis: 'gross'`, 15.11), heißt: Die Beträge sind brutto wie
@@ -161,7 +199,7 @@ export function monthWeights(t: { start: string; end: string | null }, from: str
 // ---------- Teilung der Kosten eines Mieters (Spezifikation 6.1 Nr. 3 und 3a, siebte Fassung; Plan E21, E24) ----------
 
 // Kaufmännisch gerundet, für negative Beträge spiegelbildlich (wie `vatOfRate`).
-const roundHalfAway = (x: number): number => Math.sign(x) * Math.round(Math.abs(x)) + 0
+export const roundHalfAway = (x: number): number => Math.sign(x) * Math.round(Math.abs(x)) + 0
 
 // Eine Zeile der Abrechnung: Anteil brutto und die Steuer darin (`distributeWithinShares`).
 export type ChargeRow = { shareCents: number; inputVatCents: number }
@@ -292,4 +330,25 @@ export function chargeInvariantProblems(st: Pick<Statement, 'prepaymentCents' | 
   if (c.balance.netCents + c.balance.vatCents !== c.balance.grossCents) out.push('balance netto + Steuer')
   if (c.prepayment.netCents + c.prepayment.vatCents !== c.prepayment.grossCents) out.push('prepayment netto + Steuer')
   return out
+}
+
+// Hat das Objekt ein Mietverhältnis mit Umsatzsteuer (Stufe `opted` oder `parking`, wie `vatTreatmentAt` sie
+// steuerpflichtig rechnet), das in die Tage von `from` bis `to` fällt? Das Feld
+// der enthaltenen Steuer an der Position (client/src/inputVatForm.ts) und die Vorbelegung aus der E-Rechnung im Eingang
+// (db/booking.ts) fragen beide hiernach.
+export function hasVatTenancyIn(tenancies: readonly Pick<Tenancy, 'unitId' | 'start' | 'end' | 'vat'>[], units: readonly Pick<Unit, 'id' | 'propertyId'>[], propertyId: string): (from: string, to: string) => boolean {
+  const own = new Set(units.filter((u) => u.propertyId === propertyId).map((u) => u.id))
+  const spans = tenancies.filter((t) => own.has(t.unitId)).flatMap((t) => {
+    const steps = [...(t.vat ?? [])].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
+    return steps.flatMap((s, i) => {
+      if (s.treatment === 'exempt') return []
+      const next = steps[i + 1]
+      const start = `${s.from}-01` > t.start ? `${s.from}-01` : t.start
+      // Bis zum Tag vor der nächsten Stufe (`YYYY-MM-00` liegt vor jedem Tag des Monats); `null`: ohne Ende.
+      const end = next === undefined ? null : `${next.from}-00`
+      const until = t.end !== null && (end === null || t.end < end) ? t.end : end
+      return [{ from: start, to: until }]
+    })
+  })
+  return (from, to) => spans.some((s) => s.from <= to && (s.to === null || s.to >= from))
 }
