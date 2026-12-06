@@ -593,8 +593,17 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Vereinnahmte aus der Tilgung, Steuer bei „zuzüglich“ aus `vatInPaid`, bei „enthalten“ je Satz aus der Summe
     herausgerechnet; Jahreskorrektur gilt als vereinnahmt mit Steuer im Verhältnis des Solls; `invoiced` aus
     `prepaymentInvoiced`), und `balanceCents = prepaymentCents − charge.costsCents`. Ohne Steuerstaffel fehlt `charge`
-    (Leser nehmen `chargeOf`). Noch nicht: Hinweise `vat.not-agreed`/`vat.prepayment-unpaid` (S1-6a.2), Vorschlag der
-    Vorauszahlung netto (`adjustment.basis`, Stelle 13). Tests vat-golden.test.ts, invariant-vat.test.ts.
+    (Leser nehmen `chargeOf`). **Mietkonto nicht geführt** (keine Mietzahlung des Objekts im Jahr, `ledgerInUse` wie
+    beim Rückstandshinweis): Die Vorauszahlung laut Staffel gilt als vereinnahmt, Steuer aus dem Soll, nichts offen; führt
+    das Objekt das Mietkonto, ist ein Mieter ohne Buchung ganz offen. Hinweise am Mietverhältnis: `vat.not-agreed` (Steuer
+    herausgerechnet, beziffert; eigener Satz bei „zuzüglich“ mit Beträgen noch brutto), `vat.prepayment-unpaid` (nur mit
+    Rechnung über die Vorauszahlungen und offenem Soll, Gegenstand Mietkonto); beide entstehen nach `charge`, `warnings`
+    wird danach neu gebildet. **Vorschlag in Staffelart** (Stelle 13): `Statement.prepaymentBasis` aus `amountsBasisAt`
+    im Monat nach dem Zeitraum, nur mit `charge`; bei `'net'` rechnet der Vorschlag je Zeile ohne `inputVatCents`. Das
+    Anschreiben trägt `adjustment.basis`, die Übernahme schreibt den Betrag wie bisher in die Staffel. Noch nicht: `basis`
+    im eingefrorenen Auszug und eine Sperre der Übernahme, wenn die Staffel inzwischen in der anderen Art steht (S1-6c),
+    Druck „zuzüglich Umsatzsteuer“ am Betrag (S1-6b), Heizvorauszahlung nach Weg d (S1-6d). Tests vat-golden.test.ts,
+    invariant-vat.test.ts, prepayment-steps.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still
