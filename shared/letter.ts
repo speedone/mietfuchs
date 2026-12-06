@@ -13,7 +13,6 @@ import { effectiveLandlord, footerLine, recipientLines, returnLine } from './lan
 import { rateAtMonth } from './monthRate.ts'
 import { secondPrepaymentLabel } from './heatingModel.ts'
 import { addMonths, monthName } from './monthlyInfo.ts'
-import { monthSpanText } from './heatingPeriod.ts'
 import { isNonResidential } from './unitKind.ts'
 
 export type LetterBlockInfo = { id: LetterBlock; label: string; when: string; multiline: boolean }
@@ -957,12 +956,13 @@ const resultPhrase = (cents: number, dative = false): string =>
   cents > 0 ? `${dative ? 'einem' : 'ein'} Guthaben von ${euro(cents)}`
     : cents < 0 ? `${dative ? 'einer' : 'eine'} Nachzahlung von ${euro(-cents)}`
       : dative ? 'einem ausgeglichenen Ergebnis' : 'weder eine Nachzahlung noch ein Guthaben'
-// Durchsicht F1: Die Monate, deren Vorauszahlungen eine Berichtigung ohne Steuer absetzt, wenn andere Monate des Zeitraums
-// weiter Steuer tragen: „ab Juli 2025“ (bis zum Ende des Zeitraums), sonst „für Juli bis September 2025“, mehrere Spannen mit
-// „und“. Ohne bekannte Monate (ältere Modelle) „für die Monate ohne Umsatzsteuer“. Eine Stelle für Brief und BT-22.
-export function refundSpanText(months: readonly string[], periodStart: string, periodEnd: string): string {
+// Durchsicht F1 und 3: Die Monate, deren Vorauszahlungen eine Berichtigung ohne Steuer absetzt, wenn andere Monate des Zeitraums
+// Steuer tragen: „ab Juli 2025“ (bis zum Ende des Zeitraums), sonst „für Juli bis September 2025“, mehrere Spannen mit „und“,
+// das Jahr nur einmal am Ende, wenn alle im selben Jahr liegen. Ohne Monate null. Eine Stelle für Brief und BT-22.
+const MONTH_ONLY = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
+export function refundSpanText(months: readonly string[], periodStart: string, periodEnd: string): string | null {
   const sorted = [...new Set(months)].sort()
-  if (sorted.length === 0) return 'für die Monate ohne Umsatzsteuer'
+  if (sorted.length === 0) return null
   const runs: string[][] = []
   for (const m of sorted) {
     const run = runs[runs.length - 1]
@@ -972,8 +972,14 @@ export function refundSpanText(months: readonly string[], periodStart: string, p
   }
   const only = runs.length === 1 ? runs[0] : undefined
   if (only && only[only.length - 1] === periodEnd.slice(0, 7) && only[0] !== periodStart.slice(0, 7)) return `ab ${monthName(only[0] ?? '')}`
-  const parts = runs.map((r) => monthSpanText(r))
-  return `für ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]}`
+  const year = sorted[0]?.slice(0, 4)
+  const oneYear = sorted.every((m) => m.slice(0, 4) === year)
+  const name = (m: string): string => MONTH_ONLY[Number(m.slice(5, 7)) - 1] ?? m
+  const parts = oneYear
+    ? runs.map((r) => (r.length === 1 ? name(r[0] ?? '') : `${name(r[0] ?? '')} bis ${name(r[r.length - 1] ?? '')}`))
+    : runs.map((r) => (r.length === 1 ? monthName(r[0] ?? '') : `${monthName(r[0] ?? '')} bis ${monthName(r[r.length - 1] ?? '')}`))
+  const joined = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]
+  return `für ${joined}${oneYear ? ` ${year}` : ''}`
 }
 
 export function correctionParagraph(c: LetterCorrection, balanceCents: number): string {

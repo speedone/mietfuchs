@@ -220,6 +220,22 @@ test('G4 Anschreiben der Berichtigung: Absatz mit berichtigter Rechnung, Grund, 
   })
 })
 
+// Durchsicht 8: Rücknahme ab Juli über die Routen: Das Anschreiben nennt die Monate der Erstattung (`letterCorrectionOf`).
+test('Rücknahme ab Juli über die Routen: Anschreiben der K nennt die Vorauszahlungen ab Juli 2025', async () => {
+  await withServer(async (s) => {
+    const { shop } = await caseC1(s)
+    await close(s)
+    await setVat(s, shop, [{ ...OPTED, amountsBasis: 'net' }, { from: '2025-07', treatment: 'exempt', onTop: 'no', amountsBasis: 'net', optedAreaM2: null, endReason: 'withdrawn', consentOn: '2027-09-01' }])
+    await reopen(s)
+    const [k] = (await close(s)).invoices.issued
+    assert.match(k ?? '', /-K-/)
+    const after = await s.api<Settlement & { letters?: Record<string, StatementLetter> }>('/api/settlement/2025')
+    const correction = after.letters?.[shop.id]?.correction ?? assert.fail('kein Absatz')
+    assert.equal(correction.prepaymentVatRefundSpan, 'ab Juli 2025')
+    assert.match(correctionParagraph(correction, statementOf(after, shop.id).balanceCents), /Ihre Vorauszahlungen ab Juli 2025 sind deshalb ohne Umsatzsteuer abgesetzt; die darin gezahlte Umsatzsteuer von 228,00\u00a0€/)
+  })
+})
+
 test('G4b Wegfall beim Mieter: Antwort „Nein“, Berichtigung sofort angeboten und beim neuen Abschluss ausgestellt (usageLeft)', async () => {
   await withServer(async (s) => {
     const { shop } = await caseC1(s)

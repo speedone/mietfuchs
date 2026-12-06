@@ -28,6 +28,7 @@ import { largestRemainder, compareText } from '../../shared/apportion.ts'
 import { newCode, nextFreeNumber } from '../../shared/invoiceNumber.ts'
 import { chargeOf, eInvoiceDue, invoicePayableCents, confirmationFor, landlordStatusAt, prepaymentInvoicedAt, vatStepAt, vatTreatmentAt } from '../../shared/vat.ts'
 import { kindAt } from '../../shared/unitKind.ts'
+import { addMonths } from '../../shared/monthlyInfo.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
 import { isVatInvoice, refundSpanText } from '../../shared/letter.ts'
 import { defaultPermanent } from '../../shared/documents.ts'
@@ -200,21 +201,41 @@ export function invoiceModelOf(st: Statement, ctx: InvoiceContext, number: strin
     paymentDeadlineDays: ctx.landlord.paymentDeadlineDays || 30,
     ...(kind === 'H' || extra.heating === true ? { heating: true } : {}),
     ...(refund > 0 ? { prepaymentVatRefundCents: refund } : {}),
-    ...(refund > 0 && charge.prepayment.vatCents > 0 ? { prepaymentVatRefundMonths: refundMonthsOf(extra.prev?.taxMonths, extra.taxMonths) } : {}),
+    ...refundMonthsOf(refund, extra.prev?.taxMonths, extra.taxMonths, charge.prepayment.vatCents),
     ...(extra.taxMonths !== undefined ? { taxMonths: [...extra.taxMonths] } : {}),
   }
 }
 
-// Durchsicht F1: die Monate der berichtigten Rechnung, die in der Berichtigung keine Steuer mehr tragen; ohne bekannte Monate leer.
-function refundMonthsOf(before: readonly string[] | undefined, now: readonly string[] | undefined): string[] {
-  if (before === undefined || now === undefined) return []
+// Durchsicht F1, 1 und 7: die Monate der berichtigten Rechnung, die in der Berichtigung keine Steuer mehr tragen, sobald beide
+// Listen bekannt sind (auch wenn die K keine Steuer mehr trägt: Trug die Rechnung nur Juli bis Dezember Steuer, ist das „ab
+// Juli“, nicht der ganze Zeitraum). Leer heißt „Monate nicht zu nennen“: unbekannt, obwohl die K weiter Steuer trägt, oder die
+// K gewinnt zugleich Monate mit Steuer (dann ist der Betrag eine Differenz, die keine Monatsliste trifft). Fehlt das Feld,
+// gilt der ganze Zeitraum (unbekannte Monate, K ohne Steuer in den Vorauszahlungen).
+function refundMonthsOf(refund: number, before: readonly string[] | undefined, now: readonly string[] | undefined, keptVatCents: number): { prepaymentVatRefundMonths?: string[] } {
+  if (refund <= 0) return {}
+  if (before === undefined || now === undefined) return keptVatCents > 0 ? { prepaymentVatRefundMonths: [] } : {}
+  const was = new Set(before)
+  if (now.some((m) => !was.has(m))) return { prepaymentVatRefundMonths: [] }
   const kept = new Set(now)
-  return before.filter((m) => !kept.has(m))
+  return { prepaymentVatRefundMonths: before.filter((m) => !kept.has(m)) }
 }
 
-// Die Monate der Erstattung als Text, oder null, wenn die Vorauszahlungen ganz ohne Steuer abgesetzt sind (Brief und BT-22).
-export const refundSpanOf = (m: Pick<InvoiceModel, 'prepaymentVatRefundMonths' | 'periodStart' | 'periodEnd'>): string | null =>
-  m.prepaymentVatRefundMonths === undefined ? null : refundSpanText(m.prepaymentVatRefundMonths, m.periodStart, m.periodEnd)
+// Alle Monate des Zeitraums (inklusive Grenzen).
+function periodMonths(start: string, end: string): string[] {
+  const out: string[] = []
+  for (let m = start.slice(0, 7); m <= end.slice(0, 7); m = addMonths(m, 1)) out.push(m)
+  return out
+}
+
+// Die Monate der Erstattung als Text für den Brief, oder null: der Satz ohne Monate (ganzer Zeitraum, Monate nicht zu
+// nennen oder unbekannt; Durchsicht 2).
+export const refundSpanOf = (m: Pick<InvoiceModel, 'prepaymentVatRefundMonths' | 'periodStart' | 'periodEnd'>): string | null => {
+  const months = m.prepaymentVatRefundMonths
+  if (months === undefined || months.length === 0) return null
+  const lost = new Set(months)
+  if (periodMonths(m.periodStart, m.periodEnd).every((x) => lost.has(x))) return null
+  return refundSpanText(months, m.periodStart, m.periodEnd)
+}
 
 // ---------- Berichtigung, Rücknahme, Wegfall (S1-7.2, Spezifikation 5.6, 15.16, Plan E10) ----------
 //
@@ -524,7 +545,8 @@ export function prepaymentRefundNote(m: Pick<InvoiceModel, 'prepaymentVatRefundC
   if (cents <= 0) return null
   const repaid = m.reason === 'misentered' ? ' Die Berichtigung wirkt, sobald Ihnen der Betrag zurückgezahlt oder gutgeschrieben ist (UStAE 14c.1 Abs. 5 Satz 4).' : ''
   // Durchsicht F1: Tragen andere Monate weiter Steuer, nennt der Satz die Monate der Erstattung (wie der Brief).
-  const span = refundSpanOf(m)
+  // Durchsicht 2: Monate nicht zu nennen, aber nicht der ganze Zeitraum: BT-22 sagt, welche gemeint sind.
+  const span = refundSpanOf(m) ?? (m.prepaymentVatRefundMonths?.length === 0 ? 'für die Monate, in denen keine Umsatzsteuer mehr anfällt,' : null)
   if (span !== null) return `Die in den Vorauszahlungen ${span} ausgewiesene und gezahlte Umsatzsteuer von ${euro(cents)} wird hiermit ebenfalls berichtigt (§ 14c Abs. 1 UStG); abgesetzt sind diese Vorauszahlungen ohne Steuer. Der Betrag wird Ihnen erstattet bzw. im Mietkonto gutgeschrieben.${repaid}`
   return `Die in den Vorauszahlungen für ${day(m.periodStart)} bis ${day(m.periodEnd)} ausgewiesene und gezahlte Umsatzsteuer von ${euro(cents)} wird hiermit ebenfalls berichtigt (§ 14c Abs. 1 UStG); abgesetzt sind nur die Vorauszahlungen ohne Steuer. Der Betrag wird Ihnen erstattet bzw. im Mietkonto gutgeschrieben.${repaid}`
 }
@@ -772,7 +794,7 @@ export function letterCorrectionOf(st: Pick<Statement, 'invoice'>, archived: Arc
   return {
     number: archived.invoice.number, corrects: corrects.number, correctsOn: corrects.date, issuedOn: archived.model.issuedOn, reason: archived.model.reason ?? null,
     previousBalanceCents: archived.previousBalanceCents, prepaymentVatRefundCents: archived.model.prepaymentVatRefundCents ?? 0,
-    ...(archived.model.prepaymentVatRefundMonths !== undefined ? { prepaymentVatRefundSpan: refundSpanOf(archived.model) } : {}),
+    ...((span) => (span === null ? {} : { prepaymentVatRefundSpan: span }))(refundSpanOf(archived.model)),
   }
 }
 

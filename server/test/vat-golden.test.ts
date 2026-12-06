@@ -12,6 +12,7 @@ import { calendarPeriod } from '../../shared/period.ts'
 import { chargeInvariantProblems, invoicePayableCents, splitCharge } from '../../shared/vat.ts'
 import { INFORMATIONAL } from '../../shared/notices.ts'
 import { correctionPlan, invoiceModelOf, refundSpanOf, standingNotices, toCii } from '../src/invoice.ts'
+import { refundSpanText } from '../../shared/letter.ts'
 import { en16931Violations } from '../src/eInvoice/write.ts'
 import type { MonthVat, TenancyVatStep } from '../../shared/types.ts'
 
@@ -732,4 +733,79 @@ test('F1: Rücknahme ab Juli: BT-22 und Brief nennen die Vorauszahlungen ab Juli
   const full = invoiceModelOf(statementOf(settleOption({ vat: withdrawnFrom('2027-09-01') }), 't-laden'), G4_CTX, 'HS4K-K-2025-M7K3-20270915093013', '2027-09-15', { number: prev.number, date: prev.issuedOn }, 'K', { reason: 'withdrawn', eInvoice: true, prev, taxMonths: [] })
   assert.equal(refundSpanOf(full), null)
   assert.ok(toCii(full).notes.some((n) => n.includes('Vorauszahlungen für 01.01.2025 bis 31.12.2025')))
+})
+
+// Durchsicht 1: Die Monate der Erstattung stehen im Modell, sobald die Monate der berichtigten Rechnung bekannt sind, auch
+// wenn die K keine Steuer mehr trägt. Trug die Rechnung nur Juli bis Dezember Steuer (Option ab Juli) und nimmt die K alles
+// zurück, nennt BT-22 „ab Juli 2025“, nicht den ganzen Zeitraum.
+const exemptFrom = (from: string, endReason: 'withdrawn' | 'misentered', consentOn = '2027-09-01'): TenancyVatStep =>
+  ({ from, treatment: 'exempt', onTop: 'no', amountsBasis: 'net', optedAreaM2: null, endReason, consentOn })
+const K_NUMBER = 'HS4K-K-2025-M7K3-20270915093012'
+const issueK = (prev: ReturnType<typeof issuedC1>, vat: TenancyVatStep[], reason: 'withdrawn' | 'misentered', taxMonths: readonly string[]) =>
+  invoiceModelOf(statementOf(settleOption({ vat }), 't-laden'), G4_CTX, K_NUMBER, '2027-09-15', { number: prev.number, date: prev.issuedOn }, 'K', { reason, eInvoice: true, prev, taxMonths })
+const refundNote = (m: ReturnType<typeof issuedC1>): string => toCii(m).notes.find((n) => n.includes('§ 14c Abs. 1 UStG') && n.includes('Vorauszahlungen')) ?? assert.fail(toCii(m).notes.join(' | '))
+
+test('Monate der Erstattung (Durchsicht 1): Option ab Juli, Rücknahme ganz: BT-22 und Brief nennen ab Juli 2025, nicht den ganzen Zeitraum', () => {
+  const july = [{ ...OPTED, from: `${VAT_CASE_YEAR}-07` }]
+  const prev = invoiceModelOf(statementOf(settleOption({ vat: july }), 't-laden'), G4_CTX, 'HS4K-B-2025-M7K3-20260315093012', '2026-03-15', null, 'B', { taxMonths: YEAR_MONTHS.slice(6) })
+  assert.ok(prev.charge.prepayment.vatCents > 0)
+  const k = issueK(prev, [exemptFrom(`${VAT_CASE_YEAR}-07`, 'withdrawn')], 'withdrawn', [])
+  assert.equal(k.charge.prepayment.vatCents, 0)
+  assert.equal(k.prepaymentVatRefundCents, prev.charge.prepayment.vatCents)
+  assert.deepEqual(k.prepaymentVatRefundMonths, YEAR_MONTHS.slice(6))
+  assert.equal(refundSpanOf(k), 'ab Juli 2025')
+  assert.match(refundNote(k), /in den Vorauszahlungen ab Juli 2025 ausgewiesene/)
+  assert.deepEqual(en16931Violations(toCii(k)), [])
+})
+
+// Durchsicht 2: Ohne bekannte Monate (älteres Modell ohne `taxMonths`) und mit Steuer, die in der K bleibt: Der Brief bleibt
+// beim Satz ohne Monate, BT-22 sagt, welche Monate gemeint sind, ohne sie zu kennen.
+test('Monate der Erstattung (Durchsicht 2): Monate unbekannt, K trägt weiter Steuer: Brief ohne Monate, BT-22 mit den Monaten ohne Umsatzsteuer', () => {
+  const { taxMonths: _drop, ...prev } = issuedWithMonths()
+  const k = issueK(prev, [OPTED, exemptFrom(`${VAT_CASE_YEAR}-07`, 'withdrawn')], 'withdrawn', YEAR_MONTHS.slice(0, 6))
+  assert.ok(k.charge.prepayment.vatCents > 0)
+  assert.equal(refundSpanOf(k), null)
+  assert.match(refundNote(k), /in den Vorauszahlungen für die Monate, in denen keine Umsatzsteuer mehr anfällt, ausgewiesene/)
+  const paragraph = correctionParagraph({ number: K_NUMBER, corrects: prev.number, correctsOn: prev.issuedOn, issuedOn: k.issuedOn, reason: 'withdrawn', previousBalanceCents: 11900, prepaymentVatRefundCents: k.prepaymentVatRefundCents ?? 0, prepaymentVatRefundSpan: refundSpanOf(k) }, 0)
+  assert.match(paragraph, / Ihre Vorauszahlungen sind deshalb ohne Umsatzsteuer abgesetzt;/)
+  assert.doesNotMatch(paragraph, /Monate ohne Umsatzsteuer/)
+})
+
+// Durchsicht 7: `correctionPlan` lässt eine K mit Grund zu, die zugleich Monate mit Steuer gewinnt (falsch eingetragen
+// Januar bis März, dafür trägt jetzt Juli bis Dezember Steuer, die B noch nicht hatte). Betrag (Differenz der Steuer der
+// Vorauszahlungen) und weggefallene Monate passen dann nicht zusammen: Der Satz nennt keine Monate.
+test('Monate der Erstattung (Durchsicht 7): K mit Grund, die zugleich Monate gewinnt: zulässig, Satz ohne Monate', () => {
+  const prev = { ...issuedWithMonths(), taxMonths: YEAR_MONTHS.slice(0, 6) }
+  const vat = [exemptFrom(`${VAT_CASE_YEAR}-01`, 'misentered'), { ...OPTED, from: `${VAT_CASE_YEAR}-04` }]
+  const st = statementOf(settleOption({ vat }), 't-laden')
+  const now = YEAR_MONTHS.slice(3)
+  assert.deepEqual(correctionPlan(prev, st, { vat, vatConfirmations: [], start: '2020-01-01', end: null }, new Set(now)), { action: 'issue', reason: 'misentered' })
+  const k = issueK(prev, vat, 'misentered', now)
+  assert.ok((k.prepaymentVatRefundCents ?? 0) > 0)
+  assert.deepEqual(k.prepaymentVatRefundMonths, [], 'gewonnene Monate: keine Monate im Satz')
+  assert.equal(refundSpanOf(k), null)
+  assert.match(refundNote(k), /für die Monate, in denen keine Umsatzsteuer mehr anfällt/)
+  assert.match(refundNote(k), /UStAE 14c\.1 Abs\. 5 Satz 4/)
+})
+
+// Durchsicht 8: falsch eingetragen mit Monaten: der Satz nennt die Monate und, dass die Berichtigung erst mit der Rückzahlung wirkt.
+test('Monate der Erstattung (Durchsicht 8): falsch eingetragen Januar bis März: BT-22 nennt die Monate und die Rückzahlung', () => {
+  const prev = issuedWithMonths()
+  const k = issueK(prev, [exemptFrom(`${VAT_CASE_YEAR}-01`, 'misentered'), { ...OPTED, from: `${VAT_CASE_YEAR}-04` }], 'misentered', YEAR_MONTHS.slice(3))
+  assert.equal(refundSpanOf(k), 'für Januar bis März 2025')
+  const note = refundNote(k)
+  assert.match(note, /in den Vorauszahlungen für Januar bis März 2025 ausgewiesene/)
+  assert.match(note, /UStAE 14c\.1 Abs\. 5 Satz 4/)
+})
+
+// Durchsicht 3 und 8: Die Monate als Text.
+test('Monate der Erstattung (Durchsicht 3, 8): refundSpanText: Spanne mitten im Zeitraum, mehrere Lücken in einem Jahr, Jahreswechsel, Rückfall', () => {
+  assert.equal(refundSpanText(['2025-03', '2025-04', '2025-05'], '2025-01-01', '2025-12-31'), 'für März bis Mai 2025')
+  assert.equal(refundSpanText(['2025-02', '2025-04', '2025-05', '2025-08'], '2025-01-01', '2025-12-31'), 'für Februar, April bis Mai und August 2025')
+  assert.equal(refundSpanText(['2025-07', '2025-08', '2025-09', '2025-10', '2025-11', '2025-12'], '2025-01-01', '2025-12-31'), 'ab Juli 2025')
+  // Heizperiode Juli bis Juni: Spannen über den Jahreswechsel tragen ihr Jahr je Spanne.
+  assert.equal(refundSpanText(['2025-11', '2025-12', '2026-01', '2026-02'], '2025-07-01', '2026-06-30'), 'für November 2025 bis Februar 2026')
+  assert.equal(refundSpanText(['2025-08', '2026-03', '2026-04', '2026-05', '2026-06'], '2025-07-01', '2026-06-30'), 'für August 2025 und März 2026 bis Juni 2026')
+  assert.equal(refundSpanText(['2026-03', '2026-04', '2026-05', '2026-06'], '2025-07-01', '2026-06-30'), 'ab März 2026')
+  assert.equal(refundSpanText([], '2025-01-01', '2025-12-31'), null)
 })
