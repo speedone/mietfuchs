@@ -888,6 +888,8 @@ export function invoiceSummary(st: Pick<Statement, 'charge' | 'rows'>): InvoiceS
     // Vereinnahmte), es bleibt der Zahlbetrag der Rechnung; die vereinbarten, noch offenen gehen davon ab (oder kommen zu
     // einer Erstattung hinzu), es bleibt das Ergebnis der Abrechnung wie im Brief (`balance`).
     const payable = c.costsCents - p.grossCents
+    // Nachtrag: Der Abzug setzt beim Rechnungsbetrag an; bei „enthalten“ endet der Kostenteil sonst mit dem Entgelt netto.
+    if (out.at(-1)?.label !== 'Rechnungsbetrag brutto') out.push({ label: 'Rechnungsbetrag brutto', cents: c.costsCents, strong: true })
     out.push({ label: p.invoiced ? 'abzüglich gezahlte Vorauszahlungen' : 'abzüglich bereits gezahlt', cents: p.grossCents, sign: '−' })
     if (p.invoiced) out.push({ label: 'davon netto', cents: p.netCents }, { label: 'davon Umsatzsteuer', cents: p.vatCents })
     out.push(

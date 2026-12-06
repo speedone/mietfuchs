@@ -904,6 +904,23 @@ test('Nachprüfung M3: C6 mit offenem Dezember: zu zahlen 304,00, abzüglich off
   assert.equal(plain(invoiceNotes(st)[1]), 'Die Vorauszahlungen über 200,00 € sind noch offen; zusammen mit der Nachzahlung sind 304,00 € zu zahlen.')
 })
 
+test('Nachtrag M3: direkt vor „abzüglich gezahlte …“ steht der Rechnungsbetrag brutto, auch bei „enthalten“ und G1', () => {
+  const cases = [
+    vatLetters({ unpaid: ['2025-12'] }),
+    vatLetters({ vat: optedStep('2020-01', { onTop: 'no', amountsBasis: 'gross' }), unpaid: ['2025-12'] }),
+    vatLetters({ vat: optedStep('2025-07'), unpaid: ['2025-12'] }),
+    vatLetters({ unpaid: ['2025-12'], invoiced: false }),
+  ]
+  for (const { s } of cases) {
+    const st = stOf(s, 't-laden')
+    const rows = signed(st)
+    const i = rows.findIndex(([l]) => l.startsWith('abzüglich gezahlte') || l === 'abzüglich bereits gezahlt')
+    assert.ok(i > 0, 'Abzugszeile fehlt')
+    assert.deepEqual(rows[i - 1], ['Rechnungsbetrag brutto', '', (st.charge ?? assert.fail('kein charge')).costsCents, true])
+    assert.equal(rows.filter(([l]) => l === 'Rechnungsbetrag brutto').length, 1)
+  }
+})
+
 test('Nachprüfung M3: Richtungswörter über alle Lagen (erstatten, ausgeglichen, zuzüglich)', () => {
   const st = stOf(vatLetters({ unpaid: ['2025-12'] }).s, 't-laden')
   const c = st.charge ?? assert.fail('kein charge')
