@@ -1122,7 +1122,8 @@ die Heizung netto. Ohne einen solchen Mieter ändert sich keine Zahl (vat-neutra
   darin enthaltene Steuer ein (`tenancyAmountsVat`, etwa 487,90 € mit 77,90 €). Die eigene Angabe gilt, höchstens bis zum
   Anteil des Mieters; den Rest der Steuer der Position teilt Mietfuchs nach den Beträgen auf die übrigen Empfänger, den
   Vermieter eingeschlossen (Σ = Steuer der Position, Invariante I3). Übersteigen die Angaben zusammen die Steuer der
-  Position, sperrt `vat.amounts-vat-exceeds` (nennt Position und Beträge); liegt eine Angabe über 19/119 ihres
+  Position, sperrt `vat.amounts-vat-exceeds` (nennt Position und Beträge); bleibt ein Rest, den die übrigen mit ihren
+  Anteilen nicht tragen können, sperrt `vat.amounts-vat-rest` (beziffert, nie still beim Vermieter); liegt eine Angabe über 19/119 ihres
   Einzelbetrags, warnt `vat.amounts-vat-high` mit dem Betrag. Fehlt die Steuer der Position, sperrt `vat.input-unknown`,
   aber nur, wenn an der Position ein Mieter mit Umsatzsteuer hängt. Im Formular geht die Steuer nur zu einem
   sichtbaren Einzelbetrag mit; wer den Schlüssel wechselt, verliert sie, das sagt ein Satz am Feld.
@@ -1137,6 +1138,15 @@ die Heizung netto. Ohne einen solchen Mieter ändert sich keine Zahl (vat-neutra
   Topf) und die CO₂-Erstattung (Steuer aus dem Satz des letzten steuerpflichtigen Monats) tragen ihre Steuer. Lässt sie
   sich bei einem Mieter mit Umsatzsteuer nicht bestimmen, sperrt `vat.input-unknown` an der Anlage; nie still 0.
   Der Abzug des Betriebsstroms ist eine gewöhnliche Position mit eigener Steuer, Contracting ebenso.
+- **Gegenbuchungen und Topf** (Umbau nach S1-6e, server/src/rowVat.ts): Die Gegenbuchung eines Übertrags trägt
+  −Σ Steuer seiner Übertragszeilen, die des Vorrats −(Steuer Anfang − Steuer Ende), bei einer stillgelegten Anlage
+  −Steuer Anfang und der Restbestand +Steuer Ende; die Zeile des Vermieters zum CO₂- oder § 5a-Topf −Σ Steuer der Abzüge
+  der Mieter, die Gegenzeile der CO₂-Erstattung −Steuer der Erstattung. So ist Σ Steuer je Quelle 0 bzw. die Steuer der
+  Position (Invariante I9). Golden (vat-heizung-abgeleitet.test.ts): Gas 1.190,00 € mit 190,00 € Steuer, 400 ‰ in der
+  Vorperiode: Übertrag −476,00 € mit −76,00 €, Gegenbuchung +76,00 €, Vorperiode +476,00 € mit 76,00 €.
 - **Eingefroren**: Format 2 bleibt (unveröffentlicht, gleiches Release); neu und optional sind
-  `heating[].fuel.carries[].inputVatCents` und `heating[].stock.*.layers[].vatCents`.
+  `heating[].fuel.carries[].inputVatCents`, `heating[].stock.*.layers[].vatCents` und die Steuer der Zeilen
+  (`statements[].rows[].inputVatCents`, `landlord.rows[].inputVatCents`). Gilt der eingefrorene Betrag eines Übertrags,
+  gilt auch seine eingefrorene Steuer; fehlt sie im Stand, wird sie aus der Position abgeleitet. Wird die Steuer der
+  Position nach dem Abschluss geändert, gleicht Mietfuchs das noch nicht aus (wie `bookedCents` beim Betrag).
 - **Noch nicht**: nichts aus S1-6d; Stufe 2 (#316) bleibt offen.

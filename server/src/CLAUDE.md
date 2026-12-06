@@ -636,7 +636,25 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Rückfall, brutto angekündigt wird übernommen.
     Umgerechnet wird nicht, der Vermieter trägt die Stufe selbst ein. **Einzelbeträge mit Steuer je Nutzer** (S1-6d,
     Spezifikation 6.5): `CostItem.tenancyAmountsVat` gilt für die Zeile dieses Mieters (höchstens sein Anteil), die
-    übrigen teilen `inputVatCents` der Position; mit Angabe für den Mieter kein `vat.input-unknown` für ihn.
+    übrigen teilen `inputVatCents` der Position; mit Angabe für den Mieter kein `vat.input-unknown` für ihn. Was die übrigen
+    mit ihren Anteilen nicht tragen können, sperrt mit `vat.amounts-vat-rest` (Fehler, beziffert, nennt die Angaben je
+    Mieter); es geht nie still an den Vermieter.
+  - **Zeilenfabrik und Steuer je Quelle** ([rowVat.ts](rowVat.ts), Umbau nach S1-6e): Jede Zeile mit Betrag entsteht
+    über `makeRow` bzw. jede synthetische Position über `makeSyntheticItem`, mit einer `RowVat` (`known`, `derived` aus
+    Quellen, `none`, `unknown` mit Lücke). Das Ledger je Abrechnung (`createVatLedger`) führt je Quelle (Position,
+    synthetische Position, Übertrag, Vorrat, CO₂-Topf, Erstattung) die erwartete Steuer und die Zeilen; `unknown` ist eine
+    Lücke, aus der `vat.input-unknown` entsteht (Art `item` an der Position, `stock`/`plant` an der Anlage). Gegenbuchungen
+    tragen die Steuer ihrer Überträge mit anderem Vorzeichen, die Zeile des Vermieters zu einem Topf −Σ der Abzüge.
+    `landlordRows`, `fuelCounterRows` und `fuelSynthetic` sind gebrandet (`BuiltRow`, `BuiltItem`), ein Objektliteral
+    übersetzt dort nicht; für `st.rows` verbietet ein Wächter in row-vat.test.ts `rows.push({` außerhalb der Fabrik
+    (erlaubt nur die Kürzung nach § 12 HeizkostenV, `cutOf.rows`). **Ledger nach Objektidentität**: Eine Kopie einer Zeile
+    (`{ ...r }`) verlöre ihre Lücke; Weg b übernimmt Zeilen, Lücken und Spuren der Teilabrechnung (`settlementVatLedger`,
+    `adoptLedger`), ihre Hinweise kommen aus der Teilabrechnung. `SettlementOptions.onVatTrace` gibt die Spuren für die
+    Invariante I9 heraus (invariant-vat-quelle.test.ts: je Quelle ohne Lücke Σ Steuer der Zeilen = Erwartung, jede Zeile
+    in genau einer Spur; dazu I3 mit Steuer je Lieferung über zwei Heizperioden). **Eingefrorener Übertrag**: Gilt sein
+    eingefrorener Betrag, gilt auch seine Steuer (`heating[].fuel.carries[].inputVatCents`); fehlt sie im Stand, wird sie
+    aus der Position von heute abgeleitet. Die Steuer der Zeilen steht als optionaler Pfad im Auszug
+    (`statements[].rows[].inputVatCents`, `landlord.rows[].inputVatCents`).
   - **Druck und Leser** (S1-6b, Spezifikation Abschnitt 4 „Was wo steht“): Bei `basis 'net'` stehen `{VorauszahlungNeu}`
     und `{VorauszahlungBisher}` mit „zuzüglich Umsatzsteuer“ (`LetterFacts.netBasis`), ebenso „Brief kündigt an“ der
     Übersicht. `{Kosten}` ist `charge.costsCents`; neue Platzhalter `{Rechnungsnummer}` (vor S1-7 leer),
