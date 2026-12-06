@@ -143,6 +143,8 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'DELETE /api/settlement/:period/close': s('Abrechnung wieder geöffnet', 'closed_settlements'),
   // #316 (S1-7.1): Rechnungen nach dem Abschluss ausstellen und ihre lesbare Fassung ablegen.
   'POST /api/settlement/:period/invoices': s('Rechnung ausgestellt', 'issued_invoices'),
+  // #316 (S1-7.3): Rechnung H der getrennten Heizkostenabrechnung nachträglich ausstellen.
+  'POST /api/heating-settlement/:plant/:period/invoices': s('Rechnung ausgestellt', 'issued_invoices'),
   'POST /api/invoices/:number/pdf': s('Lesbare Fassung einer Rechnung abgelegt', 'documents'),
   'POST /api/upload': s('Beleg hochgeladen', 'uploads'),
   // Der Abbruch entfernt den eben hochgeladenen Beleg wieder (`cancel` in index.ts).

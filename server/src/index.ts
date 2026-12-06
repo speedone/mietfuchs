@@ -2502,12 +2502,19 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
     const stand = openFrozen(closed.settlement) ?? {}
     const deviation = compareWithFrozen(closed.settlement, () => computeHeating(stock, target.plant, target.period), frame.deadline, today())
     const letters = frozenLetters(stand)
-    return res.json({ selfUsedShareCents: 0, ...stand, ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters })
+    // #316 (S1-7.3, E27): die Rechnung H und ihre Berichtigungen aus dem Archiv über den Stand, wie bei der Abrechnung.
+    const archive = await readData((db) => archivedInvoices(db, target.plant.propertyId, target.period.key, target.plant.id))
+    const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
+    const statements = Array.isArray(frozenStatements) ? (frozenStatements as Statement[]).map((st) => { const a = archive.get(st.tenancyId); return a ? { ...st, invoice: a.invoice } : st }) : frozenStatements
+    const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, target.plant.propertyId, target.period, statements, archive, today(), { closed: true, heating: true }) : []
+    return res.json({ selfUsedShareCents: 0, ...stand, ...(Array.isArray(statements) ? { statements } : {}), ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters, invoicePending })
   }
   const computed = computeHeating(stock, target.plant, target.period)
   const takenConflicts: TakenConflict[] = []
   const letters = await readData((db) => openLetters(db, computed, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }, undefined, takenConflicts))
-  res.json({ ...computed, closed: null, letters, takenConflicts })
+  const archive = await readData((db) => archivedInvoices(db, target.plant.propertyId, target.period.key, target.plant.id))
+  const invoicePending = pendingInvoices(stock, target.plant.propertyId, target.period, computed.statements, archive, today(), { closed: false, heating: true })
+  res.json({ ...computed, closed: null, letters, takenConflicts, invoicePending })
 })
 
 app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
@@ -2518,6 +2525,7 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
   const despiteErrors = despiteErrorsOf(req)
   if (despiteErrors === false) return res.status(400).json({ error: DESPITE_ERRORS_INVALID })
   // Rechnen und Einfrieren im selben Vorgang, wie bei der Abrechnung des Objekts.
+  const invoiceRun: { outcome: IssueOutcome | null } = { outcome: null }
   const ergebnis = await writeData(async (db) => {
     const target = await heatingTargetOf(db, req)
     const label = periodLabel(target.period)
@@ -2528,17 +2536,40 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
       answer,
       despiteErrors,
       async (tx) => computeHeating(await readStock(tx), target.plant, target.period),
-      async (tx, settlement) => closeHeatingSettlement(tx, {
-        id: newId(), plantId: target.plant.id, period: target.period.key, closedAt: new Date().toISOString(), sentAt,
-        // Mit Format und Programmversion (#759, frozenStand.ts).
-        settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }) }, APP_VERSION),
-      }),
+      async (tx, computed) => {
+        // #316 (S1-7.3, E27): die getrennte Heizkostenabrechnung ist eine eigene Rechnung (Art H, Frage 10 für die
+        // Heizvorauszahlung), ausgestellt im selben Vorgang wie der Abschluss.
+        const closedAt = new Date().toISOString()
+        const outcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: target.plant.propertyId, period: target.period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, plantId: target.plant.id })
+        invoiceRun.outcome = outcome
+        const settlement = { ...computed, statements: outcome.statements }
+        await closeHeatingSettlement(tx, {
+          id: newId(), plantId: target.plant.id, period: target.period.key, closedAt, sentAt,
+          // Mit Format und Programmversion (#759, frozenStand.ts).
+          settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }) }, APP_VERSION),
+        })
+      },
     )
     return { schonDa: false, label, question }
   })
   if (ergebnis.schonDa) return res.status(409).json({ error: `Die Heizkostenabrechnung ${ergebnis.label} ist bereits abgeschlossen.` })
   if (ergebnis.question) return res.status(409).json(closeQuestionBody(ergebnis.question))
-  res.status(201).json({ ok: true })
+  const outcome = invoiceRun.outcome
+  res.status(201).json({ ok: true, invoices: { issued: outcome?.issued ?? [], pending: outcome?.pending ?? [] } })
+})
+
+// „Rechnung ausstellen“ an der abgeschlossenen getrennten Heizkostenabrechnung (#316, S1-7.3), wie bei der Abrechnung.
+app.post('/api/heating-settlement/:plant/:period/invoices', async (req, res) => {
+  const outcome = await writeData(async (db) => {
+    const target = await heatingTargetOf(db, req)
+    const closed = await findClosedHeatingSettlement(db, target.plant.id, target.period.key)
+    if (!closed) throw new RouteProblem(409, 'Eine Rechnung entsteht erst mit dem Abschluss der Heizkostenabrechnung. Schließen Sie sie zuerst ab.')
+    const stand = openFrozen(closed.settlement) ?? {}
+    const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
+    if (!Array.isArray(frozenStatements)) throw new RouteProblem(409, 'Der eingefrorene Stand dieser Heizkostenabrechnung nennt keine Mieter. Öffnen Sie sie wieder und schließen Sie sie neu ab.')
+    return issueForSettlement(db, { stock: await readStock(db), propertyId: target.plant.propertyId, period: target.period, statements: frozenStatements as Statement[], at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, plantId: target.plant.id })
+  })
+  res.status(outcome.issued.length > 0 ? 201 : 200).json({ issued: outcome.issued, pending: outcome.pending })
 })
 
 app.put('/api/heating-settlement/:plant/:period/close', async (req, res) => {

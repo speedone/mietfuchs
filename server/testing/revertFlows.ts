@@ -770,6 +770,7 @@ export const UNCOVERED_ROUTES: Readonly<Record<string, string>> = {
   // der Zufallsbestand hat keinen Mieter mit Umsatzsteuer. Geprüft in api-rechnung.test.ts.
   'POST /api/settlement/:period/invoices': 'Legt gesperrte Zeilen an, die ein Rücksprung zurückholt; braucht einen Mieter mit Umsatzsteuer (api-rechnung.test.ts).',
   'POST /api/invoices/:number/pdf': 'Wie POST /api/settlement/:period/invoices.',
+  'POST /api/heating-settlement/:plant/:period/invoices': 'Wie POST /api/settlement/:period/invoices, Rechnung H (api-rechnung-heizung.test.ts).',
 }
 // Von 26 auf 28 mit den beiden Routen der Rechnung (#316, S1-7.1), deren Zeilen sich nicht zurücknehmen lassen.
-export const UNCOVERED_MAX = 28
+export const UNCOVERED_MAX = 29
