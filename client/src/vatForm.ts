@@ -163,7 +163,9 @@ export function vatFormOf(t: Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaym
 // Frage 11 ohne Ende (N2) nur mit `lost` (`lostTaxOf`), auch bei „Nein“.
 export type LostTax = { from: string; count: number; vatCents: number }
 export function vatQuestions(f: VatForm, ctx: { unitKind: UnitKind | null; issuedAfter: { count: number; vatCents: number } | null; lost?: LostTax | null }): VatQuestion[] {
-  const lostQuestions: VatQuestion[] = ctx.lost ? ['lostReason', ...(f.lostReason === 'withdrawn' || f.lostReason === 'misentered' ? ['lostConsentOn' as const] : [])] : []
+  // Durchsicht F4: auch mit einer gespeicherten Stufe mit Grund (`storedLostFrom`), die beim Speichern mitgeht (B2): Sie
+  // bleibt sichtbar und änderbar, „Bitte wählen“ entfernt sie.
+  const lostQuestions: VatQuestion[] = ctx.lost || (f.storedLostFrom ?? '') !== '' ? ['lostReason', ...(f.lostReason === 'withdrawn' || f.lostReason === 'misentered' ? ['lostConsentOn' as const] : [])] : []
   if (ctx.unitKind !== 'gewerbe' && f.agreed === 'no' && lostQuestions.length === 0) return []
   if (f.agreed === 'no') return ['agreed', ...lostQuestions]
   const out: VatQuestion[] = ['agreed', ...lostQuestions, 'usage', 'onTop', 'until']

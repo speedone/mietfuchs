@@ -42,8 +42,8 @@ export default function VatTenancyFields({ form, onChange, unitKind, issuedAfter
       {form.agreed === 'yes' && (
         <MonthField label="Umsatzsteuer ab Monat" placeholder="ab Einzug" value={form.from} start={start} today={today} {...field('vatFrom')} onChange={(from) => set({ from })} />
       )}
-      {questions.includes('lostReason') && lost !== null && (
-        <Field label={vatLostReasonLabel(lost.from)} hint={form.lostReason === '' ? lostTaxMissingHint(lost) : VAT_END_REASON_HINTS[form.lostReason]}>
+      {questions.includes('lostReason') && (lost !== null || (form.storedLostFrom ?? '') !== '') && (
+        <Field label={vatLostReasonLabel(lost?.from ?? form.storedLostFrom ?? '')} hint={form.lostReason !== '' ? VAT_END_REASON_HINTS[form.lostReason] : lost !== null ? lostTaxMissingHint(lost) : undefined}>
           <select value={form.lostReason} onChange={(e) => set({ lostReason: pick(VAT_LOST_REASON_OPTIONS, e.target.value, '') })}>
             {VAT_LOST_REASON_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
