@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// Die Wege zur Seite „Belege“ (#490, Regel 3: kein Klick mehr als vorher): Die Seitenleiste öffnet die zuletzt benutzte
-// Ansicht (gemerkt je Sitzung), „Erfassen“ in der unteren Leiste am Handy immer den Eingang, ein Sprung mit Ansicht
-// (Cockpit, Leerzustand, Anleitung) die genannte. Der Faden einer Anleitung steht auch auf der Seite Belege.
+// Die Wege zum Eingang (#490, Regel 3: kein Klick mehr als vorher; seit #802 eigene Seite statt „Belege“): die Seitenleiste,
+// „Erfassen“ in der unteren Leiste am Handy, ein Sprung aus Cockpit, Leerzustand oder Anleitung. Der Faden einer Anleitung
+// steht auch im Eingang.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Property } from './types'
@@ -61,9 +61,9 @@ afterEach(() => {
 
 const sidebar = () => screen.getByRole('navigation', { name: 'Hauptnavigation' })
 
-test('Ziele: eine Ansicht der Belege steht hinter dem Doppelpunkt, der Ordner liegt seit #802 in den Unterlagen', () => {
-  expect(splitTarget('belege:eingang')).toEqual({ tab: 'belege', view: 'eingang' })
-  expect(splitTarget('belege:ordner')).toEqual({ tab: 'unterlagen', view: 'ordner' })
+test('Ziele: der Ordner der Belege liegt seit #802 in den Unterlagen, der Eingang ist eine eigene Seite', () => {
+  expect(splitTarget('eingang')).toEqual({ tab: 'eingang', view: null })
+  expect(splitTarget('unterlagen:ordner')).toEqual({ tab: 'unterlagen', view: 'ordner' })
   expect(splitTarget('kosten')).toEqual({ tab: 'kosten', view: null })
   // Ungültiges (ein Tippfehler im Ziel) fällt auf, statt still die falsche Seite zu öffnen
   expect(() => splitTarget('kosten:eingang' as NavTarget)).toThrow()
@@ -71,13 +71,13 @@ test('Ziele: eine Ansicht der Belege steht hinter dem Doppelpunkt, der Ordner li
   expect(() => splitTarget('schnellerfassung' as NavTarget)).toThrow()
 })
 
-// #802 (Entwurf 2026-12-05, Abschnitt 4): Die Seite Belege ist nur noch der Eingang, ohne Reiter; auch eine in der Sitzung
-// gemerkte Ansicht „Ordner“ öffnet ihn.
-test('Seitenleiste: „Belege“ öffnet den Eingang ohne Reiter, auch nach einer gemerkten Ansicht „Ordner“', async () => {
+// #802 (Entwurf 2026-12-05, Abschnitte 4 und 12): Die Seite „Belege“ heißt „Eingang“, ohne Reiter; auch eine in der
+// Sitzung gemerkte Ansicht „Ordner“ von früher öffnet ihn.
+test('Seitenleiste: „Eingang“ öffnet den Eingang ohne Reiter, auch nach einer gemerkten Ansicht „Ordner“', async () => {
   sessionStorage.setItem('mietfuchs.belege.view', 'ordner')
   render(<App />)
-  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Belege$/ }))
-  await screen.findByRole('heading', { level: 1, name: 'Belege' })
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Eingang$/ }))
+  await screen.findByRole('heading', { level: 1, name: 'Eingang' })
   expect(screen.queryByRole('tab', { name: 'Ordner' })).toBeNull()
   expect(document.querySelector('[data-view="eingang"]')).not.toBeNull()
   expect(document.querySelector('[data-view="ordner"]')).toBeNull()
@@ -88,7 +88,7 @@ test('Handy: „Erfassen“ in der unteren Leiste öffnet den Eingang', async ()
   render(<App />)
   const bar = await screen.findByRole('navigation', { name: 'Schnellzugriff' })
   fireEvent.click(within(bar).getByRole('button', { name: /Erfassen/ }))
-  await screen.findByRole('heading', { level: 1, name: 'Belege' })
+  await screen.findByRole('heading', { level: 1, name: 'Eingang' })
   expect(document.querySelector('[data-view="eingang"]')).not.toBeNull()
 })
 
@@ -107,7 +107,7 @@ test('Anleitung: der Schritt zum Steuer-ZIP führt in die Unterlagen, Ansicht �
 
 // Ein alter Sprung in den Ordner (Cockpit „Belege vollständig“) öffnet die Ansicht „Nach Kostenart“ der Unterlagen mit
 // dem Ordner der Belege darin.
-test('Sprung „belege:ordner“ landet in den Unterlagen, Ansicht „Nach Kostenart“', async () => {
+test('Sprung „unterlagen:ordner“ landet in den Unterlagen, Ansicht „Nach Kostenart“', async () => {
   render(<App />)
   fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Unterlagen$/ }))
   await screen.findByRole('heading', { level: 1, name: 'Unterlagen' })
@@ -124,7 +124,7 @@ test('Von Hand erfassen aus dem Eingang, Beleg eines anderen Objekts: Wechsel do
   const year = new Date().getFullYear() - 1
   uploads = [{ file: '9_fremd.jpg', size: 4, mtime: '2026-01-01T00:00:00.000Z', originalName: 'fremd.jpg', mimeType: 'image/jpeg', uploadedAt: '2026-01-01T00:00:00.000Z', sha256: 'x', propertyId: 'objekt-2', year, invoiceDate: null, kind: 'receipt' }]
   render(<App />)
-  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Belege$/ }))
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Eingang$/ }))
   const input = await waitFor(() => document.querySelector('main input[type="file"][multiple]') as HTMLInputElement ?? expect.fail('kein Dateifeld'))
   fireEvent.change(input, { target: { files: [new File(['JPEG'], 'fremd.jpg', { type: 'image/jpeg' })] } })
   fireEvent.click((await screen.findAllByRole('button', { name: /Von Hand erfassen/ }))[0] ?? expect.fail('kein Knopf'))
@@ -139,7 +139,7 @@ test('Von Hand erfassen aus dem Eingang, Beleg eines anderen Objekts: Wechsel do
 test('Von Hand erfassen aus dem Eingang: Kostenformular mit dem Beleg, nach „Anlegen“ zurück im Eingang ohne den Beleg', async () => {
   uploads = [{ file: '9_Müllabfuhr.pdf', size: 4, mtime: '2026-01-01T00:00:00.000Z', originalName: 'Müllabfuhr.pdf', mimeType: 'application/pdf', uploadedAt: '2026-01-01T00:00:00.000Z', sha256: 'x', propertyId: null, year: null, invoiceDate: null, kind: 'receipt' }]
   render(<App />)
-  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Belege$/ }))
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Eingang$/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Müllabfuhr.pdf von Hand erfassen' }))
   const drawer = await screen.findByRole('dialog', { name: 'Neue Kostenposition' })
   expect(screen.getByRole('heading', { level: 1, name: 'Kosten' })).toBeTruthy()
@@ -151,7 +151,7 @@ test('Von Hand erfassen aus dem Eingang: Kostenformular mit dem Beleg, nach „A
   const back = await bookedBack()
   expect(created).toEqual([expect.objectContaining({ category: 'Müllabfuhr', amountCents: 48000, invoiceFile: '9_Müllabfuhr.pdf' })])
   fireEvent.click(back)
-  await screen.findByRole('heading', { level: 1, name: 'Belege' })
+  await screen.findByRole('heading', { level: 1, name: 'Eingang' })
   expect(document.querySelector('[data-view="eingang"]')).not.toBeNull()
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Müllabfuhr.pdf von Hand erfassen' })).toBeNull())
   expect(screen.queryByText('Gespeichert, nicht ausgewertet')).toBeNull()
@@ -160,8 +160,8 @@ test('Von Hand erfassen aus dem Eingang: Kostenformular mit dem Beleg, nach „A
 test('Von Hand erfassen an „Gespeichert, nicht ausgewertet“ im Eingang: nach „Anlegen“ ist der Eintrag erledigt', async () => {
   uploads = [{ file: '9_fremd.jpg', size: 4, mtime: '2026-01-01T00:00:00.000Z', originalName: 'fremd.jpg', mimeType: 'image/jpeg', uploadedAt: '2026-01-01T00:00:00.000Z', sha256: 'x', propertyId: null, year: null, invoiceDate: null, kind: 'receipt' }]
   render(<App />)
-  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Belege$/ }))
-  const input = await waitFor(() => document.querySelector('main input[aria-label="Belege und Zählerfotos auswählen"]') as HTMLInputElement ?? expect.fail('kein Dateifeld'))
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Eingang$/ }))
+  const input = await waitFor(() => document.querySelector('main input[aria-label="Dateien auswählen"]') as HTMLInputElement ?? expect.fail('kein Dateifeld'))
   fireEvent.change(input, { target: { files: [new File(['JPEG'], 'fremd.jpg', { type: 'image/jpeg' })] } })
   await screen.findByText('Gespeichert, nicht ausgewertet')
   fireEvent.click(screen.getByRole('button', { name: 'Von Hand erfassen' }))
@@ -171,7 +171,7 @@ test('Von Hand erfassen an „Gespeichert, nicht ausgewertet“ im Eingang: nach
   fireEvent.change(within(drawer).getByLabelText(/^Betrag/), { target: { value: '90,00' } })
   fireEvent.click(within(drawer).getByRole('button', { name: /^Anlegen$/ }))
   fireEvent.click(await bookedBack())
-  await screen.findByRole('heading', { level: 1, name: 'Belege' })
+  await screen.findByRole('heading', { level: 1, name: 'Eingang' })
   expect(created).toEqual([expect.objectContaining({ invoiceFile: '9_fremd.jpg' })])
   await waitFor(() => expect(screen.queryByText('Gespeichert, nicht ausgewertet')).toBeNull())
 })
@@ -185,7 +185,7 @@ const bookedBack = async () => within((await screen.findByText(/ist angelegt, de
 const keptUpload = (over: Record<string, unknown>) => ({ file: '9_fremd.jpg', size: 4, mtime: '2026-01-01T00:00:00.000Z', originalName: 'fremd.jpg', mimeType: 'image/jpeg', uploadedAt: '2026-01-01T00:00:00.000Z', sha256: 'x', propertyId: 'objekt-1', year: new Date().getFullYear() - 1, invoiceDate: null, kind: 'receipt', ...over })
 async function manualFromInbox() {
   render(<App />)
-  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Belege$/ }))
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Eingang$/ }))
   const input = await waitFor(() => document.querySelector('main input[type="file"][multiple]') as HTMLInputElement ?? expect.fail('kein Dateifeld'))
   fireEvent.change(input, { target: { files: [new File(['JPEG'], 'fremd.jpg', { type: 'image/jpeg' })] } })
   fireEvent.click((await screen.findAllByRole('button', { name: /Von Hand erfassen/ }))[0] ?? expect.fail('kein Knopf'))
@@ -222,12 +222,12 @@ test('S4: offene Zuordnung im Eingang: „Von Hand erfassen“ fragt, „Abbrech
   created = [{ id: 'w1', propertyId: 'objekt-1', period: `${year}-01`, category: 'Müllabfuhr', description: 'Müll', amountCents: 1000, key: 'area' }]
   uploads = [keptUpload({ file: '9_Müllabfuhr.pdf', originalName: 'Müllabfuhr.pdf', mimeType: 'application/pdf', propertyId: null, year: null })]
   render(<App />)
-  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Belege$/ }))
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Eingang$/ }))
   fireEvent.change(await screen.findByLabelText('Müllabfuhr.pdf einer Position zuordnen'), { target: { value: 'w1' } })
   fireEvent.click(screen.getByRole('button', { name: 'Müllabfuhr.pdf von Hand erfassen' }))
   const ask = await screen.findByRole('alertdialog', { name: 'Ungespeicherte Änderungen verwerfen?' })
   fireEvent.click(within(ask).getByRole('button', { name: 'Abbrechen' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(screen.getByRole('heading', { level: 1, name: 'Belege' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 1, name: 'Eingang' })).toBeTruthy()
   expect(screen.queryByRole('dialog', { name: 'Neue Kostenposition' })).toBeNull()
 })

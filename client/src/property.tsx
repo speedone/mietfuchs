@@ -3,6 +3,8 @@ import { api } from './api'
 import { useConfirm } from './components/feedback'
 import Switcher from './components/Switcher'
 import type { Property } from './types'
+import { propertyGroups, readShowArchived, writeShowArchived } from './archiveForm'
+import { isArchived } from '../../shared/archive.ts'
 
 // Das gewählte Objekt (#92), nach dem Muster des Abrechnungszeitraums (period.tsx): Die ganze
 // Oberfläche ist immer „in“ einem Objekt, und der Umschalter in der Seitenleiste verstellt
@@ -188,17 +190,30 @@ export function PropertySwitcher({ properties, value, onChange, onCreate, classN
   onCreate?: () => void
   className?: string
 }) {
+  // Archivierte Objekte (#802, Entwurf 15) nur mit „Archivierte anzeigen“ (je Browser gemerkt), grau unter „Archiviert“;
+  // das gewählte steht immer da.
+  const [showArchived, setShowArchived] = useState(readShowArchived)
   if (properties.length <= 1) return null
+  const hasArchived = properties.some(isArchived)
   const switcher = (
     <Switcher label="Objekt" ariaLabel="Objekt wählen" value={value ?? ''} className={onCreate ? 'min-w-0 flex-1' : className}
-      options={properties.map((p) => ({ value: p.id, label: p.name || 'Ohne Namen' }))} onChange={onChange} />
+      options={[]} groups={propertyGroups(properties, value, showArchived)} onChange={onChange} />
   )
-  if (!onCreate) return switcher
+  const toggle = hasArchived && (
+    <label className={`no-print flex items-center gap-1.5 text-xs text-muted${className ? ` ${className}` : ''}`}>
+      <input type="checkbox" checked={showArchived} onChange={(e) => { setShowArchived(e.target.checked); writeShowArchived(e.target.checked) }} />
+      Archivierte anzeigen
+    </label>
+  )
+  if (!onCreate) return <>{switcher}{toggle}</>
   return (
-    <div className={`flex items-end gap-1.5${className ? ` ${className}` : ''}`}>
-      {switcher}
-      {/* Der Name beginnt mit dem sichtbaren „+“ (WCAG 2.5.3). */}
-      <button type="button" className="switcher-add no-print" title="Weiteres Objekt anlegen" onClick={onCreate}>+{' '}<span className="sr-only">Weiteres Objekt anlegen</span></button>
-    </div>
+    <>
+      <div className={`flex items-end gap-1.5${className ? ` ${className}` : ''}`}>
+        {switcher}
+        {/* Der Name beginnt mit dem sichtbaren „+“ (WCAG 2.5.3). */}
+        <button type="button" className="switcher-add no-print" title="Weiteres Objekt anlegen" onClick={onCreate}>+{' '}<span className="sr-only">Weiteres Objekt anlegen</span></button>
+      </div>
+      {toggle}
+    </>
   )
 }

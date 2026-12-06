@@ -1,6 +1,6 @@
 // „Auswertung prüfen“ (Belegbuchung, #170): die Zeilen eines ausgewerteten Belegs mit Ampel,
 // Vorschlag und Kandidaten, die Vorschau des Servers und das Buchen genau dieser Vorschau.
-// Der Eingang der Seite Belege und die KI auf der Kostenseite benutzen sie; „Weiter prüfen“ an einem Beleg ohne
+// Der Eingang und die KI auf der Kostenseite benutzen sie; „Weiter prüfen“ an einem Beleg ohne
 // Position springt zu ihr (#490). Die Entscheidungslogik steht in client/src/assessment.ts.
 import { smokeDetectorHint } from '../costForm'
 import { useEffect, useRef, useState } from 'react'

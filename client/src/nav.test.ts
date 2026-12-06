@@ -22,5 +22,14 @@ test('Unterlagen statt Dokumente, ein alter Sprung leitet weiter', () => {
 // #802, Task 6b: Der Ordner der Belege ist die Ansicht „Nach Kostenart“ der Unterlagen.
 test('ein alter Sprung in den Ordner der Belege landet in den Unterlagen', () => {
   expect(splitTarget('belege:ordner')).toEqual({ tab: 'unterlagen', view: 'ordner' })
-  expect(splitTarget('belege:eingang')).toEqual({ tab: 'belege', view: 'eingang' })
+  expect(splitTarget('unterlagen:ordner')).toEqual({ tab: 'unterlagen', view: 'ordner' })
+})
+
+// #802, PR 3 (Entwurf Abschnitt 12, Schritt 3): Die Seite „Belege“ heißt „Eingang“; alte Sprünge leiten weiter.
+test('Eingang statt Belege, alte Sprünge leiten weiter', () => {
+  expect(pageLabel('eingang')).toBe('Eingang')
+  expect(splitTarget('belege')).toEqual({ tab: 'eingang', view: null })
+  expect(splitTarget('belege:eingang')).toEqual({ tab: 'eingang', view: null })
+  expect(() => splitTarget('eingang:ordner')).toThrow()
+  expect(() => splitTarget('kosten:ordner')).toThrow()
 })

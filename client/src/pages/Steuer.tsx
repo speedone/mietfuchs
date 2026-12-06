@@ -1250,6 +1250,7 @@ function OverviewCard({ year, basis, refresh }: { year: number; basis: Basis; re
                   <td data-label="Objekt">
                     {softBreak(l.name)}
                     {l.current && <div className="muted cell-sub">dieses Objekt</div>}
+                    {l.archivedOn && <div className="muted cell-sub">archiviert seit {fmtDate(l.archivedOn)}</div>}
                   </td>
                   {l.state === 'rental' ? (
                     <>

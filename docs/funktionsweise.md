@@ -69,7 +69,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Eine neue Position bekommt den Schlüssel, den dieselbe Kostenart im Vorjahr hatte, und weicht
    sie davon ab, weisen Formular und Abrechnung darauf hin. Eine Reparatur („Nicht umlagefähig“)
    lässt sich für die Steuer einer Einheit zuordnen.
-3. **Belege** und **Unterlagen**: Auf der Seite Belege, dem **Eingang**, legst du neue Belege ab, auch den
+3. **Eingang** und **Unterlagen**: Auf der Seite **Eingang** legst du neue Belege ab, auch den
    ganzen Stapel mit Rechnungen und Zählerfotos gemischt. Mit KI wertet Mietfuchs jeden aus (die
    Auswertung läuft weiter, wenn du die Seite wechselst), ohne KI oder mit „Nur ablegen“ speichert er
    sie nur. **E-Rechnungen** (XRechnung als XML-Datei, ZUGFeRD oder Factur-X im PDF) liest Mietfuchs

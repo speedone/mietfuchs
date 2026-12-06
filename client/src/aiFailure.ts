@@ -5,9 +5,9 @@
 import type { AiFailure, AiFailureReason } from './types'
 
 export const KEPT_TITLE = 'Gespeichert, nicht ausgewertet'
-export const KEPT_NEXT = 'Ihr Beleg ist gespeichert und steht auf der Seite Belege. Sie können ihn jetzt von Hand erfassen oder es später erneut versuchen.'
+export const KEPT_NEXT = 'Ihr Beleg ist gespeichert und steht im Eingang. Sie können ihn jetzt von Hand erfassen oder es später erneut versuchen.'
 // Bei einer nicht übernommenen XML-Datei hilft ein neuer Versuch nicht: Sie ändert sich nicht.
-export const KEPT_NEXT_E_INVOICE = 'Ihr Beleg ist gespeichert und steht auf der Seite Belege. Sie können ihn von Hand erfassen.'
+export const KEPT_NEXT_E_INVOICE = 'Ihr Beleg ist gespeichert und steht im Eingang. Sie können ihn von Hand erfassen.'
 
 const REASONS: readonly AiFailureReason[] = ['unreachable', 'address', 'model', 'key', 'quota', 'consent', 'timeout', 'other', 'e-invoice']
 

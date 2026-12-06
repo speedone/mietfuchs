@@ -104,13 +104,14 @@ test('Anleitungen: jeder Sprung zeigt auf eine Seite der Navigation, und jede An
   }
 })
 
-test('Anleitungen: Rechtliches nur mit Norm, und jede Norm nennt Paragraf oder Aktenzeichen', () => {
+test('Anleitungen: Rechtliches nur mit Norm, und jede Norm nennt Paragraf, Artikel oder Aktenzeichen', () => {
   let withNorm = 0
   for (const id of ids) {
     for (const c of GUIDES[id].caveats) {
       if (c.norm === undefined) continue
       withNorm++
-      assert.match(c.norm, /§|IX R \d+\/\d+|VIII ZR \d+\/\d+/, `${id}: Norm ohne Paragraf: ${c.norm}`)
+      // Verordnungen der EU zählen nach Artikeln (Art. 17 DSGVO), nicht nach Paragrafen.
+      assert.match(c.norm, /§|Art\. \d+ |IX R \d+\/\d+|VIII ZR \d+\/\d+/, `${id}: Norm ohne Paragraf oder Artikel: ${c.norm}`)
     }
     // Kein Paragraf im Fließtext ohne Normangabe daneben: Wer ein Gesetz zitiert, nennt es.
     for (const c of GUIDES[id].caveats) {
@@ -154,6 +155,15 @@ test('Anleitungen und Lexikon nennen keinen Ordner der Seite Belege mehr', () =>
   for (const [id, term] of Object.entries(GLOSSARY)) assert.doesNotMatch(JSON.stringify(term), old, id)
 })
 
+// #802, PR 3: Die Seite „Belege“ heißt „Eingang“ (Entwurf Abschnitt 12, Schritt 3).
+test('Anleitungen und Lexikon nennen die Seite Belege nicht mehr', () => {
+  const old = /Seite „?Belege\b|unter „Belege“/
+  assert.match('auf der Seite Belege', old)
+  assert.doesNotMatch('auf der Seite „Eingang“, Belege für die Steuer', old)
+  for (const id of ids) assert.doesNotMatch(JSON.stringify(GUIDES[id]), old, id)
+  for (const [id, term] of Object.entries(GLOSSARY)) assert.doesNotMatch(JSON.stringify(term), old, id)
+})
+
 test('Anleitungen: Belege, Vorjahr und Steuer-ZIP stehen dort, wo man sie braucht', () => {
   const text = (id: GuideId) => JSON.stringify(GUIDES[id])
   // Mehrere Objekte: Der Ordner der Belege (#490, seit #802 Unterlagen „Nach Kostenart“) zeigt das gewählte Objekt.
@@ -164,7 +174,7 @@ test('Anleitungen: Belege, Vorjahr und Steuer-ZIP stehen dort, wo man sie brauch
   // Wer jedes Jahr dieselben Positionen hat, übernimmt sie aus dem Vorjahr.
   for (const id of ['multiFamily', 'condo'] as const) assert.match(text(id), /Vorjahr/, `${id} ohne Übernahme aus dem Vorjahr`)
   // Belege kommen über den Eingang; die Steuer bekommt ihr ZIP aus dem Ordner. Der Sprung öffnet die richtige Ansicht.
-  assert.ok(GUIDES.multiFamily.steps.some((s) => s.page === 'belege' && s.view === 'eingang' && s.text.includes('„Ohne Position“')), 'Eingang fehlt')
+  assert.ok(GUIDES.multiFamily.steps.some((s) => s.page === 'eingang' && s.text.includes('„Ohne Position“')), 'Eingang fehlt')
   assert.ok(GUIDES.granny.steps.some((s) => s.page === 'unterlagen' && s.text.includes('„🧾 Belege für die Steuer (ZIP)“')), 'Steuer-ZIP fehlt')
 })
 

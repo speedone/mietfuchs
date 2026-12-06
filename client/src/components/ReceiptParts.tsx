@@ -1,6 +1,7 @@
 // Bausteine der Seite „Belege“ (#490), die Eingang und Ordner teilen: das Vorschaubild, die Karte eines Belegs, die
 // Auswahl „Zuordnen“ mit Entwurf, Objekt und Jahr eines Belegs ohne Position, „Betrag prüfen“ nach dem Zuordnen und
 // das Hervorheben nach einem Sprung. Die Entscheidungslogik steht in receipts.ts und belegeView.ts.
+import { propertyGroups } from '../archiveForm'
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import type { CostItem, Property, Settlement, UploadInfo } from '../types'
@@ -186,7 +187,10 @@ export function InboxPlacement({ upload, properties, yearOptions, hideYear = fal
         <select aria-label={`Objekt für ${name}`} value={draft.value.propertyId} disabled={draft.saving}
           onChange={(e) => draft.set({ ...draft.value, propertyId: e.target.value })}>
           <option value="">ohne Objekt</option>
-          {properties.map((p) => <option key={p.id} value={p.id}>{p.name || 'Ohne Namen'}</option>)}
+          {/* Archivierte Objekte (#802, Entwurf 15) unter „Archiviert“: Ein Beleg kann noch nach dem Verkauf kommen. */}
+          {propertyGroups(properties, draft.value.propertyId, true).map((g) => (g.label === null
+            ? g.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)
+            : <optgroup key="archiviert" label={g.label}>{g.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>))}
         </select>
       )}
       {!hideYear && (

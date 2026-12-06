@@ -609,7 +609,7 @@ test('#690: die Rechnung ist gespeichert, bevor die KI sie liest; bricht die Ver
   })
   render(<UIProvider><FuelCard plant={{ id: 'hp', method: 'service', energy: 'gas', propertyId: 'objekt-1' }} view={view} deliveries={[]} onSaved={() => {}} /></UIProvider>)
   choose()
-  expect(await screen.findByText(/Ihr Beleg ist gespeichert und steht auf der Seite Belege unter „Ohne Position“/)).toBeTruthy()
+  expect(await screen.findByText(/Ihr Beleg ist gespeichert und steht im Eingang unter „Ohne Position“/)).toBeTruthy()
   expect(uploads).toEqual([{ hasFile: true, propertyId: 'objekt-1', year: '2025' }])
   expect([sentForms[0]?.get('file'), sentForms[0]?.get('existingFile')]).toEqual([null, 'gas.jpg'])
   fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))

@@ -3216,7 +3216,7 @@ export const PROPERTY_LAST_TEXT = 'Das letzte Objekt lässt sich nicht löschen:
 export const propertyInUseText = (inUse: readonly string[]): string =>
   `Dieses Objekt enthält noch ${andList([...inUse])}. Gelöscht wird nur ein leeres Objekt, damit keine Abrechnung und keine bezahlte Rechnung verloren geht.`
 export const propertyReceiptsText = (receipts: number): string =>
-  receipts === 0 ? '' : `${receipts === 1 ? 'Ein Beleg dieses Objekts bleibt' : `${receipts} Belege dieses Objekts bleiben`} auf der Seite Belege erhalten, danach ohne Objekt.`
+  receipts === 0 ? '' : `${receipts === 1 ? 'Ein Beleg dieses Objekts bleibt' : `${receipts} Belege dieses Objekts bleiben`} erhalten, danach ohne Objekt.`
 
 // Gelöscht wird nur ein leeres Objekt, und nie das letzte: Eine neue Wohnung braucht eines.
 // Was noch darin steht, nennt die Antwort, damit die Oberfläche es sagen kann.

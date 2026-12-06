@@ -7,7 +7,7 @@
 // nennt je eine Zeile mit dem Sprung dorthin.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { JumpTarget } from '../focus'
-import type { AiStatus, AssessmentView, CostItem, Equipment, LineDecision, Reading, Settings, Unit, UploadInfo, Meter } from '../types'
+import type { AiStatus, AssessmentView, CostItem, Equipment, LineDecision, Reading, Settings, Tenancy, Unit, UploadInfo, Meter } from '../types'
 import { costDeviceKinds } from '../deviceKeyForm'
 import { calendarPeriod, periodContext, periodOfKey, rulesOf, startYearOf } from '../../../shared/period.ts'
 import { useLoad, combineLoads } from '../useLoad'
@@ -36,14 +36,17 @@ import { useConfirm, useToast } from '../components/feedback'
 import { renderThumbnail } from '../pdfPreview'
 import { useFocusFirstNew } from '../focusNew'
 import { attachChoices, duplicateHints, inboxOf, inboxPage, INBOX_STEP, receiptCards, receiptName, type FolderFilter, type ReceiptCard, type ReceiptUpload } from '../receipts'
-import { inboxOpen } from '../inboxReferral'
-import { aiMode, discardQuestion, elsewhereGroups, periodKeyOfYear, RECEIPT_ACCEPT, splitFiles, splitForStore, withoutPosition, isBankFileError, skippedText } from '../belegeView'
+import { aiMode, BANK_FILE_NAME, discardQuestion, elsewhereGroups, periodKeyOfYear, RECEIPT_ACCEPT, splitFiles, splitForStore, withoutPosition, isBankFileError, skippedText } from '../belegeView'
 import { hasEInvoice } from '../pdfIntake'
 import type { ReceiptStock } from '../receiptStock'
 import type { NavTarget } from '../nav'
 import type { ReceiptStart } from '../receiptForm'
 import { AmountCheckBox, AttachPicker, InboxPlacement, PLACEMENT_FIRST, ReceiptItem, useAttach, useDeleteReceipt, useHighlight } from '../components/ReceiptParts'
 import { receiptHref } from '../eInvoiceView'
+import { classifyIntake, placeKeyOf, type IntakeTenancy } from '../intakeClassify'
+import { titleFromFileName } from '../documentForm'
+import { localToday } from '../periodForm'
+import IntakeDocuments, { type IntakeDocRow } from '../components/IntakeDocuments'
 
 type Props = {
   stock: ReceiptStock
@@ -66,10 +69,6 @@ type Props = {
   // im Ordner): Er lädt sie nach, stellt sie unter „Zu prüfen“ und springt zu ihr.
   recallAssessment?: string | null
   onRecallDone?: () => void
-  // Ob „Betrag prüfen“ dieser Ansicht offen ist, mit der Position (für den Hinweis in der anderen Ansicht)
-  onAmountCheck?: (item: CostItem | null) => void
-  // Die Zahl der offenen Einträge, für den Reiter „Eingang“
-  onCount?: (count: number) => void
   // Auf die Seite Kosten gezogene Dateien (#765, Punkt 5): abgelegt wie über die Ablage, je `seq` einmal
   incoming?: { files: File[]; seq: number } | null
   onIncomingDone?: () => void
@@ -87,7 +86,7 @@ function Group({ id, title, children }: { id: string; title: string; children: R
   )
 }
 
-export default function BelegeEingang({ stock, units, settings, onNavigate, onOpenItem, onOpenAiSettings, onOpenMeters, onNewCostItem, focusFile, onFocusDone, recallAssessment, onRecallDone, onAmountCheck, onCount, incoming, onIncomingDone, renderThumb = renderThumbnail }: Props) {
+export default function BelegeEingang({ stock, units, settings, onNavigate, onOpenItem, onOpenAiSettings, onOpenMeters, onNewCostItem, focusFile, onFocusDone, recallAssessment, onRecallDone, incoming, onIncomingDone, renderThumb = renderThumbnail }: Props) {
   // Wohin die Belege zur Auswertung gehen (siehe aiForm.ts)
   const ai = aiSummary(settings)
   // Das Kalenderjahr, in dem der gewählte Zeitraum beginnt (#208): Ein Beleg ohne erkanntes Jahr
@@ -111,13 +110,63 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   // Was nach „Alle grünen übernehmen“ noch zu prüfen bleibt (#139)
   const [pending, setPending] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const folderInputRef = useRef<HTMLInputElement>(null)
+
+  // ---------- Dokumente (#802, Entwurf 8, 14.3) ----------
+  // Was der Eingang am Namen, Typ oder Pfad als Dokument erkennt, wird nur gespeichert und steht unter „Dokumente
+  // bestätigen“; es geht nie an eine KI. Mietverhältnisse des Objekts für den Platz (Mietername im Namen oder Pfad).
+  const [docRows, setDocRows] = useState<IntakeDocRow[]>([])
+  const [adoptFolders, setAdoptFolders] = useState(false)
+  const [intakeTenancies, setIntakeTenancies] = useState<IntakeTenancy[]>([])
+  useEffect(() => {
+    const ctl = new AbortController()
+    const signal = ctl.signal
+    api<Tenancy[]>(withProperty('/api/tenancies', propertyId), { signal })
+      .then((list) => { if (!signal.aborted) setIntakeTenancies(list) })
+      .catch(() => { if (!signal.aborted) setIntakeTenancies([]) })
+    return () => ctl.abort()
+  }, [propertyId])
+  const intakeGuess = (f: { name: string; type: string; relativePath?: string }) =>
+    classifyIntake(f, { units, tenancies: intakeTenancies, today: localToday() })
+  const relativePathOf = (f: File): string | undefined => f.webkitRelativePath || undefined
+  const docRowOf = (file: string, f: { name: string; type: string; relativePath?: string }): IntakeDocRow => {
+    const guess = intakeGuess(f)
+    return {
+      file, name: f.name, kind: guess.kind, date: guess.date ?? localToday(),
+      title: titleFromFileName(f.name), place: placeKeyOf(guess.place), folders: guess.folders, error: '', busy: false,
+    }
+  }
+  // Dokumente speichern (wie „Nur ablegen“, Objekt und Jahr der Auswahl), dann zur Bestätigung stellen
+  // Jede Art von Datei (Word, Tabelle …), nur kein Kontoauszug (dafür die Seite Kontoauszug); der Server lehnt ab, was
+  // Skript tragen kann.
+  async function storeDocuments(files: File[]) {
+    for (const f of files) {
+      setUploading((n) => n + 1)
+      const fd = new FormData()
+      fd.append('file', f)
+      if (propertyId) fd.append('propertyId', propertyId)
+      fd.append('year', String(year))
+      try {
+        const { file } = await api<{ file: string }>('/api/upload', { method: 'POST', body: fd })
+        setDocRows((rows) => [...rows, docRowOf(file, { name: f.name, type: f.type, relativePath: relativePathOf(f) })])
+      } catch (e) {
+        setError(`„${f.name}“ wurde nicht hochgeladen: ${errorText(e)}`)
+      } finally {
+        setUploading((n) => Math.max(0, n - 1))
+      }
+    }
+    await stock.reload()
+  }
+  // „Ist keine Rechnung“ an einem Beleg ohne Position: zur Bestätigung als Dokument
+  const asDocument = (u: UploadInfo) => {
+    setDocRows((rows) => (rows.some((r) => r.file === u.file) ? rows : [...rows, docRowOf(u.file, { name: u.originalName || u.file, type: u.mimeType })]))
+  }
+  const docFiles = new Set(docRows.map((r) => r.file))
   // Ein gespeicherter, nicht ausgewerteter Beleg, der gelöscht oder zugeordnet ist: sein Eintrag ist erledigt (Durchsicht S3)
   // Gelöscht, zugeordnet oder in ein anderes Objekt verschoben: Was die Schlange zu diesem Beleg zeigt, ist erledigt
   // (Durchsicht S3, Nachdurchsicht S-A); sonst stünde es als „übernommen“ oder mit „Erneut versuchen“ da.
   const forgetKept = (file: string) => forgetFile(file)
   const attach = useAttach(stock, properties, setError, forgetKept)
-  const checkItem = attach.check?.item ?? null
-  useEffect(() => { onAmountCheck?.(checkItem) }, [checkItem, onAmountCheck])
 
   // Gespeicherte Auswertungen dieses Objekts (#170): die offenen vom Server, dazu die in dieser
   // Sitzung gebuchten, damit „✓ übernommen“ stehen bleibt.
@@ -415,8 +464,13 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   // Die Ablage: mit KI auswerten, sonst nur speichern. `fresh`: eine eben gefragte Antwort zur KI (Dateien von der Seite
   // Kosten kommen an, bevor die erste Frage der Seite beantwortet ist).
   async function drop(files: Iterable<File>, fresh?: AiStatus | null) {
-    const list = [...files]
-    if (list.length === 0) return
+    const all = [...files]
+    if (all.length === 0) return
+    // Erst örtlich unterscheiden (Entwurf 14.3): Dokumente nur speichern, nie an die KI
+    const docs = all.filter((f) => !BANK_FILE_NAME.test(f.name) && intakeGuess({ name: f.name, type: f.type, relativePath: relativePathOf(f) }).as === 'document')
+    const list = all.filter((f) => !docs.includes(f))
+    if (docs.length > 0) void storeDocuments(docs)
+    if (list.length === 0) { setError(''); return }
     const now = fresh === undefined ? mode : aiMode(fresh, external, busy)
     // Ohne KI erst noch einmal fragen: Läuft sie inzwischen, wird ausgewertet
     if (now === 'ohne' && aiMode(await checkAi(), external, busy) === 'ohne') {
@@ -451,7 +505,9 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   const filter: FolderFilter = useMemo(() => ({ propertyId: properties.length > 1 && propertyId ? propertyId : 'all', year }), [properties.length, propertyId, year])
   const inbox = useMemo(() => inboxOf(allCards, filter), [allCards, filter])
   const shownAssessments = useMemo(() => new Set(assessments.filter((v) => v.open).map((v) => v.id)), [assessments])
-  const { cards: freeCards, kept } = useMemo(() => withoutPosition(inbox.here, all, shownAssessments), [inbox.here, all, shownAssessments])
+  const { cards: freeAll, kept } = useMemo(() => withoutPosition(inbox.here, all, shownAssessments), [inbox.here, all, shownAssessments])
+  // Was gerade als Dokument zur Bestätigung steht, steht nicht zugleich unter „Ohne Position“
+  const freeCards = freeAll.filter((c) => !docFiles.has(c.upload.file))
   const elsewhere = useMemo(() => elsewhereGroups(allCards, filter, shownAssessments), [allCards, filter, shownAssessments])
   // Die neuesten 20, darunter „Ältere anzeigen (N)“; ein anderes Objekt oder Jahr beginnt wieder bei 20.
   const inboxScope = `${filter.propertyId}|${filter.year}`
@@ -659,6 +715,9 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
                         onClick={() => onNewCostItem(upload)}>Von Hand erfassen</button>
                     )}
                     <button className={manualFirst ? 'btn secondary' : 'btn'} aria-label={`${receiptName(upload)} per KI auswerten`} disabled={placement.dirty} onClick={() => void evaluate(upload)}>Per KI auswerten</button>
+                    {upload.kind !== 'meterPhoto' && (
+                      <button className="btn ghost" aria-label={`${receiptName(upload)} ist keine Rechnung`} onClick={() => asDocument(upload)}>Ist keine Rechnung</button>
+                    )}
                   </>
                 )}
                 {placement.dirty && !review && <span className="muted">{PLACEMENT_FIRST}</span>}
@@ -686,9 +745,6 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     return true
   })
   const takenOff = queue.filter((x) => x.status === 'abgelegt')
-  // Dieselbe Zählung wie der Verweis auf der Seite Kosten (#765, inboxReferral.ts): eine Quelle für beide
-  const openCount = inboxOpen({ queue: all, open: assessments, cards: allCards, filter, propertyId, period: key }).total
-  useEffect(() => { onCount?.(openCount) }, [openCount, onCount])
 
   // Der Sprung zu Belegen ohne Position eines anderen Objekts oder Jahres: dort der Zeitraum, der im Jahr des Belegs
   // beginnt
@@ -817,7 +873,16 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     )
   }
 
-  const empty = running.length === 0 && entryCards.length === 0 && assessments.length === 0 && freeCards.length === 0 && takenOff.length === 0
+  const filed = (rows: IntakeDocRow[]) => {
+    void stock.reload()
+    toast(rows.length === 1 ? `„${rows[0]?.name ?? ''}“ liegt jetzt in den Unterlagen.` : `${rows.length} Dokumente liegen jetzt in den Unterlagen.`)
+  }
+  const backToInvoice = (row: IntakeDocRow) => {
+    setDocRows((rows) => rows.filter((r) => r.file !== row.file))
+    const upload = stock.uploads.find((u) => u.file === row.file)
+    if (upload && mode !== 'ohne') void evaluate(upload)
+  }
+  const empty = docRows.length === 0 && running.length === 0 && entryCards.length === 0 && assessments.length === 0 && freeCards.length === 0 && takenOff.length === 0
 
   return (
     <>
@@ -845,22 +910,33 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
           onDragLeave={() => setDragOver(false)}
           onDrop={(e) => { e.preventDefault(); setDragOver(false); void drop(e.dataTransfer.files) }}
         >
-          <strong>Rechnungen und Zählerfotos hierher ziehen</strong> oder klicken, auch den ganzen Stapel gemischt.
+          <strong>Dateien hierher ziehen</strong> oder klicken, auch den ganzen Stapel gemischt: Rechnungen, Zählerfotos, Verträge, Protokolle, Fotos.
           <div className="muted">
             {mode === 'ohne'
               ? 'Mietfuchs speichert jeden Beleg; danach erfassen Sie ihn von Hand oder ordnen ihn einer Position zu.'
               : 'Mietfuchs speichert jeden Beleg, der Reihe nach, und wertet ihn danach aus, einen nach dem anderen (je Beleg 1–2 Min.). Steht an einem Beleg „gespeichert“, können Sie die Seite verlassen; ohne Auswertung steht er unter „Ohne Position“.'}
+            {' '}Verträge, Protokolle und Fotos erkennt Mietfuchs am Namen; sie gehen an keine KI und kommen mit „Passt“ in die Unterlagen.
             {' '}{ai.notice ?? 'Alles bleibt lokal.'}
           </div>
           <input
             ref={fileInputRef}
             type="file"
-            accept={RECEIPT_ACCEPT}
             multiple
-            aria-label="Belege und Zählerfotos auswählen"
+            aria-label="Dateien auswählen"
             className="sr-only"
             onChange={(e) => { if (e.target.files) void drop([...e.target.files]); e.target.value = '' }}
           />
+        </div>
+        {/* Ordner einlesen (Entwurf 8): Unterordner sind ein Hinweis für den Platz; eigene Ordner nur mit „Ordner übernehmen“ */}
+        <div className="row center">
+          <button type="button" className="btn secondary" onClick={() => folderInputRef.current?.click()}>Ordner einlesen …</button>
+          <input ref={folderInputRef} type="file" multiple className="sr-only" aria-label="Ordner einlesen" tabIndex={-1}
+            {...{ webkitdirectory: '' }}
+            onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void drop(files) }} />
+          <label className="row center">
+            <input type="checkbox" checked={adoptFolders} onChange={(e) => setAdoptFolders(e.target.checked)} />
+            Ordner übernehmen (Unterordner als eigene Ordner in den Unterlagen anlegen)
+          </label>
         </div>
         <div className="row center">
           {mode !== 'ohne' ? (
@@ -910,6 +986,13 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
             </button>
           ))}
         </div>
+      )}
+
+      {docRows.length > 0 && (
+        <Group id="dokumente" title={`Dokumente bestätigen (${docRows.length})`}>
+          <IntakeDocuments rows={docRows} onRows={setDocRows} units={units} tenancies={intakeTenancies} propertyId={propertyId ?? null}
+            adoptFolders={adoptFolders} onFiled={filed} onInvoice={backToInvoice} />
+        </Group>
       )}
 
       {running.length > 0 && <Group id="laeuft" title="Wird ausgewertet">{running.map(renderEntry)}</Group>}

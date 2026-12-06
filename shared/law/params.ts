@@ -3,16 +3,17 @@
 // Konstanten, die hier fehlen.
 import type { LawParam, Timing } from './register.ts'
 import type { LawValue } from '../types.ts'
-import { bgbIndexRent, bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbRentSurveyUpdateYears, bgbStaggeredRent, bgbTenantFixturesExcluded } from './bgb-betrkv.ts'
+import { bgbIndexRent, bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbRentSurveyUpdateYears, bgbStaggeredRent, bgbTenantFixturesExcluded, bgbRegularLimitationYears, bgbReturnClaimsMonths } from './bgb-betrkv.ts'
+import { aoAssessmentStartLatestYears, aoAssessmentYears } from './ao.ts'
 import { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineMonths, bgbDepositMaxMonths, bgbDeadlineOnWorkday, bgbHeatDeliverySwitch, bgbMaxPeriodMonths, bgbObjectionMonths, bgbRentDueAtStart, bgbRentDueSaturday, bgbRentDueWorkday, bgbTransferExecutionDays } from './bgb-betrkv.ts'
 import { HOLIDAY_PARAMS } from './feiertagsgesetze.ts'
 import { co2ApplicableFrom, co2CostsBefore, co2CutMissing, co2DistrictEtsNew, co2EbevFactors, co2HalfSplit, co2HalfSplitEmergency, co2HalfSplitNewBuildings, co2HalfSplitTwoFamily, co2NonResidential, co2Price, co2PriceEts, co2Restriction, co2RoundingDecimals, co2SelfSupply, co2StageTable } from './co2kostaufg.ts'
-import { estgAcquisitionRelated, estgCheapRent, estgShortPeriodDays } from './estg.ts'
+import { estgAcquisitionRelated, estgCheapRent, estgPrivateSaleYears, estgShortPeriodDays } from './estg.ts'
 import { gmodgHeating43 } from './gmodg.ts'
 import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvDhwAreaFormula, hkvDhwFactors, hkvDhwVolumeFormula, hkvEstimateThreshold, hkvExemptions, hkvGenerationPower, hkvHeatingValues, hkvHeatPumpCapture, hkvInfoDistrict, hkvMonthlyInfo, hkvRenewableExemption, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit, hkvSettlementInfo } from './heizkostenv.ts'
 import { messevCalibrationYears } from './messev.ts'
 import { awsvHeatingOilWgk, awsvTankInspection, betrsichvElevatorInterim, betrsichvElevatorMain, bimschvFirstMeasurement, bimschvMeasurementOilGas, bimschvMeasurementSolid, din14676Inspection, din14676Replacement, gmodgHeatPumpCheck, gmodgHeatingCheck, gmodgHydraulicBalance, gmodgMaintenance, gmodgOptimizationFollowup, kuoIntervals, practiceBackflowService, practiceExtinguisherService, practiceGasPipeCheck, practiceHeatingServiceMonths, practicePlaygroundInspection, schfhwgInspection, trinkwvLegionella, trinkwvRecordRetention, SMOKE_ALARM_BY_STATE } from './maintenance.ts'
-import { practiceRentIncreaseRounding, practiceVpiSeries } from './practice.ts'
+import { practicePrivateSaleMarginMonths, practiceRentIncreaseRounding, practiceVpiSeries } from './practice.ts'
 import { practiceBankClosedDays, practiceObjectionEndOfMonth, practiceCreditBookingDays, practiceEvaporatorWindow, practiceMeterRestHigh, practiceReadingOffWarning, practiceVacancyPersons } from './practice.ts'
 import { ustgAdvanceReturnDay, ustgEInvoiceTolerance, ustgEInvoiceTransition, ustgGasHeatNetworkRate, ustgInvoiceDueMonths, ustgInvoiceRetentionYears, ustgSmallBusiness, ustgStandardRate } from './ustg.ts'
 
@@ -82,6 +83,13 @@ export const LAW_PARAMS: readonly LawParam<LawValue, Timing>[] = [
   estgAcquisitionRelated,
   // Zehn-Tage-Regel (#312 PR 2)
   estgShortPeriodDays,
+  // Archivieren (#802): Hinweis zu § 23 EStG
+  estgPrivateSaleYears,
+  practicePrivateSaleMarginMonths,
+  bgbRegularLimitationYears,
+  bgbReturnClaimsMonths,
+  aoAssessmentYears,
+  aoAssessmentStartLatestYears,
   // Garage und Umsatzsteuer (#323)
   ustgSmallBusiness,
   // Löschsperre der Dokumente (#802)

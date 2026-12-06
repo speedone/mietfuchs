@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Die KI-Auswertung schickt Objekt und Jahr mit (Belegbuchung, #170). Ein nicht gebuchter Beleg
 // steht dann im Posteingang des richtigen Objekts statt „ohne Objekt“, und die Auswertung bekommt
-// ein Jahr, wenn der Beleg keines nennt. Seit #765 (Punkt 5) legt nur der Eingang der Seite Belege ab; die Seite Kosten
+// ein Jahr, wenn der Beleg keines nennt. Seit #765 (Punkt 5) legt nur der Eingang ab; die Seite Kosten
 // verweist dorthin und gibt gezogene Dateien weiter.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -71,12 +71,23 @@ test('Eingang: ohne Angabe der Belegart, damit Zählerfotos erkannt werden', asy
 })
 
 // #490: Andere Dateien als PDF und Bild fielen still weg; jetzt sagt es die Ablage.
-test('Eingang: eine Datei, die weder PDF noch Bild ist, wird übergangen und genannt', async () => {
+// Seit #802 nimmt der Eingang jede Datei: Ein Brief als Word-Datei ist ein Dokument, wird nur gespeichert und geht nie an
+// die KI (Entwurf 14.3); ein Kontoauszug bleibt abgewiesen.
+test('Eingang: eine Datei, die weder PDF noch Bild ist, wird als Dokument gespeichert, nicht ausgewertet', async () => {
   const { container } = render(<PeriodProvider><PropertyProvider><Belege view="eingang" units={UNITS} settings={null} onNavigate={() => {}} /></PropertyProvider></PeriodProvider>)
   const input = await waitFor(() => container.querySelector('input[type="file"][multiple]') as HTMLInputElement ?? expect.fail('kein Dateifeld'))
+  const stored: string[] = []
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url === '/api/upload' && init?.body instanceof FormData) stored.push((init.body.get('file') as File).name)
+    return inner(url, init)
+  })
   fireEvent.change(input, { target: { files: [new File(['x'], 'brief.docx', { type: 'application/msword' })] } })
-  expect(await screen.findByText('Nur PDFs, Bilder und E-Rechnungen (XML) lassen sich als Beleg hochladen; die übrigen Dateien wurden übergangen.')).toBeTruthy()
+  await waitFor(() => expect(stored).toEqual(['brief.docx']))
+  // Gespeichert, aber nie an die Auswertung
+  expect(urls).toEqual([])
   expect(sent).toHaveLength(0)
+  expect(screen.queryByText(/lassen sich als Beleg hochladen/)).toBeNull()
 })
 
 // #765, Punkt 5: ein Eingang. Die Seite Kosten hat keine Ablage mehr, sondern einen Satz und „Zum Eingang“.
@@ -85,7 +96,7 @@ test('Kosten: keine eigene Ablage, ein Satz und „Zum Eingang“', async () => 
   const { container } = render(<PeriodProvider><PropertyProvider><Kosten units={UNITS} settings={null} onOpenInbox={onOpenInbox} onDropToInbox={() => {}} /></PropertyProvider></PeriodProvider>)
   fireEvent.click(await screen.findByRole('button', { name: 'Zum Eingang' }))
   expect(onOpenInbox).toHaveBeenCalled()
-  expect(screen.getByText(/legen Sie im Eingang der Seite Belege ab/)).toBeTruthy()
+  expect(screen.getByText(/legen Sie im Eingang ab/)).toBeTruthy()
   expect(container.querySelector('.dropzone')).toBeNull()
   expect(screen.queryByText(/hierher ziehen/)).toBeNull()
 })
@@ -125,7 +136,7 @@ test('Kosten: „Beleg auswählen …“ öffnet den Dateidialog und gibt die Da
 test('Kosten: ohne Zeigegerät nennt der Satz das Ziehen nicht', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   render(<PeriodProvider><PropertyProvider><Kosten units={UNITS} settings={null} onOpenInbox={() => {}} onDropToInbox={() => {}} /></PropertyProvider></PeriodProvider>)
-  const text = await screen.findByText(/legen Sie im Eingang der Seite Belege ab/)
+  const text = await screen.findByText(/legen Sie im Eingang ab/)
   expect(text.textContent).not.toMatch(/Ziehen/)
 })
 

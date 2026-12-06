@@ -134,6 +134,30 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   gelten) und „Nach Art“ gelten über alle Objekte und lassen sich als ZIP herunterladen. Am Dokument lassen sich „Gilt
   dauerhaft“ und „Gilt bis“ einstellen. Beim Löschen eines Mietverhältnisses oder einer Wohnung fragen die Stammdaten,
   ob die Dokumente bleiben oder mitgehen. Neue Anleitung: „Unterlagen ablegen und an den Steuerberater geben“.
+- Sicht „Kann weg“ in den Unterlagen ([#802](https://github.com/speedone/mietfuchs/issues/802)): Ordner früherer Mieter
+  erscheinen dort, sobald die Fristen abgelaufen sind, die Mietfuchs kennt (Rückgabe, Verjährung nach der letzten
+  Abrechnung und der Kaution, Festsetzungsfrist der Steuer bis zum letzten Jahr mit Einnahmen, auch einer einbehaltenen
+  Kaution) und ein selbst gesetztes „Aufbewahren bis“, nie mit offenem Posten, offener Kaution, Sperre oder einer
+  Abrechnung ohne Versanddatum. Die Sicht listet nur; „Ordner als ZIP herunterladen“ und „Löschen …“ mit Rückfrage je
+  Ordner. Mietfuchs löscht nichts von selbst.
+- Objekte archivieren ([#802](https://github.com/speedone/mietfuchs/issues/802)): Ein verkauftes, übertragenes oder
+  selbst bezogenes Objekt lässt sich in der Karte „Objekt“ mit „Archivieren …“ aus dem Alltag nehmen: Übergang von
+  Nutzen und Lasten, Grund und beim Verkauf freiwillig der Tag des Kaufvertrags. Das Fenster nennt vorher, was offen
+  bleibt (Abrechnungen mit Frist, Kaution, Belege, offene Posten), dazu den Hinweis zu § 23 EStG und zum Rest des
+  verteilten Erhaltungsaufwands. Danach fehlt das Objekt in den Auswahllisten (außer mit „Archivierte anzeigen“), und
+  Erinnerungen nach dem Übergang entfallen; keine Zahl ändert sich, Steuer und Gesamtsicht kennzeichnen es.
+  „Wiederherstellen“ holt es zurück.
+- Abrechnungen und Schreiben beim Mieter ([#802](https://github.com/speedone/mietfuchs/issues/802)): Wer eine
+  Abrechnung abschließt oder eine Mieterhöhung als versendet vermerkt, findet sie danach in den Unterlagen des
+  Mietverhältnisses als Eintrag „von Mietfuchs“ mit Belegnummer; „Druckansicht“ öffnet sie, „PDF dazulegen …“ legt die
+  gedruckte Fassung als Datei dazu. Im Steuer-ZIP steht der Eintrag im Inhaltsverzeichnis, mit PDF auch als Datei.
+- Eingang für jede Datei ([#802](https://github.com/speedone/mietfuchs/issues/802)): Die Seite „Belege“ heißt jetzt
+  „Eingang“ und nimmt jede Datei. Was Mietfuchs am Namen oder Ordnerpfad als Vertrag, Protokoll, Schreiben oder Nachweis
+  erkennt, wird nur gespeichert, geht an keine KI und steht unter „Dokumente bestätigen“ mit Art, Platz (Mieter oder
+  Wohnung aus Namen und Pfad, sonst Haus allgemein) und Datum; „Passt“ bzw. „Alle bestätigen“ legt es in die Unterlagen,
+  erst dann bekommt es seine Belegnummer. „Ist eine Rechnung oder ein Zählerfoto“ gibt es an die Auswertung zurück, „Ist
+  keine Rechnung“ an einem Beleg ohne Position macht ihn zum Dokument. „Ordner einlesen …“ nimmt einen ganzen Ordner,
+  mit „Ordner übernehmen“ entstehen seine Unterordner als eigene Ordner in den Unterlagen.
 - Dokumente, Arbeiten und Schäden im Alltag ([#801](https://github.com/speedone/mietfuchs/issues/801),
   [#802](https://github.com/speedone/mietfuchs/issues/802)): Mehrere Dateien lassen sich auf einmal ablegen, je Datei ein
   Dokument mit gemeinsamer Art und gemeinsamem Bezug; Bilder werden Fotos. Scheitert eine Datei, sind die übrigen

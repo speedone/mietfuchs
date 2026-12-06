@@ -117,12 +117,14 @@ export function treeKey(key: string, current: string, rows: readonly TreeRow[], 
 
 // ---------- Sichten (5.4, 6) ----------
 
-export type ArchiveViewKind = 'tree' | 'year' | 'kind' | 'category'
+export type ArchiveViewKind = 'tree' | 'year' | 'kind' | 'category' | 'discard'
 export const VIEW_OPTIONS: readonly { value: ArchiveViewKind; label: string }[] = [
   { value: 'tree', label: 'Ordner' },
   { value: 'year', label: 'Nach Jahr' },
   { value: 'kind', label: 'Nach Art' },
   { value: 'category', label: 'Nach Kostenart' },
+  // Ordner früherer Mieter nach Ablauf der Fristen (#802, Entwurf 5.1a, shared/discard.ts); listet nur
+  { value: 'discard', label: 'Kann weg' },
 ]
 
 // Die Jahre aller Einträge, das jüngste zuerst.

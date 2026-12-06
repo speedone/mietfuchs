@@ -108,7 +108,7 @@ async function uploadOn(page: RegExp, name = 'foto.jpg') {
 }
 
 test('Seitenwechsel: die Auswertung läuft weiter, ohne Rückfrage, und ihr Ergebnis steht bei der Rückkehr da', async () => {
-  await uploadOn(/Belege$/)
+  await uploadOn(/Eingang$/)
   go(/Cockpit/)
   // Keine Rückfrage, denn nichts geht verloren
   await waitFor(() => expect(within(sidebar()).getByRole('button', { name: /Cockpit/ }).getAttribute('aria-current')).toBe('page'))
@@ -116,16 +116,16 @@ test('Seitenwechsel: die Auswertung läuft weiter, ohne Rückfrage, und ihr Erge
   expect(cancelled()).toBe(false)
   pending[0]?.resolve(reading(1234))
   await new Promise((resolve) => setTimeout(resolve, 20))
-  go(/Belege$/)
+  go(/Eingang$/)
   expect(await screen.findByText('Zählerstand erkannt', {}, { timeout: 5000 })).toBeTruthy()
   expect((screen.getByLabelText(/^Stand/) as HTMLInputElement).value).toBe('1234')
 })
 
 test('wer zurückkehrt, während sie noch läuft, sieht sie laufen und kann abbrechen', async () => {
-  await uploadOn(/Belege$/)
+  await uploadOn(/Eingang$/)
   go(/Cockpit/)
   await waitFor(() => expect(question()).toBeNull())
-  go(/Belege$/)
+  go(/Eingang$/)
   fireEvent.click(await screen.findByRole('button', { name: 'Abbrechen' }))
   expect(await screen.findByText('abgebrochen')).toBeTruthy()
   await waitFor(() => expect(cancelled()).toBe(true))
@@ -140,20 +140,20 @@ const leave = () => {
 // Durchsicht S3: Der Zählerstand steht in der Warteschlange der App und geht beim Seitenwechsel nicht verloren; die
 // Rückfrage („wird geschlossen, ohne zu speichern“) stimmte nicht mehr. Beim Schließen des Tabs ginge er verloren.
 test('ein erkannter, nicht übernommener Zählerstand: keine Rückfrage beim Seitenwechsel, aber beim Schließen des Tabs', async () => {
-  await uploadOn(/Belege$/)
+  await uploadOn(/Eingang$/)
   pending[0]?.resolve(reading(1234))
   await screen.findByText('Zählerstand erkannt', {}, { timeout: 5000 })
   go(/Cockpit/)
   await waitFor(() => expect(within(sidebar()).getByRole('button', { name: /Cockpit/ }).getAttribute('aria-current')).toBe('page'))
   expect(question()).toBeNull()
   expect(leave()).toBe(true)
-  go(/Belege$/)
+  go(/Eingang$/)
   expect((await screen.findByLabelText(/^Stand/, {}, { timeout: 5000 }) as HTMLInputElement).value).toBe('1234')
 })
 
 test('Objektwechsel: die Auswertung läuft im Objekt weiter, in dem sie begann; die Seite nennt sie mit Sprung dorthin', async () => {
   properties = [objekt('objekt-1', 'Lindenweg 12'), objekt('objekt-2', 'Gartenstraße 3')]
-  await uploadOn(/Belege$/)
+  await uploadOn(/Eingang$/)
   expect(pending[0]?.form.get('propertyId')).toBe('objekt-1')
   fireEvent.change(screen.getByLabelText('Objekt wählen'), { target: { value: 'objekt-2' } })
   // Keine Rückfrage, denn die Auswertung geht nicht verloren
@@ -173,7 +173,7 @@ test('Objektwechsel: die Auswertung läuft im Objekt weiter, in dem sie begann; 
 
 // #765, Punkt 5: Die Seite Kosten hat keine eigene Ablage mehr; ihr Verweis nennt, was im Eingang ansteht.
 test('eine Auswertung aus dem Eingang nennt die Seite Kosten in ihrem Verweis auf den Eingang', async () => {
-  await uploadOn(/Belege$/)
+  await uploadOn(/Eingang$/)
   go(/\sKosten$/)
   await waitFor(() => expect(question()).toBeNull())
   expect(await screen.findByText('Im Eingang ist 1 Eintrag offen, davon 1 in der Auswertung.')).toBeTruthy()
@@ -195,14 +195,14 @@ test('eine auf die Seite Kosten gezogene Datei geht in den Eingang und wird dort
   fireEvent.dragEnter(window, { dataTransfer })
   fireEvent.dragOver(window, { dataTransfer })
   fireEvent.drop(window, { dataTransfer })
-  await waitFor(() => expect(within(sidebar()).getByRole('button', { name: /Belege$/ }).getAttribute('aria-current')).toBe('page'))
+  await waitFor(() => expect(within(sidebar()).getByRole('button', { name: /Eingang$/ }).getAttribute('aria-current')).toBe('page'))
   await waitFor(() => expect(pending).toHaveLength(1))
   expect(pending[0]?.form.get('docType')).toBeNull()
   expect(pending[0]?.form.get('propertyId')).toBe('objekt-1')
 })
 
 test('Schließen des Tabs: solange etwas läuft, fragt der Browser; danach nicht mehr', async () => {
-  await uploadOn(/Belege$/)
+  await uploadOn(/Eingang$/)
   expect(leave()).toBe(true)
   pending[0]?.resolve({ file: 'srv.pdf', kind: 'rechnung', extraction: { positions: [] }, assessment: null })
   await screen.findByText(/Auswertung ließ sich nicht speichern/, {}, { timeout: 5000 })
@@ -215,7 +215,7 @@ const elsewhere = () => screen.queryByText('In Arbeit an anderer Stelle:')
 // Durchsicht S1: Wird eine Auswertung anderswo gebucht (hier: Der Server führt sie nicht mehr als offen), gilt ihr
 // Eintrag als übernommen; „In Arbeit an anderer Stelle“ bleibt nicht dauerhaft stehen.
 test('eine anderswo gebuchte Auswertung steht nicht mehr als „in Arbeit“', async () => {
-  await uploadOn(/Belege$/, 'rechnung.jpg')
+  await uploadOn(/Eingang$/, 'rechnung.jpg')
   const answer = invoice('srv-rechnung.jpg')
   pending[0]?.resolve(answer)
   await screen.findByText('Stadtwerke', { exact: false }, { timeout: 5000 })
@@ -227,10 +227,10 @@ test('eine anderswo gebuchte Auswertung steht nicht mehr als „in Arbeit“', a
   expect(elsewhere()).toBeNull()
 })
 
-// Durchsicht K4: Eine offene Auswertung steht im Eingang der Seite Belege jedes Jahres als Karte; sie zählt dann nicht
+// Durchsicht K4: Eine offene Auswertung steht im Eingang jedes Jahres als Karte; sie zählt dann nicht
 // zusätzlich als „in Arbeit an anderer Stelle“.
 test('eine offene Auswertung eines anderen Jahres steht als Karte, nicht zugleich in der Zeile', async () => {
-  await uploadOn(/Belege$/, 'rechnung.jpg')
+  await uploadOn(/Eingang$/, 'rechnung.jpg')
   const answer = invoice('srv-rechnung.jpg')
   pending[0]?.resolve(answer)
   await screen.findByText('Stadtwerke', { exact: false }, { timeout: 5000 })
@@ -244,7 +244,7 @@ test('eine offene Auswertung eines anderen Jahres steht als Karte, nicht zugleic
 // Durchsicht S2: Einträge eines gelöschten Objekts nennt die Zeile nicht, und es gibt keinen Sprung dorthin.
 test('Einträge eines Objekts, das es nicht mehr gibt, stehen nicht in der Zeile', async () => {
   properties = [objekt('objekt-1', 'Lindenweg 12'), objekt('objekt-2', 'Gartenstraße 3')]
-  await uploadOn(/Belege$/)
+  await uploadOn(/Eingang$/)
   pending[0]?.resolve(reading(5))
   await screen.findByText('Zählerstand erkannt', {}, { timeout: 5000 })
   // Objekt 1 wird gelöscht; die Liste kommt beim Wechsel neu
@@ -271,7 +271,7 @@ test('useSwitchTo: ein unbekanntes Objekt ist kein Ziel, es bleibt beim gewählt
 // Durchsicht K5: Die Zahl steht in einer Region, die Vorleser ansagen.
 test('die Zeile „In Arbeit an anderer Stelle“ steht in einer aria-live-Region', async () => {
   properties = [objekt('objekt-1', 'Lindenweg 12'), objekt('objekt-2', 'Gartenstraße 3')]
-  await uploadOn(/Belege$/)
+  await uploadOn(/Eingang$/)
   fireEvent.change(screen.getByLabelText('Objekt wählen'), { target: { value: 'objekt-2' } })
   const jump = await screen.findByRole('button', { name: /1 Beleg.*Lindenweg 12/ })
   expect(jump.closest('[aria-live="polite"]')).not.toBeNull()
@@ -281,7 +281,7 @@ test('die Zeile „In Arbeit an anderer Stelle“ steht in einer aria-live-Regio
 // übernommen.
 test('Objektwechsel: in B kein Vorschlag aus A; zurück in A geht die Ablesung an den Zähler von A', async () => {
   properties = [objekt('objekt-1', 'Lindenweg 12'), objekt('objekt-2', 'Gartenstraße 3')]
-  await uploadOn(/Belege$/)
+  await uploadOn(/Eingang$/)
   fireEvent.change(screen.getByLabelText('Objekt wählen'), { target: { value: 'objekt-2' } })
   const jump = await screen.findByRole('button', { name: /1 Beleg.*Lindenweg 12/ })
   pending[0]?.resolve(reading(42))
@@ -301,7 +301,7 @@ test('Objektwechsel: in B kein Vorschlag aus A; zurück in A geht die Ablesung a
 // das ursprüngliche Objekt und nur den Namen des gespeicherten Belegs.
 test('„gespeichert“ überlebt den Wechsel; „Erneut versuchen“ nennt das Objekt des Hochladens', async () => {
   properties = [objekt('objekt-1', 'Lindenweg 12'), objekt('objekt-2', 'Gartenstraße 3')]
-  await uploadOn(/Belege$/)
+  await uploadOn(/Eingang$/)
   pending[0]?.fail({ error: 'Ollama ist nicht erreichbar.', reason: 'unreachable', kept: true, file: 'srv-foto.jpg' })
   await screen.findByText('gespeichert', {}, { timeout: 5000 })
   go(/Cockpit/)
@@ -309,7 +309,7 @@ test('„gespeichert“ überlebt den Wechsel; „Erneut versuchen“ nennt das 
   await waitFor(() => expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-2'))
   fireEvent.change(screen.getByLabelText('Objekt wählen'), { target: { value: 'objekt-1' } })
   await waitFor(() => expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-1'))
-  go(/Belege$/)
+  go(/Eingang$/)
   fireEvent.click(await screen.findByRole('button', { name: /Erneut versuchen/ }, { timeout: 5000 }))
   await waitFor(() => expect(pending).toHaveLength(2))
   expect([pending[1]?.form.get('propertyId'), pending[1]?.form.get('existingFile'), pending[1]?.form.get('file')]).toEqual(['objekt-1', 'srv-foto.jpg', null])
@@ -317,12 +317,12 @@ test('„gespeichert“ überlebt den Wechsel; „Erneut versuchen“ nennt das 
 
 // Durchsicht K1: Erledigtes (hier: abgebrochen) steht nach dem Verlassen der Seite nicht mehr da.
 test('Erledigtes verschwindet, wenn man die Seite verlässt', async () => {
-  await uploadOn(/Belege$/)
+  await uploadOn(/Eingang$/)
   fireEvent.click(await screen.findByRole('button', { name: 'Abbrechen' }))
   expect(await screen.findByText('abgebrochen')).toBeTruthy()
   go(/Cockpit/)
   await waitFor(() => expect(question()).toBeNull())
-  go(/Belege$/)
+  go(/Eingang$/)
   await screen.findByText(/hierher ziehen/, {}, { timeout: 5000 })
   expect(document.querySelectorAll('[data-queue-entry]')).toHaveLength(0)
   expect(screen.queryByText('abgebrochen')).toBeNull()
@@ -332,20 +332,20 @@ test('Erledigtes verschwindet, wenn man die Seite verlässt', async () => {
 // sobald sie da sind.
 test('ohne Zähler wird der Vorschlag nicht festgehalten; mit ihnen bekommt er die Zuordnung', async () => {
   metersFail = true
-  await uploadOn(/Belege$/)
+  await uploadOn(/Eingang$/)
   pending[0]?.resolve(reading(7))
   await screen.findByText('Zählerstand erkannt', {}, { timeout: 5000 })
   metersFail = false
   go(/Cockpit/)
   await waitFor(() => expect(question()).toBeNull())
-  go(/Belege$/)
+  go(/Eingang$/)
   await waitFor(() => expect(screen.getByDisplayValue(/Wasser DG/)).toBeTruthy(), { timeout: 5000 })
 })
 
 // Durchsicht S4: Hat das Modell eine Rechnung für ein Zählerfoto gehalten, wertet „Als Rechnung auswerten“ den Beleg
 // ohne Frage nach der Belegart neu aus, mit dem Namen des gespeicherten Belegs.
 test('„Als Rechnung auswerten“ an einem erkannten Zählerfoto', async () => {
-  await uploadOn(/Belege$/)
+  await uploadOn(/Eingang$/)
   pending[0]?.resolve(reading(7))
   fireEvent.click(await screen.findByRole('button', { name: 'Als Rechnung auswerten' }, { timeout: 5000 }))
   await waitFor(() => expect(pending).toHaveLength(2))
@@ -365,7 +365,7 @@ test('Beleg ohne Position eines anderen Objekts: Sprung dorthin, „Per KI auswe
     uploadedAt: '2026-01-01T00:00:00.000Z', sha256: 'x', propertyId: 'objekt-2', year: YEAR, invoiceDate: null, kind: 'receipt', folderId: null, serial: null,
   }]
   render(<App />)
-  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Belege$/ }))
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Eingang$/ }))
   fireEvent.click(await screen.findByRole('button', { name: '1 Beleg bei „Gartenstraße 3“ →' }, { timeout: 5000 }))
   await waitFor(() => expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-2'))
   fireEvent.click(await screen.findByRole('button', { name: 'foto.jpg per KI auswerten' }, { timeout: 5000 }))

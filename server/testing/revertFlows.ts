@@ -71,6 +71,8 @@ const RENT_ANSWERS =['agreed', 'partial', 'withdrawn', 'refused'] as const
 let rentAnswerTurn = 0
 let documentTurn = 0
 let folderTurn = 0
+let archiveTurn = 0
+let intakeTurn = 0
 let equipmentTurn = 0
 let reminderTurn = 0
 let workTurn = 0
@@ -437,6 +439,33 @@ export const STEPS: readonly Step[] = [
       if (house) await send(ctx.s, 'PUT', `/api/uploads/${uploaded.file}/place`, { folderId: house.id })
     },
   },
+  // Objekte archivieren (#802, PR 3): ein eigenes Objekt archivieren und jedes zweite Mal wiederherstellen; das Objekt der
+  // übrigen Schritte bleibt im Alltag. Wie die Dokumente ohne Zug aus `ctx.rng` und nur im festen Teil (`fixedOnly`).
+  {
+    name: 'Objekt archivieren und wiederherstellen', routes: ['PUT /api/properties/:id/archive'], fixedOnly: true,
+    run: async (ctx) => {
+      archiveTurn += 1
+      const created = await json<Row>(await send(ctx.s, 'POST', '/api/properties', { name: `Verkauftes Haus ${archiveTurn}` }))
+      if (!created) return
+      await send(ctx.s, 'PUT', `/api/properties/${created.id}/archive`, { archivedOn: '2025-06-30', reason: 'verkauft', saleContractOn: '2025-04-01' })
+      if (archiveTurn % 2 === 0) await send(ctx.s, 'PUT', `/api/properties/${created.id}/archive`, { archivedOn: null })
+    },
+  },
+  // Eingang für jede Datei (#802, PR 3): eine hochgeladene PDF als Mietvertrag zum Mietverhältnis ablegen. Ohne Zug aus
+  // `ctx.rng` und nur im festen Teil (`fixedOnly`).
+  {
+    name: 'Beleg aus dem Eingang als Dokument ablegen', routes: ['POST /api/uploads/:file/as-document'], fixedOnly: true,
+    run: async (ctx) => {
+      const t = ctx.tenancies[0]
+      if (!t) return
+      intakeTurn += 1
+      const fd = new FormData()
+      fd.append('file', new Blob([`%PDF-1.4\n%Vertrag ${intakeTurn}\n`], { type: 'application/pdf' }), `vertrag-${intakeTurn}.pdf`)
+      const uploaded = await json<{ file: string }>(await fetch(`${ctx.s.base}/api/upload`, { method: 'POST', body: fd }))
+      if (!uploaded) return
+      await send(ctx.s, 'POST', `/api/uploads/${encodeURIComponent(uploaded.file)}/as-document`, { kind: 'mietvertrag', date: '2024-12-15', title: `Mietvertrag ${intakeTurn}`, tenancyId: t.id })
+    },
+  },
   // Ausstattung (#801): Rauchwarnmelder für eine Wohnung, ändern, erneuern, eine Küche anlegen und löschen. Wie die
   // Dokumente ohne Zug aus `ctx.rng` und nur im festen Teil (`fixedOnly`).
   {
@@ -705,6 +734,19 @@ export const CLOSING_STEPS: readonly Step[] = [
       const plan = await json<{ token: string, items: { tenancyId: string, state: string }[] }>(await send(s, 'POST', `/api/settlement/2024-01/prepayment-steps/plan${Q}`, {}))
       const ids = plan?.items.filter((i) => i.state === 'pending').map((i) => i.tenancyId) ?? []
       if (plan && ids.length > 0) await send(s, 'POST', `/api/settlement/2024-01/prepayment-steps${Q}`, { tenancyIds: ids, token: plan.token })
+    },
+  },
+  // Einträge „von Mietfuchs“ (#802, PR 3): Der Abschluss legt je Mieter einen Eintrag ohne Datei an; „PDF dazulegen“
+  // hängt die gedruckte Abrechnung an den ersten. Ohne Zug aus `rng`.
+  {
+    name: 'PDF an einen Eintrag von Mietfuchs legen', routes: ['POST /api/documents/:id/attach-pdf'],
+    run: async ({ s }) => {
+      const docs = await get<{ id: string, generatedRef: string | null, file: string | null }[]>(s, `/api/documents${Q}`, [])
+      const target = docs.find((d) => d.generatedRef !== null && d.file === null)
+      if (!target) return
+      const fd = new FormData()
+      fd.append('file', new Blob(['%PDF-1.4\n%Abrechnung\n'], { type: 'application/pdf' }), 'abrechnung.pdf')
+      return fetch(`${s.base}/api/documents/${target.id}/attach-pdf${Q}`, { method: 'POST', body: fd })
     },
   },
   { name: 'Abrechnung wieder öffnen', routes: ['DELETE /api/settlement/:period/close'], run: ({ s }) => send(s, 'DELETE', `/api/settlement/2025-01/close${Q}`) },

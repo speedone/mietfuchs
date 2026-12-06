@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Rückwege auf der Seite Belege: Eine fertig gebuchte Auswertung steht nach dem Seitenwechsel nicht mehr im Eingang
+// Rückwege im Eingang: Eine fertig gebuchte Auswertung steht nach dem Seitenwechsel nicht mehr im Eingang
 // (er lädt nur offene). Vom Beleg im Ordner führt „Auswertung zeigen“ zu ihr zurück, mit ihren gebuchten Zeilen; dort
 // lässt sich eine verknüpfte Zeile lösen wie im Eingang. Gerechnet wird mit dem echten Planer (fakeBooking.ts).
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -9,6 +9,7 @@ import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import Belege from './Belege'
+import Eingang from './Eingang'
 import { fakeBooking, type FakeBooking } from '../testing/fakeBooking'
 import { calendarPeriod } from '../../../shared/period.ts'
 
@@ -87,17 +88,34 @@ const renderOrdner = () => render(
   </UIProvider></PropertyProvider></PeriodProvider>,
 )
 
-test('eine fertig gebuchte Auswertung: der Eingang zeigt sie nicht mehr, „Auswertung zeigen“ am Beleg im Ordner holt sie zurück, und eine Zeile lässt sich lösen', async () => {
-  const id = await bookAll()
-  renderOrdner()
+// „Auswertung zeigen“ im Ordner (seit #802 in den Unterlagen) gibt den Beleg an App.tsx, die in den Eingang wechselt und
+// ihm die Auswertung übergibt (`focusAssessment`); hier beide Schritte nacheinander.
+async function showAssessmentFromFolder(props: { onNavigate?: () => void; onOpenItem?: (c: CostItem) => void } = {}) {
+  const onOpenAssessment = vi.fn()
+  render(
+    <PeriodProvider><PropertyProvider><UIProvider>
+      <Belege view="ordner" units={UNITS} settings={null} onNavigate={() => {}} renderThumb={() => Promise.resolve('')} onOpenAssessment={onOpenAssessment} />
+    </UIProvider></PropertyProvider></PeriodProvider>,
+  )
   const card = await waitFor(() => document.querySelector<HTMLElement>('[data-view="ordner"] li[data-file="muell.pdf"]') ?? expect.fail('kein Beleg im Ordner'), SLOW)
   // Der Befund: nach dem Seitenwechsel steht die Auswertung nirgends
   expect(document.querySelector('[data-assessment]')).toBeNull()
   // An einer gebuchten Zeile hängt die Position nicht von Hand: gelöst wird in der Auswertung
   expect(within(card).queryByRole('button', { name: /Zuordnung lösen/ })).toBeNull()
   fireEvent.click(within(card).getByRole('button', { name: 'Auswertung zeigen (muell.pdf)' }))
+  expect(onOpenAssessment).toHaveBeenCalledWith('muell.pdf')
+  cleanup()
+  render(
+    <PeriodProvider><PropertyProvider><UIProvider>
+      <Eingang units={UNITS} settings={null} onNavigate={props.onNavigate ?? (() => {})} onOpenItem={props.onOpenItem} renderThumb={() => Promise.resolve('')} focusAssessment="muell.pdf" />
+    </UIProvider></PropertyProvider></PeriodProvider>,
+  )
+}
+
+test('eine fertig gebuchte Auswertung: der Eingang zeigt sie nicht mehr, „Auswertung zeigen“ am Beleg im Ordner holt sie zurück, und eine Zeile lässt sich lösen', async () => {
+  const id = await bookAll()
+  await showAssessmentFromFolder()
   await waitFor(() => expect(document.activeElement?.getAttribute('data-assessment')).toBe(id), SLOW)
-  expect(screen.getByRole('tab', { name: /Eingang/ }).getAttribute('aria-selected')).toBe('true')
   const review = within(document.activeElement as HTMLElement)
   expect(review.getByText('✓ verknüpft mit „Restmüll und Biotonne“')).toBeTruthy()
   expect(review.getByText('✓ angelegt als „Sperrmüll“')).toBeTruthy()
@@ -135,13 +153,7 @@ test('zurückgeholte Auswertung: „Position öffnen“ an der angelegten Zeile 
   const id = await bookAll()
   const onOpenItem = vi.fn()
   const onNavigate = vi.fn()
-  render(
-    <PeriodProvider><PropertyProvider><UIProvider>
-      <Belege view="ordner" units={UNITS} settings={null} onNavigate={onNavigate} onOpenItem={onOpenItem} renderThumb={() => Promise.resolve('')} />
-    </UIProvider></PropertyProvider></PeriodProvider>,
-  )
-  const card = await waitFor(() => document.querySelector<HTMLElement>('[data-view="ordner"] li[data-file="muell.pdf"]') ?? expect.fail('kein Beleg im Ordner'), SLOW)
-  fireEvent.click(within(card).getByRole('button', { name: 'Auswertung zeigen (muell.pdf)' }))
+  await showAssessmentFromFolder({ onNavigate, onOpenItem })
   await waitFor(() => expect(document.activeElement?.getAttribute('data-assessment')).toBe(id), SLOW)
   const review = within(document.activeElement as HTMLElement)
   expect(review.getByText(/Rückgängig machen Sie das auf der Seite Kosten: In der Liste der Kostenpositionen löschen Sie die Position mit dem Papierkorb an ihrer Zeile \(„Kostenposition löschen“\)\./)).toBeTruthy()

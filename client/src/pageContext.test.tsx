@@ -54,8 +54,8 @@ const go = async (name: RegExp, heading: RegExp) => {
 const PAGES: [RegExp, RegExp][] = [
   [/Abrechnung$/, /^Abrechnung/],
   [/Kosten$/, /^Kosten$/],
-  // Die Seite Belege (#490) öffnet die zuletzt benutzte Ansicht, hier den Eingang; der Ordner kommt unten dazu.
-  [/Belege$/, /^Belege$/],
+  // Der Eingang (#802, vorher Seite Belege); der Ordner der Belege kommt unten dazu.
+  [/Eingang$/, /^Eingang$/],
   [/Kostenvergleich/, /^Kostenvergleich/],
   [/Zähler/, /^Zähler/],
   [/Mietkonto/, /^Mietkonto/],

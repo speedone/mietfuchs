@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-// Entscheidungslogik der Seite „Belege“ (#490): gemerkte Ansicht, Ablage, „Ohne Position“, Zeile für anderswo
+// Entscheidungslogik des Eingangs (#490, seit #802 eigene Seite): Ablage, „Ohne Position“, Zeile für anderswo
 // Offenes, Ort eines Treffers der Suche.
 import { afterEach, expect, test, vi } from 'vitest'
-import { aiMode, discardQuestion, elsewhereGroups, hitPlace, readView, RECEIPT_ACCEPT, SKIPPED_FILES, splitFiles, splitForStore, VIEW_KEY, withoutPosition, writeView, isBankFileError, skippedText, BANK_FILE_TEXT } from './belegeView'
+import { aiMode, discardQuestion, elsewhereGroups, hitPlace, RECEIPT_ACCEPT, SKIPPED_FILES, splitFiles, splitForStore, withoutPosition, isBankFileError, skippedText, BANK_FILE_TEXT } from './belegeView'
 import { receiptCards, type ReceiptUpload } from './receipts'
 import type { QueueEntry } from './evaluationQueue'
 import type { CostItem } from './types'
@@ -17,22 +17,6 @@ const entry = (id: number, over: Partial<QueueEntry>): QueueEntry => ({ id, file
 afterEach(() => {
   sessionStorage.clear()
   vi.restoreAllMocks()
-})
-
-test('die zuletzt benutzte Ansicht gilt je Sitzung, ohne Angabe der Eingang', () => {
-  expect(readView()).toBe('eingang')
-  writeView('ordner')
-  expect(sessionStorage.getItem(VIEW_KEY)).toBe('ordner')
-  expect(readView()).toBe('ordner')
-  writeView('eingang')
-  expect(readView()).toBe('eingang')
-})
-
-test('ohne Speicher (privates Fenster) beginnt die Seite mit dem Eingang, ohne Absturz', () => {
-  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('gesperrt') })
-  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('gesperrt') })
-  expect(() => writeView('ordner')).not.toThrow()
-  expect(readView()).toBe('eingang')
 })
 
 test('Ablage: nur PDF und Bilder, die übrigen werden gezählt und mit einem Satz genannt', () => {

@@ -54,7 +54,7 @@ afterEach(() => {
 
 test('„Position öffnen“ bei einer Position eines anderen Objekts schaltet erst auf dieses Objekt um', async () => {
   render(<App />)
-  fireEvent.click(await screen.findByRole('button', { name: /Belege$/ }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /Eingang$/ }, SLOW))
   await waitFor(() => expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-1'), SLOW)
   // Im Ordner Belege aller Objekte, gewählt bleibt Haus A
   await openFolder()

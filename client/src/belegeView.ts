@@ -1,32 +1,10 @@
-// Entscheidungslogik der Seite „Belege“ (#490) mit den Ansichten Eingang und Ordner, getrennt von der Darstellung
-// (pages/Belege.tsx, pages/BelegeEingang.tsx, pages/BelegeOrdner.tsx). Geprüft in belegeView.test.ts.
-import type { BelegeView } from './nav'
+// Entscheidungslogik des Eingangs und des Ordners der Belege (#490; seit #802 die Seite „Eingang“ und die Ansicht „Nach
+// Kostenart“ der Unterlagen), getrennt von der Darstellung (pages/Belege.tsx, pages/BelegeEingang.tsx,
+// pages/BelegeOrdner.tsx). Geprüft in belegeView.test.ts. Eine gemerkte Ansicht gibt es seither nicht mehr.
 import type { QueueEntry } from './evaluationQueue'
 import { isReceipt, type FolderFilter, type ReceiptCard } from './receipts'
 import type { AiStatus, AssessmentSource, PeriodRules, UploadInfo } from './types'
 import { calendarPeriod, periodsBetween } from '../../shared/period.ts'
-
-// ---------- Zuletzt benutzte Ansicht ----------
-
-// Die Seitenleiste öffnet die Ansicht, die zuletzt offen war, gemerkt je Sitzung (sessionStorage). Ohne Speicher
-// (privates Fenster, gesperrt) beginnt die Seite mit dem Eingang; das macht nichts kaputt.
-export const VIEW_KEY = 'mietfuchs.belege.view'
-
-export function readView(): BelegeView {
-  try {
-    return sessionStorage.getItem(VIEW_KEY) === 'ordner' ? 'ordner' : 'eingang'
-  } catch {
-    return 'eingang'
-  }
-}
-
-export function writeView(view: BelegeView): void {
-  try {
-    sessionStorage.setItem(VIEW_KEY, view)
-  } catch {
-    // Ohne Speicher gilt die Ansicht nur bis zum Neuladen.
-  }
-}
 
 // ---------- Ablage ----------
 
@@ -52,7 +30,7 @@ export async function splitForStore(files: readonly File[], hasEInvoice: (f: Fil
 // Kontoauszug (#188): Endungen, die nur ein Kontoauszug trägt (ZIP mit Auszügen, MT940). Solche Dateien übergeht die
 // Ablage wie jede andere, aber der Satz dazu führt auf die Seite Kontoauszug (Durchsicht Teil 3, W5). camt kommt als
 // .xml an den Server und wird dort am Inhalt erkannt.
-const BANK_FILE_NAME = /\.(zip|sta|940|mt940)$/i
+export const BANK_FILE_NAME = /\.(zip|sta|940|mt940)$/i
 // Der Satz zu übergangenen Dateien, leer, wenn keine übergangen wurde.
 export function skippedText(files: Iterable<File>): string {
   const skipped = [...files].filter((f) => !isAcceptedFile(f))

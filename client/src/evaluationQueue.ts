@@ -15,7 +15,7 @@
 //
 // Ausgewertet wird nacheinander, denn ein lokales Modell verarbeitet sinnvoll nur eine Anfrage
 // gleichzeitig. Ausgewertet wird über `/api/intake`, das Rechnung und Zählerfoto unterscheidet; abgelegt wird seit #765
-// nur im Eingang der Seite Belege (die Seite Kosten verweist dorthin, inboxReferral.ts). Gebucht wird danach über die gespeicherte Auswertung („Auswertung prüfen“), ein
+// nur im Eingang (die Seite Kosten verweist dorthin, inboxReferral.ts). Gebucht wird danach über die gespeicherte Auswertung („Auswertung prüfen“), ein
 // Zählerstand mit „Ablesung übernehmen“.
 import { createContext, createElement, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { aiRequest, type AiProgress } from './aiRequest'
@@ -30,7 +30,7 @@ import { isBankFileError, splitFiles } from './belegeView'
 // 'gespeichert': Die KI ist gescheitert, der Beleg ist aber gespeichert (Fehler mit Ausweg, #487); `failure`
 // sagt warum, und `retry` wertet ihn erneut aus, ohne ihn noch einmal hochzuladen.
 // 'abgelegt': ein gespeicherter Eintrag, den der Nutzer aus der Liste genommen hat; an seiner Stelle steht, dass der
-// Beleg weiter auf der Seite Belege liegt (`failure` bleibt für den Weg dorthin).
+// Beleg weiter im Eingang liegt (`failure` bleibt für den Weg dorthin).
 export type QueueStatus = 'wartend' | 'läuft' | 'fertig' | 'fehler' | 'gespeichert' | 'abgelegt' | 'abgebrochen' | 'übernommen'
 
 // Wofür ein Beleg ausgewertet wird: Ein ungebuchter Beleg steht im Posteingang dieses Objekts, und nennt er kein
@@ -111,7 +111,7 @@ export const waitingLabel = (entry: Pick<QueueEntry, 'file' | 'storing'>): strin
 // Beleg inzwischen gelöscht, zugeordnet, gebucht oder neu ausgewertet (dann steht er unter „Zu prüfen“), gibt es
 // keinen Satz; ein vom Server schon als Zählerfoto erkanntes Bild steht in den Unterlagen, Ansicht „Nach Kostenart“, unter
 // „Zählerfotos“ (#802).
-export const STORED_NOTE = 'Der Beleg ist gespeichert und steht auf der Seite Belege im Eingang unter „Ohne Position“.'
+export const STORED_NOTE = 'Der Beleg ist gespeichert und steht im Eingang unter „Ohne Position“.'
 export const STORED_PHOTO_NOTE = 'Das Foto ist gespeichert und steht auf der Seite „Unterlagen“, Ansicht „Nach Kostenart“, unter „Zählerfotos“.'
 export type StoredPlaces = { free: ReadonlySet<string>; photos: ReadonlySet<string> }
 export function storedNote(entry: Pick<QueueEntry, 'status' | 'file'>, places: StoredPlaces): string {

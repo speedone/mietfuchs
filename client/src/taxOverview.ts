@@ -8,7 +8,7 @@ import { anlageVLines } from './anlageV'
 // Erst ab zwei Objekten (Zusage aus #91): Wer ein Haus vermietet, sieht davon nichts.
 export const showsOverview = (propertyCount: number): boolean => propertyCount >= 2
 
-type Head = { propertyId: string; name: string; kind: PropertyKind; current: boolean }
+type Head = { propertyId: string; name: string; kind: PropertyKind; current: boolean; archivedOn: string | null }
 export type OverviewAmounts = { incomeCents: number; deductibleCents: number; privateCents: number; surplusCents: number }
 export type OverviewLine = Head & (
   // `number` null: nach einem Objekt mit Fehler (Durchsicht S3), die Beträge stehen trotzdem da.
@@ -38,7 +38,8 @@ export const neutralText = (year: number): string => `Keine Einnahmen und keine 
 
 export function overviewView(o: TaxOverview, basis: Basis, currentId: string | undefined): OverviewView {
   const lines: OverviewLine[] = o.rows.map((r) => {
-    const head = { propertyId: r.propertyId, name: r.name || 'Ohne Namen', kind: r.kind, current: r.propertyId === currentId }
+    // Archiviert (#802): nur gekennzeichnet, die Zahlen bleiben
+    const head = { propertyId: r.propertyId, name: r.name || 'Ohne Namen', kind: r.kind, current: r.propertyId === currentId, archivedOn: r.archivedOn ?? null }
     if (!r.ok) return { ...head, state: 'error', text: `Nicht gerechnet: ${r.error}` }
     if (!r.hasRental) return { ...head, state: 'neutral', text: neutralText(o.year) }
     return { ...head, state: 'rental', number: r.number, ...amounts(r.sums, basis) }

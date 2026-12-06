@@ -56,7 +56,7 @@ async function uploadAndCancel(container: HTMLElement) {
   // Der Beleg ging vor der Auswertung in die Ablage und nur mit seinem Namen an die KI: Ein Abbruch löscht ihn nicht.
   expect(calls.filter((c) => c === 'POST /api/upload' || c === 'POST /api/intake')).toEqual(['POST /api/upload', 'POST /api/intake'])
   // Der Satz kommt aus dem Bestand: Er steht, sobald die Seite den Beleg dort ohne Position sieht
-  expect(await screen.findByText('Der Beleg ist gespeichert und steht auf der Seite Belege im Eingang unter „Ohne Position“.')).toBeTruthy()
+  expect(await screen.findByText('Der Beleg ist gespeichert und steht im Eingang unter „Ohne Position“.')).toBeTruthy()
   await waitFor(() => expect(calls.some((c) => /^POST \/api\/ai\/cancel\/[a-f0-9]{32}$/.test(c))).toBe(true))
 }
 
@@ -83,12 +83,12 @@ test('Eingang: nach dem Löschen des Belegs steht der Satz nicht mehr da', async
   await uploadAndCancel(container)
   // anderswo gelöscht (Ordner, zweiter Tab); die Seite lädt ihren Bestand mit der nächsten Antwort der Schlange neu
   stored.delete('1_foto.jpg')
-  const input = container.querySelector('input[aria-label="Belege und Zählerfotos auswählen"]') as HTMLInputElement
+  const input = container.querySelector('input[aria-label="Dateien auswählen"]') as HTMLInputElement
   fireEvent.change(input, { target: { files: [new File(['JPEG'], 'zwei.jpg', { type: 'image/jpeg' })] } })
   fireEvent.click(await screen.findByRole('button', { name: 'Abbrechen' }))
   await waitFor(() => expect(screen.getAllByText('abgebrochen')).toHaveLength(2))
   // Der Satz steht nur noch am zweiten Eintrag, dessen Beleg in der Ablage liegt
-  await waitFor(() => expect(screen.getAllByText(/steht auf der Seite Belege im Eingang unter „Ohne Position“/)).toHaveLength(1))
+  await waitFor(() => expect(screen.getAllByText(/steht im Eingang unter „Ohne Position“/)).toHaveLength(1))
   const first = [...container.querySelectorAll('[data-queue-entry]')].find((x) => x.textContent?.includes('foto.jpg'))
   expect(first?.textContent).toContain('abgebrochen')
   expect(first?.textContent).not.toContain('Ohne Position')

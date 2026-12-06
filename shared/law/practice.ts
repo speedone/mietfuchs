@@ -228,3 +228,26 @@ export const practiceVpiSeries: LawParam<{ readonly table: string; readonly base
   }],
   describe: (v) => `Verbraucherpreisindex, Tabelle ${v.table}, Basis ${v.base} = 100`,
 }
+
+// **Abstand zwischen Verkaufsvertrag und Übergang** (#802, Archivieren, Rechtsgrundlagen 2026-12-05 Abschnitt 3.3): Kennt
+// Mietfuchs den Tag des Verkaufsvertrags nicht, misst es mit dem Übergang von Nutzen und Lasten, der meist danach liegt.
+// Damit der Hinweis zu § 23 EStG nicht fehlt, kommt er dann schon bis zu so vielen Monaten nach den zehn Jahren. Eine
+// Festlegung von Mietfuchs, kein Recht.
+export const practicePrivateSaleMarginMonths: LawParam<number, 'periodStart'> = {
+  id: 'practice.private-sale-margin-months',
+  title: 'Spielraum ohne Tag des Verkaufsvertrags',
+  norm: 'Festlegung zu § 23 Abs. 1 Satz 1 Nr. 1 EStG',
+  timing: 'periodStart',
+  versions: [{
+    value: 12,
+    source: {
+      rank: 'interpretation',
+      cite: 'Festlegung von Mietfuchs: Der Abstand zwischen Verkaufsvertrag und Übergang von Nutzen und Lasten ist unbekannt',
+      url: 'https://www.gesetze-im-internet.de/estg/__23.html',
+      retrieved: '2026-12-05',
+      checked: 'adopted',
+    },
+    enacted: 'Festlegung von Mietfuchs (#802)',
+  }],
+  describe: (v) => `Hinweis ohne Tag des Verkaufsvertrags bis ${v} Monate nach den zehn Jahren`,
+}

@@ -79,14 +79,15 @@ function add(a: TaxOverviewSums, b: TaxOverviewSums): TaxOverviewSums {
 // `properties` in der Reihenfolge der Objekte (`listProperties`). `reportOf` ist die Naht für den Test eines Objekts mit
 // Fehler; sonst immer `taxReportFor`.
 export function taxOverview(
-  source: Parameters<typeof taxReportFor>[0], properties: readonly Pick<Property, 'id' | 'name' | 'kind'>[], year: number,
+  source: Parameters<typeof taxReportFor>[0], properties: readonly Pick<Property, 'id' | 'name' | 'kind' | 'archivedOn'>[], year: number,
   reportOf: typeof taxReportFor = taxReportFor,
 ): TaxOverview {
   let number = 0
   let failed = false
   let totals = zeroSums()
   const rows: TaxOverviewRow[] = properties.map((p) => {
-    const head = { propertyId: p.id, name: p.name, kind: p.kind }
+    // Archiviert (#802, Entwurf 15): nur gekennzeichnet; die Zahlen richten sich nach den Daten, nie nach dem Schalter.
+    const head = { propertyId: p.id, name: p.name, kind: p.kind, ...(p.archivedOn ? { archivedOn: p.archivedOn } : {}) }
     let report: TaxReport
     let sums: TaxOverviewSums
     try {

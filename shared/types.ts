@@ -2619,7 +2619,7 @@ export type TaxOverviewSums = {
   surplusCents: number // `surplusReceivedCents`
   surplusSollCents: number
 }
-export type TaxOverviewRow = { propertyId: string; name: string; kind: PropertyKind } & (
+export type TaxOverviewRow = { propertyId: string; name: string; kind: PropertyKind; archivedOn?: string } & (
   // `number`: laufende Nummer der Anlage V, nur mit `hasRental` (Mietverhältnis im Jahr, Einnahmen nach Zeile 32 oder
   // abziehbare Werbungskosten, auch bei Leerstand) und nur vor dem ersten Objekt mit Fehler; ohne `hasRental` steht das
   // Objekt neutral in der Liste und zählt nicht in `totals`.

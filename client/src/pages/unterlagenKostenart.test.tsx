@@ -61,7 +61,7 @@ const page = (selected: string | null = null) => {
     <PeriodProvider>
       <PropertyProvider>
         <UIProvider>
-          <Unterlagen today="2026-12-05" categoryView={<Belege only="ordner" units={[]} settings={null} onNavigate={() => {}} renderThumb={thumb} />} />
+          <Unterlagen today="2026-12-05" categoryView={<Belege view="ordner" units={[]} settings={null} onNavigate={() => {}} renderThumb={thumb} />} />
         </UIProvider>
       </PropertyProvider>
     </PeriodProvider>,
@@ -77,7 +77,7 @@ test('Nach Kostenart: Register mit Summe und Belegabdeckung wie im bisherigen Or
   expect(within(wasser).getByText('1.240,00 €')).toBeTruthy()
   expect(within(wasser).getByText(/1 von 2 Positionen ohne Beleg/)).toBeTruthy()
   expect(screen.queryByRole('tablist')).toBeNull()
-  expect(screen.queryByRole('heading', { level: 1, name: 'Belege' })).toBeNull()
+  expect(screen.queryByRole('heading', { level: 1, name: 'Eingang' })).toBeNull()
   expect(within(region).getByTestId('belege-context').textContent).toBe(`Lindenstraße · Abrechnungsjahr ${YEAR} · aus der Seitenleiste`)
 })
 
@@ -96,7 +96,7 @@ test('Ordner der Belege mit `openPack`: die Belegmappe für Mieter ist aufgeklap
     <PeriodProvider>
       <PropertyProvider>
         <UIProvider>
-          <Belege only="ordner" units={[]} settings={null} onNavigate={() => {}} renderThumb={thumb} openPack onPackOpened={opened} />
+          <Belege view="ordner" units={[]} settings={null} onNavigate={() => {}} renderThumb={thumb} openPack onPackOpened={opened} />
         </UIProvider>
       </PropertyProvider>
     </PeriodProvider>,
@@ -112,7 +112,7 @@ test('Seite Belege nur mit Eingang: ein Beleg an einer Position geht in den Ordn
   render(
     <PeriodProvider>
       <PropertyProvider>
-        <Belege only="eingang" units={[]} settings={null} onNavigate={() => {}} renderThumb={thumb} focusFile="2_wasser.pdf" onElsewhere={elsewhere} />
+        <Belege view="eingang" units={[]} settings={null} onNavigate={() => {}} renderThumb={thumb} focusFile="2_wasser.pdf" onElsewhere={elsewhere} />
       </PropertyProvider>
     </PeriodProvider>,
   )

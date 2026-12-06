@@ -1,6 +1,6 @@
 // Ein Beleg, an dem die KI gescheitert ist, der aber gespeichert ist (Fehler mit Ausweg, #487): kein roter
 // Fehler, sondern der Grund in einem Satz, der Ausweg und drei Knöpfe. Der genaue Satz des Servers steht unter
-// „Mehr dazu“. Gemeinsam für den Eingang der Seite Belege und die Kosten; Sätze in aiFailure.ts.
+// „Mehr dazu“. Gemeinsam für den Eingang und die Kosten; Sätze in aiFailure.ts.
 import type { AiFailure } from '../types'
 import { KEPT_NEXT, KEPT_NEXT_E_INVOICE, KEPT_TITLE, failureSentence, offersAiSettings } from '../aiFailure'
 import { NoticeBox } from './Notice'

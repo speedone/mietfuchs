@@ -140,7 +140,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
 
   // 2. Belege & Kosten erfasst
   if (yearItems.length === 0) {
-    list.push({ title: 'Kosten erfasst', level: 'rot', tab: 'belege:eingang', cta: 'Belege erfassen',
+    list.push({ title: 'Kosten erfasst', level: 'rot', tab: 'eingang', cta: 'Belege erfassen',
       detail: noCostsDetail(label) })
   } else {
     list.push({ title: 'Kosten erfasst', level: 'gruen',
@@ -152,13 +152,13 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   // #762: Nach dem Abschluss ändert ein Beleg keine Zahl mehr, die Mieter dürfen sie aber einsehen: eine Hilfe mit Sprung,
   // kein Schritt (Durchsicht K1: sonst stünde sie immer als nächster Schritt da, und „Weiter mit“ erschiene nie).
   list.push({ title: 'Belege vollständig', level: belege.level, detail: settlement.closed && belege.level === 'gelb' ? `${belege.detail} Legen Sie die fehlenden Belege für die Einsicht bereit.` : belege.detail,
-    ...(belege.level === 'gelb' ? { tab: 'belege:ordner', cta: settlement.closed ? 'Belege ablegen' : 'Belege nachreichen' } : {}),
+    ...(belege.level === 'gelb' ? { tab: 'unterlagen:ordner', cta: settlement.closed ? 'Belege ablegen' : 'Belege nachreichen' } : {}),
     ...(settlement.closed ? { hint: true as const } : {}) })
 
   // 2c. Hausgeldabrechnung (#409): Bei einer Eigentumswohnung mit nur der Grundsteuer fehlt sie fast sicher.
   // Höchstens gelb: Ob alle Rechnungen vorliegen, beantwortet der Vermieter beim Abschließen.
   if (condoWithoutHousingMoney(property?.kind, yearItems)) {
-    list.push({ title: 'Hausgeldabrechnung', level: 'gelb', tab: 'belege:eingang', cta: 'Belege erfassen', ...(settlement.closed ? { hint: true as const } : { changesNumbers: true as const }),
+    list.push({ title: 'Hausgeldabrechnung', level: 'gelb', tab: 'eingang', cta: 'Belege erfassen', ...(settlement.closed ? { hint: true as const } : { changesNumbers: true as const }),
       detail: `Erfasst ist nur die Grundsteuer. Die übrigen umlagefähigen Kosten stehen in der Hausgeldabrechnung der Gemeinschaft; übernehmen Sie sie, sobald sie vorliegt. Die Frist nach § 556 Abs. 3 BGB läuft auch, solange sie fehlt.` })
   }
 

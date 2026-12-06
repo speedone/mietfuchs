@@ -11,7 +11,7 @@ import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import Abrechnung from './Abrechnung'
 import Kosten from './Kosten'
-import Belege from './Belege'
+import Eingang from './Eingang'
 
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }
@@ -110,15 +110,15 @@ const LOCAL_AI: Settings = {
 // Seit #765 (Punkt 5) hat die Seite Kosten keine eigene Ablage mehr, nur den Verweis auf den Eingang.
 test('Kosten: der Verweis auf den Eingang nennt kein Modell', async () => {
   wrap(<Kosten units={UNITS} settings={LOCAL_AI} tenancies={TENANCIES} />)
-  const card = (await screen.findByText(/legen Sie im Eingang der Seite Belege ab/, {}, SLOW)).closest('.card')
+  const card = (await screen.findByText(/legen Sie im Eingang ab/, {}, SLOW)).closest('.card')
   if (!(card instanceof HTMLElement)) return expect.fail('Kein Verweis auf den Eingang')
   expect(card.textContent).not.toContain('qwen3.5:4b')
 })
 
-test('Belege: der Text der Ablage sagt „Mietfuchs“ und nennt kein Modell', async () => {
-  wrap(<Belege view="eingang" units={UNITS} settings={LOCAL_AI} onNavigate={() => {}} />)
-  await screen.findByRole('heading', { name: 'Belege' }, SLOW)
-  const drop = (await screen.findByText('Rechnungen und Zählerfotos hierher ziehen', {}, SLOW)).closest('.dropzone')
+test('Eingang: der Text der Ablage sagt „Mietfuchs“ und nennt kein Modell', async () => {
+  wrap(<Eingang units={UNITS} settings={LOCAL_AI} onNavigate={() => {}} />)
+  await screen.findByRole('heading', { name: 'Eingang' }, SLOW)
+  const drop = (await screen.findByText('Dateien hierher ziehen', {}, SLOW)).closest('.dropzone')
   if (!(drop instanceof HTMLElement)) return expect.fail('Keine Ablage')
   expect(drop.textContent).not.toContain('Das Tool')
   expect(drop.textContent).not.toContain('qwen3.5:4b')

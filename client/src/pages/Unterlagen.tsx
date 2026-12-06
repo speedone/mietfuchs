@@ -8,7 +8,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, errorText, fmtDate, fmtEuro } from '../api'
 import { buildArchiveTree, type ArchiveEntry, type ArchiveInput, type ArchiveNode } from '../../../shared/archiveTree.ts'
-import { formatSerial } from '../../../shared/documents.ts'
+import { formatSerial, isRetained } from '../../../shared/documents.ts'
+import { DISCARD_CAVEAT, DISCARD_INTRO } from '../../../shared/discard.ts'
 import type { CostItem, StoredDocument } from '../../../shared/types.ts'
 import ArchiveTree from '../components/ArchiveTree'
 import Card from '../components/Card'
@@ -20,7 +21,7 @@ import LoadGate from '../components/LoadGate'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
 import { useConfirm, useToast } from '../components/feedback'
-import { documentDeleteQuestion, documentFileUrl, lockText } from '../documentForm'
+import { documentDeleteQuestion, documentFileUrl, generatedTarget, lockText, type GeneratedTarget } from '../documentForm'
 import { localToday } from '../periodForm'
 import { useOptionalProperty, withProperty } from '../property'
 import { useLoad } from '../useLoad'
@@ -32,20 +33,22 @@ import {
 } from '../unterlagenView'
 
 type Props = {
-  // Sprung in den Eingang der Seite Belege (Satz zur Rechnung im Ablagefenster)
+  // Sprung in den Eingang (Satz zur Rechnung im Ablagefenster)
   onOpenInbox?: () => void
   // Eine Kostenposition öffnen (Beleg „Rechnung → Kosten“, Entwurf 5.2); App.tsx wechselt Objekt und Zeitraum
   onOpenItem?: (item: CostItem) => void
   today?: string
   // Die Ansicht „Nach Kostenart“: der Ordner der Belege (#802, früher Ansicht der Seite Belege), von App.tsx eingesetzt
   categoryView?: ReactNode
-  // Ein Sprung dorthin (`belege:ordner`) steht an, bis die Seite ihn mit `onCategoryJumpDone` verbraucht hat; danach öffnet
+  // Ein Sprung dorthin (`unterlagen:ordner`) steht an, bis die Seite ihn mit `onCategoryJumpDone` verbraucht hat; danach öffnet
   // ein neues Einhängen die zuletzt gewählte Ansicht (wie `focus`/`onFocusDone` der anderen Seiten).
   categoryJump?: boolean
   onCategoryJumpDone?: () => void
   // „Mappe für die Abrechnung“ im Ordner eines Mietverhältnisses (Entwurf 5.5): App.tsx wechselt bei Bedarf das Objekt und
   // klappt in der Ansicht „Nach Kostenart“ die Belegmappe für Mieter auf.
   onOpenPack?: (propertyId: string) => void
+  // „Druckansicht“ eines Eintrags „von Mietfuchs“ ohne PDF (#802, Entwurf 14.2), von App.tsx ausgeführt
+  onOpenGenerated?: (target: GeneratedTarget) => void
 }
 
 // Unterhalb von `md` steht der Inhalt unter dem Baum (Durchsicht S4).
@@ -54,7 +57,7 @@ const narrow = (): boolean => typeof window.matchMedia === 'function' && !window
 const fileHref = (e: ArchiveEntry): string | null =>
   e.source === 'upload' ? `/uploads/${encodeURIComponent(e.id)}` : e.file !== null ? documentFileUrl(e.id) : null
 
-export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday(), categoryView, categoryJump = false, onCategoryJumpDone, onOpenPack }: Props) {
+export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday(), categoryView, categoryJump = false, onCategoryJumpDone, onOpenPack, onOpenGenerated }: Props) {
   const property = useOptionalProperty()?.property ?? null
   const [input, setInput] = useState<ArchiveInput | null>(null)
   const fetchAll = useCallback(async (signal: AbortSignal) => {
@@ -133,6 +136,41 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
     }
   }
 
+  // Sicht „Kann weg“ (#802, 5.1a): löscht nach Rückfrage die Dokumente des Ordners eines früheren Mieters, nie eines mit
+  // Sperre (der Server lehnt es ohnehin ab) und nie eines mit laufendem „Aufbewahren bis“: Dafür geht nie `confirm=1`
+  // hinaus, der Server lehnt es dann ab (Durchsicht). Die Fristen dahinter rechnet der Server (shared/discard.ts).
+  async function discardFolder(d: Discardable) {
+    const docs = (input?.documents ?? []).filter((x) => x.tenancyId === d.tenancyId && !(x.lockedUntil && x.lockedUntil >= today) && !isRetained(x, today))
+    const ok = await confirm({
+      title: `Unterlagen von ${d.tenantName} löschen?`,
+      message: `${docs.length === 1 ? '1 Dokument' : `${docs.length} Dokumente`} im Ordner „${d.tenantName}“ (${d.unitName}, ${d.propertyName}) werden gelöscht und liegen danach zwölf Monate im Papierkorb. ${DISCARD_CAVEAT}`,
+      confirmLabel: 'Löschen',
+      danger: true,
+    })
+    if (!ok) return
+    try {
+      for (const doc of docs) await api(withProperty(`/api/documents/${encodeURIComponent(doc.id)}`, doc.propertyId), { method: 'DELETE' })
+      toast('Unterlagen gelöscht.')
+    } catch (err) {
+      toast(errorText(err), 'error')
+    }
+    await reload()
+  }
+
+  // „PDF dazulegen“ an einen Eintrag „von Mietfuchs“: Die gedruckte Fassung als Datei, Nummer und Platz bleiben.
+  async function attachPdf(e: ArchiveEntry, file: File) {
+    const form = new FormData()
+    form.append('file', file)
+    try {
+      // Mit dem Objekt des Eintrags, damit der Server es prüft wie beim Ändern (requireInProperty)
+      await api(withProperty(`/api/documents/${encodeURIComponent(e.id)}/attach-pdf`, docById.get(e.id)?.propertyId), { method: 'POST', body: form })
+      toast(`Die PDF liegt jetzt bei „${e.title}“.`)
+      await reload()
+    } catch (err) {
+      toast(errorText(err), 'error')
+    }
+  }
+
   async function removeFolder(n: ArchiveNode) {
     const { entries, folders } = folderContentCount(n)
     const parent = nodePath(tree, n.id).at(-2)?.label ?? 'oberste Ebene'
@@ -153,7 +191,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
 
   const header = (
     <PageHeader title="Unterlagen" context="none"
-      subtitle="Verträge, Protokolle, Schreiben, Nachweise, Notizen und die Belege Ihrer Kosten, geordnet nach Objekt, Wohnung und Mietverhältnis. Neue Rechnungen zu Kosten legen Sie im Eingang der Seite Belege ab." />
+      subtitle="Verträge, Protokolle, Schreiben, Nachweise, Notizen und die Belege Ihrer Kosten, geordnet nach Objekt, Wohnung und Mietverhältnis. Neue Rechnungen zu Kosten legen Sie im Eingang ab." />
   )
 
   return (
@@ -193,6 +231,8 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
                   ? <HitList hits={hits} onShow={show} />
                   : state.view === 'category'
                     ? null
+                  : state.view === 'discard'
+                    ? <DiscardPanel documents={input?.documents ?? []} busy={saving.busy} onDelete={(d) => void saving.run(() => discardFolder(d))} />
                   : state.view === 'year' || state.view === 'kind'
                     ? <ViewPanel tree={tree} input={input} state={state} set={set} onShow={show} />
                     : node
@@ -211,6 +251,8 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
                               onEdit={(e) => { const d = docById.get(e.id); if (d) setEditing(d) }}
                               onMove={setMoving}
                               onDelete={(e) => void saving.run(() => removeDocument(e))}
+                              onOpenGenerated={onOpenGenerated}
+                              onAttach={(e, f) => void saving.run(() => attachPdf(e, f))}
                               onOpenItem={onOpenItem ? (e) => { const c = e.costItemId ? itemById.get(e.costItemId) : undefined; if (c) onOpenItem(c) } : undefined} />
                           )} />
                       )
@@ -314,7 +356,7 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
   )
 }
 
-function EntryRows({ entries, today, busy, docs, onEdit, onMove, onDelete, onOpenItem }: {
+function EntryRows({ entries, today, busy, docs, onEdit, onMove, onDelete, onOpenItem, onOpenGenerated, onAttach }: {
   entries: ArchiveEntry[]
   today: string
   busy: boolean
@@ -322,6 +364,8 @@ function EntryRows({ entries, today, busy, docs, onEdit, onMove, onDelete, onOpe
   onMove: (e: ArchiveEntry) => void
   onDelete: (e: ArchiveEntry) => void
   onOpenItem?: (e: ArchiveEntry) => void
+  onOpenGenerated?: (target: GeneratedTarget) => void
+  onAttach: (e: ArchiveEntry, file: File) => void
   docs: ReadonlyMap<string, StoredDocument>
 }) {
   return (
@@ -334,6 +378,7 @@ function EntryRows({ entries, today, busy, docs, onEdit, onMove, onDelete, onOpe
           const href = fileHref(e)
           const doc = e.source === 'document' ? docs.get(e.id) : undefined
           const lock = doc ? lockText(doc, today) : null
+          const generated = doc ? generatedTarget(doc) : null
           return (
             <tr key={`${e.source}:${e.id}`} data-entry={e.id}>
               <td data-label="Nr.">{e.serial !== null ? formatSerial(e.serial) : '-'}</td>
@@ -347,6 +392,14 @@ function EntryRows({ entries, today, busy, docs, onEdit, onMove, onDelete, onOpe
               <td data-label="Betrag" className="num">{e.amountCents !== null ? fmtEuro(e.amountCents) : ''}</td>
               <td>
                 <span className="row flex-wrap gap-1">
+                  {generated && onOpenGenerated && <button type="button" className="btn small secondary" onClick={() => onOpenGenerated(generated)}>Druckansicht<span className="sr-only">{`: ${e.title}`}</span></button>}
+                  {generated && (
+                    <label className="btn small ghost">
+                      PDF dazulegen …<span className="sr-only">{` an ${e.title}`}</span>
+                      <input type="file" accept="application/pdf,.pdf" className="sr-only" disabled={busy}
+                        onChange={(ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) onAttach(e, f) }} />
+                    </label>
+                  )}
                   {e.source === 'document' && <button type="button" className="btn small secondary" onClick={() => onEdit(e)}>Bearbeiten<span className="sr-only">{`: ${e.title}`}</span></button>}
                   {e.source === 'upload' && onOpenItem && e.costItemId && <button type="button" className="btn small secondary" onClick={() => onOpenItem(e)}>Rechnung → Kosten<span className="sr-only">{`: ${e.title}`}</span></button>}
                   <button type="button" className="btn small ghost" onClick={() => onMove(e)}>Verschieben nach …<span className="sr-only">{` ${e.title}`}</span></button>
@@ -557,5 +610,48 @@ function MoveDrawer({ entry, targets, onClose, onMoved }: {
           )}
       </div>
     </Drawer>
+  )
+}
+
+// Sicht „Kann weg“ (#802, Entwurf 5.1a): Ordner früherer Mieter, deren Fristen abgelaufen sind (`GET /api/archive/discardable`).
+// Listet nur; „Ordner als ZIP herunterladen“ und „Löschen …“ je Ordner. Mietfuchs löscht nichts von selbst.
+type Discardable = { tenancyId: string; propertyId: string; propertyName: string; unitName: string; tenantName: string; end: string; from: string; documents: number }
+function DiscardPanel({ documents, busy, onDelete }: { documents: readonly StoredDocument[]; busy: boolean; onDelete: (d: Discardable) => void }) {
+  const [list, setList] = useState<Discardable[] | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const count = documents.length
+  useEffect(() => {
+    let alive = true
+    api<Discardable[]>('/api/archive/discardable').then((l) => { if (alive) setList(Array.isArray(l) ? l : []) }, (e) => { if (alive) setFailed(errorText(e)) })
+    return () => { alive = false }
+  }, [count])
+  return (
+    <Card title="Kann weg" level={3}>
+      <p className="m-0">{DISCARD_INTRO}</p>
+      {failed && <p className="m-0 text-red">{failed}</p>}
+      {!failed && list === null && <p className="muted m-0">Wird geprüft …</p>}
+      {list !== null && list.length === 0 && <p className="muted m-0">Kein Ordner eines früheren Mieters, dessen Fristen abgelaufen sind. Ordner mit offenem Posten, Sperre, offener Kaution oder einer Abrechnung ohne Versanddatum erscheinen hier nie.</p>}
+      {list !== null && list.length > 0 && (
+        <Table className="stacked" aria-label="Kann weg">
+          <thead>
+            <tr><th>Mietverhältnis</th><th>Ausgezogen</th><th>Fristen abgelaufen seit</th><th className="num">Dokumente</th><th><span className="sr-only">Aktion</span></th></tr>
+          </thead>
+          <tbody>
+            {list.map((d) => (
+              <tr key={d.tenancyId}>
+                <td data-label="Mietverhältnis">{d.tenantName}<div className="muted cell-sub">{d.unitName} · {d.propertyName}</div></td>
+                <td data-label="Ausgezogen">{fmtDate(d.end)}</td>
+                <td data-label="Fristen abgelaufen seit">{fmtDate(d.from)}</td>
+                <td data-label="Dokumente" className="num">{d.documents}</td>
+                <td className="actions no-print">
+                  <a className="btn small secondary" href={zipHref({ node: `tenancy:${d.tenancyId}` })} download>Ordner als ZIP herunterladen{' '}<span className="sr-only">{d.tenantName}</span></a>
+                  {d.documents > 0 && <button type="button" className="btn small ghost danger-ghost" disabled={busy} onClick={() => onDelete(d)}>Löschen …{' '}<span className="sr-only">{d.tenantName}</span></button>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </Card>
   )
 }

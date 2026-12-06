@@ -9,7 +9,7 @@ import { NEW_COST_ITEM_TARGET, NEW_TENANCY_TARGET, NEW_UNIT_TARGET, TENANCIES_TA
 // `focus`: das Formular, das der Knopf auf der Zielseite öffnet (#554); die Belege haben dort keine eigene Stelle.
 // `secondary` (#447): der zweite Weg neben dem Hochladen. Wer nur Papier hat, erfasst die Kosten von Hand.
 export type StartStep = {
-  text: string, label: string, tab: 'stammdaten' | 'belege:eingang', focus: JumpTarget | null
+  text: string, label: string, tab: 'stammdaten' | 'eingang', focus: JumpTarget | null
   secondary?: { label: string, tab: 'kosten', focus: JumpTarget }
 }
 
@@ -24,7 +24,7 @@ export function startStep(units: readonly Unit[], tenancies: readonly Tenancy[],
   return {
     text: `Für ${calendar ? 'das Jahr' : 'den Zeitraum'} ${label} gibt es noch keine Kosten und kein abzurechnendes Mietverhältnis. Laden Sie die Belege des ${calendar ? 'Jahres' : 'Zeitraums'} hoch, oder erfassen Sie die Kosten von Hand. Fehlt ein Mietverhältnis, prüfen Sie Beginn und Ende der Mietverhältnisse.`,
     label: 'Belege erfassen',
-    tab: 'belege:eingang',
+    tab: 'eingang',
     focus: null,
     secondary: { label: 'Kosten von Hand erfassen', tab: 'kosten', focus: NEW_COST_ITEM_TARGET },
   }
@@ -48,7 +48,7 @@ export function ledgerStep(units: readonly Unit[], tenancies: readonly Tenancy[]
 export function costsStep(units: readonly Unit[]): Pick<StartStep, 'label' | 'tab' | 'focus'> {
   return units.length === 0
     ? { label: 'Wohnung anlegen', tab: 'stammdaten', focus: NEW_UNIT_TARGET }
-    : { label: 'Belege erfassen', tab: 'belege:eingang', focus: null }
+    : { label: 'Belege erfassen', tab: 'eingang', focus: null }
 }
 
 // Ein Zeitraum ohne alles, was eine Abrechnung ausmacht: keine Abrechnung je Mieter, kein Mietverhältnis
@@ -80,7 +80,7 @@ export function taxStep(units: readonly Unit[], tenancies: readonly Tenancy[] | 
   return {
     text: `Für ${year} sind weder Einnahmen noch Kosten erfasst. Laden Sie die Belege des Jahres hoch, oder erfassen Sie die Kosten von Hand; die Mieteinnahmen ergeben sich aus den erfassten Zahlungen.`,
     label: 'Belege erfassen',
-    tab: 'belege:eingang',
+    tab: 'eingang',
     focus: null,
     secondary: { label: 'Kosten von Hand erfassen', tab: 'kosten', focus: NEW_COST_ITEM_TARGET },
   }

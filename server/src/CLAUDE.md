@@ -748,9 +748,10 @@ von der Route (NKA_TEST_TODAY wirkt).
 
 ## Belege: Eingang und Ordner (#170, #490)
 
-Die Seite „Belege“ ([client/src/pages/Belege.tsx](../../client/src/pages/Belege.tsx), Oberfläche in client/CLAUDE.md)
-mit dem Ordner ([BelegeOrdner.tsx](../../client/src/pages/BelegeOrdner.tsx), vorher Belegordner) und dem Eingang
-([BelegeEingang.tsx](../../client/src/pages/BelegeEingang.tsx), vorher Schnellerfassung und Posteingang). Server und Tests
+Die Seite „Eingang“ ([client/src/pages/Eingang.tsx](../../client/src/pages/Eingang.tsx), bis #802 Seite „Belege“,
+Oberfläche in client/CLAUDE.md) mit dem Eingang ([BelegeEingang.tsx](../../client/src/pages/BelegeEingang.tsx), vorher
+Schnellerfassung und Posteingang); der Ordner ([BelegeOrdner.tsx](../../client/src/pages/BelegeOrdner.tsx), vorher
+Belegordner) ist die Ansicht „Nach Kostenart“ der Unterlagen. Server und Tests
 sagen weiter „Posteingang“ für Belege an keiner Position, die Oberfläche „Ohne Position“. `GET /api/ai/status` nennt bei
 einem Fehler den Grund (`reason` wie `reasonOf`); nur `unreachable` lässt den Eingang ohne KI ablegen. Ältere
 Verlaufseinträge mit den Sätzen von vorher zeigt der Verlauf im neuen Wortlaut (`RENAMED_SENTENCES` in journalRoutes.ts,
@@ -1276,6 +1277,48 @@ components/TenancyFileDrawer.tsx (Akte).
     die Seite „Unterlagen“ baut daraus den Baum. `POST /api/documents` nimmt `folderId` (Ordner bestimmt Objekt und
     Platz, ein Ordner ganz oben das erste Objekt; unbekannt 404). `PUT /api/documents/:id/place` ohne Ordner mit
     `equipmentId`/`damageId`/`workId` holt ein gebundenes Dokument an seinen Platz zurück.
+  - **Beleg wird Dokument** (PR 3, Entwurf 8, 14.5): `POST /api/uploads/:file/as-document` nimmt den Rumpf von
+    `POST /api/documents` ohne Datei (ohne Objekt gilt das des Belegs). In einem Vorgang: Datei nach `dokumente/` kopiert,
+    Zeile mit Nummer (`insertDocument`), Zeile und Auswertung des Belegs vergessen; danach die alte Datei in den Papierkorb
+    (scheitert das, gleicht `reconcileFiles` ab). Ein Beleg an einer Position bleibt Rechnung (409, `invoiceFilesInUse`),
+    ein abgelehnter Versuch verbraucht keine Nummer, ein zweiter Aufruf ist 404. Test: api-eingang-dokument.test.ts.
+  - **Einträge „von Mietfuchs“** (PR 3, Entwurf 14.2, `fileGenerated` in db/documents.ts): Abrechnung abschließen
+    (Objekt und Weg d, `fileGeneratedSettlements` in index.ts) legt je Mieter der Abrechnung im selben Vorgang ein Dokument
+    `abrechnung` „Nebenkostenabrechnung <Zeitraum>“ bzw. „Heizkostenabrechnung …“ an, datiert auf den Versand, sonst heute;
+    das Vermerken einer Mieterhöhung als versendet eines der Art `schreiben` („Mieterhöhungsverlangen ab MM/JJJJ“, bei
+    Indexmiete „Mieterhöhung (Indexmiete) …“). Ohne Datei, mit Nummer, immer im Steuer-ZIP (als Zeile in `Dokumente.csv`,
+    als Datei erst mit PDF), `generated_ref` = Art, Kennung des Schritts, Zeitpunkt, nach `#` das Ziel der Druckansicht
+    (`nk=<Zeitraum>`, bei Weg d `heizung=<Anlage>|<Heizperiode>|<Zeitraum, in dem sie endet>`; ältere ohne Zusatz zeigen
+    den Zeitraum der Seitenleiste); jeder Schritt hat eine neue Kennung, eine Sperre gegen doppelte Einträge gibt es
+    nicht. Vorschau, Druck, Versanddatum nachtragen und Wiederöffnen legen nichts an, ein neuer Abschluss eine neue Fassung. Eine
+    Kautionsabrechnung hat keinen solchen Schritt und erzeugt nichts. `GET /api/documents/:id/file` sagt ohne PDF in einem
+    Satz, dass die Druckansicht ihn zeigt; `POST /api/documents/:id/attach-pdf` (Formular `file`, nur PDF, nur an einen
+    Eintrag ohne Datei, sonst 409; mit `?property=` geprüft wie PUT, die Vorschaltung `RECORD_ROUTES` deckt die Adresse ab) legt die gedruckte Fassung dazu. Test: api-erzeugte-unterlagen.test.ts.
+  - **Objekte archivieren** (PR 3, Entwurf 15, shared/archive.ts, [db/archive.ts](db/archive.ts)): `PUT
+    /api/properties/:id/archive` (PUT statt PATCH, weil Verlauf und Wächter nur POST, PUT und DELETE kennen) mit
+    `archivedOn`, `reason`, `saleContractOn` (nur bei „verkauft“), `archivedOn: null` stellt wieder her und leert alle
+    drei; `PUT /api/properties/:id` ändert sie nie. `GET /api/properties/:id/archive-check` (nur lesend): Zeiträume
+    ohne versandte Abrechnung, die bis zum Übergang endeten (BGH VIII ZR 168/03; `archivedOn` ist der letzte Tag des
+    Veräußerers; vor dem Archivieren `?archivedOn=` aus dem Fenster, sonst heute; aus `upcomingOf`), Kaution je am Übergang laufendem Mietverhältnis, Belege ohne
+    Position, offene Posten. **Harte Regel**: Abrechnung, Mietkonto, Steuer, Schnappschuss und Steuer-ZIP lesen die
+    Spalten nie (archive-invariant.test.ts, 50 Bestände und Wächter am Quelltext); `upcomingDeadlines` lässt `duty`,
+    `dutiesMissingDate`, `custom`, `calibration`, `rentStep`, `rentIncrease` nach dem Übergang weg (`endsWithTransfer`,
+    auch in der Kalenderdatei), Fristen der Abrechnung, Einwendung, Kaution und Zustimmung bleiben, die Abrechnungsfrist nur für Zeiträume,
+    die bis zum Übergang beginnen. Die Gesamtsicht der
+    Steuer trägt `archivedOn` an der Zeile. `archivedOn` ist der Übergang von Nutzen und Lasten, nie der Wechsel des
+    Vermieters (Grundbuch, § 566 Abs. 1, § 873 Abs. 1 BGB). Register `estg.private-sale-years`,
+    `practice.private-sale-margin-months`. Tests: archive.test.ts, api-archivieren.test.ts.
+  - **Sicht „Kann weg“** (PR 3, Entwurf 5.1a, Rechtsgrundlagen 5.2, `mayBeDiscardedFrom` in shared/discard.ts):
+    `GET /api/archive/discardable` nennt je beendetem Mietverhältnis den Tag nach dem spätesten Fristende, nur wenn er
+    erreicht ist: Ende + `bgb.return-claims-months`, 31.12. nach dem letzten Zugang einer Abrechnung und nach der
+    Kautionsabrechnung + `bgb.regular-limitation-years`, 31.12. des letzten Jahres mit Einnahmen (frühestens des Auszugs; jede
+    Verrechnung aus der Kaution zählt als Einnahme ihres Jahres, BFH IX R 48/96) + `ao.assessment-start-latest-years` +
+    `ao.assessment-years`, und ein „Aufbewahren bis“ eines Dokuments im Ordner. Nie mit offenem Posten (Abrechnung oder Rückstand im
+    Mietkonto), Kaution mit Stand über 0 oder ohne Buchung als „erhalten“, Dokument mit Sperre, einer berührten Periode mit
+    Kosten oder Abschluss ohne Versanddatum oder noch laufend, ohne jede Abrechnung, oder wenn das Mietverhältnis beim
+    Übergang eines verkauften oder übertragenen Objekts lief (`passesToAcquirer`; Eigennutzung und Sonstiges nicht). Die
+    Oberfläche löscht nur Dokumente ohne Sperre und ohne laufende Aufbewahrung, nie mit `confirm=1`. Getrennte Heizkostenabrechnungen (Weg d) zählen nicht. Löscht nichts.
+    Tests: retention-discard.test.ts, api-kann-weg.test.ts.
   - **ZIP** ([archiveZip.ts](archiveZip.ts)): `GET /api/archive/zip?node=<Knoten>` (Ordner des Baums als Ordner) oder
     `?view=year:JJJJ|kind:<Art>|category:<Kostenart>` (nach Art gegliedert), mit `00 Inhaltsverzeichnis.csv`
     (`inventoryRows`); das Inhaltsverzeichnis als PDF folgt (pdf-lib ist nur im Client installiert).
@@ -1844,7 +1887,7 @@ Eine Rechnung landet genau einmal in den Kosten, weil **der Server bucht, nicht 
   -05, -08, -09, -10; Texte aus dem Schematron der CII). Steuerzeichen, die XML verbietet, fallen beim Schreiben weg. BR-CO-26 verlangt Kennung (BT-29) oder USt-IdNr. (BT-31); die Steuernummer (BT-32)
   genügt nur für BR-S-02/BR-E-02. Gegenprobe ist `readModel`, der dafür BT-22, BT-24, BT-32 und BT-120 liest
   (e-invoice-write.test.ts); die Prüfung mit einem öffentlichen Prüfwerkzeug gehört in die Durchsicht, nie in einen Test.
-- **Oberfläche**: im Eingang der Seite Belege (seit #765 die einzige Ablage, die Seite Kosten verweist dorthin)
+- **Oberfläche**: im Eingang (seit #765 die einzige Ablage, die Seite Kosten verweist dorthin)
   ([AssessmentReview.tsx](../../client/src/components/AssessmentReview.tsx), Logik in
   [client/src/assessment.ts](../../client/src/assessment.ts), Warteschlange `useEvaluationQueue`).
   „Alle grünen übernehmen“ bucht je Auswertung nacheinander. jsdom-Tests rechnen mit dem echten
@@ -2220,7 +2263,7 @@ und wahlweise bis Monat, shared/caretaker.ts; Tabelle `tenancy_caretaker_tasks`)
   **Beim Zählerwechsel** nimmt `POST /api/readings` mit `replacement: true` ein `newCalibratedUntil` mit
   (`createReading` in db/repository.ts): das Jahr des neuen Geräts, in einer Transaktion mit der Ablesung an den
   Zähler geschrieben und geprüft wie dort (`guardMeter`); ohne Wechsel 400, `null` wie nicht gesendet, im `PUT` einer
-  Ablesung 400. Gefragt wird nur im Fenster der Seite Zähler, nicht im Eingang der Seite Belege. Das bisherige Jahr wird ersetzt, nicht
+  Ablesung 400. Gefragt wird nur im Fenster der Seite Zähler, nicht im Eingang. Das bisherige Jahr wird ersetzt, nicht
   aufbewahrt: Für einen Zeitraum, in dem das ausgebaute Gerät schon abgelaufen war, entfällt dessen Warnung
   (bekannte Grenze; das Jahr je Gerät hieße eine Spalte an der Ablesung).
 - **Geschätzte Ablesung** (#98, [readingEstimate.ts](readingEstimate.ts)): `readings.estimated` (nur `1` oder `NULL`) mit

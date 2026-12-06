@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CostItem, HeatingPlant, Settings, Tenancy, Unit } from './types'
 import type { JumpTarget } from './focus'
+import type { GeneratedTarget } from './documentForm'
 import { ACCESS_TARGET, AI_SETTINGS_TARGET, NEW_UNIT_TARGET, UPDATE_GUIDE_TARGET } from './jumpTargets'
 import { api, errorText } from './api'
 import { AccessContext, announceDemand, announceSignedIn, broadcastAccess, loadAccess, onAccessBroadcast, onAccessDemand, onOffline, onSignedInAgain, useAccess, type AccessInfo } from './access'
@@ -44,6 +45,7 @@ import { useLoad } from './useLoad'
 import { watchReconnect } from './reconnect'
 import Zaehler from './pages/Zaehler'
 import Belege from './pages/Belege'
+import Eingang from './pages/Eingang'
 import Abrechnung from './pages/Abrechnung'
 import Hilfe from './pages/Hilfe'
 import { keepIfEqual, type HelpStock } from './helpSuggestions'
@@ -52,8 +54,8 @@ import Unterlagen from './pages/Unterlagen'
 import Wartung from './pages/Wartung'
 import Steuer from './pages/Steuer'
 import Einstellungen from './pages/Einstellungen'
-import { navFor, splitTarget, tabLabel, type BelegeView, type NavTarget, type Tab } from './nav'
-import { periodKeyOfYear, placeOf, readView, writeView } from './belegeView'
+import { navFor, splitTarget, tabLabel, type NavTarget, type Tab } from './nav'
+import { periodKeyOfYear, placeOf } from './belegeView'
 import { localToday } from './periodForm'
 import { invoicePeriod, invoicePeriodNote, invoiceTargetDay, type WorkInvoiceStart } from './workInvoice'
 import { INBOX_DROP_REFUSED } from './inboxReferral'
@@ -221,10 +223,7 @@ function Shell() {
       })
       .catch(() => setRelocation('none'))
   }, [relocation])
-  // Die offene Ansicht der Seite Belege (#490), gemerkt je Sitzung: Die Seitenleiste öffnet die zuletzt benutzte.
-  const [belegeView, setBelegeViewState] = useState<BelegeView>(readView)
-  const setBelegeView = useCallback((v: BelegeView) => { writeView(v); setBelegeViewState(v) }, [])
-  // Der Beleg, zu dem die Seite Belege springen soll (Fehler mit Ausweg, #487)
+  // Der Beleg, zu dem der Eingang oder der Ordner der Belege springen soll (Fehler mit Ausweg, #487)
   const [receiptFocus, setReceiptFocus] = useState<string | null>(null)
   // Die Auswertung eines Belegs im Eingang zeigen („Auswertung zeigen“ im Ordner): überlebt wie `receiptFocus` den
   // Wechsel des Objekts, bei dem die Seite neu aufgestellt wird.
@@ -271,8 +270,7 @@ function Shell() {
   // still weg. Das gilt für die Navigation (Seitenleiste, Menüblatt, untere Leiste) wie für Sprünge aus
   // einer Seite („Hier beheben →“, „Position öffnen“, „Weiter prüfen“, die Anleitung zum Update).
   // Startfokus auf „Abbrechen“. Ergibt, ob gewechselt wurde.
-  // Ein Ziel kann eine Ansicht der Seite Belege nennen (`belege:eingang`, nav.ts); der Wechsel der Ansicht allein fragt
-  // nicht, denn beide Ansichten bleiben eingehängt.
+  // Ein Ziel kann die Ansicht „Nach Kostenart“ der Unterlagen nennen (`unterlagen:ordner`, nav.ts).
   const navigate = useCallback(async (target: NavTarget, f: JumpTarget | null = null, th?: GuideThreadState | null): Promise<boolean> => {
     const { tab: t, view } = splitTarget(target)
     if (t !== tab && hasOpenForm()) {
@@ -285,12 +283,11 @@ function Shell() {
       })
       if (!ok) return false
     }
-    if (view && t === 'belege') setBelegeView(view)
     // Der Ordner der Belege ist die Ansicht „Nach Kostenart“ der Unterlagen (#802)
     if (t === 'unterlagen' && view === 'ordner') setCategoryJump(true)
     setTab(t, f, th)
     return true
-  }, [tab, hasOpenForm, confirmLeave, setTab, setBelegeView])
+  }, [tab, hasOpenForm, confirmLeave, setTab])
   // Die Navigation selbst (Seitenleiste, Menüblatt, untere Leiste) beendet den Faden.
   const navigateFromNav = useCallback((t: NavTarget) => navigate(t, null, null), [navigate])
   // Nach dem Sprung aus der Anleitung steht der Fokus auf dem Titel der Zielseite (Durchsicht von PR 2, S1); `seq`
@@ -303,8 +300,7 @@ function Shell() {
     const s = GUIDES[guide].steps[step]
     const page = s?.page
     if (!page) return false
-    // Ein Schritt auf der Seite Belege kann die Ansicht nennen (Eingang oder Ordner, #490)
-    const done = await navigate(page === 'belege' && s.view ? `belege:${s.view}` : page, null, { guide, step })
+    const done = await navigate(page, null, { guide, step })
     if (done && page !== tab) window.scrollTo(0, 0)
     if (done && focusTitle) setTitleFocus((n) => n + 1)
     return done
@@ -355,7 +351,7 @@ function Shell() {
     }
     return navigate(t, f)
   }
-  // Fehler mit Ausweg (#487): ein gespeicherter Beleg auf der Seite Belege (ohne Position im Eingang, sonst im
+  // Fehler mit Ausweg (#487): ein gespeicherter Beleg im Eingang (ohne Position im Eingang, sonst im
   // Ordner), bzw. die Karte „KI-Belegauswertung“ der Einstellungen (#554)
   // Ein Beleg, der auf die andere Seite gehört (#802: ohne Position in den Eingang, sonst in den Ordner der Unterlagen)
   const toReceiptElsewhere = (target: NavTarget, file: string) => {
@@ -369,12 +365,12 @@ function Shell() {
     setPackJump(true)
   }
   const openReceipt = (file: string) => {
-    void navigate('belege').then((done) => { if (done) setReceiptFocus(file) })
+    void navigate('eingang').then((done) => { if (done) setReceiptFocus(file) })
   }
   const openAiSettings = () => { void navigate('einstellungen', AI_SETTINGS_TARGET) }
   // Ein Zählerfoto, dessen Ablesen gescheitert ist: die Ablesung von Hand auf der Seite Zähler
   const openMeters = () => { void navigate('zaehler') }
-  // „Position öffnen“ von der Seite Belege: Die zeigt alle Objekte, die Seite Kosten nur das
+  // „Position öffnen“ aus Eingang oder Ordner der Belege: Die zeigen alle Objekte, die Seite Kosten nur das
   // gewählte. Gehört die Position zu einem anderen, wird erst umgeschaltet, wie oben.
   // Ebenso der Zeitraum: Die Kostenliste zeigt nur den gewählten, das Formular gehörte sonst zu einer Position, die
   // darunter nicht steht (Ordner mit „Belege aller Jahre zeigen“).
@@ -385,6 +381,15 @@ function Shell() {
       return
     }
     await goViaProperty(item.propertyId, 'kosten', target)
+  }
+  // „Druckansicht“ eines Eintrags „von Mietfuchs“ (#802): in Objekt und Zeitraum des Eintrags (Durchsicht), ohne Zeitraum
+  // wie bisher der gewählte; der Wechsel fragt wie sonst nach.
+  const openGenerated = async (g: GeneratedTarget) => {
+    if (g.period !== null && (g.period !== periodKeyNow || (g.propertyId !== null && g.propertyId !== property?.id))) {
+      if (await switchTo(g.propertyId ?? undefined, g.period)) setTab(g.tab, g.focus)
+      return
+    }
+    await goViaProperty(g.propertyId, g.tab, g.focus)
   }
   // „Von Hand erfassen“ an einem gespeicherten Beleg (#490 PR 3, #487 Teil 2): auf die Seite Kosten, in Objekt und Zeitraum
   // des Belegs (ein Beleg ohne Zuordnung bleibt im gewählten), und dort das Formular „Neue Kostenposition“ mit dem Beleg.
@@ -397,7 +402,7 @@ function Shell() {
     const dest = there ? properties.find((p) => p.id === (there.propertyId ?? property?.id)) : undefined
     // Gehört der Beleg einem Objekt, das es nicht mehr gibt, nicht still ins gewählte (Durchsicht K1)
     if (there && !dest) {
-      toastShell(`„${u.originalName || u.file}“ gehört zu einem Objekt, das es nicht mehr gibt. Ordnen Sie ihn auf der Seite Belege einem Objekt zu.`, 'error')
+      toastShell(`„${u.originalName || u.file}“ gehört zu einem Objekt, das es nicht mehr gibt. Ordnen Sie ihn im Eingang einem Objekt zu.`, 'error')
       return
     }
     if (there && dest) {
@@ -430,7 +435,7 @@ function Shell() {
   // Belege und werden dort abgelegt wie über dessen Ablage. Lehnt der Wechsel ab (offenes Formular), sagt es ein Satz.
   const [incomingFiles, setIncomingFiles] = useState<{ files: File[]; seq: number } | null>(null)
   const dropToInbox = async (files: File[]) => {
-    if (await navigate('belege:eingang')) setIncomingFiles((x) => ({ files, seq: (x?.seq ?? 0) + 1 }))
+    if (await navigate('eingang')) setIncomingFiles((x) => ({ files, seq: (x?.seq ?? 0) + 1 }))
     else toastShell(INBOX_DROP_REFUSED, 'error')
   }
   const update = useUpdateStatus(settings)
@@ -655,7 +660,7 @@ function Shell() {
           </div>
         </aside>
       )) : mobile ? (
-        <MobileNav tab={tab} context={contextLine} onNavigate={(t) => void navigateFromNav(t === 'belege' ? 'belege:eingang' : t)} sheet={(close) => <nav className="sidebar" aria-label="Hauptnavigation">{sidebar(close)}</nav>} />
+        <MobileNav tab={tab} context={contextLine} onNavigate={(t) => void navigateFromNav(t)} sheet={(close) => <nav className="sidebar" aria-label="Hauptnavigation">{sidebar(close)}</nav>} />
       ) : (
         <nav className="sidebar" aria-label="Hauptnavigation">{sidebar(null)}</nav>
       )}
@@ -697,13 +702,13 @@ function Shell() {
         )}
         {tab === 'kosten' && <Kosten units={units} settings={settings} tenancies={tenancies} focus={focus} onFocusDone={clearFocus} onOpenSettlement={() => void navigate('abrechnung')}
           receiptStart={receiptStart} onReceiptStartDone={() => setReceiptStart(null)}
-          workStart={workStart} onWorkStartDone={() => setWorkStart(null)} onBackToWork={backToWork} onOpenInbox={() => void navigate('belege:eingang')} onDropToInbox={(files) => void dropToInbox(files)} />}
+          workStart={workStart} onWorkStartDone={() => setWorkStart(null)} onBackToWork={backToWork} onOpenInbox={() => void navigate('eingang')} onDropToInbox={(files) => void dropToInbox(files)} />}
         {tab === 'mietkonto' && <Mietkonto focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'kontoauszug' && <Kontoauszug />}
         {tab === 'zaehler' && <Zaehler units={units} focus={focus} onFocusDone={clearFocus} onOpenSettlement={() => void navigate('abrechnung')} />}
-        {tab === 'belege' && <Belege units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)}
+        {tab === 'eingang' && <Eingang units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onOpenItem={(item) => void openCostItem(item)} onOpenAiSettings={openAiSettings} onOpenMeters={openMeters} onNewCostItem={(u) => void openNewCostItem(u)}
-          view="eingang" only="eingang" onElsewhere={(_, file) => toReceiptElsewhere('belege:ordner', file)} focusFile={receiptFocus} onOpenReceipt={openReceipt}
+          onElsewhere={(_, file) => toReceiptElsewhere('unterlagen:ordner', file)} focusFile={receiptFocus} onOpenReceipt={openReceipt}
           focusAssessment={assessmentFocus} onOpenAssessment={setAssessmentFocus} onFocusDone={() => { setReceiptFocus(null); setAssessmentFocus(null) }}
           incoming={incomingFiles} onIncomingDone={() => setIncomingFiles(null)} />}
         {tab === 'abrechnung' && (
@@ -715,12 +720,13 @@ function Shell() {
         {tab === 'verlauf' && <Verlauf onReverted={reload} />}
         {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onInvoice={(start) => void openWorkInvoice(start)} />}
-        {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('belege:eingang')} onOpenItem={(item) => void openCostItem(item)}
+        {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('eingang')} onOpenItem={(item) => void openCostItem(item)}
           categoryJump={categoryJump} onCategoryJumpDone={categoryJumpDone} onOpenPack={(id) => void openTenantPack(id)}
+          onOpenGenerated={(g) => void openGenerated(g)}
           categoryView={(
-            <Belege only="ordner" units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenItem={(item) => void openCostItem(item)}
-              focusFile={receiptFocus} onOpenReceipt={openReceipt} onElsewhere={(_, file) => toReceiptElsewhere('belege:eingang', file)}
-              onOpenAssessment={(file) => void navigate('belege:eingang').then((ok) => { if (ok) setAssessmentFocus(file) })}
+            <Belege view="ordner" units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenItem={(item) => void openCostItem(item)}
+              focusFile={receiptFocus} onOpenReceipt={openReceipt} onElsewhere={(_, file) => toReceiptElsewhere('eingang', file)}
+              onOpenAssessment={(file) => void navigate('eingang').then((ok) => { if (ok) setAssessmentFocus(file) })}
               onFocusDone={() => { setReceiptFocus(null); setAssessmentFocus(null) }} openPack={packJump} onPackOpened={packJumpDone} />
           )} />}
         {tab === 'einstellungen' && settings && (

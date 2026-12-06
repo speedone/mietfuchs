@@ -1,0 +1,110 @@
+// Objekt archivieren (#802, Entwurf docs/superpowers/specs/2026-12-05-archiv-und-wartung-ui-design.md, Abschnitt 15). Ein
+// Seitenfenster aus der Karte „Objekt“: Übergang von Nutzen und Lasten, Grund, beim Verkauf freiwillig der Kaufvertrag;
+// darunter, was endet, was offen bleibt (aus `GET /api/properties/:id/archive-check`) und was für Steuer und Abrechnung
+// gilt. Archivieren ändert keine Zahl und verhindert nichts; die Sätze mit Rechtsbezug stehen in shared/archive.ts.
+import { useEffect, useState } from 'react'
+import type { CostItem, Property } from '../types'
+import { api, errorText } from '../api'
+import { withProperty } from '../property'
+import { archiveQuestion, privateSaleHint, type ArchiveOpenItem } from '../../../shared/archive.ts'
+import { ARCHIVE_REASON_OPTIONS, archiveBody, archiveCheckUrl, archiveFormProblems, emptyArchiveForm, spreadOpenAfter, type ArchiveField, type ArchiveForm } from '../archiveForm'
+import Drawer from './Drawer'
+import Field from './Field'
+import { useFormError } from './ErrorSummary'
+import { useSaving } from '../useSaving'
+
+export default function ArchiveDrawer({ property, onClose, onArchived }: { property: Property; onClose: () => void; onArchived: () => void | Promise<void> }) {
+  const [form, setForm] = useState<ArchiveForm>(emptyArchiveForm)
+  const [open, setOpen] = useState<ArchiveOpenItem[] | null>(null)
+  const [items, setItems] = useState<CostItem[]>([])
+  const errors = useFormError<ArchiveField>()
+  const saving = useSaving()
+
+  useEffect(() => {
+    let alive = true
+    api<CostItem[]>(withProperty('/api/costItems', property.id)).then((r) => { if (alive) setItems(r) }, () => {})
+    return () => { alive = false }
+  }, [property.id])
+  // Was offen bleibt, gemessen am eingegebenen Übergang (Durchsicht: nicht an heute)
+  const checkUrl = archiveCheckUrl(property.id, form.archivedOn)
+  useEffect(() => {
+    let alive = true
+    api<{ items: ArchiveOpenItem[] }>(checkUrl).then((r) => { if (alive) setOpen(r.items) }, () => { if (alive) setOpen([]) })
+    return () => { alive = false }
+  }, [checkUrl])
+
+  const question = form.archivedOn && form.reason
+    ? archiveQuestion({ archivedOn: form.archivedOn, archiveReason: form.reason, spreadOpen: spreadOpenAfter(items, form.archivedOn) })
+    : null
+  const saleHint = form.reason
+    ? privateSaleHint({ purchaseContractOn: property.purchaseContractOn ?? null, ownershipTransferOn: property.ownershipTransferOn ?? null, archiveReason: form.reason, archivedOn: form.archivedOn || null, saleContractOn: form.saleContractOn || null })
+    : null
+
+  async function save() {
+    const problems = archiveFormProblems(form)
+    const list = (Object.entries(problems) as [ArchiveField, string][]).map(([field, text]) => ({ field, text }))
+    if (list.length > 0) return errors.report(list)
+    await saving.run(async () => {
+      try {
+        await api(`/api/properties/${property.id}/archive`, { method: 'PUT', body: JSON.stringify(archiveBody(form)) })
+      } catch (err) {
+        errors.set(errorText(err))
+        return
+      }
+      await onArchived()
+    })
+  }
+
+  return (
+    <Drawer
+      open
+      title={`Objekt „${property.name || 'Ohne Namen'}“ archivieren`}
+      width={640}
+      onClose={onClose}
+      onSubmit={() => void save()}
+      value={form}
+      busy={saving.busy}
+      errors={errors}
+      actions={<button className="btn" onClick={() => void save()}>Archivieren</button>}
+    >
+      <p className="muted m-0">Archivieren nimmt das Objekt aus dem Alltag: aus den Auswahllisten und aus Erinnerungen nach dem Übergang. Keine Zahl ändert sich, und Sie können es jederzeit wiederherstellen.</p>
+      <Field label="Übergang von Nutzen und Lasten am" required {...errors.field('archivedOn')}>
+        <input type="date" value={form.archivedOn} onChange={(e) => setForm({ ...form, archivedOn: e.target.value })} />
+      </Field>
+      <Field label="Grund" required {...errors.field('reason')}>
+        <select value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value as ArchiveForm['reason'] })}>
+          <option value="">Bitte wählen</option>
+          {ARCHIVE_REASON_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </Field>
+      {form.reason === 'verkauft' && (
+        <Field label="Kaufvertrag vom" hint="Freiwillig. Maßgeblich für den Hinweis zu § 23 EStG." {...errors.field('saleContractOn')}>
+          <input type="date" value={form.saleContractOn} onChange={(e) => setForm({ ...form, saleContractOn: e.target.value })} />
+        </Field>
+      )}
+      {question && (
+        <section aria-label="Was das Archivieren bedeutet" className="grid gap-2">
+          <h3 className="m-0">Was endet</h3>
+          {question.ends.map((t) => <p key={t} className="m-0">{t}</p>)}
+          <h3 className="m-0">Steuer</h3>
+          {question.tax.map((t) => <p key={t} className="m-0">{t}</p>)}
+          {saleHint && <p className="m-0">{saleHint.text} <small className="muted">({saleHint.norm})</small></p>}
+          <h3 className="m-0">Abrechnung</h3>
+          {question.settlement.map((t) => <p key={t} className="m-0">{t}</p>)}
+          <p className="m-0 muted">{question.landlord}</p>
+        </section>
+      )}
+      <section aria-label="Was offen bleibt" className="grid gap-2">
+        <h3 className="m-0">Was offen bleibt</h3>
+        {open === null && <p className="m-0 muted">Wird geprüft …</p>}
+        {open !== null && open.length === 0 && <p className="m-0 muted">Nichts Offenes gefunden.</p>}
+        {open !== null && open.length > 0 && (
+          <ul className="m-0 grid gap-1 pl-5">
+            {open.map((i) => <li key={`${i.kind}:${i.text}`}>{i.text}{i.norm && <> <small className="muted">({i.norm})</small></>}</li>)}
+          </ul>
+        )}
+        {open !== null && open.length > 0 && <p className="m-0 muted">Das Archivieren verhindert nichts davon; die Punkte stehen danach weiter im Cockpit.</p>}
+      </section>
+    </Drawer>
+  )
+}

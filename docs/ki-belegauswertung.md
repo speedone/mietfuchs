@@ -5,7 +5,7 @@ schlägt Positionen, Beträge und Kostenarten vor, übernommen wird erst, was du
 Ohne KI funktioniert Mietfuchs vollständig.
 
 Die Auswertung wird gespeichert und bleibt nach dem Neuladen erhalten; offene Auswertungen stehen
-im Eingang der Seite Belege unter „Zu prüfen“, mit dem Beleg daneben. Je
+im Eingang unter „Zu prüfen“, mit dem Beleg daneben. Je
 Zeile entscheidest du: neu anlegen, mit einer vorhandenen Position verknüpfen (etwa der aus dem
 Vorjahr übernommenen mit geschätztem Betrag) oder verwerfen. Eine Ampel markiert, was schon
 erfasst sein könnte, die Vorschau zeigt, was mit jeder Position geschieht, und „Buchen“ tut genau
@@ -132,7 +132,7 @@ aber jede Auswertung verlängert. Wer ein Modell mit anderem Bedarf nutzt, ände
 *Einstellungen → KI → Erweitert* oder mit `NKA_AI_IMAGE_EDGE`; daneben steht, welchem dpi-Wert
 er bei A4 entspricht. Während der Auswertung zeigt Mietfuchs, was das Modell
 gerade tut und wie lange es schon läuft. Abbrechen stoppt auch das Modell; der Beleg selbst bleibt
-gespeichert und steht auf der Seite Belege im Eingang unter „Ohne Position“, wo du ihn von Hand
+gespeichert und steht im Eingang unter „Ohne Position“, wo du ihn von Hand
 erfassen oder später erneut auswerten lässt. Mietfuchs speichert die Belege eines Stapels der Reihe
 nach, bevor es sie auswertet; an jedem steht, ob er schon gespeichert ist.
 

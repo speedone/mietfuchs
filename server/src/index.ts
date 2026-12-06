@@ -66,6 +66,10 @@ import { changeoverWithoutDatabase, replaceFile, runChangeover, type ChangeoverR
 import { acknowledgeNotice, clearNotice, NOTICE_NAME, noticeKey, readNotice, recordNotice, type MigrationNotice } from './db/migrationNotice.ts'
 import { connect, loadMigrations, type Database, type Executor } from './db/client.ts'
 import { databaseProblem } from './db/errors.ts'
+import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
+import { archiveOpenItems, passesToAcquirer } from '../../shared/archive.ts'
+import { mayBeDiscardedFrom } from '../../shared/discard.ts'
+import { depositState } from '../../shared/deposit.ts'
 import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { saveTakenStep, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter } from './db/letters.ts'
@@ -79,7 +83,7 @@ import {
 import {
   changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
   findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
-  TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, type CollectionName,
+  TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, isCalendarDay, type CollectionName,
 } from './db/repository.ts'
 import { recordMark } from '../../shared/recordMark.ts'
 import { MeterRestError } from './db/meterRest.ts'
@@ -121,7 +125,7 @@ import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, update
 import { acquisitionRelatedSum } from './taxAcquisition.ts'
 import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_EQUIPMENT, removeEquipment, renewEquipment, updateEquipment } from './db/equipment.ts'
 import { createFolder, documentsOnRemovalOf, FolderError, keepDocumentsOfTenancy, keepDocumentsOfUnit, NO_FOLDER, placeDocument, readFolders, removeFolder, tenancyDocumentCounts, updateFolder, uploadFolderOf } from './db/folders.ts'
-import { allDocuments, DocumentError, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, updateDocument } from './db/documents.ts'
+import { allDocuments, attachGeneratedFile, DocumentError, fileGenerated, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, updateDocument } from './db/documents.ts'
 import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
 import { createDepositEntry, DepositError, depositStatements, listDepositEntries, type OpenClaimInfo, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
 import { heatingPeriodViews, removeCo2Statement, saveCo2Statement, saveDhwTemperature, saveHotWater } from './db/co2.ts'
@@ -442,7 +446,7 @@ const existingDocument = (req: Request): DocumentSource | null | undefined => {
   if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return null
   return { path: full, filename: name, mimetype: mimeTypeOf(name) }
 }
-const NO_EXISTING = 'Diesen Beleg gibt es unter „Belege“ nicht (mehr). Bitte laden Sie die Seite neu.'
+const NO_EXISTING = 'Diesen Beleg gibt es nicht (mehr). Bitte laden Sie die Seite neu.'
 const aiInput = (req: Request): { pdfText: string, pages: { mimeType: string, data: string }[] } => {
   const pdfText: unknown = req.body?.pdfText
   return {
@@ -763,7 +767,7 @@ function requireInvoiceFile(body: Record<string, unknown>, current: string | nul
   if (typeof sent !== 'string' || sent === '' || sent === current) return
   const name = path.basename(sent)
   if (name !== sent || !fs.existsSync(path.join(UPLOAD_DIR, name)) || !fs.statSync(path.join(UPLOAD_DIR, name)).isFile()) {
-    throw new RouteProblem(400, `Den Beleg „${sent}“ gibt es unter „Belege“ nicht (mehr). Bitte wählen Sie ihn neu oder laden Sie ihn hoch.`)
+    throw new RouteProblem(400, `Den Beleg „${sent}“ gibt es nicht (mehr). Bitte wählen Sie ihn neu oder laden Sie ihn hoch.`)
   }
 }
 // Die Sammlungen, die ein Objekt tragen; die übrigen erben es über ihre Wurzel (#92).
@@ -1101,6 +1105,52 @@ app.put('/api/law-overrides/:paramId/:year', async (req, res) => {
 app.delete('/api/law-overrides/:paramId/:year', async (req, res) => {
   const removed = await writeData((db) => removeLawOverride(db, req.params.paramId, Number(req.params.year)))
   res.json({ ok: true, removed })
+})
+
+// Objekte archivieren (#802, Entwurf 15, shared/archive.ts): Übergang von Nutzen und Lasten, Grund, beim Verkauf freiwillig
+// der Kaufvertrag; `archivedOn: null` stellt wieder her. PUT statt PATCH, weil Verlauf und Wächter die Verben POST, PUT und
+// DELETE kennen. Verhindert nichts und ändert keine Zahl.
+app.put('/api/properties/:id/archive', async (req, res) => {
+  const change = archiveChangeOf(bodyObject(req))
+  const found = await writeData((db) => archiveProperty(db, String(req.params.id), change))
+  if (!found) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr).' })
+  res.json((await readData(listProperties)).find((p) => p.id === req.params.id) ?? null)
+})
+// Was beim Archivieren offen bleibt (Rückfrage, Cockpit über alle Objekte): abgelaufene Zeiträume ohne versandte Abrechnung
+// (aus `upcomingOf` mit dem Fenster des Kalenders), Kaution je laufendem Mietverhältnis, Belege ohne Position, offene
+// Posten aus Abrechnungen. Nur lesend.
+app.get('/api/properties/:id/archive-check', async (req, res) => {
+  const result = await readData(async (db) => {
+    const propertyId = String(req.params.id)
+    const property = (await listProperties(db)).find((p) => p.id === propertyId)
+    if (!property) return null
+    const stock = await readStock(db)
+    const day = today()
+    // Gemessen wird am Übergang: gespeichert, sonst der im Fenster eingegebene (`?archivedOn=`, vor dem Archivieren),
+    // sonst heute.
+    const asked = typeof req.query.archivedOn === 'string' && isCalendarDay(req.query.archivedOn) ? req.query.archivedOn : null
+    const asOf = property.archivedOn ?? asked ?? day
+    const upcoming = await upcomingOf(db, stock, propertyId, CALENDAR_HORIZON_DAYS)
+    // Sache des Veräußerers sind nur Zeiträume, die beim Wechsel abgelaufen sind (BGH VIII ZR 168/03, Leitsatz):
+    // Ende bis zum Übergang (`archivedOn` ist der letzte Tag des Veräußerers, wie bei `endsWithTransfer`) und vor heute.
+    // Den laufenden Zeitraum regelt der Kaufvertrag; das sagt die Rückfrage (`archiveQuestion`), nicht diese Liste.
+    const rules = await rulesForProperty(db, propertyId)
+    const ended = (key: PeriodKey) => periodOfKey(rules, key)?.to ?? day
+    const openSettlements = upcoming.items.flatMap((i) => (i.kind === 'settlement' && ended(i.period) < day && ended(i.period) <= asOf ? [{ label: i.label, deadline: i.date }] : []))
+    const unitIds = new Set((stock.units as readonly Unit[]).filter((u) => u.propertyId === propertyId).map((u) => u.id))
+    const tenancies = (stock.tenancies as readonly Tenancy[]).filter((t) => unitIds.has(t.unitId) && (t.end === null || t.end >= asOf))
+    const entries = await listDepositEntries(db, propertyId)
+    const deposits = tenancies.flatMap((t) => {
+      const balanceCents = depositState(t, entries.filter((e) => e.tenancyId === t.id)).balanceCents
+      return balanceCents > 0 ? [{ tenancyId: t.id, tenantName: t.tenantName, balanceCents }] : []
+    })
+    const rows = [...(await uploadRows(db)).values()].filter((r) => r.propertyId === propertyId && r.kind === 'receipt')
+    const inUse = await invoiceFilesInUse(db, rows.map((r) => r.file))
+    const openClaims = claimsViewOf(stock, propertyId, day).claims.filter((c) => c.openCents !== 0).map((c) => ({ tenancyId: c.tenancyId, tenantName: c.tenantName, cents: c.openCents }))
+    return { items: archiveOpenItems({ openSettlements, deposits, inboxCount: rows.filter((r) => !inUse.has(r.file)).length, openClaims }) }
+  })
+  if (!result) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr).' })
+  res.json(result)
 })
 
 // #761: Was das Löschen sperrt, vorab für die Rückfrage der Karte „Objekt“ (wie `/api/heating-plants/:id/removal`). Ohne
@@ -1919,6 +1969,93 @@ app.post('/api/documents', documentUpload.single('file'), inRequest, async (req,
   }
   res.status(201).json(created)
 })
+// „PDF dazulegen“ an einen Eintrag „von Mietfuchs“ (#802, Entwurf 14.2): Wer die gedruckte Abrechnung oder das Schreiben als
+// Datei will, legt das PDF an denselben Eintrag; Nummer und Bezug bleiben. Nur eine PDF, nur an einen Eintrag ohne Datei.
+app.post('/api/documents/:id/attach-pdf', documentUpload.single('file'), inRequest, async (req, res) => {
+  const upload = req.file
+  if (!upload || !/\.pdf$/i.test(upload.originalname) || !upload.buffer.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
+    return res.status(400).json({ error: 'Bitte wählen Sie eine PDF-Datei, etwa die gedruckte Abrechnung als PDF gespeichert.' })
+  }
+  const docId = String(req.params.id)
+  const originalName = upload.originalname.normalize('NFC')
+  const file: DocumentFile = { file: documentFileName(docId, originalName), originalName, mimeType: 'application/pdf', sizeBytes: upload.size, sha256: sha256OfBuffer(upload.buffer) }
+  const target = documentPath(DATA_DIR, file.file)
+  if (!target) return res.status(400).json({ error: DOCUMENT_SCRIPT_REFUSAL })
+  let written: string | null = null
+  let updated: StoredDocument | null
+  try {
+    updated = await writeData(async (db) => {
+      const current = await readDocument(db, docId)
+      if (current && current.generatedRef !== null && current.file === null) {
+        fs.mkdirSync(documentsDir(DATA_DIR), { recursive: true })
+        fs.writeFileSync(target, upload.buffer, { flag: 'wx' })
+        written = target
+      }
+      return attachGeneratedFile(db, docId, file)
+    })
+  } catch (err) {
+    if (written !== null) fs.rmSync(written, { force: true })
+    throw err
+  }
+  if (!updated) return res.status(404).json({ error: 'Diesen Eintrag gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
+  res.json(updated)
+})
+// Ein Beleg aus dem Posteingang wird ein Dokument (#802, Entwurf 8 und 14.5): „Passt“ als Dokument im Eingang. Jede Datei
+// liegt nach dem Hochladen als Beleg im Posteingang; erst die Bestätigung zieht sie nach `dokumente/`. Erst kopieren und
+// die Zeile anlegen, die Zeile des Belegs vergessen (alles in einem Vorgang), dann die alte Datei in den Papierkorb. Die
+// Belegnummer vergibt `insertDocument`, also erst hier; ein Hin und Her zwischen „Rechnung“ und „Dokument“ im Eingang
+// verbraucht keine. Ein Beleg an einer Position oder mit gebuchter Zeile bleibt Rechnung (409). Der Rumpf ist der von
+// `POST /api/documents` ohne Datei; ohne Objekt gilt das des Belegs.
+app.post('/api/uploads/:file/as-document', async (req, res) => {
+  const name = path.basename(req.params.file)
+  const from = path.join(UPLOAD_DIR, name)
+  if (name !== req.params.file || !fs.existsSync(from) || !fs.statSync(from).isFile()) return res.status(404).json({ error: NO_EXISTING })
+  const body = bodyObject(req)
+  const id = newId()
+  let written: string | null = null
+  let created: StoredDocument
+  try {
+    created = await writeData(async (db) => {
+      if ((await invoiceFilesInUse(db, [name])).has(name)) {
+        throw new RouteProblem(409, 'Dieser Beleg hängt an einer Kostenposition und bleibt deshalb eine Rechnung. Lösen Sie ihn erst von der Position, wenn er ein Dokument sein soll.')
+      }
+      const row = (await uploadRows(db)).get(name) ?? (() => { const d = describeFile(UPLOAD_DIR, name); return d ? rowOf(d) : null })()
+      if (!row) throw new RouteProblem(404, NO_EXISTING)
+      const originalName = (row.originalName || name).normalize('NFC')
+      if (refusesDocumentType(originalName, row.mimeType)) throw new RouteProblem(400, DOCUMENT_SCRIPT_REFUSAL)
+      const content = fs.readFileSync(from)
+      if (content.length > DOCUMENT_MAX_BYTES) throw new RouteProblem(400, 'Dokumente dürfen höchstens 25 MB groß sein.')
+      const folderId = typeof body.folderId === 'string' && body.folderId !== '' ? body.folderId : null
+      const folder = folderId === null ? null : (await readFolders(db)).find((f) => f.id === folderId)
+      if (folder === undefined) throw new RouteProblem(404, NO_FOLDER)
+      const withProperty = body.propertyId === undefined && row.propertyId !== null ? { ...body, propertyId: row.propertyId } : body
+      const wanted = folder === null ? await documentPropertyOf(db, req, withProperty) : folder.propertyId ?? (await listProperties(db))[0]?.id ?? null
+      const prepared = await prepareDocument(db, wanted, body, true)
+      const file: DocumentFile = { file: documentFileName(id, originalName), originalName, mimeType: storedTypeOf(originalName, row.mimeType), sizeBytes: content.length, sha256: sha256OfBuffer(content) }
+      const target = documentPath(DATA_DIR, file.file)
+      if (!target) throw new RouteProblem(400, DOCUMENT_SCRIPT_REFUSAL)
+      fs.mkdirSync(documentsDir(DATA_DIR), { recursive: true })
+      fs.writeFileSync(target, content, { flag: 'wx' })
+      written = target
+      const inserted = await insertDocument(db, id, prepared, file, new Date().toISOString())
+      // Ein älterer Beleg ohne Zeile bekommt sie vorher (wie beim Löschen), damit ein Rücksprung ihn zurückholt
+      if (!(await uploadRows(db)).has(name)) await unjournaled(db, () => recordIfMissing(db, row))
+      await forgetUpload(db, name)
+      await forgetAssessment(db, name)
+      return folder === null ? inserted : (await placeDocument(db, id, { folderId: folder.id }, true)) ?? inserted
+    })
+  } catch (err) {
+    if (written !== null) fs.rmSync(written, { force: true })
+    throw err
+  }
+  // Die alte Datei in den Papierkorb (trash.ts); scheitert das, gleicht der nächste Start ab (`reconcileFiles`).
+  try {
+    await moveToTrash(DATA_DIR, 'uploads', name)
+  } catch (err) {
+    console.error(`Der Beleg ${name} ließ sich nicht in den Papierkorb legen: ${messageOf(err)}`)
+  }
+  res.status(201).json(created)
+})
 app.put('/api/documents/:id', async (req, res) => {
   const query: unknown = req.query.property
   const wanted = typeof query === 'string' && query !== '' ? query : null
@@ -1992,6 +2129,58 @@ async function archiveInputOf(db: Database): Promise<ArchiveInput> {
 // Die Seite Unterlagen (#802, Entwurf 5) baut daraus den Baum, sucht und filtert selbst; installationsweit, nur lesend.
 app.get('/api/archive', async (_req, res) => {
   res.json(await readData((db) => archiveInputOf(db)))
+})
+// Sicht „Kann weg“ (#802, Entwurf 5.1a, shared/discard.ts): je beendetem Mietverhältnis der Tag, ab dem sein Ordner angeboten
+// wird, nur lesend. Abgerechnete Perioden sind die mit Kosten oder Abschluss, die das Mietverhältnis berühren; eine davon
+// ohne Versanddatum oder noch laufend sperrt. Getrennte Heizkostenabrechnungen (Weg d) zählen hier nicht.
+app.get('/api/archive/discardable', async (_req, res) => {
+  res.json(await readData(async (db) => {
+    const day = today()
+    const stock = await readStock(db)
+    const properties = await listProperties(db)
+    const documents = await allDocuments(db)
+    const units = stock.units as readonly Unit[]
+    const out: { tenancyId: string, propertyId: string, propertyName: string, unitName: string, tenantName: string, end: string, from: string, documents: number }[] = []
+    for (const property of properties) {
+      const unitById = new Map(units.filter((u) => u.propertyId === property.id).map((u) => [u.id, u]))
+      const ended = (stock.tenancies as readonly Tenancy[]).filter((t) => unitById.has(t.unitId) && t.end !== null && t.end < day)
+      if (ended.length === 0) continue
+      const rules = await rulesForProperty(db, property.id)
+      const costPeriods = new Set((stock.costItems as readonly CostItem[]).filter((c) => c.propertyId === property.id).map((c) => c.period))
+      const closed = (stock.closedSettlements as readonly StoredClosedSettlement[]).filter((c) => c.propertyId === property.id)
+      const entries = await listDepositEntries(db, property.id)
+      const claims = claimsViewOf(stock, property.id, day).claims
+      const arrears = ledgerFactsOfStock(stock, day).arrears
+      for (const t of ended) {
+        const end = t.end as string
+        const sent = periodsBetween(rules, t.start, end)
+          .filter((p) => costPeriods.has(p.key) || closed.some((c) => c.period === p.key))
+          .map((p) => (p.to >= day ? null : closed.find((c) => c.period === p.key)?.sentAt ?? null))
+        const own = entries.filter((e) => e.tenancyId === t.id)
+        const balance = depositState(t, own).balanceCents
+        const outs = own.filter((e) => e.kind === 'applied' || e.kind === 'refunded').map((e) => e.date).sort()
+        const held = own.length === 0 && (t.depositStatus === 'erhalten' || t.depositStatus === 'teilweise')
+        const deposit = own.length === 0 && !held ? null : { settledOn: held || balance > 0 ? null : outs.at(-1) ?? null }
+        const paid = stock.payments.filter((p) => p.tenancyId === t.id).map((p) => p.date).sort()
+        const docs = documents.filter((d) => d.tenancyId === t.id)
+        const from = mayBeDiscardedFrom({
+          end,
+          settlementsSentAt: sent,
+          deposit,
+          openClaims: claims.filter((c) => c.tenancyId === t.id && c.openCents !== 0).length + ((arrears.get(t.id) ?? 0) > 0 ? 1 : 0),
+          lastIncomeOn: paid.at(-1) ?? null,
+          lockedUntil: docs.flatMap((d) => (d.lockedUntil ? [d.lockedUntil] : [])),
+          retainUntil: docs.flatMap((d) => (d.retainUntil ? [d.retainUntil] : [])),
+          depositAppliedOn: own.filter((e) => e.kind === 'applied').map((e) => e.date),
+          // Nur bei Verkauf und Übertragung tritt ein Erwerber ein (§§ 566, 566a BGB), nicht bei Eigennutzung oder Sonstigem
+          transferred: !!property.archivedOn && passesToAcquirer(property.archiveReason) && end >= property.archivedOn,
+        }, day)
+        if (from === null || from > day) continue
+        out.push({ tenancyId: t.id, propertyId: property.id, propertyName: property.name, unitName: unitById.get(t.unitId)?.name ?? '', tenantName: t.tenantName, end, from, documents: docs.length })
+      }
+    }
+    return out
+  }))
 })
 app.get('/api/archive/zip', async (req, res) => {
   const node = typeof req.query.node === 'string' && req.query.node !== '' ? req.query.node : null
@@ -2156,6 +2345,8 @@ app.get('/api/documents/:id/file', async (req, res) => {
   } catch {
     data = null
   }
+  // Ein Eintrag „von Mietfuchs“ ohne PDF hat keine Datei; die Oberfläche öffnet die Druckansicht (Entwurf 14.2).
+  if (doc && doc.generatedRef !== null && !doc.file) return res.status(404).json({ error: 'Dieser Eintrag ist von Mietfuchs und hat keine Datei. Öffnen Sie ihn über die Druckansicht oder legen Sie eine PDF dazu.' })
   if (!doc || !doc.file || !data) return res.status(404).json({ error: 'Diese Datei gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
   const { type, inline } = documentResponseType(doc.file)
   res.set({
@@ -2329,6 +2520,8 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     // Prüfungen und eigene Termine (#801, PR 4): Ausstattung, Einstellungen und Termine frisch, sie stehen nicht im Bestand.
     duties: await dutiesOfProperty(db, stock, propertyId, units, meters),
     reminders: await listReminders(db, propertyId),
+    // Archiviert (#802, Entwurf 15): Erinnerungen nach dem Übergang entfallen
+    archivedOn: (await listProperties(db)).find((p) => p.id === propertyId)?.archivedOn ?? null,
   }, today(), horizonDays)
 }
 
@@ -2439,6 +2632,15 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
   res.json({ ...computed, closed: null, letters, takenConflicts })
 })
 
+// Einträge „von Mietfuchs“ zu einem Abschluss (#802, Entwurf 14.2): je Mieter der Abrechnung einer, datiert auf den Versand,
+// sonst den Tag des Abschlusses. Ein erneuter Abschluss nach dem Wiederöffnen ist eine neue Fassung (neue Kennung).
+// `target`: wohin die Druckansicht führt (Zeitraum, bei Weg d Anlage und Heizperiode, db/documents.ts).
+async function fileGeneratedSettlements(tx: Executor, what: string, label: string, target: string, closedId: string, closedAt: string, sentAt: string | null, statements: readonly { tenancyId: string }[]): Promise<void> {
+  for (const st of statements) {
+    await fileGenerated(tx, { kind: 'abrechnung', refId: `${closedId}:${st.tenancyId}`, at: closedAt, tenancyId: st.tenancyId, date: sentAt ?? today(), title: `${what} ${label}`, target })
+  }
+}
+
 app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
   const sentAt = sentAtOf(req)
   if (sentAt === false) return res.status(400).json({ error: SENT_AT_INVALID })
@@ -2457,11 +2659,18 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
       answer,
       despiteErrors,
       async (tx) => computeHeating(await readStock(tx), target.plant, target.period),
-      async (tx, settlement) => closeHeatingSettlement(tx, {
-        id: newId(), plantId: target.plant.id, period: target.period.key, closedAt: new Date().toISOString(), sentAt,
-        // Mit Format und Programmversion (#759, frozenStand.ts).
-        settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }) }, APP_VERSION),
-      }),
+      async (tx, settlement) => {
+        const closedId = newId()
+        const closedAt = new Date().toISOString()
+        await closeHeatingSettlement(tx, {
+          id: closedId, plantId: target.plant.id, period: target.period.key, closedAt, sentAt,
+          // Mit Format und Programmversion (#759, frozenStand.ts).
+          settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }) }, APP_VERSION),
+        })
+        // Die Seite Abrechnung zeigt die Heizkostenabrechnung im Zeitraum, in dem die Heizperiode endet
+        const ending = periodContaining(await rulesForProperty(tx, target.plant.propertyId), target.period.to).key
+        await fileGeneratedSettlements(tx, 'Heizkostenabrechnung', label, `heizung=${target.plant.id}|${target.period.key}|${ending}`, closedId, closedAt, sentAt, settlement.statements)
+      },
     )
     return { schonDa: false, label, question }
   })
@@ -3209,6 +3418,12 @@ app.post('/api/rent-increases/:id/send', async (req: Request, res: Response) => 
     const next = sentRentIncrease(increase, plan, receivedOn)
     await db.transaction(async (tx) => {
       await replaceRentIncrease(tx, next)
+      // Ein Eintrag „von Mietfuchs“ beim Mietverhältnis (#802, Entwurf 14.2): Vermerken als versendet ist der Schritt.
+      const [y, m] = next.effectiveFrom.split('-')
+      await fileGenerated(tx, {
+        kind: 'schreiben', refId: next.id, at: new Date().toISOString(), tenancyId: ctx.tenancy.id, date: day,
+        title: `${next.kind === 'index' ? 'Mieterhöhung (Indexmiete)' : 'Mieterhöhungsverlangen'} ab ${m}/${y}`,
+      })
       // Indexmiete: Die Erklärung wirkt mit dem Zugang (§ 557b Abs. 3 BGB), die Stufe gehört gleich in die Staffel.
       if (writesStep(increase.status, next.status, next.kind)) await patchTenancyIn(tx, ctx.tenancy, { baseRents: withStep(ctx.tenancy.baseRents, rentIncreaseStepOf(next)) })
     })
@@ -3431,11 +3646,17 @@ app.post('/api/settlement/:period/close', async (req, res) => {
       despiteErrors,
       async (tx) => computeSettlement(snapshotFor(await readStock(tx), property, period), { asOf: today() }),
       // Mit den Zahlen friert das Anschreiben ein (#415), wie die Seite es gerade zeigt.
-      async (tx, settlement) => closeSettlement(tx, {
-        id: newId(), propertyId: property, period: period.key, closedAt: new Date().toISOString(), sentAt,
-        // Mit Format und Programmversion (#759, frozenStand.ts); `stampFrozen` verlangt die Felder, die spätere Jahre lesen.
-        settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }) }, APP_VERSION),
-      }),
+      async (tx, settlement) => {
+        const closedId = newId()
+        const closedAt = new Date().toISOString()
+        await closeSettlement(tx, {
+          id: closedId, propertyId: property, period: period.key, closedAt, sentAt,
+          // Mit Format und Programmversion (#759, frozenStand.ts); `stampFrozen` verlangt die Felder, die spätere Jahre lesen.
+          settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }) }, APP_VERSION),
+        })
+        // Je Mieter ein Eintrag „von Mietfuchs“ (#802, Entwurf 14.2), im selben Vorgang wie der Abschluss.
+        await fileGeneratedSettlements(tx, 'Nebenkostenabrechnung', label, `nk=${period.key}`, closedId, closedAt, sentAt, settlement.statements)
+      },
       // #790: Wahl A setzt die Jahreskorrektur im selben Vorgang wie der Abschluss; nie eine ohne den anderen.
       { answer: prepaymentAnswer, period: period.key },
     )
@@ -4078,7 +4299,7 @@ app.get('/api/e-invoice/:file', async (req, res) => {
   const name = path.basename(req.params.file)
   const full = path.join(UPLOAD_DIR, name)
   if (name !== req.params.file || name === '.' || name === '..' || !fs.existsSync(full) || !fs.statSync(full).isFile()) {
-    return res.status(404).json({ error: 'Diesen Beleg gibt es unter „Belege“ nicht (mehr).' })
+    return res.status(404).json({ error: 'Diesen Beleg gibt es nicht (mehr).' })
   }
   const view = path.extname(name).toLowerCase() === '.xml' ? viewEInvoice(await fs.promises.readFile(full)) : null
   if (!view) return res.status(415).json({ error: 'Dieser Beleg ist keine E-Rechnung als XML-Datei.' })
@@ -6372,7 +6593,7 @@ app.post('/api/prior-versions/:name/restore', async (req, res) => {
         : []
       const missing = files.map((f) => f.file).filter((f): f is string => !!f && !fs.existsSync(path.join(UPLOAD_DIR, path.basename(f))))
       if (missing.length > 0) {
-        notes = [...notes, `${missing.length === 1 ? 'Ein Beleg, auf den dieser Stand verweist, fehlt' : `${missing.length} Belege, auf die dieser Stand verweist, fehlen`} unter „Belege“, weil ${missing.length === 1 ? 'er' : 'sie'} seither gelöscht ${missing.length === 1 ? 'wurde' : 'wurden'}: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ' …' : ''}.`]
+        notes = [...notes, `${missing.length === 1 ? 'Ein Beleg, auf den dieser Stand verweist, fehlt' : `${missing.length} Belege, auf die dieser Stand verweist, fehlen`}, weil ${missing.length === 1 ? 'er' : 'sie'} seither gelöscht ${missing.length === 1 ? 'wurde' : 'wurden'}: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ' …' : ''}.`]
       }
     } catch {
       // Nur eine Auskunft; das Einspielen ist gelungen.
@@ -6650,6 +6871,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   // Oberfläche sagen kann, was sich geändert hat.
   if (err instanceof StaleRecordError) return res.status(409).json({ error: err.message, stale: true, current: err.current })
   // Dokumentenablage (#802): Löschen in der weichen Aufbewahrung fragt nach (`retained`).
+  if (err instanceof ArchiveError) return res.status(err.status).json({ error: err.message })
   if (err instanceof DocumentError) return res.status(err.status).json({ error: err.message, ...(err.retained ? { retained: true } : {}) })
   if (err instanceof FolderError) return res.status(err.status).json({ error: err.message, ...(err.subjectChange ? { subjectChange: err.subjectChange } : {}) })
   if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })

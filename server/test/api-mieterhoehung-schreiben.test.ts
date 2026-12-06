@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Property, RentEntry, RentIncreaseLetterInput, RentIncreasePlanView, RentIncreaseRequest, RentIncreaseView, Tenancy, Unit } from '../../shared/types.ts'
+import type { Property, StoredDocument, RentEntry, RentIncreaseLetterInput, RentIncreasePlanView, RentIncreaseRequest, RentIncreaseView, Tenancy, Unit } from '../../shared/types.ts'
 import { errorFrom, jsonOf, restore, startServerIn, type Server } from '../testing/api.ts'
 import { connect } from '../src/db/client.ts'
 import { journalOf, revert } from '../testing/revert.ts'
@@ -717,5 +717,31 @@ test('Mieterhöhung, zurücksetzen: nach Ablehnung und späterer Zustimmung hei�
     assert.deepEqual(await c.rents(), [{ from: '2020-01', monthlyCents: 50000 }])
   } finally {
     c.s.stop()
+  }
+})
+
+// Einträge „von Mietfuchs“ (#802, Entwurf 14.2): Das Vermerken als versendet legt beim Mietverhältnis einen Eintrag an, der
+// Entwurf noch nicht; die Antwort des Mieters keinen weiteren.
+test('Mieterhöhung, Schreiben: als versendet vermerkt steht es beim Mietverhältnis als Eintrag „von Mietfuchs“', async () => {
+  const c = await setup()
+  try {
+    const generated = async () => (await c.s.api<StoredDocument[]>(`/api/documents?property=${c.p.id}&tenancy=${c.t.id}`)).filter((d) => d.generatedRef !== null)
+    const draft = await jsonOf<RentIncreaseView>(await c.create())
+    assert.deepEqual(await generated(), [])
+    const res = await c.sent(draft)
+    assert.equal(res.status, 200, await res.clone().text())
+    const [doc, ...more] = await generated()
+    assert.ok(doc, 'kein Eintrag')
+    assert.equal(more.length, 0)
+    assert.equal(doc.kind, 'schreiben')
+    assert.equal(doc.title, 'Mieterhöhungsverlangen ab 02/2027')
+    assert.equal(doc.date, TODAY)
+    assert.equal(doc.file, null)
+    assert.ok(doc.serial !== null)
+    assert.equal((await c.status(await c.one(), { status: 'agreed' })).status, 200)
+    assert.equal((await generated()).length, 1)
+  } finally {
+    c.s.stop()
+    fs.rmSync(c.dataDir, { recursive: true, force: true })
   }
 })

@@ -113,7 +113,7 @@ export default function ServiceImportCard({ plant, view, object, tenancies, unit
       <p className="muted">
         Laden Sie die Heiz- und Warmwasserkostenabrechnung Ihres Messdienstes hoch. Mietfuchs liest Nutzerbeträge, Summen, CO₂-Angaben und
         die Ermittlung des Warmwassers und schlägt sie vor; die Werte werden erst gespeichert, wenn Sie übernehmen. Bei gescannten Abrechnungen liest
-        Mietfuchs höchstens die ersten vier Seiten. Der Beleg liegt auf der Seite Belege, bis Sie die Positionen anlegen.
+        Mietfuchs höchstens die ersten vier Seiten. Der Beleg liegt im Eingang, bis Sie die Positionen anlegen.
       </p>
       {!busy && (
         <label className="field">
