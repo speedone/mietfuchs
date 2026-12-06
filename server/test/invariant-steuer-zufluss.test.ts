@@ -26,10 +26,11 @@ const GOLDEN_FILE = new URL('./fixtures/tax-received-golden.json', import.meta.u
 const GOLDEN_WRITE = process.env.TAX_RECEIVED_GOLDEN_WRITE === '1'
 
 type Stock = { source: TaxSource; objects: string[] }
-function stockOf(seed: number, exact = false): Stock {
+// `extras` (Integrationsdurchsicht 0.22, Befund 2): mit Stellplatz und Hauswart-Vergütung, nie in den Prüfsummen.
+function stockOf(seed: number, exact = false, extras = false): Stock {
   const single = randomTaxStock(makeRng(seed))
   const g = seed % 3 === 0 ? withSecondProperty(single, makeRng(seed * 31 + 3)) : single
-  return { source: withPaymentVariety(g.source, seed, { exact }), objects: seed % 3 === 0 ? [TAX_STOCK_PROPERTY, TAX_STOCK_SECOND] : [TAX_STOCK_PROPERTY] }
+  return { source: withPaymentVariety(g.source, seed, { exact, extras }), objects: seed % 3 === 0 ? [TAX_STOCK_PROPERTY, TAX_STOCK_SECOND] : [TAX_STOCK_PROPERTY] }
 }
 
 // Zufällige Zeiträume abgeschlossen (wie outflow.test.ts), damit der eingefrorene Stand mitläuft: Er friert nichts von den
@@ -125,11 +126,11 @@ test('Invariante: Zeilen = Orakel, Summe = paidCents, Teilsummen stimmen, Mietko
   const fails: string[] = []
   let compared = 0
   let goldenChecked = 0
-  const seen = { formerYears: 0, negativeFormer: 0, unallocated: 0, forward: 0, fromPrevious: 0, forwardOldLease: 0, lateDecember: 0, relatives: 0, relativeWithoutResident: 0, flatRate: 0, inclusive: 0, warmInclusive: 0, possibleDeposits: 0, closed: 0 }
+  const seen = { formerYears: 0, negativeFormer: 0, unallocated: 0, forward: 0, fromPrevious: 0, forwardOldLease: 0, lateDecember: 0, relatives: 0, relativeWithoutResident: 0, flatRate: 0, inclusive: 0, warmInclusive: 0, possibleDeposits: 0, closed: 0, parking: 0, caretakerAbove: 0 }
   for (const seed of SEEDS) {
     const { source, objects } = stockOf(seed)
     const closed = withClosed(source, objects, seed)
-    const variants: [string, TaxSource][] = [['offen', source], ...(closed ? [['abgeschlossen', closed] as [string, TaxSource]] : [])]
+    const variants: [string, TaxSource][] = [['offen', source], ...(closed ? [['abgeschlossen', closed] as [string, TaxSource]] : []), ['stellplatz', stockOf(seed, false, true).source]]
     if (closed) seen.closed++
     const prints: unknown[] = []
     const seedFails = fails.length
@@ -148,7 +149,11 @@ test('Invariante: Zeilen = Orakel, Summe = paidCents, Teilsummen stimmen, Mietko
           const r = reportOf(year)
           const x = receivedOf(r)
           compared++
-          prints.push([label, pid, year, unnamed(x)])
+          if (label !== 'stellplatz') prints.push([label, pid, year, unnamed(x)])
+          else {
+            if ((r.income.parkingRentSollCents ?? 0) > 0) seen.parking++
+            if (s.tenancies.some((t) => (t.caretakerFees ?? []).some((f) => f.monthlyCents > 100000))) seen.caretakerAbove++
+          }
           const { lines, slicesOf } = oracle(s, pid, year)
           const fail = (what: string) => fails.push(`${at}: ${what}`)
           try {
@@ -201,10 +206,10 @@ test('Invariante: Zeilen = Orakel, Summe = paidCents, Teilsummen stimmen, Mietko
               const month = `${year}-${String(mo.month).padStart(2, '0')}`
               const own = slices.filter((sl) => sl.month === month && sl.paidOn <= `${year}-12-31`)
               const paidA = sum(own.filter((sl) => sl.component === 'prepayment' || sl.component === 'heatingPrepayment'), (sl) => sl.cents)
-              const paidB = sum(own.filter((sl) => sl.component === 'baseRent' || sl.component === 'flatRate'), (sl) => sl.cents)
+              const paidB = sum(own.filter((sl) => sl.component === 'baseRent' || sl.component === 'flatRate' || sl.component === 'parkingRent'), (sl) => sl.cents)
               const soll = monthSoll(t, month)
               const claimA = Math.max(0, soll.prepayment) + Math.max(0, soll.heatingPrepayment)
-              const claimB = Math.max(0, soll.baseRent) + Math.max(0, soll.flatRate)
+              const claimB = Math.max(0, soll.baseRent) + Math.max(0, soll.flatRate) + Math.max(0, soll.parkingRent)
               if (mo.paidCents !== paidA + paidB || mo.openPrepaymentCents !== claimA - paidA || mo.openRentCents !== claimB - paidB) {
                 fail(`Mietkonto ${row.tenancyId} ${month}: bezahlt ${mo.paidCents} / offen A ${mo.openPrepaymentCents} B ${mo.openRentCents}, Teile ${paidA} + ${paidB}`)
               }
@@ -253,12 +258,12 @@ test('Invariante: Zeilen = Orakel, Summe = paidCents, Teilsummen stimmen, Mietko
 
 test('Invariante: wer jeden Monat genau das Soll zahlt, hat Zeile 15/18 + 20 = Soll des Jahres und keine Zeile 25 (X9 f)', () => {
   let compared = 0
-  for (const seed of SEEDS) {
-    const { source, objects } = stockOf(seed, true)
+  for (const seed of SEEDS) for (const extras of [false, true]) {
+    const { source, objects } = stockOf(seed, true, extras)
     for (const pid of objects) for (const year of TAX_STOCK_YEARS) {
       const r = taxReportFor(source, pid, year)
       const x = receivedOf(r)
-      const at = `Startwert ${seed} (${pid}) ${year}`
+      const at = `Startwert ${seed} (${pid}${extras ? ', Stellplatz und Hauswart' : ''}) ${year}`
       assert.equal(x.rentCents + x.allocationsCents, r.income.baseRentSollCents + r.income.prepaymentSollCents + r.income.flatRateSollCents, at)
       assert.equal(x.allocationsCents, r.income.prepaymentSollCents + r.income.flatRateSollCents, at)
       assert.equal(x.flatRateCents, r.income.flatRateSollCents, at)

@@ -1,6 +1,6 @@
 // Mietverhältnisse und Mietzahlungen für die Tests der Tilgung (#312 PR 1, rentAllocation.ts), über die Typen des
 // Modells gebaut. Zufällige Bestände mit festem Startwert für invariant-tilgung.test.ts: Staffeln mit Stufen (auch
-// auf 0), angebrochene Ein- und Auszugsmonate, Heizstaffel und Pauschale, dazu Zahlungen jeder schiefen Art
+// auf 0), angebrochene Ein- und Auszugsmonate, Heizstaffel, Pauschale und Stellplatz, dazu Zahlungen jeder schiefen Art
 // (Rückstand, Teilzahlung, Überzahlung, Rücklastschrift, Zahlung vor Beginn und nach Auszug, Monat laut
 // Verwendungszweck, Zahlungen aus der Abrechnung).
 //
@@ -36,6 +36,18 @@ export const monthsBetween = (from: string, to: string): string[] => {
   return out
 }
 
+// Stellplatz als eigener Posten (#829; Integrationsdurchsicht 0.22, Befund 2) bei rund 40 %, mit Stufen, auch auf 0.
+// **Eigener Zufallsstrom aus Beginn und Ende**, nicht aus `rnd`: So bleiben alle übrigen Zufallsfälle, wie sie waren, und
+// derselbe Bestand mit `exact` bekommt denselben Stellplatz.
+function parkingOf(start: string, end: string | null, startMonth: string): Partial<SnapshotTenancy> {
+  const rnd = makeRng(Number(start.replaceAll('-', '')) * 31 + Number((end ?? '0').replaceAll('-', '')) + 829)
+  if (rnd() >= 0.4) return {}
+  const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+  const steps: MonthlySchedule[] = [{ from: startMonth, monthlyCents: int(3000, 9000) }]
+  for (let k = int(0, 2); k > 0; k--) steps.push({ from: addMonths(startMonth, int(1, 40)), monthlyCents: rnd() < 0.3 ? 0 : int(3000, 9000) })
+  return { parking: 'separate', parkingRents: steps }
+}
+
 export type RentStock = { tenancy: SnapshotTenancy, payments: AllocationPayment[] }
 
 // Ein zufälliges Mietverhältnis samt Zahlungen. `exact`: je Monat genau eine Zahlung über das Soll, mit Datum im
@@ -62,6 +74,7 @@ export function randomRentStock(rnd: () => number, options: { exact?: (month: st
     prepayments: chance(0.85) ? schedule(0, 30000, 0.1) : [],
     ...(chance(0.25) ? { flatRates: schedule(1000, 9000, 0.2) } : {}),
     ...(chance(0.25) ? { heatingPrepayments: schedule(2000, 15000, 0.1) } : {}),
+    ...parkingOf(start, end, startMonth),
   })
   const payments: AllocationPayment[] = []
   let seq = 0

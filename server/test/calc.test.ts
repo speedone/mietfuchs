@@ -1991,6 +1991,17 @@ function makeRng(seed: number): Rng {
   }
 }
 
+// Stellplatz als eigener Posten (#829; Integrationsdurchsicht 0.22, Befund 2) bei rund 30 % der Mietverhältnisse, mit einer
+// Stufe in 2025, auch auf 0. Ein eigener Zufallsstrom wie bei #258, damit alle übrigen Zufallsfälle dieselben bleiben.
+// Damit misst die Hauswart-Verrechnung (#830) ihre Grenze am Soll mit Stellplatz, darüber und darunter.
+function parkingOf(n: number, start: string, persons: number): Pick<Tenancy, 'parking' | 'parkingRents'> | Record<string, never> {
+  const side = makeRng(n * 829 + Number(start.replaceAll('-', '')) + persons)
+  if (side() >= 0.3) return {}
+  const first = { from: start.slice(0, 7), monthlyCents: 2000 + Math.floor(side() * 8000) }
+  const step = side() < 0.6 ? [{ from: `2025-${String(2 + Math.floor(side() * 10)).padStart(2, '0')}`, monthlyCents: side() < 0.4 ? 0 : 2000 + Math.floor(side() * 8000) }] : []
+  return { parking: 'separate', parkingRents: [first, ...step.filter((x) => x.from > first.from)] }
+}
+
 // Der Bestand deckt ab, was Geld bewegt (Integrationsdurchsicht Geld): Gutschriften, Heizung und Erhaltungsrücklage, die Garage mit 0 m² und 0
 // Personen, Pauschale und Inklusivmiete, Zahlungen und den Hauptzähler.
 function randomDb(rnd: Rng): Db {
@@ -2029,6 +2040,7 @@ function randomDb(rnd: Rng): Db {
       ...(costModel !== 'settlement' ? { costModel } : {}),
       ...(heatingModel !== 'settlement' ? { heatingModel } : {}),
       ...(costModel === 'flatRate' || heatingModel === 'flatRate' ? { flatRates: [{ from: '2020-01', monthlyCents: Math.floor(rnd() * 15000) }] } : {}),
+      ...parkingOf(tenancies.length, start, persons),
     }))
   }
   const meters: Meter[] = []
