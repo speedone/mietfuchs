@@ -368,6 +368,9 @@ const noticeKinds = {
   // #316 (S1-5, Spezifikation 6.1 Nr. 5, 6.6; Plan E22): Rechnung über die Vorauszahlungen besteht, ein Teil des Solls ist
   // nicht vereinnahmt und wird in der Rechnung nicht abgesetzt, beziffert.
   'vat.prepayment-unpaid': { level: 'hint', title: 'Vorauszahlungen mit Umsatzsteuer nicht ganz gezahlt', terms: ['prepayment', 'eInvoice2026'] },
+  // #316 (Durchsicht Geld S1-5, S4): Ohne geführtes Mietkonto gilt die Vorauszahlung als vereinnahmt, und die Rechnung über
+  // die Vorauszahlungen setzt sie ab (§ 14 Abs. 5 Satz 2 UStG). Eine Auskunft (INFORMATIONAL), beziffert.
+  'vat.prepayment-assumed': { level: 'hint', title: 'Vorauszahlungen mit Umsatzsteuer als gezahlt angenommen', terms: ['prepayment', 'eInvoice2026'] },
   'external.value-missing': { level: 'warning', title: 'Miteigentumsanteil oder Wohnfläche fehlt', terms: ['mea', 'homeownersStatement'] },
   'external.amount-mismatch': { level: 'hint', title: 'Betrag passt nicht zum Anteil', terms: ['homeownersStatement', 'mea'] },
   'amounts.exceed': { level: 'error', title: 'Einzelbeträge über dem Rechnungsbetrag', terms: ['individualAmounts'] },
@@ -12104,6 +12107,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       } else {
         warn('vat.not-agreed', `${st.tenantName}: Laut Ihrer Angabe ist im Vertrag nicht vereinbart, dass die Umsatzsteuer zu den Nebenkosten hinzukommt. Ohne Vereinbarung kommt keine Steuer hinzu (BGH XII ZR 29/24): Mietfuchs rechnet die Umsatzsteuer von ${amount} aus den Kosten heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag.`, subject)
       }
+    }
+    // Ohne geführtes Mietkonto gelten die Vorauszahlungen als vereinnahmt (`statementCharge`); die Rechnung setzt sie ab.
+    if (c.prepayment.invoiced && !st.prepaymentOverridden && !ledgerInUse && c.prepayment.grossCents > 0) {
+      warn('vat.prepayment-assumed', `${st.tenantName}: Mietfuchs nimmt an, dass die Vorauszahlungen von ${fmtCents(c.prepayment.grossCents)} (darin ${fmtCents(c.prepayment.vatCents)} Umsatzsteuer) gezahlt sind, weil im Mietkonto des Objekts für dieses Jahr keine Mietzahlung erfasst ist, und setzt sie in der Rechnung ab (§ 14 Abs. 5 Satz 2 UStG). Sind sie nicht gezahlt, erfassen Sie die Zahlungen im Mietkonto.`, { kind: 'rentLedger', id: t.id })
     }
     if (c.prepayment.invoiced && c.prepayment.openGrossCents > 0) {
       warn('vat.prepayment-unpaid', `${st.tenantName}: Von den Vorauszahlungen sind ${fmtCents(c.prepayment.openGrossCents)} (darin ${fmtCents(c.prepayment.openVatCents)} Umsatzsteuer) nicht gezahlt. Die Rechnung setzt nur Vorauszahlungen ab, die Sie vereinnahmt haben (§ 14 Abs. 5 Satz 2 UStG); der offene Betrag bleibt Ihre Forderung und steht in der Rechnung als noch zu zahlen.`, { kind: 'rentLedger', id: t.id })

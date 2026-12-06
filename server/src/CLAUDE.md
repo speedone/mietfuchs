@@ -595,7 +595,9 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     herausgerechnet 383,19); Jahreskorrektur gilt als vereinnahmt mit Steuer im Verhältnis des Solls; `invoiced` aus
     `prepaymentInvoiced`), und `balanceCents = prepaymentCents − charge.costsCents`. Ohne Steuerstaffel fehlt `charge`
     (Leser nehmen `chargeOf`). **Mietkonto nicht geführt** (keine Mietzahlung des Objekts im Jahr, `ledgerInUse` wie
-    beim Rückstandshinweis): Die Vorauszahlung laut Staffel gilt als vereinnahmt, Steuer aus dem Soll, nichts offen; führt
+    beim Rückstandshinweis): Die Vorauszahlung laut Staffel gilt als vereinnahmt, Steuer aus dem Soll, nichts offen; mit
+    Rechnung über die Vorauszahlungen sagt das `vat.prepayment-assumed` (Auskunft, beziffert, Gegenstand Mietkonto;
+    Durchsicht Geld S1-5, S4); führt
     das Objekt das Mietkonto, ist ein Mieter ohne Buchung ganz offen. Hinweise am Mietverhältnis, wenn Steuer herausgerechnet
     wird (beziffert, Durchsicht Geld S1-5, S3): `vat.not-agreed` bei bewusst „enthalten“ (Auskunft in `INFORMATIONAL`,
     färbt nicht), `vat.on-top-unknown` bei „Weiß ich nicht“ und `vat.staffel-convert` bei „zuzüglich“ mit Beträgen noch

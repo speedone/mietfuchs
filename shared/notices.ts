@@ -54,7 +54,10 @@ export const INFORMATIONAL: ReadonlySet<string> = new Set(['basis.unit-zero', 'b
   // #316 (Durchsicht Geld S1-5, S3): Umsatzsteuer bewusst „enthalten“ (kein Zuschlag vereinbart); Mietfuchs rechnet sie
   // heraus, die Zahl stimmt. „Weiß ich nicht“ (`vat.on-top-unknown`) und ein nicht bestätigter Umstieg der Staffeln
   // (`vat.staffel-convert`) stehen bewusst nicht hier: Sie verlangen eine Handlung.
-  'vat.not-agreed'])
+  'vat.not-agreed',
+  // #316 (Durchsicht Geld S1-5, S4): Ohne geführtes Mietkonto gelten die Vorauszahlungen als gezahlt; wer kein Mietkonto
+  // führt, hat nichts zu beheben, der Hinweis nennt nur die Annahme und den Betrag.
+  'vat.prepayment-assumed'])
 
 // Die Hinweise, die das Abschließen einer Abrechnung absichern (#319): Stufe `error`, also Angaben,
 // die sich widersprechen (eine Position wird nicht verteilt, Mietverhältnisse überschneiden sich).

@@ -384,6 +384,27 @@ test('Mietkonto nicht geführt (keine Mietzahlung im Objekt): Vorauszahlung gilt
   assert.deepEqual(noticesOf(s, 'vat.prepayment-unpaid'), [])
 })
 
+// Durchsicht Geld S1-5, S4: Gilt die Vorauszahlung ohne geführtes Mietkonto als vereinnahmt, sagt ein Hinweis (Auskunft) das,
+// beziffert, mit Fundstelle; nur mit Rechnung über die Vorauszahlungen.
+test('Mietkonto nicht geführt: Hinweis vat.prepayment-assumed (Auskunft) mit 2.856,00 €, nur bei invoiced', () => {
+  const src = caseCOption()
+  const s = computeSettlement(snapshotOf({ ...src, payments: [] }, VAT_CASE_YEAR))
+  const [n, ...more] = noticesOf(s, 'vat.prepayment-assumed')
+  assert.ok(n, 'Hinweis fehlt')
+  assert.equal(more.length, 0)
+  assert.equal(n.level, 'hint')
+  assert.ok(INFORMATIONAL.has(n.code), 'Auskunft, färbt nicht')
+  assert.deepEqual(n.subject, { kind: 'rentLedger', id: 't-laden' })
+  assert.match(n.text, /2\.856,00 €/)
+  assert.match(n.text, /§ 14 Abs\. 5 Satz 2 UStG/)
+  assert.match(n.text, /Mietkonto/)
+  const c1b = computeSettlement(snapshotOf({ ...caseCOption({ invoiced: false }), payments: [] }, VAT_CASE_YEAR))
+  assert.deepEqual(noticesOf(c1b, 'vat.prepayment-assumed'), [], 'ohne Rechnung über die Vorauszahlungen')
+  assert.deepEqual(noticesOf(settleOption(), 'vat.prepayment-assumed'), [], 'Mietkonto geführt')
+  const w1 = s.notices.filter((x) => x.code === 'vat.prepayment-assumed' && x.subject?.id !== 't-laden')
+  assert.deepEqual(w1, [], 'Wohnungen ohne Umsatzsteuer')
+})
+
 test('Mietkonto geführt, für den Laden nichts gebucht: alles offen, Hinweis mit 2.856,00 €', () => {
   const src = caseCOption({ unpaid: Array.from({ length: 12 }, (_, i) => `2025-${String(i + 1).padStart(2, '0')}`) })
   const s = computeSettlement(snapshotOf({ ...src, payments: [{ id: 'p-w1', tenancyId: 't-w1', date: '2025-01-03', amountCents: 15000, kind: 'rent' }] }, VAT_CASE_YEAR))
