@@ -333,8 +333,9 @@ export function openClaimsOf(
 }
 
 // Umsatzsteuer (#316, Plan S1-4.2, `vat.option-unconfirmed`): Eine Option gilt nur, solange der Mieter die Räume für
-// Umsätze nutzt, die den Vorsteuerabzug nicht ausschließen (§ 9 Abs. 2 UStG). Fehlt für das laufende Jahr die
-// Bestätigung, nennt das Cockpit die Mietverhältnisse; eine Hilfe, die nie zum Fortschritt zählt.
+// Umsätze nutzt, die den Vorsteuerabzug nicht ausschließen (§ 9 Abs. 2 UStG). Fehlt für das laufende Jahr eine
+// Antwort (Bestätigung oder „Nein oder weiß nicht“; dann rechnet Mietfuchs ohne Steuer), nennt das Cockpit die
+// Mietverhältnisse; eine Hilfe, die nie zum Fortschritt zählt.
 export const VAT_UNCONFIRMED_CHECK = 'Umsatzsteuer: Nutzung bestätigt'
 export function vatOptionUnconfirmed(
   tenancies: readonly Pick<Tenancy, 'id' | 'tenantName' | 'end' | 'vat' | 'vatConfirmations'>[], today: string,
@@ -345,7 +346,7 @@ export function vatOptionUnconfirmed(
     if (t.end != null && t.end < today) return false
     const current = [...(t.vat ?? [])].filter((s) => s.from <= month).sort((a, b) => (a.from < b.from ? 1 : -1))[0]
     if (current?.treatment !== 'opted') return false
-    return !(t.vatConfirmations ?? []).some((c) => c.year === year && c.answer === 'yes')
+    return !(t.vatConfirmations ?? []).some((c) => c.year === year && (c.answer === 'yes' || c.answer === 'no'))
   })
   if (open.length === 0) return null
   const names = andList(open.map((t) => `„${t.tenantName}“`))

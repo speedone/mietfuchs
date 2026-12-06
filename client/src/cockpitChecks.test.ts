@@ -317,4 +317,10 @@ describe('vatOptionUnconfirmed (#316, vat.option-unconfirmed)', () => {
     expect(vatOptionUnconfirmed([{ id: 't', tenantName: 'A', end: '2026-12-31', vat: [opted] }], '2027-01-10')).toBeNull()
     expect(vatOptionUnconfirmed([{ id: 't', tenantName: 'A', end: null, vat: [opted, { ...opted, from: '2027-01', treatment: 'exempt', onTop: 'no' }] }], '2027-01-10')).toBeNull()
   })
+  it('Antwort „Nein oder weiß nicht“ für das Jahr ist eine Antwort: kein Hinweis (Durchsicht S1-4)', () => {
+    const t = { id: 't', tenantName: 'A', end: null, vat: [opted], vatConfirmations: [{ year: 2027, answer: 'no' as const, areaM2: null, confirmedOn: '2027-01-05' }] }
+    expect(vatOptionUnconfirmed([t], '2027-01-10')).toBeNull()
+    // Eine Antwort des Vorjahres zählt im neuen Jahr nicht.
+    expect(vatOptionUnconfirmed([t], '2028-01-10')?.tenancyIds).toEqual(['t'])
+  })
 })
