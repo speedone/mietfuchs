@@ -62,8 +62,13 @@ export function changeText(cents: number | null): string {
 export function openNote(balanceCents: number, openBalanceCents: number): string {
   if (openBalanceCents === 0) return balanceCents > 0 ? 'Guthaben erstattet' : balanceCents < 0 ? 'Nachzahlung beglichen' : 'ausgeglichen'
   const same = Math.sign(openBalanceCents) === Math.sign(balanceCents)
-  if (openBalanceCents < 0) return same ? `davon offen: ${fmtEuro(-openBalanceCents)}` : `zu viel ausgezahlt, zurückzufordern: ${fmtEuro(-openBalanceCents)}`
-  return same ? `davon noch zu erstatten: ${fmtEuro(openBalanceCents)}` : `noch zu erstatten: ${fmtEuro(openBalanceCents)}`
+  // Größer als das Ergebnis ist der Rest kein „davon“ (zweite Durchsicht, 6): zugunsten des Vermieters nur mit einer
+  // zugeordneten Auszahlung, zugunsten des Mieters auch mit nachgezahlten Vorauszahlungen (die Zeile kennt sie nicht).
+  const part = same && Math.abs(openBalanceCents) <= Math.abs(balanceCents)
+  if (openBalanceCents < 0) {
+    return part ? `davon offen: ${fmtEuro(-openBalanceCents)}` : same ? `offen: ${fmtEuro(-openBalanceCents)} (mit einer zugeordneten Auszahlung)` : `zu viel ausgezahlt, zurückzufordern: ${fmtEuro(-openBalanceCents)}`
+  }
+  return part ? `davon noch zu erstatten: ${fmtEuro(openBalanceCents)}` : `noch zu erstatten: ${fmtEuro(openBalanceCents)}`
 }
 
 const SCOPE_NOTE = { all: null, withoutHeating: 'ohne Heizung', heating: 'nur Heizung' } as const

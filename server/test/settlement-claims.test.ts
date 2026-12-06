@@ -328,6 +328,31 @@ test(`#763 M1 Invarianten mit Bestimmung (${RUNS} Bestände, Startwert 3661): ge
       const p = designatedPayments.find((x) => x.id === u.paymentId)
       assert.ok(!p?.designatedSettlement || stale.some((x) => x.paymentId === u.paymentId), `Lauf ${run}: ${u.paymentId} zugeordnet und doch nicht zugeordnet`)
     }
+    // Zweite Durchsicht, Testlücken: Ein Posten ohne zugeordnete Zahlung (und ohne Regel 3) steht nie falsch herum. Ein
+    // Rest ohne Zuordnung lässt bei keinem Posten seines Mietverhältnisses, der vorher endete, Platz in seiner Richtung;
+    // der Platz ist, was nach den zugeordneten Zahlungen je Seite bleibt (mit Übertrag, wenn eine Seite unter null geht).
+    const validDesignation = (p: Payment) => p.designatedSettlement && !stale.some((x) => x.paymentId === p.id) ? `${p.designatedSettlement}|${p.tenancyId}` : null
+    const roomOf = (o: (typeof open)[number]) => {
+      const own = designatedPayments.filter((p) => p.kind === 'settlement' && validDesignation(p) === o.key)
+      const ownIds = new Set(own.map((p) => p.id))
+      let by = Math.max(0, o.dueCents) - own.filter((p) => p.amountCents > 0).reduce((a, p) => a + p.amountCents, 0)
+      let to = Math.max(0, -o.dueCents) + (o.laterPrepaymentCents ?? 0) + own.filter((p) => p.amountCents < 0).reduce((a, p) => a + p.amountCents, 0)
+      if (by < 0) { to -= by; by = 0 }
+      if (to < 0) { by -= to; to = 0 }
+      const others = o.payments.filter((x) => !ownIds.has(x.paymentId))
+      return { designated: own.length > 0, by: by - others.filter((x) => x.cents > 0).reduce((a, x) => a + x.cents, 0), to: to + others.filter((x) => x.cents < 0).reduce((a, x) => a + x.cents, 0) }
+    }
+    for (const o of open) {
+      const r = roomOf(o)
+      assert.ok(r.by >= 0 && r.to >= 0, `Lauf ${run}: ${o.key} ohne Zuordnung über das Offene hinaus getilgt`)
+      if (!r.designated && (o.laterPrepaymentCents ?? 0) === 0) assert.ok(o.openCents === 0 || Math.sign(o.openCents) === Math.sign(o.dueCents), `Lauf ${run}: ${o.key} falsch herum ohne Zuordnung`)
+    }
+    for (const u of unassigned) {
+      for (const o of open.filter((x) => x.tenancyId === u.tenancyId && x.periodTo < u.date)) {
+        const r = roomOf(o)
+        assert.equal(u.cents > 0 ? r.by : r.to, 0, `Lauf ${run}: ${u.paymentId} übrig, obwohl ${o.key} noch Platz hat`)
+      }
+    }
     // Das Geld bleibt dasselbe: angerechnet plus nicht zugeordnet ist die Summe der Zahlungen, mit und ohne Bestimmung.
     const total = (l: ReturnType<typeof settlementLedgerOf>) => l.open.reduce((a, o) => a + o.dueCents - o.openCents, 0) + l.unassigned.reduce((a, u) => a + u.cents, 0)
     assert.equal(total({ open, unassigned, stale }), total(plain), `Lauf ${run}: Summe unverändert`)

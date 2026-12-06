@@ -128,6 +128,14 @@ test('Erinnerung: eine offene Nachzahlung aus der Abrechnung steht nicht darin, 
   expect(flat(within(dialog).getByText(/Nachzahlung aus der Abrechnung 2025/).textContent)).toContain('„Zahlungserinnerung …“')
 })
 
+// Zweite Durchsicht, 7: Ein zu viel ausgezahltes Guthaben heißt im Hinweis nicht Nachzahlung.
+test('Erinnerung: eine Rückforderung aus der Abrechnung heißt nicht Nachzahlung', async () => {
+  open('reminder', TENANCY, { claims: [{ ...CLAIM, dueCents: -5000, openCents: 6900, payments: [{ paymentId: 'a', date: '2026-03-01', cents: -11900 }] }] })
+  const dialog = await ready()
+  expect(flat(within(dialog).getByText(/steht nicht in diesem Brief/).textContent))
+    .toBe('Der zurückzufordernde Betrag aus der Abrechnung 2025 (zu viel ausgezahltes Guthaben) steht nicht in diesem Brief; dafür gibt es „Zahlungserinnerung …“ in der Karte „Nachzahlungen und Guthaben aus Abrechnungen“.')
+})
+
 // Integrationsdurchsicht 0.21 S1: Gleicht sich ein Teil des Rückstands mit nachgezahlten Vorauszahlungen aus (#790),
 // fordert der Brief nur den Rest; gleicht sich alles aus, gibt es nichts zu erinnern.
 test('Erinnerung mit Ausgleich: Fenster, Vorschau und Druck fordern den Rest, ganz ausgeglichen ist „Drucken“ gesperrt', async () => {

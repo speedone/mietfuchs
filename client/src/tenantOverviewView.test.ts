@@ -117,6 +117,9 @@ test('#763: Stand des Postens einer abgeschlossenen Abrechnung in den Hinweisen 
   expect(notesOf({ balanceCents: 0, openBalanceCents: -11900 })).toContain('zu viel ausgezahlt, zurückzufordern: 119,00 €')
   expect(notesOf({ balanceCents: -10000, openBalanceCents: 20000 })).toContain('noch zu erstatten: 200,00 €')
   expect(notesOf({ balanceCents: 0, openBalanceCents: 0 })).toContain('ausgeglichen')
+  // Zweite Durchsicht, 6: Rest größer als das Ergebnis in derselben Richtung ist kein „davon“.
+  expect(notesOf({ balanceCents: -10400, openBalanceCents: -22300 })).toContain('offen: 223,00 € (mit einer zugeordneten Auszahlung)')
+  expect(notesOf({ balanceCents: 20000, openBalanceCents: 35000 })).toContain('noch zu erstatten: 350,00 €')
   // Abschließende Durchsicht K1: der Ausgleich mit dem Rückstand im Mietkonto, mit denselben Worten wie die offenen Posten.
   expect(notesOf({ balanceCents: 12000, openBalanceCents: 15000, openOffsetCents: 15000 }))
     .toContain('Der Betrag gleicht sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.')

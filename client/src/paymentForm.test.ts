@@ -257,9 +257,9 @@ test('B2: Rückfrage, wenn die Zahlung gegen den offenen Rest ihres Postens geht
   const credit = { label: 'Abrechnung 2025', tenantName: 'Jonas Hartmann', openCents: -12000, payments: [] }
   const q = designationDirectionQuestion(credit, { amountCents: 5000 })
   expect(q?.confirmLabel).toBe('Trotzdem zuordnen')
-  expect(q?.message.replace(/[\u00a0\u202f]/g, ' ')).toBe('Für die Abrechnung 2025 schulden Sie Jonas Hartmann noch 120,00 €. Die Zahlung von Jonas Hartmann über 50,00 € zählt dort ganz; danach schulden Sie Jonas Hartmann 170,00 €. Gehört sie zu einer anderen Abrechnung oder ist sie eine Miete, wählen Sie bei „Für Abrechnung“ eine andere oder keine.')
+  expect(q?.message.replace(/[\u00a0\u202f]/g, ' ')).toBe('Für die Abrechnung 2025 schulden Sie Jonas Hartmann noch 120,00 €. Die Zahlung von Jonas Hartmann über 50,00 € zählt dort ganz; danach schulden Sie Jonas Hartmann 170,00 €. Gehört sie zu einer anderen Abrechnung oder ist sie eine Miete, wählen Sie bei „Für Abrechnung“ eine andere oder keine. Wurde die Abrechnung nach dieser Zahlung wieder geöffnet und neu abgeschlossen, ist die Zuordnung richtig.')
   const back = { label: 'Abrechnung 2024', tenantName: 'Jonas Hartmann', openCents: 10000, payments: [] }
-  expect(designationDirectionQuestion(back, { amountCents: -5000 })?.message.replace(/[\u00a0\u202f]/g, ' ')).toBe('Für die Abrechnung 2024 schuldet Jonas Hartmann Ihnen noch 100,00 €. Die Auszahlung an Jonas Hartmann über 50,00 € zählt dort ganz; danach schuldet Jonas Hartmann Ihnen 150,00 €. Gehört sie zu einer anderen Abrechnung oder ist sie eine Miete, wählen Sie bei „Für Abrechnung“ eine andere oder keine.')
+  expect(designationDirectionQuestion(back, { amountCents: -5000 })?.message.replace(/[\u00a0\u202f]/g, ' ')).toBe('Für die Abrechnung 2024 schuldet Jonas Hartmann Ihnen noch 100,00 €. Die Auszahlung an Jonas Hartmann über 50,00 € zählt dort ganz; danach schuldet Jonas Hartmann Ihnen 150,00 €. Gehört sie zu einer anderen Abrechnung oder ist sie eine Miete, wählen Sie bei „Für Abrechnung“ eine andere oder keine. Wurde die Abrechnung nach dieser Zahlung wieder geöffnet und neu abgeschlossen, ist die Zuordnung richtig.')
   const settled = { label: 'Abrechnung 2024', tenantName: 'Jonas Hartmann', openCents: 0, payments: [] }
   expect(designationDirectionQuestion(settled, { amountCents: 3000 })?.message).toContain('ist sie ausgeglichen')
   // In Richtung des Rests: keine Frage (Nachzahlung zahlen, Guthaben auszahlen, zu viel Ausgezahltes zurückzahlen).
@@ -270,4 +270,17 @@ test('B2: Rückfrage, wenn die Zahlung gegen den offenen Rest ihres Postens geht
   const paid = { ...back, openCents: 0, payments: [{ paymentId: 'n', date: '2026-03-01', cents: 10000 }] }
   expect(designationDirectionQuestion(paid, { id: 'n', amountCents: 10000 })).toBeNull()
   expect(designationDirectionQuestion(undefined, { amountCents: 10000 })).toBeNull()
+})
+
+// Zweite Durchsicht, 8: Übersteigt eine zugeordnete Zahlung in derselben Richtung den offenen Rest, wird der Überschuss zu
+// erstatten bzw. zurückzufordern; das fragt vorher. Genau der Rest fragt nicht.
+test('Zweite Durchsicht 8: Rückfrage, wenn die Zahlung den offenen Rest übersteigt', async () => {
+  const { designationDirectionQuestion } = await import('./paymentForm')
+  const back = { label: 'Abrechnung 2024', tenantName: 'Jonas Hartmann', openCents: 10000, payments: [] }
+  expect(designationDirectionQuestion(back, { amountCents: 15000 })?.message.replace(/[\u00a0\u202f]/g, ' '))
+    .toContain('Für die Abrechnung 2024 schuldet Jonas Hartmann Ihnen noch 100,00 €. Die Zahlung von Jonas Hartmann über 150,00 € zählt dort ganz; danach schulden Sie Jonas Hartmann 50,00 €.')
+  const credit = { label: 'Abrechnung 2025', tenantName: 'Jonas Hartmann', openCents: -12000, payments: [] }
+  expect(designationDirectionQuestion(credit, { amountCents: -15000 })?.message.replace(/[\u00a0\u202f]/g, ' ')).toContain('danach schuldet Jonas Hartmann Ihnen 30,00 €')
+  expect(designationDirectionQuestion(back, { amountCents: 10000 })).toBeNull()
+  expect(designationDirectionQuestion(back, { amountCents: 4000 })).toBeNull()
 })

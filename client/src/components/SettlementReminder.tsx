@@ -28,7 +28,7 @@ function ReminderBody({ view: v }: { view: ReminderView }) {
       <p>{v.salutation}</p>
       {v.paragraphs.slice(0, 1).map((p) => <p key={p}>{p}</p>)}
       <div className="reminder-letter-table">
-        <Table aria-label="Nachzahlung und Zahlungen">
+        <Table aria-label={v.tableLabel}>
           <tbody>
             {v.rows.map((r) => <tr key={r.label}><td>{softBreak(r.label)}</td><td className="num">{fmtEuro(r.cents)}</td></tr>)}
             <tr><td><strong>{v.openLabel}</strong></td><td className="num"><strong>{fmtEuro(v.openCents)}</strong></td></tr>

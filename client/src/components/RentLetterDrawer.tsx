@@ -133,7 +133,7 @@ export default function RentLetterDrawer({ tenancy, year, property, landlord, qr
           </label>
           {offset && offset.remainingCents > 0 && <p className="m-0">{`Mit diesem Schreiben verrechnen Sie ${fmtEuro(offset.cents)} des Guthabens mit dem Rückstand. Zahlen Sie diesen Betrag danach nicht zusätzlich aus.`}</p>}
           {landlord.iban.trim() === '' && <NoticeBox level="warning" title={IBAN_MISSING_TITLE} action={REMINDER_IBAN_MISSING} />}
-          {openClaim && <p className="muted m-0">{`Die offene Nachzahlung aus der ${openClaim.label} steht nicht in diesem Brief; dafür gibt es „Zahlungserinnerung …“ in der Karte „Nachzahlungen und Guthaben aus Abrechnungen“.`}</p>}
+          {openClaim && <p className="muted m-0">{`${openClaim.dueCents > 0 ? 'Die offene Nachzahlung' : `Der zurückzufordernde Betrag`} aus der ${openClaim.label}${openClaim.dueCents < 0 ? ' (zu viel ausgezahltes Guthaben)' : openClaim.dueCents === 0 ? ' (zu viel ausgezahlt)' : ''} steht nicht in diesem Brief; dafür gibt es „Zahlungserinnerung …“ in der Karte „Nachzahlungen und Guthaben aus Abrechnungen“.`}</p>}
         </>
       )}
       <p className="muted m-0">Der Brief zeigt den Stand von heute und wird nicht gespeichert; ein späterer Druck kann anders ausfallen.</p>

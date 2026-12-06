@@ -292,7 +292,7 @@ export function settlementDesignationOptions(
 }
 // Durchsicht des Zweigs, B2: Eine zugeordnete Zahlung zählt ganz bei ihrem Posten (server/src/settlementClaims.ts, Regel 2).
 // Geht sie gegen das, was dort ohne sie offen ist (eine Zahlung des Mieters bei einem Guthaben, eine Auszahlung bei einer
-// Nachzahlung oder bei ausgeglichenem Posten), fragt das Mietkonto vorher. Die Rückzahlung eines zu viel ausgezahlten
+// Nachzahlung oder bei ausgeglichenem Posten) oder darüber hinaus, fragt das Mietkonto vorher. Die Rückzahlung eines zu viel ausgezahlten
 // Guthabens geht in Richtung des Rests und fragt nicht. Gerechnet wird nichts anders; `null` heißt keine Frage.
 export function designationDirectionQuestion(
   claim: Pick<SettlementClaim, 'label' | 'tenantName' | 'openCents' | 'payments'> | undefined,
@@ -301,7 +301,9 @@ export function designationDirectionQuestion(
   if (!claim || payment.amountCents === 0) return null
   const ownPart = payment.id === undefined ? 0 : claim.payments.filter((p) => p.paymentId === payment.id).reduce((a, p) => a + p.cents, 0)
   const before = claim.openCents + ownPart
-  if (payment.amountCents > 0 ? before > 0 : before < 0) return null
+  // Fragt auch, wenn die Zahlung in derselben Richtung über den Rest hinausgeht (zweite Durchsicht, 8): Der Überschuss ist
+  // danach zu erstatten bzw. zurückzufordern. Genau der Rest oder weniger fragt nicht.
+  if (payment.amountCents > 0 ? payment.amountCents <= before : payment.amountCents >= before) return null
   const name = claim.tenantName
   const rest = (cents: number, now: boolean): string => cents === 0 ? 'ist sie ausgeglichen'
     : cents > 0 ? `schuldet ${name} Ihnen${now ? ' noch' : ''} ${fmtEuro(cents)}` : `schulden Sie ${name}${now ? ' noch' : ''} ${fmtEuro(-cents)}`
@@ -309,7 +311,9 @@ export function designationDirectionQuestion(
   return {
     title: 'Zahlung dieser Abrechnung zuordnen?',
     message: `Für die ${claim.label} ${rest(before, true)}. ${what} zählt dort ganz; danach ${rest(before - payment.amountCents, false)}. ` +
-      'Gehört sie zu einer anderen Abrechnung oder ist sie eine Miete, wählen Sie bei „Für Abrechnung“ eine andere oder keine.',
+      'Gehört sie zu einer anderen Abrechnung oder ist sie eine Miete, wählen Sie bei „Für Abrechnung“ eine andere oder keine. ' +
+      // Zweite Durchsicht, 2: der Fall nach dem Wiederöffnen (eine Auszahlung des alten Guthabens, jetzt eine Nachzahlung).
+      'Wurde die Abrechnung nach dieser Zahlung wieder geöffnet und neu abgeschlossen, ist die Zuordnung richtig.',
     confirmLabel: 'Trotzdem zuordnen',
   }
 }

@@ -30,6 +30,8 @@ export type ReminderView = {
   openLabel: string
   // Ein Satz für das Seitenfenster: Ergebnis und offener Rest, ohne negativen Betrag
   summary: string
+  // Name der Aufstellung für Bildschirmleser
+  tableLabel: string
   greeting: string
   signature: string
 }
@@ -114,6 +116,7 @@ export function reminderView(i: {
     ],
     openCents: c.openCents,
     openLabel: repay ? 'Zurückzuzahlen' : 'Offen',
+    tableLabel: c.dueCents > 0 ? 'Nachzahlung und Zahlungen' : c.dueCents < 0 ? 'Guthaben, Auszahlungen und Zahlungen' : 'Ergebnis, Auszahlungen und Zahlungen',
     summary: `${c.label}: ${c.dueCents > 0 ? `Nachzahlung ${fmtEuro(c.dueCents)}` : c.dueCents < 0 ? `Guthaben ${fmtEuro(-c.dueCents)}` : 'Ergebnis ausgeglichen'}, ${repay ? 'zurückzuzahlen' : 'offen'} ${fmtEuro(c.openCents)}.`,
     greeting: 'Mit freundlichen Grüßen',
     signature: name,

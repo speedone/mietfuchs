@@ -305,3 +305,15 @@ test('#790 vierte Durchsicht S3: was sich mit dem Rückstand im Mietkonto ausgle
   expect(text(claim({ dueCents: 20000, laterCents: 10000, openCents: -10000, offsetCents: 10000 }))).toBe('Anna Becker (Abrechnung 2025): nachgezahlte Vorauszahlungen 100,00 € gleichen sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.')
   expect(text(claim({ dueCents: 20000, laterCents: 10000, openCents: -10000, offsetCents: 4000 }))).toBe('Anna Becker (Abrechnung 2025): nachgezahlte Vorauszahlungen 60,00 € noch nicht ausgezahlt. Erfassen Sie sie im Mietkonto als Zahlung der Art „Abrechnung“, sobald sie fließen. Anna Becker (Abrechnung 2025): nachgezahlte Vorauszahlungen 40,00 € gleichen sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.')
 })
+
+// Zweite Durchsicht, 6: Ist der Rest größer als das Ergebnis (zugeordnete Zahlung nach dem Wiederöffnen), nennt der Satz
+// beides, statt den Rest „Nachzahlung“ bzw. „Guthaben“ zu nennen.
+test('Zweite Durchsicht 6: Rest größer als das Ergebnis in derselben Richtung', () => {
+  const plain = (s: string | undefined) => (s ?? '').replace(/[  ]/g, ' ')
+  const back = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ dueCents: 10400, openCents: 22300 })] })
+  expect(plain(back[0]?.detail)).toMatch(/^Anna Becker \(Abrechnung 2025\): Nachzahlung 104,00 € und eine zugeordnete Auszahlung, zusammen 223,00 € noch nicht gebucht\./)
+  const credit = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ dueCents: -5000, openCents: -12000 })] })
+  expect(plain(credit[0]?.detail)).toMatch(/^Anna Becker \(Abrechnung 2025\): Guthaben 50,00 € und eine zugeordnete Zahlung des Mieters, zusammen 120,00 € noch nicht ausgezahlt\./)
+  // Gleich groß oder kleiner wie bisher
+  expect(plain(afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ dueCents: 30000, openCents: 20000 })] })[0]?.detail)).toMatch(/^Anna Becker \(Abrechnung 2025\): Nachzahlung 200,00 € noch nicht gebucht/)
+})

@@ -295,7 +295,13 @@ function claimsCheck(claims: readonly OpenClaim[]): AfterCloseCheck | null {
   const unassigned = [...new Map(claims.filter((c) => c.unassignedCents > 0).map((c) => [c.tenancyId, c])).values()]
   const parts: string[] = []
   if (open.length > 0) {
-    parts.push(`${open.map((c) => `${who(c)}: ${c.openCents > 0 ? `Nachzahlung ${fmtEuro(c.openCents)} noch nicht gebucht` : `${owedText(c)} ${fmtEuro(-rest(c))} noch nicht ausgezahlt`}`).join('; ')}. Erfassen Sie sie im Mietkonto als Zahlung der Art „Abrechnung“, sobald sie fließen.`)
+    // Größer als das Ergebnis (ohne nachgezahlte Vorauszahlungen) ist der Rest nur mit einer zugeordneten Zahlung, die ganz
+    // zählt (zweite Durchsicht, 6): Der Satz nennt dann beides.
+    const larger = (c: OpenClaim) => !flips(c) && Math.abs(c.openCents) > Math.abs(c.dueCents)
+    const openText = (c: OpenClaim) => c.openCents > 0
+      ? larger(c) ? `Nachzahlung ${fmtEuro(c.dueCents)} und eine zugeordnete Auszahlung, zusammen ${fmtEuro(c.openCents)} noch nicht gebucht` : `Nachzahlung ${fmtEuro(c.openCents)} noch nicht gebucht`
+      : larger(c) ? `Guthaben ${fmtEuro(-c.dueCents)} und eine zugeordnete Zahlung des Mieters, zusammen ${fmtEuro(-rest(c))} noch nicht ausgezahlt` : `${owedText(c)} ${fmtEuro(-rest(c))} noch nicht ausgezahlt`
+    parts.push(`${open.map((c) => `${who(c)}: ${openText(c)}`).join('; ')}. Erfassen Sie sie im Mietkonto als Zahlung der Art „Abrechnung“, sobald sie fließen.`)
   }
   if (offset.length > 0) {
     parts.push(`${offset.map((c) => `${who(c)}: ${owedText(c)} ${fmtEuro(offsetOf(c))}`).join('; ')} gleichen sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.`)

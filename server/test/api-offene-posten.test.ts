@@ -2,7 +2,7 @@
 // Nachzahlung und Guthaben je Mietverhältnis, auch ausgezogen, Teilzahlung, Löschen, Wiederöffnen und neuer Abschluss.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Payment, RentStatementView, SettlementClaims, Tenancy, Unit } from '../../shared/types.ts'
+import type { DepositStatementInfo, Payment, RentStatementView, SettlementClaims, Tenancy, Unit } from '../../shared/types.ts'
 import type { SettlementOverview } from '../../shared/tenantOverview.ts'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -157,10 +157,15 @@ test('B1: Guthaben 119 € ausgezahlt (zugeordnet), neu Guthaben 50 €: 69 € 
   const overview = await s.api<SettlementOverview>('/api/settlement-overview?scope=property&period=2025')
   const shown = overview.parts[0]?.rows.find((r) => r.settled && r.tenancyId === a.id)
   assert.deepEqual(shown?.settled ? shown.openBalanceCents : null, -6900)
+  // Zweite Durchsicht, 3: die Aufstellung zur Kaution aus derselben Stelle (Vorzeichen des Briefs)
+  const info = (await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')).find((x) => x.tenancyId === a.id)
+  assert.deepEqual(info?.last, { label: '2025', balanceCents: 5000, openCents: -6900 })
 }))
 
 test('B1: Nachzahlung 300 € gezahlt (zugeordnet), neu Nachzahlung 100 €: 200 € zu erstatten', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
-  const { paid, after } = await turnAround(s, 190000, -20000, true, 30000)
+  const { a, paid, after } = await turnAround(s, 190000, -20000, true, 30000)
+  const info = (await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')).find((x) => x.tenancyId === a.id)
+  assert.deepEqual(info?.last, { label: '2025', balanceCents: -10000, openCents: 20000 })
   const c = after.claims[0] ?? assert.fail('Posten fehlt')
   assert.deepEqual([c.dueCents, c.openCents, c.payments.map((p) => [p.paymentId, p.cents])], [10000, -20000, [[paid.id, 30000]]])
   assert.deepEqual(after.unassigned, [])

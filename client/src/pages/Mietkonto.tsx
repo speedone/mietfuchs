@@ -195,7 +195,10 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       })
       if (!ok) return
     }
-    if (built.body.designatedSettlement && !(await designationConfirmed({ id: edit.payment.id, tenancyId: edit.payment.tenancyId, designatedSettlement: built.body.designatedSettlement, amountCents: built.body.amountCents ?? edit.payment.amountCents }))) return
+    // Auch, wenn sich nur der Betrag einer schon zugeordneten Zahlung ändert (zweite Durchsicht, 5).
+    const designation = built.body.designatedSettlement !== undefined ? built.body.designatedSettlement : edit.payment.designatedSettlement
+    if ((built.body.designatedSettlement || built.body.amountCents !== undefined) && designation
+      && !(await designationConfirmed({ id: edit.payment.id, tenancyId: edit.payment.tenancyId, designatedSettlement: designation, amountCents: built.body.amountCents ?? edit.payment.amountCents }))) return
     if (built.body.kind !== undefined) {
       const ok = await confirm({ ...kindChangeQuestion({ date: now.date, amountCents: built.body.amountCents ?? edit.payment.amountCents }, built.body.kind, fmtDate(now.date)), confirmLabel: 'Art umstellen' })
       if (!ok) return

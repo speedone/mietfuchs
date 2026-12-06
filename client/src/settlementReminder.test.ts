@@ -99,6 +99,10 @@ test('B1: zu viel ausgezahltes Guthaben: eigener Satz statt Nachzahlung, Ergebni
   expect(plain(v.paragraphs[0] ?? '')).toBe('aus der Abrechnung 2025 für EG rechts, Lindenweg 12, 12345 Musterstadt, versandt am 20.02.2026, ergab sich für Sie ein Guthaben von 50,00 €. ' +
     'Bis zum 15.05.2026 sind an Sie 119,00 € ausgezahlt worden, die zu dieser Abrechnung gehören. Zurückzuzahlen sind damit 69,00 €.')
   expect(v.paragraphs.join(' ')).not.toMatch(/Nachzahlung/)
+  // Zweite Durchsicht, 7: neutral, ohne zu behaupten, die Abrechnung sei berichtigt worden (das weiß der Posten nicht)
+  expect(plain(v.paragraphs[0] ?? '')).not.toMatch(/berichtigt|wieder geöffnet/)
+  expect(v.tableLabel).toBe('Guthaben, Auszahlungen und Zahlungen')
+  expect(view().tableLabel).toBe('Nachzahlung und Zahlungen')
   expect(v.rows).toEqual([{ label: 'Guthaben aus der Abrechnung 2025', cents: -5000 }, { label: 'Auszahlung an Sie vom 01.04.2026', cents: 11900 }])
   const zero = view({ dueCents: 0, openCents: 11900, payments: [{ paymentId: 'a', date: '2026-04-01', cents: -11900 }] })
   expect(plain(zero.paragraphs[0] ?? '')).toContain('ergab sich für Sie weder eine Nachzahlung noch ein Guthaben. Bis zum 15.05.2026 sind an Sie 119,00 € ausgezahlt worden, die zu dieser Abrechnung gehören. Zurückzuzahlen sind damit 119,00 €.')
