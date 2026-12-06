@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { computeSettlement, type ComputedSettlement, type SettlementOptions } from '../src/calc.ts'
 import { snapshotFor, snapshotOf, type Snapshot, type SnapshotCostItem, type SnapshotHeatingPlant } from '../src/snapshot.ts'
 import type { VatTrace } from '../src/rowVat.ts'
-import { calendarPeriod, calendarYearPeriod, periodKey, periodOfKey } from '../../shared/period.ts'
+import { CALENDAR_RULES as CALENDAR, calendarPeriod, calendarYearPeriod, periodKey, periodOfKey } from '../../shared/period.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import type { BillingPeriod, FuelDelivery, PeriodRules, PersonEntry, TenancyVatStep } from '../../shared/types.ts'
 import type { StockDeliveryInput, StockPeriodInput } from '../src/fuelStock.ts'
@@ -172,5 +172,43 @@ test('I9 Übertrag: Gasrechnungen über zwei Heizperioden, Abschlag und Gutschri
       fuelDeliveries: [lieferung('d', `2025-0${1 + int(4)}-15`, '2026-03-14')],
     }
     for (const key of ['2024-05', '2025-05']) checked(snapshotFor(quelle as never, 'objekt-1', P(key)), `Übertrag ${i}, ${key}`)
+  }
+})
+
+// ---------- Weg b: Teilabrechnung einer eigenen Heizperiode (Commit 9) ----------
+// Die Zeilen der Teilabrechnung werden übernommen. Ihre Lücken und Spuren kommen mit (`adoptLedger`), ihre Hinweise aus der
+// Teilabrechnung selbst und nicht ein zweites Mal. Vorher fehlten sie im Ledger der Abrechnung: I9 sah die Zeilen nicht.
+test('I9 Weg b: Lücke in der Teilabrechnung bleibt eine Lücke, ein Hinweis, jede Zeile in einer Spur', () => {
+  const steps: TenancyVatStep[] = [{ from: '2020-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }]
+  const tenant = (id: string, unitId: string, vat: boolean) => ({
+    id, unitId, tenantName: id, persons: 1, personHistory: [{ from: '2024-01-01', persons: 1 }], start: '2024-01-01', end: null,
+    prepayments: [{ from: '2024-01', monthlyCents: 20000 }], prepaymentOverrides: {}, baseRents: [],
+    ...(vat ? { vat: steps, prepaymentInvoiced: [{ from: '2020-01', answer: 'yes' as const }] } : {}),
+  })
+  for (const vat of [undefined, 15966]) {
+    const src = {
+      properties: [{ id: 'objekt-1', kind: 'mfh', cableBuiltBeforeDec2021: null, periodRules: CALENDAR }],
+      units: [
+        { id: 'laden', propertyId: 'objekt-1', name: 'Laden', areaM2: 60, participates: true, kind: 'gewerbe' },
+        { id: 'w', propertyId: 'objekt-1', name: 'W', areaM2: 40, participates: true, kind: 'wohnung' },
+      ],
+      tenancies: [tenant('L', 'laden', true), tenant('W', 'w', false)],
+      costItems: [
+        { id: 'messdienst', propertyId: 'objekt-1', period: periodKey('2025-05'), category: HEATING_CATEGORY, description: 'Messdienst', amountCents: 100000, key: 'area', heatingPlantId: 'hp1', taxYear: 2026, ...(vat !== undefined ? { inputVatCents: vat } : {}) },
+        { id: 'hauswart', propertyId: 'objekt-1', period: periodKey('2026-01'), category: 'Hauswart', description: 'Hauswart', amountCents: 119000, key: 'area', inputVatCents: 19000 },
+      ],
+      meters: [], readings: [], payments: [], closedSettlements: [],
+      heatingPlants: [{
+        id: 'hp1', propertyId: 'objekt-1', name: '', method: 'service', source: 'building', energy: 'gas', devicesRemote: 'unknown', devicesInstalledAfter2021: 'unknown',
+        newDevicesInstall: null, units: null, periodStartMonth: 5, periodChanges: [], separateSpans: [], separateSettlement: false,
+      }],
+      landlordVatStatus: [{ from: '2020-01-01', status: 'regular' }],
+    }
+    const period = periodOfKey(CALENDAR, periodKey('2026-01')) ?? assert.fail('kein Zeitraum')
+    const { s } = checked(snapshotFor(src as never, 'objekt-1', period), `Weg b, Steuer ${vat ?? 'ohne Angabe'}`)
+    assert.deepEqual(s.heatingPeriods?.map((h) => h.period.key), ['2025-05'])
+    const hits = s.notices.filter((n) => n.code === 'vat.input-unknown')
+    assert.equal(hits.length, vat === undefined ? 1 : 0, hits.map((n) => n.text).join('\n'))
+    if (vat === undefined) assert.match(hits[0]?.text ?? '', /Messdienst/)
   }
 })

@@ -143,7 +143,7 @@ import { FUEL_GRADE_LABELS, HEATING_VALUE_UNIT_TEXT } from '../../shared/fuelGra
 import { heatingKindOf } from '../../shared/heatingKind.ts'
 import { calibrationOverdue, readingsUsedFor } from './calibration.ts'
 import { estimatedReadingsUsed, estimatedSuffix } from './readingEstimate.ts'
-import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, markVatGap, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatSource, type VatTrace, traceOf } from './rowVat.ts'
+import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, markVatGap, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatLedger, type VatSource, type VatTrace, adoptLedger, traceOf } from './rowVat.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 
 // Sparten mit Bezugszähler und verteiltem Rest (#98); dieselbe Liste prüft der Server beim Speichern (db/meterRest.ts).
@@ -4247,6 +4247,11 @@ export function plantStockOf(
   })
   return { result, chain, last }
 }
+
+// Das Ledger der Umsatzsteuer je Abrechnung (server/src/rowVat.ts), für Weg b: Die Abrechnung übernimmt die Zeilen einer
+// Teilabrechnung samt ihren Lücken und Spuren. Nach Objektidentität: Eine Kopie einer Zeile (`{ ...r }`) verlöre ihre Lücke.
+const vatLedgers = new WeakMap<ComputedSettlement, VatLedger>()
+export const settlementVatLedger = (result: ComputedSettlement): VatLedger | undefined => vatLedgers.get(result)
 
 export function computeSettlement(snapshot: Snapshot, options: SettlementOptions = {}): ComputedSettlement {
   snapshot = asOfSource(snapshot, options.asOf)
@@ -11460,8 +11465,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const mergedParts: SnapshotHeatingPart[] = []
   const deadlineP = settlementDeadline(period)
   const mergeHeatingPart = (sub: ComputedSettlement, part: SnapshotHeatingPart): void => {
+    // Lücken und Spuren der Teilabrechnung kommen mit; ihre Hinweise kommen aus ihr selbst (unten), nicht ein zweites Mal.
+    const subLedger = settlementVatLedger(sub)
+    if (subLedger) adoptLedger(vat, subLedger)
     for (const s of sub.statements) {
       if (s.rows.length === 0) continue
+      adoptRows(vat, s.rows)
       const own = statements.get(s.tenancyId)
       if (own) {
         own.rows.push(...s.rows)
@@ -12489,7 +12498,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const t = partTenancies.find((x) => x.id === st.tenancyId)
       if (!t || !chargeMonths(t).some((m) => m.vat.taxable && m.vat.rate !== 0)) continue
       for (const row of st.rows) {
-        if (row.shareCents === 0) continue
+        if (row.shareCents === 0 || vat.adopted.has(row)) continue
         const d = vat.gaps.get(row) ?? vat.itemGaps.get(row.costItemId)
         if (!d || d.fix === 'item') continue
         const key = `${d.subject?.id ?? ''}|${d.label}`
@@ -12628,6 +12637,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   }
   // Die Hinweise der Umsatzsteuer entstehen erst mit `charge` (oben); `warnings` nennt sie wie jeden anderen.
   result.warnings = notices.map((n) => n.text)
+  vatLedgers.set(result, vat)
   options.onVatTrace?.(traceOf(vat))
   return result
 }
