@@ -946,6 +946,13 @@
       "when": 1796546772253,
       "tag": "0134_umsatzsteuer_vorrat_bedingungen",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "6",
+      "when": 1796583861508,
+      "tag": "0135_umsatzsteuer_grund_falsch_eingetragen",
+      "breakpoints": true
     }
   ]
 }

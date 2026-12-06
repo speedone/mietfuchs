@@ -1,7 +1,7 @@
 // Umsatzsteuer am Mietverhältnis im Formular (#316, Plan S1-4.2): Fragen in der Reihenfolge, Rumpf beim Speichern.
 import { describe, expect, it } from 'vitest'
 import type { Tenancy, TenancyVatStep } from './types'
-import { issuedAfterOf, vatBody, vatFormOf, vatQuestions, VAT_INVOICED_HINT, VAT_AGREED_OPTIONS, VAT_END_REASON_OPTIONS, VAT_INVOICED_OPTIONS, VAT_ON_TOP_OPTIONS, VAT_USAGE_OPTIONS, onTopHint, VAT_ON_TOP_GROSS, VAT_ON_TOP_UNKNOWN } from './vatForm'
+import { issuedAfterOf, lostTaxOf, vatBody, vatFormOf, vatQuestions, VAT_LOST_REASON_OPTIONS, VAT_INVOICED_HINT, VAT_AGREED_OPTIONS, VAT_END_REASON_OPTIONS, VAT_INVOICED_OPTIONS, VAT_ON_TOP_OPTIONS, VAT_USAGE_OPTIONS, onTopHint, VAT_ON_TOP_GROSS, VAT_ON_TOP_UNKNOWN } from './vatForm'
 
 type VatPart = Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaymentInvoiced'>
 const none: VatPart = {}
@@ -152,5 +152,44 @@ describe('issuedAfterOf (R1)', () => {
     const r = vatBody(w, '2024-01-01', '2027-10-01')
     if (!('body' in r)) throw new Error('Rumpf erwartet')
     expect(r.body.vat?.find((s) => s.treatment === 'exempt')).toMatchObject({ from: '2025-01', endReason: 'withdrawn', consentOn: '2027-09-01' })
+  })
+})
+
+// Durchsicht nach R1-D6, N2: Verliert ein Monat, für den eine geltende Rechnung Steuer auswies, die Steuer ohne Ende der
+// Option (Beginn später, Option entfernt, „Nein“), fragt das Formular trotzdem nach dem Grund. Der Grund steht an einer
+// Stufe „steuerfrei“ ab dem ersten solchen Monat; „falsch eingetragen“ braucht wie die Rücknahme die Zustimmung.
+describe('lostTaxOf und Frage 11 ohne Ende (N2)', () => {
+  const months = Array.from({ length: 12 }, (_, i) => `2025-${String(i + 1).padStart(2, '0')}`)
+  const b2025 = { number: 'ABCD-B-2025-EFGH-20270101120000', kind: 'B' as const, periodStart: '2025-01-01', periodEnd: '2025-12-31', outputVatCents: 43700, taxMonths: months }
+  it('Beginn auf 07.2025 verschoben: Januar bis Juni verloren, Frage nach dem Grund, mit „falsch eingetragen“', () => {
+    const f = { ...vatFormOf({ vat: [opted('2024-01')] }, 2025), from: '07.2025' }
+    const lost = lostTaxOf([b2025], f, '2024-01-01')
+    expect(lost).toEqual({ from: '2025-01', count: 1, vatCents: 43700 })
+    expect(vatQuestions(f, { unitKind: 'gewerbe', issuedAfter: null, lost })).toContain('lostReason')
+    expect(VAT_LOST_REASON_OPTIONS.map((o) => o.value)).toEqual(['', 'misentered', 'usageLeft', 'withdrawn'])
+    expect(vatQuestions({ ...f, lostReason: 'misentered' }, { unitKind: 'gewerbe', issuedAfter: null, lost })).toContain('lostConsentOn')
+    const r = vatBody({ ...f, lostReason: 'misentered', lostConsentOn: '2027-09-15' }, '2024-01-01', '2027-10-01', lost?.from ?? null)
+    if (!('body' in r)) throw new Error('Rumpf erwartet')
+    expect(r.body.vat?.map((s) => [s.from, s.treatment, s.endReason, s.consentOn])).toEqual([['2025-01', 'exempt', 'misentered', '2027-09-15'], ['2025-07', 'opted', null, null]])
+  })
+  it('Option entfernt („Nein“): Frage nach dem Grund bleibt, gespeichert wird nur die Stufe mit dem Grund', () => {
+    const f = { ...vatFormOf({ vat: [opted('2024-01')] }, 2025), agreed: 'no' as const }
+    const lost = lostTaxOf([b2025], f, '2024-01-01')
+    expect(lost?.from).toBe('2025-01')
+    expect(vatQuestions(f, { unitKind: 'gewerbe', issuedAfter: null, lost })).toEqual(['agreed', 'lostReason'])
+    const r = vatBody({ ...f, lostReason: 'usageLeft' }, '2024-01-01', '2027-10-01', '2025-01')
+    if (!('body' in r)) throw new Error('Rumpf erwartet')
+    expect(r.body.vat?.map((s) => [s.from, s.treatment, s.endReason, s.consentOn])).toEqual([['2025-01', 'exempt', 'usageLeft', null]])
+  })
+  it('liest den gespeicherten Grund zurück; ohne verlorene Monate keine Frage und keine Stufe', () => {
+    const stored = [{ ...opted('2025-01'), treatment: 'exempt' as const, onTop: 'no' as const, endReason: 'misentered' as const, consentOn: '2027-09-15' }, opted('2025-07')]
+    const f = vatFormOf({ vat: stored }, 2025)
+    expect(f).toMatchObject({ agreed: 'yes', from: '07.2025', lostReason: 'misentered', lostConsentOn: '2027-09-15', until: '' })
+    expect(f.keep.vat).toEqual([])
+    expect(lostTaxOf([{ ...b2025, taxMonths: months.slice(6) }], f, '2024-01-01')).toBeNull()
+    expect(lostTaxOf([{ ...b2025, taxMonths: undefined }], f, '2024-01-01')).toBeNull()
+    const r = vatBody({ ...f, from: '01.2025' }, '2024-01-01', '2027-10-01', null)
+    if (!('body' in r)) throw new Error('Rumpf erwartet')
+    expect(r.body.vat?.map((s) => [s.from, s.treatment])).toEqual([['2025-01', 'opted']])
   })
 })

@@ -325,7 +325,7 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   (`guardAmountsVat`). Keine Datenanweisung.
   0133 fügt `heating_periods.opening_vat_cents` an (im Anfangsbestand enthaltene Steuer, S1-6d; `NULL` heißt nicht
   angegeben), 0134 baut die Tabelle neu für die Bedingung (0 bis zum Wert des Anfangsbestands). Die Steuer einer
-  Lieferung hat keine eigene Spalte: Sie ist die Summe `inputVatCents` ihrer Positionen (snapshot.ts `stockChainsOf`).
+  Lieferung hat keine eigene Spalte: Sie ist die Summe `inputVatCents` ihrer Positionen (snapshot.ts `stockChainsOf`). 0135 baut `tenancy_vat` neu für den Grund `misentered` (N2: falsch eingetragene Monate einer Rechnung, mit Tag der Zustimmung wie `withdrawn`); der Validator prüft den Grund nicht, Backup und Wiederherstellen nehmen ihn mit der Tabelle.
   **Das Archiv der ausgestellten Rechnungen** (`issued_invoices`, E8/E9) ist nur anfügbar: issuedInvoices.ts kennt kein
   UPDATE und kein DELETE, eine Berichtigung ist eine neue Zeile der Art `K` mit `corrects` (Bedingung). Ohne
   Fremdschlüssel (eine Rechnung bleibt, auch wenn Mietverhältnis oder Objekt gelöscht werden; eine verschobene Wohnung

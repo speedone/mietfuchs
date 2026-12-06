@@ -2304,7 +2304,7 @@ export type VatTreatmentKind = 'exempt' | 'parking' | 'opted'
 // Ob der Mietvertrag die Umsatzsteuer zusätzlich vereinbart.
 export type VatOnTop = 'yes' | 'no' | 'unknown'
 // Warum die Umsatzsteuer endet: Nutzung entfällt, Option zurückgenommen, Vertrag endet (15.16).
-export type VatEndReason = 'usageLeft' | 'withdrawn' | 'contractEnd'
+export type VatEndReason = 'usageLeft' | 'withdrawn' | 'contractEnd' | 'misentered'
 // Eine Stufe der Steuerstaffel eines Mietverhältnisses, gilt ab dem Monat `from` (JJJJ-MM).
 export type TenancyVatStep = {
   from: string

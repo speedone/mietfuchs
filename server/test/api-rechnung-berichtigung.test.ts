@@ -308,8 +308,47 @@ test('R1 GET /api/tenancies/:id/invoices nennt die geltenden Rechnungen mit Zeit
     const { shop, w1 } = await caseC1(s)
     const [first] = (await close(s)).invoices.issued
     const list = await s.api<{ number: string; kind: string; periodStart: string; periodEnd: string; outputVatCents: number }[]>(`/api/tenancies/${shop.id}/invoices`)
-    assert.deepEqual(list, [{ number: first, kind: 'B', periodStart: '2025-01-01', periodEnd: '2025-12-31', outputVatCents: 43700 }])
+    const months = Array.from({ length: 12 }, (_, i) => `2025-${String(i + 1).padStart(2, '0')}`)
+    assert.deepEqual(list, [{ number: first, kind: 'B', periodStart: '2025-01-01', periodEnd: '2025-12-31', outputVatCents: 43700, taxMonths: months }])
     assert.deepEqual(await s.api(`/api/tenancies/${w1.id}/invoices`), [])
+  })
+})
+
+// Durchsicht nach R1-D6, N2: Der Beginn der Option rückt auf 07/2025 (Januar bis Juni falsch eingetragen). Ohne Grund
+// sperrt der Abschluss; der Grund steht an einer Stufe „steuerfrei“ vor der Option. Eine ausgewiesene Steuer gilt als
+// Option (UStAE 9.1 Abs. 3 Sätze 6, 7), ihre Berichtigung ist deren Rücknahme: erst mit Zustimmung des Finanzamts (§ 14c
+// Abs. 1 Satz 3 UStG, UStAE 9.1 Abs. 4 Satz 2, 14c.1 Abs. 11).
+const misentered = (consentOn: string | null): TenancyVatStep[] => [
+  { from: '2024-01', treatment: 'exempt', onTop: 'no', amountsBasis: 'gross', optedAreaM2: null, endReason: 'misentered', consentOn },
+  { ...OPTED, from: '2025-07', amountsBasis: 'net' },
+]
+test('N2 Beginn auf 07/2025 verschoben: ohne Grund Sperre; „falsch eingetragen“ ohne Zustimmung Sperre, mit Zustimmung K (misentered)', async () => {
+  await withServer(async (s) => {
+    const { shop } = await caseC1(s)
+    const [first] = (await close(s)).invoices.issued
+    await setVat(s, shop, [{ ...OPTED, from: '2025-07', amountsBasis: 'net' }])
+    await reopen(s)
+    let body = await close(s)
+    assert.deepEqual(body.invoices.issued, [])
+    assert.equal(body.invoices.pending.find((p) => p.tenancyId === shop.id)?.notices[0]?.code, 'vat.option-end-reason')
+    await reopen(s)
+    await setVat(s, shop, misentered(null))
+    body = await close(s)
+    assert.deepEqual(body.invoices.issued, [], 'ohne Zustimmung keine Berichtigung')
+    const notice = body.invoices.pending.find((p) => p.tenancyId === shop.id)?.notices[0] ?? assert.fail('kein Hinweis')
+    assert.equal(notice.code, 'vat.option-withdrawn')
+    assert.match(notice.text, /UStAE 9\.1 Abs\. 3/)
+    await reopen(s)
+    await setVat(s, shop, misentered('2027-09-15'))
+    const [k] = (await close(s)).invoices.issued
+    const row = (await archive(s)).find((r) => r.number === k) ?? assert.fail('K fehlt')
+    assert.deepEqual([row.kind, row.corrects, row.reason], ['K', first, 'misentered'])
+    const model = JSON.parse(row.model) as { prepaymentVatRefundCents?: number; charge: StatementCharge }
+    assert.ok((model.prepaymentVatRefundCents ?? 0) > 0, 'Steuer aus den Vorauszahlungen Januar bis Juni wird berichtigt')
+    const doc = (await inDatabase(s, (db) => db.select().from(documents))).find((d) => d.issuedInvoiceNumber === k && d.kind === 'e-rechnung') ?? assert.fail('E-Rechnung fehlt')
+    const xml = fs.readFileSync(documentPath(s.dataDir, doc.file ?? '') ?? assert.fail('Pfad'), 'utf8')
+    assert.match(xml, /§ 14c Abs\. 1 Satz 3/)
+    assert.match(xml, /UStAE 14c\.1 Abs\. 5 Satz 4/)
   })
 })
 

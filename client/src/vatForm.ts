@@ -33,6 +33,10 @@ export type VatForm = {
   until: string
   endReason: '' | VatEndReason
   consentOn: string
+  // Grund für Monate, für die eine geltende Rechnung Steuer auswies, die nach dem Formular aber keine tragen (N2: Beginn
+  // später, Option entfernt). Gespeichert als Stufe „steuerfrei“ ab dem ersten solchen Monat (`lostTaxOf`), vor der Option.
+  lostReason: '' | VatEndReason
+  lostConsentOn: string
   // Frage 10; gefragt erst bei der ersten Rechnung (S1-7), hier nur, wenn schon beantwortet.
   prepaymentInvoiced: VatInvoicedAnswer
   had: boolean
@@ -41,8 +45,8 @@ export type VatForm = {
   storedVat: TenancyVatStep[]
   keep: { vat: TenancyVatStep[]; confirmations: VatConfirmation[]; invoiced: PrepaymentInvoicedStep[] }
 }
-export type VatField = 'vatFrom' | 'vatOnTop' | 'vatConfirmedOn' | 'vatUntil' | 'vatConsentOn'
-export type VatQuestion = 'agreed' | 'usage' | 'onTop' | 'until' | 'prepaymentInvoiced' | 'endReason' | 'consentOn'
+export type VatField = 'vatFrom' | 'vatOnTop' | 'vatConfirmedOn' | 'vatUntil' | 'vatConsentOn' | 'vatLostConsentOn'
+export type VatQuestion = 'agreed' | 'lostReason' | 'lostConsentOn' | 'usage' | 'onTop' | 'until' | 'prepaymentInvoiced' | 'endReason' | 'consentOn'
 
 // ---------- Texte ----------
 
@@ -64,7 +68,12 @@ export const VAT_END_REASON_HINTS: Record<VatEndReason, string> = {
   usageLeft: 'Die Option ist ab dann nicht mehr zulässig. Die Umsatzsteuer aus Rechnungen für die Zeit danach können Sie berichtigen (§ 14c Abs. 1 UStG).',
   withdrawn: 'Die Umsatzsteuer aus Rechnungen für die Zeit danach schulden Sie weiter, bis das Finanzamt der Berichtigung zugestimmt hat (§ 14c Abs. 1 Satz 3 UStG). Tragen Sie das Datum der Zustimmung ein, sobald Sie es haben.',
   contractEnd: 'Die Umsatzsteuer endet mit dem Vertrag; ausgestellte Rechnungen bleiben richtig.',
+  misentered: 'Die Rechnung hat für diese Monate Umsatzsteuer gesondert ausgewiesen, und das gilt gegenüber dem Finanzamt als Ausübung der Option (UStAE 9.1 Abs. 3 Sätze 6 und 7). Berichtigt wird deshalb wie bei einer Rücknahme erst nach Zustimmung des Finanzamts (§ 14c Abs. 1 Satz 3 UStG); bis dahin schulden Sie die ausgewiesene Steuer. Tragen Sie das Datum der Zustimmung ein, sobald Sie es haben.',
 }
+// N2: Frage 11 für Monate vor dem Beginn bzw. ohne Option, die eine geltende Rechnung mit Steuer umfasst.
+export const vatLostReasonLabel = (month: string): string => `Warum fällt ab ${scheduleMonthText(month)} keine Umsatzsteuer an, obwohl eine Rechnung sie ausweist?`
+export const lostTaxMissingHint = (a: { count: number; vatCents: number }): string =>
+  `${a.count === 1 ? 'Eine ausgestellte Rechnung weist' : `${a.count} ausgestellte Rechnungen weisen`} für diese Monate Umsatzsteuer aus (insgesamt ${euro(a.vatCents)}). Ohne Grund berichtigt Mietfuchs sie nicht; sie bleiben maßgeblich.`
 // R1: Ohne Grund berichtigt Mietfuchs eine ausgestellte Rechnung mit Steuer nicht (Rücknahme braucht die Zustimmung des
 // Finanzamts, § 14c Abs. 1 Satz 3 UStG; ein Wegfall nicht, Satz 2).
 export const endReasonMissingHint = (a: { count: number; vatCents: number }): string =>
@@ -96,6 +105,12 @@ export const VAT_END_REASON_OPTIONS: readonly { value: '' | VatEndReason; label:
   { value: 'withdrawn', label: 'Option zurückgenommen' },
   { value: 'contractEnd', label: 'Mietverhältnis endet' },
 ]
+export const VAT_LOST_REASON_OPTIONS: readonly { value: '' | VatEndReason; label: string }[] = [
+  { value: '', label: 'Bitte wählen' },
+  { value: 'misentered', label: 'Falsch eingetragen: Die Option bestand in diesen Monaten nie' },
+  { value: 'usageLeft', label: 'Nutzung ohne Vorsteuerabzug' },
+  { value: 'withdrawn', label: 'Option zurückgenommen' },
+]
 export const VAT_INVOICED_OPTIONS: readonly { value: VatInvoicedAnswer; label: string }[] = [
   { value: '', label: 'keine Angabe' },
   { value: 'yes', label: 'Ja' },
@@ -109,6 +124,7 @@ export function vatFormOf(t: Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaym
   const steps = [...(t.vat ?? [])].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
   const opted = steps.find((s) => s.treatment === 'opted')
   const end = opted === undefined ? undefined : steps.find((s) => s.from > opted.from && s.treatment === 'exempt')
+  const lost = steps.find((s) => s.treatment === 'exempt' && s.endReason !== null && (opted === undefined || s.from < opted.from))
   const confirmation = opted === undefined ? undefined : (t.vatConfirmations ?? []).find((c) => c.year === year && c.answer !== 'partial')
   const invoiced = opted === undefined ? undefined : (t.prepaymentInvoiced ?? []).find((p) => (p.scope ?? 'all') === 'all' && p.from === opted.from)
   return {
@@ -123,11 +139,13 @@ export function vatFormOf(t: Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaym
     until: end === undefined ? '' : scheduleMonthText(end.from),
     endReason: end?.endReason ?? '',
     consentOn: end?.consentOn ?? '',
+    lostReason: lost?.endReason ?? '',
+    lostConsentOn: lost?.consentOn ?? '',
     prepaymentInvoiced: invoiced?.answer ?? '',
     had: (t.vat?.length ?? 0) + (t.vatConfirmations?.length ?? 0) + (t.prepaymentInvoiced?.length ?? 0) > 0,
     storedVat: steps,
     keep: {
-      vat: steps.filter((s) => s !== opted && s !== end),
+      vat: steps.filter((s) => s !== opted && s !== end && s !== lost),
       confirmations: (t.vatConfirmations ?? []).filter((c) => c !== confirmation),
       invoiced: (t.prepaymentInvoiced ?? []).filter((p) => p !== invoiced),
     },
@@ -138,10 +156,13 @@ export function vatFormOf(t: Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaym
 // Frage 10 (Rechnungen über die Vorauszahlungen) steht mit jeder Option, denn ohne Antwort stellt Mietfuchs keine Rechnung
 // aus (#316, S1-7.1, Spezifikation 15.14). Frage 11 nur, wenn für die Zeit nach dem Ende schon Rechnungen ausgestellt sind (`issuedAfter`) oder
 // ein Grund gespeichert ist.
-export function vatQuestions(f: VatForm, ctx: { unitKind: UnitKind | null; issuedAfter: { count: number; vatCents: number } | null }): VatQuestion[] {
-  if (ctx.unitKind !== 'gewerbe' && f.agreed === 'no') return []
-  if (f.agreed === 'no') return ['agreed']
-  const out: VatQuestion[] = ['agreed', 'usage', 'onTop', 'until']
+// Frage 11 ohne Ende (N2) nur mit `lost` (`lostTaxOf`), auch bei „Nein“.
+export type LostTax = { from: string; count: number; vatCents: number }
+export function vatQuestions(f: VatForm, ctx: { unitKind: UnitKind | null; issuedAfter: { count: number; vatCents: number } | null; lost?: LostTax | null }): VatQuestion[] {
+  const lostQuestions: VatQuestion[] = ctx.lost ? ['lostReason', ...(f.lostReason === 'withdrawn' || f.lostReason === 'misentered' ? ['lostConsentOn' as const] : [])] : []
+  if (ctx.unitKind !== 'gewerbe' && f.agreed === 'no' && lostQuestions.length === 0) return []
+  if (f.agreed === 'no') return ['agreed', ...lostQuestions]
+  const out: VatQuestion[] = ['agreed', ...lostQuestions, 'usage', 'onTop', 'until']
   if (f.until.trim() !== '' && (ctx.issuedAfter !== null || f.endReason !== '')) out.push('endReason')
   if (out.includes('endReason') && f.endReason === 'withdrawn') out.push('consentOn')
   out.push('prepaymentInvoiced')
@@ -149,7 +170,20 @@ export function vatQuestions(f: VatForm, ctx: { unitKind: UnitKind | null; issue
 }
 
 // Eine geltende Rechnung des Mietverhältnisses aus dem Archiv (`GET /api/tenancies/:id/invoices`, Durchsicht Recht S1-7, R1).
-export type TenancyInvoiceInfo = { number: string; kind: 'B' | 'H' | 'D' | 'K'; periodStart: string; periodEnd: string; outputVatCents: number }
+export type TenancyInvoiceInfo = { number: string; kind: 'B' | 'H' | 'D' | 'K'; periodStart: string; periodEnd: string; outputVatCents: number; taxMonths?: string[] }
+
+// N2: Monate mit Steuer laut geltender Rechnung (`taxMonths`), die nach dem Formular vor dem Beginn der Option liegen oder
+// ohne Option sind. Monate ab dem Ende fragt `issuedAfterOf`. `null`: nichts verloren (oder Rechnung ohne `taxMonths`).
+export function lostTaxOf(invoices: readonly TenancyInvoiceInfo[], f: Pick<VatForm, 'agreed' | 'from'>, start: string): LostTax | null {
+  const parsed = parseMonthText(f.from)
+  const from = parsed.kind === 'month' ? parsed.key : parsed.kind === 'empty' ? start.slice(0, 7) : null
+  if (f.agreed === 'yes' && from === null) return null
+  const lostIn = (i: TenancyInvoiceInfo): string[] => (i.taxMonths ?? []).filter((m) => f.agreed === 'no' || (from !== null && m < from))
+  const hit = invoices.filter((i) => i.outputVatCents > 0 && lostIn(i).length > 0)
+  if (hit.length === 0) return null
+  const first = hit.flatMap(lostIn).sort()[0] ?? null
+  return first === null ? null : { from: first, count: hit.length, vatCents: hit.reduce((a, i) => a + i.outputVatCents, 0) }
+}
 
 // Rechnungen mit Steuer, deren Zeitraum bis in den Monat des Endes (`until`, Text des Monatsfelds) oder danach reicht. Für
 // sie entscheidet der Grund, ob und wie Mietfuchs berichtigt (§ 14c Abs. 1 UStG); ohne Grund berichtigt der Server nicht.
@@ -165,14 +199,22 @@ export type VatBody = { vat?: TenancyVatStep[] | null; vatConfirmations?: VatCon
 
 // Der Rumpf: die drei Listen ganz, wie jede Staffel. Ohne Option und ohne Gespeichertes geht nichts mit, sodass ein
 // Mietverhältnis ohne Umsatzsteuer gespeichert wird wie bisher. `today` gilt als Tag einer neuen Antwort „Nein oder weiß nicht“.
-export function vatBody(f: VatForm, start: string, today: string): { body: VatBody } | { problems: Problem<VatField>[] } {
+// `lostFrom` (N2): erster Monat aus `lostTaxOf`; mit Grund geht dort eine Stufe „steuerfrei“ mit, sonst nichts.
+export function vatBody(f: VatForm, start: string, today: string, lostFrom: string | null = null): { body: VatBody } | { problems: Problem<VatField>[] } {
   const keepEmpty = f.keep.vat.length + f.keep.confirmations.length + f.keep.invoiced.length === 0
   if (f.agreed === 'no' && !f.had && keepEmpty) return { body: {} }
   const listOrNull = <T>(xs: T[]): T[] | null => (xs.length > 0 ? xs : null)
-  if (f.agreed === 'no') {
-    return { body: { vat: listOrNull(f.keep.vat), vatConfirmations: listOrNull(f.keep.confirmations), prepaymentInvoiced: listOrNull(f.keep.invoiced) } }
-  }
   const problems: Problem<VatField>[] = []
+  const lostConsent = f.lostReason === 'withdrawn' || f.lostReason === 'misentered' ? f.lostConsentOn.trim() : ''
+  if (lostFrom !== null && lostConsent !== '' && !isDay(lostConsent)) problems.push({ field: 'vatLostConsentOn', short: 'Kein Datum', text: 'Umsatzsteuer: Der Tag der Zustimmung des Finanzamts ist ein Datum.' })
+  const lostStep = (before: string | null): TenancyVatStep[] => lostFrom === null || f.lostReason === '' || (before !== null && lostFrom >= before) ? [] :
+    [{ from: lostFrom, treatment: 'exempt', onTop: 'no', amountsBasis: f.amountsBasis, optedAreaM2: null, endReason: f.lostReason, consentOn: lostConsent === '' ? null : lostConsent }]
+  if (f.agreed === 'no') {
+    if (problems.length > 0) return { problems }
+    const lost = lostStep(null)
+    const vat = lost.length === 0 ? f.keep.vat : keepAmountsBasis(f.storedVat, [...f.keep.vat.filter((s) => s.from !== lostFrom), ...lost])
+    return { body: { vat: listOrNull(vat), vatConfirmations: listOrNull(f.keep.confirmations), prepaymentInvoiced: listOrNull(f.keep.invoiced) } }
+  }
   const fromParse = parseMonthText(f.from)
   const from = fromParse.kind === 'month' ? fromParse.key : fromParse.kind === 'empty' ? start.slice(0, 7) : null
   if (fromParse.kind === 'invalid') problems.push({ field: 'vatFrom', short: fromParse.short, text: `Umsatzsteuer: ${fromParse.text}` })
@@ -184,12 +226,14 @@ export function vatBody(f: VatForm, start: string, today: string): { body: VatBo
   else if (until !== null && from !== null && until <= from) problems.push({ field: 'vatUntil', short: 'Vor dem Beginn', text: 'Umsatzsteuer: Das Ende muss nach dem Monat liegen, ab dem die Umsatzsteuer vereinbart ist.' })
   if (f.consentOn.trim() !== '' && !isDay(f.consentOn)) problems.push({ field: 'vatConsentOn', short: 'Kein Datum', text: 'Umsatzsteuer: Der Tag der Zustimmung des Finanzamts ist ein Datum.' })
   if (problems.length > 0 || from === null || f.onTop === '') return { problems }
-  const own = new Set([from, ...(until === null ? [] : [until])])
+  const lost = lostStep(from)
+  const own = new Set([from, ...(until === null ? [] : [until]), ...lost.map((s) => s.from)])
   const endReason = until === null ? null : f.endReason === '' ? null : f.endReason
   // Die Grundlage der Beträge je Monat aus der gespeicherten Staffel, nicht aus `f.amountsBasis`: Eine vorgezogene Option
   // ist in den Monaten vor dem Umstieg brutto erfasst.
   const vat: TenancyVatStep[] = keepAmountsBasis(f.storedVat, [
     ...f.keep.vat.filter((s) => !own.has(s.from)),
+    ...lost,
     { from, treatment: 'opted' as const, onTop: f.onTop, amountsBasis: f.amountsBasis, optedAreaM2: null, endReason: null, consentOn: null },
     ...(until === null ? [] : [{ from: until, treatment: 'exempt' as const, onTop: 'no' as const, amountsBasis: f.amountsBasis, optedAreaM2: null, endReason, consentOn: endReason === 'withdrawn' && f.consentOn.trim() !== '' ? f.consentOn : null }]),
   ])

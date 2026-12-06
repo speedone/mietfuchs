@@ -34,8 +34,9 @@ import { defaultPermanent } from '../../shared/documents.ts'
 import type { BillingPeriod, EInvoiceAddress, EInvoiceView, PendingInvoice, InvoiceKind, LandlordVatStep, Property, Settings, Tenancy, Unit, Notice, PrepaymentInvoicedStep, Statement, StatementCharge, StatementInvoice, TenancyVatStep } from '../../shared/types.ts'
 
 // Grund einer Berichtigung (S1-7.2, Spezifikation 5.6): Rücknahme der Option (§ 14c Abs. 1 Satz 3 UStG), Wegfall der
-// Voraussetzungen beim Mieter (Satz 2) oder eine andere Änderung nach dem Wiederöffnen. Die erste Rechnung trägt `null`.
-export type InvoiceReason = 'withdrawn' | 'usageLeft' | 'reopen'
+// Voraussetzungen beim Mieter (Satz 2), falsch eingetragene Monate (N2, behandelt wie die Rücknahme) oder eine andere
+// Änderung nach dem Wiederöffnen. Die erste Rechnung trägt `null`.
+export type InvoiceReason = 'withdrawn' | 'usageLeft' | 'misentered' | 'reopen'
 
 export type InvoiceLine = { costItemId: string; label: string; grossCents: number; vatInCents: number; netCents: number }
 export type InvoiceModel = {
@@ -185,7 +186,7 @@ export function invoiceModelOf(st: Statement, ctx: InvoiceContext, number: strin
   const taxNumber = clean(ctx.landlord.taxNumber)
   const vatId = clean(ctx.landlord.vatId)
   const reason = extra.reason ?? null
-  const refund = extra.prev && (reason === 'withdrawn' || reason === 'usageLeft') ? extra.prev.charge.prepayment.vatCents - charge.prepayment.vatCents : 0
+  const refund = extra.prev && (reason === 'withdrawn' || reason === 'usageLeft' || reason === 'misentered') ? extra.prev.charge.prepayment.vatCents - charge.prepayment.vatCents : 0
   return {
     number, kind, issuedOn, corrects, reason: extra.reason ?? null,
     seller: { name: ctx.landlord.name.trim(), address: splitAddress(ctx.landlord.address), id: taxNumber ?? (vatId === null ? ctx.propertyCode : null), vatId, taxNumber },
@@ -316,6 +317,19 @@ function withdrawnNotice(prev: InvoiceModel, tenantName: string, tenancyId: stri
   }
 }
 
+// `vat.option-withdrawn` für Monate, die „falsch eingetragen“ sind (N2): Die Rechnung hat für sie Umsatzsteuer gesondert
+// ausgewiesen, und damit gilt die Option als ausgeübt (UStAE 9.1 Abs. 3 Sätze 6, 7). Sie zu berichtigen heißt, sie
+// rückgängig zu machen: Die Steuer bleibt geschuldet, bis das Finanzamt zugestimmt hat (§ 14c Abs. 1 Satz 3, Abs. 2
+// Sätze 3 bis 5 UStG, UStAE 9.1 Abs. 4 Satz 2, 14c.1 Abs. 11). Fehlten die Voraussetzungen der Option, ist der Weg der
+// Wegfall (`usageLeft`, § 14c Abs. 1 Satz 2 UStG).
+function misenteredNotice(prev: InvoiceModel, tenantName: string, tenancyId: string): Notice {
+  return {
+    code: 'vat.option-withdrawn', level: 'warning', title: 'Falsch eingetragen: Berichtigung erst nach Zustimmung des Finanzamts',
+    text: `${tenantName}: Laut Ihren Angaben bestand die Option zur Umsatzsteuer für Monate der Rechnung Nr. ${prev.number} vom ${day(prev.issuedOn)} nicht. Die Rechnung weist dafür aber Umsatzsteuer gesondert aus, und das gilt gegenüber dem Finanzamt als Ausübung der Option (UStAE 9.1 Abs. 3 Sätze 6 und 7). Die Berichtigung macht sie rückgängig: Die ausgewiesene Steuer (insgesamt ${euro(prev.charge.outputVatCents)}) schulden Sie weiter, bis das Finanzamt der Berichtigung zugestimmt hat (§ 14c Abs. 1 Satz 3, Abs. 2 Sätze 3 bis 5 UStG, UStAE 9.1 Abs. 4 Satz 2). Tragen Sie dann am Mietverhältnis den Tag der Zustimmung ein; beim nächsten Abschluss stellt Mietfuchs die Berichtigung aus. Nutzt der Mieter die Räume nicht für Umsätze mit Vorsteuerabzug, war die Option nicht zulässig; wählen Sie dann „Nutzung ohne Vorsteuerabzug“ (§ 14c Abs. 1 Satz 2 UStG, ohne Zustimmung). ${STEUERBERATUNG}`,
+    subject: { kind: 'tenancy', id: tenancyId },
+  }
+}
+
 // `vat.option-end-reason` (Durchsicht Recht S1-7, R1): Die Option endet für Monate der Rechnung ohne Grund, oder die
 // Steuerstaffel ist entfernt. Ob eine Rücknahme (Zustimmung des Finanzamts nötig) oder ein Wegfall beim Mieter vorliegt,
 // entscheidet über den Weg der Berichtigung; ohne Grund berichtigt Mietfuchs nicht.
@@ -351,13 +365,14 @@ function endsWithoutReason(prev: InvoiceModel, charge: StatementCharge, lines: r
 // Warum ein Monat, der in der Rechnung Steuer trug, sie jetzt nicht mehr trägt (N1): nach der Stufe der Staffel in diesem
 // Monat. `missing`: kein Grund (Stufe steuerfrei ohne `endReason`, keine Stufe, Staffel entfernt); `other`: ein Grund, der
 // keinen eigenen Weg hat (Ende des Mietverhältnisses, Status, Art der Einheit), berichtigt wie nach dem Wiederöffnen.
-type LostCause = 'withdrawn' | 'usageLeft' | 'missing' | 'other'
+type LostCause = 'withdrawn' | 'usageLeft' | 'misentered' | 'missing' | 'other'
 function lostCause(tenancy: VatOfTenancy | null, month: string): { cause: LostCause; step: TenancyVatStep | null } {
   const step = vatStepAt(tenancy?.vat ?? [], month)
   if (step === null) return { cause: 'missing', step }
   if (step.treatment === 'exempt') {
     if (step.endReason === 'withdrawn') return { cause: 'withdrawn', step }
     if (step.endReason === 'usageLeft') return { cause: 'usageLeft', step }
+    if (step.endReason === 'misentered') return { cause: 'misentered', step }
     if (step.endReason === null) return { cause: 'missing', step }
     return { cause: 'other', step }
   }
@@ -378,8 +393,10 @@ export function correctionPlan(prev: InvoiceModel, st: Statement, tenancy: VatOf
     const notices: Notice[] = []
     if (lost.some((l) => l.cause === 'missing')) notices.push(endReasonNotice(prev, st.tenantName, st.tenancyId))
     if (lost.some((l) => l.cause === 'withdrawn' && (l.step?.consentOn ?? null) === null)) notices.push(withdrawnNotice(prev, st.tenantName, st.tenancyId))
+    if (lost.some((l) => l.cause === 'misentered' && (l.step?.consentOn ?? null) === null)) notices.push(misenteredNotice(prev, st.tenantName, st.tenancyId))
     if (notices.length > 0) return { action: 'blocked', notices }
     if (lost.some((l) => l.cause === 'withdrawn')) return { action: 'issue', reason: 'withdrawn' }
+    if (lost.some((l) => l.cause === 'misentered')) return { action: 'issue', reason: 'misentered' }
     if (lost.some((l) => l.cause === 'usageLeft')) return { action: 'issue', reason: 'usageLeft' }
     return { action: 'issue', reason: 'reopen' }
   }
@@ -445,10 +462,13 @@ export function prepaymentNote(c: StatementCharge): string {
 // mehrere Ausweise zusammenfassen, wenn erkennbar ist, welche Beträge sie betrifft (UStAE 14c.1 Abs. 7 Satz 3). Den
 // Betrag schuldet der Mieter nicht mehr: Er geht zurück (UStAE 14c.1 Abs. 5 Satz 4), in Mietfuchs als Guthaben im
 // Mietkonto, dessen Soll ohne Steuer rechnet. Die Berichtigung setzt deshalb nur das Entgelt der Vorauszahlungen ab.
-export function prepaymentRefundNote(m: Pick<InvoiceModel, 'prepaymentVatRefundCents' | 'periodStart' | 'periodEnd'>): string | null {
+// N2: Bei falsch eingetragenen Monaten sagt der Satz zusätzlich, dass die Berichtigung erst mit der Rückzahlung wirkt
+// (UStAE 14c.1 Abs. 5 Satz 4): Der Mieter hat die zu viel ausgewiesene Steuer gezahlt und kann sie zurückverlangen.
+export function prepaymentRefundNote(m: Pick<InvoiceModel, 'prepaymentVatRefundCents' | 'periodStart' | 'periodEnd'> & { reason?: InvoiceModel['reason'] }): string | null {
   const cents = m.prepaymentVatRefundCents ?? 0
   if (cents <= 0) return null
-  return `Die in den Vorauszahlungen für ${day(m.periodStart)} bis ${day(m.periodEnd)} ausgewiesene und gezahlte Umsatzsteuer von ${euro(cents)} wird hiermit ebenfalls berichtigt (§ 14c Abs. 1 UStG); abgesetzt sind nur die Vorauszahlungen ohne Steuer. Der Betrag wird Ihnen erstattet bzw. im Mietkonto gutgeschrieben.`
+  const repaid = m.reason === 'misentered' ? ' Die Berichtigung wirkt, sobald Ihnen der Betrag zurückgezahlt oder gutgeschrieben ist (UStAE 14c.1 Abs. 5 Satz 4).' : ''
+  return `Die in den Vorauszahlungen für ${day(m.periodStart)} bis ${day(m.periodEnd)} ausgewiesene und gezahlte Umsatzsteuer von ${euro(cents)} wird hiermit ebenfalls berichtigt (§ 14c Abs. 1 UStG); abgesetzt sind nur die Vorauszahlungen ohne Steuer. Der Betrag wird Ihnen erstattet bzw. im Mietkonto gutgeschrieben.${repaid}`
 }
 
 // Die Netto-Zeilen einer Gruppe: der Betrag der Gruppe nach den Zeilenbeträgen geteilt (Restcent nach Kennung).
@@ -468,7 +488,9 @@ export function correctionNote(m: Pick<InvoiceModel, 'corrects' | 'reason'>): st
     ? ' Die Option zur Umsatzsteuer ist zurückgenommen; das Finanzamt hat der Berichtigung zugestimmt (§ 14c Abs. 1 Satz 3, Abs. 2 Satz 5 UStG).'
     : m.reason === 'usageLeft'
       ? ' Die Voraussetzungen des Verzichts auf die Steuerbefreiung (§ 9 Abs. 2 UStG) sind entfallen; die Umsatzsteuer wird berichtigt (§ 14c Abs. 1 Satz 2, § 17 Abs. 1 UStG).'
-      : ''
+      : m.reason === 'misentered'
+        ? ' Für einen Teil des Zeitraums war die Vermietung steuerfrei (§ 4 Nr. 12 UStG); die dafür ausgewiesene Umsatzsteuer wird berichtigt, das Finanzamt hat zugestimmt (§ 14c Abs. 1 Satz 3, Abs. 2 Satz 5 UStG).'
+        : ''
   return `${ref}${why} Diese Rechnung ersetzt die berichtigte.`
 }
 
@@ -677,11 +699,13 @@ export function currentInvoiceRows<R extends { number: string; corrects: string 
 }
 
 // Die geltenden Rechnungen eines Mietverhältnisses (Frage 11 in den Stammdaten, R1): Zeitraum und ausgewiesene Steuer.
-export type TenancyInvoice = { number: string; kind: InvoiceKind; periodStart: string; periodEnd: string; outputVatCents: number }
+// `taxMonths` (N2): die Monate mit Steuer laut Rechnung, nur in Modellen ab N1; die Stammdaten fragen danach, warum einer
+// davon nach den Angaben im Formular keine Steuer mehr trägt (Frage 11 auch ohne Ende).
+export type TenancyInvoice = { number: string; kind: InvoiceKind; periodStart: string; periodEnd: string; outputVatCents: number; taxMonths?: string[] }
 export async function tenancyInvoices(db: Executor, tenancyId: string): Promise<TenancyInvoice[]> {
   return currentInvoiceRows(await readIssuedInvoices(db, tenancyId)).map((r) => {
     const m = JSON.parse(r.model) as InvoiceModel
-    return { number: r.number, kind: r.kind, periodStart: m.periodStart, periodEnd: m.periodEnd, outputVatCents: m.charge.outputVatCents }
+    return { number: r.number, kind: r.kind, periodStart: m.periodStart, periodEnd: m.periodEnd, outputVatCents: m.charge.outputVatCents, ...(m.taxMonths ? { taxMonths: m.taxMonths } : {}) }
   })
 }
 export async function archivedInvoices(db: Executor, propertyId: string, periodKey: string, plantId: string | null = null): Promise<Map<string, ArchivedInvoice>> {

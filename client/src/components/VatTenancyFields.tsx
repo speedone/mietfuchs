@@ -6,7 +6,7 @@ import type { UnitKind } from '../types'
 import {
   VAT_ADVICE, VAT_AGREED_LABEL, VAT_AGREED_OPTIONS, VAT_CONSENT_LABEL, VAT_END_REASON_HINTS, VAT_END_REASON_OPTIONS,
   VAT_INVOICED_HINT, VAT_INVOICED_LABEL, VAT_INVOICED_OPTIONS, VAT_NO_SMALL_BUSINESS, VAT_ON_TOP_LABEL, VAT_ON_TOP_OPTIONS, onTopHint,
-  VAT_UNTIL_LABEL, VAT_USAGE_HINT, VAT_USAGE_NO_TEXT, VAT_USAGE_OPTIONS, endReasonMissingHint, vatEndReasonLabel, vatQuestions, vatUsageLabel,
+  VAT_LOST_REASON_OPTIONS, VAT_UNTIL_LABEL, VAT_USAGE_HINT, lostTaxMissingHint, vatLostReasonLabel, type LostTax, VAT_USAGE_NO_TEXT, VAT_USAGE_OPTIONS, endReasonMissingHint, vatEndReasonLabel, vatQuestions, vatUsageLabel,
   type VatField, type VatForm,
 } from '../vatForm'
 import Field from './Field'
@@ -19,13 +19,15 @@ type Props = {
   unitKind: UnitKind | null
   // Ausgestellte Rechnungen mit Steuer für Monate ab dem Ende (`issuedAfterOf`, aus dem Archiv); `null` ohne.
   issuedAfter: { count: number; vatCents: number } | null
+  // Monate einer geltenden Rechnung mit Steuer vor dem Beginn bzw. ohne Option (`lostTaxOf`, N2); `null` ohne.
+  lost?: LostTax | null
   start: string
   today: string
   field: (f: VatField) => FieldProps
 }
 
-export default function VatTenancyFields({ form, onChange, unitKind, issuedAfter, start, today, field }: Props) {
-  const questions = vatQuestions(form, { unitKind, issuedAfter })
+export default function VatTenancyFields({ form, onChange, unitKind, issuedAfter, lost = null, start, today, field }: Props) {
+  const questions = vatQuestions(form, { unitKind, issuedAfter, lost })
   if (questions.length === 0) return null
   const set = (patch: Partial<VatForm>) => onChange({ ...form, ...patch })
   const pick = <T extends string>(options: readonly { value: T; label: string }[], value: string, fallback: T): T => options.find((o) => o.value === value)?.value ?? fallback
@@ -39,6 +41,18 @@ export default function VatTenancyFields({ form, onChange, unitKind, issuedAfter
       </Field>
       {form.agreed === 'yes' && (
         <MonthField label="Umsatzsteuer ab Monat" placeholder="ab Einzug" value={form.from} start={start} today={today} {...field('vatFrom')} onChange={(from) => set({ from })} />
+      )}
+      {questions.includes('lostReason') && lost !== null && (
+        <Field label={vatLostReasonLabel(lost.from)} hint={form.lostReason === '' ? lostTaxMissingHint(lost) : VAT_END_REASON_HINTS[form.lostReason]}>
+          <select value={form.lostReason} onChange={(e) => set({ lostReason: pick(VAT_LOST_REASON_OPTIONS, e.target.value, '') })}>
+            {VAT_LOST_REASON_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </Field>
+      )}
+      {questions.includes('lostConsentOn') && (
+        <Field label={VAT_CONSENT_LABEL} {...field('vatLostConsentOn')}>
+          <input type="date" value={form.lostConsentOn} onChange={(e) => set({ lostConsentOn: e.target.value })} />
+        </Field>
       )}
       {questions.includes('usage') && (
         <>

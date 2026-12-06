@@ -8,7 +8,7 @@ import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, kindChangeField, unit
 import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
 import { PARKING_HINTS, PARKING_OPTIONS, parkingBody, parkingFormOf, type ParkingForm } from '../parkingForm'
-import { issuedAfterOf, vatBody, vatFormOf, type TenancyInvoiceInfo, type VatField, type VatForm } from '../vatForm'
+import { issuedAfterOf, lostTaxOf, vatBody, vatFormOf, type TenancyInvoiceInfo, type VatField, type VatForm } from '../vatForm'
 import { VAT_CONVERT_BUTTON } from '../vatConvert'
 import type { Problem } from '../formProblems'
 import VatTenancyFields from '../components/VatTenancyFields'
@@ -535,7 +535,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
       return
     }
     // #316: Umsatzsteuer, ohne Option kein Schlüssel im Rumpf
-    const vat = vatBody(tenForm.vat, tenForm.start, localToday())
+    const lostVat = tenInvoices !== null && tenInvoices.id === tenForm.id ? lostTaxOf(tenInvoices.invoices, tenForm.vat, tenForm.start) : null
+    const vat = vatBody(tenForm.vat, tenForm.start, localToday(), lostVat?.from ?? null)
     const scheduleProblems: Problem<TenancyField | VatField>[] = [
       ...[rents, pre, heat, flat, parking, fee].flatMap((r) => ('problems' in r ? r.problems : [])),
       ...('problems' in vat ? vat.problems : []),
@@ -1192,6 +1193,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
               onChange={(vat) => setTenForm({ ...tenForm, vat })}
               unitKind={unitKindAtStart(units, tenForm.unitId, tenForm.start, localToday())}
               issuedAfter={tenInvoices !== null && tenInvoices.id === tenForm.id ? issuedAfterOf(tenInvoices.invoices, tenForm.vat.until) : null}
+              lost={tenInvoices !== null && tenInvoices.id === tenForm.id ? lostTaxOf(tenInvoices.invoices, tenForm.vat, tenForm.start) : null}
               start={tenForm.start}
               today={localToday()}
               field={(f) => tenErrors.field(f)}
