@@ -128,7 +128,7 @@ Tabellenkalkulation als Formel läse (Beginn mit `=`, `+`, `-` oder `@`), beginn
 
 ### Abrechnung als JSON (Seite Abrechnung, „Als JSON exportieren“)
 
-Die Datei nennt ihre Form selbst: `"format": "mietfuchs-abrechnung"` und `"version": 1`; `format`
+Die Datei nennt ihre Form selbst: `"format": "mietfuchs-abrechnung"` und `"version": 2`; `format`
 bleibt immer gleich. Beträge sind Cent als ganze Zahlen, Datumsangaben `JJJJ-MM-TT`. Für die Form gilt:
 
 - **Vorhandene Felder behalten Namen, Art und Bedeutung.**
@@ -137,6 +137,10 @@ bleibt immer gleich. Beträge sind Cent als ganze Zahlen, Datumsangaben `JJJJ-MM
   ignoriert Felder, die er nicht kennt.
 - **Fällt ein Feld weg, heißt es anders oder bedeutet es etwas anderes, steigt `version`**, und das
   Changelog nennt die Änderung.
+- **Fassung 2 (ab 0.22.0)**: Für einen Mieter mit Umsatzsteuer gilt `balanceCents = prepaymentCents −
+  charge.costsCents`; `totalShareCents` bleibt die Summe der Anteile der Zeilen. In Fassung 1 war es
+  `prepaymentCents − totalShareCents`. Betroffen sind nur Objekte mit einem Mieter mit Umsatzsteuer; für
+  alle anderen bleibt jeder Wert gleich, es kommen nur Felder dazu (`charge`, `invoice`, `inputVatCents`).
 - **Texte in Feldern sind Anzeige** und nicht Teil der Zusage: etwa `basisText`, `keyLabel`,
   `prepaymentNote`, `title` eines Fehlers und die Sätze in `heating`. Ihr Wortlaut kann sich ändern;
   rechne mit den Zahlen, nicht mit den Sätzen.
@@ -150,14 +154,17 @@ bleibt immer gleich. Beträge sind Cent als ganze Zahlen, Datumsangaben `JJJJ-MM
 | `closed` | `null` bei einer offenen Abrechnung, sonst `closedAt` und `sentAt`. |
 | `draft`, `errors` | Eine offene Abrechnung mit Fehlern ist ein Entwurf; `errors` nennt sie mit `code` und `title`. |
 | `totalCostsCents` | Gesamtkosten des Zeitraums. |
-| `statements` | Je Mietverhältnis: `tenancyId`, `unitId`, `unitName`, `tenantName`, `persons`, `days`, `periodStart`, `periodEnd`, `rows`, `totalShareCents`, `total35aCents`, `prepaymentCents`, `balanceCents` (positiv ist ein Guthaben, negativ eine Nachzahlung), `prepaymentOverridden`, `suggestedMonthlyCents`, `heatingPrepaymentCents`, `prepaymentNote`, `scope`, `heatingOnly`, `recommendedDeadline`, `adjustment`. |
+| `statements` | Je Mietverhältnis: `tenancyId`, `unitId`, `unitName`, `tenantName`, `persons`, `days`, `periodStart`, `periodEnd`, `rows`, `totalShareCents`, `total35aCents`, `prepaymentCents`, `balanceCents` (positiv ist ein Guthaben, negativ eine Nachzahlung), `prepaymentOverridden`, `suggestedMonthlyCents`, `heatingPrepaymentCents`, `prepaymentNote`, `scope`, `heatingOnly`, `recommendedDeadline`, `adjustment`, `charge`, `invoice`; nur mit Umsatzsteuer `prepaymentBasis` (`net`, wenn `suggestedMonthlyCents` netto zuzüglich Umsatzsteuer gemeint ist, sonst `gross`). |
+| `charge` (je Mietverhältnis, ab Fassung 2) | Was der Mieter trägt, immer gesetzt: `costsCents` (Kosten des Mieters, bei Umsatzsteuer brutto samt Steuer), `netCents`, `exemptCents` (steuerfreier Teil), `outputVatCents` (Umsatzsteuer auf die Kosten), `assignedInputVatCents`, `byRate` (je Satz und Art `rate`, `included`, `netCents`, `vatCents`), `prepayment` (`grossCents`, `netCents`, `vatCents`, `invoiced`, `openGrossCents`, `openVatCents`: vereinnahmte und noch offene Vorauszahlungen) und `balance` (`grossCents` gleich `balanceCents`, `netCents`, `vatCents`). Ohne Umsatzsteuer sind alle Steuerfelder 0, `costsCents` ist `totalShareCents` und `exemptCents` derselbe Betrag. |
+| `invoice` (je Mietverhältnis, ab Fassung 2) | Die ausgestellte Rechnung: `number`, `kind`, `issuedAt`, `corrects`, `eInvoiceFile`; sonst `null`. |
 | `adjustment` (je Mietverhältnis) | Die Anpassung der Vorauszahlung laut Anschreiben, `null` ohne Anschreiben: `mode` (`none`, `suggestion` für den Vorschlag, `custom` für einen eigenen Betrag), `newCents` (die neue monatliche Vorauszahlung, `null`, wenn das Schreiben keine ankündigt) und `from` (Monat `JJJJ-MM`, ab dem sie gilt). Nur wenn gesetzt: `heatingCents`, der Teil davon für Heizung und Warmwasser, wenn das Mietverhältnis die Vorauszahlung in zwei Teilen führt und das Schreiben beide nennt; daneben `coversWater: true`, wenn dieser Teil auch Wasser/Abwasser deckt. Neu und nur bei einer angekündigten Anpassung: `beforeCents` (die monatliche Vorauszahlung im Monat vor `from`) und `heatingBeforeCents` (ihr Teil für Heizung und Warmwasser, wenn das Schreiben beide Teile nennt); ein früher abgeschlossener Stand trägt sie nicht. |
-| `rows` (je Zeile) | `costItemId`, `category`, `description`, `totalCents`, `kind`, `key`, `keyLabel`, `basisText`, `shareCents`, `labor35aCents`. Nur wenn gesetzt: `includesWater: true` an einer Zeile „Heizung und Warmwasser“, deren Betrag laut Abrechnung des Messdienstes auch Kaltwasser und Abwasser enthält; `category` bleibt dabei „Heizung und Warmwasser“. |
+| `rows` (je Zeile) | `costItemId`, `category`, `description`, `totalCents`, `kind`, `key`, `keyLabel`, `basisText`, `shareCents`, `labor35aCents`, `inputVatCents` (ab Fassung 2: die enthaltene Umsatzsteuer im Anteil, `null` ohne Angabe). Nur wenn gesetzt: `includesWater: true` an einer Zeile „Heizung und Warmwasser“, deren Betrag laut Abrechnung des Messdienstes auch Kaltwasser und Abwasser enthält; `category` bleibt dabei „Heizung und Warmwasser“. |
 | `landlord` | Anteil des Vermieters: `totalCents`, `rows`. |
 | `heating` | Die Angaben der Heizkostenabrechnung je Heizanlage (§ 6a HeizkostenV, CO₂, Vorrat, Lieferungen); leer ohne Heizanlage. Bei der eigenen Heizkostenabrechnung je Nutzer `heatingCents` und `waterCents` als Summe seiner verteilten Zeilen, dazu `heatingRows` und `waterRows` (Zahl dieser Zeilen; neu, ohne Verteilung fehlen sie) und je Wohnung `noDevicePots` (neu; nur, wenn für Heizung oder Warmwasser ein Gerät fehlt). |
 
-Ein vollständiges Beispiel der Fassung 1 liegt im Quellcode:
-[abrechnung-v1.json](../server/test/fixtures/export/abrechnung-v1.json). Ein Test vergleicht den Export
+Ein vollständiges Beispiel der Fassung 2 liegt im Quellcode:
+[abrechnung-v2.json](../server/test/fixtures/export/abrechnung-v2.json), daneben das der Fassung 1
+([abrechnung-v1.json](../server/test/fixtures/export/abrechnung-v1.json)). Ein Test vergleicht den Export
 Feld für Feld damit und unterscheidet, ob ein Feld fehlt oder seine Art geändert hat (neue Fassung),
 ob eines dazugekommen ist (erlaubt) oder ob sich nur eine Zahl geändert hat.
 
@@ -170,7 +177,10 @@ Eine Zeile je Position und Mieter, danach je Mieter die Summen. Die Spalten:
 Rechnet das Objekt Kosten einer Gemeinschaft ab, heißt die achte Spalte `Gesamtkosten bzw. Anteil an
 der Gemeinschaft`. Die Spalte `Zeile` sagt, was die Zeile ist: `Position`, die Art einer Sonderzeile
 (etwa `CO₂-Anteil des Vermieters`), `Summe Ihrer Kosten`, `Geleistete Vorauszahlungen` und zuletzt
-`Nachzahlung`, `Guthaben` oder `Ausgeglichen`. Hinweise (Entwurf, Verweis auf das JSON bei
+`Nachzahlung`, `Guthaben` oder `Ausgeglichen`. Nur bei einem Mieter mit Umsatzsteuer, dessen Aufstellung
+eine Rechnung ist, stehen nach `Summe Ihrer Kosten` die Zeilen `Summe netto`, `Umsatzsteuer <Satz> %` (je Satz,
+etwa `Umsatzsteuer 19 %`), `steuerfrei nach § 4 Nr. 12 UStG` (nur mit steuerfreiem Teil) und `Summe brutto`, und nach
+`Geleistete Vorauszahlungen` die Zeilen `Vorauszahlungen netto` und `Umsatzsteuer auf Vorauszahlungen`. Hinweise (Entwurf, Verweis auf das JSON bei
 Heizungsangaben) stehen am Ende nach einer Leerzeile.
 
 ### Ergebnis je Mieter als CSV (Seite Abrechnung, „Mehr“, „Ergebnis je Mieter ansehen“, „Als CSV exportieren“)
@@ -179,7 +189,7 @@ Die Übersicht aller Mieter nach der Abrechnung, für ein Objekt oder (ab zwei O
 Abrechnungsjahres, als flache Tabelle zum Filtern und Summieren: **eine Zeile je Mietverhältnis und Abrechnung**, ohne
 Summenzeilen (die Summen stehen im Fenster und im Druck). Die Spalten:
 
-`Objekt;Objekt-Kennung;Mietverhältnis-Kennung;Mieter;Wohnung;Abrechnung;Abrechnungszeitraum;Zeitraum von;Zeitraum bis;Stand;abgeschlossen am;versendet am;Kosten (EUR);Vorauszahlungen (EUR);Ergebnis (EUR);Guthaben (EUR);Nachzahlung (EUR);Anpassung;Vorauszahlung umfasst;Vorauszahlung bisher je Monat (EUR);Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab;davon Heizung bisher je Monat (EUR);davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis`
+`Objekt;Objekt-Kennung;Mietverhältnis-Kennung;Mieter;Wohnung;Abrechnung;Abrechnungszeitraum;Zeitraum von;Zeitraum bis;Stand;abgeschlossen am;versendet am;Kosten (EUR);Vorauszahlungen (EUR);Ergebnis (EUR);Guthaben (EUR);Nachzahlung (EUR);Anpassung;Vorauszahlung umfasst;Vorauszahlung bisher je Monat (EUR);Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab;davon Heizung bisher je Monat (EUR);davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis;Kosten netto (EUR);steuerfrei (EUR);Umsatzsteuer auf Kosten (EUR);Vorauszahlungen netto (EUR);Umsatzsteuer auf Vorauszahlungen (EUR);Ergebnis netto (EUR);Umsatzsteuer im Ergebnis (EUR);Rechnungsnummer;E-Rechnung`
 
 Für die Spalten gilt:
 
@@ -192,7 +202,7 @@ Für die Spalten gilt:
 | `Zeitraum von`, `Zeitraum bis` | Der Zeitraum dieses Mieters in dieser Abrechnung (bei Ein- oder Auszug kürzer als der Abrechnungszeitraum), `TT.MM.JJJJ`. |
 | `Stand` | Feste Werte: `Entwurf`, `abgeschlossen`, `versendet`. Bei einer abgeschlossenen Abrechnung sind die Zahlen der eingefrorene Stand. **Eine offene Abrechnung ohne Ergebnisreife hat kein Ergebnis**: Läuft ihr Zeitraum bzw. die Heizperiode noch (Ende am oder nach dem Tag der Datei) oder sind noch keine Kosten erfasst (Kosten 0 bei Vorauszahlungen über 0) oder nimmt ein Fehler Kosten aus der Verteilung, die das Mietverhältnis getragen hätte (#760), ist der Stand `Entwurf`, alle Spalten ab `Kosten (EUR)` bis auf `Vorauszahlung umfasst` und `Hinweis` bleiben leer, und `Hinweis` sagt es („Zeitraum läuft noch“, „Heizperiode läuft noch“, „noch keine Kosten erfasst“, „unvollständig: Kosten noch nicht verteilt“, je mit „, noch kein Ergebnis“); die Zeile zählt in keiner Summe der Ansicht. Eine abgeschlossene Abrechnung bleibt immer, wie sie ist. `Vorauszahlung bisher je Monat (EUR)`, `Vorauszahlung neu je Monat (EUR)`, `Änderung je Monat (EUR)`, `neu ab` und die Spalten zum Heizteil stehen nur bei `Anpassung` = `angekündigt`. |
 | `abgeschlossen am`, `versendet am` | `TT.MM.JJJJ`, nur wenn es das Datum gibt. |
-| `Kosten (EUR)` | Der Anteil des Mieters an den Kosten, brutto, wie die Abrechnung ihn nennt. |
+| `Kosten (EUR)` | Der Anteil des Mieters an den Kosten, brutto, wie die Abrechnung ihn nennt; bei einem Mieter mit Umsatzsteuer samt der Steuer, die auf die Kosten hinzukommt (ab 0.22.0). |
 | `Vorauszahlungen (EUR)` | Die angerechneten Vorauszahlungen der Abrechnung. |
 | `Ergebnis (EUR)` | Das Ergebnis mit Vorzeichen: Guthaben positiv, Nachzahlung negativ. |
 | `Guthaben (EUR)`, `Nachzahlung (EUR)` | Dasselbe ohne Vorzeichen in zwei Spalten; in jeder Zeile mit Abrechnung steht in beiden ein Betrag, der eine davon ist `0,00`. |
@@ -204,6 +214,7 @@ Für die Spalten gilt:
 | `neu ab` | Der Monat, ab dem die neue Vorauszahlung gilt, als Monatserster, `TT.MM.JJJJ`. |
 | `davon Heizung bisher je Monat (EUR)`, `davon Heizung neu je Monat (EUR)`, `Bezeichnung des Heizteils` | Führt das Mietverhältnis die Vorauszahlung in zwei Teilen (Heizung und übrige Nebenkosten) und nennt der Brief beide, der Teil der Heizung vorher und neu und sein Name, so wie die Abrechnung ihn nennt (`Heizung`, oder `Heizung, Warmwasser und Wasser/Abwasser`). |
 | `Hinweis` | **Freier Text ohne Zusage zum Wortlaut**: etwa der Grund bei einem Mietverhältnis ohne Abrechnung, die Heizanlage bei `Heizkosten`, ein ausgezogener Mieter ohne Anpassung, eine Heizkostenabrechnung mit Fehlern (vorläufig). Ist an einem Objekt etwas nicht lesbar, steht es als Zeile mit nur `Objekt`, `Objekt-Kennung` und dem Satz in dieser Spalte. |
+| `Kosten netto (EUR)` … `E-Rechnung` | **Nur bei einem Mieter mit Umsatzsteuer** (ab 0.22.0), sonst leer. `Kosten netto (EUR)`, `steuerfrei (EUR)` und `Umsatzsteuer auf Kosten (EUR)` ergeben zusammen `Kosten (EUR)`; `Vorauszahlungen netto (EUR)` und `Umsatzsteuer auf Vorauszahlungen (EUR)` zusammen `Vorauszahlungen (EUR)`; `Ergebnis netto (EUR)` und `Umsatzsteuer im Ergebnis (EUR)` zusammen `Ergebnis (EUR)`, mit demselben Vorzeichen. Ohne Ergebnis (Stand `Entwurf` ohne Ergebnisreife) bleiben die Beträge leer. `Rechnungsnummer` nennt die Nummer der Rechnung, `E-Rechnung` hat die festen Werte `ja`, `nein` und leer ohne Rechnung. |
 
 Beträge sind Euro mit Komma ohne Tausenderpunkt, Datumsangaben `TT.MM.JJJJ`. Die Datei heißt
 `ergebnis-je-mieter-<Objekt oder alle-Objekte>-<Zeitraum oder Jahr>.csv`. **In 1.x kommen neue Spalten nur am Ende dazu**,

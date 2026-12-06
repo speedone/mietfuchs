@@ -2840,8 +2840,14 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   const selfUsedShareCents = same !== undefined && sameWhole
     ? same.part.snapshot.closedSettlement?.selfUsedShareCents ?? same.settlement.selfUsedShareCents
     : [...split.items.values()].filter((i) => i.allocation === 'settlement' && !i.operatingPowerBalance).reduce((a, i) => a + i.privateCents, 0)
+  // Umsatzsteuer (#316, S1-6c, Spezifikation 0.3 Nr. 1): Bis Stufe 2 trennt die Steuerseite die vereinnahmte Steuer nicht
+  // ab; sie nennt sie je Mietverhältnis mit Betrag (Σ `paidVatCents` des Mietkontos, also nach § 11 EStG im Jahr gezahlt).
+  // Nur Mietverhältnisse mit Steuerstaffel; ohne jede fehlt das Feld.
+  const vatNotYet = ledger.rows.filter((r) => r.paidVatCents !== undefined && r.paidVatCents !== 0)
+    .map((r) => ({ tenancyId: r.tenancyId, tenantName: r.tenantName, vatCents: r.paidVatCents ?? 0 }))
 
   return {
+    ...(vatNotYet.length > 0 ? { vatNotYet } : {}),
     year,
     income: {
       baseRentSollCents,

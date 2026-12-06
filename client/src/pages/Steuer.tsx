@@ -23,7 +23,7 @@ import { OVERVIEW_NOTE, overviewMore, overviewView, showsOverview } from '../tax
 import { effectiveLandlord, letterhead } from '../landlord'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
-import { costModelLineTexts, acquisitionRelated, acquisitionRelatedText, acquisitionSumLevel, acquisitionSumText, ACQUISITION_RELATED_MORE, ACQUISITION_RELATED_TITLE, ACQUISITION_SUM_MORE, headerRows, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, prepaymentNote, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, type Basis, movedInLines, movedInText, movedOutLabels, movedOutLines, unstatedText, type ShiftLine } from '../taxView'
+import { costModelLineTexts, acquisitionRelated, acquisitionRelatedText, acquisitionSumLevel, acquisitionSumText, ACQUISITION_RELATED_MORE, ACQUISITION_RELATED_TITLE, ACQUISITION_SUM_MORE, headerRows, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, prepaymentNote, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, vatNotYetText, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, type Basis, movedInLines, movedInText, movedOutLabels, movedOutLines, unstatedText, type ShiftLine } from '../taxView'
 import { StepList } from '../components/CalcSteps'
 import DisclosureButton from '../components/DisclosureButton'
 import Term from '../components/Term'
@@ -202,6 +202,10 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
                 jeden Vorbehalt zum Steuerberater oder ins Formular. */}
             {/* M8 (#346, Schritt 10): jeder Hinweis als Titel, ein Satz „was tun“ und der Rest unter „Mehr dazu“;
                 im Druck steht der Rest mit da (NoticeBox). */}
+            {/* Umsatzsteuer (#316, S1-6c, Banner vat.not-yet): bis Stufe 2 steckt die vereinnahmte Steuer in den Mieten. */}
+            {vatNotYetText(data) && (
+              <NoticeBox level="warning" title="Umsatzsteuer in den Mieten enthalten" action={vatNotYetText(data)} />
+            )}
             {hints.includes('sollIsNotTaxBasis') && (
               <NoticeBox
                 level="warning"

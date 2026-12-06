@@ -2247,6 +2247,11 @@ export type SettlementDeviation = {
   // `added` und `removed`: nur auf einer Seite, also nichts nachgerechnet (etwa eine Wohnung, die
   // das Objekt gewechselt hat). Eine Richtung wäre dort kein Befund.
   direction: 'tenant' | 'landlord' | 'added' | 'removed'
+  // Umsatzsteuer (#316, S1-6c): netto und Steuer im Saldo (`charge.balance`) beider Stände, nur wenn der Mieter auf beiden
+  // Seiten steht und eine davon Umsatzsteuer trägt. Weicht nur die Steuer ab, ist `differenceCents` 0.
+  vat?: { frozenNetCents: number; frozenVatCents: number; currentNetCents: number; currentVatCents: number }
+  // Die Nummer der Rechnung im abgeschlossenen Stand: Eine neue Fassung ist dann eine Berichtigung (Spezifikation 5.6).
+  invoiceNumber?: string
 }
 // Ein Rechtswert, der heute anders lautet als beim Abschluss (Heizung PR 1, Entwurf 4.4): Das
 // Register hat eine neue Fassung bekommen, etwa nach einer Berichtigung. Die Texte stammen aus der
@@ -2533,6 +2538,9 @@ export type TaxMovedOut = {
 
 export type TaxReport = {
   year: number
+  // Umsatzsteuer (#316, S1-6c): je Mietverhältnis mit Steuerstaffel die im Jahr vereinnahmte Umsatzsteuer, die bis Stufe 2
+  // noch in den Einnahmen steckt (Banner `vat.not-yet` der Steuerseite). Fehlt ohne Umsatzsteuer.
+  vatNotYet?: { tenancyId: string; tenantName: string; vatCents: number }[]
   income: {
     baseRentSollCents: number // Kaltmiete (netto), vereinbart
     // davon Mieten, die Nebenkosten einschließen (Inklusivmiete kalt oder warm, #142). Sie stehen in

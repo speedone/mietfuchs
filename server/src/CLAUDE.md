@@ -490,7 +490,8 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Steuerübersicht und „Demnächst fällig“. Die Fixture wird nur in einem Worktree von `main` erzeugt
     (server/scripts/vat-neutral-fixture.mjs), bei jedem Umstellen auf `main`. **Noch nicht in der Projektion, aufzunehmen
     vor dem PR, der den Leser ändert**: `suggestWithSettlement`, `compareWithFrozen`, die Übersichts-CSV, die
-    Forderungen, der Bestand des Praxislaufs und die Mieterhöhung. Goldens der Umsatzsteuer: vat-golden.test.ts
+    Forderungen, der Bestand des Praxislaufs und die Mieterhöhung. Die Übersichts-CSV hat seit S1-6c neun Spalten mehr (leer ohne
+    Umsatzsteuer); in die Projektion gehört sie mit einer Fixture vom neuen `main`. Goldens der Umsatzsteuer: vat-golden.test.ts
     (server/testing/vatCases.ts).
   - **Regeln der Umsatzsteuer in shared/** (#316, S1-3, noch ohne Aufrufer in der Abrechnung): Sätze im Register
     (`ustg.standard-rate` rechnet jetzt und ist kein `checkOnly` mehr, `ustg.reduced-rate`, `ustdv.small-invoice-limit`;
@@ -656,6 +657,14 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     (`paymentVat`, kumulativ gerundet, Plan E16), Erinnerung und QR-Zweck mit Rechnungsnummer. Wohnungsmieter drucken
     wie bisher; eingefrorene Stände ändern sich nicht. Tests vat-golden.test.ts,
     invariant-vat.test.ts, prepayment-steps.test.ts.
+  - **Exporte, Stand, Vergleich, Steuerseite** (S1-6c, Spezifikation 5.7, 5.8): Format 2 des eingefrorenen Stands
+    (`FrozenExtract` mit `charge` und `invoice`, db/CLAUDE.md), JSON-Export Fassung 2, Zeilen der Steuer in der
+    Abrechnungs-CSV, neun Spalten am Ende der Übersichts-CSV (`vat` an `OverviewSettledRow`, `Kosten (EUR)` ist
+    `charge.costsCents`). `compareWithFrozen` meldet auch eine geänderte Steuer im Saldo bei gleichem Betrag
+    (`SettlementDeviation.vat`, `differenceCents` 0) und nennt die Rechnungsnummer des Stands (`invoiceNumber`);
+    client/src/closedStand.ts sagt „Eine Änderung braucht eine Berichtigung der Rechnung Nr. …“. `taxReport.vatNotYet`
+    (Σ `paidVatCents` des Mietkontos je Mietverhältnis, nur ungleich 0) speist den Hinweis der Steuerseite
+    (`vatNotYetText`), bis Stufe 2 die Steuer aus den Einnahmen nimmt. Tests vat-exporte.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still
@@ -1208,10 +1217,10 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
 - **Export als Daten** (#415 Teil 3, [settlementExport.ts](settlementExport.ts)): `GET /api/settlement/:period/export?format=json|csv`
   (`?property=` und Zeitraum wie die Abrechnung). Eine Stelle baut die Form; bei Abschluss gilt nur der eingefrorene
   Stand plus Rahmen (`frozenExportable`, nichts wird neu gerechnet; fehlen Pflichtfelder: 409). JSON: `format:
-  'mietfuchs-abrechnung'`, `version: 1`, Beträge in Cent, je Mieter alle gedruckten Angaben (auch `prepaymentNote`,
+  'mietfuchs-abrechnung'`, `version: 2` (#316: je Mieter `charge` über `chargeOf` und `invoice`, je Zeile `inputVatCents`; `balanceCents = prepaymentCents − charge.costsCents`), Beträge in Cent, je Mieter alle gedruckten Angaben (auch `prepaymentNote`,
   `heatingOnly`, `recommendedDeadline`, gewählte `adjustment`), je Zeile `kind`, dazu `heating` (die Blöcke wie die
   API sie liefert) und `draft`/`errors` bei einer offenen Abrechnung mit Fehlern (`blockingErrors`). CSV: Zeilen und
-  Summen, die Art einer Sonderzeile statt „Position“, der Kopf „Gesamtkosten bzw. Anteil an der Gemeinschaft“ wie auf
+  Summen (bei `isVatInvoice` dazu Netto, Steuer je Satz, steuerfrei, brutto und die Vorauszahlungen netto und Steuer), die Art einer Sonderzeile statt „Position“, der Kopf „Gesamtkosten bzw. Anteil an der Gemeinschaft“ wie auf
   der Seite, vorweg eine Hinweiszeile bei Entwurf und eine, dass die Angaben der Heizkostenabrechnung nur im JSON
   stehen; Helfer aus taxReceipts.ts (BOM, Semikolon, deutsche Euro, Apostroph vor = + - @, auch nach Leerraum).
   Nur Zahlen und Namen wie auf der Abrechnung, keine Anschrift, Bank oder Anschreibentexte. Nicht für die

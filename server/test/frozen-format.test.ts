@@ -27,7 +27,7 @@ test('stampFrozen setzt Format und Programmversion und lässt den Stand sonst, w
 
 test('Ohne Kennung ist ein Stand Format 0 und liest sich wie mit Kennung', () => {
   assert.equal(frozenFormatOf(minimal()), 0)
-  assert.equal(frozenFormatOf(stampFrozen(minimal(), '1.0.0')), 1)
+  assert.equal(frozenFormatOf(stampFrozen(minimal(), '1.0.0')), FROZEN_FORMAT)
   assert.deepEqual(frozenSettlementOf(minimal()), frozenSettlementOf(stampFrozen(minimal(), '1.0.0')))
   assert.equal(frozenSettlementOf(minimal()).selfUsedShareCents, 1200)
   // Kein Objekt bleibt „nichts“ wie bisher.
@@ -75,4 +75,19 @@ test('Jedes Format ab 2 kommt mit einem Migrationsschritt, den keine ältere Ver
   assert.match(formatStepProblem({ format: 2, firstStep: published, since: '9.0.0', what: '' }, tags) ?? '', /steht schon in 0\.\d+\.0/)
   assert.match(formatStepProblem({ format: 2, firstStep: null, since: '9.0.0', what: '' }, tags) ?? '', /braucht einen Migrationsschritt/)
   assert.match(formatStepProblem({ format: 2, firstStep: 'gibt_es_nicht', since: '9.0.0', what: '' }, tags) ?? '', /bringt diese Version nicht mit/)
+})
+
+// Umsatzsteuer S1-6c (#316, Spezifikation 5.7): Format 2 trägt `charge` und `invoice` als Speicherformat, gebunden an den
+// ersten Migrationsschritt des Sammelzweigs. Stände der Formate 0 und 1 lesen sich unverändert.
+test('Format 2 hat einen Migrationsschritt: Umsatzsteuer ab 0.22.0, erster Schritt 0126_einheit_art', () => {
+  assert.equal(FROZEN_FORMAT, 2)
+  const two = FROZEN_FORMATS.find((f) => f.format === 2) ?? assert.fail('Format 2 fehlt')
+  assert.equal(two.firstStep, '0126_einheit_art')
+  assert.equal(two.since, '0.22.0')
+  assert.match(two.what, /Umsatzsteuer/)
+  for (const format of [0, 1, 2]) {
+    const stand = format === 0 ? minimal() : { ...minimal(), [FROZEN_FORMAT_FIELD]: format, [FROZEN_VERSION_FIELD]: '0.22.0' }
+    assert.equal(frozenSettlementOf(stand).selfUsedShareCents, 1200, `Format ${format}`)
+  }
+  assert.equal(frozenFormatOf(stampFrozen(minimal(), '0.22.0')), 2)
 })

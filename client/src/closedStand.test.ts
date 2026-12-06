@@ -74,3 +74,23 @@ test('#762 K4: viele Mieter: die drei größten und „n weitere“, Summe immer
   expect(deviationSentence(same)).toContain('Müller (EG)')
   expect(deviationSentence(same)).toContain('Müller (OG)')
 })
+
+// Umsatzsteuer S1-6c (#316, Spezifikation 5.6): Weicht die heutige Rechnung bei einem Mieter mit ausgestellter Rechnung ab,
+// auch nur in der Steuer, braucht eine neue Fassung eine Berichtigung dieser Rechnung (UStAE 14.11 Abs. 1).
+test('Vergleich: geänderte Steuer mit ausgestellter Rechnung nennt Berichtigung', () => {
+  const vatOnly: SettlementDeviation = {
+    ...dev('Laden Lotte', 11900, 11900), direction: 'landlord', invoiceNumber: 'HC-B-2025-L1-20260301100000',
+    vat: { frozenNetCents: 10000, frozenVatCents: 1900, currentNetCents: 9900, currentVatCents: 2000 },
+  }
+  const text = deviationSentence(cmp([vatOnly]))
+  expect(text).toContain(`Laden Lotte: Umsatzsteuer im Ergebnis heute ${euro(2000)} statt ${euro(1900)}, der Betrag bleibt gleich.`)
+  expect(text).toContain('Eine Änderung braucht eine Berichtigung der Rechnung Nr. HC-B-2025-L1-20260301100000.')
+  expect(text).not.toContain('zugunsten')
+  // Nur die Steuer geändert ist kein Betrag: Summe und Zeilen bleiben leer, gezeigt wird die Abweichung trotzdem.
+  const sum = deviationSum(cmp([vatOnly])) ?? expect.fail('kein Vergleich')
+  expect(sum.lines).toEqual([])
+  expect(closedStandView('kosten', '2025', { closed: SENT, deviation: cmp([vatOnly]) })?.differs).toBe(true)
+  // Mit geändertem Betrag nennt der Satz den Betrag wie bisher und die Rechnung dazu.
+  const both: SettlementDeviation = { ...dev('Laden Lotte', 11900, 11000), invoiceNumber: 'R-1' }
+  expect(deviationSentence(cmp([both]))).toBe(`Heute ergäbe die Rechnung andere Beträge: Laden Lotte ${euro(900)} zugunsten des Vermieters. Eine Änderung braucht eine Berichtigung der Rechnung Nr. R-1.`)
+})

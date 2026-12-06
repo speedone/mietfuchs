@@ -749,3 +749,16 @@ export const ACQUISITION_RELATED_MORE = `${estgAcquisitionRelated.norm}, für We
 export const ACQUISITION_SUM_MORE = `${estgAcquisitionRelated.norm}, für Werbungskosten nach § 9 Abs. 5 Satz 2 EStG; BMF-Schreiben vom 26.01.2026, IV C 1 - S 2253/00082/001/064, Rn. 54 und 60 bis 68. Mit zählen Entnahmen aus der Erhaltungsrücklage (BFH, Urteil vom 14.01.2025, IX R 19/24); nicht mit zählen Erweiterungen, Erhaltungsarbeiten, die jährlich üblicherweise anfallen (Rn. 60), und die Beseitigung eines Substanzschadens, der nachweislich ${SUBSTANCE_DAMAGE_CONDITION} (Rn. 61); ${TENANT_USE_NOT_CULPABLE} Erstattungen Dritter mindern die Summe (Rn. 67).`
 // Die Überschrift des Hinweises.
 export const ACQUISITION_RELATED_TITLE = `die ${ACQUISITION_LIMITS.percent}-%-Grenze prüfen`
+
+// Umsatzsteuer (#316, S1-6c, Spezifikation 0.3 Nr. 1): Bis Stufe 2 trennt die Steuerseite die vereinnahmte Umsatzsteuer
+// nicht von den Mieten ab. Der Satz nennt sie je Mieter mit Betrag; eine Zeile der Anlage V nennt er nicht, solange die
+// Zuordnung nicht am Vordruck des Jahres geprüft ist. `null` ohne Umsatzsteuer.
+export function vatNotYetText(report: Pick<TaxReport, 'year' | 'vatNotYet'>): string | null {
+  const list = report.vatNotYet ?? []
+  if (list.length === 0) return null
+  const total = list.reduce((a, v) => a + v.vatCents, 0)
+  const who = list.length === 1
+    ? `Die Mieten von ${list[0]?.tenantName ?? ''} enthalten ${fmtEuro(total)}`
+    : `Die Mieten von ${andList(list.map((v) => `${v.tenantName} (${fmtEuro(v.vatCents)})`))} enthalten zusammen ${fmtEuro(total)}`
+  return `${who} Umsatzsteuer (vereinnahmt ${report.year}). Vereinnahmte Umsatzsteuer zählt zu den Einnahmen der Anlage V und steht in den Mieten oben noch mit darin; Mietfuchs trennt sie dort ab dem nächsten Release. Die Übersicht ersetzt keine Steuerberatung.`
+}

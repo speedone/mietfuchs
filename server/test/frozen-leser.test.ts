@@ -103,7 +103,26 @@ function exportSha256(stand: unknown): string | null {
   const body = frozenExportable(stand)
   if (body === null) return null
   const json = settlementExportJson({ ...body, ...EXPORT_FRAME, period: { ...EXPORT_FRAME.period, key: periodKey(EXPORT_FRAME.period.key) } }, { id: 'objekt', name: 'Objekt' })
-  return createHash('sha256').update(JSON.stringify(json)).digest('hex')
+  return createHash('sha256').update(JSON.stringify(asVersion1(json))).digest('hex')
+}
+
+// Fassung 2 des JSON-Exports (#316, S1-6c) hängt `charge`, `invoice` (und `prepaymentBasis`) je Mieter und `inputVatCents` je
+// Zeile an; aus einem Stand ohne Umsatzsteuer folgen sie aus den Feldern der Fassung 1 (`chargeOf`, vat-exporte.test.ts).
+// Gemessen wird hier der Leser, nicht die Fassung: Der Hash läuft über die Gestalt der Fassung 1, damit jeder Wert, den
+// der Export schon vorher aus dem Stand las, gleich bleiben muss. Steht ein Feld der Umsatzsteuer doch mit einem Wert
+// außer dem abgeleiteten in einem veröffentlichten Stand, bleibt es stehen und der Hash weicht ab.
+function asVersion1(json: ReturnType<typeof settlementExportJson>): unknown {
+  const v1Row = ({ inputVatCents, ...r }: ReturnType<typeof settlementExportJson>['landlord']['rows'][number]) => (inputVatCents === null ? r : { ...r, inputVatCents })
+  return {
+    ...json,
+    version: 1,
+    landlord: { ...json.landlord, rows: json.landlord.rows.map(v1Row) },
+    statements: json.statements.map(({ charge, invoice, prepaymentBasis, ...st }) => ({
+      ...st,
+      ...(invoice !== null || prepaymentBasis !== undefined || charge.outputVatCents !== 0 || charge.costsCents !== st.totalShareCents ? { charge, invoice, prepaymentBasis } : {}),
+      rows: st.rows.map(v1Row),
+    })),
+  }
 }
 
 // Teilauszüge, die keine Fixture füllt, mit Grund (K4 der Durchsicht von #759). Ein Teil ist ein Feld des Ergebnisses
