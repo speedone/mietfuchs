@@ -8,19 +8,23 @@ import type { Tenancy } from '../types'
 import { monthLabel } from '../monthText'
 import { useSaving } from '../useSaving'
 import { convertPreview } from '../vatConvert'
+import type { ConvertContext } from '../../../shared/vatConvert.ts'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { NoticeBox } from './Notice'
 import Table from './Table'
 import { useToast } from './feedback'
 
-export default function VatConvertDrawer({ tenancy, propertyId, onClose, onSaved }: {
+export default function VatConvertDrawer({ tenancy, context, propertyId, onClose, onSaved }: {
   tenancy: Tenancy
+  // Wo die Option gilt (Art der Einheit, Status, Antwort je Jahr), wie in der Route (`conversionContext`).
+  context: ConvertContext
   propertyId: string | null
   onClose: () => void
   onSaved: () => Promise<void>
 }) {
-  const preview = convertPreview(tenancy)
+  const found = convertPreview(tenancy, context)
+  const preview = found === null || 'refused' in found ? null : found
   const errors = useFormError()
   const saving = useSaving()
   const toast = useToast()
@@ -40,7 +44,12 @@ export default function VatConvertDrawer({ tenancy, propertyId, onClose, onSaved
     <Drawer open title="Beträge auf netto umstellen" subtitle={tenancy.tenantName} width={640} onClose={onClose} onSubmit={() => void save()}
       value={tenancy.id} busy={saving.busy} errors={errors}
       actions={preview === null ? undefined : <button className="btn" onClick={() => void save()}>Speichern</button>}>
-      {preview === null ? <p>Bei diesem Mietverhältnis ist nichts umzustellen.</p> : (
+      {found !== null && 'refused' in found ? (
+        <>
+          <p>Umstellen lässt sich hier nichts: In keinem Monat dieser Stufe berechnet Mietfuchs Umsatzsteuer.</p>
+          <ul>{found.skipped.map((r) => <li key={r.from}>{r.text}</li>)}</ul>
+        </>
+      ) : preview === null ? <p>Bei diesem Mietverhältnis ist nichts umzustellen.</p> : (
         <>
           <p>
             Laut Ihren Angaben kommt die Umsatzsteuer ab {monthLabel(preview.from)} zur Miete hinzu, die Beträge sind aber noch
@@ -65,6 +74,11 @@ export default function VatConvertDrawer({ tenancy, propertyId, onClose, onSaved
               ))}
             </tbody>
           </Table>
+          {preview.skipped.length > 0 && (
+            <NoticeBox level="info" title="Nicht umgestellt">
+              <ul>{preview.skipped.map((r) => <li key={r.from}>{r.text}</li>)}</ul>
+            </NoticeBox>
+          )}
           {preview.offText !== null && <NoticeBox level="warning" title="Rundung geht nicht auf">{preview.offText}</NoticeBox>}
         </>
       )}

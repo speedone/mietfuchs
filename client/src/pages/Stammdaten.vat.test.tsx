@@ -4,7 +4,7 @@
 // beim Kleinunternehmer fragt die Seite nach und schickt danach `waiveSmallBusiness`.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import type { Tenancy, Unit } from '../types'
+import type { Settings, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
@@ -53,12 +53,15 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function page(tenancies: Tenancy[]) {
+// Regelbesteuert seit 2020: Die Option gilt in jedem Monat (der Umstieg stellt nur solche Monate um).
+const REGULAR: Settings = { houseName: '', address: '', landlordName: '', iban: '', paymentDeadlineDays: 30, ollamaUrl: '', ollamaModel: '', vatStatus: [{ from: '2020-01-01', status: 'regular' }] }
+
+function page(tenancies: Tenancy[], settings: Settings | null = null) {
   render(
     <PeriodProvider>
       <PropertyProvider>
         <UIProvider>
-          <Stammdaten units={[FLAT, SHOP]} tenancies={tenancies} settings={null} reload={async () => {}} />
+          <Stammdaten units={[FLAT, SHOP]} tenancies={tenancies} settings={settings} reload={async () => {}} />
         </UIProvider>
       </PropertyProvider>
     </PeriodProvider>,
@@ -111,7 +114,7 @@ test('S1-4.4: „kommt hinzu“ mit brutto erfassten Beträgen bietet den Umstie
     ...base('t3', 'u2'), baseRents: [{ from: '2026-01', monthlyCents: 238000 }],
     vat: [{ from: '2026-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'gross', optedAreaM2: null, endReason: null, consentOn: null }],
   }
-  page([gross, OPTED])
+  page([gross, OPTED], REGULAR)
   // Nur am Mietverhältnis mit brutto erfassten Beträgen.
   const open = await screen.findAllByRole('button', { name: /Beträge auf netto umstellen/ }, SLOW)
   expect(open).toHaveLength(1)
@@ -126,4 +129,18 @@ test('S1-4.4: „kommt hinzu“ mit brutto erfassten Beträgen bietet den Umstie
   expect(sent[0]?.url).toBe('/api/tenancies/t3/vat-convert')
   expect(sent[0]?.method).toBe('PUT')
   expect(sent[0]?.body).toEqual({ from: '2026-01' })
+})
+
+test('Durchsicht S1-4: ohne Status zur Umsatzsteuer ist nichts umzustellen, das Fenster nennt den Grund', async () => {
+  const gross: Tenancy = {
+    ...base('t3', 'u2'), baseRents: [{ from: '2026-01', monthlyCents: 238000 }],
+    vat: [{ from: '2026-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'gross', optedAreaM2: null, endReason: null, consentOn: null }],
+  }
+  page([gross])
+  const [open] = await screen.findAllByRole('button', { name: /Beträge auf netto umstellen/ }, SLOW)
+  fireEvent.click(open ?? document.body)
+  const drawer = await screen.findByRole('dialog', undefined, SLOW)
+  expect(drawer.textContent).toContain('Umstellen lässt sich hier nichts')
+  expect(drawer.textContent).toContain('Ab Januar 2026: Für diese Monate ist bei Ihnen kein Status zur Umsatzsteuer eingetragen.')
+  expect(within(drawer).queryByRole('button', { name: /^Speichern$/ })).toBeNull()
 })

@@ -36,7 +36,7 @@ import DepositDrawer from '../components/DepositDrawer'
 import TenancyFileDrawer from '../components/TenancyFileDrawer'
 import RentIncreaseDrawer, { type RentIncreaseKept } from '../components/RentIncreaseDrawer'
 import VatConvertDrawer from '../components/VatConvertDrawer'
-import { pendingConversion } from '../../../shared/vatConvert.ts'
+import { conversionContext, pendingConversion } from '../../../shared/vatConvert.ts'
 import type { RentTenancyField } from '../rentIncreaseForm'
 import { depositState } from '../../../shared/deposit.ts'
 import { depositStateText, depositStatusLabel } from '../depositForm'
@@ -702,6 +702,13 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   const fileTenancy = fileFor === null ? undefined : tenancies.find((t) => t.id === fileFor)
   const rentIncreaseTenancy = rentIncreaseFor === null ? undefined : tenancies.find((t) => t.id === rentIncreaseFor)
   const vatConvertTenancy = vatConvertFor === null ? undefined : tenancies.find((t) => t.id === vatConvertFor)
+  // Wo die Option gilt, wie in der Route: Art der Einheit, Status des Objekts mit eigenen Angaben, sonst der Einstellungen.
+  const vatConvertContext = (t: Tenancy) => {
+    const unit = units.find((u) => u.id === t.unitId)
+    const parent = unit?.parentUnitId ? units.find((u) => u.id === unit.parentUnitId) : undefined
+    const home = properties.find((p) => p.id === unit?.propertyId)
+    return conversionContext(t, unit, parent, home?.ownVatEntity === true ? home.vatStatus : settings?.vatStatus)
+  }
 
   // Eine Zeile der Tabelle der Mietverhältnisse, für laufende und frühere gleich.
   const tenancyRow = (t: Tenancy) => (
@@ -1563,7 +1570,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
       )}
 
       {vatConvertTenancy && (
-        <VatConvertDrawer key={vatConvertTenancy.id} tenancy={vatConvertTenancy} propertyId={propertyId ?? null} onClose={() => setVatConvertFor(null)} onSaved={reload} />
+        <VatConvertDrawer key={vatConvertTenancy.id} tenancy={vatConvertTenancy} context={vatConvertContext(vatConvertTenancy)} propertyId={propertyId ?? null} onClose={() => setVatConvertFor(null)} onSaved={reload} />
       )}
 
       {rentIncreaseTenancy && (

@@ -9,10 +9,11 @@
 // nur Stufen, die in der Zeit der Option gelten: Gilt eine Stufe schon vor dem Monat, entsteht im Monat eine neue Stufe
 // mit dem Nettobetrag; endet die Option (eine spätere Stufe der Steuerstaffel), gilt ab dann wieder der alte Betrag.
 // Monate davor bleiben, wie sie sind, abgeschlossene Abrechnungen sind ohnehin eingefroren.
-import type { RentEntry, PrepaymentEntry, Tenancy, TenancyVatStep } from './types.ts'
+import type { LandlordVatStep, MonthVat, RentEntry, PrepaymentEntry, Tenancy, TenancyVatStep, VatFallback } from './types.ts'
 import { coversDate, valueAt } from './law/register.ts'
 import { ustgStandardRate } from './law/ustg.ts'
-import { vatStepAt } from './vat.ts'
+import { landlordStatusAt, vatStepAt, vatTreatmentAt } from './vat.ts'
+import { kindAt, kindChangesOf, type KindUnit } from './unitKind.ts'
 
 export type ConvertedStep = { from: string; grossCents: number; netCents: number; vatCents: number; offCents: number }
 
@@ -73,26 +74,115 @@ export function pendingConversion(t: Pick<Tenancy, 'vat'>): TenancyVatStep | nul
   return [...(t.vat ?? [])].sort((a, b) => (a.from < b.from ? -1 : 1)).find((s) => s.treatment === 'opted' && s.onTop === 'yes' && s.amountsBasis === 'gross') ?? null
 }
 
-export type ConvertPlan = { from: string; until: string | null; rows: (ConvertedStep & { component: ConvertComponent })[]; patch: Partial<Schedules> & { vat: TenancyVatStep[] } }
+// Umgestellt wird nur, wo die Option im Monat gilt (Durchsicht S1-4): `vatTreatmentAt` mit der Art der Einheit, dem
+// Status des Vermieters und der Antwort des Jahres. Ein Monat ohne Umsatzsteuer (Status fehlt, Kleinunternehmer, keine
+// Gewerbeeinheit, Antwort „Nein oder weiß nicht“) behält seine Beträge; die Vorschau nennt ihn mit Grund (`skipped`).
+// Umgestellt wird der erste zusammenhängende Abschnitt mit Umsatzsteuer; die Steuerstufe wird an seinen Grenzen geteilt,
+// danach steht wieder eine Stufe mit brutto erfassten Beträgen, die sich später eigens umstellen lässt.
+export type ConvertContext = {
+  treatmentAt: (month: string) => MonthVat
+  // Ab diesem Monat ändert sich die Behandlung nicht mehr (letzte Stufe, letzter Status, letzte Antwort, letzter Umbau).
+  horizon: string
+}
+export type SkippedRange = { from: string; until: string | null; reason: VatFallback | 'separate' | null }
+export type ConvertPlan = {
+  from: string; until: string | null; rows: (ConvertedStep & { component: ConvertComponent })[]; skipped: SkippedRange[]
+  patch: Partial<Schedules> & { vat: TenancyVatStep[] }
+}
+export type ConvertRefusal = { refused: true; skipped: SkippedRange[] }
 
-// Vorschau und Schreibrumpf des Umstiegs ab der Steuerstufe `from`. `null`: Diese Stufe ist nicht umzustellen.
-export function planConversion(t: ConvertTenancy, from: string, rateAt: (month: string) => number = standardRateAt): ConvertPlan | null {
+const nextMonth = (month: string): string => {
+  const y = Number(month.slice(0, 4))
+  const m = Number(month.slice(5, 7))
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
+}
+
+// Die Behandlung je Monat für ein Mietverhältnis: Art der Einheit am Ersten (auch über die Wohnung eines Zimmers) und der
+// Status, der für das Objekt gilt (`ownVatEntity` am Objekt, sonst die Einstellungen), wie im Schnappschuss.
+export function conversionContext(
+  t: Pick<Tenancy, 'vat' | 'vatConfirmations'>, unit: KindUnit | undefined, parent: KindUnit | undefined, statusSteps: readonly LandlordVatStep[] | undefined,
+): ConvertContext {
+  const changes = [
+    ...(t.vat ?? []).map((s) => s.from),
+    ...(statusSteps ?? []).map((s) => s.from.slice(0, 7)),
+    ...(t.vatConfirmations ?? []).flatMap((c) => [`${c.year}-01`, `${c.year + 1}-01`]),
+    ...[unit, parent].flatMap((u) => (u === undefined ? [] : kindChangesOf(u).map((c) => nextMonth(c.from.slice(0, 7))))),
+  ].sort()
+  return {
+    treatmentAt: (month) => vatTreatmentAt(t, unit ? kindAt(unit, `${month}-01`, parent) : null, landlordStatusAt(statusSteps, `${month}-01`), month),
+    horizon: changes.at(-1) ?? '0000-01',
+  }
+}
+
+// Monate gleicher Art zusammengefasst: [Beginn, Ende) mit dem Grund, warum dort nicht umgestellt wird. Ein Monat mit
+// Umsatzsteuer nach einer Lücke heißt `separate`: Er wird in einem eigenen Schritt umgestellt.
+function rangesOf(months: readonly MonthVat[], end: string | null): SkippedRange[] {
+  const out: SkippedRange[] = []
+  for (const m of months) {
+    const reason = m.taxable ? 'separate' : m.fallback
+    const last = out.at(-1)
+    if (last !== undefined && last.reason === reason) continue
+    if (last !== undefined) last.until = m.month
+    out.push({ from: m.month, until: null, reason })
+  }
+  const last = out.at(-1)
+  if (last !== undefined) last.until = end
+  return out
+}
+
+// Vorschau und Schreibrumpf des Umstiegs ab der Steuerstufe `from`. `null`: Diese Stufe ist nicht umzustellen;
+// `refused`: In keinem ihrer Monate gilt die Option.
+export function planConversion(t: ConvertTenancy, from: string, ctx: ConvertContext, rateAt: (month: string) => number = standardRateAt): ConvertPlan | ConvertRefusal | null {
   const steps = [...(t.vat ?? [])].sort((a, b) => (a.from < b.from ? -1 : 1))
   const index = steps.findIndex((s) => s.from === from)
   const step = steps[index]
   if (step === undefined || step.treatment !== 'opted' || step.onTop !== 'yes' || step.amountsBasis !== 'gross') return null
-  const until = steps[index + 1]?.from ?? null
+  const stepUntil = steps[index + 1]?.from ?? null
+  // Die Monate der Stufe bis zum Horizont; danach ändert sich nichts mehr.
+  const months: MonthVat[] = []
+  for (let m = from; stepUntil === null ? m <= (ctx.horizon > from ? ctx.horizon : from) : m < stepUntil; m = nextMonth(m)) months.push(ctx.treatmentAt(m))
+  const start = months.findIndex((m) => m.taxable)
+  if (start < 0) return { refused: true, skipped: rangesOf(months, stepUntil) }
+  const stopIndex = months.findIndex((m, i) => i > start && !m.taxable)
+  const begin = months[start]?.month ?? from
+  const until = stopIndex < 0 ? stepUntil : months[stopIndex]?.month ?? stepUntil
+  const skipped = [
+    ...rangesOf(months.slice(0, start), begin),
+    ...(stopIndex < 0 ? [] : rangesOf(months.slice(stopIndex), stepUntil)),
+  ]
+  const vat = steps.flatMap((s, i): TenancyVatStep[] => {
+    if (i !== index) return [s]
+    return [
+      ...(begin > from ? [s] : []),
+      { ...s, from: begin, amountsBasis: 'net' },
+      ...(until !== null && until !== stepUntil ? [{ ...s, from: until }] : []),
+    ]
+  })
   const rows: ConvertPlan['rows'] = []
-  const patch: ConvertPlan['patch'] = { vat: steps.map((s, i) => (i === index ? { ...s, amountsBasis: 'net' } : s)) }
+  const patch: ConvertPlan['patch'] = { vat }
   for (const component of CONVERT_COMPONENTS) {
     const list = t[component]
     if (list === undefined || list.length === 0) continue
-    rows.push(...convertSteps(list, from, rateAt, until).map((r) => ({ ...r, component })))
+    rows.push(...convertSteps(list, begin, rateAt, until).map((r) => ({ ...r, component })))
     // Die Kaltmiete trägt die Art ihrer Stufe (#191) mit; ein Typ je Liste, sonst verlöre der Übersetzer ihn.
-    if (component === 'baseRents') patch.baseRents = convertSchedule(t.baseRents, from, rateAt, until)
-    else patch[component] = convertSchedule(list, from, rateAt, until)
+    if (component === 'baseRents') patch.baseRents = convertSchedule(t.baseRents, begin, rateAt, until)
+    else patch[component] = convertSchedule(list, begin, rateAt, until)
   }
-  return { from, until, rows, patch }
+  return { from: begin, until, rows, skipped, patch }
+}
+
+// Warum in einem Abschnitt nichts umgestellt wird; für die Vorschau und die Antwort 409.
+export function skippedReason(reason: SkippedRange['reason']): string {
+  switch (reason) {
+    case 'status-missing': return 'für diese Monate ist bei Ihnen kein Status zur Umsatzsteuer eingetragen'
+    case 'option-small-business': return 'Sie sind in diesen Monaten als Kleinunternehmer eingetragen (§ 19 UStG)'
+    case 'option-on-home': return 'die Einheit ist in diesen Monaten nicht als Gewerbe eingetragen'
+    case 'option-refused': return 'der Mieter nutzt die Räume in diesem Jahr laut Ihrer Antwort nicht nur für Umsätze mit Vorsteuerabzug (§ 9 Abs. 2 UStG)'
+    case 'option-partial': return 'eine Option nur für einen Teil der Räume rechnet Mietfuchs noch nicht'
+    case 'before-register': return 'für Monate vor 2007 kennt Mietfuchs keinen Steuersatz'
+    case 'separate': return 'nach einer Lücke stellen Sie diese Monate in einem eigenen Schritt um'
+    case null: return 'in diesen Monaten fällt keine Umsatzsteuer an'
+  }
 }
 
 // ---------- Netto nur aus dem Umstieg (Durchsicht S1-4) ----------

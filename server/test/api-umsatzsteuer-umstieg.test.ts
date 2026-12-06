@@ -174,3 +174,40 @@ test('Umstieg der Staffeln lässt Salden des Mietkontos gleich', { todo: 'wird m
     s.stop()
   }
 })
+
+// Durchsicht S1-4: Umgestellt wird nur, wo die Option im Monat gilt (`vatTreatmentAt`). Die Vorschau nennt die übrigen
+// Monate mit Grund; gilt sie in keinem Monat der Stufe, antwortet der Server 409 mit Satz.
+test('Umstieg: Antwort „Nein“ für 2027 stellt 2027 nicht um', async () => {
+  const s = await startServer()
+  try {
+    const t = await shop(s, [step('2026-07')])
+    await s.api(`/api/tenancies/${t.id}`, { method: 'PUT', body: JSON.stringify({ vatConfirmations: [{ year: 2027, answer: 'no', confirmedOn: '2027-01-05' }] }) })
+    const preview = await s.api<{ from: string; until: string | null; skipped: { from: string; until: string | null; reason: string }[] }>(`/api/tenancies/${t.id}/vat-convert?from=2026-07`)
+    assert.deepEqual([preview.from, preview.until, preview.skipped], ['2026-07', '2027-01', [{ from: '2027-01', until: null, reason: 'option-refused' }]])
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${t.id}/vat-convert`, { from: '2026-07' })).status, 200)
+    const after = await tenancyOf(s, t.id)
+    assert.deepEqual(after.baseRents.map((r) => [r.from, r.monthlyCents]), [['2026-01', 238000], ['2026-07', 200000], ['2027-01', 238000]])
+    assert.deepEqual(after.vat?.map((v) => [v.from, v.treatment, v.amountsBasis]), [['2026-07', 'opted', 'net'], ['2027-01', 'opted', 'gross']])
+  } finally {
+    s.stop()
+  }
+})
+
+test('Umstieg: Einheit ohne Art, nichts umstellbar: 409 mit Grund, nichts geschrieben', async () => {
+  const s = await startServer()
+  try {
+    const unit = await post<Unit>(s, '/api/units', { name: 'Raum', areaM2: 30, participates: true })
+    const t = await post<Tenancy>(s, '/api/tenancies', {
+      unitId: unit.id, tenantName: 'Atelier', persons: 1, start: '2026-01-01', end: null,
+      prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2026-01', monthlyCents: 119000 }], vat: [step('2026-01')],
+    })
+    for (const method of ['GET', 'PUT'] as const) {
+      const res = method === 'GET' ? await send(s, 'GET', `/api/tenancies/${t.id}/vat-convert?from=2026-01`) : await send(s, 'PUT', `/api/tenancies/${t.id}/vat-convert`, { from: '2026-01' })
+      assert.equal(res.status, 409, method)
+      assert.match(String((await res.json() as { error?: string }).error), /nicht als Gewerbe eingetragen/)
+    }
+    assert.deepEqual((await tenancyOf(s, t.id)).baseRents.map((r) => r.monthlyCents), [119000])
+  } finally {
+    s.stop()
+  }
+})

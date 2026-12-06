@@ -5,7 +5,7 @@ import type { Tenancy } from './types'
 import { fmtEuro } from './api'
 import { monthLabel } from './monthText'
 import { andList } from '../../shared/wording.ts'
-import { type ConvertComponent, type ConvertTenancy, convertSteps, pendingConversion, planConversion } from '../../shared/vatConvert.ts'
+import { type ConvertComponent, type ConvertContext, type ConvertTenancy, type SkippedRange, convertSteps, pendingConversion, planConversion, skippedReason } from '../../shared/vatConvert.ts'
 import { todayIso } from './readingSheet'
 
 export { convertSteps }
@@ -19,17 +19,37 @@ export const CONVERT_LABELS: Record<ConvertComponent, string> = {
 }
 
 export type PreviewRow = { label: string; from: string; grossCents: number; netCents: number; vatCents: number; offCents: number }
-export type ConvertPreview = { from: string; until: string | null; rows: PreviewRow[]; offCents: number; offText: string | null }
+// Monate, die nicht umgestellt werden, mit Grund (Durchsicht S1-4): `text` ist ein ganzer Satz.
+export type SkippedRow = { from: string; until: string | null; text: string }
+export type ConvertPreview = { from: string; until: string | null; rows: PreviewRow[]; offCents: number; offText: string | null; skipped: SkippedRow[] }
+export type ConvertNothing = { refused: true; skipped: SkippedRow[] }
 
-// Die Vorschau zur ersten Stufe der Steuerstaffel, deren Beträge noch brutto erfasst sind; `null`: nichts umzustellen.
-export function convertPreview(t: ConvertTenancy): ConvertPreview | null {
+const previousMonth = (month: string): string => {
+  const y = Number(month.slice(0, 4))
+  const m = Number(month.slice(5, 7))
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
+}
+const rangeLabel = (r: Pick<SkippedRange, 'from' | 'until'>): string => {
+  if (r.until === null) return `Ab ${monthLabel(r.from)}`
+  const last = previousMonth(r.until)
+  return last === r.from ? monthLabel(r.from) : `${monthLabel(r.from)} bis ${monthLabel(last)}`
+}
+const skippedRow = (r: SkippedRange): SkippedRow => {
+  const reason = skippedReason(r.reason)
+  return { from: r.from, until: r.until, text: `${rangeLabel(r)}: ${reason.charAt(0).toUpperCase()}${reason.slice(1)}.` }
+}
+
+// Die Vorschau zur ersten Stufe der Steuerstaffel, deren Beträge noch brutto erfasst sind; `null`: nichts umzustellen;
+// `refused`: In keinem Monat der Stufe gilt die Option (Gründe in `skipped`). `ctx` wie im Server (`conversionContext`).
+export function convertPreview(t: ConvertTenancy, ctx: ConvertContext): ConvertPreview | ConvertNothing | null {
   const pending = pendingConversion(t)
   if (pending === null) return null
-  const plan = planConversion(t, pending.from)
+  const plan = planConversion(t, pending.from, ctx)
   if (plan === null) return null
+  if ('refused' in plan) return { refused: true, skipped: plan.skipped.map(skippedRow) }
   const rows = plan.rows.map(({ component, ...r }) => ({ ...r, label: CONVERT_LABELS[component] }))
   const offCents = rows.reduce((s, r) => s + r.offCents, 0)
-  return { from: plan.from, until: plan.until, rows, offCents, offText: offTextOf(rows) }
+  return { from: plan.from, until: plan.until, rows, offCents, offText: offTextOf(rows), skipped: plan.skipped.map(skippedRow) }
 }
 
 // Geht die Rundung nicht auf, ändert sich der Betrag, den der Mieter zahlt; das nennt die Vorschau mit Betrag.

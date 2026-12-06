@@ -67,7 +67,7 @@ import { changeoverWithoutDatabase, replaceFile, runChangeover, type ChangeoverR
 import { acknowledgeNotice, clearNotice, NOTICE_NAME, noticeKey, readNotice, recordNotice, type MigrationNotice } from './db/migrationNotice.ts'
 import { connect, loadMigrations, type Database, type Executor } from './db/client.ts'
 import { databaseProblem } from './db/errors.ts'
-import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
+import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { saveTakenStep, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter } from './db/letters.ts'
 import { adjustedCents, adjustFromFor, adjustmentDefault, DEFAULT_LETTER_TEXTS, isMonthKey, lettersOf, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
@@ -111,7 +111,7 @@ import { raiseSerialCounter, serialFloor } from './db/serials.ts'
 import { planArchiveZip, viewOf, type ArchiveView } from './archiveZip.ts'
 import type { ArchiveInput } from '../../shared/archiveTree.ts'
 import { readLandlordVatSteps, readTaxIdentifier, VAT_CONVERSION, VatDataError } from './db/vatData.ts'
-import { planConversion, type ConvertPlan } from '../../shared/vatConvert.ts'
+import { conversionContext, planConversion, skippedReason, type ConvertPlan } from '../../shared/vatConvert.ts'
 import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
 import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
@@ -1111,14 +1111,23 @@ async function conversionOf(db: Database, req: Request, id: string, month: unkno
   await requireInProperty(db, req, 'tenancies', id)
   const tenancy = await findEntity(db, 'tenancies', id)
   if (!tenancy || !('tenantName' in tenancy)) return undefined
-  const plan = planConversion(tenancy, from)
+  const units = await readUnits(db)
+  const unit = units.find((u) => u.id === tenancy.unitId)
+  const parent = unit?.parentUnitId ? units.find((u) => u.id === unit.parentUnitId) : undefined
+  const property = unit === undefined ? undefined : (await readProperties(db)).find((p) => p.id === unit.propertyId)
+  const statusSteps = property?.ownVatEntity === true ? property.vatStatus : await readLandlordVatStatus(db)
+  const plan = planConversion(tenancy, from, conversionContext(tenancy, unit, parent, statusSteps))
   if (plan === null) throw new RouteProblem(409, NOTHING_TO_CONVERT)
+  if ('refused' in plan) {
+    const reasons = [...new Set(plan.skipped.map((r) => skippedReason(r.reason)))].join('; ')
+    throw new RouteProblem(409, `Ab diesem Monat ist nichts umzustellen: In keinem Monat dieser Stufe berechnet Mietfuchs Umsatzsteuer, denn ${reasons}. Geändert wurde nichts.`)
+  }
   return { tenancy, plan }
 }
 app.get('/api/tenancies/:id/vat-convert', async (req, res) => {
   const found = await readData(async (db) => conversionOf(db, req, req.params.id, req.query.from))
   if (!found) return res.status(404).json({ error: TENANCY_GONE })
-  res.json({ from: found.plan.from, until: found.plan.until, rows: found.plan.rows })
+  res.json({ from: found.plan.from, until: found.plan.until, rows: found.plan.rows, skipped: found.plan.skipped })
 })
 app.put('/api/tenancies/:id/vat-convert', async (req, res) => {
   const item = await writeData(async (db) => {
