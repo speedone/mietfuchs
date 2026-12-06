@@ -13,7 +13,9 @@ import Field from './Field'
 import { useFormError } from './ErrorSummary'
 import { useSaving } from '../useSaving'
 
-export default function ArchiveDrawer({ property, onClose, onArchived }: { property: Property; onClose: () => void; onArchived: () => void | Promise<void> }) {
+// `onOpenTenancy` (Integrationsdurchsicht 0.22): Ein laufendes Mietverhältnis beim Verkauf öffnet sich zum Eintragen des
+// Mietendes; das Fenster schließt dabei, archiviert wird danach.
+export default function ArchiveDrawer({ property, onClose, onArchived, onOpenTenancy }: { property: Property; onClose: () => void; onArchived: () => void | Promise<void>; onOpenTenancy?: (tenancyId: string) => void }) {
   const [form, setForm] = useState<ArchiveForm>(emptyArchiveForm)
   const [open, setOpen] = useState<ArchiveOpenItem[] | null>(null)
   const [items, setItems] = useState<CostItem[]>([])
@@ -26,7 +28,7 @@ export default function ArchiveDrawer({ property, onClose, onArchived }: { prope
     return () => { alive = false }
   }, [property.id])
   // Was offen bleibt, gemessen am eingegebenen Übergang (Durchsicht: nicht an heute)
-  const checkUrl = archiveCheckUrl(property.id, form.archivedOn)
+  const checkUrl = archiveCheckUrl(property.id, form.archivedOn, form.reason)
   useEffect(() => {
     let alive = true
     api<{ items: ArchiveOpenItem[] }>(checkUrl).then((r) => { if (alive) setOpen(r.items) }, () => { if (alive) setOpen([]) })
@@ -100,7 +102,14 @@ export default function ArchiveDrawer({ property, onClose, onArchived }: { prope
         {open !== null && open.length === 0 && <p className="m-0 muted">Nichts Offenes gefunden.</p>}
         {open !== null && open.length > 0 && (
           <ul className="m-0 grid gap-1 pl-5">
-            {open.map((i) => <li key={`${i.kind}:${i.text}`}>{i.text}{i.norm && <> <small className="muted">({i.norm})</small></>}</li>)}
+            {open.map((i) => (
+              <li key={`${i.kind}:${i.text}`}>
+                {i.text}{i.norm && <> <small className="muted">({i.norm})</small></>}
+                {i.kind === 'tenancy' && i.tenancyId && onOpenTenancy && (
+                  <> <button type="button" className="btn ghost" onClick={() => { if (i.tenancyId) onOpenTenancy(i.tenancyId) }}>Mietverhältnis öffnen</button></>
+                )}
+              </li>
+            ))}
           </ul>
         )}
         {open !== null && open.length > 0 && <p className="m-0 muted">Das Archivieren verhindert nichts davon; die Punkte stehen danach weiter im Cockpit.</p>}

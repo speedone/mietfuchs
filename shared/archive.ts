@@ -78,8 +78,24 @@ export type ArchiveFacts = {
   inboxCount: number
   // offene Posten aus Abrechnungen
   openClaims: readonly { tenancyId: string; tenantName: string; cents: number }[]
+  // Integrationsdurchsicht 0.22 (Geld): der Übergang, an dem die folgenden Punkte gemessen sind
+  transferOn?: string
+  // Mietverhältnisse ohne Ende bis zum Übergang, nur wenn ein anderer eintritt (`passesToAcquirer`)
+  running?: readonly { tenancyId: string; tenantName: string; unitName: string }[]
+  // davon mit Vergütung für Hauswarttätigkeiten im Monat nach dem Übergang (Betrag der Staffel)
+  caretakerFees?: readonly { tenancyId: string; tenantName: string; monthlyCents: number }[]
+  // offene Posten im Mietkonto bis zum Übergang (Entwurf 15): Rückstand und die offenen Monate seines Jahres (`JJJJ-MM`)
+  rentArrears?: readonly { tenancyId: string; tenantName: string; cents: number; months: readonly string[] }[]
 }
-export type ArchiveOpenItem = { kind: 'settlement' | 'deposit' | 'inbox' | 'claim'; text: string; norm: string | null }
+export type ArchiveOpenItem = {
+  kind: 'settlement' | 'deposit' | 'inbox' | 'claim' | 'tenancy' | 'caretaker' | 'rent'
+  text: string
+  norm: string | null
+  // Das Mietverhältnis, das der Punkt nennt (Sprung in der Oberfläche)
+  tenancyId?: string
+}
+
+const monthText = (m: string): string => `${m.slice(5, 7)}/${m.slice(0, 4)}`
 
 export function archiveOpenItems(f: ArchiveFacts): ArchiveOpenItem[] {
   return [
@@ -101,6 +117,26 @@ export function archiveOpenItems(f: ArchiveFacts): ArchiveOpenItem[] {
     ...f.openClaims.map((c): ArchiveOpenItem => ({
       kind: 'claim',
       text: `Offener Posten ${c.tenantName}: ${euro(Math.abs(c.cents))} ${c.cents > 0 ? 'Nachzahlung' : 'Guthaben'} aus einer Abrechnung.`,
+      norm: null,
+    })),
+    ...(f.rentArrears ?? []).map((r): ArchiveOpenItem => ({
+      kind: 'rent',
+      tenancyId: r.tenancyId,
+      text: `Mietkonto ${r.tenantName}: bis zum ${germanDate(f.transferOn ?? '')} sind ${euro(r.cents)} offen${r.months.length > 0 ? ` (${r.months.map(monthText).join(', ')})` : ''}. Was bis zum Wechsel fällig war, fordern Sie selbst ein.`,
+      norm: 'BGH, Urteil vom 03.12.2003, VIII ZR 168/03; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Rn. 13',
+    })),
+    // Das Mietende am Übergang endet die Sollstellung des Veräußerers; ohne läuft sie in Mietfuchs weiter (Entscheidung in
+    // server/src/CLAUDE.md, „Objekte archivieren“). Mietfuchs setzt es nicht selbst.
+    ...(f.running ?? []).map((t): ArchiveOpenItem => ({
+      kind: 'tenancy',
+      tenancyId: t.tenancyId,
+      text: `Mietverhältnis ${t.tenantName} (${t.unitName}) hat kein Ende bis zum ${germanDate(f.transferOn ?? '')}. Ohne Mietende führen Mietkonto und Steuer Miete und Vorauszahlungen auch danach als Ihre, obwohl ab dem Übergang die Nutzungen dem Erwerber gebühren (beim Kauf nach § 446 Satz 2 BGB, sonst laut Ihrem Vertrag). Tragen Sie beim Mietverhältnis als Auszug den ${germanDate(f.transferOn ?? '')} ein; der Mieter zieht dabei nicht aus. Ein Anschreiben, das danach ein Guthaben erstattet, nennt das Mietverhältnis beendet: Passen Sie den Satz an, bevor Sie es versenden.`,
+      norm: '§ 446 Satz 2, § 566 Abs. 1 BGB',
+    })),
+    ...(f.caretakerFees ?? []).map((c): ArchiveOpenItem => ({
+      kind: 'caretaker',
+      tenancyId: c.tenancyId,
+      text: `Hauswart ${c.tenantName}: Ohne Mietende verrechnen Mietkonto und Steuer auch nach dem Übergang ${euro(c.monthlyCents)} im Monat Vergütung mit der Miete, und die Steuer zählt sie als zugeflossene Miete.`,
       norm: null,
     })),
   ]

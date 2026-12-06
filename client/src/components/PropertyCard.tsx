@@ -25,7 +25,8 @@ const PROPERTY_STALE_FIELDS: StaleFields = { name: 'Bezeichnung', address: 'Adre
 // nur „Objekt löschen …“.
 // `focus` (#554): „Hier eintragen“ der Steuer und „Hier beheben“ an Vermieter oder IBAN des Objekts öffnen das Fenster
 // mit dem betroffenen Teil aufgeklappt und dem Fokus in dessen erstem Feld.
-export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
+// `onEditTenancy` (Integrationsdurchsicht 0.22): öffnet ein Mietverhältnis der Stammdaten aus der Rückfrage beim Archivieren.
+export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: FocusProps & { onEditTenancy?: (tenancyId: string) => void } = {}) {
   const { properties, property, reload } = useProperty()
   const toast = useToast()
   const confirm = useConfirm()
@@ -201,6 +202,7 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
       </div>
       {archiveFor === property.id && (
         <ArchiveDrawer property={property} onClose={() => setArchiveFor(null)}
+          {...(onEditTenancy ? { onOpenTenancy: (id: string) => { setArchiveFor(null); onEditTenancy(id) } } : {})}
           onArchived={async () => { setArchiveFor(null); await reload(); toast('Objekt archiviert.') }} />
       )}
       {form && (

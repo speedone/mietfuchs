@@ -1300,7 +1300,21 @@ components/TenancyFileDrawer.tsx (Akte).
     drei; `PUT /api/properties/:id` ändert sie nie. `GET /api/properties/:id/archive-check` (nur lesend): Zeiträume
     ohne versandte Abrechnung, die bis zum Übergang endeten (BGH VIII ZR 168/03; `archivedOn` ist der letzte Tag des
     Veräußerers; vor dem Archivieren `?archivedOn=` aus dem Fenster, sonst heute; aus `upcomingOf`), Kaution je am Übergang laufendem Mietverhältnis, Belege ohne
-    Position, offene Posten. **Harte Regel**: Abrechnung, Mietkonto, Steuer, Schnappschuss und Steuer-ZIP lesen die
+    Position, offene Posten, dazu (Integrationsdurchsicht 0.22, Geld) der Rückstand im Mietkonto zum Übergang (höchstens
+    heute) je Mietverhältnis mit den offenen Monaten seines Jahres (`rentArrearsUntil`, wie `currentArrearsOf`) und bei
+    `passesToAcquirer` (verkauft, übertragen samt Schenkung und Erbe; gespeichert, sonst `?reason=` aus dem Fenster) jedes
+    Mietverhältnis ohne Ende bis zum Übergang (`tenancy`, mit `tenancyId` für „Mietverhältnis öffnen“) und eine Vergütung
+    für Hauswarttätigkeiten im Monat danach (`caretaker`, Betrag der Staffel). **Wie die Sollstellung des Veräußerers
+    endet** (Entscheidung): durch das Mietende, das der Vermieter selbst einträgt, nie durch den Schalter. Für den
+    Veräußerer endet die Stellung als Vermieter mit dem Eigentumswechsel (§ 566 Abs. 1 BGB), im Verhältnis zum Erwerber
+    gebühren die Nutzungen ab dem Übergang ihm (§ 446 Satz 2 BGB beim Kauf). Das Mietende wirkt in Mietkonto (Soll und
+    Hauswart-Verrechnung bis `end`, `caretakerOffsets`), Steuer (Soll, `costModels.tenancies`, damit keine Anlage V im
+    Jahr danach ohne Einnahmen) und Abrechnung (Vermieteranteil danach) richtig. **Nicht von selbst gesetzt** (Weg b der
+    Durchsicht, nicht a): Mietfuchs kennt kein Ende „Vermieterwechsel“, und ein Ende wirkt in Texten wie ein Auszug:
+    `creditMovedOut` druckt „Da Ihr Mietverhältnis beendet ist“, die Kautionsaufstellung „Aufstellung zum Auszug … endete
+    am“, „Demnächst fällig“ „ausgezogen am“, die Seite Abrechnung warnt „Anschrift nach dem Auszug fehlt“. Der Satz der
+    Rückfrage sagt das zum Guthaben; ein eigenes Ende mit Grund wäre ein neues Datenmodell (offen). Geprüft in
+    api-archivieren.test.ts („Verkauft mit laufenden Mietverhältnissen“). **Harte Regel**: Abrechnung, Mietkonto, Steuer, Schnappschuss und Steuer-ZIP lesen die
     Spalten nie (archive-invariant.test.ts, 50 Bestände und Wächter am Quelltext); `upcomingDeadlines` lässt `duty`,
     `dutiesMissingDate`, `custom`, `calibration`, `rentStep`, `rentIncrease` nach dem Übergang weg (`endsWithTransfer`,
     auch in der Kalenderdatei), Fristen der Abrechnung, Einwendung, Kaution und Zustimmung bleiben, die Abrechnungsfrist nur für Zeiträume,
@@ -1975,7 +1989,10 @@ und wahlweise bis Monat, shared/caretaker.ts; Tabelle `tenancy_caretaker_tasks`)
   Durchsicht S1, `caretakerFeeInMonth`, ohne Kaltmiete, Pauschale und Stellplatzmiete wie angegeben), damit Mietkonto, Auszug, Erinnerung, Steuer und Abrechnungsreife
   dieselbe Tilgung lesen. Erst ab dem Beginn der Erfassung (`ledgerStartOf` über die erfassten Zahlungen); ohne erfasste
   Mietzahlung im Objekt gibt es keine, und sie zählt nie für den Beginn der Erfassung (`isRecordedRent`) und nie für
-  `ledgerInUse`. `RentLedgerRow.caretakerOffsetCents`, `RentStatementPayment.caretakerOffset` (Auszug: „verrechnet mit
+  `ledgerInUse`. **Danach läuft sie bis `end` bzw. Dezember, auch über Monate ohne erfasste Zahlung** (Integrationsdurchsicht
+  0.22, geprüft und bewusst so): Die Abrede wirkt je Monat, ob erfasst wird oder nicht, und wer eine Vergütung über dem
+  Soll hat, zahlt nie etwas. An erfasste Zahlungen bindet sie nur der Beginn. Endet das Mietverhältnis für den Vermieter
+  (Verkauf), ist das Mietende der Weg (siehe „Objekte archivieren“). `RentLedgerRow.caretakerOffsetCents`, `RentStatementPayment.caretakerOffset` (Auszug: „verrechnet mit
   der Vergütung für Hauswarttätigkeiten“).
 - **Steuer**: Die verrechnete Vergütung zählt als zugeflossene Miete (Aufrechnung mit fälliger Gegenforderung ist eine
   Leistung, H 11 EStH mit BFH vom 19.04.1977, BStBl II S. 601; für die Verrechnungsabrede bei Miete kein eigenes Urteil

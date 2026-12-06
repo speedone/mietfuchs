@@ -123,3 +123,85 @@ test('Archiviert 30.06.2026, heute 2028: Prüfung nennt nur den beim Übergang a
     s.stop()
   }
 })
+
+// Integrationsdurchsicht 0.22 (Geld, Muss): verkauft mit Übergang 31.12.2025, die Mietverhältnisse laufen ohne Ende
+// weiter (§ 566 Abs. 1 BGB: der Erwerber tritt ein), ab 2026 ist keine Zahlung erfasst, heute 15.09.2026. Ohne Mietende
+// führen Mietkonto und Steuer Miete und Hauswart-Verrechnung weiter; die Rückfrage muss das sagen, mit Betrag der Vergütung
+// und den bis zum Übergang offenen Monaten. Mit Mietende am Übergang verschwinden die gedachte Verrechnung und die Zeile
+// der Anlage V im Jahr danach.
+test('Verkauft mit laufenden Mietverhältnissen: Rückfrage nennt sie, Vergütung und offene Monate; mit Mietende am Übergang keine Miete 2026', async () => {
+  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: '2026-09-15' })
+  try {
+    const [p] = await s.api<Property[]>('/api/properties')
+    if (!p) return assert.fail('kein Objekt')
+    await post<Property>(s, '/api/properties', { name: 'Ahornweg', kind: 'mfh', address: '' })
+    const u1 = await post<Unit>(s, `/api/units?property=${p.id}`, { name: 'EG', areaM2: 60, participates: true })
+    const u2 = await post<Unit>(s, `/api/units?property=${p.id}`, { name: 'OG', areaM2: 60, participates: true })
+    const a = await post<Tenancy>(s, `/api/tenancies?property=${p.id}`, {
+      unitId: u1.id, tenantName: 'Schulz', persons: 1, start: '2024-01-01', end: null, prepaymentOverrides: {},
+      baseRents: [{ from: '2024-01', monthlyCents: 60000 }], prepayments: [{ from: '2024-01', monthlyCents: 5000 }],
+      parking: 'separate', parkingRents: [{ from: '2024-01', monthlyCents: 5000 }],
+    })
+    const b = await post<Tenancy>(s, `/api/tenancies?property=${p.id}`, {
+      unitId: u2.id, tenantName: 'Weber', persons: 1, start: '2024-01-01', end: null, prepaymentOverrides: {},
+      baseRents: [{ from: '2024-01', monthlyCents: 55000 }], prepayments: [{ from: '2024-01', monthlyCents: 5000 }],
+      caretakerFees: [{ from: '2024-01', monthlyCents: 10000 }],
+    })
+    // 2025 voll gezahlt, nur Schulz bleibt den November schuldig
+    for (let m = 1; m <= 12; m++) {
+      const date = `2025-${String(m).padStart(2, '0')}-03`
+      if (m !== 11) await post(s, '/api/payments', { tenancyId: a.id, date, amountCents: 70000, kind: 'rent' })
+      await post(s, '/api/payments', { tenancyId: b.id, date, amountCents: 50000, kind: 'rent' })
+    }
+    // Vor dem Archivieren mit dem Übergang aus dem Fenster
+    const check = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2025-12-31&reason=verkauft`)
+    const of = (kind: string) => check.items.filter((i) => i.kind === kind)
+    const running = of('tenancy')
+    assert.deepEqual(running.map((i) => i.tenancyId).sort(), [a.id, b.id].sort(), JSON.stringify(check.items))
+    for (const i of running) assert.match(i.text, /Mietkonto und Steuer/)
+    assert.match(running.find((i) => i.tenancyId === a.id)?.text ?? '', /Schulz/)
+    const fee = of('caretaker')
+    assert.equal(fee.length, 1, JSON.stringify(check.items))
+    assert.match(fee[0]?.text ?? '', /Weber/)
+    assert.match(fee[0]?.text ?? '', /100,00\s€/)
+    const rent = of('rent')
+    assert.equal(rent.length, 1, JSON.stringify(check.items))
+    assert.match(rent[0]?.text ?? '', /Schulz/)
+    assert.match(rent[0]?.text ?? '', /700,00\s€/)
+    assert.match(rent[0]?.text ?? '', /11\/2025/)
+    // Selbst genutzt: niemand tritt ein, kein Satz zu laufenden Mietverhältnissen
+    const own = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2025-12-31&reason=selbstgenutzt`)
+    assert.ok(!own.items.some((i) => i.kind === 'tenancy' || i.kind === 'caretaker'), JSON.stringify(own.items))
+    // Übertragen (Schenkung, Erbe) wie verkauft
+    const gift = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2025-12-31&reason=uebertragen`)
+    assert.equal(gift.items.filter((i) => i.kind === 'tenancy').length, 2)
+
+    await send(s, 'PUT', `/api/properties/${p.id}/archive`, { archivedOn: '2025-12-31', reason: 'verkauft' })
+    // Ohne Mietende: neun Monate gedachte Verrechnung in der Steuer 2026, das Objekt zählt als Anlage V
+    const before = await s.api<{ income: { paidCents: number } }>(`/api/taxreport/2026?property=${p.id}`)
+    assert.equal(before.income.paidCents, 90000)
+    // Gespeicherter Grund gilt ohne Angabe in der Adresse
+    assert.equal((await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check`)).items.filter((i) => i.kind === 'tenancy').length, 2)
+
+    // Mietende am Übergang: Verrechnung und Soll enden dort, 2026 keine Anlage V
+    for (const t of [a, b]) await s.api(`/api/tenancies/${t.id}?property=${p.id}`, { method: 'PUT', body: JSON.stringify({ end: '2025-12-31' }) })
+    const after = await s.api<{ income: { paidCents: number, sollCents: number } }>(`/api/taxreport/2026?property=${p.id}`)
+    assert.equal(after.income.paidCents, 0)
+    assert.equal(after.income.sollCents, 0)
+    const overview = await s.api<TaxOverview>('/api/tax/overview?year=2026')
+    const row = overview.rows.find((r) => r.propertyId === p.id)
+    if (!row || !row.ok) return assert.fail(JSON.stringify(row))
+    assert.equal(row.hasRental, false)
+    assert.equal(row.number, null)
+    assert.equal(overview.totals.sollCents, 0)
+    // 2025 bleibt Anlage V
+    const y2025 = (await s.api<TaxOverview>('/api/tax/overview?year=2025')).rows.find((r) => r.propertyId === p.id)
+    assert.ok(y2025 && y2025.ok && y2025.hasRental && y2025.number === 1, JSON.stringify(y2025))
+    const done = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check`)
+    assert.ok(!done.items.some((i) => i.kind === 'tenancy' || i.kind === 'caretaker'), JSON.stringify(done.items))
+    // Der Rückstand bis zum Übergang bleibt genannt
+    assert.equal(done.items.filter((i) => i.kind === 'rent').length, 1)
+  } finally {
+    s.stop()
+  }
+})
