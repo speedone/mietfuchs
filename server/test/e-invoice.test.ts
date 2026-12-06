@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { detectEInvoice } from '../src/eInvoice/detect.ts'
 import { readModel } from '../src/eInvoice/read.ts'
 import { checkEInvoice } from '../src/eInvoice/check.ts'
-import { toRawExtraction } from '../src/eInvoice/toRaw.ts'
+import { inputVatFromEInvoice, toRawExtraction } from '../src/eInvoice/toRaw.ts'
 import { readEInvoice, type EInvoiceResult } from '../src/eInvoice/index.ts'
 import { normalizeAmounts } from '../src/invoiceAmounts.ts'
 import { toExtraction } from '../src/extract.ts'
@@ -671,4 +671,28 @@ test('E-Rechnung Eingang: ISO-8859-1 mit Umlauten über den ganzen Eingang', () 
   const r = readOf(readEInvoice(Buffer.from(xml, 'latin1')))
   assert.equal(r.raw.vendor, 'Müller Sanitär')
   assert.equal(positionsOfRaw(r.raw)[0].description, 'Wärmepumpe prüfen')
+})
+
+// Umsatzsteuer (#316, Plan S1-4.3): Die E-Rechnung belegt die enthaltene Steuer der Kostenposition vor, aus der
+// Aufschlüsselung (BG-23) ohne Hochrechnen; je ausgewählter Position anteilig nach deren Netto in ihrer Gruppe.
+test('E-Rechnung belegt die Steuer vor: KoSIT 03.01a (cii), Summe und je Satz', () => {
+  const inv = readModel(fixture('03.01a-INVOICE_uncefact.xml'), 'cii')
+  const all = inputVatFromEInvoice(inv)
+  assert.equal(all.inputVatCents, 10999 + 759)
+  assert.deepEqual(all.inputVatByRate, [
+    { rate: 7, included: false, netCents: 10839, vatCents: 759 },
+    { rate: 19, included: false, netCents: 57889, vatCents: 10999 },
+  ])
+  // Je Teil: zusammen ergeben alle Positionen wieder die ganze Steuer.
+  const ids = inv.lines.map((l) => l.id)
+  const half = ids.slice(0, 5)
+  const a = inputVatFromEInvoice(inv, half)
+  const b = inputVatFromEInvoice(inv, ids.slice(5))
+  assert.equal(a.inputVatCents + b.inputVatCents, all.inputVatCents)
+  assert.equal(a.inputVatByRate.reduce((s, r) => s + r.vatCents, 0), a.inputVatCents)
+})
+
+test('E-Rechnung belegt die Steuer vor: Gutschrift mit Vorzeichen, steuerfreie Gruppe ohne Satz', () => {
+  const credit = invoice({ typeCode: '381', lines: [line(10000, 'Gutschrift', { vat: S7 })], vatGroups: [{ vat: S7, basisCents: 10000, taxCents: 700, exemptionReason: null }, { vat: vat('E', 0), basisCents: 500, taxCents: 0, exemptionReason: 'frei' }] })
+  assert.deepEqual(inputVatFromEInvoice(credit), { inputVatCents: -700, inputVatByRate: [{ rate: 7, included: false, netCents: -10000, vatCents: -700 }] })
 })

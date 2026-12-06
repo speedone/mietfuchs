@@ -77,7 +77,7 @@ import {
   closeHeatingSettlement, findClosedHeatingSettlement, heatingSettlementHistory, reopenHeatingSettlement, separateHeatingSettlements, separateHeatingSettlementsOf, setHeatingSentAt,
 } from './db/heatingSettlements.ts'
 import {
-  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
+  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit, setCostItemsInputVat, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
   findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
   TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, type CollectionName,
 } from './db/repository.ts'
@@ -828,6 +828,20 @@ async function periodOf(db: Database, req: Request, propertyId: string): Promise
 // Eine kalte Rechnung über zwei Abrechnungszeiträume (#208, Entwurf 3.4): erst die Vorschau mit
 // den Beträgen je Zeitraum, dann das Speichern aller Teile in einer Transaktion. Begründung in
 // serviceSplit.ts und db/repository.ts.
+// Umsatzsteuer nachtragen (#316, Plan S1-4.3): enthaltene Steuer vieler Positionen in einem Schritt, eine Gruppe im Verlauf.
+// PUT statt PATCH wie im Plan: Alle schreibenden Routen sind POST, PUT oder DELETE, und darauf verlassen sich die Wächter
+// des Verlaufs (journal-routes.test.ts).
+app.put('/api/cost-items/input-vat', async (req, res) => {
+  res.json(await writeData(async (db) => {
+    const body = bodyObject(req)
+    const rows = Array.isArray(body.items) ? body.items : []
+    for (const row of rows) {
+      const id = typeof row === 'object' && row !== null ? Reflect.get(row, 'id') : undefined
+      if (typeof id === 'string') await requireInProperty(db, req, 'costItems', id)
+    }
+    return setCostItemsInputVat(db, body)
+  }))
+})
 app.post('/api/costItems/split/preview', async (req, res) => {
   res.json(await readData(async (db) => ({ parts: await previewCostItemSplit(db, await propertyOf(db, req, true), bodyObject(req), null) })))
 })

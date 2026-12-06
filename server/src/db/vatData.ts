@@ -16,9 +16,9 @@ import { compareText } from '../apportion.ts'
 // Eine Ablehnung beim Speichern einer Angabe zur Umsatzsteuer. `details` trägt bei einer Rückfrage (409) die Liste,
 // die die Oberfläche zeigt (E6: Statuswechsel, der Mietverhältnisse mit Umsatzsteuer berührt).
 export class VatDataError extends Error {
-  status: 400 | 409
+  status: 400 | 404 | 409
   details: Record<string, unknown> | undefined
-  constructor(status: 400 | 409, message: string, details?: Record<string, unknown>) {
+  constructor(status: 400 | 404 | 409, message: string, details?: Record<string, unknown>) {
     super(message)
     this.status = status
     this.details = details

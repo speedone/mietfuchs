@@ -70,7 +70,7 @@ import { IBAN_LABELS } from '../../../shared/iban.ts'
 import { lastPerFrom, straightenPersonHistory } from '../schedule.ts'
 import { compareText } from '../apportion.ts'
 import { openingTakenOverIn } from '../fuelStock.ts'
-import { isSplitPart, splitByService } from '../serviceSplit.ts'
+import { isSplitPart, splitByService, splitInputVatParts, type InputVatPart } from '../serviceSplit.ts'
 import { splitBlocker } from '../../../shared/splitPart.ts'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
 import { recordMark } from '../../../shared/recordMark.ts'
@@ -3772,6 +3772,34 @@ export async function updateEntity(db: Database, coll: CollectionName, id: strin
   return (await findEntity(db, coll, id)) ?? null
 }
 
+// ---------- Umsatzsteuer nachtragen (#316, Plan S1-4.3, Stelle 68) ----------
+// Die enthaltene Umsatzsteuer, ihre Aufstellung je Satz und das Rechnungsdatum vieler Positionen in einer Transaktion
+// (`PUT /api/cost-items/input-vat`, eine Gruppe im Verlauf). Nur diese drei Angaben; sonst derselbe Weg wie das
+// Ändern einer Position (Verschmelzung, Wächter). Eine falsche Angabe lehnt alles ab und nennt die Position.
+export async function setCostItemsInputVat(db: Database, body: unknown): Promise<CostItem[]> {
+  const rows = raw(body, 'items')
+  if (!Array.isArray(rows) || rows.length === 0) throw new VatDataError(400, 'Es fehlt die Liste der Positionen mit ihrer Umsatzsteuer.')
+  const all = new Map((await readCostItems(db)).map((c) => [c.id, c]))
+  const next = rows.map((row: unknown) => {
+    const id = raw(row, 'id')
+    const current = typeof id === 'string' ? all.get(id) : undefined
+    if (current === undefined) throw new VatDataError(404, 'Eine der Positionen gibt es nicht mehr. Bitte laden Sie die Seite neu; gespeichert wurde nichts.')
+    const patch = { inputVatCents: raw(row, 'inputVatCents') ?? null, inputVatByRate: raw(row, 'inputVatByRate') ?? null, invoiceDate: raw(row, 'invoiceDate') ?? null }
+    const entity = mergeCostItem(current, patch)
+    const problem = inputVatProblem(entity.amountCents, { inputVatCents: entity.inputVatCents ?? null, inputVatByRate: entity.inputVatByRate ?? null, invoiceDate: entity.invoiceDate ?? null })
+    if (problem !== null) throw new VatDataError(400, `„${current.description}“: ${problem} Gespeichert wurde nichts.`)
+    return { current, entity }
+  })
+  await db.transaction(async (tx) => {
+    for (const { current, entity } of next) {
+      await guardCostItem(tx, current, entity, {}, current.sourceId !== undefined ? { splitPart: true } : {})
+      await costItemCollection.replace(tx, entity)
+    }
+  })
+  const saved = new Map((await readCostItems(db)).map((c) => [c.id, c]))
+  return next.flatMap(({ entity }) => { const c = saved.get(entity.id); return c ? [c] : [] })
+}
+
 // ---------- Löschen ----------
 //
 // **Die Kaskade erledigen die Fremdschlüssel**, nicht eine Schleife in der Route. Heute geht
@@ -3842,7 +3870,18 @@ export async function dropEmptySource(tx: Executor, sourceId: string | undefined
   if ((rest?.n ?? 0) === 0) await tx.delete(costSources).where(eq(costSources.id, sourceId))
 }
 
-export type PartWrite = { period: PeriodKey; amountCents: number; labor35aCents: number | null; description: string; taxYear: number | null }
+// `inputVat` (#316, I8): die enthaltene Umsatzsteuer des Teils (`splitInputVatParts`); ohne bleibt die der Vorlage, was
+// nur richtig ist, wenn der Teil die ganze Rechnung trägt (Umzug in einen anderen Zeitraum).
+export type PartWrite = { period: PeriodKey; amountCents: number; labor35aCents: number | null; description: string; taxYear: number | null; inputVat?: InputVatPart }
+const partFields = (part: PartWrite) => ({
+  period: part.period, amountCents: part.amountCents, labor35aCents: part.labor35aCents, description: part.description, taxYear: part.taxYear,
+  ...(part.inputVat === undefined ? {} : { inputVatCents: part.inputVat.inputVatCents, inputVatByRate: part.inputVat.inputVatByRate }),
+})
+// Die Teile mit ihrem Anteil an der Steuer der Rechnung `vat`.
+export const withInputVat = <T extends Omit<PartWrite, 'inputVat'>>(vat: Pick<CostItem, 'inputVatCents' | 'inputVatByRate'>, parts: readonly T[]): (T & { inputVat: InputVatPart })[] => {
+  const shares = splitInputVatParts({ inputVatCents: vat.inputVatCents ?? null, inputVatByRate: vat.inputVatByRate ?? null }, parts.map((p) => p.amountCents))
+  return parts.map((p, i) => ({ ...p, inputVat: shares[i] ?? { inputVatCents: null, inputVatByRate: null } }))
+}
 
 // Schreibt die Teile einer Rechnung durch dieselbe Verschmelzung, denselben Wächter und dasselbe
 // Schreiben wie das gewöhnliche Anlegen; `base` gibt alles Übrige (Schlüssel, Anteile, Beleg).
@@ -3854,9 +3893,7 @@ export async function writeCostItemParts(tx: Executor, base: CostItem, parts: re
   const written: string[] = []
   for (const [i, part] of parts.entries()) {
     const id = keepId !== null && i === keepAt ? keepId : newId()
-    const merged = mergeCostItem(keepId !== null && i === keepAt ? base : { ...base, id }, {
-      period: part.period, amountCents: part.amountCents, labor35aCents: part.labor35aCents, description: part.description, taxYear: part.taxYear,
-    })
+    const merged = mergeCostItem(keepId !== null && i === keepAt ? base : { ...base, id }, partFields(part))
     const entity = sourceId === null ? merged : { ...merged, sourceId }
     await guardCostItem(tx, keepId !== null && i === keepAt ? base : null, entity, {}, guardOptions)
     if (keepId !== null && i === keepAt) await costItemCollection.replace(tx, entity)
@@ -3885,7 +3922,7 @@ export async function rewriteCostItemFamily(tx: Executor, members: readonly Cost
   const chosen = exact.map((m) => m ?? take(unused[0]))
   const written: string[] = []
   for (const [i, part] of parts.entries()) {
-    const fields = { period: part.period, amountCents: part.amountCents, labor35aCents: part.labor35aCents, description: part.description, taxYear: part.taxYear }
+    const fields = partFields(part)
     const member = chosen[i]
     if (member !== undefined) {
       const entity = mergeCostItem(member, fields)
@@ -4004,10 +4041,10 @@ export async function saveCostItemSplit(db: Database, propertyId: string | null,
     // Die Quelle entsteht vor den Teilen, die auf sie zeigen (Fremdschlüssel), und fällt mit einer Ablehnung weg.
     const sourceId = newId()
     await insertCostSource(tx, base.propertyId, sourceId)
-    const written = await writeCostItemParts(tx, base, parts.map((p) => ({
+    const written = await writeCostItemParts(tx, base, withInputVat(base, parts.map((p) => ({
       period: p.period, amountCents: p.amountCents, labor35aCents: p.labor35aCents, description: p.description,
       taxYear: partTaxYear(p),
-    })), newId, currentId, { splitPart: true }, sourceId)
+    }))), newId, currentId, { splitPart: true }, sourceId)
     return written
   })
   const all = await readCostItems(db)

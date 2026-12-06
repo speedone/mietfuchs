@@ -12,7 +12,7 @@
 
 import { largestRemainder } from './apportion.ts'
 import { formatDayRange, periodsBetween } from '../../shared/period.ts'
-import type { BillingPeriod, PeriodRules } from '../../shared/types.ts'
+import type { BillingPeriod, CostItem, PeriodRules, VatByRate } from '../../shared/types.ts'
 export { baseDescription, isSplitPart } from '../../shared/splitPart.ts'
 import { baseDescription, SPLIT_SUFFIX } from '../../shared/splitPart.ts'
 
@@ -208,4 +208,65 @@ export function splitDeductionsAlike(deductions: readonly { id: string; descript
       description: parts.length > 1 ? `${base}${SPLIT_SUFFIX.exec(p.description)?.[0] ?? ''}` : d.description,
     }))
   })
+}
+
+// ---------- Enthaltene Umsatzsteuer der Teile (#316, Plan S1-4.3, Invariante I8) ----------
+// Die Steuer einer Rechnung geht im Verhältnis der **Beträge** der Teile auf die Teile (nicht der Tage), mit demselben
+// Argument wie bei `splitDeductionsAlike`: Die Quote eines Teils ist Steuer × Teil ÷ Rechnung ≤ Teil, und weil der Teil
+// ein ganzer Betrag ist, liegt auch die aufgerundete Quote nicht darüber. Die Summe bleibt auf den Cent; eine Gutschrift
+// behält ihr Vorzeichen. Haben alle Teile den Betrag 0, trägt der erste die Steuer.
+export function splitInputVat(inputVatCents: number, partAmounts: readonly number[]): number[] {
+  const weights = partAmounts.map((a) => Math.abs(a))
+  const total = weights.reduce((a, w) => a + w, 0)
+  const sign = inputVatCents < 0 ? -1 : 1
+  const abs = Math.abs(inputVatCents)
+  if (total === 0) return partAmounts.map((_, i) => (i === 0 ? inputVatCents : 0))
+  return largestRemainder(abs, weights.map((w) => (abs * w) / total), partAmounts.map((_, i) => String(i).padStart(4, '0'))).map((c) => sign * c || 0)
+}
+
+export type InputVatPart = { inputVatCents: number | null; inputVatByRate: VatByRate[] | null }
+
+// Dazu die Aufstellung je Satz: Jeder Teil bekommt seine Summe aus `splitInputVat`, und diese geht der Reihe nach auf die
+// Sätze, im Verhältnis dessen, was von jedem noch offen ist; im letzten Teil geht der Rest auf. So ergibt jeder Satz genau
+// seine Steuer und jeder Teil genau seine Summe. Das Entgelt je Satz folgt den Beträgen der Teile für sich.
+export function splitInputVatParts(vat: InputVatPart, partAmounts: readonly number[]): InputVatPart[] {
+  const cents = vat.inputVatCents
+  if (cents === null) return partAmounts.map(() => ({ inputVatCents: null, inputVatByRate: null }))
+  const perPart = splitInputVat(cents, partAmounts)
+  const rates = vat.inputVatByRate
+  if (rates === null || rates.length === 0) return perPart.map((c) => ({ inputVatCents: c, inputVatByRate: null }))
+  const sign = cents < 0 ? -1 : 1
+  const rest = rates.map((b) => Math.abs(b.vatCents))
+  const keys = rates.map((b) => String(b.rate))
+  const nets = rates.map((b) => splitInputVat(b.netCents, partAmounts))
+  return perPart.map((partCents, k) => {
+    const last = k === perPart.length - 1
+    const open = rest.reduce((a, x) => a + x, 0)
+    const abs = Math.abs(partCents)
+    const got = last || open === 0 ? [...rest] : largestRemainder(abs, rest.map((x) => (abs * x) / open), keys)
+    got.forEach((c, j) => { rest[j] = (rest[j] ?? 0) - c })
+    return {
+      inputVatCents: partCents,
+      inputVatByRate: rates.map((b, j) => ({ rate: b.rate, included: b.included, netCents: nets[j]?.[k] ?? 0, vatCents: sign * (got[j] ?? 0) || 0 })),
+    }
+  })
+}
+
+// Die Steuer mehrerer Zeilen als eine (Teile einer Rechnung, die zusammenkommen): nur, wenn jede eine Angabe hat, sonst
+// „nicht angegeben“; je Satz zusammengezählt.
+export function sumInputVat(items: readonly Pick<CostItem, 'inputVatCents' | 'inputVatByRate'>[]): InputVatPart {
+  if (items.length === 0 || items.some((c) => c.inputVatCents == null)) return { inputVatCents: null, inputVatByRate: null }
+  const cents = items.reduce((a, c) => a + (c.inputVatCents ?? 0), 0)
+  if (items.every((c) => c.inputVatByRate == null)) return { inputVatCents: cents, inputVatByRate: null }
+  // Eine Zeile ohne Aufstellung je Satz neben einer mit: Die Summe stimmt, die Aufstellung nicht mehr; sie entfällt.
+  if (items.some((c) => c.inputVatByRate == null)) return { inputVatCents: cents, inputVatByRate: null }
+  const byRate = new Map<string, VatByRate>()
+  for (const c of items) {
+    for (const b of c.inputVatByRate ?? []) {
+      const key = `${b.rate}|${b.included}`
+      const was = byRate.get(key)
+      byRate.set(key, was === undefined ? { ...b } : { ...was, netCents: was.netCents + b.netCents, vatCents: was.vatCents + b.vatCents })
+    }
+  }
+  return { inputVatCents: cents, inputVatByRate: [...byRate.values()].sort((a, b) => a.rate - b.rate) }
 }

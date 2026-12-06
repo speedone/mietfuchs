@@ -33,12 +33,12 @@ import {
   formatDayRange, parsePeriodKey, periodContaining, periodLabel, periodMonths, periodOfKey, periodsBetween, rulesOf, settlementDeadline, spansTwoYears,
 } from '../../../shared/period.ts'
 import type { BillingPeriod, CostItem, PeriodChangePreview, PeriodEffect, PeriodKey, PeriodRules, Property, Tenancy } from '../../../shared/types.ts'
-import { baseDescription, deriveSourceParts, splitByService, splitDeductionsAlike, splitPoolsByDays, type ServicePart } from '../serviceSplit.ts'
+import { baseDescription, deriveSourceParts, splitByService, splitDeductionsAlike, splitInputVatParts, splitPoolsByDays, sumInputVat, type InputVatPart, type ServicePart } from '../serviceSplit.ts'
 import type { Database, Transaction } from './client.ts'
 import { readClosedSettlements, readCostItems, readFuelDeliveries, readHeatingPlants, readProperties, readStock, readTenancies, readUnits } from './read.ts'
 import { tenancyMonths } from '../calc.ts'
 import { dryRun, earliestTenancyStart, lostClaims, outcomeOf } from './dryRun.ts'
-import { dropEmptySource, HeatingError, insertCostSource, PeriodConflict, PeriodError, rewriteCostItemFamily, settleOperatingPowerLinks, writeCostItemParts } from './repository.ts'
+import { dropEmptySource, HeatingError, insertCostSource, PeriodConflict, PeriodError, rewriteCostItemFamily, settleOperatingPowerLinks, withInputVat, writeCostItemParts } from './repository.ts'
 import { assessmentLines, assessments, closedSettlementHistory, costItems, periodChanges, prepaymentOverrides, properties } from './schema.ts'
 import { GENERAL_POWER_CATEGORY } from '../../../shared/operatingPower.ts'
 import { droppedLettersText, dropLetterDocs, letterDocPrefix, letterDocsWithPrefix } from './letters.ts'
@@ -1235,7 +1235,8 @@ async function writeChangeIn(
     if (next.changes.length > 0) await tx.insert(periodChanges).values(next.changes.map((fromMonth) => ({ propertyId, fromMonth })))
     // Zusammenfassen (#455): Ergebnisse, die zu einem stehenden Teil kommen, werden erst nach den Positionen eines
     // wachsenden Zeitraums geschrieben (`regrows`), denn die schreiben ihren Betrag aus dem Plan.
-    const merges: { target: CostItem; part: ServicePart }[] = []
+    // Mit dem Anteil des Ergebnisses an der Steuer seiner Rechnung (#316, I8).
+    const merges: { target: CostItem; part: ServicePart; vat: InputVatPart }[] = []
     // Derselbe Namensgeber wie in der Vorschau, mit den eigenen Zeilen, sobald sie geschrieben sind (`seed`).
     const namer = mergedNamer(plan.before, new Set(plan.splits.flatMap((sp) => (sp.standing ?? []).map((c) => c.id))))
     const sources = new Set<string>()
@@ -1257,9 +1258,13 @@ async function writeChangeIn(
         }
         const earlier = split.sourceId === undefined ? [] : produced.get(split.sourceId) ?? []
         const targets = parts.map((p) => mergeTargetOf(split, p, taxYearIn, earlier))
+        // Die Steuer der bisherigen Teile zusammen geht nach Beträgen auf alle Ergebnisse, auch die zusammengefassten (I8).
+        const vats = splitInputVatParts(sumInputVat(family), parts.map((p) => p.amountCents))
+        const none: InputVatPart = { inputVatCents: null, inputVatByRate: null }
         const own = parts.filter((_, i) => targets[i] === undefined)
+        const ownVats = vats.filter((_, i) => targets[i] === undefined)
         const heir = targets.find((t) => t !== undefined)
-        const ids = await rewriteCostItemFamily(tx, family, own.map(write), newId, guard, heir)
+        const ids = await rewriteCostItemFamily(tx, family, own.map((p, k) => ({ ...write(p), inputVat: ownVats[k] ?? none })), newId, guard, heir)
         own.forEach((p, k) => {
           const id = ids[k]
           if (id !== undefined) namer.seed(id, p.period.key, p.span)
@@ -1274,7 +1279,7 @@ async function writeChangeIn(
         }
         parts.forEach((p, i) => {
           const target = targets[i]
-          if (target !== undefined) merges.push({ target, part: p })
+          if (target !== undefined) merges.push({ target, part: p, vat: vats[i] ?? none })
         })
         // Jeder bisherige Teil kennt danach die Teile der Rechnung je Zeitraum, auch ein zusammengefasster (Abzüge
         // beim Betriebsstrom finden so den Teil ihres Zeitraums, `settleOperatingPowerLinks`).
@@ -1288,7 +1293,7 @@ async function writeChangeIn(
         sourceId = newId()
         await insertCostSource(tx, propertyId, sourceId)
       }
-      remember(item, parts.map((p) => p.period.key), await writeCostItemParts(tx, item, parts.map(write), newId, item.id, guard, sourceId))
+      remember(item, parts.map((p) => p.period.key), await writeCostItemParts(tx, item, withInputVat(item, parts.map(write)), newId, item.id, guard, sourceId))
     }
     for (const [id, g] of plan.groups) {
       if (answers.groups[id] === 'split' && g.split !== null) {
@@ -1301,9 +1306,9 @@ async function writeChangeIn(
             sourceId = newId()
             await insertCostSource(tx, propertyId, sourceId)
           }
-          remember(item, parts.map((p) => p.period.key), await writeCostItemParts(tx, { ...item, serviceFrom: g.old.from, serviceTo: g.old.to }, parts.map((p) => ({
+          remember(item, parts.map((p) => p.period.key), await writeCostItemParts(tx, { ...item, serviceFrom: g.old.from, serviceTo: g.old.to }, withInputVat(item, parts.map((p) => ({
             period: p.period.key, amountCents: p.amountCents, labor35aCents: p.labor35aCents, description: p.description, taxYear: taxYearIn(p.period, item),
-          })), newId, item.id, guard, sourceId))
+          }))), newId, item.id, guard, sourceId))
         }
         continue
       }
@@ -1313,11 +1318,11 @@ async function writeChangeIn(
     }
     for (const { item, target } of plan.regrows) await move(item, target)
     // Der Betrag (und Lohnanteil) eines Ergebnisses kommt zum stehenden Teil, gelesen nach allen übrigen Schreibvorgängen.
-    for (const { target, part } of merges) {
+    for (const { target, part, vat } of merges) {
       const now = (await readCostItems(tx)).find((c) => c.id === target.id)
       if (now === undefined) throw new Error(`Der stehende Teil ${target.id} fehlt im Wechsel`)
       const labor = now.labor35aCents === undefined && part.labor35aCents === null ? null : (now.labor35aCents ?? 0) + (part.labor35aCents ?? 0)
-      await writeCostItemParts(tx, now, [{ period: now.period, amountCents: now.amountCents + part.amountCents, labor35aCents: labor, description: namer.name(target, part, now.description), taxYear: now.taxYear ?? null }], newId, now.id, guard)
+      await writeCostItemParts(tx, now, [{ period: now.period, amountCents: now.amountCents + part.amountCents, labor35aCents: labor, description: namer.name(target, part, now.description), taxYear: now.taxYear ?? null, inputVat: sumInputVat([now, vat]) }], newId, now.id, guard)
     }
     // #478: Ein stehender Teil ohne Angabe in einem Zeitraum, der auf zwei Kalenderjahre wächst, bekommt mit der Antwort
     // ein Jahr; stimmt es mit dem gehaltenen Jahr eines anderen Teils derselben Quelle im selben Zeitraum überein, gäbe es
@@ -1336,6 +1341,7 @@ async function writeChangeIn(
         const sumLabor = [keep, ...twins].every((c) => c.labor35aCents === undefined) ? null : [keep, ...twins].reduce((a, c) => a + (c.labor35aCents ?? 0), 0)
         await rewriteCostItemFamily(tx, [keep, ...twins], [{
           period: keep.period, amountCents: [keep, ...twins].reduce((a, c) => a + c.amountCents, 0), labor35aCents: sumLabor, description, taxYear: keep.taxYear ?? null,
+          inputVat: sumInputVat([keep, ...twins]),
         }], newId, guard)
         for (const t of twins) folded.add(t.id)
         const gone = new Set(twins.map((t) => t.id))
@@ -1349,9 +1355,9 @@ async function writeChangeIn(
     const current = new Map((await readCostItems(tx)).map((c) => [c.id, c]))
     for (const { item: planned, parts } of plan.follows) {
       const item = current.get(planned.id) ?? planned
-      remember(item, parts.map((p) => p.period.key), await writeCostItemParts(tx, item, parts.map((p) => ({
+      remember(item, parts.map((p) => p.period.key), await writeCostItemParts(tx, item, withInputVat(item, parts.map((p) => ({
         period: p.period.key, amountCents: p.amountCents, labor35aCents: null, description: p.description, taxYear: taxYearIn(p.period, item),
-      })), newId, item.id, guard))
+      }))), newId, item.id, guard))
     }
     for (const r of plan.overrideRekeys) {
       await tx.update(prepaymentOverrides).set({ period: r.to }).where(and(eq(prepaymentOverrides.tenancyId, r.tenancyId), eq(prepaymentOverrides.period, r.from)))

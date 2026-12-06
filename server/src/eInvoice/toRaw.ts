@@ -19,6 +19,7 @@ import { largestRemainder } from '../apportion.ts'
 import { clip } from '../bank/statement.ts'
 import type { RawExtraction } from '../invoiceAmounts.ts'
 import type { EInvoice, EInvoiceLine, VatKey } from './model.ts'
+import type { VatByRate } from '../../../shared/types.ts'
 
 const DESCRIPTION_MAX = 200
 // Zeiteinheiten nach UN/ECE Rec. 20. Nicht DAY: Versorger rechnen den Grundpreis in Tagen ab.
@@ -149,4 +150,38 @@ export function toRawExtraction(inv: EInvoice): { raw: RawExtraction, laborGuess
     },
     laborGuessed,
   }
+}
+
+// Die enthaltene Umsatzsteuer für die Kostenposition (#316, Plan S1-4.3), aus der Aufschlüsselung (BG-23: BT-116 Basis,
+// BT-117 Steuer) ohne Hochrechnen mit einem angenommenen Satz. Gruppen ohne Steuersatz (steuerfrei, Kategorie E, AE …)
+// tragen nichts bei. `lineIds`: nur diese Positionen (eine Rechnung, die auf mehrere Kostenpositionen geht); je Gruppe
+// geht deren Steuer und Basis nach dem Netto der Positionen (BT-131) auf die Positionen der Gruppe, den Rest-Cent
+// verteilt `largestRemainder`, sodass alle Positionen zusammen wieder die ganze Steuer ergeben. Eine Gutschrift trägt
+// das Vorzeichen.
+export function inputVatFromEInvoice(inv: EInvoice, lineIds?: readonly string[]): { inputVatCents: number; inputVatByRate: VatByRate[] } {
+  const sign = inv.syntax === 'ubl-credit-note' || inv.typeCode === '381' ? -1 : 1
+  const chosen = lineIds === undefined ? null : new Set(lineIds)
+  const byRate = new Map<number, VatByRate>()
+  for (const g of inv.vatGroups) {
+    if (g.vat.rateBasisPoints <= 0) continue
+    let basis = g.basisCents
+    let tax = g.taxCents
+    if (chosen !== null) {
+      const members = inv.lines.map((line, index) => ({ line, index })).filter((m) => keyOf(m.line.vat) === keyOf(g.vat))
+      const weights = members.map((m) => Math.abs(m.line.netCents))
+      const total = sum(weights)
+      const share = (cents: number): number => {
+        if (members.length === 0 || total === 0) return 0
+        const parts = largestRemainder(Math.abs(cents), weights.map((w) => (Math.abs(cents) * w) / total), members.map((m) => indexKey(m.index)))
+        return Math.sign(cents) * sum(members.map((m, i) => (chosen.has(m.line.id) ? parts[i] ?? 0 : 0)))
+      }
+      basis = share(basis)
+      tax = share(tax)
+    }
+    const rate = g.vat.rateBasisPoints / 100
+    const was = byRate.get(rate)
+    byRate.set(rate, { rate, included: false, netCents: (was?.netCents ?? 0) + sign * basis, vatCents: (was?.vatCents ?? 0) + sign * tax })
+  }
+  const rows = [...byRate.values()].filter((r) => r.vatCents !== 0 || r.netCents !== 0).sort((a, b) => a.rate - b.rate)
+  return { inputVatCents: sum(rows.map((r) => r.vatCents)), inputVatByRate: rows }
 }
