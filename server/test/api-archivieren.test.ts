@@ -205,3 +205,88 @@ test('Verkauft mit laufenden Mietverhältnissen: Rückfrage nennt sie, Vergütun
     s.stop()
   }
 })
+
+// Durchsicht #802, Befund 1 (Muss): Ohne eine erfasste Mietzahlung führt das Objekt kein Mietkonto (wie `ledgerInUse` in
+// calc.ts und die Seite Mietkonto); die Rückfrage nennt dann keinen Rückstand, sonst stünde die ganze Miete als offen da.
+test('Rückfrage: ohne erfasste Mietzahlung kein Rückstand im Mietkonto', async () => {
+  const { s, p } = await setup()
+  try {
+    const check = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2026-06-30&reason=verkauft`)
+    assert.ok(check.items.some((i) => i.kind === 'tenancy'), JSON.stringify(check.items))
+    assert.ok(!check.items.some((i) => i.kind === 'rent'), JSON.stringify(check.items))
+  } finally {
+    s.stop()
+  }
+})
+
+// Durchsicht #802, Befund 3: Die Kaution geht mit dem Erwerber über (§ 566a BGB). Ein Mietende am oder nach dem Übergang
+// eines verkauften oder übertragenen Objekts fordert im Cockpit keine Kautionsabrechnung; ohne Archivieren schon.
+test('Verkauft, Mietende am Übergang: kein „Kaution abrechnen“ in Demnächst fällig', async () => {
+  const { s, p, t } = await setup()
+  try {
+    await post(s, '/api/deposit-entries', { tenancyId: t.id, date: '2024-01-01', kind: 'received', amountCents: 150000 })
+    await s.api(`/api/tenancies/${t.id}?property=${p.id}`, { method: 'PUT', body: JSON.stringify({ end: '2026-06-30' }) })
+    const plain = await s.api<UpcomingDeadlines>(`/api/upcoming?property=${p.id}`)
+    assert.ok(plain.items.some((i) => i.kind === 'deposit'), JSON.stringify(plain.items))
+    await send(s, 'PUT', `/api/properties/${p.id}/archive`, { archivedOn: '2026-06-30', reason: 'selbstgenutzt' })
+    const own = await s.api<UpcomingDeadlines>(`/api/upcoming?property=${p.id}`)
+    assert.ok(own.items.some((i) => i.kind === 'deposit'), JSON.stringify(own.items))
+    await send(s, 'PUT', `/api/properties/${p.id}/archive`, { archivedOn: null })
+    await send(s, 'PUT', `/api/properties/${p.id}/archive`, { archivedOn: '2026-06-30', reason: 'verkauft' })
+    const sold = await s.api<UpcomingDeadlines>(`/api/upcoming?property=${p.id}`)
+    assert.ok(!sold.items.some((i) => i.kind === 'deposit'), JSON.stringify(sold.items))
+    // Ausgezogen vor dem Übergang: bleibt beim Veräußerer (BGH VIII ZR 219/06, Leitsatz a)
+    await s.api(`/api/tenancies/${t.id}?property=${p.id}`, { method: 'PUT', body: JSON.stringify({ end: '2026-06-29' }) })
+    const before = await s.api<UpcomingDeadlines>(`/api/upcoming?property=${p.id}`)
+    assert.ok(before.items.some((i) => i.kind === 'deposit'), JSON.stringify(before.items))
+    // Der Satz zum Mietverhältnis nennt die Übergabe der Kaution
+    await s.api(`/api/tenancies/${t.id}?property=${p.id}`, { method: 'PUT', body: JSON.stringify({ end: null }) })
+    const check = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check`)
+    const running = check.items.find((i) => i.kind === 'tenancy')
+    assert.match(running?.text ?? '', /Kaution/, JSON.stringify(check.items))
+    assert.match(running?.norm ?? '', /§ 566a/)
+  } finally {
+    s.stop()
+  }
+})
+
+// Durchsicht #802, Befund 4: Ein Mietverhältnis, das erst nach dem Übergang beginnt, läuft in Mietkonto und Steuer des
+// Veräußerers; die Rückfrage nennt es mit eigenem Satz.
+test('Rückfrage: Mietverhältnis, das nach dem Übergang beginnt, mit eigenem Satz', async () => {
+  const { s, p } = await setup()
+  try {
+    const u = await post<Unit>(s, `/api/units?property=${p.id}`, { name: 'OG', areaM2: 50, participates: true })
+    const later = await post<Tenancy>(s, `/api/tenancies?property=${p.id}`, { unitId: u.id, tenantName: 'Neumann', persons: 1, start: '2026-01-01', end: null, prepayments: [{ from: '2026-01', monthlyCents: 5000 }], prepaymentOverrides: {}, baseRents: [{ from: '2026-01', monthlyCents: 50000 }] })
+    const check = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2025-12-31&reason=verkauft`)
+    const item = check.items.find((i) => i.kind === 'tenancy' && i.tenancyId === later.id)
+    if (!item) return assert.fail(JSON.stringify(check.items))
+    assert.match(item.text, /Neumann/)
+    assert.match(item.text, /nach dem Übergang/)
+    assert.match(item.text, /Erwerber/)
+    assert.match(item.text, /kein Auszug/)
+    assert.doesNotMatch(item.text, /hat kein Ende/)
+  } finally {
+    s.stop()
+  }
+})
+
+// Durchsicht #802, Befunde 5 und 6: Liegt der Übergang in der Zukunft, nennt der Satz den Stichtag, bis zu dem gerechnet
+// ist; offene Monate des Vorjahrs stehen in der Aufzählung.
+test('Rückfrage: Rückstand mit Stichtag vor dem Übergang und offenen Monaten des Vorjahrs', async () => {
+  const { s, p, t } = await setup('2026-09-15')
+  try {
+    for (let m = 1; m <= 11; m++) await post(s, '/api/payments', { tenancyId: t.id, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: 65000, kind: 'rent' })
+    const future = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2026-12-31&reason=verkauft`)
+    const rent = future.items.find((i) => i.kind === 'rent')
+    if (!rent) return assert.fail(JSON.stringify(future.items))
+    assert.match(rent.text, /15\.09\.2026/)
+    assert.match(rent.text, /31\.12\.2026/)
+    const january = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2026-01-15&reason=verkauft`)
+    const jan = january.items.find((i) => i.kind === 'rent')
+    if (!jan) return assert.fail(JSON.stringify(january.items))
+    assert.match(jan.text, /12\/2025/)
+    assert.match(jan.text, /15\.01\.2026/)
+  } finally {
+    s.stop()
+  }
+})

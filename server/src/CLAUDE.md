@@ -1300,11 +1300,17 @@ components/TenancyFileDrawer.tsx (Akte).
     drei; `PUT /api/properties/:id` ändert sie nie. `GET /api/properties/:id/archive-check` (nur lesend): Zeiträume
     ohne versandte Abrechnung, die bis zum Übergang endeten (BGH VIII ZR 168/03; `archivedOn` ist der letzte Tag des
     Veräußerers; vor dem Archivieren `?archivedOn=` aus dem Fenster, sonst heute; aus `upcomingOf`), Kaution je am Übergang laufendem Mietverhältnis, Belege ohne
-    Position, offene Posten, dazu (Integrationsdurchsicht 0.22, Geld) der Rückstand im Mietkonto zum Übergang (höchstens
-    heute) je Mietverhältnis mit den offenen Monaten seines Jahres (`rentArrearsUntil`, wie `currentArrearsOf`) und bei
-    `passesToAcquirer` (verkauft, übertragen samt Schenkung und Erbe; gespeichert, sonst `?reason=` aus dem Fenster) jedes
-    Mietverhältnis ohne Ende bis zum Übergang (`tenancy`, mit `tenancyId` für „Mietverhältnis öffnen“) und eine Vergütung
-    für Hauswarttätigkeiten im Monat danach (`caretaker`, Betrag der Staffel). **Wie die Sollstellung des Veräußerers
+    Position, offene Posten, dazu (Integrationsdurchsicht 0.22, Geld) der Rückstand im Mietkonto zum Stichtag `cut`
+    (Übergang, höchstens heute; der Satz nennt ihn und den Übergang) je Mietverhältnis mit seinen offenen Monaten über alle
+    Jahre (`rentArrearsUntil`, wie `currentArrearsOf`, Monate aus `rentStatement(...).open`), **nur wenn das Objekt das
+    Mietkonto führt** (`recordingStart(...).fromPayment`, eine erfasste Mietzahlung; Hauswart-Verrechnung zählt nicht,
+    Durchsicht #802), und bei `passesToAcquirer` (verkauft, übertragen samt Schenkung und Erbe; gespeichert, sonst
+    `?reason=` aus dem Fenster) jedes Mietverhältnis ohne Ende bis zum Übergang (`tenancy`, mit `tenancyId` für
+    „Mietverhältnis öffnen“; der Satz nennt die Übergabe der Kaution), jedes, das erst nach dem Übergang beginnt (`tenancy`
+    mit eigenem Satz: gehört zum Erwerber, löschen, kein Auszug), und eine Vergütung für Hauswarttätigkeiten im Monat danach
+    (`caretaker`, Betrag der Staffel). Der Satz zum Rückstand bindet an den Übergang (§ 446 Satz 2 BGB beim Kauf) und
+    nennt den Eigentumswechsel (Eintragung) getrennt (BGH); bei „selbst genutzt“ und „sonstiges“ ein neutraler Satz ohne
+    Fundstelle. Wächter: archive.test.ts („kein Punkt nennt den Übergang als Wechsel“). **Wie die Sollstellung des Veräußerers
     endet** (Entscheidung): durch das Mietende, das der Vermieter selbst einträgt, nie durch den Schalter. Für den
     Veräußerer endet die Stellung als Vermieter mit dem Eigentumswechsel (§ 566 Abs. 1 BGB), im Verhältnis zum Erwerber
     gebühren die Nutzungen ab dem Übergang ihm (§ 446 Satz 2 BGB beim Kauf). Das Mietende wirkt in Mietkonto (Soll und
@@ -1312,7 +1318,9 @@ components/TenancyFileDrawer.tsx (Akte).
     Jahr danach ohne Einnahmen) und Abrechnung (Vermieteranteil danach) richtig. **Nicht von selbst gesetzt** (Weg b der
     Durchsicht, nicht a): Mietfuchs kennt kein Ende „Vermieterwechsel“, und ein Ende wirkt in Texten wie ein Auszug:
     `creditMovedOut` druckt „Da Ihr Mietverhältnis beendet ist“, die Kautionsaufstellung „Aufstellung zum Auszug … endete
-    am“, „Demnächst fällig“ „ausgezogen am“, die Seite Abrechnung warnt „Anschrift nach dem Auszug fehlt“. Der Satz der
+    am“, die Seite Abrechnung warnt „Anschrift nach dem Auszug fehlt“. „Kaution abrechnen“ in „Demnächst fällig“ entfällt
+    dagegen bei einem Ende am oder nach dem Übergang eines verkauften oder übertragenen Objekts (`depositPassesToAcquirer`,
+    § 566a BGB; endete es davor, bleibt sie beim Veräußerer, VIII ZR 219/06 Leitsatz a); ein Hinweis, keine Zahl. Der Satz der
     Rückfrage sagt das zum Guthaben; ein eigenes Ende mit Grund wäre ein neues Datenmodell (offen). Geprüft in
     api-archivieren.test.ts („Verkauft mit laufenden Mietverhältnissen“). **Harte Regel**: Abrechnung, Mietkonto, Steuer, Schnappschuss und Steuer-ZIP lesen die
     Spalten nie (archive-invariant.test.ts, 50 Bestände und Wächter am Quelltext); `upcomingDeadlines` lässt `duty`,

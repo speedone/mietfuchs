@@ -78,6 +78,54 @@ test('archiveQuestion: kein Text nennt den Übergang als Wechsel des Vermieters;
   assert.doesNotMatch(archiveQuestion({ archivedOn: '2026-06-30', archiveReason: 'verkauft', spreadOpen: false }).tax.join(' '), /§ 82b/)
 })
 
+// Durchsicht #802, Befunde 2, 7 und 8: Auch die Punkte der Rückfrage nennen den Übergang nie als Wechsel des Vermieters
+// (der ist die Eintragung im Grundbuch); Rückstand und laufende Mietverhältnisse nur mit belegter Fundstelle je Grund.
+test('archiveOpenItems: kein Punkt nennt den Übergang als Wechsel; Sätze je Grund', () => {
+  const facts = (reason: 'verkauft' | 'uebertragen' | 'selbstgenutzt' | 'sonstiges') => archiveOpenItems({
+    openSettlements: [{ label: '2025', deadline: '2026-12-31' }],
+    deposits: [{ tenancyId: 't1', tenantName: 'Schulz', balanceCents: 150000 }],
+    inboxCount: 1,
+    openClaims: [{ tenancyId: 't1', tenantName: 'Schulz', cents: 12000 }],
+    transferOn: '2026-06-30',
+    cut: '2026-06-30',
+    reason,
+    running: reason === 'verkauft' || reason === 'uebertragen' ? [{ tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG' }] : [],
+    following: reason === 'verkauft' || reason === 'uebertragen' ? [{ tenancyId: 't2', tenantName: 'Neumann', unitName: 'OG', start: '2026-08-01' }] : [],
+    caretakerFees: [],
+    rentArrears: [{ tenancyId: 't1', tenantName: 'Schulz', cents: 65000, months: ['2026-05'] }],
+  })
+  for (const reason of ['verkauft', 'uebertragen', 'selbstgenutzt', 'sonstiges'] as const) {
+    const items = facts(reason)
+    for (const i of items) assert.doesNotMatch(i.text, /(?<!Eigentums)Wechsel/, `${reason}: ${i.text}`)
+    assert.ok(items.some((i) => i.kind === 'rent'), reason)
+  }
+  const sold = facts('verkauft')
+  const rent = sold.find((i) => i.kind === 'rent')
+  assert.match(rent?.text ?? '', /Übergang/)
+  assert.match(rent?.text ?? '', /Grundbuch/)
+  assert.match(rent?.norm ?? '', /§ 446 Satz 2 BGB/)
+  assert.match(rent?.norm ?? '', /VIII ZR 168\/03/)
+  const running = sold.find((i) => i.kind === 'tenancy' && i.tenancyId === 't1')
+  assert.match(running?.text ?? '', /Vermieter bleiben Sie bis zur Eintragung im Grundbuch/)
+  assert.match(running?.text ?? '', /§ 446 Satz 2 BGB/)
+  assert.match(running?.text ?? '', /Kaution/)
+  const gift = facts('uebertragen')
+  for (const i of gift) assert.doesNotMatch(i.text, /§ 446|laut Ihrem Vertrag/, i.text)
+  assert.doesNotMatch(gift.find((i) => i.kind === 'rent')?.norm ?? '', /§ 446/)
+  // Selbst genutzt und sonstiges: niemand tritt ein, ein neutraler Satz ohne Fundstelle
+  for (const reason of ['selbstgenutzt', 'sonstiges'] as const) {
+    const r = facts(reason).find((i) => i.kind === 'rent')
+    assert.equal(r?.norm, null, reason)
+    assert.doesNotMatch(r?.text ?? '', /Erwerber|Grundbuch|BGH/, reason)
+    assert.match(r?.text ?? '', /650,00\s€/)
+  }
+  // Stichtag vor dem Übergang: gerechnet bis zum Stichtag, der Übergang dazu genannt
+  const early = archiveOpenItems({ openSettlements: [], deposits: [], inboxCount: 0, openClaims: [], transferOn: '2026-12-31', cut: '2026-09-15', reason: 'verkauft', rentArrears: [{ tenancyId: 't1', tenantName: 'Schulz', cents: 65000, months: ['2025-12'] }] })
+  assert.match(early[0]?.text ?? '', /bis zum 15\.09\.2026/)
+  assert.match(early[0]?.text ?? '', /12\/2025/)
+  assert.match(early[0]?.text ?? '', /31\.12\.2026/)
+})
+
 // Erinnerungen: Was nach dem Übergang fällig ist, entfällt; was davor fällig war und offen ist, bleibt. Fristen der
 // Abrechnung richten sich nach den Daten, nie nach dem Schalter.
 test('Demnächst fällig: Prüfpflicht nach dem Übergang entfällt, überfällige bleibt; Abrechnungsfrist bleibt', () => {

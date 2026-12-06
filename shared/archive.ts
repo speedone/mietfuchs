@@ -80,11 +80,18 @@ export type ArchiveFacts = {
   openClaims: readonly { tenancyId: string; tenantName: string; cents: number }[]
   // Integrationsdurchsicht 0.22 (Geld): der Übergang, an dem die folgenden Punkte gemessen sind
   transferOn?: string
+  // Stichtag des Rückstands: der Übergang, liegt er in der Zukunft, heute (Durchsicht #802, Befund 5)
+  cut?: string
+  // Grund (gespeichert oder im Fenster gewählt): entscheidet über die Sätze zu Rückstand und Mietverhältnissen
+  reason?: ArchiveReason | null
   // Mietverhältnisse ohne Ende bis zum Übergang, nur wenn ein anderer eintritt (`passesToAcquirer`)
   running?: readonly { tenancyId: string; tenantName: string; unitName: string }[]
+  // Mietverhältnisse, die erst nach dem Übergang beginnen, nur wenn ein anderer eintritt (Durchsicht #802, Befund 4)
+  following?: readonly { tenancyId: string; tenantName: string; unitName: string; start: string }[]
   // davon mit Vergütung für Hauswarttätigkeiten im Monat nach dem Übergang (Betrag der Staffel)
   caretakerFees?: readonly { tenancyId: string; tenantName: string; monthlyCents: number }[]
-  // offene Posten im Mietkonto bis zum Übergang (Entwurf 15): Rückstand und die offenen Monate seines Jahres (`JJJJ-MM`)
+  // offene Posten im Mietkonto bis zum Stichtag (Entwurf 15), nur wenn das Objekt ein Mietkonto führt: Rückstand und
+  // seine offenen Monate über alle Jahre (`JJJJ-MM`)
   rentArrears?: readonly { tenancyId: string; tenantName: string; cents: number; months: readonly string[] }[]
 }
 export type ArchiveOpenItem = {
@@ -96,6 +103,50 @@ export type ArchiveOpenItem = {
 }
 
 const monthText = (m: string): string => `${m.slice(5, 7)}/${m.slice(0, 4)}`
+
+// Wem die Nutzungen ab dem Übergang gebühren: beim Kauf das Gesetz (§ 446 Satz 2 BGB), bei Schenkung oder Erbe das, was
+// dafür vereinbart oder angeordnet ist (Durchsicht #802, Befund 8: „Ihr Vertrag“ passt nicht zum Erbe).
+const usesBasis = (reason: ArchiveReason | null | undefined): string =>
+  reason === 'verkauft' ? 'beim Kauf nach § 446 Satz 2 BGB' : 'nach dem, was für die Schenkung oder das Erbe vereinbart oder angeordnet ist'
+// Vermieter bleibt der Veräußerer bis zum Eigentumswechsel, der Eintragung im Grundbuch (Rechtsgrundlagen 1; harte Regel
+// oben). Beim Erbe gibt es keinen Erwerb durch Eintragung (§ 1922 BGB), deshalb dort nur für die Schenkung.
+const landlordUntil = (reason: ArchiveReason | null | undefined): string =>
+  reason === 'verkauft' ? 'Vermieter bleiben Sie bis zur Eintragung im Grundbuch.' : 'Bei einer Schenkung bleiben Sie Vermieter bis zur Eintragung im Grundbuch.'
+const transferNorm = (reason: ArchiveReason | null | undefined): string =>
+  reason === 'verkauft' ? '§ 446 Satz 2, § 566 Abs. 1, § 566a, § 873 Abs. 1 BGB' : '§ 566 Abs. 1, § 566a, § 873 Abs. 1 BGB'
+
+// Rückstand im Mietkonto (Durchsicht #802, Befunde 2, 5, 7). Gemessen am Stichtag `cut` (Übergang, liegt er in der Zukunft,
+// heute). Tritt ein anderer ein, gehört dem Veräußerer, was bis zum Übergang fällig war (beim Kauf § 446 Satz 2 BGB, sonst
+// nach Vereinbarung); was bis zum Eigentumswechsel (Eintragung) fällig war, bleibt ohnehin ihm (BGH VIII ZR 168/03 unter
+// II 1; VIII ZR 219/06 Rn. 13). Der Übergang heißt dabei nie „Wechsel“. Bei Eigennutzung und Sonstigem tritt niemand ein:
+// ein neutraler Satz ohne Fundstelle.
+function rentArrearItem(f: ArchiveFacts, r: NonNullable<ArchiveFacts['rentArrears']>[number]): ArchiveOpenItem {
+  const transferOn = f.transferOn ?? ''
+  const cut = f.cut ?? transferOn
+  const months = r.months.length > 0 ? ` (${r.months.map(monthText).join(', ')})` : ''
+  const later = cut < transferOn ? ` Bis zum Übergang am ${germanDate(transferOn)} kann mehr fällig werden.` : ''
+  const head = `Mietkonto ${r.tenantName}: bis zum ${germanDate(cut)} sind ${euro(r.cents)} offen${months}.${later}`
+  if (!passesToAcquirer(f.reason)) {
+    return { kind: 'rent', tenancyId: r.tenancyId, text: `${head} Das Archivieren ändert daran nichts; fordern Sie es wie bisher ein.`, norm: null }
+  }
+  const registered = f.reason === 'verkauft'
+    ? 'was bis zur Eintragung des Erwerbers im Grundbuch fällig war, fordern Sie als Vermieter ohnehin selbst ein'
+    : 'bei einer Schenkung fordern Sie, was bis zur Eintragung im Grundbuch fällig war, als Vermieter ohnehin selbst ein'
+  return {
+    kind: 'rent',
+    tenancyId: r.tenancyId,
+    text: `${head} Was bis zum Übergang fällig war, steht Ihnen zu (${usesBasis(f.reason)}); ${registered}.`,
+    norm: `${f.reason === 'verkauft' ? '§ 446 Satz 2 BGB; ' : ''}BGH, Urteil vom 03.12.2003, VIII ZR 168/03, unter II 1; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Rn. 13`,
+  }
+}
+
+// Kaution nach Auszug im Cockpit (Durchsicht #802, Befund 3): Endet ein Mietverhältnis eines verkauften oder übertragenen
+// Objekts am oder nach dem Übergang, ist das in Mietfuchs das Ende der Sollstellung beim Übergang (Satz „Tragen Sie als
+// Auszug den Übergang ein“), kein Auszug beim Veräußerer: Die Kaution geht auf den Erwerber über (§ 566a Satz 1 BGB), sie
+// abzurechnen ist nicht seine Aufgabe. Endete es davor, bleibt sie beim Veräußerer (BGH VIII ZR 219/06, Leitsatz a). Nur für
+// Erinnerungen; keine Zahl liest es.
+export const depositPassesToAcquirer = (end: string, archive: { archivedOn?: string | null; archiveReason?: ArchiveReason | null }): boolean =>
+  typeof archive.archivedOn === 'string' && archive.archivedOn !== '' && passesToAcquirer(archive.archiveReason) && end >= archive.archivedOn
 
 export function archiveOpenItems(f: ArchiveFacts): ArchiveOpenItem[] {
   return [
@@ -119,19 +170,24 @@ export function archiveOpenItems(f: ArchiveFacts): ArchiveOpenItem[] {
       text: `Offener Posten ${c.tenantName}: ${euro(Math.abs(c.cents))} ${c.cents > 0 ? 'Nachzahlung' : 'Guthaben'} aus einer Abrechnung.`,
       norm: null,
     })),
-    ...(f.rentArrears ?? []).map((r): ArchiveOpenItem => ({
-      kind: 'rent',
-      tenancyId: r.tenancyId,
-      text: `Mietkonto ${r.tenantName}: bis zum ${germanDate(f.transferOn ?? '')} sind ${euro(r.cents)} offen${r.months.length > 0 ? ` (${r.months.map(monthText).join(', ')})` : ''}. Was bis zum Wechsel fällig war, fordern Sie selbst ein.`,
-      norm: 'BGH, Urteil vom 03.12.2003, VIII ZR 168/03; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Rn. 13',
-    })),
+    ...(f.rentArrears ?? []).map((r): ArchiveOpenItem => rentArrearItem(f, r)),
     // Das Mietende am Übergang endet die Sollstellung des Veräußerers; ohne läuft sie in Mietfuchs weiter (Entscheidung in
-    // server/src/CLAUDE.md, „Objekte archivieren“). Mietfuchs setzt es nicht selbst.
+    // server/src/CLAUDE.md, „Objekte archivieren“). Mietfuchs setzt es nicht selbst. Die Kaution rechnet der Veräußerer
+    // dabei nicht ab, sie geht auf den Erwerber über (§ 566a Satz 1 BGB, Rechtsgrundlagen 1 und 2); deshalb fordert das
+    // Cockpit danach keine Kautionsabrechnung (`depositPassesToAcquirer`).
     ...(f.running ?? []).map((t): ArchiveOpenItem => ({
       kind: 'tenancy',
       tenancyId: t.tenancyId,
-      text: `Mietverhältnis ${t.tenantName} (${t.unitName}) hat kein Ende bis zum ${germanDate(f.transferOn ?? '')}. Ohne Mietende führen Mietkonto und Steuer Miete und Vorauszahlungen auch danach als Ihre, obwohl ab dem Übergang die Nutzungen dem Erwerber gebühren (beim Kauf nach § 446 Satz 2 BGB, sonst laut Ihrem Vertrag). Tragen Sie beim Mietverhältnis als Auszug den ${germanDate(f.transferOn ?? '')} ein; der Mieter zieht dabei nicht aus. Ein Anschreiben, das danach ein Guthaben erstattet, nennt das Mietverhältnis beendet: Passen Sie den Satz an, bevor Sie es versenden.`,
-      norm: '§ 446 Satz 2, § 566 Abs. 1 BGB',
+      text: `Mietverhältnis ${t.tenantName} (${t.unitName}) hat kein Ende bis zum ${germanDate(f.transferOn ?? '')}. Ohne Mietende führen Mietkonto und Steuer Miete und Vorauszahlungen auch danach als Ihre, obwohl ab dem Übergang die Nutzungen dem Erwerber gebühren (${usesBasis(f.reason)}). ${landlordUntil(f.reason)} Tragen Sie beim Mietverhältnis als Auszug den ${germanDate(f.transferOn ?? '')} ein; der Mieter zieht dabei nicht aus. Die Kaution rechnen Sie dann nicht ab, Sie übergeben sie dem Erwerber. Ein Anschreiben, das danach ein Guthaben erstattet, nennt das Mietverhältnis beendet: Passen Sie den Satz an, bevor Sie es versenden.`,
+      norm: transferNorm(f.reason),
+    })),
+    // Ein Mietverhältnis, das erst nach dem Übergang beginnt, führen Mietkonto und Steuer trotzdem als das des Veräußerers.
+    // Ein Mietende hilft hier nicht; es gehört nicht in seinen Bestand.
+    ...(f.following ?? []).map((t): ArchiveOpenItem => ({
+      kind: 'tenancy',
+      tenancyId: t.tenancyId,
+      text: `Mietverhältnis ${t.tenantName} (${t.unitName}) beginnt am ${germanDate(t.start)}, nach dem Übergang am ${germanDate(f.transferOn ?? '')}; seine Miete gebührt dem Erwerber (${usesBasis(f.reason)}). Mietkonto und Steuer führen sie trotzdem als Ihre. Löschen Sie das Mietverhältnis oder überlassen Sie das Eintragen dem Erwerber; ein Mietende ist hier kein Auszug und nicht der richtige Weg.`,
+      norm: transferNorm(f.reason),
     })),
     ...(f.caretakerFees ?? []).map((c): ArchiveOpenItem => ({
       kind: 'caretaker',
