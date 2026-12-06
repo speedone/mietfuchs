@@ -632,7 +632,7 @@ export type IssueInput = {
   correction?: { prev: InvoiceModel; reason: InvoiceReason } | null
   // N1: die Monate mit Steuer (`taxedMonthsOf`), festgehalten im Modell.
   taxMonths?: readonly string[]
-  // N5: Hier trägt `issueInvoice` jede geschriebene Datei ein; scheitert der ganze Vorgang, räumt `removingOnFailure` sie.
+  // N5: Hier trägt `issueInvoice` jede geschriebene Datei ein; rollt die Transaktion zurück, räumt `transactionRemovingOnRollback` sie.
   written?: string[]
 }
 export type IssueResult = { number: string; invoice: StatementInvoice; model: InvoiceModel } | { blockers: Notice[] }
@@ -640,7 +640,7 @@ export type IssueResult = { number: string; invoice: StatementInvoice; model: In
 // Stellt die Rechnung aus: Nummer, Archivzeile mit Modell und Sperre, bei E-Rechnung die XML als Dokument `e-rechnung`
 // (gesperrt wie die Zeile). Verletzt die erzeugte XML eine Geschäftsregel der EN 16931 (etwa eine herausgerechnete Steuer,
 // deren Rundung BR-S-09 nicht trifft), wird nicht ausgestellt; die Regel steht im Hinweis. Die Datei wird vor dem
-// Eintrag geschrieben; rollt der Vorgang danach zurück, räumt sie `removingOnFailure` (N5), wenn der Aufrufer `written` reicht.
+// Eintrag geschrieben; rollt die Transaktion danach zurück, räumt sie `transactionRemovingOnRollback` (N5, B1), wenn der Aufrufer `written` reicht.
 export async function issueInvoice(db: Executor, input: IssueInput): Promise<IssueResult> {
   const st = input.statement
   const correction = input.correction ?? null
@@ -833,12 +833,16 @@ export type IssueScope = { stock: ContextStock; propertyId: string; period: Bill
 // N5 (Durchsicht nach R1-D6): Die XML einer E-Rechnung entsteht im Vorgang, bevor er festgeschrieben ist. Scheitert danach
 // etwas im selben Vorgang (eine weitere Rechnung, das Einfrieren), rollt die Datenbank zurück, die Datei bliebe ohne Zeile
 // liegen. `run` bekommt die Liste, in die `issueInvoice` schreibt; bei einem Fehler gehen diese Dateien weg (D1).
-export async function removingOnFailure<T>(run: (written: string[]) => Promise<T>): Promise<T> {
-  const written: string[] = []
+
+// Durchsicht B1: Die Dateien einer Rechnung gehen nur weg, wenn die Transaktion, in der sie entstanden, zurückrollt. Ein
+// Fehler nach dem COMMIT (Nummern der Belege, Ordner, Journal in db/open.ts) lässt sie stehen: Zeile und Dokument sind dann
+// festgeschrieben, und eine gesperrte Rechnung ohne Datei darf es nicht geben.
+export async function transactionRemovingOnRollback<T, X>(db: { transaction: <R>(fn: (tx: X) => Promise<R>) => Promise<R> }, written: string[], work: (tx: X) => Promise<T>): Promise<T> {
+  const from = written.length
   try {
-    return await run(written)
+    return await db.transaction(work)
   } catch (e) {
-    for (const file of written) fs.rmSync(file, { force: true })
+    for (const file of written.splice(from)) fs.rmSync(file, { force: true })
     throw e
   }
 }

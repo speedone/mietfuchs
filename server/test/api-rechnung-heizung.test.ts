@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { sql } from 'drizzle-orm'
 import type { CostItem, HeatingPlant, PrepaymentInvoicedStep, Property, SeparatePreview, Settlement, StatementLetter, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
 import { type Server, inDatabase, jsonOf, removeDataDir, startServerIn } from '../testing/api.ts'
 import { documents, issuedInvoices } from '../src/db/schema.ts'
@@ -110,6 +111,24 @@ test('Frage 10 für die Heizvorauszahlung getrennt: Betriebskosten „Ja“, Hei
     const issued = await send(c.s, 'POST', `/api/heating-settlement/${c.plant.id}/2024-05/invoices`)
     assert.equal(issued.status, 201, await issued.clone().text())
     assert.match((await jsonOf<{ issued: string[] }>(issued)).issued[0] ?? '', /-H-2024-05-/)
+  })
+})
+
+// Durchsicht B1: „Rechnung ausstellen“ an der Heizkostenabrechnung lief ohne Transaktion; scheiterte der Eintrag des
+// Dokuments, blieb die Archivzeile H ohne Dokument und ohne Datei stehen. Jetzt rollt der Vorgang ganz zurück.
+test('B1: scheitert in „Rechnung ausstellen“ der Heizkostenabrechnung das Dokument, bleibt keine Archivzeile H zurück', async () => {
+  await withCase([{ from: '2024-01', answer: 'yes' }, { from: '2024-01', answer: 'unknown', scope: 'heating' }], async (c) => {
+    await closeOperating(c)
+    assert.deepEqual((await closeHeating(c)).invoices.issued, [])
+    assert.equal((await send(c.s, 'PUT', `/api/tenancies/${c.shop.id}`, { prepaymentInvoiced: yesBoth })).status, 200)
+    await inDatabase(c.s, (db) => db.run(sql.raw("CREATE TRIGGER b1_block BEFORE INSERT ON documents WHEN NEW.kind = 'e-rechnung' AND NEW.title LIKE '%-H-%' BEGIN SELECT RAISE(ABORT, 'B1-Probe'); END")))
+    const res = await send(c.s, 'POST', `/api/heating-settlement/${c.plant.id}/2024-05/invoices`)
+    assert.ok(res.status >= 500, `${res.status} ${await res.clone().text()}`)
+    assert.deepEqual((await archive(c.s)).map((r) => r.kind), ['B'], 'keine Zeile H ohne Dokument')
+    await inDatabase(c.s, (db) => db.run(sql.raw('DROP TRIGGER b1_block')))
+    const again = await send(c.s, 'POST', `/api/heating-settlement/${c.plant.id}/2024-05/invoices`)
+    assert.equal(again.status, 201, await again.clone().text())
+    assert.deepEqual((await archive(c.s)).map((r) => r.kind).sort(), ['B', 'H'])
   })
 })
 

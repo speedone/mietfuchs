@@ -13,6 +13,8 @@ import { documents, issuedInvoices } from '../src/db/schema.ts'
 import { documentPath } from '../src/documents.ts'
 import { readModel } from '../src/eInvoice/read.ts'
 import { newest, previewOf, revertRaw } from '../testing/revert.ts'
+import { openFreshDatabase } from '../testing/freshDatabase.ts'
+import { transactionRemovingOnRollback } from '../src/invoice.ts'
 
 const TODAY = '2027-01-15'
 type Closed = Settlement & { invoicePending?: { tenancyId: string; notices: { code: string; text: string }[] }[] }
@@ -224,6 +226,58 @@ test('N5: scheitert der Abschluss nach dem Ausstellen, geht die geschriebene XML
     assert.equal((await close(s)).invoices.issued.length, 1, 'danach geht es')
     assert.equal(fs.readdirSync(dir).length, before.length + 1)
   })
+})
+
+// Durchsicht B1: „Rechnung ausstellen“ lief ohne Transaktion. Scheiterte die Rechnung des zweiten Mieters, blieb die des
+// ersten im Archiv und als Dokument stehen, nur ihre XML löschte der Wrapper (eine nach § 14b UStG gesperrte Rechnung ohne
+// Datei). Jetzt rollt der ganze Vorgang zurück, und nur dann gehen die geschriebenen Dateien weg.
+test('B1: scheitert in „Rechnung ausstellen“ die zweite Rechnung, rollt alles zurück: keine Zeile, kein Dokument, keine Datei', async () => {
+  await withServer(async (s) => {
+    await shopAndFlat(s, { taxNumber: null })
+    const unit = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'Laden 2', areaM2: 100, participates: true, kind: 'gewerbe' }) })
+    const second = await s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({
+      unitId: unit.id, tenantName: 'Blumen Rot GmbH', persons: 1, start: '2025-01-01', end: null,
+      prepayments: [{ from: '2025-01', monthlyCents: 20000 }], prepaymentOverrides: {}, baseRents: [], vat: [opted], prepaymentInvoiced: [{ from: '2025-01', answer: 'yes' }],
+    }) })
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${second.id}/vat-convert`, { from: '2025-01' })).status, 200)
+    assert.equal((await close(s)).invoices.pending.length, 2)
+    assert.equal((await send(s, 'PUT', '/api/settings', { taxNumber: '12/345/67890' })).status, 200)
+    const dir = path.join(s.dataDir, 'dokumente')
+    const before = fs.existsSync(dir) ? fs.readdirSync(dir) : []
+    await inDatabase(s, (db) => db.run(sql.raw("CREATE TRIGGER b1_block BEFORE INSERT ON issued_invoices WHEN (SELECT count(*) FROM issued_invoices) >= 1 BEGIN SELECT RAISE(ABORT, 'B1-Probe'); END")))
+    const res = await send(s, 'POST', '/api/settlement/2025/invoices')
+    assert.ok(res.status >= 500, `${res.status} ${await res.clone().text()}`)
+    assert.deepEqual(await inDatabase(s, (db) => db.select().from(issuedInvoices)), [], 'keine Zeile der ersten Rechnung')
+    assert.deepEqual((await inDatabase(s, (db) => db.select().from(documents))).filter((d) => d.kind === 'e-rechnung'), [], 'kein Dokument ohne Datei')
+    assert.deepEqual(fs.existsSync(dir) ? fs.readdirSync(dir) : [], before, 'keine Datei ohne Zeile')
+    await inDatabase(s, (db) => db.run(sql.raw('DROP TRIGGER b1_block')))
+    const again = await send(s, 'POST', '/api/settlement/2025/invoices')
+    assert.equal(again.status, 201)
+    const issued = (await jsonOf<{ issued: string[] }>(again)).issued
+    assert.equal(issued.length, 2)
+    const docs = (await inDatabase(s, (db) => db.select().from(documents))).filter((d) => d.kind === 'e-rechnung')
+    assert.equal(docs.length, 2)
+    for (const d of docs) assert.ok(fs.existsSync(path.join(dir, d.file ?? '')), `Datei zu ${d.issuedInvoiceNumber}`)
+  })
+})
+
+// Der Wrapper räumt nur, wenn die Transaktion zurückrollt: Scheitert erst ein Schritt nach dem COMMIT (Nummern der Belege,
+// Ordner, Journal; db/open.ts), bleibt die Datei der festgeschriebenen Rechnung.
+test('B1: Dateien gehen nur bei zurückgerollter Transaktion weg, nicht bei einem Fehler nach dem COMMIT', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-b1-'))
+  try {
+    const db = await openFreshDatabase(dir)
+    const file = (name: string) => { const f = path.join(dir, name); fs.writeFileSync(f, 'x'); return f }
+    const written: string[] = []
+    await assert.rejects(transactionRemovingOnRollback(db.db, written, async () => { written.push(file('a.xml')); throw new Error('zurück') }), /zurück/)
+    assert.equal(fs.existsSync(path.join(dir, 'a.xml')), false, 'zurückgerollt: Datei weg')
+    await assert.rejects((async () => {
+      await transactionRemovingOnRollback(db.db, written, async () => { written.push(file('b.xml')) })
+      throw new Error('nach dem COMMIT')
+    })(), /nach dem COMMIT/)
+    assert.equal(fs.existsSync(path.join(dir, 'b.xml')), true, 'festgeschrieben: Datei bleibt')
+    db.close()
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 
 test('D2: ZIP einer Rechnung bis 250,00 € ohne abgelegte PDF: 409 mit Satz statt leerer Datei', async () => {

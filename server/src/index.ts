@@ -21,7 +21,7 @@ import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
 import { followInvoiceDate, forgetAssessment, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
 import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAssessments, viewRecord } from './db/booking.ts'
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
-import { archivedInvoiceMaps, archivedInvoices, removingOnFailure, invoiceDatesOf, withArchivedInvoices, withArchivedLetters, type ArchivedInvoice, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
+import { archivedInvoiceMaps, archivedInvoices, transactionRemovingOnRollback, invoiceDatesOf, withArchivedInvoices, withArchivedLetters, type ArchivedInvoice, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
 import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.ts'
 import type { Statement, StatementCharge } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
@@ -2530,13 +2530,16 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
   // Rechnen und Einfrieren im selben Vorgang, wie bei der Abrechnung des Objekts.
   const invoiceRun: { outcome: IssueOutcome | null } = { outcome: null }
   const invoiceCharges = new Map<string, StatementCharge>()
-  const ergebnis = await removingOnFailure((written) => writeData(async (db) => {
+  // Durchsicht B1: Die XML der Rechnung geht nur weg, wenn die Transaktion des Abschlusses zurückrollt (closeWithFuel).
+  const written: string[] = []
+  const ergebnis = await writeData(async (db) => {
     const target = await heatingTargetOf(db, req)
     const label = periodLabel(target.period)
     if (await findClosedHeatingSettlement(db, target.plant.id, target.period.key)) return { schonDa: true, label, question: null }
     checkSentAt(sentAt, null, target.period.to)
     const question = await closeWithFuel(
       db,
+      written,
       answer,
       despiteErrors,
       async (tx) => {
@@ -2559,7 +2562,7 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
       },
     )
     return { schonDa: false, label, question }
-  }))
+  })
   if (ergebnis.schonDa) return res.status(409).json({ error: `Die Heizkostenabrechnung ${ergebnis.label} ist bereits abgeschlossen.` })
   if (ergebnis.question) return res.status(409).json(closeQuestionBody(ergebnis.question))
   const outcome = invoiceRun.outcome
@@ -2568,15 +2571,17 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
 
 // „Rechnung ausstellen“ an der abgeschlossenen getrennten Heizkostenabrechnung (#316, S1-7.3), wie bei der Abrechnung.
 app.post('/api/heating-settlement/:plant/:period/invoices', async (req, res) => {
-  const outcome = await removingOnFailure((written) => writeData(async (db) => {
+  // Durchsicht B1: in einer Transaktion; scheitert ein Mieter, rollt der ganze Vorgang zurück, und nur dann gehen die Dateien weg.
+  const written: string[] = []
+  const outcome = await writeData(async (db) => {
     const target = await heatingTargetOf(db, req)
     const closed = await findClosedHeatingSettlement(db, target.plant.id, target.period.key)
     if (!closed) throw new RouteProblem(409, 'Eine Rechnung entsteht erst mit dem Abschluss der Heizkostenabrechnung. Schließen Sie sie zuerst ab.')
     const stand = openFrozen(closed.settlement) ?? {}
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
     if (!Array.isArray(frozenStatements)) throw new RouteProblem(409, 'Der eingefrorene Stand dieser Heizkostenabrechnung nennt keine Mieter. Öffnen Sie sie wieder und schließen Sie sie neu ab.')
-    return issueForSettlement(db, { stock: await readStock(db), propertyId: target.plant.propertyId, period: target.period, statements: frozenStatements as Statement[], at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, plantId: target.plant.id })
-  }))
+    return transactionRemovingOnRollback(db, written, async (tx) => issueForSettlement(tx, { stock: await readStock(tx), propertyId: target.plant.propertyId, period: target.period, statements: frozenStatements as Statement[], at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, plantId: target.plant.id }))
+  })
   res.status(outcome.issued.length > 0 ? 201 : 200).json({ issued: outcome.issued, pending: outcome.pending })
 })
 
@@ -3519,6 +3524,8 @@ const fuelAnswerOf = (req: Request): FuelAnswer | null | false => {
 // (`readStock` nimmt ein `Executor`), neu angelegte Schätzungen sind darin also schon sichtbar.
 function closeWithFuel(
   db: Database,
+  // Durchsicht B1: was die Rechnungen im Vorgang schreiben; weg nur, wenn die Transaktion zurückrollt.
+  written: string[],
   answer: FuelAnswer | null,
   despiteErrors: string | null,
   compute: (tx: Executor) => Promise<ComputedSettlement>,
@@ -3526,7 +3533,7 @@ function closeWithFuel(
   // #790: nur beim Abschluss der Abrechnung des Objekts; die Heizkostenabrechnung (Weg d) kennt den Hinweis nicht.
   prepayment?: { answer: PrepaymentAnswer | null; period: PeriodKey },
 ): Promise<CloseQuestion | null> {
-  return closeWithQuestions((fn) => db.transaction(fn), answer, despiteErrors, {
+  return closeWithQuestions((fn) => transactionRemovingOnRollback(db, written, fn), answer, despiteErrors, {
     ...(prepayment ? {
       arrearsOf: (s: ComputedSettlement) => s.prepaymentArrears ?? [],
       setPaid: (tx: Executor, paid: readonly PrepaymentArrear[]) => setPaidPrepayments(tx, prepayment.period, paid.map((a) => ({ tenancyId: a.tenancyId, amountCents: a.paidCents }))),
@@ -3586,7 +3593,9 @@ app.post('/api/settlement/:period/close', async (req, res) => {
   // Kostenposition durch, fröre Mietfuchs einen Stand ein, den es so nie gegeben hat.
   const invoiceRun: { outcome: IssueOutcome | null } = { outcome: null }
   const invoiceCharges = new Map<string, StatementCharge>()
-  const ergebnis = await removingOnFailure((written) => writeData(async (db) => {
+  // Durchsicht B1: Die XML der Rechnung geht nur weg, wenn die Transaktion des Abschlusses zurückrollt (closeWithFuel).
+  const written: string[] = []
+  const ergebnis = await writeData(async (db) => {
     const property = await propertyOf(db, req)
     const period = await periodOf(db, req, property)
     const label = periodLabel(period)
@@ -3594,6 +3603,7 @@ app.post('/api/settlement/:period/close', async (req, res) => {
     checkSentAt(sentAt, null, period.to)
     const question = await closeWithFuel(
       db,
+      written,
       answer,
       despiteErrors,
       async (tx) => {
@@ -3619,7 +3629,7 @@ app.post('/api/settlement/:period/close', async (req, res) => {
       { answer: prepaymentAnswer, period: period.key },
     )
     return { schonDa: false, label, question }
-  }))
+  })
   if (ergebnis.schonDa) return res.status(409).json({ error: `Abrechnung ${ergebnis.label} ist bereits abgeschlossen.` })
   if (ergebnis.question) return res.status(409).json(closeQuestionBody(ergebnis.question))
   const outcome = invoiceRun.outcome
@@ -3647,7 +3657,9 @@ app.put('/api/settlement/:period/close', async (req, res) => {
 // diesen Zeitraum noch keine hat; Ausstellungsdatum ist der Tag. Der eingefrorene Stand bleibt; GET liest die Rechnung
 // aus dem Archiv dazu. Was weiter fehlt, steht in `pending`.
 app.post('/api/settlement/:period/invoices', async (req, res) => {
-  const outcome = await removingOnFailure((written) => writeData(async (db) => {
+  // Durchsicht B1: in einer Transaktion; scheitert ein Mieter, rollt der ganze Vorgang zurück, und nur dann gehen die Dateien weg.
+  const written: string[] = []
+  const outcome = await writeData(async (db) => {
     const property = await propertyOf(db, req)
     const period = await periodOf(db, req, property)
     const closed = await findClosedSettlement(db, property, period.key)
@@ -3655,8 +3667,8 @@ app.post('/api/settlement/:period/invoices', async (req, res) => {
     const stand = openFrozen(closed.settlement) ?? {}
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
     if (!Array.isArray(frozenStatements)) throw new RouteProblem(409, 'Der eingefrorene Stand dieser Abrechnung nennt keine Mieter. Öffnen Sie die Abrechnung wieder und schließen Sie sie neu ab.')
-    return issueForSettlement(db, { stock: await readStock(db), propertyId: property, period, statements: frozenStatements as Statement[], at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written })
-  }))
+    return transactionRemovingOnRollback(db, written, async (tx) => issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: frozenStatements as Statement[], at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written }))
+  })
   res.status(outcome.issued.length > 0 ? 201 : 200).json({ issued: outcome.issued, pending: outcome.pending })
 })
 
