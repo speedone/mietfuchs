@@ -2399,7 +2399,7 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     duties: await dutiesOfProperty(db, stock, propertyId, units, meters),
     reminders: await listReminders(db, propertyId),
     // #316 (S1-7.1): Rechnungen im Archiv; ohne sie steht die Frist der Rechnung da.
-    issuedInvoices: (await readIssuedInvoices(db)).filter((r) => r.propertyId === propertyId && r.plantId === null && (r.kind === 'B' || r.kind === 'K')).map((r) => ({ tenancyId: r.tenancyId, period: r.period as PeriodKey })),
+    issuedInvoices: (await readIssuedInvoices(db)).filter((r) => r.propertyId === propertyId && r.plantId === null && (r.kind === 'B' || r.kind === 'K')).flatMap((r) => { const period = parsePeriodKey(r.period); return period ? [{ tenancyId: r.tenancyId, period }] : [] }),
   }, today(), horizonDays)
 }
 
