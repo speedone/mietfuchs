@@ -254,3 +254,29 @@ test('Sicht „Kann weg“ (#802, 5.1a): listet nur, ZIP je Ordner, „Löschen 
   // Ein laufendes „Aufbewahren bis“ bleibt: kein Löschen, nie mit `confirm=1` (Durchsicht)
   expect(sent.some((s) => s.url.includes('aufbewahrt') || s.url.includes('confirm=1'))).toBe(false)
 })
+
+test('Wartet etwas im Eingang, sagt die Seite es und springt dorthin; sonst kein Hinweis', async () => {
+  const waiting = { ...input(), uploads: [...input().uploads,
+    { file: 'neu.pdf', originalName: 'Schornsteinfeger.pdf', kind: 'receipt', serial: null, uploadedAt: '2026-12-01T00:00:00Z', folderId: null } as unknown as UploadInfo,
+    { file: 'foto.jpg', originalName: 'Zaehler.jpg', kind: 'meterPhoto', serial: null, uploadedAt: '2026-12-01T00:00:00Z', folderId: null } as unknown as UploadInfo] }
+  vi.stubGlobal('fetch', async (url: string) =>
+    new Response(JSON.stringify(url === '/api/archive' ? waiting : { ok: true }), { status: 200, headers: { 'content-type': 'application/json' } }))
+  const onOpenInbox = vi.fn()
+  render(<UIProvider><Unterlagen today="2026-12-05" onOpenInbox={onOpenInbox} /></UIProvider>)
+  expect(await screen.findByText('Im Eingang wartet 1 Datei auf Sie.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Zum Eingang' }))
+  expect(onOpenInbox).toHaveBeenCalledTimes(1)
+  cleanup()
+  vi.stubGlobal('fetch', async (url: string) =>
+    new Response(JSON.stringify(url === '/api/archive' ? input() : { ok: true }), { status: 200, headers: { 'content-type': 'application/json' } }))
+  render(<UIProvider><Unterlagen today="2026-12-05" onOpenInbox={onOpenInbox} /></UIProvider>)
+  await screen.findByRole('navigation', { name: 'Pfad' })
+  expect(screen.queryByText(/Im Eingang warte/)).toBeNull()
+  // Ohne Sprung (App.tsx setzt ihn immer) kein Hinweis, denn er hätte keinen Ausweg.
+  cleanup()
+  vi.stubGlobal('fetch', async (url: string) =>
+    new Response(JSON.stringify(url === '/api/archive' ? waiting : { ok: true }), { status: 200, headers: { 'content-type': 'application/json' } }))
+  render(<UIProvider><Unterlagen today="2026-12-05" /></UIProvider>)
+  await screen.findByRole('navigation', { name: 'Pfad' })
+  expect(screen.queryByText(/Im Eingang warte/)).toBeNull()
+})

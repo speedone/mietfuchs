@@ -5,6 +5,7 @@ import { beforeEach, expect, test } from 'vitest'
 import { buildArchiveTree, type ArchiveInput } from '../../shared/archiveTree.ts'
 import type { DocumentFolder, Property, StoredDocument, Tenancy, Unit, UploadInfo } from '../../shared/types.ts'
 import {
+  inboxWaiting, inboxWaitingText,
   canHoldFolders, documentPlaceBody, moveTargets, nodePath, readUnterlagenState, searchArchive, sortEntries, treeKey, treeRows, viewEntries,
   writeUnterlagenState, yearsOf, zipHref, EMPTY_UNTERLAGEN_STATE,
 } from './unterlagenView'
@@ -142,4 +143,17 @@ test('Baum: Stelle und Zahl der Geschwister je Zeile', () => {
   const kids = rows.filter((r) => r.parentId === 'property:p1')
   expect(kids.map((r) => r.posInSet)).toEqual(kids.map((_, i) => i + 1))
   expect(new Set(kids.map((r) => r.setSize))).toEqual(new Set([kids.length]))
+})
+
+test('inboxWaiting: Belege ohne Position zählen, verknüpfte, gebuchte und Zählerfotos nicht', () => {
+  const up = (file: string, kind: 'receipt' | 'meterPhoto' = 'receipt') => ({ file, kind }) as unknown as ArchiveInput['uploads'][number]
+  const input = {
+    uploads: [up('a.pdf'), up('b.pdf'), up('c.pdf'), up('d.jpg', 'meterPhoto'), up('e.pdf')],
+    costItems: [{ id: 'c1', invoiceFile: 'a.pdf' }] as unknown as ArchiveInput['costItems'],
+    uploadLinks: { 'b.pdf': ['c1'], 'e.pdf': [], 'c.pdf': ['geloescht'] },
+  } as unknown as ArchiveInput
+  // c.pdf nennt nur eine Position, die es nicht mehr gibt: Der Eingang zeigt ihn ohne Position (receiptCards), er zählt.
+  expect(inboxWaiting(input)).toBe(2)
+  expect(inboxWaitingText(1)).toBe('Im Eingang wartet 1 Datei auf Sie.')
+  expect(inboxWaitingText(3)).toBe('Im Eingang warten 3 Dateien auf Sie.')
 })
