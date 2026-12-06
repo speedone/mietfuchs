@@ -11,7 +11,7 @@
 // **Eine Zeile, die nicht offen ist, wird nie noch einmal gebucht.** Ist sie genau so gebucht,
 // ist das ohne Änderung (Doppelklick, Wiederholung); anders gebucht ist ein Widerspruch.
 import type {
-  AssessmentLineState, AssessmentView, BillingPeriod, BookingPreview, CostItem, CostKey, ExternalMeasure, LineDecision, LineFields, MeterType, PeriodKey, PeriodRules, PreviewItem, PreviewProblem, StoredAssessment, StoredAssessmentLine, Unit,
+  AssessmentLineState, AssessmentView, BillingPeriod, BookingPreview, CostItem, CostKey, ExternalMeasure, LineDecision, LineFields, MeterType, PeriodKey, PeriodRules, PreviewItem, PreviewProblem, StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
 } from '../../shared/types.ts'
 import type { Allocation } from '../../shared/allocation.ts'
 import { periodLabel, periodOfKey, startYearOf } from '../../shared/period.ts'
@@ -47,6 +47,9 @@ export type PlanInput = {
   // Heizung dem Objekt. Nur für den Satz der Vorschau: Die Position kommt in die Heizperiode, die im
   // Zielzeitraum endet, mit dem Jahr der Zahlung nach `paymentYear` (wie repository.ts).
   heatingRules?: PeriodRules | null
+  // Hat das Objekt ein Mietverhältnis mit Umsatzsteuer in diesen Tagen (#316, `hasVatTenancyIn`)? Nur dann geht die
+  // enthaltene Umsatzsteuer der Zeilen (E-Rechnung) an die Position. Fehlt die Angabe, nie.
+  vatTenancyIn?: (from: string, to: string) => boolean
 }
 
 // Der Zeitraum, in den eine Auswertung bucht (#208, `bookingPeriod`), und die Bezeichnung eines
@@ -58,8 +61,8 @@ const labelOfKey = (input: PlanInput, key: PeriodKey): string => {
 }
 
 export type BookingWrite =
-  | { kind: 'createItem'; id: string; body: CostItemBody & { propertyId: string } }
-  | { kind: 'updateItem'; id: string; patch: { amountCents: number; labor35aCents: number | null; invoiceFile?: string } }
+  | { kind: 'createItem'; id: string; body: CostItemBody & { propertyId: string } & Partial<InputVatFields> }
+  | { kind: 'updateItem'; id: string; patch: { amountCents: number; labor35aCents: number | null; invoiceFile?: string } & Partial<InputVatFields> }
   | { kind: 'line'; idx: number; change: LineChange }
 
 export type Planned = {
@@ -75,14 +78,38 @@ export type Planned = {
   decided: { idx: number; state: AssessmentLineState }[]
 }
 
+type InputVatFields = Pick<CostItem, 'inputVatCents' | 'inputVatByRate' | 'invoiceDate'>
+
+// ---------- Enthaltene Umsatzsteuer aus der E-Rechnung (#316, Plan S1-4.3) ----------
+// Eine Zeile trägt sie nur zum gelesenen Betrag; ein berichtigter Betrag hat keine (`null`, nicht bekannt).
+type LineVat = { inputVatCents: number; inputVatByRate: VatByRate[] | null }
+const vatOfLine = (l: Pick<StoredAssessmentLine, 'amountCents' | 'inputVatCents' | 'inputVatByRate'>, amountCents: number | null): LineVat | null =>
+  (l.inputVatCents == null || amountCents === null || amountCents !== l.amountCents ? null : { inputVatCents: l.inputVatCents, inputVatByRate: l.inputVatByRate ?? null })
+// Die Steuer mehrerer Zeilen an einer Position (Summenregel): Summe, je Satz zusammengefasst. Trägt eine Zeile Steuer ohne
+// Sätze, bleibt es bei der Summe.
+function sumLineVat(parts: readonly LineVat[]): LineVat {
+  const cents = parts.reduce((s, p) => s + p.inputVatCents, 0)
+  if (parts.some((p) => p.inputVatCents !== 0 && p.inputVatByRate === null)) return { inputVatCents: cents, inputVatByRate: null }
+  const byRate = new Map<number, VatByRate>()
+  for (const r of parts.flatMap((p) => p.inputVatByRate ?? [])) {
+    const was = byRate.get(r.rate)
+    byRate.set(r.rate, { rate: r.rate, included: r.included && (was?.included ?? true), netCents: (was?.netCents ?? 0) + r.netCents, vatCents: (was?.vatCents ?? 0) + r.vatCents })
+  }
+  const rows = [...byRate.values()].sort((x, y) => x.rate - y.rate)
+  return { inputVatCents: cents, inputVatByRate: rows.length > 0 ? rows : null }
+}
+const sameVat = (x: LineVat, t: Pick<CostItem, 'inputVatCents' | 'inputVatByRate'>): boolean =>
+  x.inputVatCents === (t.inputVatCents ?? null) && JSON.stringify(x.inputVatByRate) === JSON.stringify(t.inputVatByRate ?? null)
+
 const FORM_ONLY: readonly CostKey[] = ['amounts', 'external']
 const quote = (s: string): string => `„${s}“`
 
-type Link = { assessmentId: string; idx: number; file: string; amountCents: number | null; labor35aCents: number | null }
+type Link = { assessmentId: string; idx: number; file: string; amountCents: number | null; labor35aCents: number | null; inputVatCents?: number | null; inputVatByRate?: VatByRate[] | null }
 
 export function planBooking(input: PlanInput, decisions: readonly LineDecision[], newId: () => string): Planned {
   const a = input.assessment
   const targetPeriod = targetOfPlan(input)
+  const vatApplies = input.vatTenancyIn?.(targetPeriod.from, targetPeriod.to) === true
   const errors: PreviewProblem[] = []
   const confirm: PreviewProblem[] = []
   const notices: string[] = []
@@ -180,10 +207,19 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
           (py.clamped && a.invoiceDate ? ` Das Rechnungsdatum ${a.invoiceDate.slice(8, 10)}.${a.invoiceDate.slice(5, 7)}.${a.invoiceDate.slice(0, 4)} liegt außerhalb der Jahre, die zu ${periodLabel(yearSpan)} passen; prüfen Sie das Jahr der Zahlung im Formular.` : ''))
       }
       const id = newId()
-      createWrites.push({ kind: 'createItem', id, body: { ...body, ...(heatingTaxYear !== undefined ? { taxYear: heatingTaxYear } : {}), propertyId: a.propertyId } })
+      const kept = vatOfLine(line, body.amountCents)
+      const vat = vatApplies ? kept : null
+      if (vat !== null) notices.push(`${quote(body.description)}: darin ${euro(vat.inputVatCents)} Umsatzsteuer aus der E-Rechnung.`)
+      createWrites.push({
+        kind: 'createItem', id, body: {
+          ...body, ...(heatingTaxYear !== undefined ? { taxYear: heatingTaxYear } : {}), propertyId: a.propertyId,
+          ...(vat !== null ? { ...vat, invoiceDate: a.invoiceDate } : {}),
+        },
+      })
       after.set(d.idx, {
         booking: 'created', costItemId: id, dismissed: false, description: body.description, category: body.category,
         amountCents: body.amountCents, labor35aCents: d.fields.labor35aCents,
+        inputVatCents: kept?.inputVatCents ?? null, inputVatByRate: kept?.inputVatByRate ?? null,
       })
       created.push({
         costItemId: null, lines: [d.idx], description: body.description, category: body.category, year: a.year,
@@ -253,7 +289,11 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
         const all = input.booked.filter((l) => l.costItemId === target.id).reduce((s, l) => s + (l.amountCents ?? 0), 0)
         confirm.push({ idx: d.idx, message: `${quote(target.description)} ist schon aus diesem Beleg gebucht (${euro(fromHere)}). Verknüpfen addiert ${euro(amount)} auf ${euro(all + amount)}. Wählen Sie das nur, wenn die Rechnung diese Zeile zusätzlich enthält.` })
       }
-      after.set(d.idx, { ...changeOf(line), booking: 'linked', costItemId: target.id, dismissed: false, amountCents: amount, labor35aCents: labor })
+      const kept = vatOfLine(line, amount)
+      after.set(d.idx, {
+        ...changeOf(line), booking: 'linked', costItemId: target.id, dismissed: false, amountCents: amount, labor35aCents: labor,
+        inputVatCents: kept?.inputVatCents ?? null, inputVatByRate: kept?.inputVatByRate ?? null,
+      })
       if (!touched.includes(target.id)) touched.push(target.id)
       continue
     }
@@ -295,7 +335,9 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
     const before = input.booked.filter((l) => l.costItemId === id)
     const links: Link[] = [
       ...before.filter((l) => !(l.assessmentId === a.id && after.has(l.idx))),
-      ...[...after].filter(([, c]) => c.costItemId === id).map(([idx, c]) => ({ assessmentId: a.id, idx, file: a.file, amountCents: c.amountCents, labor35aCents: c.labor35aCents })),
+      ...[...after].filter(([, c]) => c.costItemId === id).map(([idx, c]) => ({
+        assessmentId: a.id, idx, file: a.file, amountCents: c.amountCents, labor35aCents: c.labor35aCents, inputVatCents: c.inputVatCents, inputVatByRate: c.inputVatByRate,
+      })),
     ]
     const beforeLabor = t.labor35aCents ?? 0
     const ownLines = links.filter((l) => l.assessmentId === a.id).map((l) => l.idx).sort((x, y) => x - y)
@@ -374,7 +416,22 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
     } else if (!t.invoiceFile) {
       invoiceFile = a.file
     }
-    updateWrites.push({ kind: 'updateItem', id, patch: { amountCents: sum, labor35aCents: labor, ...(invoiceFile !== undefined ? { invoiceFile } : {}) } })
+    // Die enthaltene Umsatzsteuer (#316): Kennen alle Zeilen sie (E-Rechnung, Betrag wie gelesen) und hat das Objekt einen
+    // Mieter mit Umsatzsteuer, ist sie die Summe der Zeilen. Sonst bleibt eine vorhandene Angabe nur, solange der Betrag
+    // bleibt; zu einem neuen Betrag passte sie nicht mehr.
+    const known = links.map((l) => vatOfLine(l, l.amountCents))
+    let vatPatch: Partial<InputVatFields> = {}
+    if (vatApplies && known.every((k): k is LineVat => k !== null)) {
+      const vat = sumLineVat(known)
+      if (!sameVat(vat, t)) {
+        vatPatch = { ...vat, ...(t.invoiceDate ? {} : { invoiceDate: a.invoiceDate }) }
+        notices.push(`${quote(t.description)}: darin ${euro(vat.inputVatCents)} Umsatzsteuer aus der E-Rechnung.`)
+      }
+    } else if (t.inputVatCents != null && sum !== t.amountCents) {
+      vatPatch = { inputVatCents: null, inputVatByRate: null }
+      notices.push(`${quote(t.description)}: Die enthaltene Umsatzsteuer von ${euro(t.inputVatCents)} wird entfernt, denn sie gehört zum bisherigen Betrag. Tragen Sie sie zum neuen Betrag im Formular ein.`)
+    }
+    updateWrites.push({ kind: 'updateItem', id, patch: { amountCents: sum, labor35aCents: labor, ...(invoiceFile !== undefined ? { invoiceFile } : {}), ...vatPatch } })
     touchedItems.push({
       costItemId: id, lines: ownLines, description: t.description, category: t.category, year: startYearOf(t.period), beforeCents: t.amountCents,
       afterCents: sum, beforeLabor35aCents: t.labor35aCents ?? null, afterLabor35aCents: labor,

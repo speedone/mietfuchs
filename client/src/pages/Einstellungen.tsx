@@ -26,6 +26,7 @@ import { CalendarFeedCard } from '../components/CalendarCards'
 import { networkBridge } from '../desktopNetwork'
 import { remoteBridge } from '../desktopRemote'
 import RemoteCard from '../components/RemoteCard'
+import VatSettingsCard from '../components/VatSettingsCard'
 import BrowserCard from '../components/BrowserCard'
 import { useSectionJump, type FocusProps } from '../focus'
 import { ifUnchanged, sameRecord } from '../staleRecord'
@@ -300,6 +301,9 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
       <RentLetterTemplateCard kind="comparison" />
       <RentLetterTemplateCard kind="index" />
       <LetterDesignCard />
+
+      {/* Umsatzsteuer (#316): erst mit gespeichertem Status oder Nummer */}
+      <VatSettingsCard settings={settings} reload={reload} />
 
       <AiSettings settings={settings} reload={reload} jump={jumpAt('ai')} />
 

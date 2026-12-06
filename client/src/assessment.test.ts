@@ -1,8 +1,9 @@
 // Die Entscheidungen der Komponente „Auswertung prüfen“ (Belegbuchung, #170), ohne DOM.
 import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 import type { AssessmentLine, AssessmentView, BookingPreview, LineCandidate, LineSuggestion } from './types'
-import { editedGreenLines, bookDecisions, openBadgeClass, categoryOptions, decisionsOf, greenDecisions, initialRow, initialRows, isAssessment, isGreen, isPreview, linkChoices, fromSameReceipt, ampelNote, combinableLines, combineStart, combineSummary, combineFirst, combineRest, combineLabor, openCredits, sameReceiptTargets, linkAllRows, type CombineDraft, noteGroups, reasonChips, yearOptions, previewLines, shownRow, withConfirmed, type RowDraft } from './assessment'
+import { editedGreenLines, bookDecisions, openBadgeClass, categoryOptions, decisionsOf, greenDecisions, initialRow, initialRows, isAssessment, isGreen, isPreview, linkChoices, fromSameReceipt, ampelNote, combinableLines, combineStart, combineSummary, combineFirst, combineRest, combineLabor, openCredits, sameReceiptTargets, linkAllRows, type CombineDraft, noteGroups, reasonChips, yearOptions, previewLines, shownRow, withConfirmed, lineVatNote, type RowDraft } from './assessment'
 import { CATEGORIES } from './types'
+import { fmtEuro } from './api'
 import { calendarPeriod, periodKey } from '../../shared/period.ts'
 
 const suggestion = (patch: Partial<LineSuggestion> = {}): LineSuggestion => ({
@@ -321,5 +322,27 @@ describe('grüne Zeilen mit Änderung in der Tabelle (#795)', () => {
     // Eine gelbe Zeile bucht „Alle grünen“ ohnehin nicht.
     const yellow = rows[1] ?? assert.fail('keine Zeile')
     expect(editedGreenLines(v, { ...rows, 1: { ...yellow, key: 'area' } })).toEqual([])
+  })
+})
+
+// Enthaltene Umsatzsteuer aus der E-Rechnung in der kompakten Maske (#316, Spezifikation Stellen 14, 15): nur im Objekt
+// mit Mieter mit Umsatzsteuer, und nur zum gelesenen Betrag.
+describe('lineVatNote', () => {
+  const vatLine = line(0, {
+    amountCents: 238000, inputVatCents: 38000, inputVatByRate: [{ rate: 19, included: false, netCents: 200000, vatCents: 38000 }],
+    suggestion: suggestion({ fields: { ...suggestion().fields, amountCents: 238000 } }),
+  })
+  it('nennt die Steuer der E-Rechnung zum gelesenen Betrag', () => {
+    const v = { ...view([vatLine]), inputVatApplies: true }
+    expect(lineVatNote(v, vatLine, initialRow(vatLine))).toBe(`darin ${fmtEuro(38000)} Umsatzsteuer (E-Rechnung)`)
+  })
+  it('sagt, dass ein berichtigter Betrag ohne Steuer gebucht wird', () => {
+    const v = { ...view([vatLine]), inputVatApplies: true }
+    expect(lineVatNote(v, vatLine, { ...initialRow(vatLine), amount: '2.400,00' })).toBe(`Umsatzsteuer der E-Rechnung gilt nur für ${fmtEuro(238000)}; tragen Sie sie im Formular der Position ein.`)
+  })
+  it('ohne Mieter mit Umsatzsteuer oder ohne Angabe: nichts', () => {
+    expect(lineVatNote(view([vatLine]), vatLine, initialRow(vatLine))).toBeNull()
+    const plain = line(1, { amountCents: 238000 })
+    expect(lineVatNote({ ...view([plain]), inputVatApplies: true }, plain, initialRow(plain))).toBeNull()
   })
 })

@@ -5,9 +5,13 @@ import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, METER_TYPE_LABELS, UNIT_USA
 import { everRented } from '../../../shared/unitUsage.ts'
 import { CARETAKER_TASKS } from '../../../shared/caretaker.ts'
 import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, kindChangeField, unitKindOptions, areaLabelOf, personsAsked, usesSelf, connectionSummary, connectionTypes, setConnected, DELETE_UNDO, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, type UnitField, type UnitForm } from '../unitForm'
-import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
+import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
 import { PARKING_HINTS, PARKING_OPTIONS, parkingBody, parkingFormOf, type ParkingForm } from '../parkingForm'
+import { vatBody, vatFormOf, type VatField, type VatForm } from '../vatForm'
+import { VAT_CONVERT_BUTTON } from '../vatConvert'
+import type { Problem } from '../formProblems'
+import VatTenancyFields from '../components/VatTenancyFields'
 import { amountGroups, COST_MODEL_QUESTION, costModelSaveQuestions, partialFlatRateNote, FLAT_RATE_TAKEOVER_LABEL, FLAT_RATE_TAKEOVER_TEXT, offersFlatRateTakeover, offersPrepaymentTakeback, PREPAYMENT_TAKEBACK_LABEL, prepaymentTakebackText, takeBackAsPrepayment, takeOverAsFlatRate } from '../costModelForm'
 import { prepaymentSplitHint, separateHeatingFor, separateHeatingPlant } from '../heatingSettlementView'
 import { settlesHeating } from '../../../shared/heatingModel.ts'
@@ -32,6 +36,8 @@ import Card from '../components/Card'
 import DepositDrawer from '../components/DepositDrawer'
 import TenancyFileDrawer from '../components/TenancyFileDrawer'
 import RentIncreaseDrawer, { type RentIncreaseKept } from '../components/RentIncreaseDrawer'
+import VatConvertDrawer from '../components/VatConvertDrawer'
+import { conversionContext, pendingConversion } from '../../../shared/vatConvert.ts'
 import type { RentTenancyField } from '../rentIncreaseForm'
 import { depositState } from '../../../shared/deposit.ts'
 import { depositStateText, depositStatusLabel } from '../depositForm'
@@ -62,6 +68,8 @@ type Props = {
 
 type TenancyForm = ParkingForm & {
   id?: string
+  // Umsatzsteuer (#316)
+  vat: VatForm
   unitId: string
   tenantName: string
   personHistory: { from: string; persons: string }[]
@@ -123,6 +131,8 @@ const EMPTY_TENANCY_EXTRA = {
   heatingPrepayments: [] as { from: string; amount: string }[],
   // Stellplatz am Mietverhältnis (#829)
   ...parkingFormOf({}),
+  // Umsatzsteuer (#316): Bestätigung je Jahr für das laufende Jahr
+  vat: vatFormOf({}, new Date().getFullYear()),
   caretakerTasks: [] as CaretakerTaskRow[],
   caretakerFees: [] as { from: string; amount: string }[],
   rentDue: EMPTY_RENT_DUE,
@@ -188,6 +198,7 @@ function tenancyToForm(t: Tenancy): TenancyForm {
       amount: (p.monthlyCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }),
     })),
     ...parkingFormOf(t),
+    vat: vatFormOf(t, new Date().getFullYear()),
     caretakerTasks: (t.caretakerTasks ?? []).map((x) => ({ task: x.task, from: scheduleMonthText(x.from), until: x.until === undefined ? '' : scheduleMonthText(x.until) })),
     caretakerFees: (t.caretakerFees ?? []).map((p) => ({
       from: scheduleMonthText(p.from),
@@ -223,7 +234,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   const [staleAfterChange, setStaleAfterChange] = useState(false)
   // Die Fehler der beiden Seitenfenster, im Fuß des Fensters (#346, Schritt 3)
   const unitErrors = useFormError<UnitField>()
-  const tenErrors = useFormError<TenancyField>()
+  const tenErrors = useFormError<TenancyField | VatField>()
   // Die Zählerarten des Objekts, für die Frage nach den Anschlüssen einer Einheit (#142).
   const [objectMeters, setObjectMeters] = useState<Meter[]>([])
   useEffect(() => {
@@ -250,6 +261,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   const [fileFor, setFileFor] = useState<string | null>(null)
   // Mieterhöhung (#191): das Seitenfenster mit der Rechnung je Mietverhältnis.
   const [rentIncreaseFor, setRentIncreaseFor] = useState<string | null>(null)
+  // Umsatzsteuer (#316, S1-4.4): Beträge brutto erfasster Staffeln auf netto umstellen.
+  const [vatConvertFor, setVatConvertFor] = useState<string | null>(null)
   // „Hier beheben“ im Fenster „Mieterhöhung“, wenn die Art der Miete oder die Antwort zum Ausschluss fehlt: Das Formular
   // des Mietverhältnisses beginnt dann an der ersten fehlenden (`data-autofocus`, Drawer.tsx). Gilt nur für dieses eine Öffnen.
   const [rentJumpField, setRentJumpField] = useState<RentTenancyField | null>(null)
@@ -515,8 +528,13 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
       toast(caretaker.problem, 'error')
       return
     }
-    const scheduleProblems = [rents, pre, heat, flat, parking, fee].flatMap((r) => ('problems' in r ? r.problems : []))
-    if ('problems' in rents || 'problems' in pre || 'problems' in flat || 'problems' in heat || 'problems' in parking || 'problems' in fee) {
+    // #316: Umsatzsteuer, ohne Option kein Schlüssel im Rumpf
+    const vat = vatBody(tenForm.vat, tenForm.start, localToday())
+    const scheduleProblems: Problem<TenancyField | VatField>[] = [
+      ...[rents, pre, heat, flat, parking, fee].flatMap((r) => ('problems' in r ? r.problems : [])),
+      ...('problems' in vat ? vat.problems : []),
+    ]
+    if ('problems' in rents || 'problems' in pre || 'problems' in flat || 'problems' in heat || 'problems' in parking || 'problems' in fee || 'problems' in vat) {
       tenErrors.report(scheduleProblems)
       return
     }
@@ -552,7 +570,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     }
     tenErrors.clear()
     // null statt undefined, damit geleerte Felder über die generische PUT-Route zurückgesetzt werden
-    const body = JSON.stringify({
+    const fields = {
       unitId: tenForm.unitId,
       tenantName: tenForm.tenantName.trim(),
       persons: personHistory[personHistory.length - 1].persons,
@@ -584,12 +602,13 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
       flatRates,
       heatingPrepayments: heating,
       ...parking.body,
+      ...vat.body,
       // #830: ohne Tätigkeit null (entfernt), die Staffel ganz ersetzt
       caretakerTasks: caretaker.tasks,
       caretakerFees: fee.schedule,
       // Laienprobe B1: Hat sich der Stand inzwischen geändert, lehnt der Server ab, statt ihn zu ersetzen.
       ...(tenForm.stamp ? { ifUnchanged: tenForm.stamp } : {}),
-    })
+    }
     const editing = !!tenForm.id
     // Überschneidung mit einem anderen Mietverhältnis derselben Wohnung (#204): nachfragen, nicht
     // verweigern; der Server nimmt es an, die Abrechnung meldet es.
@@ -600,9 +619,23 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     }
     const overlap = overlapQuestion({ id: tenForm.id, unitId: tenForm.unitId, start: tenForm.start, end: tenForm.end || null }, tenancies)
     if (overlap && !(await confirm(overlap))) return
+    const send = (extra: Record<string, unknown>) => {
+      const body = JSON.stringify({ ...fields, ...extra })
+      return editing
+        ? api(withProperty(`/api/tenancies/${tenForm.id}`, propertyId), { method: 'PUT', body })
+        : api(withProperty('/api/tenancies', propertyId), { method: 'POST', body })
+    }
     try {
-      if (editing) await api(withProperty(`/api/tenancies/${tenForm.id}`, propertyId), { method: 'PUT', body })
-      else await api(withProperty('/api/tenancies', propertyId), { method: 'POST', body })
+      try {
+        await send({})
+      } catch (e) {
+        // #316, E6: Am Monat der Option gilt in den Einstellungen Kleinunternehmer. Der Server fragt nach (§ 19 Abs. 1
+        // Satz 2 UStG); wer verzichtet hat, speichert mit `waiveSmallBusiness`.
+        if (!(e instanceof ApiError && e.status === 409 && e.data.smallBusiness === true)) throw e
+        const ok = await confirm({ title: 'Auf die Kleinunternehmerregelung verzichtet?', message: e.message, confirmLabel: 'Ja, verzichtet' })
+        if (!ok) return
+        await send({ waiveSmallBusiness: true })
+      }
     } catch (e) {
       tenErrors.show(errorText(e))
       return
@@ -682,6 +715,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   const depositTenancy = depositFor === null ? undefined : tenancies.find((t) => t.id === depositFor)
   const fileTenancy = fileFor === null ? undefined : tenancies.find((t) => t.id === fileFor)
   const rentIncreaseTenancy = rentIncreaseFor === null ? undefined : tenancies.find((t) => t.id === rentIncreaseFor)
+  const vatConvertTenancy = vatConvertFor === null ? undefined : tenancies.find((t) => t.id === vatConvertFor)
+  // Wo die Option gilt, wie in der Route: Art der Einheit, Status des Objekts mit eigenen Angaben, sonst der Einstellungen.
+  const vatConvertContext = (t: Tenancy) => {
+    const unit = units.find((u) => u.id === t.unitId)
+    const parent = unit?.parentUnitId ? units.find((u) => u.id === unit.parentUnitId) : undefined
+    const home = properties.find((p) => p.id === unit?.propertyId)
+    return conversionContext(t, unit, parent, home?.ownVatEntity === true ? home.vatStatus : settings?.vatStatus)
+  }
 
   // Eine Zeile der Tabelle der Mietverhältnisse, für laufende und frühere gleich.
   const tenancyRow = (t: Tenancy) => (
@@ -735,6 +776,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
           <div className="cell-sub no-print">
             <button type="button" className="btn ghost small" onClick={() => setRentIncreaseFor(t.id)}>
               Mieterhöhung{' '}<span className="sr-only">für {t.tenantName}</span>
+            </button>
+          </div>
+        )}
+        {/* #316: Solange „Umsatzsteuer kommt hinzu“ gilt, die Beträge aber brutto erfasst sind (Hinweis vat.staffel-convert). */}
+        {pendingConversion(t) !== null && (
+          <div className="cell-sub no-print">
+            <button type="button" className="btn ghost small" onClick={() => setVatConvertFor(t.id)}>
+              {VAT_CONVERT_BUTTON}{' '}<span className="sr-only">für {t.tenantName}</span>
             </button>
           </div>
         )}
@@ -1139,6 +1188,16 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
               </div>
             )}
 
+            <VatTenancyFields
+              form={tenForm.vat}
+              onChange={(vat) => setTenForm({ ...tenForm, vat })}
+              unitKind={unitKindAtStart(units, tenForm.unitId, tenForm.start, localToday())}
+              issuedAfter={null}
+              start={tenForm.start}
+              today={localToday()}
+              field={(f) => tenErrors.field(f)}
+            />
+
             <div className="field-group">
               <div className="field-group-label"><Term id="parkingSpace">Stellplatz</Term></div>
               <Field label="Stellplatz oder Garage" hint={tenForm.parking === '' ? 'Nur für einen Stellplatz, den derselbe Mieter mit der Wohnung mietet. Eine Garage mit eigenem Vertrag ist eine eigene Einheit.' : PARKING_HINTS[tenForm.parking]}>
@@ -1522,6 +1581,10 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         <DepositDrawer tenancy={depositTenancy} entries={entriesOf(depositTenancy.id)} info={depositInfo.find((i) => i.tenancyId === depositTenancy.id)}
           unit={units.find((u) => u.id === depositTenancy.unitId)} property={property} settings={settings}
           onChanged={() => { setDepositVersion((v) => v + 1); void reload() }} onClose={() => setDepositFor(null)} />
+      )}
+
+      {vatConvertTenancy && (
+        <VatConvertDrawer key={vatConvertTenancy.id} tenancy={vatConvertTenancy} context={vatConvertContext(vatConvertTenancy)} propertyId={propertyId ?? null} onClose={() => setVatConvertFor(null)} onSaved={reload} />
       )}
 
       {rentIncreaseTenancy && (

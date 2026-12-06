@@ -8,6 +8,7 @@ import RentCapField from './RentCapField'
 import FederalStateField from './FederalStateField'
 import IbanInput from './IbanInput'
 import Field from './Field'
+import PropertyVatFields from './PropertyVatFields'
 import type { FormErrors } from './ErrorSummary'
 import { ACQUISITION_WARN_PERCENT_DEFAULT } from '../../../shared/acquisition.ts'
 import { LAW_AS_OF, valueAt } from '../../../shared/law/register.ts'
@@ -29,7 +30,8 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
   // (`data-autofocus`, Drawer.tsx).
   part?: PropertyPart | null
   // Die Einstellungen (#761): An leeren Feldern steht, was aus ihnen geerbt wird.
-  settings?: Pick<Settings, 'landlordName' | 'iban' | 'landlordAddress' | 'landlordContact'> | null
+  // Und für die Umsatzsteuer (#316): Der Abschnitt erscheint erst, wenn dort ein Status oder eine Nummer steht.
+  settings?: (Pick<Settings, 'landlordName' | 'iban' | 'landlordAddress' | 'landlordContact'> & Partial<Pick<Settings, 'vatStatus' | 'taxNumber' | 'vatId'>>) | null
 }) {
   const showsRest = showsSpreadRest(spreadItems, form.spreadRestSaved)
   return (
@@ -98,6 +100,8 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
         {/* #262 PR 4 (E-7): nur mit einer verteilten Position oder einem gespeicherten Jahr. */}
         {showsRest && <SpreadRestField value={form.spreadRestYear} saved={form.spreadRestSaved} items={spreadItems} onChange={(spreadRestYear) => setForm({ ...form, spreadRestYear })} />}
       </details>
+      {/* #316 S1-4.2: eigene Angaben zur Umsatzsteuer, nur mit Angaben in Einstellungen oder Objekt. */}
+      <PropertyVatFields form={form.vat} onChange={(vat) => setForm({ ...form, vat })} saved={form.vatSaved} landlord={settings} field={(f) => errors.field(f)} />
       <details className="extra-details" open={part === 'landlord' || form.own} data-autofocus={part === 'landlord' || undefined}>
         <summary>Abweichender Vermieter oder Bankverbindung</summary>
         <p className="muted">

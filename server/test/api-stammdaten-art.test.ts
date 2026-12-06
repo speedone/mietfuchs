@@ -9,6 +9,7 @@ import type { Settlement, Tenancy, Unit } from '../../shared/types.ts'
 import { errorFrom, restore, startServer, type Server } from '../testing/api.ts'
 import { journalOf, revert } from '../testing/revert.ts'
 import { finishChain, migrateUpTo } from '../testing/migrateUpTo.ts'
+import { loadMigrations } from '../src/db/client.ts'
 import { readStock } from '../src/db/read.ts'
 import { openDatabase } from '../src/db/open.ts'
 
@@ -89,7 +90,11 @@ test('Art: ein Bestand aus der Zeit vor der Spalte liest sich ohne Art', async (
     const c = await migrateUpTo(dir, '0127_einheit_art')
     try {
       c.exec(`INSERT INTO units (id, property_id, name, area_m2, participates) VALUES ('g', 'objekt-1', 'Garage 1', 0, 1)`)
-      assert.equal(await finishChain(c), 2, 'nur die beiden Schritte der Art fehlten')
+      // Der Schritt der Art und alle späteren (die Zahl wächst mit jeder neuen Migration).
+      const migrations = await loadMigrations()
+      const at = migrations.findIndex((m) => m.tag === '0127_einheit_art')
+      if (at < 0) assert.fail('Schritt 0127_einheit_art fehlt')
+      assert.equal(await finishChain(c), migrations.length - at, 'nur der Schritt der Art und die späteren fehlten')
     } finally { c.close() }
     const opened = await openDatabase({ dataDir: dir })
     try {

@@ -96,6 +96,14 @@ export type Property = {
   archivedOn?: string | null
   archiveReason?: ArchiveReason | null
   saleContractOn?: string | null
+  // Umsatzsteuer (#316, Stufe 1): Steuernummer und USt-IdNr. am Objekt (`null` oder fehlend: die der Einstellungen),
+  // eigener Status (`ownVatEntity`: dann gilt `vatStatus` des Objekts statt dem der Einstellungen, E6) und das
+  // Kurzzeichen für die Rechnungsnummer.
+  taxNumber?: string | null
+  vatId?: string | null
+  ownVatEntity?: boolean
+  vatStatus?: LandlordVatStep[]
+  code?: string
 }
 export type ArchiveReason = 'verkauft' | 'uebertragen' | 'selbstgenutzt' | 'sonstiges'
 
@@ -292,6 +300,14 @@ export type Tenancy = {
   // Steuer als zugeflossene Miete (server/src/caretaker.ts). Umgelegt wird sie nur als Kostenposition „Hauswart“, die der
   // Vermieter erfasst (§ 2 Nr. 14 BetrKV); daran erinnert der Hinweis `caretaker.fee`. Fehlend heißt keine Vergütung.
   caretakerFees?: PrepaymentEntry[]
+  // Umsatzsteuer (#316, Stufe 1): die Steuerstaffel ab Monat, die jährliche Bestätigung der Nutzung (Frage 3) und ob
+  // über die Vorauszahlungen Rechnungen bestehen (Frage 10); fehlend heißt keine Angabe und rechnet wie bisher. Ein
+  // Mieterwechsel übernimmt nichts davon (Spezifikation, Stelle 58). `code`: Kurzzeichen für die Rechnungsnummer
+  // (shared/invoiceNumber.ts), entsteht mit der ersten Rechnung.
+  vat?: TenancyVatStep[]
+  vatConfirmations?: VatConfirmation[]
+  prepaymentInvoiced?: PrepaymentInvoicedStep[]
+  code?: string
   notes?: string // freie Notiz zum Mietverhältnis
 }
 
@@ -1123,6 +1139,11 @@ export type CostItem = {
   // „Entnahme Erhaltungsrücklage“, Betrag über 0, kein Abzug beim Betriebsstrom); alle Teile einer Quelle tragen
   // dieselbe Wahl (`syncSourceSpread` in server/src/db/repository.ts). Die Abrechnung liest es nie.
   spreadYears?: SpreadYears
+  // Umsatzsteuer (#316, Stufe 1): die im Betrag enthaltene Steuer in Cent (`null` oder fehlend: nicht angegeben, 0:
+  // keine), wahlweise je Satz (Summe der Steuer = `inputVatCents`), und das Rechnungsdatum (Satz der Knöpfe, E25).
+  inputVatCents?: number | null
+  inputVatByRate?: VatByRate[] | null
+  invoiceDate?: string | null
 }
 
 // Die Jahre einer Verteilung nach § 82b EStDV (#262). „1 Jahr“ ist keine Verteilung und hat keinen eigenen Wert.
@@ -1393,6 +1414,11 @@ export type Settings = {
   // Nur vom Server, nie gespeichert: die Browser, die Mietfuchs auf diesem Rechner gefunden hat, und ob BROWSER gesetzt
   // ist. Fehlt, wo Mietfuchs beim Start keinen Browser öffnet (Programmfenster, Docker, npm).
   browsers?: BrowserChoice
+  // Umsatzsteuer (#316, Stufe 1): der Status des Vermieters ab Tag (fehlend oder leer: `none`, wie bisher), Steuernummer
+  // und USt-IdNr. für die Rechnung (`null` oder fehlend: keine).
+  vatStatus?: LandlordVatStep[]
+  taxNumber?: string | null
+  vatId?: string | null
 }
 
 // ---------- Womit sich Mietfuchs öffnet (#735) ----------
@@ -3075,6 +3101,10 @@ export type StoredAssessmentLine = {
   reassessed: boolean
   // Der §35a-Lohnanteil ist nur aus der Art der Position vorgeschlagen (E-Rechnung, #189): gelb, nicht vorab angehakt
   laborGuessed: boolean
+  // Die enthaltene Umsatzsteuer der Zeile aus der E-Rechnung (#316, BG-23 nach dem Netto der Positionen), passend zu
+  // `amountCents`; `null` oder fehlend: nicht bekannt (KI, berichtigter Betrag, Zuschlag auf Dokumentebene).
+  inputVatCents?: number | null
+  inputVatByRate?: VatByRate[] | null
 }
 
 // Die Angaben, die der Nutzer an einer Zeile vor dem Anlegen ändern kann.
@@ -3136,6 +3166,9 @@ export type AssessmentView = StoredAssessment & {
   // Optional, weil Testattrappen und ältere Antworten ihn nicht tragen.
   targetPeriod?: PeriodKey
   targetLabel?: string
+  // Hat das Objekt im Zeitraum der Buchung ein Mietverhältnis mit Umsatzsteuer (#316)? Nur dann zeigt der Eingang die
+  // enthaltene Umsatzsteuer der Zeilen, und nur dann bucht er sie an die Position.
+  inputVatApplies?: boolean
 }
 
 // Je Position, die eine Buchung anlegt (`costItemId: null`) oder ändert: Betrag und Lohnanteil

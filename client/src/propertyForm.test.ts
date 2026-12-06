@@ -6,7 +6,7 @@ import { EMPTY_PROPERTY_FORM, inheritedFieldHint, inheritQuestion, fileNumberDig
 
 const form = (over: Partial<PropertyForm>): PropertyForm => ({
   name: 'Haus', address: 'Weg 1', kind: 'mfh', own: false, landlordName: '', iban: '', paymentDeadlineDays: '', landlordAddress: '', landlordContact: '', cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt',
-  groundTaxFileNumber: '', purchaseContractOn: '', ownershipTransferOn: '', buildingApplicationOn: '', completedOn: '', taxSaved: EMPTY_PROPERTY_FORM.taxSaved, spreadRestYear: '', spreadRestSaved: '', acquisitionCost: '', acquisitionCostSaved: '', acquisitionWarn: '', acquisitionWarnSaved: '', ...over,
+  groundTaxFileNumber: '', purchaseContractOn: '', ownershipTransferOn: '', buildingApplicationOn: '', completedOn: '', taxSaved: EMPTY_PROPERTY_FORM.taxSaved, spreadRestYear: '', spreadRestSaved: '', acquisitionCost: '', acquisitionCostSaved: '', acquisitionWarn: '', acquisitionWarnSaved: '', vat: EMPTY_PROPERTY_FORM.vat, vatSaved: {}, ...over,
 })
 
 test('ohne Haken gilt für alle drei die Vorgabe', () => {
@@ -322,5 +322,22 @@ describe('Anschaffungskosten des Gebäudes (#801, PR 7)', () => {
     expect(propertyBody(form({ acquisitionCost: f.acquisitionCost, acquisitionCostSaved: f.acquisitionCostSaved }))).not.toHaveProperty('buildingAcquisitionCostCents')
     expect(propertyBody(form({ acquisitionCost: f.acquisitionCost }))).toMatchObject({ buildingAcquisitionCostCents: 32_000_000 })
     expect(f.acquisitionWarn).toBe('75')
+  })
+})
+
+describe('Umsatzsteuer am Objekt (#316, S1-4.2)', () => {
+  const p: Property = { id: 'o', name: 'Haus', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }
+  test('ein Objekt ohne Angaben schickt keinen Schlüssel zur Umsatzsteuer', () => {
+    for (const body of [propertyBody(propertyToForm(p)), propertyBody({ ...EMPTY_PROPERTY_FORM, name: 'Neu' })]) {
+      expect('error' in body).toBe(false)
+      expect(['ownVatEntity', 'vatStatus', 'taxNumber', 'vatId'].filter((k) => k in body)).toEqual([])
+    }
+  })
+  test('eigene Angaben gehen mit, ein fehlender Tag ist eine Meldung am Feld', () => {
+    const form = propertyToForm(p)
+    const body = propertyBody({ ...form, vat: { ...form.vat, own: 'own', steps: [{ from: '2026-07-01', status: 'regular' }] } })
+    expect(body).toMatchObject({ ownVatEntity: true, vatStatus: [{ from: '2026-07-01', status: 'regular' }] })
+    const bad = propertyBody({ ...form, vat: { ...form.vat, own: 'own', steps: [{ from: '', status: 'regular' }] } })
+    expect('error' in bad && bad.problems.map((x) => x.field)).toEqual(['vatStatus.0.from'])
   })
 })
