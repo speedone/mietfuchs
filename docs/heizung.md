@@ -1119,9 +1119,24 @@ die Heizung netto. Ohne einen solchen Mieter ändert sich keine Zahl (vat-neutra
   Geld S1-5, K1): in der Abrechnung des Objekts ohne die Heizstaffel der Monate, die eine getrennte
   Heizkostenabrechnung führt.
 - **Messdienst je Nutzer** (Spezifikation 6.5): Bei Einzelbeträgen trägt der Vermieter je Mieter mit Umsatzsteuer die
-  darin enthaltene Steuer ein (`tenancyAmountsVat`, etwa 487,90 € mit 77,90 €); ohne sie teilt Mietfuchs die Steuer der
-  Position nach den Beträgen. Fehlt beides, sperrt `vat.input-unknown`, aber nur, wenn an der Position ein Mieter mit
-  Umsatzsteuer hängt.
-- **Noch nicht** (offen in S1-6d): Steuer der Brennstofflieferungen und des Vorrats je Schicht (`layerVat`, Rest-Cent je
-  Lieferung), Überträge aus einer anderen Heizperiode, Abzug des Betriebsstroms, CO₂-Zeilen, § 5a, Contracting und die
-  CO₂-Erstattung mit abgeleiteter Steuer. Überträge (`fuelCarry`) tragen bis dahin keine Steuer.
+  darin enthaltene Steuer ein (`tenancyAmountsVat`, etwa 487,90 € mit 77,90 €). Die eigene Angabe gilt, höchstens bis zum
+  Anteil des Mieters; den Rest der Steuer der Position teilt Mietfuchs nach den Beträgen auf die übrigen Empfänger, den
+  Vermieter eingeschlossen (Σ = Steuer der Position, Invariante I3). Übersteigen die Angaben zusammen die Steuer der
+  Position, sperrt `vat.amounts-vat-exceeds` (nennt Position und Beträge); liegt eine Angabe über 19/119 ihres
+  Einzelbetrags, warnt `vat.amounts-vat-high` mit dem Betrag. Fehlt die Steuer der Position, sperrt `vat.input-unknown`,
+  aber nur, wenn an der Position ein Mieter mit Umsatzsteuer hängt. Im Formular geht die Steuer nur zu einem
+  sichtbaren Einzelbetrag mit; wer den Schlüssel wechselt, verliert sie, das sagt ein Satz am Feld.
+- **Vorrat** (`layerVat` in server/src/fuelStock.ts): Jede Schicht trägt die Steuer in ihrem Wert (`vatCents`), im
+  Verhältnis ihres Werts zur Lieferung; der Rest-Cent je Lieferung bleibt beim verbrauchten Teil. Die Steuer einer
+  Lieferung ist die Summe der Steuer ihrer Positionen (alle mit Angabe, sonst unbekannt); eine eigene Spalte an der
+  Lieferung gibt es nicht, damit es nur eine Wahrheit gibt. Der Anfangsbestand führt seine Steuer in
+  `opening_vat_cents` (Schritte 0133/0134). Ein Stand ohne `vatCents` (Format 2 vor S1-6d) bekommt die Steuer beim
+  Lesen aus der Lieferung (`withLayerVat`); ohne passende Lieferung bleibt sie unbekannt.
+- **Abgeleitete Zeilen**: Zugang und Abgang des Vorrats, Überträge (`fuelCarry`, Steuer je Vorlage im Verhältnis ihres
+  Anteils, Rest-Cent über `largestRemainder`), CO₂- und § 5a-Abzug (Steuer im Verhältnis zu den Zeilen des Mieters im
+  Topf) und die CO₂-Erstattung (Steuer aus dem Satz des letzten steuerpflichtigen Monats) tragen ihre Steuer. Lässt sie
+  sich bei einem Mieter mit Umsatzsteuer nicht bestimmen, sperrt `vat.input-unknown` an der Anlage; nie still 0.
+  Der Abzug des Betriebsstroms ist eine gewöhnliche Position mit eigener Steuer, Contracting ebenso.
+- **Eingefroren**: Format 2 bleibt (unveröffentlicht, gleiches Release); neu und optional sind
+  `heating[].fuel.carries[].inputVatCents` und `heating[].stock.*.layers[].vatCents`.
+- **Noch nicht**: nichts aus S1-6d; Stufe 2 (#316) bleibt offen.
