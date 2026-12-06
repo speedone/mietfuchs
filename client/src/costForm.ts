@@ -66,6 +66,8 @@ export type ItemForm = {
   externalTotalAmount: string
   // Einzelbeträge je Mietverhältnis (#94): Mietverhältnis-ID → Betrags-Eingabe
   tenancyAmounts: Record<string, string>
+  // Umsatzsteuer je Einzelbetrag laut Messdienst (#316, S1-6d)
+  tenancyAmountsVat: Record<string, string>
   // Beträge selbstgenutzter Wohnungen (#104): Wohnungs-ID → Betrags-Eingabe
   selfAmounts: Record<string, string>
   // Leistungszeitraum als 'JJJJ-MM-TT' aus <input type="date">, leer heißt keine Angabe (#208)
@@ -165,6 +167,7 @@ export const EMPTY_ITEM_FORM: ItemForm = {
   externalTotal: '',
   externalTotalAmount: '',
   tenancyAmounts: {},
+  tenancyAmountsVat: {},
   selfAmounts: {},
   serviceFrom: '',
   serviceTo: '',
@@ -226,6 +229,7 @@ export function itemToForm(i: CostItem): ItemForm {
     externalTotal: i.externalBasis ? i.externalBasis.total.toLocaleString('de-DE', { maximumFractionDigits: 6 }) : '',
     externalTotalAmount: i.externalBasis ? fmtCentsInput(i.externalBasis.totalCents) : '',
     tenancyAmounts: Object.fromEntries(Object.entries(i.tenancyAmounts ?? {}).map(([id, c]) => [id, fmtCentsInput(c)])),
+    tenancyAmountsVat: Object.fromEntries(Object.entries(i.tenancyAmountsVat ?? {}).map(([id, c]) => [id, fmtCentsInput(c)])),
     selfAmounts: Object.fromEntries(Object.entries(i.selfAmounts ?? {}).map(([id, c]) => [id, fmtCentsInput(c)])),
     serviceFrom: i.serviceFrom ?? '',
     serviceTo: i.serviceTo ?? '',
@@ -529,7 +533,7 @@ export function applyAllocation(form: ItemForm, a: Allocation, units: Unit[]): I
 }
 
 // Eingaben, die der Wechsel der Kostenart stehen lässt (`proposal`).
-const CARRIED_INPUTS = ['tenancyAmounts', 'selfAmounts', 'roomSplit', 'heatingTarget', 'heatingPart', 'notAgreed', 'named'] as const satisfies readonly (keyof ItemForm)[]
+const CARRIED_INPUTS = ['tenancyAmounts', 'tenancyAmountsVat', 'selfAmounts', 'roomSplit', 'heatingTarget', 'heatingPart', 'notAgreed', 'named'] as const satisfies readonly (keyof ItemForm)[]
 
 // Der Vorschlag für eine neue Position: der Schlüssel derselben Kostenart im Vorjahr, sonst bei
 // einer Eigentumswohnung „laut Gemeinschaftsabrechnung“, sonst `suggestedKey`.
@@ -885,6 +889,7 @@ function draftOf(form: ItemForm, units: Unit[], tenancies: Tenancy[] | undefined
     participants: form.participants,
     external: { measure: form.externalMeasure, total: parseAmountNumber(form.externalTotal), totalCents: parseEuro(form.externalTotalAmount) },
     tenancyAmounts: parsed(visibleTenancyAmounts(form, units, tenancies, period)),
+    tenancyAmountsVat: parsed(form.tenancyAmountsVat),
     selfAmounts: parsed(visibleSelfAmounts(form, units)),
     serviceFrom: form.serviceFrom || null,
     serviceTo: form.serviceTo || null,

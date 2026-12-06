@@ -138,6 +138,7 @@ export type SnapshotCostItem = Pick<
   | 'participantUnitIds'
   | 'externalBasis'
   | 'tenancyAmounts'
+  | 'tenancyAmountsVat'
   | 'selfAmounts'
   // Sammelbetrag des Messdienstes (#704): nur für Bezeichnung und Hinweise; verteilt wird nicht danach.
   | 'includesWater'

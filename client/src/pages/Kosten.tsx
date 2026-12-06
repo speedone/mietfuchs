@@ -1591,15 +1591,29 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
                 ) : (
                   <div className="row">
                     {tenanciesForAmounts(tenancies, units, period, form.participants).map((t) => (
-                      <label key={t.id} className="field">
-                        {t.tenantName} ({units.find((u) => u.id === t.unitId)?.name ?? '-'})
-                        <input
-                          value={form.tenancyAmounts[t.id] ?? ''}
-                          onChange={(e) => setForm({ ...form, tenancyAmounts: { ...form.tenancyAmounts, [t.id]: e.target.value } })}
-                          placeholder="z. B. 312,40"
-                          inputMode="decimal"
-                        />
-                      </label>
+                      <Fragment key={t.id}>
+                        <label className="field">
+                          {t.tenantName} ({units.find((u) => u.id === t.unitId)?.name ?? '-'})
+                          <input
+                            value={form.tenancyAmounts[t.id] ?? ''}
+                            onChange={(e) => setForm({ ...form, tenancyAmounts: { ...form.tenancyAmounts, [t.id]: e.target.value } })}
+                            placeholder="z. B. 312,40"
+                            inputMode="decimal"
+                          />
+                        </label>
+                        {/* #316 (S1-6d, Spezifikation 6.5): Weist der Messdienst je Nutzer netto und Steuer aus, steht die Steuer hier. */}
+                        {(t.vat ?? []).some((v) => v.treatment !== 'exempt') && (
+                          <label className="field">
+                            darin Umsatzsteuer ({t.tenantName})
+                            <input
+                              value={form.tenancyAmountsVat[t.id] ?? ''}
+                              onChange={(e) => setForm({ ...form, tenancyAmountsVat: { ...form.tenancyAmountsVat, [t.id]: e.target.value } })}
+                              placeholder="z. B. 77,90"
+                              inputMode="decimal"
+                            />
+                          </label>
+                        )}
+                      </Fragment>
                     ))}
                   </div>
                 )}

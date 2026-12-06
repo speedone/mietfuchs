@@ -918,6 +918,20 @@
       "when": 1796519151964,
       "tag": "0130_umsatzsteuer_belegzeilen",
       "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "6",
+      "when": 1796543662141,
+      "tag": "0131_umsatzsteuer_messdienst",
+      "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "6",
+      "when": 1796543663839,
+      "tag": "0132_umsatzsteuer_messdienst_bedingungen",
+      "breakpoints": true
     }
   ]
 }

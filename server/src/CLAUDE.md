@@ -634,7 +634,9 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     bis dahin die Steuer; der Vorschlag darf dort brutto sein. Ebenso ein Stellplatz beim Kleinunternehmer (zulässig, kein
     Rückfall, steuerfrei nur durch den Status; `exemptOnlyByStatus` in shared/vat.ts). Das Ende der Option (Stufe `exempt`, netto geerbt) ist kein
     Rückfall, brutto angekündigt wird übernommen.
-    Umgerechnet wird nicht, der Vermieter trägt die Stufe selbst ein. Noch nicht: Heizvorauszahlung nach Weg d (S1-6d).
+    Umgerechnet wird nicht, der Vermieter trägt die Stufe selbst ein. **Einzelbeträge mit Steuer je Nutzer** (S1-6d,
+    Spezifikation 6.5): `CostItem.tenancyAmountsVat` gilt für die Zeile dieses Mieters (höchstens sein Anteil), die
+    übrigen teilen `inputVatCents` der Position; mit Angabe für den Mieter kein `vat.input-unknown` für ihn.
   - **Druck und Leser** (S1-6b, Spezifikation Abschnitt 4 „Was wo steht“): Bei `basis 'net'` stehen `{VorauszahlungNeu}`
     und `{VorauszahlungBisher}` mit „zuzüglich Umsatzsteuer“ (`LetterFacts.netBasis`), ebenso „Brief kündigt an“ der
     Übersicht. `{Kosten}` ist `charge.costsCents`; neue Platzhalter `{Rechnungsnummer}` (vor S1-7 leer),

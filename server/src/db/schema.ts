@@ -1607,11 +1607,15 @@ export const costItemAmounts = sqliteTable(
       .notNull()
       .references(() => tenancies.id, { onDelete: 'cascade' }),
     amountCents: integer('amount_cents').notNull(),
+    // Umsatzsteuer (#316, S1-6d, Spezifikation 6.5): die im Betrag enthaltene Steuer laut Abrechnung des Messdienstes je
+    // Nutzer; NULL heißt nicht angegeben (dann gilt die Steuer der Position, verteilt nach den Beträgen).
+    vatCents: integer('vat_cents'),
   },
   (t) => [
     primaryKey({ columns: [t.costItemId, t.tenancyId] }),
     // Ein negativer Einzelbetrag machte den Anteil des Vermieters größer als die Rechnung.
     notNegative('cost_item_amounts_not_negative', 'amount_cents'),
+    check('cost_item_amounts_vat_valid', sql.raw('"vat_cents" IS NULL OR "vat_cents" BETWEEN 0 AND "amount_cents"')),
   ],
 )
 

@@ -319,6 +319,10 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   0130 fügt `assessment_lines` `input_vat_cents` und `input_vat_by_rate` (JSON) an, die enthaltene Steuer einer Zeile aus
   der E-Rechnung; ohne CHECK wie `labor_35a_cents` (die Spanne prüft eInvoice/toRaw.ts, an der Position sichert sie
   `cost_items_input_vat_valid`), deshalb kein zweiter Schritt für Bedingungen.
+  0131 fügt `cost_item_amounts.vat_cents` an (Steuer je Einzelbetrag laut Messdienst, `tenancyAmountsVat`, S1-6d;
+  `NULL` heißt nicht angegeben), 0132 baut die Tabelle neu für die Bedingung (0 bis zum Einzelbetrag), getrennt wie
+  0126/0127. Dass die Steuer nur zu einem Einzelbetrag und nur beim Schlüssel `amounts` steht, prüft das Repository
+  (`guardAmountsVat`). Keine Datenanweisung.
   **Das Archiv der ausgestellten Rechnungen** (`issued_invoices`, E8/E9) ist nur anfügbar: issuedInvoices.ts kennt kein
   UPDATE und kein DELETE, eine Berichtigung ist eine neue Zeile der Art `K` mit `corrects` (Bedingung). Ohne
   Fremdschlüssel (eine Rechnung bleibt, auch wenn Mietverhältnis oder Objekt gelöscht werden; eine verschobene Wohnung

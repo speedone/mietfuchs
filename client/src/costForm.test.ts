@@ -409,6 +409,16 @@ describe('Teilnehmer, Gemeinschaftsabrechnung und Einzelbeträge (#94)', () => {
     expect(formPartOf([rumpf], rumpf, { from: '2025-07-01', to: '2025-12-31' })).toEqual({ days: 184, of: 365, othersCents: 0 })
   })
 
+  // #316 (S1-6d, Spezifikation 6.5): die Umsatzsteuer je Nutzer laut Messdienst, nur zu einem eingetragenen Einzelbetrag.
+  test('Einzelbeträge: Umsatzsteuer je Mieter geht mit, höchstens der Einzelbetrag', () => {
+    const ok = buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '487,90', t2: '412,10' }, tenancyAmountsVat: { t1: '77,90', t2: '' } }), UNITS, 2025)
+    expect(ok).toMatchObject({ body: { tenancyAmounts: { t1: 48790, t2: 41210 }, tenancyAmountsVat: { t1: 7790 } } })
+    expect(buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '487,90' } }), UNITS, 2025)).toMatchObject({ body: { tenancyAmountsVat: null } })
+    expect(buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '50,00' }, tenancyAmountsVat: { t1: '60,00' } }), UNITS, 2025)).toHaveProperty('error')
+    expect(buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '50,00' }, tenancyAmountsVat: { t2: '6,00' } }), UNITS, 2025)).toHaveProperty('error')
+    expect(buildCostItemBody(form({ key: 'area', amount: '900,00', tenancyAmountsVat: { t1: '6,00' } }), UNITS, 2025)).toMatchObject({ body: { tenancyAmountsVat: null } })
+  })
+
   test('Einzelbeträge: je Mietverhältnis des Jahres, die Summe darf den Betrag nicht übersteigen', () => {
     const mieter = [t('t1', 'u1', '2025-01-01', '2025-06-30'), t('t2', 'u1', '2025-07-01'), t('alt', 'u2', '2020-01-01', '2024-12-31')]
     expect(tenanciesForAmounts(mieter, UNITS, 2025).map((x) => x.id)).toEqual(['t1', 't2'])

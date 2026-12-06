@@ -1069,6 +1069,10 @@ export type CostItem = {
   // Schlüssel „Einzelbeträge je Mietverhältnis“ (#94): Mietverhältnis-ID → Betrag in Cent, etwa
   // aus der Abrechnung eines Messdienstes.
   tenancyAmounts?: Record<string, number> | null
+  // Umsatzsteuer (#316, S1-6d): die Steuer im Einzelbetrag je Mietverhältnis laut Messdienst (Spezifikation 6.5), nur für
+  // Mietverhältnisse aus `tenancyAmounts`, höchstens deren Betrag. Ohne Eintrag gilt `inputVatCents` der Position,
+  // verteilt nach den Beträgen.
+  tenancyAmountsVat?: Record<string, number> | null
   // Dazu die Beträge selbstgenutzter Wohnungen (#104): Wohnungs-ID → Betrag in Cent. Sie sind der
   // Eigenanteil des Vermieters und in der Steuer privat.
   selfAmounts?: Record<string, number> | null

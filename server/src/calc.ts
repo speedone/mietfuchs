@@ -8165,8 +8165,17 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     // Umsatzsteuer (#316, S1-6a, Spezifikation 6.1 Nr. 2): die Steuer im Betrag mit demselben Verfahren wie der Lohnanteil
     // innerhalb der Anteile. Ein Übertrag aus einer anderen Heizperiode trägt keine (die Steuer gehört zur Position).
+    // Einzelbeträge (S1-6d, Spezifikation 6.5): Nennt die Abrechnung des Messdienstes die Steuer je Nutzer
+    // (`tenancyAmountsVat`), gilt sie für diesen Mieter, höchstens sein Anteil; die übrigen teilen die Steuer der Position.
+    const ownVat = !carry && item.key === 'amounts' ? (item.tenancyAmountsVat ?? null) : null
+    const ownVatOf = (k: number): number | undefined => {
+      const v = ownVat?.[recipients[k]?.key ?? '']
+      return v === undefined ? undefined : Math.max(0, Math.min(v, cents[k] ?? 0))
+    }
     const inputVat = carry ? 0 : (item.inputVatCents ?? 0)
-    const inputVatCents: number[] = inputVat !== 0 && item.amountCents !== 0 ? distributeWithinShares(inputVat, item.amountCents, recipients, cents).cents : recipients.map(() => 0)
+    const inputVatCents: number[] = (inputVat !== 0 && item.amountCents !== 0 ? distributeWithinShares(inputVat, item.amountCents, recipients, cents).cents : recipients.map(() => 0))
+      .map((v, k) => ownVatOf(k) ?? v)
+    const withInputVat = (k: number): boolean => inputVat !== 0 || ownVatOf(k) !== undefined
     errorScope = null
     if (forced === 'noBasis') {
       // Der Fehler einer nicht verteilbaren eigenen Heizkostenabrechnung steht an der Anlage, nicht an der Position.
@@ -8295,7 +8304,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         basisText: x.basisText,
         shareCents: share,
         labor35aCents: labor35a,
-        ...(inputVat !== 0 ? { inputVatCents: inputVatCents[k] ?? 0 } : {}),
+        ...(withInputVat(k) ? { inputVatCents: inputVatCents[k] ?? 0 } : {}),
         steps,
       })
       st.totalShareCents += share
@@ -12300,6 +12309,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         if (row.kind !== undefined || row.shareCents === 0) continue
         const item = itemById.get(row.costItemId)
         if (!item || item.inputVatCents != null || inputVatAssumedNone(item)) continue
+        if (item.key === 'amounts' && item.tenancyAmountsVat?.[st.tenancyId] !== undefined) continue
         const names = hits.get(item.id) ?? []
         if (!names.includes(st.tenantName)) names.push(st.tenantName)
         hits.set(item.id, names)
