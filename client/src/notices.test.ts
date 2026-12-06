@@ -253,6 +253,19 @@ test.each(['heating.pipe-heat', 'heating.pre-capture'])('%s ist Auskunft und fä
   expect(attentionLevel(s)).toBe('gruen')
 })
 
+// #316, Durchsicht Geld S1-5 (S3): „Umsatzsteuer ist enthalten“ ist eine bewusste Angabe, die Zahl stimmt; die Ampel bleibt
+// grün. „Weiß ich nicht“ und ein nicht bestätigter Umstieg der Staffeln verlangen eine Handlung und färben.
+test('#316: vat.not-agreed färbt nicht, vat.on-top-unknown und vat.staffel-convert schon', () => {
+  const info = { warnings: ['…'], notices: [n({ code: 'vat.not-agreed', level: 'hint', title: 'Umsatzsteuer nicht als Zuschlag vereinbart', text: '…' })] }
+  expect(noticesNeedAttention(info)).toBe(false)
+  expect(attentionLevel(info)).toBe('gruen')
+  for (const code of ['vat.on-top-unknown', 'vat.staffel-convert']) {
+    const open = { warnings: ['…'], notices: [n({ code, level: 'hint', title: '…', text: '…' })] }
+    expect(noticesNeedAttention(open)).toBe(true)
+    expect(attentionLevel(open)).toBe('gelb')
+  }
+})
+
 // #258: Eine richtig erfasste nicht vereinbarte Position ist Auskunft, nichts zu beheben; die offene Frage zu „Sonstige
 // Betriebskosten“ verlangt dagegen eine Angabe und färbt.
 test('#258: allocation.not-agreed färbt nicht, allocation.other-unanswered schon', () => {

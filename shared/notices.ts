@@ -50,7 +50,11 @@ export const INFORMATIONAL: ReadonlySet<string> = new Set(['basis.unit-zero', 'b
   'allocation.not-agreed',
   // #704: Der Messdienst hat die CO₂-Kosten aufgeteilt, seine Abrechnung liegt bei. Rechtmäßig und in Mietfuchs nicht
   // abzustellen; der Hinweis erinnert jedes Jahr an die Beilage und färbt deshalb nicht.
-  'co2.service-enclosed'])
+  'co2.service-enclosed',
+  // #316 (Durchsicht Geld S1-5, S3): Umsatzsteuer bewusst „enthalten“ (kein Zuschlag vereinbart); Mietfuchs rechnet sie
+  // heraus, die Zahl stimmt. „Weiß ich nicht“ (`vat.on-top-unknown`) und ein nicht bestätigter Umstieg der Staffeln
+  // (`vat.staffel-convert`) stehen bewusst nicht hier: Sie verlangen eine Handlung.
+  'vat.not-agreed'])
 
 // Die Hinweise, die das Abschließen einer Abrechnung absichern (#319): Stufe `error`, also Angaben,
 // die sich widersprechen (eine Position wird nicht verteilt, Mietverhältnisse überschneiden sich).

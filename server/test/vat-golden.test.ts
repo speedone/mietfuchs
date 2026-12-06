@@ -10,6 +10,7 @@ import { caseC, caseCOption, VAT_CASE_YEAR, type C5Variant, type OptionVariant }
 import type { SnapshotCostItem, SnapshotUnit } from '../src/snapshot.ts'
 import { calendarPeriod } from '../../shared/period.ts'
 import { chargeInvariantProblems, invoicePayableCents, splitCharge } from '../../shared/vat.ts'
+import { INFORMATIONAL } from '../../shared/notices.ts'
 import type { MonthVat, TenancyVatStep } from '../../shared/types.ts'
 
 const settle = (c5 = false) => computeSettlement(snapshotOf(caseC({ option: false, c5 }), VAT_CASE_YEAR))
@@ -315,15 +316,46 @@ test('E21 Fall C6: Hinweis vat.not-agreed (hint) beziffert 399,80 € mit Fundst
   assert.ok(s.warnings.includes(n.text), 'warnings nennt den Text')
 })
 
-test('vat.not-agreed: „zuzüglich“ gesetzt, Umstieg nicht bestätigt: Hinweis nennt den Umstieg', () => {
+// Durchsicht Geld S1-5, S3: „Nein, sie ist enthalten“ ist eine bewusste Angabe und färbt das Cockpit nicht; „Weiß ich
+// nicht“ und ein nicht bestätigter Umstieg verlangen eine Handlung und färben, je mit eigenem Code.
+test('vat.not-agreed bei „enthalten“ (onTop no) ist Auskunft und färbt nicht', () => {
+  const s = settleOption({ vat: optedFrom('2020-01', { onTop: 'no', amountsBasis: 'gross' }) })
+  assert.equal(noticesOf(s, 'vat.not-agreed').length, 1)
+  assert.ok(INFORMATIONAL.has('vat.not-agreed'))
+  assert.deepEqual(noticesOf(s, 'vat.on-top-unknown'), [])
+  assert.deepEqual(noticesOf(s, 'vat.staffel-convert'), [])
+})
+
+test('vat.on-top-unknown bei „Weiß ich nicht“: färbt, beziffert, mit Fundstelle und Bitte um Prüfung des Vertrags', () => {
+  const s = settleOption({ vat: optedFrom('2020-01', { onTop: 'unknown', amountsBasis: 'gross' }) })
+  const [n, ...more] = noticesOf(s, 'vat.on-top-unknown')
+  assert.ok(n, 'Hinweis fehlt')
+  assert.equal(more.length, 0)
+  assert.equal(n.level, 'hint')
+  assert.equal(INFORMATIONAL.has(n.code), false)
+  assert.deepEqual(n.subject, { kind: 'tenancy', id: 't-laden' })
+  assert.match(n.text, /399,80 €/)
+  assert.match(n.text, /BGH XII ZR 29\/24/)
+  assert.match(n.text, /Mietvertrag/)
+  assert.deepEqual(noticesOf(s, 'vat.not-agreed'), [])
+  assert.equal(chargeOfShop(s).outputVatCents, 39980, 'gerechnet wie „enthalten“')
+})
+
+test('vat.staffel-convert: „zuzüglich“ gesetzt, Umstieg nicht bestätigt: färbt, nennt den Umstieg', () => {
   const s = settleOption({ vat: optedFrom('2020-01', { onTop: 'yes', amountsBasis: 'gross' }) })
-  const n = noticesOf(s, 'vat.not-agreed')[0] ?? assert.fail('Hinweis fehlt')
+  const [n, ...more] = noticesOf(s, 'vat.staffel-convert')
+  assert.ok(n, 'Hinweis fehlt')
+  assert.equal(more.length, 0)
+  assert.equal(n.level, 'hint')
+  assert.equal(INFORMATIONAL.has(n.code), false)
   assert.match(n.text, /399,80 €/)
   assert.match(n.text, /„Beträge auf netto umstellen …“/)
+  assert.deepEqual(noticesOf(s, 'vat.not-agreed'), [])
+  assert.deepEqual(noticesOf(s, 'vat.on-top-unknown'), [])
 })
 
 test('vat.not-agreed fehlt bei vereinbartem Zuschlag (C1) und bei Wohnungen', () => {
-  assert.deepEqual(noticesOf(settleOption(), 'vat.not-agreed'), [])
+  for (const code of ['vat.not-agreed', 'vat.on-top-unknown', 'vat.staffel-convert']) assert.deepEqual(noticesOf(settleOption(), code), [], code)
 })
 
 test('E22: Hinweis vat.prepayment-unpaid (hint) mit 238,00 € offen, am Mietkonto, mit Fundstelle', () => {

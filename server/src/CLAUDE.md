@@ -596,10 +596,12 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     `prepaymentInvoiced`), und `balanceCents = prepaymentCents − charge.costsCents`. Ohne Steuerstaffel fehlt `charge`
     (Leser nehmen `chargeOf`). **Mietkonto nicht geführt** (keine Mietzahlung des Objekts im Jahr, `ledgerInUse` wie
     beim Rückstandshinweis): Die Vorauszahlung laut Staffel gilt als vereinnahmt, Steuer aus dem Soll, nichts offen; führt
-    das Objekt das Mietkonto, ist ein Mieter ohne Buchung ganz offen. Hinweise am Mietverhältnis: `vat.not-agreed` (Steuer
-    herausgerechnet, beziffert; eigener Satz bei „zuzüglich“ mit Beträgen noch brutto), `vat.prepayment-unpaid` (nur mit
-    Rechnung über die Vorauszahlungen und offenem Soll, Gegenstand Mietkonto); beide entstehen nach `charge`, `warnings`
-    wird danach neu gebildet. **Vorschlag in Staffelart** (Stelle 13): `Statement.prepaymentBasis` im Monat nach dem Zeitraum,
+    das Objekt das Mietkonto, ist ein Mieter ohne Buchung ganz offen. Hinweise am Mietverhältnis, wenn Steuer herausgerechnet
+    wird (beziffert, Durchsicht Geld S1-5, S3): `vat.not-agreed` bei bewusst „enthalten“ (Auskunft in `INFORMATIONAL`,
+    färbt nicht), `vat.on-top-unknown` bei „Weiß ich nicht“ und `vat.staffel-convert` bei „zuzüglich“ mit Beträgen noch
+    brutto (beide färben; derselbe Code wie die Zeile im Cockpit, Spezifikation 6.6); gilt im Zeitraum mehr als einer,
+    steht der, der eine Handlung verlangt. Dazu `vat.prepayment-unpaid` (nur mit Rechnung über die Vorauszahlungen und
+    offenem Soll, Gegenstand Mietkonto). Alle entstehen nach `charge`, `warnings` wird danach neu gebildet. **Vorschlag in Staffelart** (Stelle 13): `Statement.prepaymentBasis` im Monat nach dem Zeitraum,
     nur mit `charge`: `'net'` nur, wenn der Monat steuerpflichtig ist, die Steuer hinzukommt (`onTop 'yes'`) und
     `amountsBasisAt` netto sagt (Durchsicht Geld S1-5, S2: eine Stufe am Ende der Option erbt `'net'`, der Vorschlag ist
     dann brutto 209,00 statt 192,00); bei `'net'` rechnet der Vorschlag je Zeile ohne `inputVatCents`. Das

@@ -113,7 +113,7 @@ import { invoicesOf, possibleDuplicates, receiptedSources, separateService } fro
 import { commonPeriod, tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
 import { daysOfKind, garageLike, isNonResidential, kindAt } from '../../shared/unitKind.ts'
 import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageFlags, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
-import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, StatementCharge, RentDueInfo, RentDueRule, TaxSpread, UndistributedItem, UnitKind, UnitUsage } from '../../shared/types.ts'
+import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, StatementCharge, RentDueInfo, RentDueRule, TaxSpread, TenancyVatStep, UndistributedItem, UnitKind, UnitUsage } from '../../shared/types.ts'
 import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../../shared/deviceKey.ts'
 import { effectiveRentDue, FIRST_YEAR, holidaysCheckedOn, monthDue, rentDueOn, type MonthDue } from '../../shared/rentDue.ts'
 import { knownUnit, metersByUnitText, unitLabel, unitScale, type UnitScale } from '../../shared/meterUnits.ts'
@@ -355,9 +355,16 @@ const noticeKinds = {
   'gewerbe.only-kind-changed': { level: 'hint', title: 'Position nur für Gewerbe bei einem Umbau im Zeitraum', terms: ['distributionBasis'] },
   // #316 (E26): eine Position „nur Gewerbe laut Vertrag“ ohne gewählte Gewerbeeinheit unter den Beteiligten.
   'gewerbe.only-no-unit': { level: 'warning', title: 'Position nur für Gewerbe, aber kein Gewerbe beteiligt', terms: ['distributionBasis'] },
-  // #316 (S1-5, Spezifikation 6.1 Nr. 3a, 6.6; Plan E21): Zuschlag nicht vereinbart oder Umstieg der Staffeln nicht
-  // bestätigt; die Steuer wird aus dem Betrag herausgerechnet, beziffert. Eine Auskunft, die Zahl ist richtig.
+  // #316 (S1-5, Spezifikation 6.1 Nr. 3a, 6.6; Plan E21): Zuschlag nicht vereinbart; die Steuer wird aus dem Betrag
+  // herausgerechnet, beziffert. Bei „Nein, sie ist enthalten“ eine Auskunft, die Zahl ist richtig (INFORMATIONAL, färbt
+  // nicht; Durchsicht Geld S1-5, S3).
   'vat.not-agreed': { level: 'hint', title: 'Umsatzsteuer nicht als Zuschlag vereinbart', terms: ['eInvoice2026'] },
+  // #316 (Durchsicht Geld S1-5, S3): gerechnet wie `vat.not-agreed`, aber die Antwort auf die Frage nach dem Zuschlag ist
+  // „Weiß ich nicht“; der Vermieter klärt sie am Mietvertrag. Eigener Code, weil er färbt.
+  'vat.on-top-unknown': { level: 'hint', title: 'Umsatzsteuer: Zuschlag im Vertrag nicht geklärt', terms: ['eInvoice2026'] },
+  // #316 (Spezifikation 6.6, 15.11; Durchsicht Geld S1-5, S3): „Umsatzsteuer kommt hinzu“ gesetzt, die Beträge stehen aber
+  // noch brutto in den Staffeln; gerechnet wie `vat.not-agreed`, bis der Umstieg bestätigt ist. Färbt.
+  'vat.staffel-convert': { level: 'hint', title: 'Umsatzsteuer: Beträge noch nicht auf netto umgestellt', terms: ['eInvoice2026'] },
   // #316 (S1-5, Spezifikation 6.1 Nr. 5, 6.6; Plan E22): Rechnung über die Vorauszahlungen besteht, ein Teil des Solls ist
   // nicht vereinnahmt und wird in der Rechnung nicht abgesetzt, beziffert.
   'vat.prepayment-unpaid': { level: 'hint', title: 'Vorauszahlungen mit Umsatzsteuer nicht ganz gezahlt', terms: ['prepayment', 'eInvoice2026'] },
@@ -12085,12 +12092,18 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const subject: NoticeSubject = { kind: 'tenancy', id: t.id }
     const included = c.byRate.filter((b) => b.included).reduce((a, b) => a + b.vatCents, 0)
     if (included !== 0) {
-      // „zuzüglich“ gespeichert, die Beträge aber noch brutto (Umstieg nicht bestätigt, 15.11), oder Zuschlag nicht vereinbart.
-      const unconfirmed = periodMonths(period).some((m) => { const v = vatStepAt(t.vat, m); return v !== null && v.onTop === 'yes' && v.amountsBasis === 'gross' })
-      warn('vat.not-agreed', unconfirmed
-        ? `${st.tenantName}: Laut Ihrer Angabe kommt die Umsatzsteuer hinzu, die Beträge stehen aber noch brutto in den Staffeln. Bis Sie den Umstieg mit „Beträge auf netto umstellen …“ bestätigen, kommt keine Steuer hinzu: Mietfuchs rechnet die Umsatzsteuer von ${fmtCents(included)} aus den Kosten heraus (BGH XII ZR 29/24; UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag.`
-        : `${st.tenantName}: Laut Ihrer Angabe ist im Vertrag nicht vereinbart oder nicht bekannt, dass die Umsatzsteuer zu den Nebenkosten hinzukommt. Ohne Vereinbarung kommt keine Steuer hinzu (BGH XII ZR 29/24): Mietfuchs rechnet die Umsatzsteuer von ${fmtCents(included)} aus den Kosten heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag.`,
-      subject)
+      // Drei Fälle mit eigenem Code (Durchsicht Geld S1-5, S3): „zuzüglich“ gespeichert, die Beträge aber noch brutto
+      // (Umstieg nicht bestätigt, 15.11), „Weiß ich nicht“, oder bewusst „enthalten“ (Auskunft). Gilt im Zeitraum mehr als
+      // einer, nennt der Hinweis den, der eine Handlung verlangt.
+      const steps = periodMonths(period).map((m) => vatStepAt(t.vat, m)).filter((v): v is TenancyVatStep => v !== null && v.treatment !== 'exempt')
+      const amount = fmtCents(included)
+      if (steps.some((v) => v.onTop === 'yes' && v.amountsBasis === 'gross')) {
+        warn('vat.staffel-convert', `${st.tenantName}: Laut Ihrer Angabe kommt die Umsatzsteuer hinzu, die Beträge stehen aber noch brutto in den Staffeln. Bis Sie den Umstieg mit „Beträge auf netto umstellen …“ bestätigen, kommt keine Steuer hinzu: Mietfuchs rechnet die Umsatzsteuer von ${amount} aus den Kosten heraus (BGH XII ZR 29/24; UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag.`, subject)
+      } else if (steps.some((v) => v.onTop === 'unknown')) {
+        warn('vat.on-top-unknown', `${st.tenantName}: Laut Ihrer Angabe wissen Sie nicht, ob im Vertrag vereinbart ist, dass die Umsatzsteuer zu den Nebenkosten hinzukommt. Ohne Vereinbarung kommt keine Steuer hinzu (BGH XII ZR 29/24): Mietfuchs rechnet die Umsatzsteuer von ${amount} aus den Kosten heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag. Sehen Sie im Mietvertrag nach und tragen Sie die Antwort am Mietverhältnis ein.`, subject)
+      } else {
+        warn('vat.not-agreed', `${st.tenantName}: Laut Ihrer Angabe ist im Vertrag nicht vereinbart, dass die Umsatzsteuer zu den Nebenkosten hinzukommt. Ohne Vereinbarung kommt keine Steuer hinzu (BGH XII ZR 29/24): Mietfuchs rechnet die Umsatzsteuer von ${amount} aus den Kosten heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag.`, subject)
+      }
     }
     if (c.prepayment.invoiced && c.prepayment.openGrossCents > 0) {
       warn('vat.prepayment-unpaid', `${st.tenantName}: Von den Vorauszahlungen sind ${fmtCents(c.prepayment.openGrossCents)} (darin ${fmtCents(c.prepayment.openVatCents)} Umsatzsteuer) nicht gezahlt. Die Rechnung setzt nur Vorauszahlungen ab, die Sie vereinnahmt haben (§ 14 Abs. 5 Satz 2 UStG); der offene Betrag bleibt Ihre Forderung und steht in der Rechnung als noch zu zahlen.`, { kind: 'rentLedger', id: t.id })
