@@ -1374,7 +1374,9 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                 // #760 (Durchsicht K4): Sind Kosten erfasst, aber keine auf diesen Mieter verteilt, sagt der Satz das.
                 <div className="empty">{undistributed ? 'Noch keine Kosten auf Sie verteilt: Diese Abrechnung ist vorläufig.' : data.totalCostsCents !== 0 ? `Auf Sie entfallen für ${label} keine Kosten.` : `Keine Kostenpositionen für ${label} erfasst.`}</div>
               ) : (
-                <Table className="sticky-first">
+                // #316 (Durchsicht von S1-6b): Mit den zwei Spalten der Vorsteuer sind es sechs; im Druck schmaler (`print-compact`),
+                // sonst brach die Notbremse lange Kostenarten mitten im Wort.
+                <Table className={vatColumns ? 'sticky-first print-compact' : 'sticky-first'}>
                   <thead>
                     <tr>
                       <th>Kostenart</th>
