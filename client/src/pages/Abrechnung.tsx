@@ -56,7 +56,7 @@ import { showsStock, stockBlock } from '../stockView'
 import FuelBlock from '../components/FuelBlock'
 import { fuelBlock } from '../fuelView'
 import { closeWithQuestions } from '../fuelClose'
-import InvoicePending from '../components/InvoicePending'
+import InvoicePending, { InvoiceDownload } from '../components/InvoicePending'
 import { storeInvoicePdfs } from '../invoiceIssue'
 import { choosePrepayments } from '../prepaymentChoice'
 import { closeErrorsQuestion, closeMessage, closeWarnings, creditArrearsQuestion, completenessQuestion, decidedArrears, DRAFT_MARK, exportQuestion, printQuestion, sameErrors, showsDraftMark, type ErrorsQuestion } from '../despiteErrors'
@@ -1028,7 +1028,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
         {data && deadlineInfo && data.totalCostsCents > 0 && deadlineInfo.level !== 'ok' && (
           <NoticeBox level={deadlineInfo.level === 'error' ? 'error' : 'warning'} action={deadlineInfo.text} />
         )}
-        {data && isClosed && target === null && <InvoicePending pending={data.invoicePending ?? []} onIssue={issueInvoices} />}
+        {data && target === null && <InvoicePending pending={data.invoicePending ?? []} open={!isClosed} onIssue={issueInvoices} />}
         {/* Geänderte Druckeinstellungen nach dem Schließen des Fensters „Drucken“: hier speichern oder verwerfen (#309). */}
         {!printDrawer && printDraft.dirty && (
           <div className="flex flex-wrap items-center gap-2">
@@ -1538,6 +1538,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               {vatInvoice && st.rows.length > 0 && invoiceNotes(st).map((t) => <p key={t} className="statement-letter-text">{t}</p>)}
               {/* #316 (S1-6b): Fußsatz der Rechnung, wörtlich aus Abschnitt 4; erst mit Rechnungsnummer (ab S1-7). */}
               {invoiceFooter(st, st.invoice?.eInvoiceFile != null) && <p className="statement-letter-text">{invoiceFooter(st, st.invoice?.eInvoiceFile != null)}</p>}
+              {/* #316 (S1-7.1, Restpunkt): XML und lesbare Fassung der ausgestellten Rechnung, nur am Bildschirm. */}
+              {isClosed && target === null && st.invoice && <InvoiceDownload number={st.invoice.number} onError={(t) => toast(t, 'error')} />}
               {/* Der Ausweis nach § 7 Abs. 3 CO2KostAufG (Heizung PR 6) wird mitgedruckt. */}
               {/* Heizung PR 10: der Ausweis der eigenen Heizkostenabrechnung, vor dem CO₂-Block. */}
               {(data?.heating ?? []).map((h) => (h.self ? <SelfHeatingBlock key={`self:${h.plantId}:${h.period}`} self={h.self} tenancyId={st.tenancyId} plantName={h.plantName} /> : null))}

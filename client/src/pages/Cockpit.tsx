@@ -28,7 +28,7 @@ import { settlementTotals } from '../../../shared/settlementTotals.ts'
 import CarryNote from '../components/CarryNote'
 import { tenantResult } from '../settlementOverview'
 import { undistributedOf } from '../undistributed'
-import { NoticeBox } from '../components/Notice'
+import { CalcNotice, NoticeBox } from '../components/Notice'
 import Card from '../components/Card'
 import UpcomingCard from '../components/UpcomingCard'
 import BackupReminder from '../components/BackupReminder'
@@ -38,6 +38,9 @@ import { BACKUP_TARGET } from '../jumpTargets'
 import type { CockpitViewChoice } from '../cockpitView'
 import CockpitViewField from '../components/CockpitViewField'
 import CockpitOverview from './CockpitOverview'
+
+// Hinweise zur ausgestellten Rechnung, die auch ins Cockpit gehören (#316, S1-7.2, Spezifikation 6.6).
+const VAT_OPTION_INVOICE_CODES = new Set(['vat.option-withdrawn', 'vat.option-refused'])
 
 type Props = {
   units: Unit[]
@@ -418,6 +421,10 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
       )}
 
       {/* Die Erinnerung ans Backup, in einer eigenen Komponente mit eigenem Abruf */}
+      {/* #316 (S1-7.2): Rücknahme ohne Zustimmung des Finanzamts und Wegfall beim Mieter zur ausgestellten Rechnung. */}
+      {(settlement?.invoicePending ?? []).flatMap((p) => p.notices.filter((n) => VAT_OPTION_INVOICE_CODES.has(n.code)).map((n, i) => (
+        <CalcNotice key={`${p.tenancyId}:${i}`} notice={n} fix={{ label: 'Zur Abrechnung', onClick: () => onNavigate('abrechnung') }} />
+      )))}
       <BackupReminder onOpen={() => onNavigate('einstellungen', BACKUP_TARGET)} />
     </>
   )
