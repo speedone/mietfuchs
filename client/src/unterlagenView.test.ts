@@ -150,9 +150,10 @@ test('inboxWaiting: Belege ohne Position zählen, verknüpfte, gebuchte und Zäh
   const input = {
     uploads: [up('a.pdf'), up('b.pdf'), up('c.pdf'), up('d.jpg', 'meterPhoto'), up('e.pdf')],
     costItems: [{ id: 'c1', invoiceFile: 'a.pdf' }] as unknown as ArchiveInput['costItems'],
-    uploadLinks: { 'b.pdf': ['c1'], 'e.pdf': [] },
+    uploadLinks: { 'b.pdf': ['c1'], 'e.pdf': [], 'c.pdf': ['geloescht'] },
   } as unknown as ArchiveInput
+  // c.pdf nennt nur eine Position, die es nicht mehr gibt: Der Eingang zeigt ihn ohne Position (receiptCards), er zählt.
   expect(inboxWaiting(input)).toBe(2)
-  expect(inboxWaitingText(1)).toBe('1 Datei im Eingang wartet darauf, eingeordnet zu werden.')
-  expect(inboxWaitingText(3)).toBe('3 Dateien im Eingang warten darauf, eingeordnet zu werden.')
+  expect(inboxWaitingText(1)).toBe('Im Eingang wartet 1 Datei auf Sie.')
+  expect(inboxWaitingText(3)).toBe('Im Eingang warten 3 Dateien auf Sie.')
 })

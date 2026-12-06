@@ -200,8 +200,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
     <>
       {header}
       {waiting > 0 && onOpenInbox && (
-        <NoticeBox level="info" className="mb-3" action={<>{inboxWaitingText(waiting)}{' '}
-          <button type="button" className="btn small" onClick={onOpenInbox}>Zum Eingang</button></>} />
+        <NoticeBox level="hint" className="mb-3" action={inboxWaitingText(waiting)} fix={{ label: 'Zum Eingang', onClick: onOpenInbox }} />
       )}
       <LoadGate state={load} retry={retry} what="die Unterlagen">
         {input && input.properties.length === 0

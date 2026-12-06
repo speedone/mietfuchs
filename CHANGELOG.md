@@ -143,7 +143,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   gelten) und „Nach Art“ gelten über alle Objekte und lassen sich als ZIP herunterladen. Am Dokument lassen sich „Gilt
   dauerhaft“ und „Gilt bis“ einstellen. Beim Löschen eines Mietverhältnisses oder einer Wohnung fragen die Stammdaten,
   ob die Dokumente bleiben oder mitgehen. Neue Anleitung: „Unterlagen ablegen und an den Steuerberater geben“. Warten im Eingang
-  noch Belege ohne Position, sagt es die Seite oben und springt mit „Zum Eingang“ dorthin.
+  noch Dateien, sagt es die Seite oben und springt mit „Zum Eingang“ dorthin.
 - Sicht „Kann weg“ in den Unterlagen ([#802](https://github.com/speedone/mietfuchs/issues/802)): Ordner früherer Mieter
   erscheinen dort, sobald die Fristen abgelaufen sind, die Mietfuchs kennt (Rückgabe, Verjährung nach der letzten
   Abrechnung und der Kaution, Festsetzungsfrist der Steuer bis zum letzten Jahr mit Einnahmen, auch einer einbehaltenen

@@ -282,8 +282,12 @@ export function writeUnterlagenState(state: UnterlagenState): void {
 // Regel wie `inboxOf` in receipts.ts, nur über alle Objekte und Jahre; die Seite Unterlagen zeigt sie nicht, sie nennt die Zahl.
 export function inboxWaiting(input: Pick<ArchiveInput, 'uploads' | 'costItems' | 'uploadLinks'>): number {
   const linked = new Set(input.costItems.flatMap((c) => (c.invoiceFile ? [c.invoiceFile] : [])))
-  return input.uploads.filter((u) => u.kind !== 'meterPhoto' && !linked.has(u.file) && (input.uploadLinks[u.file]?.length ?? 0) === 0).length
+  // Gebucht zählt nur eine Position, die es gibt (wie `receiptCards`).
+  const items = new Set(input.costItems.map((c) => c.id))
+  const booked = (file: string): boolean => (input.uploadLinks[file] ?? []).some((id) => items.has(id))
+  return input.uploads.filter((u) => u.kind !== 'meterPhoto' && !linked.has(u.file) && !booked(u.file)).length
 }
 
+// „Auf Sie“, nicht „eingeordnet zu werden“: Eine offene Auswertung steht dort unter „Zu prüfen“ (Durchsicht).
 export const inboxWaitingText = (n: number): string =>
-  n === 1 ? '1 Datei im Eingang wartet darauf, eingeordnet zu werden.' : `${n} Dateien im Eingang warten darauf, eingeordnet zu werden.`
+  n === 1 ? 'Im Eingang wartet 1 Datei auf Sie.' : `Im Eingang warten ${n} Dateien auf Sie.`

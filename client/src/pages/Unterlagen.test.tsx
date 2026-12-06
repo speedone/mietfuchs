@@ -263,7 +263,7 @@ test('Wartet etwas im Eingang, sagt die Seite es und springt dorthin; sonst kein
     new Response(JSON.stringify(url === '/api/archive' ? waiting : { ok: true }), { status: 200, headers: { 'content-type': 'application/json' } }))
   const onOpenInbox = vi.fn()
   render(<UIProvider><Unterlagen today="2026-12-05" onOpenInbox={onOpenInbox} /></UIProvider>)
-  expect(await screen.findByText('1 Datei im Eingang wartet darauf, eingeordnet zu werden.')).toBeTruthy()
+  expect(await screen.findByText('Im Eingang wartet 1 Datei auf Sie.')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Zum Eingang' }))
   expect(onOpenInbox).toHaveBeenCalledTimes(1)
   cleanup()
@@ -271,5 +271,12 @@ test('Wartet etwas im Eingang, sagt die Seite es und springt dorthin; sonst kein
     new Response(JSON.stringify(url === '/api/archive' ? input() : { ok: true }), { status: 200, headers: { 'content-type': 'application/json' } }))
   render(<UIProvider><Unterlagen today="2026-12-05" onOpenInbox={onOpenInbox} /></UIProvider>)
   await screen.findByRole('navigation', { name: 'Pfad' })
-  expect(screen.queryByText(/im Eingang warte/)).toBeNull()
+  expect(screen.queryByText(/Im Eingang warte/)).toBeNull()
+  // Ohne Sprung (App.tsx setzt ihn immer) kein Hinweis, denn er hätte keinen Ausweg.
+  cleanup()
+  vi.stubGlobal('fetch', async (url: string) =>
+    new Response(JSON.stringify(url === '/api/archive' ? waiting : { ok: true }), { status: 200, headers: { 'content-type': 'application/json' } }))
+  render(<UIProvider><Unterlagen today="2026-12-05" /></UIProvider>)
+  await screen.findByRole('navigation', { name: 'Pfad' })
+  expect(screen.queryByText(/Im Eingang warte/)).toBeNull()
 })
