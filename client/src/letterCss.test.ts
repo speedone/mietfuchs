@@ -54,7 +54,7 @@ test('K7: die Rücksendeangabe darf zweizeilig umbrechen und bleibt in der Verme
 // der Druck sich nicht wieder darauf stützt: Ränder kommen aus `@page` (ohne Briefpapier) bzw. aus dem Innenabstand des
 // Rahmens, den `box-decoration-break: clone` je Seite wiederholt (mit Briefpapier, nur wo der Browser das kann,
 // `canPagePaper`); kein Tabellenkopf oder -fuß hält einen Rand frei, und der Fußvermerk wird nie ausgeblendet.
-const sources = ['./index.css', './letter.css', './fields.css', './reading-sheet.css', './tenant-overview.css', './tw.css']
+const sources = ['./index.css', './letter.css', './fields.css', './reading-sheet.css', './tenant-overview.css', './measure.css', './tw.css']
   .map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')).join('\n')
 const rules = (src: string): { selector: string, body: string }[] =>
   [...src.matchAll(/([^{}@;]+)\{([^{}]*)\}/g)].map((m) => ({ selector: (m[1] ?? '').trim(), body: m[2] ?? '' }))

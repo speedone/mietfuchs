@@ -15,7 +15,10 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
 - **Tailwind v4 neben index.css**: Einstieg [src/tw.css](src/tw.css) (über `@tailwindcss/vite`, nur zur
   Bauzeit). index.css liegt vollständig in der Schicht `legacy`, Utilities darüber gewinnen.
   Weiteres CSS nur über tw.css in eine Schicht (ungeschichtet gewönne es gegen alles); eine eigene
-  Regeldatei wie [src/fields.css](src/fields.css) hängt als Schicht `components` dazwischen.
+  Regeldatei wie [src/fields.css](src/fields.css) hängt als Schicht `components` dazwischen. Darunter, in `base`, nur
+  [src/measure.css](src/measure.css): Fließtext in `main` endet am Bildschirm nach 72ch, während `--page-max` (1440 px)
+  Tabellen die Breite lässt; eine Regel in index.css mit eigener Breite geht vor. Die Wächter in uiRules.test.ts
+  übersetzen tw.css ohne die eigenen Regeldateien, eine neue gehört in deren Liste.
   `!important` in `legacy` schlägt jede Utility (gewollt für `.no-print`). `dark:` gilt nur am
   Bildschirm. **Kein Preflight**, solange index.css lebt.
 - **Tailwind erzeugt eine Utility für jedes passende Wort in `src/`**, auch in Kommentaren (Tests

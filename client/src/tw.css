@@ -23,6 +23,9 @@
    niemand `bg-blue-500` schreibt (Wächter S17 in uiRules.test.ts). */
 @layer theme, base, legacy, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
+/* Die lesbare Zeilenlänge für Fließtext (measure.css) in der Schicht `base`, also unter index.css: Dort geht jede Regel mit
+   eigener Breite oder Ausrichtung vor, ebenso jede Utility. */
+@import "./measure.css" layer(base);
 @import "./index.css" layer(legacy);
 /* Die Regeln der Felder (Breitenstufen, #346 Schritt 7b) in der Schicht `components`: über index.css, unter den
    Utilities, die die Stufen setzen. Eine eigene Datei, weil sie keine Utilities sind. */

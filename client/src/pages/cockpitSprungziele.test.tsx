@@ -267,6 +267,15 @@ test('Demnächst fällig: Kaution nach Auszug mit Stand, ohne Frist, der Sprung 
   expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'deposit', tenancyId: 't1' })
 })
 
+test('Demnächst fällig: Leerzeichen zwischen Einleitung und „Gerechnet aus Ihren Angaben“', async () => {
+  page({ units: [unit('u1')], tenancies: [tenancy('t1', 'u1')], upcoming: [
+    { kind: 'settlement', id: `settlement:${YEAR}-01`, date: `${YEAR + 1}-12-31`, period: calendarPeriod(YEAR), label: String(YEAR), closed: false },
+  ] })
+  const heading = await screen.findByRole('heading', { name: 'Demnächst fällig' }, SLOW)
+  const card = heading.closest('section') ?? assert.fail('keine Karte')
+  expect(card.textContent).toContain('vorher. Gerechnet aus Ihren Angaben')
+})
+
 test('Demnächst fällig: Stufe als Wort, Sprung zur Abrechnung des Zeitraums, abgeschlossen zum Versanddatum', async () => {
   const navigate = page({ units: [unit('u1')], tenancies: [tenancy('t1', 'u1')], upcoming: [
     { kind: 'settlement', id: `settlement:${YEAR - 1}-01`, date: `${YEAR}-12-31`, period: calendarPeriod(YEAR - 1), label: String(YEAR - 1), closed: true },
