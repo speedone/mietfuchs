@@ -21,6 +21,7 @@ const SETTLEMENT: Settlement = {
   statements: [],
   invoicePending: [{ tenancyId: 't1', tenantName: 'Bäckerei', notices: [
     { code: 'vat.option-withdrawn', level: 'warning', title: 'Option zurückgenommen: Berichtigung erst nach Zustimmung des Finanzamts', text: 'Bäckerei: Die Rechnung Nr. X weist 437,00 € Umsatzsteuer aus.', subject },
+    { code: 'vat.option-partial-correction', level: 'warning', title: 'Teilweise Nutzung: Berichtigung von Hand', text: 'Bäckerei: Laut Ihren Angaben nutzt der Mieter die Räume nur teilweise.', subject },
     { code: 'vat.invoice-data-missing', level: 'warning', title: 'Rechnung noch nicht ausgestellt', text: 'Bäckerei: Es fehlt Ihre Steuernummer.', subject },
   ] }],
 }
@@ -45,6 +46,16 @@ test('vat.option-withdrawn steht im Cockpit mit „Zur Abrechnung“, die Datenl
   )
   expect(await screen.findByText('Option zurückgenommen: Berichtigung erst nach Zustimmung des Finanzamts', undefined, SLOW)).toBeTruthy()
   expect(screen.queryByText(/Es fehlt Ihre Steuernummer/)).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Zur Abrechnung' }))
+  fireEvent.click(screen.getAllByRole('button', { name: 'Zur Abrechnung' })[0] ?? expect.fail('kein Knopf'))
   expect(navigate).toHaveBeenCalledWith('abrechnung')
+})
+
+// Durchsicht F2: Die Sperre bei teilweiser Nutzung betrifft die ausgestellte Rechnung wie die Rücknahme; sie gehört ins Cockpit.
+test('vat.option-partial-correction steht im Cockpit', async () => {
+  render(
+    <PeriodProvider><PropertyProvider><UIProvider>
+      <Cockpit units={UNITS} tenancies={[]} settings={{ landlordName: 'Erna', iban: '', paymentDeadlineDays: 30 } as Settings} updateStatus={null} reload={async () => {}} onNavigate={vi.fn()} />
+    </UIProvider></PropertyProvider></PeriodProvider>,
+  )
+  expect(await screen.findByText('Teilweise Nutzung: Berichtigung von Hand', undefined, SLOW)).toBeTruthy()
 })

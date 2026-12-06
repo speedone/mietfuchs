@@ -40,7 +40,7 @@ import CockpitViewField from '../components/CockpitViewField'
 import CockpitOverview from './CockpitOverview'
 
 // Hinweise zur ausgestellten Rechnung, die auch ins Cockpit gehören (#316, S1-7.2, Spezifikation 6.6).
-const VAT_OPTION_INVOICE_CODES = new Set(['vat.option-withdrawn', 'vat.option-refused', 'vat.option-end-reason'])
+const VAT_OPTION_INVOICE_CODES = new Set(['vat.option-withdrawn', 'vat.option-refused', 'vat.option-end-reason', 'vat.option-partial-correction'])
 
 type Props = {
   units: Unit[]
