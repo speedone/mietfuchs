@@ -5456,7 +5456,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         `Die Heizanlage ${plantName} ist seit dem ${fmtDay(dayAfter(retiredOn))} außer Betrieb.${refused ? ` Nach Ihrer Angabe verheizt „${refused.name ?? ''}“ den Brennstoff im Tank nicht weiter.` : ''} Ihren Restbestand von ${q(st.closing.quantity)} im Wert von ${fmtCents(closing)} tragen die Mieter nicht, ` +
         `denn umzulegen sind nur die Kosten der verbrauchten Brennstoffe (${norm}). Der Restbestand gehört Ihnen; sein Wert steht in der Kontrolle unter den Zeilen des Vermieters, zählt aber nicht zu den Kosten dieses Zeitraums und nicht zum Vermieteranteil. ` +
         'Verkaufen Sie ihn oder lassen Sie ihn abholen, betrifft das die Abrechnung der Mieter nicht.' })
-    } else if (net !== 0 || netVat !== 0) {
+    } else if (net !== 0 || (netVat !== null && netVat !== 0)) {
       // Gleicht sich der Wert aus, die Steuer aber nicht (Schichten mit anderer Steuer), steht die Gegenbuchung mit 0 € und
       // ihrer Steuer da; sonst ginge die Summe der Steuer der Quelle nicht auf.
       fuelCounterRows.push(makeRow({

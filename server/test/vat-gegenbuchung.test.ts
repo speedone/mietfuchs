@@ -113,3 +113,19 @@ test('Vorrat einer stillgelegten Anlage: Gegenbuchung −Steuer Anfang, Restbest
   assert.equal(counterVat(r, 'stock:hp:2025-01:remaining'), 34200)
   assert.equal(vatSum(r, 'stock:hp:2025-01'), 0)
 })
+
+// Durchsicht B2: Ohne Steuer ist `netVat` null. Gleicht sich der Vorrat aus (Anfang = Ende, keine Lieferung), entstand mit
+// `netVat !== 0` eine Gegenbuchung über 0,00 € beim Vermieter, die es vorher nicht gab (vat-neutral).
+test('Vorrat ohne Steuer, Anfang gleich Ende, keine Lieferung: keine Gegenbuchung beim Vermieter (vat-neutral)', () => {
+  const chain: StockPeriodInput = {
+    key: Y.key, label: '2025', from: Y.from, to: Y.to, unit: 'l',
+    ownOpening: { quantity: 2000, costCents: 238000, emissionsKg: 5352.6, co2Cents: 0, invoicedBefore2023: true },
+    closingQuantity: 2000, closingMeasuredOn: '2025-12-31', deliveries: [], laterDeliveries: [], frozenClosing: null,
+  }
+  const wartung = { id: 'w', period: Y.key, category: HEATING_CATEGORY, description: 'Wartung', amountCents: 20000, key: 'area', heatingPlantId: 'hp', heatingPart: 'fuel', fuelDeliveryId: null }
+  const src = { units: [unit('a'), unit('b')], tenancies: [ten('ta', 'a'), ten('tb', 'b')], costItems: [wartung], meters: [], readings: [], payments: [], closedSettlements: [] }
+  const plant = { id: 'hp', name: 'Öl', energy: 'oil', method: 'manual', source: 'building', devicesRemote: 'unknown', devicesInstalledAfter2021: 'unknown', newDevicesInstall: null, units: null }
+  const s = { ...snapshotOf(src as never, 2025), heatingPlants: [plant], stockChains: [{ plantId: 'hp', period: Y.key, chain: [chain] }] }
+  const r = computeSettlement(s as never)
+  assert.deepEqual(r.landlord.rows.filter((row) => row.costItemId.startsWith('stock:')).map((row) => [row.costItemId, row.totalCents]), [])
+})
