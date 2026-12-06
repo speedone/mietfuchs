@@ -195,14 +195,16 @@ const sortSteps = (steps: readonly TenancyVatStep[]): TenancyVatStep[] => [...st
 export const amountsBasisAt = (steps: readonly TenancyVatStep[] | undefined, month: string): 'gross' | 'net' => vatStepAt(steps, month)?.amountsBasis ?? 'gross'
 
 // Die neue Staffel mit der gespeicherten Angabe je Monat: Eine Option, die vor den umgestellten Monaten beginnt, wird an
-// deren Beginn geteilt (davor brutto, ab dort netto).
+// deren Beginn geteilt (davor brutto, ab dort netto). **Auch das Ende der Option** (steuerfrei) wird an jeder Grenze
+// geteilt (S1-5, Lücke aus S1-4): Wird das Ende vorgezogen, bleibt so festgehalten, ab wann die Staffel wieder brutto
+// ist; entfernt der Vermieter das Ende später, beginnt dort eine Stufe „brutto“, und das Soll legt keine Steuer auf
+// brutto erfasste Beträge.
 export function keepAmountsBasis(stored: readonly TenancyVatStep[] | undefined, next: readonly TenancyVatStep[]): TenancyVatStep[] {
   const steps = sortSteps(next)
   const boundaries = [...new Set((stored ?? []).map((s) => s.from))]
   const out: TenancyVatStep[] = []
   steps.forEach((step, i) => {
     out.push({ ...step, amountsBasis: amountsBasisAt(stored, step.from) })
-    if (step.treatment === 'exempt') return
     const end = steps[i + 1]?.from ?? null
     for (const b of boundaries.filter((m) => m > step.from && (end === null || m < end)).sort()) {
       const basis = amountsBasisAt(stored, b)

@@ -74,7 +74,8 @@ import { co2ApplicableFrom, co2CostsBefore, co2CostsCountedFrom, co2CostsExclude
 import { gmodgHeating43 } from '../../shared/law/gmodg.ts'
 // rangeOverlapDays: Überlappung zweier Zeiträume in Tagen, eine Stelle mit der Monatsregel.
 import { compareText, largestRemainder } from './apportion.ts'
-import { monthShare, monthSoll, overlapDays as rangeOverlapDays, rateAtMonth, rateInMonth, type MonthlySchedule, type SollComponent } from '../../shared/monthRate.ts'
+import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDays, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
+import { vatInPaid } from '../../shared/vat.ts'
 import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
 import { allocateRentPayments, ledgerStartOf, ledgerTenancy, monthCoverage, recordingStart, openingBalance, type AllocationSlice, type MonthCoverage } from './rentAllocation.ts'
@@ -1197,6 +1198,12 @@ export type PartialMonth = {
 // Monatsregel (`rateInMonth`, #311). Eine Korrektur für den Zeitraum (tatsächlich gezahlter Betrag)
 // hat immer Vorrang, denn anzusetzen ist, was der Mieter für den Abrechnungszeitraum tatsächlich
 // geleistet hat (BGH VIII ZR 240/10 vom 18.05.2011, Rn. 16).
+// Eine Rate brutto mit der Umsatzsteuer des Monats (#316, S1-5); ohne Behandlung die Rate selbst.
+const grossOf = (rateCents: number, t: SnapshotTenancy, month: string): number => {
+  const v = vatMonthOf(t, month)
+  return v ? vatOfRate(rateCents, v).grossCents : rateCents
+}
+
 function basePrepaymentCents(tenancy: SnapshotTenancy, period: Pick<BillingPeriod, 'key' | 'from' | 'to'>): { cents: number, overridden: boolean, partial?: PartialMonth[] } {
   const override = tenancy.prepaymentOverrides?.[period.key]
   if (override != null) return { cents: override, overridden: true }
@@ -1213,9 +1220,11 @@ function basePrepaymentCents(tenancy: SnapshotTenancy, period: Pick<BillingPerio
   for (const month of periodMonths(period)) {
     const { days, of } = monthShare(tenancy, month)
     if (days === 0) continue
-    const part = rateInMonth(schedule, tenancy, month)
+    // Mit Umsatzsteuer brutto wie das Soll im Mietkonto (#316, Spezifikation 5.4): erst die Rate nach Tagen, dann die
+    // Steuer darauf.
+    const part = grossOf(rateInMonth(schedule, tenancy, month), tenancy, month)
     cents += part
-    const full = rateAtMonth(schedule, month)
+    const full = grossOf(rateAtMonth(schedule, month), tenancy, month)
     if (days < of && full !== 0) partial.push({ month, days, of, cents: part, fullCents: full })
   }
   return { cents, overridden: false, ...(partial.length > 0 ? { partial } : {}) }
@@ -1245,8 +1254,8 @@ export function computePrepaymentCents(
   for (const m of periodMonths(period)) {
     const { days, of } = monthShare(tenancy, m)
     if (days === 0) continue
-    const part = rateInMonth(schedule, tenancy, m)
-    const full = rateAtMonth(schedule, m)
+    const part = grossOf(rateInMonth(schedule, tenancy, m), tenancy, m)
+    const full = grossOf(rateAtMonth(schedule, m), tenancy, m)
     const here = (heating?.ownerOf(m) ?? null) === null
     if (here) heatingCents += part
     if (days >= of || full === 0) continue
@@ -1541,6 +1550,8 @@ export function ledgerRows(
       // Der Stellplatz als eigener Posten (#829), wie die Heizstaffel nur in Zeilen, die ihn haben.
       const withParking = t.parking === 'separate' && Array.isArray(t.parkingRents) && t.parkingRents.length > 0
       const arrearsMonths = new Set<number>()
+      // Umsatzsteuer (#316, S1-5): davon Steuer im Soll und die Steuer im Gezahlten, nur bei einer Steuerstaffel.
+      const vatOf = vatLedgerOf(t, account.slices, span.to)
       const rowMonths = months.map((mm, k): RentMonth => {
         // Dieselbe Monatsregel wie die Abrechnung (#311): im angebrochenen Monat anteilig. Das Soll je
         // Bestandteil kommt aus `monthSoll` (shared/monthRate.ts), derselben Stelle wie die Tilgung (#312).
@@ -1584,6 +1595,7 @@ export function ledgerRows(
           ...(shown?.creditExpectedBy ? { creditExpectedBy: shown.creditExpectedBy } : {}),
           ...(shown ? { arrearsFrom: shown.arrearsFrom } : {}),
           ...(paidAfter ? { paidAfterExpected: paidAfter } : {}),
+          ...(vatOf ? { sollVatCents: vatOf.soll(mm, withHeating), paidVatCents: notRecorded ? 0 : vatOf.paid(mm, withHeating) } : {}),
         }
       })
       // Nur die Miete wird getilgt (#280). Eine Nachzahlung aus der Abrechnung deckt kein Monats-Soll, und ein
@@ -1635,11 +1647,47 @@ export function ledgerRows(
         // Dauerauftrag zum Monatsende (rentAllocation.ts, `recordingStart`): Die erste Zahlung gilt für den Folgemonat.
         ...(recorded.fromPayment && tracked.start !== t.start && startOf.paidOn !== undefined ? { ledgerStartPaidOn: startOf.paidOn } : {}),
         ...(caretakerOffsetCents !== 0 ? { caretakerOffsetCents } : {}),
+        ...(vatOf ? { sollVatCents: rowMonths.reduce((a, mo) => a + (mo.sollVatCents ?? 0), 0), paidVatCents: rowMonths.reduce((a, mo) => a + (mo.paidVatCents ?? 0), 0) } : {}),
       }
     })
     // Eine Liste, die ein Mensch liest: deutsche Sortierung, fest eingestellt (siehe compareName).
     .sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName))
 }
+
+// Umsatzsteuer im Mietkonto (#316, S1-5, Spezifikation 5.4): je Monat die Steuer im Soll (`monthSollWithVat`) und die
+// Steuer im Gezahlten (`vatInPaid`, kumulativ je Monat und Bestandteil über alle Teile der Tilgung, gezählt mit Datum bis
+// `until`). Die Forderung ist die der Tilgung (ein negatives Soll ist keine, `claimOf`). `null` ohne Steuerstaffel.
+function vatLedgerOf(t: SnapshotTenancy, slices: readonly AllocationSlice[], until: string): { soll: (month: string, withHeating: boolean) => number; paid: (month: string, withHeating: boolean) => number } | null {
+  if (!t.vatMonths || t.vatMonths.length === 0) return null
+  const sollCache = new Map<string, MonthSollVat>()
+  const sollOf = (month: string): MonthSollVat => {
+    let hit = sollCache.get(month)
+    if (!hit) {
+      const sv = monthSollWithVat(t, month, vatMonthOf(t, month))
+      const gross = { ...sv.gross }
+      const vat = { ...sv.vat }
+      for (const c of SOLL_COMPONENTS) if (gross[c] <= 0) { gross[c] = 0; vat[c] = 0 }
+      hit = { gross, vat }
+      sollCache.set(month, hit)
+    }
+    return hit
+  }
+  const keyed = slices.filter((x): x is AllocationSlice & { month: string } => x.month !== null && x.component !== 'unallocated')
+  for (const x of keyed) sollOf(x.month)
+  const withVat = vatInPaid(keyed, sollCache)
+  const paidBy = new Map<string, number>()
+  for (const x of withVat) {
+    if (x.paidOn > until || x.month === null) continue
+    const key = `${x.month}|${x.component}`
+    paidBy.set(key, (paidBy.get(key) ?? 0) + x.vatCents)
+  }
+  const counted = (withHeating: boolean): readonly SollComponent[] => SOLL_COMPONENTS.filter((c) => withHeating || c !== 'heatingPrepayment')
+  return {
+    soll: (month, withHeating) => counted(withHeating).reduce((a, c) => a + sollOf(month).vat[c], 0),
+    paid: (month, withHeating) => counted(withHeating).reduce((a, c) => a + (paidBy.get(`${month}|${c}`) ?? 0), 0),
+  }
+}
+const SOLL_COMPONENTS: readonly SollComponent[] = ['prepayment', 'heatingPrepayment', 'baseRent', 'flatRate', 'parkingRent']
 
 // Der Kontext der Fälligkeit aus Schnappschuss und Optionen: das Land des Objekts (ohne: der späteste Tag aller Länder).
 function dueContextOf(source: Partial<Pick<Snapshot, 'property'>>, options: LedgerOptions): DueContext {

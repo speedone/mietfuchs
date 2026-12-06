@@ -4,6 +4,22 @@
 import { calendarPeriod } from '../../shared/period.ts'
 import { GEWERBE_ONLY_CATEGORY } from '../../shared/categories.ts'
 import type { SnapshotCostItem, SnapshotSource, SnapshotTenancy, SnapshotUnit } from '../src/snapshot.ts'
+import type { LandlordVatStatus, MonthVat, TenancyVatStep, UnitKind, VatConfirmation } from '../../shared/types.ts'
+import { vatTreatmentAt } from '../../shared/vat.ts'
+import { addMonths } from './rentStock.ts'
+
+// Die Behandlung je Monat von `from` bis `to` (JJJJ-MM), wie `snapshotFor` sie auflöst, für Bestände, die über
+// `snapshotOf` rechnen (der Eingang im Kalenderjahr kennt weder Einstellungen noch Status).
+export function vatMonthsFor(
+  vat: readonly TenancyVatStep[], from: string, to: string,
+  o: { kind?: UnitKind | null; status?: LandlordVatStatus; confirmations?: readonly VatConfirmation[] } = {},
+): MonthVat[] {
+  const out: MonthVat[] = []
+  for (let m = from; m <= to; m = addMonths(m, 1)) {
+    out.push(vatTreatmentAt({ vat, vatConfirmations: o.confirmations ?? [] }, o.kind === undefined ? 'gewerbe' : o.kind, o.status ?? 'regular', m))
+  }
+  return out
+}
 
 export const VAT_CASE_YEAR = 2025
 

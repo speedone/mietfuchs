@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { MonthVat, RentLedger, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
 import { monthSollWithVat } from '../../shared/monthRate.ts'
+import { keepAmountsBasis } from '../../shared/vatConvert.ts'
 import { vatTreatmentAt } from '../../shared/vat.ts'
 import { startServer, type Server } from '../testing/api.ts'
 import { journalOf, newest, revert } from '../testing/revert.ts'
@@ -154,7 +155,7 @@ test('netto nur aus dem Umstieg: die Option vorgezogen trägt brutto, sonst lehn
 // Plan S1-4.4, Review Focus 1: Der Umstieg ändert, wie die Beträge erfasst sind, nicht, was der Mieter schuldet. Vor und
 // nach dem Umstieg zeigt das Mietkonto je Monat dasselbe Soll, Gezahlte und Offene. Rot, bis das Mietkonto die Steuer der
 // Monate kennt (`vatMonths`, S1-5): bis dahin sieht es nur die Nettobeträge.
-test('Umstieg der Staffeln lässt Salden des Mietkontos gleich', { todo: 'wird mit S1-5 grün; dann todo entfernen' }, async () => {
+test('Umstieg der Staffeln lässt Salden des Mietkontos gleich', async () => {
   const s = await startServer()
   try {
     const t = await shop(s, [step('2026-01')])
@@ -207,6 +208,34 @@ test('Umstieg: Einheit ohne Art, nichts umstellbar: 409 mit Grund, nichts geschr
       assert.match(String((await res.json() as { error?: string }).error), /nicht als Gewerbe eingetragen/)
     }
     assert.deepEqual((await tenancyOf(s, t.id)).baseRents.map((r) => r.monthlyCents), [119000])
+  } finally {
+    s.stop()
+  }
+})
+
+// Übergabe aus S1-4, bekannte Lücke: Wird das Ende der Option nach einem Umstieg vorgezogen und später entfernt, blieb die
+// Option „netto“ auch für Monate, deren Staffel wieder brutto ist. Seit S1-5 liest das Soll die Grundlage: 2.380,00 brutto
+// bekäme 19 % obendrauf. Das Formular teilt deshalb auch das Ende der Option an der Grenze der gespeicherten Grundlage
+// (`keepAmountsBasis`), und der Server lehnt das Entfernen ohne diese Grenze ab.
+test('Ende der Option vorgezogen und entfernt: Monate mit brutto erfassten Beträgen bekommen keine Steuer obendrauf', async () => {
+  const s = await startServer()
+  try {
+    const t = await shop(s, [step('2026-07'), step('2027-01', { treatment: 'exempt', onTop: 'no', endReason: 'contractEnd' })])
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${t.id}/vat-convert`, { from: '2026-07' })).status, 200)
+    const stored = async () => (await tenancyOf(s, t.id)).vat ?? []
+    const end = step('2026-10', { treatment: 'exempt', onTop: 'no', endReason: 'contractEnd' })
+    const moved = keepAmountsBasis(await stored(), [step('2026-07'), end])
+    assert.deepEqual(moved.map((v) => [v.from, v.treatment, v.amountsBasis]), [['2026-07', 'opted', 'net'], ['2026-10', 'exempt', 'net'], ['2027-01', 'exempt', 'gross']])
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${t.id}`, { vat: moved })).status, 200)
+    // Ohne die Grenze (ein Aufruf von außen): abgelehnt.
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${t.id}`, { vat: [step('2026-07', { amountsBasis: 'net' })] })).status, 400)
+    const removed = keepAmountsBasis(await stored(), [step('2026-07')])
+    assert.deepEqual(removed.map((v) => [v.from, v.amountsBasis]), [['2026-07', 'net'], ['2027-01', 'gross']])
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${t.id}`, { vat: removed })).status, 200)
+    const ledger = await s.api<RentLedger>('/api/rentledger/2027')
+    const row = ledger.rows.find((r) => r.tenancyId === t.id) ?? assert.fail('Zeile fehlt')
+    // 2.380,00 + 357,00 brutto erfasst, die Steuer steckt darin.
+    assert.equal(row.months[2]?.sollCents, 238000 + 35700)
   } finally {
     s.stop()
   }

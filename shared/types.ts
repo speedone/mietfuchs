@@ -756,6 +756,10 @@ export type RentMonth = {
   arrearsFrom?: string
   // Gedeckt erst nach dem erwarteten Eingang: der Tag der Deckung, nur Auskunft („zur Prüfung“, nie Verzug).
   paidAfterExpected?: string
+  // Umsatzsteuer (#316, S1-5), nur bei einem Mietverhältnis mit Steuerstaffel: davon Umsatzsteuer im Soll, und die Steuer
+  // im Gezahlten (`vatInPaid`, kumulativ je Monat und Bestandteil) mit Datum bis zum 31.12. des Jahres.
+  sollVatCents?: number
+  paidVatCents?: number
 }
 
 // Warum eine offene Vorauszahlung nicht mehr einzeln einforderbar ist (#281, E5; BGH VIII ZR 84/17 Rn. 53):
@@ -810,6 +814,9 @@ export type RentLedgerRow = {
   // Die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten im Jahr (#830); sie steckt schon in `paidYearCents`.
   // Fehlt ohne Vergütung.
   caretakerOffsetCents?: number
+  // Umsatzsteuer (#316, S1-5), nur bei einem Mietverhältnis mit Steuerstaffel: Summen der Monate (`RentMonth`).
+  sollVatCents?: number
+  paidVatCents?: number
 }
 
 // Ein Mietverhältnis ohne Tag im Jahr, das zum 31.12. noch schuldet (#281): Sein Rückstand verschwindet nicht.
