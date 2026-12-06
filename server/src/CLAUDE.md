@@ -688,7 +688,8 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     client/src/closedStand.ts nennt die Steuer ohne Vorzeichen in „Nachzahlung“ bzw. „Guthaben“ und sagt „Schließen Sie neu ab, ist die Rechnung Nr. … zu berichtigen.“ `taxReport.vatNotYet`
     speist den Hinweis der Steuerseite (`vatNotYetText`, je Grundlage), bis Stufe 2 die Steuer aus den Einnahmen nimmt:
     `vatCents` aus denselben Teilen wie die Einnahmen (`receivedIncome` mit `vatSink`: Tag des Eingangs, Zehn-Tage-Regel,
-    Monate früherer Jahre; Steuer je Teil `sliceVatsOf` wie im Mietkonto) plus die Steuer der Zahlungen aus der Abrechnung
+    Monate früherer Jahre; Steuer je Teil `sliceVatsOf` wie im Mietkonto; `sliceBucket` ordnet jeden Teil ein, `book` bucht
+    Cent und Steuer zusammen, Invariante in invariant-steuer-zufluss.test.ts) plus die Steuer der Zahlungen aus der Abrechnung
     im Jahr (`settlementVat`, in index.ts aus `claimsOfStock` über `settlementVatInYear`, je Zahlung `paymentVat`),
     `sollVatCents` aus dem Soll des Mietkontos (Durchsicht M2). Tests vat-exporte.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**

@@ -2140,6 +2140,11 @@ const emptyTenancyReceived = (): Omit<TaxReceivedTenancy, 'tenancyId' | 'unitId'
 // Die Fläche für die Zeilen 13/14: eine fehlende Wohnfläche wie 0 m² (Geraderücken in validate.ts), ohne Einheit keine.
 const areaOf = (u: Pick<SnapshotUnit, 'areaM2'> | undefined): number | null => (u === undefined ? null : u.areaM2 ?? 0)
 
+// Wohin ein Teil der Tilgung in den Einnahmen eines Jahres gehört (Gemeinsame Stelle C, #316): nicht in dieses Jahr
+// (`skip`), nach der Zehn-Tage-Regel ins Folgejahr (`forward`), ohne Forderung (`unallocated`), für einen Monat früherer Jahre
+// (`formerYears`) oder dieses Jahres (`year`). Die Steuer zählt nur bei `formerYears` und `year`.
+type SliceBooking = { bucket: 'skip' | 'forward' | 'unallocated' | 'formerYears' | 'year', fromPrevious: boolean, forward: boolean }
+
 function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked = holidaysCheckedOn, vatSink }: ReceivedInput): TaxReceived {
   const yFrom = `${year}-01-01`
   const yTo = `${year}-12-31`
@@ -2169,10 +2174,6 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
     const tracked = ledgerTenancy(t, snapshot.payments, year)
     const slices = allocateRentPayments(tracked, own)
     const vats = vatSink ? sliceVatsOf(t, slices) : null
-    const countVat = (s: AllocationSlice): void => {
-      const v = vats?.get(s)
-      if (vatSink && v) vatSink.set(t.id, (vatSink.get(t.id) ?? 0) + v)
-    }
     const row = emptyTenancyReceived()
     const isInclusive = inclusive(t)
     const rule = effectiveRentDue(t)
@@ -2186,38 +2187,49 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
     const movesForward = januaryDueInWindow(t, year + 1, rule, state, shortDays(year + 1), holidaysChecked)
     const movedFromPrevious = januaryDueInWindow(t, year, rule, state, shortDays(year), holidaysChecked)
     const originInWindow = (s: AllocationSlice, from: string, to: string): boolean => s.reversesPaidOn === undefined || (s.reversesPaidOn >= from && s.reversesPaidOn <= to)
-    let movedIn = false
-    for (const s of slices) {
+    // Gemeinsame Stelle C (#316): wohin ein Teil gehört, rein aus dem Teil und den Fristen. `fromPrevious`: aus der kurzen
+    // Zeit vor dem 01.01. hierher geholt, zählt danach wie ein Teil mit Datum im Jahr; `forward`: Ende Dezember für den
+    // Januar gezahlt (beim Altvertrag nur beziffert).
+    const sliceBucket = (s: AllocationSlice): SliceBooking => {
       // Zehn-Tage-Regel vorwärts (§ 556b): Ende Dezember gezahlt für den Januar, zählt im Folgejahr.
       const forward = s.month === nextJanuary && s.paidOn >= forwardFrom && s.paidOn <= yTo && originInWindow(s, forwardFrom, yTo)
-      if (s.paidOn >= previousForwardFrom && s.paidOn < yFrom && s.month === firstMonth && originInWindow(s, previousForwardFrom, shiftIsoDay(yFrom, -1))) {
-        if (!movedFromPrevious) continue
+      const fromPrevious = s.paidOn >= previousForwardFrom && s.paidOn < yFrom && s.month === firstMonth && originInWindow(s, previousForwardFrom, shiftIsoDay(yFrom, -1))
+      if (fromPrevious && !movedFromPrevious) return { bucket: 'skip', fromPrevious: false, forward }
+      if (!fromPrevious && !inYear(s.paidOn)) return { bucket: 'skip', fromPrevious: false, forward }
+      if (!fromPrevious && forward && movesForward) return { bucket: 'forward', fromPrevious: false, forward }
+      if (s.month === null || s.component === 'unallocated') return { bucket: 'unallocated', fromPrevious, forward }
+      return { bucket: s.month < firstMonth ? 'formerYears' : 'year', fromPrevious, forward }
+    }
+    // Bucht Cent und Steuer eines Teils zusammen: Die Steuer zählt genau dort, wo der Teil als Einnahme dieses Jahres
+    // zählt (Nachprüfung N1), nie verschoben, außerhalb des Jahres oder ohne Forderung.
+    let movedIn = false
+    const book = (s: AllocationSlice, b: SliceBooking): void => {
+      if (b.bucket === 'skip') return
+      if (b.fromPrevious) {
         // Aus dem Vorjahr hierher: zählt in diesem Jahr wie ein Teil mit Datum im Jahr.
         movedIn = true
         row.fromPreviousCents += s.cents
         out.turnOfYear.fromPreviousCents += s.cents
         if (isAllocation(s.component)) out.turnOfYear.fromPreviousAllocationsCents += s.cents
-      } else if (!inYear(s.paidOn)) {
-        continue
-      } else if (forward && movesForward) {
+      }
+      if (b.bucket === 'forward') {
         row.forwardCents += s.cents
         out.turnOfYear.forwardCents += s.cents
         if (isAllocation(s.component)) out.turnOfYear.forwardAllocationsCents += s.cents
-        continue
+        return
       }
-      if (s.month === null || s.component === 'unallocated') {
+      if (b.bucket === 'unallocated') {
         row.rentCents += s.cents
         row.unallocatedCents += s.cents
-        continue
+        return
       }
-      // Die Steuer genau einmal je Teil, der hier als Einnahme zählt (Nachprüfung N1): auch der Teil aus dem Vorjahr kommt
-      // nur hier vorbei; verschoben, außerhalb des Jahres und ohne Forderung endet der Durchlauf oben.
-      countVat(s)
-      if (s.month < firstMonth) {
+      const v = vats?.get(s)
+      if (vatSink && v) vatSink.set(t.id, (vatSink.get(t.id) ?? 0) + v)
+      if (b.bucket === 'formerYears') {
         row.formerYearsCents += s.cents
         if (isAllocation(s.component)) out.formerYearsAllocationsCents += s.cents
         if (atEnd && s.month === lastDecember && s.paidOn <= lateTo) out.turnOfYear.lateDecemberCents += s.cents
-        continue
+        return
       }
       if (isAllocation(s.component)) {
         row.allocationsCents += s.cents
@@ -2230,8 +2242,9 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
         else if (isInclusive) row.inclusiveRentCents += s.cents
       }
       // Altvertrag (§ 551 a. F.): Die Januarmiete war Ende Januar fällig, die Regel greift nicht; nur beziffert.
-      if (forward && atEnd) out.turnOfYear.forwardOldLeaseCents += s.cents
+      if (b.forward && atEnd) out.turnOfYear.forwardOldLeaseCents += s.cents
     }
+    for (const s of slices) book(s, sliceBucket(s))
     row.settlementCents = own.filter((p) => !isRentPayment(p) && inYear(p.date)).reduce((a, p) => a + p.amountCents, 0)
     out.possibleDeposits.push(...possibleDepositsOf(t, own, slices, inYear))
     if (!own.some((p) => inYear(p.date)) && !movedIn) continue
