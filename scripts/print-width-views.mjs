@@ -34,7 +34,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 /** @typedef {Record<string, string>} Ids */
 /** @typedef {typeof import('./demo-stock.mjs')} Stock */
 // `together`: Textstücke, die in der PDF auf derselben Seite stehen müssen (print-width-check.mjs).
-/** @typedef {{ name: string, label: string, together?: string[], setup?: (api: Api, ids: Ids, stock: Stock) => Promise<void>, open: (page: Page, ids: Ids) => Promise<void> }} PrintView */
+/** @typedef {{ name: string, label: string, together?: string[], setup?: (api: Api, ids: Ids, stock: Stock) => Promise<void>, open: (page: Page, ids: Ids) => Promise<void>, landscape?: boolean }} PrintView */
 
 // Ein Wort ohne Trennstelle, wie es als Beschreibung oder Firmenname vorkommt (auch in print-width-check.mjs)
 export const LONG_WORD = 'Wartungsvertragsverlängerungsvereinbarungsnachtragsrechnungsposition'
@@ -546,11 +546,15 @@ export const PRINT_VIEWS = [
   {
     name: 'jahresplan',
     label: 'Jahresplan der Prüfungen, A4 quer (Ausstattung & Wartung)',
+    // Druckt mit `@page { size: A4 landscape }` (pageCss an startPrint); die Prüfung erwartet dann 297 × 210 mm.
+    landscape: true,
     // Rauchwarnmelder in allen Wohnungen (eine Zeile mit „n Wohnungen“) mit letzter Prüfung, dazu ein Aufzug mit dem
     // langen Wort als Bezeichnung: Die Spalte „Prüfung“ trägt Text aus Eingaben, zwölf Monate stehen daneben.
     async setup(api, ids) {
       const q = `?property=${ids.haus}`
-      await api.post(`/api/equipment/smoke-alarms${q}`, { lastDone: { 'smokeAlarm.inspection': '2026-03-01' } })
+      // Die Route verlangt je Wohnung eine Anzahl (wie das Fenster „Rauchwarnmelder für alle Wohnungen“).
+      const units = await api.get(`/api/units${q}`)
+      await api.post(`/api/equipment/smoke-alarms${q}`, { installedOn: '2018', units: units.map((u) => ({ unitId: u.id, quantity: 2 })), lastDone: { 'smokeAlarm.inspection': '2026-03-01' } })
       await api.post(`/api/equipment${q}`, { kind: 'elevator', label: LONG_WORD, quantity: 1, lastDone: { 'elevator.main': '2025-05-15' } })
     },
     async open(page, ids) {

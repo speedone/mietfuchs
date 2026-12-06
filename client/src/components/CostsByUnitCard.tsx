@@ -48,6 +48,9 @@ export default function CostsByUnitCard({ propertyId, jump }: { propertyId: stri
               <p className="muted m-0">{COSTS_BY_UNIT_INTRO}</p>
               <Chart kind="stacked" title={`Kosten je Wohnung ${year}`} categories={chart.categories} series={chart.series} categoryHeader="Einheit" />
               <p className="m-0">{`Summe ${fmtEuro(report.totalCents)}, davon aus eingetragenen Arbeiten ${fmtEuro(fromWorks)}.`}</p>
+              {/* Abstand zwischen den Aufklappern: Ohne lägen die Zeilen „Positionen: …“ dicht aufeinander, und axe meldete
+                  target-size (24 px, WCAG 2.5.8). */}
+              <div className="grid gap-2">
               {report.rows.filter((r) => r.items.length > 0).map((row) => {
                 const key = row.unitId ?? 'ganzes-haus'
                 return (
@@ -78,6 +81,7 @@ export default function CostsByUnitCard({ propertyId, jump }: { propertyId: stri
                   </details>
                 )
               })}
+              </div>
             </>
           ))}
       </LoadGate>
