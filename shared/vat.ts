@@ -332,7 +332,8 @@ export function chargeInvariantProblems(st: Pick<Statement, 'prepaymentCents' | 
   return out
 }
 
-// Hat das Objekt ein Mietverhältnis mit Umsatzsteuer (Stufe `opted`), das in die Tage von `from` bis `to` fällt? Das Feld
+// Hat das Objekt ein Mietverhältnis mit Umsatzsteuer (Stufe `opted` oder `parking`, wie `vatTreatmentAt` sie
+// steuerpflichtig rechnet), das in die Tage von `from` bis `to` fällt? Das Feld
 // der enthaltenen Steuer an der Position (client/src/inputVatForm.ts) und die Vorbelegung aus der E-Rechnung im Eingang
 // (db/booking.ts) fragen beide hiernach.
 export function hasVatTenancyIn(tenancies: readonly Pick<Tenancy, 'unitId' | 'start' | 'end' | 'vat'>[], units: readonly Pick<Unit, 'id' | 'propertyId'>[], propertyId: string): (from: string, to: string) => boolean {
@@ -340,7 +341,7 @@ export function hasVatTenancyIn(tenancies: readonly Pick<Tenancy, 'unitId' | 'st
   const spans = tenancies.filter((t) => own.has(t.unitId)).flatMap((t) => {
     const steps = [...(t.vat ?? [])].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
     return steps.flatMap((s, i) => {
-      if (s.treatment !== 'opted') return []
+      if (s.treatment === 'exempt') return []
       const next = steps[i + 1]
       const start = `${s.from}-01` > t.start ? `${s.from}-01` : t.start
       // Bis zum Tag vor der nächsten Stufe (`YYYY-MM-00` liegt vor jedem Tag des Monats); `null`: ohne Ende.

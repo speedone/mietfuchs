@@ -118,6 +118,10 @@ describe('wann das Feld erscheint', () => {
     expect(inP('2026-01-01', '2026-12-31')).toBe(true)
     expect(inP('2026-01-01', '2026-06-30')).toBe(false)
     expect(hasVatTenancyIn([shop, flat], units, 'q')('2026-01-01', '2026-12-31')).toBe(false)
+    // Ein Stellplatz mit Umsatzsteuer (`parking`) zählt wie eine Option: `vatTreatmentAt` rechnet ihn steuerpflichtig.
+    const parking: Tenancy = { ...flat, vat: [{ from: '2026-04', treatment: 'parking', onTop: 'yes', amountsBasis: 'gross', optedAreaM2: null, endReason: null, consentOn: null }] }
+    expect(hasVatTenancyIn([parking], units, 'q')('2026-05-01', '2026-05-31')).toBe(true)
+    expect(hasVatTenancyIn([parking], units, 'q')('2026-01-01', '2026-03-31')).toBe(false)
     expect(showsInputVat(inP, { serviceFrom: '2026-01-01', serviceTo: '2026-03-31' }, { from: '2026-01-01', to: '2026-12-31' })).toBe(false)
     expect(showsInputVat(inP, {}, { from: '2026-01-01', to: '2026-12-31' })).toBe(true)
     // Eine gespeicherte Angabe bleibt sichtbar.
