@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { computeSettlement, rentLedger } from '../src/calc.ts'
 import { lettersOf } from '../../shared/letter.ts'
 import { snapshotOf } from '../src/snapshot.ts'
-import { caseC, caseCOption, VAT_CASE_YEAR, type C5Variant, type OptionVariant } from '../testing/vatCases.ts'
+import { caseC, caseCOption, vatMonthsFor, VAT_CASE_YEAR, type C5Variant, type OptionVariant } from '../testing/vatCases.ts'
 import type { SnapshotCostItem, SnapshotUnit } from '../src/snapshot.ts'
 import { calendarPeriod } from '../../shared/period.ts'
 import { chargeInvariantProblems, invoicePayableCents, splitCharge } from '../../shared/vat.ts'
@@ -412,4 +412,130 @@ test('Mietkonto geführt, für den Laden nichts gebucht: alles offen, Hinweis mi
   assert.deepEqual([c.prepayment.grossCents, c.prepayment.openGrossCents, c.prepayment.openVatCents], [0, 285600, 45600])
   const n = noticesOf(s, 'vat.prepayment-unpaid')[0] ?? assert.fail('Hinweis fehlt')
   assert.match(n.text, /2\.856,00 €/)
+})
+
+// ---------- S1-6a.2: Rückfälle, Satzwechsel, Hinweise (Spezifikation 5.3, 6.3, 6.6, 15.7) ----------
+const strom = (over: Partial<SnapshotCostItem> = {}): SnapshotCostItem =>
+  ({ id: 'strom', period: calendarPeriod(VAT_CASE_YEAR), category: 'Allgemeinstrom', description: 'Allgemeinstrom', amountCents: 33333, key: 'area', ...over })
+const ended = (from: string, endReason: TenancyVatStep['endReason']): TenancyVatStep[] => [
+  ...optedFrom('2020-01'), { from, treatment: 'exempt', onTop: 'no', amountsBasis: 'net', optedAreaM2: null, endReason, consentOn: null },
+]
+const one = (s: ReturnType<typeof settle>, code: string) => {
+  const [n, ...more] = noticesOf(s, code)
+  assert.ok(n, `${code} fehlt`)
+  assert.equal(more.length, 0, `${code} mehrfach`)
+  return n
+}
+
+test('vat.input-unknown: Position ohne Angabe beim Laden ist ein Fehler an der Position und nennt den Mieter', () => {
+  const s = settleOption({ items: [strom()] })
+  const n = one(s, 'vat.input-unknown')
+  assert.equal(n.level, 'error')
+  assert.deepEqual(n.subject, { kind: 'costItem', id: 'strom' })
+  assert.match(n.text, /„Allgemeinstrom“/)
+  assert.match(n.text, /t-laden/)
+  assert.doesNotMatch(n.text, /t-w1|t-w2/)
+  assert.match(n.text, /BGH XII ZR 29\/24/)
+  assert.equal(INFORMATIONAL.has(n.code), false)
+})
+
+test('vat.input-unknown: Gebühr ohne Angabe sperrt wie jede Position (E13), „keine“ (0) nicht', () => {
+  const src = caseCOption()
+  const muell = (inputVatCents: number | null) => computeSettlement(snapshotOf({ ...src, costItems: src.costItems.map((c) => (c.id === 'muell' ? { ...c, inputVatCents } : c)) }, VAT_CASE_YEAR))
+  assert.deepEqual(one(muell(null), 'vat.input-unknown').subject, { kind: 'costItem', id: 'muell' })
+  assert.deepEqual(noticesOf(muell(0), 'vat.input-unknown'), [])
+})
+
+test('E13: Grundsteuer, Versicherung und „laut Gemeinschaftsabrechnung“ ohne Angabe sperren nicht', () => {
+  const external = strom({ id: 'hausgeld', category: 'Hauswart', key: 'external', externalBasis: { measure: 'area', total: 250, totalCents: 33333 } })
+  const s = settleOption({ items: [external] })
+  assert.ok(statementOf(s, 't-laden').rows.some((r) => r.costItemId === 'hausgeld' && r.shareCents > 0), 'Vorbedingung: verteilt auf den Laden')
+  assert.ok(statementOf(s, 't-laden').rows.some((r) => r.costItemId === 'grundsteuer' && r.shareCents > 0), 'Vorbedingung: Grundsteuer beim Laden')
+  assert.deepEqual(noticesOf(s, 'vat.input-unknown').map((n) => n.subject?.id), [])
+})
+
+test('Objekt ohne Mieter mit Umsatzsteuer: keine Hinweise der Umsatzsteuer, auch nicht zu Positionen ohne Angabe', () => {
+  const src = caseC({ option: false })
+  const s = computeSettlement(snapshotOf({ ...src, costItems: [...src.costItems, strom()] }, VAT_CASE_YEAR))
+  assert.deepEqual(s.notices.filter((n) => n.code.startsWith('vat.')).map((n) => n.code), [])
+})
+
+test('Mieter mit Option ohne steuerpflichtigen Monat (Status fehlt): kein vat.input-unknown, aber vat.status-missing', () => {
+  const s = settleOption({ status: 'none', items: [strom()] })
+  assert.deepEqual(noticesOf(s, 'vat.input-unknown'), [])
+  assert.ok(noticesOf(s, 'vat.status-missing').length === 1)
+})
+
+test('Rückfälle 5.3: Warnung mit der Steuer, die ohne Rückfall angefallen wäre (437,00 €), am Mietverhältnis', () => {
+  const cases: [string, OptionVariant][] = [
+    ['vat.status-missing', { status: 'none' }],
+    ['vat.option-small-business', { status: 'smallBusiness' }],
+    ['vat.option-on-home', { kind: 'wohnung' }],
+    ['vat.option-refused', { confirmations: [{ year: VAT_CASE_YEAR, answer: 'no', areaM2: null, confirmedOn: `${VAT_CASE_YEAR}-01-10` }] }],
+    // Aus einem Backup oder Stufe 2: Teiloption (E4); Stufe 1 rechnet sie nicht und sagt es beziffert.
+    ['vat.option-partial', { confirmations: [{ year: VAT_CASE_YEAR, answer: 'partial', areaM2: 40, confirmedOn: `${VAT_CASE_YEAR}-01-10` }] }],
+  ]
+  for (const [code, variant] of cases) {
+    const s = settleOption(variant)
+    const n = one(s, code)
+    assert.equal(n.level, 'warning', code)
+    assert.deepEqual(n.subject, { kind: 'tenancy', id: 't-laden' }, code)
+    assert.match(n.text, /437,00 €/, code)
+    assert.match(n.text, /t-laden/, code)
+    assert.equal(chargeOfShop(s).outputVatCents, 0, `${code}: gerechnet ohne Steuer`)
+    for (const other of cases.map(([c]) => c).filter((c) => c !== code)) assert.deepEqual(noticesOf(s, other), [], `${code} neben ${other}`)
+  }
+})
+
+test('Rückfall nur im halben Jahr: beziffert die Steuer dieser Monate (Status ab Juli Kleinunternehmer → 218,50 €)', () => {
+  const s = computeSettlement(snapshotOf((() => {
+    const src = caseCOption()
+    const vat = src.tenancies.find((t) => t.id === 't-laden')?.vat ?? assert.fail('Staffel fehlt')
+    const months = [...vatMonthsFor(vat, '2020-01', '2025-06'), ...vatMonthsFor(vat, '2025-07', '2026-12', { status: 'smallBusiness' })]
+    return { ...src, tenancies: src.tenancies.map((t) => (t.id === 't-laden' ? { ...t, vatMonths: months } : t)) }
+  })(), VAT_CASE_YEAR))
+  assert.match(one(s, 'vat.option-small-business').text, /218,50 €/)
+  assert.equal(chargeOfShop(s).outputVatCents, 21850)
+})
+
+test('vat.treatment-changed: Option ab Juli (G1) und Satzwechsel (G3) als Hinweis, C1 ohne', () => {
+  const g1 = one(settleOption({ vat: optedFrom('2025-07') }), 'vat.treatment-changed')
+  assert.equal(g1.level, 'hint')
+  assert.deepEqual(g1.subject, { kind: 'tenancy', id: 't-laden' })
+  assert.match(g1.text, /Januar bis Juni 2025 ohne Umsatzsteuer/)
+  assert.match(g1.text, /Juli bis Dezember 2025 mit 19 %/)
+  const g3 = one(settleOption({ year: 2020 }), 'vat.treatment-changed')
+  assert.match(g3.text, /16 %/)
+  assert.match(g3.text, /19 %/)
+  assert.deepEqual(noticesOf(settleOption(), 'vat.treatment-changed'), [])
+})
+
+test('vat.usage-left-option: Option endet im Zeitraum oder die Einheit wird Wohnung; nicht am Ende des Mietvertrags', () => {
+  const left = one(settleOption({ vat: ended('2025-07', 'usageLeft') }), 'vat.usage-left-option')
+  assert.equal(left.level, 'hint')
+  assert.match(left.text, /Haben Sie für dieses Gebäude Vorsteuer aus Bau, Kauf oder größeren Arbeiten abgezogen, kann sie für zehn Jahre zu berichtigen sein \(§ 15a UStG\)\. Mietfuchs rechnet das nicht; bitte klären Sie es mit Ihrem Steuerberater\./)
+  assert.equal(noticesOf(settleOption({ vat: ended('2025-07', 'withdrawn') }), 'vat.usage-left-option').length, 1)
+  assert.equal(noticesOf(settleOption({ kindFrom: { month: '2025-07', kind: 'wohnung' } }), 'vat.usage-left-option').length, 1)
+  assert.deepEqual(noticesOf(settleOption({ vat: ended('2025-07', 'contractEnd') }), 'vat.usage-left-option'), [])
+  assert.deepEqual(noticesOf(settleOption(), 'vat.usage-left-option'), [])
+})
+
+test('jeder Hinweis der Umsatzsteuer trägt seine Fundstelle (Spezifikation 6.6, 2.9)', () => {
+  const refused = { confirmations: [{ year: VAT_CASE_YEAR, answer: 'no' as const, areaM2: null, confirmedOn: `${VAT_CASE_YEAR}-01-10` }] }
+  const table: [string, OptionVariant, RegExp][] = [
+    ['vat.input-unknown', { items: [strom()] }, /BGH XII ZR 29\/24/],
+    ['vat.status-missing', { status: 'none' }, /§ 19 UStG/],
+    ['vat.option-small-business', { status: 'smallBusiness' }, /§ 19 Abs\. 1 Satz 2 UStG/],
+    ['vat.option-on-home', { kind: 'wohnung' }, /§ 9 Abs\. 2 UStG/],
+    ['vat.option-refused', refused, /§ 14c Abs\. 1/],
+    ['vat.option-refused', refused, /§ 9 Abs\. 2 UStG/],
+    ['vat.option-partial', { confirmations: [{ year: VAT_CASE_YEAR, answer: 'partial', areaM2: 40, confirmedOn: `${VAT_CASE_YEAR}-01-10` }] }, /UStAE 9\.1 Abs\. 6/],
+    ['vat.not-agreed', { vat: optedFrom('2020-01', { onTop: 'no', amountsBasis: 'gross' }) }, /BGH XII ZR 29\/24/],
+    ['vat.on-top-unknown', { vat: optedFrom('2020-01', { onTop: 'unknown', amountsBasis: 'gross' }) }, /BGH XII ZR 29\/24/],
+    ['vat.staffel-convert', { vat: optedFrom('2020-01', { onTop: 'yes', amountsBasis: 'gross' }) }, /BGH XII ZR 29\/24/],
+    ['vat.prepayment-unpaid', { unpaid: ['2025-12'] }, /§ 14 Abs\. 5 Satz 2 UStG/],
+    ['vat.treatment-changed', { vat: optedFrom('2025-07') }, /Rz\. 24/],
+    ['vat.usage-left-option', { vat: ended('2025-07', 'usageLeft') }, /§ 15a UStG/],
+  ]
+  for (const [code, variant, norm] of table) assert.match(one(settleOption(variant), code).text, norm, code)
 })

@@ -3089,6 +3089,7 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput & { do
     }
   }
   const stand = openFrozen(closed.settlement) ?? {}
+  const allTenancies = await readTenancies(db)
   const separateHeating: unknown = Reflect.get(stand, 'separateHeating')
   const without: unknown = Reflect.get(stand, 'suggestionWithoutHeating')
   return {
@@ -3103,11 +3104,29 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput & { do
     today: today(),
     errors: frozenErrors(stand),
     letters: frozenStepLetters(stand),
-    tenancies: await readTenancies(db),
+    tenancies: allTenancies,
     months: stepMonthsOf(req, periodTo),
+    vatAt: await vatAtOf(db, allTenancies),
     announced,
     doc,
   }
+}
+
+// Die Behandlung der Umsatzsteuer je Mietverhältnis und Monat, wie der Schnappschuss sie auflöst (Art der Einheit am Ersten,
+// Status des Objekts mit eigenem Status, sonst der Einstellungen; `conversionContext`). Für die Übernahme in die Staffel
+// (Geldprüfung S1-6a, K1): dieselbe Regel wie der Vorschlag der Abrechnung (`chargedBasis`). Ohne Steuerstaffel `null`.
+async function vatAtOf(db: Database, tenancies: readonly Tenancy[]): Promise<StepInput['vatAt']> {
+  if (!tenancies.some((t) => (t.vat?.length ?? 0) > 0)) return () => null
+  const units = await readUnits(db)
+  const properties = await readProperties(db)
+  const settingsSteps = await readLandlordVatStatus(db)
+  const contexts = new Map(tenancies.filter((t) => (t.vat?.length ?? 0) > 0).map((t) => {
+    const unit = units.find((u) => u.id === t.unitId)
+    const parent = unit?.parentUnitId ? units.find((u) => u.id === unit.parentUnitId) : undefined
+    const property = unit === undefined ? undefined : properties.find((p) => p.id === unit.propertyId)
+    return [t.id, conversionContext(t, unit, parent, property?.ownVatEntity === true ? property.vatStatus : settingsSteps)] as const
+  }))
+  return (tenancyId, month) => contexts.get(tenancyId)?.treatmentAt(month) ?? null
 }
 
 // Der Plan: je Mieter Staffel, Monat, Stand und was vorher zu fragen ist, mit Marke.

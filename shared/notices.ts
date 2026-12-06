@@ -57,7 +57,11 @@ export const INFORMATIONAL: ReadonlySet<string> = new Set(['basis.unit-zero', 'b
   'vat.not-agreed',
   // #316 (Durchsicht Geld S1-5, S4): Ohne geführtes Mietkonto gelten die Vorauszahlungen als gezahlt; wer kein Mietkonto
   // führt, hat nichts zu beheben, der Hinweis nennt nur die Annahme und den Betrag.
-  'vat.prepayment-assumed'])
+  'vat.prepayment-assumed',
+  // #316 (S1-6a.2, Spezifikation 6.6, 15.7): Wechsel von Behandlung oder Satz im Zeitraum, und das Ende einer Option mit dem
+  // Satz zu § 15a. Die Zahl ist richtig, in Mietfuchs ist nichts zu beheben; das eine klärt der Vermieter mit dem
+  // Steuerberater, das andere ist nur gesagt.
+  'vat.treatment-changed', 'vat.usage-left-option'])
 
 // Die Hinweise, die das Abschließen einer Abrechnung absichern (#319): Stufe `error`, also Angaben,
 // die sich widersprechen (eine Position wird nicht verteilt, Mietverhältnisse überschneiden sich).

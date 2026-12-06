@@ -10,7 +10,7 @@ import type { CostItem, CostKey, Tenancy, Unit, VatByRate } from './types'
 import { fmtEuro, parseEuro } from './api'
 import { valueAt } from '../../shared/law/register.ts'
 import { ustgReducedRate, ustgStandardRate } from '../../shared/law/ustg.ts'
-import { hasVatTenancyIn, roundHalfAway } from '../../shared/vat.ts'
+import { hasVatTenancyIn, inputVatAssumedNone, isMunicipalCategory, roundHalfAway } from '../../shared/vat.ts'
 
 export type InputVatChoice = '' | 'amount' | 'rate' | 'none' | 'parts'
 export type InputVatPartForm = { rate: number; net: string }
@@ -38,13 +38,11 @@ export const INPUT_VAT_CHOICE_OPTIONS: readonly { value: InputVatChoice; label: 
 
 // Gebühren (E13, Spezifikation 6.1): Müll, Straßenreinigung, Niederschlagswasser, Wasser/Abwasser. Nie still vorbelegt,
 // stattdessen die Frage nach dem Bescheid (`vat.municipal-ask`).
-const MUNICIPAL = new Set(['Müllabfuhr', 'Straßenreinigung', 'Niederschlagswasser', 'Wasser/Abwasser'])
-export const municipalAsk = (category: string): boolean => MUNICIPAL.has(category)
+export const municipalAsk = (category: string): boolean => isMunicipalCategory(category)
 
 // „keine“ vorbelegt (6.1, 15.1): Grundsteuer, Versicherung und Schlüssel „laut Gemeinschaftsabrechnung“, außer bei einer
-// Gebühr.
-export const presetNone = (item: { category: string; key: CostKey | '' }): boolean =>
-  !municipalAsk(item.category) && (item.category === 'Grundsteuer' || item.category === 'Sach- und Haftpflichtversicherung' || item.key === 'external')
+// Gebühr. Dieselbe Regel, nach der die Abrechnung eine Position ohne Angabe nicht meldet (shared/vat.ts).
+export const presetNone = (item: { category: string; key: CostKey | '' }): boolean => inputVatAssumedNone(item)
 
 const rateOn = (param: typeof ustgStandardRate, day: string, fallback: number): number => {
   try {

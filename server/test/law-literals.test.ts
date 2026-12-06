@@ -54,6 +54,7 @@ const ALLOWED: readonly Allowed[] = [
   { file: 'server/src/calc.ts', match: '31.05.2006', reason: 'Datum einer Entscheidung im Zitat (BGH VIII ZR 159/05), kein Rechtswert' },
   { file: 'server/src/calc.ts', match: '08.01.2013', reason: 'Datum einer Entscheidung im Zitat (BGH VIII ZR 180/12), kein Rechtswert' },
   { file: 'server/src/calc.ts', match: '12.01.2022', reason: 'Datum einer Entscheidung im Zitat (BGH VIII ZR 151/20, Warmwasser ohne Wärmezähler), kein Rechtswert' },
+  { file: 'server/src/calc.ts', match: '30.06.2020', reason: 'Datum eines Verwaltungsschreibens im Zitat (BMF-Schreiben vom 30.06.2020, Rz. 24, Leistungszeitpunkt bei Satzwechsel; #316, vat.treatment-changed), kein Rechtswert' },
   { file: 'server/src/calc.ts', match: '30.04.2008', reason: 'Datum einer Entscheidung im Zitat (BGH VIII ZR 240/07, eigene Heizperiode), kein Rechtswert' },
   { file: 'server/src/heatDelivery.ts', match: '20.05.2026', reason: 'Datum einer Entscheidung im Zitat (BGH VIII ZR 46/25 und 47/25, Wärmelieferung nach Eigenversorgung der Mieter), kein Rechtswert (Heizung PR 16)' },
   { file: 'shared/glossary.ts', match: '3–6 %', reason: 'Literaturwert (Jennißen), vom BGH in V ZR 166/15 Rn. 14 wiedergegeben; der BGH lässt den Bruchteil der Brennstoffkosten als Schätzgrundlage zu, legt aber keinen Wert fest; kein Rechtswert (Entwurf 4.3)' },

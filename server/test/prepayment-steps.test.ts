@@ -8,12 +8,19 @@ import { snapshotOf } from '../src/snapshot.ts'
 import { lettersOf } from '../../shared/letter.ts'
 import { amountsBasisAt } from '../../shared/vatConvert.ts'
 import { caseCOption, VAT_CASE_YEAR } from '../testing/vatCases.ts'
+import { vatTreatmentAt } from '../../shared/vat.ts'
+import type { LandlordVatStatus, MonthVat } from '../../shared/types.ts'
 
 const tenancy = { id: 't1', end: null, prepayments: [{ from: '2024-01', monthlyCents: 4000 }] }
+// Die Behandlung je Monat wie im Server (`stepInputOf`): hier eine Gewerbeeinheit mit Vermieter, der Umsatzsteuer abführt.
+const vatAtFor = (tenancies: StepInput['tenancies'], status: LandlordVatStatus = 'regular') => (id: string, month: string): MonthVat | null => {
+  const t = tenancies.find((x) => x.id === id)
+  return t ? vatTreatmentAt(t, 'gewerbe', status, month) : null
+}
 const input = (over: Partial<StepInput> = {}): StepInput => ({
   scope: 'all', separate: false, periodTo: '2025-12-31', closedAt: '2026-03-02T10:00:00.000Z', sentAt: '2026-03-03', today: '2026-03-10',
   errors: [], letters: [{ tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', cents: 5000, from: '2026-05' }],
-  tenancies: [tenancy], months: {}, ...over,
+  tenancies: [tenancy], months: {}, vatAt: vatAtFor(over.tenancies ?? [tenancy]), ...over,
 })
 const one = (over: Partial<StepInput> = {}) => planPrepaymentSteps(input(over)).items[0] ?? assert.fail('kein Eintrag')
 
@@ -271,4 +278,18 @@ test('#316 M1: frozenStepLetters liest basis aus dem Anschreiben, ohne Angabe fe
   const old = frozenStepLetters(stand({ newCents: 20900, from: '2026-05' }))[0] ?? assert.fail('kein Schreiben')
   assert.equal('basis' in old, false)
   assert.equal(frozenStepLetters(stand({ newCents: 20900, from: '2026-05', basis: 'x' }))[0]?.basis, undefined)
+})
+
+// Geldprüfung S1-6a, K1: Die Übernahme liest dieselbe Regel wie der Vorschlag der Abrechnung (`chargedBasis`). Fällt der
+// Monat zurück (Status fehlt, Kleinunternehmer, keine Gewerbeeinheit), kommt dort keine Steuer hinzu; ein brutto angekündigter
+// Betrag ist dann richtig und wird übernommen, ein netto angekündigter gesperrt.
+test('K1: Rückfall im Monat (Status fehlt, Kleinunternehmer): brutto angekündigt wird übernommen, netto gesperrt', () => {
+  const tenancies = [{ ...tenancy, vat: [vatStep('2020-01', 'net')] }]
+  for (const status of ['none', 'smallBusiness'] as const) {
+    const gross = planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies, vatAt: vatAtFor(tenancies, status) })).items[0]
+    assert.equal(gross?.state, 'pending', status)
+    const net = planPrepaymentSteps(input({ letters: [shopLetter('net')], tenancies, vatAt: vatAtFor(tenancies, status) })).items[0]
+    assert.equal(net?.state, 'blocked', status)
+  }
+  assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies })).items[0]?.state, 'blocked', 'ohne Rückfall wie bisher')
 })
