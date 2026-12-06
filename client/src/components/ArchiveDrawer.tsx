@@ -14,9 +14,16 @@ import { useFormError } from './ErrorSummary'
 import { useSaving } from '../useSaving'
 
 // `onOpenTenancy` (Integrationsdurchsicht 0.22): Ein laufendes Mietverhältnis beim Verkauf öffnet sich zum Eintragen des
-// Mietendes; das Fenster schließt dabei, archiviert wird danach.
-export default function ArchiveDrawer({ property, onClose, onArchived, onOpenTenancy }: { property: Property; onClose: () => void; onArchived: () => void | Promise<void>; onOpenTenancy?: (tenancyId: string) => void }) {
-  const [form, setForm] = useState<ArchiveForm>(emptyArchiveForm)
+// Mietendes; das Fenster schließt dabei, archiviert wird danach. Die Eingaben gehen dabei mit (Durchsicht #802, Befund 9):
+// PropertyCard hebt sie auf und reicht sie beim erneuten Öffnen als `initial` herein.
+export default function ArchiveDrawer({ property, initial, onClose, onArchived, onOpenTenancy }: {
+  property: Property
+  initial?: ArchiveForm
+  onClose: () => void
+  onArchived: () => void | Promise<void>
+  onOpenTenancy?: (tenancyId: string, form: ArchiveForm) => void
+}) {
+  const [form, setForm] = useState<ArchiveForm>(() => initial ?? emptyArchiveForm())
   const [open, setOpen] = useState<ArchiveOpenItem[] | null>(null)
   const [items, setItems] = useState<CostItem[]>([])
   const errors = useFormError<ArchiveField>()
@@ -106,13 +113,16 @@ export default function ArchiveDrawer({ property, onClose, onArchived, onOpenTen
               <li key={`${i.kind}:${i.text}`}>
                 {i.text}{i.norm && <> <small className="muted">({i.norm})</small></>}
                 {i.kind === 'tenancy' && i.tenancyId && onOpenTenancy && (
-                  <> <button type="button" className="btn ghost" onClick={() => { if (i.tenancyId) onOpenTenancy(i.tenancyId) }}>Mietverhältnis öffnen</button></>
+                  <> <button type="button" className="btn ghost" onClick={() => { if (i.tenancyId) onOpenTenancy(i.tenancyId, form) }}>Mietverhältnis öffnen</button></>
                 )}
               </li>
             ))}
           </ul>
         )}
         {open !== null && open.length > 0 && <p className="m-0 muted">Das Archivieren verhindert nichts davon; die Punkte stehen danach weiter im Cockpit.</p>}
+        {onOpenTenancy && open !== null && open.some((i) => i.kind === 'tenancy' && i.tenancyId) && (
+          <p className="m-0 muted">„Mietverhältnis öffnen“ schließt dieses Fenster. Ihre Eingaben bleiben; archivieren Sie danach erneut mit „Archivieren …“.</p>
+        )}
       </section>
     </Drawer>
   )

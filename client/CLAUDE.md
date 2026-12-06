@@ -181,7 +181,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Objekt), Fenster mit Übergang, Grund, Kaufvertrag nur bei „verkauft“, darunter `archiveQuestion`, `privateSaleHint` und
   die offenen Punkte aus `archive-check` (mit dem gewählten Grund, `archiveCheckUrl`; ein laufendes Mietverhältnis beim
   Verkauf trägt „Mietverhältnis öffnen“, das das Fenster schließt und über `onEditTenancy` von PropertyCard das Formular
-  der Stammdaten öffnet). Archiviert zeigt die Karte das Banner „Archiviert seit …“ mit
+  der Stammdaten öffnet; PropertyCard hebt die Eingaben auf und reicht sie beim erneuten Öffnen als `initial` herein). Archiviert zeigt die Karte das Banner „Archiviert seit …“ mit
   „Wiederherstellen“. Die Objektauswahl der Seitenleiste nimmt Gruppen (`propertyGroups`, `Switcher.groups`):
   archivierte nur mit „Archivierte anzeigen“ (`mietfuchs.archived.show`), das gewählte immer; der Eingang zeigt sie unter
   „Archiviert“. Die Übersicht des Cockpits nennt je archiviertem Objekt „<Objekt> (archiviert): n Dinge offen“.

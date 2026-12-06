@@ -9,7 +9,7 @@ import Drawer from './Drawer'
 import Card from './Card'
 import PropertyFields from './PropertyFields'
 import ArchiveDrawer from './ArchiveDrawer'
-import { archivedBanner } from '../archiveForm'
+import { archivedBanner, type ArchiveForm } from '../archiveForm'
 import { useFormError } from './ErrorSummary'
 import { useSaving } from '../useSaving'
 import { useLandlordSettings } from '../useLandlordSettings'
@@ -45,6 +45,8 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
   const [removeBlockedFor, setRemoveBlockedFor] = useState<{ id: string, text: string } | null>(null)
   // Objekt archivieren (#802, Entwurf 15): das Seitenfenster, gemerkt mit dem Objekt, für das es offen ist
   const [archiveFor, setArchiveFor] = useState<string | null>(null)
+  // Eingaben des Fensters „Archivieren“, während „Mietverhältnis öffnen“ es geschlossen hat (Durchsicht #802, Befund 9)
+  const [archiveDraft, setArchiveDraft] = useState<{ propertyId: string; form: ArchiveForm } | null>(null)
   const removeBlocked = removeBlockedFor !== null && removeBlockedFor.id === property?.id ? removeBlockedFor.text : null
   // #761: was das Objekt aus den Einstellungen erbt, an den Feldern, in der Karte und in der Rückfrage beim Speichern
   const landlordSettings = useLandlordSettings()
@@ -201,9 +203,10 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
         {properties.length > 1 && <button className={`btn ghost danger-ghost${banner ? ' ml-auto' : ''}`} onClick={remove}>Objekt löschen …</button>}
       </div>
       {archiveFor === property.id && (
-        <ArchiveDrawer property={property} onClose={() => setArchiveFor(null)}
-          {...(onEditTenancy ? { onOpenTenancy: (id: string) => { setArchiveFor(null); onEditTenancy(id) } } : {})}
-          onArchived={async () => { setArchiveFor(null); await reload(); toast('Objekt archiviert.') }} />
+        <ArchiveDrawer property={property} onClose={() => { setArchiveFor(null); setArchiveDraft(null) }}
+          {...(archiveDraft?.propertyId === property.id ? { initial: archiveDraft.form } : {})}
+          {...(onEditTenancy ? { onOpenTenancy: (id: string, draft: ArchiveForm) => { setArchiveDraft({ propertyId: property.id, form: draft }); setArchiveFor(null); onEditTenancy(id) } } : {})}
+          onArchived={async () => { setArchiveFor(null); setArchiveDraft(null); await reload(); toast('Objekt archiviert.') }} />
       )}
       {form && (
         <Drawer

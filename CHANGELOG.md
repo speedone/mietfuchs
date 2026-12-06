@@ -152,11 +152,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Objekte archivieren ([#802](https://github.com/speedone/mietfuchs/issues/802)): Ein verkauftes, übertragenes oder
   selbst bezogenes Objekt lässt sich in der Karte „Objekt“ mit „Archivieren …“ aus dem Alltag nehmen: Übergang von
   Nutzen und Lasten, Grund und beim Verkauf freiwillig der Tag des Kaufvertrags. Das Fenster nennt vorher, was offen
-  bleibt (Abrechnungen mit Frist, Kaution, Belege, offene Posten, unbezahlte Monate im Mietkonto bis zum Übergang),
-  dazu den Hinweis zu § 23 EStG und zum Rest des verteilten Erhaltungsaufwands. Bei „verkauft“ oder „übertragen“
-  nennt es jedes Mietverhältnis ohne Ende bis zum Übergang, mit „Mietverhältnis öffnen“ zum Eintragen des Mietendes,
-  und eine laufende Vergütung für Hauswarttätigkeiten mit Betrag: Ohne Mietende führen Mietkonto und Steuer Miete und
-  Verrechnung auch danach weiter. Danach fehlt das Objekt in den Auswahllisten (außer mit „Archivierte anzeigen“), und
+  bleibt (Abrechnungen mit Frist, Kaution, Belege, offene Posten, bei geführtem Mietkonto die unbezahlten Monate bis
+  zum Übergang), dazu den Hinweis zu § 23 EStG und zum Rest des verteilten Erhaltungsaufwands. Bei „verkauft“ oder
+  „übertragen“ nennt es jedes Mietverhältnis ohne Ende bis zum Übergang, mit „Mietverhältnis öffnen“ zum Eintragen des
+  Mietendes (die Eingaben bleiben dabei stehen), jedes, das erst danach beginnt, und eine laufende Vergütung für
+  Hauswarttätigkeiten mit Betrag: Ohne Mietende führen Mietkonto und Steuer Miete und Verrechnung auch danach weiter.
+  Ein Mietende am Übergang fordert im Cockpit keine Kautionsabrechnung, die Kaution geht auf den Erwerber über. Danach fehlt das Objekt in den Auswahllisten (außer mit „Archivierte anzeigen“), und
   Erinnerungen nach dem Übergang entfallen; keine Zahl ändert sich, Steuer und Gesamtsicht kennzeichnen es.
   „Wiederherstellen“ holt es zurück.
 - Abrechnungen und Schreiben beim Mieter ([#802](https://github.com/speedone/mietfuchs/issues/802)): Wer eine

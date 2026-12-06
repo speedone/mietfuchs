@@ -84,3 +84,24 @@ test('Archivieren: laufendes Mietverhältnis beim Verkauf genannt, „Mietverhä
   fireEvent.click(within(drawer).getByRole('button', { name: /Mietverhältnis öffnen/ }))
   await vi.waitFor(() => expect(opened).toEqual(['t1']))
 })
+
+// Durchsicht #802, Befund 9: „Mietverhältnis öffnen“ schließt das Fenster; Übergang und Grund bleiben für das erneute
+// Archivieren stehen, und das Fenster sagt vorher, dass es schließt.
+test('Archivieren: nach „Mietverhältnis öffnen“ stehen die Eingaben beim erneuten Öffnen wieder da', async () => {
+  const opened: string[] = []
+  render(<PropertyProvider><UIProvider><PropertyCard onEditTenancy={(id) => opened.push(id)} /></UIProvider></PropertyProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Archivieren …' }))
+  const drawer = await screen.findByRole('dialog', { name: /archivieren/ })
+  fireEvent.change(within(drawer).getByLabelText(/Übergang von Nutzen und Lasten am/), { target: { value: '2025-12-31' } })
+  fireEvent.change(within(drawer).getByLabelText(/Grund/), { target: { value: 'verkauft' } })
+  await within(drawer).findByText(/Mietverhältnis Schulz \(EG\) hat kein Ende/)
+  expect(within(drawer).getByText(/Ihre Eingaben bleiben/)).toBeTruthy()
+  fireEvent.click(within(drawer).getByRole('button', { name: /Mietverhältnis öffnen/ }))
+  await vi.waitFor(() => expect(opened).toEqual(['t1']))
+  await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: /archivieren/ })).toBeNull())
+  fireEvent.click(await screen.findByRole('button', { name: 'Archivieren …' }))
+  const again = await screen.findByRole('dialog', { name: /archivieren/ })
+  expect((within(again).getByLabelText(/Übergang von Nutzen und Lasten am/) as HTMLInputElement).value).toBe('2025-12-31')
+  expect((within(again).getByLabelText(/Grund/) as HTMLSelectElement).value).toBe('verkauft')
+  expect(await within(again).findByText(/Mietverhältnis Schulz \(EG\) hat kein Ende/)).toBeTruthy()
+})
