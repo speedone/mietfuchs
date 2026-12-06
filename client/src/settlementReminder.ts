@@ -59,13 +59,22 @@ export function reminderView(i: {
   const where = [c.unitName.trim(), (property?.address ?? '').trim() || (property?.name ?? '').trim()].filter((x) => x !== '').join(', ')
   const back = returnLine(landlord, property)
   // Verbucht sind nur die Zahlungen; nachgezahlte Vorauszahlungen (#790) stehen für sich.
-  const paidCents = c.payments.reduce((a, p) => a + p.cents, 0)
+  // Gezahlt (Mieter an Vermieter) und ausgezahlt (Vermieter an Mieter) je für sich: Wurde die Abrechnung nach einer
+  // Auszahlung des Guthabens wieder geöffnet und ergab dann eine Nachzahlung, gehört die Auszahlung zur Abrechnung und
+  // erhöht den offenen Rest (server/src/settlementClaims.ts, Regel 2).
+  const paidCents = c.payments.filter((p) => p.cents > 0).reduce((a, p) => a + p.cents, 0)
+  const paidOutCents = -c.payments.filter((p) => p.cents < 0).reduce((a, p) => a + p.cents, 0)
   const later = c.laterPrepaymentCents ?? 0
   const iban = normalizeIban(landlord.iban)
   const sent = c.sentAt ? `, versandt am ${fmtDate(c.sentAt)},` : ''
-  const paid = c.payments.length === 0
+  const paidOut = `an Sie ${fmtEuro(paidOutCents)} ausgezahlt worden, die zu dieser Abrechnung gehören`
+  const paid = paidCents === 0 && paidOutCents === 0
     ? `Bis zum ${fmtDate(i.today)} ist dazu keine Zahlung verbucht.`
-    : `Bis zum ${fmtDate(i.today)} sind dazu ${fmtEuro(paidCents)} verbucht.`
+    : paidOutCents === 0
+      ? `Bis zum ${fmtDate(i.today)} sind dazu ${fmtEuro(paidCents)} verbucht.`
+      : paidCents === 0
+        ? `Bis zum ${fmtDate(i.today)} sind ${paidOut}.`
+        : `Bis zum ${fmtDate(i.today)} sind dazu ${fmtEuro(paidCents)} verbucht und ${paidOut}.`
   const account = iban !== '' ? ` auf das Konto mit der IBAN ${formatIban(iban)}${name ? ` (${name})` : ''}` : ''
   return {
     head: {
@@ -88,7 +97,7 @@ export function reminderView(i: {
     rows: [
       { label: `Nachzahlung aus der ${c.label}`, cents: c.dueCents },
       ...(later > 0 ? [{ label: 'Gezahlte Vorauszahlungen, nicht angerechnet', cents: -later }] : []),
-      ...c.payments.map((p) => ({ label: `Zahlung vom ${fmtDate(p.date)}`, cents: -p.cents })),
+      ...c.payments.map((p) => ({ label: `${p.cents < 0 ? 'Auszahlung an Sie' : 'Zahlung'} vom ${fmtDate(p.date)}`, cents: -p.cents })),
     ],
     openCents: c.openCents,
     greeting: 'Mit freundlichen Grüßen',

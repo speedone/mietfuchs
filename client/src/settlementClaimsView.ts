@@ -126,7 +126,9 @@ export const unassignedText = (u: UnassignedSettlementPayment, claims: readonly 
 }
 const unassignedPlain = (u: UnassignedSettlementPayment): string =>
   `${u.tenantName}: ${fmtEuro(u.cents)} vom ${fmtDate(u.date)} gehören zu keiner abgeschlossenen Abrechnung. ` +
-  'Das ist so, wenn die Abrechnung wieder geöffnet ist (nach dem erneuten Abschluss zählt der Betrag wieder), der Mieter mehr gezahlt hat als offen war oder die Abrechnung vor Mietfuchs lag.'
+  'Das ist so, wenn die Abrechnung wieder geöffnet ist, der Mieter mehr gezahlt hat als offen war oder die Abrechnung vor Mietfuchs lag. ' +
+  'Gehört der Betrag zu einer Abrechnung, wählen Sie sie bei der Zahlung unter „Für Abrechnung“, sobald sie abgeschlossen ist; dann zählt er dort, ' +
+  'auch wenn sich das Ergebnis seitdem umgekehrt hat. Ohne diese Angabe zählt eine Zahlung des Mieters nur gegen eine Nachzahlung und eine Auszahlung nur gegen ein Guthaben.'
 
 // Cockpit: der Stand je Mieter einer abgeschlossenen Abrechnung des Objekts (nicht der Heizkostenabrechnung nach Weg d,
 // die eine eigene Seite hat). `null`, wenn es keinen Posten gibt (Ergebnis 0 oder noch nicht geladen).

@@ -57,6 +57,16 @@ test('#763: ein nicht zugeordneter Betrag sagt, woran es liegen kann', () => {
     .toMatch(/^Anna Becker: 100,00 € vom 12\.03\.2026 gehören zu keiner abgeschlossenen Abrechnung\. .*wieder geöffnet/)
 })
 
+// Nach dem erneuten Abschluss zählt der Betrag nicht in jedem Fall wieder: ohne Zuordnung nur in Richtung des neuen
+// Ergebnisses (ein ausgezahltes Guthaben nicht gegen eine neue Nachzahlung). Der Satz verspricht das nicht mehr, er nennt
+// den Weg über „Für Abrechnung“.
+test('Wiedereröffnet: der Hinweis verspricht nicht, dass der Betrag nach dem Abschluss von selbst wieder zählt', () => {
+  const text = plain(unassignedText({ paymentId: 'p', tenancyId: 't1', tenantName: 'Anna Becker', unitName: 'EG links', date: '2026-04-01', cents: -11900 }))
+  expect(text).not.toMatch(/zählt der Betrag wieder\)/)
+  expect(text).toContain('„Für Abrechnung“')
+  expect(text).not.toMatch(/\u2014/)
+})
+
 test('#763 K5: Guthaben und Nachzahlung desselben Mieters offen: ein Satz, wie die Differenz zu buchen ist', async () => {
   const { offsetHints } = await import('./settlementClaimsView')
   const back = claim({ key: 'anlage:p|2024-10|t1', label: 'Abrechnung Heizkosten 2024/2025', openCents: 30000 })
