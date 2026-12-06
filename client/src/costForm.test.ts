@@ -416,7 +416,7 @@ describe('Teilnehmer, Gemeinschaftsabrechnung und Einzelbeträge (#94)', () => {
     expect(buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '487,90' } }), UNITS, 2025)).toMatchObject({ body: { tenancyAmountsVat: null } })
     expect(buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '50,00' }, tenancyAmountsVat: { t1: '60,00' } }), UNITS, 2025)).toHaveProperty('error')
     expect(buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '50,00' }, tenancyAmountsVat: { t2: '6,00' } }), UNITS, 2025)).toHaveProperty('error')
-    expect(buildCostItemBody(form({ key: 'area', amount: '900,00', tenancyAmountsVat: { t1: '6,00' } }), UNITS, 2025)).toMatchObject({ body: { tenancyAmountsVat: null } })
+    expect(buildCostItemBody(form({ key: 'area', amount: '900,00', tenancyAmountsVat: { t1: '6,00' } }), UNITS, 2025)).not.toHaveProperty('body.tenancyAmountsVat')
   })
 
   test('Einzelbeträge: je Mietverhältnis des Jahres, die Summe darf den Betrag nicht übersteigen', () => {

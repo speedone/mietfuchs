@@ -108,7 +108,8 @@ export type CostItemBody = {
   participantUnitIds: string[] | null
   externalBasis: ExternalBasis | null
   tenancyAmounts: Record<string, number> | null
-  tenancyAmountsVat: Record<string, number> | null
+  // Nur bei Einzelbeträgen (#316, S1-6d); sonst fehlt das Feld, der Rumpf bleibt wie bisher.
+  tenancyAmountsVat?: Record<string, number> | null
   selfAmounts: Record<string, number> | null
   invoiceFile: string | null
   // #208, siehe CostItemDraft
@@ -215,7 +216,7 @@ export function costItemBody(d: CostItemDraft, units: readonly Unit[], period: P
     return {
       body: {
         ...common, key: taxUnit ? 'direct' : 'area', directUnitId: taxUnit, meterType: null, customShares: null, participantUnitIds: taxParts,
-        externalBasis: null, tenancyAmounts: null, tenancyAmountsVat: null, selfAmounts: null,
+        externalBasis: null, tenancyAmounts: null, selfAmounts: null,
       },
     }
   }
@@ -286,7 +287,7 @@ export function costItemBody(d: CostItemDraft, units: readonly Unit[], period: P
       participantUnitIds,
       externalBasis,
       tenancyAmounts,
-      tenancyAmountsVat,
+      ...(d.key === 'amounts' ? { tenancyAmountsVat } : {}),
       selfAmounts,
       ...(d.key === 'devices' && d.deviceKind ? { deviceKind: d.deviceKind } : {}),
     },

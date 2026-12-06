@@ -840,7 +840,8 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
     ...(participants === undefined ? {} : { participantUnitIds: participants }),
     ...(external === undefined ? {} : { externalBasis: external }),
     ...(amounts === undefined ? {} : { tenancyAmounts: amounts }),
-    ...(amountsVat === undefined || amountsVat === null || Object.keys(amountsVat).length === 0 ? {} : { tenancyAmountsVat: amountsVat }),
+    // Die Steuer je Einzelbetrag (#316, S1-6d) gibt es nur bei Einzelbeträgen; ein Wechsel des Schlüssels nimmt sie mit.
+    ...(key !== 'amounts' || amountsVat === undefined || amountsVat === null || Object.keys(amountsVat).length === 0 ? {} : { tenancyAmountsVat: amountsVat }),
     ...(selfAmounts === undefined ? {} : { selfAmounts }),
     ...(notAgreed === undefined ? {} : { notAgreedTenancyIds: notAgreed }),
     ...(named === undefined ? {} : { namedTenancyIds: named }),
