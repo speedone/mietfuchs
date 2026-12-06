@@ -1691,27 +1691,12 @@ export function ledgerRows(
 // `until`). Die Forderung ist die der Tilgung (ein negatives Soll ist keine, `claimOf`). `null` ohne Steuerstaffel.
 function vatLedgerOf(t: SnapshotTenancy, slices: readonly AllocationSlice[], until: string): { soll: (month: string, withHeating: boolean) => number; paid: (month: string, withHeating: boolean) => number } | null {
   if (!t.vatMonths || t.vatMonths.length === 0) return null
-  const sollCache = new Map<string, MonthSollVat>()
-  const sollOf = (month: string): MonthSollVat => {
-    let hit = sollCache.get(month)
-    if (!hit) {
-      const sv = monthSollWithVat(t, month, vatMonthOf(t, month))
-      const gross = { ...sv.gross }
-      const vat = { ...sv.vat }
-      for (const c of SOLL_COMPONENTS) if (gross[c] <= 0) { gross[c] = 0; vat[c] = 0 }
-      hit = { gross, vat }
-      sollCache.set(month, hit)
-    }
-    return hit
-  }
-  const keyed = slices.filter((x): x is AllocationSlice & { month: string } => x.month !== null && x.component !== 'unallocated')
-  for (const x of keyed) sollOf(x.month)
-  const withVat = vatInPaid(keyed, sollCache)
+  const sollOf = claimSollWithVat(t)
   const paidBy = new Map<string, number>()
-  for (const x of withVat) {
+  for (const [x, vat] of slicesWithVat(slices, sollOf)) {
     if (x.paidOn > until || x.month === null) continue
     const key = `${x.month}|${x.component}`
-    paidBy.set(key, (paidBy.get(key) ?? 0) + x.vatCents)
+    paidBy.set(key, (paidBy.get(key) ?? 0) + vat)
   }
   const counted = (withHeating: boolean): readonly SollComponent[] => SOLL_COMPONENTS.filter((c) => withHeating || c !== 'heatingPrepayment')
   return {
@@ -1720,6 +1705,43 @@ function vatLedgerOf(t: SnapshotTenancy, slices: readonly AllocationSlice[], unt
   }
 }
 const SOLL_COMPONENTS: readonly SollComponent[] = ['prepayment', 'heatingPrepayment', 'baseRent', 'flatRate', 'parkingRent']
+
+// Die Steuer je Teil der Tilgung (`vatInPaid`), für Teile mit Monat und Bestandteil; `sollOf` liefert das Soll mit Steuer
+// des Monats (eine negative Forderung ist keine).
+function slicesWithVat(slices: readonly AllocationSlice[], sollOf: (month: string) => MonthSollVat): Map<AllocationSlice, number> {
+  const keyed = slices.filter((x): x is AllocationSlice & { month: string } => x.month !== null && x.component !== 'unallocated')
+  const soll = new Map<string, MonthSollVat>()
+  for (const x of keyed) if (!soll.has(x.month)) soll.set(x.month, sollOf(x.month))
+  const out = new Map<AllocationSlice, number>()
+  vatInPaid(keyed, soll).forEach((x, i) => {
+    const slice = keyed[i]
+    if (slice !== undefined) out.set(slice, x.vatCents)
+  })
+  return out
+}
+
+// Die Steuer je Teil der Tilgung eines Mietverhältnisses mit Steuerstaffel (sonst leer), wie im Mietkonto (`vatLedgerOf`).
+function sliceVatsOf(t: SnapshotTenancy, slices: readonly AllocationSlice[]): Map<AllocationSlice, number> {
+  if (!t.vatMonths || t.vatMonths.length === 0) return new Map()
+  return slicesWithVat(slices, claimSollWithVat(t))
+}
+
+// Das Soll mit Steuer je Monat als Forderung der Tilgung (ein negatives Soll ist keine, `claimOf`), gemerkt.
+function claimSollWithVat(t: SnapshotTenancy): (month: string) => MonthSollVat {
+  const cache = new Map<string, MonthSollVat>()
+  return (month) => {
+    let hit = cache.get(month)
+    if (!hit) {
+      const sv = monthSollWithVat(t, month, vatMonthOf(t, month))
+      const gross = { ...sv.gross }
+      const vat = { ...sv.vat }
+      for (const c of SOLL_COMPONENTS) if (gross[c] <= 0) { gross[c] = 0; vat[c] = 0 }
+      hit = { gross, vat }
+      cache.set(month, hit)
+    }
+    return hit
+  }
+}
 
 // Der Kontext der Fälligkeit aus Schnappschuss und Optionen: das Land des Objekts (ohne: der späteste Tag aller Länder).
 function dueContextOf(source: Partial<Pick<Snapshot, 'property'>>, options: LedgerOptions): DueContext {
@@ -2011,7 +2033,7 @@ const shiftIsoDay = (iso: string, days: number): string => {
 // (Abs. 2) und die Anteile aus Vorjahren (`carriedRates`). Ohne sie rechnet die Übersicht nur die Verteilungen, die in
 // diesem Jahr beginnen (E-6).
 // `holidaysChecked` nur für Tests (#334): ersetzt `holidaysCheckedOn` bei der Zehn-Tage-Regel mit festem Tag.
-export type TaxReportOptions = { asOf?: string; linkable?: readonly SnapshotCostItem[]; foreignQuota?: ForeignHeatQuota; received?: boolean; restYear?: number | null; carriedRates?: readonly CarriedRate[]; holidaysChecked?: (date: string) => boolean }
+export type TaxReportOptions = { asOf?: string; linkable?: readonly SnapshotCostItem[]; foreignQuota?: ForeignHeatQuota; received?: boolean; restYear?: number | null; carriedRates?: readonly CarriedRate[]; holidaysChecked?: (date: string) => boolean; settlementVat?: ReadonlyMap<string, number> }
 
 // Ein Anteil einer Verteilung aus dem Jahr ihres Abflusses (#262 PR 2, E-6): die Zeile der Position in der Übersicht
 // jenes Jahres (`from`, mit `spread`), die Position selbst (Schlüssel und Einheiten für die Kürzung bei verbilligter
@@ -2069,6 +2091,9 @@ type ReceivedInput = {
   // (Zeitregel `periodStart` von `estg.short-period-days`).
   shortDays: (year: number) => number
   holidaysChecked?: (date: string) => boolean
+  // Umsatzsteuer (#316, S1-6c, Durchsicht M2): je Mietverhältnis die Steuer in den Teilen, die hier als Einnahme zählen
+  // (Tag des Eingangs, Zehn-Tage-Regel, Monate früherer Jahre), nur mit Steuerstaffel.
+  vatSink?: Map<string, number>
 }
 
 // Welche Fälligkeit gilt (#334): `effectiveRentDue` in shared/rentDue.ts, dieselbe Stelle wie für den Beginn der Erfassung
@@ -2111,7 +2136,7 @@ const emptyTenancyReceived = (): Omit<TaxReceivedTenancy, 'tenancyId' | 'unitId'
 // Die Fläche für die Zeilen 13/14: eine fehlende Wohnfläche wie 0 m² (Geraderücken in validate.ts), ohne Einheit keine.
 const areaOf = (u: Pick<SnapshotUnit, 'areaM2'> | undefined): number | null => (u === undefined ? null : u.areaM2 ?? 0)
 
-function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked = holidaysCheckedOn }: ReceivedInput): TaxReceived {
+function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked = holidaysCheckedOn, vatSink }: ReceivedInput): TaxReceived {
   const yFrom = `${year}-01-01`
   const yTo = `${year}-12-31`
   const inYear = (d: string): boolean => d >= yFrom && d <= yTo
@@ -2139,6 +2164,11 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
     if (!own.some((p) => inYear(p.date) || (p.date >= previousForwardFrom && p.date < yFrom))) continue
     const tracked = ledgerTenancy(t, snapshot.payments, year)
     const slices = allocateRentPayments(tracked, own)
+    const vats = vatSink ? sliceVatsOf(t, slices) : null
+    const countVat = (s: AllocationSlice): void => {
+      const v = vats?.get(s)
+      if (vatSink && v) vatSink.set(t.id, (vatSink.get(t.id) ?? 0) + v)
+    }
     const row = emptyTenancyReceived()
     const isInclusive = inclusive(t)
     const rule = effectiveRentDue(t)
@@ -2160,6 +2190,7 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
         if (!movedFromPrevious) continue
         // Aus dem Vorjahr hierher: zählt in diesem Jahr wie ein Teil mit Datum im Jahr.
         movedIn = true
+        countVat(s)
         row.fromPreviousCents += s.cents
         out.turnOfYear.fromPreviousCents += s.cents
         if (isAllocation(s.component)) out.turnOfYear.fromPreviousAllocationsCents += s.cents
@@ -2176,6 +2207,7 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
         row.unallocatedCents += s.cents
         continue
       }
+      countVat(s)
       if (s.month < firstMonth) {
         row.formerYearsCents += s.cents
         if (isAllocation(s.component)) out.formerYearsAllocationsCents += s.cents
@@ -2369,7 +2401,9 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
     return m && isInclusiveModel(m) ? a + r.baseRentYearCents : a
   }, 0)
   // Das Zugeflossene nach Zeilen (#312 PR 2), mit denselben Mietmodellen wie die Kopfzeilen.
+  const receivedVat = new Map<string, number>()
   const received = options.received === false ? undefined : receivedIncome({
+    vatSink: receivedVat,
     snapshot,
     year,
     inclusive: (t) => isInclusiveModel(tenancyCostModel(t, heatingBilled)),
@@ -2841,10 +2875,11 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
     ? same.part.snapshot.closedSettlement?.selfUsedShareCents ?? same.settlement.selfUsedShareCents
     : [...split.items.values()].filter((i) => i.allocation === 'settlement' && !i.operatingPowerBalance).reduce((a, i) => a + i.privateCents, 0)
   // Umsatzsteuer (#316, S1-6c, Spezifikation 0.3 Nr. 1): Bis Stufe 2 trennt die Steuerseite die vereinnahmte Steuer nicht
-  // ab; sie nennt sie je Mietverhältnis mit Betrag (Σ `paidVatCents` des Mietkontos, also nach § 11 EStG im Jahr gezahlt).
-  // Nur Mietverhältnisse mit Steuerstaffel; ohne jede fehlt das Feld.
-  const vatNotYet = ledger.rows.filter((r) => r.paidVatCents !== undefined && r.paidVatCents !== 0)
-    .map((r) => ({ tenancyId: r.tenancyId, tenantName: r.tenantName, vatCents: r.paidVatCents ?? 0 }))
+  // ab; sie nennt sie je Mietverhältnis mit Betrag. Vereinnahmt (Durchsicht M2) aus denselben Teilen wie die Einnahmen
+  // (`receivedIncome`: Tag des Eingangs, Zehn-Tage-Regel, Monate früherer Jahre) und der Steuer der Zahlungen aus der
+  // Abrechnung (`settlementVat`, Plan E16); daneben die Steuer im Soll des Jahres für die Grundlage „Soll“. Nur
+  // Mietverhältnisse mit Steuerstaffel; ohne jede fehlt das Feld, ebenso ohne Tilgung (`received: false`).
+  const vatNotYet = received === undefined ? [] : vatNotYetOf(snapshot, ledger.rows, receivedVat, options.settlementVat)
 
   return {
     ...(vatNotYet.length > 0 ? { vatNotYet } : {}),
@@ -3082,7 +3117,21 @@ export function taxPartsFor(source: Parameters<typeof snapshotFor>[0], propertyI
 // `parts`: die Teile aus `taxPartsFor`, wenn der Aufrufer sie ohnehin braucht (das Steuer-ZIP wählt mit denselben
 // Teilen aus, Durchsicht von #255 PR 1, K5); sonst rechnet sie die Funktion selbst.
 // `carried: false` (#262, E-6): ohne die Anteile aus Vorjahren, für den Rückgriff auf das Jahr des Abflusses.
-export function taxReportFor(source: Parameters<typeof snapshotFor>[0], propertyId: string, year: number, parts: readonly TaxPart[] = taxPartsFor(source, propertyId, year), options: Pick<TaxReportOptions, 'received' | 'holidaysChecked' | 'asOf'> & { carried?: false } = {}): TaxReport {
+function vatNotYetOf(
+  snapshot: Pick<Snapshot, 'tenancies' | 'units'>, rows: readonly RentLedgerRow[], receivedVat: ReadonlyMap<string, number>, settlementVat: ReadonlyMap<string, number> | undefined,
+): NonNullable<TaxReport['vatNotYet']> {
+  const soll = new Map<string, number>()
+  for (const r of rows) if (r.sollVatCents !== undefined) soll.set(r.tenancyId, (soll.get(r.tenancyId) ?? 0) + r.sollVatCents)
+  const ids = new Set([...soll.keys(), ...receivedVat.keys(), ...(settlementVat?.keys() ?? [])])
+  const unitName = new Map(snapshot.units.map((u) => [u.id, u.name]))
+  return snapshot.tenancies.filter((t) => ids.has(t.id)).map((t) => ({
+    tenancyId: t.id, tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '-',
+    vatCents: (receivedVat.get(t.id) ?? 0) + (settlementVat?.get(t.id) ?? 0), sollVatCents: soll.get(t.id) ?? 0,
+  })).filter((e) => e.vatCents !== 0 || e.sollVatCents !== 0)
+    .sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName))
+}
+
+export function taxReportFor(source: Parameters<typeof snapshotFor>[0], propertyId: string, year: number, parts: readonly TaxPart[] = taxPartsFor(source, propertyId, year), options: Pick<TaxReportOptions, 'received' | 'holidaysChecked' | 'asOf' | 'settlementVat'> & { carried?: false } = {}): TaxReport {
   const calendar = snapshotFor(source, propertyId, calendarYearPeriod(year))
   // Durchsicht M1 zu #268: Ein Abzug kann auf eine Heizposition in einem anderen Steuerjahr zeigen; der Schnappschuss
   // kennt nur die Positionen seines Zeitraums. Deshalb bekommt die Übersicht alle Positionen des Objekts für Verweise.

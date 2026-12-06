@@ -8,6 +8,8 @@ import { caseCOption, VAT_CASE_YEAR } from '../testing/vatCases.ts'
 import { EXPORT_VERSION, settlementExportCsv, settlementExportJson, frozenExportable } from '../src/settlementExport.ts'
 import { OVERVIEW_CSV_HEADER, operatingRows, overviewCsv, overviewOf, overviewPart, frozenOverviewOf } from '../src/tenantOverview.ts'
 import { compareWithFrozen } from '../src/settlementDiff.ts'
+import { settlementLedgerOf, settlementVatInYear } from '../src/settlementClaims.ts'
+import type { SnapshotSource } from '../src/snapshot.ts'
 import { stampFrozen } from '../src/frozenStand.ts'
 import type { Statement } from '../../shared/types.ts'
 
@@ -128,17 +130,69 @@ test('Vergleich: geänderte Steuer mit ausgestellter Rechnung nennt Berichtigung
   assert.equal('invoiceNumber' in (dw[0] ?? {}), false)
 })
 
-test('Steuerseite 2026 nennt die vereinnahmte Steuer des Ladens', () => {
+// Der Laden 2026: Kaltmiete 1.500,00 und Vorauszahlung 200,00 zuzüglich 19 %, je Monat 2.023,00 mit 323,00 Steuer.
+const ladenYear = (payments?: (m: string) => SnapshotSource['payments']) => {
   const base = caseCOption({ year: 2026 })
   const months = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`)
-  const source = {
+  const monthly = (m: string): SnapshotSource['payments'] => [{ id: `p-${m}`, tenancyId: 't-laden', date: `${m}-03`, amountCents: 202300, kind: 'rent' as const, designatedMonth: m }]
+  return {
     ...base,
     tenancies: base.tenancies.map((t) => (t.id === 't-laden' ? { ...t, baseRents: [{ from: '2020-01', monthlyCents: 150000 }] } : t)),
-    payments: months.map((m) => ({ id: `p-${m}`, tenancyId: 't-laden', date: `${m}-03`, amountCents: 202300, kind: 'rent' as const, designatedMonth: m })),
+    payments: months.flatMap(payments ?? monthly),
   }
+}
+
+test('Steuerseite 2026 nennt die vereinnahmte Steuer des Ladens', () => {
+  const source = ladenYear()
   const report = taxReport(snapshotOf(source, 2026))
-  assert.deepEqual(report.vatNotYet, [{ tenancyId: 't-laden', tenantName: 't-laden', vatCents: 387600 }])
+  assert.deepEqual(report.vatNotYet, [{ tenancyId: 't-laden', tenantName: 't-laden', unitName: 'laden', vatCents: 387600, sollVatCents: 387600 }])
   // Ohne Umsatzsteuer fehlt das Feld
   const without = taxReport(snapshotOf({ ...source, tenancies: source.tenancies.map(({ vat: _v, vatMonths: _m, ...t }) => t) }, 2026))
   assert.equal('vatNotYet' in without, false)
+})
+
+test('M2: Januar am 01.12. des Vorjahres bezahlt, seine 323,00 zählen im Vorjahr (wie die Einnahmen nach dem Tag des Eingangs)', () => {
+  const source = ladenYear((m) => [{ id: `p-${m}`, tenancyId: 't-laden', date: m === '2026-01' ? '2025-12-01' : `${m}-03`, amountCents: 202300, kind: 'rent' as const, designatedMonth: m }])
+  const [entry] = taxReport(snapshotOf(source, 2026)).vatNotYet ?? assert.fail('kein Eintrag')
+  assert.equal(entry.vatCents, 11 * 32300)
+  assert.equal(entry.sollVatCents, 387600)
+  const [before] = taxReport(snapshotOf(source, 2025)).vatNotYet ?? assert.fail('kein Eintrag 2025')
+  assert.equal(before.vatCents, 32300, 'im Vorjahr vereinnahmt')
+})
+
+test('M2: Zahlung im Jahr für einen Monat des Vorjahres trägt ihre Steuer in dieses Jahr', () => {
+  const source = ladenYear((m) => m === '2026-02'
+    ? [{ id: 'p-alt', tenancyId: 't-laden', date: '2026-02-03', amountCents: 202300, kind: 'rent' as const, designatedMonth: '2025-12' }, { id: `p-${m}`, tenancyId: 't-laden', date: `${m}-03`, amountCents: 202300, kind: 'rent' as const, designatedMonth: m }]
+    : [{ id: `p-${m}`, tenancyId: 't-laden', date: `${m}-03`, amountCents: 202300, kind: 'rent' as const, designatedMonth: m }])
+  const [entry] = taxReport(snapshotOf(source, 2026)).vatNotYet ?? assert.fail('kein Eintrag')
+  // Der Dezember 2025 des Falls C: Vorauszahlung 200,00 + 38,00 Steuer; die Kaltmiete gilt ab 2020 ebenso (1.500,00 + 285,00).
+  assert.equal(entry.vatCents, 387600 + 32300)
+})
+
+test('M2: Steuer der Nachzahlung und des ausgezahlten Guthabens aus der Abrechnung zählt mit dem Tag der Zahlung', () => {
+  const source = ladenYear()
+  const settlementVat = new Map([['t-laden', 1900 - 950]])
+  const [entry] = taxReport(snapshotOf(source, 2026), undefined, { settlementVat }).vatNotYet ?? assert.fail('kein Eintrag')
+  assert.equal(entry.vatCents, 387600 + 950)
+})
+
+test('M2: Grundlage „Soll“ ohne Zahlungen nennt die Steuer im Soll, vereinnahmt 0', () => {
+  const source = ladenYear(() => [])
+  const [entry] = taxReport(snapshotOf(source, 2026)).vatNotYet ?? assert.fail('kein Eintrag ohne Zahlungen')
+  assert.equal(entry.vatCents, 0)
+  assert.equal(entry.sollVatCents, 387600)
+})
+
+test('M2: Steuer der Abrechnungszahlungen je Jahr aus den Posten (Nachzahlung plus, Guthaben ausgezahlt minus)', () => {
+  const due = { key: 'objekt:h|2025-01|t-laden', tenancyId: 't-laden', label: 'Abrechnung 2025', periodTo: '2025-12-31', sentAt: '2026-02-15', closedOn: '2026-02-10' }
+  const { open } = settlementLedgerOf([
+    { ...due, dueCents: 11900, dueVatCents: 1900 },
+    { ...due, key: 'objekt:h|2024-01|t-laden', periodTo: '2024-12-31', dueCents: -5950, dueVatCents: -950 },
+  ], [
+    { id: 'n', tenancyId: 't-laden', date: '2026-03-05', amountCents: 11900, kind: 'settlement' },
+    { id: 'g', tenancyId: 't-laden', date: '2026-01-20', amountCents: -5950, kind: 'settlement' },
+    { id: 'spaet', tenancyId: 't-laden', date: '2027-01-02', amountCents: 100, kind: 'settlement' },
+  ])
+  assert.deepEqual([...settlementVatInYear(open, 2026)], [['t-laden', 1900 - 950]])
+  assert.deepEqual([...settlementVatInYear(open, 2027)], [])
 })

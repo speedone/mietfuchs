@@ -78,7 +78,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   `Umsatzsteuer 19 %`, `Summe brutto`, `Vorauszahlungen netto` und `Umsatzsteuer auf Vorauszahlungen`. Weicht die
   heutige Rechnung von einer abgeschlossenen Abrechnung in der Umsatzsteuer ab, sagt es der Vergleich, auch bei gleichem
   Betrag, und nennt die Rechnung, die dann zu berichtigen ist. Die Steuerseite nennt die im Jahr vereinnahmte Umsatzsteuer
-  je Mieter; sie steckt noch in den Mieten und wird ab dem nächsten Release dort abgetrennt.
+  je Mieter (bei „Soll“ die im Soll); sie ist in den Einnahmen oben enthalten.
 - Ausstattung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Neue Seite „Ausstattung & Wartung“ unter
   „Einrichten“. Je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“, jede Wohnung) steht, was
   eingebaut ist: Art (darunter „Bad/Sanitär“, „Küche“, „Feuerstätte/Ofen“), Anzahl, „Eingebaut seit“ (ein Jahr genügt), Hersteller, Modell, Zustand, Eigentum (gekauft, gemietet, vom Mieter eingebaut), Zuständigkeit und bei Heizung,

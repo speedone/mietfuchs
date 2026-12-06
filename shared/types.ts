@@ -2538,9 +2538,10 @@ export type TaxMovedOut = {
 
 export type TaxReport = {
   year: number
-  // Umsatzsteuer (#316, S1-6c): je Mietverhältnis mit Steuerstaffel die im Jahr vereinnahmte Umsatzsteuer, die bis Stufe 2
-  // noch in den Einnahmen steckt (Banner `vat.not-yet` der Steuerseite). Fehlt ohne Umsatzsteuer.
-  vatNotYet?: { tenancyId: string; tenantName: string; vatCents: number }[]
+  // Umsatzsteuer (#316, S1-6c): je Mietverhältnis mit Steuerstaffel die Umsatzsteuer, die bis Stufe 2 noch in den
+  // Einnahmen steckt (Hinweis der Steuerseite): `vatCents` im Jahr vereinnahmt (wie die Einnahmen nach dem Tag des
+  // Eingangs, mit den Zahlungen aus der Abrechnung), `sollVatCents` im Soll des Jahres. Fehlt ohne Umsatzsteuer.
+  vatNotYet?: { tenancyId: string; tenantName: string; unitName: string; vatCents: number; sollVatCents: number }[]
   income: {
     baseRentSollCents: number // Kaltmiete (netto), vereinbart
     // davon Mieten, die Nebenkosten einschließen (Inklusivmiete kalt oder warm, #142). Sie stehen in

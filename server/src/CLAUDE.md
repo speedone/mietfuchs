@@ -663,8 +663,11 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     `charge.costsCents`). `compareWithFrozen` meldet auch eine geänderte Steuer im Saldo bei gleichem Betrag
     (`SettlementDeviation.vat`, `differenceCents` 0) und nennt die Rechnungsnummer des Stands (`invoiceNumber`);
     client/src/closedStand.ts sagt „Eine Änderung braucht eine Berichtigung der Rechnung Nr. …“. `taxReport.vatNotYet`
-    (Σ `paidVatCents` des Mietkontos je Mietverhältnis, nur ungleich 0) speist den Hinweis der Steuerseite
-    (`vatNotYetText`), bis Stufe 2 die Steuer aus den Einnahmen nimmt. Tests vat-exporte.test.ts.
+    speist den Hinweis der Steuerseite (`vatNotYetText`, je Grundlage), bis Stufe 2 die Steuer aus den Einnahmen nimmt:
+    `vatCents` aus denselben Teilen wie die Einnahmen (`receivedIncome` mit `vatSink`: Tag des Eingangs, Zehn-Tage-Regel,
+    Monate früherer Jahre; Steuer je Teil `sliceVatsOf` wie im Mietkonto) plus die Steuer der Zahlungen aus der Abrechnung
+    im Jahr (`settlementVat`, in index.ts aus `claimsOfStock` über `settlementVatInYear`, je Zahlung `paymentVat`),
+    `sollVatCents` aus dem Soll des Mietkontos (Durchsicht M2). Tests vat-exporte.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still

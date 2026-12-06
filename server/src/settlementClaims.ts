@@ -156,6 +156,23 @@ export function paymentVat(dueCents: number, dueVatCents: number, payments: read
   })
 }
 
+// Die Steuer der Zahlungen aus der Abrechnung je Mietverhältnis, deren Tag im Jahr liegt (#316, S1-6c, Durchsicht M2):
+// Nachzahlung plus, ausgezahltes Guthaben minus, je Zahlung nach `paymentVat` (Plan E16). Die Steuerseite zählt sie zur
+// vereinnahmten Steuer wie die Zahlung zu den Einnahmen (§ 11 Abs. 1 EStG). Nur Posten mit Steuer, nur Beträge ungleich 0.
+export function settlementVatInYear(open: readonly (Pick<ClosedBalance, 'tenancyId' | 'dueCents' | 'dueVatCents'> & { payments: readonly ClaimPayment[] })[], year: number): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const o of open) {
+    if (o.dueVatCents === undefined) continue
+    const vats = paymentVat(o.dueCents, o.dueVatCents, o.payments)
+    o.payments.forEach((p, i) => {
+      if (Number(p.date.slice(0, 4)) !== year) return
+      out.set(o.tenancyId, (out.get(o.tenancyId) ?? 0) + (vats[i] ?? 0))
+    })
+  }
+  for (const [k, v] of out) if (v === 0) out.delete(k)
+  return out
+}
+
 export function closedBalancesOf(input: {
   properties: readonly Pick<Property, 'id' | 'periodRules'>[]
   heatingPlants: readonly Pick<HeatingPlant, 'id' | 'propertyId' | 'periodStartMonth' | 'periodChanges' | 'separateSpans'>[]

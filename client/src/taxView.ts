@@ -750,15 +750,27 @@ export const ACQUISITION_SUM_MORE = `${estgAcquisitionRelated.norm}, für Werbun
 // Die Überschrift des Hinweises.
 export const ACQUISITION_RELATED_TITLE = `die ${ACQUISITION_LIMITS.percent}-%-Grenze prüfen`
 
-// Umsatzsteuer (#316, S1-6c, Spezifikation 0.3 Nr. 1): Bis Stufe 2 trennt die Steuerseite die vereinnahmte Umsatzsteuer
-// nicht von den Mieten ab. Der Satz nennt sie je Mieter mit Betrag; eine Zeile der Anlage V nennt er nicht, solange die
-// Zuordnung nicht am Vordruck des Jahres geprüft ist. `null` ohne Umsatzsteuer.
-export function vatNotYetText(report: Pick<TaxReport, 'year' | 'vatNotYet'>): string | null {
-  const list = report.vatNotYet ?? []
+// Umsatzsteuer (#316, S1-6c, Spezifikation 0.3 Nr. 1): Bis Stufe 2 trennt die Steuerseite die Umsatzsteuer nicht von den
+// Einnahmen ab (auch die Steuer in den Vorauszahlungen gehört dazu). Der Satz nennt sie je Mieter mit Betrag, bei „Ist“
+// die im Jahr vereinnahmte (`vatCents`), bei „Soll“ die im Soll (`sollVatCents`, ohne das Wort „vereinnahmt“).
+// Quellen (Durchsicht M1, gelesen am 06.12.2026): ELSTER, Anleitung zur Anlage V 2025 (in der Anleitung zur
+// Einkommensteuererklärung für beschränkt steuerpflichtige Personen 2025, https://www.elster.de/eportal/helpGlobal?themaGlobal=help_est_ufa_12_2025),
+// zu den Mieteinnahmen: „Vermieten Sie ein Objekt umsatzsteuerpflichtig, so tragen Sie bitte in die Zeile … die
+// vereinnahmte Umsatzsteuer ein.“, die Mieteinnahmen „ohne Umlagen/Umsatzsteuer“; der Vordruck Anlage V 2025 nennt bei den
+// Werbungskosten „Nur bei umsatzsteuerpflichtiger Vermietung: an das Finanzamt gezahlte und ggf. verrechnete
+// Umsatzsteuer“. Eine Zeilennummer nennt der Satz nicht: Sie wechselt mit dem Vordruck des Jahres.
+export function vatNotYetText(report: Pick<TaxReport, 'year' | 'vatNotYet'>, basis: Basis): string | null {
+  const amountOf = (v: NonNullable<TaxReport['vatNotYet']>[number]): number => (basis === 'soll' ? v.sollVatCents : v.vatCents)
+  const list = (report.vatNotYet ?? []).filter((v) => amountOf(v) !== 0)
   if (list.length === 0) return null
-  const total = list.reduce((a, v) => a + v.vatCents, 0)
-  const who = list.length === 1
-    ? `Die Mieten von ${list[0]?.tenantName ?? ''} enthalten ${fmtEuro(total)}`
-    : `Die Mieten von ${andList(list.map((v) => `${v.tenantName} (${fmtEuro(v.vatCents)})`))} enthalten zusammen ${fmtEuro(total)}`
-  return `${who} Umsatzsteuer (vereinnahmt ${report.year}). Vereinnahmte Umsatzsteuer zählt zu den Einnahmen der Anlage V und steht in den Mieten oben noch mit darin; Mietfuchs trennt sie dort ab dem nächsten Release. Die Übersicht ersetzt keine Steuerberatung.`
+  const total = list.reduce((a, v) => a + amountOf(v), 0)
+  // Zwei Mietverhältnisse desselben Mieters (K3): mit der Einheit.
+  const twice = (name: string) => list.filter((v) => v.tenantName === name).length > 1
+  const label = (v: NonNullable<TaxReport['vatNotYet']>[number]) => (twice(v.tenantName) ? `${v.tenantName}, ${v.unitName}` : v.tenantName)
+  const who = list.length === 1 ? label(list[0] as NonNullable<TaxReport['vatNotYet']>[number]) : andList(list.map((v) => `${label(v)} (${fmtEuro(amountOf(v))})`))
+  const rest = 'Die Umsatzsteuer, die Sie an das Finanzamt gezahlt haben, zählt zu den Werbungskosten; Mietfuchs führt sie nicht. Die Übersicht ersetzt keine Steuerberatung.'
+  if (basis === 'soll') {
+    return `In den Einnahmen oben stecken ${fmtEuro(total)} Umsatzsteuer aus dem Soll von ${who} für ${report.year}. In der Anlage V gehört die im Jahr gezahlte Umsatzsteuer in die eigene Zeile „Vereinnahmte Umsatzsteuer“, die Mieten dort ohne sie. ${rest}`
+  }
+  return `In den Einnahmen oben stecken ${fmtEuro(total)} Umsatzsteuer, die ${who} ${report.year} gezahlt ${list.length === 1 ? 'hat' : 'haben'}. Sie bleibt eine Einnahme; in der Anlage V gehört sie in die eigene Zeile „Vereinnahmte Umsatzsteuer“, die Mieten dort ohne sie. ${rest}`
 }

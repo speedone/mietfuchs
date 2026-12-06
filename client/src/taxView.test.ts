@@ -734,15 +734,28 @@ describe('Summe zur 15-%-Grenze (#801, PR 7)', () => {
 })
 
 // Umsatzsteuer S1-6c (#316, Spezifikation 0.3 Nr. 1): Bis Stufe 2 trennt die Steuerseite die vereinnahmte Umsatzsteuer
-// nicht ab; sie nennt sie mit Betrag.
+// nicht ab; sie nennt sie mit Betrag (Durchsicht M1: Einnahmen statt Mieten, kein Versprechen, Gegenposten genannt).
+type VatEntry = NonNullable<TaxReport['vatNotYet']>[number]
+const vatEntry = (over: Partial<VatEntry>): VatEntry => ({ tenancyId: 't-laden', tenantName: 'Laden Lotte', unitName: 'Laden', vatCents: 387600, sollVatCents: 387600, ...over })
+const REST = 'Sie bleibt eine Einnahme; in der Anlage V gehört sie in die eigene Zeile „Vereinnahmte Umsatzsteuer“, die Mieten dort ohne sie. Die Umsatzsteuer, die Sie an das Finanzamt gezahlt haben, zählt zu den Werbungskosten; Mietfuchs führt sie nicht. Die Übersicht ersetzt keine Steuerberatung.'
 test('Steuerseite 2026 nennt die vereinnahmte Steuer des Ladens', () => {
-  const report = { year: 2026, vatNotYet: [{ tenancyId: 't-laden', tenantName: 'Laden Lotte', vatCents: 387600 }] } as Pick<TaxReport, 'year' | 'vatNotYet'>
-  const text = vatNotYetText(report) ?? expect.fail('kein Satz')
-  expect(text).toContain(`Die Mieten von Laden Lotte enthalten ${fmtEuro(387600)} Umsatzsteuer (vereinnahmt 2026).`)
-  expect(text).toContain('Mietfuchs trennt sie dort ab dem nächsten Release.')
+  const text = vatNotYetText({ year: 2026, vatNotYet: [vatEntry({})] }, 'ist') ?? expect.fail('kein Satz')
+  expect(text).toBe(`In den Einnahmen oben stecken ${fmtEuro(387600)} Umsatzsteuer, die Laden Lotte 2026 gezahlt hat. ${REST}`)
+  expect(text).not.toMatch(/Release|Zeile \d|trennt/)
+  const two = vatNotYetText({ year: 2026, vatNotYet: [vatEntry({ tenancyId: 'a', tenantName: 'A', vatCents: 1000 }), vatEntry({ tenancyId: 'b', tenantName: 'B', vatCents: 2000 })] }, 'ist') ?? expect.fail('kein Satz')
+  expect(two).toContain(`In den Einnahmen oben stecken ${fmtEuro(3000)} Umsatzsteuer, die A (${fmtEuro(1000)}) und B (${fmtEuro(2000)}) 2026 gezahlt haben.`)
+  expect(vatNotYetText({ year: 2026 }, 'ist')).toBeNull()
+  expect(vatNotYetText({ year: 2026, vatNotYet: [vatEntry({ vatCents: 0 })] }, 'ist')).toBeNull()
+})
+
+test('M2: Grundlage „Soll“ nennt die Steuer im Soll, ohne „vereinnahmt“ und ohne „gezahlt hat“', () => {
+  const text = vatNotYetText({ year: 2026, vatNotYet: [vatEntry({ vatCents: 0, sollVatCents: 387600 })] }, 'soll') ?? expect.fail('kein Satz')
+  expect(text).toMatch(new RegExp(`^In den Einnahmen oben stecken ${fmtEuro(387600).replace(/[.]/g, '\\.')} Umsatzsteuer aus dem Soll von Laden Lotte für 2026\\. `))
+  expect(text).not.toMatch(/vereinnahmt |gezahlt hat/)
   expect(text).toContain('ersetzt keine Steuerberatung')
-  expect(text).not.toMatch(/Zeile \d/)
-  const two = vatNotYetText({ year: 2026, vatNotYet: [{ tenancyId: 'a', tenantName: 'A', vatCents: 1000 }, { tenancyId: 'b', tenantName: 'B', vatCents: 2000 }] }) ?? expect.fail('kein Satz')
-  expect(two).toContain(`Die Mieten von A (${fmtEuro(1000)}) und B (${fmtEuro(2000)}) enthalten zusammen ${fmtEuro(3000)} Umsatzsteuer (vereinnahmt 2026).`)
-  expect(vatNotYetText({ year: 2026 })).toBeNull()
+})
+
+test('K3: zwei Mietverhältnisse desselben Mieters nennen die Einheit', () => {
+  const text = vatNotYetText({ year: 2026, vatNotYet: [vatEntry({ tenancyId: 'a', unitName: 'Laden', vatCents: 1000 }), vatEntry({ tenancyId: 'b', unitName: 'Lager', vatCents: 2000 })] }, 'ist') ?? expect.fail('kein Satz')
+  expect(text).toContain(`die Laden Lotte, Laden (${fmtEuro(1000)}) und Laden Lotte, Lager (${fmtEuro(2000)}) 2026 gezahlt haben.`)
 })
