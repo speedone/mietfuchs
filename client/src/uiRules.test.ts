@@ -1022,6 +1022,7 @@ const REQUIRED_HELPERS_IN_DRAWER = new Map<string, string>([
   ['./components/HcaFields.tsx', 'Skala und Bewertungsfaktor eines Heizkostenverteilers, nur im Seitenfenster des Zählers (#723)'],
   ['./components/PropertyFields.tsx', 'die Felder eines Objekts, nur in den Seitenfenstern „Neues Objekt“ und „Objekt bearbeiten“'],
   ['./components/RentIncreaseDrawer.tsx', 'LetterInputs zeichnet die Eingaben des Schreibens einer Mieterhöhung, aufgerufen nur im Seitenfenster (#191 PR 3)'],
+  ['./components/VatTenancyFields.tsx', 'die Fragen zur Umsatzsteuer, nur im Seitenfenster des Mietverhältnisses (#316)'],
 ])
 const FORM_EXCEPTIONS = new Map<string, string>([
   // heute keine

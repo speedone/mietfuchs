@@ -15,6 +15,12 @@ import type {
   ArchiveReason,
   CaretakerTask,
   RentLetterBlock,
+  InvoiceKind,
+  LandlordVatStatus,
+  VatByRate,
+  VatEndReason,
+  VatOnTop,
+  VatTreatmentKind,
   UnitKind,
   UnitUsage,
   BrowserId,
@@ -270,8 +276,16 @@ export const properties = sqliteTable(
     archivedOn: text('archived_on'),
     archiveReason: text('archive_reason', { enum: ARCHIVE_REASONS }),
     saleContractOn: text('sale_contract_on'),
+    // Umsatzsteuer (#316, Stufe 1, Schritt 0129): Steuernummer und USt-IdNr. am Objekt (NULL: die der Einstellungen
+    // gelten), eigener Status am Objekt (`own_vat_entity`, dann zählt `property_vat_status` statt `vat_status`) und
+    // das Kurzzeichen für die Rechnungsnummer (vier Zeichen aus `CODE_ALPHABET`, shared/invoiceNumber.ts, eindeutig).
+    taxNumber: text('tax_number'),
+    vatId: text('vat_id'),
+    ownVatEntity: integer('own_vat_entity', { mode: 'boolean' }),
+    code: text('code'),
   },
-  () => [
+  (t) => [
+    uniqueIndex('properties_code_unique').on(t.code),
     oneOf('properties_kind_known', 'kind', PROPERTY_KINDS),
     // Wie `settings_deadline_not_negative`: Eine negative Frist datierte die Fälligkeit vor die
     // Abrechnung.
@@ -295,6 +309,10 @@ export const properties = sqliteTable(
     isoDate('properties_completed_on_valid', 'completed_on'),
     // § 82b Abs. 2 EStDV (#262): ein Jahr, das es geben kann, wie `cost_items_tax_year_valid`.
     check('properties_spread_rest_year_valid', sql.raw('"spread_rest_year" IS NULL OR "spread_rest_year" BETWEEN 1900 AND 2200')),
+    // Umsatzsteuer (#316, Schritt 0130, Neubau): Kurzzeichen aus vier Zeichen des Alphabets ohne 0, 1, O, I (die GLOB-Klasse
+    // ist weiter als `CODE_ALPHABET`, die Ziffern 0 und 1 schließt sie aus; den Rest prüft das Repository), eigener Status ja/nein.
+    check('properties_code_valid', sql.raw(`"code" IS NULL OR "code" GLOB '[A-Z2-9][A-Z2-9][A-Z2-9][A-Z2-9]'`)),
+    check('properties_own_vat_entity_known', sql.raw(`"own_vat_entity" IS NULL OR "own_vat_entity" IN (0, 1)`)),
   ],
 )
 
@@ -411,8 +429,12 @@ export const tenancies = sqliteTable(
     // beantwortet. Bedingungen im zweiten Schritt.
     rentKind: text('rent_kind', { enum: RENT_KINDS }),
     rentIncreaseExcluded: integer('rent_increase_excluded', { mode: 'boolean' }),
+    // Umsatzsteuer (#316, Schritt 0129): Kurzzeichen für die Rechnungsnummer, vier Zeichen, eindeutig; NULL heißt noch
+    // keines (es entsteht mit der ersten Rechnung).
+    code: text('code'),
   },
   (t) => [
+    uniqueIndex('tenancies_code_unique').on(t.code),
     notNegative('tenancies_persons_not_negative', 'persons'),
     // Eine vereinbarte Kaution ist ein Betrag, den der Mieter hinterlegt; negativ ergibt er
     // keinen Sinn.
@@ -437,6 +459,8 @@ export const tenancies = sqliteTable(
     // Mieterhöhung (#191): Art der Miete aus der Liste, Ausschluss ja oder nein; NULL heißt nicht beantwortet.
     oneOf('tenancies_rent_kind_known', 'rent_kind', RENT_KINDS),
     check('tenancies_rent_increase_excluded_known', sql.raw(`"rent_increase_excluded" IS NULL OR "rent_increase_excluded" IN (0, 1)`)),
+    // Umsatzsteuer (#316, Schritt 0130, Neubau): Kurzzeichen wie am Objekt.
+    check('tenancies_code_valid', sql.raw(`"code" IS NULL OR "code" GLOB '[A-Z2-9][A-Z2-9][A-Z2-9][A-Z2-9]'`)),
   ],
 )
 
@@ -1443,6 +1467,12 @@ export const costItems = sqliteTable(
     // (repository.ts, `allowsIncludesWater`); die Kostenarten sind Text, eine Bedingung hier müsste bei jeder neuen die
     // Tabelle neu bauen. Die Abrechnung liest die Spalte nur für Bezeichnung und Hinweise.
     includesWater: integer('includes_water', { mode: 'boolean' }),
+    // Umsatzsteuer (#316, Schritt 0129): die im Betrag enthaltene Steuer (NULL heißt nicht angegeben, 0 heißt keine),
+    // auf Wunsch je Satz (JSON, `VatByRate[]`, Summe der Steuer gleich `input_vat_cents`, geprüft im Repository) und das
+    // Rechnungsdatum (für den Satz der Knöpfe, E25). Bedingungen im zweiten Schritt (Neubau).
+    inputVatCents: integer('input_vat_cents'),
+    inputVatByRate: text('input_vat_by_rate'),
+    invoiceDate: text('invoice_date'),
   },
   (t) => [
     // Der einzige Filter, den der Schnappschuss wirklich setzt: die Kostenpositionen eines
@@ -1514,6 +1544,13 @@ export const costItems = sqliteTable(
     // zum Rechnungsbetrag als Warnung und rechnet weiter. Eine Prüfbedingung machte daraus ein
     // hartes Nein beim Speichern, und der Nutzer bekäme die Warnung, die ihm den Fehler erklärt,
     // dann nie zu sehen.
+    //
+    // Umsatzsteuer (#316, Schritt 0130, Neubau): Die enthaltene Steuer liegt zwischen 0 und dem Betrag, bei einer
+    // Gutschrift spiegelbildlich zwischen dem Betrag und 0 (Plan S1-4.1). Die Aufteilung je Satz ist JSON; dass sie
+    // sich zur Steuer summiert, prüft das Repository. Das Rechnungsdatum ist ein Tag.
+    check('cost_items_input_vat_valid', sql.raw('"input_vat_cents" IS NULL OR ("amount_cents" >= 0 AND "input_vat_cents" BETWEEN 0 AND "amount_cents") OR ("amount_cents" < 0 AND "input_vat_cents" BETWEEN "amount_cents" AND 0)')),
+    check('cost_items_input_vat_by_rate_is_json', sql.raw('"input_vat_by_rate" IS NULL OR (json_valid("input_vat_by_rate") AND "input_vat_cents" IS NOT NULL)')),
+    isoDate('cost_items_invoice_date_valid', 'invoice_date'),
   ],
 )
 
@@ -2266,6 +2303,9 @@ export const settings = sqliteTable(
     aiJsonMode: text('ai_json_mode', { enum: AI_JSON_MODES }).notNull(),
     aiReasoningEffort: text('ai_reasoning_effort'),
     aiExtraInstructions: text('ai_extra_instructions').notNull(),
+    // Umsatzsteuer (#316, Schritt 0129): Steuernummer und USt-IdNr. des Vermieters für die Rechnung; NULL heißt keine.
+    taxNumber: text('tax_number'),
+    vatId: text('vat_id'),
   },
   (t) => [
     // Die Einstellungen sind genau eine Zeile. Ohne diese Bedingung könnte eine zweite
@@ -2451,6 +2491,10 @@ export const assessmentLines = sqliteTable(
     reassessed: integer('reassessed', { mode: 'boolean' }).notNull().default(false),
     // Lohnanteil nur aus der Art der Position vorgeschlagen (E-Rechnung, #189)
     laborGuessed: integer('labor_guessed', { mode: 'boolean' }).notNull().default(false),
+    // Enthaltene Umsatzsteuer aus der E-Rechnung (#316), je Satz als JSON (`VatByRate[]`). Ohne CHECK wie `labor_35a_cents`:
+    // Die Spanne zum Betrag prüft toRaw.ts beim Lesen, und an der Position sichert sie `cost_items_input_vat_valid`.
+    inputVatCents: integer('input_vat_cents'),
+    inputVatByRate: text('input_vat_by_rate', { mode: 'json' }).$type<VatByRate[]>(),
   },
   (t) => [
     primaryKey({ columns: [t.assessmentId, t.idx] }),
@@ -3237,5 +3281,162 @@ export const damages = sqliteTable(
     check('damages_title_valid', sql.raw(`length(trim("title")) BETWEEN 1 AND 120`)),
     check('damages_reported_by_valid', sql.raw(`"reported_by" IS NULL OR length(trim("reported_by")) BETWEEN 1 AND 120`)),
     check('damages_description_valid', sql.raw(`"description" IS NULL OR length("description") <= 2000`)),
+  ],
+)
+
+// ---------- Umsatzsteuer (#316, Stufe 1, Schritt 0129) ----------
+//
+// Die Spezifikation docs/superpowers/specs/2026-11-29-umsatzsteuer-design.md, 5.2 bis 5.6; Plan E2, E23. Gelesen wird
+// nur über shared/vat.ts (`vatTreatmentAt`), aufgelöst im Schnappschuss.
+
+export const LANDLORD_VAT_STATUSES = exactly<LandlordVatStatus>()(['none', 'smallBusiness', 'regular'] as const)
+export const VAT_TREATMENTS = exactly<VatTreatmentKind>()(['exempt', 'parking', 'opted'] as const)
+export const VAT_ON_TOP = exactly<VatOnTop>()(['yes', 'no', 'unknown'] as const)
+export const VAT_END_REASONS = exactly<VatEndReason>()(['usageLeft', 'withdrawn', 'contractEnd'] as const)
+export const VAT_CONFIRMATION_ANSWERS = exactly<'yes' | 'partial' | 'no'>()(['yes', 'partial', 'no'] as const)
+export const PREPAYMENT_INVOICED_ANSWERS = exactly<'yes' | 'no' | 'unknown'>()(['yes', 'no', 'unknown'] as const)
+export const PREPAYMENT_INVOICED_SCOPES = exactly<'all' | 'heating'>()(['all', 'heating'] as const)
+export const AMOUNTS_BASES = exactly<'gross' | 'net'>()(['gross', 'net'] as const)
+export const INVOICE_KINDS = exactly<InvoiceKind>()(['B', 'H', 'D', 'K'] as const)
+
+const monthCheck = (name: string, column: string) =>
+  check(name, sql.raw(`"${column}" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND CAST(substr("${column}", 6, 2) AS INTEGER) BETWEEN 1 AND 12`))
+const dayCheck = (name: string, column: string) => check(name, sql.raw(`"${column}" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`))
+
+// Status des Vermieters ab Tag (Einstellungen). Eigene Tabelle mit `from` als Schlüssel (E23): Zwei Stufen am selben Tag
+// gibt es nicht. Ohne Zeile gilt `none`, das bisherige Verhalten.
+export const vatStatus = sqliteTable(
+  'vat_status',
+  {
+    from: text('from').primaryKey().notNull(),
+    status: text('status', { enum: LANDLORD_VAT_STATUSES }).notNull(),
+  },
+  () => [
+    oneOf('vat_status_status_known', 'status', LANDLORD_VAT_STATUSES),
+    dayCheck('vat_status_from_valid', 'from'),
+  ],
+)
+
+// Status ab Tag für ein Objekt mit eigenem Status (`properties.own_vat_entity`, E6, E23); fällt mit dem Objekt.
+export const propertyVatStatus = sqliteTable(
+  'property_vat_status',
+  {
+    propertyId: text('property_id')
+      .notNull()
+      .references(() => properties.id, { onDelete: 'cascade' }),
+    from: text('from').notNull(),
+    status: text('status', { enum: LANDLORD_VAT_STATUSES }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.propertyId, t.from] }),
+    oneOf('property_vat_status_status_known', 'status', LANDLORD_VAT_STATUSES),
+    dayCheck('property_vat_status_from_valid', 'from'),
+  ],
+)
+
+// Die Steuerstaffel eines Mietverhältnisses ab Monat (`TenancyVatStep`). `amounts_basis` 'gross' heißt: Die Beträge der
+// Staffeln sind brutto erfasst wie bisher, der Umstieg (15.11) ist nicht bestätigt; dann kommt keine Steuer hinzu
+// (E21). Ein Grund für das Ende nur bei `exempt`, die Zustimmung des Finanzamts nur bei der Rücknahme (15.16).
+export const tenancyVat = sqliteTable(
+  'tenancy_vat',
+  {
+    tenancyId: text('tenancy_id')
+      .notNull()
+      .references(() => tenancies.id, { onDelete: 'cascade' }),
+    from: text('from').notNull(),
+    treatment: text('treatment', { enum: VAT_TREATMENTS }).notNull(),
+    onTop: text('on_top', { enum: VAT_ON_TOP }).notNull(),
+    amountsBasis: text('amounts_basis', { enum: AMOUNTS_BASES }).notNull().default('gross'),
+    optedAreaM2: real('opted_area_m2'),
+    endReason: text('end_reason', { enum: VAT_END_REASONS }),
+    // Tag der Zustimmung des Finanzamts zur Rücknahme (§ 14c Abs. 1 Satz 3 UStG). Bewusst nicht `consent_…`: Es ist keine
+    // Zustimmung des Nutzers, die ein Rücksprung schützen müsste (CONSENT_COLUMNS, trash.test.ts).
+    consentOn: text('approved_on'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenancyId, t.from] }),
+    monthCheck('tenancy_vat_from_valid', 'from'),
+    oneOf('tenancy_vat_treatment_known', 'treatment', VAT_TREATMENTS),
+    oneOf('tenancy_vat_on_top_known', 'on_top', VAT_ON_TOP),
+    oneOf('tenancy_vat_amounts_basis_known', 'amounts_basis', AMOUNTS_BASES),
+    oneOf('tenancy_vat_end_reason_known', 'end_reason', VAT_END_REASONS),
+    notNegative('tenancy_vat_opted_area_not_negative', 'opted_area_m2'),
+    check('tenancy_vat_end_reason_valid', sql.raw(`"end_reason" IS NULL OR "treatment" = 'exempt'`)),
+    check('tenancy_vat_approval_valid', sql.raw(`"approved_on" IS NULL OR "end_reason" IS 'withdrawn'`)),
+    isoDate('tenancy_vat_approved_on_valid', 'approved_on'),
+  ],
+)
+
+// Die jährliche Bestätigung der Nutzung (Frage 3). `partial` gehört zur Teiloption (Stufe 2); das Repository nimmt es in
+// Stufe 1 nicht an (E4), die Datenbank kennt es schon.
+export const tenancyVatConfirmations = sqliteTable(
+  'tenancy_vat_confirmations',
+  {
+    tenancyId: text('tenancy_id')
+      .notNull()
+      .references(() => tenancies.id, { onDelete: 'cascade' }),
+    year: integer('year').notNull(),
+    answer: text('answer', { enum: VAT_CONFIRMATION_ANSWERS }).notNull(),
+    areaM2: real('area_m2'),
+    confirmedOn: text('confirmed_on').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenancyId, t.year] }),
+    oneOf('tenancy_vat_confirmations_answer_known', 'answer', VAT_CONFIRMATION_ANSWERS),
+    check('tenancy_vat_confirmations_year_valid', sql.raw('"year" BETWEEN 1900 AND 2200')),
+    notNegative('tenancy_vat_confirmations_area_not_negative', 'area_m2'),
+    dayCheck('tenancy_vat_confirmations_confirmed_on_valid', 'confirmed_on'),
+  ],
+)
+
+// Ob über die Vorauszahlungen Rechnungen bestehen (Frage 10, § 14 Abs. 5 Satz 2 UStG), ab Monat, je Umfang (E27).
+export const tenancyPrepaymentInvoiced = sqliteTable(
+  'tenancy_prepayment_invoiced',
+  {
+    tenancyId: text('tenancy_id')
+      .notNull()
+      .references(() => tenancies.id, { onDelete: 'cascade' }),
+    from: text('from').notNull(),
+    scope: text('scope', { enum: PREPAYMENT_INVOICED_SCOPES }).notNull().default('all'),
+    answer: text('answer', { enum: PREPAYMENT_INVOICED_ANSWERS }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenancyId, t.scope, t.from] }),
+    monthCheck('tenancy_prepayment_invoiced_from_valid', 'from'),
+    oneOf('tenancy_prepayment_invoiced_scope_known', 'scope', PREPAYMENT_INVOICED_SCOPES),
+    oneOf('tenancy_prepayment_invoiced_answer_known', 'answer', PREPAYMENT_INVOICED_ANSWERS),
+  ],
+)
+
+// Das Archiv ausgestellter Rechnungen (E8, E9). **Nur anfügbar**: Das Repository (db/issuedInvoices.ts) kennt kein
+// UPDATE und kein DELETE; Rücksprung und Einspielen stellen gesperrte Zeilen wieder her (`LOCKED_TABLES`,
+// server/src/retention.ts). **Ohne Fremdschlüssel** (Muster `documents.equipment_id`): Eine Rechnung überlebt das
+// Löschen von Objekt und Mietverhältnis; die Angaben dazu stehen im Rechnungsmodell (`model`, JSON) mit Fingerabdruck.
+export const issuedInvoices = sqliteTable(
+  'issued_invoices',
+  {
+    number: text('number').primaryKey().notNull(),
+    kind: text('kind', { enum: INVOICE_KINDS }).notNull(),
+    propertyId: text('property_id').notNull(),
+    tenancyId: text('tenancy_id').notNull(),
+    period: text('period').notNull(),
+    plantId: text('plant_id'),
+    issuedAt: text('issued_at').notNull(),
+    corrects: text('corrects'),
+    reason: text('reason'),
+    fingerprint: text('fingerprint').notNull(),
+    model: text('model').notNull(),
+    eInvoice: integer('e_invoice', { mode: 'boolean' }).notNull(),
+    lockedUntil: text('locked_until').notNull(),
+    lockRule: text('lock_rule').notNull(),
+  },
+  (t) => [
+    index('issued_invoices_tenancy_idx').on(t.tenancyId, t.period),
+    oneOf('issued_invoices_kind_known', 'kind', INVOICE_KINDS),
+    dayCheck('issued_invoices_locked_until_valid', 'locked_until'),
+    check('issued_invoices_model_is_json', sql.raw('json_valid("model")')),
+    check('issued_invoices_e_invoice_known', sql.raw('"e_invoice" IN (0, 1)')),
+    check('issued_invoices_corrects_valid', sql.raw(`("kind" = 'K') = ("corrects" IS NOT NULL)`)),
+    check('issued_invoices_fingerprint_valid', sql.raw(`length("fingerprint") = 64`)),
   ],
 )

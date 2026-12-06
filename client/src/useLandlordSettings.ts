@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react'
 import { api } from './api'
 import type { Settings } from './types'
 
-export type LandlordSettings = Pick<Settings, 'landlordName' | 'iban' | 'landlordAddress' | 'landlordContact'>
+// Dazu, ob die Einstellungen Angaben zur Umsatzsteuer haben (#316): Erst dann erscheint der Abschnitt am Objekt.
+export type LandlordSettings = Pick<Settings, 'landlordName' | 'iban' | 'landlordAddress' | 'landlordContact'> & Partial<Pick<Settings, 'vatStatus' | 'taxNumber' | 'vatId'>>
 export function useLandlordSettings(active = true): LandlordSettings | null {
   const [settings, setSettings] = useState<LandlordSettings | null>(null)
   // Wie das Muster der Seiten (#758): das Signal an `api`, Zustand nur, solange es nicht abgebrochen ist.

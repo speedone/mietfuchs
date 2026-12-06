@@ -455,6 +455,14 @@ test('Die Verschmelzung erreicht jede Spalte des Schemas', async () => {
       coll: 'costItems', table: costItems, id: 'probe-sammelbetrag',
       body: { propertyId: 'objekt-1', period: '2024-01', category: 'Heizung und Warmwasser', description: 'Messdienst', amountCents: 1000, key: 'amounts', tenancyAmounts: {}, includesWater: true },
     },
+    // #316: die enthaltene Umsatzsteuer, je Satz und das Rechnungsdatum.
+    {
+      coll: 'costItems', table: costItems, id: 'probe-umsatzsteuer',
+      body: {
+        propertyId: 'objekt-1', period: '2024-01', category: 'Hauswart', description: 'Hauswart', amountCents: 238000, key: 'area',
+        inputVatCents: 38000, inputVatByRate: [{ rate: 19, included: true, netCents: 200000, vatCents: 38000 }], invoiceDate: '2024-02-03',
+      },
+    },
     // #270: die Angabe „dem Messdienst gemeldet“ gibt es nur am Abzug ohne Verweis.
     {
       coll: 'costItems', table: costItems, id: 'probe-abzug-messdienst',
@@ -527,6 +535,8 @@ test('Die Verschmelzung erreicht jede Spalte des Schemas', async () => {
         // Die Quelle (#455) kommt bewusst nie aus dem Rumpf, nur von den Schreibwegen der Teile; das und ihre Rundreise
         // prüft db-quelle.test.ts („Ein Rumpf setzt keine Quelle“).
         if (coll === 'costItems' && spalte === 'sourceId') continue
+        // Das Kurzzeichen der Rechnungsnummer (#316) kommt nie aus dem Rumpf, es entsteht mit der ersten Rechnung.
+        if (coll === 'tenancies' && spalte === 'code') continue
         assert.ok(
           proben.some((p) => p.coll === coll && Object.hasOwn(p.body, spalte)),
           `${coll}: Die Probe belegt die Spalte „${spalte}" nicht, der Test bewacht sie deshalb nicht`,

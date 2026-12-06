@@ -130,6 +130,9 @@ import type { WorkEntry } from '../../../shared/types.ts'
 import { receiptCards, receiptName, type FolderFilter } from '../receipts'
 import { compareName } from '../../../shared/compareName.ts'
 import { receiptHref } from '../eInvoiceView'
+import InputVatField from '../components/InputVatField'
+import { EMPTY_INPUT_VAT_FORM, hasVatTenancyIn, nachtragenRows, showsInputVat, type NachtragenRow } from '../inputVatForm'
+import UstNachtragen from '../components/UstNachtragen'
 
 // `tenancies` für die Einzelbeträge je Mietverhältnis (#94); ohne sie gibt es dort nur keine Felder.
 type Props = {
@@ -175,6 +178,8 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   const saving = useSaving()
   const confirm = useConfirm()
   const [items, setItems] = useState<CostItem[]>([])
+  // Umsatzsteuer nachtragen (#316, S1-4.3): die Zeilen des offenen Seitenfensters, `null` heißt zu.
+  const [vatRows, setVatRows] = useState<NachtragenRow[] | null>(null)
   const [meters, setMeters] = useState<Meter[]>([])
   // Die Ausstattung des Objekts (#801): Mit Geräten an Wohnungen gibt es den Schlüssel „nach Anzahl der Geräte“. Scheitert
   // das Laden, fehlt er nur in der Auswahl; eine Position, die ihn hat, zeigt ihn weiter.
@@ -1148,7 +1153,12 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
         </Card>
       )}
 
-      <Card title={<>Kostenpositionen {label}</>}>
+      <Card title={<>Kostenpositionen {label}</>} aside={(() => {
+        // #316 S1-4.3: nur mit Positionen, die einen Mieter mit Umsatzsteuer treffen.
+        const rows = property ? nachtragenRows(items, hasVatTenancyIn(tenancies, allUnits, property.id), period) : []
+        return rows.length > 0 ? <button className="btn secondary" onClick={() => setVatRows(rows)}>Umsatzsteuer nachtragen …</button> : undefined
+      })()}>
+        {vatRows && <UstNachtragen rows={vatRows} propertyId={propertyId ?? null} periodTo={period.to} onClose={() => setVatRows(null)} onSaved={async () => { await load() }} />}
         {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst.</div>}
         {yearItems.length > 0 && (
           <Table className="stacked">
@@ -1366,6 +1376,10 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
             <Field label={<>davon <Term id="labor35a">§35a-Lohn</Term> €</>} hint="Lohn- und Arbeitskosten nach § 35a EStG; der Mieter kann sie steuerlich absetzen." {...formErrors.field('labor35a')}>
               <input value={form.labor35a} inputMode="decimal" onChange={(e) => setForm({ ...form, labor35a: e.target.value })} />
             </Field>
+            {/* #316 S1-4.3: enthaltene Umsatzsteuer, nur im Objekt mit einem Mietverhältnis mit Umsatzsteuer im Zeitraum der Position. */}
+            {property && showsInputVat(hasVatTenancyIn(tenancies, allUnits, property.id), { serviceFrom: form.serviceFrom, serviceTo: form.serviceTo, ...(form.inputVatHad ? { inputVatCents: 0 } : {}) }, period) && (
+              <InputVatField form={form.inputVat ?? EMPTY_INPUT_VAT_FORM} onChange={(inputVat) => setForm({ ...form, inputVat })} category={form.category} costKey={form.key} serviceTo={form.serviceTo || null} periodTo={period.to} field={formErrors.field('inputVat')} />
+            )}
             {/* #830, Durchsicht M2: nur an der Rechnung für die Arbeit, die ein Mieter selbst erledigt, trägt er nicht mit. */}
             {(() => {
               const found = caretakerTenancies(form, units, tenancies, period)

@@ -20,20 +20,24 @@
 // ist, beim Einspielen selbst oder beim Start, erst danach geht die Datei weg. Ein zweites Einspielen, während sie noch
 // liegt, ergänzt sie (der Stand dazwischen ließ sich ja nicht lesen).
 //
-// In 0.22 setzt nichts eine Sperre außer Testhelfern; die Umsatzsteuer (#316) setzt sie für ausgestellte Rechnungen und
-// über `retentionLock`. Weitere Tabellen mit Sperre (`uploads` bei Vorsteuerabzug) gehören in `LOCKED_TABLES` und
-// bekommen hier ihren Teil.
+// **Das Archiv der ausgestellten Rechnungen** (`issued_invoices`, #316, Plan E9) ist die zweite Tabelle mit Sperre: Jede
+// Zeile trägt `locked_until = retentionLock(Ausstellung)`. Sie hat keinen Bezug, der sich ändern dürfte; eine gesperrte
+// Zeile kommt nach Rücksprung und Einspielen vollständig zurück, wie sie war. Weitere Tabellen mit Sperre (`uploads` bei
+// Vorsteuerabzug) gehören in `LOCKED_TABLES` und bekommen hier ihren Teil.
+//
+// Die Sperrliste ist je Tabelle (`LockedRows`); eine Datei `LOCKED_PENDING_FILE` aus 0.22 (reine Liste der Dokumente)
+// wird weiter gelesen.
 import { nextSerial, serialTaken } from './db/serials.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { eq, gte } from 'drizzle-orm'
 import type { Executor } from './db/client.ts'
-import { damages, documents, equipment, properties, tenancies, units, works } from './db/schema.ts'
+import { damages, documents, equipment, issuedInvoices, properties, tenancies, units, works } from './db/schema.ts'
 import { testTodayOf } from './testToday.ts'
 import { createLawLog, law } from '../../shared/law/register.ts'
 import { ustgInvoiceRetentionYears } from '../../shared/law/ustg.ts'
 
-export const LOCKED_TABLES = ['documents'] as const
+export const LOCKED_TABLES = ['documents', 'issued_invoices'] as const
 
 // § 14b Abs. 1 UStG: die Jahre aus dem Register (seit 2025 acht), beginnend mit dem Schluss des Kalenderjahres, in dem
 // die Rechnung ausgestellt wurde; gesperrt bis einschließlich 31.12. des letzten Jahres. `lock_rule` ist die Kennung
@@ -47,25 +51,43 @@ export function retentionLock(issuedOn: string): { lockedUntil: string, lockRule
 export const retentionToday = (): string => testTodayOf(process.env.NKA_TEST_TODAY).value ?? new Date().toISOString().slice(0, 10)
 
 export type LockedRow = typeof documents.$inferSelect
+export type LockedInvoiceRow = typeof issuedInvoices.$inferSelect
+// Die gesperrten Zeilen je Tabelle aus `LOCKED_TABLES`.
+export type LockedRows = { documents: LockedRow[]; issued_invoices: LockedInvoiceRow[] }
+export const NO_LOCKED_ROWS: LockedRows = { documents: [], issued_invoices: [] }
+export const lockedCount = (rows: LockedRows): number => rows.documents.length + rows.issued_invoices.length
 
 export const LOCKED_PENDING_FILE = 'gesperrt-vor-restore.json'
 
+// Liest die Datei in beiden Formen: eine reine Liste (Dokumente, 0.22) oder je Tabelle.
+function lockedRowsOf(parsed: unknown): LockedRows {
+  if (Array.isArray(parsed)) return { documents: parsed as LockedRow[], issued_invoices: [] }
+  if (typeof parsed !== 'object' || parsed === null) return { documents: [], issued_invoices: [] }
+  const r = parsed as Record<string, unknown>
+  return {
+    documents: Array.isArray(r.documents) ? r.documents as LockedRow[] : [],
+    issued_invoices: Array.isArray(r.issued_invoices) ? r.issued_invoices as LockedInvoiceRow[] : [],
+  }
+}
+
 // Die noch nicht übernommenen gesperrten Zeilen; fehlt die Datei oder ist sie unlesbar, keine (eine unlesbare bleibt
 // liegen, damit nichts still verloren geht).
-export function readLockedPending(dataDir: string): LockedRow[] {
+export function readLockedPending(dataDir: string): LockedRows {
   const file = path.join(dataDir, LOCKED_PENDING_FILE)
-  if (!fs.existsSync(file)) return []
-  const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf8'))
-  return Array.isArray(parsed) ? parsed as LockedRow[] : []
+  if (!fs.existsSync(file)) return { documents: [], issued_invoices: [] }
+  return lockedRowsOf(JSON.parse(fs.readFileSync(file, 'utf8')))
 }
 
 // Vor dem Austausch: die gesperrten Zeilen von jetzt zusammen mit denen, die noch auf ihre Übernahme warten (die von
 // jetzt gehen vor). Gibt alle zurück; ohne Zeile wird nichts geschrieben. Über Zwischendatei und Umbenennen.
-export function keepLockedPending(dataDir: string, now: readonly LockedRow[]): LockedRow[] {
-  const byId = new Map(readLockedPending(dataDir).map((row) => [row.id, row]))
-  for (const row of now) byId.set(row.id, row)
-  const all = [...byId.values()]
-  if (all.length === 0) return all
+export function keepLockedPending(dataDir: string, now: LockedRows): LockedRows {
+  const pending = readLockedPending(dataDir)
+  const documentsById = new Map(pending.documents.map((row) => [row.id, row]))
+  for (const row of now.documents) documentsById.set(row.id, row)
+  const invoicesByNumber = new Map(pending.issued_invoices.map((row) => [row.number, row]))
+  for (const row of now.issued_invoices) invoicesByNumber.set(row.number, row)
+  const all: LockedRows = { documents: [...documentsById.values()], issued_invoices: [...invoicesByNumber.values()] }
+  if (lockedCount(all) === 0) return all
   const file = path.join(dataDir, LOCKED_PENDING_FILE)
   fs.writeFileSync(`${file}.tmp`, JSON.stringify(all))
   fs.renameSync(`${file}.tmp`, file)
@@ -76,8 +98,11 @@ export function clearLockedPending(dataDir: string): void {
   fs.rmSync(path.join(dataDir, LOCKED_PENDING_FILE), { force: true })
 }
 
-export async function lockedRows(db: Executor, today = retentionToday()): Promise<LockedRow[]> {
-  return db.select().from(documents).where(gte(documents.lockedUntil, today))
+export async function lockedRows(db: Executor, today = retentionToday()): Promise<LockedRows> {
+  return {
+    documents: await db.select().from(documents).where(gte(documents.lockedUntil, today)),
+    issued_invoices: await db.select().from(issuedInvoices).where(gte(issuedInvoices.lockedUntil, today)),
+  }
 }
 
 // Die Spalten, die eine Sperre schützt. Der Bezug gehört nicht dazu, auch der Haken fürs Steuer-ZIP nicht: Ein Dokument
@@ -107,8 +132,37 @@ async function reachable(db: Executor, row: Refs): Promise<Refs> {
 
 // Stellt die gesperrten Zeilen von vorher wieder her: Eine vorhandene Zeile bekommt ihre geschützten Spalten zurück, ihr
 // Bezug bleibt, wie der Rücksprung bzw. der eingespielte Stand ihn hat; eine fehlende kommt wieder. Gleich für Rücksprung
-// und Einspielen. Liefert, wie viele Zeilen es betraf.
-export async function keepLocked(db: Executor, before: readonly LockedRow[]): Promise<number> {
+// und Einspielen. Eine ausgestellte Rechnung kommt ganz zurück, wie sie war (`keepLockedInvoices`). Liefert, wie viele
+// Dokumente es betraf, und wie viele Rechnungen.
+export async function keepLocked(db: Executor, before: LockedRows): Promise<number> {
+  return (await keepLockedRows(db, before)).documents
+}
+export type KeptLocked = { documents: number; invoices: number }
+export async function keepLockedRows(db: Executor, before: LockedRows): Promise<KeptLocked> {
+  const documentsKept = await keepLockedDocuments(db, before.documents)
+  return { documents: documentsKept, invoices: await keepLockedInvoices(db, before.issued_invoices) }
+}
+
+// Das Archiv der Rechnungen (#316, E9): Eine fehlende Zeile kommt wieder, eine geänderte bekommt jede Spalte zurück.
+async function keepLockedInvoices(db: Executor, before: readonly LockedInvoiceRow[]): Promise<number> {
+  let kept = 0
+  for (const row of before) {
+    const [now] = await db.select().from(issuedInvoices).where(eq(issuedInvoices.number, row.number))
+    if (!now) {
+      await db.insert(issuedInvoices).values(row)
+      kept++
+      continue
+    }
+    const changed = (Object.keys(row) as (keyof LockedInvoiceRow)[]).some((c) => now[c] !== row[c])
+    if (!changed) continue
+    const { number: _number, ...rest } = row
+    await db.update(issuedInvoices).set(rest).where(eq(issuedInvoices.number, row.number))
+    kept++
+  }
+  return kept
+}
+
+async function keepLockedDocuments(db: Executor, before: readonly LockedRow[]): Promise<number> {
   let kept = 0
   for (const row of before) {
     const [now] = await db.select().from(documents).where(eq(documents.id, row.id))
@@ -133,3 +187,10 @@ export async function keepLocked(db: Executor, before: readonly LockedRow[]): Pr
 
 export const keptLockedNote = (n: number): string =>
   n === 1 ? 'Ein Dokument in der Aufbewahrungsfrist bleibt erhalten.' : `${n} Dokumente in der Aufbewahrungsfrist bleiben erhalten.`
+export const keptInvoicesNote = (n: number): string =>
+  n === 1 ? 'Eine ausgestellte Rechnung in der Aufbewahrungsfrist bleibt erhalten.' : `${n} ausgestellte Rechnungen in der Aufbewahrungsfrist bleiben erhalten.`
+// Beide Sätze, je nach Zahl.
+export const keptNotes = (kept: KeptLocked): string[] => [
+  ...(kept.documents > 0 ? [keptLockedNote(kept.documents)] : []),
+  ...(kept.invoices > 0 ? [keptInvoicesNote(kept.invoices)] : []),
+]

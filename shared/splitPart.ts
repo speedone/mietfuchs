@@ -73,6 +73,9 @@ export const SPLIT_FIELDS = {
   sourceId: 'same',
   // Die Verteilung nach § 82b EStDV (#262, E-11): eine Wahl je Rechnung, jeder Teil trägt sie.
   spreadYears: 'same',
+  // Umsatzsteuer (#316, Plan S1-4.3): die enthaltene Steuer wird mit dem Betrag geteilt (`splitInputVat`), das
+  // Rechnungsdatum gilt für jeden Teil.
+  inputVatCents: 'part', inputVatByRate: 'part', invoiceDate: 'same',
   externalBasis: 'whole',
   // Einzelbeträge hängen am Mieter, beim Messdienst schon nach Nutzerwechsel getrennt. Welcher davon in welchen
   // Zeitraum gehört, weiß nur dessen Abrechnung; nach Tagen geteilt fiele der Betrag eines Mieters, der im zweiten

@@ -78,7 +78,9 @@ const sources = import.meta.glob<string>(['../**/*.{ts,tsx}', '!../**/*.test.{ts
 const RECORD_ROUTE = new RegExp([
   /`\/api\/(?:units|tenancies|costItems|meters|readings|payments)\/\$\{[^}`]+\}(?:\/split)?`/.source,
   /`\/api\/(?:heating-plants|fuel-deliveries|co2-refunds|deposit-entries|rent-increases)\/(?:from-payment\/)?\$\{/.source,
-  /`\/api\/(?:tenancies|units)\/\$\{[^}`]+\}\/(?:change|rent-increases?|interim-gaps)/.source,
+  /`\/api\/(?:tenancies|units)\/\$\{[^}`]+\}\/(?:change|rent-increases?|interim-gaps|vat-convert)/.source,
+  // Umsatzsteuer nachtragen (#316, Durchsicht S1-4): der Server prüft jede Position gegen das genannte Objekt.
+  /['`]\/api\/cost-items\/input-vat['`]/.source,
 ].join('|'), 'g')
 // Der Ordner der Belege und „Beleg zuordnen“/„Betrag prüfen“ zeigen Positionen aller Objekte, unabhängig vom gewählten.
 // fuelCredit.ts ist rein und gibt nur die Adresse zurück; FuelCard hängt das Objekt beim Aufruf an.
@@ -109,6 +111,9 @@ test('kein Aufruf ändert oder löscht einen Datensatz, ohne das gewählte Objek
   expect(bareRoutes("await api(`/api/deposit-entries/from-payment/${d.paymentId}`, { method: 'POST' })")).toEqual([1])
   expect(bareRoutes("const url = withProperty(`/api/units/${unitId}/interim-gaps/${date}`, propertyId)")).toEqual([])
   expect(bareRoutes("api('/api/heating-plants')")).toEqual([])
+  expect(bareRoutes("await api('/api/cost-items/input-vat', { method: 'PUT' })")).toEqual([1])
+  expect(bareRoutes("await api(withProperty('/api/cost-items/input-vat', propertyId), { method: 'PUT' })")).toEqual([])
+  expect(bareRoutes("await api(`/api/tenancies/${t.id}/vat-convert`, { method: 'PUT' })")).toEqual([1])
 })
 
 // Dasselbe für Adressen aus Helfern: die Abrechnung und Heizkostenabrechnung (`settlementPaths`, darunter

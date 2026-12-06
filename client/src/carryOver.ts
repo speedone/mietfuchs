@@ -9,6 +9,7 @@
 // Gespeichert wird nur, was durch `buildCostItemBody` geht, also dieselbe Prüfung wie im Formular.
 import type { BillingPeriod, CostItem, PeriodKey, PeriodRules, Tenancy, Unit } from './types'
 import { statedOutflowYear } from '../../shared/paidOn.ts'
+import { EMPTY_INPUT_VAT_FORM } from './inputVatForm'
 import { buildCostItemBody, fmtPct, itemToForm, type BuildResult, type ItemForm } from './costForm'
 import { replaceYear } from '../../shared/allocation.ts'
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
@@ -263,6 +264,9 @@ export function carryOverForm(row: CarryRow): ItemForm {
     // Die Verteilung nach § 82b EStDV gilt je Aufwand (#262, E-9); eine Übernahme ist ein neuer, sonst würde sie still
     // mitverteilt (Integrationsdurchsicht von #490 PR 3, M2). Das Ende der Verteilungen steht am Objekt, nicht hier.
     spreadYears: '',
+    // Enthaltene Umsatzsteuer und Rechnungsdatum gehören zur einen Rechnung (#316, S1-4.3); die neue hat ihre eigenen.
+    inputVat: EMPTY_INPUT_VAT_FORM,
+    inputVatHad: false,
   }
 }
 

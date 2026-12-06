@@ -19,6 +19,8 @@ import { bookedLines, invoiceNumbers, listAssessments, readAssessment, writeLine
 import { readStock, type Stock } from './read.ts'
 import { insertCostItemIn, patchCostItemIn } from './repository.ts'
 import { plantRules } from '../../../shared/heatingPeriod.ts'
+import { bookingPeriod } from '../../../shared/assessment.ts'
+import { hasVatTenancyIn } from '../../../shared/vat.ts'
 import { uploadRows, type UploadRow } from './uploads.ts'
 
 // Eine Ablehnung mit einer Meldung für den Nutzer; die Fehlerbehandlung in index.ts gibt sie
@@ -81,6 +83,16 @@ const heatingRulesFor = (ctx: Context, propertyId: string | null) => {
   return only && only.periodStartMonth !== null ? plantRules(only, rulesFor(ctx, propertyId)) : null
 }
 
+// Mieter mit Umsatzsteuer im Objekt (#316): Nur dann zeigt der Eingang die enthaltene Steuer der Zeilen und bucht sie.
+const vatTenancyFor = (ctx: Context, propertyId: string | null) =>
+  (propertyId === null ? undefined : hasVatTenancyIn(ctx.stock.tenancies, ctx.stock.units, propertyId))
+const inputVatApplies = (ctx: Context, a: AssessmentRecord['assessment']): boolean => {
+  const within = vatTenancyFor(ctx, a.propertyId)
+  if (within === undefined) return false
+  const target = bookingPeriod(rulesFor(ctx, a.propertyId), a)
+  return within(target.from, target.to)
+}
+
 function peersFrom(records: readonly AssessmentRecord[], ctx: Context): Peer[] {
   return records.flatMap((r) => {
     const scoped = scopeOf(ctx, r.assessment.propertyId)
@@ -120,7 +132,7 @@ function viewOf(record: AssessmentRecord, ctx: Context, peers: readonly Peer[]):
   const scoped = scopeOf(ctx, a.propertyId)
   const twins = twinFilesOf(ctx, a.file)
   const twin = ctx.booked.find((l) => twins.includes(l.file))
-  return describeAssessment(record, {
+  const view = describeAssessment(record, {
     items: scoped?.costItems ?? [],
     units: scoped?.units ?? [],
     meters: scoped?.meters ?? [],
@@ -133,6 +145,7 @@ function viewOf(record: AssessmentRecord, ctx: Context, peers: readonly Peer[]):
     rules: rulesFor(ctx, a.propertyId),
     otherInvoices: earlierInvoices(ctx, a.file),
   })
+  return inputVatApplies(ctx, a) ? { ...view, inputVatApplies: true } : view
 }
 
 // Die Auswertungen eines Objekts, ohne die, deren Datei nicht mehr im Belegordner liegt.
@@ -172,6 +185,7 @@ async function plannedFor(db: Database, id: string, decisions: readonly LineDeci
     closed: ctx.stock.closedSettlements,
     rules: rulesFor(ctx, record.assessment.propertyId),
     heatingRules: heatingRulesFor(ctx, record.assessment.propertyId),
+    vatTenancyIn: vatTenancyFor(ctx, record.assessment.propertyId),
   }, decisions, newId)
   return { record, ctx, planned }
 }
