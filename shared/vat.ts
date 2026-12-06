@@ -27,10 +27,10 @@
 // Umsatzsteuer (`splitCharge`, Spezifikation 6.1 Nr. 3 und 3a), das Feld eines alten Stands (`chargeOf`) und ob eine
 // E-Rechnung nötig ist (`eInvoiceDue`). Das Soll je Bestandteil mit Steuer steht in shared/monthRate.ts
 // (`monthSollWithVat`, `vatOfRate`) und wird hier weitergereicht.
-import type { LandlordVatStatus, MonthVat, Statement, StatementCharge, TenancyVatStep, UnitKind, VatByRate, VatConfirmation, VatFallback } from './types.ts'
+import type { LandlordVatStatus, LandlordVatStep, MonthVat, Statement, StatementCharge, TenancyVatStep, UnitKind, VatByRate, VatConfirmation, VatFallback } from './types.ts'
 import { ustgSmallInvoiceLimit, ustgStandardRate } from './law/ustg.ts'
 import { coversDate, valueAt } from './law/register.ts'
-import { largestRemainder } from './apportion.ts'
+import { compareText, largestRemainder } from './apportion.ts'
 import { overlapDays } from './monthRate.ts'
 
 export { monthSollWithVat, vatOfRate, type MonthSollVat } from './monthRate.ts'
@@ -80,6 +80,44 @@ export function vatTreatmentAt(t: VatTenancyInput, unitKind: UnitKind | null, st
     if (answer === 'partial') return exempt('option-partial')
   }
   return { month, taxable: true, rate: standard, share: 1, onTop: agreedOnTop(step), fallback: null, wouldBeRate: standard }
+}
+
+// Der Status des Vermieters an einem Tag (JJJJ-MM-TT): die Stufe mit dem spätesten Beginn bis dahin, ohne Stufe `none`.
+export function landlordStatusAt(steps: readonly LandlordVatStep[] | undefined, day: string): LandlordVatStatus {
+  let status: LandlordVatStatus = 'none'
+  for (const s of [...(steps ?? [])].sort((a, b) => compareText(a.from, b.from))) {
+    if (s.from > day) break
+    status = s.status
+  }
+  return status
+}
+
+// Ob ein Wechsel des Status (`before` → `after`) ein Mietverhältnis berührt: in einem Monat, in dem seine Staffel
+// steuerpflichtig vermieten will (Stellplatz oder Option), gälte am Ersten ein anderer Status (Spezifikation Abschnitt 4,
+// „Beim Vermieter“: ein solcher Wechsel fragt immer nach). Geprüft wird bis einen Monat nach dem letzten Stichtag, danach
+// ändert sich nichts mehr; nach dem Auszug nicht.
+export function statusChangeTouches(
+  t: { vat?: readonly TenancyVatStep[]; end?: string | null },
+  before: readonly LandlordVatStep[] | undefined,
+  after: readonly LandlordVatStep[] | undefined,
+): boolean {
+  const taxed = (t.vat ?? []).filter((s) => s.treatment !== 'exempt')
+  if (taxed.length === 0) return false
+  const first = taxed.map((s) => s.from).sort(compareText)[0] ?? ''
+  const stops = [...(t.vat ?? []).map((s) => s.from), ...[...(before ?? []), ...(after ?? [])].map((s) => s.from.slice(0, 7))].sort(compareText)
+  const last = nextMonthOf(stops[stops.length - 1] ?? first)
+  const end = t.end ? t.end.slice(0, 7) : null
+  for (let m = first; compareText(m, last) <= 0 && (end === null || compareText(m, end) <= 0); m = nextMonthOf(m)) {
+    const step = vatStepAt(t.vat, m)
+    if (step === null || step.treatment === 'exempt') continue
+    if (landlordStatusAt(before, `${m}-01`) !== landlordStatusAt(after, `${m}-01`)) return true
+  }
+  return false
+}
+function nextMonthOf(month: string): string {
+  const y = Number(month.slice(0, 4))
+  const m = Number(month.slice(5, 7))
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
 }
 
 // Ein Umstieg der Staffeln, der nicht bestätigt ist (`amountsBasis: 'gross'`, 15.11), heißt: Die Beträge sind brutto wie

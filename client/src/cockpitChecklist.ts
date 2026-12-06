@@ -10,7 +10,7 @@ import { cockpitHeatingRows } from './heatingSettlementView'
 import { heatingRowTarget, itemsOfSettlement } from './costPeriods'
 import { sentAtRefusal } from './sentAtStep'
 import { isNotAllocable, usageOf } from './types'
-import { afterCloseChecks, openClaimsOf, participatingUnits, itemsDetail, landlordCheck, LANDLORD_CHECK, noCostsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, nothingToSettle, SENT_CHECK } from './cockpitChecks'
+import { afterCloseChecks, openClaimsOf, participatingUnits, itemsDetail, landlordCheck, LANDLORD_CHECK, noCostsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, nothingToSettle, SENT_CHECK, vatOptionUnconfirmed, VAT_UNCONFIRMED_CHECK } from './cockpitChecks'
 import { coverageCheck, partsBySource } from './receipts'
 import { fmtDate } from './api'
 import { andList } from '../../shared/wording.ts'
@@ -115,6 +115,13 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
     const check = landlordCheck(effectiveLandlord(property ?? null, settings), own, ownSignature, inheritedForOther(property ?? null, settings))
     const fix = senderFix(own)
     list.push({ title: LANDLORD_CHECK, ...check, ...(check.level === 'gelb' ? { tab: fix.tab, focus: fix.focus } : {}) })
+  }
+
+  // Umsatzsteuer (#316): Bestätigung der Nutzung für das laufende Jahr; ohne Option keine Zeile.
+  const vatUnconfirmed = vatOptionUnconfirmed(tenancies, today)
+  if (vatUnconfirmed) {
+    const { tenancyIds: _ids, ...vatCheck } = vatUnconfirmed
+    list.push({ title: VAT_UNCONFIRMED_CHECK, ...vatCheck, tab: 'stammdaten', focus: TENANCIES_TARGET })
   }
 
   // 1. Mietverhältnisse & Flächen

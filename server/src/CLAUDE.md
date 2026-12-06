@@ -523,6 +523,17 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     je Monat des Zeitraums mit der Art der Einheit und dem Status am Ersten (`landlordStatusAt`; ein Objekt mit
     `ownVatEntity` nimmt seinen, sonst gilt der der Einstellungen, `Stock.landlordVatStatus`). Ohne Staffel fehlt das
     Feld. Der Mieterwechsel übernimmt keine Angaben zur Umsatzsteuer für den Nachmieter (Stelle 58).
+  - **Status beim Speichern** (S1-4.2, [db/vatStatusGuard.ts](db/vatStatusGuard.ts)): Eine **neue** Stufe mit Option ab
+    Monat M setzt im selben Vorgang den Status `regular` ab M-01, wo dort keiner gilt (E6; am Objekt mit `ownVatEntity`
+    dort, sonst in den Einstellungen). Gilt dort `smallBusiness`, antwortet der Server 409 mit `smallBusiness: true` und
+    dem Satz zu § 19 Abs. 1 Satz 2 UStG; `waiveSmallBusiness: true` im Rumpf setzt dann `regular`. Der Wächter hängt als
+    zweiter Schritt am `guard` der Mietverhältnisse, nicht in `guardTenancy` (das `tenancyRefusal` als Probelauf ruft).
+    Bestehende Optionen (Backup) bleiben bearbeitbar. Ein Wechsel des Status, der Monate eines Mietverhältnisses mit
+    Umsatzsteuer berührt (`statusChangeTouches` in shared/vat.ts), lehnt `PUT /api/settings` bzw. `PUT /api/properties/:id`
+    (bei `vatStatus` oder `ownVatEntity`) mit 409 und `vatStatusTouches` ab, bis `confirmVatStatus: true` mitkommt.
+    `PUT /api/settings` prüft `vatStatus` (`readLandlordVatSteps`) und Steuernummer/USt-IdNr. (`readTaxIdentifier`, 400).
+    Nach jedem Schreiben eines Mietverhältnisses lädt index.ts die Einstellungen neu (`refreshSettings`). Noch nicht: die
+    Rückfrage beim Rücksprung im Verlauf.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still

@@ -31,6 +31,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   und am Objekt den eigenen Status, an der Kostenposition die enthaltene Umsatzsteuer und das Rechnungsdatum. Ausgestellte
   Rechnungen kommen in ein Archiv, das sich nur ergänzen lässt; Rückgängig, Backup, Vorversion und Umzug holen eine
   Rechnung in der Aufbewahrungsfrist zurück, wie sie ausgestellt wurde. Ohne diese Angaben rechnet alles wie bisher.
+- Umsatzsteuer in den Stammdaten ([#316](https://github.com/speedone/mietfuchs/issues/316)): Im Mietverhältnis einer
+  Einheit der Art Gewerbe fragt Mietfuchs, ob Umsatzsteuer vereinbart ist, ab welchem Monat, ob der Mieter die Räume für
+  Geschäfte mit Vorsteuerabzug nutzt (je Jahr bestätigt), ob die Steuer zur Miete hinzukommt und ab wann sie endet. Wer
+  Umsatzsteuer vereinbart, wird ab diesem Monat als regelbesteuert eingetragen; als Kleinunternehmer fragt Mietfuchs
+  vorher nach (§ 19 Abs. 1 Satz 2 UStG). Ändert sich der Status in Monaten mit Umsatzsteuer, fragt Mietfuchs vor dem
+  Speichern. Die Einstellungen zeigen Status, Steuernummer und USt-IdNr., sobald etwas davon gespeichert ist, und das
+  Cockpit erinnert an die fehlende Bestätigung des laufenden Jahres. An Wohnungen ändert sich nichts.
 - Ausstattung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Neue Seite „Ausstattung & Wartung“ unter
   „Einrichten“. Je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“, jede Wohnung) steht, was
   eingebaut ist: Art (darunter „Bad/Sanitär“, „Küche“, „Feuerstätte/Ofen“), Anzahl, „Eingebaut seit“ (ein Jahr genügt), Hersteller, Modell, Zustand, Eigentum (gekauft, gemietet, vom Mieter eingebaut), Zuständigkeit und bei Heizung,

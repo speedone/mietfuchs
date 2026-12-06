@@ -91,6 +91,7 @@ import {
   readings, rentIncreases, settings, tenancies, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads, damages,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
+import { applyOptionStatus, requirePropertyStatusConfirmed } from './vatStatusGuard.ts'
 import { inputVatProblem, readInputVatByRate, readInputVatCents, readInvoiceDate, readLandlordVatSteps, readPrepaymentInvoiced, readTaxIdentifier, readVatConfirmations, readVatSteps, VatDataError, writeLandlordVatStatus, writePropertyVatStatus, writeTenancyVat } from './vatData.ts'
 import { RENT_DATA_TEXTS, RENT_DUE_TEXTS } from './errors.ts'
 import { aiSlotRows, settingsRow } from './write.ts'
@@ -3182,6 +3183,8 @@ export async function updateProperty(db: Database, id: string, body: unknown): P
   requireUnchanged(`Das Objekt „${current.name}“`, current, merged, body)
   const { id: _id, ...rest } = propertyRow(merged)
   await requireSpreadRest(db, id, current.spreadRestYear ?? null, rest.spreadRestYear ?? null, body)
+  // Umsatzsteuer (#316): Ein Wechsel des Status, der Mietverhältnisse mit Umsatzsteuer berührt, fragt nach.
+  if (has(body, 'vatStatus') || has(body, 'ownVatEntity')) await requirePropertyStatusConfirmed(db, current, merged, raw(body, 'confirmVatStatus') === true)
   await db.update(properties).set(rest).where(eq(properties.id, id))
   if (has(body, 'vatStatus')) await writePropertyVatStatus(db, id, merged.vatStatus ?? [])
   return (await findProperty(db, id)) ?? null
@@ -3561,7 +3564,11 @@ const unitCollection: Collection<Unit> = {
 }
 
 const tenancyCollection: Collection<Tenancy> = {
-  guard: guardTenancy,
+  // Nach dem Wächter der Status zur Option (#316, E6): schreibt im selben Vorgang, nie im Probelauf `tenancyRefusal`.
+  guard: async (db, before, after, body) => {
+    await guardTenancy(db, before, after, body)
+    await applyOptionStatus(db, before, after, body)
+  },
   read: readTenancies,
   empty: emptyTenancy,
   merge: mergeTenancy,

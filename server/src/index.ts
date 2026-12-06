@@ -109,7 +109,8 @@ import { planTaxDocuments, takesUnassignedDocuments } from './taxDocuments.ts'
 import { raiseSerialCounter, serialFloor } from './db/serials.ts'
 import { planArchiveZip, viewOf, type ArchiveView } from './archiveZip.ts'
 import type { ArchiveInput } from '../../shared/archiveTree.ts'
-import { VatDataError } from './db/vatData.ts'
+import { readLandlordVatSteps, readTaxIdentifier, VatDataError } from './db/vatData.ts'
+import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
 import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
 import { DutySettingError, lastDoneOfBody, listDutySettings, recordLastDone, saveDutySetting } from './db/dutySettings.ts'
@@ -618,6 +619,16 @@ app.put('/api/settings', async (req, res) => {
         if (accepted.value === null) delete next.openWith
         else next.openWith = accepted.value
       }
+      // Umsatzsteuer (#316): Status ab Tag, Steuernummer und USt-IdNr. geprüft; ein Wechsel des Status, der
+      // Mietverhältnisse mit Umsatzsteuer berührt, fragt mit Liste nach (`confirmVatStatus`).
+      if (Object.hasOwn(changes, 'vatStatus')) {
+        const vatSteps = readLandlordVatSteps(changes.vatStatus) ?? []
+        await requireSettingsStatusConfirmed(db, stored.vatStatus ?? [], vatSteps, body.confirmVatStatus === true)
+        changes.vatStatus = vatSteps
+      }
+      delete changes.confirmVatStatus
+      if (Object.hasOwn(changes, 'taxNumber')) changes.taxNumber = readTaxIdentifier(changes.taxNumber, 'Die Steuernummer')
+      if (Object.hasOwn(changes, 'vatId')) changes.vatId = readTaxIdentifier(changes.vatId, 'Die USt-IdNr.')
       // `changes` trägt alles, was nicht KI ist. Unbekannte Schlüssel kommen hier zwar noch mit,
       // finden in den Spalten aber keinen Ort mehr und sind nach dem Zurücklesen verschwunden (#60).
       Object.assign(next, changes)
@@ -629,6 +640,7 @@ app.put('/api/settings', async (req, res) => {
     })
   } catch (err) {
     if (err instanceof StaleRecordError) return res.status(409).json({ error: err.message, stale: true, current: err.current })
+    if (err instanceof VatDataError) return res.status(err.status).json({ error: err.message, ...(err.details ?? {}) })
     return res.status(statusOf(err)).json({ error: messageOf(err) })
   }
   await refreshSettings()
@@ -1006,6 +1018,8 @@ for (const coll of COLLECTIONS) {
       const withProperty = ROOTS.includes(coll) ? { ...body, propertyId: await propertyOf(db, req, true) } : body
       return coll === 'readings' ? createReading(db, newId(), withProperty) : createEntity(db, coll, newId(), withProperty)
     }))
+    // Eine Option kann den Status des Vermieters gesetzt haben (#316, E6).
+    if (coll === 'tenancies') await refreshSettings()
   })
   app.put(`/api/${coll}/:id`, async (req, res) => {
     const item = await writeData(async (db) => {
@@ -1019,6 +1033,7 @@ for (const coll of COLLECTIONS) {
       return updateEntity(db, coll, req.params.id, bodyObject(req))
     })
     if (!item) return res.status(404).json({ error: GONE[coll] })
+    if (coll === 'tenancies') await refreshSettings()
     res.json(item)
   })
   app.delete(`/api/${coll}/:id`, async (req, res) => {

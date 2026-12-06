@@ -1,0 +1,78 @@
+// Umsatzsteuer am Mietverhältnis im Formular (#316, Plan S1-4.2): Fragen in der Reihenfolge, Rumpf beim Speichern.
+import { describe, expect, it } from 'vitest'
+import type { Tenancy, TenancyVatStep } from './types'
+import { vatBody, vatFormOf, vatQuestions, VAT_AGREED_OPTIONS, VAT_END_REASON_OPTIONS, VAT_INVOICED_OPTIONS, VAT_ON_TOP_OPTIONS, VAT_USAGE_OPTIONS } from './vatForm'
+
+type VatPart = Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaymentInvoiced'>
+const none: VatPart = {}
+const opted = (from: string, extra: Partial<TenancyVatStep> = {}): TenancyVatStep => ({ from, treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null, ...extra })
+
+describe('vatQuestions', () => {
+  it('fragt an einer Wohnung nichts, wer eine Wohnung vermietet, merkt nichts', () => {
+    expect(vatQuestions(vatFormOf(none, 2026), { unitKind: 'wohnung', issuedAfter: null })).toEqual([])
+    expect(vatQuestions(vatFormOf(none, 2026), { unitKind: null, issuedAfter: null })).toEqual([])
+  })
+  it('fragt an Gewerbe zuerst nur nach der Vereinbarung', () => {
+    expect(vatQuestions(vatFormOf(none, 2026), { unitKind: 'gewerbe', issuedAfter: null })).toEqual(['agreed'])
+  })
+  it('mit Option: Nutzung, Zuschlag, Ende; Frage 11 erst mit Rechnungen nach dem Ende', () => {
+    const f = { ...vatFormOf({ vat: [opted('2026-01')] }, 2026), until: '7.2026' }
+    expect(vatQuestions(f, { unitKind: 'gewerbe', issuedAfter: null })).toEqual(['agreed', 'usage', 'onTop', 'until'])
+    expect(vatQuestions(f, { unitKind: 'gewerbe', issuedAfter: { count: 2, vatCents: 7600 } })).toEqual(['agreed', 'usage', 'onTop', 'until', 'endReason'])
+    expect(vatQuestions({ ...f, endReason: 'withdrawn' }, { unitKind: 'gewerbe', issuedAfter: { count: 1, vatCents: 100 } })).toContain('consentOn')
+  })
+  it('eine gespeicherte Option zeigt die Fragen auch, wenn die Einheit keine Art hat', () => {
+    expect(vatQuestions(vatFormOf({ vat: [opted('2026-01')] }, 2026), { unitKind: null, issuedAfter: null })[0]).toBe('agreed')
+  })
+})
+
+describe('vatFormOf und Auswahlfelder', () => {
+  it('jeder gespeicherte Wert steht in den Optionen seines Felds', () => {
+    const f = vatFormOf({
+      vat: [opted('2026-01', { onTop: 'unknown' }), { ...opted('2027-01'), treatment: 'exempt', onTop: 'no', endReason: 'withdrawn', consentOn: '2027-02-01' }],
+      vatConfirmations: [{ year: 2026, answer: 'yes', areaM2: null, confirmedOn: '2026-01-05' }],
+      prepaymentInvoiced: [{ from: '2026-01', answer: 'unknown' }],
+    }, 2026)
+    expect(VAT_AGREED_OPTIONS.map((o) => o.value)).toContain(f.agreed)
+    expect(VAT_ON_TOP_OPTIONS.map((o) => o.value)).toContain(f.onTop)
+    expect(VAT_USAGE_OPTIONS.map((o) => o.value)).toContain(f.usage)
+    expect(VAT_END_REASON_OPTIONS.map((o) => o.value)).toContain(f.endReason)
+    expect(VAT_INVOICED_OPTIONS.map((o) => o.value)).toContain(f.prepaymentInvoiced)
+    expect(f).toMatchObject({ from: '01.2026', until: '01.2027', usage: 'yes', confirmedOn: '2026-01-05', consentOn: '2027-02-01' })
+  })
+})
+
+describe('vatBody', () => {
+  it('ohne Option und ohne Gespeichertes geht kein Schlüssel mit', () => {
+    expect(vatBody(vatFormOf(none, 2026), '2026-01-01', '2026-12-06')).toEqual({ body: {} })
+  })
+  it('verlangt die Antwort zum Zuschlag und das Datum der Bestätigung', () => {
+    const f = { ...vatFormOf(none, 2026), agreed: 'yes' as const, usage: 'yes' as const }
+    const r = vatBody(f, '2026-01-01', '2026-12-06')
+    expect('problems' in r && r.problems.map((p) => p.field)).toEqual(['vatOnTop', 'vatConfirmedOn'])
+  })
+  it('baut Option, Ende mit Grund und Bestätigung; leerer Monat heißt ab Mietbeginn', () => {
+    const f = { ...vatFormOf(none, 2026), agreed: 'yes' as const, onTop: 'yes' as const, usage: 'no' as const, until: '07.2026', endReason: 'usageLeft' as const }
+    const r = vatBody(f, '2026-03-15', '2026-12-06')
+    if (!('body' in r)) throw new Error('Rumpf fehlt')
+    expect(r.body.vat?.map((s) => [s.from, s.treatment, s.endReason])).toEqual([['2026-03', 'opted', null], ['2026-07', 'exempt', 'usageLeft']])
+    expect(r.body.vatConfirmations).toEqual([{ year: 2026, answer: 'no', areaM2: null, confirmedOn: '2026-12-06' }])
+  })
+  it('Stufen, die das Formular nicht zeigt, gehen unverändert wieder mit', () => {
+    const other = opted('2028-01', { onTop: 'no' })
+    const f = vatFormOf({ vat: [opted('2026-01'), other], vatConfirmations: [{ year: 2025, answer: 'yes', areaM2: null, confirmedOn: '2025-01-02' }] }, 2026)
+    const r = vatBody({ ...f, onTop: 'no' }, '2026-01-01', '2026-12-06')
+    if (!('body' in r)) throw new Error('Rumpf fehlt')
+    expect(r.body.vat).toContainEqual(other)
+    expect(r.body.vatConfirmations).toEqual([{ year: 2025, answer: 'yes', areaM2: null, confirmedOn: '2025-01-02' }])
+  })
+  it('Option entfernt: die Listen werden geleert (null), damit der Server sie löscht', () => {
+    const f = { ...vatFormOf({ vat: [opted('2026-01')] }, 2026), agreed: 'no' as const }
+    expect(vatBody(f, '2026-01-01', '2026-12-06')).toEqual({ body: { vat: null, vatConfirmations: null, prepaymentInvoiced: null } })
+  })
+  it('ein Ende vor dem Beginn ist eine Meldung am Feld', () => {
+    const f = { ...vatFormOf(none, 2026), agreed: 'yes' as const, from: '05.2026', onTop: 'no' as const, until: '03.2026' }
+    const r = vatBody(f, '2026-01-01', '2026-12-06')
+    expect('problems' in r && r.problems[0]?.field).toBe('vatUntil')
+  })
+})

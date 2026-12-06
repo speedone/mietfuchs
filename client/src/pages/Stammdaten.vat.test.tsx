@@ -1,0 +1,107 @@
+// @vitest-environment jsdom
+// Umsatzsteuer am Mietverhältnis in den Stammdaten (#316, Plan S1-4.2): An einer Wohnung erscheint nichts; an Gewerbe
+// zeigt jedes Auswahlfeld den gespeicherten Wert; ein Mietverhältnis ohne Umsatzsteuer schickt keinen Schlüssel dazu;
+// beim Kleinunternehmer fragt die Seite nach und schickt danach `waiveSmallBusiness`.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { Tenancy, Unit } from '../types'
+import { PeriodProvider } from '../period'
+import { PropertyProvider } from '../property'
+import { UIProvider } from '../components/feedback'
+import { VAT_AGREED_LABEL, VAT_ON_TOP_LABEL, vatUsageLabel } from '../vatForm'
+import Stammdaten from './Stammdaten'
+
+vi.setConfig({ testTimeout: 30000 })
+const SLOW = { timeout: 8000 }
+
+const FLAT: Unit = { id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 60, participates: true, kind: 'wohnung' }
+const SHOP: Unit = { id: 'u2', propertyId: 'objekt-1', name: 'Laden', areaM2: 80, participates: true, kind: 'gewerbe' }
+const base = (id: string, unitId: string): Tenancy => ({
+  id, unitId, tenantName: `Mieter ${id}`, persons: 1, personHistory: [{ from: '2026-01-01', persons: 1 }], start: '2026-01-01', end: null,
+  prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2026-01', monthlyCents: 50000 }],
+})
+const YEAR = new Date().getFullYear()
+const OPTED: Tenancy = {
+  ...base('t2', 'u2'),
+  vat: [{ from: '2026-01', treatment: 'opted', onTop: 'unknown', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }],
+  vatConfirmations: [{ year: YEAR, answer: 'no', areaM2: null, confirmedOn: `${YEAR}-01-10` }],
+}
+
+let sent: { url: string; method: string; body: Record<string, unknown> }[] = []
+let refuseOnce = false
+
+beforeEach(() => {
+  sent = []
+  refuseOnce = false
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const path = url.split('?')[0] ?? url
+    const method = init?.method ?? 'GET'
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+    if (method !== 'GET') {
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+      sent.push({ url: path, method, body })
+      if (refuseOnce && body.waiveSmallBusiness !== true) return json({ error: 'Am 01.01.2026 sind Sie in den Einstellungen Kleinunternehmer. Mit einer Option sind Sie kein Kleinunternehmer (§ 19 Abs. 1 Satz 2 UStG).', smallBusiness: true }, 409)
+      return json({ ok: true })
+    }
+    if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'A', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }])
+    return json([])
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+function page(tenancies: Tenancy[]) {
+  render(
+    <PeriodProvider>
+      <PropertyProvider>
+        <UIProvider>
+          <Stammdaten units={[FLAT, SHOP]} tenancies={tenancies} settings={null} reload={async () => {}} />
+        </UIProvider>
+      </PropertyProvider>
+    </PeriodProvider>,
+  )
+}
+
+async function openForm(name: string) {
+  const buttons = await screen.findAllByRole('button', { name: 'Mietverhältnis bearbeiten' }, SLOW)
+  const row = buttons.find((b) => b.closest('tr')?.textContent?.includes(name)) ?? buttons[0]
+  fireEvent.click(row ?? document.body)
+  return screen.findByRole('dialog', undefined, SLOW)
+}
+
+test('an einer Wohnung keine Frage zur Umsatzsteuer, und kein Schlüssel im Rumpf', async () => {
+  page([base('t1', 'u1')])
+  const form = await openForm('Mieter t1')
+  expect(within(form).queryByText(VAT_AGREED_LABEL)).toBeNull()
+  fireEvent.click(within(form).getByRole('button', { name: /^Speichern$/ }))
+  await vi.waitFor(() => expect(sent.length).toBe(1), SLOW)
+  const body = sent[0]?.body ?? {}
+  expect('vat' in body || 'vatConfirmations' in body || 'prepaymentInvoiced' in body).toBe(false)
+})
+
+test('an Gewerbe zeigt jedes Auswahlfeld den gespeicherten Wert', async () => {
+  page([OPTED])
+  const form = await openForm('Mieter t2')
+  const select = (label: string) => within(form).getByLabelText(label) as HTMLSelectElement
+  expect(select(VAT_AGREED_LABEL).value).toBe('yes')
+  expect(select(VAT_ON_TOP_LABEL).value).toBe('unknown')
+  expect(select(vatUsageLabel(YEAR)).value).toBe('no')
+  for (const s of within(form).getAllByRole('combobox') as HTMLSelectElement[]) {
+    expect([...s.options].some((o) => o.value === s.value), `Auswahl ${s.id}`).toBe(true)
+  }
+})
+
+test('Kleinunternehmer: die Seite fragt nach und schickt den Verzicht mit', async () => {
+  refuseOnce = true
+  page([OPTED])
+  const form = await openForm('Mieter t2')
+  fireEvent.click(within(form).getByRole('button', { name: /^Speichern$/ }))
+  const question = await screen.findByRole('alertdialog', undefined, SLOW)
+  expect(question.textContent).toMatch(/§ 19 Abs\. 1 Satz 2 UStG/)
+  fireEvent.click(within(question).getByRole('button', { name: 'Ja, verzichtet' }))
+  await vi.waitFor(() => expect(sent.some((x) => x.body.waiveSmallBusiness === true)).toBe(true), SLOW)
+  expect(sent[0]?.body.vat).toEqual(OPTED.vat)
+})

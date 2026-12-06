@@ -818,7 +818,8 @@ async function readWholeStock(db: Executor): Promise<Stock> {
 export async function readSettings(db: Executor): Promise<MigratedSettings> {
   const rows = await db.select().from(settings).orderBy(INSERTION_ORDER)
   const row = rows[0]
-  if (!row) return migrateAi({ ...DEFAULT_SETTINGS })
+  // Der Status zur Umsatzsteuer (#316) steht in eigener Tabelle; eine Option schreibt ihn auch ohne Zeile der Einstellungen (E6).
+  if (!row) return migrateAi({ ...DEFAULT_SETTINGS, ...await landlordVatStatusPart(db) })
   const slotRows = await db.select().from(aiSlots).orderBy(INSERTION_ORDER)
   const slotOf = (name: 'text' | 'images'): AiSlot | null => {
     const found = slotRows.find((s) => s.slot === name)

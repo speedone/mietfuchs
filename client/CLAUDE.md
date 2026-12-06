@@ -1116,6 +1116,16 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   (zweiter Wächter dort). Unterkomponenten ohne Prop nehmen `useOptionalProperty()`. Ausgenommen ist
   nur, was über alle Objekte arbeitet (Ordner der Belege, „Beleg zuordnen“, „Betrag prüfen“), und fuelCredit.ts, das nur
   die Adresse baut (FuelCard hängt das Objekt an). Wächter mit Ausnahmeliste in pages/objektBeimAendern.test.tsx.
+- **Umsatzsteuer in den Stammdaten** (#316, S1-4.2, [VatTenancyFields.tsx](src/components/VatTenancyFields.tsx), Logik in
+  [vatForm.ts](src/vatForm.ts), Karte [VatSettingsCard.tsx](src/components/VatSettingsCard.tsx) mit
+  [vatSettingsForm.ts](src/vatSettingsForm.ts)): Die Fragen stehen nur an einer Einheit der Art Gewerbe oder bei einer
+  gespeicherten Option (`vatQuestions`), in der Reihenfolge der Spezifikation; ohne Option schickt `vatBody` keinen
+  Schlüssel. Stufen und Bestätigungen, die das Formular nicht zeigt, gehen unverändert mit (`keep`). Ein 409 mit
+  `smallBusiness` fragt „Auf die Kleinunternehmerregelung verzichtet?“ und schickt `waiveSmallBusiness`. Die Karte
+  „Umsatzsteuer“ der Einstellungen erscheint erst mit gespeichertem Status oder Nummer (`showsVatSettings`), schickt nur
+  Geändertes mit `seenPart(VAT_SETTINGS_KEYS)` und fragt bei `vatStatusTouches` nach (`confirmVatStatus`). Cockpit:
+  `vatOptionUnconfirmed` (Hilfe, zählt nie). Felder am Objekt (`ownVatEntity`, eigener Status) folgen. Tests:
+  vatForm.test.ts, vatSettingsForm.test.ts, pages/Stammdaten.vat.test.tsx, Brückentest in formBodies.server.test.ts.
 - **Die Einstellungen schicken nur die Schlüssel ihrer Karte mit** ([settingsSeen.ts](src/settingsSeen.ts)): „Vermieter &
   Zahlung“, die Druckeinstellungen der Seite Abrechnung und die KI-Belegauswertung (ohne `consent`) hängen
   `ifUnchanged(seenPart(…))` an `PUT /api/settings`. **Gesehen ist, was der Server geliefert hat, nicht was das Formular

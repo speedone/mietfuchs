@@ -88,9 +88,9 @@ test('Datenmodell: Schnappschuss löst die Staffeln auf (Juni steuerfrei, Juli m
   const s = await startServer()
   try {
     const { tenancy } = await shop(s, [option('2026-07')])
-    await inDatabase(s, (db) => db.insert(vatStatus).values({ from: '2026-01-01', status: 'regular' }))
+    // Die Option schreibt den Status selbst (E6, S1-4.2).
     const stock = await storedDb(s)
-    assert.deepEqual(stock.landlordVatStatus, [{ from: '2026-01-01', status: 'regular' }])
+    assert.deepEqual(stock.landlordVatStatus, [{ from: '2026-07-01', status: 'regular' }])
     const period = periodOfKey(CALENDAR_RULES, periodKey('2026-01')) ?? assert.fail('kein Zeitraum 2026')
     const snap = snapshotFor(stock, 'objekt-1', period)
     const t = snap.tenancies.find((x) => x.id === tenancy.id) ?? assert.fail('Mietverhältnis fehlt im Schnappschuss')
@@ -109,9 +109,14 @@ test('Datenmodell: Objekt mit eigenem Status schreibt den Status am Objekt, der 
   const s = await startServer()
   try {
     const { tenancy } = await shop(s, [option('2026-01')])
-    await inDatabase(s, (db) => db.insert(vatStatus).values({ from: '2026-01-01', status: 'smallBusiness' }))
+    // Die Option hat in den Einstellungen regelbesteuert gesetzt (E6); hier gilt dort Kleinunternehmer.
+    await inDatabase(s, async (db) => {
+      await db.delete(vatStatus)
+      await db.insert(vatStatus).values({ from: '2026-01-01', status: 'smallBusiness' })
+    })
+    // Der Wechsel berührt das Mietverhältnis mit Option: bestätigt (S1-4.2).
     const saved = await s.api<Property>('/api/properties/objekt-1', {
-      method: 'PUT', body: JSON.stringify({ ownVatEntity: true, vatStatus: [{ from: '2026-01-01', status: 'regular' }], taxNumber: ' 21/815/08150 ' }),
+      method: 'PUT', body: JSON.stringify({ ownVatEntity: true, vatStatus: [{ from: '2026-01-01', status: 'regular' }], taxNumber: ' 21/815/08150 ', confirmVatStatus: true }),
     })
     assert.equal(saved.ownVatEntity, true)
     assert.deepEqual(saved.vatStatus, [{ from: '2026-01-01', status: 'regular' }])

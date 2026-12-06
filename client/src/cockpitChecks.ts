@@ -1,5 +1,5 @@
 // Prüfungen des Cockpits, ohne DOM prüfbar (cockpitChecks.test.ts).
-import type { CostItem, MeterType, Notice, PropertyKind, SettlementClaims, Unit } from './types'
+import type { CostItem, MeterType, Notice, PropertyKind, SettlementClaims, Tenancy, Unit } from './types'
 import { selfUsedWithin } from '../../shared/unitUsage.ts'
 import { isNotAllocable } from './types'
 import { fmtDate, fmtEuro } from './api'
@@ -330,4 +330,27 @@ export function openClaimsOf(
     ...(c.laterPrepaymentCents ? { laterCents: c.laterPrepaymentCents } : {}),
     ...(c.rentArrearsOffsetCents ? { offsetCents: c.rentArrearsOffsetCents } : {}),
   }))
+}
+
+// Umsatzsteuer (#316, Plan S1-4.2, `vat.option-unconfirmed`): Eine Option gilt nur, solange der Mieter die Räume für
+// Umsätze nutzt, die den Vorsteuerabzug nicht ausschließen (§ 9 Abs. 2 UStG). Fehlt für das laufende Jahr die
+// Bestätigung, nennt das Cockpit die Mietverhältnisse; eine Hilfe, die nie zum Fortschritt zählt.
+export const VAT_UNCONFIRMED_CHECK = 'Umsatzsteuer: Nutzung bestätigt'
+export function vatOptionUnconfirmed(
+  tenancies: readonly Pick<Tenancy, 'id' | 'tenantName' | 'end' | 'vat' | 'vatConfirmations'>[], today: string,
+): { level: 'gelb'; hint: true; cta: string; detail: string; tenancyIds: string[] } | null {
+  const month = today.slice(0, 7)
+  const year = Number(today.slice(0, 4))
+  const open = tenancies.filter((t) => {
+    if (t.end != null && t.end < today) return false
+    const current = [...(t.vat ?? [])].filter((s) => s.from <= month).sort((a, b) => (a.from < b.from ? 1 : -1))[0]
+    if (current?.treatment !== 'opted') return false
+    return !(t.vatConfirmations ?? []).some((c) => c.year === year && c.answer === 'yes')
+  })
+  if (open.length === 0) return null
+  const names = andList(open.map((t) => `„${t.tenantName}“`))
+  return {
+    level: 'gelb', hint: true, cta: 'Nutzung bestätigen', tenancyIds: open.map((t) => t.id),
+    detail: `Für ${year} fehlt die Bestätigung, dass ${open.length === 1 ? 'der Mieter' : 'die Mieter'} ${names} die Räume nur für Geschäfte mit Vorsteuerabzug ${open.length === 1 ? 'nutzt' : 'nutzen'} (§ 9 Abs. 2 UStG). Ohne sie bleibt die Umsatzsteuer stehen, wie vereinbart; tragen Sie die Bestätigung im Mietverhältnis ein.`,
+  }
 }

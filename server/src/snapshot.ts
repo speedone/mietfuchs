@@ -17,11 +17,10 @@
 // geschnitten und nicht neu erfunden: Was dort dazukommt, kommt hier nur an, wenn es jemand
 // bewusst aufnimmt.
 
-import type { BillingPeriod, Co2Refund, Co2Statement, CostItem, DegreeDayValue, Equipment, FrozenFuelCarry, FuelDelivery, HeatingEnergy, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MonthlyInfoRow, OperatingPowerCredit, OperatingPowerDeduction, Payment, PeriodKey, PeriodRules, Property, Reading, StockValue, Tenancy, Unit, LandlordVatStatus, LandlordVatStep, MonthVat } from '../../shared/types.ts'
-import { vatTreatmentAt } from '../../shared/vat.ts'
+import type { BillingPeriod, Co2Refund, Co2Statement, CostItem, DegreeDayValue, Equipment, FrozenFuelCarry, FuelDelivery, HeatingEnergy, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MonthlyInfoRow, OperatingPowerCredit, OperatingPowerDeduction, Payment, PeriodKey, PeriodRules, Property, Reading, StockValue, Tenancy, Unit, LandlordVatStep, MonthVat } from '../../shared/types.ts'
+import { landlordStatusAt, vatTreatmentAt } from '../../shared/vat.ts'
 import { kindAt } from '../../shared/unitKind.ts'
 import { monthsBetween } from '../../shared/monthlyInfo.ts'
-import { compareText } from '../../shared/apportion.ts'
 import { calendarPeriod, calendarYearPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, previousPeriod, rulesOf, settlementDeadline, startYearOf } from '../../shared/period.ts'
 import { hasOwnRhythm, heatingPeriodsEndingIn, lineRoot, plantRules, sameFuelLine, settledSeparately, settlementKeyOf, type PlantWay } from '../../shared/heatingPeriod.ts'
 import { isStockEnergy } from '../../shared/fuelStock.ts'
@@ -1113,15 +1112,8 @@ export function requireTenancyStarts(tenancies: readonly Pick<Tenancy, 'tenantNa
   }
 }
 
-// Der Status des Vermieters an einem Tag: die Stufe mit dem spätesten Beginn bis dahin, ohne Stufe `none`.
-export function landlordStatusAt(steps: readonly LandlordVatStep[] | undefined, day: string): LandlordVatStatus {
-  let status: LandlordVatStatus = 'none'
-  for (const s of [...(steps ?? [])].sort((a, b) => compareText(a.from, b.from))) {
-    if (s.from > day) break
-    status = s.status
-  }
-  return status
-}
+// Der Status des Vermieters an einem Tag steht in shared/vat.ts, weil der Server ihn auch beim Speichern fragt (E6).
+export { landlordStatusAt } from '../../shared/vat.ts'
 
 // Die Behandlung je Monat (#316, S1-4) für jedes Mietverhältnis mit Steuerstaffel. Ohne Staffel bleibt das
 // Mietverhältnis, wie es war (kein Feld, die Golden-Stände bleiben). Art der Einheit und Status gelten am Ersten des
