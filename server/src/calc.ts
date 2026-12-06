@@ -76,6 +76,7 @@ import { gmodgHeating43 } from '../../shared/law/gmodg.ts'
 import { compareText, largestRemainder } from './apportion.ts'
 import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDays, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
 import { monthWeights, roundHalfAway as roundVat, splitCharge, vatInPaid } from '../../shared/vat.ts'
+import { amountsBasisAt } from '../../shared/vatConvert.ts'
 import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
 import { allocateRentPayments, ledgerStartOf, ledgerTenancy, monthCoverage, recordingStart, openingBalance, type AllocationSlice, type MonthCoverage } from './rentAllocation.ts'
@@ -12098,6 +12099,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const vatTenancy = scope === 'all' ? partTenancies.find((x) => x.id === st.tenancyId) : undefined
     if (vatTenancy && (vatTenancy.vatMonths?.length ?? 0) > 0) st.charge = statementCharge(st, vatTenancy)
     st.balanceCents = st.prepaymentCents - (st.charge?.costsCents ?? st.totalShareCents) // >0 Guthaben, <0 Nachzahlung
+    // Stelle 13 (Spezifikation 5.8 Nr. 3): Der Vorschlag steht in der Art der Staffel im Monat nach dem Zeitraum. Führt sie
+    // die Beträge netto (bestätigter Umstieg, „zuzüglich Umsatzsteuer“), zählt je Zeile der Anteil ohne die enthaltene
+    // Steuer; die Umsatzsteuer kommt auf den neuen Betrag hinzu wie auf jeden der Staffel. Sonst brutto wie bisher.
+    if (st.charge && vatTenancy) st.prepaymentBasis = amountsBasisAt(vatTenancy.vat, nextMonth)
+    const netBasis = st.prepaymentBasis === 'net'
+    const amountOf = (row: SettlementRow): number => (netBasis ? row.shareCents - (row.inputVatCents ?? 0) : row.shareCents)
     const basisDays = costDays.get(st.tenancyId) ?? st.days
     const daysOf = (row: SettlementRow): number => (basisDays !== st.days && wholeTime(row) ? st.days : basisDays)
     // Eine Abrechnung nur mit Heizkosten hat keine künftige Vorauszahlung (3.7: „heatingOnly ergibt
@@ -12141,22 +12148,23 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         : (shortBasis.factors.get(row.costItemId) ?? 0))
       // Ohne Widerspruch zur Nutzung wie bisher über die Summe; sonst je Zeile mit ihren Tagen (S-1).
       const yearly = basisDays === st.days
-        ? (st.rows.reduce((a, row) => a + (laterSeparate(row) ? 0 : row.shareCents * factorOf(row)), 0) * diy) / basisDays
-        : st.rows.reduce((a, row) => a + (laterSeparate(row) ? 0 : (row.shareCents * factorOf(row) * diy) / daysOf(row)), 0)
+        ? (st.rows.reduce((a, row) => a + (laterSeparate(row) ? 0 : amountOf(row) * factorOf(row)), 0) * diy) / basisDays
+        : st.rows.reduce((a, row) => a + (laterSeparate(row) ? 0 : (amountOf(row) * factorOf(row) * diy) / daysOf(row)), 0)
       st.suggestedMonthlyCents = Math.max(0, Math.round(yearly / 12 / 100) * 100)
-      heatingPart(st, st.rows.reduce((a, row) => a + (laterSeparate(row) || !heatingRow(row, st.secondPrepaymentCoversWater === true) ? 0 : (row.shareCents * factorOf(row) * diy) / daysOf(row)), 0))
+      heatingPart(st, st.rows.reduce((a, row) => a + (laterSeparate(row) || !heatingRow(row, st.secondPrepaymentCoversWater === true) ? 0 : (amountOf(row) * factorOf(row) * diy) / daysOf(row)), 0))
       st.suggestionScaling = scalingOf(st.rows.filter((row) => !laterSeparate(row) && row.shareCents !== 0)
         .map((row) => (factorOf(row) * diy) / (basisDays === st.days ? basisDays : daysOf(row))))
     } else {
       // Nie negativ: Überwiegen Gutschriften, gibt es keine Vorauszahlung unter 0 (Integrationsdurchsicht).
       // Ohne CO₂-Erstattung: Sie fällt nicht wieder an (Heizung PR 19, `recurringShareCents`).
-      const later = st.rows.reduce((a, row) => a + (laterSeparate(row) ? row.shareCents : 0), 0)
+      const later = st.rows.reduce((a, row) => a + (laterSeparate(row) ? amountOf(row) : 0), 0)
+      const recurring = netBasis ? st.rows.reduce((a, row) => a + (row.kind === 'co2Refund' ? 0 : amountOf(row)), 0) : recurringShareCents(st)
       // Ohne Widerspruch zur Nutzung wie bisher über die Summe; sonst je Zeile mit ihren Tagen (S-1).
       const yearly = basisDays === st.days
-        ? ((recurringShareCents(st) - later) * diy) / basisDays
-        : st.rows.reduce((a, row) => a + (laterSeparate(row) || row.kind === 'co2Refund' ? 0 : (row.shareCents * diy) / daysOf(row)), 0)
+        ? ((recurring - later) * diy) / basisDays
+        : st.rows.reduce((a, row) => a + (laterSeparate(row) || row.kind === 'co2Refund' ? 0 : (amountOf(row) * diy) / daysOf(row)), 0)
       st.suggestedMonthlyCents = Math.max(0, Math.round(yearly / 12 / 100) * 100)
-      heatingPart(st, st.rows.reduce((a, row) => a + (laterSeparate(row) || row.kind === 'co2Refund' || !heatingRow(row, st.secondPrepaymentCoversWater === true) ? 0 : (row.shareCents * diy) / daysOf(row)), 0))
+      heatingPart(st, st.rows.reduce((a, row) => a + (laterSeparate(row) || row.kind === 'co2Refund' || !heatingRow(row, st.secondPrepaymentCoversWater === true) ? 0 : (amountOf(row) * diy) / daysOf(row)), 0))
       st.suggestionScaling = scalingOf(st.rows.filter((row) => !laterSeparate(row) && row.kind !== 'co2Refund' && row.shareCents !== 0)
         .map((row) => diy / (basisDays === st.days ? basisDays : daysOf(row))))
     }

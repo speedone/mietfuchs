@@ -1661,6 +1661,10 @@ export type Statement = {
   prepaymentCents: number
   prepaymentOverridden: boolean
   suggestedMonthlyCents: number
+  // Umsatzsteuer (#316, Stelle 13, Spezifikation 5.8 Nr. 3): In welcher Art die Staffel der Vorauszahlung im Monat nach dem
+  // Zeitraum steht (`amountsBasisAt`), und damit `suggestedMonthlyCents`: `'net'` nach bestätigtem Umstieg auf netto
+  // („zuzüglich Umsatzsteuer“), sonst `'gross'`. Nur bei einem Mieter mit `charge`; ohne Steuerstaffel fehlt das Feld.
+  prepaymentBasis?: 'net' | 'gross'
   // #704: der Teil von `suggestedMonthlyCents` für Heizung und Warmwasser, nur in einer Gesamtabrechnung, deren Vorschlag
   // die Heizung enthält, und nur bei einem Mietverhältnis mit eigener Heizstaffel (aufgeteilte Vorauszahlung). Aus denselben
   // Zeilen und derselben Hochrechnung wie der Vorschlag, auf volle Euro, nie über ihm; der Rest gilt den übrigen Nebenkosten.
@@ -2128,7 +2132,9 @@ export type StatementLetter = {
   // `beforeCents` und `heatingBeforeCents` (#773): die monatliche Vorauszahlung (und ihr Teil für Heizung und Warmwasser) im
   // Monat vor `from`, also was der Mieter zuletzt zahlt; nur bei einer angekündigten Anpassung, mit dem Abschluss
   // eingefroren. Ein früher abgeschlossenes Anschreiben trägt sie nicht.
-  adjustment: { mode: LetterAdjustmentMode; newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean; beforeCents?: number | null; heatingBeforeCents?: number | null }
+  // `basis` (#316, Stelle 13): netto oder brutto wie die Staffel (`Statement.prepaymentBasis`); nur bei einem Mieter mit
+  // Umsatzsteuer, sonst fehlt es (brutto wie bisher).
+  adjustment: { mode: LetterAdjustmentMode; newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean; beforeCents?: number | null; heatingBeforeCents?: number | null; basis?: 'net' | 'gross' }
   values: Record<LetterField, string>
   // Absender, Rücksendeangabe und Anschrift, wie gedruckt; mit dem Abschluss eingefroren (Durchsicht S2).
   // Optional, weil Abschlüsse aus der ersten Fassung von #415 sie nicht kennen.

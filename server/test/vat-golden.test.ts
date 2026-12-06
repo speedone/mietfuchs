@@ -217,3 +217,60 @@ test('E22: Dezember nicht gezahlt, abgesetzt nur das Vereinnahmte', () => {
   assert.equal(invoicePayableCents(c), 273700 - 261800)
   assert.deepEqual(chargeInvariantProblems({ ...statementOf(s, 't-laden'), charge: c }), [])
 })
+
+test('Fall C4 netto: Wasser nach Zählern 50/30/20, Laden 267,50, darin 17,50, netto 250,00', () => {
+  const wasser: SnapshotCostItem = { id: 'wasser', period: calendarPeriod(VAT_CASE_YEAR), category: 'Wasser/Abwasser', description: 'wasser', amountCents: 53500, key: 'meter', meterType: 'kaltwasser', inputVatCents: 3500 }
+  const base = caseCOption()
+  const meter = (id: string, unitId: string) => ({ id, name: id, unitId, type: 'kaltwasser' as const, unit: 'm³' })
+  const read = (meterId: string, date: string, value: number) => ({ meterId, date, value })
+  const s = computeSettlement(snapshotOf({
+    ...base,
+    costItems: base.costItems.map((c) => (c.id === 'wasser' ? wasser : c)),
+    meters: [meter('kl', 'laden'), meter('k1', 'w1'), meter('k2', 'w2')],
+    readings: [read('kl', '2024-12-31', 0), read('kl', '2025-12-31', 50), read('k1', '2024-12-31', 0), read('k1', '2025-12-31', 30), read('k2', '2024-12-31', 0), read('k2', '2025-12-31', 20)],
+  }, VAT_CASE_YEAR))
+  const row = statementOf(s, 't-laden').rows.find((r) => r.costItemId === 'wasser') ?? assert.fail('Zeile fehlt')
+  assert.equal(row.shareCents, 26750)
+  assert.equal(row.inputVatCents, 1750)
+  assert.equal(row.shareCents - (row.inputVatCents ?? 0), 25000)
+})
+
+// Stelle 13 (Spezifikation 5.8 Nr. 3): Der Vorschlag der neuen Vorauszahlung steht in der Art der Staffel.
+const letterSource = (s: ReturnType<typeof settle>, src: ReturnType<typeof caseCOption>) => lettersOf(s, {
+  settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 }, property: null,
+  tenancies: src.tenancies.map((t) => ({ id: t.id, end: t.end, prepayments: t.prepayments, correspondenceAddress: '' })),
+  installation: {}, propertyTexts: {}, own: {}, asOf: '2026-03-01',
+})
+
+test('Stelle 13: Vorschlag Laden C1 netto (2.300,00 / 12 auf volle Euro), Anschreiben mit basis net', () => {
+  const src = caseCOption()
+  const s = computeSettlement(snapshotOf(src, VAT_CASE_YEAR))
+  const st = statementOf(s, 't-laden')
+  assert.equal(st.suggestedMonthlyCents, 19200)
+  assert.equal(st.prepaymentBasis, 'net')
+  const letter = letterSource(s, src)['t-laden'] ?? assert.fail('kein Anschreiben')
+  assert.equal(letter.adjustment.newCents, 19200)
+  assert.equal(letter.adjustment.basis, 'net')
+})
+
+test('Stelle 13: Zuschlag nicht vereinbart (Staffel brutto): Vorschlag brutto wie heute, basis gross', () => {
+  const src = caseCOption({ vat: optedFrom('2020-01', { onTop: 'no', amountsBasis: 'gross' }) })
+  const s = computeSettlement(snapshotOf(src, VAT_CASE_YEAR))
+  const st = statementOf(s, 't-laden')
+  assert.equal(st.suggestedMonthlyCents, 20900)
+  assert.equal(st.prepaymentBasis, 'gross')
+  assert.equal(letterSource(s, src)['t-laden']?.adjustment.basis, 'gross')
+})
+
+test('Stelle 13: Wohnung W1: Vorschlag und Anschreiben wie ohne Umsatzsteuer im Objekt', () => {
+  const src = caseCOption()
+  const s = computeSettlement(snapshotOf(src, VAT_CASE_YEAR))
+  const d = settle()
+  const w1 = statementOf(s, 't-w1')
+  assert.equal(w1.suggestedMonthlyCents, statementOf(d, 't-w1').suggestedMonthlyCents)
+  assert.equal(w1.suggestedMonthlyCents, 15400)
+  assert.equal(w1.prepaymentBasis, undefined)
+  const dSrc = caseC({ option: false })
+  assert.deepEqual(letterSource(s, src)['t-w1']?.adjustment, letterSource(d, { ...dSrc, tenancies: dSrc.tenancies })['t-w1']?.adjustment)
+  assert.equal(letterSource(s, src)['t-w1']?.adjustment.basis, undefined)
+})

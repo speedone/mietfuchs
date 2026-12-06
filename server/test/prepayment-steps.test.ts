@@ -2,7 +2,12 @@
 // gesperrte Fälle und die neue Staffel.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type StepInput } from '../src/prepaymentSteps.ts'
+import { frozenStepLetters, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type StepInput } from '../src/prepaymentSteps.ts'
+import { computeSettlement } from '../src/calc.ts'
+import { snapshotOf } from '../src/snapshot.ts'
+import { lettersOf } from '../../shared/letter.ts'
+import { amountsBasisAt } from '../../shared/vatConvert.ts'
+import { caseCOption, VAT_CASE_YEAR } from '../testing/vatCases.ts'
 
 const tenancy = { id: 't1', end: null, prepayments: [{ from: '2024-01', monthlyCents: 4000 }] }
 const input = (over: Partial<StepInput> = {}): StepInput => ({
@@ -195,4 +200,22 @@ test('#762 K2: Wiederholung nur, wenn die frühere Ankündigung vor dem Monat ve
   const late = one({ ...later, announced: { t1: [{ from: '2026-05', cents: 5000, heatingCents: null, sentAt: '2026-06-15' }] } })
   assert.doesNotMatch(late.notes.join(' '), /wiederholt/)
   assert.match(late.notes.join(' '), /VIII ZR 271\/10/)
+})
+
+test('#316 Stelle 13: Laden C1 mit Umsatzsteuer: die Übernahme schreibt die netto-Stufe aus dem Anschreiben', () => {
+  const src = caseCOption()
+  const s = computeSettlement(snapshotOf(src, VAT_CASE_YEAR))
+  const letters = lettersOf(s, {
+    settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 }, property: null,
+    tenancies: src.tenancies.map((t) => ({ id: t.id, end: t.end, prepayments: t.prepayments, correspondenceAddress: '' })),
+    installation: {}, propertyTexts: {}, own: {}, asOf: '2026-03-01',
+  })
+  const shop = frozenStepLetters({ statements: s.statements, letters }).find((l) => l.tenancyId === 't-laden') ?? assert.fail('kein Schreiben')
+  assert.deepEqual([shop.cents, shop.from], [19200, '2026-05'])
+  const laden = src.tenancies.find((t) => t.id === 't-laden') ?? assert.fail('kein Laden')
+  const tenancies = [{ id: laden.id, end: laden.end, prepayments: laden.prepayments }]
+  const plan = planPrepaymentSteps(input({ letters: [shop], tenancies }))
+  assert.equal(plan.items[0]?.state, 'pending')
+  assert.deepEqual(stepWrites(plan, tenancies, ['t-laden']), [{ tenancyId: 't-laden', schedule: 'prepayments', entries: [{ from: '2020-01', monthlyCents: 20000 }, { from: '2026-05', monthlyCents: 19200 }] }])
+  assert.equal(amountsBasisAt(laden.vat, '2026-05'), 'net', 'die Staffel führt den Monat netto')
 })
