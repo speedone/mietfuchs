@@ -726,7 +726,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                     // Nicht mehr einzeln einforderbar (E5): gedämpft gekennzeichnet; der Status bleibt, was die Zahlungen sagen.
                     const via = (mo.notDemandableCents ?? 0) > 0 ? 'Vorauszahlung: über die Abrechnung' : null
                     const dueText = monthDueText(mo)
-                    const extra = [parts, later, via, dueText].filter((x) => x !== null).join(' · ')
+                    // Umsatzsteuer (#316, S1-5): nur bei einem Mietverhältnis mit Steuerstaffel und Steuer im Monat.
+                    const vatText = (mo.sollVatCents ?? 0) !== 0 ? `davon USt ${fmtEuro(mo.sollVatCents ?? 0)}` : null
+                    const extra = [vatText, parts, later, via, dueText].filter((x) => x !== null).join(' · ')
                     const detail = mo.sollCents === 0 ? 'kein Mietverhältnis' : notRecorded ? `Soll ${fmtEuro(mo.sollCents)} · nicht erfasst` : `Soll ${fmtEuro(mo.sollCents)}${partial ? ` (${partial})` : ''} · gezahlt ${fmtEuro(mo.paidCents)}${mo.status === 'notDue' ? ' · zählt noch nicht als Rückstand' : ''}${extra ? ` · ${extra}` : ''}`
                     const content = (
                       <>
@@ -797,10 +799,22 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                       <td><strong>Soll {year} (brutto)</strong></td>
                       <td className="num"><strong>{fmtEuro(r.sollYearCents)}</strong></td>
                     </tr>
+                    {r.sollVatCents !== undefined && (
+                      <tr>
+                        <td>davon Umsatzsteuer im Soll</td>
+                        <td className="num">{fmtEuro(r.sollVatCents)}</td>
+                      </tr>
+                    )}
                     <tr>
                       <td>Miete eingegangen</td>
                       <td className="num">{fmtEuro(r.paidYearCents)}</td>
                     </tr>
+                    {r.paidVatCents !== undefined && (
+                      <tr>
+                        <td>davon Umsatzsteuer im Gezahlten</td>
+                        <td className="num">{fmtEuro(r.paidVatCents)}</td>
+                      </tr>
+                    )}
                     {hasSettlementPayments(payments, year, r.tenancyId) && (
                       <tr>
                         <td>Abrechnung (Nachzahlung/Guthaben), gesondert</td>

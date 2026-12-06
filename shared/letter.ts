@@ -707,8 +707,10 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
     // Nur bei einer angekündigten Anpassung; sie friert mit dem Abschluss ein.
     const newCents = built.adjustment.newCents
     const shown = newCents === null || built.adjustment.from == null ? null : prepaymentBeforeFrom(st, tenancy, separate, from, { cents: newCents, heatingCents: built.adjustment.heatingCents ?? null })
-    const withBefore = shown === null ? built
+    const dated = shown === null ? built
       : { ...built, adjustment: { ...built.adjustment, beforeCents: shown.cents, ...(built.adjustment.heatingCents == null ? {} : { heatingBeforeCents: shown.heatingCents }) } }
+    // #316 (Stelle 13): netto oder brutto wie die Staffel, nur bei einem Mieter mit Umsatzsteuer.
+    const withBefore = st.prepaymentBasis === undefined ? dated : { ...dated, adjustment: { ...dated.adjustment, basis: st.prepaymentBasis } }
     const area = src.units?.find((u) => u.id === st.unitId)?.areaM2 ?? 0
     const labor35a: NonNullable<StatementLetter['labor35a']> = {}
     for (const r of st.rows) {
