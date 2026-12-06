@@ -18,7 +18,7 @@ import path from 'node:path'
 import { and, eq, isNotNull } from 'drizzle-orm'
 import type { Executor } from './db/client.ts'
 import { documents, issuedInvoices, properties, tenancies } from './db/schema.ts'
-import { appendIssuedInvoice, readIssuedInvoices } from './db/issuedInvoices.ts'
+import { appendIssuedInvoice, readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.ts'
 import { nextSerial } from './db/serials.ts'
 import { documentFileName, documentsDir } from './documents.ts'
 import { reachable, retentionLock } from './retention.ts'
@@ -485,21 +485,39 @@ export const modelFingerprint = (json: string): string => createHash('sha256').u
 // Die Nummer der Rechnung im Zeitraum: Kalenderjahr als Jahreszahl, sonst der Schlüssel des Zeitraums.
 export const invoicePeriodPart = (periodKey: string, calendar: boolean): string => (calendar ? periodKey.slice(0, 4) : periodKey)
 
-// Kurzzeichen des Objekts und des Mietverhältnisses, beim ersten Bedarf vergeben (5.2) und nie geändert.
+// Die Kurzzeichen einer Nummer: das erste Glied (Objekt) und das vorletzte (Mietverhältnis); der Zeitraum dazwischen kann
+// selbst einen Bindestrich tragen (`2025-04`).
+export function codesOfNumber(number: string): { propertyCode: string; tenancyCode: string } | null {
+  const parts = number.split('-')
+  if (parts.length < 5) return null
+  return { propertyCode: parts[0] ?? '', tenancyCode: parts[parts.length - 2] ?? '' }
+}
+
+// Kurzzeichen des Objekts und des Mietverhältnisses, beim ersten Bedarf vergeben (5.2) und nie geändert. D5: Fehlt es
+// am Datensatz (eine Sicherung von vor dem Ausstellen ist eingespielt, das Archiv blieb), gilt das der jüngsten Rechnung
+// im Archiv; ein neues meidet auch die Kurzzeichen des Archivs.
 async function codesFor(db: Executor, propertyId: string, tenancyId: string, random: () => number): Promise<{ propertyCode: string; tenancyCode: string }> {
   const [p] = await db.select({ code: properties.code }).from(properties).where(eq(properties.id, propertyId))
   const [t] = await db.select({ code: tenancies.code }).from(tenancies).where(eq(tenancies.id, tenancyId))
   let propertyCode = p?.code ?? null
   let tenancyCode = t?.code ?? null
-  if (propertyCode === null) {
-    const taken = new Set((await db.select({ code: properties.code }).from(properties).where(isNotNull(properties.code))).map((r) => r.code ?? ''))
-    propertyCode = newCode(taken, random)
-    await db.update(properties).set({ code: propertyCode }).where(eq(properties.id, propertyId))
-  }
-  if (tenancyCode === null) {
-    const taken = new Set((await db.select({ code: tenancies.code }).from(tenancies).where(isNotNull(tenancies.code))).map((r) => r.code ?? ''))
-    tenancyCode = newCode(taken, random)
-    await db.update(tenancies).set({ code: tenancyCode }).where(eq(tenancies.id, tenancyId))
+  if (propertyCode === null || tenancyCode === null) {
+    const archived = (await readIssuedInvoices(db)).flatMap((r) => { const c = codesOfNumber(r.number); return c ? [{ r, c }] : [] })
+    const newestOf = (match: (r: IssuedInvoiceRow) => boolean) => archived.filter(({ r }) => match(r)).at(-1)?.c ?? null
+    if (propertyCode === null) {
+      const known = newestOf((r) => r.propertyId === propertyId)?.propertyCode ?? null
+      const others = archived.filter(({ r }) => r.propertyId !== propertyId).map(({ c }) => c.propertyCode)
+      const taken = new Set([...(await db.select({ code: properties.code }).from(properties).where(isNotNull(properties.code))).map((r) => r.code ?? ''), ...others])
+      propertyCode = known !== null && !(await db.select({ id: properties.id }).from(properties).where(eq(properties.code, known))).length ? known : newCode(taken, random)
+      await db.update(properties).set({ code: propertyCode }).where(eq(properties.id, propertyId))
+    }
+    if (tenancyCode === null) {
+      const known = newestOf((r) => r.tenancyId === tenancyId)?.tenancyCode ?? null
+      const others = archived.filter(({ r }) => r.tenancyId !== tenancyId).map(({ c }) => c.tenancyCode)
+      const taken = new Set([...(await db.select({ code: tenancies.code }).from(tenancies).where(isNotNull(tenancies.code))).map((r) => r.code ?? ''), ...others])
+      tenancyCode = known !== null && !(await db.select({ id: tenancies.id }).from(tenancies).where(eq(tenancies.code, known))).length ? known : newCode(taken, random)
+      await db.update(tenancies).set({ code: tenancyCode }).where(eq(tenancies.id, tenancyId))
+    }
   }
   return { propertyCode, tenancyCode }
 }

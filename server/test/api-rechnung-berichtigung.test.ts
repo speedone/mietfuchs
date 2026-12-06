@@ -334,3 +334,20 @@ for (const changed of [false, true]) {
     } finally { s.stop(); removeDataDir(dir) }
   })
 }
+
+test('D5: Sicherung von vor dem Ausstellen: Berichtigung behält die Kurzzeichen der Rechnung', async () => {
+  await withServer(async (s) => {
+    const { hauswart } = await caseC1(s)
+    const name = priorVersionName(new Date(Date.now() - 24 * 60 * 60 * 1000))
+    fs.mkdirSync(path.join(s.dataDir, PRIOR_DIR), { recursive: true })
+    const target = path.join(s.dataDir, PRIOR_DIR, name)
+    await inDatabase(s, (db) => db.run(sql.raw(`VACUUM INTO '${target.replaceAll("'", "''")}'`)))
+    const [first] = (await close(s)).invoices.issued
+    await restoreSnapshot(s, name)
+    assert.equal((await send(s, 'PUT', `/api/costItems/${hauswart.id}`, { amountCents: 250000, inputVatCents: 39916 })).status, 200)
+    const [k] = (await close(s)).invoices.issued
+    const codes = (n: string) => { const p = n.split('-'); return [p[0], p[p.length - 2]] }
+    assert.ok(k)
+    assert.deepEqual(codes(k), codes(first), `${k} gegen ${first}`)
+  })
+})

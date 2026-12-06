@@ -6,7 +6,7 @@ import { snapshotOf } from '../src/snapshot.ts'
 import { caseCOption, VAT_CASE_YEAR, type OptionVariant } from '../testing/vatCases.ts'
 import { en16931Violations, writeCii } from '../src/eInvoice/write.ts'
 import { readModel } from '../src/eInvoice/read.ts'
-import { invoiceBlockers, invoiceModelOf, parkingIn, PREPAYMENT_UNKNOWN_SENTENCE, splitAddress, toCii, type InvoiceContext } from '../src/invoice.ts'
+import { codesOfNumber, invoiceBlockers, invoiceModelOf, parkingIn, PREPAYMENT_UNKNOWN_SENTENCE, splitAddress, toCii, type InvoiceContext } from '../src/invoice.ts'
 import type { Statement, TenancyVatStep } from '../../shared/types.ts'
 
 const settleOption = (o: OptionVariant = {}) => computeSettlement(snapshotOf(caseCOption(o), o.year ?? VAT_CASE_YEAR))
@@ -151,4 +151,10 @@ test('R4: Frage 10 „alle“ gilt für die Heizung ohne eigene Stufe; eine eige
   assert.equal(prepaymentAnswerAt([...all, { from: '2025-01', answer: 'no', scope: 'heating' }], '2025-12-31', 'heating'), 'no')
   assert.equal(prepaymentAnswerAt([...all, { from: '2025-01', answer: 'no', scope: 'heating' }], '2025-12-31'), 'yes', 'die Betriebskosten bleiben bei „alle“')
   assert.equal(prepaymentAnswerAt([{ from: '2025-01', answer: 'no', scope: 'heating' }], '2025-12-31'), null)
+})
+
+test('D5: codesOfNumber liest Objekt und Mietverhältnis, auch mit Bindestrich im Zeitraum', () => {
+  assert.deepEqual(codesOfNumber('HS4K-B-2025-M7K3-20260315093012'), { propertyCode: 'HS4K', tenancyCode: 'M7K3' })
+  assert.deepEqual(codesOfNumber('HS4K-K-2025-04-M7K3-20260315093012'), { propertyCode: 'HS4K', tenancyCode: 'M7K3' })
+  assert.equal(codesOfNumber('kaputt'), null)
 })
