@@ -46,6 +46,10 @@ const NOT_YET_WRITTEN: Record<string, string> = {
   'heating[].stock.opening.layers[].vatCents': 'der Beispielbestand der Heizung hat keine Umsatzsteuer im Vorrat',
   'heating[].stock.closing.layers[].vatCents': 'der Beispielbestand der Heizung hat keine Umsatzsteuer im Vorrat',
   'heating[].stock.handover.layers[].vatCents': 'der Beispielbestand der Heizung hat keine Umsatzsteuer im Vorrat',
+  // #316, Umbau nach S1-6e: Steuer der Zeilen nur mit Angabe an den Positionen und einem Mieter mit Umsatzsteuer; geprüft
+  // in fuel-invariant.test.ts (s2) über eingefrorene Stände.
+  'statements[].rows[].inputVatCents': 'der Beispielbestand hat keine Umsatzsteuer',
+  'landlord.rows[].inputVatCents': 'der Beispielbestand hat keine Umsatzsteuer',
 }
 test('Jeder Pfad des Speicherformats kommt in einem frisch abgeschlossenen Stand vor (#759)', { timeout: 240000 }, async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-pfade-'))
