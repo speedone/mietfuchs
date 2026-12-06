@@ -108,7 +108,7 @@ export type FrozenExtract = {
     period: string
     to: string
     fuel?: {
-      carries: { deliveryId: string; period: string; cents: number; totalCents?: number; landlordBorne?: true; bookedCents?: number }[]
+      carries: { deliveryId: string; period: string; cents: number; totalCents?: number; landlordBorne?: true; bookedCents?: number; inputVatCents?: number }[]
       zeroInvoiceIds?: string[]
     }
     stock?: {
@@ -138,7 +138,8 @@ export type FrozenExtract = {
   }>
 }
 type FrozenStockValue = {
-  layers: { label: string; date: string | null; quantity: number; costCents: number | null; emissionsKg: number; co2Cents: number; co2Counted: boolean }[]
+  // `vatCents` (#316, S1-6d): Steuer im Wert der Schicht; fehlt in Format 0 bis 2 vor S1-6d und ohne Angabe.
+  layers: { label: string; date: string | null; quantity: number; costCents: number | null; emissionsKg: number; co2Cents: number; co2Counted: boolean; vatCents?: number }[]
 }
 
 // Der Stand, den die Routen einfrieren: das Ergebnis der Berechnung mit dem Anschreiben (index.ts, beide Abschlüsse).
@@ -194,9 +195,9 @@ export const FROZEN_EXTRACT_PATHS = [
   'landlord.rows[].landlordParts[].reason', 'landlord.rows[].landlordParts[].cents',
   'heating', 'heating[].plantId', 'heating[].period', 'heating[].to',
   'heating[].fuel', 'heating[].fuel.carries', 'heating[].fuel.carries[].deliveryId', 'heating[].fuel.carries[].period', 'heating[].fuel.carries[].cents',
-  'heating[].fuel.carries[].totalCents', 'heating[].fuel.carries[].landlordBorne', 'heating[].fuel.carries[].bookedCents', 'heating[].fuel.zeroInvoiceIds',
+  'heating[].fuel.carries[].totalCents', 'heating[].fuel.carries[].landlordBorne', 'heating[].fuel.carries[].bookedCents', 'heating[].fuel.carries[].inputVatCents', 'heating[].fuel.zeroInvoiceIds',
   'heating[].stock', 'heating[].stock.openingSource', 'heating[].stock.opening', 'heating[].stock.closing', 'heating[].stock.handover',
-  ...(['opening', 'closing', 'handover'] as const).flatMap((w) => [`heating[].stock.${w}.layers`, ...(['label', 'date', 'quantity', 'costCents', 'emissionsKg', 'co2Cents', 'co2Counted'] as const).map((f) => `heating[].stock.${w}.layers[].${f}` as const)] as const),
+  ...(['opening', 'closing', 'handover'] as const).flatMap((w) => [`heating[].stock.${w}.layers`, ...(['label', 'date', 'quantity', 'costCents', 'emissionsKg', 'co2Cents', 'co2Counted', 'vatCents'] as const).map((f) => `heating[].stock.${w}.layers[].${f}` as const)] as const),
   'heating[].self', 'heating[].self.units', 'heating[].self.units[].readings', 'heating[].self.units[].readings[].meterId',
   'heating[].self.units[].readings[].boundary', 'heating[].self.units[].readings[].date', 'heating[].self.units[].readings[].value',
   'separateHeating', 'suggestionWithoutHeating',

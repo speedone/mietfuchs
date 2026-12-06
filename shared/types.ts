@@ -4002,7 +4002,8 @@ export type FuelDeliveryLine = {
 // dort gäbe es zweimal (Invariante, Startwert 509).
 // `bookedCents` (#251, R-2): Die andere Heizperiode war schon mit einem anderen Teil abgeschlossen und hat diesen
 // hereingebucht; hinausgebucht ist der heutige (`cents`), der Unterschied steht beim Vermieter.
-export type FuelCarryLine = { deliveryId: string; period: PeriodKey; cents: number; totalCents?: number; landlordBorne?: true; bookedCents?: number }
+// `inputVatCents` (#316, S1-6d): die im Übertrag enthaltene Steuer, abgeleitet aus seinen Positionen; fehlt ohne Angabe.
+export type FuelCarryLine = { deliveryId: string; period: PeriodKey; cents: number; totalCents?: number; landlordBorne?: true; bookedCents?: number; inputVatCents?: number }
 
 // Der Vorschlag einer geschätzten Lieferung für eine Lücke (8.2 Nr. 2), aus der letzten Rechnung.
 export type FuelEstimateProposal = {

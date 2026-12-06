@@ -128,7 +128,7 @@ import { co2Plausibility, etsExempt as etsExemptPlant, plausibilityText } from '
 import { billMissingText, deductionMissingText, generationPowerText, notReportedDeductions, notReportedText, selfSupplyPowerText, missingOperatingPowerText, missingPowerFindings, operatingPowerBalance, operatingPowerFindings, operatingPowerText, unmarkedPowerCredits, type OperatingPowerBalance } from './operatingPower.ts'
 import { GENERAL_POWER_CATEGORY } from '../../shared/operatingPower.ts'
 import { LAW_PARAMS } from '../../shared/law/params.ts'
-import { fuelFromDeliveries, fuelFromStock, isFuelMarked, looseCentsOf, measuredOffset, problemText, settledByDefault, stockKeysOf, stockOf, stockTemplateOfLine, stockTouched, valueOf as stockValueOf, type FuelFigures, type StockPeriodInput, type StockResult } from './fuelStock.ts'
+import { fuelFromDeliveries, fuelFromStock, isFuelMarked, looseCentsOf, measuredOffset, problemText, settledByDefault, stockKeysOf, stockOf, stockTemplateOfLine, stockTouched, stockVatOf, valueOf as stockValueOf, withLayerVat, type FuelFigures, type StockPeriodInput, type StockResult } from './fuelStock.ts'
 import { isStockEnergy, STOCK_FUEL_NAMES, STOCK_UNIT_TEXT } from '../../shared/fuelStock.ts'
 import { degreeDayPermille, yearDaysFrom, type DayRange } from '../../shared/degreeDays.ts'
 import { claimDeadline, nextSettlement, prepaymentAgreed, refundDueDate, refundLawAt, refundProposal, refundSteps, type LawAsk } from './co2Refund.ts'
@@ -373,6 +373,10 @@ const noticeKinds = {
   // #316 (S1-6a.2, Spezifikation 6.1, 6.3 Nr. 1, 6.6): eine Position ohne Angabe zur enthaltenen Steuer, verteilt auf einen
   // Mieter mit Umsatzsteuer. Ohne sie ist dessen Netto falsch; sie sperrt den Abschluss ohne „trotzdem“ (shared/notices.ts).
   'vat.input-unknown': { level: 'error', title: 'Enthaltene Umsatzsteuer nicht angegeben', terms: ['eInvoice2026'] },
+  // #316 (S1-6d, Durchsicht Geld S1): Umsatzsteuer je Nutzer laut Messdienst. Über der Steuer der Position sperrt sie, über dem
+  // Anteil des Satzes am Einzelbetrag warnt sie (beziffert).
+  'vat.amounts-vat-exceeds': { level: 'error', title: 'Umsatzsteuer je Mieter höher als die der Position', terms: ['eInvoice2026'] },
+  'vat.amounts-vat-high': { level: 'warning', title: 'Umsatzsteuer je Mieter höher als möglich', terms: ['eInvoice2026'] },
   // #316 (Spezifikation 5.3, 6.6): Rückfälle der Auflösung, je beziffert mit der Steuer, die ohne Rückfall angefallen wäre.
   // `vat.status-missing` sperrt den Abschluss (6.3 Nr. 1), die übrigen nicht.
   'vat.status-missing': { level: 'warning', title: 'Status zur Umsatzsteuer fehlt', terms: ['eInvoice2026'] },
@@ -5033,6 +5037,23 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // `ctx` seit Heizung PR 18: Die Teilung nach § 5a misst den Anfall einer Rechnung mit denselben Stufen 1–5.
   const fuelResults = new Map<string, { plant: SnapshotHeatingPlant; result: FuelResult; ctx: ShareContext }>()
   const fuelSynthetic: SnapshotCostItem[] = []
+  // Umsatzsteuer abgeleiteter Zeilen (#316, S1-6d Teil 2, Durchsicht Geld M1): Ein Übertrag trägt Steuer im Verhältnis seiner
+  // Quelle (Schichten des Vorrats, Positionen der Lieferung). Lässt sie sich nicht bestimmen (eine Quelle ohne Angabe), steht
+  // die synthetische Position hier; ihre Zeile bei einem Mieter mit Umsatzsteuer sperrt dann (`vat.input-unknown`), statt
+  // still 0 zu tragen.
+  const syntheticVatUnknown = new Set<string>()
+  // Steuer je Übertrag einer Lieferung (Summe seiner Zeilen) für den Bericht der Heizung; `null` ohne Angabe.
+  const carryVatTotals = new Map<string, number | null>()
+  // Abgeleitete Zeilen ohne eigene Position (CO₂- und § 5a-Abzug, CO₂-Erstattung), deren Steuer sich nicht bestimmen lässt,
+  // mit der Anlage, an der der Fehler steht.
+  const derivedVatUnknown = new Map<SettlementRow, { plantId: string | null; label: string }>()
+  // Vorzeichengleich gerundet: Ein Übertrag und seine Gegenbuchung ergeben dieselbe Steuer mit anderem Vorzeichen.
+  const roundSym = (x: number): number => Math.sign(x) * Math.round(Math.abs(x))
+  // Setzt die Steuer einer synthetischen Position ausdrücklich (`...rest` brächte die der Vorlage mit).
+  const syntheticVat = (id: string, vat: number | null): { inputVatCents?: number } => {
+    if (vat === null) { syntheticVatUnknown.add(id); return {} }
+    return vat === 0 ? {} : { inputVatCents: vat }
+  }
   const fuelCarryOf = new Map<string, { carry: FuelCarry | null; step: CalcStep; itemId: string }>()
   const fuelCounterRows: SettlementRow[] = []
   const FUEL_METHOD_TEXT: Record<FuelMethod, string> = {
@@ -5098,17 +5119,34 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // Eine Zeile je Position der Rechnung, mit ihrem Schlüssel; der Betrag einer Lieferung mit
         // Abschlag und Gutschrift verteilt sich im Verhältnis ihrer Beträge.
         const shares = distributeCents(carry.cents, carry.templates.map((t) => ({ key: t.itemId, landlord: false, raw: t.raw })))
+        // Umsatzsteuer (#316, S1-6d): je Zeile im Verhältnis zu ihrer Vorlage (Steuer/Betrag der Position), als eine Summe
+        // gerundet und mit Restcent verteilt; ohne Angabe an einer Vorlage mit Betrag unbekannt.
+        const carryVat: (number | null)[] = (() => {
+          const raws = carry.templates.map((t, k) => {
+            const tpl = fuel.items.find((c) => c.id === t.itemId)
+            if (!tpl || tpl.amountCents === 0) return 0
+            return tpl.inputVatCents == null ? null : (shares[k] ?? 0) * tpl.inputVatCents / tpl.amountCents
+          })
+          if (raws.some((r) => r === null)) return raws.map(() => null)
+          const exact = raws.map((r) => r ?? 0)
+          const sum = exact.reduce((a, b) => a + b, 0)
+          const total = roundSym(sum)
+          const sign = total < 0 || (total === 0 && sum < 0) ? -1 : 1
+          return largestRemainder(Math.abs(total), exact.map((r) => sign * r), carry.templates.map((t) => t.itemId)).map((v) => sign * v)
+        })()
+        carryVatTotals.set(carryKey, carryVat.some((v) => v === null) ? null : carryVat.reduce<number>((a, v) => a + (v ?? 0), 0))
         carry.templates.forEach((t, k) => {
           const template = fuel.items.find((c) => c.id === t.itemId)
           const cents = shares[k] ?? 0
           if (!template || cents === 0) return
-          const { labor35aCents: _labor, serviceFrom: _from, serviceTo: _to, ...rest } = template
+          const { labor35aCents: _labor, serviceFrom: _from, serviceTo: _to, inputVatCents: _vat, ...rest } = template
           const id = `${carryKey}:${t.itemId}`
           fuelSynthetic.push({
             ...rest,
             id,
             period: period.key,
             amountCents: cents,
+            ...syntheticVat(id, carryVat[k] ?? null),
             description: carry.kind === 'estimate'
               ? `Brennstoff ${range} (geschätzt)`
               : carry.kind === 'out'
@@ -5209,9 +5247,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const frozenNext = entry.last.nextFrozenOpening
       const cents = frozenNext ? (stockValueOf(frozenNext.layers).costCents ?? 0) : 0
       if (template && cents !== 0) {
-        const { labor35aCents: _labor, serviceFrom: _from, serviceTo: _to, ...rest } = template
+        const { labor35aCents: _labor, serviceFrom: _from, serviceTo: _to, inputVatCents: _vat, ...rest } = template
         const id = `stock:${plantId}:${period.key}:out`
-        fuelSynthetic.push({ ...rest, id, period: period.key, description: `${name} im Vorrat`, amountCents: -cents, heatingPlantId: plantId, heatingPart: 'fuel', fuelDeliveryId: null })
+        const vat = frozenNext ? stockVatOf(withLayerVat(stockValueOf(frozenNext.layers), entry.last.vatSources ?? []).layers) : 0
+        fuelSynthetic.push({ ...rest, id, period: period.key, description: `${name} im Vorrat`, amountCents: -cents, heatingPlantId: plantId, heatingPart: 'fuel', fuelDeliveryId: null, ...syntheticVat(id, vat === null ? null : -vat) })
         fuelCarryOf.set(id, { carry: null, step: { label: 'Im Vorrat', value: `Endbestand ${fmtCents(cents)}, wie ihn die abgeschlossene Folgeperiode übernommen hat`, term: 'fuelStock' }, itemId: template.id })
         fuelCounterRows.push({
           costItemId: `stock:${plantId}:${period.key}`, category: HEATING_CATEGORY, description: 'Gegenbuchung: Übertrag aus dem Brennstoffvorrat',
@@ -5266,10 +5305,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const opening = st.opening.costCents ?? 0
     const closing = st.closing.costCents ?? 0
     const q = (n: number): string => `${fmtQuantity(n)} ${STOCK_UNIT_TEXT[st.unit]}`
-    const { labor35aCents: _labor, serviceFrom: _from, serviceTo: _to, ...rest } = template
+    const { labor35aCents: _labor, serviceFrom: _from, serviceTo: _to, inputVatCents: _vat, ...rest } = template
+    // Steuer im Anfangs- und Endbestand: Summe der Schichten (`layerVat`), `null` ohne Angabe an einer Schicht.
+    const openingVat = stockVatOf(st.opening.layers)
+    const closingVat = stockVatOf(st.closing.layers)
     const make = (suffix: 'in' | 'out', description: string, cents: number, step: CalcStep): void => {
       const id = `stock:${plantId}:${period.key}:${suffix}`
-      fuelSynthetic.push({ ...rest, id, period: period.key, description, amountCents: cents, heatingPlantId: plantId, heatingPart: 'fuel', fuelDeliveryId: null })
+      const vat = suffix === 'in' ? openingVat : closingVat === null ? null : -closingVat
+      fuelSynthetic.push({ ...rest, id, period: period.key, description, amountCents: cents, heatingPlantId: plantId, heatingPart: 'fuel', fuelDeliveryId: null, ...syntheticVat(id, vat) })
       fuelCarryOf.set(id, { carry: null, step, itemId: template.id })
     }
     if (opening !== 0) {
@@ -8172,9 +8215,40 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const v = ownVat?.[recipients[k]?.key ?? '']
       return v === undefined ? undefined : Math.max(0, Math.min(v, cents[k] ?? 0))
     }
-    const inputVat = carry ? 0 : (item.inputVatCents ?? 0)
-    const inputVatCents: number[] = (inputVat !== 0 && item.amountCents !== 0 ? distributeWithinShares(inputVat, item.amountCents, recipients, cents).cents : recipients.map(() => 0))
-      .map((v, k) => ownVatOf(k) ?? v)
+    // Überträge (Vorrat, andere Heizperiode) tragen seit S1-6d Teil 2 ihre eigene, abgeleitete Steuer (`syntheticVat`).
+    const inputVat = item.inputVatCents ?? 0
+    // Mit Angaben je Nutzer (Durchsicht Geld S1): Mieter mit Angabe tragen sie, den Rest der Steuer der Position teilen alle
+    // übrigen Empfänger nach ihren Anteilen, der Vermieter eingeschlossen; Σ der Zeilen = Steuer der Position. Liegt die
+    // Summe der Angaben darüber, sperrt `vat.amounts-vat-exceeds`, und die übrigen tragen nichts.
+    const ownList = recipients.map((_, k) => ownVatOf(k))
+    const withOwn = ownList.some((v) => v !== undefined)
+    const ownSum = ownList.reduce<number>((a, v) => a + (v ?? 0), 0)
+    const inputVatCents: number[] = (() => {
+      if (!withOwn) return inputVat !== 0 && item.amountCents !== 0 ? distributeWithinShares(inputVat, item.amountCents, recipients, cents).cents : recipients.map(() => 0)
+      const rest = item.inputVatCents == null ? 0 : Math.max(0, inputVat - ownSum)
+      const others = recipients.map((_, k) => k).filter((k) => ownList[k] === undefined)
+      const othersTotal = others.reduce((a, k) => a + (cents[k] ?? 0), 0)
+      const restShares = rest !== 0 && othersTotal !== 0
+        ? distributeWithinShares(rest, othersTotal, others.map((k) => recipients[k] as Recipient), others.map((k) => cents[k] ?? 0)).cents
+        : others.map(() => 0)
+      const out = recipients.map((_, k) => ownList[k] ?? 0)
+      others.forEach((k, j) => { out[k] = restShares[j] ?? 0 })
+      return out
+    })()
+    if (withOwn && item.inputVatCents != null && ownSum > item.inputVatCents) {
+      warn('vat.amounts-vat-exceeds', `„${item.description}“: Die Umsatzsteuer, die Sie je Mieter laut Abrechnung des Messdienstes eingetragen haben (zusammen ${fmtCents(ownSum)}), ist höher als die in der Position enthaltene Steuer (${fmtCents(item.inputVatCents)}). Prüfen Sie die Beträge an der Position. Bis dahin lässt sich die Abrechnung nicht abschließen.`, itemSubject(item))
+    }
+    if (withOwn) {
+      recipients.forEach((r, k) => {
+        const own = ownVat?.[r.key]
+        const single = item.tenancyAmounts?.[r.key]
+        const t = r.landlord ? undefined : b.partTenancies.find((x) => x.id === r.key)
+        const rate = Math.max(0, ...(t?.vatMonths ?? []).filter((m) => m.month >= period.from.slice(0, 7) && m.month <= period.to.slice(0, 7)).map((m) => m.wouldBeRate))
+        if (own === undefined || single === undefined || rate === 0) return
+        const most = Math.round(single * rate / (100 + rate))
+        if (own > most) warn('vat.amounts-vat-high', `„${item.description}“: Für ${t?.tenantName ?? r.key} ist eine Umsatzsteuer von ${fmtCents(own)} eingetragen, mehr als ${rate} % in seinem Einzelbetrag von ${fmtCents(single)} enthalten sein können (${fmtCents(most)}). Prüfen Sie die Angabe aus der Abrechnung des Messdienstes.`, itemSubject(item))
+      })
+    }
     const withInputVat = (k: number): boolean => inputVat !== 0 || ownVatOf(k) !== undefined
     errorScope = null
     if (forced === 'noBasis') {
@@ -8207,6 +8281,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       o.extra.second[side] += Math.abs(e.second)
     }
     let distributed = 0
+    let distributedVat = 0
     targets.forEach((x, i) => {
       const k = lineOf.get(i)
       if (k === undefined) return
@@ -8214,6 +8289,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (!st) return
       const share = cents[k]
       distributed += share
+      distributedVat += inputVatCents[k] ?? 0
       const labor35a = laborCents[k]
       // Der Rechenweg (#114): dieselben Zahlen, aus denen die Zeile entstand, als Text. Der
       // Restcent wird bei der Zeile benannt, die von der gewöhnlichen Rundung abweicht; sonst sähe
@@ -8405,6 +8481,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           { kind: 'heatingCosts', id: item.heatingPlantId ?? '' })
       }
     }
+    // Die Steuer im Anteil des Vermieters: was von der Steuer der Zeilen bleibt (Durchsicht Geld K-c); Σ aller Zeilen = Steuer
+    // der Position. Ohne Steuer kein Feld (vat-neutral).
+    const landlordVat = inputVatCents.reduce((a, v) => a + v, 0) - distributedVat
     if (landlordCents !== 0) {
       landlordRows.push({
         costItemId: item.id,
@@ -8414,6 +8493,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         totalCents: item.amountCents,
         keyLabel: keyLabelOf(item),
         shareCents: landlordCents,
+        ...(landlordVat !== 0 ? { inputVatCents: landlordVat } : {}),
         landlordParts: forced ? [{ reason: forced, cents: landlordCents }] : parts,
       })
     }
@@ -8912,7 +8992,23 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const target = statements.get(x.tenancyId)
       if (c === 0 || !target) return
       const share = shares.find((y) => y.tenancyId === x.tenancyId)?.cents ?? 0
-      target.rows.push({
+      // Umsatzsteuer (#316, S1-6d, Durchsicht Geld M1): Der Abzug mindert die Heizkosten des Mieters samt der darin
+      // enthaltenen Steuer, im Verhältnis seiner Zeilen dieses Topfs (Steuer / Anteil). Fehlt die Angabe an einer davon,
+      // ist sie unbekannt und sperrt bei einem Mieter mit Umsatzsteuer.
+      const potIds = new Set(pot.items.map((i) => i.id))
+      let srcShare = 0
+      let srcVat = 0
+      let srcUnknown = false
+      for (const r of target.rows) {
+        if (!potIds.has(r.costItemId) || r.shareCents === 0) continue
+        srcShare += r.shareCents
+        srcVat += r.inputVatCents ?? 0
+        const src = pot.items.find((i) => i.id === r.costItemId)
+        if (syntheticVatUnknown.has(r.costItemId) || (src && src.inputVatCents == null && !inputVatAssumedNone(src) &&
+          !(src.key === 'amounts' && src.tenancyAmountsVat?.[x.tenancyId] !== undefined))) srcUnknown = true
+      }
+      const reliefVat = srcUnknown || srcShare === 0 ? 0 : roundSym(-c * srcVat / srcShare)
+      const row: SettlementRow = {
         costItemId: art.key,
         kind: art.kind,
         category: HEATING_CATEGORY,
@@ -8923,7 +9019,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         shareCents: -c,
         labor35aCents: 0,
         steps: text.steps(x, c, share),
-      })
+        ...(reliefVat !== 0 ? { inputVatCents: reliefVat } : {}),
+      }
+      target.rows.push(row)
+      if (srcUnknown) derivedVatUnknown.set(row, { plantId: pot.plantId, label: art.label })
       target.totalShareCents -= c
       printed.set(x.tenancyId, { cents: c, approximated: x.approximated })
     })
@@ -9288,6 +9387,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           ...(c.kind === 'out' && c.cancelled === undefined ? { totalCents: c.totalCents } : {}),
           ...(c.kind === 'out' && c.cancelled === undefined && !c.frozenPart && c.landlord.some((p) => p.reason === 'fuelClosedPeriod') ? { landlordBorne: true as const } : {}),
           ...(c.kind === 'out' && c.frozenPart ? { bookedCents: c.frozenPart.frozen } : {}),
+          ...((v) => (typeof v === 'number' && v !== 0 ? { inputVatCents: v } : {}))(carryVatTotals.get(`fuel:${c.deliveryId}:${period.key}:${c.other.key}`)),
         })), gaps: fuelOf.gaps,
         ...(fuelOf.zeroInvoices.length > 0 ? { zeroInvoiceIds: fuelOf.zeroInvoices.map((z) => z.deliveryId) } : {}),
       }
@@ -11852,9 +11952,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const steps = refundSteps(proposal, r, r.amountCents, {
           euro: fmtCents, exact: fmtExactEuro, num: fmtNum, applicableFrom: fmtDay(co2FirstPeriodStart()), cutPercent: self.ownAppliancesCutPercent,
         })
+        // Umsatzsteuer (#316, S1-6d, Stelle 55): Die Erstattung mindert das Entgelt samt Steuer; der eingetragene Betrag ist
+        // brutto, darin die Steuer nach dem Satz des letzten steuerpflichtigen Monats des Zeitraums. Ohne Umsatzsteuer kein Feld.
+        const taxedMonth = periodMonths(period).map((m) => vatMonthOf(t, m)).filter((v): v is MonthVat => v !== null && v.taxable && v.rate !== 0).at(-1)
+        const refundVat = taxedMonth ? roundSym(-r.amountCents * taxedMonth.rate / (100 + taxedMonth.rate)) : 0
         st.rows.push({
           costItemId: `co2refund:${r.id}`, kind: 'co2Refund', category: CO2_REFUND_CATEGORY, description: CO2_REFUND_LABEL, totalCents: -r.amountCents,
           keyLabel: 'Erstattung', basisText: `Anzeige vom ${fmtDay(r.claimedAt)}`, shareCents: -r.amountCents, labor35aCents: 0, steps,
+          ...(refundVat !== 0 ? { inputVatCents: refundVat } : {}),
         })
         st.totalShareCents -= r.amountCents
         landlordRows.push({
@@ -12314,6 +12419,32 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         if (!names.includes(st.tenantName)) names.push(st.tenantName)
         hits.set(item.id, names)
       }
+    }
+    // Abgeleitete Zeilen (Überträge aus dem und in den Vorrat, aus einer anderen Heizperiode, CO₂- und § 5a-Abzug): ihre
+    // Steuer folgt aus der Quelle; fehlt dort die Angabe, nie still 0 (Durchsicht Geld M1). Ein Fehler je Anlage und Zeile.
+    const derivedHits = new Map<string, { plantId: string | null; label: string; names: string[] }>()
+    for (const st of result.statements) {
+      const t = partTenancies.find((x) => x.id === st.tenancyId)
+      if (!t || !chargeMonths(t).some((m) => m.vat.taxable && m.vat.rate !== 0)) continue
+      for (const row of st.rows) {
+        if (row.shareCents === 0) continue
+        const synthetic = syntheticVatUnknown.has(row.costItemId) ? syntheticById.get(row.costItemId) : undefined
+        const d = derivedVatUnknown.get(row) ?? (synthetic ? { plantId: synthetic.heatingPlantId ?? null, label: synthetic.description } : undefined)
+        if (!d) continue
+        const key = `${d.plantId ?? ''}|${d.label}`
+        const e = derivedHits.get(key) ?? { ...d, names: [] }
+        if (!e.names.includes(st.tenantName)) e.names.push(st.tenantName)
+        derivedHits.set(key, e)
+      }
+    }
+    for (const d of derivedHits.values()) {
+      const one = d.names.length === 1
+      const stock = /Vorrat/.test(d.label)
+      const where = stock
+        ? 'Tragen Sie die enthaltene Umsatzsteuer an den Brennstoffpositionen der Lieferungen ein und in der Karte „Vorrat“ die im Anfangsbestand, auch „keine“.'
+        : 'Tragen Sie die enthaltene Umsatzsteuer an den Heizpositionen dieser Anlage ein, auch „keine“.'
+      warn('vat.input-unknown', `„${d.label}“: Die darin enthaltene Umsatzsteuer lässt sich nicht bestimmen, denn ${stock ? 'eine Lieferung oder der Anfangsbestand im Vorrat nennt' : 'eine Position, aus der die Zeile folgt, nennt'} sie nicht. Die Zeile trifft auch ${andList(d.names)}, ${one ? 'der' : 'die'} mit Umsatzsteuer abgerechnet ${one ? 'wird' : 'werden'}; ${one ? 'ihm' : 'ihnen'} werden die Kosten ohne die darin enthaltene Steuer umgelegt (BGH XII ZR 29/24 Rn. 19). ${where} Bis dahin lässt sich die Abrechnung nicht abschließen.`,
+        d.plantId ? { kind: 'heatingCosts', id: d.plantId } : undefined)
     }
     for (const [id, names] of hits) {
       const item = itemById.get(id)

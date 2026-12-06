@@ -50,6 +50,9 @@ test('I1 bis I4 über Zufallsbestände mit Umsatzsteuer', () => {
       }
       const sum = rows.reduce((a, r) => a + (r.inputVatCents ?? 0), 0)
       assert.ok(Math.abs(sum) <= Math.abs(c.inputVatCents ?? 0), `${where}: I3 Summe ${c.id}`)
+      // Durchsicht Geld S1/K-c: Mit der Zeile des Vermieters ergibt die Steuer der Zeilen genau die der Position.
+      const landlordVat = s.landlord.rows.filter((r) => r.costItemId === c.id).reduce((a, r) => a + (r.inputVatCents ?? 0), 0)
+      assert.equal(sum + landlordVat, (c.inputVatCents ?? 0) || 0, `${where}: I3 Summe mit Vermieter ${c.id}`)
     }
     for (const st of s.statements) {
       // I4
