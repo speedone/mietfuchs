@@ -719,11 +719,31 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     zweite), GET der Abrechnung legt sie aus dem Archiv über den Stand. Routen: `POST /api/settlement/:period/invoices`
     („Rechnung ausstellen“ nach dem Nachtragen, 409 offen, 201 mit `issued`, sonst 200), `GET /api/invoices/:number/model`
     (`view` aus der abgelegten XML zurückgelesen bzw. aus dem Modell, `intact`, `hasPdf`), `POST …/pdf` (lesbare
-    Fassung, nur `%PDF-`, einmal, gesperrt), `GET …/zip` (XML und PDF). Die PDF setzt der Browser
+    Fassung, nur `%PDF-`, einmal, gesperrt; Verweise auf Mietverhältnis und Wohnung über `reachable` aus retention.ts,
+    also `NULL`, wenn es sie nicht mehr gibt; scheitert das Einfügen, geht die Datei wieder weg), `GET …/zip` (XML und
+    PDF; ohne eine abgelegte Datei 409 mit Satz statt eines leeren ZIP). Die PDF setzt der Browser
     (client/src/invoiceIssue.ts) mit der Fußzeile „Lesbare Darstellung der E-Rechnung Nr. …; maßgeblich ist die
-    XML-Datei.“. **Frist** `invoiceDue` in „Demnächst fällig“ und im Kalender: sechs Monate nach Ende des Zeitraums
-    (`ustg.invoice-due-months`, § 14 Abs. 2 Satz 2 UStG), ab 30 Tagen vorher offen, der Satz nennt § 26a Abs. 2 Nr. 1
-    UStG; je Mieter mit Steuerstufe ohne Rechnung im Archiv. Tests invoice.test.ts, api-rechnung.test.ts,
+    XML-Datei.“, sobald die Seite Abrechnung nach dem Ausstellen geöffnet wird, und spätestens „Rechnung als ZIP
+    herunterladen“ (nicht beim Abschluss selbst). `GET /api/tenancies/:id/invoices` nennt die geltenden Rechnungen eines
+    Mietverhältnisses (`tenancyInvoices`: Zeitraum, ausgewiesene Steuer) für Frage 11 in den Stammdaten. **Jeder Leser
+    eines Stands nimmt die geltende Rechnung aus dem Archiv** (D3), nur bei gleichem Inhalt: Abrechnung
+    (`withArchivedInvoices`), Anschreiben und Zweck des QR-Codes (`withArchivedLetters`, `{Rechnungsnummer}`),
+    JSON-Export, Übersicht und `compareWithFrozen` (`archivedInvoiceMaps`). Passt der Stand nicht zur Rechnung (R2), trägt
+    die Zeile statt `invoice` `invoiceStanding` (Nummer und Tag der maßgeblichen Rechnung, der Vermerk nennt sie); der
+    Inhalt ist `invoiceContentKey` über das **Soll** der Vorauszahlungen (vereinnahmt und offen, je mit Steuer) samt
+    Antwort auf Frage 10, nicht über das Vereinnahmte (R3: eine Zahlung nach dem Ausstellen ist keine Berichtigung,
+    UStAE 14.11 Abs. 4). Rechnet eine Berichtigung, setzt sie die bis zum Tag der geltenden Rechnung vereinnahmten
+    Vorauszahlungen ab (`SettlementOptions.invoiceReceiptsUntil` aus `invoiceDatesOf`, § 14 Abs. 5 Satz 2 UStG). Frage 10
+    liest `prepaymentInvoicedAt` (shared/vat.ts): für die Heizvorauszahlung einer getrennten Heizkostenabrechnung die
+    eigene Stufe, ohne sie die Antwort für alle Vorauszahlungen (R4). Geltend ist je Mieter die Zeile, die keine andere
+    berichtigt (`currentInvoiceRows`, D6), nicht die mit dem spätesten Zeitpunkt. Die Kurzzeichen der Nummer stehen am
+    Objekt und am Mietverhältnis; fehlen sie dort (Sicherung von vor dem Ausstellen eingespielt), nimmt `codesFor` die der
+    jüngsten Rechnung im Archiv, ein neues meidet die des Archivs (D5). **Stellplatz mit Umsatzsteuer** (R5):
+    `vat.invoice-parking` hält die Rechnung an, bis Frage 4 erfasst, ob der Mieter Unternehmer ist (§ 14 Abs. 2 Satz 2,
+    Abs. 4 Satz 1 Nr. 9 UStG); auch für Berichtigungen. **Frist** `invoiceDue` in „Demnächst fällig“ und im Kalender:
+    sechs Monate nach Ende des Zeitraums (`ustg.invoice-due-months`, § 14 Abs. 2 Satz 2 UStG), ab 30 Tagen vorher offen,
+    der Satz nennt § 26a Abs. 2 Nr. 1 UStG; je Mieter mit Steuerstufe ohne Rechnung im Archiv, für die Rechnung H je
+    Anlage und Heizperiode (`plantId`, `plantName`, Weg d, R4; nur Mieter, die die Anlage versorgt). Tests invoice.test.ts, api-rechnung.test.ts,
     fristen-cockpit.test.ts. Getrennte Heizkostenabrechnung als eigene Rechnung H: docs/heizung.md (Weg d).
   - **Berichtigung, Rücknahme, Wegfall** (S1-7.2, Spezifikation 5.6, 15.16, Plan E10; `correctionPlan`, `standingNotices`
     in [invoice.ts](invoice.ts)): **Das Archiv entscheidet, nicht der Verlauf.** Gilt für Mieter und Zeitraum (und Anlage,
@@ -737,8 +757,13 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Abs. 1 Satz 3 mit Abs. 2 Sätze 3 bis 5 UStG); mit `consentOn` Berichtigung beim nächsten Abschluss. `usageLeft` (Stufe
     mit `endReason 'usageLeft'` oder Bestätigung „no“ im Zeitraum): sofort, ohne Zustimmung (§ 14c Abs. 1 Satz 2, § 17
     Abs. 1 UStG); solange die abgeschlossene Abrechnung noch Steuer trägt, bietet `vat.option-refused` das Wiederöffnen an.
-    Sonst `reopen`. Zahlungen nach dem Abschluss ändern die Abrechnung nicht und sind keine Berichtigung (UStAE 14.11
-    Abs. 4). Abgeschlossen mit abweichendem Inhalt und ohne K nennt `vat.invoice-correction-due`, „Rechnung ausstellen“
+    Sonst `reopen`. **Ende ohne Grund** (R1): Fällt die Steuer für Monate der Rechnung weg, ohne dass die Stufe einen
+    Grund nennt (oder ist die Steuerstaffel entfernt), berichtigt Mietfuchs nicht; `vat.option-end-reason` sagt, dass
+    der Grund über den Weg entscheidet (Rücknahme mit Zustimmung oder Wegfall beim Mieter), und Frage 11 in den
+    Stammdaten fragt ihn. Zahlungen nach dem Abschluss ändern die Abrechnung nicht und sind keine Berichtigung (UStAE 14.11
+    Abs. 4). **Kein Rücksprung über „Rechnung ausstellen“** (D4, revert.ts): eine Gruppe mit neuer Zeile in
+    `issued_invoices` lehnt der Rücksprung mit Satz ab; der Generator der Invariante nimmt die Route in einem festen
+    Schritt. Abgeschlossen mit abweichendem Inhalt und ohne K nennt `vat.invoice-correction-due`, „Rechnung ausstellen“
     stellt die Berichtigung aus. Die Vorschau einer Sicherung nennt Rechnungen, die seitdem ausgestellt wurden
     (`invoiceArchiveNote` in db/snapshotPreview.ts): Sie bleiben (`keepLockedRows`), die Abrechnungen kommen aus der
     Sicherung. Tests vat-golden.test.ts (G4, G4b), api-rechnung-berichtigung.test.ts, api-rechnung-heizung.test.ts.
@@ -763,7 +788,7 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
   um. Die Oberfläche nennt das Objekt auch beim Anlegen (dritter Wächter in client/src/pages/objektBeimAendern.test.tsx). Ohne Prüfung, mit Grund: `/api/properties/:id/…` (die Kennung ist das
   Objekt), Auswertungen (am Beleg, Objekt fest nach der ersten Buchung, `placeAssessment`), Belege, Kontoauszug, Rechtswerte, KI, Verlauf,
   Vorversionen, Geräte (installationsweit), `/api/settlement/:period/…` und `/api/rentledger/:year/…` (Objekt nur aus
-  `?property=`), Anschreiben je Mietverhältnis (`letterTarget` prüft schon). Eine Ablehnung schreibt nichts und legt
+  `?property=`), Anschreiben je Mietverhältnis (`letterTarget` prüft schon), `/api/invoices/:number/*` (die Nummer nennt Objekt und Mietverhältnis selbst, das Archiv gilt installationsweit und bleibt auch nach dem Löschen des Objekts). Eine Ablehnung schreibt nichts und legt
   keinen Schritt im Verlauf an (api-objekte.test.ts, api-mieterhoehung-schreiben.test.ts).
 - **Einstellungen**: Name und Adresse gehören zum Objekt (`settings.house_name`/`address` stehen
   nur noch für den eingefrorenen Eingang da). Vermieter, IBAN und Zahlungsfrist sind in `settings`
