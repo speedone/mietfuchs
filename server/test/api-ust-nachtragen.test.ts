@@ -40,7 +40,8 @@ test('Speichern in einem Schritt: ein Eintrag im Verlauf, Rücksprung nimmt alle
     assert.equal(saved.get(caretaker.id)?.amountCents, 238000, 'der Betrag bleibt')
     const after = await journalOf(s, '?limit=50')
     assert.equal(after.length, before + 1, `eine Gruppe im Verlauf: ${JSON.stringify(after.map((g) => [g.id, g.title]))}`)
-    await revert(s, (await newest(s)).id, 'including')
+    const top = await newest(s)
+    await revert(s, top.id, 'including')
     const back = await s.api<CostItem[]>('/api/costItems')
     assert.deepEqual(back.map((c) => c.inputVatCents ?? null), [null, null, null])
   } finally {

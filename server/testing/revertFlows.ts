@@ -227,6 +227,13 @@ export const STEPS: readonly Step[] = [
     const spread = choice === 0 ? { spreadYears: int(ctx.rng, 2, 5), confirmSpread: true } : choice === 1 ? { spreadYears: null, confirmSpread: true } : {}
     await send(ctx.s, 'PUT', `/api/costItems/${c.id}`, { amountCents: int(ctx.rng, 50, 2000) * 100, ...spread })
   } },
+  // Umsatzsteuer nachtragen (#316, S1-4.3): die ersten beiden Positionen, Steuer höchstens der Betrag (sonst 400 für
+  // alle). Zieht nichts aus `rng`, damit die Abläufe der festen Startwerte gleich bleiben.
+  { name: 'Umsatzsteuer nachtragen', routes: ['PUT /api/cost-items/input-vat'], run: async (ctx) => {
+    const chosen = ctx.costItems.filter((c) => typeof c.amountCents === 'number' && c.amountCents >= 0).slice(0, 2)
+    if (chosen.length === 0) return
+    await send(ctx.s, 'PUT', `/api/cost-items/input-vat${Q}`, { items: chosen.map((c, i) => ({ id: c.id, inputVatCents: Math.round(Number(c.amountCents) * 19 / 119), inputVatByRate: null, invoiceDate: i === 0 ? '2025-03-01' : null })) })
+  } },
   { name: 'Kostenposition löschen', routes: ['DELETE /api/costItems/:id'], run: async (ctx) => { const c = pick(ctx.rng, ctx.costItems); if (c) await send(ctx.s, 'DELETE', `/api/costItems/${c.id}`) } },
   { name: 'Einstellungen ändern', routes: ['PUT /api/settings'], run: ({ s, rng }) => send(s, 'PUT', '/api/settings', { landlordName: `Vermieter ${word(rng)}`, paymentDeadlineDays: int(rng, 14, 30) }) },
   { name: 'KI-Übermittlung bestätigen', routes: ['POST /api/ai/consent'], run: ({ s }) => send(s, 'POST', '/api/ai/consent', { slot: 'text' }) },
