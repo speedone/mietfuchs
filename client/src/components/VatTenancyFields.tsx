@@ -5,7 +5,7 @@
 import type { UnitKind } from '../types'
 import {
   VAT_ADVICE, VAT_AGREED_LABEL, VAT_AGREED_OPTIONS, VAT_CONSENT_LABEL, VAT_END_REASON_HINTS, VAT_END_REASON_OPTIONS,
-  VAT_INVOICED_LABEL, VAT_INVOICED_OPTIONS, VAT_NO_SMALL_BUSINESS, VAT_ON_TOP_LABEL, VAT_ON_TOP_OPTIONS, onTopHint,
+  VAT_INVOICED_HINT, VAT_INVOICED_LABEL, VAT_INVOICED_OPTIONS, VAT_NO_SMALL_BUSINESS, VAT_ON_TOP_LABEL, VAT_ON_TOP_OPTIONS, onTopHint,
   VAT_UNTIL_LABEL, VAT_USAGE_HINT, VAT_USAGE_NO_TEXT, VAT_USAGE_OPTIONS, vatEndReasonLabel, vatQuestions, vatUsageLabel,
   type VatField, type VatForm,
 } from '../vatForm'
@@ -77,7 +77,7 @@ export default function VatTenancyFields({ form, onChange, unitKind, issuedAfter
         </Field>
       )}
       {questions.includes('prepaymentInvoiced') && (
-        <Field label={VAT_INVOICED_LABEL}>
+        <Field label={VAT_INVOICED_LABEL} hint={VAT_INVOICED_HINT}>
           <select value={form.prepaymentInvoiced} onChange={(e) => set({ prepaymentInvoiced: pick(VAT_INVOICED_OPTIONS, e.target.value, '') })}>
             {VAT_INVOICED_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>

@@ -66,6 +66,9 @@ export const VAT_END_REASON_HINTS: Record<VatEndReason, string> = {
 }
 export const VAT_CONSENT_LABEL = 'Zustimmung des Finanzamts vom'
 export const VAT_INVOICED_LABEL = 'Enthält Ihr Mietvertrag (oder ein Nachtrag) die Angaben einer Rechnung: Ihre Steuernummer, eine Nummer, die monatlichen Beträge netto mit Umsatzsteuer?'
+// #316 (S1-7.1; Spezifikation 15.14, 15.9, Plan E18): Nur ein unbedingter Ausweis ist eine Rechnung (UStAE 14.1 Abs. 18
+// Satz 3; BFH XI B 33/12 Rn. 12). Ab 2027 genügt ein Vertrag als Rechnung nur in der Übergangszeit des § 27 Abs. 38 Nr. 2 UStG.
+export const VAT_INVOICED_HINT = 'Ja nur, wenn der Vertrag die Umsatzsteuer als festen Betrag ausweist. Eine Klausel „zuzüglich Umsatzsteuer, sofern der Vermieter optiert“ ist kein Ausweis (UStAE 14.1 Abs. 18 Satz 3). Ab 2027 genügt ein Vertrag als Rechnung nur unter den Voraussetzungen des § 27 Abs. 38 Nr. 2 UStG. Mit „Weiß ich nicht“ oder ohne Antwort stellt Mietfuchs keine Rechnung aus.'
 
 export const VAT_AGREED_OPTIONS: readonly { value: VatForm['agreed']; label: string }[] = [
   { value: 'no', label: 'Nein' },
@@ -127,8 +130,8 @@ export function vatFormOf(t: Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaym
 }
 
 // Die Fragen in der Reihenfolge, in der die Antworten etwas entscheiden (Abschnitt 4). Frage 2 nur bei Gewerbe;
-// Frage 10 (Rechnungen über die Vorauszahlungen) kommt erst mit der ersten Rechnung und steht hier nur, wenn sie schon
-// beantwortet ist. Frage 11 nur, wenn für die Zeit nach dem Ende schon Rechnungen ausgestellt sind (`issuedAfter`) oder
+// Frage 10 (Rechnungen über die Vorauszahlungen) steht mit jeder Option, denn ohne Antwort stellt Mietfuchs keine Rechnung
+// aus (#316, S1-7.1, Spezifikation 15.14). Frage 11 nur, wenn für die Zeit nach dem Ende schon Rechnungen ausgestellt sind (`issuedAfter`) oder
 // ein Grund gespeichert ist.
 export function vatQuestions(f: VatForm, ctx: { unitKind: UnitKind | null; issuedAfter: { count: number; vatCents: number } | null }): VatQuestion[] {
   if (ctx.unitKind !== 'gewerbe' && f.agreed === 'no') return []
@@ -136,7 +139,7 @@ export function vatQuestions(f: VatForm, ctx: { unitKind: UnitKind | null; issue
   const out: VatQuestion[] = ['agreed', 'usage', 'onTop', 'until']
   if (f.until.trim() !== '' && (ctx.issuedAfter !== null || f.endReason !== '')) out.push('endReason')
   if (out.includes('endReason') && f.endReason === 'withdrawn') out.push('consentOn')
-  if (f.prepaymentInvoiced !== '') out.push('prepaymentInvoiced')
+  out.push('prepaymentInvoiced')
   return out
 }
 

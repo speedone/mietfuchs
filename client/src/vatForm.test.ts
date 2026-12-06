@@ -1,7 +1,7 @@
 // Umsatzsteuer am Mietverhältnis im Formular (#316, Plan S1-4.2): Fragen in der Reihenfolge, Rumpf beim Speichern.
 import { describe, expect, it } from 'vitest'
 import type { Tenancy, TenancyVatStep } from './types'
-import { vatBody, vatFormOf, vatQuestions, VAT_AGREED_OPTIONS, VAT_END_REASON_OPTIONS, VAT_INVOICED_OPTIONS, VAT_ON_TOP_OPTIONS, VAT_USAGE_OPTIONS, onTopHint, VAT_ON_TOP_GROSS, VAT_ON_TOP_UNKNOWN } from './vatForm'
+import { vatBody, vatFormOf, vatQuestions, VAT_INVOICED_HINT, VAT_AGREED_OPTIONS, VAT_END_REASON_OPTIONS, VAT_INVOICED_OPTIONS, VAT_ON_TOP_OPTIONS, VAT_USAGE_OPTIONS, onTopHint, VAT_ON_TOP_GROSS, VAT_ON_TOP_UNKNOWN } from './vatForm'
 
 type VatPart = Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaymentInvoiced'>
 const none: VatPart = {}
@@ -17,8 +17,8 @@ describe('vatQuestions', () => {
   })
   it('mit Option: Nutzung, Zuschlag, Ende; Frage 11 erst mit Rechnungen nach dem Ende', () => {
     const f = { ...vatFormOf({ vat: [opted('2026-01')] }, 2026), until: '7.2026' }
-    expect(vatQuestions(f, { unitKind: 'gewerbe', issuedAfter: null })).toEqual(['agreed', 'usage', 'onTop', 'until'])
-    expect(vatQuestions(f, { unitKind: 'gewerbe', issuedAfter: { count: 2, vatCents: 7600 } })).toEqual(['agreed', 'usage', 'onTop', 'until', 'endReason'])
+    expect(vatQuestions(f, { unitKind: 'gewerbe', issuedAfter: null })).toEqual(['agreed', 'usage', 'onTop', 'until', 'prepaymentInvoiced'])
+    expect(vatQuestions(f, { unitKind: 'gewerbe', issuedAfter: { count: 2, vatCents: 7600 } })).toEqual(['agreed', 'usage', 'onTop', 'until', 'endReason', 'prepaymentInvoiced'])
     expect(vatQuestions({ ...f, endReason: 'withdrawn' }, { unitKind: 'gewerbe', issuedAfter: { count: 1, vatCents: 100 } })).toContain('consentOn')
   })
   it('eine gespeicherte Option zeigt die Fragen auch, wenn die Einheit keine Art hat', () => {
@@ -119,4 +119,13 @@ describe('onTopHint (#316, S1-4.4)', () => {
     expect(onTopHint({ onTop: 'no', amountsBasis: 'gross' })).toBeUndefined()
     expect(onTopHint({ onTop: 'unknown', amountsBasis: 'gross' })).toBe(VAT_ON_TOP_UNKNOWN)
   })
+})
+
+// #316 (S1-7.1, Spezifikation 15.14, 15.9, Plan E18): Frage 10 steht mit jeder Option vor der ersten Rechnung, ihr Hilfetext
+// sagt, dass nur ein unbedingter Ausweis zählt.
+it('Hilfetext Frage 10: fester Betrag, bedingte Klausel kein Ausweis, Fundstellen', () => {
+  expect(VAT_INVOICED_HINT).toContain('festen Betrag')
+  expect(VAT_INVOICED_HINT).toContain('sofern der Vermieter optiert')
+  expect(VAT_INVOICED_HINT).toContain('UStAE 14.1 Abs. 18 Satz 3')
+  expect(VAT_INVOICED_HINT).toContain('§ 27 Abs. 38 Nr. 2')
 })
