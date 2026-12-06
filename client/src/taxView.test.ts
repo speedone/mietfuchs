@@ -737,7 +737,7 @@ describe('Summe zur 15-%-Grenze (#801, PR 7)', () => {
 // nicht ab; sie nennt sie mit Betrag (Durchsicht M1: Einnahmen statt Mieten, kein Versprechen, Gegenposten genannt).
 type VatEntry = NonNullable<TaxReport['vatNotYet']>[number]
 const vatEntry = (over: Partial<VatEntry>): VatEntry => ({ tenancyId: 't-laden', tenantName: 'Laden Lotte', unitName: 'Laden', vatCents: 387600, sollVatCents: 387600, ...over })
-const REST = 'Sie bleibt eine Einnahme; in der Anlage V gehört sie in die eigene Zeile „Vereinnahmte Umsatzsteuer“, die Mieten dort ohne sie. Die Umsatzsteuer, die Sie an das Finanzamt gezahlt haben, zählt zu den Werbungskosten; Mietfuchs führt sie nicht. Die Übersicht ersetzt keine Steuerberatung.'
+const REST = 'Sie bleibt eine Einnahme; in der Anlage V gehört sie in die eigene Zeile „Vereinnahmte Umsatzsteuer“, die Mieten dort ohne sie. Die Umsatzsteuer, die Sie an das Finanzamt gezahlt haben, zählt zu den Werbungskosten; Mietfuchs führt sie nicht. Eine Erstattung des Finanzamts ist eine Einnahme. Die Übersicht ersetzt keine Steuerberatung.'
 test('Steuerseite 2026 nennt die vereinnahmte Steuer des Ladens', () => {
   const text = vatNotYetText({ year: 2026, vatNotYet: [vatEntry({})] }, 'ist') ?? expect.fail('kein Satz')
   expect(text).toBe(`In den Einnahmen oben stecken ${fmtEuro(387600)} Umsatzsteuer, die Laden Lotte 2026 gezahlt hat. ${REST}`)

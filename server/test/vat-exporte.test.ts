@@ -160,6 +160,23 @@ test('M2: Januar am 01.12. des Vorjahres bezahlt, seine 323,00 zählen im Vorjah
   assert.equal(before.vatCents, 32300, 'im Vorjahr vereinnahmt')
 })
 
+test('N1: Januar am 28.12. des Vorjahres bezahlt (Zehn-Tage-Regel), seine Steuer zählt genau einmal in diesem Jahr', () => {
+  const late = ladenYear((m) => [{ id: `p-${m}`, tenancyId: 't-laden', date: m === '2026-01' ? '2025-12-28' : `${m}-03`, amountCents: 202300, kind: 'rent' as const, designatedMonth: m }])
+  const report = taxReport(snapshotOf(late, 2026))
+  const [entry] = report.vatNotYet ?? assert.fail('kein Eintrag')
+  assert.equal(entry.vatCents, 387600)
+  // Die Einnahmen bleiben, wie sie sind: dieselben wie bei Zahlung am 03.01.
+  const onTime = taxReport(snapshotOf(ladenYear(), 2026))
+  const income = (r: typeof report) => {
+    const row = r.income.received?.byTenancy.find((b) => b.tenancyId === 't-laden') ?? assert.fail('keine Zeile')
+    return [row.rentCents, row.allocationsCents, row.formerYearsCents]
+  }
+  assert.deepEqual(income(report), income(onTime))
+  assert.equal(report.income.received?.totalCents, onTime.income.received?.totalCents)
+  const [before] = taxReport(snapshotOf(late, 2025)).vatNotYet ?? [{ vatCents: 0 }]
+  assert.equal(before?.vatCents, 0, 'im Vorjahr nichts')
+})
+
 test('M2: Zahlung im Jahr für einen Monat des Vorjahres trägt ihre Steuer in dieses Jahr', () => {
   const source = ladenYear((m) => m === '2026-02'
     ? [{ id: 'p-alt', tenancyId: 't-laden', date: '2026-02-03', amountCents: 202300, kind: 'rent' as const, designatedMonth: '2025-12' }, { id: `p-${m}`, tenancyId: 't-laden', date: `${m}-03`, amountCents: 202300, kind: 'rent' as const, designatedMonth: m }]

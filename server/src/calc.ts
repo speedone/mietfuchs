@@ -2190,7 +2190,6 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
         if (!movedFromPrevious) continue
         // Aus dem Vorjahr hierher: zählt in diesem Jahr wie ein Teil mit Datum im Jahr.
         movedIn = true
-        countVat(s)
         row.fromPreviousCents += s.cents
         out.turnOfYear.fromPreviousCents += s.cents
         if (isAllocation(s.component)) out.turnOfYear.fromPreviousAllocationsCents += s.cents
@@ -2207,6 +2206,8 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
         row.unallocatedCents += s.cents
         continue
       }
+      // Die Steuer genau einmal je Teil, der hier als Einnahme zählt (Nachprüfung N1): auch der Teil aus dem Vorjahr kommt
+      // nur hier vorbei; verschoben, außerhalb des Jahres und ohne Forderung endet der Durchlauf oben.
       countVat(s)
       if (s.month < firstMonth) {
         row.formerYearsCents += s.cents

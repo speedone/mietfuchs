@@ -759,6 +759,13 @@ export const ACQUISITION_RELATED_TITLE = `die ${ACQUISITION_LIMITS.percent}-%-Gr
 // vereinnahmte Umsatzsteuer ein.“, die Mieteinnahmen „ohne Umlagen/Umsatzsteuer“; der Vordruck Anlage V 2025 nennt bei den
 // Werbungskosten „Nur bei umsatzsteuerpflichtiger Vermietung: an das Finanzamt gezahlte und ggf. verrechnete
 // Umsatzsteuer“. Eine Zeilennummer nennt der Satz nicht: Sie wechselt mit dem Vordruck des Jahres.
+// Rechtsgrundlage (Nachprüfung, gelesen am 06.12.2026 auf gesetze-im-internet.de und esth.bundesfinanzministerium.de):
+// § 8 Abs. 1 Satz 1 EStG (Einnahmen sind alle Güter in Geld oder Geldeswert, die zufließen), § 9 Abs. 1 Satz 1 EStG
+// (Werbungskosten sind Aufwendungen zur Erwerbung, Sicherung und Erhaltung der Einnahmen), § 11 Abs. 1 Satz 1 und Abs. 2
+// Satz 1 EStG (Jahr des Zuflusses bzw. der Leistung); H 9b EStH 2025 „Gewinnermittlung nach § 4 Abs. 3 und Ermittlung des
+// Überschusses der Einnahmen über die Werbungskosten“: vereinnahmte Umsatzsteuer und vom Finanzamt erstattete Vorsteuer
+// gehören im Zeitpunkt der Vereinnahmung zu den Einnahmen, gezahlte Vorsteuer und an das Finanzamt abgeführte Umsatzsteuer
+// im Zeitpunkt der Verausgabung zu den Werbungskosten. Daher der Satz zur Erstattung (Vorsteuerüberhang).
 export function vatNotYetText(report: Pick<TaxReport, 'year' | 'vatNotYet'>, basis: Basis): string | null {
   const amountOf = (v: NonNullable<TaxReport['vatNotYet']>[number]): number => (basis === 'soll' ? v.sollVatCents : v.vatCents)
   const list = (report.vatNotYet ?? []).filter((v) => amountOf(v) !== 0)
@@ -768,7 +775,7 @@ export function vatNotYetText(report: Pick<TaxReport, 'year' | 'vatNotYet'>, bas
   const twice = (name: string) => list.filter((v) => v.tenantName === name).length > 1
   const label = (v: NonNullable<TaxReport['vatNotYet']>[number]) => (twice(v.tenantName) ? `${v.tenantName}, ${v.unitName}` : v.tenantName)
   const who = list.length === 1 ? label(list[0] as NonNullable<TaxReport['vatNotYet']>[number]) : andList(list.map((v) => `${label(v)} (${fmtEuro(amountOf(v))})`))
-  const rest = 'Die Umsatzsteuer, die Sie an das Finanzamt gezahlt haben, zählt zu den Werbungskosten; Mietfuchs führt sie nicht. Die Übersicht ersetzt keine Steuerberatung.'
+  const rest = 'Die Umsatzsteuer, die Sie an das Finanzamt gezahlt haben, zählt zu den Werbungskosten; Mietfuchs führt sie nicht. Eine Erstattung des Finanzamts ist eine Einnahme. Die Übersicht ersetzt keine Steuerberatung.'
   if (basis === 'soll') {
     return `In den Einnahmen oben stecken ${fmtEuro(total)} Umsatzsteuer aus dem Soll von ${who} für ${report.year}. In der Anlage V gehört die im Jahr gezahlte Umsatzsteuer in die eigene Zeile „Vereinnahmte Umsatzsteuer“, die Mieten dort ohne sie. ${rest}`
   }
