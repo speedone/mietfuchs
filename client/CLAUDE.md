@@ -380,7 +380,9 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Mieter und der Karte zu § 560 in der Karte „Hinweise“ (`checkZones` in settlementOverview.ts), in derselben Gestalt wie
   vorher (`CalcNotice`, ganzer Text; kürzer werden die Texte an der Quelle, nicht durch erratenes Zuklappen). Gibt es
   oben nichts, trägt „Hinweise“ das Sprungziel `checks`; sonst `hints` (`HINTS_TARGET`), wohin Cockpit und Heizkosten springen, wenn sie nur Hinweise
-  meinen (`TodoStep.hints`). **Gleiche Hinweise mehrerer Mieter stehen
+  meinen (`TodoStep.hints`). **Ein Hinweis, eine Stelle im Cockpit** (#316, K3): `vat.staffel-convert` eines
+  Mietverhältnisses, das die eigene Zeile `STAFFEL_CONVERT_CHECK` nennt, fällt aus „Hinweise der Berechnung“ heraus
+  (`withoutCovered` in cockpitChecklist.ts); die Zeile trägt den Weg („Beträge umstellen“). **Gleiche Hinweise mehrerer Mieter stehen
   in einem Kasten** (`groupNotices` in [noticeGroups.ts](src/noticeGroups.ts), `CalcNoticeGroup`): nur bei gleichem
   Code, Stufe, Titel und Bezug auf ein Mietverhältnis der Abrechnung, wenn der Text nach Abzug von Name, Wohnung und
   Zahlen gleich ist; Sätze, die bei allen wörtlich gleich sind und nichts aus `PROTECTED` tragen, stehen einmal, jeder
