@@ -13,8 +13,10 @@ import { LAW_PARAMS } from '../../shared/law/params.ts'
 import { frozenCheckOnly } from '../../shared/law/register.ts'
 import { openFrozen } from './frozenStand.ts'
 
-type Saldo = { tenancyId: string, tenantName: string, unitName: string, balanceCents: number }
-type Current = { statements: Saldo[], legalBasis?: { values?: readonly AppliedValue[] } }
+// `vat`: netto und Steuer im Saldo, nur mit Umsatzsteuer (`charge.balance`); `invoiceNumber` die Nummer der Rechnung.
+type Saldo = { tenancyId: string, tenantName: string, unitName: string, balanceCents: number, vat?: { netCents: number, vatCents: number }, invoiceNumber?: string }
+type CurrentSaldo = { tenancyId: string, tenantName: string, unitName: string, balanceCents: number, charge?: { balance: { netCents: number, vatCents: number } } }
+type Current = { statements: readonly CurrentSaldo[], legalBasis?: { values?: readonly AppliedValue[] } }
 type FrozenValue = { id: string, title: string, text: string, value: unknown, validFrom: string | undefined, checkOnly: boolean | undefined }
 
 // Die eingefrorenen Rechtswerte (Heizung PR 1). Fehlt das Feld, wurde vor 0.11.0 abgeschlossen;
@@ -68,7 +70,18 @@ function readStatements(raw: unknown): Saldo[] | null {
     if (typeof tenancyId !== 'string' || typeof balanceCents !== 'number' || !Number.isFinite(balanceCents)) return null
     const tenantName = Reflect.get(st, 'tenantName')
     const unitName = Reflect.get(st, 'unitName')
-    out.push({ tenancyId, balanceCents, tenantName: typeof tenantName === 'string' ? tenantName : '', unitName: typeof unitName === 'string' ? unitName : '' })
+    // Format 2 (#316): Steuer im Saldo und Rechnungsnummer, nur wenn lesbar; sonst wie ein Stand ohne Umsatzsteuer.
+    const charge: unknown = Reflect.get(st, 'charge')
+    const balance: unknown = charge !== null && typeof charge === 'object' ? Reflect.get(charge, 'balance') : null
+    const net: unknown = balance !== null && typeof balance === 'object' ? Reflect.get(balance, 'netCents') : null
+    const vat: unknown = balance !== null && typeof balance === 'object' ? Reflect.get(balance, 'vatCents') : null
+    const invoice: unknown = Reflect.get(st, 'invoice')
+    const number: unknown = invoice !== null && typeof invoice === 'object' ? Reflect.get(invoice, 'number') : null
+    out.push({
+      tenancyId, balanceCents, tenantName: typeof tenantName === 'string' ? tenantName : '', unitName: typeof unitName === 'string' ? unitName : '',
+      ...(typeof net === 'number' && typeof vat === 'number' && Number.isSafeInteger(net) && Number.isSafeInteger(vat) ? { vat: { netCents: net, vatCents: vat } } : {}),
+      ...(typeof number === 'string' && number !== '' ? { invoiceNumber: number } : {}),
+    })
   }
   return out
 }
@@ -88,7 +101,10 @@ export function compareWithFrozen(frozen: unknown, currentOrCompute: Current | (
   } catch {
     return { comparable: false, deviations: [], valueChanges: [], deadline, deadlinePassed }
   }
-  const now = new Map(current.statements.map((s) => [s.tenancyId, s]))
+  const now = new Map(current.statements.map((s): [string, Saldo] => [s.tenancyId, {
+    tenancyId: s.tenancyId, tenantName: s.tenantName, unitName: s.unitName, balanceCents: s.balanceCents,
+    ...(s.charge ? { vat: { netCents: s.charge.balance.netCents, vatCents: s.charge.balance.vatCents } } : {}),
+  }]))
   const then = new Map(before.map((s) => [s.tenancyId, s]))
   const ids = [...new Set([...then.keys(), ...now.keys()])]
   const deviations: SettlementDeviation[] = []
@@ -96,7 +112,11 @@ export function compareWithFrozen(frozen: unknown, currentOrCompute: Current | (
     const a = then.get(id)
     const b = now.get(id)
     const difference = (b?.balanceCents ?? 0) - (a?.balanceCents ?? 0)
-    if (a && b && difference === 0) continue
+    // Umsatzsteuer (#316): Ohne Steuer auf einer Seite gilt der Saldo als netto (wie `chargeOf`).
+    const vat = a && b && (a.vat || b.vat)
+      ? { frozenNetCents: a.vat?.netCents ?? a.balanceCents, frozenVatCents: a.vat?.vatCents ?? 0, currentNetCents: b.vat?.netCents ?? b.balanceCents, currentVatCents: b.vat?.vatCents ?? 0 }
+      : null
+    if (a && b && difference === 0 && (vat === null || vat.frozenVatCents === vat.currentVatCents)) continue
     if (!a && !b) continue
     const who = b ?? a
     if (!who) continue
@@ -108,6 +128,8 @@ export function compareWithFrozen(frozen: unknown, currentOrCompute: Current | (
       currentBalanceCents: b ? b.balanceCents : null,
       differenceCents: difference,
       direction: !a ? 'added' : !b ? 'removed' : difference > 0 ? 'tenant' : 'landlord',
+      ...(vat ? { vat } : {}),
+      ...(a?.invoiceNumber ? { invoiceNumber: a.invoiceNumber } : {}),
     })
   }
   return { comparable: true, deviations, valueChanges: valueChanges(readValues(frozen), current.legalBasis?.values ?? []), deadline, deadlinePassed }

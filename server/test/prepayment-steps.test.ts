@@ -308,3 +308,28 @@ test('S4: Rückfall bei brutto geführter Staffel sperrt nicht', () => {
   const tenancies = [{ ...tenancy, vat: [vatStep('2020-01', 'gross')] }]
   assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies, vatAt: vatAtFor(tenancies, 'none') })).items[0]?.state, 'pending')
 })
+
+// Kann-Befund S1-6a: Ein Kleinunternehmer vermietet einen Stellplatz mit Umsatzsteuer-Staffel. Das ist zulässig, die
+// Auflösung kennt keinen Rückfall (`fallback` null), der Monat ist nur wegen des Status steuerfrei. Führt die Staffel die
+// Beträge netto, übernähme die Übernahme brutto 209,00 in die netto geführte Staffel; wechselt der Status später auf
+// `regular`, käme die Steuer darauf (248,71). Deshalb sperrt sie dort wie im Rückfall.
+test('Kann S1-6a: Stellplatz beim Kleinunternehmer, Staffel netto: Übernahme gesperrt wie im Rückfall', () => {
+  const parking = (from: string, amountsBasis: 'gross' | 'net') => ({ ...vatStep(from, amountsBasis), treatment: 'parking' as const })
+  const tenancies = [{ ...tenancy, vat: [parking('2020-01', 'net')] }]
+  const vatAt = (id: string, month: string): MonthVat | null => { const t = tenancies.find((x) => x.id === id); return t ? vatTreatmentAt(t, 'stellplatz', 'smallBusiness', month) : null }
+  const month = vatAt('t1', '2026-05') ?? assert.fail('kein Monat')
+  assert.equal(month.taxable, false)
+  assert.equal(month.fallback, null, 'kein Rückfall: Stellplatz beim Kleinunternehmer ist zulässig')
+  for (const basis of ['gross', 'net'] as const) {
+    const plan = planPrepaymentSteps(input({ letters: [shopLetter(basis)], tenancies, vatAt }))
+    const it = plan.items[0] ?? assert.fail('kein Eintrag')
+    assert.equal(it.state, 'blocked', basis)
+    assert.match(it.blocked ?? '', /fällt laut Ihren Angaben keine Umsatzsteuer an/)
+    assert.match(it.blocked ?? '', /Klären Sie zuerst die Angaben zur Umsatzsteuer/)
+    assert.deepEqual(stepWrites(plan, tenancies, ['t1']), [])
+  }
+  // Brutto geführt sperrt nichts, und am Ende der Option (Stufe steuerfrei) bleibt es wie bisher.
+  const gross = [{ ...tenancy, vat: [parking('2020-01', 'gross')] }]
+  const vatAtGross = (id: string, month: string): MonthVat | null => { const t = gross.find((x) => x.id === id); return t ? vatTreatmentAt(t, 'stellplatz', 'smallBusiness', month) : null }
+  assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies: gross, vatAt: vatAtGross })).items[0]?.state, 'pending')
+})

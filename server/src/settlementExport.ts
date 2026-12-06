@@ -7,7 +7,9 @@
 // Wohnung, keine Anschrift, keine Kontodaten, keine Texte des Anschreibens. **Beträge in JSON sind Cent
 // als ganze Zahlen**, nie Euro als Kommazahl; die CSV führt sie wie die Übersicht.csv der Steuer
 // deutsch (Komma, ohne Tausenderpunkt), weil Tabellenkalkulationen sie so lesen.
-import type { HeatingStatement, LetterAdjustmentMode, Notice, Settlement, SettlementPeriod, SettlementRow } from '../../shared/types.ts'
+import type { HeatingStatement, LetterAdjustmentMode, Notice, Settlement, SettlementPeriod, SettlementRow, StatementCharge, StatementInvoice } from '../../shared/types.ts'
+import { chargeOf } from '../../shared/vat.ts'
+import { isVatInvoice } from '../../shared/letter.ts'
 import { blockingErrors } from '../../shared/notices.ts'
 import { categoryLabelOf } from '../../shared/includesWater.ts'
 import { csvField, euro, textField } from './taxReceipts.ts'
@@ -24,7 +26,12 @@ export const EXPORT_FORMAT = 'mietfuchs-abrechnung'
 // ignoriert unbekannte Felder. Entfernen, Umbenennen oder eine andere Bedeutung verlangen `EXPORT_VERSION` + 1 und einen
 // Eintrag im CHANGELOG. Texte in Feldern (`basisText`, `keyLabel`, Sätze der Heizungsblöcke) sind Anzeige und nicht
 // Teil der Zusage. export-zusage.test.ts hält die Form gegen eine eingecheckte Fassung und sagt, welcher Fall vorliegt.
-export const EXPORT_VERSION = 1
+//
+// **Fassung 2** (#316, Umsatzsteuer, Spezifikation 5.8 Nr. 1): Für einen Mieter mit Umsatzsteuer gilt
+// `balanceCents = prepaymentCents − charge.costsCents`, nicht mehr `prepaymentCents − totalShareCents`;
+// `totalShareCents` bleibt die Summe der Bruttoanteile der Zeilen. Diese Beziehung bricht, deshalb Fassung 2, auch wenn
+// sich für einen Mieter ohne Umsatzsteuer kein Wert ändert. Fassung 1 liegt als fixtures/export/abrechnung-v1.json bei.
+export const EXPORT_VERSION = 2
 
 export type ExportRow = {
   costItemId: string
@@ -42,6 +49,9 @@ export type ExportRow = {
   basisText: string | null
   shareCents: number
   labor35aCents: number | null
+  // Umsatzsteuer (#316, Fassung 2): die enthaltene Steuer im Anteil dieser Zeile; `null` ohne Angabe (jeder Mieter ohne
+  // Umsatzsteuer und die Zeilen des Vermieters).
+  inputVatCents: number | null
 }
 
 export type ExportStatement = {
@@ -70,7 +80,15 @@ export type ExportStatement = {
   // Wie im Anschreiben: `from` der Monat (#317), `heatingCents` der Teil für Heizung und Warmwasser, nur wenn das Schreiben
   // die Anpassung je Teil nennt (#704). Beide kommen nur hinzu, wo es sie gibt; die Form bleibt Version 1.
   // `coversWater` (#712): nur `true` und nur neben `heatingCents`: Der Teil gilt Heizung, Warmwasser und Wasser/Abwasser.
-  adjustment: { mode: LetterAdjustmentMode; newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean } | null
+  adjustment: { mode: LetterAdjustmentMode; newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean; basis?: 'net' | 'gross' } | null
+  // Umsatzsteuer (#316, Fassung 2, Spezifikation 5.5): was der Mieter trägt, immer gesetzt; ohne Umsatzsteuer aus den
+  // alten Feldern (`chargeOf`: `costsCents = totalShareCents`, alle Steuerfelder 0). `balanceCents = prepaymentCents −
+  // charge.costsCents` gilt für jeden Mieter.
+  charge: StatementCharge
+  // Die ausgestellte Rechnung (ab S1-7), sonst null.
+  invoice: StatementInvoice | null
+  // Art der Staffel, in der `suggestedMonthlyCents` steht (`net` bei „zuzüglich Umsatzsteuer“); fehlt ohne Umsatzsteuer.
+  prepaymentBasis?: 'net' | 'gross'
 }
 
 export type SettlementExport = {
@@ -94,6 +112,7 @@ export type SettlementExport = {
 const exportRow = (r: SettlementRow): ExportRow => ({
   costItemId: r.costItemId, category: r.category, ...(r.includesWater === true ? { includesWater: true as const } : {}), description: r.description, totalCents: r.totalCents,
   kind: r.kind ?? null, key: r.key ?? null, keyLabel: r.keyLabel, basisText: r.basisText ?? null, shareCents: r.shareCents, labor35aCents: r.labor35aCents ?? null,
+  inputVatCents: r.inputVatCents ?? null,
 })
 
 const errorsOf = (s: ExportableSettlement): Notice[] => (s.closed ? [] : blockingErrors(s.notices ?? []))
@@ -117,6 +136,7 @@ export function settlementExportJson(s: ExportableSettlement, property: { id: st
       heatingPrepaymentCents: st.heatingPrepaymentCents ?? null, prepaymentNote: st.prepaymentNote ?? null,
       scope: st.scope ?? 'all', heatingOnly: st.heatingOnly === true, recommendedDeadline: st.recommendedDeadline ?? null,
       adjustment: s.letters?.[st.tenancyId]?.adjustment ?? null,
+      charge: chargeOf(st), invoice: st.invoice ?? null, ...(st.prepaymentBasis ? { prepaymentBasis: st.prepaymentBasis } : {}),
     })),
     landlord: { totalCents: s.landlord.totalCents, rows: s.landlord.rows.map(exportRow) },
     heating: s.heating ?? [],
@@ -148,8 +168,26 @@ export function settlementExportCsv(s: ExportableSettlement): string {
         csvField(euro(r.shareCents)), r.labor35aCents ? csvField(euro(r.labor35aCents)) : '',
       ])
     }
+    const sum = (kind: string, cents: number) => line(kind, ['', '', '', '', '', csvField(euro(cents)), ''])
     line('Summe Ihrer Kosten', ['', '', '', '', '', csvField(euro(st.totalShareCents)), st.total35aCents ? csvField(euro(st.total35aCents)) : ''])
+    // Umsatzsteuer (#316, Spezifikation 5.8 Nr. 2): nur bei einem Mieter, dessen Aufstellung eine Rechnung ist; die Werte
+    // der Spalte „Zeile“ sind feste Werte wie die übrigen (docs/daten-backup.md).
+    const c = st.charge
+    const vat = c !== undefined && isVatInvoice(st)
+    if (vat) {
+      sum('Summe netto', c.netCents)
+      for (const r of c.byRate) sum(`Umsatzsteuer ${String(r.rate).replace('.', ',')} %`, r.vatCents)
+      if (c.exemptCents !== 0) sum('steuerfrei nach § 4 Nr. 12 UStG', c.exemptCents)
+      sum('Summe brutto', c.costsCents)
+    }
     line('Geleistete Vorauszahlungen', ['', '', '', '', '', csvField(euro(st.prepaymentCents)), ''])
+    if (vat) {
+      // Wie die Übersicht „Ergebnis je Mieter“: die Steuer der ganzen Vorauszahlung (vereinnahmt und offen), damit
+      // netto und Steuer zusammen „Geleistete Vorauszahlungen“ ergeben.
+      const prepaymentVat = c.prepayment.vatCents + c.prepayment.openVatCents
+      sum('Vorauszahlungen netto', st.prepaymentCents - prepaymentVat)
+      sum('Umsatzsteuer auf Vorauszahlungen', prepaymentVat)
+    }
     line(st.balanceCents < 0 ? 'Nachzahlung' : st.balanceCents > 0 ? 'Guthaben' : 'Ausgeglichen', ['', '', '', '', '', csvField(euro(Math.abs(st.balanceCents))), ''])
   }
   // Hinweise ans Ende, nach einer Leerzeile in der ersten Spalte: Die Kopfzeile bleibt Zeile 1 für jeden Leser.

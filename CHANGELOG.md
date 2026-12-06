@@ -70,6 +70,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Vorschlag der neuen Vorauszahlung steht netto, wenn die Beträge netto erfasst sind und die Steuer hinzukommt; die
   Übernahme in die Staffel lehnt einen Betrag ab, der in der anderen Art angekündigt ist. Mieter ohne Umsatzsteuer
   merken nichts davon.
+- Umsatzsteuer in Exporten, Vergleich und Steuer ([#316](https://github.com/speedone/mietfuchs/issues/316)): Die CSV
+  „Ergebnis je Mieter“ hat am Ende neun neue Spalten (`Kosten netto (EUR)`, `steuerfrei (EUR)`, `Umsatzsteuer auf Kosten
+  (EUR)`, `Vorauszahlungen netto (EUR)`, `Umsatzsteuer auf Vorauszahlungen (EUR)`, `Ergebnis netto (EUR)`,
+  `Umsatzsteuer im Ergebnis (EUR)`, `Rechnungsnummer`, `E-Rechnung`), gefüllt nur bei einem Mieter mit Umsatzsteuer;
+  `Kosten (EUR)` nennt dort die Kosten samt Steuer. Die CSV der Abrechnung nennt bei ihm die Zeilen `Summe netto`,
+  `Umsatzsteuer 19 %`, `Summe brutto`, `Vorauszahlungen netto` und `Umsatzsteuer auf Vorauszahlungen`. Weicht die
+  heutige Rechnung von einer abgeschlossenen Abrechnung in der Umsatzsteuer ab, sagt es der Vergleich, auch bei gleichem
+  Betrag, und nennt die Rechnung, die dann zu berichtigen ist. Die Steuerseite nennt die im Jahr vereinnahmte Umsatzsteuer
+  je Mieter (bei „Soll“ die im Soll); sie ist in den Einnahmen oben enthalten.
 - Ausstattung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Neue Seite „Ausstattung & Wartung“ unter
   „Einrichten“. Je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“, jede Wohnung) steht, was
   eingebaut ist: Art (darunter „Bad/Sanitär“, „Küche“, „Feuerstätte/Ofen“), Anzahl, „Eingebaut seit“ (ein Jahr genügt), Hersteller, Modell, Zustand, Eigentum (gekauft, gemietet, vom Mieter eingebaut), Zuständigkeit und bei Heizung,
@@ -196,6 +205,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   nicht umlagefähige Positionen oben in der Auswahl. Im Fenster „Schaden“ nennt die Auswahl „Mietverhältnis“ ganze Namen
   (gekürzt nur an einer Wortgrenze), die Wohnung nur bei einem Schaden am Haus, und hat die Wohnung nur einen Mieter, ist
   er vorgewählt.
+
+### Geändert
+
+- JSON-Export der Abrechnung, Fassung 2 ([#316](https://github.com/speedone/mietfuchs/issues/316)): Neu je Mieter
+  `charge` (Kosten, Netto, Umsatzsteuer, Vorauszahlungen und Ergebnis netto und Steuer) und `invoice`,
+  je Zeile `inputVatCents`. Bei einem Mieter mit Umsatzsteuer gilt `balanceCents = prepaymentCents − charge.costsCents`
+  statt `prepaymentCents − totalShareCents`. `version` ist ab jetzt in jeder Datei `2`; ohne Umsatzsteuer kommen nur
+  Felder dazu (`charge` mit denselben Beträgen, `invoice: null`, `inputVatCents: null`), jeder übrige Wert bleibt gleich.
+- Abgeschlossene Abrechnungen speichern ihren Stand im Format 2: Bei einem Mieter mit Umsatzsteuer stehen darin die
+  Steuer und die Rechnung. Ältere Stände lesen sich unverändert.
 
 ### Behoben
 

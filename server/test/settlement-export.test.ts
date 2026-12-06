@@ -26,7 +26,7 @@ const settlement: ExportableSettlement = {
 test('JSON: Version, Cent als ganze Zahlen, alle gedruckten Zahlen', () => {
   const json = settlementExportJson(settlement, { id: 'p1', name: 'Lindenweg 12' })
   assert.equal(json.format, 'mietfuchs-abrechnung')
-  assert.equal(json.version, 1)
+  assert.equal(json.version, 2)
   assert.deepEqual(json.property, { id: 'p1', name: 'Lindenweg 12' })
   assert.equal(json.period.label, '2025')
   assert.equal(json.totalCostsCents, 59000)

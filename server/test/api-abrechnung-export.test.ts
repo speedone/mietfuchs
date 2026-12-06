@@ -27,7 +27,7 @@ test('Export: JSON und CSV mit den Zahlen der Abrechnung, eingefroren nach dem A
     assert.match(res.headers.get('content-disposition') ?? '', /attachment; filename="?abrechnung-.*-2025\.json"?/)
     const json = (await res.json()) as SettlementExport
     assert.equal(json.format, 'mietfuchs-abrechnung')
-    assert.equal(json.version, 1)
+    assert.equal(json.version, 2)
     const st = json.statements[0] ?? assert.fail('keine Abrechnung')
     assert.equal(st.tenantName, 'Erika Mustermann')
     assert.equal(st.totalShareCents, 60000)

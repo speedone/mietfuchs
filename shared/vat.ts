@@ -93,6 +93,15 @@ export function chargedBasis(v: MonthVat | null): 'gross' | 'net' {
   return v !== null && v.taxable && v.rate !== 0 && v.onTop === 'yes' ? 'net' : 'gross'
 }
 
+// Ob ein Monat nur durch die Angaben steuerfrei ist, nicht durch die Staffel: jeder Rückfall (`fallback`) und ein Stellplatz
+// mit Umsatzsteuer beim Kleinunternehmer (zulässig, deshalb kein Rückfall, Kann-Befund S1-6a). Beide haben einen Satz, den
+// der Monat ohne den Status hätte (`wouldBeRate`); das Ende der Option (Stufe `exempt`) hat keinen. Die Übernahme in die
+// Staffel sperrt dort bei netto geführter Staffel (server/src/prepaymentSteps.ts): Wechselt der Status später, käme sonst
+// die Steuer auf einen brutto übernommenen Betrag.
+export function exemptOnlyByStatus(v: MonthVat): boolean {
+  return !v.taxable && (v.fallback !== null || v.wouldBeRate !== 0)
+}
+
 // Positionen, die ohne Angabe zur enthaltenen Umsatzsteuer als „keine“ gelten (Spezifikation 6.1, 15.1; Plan E13):
 // Grundsteuer (keine Leistung gegen Entgelt), Sach- und Haftpflichtversicherung (§ 4 Nr. 10 Buchst. a UStG) und der
 // Schlüssel „laut Gemeinschaftsabrechnung“ (BGH XII ZR 29/24 Leitsatz 3), dieser ohne Einschränkung, auch bei einer
