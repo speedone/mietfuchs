@@ -48,6 +48,10 @@ export type ClosedBalance = {
   dueCents: number
   // Regel 3: gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet (positiv, sonst fehlend).
   laterPrepaymentCents?: number
+  // Umsatzsteuer (#316, S1-6b): die Steuer im Saldo (`-charge.balance.vatCents`), nur bei einem Stand mit Steuer.
+  dueVatCents?: number
+  // Nummer der Rechnung im Stand (`Statement.invoice.number`), nur wenn ausgestellt.
+  invoiceNumber?: string
 }
 
 // Woher der Abschluss stammt: Abrechnung des Objekts oder getrennte Heizkostenabrechnung einer Anlage (Weg d).
@@ -110,6 +114,48 @@ export function balancesIn(settlement: unknown, heating: boolean): Map<string, n
   return out
 }
 
+// Je Mietverhältnis die Steuer im Saldo (`charge.balance.vatCents`, #316 S1-6b), nur wo der Stand sie trägt und sie nicht 0
+// ist, und die Rechnungsnummer (`invoice.number`, ab S1-7). Den Saldo selbst liest `balancesIn` (gleich
+// `charge.balance.grossCents`, I4a). Ein Leser des eingefrorenen Stands über `openFrozen` (READERS in frozen-leser.test.ts).
+export function invoiceFactsIn(settlement: unknown, heating: boolean): { vat: Map<string, number>; invoice: Map<string, string> } {
+  const out = new Map<string, number>()
+  const invoice = new Map<string, string>()
+  const result = { vat: out, invoice }
+  const stand = openFrozen(settlement)
+  if (stand === null) return result
+  const statements: unknown = Reflect.get(stand, 'statements')
+  if (!Array.isArray(statements)) return result
+  for (const st of statements) {
+    if (st === null || typeof st !== 'object') continue
+    if ((Reflect.get(st, 'scope') === 'heating') !== heating) continue
+    const id: unknown = Reflect.get(st, 'tenancyId')
+    const inv: unknown = Reflect.get(st, 'invoice')
+    const number: unknown = inv !== null && typeof inv === 'object' ? Reflect.get(inv, 'number') : null
+    if (typeof id === 'string' && typeof number === 'string' && number !== '') invoice.set(id, number)
+    const charge: unknown = Reflect.get(st, 'charge')
+    const balance: unknown = charge !== null && typeof charge === 'object' ? Reflect.get(charge, 'balance') : null
+    const cents: unknown = balance !== null && typeof balance === 'object' ? Reflect.get(balance, 'vatCents') : null
+    if (typeof id !== 'string' || typeof cents !== 'number' || !Number.isSafeInteger(cents) || cents === 0) continue
+    out.set(id, (out.get(id) ?? 0) + cents)
+  }
+  return result
+}
+
+// „davon Umsatzsteuer“ je Zahlung (Plan E16): die Steuer des Saldos im Verhältnis des kumulierten Gezahlten, so dass die
+// Zahlung, die den Posten ausgleicht, genau den Rest der Steuer trägt (kein Restcent geht verloren). Jede Zahlung behält
+// ihr Datum: Die Steuer der Nachzahlung entsteht mit der Zahlung, nicht mit der Abrechnung.
+export function paymentVat(dueCents: number, dueVatCents: number, payments: readonly { cents: number }[]): number[] {
+  let cum = 0
+  let before = 0
+  return payments.map((p) => {
+    cum += p.cents
+    const now = dueCents === 0 ? 0 : Math.round((Math.min(Math.abs(cum), Math.abs(dueCents)) * Math.abs(dueVatCents)) / Math.abs(dueCents)) * Math.sign(dueVatCents)
+    const vat = now - before
+    before = now
+    return vat
+  })
+}
+
 export function closedBalancesOf(input: {
   properties: readonly Pick<Property, 'id' | 'periodRules'>[]
   heatingPlants: readonly Pick<HeatingPlant, 'id' | 'propertyId' | 'periodStartMonth' | 'periodChanges' | 'separateSpans'>[]
@@ -122,6 +168,7 @@ export function closedBalancesOf(input: {
   const rulesOfProperty = (id: string) => rulesOf(input.properties.find((p) => p.id === id))
   const add = (owner: string, c: ClosedArchive, p: BillingPeriod, source: SettlementClaimSource) => {
     const heating = source.kind === 'heating'
+    const { vat, invoice } = invoiceFactsIn(c.settlement, heating)
     for (const [tenancyId, cents] of balancesIn(c.settlement, heating)) {
       const key = `${owner}|${c.period}|${tenancyId}`
       const later = input.laterPrepayments?.get(key) ?? 0
@@ -130,6 +177,8 @@ export function closedBalancesOf(input: {
       out.push({
         key, tenancyId, label, periodTo: p.to, sentAt: c.sentAt, closedOn: c.closedAt.slice(0, 10), dueCents: -cents, source,
         ...(later > 0 ? { laterPrepaymentCents: later } : {}),
+        ...(vat.has(tenancyId) ? { dueVatCents: -(vat.get(tenancyId) ?? 0) } : {}),
+        ...(invoice.has(tenancyId) ? { invoiceNumber: invoice.get(tenancyId) ?? '' } : {}),
       })
     }
   }
@@ -258,10 +307,15 @@ export function settlementClaimsView(stock: Parameters<typeof claimsOfStock>[0] 
   const { open, unassigned, stale } = claimsOfStock(stock)
   const claims: SettlementClaim[] = open.filter((o) => o.source.propertyId === propertyId && tenancyOf.has(o.tenancyId)).map((o) => {
     const n = names(o.tenancyId)
+    // #316, S1-6b: „davon Umsatzsteuer“ je Zahlung und im offenen Rest, nur bei einem Stand mit Steuer.
+    const vats = o.dueVatCents === undefined ? null : paymentVat(o.dueCents, o.dueVatCents, o.payments)
+    const payments = vats === null ? o.payments : o.payments.map((p, i) => ({ ...p, vatCents: vats[i] ?? 0 }))
     return {
       key: o.key, designation: designationOf(o), tenancyId: o.tenancyId, tenantName: n.tenantName, unitName: n.unitName, tenancyEnd: n.tenancyEnd, label: o.label,
       source: o.source, periodTo: o.periodTo, sentAt: o.sentAt, closedOn: o.closedOn, dueCents: o.dueCents,
-      ...(o.laterPrepaymentCents !== undefined ? { laterPrepaymentCents: o.laterPrepaymentCents } : {}), openCents: o.openCents, payments: o.payments,
+      ...(o.laterPrepaymentCents !== undefined ? { laterPrepaymentCents: o.laterPrepaymentCents } : {}), openCents: o.openCents, payments,
+      ...(o.dueVatCents === undefined || vats === null ? {} : { dueVatCents: o.dueVatCents, openVatCents: o.dueVatCents - vats.reduce((a, v) => a + v, 0) }),
+      ...(o.invoiceNumber === undefined ? {} : { invoiceNumber: o.invoiceNumber }),
     }
   }).sort((a, b) => compareText(b.periodTo, a.periodTo) || compareText(a.unitName, b.unitName) || compareText(a.tenantName, b.tenantName) || compareText(a.key, b.key))
   // #790, vierte Durchsicht S3: der Ausgleich mit dem Rückstand im Mietkonto (`withArrearsOffsets`).

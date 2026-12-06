@@ -700,7 +700,14 @@ export type SettlementClaim = {
   // der Rest ging danach ein). Sie stehen dem Mieter zu und mindern den offenen Rest; fehlt ohne sie.
   laterPrepaymentCents?: number
   openCents: number
-  payments: { paymentId: string; date: string; cents: number }[]
+  // Umsatzsteuer (#316, S1-6b, Plan E16): je Zahlung „davon Umsatzsteuer“ mit ihrem Datum, im Verhältnis der Steuer im
+  // Saldo; dazu die Steuer im Saldo (`dueVatCents`, Vorzeichen wie `dueCents`) und im offenen Rest. Nur bei einem Stand mit
+  // Steuer (`charge.balance.vatCents` ungleich 0); sonst fehlen die Felder.
+  payments: { paymentId: string; date: string; cents: number; vatCents?: number }[]
+  dueVatCents?: number
+  openVatCents?: number
+  // Nummer der ausgestellten Rechnung aus dem Stand (`Statement.invoice.number`, ab S1-7); fehlt ohne Rechnung.
+  invoiceNumber?: string
   // #790, vierte Durchsicht S3: Teil eines Betrags zugunsten des Mieters (`openCents` < 0), der sich mit dem heutigen
   // Rückstand im Mietkonto desselben Mietverhältnisses ausgleicht (höchstens dessen Höhe, je Mietverhältnis einmal
   // verteilt, die jüngste Abrechnung zuerst). Auszuzahlen ist nur der Rest. Fehlt ohne Rückstand oder ohne Guthaben.
@@ -2104,6 +2111,8 @@ export type LetterField =
   | 'IBAN' | 'Konto' | 'Vermieter' | 'Anrede'
   | 'Vorauszahlungsart' | 'VorauszahlungBisher' | 'VorauszahlungNeu' | 'Grundlage' | 'AnpassungAb'
   | 'AnzahlBelege' | 'Datum'
+  // #316 (S1-6b): Rechnung bei einem Mieter mit Umsatzsteuer; ohne Steuer leer
+  | 'Rechnungsnummer' | 'SteuernummerVermieter' | 'ErgebnisNetto' | 'ErgebnisUmsatzsteuer'
   // #704: der Satz zu den beiden Teilen der neuen Vorauszahlung, leer ohne Aufteilung
   | 'Aufteilung'
 // Eigene Texte einer Ebene: ein fehlender Baustein heißt „die Ebene darüber gilt“, ein leerer Text

@@ -631,7 +631,29 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     geführter Staffel in jeder Art (Geldprüfung S1-6a, S4): brutto übernommen gälten nach dem Beheben 248,71, netto fehlte
     bis dahin die Steuer; der Vorschlag darf dort brutto sein. Das Ende der Option (Stufe `exempt`, netto geerbt) ist kein
     Rückfall, brutto angekündigt wird übernommen.
-    Umgerechnet wird nicht, der Vermieter trägt die Stufe selbst ein. Noch nicht: Druck „zuzüglich Umsatzsteuer“ am Betrag (S1-6b), Heizvorauszahlung nach Weg d (S1-6d). Tests vat-golden.test.ts,
+    Umgerechnet wird nicht, der Vermieter trägt die Stufe selbst ein. Noch nicht: Heizvorauszahlung nach Weg d (S1-6d).
+  - **Druck und Leser** (S1-6b, Spezifikation Abschnitt 4 „Was wo steht“): Bei `basis 'net'` stehen `{VorauszahlungNeu}`
+    und `{VorauszahlungBisher}` mit „zuzüglich Umsatzsteuer“ (`LetterFacts.netBasis`), ebenso „Brief kündigt an“ der
+    Übersicht. `{Kosten}` ist `charge.costsCents`; neue Platzhalter `{Rechnungsnummer}` (vor S1-7 leer),
+    `{SteuernummerVermieter}` (Objekt vor Einstellungen, Steuernummer vor USt-IdNr.), `{ErgebnisNetto}`,
+    `{ErgebnisUmsatzsteuer}`, ohne Umsatzsteuer leer (kein `LetterField` in einer CHECK-Liste, keine Migration;
+    vat-neutral nimmt die vier Schlüssel aus). Die Aufstellung eines Mieters mit steuerpflichtigem Monat (`isVatInvoice`)
+    ist eine Rechnung mit **einem** Netto (Durchsicht M1): bei „zuzüglich“ ohne steuerfreien Teil die Spalten „abzüglich
+    Vorsteuer aus den Rechnungen“ und „Ihr Anteil netto (Entgelt)“ (`invoiceColumns`), darunter Entgelt, Steuer „auf“,
+    Rechnungsbetrag; bei „enthalten“ keine Spalten, „Summe Ihrer Kosten (brutto)“, „darin Umsatzsteuer“, „Entgelt netto“;
+    mit steuerfreiem Teil oder gemischten Arten ohne Spalten, hergeleitet aus den Kosten brutto (`invoiceSummary`, Satz aus
+    `invoiceNotes`). Vorauszahlungen netto/Steuer/brutto nur bei `prepayment.invoiced`, sonst „bereits gezahlt“. Die letzte
+    Zeile ist der Saldo wie im Brief; netto und Steuer in verschiedener Richtung tragen je ihr Wort (M2, auch
+    `{ErgebnisNetto}`/`{ErgebnisUmsatzsteuer}`); mit offener Vorauszahlung davor der Zahlbetrag „Rechnungsbetrag abzüglich
+    gezahlter Vorauszahlungen“ und das offene Soll mit Satz (M3, E22). Vermerk an `!st.invoice` (`invoiceMark`, M4): offen
+    „Entwurf, keine Rechnung“, abgeschlossen ohne Nummer „Keine Rechnung im Sinne des § 14 UStG (Rechnungsnummer fehlt)“;
+    der Fußsatz (`invoiceFooter`) erst mit Nummer. Kopfzeile „USt-IdNr.“ oder „Steuernummer“ (`vatIdentLabel`). Die vier
+    Platzhalter zeigt der Vorlagen-Editor nur mit Steuerstaffel bzw. Regelbesteuerung (`letterVatFieldsFor`,
+    `installationVatFields`). Rechenweg je
+    Zeile mit „darin Umsatzsteuer“ und „Ihr Anteil netto“, Kachel „Umsatzsteuer berechnet“ (`settlementTotals.vatCents`),
+    Kontrollansicht je Mieter, offene Posten mit `dueVatCents`/`openVatCents` und „davon Umsatzsteuer“ je Zahlung
+    (`paymentVat`, kumulativ gerundet, Plan E16), Erinnerung und QR-Zweck mit Rechnungsnummer. Wohnungsmieter drucken
+    wie bisher; eingefrorene Stände ändern sich nicht. Tests vat-golden.test.ts,
     invariant-vat.test.ts, prepayment-steps.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).

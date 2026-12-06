@@ -76,3 +76,30 @@ test('#790 dritte Durchsicht S1: nachgezahlte Vorauszahlungen stehen als eigene 
   ])
   expect(v.openCents).toBe(5000)
 })
+
+// #316, S1-6b: Mit Umsatzsteuer nennt die Erinnerung die Steuer der Nachzahlung und, sobald ausgestellt, die Rechnung;
+// Zinsen oder Steuer auf Zinsen nennt sie nie.
+test('USt: Erinnerung nennt Rechnung Nr. …, die Steuer der Nachzahlung, keine Steuer auf Zinsen', () => {
+  const v = view({ dueCents: 107100, dueVatCents: 17100, openCents: 57100, openVatCents: 9117, invoiceNumber: 'LW-2025-B-0001',
+    payments: [{ paymentId: 'p', date: '2026-03-05', cents: 50000, vatCents: 7983 }] })
+  const first = plain(v.paragraphs[0] ?? '')
+  expect(first).toContain('aus der Abrechnung 2025 (Rechnung Nr. LW-2025-B-0001)')
+  expect(first).toContain('eine Nachzahlung von 1.071,00 € (darin 171,00 € Umsatzsteuer)')
+  expect(plain(v.paragraphs[1] ?? '')).toContain('„Rechnung Nr. LW-2025-B-0001, EG rechts“')
+  const all = [v.subject, ...v.paragraphs].join(' ')
+  expect(all).not.toMatch(/zins/i)
+})
+
+test('USt: ohne Rechnungsnummer und ohne Steuer bleibt die Erinnerung wortgleich', () => {
+  expect(view().paragraphs).toEqual(view({ dueVatCents: undefined }).paragraphs)
+  expect(plain(view().paragraphs[0] ?? '')).not.toContain('Umsatzsteuer')
+})
+
+// Nachprüfung S1-6b, S4-Rest: „darin“ nur in Richtung der Nachzahlung und nicht größer als sie.
+test('Nachprüfung S4: Erinnerung zur Nachzahlung 5,00 aus netto 10,00 und Steuer −5,00 nennt beide Teile getrennt', () => {
+  const first = plain(view({ dueCents: 500, dueVatCents: -500, openCents: 500, payments: [] }).paragraphs[0] ?? '')
+  expect(first).toContain('eine Nachzahlung von 5,00 € (Nachzahlung netto 10,00 €, Erstattung Umsatzsteuer 5,00 €)')
+  expect(first).not.toContain('darin')
+  const big = plain(view({ dueCents: 500, dueVatCents: 800, openCents: 500, payments: [] }).paragraphs[0] ?? '')
+  expect(big).toContain('(Guthaben netto 3,00 €, Nachzahlung Umsatzsteuer 8,00 €)')
+})

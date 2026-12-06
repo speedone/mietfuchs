@@ -10,7 +10,7 @@ import LetterDrawer, { type LetterSave } from './LetterDrawer'
 import { NoticeBox } from './Notice'
 import { useToast } from './feedback'
 
-export default function LetterTemplateCard({ reload }: { reload: () => Promise<void> }) {
+export default function LetterTemplateCard({ reload, vatFields = false }: { reload: () => Promise<void>, vatFields?: boolean }) {
   const [templates, setTemplates] = useState<LetterTemplates | null>(null)
   const [error, setError] = useState('')
   const [open, setOpen] = useState(false)
@@ -53,6 +53,7 @@ export default function LetterTemplateCard({ reload }: { reload: () => Promise<v
           values={SAMPLE_LETTER_VALUES}
           adjust={{ mode: templates.adjustDefault, cents: null }}
           printLetter={{ value: templates.printLetter ?? true }}
+          vatFields={vatFields}
           onClose={() => setOpen(false)}
           onSave={save}
         />

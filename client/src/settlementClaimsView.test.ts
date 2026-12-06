@@ -133,3 +133,38 @@ test('#790 achte Durchsicht: Ausgleich mit dem Rückstand ist Anzeige, Hinweis i
   expect(arrearsOffsetNote([evened], 't1', 2025, 2026)).toBeNull()
   expect(arrearsOffsetNote([claim({ dueCents: -12000, openCents: -12000 })], 't1', 2026, 2026)).toBeNull()
 })
+
+// #316, S1-6b (Plan E16): Offene Posten zeigen „davon Umsatzsteuer“ je Zahlung mit deren Datum; ohne Steuer wie bisher.
+test('USt: Posten C5 nennt die Steuer im Ergebnis und je Zahlung mit Datum', () => {
+  const c = claim({ dueCents: 107100, dueVatCents: 17100, openCents: 57100, openVatCents: 9117, payments: [{ paymentId: 'p', date: '2026-03-05', cents: 50000, vatCents: 7983 }] })
+  const v = plain(claimView(c))
+  expect(v.result).toBe('Nachzahlung 1.071,00 €, darin 171,00 € Umsatzsteuer')
+  expect(v.paid).toBe('gezahlt 500,00 € (05.03.2026, davon 79,83 € Umsatzsteuer)')
+  expect(v.badge.text).toBe('571,00 € offen')
+})
+
+test('USt: ohne Steuer im Posten Ergebnis und Zahlungen wortgleich wie bisher', () => {
+  const v = plain(claimView(claim({ openCents: 20000, payments: [{ paymentId: 'p', date: '2026-03-05', cents: 10000 }] })))
+  expect(v.result).toBe('Nachzahlung 300,00 €')
+  expect(v.paid).toBe('gezahlt 100,00 € (05.03.2026)')
+})
+
+// Durchsicht von S1-6b, S4: Steuer und Ergebnis in verschiedener Richtung (oder Steuer über dem Ergebnis) stehen getrennt.
+test('Durchsicht S4: G1 Guthaben 7,50 mit 9,50 Steuer: kein „darin“, beide Teile mit eigenem Wort', () => {
+  const v = plain(claimView(claim({ dueCents: -750, dueVatCents: -950, openCents: -750, payments: [] })))
+  expect(v.result).toBe('Guthaben 7,50 € (Nachzahlung netto 2,00 €, Erstattung Umsatzsteuer 9,50 €)')
+  const back = plain(claimView(claim({ dueCents: 500, dueVatCents: -300, openCents: 500, payments: [] })))
+  expect(back.result).toBe('Nachzahlung 5,00 € (Nachzahlung netto 8,00 €, Erstattung Umsatzsteuer 3,00 €)')
+  expect(plain(claimView(claim({ dueCents: -11900, dueVatCents: -1900, openCents: -11900, payments: [] }))).result).toBe('Guthaben 119,00 €, darin 19,00 € Umsatzsteuer')
+})
+
+// Nachprüfung S1-6b, S4-Rest: auch je Zahlung „davon … Umsatzsteuer“ nur in Richtung des Betrags und nicht größer.
+test('Nachprüfung S4: Zahlungszeile G1 und Nachzahlung 5,00 aus netto 10,00 und Steuer −5,00 nennen beide Teile getrennt', () => {
+  const g1 = plain(claimView(claim({ dueCents: -750, dueVatCents: -950, openCents: 0, payments: [{ paymentId: 'p', date: '2026-03-05', cents: -750, vatCents: -950 }] })))
+  expect(g1.paid).toBe('erstattet oder verrechnet 7,50 € (05.03.2026, Nachzahlung netto 2,00 €, Erstattung Umsatzsteuer 9,50 €)')
+  const back = plain(claimView(claim({ dueCents: 500, dueVatCents: -500, openCents: 0, payments: [{ paymentId: 'p', date: '2026-03-05', cents: 500, vatCents: -500 }] })))
+  expect(back.result).toBe('Nachzahlung 5,00 € (Nachzahlung netto 10,00 €, Erstattung Umsatzsteuer 5,00 €)')
+  expect(back.paid).toBe('gezahlt 5,00 € (05.03.2026, Nachzahlung netto 10,00 €, Erstattung Umsatzsteuer 5,00 €)')
+  const c5 = plain(claimView(claim({ dueCents: 107100, dueVatCents: 17100, openCents: 57100, payments: [{ paymentId: 'p', date: '2026-03-05', cents: 50000, vatCents: 7983 }] })))
+  expect(c5.paid).toBe('gezahlt 500,00 € (05.03.2026, davon 79,83 € Umsatzsteuer)')
+})

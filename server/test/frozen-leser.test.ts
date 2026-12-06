@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { frozenSettlementOf, selfClosedEndsOf } from '../src/snapshot.ts'
 import { creditedByTenancy } from '../src/ledgerStatements.ts'
 import { balanceOf } from '../src/db/deposits.ts'
-import { balancesIn } from '../src/settlementClaims.ts'
+import { balancesIn, invoiceFactsIn } from '../src/settlementClaims.ts'
 import { frozenStockStatementIn, openingTakenOverIn } from '../src/fuelStock.ts'
 import { createHash } from 'node:crypto'
 import { frozenExportable, settlementExportJson } from '../src/settlementExport.ts'
@@ -54,6 +54,11 @@ const READERS: Record<string, (stand: unknown) => unknown> = {
   balanceOf: (stand) => Object.fromEntries(tenancyIdsOf(stand).map((id) => [id, balanceOf(stand, id)])),
   // Kontoauszug: offene Nachzahlung und Guthaben je Mietverhältnis
   balancesIn: (stand) => ({ other: Object.fromEntries(balancesIn(stand, false)), heating: Object.fromEntries(balancesIn(stand, true)) }),
+  // Offene Posten (#316, S1-6b): Steuer im Saldo und Rechnungsnummer je Mietverhältnis
+  invoiceFactsIn: (stand) => {
+    const of = (heating: boolean) => invoiceFactsIn(stand, heating)
+    return { vat: { other: Object.fromEntries(of(false).vat), heating: Object.fromEntries(of(true).vat) }, invoice: { other: Object.fromEntries(of(false).invoice), heating: Object.fromEntries(of(true).invoice) } }
+  },
   // Vorrat: eingefrorene Bestandsrechnung und ob der Anfangsbestand übernommen war
   // Je Heizperiode des Stands in derselben Reihenfolge wie `heatingKeysOf`; die Kennungen stehen dort, hier nur das Gelesene.
   frozenStockStatementIn: (stand) => ({ statement: heatingKeysOf(stand).map((k) => frozenStockStatementIn(stand, k.plantId, k.period)) }),
@@ -106,6 +111,8 @@ function exportSha256(stand: unknown): string | null {
 const NOT_YET_FED: Record<string, string> = {
   'frozenSettlementOf.prepaymentOverridden': 'keine Fixture korrigiert die gezahlten Vorauszahlungen von Hand (#145)',
   'frozenSettlementOf.stockOpenings': 'wie openingTakenOverIn: ein übernommener Anfangsbestand steht erst in einer abgeschlossenen Folgeperiode',
+  'invoiceFactsIn.vat': 'Umsatzsteuer im Saldo steht erst in Ständen ab #316 (S1-6a); keine veröffentlichte Fassung schließt mit Umsatzsteuer ab',
+  'invoiceFactsIn.invoice': 'die Rechnungsnummer vergibt erst der Abschluss ab #316 S1-7',
   'openingTakenOverIn.takenOver': 'wahr erst an einer abgeschlossenen Heizperiode, die ihren Anfangsbestand aus der Vorperiode übernahm; das Folgejahr bleibt in 0.19.0+heizung mit Absicht offen, damit der Server von heute es aus dem Vorjahr rechnet',
 }
 
@@ -178,7 +185,7 @@ test('Jede Datei, die den gespeicherten Stand liest, steht mit ihren Lesern im W
 // der über `openFrozen` liest, oder steht hier mit Grund. Gesucht wird nach dem Muster der übrigen Quelltext-Wächter
 // zeilenweise; ein Zugriff über einen anderen Namen als `settlement` sähe der Wächter nicht (Grenze).
 test('Kein Zugriff auf einen gespeicherten Stand geht an openFrozen vorbei (#759)', () => {
-  const READER_CALL = /\b(openFrozen|frozenSettlementOf|selfClosedEndsOf|creditedByTenancy|balanceOf|balancesIn|frozenStockStatementIn|openingTakenOverIn|frozenExportable|compareWithFrozen|frozenStepLetters|heatingKeysOf|frozenOverviewOf)\(/
+  const READER_CALL = /\b(openFrozen|frozenSettlementOf|selfClosedEndsOf|creditedByTenancy|balanceOf|balancesIn|invoiceFactsIn|frozenStockStatementIn|openingTakenOverIn|frozenExportable|compareWithFrozen|frozenStepLetters|heatingKeysOf|frozenOverviewOf)\(/
   // Datei, ein Stück der Zeile, Grund
   const ALLOWED: [string, string, string][] = [
     ['db/fuelStock.ts', '.map((c) => c.settlement)', 'die Stände gehen in der nächsten Zeile an frozenStockStatementIn'],
