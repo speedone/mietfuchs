@@ -17,7 +17,7 @@ CREATE TABLE `__new_tenancy_vat` (
 	CONSTRAINT "tenancy_vat_end_reason_known" CHECK("end_reason" IN ('usageLeft', 'withdrawn', 'contractEnd', 'misentered')),
 	CONSTRAINT "tenancy_vat_opted_area_not_negative" CHECK("opted_area_m2" >= 0),
 	CONSTRAINT "tenancy_vat_end_reason_valid" CHECK("end_reason" IS NULL OR "treatment" = 'exempt'),
-	CONSTRAINT "tenancy_vat_approval_valid" CHECK("approved_on" IS NULL OR "end_reason" IN ('withdrawn', 'misentered')),
+	CONSTRAINT "tenancy_vat_approval_valid" CHECK("approved_on" IS NULL OR ("end_reason" IS NOT NULL AND "end_reason" IN ('withdrawn', 'misentered'))),
 	CONSTRAINT "tenancy_vat_approved_on_valid" CHECK("approved_on" IS NULL OR "approved_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')
 );
 --> statement-breakpoint

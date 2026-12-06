@@ -3335,7 +3335,7 @@ export const tenancyVat = sqliteTable(
     oneOf('tenancy_vat_end_reason_known', 'end_reason', VAT_END_REASONS),
     notNegative('tenancy_vat_opted_area_not_negative', 'opted_area_m2'),
     check('tenancy_vat_end_reason_valid', sql.raw(`"end_reason" IS NULL OR "treatment" = 'exempt'`)),
-    check('tenancy_vat_approval_valid', sql.raw(`"approved_on" IS NULL OR "end_reason" IN ('withdrawn', 'misentered')`)),
+    check('tenancy_vat_approval_valid', sql.raw(`"approved_on" IS NULL OR ("end_reason" IS NOT NULL AND "end_reason" IN ('withdrawn', 'misentered'))`)),
     isoDate('tenancy_vat_approved_on_valid', 'approved_on'),
   ],
 )

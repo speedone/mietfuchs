@@ -10505,7 +10505,7 @@
         },
         "tenancy_vat_approval_valid": {
           "name": "tenancy_vat_approval_valid",
-          "value": "\"approved_on\" IS NULL OR \"end_reason\" IN ('withdrawn', 'misentered')"
+          "value": "\"approved_on\" IS NULL OR (\"end_reason\" IS NOT NULL AND \"end_reason\" IN ('withdrawn', 'misentered'))"
         },
         "tenancy_vat_approved_on_valid": {
           "name": "tenancy_vat_approved_on_valid",
