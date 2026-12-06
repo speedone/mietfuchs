@@ -889,7 +889,12 @@ function draftOf(form: ItemForm, units: Unit[], tenancies: Tenancy[] | undefined
     participants: form.participants,
     external: { measure: form.externalMeasure, total: parseAmountNumber(form.externalTotal), totalCents: parseEuro(form.externalTotalAmount) },
     tenancyAmounts: parsed(visibleTenancyAmounts(form, units, tenancies, period)),
-    tenancyAmountsVat: parsed(form.tenancyAmountsVat),
+    // Durchsicht Geld K-a: Steuer je Mieter nur zu einem Einzelbetrag, der im Rumpf steht; eine stehengebliebene Angabe
+    // eines nicht mehr gezeigten Mieters geht nicht mit.
+    tenancyAmountsVat: (() => {
+      const shown = visibleTenancyAmounts(form, units, tenancies, period)
+      return parsed(Object.fromEntries(Object.entries(form.tenancyAmountsVat).filter(([id]) => (shown[id] ?? '').trim() !== '')))
+    })(),
     selfAmounts: parsed(visibleSelfAmounts(form, units)),
     serviceFrom: form.serviceFrom || null,
     serviceTo: form.serviceTo || null,
@@ -1651,4 +1656,11 @@ export function namedRecipients(form: Pick<ItemForm, 'directUnitId' | 'participa
 export function categoryChoices(units: readonly (Pick<Unit, 'id'> & Partial<Pick<Unit, 'kind' | 'kindChanges'>>)[], stored: string): string[] {
   const gewerbe = units.some((u) => u.kind === 'gewerbe' || (u.kindChanges ?? []).some((c) => c.kind === 'gewerbe'))
   return CATEGORIES.filter((c) => c !== GEWERBE_ONLY_CATEGORY || gewerbe || stored === c)
+}
+
+// Durchsicht Geld K-b (#316): Ein anderer Schlüssel als „Einzelbeträge“ nimmt die Steuer je Mieter nicht mit (sie gilt
+// nur zum Einzelbetrag). Solange eine eingetragen ist, sagt es ein Satz am Feld „Umlageschlüssel“.
+export function amountsVatKeyHint(form: Pick<ItemForm, 'key' | 'tenancyAmountsVat'>): string | null {
+  if (form.key !== 'amounts' || !Object.values(form.tenancyAmountsVat).some((v) => v.trim() !== '')) return null
+  return 'Wählen Sie einen anderen Schlüssel, entfällt die eingetragene Umsatzsteuer je Mieter.'
 }

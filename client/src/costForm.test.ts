@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { caretakerTenancies, doneByCaretakerHint, showsDoneByCaretaker } from './costForm'
 import type { Tenancy } from './types'
 import { settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo } from './costForm'
+import { amountsVatKeyHint } from './costForm'
 import { OPERATING_PART_LABEL, OPERATING_POWER_KEPT } from '../../shared/operatingPower.ts'
 import { categoryChoices } from './costForm'
 import { CATEGORIES } from './types'
@@ -415,8 +416,18 @@ describe('Teilnehmer, Gemeinschaftsabrechnung und Einzelbeträge (#94)', () => {
     expect(ok).toMatchObject({ body: { tenancyAmounts: { t1: 48790, t2: 41210 }, tenancyAmountsVat: { t1: 7790 } } })
     expect(buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '487,90' } }), UNITS, 2025)).toMatchObject({ body: { tenancyAmountsVat: null } })
     expect(buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '50,00' }, tenancyAmountsVat: { t1: '60,00' } }), UNITS, 2025)).toHaveProperty('error')
-    expect(buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '50,00' }, tenancyAmountsVat: { t2: '6,00' } }), UNITS, 2025)).toHaveProperty('error')
+    // Durchsicht Geld K-a: Steuer nur für Mieter mit Einzelbetrag im Rumpf; eine stehengebliebene Angabe eines Mieters ohne
+    // Einzelbetrag (nicht mehr sichtbar) geht nicht mit.
+    expect(buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '50,00' }, tenancyAmountsVat: { t2: '6,00' } }), UNITS, 2025)).toMatchObject({ body: { tenancyAmountsVat: null } })
+    expect(buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '50,00' }, tenancyAmountsVat: { t1: '5,00', t2: '6,00', fremd: '1,00' } }), UNITS, 2025)).toMatchObject({ body: { tenancyAmountsVat: { t1: 500 } } })
     expect(buildCostItemBody(form({ key: 'area', amount: '900,00', tenancyAmountsVat: { t1: '6,00' } }), UNITS, 2025)).not.toHaveProperty('body.tenancyAmountsVat')
+  })
+
+  // Durchsicht Geld K-b: Wer den Schlüssel wechselt, verliert die Steuer je Mieter; das sagt ein Satz am Feld.
+  test('Einzelbeträge: Satz am Schlüssel, solange Steuer je Mieter eingetragen ist', () => {
+    expect(amountsVatKeyHint(form({ key: 'amounts', tenancyAmountsVat: { t1: '7,79' } }))).toMatch(/Umsatzsteuer je Mieter/)
+    expect(amountsVatKeyHint(form({ key: 'amounts', tenancyAmountsVat: { t1: ' ' } }))).toBeNull()
+    expect(amountsVatKeyHint(form({ key: 'area', tenancyAmountsVat: { t1: '7,79' } }))).toBeNull()
   })
 
   test('Einzelbeträge: je Mietverhältnis des Jahres, die Summe darf den Betrag nicht übersteigen', () => {
