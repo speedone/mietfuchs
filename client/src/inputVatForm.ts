@@ -140,3 +140,41 @@ export function showsInputVat(
   const to = isDay(item.serviceFrom) && isDay(item.serviceTo) ? item.serviceTo : period.to
   return propertyHasVatTenancyIn(from, to)
 }
+
+// ---------- Sammelerfassung (Stelle 68, UstNachtragen) ----------
+// Alle Positionen des Zeitraums, für die das Feld erscheint, mit ihrer Angabe; ohne Angabe bei Grundsteuer, Versicherung
+// und Gemeinschaftsabrechnung „keine“ vorbelegt (sichtbar, gespeichert erst mit „Speichern“). Gesendet wird nur, was
+// sich gegenüber dem Gespeicherten ändert, alles in einem Rumpf (`PUT /api/cost-items/input-vat`, eine Gruppe im Verlauf).
+export type NachtragenRow = {
+  id: string; description: string; category: string; key: CostKey; amountCents: number; serviceTo: string | null
+  form: InputVatForm; saved: InputVat & { invoiceDate: string | null }
+}
+export type NachtragenItem = InputVat & { id: string; invoiceDate: string | null }
+
+export function nachtragenRows(items: readonly CostItem[], propertyHasVatTenancyIn: (from: string, to: string) => boolean, period: { key: string; from: string; to: string }): NachtragenRow[] {
+  return items.filter((c) => c.period === period.key && showsInputVat(propertyHasVatTenancyIn, c, period)).map((c) => {
+    const stored = inputVatFormOf(c)
+    const form = stored.choice === '' && presetNone({ category: c.category, key: c.key }) ? { ...stored, choice: 'none' as const } : stored
+    return {
+      id: c.id, description: c.description, category: c.category, key: c.key, amountCents: c.amountCents, serviceTo: c.serviceTo ?? null, form,
+      saved: { inputVatCents: c.inputVatCents ?? null, inputVatByRate: c.inputVatByRate ?? null, invoiceDate: c.invoiceDate ?? null },
+    }
+  })
+}
+
+export function nachtragenBody(rows: readonly NachtragenRow[]): { body: { items: NachtragenItem[] } } | { problems: { id: string; text: string }[] } {
+  const problems: { id: string; text: string }[] = []
+  const out: NachtragenItem[] = []
+  for (const r of rows) {
+    const vat = inputVatOf(r.form, r.amountCents)
+    if ('problem' in vat) {
+      problems.push({ id: r.id, text: `${r.description}: ${vat.problem}` })
+      continue
+    }
+    const next: NachtragenItem = { id: r.id, ...vat, invoiceDate: r.form.invoiceDate === '' ? null : r.form.invoiceDate }
+    const same = next.inputVatCents === r.saved.inputVatCents && next.invoiceDate === r.saved.invoiceDate
+      && JSON.stringify(next.inputVatByRate) === JSON.stringify(r.saved.inputVatByRate)
+    if (!same) out.push(next)
+  }
+  return problems.length > 0 ? { problems } : { body: { items: out } }
+}

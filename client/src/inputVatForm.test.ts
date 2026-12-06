@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { CostItem, Tenancy, Unit } from './types'
 import {
   EMPTY_INPUT_VAT_FORM, hasVatTenancyIn, inputVatFormOf, inputVatOf, INPUT_VAT_CHOICE_OPTIONS, municipalAsk, presetNone,
-  rateButtons, showsInputVat, type InputVatForm,
+  nachtragenBody, nachtragenRows, rateButtons, showsInputVat, type InputVatForm,
 } from './inputVatForm'
 
 const form = (over: Partial<InputVatForm>): InputVatForm => ({ ...EMPTY_INPUT_VAT_FORM, ...over })
@@ -95,5 +95,32 @@ describe('wann das Feld erscheint', () => {
     expect(showsInputVat(inP, {}, { from: '2026-01-01', to: '2026-12-31' })).toBe(true)
     // Eine gespeicherte Angabe bleibt sichtbar.
     expect(showsInputVat(() => false, { inputVatCents: 0 }, { from: '2026-01-01', to: '2026-12-31' })).toBe(true)
+  })
+})
+
+describe('Sammelerfassung (Stelle 68)', () => {
+  const at = (category: string, over: Partial<CostItem> = {}): CostItem => ({ id: category, propertyId: 'p', period: '2026' as CostItem['period'], category, description: category, amountCents: 100000, key: 'area', ...over })
+  const items = [
+    at('Grundsteuer'), at('Sach- und Haftpflichtversicherung'), at('Hauswart', { amountCents: 238000 }), at('Müllabfuhr'), at('Wasser/Abwasser'),
+    at('Gartenpflege', { inputVatCents: 1900, invoiceDate: '2026-05-01' }), at('Hausreinigung', { id: 'alt', period: '2025' as CostItem['period'] }),
+  ]
+  const period = { key: '2026', from: '2026-01-01', to: '2026-12-31' }
+  it('alle Positionen des Zeitraums, die einen Mieter mit Umsatzsteuer treffen; Grundsteuer und Versicherung vorbelegt „keine“', () => {
+    const rows = nachtragenRows(items, () => true, period)
+    expect(rows.map((r) => r.id)).toEqual(['Grundsteuer', 'Sach- und Haftpflichtversicherung', 'Hauswart', 'Müllabfuhr', 'Wasser/Abwasser', 'Gartenpflege'])
+    expect(rows.map((r) => r.form.choice)).toEqual(['none', 'none', '', '', '', 'amount'])
+    // Ohne Mietverhältnis mit Umsatzsteuer nur, was schon eine Angabe trägt.
+    expect(nachtragenRows(items, () => false, period).map((r) => r.id)).toEqual(['Gartenpflege'])
+  })
+  it('Speichern schickt nur Geändertes, in einem Rumpf', () => {
+    const rows = nachtragenRows(items, () => true, period)
+    const edited = rows.map((r) => (r.id === 'Hauswart' ? { ...r, form: { ...r.form, choice: 'rate' as const, rate: 19 } } : r))
+    expect(nachtragenBody(edited)).toEqual({ body: { items: [
+      { id: 'Grundsteuer', inputVatCents: 0, inputVatByRate: null, invoiceDate: null },
+      { id: 'Sach- und Haftpflichtversicherung', inputVatCents: 0, inputVatByRate: null, invoiceDate: null },
+      { id: 'Hauswart', inputVatCents: 38000, inputVatByRate: [{ rate: 19, included: true, netCents: 200000, vatCents: 38000 }], invoiceDate: null },
+    ] } })
+    const bad = rows.map((r) => (r.id === 'Hauswart' ? { ...r, form: { ...r.form, choice: 'amount' as const, amount: '9.999,00' } } : r))
+    expect(nachtragenBody(bad)).toMatchObject({ problems: [{ id: 'Hauswart' }] })
   })
 })

@@ -534,6 +534,17 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     `PUT /api/settings` prüft `vatStatus` (`readLandlordVatSteps`) und Steuernummer/USt-IdNr. (`readTaxIdentifier`, 400).
     Nach jedem Schreiben eines Mietverhältnisses lädt index.ts die Einstellungen neu (`refreshSettings`). Noch nicht: die
     Rückfrage beim Rücksprung im Verlauf.
+  - **Enthaltene Steuer der Kostenposition** (S1-4.3): Teile einer Rechnung tragen ihren Anteil, nie die ganze Steuer.
+    `splitInputVat`/`splitInputVatParts` (serviceSplit.ts) teilen nach den **Beträgen** der Teile (wie
+    `splitDeductionsAlike`: kein Teil über seinem Betrag, je Satz genau, Rest-Cent per `largestRemainder`); `sumInputVat`
+    fasst Teile zusammen (eine Zeile ohne Angabe macht die Summe „nicht angegeben“). Jeder Schreibweg mit anderem Betrag
+    als die Vorlage gibt `PartWrite.inputVat` mit (`withInputVat` in repository.ts): Aufteilen beim Speichern, alle Wege
+    in db/periodChange.ts (Teile, Familien, Zusammenfassen zum stehenden Teil, Zwillinge, Abzüge des Betriebsstroms).
+    Ohne `inputVat` bleibt die Steuer der Vorlage, richtig nur beim Umzug der ganzen Rechnung. Invariante I8 in
+    invariant-vat-teilen.test.ts. `PUT /api/cost-items/input-vat` (`setCostItemsInputVat`, Satz in journalRoutes.ts) setzt
+    Steuer, Sätze und Rechnungsdatum vieler Positionen in einer Gruppe des Verlaufs, alles oder nichts (Plan: PATCH; die
+    Wächter des Verlaufs kennen nur POST, PUT, DELETE). `inputVatFromEInvoice` (eInvoice/toRaw.ts) liest die Steuer aus
+    BG-23, je Position anteilig nach BT-131; noch ohne Aufrufer in der Belegbuchung.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still

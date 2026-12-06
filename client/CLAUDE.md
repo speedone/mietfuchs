@@ -1130,6 +1130,15 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Steuernummer und USt-IdNr. des Objekts. PropertyCard fragt bei `vatStatusTouches` nach (`confirmVatStatus`, neben
   `confirmSpread`). Tests: vatForm.test.ts, vatSettingsForm.test.ts, pages/Stammdaten.vat.test.tsx,
   components/PropertyCard.vat.test.tsx, Brückentests in formBodies.server.test.ts.
+- **Umsatzsteuer an der Kostenposition** (#316, S1-4.3, [InputVatField.tsx](src/components/InputVatField.tsx), Logik in
+  [inputVatForm.ts](src/inputVatForm.ts)): erscheint nur bei `showsInputVat` (Mietverhältnis mit Option im Objekt und im
+  Zeitraum der Position, `hasVatTenancyIn`, oder gespeicherte Angabe). `ItemForm.inputVat`/`inputVatHad`; ohne Angabe
+  und ohne Gespeichertes schickt `buildCostItemBody` keinen Schlüssel. Sätze der Auswahl aus dem Register (E25,
+  `rateButtons`), ein gespeicherter anderer Satz steht zusätzlich zur Wahl. Gebühren zeigen `MUNICIPAL_ASK` (E13),
+  Grundsteuer/Versicherung/Gemeinschaftsabrechnung bieten „keine“ mit einem Klick (im Formular nicht still vorbelegt,
+  in der Sammelerfassung vorbelegt). `carryOverForm` leert die Angaben. Sammelerfassung im Seitenfenster
+  [UstNachtragen.tsx](src/components/UstNachtragen.tsx) (Knopf „Umsatzsteuer nachtragen …“ an der Karte der
+  Kostenpositionen, `nachtragenRows`/`nachtragenBody`, ein `PUT /api/cost-items/input-vat`).
 - **Die Einstellungen schicken nur die Schlüssel ihrer Karte mit** ([settingsSeen.ts](src/settingsSeen.ts)): „Vermieter &
   Zahlung“, die Druckeinstellungen der Seite Abrechnung und die KI-Belegauswertung (ohne `consent`) hängen
   `ifUnchanged(seenPart(…))` an `PUT /api/settings`. **Gesehen ist, was der Server geliefert hat, nicht was das Formular

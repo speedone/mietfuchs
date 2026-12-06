@@ -41,6 +41,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Angaben zur Umsatzsteuer hat (etwa ein Haus, das Sie mit anderen gemeinsam besitzen), mit eigenem Status, Steuernummer
   und USt-IdNr.; der Abschnitt erscheint erst, wenn Einstellungen oder Objekt Angaben zur Umsatzsteuer haben. An
   Wohnungen ändert sich nichts.
+- Umsatzsteuer an der Kostenposition ([#316](https://github.com/speedone/mietfuchs/issues/316)): Im Objekt mit einem
+  Mietverhältnis mit Umsatzsteuer fragt die Kostenposition nach der darin enthaltenen Umsatzsteuer und dem
+  Rechnungsdatum: „keine“, mit dem Satz herausgerechnet (die Knöpfe nennen den Satz, der am Rechnungsdatum galt), als
+  Betrag oder aus Teilbeträgen je Satz. Bei Müll, Straßenreinigung und Wasser fragt Mietfuchs, ob der Bescheid oder die
+  Rechnung Umsatzsteuer ausweist. „Umsatzsteuer nachtragen …“ auf der Seite Kosten trägt sie für alle Positionen eines
+  Zeitraums in einem Schritt ein, ein Rückgängig im Verlauf nimmt alle zurück. Beim Aufteilen einer Rechnung und beim
+  Wechsel des Abrechnungszeitraums geht die Steuer centgenau mit; „Vorjahr übernehmen“ übernimmt sie nicht.
 - Ausstattung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Neue Seite „Ausstattung & Wartung“ unter
   „Einrichten“. Je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“, jede Wohnung) steht, was
   eingebaut ist: Art (darunter „Bad/Sanitär“, „Küche“, „Feuerstätte/Ofen“), Anzahl, „Eingebaut seit“ (ein Jahr genügt), Hersteller, Modell, Zustand, Eigentum (gekauft, gemietet, vom Mieter eingebaut), Zuständigkeit und bei Heizung,

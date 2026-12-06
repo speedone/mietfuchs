@@ -131,7 +131,8 @@ import { receiptCards, receiptName, type FolderFilter } from '../receipts'
 import { compareName } from '../../../shared/compareName.ts'
 import { receiptHref } from '../eInvoiceView'
 import InputVatField from '../components/InputVatField'
-import { EMPTY_INPUT_VAT_FORM, hasVatTenancyIn, showsInputVat } from '../inputVatForm'
+import { EMPTY_INPUT_VAT_FORM, hasVatTenancyIn, nachtragenRows, showsInputVat, type NachtragenRow } from '../inputVatForm'
+import UstNachtragen from '../components/UstNachtragen'
 
 // `tenancies` für die Einzelbeträge je Mietverhältnis (#94); ohne sie gibt es dort nur keine Felder.
 type Props = {
@@ -177,6 +178,8 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   const saving = useSaving()
   const confirm = useConfirm()
   const [items, setItems] = useState<CostItem[]>([])
+  // Umsatzsteuer nachtragen (#316, S1-4.3): die Zeilen des offenen Seitenfensters, `null` heißt zu.
+  const [vatRows, setVatRows] = useState<NachtragenRow[] | null>(null)
   const [meters, setMeters] = useState<Meter[]>([])
   // Die Ausstattung des Objekts (#801): Mit Geräten an Wohnungen gibt es den Schlüssel „nach Anzahl der Geräte“. Scheitert
   // das Laden, fehlt er nur in der Auswahl; eine Position, die ihn hat, zeigt ihn weiter.
@@ -1150,7 +1153,12 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
         </Card>
       )}
 
-      <Card title={<>Kostenpositionen {label}</>}>
+      <Card title={<>Kostenpositionen {label}</>} aside={(() => {
+        // #316 S1-4.3: nur mit Positionen, die einen Mieter mit Umsatzsteuer treffen.
+        const rows = property ? nachtragenRows(items, hasVatTenancyIn(tenancies, allUnits, property.id), period) : []
+        return rows.length > 0 ? <button className="btn secondary" onClick={() => setVatRows(rows)}>Umsatzsteuer nachtragen …</button> : undefined
+      })()}>
+        {vatRows && <UstNachtragen rows={vatRows} periodTo={period.to} onClose={() => setVatRows(null)} onSaved={async () => { await load() }} />}
         {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst.</div>}
         {yearItems.length > 0 && (
           <Table className="stacked">
