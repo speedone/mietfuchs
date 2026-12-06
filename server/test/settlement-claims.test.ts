@@ -190,6 +190,35 @@ test('#763 M1: Überschuss einer bestimmten Zahlung geht nicht still an einen an
   assert.deepEqual(settlementLedgerOf([y2024], [designated('q', '2026-03-10', 1000, 'objekt:h|2024-01', 't2')]).stale.map((s) => s.paymentId), ['q'])
 })
 
+// Wiedereröffnet mit umgekehrtem Ergebnis: Eine der Abrechnung zugeordnete Zahlung gegen die Richtung ihres Ergebnisses
+// gehört weiter zu ihr (die Auszahlung des alten Guthabens erhöht die neue Nachzahlung, die gezahlte alte Nachzahlung das
+// neue Guthaben). Eine Zahlung in Richtung des Ergebnisses, die darüber hinausgeht, bleibt nicht zugeordnet (#763 M1).
+test('Wiedereröffnet: eine zugeordnete Zahlung gegen die Richtung ihres Ergebnisses zählt beim Posten, in beide Richtungen', () => {
+  const back = balance({ dueCents: 10400 })
+  const payout = settlementLedgerOf([back], [designated('a', '2026-04-01', -11900, 'objekt:h|2025-01')])
+  assert.deepEqual([payout.open.map((o) => [o.openCents, o.payments.map((x) => x.cents)]), payout.unassigned], [[[22300, [-11900]]], []])
+  // Danach zahlt der Mieter ohne Zuordnung: Er tilgt die ganzen 223 €, nicht nur die 104 €.
+  const settled = settlementLedgerOf([back], [designated('a', '2026-04-01', -11900, 'objekt:h|2025-01'), pay('b', '2026-05-10', 22300)])
+  assert.deepEqual([settled.open.map((o) => o.openCents), settled.unassigned], [[0], []])
+  const credit = balance({ dueCents: -11900 })
+  const paidIn = settlementLedgerOf([credit], [designated('a', '2026-04-01', 10400, 'objekt:h|2025-01')])
+  assert.deepEqual([paidIn.open.map((o) => [o.openCents, o.payments.map((x) => x.cents)]), paidIn.unassigned], [[[-22300, [10400]]], []])
+  // Ohne Zuordnung wie bisher: mehrdeutig, also nicht zugeordnet.
+  const plain = settlementLedgerOf([back], [pay('a', '2026-04-01', -11900)])
+  assert.deepEqual([plain.open.map((o) => o.openCents), plain.unassigned.map((u) => u.cents)], [[10400], [-11900]])
+  // Guthaben 280 €, zugeordnet 420 € ausgezahlt, der Mieter gibt 140 € zugeordnet zurück: beglichen, nichts übrig, auch wenn
+  // die Rückzahlung erst nach der Auszahlung kommt.
+  const back280 = balance({ dueCents: -28000 })
+  for (const dates of [['2026-04-01', '2026-04-05'], ['2026-04-05', '2026-04-01']]) {
+    const l = settlementLedgerOf([back280], [designated('a', dates[0] ?? '', -42000, 'objekt:h|2025-01'), designated('b', dates[1] ?? '', 14000, 'objekt:h|2025-01')])
+    assert.deepEqual([l.open.map((o) => o.openCents), l.unassigned], [[0], []], `Auszahlung am ${dates[0]}`)
+  }
+  // #790: Nachzahlung 300 € und 100 € nachgezahlt; 150 € zugeordnet ausgezahlt: 100 € stehen dem Mieter zu, die übrigen
+  // 50 € schuldet er zusätzlich zur Nachzahlung (offen 350 €).
+  const later = settlementLedgerOf([balance({ dueCents: 30000, laterPrepaymentCents: 10000 })], [designated('a', '2026-04-01', -15000, 'objekt:h|2025-01')])
+  assert.deepEqual([later.open.map((o) => [o.openCents, o.payments.map((x) => x.cents)]), later.unassigned], [[[35000, [-15000]]], []])
+})
+
 // Die Regel vor der Bestimmung (#308): die älteste Abrechnung zuerst, als Orakel für „ohne Bestimmung wie vorher“.
 function fifoOracle(balances: readonly ClosedBalance[], payments: readonly Payment[]): Map<string, number> {
   const open = new Map(balances.map((b) => [b.key, b.dueCents]))
@@ -231,6 +260,9 @@ test(`#763 M1 Invarianten mit Bestimmung (${RUNS} Bestände, Startwert 3661): ge
       const d = p.designatedSettlement
       if (d && !stale.some((s) => s.paymentId === p.id)) {
         for (const x of parts) assert.equal(x.key, `${d}|${p.tenancyId}`, `Lauf ${run}: ${p.id} nur beim bestimmten Posten`)
+        // Gegen die Richtung des Ergebnisses (wiedereröffnet und umgekehrt): ganz beim Posten, nichts nicht zugeordnet.
+        const own = balances.find((b) => b.key === `${d}|${p.tenancyId}`)
+        if (own && Math.sign(p.amountCents) === -Math.sign(own.dueCents)) assert.equal(rest, 0, `Lauf ${run}: ${p.id} gegen das Ergebnis ganz beim Posten`)
       }
     }
     for (const o of open) {

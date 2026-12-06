@@ -91,6 +91,62 @@ test('#763: Guthaben ausgezahlt (negative Zahlung) ist beglichen; Vorzeichen nie
   assert.equal((await claims(s)).claims[0]?.openCents, 0)
 }))
 
+// Wiedereröffnet, und das Ergebnis kehrt sich um: Eine Zahlung, die dieser Abrechnung zugeordnet ist, gehört weiter zu
+// ihr, auch gegen die Richtung des neuen Ergebnisses. Sonst stünde die Auszahlung als nicht zugeordnet da, und offen wäre
+// nur die neue Nachzahlung (104 €) statt Nachzahlung plus schon ausgezahltes Guthaben (223 €). Ohne Zuordnung bleibt es
+// bei der Regel nach Richtung (mehrdeutig: welche Abrechnung, ob überhaupt eine).
+const turnAround = async (s: Server, first: number, second: number, designate: boolean, cents: number) => {
+  const a = await tenancy(s, 'EG')
+  // Vorauszahlungen 1.800 €; Kosten `first` ergeben das erste Ergebnis, mit `second` dazu das zweite.
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: first, key: 'area' }) })
+  const extra = second > 0
+    ? null
+    : await s.api<{ id: string }>('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Müllabfuhr', description: 'Müll', amountCents: -second, key: 'area' }) })
+  await close(s, '2026-02-20')
+  const before = (await claims(s)).claims[0] ?? assert.fail('Posten fehlt')
+  assert.equal(before.dueCents, cents)
+  const paid = await s.api<Payment>('/api/payments', { method: 'POST', body: JSON.stringify({
+    tenancyId: a.id, date: '2026-04-01', amountCents: cents, kind: 'settlement', ...(designate ? { designatedSettlement: before.designation } : {}),
+  }) })
+  assert.equal((await claims(s)).claims[0]?.openCents, 0, 'beglichen')
+  assert.equal((await json(s, 'DELETE', '/api/settlement/2025-01/close')).status, 200)
+  if (extra) assert.equal((await json(s, 'DELETE', `/api/costItems/${extra.id}`)).status, 200)
+  else await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Müllabfuhr', description: 'Müll', amountCents: second, key: 'area' }) })
+  await close(s, '2026-05-02')
+  return { a, paid, after: await claims(s) }
+}
+
+test('Wiedereröffnet: ausgezahltes Guthaben (zugeordnet) zählt gegen die neue Nachzahlung; offen 223 € überall', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const { a, paid, after } = await turnAround(s, 168100, 22300, true, -11900)
+  const c = after.claims[0] ?? assert.fail('Posten fehlt')
+  assert.deepEqual([c.dueCents, c.openCents, c.payments.map((p) => [p.paymentId, p.cents])], [10400, 22300, [[paid.id, -11900]]])
+  assert.deepEqual(after.unassigned, [], 'die Auszahlung gehört zur Abrechnung')
+  // Übersicht „Ergebnis je Mieter“ aus derselben Stelle (Vorzeichen des Briefs: negativ schuldet der Mieter).
+  const overview = await s.api<SettlementOverview>('/api/settlement-overview?scope=property&period=2025')
+  const shown = overview.parts[0]?.rows.find((r) => r.settled && r.tenancyId === a.id)
+  assert.deepEqual(shown?.settled ? shown.openBalanceCents : null, -22300)
+  // Der Mieter zahlt die 223 €: beglichen, nichts übrig.
+  await pay(s, a.id, '2026-05-10', 22300)
+  const done = await claims(s)
+  assert.deepEqual([done.claims[0]?.openCents, done.unassigned], [0, []])
+}))
+
+test('Wiedereröffnet: gezahlte Nachzahlung (zugeordnet) zählt gegen das neue Guthaben; zu erstatten 223 €', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const { a, paid, after } = await turnAround(s, 168100, -22300, true, 10400)
+  const c = after.claims[0] ?? assert.fail('Posten fehlt')
+  assert.deepEqual([c.dueCents, c.openCents, c.payments.map((p) => [p.paymentId, p.cents])], [-11900, -22300, [[paid.id, 10400]]])
+  assert.deepEqual(after.unassigned, [])
+  await pay(s, a.id, '2026-05-10', -22300)
+  const done = await claims(s)
+  assert.deepEqual([done.claims[0]?.openCents, done.unassigned], [0, []])
+}))
+
+test('Wiedereröffnet: ohne Zuordnung bleibt eine Zahlung gegen die Richtung des neuen Ergebnisses nicht zugeordnet', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const { paid, after } = await turnAround(s, 168100, 22300, false, -11900)
+  assert.deepEqual(after.claims.map((c) => [c.dueCents, c.openCents]), [[10400, 10400]])
+  assert.deepEqual(after.unassigned.map((u) => [u.paymentId, u.cents]), [[paid.id, -11900]])
+}))
+
 // Nachprüfung (a): Eine Bestimmung für eine Abrechnung, in der das Mietverhältnis kein Ergebnis hat, wäre sofort veraltet.
 test('#763: Für Abrechnung lehnt eine Abrechnung ab, in der das Mietverhältnis kein Ergebnis hat', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
   await tenancy(s, 'EG')

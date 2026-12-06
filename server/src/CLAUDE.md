@@ -2490,7 +2490,9 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   je Mietverhältnis und aktuellem Abschluss (Objekt und Weg d) Nachzahlung oder Guthaben, die angerechneten Zahlungen der
   Art „Abrechnung“ (nach dem Ende des Zeitraums, in ihrer Richtung, die älteste Abrechnung zuerst) und der offene Rest;
   was keiner Abrechnung zuzuordnen ist, steht in `unassigned`. **Zuerst die bestimmten Zahlungen** (`designated_settlement`,
-  § 366 Abs. 1 BGB, nur gegen ihren Posten, Überschuss nicht zugeordnet), danach die unbestimmten; eine Bestimmung ohne
+  § 366 Abs. 1 BGB, nur gegen ihren Posten, Überschuss nicht zugeordnet; gegen die Richtung des Ergebnisses, etwa ein
+  ausgezahltes Guthaben nach Wiederöffnen mit neuer Nachzahlung, zählt sie ganz beim Posten und erhöht den Rest),
+  danach die unbestimmten (nur in ihrer Richtung); eine Bestimmung ohne
   Posten gilt als keine (`staleDesignations`). Gesetzt nur über `guardSettlementDesignation` (repository.ts): Art „Abrechnung“, abgeschlossene Abrechnung des Objekts
   bzw. einer seiner Anlagen, und das Mietverhältnis hat dort ein Ergebnis (gelesen mit `balancesIn`), sonst 400 mit Satz. Es lesen der Kontoauszug (`bankLedgerOf`), `GET
   /api/settlement-claims?property=` (Mietkonto, Cockpit, Zahlungserinnerung) und die Übersicht „Ergebnis je Mieter“
