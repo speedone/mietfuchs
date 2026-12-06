@@ -6,7 +6,7 @@
 // Die Vorlagen sind bewusst ohne Logik: Ein Baustein ist Text mit Platzhaltern wie `{Betrag}`, mehr
 // nicht. Welcher Baustein erscheint (Guthaben oder Nachzahlung, Anpassung oder keine), entscheidet
 // Mietfuchs in `chooseLetterBlocks`. Beträge und Daten formatiert Mietfuchs.
-import type { CostItem, Statement, StatementCharge, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
+import type { CostItem, InvoiceReason, LetterCorrection, Statement, StatementCharge, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
 import { euro } from './costItem.ts'
 import { formatIban } from './iban.ts'
 import { effectiveLandlord, footerLine, recipientLines, returnLine } from './landlord.ts'
@@ -939,13 +939,72 @@ export function invoiceNotes(st: Pick<Statement, 'charge' | 'rows'>): string[] {
   ]
 }
 
+// ---------- Berichtigung im Anschreiben (#316, S1-7.2) ----------
+//
+// Ein fester Absatz wie der Satz zum vorläufigen Stand, kein Baustein: Die Bausteine stehen in der Datenbank fest
+// (CHECK), und der Absatz hängt an der Rechnung, nicht an einer Vorlage. Er sagt dem Mieter, welche Rechnung berichtigt
+// ist und warum, was aus dem früheren Ergebnis wird und, bei Rücknahme oder Wegfall der Option, dass die Steuer aus den
+// Vorauszahlungen zurückgeht (Fall G4: vorher 119,00 € Guthaben, jetzt 104,00 € Nachzahlung und 456,00 € im Mietkonto).
+const CORRECTION_REASONS: Record<InvoiceReason, string> = {
+  withdrawn: 'die Option zur Umsatzsteuer zurückgenommen ist und das Finanzamt der Berichtigung zugestimmt hat',
+  misentered: 'die Umsatzsteuer für Monate ausgewiesen war, in denen keine anfiel, und das Finanzamt der Berichtigung zugestimmt hat',
+  usageLeft: 'die Voraussetzungen für die Umsatzsteuer auf die Miete entfallen sind',
+  reopen: 'sich Angaben der Abrechnung geändert haben',
+}
+// „ein Guthaben von 119,00 €“ bzw. im Dativ „einem Guthaben von 119,00 €“ (positiv Guthaben wie `balanceCents`).
+const resultPhrase = (cents: number, dative = false): string =>
+  cents > 0 ? `${dative ? 'einem' : 'ein'} Guthaben von ${euro(cents)}`
+    : cents < 0 ? `${dative ? 'einer' : 'eine'} Nachzahlung von ${euro(-cents)}`
+      : dative ? 'einem ausgeglichenen Ergebnis' : 'weder eine Nachzahlung noch ein Guthaben'
+// Durchsicht F1 und 3: Die Monate, deren Vorauszahlungen eine Berichtigung ohne Steuer absetzt, wenn andere Monate des Zeitraums
+// Steuer tragen: „ab Juli 2025“ (bis zum Ende des Zeitraums), sonst „für Juli bis September 2025“, mehrere Spannen mit „und“,
+// das Jahr nur einmal am Ende, wenn alle im selben Jahr liegen. Ohne Monate null. Eine Stelle für Brief und BT-22.
+const MONTH_ONLY = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
+export function refundSpanText(months: readonly string[], periodStart: string, periodEnd: string): string | null {
+  const sorted = [...new Set(months)].sort()
+  if (sorted.length === 0) return null
+  const runs: string[][] = []
+  for (const m of sorted) {
+    const run = runs[runs.length - 1]
+    const last = run?.[run.length - 1]
+    if (run && last !== undefined && addMonths(last, 1) === m) run.push(m)
+    else runs.push([m])
+  }
+  const only = runs.length === 1 ? runs[0] : undefined
+  if (only && only[only.length - 1] === periodEnd.slice(0, 7) && only[0] !== periodStart.slice(0, 7)) return `ab ${monthName(only[0] ?? '')}`
+  const year = sorted[0]?.slice(0, 4)
+  const oneYear = sorted.every((m) => m.slice(0, 4) === year)
+  const name = (m: string): string => MONTH_ONLY[Number(m.slice(5, 7)) - 1] ?? m
+  const parts = oneYear
+    ? runs.map((r) => (r.length === 1 ? name(r[0] ?? '') : `${name(r[0] ?? '')} bis ${name(r[r.length - 1] ?? '')}`))
+    : runs.map((r) => (r.length === 1 ? monthName(r[0] ?? '') : `${monthName(r[0] ?? '')} bis ${monthName(r[r.length - 1] ?? '')}`))
+  const joined = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]
+  return `für ${joined}${oneYear ? ` ${year}` : ''}`
+}
+
+export function correctionParagraph(c: LetterCorrection, balanceCents: number): string {
+  const head = `Diese Abrechnung (Rechnung Nr. ${c.number}) berichtigt die Rechnung Nr. ${c.corrects} vom ${fmtDate(c.correctsOn)}, weil ${CORRECTION_REASONS[c.reason ?? 'reopen']}.`
+  const result = c.previousBalanceCents === balanceCents
+    ? `Am Ergebnis ändert sich nichts: Es bleibt bei ${resultPhrase(balanceCents, true)}.`
+    : `Die bisherige Rechnung wies ${resultPhrase(c.previousBalanceCents)} aus, jetzt ergibt sich ${resultPhrase(balanceCents)}.`
+  const refund = c.prepaymentVatRefundCents > 0
+    ? ` Ihre Vorauszahlungen${c.prepaymentVatRefundSpan ? ` ${c.prepaymentVatRefundSpan}` : ''} sind deshalb ohne Umsatzsteuer abgesetzt; die darin gezahlte Umsatzsteuer von ${euro(c.prepaymentVatRefundCents)} wird Ihnen erstattet bzw. im Mietkonto gutgeschrieben.`
+    : ''
+  return `${head} ${result}${refund}`
+}
+
 // Vermerk über der Rechnung (Durchsicht M4): Er hängt an der ausgestellten Rechnung, nicht am Abschluss. Offen ist die
 // Abrechnung ein Entwurf (die Nummer entsteht erst beim Abschluss, Abschnitt 4); abgeschlossen ohne Nummer ist sie keine
 // Rechnung im Sinne des § 14 UStG (Abs. 4 Nr. 4 verlangt die Nummer). Mit Nummer kein Vermerk, dann gilt der Fußsatz.
 export const INVOICE_DRAFT_MARK = 'Entwurf, keine Rechnung'
 export const INVOICE_NO_NUMBER_MARK = 'Keine Rechnung im Sinne des § 14 UStG (Rechnungsnummer fehlt)'
-export const invoiceMark = (st: Pick<Statement, 'charge' | 'invoice'>, closed: boolean): string | null =>
-  !isVatInvoice(st) || st.invoice ? null : closed ? INVOICE_NO_NUMBER_MARK : INVOICE_DRAFT_MARK
+// Weicht der Stand von der geltenden Rechnung ab (R2), sagt der Vermerk, dass das Papier keine Rechnung ist und welche
+// maßgeblich bleibt; sonst wirkte es wie eine zweite Rechnung über dieselbe Leistung (§ 14c Abs. 1 UStG, UStAE 14c.1 Abs. 4).
+export const invoiceStandingMark = (s: { number: string; issuedOn: string }): string =>
+  `Keine Rechnung: Diese Abrechnung weicht von der Rechnung Nr. ${s.number} vom ${s.issuedOn.slice(8, 10)}.${s.issuedOn.slice(5, 7)}.${s.issuedOn.slice(0, 4)} ab. Maßgeblich bleibt diese Rechnung, bis sie berichtigt ist.`
+export const invoiceMark = (st: Pick<Statement, 'charge' | 'invoice' | 'invoiceStanding'>, closed: boolean): string | null =>
+  st.invoiceStanding && !st.invoice ? invoiceStandingMark(st.invoiceStanding)
+    : !isVatInvoice(st) || st.invoice ? null : closed ? INVOICE_NO_NUMBER_MARK : INVOICE_DRAFT_MARK
 
 // Der Fußsatz der Rechnung, wörtlich aus Abschnitt 4: mit E-Rechnung verweist er auf sie als maßgebliche Fassung, sonst
 // § 14 UStG. Ohne ausgestellte Rechnung (vor S1-7 immer) leer.

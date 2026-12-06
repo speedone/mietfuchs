@@ -21,9 +21,12 @@ import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
 import { followInvoiceDate, forgetAssessment, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
 import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAssessments, viewRecord } from './db/booking.ts'
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
+import { archivedInvoiceMaps, archivedInvoices, transactionRemovingOnRollback, invoiceDatesOf, withArchivedInvoices, withArchivedLetters, type ArchivedInvoice, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
+import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.ts'
+import type { Statement, StatementCharge } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
 import { compareWithFrozen } from './settlementDiff.ts'
-import { computeSettlement, consumptionOverview, rentLedger, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement } from './calc.ts'
+import { computeSettlement, consumptionOverview, rentLedger, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
 import { ledgerStatementsFor } from './ledgerStatements.ts'
@@ -1164,6 +1167,9 @@ app.put('/api/properties/:id', async (req, res) => {
 // Testgriff `NKA_TEST_TODAY` (testToday.ts): ein fester Tag nur für Tests. Ohne ihn der wirkliche Tag.
 const TEST_TODAY = testTodayOf(process.env.NKA_TEST_TODAY)
 const today = (): string => TEST_TODAY.value ?? new Date().toISOString().slice(0, 10)
+// Zeitpunkt einer Rechnung (#316): der Tag wie `today()` (auch mit NKA_TEST_TODAY), die Uhrzeit von jetzt. So passen
+// Nummer, Ausstellungsdatum und Sperre zueinander.
+const issueStamp = (): string => `${today()}${new Date().toISOString().slice(10)}`
 
 // Rechtswerte, die eine Behörde später veröffentlicht (Heizung PR 17, Entwurf 4.5): je Parameter und
 // Jahr ein Eintrag des Vermieters mit Quelle. Installationsweit, deshalb ohne `?property=`.
@@ -2346,10 +2352,10 @@ async function heatingTargetOf(db: Database, req: Request): Promise<{ plant: Hea
   return { plant, period }
 }
 
-function computeHeating(stock: Stock, plant: HeatingPlant, period: BillingPeriod): ComputedSettlement {
+function computeHeating(stock: Stock, plant: HeatingPlant, period: BillingPeriod, invoice?: Pick<SettlementOptions, 'invoiceReceiptsUntil' | 'onInvoiceCharge'>): ComputedSettlement {
   const snapshot = heatingSnapshotFor(stock, plant.propertyId, plant.id, period)
   if (!snapshot) throw new RouteProblem(404, PLANT_GONE_TEXT)
-  return computeSettlement(snapshot, { asOf: today() })
+  return computeSettlement(snapshot, { asOf: today(), ...invoice })
 }
 
 // „Demnächst fällig“ im Cockpit (#190): Fristen und Erinnerungen des Objekts aus den Daten (upcomingDeadlines.ts).
@@ -2392,6 +2398,10 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     // Prüfungen und eigene Termine (#801, PR 4): Ausstattung, Einstellungen und Termine frisch, sie stehen nicht im Bestand.
     duties: await dutiesOfProperty(db, stock, propertyId, units, meters),
     reminders: await listReminders(db, propertyId),
+    // #316 (S1-7.1): Rechnungen im Archiv; ohne sie steht die Frist der Rechnung da. Mit `plantId` die Rechnung H der
+    // getrennten Heizkostenabrechnung und ihre Berichtigungen (R4), je Anlage und Heizperiode.
+    issuedInvoices: (await readIssuedInvoices(db)).filter((r) => r.propertyId === propertyId && r.kind !== 'D').flatMap((r) => { const period = parsePeriodKey(r.period); return period ? [{ tenancyId: r.tenancyId, period, plantId: r.plantId }] : [] }),
+    heatingPlants: stock.heatingPlants.filter((p) => p.propertyId === propertyId),
   }, today(), horizonDays)
 }
 
@@ -2492,14 +2502,22 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
   }
   if (closed) {
     const stand = openFrozen(closed.settlement) ?? {}
-    const deviation = compareWithFrozen(closed.settlement, () => computeHeating(stock, target.plant, target.period), frame.deadline, today())
-    const letters = frozenLetters(stand)
-    return res.json({ selfUsedShareCents: 0, ...stand, ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters })
+    // #316 (S1-7.3, E27): die Rechnung H und ihre Berichtigungen aus dem Archiv über den Stand, wie bei der Abrechnung,
+    // auch im Anschreiben und in der Abweichung (D3).
+    const archive = await readData((db) => archivedInvoices(db, target.plant.propertyId, target.period.key, target.plant.id))
+    const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
+    const statements = withArchivedInvoices(frozenStatements, archive)
+    const deviation = compareWithFrozen(closed.settlement, () => computeHeating(stock, target.plant, target.period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
+    const letters = withArchivedLetters(frozenLetters(stand), statements, archive)
+    const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, target.plant.propertyId, target.period, statements, archive, today(), { closed: true, heating: true }) : []
+    return res.json({ selfUsedShareCents: 0, ...stand, ...(Array.isArray(statements) ? { statements } : {}), ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters, invoicePending })
   }
   const computed = computeHeating(stock, target.plant, target.period)
   const takenConflicts: TakenConflict[] = []
   const letters = await readData((db) => openLetters(db, computed, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }, undefined, takenConflicts))
-  res.json({ ...computed, closed: null, letters, takenConflicts })
+  const archive = await readData((db) => archivedInvoices(db, target.plant.propertyId, target.period.key, target.plant.id))
+  const invoicePending = pendingInvoices(stock, target.plant.propertyId, target.period, computed.statements, archive, today(), { closed: false, heating: true })
+  res.json({ ...computed, closed: null, letters, takenConflicts, invoicePending })
 })
 
 app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
@@ -2510,6 +2528,10 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
   const despiteErrors = despiteErrorsOf(req)
   if (despiteErrors === false) return res.status(400).json({ error: DESPITE_ERRORS_INVALID })
   // Rechnen und Einfrieren im selben Vorgang, wie bei der Abrechnung des Objekts.
+  const invoiceRun: { outcome: IssueOutcome | null } = { outcome: null }
+  const invoiceCharges = new Map<string, StatementCharge>()
+  // Durchsicht B1: Die XML der Rechnung geht nur weg, wenn die Transaktion des Abschlusses zurückrollt (closeWithFuel).
+  const written: string[] = []
   const ergebnis = await writeData(async (db) => {
     const target = await heatingTargetOf(db, req)
     const label = periodLabel(target.period)
@@ -2517,20 +2539,50 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
     checkSentAt(sentAt, null, target.period.to)
     const question = await closeWithFuel(
       db,
+      written,
       answer,
       despiteErrors,
-      async (tx) => computeHeating(await readStock(tx), target.plant, target.period),
-      async (tx, settlement) => closeHeatingSettlement(tx, {
-        id: newId(), plantId: target.plant.id, period: target.period.key, closedAt: new Date().toISOString(), sentAt,
-        // Mit Format und Programmversion (#759, frozenStand.ts).
-        settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }) }, APP_VERSION),
-      }),
+      async (tx) => {
+        // R3: Die Berichtigung zählt die Vorauszahlungen zum Tag der Rechnung, die sie berichtigt.
+        const until = invoiceDatesOf(await archivedInvoices(tx, target.plant.propertyId, target.period.key, target.plant.id))
+        return computeHeating(await readStock(tx), target.plant, target.period, { invoiceReceiptsUntil: until, onInvoiceCharge: (id, c) => invoiceCharges.set(id, c) })
+      },
+      async (tx, computed) => {
+        // #316 (S1-7.3, E27): die getrennte Heizkostenabrechnung ist eine eigene Rechnung (Art H, Frage 10 für die
+        // Heizvorauszahlung), ausgestellt im selben Vorgang wie der Abschluss.
+        const closedAt = new Date().toISOString()
+        const outcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: target.plant.propertyId, period: target.period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, plantId: target.plant.id, invoiceCharges })
+        invoiceRun.outcome = outcome
+        const settlement = { ...computed, statements: outcome.statements }
+        await closeHeatingSettlement(tx, {
+          id: newId(), plantId: target.plant.id, period: target.period.key, closedAt, sentAt,
+          // Mit Format und Programmversion (#759, frozenStand.ts).
+          settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }) }, APP_VERSION),
+        })
+      },
     )
     return { schonDa: false, label, question }
   })
   if (ergebnis.schonDa) return res.status(409).json({ error: `Die Heizkostenabrechnung ${ergebnis.label} ist bereits abgeschlossen.` })
   if (ergebnis.question) return res.status(409).json(closeQuestionBody(ergebnis.question))
-  res.status(201).json({ ok: true })
+  const outcome = invoiceRun.outcome
+  res.status(201).json({ ok: true, invoices: { issued: outcome?.issued ?? [], pending: outcome?.pending ?? [] } })
+})
+
+// „Rechnung ausstellen“ an der abgeschlossenen getrennten Heizkostenabrechnung (#316, S1-7.3), wie bei der Abrechnung.
+app.post('/api/heating-settlement/:plant/:period/invoices', async (req, res) => {
+  // Durchsicht B1: in einer Transaktion; scheitert ein Mieter, rollt der ganze Vorgang zurück, und nur dann gehen die Dateien weg.
+  const written: string[] = []
+  const outcome = await writeData(async (db) => {
+    const target = await heatingTargetOf(db, req)
+    const closed = await findClosedHeatingSettlement(db, target.plant.id, target.period.key)
+    if (!closed) throw new RouteProblem(409, 'Eine Rechnung entsteht erst mit dem Abschluss der Heizkostenabrechnung. Schließen Sie sie zuerst ab.')
+    const stand = openFrozen(closed.settlement) ?? {}
+    const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
+    if (!Array.isArray(frozenStatements)) throw new RouteProblem(409, 'Der eingefrorene Stand dieser Heizkostenabrechnung nennt keine Mieter. Öffnen Sie sie wieder und schließen Sie sie neu ab.')
+    return transactionRemovingOnRollback(db, written, async (tx) => issueForSettlement(tx, { stock: await readStock(tx), propertyId: target.plant.propertyId, period: target.period, statements: frozenStatements as Statement[], at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, plantId: target.plant.id }))
+  })
+  res.status(outcome.issued.length > 0 ? 201 : 200).json({ issued: outcome.issued, pending: outcome.pending })
 })
 
 app.put('/api/heating-settlement/:plant/:period/close', async (req, res) => {
@@ -2609,15 +2661,25 @@ app.get('/api/settlement/:period', async (req, res) => {
     const stand = openFrozen(closed.settlement) ?? {}
     // Daneben die heutige Berechnung, nur zum Vergleich (#56): Der eingefrorene Stand bleibt das
     // Dokument, das der Mieter hat; weicht die heutige Rechnung ab, erfährt es der Vermieter.
-    const deviation = compareWithFrozen(closed.settlement, () => settlementOf(stock, property, period), frame.deadline, today())
-    const letters = frozenLetters(stand)
-    return res.json({ selfUsedShareCents: 0, ...stand, ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters })
+    // #316 (S1-7.1): Die Rechnung steht im Archiv, nicht nur im Stand; eine später ausgestellte (oder eine, die beim
+    // Abschluss wartete) kommt so in die Abrechnung, ins Anschreiben und in die Abweichung (D3). Dazu, was beim
+    // Ausstellen noch fehlt.
+    const archive = await readData((db) => archivedInvoices(db, property, period.key))
+    const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
+    const statements = withArchivedInvoices(frozenStatements, archive)
+    const deviation = compareWithFrozen(closed.settlement, () => settlementOf(stock, property, period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
+    const letters = withArchivedLetters(frozenLetters(stand), statements, archive)
+    const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, property, period, statements, archive, today(), { closed: true }) : []
+    return res.json({ selfUsedShareCents: 0, ...stand, ...(statements === undefined ? {} : { statements }), ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters, invoicePending })
   }
   const computed = settlementOf(stock, property, period)
   const takenConflicts: TakenConflict[] = []
   // Mietverhältnisse, Wohnungen und Positionen fürs Anschreiben aus demselben Bestand (#651, #700)
   const letters = await readData((db) => openLetters(db, computed, { propertyId: property, period: period.key }, stock, takenConflicts))
-  res.json({ ...computed, closed: null, letters, takenConflicts })
+  // #316 (S1-7.1, S1-7.2): was beim Abschluss das Ausstellen der Rechnung oder ihre Berichtigung aufhielte, schon vorher.
+  const archive = await readData((db) => archivedInvoices(db, property, period.key))
+  const invoicePending = pendingInvoices(stock, property, period, computed.statements, archive, today(), { closed: false })
+  res.json({ ...computed, closed: null, letters, takenConflicts, invoicePending })
 })
 
 // Export der Abrechnung als Daten (#415, Teil 3): JSON (Cent) oder CSV der Zeilen je Mieter, mit den Zahlen, die
@@ -2637,7 +2699,10 @@ app.get('/api/settlement/:period/export', async (req, res) => {
     // Nur der eingefrorene Stand und der Rahmen, wie GET /api/settlement/:period; nichts wird neu gerechnet.
     const stand = frozenExportable(closed.settlement)
     if (!stand) return res.status(409).json({ error: 'Der eingefrorene Stand dieser Abrechnung lässt sich nicht als Daten ausgeben. Öffnen Sie die Abrechnung wieder und schließen Sie sie neu ab.' })
-    data = { ...stand, ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt } }
+    // D3: die geltende Rechnung aus dem Archiv, wie GET /api/settlement/:period
+    const archive = await readData((db) => archivedInvoices(db, property, period.key))
+    const statements = withArchivedInvoices(stand.statements, archive) as typeof stand.statements
+    data = { ...stand, statements, ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt } }
   } else {
     const computed = settlementOf(stock, property, period)
     data = { ...computed, closed: null, letters: await readData((db) => openLetters(db, computed, { propertyId: property, period: period.key })) }
@@ -2734,9 +2799,10 @@ app.get('/api/settlement-overview', async (req, res) => {
       const ctx: RowContext = { kind: 'operating', plantName: null, periodLabel: label.label, state, scope: 'all', today: day, periodEnd: period.to }
       let operating: OverviewRow[] = []
       if (closed) {
-        const stand = frozenOverviewOf(closed.settlement)
-        if ('problem' in stand) problems.push(`Abrechnung „${property.name}“ (${label.label}): ${stand.problem}`)
+        const frozen = frozenOverviewOf(closed.settlement)
+        if ('problem' in frozen) problems.push(`Abrechnung „${property.name}“ (${label.label}): ${frozen.problem}`)
         else {
+          const stand = withOverviewInvoices(frozen, openFrozen(closed.settlement), await archivedInvoices(db, property.id, period.key))
           operating = withOpen(operatingRows(stand, { ...ctx, scope: stand.withoutHeating ? 'withoutHeating' : 'all' }, await tenancyEndsOf(db, stock.tenancies, stand.statements, null)), `objekt:${property.id}`, period.key)
           const changed = await guarded(`Abrechnung „${property.name}“ (${label.label})`, () => compareWithFrozen(closed.settlement, () => settlementOf(stock, property.id, period), settlementDeadline(period), day))
           if (changed && changed.comparable && changed.deviations.length > 0) {
@@ -2762,9 +2828,12 @@ app.get('/api/settlement-overview', async (req, res) => {
         const hState: OverviewState = !hClosed ? { kind: 'draft' } : hClosed.sentAt ? { kind: 'sent', closedAt: hClosed.closedAt, sentAt: hClosed.sentAt } : { kind: 'closed', closedAt: hClosed.closedAt }
         const hCtx: RowContext = { kind: 'heating', plantName: h.plantName, periodLabel: h.period.label, state: hState, scope: 'heating', today: day, periodEnd: h.period.to }
         if (hClosed) {
-          const stand = frozenOverviewOf(hClosed.settlement)
-          if ('problem' in stand) problems.push(`${what}: ${stand.problem}`)
-          else heating.push(...withOpen(heatingRows(stand, hCtx, await tenancyEndsOf(db, stock.tenancies, stand.statements, null)), `anlage:${h.plantId}`, h.period.key))
+          const frozen = frozenOverviewOf(hClosed.settlement)
+          if ('problem' in frozen) problems.push(`${what}: ${frozen.problem}`)
+          else {
+            const stand = withOverviewInvoices(frozen, openFrozen(hClosed.settlement), await archivedInvoices(db, property.id, h.period.key, h.plantId))
+            heating.push(...withOpen(heatingRows(stand, hCtx, await tenancyEndsOf(db, stock.tenancies, stand.statements, null)), `anlage:${h.plantId}`, h.period.key))
+          }
         } else {
           const computed = await guarded(what, async () => {
             const c = computeHeating(stock, plant, h.period)
@@ -2808,6 +2877,19 @@ async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], tar
 // Das Anschreiben einer abgeschlossenen Abrechnung ist das eingefrorene. Wurde sie vor #415
 // abgeschlossen, hat sie keines, und es entsteht auch keines (Durchsicht S1): Was zugestellt wurde,
 // ändert eine Programmänderung nicht rückwirkend. Die Seite druckt sie dann im bisherigen Aufbau.
+// D3: die Übersicht liest verkürzte Zeilen; die geltende Rechnung kommt aus dem Archiv, geprüft am vollen Stand.
+function withOverviewInvoices<T extends { statements: readonly { tenancyId: string; invoice?: { number: string; eInvoiceFile: string | null } }[] }>(stand: T, opened: object | null, archive: ReadonlyMap<string, ArchivedInvoice>): T {
+  if (archive.size === 0) return stand
+  const full: unknown = Reflect.get(opened ?? {}, 'statements')
+  const { invoices } = archivedInvoiceMaps(full, archive)
+  return { ...stand, statements: stand.statements.map((st) => {
+    if (!invoices.has(st.tenancyId)) return st
+    const { invoice: _old, ...rest } = st
+    const now = invoices.get(st.tenancyId)
+    return now ? { ...rest, invoice: { number: now.number, eInvoiceFile: now.eInvoiceFile } } : rest
+  }) }
+}
+
 function frozenLetters(stand: object): unknown {
   const own: unknown = Reflect.get(stand, 'letters')
   return own !== null && typeof own === 'object' ? own : undefined
@@ -3442,6 +3524,8 @@ const fuelAnswerOf = (req: Request): FuelAnswer | null | false => {
 // (`readStock` nimmt ein `Executor`), neu angelegte Schätzungen sind darin also schon sichtbar.
 function closeWithFuel(
   db: Database,
+  // Durchsicht B1: was die Rechnungen im Vorgang schreiben; weg nur, wenn die Transaktion zurückrollt.
+  written: string[],
   answer: FuelAnswer | null,
   despiteErrors: string | null,
   compute: (tx: Executor) => Promise<ComputedSettlement>,
@@ -3449,7 +3533,7 @@ function closeWithFuel(
   // #790: nur beim Abschluss der Abrechnung des Objekts; die Heizkostenabrechnung (Weg d) kennt den Hinweis nicht.
   prepayment?: { answer: PrepaymentAnswer | null; period: PeriodKey },
 ): Promise<CloseQuestion | null> {
-  return closeWithQuestions((fn) => db.transaction(fn), answer, despiteErrors, {
+  return closeWithQuestions((fn) => transactionRemovingOnRollback(db, written, fn), answer, despiteErrors, {
     ...(prepayment ? {
       arrearsOf: (s: ComputedSettlement) => s.prepaymentArrears ?? [],
       setPaid: (tx: Executor, paid: readonly PrepaymentArrear[]) => setPaidPrepayments(tx, prepayment.period, paid.map((a) => ({ tenancyId: a.tenancyId, amountCents: a.paidCents }))),
@@ -3507,6 +3591,10 @@ app.post('/api/settlement/:period/close', async (req, res) => {
   if (prepaymentAnswer === false) return res.status(400).json({ error: PREPAYMENT_CHOICE_INVALID })
   // Rechnen und Einfrieren im selben Vorgang: Käme dazwischen eine Änderung an einer
   // Kostenposition durch, fröre Mietfuchs einen Stand ein, den es so nie gegeben hat.
+  const invoiceRun: { outcome: IssueOutcome | null } = { outcome: null }
+  const invoiceCharges = new Map<string, StatementCharge>()
+  // Durchsicht B1: Die XML der Rechnung geht nur weg, wenn die Transaktion des Abschlusses zurückrollt (closeWithFuel).
+  const written: string[] = []
   const ergebnis = await writeData(async (db) => {
     const property = await propertyOf(db, req)
     const period = await periodOf(db, req, property)
@@ -3515,15 +3603,28 @@ app.post('/api/settlement/:period/close', async (req, res) => {
     checkSentAt(sentAt, null, period.to)
     const question = await closeWithFuel(
       db,
+      written,
       answer,
       despiteErrors,
-      async (tx) => computeSettlement(snapshotFor(await readStock(tx), property, period), { asOf: today() }),
+      async (tx) => {
+        // R3: Die Berichtigung zählt die Vorauszahlungen zum Tag der Rechnung, die sie berichtigt.
+        const until = invoiceDatesOf(await archivedInvoices(tx, property, period.key))
+        return computeSettlement(snapshotFor(await readStock(tx), property, period), { asOf: today(), invoiceReceiptsUntil: until, onInvoiceCharge: (id, c) => invoiceCharges.set(id, c) })
+      },
       // Mit den Zahlen friert das Anschreiben ein (#415), wie die Seite es gerade zeigt.
-      async (tx, settlement) => closeSettlement(tx, {
-        id: newId(), propertyId: property, period: period.key, closedAt: new Date().toISOString(), sentAt,
-        // Mit Format und Programmversion (#759, frozenStand.ts); `stampFrozen` verlangt die Felder, die spätere Jahre lesen.
-        settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }) }, APP_VERSION),
-      }),
+      async (tx, computed) => {
+        // #316 (S1-7.1, Spezifikation 6.3 Nr. 3): Rechnungen im selben Vorgang wie der Abschluss; was fehlt, hält nur die
+        // Rechnung auf (6.3 Nr. 2). Die Nummer steht dann im eingefrorenen Stand und im Anschreiben.
+        const closedAt = new Date().toISOString()
+        const invoiceOutcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, invoiceCharges })
+        invoiceRun.outcome = invoiceOutcome
+        const settlement = { ...computed, statements: invoiceOutcome.statements }
+        await closeSettlement(tx, {
+          id: newId(), propertyId: property, period: period.key, closedAt, sentAt,
+          // Mit Format und Programmversion (#759, frozenStand.ts); `stampFrozen` verlangt die Felder, die spätere Jahre lesen.
+          settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }) }, APP_VERSION),
+        })
+      },
       // #790: Wahl A setzt die Jahreskorrektur im selben Vorgang wie der Abschluss; nie eine ohne den anderen.
       { answer: prepaymentAnswer, period: period.key },
     )
@@ -3531,7 +3632,8 @@ app.post('/api/settlement/:period/close', async (req, res) => {
   })
   if (ergebnis.schonDa) return res.status(409).json({ error: `Abrechnung ${ergebnis.label} ist bereits abgeschlossen.` })
   if (ergebnis.question) return res.status(409).json(closeQuestionBody(ergebnis.question))
-  res.status(201).json({ ok: true })
+  const outcome = invoiceRun.outcome
+  res.status(201).json({ ok: true, invoices: { issued: outcome?.issued ?? [], pending: outcome?.pending ?? [] } })
 })
 
 // Versanddatum nachtragen (für die §556-Frist)
@@ -3548,6 +3650,114 @@ app.put('/api/settlement/:period/close', async (req, res) => {
   })
   if (!gefunden) return res.status(404).json({ error: 'Abrechnung ist nicht abgeschlossen.' })
   res.json({ ok: true })
+})
+
+// ---------- Rechnungen (#316, S1-7.1) ----------
+// „Rechnung ausstellen“ nach dem Abschluss (Spezifikation 6.3 Nr. 3): für jeden Mieter mit Rechnung, der im Archiv für
+// diesen Zeitraum noch keine hat; Ausstellungsdatum ist der Tag. Der eingefrorene Stand bleibt; GET liest die Rechnung
+// aus dem Archiv dazu. Was weiter fehlt, steht in `pending`.
+app.post('/api/settlement/:period/invoices', async (req, res) => {
+  // Durchsicht B1: in einer Transaktion; scheitert ein Mieter, rollt der ganze Vorgang zurück, und nur dann gehen die Dateien weg.
+  const written: string[] = []
+  const outcome = await writeData(async (db) => {
+    const property = await propertyOf(db, req)
+    const period = await periodOf(db, req, property)
+    const closed = await findClosedSettlement(db, property, period.key)
+    if (!closed) throw new RouteProblem(409, 'Eine Rechnung entsteht erst mit dem Abschluss der Abrechnung. Schließen Sie sie zuerst ab.')
+    const stand = openFrozen(closed.settlement) ?? {}
+    const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
+    if (!Array.isArray(frozenStatements)) throw new RouteProblem(409, 'Der eingefrorene Stand dieser Abrechnung nennt keine Mieter. Öffnen Sie die Abrechnung wieder und schließen Sie sie neu ab.')
+    return transactionRemovingOnRollback(db, written, async (tx) => issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: frozenStatements as Statement[], at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written }))
+  })
+  res.status(outcome.issued.length > 0 ? 201 : 200).json({ issued: outcome.issued, pending: outcome.pending })
+})
+
+// Die geltenden Rechnungen eines Mietverhältnisses (R1): Die Stammdaten fragen danach den Grund des Endes der Umsatzsteuer
+// (Frage 11), wenn eine Rechnung mit Steuer Monate nach dem Ende umfasst.
+app.get('/api/tenancies/:id/invoices', async (req, res) => {
+  res.json(await readData((db) => tenancyInvoices(db, String(req.params.id))))
+})
+
+const INVOICE_NUMBER = /^[A-Z2-9]{4}-[BHDK]-[0-9]{4}(-[0-9]{2})?-[A-Z2-9]{4}-[0-9]{14}$/
+const NO_INVOICE = 'Diese Rechnung gibt es nicht. Bitte laden Sie die Seite neu.'
+async function invoiceRow(db: Executor, number: string): Promise<IssuedInvoiceRow | null> {
+  if (!INVOICE_NUMBER.test(number)) return null
+  return (await readIssuedInvoices(db)).find((r) => r.number === number) ?? null
+}
+
+// Das Modell einer ausgestellten Rechnung, wie es im Archiv steht (Plan E8); daraus setzt die Oberfläche die PDF, wenn
+// es keine E-Rechnung gibt. `intact` sagt, ob der Fingerabdruck noch passt.
+app.get('/api/invoices/:number/model', async (req, res) => {
+  const found = await readData(async (db) => {
+    const row = await invoiceRow(db, String(req.params.number))
+    return row ? { row, docs: await invoiceDocuments(db, row.number) } : null
+  })
+  if (!found) return res.status(404).json({ error: NO_INVOICE })
+  const { row, docs } = found
+  const model = JSON.parse(row.model) as InvoiceModel
+  // E-Rechnung: die abgelegte XML zurückgelesen; fehlt sie, gibt es keine lesbare Fassung (409), nie eine aus dem Modell
+  const xmlFile = docs.find((d) => d.kind === 'e-rechnung')?.file ?? null
+  const xmlPath = xmlFile === null ? null : documentPath(DATA_DIR, xmlFile)
+  if (row.eInvoice && (!xmlPath || !fs.existsSync(xmlPath))) return res.status(409).json({ error: 'Die E-Rechnung dieser Rechnung fehlt im Ordner der Dokumente.' })
+  const view = invoiceView(model, row.eInvoice && xmlPath ? fs.readFileSync(xmlPath) : null)
+  res.json({ number: row.number, eInvoice: row.eInvoice, intact: modelFingerprint(row.model) === row.fingerprint, hasPdf: docs.some((d) => d.kind === 'rechnung'), view, model })
+})
+
+// Die lesbare Fassung als PDF (Plan E8): Die Oberfläche setzt sie aus der zurückgelesenen XML bzw. dem Modell und legt
+// sie hier ab, einmal je Rechnung, gesperrt wie die Rechnung. Nur eine PDF wird angenommen.
+app.post('/api/invoices/:number/pdf', express.raw({ type: 'application/pdf', limit: DOCUMENT_MAX_BYTES }), async (req, res) => {
+  const body: unknown = req.body
+  if (!Buffer.isBuffer(body) || body.length < 5 || body.subarray(0, 5).toString('latin1') !== '%PDF-') {
+    return res.status(400).json({ error: 'Erwartet wird die lesbare Fassung der Rechnung als PDF.' })
+  }
+  const number = String(req.params.number)
+  const result = await writeData(async (db) => {
+    const row = await invoiceRow(db, number)
+    if (!row) return 'missing' as const
+    if ((await invoiceDocuments(db, number)).some((d) => d.kind === 'rechnung')) return 'exists' as const
+    const model = JSON.parse(row.model) as InvoiceModel
+    const id = newId()
+    const file = documentFileName(id, `Rechnung ${number}.pdf`)
+    const tenancy = (await readStock(db)).tenancies.find((t) => t.id === row.tenancyId)
+    fs.mkdirSync(documentsDir(DATA_DIR), { recursive: true })
+    const target = path.join(documentsDir(DATA_DIR), file)
+    fs.writeFileSync(target, body)
+    // Scheitert die Zeile, geht die Datei wieder weg (D1): eine Datei ohne Zeile nennt kein Backup und keine Ansicht.
+    try {
+      await insertInvoiceDocument(db, {
+        id, kind: 'rechnung', file, content: body, mimeType: 'application/pdf', number, propertyId: row.propertyId,
+        st: { tenancyId: row.tenancyId, unitId: tenancy?.unitId ?? null, tenantName: model.tenantName, unitName: model.premises },
+        issuedOn: model.issuedOn, at: new Date().toISOString(), title: `Rechnung ${number}`,
+      })
+    } catch (e) {
+      fs.rmSync(target, { force: true })
+      throw e
+    }
+    return 'ok' as const
+  })
+  if (result === 'missing') return res.status(404).json({ error: NO_INVOICE })
+  if (result === 'exists') return res.status(409).json({ error: 'Die lesbare Fassung dieser Rechnung ist schon abgelegt.' })
+  res.status(201).json({ ok: true })
+})
+
+// Rechnung als ZIP: die E-Rechnung (XML, maßgeblich) und die lesbare PDF, soweit abgelegt.
+app.get('/api/invoices/:number/zip', async (req, res) => {
+  const number = String(req.params.number)
+  const files = await readData(async (db) => {
+    if (!(await invoiceRow(db, number))) return null
+    return invoiceDocuments(db, number)
+  })
+  if (!files) return res.status(404).json({ error: NO_INVOICE })
+  const present = files.flatMap((f) => {
+    const full = f.file === null ? null : documentPath(DATA_DIR, f.file)
+    return full && fs.existsSync(full) ? [{ full, name: f.kind === 'e-rechnung' ? `E-Rechnung ${number}.xml` : `Rechnung ${number}.pdf` }] : []
+  })
+  // D2: Eine Rechnung bis 250,00 € ohne E-Rechnung ist erst mit der lesbaren Fassung eine Datei; vorher kein leeres ZIP.
+  if (present.length === 0) return res.status(409).json({ error: `Die lesbare Fassung der Rechnung Nr. ${number} ist noch nicht abgelegt. Öffnen Sie die Seite Abrechnung dieses Zeitraums, dann legt Mietfuchs sie ab, und laden Sie die Rechnung danach erneut herunter.` })
+  const out = createZip()
+  for (const f of present) out.addBufferFile(f.full, f.name)
+  res.set('Content-Disposition', `attachment; filename="Rechnung-${number}.zip"`)
+  await sendZip(res, out)
 })
 
 // Frühere Abschlüsse eines Zeitraums (#56, Teil 2): was beim Wiederöffnen beiseitegelegt wurde,

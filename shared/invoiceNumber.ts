@@ -51,3 +51,6 @@ export function nextFreeNumber(p: InvoiceNumberParts, taken: ReadonlySet<string>
     ms += 1000
   }
 }
+
+// Satz zur Frist der Rechnung (#316, S1-7.1) für „Demnächst fällig“ und die Kalenderdatei.
+export const INVOICE_DUE_SENTENCE = 'Bis zu diesem Tag ist die Rechnung an den Mieter mit Umsatzsteuer auszustellen (§ 14 Abs. 2 Satz 2 UStG); wer das versäumt, handelt ordnungswidrig (§ 26a Abs. 2 Nr. 1 UStG). Fehlt nur eine Angabe, stellen Sie die Rechnung auf der Seite Abrechnung aus.'

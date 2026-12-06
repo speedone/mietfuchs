@@ -16,6 +16,7 @@ import type { JumpTarget } from './focus'
 import type { NavTarget } from './nav'
 import type { PeriodKey, UpcomingDeadline, UpcomingDeadlines } from './types'
 import { SENT_AT_TARGET } from './jumpTargets'
+import { INVOICE_DUE_SENTENCE } from '../../shared/invoiceNumber.ts'
 import { dutyLevelAt } from './dutyView'
 import { dutyDoneByWork } from '../../shared/works.ts'
 import { dutyBundleCount, dutyBundleKey, type DutyItem } from '../../shared/dutyBundle.ts'
@@ -101,6 +102,22 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         when: `ausgezogen am ${date}`,
         detail: `Bei Ihnen liegen noch ${fmtEuro(item.balanceCents)} von ${item.tenantName}. Eine feste Frist nennt das Gesetz nicht; nach dem Bundesgerichtshof haben Sie nach dem Ende des Mietverhältnisses eine angemessene Frist, um abzurechnen, und wie lang sie ist, hängt vom Einzelfall ab (Urteil vom 18.01.2006, VIII ZR 71/05).`,
         action: { label: 'Kaution öffnen', tab: 'stammdaten', focus: { kind: 'deposit', tenancyId: item.tenancyId } },
+      })
+    case 'invoiceDue':
+      // #316 (S1-7.1): § 14 Abs. 2 Satz 2, § 26a Abs. 2 Nr. 1 UStG; ab 30 Tagen vor dem Ende offen (Server, `warning`).
+      // R4: die Rechnung H der getrennten Heizkostenabrechnung je Anlage und Heizperiode; der Sprung geht auf die Seite
+      // Abrechnung, die Heizperiode wählt der Nutzer dort (`period` ist die Heizperiode, kein Abrechnungszeitraum).
+      if (item.plantName !== undefined) return row(overdue ? 'overdue' : item.warning ? 'open' : 'info', {
+        title: `Rechnung Heizkosten ${item.label} ausstellen (${item.plantName})`,
+        when: overdue ? `am ${date} abgelaufen` : `bis ${date} (${dueText(item.date, today)})`,
+        detail: `Für ${item.tenantName} steht noch keine Rechnung über die getrennte Heizkostenabrechnung im Archiv. ${INVOICE_DUE_SENTENCE}`,
+        action: { label: 'Zur Abrechnung', tab: 'abrechnung' },
+      })
+      return row(overdue ? 'overdue' : item.warning ? 'open' : 'info', {
+        title: `Rechnung ${item.label} ausstellen`,
+        when: overdue ? `am ${date} abgelaufen` : `bis ${date} (${dueText(item.date, today)})`,
+        detail: `Für ${item.tenantName} steht noch keine Rechnung im Archiv. ${INVOICE_DUE_SENTENCE}`,
+        action: { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
       })
     case 'calibration':
       return row(overdue ? 'overdue' : 'open', {

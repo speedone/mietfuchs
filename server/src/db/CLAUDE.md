@@ -196,8 +196,8 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Vorversionen und den Rücksprung, und SQL liest sie mit `json_extract(settlement, '$.mietfuchsFormat')`. Ohne Kennung
   (alles bis 0.19.0, Stände aus einer db.json) ist der Stand Format 0 und liest sich wie Format 1. **Format 2** (#316,
   ab 0.22.0, erster Schritt `0126_einheit_art`) trägt bei Mietern mit Umsatzsteuer `charge` und `invoice`; die Leser nehmen
-  ohne sie die alten Felder (`chargeOf`), Formate 0 und 1 lesen sich unverändert. Die Pfade von `invoice` füllt erst S1-7
-  (`NOT_YET_WRITTEN` in frozen-pfade.test.ts). **Jeder Leser** geht
+  ohne sie die alten Felder (`chargeOf`), Formate 0 und 1 lesen sich unverändert. Die Pfade von `invoice` füllt der Abschluss
+  seit S1-7.1 für Mieter mit Umsatzsteuer (Beispielbestand ohne, daher `NOT_YET_WRITTEN` in frozen-pfade.test.ts). **Jeder Leser** geht
   durch `openFrozen`; ein höheres oder unlesbares Format wirft `NewerFrozenFormat` (503 mit Satz, wie eine Datei aus
   einer neueren Version), statt still 0 zu lesen. **Ein Format ab 2 kommt nur mit einem Migrationsschritt**
   (`FROZEN_FORMATS[].firstStep`, frozen-format.test.ts): So erkennt jede ältere Version die Datei schon an der unbekannten
@@ -325,7 +325,7 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   (`guardAmountsVat`). Keine Datenanweisung.
   0133 fügt `heating_periods.opening_vat_cents` an (im Anfangsbestand enthaltene Steuer, S1-6d; `NULL` heißt nicht
   angegeben), 0134 baut die Tabelle neu für die Bedingung (0 bis zum Wert des Anfangsbestands). Die Steuer einer
-  Lieferung hat keine eigene Spalte: Sie ist die Summe `inputVatCents` ihrer Positionen (snapshot.ts `stockChainsOf`).
+  Lieferung hat keine eigene Spalte: Sie ist die Summe `inputVatCents` ihrer Positionen (snapshot.ts `stockChainsOf`). 0135 baut `tenancy_vat` neu für den Grund `misentered` (N2: falsch eingetragene Monate einer Rechnung, mit Tag der Zustimmung wie `withdrawn`); der Validator prüft den Grund nicht, Backup und Wiederherstellen nehmen ihn mit der Tabelle.
   **Das Archiv der ausgestellten Rechnungen** (`issued_invoices`, E8/E9) ist nur anfügbar: issuedInvoices.ts kennt kein
   UPDATE und kein DELETE, eine Berichtigung ist eine neue Zeile der Art `K` mit `corrects` (Bedingung). Ohne
   Fremdschlüssel (eine Rechnung bleibt, auch wenn Mietverhältnis oder Objekt gelöscht werden; eine verschobene Wohnung

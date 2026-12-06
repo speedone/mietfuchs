@@ -8,7 +8,7 @@ import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, kindChangeField, unit
 import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
 import { PARKING_HINTS, PARKING_OPTIONS, parkingBody, parkingFormOf, type ParkingForm } from '../parkingForm'
-import { vatBody, vatFormOf, type VatField, type VatForm } from '../vatForm'
+import { issuedAfterOf, lostTaxOf, vatBody, vatFormOf, type TenancyInvoiceInfo, type VatField, type VatForm } from '../vatForm'
 import { VAT_CONVERT_BUTTON } from '../vatConvert'
 import type { Problem } from '../formProblems'
 import VatTenancyFields from '../components/VatTenancyFields'
@@ -229,6 +229,18 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     },
   })
   const [tenForm, setTenForm] = useState<TenancyForm | null>(null)
+  // Die geltenden Rechnungen des bearbeiteten Mietverhältnisses (#316, Durchsicht Recht S1-7, R1): Mit einer Rechnung mit
+  // Steuer für Monate ab dem Ende fragt das Formular nach dem Grund (Frage 11, `issuedAfterOf`).
+  const [tenInvoices, setTenInvoices] = useState<{ id: string; invoices: TenancyInvoiceInfo[] } | null>(null)
+  const tenFormId = tenForm?.id
+  useEffect(() => {
+    if (tenFormId === undefined) return
+    let live = true
+    api<TenancyInvoiceInfo[]>(`/api/tenancies/${encodeURIComponent(tenFormId)}/invoices`)
+      .then((invoices) => { if (live) setTenInvoices({ id: tenFormId, invoices: Array.isArray(invoices) ? invoices : [] }) })
+      .catch(() => { /* ohne Archiv fragt das Formular wie ohne Rechnung */ })
+    return () => { live = false }
+  }, [tenFormId])
   const [wizardFor, setWizardFor] = useState<Tenancy | null>(null)
   // Der Mieterwechsel ist gespeichert, aber die Ansicht ließ sich nicht neu laden (#150).
   const [staleAfterChange, setStaleAfterChange] = useState(false)
@@ -523,7 +535,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
       return
     }
     // #316: Umsatzsteuer, ohne Option kein Schlüssel im Rumpf
-    const vat = vatBody(tenForm.vat, tenForm.start, localToday())
+    const lostVat = tenInvoices !== null && tenInvoices.id === tenForm.id ? lostTaxOf(tenInvoices.invoices, tenForm.vat, tenForm.start, tenForm.end) : null
+    const vat = vatBody(tenForm.vat, tenForm.start, localToday(), lostVat?.from ?? null)
     const scheduleProblems: Problem<TenancyField | VatField>[] = [
       ...[rents, pre, heat, flat, parking, fee].flatMap((r) => ('problems' in r ? r.problems : [])),
       ...('problems' in vat ? vat.problems : []),
@@ -1179,7 +1192,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
               form={tenForm.vat}
               onChange={(vat) => setTenForm({ ...tenForm, vat })}
               unitKind={unitKindAtStart(units, tenForm.unitId, tenForm.start, localToday())}
-              issuedAfter={null}
+              issuedAfter={tenInvoices !== null && tenInvoices.id === tenForm.id ? issuedAfterOf(tenInvoices.invoices, tenForm.vat.until) : null}
+              lost={tenInvoices !== null && tenInvoices.id === tenForm.id ? lostTaxOf(tenInvoices.invoices, tenForm.vat, tenForm.start, tenForm.end) : null}
               start={tenForm.start}
               today={localToday()}
               field={(f) => tenErrors.field(f)}

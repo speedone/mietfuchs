@@ -20,6 +20,7 @@ import type { UpcomingDeadline } from '../../shared/types.ts'
 import { dayAfter } from '../../shared/law/register.ts'
 import { dutyBundleCount, type DutyItem } from '../../shared/dutyBundle.ts'
 import { calendarUid } from './upcomingDeadlines.ts'
+import { INVOICE_DUE_SENTENCE } from '../../shared/invoiceNumber.ts'
 
 // Fenster der Datei: zwei Jahre ab heute (Entwurf 9.1); das Cockpit zeigt 90 Tage.
 export const CALENDAR_HORIZON_DAYS = 730
@@ -94,6 +95,12 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
         title: `Einwendungsfrist der Mieter endet etwa, Abrechnung ${item.label}`,
         details: ['Gerechnet ab dem Versanddatum bis zum Monatsende (§ 556 Abs. 3 Satz 5 BGB). Geht die Abrechnung später zu, endet die Frist später.'],
         personal: [],
+      }
+    case 'invoiceDue':
+      return {
+        title: item.plantName !== undefined ? `Rechnung Heizkosten ${item.label} ausstellen, ${item.plantName} (Frist)` : `Rechnung ${item.label} ausstellen (Frist)`,
+        details: [INVOICE_DUE_SENTENCE],
+        personal: [`Mieter: ${item.tenantName}`],
       }
     case 'deposit':
       return null

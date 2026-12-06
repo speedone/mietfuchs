@@ -629,6 +629,11 @@ export type UpcomingDeadline =
   // Eigener Termin (#801, PR 4, Entwurf 9.2), solange nicht erledigt; `allProperties`: gilt für alle Objekte und steht
   // in der Übersicht über alle Objekte nur einmal.
   | { kind: 'custom'; id: string; date: string; reminderId: string; title: string; unitName: string | null; repeatMonths: number | null; allProperties: boolean; note: string | null }
+  // Frist der Rechnung an einen Mieter mit Umsatzsteuer (#316, S1-7.1; § 14 Abs. 2 Satz 2 UStG): `date` sechs Monate nach
+  // dem Ende des Zeitraums, solange keine Rechnung im Archiv steht; `warning` ab 30 Tagen davor und danach.
+  // `plantId`/`plantName`: die Rechnung H der getrennten Heizkostenabrechnung dieser Anlage (`period` ist dann die
+  // Heizperiode; Durchsicht Recht S1-7, R4), sonst die Rechnung der Abrechnung des Objekts.
+  | { kind: 'invoiceDue'; id: string; date: string; period: PeriodKey; label: string; tenancyId: string; tenantName: string; warning: boolean; plantId?: string; plantName?: string }
 export type UpcomingDeadlineKind = UpcomingDeadline['kind']
 // `today` ist der Tag des Servers (NKA_TEST_TODAY in Tests), `until` das Ende des Fensters für Abrechnungs- und
 // Einwendungsfrist; die Oberfläche rechnet „in N Tagen“ gegen `today`, damit Server und Anzeige denselben Tag meinen.
@@ -1657,8 +1662,12 @@ export type Statement = {
   // Was der Mieter trägt, netto, steuerfrei und mit Steuer (#316, Spezifikation 5.5). Noch ohne Erzeuger (ab Plan S1-5);
   // Leser nehmen `chargeOf` aus shared/vat.ts, das für einen Stand ohne das Feld aus den alten Feldern liest.
   charge?: StatementCharge
-  // Die ausgestellte Rechnung zu dieser Abrechnung (#316, 5.6, 5.7). Noch ohne Erzeuger (ab Plan S1-7).
+  // Die ausgestellte Rechnung zu dieser Abrechnung (#316, 5.6, 5.7): nur, wenn der Stand ihrem Inhalt entspricht
+  // (server/src/invoice.ts, `withArchivedInvoice`).
   invoice?: StatementInvoice
+  // Weicht der Stand von der geltenden Rechnung ab (Rücknahme ohne Zustimmung, Berichtigung wartet; Durchsicht Recht
+  // S1-7, R2), ist das Papier keine Rechnung: die Rechnung, die maßgeblich bleibt. Nie zusammen mit `invoice`.
+  invoiceStanding?: { number: string; issuedOn: string }
   persons: number
   days: number
   // Personentage des Zeitraums: die Rechengrundlage des Personenschlüssels. `basisText` der
@@ -2076,7 +2085,12 @@ export type Settlement = {
   // heute etwas anderes ankündigt als die schon in die Staffel übernommene Stufe dieser Abrechnung, oder deren Stufe nicht mehr
   // in der Staffel steht; der Brief nennt dann nicht den Monat der Übernahme (sonst wäre die Erhöhung rückwirkend).
   takenConflicts?: TakenConflict[]
+  // #316 (S1-7.1): Mieter mit Umsatzsteuer, deren Rechnung (noch) nicht ausgestellt ist, mit dem Grund als Hinweis
+  // (`vat.invoice-data-missing`, `vat.prepayment-invoice-unknown`). Offen: was beim Abschluss fehlen würde. Nur Anzeige.
+  invoicePending?: PendingInvoice[]
 }
+
+export type PendingInvoice = { tenancyId: string; tenantName: string; notices: Notice[] }
 
 // Was „In die Staffel übernehmen“ für ein Mietverhältnis und eine Abrechnung übernommen hat (#762): Monat und Betrag, bei zwei
 // Staffeln der Teil für Heizung. Getrennt von der Wahl des Nutzers (`LetterAdjustment`).
@@ -2165,6 +2179,10 @@ export type StatementLetter = {
   // #691: Das Mietverhältnis endet im abgerechneten Zeitraum oder vor dem Tag des Briefs; ein Guthaben steht dann im
   // Baustein `creditMovedOut`. Nur gesetzt, wenn es so ist; ein vorher eingefrorenes Anschreiben kennt die Angabe nicht.
   ended?: true
+  // #316 (S1-7.2): Trägt der Stand eine Berichtigung (Art K), die Angaben für den festen Absatz dazu. Kein Baustein mit
+  // eigenem Text und nie eingefroren: Der Server liest sie beim Lesen eines Abschlusses aus dem Archiv
+  // (`withArchivedLetters`), wie die Nummer in `{Rechnungsnummer}`.
+  correction?: LetterCorrection
 }
 // ---------- Anpassung in die Staffel übernehmen (#317) ----------
 
@@ -2290,7 +2308,7 @@ export type VatTreatmentKind = 'exempt' | 'parking' | 'opted'
 // Ob der Mietvertrag die Umsatzsteuer zusätzlich vereinbart.
 export type VatOnTop = 'yes' | 'no' | 'unknown'
 // Warum die Umsatzsteuer endet: Nutzung entfällt, Option zurückgenommen, Vertrag endet (15.16).
-export type VatEndReason = 'usageLeft' | 'withdrawn' | 'contractEnd'
+export type VatEndReason = 'usageLeft' | 'withdrawn' | 'contractEnd' | 'misentered'
 // Eine Stufe der Steuerstaffel eines Mietverhältnisses, gilt ab dem Monat `from` (JJJJ-MM).
 export type TenancyVatStep = {
   from: string
@@ -2313,7 +2331,7 @@ export type LandlordVatStatus = 'none' | 'smallBusiness' | 'regular'
 export type LandlordVatStep = { from: string; status: LandlordVatStatus }
 // Ob über die Vorauszahlungen Rechnungen bestehen (§ 14 Abs. 5 Satz 2 UStG, 15.14), ab dem Monat `from`.
 // `scope` (Plan E27): `heating` für die Heizvorauszahlung einer getrennten Heizkostenabrechnung, sonst (fehlt oder `all`)
-// alle Vorauszahlungen. Noch ohne Leser.
+// alle Vorauszahlungen, ohne eigene Stufe `heating` also auch die Heizvorauszahlung (`prepaymentInvoicedAt` in shared/vat.ts).
 export type PrepaymentInvoicedStep = { from: string; answer: 'yes' | 'no' | 'unknown'; scope?: 'all' | 'heating' }
 // Warum ein Monat trotz Angabe steuerfrei bleibt (Tabelle 5.3); jeder Rückfall wird mit Betrag gemeldet. Dazu
 // `option-partial` (Bestätigung nur für einen Teil der Räume, Teiloption erst Stufe 2) und `before-register` (Monat vor
@@ -2350,6 +2368,18 @@ export type StatementCharge = {
 // Art der Rechnung in der Nummer (5.6): Betriebskosten, Heizkosten, Dauerrechnung, Berichtigung.
 export type InvoiceKind = 'B' | 'H' | 'D' | 'K'
 export type StatementInvoice = { number: string; kind: InvoiceKind; issuedAt: string; corrects: string | null; eInvoiceFile: string | null }
+// Grund einer Berichtigung (S1-7.2, Spezifikation 5.6): Rücknahme der Option (§ 14c Abs. 1 Satz 3 UStG), Wegfall der
+// Voraussetzungen beim Mieter (Satz 2), falsch eingetragene Monate (N2, behandelt wie die Rücknahme) oder eine andere
+// Änderung nach dem Wiederöffnen. Die erste Rechnung trägt `null`.
+export type InvoiceReason = 'withdrawn' | 'usageLeft' | 'misentered' | 'reopen'
+// Was das Anschreiben einer Berichtigung (Art K) dem Mieter dazu sagt (`correctionParagraph` in shared/letter.ts): die eigene
+// Nummer, die berichtigte Rechnung mit Tag, der Grund, das Ergebnis der berichtigten Rechnung (wie `balanceCents`: positiv
+// Guthaben) und die Steuer aus den Vorauszahlungen, die zurückgeht (`prepaymentVatRefundCents` des Modells, sonst 0).
+export type LetterCorrection = { number: string; corrects: string; correctsOn: string
+  // Durchsicht F3: Tag der Berichtigung; das Anschreiben datiert nicht davor (`letterDateOf` im Client).
+  issuedOn: string; reason: InvoiceReason | null; previousBalanceCents: number; prepaymentVatRefundCents: number
+  // Durchsicht F1: Trägt die Berichtigung in den Vorauszahlungen weiter Steuer, die Monate der Erstattung („ab Juli 2025“).
+  prepaymentVatRefundSpan?: string | null }
 
 // ---------- Steuer-Export (Anlage V) ----------
 

@@ -308,12 +308,12 @@ export const GLOSSARY = {
     needed: 'Nur wenn Sie eine Garage oder einen Stellplatz an jemanden vermieten, der nicht zugleich bei Ihnen eine Wohnung im selben Gebäudekomplex oder in unmittelbarer Nähe mietet. Nach Auffassung der Finanzverwaltung ist es auch dann keine Nebenleistung, wenn ein anderer den Stellplatz mietet als die Wohnung, selbst ein Angehöriger im selben Haushalt. Mietfuchs rechnet keine Umsatzsteuer und weist sie auf der Abrechnung nicht aus. Ob Umsatzsteuer anfällt und was Sie dem Finanzamt dafür erklären müssen, klären Sie bitte mit Ihrem Steuerberater. Im Vordruck der Anlage V für 2025 stehen die Einnahmen aus der Vermietung von Garagen in Zeile 26, die vereinnahmte Umsatzsteuer in Zeile 27.',
   },
   // #316, Stufe 0 (Spezifikation „Gewerbe und Umsatzsteuer“, sechste Fassung, 0.1, 0.2, 2.4, 15.9): was für die Abrechnung 2026
-  // an einen Mieter mit Option gilt, solange Mietfuchs keine Rechnung mit Umsatzsteuer ausstellt. Jede Aussage mit der Quelle,
+  // an einen Mieter mit Option gilt; seit S1-7 stellt Mietfuchs die Rechnung beim Abschluss aus. Jede Aussage mit der Quelle,
   // die die Spezifikation nennt; die Duldung der Verwaltung als solche benannt.
   eInvoice2026: {
     topic: 'tax',
     title: 'E-Rechnung für die Abrechnung 2026 an Mieter mit Option',
-    short: `Haben Sie bei einem Gewerbemieter auf die Steuerbefreiung verzichtet (Option), ist seine Abrechnung 2026 eine Rechnung mit Umsatzsteuer. Ab ${E_INVOICE_FROM} ausgestellt, muss sie eine E-Rechnung sein; Papier bis ${E_TOLERANCE_UNTIL} duldet nur die Verwaltung, das Gesetz nicht. Mietfuchs stellt keine Rechnung mit Umsatzsteuer und keine E-Rechnung aus.`,
+    short: `Haben Sie bei einem Gewerbemieter auf die Steuerbefreiung verzichtet (Option), ist seine Abrechnung 2026 eine Rechnung mit Umsatzsteuer. Ab ${E_INVOICE_FROM} ausgestellt, muss sie eine E-Rechnung sein; Papier bis ${E_TOLERANCE_UNTIL} duldet nur die Verwaltung, das Gesetz nicht. Mietfuchs stellt sie beim Abschluss der Abrechnung aus, als E-Rechnung, wo das Gesetz sie verlangt.`,
     more: [
       { heading: 'Was das Gesetz sagt', text: `Für Umsätze vor dem ${E_INVOICE_FROM} ist eine sonstige Rechnung, also auf Papier oder, mit Zustimmung des Mieters, als PDF, nur bis ${OTHER_INVOICE_UNTIL} zulässig (§ 27 Abs. 38 Nr. 1 UStG). Nr. 2 hilft bei der Abrechnung 2026 nicht, denn sie gilt nur für Umsätze ab ${E_INVOICE_FROM}. Die E-Rechnung ist Pflicht, wenn Sie und Ihr Mieter im Inland ansässig sind und er die Räume für sein Unternehmen mietet (§ 14 Abs. 2 Satz 2 Nr. 1 UStG); ausgenommen sind Kleinbetragsrechnungen (§ 33 Satz 4 UStDV).` },
       { heading: 'Frist und Ordnungswidrigkeit', text: `Die Rechnung ist innerhalb von ${INVOICE_DUE_WORD} Monaten nach Ausführung der Leistung auszustellen (§ 14 Abs. 2 Satz 2 UStG), für die Miete Dezember 2026 also bis ${INVOICE_DUE_DECEMBER}. Dass die Frist der Abrechnung an der letzten Monatsmiete des Zeitraums hängt, ist eine Auslegung. Wer die Rechnung vorsätzlich oder leichtfertig nicht oder nicht rechtzeitig ausstellt, handelt ordnungswidrig (§ 26a Abs. 2 Nr. 1 UStG).` },
@@ -323,7 +323,7 @@ export const GLOSSARY = {
     ],
     example: `Sie schreiben die Abrechnung 2026 Ihres Ladenmieters mit Option im März 2027: ${E_EXAMPLE_NET_EURO.toLocaleString('de-DE')} € netto und ${E_EXAMPLE_VAT_EURO.toLocaleString('de-DE')} € Umsatzsteuer. Sie muss eine E-Rechnung sein und, ${INVOICE_DUE_WORD} Monate nach der Miete für Dezember gerechnet, spätestens am ${INVOICE_DUE_DECEMBER} ausgestellt werden.`,
     norm: '§ 14 Abs. 2 Satz 2 Nr. 1, § 18 Abs. 1 Satz 1 und Abs. 2, § 19 Abs. 1 Satz 1 und Abs. 2 Satz 1 Nr. 1, § 26a Abs. 2 Nr. 1, § 27 Abs. 38 Nr. 1 und 2 UStG; § 33 Satz 4 UStDV; UStAE 14.1 Abs. 19 Satz 4',
-    needed: 'Nur wenn Sie Gewerberäume an einen Unternehmer vermieten und auf die Steuerbefreiung verzichtet haben (§ 9 UStG). Mietfuchs stellt keine Rechnung mit Umsatzsteuer und keine E-Rechnung aus und weist auf der Abrechnung keine Umsatzsteuer aus; die Abrechnung 2026 eines solchen Mieters stellen Sie deshalb mit Ihrem Steuerberater oder einem anderen Programm aus. Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.',
+    needed: 'Nur wenn Sie Gewerberäume an einen Unternehmer vermieten und auf die Steuerbefreiung verzichtet haben (§ 9 UStG). Geben Sie die Option am Mietverhältnis an, weist Mietfuchs die Umsatzsteuer auf der Abrechnung aus und stellt beim Abschluss die Rechnung aus, als E-Rechnung, wo das Gesetz sie verlangt. Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.',
   },
   // #316, Stufe 0 (Spezifikation 2.3, 15.16; § 14c UStG): Endet die Umsatzsteuer, hängt die Berichtigung am Grund.
   optionEnd: {
@@ -338,7 +338,7 @@ export const GLOSSARY = {
     ],
     example: 'Ihr Mietvertrag weist als Dauerrechnung 190 € Umsatzsteuer im Monat aus, die Option endet zum 30.06. Für Juli bis Dezember stehen 6 × 190 € = 1.140 € Steuer in der Rechnung, die Sie schulden, bis Sie sie berichtigen.',
     norm: '§ 14c Abs. 1 Sätze 1 bis 3, Abs. 2 Sätze 1, 3 bis 5, § 17 Abs. 1 UStG',
-    needed: 'Nur wenn Sie für einen Gewerbemieter auf die Steuerbefreiung verzichtet haben (§ 9 UStG) und diese Umsatzsteuer endet, während Rechnungen mit Steuer für die Zeit danach bestehen, etwa ein Mietvertrag als Dauerrechnung. Mietfuchs stellt keine Rechnung mit Umsatzsteuer aus, berichtigt keine und stellt keinen Antrag beim Finanzamt. Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.',
+    needed: 'Nur wenn Sie für einen Gewerbemieter auf die Steuerbefreiung verzichtet haben (§ 9 UStG) und diese Umsatzsteuer endet, während Rechnungen mit Steuer für die Zeit danach bestehen, etwa ein Mietvertrag als Dauerrechnung. Eine Rechnung, die Mietfuchs ausgestellt hat, berichtigt es beim neuen Abschluss der Abrechnung: beim Wegfall der Voraussetzungen sofort, nach Rücknahme der Option erst, wenn Sie am Mietverhältnis den Tag der Zustimmung des Finanzamts eingetragen haben. Den Antrag beim Finanzamt stellen Sie selbst; einen Mietvertrag als Dauerrechnung berichtigt Mietfuchs nicht. Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.',
   },
   // #336: vom Mieter übernommene Kosten als Einnahme, nur benannt. Das Urteil des FG Berlin-Brandenburg am Volltext
   // gelesen (IWW-Abrufnummer 253577, Entscheidungsgründe II. 2. a und b); das dort zitierte BFH-Urteil vom

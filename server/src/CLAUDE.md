@@ -699,6 +699,90 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Cent und Steuer zusammen, Invariante in invariant-steuer-zufluss.test.ts) plus die Steuer der Zahlungen aus der Abrechnung
     im Jahr (`settlementVat`, in index.ts aus `claimsOfStock` über `settlementVatInYear`, je Zahlung `paymentVat`),
     `sollVatCents` aus dem Soll des Mietkontos (Durchsicht M2). Tests vat-exporte.test.ts.
+  - **Rechnung beim Abschluss** (S1-7.1, Spezifikation 6.3, 15.14; [invoice.ts](invoice.ts)): Je Mieter mit Rechnung
+    (`isVatInvoice`) stellt `issueForSettlement` im Vorgang des Abschlusses aus, vor dem Einfrieren, damit Anschreiben und
+    Stand die Nummer tragen (`invoice` im Format 2, `{Rechnungsnummer}`). Modell `invoiceModelOf` (Art `B`, offen für
+    Berichtigung `corrects`/`K` in S1-7.2), E-Rechnung im Kernformat über `toCii`: je Satz eine Gruppe S, steuerfreier Teil
+    als Gruppe E mit `EXEMPTION_REASON` und als Satz in BT-22, Zeilen nach den Anteilen geteilt (`largestRemainder`),
+    `seller.id` = Steuernummer (E28), BT-113 = vereinnahmte Vorauszahlungen, Zahlbetrag `invoicePayableCents` (bei Guthaben
+    negativ, Art 380), kein Fälligkeitstag, nur Zahlungsbedingungen. Bei „Ja“ auf Frage 10 immer Endrechnung mit Absetzung
+    (E17), bei „Nein“ nur der gezahlte Betrag in BT-22. **Was fehlt, sperrt nur die Rechnung, nie den Abschluss**
+    (`invoiceBlockers`, 6.3 Nr. 2): Steuernummer oder USt-IdNr. (`vat.invoice-data-missing`), Frage 10 „Weiß ich nicht“
+    oder ohne Antwort (`vat.prepayment-invoice-unknown` mit `PREPAYMENT_UNKNOWN_SENTENCE`; ohne Antwort vorsichtig wie
+    „Weiß ich nicht“), Anschrift; ebenso eine Verletzung nach `en16931Violations`. Diese Hinweise stehen nicht im
+    Katalog der Berechnung, nur in `invoicePending` der Abrechnung und in der Antwort des Abschlusses
+    (`invoices: { issued, pending }`). Bis 250,00 € (`ustdv.small-invoice-limit`) und beim Kleinunternehmer keine
+    E-Rechnung (`eInvoiceDue`); dann ist die PDF aus dem Modell die Rechnung (E8). **Archiv**: Zeile in `issued_invoices`
+    (Modell als JSON mit SHA-256, gesperrt bis 31.12. des achten Jahres nach `retentionLock`), XML als Dokument
+    `e-rechnung` in `dokumente/` mit Sperre, `inTaxZip: false`; die Nummer `{Objekt}-B-{Zeitraum}-{Mietverhältnis}-{Zeit}`
+    mit Kurzzeichen, die erst hier entstehen. Die XML entsteht im Vorgang vor dem Festschreiben; rollt die Transaktion danach zurück, räumt `transactionRemovingOnRollback` (um die Transaktion der vier Routen, die ausstellen; „Rechnung ausstellen“ läuft seit Durchsicht B1 ganz in einer) jede geschriebene Datei (N5, wie D1 bei der lesbaren Fassung). Ein Fehler nach dem COMMIT (Nummern der Belege, Ordner, Journal) lässt sie stehen. Wiederöffnen und erneut Abschließen behält eine Rechnung des Archivs (keine
+    zweite), GET der Abrechnung legt sie aus dem Archiv über den Stand. Routen: `POST /api/settlement/:period/invoices`
+    („Rechnung ausstellen“ nach dem Nachtragen, 409 offen, 201 mit `issued`, sonst 200), `GET /api/invoices/:number/model`
+    (`view` aus der abgelegten XML zurückgelesen bzw. aus dem Modell, `intact`, `hasPdf`), `POST …/pdf` (lesbare
+    Fassung, nur `%PDF-`, einmal, gesperrt; Verweise auf Mietverhältnis und Wohnung über `reachable` aus retention.ts,
+    also `NULL`, wenn es sie nicht mehr gibt; scheitert das Einfügen, geht die Datei wieder weg), `GET …/zip` (XML und
+    PDF; ohne eine abgelegte Datei 409 mit Satz statt eines leeren ZIP). Die PDF setzt der Browser
+    (client/src/invoiceIssue.ts) mit der Fußzeile „Lesbare Darstellung der E-Rechnung Nr. …; maßgeblich ist die
+    XML-Datei.“, sobald die Seite Abrechnung nach dem Ausstellen geöffnet wird, und spätestens „Rechnung als ZIP
+    herunterladen“ (nicht beim Abschluss selbst). `GET /api/tenancies/:id/invoices` nennt die geltenden Rechnungen eines
+    Mietverhältnisses (`tenancyInvoices`: Zeitraum, ausgewiesene Steuer) für Frage 11 in den Stammdaten. **Jeder Leser
+    eines Stands nimmt die geltende Rechnung aus dem Archiv** (D3), nur bei gleichem Inhalt: Abrechnung
+    (`withArchivedInvoices`), Anschreiben und Zweck des QR-Codes (`withArchivedLetters`, `{Rechnungsnummer}`),
+    JSON-Export, Übersicht und `compareWithFrozen` (`archivedInvoiceMaps`), dazu die offenen Posten (N4: `invoiceFactsIn` in
+    `closedBalancesOf` über `Stock.issuedInvoices` und `archiveFromRows`; Zahlungserinnerung, Mietkonto, Kontoauszug, `/api/settlement-claims`). Passt der Stand nicht zur Rechnung (R2), trägt
+    die Zeile statt `invoice` `invoiceStanding` (Nummer und Tag der maßgeblichen Rechnung, der Vermerk nennt sie).
+    **Zwei Fragen, zwei Schlüssel** (N3): Ob berichtigt wird, entscheidet `invoiceContentKey` über das **Soll** der
+    Vorauszahlungen (vereinnahmt und offen, je mit Steuer) samt Antwort auf Frage 10, nicht über das Vereinnahmte (R3:
+    eine Zahlung nach dem Ausstellen ist keine Berichtigung, UStAE 14.11 Abs. 4). Ob das Papier des Stands die Rechnung
+    ist, entscheidet `invoicePaperKey`: dazu die abgesetzten Vorauszahlungen (gezahlt brutto und Steuer, offen) und der
+    Zahlbetrag. Zählt der Stand eine spätere Zahlung mit, trägt er die Nummer nicht, auch nicht direkt nach einer K, die
+    mit den Vorauszahlungen zum Tag der berichtigten Rechnung rechnet; nie zwei Papiere mit derselben Nummer und
+    verschiedenen Beträgen. Den Rechnungsteil aus dem Modell zu nehmen, wurde verworfen: Ergebniskasten, Anschreiben und
+    Zahlbetrag folgen dem Stand. Rechnet eine Berichtigung, setzt sie die bis zum Tag der geltenden Rechnung vereinnahmten
+    Vorauszahlungen ab (`SettlementOptions.invoiceReceiptsUntil` aus `invoiceDatesOf`, § 14 Abs. 5 Satz 2 UStG). Frage 10
+    liest `prepaymentInvoicedAt` (shared/vat.ts): für die Heizvorauszahlung einer getrennten Heizkostenabrechnung die
+    eigene Stufe, ohne sie die Antwort für alle Vorauszahlungen (R4). Geltend ist je Mieter die Zeile, die keine andere
+    berichtigt (`currentInvoiceRows`, D6), nicht die mit dem spätesten Zeitpunkt. Die Kurzzeichen der Nummer stehen am
+    Objekt und am Mietverhältnis; fehlen sie dort (Sicherung von vor dem Ausstellen eingespielt), nimmt `codesFor` die der
+    jüngsten Rechnung im Archiv, ein neues meidet die des Archivs (D5). **Stellplatz mit Umsatzsteuer** (R5):
+    `vat.invoice-parking` hält die Rechnung an, bis Frage 4 erfasst, ob der Mieter Unternehmer ist (§ 14 Abs. 2 Satz 2,
+    Abs. 4 Satz 1 Nr. 9 UStG); auch für Berichtigungen. **Frist** `invoiceDue` in „Demnächst fällig“ und im Kalender:
+    sechs Monate nach Ende des Zeitraums (`ustg.invoice-due-months`, § 14 Abs. 2 Satz 2 UStG), ab 30 Tagen vorher offen,
+    der Satz nennt § 26a Abs. 2 Nr. 1 UStG; je Mieter mit Steuerstufe ohne Rechnung im Archiv, für die Rechnung H je
+    Anlage und Heizperiode (`plantId`, `plantName`, Weg d, R4; nur Mieter, die die Anlage versorgt). Tests invoice.test.ts, api-rechnung.test.ts,
+    fristen-cockpit.test.ts. Getrennte Heizkostenabrechnung als eigene Rechnung H: docs/heizung.md (Weg d).
+  - **Berichtigung, Rücknahme, Wegfall** (S1-7.2, Spezifikation 5.6, 15.16, Plan E10; `correctionPlan`, `standingNotices`
+    in [invoice.ts](invoice.ts)): **Das Archiv entscheidet, nicht der Verlauf.** Gilt für Mieter und Zeitraum (und Anlage,
+    `archivedInvoices`) schon eine Rechnung, ist jede neue Fassung eine Berichtigung (Art `K`, `corrects` = die geltende
+    Nummer, `typeCode 384`, BG-3 mit Nummer und Tag, Satz „Berichtigung der Rechnung Nr. … vom …“, § 31 Abs. 5 UStDV);
+    sie entsteht nur, wenn sich der Inhalt ändert (`invoiceContentKey`: Beträge, Steuer je Satz, Vorauszahlungen, Zeilen),
+    sonst gilt die Rechnung weiter (Wiederöffnen ohne Änderung, Rücksprung oder Sicherung über den Abschluss mit denselben
+    Zahlen). Eine E-Rechnung wird als E-Rechnung berichtigt, auch ohne Steuer (vorsichtige Auslegung). Grund `reason`:
+    `withdrawn` (Stufe `exempt` mit `endReason 'withdrawn'` im Zeitraum, Steuer sinkt): ohne `consentOn` keine
+    Berichtigung, `vat.option-withdrawn` an Abrechnung, Abschluss und im Cockpit, die Rechnung bleibt maßgeblich (§ 14c
+    Abs. 1 Satz 3 mit Abs. 2 Sätze 3 bis 5 UStG); mit `consentOn` Berichtigung beim nächsten Abschluss. `usageLeft` (Stufe
+    mit `endReason 'usageLeft'` oder Bestätigung „no“ im Zeitraum): sofort, ohne Zustimmung (§ 14c Abs. 1 Satz 2, § 17
+    Abs. 1 UStG); solange die abgeschlossene Abrechnung noch Steuer trägt, bietet `vat.option-refused` das Wiederöffnen an.
+    Sonst `reopen`. **Ende ohne Grund** (R1): Fällt die Steuer für Monate der Rechnung weg, ohne dass die Stufe einen
+    Grund nennt (oder ist die Steuerstaffel entfernt), berichtigt Mietfuchs nicht; `vat.option-end-reason` sagt, dass
+    der Grund über den Weg entscheidet (Rücknahme mit Zustimmung oder Wegfall beim Mieter), und Frage 11 in den
+    Stammdaten fragt ihn. **Je Monat, nicht nach der Summe** (N1): Das Modell hält die Monate mit Steuer fest (`taxMonths`, `taxedMonthsOf` mit derselben Auflösung wie der Schnappschuss); verliert einer davon die Steuer ohne Grund oder durch eine Rücknahme ohne `consentOn`, sperrt die Berichtigung, auch wenn höhere Kosten die Steuer insgesamt steigen lassen. Ältere Modelle ohne `taxMonths` entscheiden nach der Summe. **Falsch eingetragen** (N2, `endReason 'misentered'`, Schritt 0135): Verliert ein Monat der Rechnung die Steuer, ohne dass die Option endet (Beginn später, Option entfernt), fragt Frage 11 in den Stammdaten auch ohne Ende (`lostTaxOf` aus `taxMonths` von `GET /api/tenancies/:id/invoices`); der Grund steht an einer Stufe `exempt` ab dem ersten solchen Monat vor der Option. Entscheidung: wie die Rücknahme, Berichtigung nur mit `consentOn` (sonst `vat.option-withdrawn` mit eigenem Satz), denn eine Rechnung mit gesondert ausgewiesener Steuer gilt als Ausübung der Option (UStAE 9.1 Abs. 3 Sätze 6, 7), und deren Rückgängigmachen wirkt erst, wenn die Gefährdung des Steueraufkommens beseitigt ist (§ 14c Abs. 1 Satz 3, Abs. 2 Sätze 3 bis 5 UStG, UStAE 9.1 Abs. 4 Satz 2, 14c.1 Abs. 11); als Berichtigung nach § 14c Abs. 1 Satz 2 ohne Zustimmung stünde der Vermieter mit einer Steuer da, die das Finanzamt weiter verlangt. Fehlten die Voraussetzungen der Option, ist der Grund „Nutzung ohne Vorsteuerabzug“ der Weg ohne Zustimmung. Die K trägt `reason 'misentered'`, BT-22 nennt die Zustimmung, die Steuer aus den Vorauszahlungen wird wie bei `withdrawn` berichtigt, und der Satz dazu sagt, dass die Berichtigung erst mit der Rückzahlung wirkt (UStAE 14c.1 Abs. 5 Satz 4). **Steuer aus den Vorauszahlungen bei Rücknahme oder Wegfall** (V2, `prepaymentVatRefundCents`, `prepaymentRefundNote`): Die K setzt nur das Entgelt der Vorauszahlungen ab (Fall G4: 2.400,00 €, zahlbar 104,00 €); die Steuer, die die berichtigte Rechnung dort absetzte (456,00 €), steht als Guthaben im Mietkonto (Soll ohne Steuer), und BT-22 berichtigt ihren Ausweis mit (UStAE 9.1 Abs. 4 Satz 2, 14c.1 Abs. 5 Satz 4, Abs. 7 Satz 3, Abs. 11). Zahlungen nach dem Abschluss ändern die Abrechnung nicht und sind keine Berichtigung (UStAE 14.11
+    Abs. 4). **Anschreiben zur Berichtigung** (Fall G4: der Brief nannte nur „Nachzahlung 104,00 €“, der Mieter hatte mit B 119,00 €
+    Guthaben): ein fester Absatz, kein Baustein (die Bausteine stehen per CHECK fest, keine Migration), `correctionParagraph` in
+    shared/letter.ts aus `StatementLetter.correction` (eigene Nummer, berichtigte Nummer und Tag, Grund, Ergebnis der berichtigten
+    Rechnung `previousBalanceCents` aus ihrem Modell, `prepaymentVatRefundCents`). Decken die Monate der Erstattung nicht den
+    ganzen Zeitraum (Ende mitten im Zeitraum, Option erst ab Juli), nennen Brief und BT-22 sie gleich (`prepaymentVatRefundMonths`,
+    `refundSpanText`: „ab Juli 2025“). Sind sie unbekannt oder gewinnt die K zugleich Monate mit Steuer, bleibt der Brief beim Satz
+    ohne Monate und BT-22 sagt „für die Monate, in denen keine Umsatzsteuer mehr anfällt“. Nie eingefroren: `withArchivedLetters` setzt
+    es beim Lesen aus dem Archiv (`letterCorrectionOf`, nur wenn der Stand die K trägt), so auch nach „Rechnung ausstellen“ und
+    in der getrennten Heizkostenabrechnung. Die Oberfläche setzt den Absatz nach der Einleitung vor das Ergebnis
+    (client/src/letterView.ts, auch unter der Tabelle ohne Anschreiben) und im Kopf der Aufstellung eine Zeile „Berichtigung der
+    Rechnung Nr. … vom …: bisher …, jetzt …“ (`correctionLine`). **Kein Rücksprung über „Rechnung ausstellen“** (D4, revert.ts): eine Gruppe mit neuer Zeile in
+    `issued_invoices` lehnt der Rücksprung mit Satz ab; der Generator der Invariante nimmt die Route in einem festen
+    Schritt. Abgeschlossen mit abweichendem Inhalt und ohne K nennt `vat.invoice-correction-due`, „Rechnung ausstellen“
+    stellt die Berichtigung aus. Die Vorschau einer Sicherung nennt Rechnungen, die seitdem ausgestellt wurden
+    (`invoiceArchiveNote` in db/snapshotPreview.ts): Sie bleiben (`keepLockedRows`), die Abrechnungen kommen aus der
+    Sicherung. Tests vat-golden.test.ts (G4, G4b), api-rechnung-berichtigung.test.ts, api-rechnung-heizung.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still
@@ -720,7 +804,7 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
   um. Die Oberfläche nennt das Objekt auch beim Anlegen (dritter Wächter in client/src/pages/objektBeimAendern.test.tsx). Ohne Prüfung, mit Grund: `/api/properties/:id/…` (die Kennung ist das
   Objekt), Auswertungen (am Beleg, Objekt fest nach der ersten Buchung, `placeAssessment`), Belege, Kontoauszug, Rechtswerte, KI, Verlauf,
   Vorversionen, Geräte (installationsweit), `/api/settlement/:period/…` und `/api/rentledger/:year/…` (Objekt nur aus
-  `?property=`), Anschreiben je Mietverhältnis (`letterTarget` prüft schon). Eine Ablehnung schreibt nichts und legt
+  `?property=`), Anschreiben je Mietverhältnis (`letterTarget` prüft schon), `/api/invoices/:number/*` (die Nummer nennt Objekt und Mietverhältnis selbst, das Archiv gilt installationsweit und bleibt auch nach dem Löschen des Objekts). Eine Ablehnung schreibt nichts und legt
   keinen Schritt im Verlauf an (api-objekte.test.ts, api-mieterhoehung-schreiben.test.ts).
 - **Einstellungen**: Name und Adresse gehören zum Objekt (`settings.house_name`/`address` stehen
   nur noch für den eingefrorenen Eingang da). Vermieter, IBAN und Zahlungsfrist sind in `settings`

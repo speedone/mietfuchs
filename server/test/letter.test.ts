@@ -986,3 +986,14 @@ test('Durchsicht K4: Platzhalter der Umsatzsteuer im Vorlagen-Editor nur mit Ste
   assert.equal(installationVatFields({ vatStatus: [{ from: '2025-01-01', status: 'none' }] }, []), false)
   assert.equal(installationVatFields({}, [{ vatStatus: [{ from: '2025-01-01', status: 'regular' }] }]), true)
 })
+
+// Durchsicht Recht S1-7, R2: Weicht der Stand von der geltenden Rechnung ab (Rücknahme ohne Zustimmung, Berichtigung
+// wartet), ist das Papier keine Rechnung; der Vermerk nennt die Rechnung, die maßgeblich bleibt. Auch ohne Steuer im Stand.
+test('R2: abweichender Stand druckt „keine Rechnung“ mit der maßgeblichen Rechnung, keinen Fußsatz', () => {
+  const st = stOf(vatLetters().s, 't-laden')
+  const standing = { ...st, invoiceStanding: { number: 'ABCD-B-2025-EFGH-20270101120000', issuedOn: '2027-01-01' } }
+  assert.equal(invoiceMark(standing, true), 'Keine Rechnung: Diese Abrechnung weicht von der Rechnung Nr. ABCD-B-2025-EFGH-20270101120000 vom 01.01.2027 ab. Maßgeblich bleibt diese Rechnung, bis sie berichtigt ist.')
+  assert.equal(invoiceFooter(standing, true), '')
+  const w1 = { ...stOf(vatLetters().s, 't-w1'), invoiceStanding: standing.invoiceStanding }
+  assert.match(invoiceMark(w1, true) ?? '', /^Keine Rechnung: /)
+})

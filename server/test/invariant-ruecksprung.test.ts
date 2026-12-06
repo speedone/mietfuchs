@@ -55,7 +55,8 @@ async function run(s: Server, seed: number, randomSteps: number, withClosing: bo
     const after = await stateOf(s)
     const added = (await journalOf(s, '?limit=50')).filter((g) => g.id > last)
     // Ob der Schritt wirklich abgeschlossen, wieder geöffnet oder das Versanddatum geändert hat: an der Route der Gruppen.
-    const closing = added.some((g) => g.route.endsWith('/close'))
+    // „Rechnung ausstellen“ (#316, D4) sperrt den Rücksprung ebenso.
+    const closing = added.some((g) => g.route.endsWith('/close') || g.route.endsWith('/invoices'))
     marks.push({ firstId: Math.min(...added.map((g) => g.firstId)), id, step: step.name, closing, before: state, after })
     state = after
     last = id

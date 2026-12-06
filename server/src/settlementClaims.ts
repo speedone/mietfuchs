@@ -29,6 +29,7 @@ import { periodLabel, periodOfKey, rulesOf } from '../../shared/period.ts'
 import type { BillingPeriod, HeatingPlant, Payment, PeriodKey, Property, SettlementClaim, SettlementClaims, SettlementClaimSource, Tenancy, Unit, UnassignedSettlementPayment } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 import { openFrozen } from './frozenStand.ts'
+import { archiveFromRows, archivedInvoiceMaps, type ArchiveRow, type ArchivedInvoice } from './invoice.ts'
 
 // Nachzahlung (positiv) oder Guthaben (negativ) eines Mietverhältnisses aus einem Abschluss.
 export type ClosedBalance = {
@@ -115,9 +116,11 @@ export function balancesIn(settlement: unknown, heating: boolean): Map<string, n
 }
 
 // Je Mietverhältnis die Steuer im Saldo (`charge.balance.vatCents`, #316 S1-6b), nur wo der Stand sie trägt und sie nicht 0
-// ist, und die Rechnungsnummer (`invoice.number`, ab S1-7). Den Saldo selbst liest `balancesIn` (gleich
+// ist, und die Rechnungsnummer. N4: Mit Zeile im Archiv (`archive`) die geltende Rechnung, nur wenn der Stand ihr in jedem
+// Betrag entspricht (`archivedInvoiceMaps`, dieselbe Regel wie Abrechnung und Anschreiben); sonst keine Nummer. Ohne Zeile
+// im Archiv die Nummer im Stand (`invoice.number`, ab S1-7). Den Saldo selbst liest `balancesIn` (gleich
 // `charge.balance.grossCents`, I4a). Ein Leser des eingefrorenen Stands über `openFrozen` (READERS in frozen-leser.test.ts).
-export function invoiceFactsIn(settlement: unknown, heating: boolean): { vat: Map<string, number>; invoice: Map<string, string> } {
+export function invoiceFactsIn(settlement: unknown, heating: boolean, archive?: ReadonlyMap<string, ArchivedInvoice>): { vat: Map<string, number>; invoice: Map<string, string> } {
   const out = new Map<string, number>()
   const invoice = new Map<string, string>()
   const result = { vat: out, invoice }
@@ -125,12 +128,13 @@ export function invoiceFactsIn(settlement: unknown, heating: boolean): { vat: Ma
   if (stand === null) return result
   const statements: unknown = Reflect.get(stand, 'statements')
   if (!Array.isArray(statements)) return result
+  const current = archive && archive.size > 0 ? archivedInvoiceMaps(statements.filter((st: unknown) => st !== null && typeof st === 'object' && (Reflect.get(st, 'scope') === 'heating') === heating), archive).invoices : null
   for (const st of statements) {
     if (st === null || typeof st !== 'object') continue
     if ((Reflect.get(st, 'scope') === 'heating') !== heating) continue
     const id: unknown = Reflect.get(st, 'tenancyId')
     const inv: unknown = Reflect.get(st, 'invoice')
-    const number: unknown = inv !== null && typeof inv === 'object' ? Reflect.get(inv, 'number') : null
+    const number: unknown = typeof id === 'string' && current?.has(id) ? current.get(id)?.number ?? null : inv !== null && typeof inv === 'object' ? Reflect.get(inv, 'number') : null
     if (typeof id === 'string' && typeof number === 'string' && number !== '') invoice.set(id, number)
     const charge: unknown = Reflect.get(st, 'charge')
     const balance: unknown = charge !== null && typeof charge === 'object' ? Reflect.get(charge, 'balance') : null
@@ -180,12 +184,16 @@ export function closedBalancesOf(input: {
   closedHeating: readonly (ClosedArchive & { plantId: string })[]
   // Regel 3, je Schlüssel des Postens.
   laterPrepayments?: ReadonlyMap<string, number>
+  // N4: das Archiv der ausgestellten Rechnungen; ohne die Angabe gilt die Nummer im Stand.
+  issuedInvoices?: readonly ArchiveRow[]
 }): SourcedBalance[] {
   const out: SourcedBalance[] = []
+  const archiveOf = (propertyId: string, period: string, plantId: string | null): Map<string, ArchivedInvoice> | undefined =>
+    input.issuedInvoices === undefined ? undefined : archiveFromRows(input.issuedInvoices, propertyId, period, plantId)
   const rulesOfProperty = (id: string) => rulesOf(input.properties.find((p) => p.id === id))
   const add = (owner: string, c: ClosedArchive, p: BillingPeriod, source: SettlementClaimSource) => {
     const heating = source.kind === 'heating'
-    const { vat, invoice } = invoiceFactsIn(c.settlement, heating)
+    const { vat, invoice } = invoiceFactsIn(c.settlement, heating, archiveOf(source.propertyId, c.period, source.kind === 'heating' ? source.plantId : null))
     for (const [tenancyId, cents] of balancesIn(c.settlement, heating)) {
       const key = `${owner}|${c.period}|${tenancyId}`
       const later = input.laterPrepayments?.get(key) ?? 0
@@ -296,6 +304,7 @@ export function claimsOfStock(stock: {
   payments: readonly SettlementPayment[]
   // Regel 3 (index.ts, `laterPrepaymentsOfStock`); ohne die Angabe keine.
   laterPrepayments?: ReadonlyMap<string, number>
+  issuedInvoices?: readonly ArchiveRow[]
 }) {
   return settlementLedgerOf(closedBalancesOf({
     properties: stock.properties,
@@ -303,6 +312,7 @@ export function claimsOfStock(stock: {
     closed: stock.closedSettlements,
     closedHeating: stock.closedHeatingSettlements,
     ...(stock.laterPrepayments ? { laterPrepayments: stock.laterPrepayments } : {}),
+    ...(stock.issuedInvoices ? { issuedInvoices: stock.issuedInvoices } : {}),
   }), stock.payments)
 }
 

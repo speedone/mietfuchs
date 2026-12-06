@@ -8,6 +8,21 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Rechnung mit Umsatzsteuer beim Abschluss ([#316](https://github.com/speedone/mietfuchs/issues/316)): Für einen
+  Gewerbemieter mit Umsatzsteuer stellt Mietfuchs beim Abschließen der Abrechnung die Rechnung mit Rechnungsnummer aus,
+  über 250 € als E-Rechnung (XML), und legt sie unveränderbar unter den Dokumenten ab. Die lesbare PDF dazu (bis 250 €
+  ist sie die Rechnung selbst) legt die Seite Abrechnung ab, sobald sie nach dem Ausstellen geöffnet wird, spätestens
+  beim Herunterladen der Rechnung als ZIP.
+  Fehlt eine Angabe wie die Steuernummer oder ist offen, ob der Mietvertrag schon eine Rechnung über
+  die Vorauszahlungen ist, läuft der Abschluss trotzdem, die Seite Abrechnung nennt den Grund und bietet „Rechnung
+  ausstellen“. „Demnächst fällig“ und der Kalender erinnern an die Frist von sechs Monaten. Schon vor dem Abschluss sagt
+  die Seite, wenn die Rechnung warten würde; jede ausgestellte Rechnung lässt sich als ZIP herunterladen. Eine getrennte
+  Heizkostenabrechnung ist eine eigene Rechnung, mit eigener Antwort auf die Frage nach der Rechnung über die
+  Heizvorauszahlungen. Wird eine Abrechnung mit anderen Zahlen neu abgeschlossen, stellt Mietfuchs eine Berichtigung
+  mit Bezug auf die ausgestellte Rechnung aus; nach Rücknahme der Option erst, wenn der Tag der Zustimmung des
+  Finanzamts eingetragen ist (bis dahin eine Warnung, auch im Cockpit), beim Wegfall der Voraussetzungen beim Mieter
+  sofort. Das Anschreiben zur Berichtigung nennt die berichtigte Rechnung, den Grund, das frühere und das neue Ergebnis
+  und, wenn die Umsatzsteuer aus den Vorauszahlungen zurückgeht, deren Gutschrift im Mietkonto.
 - Art der Einheit ([#316](https://github.com/speedone/mietfuchs/issues/316),
   [#697](https://github.com/speedone/mietfuchs/issues/697)): An jeder Einheit lässt sich angeben, ob sie Wohnung, Gewerbe
   (Laden, Praxis, Büro), Stellplatz oder Garage oder Lager oder Keller ist, bei einem Umbau ab einem Tag. Ohne Angabe

@@ -8,7 +8,7 @@ import { bgbObjectionMonths } from '../../shared/law/bgb-betrkv.ts'
 import { practiceObjectionEndOfMonth } from '../../shared/law/practice.ts'
 import { GLOSSARY } from '../../shared/glossary.ts'
 import { GUIDES } from '../../shared/guides.ts'
-import { upcomingDeadlines, UPCOMING_HORIZON_DAYS, type UpcomingInput, type UpcomingMeter, type UpcomingTenancy } from '../src/upcomingDeadlines.ts'
+import { calendarUid, upcomingDeadlines, UPCOMING_HORIZON_DAYS, type UpcomingInput, type UpcomingMeter, type UpcomingTenancy } from '../src/upcomingDeadlines.ts'
 import type { DepositEntry, PeriodKey, PeriodRules, UpcomingDeadline } from '../../shared/types.ts'
 import { explained } from '../testing/glossaryText.ts'
 
@@ -257,4 +257,45 @@ test('Einwendungsfrist Gewerbe (Durchsicht S2): Zeitraum nur mit Gewerbe trägt 
   assert.deepEqual(kinds(upcomingDeadlines(shop, '2026-11-20').items, 'objection').map((i) => 'nonResidential' in i), [true])
   const flat = input({ closed, units: [{ id: 'u1', name: 'EG', areaM2: 100 }] })
   assert.deepEqual(kinds(upcomingDeadlines(flat, '2026-11-20').items, 'objection').map((i) => 'nonResidential' in i), [false])
+})
+
+// ---------- Rechnung mit Umsatzsteuer (#316, S1-7.1) ----------
+
+test('Frist der Rechnung: Rechnung 2026 bis 30.06.2027 (§ 14 Abs. 2 Satz 2 UStG), ab 31.05.2027 als Warnung', () => {
+  const vat: UpcomingTenancy['vat'] = [{ from: '2026-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }]
+  const shop = tenancy({ id: 'laden', tenantName: 'Bäckerei Korn', start: '2026-01-01', vat })
+  const at = (today: string, over: Partial<UpcomingInput> = {}) => kinds(upcomingDeadlines(input({ tenancies: [shop, tenancy({ start: '2026-01-01' })], ...over }), today).items, 'invoiceDue')
+  const [item, ...more] = at('2027-04-15')
+  assert.equal(more.length, 0, 'nur der Laden, die Wohnung bekommt keine Rechnung')
+  assert.ok(item?.kind === 'invoiceDue')
+  assert.deepEqual([item.date, item.period, item.tenancyId, item.tenantName, item.warning], ['2027-06-30', '2026-01', 'laden', 'Bäckerei Korn', false])
+  assert.equal(item.id, 'vat.invoice-due:2026-01:laden')
+  const warningAt = (today: string): boolean | null => { const i = at(today)[0]; return i?.kind === 'invoiceDue' ? i.warning : null }
+  assert.equal(warningAt('2027-05-30'), false)
+  assert.equal(warningAt('2027-05-31'), true)
+  assert.equal(warningAt('2027-07-15'), true, 'versäumt bleibt sie stehen')
+  assert.deepEqual(at('2027-04-15', { issuedInvoices: [{ tenancyId: 'laden', period: key('2026-01') }] }), [], 'ausgestellt: kein Eintrag')
+  assert.deepEqual(at('2027-01-15'), [], 'außerhalb des Fensters von 90 Tagen')
+})
+
+// Durchsicht Recht S1-7, R4: Die getrennte Heizkostenabrechnung (Weg d) ist eine eigene Rechnung H mit eigener Frist,
+// je Anlage und Heizperiode (§ 14 Abs. 2 Satz 2 UStG); der Kalender trägt sie mit fester UID.
+test('Frist der Rechnung H: je Anlage und Heizperiode, nur versorgte Mieter mit Umsatzsteuer, fort mit H im Archiv', () => {
+  const vat: UpcomingTenancy['vat'] = [{ from: '2025-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }]
+  const shop = tenancy({ id: 'laden', unitId: 'u1', tenantName: 'Bäckerei Korn', start: '2025-01-01', vat })
+  const other = tenancy({ id: 'buero', unitId: 'u2', tenantName: 'Büro Hell', start: '2025-01-01', vat })
+  const plant = { id: 'p1', name: 'Gaskessel', periodStartMonth: 7, periodChanges: [], separateSpans: [{ from: '2025-07', until: null }], units: [{ unitId: 'u1', heatedAreaM2: null }] }
+  const units = [{ id: 'u1', name: 'Laden', areaM2: 100 }, { id: 'u2', name: 'Büro', areaM2: 50 }]
+  const at = (today: string, over: Partial<UpcomingInput> = {}) =>
+    kinds(upcomingDeadlines(input({ tenancies: [shop, other], units, heatingPlants: [plant], ...over }), today).items, 'invoiceDue').filter((i) => i.kind === 'invoiceDue' && i.plantId !== undefined)
+  // Heizperiode 07/2025 bis 06/2026: Rechnung H bis 31.12.2026.
+  const [item, ...more] = at('2026-11-20')
+  assert.equal(more.length, 0, 'nur der versorgte Laden')
+  assert.ok(item?.kind === 'invoiceDue')
+  assert.deepEqual([item.date, item.period, item.label, item.tenancyId, item.plantId, item.plantName, item.warning], ['2026-12-31', '2025-07', '2025/2026', 'laden', 'p1', 'Gaskessel', false])
+  assert.equal(item.id, 'vat.invoice-due:heating:p1:2025-07:laden')
+  assert.equal(calendarUid(item, 'obj'), 'obj:vat.invoice-due:heating:p1:2025-07:laden:2026-12-31@mietfuchs')
+  assert.deepEqual(at('2026-11-20', { issuedInvoices: [{ tenancyId: 'laden', period: key('2025-07'), plantId: 'p1' }] }), [], 'H im Archiv: kein Eintrag')
+  assert.equal(at('2026-11-20', { issuedInvoices: [{ tenancyId: 'laden', period: key('2025-07') }] }).length, 1, 'B zählt nicht für H')
+  assert.deepEqual(at('2026-11-20', { heatingPlants: [{ ...plant, separateSpans: [] }] }), [], 'ohne Weg d keine Rechnung H')
 })
