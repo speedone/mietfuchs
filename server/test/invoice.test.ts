@@ -187,3 +187,20 @@ test('D6: geltend ist die Rechnung, die keine andere berichtigt, nicht die mit d
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('V1: Guthaben ohne Zahlungsanweisung (BG-16) und ohne IBAN, BT-20 sagt Erstattung bzw. Verrechnung', () => {
+  const cii = toCii(modelOf(shopOf()))
+  assert.equal(cii.totals.payable, -11900)
+  assert.deepEqual(en16931Violations(cii), [])
+  const xml = writeCii(cii)
+  assert.ok(!xml.includes('SpecifiedTradeSettlementPaymentMeans'), 'keine Zahlungsanweisung bei einem Guthaben')
+  const back = readModel(xml, 'cii')
+  assert.equal(back.iban, null)
+  assert.equal(back.paymentTerms, 'Guthaben von 119,00 € zu Ihren Gunsten; es wird Ihnen erstattet bzw. verrechnet.')
+  // Mit Nachzahlung bleibt alles wie bisher (dieselbe Rechnung, nur ohne vereinnahmte Vorauszahlung)
+  const m = modelOf(shopOf())
+  const due = toCii({ ...m, charge: { ...m.charge, prepayment: { ...m.charge.prepayment, grossCents: 0 } } })
+  assert.equal(due.totals.payable, 273700)
+  assert.equal(readModel(writeCii(due), 'cii').iban, 'DE02120300000000202051')
+  assert.match(due.paymentTerms ?? '', /^Zahlbar innerhalb von 30 Tagen/)
+})

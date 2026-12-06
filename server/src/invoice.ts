@@ -470,12 +470,14 @@ export function toCii(m: InvoiceModel): CiiInvoice {
     periodEnd: m.periodEnd,
     precedingInvoice: m.corrects,
     dueDate: null,
-    paymentTerms: payable > 0 ? `Zahlbar innerhalb von ${m.paymentDeadlineDays} Tagen nach Zugang der Rechnung.` : payable < 0 ? `Guthaben von ${euro(-payable)} zu Ihren Gunsten.` : null,
+    // V1: Bei einem Guthaben zahlt der Mieter nichts; keine Zahlungsanweisung (BG-16) mit der IBAN des Vermieters, und
+    // BT-20 sagt wie das Anschreiben, dass erstattet oder verrechnet wird.
+    paymentTerms: payable > 0 ? `Zahlbar innerhalb von ${m.paymentDeadlineDays} Tagen nach Zugang der Rechnung.` : payable < 0 ? `Guthaben von ${euro(-payable)} zu Ihren Gunsten; es wird Ihnen erstattet bzw. verrechnet.` : null,
     notes,
     lines,
     vatGroups,
     totals: { lineNet, taxExclusive: lineNet, tax: c.outputVatCents, taxInclusive: c.costsCents, prepaid: c.prepayment.grossCents, payable },
-    iban: m.iban,
+    iban: payable > 0 ? m.iban : null,
   }
 }
 
