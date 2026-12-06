@@ -8,6 +8,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Rechnung mit Umsatzsteuer beim Abschluss ([#316](https://github.com/speedone/mietfuchs/issues/316)): Für einen
+  Gewerbemieter mit Umsatzsteuer stellt Mietfuchs beim Abschließen der Abrechnung die Rechnung mit Rechnungsnummer aus,
+  über 250 € als E-Rechnung (XML) mit einer lesbaren PDF dazu, und legt beide unveränderbar unter den Dokumenten ab.
+  Fehlt eine Angabe wie die Steuernummer oder ist offen, ob der Mietvertrag schon eine Rechnung über
+  die Vorauszahlungen ist, läuft der Abschluss trotzdem, die Seite Abrechnung nennt den Grund und bietet „Rechnung
+  ausstellen“. „Demnächst fällig“ und der Kalender erinnern an die Frist von sechs Monaten.
 - Art der Einheit ([#316](https://github.com/speedone/mietfuchs/issues/316),
   [#697](https://github.com/speedone/mietfuchs/issues/697)): An jeder Einheit lässt sich angeben, ob sie Wohnung, Gewerbe
   (Laden, Praxis, Büro), Stellplatz oder Garage oder Lager oder Keller ist, bei einem Umbau ab einem Tag. Ohne Angabe

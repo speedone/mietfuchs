@@ -699,6 +699,32 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Cent und Steuer zusammen, Invariante in invariant-steuer-zufluss.test.ts) plus die Steuer der Zahlungen aus der Abrechnung
     im Jahr (`settlementVat`, in index.ts aus `claimsOfStock` über `settlementVatInYear`, je Zahlung `paymentVat`),
     `sollVatCents` aus dem Soll des Mietkontos (Durchsicht M2). Tests vat-exporte.test.ts.
+  - **Rechnung beim Abschluss** (S1-7.1, Spezifikation 6.3, 15.14; [invoice.ts](invoice.ts)): Je Mieter mit Rechnung
+    (`isVatInvoice`) stellt `issueForSettlement` im Vorgang des Abschlusses aus, vor dem Einfrieren, damit Anschreiben und
+    Stand die Nummer tragen (`invoice` im Format 2, `{Rechnungsnummer}`). Modell `invoiceModelOf` (Art `B`, offen für
+    Berichtigung `corrects`/`K` in S1-7.2), E-Rechnung im Kernformat über `toCii`: je Satz eine Gruppe S, steuerfreier Teil
+    als Gruppe E mit `EXEMPTION_REASON` und als Satz in BT-22, Zeilen nach den Anteilen geteilt (`largestRemainder`),
+    `seller.id` = Steuernummer (E28), BT-113 = vereinnahmte Vorauszahlungen, Zahlbetrag `invoicePayableCents` (bei Guthaben
+    negativ, Art 380), kein Fälligkeitstag, nur Zahlungsbedingungen. Bei „Ja“ auf Frage 10 immer Endrechnung mit Absetzung
+    (E17), bei „Nein“ nur der gezahlte Betrag in BT-22. **Was fehlt, sperrt nur die Rechnung, nie den Abschluss**
+    (`invoiceBlockers`, 6.3 Nr. 2): Steuernummer oder USt-IdNr. (`vat.invoice-data-missing`), Frage 10 „Weiß ich nicht“
+    oder ohne Antwort (`vat.prepayment-invoice-unknown` mit `PREPAYMENT_UNKNOWN_SENTENCE`; ohne Antwort vorsichtig wie
+    „Weiß ich nicht“), Anschrift; ebenso eine Verletzung nach `en16931Violations`. Diese Hinweise stehen nicht im
+    Katalog der Berechnung, nur in `invoicePending` der Abrechnung und in der Antwort des Abschlusses
+    (`invoices: { issued, pending }`). Bis 250,00 € (`ustdv.small-invoice-limit`) und beim Kleinunternehmer keine
+    E-Rechnung (`eInvoiceDue`); dann ist die PDF aus dem Modell die Rechnung (E8). **Archiv**: Zeile in `issued_invoices`
+    (Modell als JSON mit SHA-256, gesperrt bis 31.12. des achten Jahres nach `retentionLock`), XML als Dokument
+    `e-rechnung` in `dokumente/` mit Sperre, `inTaxZip: false`; die Nummer `{Objekt}-B-{Zeitraum}-{Mietverhältnis}-{Zeit}`
+    mit Kurzzeichen, die erst hier entstehen. Wiederöffnen und erneut Abschließen behält eine Rechnung des Archivs (keine
+    zweite), GET der Abrechnung legt sie aus dem Archiv über den Stand. Routen: `POST /api/settlement/:period/invoices`
+    („Rechnung ausstellen“ nach dem Nachtragen, 409 offen, 201 mit `issued`, sonst 200), `GET /api/invoices/:number/model`
+    (`view` aus der abgelegten XML zurückgelesen bzw. aus dem Modell, `intact`, `hasPdf`), `POST …/pdf` (lesbare
+    Fassung, nur `%PDF-`, einmal, gesperrt), `GET …/zip` (XML und PDF). Die PDF setzt der Browser
+    (client/src/invoiceIssue.ts) mit der Fußzeile „Lesbare Darstellung der E-Rechnung Nr. …; maßgeblich ist die
+    XML-Datei.“. **Frist** `invoiceDue` in „Demnächst fällig“ und im Kalender: sechs Monate nach Ende des Zeitraums
+    (`ustg.invoice-due-months`, § 14 Abs. 2 Satz 2 UStG), ab 30 Tagen vorher offen, der Satz nennt § 26a Abs. 2 Nr. 1
+    UStG; je Mieter mit Steuerstufe ohne Rechnung im Archiv. Tests invoice.test.ts, api-rechnung.test.ts,
+    fristen-cockpit.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still
