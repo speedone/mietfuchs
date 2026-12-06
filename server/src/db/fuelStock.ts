@@ -37,9 +37,11 @@ const lockedText = (label: string) =>
 
 const EMPTY: StockRow = {
   stockUnit: null, openingQuantity: null, openingCostCents: null, openingEmissionsKg: null, openingCo2Cents: null,
-  openingInvoicedBefore2023: null, openingAlreadySettled: null, closingQuantity: null, closingMeasuredOn: null,
+  openingInvoicedBefore2023: null, openingAlreadySettled: null, openingVatCents: null, closingQuantity: null, closingMeasuredOn: null,
 }
-const OPENING_KEYS = ['openingQuantity', 'openingCostCents', 'openingEmissionsKg', 'openingCo2Cents', 'openingInvoicedBefore2023', 'openingAlreadySettled'] as const
+const OPENING_KEYS = ['openingQuantity', 'openingCostCents', 'openingEmissionsKg', 'openingCo2Cents', 'openingInvoicedBefore2023', 'openingAlreadySettled', 'openingVatCents'] as const
+// #316: Die Steuer im Anfangsbestand liegt zwischen 0 und seinem Wert (Bedingung `heating_periods_opening_vat_valid`).
+const VAT_TEXT = 'Die im Anfangsbestand enthaltene Umsatzsteuer liegt zwischen 0 € und seinem Wert. Bitte prüfen Sie beide Beträge.'
 
 // Was die Bestandsrechnung einer Anlage verlangt (fuelStock.ts): Beträge, wenn nach Verbrauch verteilt
 // wird (freie Schlüssel), kg und CO₂-Kosten bei Heizöl, Flüssiggas und Kohle. Das Register beantwortet
@@ -58,6 +60,7 @@ export function stockOptionsFor(plant: Pick<HeatingPlant, 'energy' | 'method'> &
 const rowOf = (r: StockRow | undefined): StockRow => (r ? {
   stockUnit: r.stockUnit, openingQuantity: r.openingQuantity, openingCostCents: r.openingCostCents, openingEmissionsKg: r.openingEmissionsKg,
   openingCo2Cents: r.openingCo2Cents, openingInvoicedBefore2023: r.openingInvoicedBefore2023, openingAlreadySettled: r.openingAlreadySettled,
+  openingVatCents: r.openingVatCents ?? null,
   closingQuantity: r.closingQuantity, closingMeasuredOn: r.closingMeasuredOn,
 } : { ...EMPTY })
 
@@ -158,10 +161,12 @@ function mergeStock(current: StockRow, body: unknown): StockRow {
     openingCo2Cents: numberField(body, 'openingCo2Cents', current.openingCo2Cents, true),
     openingInvoicedBefore2023: typeof before === 'boolean' ? before : null,
     openingAlreadySettled: booleanField(body, 'openingAlreadySettled', current.openingAlreadySettled),
+    openingVatCents: numberField(body, 'openingVatCents', current.openingVatCents, true),
     closingQuantity: numberField(body, 'closingQuantity', current.closingQuantity, false),
     closingMeasuredOn,
   }
   if ((next.openingQuantity !== null || next.closingQuantity !== null) && next.stockUnit === null) throw new HeatingError(400, UNIT)
+  if (next.openingVatCents !== null && next.openingCostCents !== null && next.openingVatCents > next.openingCostCents) throw new HeatingError(400, VAT_TEXT)
   return next
 }
 
@@ -211,7 +216,7 @@ export async function saveStock(db: Database, plantId: string, period: string, b
     // eingetragener eigener Anfangsbestand gälte sonst wieder, sobald dieser Vorrat entfernt wird
     // (Nachprüfung von 7ce5958, Befund 2). Eine abgeschlossene Folgeperiode bleibt, wie sie ist.
     if (next.closingQuantity !== null && !(await heatingPeriodClosed(tx, ctx, following))) {
-      await tx.update(heatingPeriods).set({ openingQuantity: null, openingCostCents: null, openingEmissionsKg: null, openingCo2Cents: null, openingInvoicedBefore2023: null, openingAlreadySettled: null })
+      await tx.update(heatingPeriods).set({ openingQuantity: null, openingCostCents: null, openingEmissionsKg: null, openingCo2Cents: null, openingInvoicedBefore2023: null, openingAlreadySettled: null, openingVatCents: null })
         .where(and(eq(heatingPeriods.plantId, plantId), eq(heatingPeriods.period, following.key)))
     }
   })

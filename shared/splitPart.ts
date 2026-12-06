@@ -80,7 +80,7 @@ export const SPLIT_FIELDS = {
   // Einzelbeträge hängen am Mieter, beim Messdienst schon nach Nutzerwechsel getrennt. Welcher davon in welchen
   // Zeitraum gehört, weiß nur dessen Abrechnung; nach Tagen geteilt fiele der Betrag eines Mieters, der im zweiten
   // Zeitraum nicht mehr wohnt, dem Vermieter zu, und der des Nachmieters ebenso im ersten.
-  tenancyAmounts: 'noSplit', selfAmounts: 'noSplit',
+  tenancyAmounts: 'noSplit', tenancyAmountsVat: 'noSplit', selfAmounts: 'noSplit',
 } as const satisfies Record<keyof CostItem, SplitRule>
 
 // Warum sich eine Position nicht nach Tagen teilen lässt, oder `null`. Heizkosten fragt der Aufrufer selbst (eigene

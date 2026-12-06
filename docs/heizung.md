@@ -1102,3 +1102,56 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   **Steuer**: verrechnet über Saldo; ausgezahlt (`paidOutOn`) als Werbungskosten im Jahr der
   Auszahlung, **nie als negative Zahlung im Mietkonto** (die läse `rentLedger` als Rücklastschrift).
   Der Vorschlag nach § 560 Abs. 4 BGB rechnet ohne Erstattungen (`recurringShareCents`).
+
+## Umsatzsteuer (#316, S1-6d)
+
+Für einen Mieter mit Umsatzsteuer (Gewerbe mit Option, server/src/CLAUDE.md „Abrechnung mit Umsatzsteuer“) rechnet auch
+die Heizung netto. Ohne einen solchen Mieter ändert sich keine Zahl (vat-neutral, Heiz-Golden-Tests unverändert).
+
+- **Getrennte Heizkostenabrechnung (Weg d)**: `statementCharge` rechnet mit `scope 'heating'` ein eigenes `charge`. Die
+  Vorauszahlung ist nur die Heizstaffel der Monate, die diese Heizperiode anrechnet (`separateOwner`), brutto mit der
+  Steuer des Monats (`heatingPrepaymentCents` über `grossOf`); Frage 10 mit `scope: 'heating'` (E27). Die frühere Sperre
+  `vat.heating-separate-open` ist entfallen. Golden-Fall (api-abschluss-ust.test.ts): Laden 100 m² neben Wohnung 80 m²,
+  Messdienst 1.190,00 € mit 190,00 € Steuer, Heizstaffel 42,02 € netto (50,00 € brutto): Anteil 661,11 €, darin
+  105,56 € Steuer, Entgelt 555,55 €, Steuer darauf 105,55 €, Kosten 661,10 €; Vorauszahlung 12 × 50,00 € = 600,00 €
+  (Steuer 95,76 €); Nachzahlung 61,10 € (vorher fror 156,87 € ein: brutto gegen die netto gerechnete Vorauszahlung).
+- **Überschriebene Vorauszahlung**: Die Steuer verteilt sich nur über die Bestandteile dieser Abrechnung (Durchsicht
+  Geld S1-5, K1): in der Abrechnung des Objekts ohne die Heizstaffel der Monate, die eine getrennte
+  Heizkostenabrechnung führt.
+- **Messdienst je Nutzer** (Spezifikation 6.5): Bei Einzelbeträgen trägt der Vermieter je Mieter mit Umsatzsteuer die
+  darin enthaltene Steuer ein (`tenancyAmountsVat`, etwa 487,90 € mit 77,90 €). Die eigene Angabe gilt, höchstens bis zum
+  Anteil des Mieters; den Rest der Steuer der Position teilt Mietfuchs nach den Beträgen auf die übrigen Empfänger, den
+  Vermieter eingeschlossen (Σ = Steuer der Position, Invariante I3). Übersteigen die Angaben zusammen die Steuer der
+  Position, sperrt `vat.amounts-vat-exceeds` (nennt Position und Beträge); bleibt ein Rest, den die übrigen mit ihren
+  Anteilen nicht tragen können, sperrt `vat.amounts-vat-rest` (beziffert, nie still beim Vermieter); liegt eine Angabe über 19/119 ihres
+  Einzelbetrags, warnt `vat.amounts-vat-high` mit dem Betrag. Fehlt die Steuer der Position, sperrt `vat.input-unknown`,
+  aber nur, wenn an der Position ein Mieter mit Umsatzsteuer hängt. Im Formular geht die Steuer nur zu einem
+  sichtbaren Einzelbetrag mit; wer den Schlüssel wechselt, verliert sie, das sagt ein Satz am Feld. Das Feld steht bei
+  einem Mieter mit einer Stufe außer steuerfrei und **bleibt sichtbar, solange ein Wert drinsteht** (`showsAmountsVat`,
+  Durchsicht D3): Endet die Option, wirkt ein gespeicherter Wert weiter (er mindert den Rest, den die übrigen Mieter
+  teilen, und kann `vat.amounts-vat-exceeds` auslösen). Verborgen, aber gespeichert, wirkte er unsichtbar; still beim
+  Speichern verworfen, verlöre eine richtige Angabe des Messdienstes ihre Wirkung auf die Steuer der übrigen. Sichtbar
+  entscheidet der Vermieter: stehen lassen oder leeren.
+- **Vorrat** (`layerVat` in server/src/fuelStock.ts): Jede Schicht trägt die Steuer in ihrem Wert (`vatCents`), im
+  Verhältnis ihres Werts zur Lieferung; der Rest-Cent je Lieferung bleibt beim verbrauchten Teil. Die Steuer einer
+  Lieferung ist die Summe der Steuer ihrer Positionen (alle mit Angabe, sonst unbekannt); eine eigene Spalte an der
+  Lieferung gibt es nicht, damit es nur eine Wahrheit gibt. Der Anfangsbestand führt seine Steuer in
+  `opening_vat_cents` (Schritte 0134/0135). Ein Stand ohne `vatCents` (Format 2 vor S1-6d) bekommt die Steuer beim
+  Lesen aus der Lieferung (`withLayerVat`); ohne passende Lieferung bleibt sie unbekannt.
+- **Abgeleitete Zeilen**: Zugang und Abgang des Vorrats, Überträge (`fuelCarry`, Steuer je Vorlage im Verhältnis ihres
+  Anteils, Rest-Cent über `largestRemainder`), CO₂- und § 5a-Abzug (Steuer im Verhältnis zu den Zeilen des Mieters im
+  Topf) und die CO₂-Erstattung (Steuer aus dem Satz des letzten steuerpflichtigen Monats) tragen ihre Steuer. Lässt sie
+  sich bei einem Mieter mit Umsatzsteuer nicht bestimmen, sperrt `vat.input-unknown` an der Anlage; nie still 0.
+  Der Abzug des Betriebsstroms ist eine gewöhnliche Position mit eigener Steuer, Contracting ebenso.
+- **Gegenbuchungen und Topf** (Umbau nach S1-6e, server/src/rowVat.ts): Die Gegenbuchung eines Übertrags trägt
+  −Σ Steuer seiner Übertragszeilen, die des Vorrats −(Steuer Anfang − Steuer Ende), bei einer stillgelegten Anlage
+  −Steuer Anfang und der Restbestand +Steuer Ende; die Zeile des Vermieters zum CO₂- oder § 5a-Topf −Σ Steuer der Abzüge
+  der Mieter, die Gegenzeile der CO₂-Erstattung −Steuer der Erstattung. So ist Σ Steuer je Quelle 0 bzw. die Steuer der
+  Position (Invariante I9). Golden (vat-heizung-abgeleitet.test.ts): Gas 1.190,00 € mit 190,00 € Steuer, 400 ‰ in der
+  Vorperiode: Übertrag −476,00 € mit −76,00 €, Gegenbuchung +76,00 €, Vorperiode +476,00 € mit 76,00 €.
+- **Eingefroren**: Format 2 bleibt (unveröffentlicht, gleiches Release); neu und optional sind
+  `heating[].fuel.carries[].inputVatCents`, `heating[].stock.*.layers[].vatCents` und die Steuer der Zeilen
+  (`statements[].rows[].inputVatCents`, `landlord.rows[].inputVatCents`). Gilt der eingefrorene Betrag eines Übertrags,
+  gilt auch seine eingefrorene Steuer; fehlt sie im Stand, wird sie aus der Position abgeleitet. Wird die Steuer der
+  Position nach dem Abschluss geändert, gleicht Mietfuchs das noch nicht aus (wie `bookedCents` beim Betrag).
+- **Noch nicht**: nichts aus S1-6d; Stufe 2 (#316) bleibt offen.

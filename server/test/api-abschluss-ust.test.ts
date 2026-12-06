@@ -140,33 +140,68 @@ test('gleiche Sperre bei der getrennten Heizkostenabrechnung (Weg d)', async () 
   }
 })
 
-// Geldprüfung S1-6a, M1: Die getrennte Heizkostenabrechnung rechnet noch kein `charge`, die Heizvorauszahlung ist der
-// rohe Staffelbetrag ohne Steuer. Mit dem Laden „zuzüglich“, umgestellt (Heizstaffel 42,02 netto) und einem Messdienst von
-// 1.190,00 € mit 190,00 € Steuer fröre sie eine Nachzahlung von 156,87 € statt rund 61 € ein. Bis S1-6d sperrt deshalb
-// jeder Mieter mit einem steuerpflichtigen Monat den Abschluss nach Weg d, ohne „trotzdem“.
-test('M1: Weg d mit Mieter mit Umsatzsteuer lässt sich noch nicht abschließen, auch mit Angabe zur Steuer', async () => {
+// Geldprüfung S1-6a, M1, aufgehoben mit S1-6d: Die getrennte Heizkostenabrechnung rechnet ein eigenes `charge`, die
+// Heizvorauszahlung zählt mit ihrer Steuer. Der Laden „zuzüglich“, umgestellt (Heizstaffel 42,02 netto, 7,98 Steuer, 50,00
+// brutto), Messdienst 1.190,00 € mit 190,00 € Steuer nach Fläche 100 : 80:
+//   Anteil Laden 1.190,00 × 100/180 = 661,11 (Hare), darin Steuer 190,00 × 100/180 = 105,56 (`distributeWithinShares`)
+//   netto 661,11 − 105,56 = 555,55, Umsatzsteuer round(555,55 × 19 %) = 105,55, Kosten 555,55 + 105,55 = 661,10
+//   Heizvorauszahlung Mai 2025 bis April 2026: 12 × 50,00 = 600,00, darin 12 × 7,98 = 95,76 Steuer, netto 504,24
+//   Saldo 600,00 − 661,10 = −61,10 (Nachzahlung) = netto −51,31 + Steuer −9,79
+// Vorher fror der Abschluss 504,24 − 661,11 = −156,87 ein.
+test('Weg d mit Mieter mit Umsatzsteuer: eigenes charge, Heizvorauszahlung mit Steuer, Nachzahlung 61,10 €', async () => {
   const s = await startServer()
   try {
     const send = sender(s)
-    const { shop } = await shopAndFlat(s)
+    const { shop, flat } = await shopAndFlat(s)
     const { plant, url } = await separateHeating(s)
     assert.equal((await send(`/api/tenancies/${shop.id}/vat-convert`, 'PUT', { from: '2025-01' })).status, 200)
     await s.api('/api/costItems', { method: 'POST', body: JSON.stringify(messdienst(plant.id, { amountCents: 119000, inputVatCents: 19000 })) })
     const live = await s.api<Settlement>(url)
-    const open = (live.notices ?? []).filter((n) => n.code === 'vat.heating-separate-open')
-    assert.equal(open.length, 1, JSON.stringify((live.notices ?? []).map((n) => n.code)))
-    assert.equal(open[0]?.level, 'error')
-    assert.match(open[0]?.text ?? '', /Bäckerei Korn/)
-    assert.doesNotMatch(open[0]?.text ?? '', /Erika Muster/)
-    const errors = (live.notices ?? []).filter((n) => n.level === 'error')
-    const res = await send(`${url}/close`, 'POST', { despiteErrors: errorToken(errors) })
-    assert.equal(res.status, 409)
-    const body = await jsonOf<Question>(res)
-    assert.deepEqual((body.vatBlocked ?? []).map((n) => n.code), ['vat.heating-separate-open'])
-    assert.match(body.error, /rechnet die Umsatzsteuer eines Mieters noch nicht/)
-    assert.doesNotMatch(body.error, /fehlt eine Angabe/)
-    assert.equal(body.errorToken, undefined)
-    assert.equal((await s.api<Settlement>(url)).closed, null)
+    assert.deepEqual((live.notices ?? []).filter((n) => n.code === 'vat.heating-separate-open'), [])
+    const laden = live.statements.find((st) => st.tenancyId === shop.id) ?? assert.fail('keine Abrechnung des Ladens')
+    assert.equal(laden.totalShareCents, 66111)
+    assert.equal(laden.prepaymentCents, 60000)
+    const c = laden.charge ?? assert.fail('kein charge')
+    assert.equal(c.netCents, 55555)
+    assert.equal(c.outputVatCents, 10555)
+    assert.equal(c.costsCents, 66110)
+    assert.equal(c.assignedInputVatCents, 10556)
+    assert.deepEqual([c.prepayment.grossCents, c.prepayment.netCents, c.prepayment.vatCents], [60000, 50424, 9576])
+    assert.deepEqual([c.balance.grossCents, c.balance.netCents, c.balance.vatCents], [-6110, -5131, -979])
+    assert.equal(laden.balanceCents, -6110)
+    const wohnung = live.statements.find((st) => st.tenancyId === flat.id) ?? assert.fail('keine Abrechnung der Wohnung')
+    assert.equal(wohnung.charge, undefined, 'Wohnungsmieter wie bisher')
+    assert.equal(wohnung.balanceCents, wohnung.prepaymentCents - wohnung.totalShareCents)
+    const res = await send(`${url}/close`, 'POST', {})
+    assert.equal(res.status, 201, await res.text())
+    const closed = await s.api<Settlement>(url)
+    assert.equal(closed.statements.find((st) => st.tenancyId === shop.id)?.balanceCents, -6110)
+  } finally {
+    s.stop()
+  }
+})
+
+// K1 aus der Durchsicht Geld S1-5: Eine überschriebene Vorauszahlung trägt Steuer im Verhältnis Steuer/Brutto des Solls,
+// gezählt nur über die Bestandteile dieser Abrechnung. Die Abrechnung des Objekts 2025 rechnet die NK-Vorauszahlung aller
+// Monate an, die Heizstaffel ab Mai gehört Weg d. Nach dem Aufteilen und dem Umstieg (brutto):
+//   NK Jan bis Apr 4 × 200,00 (darin 31,93), Mai bis Dez 8 × 150,00 (darin 23,95), Heizung Mai bis Dez 8 × 50,00
+//   Steuer im Soll dieser Abrechnung 4 × 31,93 + 8 × 23,95 = 319,32, Brutto 800,00 + 1.200,00 = 2.000,00
+//   überschrieben 2.000,00 → Steuer round(2.000,00 × 319,32 / 2.000,00) = 319,32
+// Vorher zählten im Brutto auch die Heizmonate (8 × 50,00): round(2.000,00 × 319,32 / 2.400,00) = 266,10.
+test('K1: Überschreibung bei Weg d: Steuer nur aus den Bestandteilen dieser Abrechnung', async () => {
+  const s = await startServer()
+  try {
+    const send = sender(s)
+    const { shop } = await shopAndFlat(s)
+    await separateHeating(s)
+    assert.equal((await send(`/api/tenancies/${shop.id}/vat-convert`, 'PUT', { from: '2025-01' })).status, 200)
+    const t = (await s.api<Tenancy[]>('/api/tenancies')).find((x) => x.id === shop.id) ?? assert.fail('Laden fehlt')
+    assert.equal((await send(`/api/tenancies/${shop.id}`, 'PUT', { ...t, prepaymentOverrides: { '2025': 200000 } })).status, 200)
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify(item({ inputVatCents: 7983 })) })
+    const live = await s.api<Settlement>('/api/settlement/2025')
+    const laden = live.statements.find((st) => st.tenancyId === shop.id) ?? assert.fail('keine Abrechnung des Ladens')
+    assert.equal(laden.prepaymentCents, 200000)
+    assert.equal(laden.charge?.prepayment.vatCents, 31932)
   } finally {
     s.stop()
   }

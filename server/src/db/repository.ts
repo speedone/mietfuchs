@@ -793,6 +793,7 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
   const participants = merged(body, 'participantUnitIds', current.participantUnitIds, (v) => (v === null ? null : readParticipants(v)))
   const external = merged(body, 'externalBasis', current.externalBasis, readExternalBasis)
   const amounts = merged(body, 'tenancyAmounts', current.tenancyAmounts, (v) => (v === null ? null : readAmounts(v)))
+  const amountsVat = merged(body, 'tenancyAmountsVat', current.tenancyAmountsVat, (v) => (v === null ? null : readAmounts(v)))
   const selfAmounts = merged(body, 'selfAmounts', current.selfAmounts, (v) => (v === null ? null : readAmounts(v)))
   const notAgreed = merged(body, 'notAgreedTenancyIds', current.notAgreedTenancyIds, (v) => (v === null ? null : readTenancyIds(v)))
   const named = merged(body, 'namedTenancyIds', current.namedTenancyIds, (v) => (v === null ? null : readTenancyIds(v)))
@@ -839,6 +840,8 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
     ...(participants === undefined ? {} : { participantUnitIds: participants }),
     ...(external === undefined ? {} : { externalBasis: external }),
     ...(amounts === undefined ? {} : { tenancyAmounts: amounts }),
+    // Die Steuer je Einzelbetrag (#316, S1-6d) gibt es nur bei Einzelbeträgen; ein Wechsel des Schlüssels nimmt sie mit.
+    ...(key !== 'amounts' || amountsVat === undefined || amountsVat === null || Object.keys(amountsVat).length === 0 ? {} : { tenancyAmountsVat: amountsVat }),
     ...(selfAmounts === undefined ? {} : { selfAmounts }),
     ...(notAgreed === undefined ? {} : { notAgreedTenancyIds: notAgreed }),
     ...(named === undefined ? {} : { namedTenancyIds: named }),
@@ -2228,6 +2231,7 @@ async function guardCostItem(db: Executor, before: CostItem | null, after: CostI
   await guardCostItemHeating(db, before, after)
   await guardMeterRest(db, after)
   await guardDeviceKey(db, after)
+  guardAmountsVat(after)
   if (after.category === GEWERBE_ONLY_CATEGORY && !GEWERBE_ONLY_KEYS.includes(after.key)) throw new ContractError(`„${after.description || 'Kostenposition'}“: ${GEWERBE_ONLY_KEYS_TEXT}`)
   await guardRoomRecipients(db, after)
   await guardFuelLink(db, before, after)
@@ -2237,6 +2241,20 @@ async function guardCostItem(db: Executor, before: CostItem | null, after: CostI
 // Schlüssel nach Anzahl der Geräte (#801, Entwurf 7.1): nur bei umlagefähigen Kostenarten außer „Heizung und
 // Warmwasser“ (HeizkostenV), ohne Einzelbeträge und Gemeinschaftsabrechnung, mit einer Art, die an einer Wohnung steht
 // (nie „Sonstiges“, `DEVICE_KEY_KINDS`). Die vereinbarten Mietverhältnisse gehören zum Objekt der Position.
+// Umsatzsteuer je Einzelbetrag (#316, S1-6d, Spezifikation 6.5): nur beim Schlüssel „Einzelbeträge“, nur für ein
+// Mietverhältnis mit Einzelbetrag und zwischen 0 und diesem Betrag.
+function guardAmountsVat(after: CostItem): void {
+  const vat = Object.entries(after.tenancyAmountsVat ?? {})
+  if (vat.length === 0) return
+  const what = `„${after.description || 'Kostenposition'}“: `
+  if (after.key !== 'amounts') throw new ContractError(`${what}Die Umsatzsteuer je Mieter gibt es nur bei Einzelbeträgen.`)
+  for (const [tenancyId, cents] of vat) {
+    const amount = after.tenancyAmounts?.[tenancyId]
+    if (amount === undefined) throw new ContractError(`${what}Umsatzsteuer für einen Mieter ohne Einzelbetrag. Tragen Sie zuerst den Einzelbetrag ein.`)
+    if (cents < 0 || cents > amount) throw new ContractError(`${what}Die Umsatzsteuer je Mieter liegt zwischen 0 und seinem Einzelbetrag.`)
+  }
+}
+
 async function guardDeviceKey(db: Executor, after: CostItem): Promise<void> {
   if (after.key !== 'devices') return
   const what = `„${after.description || 'Kostenposition'}“: `
@@ -3458,7 +3476,7 @@ async function writeCostItemShares(db: Executor, c: CostItem): Promise<void> {
   await db.delete(costItemAmounts).where(eq(costItemAmounts.costItemId, c.id))
   const betraege = Object.entries(c.tenancyAmounts ?? {})
   if (betraege.length > 0) {
-    await db.insert(costItemAmounts).values(betraege.map(([tenancyId, amountCents]) => ({ costItemId: c.id, tenancyId, amountCents })))
+    await db.insert(costItemAmounts).values(betraege.map(([tenancyId, amountCents]) => ({ costItemId: c.id, tenancyId, amountCents, vatCents: c.tenancyAmountsVat?.[tenancyId] ?? null })))
   }
   await db.delete(costItemSelfAmounts).where(eq(costItemSelfAmounts.costItemId, c.id))
   const eigen = Object.entries(c.selfAmounts ?? {})

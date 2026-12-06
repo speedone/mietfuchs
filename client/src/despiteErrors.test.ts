@@ -132,14 +132,3 @@ test('Knopf „Trotzdem abschließen“ fehlt bei der Steuersperre', () => {
   // Ohne Sperre wie bisher
   expect(closeErrorsQuestion('Abrechnung 2025 abschließen?', [FEHLER], completenessQuestion('2025', 'mfh'))?.blocked).toBeUndefined()
 })
-
-// Geldprüfung S1-6a, M1: Die getrennte Heizkostenabrechnung rechnet die Umsatzsteuer noch nicht. Dann fehlt keine Angabe;
-// die Rückfrage sagt, warum nicht abgeschlossen wird und welche Wege es gibt.
-test('Steuersperre nach Weg d: Rückfrage nennt den Grund statt einer fehlenden Angabe', () => {
-  const weg: Notice = { code: 'vat.heating-separate-open', level: 'error', title: 'Umsatzsteuer in der getrennten Heizkostenabrechnung noch nicht gerechnet', text: 'Laden: …', subject: { kind: 'tenancy', id: 't1' } }
-  const q = closeErrorsQuestion('Heizkostenabrechnung abschließen?', [weg], completenessQuestion('2025/26', 'mfh', true)) ?? expect.unreachable('keine Rückfrage')
-  expect(q.blocked).toBe(true)
-  expect(q.message).not.toMatch(/fehlt eine Angabe/)
-  expect(q.message).toMatch(/rechnet die Umsatzsteuer .* noch nicht/)
-  expect(q.message).toMatch(/Abrechnung des Objekts/)
-})
