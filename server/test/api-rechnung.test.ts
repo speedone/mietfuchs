@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
-import type { Property, Settlement, Statement, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
+import type { EInvoiceView, Property, Settlement, Statement, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
 import { type Server, inDatabase, jsonOf, removeDataDir, startServerIn } from '../testing/api.ts'
 import { documents, issuedInvoices } from '../src/db/schema.ts'
 import { documentPath } from '../src/documents.ts'
@@ -122,6 +122,7 @@ test('Frage 10 „Weiß ich nicht“: keine Rechnung, mit dem Satz zum Mietvertr
   })
 })
 
+type InvoiceModelView = { number: string; eInvoice: boolean; intact: boolean; hasPdf: boolean; view: EInvoiceView; model: { charge: { costsCents: number } } }
 const PDF = Buffer.from('%PDF-1.7\n%Rechnung\n')
 const postPdf = (s: Server, number: string) => fetch(`${s.base}/api/invoices/${number}/pdf`, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: PDF })
 const zipNames = async (s: Server, number: string): Promise<string[]> => {
@@ -138,13 +139,18 @@ test('Kleinbetrag bis 250,00 €: keine E-Rechnung, lesbare Fassung aus dem Mode
     const [row] = await inDatabase(s, (db) => db.select().from(issuedInvoices))
     assert.equal(row.eInvoice, false)
     assert.deepEqual((await inDatabase(s, (db) => db.select().from(documents))).filter((d) => d.issuedInvoiceNumber === number), [], 'das Dokument entsteht erst mit der PDF')
-    const model = await s.api<{ number: string; eInvoice: boolean; intact: boolean; model: { charge: { costsCents: number } } }>(`/api/invoices/${number}/model`)
-    assert.deepEqual([model.number, model.eInvoice, model.intact], [number, false, true])
+    const model = await s.api<InvoiceModelView>(`/api/invoices/${number}/model`)
+    assert.deepEqual([model.number, model.eInvoice, model.intact, model.hasPdf], [number, false, true, false])
     assert.ok(model.model.charge.costsCents <= 25000)
+    // E8: die Ansicht entsteht aus dem Modell, nicht aus einer abgelegten XML
+    assert.equal(model.view.invoice.number, number)
+    assert.equal(model.view.invoice.totals.taxInclusive, model.model.charge.costsCents)
+    assert.equal(model.view.invoice.sellerTaxNumber, '12/345/67890')
     assert.equal((await postPdf(s, number)).status, 201)
     const pdfDoc = (await inDatabase(s, (db) => db.select().from(documents))).find((d) => d.issuedInvoiceNumber === number) ?? assert.fail('PDF fehlt')
     assert.deepEqual([pdfDoc.kind, pdfDoc.lockedUntil], ['rechnung', '2035-12-31'])
     assert.equal((await postPdf(s, number)).status, 409)
+    assert.equal((await s.api<InvoiceModelView>(`/api/invoices/${number}/model`)).hasPdf, true)
     assert.deepEqual(await zipNames(s, number), [`Rechnung ${number}.pdf`])
     assert.equal((await fetch(`${s.base}/api/invoices/XXXX-B-2025-XXXX-20270101000000/model`)).status, 404)
     assert.equal((await fetch(`${s.base}/api/invoices/${number}/pdf`, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: 'keine PDF' })).status, 400)
@@ -156,6 +162,12 @@ test('ZIP enthält XML und PDF nach dem Ablegen der lesbaren Fassung', async () 
     await shopAndFlat(s)
     const [number] = (await close(s)).invoices.issued
     assert.deepEqual(await zipNames(s, number), [`E-Rechnung ${number}.xml`])
+    // Die lesbare Fassung entsteht aus der zurückgelesenen XML (Plan S1-7.1)
+    const model = await s.api<InvoiceModelView>(`/api/invoices/${number}/model`)
+    assert.deepEqual([model.eInvoice, model.hasPdf], [true, false])
+    assert.equal(model.view.invoice.number, number)
+    assert.equal(model.view.refusal, null)
+    assert.ok(model.view.invoice.notes.some((n) => n.includes('§ 14 Abs. 5 Satz 2 UStG')))
     assert.equal((await postPdf(s, number)).status, 201)
     assert.deepEqual(await zipNames(s, number), [`E-Rechnung ${number}.xml`, `Rechnung ${number}.pdf`])
   })

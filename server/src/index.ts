@@ -21,7 +21,7 @@ import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
 import { followInvoiceDate, forgetAssessment, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
 import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAssessments, viewRecord } from './db/booking.ts'
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
-import { insertInvoiceDocument, invoiceDocuments, invoicesOfPeriod, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
+import { insertInvoiceDocument, invoiceDocuments, invoiceView, invoicesOfPeriod, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
 import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.ts'
 import type { Statement } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
@@ -3604,9 +3604,19 @@ async function invoiceRow(db: Executor, number: string): Promise<IssuedInvoiceRo
 // Das Modell einer ausgestellten Rechnung, wie es im Archiv steht (Plan E8); daraus setzt die Oberfläche die PDF, wenn
 // es keine E-Rechnung gibt. `intact` sagt, ob der Fingerabdruck noch passt.
 app.get('/api/invoices/:number/model', async (req, res) => {
-  const row = await readData((db) => invoiceRow(db, String(req.params.number)))
-  if (!row) return res.status(404).json({ error: NO_INVOICE })
-  res.json({ number: row.number, eInvoice: row.eInvoice, intact: modelFingerprint(row.model) === row.fingerprint, model: JSON.parse(row.model) as unknown })
+  const found = await readData(async (db) => {
+    const row = await invoiceRow(db, String(req.params.number))
+    return row ? { row, docs: await invoiceDocuments(db, row.number) } : null
+  })
+  if (!found) return res.status(404).json({ error: NO_INVOICE })
+  const { row, docs } = found
+  const model = JSON.parse(row.model) as InvoiceModel
+  // E-Rechnung: die abgelegte XML zurückgelesen; fehlt sie, gibt es keine lesbare Fassung (409), nie eine aus dem Modell
+  const xmlFile = docs.find((d) => d.kind === 'e-rechnung')?.file ?? null
+  const xmlPath = xmlFile === null ? null : documentPath(DATA_DIR, xmlFile)
+  if (row.eInvoice && (!xmlPath || !fs.existsSync(xmlPath))) return res.status(409).json({ error: 'Die E-Rechnung dieser Rechnung fehlt im Ordner der Dokumente.' })
+  const view = invoiceView(model, row.eInvoice && xmlPath ? fs.readFileSync(xmlPath) : null)
+  res.json({ number: row.number, eInvoice: row.eInvoice, intact: modelFingerprint(row.model) === row.fingerprint, hasPdf: docs.some((d) => d.kind === 'rechnung'), view, model })
 })
 
 // Die lesbare Fassung als PDF (Plan E8): Die Oberfläche setzt sie aus der zurückgelesenen XML bzw. dem Modell und legt

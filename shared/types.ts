@@ -2079,7 +2079,12 @@ export type Settlement = {
   // heute etwas anderes ankündigt als die schon in die Staffel übernommene Stufe dieser Abrechnung, oder deren Stufe nicht mehr
   // in der Staffel steht; der Brief nennt dann nicht den Monat der Übernahme (sonst wäre die Erhöhung rückwirkend).
   takenConflicts?: TakenConflict[]
+  // #316 (S1-7.1): Mieter mit Umsatzsteuer, deren Rechnung (noch) nicht ausgestellt ist, mit dem Grund als Hinweis
+  // (`vat.invoice-data-missing`, `vat.prepayment-invoice-unknown`). Offen: was beim Abschluss fehlen würde. Nur Anzeige.
+  invoicePending?: PendingInvoice[]
 }
+
+export type PendingInvoice = { tenancyId: string; tenantName: string; notices: Notice[] }
 
 // Was „In die Staffel übernehmen“ für ein Mietverhältnis und eine Abrechnung übernommen hat (#762): Monat und Betrag, bei zwei
 // Staffeln der Teil für Heizung. Getrennt von der Wahl des Nutzers (`LetterAdjustment`).

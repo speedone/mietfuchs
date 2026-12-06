@@ -56,6 +56,8 @@ import { showsStock, stockBlock } from '../stockView'
 import FuelBlock from '../components/FuelBlock'
 import { fuelBlock } from '../fuelView'
 import { closeWithQuestions } from '../fuelClose'
+import InvoicePending from '../components/InvoicePending'
+import { storeInvoicePdfs } from '../invoiceIssue'
 import { choosePrepayments } from '../prepaymentChoice'
 import { closeErrorsQuestion, closeMessage, closeWarnings, creditArrearsQuestion, completenessQuestion, decidedArrears, DRAFT_MARK, exportQuestion, printQuestion, sameErrors, showsDraftMark, type ErrorsQuestion } from '../despiteErrors'
 import { co2Block } from '../co2View'
@@ -534,6 +536,24 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     await load()
   }
   const isClosed = !!data?.closed
+  // #316 (S1-7.1): Rechnungen der abgeschlossenen Abrechnung des Objekts (nicht Weg d); die lesbare Fassung (PDF) setzt der
+  // Browser aus der zurückgelesenen XML und legt sie einmal ab (invoiceIssue.ts). Je Nummer einmal je Sitzung der Seite.
+  const invoiceNumbers = isClosed && target === null ? (data?.statements ?? []).flatMap((st) => (st.invoice ? [st.invoice.number] : [])) : []
+  const invoiceKey = invoiceNumbers.join('|')
+  const storedInvoices = useRef(new Set<string>())
+  useEffect(() => {
+    const todo = invoiceKey === '' ? [] : invoiceKey.split('|').filter((n) => !storedInvoices.current.has(n))
+    if (todo.length === 0) return
+    for (const n of todo) storedInvoices.current.add(n)
+    void storeInvoicePdfs(todo).then((failed) => {
+      for (const n of failed) storedInvoices.current.delete(n)
+      if (failed.length > 0) toast(`Die lesbare Fassung der Rechnung ${failed.join(', ')} ließ sich nicht ablegen. Öffnen Sie die Seite später erneut.`, 'error')
+    })
+  }, [invoiceKey, toast])
+  async function issueInvoices() {
+    if (!(await attempt(() => api(withProperty(`${paths.load}/invoices`, propertyId), { method: 'POST' })))) return
+    await load()
+  }
   // Der Reiter zwischen Betriebs- und Heizkostenabrechnung wechselt den scope des Versanddatums; ein
   // ungespeichertes Datum fragt deshalb vorher nach (Durchsicht zu #333).
   const confirmDiscard = useConfirmDiscard()
@@ -1008,6 +1028,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
         {data && deadlineInfo && data.totalCostsCents > 0 && deadlineInfo.level !== 'ok' && (
           <NoticeBox level={deadlineInfo.level === 'error' ? 'error' : 'warning'} action={deadlineInfo.text} />
         )}
+        {data && isClosed && target === null && <InvoicePending pending={data.invoicePending ?? []} onIssue={issueInvoices} />}
         {/* Geänderte Druckeinstellungen nach dem Schließen des Fensters „Drucken“: hier speichern oder verwerfen (#309). */}
         {!printDrawer && printDraft.dirty && (
           <div className="flex flex-wrap items-center gap-2">

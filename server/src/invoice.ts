@@ -23,13 +23,14 @@ import { nextSerial } from './db/serials.ts'
 import { documentFileName, documentsDir } from './documents.ts'
 import { retentionLock } from './retention.ts'
 import { en16931Violations, writeCii, type CiiInvoice, type CiiLine, type CiiVatGroup } from './eInvoice/write.ts'
+import { viewEInvoice } from './eInvoice/index.ts'
 import { largestRemainder, compareText } from '../../shared/apportion.ts'
 import { newCode, nextFreeNumber } from '../../shared/invoiceNumber.ts'
 import { eInvoiceDue, invoicePayableCents, landlordStatusAt } from '../../shared/vat.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
 import { isVatInvoice } from '../../shared/letter.ts'
 import { defaultPermanent } from '../../shared/documents.ts'
-import type { BillingPeriod, EInvoiceAddress, InvoiceKind, LandlordVatStep, Property, Settings, Tenancy, Notice, PrepaymentInvoicedStep, Statement, StatementCharge, StatementInvoice } from '../../shared/types.ts'
+import type { BillingPeriod, EInvoiceAddress, EInvoiceView, PendingInvoice, InvoiceKind, LandlordVatStep, Property, Settings, Tenancy, Notice, PrepaymentInvoicedStep, Statement, StatementCharge, StatementInvoice } from '../../shared/types.ts'
 
 // Grund einer Berichtigung (S1-7.2); in S1-7.1 immer `null`.
 export type InvoiceReason = 'withdrawn' | 'usageLeft' | 'reopen'
@@ -211,6 +212,9 @@ export function toCii(m: InvoiceModel): CiiInvoice {
   const notes = [
     `Umlage der Betriebskosten für ${m.premises}, Abrechnungszeitraum ${day(m.periodStart)} bis ${day(m.periodEnd)}.${c.byRate.length > 0 ? ' Steuerpflichtig durch Verzicht auf die Steuerbefreiung (§ 9 Abs. 1 UStG).' : ''}`,
     prepaymentNote(c),
+    // Hinweis auf die Steuerbefreiung im Text (§ 14 Abs. 4 Satz 1 Nr. 8 UStG, § 33 Satz 1 Nr. 4 UStDV): Die Rechnung ohne
+    // E-Rechnung und die lesbare Fassung zeigen BT-120 nicht, nur die Bemerkungen.
+    ...(c.exemptCents !== 0 ? [`Der übrige Teil (${euro(c.exemptCents)}) ist steuerfrei nach § 4 Nr. 12 UStG.`] : []),
   ]
   return {
     typeCode: m.corrects ? '384' : '380',
@@ -352,7 +356,7 @@ export function invoiceContextOf(stock: ContextStock, propertyId: string, period
 
 const isCalendar = (p: BillingPeriod): boolean => p.from.slice(5) === '01-01' && p.to.slice(5) === '12-31' && p.from.slice(0, 4) === p.to.slice(0, 4)
 
-export type PendingInvoice = { tenancyId: string; tenantName: string; notices: Notice[] }
+export type { PendingInvoice }
 export type IssueOutcome = { statements: Statement[]; issued: string[]; pending: PendingInvoice[] }
 
 // Stellt je Mieter mit Rechnung (`isVatInvoice`) aus, der im Archiv für diesen Zeitraum noch keine hat; eine vorhandene
@@ -393,4 +397,10 @@ export function pendingInvoices(stock: ContextStock, propertyId: string, period:
 // Die Dokumente einer Rechnung (E-Rechnung und lesbare Fassung).
 export async function invoiceDocuments(db: Executor, number: string): Promise<{ kind: string; file: string | null }[]> {
   return db.select({ kind: documents.kind, file: documents.file }).from(documents).where(eq(documents.issuedInvoiceNumber, number))
+}
+
+// Die Ansicht für die lesbare Fassung (Plan E8): bei einer E-Rechnung aus der abgelegten XML zurückgelesen, sonst aus dem
+// Modell über dieselbe Form (die Rechnung bis 250,00 € ist dann das PDF selbst).
+export function invoiceView(model: InvoiceModel, xml: Buffer | null): EInvoiceView | null {
+  return viewEInvoice(xml ?? Buffer.from(writeCii(toCii(model)), 'utf8'))
 }

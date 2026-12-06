@@ -111,3 +111,9 @@ test('Kleinbetrag bis 250,00 € ohne E-Rechnung, darüber mit', () => {
   assert.equal(modelOf({ ...small, charge: { ...small.charge, costsCents: 25001 } }).eInvoice, true)
   assert.equal(modelOf(st, ctxOf({}, { smallBusiness: true })).eInvoice, false)
 })
+
+test('Steuerfreier Teil: Hinweis auf die Steuerbefreiung auch in den Bemerkungen, für die Rechnung ohne E-Rechnung', () => {
+  const g1 = toCii(modelOf(shopOf({ vat: optedFrom('2025-07') })))
+  assert.ok(g1.notes.some((n) => n.includes('steuerfrei nach § 4 Nr. 12 UStG')), g1.notes.join(' | '))
+  assert.ok(toCii(modelOf(shopOf())).notes.every((n) => !n.includes('§ 4 Nr. 12')), 'ohne steuerfreien Teil kein Satz')
+})

@@ -41,7 +41,8 @@ export function wrapText(text: string, font: PDFFont, size: number, width: numbe
   return lines
 }
 
-export async function eInvoicePdf(view: EInvoiceView): Promise<Uint8Array> {
+// `footer`: der Satz unten auf jeder Seite; ohne Angabe der für eine fremde E-Rechnung im Belegordner.
+export async function eInvoicePdf(view: EInvoiceView, options: { footer?: string } = {}): Promise<Uint8Array> {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib')
   const d = eInvoiceDocument(view)
   const out = await PDFDocument.create()
@@ -127,10 +128,14 @@ export async function eInvoicePdf(view: EInvoiceView): Promise<Uint8Array> {
     heading('Zahlung')
     pairs(d.payment)
   }
+  if (d.remarks.length > 0) {
+    heading('Bemerkungen')
+    for (const r of d.remarks) paragraph(r)
+  }
 
   const total = out.getPageCount()
   out.getPages().forEach((p, i) => {
-    p.drawText(winAnsiSafe(FOOTER), { x: MARGIN, y: 28, size: 7.5, font: regular, color: grey })
+    p.drawText(winAnsiSafe(options.footer ?? FOOTER), { x: MARGIN, y: 28, size: 7.5, font: regular, color: grey })
     p.drawText(`Seite ${i + 1} von ${total}`, { x: A4[0] - MARGIN - 50, y: 28, size: 7.5, font: regular, color: grey })
   })
   return out.save()
