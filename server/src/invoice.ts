@@ -623,7 +623,9 @@ export async function tenancyInvoices(db: Executor, tenancyId: string): Promise<
   })
 }
 export async function archivedInvoices(db: Executor, propertyId: string, periodKey: string, plantId: string | null = null): Promise<Map<string, ArchivedInvoice>> {
-  const rows = (await readIssuedInvoices(db)).filter((r) => r.propertyId === propertyId && r.period === periodKey && r.plantId === plantId && r.kind !== 'D')
+  // D6: geltend ist je Mietverhältnis die Rechnung, die keine andere berichtigt (`currentInvoiceRows`), nicht die mit dem
+  // spätesten Zeitpunkt; nach einem Zurückstellen der Uhr kann eine Berichtigung früher datiert sein als ihre Vorgängerin.
+  const rows = currentInvoiceRows((await readIssuedInvoices(db)).filter((r) => r.propertyId === propertyId && r.period === periodKey && r.plantId === plantId && r.kind !== 'D'))
   const files = await db.select({ number: documents.issuedInvoiceNumber, file: documents.file }).from(documents).where(and(eq(documents.kind, 'e-rechnung'), isNotNull(documents.issuedInvoiceNumber)))
   const fileOf = new Map(files.map((f) => [f.number ?? '', f.file]))
   const out = new Map<string, ArchivedInvoice>()

@@ -6,7 +6,12 @@ import { snapshotOf } from '../src/snapshot.ts'
 import { caseCOption, VAT_CASE_YEAR, type OptionVariant } from '../testing/vatCases.ts'
 import { en16931Violations, writeCii } from '../src/eInvoice/write.ts'
 import { readModel } from '../src/eInvoice/read.ts'
-import { codesOfNumber, invoiceBlockers, invoiceModelOf, parkingIn, PREPAYMENT_UNKNOWN_SENTENCE, splitAddress, toCii, type InvoiceContext } from '../src/invoice.ts'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { openFreshDatabase } from '../testing/freshDatabase.ts'
+import { appendIssuedInvoice, type NewIssuedInvoice } from '../src/db/issuedInvoices.ts'
+import { archivedInvoices, codesOfNumber, invoiceBlockers, invoiceModelOf, parkingIn, PREPAYMENT_UNKNOWN_SENTENCE, splitAddress, toCii, type InvoiceContext } from '../src/invoice.ts'
 import type { Statement, TenancyVatStep } from '../../shared/types.ts'
 
 const settleOption = (o: OptionVariant = {}) => computeSettlement(snapshotOf(caseCOption(o), o.year ?? VAT_CASE_YEAR))
@@ -157,4 +162,28 @@ test('D5: codesOfNumber liest Objekt und Mietverhältnis, auch mit Bindestrich i
   assert.deepEqual(codesOfNumber('HS4K-B-2025-M7K3-20260315093012'), { propertyCode: 'HS4K', tenancyCode: 'M7K3' })
   assert.deepEqual(codesOfNumber('HS4K-K-2025-04-M7K3-20260315093012'), { propertyCode: 'HS4K', tenancyCode: 'M7K3' })
   assert.equal(codesOfNumber('kaputt'), null)
+})
+
+test('D6: geltend ist die Rechnung, die keine andere berichtigt, nicht die mit dem spätesten Zeitpunkt (Uhr zurückgestellt)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-d6-'))
+  try {
+    const opened = await openFreshDatabase(dir)
+    try {
+      const row = (number: string, kind: 'B' | 'K', issuedAt: string, corrects: string | null): NewIssuedInvoice => ({
+        number, kind, propertyId: 'objekt-1', tenancyId: 't1', period: '2025-01', plantId: null, issuedAt, corrects,
+        reason: corrects === null ? null : 'reopen', fingerprint: 'a'.repeat(64), model: JSON.stringify({ issuedOn: issuedAt.slice(0, 10) }), eInvoice: false,
+      })
+      await opened.write(async (db) => {
+        await appendIssuedInvoice(db, row('AAAA-B-2025-TTTT-20260310120000', 'B', '2026-03-10T12:00:00.000Z', null))
+        // Die Berichtigung entstand nach dem Zurückstellen der Uhr: früherer Zeitpunkt als die berichtigte Rechnung
+        await appendIssuedInvoice(db, row('AAAA-K-2025-TTTT-20260301120000', 'K', '2026-03-01T12:00:00.000Z', 'AAAA-B-2025-TTTT-20260310120000'))
+      })
+      const archive = await opened.read((db) => archivedInvoices(db, 'objekt-1', '2025-01'))
+      assert.equal(archive.get('t1')?.invoice.number, 'AAAA-K-2025-TTTT-20260301120000')
+    } finally {
+      opened.close()
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
