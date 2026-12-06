@@ -193,14 +193,6 @@ export function skippedReason(reason: SkippedRange['reason']): string {
 // dort nur der erste Monat.
 const sortSteps = (steps: readonly TenancyVatStep[]): TenancyVatStep[] => [...steps].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
 export const amountsBasisAt = (steps: readonly TenancyVatStep[] | undefined, month: string): 'gross' | 'net' => vatStepAt(steps, month)?.amountsBasis ?? 'gross'
-// Ob auf die Beträge des Monats laut Staffel Umsatzsteuer hinzukommt: netto erfasst und „zuzüglich“, nicht am Ende der
-// Option (dort rechnet `amountsBasis` nichts, der Betrag gilt, wie er steht). Für die Übernahme eines angekündigten
-// Betrags in die Staffel (Durchsicht Geld S1-5, M1); Rückfälle des Status sieht diese Regel nicht, sie sperrt dann eher.
-export const chargedBasisAt = (steps: readonly TenancyVatStep[] | undefined, month: string): 'gross' | 'net' => {
-  const step = vatStepAt(steps, month)
-  return step !== null && step.treatment !== 'exempt' && step.onTop === 'yes' && step.amountsBasis === 'net' ? 'net' : 'gross'
-}
-
 // Die neue Staffel mit der gespeicherten Angabe je Monat: Eine Option, die vor den umgestellten Monaten beginnt, wird an
 // deren Beginn geteilt (davor brutto, ab dort netto). **Auch das Ende der Option** (steuerfrei) wird an jeder Grenze
 // geteilt (S1-5, Lücke aus S1-4): Wird das Ende vorgezogen, bleibt so festgehalten, ab wann die Staffel wieder brutto

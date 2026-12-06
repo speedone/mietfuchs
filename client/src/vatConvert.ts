@@ -66,15 +66,16 @@ export const STAFFEL_CONVERT_NOTE = 'Bis zum Umstellen rechnet Mietfuchs mit den
 export const STAFFEL_CONVERT_CHECK = 'Umsatzsteuer: Beträge netto erfasst'
 
 // Cockpit (`vat.staffel-convert`): „Umsatzsteuer kommt hinzu“ ist gesetzt, die Beträge stehen aber noch brutto in den
-// Staffeln. Eine Hilfe, die nie zum Fortschritt zählt, wie `vatOptionUnconfirmed`.
+// Staffeln. Ein offener Punkt, der zum Fortschritt zählt (Geldprüfung S1-6a, K3: bis zum Umstieg trägt der Vermieter die
+// Steuer aus dem vereinbarten Betrag); ob Hilfe oder Zahl der Abrechnung, entscheidet cockpitChecklist.ts.
 export function staffelConvertCheck(
   tenancies: readonly Pick<Tenancy, 'id' | 'tenantName' | 'end' | 'vat'>[], today: string = todayIso(),
-): { level: 'gelb'; hint: true; cta: string; detail: string; tenancyIds: string[] } | null {
+): { level: 'gelb'; cta: string; detail: string; tenancyIds: string[] } | null {
   const open = tenancies.filter((t) => !(t.end != null && t.end < today) && pendingConversion(t) !== null)
   if (open.length === 0) return null
   const names = andList(open.map((t) => `„${t.tenantName}“`))
   return {
-    level: 'gelb', hint: true, cta: 'Beträge umstellen', tenancyIds: open.map((t) => t.id),
+    level: 'gelb', cta: 'Beträge umstellen', tenancyIds: open.map((t) => t.id),
     detail: `Bei ${names} kommt die Umsatzsteuer laut Ihren Angaben zur Miete hinzu, die Beträge sind aber noch brutto erfasst. ${STAFFEL_CONVERT_NOTE} Stellen Sie sie in der Liste der Mietverhältnisse mit „Beträge auf netto umstellen …“ um.`,
   }
 }

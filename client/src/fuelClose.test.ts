@@ -123,3 +123,15 @@ test('#319: Der Ablauf fragt nicht endlos; nach drei Rückfragen geht die Ablehn
   await expect(closeWithQuestions(post, async () => 'despite')).rejects.toThrow('immer neu')
   expect(n).toBe(4)
 })
+
+// #316 (S1-6a.3): Die Sperre der Umsatzsteuer (`vatBlocked`, ohne Marke) wird keine Rückfrage mit „Trotzdem abschließen“;
+// die Ablehnung geht mit dem Text des Servers an den Aufrufer, und es wird nicht noch einmal gesendet.
+test('Steuersperre des Servers: keine Rückfrage, kein zweiter Versuch', async () => {
+  const sperre: Notice = { code: 'vat.input-unknown', level: 'error', title: 'Enthaltene Umsatzsteuer nicht angegeben', text: '„Strom“: …' }
+  const bodies: Record<string, unknown>[] = []
+  const asked: CloseQuestion[] = []
+  const post = async (body: Record<string, unknown>) => { bodies.push(body); throw new ApiError('Die Abrechnung lässt sich noch nicht abschließen …', 409, { vatBlocked: [sperre] }) }
+  await expect(closeWithQuestions(post, async (q) => { asked.push(q); return 'despite' })).rejects.toThrow(/noch nicht abschließen/)
+  expect(asked).toEqual([])
+  expect(bodies).toHaveLength(1)
+})
