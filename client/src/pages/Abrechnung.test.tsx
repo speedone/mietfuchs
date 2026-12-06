@@ -1349,9 +1349,40 @@ test('USt: Laden druckt die Rechnung mit Summe netto, 19 % auf 2.300,00 und Guth
   expect(plainText(sheet.textContent)).toContain('Guthaben brutto119,00 €')
   expect(sheet.textContent).toContain('Entwurf, keine Rechnung')
   expect(sheet.querySelectorAll('th').length).toBeGreaterThan(0)
-  expect([...sheet.querySelectorAll('thead th')].map((th) => th.textContent)).toContain('darin Umsatzsteuer')
+  // Durchsicht M1: „zuzüglich“: Die Spalten heißen nach der Vorsteuer, nie „darin Umsatzsteuer“.
+  expect([...sheet.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual(expect.arrayContaining(['Ihr Anteil', 'abzüglich Vorsteuer aus den Rechnungen', 'Ihr Anteil netto (Entgelt)']))
+  expect([...sheet.querySelectorAll('thead th')].map((th) => th.textContent)).not.toContain('darin Umsatzsteuer')
+  expect(plainText(sheet.textContent)).toContain('Entgelt (Summe netto)2.300,00 €')
   // Die Wohnung daneben: keine Spalte der Umsatzsteuer, kein Vermerk.
   const flat = [...document.querySelectorAll('.card.statement')].find((el) => el.textContent?.includes('Meier')) as HTMLElement
-  expect([...flat.querySelectorAll('thead th')].map((th) => th.textContent)).not.toContain('darin Umsatzsteuer')
+  expect([...flat.querySelectorAll('thead th')].map((th) => th.textContent)).not.toContain('abzüglich Vorsteuer aus den Rechnungen')
   expect(flat.textContent).not.toContain('Entwurf, keine Rechnung')
+})
+
+// Durchsicht von S1-6b, M1: „enthalten“ (C6): keine Spalten zur Vorsteuer, ein Netto: Summe Ihrer Kosten brutto, darin
+// Umsatzsteuer, Entgelt netto.
+test('Durchsicht M1: Laden mit enthaltener Umsatzsteuer druckt ohne Spalten der Vorsteuer und mit einem Netto', async () => {
+  const shop: Statement = {
+    ...STATEMENT, tenancyId: 't-laden', tenantName: 'Laden GmbH', unitName: 'Laden',
+    rows: [{ costItemId: 'k1', category: 'Grundsteuer', description: 'Grundsteuer', totalCents: 250400, keyLabel: 'Wohnfläche', shareCents: 250400, inputVatCents: 20400 }],
+    totalShareCents: 250400, prepaymentCents: 240000, prepaymentOverridden: false, balanceCents: -10400,
+    charge: {
+      costsCents: 250400, netCents: 210420, exemptCents: 0, outputVatCents: 39980, assignedInputVatCents: 20400, byRate: [{ rate: 19, included: true, netCents: 210420, vatCents: 39980 }],
+      prepayment: { grossCents: 240000, netCents: 201684, vatCents: 38316, invoiced: true, openGrossCents: 0, openVatCents: 0 },
+      balance: { grossCents: -10400, netCents: -8736, vatCents: -1664 },
+    },
+  }
+  settlement = { ...settlement, statements: [shop, STATEMENT] }
+  show()
+  const plainText = (s: string | null | undefined) => (s ?? '').replace(/[  ]/g, ' ')
+  const line = await screen.findByText('Summe Ihrer Kosten (brutto)', {}, SLOW)
+  const sheet = line.closest('.card.statement') as HTMLElement
+  const heads = [...sheet.querySelectorAll('thead th')].map((th) => th.textContent)
+  expect(heads).not.toContain('abzüglich Vorsteuer aus den Rechnungen')
+  expect(heads).not.toContain('darin Umsatzsteuer')
+  const text = plainText(sheet.textContent)
+  expect(text).toContain('darin Umsatzsteuer 19 %399,80 €')
+  expect(text).toContain('Entgelt netto2.104,20 €')
+  expect(text).not.toContain('2.300,00')
+  expect(text).toContain('Umsatzsteuer in der Nachzahlung16,64 €')
 })

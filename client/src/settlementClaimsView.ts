@@ -62,7 +62,15 @@ export const offsetText = (offset: number, payout: number): string => payout ===
   : `${fmtEuro(offset)} davon gleichen sich mit dem Rückstand im Mietkonto aus; auszuzahlen bleiben ${fmtEuro(payout)}, solange der Rückstand besteht.`
 
 // #316, S1-6b: die Steuer im Ergebnis eines Postens mit Umsatzsteuer; ohne sie leer.
-const vatPart = (c: Pick<SettlementClaim, 'dueVatCents'>): string => c.dueVatCents === undefined || c.dueVatCents === 0 ? '' : `, darin ${fmtEuro(Math.abs(c.dueVatCents))} Umsatzsteuer`
+// Durchsicht S4: „darin“ nur, wenn die Steuer in Richtung des Ergebnisses liegt und nicht größer ist; sonst (G1: Guthaben
+// 7,50 aus netto −2,00 und Steuer 9,50) beide Teile mit eigenem Wort, wie auf der Rechnung. Positiv ist hier die Nachzahlung.
+const vatPart = (c: Pick<SettlementClaim, 'dueCents' | 'dueVatCents'>): string => {
+  const vat = c.dueVatCents ?? 0
+  if (vat === 0) return ''
+  if (Math.sign(vat) === Math.sign(c.dueCents) && Math.abs(vat) <= Math.abs(c.dueCents)) return `, darin ${fmtEuro(Math.abs(vat))} Umsatzsteuer`
+  const net = c.dueCents - vat
+  return ` (${net > 0 ? 'Nachzahlung' : 'Guthaben'} netto ${fmtEuro(Math.abs(net))}, ${vat > 0 ? 'Nachzahlung' : 'Erstattung'} Umsatzsteuer ${fmtEuro(Math.abs(vat))})`
+}
 
 export function claimView(c: SettlementClaim): ClaimView {
   // #790: Was die Abrechnung an gezahlten Vorauszahlungen nicht anrechnet, gehört zum Posten, nicht zu den Zahlungen.

@@ -2,7 +2,7 @@
 // § 35a EStG, ohne DOM geprüft. Die Werte kommen aus dem Anschreiben (abgeschlossen also eingefroren) und der Abrechnung.
 import { describe, expect, test } from 'vitest'
 import type { Statement, StatementLetter } from './types'
-import { balanceLabel, contactRows, footnoteText, infoRows, labor35aTable, labor35aNotApplicable, letterParagraphs, resultRows, statementHeadRows, statementParagraphs, senderMissing, ibanMissing } from './letterView'
+import { balanceLabel, contactRows, footnoteText, infoRows, labor35aTable, labor35aNotApplicable, letterParagraphs, resultRows, statementHeadRows, statementParagraphs, senderMissing, ibanMissing, printsAsInvoice } from './letterView'
 
 const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ')
 
@@ -220,4 +220,18 @@ test('USt: Kopf der Rechnung mit Rechnungsnummer und Steuernummer; ohne Steuer k
   const noNumber = statementHeadRows(shop(), letter({ values: { ...vatValues, Rechnungsnummer: '' } }), { period: vatPeriod, persons: null })
   expect(noNumber.map((r) => r.label)).not.toContain('Rechnung Nr.')
   expect(statementHeadRows(st(), letter({ values: vatValues }), { period: vatPeriod, persons: null }).map((r) => r.label)).not.toContain('Steuernummer')
+})
+
+// Durchsicht von S1-6b, S3 und K1: Ergebniskasten und Tabelle nehmen dieselbe Bedingung; die Kopfzeile nennt die Art der Nummer.
+test('Durchsicht S3: mit nicht verteilten Kosten nennt der Ergebniskasten wie die Tabelle keine Kosten mit Umsatzsteuer', () => {
+  const undistributed = { cents: 5000, items: ['Hauswart'], errors: [] }
+  expect(printsAsInvoice(shop(), null)).toBe(true)
+  expect(printsAsInvoice(shop(), undistributed)).toBe(false)
+  expect(printsAsInvoice(shop(), null, true)).toBe(false)
+  expect(resultRows(shop(), 30, undistributed)[0]?.label).toBe('Ihre Kosten')
+})
+
+test('Durchsicht K1: Kopfzeile „USt-IdNr.“, wenn das Anschreiben eine USt-IdNr. trägt', () => {
+  const rows = statementHeadRows(shop(), letter({ values: { ...vatValues, SteuernummerVermieter: 'DE123456789' } }), { period: vatPeriod, persons: null })
+  expect(rows.at(-1)).toEqual({ label: 'USt-IdNr.', value: 'DE123456789' })
 })

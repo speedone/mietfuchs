@@ -148,3 +148,12 @@ test('USt: ohne Steuer im Posten Ergebnis und Zahlungen wortgleich wie bisher', 
   expect(v.result).toBe('Nachzahlung 300,00 €')
   expect(v.paid).toBe('gezahlt 100,00 € (05.03.2026)')
 })
+
+// Durchsicht von S1-6b, S4: Steuer und Ergebnis in verschiedener Richtung (oder Steuer über dem Ergebnis) stehen getrennt.
+test('Durchsicht S4: G1 Guthaben 7,50 mit 9,50 Steuer: kein „darin“, beide Teile mit eigenem Wort', () => {
+  const v = plain(claimView(claim({ dueCents: -750, dueVatCents: -950, openCents: -750, payments: [] })))
+  expect(v.result).toBe('Guthaben 7,50 € (Nachzahlung netto 2,00 €, Erstattung Umsatzsteuer 9,50 €)')
+  const back = plain(claimView(claim({ dueCents: 500, dueVatCents: -300, openCents: 500, payments: [] })))
+  expect(back.result).toBe('Nachzahlung 5,00 € (Nachzahlung netto 8,00 €, Erstattung Umsatzsteuer 3,00 €)')
+  expect(plain(claimView(claim({ dueCents: -11900, dueVatCents: -1900, openCents: -11900, payments: [] }))).result).toBe('Guthaben 119,00 €, darin 19,00 € Umsatzsteuer')
+})

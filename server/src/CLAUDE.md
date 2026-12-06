@@ -638,9 +638,18 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     `{SteuernummerVermieter}` (Objekt vor Einstellungen, Steuernummer vor USt-IdNr.), `{ErgebnisNetto}`,
     `{ErgebnisUmsatzsteuer}`, ohne Umsatzsteuer leer (kein `LetterField` in einer CHECK-Liste, keine Migration;
     vat-neutral nimmt die vier Schlüssel aus). Die Aufstellung eines Mieters mit steuerpflichtigem Monat (`isVatInvoice`)
-    ist eine Rechnung: je Position darin Steuer und netto (`invoiceLines`), darunter `invoiceSummary` (netto, steuerfrei,
-    Steuer je Satz, brutto, Vorauszahlungen netto/Steuer/brutto nur bei `prepayment.invoiced`, sonst „bereits gezahlt“,
-    Ergebnis); offen „Entwurf, keine Rechnung“ (`invoiceMark`), der Fußsatz (`invoiceFooter`) erst mit Nummer. Rechenweg je
+    ist eine Rechnung mit **einem** Netto (Durchsicht M1): bei „zuzüglich“ ohne steuerfreien Teil die Spalten „abzüglich
+    Vorsteuer aus den Rechnungen“ und „Ihr Anteil netto (Entgelt)“ (`invoiceColumns`), darunter Entgelt, Steuer „auf“,
+    Rechnungsbetrag; bei „enthalten“ keine Spalten, „Summe Ihrer Kosten (brutto)“, „darin Umsatzsteuer“, „Entgelt netto“;
+    mit steuerfreiem Teil oder gemischten Arten ohne Spalten, hergeleitet aus den Kosten brutto (`invoiceSummary`, Satz aus
+    `invoiceNotes`). Vorauszahlungen netto/Steuer/brutto nur bei `prepayment.invoiced`, sonst „bereits gezahlt“. Die letzte
+    Zeile ist der Saldo wie im Brief; netto und Steuer in verschiedener Richtung tragen je ihr Wort (M2, auch
+    `{ErgebnisNetto}`/`{ErgebnisUmsatzsteuer}`); mit offener Vorauszahlung davor der Zahlbetrag „Rechnungsbetrag abzüglich
+    gezahlter Vorauszahlungen“ und das offene Soll mit Satz (M3, E22). Vermerk an `!st.invoice` (`invoiceMark`, M4): offen
+    „Entwurf, keine Rechnung“, abgeschlossen ohne Nummer „Keine Rechnung im Sinne des § 14 UStG (Rechnungsnummer fehlt)“;
+    der Fußsatz (`invoiceFooter`) erst mit Nummer. Kopfzeile „USt-IdNr.“ oder „Steuernummer“ (`vatIdentLabel`). Die vier
+    Platzhalter zeigt der Vorlagen-Editor nur mit Steuerstaffel bzw. Regelbesteuerung (`letterVatFieldsFor`,
+    `installationVatFields`). Rechenweg je
     Zeile mit „darin Umsatzsteuer“ und „Ihr Anteil netto“, Kachel „Umsatzsteuer berechnet“ (`settlementTotals.vatCents`),
     Kontrollansicht je Mieter, offene Posten mit `dueVatCents`/`openVatCents` und „davon Umsatzsteuer“ je Zahlung
     (`paymentVat`, kumulativ gerundet, Plan E16), Erinnerung und QR-Zweck mit Rechnungsnummer. Wohnungsmieter drucken

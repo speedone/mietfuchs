@@ -6,7 +6,7 @@
 import { landlordReasonLabel } from './landlordReasons'
 import { resultText } from './settlementOverview'
 import type { LandlordReason, Settlement, SettlementRow } from './types'
-import { invoiceLines, invoiceSummary, isVatInvoice } from '../../shared/letter.ts'
+import { invoiceColumns, invoiceLines, invoiceNotes, invoiceSummary, isVatInvoice } from '../../shared/letter.ts'
 import { chargeOf } from '../../shared/vat.ts'
 
 export type ControlTenant = {
@@ -50,7 +50,8 @@ export type ControlExtra = {
 }
 
 // #316 (S1-6b, Spezifikation Stelle 25): je Mieter mit Umsatzsteuer die Liste der Umsatzsteuer, wie die Rechnung sie druckt.
-export type ControlVat = { tenancyId: string; name: string; unit: string; lines: ReturnType<typeof invoiceLines>; summary: ReturnType<typeof invoiceSummary> }
+// Durchsicht M1: `columns` wie in der Rechnung (Vorsteuer und Entgelt je Position nur bei „zuzüglich“), `notes` die Sätze darunter.
+export type ControlVat = { tenancyId: string; name: string; unit: string; lines: ReturnType<typeof invoiceLines>; columns: boolean; summary: ReturnType<typeof invoiceSummary>; notes: string[] }
 
 export type ControlView = {
   tenants: ControlTenant[]
@@ -135,7 +136,7 @@ export function controlView(data: Pick<Settlement, 'statements' | 'landlord'>): 
   const extrasSumCents = sum(extraLines.map((x) => x.sumCents))
   return {
     tenants, landlordColumns,
-    vat: data.statements.filter(isVatInvoice).map((st) => ({ tenancyId: st.tenancyId, name: st.tenantName, unit: st.unitName, lines: invoiceLines(st), summary: invoiceSummary(st) })), items: lines, extras: extraLines, extrasSumCents, legacy,
+    vat: data.statements.filter(isVatInvoice).map((st) => ({ tenancyId: st.tenancyId, name: st.tenantName, unit: st.unitName, lines: invoiceLines(st), columns: invoiceColumns(st), summary: invoiceSummary(st), notes: invoiceNotes(st) })), items: lines, extras: extraLines, extrasSumCents, legacy,
     hasDifference: extrasSumCents !== 0 || lines.some((l) => l.differenceCents !== 0) || tenants.some((t) => t.rowsDifferenceCents !== 0),
   }
 }

@@ -137,7 +137,8 @@ test('USt: Kontrollansicht listet die Umsatzsteuer je Mieter und Position; Wohnu
     { label: 'Allgemeinstrom', grossCents: 13333, vatCents: 2129, netCents: 11204 },
     { label: 'Grundsteuer: Position gs', grossCents: 5000, vatCents: 0, netCents: 5000 },
   ])
-  expect(v.vat[0]?.summary[0]).toEqual({ label: 'Summe netto', cents: 16204 })
+  expect(v.vat[0]?.columns).toBe(true)
+  expect(v.vat[0]?.summary[0]).toEqual({ label: 'Entgelt (Summe netto)', cents: 16204 })
   expect(v.tenants[0]?.costCents).toBe(21000)
 })
 
@@ -145,4 +146,19 @@ test('USt: ohne Mieter mit Steuer kein Abschnitt, Kosten wie bisher', () => {
   const v = controlView(settle([statement('w', 'Erika', [row('a', 400)])], []))
   expect(v.vat).toEqual([])
   expect(v.tenants[0]?.costCents).toBe(400)
+})
+
+// Durchsicht von S1-6b, M1: Die Kontrollansicht nimmt dieselben Zeilen wie die Rechnung: Spalten der Vorsteuer nur bei
+// „zuzüglich“ ohne steuerfreien Teil, dazu die Sätze darunter.
+test('Durchsicht M1: Kontrollansicht ohne Spalten der Vorsteuer bei „enthalten“, mit bei „zuzüglich“', () => {
+  const included = {
+    costsCents: 20000, netCents: 16807, exemptCents: 0, outputVatCents: 3193, assignedInputVatCents: 2129, byRate: [{ rate: 19, included: true, netCents: 16807, vatCents: 3193 }],
+    prepayment: { grossCents: 20000, netCents: 16807, vatCents: 3193, invoiced: true, openGrossCents: 0, openVatCents: 0 },
+    balance: { grossCents: 0, netCents: 0, vatCents: 0 },
+  }
+  const shop = statement('l', 'Laden GmbH', [row('strom', 13333, { inputVatCents: 2129 }), row('gs', 6667, { inputVatCents: 0 })], 20000)
+  const v = controlView(settle([{ ...shop, charge: included }], []))
+  expect(v.vat[0]?.columns).toBe(false)
+  expect(v.vat[0]?.summary[0]).toEqual({ label: 'Summe Ihrer Kosten (brutto)', cents: 20000, strong: true })
+  expect(v.vat[0]?.notes).toEqual([])
 })

@@ -758,9 +758,9 @@ test('USt: Druck Laden C1: Rechnung mit Summe netto, Steuer 19 % auf 2.300,00, b
   const st = stOf(vatLetters().s, 't-laden')
   assert.equal(isVatInvoice(st), true)
   assert.deepEqual(invoiceSummary(st).map((r) => [plain(r.label), r.cents]), [
-    ['Summe netto', 230000],
+    ['Entgelt (Summe netto)', 230000],
     ['Umsatzsteuer 19 % auf 2.300,00 €', 43700],
-    ['Summe brutto', 273700],
+    ['Rechnungsbetrag brutto', 273700],
     ['Vorauszahlungen netto', 240000],
     ['Umsatzsteuer auf die Vorauszahlungen', 45600],
     ['Vorauszahlungen brutto', 285600],
@@ -782,7 +782,7 @@ test('USt: C1b zieht nur „bereits gezahlt 2.856,00 €“ ab, ohne Steuer der 
 test('USt: offene Abrechnung druckt „Entwurf, keine Rechnung“; Fußsatz erst mit Rechnungsnummer, wörtlich', () => {
   const st = stOf(vatLetters().s, 't-laden')
   assert.equal(invoiceMark(st, false), 'Entwurf, keine Rechnung')
-  assert.equal(invoiceMark(st, true), null)
+  assert.equal(invoiceMark(st, true), 'Keine Rechnung im Sinne des § 14 UStG (Rechnungsnummer fehlt)')
   assert.equal(invoiceFooter(st, true), '')
   const issued = { ...st, invoice: { number: 'LW-2025-B-0001', kind: 'B' as const, issuedAt: '2026-03-01', corrects: null, eInvoiceFile: 'x.xml' } }
   assert.equal(invoiceFooter(issued, true), 'Diese Abrechnung ist eine Rechnung. Die maßgebliche Fassung ist die E-Rechnung Nr. LW-2025-B-0001.')
@@ -794,4 +794,128 @@ test('USt: Wohnungsmieter drucken wie heute: keine Rechnung, kein Vermerk', () =
   assert.equal(isVatInvoice(st), false)
   assert.equal(invoiceMark(st, false), null)
   assert.deepEqual(invoiceSummary(st), [])
+})
+
+// ---------- Durchsicht von S1-6b: eine Rechnung, ein Netto, Vorzeichen, offene Vorauszahlungen, Vermerk ----------
+import { invoiceColumns, invoiceNotes, INVOICE_NO_NUMBER_MARK, vatIdentLabel } from '../../shared/letter.ts'
+const optedStep = (from: string, over: Partial<NonNullable<OptionVariant['vat']>[number]> = {}): NonNullable<OptionVariant['vat']> =>
+  [{ from, treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null, ...over }]
+const summaryOf = (o: OptionVariant) => {
+  const st = stOf(vatLetters(o).s, 't-laden')
+  return { st, rows: invoiceSummary(st).map((r) => [plain(r.label), r.cents] as const) }
+}
+
+test('Durchsicht M1: „zuzüglich“ (C1): Spalten Vorsteuer und Entgelt, darunter Entgelt, Umsatzsteuer auf, Rechnungsbetrag', () => {
+  const { st, rows } = summaryOf({})
+  assert.equal(invoiceColumns(st), true)
+  assert.deepEqual(rows.slice(0, 3), [['Entgelt (Summe netto)', 230000], ['Umsatzsteuer 19 % auf 2.300,00 €', 43700], ['Rechnungsbetrag brutto', 273700]])
+  // Die Spalte netto der Zeilen ergibt genau das Entgelt der Zusammenfassung.
+  assert.equal(invoiceLines(st).reduce((a, l) => a + l.netCents, 0), 230000)
+  assert.ok(!rows.some(([l]) => l.startsWith('darin Umsatzsteuer')), 'die Vorsteuer heißt nie „darin Umsatzsteuer“')
+})
+
+test('Durchsicht M1: „enthalten“ (C6): keine Spalten, Summe Ihrer Kosten brutto, darin Umsatzsteuer, Entgelt netto', () => {
+  const { st, rows } = summaryOf({ vat: optedStep('2020-01', { onTop: 'no', amountsBasis: 'gross' }) })
+  assert.equal(invoiceColumns(st), false)
+  assert.deepEqual(rows.slice(0, 3), [['Summe Ihrer Kosten (brutto)', 250400], ['darin Umsatzsteuer 19 %', 39980], ['Entgelt netto', 210420]])
+  assert.deepEqual(rows.slice(3, 6), [['Vorauszahlungen netto', 201684], ['Umsatzsteuer in den Vorauszahlungen', 38316], ['Vorauszahlungen brutto', 240000]])
+  // Kein zweiter Nettowert: 2.300,00 (Kosten ohne Vorsteuer) steht nirgends.
+  assert.ok(!rows.some(([, c]) => c === 230000))
+})
+
+test('Durchsicht M2, S1: G1 (Option ab Juli): Teile mit eigenem Wort, steuerfreier Teil hergeleitet, Spalten entfallen', () => {
+  const { st, rows } = summaryOf({ vat: optedStep('2025-07') })
+  assert.equal(invoiceColumns(st), false, 'die Spalte netto passte nicht zur Zusammenfassung (E24)')
+  assert.deepEqual(rows, [
+    ['Ihre Kosten (brutto)', 250400],
+    ['davon steuerfrei nach § 4 Nr. 12 UStG', 125200],
+    ['davon steuerpflichtig', 125200],
+    ['abzüglich Vorsteuer aus den Rechnungen, anteilig', 10200],
+    ['Entgelt (Summe netto)', 115000],
+    ['Umsatzsteuer 19 % auf 1.150,00 €', 21850],
+    ['Rechnungsbetrag brutto', 262050],
+    ['Vorauszahlungen netto', 240000],
+    ['Umsatzsteuer auf die Vorauszahlungen', 22800],
+    ['Vorauszahlungen brutto', 262800],
+    ['Nachzahlung netto', 200],
+    ['Erstattung Umsatzsteuer', 950],
+    ['Guthaben', 750],
+  ])
+  assert.deepEqual(invoiceNotes(st).map(plain), ['Der Rechnungsbetrag ist der steuerfreie Teil zuzüglich Entgelt und Umsatzsteuer.'])
+})
+
+test('Durchsicht M2: Platzhalter des Briefs bei G1 tragen je ihr Wort, bei gleichem Vorzeichen nur den Betrag', () => {
+  const g1 = vatLetters({ vat: optedStep('2025-07') }).letters['t-laden'] ?? assert.fail('kein Anschreiben')
+  assert.equal(plain(g1.values.ErgebnisNetto), 'Nachzahlung 2,00 €')
+  assert.equal(plain(g1.values.ErgebnisUmsatzsteuer), 'Erstattung 9,50 €')
+  const c1 = vatLetters().letters['t-laden'] ?? assert.fail('kein Anschreiben')
+  assert.equal(plain(c1.values.ErgebnisNetto), '100,00 €')
+})
+
+test('Durchsicht S2: „Umsatzsteuer im Guthaben“, „in der Nachzahlung“, „im Ergebnis“', () => {
+  const wordsOf = (o: OptionVariant) => summaryOf(o).rows.map(([l]) => l).filter((l) => l.startsWith('Umsatzsteuer i'))
+  assert.deepEqual(wordsOf({}), ['Umsatzsteuer im Guthaben'])
+  assert.deepEqual(wordsOf({ vat: optedStep('2020-01', { onTop: 'no', amountsBasis: 'gross' }) }), ['Umsatzsteuer in den Vorauszahlungen', 'Umsatzsteuer in der Nachzahlung'])
+  // Alle Vorzeichen des Ergebnisses an einem Stand mit nachgestelltem Saldo: gleiches Vorzeichen „im/in der“, ausgeglichen
+  // „im Ergebnis“, verschiedenes je ein eigenes Wort.
+  const st = stOf(vatLetters().s, 't-laden')
+  const c = st.charge ?? assert.fail('kein charge')
+  const tail = (net: number, vat: number) => invoiceSummary({ ...st, charge: { ...c, balance: { grossCents: net + vat, netCents: net, vatCents: vat } } }).slice(-3).map((r) => [plain(r.label), r.cents])
+  assert.deepEqual(tail(10000, 1900), [['Guthaben netto', 10000], ['Umsatzsteuer im Guthaben', 1900], ['Guthaben brutto', 11900]])
+  assert.deepEqual(tail(-10000, -1900), [['Nachzahlung netto', 10000], ['Umsatzsteuer in der Nachzahlung', 1900], ['Nachzahlung brutto', 11900]])
+  assert.deepEqual(tail(0, 0), [['Ergebnis netto', 0], ['Umsatzsteuer im Ergebnis', 0], ['Ergebnis brutto', 0]])
+  assert.deepEqual(tail(-200, 950), [['Nachzahlung netto', 200], ['Erstattung Umsatzsteuer', 950], ['Guthaben', 750]])
+  assert.deepEqual(tail(200, -950), [['Guthaben netto', 200], ['Nachzahlung Umsatzsteuer', 950], ['Nachzahlung', 750]])
+  assert.deepEqual(tail(-950, 950), [['Nachzahlung netto', 950], ['Erstattung Umsatzsteuer', 950], ['Ergebnis', 0]])
+})
+
+test('Durchsicht M3: Dezember offen (C1): letzte Zeile wie im Brief, Zahlbetrag eigens, Satz zum offenen Betrag', () => {
+  const { s, letters } = vatLetters({ unpaid: ['2025-12'] })
+  const st = stOf(s, 't-laden')
+  const rows = invoiceSummary(st).map((r) => [plain(r.label), r.cents, r.strong === true] as const)
+  assert.deepEqual(rows.slice(3), [
+    ['gezahlte Vorauszahlungen netto', 220000, false],
+    ['Umsatzsteuer auf die gezahlten Vorauszahlungen', 41800, false],
+    ['gezahlte Vorauszahlungen brutto', 261800, false],
+    ['Rechnungsbetrag abzüglich gezahlter Vorauszahlungen', 11900, false],
+    ['Vorauszahlungen, noch nicht gezahlt (im Mietkonto offen)', 23800, false],
+    ['Guthaben', 11900, true],
+  ])
+  const l = letters['t-laden'] ?? assert.fail('kein Anschreiben')
+  assert.equal(st.balanceCents > 0, true, 'der Brief nennt ein Guthaben')
+  assert.equal(plain(l.values.Betrag), '119,00 €')
+  assert.deepEqual(invoiceNotes(st).map(plain), ['Abgesetzt sind nur gezahlte Vorauszahlungen (§ 14 Abs. 5 Satz 2 UStG); 238,00 € bleiben im Mietkonto offen. Das Ergebnis rechnet mit den vereinbarten Vorauszahlungen.'])
+  assert.ok(!rows.some(([lab]) => lab === 'Nachzahlung'), 'kein Widerspruch zum Brief')
+})
+
+test('Durchsicht M4: offen „Entwurf, keine Rechnung“, abgeschlossen ohne Nummer „Keine Rechnung … (Rechnungsnummer fehlt)“, mit Nummer nichts', () => {
+  const st = stOf(vatLetters().s, 't-laden')
+  assert.equal(invoiceMark(st, false), 'Entwurf, keine Rechnung')
+  assert.equal(invoiceMark(st, true), 'Keine Rechnung im Sinne des § 14 UStG (Rechnungsnummer fehlt)')
+  assert.equal(INVOICE_NO_NUMBER_MARK, 'Keine Rechnung im Sinne des § 14 UStG (Rechnungsnummer fehlt)')
+  const issued = { ...st, invoice: { number: 'LW-2025-B-0001', kind: 'B' as const, issuedAt: '2026-03-01', corrects: null, eInvoiceFile: null } }
+  assert.equal(invoiceMark(issued, true), null)
+  assert.equal(invoiceMark(stOf(vatLetters().s, 't-w1'), true), null)
+})
+
+test('Durchsicht K1: Kopfzeile „USt-IdNr.“ für eine USt-IdNr., sonst „Steuernummer“', () => {
+  assert.equal(vatIdentLabel('DE123456789'), 'USt-IdNr.')
+  assert.equal(vatIdentLabel('de 123456789'), 'USt-IdNr.')
+  assert.equal(vatIdentLabel('12/345/67890'), 'Steuernummer')
+  const l = vatLetters({}, true, null)
+  assert.equal(l.letters['t-laden']?.values.SteuernummerVermieter, '')
+})
+
+test('Durchsicht K4: Platzhalter der Umsatzsteuer im Vorlagen-Editor nur mit Steuerstaffel bzw. Status', async () => {
+  const { fieldsFor, letterVatFieldsFor, installationVatFields } = await import('../../shared/letter.ts')
+  const vatIds = ['Rechnungsnummer', 'SteuernummerVermieter', 'ErgebnisNetto', 'ErgebnisUmsatzsteuer']
+  const ids = (vat: boolean) => fieldsFor('backPayment', vat).map((f) => f.id)
+  assert.deepEqual(ids(false).filter((id) => vatIds.includes(id)), [])
+  assert.deepEqual(ids(true).filter((id) => vatIds.includes(id)), vatIds)
+  assert.equal(letterVatFieldsFor([{ vat: [] }, {}]), false)
+  assert.equal(letterVatFieldsFor([{ vat: optedStep('2025-07', { treatment: 'exempt' }) }]), false)
+  assert.equal(letterVatFieldsFor([{}, { vat: optedStep('2025-07') }]), true)
+  assert.equal(installationVatFields({}, [{}]), false)
+  assert.equal(installationVatFields({ vatStatus: [{ from: '2025-01-01', status: 'none' }] }, []), false)
+  assert.equal(installationVatFields({}, [{ vatStatus: [{ from: '2025-01-01', status: 'regular' }] }]), true)
 })

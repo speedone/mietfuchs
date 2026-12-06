@@ -18,6 +18,7 @@ import { IBAN_LABELS } from '../../../shared/iban.ts'
 import Card from '../components/Card'
 import Field from '../components/Field'
 import LetterTemplateCard from '../components/LetterTemplateCard'
+import { installationVatFields } from '../../../shared/letter.ts'
 import LetterDesignCard from '../components/LetterDesignCard'
 import NetworkCard from '../components/NetworkCard'
 import AccessCard from '../components/AccessCard'
@@ -296,7 +297,7 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
         </div>
       </Card>
 
-      <LetterTemplateCard reload={reload} />
+      <LetterTemplateCard reload={reload} vatFields={installationVatFields(settings, properties)} />
       <LetterDesignCard />
 
       {/* Umsatzsteuer (#316): erst mit gespeichertem Status oder Nummer */}
