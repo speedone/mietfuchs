@@ -629,7 +629,8 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Geld S1-5, M1): brutto 209,00 in eine netto geführte Staffel ergäbe ein Soll von 248,71. **Im Rückfall** (Monat nur
     durch Status fehlt, Kleinunternehmer, keine Gewerbeeinheit oder Antwort „Nein“ steuerfrei) sperrt sie bei netto
     geführter Staffel in jeder Art (Geldprüfung S1-6a, S4): brutto übernommen gälten nach dem Beheben 248,71, netto fehlte
-    bis dahin die Steuer; der Vorschlag darf dort brutto sein. Das Ende der Option (Stufe `exempt`, netto geerbt) ist kein
+    bis dahin die Steuer; der Vorschlag darf dort brutto sein. Ebenso ein Stellplatz beim Kleinunternehmer (zulässig, kein
+    Rückfall, steuerfrei nur durch den Status; `exemptOnlyByStatus` in shared/vat.ts). Das Ende der Option (Stufe `exempt`, netto geerbt) ist kein
     Rückfall, brutto angekündigt wird übernommen.
     Umgerechnet wird nicht, der Vermieter trägt die Stufe selbst ein. Noch nicht: Heizvorauszahlung nach Weg d (S1-6d).
   - **Druck und Leser** (S1-6b, Spezifikation Abschnitt 4 „Was wo steht“): Bei `basis 'net'` stehen `{VorauszahlungNeu}`

@@ -11,7 +11,7 @@ import { rateAtMonth } from '../../shared/monthRate.ts'
 import { addMonths, monthName } from '../../shared/monthlyInfo.ts'
 import { adjustFromFor, endsBefore, isMonthKey } from '../../shared/letter.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
-import { chargedBasis } from '../../shared/vat.ts'
+import { chargedBasis, exemptOnlyByStatus } from '../../shared/vat.ts'
 import { amountsBasisAt } from '../../shared/vatConvert.ts'
 import { compareText } from './apportion.ts'
 import { openFrozen } from './frozenStand.ts'
@@ -124,9 +124,11 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
     // sperrt die Übernahme in jeder Art. Brutto übernommen käme die Steuer nach dem Beheben des Rückfalls ein zweites Mal
     // hinzu (209,00 + 19 % = 248,71), netto fehlte sie bis dahin. Der Vorschlag der Abrechnung darf dort brutto sein. Das
     // Ende der Option (Stufe steuerfrei, die netto geerbt hat) ist kein Rückfall und folgt der Regel darunter.
+    // Kann-Befund S1-6a: ebenso ein Stellplatz beim Kleinunternehmer (zulässig, kein Rückfall, steuerfrei nur durch den
+    // Status; `exemptOnlyByStatus`).
     if ((t.vat?.length ?? 0) > 0) {
       const month = i.vatAt(t.id, from)
-      if (month !== null && !month.taxable && month.fallback !== null && amountsBasisAt(t.vat, from) === 'net') {
+      if (month !== null && exemptOnlyByStatus(month) && amountsBasisAt(t.vat, from) === 'net') {
         return blocked(`Für ${monthName(from)} fällt laut Ihren Angaben keine Umsatzsteuer an, die Staffel führt die Beträge aber netto. Klären Sie zuerst die Angaben zur Umsatzsteuer oder tragen Sie die Stufe bitte selbst in den Stammdaten ein.`)
       }
       const letterBasis = l.basis ?? 'gross'
