@@ -264,7 +264,11 @@ test('#762: nach dem Versand: Übernahme der Vorauszahlung (mit Sprung zur Karte
 test('#762: zu viel gebucht und nicht zugeordnet sind eigene Sätze und nie „alle gebucht“', () => {
   const over = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ openCents: -2000 }), claim({ tenancyId: 't2', tenantName: 'Lea', dueCents: -12166, openCents: 1000 })] })
   expect(over[0]?.level).toBe('gelb')
-  expect(over[0]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toBe('Anna Becker (Abrechnung 2025): 20,00 € mehr gebucht, als die Nachzahlung beträgt; Lea (Abrechnung 2025): 10,00 € mehr ausgezahlt, als das Guthaben beträgt. Prüfen Sie die Zahlungen im Mietkonto.')
+  // Durchsicht B1: Eine zugeordnete Zahlung zählt ganz, auch wenn das Ergebnis nach dem Wiederöffnen kleiner ist; der Satz
+  // sagt, was zu tun ist (erstatten, zurückfordern), und nennt Ergebnis 0 nicht Guthaben.
+  expect(over[0]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toBe('Anna Becker (Abrechnung 2025): 20,00 € mehr gezahlt, als die Nachzahlung beträgt, zu erstatten; Lea (Abrechnung 2025): 10,00 € mehr ausgezahlt, als das Guthaben beträgt, zurückzufordern. Erfassen Sie den Ausgleich im Mietkonto als Zahlung der Art „Abrechnung“ oder prüfen Sie die Zahlungen dort.')
+  const zero = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ dueCents: 0, openCents: 11900 })] })
+  expect(zero[0]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toMatch(/^Anna Becker \(Abrechnung 2025\): 119,00 € ausgezahlt, obwohl die Abrechnung jetzt ausgeglichen ist, zurückzufordern\./)
   const loose = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ openCents: 0, unassignedCents: 3000 })] })
   expect(loose[0]?.level).toBe('gelb')
   expect(loose[0]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toBe('Anna Becker: Zahlungen „Abrechnung“ über 30,00 € gehören zu keiner abgeschlossenen Abrechnung.')

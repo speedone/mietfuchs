@@ -10,7 +10,7 @@ import { CalendarYearSelect } from '../components/PeriodSelect'
 import { useOptionalProperty, useProperty, withProperty } from '../property'
 import { bookingDate, carriedText, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText } from '../ledgerView'
 import { holidaysCheckedOn } from '../../../shared/holidaysChecked.ts'
-import { DESIGNATED_MONTH_HINT, SETTLEMENT_DESIGNATION_HINT, settlementDesignationOptions, STALE_DESIGNATION_TEXT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
+import { DESIGNATED_MONTH_HINT, designationDirectionQuestion, SETTLEMENT_DESIGNATION_HINT, settlementDesignationOptions, STALE_DESIGNATION_TEXT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
 import { keepDraft, useDraft } from '../useDraft'
 import DraftActions from '../components/DraftActions'
 import MonthField from '../components/MonthField'
@@ -129,6 +129,15 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // Was gespeichert wird, nimmt Jahr und Ziele aus den GELADENEN Daten: Passt das gewählte Jahr nicht zum gezeigten Mietkonto, ist nichts zu buchen
   const fits = ledger !== null && ledger.year === year && isFresh(loadState)
 
+  // Durchsicht B2: Rückfrage, wenn eine Zahlung einer Abrechnung zugeordnet wird, deren offener Rest in die andere Richtung
+  // geht (paymentForm.ts, `designationDirectionQuestion`). `true`: speichern.
+  async function designationConfirmed(p: { id?: string; tenancyId: string; designatedSettlement?: string | null; amountCents: number }): Promise<boolean> {
+    if (!p.designatedSettlement) return true
+    const claim = claims?.claims.find((c) => c.tenancyId === p.tenancyId && c.designation === p.designatedSettlement)
+    const question = designationDirectionQuestion(claim, { ...(p.id !== undefined ? { id: p.id } : {}), amountCents: p.amountCents })
+    return question === null || confirm(question)
+  }
+
   async function savePayment() {
     if (!form) return
     const built = paymentBody(form)
@@ -145,6 +154,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       })
       if (!ok) return
     }
+    // Durchsicht B2: Eine zugeordnete Zahlung zählt ganz bei ihrem Posten; gegen dessen offenen Rest fragt es vorher.
+    if (!(await designationConfirmed(built.body))) return
     // Lehnt der Server ab (#146), bleibt der Dialog offen und zeigt seinen Satz.
     try {
       await api(withProperty('/api/payments', propertyId), {
@@ -184,6 +195,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       })
       if (!ok) return
     }
+    if (built.body.designatedSettlement && !(await designationConfirmed({ id: edit.payment.id, tenancyId: edit.payment.tenancyId, designatedSettlement: built.body.designatedSettlement, amountCents: built.body.amountCents ?? edit.payment.amountCents }))) return
     if (built.body.kind !== undefined) {
       const ok = await confirm({ ...kindChangeQuestion({ date: now.date, amountCents: built.body.amountCents ?? edit.payment.amountCents }, built.body.kind, fmtDate(now.date)), confirmLabel: 'Art umstellen' })
       if (!ok) return
@@ -602,7 +614,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 })}
               </tbody>
             </Table>
-            {loose.map((u) => <NoticeBox key={`${u.paymentId}-${u.cents}`} level="hint" action={unassignedText(u, claims?.claims ?? [])} />)}
+            {loose.map((u) => <NoticeBox key={`${u.paymentId}-${u.cents}`} level="hint" action={unassignedText(u)} />)}
             {offsetHints(shown).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
           </Card>
         )

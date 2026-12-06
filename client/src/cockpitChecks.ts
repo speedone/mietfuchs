@@ -237,7 +237,8 @@ export type OpenClaim = {
   label: string
   // Ergebnis laut Abschluss: positiv schuldet der Mieter (Nachzahlung), negativ ist ein Guthaben auszuzahlen
   dueCents: number
-  // Was davon nach den gebuchten Zahlungen „Abrechnung“ offen ist, im selben Vorzeichen; ein anderes Vorzeichen heißt zu viel,
+  // Was davon nach den gebuchten Zahlungen „Abrechnung“ offen ist, im selben Vorzeichen; ein anderes Vorzeichen heißt zu viel
+  // (etwa eine zugeordnete Zahlung nach dem Wiederöffnen mit kleinerem Ergebnis: zu erstatten bzw. zurückzufordern),
   // außer mit nachgezahlten Vorauszahlungen (#790): Dann schuldet der Vermieter den Rest
   openCents: number
   // #790: gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet (`SettlementClaim.laterPrepaymentCents`)
@@ -281,8 +282,8 @@ export function afterCloseChecks(i: {
 function claimsCheck(claims: readonly OpenClaim[]): AfterCloseCheck | null {
   if (claims.length === 0) return null
   const who = (c: OpenClaim) => `${c.tenantName} (${c.label})`
-  // Mit nachgezahlten Vorauszahlungen (#790) darf der Rest das Vorzeichen wechseln; der Server rechnet nie mehr an, als der
-  // Posten in seiner Richtung trägt, „zu viel“ gibt es dann nicht.
+  // Mit nachgezahlten Vorauszahlungen (#790) darf der Rest das Vorzeichen wechseln, ohne dass etwas zu viel ist; sonst heißt
+  // ein Wechsel, dass eine zugeordnete Zahlung mehr deckt, als das Ergebnis heute beträgt.
   const flips = (c: OpenClaim) => (c.laterCents ?? 0) > 0
   const offsetOf = (c: OpenClaim) => (c.openCents < 0 ? c.offsetCents ?? 0 : 0)
   // Offen ist, was noch zu zahlen bzw. auszuzahlen ist; was sich mit dem Rückstand ausgleicht, steht für sich (S3).
@@ -300,7 +301,15 @@ function claimsCheck(claims: readonly OpenClaim[]): AfterCloseCheck | null {
     parts.push(`${offset.map((c) => `${who(c)}: ${owedText(c)} ${fmtEuro(offsetOf(c))}`).join('; ')} gleichen sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.`)
   }
   if (over.length > 0) {
-    parts.push(`${over.map((c) => `${who(c)}: ${fmtEuro(Math.abs(c.openCents))} mehr ${c.dueCents > 0 ? 'gebucht, als die Nachzahlung beträgt' : 'ausgezahlt, als das Guthaben beträgt'}`).join('; ')}. Prüfen Sie die Zahlungen im Mietkonto.`)
+    // Eine zugeordnete Zahlung zählt ganz bei ihrem Posten, auch wenn das Ergebnis nach dem Wiederöffnen kleiner oder 0 ist
+    // (settlementClaims.ts, Regel 2): Der Rest ist dann zu erstatten bzw. zurückzufordern.
+    const overText = (c: OpenClaim) => {
+      const cents = fmtEuro(Math.abs(c.openCents))
+      const todo = c.openCents < 0 ? 'zu erstatten' : 'zurückzufordern'
+      if (c.dueCents === 0) return `${cents} ${c.openCents < 0 ? 'gezahlt' : 'ausgezahlt'}, obwohl die Abrechnung jetzt ausgeglichen ist, ${todo}`
+      return `${cents} mehr ${c.dueCents > 0 ? 'gezahlt, als die Nachzahlung beträgt' : 'ausgezahlt, als das Guthaben beträgt'}, ${todo}`
+    }
+    parts.push(`${over.map((c) => `${who(c)}: ${overText(c)}`).join('; ')}. Erfassen Sie den Ausgleich im Mietkonto als Zahlung der Art „Abrechnung“ oder prüfen Sie die Zahlungen dort.`)
   }
   if (unassigned.length > 0) {
     parts.push(`${unassigned.map((c) => `${c.tenantName}: Zahlungen „Abrechnung“ über ${fmtEuro(c.unassignedCents)}`).join('; ')} gehören zu keiner abgeschlossenen Abrechnung.`)

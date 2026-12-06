@@ -163,3 +163,23 @@ test('#790 achte Durchsicht: Ausgleich ist Anzeige, kein Knopf zum Verrechnen un
   expect(within(table).queryByRole('button', { name: /Zahlung erfassen/ })).toBeNull()
   expect(plain(table.textContent)).toContain('gleicht Rückstand aus')
 })
+
+// Durchsicht des Zweigs, B2: Eine zugeordnete Zahlung zählt ganz. Eine Auszahlung, der Abrechnung mit offener Nachzahlung
+// zugeordnet, fragt vorher; abgebrochen wird nichts gesendet, bestätigt wird gespeichert.
+test('B2: Auszahlung gegen die offene Nachzahlung fragt vor dem Speichern', async () => {
+  shell()
+  const table = await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
+  fireEvent.click(within(table).getByRole('button', { name: /Zahlung erfassen/ }))
+  const amount = await screen.findByLabelText(/Betrag/)
+  fireEvent.change(amount, { target: { value: '-50,00' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  const dialog = (await screen.findByText(/schuldet Jonas Hartmann Ihnen noch 200,00/)).closest('.dialog')
+  if (!(dialog instanceof HTMLElement)) return expect.fail('keine Rückfrage')
+  expect(plain(dialog.textContent)).toContain('Zahlung dieser Abrechnung zuordnen?')
+  fireEvent.click(within(dialog).getByRole('button', { name: /^Abbrechen$/i }))
+  await waitFor(() => expect(screen.queryByText(/schuldet Jonas Hartmann Ihnen noch 200,00/)).toBeNull())
+  expect(sent).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Trotzdem zuordnen' }))
+  await waitFor(() => expect(sent.find((x) => x.method === 'POST')?.body).toMatchObject({ amountCents: -5000, designatedSettlement: `objekt:objekt-1|${YEAR - 1}-01` }))
+})

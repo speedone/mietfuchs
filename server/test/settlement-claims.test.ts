@@ -179,10 +179,12 @@ test('#763 M1: eine für 2025 bestimmte Zahlung tilgt 2025, nicht die ältere 20
   assert.deepEqual(settlementLedgerOf([y2024, y2025], [pay('p', '2026-03-10', 5000)]).open.map((o) => o.openCents), [5000, 5000])
 })
 
-test('#763 M1: Überschuss einer bestimmten Zahlung geht nicht still an einen anderen Posten; unbekannte Bestimmung gilt als unbestimmt', () => {
+test('#763 M1: Überschuss einer bestimmten Zahlung geht nicht still an einen anderen Posten, er ist beim eigenen zu erstatten; unbekannte Bestimmung gilt als unbestimmt', () => {
+  // Durchsicht des Zweigs, B1: Eine zugeordnete Zahlung zählt immer ganz bei ihrem Posten; zu viel Gezahltes ist dort zu
+  // erstatten (Rest mit anderem Vorzeichen), statt als nicht zugeordnet zu verschwinden.
   const over = settlementLedgerOf([y2024, y2025], [designated('p', '2026-03-10', 8000, 'objekt:h|2025-01')])
-  assert.deepEqual(over.open.map((o) => o.openCents), [10000, 0])
-  assert.deepEqual(over.unassigned.map((u) => [u.paymentId, u.cents, u.designatedSettlement]), [['p', 3000, 'objekt:h|2025-01']])
+  assert.deepEqual(over.open.map((o) => o.openCents), [10000, -3000])
+  assert.deepEqual(over.unassigned, [])
   const stale = settlementLedgerOf([y2024, y2025], [designated('p', '2026-03-10', 5000, 'objekt:h|2023-01')])
   assert.deepEqual(stale.open.map((o) => o.openCents), [5000, 5000])
   assert.deepEqual(stale.stale, [{ paymentId: 'p', designatedSettlement: 'objekt:h|2023-01' }])
@@ -217,6 +219,60 @@ test('Wiedereröffnet: eine zugeordnete Zahlung gegen die Richtung ihres Ergebni
   // 50 € schuldet er zusätzlich zur Nachzahlung (offen 350 €).
   const later = settlementLedgerOf([balance({ dueCents: 30000, laterPrepaymentCents: 10000 })], [designated('a', '2026-04-01', -15000, 'objekt:h|2025-01')])
   assert.deepEqual([later.open.map((o) => [o.openCents, o.payments.map((x) => x.cents)]), later.unassigned], [[[35000, [-15000]]], []])
+})
+
+// Durchsicht des Zweigs, B1: Verkleinert sich das Ergebnis nach dem Wiederöffnen in derselben Richtung, bleibt die
+// zugeordnete Zahlung ganz beim Posten. Zu viel ausgezahltes Guthaben ist zurückzufordern, zu viel gezahlte Nachzahlung zu
+// erstatten; nichts steht als nicht zugeordnet da.
+test('B1: verkleinertes Guthaben und verkleinerte Nachzahlung: die zugeordnete Zahlung zählt ganz, der Rest wechselt das Vorzeichen', () => {
+  const credit = settlementLedgerOf([balance({ dueCents: -5000 })], [designated('a', '2026-04-01', -11900, 'objekt:h|2025-01')])
+  assert.deepEqual([credit.open.map((o) => [o.openCents, o.payments.map((x) => x.cents)]), credit.unassigned], [[[6900, [-11900]]], []])
+  const back = settlementLedgerOf([balance({ dueCents: 10000 })], [designated('a', '2026-04-01', 30000, 'objekt:h|2025-01')])
+  assert.deepEqual([back.open.map((o) => [o.openCents, o.payments.map((x) => x.cents)]), back.unassigned], [[[-20000, [30000]]], []])
+  // Danach gleicht eine Zahlung ohne Zuordnung den Rest aus, in seiner Richtung: der Mieter zahlt 69 € zurück.
+  const repaid = settlementLedgerOf([balance({ dueCents: -5000 })], [designated('a', '2026-04-01', -11900, 'objekt:h|2025-01'), pay('b', '2026-05-01', 6900)])
+  assert.deepEqual([repaid.open.map((o) => o.openCents), repaid.unassigned], [[0], []])
+  // Ohne Zuordnung wie bisher: nur bis zur Höhe des Guthabens, der Rest nicht zugeordnet.
+  const plain = settlementLedgerOf([balance({ dueCents: -5000 })], [pay('a', '2026-04-01', -11900)])
+  assert.deepEqual([plain.open.map((o) => o.openCents), plain.unassigned.map((u) => u.cents)], [[0], [-6900]])
+})
+
+test('B1: mehrere Posten, Zahlungen ohne Zuordnung nach § 366 Abs. 2 BGB unverändert neben einer zugeordneten', () => {
+  // 2024 Nachzahlung 100 €, 2025 Guthaben 50 € (vorher 119 € ausgezahlt und 2025 zugeordnet): 2025 sind 69 € zurückzufordern.
+  // Eine Zahlung des Mieters ohne Zuordnung über 120 € tilgt zuerst 2024 (100 €); die übrigen 20 € gehen an 2025, wo der
+  // Mieter 69 € schuldet (seine Richtung). Offen bleiben dort 49 €.
+  const l = settlementLedgerOf([y2024, balance({ dueCents: -5000 })], [designated('a', '2026-04-01', -11900, 'objekt:h|2025-01'), pay('b', '2026-05-01', 12000)])
+  assert.deepEqual(l.open.map((o) => [o.label, o.openCents]), [['Abrechnung 2024', 0], ['Abrechnung 2025', 4900]])
+  assert.deepEqual(l.unassigned, [])
+})
+
+test('B4: Ergebnis 0 nach Wiederöffnen: der Posten bleibt, solange eine zugeordnete Zahlung auf ihn zeigt', () => {
+  const house: Pick<Property, 'id' | 'periodRules'> = { id: 'h', periodRules: { startMonth: 1, changes: [] } }
+  const input = {
+    properties: [house], heatingPlants: [], closedHeating: [],
+    closed: [{ propertyId: 'h', period: periodKey('2025-01'), closedAt: '2026-05-02T08:00:00.000Z', sentAt: null, settlement: { statements: [{ tenancyId: 't1', balanceCents: 0 }] } }],
+  }
+  assert.deepEqual(closedBalancesOf(input).map((b) => b.key), [], 'ohne Zahlung kein Posten')
+  const kept = closedBalancesOf({ ...input, designated: new Set(['objekt:h|2025-01|t1']) })
+  assert.deepEqual(kept.map((b) => [b.key, b.dueCents]), [['objekt:h|2025-01|t1', 0]])
+  const l = settlementLedgerOf(kept, [designated('a', '2026-04-01', -11900, 'objekt:h|2025-01')])
+  assert.deepEqual([l.open.map((o) => o.openCents), l.unassigned, l.stale], [[11900], [], []])
+})
+
+test('B1: Weg d (Schlüssel anlage:) mit Umkehr: die zugeordnete Auszahlung zählt bei der Heizkostenabrechnung', () => {
+  const house: Pick<Property, 'id' | 'periodRules'> = { id: 'h', periodRules: { startMonth: 1, changes: [] } }
+  const view = settlementClaimsView({
+    properties: [house],
+    heatingPlants: [{ id: 'p', propertyId: 'h', periodStartMonth: 10, periodChanges: [], separateSpans: [{ from: '2024-01', until: null }] }],
+    closedSettlements: [],
+    // wieder geöffnet und neu abgeschlossen: vorher Guthaben 45 € (ausgezahlt), jetzt Nachzahlung 30 €
+    closedHeatingSettlements: [{ plantId: 'p', period: periodKey('2024-10'), closedAt: '2025-12-03T10:00:00.000Z', sentAt: null, settlement: { statements: [{ tenancyId: 't1', balanceCents: -3000, scope: 'heating' }] } }],
+    payments: [designated('a', '2025-11-10', -4500, 'anlage:p|2024-10')],
+    tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Jonas Hartmann', end: null }],
+    units: [{ id: 'u1', name: 'EG', propertyId: 'h' }],
+  }, 'h')
+  assert.deepEqual(view.claims.map((c) => [c.designation, c.dueCents, c.openCents]), [['anlage:p|2024-10', 3000, 7500]])
+  assert.deepEqual([view.unassigned, view.staleDesignations], [[], []])
 })
 
 // Die Regel vor der Bestimmung (#308): die älteste Abrechnung zuerst, als Orakel für „ohne Bestimmung wie vorher“.
@@ -260,14 +316,17 @@ test(`#763 M1 Invarianten mit Bestimmung (${RUNS} Bestände, Startwert 3661): ge
       const d = p.designatedSettlement
       if (d && !stale.some((s) => s.paymentId === p.id)) {
         for (const x of parts) assert.equal(x.key, `${d}|${p.tenancyId}`, `Lauf ${run}: ${p.id} nur beim bestimmten Posten`)
-        // Gegen die Richtung des Ergebnisses (wiedereröffnet und umgekehrt): ganz beim Posten, nichts nicht zugeordnet.
-        const own = balances.find((b) => b.key === `${d}|${p.tenancyId}`)
-        if (own && Math.sign(p.amountCents) === -Math.sign(own.dueCents)) assert.equal(rest, 0, `Lauf ${run}: ${p.id} gegen das Ergebnis ganz beim Posten`)
+        // B1: Eine zugeordnete Zahlung zählt immer ganz bei ihrem Posten, in jeder Richtung; nichts nicht zugeordnet.
+        assert.equal(rest, 0, `Lauf ${run}: ${p.id} ganz beim Posten`)
       }
     }
     for (const o of open) {
       assert.equal(o.openCents, o.dueCents - o.payments.reduce((a, x) => a + x.cents, 0), `Lauf ${run}: offen = Ergebnis − Zahlungen`)
-      assert.ok(o.openCents === 0 || Math.sign(o.openCents) === Math.sign(o.dueCents), `Lauf ${run}: nie falsch herum`)
+    }
+    // Nicht zugeordnet ist nur der Überschuss von Zahlungen ohne (gültige) Zuordnung.
+    for (const u of unassigned) {
+      const p = designatedPayments.find((x) => x.id === u.paymentId)
+      assert.ok(!p?.designatedSettlement || stale.some((x) => x.paymentId === u.paymentId), `Lauf ${run}: ${u.paymentId} zugeordnet und doch nicht zugeordnet`)
     }
     // Das Geld bleibt dasselbe: angerechnet plus nicht zugeordnet ist die Summe der Zahlungen, mit und ohne Bestimmung.
     const total = (l: ReturnType<typeof settlementLedgerOf>) => l.open.reduce((a, o) => a + o.dueCents - o.openCents, 0) + l.unassigned.reduce((a, u) => a + u.cents, 0)
@@ -298,6 +357,7 @@ test('#790 M1: Nachzahlung voll gezahlt und die Vorauszahlung nachgezahlt: der V
   assert.deepEqual([zero.open.map((o) => o.openCents), zero.unassigned], [[0], []])
 })
 
+// Ohne Zuordnung (world() bestimmt nichts); mit Zuordnung darf der Rest das Vorzeichen wechseln (B1).
 test(`#790 M1 Invarianten (${RUNS} Bestände, Startwert 790): offen = Ergebnis − nachgezahlt − Zahlungen, jede Zahlung genau einmal, nie über das Geschuldete`, () => {
   const r = random(790)
   for (let run = 0; run < RUNS; run++) {
@@ -323,7 +383,7 @@ test(`#790 M1 Invarianten (${RUNS} Bestände, Startwert 790): offen = Ergebnis �
       const sum = Math.abs(o.payments.filter((x) => Math.sign(x.cents) === sign).reduce((a, x) => a + x.cents, 0))
       return sign > 0 ? Math.max(0, o.dueCents) - sum : Math.max(0, -o.dueCents) + (o.laterPrepaymentCents ?? 0) - sum
     }
-    for (const u of unassigned.filter((x) => x.designatedSettlement === undefined)) {
+    for (const u of unassigned) {
       for (const o of open.filter((x) => x.tenancyId === u.tenancyId && x.periodTo < u.date)) {
         assert.equal(side(o, Math.sign(u.cents)), 0, `Lauf ${run}: ${u.paymentId} übrig, obwohl ${o.key} noch Platz hat`)
       }

@@ -147,6 +147,31 @@ test('Wiedereröffnet: ohne Zuordnung bleibt eine Zahlung gegen die Richtung des
   assert.deepEqual(after.unassigned.map((u) => [u.paymentId, u.cents]), [[paid.id, -11900]])
 }))
 
+// Durchsicht des Zweigs, B1: Das Ergebnis verkleinert sich in derselben Richtung. Die zugeordnete Zahlung zählt ganz; zu
+// viel Ausgezahltes ist zurückzufordern, zu viel Gezahltes zu erstatten, nichts ist nicht zugeordnet.
+test('B1: Guthaben 119 € ausgezahlt (zugeordnet), neu Guthaben 50 €: 69 € zurückzufordern', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const { a, paid, after } = await turnAround(s, 168100, 6900, true, -11900)
+  const c = after.claims[0] ?? assert.fail('Posten fehlt')
+  assert.deepEqual([c.dueCents, c.openCents, c.payments.map((p) => [p.paymentId, p.cents])], [-5000, 6900, [[paid.id, -11900]]])
+  assert.deepEqual(after.unassigned, [])
+  const overview = await s.api<SettlementOverview>('/api/settlement-overview?scope=property&period=2025')
+  const shown = overview.parts[0]?.rows.find((r) => r.settled && r.tenancyId === a.id)
+  assert.deepEqual(shown?.settled ? shown.openBalanceCents : null, -6900)
+}))
+
+test('B1: Nachzahlung 300 € gezahlt (zugeordnet), neu Nachzahlung 100 €: 200 € zu erstatten', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const { paid, after } = await turnAround(s, 190000, -20000, true, 30000)
+  const c = after.claims[0] ?? assert.fail('Posten fehlt')
+  assert.deepEqual([c.dueCents, c.openCents, c.payments.map((p) => [p.paymentId, p.cents])], [10000, -20000, [[paid.id, 30000]]])
+  assert.deepEqual(after.unassigned, [])
+}))
+
+test('B4: Ergebnis 0 nach Wiederöffnen: der Posten bleibt mit der zugeordneten Auszahlung, keine veraltete Zuordnung', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const { paid, after } = await turnAround(s, 168100, 11900, true, -11900)
+  assert.deepEqual(after.claims.map((c) => [c.dueCents, c.openCents, c.payments.map((p) => p.paymentId)]), [[0, 11900, [paid.id]]])
+  assert.deepEqual([after.unassigned, after.staleDesignations], [[], []])
+}))
+
 // Nachprüfung (a): Eine Bestimmung für eine Abrechnung, in der das Mietverhältnis kein Ergebnis hat, wäre sofort veraltet.
 test('#763: Für Abrechnung lehnt eine Abrechnung ab, in der das Mietverhältnis kein Ergebnis hat', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
   await tenancy(s, 'EG')

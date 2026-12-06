@@ -31,7 +31,7 @@ function ReminderBody({ view: v }: { view: ReminderView }) {
         <Table aria-label="Nachzahlung und Zahlungen">
           <tbody>
             {v.rows.map((r) => <tr key={r.label}><td>{softBreak(r.label)}</td><td className="num">{fmtEuro(r.cents)}</td></tr>)}
-            <tr><td><strong>Offen</strong></td><td className="num"><strong>{fmtEuro(v.openCents)}</strong></td></tr>
+            <tr><td><strong>{v.openLabel}</strong></td><td className="num"><strong>{fmtEuro(v.openCents)}</strong></td></tr>
           </tbody>
         </Table>
       </div>
@@ -114,11 +114,11 @@ export default function SettlementReminderDrawer({ claim, tenancy, property, lan
     <Drawer open title={`Zahlungserinnerung an ${claim.tenantName}`} width={620} cancelLabel="Schließen" onClose={onClose}
       value={{ payBy }} errors={errors} onSubmit={print}
       actions={<button className="btn" onClick={print}>Drucken</button>}>
-      <p className="m-0">{`${claim.label}: Nachzahlung ${fmtEuro(claim.dueCents)}, offen ${fmtEuro(claim.openCents)}.`}</p>
+      <p className="m-0">{view.summary}</p>
       <Field label="Bitte zahlen bis" required hint="Ein Tag Ihrer Wahl; vorgeschlagen sind zwei Wochen ab heute." {...errors.field('payBy')}>
         <input type="date" value={payBy} onChange={(e) => setPayBy(e.target.value)} />
       </Field>
-      <p className="muted m-0">Die Erinnerung nennt nur Nachzahlung, verbuchte Zahlungen, den offenen Rest und Ihre Bitte um Zahlung. Kosten, Zinsen oder Folgen nennt sie nicht. Sie wird nicht gespeichert.</p>
+      <p className="muted m-0">Die Erinnerung nennt nur das Ergebnis, verbuchte Zahlungen, den offenen Rest und Ihre Bitte um Zahlung. Kosten, Zinsen oder Folgen nennt sie nicht. Sie wird nicht gespeichert.</p>
       {formerAddressText(tenancy, claim.unitName, today) && <NoticeBox level="warning" title="Anschrift nach dem Auszug fehlt" action={formerAddressText(tenancy, claim.unitName, today)} />}
       {landlord.iban.trim() === '' && <NoticeBox level="warning" title="Bankverbindung fehlt" action={REMINDER_IBAN_MISSING} />}
       {linesNote && <p className="muted m-0">{linesNote}</p>}

@@ -18,11 +18,14 @@
 //    mindert nur Beträge ihrer Richtung: Eine Nachzahlung des Mieters kein Guthaben, eine Auszahlung keine Nachzahlung.
 //    Ohne Zuordnung ist das die einzige sichere Lesart (eine Zahlung des Mieters bei einem alten Guthaben ist meist die
 //    Nachzahlung einer anderen Abrechnung oder eine falsch eingeordnete Miete). **Ausnahme: eine Zahlung, die ausdrücklich
-//    dieser Abrechnung zugeordnet ist** (`designatedSettlement`), zählt gegen sie auch gegen die Richtung ihres Ergebnisses:
-//    Wurde die Abrechnung nach der Zahlung wieder geöffnet und kehrte sich das Ergebnis um (Guthaben ausgezahlt, neu eine
-//    Nachzahlung), schuldet der Mieter die neue Nachzahlung und das schon Ausgezahlte (und spiegelbildlich).
-//    Was keiner Abrechnung zuzuordnen ist (eine Abrechnung von vor Mietfuchs, eine wieder geöffnete, ein zu viel
-//    gezahlter Betrag), bleibt als Rest der Zahlung in `unassigned`; er zählt nirgends ein zweites Mal.
+//    dieser Abrechnung zugeordnet ist** (`designatedSettlement`, § 366 Abs. 1 BGB), zählt immer ganz bei ihr, in jeder
+//    Richtung: offen = Ergebnis − Nachgezahltes (Regel 3) − zugeordnete Zahlungen. Wurde die Abrechnung danach wieder
+//    geöffnet und ergab ein kleineres oder umgekehrtes Ergebnis, wechselt der Rest das Vorzeichen (ein zu viel ausgezahltes
+//    Guthaben ist zurückzufordern, eine zu viel gezahlte Nachzahlung zu erstatten). Ein solcher Posten bleibt auch mit
+//    Ergebnis 0 stehen, solange eine zugeordnete Zahlung auf ihn zeigt.
+//    Was keiner Abrechnung zuzuordnen ist (eine Zahlung ohne Zuordnung zu einer Abrechnung von vor Mietfuchs, einer
+//    wieder geöffneten oder über das Offene hinaus), bleibt als Rest der Zahlung in `unassigned`; er zählt nirgends ein
+//    zweites Mal.
 // 3. (#790) Rechnet die Abrechnung weniger Vorauszahlungen an, als laut Mietkonto für ihren Zeitraum gezahlt sind (meist
 //    das damals Gezahlte, und der Rest ging danach ein), steht der Unterschied dem Mieter zu (`laterPrepaymentCents`,
 //    laterPrepayments.ts) und mindert den offenen Rest; `dueCents` bleibt der zugestellte Saldo. Zahlungen des Mieters
@@ -122,6 +125,9 @@ export function closedBalancesOf(input: {
   closedHeating: readonly (ClosedArchive & { plantId: string })[]
   // Regel 3, je Schlüssel des Postens.
   laterPrepayments?: ReadonlyMap<string, number>
+  // Schlüssel der Posten, auf die eine zugeordnete Zahlung zeigt (`designationKeysOf`): Sie bleiben auch mit Ergebnis 0
+  // (Durchsicht des Zweigs, B4: wieder geöffnet und neu ausgeglichen, die Auszahlung von vorher gehört weiter dazu).
+  designated?: ReadonlySet<string>
 }): SourcedBalance[] {
   const out: SourcedBalance[] = []
   const rulesOfProperty = (id: string) => rulesOf(input.properties.find((p) => p.id === id))
@@ -130,10 +136,10 @@ export function closedBalancesOf(input: {
     for (const [tenancyId, cents] of balancesIn(c.settlement, heating)) {
       const key = `${owner}|${c.period}|${tenancyId}`
       const later = input.laterPrepayments?.get(key) ?? 0
-      if (cents === 0 && later <= 0) continue
+      if (cents === 0 && later <= 0 && !input.designated?.has(key)) continue
       const label = heating ? `Abrechnung Heizkosten ${periodLabel(p)}` : `Abrechnung ${periodLabel(p)}`
       out.push({
-        key, tenancyId, label, periodTo: p.to, sentAt: c.sentAt, closedOn: c.closedAt.slice(0, 10), dueCents: -cents, source,
+        key, tenancyId, label, periodTo: p.to, sentAt: c.sentAt, closedOn: c.closedAt.slice(0, 10), dueCents: cents === 0 ? 0 : -cents, source,
         ...(later > 0 ? { laterPrepaymentCents: later } : {}),
       })
     }
@@ -155,18 +161,21 @@ export function closedBalancesOf(input: {
 
 type SettlementPayment = Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents' | 'kind'> & Partial<Pick<Payment, 'designatedSettlement'>>
 
+// Die Schlüssel der Posten, auf die eine Zahlung der Art „Abrechnung“ mit Zuordnung zeigt (für `closedBalancesOf`).
+export const designationKeysOf = (payments: readonly SettlementPayment[]): Set<string> =>
+  new Set(payments.flatMap((p) => (p.kind === 'settlement' && p.amountCents !== 0 && p.designatedSettlement ? [`${p.designatedSettlement}|${p.tenancyId}`] : [])))
+
 // Der Schlüssel, mit dem eine Zahlung eine Abrechnung bestimmt (`Payment.designatedSettlement`): der Schlüssel des
 // Postens ohne Mietverhältnis, also `objekt:<Objekt>|<Zeitraum>` bzw. `anlage:<Anlage>|<Heizperiode>`.
 export const designationOf = (b: Pick<ClosedBalance, 'key' | 'tenancyId'>): string => b.key.slice(0, b.key.length - b.tenancyId.length - 1)
 
-export type UnassignedPart = ClaimPayment & { tenancyId: string; designatedSettlement?: string }
+export type UnassignedPart = ClaimPayment & { tenancyId: string }
 
 // Regel 2: der offene Rest je Abrechnung, die angerechneten Teile jeder Zahlung und der Rest, der keiner Abrechnung
 // zuzuordnen ist. Jede Zahlung zählt genau einmal: Summe ihrer Teile plus Rest gleich ihrem Betrag.
 // **Bestimmung des Mieters zuerst** (§ 366 Abs. 1 BGB, Durchsicht M1): Eine Zahlung, die für eine Abrechnung bestimmt ist
-// (`designatedSettlement`), tilgt nur deren Posten dieses Mietverhältnisses, in ihrer Richtung; was darüber hinausgeht,
-// steht als nicht zugeordnet da (mit der Bestimmung), statt still einen anderen Posten zu tilgen. Geht sie gegen die
-// Richtung des Ergebnisses (wiedereröffnet und umgekehrt, Regel 2), zählt sie ganz beim Posten. Erst danach tilgen die
+// (`designatedSettlement`), zählt ganz bei deren Posten dieses Mietverhältnisses, in jeder Richtung (Regel 2); sie
+// tilgt nie still einen anderen Posten, und zu viel Gezahltes ist dort zu erstatten bzw. zurückzufordern. Erst danach tilgen die
 // Zahlungen ohne Bestimmung nach § 366 Abs. 2 BGB, die älteste Abrechnung zuerst. Gibt es den bestimmten Posten nicht
 // (wieder geöffnet, Zeitraum gelöscht, anderes Mietverhältnis), gilt die Zahlung als unbestimmt (`stale`).
 export function settlementLedgerOf<B extends ClosedBalance>(balances: readonly B[], payments: readonly SettlementPayment[]): {
@@ -205,34 +214,33 @@ export function settlementLedgerOf<B extends ClosedBalance>(balances: readonly B
     return rest - cents
   }
   const undesignated: SettlementPayment[] = []
-  // Erst tilgt jede bestimmte Zahlung in ihrer Richtung. Was übrig bleibt, gegen die Richtung des Ergebnisses (eine
-  // Auszahlung bei einer Nachzahlung, eine Zahlung des Mieters bei einem Guthaben), zählt danach ganz beim Posten: So steht
-  // es da, wenn die Abrechnung nach der Zahlung wieder geöffnet wurde und sich das Ergebnis umkehrte. Die Zahlung ist
-  // ausdrücklich dieser Abrechnung zugeordnet und gehört weiter zu ihr; sie erhöht, was die Gegenseite schuldet, und die
-  // Gegenseite kann um so viel mehr tilgen. Erst dann bekommt ein Überschuss in Richtung des Ergebnisses den Platz, den das
-  // geschaffen hat (zahlt der Mieter ein zu viel ausgezahltes Guthaben zurück, gleichen sich beide aus, gleich in welcher
-  // Reihenfolge); was dann noch bleibt, steht nicht zugeordnet da (Durchsicht M1).
-  const rests: { p: SettlementPayment; o: (typeof open)[number]; sign: number; rest: number; d: string }[] = []
+  // Eine zugeordnete Zahlung zählt immer ganz bei ihrem Posten, in jeder Richtung (Durchsicht des Zweigs, B1): Sie ist
+  // ausdrücklich für diese Abrechnung bestimmt (§ 366 Abs. 1 BGB). Wurde die Abrechnung danach wieder geöffnet und ergab
+  // ein kleineres oder umgekehrtes Ergebnis, wechselt der Rest das Vorzeichen: Ein zu viel ausgezahltes Guthaben ist
+  // zurückzufordern, eine zu viel gezahlte Nachzahlung zu erstatten. Nichts davon steht als nicht zugeordnet da.
+  const designatedSum = new Map<(typeof open)[number], { byTenant: number; toTenant: number }>()
   for (const p of settlementPayments) {
     const d = p.designatedSettlement
     if (d === undefined || d === null) { undesignated.push(p); continue }
     const o = byKey.get(`${d}|${p.tenancyId}`)
     if (o === undefined) { stale.push({ paymentId: p.id, designatedSettlement: d }); undesignated.push(p); continue }
-    const sign = Math.sign(p.amountCents)
-    const rest = take(o, p, sign, Math.abs(p.amountCents))
-    if (rest > 0) rests.push({ p, o, sign, rest, d })
+    book(o, p, p.amountCents)
+    const sum = designatedSum.get(o) ?? { byTenant: 0, toTenant: 0 }
+    if (p.amountCents > 0) sum.byTenant += p.amountCents
+    else sum.toTenant -= p.amountCents
+    designatedSum.set(o, sum)
   }
-  for (const x of rests) {
-    const r = room.get(x.o)
-    if (r === undefined || x.sign !== -Math.sign(x.o.dueCents)) continue
-    if (x.sign > 0) r.toTenant += x.rest
-    else r.byTenant += x.rest
-    book(x.o, x.p, x.sign * x.rest)
-    x.rest = 0
-  }
-  for (const x of rests) {
-    const rest = x.rest > 0 ? take(x.o, x.p, x.sign, x.rest) : 0
-    if (rest > 0) unassigned.push({ paymentId: x.p.id, tenancyId: x.p.tenancyId, date: x.p.date, cents: x.sign * rest, designatedSettlement: x.d })
+  // Was danach noch je Seite zu tilgen bleibt, für die Zahlungen ohne Zuordnung: aus den Summen, also unabhängig von der
+  // Reihenfolge. Geht eine Seite unter null, gehört das der anderen (der Rest hat das Vorzeichen gewechselt).
+  for (const [o, sum] of designatedSum) {
+    const r = room.get(o)
+    if (r === undefined) continue
+    let by = r.byTenant - sum.byTenant
+    let to = r.toTenant - sum.toTenant
+    if (by < 0) { to -= by; by = 0 }
+    if (to < 0) { by -= to; to = 0 }
+    r.byTenant = by
+    r.toTenant = to
   }
   for (const p of undesignated) {
     const sign = Math.sign(p.amountCents)
@@ -269,6 +277,7 @@ export function claimsOfStock(stock: {
     closed: stock.closedSettlements,
     closedHeating: stock.closedHeatingSettlements,
     ...(stock.laterPrepayments ? { laterPrepayments: stock.laterPrepayments } : {}),
+    designated: designationKeysOf(stock.payments),
   }), stock.payments)
 }
 
@@ -304,7 +313,7 @@ export function settlementClaimsView(stock: Parameters<typeof claimsOfStock>[0] 
   }
   const rest: UnassignedSettlementPayment[] = unassigned.flatMap((u) => {
     const n = names(u.tenancyId)
-    return n.propertyId === propertyId ? [{ paymentId: u.paymentId, tenancyId: u.tenancyId, tenantName: n.tenantName, unitName: n.unitName, date: u.date, cents: u.cents, ...(u.designatedSettlement ? { designatedSettlement: u.designatedSettlement } : {}) }] : []
+    return n.propertyId === propertyId ? [{ paymentId: u.paymentId, tenancyId: u.tenancyId, tenantName: n.tenantName, unitName: n.unitName, date: u.date, cents: u.cents }] : []
   })
   const paymentTenancy = new Map(stock.payments.map((p) => [p.id, p.tenancyId]))
   const staleHere = stale.filter((x) => names(paymentTenancy.get(x.paymentId) ?? '').propertyId === propertyId)

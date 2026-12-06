@@ -1,4 +1,5 @@
-// Zahlungserinnerung zu einer offenen Nachzahlung aus der Abrechnung (#763), ohne DOM (settlementReminder.test.ts).
+// Zahlungserinnerung zu einer offenen Nachzahlung aus der Abrechnung (#763) oder zu einem zu viel ausgezahlten Guthaben
+// (Durchsicht B1), ohne DOM (settlementReminder.test.ts).
 // Briefkopf wie die Aufstellung der Kaution (depositLetter.ts): Absender über `effectiveLandlord`, Anschrift über
 // `recipientLines`, Ort und Datum; gezeichnet in components/SettlementReminder.tsx.
 //
@@ -25,11 +26,16 @@ export type ReminderView = {
   // Aufstellung: Ergebnis, jede Zahlung, offen
   rows: { label: string; cents: number }[]
   openCents: number
+  // „Offen“ bzw. „Zurückzuzahlen“ für die letzte Zeile der Aufstellung
+  openLabel: string
+  // Ein Satz für das Seitenfenster: Ergebnis und offener Rest, ohne negativen Betrag
+  summary: string
   greeting: string
   signature: string
 }
 
-// Nur eine offene Nachzahlung bekommt eine Erinnerung; ein Guthaben schuldet der Vermieter.
+// Nur was der Mieter schuldet, bekommt eine Erinnerung: eine offene Nachzahlung oder, nach dem Wiederöffnen mit kleinerem
+// oder ohne Guthaben, das zu viel Ausgezahlte (Durchsicht B1). Ein Guthaben schuldet der Vermieter.
 export const remindable = (c: Pick<SettlementClaim, 'openCents'>): boolean => c.openCents > 0
 
 // Vorgabe für „Bitte zahlen bis“: zwei Wochen ab heute. Eine Vorgabe, keine Frist aus dem Gesetz; der Vermieter ändert sie.
@@ -75,6 +81,13 @@ export function reminderView(i: {
       : paidCents === 0
         ? `Bis zum ${fmtDate(i.today)} sind ${paidOut}.`
         : `Bis zum ${fmtDate(i.today)} sind dazu ${fmtEuro(paidCents)} verbucht und ${paidOut}.`
+  // Ist das Ergebnis keine Nachzahlung (Guthaben oder 0) und doch etwas offen, wurde mehr ausgezahlt, als zustand
+  // (zugeordnete Auszahlung, Abrechnung wieder geöffnet, Durchsicht B1): Der Brief verlangt die Rückzahlung.
+  const repay = c.dueCents <= 0
+  const result = c.dueCents > 0 ? `eine Nachzahlung von ${fmtEuro(c.dueCents)}` : c.dueCents < 0 ? `ein Guthaben von ${fmtEuro(-c.dueCents)}` : 'weder eine Nachzahlung noch ein Guthaben'
+  const laterText = later <= 0 ? '' : repay
+    ? ` Dazu stehen Ihnen ${fmtEuro(later)} aus Vorauszahlungen zu, die Sie gezahlt haben und die die Abrechnung nicht anrechnet.`
+    : ` Davon sind ${fmtEuro(later)} durch Vorauszahlungen gedeckt, die Sie gezahlt haben und die die Abrechnung nicht anrechnet.`
   const account = iban !== '' ? ` auf das Konto mit der IBAN ${formatIban(iban)}${name ? ` (${name})` : ''}` : ''
   return {
     head: {
@@ -84,10 +97,10 @@ export function reminderView(i: {
       recipient: recipientLines(t.tenantName, t, property),
       info: infoRows({ name, returnLine: back, address: landlord.landlordAddress, contact: landlord.landlordContact }, fmtDate(i.today)),
     },
-    subject: `Zahlungserinnerung: Nachzahlung aus der ${c.label}${where ? `\n${where}` : ''}`,
+    subject: `Zahlungserinnerung: ${repay ? 'Rückzahlung' : 'Nachzahlung'} aus der ${c.label}${where ? `\n${where}` : ''}`,
     salutation: salutationOf(t.tenantName, t.letterSalutation),
     paragraphs: [
-      `aus der ${c.label}${where ? ` für ${where}` : ''}${sent} ergab sich für Sie eine Nachzahlung von ${fmtEuro(c.dueCents)}.${later > 0 ? ` Davon sind ${fmtEuro(later)} durch Vorauszahlungen gedeckt, die Sie gezahlt haben und die die Abrechnung nicht anrechnet.` : ''} ${paid} Offen sind damit noch ${fmtEuro(c.openCents)}.`,
+      `aus der ${c.label}${where ? ` für ${where}` : ''}${sent} ergab sich für Sie ${result}.${laterText} ${paid} ${repay ? 'Zurückzuzahlen sind damit' : 'Offen sind damit noch'} ${fmtEuro(c.openCents)}.`,
       // Ohne IBAN keine Überweisung „auf das Konto“ (K3), nur die Bitte um Zahlung; der Verwendungszweck gilt dann für jeden Weg.
       iban !== ''
         ? `Bitte überweisen Sie den offenen Betrag bis zum ${fmtDate(i.payBy)}${account}. Geben Sie als Verwendungszweck bitte „${c.label}, ${c.unitName}“ an.`
@@ -95,11 +108,13 @@ export function reminderView(i: {
       'Haben Sie den Betrag in den letzten Tagen schon überwiesen, ist dieses Schreiben damit erledigt. Bei Fragen zur Abrechnung melden Sie sich bitte.',
     ],
     rows: [
-      { label: `Nachzahlung aus der ${c.label}`, cents: c.dueCents },
+      { label: c.dueCents > 0 ? `Nachzahlung aus der ${c.label}` : c.dueCents < 0 ? `Guthaben aus der ${c.label}` : `Ergebnis der ${c.label}`, cents: c.dueCents },
       ...(later > 0 ? [{ label: 'Gezahlte Vorauszahlungen, nicht angerechnet', cents: -later }] : []),
       ...c.payments.map((p) => ({ label: `${p.cents < 0 ? 'Auszahlung an Sie' : 'Zahlung'} vom ${fmtDate(p.date)}`, cents: -p.cents })),
     ],
     openCents: c.openCents,
+    openLabel: repay ? 'Zurückzuzahlen' : 'Offen',
+    summary: `${c.label}: ${c.dueCents > 0 ? `Nachzahlung ${fmtEuro(c.dueCents)}` : c.dueCents < 0 ? `Guthaben ${fmtEuro(-c.dueCents)}` : 'Ergebnis ausgeglichen'}, ${repay ? 'zurückzuzahlen' : 'offen'} ${fmtEuro(c.openCents)}.`,
     greeting: 'Mit freundlichen Grüßen',
     signature: name,
   }

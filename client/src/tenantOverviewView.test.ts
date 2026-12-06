@@ -111,6 +111,12 @@ test('#763: Stand des Postens einer abgeschlossenen Abrechnung in den Hinweisen 
   expect(notesOf({ balanceCents: 12000, openBalanceCents: 12000 })).toContain('davon noch zu erstatten: 120,00 €')
   expect(notesOf({ balanceCents: 12000, openBalanceCents: 0 })).toContain('Guthaben erstattet')
   expect(notesOf({ balanceCents: -30000 }).some((n) => /offen|beglichen/.test(n))).toBe(false)
+  // Durchsicht B1: Eine zugeordnete Zahlung zählt ganz; nach dem Wiederöffnen mit kleinerem oder ohne Ergebnis wechselt
+  // der Rest das Vorzeichen. Kein „davon“, das sich auf ein Ergebnis bezieht, dem der Rest nicht entstammt.
+  expect(notesOf({ balanceCents: 5000, openBalanceCents: -6900 })).toContain('zu viel ausgezahlt, zurückzufordern: 69,00 €')
+  expect(notesOf({ balanceCents: 0, openBalanceCents: -11900 })).toContain('zu viel ausgezahlt, zurückzufordern: 119,00 €')
+  expect(notesOf({ balanceCents: -10000, openBalanceCents: 20000 })).toContain('noch zu erstatten: 200,00 €')
+  expect(notesOf({ balanceCents: 0, openBalanceCents: 0 })).toContain('ausgeglichen')
   // Abschließende Durchsicht K1: der Ausgleich mit dem Rückstand im Mietkonto, mit denselben Worten wie die offenen Posten.
   expect(notesOf({ balanceCents: 12000, openBalanceCents: 15000, openOffsetCents: 15000 }))
     .toContain('Der Betrag gleicht sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.')
