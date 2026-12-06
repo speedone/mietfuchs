@@ -70,6 +70,14 @@ export type OverviewSettledRow = {
   // Regel wie das Anschreiben). `null` bei einer abgeschlossenen: Das Ende steht nur als Tatsache da, denn es kann nach dem
   // Abschluss eingetragen worden sein; über den zugestellten Brief sagt es dann nichts. Fehlt, wo es nichts zu sagen gibt.
   endNote?: { end: string; before: string | null }
+  // Umsatzsteuer (#316, S1-6c, Spezifikation 5.8 Nr. 4): nur bei einem Mieter mit Umsatzsteuer (`Statement.charge`); dann ist
+  // `costsCents` = netto + steuerfrei + Umsatzsteuer (`charge.costsCents`). Vorauszahlungen und Ergebnis netto und Steuer
+  // über die ganze Vorauszahlung (vereinnahmt und offen), so dass netto + Steuer = `prepaymentCents` bzw. `balanceCents`.
+  // `eInvoice`: ob zur Rechnung eine E-Rechnung gehört, `null` ohne Rechnung (vor S1-7 immer).
+  vat?: {
+    netCents: number; exemptCents: number; outputVatCents: number; prepaymentNetCents: number; prepaymentVatCents: number
+    balanceNetCents: number; balanceVatCents: number; invoiceNumber: string | null; eInvoice: boolean | null
+  }
 }
 
 // Warum ein Mietverhältnis keine Abrechnung hat, als festes Wort für die Datei.

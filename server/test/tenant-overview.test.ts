@@ -138,10 +138,10 @@ test('Datei: feste Kopfzeile, eine Zeile je Mietverhältnis und Abrechnung, Euro
   assert.equal(lines.length, 6, 'Kopfzeile, vier Zeilen und das Zeilenende; keine Summe, keine Leerzeile')
   const cell = (line: string | undefined, name: (typeof OVERVIEW_CSV_HEADER)[number]): string => (line ?? '').split(';')[OVERVIEW_CSV_HEADER.indexOf(name)] ?? ''
   const [bk, heiz, formel, ohne] = [lines[1], lines[2], lines[3], lines[4]]
-  assert.equal(bk, 'Haus Eins;p1;t1;Erika Mustermann;EG;Betriebskosten;2025;01.01.2025;31.12.2025;versendet;01.02.2026;15.02.2026;600,00;480,00;-120,00;0,00;120,00;angekündigt;ohne Heizung;40,00;65,00;25,00;01.05.2026;;;;')
-  assert.equal(heiz, 'Haus Eins;p1;t1;Erika Mustermann;EG;Heizkosten;2024/2025;01.01.2025;31.12.2025;Entwurf;;;900,00;795,50;-104,50;0,00;104,50;angekündigt;Heizung;90,00;95,00;5,00;01.05.2026;90,00;95,00;Heizung;Heizanlage Gas')
+  assert.equal(bk, 'Haus Eins;p1;t1;Erika Mustermann;EG;Betriebskosten;2025;01.01.2025;31.12.2025;versendet;01.02.2026;15.02.2026;600,00;480,00;-120,00;0,00;120,00;angekündigt;ohne Heizung;40,00;65,00;25,00;01.05.2026;;;;;;;;;;;;;')
+  assert.equal(heiz, 'Haus Eins;p1;t1;Erika Mustermann;EG;Heizkosten;2024/2025;01.01.2025;31.12.2025;Entwurf;;;900,00;795,50;-104,50;0,00;104,50;angekündigt;Heizung;90,00;95,00;5,00;01.05.2026;90,00;95,00;Heizung;Heizanlage Gas;;;;;;;;;')
   // Ein Text, den eine Tabellenkalkulation als Formel läse, beginnt mit einem Apostroph; Semikolon im Text wird eingefasst.
-  assert.equal(formel, 'Haus Eins;p1;t2;\'=SUMME(A1);"OG; links";Betriebskosten;2025;01.01.2025;31.12.2025;versendet;01.02.2026;15.02.2026;600,00;680,00;80,00;80,00;0,00;kein Anschreiben;ohne Heizung;;;;;;;;')
+  assert.equal(formel, 'Haus Eins;p1;t2;\'=SUMME(A1);"OG; links";Betriebskosten;2025;01.01.2025;31.12.2025;versendet;01.02.2026;15.02.2026;600,00;680,00;80,00;80,00;0,00;kein Anschreiben;ohne Heizung;;;;;;;;;;;;;;;;;')
   assert.equal(cell(ohne, 'Abrechnung'), 'Pauschale')
   assert.equal(cell(ohne, 'Hinweis'), 'ohne Abrechnung: Nebenkosten als Pauschale, Heizung als Pauschale')
   assert.ok(lines.slice(1, 5).every((l) => l.split(';').length === OVERVIEW_CSV_HEADER.length || l.includes('"')))
@@ -157,7 +157,8 @@ test('Datei: die festen Werte der Spalten', () => {
 test('Datei: ein Objekt mit Fehler steht als Zeile mit nur dem Objekt und dem Satz; ohne Mietverhältnis nur die Kopfzeile', () => {
   const o = overviewOf('all', 2025, [overviewPart({ id: 'p2', name: 'Haus Zwei' }, period, DRAFT, [], { problems: ['Abrechnung „Haus Zwei“ (2025): kaputt'] })])
   const lines = overviewCsv(o).slice(1).split('\r\n')
-  assert.equal(lines[1], `Haus Zwei;p2${";".repeat(OVERVIEW_CSV_HEADER.length - 2)}Abrechnung „Haus Zwei“ (2025): kaputt`)
+  // Der Satz steht in der Spalte Hinweis; die Spalten der Umsatzsteuer dahinter bleiben leer (#316, S1-6c).
+  assert.equal(lines[1], `Haus Zwei;p2${";".repeat(OVERVIEW_CSV_HEADER.indexOf('Hinweis') - 1)}Abrechnung „Haus Zwei“ (2025): kaputt${";".repeat(9)}`)
   assert.equal(lines[1]?.split(';').length, OVERVIEW_CSV_HEADER.length)
   assert.equal(overviewCsv(overviewOf('all', 2025, [])), `﻿${OVERVIEW_CSV_HEADER.join(';')}\r\n`)
 })

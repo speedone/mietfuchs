@@ -749,3 +749,35 @@ export const ACQUISITION_RELATED_MORE = `${estgAcquisitionRelated.norm}, für We
 export const ACQUISITION_SUM_MORE = `${estgAcquisitionRelated.norm}, für Werbungskosten nach § 9 Abs. 5 Satz 2 EStG; BMF-Schreiben vom 26.01.2026, IV C 1 - S 2253/00082/001/064, Rn. 54 und 60 bis 68. Mit zählen Entnahmen aus der Erhaltungsrücklage (BFH, Urteil vom 14.01.2025, IX R 19/24); nicht mit zählen Erweiterungen, Erhaltungsarbeiten, die jährlich üblicherweise anfallen (Rn. 60), und die Beseitigung eines Substanzschadens, der nachweislich ${SUBSTANCE_DAMAGE_CONDITION} (Rn. 61); ${TENANT_USE_NOT_CULPABLE} Erstattungen Dritter mindern die Summe (Rn. 67).`
 // Die Überschrift des Hinweises.
 export const ACQUISITION_RELATED_TITLE = `die ${ACQUISITION_LIMITS.percent}-%-Grenze prüfen`
+
+// Umsatzsteuer (#316, S1-6c, Spezifikation 0.3 Nr. 1): Bis Stufe 2 trennt die Steuerseite die Umsatzsteuer nicht von den
+// Einnahmen ab (auch die Steuer in den Vorauszahlungen gehört dazu). Der Satz nennt sie je Mieter mit Betrag, bei „Ist“
+// die im Jahr vereinnahmte (`vatCents`), bei „Soll“ die im Soll (`sollVatCents`, ohne das Wort „vereinnahmt“).
+// Quellen (Durchsicht M1, gelesen am 06.12.2026): ELSTER, Anleitung zur Anlage V 2025 (in der Anleitung zur
+// Einkommensteuererklärung für beschränkt steuerpflichtige Personen 2025, https://www.elster.de/eportal/helpGlobal?themaGlobal=help_est_ufa_12_2025),
+// zu den Mieteinnahmen: „Vermieten Sie ein Objekt umsatzsteuerpflichtig, so tragen Sie bitte in die Zeile … die
+// vereinnahmte Umsatzsteuer ein.“, die Mieteinnahmen „ohne Umlagen/Umsatzsteuer“; der Vordruck Anlage V 2025 nennt bei den
+// Werbungskosten „Nur bei umsatzsteuerpflichtiger Vermietung: an das Finanzamt gezahlte und ggf. verrechnete
+// Umsatzsteuer“. Eine Zeilennummer nennt der Satz nicht: Sie wechselt mit dem Vordruck des Jahres.
+// Rechtsgrundlage (Nachprüfung, gelesen am 06.12.2026 auf gesetze-im-internet.de und esth.bundesfinanzministerium.de):
+// § 8 Abs. 1 Satz 1 EStG (Einnahmen sind alle Güter in Geld oder Geldeswert, die zufließen), § 9 Abs. 1 Satz 1 EStG
+// (Werbungskosten sind Aufwendungen zur Erwerbung, Sicherung und Erhaltung der Einnahmen), § 11 Abs. 1 Satz 1 und Abs. 2
+// Satz 1 EStG (Jahr des Zuflusses bzw. der Leistung); H 9b EStH 2025 „Gewinnermittlung nach § 4 Abs. 3 und Ermittlung des
+// Überschusses der Einnahmen über die Werbungskosten“: vereinnahmte Umsatzsteuer und vom Finanzamt erstattete Vorsteuer
+// gehören im Zeitpunkt der Vereinnahmung zu den Einnahmen, gezahlte Vorsteuer und an das Finanzamt abgeführte Umsatzsteuer
+// im Zeitpunkt der Verausgabung zu den Werbungskosten. Daher der Satz zur Erstattung (Vorsteuerüberhang).
+export function vatNotYetText(report: Pick<TaxReport, 'year' | 'vatNotYet'>, basis: Basis): string | null {
+  const amountOf = (v: NonNullable<TaxReport['vatNotYet']>[number]): number => (basis === 'soll' ? v.sollVatCents : v.vatCents)
+  const list = (report.vatNotYet ?? []).filter((v) => amountOf(v) !== 0)
+  if (list.length === 0) return null
+  const total = list.reduce((a, v) => a + amountOf(v), 0)
+  // Zwei Mietverhältnisse desselben Mieters (K3): mit der Einheit.
+  const twice = (name: string) => list.filter((v) => v.tenantName === name).length > 1
+  const label = (v: NonNullable<TaxReport['vatNotYet']>[number]) => (twice(v.tenantName) ? `${v.tenantName}, ${v.unitName}` : v.tenantName)
+  const who = list.length === 1 ? label(list[0] as NonNullable<TaxReport['vatNotYet']>[number]) : andList(list.map((v) => `${label(v)} (${fmtEuro(amountOf(v))})`))
+  const rest = 'Die Umsatzsteuer, die Sie an das Finanzamt gezahlt haben, zählt zu den Werbungskosten; Mietfuchs führt sie nicht. Eine Erstattung des Finanzamts ist eine Einnahme. Die Übersicht ersetzt keine Steuerberatung.'
+  if (basis === 'soll') {
+    return `In den Einnahmen oben stecken ${fmtEuro(total)} Umsatzsteuer aus dem Soll von ${who} für ${report.year}. In der Anlage V gehört die im Jahr gezahlte Umsatzsteuer in die eigene Zeile „Vereinnahmte Umsatzsteuer“, die Mieten dort ohne sie. ${rest}`
+  }
+  return `In den Einnahmen oben stecken ${fmtEuro(total)} Umsatzsteuer, die ${who} ${report.year} gezahlt ${list.length === 1 ? 'hat' : 'haben'}. Sie bleibt eine Einnahme; in der Anlage V gehört sie in die eigene Zeile „Vereinnahmte Umsatzsteuer“, die Mieten dort ohne sie. ${rest}`
+}

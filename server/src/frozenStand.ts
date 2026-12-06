@@ -13,7 +13,8 @@
 // **Deshalb zweierlei.** Beim Abschluss stehen Format und Programmversion im Stand (`stampFrozen`), und jeder Leser des
 // gespeicherten Stands geht zuerst durch `openFrozen`, die eine Stelle, die die Kennung kennt. Ein Stand ohne Kennung ist
 // „vor der Kennung“ (Format 0, alles bis 0.19.0) und wird gelesen wie bisher; Format 1 hat dieselbe Gestalt und trägt
-// nur die Kennung dazu.
+// nur die Kennung dazu. Format 2 (#316, Umsatzsteuer) trägt zusätzlich `statements[].charge` und `statements[].invoice`;
+// ein Stand der Formate 0 und 1 hat sie nicht, und jeder Leser nimmt dann die alten Felder (`chargeOf` in shared/vat.ts).
 //
 // **Die Kennung steht im JSON des Stands**, nicht in einer eigenen Spalte: Sie gehört zum Archivstück und wandert mit
 // ihm, ohne dass jemand daran denken muss (Wiederöffnen verschiebt den Stand in den Verlauf, Backup, Vorversion und
@@ -31,7 +32,7 @@ export const FROZEN_FORMAT_FIELD = 'mietfuchsFormat'
 export const FROZEN_VERSION_FIELD = 'mietfuchsVersion'
 
 // Das Format, das dieser Server schreibt und höchstens liest.
-export const FROZEN_FORMAT = 1
+export const FROZEN_FORMAT = 2
 
 // **Jedes Format nach 1 kommt mit einem Migrationsschritt** (`firstStep`, die Marke `tag` aus drizzle/meta/_journal.json;
 // Wächter in frozen-format.test.ts). Ein Schritt kann leer sein, er muss nur da sein: Dann erkennt jede ältere Version
@@ -44,9 +45,12 @@ export const FROZEN_FORMAT = 1
 export type FrozenFormatEntry = { format: number; firstStep: string | null; since: string | null; what: string }
 export const FROZEN_FORMATS: readonly FrozenFormatEntry[] = [
   { format: 1, firstStep: null, since: null, what: 'Kennung und Programmversion im Stand (#759); Gestalt wie Format 0' },
+  // #316, Spezifikation 5.7: der erste Schritt des Sammelzweigs der Umsatzsteuer (Art der Einheit, 0127). Wird die Kette
+  // vor dem Merge neu erzeugt, zieht dieser Eintrag mit (frozen-format.test.ts).
+  { format: 2, firstStep: '0127_einheit_art', since: '0.22.0', what: 'Umsatzsteuer: charge, invoice, Steuer im Vorrat' },
 ]
 
-// Was aus dem Stand weiterwirkt, **als Speicherformat** (Format 0 und 1): womit spätere Jahre rechnen (Eigenanteil,
+// Was aus dem Stand weiterwirkt, **als Speicherformat** (Format 0 bis 2; Format 2 nur zusätzlich mit Umsatzsteuer): womit spätere Jahre rechnen (Eigenanteil,
 // Vermieteranteil je Position, Beträge für den Betriebsstrom, Überträge und Vorrat des Brennstoffs, Endstände der eigenen
 // Heizkostenabrechnung, Vorauszahlungen im Mietkonto, Salden für Kaution und Kontoauszug), was „In die Staffel
 // übernehmen“ fortschreibt (Betrag, Monat und Teile der Anpassung aus dem Anschreiben, die Sperre bei Fehlern, ob die
@@ -84,6 +88,19 @@ export type FrozenExtract = {
     scope?: string
     secondPrepaymentCoversWater?: boolean
     rows: { costItemId: string; totalCents: number; shareCents: number; kind?: string }[]
+    // Umsatzsteuer (#316, Format 2, Spezifikation 5.7): was der Mieter trägt und die Steuer im Saldo. Offene Posten und
+    // Kontoauszug lesen `balance.vatCents` (`invoiceFactsIn`), die Übersicht „Ergebnis je Mieter“ Kosten, Teile und die
+    // Steuer der Vorauszahlungen; spätere Stufen die Steuer der Vorauszahlungen. Ohne Umsatzsteuer fehlt das Feld.
+    charge?: {
+      costsCents: number
+      netCents: number
+      exemptCents: number
+      outputVatCents: number
+      prepayment: { vatCents: number; openVatCents: number }
+      balance: { netCents: number; vatCents: number }
+    }
+    // Die ausgestellte Rechnung (ab S1-7): Offene Posten, Erinnerung und Vergleich nennen die Nummer.
+    invoice?: { number: string; eInvoiceFile: string | null }
   }[]
   landlord: { totalCents: number; rows: { costItemId: string; totalCents: number; landlordParts?: { reason: string; cents: number }[] }[] }
   heating?: {
@@ -169,6 +186,10 @@ export const FROZEN_EXTRACT_PATHS = [
   'statements', 'statements[].tenancyId', 'statements[].tenantName', 'statements[].unitName', 'statements[].periodStart', 'statements[].periodEnd', 'statements[].totalShareCents', 'statements[].prepaymentCents',
   'statements[].prepaymentOverridden', 'statements[].balanceCents', 'statements[].scope', 'statements[].secondPrepaymentCoversWater',
   'statements[].rows', 'statements[].rows[].costItemId', 'statements[].rows[].totalCents', 'statements[].rows[].shareCents', 'statements[].rows[].kind',
+  'statements[].charge', 'statements[].charge.costsCents', 'statements[].charge.netCents', 'statements[].charge.exemptCents', 'statements[].charge.outputVatCents',
+  'statements[].charge.prepayment', 'statements[].charge.prepayment.vatCents', 'statements[].charge.prepayment.openVatCents',
+  'statements[].charge.balance', 'statements[].charge.balance.netCents', 'statements[].charge.balance.vatCents',
+  'statements[].invoice', 'statements[].invoice.number', 'statements[].invoice.eInvoiceFile',
   'landlord', 'landlord.totalCents', 'landlord.rows', 'landlord.rows[].costItemId', 'landlord.rows[].totalCents', 'landlord.rows[].landlordParts',
   'landlord.rows[].landlordParts[].reason', 'landlord.rows[].landlordParts[].cents',
   'heating', 'heating[].plantId', 'heating[].period', 'heating[].to',

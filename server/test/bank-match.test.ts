@@ -7,6 +7,10 @@ import type { BankTransaction } from '../src/bank/model.ts'
 import { closedBalancesOf, openSettlementsOf, type ClosedBalance, type OpenSettlement, type RentAccount } from '../src/bank/settlementMatch.ts'
 import { periodKey } from '../../shared/period.ts'
 import type { DepositEntry, HeatingPlant, Payment, Property } from '../../shared/types.ts'
+import { computeSettlement } from '../src/calc.ts'
+import { snapshotOf } from '../src/snapshot.ts'
+import { stampFrozen } from '../src/frozenStand.ts'
+import { caseCOption, VAT_CASE_YEAR } from '../testing/vatCases.ts'
 
 const TENANT = 'DE02120300000000202051'
 const PAYER = 'DE44500105175407324931'
@@ -509,6 +513,17 @@ test('#308 Durchsicht: Mieterabrechnungen nach Art getrennt, Heizperiode nur bei
   }).map((b) => [b.label, b.dueCents])
   assert.deepEqual(read(), [['Abrechnung 2025', 30000], ['Abrechnung Heizkosten 2024/2025', 4500]])
   assert.deepEqual(read({ plants: [{ ...plant, separateSpans: [] }] }), [['Abrechnung 2025', 30000]], 'nicht getrennt abgerechnet')
+})
+
+// Umsatzsteuer S1-6c (#316, Spezifikation 7 Stelle 8): Der Kontoauszug erkennt Nachzahlung und Guthaben am Betrag brutto
+// aus `charge.balance` (gleich `balanceCents`, I4a), auch aus einem Stand des Formats 2; die Steuer darin steht daneben.
+test('Stelle 8: Kontoauszug erkennt Guthaben 119,00 am Betrag (Fall C1, Format 2)', () => {
+  const stand = stampFrozen({ ...computeSettlement(snapshotOf(caseCOption(), VAT_CASE_YEAR)), letters: {} }, '0.22.0')
+  const balances = closedBalancesOf({ properties: [calendarHouse], heatingPlants: [], closed: [{ propertyId: 'h', period: periodKey('2025-01'), closedAt: '2026-02-01', sentAt: null, settlement: stand }], closedHeating: [] })
+  const laden = balances.find((b) => b.tenancyId === 't-laden') ?? assert.fail('Laden fehlt')
+  assert.equal(laden.dueCents, -11900)
+  assert.equal(laden.dueVatCents, -1900)
+  assert.deepEqual(openSettlementsOf([laden], [settlementPayment('2026-03-01', -11900, 't-laden')]).map((o) => o.openCents), [0], 'Guthaben ausgezahlt')
 })
 
 const balance = (over: Partial<ClosedBalance> = {}): ClosedBalance =>

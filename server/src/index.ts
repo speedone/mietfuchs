@@ -99,7 +99,7 @@ import { monthlyInfoView, saveMonthlyInfoRow } from './db/monthlyInfo.ts'
 import { createRefund, listRefunds, removeRefund, updateRefund } from './db/co2Refunds.ts'
 import type { MatchContext } from './bank/match.ts'
 import type { OpenSettlement, RentAccount } from './bank/settlementMatch.ts'
-import { claimsOfStock, settlementClaimsView, withArrearsOffsets } from './settlementClaims.ts'
+import { claimsOfStock, settlementClaimsView, settlementVatInYear, withArrearsOffsets } from './settlementClaims.ts'
 import { laterPrepayments } from './laterPrepayments.ts'
 import { designationChangesNothing } from './bank/monthEffect.ts'
 import { applyBankImport, applyBankLinks, BankError, readBankAccounts, readBankState, readBankStock, readTenancyPayers, removeBankAccount, removeBankImport, removeBankLink, removeTenancyPayer, setTransactionAside, updateBankAccount } from './db/bank.ts'
@@ -4046,10 +4046,17 @@ const settlementOf = (stock: Stock, property: string, period: BillingPeriod) => 
   const day = today()
   return onStock(stock, `settlement:${property}:${period.from}:${period.to}:${day}`, () => computeSettlement(snapshotFor(stock, property, period), { asOf: day }))
 }
-const taxReportOf = (stock: Parameters<typeof taxReportFor>[0], property: string, year: number) => {
+const taxReportOf = (stock: Stock, property: string, year: number) => {
   // #830, Durchsicht M1: Verrechnungen der Hauswartvergütung nach dem heutigen Tag zählen nicht als Einnahme.
   const day = today()
-  return onStock(stock, `tax:${property}:${year}:${day}`, () => taxReportFor(stock, property, year, undefined, { asOf: day }))
+  return onStock(stock, `tax:${property}:${year}:${day}`, () => taxReportFor(stock, property, year, undefined, { asOf: day, ...settlementVatOf(stock, year, day) }))
+}
+// Umsatzsteuer (#316, S1-6c, Durchsicht M2): die Steuer der Zahlungen aus der Abrechnung im Jahr, aus denselben Posten wie
+// `GET /api/settlement-claims` (nur mit einem Mietverhältnis mit Steuerstaffel; sonst nichts gerechnet).
+function settlementVatOf(stock: Stock, year: number, day: string): { settlementVat?: ReadonlyMap<string, number> } {
+  if (!stock.tenancies.some((t) => t.vat !== undefined && t.vat.length > 0)) return {}
+  const vat = settlementVatInYear(claimsOfStock(withLaterPrepayments(stock, day)).open, year)
+  return vat.size > 0 ? { settlementVat: vat } : {}
 }
 
 // Steuer-Übersicht (Hilfe für die Anlage V) im Kalenderjahr: Einnahmen, Werbungskosten, Überschuss.

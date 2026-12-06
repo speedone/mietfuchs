@@ -8,8 +8,9 @@
 //
 // Bestände: die Fixtures des Prüfkatalogs (fixtures/settlement, Kalenderjahr laut expected.json) und Zufallsbestände des
 // Steuer-Generators (taxStock.ts) mit festem Startwert, samt Zahlungsvielfalt. Gerechnet wird je Bestand die Abrechnung
-// jedes Zeitraums, die Anschreiben mit den Vorgaben, ihre beiden Exporte und der gestempelte Stand, das Mietkonto, die Steuerübersicht jedes Jahres und
-// „Demnächst fällig“ mit festem Tag.
+// jedes Zeitraums, die Anschreiben mit den Vorgaben, ihre beiden Exporte und der gestempelte Stand, der Vergleich mit ihm
+// (`compareWithFrozen`), die Übersichts-CSV „Ergebnis je Mieter“ offen und aus dem Stand, das Mietkonto, die Steuerübersicht
+// jedes Jahres und „Demnächst fällig“ mit festem Tag.
 //
 // Bei jedem Umstellen des Sammelzweigs auf `main` wird die Fixture in einem Worktree von `main` neu erzeugt (E11).
 import fs from 'node:fs'
@@ -18,6 +19,8 @@ import { fileURLToPath } from 'node:url'
 import { computeSettlement, rentLedger, taxReport, taxReportFor } from '../src/calc.ts'
 import { settlementExportCsv, settlementExportJson } from '../src/settlementExport.ts'
 import { stampFrozen } from '../src/frozenStand.ts'
+import { compareWithFrozen } from '../src/settlementDiff.ts'
+import { frozenOverviewOf, operatingRows, overviewCsv, overviewOf, overviewPart } from '../src/tenantOverview.ts'
 import { snapshotFor, snapshotFromDb } from '../src/snapshot.ts'
 import { upcomingDeadlines } from '../src/upcomingDeadlines.ts'
 import { lettersOf, type LetterSource } from '../../shared/letter.ts'
@@ -56,14 +59,45 @@ function lettersFor(settlement: ReturnType<typeof computeSettlement>, tenancies:
   }))
 }
 
-function settlementParts(settlement: ReturnType<typeof computeSettlement>, property: { id: string; name: string }, tenancies: readonly LetterTenancy[]): NeutralResult {
-  const exportable = { ...settlement, closed: null, letters: {} }
+// Die Übersicht „Ergebnis je Mieter“ als CSV (Durchsicht M3): offen aus der Rechnung mit den Anschreiben und abgeschlossen
+// aus dem gestempelten Stand über den Leser (`frozenOverviewOf`), je mit festem Rahmen.
+type Computed = ReturnType<typeof computeSettlement>
+const OVERVIEW_PERIOD = (s: Computed) => ({ key: s.period.key, from: s.period.from, to: s.period.to, label: s.period.key })
+function overviewFiles(settlement: Computed, letters: unknown, stand: unknown, property: { id: string; name: string }): { open: string; closed: string } {
+  const year = Number(settlement.period.from.slice(0, 4))
+  const ctx = (state: { kind: 'draft' } | { kind: 'closed'; closedAt: string }) => ({ kind: 'operating' as const, plantName: null, periodLabel: settlement.period.key, state, scope: 'all' as const })
+  const file = (state: { kind: 'draft' } | { kind: 'closed'; closedAt: string }, rows: ReturnType<typeof operatingRows>) =>
+    overviewCsv(overviewOf('property', year, [overviewPart(property, OVERVIEW_PERIOD(settlement), state, rows)]))
+  const draft = { kind: 'draft' } as const
+  const open = file(draft, operatingRows({ statements: settlement.statements, letters: letters as Parameters<typeof operatingRows>[0]['letters'], notSettled: settlement.notSettled }, ctx(draft)))
+  const read = frozenOverviewOf(stand)
+  const closedState = { kind: 'closed', closedAt: `${NEUTRAL_TODAY}T00:00:00.000Z` } as const
+  const closed = 'problem' in read ? `Problem: ${read.problem}` : file(closedState, operatingRows(read, ctx(closedState)))
+  return { open, closed }
+}
+
+// Der Vergleich mit dem gestempelten Stand (Durchsicht M3): unverändert (keine Abweichung) und mit jedem Saldo um 1,00 €
+// verschoben (eine Abweichung je Mieter, ohne Angaben der Umsatzsteuer).
+function comparisons(settlement: Computed, stand: unknown): unknown {
+  const shifted = { ...settlement, statements: settlement.statements.map((st) => ({ ...st, balanceCents: st.balanceCents + 100 })) }
   return {
-    letters: lettersFor(settlement, tenancies),
+    same: plain(compareWithFrozen(stand, settlement, '2099-12-31', NEUTRAL_TODAY)),
+    shifted: plain(compareWithFrozen(stand, shifted, '2099-12-31', NEUTRAL_TODAY)),
+  }
+}
+
+function settlementParts(settlement: Computed, property: { id: string; name: string }, tenancies: readonly LetterTenancy[]): NeutralResult {
+  const exportable = { ...settlement, closed: null, letters: {} }
+  const letters = lettersFor(settlement, tenancies)
+  const stand = stampFrozen({ ...settlement, letters: {} }, NEUTRAL_VERSION)
+  return {
+    letters,
     settlement: plain(settlement),
     exportJson: plain(settlementExportJson(exportable, property)),
     exportCsv: settlementExportCsv(exportable),
-    stand: plain(stampFrozen({ ...settlement, letters: {} }, NEUTRAL_VERSION)),
+    stand: plain(stand),
+    compare: comparisons(settlement, stand),
+    overviewCsv: overviewFiles(settlement, letters, stand, property),
   }
 }
 
@@ -126,14 +160,34 @@ const VAT_KEYS = new Set(['charge', 'invoice', 'inputVatCents', 'sollVatCents', 
 // Werte, die sich mit Stufe 1 ausdrücklich ändern dürfen (E11): die Fassung des Abrechnungs-JSON und des eingefrorenen Stands.
 const VERSION_KEYS = new Set(['version', 'mietfuchsFormat'])
 
-function strip(x: unknown, fixture: unknown): unknown {
+// Die Übersichts-CSV hat seit S1-6c neun Spalten mehr am Ende (Kopf mit Namen, ohne Umsatzsteuer leer). Nur sie dürfen
+// abweichen: Ausdrücklich geprüft, dass der Kopf genau diese Namen trägt und jede übrige Zeile dort leer ist; sonst bleibt die
+// Datei unverändert und der Vergleich schlägt fehl.
+export const OVERVIEW_VAT_COLUMNS = ['Kosten netto (EUR)', 'steuerfrei (EUR)', 'Umsatzsteuer auf Kosten (EUR)', 'Vorauszahlungen netto (EUR)',
+  'Umsatzsteuer auf Vorauszahlungen (EUR)', 'Ergebnis netto (EUR)', 'Umsatzsteuer im Ergebnis (EUR)', 'Rechnungsnummer', 'E-Rechnung']
+export function withoutVatColumns(csv: string): string {
+  const lines = csv.split('\r\n')
+  const cut = lines.map((line, i) => {
+    if (line === '') return line
+    const cells = line.split(';')
+    const tail = cells.slice(-OVERVIEW_VAT_COLUMNS.length)
+    const ok = i === 0 ? tail.join(';') === OVERVIEW_VAT_COLUMNS.join(';') : tail.every((c) => c === '')
+    return ok ? cells.slice(0, -OVERVIEW_VAT_COLUMNS.length).join(';') : null
+  })
+  return cut.some((l) => l === null) ? csv : cut.join('\r\n')
+}
+
+function strip(x: unknown, fixture: unknown, key = ''): unknown {
+  if (key === 'overviewCsv' && x !== null && typeof x === 'object') {
+    return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, typeof v === 'string' && !v.startsWith('Problem') ? withoutVatColumns(v) : v]))
+  }
   if (Array.isArray(x)) return x.map((v, i) => strip(v, Array.isArray(fixture) ? fixture[i] : undefined))
   if (x === null || typeof x !== 'object') return x
   const f = fixture !== null && typeof fixture === 'object' && !Array.isArray(fixture) ? fixture as Record<string, unknown> : {}
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(x)) {
     if (VAT_KEYS.has(k)) continue
-    out[k] = VERSION_KEYS.has(k) && k in f ? f[k] : strip(v, f[k])
+    out[k] = VERSION_KEYS.has(k) && k in f ? f[k] : strip(v, f[k], k)
   }
   return out
 }
