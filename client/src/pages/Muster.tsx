@@ -30,6 +30,8 @@ import { EMPTY_ITEM_FORM, type ItemForm } from '../costForm'
 import MeterRestFields from '../components/MeterRestFields'
 import DeviceKeyFields from '../components/DeviceKeyFields'
 import VatTenancyFields from '../components/VatTenancyFields'
+import PropertyVatFields from '../components/PropertyVatFields'
+import { propertyVatFormOf, type PropertyVatForm } from '../vatSettingsForm'
 import { vatFormOf, type VatForm } from '../vatForm'
 import type { Damage, Meter, Notice, Property, RentIncreasePlan, Tenancy, Unit } from '../types'
 import Letter from '../components/Letter'
@@ -149,6 +151,8 @@ export default function Muster() {
   const [devices, setDevices] = useState<ItemForm>({ ...EMPTY_ITEM_FORM, category: 'Sonstige Betriebskosten', key: 'devices', deviceKind: 'windows', keyAgreed: ['t1'] })
   // Umsatzsteuer am Mietverhältnis (#316): Option mit Ende und Grund, wie an einem Laden
   const [vat, setVat] = useState<VatForm>(() => ({ ...vatFormOf({ vat: [{ from: '2026-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }] }, 2026), until: '07.2027', endReason: 'withdrawn' as const }))
+  // Umsatzsteuer am Objekt (#316): eigene Angaben mit Status und Steuernummer
+  const [propertyVat, setPropertyVat] = useState<PropertyVatForm>(() => propertyVatFormOf({ ownVatEntity: true, vatStatus: [{ from: '2026-01-01', status: 'regular' }], taxNumber: '21/815/08150' }))
   const [restOff, setRestOff] = useState<ItemForm>({ ...EMPTY_ITEM_FORM, category: 'Wasser/Abwasser', key: 'meter', meterType: 'kaltwasser' })
   const [restOn, setRestOn] = useState<ItemForm>({
     ...EMPTY_ITEM_FORM, category: 'Wasser/Abwasser', key: 'meter', meterType: 'kaltwasser',
@@ -261,6 +265,10 @@ export default function Muster() {
 
       <Card title="Umsatzsteuer am Mietverhältnis">
         <VatTenancyFields form={vat} onChange={setVat} unitKind="gewerbe" issuedAfter={{ count: 3, vatCents: 11400 }} start="2026-01-01" today="2026-12-06" field={(f) => ({ id: `muster-${f}`, onFix: () => {} })} />
+      </Card>
+
+      <Card title="Umsatzsteuer am Objekt">
+        <PropertyVatFields form={propertyVat} onChange={setPropertyVat} saved={{ ownVatEntity: true }} landlord={null} field={(f) => ({ id: `muster-${f}` })} />
       </Card>
 
       <Card title="Verbrauch ohne eigenen Zähler">

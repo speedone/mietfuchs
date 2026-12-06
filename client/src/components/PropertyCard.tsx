@@ -12,6 +12,7 @@ import { useFormError } from './ErrorSummary'
 import { useSaving } from '../useSaving'
 import { useLandlordSettings } from '../useLandlordSettings'
 import { focusOpener, type FocusProps, type PropertyPart } from '../focus'
+import { statusTouchQuestion } from '../vatSettingsForm'
 import { ifUnchanged, isStale, refreshSeen, staleText, type StaleFields } from '../staleRecord'
 
 const PROPERTY_STALE_FIELDS: StaleFields = { name: 'Bezeichnung', address: 'Adresse', kind: 'Art', landlordName: 'Vermieter', iban: 'IBAN', paymentDeadlineDays: 'Zahlungsfrist' }
@@ -103,15 +104,27 @@ export default function PropertyCard({ focus, onFocusDone }: FocusProps = {}) {
     const title = 'Verteilung für die Steuer ändert sich'
     const questions = spreadRestChange(form.spreadRestSaved, body, items)
     if (questions.length > 0 && !(await confirm({ title, message: questions.join(' '), confirmLabel: 'So speichern', cancelLabel: 'Abbrechen' }))) return
-    const send = (confirmed: boolean) => api(`/api/properties/${property.id}`, { method: 'PUT', body: JSON.stringify({ ...body, ...(confirmed ? { confirmSpread: true } : {}), ...ifUnchanged(seen.current) }) })
+    const send = (flags: { spread: boolean; vat: boolean }) => api(`/api/properties/${property.id}`, { method: 'PUT', body: JSON.stringify({ ...body, ...(flags.spread ? { confirmSpread: true } : {}), ...(flags.vat ? { confirmVatStatus: true } : {}), ...ifUnchanged(seen.current) }) })
     try {
-      try {
-        await send(questions.length > 0)
-      } catch (e) {
-        // Fragt der Server trotzdem (die Kosten haben sich seit dem Öffnen geändert), wird seine Rückfrage zu der der Seite.
-        if (!(e instanceof ApiError && e.status === 409 && e.data.question === 'spread') || questions.length > 0) throw e
-        if (!(await confirm({ title, message: e.message, confirmLabel: 'So speichern', cancelLabel: 'Abbrechen' }))) return
-        await send(true)
+      const flags = { spread: questions.length > 0, vat: false }
+      // Höchstens je eine Rückfrage des Servers: zur Verteilung und zum Status der Umsatzsteuer (#316, `vatStatusTouches`).
+      for (;;) {
+        try {
+          await send(flags)
+          break
+        } catch (e) {
+          if (!(e instanceof ApiError && e.status === 409)) throw e
+          // Fragt der Server trotzdem (die Kosten haben sich seit dem Öffnen geändert), wird seine Rückfrage zu der der Seite.
+          if (e.data.question === 'spread' && !flags.spread) {
+            if (!(await confirm({ title, message: e.message, confirmLabel: 'So speichern', cancelLabel: 'Abbrechen' }))) return
+            flags.spread = true
+            continue
+          }
+          const vatQuestion = flags.vat ? null : statusTouchQuestion(e.message, e.data)
+          if (vatQuestion === null) throw e
+          if (!(await confirm(vatQuestion))) return
+          flags.vat = true
+        }
       }
       await reload()
       setForm(null)

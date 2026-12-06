@@ -70,6 +70,21 @@ describe('vatBody', () => {
     const f = { ...vatFormOf({ vat: [opted('2026-01')] }, 2026), agreed: 'no' as const }
     expect(vatBody(f, '2026-01-01', '2026-12-06')).toEqual({ body: { vat: null, vatConfirmations: null, prepaymentInvoiced: null } })
   })
+  it('Bearbeiten behält die Grundlage der Beträge: ein nicht bestätigter Umstieg bleibt brutto (15.11, Review Focus 1)', () => {
+    const f = vatFormOf({ vat: [opted('2026-01', { amountsBasis: 'gross' })] }, 2026)
+    const r = vatBody({ ...f, onTop: 'no', until: '07.2026', endReason: 'contractEnd' }, '2026-01-01', '2026-12-06')
+    if (!('body' in r)) throw new Error('Rumpf fehlt')
+    expect(r.body.vat?.map((s) => s.amountsBasis)).toEqual(['gross', 'gross'])
+  })
+  it('Rücknahme: das Datum der Zustimmung geht mit, bei anderem Grund nicht', () => {
+    const f = { ...vatFormOf({ vat: [opted('2026-01')] }, 2026), until: '07.2026', endReason: 'withdrawn' as const, consentOn: '2026-09-01' }
+    const r = vatBody(f, '2026-01-01', '2026-12-06')
+    if (!('body' in r)) throw new Error('Rumpf fehlt')
+    expect(r.body.vat?.[1]).toMatchObject({ treatment: 'exempt', endReason: 'withdrawn', consentOn: '2026-09-01' })
+    const other = vatBody({ ...f, endReason: 'usageLeft' }, '2026-01-01', '2026-12-06')
+    if (!('body' in other)) throw new Error('Rumpf fehlt')
+    expect(other.body.vat?.[1]).toMatchObject({ endReason: 'usageLeft', consentOn: null })
+  })
   it('ein Ende vor dem Beginn ist eine Meldung am Feld', () => {
     const f = { ...vatFormOf(none, 2026), agreed: 'yes' as const, from: '05.2026', onTop: 'no' as const, until: '03.2026' }
     const r = vatBody(f, '2026-01-01', '2026-12-06')

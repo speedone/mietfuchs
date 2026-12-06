@@ -37,7 +37,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Umsatzsteuer vereinbart, wird ab diesem Monat als regelbesteuert eingetragen; als Kleinunternehmer fragt Mietfuchs
   vorher nach (§ 19 Abs. 1 Satz 2 UStG). Ändert sich der Status in Monaten mit Umsatzsteuer, fragt Mietfuchs vor dem
   Speichern. Die Einstellungen zeigen Status, Steuernummer und USt-IdNr., sobald etwas davon gespeichert ist, und das
-  Cockpit erinnert an die fehlende Bestätigung des laufenden Jahres. An Wohnungen ändert sich nichts.
+  Cockpit erinnert an die fehlende Bestätigung des laufenden Jahres. Am Objekt lässt sich festhalten, dass es eigene
+  Angaben zur Umsatzsteuer hat (etwa ein Haus, das Sie mit anderen gemeinsam besitzen), mit eigenem Status, Steuernummer
+  und USt-IdNr.; der Abschnitt erscheint erst, wenn Einstellungen oder Objekt Angaben zur Umsatzsteuer haben. An
+  Wohnungen ändert sich nichts.
 - Ausstattung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Neue Seite „Ausstattung & Wartung“ unter
   „Einrichten“. Je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“, jede Wohnung) steht, was
   eingebaut ist: Art (darunter „Bad/Sanitär“, „Küche“, „Feuerstätte/Ofen“), Anzahl, „Eingebaut seit“ (ein Jahr genügt), Hersteller, Modell, Zustand, Eigentum (gekauft, gemietet, vom Mieter eingebaut), Zuständigkeit und bei Heizung,

@@ -1124,8 +1124,12 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   `smallBusiness` fragt „Auf die Kleinunternehmerregelung verzichtet?“ und schickt `waiveSmallBusiness`. Die Karte
   „Umsatzsteuer“ der Einstellungen erscheint erst mit gespeichertem Status oder Nummer (`showsVatSettings`), schickt nur
   Geändertes mit `seenPart(VAT_SETTINGS_KEYS)` und fragt bei `vatStatusTouches` nach (`confirmVatStatus`). Cockpit:
-  `vatOptionUnconfirmed` (Hilfe, zählt nie). Felder am Objekt (`ownVatEntity`, eigener Status) folgen. Tests:
-  vatForm.test.ts, vatSettingsForm.test.ts, pages/Stammdaten.vat.test.tsx, Brückentest in formBodies.server.test.ts.
+  `vatOptionUnconfirmed` (Hilfe, zählt nie). Am Objekt ([PropertyVatFields.tsx](src/components/PropertyVatFields.tsx) in
+  PropertyFields, Logik `propertyVatBody` in vatSettingsForm.ts, Teil `vat`/`vatSaved` der `PropertyForm`): zugeklappt und
+  nur da, wenn Einstellungen oder Objekt Angaben haben (`showsPropertyVat`); „Wie in den Einstellungen“ leert Status,
+  Steuernummer und USt-IdNr. des Objekts. PropertyCard fragt bei `vatStatusTouches` nach (`confirmVatStatus`, neben
+  `confirmSpread`). Tests: vatForm.test.ts, vatSettingsForm.test.ts, pages/Stammdaten.vat.test.tsx,
+  components/PropertyCard.vat.test.tsx, Brückentests in formBodies.server.test.ts.
 - **Die Einstellungen schicken nur die Schlüssel ihrer Karte mit** ([settingsSeen.ts](src/settingsSeen.ts)): „Vermieter &
   Zahlung“, die Druckeinstellungen der Seite Abrechnung und die KI-Belegauswertung (ohne `consent`) hängen
   `ifUnchanged(seenPart(…))` an `PUT /api/settings`. **Gesehen ist, was der Server geliefert hat, nicht was das Formular

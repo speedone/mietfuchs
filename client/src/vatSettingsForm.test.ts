@@ -1,6 +1,7 @@
 // Status zur Umsatzsteuer in den Einstellungen und am Objekt (#316, Plan S1-4.2).
 import { describe, expect, it } from 'vitest'
-import { isValidVatSettings, showsVatSettings, statusTouchQuestion, vatSettingsBody, vatSettingsFormOf, VAT_STATUS_OPTIONS } from './vatSettingsForm'
+import type { Property } from './types'
+import { isValidVatSettings, propertyVatBody, propertyVatFormOf, PROPERTY_VAT_OWN_OPTIONS, showsPropertyVat, showsVatSettings, statusTouchQuestion, vatSettingsBody, vatSettingsFormOf, VAT_STATUS_OPTIONS } from './vatSettingsForm'
 
 describe('vatSettingsForm', () => {
   it('zeigt nichts ohne Status und ohne Nummer', () => {
@@ -29,5 +30,39 @@ describe('vatSettingsForm', () => {
   it('fragt nur bei berührten Mietverhältnissen nach', () => {
     expect(statusTouchQuestion('Satz', { vatStatusTouches: [{ tenancyId: 't', tenantName: 'A' }] })?.confirmLabel).toBe('Ändern')
     expect(statusTouchQuestion('Satz', { error: 'x' })).toBeNull()
+  })
+})
+
+// Am Objekt (#316, Plan S1-4.2): „gehört zu Ihnen wie in den Einstellungen“ oder „eigene Angaben“ (Spezifikation
+// Abschnitt 4, „Beim Vermieter“).
+describe('Umsatzsteuer am Objekt', () => {
+  const plain: Pick<Property, 'ownVatEntity' | 'vatStatus' | 'taxNumber' | 'vatId'> = {}
+  const own: Pick<Property, 'ownVatEntity' | 'vatStatus' | 'taxNumber' | 'vatId'> = { ownVatEntity: true, vatStatus: [{ from: '2026-01-01', status: 'regular' }], taxNumber: '21/815/08150', vatId: null }
+  it('zeigt den Abschnitt erst, wenn Einstellungen oder Objekt Angaben zur Umsatzsteuer haben', () => {
+    expect(showsPropertyVat(plain, null)).toBe(false)
+    expect(showsPropertyVat(plain, { vatStatus: [], taxNumber: null, vatId: null })).toBe(false)
+    expect(showsPropertyVat(plain, { vatStatus: [{ from: '2026-01-01', status: 'regular' }] })).toBe(true)
+    expect(showsPropertyVat(own, null)).toBe(true)
+  })
+  it('jede Auswahl zeigt das Gespeicherte', () => {
+    const f = propertyVatFormOf(own)
+    expect(PROPERTY_VAT_OWN_OPTIONS.map((o) => o.value)).toContain(f.own)
+    expect(f).toMatchObject({ own: 'own', taxNumber: '21/815/08150', vatId: '' })
+    expect(propertyVatFormOf(plain).own).toBe('settings')
+  })
+  it('ohne Änderung geht kein Schlüssel mit', () => {
+    expect(propertyVatBody(propertyVatFormOf(plain), plain)).toEqual({ body: {} })
+    expect(propertyVatBody(propertyVatFormOf(own), own)).toEqual({ body: {} })
+  })
+  it('eigene Angaben: Haken, Status und Nummer; zurück zu den Einstellungen leert alles', () => {
+    const f = { ...propertyVatFormOf(plain), own: 'own' as const, steps: [{ from: '2026-07-01', status: 'regular' as const }], taxNumber: ' 1 ' }
+    expect(propertyVatBody(f, plain)).toEqual({ body: { ownVatEntity: true, vatStatus: [{ from: '2026-07-01', status: 'regular' }], taxNumber: '1' } })
+    expect(propertyVatBody({ ...propertyVatFormOf(own), own: 'settings' }, own)).toEqual({ body: { ownVatEntity: false, vatStatus: [], taxNumber: null } })
+  })
+  it('meldet einen fehlenden Tag nur mit eigenen Angaben', () => {
+    const f = { ...propertyVatFormOf(plain), own: 'own' as const, steps: [{ from: '', status: 'regular' as const }] }
+    const r = propertyVatBody(f, plain)
+    expect('problems' in r && r.problems.map((p) => p.field)).toEqual(['vatStatus.0.from'])
+    expect(propertyVatBody({ ...f, own: 'settings' }, plain)).toEqual({ body: {} })
   })
 })

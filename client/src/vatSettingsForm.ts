@@ -2,7 +2,7 @@
 // Angaben. Rein, ohne React; die Karte und die Felder am Objekt rendern nur. **Wer nichts mit Umsatzsteuer zu tun hat,
 // sieht nichts**: Gezeigt wird erst, wenn ein Status oder eine Nummer gespeichert ist (`showsVatSettings`); den ersten
 // Status setzt die Option am Mietverhältnis (E6).
-import type { LandlordVatStatus, LandlordVatStep } from './types'
+import type { LandlordVatStatus, LandlordVatStep, Property } from './types'
 import type { Problem } from './formProblems'
 
 export const VAT_SETTINGS_KEYS = ['vatStatus', 'taxNumber', 'vatId'] as const
@@ -61,4 +61,38 @@ export function vatSettingsBody(f: VatSettingsForm, saved: VatSettingsSource | n
 export function statusTouchQuestion(message: string, data: Record<string, unknown>): { title: string; message: string; confirmLabel: string } | null {
   if (!Array.isArray(data.vatStatusTouches) || data.vatStatusTouches.length === 0) return null
   return { title: 'Status zur Umsatzsteuer ändern?', message, confirmLabel: 'Ändern' }
+}
+
+// ---------- Am Objekt ----------
+// Spezifikation Abschnitt 4, „Beim Vermieter“: Ein Objekt gehört umsatzsteuerlich zum Vermieter der Einstellungen
+// (Voreinstellung) oder hat eigene Angaben, etwa ein Haus, das er mit anderen gemeinsam besitzt. Nur mit eigenen Angaben
+// gelten Status, Steuernummer und USt-IdNr. des Objekts (shared/vat.ts, Schnappschuss). Der Abschnitt erscheint erst,
+// wenn die Einstellungen oder das Objekt Angaben zur Umsatzsteuer haben (Tabelle 2.1 Stelle 3).
+export type PropertyVatOwn = 'settings' | 'own'
+export type PropertyVatSource = Pick<Property, 'ownVatEntity' | 'vatStatus' | 'taxNumber' | 'vatId'>
+export type PropertyVatForm = VatSettingsForm & { own: PropertyVatOwn }
+export type PropertyVatBody = { ownVatEntity?: boolean; vatStatus?: LandlordVatStep[]; taxNumber?: string | null; vatId?: string | null }
+export const PROPERTY_VAT_LABEL = 'Umsatzsteuerlich'
+export const PROPERTY_VAT_OWN_OPTIONS: readonly { value: PropertyVatOwn; label: string }[] = [
+  { value: 'settings', label: 'Gehört zu Ihnen (wie in den Einstellungen)' },
+  { value: 'own', label: 'Hat eigene Angaben' },
+]
+export const PROPERTY_VAT_HINT = 'Eigene Angaben etwa für ein Haus, das Sie mit anderen gemeinsam besitzen. Mietfuchs rechnet mit Ihren Angaben und ersetzt keine Steuerberatung.'
+
+export const showsPropertyVat = (p: PropertyVatSource, landlord: VatSettingsSource | null | undefined): boolean =>
+  p.ownVatEntity === true || showsVatSettings(p) || showsVatSettings(landlord)
+
+export function propertyVatFormOf(p: PropertyVatSource): PropertyVatForm {
+  return { ...vatSettingsFormOf(p), own: p.ownVatEntity === true ? 'own' : 'settings' }
+}
+
+// Nur Geändertes. „Wie in den Einstellungen“ leert Status, Steuernummer und USt-IdNr. des Objekts, damit keine Angabe
+// stehen bleibt, die nicht mehr gilt; Meldungen nur mit eigenen Angaben.
+export function propertyVatBody(f: PropertyVatForm, saved: PropertyVatSource): { body: PropertyVatBody } | { problems: Problem<VatSettingsField>[] } {
+  const target: VatSettingsForm = f.own === 'own' ? f : { steps: [], taxNumber: '', vatId: '' }
+  const built = vatSettingsBody(target, saved)
+  if ('problems' in built) return built
+  const body: PropertyVatBody = {}
+  if ((f.own === 'own') !== (saved.ownVatEntity === true)) body.ownVatEntity = f.own === 'own'
+  return { body: { ...body, ...built.body } }
 }

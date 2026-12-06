@@ -25,6 +25,8 @@ import { dutySettingsBody, dutySettingsFormOf } from './dutyForm'
 import { parkingBody } from './parkingForm'
 import { vatBody, vatFormOf } from './vatForm'
 import { buildCaretakerTasks, buildSchedule } from './tenancyModel'
+import { propertyBody, propertyToForm } from './propertyForm'
+import type { Property } from './types'
 
 type Server = { base: string; stop: () => void; api: <T>(path: string, init?: RequestInit) => Promise<T> }
 const API = new URL('../../server/testing/api.ts', import.meta.url).href
@@ -120,6 +122,26 @@ test('Mietverhältnis: Umsatzsteuer (#316) mit dem Rumpf des Formulars angelegt,
   const removed = await send<Tenancy>('PUT', `/api/tenancies/${created.id}`, bodyOf(vatBody({ ...vatFormOf(edited, 2026), agreed: 'no' }, base.start, TODAY)))
   expect(removed.vat ?? []).toEqual([])
   expect(removed.vatConfirmations ?? []).toEqual([])
+})
+
+test('Objekt: eigene Angaben zur Umsatzsteuer (#316) mit dem Rumpf des Formulars gesetzt und wieder zurück', async () => {
+  const [stored] = await s.api<Property[]>('/api/properties')
+  if (!stored) throw new Error('kein Objekt')
+  const unchanged = propertyBody(propertyToForm(stored))
+  if ('error' in unchanged) throw new Error(unchanged.error)
+  expect('ownVatEntity' in unchanged || 'vatStatus' in unchanged).toBe(false)
+  const form = propertyToForm(stored)
+  const own = propertyBody({ ...form, vat: { ...form.vat, own: 'own', steps: [{ from: '2026-01-01', status: 'regular' }], taxNumber: '21/815/08150' } })
+  if ('error' in own) throw new Error(own.error)
+  const saved = await send<Property>('PUT', `/api/properties/${stored.id}`, own)
+  expect(saved).toMatchObject({ ownVatEntity: true, vatStatus: [{ from: '2026-01-01', status: 'regular' }], taxNumber: '21/815/08150' })
+  const back = propertyToForm(saved)
+  const plain = propertyBody({ ...back, vat: { ...back.vat, own: 'settings' } })
+  if ('error' in plain) throw new Error(plain.error)
+  const reset = await send<Property>('PUT', `/api/properties/${stored.id}`, plain)
+  expect(reset.ownVatEntity ?? false).toBe(false)
+  expect(reset.vatStatus ?? []).toEqual([])
+  expect(reset.taxNumber ?? null).toBeNull()
 })
 
 test('Kosten: vom Mieter als Hauswart erledigt, angelegt und geändert', async () => {
