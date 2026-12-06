@@ -231,19 +231,57 @@ function withdrawnNotice(prev: InvoiceModel, tenantName: string, tenancyId: stri
   }
 }
 
+// `vat.option-end-reason` (Durchsicht Recht S1-7, R1): Die Option endet für Monate der Rechnung ohne Grund, oder die
+// Steuerstaffel ist entfernt. Ob eine Rücknahme (Zustimmung des Finanzamts nötig) oder ein Wegfall beim Mieter vorliegt,
+// entscheidet über den Weg der Berichtigung; ohne Grund berichtigt Mietfuchs nicht.
+function endReasonNotice(prev: InvoiceModel, tenantName: string, tenancyId: string): Notice {
+  return {
+    code: 'vat.option-end-reason', level: 'warning', title: 'Ende der Umsatzsteuer: Grund fehlt',
+    text: `${tenantName}: Laut Ihren Angaben fällt für Monate der Rechnung Nr. ${prev.number} vom ${day(prev.issuedOn)} keine Umsatzsteuer mehr an. Die Rechnung weist ${euro(prev.charge.outputVatCents)} Umsatzsteuer aus; Mietfuchs berichtigt sie erst, wenn der Grund feststeht, und bis dahin bleibt sie maßgeblich. Haben Sie die Option zurückgenommen, schulden Sie die Steuer, bis das Finanzamt der Berichtigung zugestimmt hat (§ 14c Abs. 1 Satz 3, Abs. 2 Sätze 3 bis 5 UStG); tragen Sie dann den Tag der Zustimmung ein. Nutzt der Mieter die Räume nicht mehr für Umsätze mit Vorsteuerabzug, berichtigen Sie ohne Zustimmung (§ 14c Abs. 1 Satz 2, § 17 Abs. 1 UStG). Wählen Sie den Grund am Mietverhältnis unter „Umsatzsteuer“ (Stammdaten). ${STEUERBERATUNG}`,
+    subject: { kind: 'tenancy', id: tenancyId },
+  }
+}
+
+// Anteil des steuerfreien Teils an den Kosten (vor der Steuer), aus `splitCharge`: Er hängt nur an den Monaten mit
+// Steuer, nicht an den Beträgen (bis auf die Rundung eines Cents).
+const exemptShare = (c: StatementCharge, lines: readonly InvoiceLine[]): { exempt: number; sum: number } =>
+  ({ exempt: c.exemptCents, sum: lines.reduce((a, l) => a + l.grossCents, 0) })
+
+// Fallen gegenüber `prev` Monate mit Steuer weg (mehr als die Rundung), und endet die Option dort ohne Grund (Stufe
+// steuerfrei ohne `endReason`, kein Schritt mehr für einen Monat, oder die Staffel ist entfernt)?
+function endsWithoutReason(prev: InvoiceModel, charge: StatementCharge, lines: readonly InvoiceLine[], steps: readonly TenancyVatStep[] | null | undefined): boolean {
+  const a = exemptShare(prev.charge, prev.lines)
+  const b = exemptShare(charge, lines)
+  if (a.sum > 0 && b.sum > 0) {
+    const lost = b.exempt * a.sum - a.exempt * b.sum > (a.sum + b.sum) / 2 + 1
+    if (!lost) return false
+  }
+  if ((steps ?? []).length === 0) return true
+  return monthsBetween(prev.periodStart, prev.periodEnd).some((month) => {
+    const step = vatStepAt(steps ?? [], month)
+    return step === null || (step.treatment === 'exempt' && step.endReason === null)
+  })
+}
+
 // Was beim nächsten Abschluss mit der geltenden Rechnung `prev` geschieht, wenn die Abrechnung jetzt `st` ergibt.
 export function correctionPlan(prev: InvoiceModel, st: Statement, tenancy: VatOfTenancy | null): CorrectionPlan {
   const charge = chargeOf(st)
-  if (invoiceContentKey(prev.charge, prev.lines) === invoiceContentKey(charge, linesOf(st))) return { action: 'keep' }
+  const lines = linesOf(st)
+  if (invoiceContentKey(prev.charge, prev.lines) === invoiceContentKey(charge, lines)) return { action: 'keep' }
   const taxDown = charge.outputVatCents < prev.charge.outputVatCents
   const ends = endStepsIn(tenancy?.vat, prev.periodStart, prev.periodEnd)
   const withdrawn = ends.find((e) => e.endReason === 'withdrawn')
+  const usageLeft = ends.some((e) => e.endReason === 'usageLeft') || refusedIn(tenancy, prev.periodStart, prev.periodEnd)
+  // R1: Ohne Grund nie eine Berichtigung, die Steuer senkt (die Oberfläche speichert das Ende ohne Grund).
+  if (taxDown && !withdrawn && !usageLeft && endsWithoutReason(prev, charge, lines, tenancy?.vat)) {
+    return { action: 'blocked', notices: [endReasonNotice(prev, st.tenantName, st.tenancyId)] }
+  }
   if (taxDown && withdrawn) {
     // Plan E10: Wiederöffnen geht, die Berichtigung erst mit dem Tag der Zustimmung.
     if (withdrawn.consentOn === null) return { action: 'blocked', notices: [withdrawnNotice(prev, st.tenantName, st.tenancyId)] }
     return { action: 'issue', reason: 'withdrawn' }
   }
-  if (taxDown && (ends.some((e) => e.endReason === 'usageLeft') || refusedIn(tenancy, prev.periodStart, prev.periodEnd))) return { action: 'issue', reason: 'usageLeft' }
+  if (taxDown && usageLeft) return { action: 'issue', reason: 'usageLeft' }
   return { action: 'issue', reason: 'reopen' }
 }
 
@@ -256,6 +294,7 @@ export function standingNotices(prev: InvoiceModel, st: Statement, tenancy: VatO
   const withdrawn = ends.find((e) => e.endReason === 'withdrawn')
   const plan = correctionPlan(prev, st, tenancy)
   if (withdrawn && withdrawn.consentOn === null) return [withdrawnNotice(prev, st.tenantName, st.tenancyId)]
+  if (plan.action === 'blocked') return plan.notices
   const reopen = 'Öffnen Sie die Abrechnung wieder und schließen Sie sie neu ab: Mietfuchs stellt dann die Berichtigung aus.'
   if (plan.action === 'issue') return []
   if (withdrawn) {
@@ -468,6 +507,22 @@ export async function insertInvoiceDocument(db: Executor, d: { id: string; kind:
 // eingefrorene Stand): die jüngste Zeile, samt Modell und Datei der E-Rechnung. Betriebskosten (`plantId` null: Art B
 // und ihre Berichtigungen) und je Anlage die getrennte Heizkostenabrechnung (Art H und ihre Berichtigungen) getrennt.
 export type ArchivedInvoice = { invoice: StatementInvoice; model: InvoiceModel }
+
+// Die geltenden Zeilen des Archivs: die, die keine andere per `corrects` berichtigt (nicht nach Zeitpunkt, D6: eine
+// zurückgestellte Uhr ergäbe sonst die berichtigte als geltende). Dauerrechnungen (Art D) bleiben außen vor.
+export function currentInvoiceRows<R extends { number: string; corrects: string | null; kind: string }>(rows: readonly R[]): R[] {
+  const corrected = new Set(rows.map((r) => r.corrects).filter((c): c is string => c !== null))
+  return rows.filter((r) => r.kind !== 'D' && !corrected.has(r.number))
+}
+
+// Die geltenden Rechnungen eines Mietverhältnisses (Frage 11 in den Stammdaten, R1): Zeitraum und ausgewiesene Steuer.
+export type TenancyInvoice = { number: string; kind: InvoiceKind; periodStart: string; periodEnd: string; outputVatCents: number }
+export async function tenancyInvoices(db: Executor, tenancyId: string): Promise<TenancyInvoice[]> {
+  return currentInvoiceRows(await readIssuedInvoices(db, tenancyId)).map((r) => {
+    const m = JSON.parse(r.model) as InvoiceModel
+    return { number: r.number, kind: r.kind, periodStart: m.periodStart, periodEnd: m.periodEnd, outputVatCents: m.charge.outputVatCents }
+  })
+}
 export async function archivedInvoices(db: Executor, propertyId: string, periodKey: string, plantId: string | null = null): Promise<Map<string, ArchivedInvoice>> {
   const rows = (await readIssuedInvoices(db)).filter((r) => r.propertyId === propertyId && r.period === periodKey && r.plantId === plantId && r.kind !== 'D')
   const files = await db.select({ number: documents.issuedInvoiceNumber, file: documents.file }).from(documents).where(and(eq(documents.kind, 'e-rechnung'), isNotNull(documents.issuedInvoiceNumber)))

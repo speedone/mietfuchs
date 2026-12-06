@@ -12,6 +12,7 @@ import type { Problem } from './formProblems'
 import { parseMonthText } from './monthText'
 import { scheduleMonthText } from './tenancyModel'
 import { keepAmountsBasis } from '../../shared/vatConvert.ts'
+import { euro } from '../../shared/costItem.ts'
 
 export type VatUsage = '' | 'yes' | 'no'
 export type VatInvoicedAnswer = '' | 'yes' | 'no' | 'unknown'
@@ -64,6 +65,10 @@ export const VAT_END_REASON_HINTS: Record<VatEndReason, string> = {
   withdrawn: 'Die Umsatzsteuer aus Rechnungen für die Zeit danach schulden Sie weiter, bis das Finanzamt der Berichtigung zugestimmt hat (§ 14c Abs. 1 Satz 3 UStG). Tragen Sie das Datum der Zustimmung ein, sobald Sie es haben.',
   contractEnd: 'Die Umsatzsteuer endet mit dem Vertrag; ausgestellte Rechnungen bleiben richtig.',
 }
+// R1: Ohne Grund berichtigt Mietfuchs eine ausgestellte Rechnung mit Steuer nicht (Rücknahme braucht die Zustimmung des
+// Finanzamts, § 14c Abs. 1 Satz 3 UStG; ein Wegfall nicht, Satz 2).
+export const endReasonMissingHint = (a: { count: number; vatCents: number }): string =>
+  `Für diese Zeit ${a.count === 1 ? 'ist eine Rechnung' : `sind ${a.count} Rechnungen`} mit ${euro(a.vatCents)} Umsatzsteuer ausgestellt. Ohne Grund berichtigt Mietfuchs sie nicht; sie bleiben maßgeblich.`
 export const VAT_CONSENT_LABEL = 'Zustimmung des Finanzamts vom'
 export const VAT_INVOICED_LABEL = 'Enthält Ihr Mietvertrag (oder ein Nachtrag) die Angaben einer Rechnung: Ihre Steuernummer, eine Nummer, die monatlichen Beträge netto mit Umsatzsteuer?'
 // #316 (S1-7.1; Spezifikation 15.14, 15.9, Plan E18): Nur ein unbedingter Ausweis ist eine Rechnung (UStAE 14.1 Abs. 18
@@ -141,6 +146,18 @@ export function vatQuestions(f: VatForm, ctx: { unitKind: UnitKind | null; issue
   if (out.includes('endReason') && f.endReason === 'withdrawn') out.push('consentOn')
   out.push('prepaymentInvoiced')
   return out
+}
+
+// Eine geltende Rechnung des Mietverhältnisses aus dem Archiv (`GET /api/tenancies/:id/invoices`, Durchsicht Recht S1-7, R1).
+export type TenancyInvoiceInfo = { number: string; kind: 'B' | 'H' | 'D' | 'K'; periodStart: string; periodEnd: string; outputVatCents: number }
+
+// Rechnungen mit Steuer, deren Zeitraum bis in den Monat des Endes (`until`, Text des Monatsfelds) oder danach reicht. Für
+// sie entscheidet der Grund, ob und wie Mietfuchs berichtigt (§ 14c Abs. 1 UStG); ohne Grund berichtigt der Server nicht.
+export function issuedAfterOf(invoices: readonly TenancyInvoiceInfo[], until: string): { count: number; vatCents: number } | null {
+  const parsed = parseMonthText(until)
+  if (parsed.kind !== 'month') return null
+  const hit = invoices.filter((i) => i.outputVatCents > 0 && i.periodEnd.slice(0, 7) >= parsed.key)
+  return hit.length === 0 ? null : { count: hit.length, vatCents: hit.reduce((a, i) => a + i.outputVatCents, 0) }
 }
 
 const isDay = (v: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))

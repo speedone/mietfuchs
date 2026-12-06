@@ -6,7 +6,7 @@ import type { UnitKind } from '../types'
 import {
   VAT_ADVICE, VAT_AGREED_LABEL, VAT_AGREED_OPTIONS, VAT_CONSENT_LABEL, VAT_END_REASON_HINTS, VAT_END_REASON_OPTIONS,
   VAT_INVOICED_HINT, VAT_INVOICED_LABEL, VAT_INVOICED_OPTIONS, VAT_NO_SMALL_BUSINESS, VAT_ON_TOP_LABEL, VAT_ON_TOP_OPTIONS, onTopHint,
-  VAT_UNTIL_LABEL, VAT_USAGE_HINT, VAT_USAGE_NO_TEXT, VAT_USAGE_OPTIONS, vatEndReasonLabel, vatQuestions, vatUsageLabel,
+  VAT_UNTIL_LABEL, VAT_USAGE_HINT, VAT_USAGE_NO_TEXT, VAT_USAGE_OPTIONS, endReasonMissingHint, vatEndReasonLabel, vatQuestions, vatUsageLabel,
   type VatField, type VatForm,
 } from '../vatForm'
 import Field from './Field'
@@ -17,7 +17,7 @@ type Props = {
   form: VatForm
   onChange: (next: VatForm) => void
   unitKind: UnitKind | null
-  // Rechnungen für die Zeit nach dem Ende (ab S1-7); bis dahin `null`.
+  // Ausgestellte Rechnungen mit Steuer für Monate ab dem Ende (`issuedAfterOf`, aus dem Archiv); `null` ohne.
   issuedAfter: { count: number; vatCents: number } | null
   start: string
   today: string
@@ -65,7 +65,7 @@ export default function VatTenancyFields({ form, onChange, unitKind, issuedAfter
         <MonthField label={VAT_UNTIL_LABEL} value={form.until} start={start} today={today} {...field('vatUntil')} onChange={(until) => set({ until })} />
       )}
       {questions.includes('endReason') && (
-        <Field label={vatEndReasonLabel(form.until)} hint={form.endReason === '' ? undefined : VAT_END_REASON_HINTS[form.endReason]}>
+        <Field label={vatEndReasonLabel(form.until)} hint={form.endReason === '' ? (issuedAfter === null ? undefined : endReasonMissingHint(issuedAfter)) : VAT_END_REASON_HINTS[form.endReason]}>
           <select value={form.endReason} onChange={(e) => set({ endReason: pick(VAT_END_REASON_OPTIONS, e.target.value, '') })}>
             {VAT_END_REASON_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>

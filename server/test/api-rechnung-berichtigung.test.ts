@@ -202,3 +202,66 @@ test('Guthaben nach Abschluss ist keine Berichtigung: die Zahlung ändert nichts
     assert.equal((await archive(s)).length, 1)
   })
 })
+
+// Durchsicht Recht S1-7, R1: Die Oberfläche speichert das Ende der Option ohne Grund. Ohne Grund ist offen, ob eine
+// Rücknahme (Zustimmung nötig, § 14c Abs. 1 Satz 3, Abs. 2 Sätze 3 bis 5 UStG) oder ein Wegfall vorliegt; berichtigt wird
+// dann nicht, die Rechnung bleibt maßgeblich, und der Hinweis fragt nach dem Grund.
+for (const [name, vat] of [
+  ['Stufe steuerfrei ab 2025-01 ohne Grund', [{ ...OPTED, amountsBasis: 'net' }, { from: '2025-01', treatment: 'exempt', onTop: 'no', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }]],
+  ['Steuerstaffel ganz entfernt', null],
+] as const) {
+  test(`R1 ${name}: keine Berichtigung auf 0 €, Sperre mit Frage nach dem Grund`, async () => {
+    await withServer(async (s) => {
+      const { shop } = await caseC1(s)
+      const [first] = (await close(s)).invoices.issued
+      const res = await send(s, 'PUT', `/api/tenancies/${shop.id}`, { vat })
+      assert.equal(res.status, 200, await res.clone().text())
+      await reopen(s)
+      const open = await s.api<Closed>('/api/settlement/2025')
+      assert.equal(open.invoicePending?.find((p) => p.tenancyId === shop.id)?.notices[0]?.code, 'vat.option-end-reason', 'schon vor dem Abschluss zu sehen')
+      const body = await close(s)
+      assert.deepEqual(body.invoices.issued, [], 'keine Berichtigung ohne Grund')
+      const notice = body.invoices.pending.find((p) => p.tenancyId === shop.id)?.notices[0] ?? assert.fail('kein Hinweis')
+      assert.equal(notice.code, 'vat.option-end-reason')
+      assert.match(notice.text, new RegExp(`Nr\\. ${first.replace(/[-]/g, '\\-')}`))
+      assert.match(notice.text, /437,00 €/)
+      assert.match(notice.text, /§ 14c Abs\. 1 Satz 3/)
+      assert.deepEqual((await archive(s)).map((r) => r.number), [first], 'Archiv unverändert')
+    })
+  })
+}
+
+test('R1 mit Grund „Nutzung ohne Vorsteuerabzug“ berichtigt wie bisher (usageLeft)', async () => {
+  await withServer(async (s) => {
+    const { shop } = await caseC1(s)
+    const [first] = (await close(s)).invoices.issued
+    await setVat(s, shop, [{ ...OPTED, amountsBasis: 'net' }, { from: '2025-01', treatment: 'exempt', onTop: 'no', amountsBasis: 'net', optedAreaM2: null, endReason: 'usageLeft', consentOn: null }])
+    await reopen(s)
+    const [k] = (await close(s)).invoices.issued
+    const row = (await archive(s)).find((r) => r.number === k) ?? assert.fail('K fehlt')
+    assert.deepEqual([row.kind, row.corrects, row.reason], ['K', first, 'usageLeft'])
+  })
+})
+
+test('R1 GET /api/tenancies/:id/invoices nennt die geltenden Rechnungen mit Zeitraum und Steuer (Frage 11 in den Stammdaten)', async () => {
+  await withServer(async (s) => {
+    const { shop, w1 } = await caseC1(s)
+    const [first] = (await close(s)).invoices.issued
+    const list = await s.api<{ number: string; kind: string; periodStart: string; periodEnd: string; outputVatCents: number }[]>(`/api/tenancies/${shop.id}/invoices`)
+    assert.deepEqual(list, [{ number: first, kind: 'B', periodStart: '2025-01-01', periodEnd: '2025-12-31', outputVatCents: 43700 }])
+    assert.deepEqual(await s.api(`/api/tenancies/${w1.id}/invoices`), [])
+  })
+})
+
+test('R1 Ende ohne Grund stand schon in der Rechnung: eine geänderte Position berichtigt wie bisher (reopen)', async () => {
+  await withServer(async (s) => {
+    const { shop, hauswart } = await caseC1(s)
+    await setVat(s, shop, [{ ...OPTED, amountsBasis: 'net' }, { from: '2025-07', treatment: 'exempt', onTop: 'no', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }])
+    const [first] = (await close(s)).invoices.issued
+    await reopen(s)
+    assert.equal((await send(s, 'PUT', `/api/costItems/${hauswart.id}`, { amountCents: 200000, inputVatCents: 31933 })).status, 200)
+    const [k] = (await close(s)).invoices.issued
+    const row = (await archive(s)).find((r) => r.number === k) ?? assert.fail('K fehlt')
+    assert.deepEqual([row.kind, row.corrects, row.reason], ['K', first, 'reopen'])
+  })
+})

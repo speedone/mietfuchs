@@ -1,7 +1,7 @@
 // Umsatzsteuer am Mietverhältnis im Formular (#316, Plan S1-4.2): Fragen in der Reihenfolge, Rumpf beim Speichern.
 import { describe, expect, it } from 'vitest'
 import type { Tenancy, TenancyVatStep } from './types'
-import { vatBody, vatFormOf, vatQuestions, VAT_INVOICED_HINT, VAT_AGREED_OPTIONS, VAT_END_REASON_OPTIONS, VAT_INVOICED_OPTIONS, VAT_ON_TOP_OPTIONS, VAT_USAGE_OPTIONS, onTopHint, VAT_ON_TOP_GROSS, VAT_ON_TOP_UNKNOWN } from './vatForm'
+import { issuedAfterOf, vatBody, vatFormOf, vatQuestions, VAT_INVOICED_HINT, VAT_AGREED_OPTIONS, VAT_END_REASON_OPTIONS, VAT_INVOICED_OPTIONS, VAT_ON_TOP_OPTIONS, VAT_USAGE_OPTIONS, onTopHint, VAT_ON_TOP_GROSS, VAT_ON_TOP_UNKNOWN } from './vatForm'
 
 type VatPart = Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaymentInvoiced'>
 const none: VatPart = {}
@@ -128,4 +128,29 @@ it('Hilfetext Frage 10: fester Betrag, bedingte Klausel kein Ausweis, Fundstelle
   expect(VAT_INVOICED_HINT).toContain('sofern der Vermieter optiert')
   expect(VAT_INVOICED_HINT).toContain('UStAE 14.1 Abs. 18 Satz 3')
   expect(VAT_INVOICED_HINT).toContain('§ 27 Abs. 38 Nr. 2')
+})
+
+// Durchsicht Recht S1-7, R1: Frage 11 (Grund, Tag der Zustimmung) erscheint, sobald eine ausgestellte Rechnung mit Steuer
+// Monate ab dem Ende umfasst; die Stammdaten speisen `issuedAfter` aus dem Archiv (`GET /api/tenancies/:id/invoices`).
+describe('issuedAfterOf (R1)', () => {
+  const b2025 = { number: 'ABCD-B-2025-EFGH-20270101120000', kind: 'B' as const, periodStart: '2025-01-01', periodEnd: '2025-12-31', outputVatCents: 43700 }
+  it('zählt Rechnungen mit Steuer, deren Zeitraum bis in den Monat des Endes oder danach reicht', () => {
+    expect(issuedAfterOf([b2025], '01/2025')).toEqual({ count: 1, vatCents: 43700 })
+    expect(issuedAfterOf([b2025], '12/2025')).toEqual({ count: 1, vatCents: 43700 })
+    expect(issuedAfterOf([b2025], '01/2026')).toBeNull()
+    expect(issuedAfterOf([{ ...b2025, outputVatCents: 0 }], '01/2025')).toBeNull()
+    expect(issuedAfterOf([b2025], '')).toBeNull()
+    expect(issuedAfterOf([], '01/2025')).toBeNull()
+  })
+  it('mit Rechnung fragt das Formular nach dem Grund und bei Rücknahme nach dem Tag der Zustimmung; gespeichert wird beides', () => {
+    const f = { ...vatFormOf({ vat: [opted('2024-01'), { ...opted('2025-01'), treatment: 'exempt', onTop: 'no' }] }, 2025) }
+    expect(f.until).not.toBe('')
+    const issuedAfter = issuedAfterOf([b2025], f.until)
+    expect(vatQuestions(f, { unitKind: 'gewerbe', issuedAfter })).toContain('endReason')
+    const w = { ...f, endReason: 'withdrawn' as const, consentOn: '2027-09-01' }
+    expect(vatQuestions(w, { unitKind: 'gewerbe', issuedAfter })).toContain('consentOn')
+    const r = vatBody(w, '2024-01-01', '2027-10-01')
+    if (!('body' in r)) throw new Error('Rumpf erwartet')
+    expect(r.body.vat?.find((s) => s.treatment === 'exempt')).toMatchObject({ from: '2025-01', endReason: 'withdrawn', consentOn: '2027-09-01' })
+  })
 })

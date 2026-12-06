@@ -21,7 +21,7 @@ import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
 import { followInvoiceDate, forgetAssessment, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
 import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAssessments, viewRecord } from './db/booking.ts'
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
-import { archivedInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
+import { archivedInvoices, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
 import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.ts'
 import type { Statement } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
@@ -3624,6 +3624,12 @@ app.post('/api/settlement/:period/invoices', async (req, res) => {
     return issueForSettlement(db, { stock: await readStock(db), propertyId: property, period, statements: frozenStatements as Statement[], at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId })
   })
   res.status(outcome.issued.length > 0 ? 201 : 200).json({ issued: outcome.issued, pending: outcome.pending })
+})
+
+// Die geltenden Rechnungen eines Mietverhältnisses (R1): Die Stammdaten fragen danach den Grund des Endes der Umsatzsteuer
+// (Frage 11), wenn eine Rechnung mit Steuer Monate nach dem Ende umfasst.
+app.get('/api/tenancies/:id/invoices', async (req, res) => {
+  res.json(await readData((db) => tenancyInvoices(db, String(req.params.id))))
 })
 
 const INVOICE_NUMBER = /^[A-Z2-9]{4}-[BHDK]-[0-9]{4}(-[0-9]{2})?-[A-Z2-9]{4}-[0-9]{14}$/
