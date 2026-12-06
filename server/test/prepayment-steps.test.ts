@@ -2,7 +2,12 @@
 // gesperrte Fälle und die neue Staffel.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type StepInput } from '../src/prepaymentSteps.ts'
+import { frozenStepLetters, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type StepInput } from '../src/prepaymentSteps.ts'
+import { computeSettlement } from '../src/calc.ts'
+import { snapshotOf } from '../src/snapshot.ts'
+import { lettersOf } from '../../shared/letter.ts'
+import { amountsBasisAt } from '../../shared/vatConvert.ts'
+import { caseCOption, VAT_CASE_YEAR } from '../testing/vatCases.ts'
 
 const tenancy = { id: 't1', end: null, prepayments: [{ from: '2024-01', monthlyCents: 4000 }] }
 const input = (over: Partial<StepInput> = {}): StepInput => ({
@@ -195,4 +200,75 @@ test('#762 K2: Wiederholung nur, wenn die frühere Ankündigung vor dem Monat ve
   const late = one({ ...later, announced: { t1: [{ from: '2026-05', cents: 5000, heatingCents: null, sentAt: '2026-06-15' }] } })
   assert.doesNotMatch(late.notes.join(' '), /wiederholt/)
   assert.match(late.notes.join(' '), /VIII ZR 271\/10/)
+})
+
+test('#316 Stelle 13: Laden C1 mit Umsatzsteuer: die Übernahme schreibt die netto-Stufe aus dem Anschreiben', () => {
+  const src = caseCOption()
+  const s = computeSettlement(snapshotOf(src, VAT_CASE_YEAR))
+  const letters = lettersOf(s, {
+    settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 }, property: null,
+    tenancies: src.tenancies.map((t) => ({ id: t.id, end: t.end, prepayments: t.prepayments, correspondenceAddress: '' })),
+    installation: {}, propertyTexts: {}, own: {}, asOf: '2026-03-01',
+  })
+  const shop = frozenStepLetters({ statements: s.statements, letters }).find((l) => l.tenancyId === 't-laden') ?? assert.fail('kein Schreiben')
+  assert.deepEqual([shop.cents, shop.from], [19200, '2026-05'])
+  const laden = src.tenancies.find((t) => t.id === 't-laden') ?? assert.fail('kein Laden')
+  const tenancies = [{ id: laden.id, end: laden.end, prepayments: laden.prepayments, vat: laden.vat }]
+  assert.equal(shop.basis, 'net')
+  const plan = planPrepaymentSteps(input({ letters: [shop], tenancies }))
+  assert.equal(plan.items[0]?.state, 'pending')
+  assert.deepEqual(stepWrites(plan, tenancies, ['t-laden']), [{ tenancyId: 't-laden', schedule: 'prepayments', entries: [{ from: '2020-01', monthlyCents: 20000 }, { from: '2026-05', monthlyCents: 19200 }] }])
+  assert.equal(amountsBasisAt(laden.vat, '2026-05'), 'net', 'die Staffel führt den Monat netto')
+})
+
+// Durchsicht Geld S1-5, M1: Die Übernahme prüft die Art des Betrags. Ein brutto angekündigter Betrag in einer ab dem Monat
+// netto geführten Staffel bekäme die Steuer ein zweites Mal (209,00 € würden zu 248,71 €), ein netto angekündigter in einer
+// brutto geführten verlöre sie.
+const vatStep = (from: string, amountsBasis: 'gross' | 'net', onTop: 'yes' | 'no' = 'yes') =>
+  ({ from, treatment: 'opted' as const, onTop, amountsBasis, optedAreaM2: null, endReason: null, consentOn: null })
+const shopLetter = (basis?: 'net' | 'gross') => ({ tenancyId: 't1', tenantName: 'Laden', unitName: 'Laden', cents: basis === 'net' ? 19200 : 20900, from: '2026-05', ...(basis ? { basis } : {}) })
+
+test('#316 M1: brutto angekündigt, Staffel ab dem Monat netto: gesperrt, nichts geschrieben', () => {
+  for (const basis of [undefined, 'gross'] as const) {
+    const tenancies = [{ ...tenancy, vat: [vatStep('2020-01', 'gross', 'no'), vatStep('2026-01', 'net')] }]
+    const plan = planPrepaymentSteps(input({ letters: [shopLetter(basis)], tenancies }))
+    const it = plan.items[0] ?? assert.fail('kein Eintrag')
+    assert.equal(it.state, 'blocked', `basis ${String(basis)}`)
+    assert.match(it.blocked ?? '', /einschließlich Umsatzsteuer/)
+    assert.match(it.blocked ?? '', /ab Mai 2026 netto/)
+    assert.match(it.blocked ?? '', /Tragen Sie die Stufe/)
+    assert.deepEqual(stepWrites(plan, tenancies, ['t1']), [])
+  }
+})
+
+test('#316 M1: netto angekündigt, Staffel ab dem Monat brutto: gesperrt, nichts geschrieben', () => {
+  const tenancies = [{ ...tenancy, vat: [vatStep('2020-01', 'net'), vatStep('2026-04', 'gross', 'no')] }]
+  const plan = planPrepaymentSteps(input({ letters: [shopLetter('net')], tenancies }))
+  const it = plan.items[0] ?? assert.fail('kein Eintrag')
+  assert.equal(it.state, 'blocked')
+  assert.match(it.blocked ?? '', /ohne Umsatzsteuer/)
+  assert.match(it.blocked ?? '', /ab Mai 2026 brutto/)
+  assert.deepEqual(stepWrites(plan, tenancies, ['t1']), [])
+})
+
+test('#316 M1: gleiche Art übernimmt wie bisher; ohne Steuerstaffel zählt basis nicht', () => {
+  const net = [{ ...tenancy, vat: [vatStep('2020-01', 'net')] }]
+  assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('net')], tenancies: net })).items[0]?.state, 'pending')
+  const gross = [{ ...tenancy, vat: [vatStep('2020-01', 'gross', 'no')] }]
+  assert.equal(planPrepaymentSteps(input({ letters: [shopLetter()], tenancies: gross })).items[0]?.state, 'pending')
+  assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies: gross })).items[0]?.state, 'pending')
+  assert.equal(one().state, 'pending')
+  // Am Ende der Option (Stufe steuerfrei, die netto geerbt hat) kommt keine Steuer hinzu: brutto 209,00 gilt, wie es steht.
+  const ended = [{ ...tenancy, vat: [vatStep('2020-01', 'net'), { ...vatStep('2026-01', 'net', 'no'), treatment: 'exempt' as const }] }]
+  assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies: ended })).items[0]?.state, 'pending')
+  assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('net')], tenancies: ended })).items[0]?.state, 'blocked')
+})
+
+test('#316 M1: frozenStepLetters liest basis aus dem Anschreiben, ohne Angabe fehlt es', () => {
+  const stand = (adjustment: Record<string, unknown>) => ({ statements: [{ tenancyId: 't1', tenantName: 'Laden', unitName: 'Laden' }], letters: { t1: { adjustment } } })
+  assert.equal(frozenStepLetters(stand({ newCents: 19200, from: '2026-05', basis: 'net' }))[0]?.basis, 'net')
+  assert.equal(frozenStepLetters(stand({ newCents: 20900, from: '2026-05', basis: 'gross' }))[0]?.basis, 'gross')
+  const old = frozenStepLetters(stand({ newCents: 20900, from: '2026-05' }))[0] ?? assert.fail('kein Schreiben')
+  assert.equal('basis' in old, false)
+  assert.equal(frozenStepLetters(stand({ newCents: 20900, from: '2026-05', basis: 'x' }))[0]?.basis, undefined)
 })

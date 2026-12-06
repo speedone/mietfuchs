@@ -110,12 +110,45 @@ export type MonthSoll = Record<SollComponent, number>
 export type SollTenancy = {
   start: string, end: string | null, baseRents?: readonly MonthlySchedule[], prepayments?: readonly MonthlySchedule[], flatRates?: readonly MonthlySchedule[],
   heatingPrepayments?: readonly MonthlySchedule[], parking?: 'included' | 'separate' | null, parkingRents?: readonly MonthlySchedule[],
+  // Umsatzsteuer (#316, S1-5): die Behandlung je Monat, aufgelöst im Schnappschuss (`snapshotFor`). Fehlt sie, gibt es
+  // keine Steuer, und alles rechnet wie vorher.
+  vatMonths?: readonly MonthVat[],
+}
+
+// Die Behandlung eines Monats aus `vatMonths` (#316, S1-5). Die Liste beginnt mit der ersten Stufe der Steuerstaffel
+// (davor gibt es keine, also keine Steuer: `null`) und reicht über den Zeitraum hinaus bis nach der letzten Änderung
+// (Staffel, Art der Einheit, Status, Bestätigung); ein Monat danach hat die Behandlung des letzten Monats der Liste. So
+// sieht die Tilgung, die über die Jahre läuft und bis zu `FUTURE_MONTHS` vorausbezahlt, für jeden Monat dieselbe
+// Behandlung wie die Abrechnung des Zeitraums. Gemerkt je Liste.
+const VAT_INDEX = new WeakMap<readonly MonthVat[], Map<string, MonthVat>>()
+export function vatMonthOf(t: { vatMonths?: readonly MonthVat[] | undefined }, month: string): MonthVat | null {
+  const list = t.vatMonths
+  if (!list || list.length === 0) return null
+  let index = VAT_INDEX.get(list)
+  if (!index) {
+    index = new Map(list.map((v) => [v.month, v]))
+    VAT_INDEX.set(list, index)
+  }
+  const hit = index.get(month)
+  if (hit) return hit
+  const first = list[0]
+  const last = list[list.length - 1]
+  if (!first || !last || month < first.month) return null
+  return month > last.month ? { ...last, month } : null
 }
 
 // Mit der Behandlung des Monats (`vat`, aus `vatTreatmentAt` in shared/vat.ts) ist das Ergebnis brutto, also bei `onTop:
 // 'yes'` mit der Steuer darauf (#316); ohne sie wie bisher. Die Steuer darin liefert `monthSollWithVat`.
+//
+// Ohne `vat` gilt die Behandlung aus `t.vatMonths` (`vatMonthOf`): So rechnen Mietkonto, Tilgung, Abrechnungsreife und
+// Steuer mit demselben Soll brutto (Spezifikation 5.4), ohne dass jeder Aufrufer die Steuer kennen muss. `null` heißt
+// ausdrücklich ohne Steuer.
 export function monthSoll(t: SollTenancy, month: string, vat?: MonthVat | null): MonthSoll {
-  if (vat) return monthSollWithVat(t, month, vat).gross
+  const v = vat === undefined ? vatMonthOf(t, month) : vat
+  if (v) return monthSollWithVat(t, month, v).gross
+  return baseSoll(t, month)
+}
+function baseSoll(t: SollTenancy, month: string): MonthSoll {
   const rate = (schedule: readonly MonthlySchedule[] | undefined): number => rateInMonth(Array.isArray(schedule) ? schedule : [], t, month)
   return {
     prepayment: rate(t.prepayments),
@@ -151,7 +184,7 @@ export type MonthSollVat = { gross: MonthSoll; vat: MonthSoll }
 // (`null`) ist `gross` genau `monthSoll(t, month)` und jede Steuer 0. Alle fünf Bestandteile tragen dieselbe
 // Behandlung: Nebenkosten teilen das Schicksal der Miete (Plan E15).
 export function monthSollWithVat(t: SollTenancy, month: string, vat: MonthVat | null): MonthSollVat {
-  const base = monthSoll(t, month)
+  const base = baseSoll(t, month)
   const gross = { ...base }
   const tax: MonthSoll = { prepayment: 0, heatingPrepayment: 0, baseRent: 0, flatRate: 0, parkingRent: 0 }
   if (vat) {

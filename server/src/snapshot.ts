@@ -88,6 +88,8 @@ export type SnapshotTenancy = Pick<
   // Umsatzsteuer (#316): Staffel und Bestätigungen, aufgelöst zu `vatMonths`.
   | 'vat'
   | 'vatConfirmations'
+  // Ob die Vorauszahlungen in Rechnung gestellt wurden (S1-6a, `charge.prepayment.invoiced`).
+  | 'prepaymentInvoiced'
 > & {
   // Das Altformat der Vorauszahlung: ein fester Monatsbetrag statt einer Staffel. Im
   // Datenmodell gibt es das Feld nicht mehr, `load()` in store.ts wandelt es bei jedem
@@ -151,6 +153,8 @@ export type SnapshotCostItem = Pick<
   | 'deviceKind'
   | 'keyAgreedTenancyIds'
   | 'labor35aCents'
+  // Umsatzsteuer (#316, S1-6a): die Steuer im Betrag, verteilt wie der Betrag (`inputVatCents` der Zeilen).
+  | 'inputVatCents'
   // Nur für den Hinweis auf eine mögliche Doppelung (shared/duplicates.ts); verteilt wird nach
   // keinem der beiden.
   | 'vendor'
@@ -1118,7 +1122,13 @@ export { landlordStatusAt } from '../../shared/vat.ts'
 // Die Behandlung je Monat (#316, S1-4) für jedes Mietverhältnis mit Steuerstaffel. Ohne Staffel bleibt das
 // Mietverhältnis, wie es war (kein Feld, die Golden-Stände bleiben). Art der Einheit und Status gelten am Ersten des
 // Monats.
-function withVatMonths<T extends { tenancies: SnapshotTenancy[], units: SnapshotUnit[] }>(
+//
+// **Über den Zeitraum hinaus** (S1-5): Das Mietkonto tilgt ab Beginn des Mietverhältnisses über alle Jahre und bis zu
+// `FUTURE_MONTHS` im Voraus; das Soll jedes dieser Monate braucht seine Behandlung. Die Liste beginnt deshalb mit der
+// ersten Stufe der Steuerstaffel (davor gibt es keine Steuer) und reicht bis zum Ende des Zeitraums, mindestens aber bis
+// zum Dezember des Jahres nach der letzten Änderung (Stufe, Umbau, Status, Bestätigung) und nie über das Ende des
+// Mietverhältnisses; ein Monat danach nimmt die Behandlung des letzten (`vatMonthOf` in shared/monthRate.ts).
+export function withVatMonths<T extends { tenancies: SnapshotTenancy[], units: SnapshotUnit[] }>(
   narrowed: T,
   property: { ownVatEntity?: boolean, vatStatus?: readonly LandlordVatStep[] } | undefined,
   landlord: readonly LandlordVatStep[] | undefined,
@@ -1126,16 +1136,32 @@ function withVatMonths<T extends { tenancies: SnapshotTenancy[], units: Snapshot
 ): T {
   if (!narrowed.tenancies.some((t) => (t.vat?.length ?? 0) > 0)) return narrowed
   const steps = property?.ownVatEntity === true ? property.vatStatus : landlord
-  const months = monthsBetween(period.from, period.to)
+  const periodEnd = period.to.slice(0, 7)
   return {
     ...narrowed,
     tenancies: narrowed.tenancies.map((t) => {
       if ((t.vat?.length ?? 0) === 0) return t
       const unit = narrowed.units.find((u) => u.id === t.unitId)
       const parent = unit?.parentUnitId ? narrowed.units.find((u) => u.id === unit.parentUnitId) : undefined
-      const vatMonths = months.map((m) => {
-        const first = `${m}-01`
-        return vatTreatmentAt(t, unit ? kindAt(unit, first, parent) : null, landlordStatusAt(steps, first), m)
+      const stepMonths = (t.vat ?? []).map((v) => v.from).sort()
+      // Die Monate des Zeitraums immer (die Teilung der Abrechnung liest sie), davor nur ab der ersten Stufe, nie vor dem
+      // Beginn des Mietverhältnisses.
+      const earliest = [stepMonths[0] ?? period.from.slice(0, 7), period.from.slice(0, 7)].sort()[0] ?? period.from.slice(0, 7)
+      const first = earliest < t.start.slice(0, 7) ? t.start.slice(0, 7) : earliest
+      const changes = [
+        ...stepMonths,
+        ...[unit, parent].flatMap((u) => (u?.kindChanges ?? []).map((c) => c.from.slice(0, 7))),
+        ...(steps ?? []).map((x) => x.from.slice(0, 7)),
+        ...(t.vatConfirmations ?? []).map((c) => `${c.year}-01`),
+      ].sort()
+      const latest = changes[changes.length - 1] ?? earliest
+      let last = `${Number(latest.slice(0, 4)) + 1}-12`
+      if (last < periodEnd) last = periodEnd
+      if (t.end && t.end.slice(0, 7) < last) last = t.end.slice(0, 7)
+      if (last < first) return t
+      const vatMonths = monthsBetween(first, last).map((m) => {
+        const day = `${m}-01`
+        return vatTreatmentAt(t, unit ? kindAt(unit, day, parent) : null, landlordStatusAt(steps, day), m)
       })
       return { ...t, vatMonths }
     }),

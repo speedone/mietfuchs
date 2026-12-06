@@ -48,7 +48,7 @@
 //   Frist oder Versand); wie das Mietkonto sie zeigt, entscheidet #281 (E5).
 // - Ein negatives Monats-Soll (eine Staffel unter 0) ist keine Forderung; es zählt als 0, in Tilgung, Deckung und
 //   Saldo gleich (`claimOf`).
-import type { Payment } from '../../shared/types.ts'
+import type { MonthVat, Payment } from '../../shared/types.ts'
 import { monthShare, monthSoll, type MonthlySchedule, type MonthSoll, type SollComponent } from '../../shared/monthRate.ts'
 import { compareText, largestRemainder } from './apportion.ts'
 import { estgShortPeriodDays } from '../../shared/law/estg.ts'
@@ -95,6 +95,9 @@ export type AllocationTenancy = {
   // #790: offene Vorauszahlungen, die eine abgeschlossene Abrechnung in ihren Saldo genommen hat (`absorbedPrepaymentsOf` in
   // absorbedPrepayments.ts, gesetzt in `snapshotFor`). Fehlt es, tilgt alles wie bisher.
   absorbedPrepayments?: readonly AbsorbedPrepayment[]
+  // Umsatzsteuer (#316, S1-5): die Behandlung je Monat aus dem Schnappschuss. Mit ihr ist das Soll brutto samt Steuer
+  // (`monthSoll` liest sie über `vatMonthOf`); getilgt wird brutto wie bisher (Spezifikation 5.4).
+  vatMonths?: readonly MonthVat[]
 }
 
 // #790, abschließende Durchsicht S1: Rechnet eine abgeschlossene Abrechnung weniger Vorauszahlungen an als vereinbart

@@ -68,6 +68,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   nennt das Fenster mit Grund. Netto erfasst sind Beträge nur nach diesem Schritt: Wer die Umsatzsteuer danach auf einen
   früheren Monat vorzieht, behält dort die Bruttobeträge. Frühere Monate und abgeschlossene Abrechnungen bleiben
   unverändert, ein Rückgängig im Verlauf stellt zurück. Das Cockpit erinnert, solange etwas umzustellen ist.
+- Umsatzsteuer im Mietkonto und in der Abrechnung ([#316](https://github.com/speedone/mietfuchs/issues/316)): Bei einem
+  Mieter mit Umsatzsteuer führt das Mietkonto das Soll einschließlich Steuer und nennt „davon Umsatzsteuer“ im Soll und
+  im Gezahlten; Rückstand, „Monate als bezahlt“ und Kontoauszug rechnen mit diesem Betrag. Die Abrechnung legt die Kosten
+  netto um und berechnet die Umsatzsteuer einmal je Satz. Ist nicht vereinbart, dass die Steuer hinzukommt, steckt sie im bisherigen Betrag; ein Hinweis
+  nennt die herausgerechnete Steuer und färbt das Cockpit nur, wenn noch etwas zu tun ist („Weiß ich nicht“, Beträge noch
+  nicht auf netto umgestellt). Sind Vorauszahlungen eines solchen Mieters offen, nennt ein Hinweis den Betrag, den
+  eine Rechnung nicht absetzen darf; ohne geführtes Mietkonto nennt ein Hinweis, dass sie als gezahlt gelten. Der
+  Vorschlag der neuen Vorauszahlung steht netto, wenn die Beträge netto erfasst sind und die Steuer hinzukommt; die
+  Übernahme in die Staffel lehnt einen Betrag ab, der in der anderen Art angekündigt ist. Mieter ohne Umsatzsteuer
+  merken nichts davon.
 - Ausstattung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Neue Seite „Ausstattung & Wartung“ unter
   „Einrichten“ mit drei Reitern: „Anstehend“, „Geräte“ und „Erledigt & Schäden“. Im Reiter „Geräte“ steht je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“, jede Wohnung), was
   eingebaut ist: Art (darunter „Bad/Sanitär“, „Küche“, „Feuerstätte/Ofen“), Anzahl, „Eingebaut seit“ (ein Jahr genügt), Hersteller, Modell, Zustand, Eigentum (gekauft, gemietet, vom Mieter eingebaut), Zuständigkeit und bei Heizung,

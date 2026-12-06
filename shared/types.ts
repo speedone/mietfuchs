@@ -779,6 +779,10 @@ export type RentMonth = {
   arrearsFrom?: string
   // Gedeckt erst nach dem erwarteten Eingang: der Tag der Deckung, nur Auskunft („zur Prüfung“, nie Verzug).
   paidAfterExpected?: string
+  // Umsatzsteuer (#316, S1-5), nur bei einem Mietverhältnis mit Steuerstaffel: davon Umsatzsteuer im Soll, und die Steuer
+  // im Gezahlten (`vatInPaid`, kumulativ je Monat und Bestandteil) mit Datum bis zum 31.12. des Jahres.
+  sollVatCents?: number
+  paidVatCents?: number
 }
 
 // Warum eine offene Vorauszahlung nicht mehr einzeln einforderbar ist (#281, E5; BGH VIII ZR 84/17 Rn. 53):
@@ -833,6 +837,9 @@ export type RentLedgerRow = {
   // Die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten im Jahr (#830); sie steckt schon in `paidYearCents`.
   // Fehlt ohne Vergütung.
   caretakerOffsetCents?: number
+  // Umsatzsteuer (#316, S1-5), nur bei einem Mietverhältnis mit Steuerstaffel: Summen der Monate (`RentMonth`).
+  sollVatCents?: number
+  paidVatCents?: number
 }
 
 // Ein Mietverhältnis ohne Tag im Jahr, das zum 31.12. noch schuldet (#281): Sein Rückstand verschwindet nicht.
@@ -1581,6 +1588,9 @@ export type SettlementRow = {
   shareCents: number
   // §35a-Lohnanteil dieser Zeile. Auch ihn gibt es nur in den Zeilen der Mieter.
   labor35aCents?: number
+  // Umsatzsteuer (#316, S1-6a): die enthaltene Steuer der Position in diesem Anteil (`distributeWithinShares`). Fehlt
+  // ohne Angabe an der Position.
+  inputVatCents?: number
   // Der Rechenweg dieser Zeile (#114), mit den Zahlen der Abrechnung. Nur in den Zeilen der
   // Mieter, und optional, weil eine vorher abgeschlossene Abrechnung ihn nicht kennt.
   steps?: CalcStep[]
@@ -1674,6 +1684,10 @@ export type Statement = {
   prepaymentCents: number
   prepaymentOverridden: boolean
   suggestedMonthlyCents: number
+  // Umsatzsteuer (#316, Stelle 13, Spezifikation 5.8 Nr. 3): In welcher Art die Staffel der Vorauszahlung im Monat nach dem
+  // Zeitraum steht (`amountsBasisAt`), und damit `suggestedMonthlyCents`: `'net'` nach bestätigtem Umstieg auf netto
+  // („zuzüglich Umsatzsteuer“), sonst `'gross'`. Nur bei einem Mieter mit `charge`; ohne Steuerstaffel fehlt das Feld.
+  prepaymentBasis?: 'net' | 'gross'
   // #704: der Teil von `suggestedMonthlyCents` für Heizung und Warmwasser, nur in einer Gesamtabrechnung, deren Vorschlag
   // die Heizung enthält, und nur bei einem Mietverhältnis mit eigener Heizstaffel (aufgeteilte Vorauszahlung). Aus denselben
   // Zeilen und derselben Hochrechnung wie der Vorschlag, auf volle Euro, nie über ihm; der Rest gilt den übrigen Nebenkosten.
@@ -2141,7 +2155,9 @@ export type StatementLetter = {
   // `beforeCents` und `heatingBeforeCents` (#773): die monatliche Vorauszahlung (und ihr Teil für Heizung und Warmwasser) im
   // Monat vor `from`, also was der Mieter zuletzt zahlt; nur bei einer angekündigten Anpassung, mit dem Abschluss
   // eingefroren. Ein früher abgeschlossenes Anschreiben trägt sie nicht.
-  adjustment: { mode: LetterAdjustmentMode; newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean; beforeCents?: number | null; heatingBeforeCents?: number | null }
+  // `basis` (#316, Stelle 13): netto oder brutto wie die Staffel (`Statement.prepaymentBasis`); nur bei einem Mieter mit
+  // Umsatzsteuer, sonst fehlt es (brutto wie bisher).
+  adjustment: { mode: LetterAdjustmentMode; newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean; beforeCents?: number | null; heatingBeforeCents?: number | null; basis?: 'net' | 'gross' }
   values: Record<LetterField, string>
   // Absender, Rücksendeangabe und Anschrift, wie gedruckt; mit dem Abschluss eingefroren (Durchsicht S2).
   // Optional, weil Abschlüsse aus der ersten Fassung von #415 sie nicht kennen.
