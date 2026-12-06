@@ -1,0 +1,261 @@
+// Rechnung und E-Rechnung aus der Abrechnung (#316, Plan S1-7.1): Modell, CII, Sperren, Anschrift.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { computeSettlement } from '../src/calc.ts'
+import { snapshotOf } from '../src/snapshot.ts'
+import { caseCOption, VAT_CASE_YEAR, type OptionVariant } from '../testing/vatCases.ts'
+import { en16931Violations, writeCii } from '../src/eInvoice/write.ts'
+import { readModel } from '../src/eInvoice/read.ts'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { openFreshDatabase } from '../testing/freshDatabase.ts'
+import { appendIssuedInvoice, type NewIssuedInvoice } from '../src/db/issuedInvoices.ts'
+import { archivedInvoices, codesOfNumber, invoiceBlockers, invoiceModelOf, issueInvoice, parkingIn, PREPAYMENT_UNKNOWN_SENTENCE, splitAddress, toCii, type InvoiceContext } from '../src/invoice.ts'
+import type { Statement, TenancyVatStep } from '../../shared/types.ts'
+import { sql } from 'drizzle-orm'
+import { tenancies, units } from '../src/db/schema.ts'
+import { documentsDir } from '../src/documents.ts'
+import { CODE_ALPHABET } from '../../shared/invoiceNumber.ts'
+
+const settleOption = (o: OptionVariant = {}) => computeSettlement(snapshotOf(caseCOption(o), o.year ?? VAT_CASE_YEAR))
+const shopOf = (o: OptionVariant = {}): Statement => settleOption(o).statements.find((st) => st.tenancyId === 't-laden') ?? assert.fail('Laden fehlt')
+const optedFrom = (from: string): TenancyVatStep[] =>
+  [{ from, treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }]
+
+const ctxOf = (over: Partial<InvoiceContext> = {}, landlord: Partial<InvoiceContext['landlord']> = {}): InvoiceContext => ({
+  landlord: { name: 'Erna Eigen', address: 'Lindenweg 2, 12345 Musterstadt', taxNumber: '12/345/67890', vatId: null, iban: 'DE02120300000000202051', smallBusiness: false, paymentDeadlineDays: 30, ...landlord },
+  buyer: { name: 'Laden GmbH', address: 'Hauptstr. 5, 12345 Musterstadt' },
+  premises: 'Laden, Hauptstr. 5, 12345 Musterstadt',
+  periodStart: `${VAT_CASE_YEAR}-01-01`, periodEnd: `${VAT_CASE_YEAR}-12-31`,
+  prepaymentAnswer: 'yes', propertyCode: 'HS4K', parking: false,
+  ...over,
+})
+const modelOf = (st: Statement, ctx = ctxOf()) => invoiceModelOf(st, ctx, 'HS4K-B-2025-M7K3-20260115093012', '2026-01-15', null)
+
+test('C1: E-Rechnung zurückgelesen mit 2.737,00, Vorauszahlung 2.856,00, Guthaben 119,00 und BT-22 mit netto und Steuer', () => {
+  const m = modelOf(shopOf())
+  assert.equal(m.eInvoice, true)
+  const cii = toCii(m)
+  assert.deepEqual(en16931Violations(cii), [])
+  const back = readModel(writeCii(cii), 'cii')
+  assert.equal(back.totals.taxInclusive, 273700)
+  assert.equal(back.totals.prepaid, 285600)
+  assert.equal(back.totals.payable, -11900)
+  assert.ok(cii.notes.some((n) => n.includes('Vorauszahlungen netto 2.400,00 €, Umsatzsteuer 456,00 €')), cii.notes.join(' | '))
+  assert.equal(cii.typeCode, '380')
+})
+
+test('C1b: BT-22 ohne Steuer der Vorauszahlungen, BG-23 mit 437,00', () => {
+  const cii = toCii(modelOf(shopOf({ invoiced: false }), ctxOf({ prepaymentAnswer: 'no' })))
+  assert.deepEqual(en16931Violations(cii), [])
+  assert.equal(cii.vatGroups.reduce((a, g) => a + g.taxCents, 0), 43700)
+  assert.ok(cii.notes.every((n) => !n.includes('Umsatzsteuer 456,00')))
+  assert.ok(cii.notes.some((n) => n.includes('2.856,00 €')))
+})
+
+test('Ja führt zur Endrechnung, nie zur Restrechnung (E17): voller Betrag, Vorauszahlungen abgesetzt', () => {
+  const cii = toCii(modelOf(shopOf()))
+  assert.equal(cii.totals.taxInclusive, 273700, 'die ganze Leistung, nicht nur der Unterschied')
+  assert.equal(cii.totals.tax, 43700)
+  assert.equal(cii.totals.prepaid, 285600)
+})
+
+test('Geschäftsregeln aus echten Fällen: G1 (steuerfrei und steuerpflichtig) und G3 (zwei Sätze)', () => {
+  const g1 = toCii(modelOf(shopOf({ vat: optedFrom('2025-07') })))
+  assert.deepEqual(en16931Violations(g1), [])
+  assert.deepEqual(g1.vatGroups.map((g) => [g.category, g.rateBasisPoints, g.basisCents, g.taxCents]), [['S', 1900, 115000, 21850], ['E', 0, 125200, 0]])
+  assert.equal(g1.vatGroups[1].exemptionReason, 'Steuerfrei nach § 4 Nr. 12 UStG')
+  assert.equal(g1.totals.taxInclusive, 262050)
+  const g3 = toCii(modelOf(shopOf({ year: 2020 }), ctxOf({ periodStart: '2020-01-01', periodEnd: '2020-12-31' })))
+  assert.deepEqual(en16931Violations(g3), [])
+  assert.deepEqual(g3.vatGroups.map((g) => [g.rateBasisPoints, g.basisCents, g.taxCents]), [[1600, 115000, 18400], [1900, 115000, 21850]])
+})
+
+test('Rechnung nur mit Steuernummer: seller.id ist die Steuernummer, keine Verletzung (E28)', () => {
+  const cii = toCii(modelOf(shopOf()))
+  assert.equal(cii.seller.id, '12/345/67890')
+  assert.equal(cii.seller.taxNumber, '12/345/67890')
+  assert.equal(cii.seller.vatId, null)
+  assert.deepEqual(en16931Violations(cii), [])
+  const withVatId = toCii(modelOf(shopOf(), ctxOf({}, { taxNumber: null, vatId: 'DE123456789' })))
+  assert.equal(withVatId.seller.vatId, 'DE123456789')
+  assert.deepEqual(en16931Violations(withVatId), [])
+})
+
+test('Anschrift zerlegt', () => {
+  assert.deepEqual(splitAddress('Hauptstr. 5, 12345 Musterstadt'), { lines: ['Hauptstr. 5'], postcode: '12345', city: 'Musterstadt', country: 'DE' })
+  assert.deepEqual(splitAddress('Firma X\nHof 2\n01234 Ort an der Elbe'), { lines: ['Firma X', 'Hof 2'], postcode: '01234', city: 'Ort an der Elbe', country: 'DE' })
+})
+
+test('fehlende Steuernummer: Rechnung wartet, der Hinweis nennt sie', () => {
+  const st = shopOf()
+  const [n, ...more] = invoiceBlockers(st, ctxOf({}, { taxNumber: null, vatId: null }))
+  assert.equal(more.length, 0)
+  assert.equal(n.code, 'vat.invoice-data-missing')
+  assert.match(n.text, /Steuernummer oder USt-IdNr\./)
+  assert.match(n.text, /Rechnung noch nicht ausgestellt/)
+  assert.deepEqual(invoiceBlockers(st, ctxOf()), [])
+})
+
+test('Frage 10 „Weiß ich nicht“ oder ohne Antwort: keine Rechnung, mit dem Satz zum Mietvertrag', () => {
+  for (const answer of ['unknown', null] as const) {
+    const [n] = invoiceBlockers(shopOf(), ctxOf({ prepaymentAnswer: answer }))
+    assert.equal(n?.code, 'vat.prepayment-invoice-unknown')
+    assert.ok(n.text.includes(PREPAYMENT_UNKNOWN_SENTENCE))
+    assert.equal(PREPAYMENT_UNKNOWN_SENTENCE, 'Bitte sehen Sie im Mietvertrag nach oder fragen Sie Ihren Steuerberater.')
+  }
+  assert.deepEqual(invoiceBlockers(shopOf({ invoiced: false }), ctxOf({ prepaymentAnswer: 'no' })), [])
+})
+
+test('R5: Stellplatz mit Umsatzsteuer: keine Rechnung, bis Frage 4 klärt, ob der Mieter Unternehmer ist', () => {
+  const [n, ...more] = invoiceBlockers(shopOf(), ctxOf({ parking: true }))
+  assert.equal(more.length, 0)
+  assert.equal(n?.code, 'vat.invoice-parking')
+  assert.match(n.text, /Rechnung noch nicht ausgestellt/)
+  assert.match(n.text, /§ 14 Abs\. 2 Satz 2/)
+  assert.match(n.text, /§ 14 Abs\. 4 Satz 1 Nr\. 9 UStG/)
+  // Auch eine Berichtigung nicht: Form und Hinweis hängen an derselben Frage.
+  assert.equal(invoiceBlockers(shopOf(), ctxOf({ parking: true }), true)[0]?.code, 'vat.invoice-parking')
+  assert.deepEqual(invoiceBlockers(shopOf(), ctxOf()), [])
+})
+
+test('R5: parkingIn: Stufe Stellplatz an einem Tag des Zeitraums', () => {
+  const step = (from: string, treatment: TenancyVatStep['treatment']): TenancyVatStep => ({ from, treatment, onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null })
+  assert.equal(parkingIn([step('2025-03', 'parking')], '2025-01-01', '2025-12-31'), true)
+  assert.equal(parkingIn([step('2026-01', 'parking')], '2025-01-01', '2025-12-31'), false)
+  assert.equal(parkingIn([step('2024-01', 'parking'), step('2025-01', 'opted')], '2025-01-01', '2025-12-31'), false)
+  assert.equal(parkingIn([step('2024-01', 'parking'), step('2025-02', 'opted')], '2025-01-01', '2025-12-31'), true)
+  assert.equal(parkingIn(optedFrom('2025-01'), '2025-01-01', '2025-12-31'), false)
+  assert.equal(parkingIn(undefined, '2025-01-01', '2025-12-31'), false)
+})
+
+test('Wohnungsmieter bekommen keine Rechnung', () => {
+  const w1 = settleOption().statements.find((st) => st.tenancyId === 't-w1') ?? assert.fail('W1 fehlt')
+  assert.deepEqual(invoiceBlockers(w1, ctxOf({}, { taxNumber: null })), [])
+})
+
+test('Kleinbetrag bis 250,00 € ohne E-Rechnung, darüber mit', () => {
+  const st = shopOf()
+  const small = { ...st, charge: { ...(st.charge ?? assert.fail('charge')), costsCents: 25000 } }
+  assert.equal(modelOf(small).eInvoice, false)
+  assert.equal(modelOf({ ...small, charge: { ...small.charge, costsCents: 25001 } }).eInvoice, true)
+  assert.equal(modelOf(st, ctxOf({}, { smallBusiness: true })).eInvoice, false)
+})
+
+test('Steuerfreier Teil: Hinweis auf die Steuerbefreiung auch in den Bemerkungen, für die Rechnung ohne E-Rechnung', () => {
+  const g1 = toCii(modelOf(shopOf({ vat: optedFrom('2025-07') })))
+  assert.ok(g1.notes.some((n) => n.includes('steuerfrei nach § 4 Nr. 12 UStG')), g1.notes.join(' | '))
+  assert.ok(toCii(modelOf(shopOf())).notes.every((n) => !n.includes('§ 4 Nr. 12')), 'ohne steuerfreien Teil kein Satz')
+})
+
+// Durchsicht Recht S1-7, R4: Die Antwort auf Frage 10 für alle Vorauszahlungen gilt auch für die Heizvorauszahlung der
+// getrennten Heizkostenabrechnung, solange es keine eigene Stufe für sie gibt (E27).
+import { prepaymentAnswerAt } from '../src/invoice.ts'
+import type { PrepaymentInvoicedStep } from '../../shared/types.ts'
+test('R4: Frage 10 „alle“ gilt für die Heizung ohne eigene Stufe; eine eigene geht vor', () => {
+  const all: PrepaymentInvoicedStep[] = [{ from: '2024-01', answer: 'yes' }]
+  assert.equal(prepaymentAnswerAt(all, '2025-12-31', 'heating'), 'yes')
+  assert.equal(prepaymentAnswerAt([{ from: '2024-01', answer: 'yes', scope: 'all' }], '2025-12-31', 'heating'), 'yes')
+  assert.equal(prepaymentAnswerAt([...all, { from: '2025-01', answer: 'no', scope: 'heating' }], '2025-12-31', 'heating'), 'no')
+  assert.equal(prepaymentAnswerAt([...all, { from: '2025-01', answer: 'no', scope: 'heating' }], '2025-12-31'), 'yes', 'die Betriebskosten bleiben bei „alle“')
+  assert.equal(prepaymentAnswerAt([{ from: '2025-01', answer: 'no', scope: 'heating' }], '2025-12-31'), null)
+})
+
+test('D5: codesOfNumber liest Objekt und Mietverhältnis, auch mit Bindestrich im Zeitraum', () => {
+  assert.deepEqual(codesOfNumber('HS4K-B-2025-M7K3-20260315093012'), { propertyCode: 'HS4K', tenancyCode: 'M7K3' })
+  assert.deepEqual(codesOfNumber('HS4K-K-2025-04-M7K3-20260315093012'), { propertyCode: 'HS4K', tenancyCode: 'M7K3' })
+  assert.equal(codesOfNumber('kaputt'), null)
+})
+
+test('D6: geltend ist die Rechnung, die keine andere berichtigt, nicht die mit dem spätesten Zeitpunkt (Uhr zurückgestellt)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-d6-'))
+  try {
+    const opened = await openFreshDatabase(dir)
+    try {
+      const row = (number: string, kind: 'B' | 'K', issuedAt: string, corrects: string | null): NewIssuedInvoice => ({
+        number, kind, propertyId: 'objekt-1', tenancyId: 't1', period: '2025-01', plantId: null, issuedAt, corrects,
+        reason: corrects === null ? null : 'reopen', fingerprint: 'a'.repeat(64), model: JSON.stringify({ issuedOn: issuedAt.slice(0, 10) }), eInvoice: false,
+      })
+      await opened.write(async (db) => {
+        await appendIssuedInvoice(db, row('AAAA-B-2025-TTTT-20260310120000', 'B', '2026-03-10T12:00:00.000Z', null))
+        // Die Berichtigung entstand nach dem Zurückstellen der Uhr: früherer Zeitpunkt als die berichtigte Rechnung
+        await appendIssuedInvoice(db, row('AAAA-K-2025-TTTT-20260301120000', 'K', '2026-03-01T12:00:00.000Z', 'AAAA-B-2025-TTTT-20260310120000'))
+      })
+      const archive = await opened.read((db) => archivedInvoices(db, 'objekt-1', '2025-01'))
+      assert.equal(archive.get('t1')?.invoice.number, 'AAAA-K-2025-TTTT-20260301120000')
+    } finally {
+      opened.close()
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// Ein frischer Bestand mit dem Laden aus Fall C (`t-laden` in `objekt-1`), ohne Kurzzeichen; dazu im Archiv eine
+// Rechnung eines anderen Objekts und Mietverhältnisses mit den Kurzzeichen AAAA und CCCC (aus einer späteren Sicherung).
+async function withShopStock(work: (opened: Awaited<ReturnType<typeof openFreshDatabase>>, dir: string) => Promise<void>): Promise<void> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-ausstellen-'))
+  const opened = await openFreshDatabase(dir)
+  try {
+    await opened.write(async (db) => {
+      await db.insert(units).values({ propertyId: 'objekt-1', id: 'laden', name: 'Laden', areaM2: 100, participates: true })
+      await db.insert(tenancies).values({ id: 't-laden', unitId: 'laden', tenantName: 't-laden', persons: 0, start: '2020-01-01' })
+      await appendIssuedInvoice(db, {
+        number: 'AAAA-B-2025-CCCC-20260310120000', kind: 'B', propertyId: 'objekt-weg', tenancyId: 't-weg', period: '2025-01', plantId: null,
+        issuedAt: '2026-03-10T12:00:00.000Z', corrects: null, reason: null, fingerprint: 'a'.repeat(64), model: JSON.stringify({ issuedOn: '2026-03-10' }), eInvoice: false,
+      })
+    })
+    await work(opened, dir)
+  } finally {
+    opened.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+const issueShop = (dir: string, random: () => number, newId = () => 'dok-1') => ({
+  statement: shopOf(), ctx: ctxOf(), at: '2026-03-15T09:30:12.000Z', issuedOn: '2026-03-15', propertyId: 'objekt-1',
+  periodKey: '2025-01', calendar: true, dataDir: dir, newId, random,
+})
+
+test('D5: ein neues Kurzzeichen nimmt keines aus dem Archiv (issued_invoices), auch wenn kein Datensatz es mehr trägt', async () => {
+  await withShopStock(async (opened, dir) => {
+    // Je vier Ziehungen ein Zeichen: zuerst AAAA (Objekt im Archiv), dann BBBB; fürs Mietverhältnis CCCC (Archiv), dann DDDD.
+    let draws = 0
+    const random = () => CODE_ALPHABET.indexOf('ABCD'[Math.min(3, Math.floor(draws++ / 4))] ?? 'A') / CODE_ALPHABET.length
+    const result = await opened.write((db) => issueInvoice(db, issueShop(dir, random)))
+    if (!('number' in result)) return assert.fail(JSON.stringify(result.blockers))
+    assert.deepEqual(codesOfNumber(result.number), { propertyCode: 'BBBB', tenancyCode: 'DDDD' })
+    assert.equal(draws, 16, 'je Kurzzeichen ein verworfener Versuch')
+  })
+})
+
+test('D1: scheitert der Eintrag der E-Rechnung in documents, geht die geschriebene XML wieder weg', async () => {
+  await withShopStock(async (opened, dir) => {
+    await opened.write((db) => db.run(sql.raw("CREATE TRIGGER d1_block BEFORE INSERT ON documents BEGIN SELECT RAISE(ABORT, 'D1-Probe'); END")))
+    await assert.rejects(opened.write((db) => issueInvoice(db, issueShop(dir, () => 0.5))), /insert into "documents"/)
+    const files = fs.existsSync(documentsDir(dir)) ? fs.readdirSync(documentsDir(dir)) : []
+    assert.deepEqual(files, [], 'keine Datei ohne Zeile')
+    // Ohne die Sperre wird ausgestellt, mit genau einer Datei.
+    await opened.write((db) => db.run(sql.raw('DROP TRIGGER d1_block')))
+    const result = await opened.write((db) => issueInvoice(db, issueShop(dir, () => 0.5)))
+    assert.ok('number' in result && result.invoice.eInvoiceFile !== null, JSON.stringify(result))
+    assert.equal(fs.readdirSync(documentsDir(dir)).length, 1)
+  })
+})
+
+test('V1: Guthaben ohne Zahlungsanweisung (BG-16) und ohne IBAN, BT-20 sagt Erstattung bzw. Verrechnung', () => {
+  const cii = toCii(modelOf(shopOf()))
+  assert.equal(cii.totals.payable, -11900)
+  assert.deepEqual(en16931Violations(cii), [])
+  const xml = writeCii(cii)
+  assert.ok(!xml.includes('SpecifiedTradeSettlementPaymentMeans'), 'keine Zahlungsanweisung bei einem Guthaben')
+  const back = readModel(xml, 'cii')
+  assert.equal(back.iban, null)
+  assert.equal(back.paymentTerms, 'Guthaben von 119,00 € zu Ihren Gunsten; es wird Ihnen erstattet bzw. verrechnet.')
+  // Mit Nachzahlung bleibt alles wie bisher (dieselbe Rechnung, nur ohne vereinnahmte Vorauszahlung)
+  const m = modelOf(shopOf())
+  const due = toCii({ ...m, charge: { ...m.charge, prepayment: { ...m.charge.prepayment, grossCents: 0 } } })
+  assert.equal(due.totals.payable, 273700)
+  assert.equal(readModel(writeCii(due), 'cii').iban, 'DE02120300000000202051')
+  assert.match(due.paymentTerms ?? '', /^Zahlbar innerhalb von 30 Tagen/)
+})

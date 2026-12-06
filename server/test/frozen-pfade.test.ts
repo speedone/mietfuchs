@@ -34,12 +34,12 @@ function valuesAt(v: unknown, parts: readonly string[]): unknown[] {
 const filled = (x: unknown): boolean => x !== undefined && x !== null && !(Array.isArray(x) && x.length === 0)
 
 
-// Pfade des Formats 2, die der Abschluss noch nicht schreibt, mit Grund. Der Leser (Übersicht, offene Posten, Vergleich)
-// steht schon; gefüllt werden sie erst mit S1-7 (#316: Rechnungsnummer beim Abschluss, E-Rechnung).
+// Pfade des Formats 2, die die Stände dieses Tests nicht füllen, mit Grund. Die Rechnung (#316, S1-7.1) legt der Abschluss
+// nur für Mieter mit Umsatzsteuer an; der Beispielbestand hat keinen. Gefüllt und zurückgelesen in api-rechnung.test.ts.
 const NOT_YET_WRITTEN: Record<string, string> = {
-  'statements[].invoice': 'die Rechnung legt erst der Abschluss ab #316 S1-7 an',
-  'statements[].invoice.number': 'die Rechnungsnummer vergibt erst der Abschluss ab #316 S1-7',
-  'statements[].invoice.eInvoiceFile': 'die E-Rechnung entsteht erst ab #316 S1-7',
+  'statements[].invoice': 'der Beispielbestand hat keinen Mieter mit Umsatzsteuer (api-rechnung.test.ts)',
+  'statements[].invoice.number': 'der Beispielbestand hat keinen Mieter mit Umsatzsteuer (api-rechnung.test.ts)',
+  'statements[].invoice.eInvoiceFile': 'der Beispielbestand hat keinen Mieter mit Umsatzsteuer (api-rechnung.test.ts)',
   // #316 S1-6d: Steuer im Vorrat und in Überträgen entsteht nur mit Angabe an den Brennstoffpositionen; der Beispielbestand
   // (seedHeating) führt keine Umsatzsteuer. Gerechnet und geprüft in vat-vorrat.test.ts und vat-heizung-abgeleitet.test.ts.
   'heating[].fuel.carries[].inputVatCents': 'der Beispielbestand der Heizung hat keine Umsatzsteuer an Lieferungen',

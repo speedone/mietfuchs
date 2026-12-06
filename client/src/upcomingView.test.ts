@@ -306,3 +306,25 @@ test('Einwendungsfrist Gewerbe (#316, Durchsicht S2): ohne § 556 und ohne „au
   expect(row?.detail).toMatch(/Vertrag/)
   expect(row?.detail).not.toMatch(/556|ausgeschlossen/)
 })
+
+test('Frist der Rechnung (#316): bis 30.06.2027, ab 31.05.2027 offen, danach abgelaufen; Text nennt § 26a Abs. 2 Nr. 1 UStG', () => {
+  const item = (warning: boolean): UpcomingDeadline => ({ kind: 'invoiceDue', id: 'vat.invoice-due:2026-01:t1', date: '2027-06-30', period: calendarPeriod(2026), label: '2026', tenancyId: 't1', tenantName: 'Bäckerei Korn', warning })
+  const at = (today: string, warning: boolean) => upcomingRows({ today, until: '2027-12-31', items: [item(warning)] })[0]
+  const early = at('2027-04-15', false)
+  expect(early.level).toBe('info')
+  expect(early.title).toBe('Rechnung 2026 ausstellen')
+  expect(plain(early.detail)).toContain('§ 26a Abs. 2 Nr. 1 UStG')
+  expect(plain(early.detail)).toContain('§ 14 Abs. 2 Satz 2 UStG')
+  expect(early.action).toEqual({ label: 'Zur Abrechnung', tab: 'abrechnung', period: calendarPeriod(2026) })
+  expect(at('2027-05-31', true).level).toBe('open')
+  expect(at('2027-07-01', true).level).toBe('overdue')
+})
+
+test('Frist der Rechnung H (#316, R4): Titel nennt Heizkosten und Anlage, Sprung ohne Abrechnungszeitraum', () => {
+  const item: UpcomingDeadline = { kind: 'invoiceDue', id: 'vat.invoice-due:heating:p1:2025-07:laden', date: '2026-12-31', period: calendarPeriod(2025), label: '2025/2026', tenancyId: 'laden', tenantName: 'Bäckerei Korn', plantId: 'p1', plantName: 'Gaskessel', warning: true }
+  const row = upcomingRows({ today: '2026-12-10', until: '2027-03-31', items: [item] })[0]
+  expect(row.title).toBe('Rechnung Heizkosten 2025/2026 ausstellen (Gaskessel)')
+  expect(plain(row.detail)).toContain('getrennte Heizkostenabrechnung')
+  expect(plain(row.detail)).toContain('§ 26a Abs. 2 Nr. 1 UStG')
+  expect(row.action).toEqual({ label: 'Zur Abrechnung', tab: 'abrechnung' })
+})

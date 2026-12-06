@@ -264,8 +264,8 @@ describe('Umsatzsteuer, Stufe 0 (#316)', () => {
     expect(t.norm).toContain('§ 14 Abs. 2 Satz 2')
     // die Dauerrechnung ab 2027
     expect(text).toMatch(/Dauerrechnung.{0,300}§ 27 Abs\. 38 Nr\. 2.{0,20}UStAE 14\.1 Abs\. 19 Satz 4/s)
-    // am Feld: Mietfuchs stellt keine Rechnung mit Umsatzsteuer und keine E-Rechnung aus
-    expect(t.short).toMatch(/Mietfuchs stellt keine Rechnung mit Umsatzsteuer und keine E-Rechnung aus/)
+    // am Feld: Mietfuchs stellt die Rechnung beim Abschluss aus (S1-7)
+    expect(t.short).toMatch(/Mietfuchs stellt sie beim Abschluss der Abrechnung aus/)
     // Durchsicht M1: Folge der sonstigen Rechnung samt rückwirkender Berichtigung; S3, S4: Kleinunternehmer und Befreiung
     expect(text).toContain('Außerhalb der Übergangsregeln berechtigt sie Ihren Mieter dem Grunde nach nicht zum Vorsteuerabzug (UStAE 15.2a Abs. 1 Sätze 3 und 4); eine später ausgestellte E-Rechnung, die auf sie verweist, berichtigt sie aber rückwirkend (UStAE 15.2a Abs. 7; BMF-FAQ Frage 12b).')
     expect(text).toContain('über einen Umsatz vor dem 01.01.2027')
@@ -289,7 +289,7 @@ describe('Umsatzsteuer, Stufe 0 (#316)', () => {
   test('Anleitung gemischt genutztes Haus: ähnliche Anleitungen, Lücke Umsatzsteuer mit #316 und Gewerbe mit #697', () => {
     expect(relatedGuides('mixedUseHouse').length).toBeGreaterThan(0)
     const g = GUIDES.mixedUseHouse
-    expect(g.gaps.some((x) => x.text.includes('Mietfuchs rechnet noch keine Umsatzsteuer') && x.issue === 316)).toBe(true)
+    expect(g.gaps.some((x) => x.text.includes('Umsatzsteuer-Voranmeldung') && x.issue === 316)).toBe(true)
     expect(g.gaps.some((x) => x.issue === 697)).toBe(true)
     expect(g.terms).toContain('eInvoice2026')
     expect(g.terms).toContain('optionEnd')

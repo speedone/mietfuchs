@@ -428,9 +428,9 @@ test('Vermerk: ein umgezogener Ordner öffnet nur lesend, Schreibrouten sagen wa
 // dort zu Recht nicht läuft. Gezeigt wird jetzt eine Kopie außerhalb des Ordners; der Ordner selbst bleibt, wie er ist,
 // auch eine Datenbank wird darin nicht migriert.
 // Der letzte Schritt der Kette (Index im Journal) und wie seine Wirkung zurückgenommen wird; siehe den Test darunter.
-const LAST_STEP_INDEX = 135
-// Der letzte Schritt (0135, Bedingung der Umsatzsteuer im Anfangsbestand, #316) baut `heating_periods` neu
-// auf; erneut angewandt läuft er durch, `undoLastStep` hat nichts zurückzunehmen.
+const LAST_STEP_INDEX = 136
+// Der letzte Schritt (0136, Grund „falsch eingetragen“ der Umsatzsteuer, #316) baut `tenancy_vat` neu auf;
+// erneut angewandt läuft er durch, `undoLastStep` hat nichts zurückzunehmen.
 const undoLastStep = (_db: { exec: (sql: string) => void }): void => {}
 
 test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner etwas ändert', async () => {
@@ -440,7 +440,7 @@ test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner e
     if (kind === 'database') {
       // Eine Datenbank aus einer früheren Fassung: Der letzte Schritt der Kette fehlt noch, Marke und Wirkung. Fügt ein
       // neuer letzter Schritt eine Spalte an, scheiterte er sonst an der schon vorhandenen; seine Wirkung nimmt
-      // `undoLastStep` zurück (heute 0135_umsatzsteuer_vorrat_bedingungen: nichts, der Neuaufbau läuft erneut durch).
+      // `undoLastStep` zurück (heute 0136_umsatzsteuer_grund_falsch_eingetragen: nichts, der Neuaufbau läuft erneut durch).
       const { DatabaseSync } = await import('node:sqlite')
       const db = new DatabaseSync(path.join(old.data, 'mietfuchs.sqlite'))
       const last = db.prepare('SELECT max(id) AS id FROM __drizzle_migrations').get()

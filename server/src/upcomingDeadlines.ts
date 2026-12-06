@@ -46,10 +46,12 @@ import { createHash } from 'node:crypto'
 import { depositsAfterMoveOut } from '../../shared/deposit.ts'
 import { dutyBundleKey } from '../../shared/dutyBundle.ts'
 import { hasHeatingCost, mayGetSettlementIn } from '../../shared/heatingModel.ts'
-import { dayAfter, shiftMonths } from '../../shared/law/register.ts'
+import { plantRules, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
+import { dayAfter, dayBefore, shiftMonths, valueAt } from '../../shared/law/register.ts'
+import { ustgInvoiceDueMonths } from '../../shared/law/ustg.ts'
 import { objectionDeadline, periodLabel, periodOfKey, periodsBetween, settlementDeadline } from '../../shared/period.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
-import type { ArchiveReason, CostItem, CustomReminder, DepositEntry, FederalState, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import type { ArchiveReason, BillingPeriod, CostItem, CustomReminder, DepositEntry, FederalState, HeatingPlant, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
 import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
@@ -62,8 +64,9 @@ export const CALIBRATION_LEAD_MONTHS = 12
 const SETTLEMENT_LOOKBACK_MONTHS = 36
 const CALIBRATION_GRACE_MONTHS = 12
 
-export type UpcomingTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'costModel' | 'heatingModel' | 'depositCents' | 'depositStatus' | 'baseRents' | 'rentKind' | 'rentIncreaseExcluded' | 'prepayments' | 'heatingPrepayments' | 'prepaymentOverrides' | 'parking' | 'parkingRents'>
-export type UpcomingUnit = Pick<Unit, 'id' | 'name' | 'areaM2'> & KindUnit
+export type UpcomingTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'costModel' | 'heatingModel' | 'depositCents' | 'depositStatus' | 'baseRents' | 'rentKind' | 'rentIncreaseExcluded' | 'prepayments' | 'heatingPrepayments' | 'prepaymentOverrides' | 'parking' | 'parkingRents' | 'vat'>
+// `noConnection`/`parentUnitId` nur für die Frage, ob eine Anlage die Wohnung versorgt (`servesUnit`, R4).
+export type UpcomingUnit = Pick<Unit, 'id' | 'name' | 'areaM2'> & KindUnit & Partial<Pick<Unit, 'noConnection' | 'parentUnitId'>>
 export type UpcomingRentIncrease = Pick<RentIncrease, 'id' | 'tenancyId' | 'kind' | 'status' | 'receivedOn' | 'effectiveFrom'>
 export type UpcomingMeter = Pick<Meter, 'id' | 'name' | 'type' | 'calibratedUntil'>
 
@@ -93,6 +96,31 @@ export type UpcomingInput = {
   // Grund des Archivierens: Bei verkauft oder übertragen trägt die Kaution nach einem Mietende am oder nach dem Übergang
   // das Kennzeichen `acquirer` (`depositMayPassToAcquirer`, § 566a BGB). Nur hier gelesen, nie in einer Rechnung.
   archiveReason?: ArchiveReason | null
+  // #316 (S1-7.1): Rechnungen im Archiv (Mietverhältnis und Zeitraum, Art B, H oder K; `plantId` bei H und ihren
+  // Berichtigungen, sonst fehlt es oder ist `null`); ohne Angabe keine.
+  issuedInvoices?: readonly { tenancyId: string; period: PeriodKey; plantId?: string | null }[]
+  // Heizanlagen des Objekts (R4: Frist der Rechnung H je getrennt abgerechneter Heizperiode); ohne Angabe keine.
+  heatingPlants?: readonly UpcomingPlant[]
+}
+export type UpcomingPlant = Pick<HeatingPlant, 'id' | 'name' | 'periodStartMonth' | 'periodChanges' | 'separateSpans' | 'units'>
+
+// Ab so vielen Tagen vor dem Ende der Frist für die Rechnung steht der Eintrag als Warnung da (Praxis: ein Monat Vorlauf).
+export const INVOICE_WARNING_DAYS = 30
+
+// Hat das Mietverhältnis im Zeitraum eine Stufe der Steuerstaffel außer „steuerfrei“ (wie `hasVatTenancyIn` in
+// shared/vat.ts)? Die Rückfälle der Auflösung (Status, Art der Einheit) kennt die Frist nicht; ein solcher Mieter steht
+// dann vorsichtshalber mit Frist da, bis die Abrechnung zeigt, dass keine Rechnung nötig ist.
+function vatInPeriod(t: UpcomingTenancy, from: string, to: string): boolean {
+  const steps = [...(t.vat ?? [])].sort((a, b) => compareText(a.from, b.from))
+  return steps.some((st, i) => {
+    if (st.treatment === 'exempt') return false
+    const start = `${st.from}-01`
+    const next = steps[i + 1]
+    const end = next === undefined ? null : `${next.from}-00`
+    const spanFrom = compareText(start, t.start) > 0 ? start : t.start
+    const spanTo = t.end !== null && (end === null || compareText(t.end, end) < 0) ? t.end : end
+    return compareText(spanFrom, to) <= 0 && (spanTo === null || compareText(spanTo, from) >= 0)
+  })
 }
 
 // Was mit dem Übergang endet: Prüfungen, eigene Termine, Eichfrist, Stufen und Zugang einer Mieterhöhung
@@ -137,6 +165,38 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
       const recorded = closed !== undefined || input.costPeriods.has(p.key)
       if (!upcoming && !(recorded && compareText(p.to, lookback) >= 0)) continue
       items.push({ kind: 'settlement', id: `settlement:${p.key}`, date: deadline, period: p.key, label: periodLabel(p), closed: closed !== undefined, ...(nonResidential ? { nonResidential: true } : {}) })
+    }
+  }
+
+  // Frist der Rechnung an einen Mieter mit Umsatzsteuer (#316, S1-7.1): sechs Monate nach Ausführung der Leistung
+  // (§ 14 Abs. 2 Satz 2 UStG), bei der Abrechnung über einen Zeitraum nach dessen Ende; versäumt ist eine
+  // Ordnungswidrigkeit (§ 26a Abs. 2 Nr. 1 UStG). Solange keine Rechnung im Archiv steht; versäumte bleiben stehen.
+  // Ebenso je Anlage die Rechnung H über jede getrennt abgerechnete Heizperiode (Weg d, Durchsicht Recht S1-7, R4), für
+  // die Mieter der versorgten Wohnungen mit Umsatzsteuer in der Heizperiode, solange keine H (oder ihre K) im Archiv steht.
+  if (first !== null) {
+    const issued = new Set((input.issuedInvoices ?? []).map((i) => `${i.plantId ?? ''}|${i.period}|${i.tenancyId}`))
+    const scopes: { plant: UpcomingPlant | null; periods: BillingPeriod[] }[] = [
+      { plant: null, periods: periodsBetween(input.rules, first, today) },
+      ...(input.heatingPlants ?? []).map((plant) => ({
+        plant, periods: periodsBetween(plantRules(plant, input.rules), first, today).filter((h) => settledSeparately(plant, input.rules, h)),
+      })),
+    ]
+    for (const { plant, periods } of scopes) {
+      for (const p of periods) {
+        if (compareText(p.to, today) >= 0 || compareText(p.to, lookback) < 0) continue
+        const due = dayBefore(shiftMonths(dayAfter(p.to), valueAt(ustgInvoiceDueMonths, p.to)))
+        if (compareText(due, until) > 0) continue
+        for (const t of input.tenancies) {
+          if (issued.has(`${plant?.id ?? ''}|${p.key}|${t.id}`) || !vatInPeriod(t, p.from, p.to)) continue
+          if (plant !== null) {
+            const unit = input.units.find((u) => u.id === t.unitId)
+            if (unit === undefined || !servesUnit(plant, { id: unit.id, noConnection: unit.noConnection ?? [], parentUnitId: unit.parentUnitId ?? null })) continue
+          }
+          const warning = compareText(addDays(today, INVOICE_WARNING_DAYS), due) >= 0
+          const id = plant === null ? `vat.invoice-due:${p.key}:${t.id}` : `vat.invoice-due:heating:${plant.id}:${p.key}:${t.id}`
+          items.push({ kind: 'invoiceDue', id, date: due, period: p.key, label: periodLabel(p), tenancyId: t.id, tenantName: t.tenantName, warning, ...(plant === null ? {} : { plantId: plant.id, plantName: plant.name }) })
+        }
+      }
     }
   }
 

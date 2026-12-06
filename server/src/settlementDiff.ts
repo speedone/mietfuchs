@@ -91,7 +91,9 @@ function readStatements(raw: unknown): Saldo[] | null {
 // der Test nicht vom Kalender abhängt.
 // `current` darf auch eine Funktion sein, die rechnet: Scheitert die heutige Berechnung, bleibt der
 // eingefrorene Stand trotzdem lesbar, und das Ergebnis heißt „nicht vergleichbar“.
-export function compareWithFrozen(frozen: unknown, currentOrCompute: Current | (() => Current), deadline: string, today: string): SettlementComparison {
+// `invoiceNumbers` (D3): je Mieter die geltende Rechnung aus dem Archiv; sie geht der Nummer im Stand vor (eine nach dem
+// Abschluss ausgestellte steht nicht darin).
+export function compareWithFrozen(frozen: unknown, currentOrCompute: Current | (() => Current), deadline: string, today: string, invoiceNumbers?: ReadonlyMap<string, string>): SettlementComparison {
   const deadlinePassed = today > deadline
   const before = readStatements(frozen)
   if (!before) return { comparable: false, deviations: [], valueChanges: [], deadline, deadlinePassed }
@@ -129,7 +131,7 @@ export function compareWithFrozen(frozen: unknown, currentOrCompute: Current | (
       differenceCents: difference,
       direction: !a ? 'added' : !b ? 'removed' : difference > 0 ? 'tenant' : 'landlord',
       ...(vat ? { vat } : {}),
-      ...(a?.invoiceNumber ? { invoiceNumber: a.invoiceNumber } : {}),
+      ...(a && (invoiceNumbers?.get(id) ?? a.invoiceNumber) ? { invoiceNumber: invoiceNumbers?.get(id) ?? a.invoiceNumber } : {}),
     })
   }
   return { comparable: true, deviations, valueChanges: valueChanges(readValues(frozen), current.legalBasis?.values ?? []), deadline, deadlinePassed }

@@ -64,8 +64,8 @@ export function readVatSteps(v: unknown): TenancyVatStep[] | undefined {
     if (endReason === undefined) throw new VatDataError(400, `Der Grund für das Ende der Umsatzsteuer ist unbekannt. ${RELOAD}`)
     if (endReason !== null && treatment !== 'exempt') throw new VatDataError(400, 'Ein Grund für das Ende gehört nur zu einer Stufe „steuerfrei“.')
     const consentOn = r.consentOn === undefined || r.consentOn === null || r.consentOn === '' ? null : r.consentOn
-    if (consentOn !== null && (!isDay(consentOn) || endReason !== 'withdrawn')) {
-      throw new VatDataError(400, 'Der Tag der Zustimmung des Finanzamts gehört nur zur Rücknahme der Option und ist ein Datum (JJJJ-MM-TT).')
+    if (consentOn !== null && (!isDay(consentOn) || (endReason !== 'withdrawn' && endReason !== 'misentered'))) {
+      throw new VatDataError(400, 'Der Tag der Zustimmung des Finanzamts gehört nur zur Rücknahme der Option oder zu einem falsch eingetragenen Beginn und ist ein Datum (JJJJ-MM-TT).')
     }
     return { from: r.from, treatment, onTop, amountsBasis, optedAreaM2: area, endReason, consentOn }
   })

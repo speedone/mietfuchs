@@ -75,7 +75,7 @@ import { gmodgHeating43 } from '../../shared/law/gmodg.ts'
 // rangeOverlapDays: Überlappung zweier Zeiträume in Tagen, eine Stelle mit der Monatsregel.
 import { compareText, largestRemainder } from './apportion.ts'
 import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDays, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
-import { chargedBasis, inputVatAssumedNone, monthWeights, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
+import { chargedBasis, inputVatAssumedNone, monthWeights, prepaymentInvoicedAt, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
 import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
 import { allocateRentPayments, ledgerStartOf, ledgerTenancy, monthCoverage, recordingStart, openingBalance, type AllocationSlice, type MonthCoverage } from './rentAllocation.ts'
@@ -4187,6 +4187,11 @@ const modelFor = (t: SnapshotTenancy, item: SnapshotCostItem): CostModel =>
 export type SettlementOptions = {
   asOf?: string, onAllocation?: (trace: AllocationTrace) => void, holidaysChecked?: (date: string) => boolean,
   onVatTrace?: (traces: readonly VatTrace[]) => void,
+  // Durchsicht Recht S1-7, R3: Je Mietverhältnis mit Rechnung im Archiv der Tag dieser Rechnung. Für die Berichtigung
+  // zählen nur die bis dahin vereinnahmten Vorauszahlungen (§ 14 Abs. 5 Satz 2 UStG; eine spätere Zahlung ist keine
+  // Berichtigung, UStAE 14.11 Abs. 4). `onInvoiceCharge` bekommt `charge` zu diesem Tag; die Abrechnung bleibt, wie sie ist.
+  invoiceReceiptsUntil?: ReadonlyMap<string, string>,
+  onInvoiceCharge?: (tenancyId: string, charge: StatementCharge) => void,
 }
 
 // Der Schlüssel als Satzteil („2025 nach Personenzahl verteilt“), für den Hinweis unten.
@@ -12335,7 +12340,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     vat: vatMonthOf(t, m.month) ?? { month: m.month, taxable: false, rate: 0, share: 0, onTop: 'no' as const, fallback: null, wouldBeRate: 0 },
   }))
   const chargeRows = (st: Statement) => st.rows.map((r) => ({ shareCents: r.shareCents, inputVatCents: r.inputVatCents ?? 0 }))
-  const statementCharge = (st: Statement, t: TenancyWithUnit): StatementCharge => {
+  const statementCharge = (st: Statement, t: TenancyWithUnit, receiptsUntil?: string): StatementCharge => {
     const months = chargeMonths(t)
     const split = splitCharge(chargeRows(st), months)
     // Die Bestandteile, die diese Abrechnung anrechnet: in der des Objekts die NK-Vorauszahlung und die Heizstaffel der
@@ -12370,7 +12375,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     let paidGross = 0
     let paidVat = 0
     if (!st.prepaymentOverridden && !assumedPaid) {
-      const { until } = receipts
+      const until = receiptsUntil === undefined ? receipts.until : minText(receipts.until, receiptsUntil)
       const inPeriod = new Set(periodMonths(period))
       const slices = receipts.slices.filter((x): x is AllocationSlice & { month: string } =>
         x.month !== null && inPeriod.has(x.month) && x.paidOn <= until && (components(x.month) as string[]).includes(x.component))
@@ -12410,7 +12415,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const balanceVat = prepaid.vatCents + openVatCents - split.outputVatCents
     // Frage 10 je Abrechnung (E27): die Heizvorauszahlung der getrennten Heizkostenabrechnung eigens.
     const invoicedScope = scope === 'heating' ? 'heating' : 'operating'
-    const step = [...(t.prepaymentInvoiced ?? [])].filter((x) => (x.scope === 'heating' ? 'heating' : 'operating') === invoicedScope && x.from <= period.to.slice(0, 7)).sort((a, b) => compareText(a.from, b.from)).at(-1)
+    const step = prepaymentInvoicedAt(t.prepaymentInvoiced, period.to, invoicedScope)
     return {
       ...split,
       prepayment: { grossCents: prepaid.grossCents, netCents: prepaid.grossCents - prepaid.vatCents, vatCents: prepaid.vatCents, invoiced: step?.answer === 'yes', openGrossCents, openVatCents },
@@ -12610,7 +12615,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // S1-6a, M1): eigenes `charge` mit der Heizvorauszahlung samt ihrer Steuer. Nicht die Teilabrechnung nach Weg b (ohne
     // Vorauszahlungen, P führt sie zusammen).
     const vatTenancy = scope === 'all' || scope === 'heating' ? partTenancies.find((x) => x.id === st.tenancyId) : undefined
-    if (vatTenancy && (vatTenancy.vatMonths?.length ?? 0) > 0) st.charge = statementCharge(st, vatTenancy)
+    if (vatTenancy && (vatTenancy.vatMonths?.length ?? 0) > 0) {
+      st.charge = statementCharge(st, vatTenancy)
+      const cutoff = options.invoiceReceiptsUntil?.get(st.tenancyId)
+      if (cutoff !== undefined) options.onInvoiceCharge?.(st.tenancyId, statementCharge(st, vatTenancy, cutoff))
+    }
     // Rechenweg (#316, S1-6b): An jeder Zeile eines Mieters mit Umsatzsteuer stehen die enthaltene Steuer seines Anteils und
     // der Anteil netto, wie die Rechnung sie druckt. Nicht bei Wohnungsmietern (ihr Rechenweg bleibt wie bisher).
     if (st.charge && st.charge.byRate.length > 0) {

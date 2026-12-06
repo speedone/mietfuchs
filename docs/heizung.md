@@ -108,7 +108,15 @@ ihres Objekts (`period_start_month` NULL) oder in eigenen Heizperioden (`period_
   Antwort. Ein- und Ausschalten mit Vorschau ([db/separateSettlement.ts](../server/src/db/separateSettlement.ts)).
   P lässt die Heizperiode weg; sie hat eigene Abrechnung (`scope: 'heating'`, `heatingSnapshotFor`),
   Frist und Abschluss (`closed_heating_settlements` samt Verlauf). Bei H = P eine Gesamtabrechnung mit
-  getrennt ausgewiesenen Vorauszahlungen.
+  getrennt ausgewiesenen Vorauszahlungen. **Rechnung H** (#316, S1-7.3, E27): Der Abschluss einer getrennten
+  Heizkostenabrechnung stellt für jeden Mieter mit Umsatzsteuer eine eigene Rechnung aus (Art `H`, Archivzeile mit
+  `plantId`, Nummer `…-H-<Heizperiode>-…`, eigene E-Rechnung, Leistung „Umlage der Heizkosten“), Frage 10 aus
+  `prepaymentInvoiced` mit `scope: 'heating'`; ohne eigene Stufe dafür gilt die Antwort für alle Vorauszahlungen
+  (`prepaymentInvoicedAt` in shared/vat.ts, Durchsicht Recht S1-7, R4). Die Rechnung B der Betriebskosten zählt dafür nicht als vorhanden und
+  umgekehrt (`archivedInvoices` je `plantId`). Wiederöffnen und mit anderen Zahlen neu abschließen ergibt eine
+  Berichtigung `K` mit Bezug auf die H (server/src/CLAUDE.md, „Berichtigung“). GET der Heizkostenabrechnung trägt
+  `invoicePending` wie die Abrechnung, „Rechnung ausstellen“ ist `POST /api/heating-settlement/:plant/:period/invoices`.
+  Nicht für Weg b (Teilabrechnung ohne Vorauszahlungen, P stellt die Rechnung aus).
 - **H = P: nur die Vorauszahlung aufteilen** (#704): Rechnet die Anlage im Zeitraum des Objekts ab, gibt es keine
   getrennte Abrechnung, nur zwei Staffeln in einer Abrechnung (`way: 'samePeriod'`, ohne Spanne). Ohne gewählten Monat
   schlägt `planOn` dabei den Beginn des Zeitraums vor dem laufenden vor, solange er nicht abgeschlossen ist und es darin
@@ -1110,7 +1118,8 @@ die Heizung netto. Ohne einen solchen Mieter ändert sich keine Zahl (vat-neutra
 
 - **Getrennte Heizkostenabrechnung (Weg d)**: `statementCharge` rechnet mit `scope 'heating'` ein eigenes `charge`. Die
   Vorauszahlung ist nur die Heizstaffel der Monate, die diese Heizperiode anrechnet (`separateOwner`), brutto mit der
-  Steuer des Monats (`heatingPrepaymentCents` über `grossOf`); Frage 10 mit `scope: 'heating'` (E27). Die frühere Sperre
+  Steuer des Monats (`heatingPrepaymentCents` über `grossOf`); Frage 10 mit `scope: 'heating'` (E27), ohne eigene Stufe
+  die Antwort für alle (R4). Die frühere Sperre
   `vat.heating-separate-open` ist entfallen. Golden-Fall (api-abschluss-ust.test.ts): Laden 100 m² neben Wohnung 80 m²,
   Messdienst 1.190,00 € mit 190,00 € Steuer, Heizstaffel 42,02 € netto (50,00 € brutto): Anteil 661,11 €, darin
   105,56 € Steuer, Entgelt 555,55 €, Steuer darauf 105,55 €, Kosten 661,10 €; Vorauszahlung 12 × 50,00 € = 600,00 €

@@ -27,7 +27,7 @@
 // Umsatzsteuer (`splitCharge`, Spezifikation 6.1 Nr. 3 und 3a), das Feld eines alten Stands (`chargeOf`) und ob eine
 // E-Rechnung nötig ist (`eInvoiceDue`). Das Soll je Bestandteil mit Steuer steht in shared/monthRate.ts
 // (`monthSollWithVat`, `vatOfRate`) und wird hier weitergereicht.
-import type { LandlordVatStatus, LandlordVatStep, MonthVat, Statement, StatementCharge, Tenancy, TenancyVatStep, Unit, UnitKind, VatByRate, VatConfirmation, VatFallback } from './types.ts'
+import type { LandlordVatStatus, LandlordVatStep, MonthVat, PrepaymentInvoicedStep, Statement, StatementCharge, Tenancy, TenancyVatStep, Unit, UnitKind, VatByRate, VatConfirmation, VatFallback } from './types.ts'
 import { ustgSmallInvoiceLimit, ustgStandardRate } from './law/ustg.ts'
 import { coversDate, valueAt } from './law/register.ts'
 import { compareText, largestRemainder } from './apportion.ts'
@@ -49,7 +49,9 @@ export function vatStepAt(steps: readonly TenancyVatStep[] | undefined, month: s
 }
 
 // Die Bestätigung, die für ein Jahr gilt: die des Jahres, sonst die letzte frühere. Eine spätere gilt nicht zurück.
-function confirmationFor(confirmations: readonly VatConfirmation[] | undefined, year: number): VatConfirmation | null {
+// Die Bestätigung, die für das Jahr gilt: die des Jahres, sonst die letzte frühere. Eine Stelle für die Behandlung des Monats
+// (`vatTreatmentAt`) und den Grund einer Berichtigung (`lostCause` in server/src/invoice.ts, Durchsicht B5).
+export function confirmationFor(confirmations: readonly VatConfirmation[] | undefined, year: number): VatConfirmation | null {
   let found: VatConfirmation | null = null
   for (const c of confirmations ?? []) {
     if (c.year <= year && (found === null || c.year > found.year)) found = c
@@ -385,4 +387,15 @@ export function hasVatTenancyIn(tenancies: readonly Pick<Tenancy, 'unitId' | 'st
     })
   })
   return (from, to) => spans.some((s) => s.from <= to && (s.to === null || s.to >= from))
+}
+
+// Die Antwort auf Frage 10, die für eine Abrechnung gilt (§ 14 Abs. 5 Satz 2 UStG, Plan E27): die letzte Stufe bis zum
+// Ende des Zeitraums. Für die Heizvorauszahlung einer getrennten Heizkostenabrechnung (`heating`) eine eigene Stufe, solange
+// es keine gibt, die Antwort für alle Vorauszahlungen (Durchsicht Recht S1-7, R4: „alle“ heißt auch die Heizvorauszahlung).
+export function prepaymentInvoicedAt(steps: readonly PrepaymentInvoicedStep[] | undefined, periodEnd: string, scope: 'operating' | 'heating' = 'operating'): PrepaymentInvoicedStep | undefined {
+  const until = periodEnd.slice(0, 7)
+  const latest = (own: (x: PrepaymentInvoicedStep) => boolean) =>
+    [...(steps ?? [])].filter((x) => own(x) && x.from <= until).sort((a, b) => compareText(a.from, b.from)).at(-1)
+  const operating = (x: PrepaymentInvoicedStep) => x.scope !== 'heating'
+  return scope === 'heating' ? latest((x) => x.scope === 'heating') ?? latest(operating) : latest(operating)
 }
