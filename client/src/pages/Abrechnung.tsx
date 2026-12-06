@@ -56,6 +56,8 @@ import { showsStock, stockBlock } from '../stockView'
 import FuelBlock from '../components/FuelBlock'
 import { fuelBlock } from '../fuelView'
 import { closeWithQuestions } from '../fuelClose'
+import InvoicePending, { InvoiceDownload } from '../components/InvoicePending'
+import { storeInvoicePdfs } from '../invoiceIssue'
 import { choosePrepayments } from '../prepaymentChoice'
 import { closeErrorsQuestion, closeMessage, closeWarnings, creditArrearsQuestion, completenessQuestion, decidedArrears, DRAFT_MARK, exportQuestion, printQuestion, sameErrors, showsDraftMark, type ErrorsQuestion } from '../despiteErrors'
 import { co2Block } from '../co2View'
@@ -79,7 +81,7 @@ import { suggestionWithoutHeating } from '../heatingSettlementView'
 import LetterDrawer, { type LetterSave } from '../components/LetterDrawer'
 import PrepaymentStepsCard from '../components/PrepaymentStepsCard'
 import { announcedBefore, sentMonthLines, takenConflictNotice } from '../prepaymentSteps'
-import { asTemplates, balanceLabel, footnoteText, infoRows, labor35aTable, labor35aNotApplicable, letterOf, letterParagraphs, RETURN_LINE_MAX, resultRows, statementParagraphs, returnLineTooLong, IBAN_MISSING_CLOSED_TEXT, IBAN_MISSING_TEXT, IBAN_MISSING_TITLE, ibanMissing, SENDER_MISSING_CLOSED_TEXT, SENDER_MISSING_TEXT, senderMissing, statementHeadRows, printsAsInvoice } from '../letterView'
+import { asTemplates, balanceLabel, correctionLine, footnoteText, letterDateOf, infoRows, labor35aTable, labor35aNotApplicable, letterOf, letterParagraphs, RETURN_LINE_MAX, resultRows, statementParagraphs, returnLineTooLong, IBAN_MISSING_CLOSED_TEXT, IBAN_MISSING_TEXT, IBAN_MISSING_TITLE, ibanMissing, SENDER_MISSING_CLOSED_TEXT, SENDER_MISSING_TEXT, senderMissing, statementHeadRows, printsAsInvoice } from '../letterView'
 
 type Props = {
   settings: Settings | null
@@ -534,6 +536,24 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     await load()
   }
   const isClosed = !!data?.closed
+  // #316 (S1-7.1): Rechnungen der abgeschlossenen Abrechnung, auch der getrennten Heizkostenabrechnung (S1-7.3); die lesbare Fassung (PDF) setzt der
+  // Browser aus der zurückgelesenen XML und legt sie einmal ab (invoiceIssue.ts). Je Nummer einmal je Sitzung der Seite.
+  const invoiceNumbers = isClosed ? (data?.statements ?? []).flatMap((st) => (st.invoice ? [st.invoice.number] : [])) : []
+  const invoiceKey = invoiceNumbers.join('|')
+  const storedInvoices = useRef(new Set<string>())
+  useEffect(() => {
+    const todo = invoiceKey === '' ? [] : invoiceKey.split('|').filter((n) => !storedInvoices.current.has(n))
+    if (todo.length === 0) return
+    for (const n of todo) storedInvoices.current.add(n)
+    void storeInvoicePdfs(todo).then((failed) => {
+      for (const n of failed) storedInvoices.current.delete(n)
+      if (failed.length > 0) toast(`Die lesbare Fassung der Rechnung ${failed.join(', ')} ließ sich nicht ablegen. Öffnen Sie die Seite später erneut.`, 'error')
+    })
+  }, [invoiceKey, toast])
+  async function issueInvoices() {
+    if (!(await attempt(() => api(withProperty(`${paths.load}/invoices`, propertyId), { method: 'POST' })))) return
+    await load()
+  }
   // Der Reiter zwischen Betriebs- und Heizkostenabrechnung wechselt den scope des Versanddatums; ein
   // ungespeichertes Datum fragt deshalb vorher nach (Durchsicht zu #333).
   const confirmDiscard = useConfirmDiscard()
@@ -714,7 +734,6 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   // Alles, was eine Mieterabrechnung zum Drucken braucht, einmal je Mieter: für die Abrechnung selbst, für das Fenster
   // „Drucken“ (was vor dem Druck zu prüfen ist) und für „Zu prüfen“.
   function viewOf(data: Settlement, st: Statement) {
-              const letterDate = data.closed?.sentAt ?? localToday()
               const draftMark = showsDraftMark(noticesOf(data), !!data.closed)
               // #760: Kosten, die ein Fehler aus der Verteilung nimmt; dann druckt der Brief den vorläufigen Stand.
               const undistributed = undistributedOf(data, st.tenancyId)
@@ -736,6 +755,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                 else groups.push({ category: categoryLabelOf(r), rows: [r] })
               }
               const letter = legacy ? null : letterOf(data, st, { settings, property, tenancies })
+              // Durchsicht F3: mit Absatz zur Berichtigung nie vor dem Tag der K.
+              const letterDate = letterDateOf(data.closed?.sentAt, letter, localToday())
               const attachmentCount = printAttachments ? stFiles.length : 0
               const paragraphs = letter ? letterParagraphs(letter, st.balanceCents, { date: letterDate, attachments: attachmentCount }, undistributed) : []
               // Abgeschlossen gilt die eingefrorene Frist, nicht die heutige Einstellung (Durchsicht S2).
@@ -1008,6 +1029,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
         {data && deadlineInfo && data.totalCostsCents > 0 && deadlineInfo.level !== 'ok' && (
           <NoticeBox level={deadlineInfo.level === 'error' ? 'error' : 'warning'} action={deadlineInfo.text} />
         )}
+        {data && <InvoicePending pending={data.invoicePending ?? []} open={!isClosed} onIssue={issueInvoices} />}
         {/* Geänderte Druckeinstellungen nach dem Schließen des Fensters „Drucken“: hier speichern oder verwerfen (#309). */}
         {!printDrawer && printDraft.dirty && (
           <div className="flex flex-wrap items-center gap-2">
@@ -1354,6 +1376,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                   {/* #316 (S1-6b): offen ist die Abrechnung eines Mieters mit Umsatzsteuer keine Rechnung (die Nummer entsteht
                       beim Abschluss); der Vermerk steht auch im Druck. */}
                   {invoiceMark(st, isClosed) && <p><strong>{invoiceMark(st, isClosed)}</strong></p>}
+                  {/* #316 (S1-7.2): Bei einer Berichtigung die berichtigte Rechnung und was sich am Ergebnis ändert. */}
+                  {correctionLine(letter, st.balanceCents) && <p>{correctionLine(letter, st.balanceCents)}</p>}
                   {heatingOnlyNote(st) && <p>{heatingOnlyNote(st)}</p>}
                   {recommendedDeadlineText(st) && <p className="muted no-print">{recommendedDeadlineText(st)}</p>}
                   {st.prepaymentNote && <p className="muted">{st.prepaymentNote}</p>}
@@ -1517,6 +1541,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               {vatInvoice && st.rows.length > 0 && invoiceNotes(st).map((t) => <p key={t} className="statement-letter-text">{t}</p>)}
               {/* #316 (S1-6b): Fußsatz der Rechnung, wörtlich aus Abschnitt 4; erst mit Rechnungsnummer (ab S1-7). */}
               {invoiceFooter(st, st.invoice?.eInvoiceFile != null) && <p className="statement-letter-text">{invoiceFooter(st, st.invoice?.eInvoiceFile != null)}</p>}
+              {/* #316 (S1-7.1, Restpunkt): XML und lesbare Fassung der ausgestellten Rechnung, nur am Bildschirm. */}
+              {isClosed && st.invoice && <InvoiceDownload number={st.invoice.number} onError={(t) => toast(t, 'error')} />}
               {/* Der Ausweis nach § 7 Abs. 3 CO2KostAufG (Heizung PR 6) wird mitgedruckt. */}
               {/* Heizung PR 10: der Ausweis der eigenen Heizkostenabrechnung, vor dem CO₂-Block. */}
               {(data?.heating ?? []).map((h) => (h.self ? <SelfHeatingBlock key={`self:${h.plantId}:${h.period}`} self={h.self} tenancyId={st.tenancyId} plantName={h.plantName} /> : null))}
@@ -1803,9 +1829,9 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             own={own?.texts ?? {}}
             ended={!!letter.ended}
             vatFields={letterVatFieldsFor(tenancies)}
-            values={{ ...letter.values, Datum: fmtDate(data.closed?.sentAt ?? localToday()) }}
+            values={{ ...letter.values, Datum: fmtDate(letterDateOf(data.closed?.sentAt, letter, localToday())) }}
             adjust={{ mode: own?.adjustment?.mode ?? letter.adjustment.mode, cents: own?.adjustment?.cents ?? null, suggestedCents: st.suggestedMonthlyCents, own: !!own?.adjustment, defaultMode: templates.adjustDefault, from: own?.adjustment?.from ?? null, defaultFrom: adjustFromFor(localToday(), data.period.to), currentAt: (month) => currentPrepaymentAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month), beforeAt: (month, target) => prepaymentBeforeAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month, target), end: tenancies.find((t) => t.id === st.tenancyId)?.end ?? null, periodTo: data.period.to, split: { suggestedHeatingCents: st.suggestedHeatingMonthlyCents ?? null, heatingCents: own?.adjustment?.heatingCents ?? null, coversWater: st.secondPrepaymentCoversWater === true, at: (month) => currentSplitAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month) } }}
-            shown={letterParagraphs(letter, st.balanceCents, { date: localToday(), attachments: 0 }).flatMap((p) => (p.block === 'provisional' ? [] : [p.block]))}
+            shown={letterParagraphs(letter, st.balanceCents, { date: localToday(), attachments: 0 }).flatMap((p) => (p.block === 'provisional' || p.block === 'correction' ? [] : [p.block]))}
             salutations={{
               names: ownSalutation(st.tenancyId) ? [] : [st.tenantName],
               total: 1,

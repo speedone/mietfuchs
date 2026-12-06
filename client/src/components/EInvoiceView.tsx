@@ -98,6 +98,11 @@ export function EInvoiceView({ view }: { view: View }) {
           <Facts rows={d.payment} label="Zahlung" />
         </Card>
       )}
+      {d.remarks.length > 0 && (
+        <Card title="Bemerkungen">
+          {d.remarks.map((r, i) => <p key={i} className="m-0">{r}</p>)}
+        </Card>
+      )}
     </div>
   )
 }

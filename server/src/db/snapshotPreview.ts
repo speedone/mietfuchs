@@ -105,6 +105,13 @@ async function laterInJournal(db: Executor, point: SnapshotPoint, last: { id: nu
   return { later, frozen: await frozenLabels(db, rows), unsure: false }
 }
 
+// Die Grenze des Archivs (#316, Spezifikation 5.6): Ausgestellte Rechnungen bleiben über das Einspielen (Aufbewahrung nach
+// § 14b UStG, `keepLockedRows`), die Abrechnungen dazu kommen aus der Sicherung. Wer danach eine solche Abrechnung mit
+// anderen Zahlen abschließt, bekommt eine Berichtigung, keine zweite erste Rechnung.
+export const invoiceArchiveNote = (n: number): string =>
+  `Seit diesem Stand ${n === 1 ? 'wurde eine Rechnung' : `wurden ${n} Rechnungen`} ausgestellt. Ausgestellte Rechnungen bleiben erhalten, denn sie sind aufzubewahren (§ 14b UStG); ` +
+  'die Abrechnungen dazu kommen aus der Sicherung. Schließen Sie eine davon mit anderen Zahlen neu ab, stellt Mietfuchs eine Berichtigung der ausgestellten Rechnung aus.'
+
 const FROZEN_UNSURE =
   'Ob seither eine Abrechnung abgeschlossen oder wieder geöffnet wurde, lässt sich für diese Sicherung nicht sicher sagen. ' +
   'Nach dem Einspielen gilt für Abschlüsse der Stand der Sicherung; prüfen Sie danach auf der Seite Abrechnung, ob jede zugestellte Abrechnung noch abgeschlossen ist.'
@@ -120,6 +127,7 @@ export async function previewSnapshot(
   const notes: string[] = []
   let missing: string[] = []
   let fromTrash = 0
+  let snapshotInvoices: number | null = null
   const copy = path.join(dataDir, `mietfuchs.sqlite.vorschau-${newId()}`)
   try {
     fs.copyFileSync(snapshotFile(dataDir, point), copy)
@@ -143,6 +151,7 @@ export async function previewSnapshot(
       if (older) notes.push('Diese Sicherung stammt aus einer früheren Version von Mietfuchs. Beim Einspielen bringt Mietfuchs sie auf den heutigen Stand; zurück in die frühere Version führt das nicht.')
       const c = await connect(copy)
       try {
+        snapshotInvoices = Number(c.rows('SELECT count(*) FROM issued_invoices')[0]?.[0] ?? 0)
         for (const [store, names] of await referencedFiles(c.db)) {
           for (const name of names) {
             if (existsIn(storeDir(dataDir, store), name)) continue
@@ -177,6 +186,8 @@ export async function previewSnapshot(
       notes.push(FROZEN_UNSURE)
     }
     consents = await current.read((db) => consentSentences(db))
+    const now = await current.read(async (db) => Number((await db.get<[number]>(sql`SELECT count(*) FROM issued_invoices`))?.[0] ?? 0))
+    if (snapshotInvoices !== null && snapshotInvoices < now) notes.push(invoiceArchiveNote(now - snapshotInvoices))
   } else {
     consents = await consentSentences(null)
   }

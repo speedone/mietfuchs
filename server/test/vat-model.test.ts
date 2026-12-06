@@ -11,7 +11,7 @@ import type { CostItem, MonthVat, Property, Tenancy, TenancyVatStep, Unit } from
 import type { LegacyCostItem, LegacyUnit, Db } from '../src/store.ts'
 import { type Server, besideServer, inDatabase, restore, startServer, startServerIn, storedDb } from '../testing/api.ts'
 import { beginGroup, endGroup, ensureJournal } from '../src/db/journal.ts'
-import { journalOf, restoreSnapshot, revert } from '../testing/revert.ts'
+import { journalOf, previewOf, restoreSnapshot, revert, revertRaw } from '../testing/revert.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { appendIssuedInvoice, readIssuedInvoices, type NewIssuedInvoice } from '../src/db/issuedInvoices.ts'
 import { issuedInvoices, propertyVatStatus, vatStatus } from '../src/db/schema.ts'
@@ -244,7 +244,8 @@ async function addInvoiceJournaled(s: Server, number: string): Promise<void> {
   }
 }
 
-test('Archiv: der Rücksprung lässt ausgestellte Rechnungen stehen', async () => {
+// D4 (#316): Über das Ausstellen führt kein Rücksprung mehr; die Zeile bleibt so oder so.
+test('Archiv: kein Rücksprung über das Ausstellen, die Rechnung bleibt stehen', async () => {
   const s = await startServer()
   try {
     await shop(s)
@@ -252,7 +253,9 @@ test('Archiv: der Rücksprung lässt ausgestellte Rechnungen stehen', async () =
     const [entry] = await journalOf(s, '?limit=1')
     if (entry === undefined) return assert.fail('Gruppe der Rechnung fehlt')
     assert.equal(entry.description, 'Rechnung ausgestellt')
-    await revert(s, entry.id)
+    const preview = await previewOf(s, entry.id)
+    assert.ok(preview.refusals.some((r) => r.includes('stellt eine Rechnung aus')), JSON.stringify(preview.refusals))
+    assert.equal((await revertRaw(s, entry.id, 'including', preview.token)).status, 409)
     assert.deepEqual((await invoicesOf(s)).map((r) => r.number), ['R-2026-0001'])
   } finally {
     s.stop()

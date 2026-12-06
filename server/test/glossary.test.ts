@@ -936,8 +936,9 @@ test('#316, Stufe 0: E-Rechnung 2026 und Option beenden rechnen ihre Beispiele n
   assert.equal(valueAt(ustgEInvoiceTolerance, LAW_AS_OF), '2027-06-30')
   assert.match(visible(e), /Ab 01\.01\.2027 ausgestellt, muss sie eine E-Rechnung sein/)
   assert.match(visible(e), /spätestens am 30\.06\.2027/)
-  // Am Feld: was Mietfuchs nicht kann
-  assert.match(visible(e), /Mietfuchs stellt keine Rechnung mit Umsatzsteuer und keine E-Rechnung aus/)
+  // Am Feld: was Mietfuchs tut (S1-7; vorher: stellt keine aus)
+  assert.match(visible(e), /Mietfuchs stellt sie beim Abschluss der Abrechnung aus/)
+  for (const t of [e, GLOSSARY.optionEnd]) assert.doesNotMatch(JSON.stringify(t), /stellt keine Rechnung mit Umsatzsteuer|berichtigt keine/)
   // nichts, was die Spezifikation „nicht belegt“ nennt
   for (const unread of ['Anlage V 2026', 'VIII ZR 78/05', 'VIII ZR 251/05', 'C-332/14']) assert.ok(!JSON.stringify([e, GLOSSARY.optionEnd]).includes(unread), unread)
   const o = GLOSSARY.optionEnd

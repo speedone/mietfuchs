@@ -4,13 +4,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, rentLedger } from '../src/calc.ts'
-import { lettersOf } from '../../shared/letter.ts'
+import { correctionParagraph, lettersOf } from '../../shared/letter.ts'
 import { snapshotOf } from '../src/snapshot.ts'
 import { caseC, caseCOption, vatMonthsFor, VAT_CASE_YEAR, type C5Variant, type OptionVariant } from '../testing/vatCases.ts'
 import type { SnapshotCostItem, SnapshotUnit } from '../src/snapshot.ts'
 import { calendarPeriod } from '../../shared/period.ts'
 import { chargeInvariantProblems, invoicePayableCents, splitCharge } from '../../shared/vat.ts'
 import { INFORMATIONAL } from '../../shared/notices.ts'
+import { correctionPlan, invoiceModelOf, refundSpanOf, standingNotices, toCii } from '../src/invoice.ts'
+import { refundSpanText } from '../../shared/letter.ts'
+import { en16931Violations } from '../src/eInvoice/write.ts'
 import type { MonthVat, TenancyVatStep } from '../../shared/types.ts'
 
 const settle = (c5 = false) => computeSettlement(snapshotOf(caseC({ option: false, c5 }), VAT_CASE_YEAR))
@@ -567,4 +570,242 @@ test('Rechenweg C3: Zeile des Ladens nennt darin Umsatzsteuer 21,29 € von 53,2
   assert.deepEqual(tail, [['darin Umsatzsteuer', '21,29 € (von 53,22 € auf der Rechnung, im Verhältnis Ihres Anteils)'], ['Ihr Anteil netto', '112,04 €']])
   const w1 = statementOf(s, 't-w1').rows.find((r) => r.costItemId === 'strom') ?? assert.fail('Zeile fehlt')
   assert.ok(!(w1.steps ?? []).some((x) => x.label === 'darin Umsatzsteuer'))
+})
+
+// ---------- G4 und G4b: Ende der Umsatzsteuer nach ausgestellter Rechnung (Plan S1-7.2, E10; Spezifikation 3, 5.6, 15.16) ----------
+
+const G4_CTX = {
+  landlord: { name: 'Erna Eigen', address: 'Lindenweg 2, 12345 Musterstadt', taxNumber: '12/345/67890', vatId: null, iban: null, smallBusiness: false, paymentDeadlineDays: 30 },
+  buyer: { name: 'Laden GmbH', address: 'Hauptstr. 5, 12345 Musterstadt' },
+  premises: 'Laden, Hauptstr. 5, 12345 Musterstadt',
+  periodStart: `${VAT_CASE_YEAR}-01-01`, periodEnd: `${VAT_CASE_YEAR}-12-31`,
+  prepaymentAnswer: 'yes' as const, propertyCode: 'HS4K', parking: false,
+}
+const OPTED: TenancyVatStep = { from: '2020-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }
+const withdrawnFrom = (consentOn: string | null): TenancyVatStep[] =>
+  [OPTED, { from: `${VAT_CASE_YEAR}-01`, treatment: 'exempt', onTop: 'no', amountsBasis: 'net', optedAreaM2: null, endReason: 'withdrawn', consentOn }]
+// Die Rechnung aus C1, wie sie am 15.03. des Folgejahres ausgestellt wurde.
+const issuedC1 = () => invoiceModelOf(statementOf(settleOption(), 't-laden'), G4_CTX, 'HS4K-B-2025-M7K3-20260315093012', '2026-03-15', null)
+
+test('G4 Rücknahme der Option nach ausgestellter Rechnung: ohne Zustimmung keine Berichtigung, vat.option-withdrawn nennt 437,00 und die drei Schritte', () => {
+  const prev = issuedC1()
+  assert.equal(prev.charge.outputVatCents, 43700)
+  const vat = withdrawnFrom(null)
+  const st = statementOf(settleOption({ vat }), 't-laden')
+  assert.equal(chargeOfShop(settleOption({ vat })).costsCents, 250400, 'ohne Option trägt der Laden brutto wie in D')
+  const plan = correctionPlan(prev, st, { vat, vatConfirmations: [] })
+  assert.equal(plan.action, 'blocked')
+  const notice = plan.action === 'blocked' ? plan.notices[0] : assert.fail('keine Sperre')
+  assert.equal(notice.code, 'vat.option-withdrawn')
+  assert.equal(notice.level, 'warning')
+  assert.match(notice.text, /437,00 €/)
+  assert.match(notice.text, /HS4K-B-2025-M7K3-20260315093012/)
+  assert.match(notice.text, /§ 14c Abs\. 1 Satz 3/)
+  assert.match(notice.text, /Vorsteuer/)
+  assert.match(notice.text, /schriftlich/)
+  assert.match(notice.text, /Zustimmung/)
+  assert.deepEqual(standingNotices(prev, st, { vat, vatConfirmations: [] }).map((n) => n.code), ['vat.option-withdrawn'])
+})
+
+test('G4: W1 korrigierbar, für den Laden keine Berichtigung, solange die Zustimmung fehlt; unverändert bleibt die Rechnung', () => {
+  const prev = issuedC1()
+  // W1 ändert sich, der Laden nicht: keine neue Rechnung für ihn
+  assert.deepEqual(correctionPlan(prev, statementOf(settleOption(), 't-laden'), { vat: [OPTED], vatConfirmations: [] }), { action: 'keep' })
+})
+
+test('G4 nach Zustimmung (consentOn 2027-09-01): Berichtigung K ohne Steuer, costsCents 250400, reason withdrawn, EN 16931 ohne Verletzung', () => {
+  const prev = issuedC1()
+  const vat = withdrawnFrom('2027-09-01')
+  const st = statementOf(settleOption({ vat }), 't-laden')
+  const plan = correctionPlan(prev, st, { vat, vatConfirmations: [] })
+  assert.deepEqual(plan, { action: 'issue', reason: 'withdrawn' })
+  const k = invoiceModelOf(st, G4_CTX, 'HS4K-K-2025-M7K3-20270915093012', '2027-09-15', { number: prev.number, date: prev.issuedOn }, 'K', { reason: 'withdrawn', eInvoice: prev.eInvoice })
+  assert.deepEqual([k.kind, k.reason, k.charge.costsCents, k.charge.outputVatCents, k.eInvoice], ['K', 'withdrawn', 250400, 0, true])
+  const cii = toCii(k)
+  assert.equal(cii.typeCode, '384')
+  assert.deepEqual(cii.precedingInvoice, { number: prev.number, date: '2026-03-15' })
+  assert.deepEqual(en16931Violations(cii), [])
+  assert.ok(cii.notes.some((n) => n.includes(`Berichtigung der Rechnung Nr. ${prev.number} vom 15.03.2026`)), cii.notes.join(' | '))
+  assert.deepEqual(standingNotices(prev, st, { vat, vatConfirmations: [] }).map((n) => n.code), [], 'mit Zustimmung keine Warnung mehr')
+})
+
+// V2: Die Berichtigung K setzt die Vorauszahlungen mit dem Entgelt ohne Steuer ab (2.400,00 €, zahlbar 104,00 €); die
+// 456,00 € Steuer aus den Vorauszahlungen gehen über das Mietkonto als Guthaben zurück (Soll ohne Steuer). Weil die
+// Steuerschuld nur entfällt, wenn auch die Rechnung über die Vorauszahlungen berichtigt wird (UStAE 9.1 Abs. 4 Satz 2,
+// 14c.1 Abs. 11; Mietvertrag als Dauerrechnung), nennt BT-22 diesen Ausweis und die Erstattung (UStAE 14c.1 Abs. 5
+// Satz 4, Abs. 7 Satz 3).
+test('G4 V2: Berichtigung K setzt 2.400,00 € ohne Steuer ab, zahlbar 104,00 €; BT-22 berichtigt die 456,00 € aus den Vorauszahlungen', () => {
+  const prev = issuedC1()
+  assert.deepEqual([prev.charge.prepayment.grossCents, prev.charge.prepayment.vatCents], [285600, 45600])
+  assert.ok(!toCii(prev).notes.some((n) => n.includes('erstattet')), 'die Rechnung B erstattet nichts')
+  const vat = withdrawnFrom('2027-09-01')
+  const st = statementOf(settleOption({ vat }), 't-laden')
+  const k = invoiceModelOf(st, G4_CTX, 'HS4K-K-2025-M7K3-20270915093012', '2027-09-15', { number: prev.number, date: prev.issuedOn }, 'K', { reason: 'withdrawn', eInvoice: prev.eInvoice, prev })
+  const cii = toCii(k)
+  assert.deepEqual([cii.totals.prepaid, cii.totals.payable, cii.totals.tax], [240000, 10400, 0])
+  const note = cii.notes.find((n) => n.includes('456,00 €')) ?? assert.fail(cii.notes.join(' | '))
+  assert.match(note, /Vorauszahlungen/)
+  assert.match(note, /berichtigt/)
+  assert.match(note, /erstattet bzw\. im Mietkonto gutgeschrieben/)
+  assert.match(note, /§ 14c Abs\. 1 UStG/)
+  assert.deepEqual(en16931Violations(cii), [])
+  // Wegfall beim Mieter ebenso; eine Berichtigung ohne geänderte Steuer der Vorauszahlungen nennt nichts.
+  const confirmations = [{ year: VAT_CASE_YEAR, answer: 'no' as const, areaM2: null, confirmedOn: '2026-05-02' }]
+  const kb = invoiceModelOf(statementOf(settleOption({ confirmations }), 't-laden'), G4_CTX, 'HS4K-K-2025-M7K3-20260601093012', '2026-06-01', { number: prev.number, date: prev.issuedOn }, 'K', { reason: 'usageLeft', eInvoice: true, prev })
+  assert.ok(toCii(kb).notes.some((n) => n.includes('456,00 €') && n.includes('erstattet')), toCii(kb).notes.join(' | '))
+  const kr = invoiceModelOf(statementOf(settleOption(), 't-laden'), G4_CTX, 'HS4K-K-2025-M7K3-20260601093012', '2026-06-01', { number: prev.number, date: prev.issuedOn }, 'K', { reason: 'reopen', eInvoice: true, prev })
+  assert.ok(!toCii(kr).notes.some((n) => n.includes('erstattet')), toCii(kr).notes.join(' | '))
+})
+
+test('G4b Wegfall beim Mieter: Antwort „Nein“ für das Jahr, Berichtigung sofort angeboten (reason usageLeft)', () => {
+  const prev = issuedC1()
+  const confirmations = [{ year: VAT_CASE_YEAR, answer: 'no' as const, areaM2: null, confirmedOn: '2026-05-02' }]
+  const st = statementOf(settleOption({ confirmations }), 't-laden')
+  assert.equal(st.charge?.outputVatCents, 0)
+  assert.ok(settleOption({ confirmations }).notices.some((n) => n.code === 'vat.option-refused'))
+  assert.deepEqual(correctionPlan(prev, st, { vat: [OPTED], vatConfirmations: confirmations }), { action: 'issue', reason: 'usageLeft' })
+  // Der abgeschlossene Stand trägt noch die Steuer: angeboten wird die Berichtigung, ohne Zustimmung
+  const offer = standingNotices(prev, statementOf(settleOption(), 't-laden'), { vat: [OPTED], vatConfirmations: confirmations })
+  assert.deepEqual(offer.map((n) => n.code), ['vat.option-refused'])
+  assert.match(offer[0].text, /§ 14c Abs\. 1 Satz 2/)
+  assert.match(offer[0].text, /wieder und schließen Sie sie neu ab/)
+})
+
+// Durchsicht B4: Monate außerhalb von Beginn und Ende des Mietverhältnisses verlieren ihre Steuer nicht durch ein Ende der
+// Option, sondern weil es sie für dieses Mietverhältnis nicht gibt (korrigierter Einzug, Steuerbeginn mitgezogen). Sie
+// zählen als „andere Änderung“: Berichtigung mit `reopen`, keine Sperre und keine Frage nach dem Grund.
+const YEAR_MONTHS = Array.from({ length: 12 }, (_, i) => `${VAT_CASE_YEAR}-${String(i + 1).padStart(2, '0')}`)
+const issuedWithMonths = () => invoiceModelOf(statementOf(settleOption(), 't-laden'), G4_CTX, 'HS4K-B-2025-M7K3-20260315093012', '2026-03-15', null, 'B', { taxMonths: YEAR_MONTHS })
+const changed = () => statementOf(settleOption({ vat: withdrawnFrom('2027-09-01') }), 't-laden')
+
+test('B4: Einzug von Januar auf März berichtigt (Steuerbeginn mitgezogen): Januar und Februar zählen als andere Änderung, Berichtigung reopen', () => {
+  const vat = [{ ...OPTED, from: `${VAT_CASE_YEAR}-03` }]
+  const plan = correctionPlan(issuedWithMonths(), changed(), { vat, vatConfirmations: [], start: `${VAT_CASE_YEAR}-03-01`, end: null }, new Set(YEAR_MONTHS.slice(2)))
+  assert.deepEqual(plan, { action: 'issue', reason: 'reopen' })
+  // Im Mietverhältnis ohne Grund weiter die Sperre (R1).
+  const inside = correctionPlan(issuedWithMonths(), changed(), { vat, vatConfirmations: [], start: `${VAT_CASE_YEAR - 1}-01-01`, end: null }, new Set(YEAR_MONTHS.slice(2)))
+  assert.equal(inside.action, 'blocked')
+  // Auszug vorverlegt: Monate nach dem Ende ebenso.
+  const out = correctionPlan(issuedWithMonths(), changed(), { vat: [OPTED, { ...OPTED, from: `${VAT_CASE_YEAR}-11`, treatment: 'exempt', onTop: 'no', endReason: null }], vatConfirmations: [], start: '2020-01-01', end: `${VAT_CASE_YEAR}-10-31` }, new Set(YEAR_MONTHS.slice(0, 10)))
+  assert.deepEqual(out, { action: 'issue', reason: 'reopen' })
+})
+
+// Durchsicht B5: Die Antwort „Nein“ gilt wie in `vatTreatmentAt` auch für spätere Jahre ohne eigene Antwort
+// (`confirmationFor`). „Teilweise“ (§ 9 Abs. 2 Satz 1 UStG: Verzicht nur, „soweit“ der Mieter die Räume für Umsätze mit
+// Vorsteuerabzug nutzt; Teiloption, UStAE 9.1 Abs. 6) heißt Wegfall nur für einen Anteil; Stufe 1 rechnet den Anteil nicht
+// (der Monat fällt ganz auf steuerfrei zurück, `option-partial`). Eine Berichtigung auf 0 € Steuer wiese zu wenig aus;
+// Mietfuchs berichtigt deshalb nicht und sagt es.
+test('B5: „Nein“ aus dem Vorjahr gilt weiter (usageLeft); „teilweise“ sperrt die Berichtigung mit Satz', () => {
+  const prev = issuedWithMonths()
+  const noBefore = [{ year: VAT_CASE_YEAR - 1, answer: 'no' as const, areaM2: null, confirmedOn: '2025-01-10' }]
+  assert.deepEqual(correctionPlan(prev, changed(), { vat: [OPTED], vatConfirmations: noBefore, start: '2020-01-01', end: null }, new Set()), { action: 'issue', reason: 'usageLeft' })
+  const partial = [{ year: VAT_CASE_YEAR, answer: 'partial' as const, areaM2: 40, confirmedOn: '2026-05-02' }]
+  const plan = correctionPlan(prev, changed(), { vat: [OPTED], vatConfirmations: partial, start: '2020-01-01', end: null }, new Set())
+  const notice = plan.action === 'blocked' ? plan.notices[0] : assert.fail(`keine Sperre: ${JSON.stringify(plan)}`)
+  assert.equal(notice.code, 'vat.option-partial-correction')
+  assert.match(notice.text, /HS4K-B-2025-M7K3-20260315093012/)
+  assert.match(notice.text, /§ 9 Abs\. 2/)
+  assert.match(notice.text, /§ 14c Abs\. 1 Satz 2/)
+  assert.deepEqual(standingNotices(prev, statementOf(settleOption(), 't-laden'), { vat: [OPTED], vatConfirmations: partial }).map((n) => n.code), ['vat.option-partial-correction'])
+  // „Nein“ aus dem Vorjahr bietet die Berichtigung auch im abgeschlossenen Stand an (wie `vatTreatmentAt`).
+  assert.deepEqual(standingNotices(prev, statementOf(settleOption(), 't-laden'), { vat: [OPTED], vatConfirmations: noBefore }).map((n) => n.code), ['vat.option-refused'])
+})
+
+// Durchsicht F1: Endet die Option mitten im Zeitraum (Rücknahme mit Zustimmung ab Juli), trägt die Berichtigung für Januar
+// bis Juni weiter Steuer, auch in den Vorauszahlungen. Der Satz zur Erstattung nennt dann die Monate, im Brief und in BT-22
+// gleich; ohne verbleibende Steuer in den Vorauszahlungen bleibt er, wie er war.
+test('F1: Rücknahme ab Juli: BT-22 und Brief nennen die Vorauszahlungen ab Juli 2025, EN 16931 ohne Verletzung', () => {
+  const prev = issuedWithMonths()
+  const vat: TenancyVatStep[] = [OPTED, { from: `${VAT_CASE_YEAR}-07`, treatment: 'exempt', onTop: 'no', amountsBasis: 'net', optedAreaM2: null, endReason: 'withdrawn', consentOn: '2027-09-01' }]
+  const st = statementOf(settleOption({ vat }), 't-laden')
+  const k = invoiceModelOf(st, G4_CTX, 'HS4K-K-2025-M7K3-20270915093012', '2027-09-15', { number: prev.number, date: prev.issuedOn }, 'K', { reason: 'withdrawn', eInvoice: true, prev, taxMonths: YEAR_MONTHS.slice(0, 6) })
+  assert.ok(k.charge.prepayment.vatCents > 0, 'Januar bis Juni tragen weiter Steuer')
+  const refund = k.prepaymentVatRefundCents ?? assert.fail('keine Erstattung')
+  assert.equal(refund, prev.charge.prepayment.vatCents - k.charge.prepayment.vatCents)
+  const cii = toCii(k)
+  assert.deepEqual(en16931Violations(cii), [])
+  const note = cii.notes.find((n) => n.includes('§ 14c Abs. 1 UStG') && n.includes('Vorauszahlungen')) ?? assert.fail(cii.notes.join(' | '))
+  assert.match(note, /in den Vorauszahlungen ab Juli 2025 ausgewiesene/)
+  assert.doesNotMatch(note, /01\.01\.2025 bis 31\.12\.2025/)
+  const paragraph = correctionParagraph({ number: k.number, corrects: prev.number, correctsOn: prev.issuedOn, issuedOn: k.issuedOn, reason: 'withdrawn', previousBalanceCents: 11900, prepaymentVatRefundCents: refund, prepaymentVatRefundSpan: refundSpanOf(k) }, st.balanceCents)
+  assert.match(paragraph, /Ihre Vorauszahlungen ab Juli 2025 sind deshalb ohne Umsatzsteuer abgesetzt/)
+  // Ohne verbleibende Steuer in den Vorauszahlungen: wie bisher, ohne Monate.
+  const full = invoiceModelOf(statementOf(settleOption({ vat: withdrawnFrom('2027-09-01') }), 't-laden'), G4_CTX, 'HS4K-K-2025-M7K3-20270915093013', '2027-09-15', { number: prev.number, date: prev.issuedOn }, 'K', { reason: 'withdrawn', eInvoice: true, prev, taxMonths: [] })
+  assert.equal(refundSpanOf(full), null)
+  assert.ok(toCii(full).notes.some((n) => n.includes('Vorauszahlungen für 01.01.2025 bis 31.12.2025')))
+})
+
+// Durchsicht 1: Die Monate der Erstattung stehen im Modell, sobald die Monate der berichtigten Rechnung bekannt sind, auch
+// wenn die K keine Steuer mehr trägt. Trug die Rechnung nur Juli bis Dezember Steuer (Option ab Juli) und nimmt die K alles
+// zurück, nennt BT-22 „ab Juli 2025“, nicht den ganzen Zeitraum.
+const exemptFrom = (from: string, endReason: 'withdrawn' | 'misentered', consentOn = '2027-09-01'): TenancyVatStep =>
+  ({ from, treatment: 'exempt', onTop: 'no', amountsBasis: 'net', optedAreaM2: null, endReason, consentOn })
+const K_NUMBER = 'HS4K-K-2025-M7K3-20270915093012'
+const issueK = (prev: ReturnType<typeof issuedC1>, vat: TenancyVatStep[], reason: 'withdrawn' | 'misentered', taxMonths: readonly string[]) =>
+  invoiceModelOf(statementOf(settleOption({ vat }), 't-laden'), G4_CTX, K_NUMBER, '2027-09-15', { number: prev.number, date: prev.issuedOn }, 'K', { reason, eInvoice: true, prev, taxMonths })
+const refundNote = (m: ReturnType<typeof issuedC1>): string => toCii(m).notes.find((n) => n.includes('§ 14c Abs. 1 UStG') && n.includes('Vorauszahlungen')) ?? assert.fail(toCii(m).notes.join(' | '))
+
+test('Monate der Erstattung (Durchsicht 1): Option ab Juli, Rücknahme ganz: BT-22 und Brief nennen ab Juli 2025, nicht den ganzen Zeitraum', () => {
+  const july = [{ ...OPTED, from: `${VAT_CASE_YEAR}-07` }]
+  const prev = invoiceModelOf(statementOf(settleOption({ vat: july }), 't-laden'), G4_CTX, 'HS4K-B-2025-M7K3-20260315093012', '2026-03-15', null, 'B', { taxMonths: YEAR_MONTHS.slice(6) })
+  assert.ok(prev.charge.prepayment.vatCents > 0)
+  const k = issueK(prev, [exemptFrom(`${VAT_CASE_YEAR}-07`, 'withdrawn')], 'withdrawn', [])
+  assert.equal(k.charge.prepayment.vatCents, 0)
+  assert.equal(k.prepaymentVatRefundCents, prev.charge.prepayment.vatCents)
+  assert.deepEqual(k.prepaymentVatRefundMonths, YEAR_MONTHS.slice(6))
+  assert.equal(refundSpanOf(k), 'ab Juli 2025')
+  assert.match(refundNote(k), /in den Vorauszahlungen ab Juli 2025 ausgewiesene/)
+  assert.deepEqual(en16931Violations(toCii(k)), [])
+})
+
+// Durchsicht 2: Ohne bekannte Monate (älteres Modell ohne `taxMonths`) und mit Steuer, die in der K bleibt: Der Brief bleibt
+// beim Satz ohne Monate, BT-22 sagt, welche Monate gemeint sind, ohne sie zu kennen.
+test('Monate der Erstattung (Durchsicht 2): Monate unbekannt, K trägt weiter Steuer: Brief ohne Monate, BT-22 mit den Monaten ohne Umsatzsteuer', () => {
+  const { taxMonths: _drop, ...prev } = issuedWithMonths()
+  const k = issueK(prev, [OPTED, exemptFrom(`${VAT_CASE_YEAR}-07`, 'withdrawn')], 'withdrawn', YEAR_MONTHS.slice(0, 6))
+  assert.ok(k.charge.prepayment.vatCents > 0)
+  assert.equal(refundSpanOf(k), null)
+  assert.match(refundNote(k), /in den Vorauszahlungen für die Monate, in denen keine Umsatzsteuer mehr anfällt, ausgewiesene/)
+  const paragraph = correctionParagraph({ number: K_NUMBER, corrects: prev.number, correctsOn: prev.issuedOn, issuedOn: k.issuedOn, reason: 'withdrawn', previousBalanceCents: 11900, prepaymentVatRefundCents: k.prepaymentVatRefundCents ?? 0, prepaymentVatRefundSpan: refundSpanOf(k) }, 0)
+  assert.match(paragraph, / Ihre Vorauszahlungen sind deshalb ohne Umsatzsteuer abgesetzt;/)
+  assert.doesNotMatch(paragraph, /Monate ohne Umsatzsteuer/)
+})
+
+// Durchsicht 7: `correctionPlan` lässt eine K mit Grund zu, die zugleich Monate mit Steuer gewinnt (falsch eingetragen
+// Januar bis März, dafür trägt jetzt Juli bis Dezember Steuer, die B noch nicht hatte). Betrag (Differenz der Steuer der
+// Vorauszahlungen) und weggefallene Monate passen dann nicht zusammen: Der Satz nennt keine Monate.
+test('Monate der Erstattung (Durchsicht 7): K mit Grund, die zugleich Monate gewinnt: zulässig, Satz ohne Monate', () => {
+  const prev = { ...issuedWithMonths(), taxMonths: YEAR_MONTHS.slice(0, 6) }
+  const vat = [exemptFrom(`${VAT_CASE_YEAR}-01`, 'misentered'), { ...OPTED, from: `${VAT_CASE_YEAR}-04` }]
+  const st = statementOf(settleOption({ vat }), 't-laden')
+  const now = YEAR_MONTHS.slice(3)
+  assert.deepEqual(correctionPlan(prev, st, { vat, vatConfirmations: [], start: '2020-01-01', end: null }, new Set(now)), { action: 'issue', reason: 'misentered' })
+  const k = issueK(prev, vat, 'misentered', now)
+  assert.ok((k.prepaymentVatRefundCents ?? 0) > 0)
+  assert.deepEqual(k.prepaymentVatRefundMonths, [], 'gewonnene Monate: keine Monate im Satz')
+  assert.equal(refundSpanOf(k), null)
+  assert.match(refundNote(k), /für die Monate, in denen keine Umsatzsteuer mehr anfällt/)
+  assert.match(refundNote(k), /UStAE 14c\.1 Abs\. 5 Satz 4/)
+})
+
+// Durchsicht 8: falsch eingetragen mit Monaten: der Satz nennt die Monate und, dass die Berichtigung erst mit der Rückzahlung wirkt.
+test('Monate der Erstattung (Durchsicht 8): falsch eingetragen Januar bis März: BT-22 nennt die Monate und die Rückzahlung', () => {
+  const prev = issuedWithMonths()
+  const k = issueK(prev, [exemptFrom(`${VAT_CASE_YEAR}-01`, 'misentered'), { ...OPTED, from: `${VAT_CASE_YEAR}-04` }], 'misentered', YEAR_MONTHS.slice(3))
+  assert.equal(refundSpanOf(k), 'für Januar bis März 2025')
+  const note = refundNote(k)
+  assert.match(note, /in den Vorauszahlungen für Januar bis März 2025 ausgewiesene/)
+  assert.match(note, /UStAE 14c\.1 Abs\. 5 Satz 4/)
+})
+
+// Durchsicht 3 und 8: Die Monate als Text.
+test('Monate der Erstattung (Durchsicht 3, 8): refundSpanText: Spanne mitten im Zeitraum, mehrere Lücken in einem Jahr, Jahreswechsel, Rückfall', () => {
+  assert.equal(refundSpanText(['2025-03', '2025-04', '2025-05'], '2025-01-01', '2025-12-31'), 'für März bis Mai 2025')
+  assert.equal(refundSpanText(['2025-02', '2025-04', '2025-05', '2025-08'], '2025-01-01', '2025-12-31'), 'für Februar, April bis Mai und August 2025')
+  assert.equal(refundSpanText(['2025-07', '2025-08', '2025-09', '2025-10', '2025-11', '2025-12'], '2025-01-01', '2025-12-31'), 'ab Juli 2025')
+  // Heizperiode Juli bis Juni: Spannen über den Jahreswechsel tragen ihr Jahr je Spanne.
+  assert.equal(refundSpanText(['2025-11', '2025-12', '2026-01', '2026-02'], '2025-07-01', '2026-06-30'), 'für November 2025 bis Februar 2026')
+  assert.equal(refundSpanText(['2025-08', '2026-03', '2026-04', '2026-05', '2026-06'], '2025-07-01', '2026-06-30'), 'für August 2025 und März 2026 bis Juni 2026')
+  assert.equal(refundSpanText(['2026-03', '2026-04', '2026-05', '2026-06'], '2025-07-01', '2026-06-30'), 'ab März 2026')
+  assert.equal(refundSpanText([], '2025-01-01', '2025-12-31'), null)
 })

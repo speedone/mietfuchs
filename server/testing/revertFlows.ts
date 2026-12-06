@@ -790,6 +790,35 @@ export const CLOSING_STEPS: readonly Step[] = [
       return fetch(`${s.base}/api/documents/${target.id}/attach-pdf${Q}`, { method: 'POST', body: fd })
     },
   },
+  // #316 (D4): „Rechnung ausstellen“ nach dem Abschluss. Ein Laden mit Option im Jahr 2023 (berührt 2024 und 2025 nicht),
+  // abgeschlossen ohne Steuernummer (die Rechnung wartet), dann Steuernummer nachgetragen und ausgestellt. Über diese
+  // Gruppe führt kein Rücksprung (revert.ts). Ohne Zug aus `ctx.rng` und nur im festen Teil (`fixedOnly`).
+  {
+    name: 'Abrechnung 2023 mit Umsatzsteuer abschließen und Rechnung ausstellen', routes: ['POST /api/settlement/:period/invoices'], fixedOnly: true,
+    run: async ({ s }) => {
+      await send(s, 'PUT', '/api/settings', { vatStatus: [{ from: '2023-01-01', status: 'regular' }], landlordName: 'Erna Eigen', landlordAddress: 'Lindenweg 2, 12345 Musterstadt', taxNumber: null })
+      const property = (await json<Property[]>(await fetch(`${s.base}/api/properties`)))?.find((p) => p.id === P)
+      if (!property) return
+      if (!property.address) await send(s, 'PUT', `/api/properties/${P}`, { ...property, address: 'Hauptstr. 5, 12345 Musterstadt' })
+      const unit = await json<Row>(await send(s, 'POST', '/api/units', { propertyId: P, name: 'Laden 2023', areaM2: 80, participates: true, kind: 'gewerbe' }))
+      if (!unit) return
+      const shop = await json<Row>(await send(s, 'POST', '/api/tenancies', {
+        unitId: unit.id, tenantName: 'Bäckerei Korn GmbH', persons: 1, start: '2023-01-01', end: '2023-12-31', prepayments: [{ from: '2023-01', monthlyCents: 20000 }],
+        vat: [{ from: '2023-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'gross', optedAreaM2: null, endReason: null, consentOn: null }],
+        prepaymentInvoiced: [{ from: '2023-01', answer: 'yes' }],
+      }))
+      if (!shop) return
+      await send(s, 'PUT', `/api/tenancies/${shop.id}/vat-convert${Q}`, { from: '2023-01' })
+      await send(s, 'POST', '/api/costItems', { propertyId: P, period: '2023-01', category: 'Hauswart', description: 'Hauswart 2023', amountCents: 476000, key: 'area', inputVatCents: 76000 })
+      let closed = await send(s, 'POST', `/api/settlement/2023-01/close${Q}`, {})
+      if (closed.status === 409) {
+        const question = await json<{ errorToken?: string }>(closed)
+        if (question?.errorToken) closed = await send(s, 'POST', `/api/settlement/2023-01/close${Q}`, { despiteErrors: question.errorToken })
+      }
+      await send(s, 'PUT', '/api/settings', { taxNumber: '12/345/67890' })
+      await send(s, 'POST', `/api/settlement/2023-01/invoices${Q}`)
+    },
+  },
   { name: 'Abrechnung wieder öffnen', routes: ['DELETE /api/settlement/:period/close'], run: ({ s }) => send(s, 'DELETE', `/api/settlement/2025-01/close${Q}`) },
 ]
 
@@ -821,5 +850,10 @@ export const UNCOVERED_ROUTES: Readonly<Record<string, string>> = {
   'POST /api/heating-plants/:id/fuel-invoice': 'Wie /api/extract.',
   'PUT /api/assessments/:id': 'Braucht eine Auswertung der KI.',
   'POST /api/assessments/:id/book': 'Braucht eine Auswertung der KI; Zeilen wie Kostenpositionen.',
+  // #316 (S1-7.1): Legt eine gesperrte Zeile an (Dokument mit `locked_until`), die ein Rücksprung zurückholt (retention.ts);
+  // der Stand vor dem Eintrag ist also bewusst nicht zeilengleich herzustellen. Geprüft in api-rechnung.test.ts.
+  'POST /api/invoices/:number/pdf': 'Legt die gesperrte lesbare Fassung an, die ein Rücksprung zurückholt; braucht eine ausgestellte Rechnung (api-rechnung.test.ts).',
+  'POST /api/heating-settlement/:plant/:period/invoices': 'Wie POST /api/settlement/:period/invoices (im Generator), Rechnung H; braucht die getrennte Heizkostenabrechnung (api-rechnung-heizung.test.ts).',
 }
-export const UNCOVERED_MAX = 26
+// 26 vor #316; S1-7.1 brachte drei Routen der Rechnung (29), „Rechnung ausstellen“ nimmt seit D4 der Generator (28).
+export const UNCOVERED_MAX = 28

@@ -117,7 +117,7 @@ const exists = async (db: Executor, table: typeof properties | typeof units | ty
 // keinen Fremdschlüssel; fehlen sie, fällt auch ihr Verweis weg, ebenso der Schaden (#801, PR 7; fehlt in einer Datei
 // von vorher).
 type Refs = Pick<LockedRow, 'propertyId' | 'unitId' | 'tenancyId' | 'equipmentId' | 'workId' | 'damageId'>
-async function reachable(db: Executor, row: Refs): Promise<Refs> {
+export async function reachable(db: Executor, row: Refs): Promise<Refs> {
   const equipmentId = (await exists(db, equipment, row.equipmentId)) ? row.equipmentId : null
   const workId = (await exists(db, works, row.workId)) ? row.workId : null
   const damageId = (await exists(db, damages, row.damageId)) ? row.damageId : null

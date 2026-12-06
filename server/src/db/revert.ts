@@ -22,6 +22,7 @@
 //   abgelehnt. So verschwindet nie still ein zugestellter, eingefrorener Stand, und es entsteht keiner, den niemand
 //   abgeschlossen hat. Über „Wieder öffnen“ (mit Verlauf der Abschlüsse) geht es bewusst; danach ist der Rücksprung bis
 //   nach dem Wiederöffnen möglich, nicht darüber hinweg.
+// - „Rechnung ausstellen“ (#316, D4): eine Gruppe mit neuer Zeile in `issued_invoices`; die Rechnung bleibt im Archiv.
 // - Gruppen von vor der letzten Migration (`schema_steps`): nur lesbar.
 // - Schranken (`barrier`: Backup, Vorversion, Umstieg): Der Stand davor steht nicht in dieser Datei.
 // - Dateien: Ein Beleg oder ein Logo, das der Stand wieder nennt, kommt aus dem Papierkorb zurück; fehlt es dort,
@@ -205,6 +206,9 @@ const SCHEMA_TEXT =
   'Im Bereich liegen Änderungen von vor dem letzten Update von Mietfuchs. Sie lassen sich lesen, aber nicht Schritt für Schritt zurücknehmen, denn ein Update kann den Aufbau der Daten ändern. ' +
   'Den Stand vor dem Update enthält die Sicherung „Vor dem Update …“ in der Zeitachse; von dort kehren Sie zu ihm zurück.'
 
+const INVOICE_TAIL =
+  'Eine ausgestellte Rechnung bleibt im Archiv (Aufbewahrung nach § 14b UStG), deshalb führt kein Rücksprung über diesen Eintrag. ' +
+  'Ändern sich die Zahlen, stellt Mietfuchs beim nächsten Abschluss eine Berichtigung aus.'
 const FROZEN_TAIL =
   'Ein Abschluss und ein Wiederöffnen lassen sich im Verlauf nicht zurücknehmen, damit kein zugestellter, eingefrorener Stand still verschwindet oder ohne Abschluss entsteht. ' +
   'Öffnen Sie die Abrechnung bei Bedarf bewusst mit „Wieder öffnen“ auf der Seite Abrechnung (der eingefrorene Stand bleibt dort im Verlauf der Abschlüsse). Danach können Sie bis zu diesem Wiederöffnen zurückkehren, aber nicht darüber hinweg.'
@@ -268,6 +272,15 @@ async function staticRefusals(db: Executor, schema: JournalSchema, range: Range,
     out.push(`„${await groupTitle(g.description, g.subjectTable, rows, resolver)}“ vom ${berlinTime(g.at)} ${what}.${these.length > 0 ? ` Betroffen: ${these.join(', ')}.` : ''}`)
   }
   if (frozen.length > 0) out.push(FROZEN_TAIL)
+  // #316 (D4): „Rechnung ausstellen“ legt Zeilen im Archiv der Rechnungen an (gesperrt, § 14b UStG). Ein Rücksprung holte
+  // sie danach zurück (`keepLockedRows`), der Stand vor dem Eintrag entstünde also nicht; die Rechnung ist ausgestellt.
+  // Abschlüsse mit Rechnung lehnt schon `FROZEN_TABLES` ab.
+  for (const g of range.groups) {
+    if (frozen.includes(g)) continue
+    const rows = range.rows.get(g.id) ?? []
+    if (!rows.some((r) => r.tableName === 'issued_invoices' && r.op === 'insert')) continue
+    out.push(`„${await groupTitle(g.description, g.subjectTable, rows, resolver)}“ vom ${berlinTime(g.at)} stellt eine Rechnung aus. ${INVOICE_TAIL}`)
+  }
   return { refusals: out, frozen: [...labels] }
 }
 

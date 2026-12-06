@@ -47,6 +47,8 @@ export type EInvoiceDocument = {
   payment: [string, string][]
   refusal: string | null
   notes: string[]
+  // BT-22, Bemerkungen der Rechnung wie sie dastehen (#316: Leistung, abgesetzte Vorauszahlungen, Steuerbefreiung)
+  remarks: string[]
   unreadable: string[]
 }
 
@@ -125,7 +127,7 @@ export function eInvoiceDocument({ invoice: inv, notes, refusal }: EInvoiceView)
     title: inv.number ? `${kindWithCode} Nr. ${inv.number}` : kindWithCode,
     facts,
     parties: [
-      { role: 'Verkäufer', name: inv.seller ?? '', lines: [...addressLines(inv.sellerAddress), ...(inv.sellerVatId ? [`USt-IdNr. ${inv.sellerVatId}`] : [])] },
+      { role: 'Verkäufer', name: inv.seller ?? '', lines: [...addressLines(inv.sellerAddress), ...(inv.sellerVatId ? [`USt-IdNr. ${inv.sellerVatId}`] : []), ...(inv.sellerTaxNumber ? [`Steuernummer ${inv.sellerTaxNumber}`] : [])] },
       { role: 'Käufer', name: inv.buyer ?? '', lines: addressLines(inv.buyerAddress) },
     ],
     positions: inv.lines.map((l) => ({
@@ -139,6 +141,7 @@ export function eInvoiceDocument({ invoice: inv, notes, refusal }: EInvoiceView)
     payment,
     refusal,
     notes,
+    remarks: inv.notes,
     unreadable: inv.unreadable,
   }
 }

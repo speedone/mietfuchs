@@ -3301,7 +3301,7 @@ export const damages = sqliteTable(
 export const LANDLORD_VAT_STATUSES = exactly<LandlordVatStatus>()(['none', 'smallBusiness', 'regular'] as const)
 export const VAT_TREATMENTS = exactly<VatTreatmentKind>()(['exempt', 'parking', 'opted'] as const)
 export const VAT_ON_TOP = exactly<VatOnTop>()(['yes', 'no', 'unknown'] as const)
-export const VAT_END_REASONS = exactly<VatEndReason>()(['usageLeft', 'withdrawn', 'contractEnd'] as const)
+export const VAT_END_REASONS = exactly<VatEndReason>()(['usageLeft', 'withdrawn', 'contractEnd', 'misentered'] as const)
 export const VAT_CONFIRMATION_ANSWERS = exactly<'yes' | 'partial' | 'no'>()(['yes', 'partial', 'no'] as const)
 export const PREPAYMENT_INVOICED_ANSWERS = exactly<'yes' | 'no' | 'unknown'>()(['yes', 'no', 'unknown'] as const)
 export const PREPAYMENT_INVOICED_SCOPES = exactly<'all' | 'heating'>()(['all', 'heating'] as const)
@@ -3345,7 +3345,8 @@ export const propertyVatStatus = sqliteTable(
 
 // Die Steuerstaffel eines Mietverhältnisses ab Monat (`TenancyVatStep`). `amounts_basis` 'gross' heißt: Die Beträge der
 // Staffeln sind brutto erfasst wie bisher, der Umstieg (15.11) ist nicht bestätigt; dann kommt keine Steuer hinzu
-// (E21). Ein Grund für das Ende nur bei `exempt`, die Zustimmung des Finanzamts nur bei der Rücknahme (15.16).
+// (E21). Ein Grund für das Ende nur bei `exempt`, die Zustimmung des Finanzamts nur bei der Rücknahme (15.16) und bei
+// `misentered` (N2: eine ausgewiesene Steuer gilt als Option, UStAE 9.1 Abs. 3 Satz 7; ihre Berichtigung ist eine Rücknahme).
 export const tenancyVat = sqliteTable(
   'tenancy_vat',
   {
@@ -3371,7 +3372,7 @@ export const tenancyVat = sqliteTable(
     oneOf('tenancy_vat_end_reason_known', 'end_reason', VAT_END_REASONS),
     notNegative('tenancy_vat_opted_area_not_negative', 'opted_area_m2'),
     check('tenancy_vat_end_reason_valid', sql.raw(`"end_reason" IS NULL OR "treatment" = 'exempt'`)),
-    check('tenancy_vat_approval_valid', sql.raw(`"approved_on" IS NULL OR "end_reason" IS 'withdrawn'`)),
+    check('tenancy_vat_approval_valid', sql.raw(`"approved_on" IS NULL OR ("end_reason" IS NOT NULL AND "end_reason" IN ('withdrawn', 'misentered'))`)),
     isoDate('tenancy_vat_approved_on_valid', 'approved_on'),
   ],
 )
