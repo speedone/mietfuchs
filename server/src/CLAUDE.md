@@ -1794,7 +1794,11 @@ deshalb bekommt ein anderer Fall einen eigenen Code.
   eingefrorene Abrechnungen vor #112 lesen sie (`noticesOf` in client/src/notices.ts).
 - **Ein `error` sichert das Abschließen ab** (#319): 409 mit `errorNotices` und `errorToken`, bis
   `despiteErrors` die Marke des einzufrierenden Stands trägt ([closeQuestion.ts](closeQuestion.ts));
-  ausgenommen `INFORMATIONAL` ([shared/notices.ts](../../shared/notices.ts), `blockingErrors`). Die
+  ausgenommen `INFORMATIONAL` ([shared/notices.ts](../../shared/notices.ts), `blockingErrors`). **Ohne „trotzdem“
+  sperren** nur `CLOSE_BLOCKS` (#316, Spezifikation 6.3 Nr. 1: `vat.input-unknown`, `vat.status-missing`): 409 mit
+  `vatBlocked` und einem Text, der Position und Mieter nennt, ohne Marke; an beiden Routen (Objekt, Weg d), geprüft am
+  Stand, der eingefroren würde (Schätzung und Wahl bei den Vorauszahlungen fallen zurück). Die getrennte
+  Heizkostenabrechnung bekommt dafür `vatMonths` wie die des Objekts (`heatingSnapshotFor`). Die
   Oberfläche fragt bei denselben Fehlern vor dem Drucken einer offenen Abrechnung, und die gedruckte
   trägt dann „Entwurf, nicht versenden“ (siehe client/CLAUDE.md).
 

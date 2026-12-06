@@ -70,3 +70,14 @@ export const INFORMATIONAL: ReadonlySet<string> = new Set(['basis.unit-zero', 'b
 export function blockingErrors(notices: readonly Notice[]): Notice[] {
   return notices.filter((n) => n.level === 'error' && !INFORMATIONAL.has(n.code))
 }
+
+// #316 (S1-6a.3, Spezifikation 6.3 Nr. 1): Was die Zahlen eines Mieters mit Umsatzsteuer falsch einfröre, sperrt den
+// Abschluss des ganzen Zeitraums, und „Trotzdem abschließen“ hebt das nicht auf: eine Position ohne Angabe zur enthaltenen
+// Steuer und der fehlende Status bei einer Staffel mit Umsatzsteuer. Ein eingefrorener Stand mit falscher Bemessung wäre ein
+// Archivstück mit falscher Steuer, und keine Kürzung heilt das. Behoben wird es mit einer Angabe. Beide Routen des
+// Abschlusses (Objekt und getrennte Heizkostenabrechnung) und die Oberfläche lesen diese Liste.
+export const CLOSE_BLOCKS: ReadonlySet<string> = new Set(['vat.input-unknown', 'vat.status-missing'])
+
+export function closeBlocks(notices: readonly Notice[]): Notice[] {
+  return notices.filter((n) => CLOSE_BLOCKS.has(n.code))
+}

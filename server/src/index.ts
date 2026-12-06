@@ -3475,6 +3475,10 @@ function closeQuestionBody(q: CloseQuestion): { error: string } & CloseQuestion 
     `Die Abrechnung enthält ${errors.length === 1 ? 'einen Fehler' : `${errors.length} Fehler`}: ${titles}. ` +
     'Beheben Sie die Angaben über „Hier beheben →“ auf der Seite Abrechnung, oder schließen Sie mit „Trotzdem abschließen“ ab. ' +
     'Erscheint diese Wahl nicht, laden Sie die Seite neu.'
+  // #316 (S1-6a.3): Die Sperre der Umsatzsteuer kennt keine Bestätigung; der Text nennt je Hinweis Position bzw. Mieter.
+  if (q.vatBlocked) {
+    return { error: `Die Abrechnung lässt sich noch nicht abschließen, denn für einen Mieter mit Umsatzsteuer fehlt eine Angabe: ${q.vatBlocked.map((n) => n.text).join(' ')}`, ...q }
+  }
   const text = [q.fuelGaps ? FUEL_GAPS_TEXT : '', errorText, prepaymentQuestionText(q.prepaymentArrears ?? [])].filter((t) => t !== '').join(' ')
   return { error: text, ...q }
 }

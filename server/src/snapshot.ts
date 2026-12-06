@@ -1294,7 +1294,10 @@ export function heatingSnapshotFor(source: Parameters<typeof snapshotFor>[0], pr
   // Die Zeilen der Linie (Durchsicht von #239, I3): Der Anteil nach Verbrauch gilt über den Tausch.
   const line = new Set(plants.filter((p) => lineRoot(p, plants) === lineRoot(plant, plants)).map((p) => p.id))
   const rules = plantRules(wayOf(plant), objectRules)
-  const narrowed = narrowToProperty(source, propertyId)
+  // #316 (S1-6a.3): die Behandlung je Monat wie in der Abrechnung des Objekts. Das Soll der Heizvorauszahlung ist damit
+  // brutto wie im Mietkonto, und eine Position ohne Angabe zur enthaltenen Steuer sperrt auch diesen Abschluss
+  // (`vat.input-unknown`); was der Mieter hier netto trägt (`charge`), kommt mit S1-6d.
+  const narrowed = withVatMonths(narrowToProperty(source, propertyId), found, source.landlordVatStatus, h)
   const mine = narrowed.costItems.filter((c) => c.heatingPlantId === plantId)
   const frozen = (source.closedHeatingSettlements ?? []).find((c) => c.plantId === plantId && c.period === h.key)
   const fuel = fuelSnapshotOf(source, propertyId, narrowed, plants, objectRules)

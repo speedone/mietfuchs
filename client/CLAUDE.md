@@ -438,7 +438,9 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
 - **Fehler vor dem Druck**: Hat eine offene Abrechnung Fehler der Stufe `error`, fragt die Seite vor
   dem Drucken ([despiteErrors.ts](src/despiteErrors.ts)), und jede Mieterabrechnung trägt im Druck
   „Entwurf, nicht versenden“ (`print-only`, auch bei Strg+P). Eine abgeschlossene nie. Die erste
-  Rückfrage zum Abschließen zu denselben Fehlern gilt dann als beantwortet (`sameErrors`).
+  Rückfrage zum Abschließen zu denselben Fehlern gilt dann als beantwortet (`sameErrors`). **Steuersperre** (#316,
+  `CLOSE_BLOCKS` in shared/notices.ts): Dann bietet die Rückfrage zum Abschließen kein „Trotzdem abschließen“, sondern
+  „Zur ersten Angabe“ (`blocked`), denn der Server lehnt den Abschluss auch mit Bestätigung ab.
   **Nicht verteilte Kosten** (#760, [undistributed.ts](src/undistributed.ts)): Welche Position ein Fehler aus der
   Verteilung nimmt, mit Betrag (samt Übertrag aus dem Vorrat) und den Mietverhältnissen, die sie beteiligt hätte, sagt die
   Berechnung (`Settlement.undistributed`, calc.ts; Durchsicht A6: vorher zählte jeder Teil `noBasis`, sobald irgendein

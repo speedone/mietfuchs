@@ -427,6 +427,14 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     // gezählt wie „Zu prüfen“ (Durchsicht K4): gleiche Hinweise mehrerer Mieter als einer
     const groups = groupNotices(checks.warnings, people).length
     const withErrors = data ? closeErrorsQuestion(title, seen, completenessQuestion(closeLabel, property?.kind, heating), undistributedOf(data), groups) : null
+    // #316 (S1-6a.3): Steuersperre; kein Abschluss, „Zur ersten Angabe“ springt zu ihr.
+    if (withErrors?.blocked) {
+      if (await askDespiteErrors(withErrors)) {
+        const first = withErrors.errors.map((n) => noticeTarget(n.subject)).find((x) => x !== null)
+        if (first && onNavigate) onNavigate(first.tab, first.focus)
+      }
+      return
+    }
     const warned = closeWarnings(seen) !== null
     const ok = withErrors ? await askDespiteErrors(withErrors) : await confirm({
       title,
