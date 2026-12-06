@@ -31,16 +31,20 @@ export function startPrint(options: {
   win?: Window
   // „Seite x von y“ im Rand (`PAGE_NUMBER_CSS`)
   pageNumbers?: boolean
+  // Weitere Regeln nur für diesen Druck, etwa `@page { size: A4 landscape }` für den Jahresplan (#801); entfernt wie die
+  // Seitenzahl bei der nächsten Bedienung.
+  pageCss?: string
 }): PrintJob {
   const win = options.win ?? window
   const doc = win.document
   const previousTitle = doc.title
   doc.title = options.title.replace(/[\\/:*?"<>|]/g, '-')
   // Wie der Titel erst bei der nächsten Bedienung entfernt (siehe oben).
-  const numbers = options.pageNumbers ? doc.createElement('style') : null
+  const css = [options.pageNumbers ? PAGE_NUMBER_CSS : null, options.pageCss ?? null].filter((c): c is string => c !== null)
+  const numbers = css.length > 0 ? doc.createElement('style') : null
   if (numbers) {
-    numbers.dataset.pageNumbers = ''
-    numbers.textContent = PAGE_NUMBER_CSS
+    if (options.pageNumbers) numbers.dataset.pageNumbers = ''
+    numbers.textContent = css.join('\n')
     doc.head.append(numbers)
   }
   let finished = false

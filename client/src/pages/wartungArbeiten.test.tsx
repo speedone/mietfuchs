@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// Arbeiten und „Kosten je Wohnung“ der Seite „Ausstattung & Wartung“ (#801, PR 5): „Arbeit eintragen“ und „Dokument
-// ablegen“ an Gerät und Prüfung (E27), die Liste der Arbeiten mit dem Fenster zum Bearbeiten (gesehener Stand mit), und
-// die Auswertung als Grafik mit Tabelle und CSV. Die Auswahlfelder zeigen den gespeicherten Wert.
+// Arbeiten der Seite „Ausstattung & Wartung“ (#801, PR 5): „Arbeit eintragen“ und „Dokument ablegen“ an Gerät und
+// Prüfung (E27), die Liste „Erledigt & Schäden“ mit dem Fenster zum Bearbeiten (gesehener Stand mit). Die Auswahlfelder
+// zeigen den gespeicherten Wert. „Kosten je Wohnung“ steht im Kostenvergleich (Uebersicht.test.tsx).
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from '../components/feedback'
@@ -63,6 +63,7 @@ const selectsShowStored = (drawer: HTMLElement) => {
 
 test('„Arbeit eintragen“ an der Gerätezeile: Ort vorbelegt, gespeichert wird über /api/works', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Geräte' }))
   await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Gastherme' }), 'Arbeit eintragen')
   const drawer = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
   expect((within(drawer).getByLabelText(/^Wo/) as HTMLSelectElement).value).toBe('equipment:th')
@@ -79,7 +80,7 @@ test('„Arbeit eintragen“ an der Gerätezeile: Ort vorbelegt, gespeichert wir
 
 test('„Arbeit eintragen“ an einer Prüfung: Gerät, Art und Pflicht vorbelegt und sichtbar', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
-  fireEvent.click(await screen.findByRole('tab', { name: 'Prüfungen' }))
+  fireEvent.click(await screen.findByRole('tab', { name: 'Anstehend' }))
   await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit eintragen')
   const drawer = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
   expect((within(drawer).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('inspection')
@@ -89,7 +90,7 @@ test('„Arbeit eintragen“ an einer Prüfung: Gerät, Art und Pflicht vorbeleg
 
 test('Wechselt die Art auf Reparatur, verschwindet die Pflicht aus Fenster und Rumpf', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
-  fireEvent.click(await screen.findByRole('tab', { name: 'Prüfungen' }))
+  fireEvent.click(await screen.findByRole('tab', { name: 'Anstehend' }))
   await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit eintragen')
   const drawer = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
   fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'repair' } })
@@ -101,7 +102,7 @@ test('Wechselt die Art auf Reparatur, verschwindet die Pflicht aus Fenster und R
 
 test('Erneuerung an einem Gerät weist auf „Erneuern“ in der Ausstattung hin, an der Wohnung nicht', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
-  fireEvent.click(await screen.findByRole('tab', { name: 'Prüfungen' }))
+  fireEvent.click(await screen.findByRole('tab', { name: 'Anstehend' }))
   await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit eintragen')
   const drawer = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
   expect(within(drawer).queryByText(/„Erneuern“/)).toBeNull()
@@ -113,8 +114,8 @@ test('Erneuerung an einem Gerät weist auf „Erneuern“ in der Ausstattung hin
 
 test('Eine gespeicherte Verknüpfung bleibt in der Liste, auch abgewählt und nach anderem Datum', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
-  fireEvent.click(await screen.findByRole('tab', { name: 'Arbeiten' }))
-  const table = await screen.findByRole('table', { name: 'Erledigte Arbeiten' })
+  fireEvent.click(await screen.findByRole('tab', { name: 'Erledigt & Schäden' }))
+  const table = await screen.findByRole('table', { name: 'Erledigt & Schäden' })
   fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Wartung am 04\.03\.2026/ }))
   const drawer = await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })
   fireEvent.click(within(drawer).getByLabelText(/Wartung Therme/))
@@ -124,8 +125,8 @@ test('Eine gespeicherte Verknüpfung bleibt in der Liste, auch abgewählt und na
 
 test('„Dokument ablegen“ an einer Arbeit: Bezug ist die Arbeit', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
-  fireEvent.click(await screen.findByRole('tab', { name: 'Arbeiten' }))
-  await screen.findByRole('table', { name: 'Erledigte Arbeiten' })
+  fireEvent.click(await screen.findByRole('tab', { name: 'Erledigt & Schäden' }))
+  await screen.findByRole('table', { name: 'Erledigt & Schäden' })
   await chooseAction(screen.getByRole('button', { name: 'Mehr zu Wartung am 04.03.2026' }), 'Dokument ablegen')
   const drawer = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
   const subject = within(drawer).getByLabelText(/^Bezug/) as HTMLSelectElement
@@ -137,8 +138,8 @@ test('„Dokument ablegen“ an einer Arbeit: Bezug ist die Arbeit', async () =>
 
 test('Das Fenster der Arbeit nennt ihre Dokumente und legt dort ab, mit Bezug und Tag der Arbeit (Praxisrunde B)', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
-  fireEvent.click(await screen.findByRole('tab', { name: 'Arbeiten' }))
-  const table = await screen.findByRole('table', { name: 'Erledigte Arbeiten' })
+  fireEvent.click(await screen.findByRole('tab', { name: 'Erledigt & Schäden' }))
+  const table = await screen.findByRole('table', { name: 'Erledigt & Schäden' })
   fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Wartung am 04\.03\.2026/ }))
   const drawer = await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })
   expect(await within(drawer).findByRole('heading', { name: 'Dokumente (0)' })).toBeTruthy()
@@ -152,6 +153,7 @@ test('Das Fenster der Arbeit nennt ihre Dokumente und legt dort ab, mit Bezug un
 
 test('„Dokument ablegen“ an der Gerätezeile: Bezug ist das Gerät', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Geräte' }))
   await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Gastherme' }), 'Dokument ablegen')
   const drawer = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
   const subject = within(drawer).getByLabelText(/^Bezug/) as HTMLSelectElement
@@ -159,10 +161,10 @@ test('„Dokument ablegen“ an der Gerätezeile: Bezug ist das Gerät', async (
   expect(subject.selectedOptions[0]?.textContent).toBe('Gastherme (Wohnung EG)')
 })
 
-test('Reiter „Arbeiten“: Liste mit Kosten; Bearbeiten zeigt den gespeicherten Stand und schickt ihn mit', async () => {
+test('Reiter „Erledigt & Schäden“: Arbeit mit Kosten; Bearbeiten zeigt den gespeicherten Stand und schickt ihn mit', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
-  fireEvent.click(await screen.findByRole('tab', { name: 'Arbeiten' }))
-  const table = await screen.findByRole('table', { name: 'Erledigte Arbeiten' })
+  fireEvent.click(await screen.findByRole('tab', { name: 'Erledigt & Schäden' }))
+  const table = await screen.findByRole('table', { name: 'Erledigt & Schäden' })
   expect(within(table).getByText('Gastherme, Wohnung EG')).toBeTruthy()
   expect(within(table).getByText('189,00 €')).toBeTruthy()
   fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Wartung am 04\.03\.2026/ }))
@@ -174,23 +176,4 @@ test('Reiter „Arbeiten“: Liste mit Kosten; Bearbeiten zeigt den gespeicherte
   await waitFor(() => expect(sent.some((s) => s.method === 'PUT' && s.url.startsWith('/api/works/w1'))).toBe(true))
   const put = sent.find((s) => s.method === 'PUT')
   expect(put?.body).toMatchObject({ note: 'Nächstes Mal Abgasmessung mit', ifUnchanged: { id: 'w1' } })
-})
-
-test('Reiter „Kosten je Wohnung“: Grafik mit Tabelle derselben Zahlen, Positionen und CSV', async () => {
-  render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
-  fireEvent.click(await screen.findByRole('tab', { name: 'Kosten je Wohnung' }))
-  const title = /^Kosten je Wohnung \d{4}$/
-  expect(await screen.findByRole('img', { name: /^Kosten je Wohnung \d{4}\./ })).toBeTruthy()
-  const table = screen.getByRole('table', { name: title })
-  expect(within(table).getByText('Ganzes Haus')).toBeTruthy()
-  expect(within(table).getAllByText('300,00 €').length).toBeGreaterThan(0)
-  expect(screen.getByText(/davon aus eingetragenen Arbeiten 189,00 €/)).toBeTruthy()
-  expect(screen.getByRole('table', { name: 'Positionen: EG' }).textContent).toContain('Wartung am 04.03.2026')
-  const positions = screen.getByRole('table', { name: 'Positionen: EG' })
-  expect(within(positions).getByRole('columnheader', { name: 'Rechnungssteller' })).toBeTruthy()
-  expect(within(positions).getByText('Heizung Huber')).toBeTruthy()
-  expect(within(positions).getByRole('link', { name: 'Beleg zu Wartung Therme' }).getAttribute('href')).toBe('/uploads/7_Wartung%20Therme.pdf')
-  expect(within(screen.getByRole('table', { name: 'Positionen: Ganzes Haus' })).queryByRole('link')).toBeNull()
-  const csv = screen.getByRole('link', { name: 'Als CSV exportieren' })
-  expect(csv.getAttribute('href')).toMatch(/^\/api\/costs-by-unit\?year=\d{4}&format=csv/)
 })

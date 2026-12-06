@@ -462,7 +462,8 @@ export const GLOSSARY = {
       { heading: 'Miete der Geräte', text: 'Die Miete von Rauchwarnmeldern ist nie umlagefähig (BGH, Urteil vom 11.05.2022, VIII ZR 379/20), gleich nach welchem Schlüssel. Sind alle Melder als gemietet eingetragen, fragt die Abrechnung danach.' },
     ],
   },
-  // #801, PR 4 (Entwurf 2026-12-04-wartung-design.md, 5.3, 9.2): Reiter „Prüfungen“ der Seite „Ausstattung & Wartung“.
+  // #801, PR 4 (Entwurf 2026-12-04-wartung-design.md, 5.3, 9.2): Reiter „Prüfungen“, seit Entwurf 2026-12-05 9.2 Reiter „Anstehend“
+  // der Seite „Ausstattung & Wartung“.
   inspectionDuty: {
     topic: 'operation',
     title: 'Prüfpflicht',
@@ -473,7 +474,7 @@ export const GLOSSARY = {
     ],
     example: `Rauchwarnmelder zuletzt am 10.01.2026 gewartet: Empfohlen ist der nächste Termin nach ${SMOKE_INSPECTION.months} Monaten, also am 10.01.2027, spätestens nach ${SMOKE_INSPECTION.months + SMOKE_INSPECTION.graceMonths} Monaten am 10.04.2027.`,
     norm: `${din14676Inspection.norm}; ${betrsichvElevatorMain.norm}`,
-    needed: 'Wenn Sie wissen wollen, welche Prüfungen für Ihre Geräte anstehen. Ist eine Prüfung erledigt, tragen Sie sie unter „Prüfungen“ mit „Erledigt eintragen“ ein; daraus rechnet Mietfuchs den nächsten Termin.',
+    needed: 'Wenn Sie wissen wollen, welche Prüfungen für Ihre Geräte anstehen. Ist eine Prüfung erledigt, tragen Sie sie im Reiter „Anstehend“ mit „Erledigt eintragen“ ein; daraus rechnet Mietfuchs den nächsten Termin.',
     more: [
       { heading: 'Eigener Abstand', text: 'Bei einer Empfehlung können Sie einen eigenen Abstand wählen, bei einer gesetzlichen Frist nur einen kürzeren. Steht der Termin in einem Bescheid, etwa dem Feuerstättenbescheid, tragen Sie ihn als „Termin laut Bescheid oder Prüfbuch“ ein; er geht dem errechneten vor.' },
       { heading: 'Aufzug', text: `Die Hauptprüfung des Aufzugs rechnet von Monat und Jahr der letzten Fälligkeit aus, höchstens ${ELEVATOR_MAIN.maxMonths} Monate; fristgerecht ist sie bis ${ELEVATOR_MAIN.graceMonths} Monate danach. Tragen Sie deshalb den Fälligkeitsmonat laut Prüfbuch mit ein.` },
@@ -482,22 +483,23 @@ export const GLOSSARY = {
       { heading: 'Tag der letzten Prüfung unbekannt', text: 'Kennen Sie ihn nicht, steht die Prüfung unter „Datum der letzten Prüfung fehlt“ und nicht als überfällig; das Cockpit nennt dann nur die Zahl der gesetzlichen Prüfungen ohne Datum in einer Zeile. Einen bekannten Tag ohne eingetragene Arbeit tragen Sie mit „Einstellen“ ein.' },
     ],
   },
-  // #801, PR 5 (Entwurf 2026-12-04-wartung-design.md, 6): Reiter „Arbeiten“ und „Kosten je Wohnung“.
+  // #801, PR 5 (Entwurf 2026-12-04-wartung-design.md, 6): Arbeiten (seit Entwurf 2026-12-05 9.5 im Reiter „Erledigt & Schäden“)
+  // und „Kosten je Wohnung“ (seither eine Karte im Kostenvergleich).
   work: {
     topic: 'operation',
     title: 'Erledigte Arbeit',
     short: 'Eine Prüfung, Wartung, Reparatur oder Erneuerung, die erledigt ist: Tag, Ort, Ausführender und die Rechnung als verknüpfte Kostenposition. Der Betrag steht nur an der Kostenposition, so zählt er einmal.',
     points: [
       'Erledigt eine Prüfung oder Wartung eine Prüfpflicht, gilt ihr Tag als letzte Prüfung.',
-      'Verknüpfte Kosten erscheinen in „Kosten je Wohnung“ als „aus Arbeiten“.',
+      'Verknüpfte Kosten zählt der Kostenvergleich unter „Kosten je Wohnung“ als Kosten aus Arbeiten.',
     ],
-    example: 'Wartung der Gastherme in Wohnung EG am 04.03.2026, die Rechnung über 189,00 € als Kostenposition verknüpft. Die Wartung gilt als erledigt, und die 189,00 € stehen in „Kosten je Wohnung“ bei EG.',
+    example: 'Wartung der Gastherme in Wohnung EG am 04.03.2026, die Rechnung über 189,00 € als Kostenposition verknüpft. Die Wartung gilt als erledigt, und die 189,00 € stehen im Kostenvergleich unter „Kosten je Wohnung“ bei EG.',
     needed: 'Wenn Sie festhalten wollen, was wann an Haus und Geräten gemacht wurde. Für die Abrechnung brauchen Sie es nicht.',
     more: [
       { heading: 'Mehrere Geräte auf einmal', text: 'Prüft eine Firma alle Rauchwarnmelder des Hauses, tragen Sie eine Arbeit ein und wählen unter „Erledigt die Prüfung für:“ die Melder; die Prüfung gilt dann für jeden von ihnen als erledigt.' },
     ],
   },
-  // #801, PR 7 (Entwurf 2026-12-04-wartung-design.md, 8): Reiter „Schäden“. Kein Betrag am Schaden (E4, E30).
+  // #801, PR 7 (Entwurf 2026-12-04-wartung-design.md, 8): Schäden (seit Entwurf 2026-12-05 9.5 im Reiter „Erledigt & Schäden“). Kein Betrag am Schaden (E4, E30).
   damage: {
     topic: 'operation',
     title: 'Schaden',
@@ -518,7 +520,7 @@ export const GLOSSARY = {
   calendarFeed: {
     topic: 'operation',
     title: 'Termine im Kalender',
-    short: 'Die Termine aus „Demnächst fällig“ der nächsten zwei Jahre in Ihrem Kalenderprogramm: als Datei zum Herunterladen (Reiter „Prüfungen“) oder als Abo-Adresse, die sich aktuell hält (Einstellungen). Namen der Mieter und Beträge stehen ab Werk nicht darin.',
+    short: 'Die Termine aus „Demnächst fällig“ der nächsten zwei Jahre in Ihrem Kalenderprogramm: als Datei zum Herunterladen (Reiter „Anstehend“) oder als Abo-Adresse, die sich aktuell hält (Einstellungen). Namen der Mieter und Beträge stehen ab Werk nicht darin.',
     points: [
       CALENDAR_OWN_TEXT,
       'Wer die Abo-Adresse kennt, sieht Ihre Termine ohne Passwort.',

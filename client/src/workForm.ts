@@ -225,7 +225,7 @@ export function workBody(form: WorkForm, today: string): Checked<WorkBody, WorkF
   const problems: Problem<WorkField>[] = []
   if (!isWorkKind(form.kind)) problems.push({ field: 'kind', short: 'Art fehlt', text: 'Arbeit: Wählen Sie die Art der Arbeit.' })
   if (!isFullDay(form.doneOn)) problems.push({ field: 'doneOn', short: 'Tag fehlt', text: 'Arbeit: Wählen Sie den Tag im Kalender.' })
-  else if (form.doneOn > today) problems.push({ field: 'doneOn', short: 'In der Zukunft', text: 'Arbeit: Eingetragen werden erledigte Arbeiten. Für einen künftigen Termin legen Sie unter „Prüfungen“ einen eigenen Termin an.' })
+  else if (form.doneOn > today) problems.push({ field: 'doneOn', short: 'In der Zukunft', text: 'Arbeit: Eingetragen werden erledigte Arbeiten. Für einen künftigen Termin legen Sie im Reiter „Anstehend“ einen eigenen Termin an.' })
   const contractor = textOf(form.contractor, WORK_CONTRACTOR_MAX, 'contractor', 'Der Ausführende', problems)
   const description = textOf(form.description, WORK_DESCRIPTION_MAX, 'description', 'Die Beschreibung', problems)
   const note = textOf(form.note, WORK_NOTE_MAX, 'note', 'Die Notiz', problems)

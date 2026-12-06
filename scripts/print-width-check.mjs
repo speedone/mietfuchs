@@ -76,7 +76,7 @@ let pdfjs = null
  * mehrerer Seiten.
  * @typedef {{ name: string, label: string, property: string, paper?: boolean, letters?: boolean, footer?: boolean, band?: { top: number, bottom: number }, logoTop?: number, noLogo?: boolean, together?: string[], single?: boolean,
  *   before?: (api: any, ids: any) => Promise<void>, after?: (api: any, ids: any) => Promise<void>,
- *   open: (page: any, ids: any) => Promise<void>, brake?: boolean }} PrintCase
+ *   open: (page: any, ids: any) => Promise<void>, brake?: boolean, landscape?: boolean }} PrintCase
  */
 
 // Die Seite Abrechnung wie Strg+P: alle Mieter, mit Anschreiben
@@ -478,7 +478,7 @@ async function main() {
     /** @type {PrintCase[]} */
     const cases = [
       ...settlementCases(images, demo.base),
-      ...views.map((v) => ({ name: v.name, label: v.label, property: v.property ?? 'haus', open: v.open, together: v.together })),
+      ...views.map((v) => ({ name: v.name, label: v.label, property: v.property ?? 'haus', open: v.open, together: v.together, landscape: v.landscape })),
       ...rentIncreasePaperCases(views, images, demo.base),
       ...depositPaperCases(views, images, demo.base),
       ...rentLetterPaperCases(views, images, demo.base),
@@ -570,7 +570,8 @@ async function main() {
               }
               let letters = 0
               pages.forEach((p, i) => {
-                if (Math.abs(p.w - 210) > 1 || Math.abs(p.h - 297) > 1) findings.push(`${tag}: Seite ${i + 1} ist ${p.w.toFixed(1)} × ${p.h.toFixed(1)} mm, nicht A4`)
+                const [pw, ph] = c.landscape ? [297, 210] : [210, 297]
+                if (Math.abs(p.w - pw) > 1 || Math.abs(p.h - ph) > 1) findings.push(`${tag}: Seite ${i + 1} ist ${p.w.toFixed(1)} × ${p.h.toFixed(1)} mm, nicht A4${c.landscape ? ' quer' : ''}`)
                 if (!c.letters || !p.text.includes(`Nebenkostenabrechnung ${stock.YEAR}, `)) return
                 const subject = p.items.find((it) => it.s.startsWith(`Nebenkostenabrechnung ${stock.YEAR}, `))
                 if (!subject) {

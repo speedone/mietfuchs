@@ -3,6 +3,7 @@
 // das Fenster zeigt die gespeicherten Werte in seinen Auswahlfeldern, Rauchwarnmelder für alle Wohnungen.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { UIProvider } from '../components/feedback'
 import type { Equipment, Meter } from '../../../shared/types.ts'
 import type { Tenancy, Unit } from '../types'
@@ -48,8 +49,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+// Die Ausstattung steht im Reiter „Geräte“; die Seite beginnt mit „Anstehend“ (Entwurf 2026-12-05 9.1).
+const geraete = async (ui: ReactElement) => {
+  render(ui)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Geräte' }))
+}
+
 test('je Bereich eine Karte, Ausgebaute erst auf Wunsch, der Verlauf erneuerter Geräte und die Zähler der Wohnung', async () => {
-  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  await geraete(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
   const eg = await screen.findByRole('table', { name: 'Ausstattung: EG (60 m²)' })
   expect(screen.getByRole('table', { name: 'Ausstattung: Ganzes Haus' })).toBeTruthy()
   expect(within(eg).getAllByText('Rauchwarnmelder')).toHaveLength(2)
@@ -63,7 +70,7 @@ test('je Bereich eine Karte, Ausgebaute erst auf Wunsch, der Verlauf erneuerter 
 })
 
 test('das Fenster zeigt in jedem Auswahlfeld den gespeicherten Wert und schickt den gesehenen Stand mit', async () => {
-  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  await geraete(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
   fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Einbauküche' }))
   const drawer = await screen.findByRole('dialog', { name: 'Einbauküche bearbeiten' })
   const select = (name: RegExp) => within(drawer).getByLabelText(name) as HTMLSelectElement
@@ -87,7 +94,7 @@ test('das Fenster zeigt in jedem Auswahlfeld den gespeicherten Wert und schickt 
 })
 
 test('Rauchwarnmelder für alle Wohnungen: eine Anzahl je Wohnung, leer heißt keine', async () => {
-  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  await geraete(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
   await screen.findByRole('table', { name: 'Ausstattung: Ganzes Haus' })
   fireEvent.click(screen.getByRole('button', { name: '+ Rauchwarnmelder für alle Wohnungen anlegen' }))
   const drawer = await screen.findByRole('dialog', { name: 'Rauchwarnmelder für alle Wohnungen anlegen' })
@@ -100,7 +107,7 @@ test('Rauchwarnmelder für alle Wohnungen: eine Anzahl je Wohnung, leer heißt k
 
 // Durchsicht S3: Felder, die einen Punkt brauchen (Datum 03.2018, Zahl 5.000), bekommen keine Zifferntastatur ohne Punkt.
 test('Datums- und Mengenfelder mit Punkt öffnen keine reine Zifferntastatur', async () => {
-  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  await geraete(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
   fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Einbauküche' }))
   const drawer = await screen.findByRole('dialog', { name: 'Einbauküche bearbeiten' })
   for (const name of [/^Eingebaut seit/, /^Ausgebaut am/]) {
@@ -115,7 +122,7 @@ test('Datums- und Mengenfelder mit Punkt öffnen keine reine Zifferntastatur', a
 // Durchsicht K7 und K3: Erneuern belegt das Eigentum mit „gekauft“ vor und sagt warum; eine 409 lädt die Liste neu.
 test('Erneuern: Eigentum vorbelegt mit gekauft, bei 409 neu geladen', async () => {
   renewStatus = 409
-  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  await geraete(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
   const row = (await screen.findByText('Einbauküche')).closest('tr')
   if (!row) throw new Error('keine Zeile')
   fireEvent.click(within(row).getByRole('button', { name: /Mehr/ }))
@@ -135,7 +142,7 @@ test('Erneuern: Eigentum vorbelegt mit gekauft, bei 409 neu geladen', async () =
 // Durchsicht K5: Das Fenster für alle Wohnungen bietet keine Zimmer und keine Garage an.
 test('Rauchwarnmelder für alle Wohnungen: ohne Zimmer und Garage', async () => {
   const more = [...units, { id: 'z', propertyId: 'p1', name: 'Zimmer 1', areaM2: 12, participates: true, parentUnitId: 'u1' }, { id: 'g', propertyId: 'p1', name: 'Garage', areaM2: 0, participates: true }] as Unit[]
-  render(<UIProvider><Wartung units={more} tenancies={tenancies} /></UIProvider>)
+  await geraete(<UIProvider><Wartung units={more} tenancies={tenancies} /></UIProvider>)
   await screen.findByRole('table', { name: 'Ausstattung: Ganzes Haus' })
   fireEvent.click(screen.getByRole('button', { name: '+ Rauchwarnmelder für alle Wohnungen anlegen' }))
   const drawer = await screen.findByRole('dialog', { name: 'Rauchwarnmelder für alle Wohnungen anlegen' })
@@ -147,7 +154,7 @@ test('Rauchwarnmelder für alle Wohnungen: ohne Zimmer und Garage', async () => 
 // Durchsicht K4: Beim Öffnen holt das Fenster den Datensatz frisch (client/CLAUDE.md, staleRecord.ts); hat ein anderes
 // Fenster inzwischen gespeichert, zeigt es den Stand von jetzt und schickt ihn als gesehen mit.
 test('Bearbeiten holt den Datensatz beim Öffnen frisch', async () => {
-  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  await geraete(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
   await screen.findByRole('button', { name: '✎ Bearbeiten: Einbauküche' })
   listed = listed.map((e) => (e.id === 'kitchen' ? { ...e, label: 'Küche aus dem anderen Fenster' } : e))
   fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten: Einbauküche' }))
@@ -161,7 +168,7 @@ test('Bearbeiten holt den Datensatz beim Öffnen frisch', async () => {
 // Praxisrunde A: Die Fragen, die über Pflichten entscheiden, stehen offen da; die Zahl der Wohnungen beantwortet
 // Mietfuchs selbst (überschreibbar); beim Anlegen fragt das Fenster nach der letzten Prüfung.
 test('Gerät anlegen: Fragen offen, Zahl der Wohnungen vorbelegt, letzte Prüfung gefragt', async () => {
-  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  await geraete(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
   await screen.findByRole('table', { name: 'Ausstattung: Ganzes Haus' })
   fireEvent.click(screen.getByRole('button', { name: '+ Gerät anlegen' }))
   const drawer = await screen.findByRole('dialog')
@@ -179,7 +186,7 @@ test('ohne Wohnungen: „Legen Sie zuerst Wohnungen an“ mit Knopf in die Stamm
   listed = []
   meters = []
   const navigate = vi.fn()
-  render(<UIProvider><Wartung units={[]} tenancies={[]} onNavigate={navigate} /></UIProvider>)
+  await geraete(<UIProvider><Wartung units={[]} tenancies={[]} onNavigate={navigate} /></UIProvider>)
   expect(await screen.findByText(/Legen Sie zuerst Wohnungen an/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Wohnung anlegen' }))
   expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'new', what: 'unit' })

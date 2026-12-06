@@ -263,6 +263,13 @@ export function readUnterlagenState(): UnterlagenState {
   }
 }
 
+// Ein Sprung von außen in einen Ordner (Steckbrief einer Wohnung, #801): gewählt, Pfad aufgeklappt, Baum statt Suche
+// und Sicht; das Übrige bleibt, wie es war. Die Seite liest den Zustand beim Einhängen.
+export function showInArchive(nodeId: string, ancestors: readonly string[]): void {
+  const s = readUnterlagenState()
+  writeUnterlagenState({ ...s, selected: nodeId, query: '', view: 'tree', expanded: [...new Set([...s.expanded, ...ancestors])] })
+}
+
 export function writeUnterlagenState(state: UnterlagenState): void {
   try {
     sessionStorage.setItem(UNTERLAGEN_KEY, JSON.stringify(state))

@@ -205,7 +205,7 @@ Beträge sind Euro mit Komma ohne Tausenderpunkt, Datumsangaben `TT.MM.JJJJ`. Di
 `ergebnis-je-mieter-<Objekt oder alle-Objekte>-<Zeitraum oder Jahr>.csv`. **In 1.x kommen neue Spalten nur am Ende dazu**,
 vorhandene behalten Name, Bedeutung und feste Werte; das Changelog nennt jede Änderung.
 
-### Kosten je Wohnung als CSV (Seite „Ausstattung & Wartung“, Reiter „Kosten je Wohnung“, „Als CSV exportieren“)
+### Kosten je Wohnung als CSV (Seite „Kostenvergleich“, Karte „Kosten je Wohnung“, „Als CSV exportieren“)
 
 Je Wohnung und für das ganze Haus, was im Kalenderjahr bezahlt wurde, wie in der Steuerübersicht: Eine Position zählt
 bei einer Wohnung, wenn sie nur diese betrifft (direkt zugeordnet, nur sie beteiligt oder „Betrifft“ in der Steuer),

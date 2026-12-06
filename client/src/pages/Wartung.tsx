@@ -1,12 +1,12 @@
-// Seite „Ausstattung & Wartung“ (#801, Entwurf 10.2): was in Haus und Wohnungen eingebaut ist, je Bereich eine Karte
-// („Ganzes Haus“, dann jede Wohnung), mit „Seit“, Eigentum, Zustand und dem Verlauf erneuerter Geräte. Ausgebaute stehen
-// erst auf Wunsch da. Unter jeder Wohnung die Zähler zur Ansicht (sie werden auf der Seite Zähler gepflegt). Logik in
-// equipmentForm.ts. Der Reiter „Prüfungen“ (PR 4, WartungPruefungen.tsx) zeigt Prüfpflichten und eigene Termine; beide
-// Reiter bleiben eingehängt (Muster der Seite Belege), ein Sprung aus „Demnächst fällig“ wechselt in „Prüfungen“.
-// PR 5: Reiter „Arbeiten“ (WartungArbeiten.tsx) und „Kosten je Wohnung“ (WartungKosten.tsx); an jeder Gerätezeile und
-// jeder Prüfung „Arbeit eintragen“ und „Dokument ablegen“ (E27). Das Fenster „Arbeit“ hält diese Seite für alle Wege.
-// PR 7: Reiter „Schäden“ (WartungSchaeden.tsx, Fenster DamageDrawer.tsx); eine Arbeit kann zu einem Schaden gehören,
-// ein Dokument an einem Schaden hängen. Die Reiterleiste bricht um (flex-wrap), auch fünf Reiter passen bei 390 px.
+// Seite „Ausstattung & Wartung“ (#801): drei Reiter (Entwurf 2026-12-05-archiv-und-wartung-ui-design.md, Abschnitt 9,
+// maintenanceView.ts). „Anstehend“ (WartungPruefungen.tsx) zeigt oben, was in den nächsten 90 Tagen ansteht oder eine
+// Angabe braucht, den Rest eingeklappt, dazu eigene Termine und den Kalender. „Geräte“: was in Haus und Wohnungen
+// eingebaut ist, je Bereich eine Karte („Ganzes Haus“, dann jede Wohnung), mit „Seit“, Eigentum, Zustand und dem Verlauf
+// erneuerter Geräte; Ausgebaute erst auf Wunsch, unter jeder Wohnung die Zähler zur Ansicht (Logik in equipmentForm.ts).
+// „Erledigt & Schäden“ (WartungErledigt.tsx): Arbeiten und Schäden in einer Liste nach Datum. „Kosten je Wohnung“ steht
+// seitdem im Kostenvergleich (CostsByUnitCard.tsx). Alle Reiter bleiben eingehängt; der gewählte gilt je Sitzung, auch
+// eine Kennung der früheren fünf Reiter (`maintenanceTabFor`). Die Seitenfenster (Gerät, Arbeit, Schaden, Dokument)
+// hält diese Seite für alle Wege; an jeder Gerätezeile und jeder Prüfung „Arbeit eintragen“ und „Dokument ablegen“.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { api, errorText } from '../api'
 import DamageDrawer from '../components/DamageDrawer'
@@ -43,14 +43,27 @@ import { NEW_UNIT_TARGET } from '../jumpTargets'
 import type { Tab } from '../nav'
 import { placeOfDamage } from '../damageForm'
 import { workPresetForDuties, type WorkPreset } from '../workForm'
-import WartungArbeiten from './WartungArbeiten'
-import WartungKosten from './WartungKosten'
+import { MAINTENANCE_TAB_LABELS, MAINTENANCE_TABS, maintenanceTabFor, type MaintenanceTab } from '../maintenanceView'
+import WartungErledigt from './WartungErledigt'
 import WartungPruefungen, { type WartungFocus } from './WartungPruefungen'
-import WartungSchaeden from './WartungSchaeden'
+import DisclosureButton from '../components/DisclosureButton'
+import UnitProfile from '../components/UnitProfile'
+import { showInArchive } from '../unterlagenView'
 
-type View = 'ausstattung' | 'pruefungen' | 'arbeiten' | 'schaeden' | 'kosten'
-const VIEWS: readonly View[] = ['ausstattung', 'pruefungen', 'arbeiten', 'schaeden', 'kosten']
-const VIEW_LABELS: Readonly<Record<View, string>> = { ausstattung: 'Ausstattung', pruefungen: 'Prüfungen', arbeiten: 'Arbeiten', schaeden: 'Schäden', kosten: 'Kosten je Wohnung' }
+type View = MaintenanceTab
+const VIEWS = MAINTENANCE_TABS
+const VIEW_LABELS = MAINTENANCE_TAB_LABELS
+// Der gewählte Reiter je Sitzung; eine gemerkte Kennung der früheren Reiter leitet weiter, „kosten“ führt auf „Anstehend“
+// (die Kosten je Wohnung stehen im Kostenvergleich).
+const TAB_KEY = 'mietfuchs.wartung.reiter'
+function storedView(): View {
+  try {
+    const target = maintenanceTabFor(sessionStorage.getItem(TAB_KEY) ?? '')
+    return target && 'tab' in target ? target.tab : 'anstehend'
+  } catch {
+    return 'anstehend'
+  }
+}
 
 type Editing =
   | { kind: 'new'; unitId: string | null }
@@ -77,20 +90,24 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const propertyCtx = useOptionalProperty()
   const property = propertyCtx?.property ?? null
   const multipleProperties = (propertyCtx?.properties.length ?? 0) > 1
-  const [view, setView] = useState<View>('ausstattung')
+  const [view, setViewState] = useState<View>(storedView)
+  const setView = useCallback((v: View) => {
+    setViewState(v)
+    try { sessionStorage.setItem(TAB_KEY, v) } catch { /* ohne Speicher bleibt die Wahl bis zum Verlassen */ }
+  }, [])
   const [stamp, setStamp] = useState(0)
   const [jump, setJump] = useState<WartungFocus | null>(null)
-  // Sprung aus „Demnächst fällig“: in den Reiter „Prüfungen“, dort öffnet die Liste den Eintrag.
+  // Sprung aus „Demnächst fällig“: in den Reiter „Anstehend“, dort öffnet die Liste den Eintrag.
   useEffect(() => {
     if (!focus || (focus.kind !== 'duty' && focus.kind !== 'reminder' && focus.kind !== 'duties' && focus.kind !== 'dutyDone')) return
-    setView('pruefungen')
+    setView('anstehend')
     if (focus.kind === 'dutyDone') setJump({ kind: 'done', ids: focus.ids })
     else if (focus.kind === 'duties') { if (focus.group) setJump({ kind: 'group', key: focus.group }) }
     else setJump({ kind: focus.kind, id: focus.id })
     onFocusDone?.()
-  }, [focus, onFocusDone])
+  }, [focus, onFocusDone, setView])
   const jumpDone = useCallback(() => setJump(null), [])
-  const tabs = useRef<Record<View, HTMLButtonElement | null>>({ ausstattung: null, pruefungen: null, arbeiten: null, schaeden: null, kosten: null })
+  const tabs = useRef<Record<View, HTMLButtonElement | null>>({ anstehend: null, geraete: null, erledigt: null })
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return
     e.preventDefault()
@@ -108,6 +125,14 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const [damages, setDamages] = useState<Damage[]>([])
   const [editing, setEditing] = useState<Editing | null>(null)
   const [withRemoved, setWithRemoved] = useState(false)
+  // Steckbrief je Wohnung (Entwurf 9.4): aufgeklappt in der Karte der Wohnung, je Wohnung für sich.
+  const [profiles, setProfiles] = useState<ReadonlySet<string>>(new Set())
+  const toggleProfile = (unitId: string) => setProfiles((s) => {
+    const next = new Set(s)
+    if (next.has(unitId)) next.delete(unitId)
+    else next.add(unitId)
+    return next
+  })
   const confirm = useConfirm()
   const toast = useToast()
   const saving = useSaving()
@@ -145,15 +170,15 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     if (state.phase === 'loading' || (state.phase === 'ready' && state.loading)) return
     if (focus.kind === 'work') {
       const work = works.find((w) => w.id === focus.id)
-      setView('arbeiten')
+      setView('erledigt')
       if (work) setEditing({ kind: 'work', work })
     } else {
       const damage = damages.find((d) => d.id === focus.id)
-      setView('schaeden')
+      setView('erledigt')
       if (damage) setEditing({ kind: 'damage', damage })
     }
     onFocusDone?.()
-  }, [focus, onFocusDone, state, works, damages])
+  }, [focus, onFocusDone, state, works, damages, setView])
 
   async function remove(eq: Equipment) {
     const ok = await confirm({ title: `„${eq.label}“ löschen?`, message: equipmentDeleteQuestion(eq), confirmLabel: 'Löschen', danger: true })
@@ -217,13 +242,17 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     <>
       <PageHeader title="Ausstattung & Wartung" context="property"
         subtitle="Was in Haus und Wohnungen eingebaut ist, seit wann, wem es gehört, und welche Prüfungen anstehen."
-        actions={view === 'ausstattung' ? (
+        actions={view === 'geraete' ? (
           <>
             <button className="btn" onClick={() => add(null)}>+ Gerät anlegen</button>
             {dwellings.length > 0 && <button className="btn secondary" onClick={() => setEditing({ kind: 'smoke' })}>+ Rauchwarnmelder für alle Wohnungen anlegen</button>}
           </>
-        ) : view === 'arbeiten' ? <button className="btn" onClick={addWork}>+ Arbeit anlegen</button>
-          : view === 'schaeden' && <button className="btn" onClick={addDamage}>+ Schaden anlegen</button>} />
+        ) : view === 'erledigt' && (
+          <>
+            <button className="btn" onClick={addWork}>+ Arbeit anlegen</button>
+            <button className="btn secondary" onClick={addDamage}>+ Schaden anlegen</button>
+          </>
+        )} />
       <div role="tablist" aria-label="Ansicht von Ausstattung und Wartung" className="flex flex-wrap gap-1 border-b border-line mb-4 no-print" onKeyDown={onKey}>
         {VIEWS.map((v) => (
           <button key={v} ref={(el) => { tabs.current[v] = el }} type="button" role="tab" id={`wartung-tab-${v}`} aria-controls={`wartung-${v}`}
@@ -233,27 +262,21 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
           </button>
         ))}
       </div>
-      <div role="tabpanel" id="wartung-pruefungen" aria-labelledby="wartung-tab-pruefungen" hidden={view !== 'pruefungen'} tabIndex={0}>
+      <div role="tabpanel" id="wartung-anstehend" aria-labelledby="wartung-tab-anstehend" hidden={view !== 'anstehend'} tabIndex={0}>
         <WartungPruefungen propertyId={propertyId} units={ownUnits} equipment={all} multipleProperties={multipleProperties}
-          stamp={stamp} focus={jump} onFocusDone={jumpDone} onWork={workForDuty} onDocument={documentForDuty} onDone={doneForDuties} />
+          stamp={stamp} focus={jump} onFocusDone={jumpDone} onWork={workForDuty} onDocument={documentForDuty} onDone={doneForDuties}
+          onEquipment={() => setView('geraete')} works={works} onOpenWork={(work) => setEditing({ kind: 'work', work })} />
       </div>
-      <div role="tabpanel" id="wartung-arbeiten" aria-labelledby="wartung-tab-arbeiten" hidden={view !== 'arbeiten'} tabIndex={0}>
-        <LoadGate state={state} retry={retry} what="die Arbeiten">
-          <WartungArbeiten works={works} units={ownUnits} equipment={all} costItems={costItems} onNew={addWork}
-            onEdit={(work) => setEditing({ kind: 'work', work })} onDocument={(work) => setEditing({ kind: 'document', subject: `w:${work.id}` })} />
+      <div role="tabpanel" id="wartung-erledigt" aria-labelledby="wartung-tab-erledigt" hidden={view !== 'erledigt'} tabIndex={0}>
+        <LoadGate state={state} retry={retry} what="die Arbeiten und Schäden">
+          <WartungErledigt works={works} damages={damages} units={ownUnits} equipment={all} costItems={costItems} onNewWork={addWork} onNewDamage={addDamage}
+            onEditWork={(work) => setEditing({ kind: 'work', work })} onWorkDocument={(work) => setEditing({ kind: 'document', subject: `w:${work.id}` })}
+            onEditDamage={(damage) => setEditing({ kind: 'damage', damage })} onDamageWork={workForDamage}
+            onDamageDocument={(d) => setEditing({ kind: 'document', subject: `d:${d.id}` })}
+            onCosts={onNavigate ? () => onNavigate('uebersicht', { kind: 'section', section: 'costsByUnit' }) : undefined} />
         </LoadGate>
       </div>
-      <div role="tabpanel" id="wartung-schaeden" aria-labelledby="wartung-tab-schaeden" hidden={view !== 'schaeden'} tabIndex={0}>
-        <LoadGate state={state} retry={retry} what="die Schäden">
-          <WartungSchaeden damages={damages} units={ownUnits} equipment={all} works={works} costItems={costItems} onNew={addDamage}
-            onEdit={(damage) => setEditing({ kind: 'damage', damage })} onWork={workForDamage}
-            onDocument={(d) => setEditing({ kind: 'document', subject: `d:${d.id}` })} />
-        </LoadGate>
-      </div>
-      <div role="tabpanel" id="wartung-kosten" aria-labelledby="wartung-tab-kosten" hidden={view !== 'kosten'} tabIndex={0}>
-        {view === 'kosten' && <WartungKosten propertyId={propertyId} stamp={stamp} />}
-      </div>
-      <div role="tabpanel" id="wartung-ausstattung" aria-labelledby="wartung-tab-ausstattung" hidden={view !== 'ausstattung'} tabIndex={0}>
+      <div role="tabpanel" id="wartung-geraete" aria-labelledby="wartung-tab-geraete" hidden={view !== 'geraete'} tabIndex={0}>
       <LoadGate state={state} retry={retry} what="die Ausstattung">
         {all.length === 0 && meters.length === 0 && units !== null && ownUnits.length === 0
           ? (
@@ -313,6 +336,30 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
                           </tbody>
                         </Table>
                       )}
+                    {area.unitId !== null && property && (() => {
+                      const unitId = area.unitId
+                      const unit = ownUnits.find((u) => u.id === unitId)
+                      const open = profiles.has(unitId)
+                      const name = unit?.name ?? area.title
+                      const toFolder = (nodeId: string, path: readonly string[]) => {
+                        // Der Pfad bis zum Ordner aus dem Baum (bei einem archivierten Objekt unter „Archivierte Objekte“).
+                        showInArchive(nodeId, path.slice(0, -1))
+                        onNavigate?.('unterlagen')
+                      }
+                      return (
+                        <div className="mt-2">
+                          <DisclosureButton open={open} onToggle={() => toggleProfile(unitId)} closedLabel={`Steckbrief: ${name}`}
+                            openLabel="Steckbrief schließen" controls={`steckbrief-${unitId}`} />
+                          {open && (
+                            <div id={`steckbrief-${unitId}`} className="mt-2">
+                              <UnitProfile unitId={unitId} unitName={name} stamp={stamp}
+                                input={{ property, units: ownUnits, equipment: all, works, damages, costItems, today }}
+                                onDocuments={onNavigate ? toFolder : undefined} />
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })()}
                     {areaMeters.length > 0 && (
                       <p className="muted m-0">
                         {'Zähler (auf der Seite Zähler gepflegt): '}

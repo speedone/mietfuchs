@@ -15,6 +15,8 @@ export type NewForm = 'unit' | 'tenancy' | 'costItem'
 // Die Karten, zu denen gesprungen wird, je Seite: Stammdaten (`units`, `tenancies`), Abrechnung (`checks` = „Zu
 // prüfen“, `sentAt` = Kopfzeile mit „Als versendet markieren“ bzw. „versendet am“), Einstellungen (`landlord`, `ai`, `about`).
 export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 'prepaymentSteps' | 'landlord' | 'ai' | 'about' | 'access' | 'backup'
+  // „Kosten je Wohnung“ im Kostenvergleich (#801, Entwurf 2026-12-05 9.1), aus dem Reiter „Erledigt & Schäden“
+  | 'costsByUnit'
 export type PropertyPart = 'tax' | 'landlord'
 export type JumpTarget =
   | NoticeSubject
@@ -27,13 +29,13 @@ export type JumpTarget =
   // „Demnächst fällig“.
   | { kind: 'rentIncrease'; tenancyId: string }
   // Eine Prüfung (Kennung `Gerät:Pflicht`) oder ein eigener Termin auf „Ausstattung & Wartung“ (#801, PR 4), aus
-  // „Demnächst fällig“; die Seite wechselt in den Reiter „Prüfungen“.
+  // „Demnächst fällig“; die Seite wechselt in den Reiter „Anstehend“.
   | { kind: 'duty'; id: string }
   | { kind: 'reminder'; id: string }
   // Das Fenster einer Arbeit bzw. eines Schadens, zurück aus „Rechnung erfassen“ auf der Seite Kosten (Praxisrunde B)
   | { kind: 'work'; id: string }
   | { kind: 'damage'; id: string }
-  // Praxisrunde A: der Reiter „Prüfungen“ ohne einen Eintrag (zusammengefasste Zeile), und „Erledigt eintragen“ für eine
+  // Praxisrunde A: der Reiter „Anstehend“ ohne einen Eintrag (zusammengefasste Zeile), und „Erledigt eintragen“ für eine
   // oder mehrere Prüfungen (Kennungen `Gerät:Pflicht`), das die Arbeit vorbelegt öffnet.
   // `group`: zur Gruppe „Datum der letzten Prüfung fehlt“ (Sammelzeile des Cockpits, Durchsicht S1).
   | { kind: 'duties'; group?: 'missingDate' }

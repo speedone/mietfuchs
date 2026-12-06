@@ -1,5 +1,5 @@
 // Kalender (#801, PR 8, Entwurf 2026-12-04-wartung-design.md, 9.3 und 9.4): die Datei zum Herunterladen (Reiter
-// „Prüfungen“ der Seite „Ausstattung & Wartung“) und die Abo-Adresse (Einstellungen). Sätze und Adressen in calendarView.ts.
+// „Anstehend“ der Seite „Ausstattung & Wartung“) und die Abo-Adresse (Einstellungen). Sätze und Adressen in calendarView.ts.
 import { useCallback, useState } from 'react'
 import { api, errorText, readableMessage } from '../api'
 import { appFetch, useAccess } from '../access'

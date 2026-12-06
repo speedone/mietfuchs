@@ -810,7 +810,7 @@ const SIDEBAR_SWITCHERS: Array<[RegExp, Set<string>]> = [
   [/<(?:PeriodSelect|PeriodSelectView|PropertySwitcher)\b/, new Set(['./App.tsx', './components/PeriodSelect.tsx', './pages/Muster.tsx'])],
   // Die Musterseite zeigt den Baustein mit festen Wohnungen; sie wählt weder Objekt noch Zeitraum
   [/<Switcher\b/, new Set(['./components/PeriodSelect.tsx', './property.tsx', './pages/Muster.tsx'])],
-  [/<CalendarYearSelect\b/, new Set(['./pages/Mietkonto.tsx', './pages/Steuer.tsx', './pages/WartungKosten.tsx'])],
+  [/<CalendarYearSelect\b/, new Set(['./pages/Mietkonto.tsx', './pages/Steuer.tsx', './components/CostsByUnitCard.tsx'])],
 ]
 const PERIOD_OR_PROPERTY = /\bproperties\.map\b|\bpropertyGroups\b|\bswitch(?:Period|Property|Year)\b|\bcalendarYearOptions\b|\byearOptions\b|\byears\.map\b|\b(?:view|period)\.options\b/
 const S18_EXCEPTIONS: Array<[file: string, label: string, reason: string]> = [

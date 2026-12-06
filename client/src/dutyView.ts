@@ -1,4 +1,4 @@
-// Reiter „Prüfungen“ der Seite „Ausstattung & Wartung“ (#801, PR 4, Entwurf 2026-12-04-wartung-design.md, 5.3): die
+// Reiter „Anstehend“ (früher „Prüfungen“) der Seite „Ausstattung & Wartung“ (#801, PR 4, Entwurf 2026-12-04-wartung-design.md, 5.3): die
 // Pflichten aus `GET /api/duties` in Gruppen und mit Texten, ohne React. Welche Pflicht gilt, wie oft und mit welcher
 // Fundstelle, rechnet der Server (`dutiesOf`); hier wird nur sortiert und beschriftet.
 //

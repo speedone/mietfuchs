@@ -58,7 +58,7 @@ export type Duty = {
   lastDoneMissing: boolean
 }
 
-// Eine Zeile der Liste „Prüfungen“ (PR 4, GET /api/duties, server/src/duties.ts): die Pflicht mit dem, was die Zeile
+// Eine Zeile der Liste im Reiter „Anstehend“ (PR 4, GET /api/duties, server/src/duties.ts): die Pflicht mit dem, was die Zeile
 // nennt. Bei der Eichfrist eines Zählers (Entwurf E14) ist `equipmentId` null und `meterId` gesetzt; sie hat keine
 // Einstellung. `setting`: die gespeicherte Abweichung, wie sie das Fenster „Einstellen“ zeigt.
 export type DutyListItem = Duty & {

@@ -43,6 +43,7 @@ beforeEach(() => {
       '/api/costItems': costItems,
       '/api/uploads': [{ file: '1_gs.pdf' }],
       [`/api/settlement/${YEAR}`]: settlementOhneKosten,
+      '/api/costs-by-unit': { year: YEAR, totalCents: 0, rows: [] },
     }
     return json(responses[path] ?? [])
   })

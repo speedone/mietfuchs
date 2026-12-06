@@ -741,3 +741,40 @@
   border-top: 1px solid var(--line);
   margin-block: --spacing(1);
 }
+
+/* Jahresplan (#801, YearPlan.tsx): zwölf gleich breite Monatsspalten neben einer breiten ersten Spalte, und die Zelle als
+   Knopf ohne Rahmen und Grund, so breit wie die Zelle und so hoch wie ein Bedienziel (`--target`). Der Fokusring kommt
+   wie überall aus `--focus-ring`; im Druck bleibt der Knopf rahmenlos. */
+@layer components {
+  table.year-plan-table {
+    table-layout: fixed;
+    width: 100%;
+  }
+  table.year-plan-table col.year-plan-first {
+    width: 30%;
+  }
+  /* Am Handy hat ein Quartal drei Monate; der Text der Prüfung bekommt dann mehr als die Hälfte. */
+  table.year-plan-table.year-plan-quarter col.year-plan-first {
+    width: 55%;
+  }
+  button.plan-cell {
+    display: block;
+    width: 100%;
+    min-height: var(--target);
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  button.plan-cell:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+  @media print {
+    button.plan-cell {
+      border: 0;
+      background: none;
+      box-shadow: none;
+    }
+  }
+}

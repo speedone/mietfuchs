@@ -1,4 +1,4 @@
-// Formulare des Reiters „Prüfungen“ (#801, PR 4): „Prüfung einstellen“ (Abweichung je Pflicht, Entwurf 5.2, E3, E18,
+// Formulare des Reiters „Anstehend“ (#801, PR 4): „Prüfung einstellen“ (Abweichung je Pflicht, Entwurf 5.2, E3, E18,
 // E25) und „Eigener Termin“ (Entwurf 9.2). Ohne React; dieselben Grenzen wie der Server (shared/dutySettings.ts,
 // shared/reminders.ts). Ob ein eigener Abstand gilt (bei gesetzlicher Frist nur kürzer), entscheidet der Server mit
 // `dutiesOf`; das Fenster sagt die Regel vorher.

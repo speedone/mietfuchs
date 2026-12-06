@@ -183,7 +183,7 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
       return row('info', {
         title: `${n} ohne Datum der letzten Prüfung`,
         when: 'Datum fehlt',
-        detail: 'Mietfuchs kennt den Tag der letzten Prüfung nicht und nennt deshalb keinen Termin. Tragen Sie ihn im Reiter „Prüfungen“ mit „Erledigt eintragen“ ein, dann rechnet Mietfuchs den nächsten Termin und erinnert daran.',
+        detail: 'Mietfuchs kennt den Tag der letzten Prüfung nicht und nennt deshalb keinen Termin. Tragen Sie ihn im Reiter „Anstehend“ mit „Erledigt eintragen“ ein, dann rechnet Mietfuchs den nächsten Termin und erinnert daran.',
         action: { label: 'Prüfungen öffnen', tab: 'wartung', focus: { kind: 'duties', group: 'missingDate' } },
       })
     }

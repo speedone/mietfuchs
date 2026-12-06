@@ -1,6 +1,10 @@
-// Reiter „Prüfungen“ der Seite „Ausstattung & Wartung“ (#801, PR 4, Entwurf 5.3, 9.2): die Prüfpflichten des Objekts in
-// Gruppen (überfällig, die nächsten 90 Tage, später, ohne Termin, offene Frage, Gemeinschaft, Information, ausgeschaltet),
-// je mit Rechtsgrundlage, und die eigenen Termine. „Einstellen“ öffnet DutySettingsDrawer, ein Termin ReminderDrawer.
+// Reiter „Anstehend“ der Seite „Ausstattung & Wartung“ (#801, PR 4, Entwurf 5.3, 9.2; Entwurf 2026-12-05 9.2): die
+// Prüfpflichten des Objekts in Gruppen, je mit Rechtsgrundlage, und die eigenen Termine. Oben nur, was jetzt oder in den
+// nächsten 90 Tagen ansteht, und jede offene Angabe (ohne Termin, Datum fehlt, Trifft das zu?); „Später“, „Sache der
+// Gemeinschaft“, „Sache der Mieter“, „Zur Information“ und Ausgeschaltetes eingeklappt darunter (`splitDutyGroups`). „Einstellen“ öffnet DutySettingsDrawer, ein Termin ReminderDrawer.
+// „Liste | Jahresplan“ (Entwurf 9.3) schaltet die Pflichten zwischen Gruppen und Jahresplan (YearPlan.tsx); die Wahl
+// merkt der Browser (`YEAR_PLAN_VIEW_KEY`), Voreinstellung Liste. Eigene Termine und Kalender stehen in beiden Ansichten,
+// gedruckt wird mit „Jahresplan drucken“ nur der Plan.
 // Ein Sprung aus „Demnächst fällig“ (`focus`) öffnet die Prüfung bzw. den Termin. Gruppen und Texte in dutyView.ts.
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
@@ -15,19 +19,28 @@ import LoadGate from '../components/LoadGate'
 import ReminderDrawer from '../components/ReminderDrawer'
 import Table from '../components/Table'
 import Term from '../components/Term'
-import { DUTY_LEVEL_TEXT, dutyGroups, reminderRows, type DutyGroup, type DutyGroupKey, type DutyLevel, type DutyRow } from '../dutyView'
+import { DUTY_LEVEL_TEXT, DUTY_SOON_DAYS, dutyGroups, reminderRows, type DutyGroup, type DutyGroupKey, type DutyLevel, type DutyRow } from '../dutyView'
 import { useOptionalProperty, withProperty } from '../property'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import type { CustomReminder, Equipment, Unit } from '../../../shared/types.ts'
 import { dutyDoneByWork } from '../../../shared/works.ts'
 import { useLoad } from '../useLoad'
+import { splitDutyGroups } from '../maintenanceView'
+import YearPlan from '../components/YearPlan'
+import { YEAR_PLAN_VIEW_KEY, readYearPlanView, type YearPlanView } from '../yearPlan'
+import type { WorkEntry } from '../../../shared/types.ts'
+
+const VIEW_LABELS: Record<YearPlanView, string> = { list: 'Liste', plan: 'Jahresplan' }
+function storedPlanView(): YearPlanView {
+  try { return readYearPlanView(localStorage) } catch { return 'list' }
+}
 
 const BADGE: Record<DutyLevel, string> = { overdue: 'badge red', open: 'badge', info: 'badge gray', neutral: '' }
 
 type Editing = { kind: 'duty'; item: DutyListItem } | { kind: 'reminder'; reminder: CustomReminder | null }
 export type WartungFocus = { kind: 'duty' | 'reminder'; id: string } | { kind: 'done'; ids: string[] } | { kind: 'group'; key: DutyGroupKey }
 
-export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone }: {
+export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone, onEquipment, works = [], onOpenWork }: {
   propertyId: string | null
   units: readonly Unit[]
   equipment: readonly Equipment[]
@@ -41,7 +54,22 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   onDocument?: (item: DutyListItem) => void
   // „Erledigt eintragen“ (Praxisrunde A): eine Prüfung oder eine zusammengefasste Zeile; die Seite öffnet die Arbeit.
   onDone?: (items: DutyListItem[]) => void
+  // Ohne Prüfungen: in den Reiter „Geräte“, denn die Prüfungen ergeben sich aus der Ausstattung.
+  onEquipment?: () => void
+  // Erledigte Arbeiten für den Jahresplan; ein Haken öffnet die Arbeit.
+  works?: readonly WorkEntry[]
+  onOpenWork?: (work: WorkEntry) => void
 }) {
+  const [planView, setPlanViewState] = useState<YearPlanView>(storedPlanView)
+  // Ein Sprung zur Gruppe zeigt die Liste, ohne die gemerkte Wahl zu ändern (Durchsicht M3); erst die nächste Wahl gilt.
+  const [listForJump, setListForJump] = useState(false)
+  const shownView: YearPlanView = listForJump ? 'list' : planView
+  const [groupJump, setGroupJump] = useState<DutyGroupKey | null>(null)
+  const setPlanView = (v: YearPlanView) => {
+    setListForJump(false)
+    setPlanViewState(v)
+    try { localStorage.setItem(YEAR_PLAN_VIEW_KEY, v) } catch { /* ohne Speicher gilt die Wahl, solange die Seite offen ist */ }
+  }
   const [duties, setDuties] = useState<{ today: string; items: DutyListItem[] } | null>(null)
   const [reminders, setReminders] = useState<CustomReminder[] | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
@@ -65,13 +93,9 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   useEffect(() => {
     if (!focus || !duties || !reminders) return
     if (focus.kind === 'group') {
-      // Sammelzeile des Cockpits (Durchsicht S1): zur Überschrift der Gruppe; gibt es sie nicht mehr, bleibt der Reiter oben.
-      const heading = document.querySelector<HTMLElement>(`[data-duty-group="${focus.key}"] h2, [data-duty-group="${focus.key}"] h3`)
-      if (heading) {
-        heading.setAttribute('tabindex', '-1')
-        heading.scrollIntoView?.({ block: 'start' })
-        heading.focus()
-      }
+      // Sammelzeile des Cockpits (Durchsicht S1): zur Überschrift der Gruppe, in der Liste; der Fokus folgt nach dem Zeichnen.
+      setListForJump(true)
+      setGroupJump(focus.key)
     } else if (focus.kind === 'done') {
       // „Erledigt eintragen“ aus dem Cockpit: die Arbeit für die Prüfungen, die es noch gibt.
       const items = duties.items.filter((i) => i.equipmentId !== null && focus.ids.includes(i.id))
@@ -89,8 +113,24 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
     onFocusDone()
   }, [focus, duties, reminders, onFocusDone, onDone])
 
+  // Nach dem Zeichnen der Liste: zur Überschrift der Gruppe; gibt es sie nicht mehr, bleibt der Reiter oben. Eine
+  // eingeklappte Gruppe klappt vorher auf.
+  useEffect(() => {
+    if (groupJump === null || shownView !== 'list') return
+    const fold = document.querySelector<HTMLDetailsElement>(`details[data-duty-fold="${groupJump}"]`)
+    if (fold) fold.open = true
+    const heading = document.querySelector<HTMLElement>(`[data-duty-group="${groupJump}"] h2, [data-duty-group="${groupJump}"] h3`)
+    if (heading) {
+      heading.setAttribute('tabindex', '-1')
+      heading.scrollIntoView?.({ block: 'start' })
+      heading.focus()
+    }
+    setGroupJump(null)
+  }, [groupJump, shownView])
+
   const today = duties?.today ?? ''
   const groups = duties ? dutyGroups(duties.items, today) : []
+  const { top, folded } = splitDutyGroups(groups)
   const places = {
     units: new Map(units.map((u) => [u.id, u.name])),
     equipment: new Map(equipment.map((e) => [e.id, e.label])),
@@ -106,9 +146,33 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
           Welche <Term id="inspectionDuty">Prüfpflichten</Term> gelten, rechnet Mietfuchs aus der Ausstattung und dem Land des Objekts.
           Gesetzliche Pflichten nennen ihre Fundstelle, Empfehlungen sagen, dass sie keine Pflicht sind.
         </p>
+        {groups.length > 0 && (
+          <div role="group" aria-label="Ansicht" className="flex gap-2 mb-4 no-print">
+            {(['list', 'plan'] as const).map((v) => (
+              <button key={v} type="button" className={shownView === v ? 'btn small' : 'btn small secondary'} aria-pressed={shownView === v}
+                onClick={() => setPlanView(v)}>{VIEW_LABELS[v]}</button>
+            ))}
+          </div>
+        )}
+        {groups.length > 0 && shownView === 'plan' && (
+          <Card title="Jahresplan">
+            <YearPlan groups={groups} works={works} today={today} propertyName={propertyName} onDone={onDone} onOpenWork={onOpenWork} />
+          </Card>
+        )}
         {groups.length === 0
-          ? <EmptyState>Noch keine Prüfungen. Sie ergeben sich aus der Ausstattung, etwa Rauchwarnmeldern, Heizung oder Aufzug.</EmptyState>
-          : groups.map((g) => <DutyGroupCard key={g.key} group={g} onSet={(item) => setEditing({ kind: 'duty', item })} onWork={onWork} onDocument={onDocument} onDone={onDone} />)}
+          ? (
+            <EmptyState action={onEquipment ? { label: 'Zu den Geräten', onClick: onEquipment } : null}>
+              Noch keine Prüfungen. Sie ergeben sich aus der Ausstattung, etwa Rauchwarnmeldern, Heizung oder Aufzug.
+            </EmptyState>
+          )
+          : shownView === 'list' && top.length === 0 && <p>{`In den nächsten ${DUTY_SOON_DAYS} Tagen steht keine Prüfung an, und keine Angabe fehlt.`}</p>}
+        {shownView === 'list' && top.map((g) => <DutyGroupCard key={g.key} group={g} onSet={(item) => setEditing({ kind: 'duty', item })} onWork={onWork} onDocument={onDocument} onDone={onDone} />)}
+        {shownView === 'list' && folded.map(({ group: g, label }) => (
+          <details key={g.key} data-duty-fold={g.key} className="mb-4">
+            <summary>{label}</summary>
+            <DutyGroupCard group={g} onSet={(item) => setEditing({ kind: 'duty', item })} onWork={onWork} onDocument={onDocument} onDone={onDone} />
+          </details>
+        ))}
         <Card title="Eigene Termine"
           aside={<button type="button" className="btn small secondary" onClick={() => setEditing({ kind: 'reminder', reminder: null })}>+ Termin anlegen</button>}>
           {rows.length === 0
